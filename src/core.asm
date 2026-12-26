@@ -7616,7 +7616,7 @@ parse_file_tokens:
 				t1 = mem64[state + sapphire.ST_GEN_PARSE_ENTRIES]
 				t1 += 1
 				mem64[state + sapphire.ST_GEN_PARSE_ENTRIES] = t1
-			else
+			elseif t0 == sapphire.SRC_ORIGIN_HANDWRITTEN then
 				t1 = mem64[state + sapphire.ST_HANDWRITTEN_PARSE_ENTRIES]
 				t1 += 1
 				mem64[state + sapphire.ST_HANDWRITTEN_PARSE_ENTRIES] = t1

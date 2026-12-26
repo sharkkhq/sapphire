@@ -17,7 +17,7 @@ struct DirectRollbackSnap, layout=c
 	prove_annot_len: u64
 	frame_len:       u64
 	shader_len:      u64
-	data_len:        u64
+	data_len:        u64 // org_blocked (slot reused)
 	err_count:       u64
 	mod_aliases_saved: u64
 	reserved:        u64
@@ -60,8 +60,22 @@ end
 contract rollback_snapshot
 	inputs    abi.arg0, state
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _rollback_alias
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract _grow_arena_array
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 
@@ -78,6 +92,56 @@ contract lower_hydro_root
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+
+align 4
+// _grow_arena_array(a0=old_ptr, a1=old_len, a2=stride, a3=required) -> (r0=new_ptr, r1=new_cap)
+// Grows sys.alloc-backed compiler arrays without assuming a storage slab header.
+_grow_arena_array:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let old_p @ abi.s0, old_len @ abi.s1, stride @ abi.s2, new_cap @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			old_p = a0
+			old_len = a1
+			stride = a2
+			new_cap = old_len
+			new_cap <<= 1
+			if new_cap <u 64 then
+				new_cap = 64
+			end
+			if new_cap <u a3 then
+				new_cap = a3
+			end
+			a0 = new_cap
+			a0 *= stride
+			invoke sys.alloc
+			if old_p ~= 0 then
+				if old_len ~= 0 then
+					a1 = old_p
+					a2 = old_len
+					a2 *= stride
+					a3 = r0
+					while a2 >=u 8 do
+						t0 = mem64[a1]
+						mem64[a3] = t0
+						a1 += 8
+						a3 += 8
+						a2 -= 8
+					end
+					while a2 ~= 0 do
+						t0 = mem8[a1]
+						mem8[a3] = t0
+						a1 += 1
+						a3 += 1
+						a2 -= 1
+					end
+				end
+			end
+			r1 = new_cap
+		end
+		ret
+	end
 
 align 4
 // take_snapshot(arg0=DirectRollbackSnap*)
@@ -123,6 +187,8 @@ take_snapshot:
 		mem64[snap + DirectRollbackSnap.shader_len] = t0
 		t0 = mem64[state + sapphire.ST_ERR_COUNT]
 		mem64[snap + DirectRollbackSnap.err_count] = t0
+		t0 = mem64[state + sapphire.ST_ORG_BLOCKED]
+		mem64[snap + DirectRollbackSnap.data_len] = t0
 		ret
 	end
 
@@ -130,50 +196,249 @@ align 4
 // rollback_snapshot(arg0=DirectRollbackSnap*)
 rollback_snapshot:
 	do
-		let snap @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
-		t0 = mem64[snap + DirectRollbackSnap.mod_len]
-		mem64[state + sapphire.ST_MOD_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.mod_iface_len]
-		mem64[state + sapphire.ST_MOD_IFACE_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.sym_len]
-		mem64[state + sapphire.ST_SYM_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.stmt_len]
-		mem64[state + sapphire.ST_STMT_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.reg_len]
-		mem64[state + sapphire.ST_REG_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.act_reg]
-		mem64[state + sapphire.ST_ACT_REG] = t0
-		if t0 >=s 0 then
-			t1 = mem64[state + sapphire.ST_REG_LEN]
-			if t0 <u t1 then
-				t1 = t0
-				a1 = sapphire.RG_SIZE
-				t1 *= a1
-				a1 = mem64[state + sapphire.ST_REGIONS]
-				t1 += a1
-				t0 = mem64[snap + DirectRollbackSnap.act_reg_stmts]
-				mem64[t1 + sapphire.RG_STMT_LEN] = t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let saved @ abi.s0, index @ abi.s1, table @ abi.s2, mask @ abi.s3, entry @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(alias: u64, owner: u64), align 16
+			saved = a0
+			t0 = mem64[a0 + DirectRollbackSnap.mod_len]
+			mem64[state + sapphire.ST_MOD_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.mod_iface_len]
+			mem64[state + sapphire.ST_MOD_IFACE_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.sym_len]
+			mem64[state + sapphire.ST_SYM_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.data_len]
+			mem64[state + sapphire.ST_ORG_BLOCKED] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.stmt_len]
+			mem64[state + sapphire.ST_STMT_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.reg_len]
+			mem64[state + sapphire.ST_REG_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.act_reg]
+			mem64[state + sapphire.ST_ACT_REG] = t0
+			if t0 >=s 0 then
+				t1 = mem64[state + sapphire.ST_REG_LEN]
+				if t0 <u t1 then
+					t1 = t0
+					a1 = sapphire.RG_SIZE
+					t1 *= a1
+					a1 = mem64[state + sapphire.ST_REGIONS]
+					t1 += a1
+					t0 = mem64[a0 + DirectRollbackSnap.act_reg_stmts]
+					mem64[t1 + sapphire.RG_STMT_LEN] = t0
+				end
+			end
+			t0 = mem64[a0 + DirectRollbackSnap.contract_len]
+			mem64[state + sapphire.ST_CONTRACT_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.prove_clause_len]
+			mem64[state + sapphire.ST_PROVE_CLAUSE_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.prove_annot_len]
+			mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.frame_len]
+			mem64[state + sapphire.ST_FRAMES_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.shader_len]
+			mem64[state + sapphire.ST_SHADER_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.reserved]
+			if t0 >=s 0 then
+				t1 = mem64[state + sapphire.ST_MOD_LEN]
+				if t0 <u t1 then
+					t1 = sapphire.MOD_SIZE
+					t0 *= t1
+					t1 = mem64[state + sapphire.ST_MODS]
+					t0 += t1
+					t1 = mem64[a0 + DirectRollbackSnap.mod_aliases_saved]
+					mem64[t0 + sapphire.MOD_ALIASES] = t1
+				end
+			end
+			// Clear and reindex committed symbols. Local labels have a separate owner/key space.
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 ~= 0 then
+				index = 0
+				while index <u 2 do
+					if index == 0 then
+						table = mem64[state + sapphire.ST_SYM_HT]
+						mask = mem64[state + sapphire.ST_SYM_HT_MASK]
+					else
+						table = mem64[state + sapphire.ST_LOC_HT]
+						mask = mem64[state + sapphire.ST_LOC_HT_MASK]
+					end
+					if table ~= 0 then
+						a0 = 0
+						t0 = mask
+						t0 += 1
+						while a0 <u t0 do
+							t1 = 0
+							mem32[table + a0 * 4] = t1:32
+							a0 += 1
+						end
+					end
+					t0 = 0
+					if index == 0 then
+						mem64[state + sapphire.ST_SYM_HT_CNT] = t0
+					else
+						mem64[state + sapphire.ST_LOC_HT_CNT] = t0
+					end
+					index += 1
+				end
+				index = 0
+				t0 = mem64[saved + DirectRollbackSnap.sym_len]
+				while index <u t0 do
+					a0 = index
+					invoke core.sym_ptr
+					entry = r0
+					t0 = mem64[entry + sapphire.SM_KIND]
+					if t0 ~= sapphire.SYM_PRIVATE_LABEL then
+						a1 = mem64[entry + sapphire.SM_NAME]
+						if a1 ~= 0 then
+							if t0 == sapphire.SYM_LOCAL_LABEL then
+								a0 = mem64[entry + sapphire.SM_PARENT]
+								table = mem64[state + sapphire.ST_LOC_HT]
+								mask = mem64[state + sapphire.ST_LOC_HT_MASK]
+								t0 = mem64[state + sapphire.ST_LOC_HT_CNT]
+								t0 += 1
+								mem64[state + sapphire.ST_LOC_HT_CNT] = t0
+							else
+								a0 = mem64[entry + sapphire.SM_MOD]
+								table = mem64[state + sapphire.ST_SYM_HT]
+								mask = mem64[state + sapphire.ST_SYM_HT_MASK]
+								t0 = mem64[state + sapphire.ST_SYM_HT_CNT]
+								t0 += 1
+								mem64[state + sapphire.ST_SYM_HT_CNT] = t0
+							end
+							invoke core.sym_hash
+							a0 := r0
+							a0 &= mask
+							t1:32 = mem32[table + a0 * 4]
+							while t1 ~= 0 do
+								a0 += 1
+								a0 &= mask
+								t1:32 = mem32[table + a0 * 4]
+							end
+							t0 = index
+							t0 += 1
+							mem32[table + a0 * 4] = t0:32
+						end
+					end
+					index += 1
+					t0 = mem64[saved + DirectRollbackSnap.sym_len]
+				end
+				// Rebuild alias keys from committed module chains and unit names.
+				table = mem64[state + sapphire.ST_MOD_ALIAS_HT]
+				if table ~= 0 then
+					mask = mem64[state + sapphire.ST_MOD_ALIAS_MASK]
+					a0 = 0
+					t0 = mask
+					t0 += 1
+					while a0 <u t0 do
+						a1 = 0
+						a2 = a0
+						a2 <<= 4
+						mem64[table + a2] = a1
+						a2 += 8
+						mem64[table + a2] = a1
+						a0 += 1
+					end
+					t0 = 0
+					mem64[state + sapphire.ST_MOD_ALIAS_CNT] = t0
+					index = 0
+					t0 = mem64[saved + DirectRollbackSnap.mod_len]
+					while index <u t0 do
+						a0 = index
+						invoke core.mod_ptr
+						entry = r0
+						mem64[stack + frame.owner] = index
+						t0 = mem64[entry + sapphire.MOD_ALIASES]
+						mem64[stack + frame.alias] = t0
+						while t0 ~= 0 do
+							a0 = t0
+							t0 = mem64[a0 + sapphire.MA_NEXT]
+							mem64[stack + frame.alias] = t0
+							a1 = mem64[a0 + sapphire.MA_NAME]
+							a2 = mem64[a0 + sapphire.MA_TARGET]
+							a0 = mem64[stack + frame.owner]
+							invoke _rollback_alias
+							t0 = mem64[stack + frame.alias]
+						end
+						t0 = mem64[entry + sapphire.MOD_FLAGS]
+						t0 &= sapphire.MODF_UNIT
+						if t0 ~= 0 then
+							movi @a0, core.UNIT_NAME_KEY
+							a0 -= 1
+							a1 = mem64[entry + sapphire.MOD_NAME]
+							a2 = index
+							invoke _rollback_alias
+						end
+						index += 1
+						t0 = mem64[saved + DirectRollbackSnap.mod_len]
+					end
+				end
+				// The contract table is indexed by contract index, not by symbol id.
+				table = mem64[state + sapphire.ST_CT_HT]
+				if table ~= 0 then
+					mask = mem64[state + sapphire.ST_CT_HT_MASK]
+					a0 = 0
+					t0 = mask
+					t0 += 1
+					while a0 <u t0 do
+						t1 = 0
+						mem32[table + a0 * 4] = t1:32
+						a0 += 1
+					end
+					index = 0
+					t0 = mem64[saved + DirectRollbackSnap.contract_len]
+					while index <u t0 do
+						a0 = index
+						invoke core_abi.ct_ht_insert
+						index += 1
+						t0 = mem64[saved + DirectRollbackSnap.contract_len]
+					end
+				end
 			end
 		end
-		t0 = mem64[snap + DirectRollbackSnap.contract_len]
-		mem64[state + sapphire.ST_CONTRACT_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.prove_clause_len]
-		mem64[state + sapphire.ST_PROVE_CLAUSE_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.prove_annot_len]
-		mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.frame_len]
-		mem64[state + sapphire.ST_FRAMES_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.shader_len]
-		mem64[state + sapphire.ST_SHADER_LEN] = t0
-		t0 = mem64[snap + DirectRollbackSnap.reserved]
-		if t0 >=s 0 then
-			t1 = sapphire.MOD_SIZE
-			t0 *= t1
-			t1 = mem64[state + sapphire.ST_MODS]
-			t0 += t1
-			t1 = mem64[snap + DirectRollbackSnap.mod_aliases_saved]
-			mem64[t0 + sapphire.MOD_ALIASES] = t1
+		ret
+	end
+
+// Insert an alias key without changing the committed module chain.
+_rollback_alias:
+	do
+		let owner @ abi.arg0, name @ abi.arg1, target @ abi.arg2, hash @ abi.arg3, slot @ abi.t0, tmp @ abi.t1
+		movi @hash, 0x811c9dc5
+		movi @tmp, 0x01000193
+		hash:32 ~= owner:32
+		hash:32 *= tmp:32
+		slot = name
+		tmp:32 = mem8[slot]
+		while tmp ~= 0 do
+			hash:32 ~= tmp:32
+			movi @tmp, 0x01000193
+			hash:32 *= tmp:32
+			slot += 1
+			tmp:32 = mem8[slot]
 		end
+		tmp = mem64[state + sapphire.ST_MOD_ALIAS_MASK]
+		hash &= tmp
+		tmp = mem64[state + sapphire.ST_MOD_ALIAS_HT]
+		slot = hash
+		slot <<= 4
+		slot += tmp
+		slot:32 = mem32[slot]
+		while slot ~= 0 do
+			hash += 1
+			slot = mem64[state + sapphire.ST_MOD_ALIAS_MASK]
+			hash &= slot
+			slot = hash
+			slot <<= 4
+			slot += tmp
+			slot:32 = mem32[slot]
+		end
+		slot = hash
+		slot <<= 4
+		slot += tmp
+		owner += 1
+		mem32[slot] = owner:32
+		mem32[slot + 4] = target:32
+		mem64[slot + 8] = name
+		tmp = mem64[state + sapphire.ST_MOD_ALIAS_CNT]
+		tmp += 1
+		mem64[state + sapphire.ST_MOD_ALIAS_CNT] = tmp
 		ret
 	end
 
@@ -183,11 +448,15 @@ lower_hydro_module:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let path @ abi.s0, file @ abi.s1, line @ abi.s2, caller @ abi.s3, workspace @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[104], res: u8[88], ctx: u8[96], snap: u8[128], saved: u64, vectors: u8[256], err: u64, mid: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[104], res: u8[88], ctx: u8[96], snap: u8[128], saved: u64, vectors: u8[256], err: u64, mid: u64, src_ptr: u64, src_cap: u64), align 16
 			path = a0
 			file = a1
 			line = a2
 			caller = a3
+			workspace = 0
+			t0 = 0
+			mem64[stack + frame.src_ptr] = t0
+			mem64[stack + frame.src_cap] = t0
 			if_arch aarch64
 				str x28, [sp, frame.saved]
 			elseif_arch x86
@@ -196,6 +465,7 @@ lower_hydro_module:
 			addr_stack @a0, frame.snap
 			invoke take_snapshot
 			t0 = -1
+			mem64[stack + frame.mid] = t0
 			mem64[stack + frame.snap + DirectRollbackSnap.reserved] = t0
 			if caller ~= 0 then
 				t0 = mem64[caller]
@@ -206,15 +476,22 @@ lower_hydro_module:
 				mem64[stack + frame.snap + DirectRollbackSnap.mod_aliases_saved] = t0
 			end
 			a0 = path
-			invoke sys.read_file
+			a1 = 1
+			invoke sys.read_file_ex
 			if r0 == 0 then
 				a0 = path
 				a1 = 1
+				if caller ~= 0 then
+					a0 = file
+					a1 = line
+				end
 				addr.near @a2, _dl_read
 				invoke sys.diag_err
 				goto .fail
 			end
 			mem64[stack + frame.req + defs.HydroCompileReq.src_ptr] = r0
+			mem64[stack + frame.src_ptr] = r0
+			mem64[stack + frame.src_cap] = a3
 			mem64[stack + frame.req + defs.HydroCompileReq.src_len] = r1
 			a0 = state
 			invoke hsys.workspace_init
@@ -222,6 +499,10 @@ lower_hydro_module:
 			if workspace == 0 then
 				a0 = path
 				a1 = 1
+				if caller ~= 0 then
+					a0 = file
+					a1 = line
+				end
 				addr.near @a2, _dl_workspace
 				invoke sys.diag_err
 				goto .fail
@@ -333,6 +614,7 @@ lower_hydro_module:
 			t0 = 0
 			mem64[stack + frame.ctx + DirectCtx.str_pool_id] = t0
 			mem64[stack + frame.ctx + DirectCtx.flags] = t0
+			mem64[stack + frame.ctx + DirectCtx.ext_ctx] = t0
 			t0 = -1
 			mem64[stack + frame.ctx + DirectCtx.scope_id] = t0
 			mem64[stack + frame.ctx + DirectCtx.cur_ct_idx] = t0
@@ -340,6 +622,18 @@ lower_hydro_module:
 			a1 = caller
 			invoke create_module
 			if r0 <s 0 then
+				t0 = mem64[state + sapphire.ST_ERR_COUNT]
+				t1 = mem64[stack + frame.snap + DirectRollbackSnap.err_count]
+				if t0 == t1 then
+					a0 = path
+					a1 = 1
+					if caller ~= 0 then
+						a0 = file
+						a1 = line
+					end
+					addr.near @a2, _dl_module
+					invoke sys.diag_err
+				end
 				goto .rollback
 			end
 			mem64[stack + frame.mid] = r0
@@ -362,8 +656,6 @@ lower_hydro_module:
 			invoke core.mod_ptr
 			t0 = 0
 			mem64[r0 + sapphire.MOD_IN_STACK] = t0
-			a0 = workspace
-			invoke hsys.workspace_destroy
 			t0 = mem64[state + sapphire.ST_DIRECT_HYDRO_MODS]
 			t0 += 1
 			mem64[state + sapphire.ST_DIRECT_HYDRO_MODS] = t0
@@ -373,21 +665,35 @@ lower_hydro_module:
 		.rollback:
 			a0 = mem64[stack + frame.mid]
 			if a0 >=s 0 then
-				t0 = mem64[state + sapphire.ST_MOD_LEN]
-				if a0 <u t0 then
-					invoke core.mod_ptr
-					t0 = 0
-					mem64[r0 + sapphire.MOD_IN_STACK] = t0
+				t0 = mem64[stack + frame.snap + DirectRollbackSnap.mod_len]
+				if a0 >=u t0 then
+					t0 = mem64[state + sapphire.ST_MOD_LEN]
+					if a0 <u t0 then
+						invoke core.mod_ptr
+						t0 = 0
+						mem64[r0 + sapphire.MOD_IN_STACK] = t0
+					end
 				end
 			end
-			a0 = workspace
-			invoke hsys.workspace_destroy
 			addr_stack @a0, frame.snap
 			invoke rollback_snapshot
 		.fail:
 			r0 = 0
 			r1 = -1
 		.done:
+			mem64[stack + frame.err] = r0
+			mem64[stack + frame.saved] = r1
+			if workspace ~= 0 then
+				a0 = workspace
+				invoke hsys.workspace_destroy
+			end
+			a1 = mem64[stack + frame.src_cap]
+			if a1 ~= 0 then
+				a0 = mem64[stack + frame.src_ptr]
+				invoke sys.munmap_anon
+			end
+			r0 = mem64[stack + frame.err]
+			r1 = mem64[stack + frame.saved]
 		end
 		ret
 	end
@@ -398,7 +704,7 @@ lower_hydro_root:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let path @ abi.s0
-		frame save abi.lr, abi.s0, locals(pia: u8[64]), align 16
+		frame save abi.lr, abi.s0, locals(pia: u8[64], mid: u64), align 16
 			path = a0
 			a0 = path
 			addr.near @a1, _dl_host
@@ -430,7 +736,16 @@ lower_hydro_root:
 			if r0 == 0 then
 				goto .done
 			end
+			mem64[stack + frame.mid] = r1
 			a0 = r1
+			addr.near @a1, _dl_main
+			invoke core.find_ordinary_sym
+			if r0 <s 0 then
+				r0 = 1
+				r1 = mem64[stack + frame.mid]
+				goto .done
+			end
+			a0 = mem64[stack + frame.mid]
 			a1 = mem64[stack + frame.pia]
 			invoke root_entry
 		.done:
@@ -441,6 +756,12 @@ lower_hydro_root:
 _dl_read: byte "failed to read hydro source", 0
 _dl_workspace: byte "could not create Hydro workspace", 0
 _dl_frontend: byte "hydro compilation failed", 0
+_dl_comma: byte ", ", 0
+_dl_region: byte "function must be declared inside a region", 0
+_dl_alias: byte "unknown module alias in emit", 0
+_dl_emit: byte "unknown region in emit", 0
+_dl_import: byte "failed to lower hydro import", 0
+_dl_module: byte "could not register hydro module", 0
 _dl_host: byte "std/host_exe.asm", 0
 _dl_host_alias: byte "host", 0
 
@@ -609,7 +930,7 @@ create_module:
 				a2 = sapphire.MOD_SIZE
 				a3 = mid
 				a3 += 1
-				invoke storage.grow_array
+				invoke _grow_arena_array
 				mem64[state + sapphire.ST_MODS] = r0
 				mem64[state + sapphire.ST_MOD_CAP] = r1
 			end
@@ -643,6 +964,191 @@ create_module:
 				end
 			end
 			r0 = mid
+		end
+		ret
+	end
+
+contract shader_uses_function
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract shader_decl_uses
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract shader_node_uses
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+align 4
+// shader_uses_function(ctx, target_sym) -> 1 if a shader calls this helper, directly or transitively.
+shader_uses_function:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+		let ctx @ abi.s0, target @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			ctx = a0
+			target = a1
+			if target == 0 then
+				r0 = 0
+				goto .done
+			end
+			t0 = mem64[ctx + DirectCtx.hydro_state]
+			a1 = mem64[t0 + defs.State.root_node]
+			a0 = ctx
+			invoke hydro_node
+			a1 = mem32[r0 + defs.AstNode.a]
+			a0 = ctx
+			a2 = target
+			invoke shader_decl_uses
+		.done:
+		end
+		ret
+	end
+
+align 4
+shader_decl_uses:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+		let ctx @ abi.s0, node @ abi.s1, target @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(current: u64), align 16
+			ctx = a0
+			node = a1
+			target = a2
+			while node ~= 0 do
+				a0 = ctx
+				a1 = node
+				invoke hydro_node
+				mem64[stack + frame.current] = r0
+				t0 = mem32[r0 + defs.AstNode.kind]
+				if t0 == defs.NK_SHADER_DECL then
+					a1 = mem32[r0 + defs.AstNode.b]
+					a0 = ctx
+					a2 = target
+					invoke shader_node_uses
+					if r0 ~= 0 then
+						goto .done
+					end
+				elseif t0 == defs.NK_REGION_DECL then
+					goto .children
+				elseif t0 == defs.NK_NAMESPACE then
+				.children:
+					t0 = mem64[stack + frame.current]
+					a1 = mem32[t0 + defs.AstNode.a]
+					a0 = ctx
+					a2 = target
+					invoke shader_decl_uses
+					if r0 ~= 0 then
+						goto .done
+					end
+				elseif t0 == defs.NK_CONST_IF then
+					t0 = mem64[stack + frame.current]
+					a1 = mem64[t0 + defs.AstNode.val]
+					if a1 == 1 then
+						a1 = mem32[t0 + defs.AstNode.b]
+					elseif a1 == 2 then
+						a1 = mem32[t0 + defs.AstNode.c]
+					else
+						a1 = 0
+					end
+					a0 = ctx
+					a2 = target
+					invoke shader_decl_uses
+					if r0 ~= 0 then
+						goto .done
+					end
+				end
+				t0 = mem64[stack + frame.current]
+				node = mem32[t0 + defs.AstNode.next]
+			end
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
+align 4
+shader_node_uses:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, node @ abi.s1, target @ abi.s2, kind @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(current: u64), align 16
+			ctx = a0
+			node = a1
+			target = a2
+			while node ~= 0 do
+				a0 = ctx
+				a1 = node
+				invoke hydro_node
+				mem64[stack + frame.current] = r0
+				kind = mem32[r0 + defs.AstNode.kind]
+				if kind == defs.NK_CALL then
+					t0 = mem32[r0 + defs.AstNode.d]
+					if t0 == target then
+						r0 = 1
+						goto .done
+					end
+					a1 = mem64[r0 + defs.AstNode.val]
+					if a1 ~= 0 then
+						a0 = ctx
+						a2 = target
+						invoke shader_node_uses
+						if r0 ~= 0 then
+							goto .done
+						end
+					end
+				end
+				t0 = mem64[stack + frame.current]
+				if kind == defs.NK_FLOAT_LIT then
+					goto .next
+				end
+				a1 = mem32[t0 + defs.AstNode.a]
+				if a1 ~= 0 then
+					a0 = ctx
+					a2 = target
+					invoke shader_node_uses
+					if r0 ~= 0 then
+						goto .done
+					end
+				end
+				t0 = mem64[stack + frame.current]
+				a1 = mem32[t0 + defs.AstNode.b]
+				if a1 ~= 0 then
+					a0 = ctx
+					a2 = target
+					invoke shader_node_uses
+					if r0 ~= 0 then
+						goto .done
+					end
+				end
+				if kind == defs.NK_CALL then
+					goto .next
+				elseif kind == defs.NK_METHOD_CALL then
+					goto .next
+				end
+				t0 = mem64[stack + frame.current]
+				a1 = mem32[t0 + defs.AstNode.c]
+				if a1 ~= 0 then
+					a0 = ctx
+					a2 = target
+					invoke shader_node_uses
+					if r0 ~= 0 then
+						goto .done
+					end
+				end
+			.next:
+				t0 = mem64[stack + frame.current]
+				node = mem32[t0 + defs.AstNode.next]
+			end
+			r0 = 0
+		.done:
 		end
 		ret
 	end
@@ -709,13 +1215,15 @@ lower_declarations:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, node @ abi.s1, kind @ abi.s2, machine @ abi.s3, saved @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ext: u8[232], scope: u64, err: u64, args: u8[64], current: u64, region: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ext: u8[232], scope: u64, err: u64, args: u8[64], current: u64, region: u64, old_ext: u64), align 16
 			ctx = a0
 			saved = mem64[state + sapphire.ST_CUR_MOD]
 			t0 = mem64[ctx + DirectCtx.mod_idx]
 			mem64[state + sapphire.ST_CUR_MOD] = t0
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			mem64[stack + frame.err] = t0
+			t0 = mem64[ctx + DirectCtx.ext_ctx]
+			mem64[stack + frame.old_ext] = t0
 			addr_stack @machine, frame.ext
 			mem64[ctx + DirectCtx.ext_ctx] = machine
 			t0 = mem64[ctx + DirectCtx.mod_idx]
@@ -803,6 +1311,14 @@ lower_declarations:
 				addr_stack @a0, frame.args
 				invoke core.parse_include_ex
 				if r0 == 0 then
+					t0 = mem64[state + sapphire.ST_ERR_COUNT]
+					t1 = mem64[stack + frame.err]
+					if t0 == t1 then
+						a0 = mem64[ctx + DirectCtx.src_path]
+						a1 = mem32[node + defs.AstNode.line]
+						addr.near @a2, _dl_import
+						invoke sys.diag_err
+					end
 					goto .bad
 				end
 			elseif kind == defs.NK_CONST_DECL then
@@ -843,10 +1359,17 @@ lower_declarations:
 			elseif kind == defs.NK_REGION_ALIGN then
 				t0 = mem64[state + sapphire.ST_ACT_REG]
 				if t0 >=s 0 then
-					a0 = t0
-					invoke core.reg_ptr
+					a0 = sapphire.STMT_ALIGN
+					a1 = mem64[ctx + DirectCtx.src_path]
+					a2 = mem32[node + defs.AstNode.line]
+					a3 = mem64[ctx + DirectCtx.mod_idx]
+					a4 = mem64[ctx + DirectCtx.scope_id]
+					a5 = 64
+					invoke core.add_stmt
 					t0 = mem64[node + defs.AstNode.val]
-					mem64[r0 + sapphire.RG_ALIGN] = t0
+					mem64[r0 + sapphire.SN_ARG1] = t0
+					t0 = 0
+					mem64[r0 + sapphire.SN_ARG2] = t0
 				end
 			elseif kind == defs.NK_PIN_DECL then
 				a0 = ctx
@@ -862,6 +1385,20 @@ lower_declarations:
 					goto .bad
 				end
 			elseif kind == defs.NK_FUNC_DECL then
+				t0 = mem64[state + sapphire.ST_ACT_REG]
+				if t0 <s 0 then
+					a0 = ctx
+					a1 = mem32[node + defs.AstNode.d]
+					invoke shader_uses_function
+					if r0 ~= 0 then
+						goto .next
+					end
+					a0 = mem64[ctx + DirectCtx.src_path]
+					a1 = mem32[node + defs.AstNode.line]
+					addr.near @a2, _dl_region
+					invoke sys.diag_err
+					goto .bad
+				end
 				a0 = ctx
 				a1 = node
 				invoke lower_contract
@@ -969,9 +1506,14 @@ lower_declarations:
 					a1 = r0
 					a0 = mem64[ctx + DirectCtx.mod_idx]
 					invoke core.find_mod_alias
-					if r0 >=s 0 then
-						mem64[stack + frame.args] = r0
+					if r0 <s 0 then
+						a0 = mem64[ctx + DirectCtx.src_path]
+						a1 = mem32[node + defs.AstNode.line]
+						addr.near @a2, _dl_alias
+						invoke sys.diag_err
+						goto .bad
 					end
+					mem64[stack + frame.args] = r0
 				else
 					a0 = mem64[node + defs.AstNode.ptr]
 					a1 = mem64[node + defs.AstNode.len]
@@ -981,11 +1523,17 @@ lower_declarations:
 				a0 = mem64[stack + frame.args]
 				a1 = mem64[stack + frame.args + 8]
 				invoke core_decl.find_region
-				if r0 >=s 0 then
-					a0 := r0
-					invoke core_decl.emit_region_into_current
+				if r0 <s 0 then
+					a0 = mem64[ctx + DirectCtx.src_path]
+					a1 = mem32[node + defs.AstNode.line]
+					addr.near @a2, _dl_emit
+					invoke sys.diag_err
+					goto .bad
 				end
+				a0 := r0
+				invoke core_decl.emit_region_into_current
 			end
+		.next:
 			t0 = mem32[node + defs.AstNode.next]
 			node = t0
 			goto .loop
@@ -1000,6 +1548,8 @@ lower_declarations:
 		.bad:
 			r0 = 0
 		.done:
+			t0 = mem64[stack + frame.old_ext]
+			mem64[ctx + DirectCtx.ext_ctx] = t0
 			mem64[state + sapphire.ST_CUR_MOD] = saved
 		end
 		ret
@@ -1300,7 +1850,7 @@ lower_contract:
 				a2 = sapphire.CT_SIZE
 				a3 = idx
 				a3 += 1
-				invoke storage.grow_array
+				invoke _grow_arena_array
 				mem64[state + sapphire.ST_CONTRACTS] = r0
 				mem64[state + sapphire.ST_CONTRACT_CAP] = r1
 			end
@@ -1391,12 +1941,30 @@ lower_contract:
 			a1 = mem32[fn + defs.AstNode.d]
 			invoke hydro_sym
 			t0 = mem32[r0 + defs.Sym.type_id]
+			a2 = t0
 			if t0 ~= defs.TY_ID_VOID then
 				a0 = mem64[stack + frame.saved]
-				t0 = mem8[a0 + sapphire.AR_RETURNS]
-				t1 = 1
-				t1 <<= t0
-				mem64[ct + sapphire.CT_OUT_MASK] = t1
+				t1 = mem8[a0 + sapphire.AR_RETURNS]
+				a1 = 1
+				a1 <<= t1
+				mem64[ct + sapphire.CT_OUT_MASK] = a1
+			end
+			t1 = mem32[fn + defs.AstNode.op]
+			if t1 ~= 0 then
+				goto .second_return
+			end
+			if a2 == defs.TY_SPAN then
+				goto .second_return
+			end
+			if a2 == defs.TY_CONST_SPAN then
+			.second_return:
+				a0 = mem64[stack + frame.saved]
+				t1 = mem8[a0 + sapphire.AR_RETURNS + 1]
+				a1 = 1
+				a1 <<= t1
+				t0 = mem64[ct + sapphire.CT_OUT_MASK]
+				t0 |= a1
+				mem64[ct + sapphire.CT_OUT_MASK] = t0
 			end
 			clause = mem32[fn + defs.AstNode.c]
 			if clause ~= 0 then
@@ -1528,19 +2096,41 @@ add_prove:
 			a1 = fn
 			a2 = mem64[stack + frame.mode]
 			if kind == sapphire.PC_READS then
-				t0 = mem32[clause + defs.AstNode.b]
-				if t0 == 0 then
-					invoke codegen.emit_spec_range
-				else
-					invoke codegen.emit_spec_expr
-				end
+				goto .range
 			elseif kind == sapphire.PC_WRITES then
+			.range:
 				t0 = mem32[clause + defs.AstNode.b]
 				if t0 == 0 then
 					invoke codegen.emit_spec_range
 				else
 					invoke codegen.emit_spec_expr
+					addr.near @a0, _dl_comma
+					invoke hsys.out_cstr
+					a0 = mem32[clause + defs.AstNode.b]
+					a1 = fn
+					a2 = 0
+					invoke codegen.emit_spec_expr
 				end
+			elseif kind == sapphire.PC_DISJOINT then
+				invoke codegen.emit_spec_expr
+				addr.near @a0, _dl_comma
+				invoke hsys.out_cstr
+				a0 = mem32[clause + defs.AstNode.b]
+				a1 = fn
+				a2 = 0
+				invoke codegen.emit_spec_expr
+				addr.near @a0, _dl_comma
+				invoke hsys.out_cstr
+				a0 = mem32[clause + defs.AstNode.c]
+				a1 = fn
+				a2 = 0
+				invoke codegen.emit_spec_expr
+				addr.near @a0, _dl_comma
+				invoke hsys.out_cstr
+				a0 = mem32[clause + defs.AstNode.d]
+				a1 = fn
+				a2 = 0
+				invoke codegen.emit_spec_expr
 			else
 				invoke codegen.emit_spec_expr
 			end
@@ -1565,7 +2155,7 @@ add_prove:
 				a2 = sapphire.PCL_SIZE
 				a3 = t0
 				a3 += 1
-				invoke storage.grow_array
+				invoke _grow_arena_array
 				mem64[state + sapphire.ST_PROVE_CLAUSES] = r0
 				mem64[state + sapphire.ST_PROVE_CLAUSE_CAP] = r1
 			end
@@ -1719,7 +2309,7 @@ emit_prove_annot:
 				a2 = sapphire.PAN_SIZE
 				a3 = t0
 				a3 += 1
-				invoke storage.grow_array
+				invoke _grow_arena_array
 				mem64[state + sapphire.ST_PROVE_ANNOTS] = r0
 				mem64[state + sapphire.ST_PROVE_ANNOT_CAP] = r1
 			end
@@ -1734,6 +2324,8 @@ emit_prove_annot:
 			mem64[a0 + sapphire.PAN_LINE] = line
 			mem64[a0 + sapphire.PAN_KIND] = kind
 			mem64[a0 + sapphire.PAN_TEXT] = text
+			t0 = 0
+			mem64[a0 + sapphire.PAN_SIZE - 8] = t0
 			t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
 			t0 += 1
 			mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0

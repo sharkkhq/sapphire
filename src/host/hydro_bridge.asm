@@ -176,7 +176,7 @@ _bridge_key:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let source @ abi.s0, tool @ abi.s1, key @ abi.s2, data @ abi.s3, length @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(payload: u8[72]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(payload: u8[80]), align 16
 			source = a0
 			tool = a1
 			key = a2
@@ -269,8 +269,10 @@ _bridge_key:
 			addr_stack @a2, frame.payload
 			a2 += 40
 			invoke cache._hash
+			t0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
+			mem64[stack + frame.payload + 72] = t0
 			addr_stack @a0, frame.payload
-			a1 = 72
+			a1 = 80
 			a2 = key
 			invoke cache._hash
 			r0 = 1

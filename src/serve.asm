@@ -180,6 +180,12 @@ contract _serve_read_check_source
 	stack_net 0
 end
 
+contract _serve_verify_hydro_file
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _serve_has_external_deps
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -3138,11 +3144,14 @@ _serve_hash_cstr_arr:
 	end
 
 align 4
-// The buffer verifier expects assembly. Use the same wrapper as parse_include_ex
-// so each target imports and compiles the real Hydro module in its own trial.
+// Read a check source file. For .hydro roots:
+// - In direct/direct_strict modes, verify existence and return (canon_path, 0)
+//   so callers invoke _serve_verify_hydro_file -> core_emit.assemble_file(canon_path)
+//   directly without synthesizing assembly text or quoting paths.
+// - In legacy_text mode, synthesize the legacy wrapper via hydro_bridge.
 _serve_read_check_source:
 	do
-		let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, path @ abi.s0
+		let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, path @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			path = a0
 			invoke hydro_bridge.ends_with_hydro
@@ -3155,10 +3164,345 @@ _serve_read_check_source:
 				if r0 ~= 0 then
 					a0 = path
 					invoke sys.canon_path
-					a0 := r0
-					invoke hydro_bridge.synthesize_hydro_root
+					t0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
+					if t0 == sapphire.HYDRO_LOWER_LEGACY_TEXT then
+						a0 := r0
+						invoke hydro_bridge.synthesize_hydro_root
+					else
+						r1 = 0
+					end
 				else
 					r1 = 0
+				end
+			end
+		end
+		ret
+	end
+
+align 4
+// _serve_verify_hydro_file(arg0=FixReq*, arg1=canon_hydro_path, arg2=FixVerifyRes*)
+// Verifies a .hydro root across all targets by passing canon_hydro_path directly to
+// core_emit.assemble_file (which routes through parse_include_ex(PIA_IS_ROOT=1) ->
+// direct_lower.lower_hydro_root with zero synthetic assembly text).
+_serve_verify_hydro_file:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let req @ abi.s0, hpath @ abi.s1, out @ abi.s2, slen @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(snap: u8[sapphire.ST_SIZE], ti: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, has_err_diag: u64, has_err_file: u64, err_file_buf: u8[256], err_msg_buf: u8[256]), align 16
+			req = a0
+			hpath = a1
+			out = a2
+
+			// Zero FixVerifyRes & diagnostic capture flags
+			t0 = 0
+			t1 = 0
+			mem64[stack + frame.has_err_diag] = t0
+			mem64[stack + frame.has_err_file] = t0
+			while t0 <u fix.FixVerifyRes.SIZE do
+				mem64[out + t0] = t1
+				t0 += 8
+			end
+			t0 = 1
+			mem64[out + fix.FixVerifyRes.ok_all] = t0
+
+			// Snapshot caller State once
+			addr_stack @a1, frame.snap
+			t0 = 0
+			while t0 <u sapphire.ST_SIZE do
+				t1 = mem64[state + t0]
+				mem64[a1 + t0] = t1
+				t0 += 8
+			end
+
+			t0 = 0
+			mem64[stack + frame.ti] = t0
+
+			.svhf_lp:
+			t0 = mem64[stack + frame.ti]
+			t1 = mem64[req + fix.FixReq.ntargets]
+			if t0 >=u t1 then
+				goto .svhf_done
+			end
+
+			// Restore clean per-target State from snapshot, keeping ST_OUT_MMAP live
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			t1 = mem64[state + sapphire.ST_OUT_MMAP]
+			if t0 == t1 then
+				mem64[stack + frame.sv_obuf] = t0
+				t0 = mem64[state + sapphire.ST_OUT_CAP]
+				mem64[stack + frame.sv_ocap] = t0
+			else
+				mem64[stack + frame.sv_obuf] = t1
+				t0 = 0
+				mem64[stack + frame.sv_ocap] = t0
+			end
+			mem64[stack + frame.sv_ommap] = t1
+
+			addr_stack @a1, frame.snap
+			t0 = 0
+			while t0 <u sapphire.ST_SIZE do
+				t1 = mem64[a1 + t0]
+				mem64[state + t0] = t1
+				t0 += 8
+			end
+			t0 = mem64[stack + frame.sv_obuf]
+			mem64[state + sapphire.ST_OUT_BUF] = t0
+			t0 = mem64[stack + frame.sv_ocap]
+			if t0 ~= 0 then
+				mem64[state + sapphire.ST_OUT_CAP] = t0
+			end
+			t0 = mem64[stack + frame.sv_ommap]
+			mem64[state + sapphire.ST_OUT_MMAP] = t0
+
+			// Fresh per-trial slab chain & transient per-assembly state
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			mem64[state + sapphire.ST_SLAB_HEAD] = t0
+			mem64[state + sapphire.ST_ARENA_CUR] = t0
+			mem64[state + sapphire.ST_ARENA_END] = t0
+			mem64[state + sapphire.ST_ERR_COUNT] = t0
+			mem64[state + sapphire.ST_ADV_CTX_OUT] = t0
+			mem64[state + sapphire.ST_INTERN_TBL] = t0
+			mem64[state + sapphire.ST_MOD_ALIAS_HT] = t0
+			mem64[state + sapphire.ST_MOD_ALIAS_MASK] = t0
+			mem64[state + sapphire.ST_MOD_ALIAS_CNT] = t0
+			mem64[state + sapphire.ST_CT_HT] = t0
+			mem64[state + sapphire.ST_CT_HT_MASK] = t0
+			mem64[state + sapphire.ST_SYM_HT_MASK] = t0
+			mem64[state + sapphire.ST_LOC_HT_MASK] = t0
+			mem64[state + sapphire.ST_SYM_HT_CNT] = t0
+			mem64[state + sapphire.ST_LOC_HT_CNT] = t0
+			mem64[state + sapphire.ST_OPT_APPLIED] = t0
+			mem64[state + sapphire.ST_PROVE_CLAUSES] = t0
+			mem64[state + sapphire.ST_PROVE_CLAUSE_LEN] = t0
+			mem64[state + sapphire.ST_PROVE_CLAUSE_CAP] = t0
+			mem64[state + sapphire.ST_PROVE_ANNOTS] = t0
+			mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0
+			mem64[state + sapphire.ST_PROVE_ANNOT_CAP] = t0
+			mem64[state + sapphire.ST_DLLEXPORT] = t0
+			mem64[state + sapphire.ST_DO_SCRATCH] = t0
+			mem64[state + sapphire.ST_DO_SCRATCH_CAP] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH_CAP] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH1] = t0
+			mem64[state + sapphire.ST_LEX_SCRATCH1_CAP] = t0
+			mem64[state + sapphire.ST_PCHKS] = t0
+			mem64[state + sapphire.ST_PCHK_LEN] = t0
+			mem64[state + sapphire.ST_PCHK_CAP] = t0
+			mem64[state + sapphire.ST_AL_CLOBS] = t0
+			mem64[state + sapphire.ST_AL_CLOB_LEN] = t0
+			mem64[state + sapphire.ST_DFG_HLOCS] = t0
+			mem64[state + sapphire.ST_DFG_HLOC_LEN] = t0
+			mem64[state + sapphire.ST_DFG_HLOC_CAP] = t0
+			mem64[state + sapphire.ST_DFG_HLOCALS] = t0
+			mem64[state + sapphire.ST_DFG_HLOCAL_LEN] = t0
+			mem64[state + sapphire.ST_DFG_HLOCAL_CAP] = t0
+			mem64[state + sapphire.ST_LAST_ERR_FILE] = t0
+			mem64[state + sapphire.ST_LAST_ERR_LINE] = t0
+			mem64[state + sapphire.ST_LAST_ERR_MSG] = t0
+			mem64[state + sapphire.ST_STDIN_BUF] = t0
+			mem64[state + sapphire.ST_STDIN_LEN] = t0
+			mem64[state + sapphire.ST_MOD_IFACES] = t0
+			mem64[state + sapphire.ST_MOD_IFACE_LEN] = t0
+			mem64[state + sapphire.ST_MOD_IFACE_CAP] = t0
+
+			t0 = mem64[req + fix.FixReq.base_dir]
+			if t0 ~= 0 then
+				mem64[state + sapphire.ST_BASE_DIR] = t0
+			end
+			t0 = 1
+			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+			mem64[state + sapphire.ST_COLLECT_ADV] = t0
+
+			// Configure advise flags for this trial
+			t0 = sapphire.ADVF_STRICT | sapphire.ADVF_CONTRACTS | sapphire.ADVF_LINT | sapphire.ADVF_FMT
+			t1 = mem64[req + fix.FixReq.flags]
+			a0 = t1
+			a0 &= fix.FIXF_CHECK_UNEMIT
+			if a0 ~= 0 then
+				movi @a1, sapphire.ADVF_CHECK_UNEMITTED
+				t0 |= a1
+			end
+			a0 = t1
+			a0 &= fix.FIXF_STD_PIN
+			if a0 ~= 0 then
+				movi @a1, sapphire.ADVF_STD_PIN
+				t0 |= a1
+			end
+			a0 = t1
+			a0 &= fix.FIXF_PIN_SAFE
+			if a0 ~= 0 then
+				movi @a1, sapphire.ADVF_PIN_SAFE
+				t0 |= a1
+			end
+			mem64[state + sapphire.ST_ADV_FLAGS] = t0
+
+			// Select target[ti]
+			t0 = mem64[stack + frame.ti]
+			t1 = mem64[req + fix.FixReq.targets_ptr]
+			a0 = mem64[t1 + t0 * 8]
+			invoke cli.parse_target
+			if r0 == 0 then
+				t1 = mem64[out + fix.FixVerifyRes.errs]
+				t1 += 1
+				mem64[out + fix.FixVerifyRes.errs] = t1
+				t0 = 0
+				mem64[out + fix.FixVerifyRes.ok_all] = t0
+				goto .svhf_cleanup
+			end
+
+			// Assemble the canonical .hydro root directly (no synthetic wrapper)
+			a0 = hpath
+			invoke core_emit.assemble_file
+			if r0 == 0 then
+				t0 = mem64[stack + frame.has_err_diag]
+				if t0 == 0 then
+					a4 = mem64[state + sapphire.ST_LAST_ERR_MSG]
+					if a4 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.has_err_diag] = t0
+						t0 = mem64[state + sapphire.ST_LAST_ERR_LINE]
+						mem64[out + fix.FixVerifyRes.err_line] = t0
+						addr_stack @a5, frame.err_msg_buf
+						t0 = 0
+						while t0 <u 255 do
+							t1:32 = mem8[a4 + t0]
+							mem8[a5 + t0] = t1:32
+							if t1:32 == 0 then
+								break
+							end
+							t0 += 1
+						end
+						t1 = 0
+						mem8[a5 + t0] = t1:32
+						a4 = mem64[state + sapphire.ST_LAST_ERR_FILE]
+						if a4 ~= 0 then
+							t0 = 1
+							mem64[stack + frame.has_err_file] = t0
+							addr_stack @a5, frame.err_file_buf
+							t0 = 0
+							while t0 <u 255 do
+								t1:32 = mem8[a4 + t0]
+								mem8[a5 + t0] = t1:32
+								if t1:32 == 0 then
+									break
+								end
+								t0 += 1
+							end
+							t1 = 0
+							mem8[a5 + t0] = t1:32
+						end
+					end
+				end
+				t0 = mem64[state + sapphire.ST_ERR_COUNT]
+				if t0 == 0 then
+					t0 = 1
+				end
+				t1 = mem64[out + fix.FixVerifyRes.errs]
+				t1 += t0
+				mem64[out + fix.FixVerifyRes.errs] = t1
+				t0 = 0
+				mem64[out + fix.FixVerifyRes.ok_all] = t0
+				goto .svhf_cleanup
+			end
+
+			invoke advise.run_advise
+			a2 = mem64[state + sapphire.ST_ADV_CTX_OUT]
+			if a2 ~= 0 then
+				t0 = mem64[a2 + advise.AC_CT_VIOL]
+				t1 = mem64[out + fix.FixVerifyRes.viols]
+				t1 += t0
+				mem64[out + fix.FixVerifyRes.viols] = t1
+				t0 = mem64[a2 + advise.AC_CT_UNPROV]
+				t1 = mem64[out + fix.FixVerifyRes.unprov]
+				t1 += t0
+				mem64[out + fix.FixVerifyRes.unprov] = t1
+				t0 = mem64[a2 + advise.AC_FIND_LEN]
+				t1 = mem64[out + fix.FixVerifyRes.findings]
+				t1 += t0
+				mem64[out + fix.FixVerifyRes.findings] = t1
+				t0 = mem64[a2 + advise.AC_CT_PROVEN]
+				t1 = mem64[out + fix.FixVerifyRes.proven]
+				t1 += t0
+				mem64[out + fix.FixVerifyRes.proven] = t1
+			end
+
+			.svhf_cleanup:
+			invoke storage.release_compilation
+
+			t0 = mem64[stack + frame.ti]
+			t0 += 1
+			mem64[stack + frame.ti] = t0
+			goto .svhf_lp
+
+			.svhf_done:
+			// Restore caller State cleanly, preserving live ST_OUT_BUF/CAP/MMAP
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			t1 = mem64[state + sapphire.ST_OUT_MMAP]
+			if t0 == t1 then
+				mem64[stack + frame.sv_obuf] = t0
+				t0 = mem64[state + sapphire.ST_OUT_CAP]
+				mem64[stack + frame.sv_ocap] = t0
+			else
+				mem64[stack + frame.sv_obuf] = t1
+				t0 = 0
+				mem64[stack + frame.sv_ocap] = t0
+			end
+			mem64[stack + frame.sv_ommap] = t1
+			addr_stack @a1, frame.snap
+			t0 = 0
+			while t0 <u sapphire.ST_SIZE do
+				t1 = mem64[a1 + t0]
+				mem64[state + t0] = t1
+				t0 += 8
+			end
+			t0 = mem64[stack + frame.sv_obuf]
+			mem64[state + sapphire.ST_OUT_BUF] = t0
+			t0 = mem64[stack + frame.sv_ocap]
+			if t0 ~= 0 then
+				mem64[state + sapphire.ST_OUT_CAP] = t0
+			end
+			t0 = mem64[stack + frame.sv_ommap]
+			mem64[state + sapphire.ST_OUT_MMAP] = t0
+
+			// Copy captured diagnostic strings into caller arena (safe after release_compilation)
+			t0 = mem64[stack + frame.has_err_diag]
+			if t0 ~= 0 then
+				addr_stack @a0, frame.err_msg_buf
+				invoke sys.strlen
+				slen = r0
+				a0 = slen
+				a0 += 1
+				invoke sys.alloc
+				addr_stack @a4, frame.err_msg_buf
+				t0 = 0
+				while t0 <u slen do
+					t1:32 = mem8[a4 + t0]
+					mem8[r0 + t0] = t1:32
+					t0 += 1
+				end
+				t1 = 0
+				mem8[r0 + slen] = t1:32
+				mem64[out + fix.FixVerifyRes.err_msg] = r0
+				t0 = mem64[stack + frame.has_err_file]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.err_file_buf
+					invoke sys.strlen
+					slen = r0
+					a0 = slen
+					a0 += 1
+					invoke sys.alloc
+					addr_stack @a4, frame.err_file_buf
+					t0 = 0
+					while t0 <u slen do
+						t1:32 = mem8[a4 + t0]
+						mem8[r0 + t0] = t1:32
+						t0 += 1
+					end
+					t1 = 0
+					mem8[r0 + slen] = t1:32
+					mem64[out + fix.FixVerifyRes.err_file] = r0
 				end
 			end
 		end
@@ -3603,12 +3947,32 @@ _op_check:
 				addr_stack @a2, frame.freq
 				mem64[a2 + fix.FixReq.base_dir] = r0
 
+				t0 = mem64[stack + frame.tmp_l]
+				if t0 == 0 then
+					a1 = mem64[stack + frame.tmp_p]
+					t1:32 = mem8[a1]
+					if t1:32 ~= 0 then
+						a0 = mem64[stack + frame.fpath]
+						invoke hydro_bridge.ends_with_hydro
+						if r0 ~= 0 then
+							t1 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
+							if t1 ~= sapphire.HYDRO_LOWER_LEGACY_TEXT then
+								addr_stack @a0, frame.freq
+								a1 = mem64[stack + frame.tmp_p]
+								addr_stack @a2, frame.vres
+								invoke _serve_verify_hydro_file
+								goto .oc_after_verify
+							end
+						end
+					end
+				end
 				addr_stack @a0, frame.freq
 				a1 = mem64[stack + frame.tmp_p]
 				a2 = mem64[stack + frame.tmp_l]
 				a3 = 0
 				addr_stack @a4, frame.vres
 				invoke fix._verify_buf_all
+				.oc_after_verify:
 
 				t0 = mem64[stack + frame.sv_op]
 				mem64[state + sapphire.ST_ONLY_SYMS] = t0
@@ -3758,12 +4122,28 @@ _op_check:
 					addr_stack @a2, frame.freq
 					mem64[a2 + fix.FixReq.base_dir] = r0
 
+					t0 = mem64[stack + frame.tmp_l]
+					if t0 == 0 then
+						a0 = mem64[stack + frame.fpath]
+						invoke hydro_bridge.ends_with_hydro
+						if r0 ~= 0 then
+							t1 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
+							if t1 ~= sapphire.HYDRO_LOWER_LEGACY_TEXT then
+								addr_stack @a0, frame.freq
+								a1 = mem64[stack + frame.tmp_p]
+								addr_stack @a2, frame.vres
+								invoke _serve_verify_hydro_file
+								goto .oc_mf_after_verify
+							end
+						end
+					end
 					addr_stack @a0, frame.freq
 					a1 = mem64[stack + frame.tmp_p]
 					a2 = mem64[stack + frame.tmp_l]
 					a3 = 0
 					addr_stack @a4, frame.vres
 					invoke fix._verify_buf_all
+					.oc_mf_after_verify:
 
 					addr_stack @a2, frame.vres
 					t0 = mem64[a2 + fix.FixVerifyRes.errs]

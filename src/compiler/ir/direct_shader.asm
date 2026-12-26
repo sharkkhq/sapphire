@@ -3,15 +3,48 @@
 // without emitting or parsing generated shader text.
 // Pure portable Sapphire assembly (6-ABI pin-safe, EXE1-compatible).
 
+struct ShInlBind, layout=c
+	name_ptr: u64
+	name_len: u64
+	vreg:     u64
+end
+assert ShInlBind.SIZE == 24
+
 struct ShLowCtx, layout=c
-	dctx:       u64 // DirectCtx*
-	hstate:     u64 // Hydro defs.State*
-	sob:        u8[40] // shdr.SOB_SIZE
-	sab:        u8[24] // shdr.SAB_SIZE
-	num_locals: u64
-	num_bufs:   u64
-	stage:      u64
-	had_err:    u64
+	dctx:           u64 // DirectCtx*
+	hstate:         u64 // Hydro defs.State*
+	sob:            u8[40] // shdr.SOB_SIZE
+	sab:            u8[24] // shdr.SAB_SIZE
+	num_locals:     u64
+	num_bufs:       u64
+	stage:          u64
+	had_err:        u64
+	in_inline:      u64
+	inl_binds:      u64 // *ShInlBind (arena-backed, dynamic growth)
+	inl_cnt:        u64
+	inl_cap:        u64
+	inl_frame_base: u64
+	inl_ret_vreg:   u64
+	inl_tbase:      u64
+end
+
+contract _sh_err
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _lookup_inline
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _push_inline_bind
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 
 contract _h_node_ptr
@@ -432,6 +465,137 @@ _resolve_sys_field:
 		ret
 	end
 
+align 4
+// _sh_err(arg0=ShLowCtx*, arg1=msg_cstr)
+// Records first located shader lowering error into ST_LAST_ERR_FILE/LINE/MSG via sys.diag_err.
+_sh_err:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, align 16
+			t0 = mem64[a0 + ShLowCtx.had_err]
+			if t0 == 0 then
+				t1 = 1
+				mem64[a0 + ShLowCtx.had_err] = t1
+				a2 = a1
+				t1 = mem64[a0 + ShLowCtx.dctx]
+				a1 = mem64[a0 + ShLowCtx.sob + shdr.SOB_CUR_LINE]
+				if a1 == 0 then
+					a1 = 1
+				end
+				a0 = mem64[t1 + direct_lower.DirectCtx.src_path]
+				invoke sys.diag_err
+			end
+		end
+		ret
+	end
+
+align 4
+// _lookup_inline(arg0=ShLowCtx*, arg1=name_ptr, arg2=name_len) -> (ret0=found 1/0, ret1=vreg)
+_lookup_inline:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let sctx @ abi.s0, nptr @ abi.s1, nlen @ abi.s2, idx @ abi.s3, ep @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			sctx = a0
+			nptr = a1
+			nlen = a2
+			idx = mem64[sctx + ShLowCtx.inl_cnt]
+			.li_lp:
+			t1 = mem64[sctx + ShLowCtx.inl_frame_base]
+			if idx <=u t1 then
+				r0 = 0
+				r1 = 0
+				goto .li_ret
+			end
+			idx -= 1
+			t0 = idx
+			t1 = ShInlBind.SIZE
+			t0 *= t1
+			ep = mem64[sctx + ShLowCtx.inl_binds]
+			ep += t0
+			t0 = mem64[ep + ShInlBind.name_len]
+			if t0 == nlen then
+				a0 = mem64[ep + ShInlBind.name_ptr]
+				a1 = 0
+				a2 = 1
+				while a1 <u nlen do
+					t0:32 = mem8[a0 + a1]
+					t1:32 = mem8[nptr + a1]
+					if t0:32 ~= t1:32 then
+						a2 = 0
+						break
+					end
+					a1 += 1
+				end
+				if a2 ~= 0 then
+					r0 = 1
+					r1 = mem64[ep + ShInlBind.vreg]
+					goto .li_ret
+				end
+			end
+			goto .li_lp
+			.li_ret:
+		end
+		ret
+	end
+
+align 4
+// _push_inline_bind(arg0=ShLowCtx*, arg1=name_ptr, arg2=name_len, arg3=vreg)
+_push_inline_bind:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let sctx @ abi.s0, nptr @ abi.s1, nlen @ abi.s2, vreg @ abi.s3, oldp @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt: u64, ncap: u64), align 16
+			sctx = a0
+			nptr = a1
+			nlen = a2
+			vreg = a3
+			t0 = mem64[sctx + ShLowCtx.inl_cnt]
+			t1 = mem64[sctx + ShLowCtx.inl_cap]
+			mem64[stack + frame.cnt] = t0
+			if t0 >=u t1 then
+				oldp = mem64[sctx + ShLowCtx.inl_binds]
+				if t1 == 0 then
+					t1 = 16
+				else
+					t1 <<= 1
+				end
+				mem64[stack + frame.ncap] = t1
+				a0 = t1
+				t0 = ShInlBind.SIZE
+				a0 *= t0
+				invoke sys.alloc
+				a2 = mem64[stack + frame.cnt]
+				t0 = 3
+				a2 *= t0
+				t0 = 0
+				while t0 <u a2 do
+					t1 = mem64[oldp + t0 * 8]
+					mem64[r0 + t0 * 8] = t1
+					t0 += 1
+				end
+				mem64[sctx + ShLowCtx.inl_binds] = r0
+				t1 = mem64[stack + frame.ncap]
+				mem64[sctx + ShLowCtx.inl_cap] = t1
+			end
+			t0 = mem64[stack + frame.cnt]
+			t1 = t0
+			t1 += 1
+			mem64[sctx + ShLowCtx.inl_cnt] = t1
+			t1 = ShInlBind.SIZE
+			t0 *= t1
+			t1 = mem64[sctx + ShLowCtx.inl_binds]
+			t1 += t0
+			mem64[t1 + ShInlBind.name_ptr] = nptr
+			mem64[t1 + ShInlBind.name_len] = nlen
+			mem64[t1 + ShInlBind.vreg] = vreg
+		end
+		ret
+	end
+
 // ============================================================================
 // Direct Expression Lowering -> shdr.push_op
 // ============================================================================
@@ -441,9 +605,9 @@ align 4
 _lower_expr:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let sctx @ abi.s0, np @ abi.s1, dst @ abi.s2, tbase @ abi.s3, hs @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, tmp4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, tmp4: u64, sv_cnt: u64, sv_fb: u64, sv_in: u64, sv_ret: u64, sv_itb: u64, phead: u64, pcur: u64, acur: u64, fbody: u64, nxt_v: u64), align 16
 			sctx = a0
 			dst = a2
 			tbase = a3
@@ -496,8 +660,28 @@ _lower_expr:
 				goto .le_ok
 			end
 
-			// 4. Identifier (local / uniform / const / stage input / sys scalar)
+			// 4. Identifier (inline param/local / local / uniform / const / stage input / sys scalar)
 			if t0 == defs.NK_IDENT then
+				t1 = mem64[sctx + ShLowCtx.in_inline]
+				if t1 ~= 0 then
+					a0 = sctx
+					a1 = mem64[np + defs.AstNode.ptr]
+					a2 = mem64[np + defs.AstNode.len]
+					invoke _lookup_inline
+					if r0 ~= 0 then
+						if r1 ~= dst then
+							a3 := r1
+							a0 = sctx
+							a0 += ShLowCtx.sob
+							a1 = shdr.SH_OP_MOV_REG
+							a2 = dst
+							a4 = 0
+							a5 = 0
+							invoke shdr.push_op
+						end
+						goto .le_ok
+					end
+				end
 				a1:32 = mem32[np + defs.AstNode.d]
 				if a1 == 0 then
 					// Check bare system scalars: instance_id / prim_id
@@ -510,9 +694,9 @@ _lower_expr:
 						a0 += ShLowCtx.sob
 						a1 = shdr.SH_OP_MOV_SYS
 						a2 = dst
-						a3 = 0
+						a3 = shdr.SH_SYS_INSTANCE_ID
 						a4 = 0
-						a5 = shdr.SH_SYS_INSTANCE_ID
+						a5 = 0
 						invoke shdr.push_op
 						goto .le_ok
 					end
@@ -525,9 +709,9 @@ _lower_expr:
 						a0 += ShLowCtx.sob
 						a1 = shdr.SH_OP_MOV_SYS
 						a2 = dst
-						a3 = 0
+						a3 = shdr.SH_SYS_PRIM_ID
 						a4 = 0
-						a5 = shdr.SH_SYS_PRIM_ID
+						a5 = 0
 						invoke shdr.push_op
 						goto .le_ok
 					end
@@ -550,13 +734,13 @@ _lower_expr:
 					end
 					goto .le_ok
 				elseif t1 == defs.SYMK_SH_UNIFORM then
-					a5:32 = mem32[r0 + defs.Sym.slot]
+					a3:32 = mem32[r0 + defs.Sym.slot]
 					a0 = sctx
 					a0 += ShLowCtx.sob
 					a1 = shdr.SH_OP_MOV_UNIFORM
 					a2 = dst
-					a3 = 0
 					a4 = 0
+					a5 = 0
 					invoke shdr.push_op
 					goto .le_ok
 				elseif t1 == defs.SYMK_CONST then
@@ -601,13 +785,13 @@ _lower_expr:
 					a3 = mem64[np + defs.AstNode.len]
 					invoke _resolve_sys_field
 					if r0 >=s 0 then
-						a5 := r0
+						a3 := r0
 						a0 = sctx
 						a0 += ShLowCtx.sob
 						a1 = shdr.SH_OP_MOV_SYS
 						a2 = dst
-						a3 = 0
 						a4 = 0
+						a5 = 0
 						invoke shdr.push_op
 						goto .le_ok
 					end
@@ -619,16 +803,16 @@ _lower_expr:
 						invoke _h_sym_ptr
 						t1:32 = mem32[r0 + defs.Sym.kind]
 						if t1 == defs.SYMK_SH_UNIFORM then
-							a5:32 = mem32[r0 + defs.Sym.slot]
+							a3:32 = mem32[r0 + defs.Sym.slot]
 							t0 = mem64[np + defs.AstNode.val]
 							t0 >>= 2
-							a5 += t0
+							a3 += t0
 							a0 = sctx
 							a0 += ShLowCtx.sob
 							a1 = shdr.SH_OP_MOV_UNIFORM
 							a2 = dst
-							a3 = 0
 							a4 = 0
+							a5 = 0
 							invoke shdr.push_op
 							goto .le_ok
 						elseif t1 == defs.SYMK_SH_INPUT then
@@ -1252,6 +1436,124 @@ _lower_expr:
 					goto .le_call3
 				end
 
+				// Inline scalar helper function call (sema stores helper Sym in np.d and body NK_BLOCK in np.val)
+				a1:32 = mem32[np + defs.AstNode.d]
+				t0 = mem64[np + defs.AstNode.val]
+				if a1 ~= 0 then
+					if t0 ~= 0 then
+						mem64[stack + frame.fbody] = t0
+						a0 = hs
+						invoke _h_sym_ptr
+						a1:32 = mem32[r0 + defs.Sym.node_id]
+						a0 = hs
+						invoke _h_node_ptr
+						t0:32 = mem32[r0 + defs.AstNode.a]
+						mem64[stack + frame.phead] = t0
+						mem64[stack + frame.pcur] = t0
+						t0:32 = mem32[np + defs.AstNode.b]
+						mem64[stack + frame.acur] = t0
+
+						// Save caller inline state
+						t0 = mem64[sctx + ShLowCtx.inl_cnt]
+						mem64[stack + frame.sv_cnt] = t0
+						t0 = mem64[sctx + ShLowCtx.inl_frame_base]
+						mem64[stack + frame.sv_fb] = t0
+						t0 = mem64[sctx + ShLowCtx.in_inline]
+						mem64[stack + frame.sv_in] = t0
+						t0 = mem64[sctx + ShLowCtx.inl_ret_vreg]
+						mem64[stack + frame.sv_ret] = t0
+						t0 = mem64[sctx + ShLowCtx.inl_tbase]
+						mem64[stack + frame.sv_itb] = t0
+
+						// Pass 1: evaluate arguments in caller inline frame into tbase..
+						mem64[stack + frame.nxt_v] = tbase
+						.le_inl_arg:
+						t0 = mem64[stack + frame.acur]
+						if t0 == 0 then
+							goto .le_inl_bind
+						end
+						a0 = sctx
+						a1 = t0
+						a2 = mem64[stack + frame.nxt_v]
+						a3 = a2
+						a3 += 1
+						invoke _lower_expr
+						if r0 == 0 then
+							goto .le_err
+						end
+						t0 = mem64[stack + frame.nxt_v]
+						t0 += 1
+						mem64[stack + frame.nxt_v] = t0
+						a0 = hs
+						a1 = mem64[stack + frame.acur]
+						invoke _h_node_ptr
+						t0:32 = mem32[r0 + defs.AstNode.next]
+						mem64[stack + frame.acur] = t0
+						goto .le_inl_arg
+
+						// Pass 2: bind parameters into new inline frame
+						.le_inl_bind:
+						t0 = mem64[stack + frame.phead]
+						mem64[stack + frame.pcur] = t0
+						mem64[stack + frame.tmp2] = tbase
+						.le_inl_b2:
+						t0 = mem64[stack + frame.pcur]
+						if t0 == 0 then
+							goto .le_inl_body
+						end
+						a0 = hs
+						a1 = t0
+						invoke _h_node_ptr
+						mem64[stack + frame.tmp3] = r0
+						t1 := r0
+						a0 = sctx
+						a1 = mem64[t1 + defs.AstNode.ptr]
+						a2 = mem64[t1 + defs.AstNode.len]
+						a3 = mem64[stack + frame.tmp2]
+						invoke _push_inline_bind
+						t0 = mem64[stack + frame.tmp2]
+						t0 += 1
+						mem64[stack + frame.tmp2] = t0
+						t1 = mem64[stack + frame.tmp3]
+						t0:32 = mem32[t1 + defs.AstNode.next]
+						mem64[stack + frame.pcur] = t0
+						goto .le_inl_b2
+
+						.le_inl_body:
+						t0 = 1
+						mem64[sctx + ShLowCtx.in_inline] = t0
+						t0 = mem64[stack + frame.sv_cnt]
+						mem64[sctx + ShLowCtx.inl_frame_base] = t0
+						mem64[sctx + ShLowCtx.inl_ret_vreg] = dst
+						t0 = mem64[stack + frame.nxt_v]
+						mem64[sctx + ShLowCtx.inl_tbase] = t0
+
+						a0 = sctx
+						a1 = mem64[stack + frame.fbody]
+						a2 = mem64[stack + frame.nxt_v]
+						invoke _lower_block
+						mem64[stack + frame.tmp2] = r0
+
+						// Restore caller inline state
+						t0 = mem64[stack + frame.sv_cnt]
+						mem64[sctx + ShLowCtx.inl_cnt] = t0
+						t0 = mem64[stack + frame.sv_fb]
+						mem64[sctx + ShLowCtx.inl_frame_base] = t0
+						t0 = mem64[stack + frame.sv_in]
+						mem64[sctx + ShLowCtx.in_inline] = t0
+						t0 = mem64[stack + frame.sv_ret]
+						mem64[sctx + ShLowCtx.inl_ret_vreg] = t0
+						t0 = mem64[stack + frame.sv_itb]
+						mem64[sctx + ShLowCtx.inl_tbase] = t0
+
+						t0 = mem64[stack + frame.tmp2]
+						if t0 == 0 then
+							goto .le_err
+						end
+						goto .le_ok
+					end
+				end
+
 				goto .le_err
 
 				.le_call1:
@@ -1384,8 +1686,9 @@ _lower_expr:
 			end
 
 			.le_err:
-			t0 = 1
-			mem64[sctx + ShLowCtx.had_err] = t0
+			a0 = sctx
+			addr.near @a1, dsh_m_expr
+			invoke _sh_err
 			r0 = 0
 			goto .le_ret
 
@@ -1498,6 +1801,9 @@ _lower_cond:
 			goto .lc_ret
 
 			.lc_err:
+			a0 = sctx
+			addr.near @a1, dsh_m_cond
+			invoke _sh_err
 			r0 = 0
 			.lc_ret:
 		end
@@ -1513,11 +1819,19 @@ align 4
 _lower_stmt:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let sctx @ abi.s0, np @ abi.s1, tbase @ abi.s2, hs @ abi.s3, sv @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp0: u64, tmp1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp0: u64, tmp1: u64, sv_cnt: u64, sv_itb: u64), align 16
 			sctx = a0
 			tbase = a2
+			// Inside inlined helpers, never allocate temps below inl_tbase
+			t0 = mem64[sctx + ShLowCtx.in_inline]
+			if t0 ~= 0 then
+				t1 = mem64[sctx + ShLowCtx.inl_tbase]
+				if t1 >u tbase then
+					tbase = t1
+				end
+			end
 			hs = mem64[sctx + ShLowCtx.hstate]
 			a0 = hs
 			invoke _h_node_ptr
@@ -1529,6 +1843,28 @@ _lower_stmt:
 
 			// 1. Local variable declaration
 			if t0 == defs.NK_LOCAL then
+				t1 = mem64[sctx + ShLowCtx.in_inline]
+				if t1 ~= 0 then
+					t0 = mem64[sctx + ShLowCtx.inl_tbase]
+					mem64[stack + frame.tmp0] = t0
+					t1 = t0
+					t1 += 1
+					mem64[sctx + ShLowCtx.inl_tbase] = t1
+					a0 = sctx
+					a1 = mem64[np + defs.AstNode.ptr]
+					a2 = mem64[np + defs.AstNode.len]
+					a3 = t0
+					invoke _push_inline_bind
+					a1:32 = mem32[np + defs.AstNode.b]
+					if a1 == 0 then
+						goto .ls_ok
+					end
+					a0 = sctx
+					a2 = mem64[stack + frame.tmp0]
+					a3 = mem64[sctx + ShLowCtx.inl_tbase]
+					invoke _lower_expr
+					goto .ls_ret
+				end
 				a1:32 = mem32[np + defs.AstNode.b]
 				if a1 == 0 then
 					goto .ls_ok
@@ -1554,10 +1890,22 @@ _lower_stmt:
 
 				// Case A: local_var = rhs (or compound += -= *= &= |= ^=)
 				if t1 == defs.NK_IDENT then
+					t0 = mem64[sctx + ShLowCtx.in_inline]
+					if t0 ~= 0 then
+						a0 = sctx
+						a1 = mem64[sv + defs.AstNode.ptr]
+						a2 = mem64[sv + defs.AstNode.len]
+						invoke _lookup_inline
+						if r0 ~= 0 then
+							t0 := r1
+							goto .ls_asg_slot
+						end
+					end
 					a1:32 = mem32[sv + defs.AstNode.d]
 					a0 = hs
 					invoke _h_sym_ptr
 					t0:32 = mem32[r0 + defs.Sym.slot]
+					.ls_asg_slot:
 					mem64[stack + frame.tmp0] = t0
 					t1:32 = mem32[np + defs.AstNode.op]
 					if t1 == defs.TK_EQ then
@@ -1787,10 +2135,27 @@ _lower_stmt:
 
 			// 5. For range loop: for i in lo ..< hi do body end
 			if t0 == defs.NK_FOR_RANGE then
-				a1:32 = mem32[np + defs.AstNode.d]
-				a0 = hs
-				invoke _h_sym_ptr
-				sv:32 = mem32[r0 + defs.Sym.slot] // loop var vreg
+				t1 = mem64[sctx + ShLowCtx.in_inline]
+				if t1 ~= 0 then
+					t0 = mem64[sctx + ShLowCtx.inl_cnt]
+					mem64[stack + frame.sv_cnt] = t0
+					t0 = mem64[sctx + ShLowCtx.inl_tbase]
+					mem64[stack + frame.sv_itb] = t0
+					sv = t0
+					t0 += 1
+					mem64[sctx + ShLowCtx.inl_tbase] = t0
+					tbase = t0
+					a0 = sctx
+					a1 = mem64[np + defs.AstNode.ptr]
+					a2 = mem64[np + defs.AstNode.len]
+					a3 = sv
+					invoke _push_inline_bind
+				else
+					a1:32 = mem32[np + defs.AstNode.d]
+					a0 = hs
+					invoke _h_sym_ptr
+					sv:32 = mem32[r0 + defs.Sym.slot] // loop var vreg
+				end
 				// Init loop var = lo
 				a0 = sctx
 				a1:32 = mem32[np + defs.AstNode.a]
@@ -1798,7 +2163,7 @@ _lower_stmt:
 				a3 = tbase
 				invoke _lower_expr
 				if r0 == 0 then
-					goto .ls_err
+					goto .ls_for_err
 				end
 				// Eval hi into tbase
 				a0 = sctx
@@ -1808,7 +2173,7 @@ _lower_stmt:
 				a3 += 1
 				invoke _lower_expr
 				if r0 == 0 then
-					goto .ls_err
+					goto .ls_for_err
 				end
 				a0 = sctx
 				a0 += ShLowCtx.sob
@@ -1827,13 +2192,19 @@ _lower_stmt:
 				a5 = shdr.SH_CMP_LT | (shdr.SH_CMPTYPE_U32 << 8)
 				invoke shdr.push_op
 				// Lower body with tbase + 1 (preserving hi in tbase)
+				t0 = mem64[sctx + ShLowCtx.in_inline]
+				if t0 ~= 0 then
+					t1 = tbase
+					t1 += 1
+					mem64[sctx + ShLowCtx.inl_tbase] = t1
+				end
 				a0 = sctx
 				a1:32 = mem32[np + defs.AstNode.c]
 				a2 = tbase
 				a2 += 1
 				invoke _lower_block
 				if r0 == 0 then
-					goto .ls_err
+					goto .ls_for_err
 				end
 				// Increment loop var += 1
 				a0 = sctx
@@ -1852,7 +2223,23 @@ _lower_stmt:
 				a4 = 0
 				a5 = 0
 				invoke shdr.push_op
+				t1 = mem64[sctx + ShLowCtx.in_inline]
+				if t1 ~= 0 then
+					t0 = mem64[stack + frame.sv_cnt]
+					mem64[sctx + ShLowCtx.inl_cnt] = t0
+					t0 = mem64[stack + frame.sv_itb]
+					mem64[sctx + ShLowCtx.inl_tbase] = t0
+				end
 				goto .ls_ok
+				.ls_for_err:
+				t1 = mem64[sctx + ShLowCtx.in_inline]
+				if t1 ~= 0 then
+					t0 = mem64[stack + frame.sv_cnt]
+					mem64[sctx + ShLowCtx.inl_cnt] = t0
+					t0 = mem64[stack + frame.sv_itb]
+					mem64[sctx + ShLowCtx.inl_tbase] = t0
+				end
+				goto .ls_err
 			end
 
 			// 6. Const if
@@ -1982,14 +2369,26 @@ _lower_stmt:
 				goto .ls_ret
 			end
 
-			// 8. Return
+			// 8. Return (evaluates return value into inl_ret_vreg inside inlined shader helpers)
 			if t0 == defs.NK_RETURN then
+				t1 = mem64[sctx + ShLowCtx.in_inline]
+				if t1 ~= 0 then
+					a1:32 = mem32[np + defs.AstNode.a]
+					if a1 ~= 0 then
+						a0 = sctx
+						a2 = mem64[sctx + ShLowCtx.inl_ret_vreg]
+						a3 = mem64[sctx + ShLowCtx.inl_tbase]
+						invoke _lower_expr
+						goto .ls_ret
+					end
+				end
 				goto .ls_ok
 			end
 
 			.ls_err:
-			t0 = 1
-			mem64[sctx + ShLowCtx.had_err] = t0
+			a0 = sctx
+			addr.near @a1, dsh_m_stmt
+			invoke _sh_err
 			r0 = 0
 			goto .ls_ret
 
@@ -2068,6 +2467,13 @@ lower_shader_decl:
 			t1 = 0
 			mem64[t0 + ShLowCtx.num_bufs] = t1
 			mem64[t0 + ShLowCtx.had_err] = t1
+			mem64[t0 + ShLowCtx.in_inline] = t1
+			mem64[t0 + ShLowCtx.inl_binds] = t1
+			mem64[t0 + ShLowCtx.inl_cnt] = t1
+			mem64[t0 + ShLowCtx.inl_cap] = t1
+			mem64[t0 + ShLowCtx.inl_frame_base] = t1
+			mem64[t0 + ShLowCtx.inl_ret_vreg] = t1
+			mem64[t0 + ShLowCtx.inl_tbase] = t1
 			t1:32 = mem32[np + defs.AstNode.op]
 			mem64[t0 + ShLowCtx.stage] = t1
 			t1:32 = mem32[np + defs.AstNode.line]
@@ -2247,16 +2653,16 @@ lower_shader_decl:
 									a2 = mem64[bnode + defs.AstNode.val]
 									a2 &= t1
 									if a2 == 0 then
-										a3 = 1
+										a5 = 1
 									else
-										a3 = 0
+										a5 = 0
 									end
 									addr_stack @a0, frame.sctx
 									a0 += ShLowCtx.sob
 									a1 = shdr.SH_OP_BARY_F
 									a2 = mem64[stack + frame.bary_base]
-									a5 = mem64[stack + frame.bary_lane]
-									a2 += a5
+									a3 = mem64[stack + frame.bary_lane]
+									a2 += a3
 									a4 = 0
 									invoke shdr.push_op
 								end
@@ -2374,7 +2780,7 @@ lower_shader_emit:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let dctx @ abi.s0, np @ abi.s1, hs @ abi.s2, sd @ abi.s3, sv @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sh_name: u64, tgt_name: u64, lbl_name: u64, line: u64, prov_sink: u64, bptr: u64, blen: u64, gtgt: u64, smeta: u64[12], sea: u64[8], acia: u64[7]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sh_name: u64, tgt_name: u64, lbl_name: u64, lbl_sym: u64, line: u64, prov_sink: u64, bptr: u64, blen: u64, gtgt: u64, smeta: u64[12], sea: u64[8], acia: u64[7]), align 16
 			dctx = a0
 			hs = mem64[dctx + direct_lower.DirectCtx.hydro_state]
 			if hs == 0 then
@@ -2405,7 +2811,7 @@ lower_shader_emit:
 				end
 			end
 
-			// Optional label emission via ir_builder.ir_emit_label
+			// Optional label emission via core.add_sym + core.add_stmt (indexed in ST_SYM_HT)
 			t0 = 0
 			mem64[stack + frame.lbl_name] = t0
 			t1 = mem64[np + defs.AstNode.len]
@@ -2414,11 +2820,24 @@ lower_shader_emit:
 				a1 = t1
 				invoke _slice_to_cstr
 				mem64[stack + frame.lbl_name] = r0
-				a0 = state
-				a1 = mem64[np + defs.AstNode.ptr]
-				a2 = mem64[np + defs.AstNode.len]
-				a3 = mem64[stack + frame.line]
-				invoke ir_builder.ir_emit_label
+				invoke core.mark_org_blocked
+				a0 = sapphire.SYM_LABEL
+				a1 = mem64[stack + frame.lbl_name]
+				a2 = mem64[dctx + direct_lower.DirectCtx.mod_idx]
+				a3 = -1
+				a4 = mem64[dctx + direct_lower.DirectCtx.src_path]
+				a5 = mem64[stack + frame.line]
+				invoke core.add_sym
+				mem64[stack + frame.lbl_sym] = r0
+				a0 = sapphire.STMT_LABEL
+				a1 = mem64[dctx + direct_lower.DirectCtx.src_path]
+				a2 = mem64[stack + frame.line]
+				a3 = mem64[dctx + direct_lower.DirectCtx.mod_idx]
+				a4 = mem64[stack + frame.lbl_sym]
+				a5 = 64
+				invoke core.add_stmt
+				t0 = mem64[stack + frame.lbl_sym]
+				mem64[r0 + sapphire.SN_ARG1] = t0
 			end
 
 			// Resolve shader declaration in ST_SHADERS
@@ -2641,6 +3060,9 @@ dsh_m_nobits:      byte "cannot emit shader inside nobits or address region", 0
 dsh_m_unk:         byte "unknown shader in direct emit", 0
 dsh_m_tgt:         byte "unknown or unset GPU target in direct shader emit", 0
 dsh_m_low:         byte "direct shader lowering failed", 0
+dsh_m_expr:        byte "unsupported expression in direct shader lowering", 0
+dsh_m_cond:        byte "unsupported condition in direct shader lowering", 0
+dsh_m_stmt:        byte "unsupported statement in direct shader lowering", 0
 
 dsh_mf_size:       byte "SIZE", 0
 dsh_mf_ilen:       byte "INSTRLEN", 0

@@ -461,7 +461,7 @@ _key:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let path @ abi.s0, out @ abi.s1, data @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(config: u8[128], digest: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(config: u8[136], digest: u8[32]), align 16
 			path = a0
 			out = a1
 			invoke sys.canon_path
@@ -477,7 +477,7 @@ _key:
 			addr_stack @a2, frame.digest
 			invoke _hash
 			a0 = 0
-			while a0 <u 128 do
+			while a0 <u 136 do
 				t0 = 0
 				addr_stack @a1, frame.config
 				mem8[a1 + a0] = t0
@@ -502,6 +502,8 @@ _key:
 				t0 = 0
 			end
 			mem64[stack + frame.config + 56] = t0
+			t0 = mem64[state + st.ST_HYDRO_LOWER_MODE]
+			mem64[stack + frame.config + 64] = t0
 			a0 = path
 			invoke sys.strlen
 			a1 = r0
@@ -513,7 +515,7 @@ _key:
 			while a0 <u 32 do
 				t0 = mem8[out + a0]
 				addr_stack @a1, frame.config
-				a1 += 64
+				a1 += 72
 				mem8[a1 + a0] = t0
 				a0 += 1
 			end
@@ -522,12 +524,12 @@ _key:
 				addr_stack @a1, frame.digest
 				t0 = mem8[a1 + a0]
 				addr_stack @a1, frame.config
-				a1 += 96
+				a1 += 104
 				mem8[a1 + a0] = t0
 				a0 += 1
 			end
 			addr_stack @a0, frame.config
-			a1 = 128
+			a1 = 136
 			a2 = out
 			invoke _hash
 			r0 = 1

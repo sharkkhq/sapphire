@@ -27,7 +27,7 @@ echo "=== Milestone 2: Direct Lowering Exit Suite ==="
 # ---------------------------------------------------------------------------
 # 1. inspect plan (human & JSON) + serve plan RPC: lowering_mode & origin fields
 # ---------------------------------------------------------------------------
-echo "[1/7] inspect plan & serve plan lowering_mode + origin fields"
+echo "[1/11] inspect plan & serve plan lowering_mode + origin fields"
 
 PLAN_DEF_H="$("$SAP" inspect plan std/ds/writer.hydro 2>&1)"
 echo "$PLAN_DEF_H" | grep -q "lowering_mode: direct" || fail "plan human default != direct"
@@ -83,7 +83,7 @@ fi
 # ---------------------------------------------------------------------------
 # 2. std/ds/writer.hydro: direct strict build, 0 gen bytes, budget & x64/a64 parity
 # ---------------------------------------------------------------------------
-echo "[2/7] std/ds/writer.hydro (put_byte budget + x64/a64 parity)"
+echo "[2/11] std/ds/writer.hydro (put_byte budget + x64/a64 parity)"
 
 cat > "$TMP/writer_drv.asm" <<'EOF'
 import "std/host_exe.asm" as host
@@ -165,7 +165,7 @@ ok "std/ds/writer.hydro direct strict build + x64/a64 parity"
 # ---------------------------------------------------------------------------
 # 3. std/alloc/arena.hydro: all 7 routines including multi-return alloc
 # ---------------------------------------------------------------------------
-echo "[3/7] std/alloc/arena.hydro (all 7 routines + x64/a64 parity)"
+echo "[3/11] std/alloc/arena.hydro (all 7 routines + x64/a64 parity)"
 
 cat > "$TMP/arena_drv.asm" <<'EOF'
 import "std/host_exe.asm" as host
@@ -247,7 +247,7 @@ ok "std/alloc/arena.hydro direct strict build + x64/a64 parity"
 # ---------------------------------------------------------------------------
 # 4. tools/glyf/main.asm: GLYF binary, 0 gen bytes, parity vs --legacy-hydro-text
 # ---------------------------------------------------------------------------
-echo "[4/7] tools/glyf/main.asm (GLYF direct strict vs legacy parity)"
+echo "[4/11] tools/glyf/main.asm (GLYF direct strict vs legacy parity)"
 
 if [[ -f tools/glyf/main.asm ]]; then
 	SAPPHIRE_LOWER_STATS=1 "$SAP" build --no-cache --no-legacy-hydro-text -t sysv_x64 tools/glyf/main.asm -o "$TMP/glyf_direct" 2>"$TMP/glyf_direct.log"
@@ -269,7 +269,7 @@ fi
 # 5. Comprehensive direct-lowering fixture (data, calls, multi-return, loops,
 #    defer, spans, vectors, fn pointers, pin, exact asm blocks, compute shaders)
 # ---------------------------------------------------------------------------
-echo "[5/7] Comprehensive direct-lowering fixture + compute shaders (spirv10 + amd_rdna2)"
+echo "[5/11] Comprehensive direct-lowering fixture + compute shaders (spirv10 + amd_rdna2)"
 
 cat > "$TMP/comp_mod.hydro" <<'EOF'
 module_version 1, 0, 0
@@ -411,7 +411,7 @@ ok "comprehensive fixture (data, multi-return, defer, exact asm, spirv10 + amd_r
 # ---------------------------------------------------------------------------
 # 6. tests/test_milestone6_migration.sh under SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1
 # ---------------------------------------------------------------------------
-echo "[6/7] tests/test_milestone6_migration.sh under SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1"
+echo "[6/11] tests/test_milestone6_migration.sh under SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1"
 
 SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1 bash tests/test_milestone6_migration.sh
 ok "test_milestone6_migration.sh under SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1"
@@ -419,7 +419,7 @@ ok "test_milestone6_migration.sh under SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1"
 # ---------------------------------------------------------------------------
 # 7. Malformed .hydro import error test (CLI, JSON, serve + rollback cleanliness)
 # ---------------------------------------------------------------------------
-echo "[7/7] Malformed .hydro import diagnostics + serve rollback cleanliness"
+echo "[7/11] Malformed .hydro import diagnostics + serve rollback cleanliness"
 
 cat > "$TMP/bad_mod.hydro" <<'EOF'
 region text
@@ -464,17 +464,248 @@ fi
 "$SAP" check --no-cache --no-legacy-hydro-text --json -I "$TMP" -t sysv_x64 "$TMP/bad_drv.asm" >"$TMP/bad_json.out" 2>"$TMP/bad_json.err" || true
 grep -q "bad_mod.hydro" "$TMP/bad_json.out" || grep -q "bad_mod.hydro" "$TMP/bad_json.err" || fail "JSON check did not reference bad_mod.hydro"
 
-# Serve session: failed check on bad_drv.asm followed by clean plan/check on writer.hydro
-SRV_ROLLBACK="$(printf '{"jsonrpc":"2.0","id":1,"method":"check","params":{"file":"%s/bad_drv.asm"}}\n{"jsonrpc":"2.0","id":2,"method":"plan","params":{"file":"std/ds/writer.hydro"}}\n' "$TMP" | "$SAP" serve 2>/dev/null)"
+# Serve session: failed check on bad_drv.asm followed by clean plan + check on writer.hydro
+SRV_ROLLBACK="$(printf '{"jsonrpc":"2.0","id":1,"method":"check","params":{"file":"%s/bad_drv.asm"}}\n{"jsonrpc":"2.0","id":2,"method":"plan","params":{"file":"std/ds/writer.hydro"}}\n{"jsonrpc":"2.0","id":3,"method":"check","params":{"file":"std/ds/writer.hydro","targets":["sysv_x64"]}}\n' "$TMP" | SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1 "$SAP" serve 2>/dev/null)"
 python3 - "$SRV_ROLLBACK" <<'PY'
 import json, sys
 lines = [l for l in sys.argv[1].splitlines() if l.strip()]
-assert len(lines) == 2, lines
+assert len(lines) == 3, lines
 r1 = json.loads(lines[0])
 r2 = json.loads(lines[1])
+r3 = json.loads(lines[2])
 assert "bad_mod.hydro" in json.dumps(r1), r1
-assert "result" in r2 and r2["result"]["lowering_mode"] == "direct", r2
+assert "result" in r2 and r2["result"]["lowering_mode"] == "direct_strict", r2
+assert "result" in r3 and r3["result"]["ok"] is True, r3
 PY
 ok "malformed .hydro import CLI/JSON/serve diagnostics + clean rollback"
 
-echo "=== Milestone 2 Direct Lowering Exit Suite: $PASS/7 PASSED ==="
+# ---------------------------------------------------------------------------
+# 8. Adversarial regression: inline scratch preservation (1 + get() == 42)
+#    and recursive function safety (fact / fib)
+# ---------------------------------------------------------------------------
+echo "[8/11] Adversarial regression: inline scratch preservation + recursion"
+
+cat > "$TMP/adv_mod.hydro" <<'EOF'
+region text
+	function get_val(): u64
+		return 41
+	end
+
+	export function add_one_get(): u64
+		return 1 + get_val()
+	end
+
+	export function fact(n: u64): u64
+		if n <= 1 then
+			return 1
+		end
+		return n * fact(n - 1)
+	end
+
+	export function fib(n: u64): u64
+		if n <= 1 then
+			return n
+		end
+		return fib(n - 1) + fib(n - 2)
+	end
+end
+EOF
+
+cat > "$TMP/adv_drv.asm" <<'EOF'
+import "std/host_exe.asm" as host
+import "adv_mod.hydro" as adv
+
+org host.ORG_BASE
+emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)
+emit host.start_main(entry_fn=main)
+emit adv.text
+
+main:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke adv.add_one_get
+			if r0 ~= 42 then
+				r0 = 1
+				goto .done
+			end
+			a0 = 5
+			invoke adv.fact
+			if r0 ~= 120 then
+				r0 = 2
+				goto .done
+			end
+			a0 = 10
+			invoke adv.fib
+			if r0 ~= 55 then
+				r0 = 3
+				goto .done
+			end
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
+text_end:
+align host.PAGE_SIZE
+data_start:
+data_end:
+emit host.footer
+EOF
+
+SAPPHIRE_LOWER_STATS=1 "$SAP" build --no-cache --no-legacy-hydro-text -I "$TMP" -t sysv_x64 "$TMP/adv_drv.asm" -o "$TMP/adv_x64" 2>"$TMP/adv_x64.log"
+assert_stats_zero_gen "$TMP/adv_x64.log" "adv scratch+recursion x64"
+chmod +x "$TMP/adv_x64"
+"$TMP/adv_x64"
+
+if command -v qemu-aarch64 >/dev/null 2>&1; then
+	SAPPHIRE_LOWER_STATS=1 "$SAP" build --no-cache --no-legacy-hydro-text -I "$TMP" -t aapcs64 "$TMP/adv_drv.asm" -o "$TMP/adv_a64" 2>"$TMP/adv_a64.log"
+	assert_stats_zero_gen "$TMP/adv_a64.log" "adv scratch+recursion a64"
+	chmod +x "$TMP/adv_a64"
+	qemu-aarch64 "$TMP/adv_a64"
+fi
+ok "inline scratch preservation (1 + get() == 42) + recursion (fact/fib)"
+
+# ---------------------------------------------------------------------------
+# 9. Adversarial regression: serve direct .hydro root check (with spaces/quotes)
+# ---------------------------------------------------------------------------
+echo "[9/11] Adversarial regression: serve direct .hydro root check with spaces"
+
+SPACE_DIR="$TMP/dir with spaces"
+mkdir -p "$SPACE_DIR"
+cat > "$SPACE_DIR/sp_mod.hydro" <<'EOF'
+region text
+	export function double_it(x: u64): u64
+		return x + x
+	end
+end
+EOF
+
+SRV_SPACE="$(printf '{"jsonrpc":"2.0","id":1,"method":"check","params":{"file":"%s/sp_mod.hydro","targets":["sysv_x64"]}}\n' "$SPACE_DIR" | SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1 "$SAP" serve 2>/dev/null)"
+python3 - "$SRV_SPACE" <<'PY'
+import json, sys
+resp = json.loads(sys.argv[1].strip())
+assert "result" in resp and resp["result"]["ok"] is True, resp
+assert resp["result"]["errors"] == 0, resp
+PY
+ok "serve direct .hydro root check with spaces under SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1"
+
+# ---------------------------------------------------------------------------
+# 10. Adversarial regression: inspect api export filtering on .hydro modules
+# ---------------------------------------------------------------------------
+echo "[10/11] Adversarial regression: api export filtering on .hydro modules"
+
+cat > "$TMP/api_mod.hydro" <<'EOF'
+region text
+	function internal_only(x: u64): u64
+		return x + 1
+	end
+
+	export function public_fn(x: u64): u64
+		return internal_only(x)
+	end
+end
+EOF
+
+API_JSON="$(SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1 "$SAP" inspect api --json "$TMP/api_mod.hydro" 2>&1)"
+python3 - "$API_JSON" <<'PY'
+import json, sys
+data = json.loads(sys.argv[1])
+names = [it.get("name", "") for it in data.get("items", [])]
+assert "public_fn" in names, names
+assert "internal_only" not in names, names
+PY
+ok "inspect api filters non-exported symbols in .hydro ModIface"
+
+# ---------------------------------------------------------------------------
+# 11. Adversarial regression: shader MOV_SYS/MOV_UNIFORM slots, helper inlining,
+#     and indexed shader label lookup
+# ---------------------------------------------------------------------------
+echo "[11/11] Adversarial regression: shader MOV_SYS/MOV_UNIFORM, helper inline, label lookup"
+
+cat > "$TMP/sh_adv.hydro" <<'EOF'
+function sh_bias(v: u32, b: u32): u32
+	local t: u32 = v + b
+	return t + 1
+end
+
+shader compute adv_kernel, local=(64, 1, 1)
+	buffer out_buf: [u32] @ 0
+	uniform pad0: u32 @ 0
+	uniform stride: u32 @ 3
+	local gx: u32 = global_id.x
+	local gy: u32 = global_id.y
+	local idx: u32 = gy * stride + gx
+	local v: u32 = out_buf[idx]
+	out_buf[idx] = sh_bias(v, stride)
+end
+
+region rodata, alloc
+	adv_spv: emit adv_kernel as spirv10
+	adv_rdna: emit adv_kernel as amd_rdna2
+end
+
+region text
+	export function get_spv_ptr(): u64
+		local p: u64 = 0
+		asm portable (out(r = p @ abi.ret0), memory(none)) [=[
+			addr.near @r, adv_spv
+		]=]
+		return p
+	end
+
+	export function get_sizes(): (u64, u64)
+		return adv_spv.SIZE, adv_rdna.SIZE
+	end
+end
+EOF
+
+cat > "$TMP/sh_adv_drv.asm" <<'EOF'
+import "std/host_exe.asm" as host
+import "sh_adv.hydro" as sha
+
+org host.ORG_BASE
+emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)
+emit host.start_main(entry_fn=main)
+emit sha.rodata
+emit sha.text
+
+main:
+	do
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		frame save abi.lr, align 16
+			invoke sha.get_spv_ptr
+			if r0 == 0 then
+				r0 = 1
+				goto .done
+			end
+			invoke sha.get_sizes
+			if r0 == 0 then
+				r0 = 2
+				goto .done
+			end
+			if r1 == 0 then
+				r0 = 3
+				goto .done
+			end
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
+text_end:
+align host.PAGE_SIZE
+data_start:
+data_end:
+emit host.footer
+EOF
+
+SAPPHIRE_LOWER_STATS=1 "$SAP" build --no-cache --no-legacy-hydro-text -I "$TMP" -t sysv_x64 "$TMP/sh_adv_drv.asm" -o "$TMP/sh_adv_direct" 2>"$TMP/sh_adv_direct.log"
+assert_stats_zero_gen "$TMP/sh_adv_direct.log" "shader adv direct"
+chmod +x "$TMP/sh_adv_direct"
+"$TMP/sh_adv_direct"
+ok "shader MOV_SYS/MOV_UNIFORM slots + helper inlining + indexed shader label lookup"
+
+echo "=== Milestone 2 Direct Lowering Exit Suite: $PASS/11 PASSED ==="

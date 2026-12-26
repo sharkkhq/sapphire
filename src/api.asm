@@ -2979,49 +2979,53 @@ _try_fill_from_mod_iface:
 				t0 *= t1
 				t1 = mem64[mif + mod_iface.ModIface.syms_ptr]
 				t0 += t1
-				mem64[stack + frame.sym_p] = t0
-
-				a0 = lst
-				invoke _push_item
-				mem64[stack + frame.it] = r0
-				t0 = 0
-				t1 = 0
-				while t0 <u ApiItem.SIZE do
-					mem64[r0 + t0] = t1
-					t0 += 8
-				end
-
-				t0 = mem64[stack + frame.sym_p]
-				t1 = mem64[t0 + mod_iface.ModIfaceSym.kind]
-				a2 = ApiKind.FUNCTION
-				if t1 == mod_iface.MIF_SYM_CONST then
-					a2 = ApiKind.CONST
-				elseif t1 == mod_iface.MIF_SYM_TYPE then
-					a2 = ApiKind.TYPE
-				elseif t1 == mod_iface.MIF_SYM_STRUCT then
-					a2 = ApiKind.STRUCT
-				elseif t1 == mod_iface.MIF_SYM_ENUM then
-					a2 = ApiKind.ENUM
-				elseif t1 == mod_iface.MIF_SYM_SHADER then
-					a2 = ApiKind.SHADER
-				elseif t1 == mod_iface.MIF_SYM_PIN then
-					a2 = ApiKind.PIN
-				end
-				a1 = mem64[stack + frame.it]
-				mem64[a1 + ApiItem.kind] = a2
-				t1 = mem64[t0 + mod_iface.ModIfaceSym.src_line]
-				mem64[a1 + ApiItem.line] = t1
-				a0 = mem64[t0 + mod_iface.ModIfaceSym.name_ptr]
-				a1 = mem64[t0 + mod_iface.ModIfaceSym.name_len]
-				invoke _dup_slice
-				a1 = mem64[stack + frame.it]
-				mem64[a1 + ApiItem.name] = r0
-				t0 = mem64[stack + frame.sym_p]
-				t1 = mem64[t0 + mod_iface.ModIfaceSym.sig_ptr]
+				t1 = mem64[t0 + mod_iface.ModIfaceSym.flags]
+				t1 &= mod_iface.MIF_FLG_EXPORT
 				if t1 ~= 0 then
-					mem64[a1 + ApiItem.extra] = t1
-					t0 = AF_HYDRO_SIGNATURE
-					mem64[a1 + ApiItem.flags] = t0
+					mem64[stack + frame.sym_p] = t0
+
+					a0 = lst
+					invoke _push_item
+					mem64[stack + frame.it] = r0
+					t0 = 0
+					t1 = 0
+					while t0 <u ApiItem.SIZE do
+						mem64[r0 + t0] = t1
+						t0 += 8
+					end
+
+					t0 = mem64[stack + frame.sym_p]
+					t1 = mem64[t0 + mod_iface.ModIfaceSym.kind]
+					a2 = ApiKind.FUNCTION
+					if t1 == mod_iface.MIF_SYM_CONST then
+						a2 = ApiKind.CONST
+					elseif t1 == mod_iface.MIF_SYM_TYPE then
+						a2 = ApiKind.TYPE
+					elseif t1 == mod_iface.MIF_SYM_STRUCT then
+						a2 = ApiKind.STRUCT
+					elseif t1 == mod_iface.MIF_SYM_ENUM then
+						a2 = ApiKind.ENUM
+					elseif t1 == mod_iface.MIF_SYM_SHADER then
+						a2 = ApiKind.SHADER
+					elseif t1 == mod_iface.MIF_SYM_PIN then
+						a2 = ApiKind.PIN
+					end
+					a1 = mem64[stack + frame.it]
+					mem64[a1 + ApiItem.kind] = a2
+					t1 = mem64[t0 + mod_iface.ModIfaceSym.src_line]
+					mem64[a1 + ApiItem.line] = t1
+					a0 = mem64[t0 + mod_iface.ModIfaceSym.name_ptr]
+					a1 = mem64[t0 + mod_iface.ModIfaceSym.name_len]
+					invoke _dup_slice
+					a1 = mem64[stack + frame.it]
+					mem64[a1 + ApiItem.name] = r0
+					t0 = mem64[stack + frame.sym_p]
+					t1 = mem64[t0 + mod_iface.ModIfaceSym.sig_ptr]
+					if t1 ~= 0 then
+						mem64[a1 + ApiItem.extra] = t1
+						t0 = AF_HYDRO_SIGNATURE
+						mem64[a1 + ApiItem.flags] = t0
+					end
 				end
 				idx += 1
 			end

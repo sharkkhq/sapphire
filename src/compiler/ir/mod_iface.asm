@@ -350,6 +350,41 @@ populate_from_hydro:
 				if a0 ~= 0 then
 					t1 |= MIF_FLG_DISTINCT
 				end
+				if kind == defs.NK_FUNC_DECL then
+					a0 = mem32[node + defs.AstNode.c]
+					if a0 ~= 0 then
+						mem64[stack + frame.head] = t1
+						a1 = a0
+						a0 = ctx
+						invoke direct_lower.hydro_node
+						a0 = mem32[r0 + defs.AstNode.a]
+						while a0 ~= 0 do
+							a1 = a0
+							a0 = ctx
+							invoke direct_lower.hydro_node
+							mem64[stack + frame.current] = r0
+							t0 = mem32[r0 + defs.AstNode.kind]
+							if t0 ~= defs.NK_FN_CONTRACT then
+								break
+							end
+							t0 = mem32[r0 + defs.AstNode.op]
+							t1 = mem64[stack + frame.head]
+							if t0 == defs.FNC_CALLS_NONE then
+								t1 |= MIF_FLG_CALLS_NONE
+							elseif t0 == defs.FNC_ALLOCS_NONE then
+								t1 |= MIF_FLG_ALLOCS_NONE
+							elseif t0 == defs.FNC_SYSCALLS_NONE then
+								t1 |= MIF_FLG_SYSCALLS_NONE
+							elseif t0 == defs.FNC_TRUSTED then
+								t1 |= MIF_FLG_TRUSTED
+							end
+							mem64[stack + frame.head] = t1
+							t0 = mem64[stack + frame.current]
+							a0 = mem32[t0 + defs.AstNode.next]
+						end
+						t1 = mem64[stack + frame.head]
+					end
+				end
 				mem64[stack + frame.sym + ModIfaceSym.flags] = t1
 				type = 0
 				a0 = ctx
