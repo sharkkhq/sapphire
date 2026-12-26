@@ -298,6 +298,53 @@ contract resolve_prim_name
     stack_max 1024
     stack_net 0
 end
+contract resolve_distinct
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract intern_span_type
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract integer_limit
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract bounds_fact
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract asm_pin_check
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract bounds_add
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract bounds_kill
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract bounds_index
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract resolve_type
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -629,6 +676,18 @@ m_nested_defer: byte "cannot nest defer inside a defer block", 0
 m_void_val:     byte "void expression cannot be used as a value", 0
 m_const_cycle:  byte "cyclic constant declaration", 0
 m_struct_cycle: byte "cyclic by-value struct layout", 0
+m_span_bounds: byte "unproved span index; add bounds check or use .ptr[i]", 0
+m_span_type: byte "invalid span operand or length", 0
+m_span_c: byte "span is not supported in C ABI signatures", 0
+m_int_range: byte "integer literal out of range for target type", 0
+m_distinct: byte "distinct types require an explicit cast", 0
+m_contract: byte "invalid function contract", 0
+m_asm_pin: byte "asm payload clobbers a pinned register", 0
+s_ptr: byte "ptr", 0
+s_len: byte "len", 0
+s_max: byte "max", 0
+s_min: byte "min", 0
+s_span_kw: byte "span", 0
 m_bad_arr_len:  byte "array length must be a positive 32-bit constant", 0
 m_arr_ovf:      byte "array byte size exceeds 32-bit limit", 0
 m_ignore_ret2:  byte "cannot ignore second return value; bind with 'local a, b = ...'", 0
@@ -1450,9 +1509,42 @@ types_compatible:
                 t0:32 = mem32[r0 + defs.TypeDesc.kind]
                 if t0 == defs.TY_FN then
                     r0 = 1
+                elseif t0 == defs.TY_SPAN then
+                    r0 = 1
+                elseif t0 == defs.TY_CONST_SPAN then
+                    r0 = 1
                 else
                     r0 = 0
                 end
+                goto .ret
+            end
+            a0 := s_dst
+            invoke type_ptr
+            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+            if t0 == defs.TY_CONST_SPAN then
+                s_dst:32 = mem32[r0 + defs.TypeDesc.elem]
+                a0 := s_src
+                invoke type_ptr
+                t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                if t0 == defs.TY_SPAN then
+                    t1:32 = mem32[r0 + defs.TypeDesc.elem]
+                    if t1 == s_dst then
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+                r0 = 0
+                goto .ret
+            end
+            if t0 == defs.TY_DISTINCT then
+                r0 = 0
+                goto .ret
+            end
+            a0 := s_src
+            invoke type_ptr
+            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+            if t0 == defs.TY_DISTINCT then
+                r0 = 0
                 goto .ret
             end
             // *T implicitly coerces to *const T
@@ -2899,6 +2991,670 @@ resolve_prim_name:
         ret
     end
 
+// Intern mutable and const spans by element, retaining the normal type-hash behavior.
+intern_span_type:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_elem @ abi.s0, s_kind @ abi.s1, s_line @ abi.s2, s_id @ abi.s3, s_ht @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_elem := a0
+            s_kind = defs.TY_SPAN
+            if a1 ~= 0 then
+                s_kind = defs.TY_CONST_SPAN
+            end
+            s_line := a2
+            s_ht = mem64[state + defs.State.type_ht_ptr]
+            if s_ht ~= 0 then
+                a0 := s_kind
+                a1 := s_elem
+                a2 = 0
+                a3 = 0
+                invoke type_ht_hash
+                a3 = mem64[state + defs.State.type_ht_cap]
+                a3 -= 1
+                a4 := r0
+                a4 &= a3
+            .probe:
+                t0:32 = mem32[s_ht + a4 * 4]
+                if t0 == 0 then
+                    goto .new
+                end
+                a0 := t0
+                invoke type_ptr
+                t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                if t0 == s_kind then
+                    t1:32 = mem32[r0 + defs.TypeDesc.elem]
+                    if t1 == s_elem then
+                        r0:32 = mem32[s_ht + a4 * 4]
+                        goto .ret
+                    end
+                end
+                a4 += 1
+                a4 &= a3
+                goto .probe
+            end
+            s_id = defs.TY_FIRST_USER
+        .loop:
+            t0 = mem64[state + defs.State.type_cnt]
+            if s_id >=u t0 then
+                goto .new
+            end
+            a0 := s_id
+            invoke type_ptr
+            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+            if t0 == s_kind then
+                t1:32 = mem32[r0 + defs.TypeDesc.elem]
+                if t1 == s_elem then
+                    r0 := s_id
+                    goto .ret
+                end
+            end
+            s_id += 1
+            goto .loop
+        .new:
+            a0 := s_kind
+            a1 = 16
+            a2 = 8
+            a3 := s_line
+            invoke alloc_type
+            s_id := r0
+            if s_id ~= 0 then
+                a0 := s_id
+                invoke type_ptr
+                mem32[r0 + defs.TypeDesc.elem] = s_elem:32
+                a0 := s_id
+                invoke type_ht_insert
+            end
+            r0 := s_id
+        .ret:
+        end
+        ret
+    end
+
+// integer_limit(tid, name, len) -> value, found
+integer_limit:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_tid @ abi.s0, s_ptr @ abi.s1, s_len @ abi.s2, s_maximum @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_tid := a0
+            s_ptr := a1
+            s_len := a2
+            if s_tid <u defs.TY_ID_U8 then
+                goto .none
+            end
+            if s_tid >u defs.TY_ID_ISIZE then
+                goto .none
+            end
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_max
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                s_maximum = 1
+            else
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, s_min
+                invoke sys.streq_cstr
+                if r0 == 0 then
+                    goto .none
+                end
+                s_maximum = 0
+            end
+            r1 = 1
+            if s_maximum == 0 then
+                r0 = 0
+                if s_tid >=u defs.TY_ID_I8 then
+                    if s_tid <=u defs.TY_ID_I64 then
+                        goto .signed
+                    end
+                    if s_tid == defs.TY_ID_ISIZE then
+                        goto .signed
+                    end
+                end
+                goto .ret
+            end
+            if s_tid >=u defs.TY_ID_I8 then
+                if s_tid <=u defs.TY_ID_I64 then
+                    goto .signed
+                end
+                if s_tid == defs.TY_ID_ISIZE then
+                    goto .signed
+                end
+            end
+            t0 = 0
+            goto .width
+        .signed:
+            t0 = 1
+        .width:
+            t1 = 8
+            if s_tid == defs.TY_ID_U16 then
+                t1 = 16
+            elseif s_tid == defs.TY_ID_U32 then
+                t1 = 32
+            elseif s_tid == defs.TY_ID_U64 then
+                t1 = 64
+            elseif s_tid == defs.TY_ID_USIZE then
+                t1 = 64
+            elseif s_tid == defs.TY_ID_I16 then
+                t1 = 16
+            elseif s_tid == defs.TY_ID_I32 then
+                t1 = 32
+            elseif s_tid == defs.TY_ID_I64 then
+                t1 = 64
+            elseif s_tid == defs.TY_ID_ISIZE then
+                t1 = 64
+            end
+            if t0 ~= 0 then
+                t1 -= 1
+            end
+            r0 = 0
+            r0 = ~r0
+            if t1 <u 64 then
+                t0 = 1
+                t0 <<= t1
+                t0 -= 1
+                r0 := t0
+            end
+            if s_tid >=u defs.TY_ID_I8 then
+                if s_tid <=u defs.TY_ID_I64 then
+                    goto .finish_signed
+                end
+                if s_tid == defs.TY_ID_ISIZE then
+                    goto .finish_signed
+                end
+            end
+            goto .ret
+        .finish_signed:
+            if s_maximum == 0 then
+                r0 += 1
+                r0 = ~r0
+                r0 += 1
+            end
+            goto .ret
+        .none:
+            r0 = 0
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
+asm_pin_check:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_p @ abi.s0, s_end @ abi.s1, s_start @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_p := a0
+            s_end := a0
+            s_end += a1
+        .scan:
+            if s_p >=u s_end then
+                goto .none
+            end
+            t0 = mem8[s_p]
+            if t0 >=u 'a' then
+                if t0 <=u 'z' then
+                    goto .word
+                end
+            end
+            s_p += 1
+            goto .scan
+        .word:
+            s_start := s_p
+            s_p += 1
+        .word_loop:
+            if s_p >=u s_end then
+                goto .word_done
+            end
+            t0 = mem8[s_p]
+            if t0 >=u 'a' then
+                if t0 <=u 'z' then
+                    goto .word_more
+                end
+            end
+            if t0 >=u '0' then
+                if t0 <=u '9' then
+                    goto .word_more
+                end
+            end
+            if t0 == '.' then
+                goto .word_more
+            end
+            goto .word_done
+        .word_more:
+            s_p += 1
+            goto .word_loop
+        .word_done:
+            t0 := s_p
+            t0 -= s_start
+            if t0 == 3 then
+                t1 = mem8[s_start]
+                if t1 == 'r' then
+                    t1 = mem8[s_start + 1]
+                    if t1 == '1' then
+                        t1 = mem8[s_start + 2]
+                        if t1 == '5' then
+                            goto .found
+                        end
+                    end
+                end
+                t1 = mem8[s_start]
+                if t1 == 'x' then
+                    t1 = mem8[s_start + 1]
+                    if t1 == '2' then
+                        t1 = mem8[s_start + 2]
+                        if t1 == '8' then
+                            goto .found
+                        end
+                    end
+                end
+            end
+            if t0 == 6 then
+                t1 = mem8[s_start]
+                if t1 == 'a' then
+                    t1 = mem8[s_start + 1]
+                    if t1 == 'b' then
+                        t1 = mem8[s_start + 2]
+                        if t1 == 'i' then
+                            t1 = mem8[s_start + 3]
+                            if t1 == '.' then
+                                t1 = mem8[s_start + 4]
+                                if t1 == 's' then
+                                    t1 = mem8[s_start + 5]
+                                    if t1 == '5' then
+                                        goto .found
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            goto .scan
+        .found:
+            while s_p <u s_end do
+                t0 = mem8[s_p]
+                if t0 == ' ' then
+                    s_p += 1
+                elseif t0 == 9 then
+                    s_p += 1
+                else
+                    break
+                end
+            end
+            if s_p >=u s_end then
+                goto .none
+            end
+            t0 = mem8[s_p]
+            if t0 == '=' then
+                goto .yes
+            end
+            if t0 == ':' then
+                goto .yes
+            end
+            if t0 == ',' then
+                goto .yes
+            end
+            if t0 == '+' then
+                goto .yes
+            end
+            if t0 == '-' then
+                goto .yes
+            end
+            if t0 == '&' then
+                goto .yes
+            end
+            if t0 == '|' then
+                goto .yes
+            end
+            if t0 == '^' then
+                goto .yes
+            end
+            if t0 == '<' then
+                goto .yes
+            end
+            if t0 == '>' then
+                goto .yes
+            end
+            goto .scan
+        .yes:
+            r0 = 1
+            goto .ret
+        .none:
+            r0 = 0
+        .ret:
+        end
+        ret
+    end
+
+bounds_add:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_idx @ abi.s0, s_span @ abi.s1, s_cap @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_idx := a0
+            s_span := a1
+            r0 = 0
+            if s_span == 0 then
+                goto .ret
+            end
+            t0 = mem64[state + defs.State.bounds_env_len]
+            t1 = mem64[state + defs.State.bounds_env_cap]
+            if t0 >=u t1 then
+                if t1 == 0 then
+                    t1 = 8
+                else
+                    t1 <<= 1
+                end
+                s_cap := t1
+                a0 := t1
+                a0 <<= 3
+                invoke sys.alloc
+                if r0 == 0 then
+                    goto .ret
+                end
+                a0 := r0
+                t0 = mem64[state + defs.State.bounds_env_ptr]
+                t1 = mem64[state + defs.State.bounds_env_len]
+                a1 = 0
+                while a1 <u t1 do
+                    a2 = mem64[t0 + a1 * 8]
+                    mem64[a0 + a1 * 8] = a2
+                    a1 += 1
+                end
+                mem64[state + defs.State.bounds_env_ptr] = a0
+                mem64[state + defs.State.bounds_env_cap] = s_cap
+            end
+            t0 = mem64[state + defs.State.bounds_env_ptr]
+            t1 = mem64[state + defs.State.bounds_env_len]
+            a0 := s_span
+            a0 <<= 32
+            a0 |= s_idx
+            mem64[t0 + t1 * 8] = a0
+            t1 += 1
+            mem64[state + defs.State.bounds_env_len] = t1
+            r0 = 1
+        .ret:
+        end
+        ret
+    end
+
+// bounds_fact(expr, mode, line): mode 0 = add upper fact, 1 = inverse guard, 2 = positive length.
+bounds_fact:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_n @ abi.s0, s_mode @ abi.s1, s_idx @ abi.s2, s_span @ abi.s3, s_p @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rhs: u64, cap: u64), align 16
+            s_n := a0
+            s_mode := a1
+            r0 = 0
+            if s_n == 0 then
+                goto .ret
+            end
+            a0 := s_n
+            invoke parser.node_ptr
+            s_p := r0
+            t0:32 = mem32[s_p + defs.AstNode.kind]
+            if t0 ~= defs.NK_BINARY then
+                goto .ret
+            end
+            t0:32 = mem32[s_p + defs.AstNode.op]
+            if s_mode == 1 then
+                if t0 ~= defs.OP_GE then
+                    goto .ret
+                end
+            elseif s_mode == 2 then
+                if t0 ~= defs.OP_GT then
+                    goto .ret
+                end
+            else
+                if t0 ~= defs.OP_LT then
+                    goto .ret
+                end
+            end
+            a0:32 = mem32[s_p + defs.AstNode.b]
+            if s_mode == 2 then
+                a0:32 = mem32[s_p + defs.AstNode.a]
+            end
+            mem64[stack + frame.rhs] = a0
+            invoke parser.node_ptr
+            if r0 == 0 then
+                goto .ret
+            end
+            t0:32 = mem32[r0 + defs.AstNode.kind]
+            if t0 ~= defs.NK_FIELD then
+                goto .ret
+            end
+            a1 = mem64[r0 + defs.AstNode.len]
+            a0 = mem64[r0 + defs.AstNode.ptr]
+            addr.near @a2, s_len
+            invoke sys.streq_cstr
+            if r0 == 0 then
+                goto .ret
+            end
+            a0 = mem64[stack + frame.rhs]
+            invoke parser.node_ptr
+            a0:32 = mem32[r0 + defs.AstNode.a]
+            invoke parser.node_ptr
+            if r0 == 0 then
+                goto .ret
+            end
+            t0:32 = mem32[r0 + defs.AstNode.kind]
+            if t0 ~= defs.NK_IDENT then
+                goto .ret
+            end
+            s_span:32 = mem32[r0 + defs.AstNode.d]
+            if s_span == 0 then
+                goto .ret
+            end
+            if s_mode == 2 then
+                a0:32 = mem32[s_p + defs.AstNode.b]
+                invoke parser.node_ptr
+                if r0 == 0 then
+                    goto .ret
+                end
+                t0:32 = mem32[r0 + defs.AstNode.kind]
+                if t0 ~= defs.NK_INT_LIT then
+                    goto .ret
+                end
+                t0 = mem64[r0 + defs.AstNode.val]
+                if t0 ~= 0 then
+                    goto .ret
+                end
+                movi @s_idx, 0xffffffff
+            else
+                a0:32 = mem32[s_p + defs.AstNode.a]
+                invoke parser.node_ptr
+                if r0 == 0 then
+                    goto .ret
+                end
+                t0:32 = mem32[r0 + defs.AstNode.kind]
+                if t0 ~= defs.NK_IDENT then
+                    goto .ret
+                end
+                s_idx:32 = mem32[r0 + defs.AstNode.d]
+            end
+            if s_idx == 0 then
+                goto .ret
+            end
+            a0 := s_idx
+            a1 := s_span
+            invoke bounds_add
+        .ret:
+        end
+        ret
+    end
+
+bounds_kill:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_sym @ abi.s0, s_idx @ abi.s1, s_len @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            if a0 == 0 then
+                goto .ret
+            end
+            invoke parser.node_ptr
+            t0:32 = mem32[r0 + defs.AstNode.kind]
+            if t0 == defs.NK_FIELD then
+                a0:32 = mem32[r0 + defs.AstNode.a]
+                invoke parser.node_ptr
+                t0:32 = mem32[r0 + defs.AstNode.kind]
+            end
+            if t0 ~= defs.NK_IDENT then
+                goto .ret
+            end
+            a1 = mem64[r0 + defs.AstNode.len]
+            a0 = mem64[r0 + defs.AstNode.ptr]
+            invoke lookup_sym
+            s_sym := r0
+            if s_sym == 0 then
+                goto .ret
+            end
+            s_idx = 0
+            s_len = mem64[state + defs.State.bounds_env_len]
+            a0 = mem64[state + defs.State.bounds_env_ptr]
+        .loop:
+            if s_idx >=u s_len then
+                goto .done
+            end
+            t0 = mem64[a0 + s_idx * 8]
+            t1 := t0
+            t1 >>= 32
+            if t1 == s_sym then
+                goto .remove
+            end
+            movi @t1, 0xffffffff
+            t0 &= t1
+            if t0 ~= s_sym then
+                s_idx += 1
+                goto .loop
+            end
+        .remove:
+            t0 = 0
+            mem64[a0 + s_idx * 8] = t0
+            s_idx += 1
+            goto .loop
+        .done:
+        .ret:
+        end
+        ret
+    end
+
+bounds_index:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_base @ abi.s0, s_index @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_index := a1
+            invoke parser.node_ptr
+            if r0 == 0 then
+                goto .none
+            end
+            t0:32 = mem32[r0 + defs.AstNode.kind]
+            if t0 ~= defs.NK_IDENT then
+                goto .none
+            end
+            s_base:32 = mem32[r0 + defs.AstNode.d]
+            if s_base == 0 then
+                goto .none
+            end
+            a0 := s_index
+            invoke parser.node_ptr
+            if r0 == 0 then
+                goto .none
+            end
+            t1:32 = mem32[r0 + defs.AstNode.kind]
+            if t1 == defs.NK_INT_LIT then
+                t1 = mem64[r0 + defs.AstNode.val]
+                if t1 ~= 0 then
+                    goto .none
+                end
+                movi @t1, 0xffffffff
+            elseif t1 == defs.NK_IDENT then
+                t1:32 = mem32[r0 + defs.AstNode.d]
+            else
+                goto .none
+            end
+            t0 := s_base
+            t0 <<= 32
+            t0 |= t1
+            a0 = mem64[state + defs.State.bounds_env_ptr]
+            a1 = mem64[state + defs.State.bounds_env_len]
+            while a1 ~= 0 do
+                a1 -= 1
+                t1 = mem64[a0 + a1 * 8]
+                if t1 == t0 then
+                    r0 = 1
+                    goto .ret
+                end
+            end
+        .none:
+            r0 = 0
+        .ret:
+        end
+        ret
+    end
+
+// resolve_distinct(alias_sym, line, under_tid) -> nominal tid
+resolve_distinct:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_sym @ abi.s0, s_line @ abi.s1, s_under @ abi.s2, s_id @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_sym := a0
+            s_line := a1
+            s_under := a2
+            s_id = defs.TY_FIRST_USER
+        .loop:
+            t0 = mem64[state + defs.State.type_cnt]
+            if s_id >=u t0 then
+                goto .new
+            end
+            a0 := s_id
+            invoke type_ptr
+            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+            if t0 == defs.TY_DISTINCT then
+                t1:32 = mem32[r0 + defs.TypeDesc.sym_id]
+                if t1 == s_sym then
+                    r0 := s_id
+                    goto .ret
+                end
+            end
+            s_id += 1
+            goto .loop
+        .new:
+            a0 := s_under
+            invoke type_ptr
+            t0:32 = mem32[r0 + defs.TypeDesc.size]
+            t1:32 = mem32[r0 + defs.TypeDesc.align]
+            a0 = defs.TY_DISTINCT
+            a1 := t0
+            a2 := t1
+            a3 := s_line
+            invoke alloc_type
+            s_id := r0
+            if s_id ~= 0 then
+                a0 := s_id
+                invoke type_ptr
+                mem32[r0 + defs.TypeDesc.elem] = s_under:32
+                mem32[r0 + defs.TypeDesc.sym_id] = s_sym:32
+            end
+            r0 := s_id
+        .ret:
+        end
+        ret
+    end
+
 // resolve_type(ty_node_id: arg0) -> tid: ret0
 resolve_type:
     do
@@ -3131,6 +3887,17 @@ resolve_type:
                                     a1 = ~a1
                                     t1 &= a1
                                     mem32[r0 + defs.Sym.flags] = t1:32
+                                    movi @a1, defs.SFLG_DISTINCT
+                                    t1 &= a1
+                                    if t1 ~= 0 then
+                                        a0 = mem64[stack + frame.asym]
+                                        a1 := s_line
+                                        a2 := s_kind
+                                        invoke resolve_distinct
+                                        s_kind := r0
+                                        a0 = mem64[stack + frame.asym]
+                                        invoke sym_ptr
+                                    end
                                     mem32[r0 + defs.Sym.type_id] = s_kind:32
                                     s_res := s_kind
                                     goto .store
@@ -3201,6 +3968,17 @@ resolve_type:
                                 a1 = ~a1
                                 t1 &= a1
                                 mem32[r0 + defs.Sym.flags] = t1:32
+                                movi @a1, defs.SFLG_DISTINCT
+                                t1 &= a1
+                                if t1 ~= 0 then
+                                    a0 := s_res
+                                    a1 := s_line
+                                    a2 := s_kind
+                                    invoke resolve_distinct
+                                    s_kind := r0
+                                    a0 := s_res
+                                    invoke sym_ptr
+                                end
                                 mem32[r0 + defs.Sym.type_id] = s_kind:32
                                 s_res := s_kind
                                 goto .store
@@ -3219,6 +3997,23 @@ resolve_type:
                 addr.near @a1, m_unk_type
                 invoke sys.diag_err
                 s_res = defs.TY_ID_ERROR
+                goto .store
+            end
+
+            if s_kind == defs.NK_TY_SPAN then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke resolve_type
+                if r0 == defs.TY_ID_ERROR then
+                    s_res = defs.TY_ID_ERROR
+                    goto .store
+                end
+                a0 := r0
+                t0:32 = mem32[s_np + defs.AstNode.flags]
+                a1 := t0
+                a1 &= defs.NFLG_CONST_PTR
+                a2 := s_line
+                invoke intern_span_type
+                s_res := r0
                 goto .store
             end
 
@@ -3473,6 +4268,37 @@ eval_const_expr:
                 goto .err
             end
             if s_kind == defs.NK_FIELD then
+                t0:32 = mem32[s_np + defs.AstNode.op]
+                if t0 == 3 then
+                    r0 = mem64[s_np + defs.AstNode.val]
+                    r1 = 1
+                    goto .ret
+                end
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke parser.node_ptr
+                if r0 ~= 0 then
+                    t0:32 = mem32[r0 + defs.AstNode.kind]
+                    if t0 == defs.NK_IDENT then
+                        a1 = mem64[r0 + defs.AstNode.len]
+                        a0 = mem64[r0 + defs.AstNode.ptr]
+                        invoke resolve_prim_name
+                        if r0 ~= 0 then
+                            s_lval := r0
+                            a0 := r0
+                            a1 = mem64[s_np + defs.AstNode.ptr]
+                            a2 = mem64[s_np + defs.AstNode.len]
+                            invoke integer_limit
+                            if r1 ~= 0 then
+                                mem64[s_np + defs.AstNode.val] = r0
+                                mem32[s_np + defs.AstNode.type_id] = s_lval:32
+                                t0 = defs.NK_INT_LIT
+                                mem32[s_np + defs.AstNode.kind] = t0:32
+                                r1 = 1
+                                goto .ret
+                            end
+                        end
+                    end
+                end
                 t0:32 = mem32[s_np + defs.AstNode.d]
                 if t0 ~= 0 then
                     a0 := t0
@@ -4242,7 +5068,7 @@ ambiguous_operand:
 // check_expr(node_id: arg0, hint_tid: arg1) -> tid: ret0
 check_expr:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_nid @ abi.s0, s_hint @ abi.s1, s_np @ abi.s2, s_kind @ abi.s3, s_res @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, lt: u64, rt: u64, tmp1: u64, tmp2: u64, allow_r2: u64), align 16
@@ -4270,8 +5096,36 @@ check_expr:
             if s_kind == defs.NK_INT_LIT then
                 if s_hint ~= 0 then
                     a0 := s_hint
+                    invoke type_ptr
+                    t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                    if t0 == defs.TY_DISTINCT then
+                        a0:32 = mem32[r0 + defs.TypeDesc.elem]
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                        if t0 == defs.TY_UINT then
+                            s_res := s_hint
+                            goto .store
+                        end
+                        if t0 == defs.TY_INT then
+                            s_res := s_hint
+                            goto .store
+                        end
+                    end
+                    a0 := s_hint
                     invoke is_int_type
                     if r0 ~= 0 then
+                        a0 := s_hint
+                        addr.near @a1, s_max
+                        a2 = 3
+                        invoke integer_limit
+                        if r1 ~= 0 then
+                            t0 = mem64[s_np + defs.AstNode.val]
+                            if t0 >u r0 then
+                                a0 = mem64[stack + frame.line]
+                                addr.near @a1, m_int_range
+                                invoke sys.diag_err
+                            end
+                        end
                         s_res := s_hint
                         goto .store
                     end
@@ -4307,6 +5161,17 @@ check_expr:
                     a0 := s_hint
                     invoke is_ptr_type
                     if r0 ~= 0 then
+                        s_res := s_hint
+                        goto .store
+                    end
+                    a0 := s_hint
+                    invoke type_ptr
+                    t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                    if t0 == defs.TY_SPAN then
+                        s_res := s_hint
+                        goto .store
+                    end
+                    if t0 == defs.TY_CONST_SPAN then
                         s_res := s_hint
                         goto .store
                     end
@@ -4778,6 +5643,43 @@ check_expr:
                 end
 
                 // -x, ~x
+                t0 = mem64[stack + frame.tmp1]
+                if t0 == defs.OP_NEG then
+                    if s_hint ~= 0 then
+                        a0:32 = mem32[s_np + defs.AstNode.a]
+                        invoke parser.node_ptr
+                        t0:32 = mem32[r0 + defs.AstNode.kind]
+                        if t0 == defs.NK_INT_LIT then
+                            t0 = mem64[r0 + defs.AstNode.val]
+                            mem64[stack + frame.tmp2] = t0
+                            a0 := s_hint
+                            addr.near @a1, s_max
+                            a2 = 3
+                            invoke integer_limit
+                            if r1 ~= 0 then
+                                t0 = mem64[stack + frame.tmp2]
+                                if t0 >u r0 then
+                                    r0 += 1
+                                    if t0 == r0 then
+                                        a0 := s_hint
+                                        invoke type_ptr
+                                        t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                                        if t0 == defs.TY_INT then
+                                            a0:32 = mem32[s_np + defs.AstNode.a]
+                                            a1 = 0
+                                            invoke check_expr
+                                            s_res := s_hint
+                                            goto .store
+                                        end
+                                    end
+                                    a0 = mem64[stack + frame.line]
+                                    addr.near @a1, m_int_range
+                                    invoke sys.diag_err
+                                end
+                            end
+                        end
+                    end
+                end
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 := s_hint
                 invoke check_expr
@@ -5421,6 +6323,28 @@ check_expr:
 
             // Field access: EnumName.Variant, mod(.sub)*.Enum.Variant, mod(.sub)*.CONST/fn, sh_lbl.META, or s.field / auto-deref p.field
             if s_kind == defs.NK_FIELD then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke parser.node_ptr
+                t0:32 = mem32[r0 + defs.AstNode.kind]
+                if t0 == defs.NK_IDENT then
+                    a1 = mem64[r0 + defs.AstNode.len]
+                    a0 = mem64[r0 + defs.AstNode.ptr]
+                    invoke resolve_prim_name
+                    if r0 ~= 0 then
+                        mem64[stack + frame.tmp2] = r0
+                        a0 := r0
+                        a1 = mem64[s_np + defs.AstNode.ptr]
+                        a2 = mem64[s_np + defs.AstNode.len]
+                        invoke integer_limit
+                        if r1 ~= 0 then
+                            mem64[s_np + defs.AstNode.val] = r0
+                            t0 = defs.NK_INT_LIT
+                            mem32[s_np + defs.AstNode.kind] = t0:32
+                            s_res = mem64[stack + frame.tmp2]
+                            goto .store
+                        end
+                    end
+                end
                 // Check arbitrary-depth qualifier chain first (mod.sub..., Enum, TypeAlias->Enum)
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 invoke sema_reexp.resolve_mod_chain
@@ -5558,6 +6482,48 @@ check_expr:
                 a0 := s_res
                 invoke type_ptr
                 t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                if t0 == defs.TY_SPAN then
+                    goto .span_field
+                end
+                if t0 == defs.TY_CONST_SPAN then
+                .span_field:
+                    mem64[stack + frame.tmp1] = t0
+                    mem64[stack + frame.tmp2] = r0
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    addr.near @a2, s_len
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        t0 = 8
+                        mem64[s_np + defs.AstNode.val] = t0
+                        s_res = defs.TY_ID_USIZE
+                        goto .store
+                    end
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    addr.near @a2, s_ptr
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        t0 = 0
+                        mem64[s_np + defs.AstNode.val] = t0
+                        t1 = mem64[stack + frame.tmp2]
+                        a0:32 = mem32[t1 + defs.TypeDesc.elem]
+                        t0 = mem64[stack + frame.tmp1]
+                        a1 = 0
+                        if t0 == defs.TY_CONST_SPAN then
+                            a1 = 1
+                        end
+                        a2 = mem64[stack + frame.line]
+                        invoke intern_ptr_type
+                        s_res := r0
+                        goto .store
+                    end
+                    a0 = mem64[stack + frame.line]
+                    addr.near @a1, m_unk_field
+                    invoke sys.diag_err
+                    s_res = defs.TY_ID_ERROR
+                    goto .store
+                end
                 if t0 == defs.TY_VEC then
                     // Vector component access / swizzle (.xyzw / .rgba + optional '0'/'1')
                     t0:32 = mem32[r0 + defs.TypeDesc.elem]
@@ -5797,6 +6763,29 @@ check_expr:
                     s_res:32 = mem32[r0 + defs.TypeDesc.elem]
                     goto .store
                 end
+                if t1 == defs.TY_SPAN then
+                    goto .span_index
+                end
+                if t1 == defs.TY_CONST_SPAN then
+                .span_index:
+                    mem64[stack + frame.tmp1] = r0
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1:32 = mem32[s_np + defs.AstNode.b]
+                    invoke bounds_index
+                    if r0 == 0 then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_span_bounds
+                        invoke sys.diag_err
+                    else
+                        t0:32 = mem32[s_np + defs.AstNode.flags]
+                        movi @t1, defs.NFLG_BOUND_PROVEN
+                        t0 |= t1
+                        mem32[s_np + defs.AstNode.flags] = t0:32
+                    end
+                    t0 = mem64[stack + frame.tmp1]
+                    s_res:32 = mem32[t0 + defs.TypeDesc.elem]
+                    goto .store
+                end
                 a0 = mem64[stack + frame.line]
                 addr.near @a1, m_bad_index
                 invoke sys.diag_err
@@ -5804,7 +6793,156 @@ check_expr:
                 goto .store
             end
 
+            if s_kind == defs.NK_SPAN_CTOR then
+                addr.near @a0, s_span_kw
+                a1 = 4
+                invoke lookup_sym
+                if r0 ~= 0 then
+                    a0:32 = mem32[s_np + defs.AstNode.d]
+                    if a0 ~= 0 then
+                        mem64[stack + frame.tmp1] = a0
+                        a0:32 = mem32[s_np + defs.AstNode.a]
+                        mem64[stack + frame.tmp2] = a0
+                        invoke parser.node_ptr
+                        t0:32 = mem32[s_np + defs.AstNode.b]
+                        mem32[r0 + defs.AstNode.next] = t0:32
+                        t0 = mem64[stack + frame.tmp1]
+                        mem32[s_np + defs.AstNode.a] = t0:32
+                        t0 = mem64[stack + frame.tmp2]
+                        mem32[s_np + defs.AstNode.b] = t0:32
+                        t0 = defs.NK_CALL
+                        mem32[s_np + defs.AstNode.kind] = t0:32
+                        t0 = 2
+                        mem32[s_np + defs.AstNode.c] = t0:32
+                        t0 = 0
+                        mem32[s_np + defs.AstNode.d] = t0:32
+                        s_kind = defs.NK_CALL
+                        goto .normal_call
+                    end
+                end
+                goto .span_ctor
+            end
+            if s_kind == defs.NK_SUBSPAN then
+            .span_ctor:
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                a1 = 0
+                if s_kind == defs.NK_SPAN_CTOR then
+                    a1 := s_hint
+                end
+                invoke check_expr
+                mem64[stack + frame.lt] = r0
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                a1 = defs.TY_ID_USIZE
+                invoke check_expr
+                if r0 ~= defs.TY_ID_ERROR then
+                    a0 := r0
+                    invoke is_int_type
+                    if r0 == 0 then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_span_type
+                        invoke sys.diag_err
+                    end
+                end
+                if s_kind == defs.NK_SUBSPAN then
+                    a0:32 = mem32[s_np + defs.AstNode.c]
+                    a1 = defs.TY_ID_USIZE
+                    invoke check_expr
+                    if r0 ~= defs.TY_ID_ERROR then
+                        a0 := r0
+                        invoke is_int_type
+                        if r0 == 0 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_span_type
+                            invoke sys.diag_err
+                        end
+                    end
+                end
+                t0 = mem64[stack + frame.lt]
+                if t0 == s_hint then
+                    if s_kind == defs.NK_SPAN_CTOR then
+                        if t0 ~= 0 then
+                            a0 := t0
+                            invoke type_ptr
+                            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                            if t0 == defs.TY_SPAN then
+                                s_res := s_hint
+                                goto .store
+                            end
+                            if t0 == defs.TY_CONST_SPAN then
+                                s_res := s_hint
+                                goto .store
+                            end
+                        end
+                    end
+                end
+                t0 = mem64[stack + frame.lt]
+                if t0 == defs.TY_ID_NIL then
+                    if s_kind == defs.NK_SPAN_CTOR then
+                        if s_hint ~= 0 then
+                            a0 := s_hint
+                            invoke type_ptr
+                            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                            if t0 == defs.TY_SPAN then
+                                s_res := s_hint
+                                goto .store
+                            end
+                            if t0 == defs.TY_CONST_SPAN then
+                                s_res := s_hint
+                                goto .store
+                            end
+                        end
+                    end
+                    goto .bad_span
+                end
+                if t0 == defs.TY_ID_ERROR then
+                    s_res = defs.TY_ID_ERROR
+                    goto .store
+                end
+                a0 := t0
+                invoke type_ptr
+                mem64[stack + frame.tmp1] = r0
+                t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                if t0 == defs.TY_PTR then
+                    goto .span_elem
+                end
+                if t0 == defs.TY_CONST_PTR then
+                    goto .span_const_elem
+                end
+                if s_kind == defs.NK_SUBSPAN then
+                    if t0 == defs.TY_SPAN then
+                        goto .span_elem
+                    end
+                    if t0 == defs.TY_CONST_SPAN then
+                        goto .span_const_elem
+                    end
+                    if t0 == defs.TY_ARRAY then
+                        goto .span_elem
+                    end
+                end
+                goto .bad_span
+            .span_const_elem:
+                t1 = 1
+                goto .span_intern
+            .span_elem:
+                t1 = 0
+            .span_intern:
+                t0 = mem64[stack + frame.tmp1]
+                a0:32 = mem32[t0 + defs.TypeDesc.elem]
+                a1 := t1
+                a2 = mem64[stack + frame.line]
+                invoke intern_span_type
+                s_res := r0
+                goto .store
+            .bad_span:
+                a0 = mem64[stack + frame.line]
+                addr.near @a1, m_span_type
+                invoke sys.diag_err
+                s_res = defs.TY_ID_ERROR
+                goto .store
+            end
+
             // Function call: f(args...)
+        .normal_call:
             if s_kind == defs.NK_CALL then
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 invoke parser.node_ptr
@@ -7273,6 +8411,8 @@ check_stmt:
 
             // Assignment: lhs (= | += | ...) rhs
             if s_kind == defs.NK_ASSIGN then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke bounds_kill
                 t0:32 = mem32[s_np + defs.AstNode.op]
                 mem64[stack + frame.tmp1] = t0
                 a0:32 = mem32[s_np + defs.AstNode.a]
@@ -7666,6 +8806,69 @@ check_stmt:
                 goto .ret
             end
 
+            if s_kind == defs.NK_FN_CONTRACT then
+                t0:32 = mem32[s_np + defs.AstNode.flags]
+                movi @t1, defs.NFLG_PAREN
+                t0 &= t1
+                if t0 ~= 0 then
+                    a0 := s_line
+                    addr.near @a1, m_contract
+                    invoke sys.diag_err
+                end
+                t0:32 = mem32[s_np + defs.AstNode.op]
+                if t0 == defs.FNC_STACK_MAX then
+                    t1 = 1
+                    mem64[state + defs.State.cur_fn_has_stack_max] = t1
+                    t1 = mem64[s_np + defs.AstNode.val]
+                    mem64[state + defs.State.cur_fn_stack_max] = t1
+                elseif t0 == defs.FNC_SPILLS then
+                    t1 = 1
+                    mem64[state + defs.State.cur_fn_has_spills_max] = t1
+                    t1 = mem64[s_np + defs.AstNode.val]
+                    mem64[state + defs.State.cur_fn_spills_max] = t1
+                elseif t0 == defs.FNC_CALLS_NONE then
+                    t1 = 1
+                    mem64[state + defs.State.cur_fn_calls_none] = t1
+                else
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 = 0
+                    if t0 == defs.FNC_REQUIRES then
+                        a1 = defs.TY_ID_BOOL
+                    elseif t0 == defs.FNC_ENSURES then
+                        a1 = defs.TY_ID_BOOL
+                    end
+                    invoke check_expr
+                    if r0 ~= defs.TY_ID_ERROR then
+                        t0:32 = mem32[s_np + defs.AstNode.op]
+                        if t0 == defs.FNC_REQUIRES then
+                            if r0 ~= defs.TY_ID_BOOL then
+                                a0 := s_line
+                                addr.near @a1, m_contract
+                                invoke sys.diag_err
+                            end
+                        elseif t0 == defs.FNC_ENSURES then
+                            if r0 ~= defs.TY_ID_BOOL then
+                                a0 := s_line
+                                addr.near @a1, m_contract
+                                invoke sys.diag_err
+                            end
+                        end
+                    end
+                    t0:32 = mem32[s_np + defs.AstNode.op]
+                    if t0 == defs.FNC_REQUIRES then
+                        a0:32 = mem32[s_np + defs.AstNode.a]
+                        a1 = 0
+                        a2 := s_line
+                        invoke bounds_fact
+                        a0:32 = mem32[s_np + defs.AstNode.a]
+                        a1 = 2
+                        a2 := s_line
+                        invoke bounds_fact
+                    end
+                end
+                goto .ret
+            end
+
             // if cond then block [elseif ... | else block] end
             if s_kind == defs.NK_IF then
                 a0:32 = mem32[s_np + defs.AstNode.a]
@@ -7692,8 +8895,26 @@ check_stmt:
                 end
                 t0 = 0
                 mem64[state + defs.State.flow_term] = t0
+                t0 = mem64[state + defs.State.bounds_env_len]
+                mem64[stack + frame.tmp4] = t0
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                a1 = 0
+                a2 := s_line
+                invoke bounds_fact
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke check_block
+                t0 = mem64[stack + frame.tmp4]
+                mem64[state + defs.State.bounds_env_len] = t0
+                t0 = mem64[state + defs.State.flow_term]
+                if t0 ~= 0 then
+                    a0:32 = mem32[s_np + defs.AstNode.c]
+                    if a0 == 0 then
+                        a0:32 = mem32[s_np + defs.AstNode.a]
+                        a1 = 1
+                        a2 := s_line
+                        invoke bounds_fact
+                    end
+                end
                 t0 = mem64[state + defs.State.flow_term]
                 if t0 == 0 then
                     a0 = mem64[stack + frame.acc_p]
@@ -7766,8 +8987,16 @@ check_stmt:
                 t0 = mem64[state + defs.State.loop_depth]
                 t0 += 1
                 mem64[state + defs.State.loop_depth] = t0
+                t0 = mem64[state + defs.State.bounds_env_len]
+                mem64[stack + frame.tmp4] = t0
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                a1 = 0
+                a2 := s_line
+                invoke bounds_fact
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke check_block
+                t0 = mem64[stack + frame.tmp4]
+                mem64[state + defs.State.bounds_env_len] = t0
                 t0 = mem64[state + defs.State.loop_depth]
                 t0 -= 1
                 mem64[state + defs.State.loop_depth] = t0
@@ -7888,8 +9117,33 @@ check_stmt:
                 t0 = mem64[state + defs.State.loop_depth]
                 t0 += 1
                 mem64[state + defs.State.loop_depth] = t0
+                t0 = mem64[state + defs.State.bounds_env_len]
+                mem64[stack + frame.tmp4] = t0
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                invoke parser.node_ptr
+                t0:32 = mem32[r0 + defs.AstNode.kind]
+                if t0 == defs.NK_FIELD then
+                    a1 = mem64[r0 + defs.AstNode.len]
+                    a0 = mem64[r0 + defs.AstNode.ptr]
+                    addr.near @a2, s_len
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        a0:32 = mem32[s_np + defs.AstNode.b]
+                        invoke parser.node_ptr
+                        a0:32 = mem32[r0 + defs.AstNode.a]
+                        invoke parser.node_ptr
+                        t0:32 = mem32[r0 + defs.AstNode.kind]
+                        if t0 == defs.NK_IDENT then
+                            a1:32 = mem32[r0 + defs.AstNode.d]
+                            a0:32 = mem32[s_np + defs.AstNode.d]
+                            invoke bounds_add
+                        end
+                    end
+                end
                 a0:32 = mem32[s_np + defs.AstNode.c]
                 invoke check_block
+                t0 = mem64[stack + frame.tmp4]
+                mem64[state + defs.State.bounds_env_len] = t0
                 t0 = mem64[state + defs.State.loop_depth]
                 t0 -= 1
                 mem64[state + defs.State.loop_depth] = t0
@@ -8435,7 +9689,19 @@ check_stmt:
                 goto .ret
             end
 
+            if s_kind == defs.NK_ASM_TARGET then
+                a0 = mem64[s_np + defs.AstNode.ptr]
+                a1 = mem64[s_np + defs.AstNode.len]
+                invoke asm_pin_check
+                if r0 ~= 0 then
+                    a0 := s_line
+                    addr.near @a1, m_asm_pin
+                    invoke sys.diag_err
+                end
+                goto .asm_check
+            end
             if s_kind == defs.NK_ASM_PORTABLE then
+            .asm_check:
                 // Check input bindings
                 t0:32 = mem32[s_np + defs.AstNode.a]
                 mem64[stack + frame.tmp1] = t0
@@ -8908,11 +10174,20 @@ collect_types:
                     invoke sym_ptr
                     mem32[r0 + defs.Sym.node_id] = s_cur:32
                     t0:32 = mem32[s_np + defs.AstNode.flags]
-                    t0 &= defs.NFLG_EXPORT
-                    if t0 ~= 0 then
+                    t1 = 0
+                    a1 := t0
+                    a1 &= defs.NFLG_EXPORT
+                    if a1 ~= 0 then
                         t1 = defs.SFLG_EXPORT
-                        mem32[r0 + defs.Sym.flags] = t1:32
                     end
+                    a1 := t0
+                    movi @a2, defs.NFLG_DISTINCT
+                    a1 &= a2
+                    if a1 ~= 0 then
+                        movi @a2, defs.SFLG_DISTINCT
+                        t1 |= a2
+                    end
+                    mem32[r0 + defs.Sym.flags] = t1:32
                 end
             elseif s_kind == defs.NK_CONST_DECL then
                 a0 = defs.SYMK_CONST
@@ -9360,6 +10635,16 @@ collect_decls:
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 invoke resolve_type
                 s_tmp := r0
+                t0:32 = mem32[s_np + defs.AstNode.flags]
+                movi @t1, defs.NFLG_DISTINCT
+                t0 &= t1
+                if t0 ~= 0 then
+                    a0:32 = mem32[s_np + defs.AstNode.d]
+                    a1:32 = mem32[s_np + defs.AstNode.line]
+                    a2 := s_tmp
+                    invoke resolve_distinct
+                    s_tmp := r0
+                end
                 mem32[s_np + defs.AstNode.type_id] = s_tmp:32
                 a0:32 = mem32[s_np + defs.AstNode.d]
                 if a0 ~= 0 then
@@ -10152,6 +11437,16 @@ layout_structs:
                     if a0 ~= 0 then
                         invoke type_ptr
                         t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                        if t0 == defs.TY_SPAN then
+                            goto .span_c_ret
+                        end
+                        if t0 == defs.TY_CONST_SPAN then
+                        .span_c_ret:
+                            a0:32 = mem32[s_np + defs.AstNode.line]
+                            addr.near @a1, m_span_c
+                            invoke sys.diag_err
+                            goto .c_ret_done
+                        end
                         if t0 == defs.TY_FLOAT then
                             goto .bad_c_ret_fp
                         elseif t0 == defs.TY_VEC then
@@ -10160,6 +11455,7 @@ layout_structs:
                             addr.near @a1, m_c_float
                             invoke sys.diag_err
                         end
+                    .c_ret_done:
                     end
                 end
 
@@ -10183,6 +11479,20 @@ layout_structs:
                     a0 := r0
                     invoke type_ptr
                     t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                    if t0 == defs.TY_SPAN then
+                        goto .span_c_param
+                    end
+                    if t0 == defs.TY_CONST_SPAN then
+                    .span_c_param:
+                        a1:32 = mem32[s_np + defs.AstNode.flags]
+                        a1 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C
+                        if a1 ~= 0 then
+                            a0:32 = mem32[s_tmp + defs.AstNode.line]
+                            addr.near @a1, m_span_c
+                            invoke sys.diag_err
+                        end
+                        goto .prm_next
+                    end
                     if t0 == defs.TY_STRUCT then
                         goto .bad_prm_agg
                     elseif t0 == defs.TY_ARRAY then
@@ -10211,6 +11521,7 @@ layout_structs:
                         end
                     end
                 end
+            .prm_next:
                 t0 = mem64[stack + frame.fcnt]
                 t0 += 1
                 mem64[stack + frame.fcnt] = t0
@@ -10361,6 +11672,10 @@ check_bodies:
 
             mem64[state + defs.State.cur_fn_node] = s_cur
             t0 = 0
+            mem64[state + defs.State.bounds_env_len] = t0
+            mem64[state + defs.State.cur_fn_has_stack_max] = t0
+            mem64[state + defs.State.cur_fn_has_spills_max] = t0
+            mem64[state + defs.State.cur_fn_calls_none] = t0
             mem64[state + defs.State.loop_depth] = t0
             mem64[state + defs.State.flow_term] = t0
             a0 = 0

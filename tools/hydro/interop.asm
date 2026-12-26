@@ -539,6 +539,8 @@ s_qword_ty:       byte "qword", 0
 m_import_open:    byte "cannot open imported file", 0
 m_dup_import_sym: byte "duplicate imported function in module", 0
 m_bad_sig:        byte "malformed '// hydro: function' signature", 0
+m_boundary:       byte "// hydro: return disagrees with assembly contract outputs", 0
+s_none_kw:        byte "none", 0
 m_sig_too_many:   byte "imported function exceeds maximum of 6 parameters", 0
 m_sig_arr_ovf:    byte "array type size overflow in signature", 0
 m_sig_unk_type:   byte "unknown type in '// hydro: function' signature", 0
@@ -3631,7 +3633,7 @@ apply_contract_spans:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(spans_ptr: u64, spans_cnt: u64, span_i: u64, cur_sym: u64, wstart: u64, wlen: u64, tstart: u64, in_blk_cmt: u64, flags: u64, first_line: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(spans_ptr: u64, spans_cnt: u64, span_i: u64, cur_sym: u64, wstart: u64, wlen: u64, tstart: u64, in_blk_cmt: u64, flags: u64, first_line: u64, out_line: u64, ret_type: u64), align 16
 			mem64[stack + frame.spans_ptr] = a0
 			mem64[stack + frame.spans_cnt] = a1
 			s_mod := a2
@@ -3856,6 +3858,8 @@ apply_contract_spans:
 			end
 
 			// Inside a tracked contract: check for `clobbers` or `outputs`
+			t0 = 0
+			mem64[stack + frame.out_line] = t0
 			t0 = mem64[stack + frame.wlen]
 			if t0 == 8 then
 				a0 = mem64[stack + frame.wstart]
@@ -3873,6 +3877,8 @@ apply_contract_spans:
 				if r0 == 0 then
 					goto .line_loop
 				end
+				t0 = 1
+				mem64[stack + frame.out_line] = t0
 			else
 				goto .line_loop
 			end
@@ -3904,6 +3910,50 @@ apply_contract_spans:
 			a1 := s_p
 			a1 -= a0
 			if a1 >u 0 then
+				t0 = mem64[stack + frame.out_line]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.cur_sym]
+					if a0 ~= 0 then
+						invoke sema.sym_ptr
+						t0:32 = mem32[r0 + defs.Sym.type_id]
+						mem64[stack + frame.ret_type] = t0
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_none_kw
+						invoke sys.streq_cstr
+						t0 = mem64[stack + frame.ret_type]
+						if r0 ~= 0 then
+							if t0 ~= defs.TY_ID_VOID then
+								goto .boundary_err
+							end
+						else
+							if t0 == defs.TY_ID_VOID then
+								goto .boundary_err
+							end
+						end
+						goto .boundary_done
+					.boundary_err:
+							a0 = mem64[stack + frame.cur_sym]
+							invoke sema.sym_ptr
+							a0:32 = mem32[r0 + defs.Sym.node_id]
+							invoke parser.node_ptr
+							a0:32 = mem32[r0 + defs.AstNode.line]
+							if a0 == 0 then
+								a0 = 1
+							end
+							addr.near @a1, m_boundary
+							invoke sys.diag_err
+						.boundary_done:
+					end
+				end
+				t0 = mem64[stack + frame.out_line]
+				if t0 ~= 0 then
+					goto .tok_next
+				end
+				a0 = mem64[stack + frame.tstart]
+				a1 := s_p
+				a1 -= a0
 				invoke is_tight_clobber_tok
 				if r0 == 0 then
 					// abi.volatile_gp is tight ONLY inside provably x86-only contract spans (flags & 4);
@@ -3942,6 +3992,7 @@ apply_contract_spans:
 					mem64[r0 + defs.Sym.aux] = t0
 				end
 			end
+		.tok_next:
 			a0 := s_p
 			a1 := s_lend
 			invoke skip_ws
