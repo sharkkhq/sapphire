@@ -597,7 +597,7 @@ def emit_byte_directives(data: bytes) -> List[str]:
     return lines
 
 
-def gen_driver_x64(spec: Spec) -> str:
+def gen_driver_x64(spec: Spec, target_mod: str = "target_impl") -> str:
     buf_slots = spec.all_buf_slots()
     n_regions = len(buf_slots)
     mem_compares = [c for c in spec.compares if c.kind in ("mem", "ret0_cstr")]
@@ -737,7 +737,7 @@ def gen_driver_x64(spec: Spec) -> str:
         else:
             a(f"    mov {reg}, 0x{canary:016x}")
     a("    mov qword [rel saved_sp], rsp")
-    a(f"    call target_impl.{spec.routine}")
+    a(f"    call {target_mod}.{spec.routine}")
     a("    mov qword [rel res_ret0], rax")
     a("    mov qword [rel res_ret1], rdx")
     a("    mov rax, rsp")
@@ -848,7 +848,7 @@ def gen_driver_x64(spec: Spec) -> str:
     a("emit linux.text")
     a("")
     a("align 16")
-    a('include "target_impl.asm"')
+    a(f'include "target_impl.asm" as {target_mod}' if target_mod != "target_impl" else 'include "target_impl.asm"')
     a("")
 
     # Static state
@@ -902,7 +902,7 @@ def a64_add_imm(L: List[str], dst: str, src: str, delta: int, tmp: str = "x11") 
         L.append(f"    sub {dst}, {src}, {tmp}")
 
 
-def gen_driver_a64(spec: Spec, entry_label: str = "") -> str:
+def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_impl") -> str:
     buf_slots = spec.all_buf_slots()
     n_regions = len(buf_slots)
     mem_compares = [c for c in spec.compares if c.kind in ("mem", "ret0_cstr")]
@@ -1053,7 +1053,7 @@ def gen_driver_a64(spec: Spec, entry_label: str = "") -> str:
     a("    mov x9, sp")
     a("    adr x10, saved_sp")
     a("    str x9, [x10]")
-    a(f"    bl target_impl.{entry_label or spec.routine}")
+    a(f"    bl {target_mod}.{entry_label or spec.routine}")
     a("    adr x9, res_ret0")
     a("    str x0, [x9]")
     a("    adr x9, res_ret1")
@@ -1170,7 +1170,7 @@ def gen_driver_a64(spec: Spec, entry_label: str = "") -> str:
     a("emit linux.text")
     a("")
     a("align 4")
-    a('include "target_impl.asm"')
+    a(f'include "target_impl.asm" as {target_mod}' if target_mod != "target_impl" else 'include "target_impl.asm"')
     a("")
 
     # Static state
@@ -1290,13 +1290,18 @@ def build_and_run(
     if re.search(r'(?m)^\s*(?:import|include(?:\s+once)?)\s+"[^"]*_env\.asm"\s+as\s+sapphire\b', impl_text):
         impl_text = impl_text.rstrip("\n") + "\n\nemit sapphire.abi_registry\n"
     (stage_dir / "target_impl.asm").write_text(impl_text, encoding="utf-8")
-    driver_src = gen_driver_x64(spec) if abi == "sysv_x64" else gen_driver_a64(spec, entry_label)
+    target_mod = "target_impl"
+    if spec.source.startswith("src/"):
+        stem = Path(spec.source).stem
+        if not re.search(rf'\bas\s+{re.escape(stem)}\b', impl_text):
+            target_mod = stem
+    driver_src = gen_driver_x64(spec, target_mod) if abi == "sysv_x64" else gen_driver_a64(spec, entry_label, target_mod)
     driver_path = stage_dir / f"driver_{abi}.asm"
     driver_path.write_text(driver_src, encoding="utf-8")
     bin_path = stage_dir / f"driver_{abi}"
 
     asm = subprocess.run(
-        [str(sapphire_bin), "build", "--target", abi, "-I", str(stage_dir), "-I", str(env_root), "-I", str(root), str(driver_path), "-o", str(bin_path)],
+        [str(sapphire_bin), "build", "--target", abi, "-I", str(stage_dir), "-I", str(env_root), "-I", str(root), "-I", str(root / "src"), str(driver_path), "-o", str(bin_path)],
         capture_output=True,
         text=True,
     )

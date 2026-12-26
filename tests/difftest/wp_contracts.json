@@ -185,7 +185,12 @@
       }
     ],
     "expected": {
-      "ext.": 132
+      "ext_helpers.": 21,
+      "ext_alias.": 25,
+      "ext_emit.": 37,
+      "ext_stmt.": 17,
+      "ext_cf.": 12,
+      "ext_native.": 20
     },
     "require_zero_findings": true,
     "seed_mode": "counts"
@@ -333,11 +338,18 @@
       "include once \"tests/difftest/fixtures/wp20b_advise_fix_stub.asm\" as advise_fix",
       "include once \"tests/difftest/fixtures/wp20a_advise_lint_stub.asm\" as advise_lint"
     ],
-    "inline_target": {
-      "src": "src/advise_contracts.asm"
-    },
+    "modules": [
+      {
+        "as": "advise_contracts",
+        "src": "src/advise_contracts.asm"
+      }
+    ],
     "expected": {
-      "wp20b_contracts.": 50
+      "advise_contracts.": 31,
+      "contracts_flow.": 6,
+      "contracts_step_a64.": 3,
+      "contracts_step_x86.": 3,
+      "contracts_report.": 7
     },
     "require_zero_findings": true,
     "seed_mode": "diff_exact_strict_hide_imm"
