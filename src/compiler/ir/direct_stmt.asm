@@ -1842,6 +1842,15 @@ _assign_slots:
 					a2 >>= 3
 					a3 = mem32[slot + codegen.SlotInfo.size]
 					if a3 >u a2 then
+						tmp = mem32[slot + codegen.SlotInfo.flags]
+						tmp &= codegen.SLOT_FLG_NONSCALAR | codegen.SLOT_FLG_ADDR
+						if tmp == 0 then
+							tmp = mem64[f + direct_expr.Function.spills]
+							if tmp ~= 0 then
+								tmp -= 1
+								mem64[f + direct_expr.Function.spills] = tmp
+							end
+						end
 						goto .spill
 					end
 					mem32[slot + codegen.SlotInfo.frame_off] = tmp

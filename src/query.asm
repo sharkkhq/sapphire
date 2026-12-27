@@ -2297,11 +2297,16 @@ _run_query_cost:
 				addr.near @a0, .qc_j_prec
 				invoke sys.out_cstr
 				t0 = mem64[stack + frame.af]
-				t0 = mem64[t0 + advise_contracts.AF_PLAN_MISMATCH]
-				if t0 ~= 0 then
-					addr.near @a0, q_j_false
+				t1 = mem64[t0 + advise_contracts.AF_PLAN_PTR]
+				if t1 == 0 then
+					addr.near @a0, q_j_null
 				else
-					addr.near @a0, q_j_true
+					t0 = mem64[t0 + advise_contracts.AF_PLAN_MISMATCH]
+					if t0 ~= 0 then
+						addr.near @a0, q_j_false
+					else
+						addr.near @a0, q_j_true
+					end
 				end
 				invoke sys.out_cstr
 				a0 = '}'
@@ -2796,6 +2801,7 @@ q_j_arr_close:  byte "]}\n", 0
 q_j_obj_close:  byte "}\n", 0
 q_j_true:       byte "true", 0
 q_j_false:      byte "false", 0
+q_j_null:       byte "null", 0
 
 q_t_abi_hdr:    byte " (arch=", 0
 q_t_abi_obj:    byte ", object_format=", 0

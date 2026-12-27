@@ -30,7 +30,7 @@ contract _width
 end
 
 contract _value
-	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
 	stack_net 0
@@ -162,10 +162,10 @@ _error:
 	end
 
 align 4
-// _value(fn, value_id, block, inst_idx) -> 1 if defined and in range, 0 otherwise.
+// _value(fn, value_id, block, inst_idx, visited) -> 1 if defined and in range, 0 otherwise.
 _value:
 	do
-		let fn @ abi.arg0, id @ abi.arg1, block @ abi.arg2, index @ abi.arg3
+		let fn @ abi.arg0, id @ abi.arg1, block @ abi.arg2, index @ abi.arg3, visited @ abi.arg4
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		if id <s 0 then
 			r0 = 0
@@ -206,27 +206,37 @@ _value:
 			r0 = 0
 			ret
 		end
-		if t1 ~= block then
-			r0 = 1
-			ret
-		end
-		id:32 = mem32[t0 + ir_builder.IrVal.flags]
-		id &= ir_builder.IRVF_MUTABLE
-		if id ~= 0 then
-			r0 = 1
-			ret
+		id = t1
+		id <<= 3
+		visited = mem64[visited + id]
+		if visited == 0 then
+			goto .invalid
 		end
 		id:32 = mem32[t0 + ir_builder.IrVal.def_inst]
 		id = sext32(id)
-		if id <s 0 then
-			r0 = 0
-			ret
+		if t1 == block then
+			if id >u index then
+				visited:32 = mem32[t0 + ir_builder.IrVal.flags]
+				visited &= ir_builder.IRVF_MUTABLE
+				if visited == 0 then
+					goto .invalid
+				end
+			end
 		end
-		if id >u index then
-			r0 = 0
-			ret
+		t0 = ir_builder.IrBlock.SIZE
+		t0 *= t1
+		t1 = mem64[fn + ir_builder.IrFunc.blocks]
+		t1 += t0
+		t0:32 = mem32[t1 + ir_builder.IrBlock.first_inst]
+		id -= t0
+		t0:32 = mem32[t1 + ir_builder.IrBlock.inst_count]
+		if id >=u t0 then
+			goto .invalid
 		end
 		r0 = 1
+		ret
+		.invalid:
+		r0 = 0
 		ret
 	end
 
@@ -234,7 +244,7 @@ align 4
 verify_func:
 	do
 		let fn @ abi.s0, err @ abi.s1, blocks @ abi.s2, index @ abi.s3, ptr @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(counts: u64, queue: u64, nblocks: u64, ninsts: u64, nvals: u64, head: u64, tail: u64, code: u64, origin: u64, field: u64, other: u64, found: u64, saved: u64), align 16
 			fn = a0
@@ -455,7 +465,7 @@ verify_func:
 				ptr = blocks
 				ptr += t0
 				t0:32 = mem32[ptr + ir_builder.IrBlock.flags]
-				movi @a2, ir_builder.IRBF_EXIT | ir_builder.IRBF_TRAP_EXIT | ir_builder.IRBF_LOOP_HEADER
+				movi @a2, ir_builder.IRBF_EXIT | ir_builder.IRBF_TRAP_EXIT
 				t0 &= a2
 				if t0 ~= 0 then
 					movi @a2, 1
@@ -473,6 +483,11 @@ verify_func:
 					a2 = -1
 					t1 = sext32(t1)
 					if t1 ~= a2 then
+						t0:32 = mem32[ptr + ir_builder.IrBlock.flags]
+						t0 &= ir_builder.IRBF_LOOP_HEADER
+						if t0 ~= 0 then
+							mem64[stack + frame.found] = t0
+						end
 						t0 = mem64[stack + frame.counts]
 						a3 = t1
 						a3 <<= 3
@@ -523,8 +538,8 @@ verify_func:
 					t1 = sext32(t1)
 					if t1 == a2 then
 						t0:32 = mem32[ptr + ir_builder.IrBlock.flags]
-						movi @a2, ir_builder.IRBF_EXIT | ir_builder.IRBF_TRAP_EXIT | ir_builder.IRBF_LOOP_HEADER
-				t0 &= a2
+						movi @a2, ir_builder.IRBF_EXIT | ir_builder.IRBF_TRAP_EXIT
+						t0 &= a2
 						if t0 == 0 then
 							movi @a2, 0
 							mem64[stack + frame.found] = a2
@@ -581,6 +596,13 @@ verify_func:
 				end
 				t0:32 = mem32[ptr + ir_builder.IrVal.origin_idx]
 				mem64[stack + frame.origin] = t0
+				t1:32 = mem32[fn + ir_builder.IrFunc.origin_len]
+				if t1 ~= 0 then
+					if t0 >=u t1 then
+						t0 = ir_builder.IrVerifyErrCode.BAD_ORIGIN
+						goto .bad
+					end
+				end
 				t0:32 = mem16[ptr + ir_builder.IrVal.width]
 				a0 = t0
 				invoke _width
@@ -681,33 +703,6 @@ verify_func:
 						t0 = ir_builder.IrVerifyErrCode.BAD_MEM_ORDER
 						goto .bad
 					end
-					t0:32 = mem8[ptr + ir_builder.IrInst.fixed_dst]
-					if t0 == semir.RegRole.S5 then
-						t0:32 = mem16[ptr + ir_builder.IrInst.flags]
-						t0 &= ir_builder.IRVF_PINNED
-						if t0 == 0 then
-							t0 = ir_builder.IrVerifyErrCode.PIN_CLOBBER
-							goto .bad
-						end
-					end
-					t0:32 = mem8[ptr + ir_builder.IrInst.fixed_src0]
-					if t0 == semir.RegRole.S5 then
-						t0:32 = mem16[ptr + ir_builder.IrInst.flags]
-						t0 &= ir_builder.IRVF_PINNED
-						if t0 == 0 then
-							t0 = ir_builder.IrVerifyErrCode.PIN_CLOBBER
-							goto .bad
-						end
-					end
-					t0:32 = mem8[ptr + ir_builder.IrInst.fixed_src1]
-					if t0 == semir.RegRole.S5 then
-						t0:32 = mem16[ptr + ir_builder.IrInst.flags]
-						t0 &= ir_builder.IRVF_PINNED
-						if t0 == 0 then
-							t0 = ir_builder.IrVerifyErrCode.PIN_CLOBBER
-							goto .bad
-						end
-					end
 					t0 = ir_builder.IrInst.dst
 					mem64[stack + frame.field] = t0
 					while index == index do
@@ -715,15 +710,23 @@ verify_func:
 						if t0 >u ir_builder.IrInst.src2 then
 							break
 						end
-						t0 = mem64[stack + frame.field]
 						t1:32 = mem32[ptr + t0]
-						a2 = -1
 						t1 = sext32(t1)
-						if t1 ~= a2 then
-							if t1 <s 0 then
-								t0 = ir_builder.IrVerifyErrCode.UNDEF_VAL
-								goto .bad
+						// Fixed roles are consecutive bytes for dst, src0 and src1 only.
+						a3 = semir.RegRole.NONE
+						if t0 <=u ir_builder.IrInst.src1 then
+							a3 = t0
+							a3 -= ir_builder.IrInst.dst
+							a3 >>= 2
+							a3 += ir_builder.IrInst.fixed_dst
+							a3:32 = mem8[ptr + a3]
+						end
+						a2 = -1
+						if t1 == a2 then
+							if a3 == semir.RegRole.S5 then
+								goto .pin_clobber
 							end
+						else
 							a2 = mem64[stack + frame.nvals]
 							if t1 >=u a2 then
 								t0 = ir_builder.IrVerifyErrCode.UNDEF_VAL
@@ -732,12 +735,44 @@ verify_func:
 							if err ~= 0 then
 								mem32[err + ir_builder.IrVerifyError.val_id] = t1:32
 							end
-							t0 = mem64[stack + frame.field]
-							if t0 ~= ir_builder.IrInst.dst then
+							a0 = mem64[fn + ir_builder.IrFunc.vals]
+							a2 = ir_builder.IrVal.SIZE
+							a2 *= t1
+							a0 += a2
+							if a3 == semir.RegRole.S5 then
+								a2:32 = mem32[a0 + ir_builder.IrVal.flags]
+								a2 &= ir_builder.IRVF_PINNED
+								if a2 == 0 then
+									.pin_clobber:
+									t0 = ir_builder.IrVerifyErrCode.PIN_CLOBBER
+									goto .bad
+								end
+							end
+							if t0 == ir_builder.IrInst.dst then
+								a2:32 = mem32[a0 + ir_builder.IrVal.flags]
+								a2 &= ir_builder.IRVF_MUTABLE
+								if a2 == 0 then
+									a2:32 = mem32[a0 + ir_builder.IrVal.def_block]
+									a2 = sext32(a2)
+									if a2 >=s 0 then
+										if a2 ~= index then
+											goto .bad_def
+										end
+										a2:32 = mem32[a0 + ir_builder.IrVal.def_inst]
+										a3 = mem64[stack + frame.head]
+										if a2 ~= a3 then
+											.bad_def:
+											t0 = ir_builder.IrVerifyErrCode.BAD_DEF
+											goto .bad
+										end
+									end
+								end
+							else
 								a0 = fn
 								a1 = t1
 								a2 = index
 								a3 = mem64[stack + frame.head]
+								a4 = mem64[stack + frame.counts]
 								invoke _value
 								if r0 == 0 then
 									t0 = ir_builder.IrVerifyErrCode.UNDEF_VAL
@@ -811,27 +846,30 @@ verify_func:
 						goto .bad
 					end
 				end
-				t0:32 = mem32[ptr + ir_builder.IrBlockArg.param_val]
-				if t0 <s 0 then
+				a3:32 = mem32[a2 + ir_builder.IrBlock.first_inst]
+				t1:32 = mem32[a2 + ir_builder.IrBlock.inst_count]
+				if t1 ~= 0 then
+					a3 += t1
+					a3 -= 1
+				end
+				a0 = fn
+				a1:32 = mem32[ptr + ir_builder.IrBlockArg.arg_val]
+				a1 = sext32(a1)
+				a2:32 = mem32[ptr + ir_builder.IrBlockArg.pred_block]
+				a4 = mem64[stack + frame.counts]
+				invoke _value
+				if r0 == 0 then
 					t0 = ir_builder.IrVerifyErrCode.BAD_BLOCK_ARG
 					goto .bad
 				end
+				t0:32 = mem32[ptr + ir_builder.IrBlockArg.param_val]
+				t0 = sext32(t0)
 				a2 = mem64[stack + frame.nvals]
 				if t0 >=u a2 then
 					t0 = ir_builder.IrVerifyErrCode.BAD_BLOCK_ARG
 					goto .bad
 				end
 				t1:32 = mem32[ptr + ir_builder.IrBlockArg.arg_val]
-				if t1 <s 0 then
-					t0 = ir_builder.IrVerifyErrCode.BAD_BLOCK_ARG
-					goto .bad
-				end
-				a2 = mem64[stack + frame.nvals]
-				if t1 >=u a2 then
-					t0 = ir_builder.IrVerifyErrCode.BAD_BLOCK_ARG
-					goto .bad
-				end
-				mem64[stack + frame.other] = t0
 				a2 = mem64[fn + ir_builder.IrFunc.vals]
 				a3 = ir_builder.IrVal.SIZE
 				a3 *= t0

@@ -1209,12 +1209,14 @@ run_opt_stream:
 					mem64[state + sapphire.ST_OPT_SKIPPED] = t0
 					goto .ret
 				end
-				t0 = r0
-				t0 &= sapphire.OPTF_HAS_STACK_MEM
+				t1 = mem64[state + sapphire.ST_OPT_LEVEL]
+				movi @t0, sapphire.OPTF_HAS_STACK_MEM | sapphire.OPTF_HAS_SUGAR
+				t0 &= r0
 				if t0 == 0 then
 					skip |= sapphire.OPTSKIP_MACHINE_REWRITE
+				elseif t1 <u sapphire.OPT_LVL_SAFE then
+					skip |= sapphire.OPTSKIP_MACHINE_REWRITE
 				end
-				t1 = mem64[state + sapphire.ST_OPT_LEVEL]
 				t0 = r0
 				t0 &= sapphire.OPTF_HAS_CALLS
 				if t0 == 0 then
@@ -1292,12 +1294,14 @@ run_opt_stream:
 						t0 &= sapphire.CACHEF_FORCE_ALL_PASSES
 						if t0 == 0 then
 							skip = 0
-							t0 = r0
-							t0 &= sapphire.OPTF_HAS_STACK_MEM
+							t1 = mem64[state + sapphire.ST_OPT_LEVEL]
+							movi @t0, sapphire.OPTF_HAS_STACK_MEM | sapphire.OPTF_HAS_SUGAR
+							t0 &= r0
 							if t0 == 0 then
 								skip |= sapphire.OPTSKIP_MACHINE_REWRITE
+							elseif t1 <u sapphire.OPT_LVL_SAFE then
+								skip |= sapphire.OPTSKIP_MACHINE_REWRITE
 							end
-							t1 = mem64[state + sapphire.ST_OPT_LEVEL]
 							t0 = r0
 							t0 &= sapphire.OPTF_HAS_BRANCHES
 							if t0 == 0 then

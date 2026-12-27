@@ -1290,6 +1290,13 @@ measure:
 											if a0 >u a1 then
 												t1 = 1
 												mem64[a2 + AF_PLAN_MISMATCH] = t1
+											else
+												a0 = mem64[a2 + AF_SAVES]
+												a1 = mem64[t0 + ir_builder.IrPlannedCost.planned_saves]
+												if a0 >u a1 then
+													t1 = 1
+													mem64[a2 + AF_PLAN_MISMATCH] = t1
+												end
 											end
 										end
 									end

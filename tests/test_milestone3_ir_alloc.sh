@@ -79,7 +79,7 @@ assert r["first_spill_insn"], f"expected first_spill_insn: {r}"
 for k in ("planned_stack", "planned_spills", "spill_reason", "live_gp", "live_fp", "live_vec", "spill_source", "plan_reconciled"):
     assert k in r, f"missing key {k} in inspect cost JSON: {r}"
 PY
-echo "  [1/6] forced register pressure + impossible budget diagnostic PASS"
+echo "  [1/7] forced register pressure + impossible budget diagnostic PASS"
 
 # ---------------------------------------------------------------------------
 # 2. Cyclic parallel copies (2-way & 3-way swap) — runtime verified x64 + a64
@@ -180,7 +180,7 @@ if [ "$A64_CAN_RUN" -eq 1 ] || [ -n "${A64_QEMU:-}" ]; then
 	chmod +x "$TMP/cyclic_a64"
 	run_a64 "$TMP/cyclic_a64"
 fi
-echo "  [2/6 & 4/6] cyclic parallel copies & AArch64 return-register overlap runtime PASS"
+echo "  [2/7 & 4/7] cyclic parallel copies & AArch64 return-register overlap runtime PASS"
 
 # ---------------------------------------------------------------------------
 # 3. Win64 stack arguments (5th and 6th GP args on win64_x64)
@@ -208,7 +208,7 @@ if ! printf '%s\n' "$w6_dis" | grep -qE '\[rsp[[:space:]]*\+'; then
 	printf '%s\n' "$w6_dis" >&2
 	exit 1
 fi
-echo "  [3/6] win64_x64 5th & 6th stack arguments contract + disasm PASS"
+echo "  [3/7] win64_x64 5th & 6th stack arguments contract + disasm PASS"
 
 # ---------------------------------------------------------------------------
 # 5. Live values across exact asm blocks (asm portable / asm x86 / asm aarch64)
@@ -286,7 +286,7 @@ if [ "$A64_CAN_RUN" -eq 1 ] || [ -n "${A64_QEMU:-}" ]; then
 	chmod +x "$TMP/exact_rt_a64"
 	run_a64 "$TMP/exact_rt_a64"
 fi
-echo "  [5/6] live values across exact asm blocks (disasm + runtime) PASS"
+echo "  [5/7] live values across exact asm blocks (disasm + runtime) PASS"
 
 # ---------------------------------------------------------------------------
 # 6. Machine-statement rewrite pass-skip vs --force-all-passes parity
@@ -390,6 +390,82 @@ for target in sysv_x64 aapcs64; do
 		exit 1
 	fi
 done
-echo "  [6/6] machine-statement rewrite pass-skip vs --force-all-passes parity + zext32 PASS"
+echo "  [6/7] machine-statement rewrite pass-skip vs --force-all-passes parity + zext32 PASS"
 
-echo "PASS: tests/test_milestone3_ir_alloc.sh (all 6 Milestone 3 IR/allocation/rewrite/cost scenarios)"
+# ---------------------------------------------------------------------------
+# 7. Review regression coverage:
+#    - Pure .asm routine emits "plan_reconciled":null in inspect cost --json
+#    - darwin_a64 & win64_a64 builds of arena.alloc and high-pressure functions
+#      NEVER emit x18/w18 in disassembly
+#    - -O1 (--opt safe) pass-skip vs --force-all-passes parity on a
+#      self-move-only AArch64/x64 function with zero stack memory
+# ---------------------------------------------------------------------------
+cat > "$TMP/handwritten.asm" <<'EOF'
+contract hw_inc
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers flags
+	stack_max 0
+	stack_net 0
+end
+
+hw_inc:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		r0 := a0
+		r0 += 1
+		ret
+	end
+EOF
+
+hw_json="$("$SAP" inspect cost hw_inc --target sysv_x64 --json "$TMP/handwritten.asm")"
+python3 - "$hw_json" <<'PY'
+import json, sys
+raw = sys.argv[1]
+assert '"plan_reconciled":null' in raw, f"expected raw JSON plan_reconciled:null, got: {raw}"
+data = json.loads(raw)
+rows = [r for r in data.get("routines", []) if r.get("symbol") == "hw_inc"]
+assert rows, f"hw_inc missing in inspect cost JSON: {data}"
+assert rows[0]["plan_reconciled"] is None, f"expected plan_reconciled=None, got: {rows[0]}"
+PY
+
+cat > "$TMP/no_x18_emit.asm" <<EOF
+import "std/alloc/arena.hydro" as arena
+import "$TMP/pressure.hydro" as pr
+emit arena.text
+emit pr.text
+EOF
+
+for abi in darwin_a64 win64_a64; do
+	"$SAP" build --target "$abi" --opt safe --no-cache "$TMP/no_x18_emit.asm" -o "$TMP/no_x18_${abi}.bin"
+	dis_x18="$("$SAP" inspect disasm --target "$abi" "$TMP/no_x18_${abi}.bin")"
+	if printf '%s\n' "$dis_x18" | grep -qE '\b[xw]18\b'; then
+		echo "FAIL: reserved platform register x18/w18 emitted on $abi:" >&2
+		printf '%s\n' "$dis_x18" | grep -E '\b[xw]18\b' >&2
+		exit 1
+	fi
+done
+
+cat > "$TMP/self_move_only.asm" <<'EOF'
+self_move_only:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		a0 = a0
+		a1 = a1
+		r0 = a0
+		r0 = r0
+		ret
+	end
+EOF
+
+for target in sysv_x64 aapcs64; do
+	"$SAP" build --target "$target" --opt safe --no-cache "$TMP/self_move_only.asm" -o "$TMP/sm_skip_${target}.bin"
+	"$SAP" build --target "$target" --opt safe --no-cache --force-all-passes "$TMP/self_move_only.asm" -o "$TMP/sm_force_${target}.bin"
+	if ! cmp -s "$TMP/sm_skip_${target}.bin" "$TMP/sm_force_${target}.bin"; then
+		echo "FAIL: self_move_only -O1 pass-skip vs --force-all-passes byte mismatch on $target" >&2
+		exit 1
+	fi
+done
+echo "  [7/7] pure .asm plan_reconciled:null + darwin/win64 x18 guard + self-move -O1 parity PASS"
+
+echo "PASS: tests/test_milestone3_ir_alloc.sh (all 7 Milestone 3 IR/allocation/rewrite/cost scenarios)"

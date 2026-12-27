@@ -11,6 +11,11 @@ contract _edge
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
+contract _touch
+	inputs abi.arg0, abi.arg1, abi.arg2
+	clobbers abi.arg0, abi.arg1, abi.t0, abi.t1, flags
+	stack_net 0
+end
 contract _summarize
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	clobbers abi.volatile_gp, flags
@@ -192,6 +197,27 @@ _edge:
 				mem64[stack + frame.id] = t0
 			end
 			.done:
+		end
+		ret
+	end
+
+align 4
+// Include an instruction or edge endpoint in the value's interval.
+_touch:
+	do
+		let fn @ abi.arg0, id @ abi.arg1, index @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
+		t0 = ir_builder.IrVal.SIZE
+		t0 *= id
+		fn = mem64[fn + ir_builder.IrFunc.vals]
+		fn += t0
+		t0:32 = mem32[fn + ir_builder.IrVal.first_use]
+		if index <u t0 then
+			mem32[fn + ir_builder.IrVal.first_use] = index:32
+		end
+		t1:32 = mem32[fn + ir_builder.IrVal.last_use]
+		t1 = sext32(t1)
+		if index >s t1 then
+			mem32[fn + ir_builder.IrVal.last_use] = index:32
 		end
 		ret
 	end
@@ -812,42 +838,33 @@ resolve_parallel_copies:
 							t0 += 1
 							mem64[stack + frame.pos] = t0
 						end
-						if scratch <s 0 then
-							a2 = mem64[stack + frame.next]
-							if a2 <s 0 then
+						a1 = mem64[stack + frame.j]
+						a1 <<= 3
+						a1 += out
+						a3 = mem64[stack + frame.next]
+						if a3 <s 0 then
+							if scratch <s 0 then
+								// The preceding swaps already carried the first destination here.
+								movi @a2, 0xffffffff
+								mem32[a1 + 4] = a2:32
 								break
 							end
+							t1 = scratch
 						end
 						t0 = mem64[stack + frame.order]
 						t0 += 1
 						mem64[stack + frame.order] = t0
-						a1 = mem64[stack + frame.j]
-						a1 <<= 3
-						a1 += out
+						if scratch <s 0 then
+							movi @a2, 0x80000000
+							t0 |= a2
+						end
 						mem16[a1] = t1:32
 						mem16[a1 + 2] = a0:32
 						mem32[a1 + 4] = t0:32
-						if scratch <s 0 then
-							t0 = mem64[stack + frame.next]
-							t0 <<= 1
-							t0 += src
-							t0:32 = mem16[t0]
-							mem16[a1] = t0:32
-							t0 = mem64[stack + frame.order]
-							movi @a2, 0x80000000
-							t0 |= a2
-							mem32[a1 + 4] = t0:32
-							mem16[a1 + 2] = a0:32
+						if a3 <s 0 then
+							break
 						end
-						if scratch >=s 0 then
-							a2 = mem64[stack + frame.next]
-							if a2 <s 0 then
-								mem16[a1] = scratch:32
-								break
-							end
-						end
-						t0 = mem64[stack + frame.next]
-						mem64[stack + frame.j] = t0
+						mem64[stack + frame.j] = a3
 					end
 				end
 				t0 = mem64[stack + frame.i]
@@ -996,8 +1013,17 @@ allocate_func:
 			t0:32 = mem32[fn + ir_builder.IrFunc.abi_id]
 			mem64[stack + frame.abi_id] = t0
 			if t0 >=u semir.AbiId.AAPCS64 then
+				t1 = t0
 				t0 = 1
 				t0 <<= 28
+				if t1 == semir.AbiId.DARWIN_A64 then
+					goto .reserve_platform
+				elseif t1 == semir.AbiId.WIN64_A64 then
+					.reserve_platform:
+					t1 = 1
+					t1 <<= 18
+					t0 |= t1
+				end
 			else
 				t0 = 1
 				t0 <<= 15
@@ -1232,23 +1258,25 @@ allocate_func:
 					t0 += t1
 					mem64[stack + frame.field] = t0
 					t1:32 = mem8[t0 + ir_builder.IrInst.cf_kind]
-					if t1 == semir.CfKind.CALL then
+					if t1 == semir.CfKind.SYSCALL then
+						t0:32 = mem32[plan + ir_builder.IrRegPlan.call_effects]
+						t0 |= ir_builder.IRCE_SYSCALL
+						mem32[plan + ir_builder.IrRegPlan.call_effects] = t0:32
+						goto .call_barrier
+					elseif t1 == semir.CfKind.CALL then
 						goto .call
 					elseif t1 == semir.CfKind.CALL_IND then
 						.call:
+						t0:32 = mem32[plan + ir_builder.IrRegPlan.call_effects]
+						movi @a2, ir_builder.IRCE_READS | ir_builder.IRCE_WRITES
+						t0 |= a2
+						mem32[plan + ir_builder.IrRegPlan.call_effects] = t0:32
+						.call_barrier:
 						a0 = fn
 						a1 = mem64[stack + frame.tail]
 						a2 = plan
 						a3 = 1
 						invoke _summarize
-						t0:32 = mem32[plan + ir_builder.IrRegPlan.call_effects]
-						movi @a2, ir_builder.IRCE_READS | ir_builder.IRCE_WRITES
-						t0 |= a2
-						mem32[plan + ir_builder.IrRegPlan.call_effects] = t0:32
-					elseif t1 == semir.CfKind.SYSCALL then
-						t0:32 = mem32[plan + ir_builder.IrRegPlan.call_effects]
-						t0 |= ir_builder.IRCE_SYSCALL
-						mem32[plan + ir_builder.IrRegPlan.call_effects] = t0:32
 					elseif t1 == semir.CfKind.TRAP then
 						t0:32 = mem32[plan + ir_builder.IrRegPlan.call_effects]
 						t0 |= ir_builder.IRCE_TRAPS
@@ -1302,30 +1330,10 @@ allocate_func:
 									a2 = 1
 									invoke _set
 								end
-								t1 = mem64[stack + frame.role]
-								t0 = ir_builder.IrVal.SIZE
-								t0 *= t1
-								a0 = mem64[fn + ir_builder.IrFunc.vals]
-								a0 += t0
-								t0 = mem64[stack + frame.inst]
-								t1 = mem32[a0 + ir_builder.IrVal.first_use]
-									t1 = sext32(t1)
-								if t1 <s 0 then
-									mem32[a0 + ir_builder.IrVal.first_use] = t0:32
-								else
-									if t0 <u t1 then
-										mem32[a0 + ir_builder.IrVal.first_use] = t0:32
-									end
-								end
-								t1 = mem32[a0 + ir_builder.IrVal.last_use]
-									t1 = sext32(t1)
-								if t1 <s 0 then
-									mem32[a0 + ir_builder.IrVal.last_use] = t0:32
-								else
-									if t0 >u t1 then
-										mem32[a0 + ir_builder.IrVal.last_use] = t0:32
-									end
-								end
+								a0 = fn
+								a1 = mem64[stack + frame.role]
+								a2 = mem64[stack + frame.inst]
+								invoke _touch
 							end
 						end
 						t0 = mem64[stack + frame.head]
@@ -1340,6 +1348,42 @@ allocate_func:
 				end
 				index += 1
 			end
+			// Edge copies read at the predecessor's last instruction and define at target entry.
+			index = 0
+			while index == index do
+				t0:32 = mem32[fn + ir_builder.IrFunc.barg_len]
+				if index >=u t0 then
+					break
+				end
+				t0 = ir_builder.IrBlockArg.SIZE
+				t0 *= index
+				ptr = mem64[fn + ir_builder.IrFunc.block_args]
+				ptr += t0
+				t0:32 = mem32[ptr + ir_builder.IrBlockArg.pred_block]
+				t1 = ir_builder.IrBlock.SIZE
+				t1 *= t0
+				t0 = mem64[fn + ir_builder.IrFunc.blocks]
+				t0 += t1
+				a2:32 = mem32[t0 + ir_builder.IrBlock.first_inst]
+				t1:32 = mem32[t0 + ir_builder.IrBlock.inst_count]
+				if t1 ~= 0 then
+					a2 += t1
+					a2 -= 1
+				end
+				a0 = fn
+				a1:32 = mem32[ptr + ir_builder.IrBlockArg.arg_val]
+				invoke _touch
+				t0:32 = mem32[ptr + ir_builder.IrBlockArg.block_id]
+				t1 = ir_builder.IrBlock.SIZE
+				t1 *= t0
+				t0 = mem64[fn + ir_builder.IrFunc.blocks]
+				t0 += t1
+				a0 = fn
+				a1:32 = mem32[ptr + ir_builder.IrBlockArg.param_val]
+				a2:32 = mem32[t0 + ir_builder.IrBlock.first_inst]
+				invoke _touch
+				index += 1
+			end
 			// Preassign ABI roles before general values; overlap is resolved by live interval.
 			index = 0
 			while index == index do
@@ -1351,6 +1395,25 @@ allocate_func:
 				t0 *= index
 				ptr = mem64[fn + ir_builder.IrFunc.vals]
 				ptr += t0
+				t0:32 = mem32[ptr + ir_builder.IrVal.last_use]
+				t0 = sext32(t0)
+				if t0 >=s 0 then
+					t0:32 = mem32[ptr + ir_builder.IrVal.flags]
+					t0 &= ir_builder.IRVF_PARAM
+					if t0 ~= 0 then
+						goto .live_at_entry
+					end
+					t0:32 = mem32[ptr + ir_builder.IrVal.def_block]
+					t1:32 = mem32[ptr + ir_builder.IrVal.def_inst]
+					t0 &= t1
+					t0 = sext32(t0)
+					t1 = -1
+					if t0 == t1 then
+						.live_at_entry:
+						t0 = 0
+						mem32[ptr + ir_builder.IrVal.first_use] = t0:32
+					end
+				end
 				t0:32 = mem32[ptr + ir_builder.IrVal.flags]
 				t0 &= ir_builder.IRVF_ADDR_TAKEN
 				if t0 ~= 0 then
@@ -1380,6 +1443,15 @@ allocate_func:
 						t0 |= ir_builder.IRVF_STACK_ARG
 						mem32[ptr + ir_builder.IrVal.flags] = t0:32
 					elseif r0 >=s 0 then
+						// Volatile argument and return roles cannot be homes across a call.
+						t0 = mem64[stack + frame.role]
+						if t0 <=u semir.RegRole.RET1 then
+							t0:32 = mem32[ptr + ir_builder.IrVal.flags]
+							t0 &= ir_builder.IRVF_CROSSES_CALL
+							if t0 ~= 0 then
+								goto .fixed_next
+							end
+						end
 						a0 = fn
 						a1 = index
 						a2 = plan
@@ -1457,6 +1529,13 @@ allocate_func:
 									a2 = mem64[stack + frame.reg]
 									if a2 >=u 28 then
 										goto .reg_exhausted
+									elseif a2 == 18 then
+										t0 = mem64[plan + ir_builder.IrRegPlan.pin_mask]
+										t0 >>= 18
+										t0 &= 1
+										if t0 ~= 0 then
+											goto .reg_next
+										end
 									end
 								else
 									a2 = mem64[stack + frame.reg]
