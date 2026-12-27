@@ -1,0 +1,1347 @@
+module_version 1, 0, 0
+
+import "std/parse.asm" as prs
+import "std/json.asm" as json
+import "std/scene/material.asm" as mat
+import "std/math/math3d.asm" as m3d
+
+export const GLB_MAGIC: u32 = 0x46546c67
+export const GLB_VERSION: u32 = 2
+export const GLB_CHUNK_JSON: u32 = 0x4e4f534a
+export const GLB_CHUNK_BIN: u32 = 0x004e4942
+export const GLTF_COMP_U8: u32 = 5121
+export const GLTF_COMP_U16: u32 = 5123
+export const GLTF_COMP_U32: u32 = 5125
+export const GLTF_COMP_F32: u32 = 5126
+export const GLTF_TYPE_SCALAR: u32 = 1
+export const GLTF_TYPE_VEC2: u32 = 2
+export const GLTF_TYPE_VEC3: u32 = 3
+export const GLTF_TYPE_VEC4: u32 = 4
+export const GLTF_TYPE_MAT4: u32 = 16
+export const GLTF_MODE_TRIANGLES: u32 = 4
+export const GLTF_NONE: u32 = 0xffffffff
+export const GLTF_MAX_VIEWS: u32 = 32
+export const GLTF_MAX_ACCESSORS: u32 = 64
+export const GLTF_MAX_MATERIALS: u32 = 16
+export const GLTF_MAX_MESHES: u32 = 16
+export const GLTF_MAX_PRIMS: u32 = 32
+export const GLTF_MAX_NODES: u32 = 32
+
+export struct GltfBufferView
+	buffer: u32
+	byte_offset: u32
+	byte_length: u32
+	byte_stride: u32
+end
+const assert(sizeof(GltfBufferView) == 16)
+
+export struct GltfAccessor
+	buffer_view: u32
+	byte_offset: u32
+	comp_type: u32
+	count: u32
+	elem_comps: u32
+	normalized: u32
+end
+const assert(sizeof(GltfAccessor) == 24)
+
+export struct GltfMesh
+	first_prim: u32
+	prim_count: u32
+end
+const assert(sizeof(GltfMesh) == 8)
+
+export struct GltfPrimitive
+	attr_pos: u32
+	attr_nrm: u32
+	attr_uv0: u32
+	attr_col0: u32
+	indices: u32
+	material: u32
+	mode: u32
+	mesh_idx: u32
+end
+const assert(sizeof(GltfPrimitive) == 32)
+
+export struct GltfNode
+	mesh: i32
+	parent: i32
+	has_matrix: u32
+	pad0: u32
+	tx: f32
+	ty: f32
+	tz: f32
+	pad1: u32
+	rx: f32
+	ry: f32
+	rz: f32
+	rw: f32
+	sx: f32
+	sy: f32
+	sz: f32
+	pad2: u32
+	matrix: [64]u8
+end
+const assert(sizeof(GltfNode) == 128)
+
+export struct GltfVertex
+	px: f32
+	py: f32
+	pz: f32
+	nx: f32
+	ny: f32
+	nz: f32
+	u: f32
+	v: f32
+	cr: f32
+	cg: f32
+	cb: f32
+	ca: f32
+end
+const assert(sizeof(GltfVertex) == 48)
+
+export struct AdrenoVertex
+	px: f32
+	py: f32
+	pz: f32
+	pw: f32
+	cr: f32
+	cg: f32
+	cb: f32
+	ca: f32
+end
+const assert(sizeof(AdrenoVertex) == 32)
+
+export struct GltfAsset
+	bin_ptr: u64
+	bin_len: u64
+	num_views: u32
+	num_accessors: u32
+	num_materials: u32
+	num_meshes: u32
+	num_prims: u32
+	num_nodes: u32
+	pad0: u64
+	views: [512]u8
+	accessors: [1536]u8
+	materials: [1024]u8
+	meshes: [128]u8
+	prims: [1024]u8
+	nodes: [4096]u8
+end
+const assert(sizeof(GltfAsset) == 8368)
+
+export const GLTF_INTERP_LINEAR: u32 = 0
+export const GLTF_INTERP_STEP: u32 = 1
+export const GLTF_INTERP_CUBICSPLINE: u32 = 2
+export const GLTF_PATH_TRANSLATION: u32 = 0
+export const GLTF_PATH_ROTATION: u32 = 1
+export const GLTF_PATH_SCALE: u32 = 2
+export const GLTF_PATH_WEIGHTS: u32 = 3
+
+export struct GltfExtPrim
+	attr_pos: u32
+	attr_nrm: u32
+	attr_uv0: u32
+	attr_col0: u32
+	attr_tangent: u32
+	attr_joints0: u32
+	attr_weights0: u32
+	indices: u32
+	material: u32
+	mode: u32
+	mesh_idx: u32
+	_pad: u32
+end
+const assert(sizeof(GltfExtPrim) == 48)
+
+export struct GltfSkin
+	inverse_bind_matrices: u32
+	skeleton: i32
+	first_joint: u32
+	joint_count: u32
+end
+const assert(sizeof(GltfSkin) == 16)
+
+export struct GltfAnimSampler
+	input_accessor: u32
+	output_accessor: u32
+	interpolation: u32
+	_pad: u32
+end
+const assert(sizeof(GltfAnimSampler) == 16)
+
+export struct GltfAnimChannel
+	sampler_idx: u32
+	target_node: i32
+	target_path: u32
+	_pad: u32
+end
+const assert(sizeof(GltfAnimChannel) == 16)
+
+export struct GltfAnimation
+	first_channel: u32
+	channel_count: u32
+	first_sampler: u32
+	sampler_count: u32
+end
+const assert(sizeof(GltfAnimation) == 16)
+
+export struct GltfTexture
+	sampler_idx: i32
+	source_idx: i32
+end
+const assert(sizeof(GltfTexture) == 8)
+
+export struct GltfImage
+	buffer_view: i32
+	uri_offset: u32
+	uri_len: u32
+	mime_offset: u32
+	mime_len: u32
+	_pad: u32
+end
+const assert(sizeof(GltfImage) == 24)
+
+export struct GltfSampler
+	mag_filter: u32
+	min_filter: u32
+	wrap_s: u32
+	wrap_t: u32
+end
+const assert(sizeof(GltfSampler) == 16)
+
+export struct GltfParseBuffers
+	views_ptr: u64
+	views_cap: u32
+	accessors_cap: u32
+	accessors_ptr: u64
+	meshes_ptr: u64
+	meshes_cap: u32
+	prims_cap: u32
+	prims_ptr: u64
+	nodes_ptr: u64
+	nodes_cap: u32
+	skins_cap: u32
+	skins_ptr: u64
+	skin_joints_ptr: u64
+	skin_joints_cap: u32
+	anims_cap: u32
+	anims_ptr: u64
+	anim_channels_ptr: u64
+	anim_channels_cap: u32
+	anim_samplers_cap: u32
+	anim_samplers_ptr: u64
+	textures_ptr: u64
+	textures_cap: u32
+	images_cap: u32
+	images_ptr: u64
+	samplers_ptr: u64
+	samplers_cap: u32
+	_pad: u32
+end
+const assert(sizeof(GltfParseBuffers) == 160)
+
+export struct GltfExtAsset
+	views: u64
+	accessors: u64
+	meshes: u64
+	prims: u64
+	nodes: u64
+	skins: u64
+	skin_joints: u64
+	animations: u64
+	anim_channels: u64
+	anim_samplers: u64
+	textures: u64
+	images: u64
+	samplers: u64
+	num_views: u32
+	num_accessors: u32
+	num_meshes: u32
+	num_prims: u32
+	num_nodes: u32
+	num_skins: u32
+	num_skin_joints: u32
+	num_animations: u32
+	num_anim_channels: u32
+	num_anim_samplers: u32
+	num_textures: u32
+	num_images: u32
+	num_samplers: u32
+	_pad: u32
+end
+const assert(sizeof(GltfExtAsset) == 160)
+
+export struct GltfAnimEval
+	asset: u64
+	out_trs: u64
+	node_count: u32
+	time_bits: u32
+end
+const assert(sizeof(GltfAnimEval) == 24)
+
+// Retain the original assembly layout symbols for text_ext consumers.
+export struct _GltfExtCtx
+	json_ptr: u64
+	end_ptr: u64
+	out_ext: u64
+	bufs: u64
+end
+const assert(sizeof(_GltfExtCtx) == 32)
+
+export struct _GltfSpan
+	start: u64
+	stop: u64
+	has_esc: u64
+end
+const assert(sizeof(_GltfSpan) == 24)
+
+export const _GLTF_F32_ZERO: u32 = 0x0000
+export const _GLTF_F32_ONE_HI: u32 = 0x3f80
+export const _GLTF_F32_TWO_HI: u32 = 0x4000
+export const _GLTF_F32_THREE_HI: u32 = 0x4040
+export const _GLTF_F32_SIGN_HI: u32 = 0x8000
+export const _GLTF_F32_EPS12_HI: u32 = 0x2b8c
+
+struct Cursor
+	p: *const u8
+	stop: *const u8
+	start: *const u8
+	last: *const u8
+	first: bool
+end
+
+// Both public regions can be emitted independently or together.
+region rodata
+end
+
+region _shared, align=16
+	asm [=[
+	emit_once rodata
+	]=]
+
+	// A nil cursor propagates a parse error through enclosing containers.
+	function _begin(c: *Cursor, opener: u8)
+		if c.p == nil then return end
+		local p = prs.skip_ws(c.p, c.stop)
+		if p == c.stop or p[0] ~= opener then c.p = nil; return end
+		c.p = &p[1]
+		c.first = true
+	end
+
+	function _next(c: *Cursor, closer: u8): bool
+		if c.p == nil then return false end
+		local p = prs.skip_ws(c.p, c.stop)
+		if p == c.stop then c.p = nil; return false end
+		if p[0] == closer then c.p = &p[1]; c.first = false; return false end
+		if not c.first then
+			if p[0] ~= 44 then c.p = nil; return false end
+			p = prs.skip_ws(&p[1], c.stop)
+			if p == c.stop or p[0] == closer then c.p = nil; return false end
+		end
+		c.first = false
+		c.p = p
+		return true
+	end
+
+	function _string(c: *Cursor): bool
+		local p = c.p
+		if p == nil or p == c.stop or p[0] ~= 34 then c.p = nil; return false end
+		c.p = json.skip_value(p, c.stop)
+		if c.p == nil then return false end
+		c.start = &p[1]
+		c.last = (c.p as usize - 1) as *const u8
+		return true
+	end
+
+	function _key(c: *Cursor): bool
+		if not _next(c, 125) or not _string(c) then return false end
+		local p = prs.skip_ws(c.p, c.stop)
+		if p == c.stop or p[0] ~= 58 then c.p = nil; return false end
+		c.p = prs.skip_ws(&p[1], c.stop)
+		if c.p == c.stop then c.p = nil; return false end
+		return true
+	end
+
+	function _is(c: *Cursor, name: *const u8): bool
+		return json.string_equals_cstr(c.start, c.last, true, name)
+	end
+
+	function _skip(c: *Cursor)
+		c.p = json.skip_value(c.p, c.stop)
+	end
+
+	function _number(c: *Cursor): u32
+		local next, value = json.read_u32(c.p, c.stop)
+		c.p = next
+		if value == GLTF_NONE then c.p = nil end
+		return value
+	end
+
+	function _bool(c: *Cursor): bool
+		local next, value = json.read_bool(c.p, c.stop)
+		c.p = next
+		return value
+	end
+
+	function _vector(c: *Cursor, dst: *f32, count: usize)
+		local next, _ = json.read_f32_array(c.p, c.stop, dst, count, count)
+		c.p = next
+	end
+
+	function _views(c: *Cursor, views: *GltfBufferView, capacity: u32, count: *u32)
+		_begin(c, 91)
+		while _next(c, 93) do
+			if views == nil or count[0] >= capacity then c.p = nil; return end
+			local v = &views[count[0]]
+			v.buffer = 0; v.byte_offset = 0; v.byte_length = 0; v.byte_stride = 0
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "buffer") then v.buffer = _number(c)
+				elseif _is(c, "byteOffset") then v.byte_offset = _number(c)
+				elseif _is(c, "byteLength") then v.byte_length = _number(c)
+				elseif _is(c, "byteStride") then v.byte_stride = _number(c)
+				else _skip(c) end
+			end
+			count[0] += 1
+		end
+	end
+
+	function _accessors(c: *Cursor, accessors: *GltfAccessor, capacity: u32, count: *u32, extended: bool)
+		_begin(c, 91)
+		while _next(c, 93) do
+			if accessors == nil or count[0] >= capacity then c.p = nil; return end
+			local a = &accessors[count[0]]
+			a.buffer_view = GLTF_NONE; a.byte_offset = 0; a.comp_type = 0
+			a.count = 0; a.elem_comps = 0; a.normalized = 0
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "bufferView") then a.buffer_view = _number(c)
+				elseif _is(c, "byteOffset") then a.byte_offset = _number(c)
+				elseif _is(c, "componentType") then a.comp_type = _number(c)
+				elseif _is(c, "count") then a.count = _number(c)
+				elseif _is(c, "normalized") then a.normalized = _bool(c) as u32
+				elseif _is(c, "type") then
+					if not _string(c) then return end
+					if _is(c, "SCALAR") then a.elem_comps = 1
+					elseif _is(c, "VEC2") then a.elem_comps = 2
+					elseif _is(c, "VEC3") then a.elem_comps = 3
+					elseif _is(c, "VEC4") then a.elem_comps = 4
+					elseif _is(c, "MAT4") then a.elem_comps = 16
+					else c.p = nil; return end
+				elseif not extended and _is(c, "sparse") then c.p = nil; return
+				else _skip(c) end
+			end
+			count[0] += 1
+		end
+	end
+
+	function _attributes(c: *Cursor, p: *GltfExtPrim, extended: bool)
+		_begin(c, 123)
+		while _key(c) do
+			if _is(c, "POSITION") then p.attr_pos = _number(c)
+			elseif _is(c, "NORMAL") then p.attr_nrm = _number(c)
+			elseif _is(c, "TEXCOORD_0") then p.attr_uv0 = _number(c)
+			elseif _is(c, "COLOR_0") then p.attr_col0 = _number(c)
+			elseif extended and _is(c, "TANGENT") then p.attr_tangent = _number(c)
+			elseif extended and _is(c, "JOINTS_0") then p.attr_joints0 = _number(c)
+			elseif extended and _is(c, "WEIGHTS_0") then p.attr_weights0 = _number(c)
+			else _skip(c) end
+		end
+	end
+
+	function _store_attrs(dst: *GltfPrimitive, p: *GltfExtPrim)
+		dst.attr_pos = p.attr_pos; dst.attr_nrm = p.attr_nrm
+		dst.attr_uv0 = p.attr_uv0; dst.attr_col0 = p.attr_col0
+	end
+
+	function _meshes(c: *Cursor, out: *GltfExtAsset, limits: *const GltfParseBuffers, extended: bool)
+		local meshes = out.meshes as *GltfMesh
+		_begin(c, 91)
+		while _next(c, 93) do
+			if meshes == nil or out.num_meshes >= limits.meshes_cap then c.p = nil; return end
+			local mesh = &meshes[out.num_meshes]
+			mesh.first_prim = out.num_prims
+			_begin(c, 123)
+			while _key(c) do
+				if not _is(c, "primitives") then _skip(c); continue end
+				_begin(c, 91)
+				while _next(c, 93) do
+					if out.prims == 0 or out.num_prims >= limits.prims_cap then c.p = nil; return end
+					local temp: GltfExtPrim
+					local p = &temp
+					if extended then p = &(out.prims as *GltfExtPrim)[out.num_prims] end
+					p.attr_pos = GLTF_NONE; p.attr_nrm = GLTF_NONE; p.attr_uv0 = GLTF_NONE; p.attr_col0 = GLTF_NONE
+					p.attr_tangent = GLTF_NONE; p.attr_joints0 = GLTF_NONE; p.attr_weights0 = GLTF_NONE
+					p.indices = GLTF_NONE; p.material = GLTF_NONE; p.mode = GLTF_MODE_TRIANGLES
+					p.mesh_idx = out.num_meshes; p._pad = 0
+					_begin(c, 123)
+					while _key(c) do
+						if _is(c, "attributes") then _attributes(c, p, extended)
+						elseif _is(c, "indices") then p.indices = _number(c)
+						elseif _is(c, "material") then p.material = _number(c)
+						elseif _is(c, "mode") then p.mode = _number(c)
+						else _skip(c) end
+					end
+					if not extended then
+						local dst = &(out.prims as *GltfPrimitive)[out.num_prims]
+						_store_attrs(dst, p)
+						dst.indices = p.indices; dst.material = p.material; dst.mode = p.mode; dst.mesh_idx = p.mesh_idx
+					end
+					out.num_prims += 1
+				end
+			end
+			mesh.prim_count = out.num_prims - mesh.first_prim
+			if not extended and mesh.prim_count == 0 then c.p = nil; return end
+			out.num_meshes += 1
+		end
+	end
+
+	function _nodes(c: *Cursor, nodes: *GltfNode, capacity: u32, count: *u32, extended: bool)
+		_begin(c, 91)
+		if nodes == nil and capacity ~= 0 then c.p = nil; return end
+		for i in 0 as u32 ..< capacity do nodes[i].parent = -1 end
+		while _next(c, 93) do
+			if count[0] >= capacity then c.p = nil; return end
+			local node = &nodes[count[0]]
+			node.mesh = -1; node.has_matrix = 0; node.pad0 = 0; node.pad1 = 0; node.pad2 = 0
+			node.tx = 0.0; node.ty = 0.0; node.tz = 0.0
+			node.rx = 0.0; node.ry = 0.0; node.rz = 0.0; node.rw = 1.0
+			node.sx = 1.0; node.sy = 1.0; node.sz = 1.0
+			local trs = false
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "mesh") then node.mesh = _number(c) as i32
+				elseif _is(c, "translation") then _vector(c, &node.tx, 3); trs = true
+				elseif _is(c, "rotation") then _vector(c, &node.rx, 4); trs = true
+				elseif _is(c, "scale") then _vector(c, &node.sx, 3); trs = true
+				elseif _is(c, "matrix") then _vector(c, &node.matrix[0] as *f32, 16); node.has_matrix = 1
+				elseif _is(c, "children") then
+					_begin(c, 91)
+					while _next(c, 93) do
+						local child = _number(c)
+						if child >= capacity or (not extended and nodes[child].parent ~= -1) then c.p = nil; return end
+						nodes[child].parent = count[0] as i32
+					end
+				else _skip(c) end
+			end
+			if not extended and trs and node.has_matrix ~= 0 then c.p = nil; return end
+			count[0] += 1
+		end
+	end
+end
+
+// Legacy entry points use the native seventh argument, not Hydro's xargs pointer.
+asm [=[
+contract read_component_f32
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.fret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+if_abi win64_x64
+	contract extract_primitive
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract extract_primitive
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.arg6
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract extract_primitive
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+end
+if_abi win64_x64
+	contract bake_adreno_vertices
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract bake_adreno_vertices
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.arg6
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract bake_adreno_vertices
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+end
+]=]
+
+region text, align=16
+	asm [=[
+read_component_f32:
+	do
+		let result @ abi.ret0
+		frame save abi.lr, align 16
+			invoke _component
+			if_arch aarch64
+				fmov s0, @result:32
+			else
+				movd xmm0, @result:32
+			end
+		end
+		ret
+	end
+
+extract_primitive:
+	if_arch aarch64
+		frame save x30, locals(pair: u64[2]), align 16
+			stp x5, x6, [sp, frame.pair]
+			add x5, sp, frame.pair
+			bl _extract
+		end
+		ret
+	elseif_abi win64_x64
+		lea rax, [rsp + 48]
+		sub rsp, 56
+		mov r10, [rax - 8]
+		mov [rsp + 32], r10
+		mov [rsp + 40], rax
+		call _extract
+		add rsp, 56
+		ret
+	else
+		mov rax, [rsp + 8]
+		sub rsp, 24
+		mov [rsp], r9
+		mov [rsp + 8], rax
+		mov r9, rsp
+		call _extract
+		add rsp, 24
+		ret
+	end
+
+bake_adreno_vertices:
+	if_arch aarch64
+		frame save x30, locals(pair: u64[2]), align 16
+			stp x5, x6, [sp, frame.pair]
+			add x5, sp, frame.pair
+			bl _bake
+		end
+		ret
+	elseif_abi win64_x64
+		lea rax, [rsp + 48]
+		sub rsp, 56
+		mov r10, [rax - 8]
+		mov [rsp + 32], r10
+		mov [rsp + 40], rax
+		call _bake
+		add rsp, 56
+		ret
+	else
+		mov rax, [rsp + 8]
+		sub rsp, 24
+		mov [rsp], r9
+		mov [rsp + 8], rax
+		mov r9, rsp
+		call _bake
+		add rsp, 24
+		ret
+	end
+	]=]
+	asm [=[
+	emit_once _shared
+	]=]
+
+	export function parse_buffer_views(cur: *const u8, stop: *const u8, a: *GltfAsset): *const u8
+		local c: Cursor = { p = cur, stop = stop, ..0 }
+		_views(&c, &a.views[0] as *GltfBufferView, GLTF_MAX_VIEWS, &a.num_views)
+		return c.p
+	end
+
+	export function parse_accessors(cur: *const u8, stop: *const u8, a: *GltfAsset): *const u8
+		local c: Cursor = { p = cur, stop = stop, ..0 }
+		_accessors(&c, &a.accessors[0] as *GltfAccessor, GLTF_MAX_ACCESSORS, &a.num_accessors, false)
+		return c.p
+	end
+
+	export function parse_nodes(cur: *const u8, stop: *const u8, a: *GltfAsset): *const u8
+		local c: Cursor = { p = cur, stop = stop, ..0 }
+		_nodes(&c, &a.nodes[0] as *GltfNode, GLTF_MAX_NODES, &a.num_nodes, false)
+		return c.p
+	end
+
+	export function parse_prim_attrs(cur: *const u8, stop: *const u8, p: *GltfPrimitive): *const u8
+		local c: Cursor = { p = cur, stop = stop, ..0 }
+		local temp: GltfExtPrim = { attr_pos = p.attr_pos, attr_nrm = p.attr_nrm, attr_uv0 = p.attr_uv0, attr_col0 = p.attr_col0, ..0 }
+		_attributes(&c, &temp, false)
+		_store_attrs(p, &temp)
+		return c.p
+	end
+
+	export function parse_meshes(cur: *const u8, stop: *const u8, a: *GltfAsset): *const u8
+		local c: Cursor = { p = cur, stop = stop, ..0 }
+		local out: GltfExtAsset = { meshes = &a.meshes[0] as u64, prims = &a.prims[0] as u64, num_meshes = a.num_meshes, num_prims = a.num_prims, ..0 }
+		local limits: GltfParseBuffers = { meshes_cap = GLTF_MAX_MESHES, prims_cap = GLTF_MAX_PRIMS, ..0 }
+		_meshes(&c, &out, &limits, false)
+		a.num_meshes = out.num_meshes
+		a.num_prims = out.num_prims
+		return c.p
+	end
+
+	export function parse_tex_index(cur: *const u8, stop: *const u8): (*const u8, u32)
+		local c: Cursor = { p = cur, stop = stop, ..0 }
+		local index = GLTF_NONE
+		_begin(&c, 123)
+		while _key(&c) do
+			if _is(&c, "index") then index = _number(&c) else _skip(&c) end
+		end
+		if c.p == nil or index == GLTF_NONE then return nil, 0 end
+		return c.p, index
+	end
+
+	function _scalar(c: *Cursor, dst: *f32)
+		local next, bits = json.read_f32_bits(c.p, c.stop)
+		local word = dst as *u32
+		word[0] = bits
+		c.p = next
+	end
+
+	function _texture(c: *Cursor, m: *mat.MaterialPbr, dst: *u32, flag: u32)
+		local next, index = parse_tex_index(c.p, c.stop)
+		c.p = next
+		dst[0] = index
+		m.flags |= flag
+	end
+
+	export function parse_pbr_block(cur: *const u8, stop: *const u8, m: *mat.MaterialPbr): *const u8
+		local c: Cursor = { p = cur, stop = stop, ..0 }
+		_begin(&c, 123)
+		while _key(&c) do
+			if _is(&c, "baseColorFactor") then _vector(&c, &m.base_r, 4)
+			elseif _is(&c, "metallicFactor") then _scalar(&c, &m.metallic)
+			elseif _is(&c, "roughnessFactor") then _scalar(&c, &m.roughness)
+			elseif _is(&c, "baseColorTexture") then _texture(&c, m, &m.base_color_tex, mat.MAT_FLAG_HAS_BASE_TEX)
+			elseif _is(&c, "metallicRoughnessTexture") then _texture(&c, m, &m.mr_tex, mat.MAT_FLAG_HAS_MR_TEX)
+			else _skip(&c) end
+		end
+		return c.p
+	end
+
+	export function parse_materials(cur: *const u8, stop: *const u8, a: *GltfAsset): *const u8
+		local c: Cursor = { p = cur, stop = stop, ..0 }
+		local materials = &a.materials[0] as *mat.MaterialPbr
+		_begin(&c, 91)
+		while _next(&c, 93) do
+			if a.num_materials >= GLTF_MAX_MATERIALS then return nil end
+			local m = &materials[a.num_materials]
+			mat.init_gltf_default(m)
+			_begin(&c, 123)
+			while _key(&c) do
+				if _is(&c, "pbrMetallicRoughness") then c.p = parse_pbr_block(c.p, stop, m)
+				elseif _is(&c, "normalTexture") then _texture(&c, m, &m.normal_tex, mat.MAT_FLAG_HAS_NORMAL_TEX)
+				elseif _is(&c, "emissiveFactor") then _vector(&c, &m.emissive_r, 3)
+				elseif _is(&c, "alphaCutoff") then _scalar(&c, &m.alpha_cutoff)
+				elseif _is(&c, "doubleSided") then
+					if _bool(&c) then m.flags |= mat.MAT_FLAG_DOUBLE_SIDED else m.flags &= ~mat.MAT_FLAG_DOUBLE_SIDED end
+				elseif _is(&c, "alphaMode") then
+					if not _string(&c) then return nil end
+					m.flags &= ~mat.MAT_FLAG_ALPHA_MASK
+					if _is(&c, "MASK") then m.flags |= mat.MAT_ALPHA_MASK << mat.MAT_FLAG_ALPHA_SHIFT
+					elseif _is(&c, "BLEND") then m.flags |= mat.MAT_ALPHA_BLEND << mat.MAT_FLAG_ALPHA_SHIFT
+					elseif not _is(&c, "OPAQUE") then return nil end
+				elseif _is(&c, "extensions") then
+					_begin(&c, 123)
+					while _key(&c) do
+						if _is(&c, "KHR_materials_unlit") then m.flags |= mat.MAT_FLAG_UNLIT end
+						_skip(&c)
+					end
+				else _skip(&c) end
+			end
+			if not mat.validate(m) then return nil end
+			a.num_materials += 1
+		end
+		return c.p
+	end
+
+	function _width(component: u32): u32
+		if component == GLTF_COMP_U8 then return 1 end
+		if component == GLTF_COMP_U16 then return 2 end
+		if component == GLTF_COMP_U32 or component == GLTF_COMP_F32 then return 4 end
+		return 0
+	end
+
+	function _stride(v: *const GltfBufferView, a: *const GltfAccessor): u32
+		if v.byte_stride ~= 0 then return v.byte_stride end
+		return _width(a.comp_type) * a.elem_comps
+	end
+
+	function _valid_accessor(v: *const GltfBufferView, a: *const GltfAccessor): bool
+		local width = _width(a.comp_type)
+		if width == 0 or a.count == 0 or a.elem_comps == 0 or a.elem_comps > 16 then return false end
+		if width == 4 and a.normalized ~= 0 then return false end
+		if ((v.byte_offset | a.byte_offset) & (width - 1)) ~= 0 then return false end
+		local bytes = width * a.elem_comps
+		local step = _stride(v, a)
+		if v.byte_stride ~= 0 and (step < bytes or step > 252 or step % 4 ~= 0) then return false end
+		return a.byte_offset as u64 + (a.count - 1) as u64 * step as u64 + bytes as u64 <= v.byte_length as u64
+	end
+
+	function _valid_primitive(asset: *const GltfAsset, p: *const GltfPrimitive): bool
+		local accessors = &asset.accessors[0] as *const GltfAccessor
+		local views = &asset.views[0] as *const GltfBufferView
+		if p.mode ~= GLTF_MODE_TRIANGLES or p.attr_pos >= asset.num_accessors then return false end
+		if p.material ~= GLTF_NONE and p.material >= asset.num_materials then return false end
+		local count = accessors[p.attr_pos].count
+		local attrs = &p.attr_pos
+		for i in 0 ..< 4 do
+			local index = attrs[i]
+			if index == GLTF_NONE then continue end
+			if index >= asset.num_accessors then return false end
+			local a = &accessors[index]
+			if a.count ~= count then return false end
+			if i < 2 then
+				if a.comp_type ~= GLTF_COMP_F32 or a.elem_comps ~= 3 then return false end
+			else
+				if a.comp_type == GLTF_COMP_U32 or (a.comp_type ~= GLTF_COMP_F32 and a.normalized == 0) then return false end
+				if i == 2 and a.elem_comps ~= 2 then return false end
+				if i == 3 and a.elem_comps ~= 3 and a.elem_comps ~= 4 then return false end
+			end
+		end
+		if p.indices == GLTF_NONE then return count % 3 == 0 end
+		if p.indices >= asset.num_accessors then return false end
+		local ix = &accessors[p.indices]
+		return ix.elem_comps == 1 and ix.comp_type ~= GLTF_COMP_F32 and views[ix.buffer_view].byte_stride == 0 and ix.count % 3 == 0
+	end
+
+	export function validate(asset: *const GltfAsset): bool
+		if asset == nil or asset.num_views > GLTF_MAX_VIEWS or asset.num_accessors > GLTF_MAX_ACCESSORS or asset.num_prims > GLTF_MAX_PRIMS then return false end
+		if asset.num_nodes > GLTF_MAX_NODES or asset.num_meshes > GLTF_MAX_MESHES or asset.num_materials > GLTF_MAX_MATERIALS then return false end
+		local views = &asset.views[0] as *const GltfBufferView
+		local accessors = &asset.accessors[0] as *const GltfAccessor
+		local prims = &asset.prims[0] as *const GltfPrimitive
+		local nodes = &asset.nodes[0] as *const GltfNode
+		for i in 0 as u32 ..< asset.num_views do
+			local v = &views[i]
+			if v.buffer ~= 0 or v.byte_offset as u64 + v.byte_length as u64 > asset.bin_len then return false end
+			if v.byte_length ~= 0 and asset.bin_ptr == 0 then return false end
+		end
+		for i in 0 as u32 ..< asset.num_accessors do
+			local a = &accessors[i]
+			if a.buffer_view >= asset.num_views or not _valid_accessor(&views[a.buffer_view], a) then return false end
+		end
+		for i in 0 as u32 ..< asset.num_prims do
+			if not _valid_primitive(asset, &prims[i]) then return false end
+		end
+		for i in 0 as u32 ..< asset.num_nodes do
+			if nodes[i].mesh ~= -1 and nodes[i].mesh as u32 >= asset.num_meshes then return false end
+			local parent = nodes[i].parent
+			local depth: u32 = 1
+			while parent ~= -1 do
+				if parent as u32 >= asset.num_nodes or depth >= asset.num_nodes then return false end
+				parent = nodes[parent].parent
+				depth += 1
+			end
+		end
+		if asset.num_nodes > 0 then
+			for i in asset.num_nodes ..< GLTF_MAX_NODES do
+				if nodes[i].parent ~= -1 then return false end
+			end
+		end
+		return true
+	end
+
+	export function parse_json(src: *const u8, len: usize, bin: *const u8, bin_len: usize, asset: *GltfAsset): bool
+		if src == nil or len == 0 or asset == nil then return false end
+		asset.bin_ptr = bin as u64; asset.bin_len = bin_len as u64
+		asset.num_views = 0; asset.num_accessors = 0; asset.num_materials = 0
+		asset.num_meshes = 0; asset.num_prims = 0; asset.num_nodes = 0
+		local c: Cursor = { p = src, stop = &src[len], ..0 }
+		local seen: u32 = 0
+		_begin(&c, 123)
+		while _key(&c) do
+			local section: u32 = 0
+			if _is(&c, "bufferViews") then section = 1
+			elseif _is(&c, "accessors") then section = 2
+			elseif _is(&c, "materials") then section = 4
+			elseif _is(&c, "meshes") then section = 8
+			elseif _is(&c, "nodes") then section = 16 end
+			if (seen & section) ~= 0 then return false end
+			seen |= section
+			match section
+				when 1 then c.p = parse_buffer_views(c.p, c.stop, asset)
+				when 2 then c.p = parse_accessors(c.p, c.stop, asset)
+				when 4 then c.p = parse_materials(c.p, c.stop, asset)
+				when 8 then c.p = parse_meshes(c.p, c.stop, asset)
+				when 16 then c.p = parse_nodes(c.p, c.stop, asset)
+				else _skip(&c)
+			end
+		end
+		return c.p ~= nil and prs.skip_ws(c.p, c.stop) == c.stop and validate(asset)
+	end
+
+	export function parse_glb(src: *const u8, len: usize, asset: *GltfAsset): bool
+		if src == nil or len < 20 or asset == nil then return false end
+		local header = src as *const u32
+		if header[0] ~= GLB_MAGIC or header[1] ~= GLB_VERSION or header[2] as usize ~= len or header[4] ~= GLB_CHUNK_JSON then return false end
+		local size = header[3] as usize
+		if size == 0 or size % 4 ~= 0 or size > len - 20 then return false end
+		local at = size + 20
+		local bin: *const u8 = nil
+		local bin_len: usize = 0
+		while at < len do
+			if len - at < 8 then return false end
+			local chunk = &src[at] as *const u32
+			local bytes = chunk[0] as usize
+			if bytes % 4 ~= 0 or bytes > len - at - 8 then return false end
+			if chunk[1] == GLB_CHUNK_BIN then
+				if at ~= size + 20 then return false end
+				bin = &src[at + 8]; bin_len = bytes
+			end
+			at += bytes + 8
+		end
+		return parse_json(&src[20], size, bin, bin_len, asset)
+	end
+
+	export function node_local_matrix(asset: *const GltfAsset, index: usize, out: *m3d.Mat4): bool
+		if asset == nil or out == nil or index >= asset.num_nodes as usize or index >= GLTF_MAX_NODES as usize then return false end
+		local nodes = &asset.nodes[0] as *const GltfNode
+		local node = &nodes[index]
+		if node.has_matrix ~= 0 then
+			local dst = out as *u32
+			local src = &node.matrix[0] as *const u32
+			for i in 0 ..< 16 do dst[i] = src[i] end
+		else
+			m3d.mat4_from_trs(out, &node.tx as *const m3d.Vec3, &node.rx as *const m3d.Vec4, &node.sx as *const m3d.Vec3)
+		end
+		return true
+	end
+
+	export function node_world_matrix(asset: *const GltfAsset, index: usize, out: *m3d.Mat4): bool
+		if not node_local_matrix(asset, index, out) then return false end
+		local nodes = &asset.nodes[0] as *const GltfNode
+		local parent = nodes[index].parent
+		local depth: u32 = 1
+		local transform: m3d.Mat4
+		while parent ~= -1 do
+			if depth >= asset.num_nodes or not node_local_matrix(asset, parent as usize, &transform) then return false end
+			m3d.mat4_mul(out, &transform, out)
+			parent = nodes[parent].parent
+			depth += 1
+		end
+		return true
+	end
+
+	function _component(p: *const u8, component: u32, normalized: u32): f32
+		if component == GLTF_COMP_F32 then return (p as *const f32)[0] end
+		if component == GLTF_COMP_U8 then
+			if normalized == 0 then return p[0] as f32 end
+			return p[0] as f32 * 0.00392156862745
+		end
+		local value = (p as *const u16)[0] as f32
+		if normalized == 0 then return value end
+		return value * 0.0000152590218967
+	end
+
+	function _extract(asset: *const GltfAsset, index: usize, vertices: *GltfVertex, max_vertices: usize, indices: *u32, max_indices: usize, counts: *u32): bool
+		if asset == nil or vertices == nil or indices == nil or counts == nil or index >= asset.num_prims as usize or not validate(asset) then return false end
+		local prims = &asset.prims[0] as *const GltfPrimitive
+		local p = &prims[index]
+		local accessors = &asset.accessors[0] as *const GltfAccessor
+		local views = &asset.views[0] as *const GltfBufferView
+		local count = accessors[p.attr_pos].count
+		local total = count
+		if p.indices ~= GLTF_NONE then total = accessors[p.indices].count end
+		if count as usize > max_vertices or total as usize > max_indices then return false end
+		local attrs = &p.attr_pos
+		for slot in 0 ..< 4 do
+			if attrs[slot] == GLTF_NONE then continue end
+			local a = &accessors[attrs[slot]]
+			local view = &views[a.buffer_view]
+			local src = (asset.bin_ptr + view.byte_offset as u64 + a.byte_offset as u64) as *const u8
+			local stride = _stride(view, a) as usize
+			local width = _width(a.comp_type)
+			for i in 0 as u32 ..< count do
+				local v = &vertices[i]
+				local dst = &v.px
+				if slot == 0 then
+					v.nx = 0.0; v.ny = 1.0; v.nz = 0.0; v.u = 0.0; v.v = 0.0
+					v.cr = 1.0; v.cg = 1.0; v.cb = 1.0; v.ca = 1.0
+				elseif slot == 1 then dst = &v.nx
+				elseif slot == 2 then dst = &v.u
+				else dst = &v.cr end
+				for j in 0 as u32 ..< a.elem_comps do dst[j] = _component(&src[j * width], a.comp_type, a.normalized) end
+				src = &src[stride]
+			end
+		end
+		if p.indices == GLTF_NONE then
+			for i in 0 as u32 ..< total do indices[i] = i end
+		else
+			local a = &accessors[p.indices]
+			local src = (asset.bin_ptr + views[a.buffer_view].byte_offset as u64 + a.byte_offset as u64) as *const u8
+			for i in 0 as u32 ..< total do
+				local value: u32 = 0
+				if a.comp_type == GLTF_COMP_U8 then
+					value = src[i] as u32
+					if value == 255 then return false end
+				elseif a.comp_type == GLTF_COMP_U16 then
+					value = (src as *const u16)[i] as u32
+					if value == 65535 then return false end
+				else value = (src as *const u32)[i] end
+				if value >= count then return false end
+				indices[i] = value
+			end
+		end
+		counts[0] = count; counts[1] = total
+		return true
+	end
+
+	function _bake(vertices: *const GltfVertex, count: usize, material: *const mat.MaterialPbr, model: *const m3d.Mat4, camera: *const f32, light: *const f32, out: *AdrenoVertex): bool
+		if vertices == nil or camera == nil or light == nil or out == nil then return false end
+		local fallback: mat.MaterialPbr
+		if material == nil then mat.init_gltf_default(&fallback); material = &fallback end
+		local normal_matrix: [9]f32
+		if model ~= nil then m3d.mat3_normal_from_mat4(&normal_matrix[0], model) end
+		local view: [3]f32
+		local normal: m3d.Vec3
+		for i in 0 as usize ..< count do
+			local v = &vertices[i]
+			local dst = &out[i]
+			if model == nil then
+				dst.px = v.px; dst.py = v.py; dst.pz = v.pz
+				normal.x = v.nx; normal.y = v.ny; normal.z = v.nz
+			else
+				m3d.mat4_transform_point3(&dst.px as *m3d.Vec3, model, &v.px as *const m3d.Vec3)
+				m3d.mat3_transform_vec3(&normal, &normal_matrix[0], &v.nx as *const m3d.Vec3)
+			end
+			dst.pw = 1.0
+			view[0] = camera[0] - dst.px; view[1] = camera[1] - dst.py; view[2] = camera[2] - dst.pz
+			mat.shade_lit(material, &normal.x, &view[0], light, &v.cr, &dst.cr)
+		end
+		return true
+	end
+end
+
+struct Track
+	data: *const u8
+	stride: usize
+	count: usize
+end
+
+region text_ext, align=16
+	asm [=[
+	emit_once _shared
+	]=]
+
+	function _skins(c: *Cursor, out: *GltfExtAsset, limits: *const GltfParseBuffers)
+		local skins = out.skins as *GltfSkin
+		local joints = out.skin_joints as *u32
+		_begin(c, 91)
+		while _next(c, 93) do
+			if skins == nil or out.num_skins >= limits.skins_cap then c.p = nil; return end
+			local skin = &skins[out.num_skins]
+			skin.inverse_bind_matrices = GLTF_NONE; skin.skeleton = -1
+			skin.first_joint = out.num_skin_joints
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "inverseBindMatrices") then skin.inverse_bind_matrices = _number(c)
+				elseif _is(c, "skeleton") then skin.skeleton = _number(c) as i32
+				elseif _is(c, "joints") then
+					_begin(c, 91)
+					while _next(c, 93) do
+						if joints == nil or out.num_skin_joints >= limits.skin_joints_cap then c.p = nil; return end
+						joints[out.num_skin_joints] = _number(c)
+						out.num_skin_joints += 1
+					end
+				else _skip(c) end
+			end
+			skin.joint_count = out.num_skin_joints - skin.first_joint
+			out.num_skins += 1
+		end
+	end
+
+	function _channels(c: *Cursor, out: *GltfExtAsset, capacity: u32)
+		local channels = out.anim_channels as *GltfAnimChannel
+		_begin(c, 91)
+		while _next(c, 93) do
+			if channels == nil or out.num_anim_channels >= capacity then c.p = nil; return end
+			local channel = &channels[out.num_anim_channels]
+			channel.sampler_idx = 0; channel.target_node = -1; channel.target_path = 0; channel._pad = 0
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "sampler") then channel.sampler_idx = _number(c)
+				elseif _is(c, "target") then
+					_begin(c, 123)
+					while _key(c) do
+						if _is(c, "node") then channel.target_node = _number(c) as i32
+						elseif _is(c, "path") then
+							if not _string(c) then return end
+							if _is(c, "translation") then channel.target_path = GLTF_PATH_TRANSLATION
+							elseif _is(c, "rotation") then channel.target_path = GLTF_PATH_ROTATION
+							elseif _is(c, "scale") then channel.target_path = GLTF_PATH_SCALE
+							else channel.target_path = GLTF_PATH_WEIGHTS end
+						else _skip(c) end
+					end
+				else _skip(c) end
+			end
+			out.num_anim_channels += 1
+		end
+	end
+
+	function _anim_samplers(c: *Cursor, out: *GltfExtAsset, capacity: u32)
+		local samplers = out.anim_samplers as *GltfAnimSampler
+		_begin(c, 91)
+		while _next(c, 93) do
+			if samplers == nil or out.num_anim_samplers >= capacity then c.p = nil; return end
+			local s = &samplers[out.num_anim_samplers]
+			s.input_accessor = GLTF_NONE; s.output_accessor = GLTF_NONE; s.interpolation = GLTF_INTERP_LINEAR; s._pad = 0
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "input") then s.input_accessor = _number(c)
+				elseif _is(c, "output") then s.output_accessor = _number(c)
+				elseif _is(c, "interpolation") then
+					if not _string(c) then return end
+					if _is(c, "STEP") then s.interpolation = GLTF_INTERP_STEP
+					elseif _is(c, "CUBICSPLINE") then s.interpolation = GLTF_INTERP_CUBICSPLINE end
+				else _skip(c) end
+			end
+			out.num_anim_samplers += 1
+		end
+	end
+
+	function _animations(c: *Cursor, out: *GltfExtAsset, limits: *const GltfParseBuffers)
+		local animations = out.animations as *GltfAnimation
+		_begin(c, 91)
+		while _next(c, 93) do
+			if animations == nil or out.num_animations >= limits.anims_cap then c.p = nil; return end
+			local anim = &animations[out.num_animations]
+			anim.first_sampler = out.num_anim_samplers
+			anim.first_channel = out.num_anim_channels
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "channels") then _channels(c, out, limits.anim_channels_cap)
+				elseif _is(c, "samplers") then _anim_samplers(c, out, limits.anim_samplers_cap)
+				else _skip(c) end
+			end
+			anim.sampler_count = out.num_anim_samplers - anim.first_sampler
+			anim.channel_count = out.num_anim_channels - anim.first_channel
+			out.num_animations += 1
+		end
+	end
+
+	function _textures(c: *Cursor, out: *GltfExtAsset, capacity: u32)
+		local textures = out.textures as *GltfTexture
+		_begin(c, 91)
+		while _next(c, 93) do
+			if textures == nil or out.num_textures >= capacity then c.p = nil; return end
+			local t = &textures[out.num_textures]
+			t.sampler_idx = -1; t.source_idx = -1
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "sampler") then t.sampler_idx = _number(c) as i32
+				elseif _is(c, "source") then t.source_idx = _number(c) as i32
+				else _skip(c) end
+			end
+			out.num_textures += 1
+		end
+	end
+
+	function _images(c: *Cursor, out: *GltfExtAsset, capacity: u32, src: *const u8)
+		local images = out.images as *GltfImage
+		_begin(c, 91)
+		while _next(c, 93) do
+			if images == nil or out.num_images >= capacity then c.p = nil; return end
+			local image = &images[out.num_images]
+			image.buffer_view = -1; image.uri_offset = 0; image.uri_len = 0
+			image.mime_offset = 0; image.mime_len = 0; image._pad = 0
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "bufferView") then image.buffer_view = _number(c) as i32
+				elseif _is(c, "uri") then
+					if not _string(c) then return end
+					image.uri_offset = (c.start as usize - src as usize) as u32
+					image.uri_len = (c.last as usize - c.start as usize) as u32
+				elseif _is(c, "mimeType") then
+					if not _string(c) then return end
+					image.mime_offset = (c.start as usize - src as usize) as u32
+					image.mime_len = (c.last as usize - c.start as usize) as u32
+				else _skip(c) end
+			end
+			out.num_images += 1
+		end
+	end
+
+	function _samplers(c: *Cursor, out: *GltfExtAsset, capacity: u32)
+		local samplers = out.samplers as *GltfSampler
+		_begin(c, 91)
+		while _next(c, 93) do
+			if samplers == nil or out.num_samplers >= capacity then c.p = nil; return end
+			local s = &samplers[out.num_samplers]
+			s.mag_filter = 0; s.min_filter = 0; s.wrap_s = 10497; s.wrap_t = 10497
+			_begin(c, 123)
+			while _key(c) do
+				if _is(c, "magFilter") then s.mag_filter = _number(c)
+				elseif _is(c, "minFilter") then s.min_filter = _number(c)
+				elseif _is(c, "wrapS") then s.wrap_s = _number(c)
+				elseif _is(c, "wrapT") then s.wrap_t = _number(c)
+				else _skip(c) end
+			end
+			out.num_samplers += 1
+		end
+	end
+
+	export function parse_ext(json_ptr: *const u8, json_len: usize, out_ext: *GltfExtAsset, bufs: *const GltfParseBuffers): i64
+		if json_ptr == nil or json_len == 0 or out_ext == nil or bufs == nil then return 0 end
+		local words = out_ext as *u64
+		for i in 0 ..< 20 do words[i] = 0 end
+		out_ext.views = bufs.views_ptr; out_ext.accessors = bufs.accessors_ptr
+		out_ext.meshes = bufs.meshes_ptr; out_ext.prims = bufs.prims_ptr; out_ext.nodes = bufs.nodes_ptr
+		out_ext.skins = bufs.skins_ptr; out_ext.skin_joints = bufs.skin_joints_ptr
+		out_ext.animations = bufs.anims_ptr; out_ext.anim_channels = bufs.anim_channels_ptr
+		out_ext.anim_samplers = bufs.anim_samplers_ptr; out_ext.textures = bufs.textures_ptr
+		out_ext.images = bufs.images_ptr; out_ext.samplers = bufs.samplers_ptr
+		local c: Cursor = { p = json_ptr, stop = &json_ptr[json_len], ..0 }
+		_begin(&c, 123)
+		while _key(&c) do
+			if _is(&c, "bufferViews") then _views(&c, out_ext.views as *GltfBufferView, bufs.views_cap, &out_ext.num_views)
+			elseif _is(&c, "accessors") then _accessors(&c, out_ext.accessors as *GltfAccessor, bufs.accessors_cap, &out_ext.num_accessors, true)
+			elseif _is(&c, "meshes") then _meshes(&c, out_ext, bufs, true)
+			elseif _is(&c, "nodes") then _nodes(&c, out_ext.nodes as *GltfNode, bufs.nodes_cap, &out_ext.num_nodes, true)
+			elseif _is(&c, "skins") then _skins(&c, out_ext, bufs)
+			elseif _is(&c, "animations") then _animations(&c, out_ext, bufs)
+			elseif _is(&c, "textures") then _textures(&c, out_ext, bufs.textures_cap)
+			elseif _is(&c, "images") then _images(&c, out_ext, bufs.images_cap, json_ptr)
+			elseif _is(&c, "samplers") then _samplers(&c, out_ext, bufs.samplers_cap)
+			else _skip(&c) end
+		end
+		if c.p == nil or prs.skip_ws(c.p, c.stop) ~= c.stop then return 0 end
+		return 1
+	end
+
+	function _track(asset: *const GltfExtAsset, index: u32, components: u32, bin: *const u8, len: usize, out: *Track): bool
+		if index >= asset.num_accessors or asset.accessors == 0 or asset.views == 0 then return false end
+		local a = &(asset.accessors as *const GltfAccessor)[index]
+		if a.comp_type ~= GLTF_COMP_F32 or a.elem_comps ~= components or a.count == 0 or a.buffer_view >= asset.num_views then return false end
+		local view = &(asset.views as *const GltfBufferView)[a.buffer_view]
+		local width = components as usize * 4
+		local stride = view.byte_stride as usize
+		if stride == 0 then stride = width end
+		local offset = view.byte_offset as usize + a.byte_offset as usize
+		if stride < width or offset > len or width > len - offset then return false end
+		if (a.count - 1) as usize > (len - offset - width) / stride then return false end
+		out.data = &bin[offset]; out.stride = stride; out.count = a.count as usize
+		return true
+	end
+
+	function _at(track: *const Track, index: usize): *const f32
+		return &track.data[index * track.stride] as *const f32
+	end
+
+	function _normalize(q: *f32)
+		local squared = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]
+		local length: f32 = 0.0
+		asm portable (in(v = squared @ abi.arg0), out(r = length @ abi.ret0), clobber(abi.volatile, flags)) [=[
+			if_arch aarch64
+				fmov s0, @v:32
+				fsqrt s0, s0
+				fmov @r:32, s0
+			else
+				movd xmm0, @v:32
+				sqrtss xmm0, xmm0
+				movd @r:32, xmm0
+			end
+		]=]
+		if length >= 1.0e-12 then
+			local inv: f32 = 1.0 / length
+			for i in 0 ..< 4 do q[i] *= inv end
+		end
+	end
+
+	function _sample(times: *const Track, values: *const Track, mode: u32, time: f32, components: u32, dst: *f32): bool
+		local cubic = mode == GLTF_INTERP_CUBICSPLINE
+		if times.count > values.count or (cubic and times.count * 3 > values.count) then return false end
+		local low: usize = 0
+		local high = times.count - 1
+		if time <= _at(times, 0)[0] then high = 0
+		elseif time >= _at(times, high)[0] then low = high
+		else
+			while high - low > 1 do
+				local middle = (low + high) / 2
+				if time < _at(times, middle)[0] then high = middle else low = middle end
+			end
+		end
+		local a = low
+		local b = high
+		if cubic then a = 3 * a + 1; b = 3 * b + 1 end
+		local start = _at(values, a)
+		local stop = _at(values, b)
+		local t = _at(times, low)[0]
+		local dt = _at(times, high)[0] - t
+		if mode == GLTF_INTERP_STEP or dt == 0.0 then
+			for i in 0 as u32 ..< components do dst[i] = start[i] end
+		elseif cubic then
+			// glTF stores (incoming tangent, value, outgoing tangent) per key.
+			local u = (time - t) / dt
+			local square = u * u
+			local cube = square * u
+			local h00: f32 = 2.0 * cube - 3.0 * square + 1.0
+			local h10 = (cube - 2.0 * square + u) * dt
+			local h11 = (cube - square) * dt
+			local outgoing = _at(values, a + 1)
+			local incoming = _at(values, b - 1)
+			for i in 0 as u32 ..< components do
+				dst[i] = h00 * start[i] + h10 * outgoing[i] + (1.0 - h00) * stop[i] + h11 * incoming[i]
+			end
+		else
+			local u = (time - t) / dt
+			local sign: f32 = 1.0
+			if components == 4 then
+				local product: f32 = 0.0
+				for i in 0 ..< 4 do product += start[i] * stop[i] end
+				if product < 0.0 then sign = -1.0 end
+			end
+			for i in 0 as u32 ..< components do dst[i] = start[i] + u * (sign * stop[i] - start[i]) end
+		end
+		if components == 4 then _normalize(dst) end
+		return true
+	end
+
+	export function sample_animation(anim: *const GltfAnimation, bin_ptr: *const u8, bin_len: usize, eval: *GltfAnimEval): i64
+		if anim == nil or eval == nil then return 0 end
+		if anim.channel_count == 0 then return 1 end
+		local asset = eval.asset as *const GltfExtAsset
+		if asset == nil or asset.anim_channels == 0 or anim.first_channel as u64 + anim.channel_count as u64 > asset.num_anim_channels as u64 then return 0 end
+		local channels = asset.anim_channels as *const GltfAnimChannel
+		local samplers = asset.anim_samplers as *const GltfAnimSampler
+		local nodes = eval.out_trs as *GltfNode
+		local time = (&eval.time_bits as *const f32)[0]
+		for i in 0 as u32 ..< anim.channel_count do
+			local channel = &channels[anim.first_channel + i]
+			if channel.target_node as u32 >= eval.node_count or channel.target_path == GLTF_PATH_WEIGHTS then continue end
+			if nodes == nil or bin_ptr == nil or samplers == nil or channel.sampler_idx >= anim.sampler_count then return 0 end
+			local index = anim.first_sampler as usize + channel.sampler_idx as usize
+			if index >= asset.num_anim_samplers as usize then return 0 end
+			local sampler = &samplers[index]
+			local node = &nodes[channel.target_node]
+			local components: u32 = 3
+			local dst = &node.tx
+			if channel.target_path == GLTF_PATH_ROTATION then dst = &node.rx; components = 4
+			elseif channel.target_path == GLTF_PATH_SCALE then dst = &node.sx end
+			local times: Track
+			local values: Track
+			if not _track(asset, sampler.input_accessor, 1, bin_ptr, bin_len, &times) then return 0 end
+			if not _track(asset, sampler.output_accessor, components, bin_ptr, bin_len, &values) then return 0 end
+			if not _sample(&times, &values, sampler.interpolation, time, components, dst) then return 0 end
+		end
+		return 1
+	end
+end

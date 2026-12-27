@@ -1,0 +1,312 @@
+module_version 1, 0, 0
+
+import "std/parse.asm" as prs
+
+export const KMAT_MAGIC: u32 = 0x54414d4b
+export const KMAT_VERSION: u32 = 1
+export const MAT_TEX_NONE: u32 = 0xffffffff
+export const MAT_ALPHA_OPAQUE: u32 = 0
+export const MAT_ALPHA_MASK: u32 = 1
+export const MAT_ALPHA_BLEND: u32 = 2
+export const MAT_FLAG_DOUBLE_SIDED: u32 = (1 << 0)
+export const MAT_FLAG_UNLIT: u32 = (1 << 1)
+export const MAT_FLAG_ALPHA_SHIFT: u32 = 2
+export const MAT_FLAG_ALPHA_MASK: u32 = (3 << 2)
+export const MAT_FLAG_HAS_BASE_TEX: u32 = (1 << 4)
+export const MAT_FLAG_HAS_MR_TEX: u32 = (1 << 5)
+export const MAT_FLAG_HAS_NORMAL_TEX: u32 = (1 << 6)
+export const MAT_FLAGS_VALID_MASK: u32 = 0x7f
+
+export struct KmatHeader
+	magic: u32
+	version: u16
+	flags: u16
+	count: u32
+	reserved: u32
+end
+const assert(sizeof(KmatHeader) == 16)
+
+export struct MaterialPbr
+	base_r: f32
+	base_g: f32
+	base_b: f32
+	base_a: f32
+	emissive_r: f32
+	emissive_g: f32
+	emissive_b: f32
+	metallic: f32
+	roughness: f32
+	ao_strength: f32
+	alpha_cutoff: f32
+	ior: f32
+	flags: u32
+	base_color_tex: u32
+	mr_tex: u32
+	normal_tex: u32
+end
+const assert(sizeof(MaterialPbr) == 64)
+
+asm [=[
+contract is_finite_in_range
+	inputs abi.farg0, abi.farg1, abi.farg2
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+]=]
+
+// Keep the keyword literals in the single region emitted by existing callers.
+region rodata
+end
+
+region text, align=16
+	asm [=[
+	emit_once rodata
+	align 4
+is_finite_in_range:
+	do
+		let a @ abi.arg0, b @ abi.arg1, c @ abi.arg2
+		if_arch aarch64
+			fmov w0, s0
+			fmov w1, s1
+			fmov w2, s2
+		else
+			movd @a:32, xmm0
+			movd @b:32, xmm1
+			movd @c:32, xmm2
+		end
+		tail_invoke _range
+	end
+	]=]
+
+	export function init_default(m: *MaterialPbr)
+		if m == nil then return end
+		m.base_r = 1.0; m.base_g = 1.0; m.base_b = 1.0; m.base_a = 1.0
+		m.emissive_r = 0.0; m.emissive_g = 0.0; m.emissive_b = 0.0
+		m.metallic = 0.0; m.roughness = 0.5; m.ao_strength = 1.0
+		m.alpha_cutoff = 0.5; m.ior = 1.5; m.flags = 0
+		m.base_color_tex = MAT_TEX_NONE; m.mr_tex = MAT_TEX_NONE; m.normal_tex = MAT_TEX_NONE
+	end
+
+	export function init_gltf_default(m: *MaterialPbr)
+		if m == nil then return end
+		init_default(m)
+		m.metallic = 1.0
+		m.roughness = 1.0
+	end
+
+	function _range(value: f32, low: f32, high: f32): bool
+		local bits = &value as *u32
+		return (bits[0] & 0x7f800000) ~= 0x7f800000 and value >= low and value <= high
+	end
+
+	export function validate(m: *const MaterialPbr): bool
+		if m == nil or (m.flags & ~MAT_FLAGS_VALID_MASK) ~= 0 or (m.flags & MAT_FLAG_ALPHA_MASK) == MAT_FLAG_ALPHA_MASK then return false end
+		if ((m.flags & MAT_FLAG_HAS_BASE_TEX) ~= 0) ~= (m.base_color_tex ~= MAT_TEX_NONE) then return false end
+		if ((m.flags & MAT_FLAG_HAS_MR_TEX) ~= 0) ~= (m.mr_tex ~= MAT_TEX_NONE) then return false end
+		if ((m.flags & MAT_FLAG_HAS_NORMAL_TEX) ~= 0) ~= (m.normal_tex ~= MAT_TEX_NONE) then return false end
+		local values = m as *const f32
+		for i in 0 ..< 11 do
+			local limit: f32 = 1.0
+			if i >= 4 and i <= 6 then limit = 1000000.0 end
+			if not _range(values[i], 0.0, limit) then return false end
+		end
+		return _range(m.ior, 1.0, 5.0)
+	end
+
+	function _copy(dst: *u32, src: *const u32, count: usize)
+		for i in 0 as usize ..< count * 16 do dst[i] = src[i] end
+	end
+
+	export function pack_kmat(dst: *u8, capacity: usize, mats: *const MaterialPbr, count: usize): usize
+		if dst == nil or mats == nil or count == 0 or count > 0xffffff or capacity < 16 + count * 64 then return 0 end
+		for i in 0 as usize ..< count do
+			if not validate(&mats[i]) then return 0 end
+		end
+		local header = dst as *KmatHeader
+		header.magic = KMAT_MAGIC
+		header.version = KMAT_VERSION as u16
+		header.flags = 0; header.count = count as u32; header.reserved = 0
+		_copy(&dst[16] as *u32, mats as *const u32, count)
+		return 16 + count * 64
+	end
+
+	export function parse_kmat(src: *const u8, len: usize, mats: *MaterialPbr, capacity: usize): i64
+		if src == nil or mats == nil or len < 16 then return -1 end
+		local header = src as *const KmatHeader
+		if header.magic ~= KMAT_MAGIC or header.version ~= KMAT_VERSION as u16 or header.flags ~= 0 or header.reserved ~= 0 then return -1 end
+		local count = header.count as usize
+		if count == 0 or count > capacity or len < 16 + count * 64 then return -1 end
+		_copy(mats as *u32, &src[16] as *const u32, count)
+		for i in 0 as usize ..< count do
+			if not validate(&mats[i]) then return -1 end
+		end
+		return count as i64
+	end
+
+	function _numbers(first: *const u8, stop: *const u8, dest: *f32, count: u32): bool
+		local words = dest as *u32
+		local p = first
+		for i in 0 as u32 ..< count do
+			if i == 3 and p == stop then dest[3] = 1.0; return true end
+			if i > 0 then p = prs.skip_hws_req(p, stop) end
+			if p == nil then return false end
+			local next, bits = prs.scan_f32_bits(p, stop)
+			if next == nil then return false end
+			words[i] = bits
+			p = next
+		end
+		return p == stop
+	end
+
+	function _property(m: *MaterialPbr, key: *const u8, key_end: *const u8, p: *const u8, stop: *const u8): bool
+		if prs.tok_eq(key, key_end, "base_color") then return _numbers(p, stop, &m.base_r, 4) end
+		if prs.tok_eq(key, key_end, "emissive") then return _numbers(p, stop, &m.emissive_r, 3) end
+		if prs.tok_eq(key, key_end, "metallic") then return _numbers(p, stop, &m.metallic, 1) end
+		if prs.tok_eq(key, key_end, "roughness") then return _numbers(p, stop, &m.roughness, 1) end
+		if prs.tok_eq(key, key_end, "ao") then return _numbers(p, stop, &m.ao_strength, 1) end
+		if prs.tok_eq(key, key_end, "ior") then return _numbers(p, stop, &m.ior, 1) end
+		if prs.tok_eq(key, key_end, "alpha_cutoff") then return _numbers(p, stop, &m.alpha_cutoff, 1) end
+		if prs.tok_eq(key, key_end, "alpha_mode") then
+			local mode = MAT_ALPHA_OPAQUE
+			if prs.tok_eq(p, stop, "mask") then mode = MAT_ALPHA_MASK
+			elseif prs.tok_eq(p, stop, "blend") then mode = MAT_ALPHA_BLEND
+			elseif not prs.tok_eq(p, stop, "opaque") then return false end
+			m.flags = (m.flags & ~MAT_FLAG_ALPHA_MASK) | (mode << MAT_FLAG_ALPHA_SHIFT)
+			return true
+		end
+		local flag: u32 = 0
+		local texture_index: *u32 = nil
+		if prs.tok_eq(key, key_end, "double_sided") then flag = MAT_FLAG_DOUBLE_SIDED
+		elseif prs.tok_eq(key, key_end, "unlit") then flag = MAT_FLAG_UNLIT
+		elseif prs.tok_eq(key, key_end, "base_color_tex") then flag = MAT_FLAG_HAS_BASE_TEX; texture_index = &m.base_color_tex
+		elseif prs.tok_eq(key, key_end, "normal_tex") then flag = MAT_FLAG_HAS_NORMAL_TEX; texture_index = &m.normal_tex
+		elseif prs.tok_eq(key, key_end, "mr_tex") then flag = MAT_FLAG_HAS_MR_TEX; texture_index = &m.mr_tex
+		else return false end
+		if texture_index == nil then
+			if prs.tok_eq(p, stop, "true") then m.flags |= flag
+			elseif prs.tok_eq(p, stop, "false") then m.flags &= ~flag
+			else return false end
+		elseif prs.tok_eq(p, stop, "none") then
+			texture_index[0] = MAT_TEX_NONE
+			m.flags &= ~flag
+		else
+			local next, index = prs.scan_u32(p, stop)
+			if next ~= stop or index == MAT_TEX_NONE then return false end
+			texture_index[0] = index
+			m.flags |= flag
+		end
+		return true
+	end
+
+	export function parse_text(src: *const u8, len: usize, m: *MaterialPbr): bool
+		if src == nil or m == nil then return false end
+		init_default(m)
+		local i: usize = 0
+		while i < len do
+			local start = i
+			while i < len and src[i] ~= 35 and src[i] ~= 10 and src[i] ~= 13 do i += 1 end
+			local stop = i
+			while stop > start and (src[stop - 1] == 32 or src[stop - 1] == 9) do stop -= 1 end
+			local key = prs.skip_hws(&src[start], &src[stop])
+			if key ~= &src[stop] then
+				local k = key as usize - src as usize
+				while k < stop and src[k] ~= 61 and src[k] ~= 32 and src[k] ~= 9 do k += 1 end
+				local equal = prs.skip_hws(&src[k], &src[stop])
+				if equal == &src[stop] or equal[0] ~= 61 then return false end
+				local value = prs.skip_hws(&equal[1], &src[stop])
+				if not _property(m, key, &src[k], value, &src[stop]) then return false end
+			end
+			while i < len and src[i] ~= 10 and src[i] ~= 13 do i += 1 end
+			if i < len then i += 1 end
+		end
+		return validate(m)
+	end
+
+	function _dot(a: *const f32, b: *const f32): f32
+		return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+	end
+
+	function _unit(dst: *f32, src: *const f32, fallback: *const f32)
+		local length = _dot(src, src)
+		if not _range(length, 1.0e-20, 3.4028234e38) or length <= 1.0e-20 then
+			for i in 0 ..< 3 do dst[i] = fallback[i] end
+			return
+		end
+		local root: f32 = 0.0
+		asm portable (in(v = length @ abi.arg0), out(r = root @ abi.ret0), clobber(abi.volatile, flags)) [=[
+			if_arch aarch64
+				fmov s0, @v:32
+				fsqrt s0, s0
+				fmov @r:32, s0
+			else
+				movd xmm0, @v:32
+				sqrtss xmm0, xmm0
+				movd @r:32, xmm0
+			end
+		]=]
+		local inv: f32 = 1.0 / root
+		for i in 0 ..< 3 do dst[i] = src[i] * inv end
+	end
+
+	function _max(a: f32, b: f32): f32
+		if a > b then return a end
+		return b
+	end
+
+	export function shade_lit(m: *const MaterialPbr, normal: *const f32, view: *const f32, light: *const f32, color: *const f32, out: *f32)
+		local albedo: [4]f32
+		local base = &m.base_r
+		for i in 0 ..< 4 do
+			albedo[i] = base[i]
+			if color ~= nil then albedo[i] *= color[i] end
+		end
+		if (m.flags & MAT_FLAG_UNLIT) == 0 then
+			local n: [3]f32
+			local v: [3]f32
+			local l: [3]f32
+			local h: [3]f32
+			local up: [3]f32
+			up[0] = 0.0; up[1] = 1.0; up[2] = 0.0
+			_unit(&n[0], normal, &up[0])
+			_unit(&l[0], light, &up[0])
+			up[1] = 0.0; up[2] = 1.0
+			_unit(&v[0], view, &up[0])
+			local nv = _dot(&n[0], &v[0])
+			if nv < 0.0 and (m.flags & MAT_FLAG_DOUBLE_SIDED) ~= 0 then
+				for i in 0 ..< 3 do n[i] = -n[i] end
+				nv = -nv
+			end
+			nv = _max(nv, 1.0e-6)
+			local nl = _max(_dot(&n[0], &l[0]), 0.0)
+			for i in 0 ..< 3 do h[i] = v[i] + l[i] end
+			_unit(&h[0], &h[0], &n[0])
+			local nh = _max(_dot(&n[0], &h[0]), 0.0)
+			local vh = _max(_dot(&v[0], &h[0]), 0.0)
+			// GGX distribution and Smith-Schlick visibility.
+			local rough = _max(m.roughness, 0.04)
+			local alpha = rough * rough
+			local squared = alpha * alpha
+			local denom = nh * nh * (squared - 1.0) + 1.0
+			local distribution = squared * 0.318309886 / (denom * denom)
+			local k = (rough + 1.0) * (rough + 1.0) * 0.125
+			local geometry = (nv * (1.0 - k) + k) * (nl * (1.0 - k) + k)
+			local specular = distribution * 0.25 / _max(geometry, 1.0e-6) * nl * 2.8
+			local diffuse = (1.0 - m.metallic) * nl * 0.318309886 * 2.8 + 0.14 * m.ao_strength
+			local u: f32 = 1.0 - vh
+			local fresnel = (u * u) * (u * u) * u
+			local ratio = (m.ior - 1.0) / (m.ior + 1.0)
+			for i in 0 ..< 3 do
+				local reflectance = ratio * ratio * (1.0 - m.metallic) + albedo[i] * m.metallic
+				albedo[i] = albedo[i] * diffuse + (reflectance + (1.0 - reflectance) * fresnel) * specular
+			end
+		end
+		local emission = &m.emissive_r
+		for i in 0 ..< 4 do
+			local value = albedo[i]
+			if i < 3 then value += emission[i] end
+			if value > 1.0 then value = 1.0 end
+			out[i] = _max(value, 0.0)
+		end
+	end
+end

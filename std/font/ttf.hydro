@@ -1,0 +1,558 @@
+module_version 1, 0, 0
+
+export const TTF_CACHE_SLOTS: u32 = 512
+export const TTF_MAX_GW: u32 = 128
+export const TTF_MAX_GH: u32 = 128
+export const TTF_SLOT_PIXELS: u32 = 16384
+export const TTF_OFF_PTS_X: u32 = 8396800
+export const TTF_OFF_PTS_Y: u32 = 8398848
+export const TTF_OFF_PTS_FLG: u32 = 8400896
+export const TTF_OFF_END_PTS: u32 = 8401408
+export const TTF_OFF_EDGES: u32 = 8401536
+export const TTF_OFF_XINGS: u32 = 8417920
+export const TTF_WORKSPACE_SZ: u32 = 8421376
+export const TTF_MAX_PTS: u32 = 512
+export const TTF_MAX_CONTOURS: u32 = 64
+export const TTF_MAX_EDGES: u32 = 1024
+export const TTF_MAX_XINGS: u32 = 64
+
+export struct TtfCacheEntry
+	key_cp: u32
+	key_wh: u32
+	gw: u16
+	gh: u16
+	valid: u32
+	alpha: [16384]u8
+end
+const assert(sizeof(TtfCacheEntry) == 16400)
+
+export struct TtfEdge
+	x0: i32
+	y0: i32
+	x1: i32
+	y1: i32
+end
+const assert(sizeof(TtfEdge) == 16)
+
+export struct TtfFont
+	data: u64
+	size: u64
+	cache: u64
+	valid: u32
+	upem: u32
+	loca_fmt: u32
+	num_glyphs: u32
+	ascent: i32
+	descent: i32
+	cmap_off: u32
+	cmap_fmt: u32
+	loca_off: u32
+	glyf_off: u32
+	glyf_len: u32
+	hmtx_off: u32
+	num_hmetrics: u32
+	adv_width: u32
+	edge_cnt: u32
+	line_gap: i32
+end
+const assert(sizeof(TtfFont) == 88)
+
+export struct TtfGlyphMetrics
+	advance_px: i32
+	left_side_bearing: i32
+	x0: i32
+	y0: i32
+	x1: i32
+	y1: i32
+	ascender: i32
+	descender: i32
+	line_gap: i32
+	_pad: i32
+end
+const assert(sizeof(TtfGlyphMetrics) == 40)
+
+struct Crossing
+	x: i32
+	direction: i32
+end
+
+region text, align=16
+	export function _ttf_sdiv64(numerator: i64, denominator: i64): i64
+		return numerator / denominator
+	end
+
+	function _be16(p: *const u8): u32
+		return (p[0] as u32 << 8) | p[1] as u32
+	end
+
+	function _signed(p: *const u8): i32
+		return _be16(p) as i16 as i32
+	end
+
+	function _be32(p: *const u8): u32
+		return bswap32((p as *const u32)[0])
+	end
+
+	export function cmap_lookup(font: *const TtfFont, cp: u32): u32
+		if font == nil or font.data == 0 or font.cmap_off as u64 + 16 > font.size then return 0 end
+		local p = (font.data + font.cmap_off as u64) as *const u8
+		local size = font.size - font.cmap_off as u64
+		local low: u32 = 0
+		local gid: u32 = 0
+		if font.cmap_fmt == 12 then
+			local high = _be32(&p[12])
+			if 16 + high as u64 * 12 > size then return 0 end
+			while low < high do
+				local mid = low + (high - low) / 2
+				local group = &p[16 + mid as usize * 12]
+				local start = _be32(group)
+				if cp < start then high = mid
+				elseif cp > _be32(&group[4]) then low = mid + 1
+				else gid = _be32(&group[8]) + (cp - start); break end
+			end
+		elseif font.cmap_fmt == 4 and cp <= 65535 then
+			local span = _be16(&p[6])
+			if (span & 1) ~= 0 or 16 + span as u64 * 4 > size then return 0 end
+			local high = span / 2
+			while low < high do
+				local mid = (low + high) / 2
+				if cp > _be16(&p[mid * 2 + 14]) then low = mid + 1 else high = mid end
+			end
+			if low >= span / 2 then return 0 end
+			local at = 16 + span + low * 2
+			local start = _be16(&p[at])
+			if cp < start then return 0 end
+			local delta = _be16(&p[at + span])
+			at += span * 2
+			local offset = _be16(&p[at])
+			gid = cp
+			if offset ~= 0 then
+				at += offset + (cp - start) * 2
+				if at as u64 + 2 > size then return 0 end
+				gid = _be16(&p[at])
+				if gid == 0 then return 0 end
+			end
+			gid = (gid + delta) & 65535
+		end
+		if gid >= font.num_glyphs then return 0 end
+		return gid
+	end
+
+	export function init_checked(font: *TtfFont, data: *const u8, size: usize, workspace: *u8, ws_size: usize): bool
+		if font == nil or ws_size < TTF_WORKSPACE_SZ as usize then return false end
+		local words = font as *u64
+		for i in 0 ..< 11 do words[i] = 0 end
+		font.data = data as u64
+		font.size = size as u64
+		font.cache = workspace as u64
+		if data == nil or workspace == nil or size < 12 then return false end
+		local entries = workspace as *TtfCacheEntry
+		for i in 0 as u32 ..< TTF_CACHE_SLOTS do
+			entries[i].valid = 0
+			entries[i].key_cp = 0xffffffff
+		end
+		local magic = _be32(data)
+		if magic ~= 65536 and magic ~= 0x74727565 then return false end
+		local count = _be16(&data[4])
+		if 12 + count as usize * 16 > size then return false end
+		local head: u32 = 0
+		local hhea: u32 = 0
+		local maxp: u32 = 0
+		local cmap: u32 = 0
+		local cmap_len: u32 = 0
+		local loca_len: u32 = 0
+		for i in 0 as u32 ..< count do
+			local record = &data[i * 16 + 12]
+			local tag = _be32(record)
+			local off = _be32(&record[8])
+			local len = _be32(&record[12])
+			if off as usize + len as usize > size then continue end
+			if tag == 0x68656164 and len >= 54 then head = off
+			elseif tag == 0x68686561 and len >= 36 then hhea = off
+			elseif tag == 0x6d617870 and len >= 6 then maxp = off
+			elseif tag == 0x636d6170 and len >= 4 then cmap = off; cmap_len = len
+			elseif tag == 0x6c6f6361 then font.loca_off = off; loca_len = len
+			elseif tag == 0x676c7966 then font.glyf_off = off; font.glyf_len = len
+			elseif tag == 0x686d7478 then font.hmtx_off = off end
+		end
+		if head == 0 or hhea == 0 or maxp == 0 or cmap == 0 or font.loca_off == 0 or font.glyf_off == 0 then return false end
+		font.upem = _be16(&data[head as usize + 18])
+		font.loca_fmt = _be16(&data[head as usize + 50])
+		font.ascent = _signed(&data[hhea as usize + 4])
+		font.descent = _signed(&data[hhea as usize + 6])
+		font.line_gap = _signed(&data[hhea as usize + 8])
+		font.num_hmetrics = _be16(&data[hhea as usize + 34])
+		font.num_glyphs = _be16(&data[maxp as usize + 4])
+		if font.upem < 64 or font.loca_fmt > 1 or font.num_glyphs == 0 then return false end
+		if (font.num_glyphs + 1) * (2 << font.loca_fmt) > loca_len then return false end
+		local map = &data[cmap]
+		local tables = _be16(&map[2])
+		if 4 + 8 * tables > cmap_len then return false end
+		for i in 0 as u32 ..< tables do
+			local platform = _be16(&map[i * 8 + 4])
+			if platform ~= 0 and platform ~= 3 then continue end
+			local sub = _be32(&map[i * 8 + 8]) as usize + cmap as usize
+			if sub + 16 > size or sub > 0xffffffff then continue end
+			local format = _be16(&data[sub])
+			if format == 4 or format == 12 then
+				font.cmap_off = sub as u32
+				font.cmap_fmt = format
+				if format == 12 then break end
+			end
+		end
+		if font.cmap_fmt == 0 then return false end
+		font.adv_width = font.upem * 6 / 10
+		if font.hmtx_off ~= 0 and font.num_hmetrics ~= 0 then
+			local gid = cmap_lookup(font, 77)
+			if gid ~= 0 then
+				if gid >= font.num_hmetrics then gid = font.num_hmetrics - 1 end
+				local at = font.hmtx_off as usize + gid as usize * 4
+				if at + 2 <= size then
+					local advance = _be16(&data[at])
+					if advance >= 64 then font.adv_width = advance end
+				end
+			end
+		end
+		font.valid = 1
+		return true
+	end
+
+	export function init(font: *TtfFont, data: *const u8, size: usize, workspace: *u8): bool
+		return init_checked(font, data, size, workspace, TTF_WORKSPACE_SZ as usize)
+	end
+
+	export function add_edge(font: *TtfFont, x0: i32, y0: i32, x1: i32, y1: i32)
+		if y0 == y1 or font.edge_cnt >= TTF_MAX_EDGES then return end
+		local edges = (font.cache + TTF_OFF_EDGES as u64) as *TtfEdge
+		local edge = &edges[font.edge_cnt]
+		edge.x0 = x0; edge.y0 = y0
+		edge.x1 = x1; edge.y1 = y1
+		font.edge_cnt += 1
+	end
+
+	export function add_quad(font: *TtfFont, x0: i32, y0: i32, cx: i32, cy: i32, x1_y1: u64)
+		local x1 = x1_y1 as i32
+		local y1 = (x1_y1 >> 32) as i32
+		local x = x0
+		local y = y0
+		for k in 1 as i64 ..< 4 do
+			local a = (4 - k) * (4 - k)
+			local b = 2 * k * (4 - k)
+			local nx = ((a * x0 as i64 + b * cx as i64 + k * k * x1 as i64 + 8) >> 4) as i32
+			local ny = ((a * y0 as i64 + b * cy as i64 + k * k * y1 as i64 + 8) >> 4) as i32
+			add_edge(font, x, y, nx, ny)
+			x = nx; y = ny
+		end
+		add_edge(font, x, y, x1, y1)
+	end
+
+	function _mid(a: i32, b: i32): i32
+		return ((a as i64 + b as i64) >> 1) as i32
+	end
+
+	function _contour(font: *TtfFont, first: u32, last: u32)
+		local xs = (font.cache + TTF_OFF_PTS_X as u64) as *i32
+		local ys = (font.cache + TTF_OFF_PTS_Y as u64) as *i32
+		local flags = (font.cache + TTF_OFF_PTS_FLG as u64) as *u8
+		local start_x = xs[first]
+		local start_y = ys[first]
+		local stop = last + 1
+		if (flags[first] & 1) ~= 0 then first += 1
+		elseif (flags[last] & 1) ~= 0 then
+			start_x = xs[last]; start_y = ys[last]; stop = last
+		else
+			start_x = _mid(start_x, xs[last]); start_y = _mid(start_y, ys[last])
+		end
+		local x = start_x
+		local y = start_y
+		local control = false
+		local cx: i32 = 0
+		local cy: i32 = 0
+		for i in first ..< stop + 1 do
+			local nx = start_x
+			local ny = start_y
+			local off = false
+			if i < stop then
+				nx = xs[i]; ny = ys[i]
+				off = (flags[i] & 1) == 0
+			end
+			if control then
+				if off then nx = _mid(nx, cx); ny = _mid(ny, cy) end
+				add_quad(font, x, y, cx, cy, nx as u32 as u64 | (ny as u64 << 32))
+			elseif not off then add_edge(font, x, y, nx, ny) end
+			if control or not off then x = nx; y = ny end
+			if off then cx = xs[i]; cy = ys[i] end
+			control = off
+		end
+	end
+
+	export function extract_simple(font: *TtfFont, glyf_ptr: *const u8, glyf_end: *const u8, dims_wh: u32, dx_fu: i32, dy_fu: i32)
+		if glyf_end as usize < glyf_ptr as usize then return end
+		local size = glyf_end as usize - glyf_ptr as usize
+		if size < 12 then return end
+		local count = _be16(glyf_ptr)
+		local at = 10 + count as usize * 2
+		if count == 0 or count > TTF_MAX_CONTOURS or at + 2 > size then return end
+		local ends = (font.cache + TTF_OFF_END_PTS as u64) as *u16
+		local flags = (font.cache + TTF_OFF_PTS_FLG as u64) as *u8
+		local points: u32 = 0
+		for i in 0 as u32 ..< count do
+			local last = _be16(&glyf_ptr[i * 2 + 10])
+			if last < points or last >= TTF_MAX_PTS then return end
+			ends[i] = last as u16
+			points = last + 1
+		end
+		at += 2 + _be16(&glyf_ptr[at]) as usize
+		local used: u32 = 0
+		while used < points do
+			if at >= size then return end
+			local flag = glyf_ptr[at]; at += 1
+			local copies: u32 = 1
+			if (flag & 8) ~= 0 then
+				if at >= size then return end
+				copies += glyf_ptr[at] as u32; at += 1
+			end
+			if copies > points - used then return end
+			for i in 0 as u32 ..< copies do flags[used] = flag; used += 1 end
+		end
+		// X uses 1/256 pixels, Y uses four scanlines per pixel.
+		for axis in 0 as u32 ..< 2 do
+			local values = (font.cache + TTF_OFF_PTS_X as u64) as *i32
+			local run = dx_fu as i64
+			local scale = (dims_wh & 65535) as i64 * 256
+			local units = font.adv_width as i64
+			if axis == 1 then
+				values = (font.cache + TTF_OFF_PTS_Y as u64) as *i32
+				run = dy_fu as i64
+				scale = (dims_wh >> 16) as i64 * 4
+				units = font.ascent as i64 - font.descent as i64
+			end
+			if units <= 0 then units = font.upem as i64 end
+			for i in 0 as u32 ..< points do
+				local flag = flags[i] as u32 >> axis
+				if (flag & 2) ~= 0 then
+					if at >= size then return end
+					local delta = glyf_ptr[at] as i64; at += 1
+					if (flag & 16) == 0 then delta = -delta end
+					run += delta
+				elseif (flag & 16) == 0 then
+					if at + 2 > size then return end
+					run += _signed(&glyf_ptr[at]) as i64; at += 2
+				end
+				local position = run
+				if axis == 1 then position = font.ascent as i64 - run end
+				values[i] = _ttf_sdiv64(position * scale, units) as i32
+			end
+		end
+		local first: u32 = 0
+		for i in 0 as u32 ..< count do
+			_contour(font, first, ends[i] as u32)
+			first = ends[i] as u32 + 1
+		end
+	end
+
+	export function scanline_fill(font: *TtfFont, alpha_buf: *u8, gw: u32, gh: u32)
+		if font.edge_cnt == 0 then return end
+		local edges = (font.cache + TTF_OFF_EDGES as u64) as *TtfEdge
+		local hits = (font.cache + TTF_OFF_XINGS as u64) as *Crossing
+		for y in 0 as i64 ..< gh as i64 * 4 do
+			local count: u32 = 0
+			for i in 0 as u32 ..< font.edge_cnt do
+				local e = &edges[i]
+				local top = e.y0 as i64
+				local bottom = e.y1 as i64
+				local left = e.x0 as i64
+				local right = e.x1 as i64
+				local direction: i32 = 1
+				if top > bottom then
+					top = e.y1 as i64; bottom = e.y0 as i64
+					left = e.x1 as i64; right = e.x0 as i64
+					direction = -1
+				end
+				if y < top or y >= bottom then continue end
+				local x = (left + (right - left) * (y - top) / (bottom - top)) as i32
+				local at = count
+				while at > 0 and hits[at - 1].x > x do
+					hits[at].x = hits[at - 1].x
+					hits[at].direction = hits[at - 1].direction
+					at -= 1
+				end
+				hits[at].x = x; hits[at].direction = direction
+				count += 1
+				if count == TTF_MAX_XINGS then break end
+			end
+			local row = &alpha_buf[(y as usize / 4) * gw as usize]
+			local winding: i32 = 0
+			for i in 1 as u32 ..< count do
+				winding += hits[i - 1].direction
+				if winding == 0 then continue end
+				local start = hits[i - 1].x as i64
+				local stop = hits[i].x as i64
+				if start < 0 then start = 0 end
+				if stop > gw as i64 * 256 then stop = gw as i64 * 256 end
+				while start < stop do
+					local x = start >> 8
+					local next = (x + 1) * 256
+					if next > stop then next = stop end
+					local value = row[x] as i64 + (next - start + 2) / 4
+					if value > 255 then value = 255 end
+					row[x] = value as u8
+					start = next
+				end
+			end
+		end
+	end
+
+	export function draw_tofu(alpha_buf: *u8, gw: u32, gh: u32)
+		if gw < 4 or gh < 6 then return end
+		for y in 2 as u32 ..< gh - 2 do
+			local row = &alpha_buf[y as usize * gw as usize]
+			if y == 2 or y == gh - 3 then
+				for x in 1 as u32 ..< gw - 1 do row[x] = 220 end
+			else row[1] = 220; row[gw - 2] = 220 end
+		end
+	end
+
+	function _glyph(font: *const TtfFont, gid: u32): (*const u8, usize)
+		if gid >= font.num_glyphs then return nil, 0 end
+		local loca = (font.data + font.loca_off as u64) as *const u8
+		local start: u32 = 0
+		local stop: u32 = 0
+		if font.loca_fmt == 0 then
+			start = _be16(&loca[gid * 2]) * 2
+			stop = _be16(&loca[gid * 2 + 2]) * 2
+		else
+			start = _be32(&loca[gid * 4])
+			stop = _be32(&loca[gid * 4 + 4])
+		end
+		if stop < start or stop > font.glyf_len then return nil, 0 end
+		return (font.data + font.glyf_off as u64 + start as u64) as *const u8, (stop - start) as usize
+	end
+
+	function _compound(font: *TtfFont, p: *const u8, size: usize, dims: u32)
+		local at: usize = 10
+		while at + 4 <= size do
+			local flags = _be16(&p[at])
+			local gid = _be16(&p[at + 2])
+			at += 4
+			local dx: i32 = 0
+			local dy: i32 = 0
+			if (flags & 1) ~= 0 then
+				if at + 4 > size then return end
+				dx = _signed(&p[at]); dy = _signed(&p[at + 2]); at += 4
+			else
+				if at + 2 > size then return end
+				dx = p[at] as i8 as i32; dy = p[at + 1] as i8 as i32; at += 2
+			end
+			if (flags & 2) == 0 then dx = 0; dy = 0 end
+			if (flags & 8) ~= 0 then at += 2
+			elseif (flags & 64) ~= 0 then at += 4
+			elseif (flags & 128) ~= 0 then at += 8 end
+			if at > size then return end
+			local part, length = _glyph(font, gid)
+			if length >= 10 then extract_simple(font, part, &part[length], dims, dx, dy) end
+			if (flags & 32) == 0 or font.edge_cnt == TTF_MAX_EDGES then break end
+		end
+	end
+
+	export function get_glyph(font: *TtfFont, cp: u32, phys_gw: u32, phys_gh: u32): *TtfCacheEntry
+		if font == nil or font.valid == 0 then return nil end
+		if phys_gw < 1 then phys_gw = 1 elseif phys_gw > TTF_MAX_GW then phys_gw = TTF_MAX_GW end
+		if phys_gh < 1 then phys_gh = 1 elseif phys_gh > TTF_MAX_GH then phys_gh = TTF_MAX_GH end
+		local dims = phys_gw | (phys_gh << 16)
+		local index = (cp * 2654435761 ^ dims ^ (dims >> 9)) & (TTF_CACHE_SLOTS - 1)
+		local entries = font.cache as *TtfCacheEntry
+		local entry = &entries[index]
+		if entry.valid ~= 0 and entry.key_cp == cp and entry.key_wh == dims then return entry end
+		entry.valid = 0
+		entry.key_cp = cp; entry.key_wh = dims
+		entry.gw = phys_gw as u16; entry.gh = phys_gh as u16
+		local alpha = &entry.alpha[0]
+		for i in 0 as u32 ..< phys_gw * phys_gh do alpha[i] = 0 end
+		if cp ~= 32 and cp ~= 160 then
+			local gid = cmap_lookup(font, cp)
+			local p, length = _glyph(font, gid)
+			// Equal loca offsets denote a mapped glyph with no outline.
+			if gid == 0 or p == nil then draw_tofu(alpha, phys_gw, phys_gh)
+			elseif length >= 10 then
+				font.edge_cnt = 0
+				if _signed(p) < 0 then _compound(font, p, length, dims)
+				else extract_simple(font, p, &p[length], dims, 0, 0) end
+				scanline_fill(font, alpha, phys_gw, phys_gh)
+			end
+		end
+		entry.valid = 1
+		return entry
+	end
+end
+
+region text_metrics, align=16
+	function _scale(value: i32, height: u32, units: u32): i32
+		local n = value as i64 * height as i64
+		local half = units as i64 / 2
+		if n < 0 then n -= half else n += half end
+		return (n / units as i64) as i32
+	end
+
+	export function glyph_metrics(font: *const TtfFont, codepoint: u32, pixel_height: u32, out: *TtfGlyphMetrics): i64
+		if font == nil or out == nil or pixel_height == 0 or font.valid == 0 or font.upem == 0 then return -1 end
+		local gid = cmap_lookup(font, codepoint)
+		local units = font.upem
+		local advance = font.adv_width as i32
+		local bearing: i32 = 0
+		if font.hmtx_off ~= 0 and font.num_hmetrics > 0 then
+			local data = font.data as *const u8
+			local base = font.hmtx_off as u64
+			local index = gid
+			if index >= font.num_hmetrics then index = font.num_hmetrics - 1 end
+			local at = base + index as u64 * 4
+			if at + 2 <= font.size then advance = _be16(&data[at]) as i32 end
+			at += 2 + (gid - index) as u64 * 2
+			if at + 2 <= font.size then bearing = _signed(&data[at]) end
+		end
+		out.advance_px = _scale(advance, pixel_height, units)
+		out.left_side_bearing = _scale(bearing, pixel_height, units)
+		out.x0 = 0; out.y0 = 0; out.x1 = 0; out.y1 = 0
+		local p, size = _glyph(font, gid)
+		if size >= 10 then
+			out.x0 = _scale(_signed(&p[2]), pixel_height, units)
+			out.y0 = _scale(_signed(&p[4]), pixel_height, units)
+			out.x1 = _scale(_signed(&p[6]), pixel_height, units)
+			out.y1 = _scale(_signed(&p[8]), pixel_height, units)
+		end
+		out.ascender = _scale(font.ascent, pixel_height, units)
+		out.descender = _scale(font.descent, pixel_height, units)
+		out.line_gap = _scale(font.line_gap, pixel_height, units)
+		out._pad = 0
+		return 0
+	end
+
+	function _decode(p: *const u8, length: usize): (u32, usize)
+		local lead = p[0] as u32
+		if lead < 128 then return lead, 1 end
+		if lead < 194 or lead > 244 then return 0xfffd, 1 end
+		local n: usize = 2
+		if lead >= 240 then n = 4 elseif lead >= 224 then n = 3 end
+		if n > length then return 0xfffd, 1 end
+		local cp = lead & (127 as u32 >> n as u32)
+		for i in 1 as usize ..< n do
+			if (p[i] & 192) ~= 128 then return 0xfffd, 1 end
+			cp = (cp << 6) | (p[i] as u32 & 63)
+		end
+		if (n == 3 and cp < 2048) or (n == 4 and cp < 65536) or (cp >= 0xd800 and cp <= 0xdfff) or cp > 0x10ffff then return 0xfffd, 1 end
+		return cp, n
+	end
+
+	export function measure_utf8(font: *const TtfFont, text: *const u8, len: usize, pixel_height: u32): u64
+		if font == nil or text == nil or pixel_height == 0 or font.valid == 0 then return 0 end
+		local total: u64 = 0
+		local i: usize = 0
+		local metrics: TtfGlyphMetrics
+		while i < len do
+			local cp, bytes = _decode(&text[i], len - i)
+			if glyph_metrics(font, cp, pixel_height, &metrics) == 0 and metrics.advance_px > 0 then total += metrics.advance_px as u64 end
+			i += bytes
+		end
+		return total
+	end
+end

@@ -1,0 +1,399 @@
+module_version 1, 0, 0
+
+export struct VertexPNUV
+	px: f32
+	py: f32
+	pz: f32
+	u: f32
+	nx: f32
+	ny: f32
+	nz: f32
+	v: f32
+end
+const assert(sizeof(VertexPNUV) == 32)
+
+export struct VertexPNC
+	px: f32
+	py: f32
+	pz: f32
+	nx: f32
+	ny: f32
+	nz: f32
+	cr: f32
+	cg: f32
+	cb: f32
+end
+const assert(sizeof(VertexPNC) == 36)
+
+extern "asm" function _color_circle(angle: f32): (f32, f32)
+
+// Mixed FP/GP entry points; Hydro passes scalar float bits in GP slots.
+asm [=[
+if_arch aarch64
+	import "std/math/math3d.asm" as m3d
+end
+contract _color_circle
+	inputs abi.arg0
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract mesh_sin_f32
+	inputs abi.farg0
+	outputs abi.fret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+if_abi win64_x64
+	contract generate_torus_pnc
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract generate_torus_pnc
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.farg0, abi.farg1
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+end
+if_abi win64_x64
+	contract generate_torus
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract generate_torus
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.farg0, abi.farg1
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+end
+if_abi win64_x64
+	contract generate_sphere
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract generate_sphere
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.farg0
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+end
+if_abi win64_x64
+	contract generate_crystal
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract generate_crystal
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.farg0, abi.farg1
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+end
+if_abi win64_x64
+	contract generate_cube
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.farg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract generate_cube
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.farg0
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+end
+]=]
+
+region text, align=16
+	function _f32_sqrt(x: f32): f32
+		local result: f32 = 0.0
+		asm portable (in(v = x @ abi.arg0), out(r = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+			if_arch aarch64
+				fmov s0, @v:32
+				fsqrt s0, s0
+				fmov @r:32, s0
+			else
+				movd xmm0, @v:32
+				sqrtss xmm0, xmm0
+				movd @r:32, xmm0
+			end
+		]=]
+		return result
+	end
+
+	function _sin(x: f32): f32
+		local turns = x * 0.15915494
+		if turns < 0.0 then turns -= 0.5 else turns += 0.5 end
+		x -= turns as i32 as f32 * 6.2831853
+		if x > 1.57079633 then x = 3.14159265 - x
+		elseif x < -1.57079633 then x = -3.14159265 - x end
+		local z = x * x
+		return x * (1.0 + z * (-0.16666667 + z * (0.00833333 - z * 0.00019841)))
+	end
+
+	function _circle(angle: f32): (f32, f32)
+		return _sin(angle), _sin(angle + 1.57079633)
+	end
+
+	// Only the AArch64 color mesh uses math3d's native FP sin/cos pair.
+	asm [=[
+_color_circle:
+	if_arch aarch64
+		fmov s0, w0
+		frame save x30, align 16
+			bl m3d.sincos_f32
+			fmov w0, s0
+			fmov w1, s1
+		end
+		ret
+	else
+		jmp _circle
+	end
+	]=]
+
+	function _torus_pnc(vertices: *VertexPNC, indices: *u16, m: usize, n: usize, major: f32, minor: f32): (usize, usize)
+		local du: f32 = 6.2831853 / m as f32
+		local dv: f32 = 6.2831853 / n as f32
+		local at: usize = 0
+		for i in 0 as usize ..< m + 1 do
+			local su, cu = _color_circle(i as f32 * du)
+			for j in 0 as usize ..< n + 1 do
+				local sv, cv = _color_circle(j as f32 * dv)
+				local k = i * (n + 1) + j
+				local v = &vertices[k]
+				local r = major + minor * cv
+				v.px = r * cu; v.py = minor * sv; v.pz = r * su
+				v.nx = cv * cu; v.ny = sv; v.nz = cv * su
+				v.cr = 0.55 + 0.225 * (cu + sv)
+				v.cg = 0.55 + 0.225 * (su + cv)
+				v.cb = 0.55 + 0.225 * (cv - cu)
+				if i < m and j < n then
+					indices[at] = k as u16
+					indices[at + 1] = (k + 1) as u16
+					indices[at + 2] = (k + n + 1) as u16
+					indices[at + 3] = (k + 1) as u16
+					indices[at + 4] = (k + n + 2) as u16
+					indices[at + 5] = (k + n + 1) as u16
+					at += 6
+				end
+			end
+		end
+		return (m + 1) * (n + 1), at
+	end
+
+	function _grid(indices: *u32, base: u32, rows: u32, columns: u32, sphere: bool)
+		local at: usize = 0
+		for i in 0 as u32 ..< rows do
+			for j in 0 as u32 ..< columns do
+				local a = base + i * (columns + 1) + j
+				local b = a + columns + 1
+				indices[at] = a; indices[at + 3] = a + 1
+				if sphere then
+					indices[at + 1] = b; indices[at + 2] = a + 1
+					indices[at + 4] = b; indices[at + 5] = b + 1
+				else
+					indices[at + 1] = a + 1; indices[at + 2] = b
+					indices[at + 4] = b + 1; indices[at + 5] = b
+				end
+				at += 6
+			end
+		end
+	end
+
+	function _torus(vertices: *VertexPNUV, indices: *u32, base: u32, m: u32, n: u32, radii: u64): (u32, u32)
+		local pair = &radii as *f32
+		local major = pair[0]
+		local minor = pair[1]
+		local du: f32 = 6.2831853 / m as f32
+		local dv: f32 = 6.2831853 / n as f32
+		for i in 0 as u32 ..< m + 1 do
+			local su, cu = _circle(i as f32 * du)
+			for j in 0 as u32 ..< n + 1 do
+				local sv, cv = _circle(j as f32 * dv)
+				local v = &vertices[i * (n + 1) + j]
+				local r = major + minor * cv
+				v.px = r * cu; v.py = minor * sv; v.pz = r * su
+				v.nx = cv * cu; v.ny = sv; v.nz = cv * su
+				v.u = i as f32 / m as f32 * 4.0
+				v.v = j as f32 / n as f32 * 2.0
+			end
+		end
+		_grid(indices, base, m, n, false)
+		return (m + 1) * (n + 1), m * n * 6
+	end
+
+	function _sphere(vertices: *VertexPNUV, indices: *u32, base: u32, lon: u32, lat: u32, radius: f32): (u32, u32)
+		local du: f32 = 6.2831853 / lon as f32
+		local dv: f32 = 3.14159265 / lat as f32
+		for j in 0 as u32 ..< lat + 1 do
+			local sv, cv = _circle(j as f32 * dv)
+			for i in 0 as u32 ..< lon + 1 do
+				local su, cu = _circle(i as f32 * du)
+				local v = &vertices[j * (lon + 1) + i]
+				v.nx = sv * cu; v.ny = cv; v.nz = sv * su
+				v.px = v.nx * radius; v.py = cv * radius; v.pz = v.nz * radius
+				v.u = i as f32 / lon as f32 * 2.0
+				v.v = j as f32 / lat as f32
+			end
+		end
+		_grid(indices, base, lat, lon, true)
+		return (lon + 1) * (lat + 1), lon * lat * 6
+	end
+
+	function _crystal(vertices: *VertexPNUV, indices: *u32, base: u32, sides: u32, radius: f32, height: f32): (u32, u32)
+		local step: f32 = 6.2831853 / sides as f32
+		local slope = _f32_sqrt(radius * radius + height * height)
+		local radial = height / slope
+		local ny = radius / slope
+		for i in 0 as u32 ..< sides do
+			local sa, ca = _circle(i as f32 * step)
+			local sb, cb = _circle((i + 1) as f32 * step)
+			local mx = ca + cb
+			local mz = sa + sb
+			local scale = radial / _f32_sqrt(mx * mx + mz * mz)
+			for j in 0 as u32 ..< 6 do
+				local k = i * 6 + j
+				local v = &vertices[k]
+				v.nx = mx * scale; v.nz = mz * scale; v.ny = ny
+				if j >= 3 then v.ny = -ny end
+				v.u = 0.0; v.v = 1.0; v.py = 0.0
+				if j == 0 or j == 3 then
+					v.px = 0.0; v.pz = 0.0; v.v = 0.0; v.py = height
+					if j == 3 then v.py = -height end
+				elseif j == 1 or j == 5 then v.px = radius * ca; v.pz = radius * sa
+				else v.px = radius * cb; v.pz = radius * sb; v.u = 1.0 end
+				indices[k] = base + k
+			end
+		end
+		return sides * 6, sides * 6
+	end
+
+	function _cube(vertices: *VertexPNUV, indices: *u32, base: u32, extent: f32): (u32, u32)
+		for face in 0 as u32 ..< 6 do
+			local sign: f32 = 1.0
+			if (face & 1) ~= 0 then sign = -1.0 end
+			for j in 0 as u32 ..< 4 do
+				local v = &vertices[face * 4 + j]
+				v.u = 0.0; v.v = 0.0
+				if j == 1 or j == 2 then v.u = 1.0 end
+				if j >= 2 then v.v = 1.0 end
+				local a = (v.u * 2.0 - 1.0) * extent
+				local b = (v.v * 2.0 - 1.0) * extent
+				v.nx = 0.0; v.ny = 0.0; v.nz = 0.0
+				if face < 2 then v.nz = sign; v.px = sign * a; v.py = b; v.pz = sign * extent
+				elseif face < 4 then v.nx = sign; v.px = sign * extent; v.py = b; v.pz = -sign * a
+				else v.ny = sign; v.px = a; v.py = sign * extent; v.pz = -sign * b end
+			end
+			local k = base + face * 4
+			local dst = &indices[face * 6]
+			dst[0] = k; dst[1] = k + 1; dst[2] = k + 2
+			dst[3] = k; dst[4] = k + 2; dst[5] = k + 3
+		end
+		return 24, 36
+	end
+
+	asm [=[
+mesh_sin_f32:
+	do
+		let angle @ abi.arg0, result @ abi.ret0
+		if_arch aarch64
+			fmov @angle:32, s0
+		else
+			movd @angle:32, xmm0
+		end
+		frame save abi.lr, align 16
+			invoke _sin
+			if_arch aarch64
+				fmov s0, @result:32
+			else
+				movd xmm0, @result:32
+			end
+		end
+		ret
+	end
+
+generate_torus_pnc:
+	if_arch aarch64
+		fmov w4, s0
+		fmov w5, s1
+		b _torus_pnc
+	elseif_abi win64_x64
+		jmp _torus_pnc
+	else
+		movd r8d, xmm0
+		movd r9d, xmm1
+		jmp _torus_pnc
+	end
+
+generate_crystal:
+	if_arch aarch64
+		fmov w4, s0
+		fmov w5, s1
+		b _crystal
+	elseif_abi win64_x64
+		jmp _crystal
+	else
+		movd r8d, xmm0
+		movd r9d, xmm1
+		jmp _crystal
+	end
+
+generate_torus:
+	if_arch aarch64
+		fmov w5, s0
+		fmov w9, s1
+		orr x5, x5, x9, lsl 32
+		b _torus
+	elseif_abi win64_x64
+		mov eax, [rsp + 56]
+		mov [rsp + 52], eax
+		jmp _torus
+	else
+		movd r9d, xmm0
+		movd eax, xmm1
+		shl rax, 32
+		or r9, rax
+		jmp _torus
+	end
+
+generate_sphere:
+	if_arch aarch64
+		fmov w5, s0
+		b _sphere
+	elseif_abi win64_x64
+		jmp _sphere
+	else
+		movd r9d, xmm0
+		jmp _sphere
+	end
+
+generate_cube:
+	if_arch aarch64
+		fmov w3, s0
+		b _cube
+	elseif_abi win64_x64
+		movd r9d, xmm3
+		jmp _cube
+	else
+		movd ecx, xmm0
+		jmp _cube
+	end
+	]=]
+end

@@ -1,0 +1,244 @@
+module_version 1, 0, 0
+
+struct Cell
+	pixels: *u8
+	stride: usize
+	w: u32
+	h: u32
+	light: u32
+	heavy: u32
+end
+
+region text, align=16
+	asm [=[
+align 2
+_bd_box_table:
+	word 0x0044, 0x0088, 0x0011, 0x0022, 0x0244, 0x0288, 0x0211, 0x0222
+	word 0x0344, 0x0388, 0x0311, 0x0322, 0x0014, 0x0018, 0x0024, 0x0028
+	word 0x0050, 0x0090, 0x0060, 0x00a0, 0x0005, 0x0009, 0x0006, 0x000a
+	word 0x0041, 0x0081, 0x0042, 0x0082, 0x0015, 0x0019, 0x0016, 0x0025
+	word 0x0026, 0x001a, 0x0029, 0x002a, 0x0051, 0x0091, 0x0052, 0x0061
+	word 0x0062, 0x0092, 0x00a1, 0x00a2, 0x0054, 0x0094, 0x0058, 0x0098
+	word 0x0064, 0x00a4, 0x0068, 0x00a8, 0x0045, 0x0085, 0x0049, 0x0089
+	word 0x0046, 0x0086, 0x004a, 0x008a, 0x0055, 0x0095, 0x0059, 0x0099
+	word 0x0056, 0x0065, 0x0066, 0x0096, 0x005a, 0x00a5, 0x0069, 0x009a
+	word 0x00a9, 0x00a6, 0x006a, 0x00aa, 0x0144, 0x0188, 0x0111, 0x0122
+	word 0x00cc, 0x0033, 0x001c, 0x0034, 0x003c, 0x00d0, 0x0070, 0x00f0
+	word 0x000d, 0x0007, 0x000f, 0x00c1, 0x0043, 0x00c3, 0x001d, 0x0037
+	word 0x003f, 0x00d1, 0x0073, 0x00f3, 0x00dc, 0x0074, 0x00fc, 0x00cd
+	word 0x0047, 0x00cf, 0x00dd, 0x0077, 0x00ff, 0x0414, 0x0550, 0x0641
+	word 0x0705, 0x0800, 0x0900, 0x0a00, 0x0040, 0x0001, 0x0004, 0x0010
+	word 0x0080, 0x0002, 0x0008, 0x0020, 0x0048, 0x0021, 0x0084, 0x0012
+
+	// 10-entry U+2596..U+259F Quadrant bitmask table (TL=1, TR=2, BL=4, BR=8)
+	// 2596=▖(4), 2597=▗(8), 2598=▘(1), 2599=▙(13), 259A=▚(9), 259B=▛(7), 259C=▜(11), 259D=▝(2), 259E=▞(6), 259F=▟(14)
+_bd_quad_table:
+	byte 4, 8, 1, 13, 9, 7, 11, 2, 6, 14
+
+	// 8-entry Braille dot bitmasks indexed by (col*4 + row): col0=(0,1,2,6), col1=(3,4,5,7)
+_bd_braille_masks:
+	byte 0x01, 0x02, 0x04, 0x40, 0x08, 0x10, 0x20, 0x80
+	align 4
+	]=]
+
+	export function is_supported(cp: u32): bool
+		return (cp >= 0x2500 and cp <= 0x259f) or (cp >= 0x2800 and cp <= 0x28ff) or (cp >= 0xe0b0 and cp <= 0xe0b3)
+	end
+
+	function _min(a: u32, b: u32): u32
+		if a < b then return a end
+		return b
+	end
+
+	function _sub(a: u32, b: u32): u32
+		if a < b then return 0 end
+		return a - b
+	end
+
+	function _rect(c: *Cell, left: u32, top: u32, right: u32, bottom: u32, value: u8)
+		local stop = _min(right, c.w)
+		local rows = _min(bottom, c.h)
+		for y in top ..< rows do
+			local row = &c.pixels[y as usize * c.stride]
+			for x in left ..< stop do row[x] = value end
+		end
+	end
+
+	function _blocks(c: *Cell, n: u32)
+		local w = c.w
+		local h = c.h
+		if n == 0 then _rect(c, 0, 0, w, h / 2, 255)
+		elseif n == 16 then _rect(c, w / 2, 0, w, h, 255)
+		elseif n >= 17 and n <= 19 then _rect(c, 0, 0, w, h, (((n - 16) * 255 + 2) / 4) as u8)
+		elseif n >= 22 then
+			local masks: *const u8 = nil
+			asm portable (out(t = masks @ abi.ret0), clobber()) [=[
+				addr @t, _bd_quad_table
+			]=]
+			local mask = masks[n - 22]
+			if (mask & 1) ~= 0 then _rect(c, 0, 0, w / 2, h / 2, 255) end
+			if (mask & 2) ~= 0 then _rect(c, w / 2, 0, w, h / 2, 255) end
+			if (mask & 4) ~= 0 then _rect(c, 0, h / 2, w / 2, h, 255) end
+			if (mask & 8) ~= 0 then _rect(c, w / 2, h / 2, w, h, 255) end
+		else
+			local units = n * h
+			if n == 20 then units = h
+			elseif n == 21 then units = w
+			elseif n > 8 then units = (16 - n) * w end
+			local full = units / 8
+			local edge = (((units & 7) * 255 + 4) / 8) as u8
+			if n == 20 then
+				_rect(c, 0, 0, w, full, 255)
+				_rect(c, 0, full, w, full + 1, edge)
+			elseif n == 21 then
+				_rect(c, w - full, 0, w, h, 255)
+				_rect(c, w - full - 1, 0, w - full, h, edge)
+			elseif n <= 8 then
+				_rect(c, 0, h - full, w, h, 255)
+				if edge ~= 0 then _rect(c, 0, h - full - 1, w, h - full, edge) end
+			else
+				_rect(c, 0, 0, full, h, 255)
+				_rect(c, full, 0, full + 1, h, edge)
+			end
+		end
+	end
+
+	function _braille(c: *Cell, pattern: u8)
+		local masks: *const u8 = nil
+		asm portable (out(t = masks @ abi.ret0), clobber()) [=[
+			addr @t, _bd_braille_masks
+		]=]
+		for i in 0 as u32 ..< 8 do
+			if (pattern & masks[i]) == 0 then continue end
+			local x = i / 4 * c.w / 2
+			local y = i % 4 * c.h / 4
+			local right = (i / 4 + 1) * c.w / 2
+			local bottom = (i % 4 + 1) * c.h / 4
+			if right - x >= 4 then x += 1; right -= 1 end
+			if bottom - y >= 4 then y += 1; bottom -= 1 end
+			if right == x then right += 1 end
+			if bottom == y then bottom += 1 end
+			_rect(c, x, y, right, bottom, 255)
+		end
+	end
+
+	function _abs(v: i64): i64
+		if v < 0 then return -v end
+		return v
+	end
+
+	function _power(c: *Cell, kind: u32)
+		local mid = c.h as i64 * 4
+		local band = c.light as i64 * 8 * mid
+		for y in 0 as i64 ..< c.h as i64 do
+			for x in 0 as i64 ..< c.w as i64 do
+				local hits: u32 = 0
+				for sy in 0 as i64 ..< 4 do
+					local edge = 8 * c.w as i64 * (mid - _abs(y * 8 + 2 * sy + 1 - mid))
+					for sx in 0 as i64 ..< 4 do
+						local sample = (8 * x + sx * 2 + 1) * mid
+						if sample <= edge and ((kind & 1) == 0 or sample >= edge - band) then hits += 1 end
+					end
+				end
+				local col = x as usize
+				if kind >= 2 then col = c.w as usize - 1 - col end
+				c.pixels[y as usize * c.stride + col] = ((hits * 255 + 8) / 16) as u8
+			end
+		end
+	end
+
+	function _curves(c: *Cell, kind: u32)
+		local w = c.w as i64
+		local h = c.h as i64
+		local t = c.light as i64
+		local r = _min(c.w, c.h) as i64 / 2
+		if r == 0 then r = 1 end
+		local band = (w + h - _min(c.w, c.h) as i64) * t
+		for y in 0 as i64 ..< h do
+			for x in 0 as i64 ..< w do
+				local ink = false
+				if kind >= 8 then
+					ink = (kind ~= 9 and _abs((w - 1 - x) * h - y * w) <= band) or (kind ~= 8 and _abs(x * h - y * w) <= band)
+				else
+					local dx = x - w / 2
+					local dy = y - h / 2
+					if kind == 5 or kind == 6 then dx = -dx end
+					if kind >= 6 then dy = -dy end
+					local d = (r - dx) * (r - dx) + (r - dy) * (r - dy)
+					ink = dx <= r and dy <= r and d <= (r + t) * (r + t) and d >= (r - t) * (r - t)
+					if dx >= r and y >= h / 2 - t / 2 and y < h / 2 - t / 2 + t then ink = true end
+					if dy >= r and x >= w / 2 - t / 2 and x < w / 2 - t / 2 + t then ink = true end
+				end
+				if ink then c.pixels[y as usize * c.stride + x as usize] = 255 end
+			end
+		end
+	end
+
+	function _arms(c: *Cell, code: u32)
+		local kind = code >> 8
+		if kind >= 4 then _curves(c, kind); return end
+		for i in 0 as u32 ..< 4 do
+			local arm = (code >> (i * 2)) & 3
+			if arm == 0 then continue end
+			local vertical = (i & 1) == 0
+			local span = c.w
+			local length = c.h
+			local cross = code & 3
+			local opposite = (code >> 4) & 3
+			if vertical then
+				span = c.h; length = c.w
+				cross = (code >> 2) & 3; opposite = (code >> 6) & 3
+			end
+			if opposite > cross then cross = opposite end
+			local join = c.light / 2
+			if cross == 2 then join = c.heavy / 2 elseif cross == 3 then join = c.light + 1 end
+			local first: u32 = 0
+			local last = span / 2 + join + 1
+			if i == 1 or i == 2 then first = _sub(span / 2, join); last = span end
+			local width = c.light
+			if arm == 2 then width = c.heavy end
+			local offset = _sub(length / 2, width / 2)
+			if arm == 3 then offset = _sub(length / 2, width) end
+			while true do
+				if vertical then _rect(c, offset, first, offset + width, last, 255)
+				else _rect(c, first, offset, last, offset + width, 255) end
+				if arm ~= 3 then break end
+				offset = _min(length / 2 + width, length - width)
+				arm = 1
+			end
+		end
+		if kind ~= 0 then
+			local vertical = (code & 3) ~= 0
+			local span = c.w
+			if vertical then span = c.h end
+			for i in 0 as u32 ..< span do
+				if (i * (kind + 1) * 2 / span & 1) == 0 then continue end
+				if vertical then _rect(c, 0, i, c.w, i + 1, 0) else _rect(c, i, 0, i + 1, c.h, 0) end
+			end
+		end
+	end
+
+	export function render_mask(dst: *u8, cp: u32, dims_wh: u32, stride: u32): i64
+		if not is_supported(cp) then return 0 end
+		local w = dims_wh & 65535
+		local h = dims_wh >> 16
+		if w == 0 or h == 0 then return 1 end
+		if dst == nil or stride < w then return -1 end
+		local small = _min(w, h)
+		local light = (small + 6) / 12
+		if light == 0 then light = 1 end
+		local cell: Cell = { pixels = dst, stride = stride as usize, w = w, h = h, light = light, heavy = _min(small, 2 * light) }
+		if cp >= 0xe0b0 then _power(&cell, cp - 0xe0b0); return 1 end
+		_rect(&cell, 0, 0, w, h, 0)
+		if cp >= 0x2800 then _braille(&cell, cp as u8)
+		elseif cp >= 0x2580 then _blocks(&cell, cp - 0x2580)
+		else
+			local table: *const u16 = nil
+			asm portable (out(t = table @ abi.ret0), clobber()) [=[
+				addr @t, _bd_box_table
+			]=]
+			_arms(&cell, table[cp - 0x2500] as u32)
+		end
+		return 1
+	end
+end
