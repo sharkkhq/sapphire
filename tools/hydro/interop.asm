@@ -1891,7 +1891,7 @@ parse_sig_type:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let s_p @ abi.s0, s_end @ abi.s1, s_line @ abi.s2, s_const @ abi.s3, s_start @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_op: u64, mod_sym: u64, fnp: u32[6], fnc: u64, fnr: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_op: u64, mod_sym: u64, fnp: u32[6], fnc: u64, fnr: u64, fnr2: u64), align 16
             s_end := a1
             s_line := a2
             mem64[stack + frame.allow_op] = a3
@@ -2220,6 +2220,8 @@ parse_sig_type:
                 s_p += 1
                 t0 = defs.TY_ID_VOID
                 mem64[stack + frame.fnr] = t0
+                t0 = 0
+                mem64[stack + frame.fnr2] = t0
                 a0 := s_p
                 a1 := s_end
                 invoke skip_ws
@@ -2228,6 +2230,75 @@ parse_sig_type:
                     t0 = mem8[s_p]
                     if t0 == ':' then
                         s_p += 1
+                        a0 := s_p
+                        a1 := s_end
+                        invoke skip_ws
+                        s_p := r0
+                        if s_p <u s_end then
+                            t0 = mem8[s_p]
+                            if t0 == '(' then
+                                s_p += 1
+                                a0 := s_p
+                                a1 := s_end
+                                a2 := s_line
+                                a3 = mem64[stack + frame.allow_op]
+                                a4 = mem64[stack + frame.mod_sym]
+                                invoke parse_sig_type
+                                s_p := r1
+                                if r0 == 0 then
+                                    r0 = 0
+                                    r1 := s_p
+                                    goto .ret
+                                end
+                                mem64[stack + frame.fnr] = r0
+                                a0 := s_p
+                                a1 := s_end
+                                invoke skip_ws
+                                s_p := r0
+                                if s_p >=u s_end then
+                                    r0 = 0
+                                    r1 := s_p
+                                    goto .ret
+                                end
+                                t0 = mem8[s_p]
+                                if t0 ~= ',' then
+                                    r0 = 0
+                                    r1 := s_p
+                                    goto .ret
+                                end
+                                s_p += 1
+                                a0 := s_p
+                                a1 := s_end
+                                a2 := s_line
+                                a3 = mem64[stack + frame.allow_op]
+                                a4 = mem64[stack + frame.mod_sym]
+                                invoke parse_sig_type
+                                s_p := r1
+                                if r0 == 0 then
+                                    r0 = 0
+                                    r1 := s_p
+                                    goto .ret
+                                end
+                                mem64[stack + frame.fnr2] = r0
+                                a0 := s_p
+                                a1 := s_end
+                                invoke skip_ws
+                                s_p := r0
+                                if s_p >=u s_end then
+                                    r0 = 0
+                                    r1 := s_p
+                                    goto .ret
+                                end
+                                t0 = mem8[s_p]
+                                if t0 ~= ')' then
+                                    r0 = 0
+                                    r1 := s_p
+                                    goto .ret
+                                end
+                                s_p += 1
+                                goto .sig_fn_intern
+                            end
+                        end
                         a0 := s_p
                         a1 := s_end
                         a2 := s_line
@@ -2243,11 +2314,12 @@ parse_sig_type:
                         mem64[stack + frame.fnr] = r0
                     end
                 end
+            .sig_fn_intern:
                 addr_stack @a0, frame.fnp
                 a1 = mem64[stack + frame.fnc]
                 a2 = mem64[stack + frame.fnr]
                 a3 := s_line
-                a4 = 0
+                a4 = mem64[stack + frame.fnr2]
                 invoke sema.intern_fn_type
                 r1 := s_p
                 goto .ret
@@ -7170,7 +7242,7 @@ scan_asm_structs:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, line_no: u64, ctbl: u64, in_st: u64, blk_depth: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64, cur_st_sym: u64, cmt_ptr: u64, cmt_end: u64, in_enum: u64, en_sym: u64, en_tid: u64, en_nptr: u64, en_nlen: u64, en_vhead: u64, en_vtail: u64, en_next: u64, en_next_hi: u64, en_cnt: u64, const_hi: u64, in_blk_cmt: u64, cond_sp: u64, reg_cond_base: u64, alias_head: u64, al_sub_ptr: u64, al_sub_len: u64, in_region: u64, is_packed: u64, prev_mod_head: u64, probe_abi: u64, probe_subs: u64, al_sub_mod: u64, al_state: u64, scan_out: u64, sv_shadow: u64, line_p: u64, cspan_start: u64, cspan_flags: u64, cspan_depth: u64, mv_ds: u64, mv_acc: u64, mv_pi: u64, cond_stk: u8[32]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, line_no: u64, ctbl: u64, in_st: u64, blk_depth: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64, cur_st_sym: u64, cmt_ptr: u64, cmt_end: u64, in_enum: u64, en_native: u64, en_sym: u64, en_tid: u64, en_nptr: u64, en_nlen: u64, en_vhead: u64, en_vtail: u64, en_next: u64, en_next_hi: u64, en_cnt: u64, const_hi: u64, in_blk_cmt: u64, cond_sp: u64, reg_cond_base: u64, alias_head: u64, al_sub_ptr: u64, al_sub_len: u64, in_region: u64, is_packed: u64, prev_mod_head: u64, probe_abi: u64, probe_subs: u64, al_sub_mod: u64, al_state: u64, scan_out: u64, sv_shadow: u64, line_p: u64, cspan_start: u64, cspan_flags: u64, cspan_depth: u64, mv_ds: u64, mv_acc: u64, mv_pi: u64, cond_stk: u8[32]), align 16
             s_cur := a0
             s_end := a1
             s_mod := a2
@@ -7364,6 +7436,7 @@ scan_asm_structs:
                             mem32[r0 + defs.TypeDesc.elem] = t0:32
                             t0 = 0
                             mem64[stack + frame.in_enum] = t0
+                            mem64[stack + frame.en_native] = t0
                         end
                         goto .line_loop
                     end
@@ -7476,6 +7549,7 @@ scan_asm_structs:
                                     t0 = 0
                                     mem64[stack + frame.en_vhead] = t0
                                     mem64[stack + frame.en_vtail] = t0
+                                    mem64[stack + frame.en_native] = t0
                                 end
                             end
                         end
@@ -8858,9 +8932,11 @@ scan_asm_structs:
             addr.near @a2, s_enum_kw
             invoke hsys.streq_cstr
             if r0 ~= 0 then
-                // Inside `// hydro: enum <Name>: <T>`: skip the `enum <Name>` header line cleanly
+                // Inside `// hydro: enum <Name>: <T>`: enter native enum block (verbatim variant names)
                 t0 = mem64[stack + frame.in_enum]
                 if t0 == 1 then
+                    t0 = 1
+                    mem64[stack + frame.en_native] = t0
                     goto .line_loop
                 end
                 // Must be followed by whitespace and identifier, with no trailing tokens
@@ -9087,17 +9163,24 @@ scan_asm_structs:
             invoke parse_asm_int128
             if r1 ~= 0 then
                 mem64[stack + frame.ftid] = r0  // save parsed constant lo value
-                // If inside `// hydro: enum <Name>: <T>`, register `<Name>__<Variant>` or `<Variant>` as SYMK_ENUM_VAR
+                // If inside `// hydro: enum <Name>: <T>`, register variant as SYMK_ENUM_VAR:
+                // - inside native `enum <Name> ... end` (en_native == 1): keep variant name verbatim, skip flat ctbl
+                // - outside native `enum` (en_native == 0): legacy `<Name>__<Variant>` prefix stripping + flat ctbl
                 t0 = mem64[stack + frame.in_enum]
                 if t0 == 1 then
-                    a2 = mem64[stack + frame.wstart]
-                    a3 = mem64[stack + frame.wlen]
-                    t0 = 1
-                    mem64[stack + frame.fsym] = t0  // 1 = native scoped variant (skip flat ctbl), 0 = legacy Name__Variant
+                    t0 = mem64[stack + frame.en_native]
+                    if t0 ~= 0 then
+                        a2 = mem64[stack + frame.wstart]
+                        a3 = mem64[stack + frame.wlen]
+                        t0 = 1
+                        mem64[stack + frame.en_cnt] = t0
+                        goto .en_reg_var
+                    end
                     t0 = mem64[stack + frame.en_nlen]
+                    t1 = mem64[stack + frame.wlen]
                     a0 := t0
                     a0 += 2
-                    if a3 >u a0 then
+                    if t1 >u a0 then
                         a0 = mem64[stack + frame.wstart]
                         a1 := t0
                         a2 = mem64[stack + frame.en_nptr]
@@ -9117,17 +9200,14 @@ scan_asm_structs:
                                     a3 -= t1
                                     a3 -= 2
                                     t0 = 0
-                                    mem64[stack + frame.fsym] = t0
+                                    mem64[stack + frame.en_cnt] = t0
                                     goto .en_reg_var
                                 end
                             end
                         end
-                        a2 = mem64[stack + frame.wstart]
-                        a3 = mem64[stack + frame.wlen]
                     end
+                    goto .en_after_var
                 .en_reg_var:
-                    t0 = mem64[stack + frame.fsym]
-                    mem64[stack + frame.en_cnt] = t0
                     a0 = defs.SYMK_ENUM_VAR
                     movi @a1, INTEROP_SCOPE_CLOSED
                     a4 = mem64[stack + frame.line]
@@ -9157,6 +9237,7 @@ scan_asm_structs:
                     if t0 ~= 0 then
                         goto .line_loop
                     end
+                .en_after_var:
                 end
                 // Insert full 128-bit (lo, hi) into growable hashed constant table (returns 1 iff newly inserted)
                 a0 = mem64[stack + frame.ctbl]

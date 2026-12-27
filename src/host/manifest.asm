@@ -2613,19 +2613,24 @@ run_std_manifest:
 			invoke sys.path_join
 			a0 := r0
 			invoke sys.read_file
-			if r0 ~= 0 then
-				a0 := r0
-				a1 := r1
-				a2 = mem64[stack + frame.kidx_p]
-				a3 = mem64[stack + frame.kidx_l]
-				invoke bytes_eq
-				if r0 == 0 then
-					a0 = 2
-					addr.near @a1, s_err_kidx_diff
-					invoke sys.write_cstr
-					r0 = 1
-					goto .rsm_ret
-				end
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, s_err_kidx_diff
+				invoke sys.write_cstr
+				r0 = 1
+				goto .rsm_ret
+			end
+			a0 := r0
+			a1 := r1
+			a2 = mem64[stack + frame.kidx_p]
+			a3 = mem64[stack + frame.kidx_l]
+			invoke bytes_eq
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, s_err_kidx_diff
+				invoke sys.write_cstr
+				r0 = 1
+				goto .rsm_ret
 			end
 			r0 = 0
 			.rsm_ret:

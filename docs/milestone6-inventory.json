@@ -1027,7 +1027,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1053,7 +1053,7 @@
       "dependencies": [
         "std/audio/pcm.asm",
         "std/audio/stream.asm",
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [],
@@ -1076,7 +1076,7 @@
       "dependencies": [
         "std/audio/pcm.asm",
         "std/audio/stream.asm",
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1102,7 +1102,7 @@
         "std/audio/mixer.asm",
         "std/audio/pcm.asm",
         "std/audio/stream.asm",
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [],
@@ -1122,8 +1122,8 @@
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [
-        "std/math/f64_bits.asm",
-        "std/types.asm"
+        "std/audio/types.asm",
+        "std/math/f64_bits.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [],
@@ -1147,7 +1147,7 @@
         "std/audio/ogg.asm",
         "std/audio/pcm.asm",
         "std/audio/stream.asm",
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1178,7 +1178,7 @@
       "current_layer": "L1",
       "dependencies": [
         "std/audio/pcm.asm",
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1206,8 +1206,8 @@
       "dependencies": [
         "std/audio/pcm.asm",
         "std/audio/stream.asm",
-        "std/math/f64_bits.asm",
-        "std/types.asm"
+        "std/audio/types.asm",
+        "std/math/f64_bits.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1233,7 +1233,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [],
@@ -1262,8 +1262,8 @@
         "std/audio/opus_ec.asm",
         "std/audio/opus_silk.asm",
         "std/audio/pcm.asm",
-        "std/math/f64_bits.asm",
-        "std/types.asm"
+        "std/audio/types.asm",
+        "std/math/f64_bits.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1288,8 +1288,8 @@
       "current_layer": "L1",
       "dependencies": [
         "std/audio/opus_ec.asm",
-        "std/math/f64_bits.asm",
-        "std/types.asm"
+        "std/audio/types.asm",
+        "std/math/f64_bits.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1316,7 +1316,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1341,8 +1341,8 @@
       "current_layer": "L1",
       "dependencies": [
         "std/audio/opus_ec.asm",
-        "std/math/f64_bits.asm",
-        "std/types.asm"
+        "std/audio/types.asm",
+        "std/math/f64_bits.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1370,7 +1370,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1398,7 +1398,7 @@
       "dependencies": [
         "std/audio/pcm.asm",
         "std/audio/stream.asm",
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1421,8 +1421,8 @@
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [
-        "std/math/f64_bits.asm",
-        "std/types.asm"
+        "std/audio/types.asm",
+        "std/math/f64_bits.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1447,7 +1447,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1474,8 +1474,8 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/math/f64_bits.asm",
-        "std/types.asm"
+        "std/audio/types.asm",
+        "std/math/f64_bits.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1498,8 +1498,8 @@
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [
-        "std/math/f64_bits.asm",
-        "std/types.asm"
+        "std/audio/types.asm",
+        "std/math/f64_bits.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [],
@@ -1526,7 +1526,7 @@
       "current_layer": "L1",
       "dependencies": [
         "std/atomic.asm",
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1548,13 +1548,13 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/audio/types.asm",
-      "consumer_count": 20,
+      "consumer_count": 26,
       "consumers_sample": [
         "std/audio/adpcm.asm",
         "std/audio/aiff.asm",
         "std/audio/au.asm",
-        "std/audio/dsp.asm",
-        "std/audio/mixer.asm"
+        "std/audio/audio.asm",
+        "std/audio/dsp.asm"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -1581,9 +1581,9 @@
       "current_layer": "L1",
       "dependencies": [
         "std/audio/ogg.asm",
+        "std/audio/types.asm",
         "std/enc/bitstream.asm",
-        "std/math/f64_bits.asm",
-        "std/types.asm"
+        "std/math/f64_bits.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [],
@@ -1626,7 +1626,7 @@
         "std/audio/adpcm.asm",
         "std/audio/pcm.asm",
         "std/audio/stream.asm",
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [
@@ -1651,10 +1651,10 @@
       "current_layer": "L1",
       "dependencies": [
         "std/audio/mixer.asm",
+        "std/audio/types.asm",
         "std/audio/whismur_commands.asm",
         "std/audio/whismur_reduce.asm",
-        "std/audio/whismur_types.asm",
-        "std/types.asm"
+        "std/audio/whismur_types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [],
@@ -1679,8 +1679,8 @@
       "dependencies": [
         "std/atomic.asm",
         "std/audio/mixer.asm",
-        "std/ds/spsc.asm",
-        "std/types.asm"
+        "std/audio/types.asm",
+        "std/ds/spsc.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [],
@@ -1703,7 +1703,7 @@
       "current_layer": "L1",
       "dependencies": [
         "std/audio/stream.asm",
-        "std/types.asm"
+        "std/audio/types.asm"
       ],
       "disposition": "port_wave5_math_media",
       "exact_ops": [],
@@ -1793,7 +1793,7 @@
         "std/bifrost/drivers/nvidia.asm",
         "std/bifrost/drivers/sim.asm",
         "std/bifrost/drivers/transport.asm",
-        "std/types.asm"
+        "std/bifrost/types.asm"
       ],
       "disposition": "l2_runtime",
       "exact_ops": [],
@@ -1828,7 +1828,7 @@
         "std/bifrost/core.asm",
         "std/bifrost/drivers/sim.asm",
         "std/bifrost/swapchain.asm",
-        "std/types.asm"
+        "std/bifrost/types.asm"
       ],
       "disposition": "reclassify_l2",
       "exact_ops": [],
@@ -1862,7 +1862,7 @@
       "dependencies": [
         "std/bifrost/drivers/textures.asm",
         "std/bifrost/resources.asm",
-        "std/types.asm"
+        "std/bifrost/types.asm"
       ],
       "disposition": "reclassify_l2",
       "exact_ops": [
@@ -2394,6 +2394,7 @@
         "std/bifrost/ergo_pack_tex.asm",
         "std/bifrost/ergo_post.asm",
         "std/bifrost/scene.asm",
+        "std/bifrost/types.asm",
         "std/bifrost/ui2d.asm",
         "std/compress/corphish.asm",
         "std/compress/lz4.asm",
@@ -2408,8 +2409,7 @@
         "std/scene/mex_filter.asm",
         "std/scene/mex_mat.asm",
         "std/storage/sidx.asm",
-        "std/storage/spk.asm",
-        "std/types.asm"
+        "std/storage/spk.asm"
       ],
       "disposition": "reclassify_l2",
       "exact_ops": [],
@@ -2791,7 +2791,7 @@
       "dependencies": [
         "std/bifrost/core.asm",
         "std/bifrost/drivers/sim.asm",
-        "std/types.asm"
+        "std/bifrost/types.asm"
       ],
       "disposition": "reclassify_l2",
       "exact_ops": [],
@@ -2805,13 +2805,13 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/bifrost/types.asm",
-      "consumer_count": 36,
+      "consumer_count": 40,
       "consumers_sample": [
         "examples/glyf/atlas.hydro",
         "examples/gpu/bifrost_three_demo.hydro",
         "examples/gpu/bifrost_three_demo_app.asm",
         "examples/gpu/bifrost_triangle.asm",
-        "std/bifrost/drivers/adreno.asm"
+        "std/bifrost/auto.asm"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -2819,7 +2819,9 @@
       "exact_ops": [],
       "kind": "data",
       "path": "std/bifrost/types.asm",
-      "public_facade": [],
+      "public_facade": [
+        "std/bifrost/auto.asm"
+      ],
       "target_coverage": "portable_6abi",
       "tests": [
         "tests/bench_bifrost.sh",
@@ -2903,9 +2905,9 @@
         "std/bifrost/bifrost.asm",
         "std/bifrost/core.asm",
         "std/bifrost/swapchain.asm",
+        "std/bifrost/types.asm",
         "std/os/linux_window.asm",
-        "std/os/window.asm",
-        "std/types.asm"
+        "std/os/window.asm"
       ],
       "disposition": "l2_runtime",
       "exact_ops": [
@@ -8642,8 +8644,8 @@
       "dependencies": [
         "std/gpu/apple/metal_gfx.asm",
         "std/gpu/apple/metal_rt.asm",
-        "std/mem.asm",
-        "std/types.asm"
+        "std/gpu/types.asm",
+        "std/mem.asm"
       ],
       "disposition": "l2_runtime",
       "exact_ops": [
@@ -9339,8 +9341,8 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/mem.asm",
-        "std/types.asm"
+        "std/gpu/types.asm",
+        "std/mem.asm"
       ],
       "disposition": "port_wave6_gpu_other",
       "exact_ops": [
@@ -9852,10 +9854,10 @@
         "std/abi/drm.asm",
         "std/abi/linux.asm",
         "std/font/font5x7.asm",
+        "std/gpu/types.asm",
         "std/mem.asm",
         "std/os/linux.asm",
-        "std/os/linux_window.asm",
-        "std/types.asm"
+        "std/os/linux_window.asm"
       ],
       "disposition": "l2_runtime",
       "exact_ops": [
@@ -9872,7 +9874,7 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/types.asm",
-      "consumer_count": 63,
+      "consumer_count": 65,
       "consumers_sample": [
         "examples/gpu/adreno_gltf_render.asm",
         "examples/gpu/adreno_gltf_viewer_win.asm",
@@ -11996,8 +11998,8 @@
       "current_layer": "L1",
       "dependencies": [
         "std/fmt_float.asm",
-        "std/parse.asm",
-        "std/types.asm"
+        "std/json/parse.asm",
+        "std/json/types.asm"
       ],
       "disposition": "port_wave3_parse_enc_facade",
       "exact_ops": [
@@ -12024,8 +12026,8 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/parse.asm",
-        "std/types.asm"
+        "std/json/types.asm",
+        "std/parse.asm"
       ],
       "disposition": "port_wave3_parse_enc_facade",
       "exact_ops": [
@@ -12053,10 +12055,10 @@
       ],
       "current_layer": "L1",
       "dependencies": [
+        "std/json/parse.asm",
+        "std/json/types.asm",
         "std/mem.asm",
-        "std/parse.asm",
-        "std/scan.asm",
-        "std/types.asm"
+        "std/scan.asm"
       ],
       "disposition": "port_wave3_parse_enc_facade",
       "exact_ops": [
@@ -15282,7 +15284,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/parse.asm",
-      "consumer_count": 19,
+      "consumer_count": 17,
       "consumers_sample": [
         "examples/gpu/adreno_gltf_render.asm",
         "examples/gpu/adreno_gltf_viewer_win.asm",
@@ -15565,8 +15567,8 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/scan.asm",
-        "std/types.asm"
+        "std/regex/types.asm",
+        "std/scan.asm"
       ],
       "disposition": "port_wave3_parse_enc_facade",
       "exact_ops": [],
@@ -16684,7 +16686,7 @@
       "dependencies": [
         "std/parse.asm",
         "std/toml/events.asm",
-        "std/types.asm"
+        "std/toml/types.asm"
       ],
       "disposition": "port_wave3_parse_enc_facade",
       "exact_ops": [
@@ -16711,7 +16713,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/types.asm"
+        "std/toml/types.asm"
       ],
       "disposition": "port_wave3_parse_enc_facade",
       "exact_ops": [
@@ -16739,7 +16741,7 @@
         "std/scan.asm",
         "std/toml/doc.asm",
         "std/toml/events.asm",
-        "std/types.asm",
+        "std/toml/types.asm",
         "std/unicode.asm"
       ],
       "disposition": "port_wave3_parse_enc_facade",
@@ -16916,13 +16918,10 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/types.asm",
-      "consumer_count": 43,
+      "consumer_count": 2,
       "consumers_sample": [
         "std/alloc/arena.asm",
-        "std/alloc/arena.hydro",
-        "std/audio/adpcm.asm",
-        "std/audio/aiff.asm",
-        "std/audio/au.asm"
+        "std/alloc/arena.hydro"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -16930,9 +16929,7 @@
       "exact_ops": [],
       "kind": "data",
       "path": "std/types.asm",
-      "public_facade": [
-        "std/bifrost/auto.asm"
-      ],
+      "public_facade": [],
       "target_coverage": "portable_6abi",
       "tests": [
         "tests/hydro/test_std_ffi_surface.hydro",
@@ -17410,6 +17407,7 @@
       "reclassify_l2": 20
     },
     "baseline_l1_total": 475,
+    "baseline_missing": false,
     "cycle_count": 0,
     "forbidden_edge_count": 0,
     "l1_asm_remaining": 311,
@@ -17420,6 +17418,7 @@
       "L1:code": 448,
       "L2:code": 141
     },
+    "missing_files": [],
     "total_modules": 649,
     "unaccounted_baseline_l1": []
   }

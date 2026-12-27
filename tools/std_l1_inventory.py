@@ -75,16 +75,15 @@ def load_manifest(toml_bytes: bytes) -> dict[str, dict]:
 
 
 def resolve_import(src_path: str, raw: str, all_paths: set[str]) -> str | None:
+    if raw.endswith(".hydro"):
+        raw = raw[:-6] + ".asm"
     if raw in all_paths:
         return raw
-    if ("std/" + raw) in all_paths:
-        return "std/" + raw
     rel = os.path.normpath(os.path.join(os.path.dirname(src_path), raw))
     if rel in all_paths:
         return rel
-    if raw.endswith(".hydro"):
-        asm = raw[:-6] + ".asm"
-        return resolve_import(src_path, asm, all_paths)
+    if ("std/" + raw) in all_paths:
+        return "std/" + raw
     return None
 
 
@@ -182,17 +181,24 @@ def generate_inventory():
     cur_mods = load_manifest(MANIFEST_PATH.read_bytes())
     all_paths = set(cur_mods.keys())
 
+    missing_files = []
     if BASELINE_PATH.exists():
         baseline_data = json.loads(BASELINE_PATH.read_text("utf-8"))
         baseline_layers = baseline_data["layers"]
+        baseline_missing = False
     else:
         baseline_layers = {p: m["layer"] for p, m in cur_mods.items()}
+        baseline_missing = True
 
     edges: dict[str, list[str]] = {}
     clean_cache: dict[str, str] = {}
     for p in sorted(all_paths):
         fp = ROOT / p
-        txt = fp.read_text("utf-8", errors="ignore") if fp.exists() else ""
+        if not fp.exists():
+            missing_files.append(p)
+            txt = ""
+        else:
+            txt = fp.read_text("utf-8", errors="ignore")
         clean = strip_comments(txt)
         clean_cache[p] = clean
         deps = []
@@ -283,6 +289,8 @@ def generate_inventory():
 
     summary = {
         "total_modules": len(records),
+        "baseline_missing": baseline_missing,
+        "missing_files": missing_files,
         "baseline_l1_total": len(baseline_l1),
         "unaccounted_baseline_l1": unaccounted,
         "forbidden_edge_count": len(forbidden_edges),
@@ -406,6 +414,10 @@ def main():
     if args.check:
         s = inv["summary"]
         errs = []
+        if s["baseline_missing"]:
+            errs.append(f"baseline snapshot missing: {BASELINE_PATH.relative_to(ROOT)}")
+        if s["missing_files"]:
+            errs.append(f"missing manifest module files: {s['missing_files']}")
         if s["unaccounted_baseline_l1"]:
             errs.append(f"unaccounted baseline L1 modules: {s['unaccounted_baseline_l1']}")
         if s["forbidden_edge_count"] and not args.allow_violations:

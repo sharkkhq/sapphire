@@ -4247,6 +4247,54 @@ resolve_type:
                             end
                         end
                     end
+                    // 2-return callback validation: reject spans and >8B vectors in either return slot
+                    a0 = mem64[stack + frame.fnr]
+                    if a0 ~= 0 then
+                        invoke is_span_type
+                        if r0 ~= 0 then
+                            goto .fn_ty_span_r2
+                        end
+                    end
+                    a0 = mem64[stack + frame.fnr2]
+                    if a0 ~= 0 then
+                        invoke is_span_type
+                        if r0 ~= 0 then
+                        .fn_ty_span_r2:
+                            a0 := s_line
+                            addr.near @a1, m_span_ret2
+                            invoke hsys.diag_err
+                        end
+                    end
+                    a0 = mem64[stack + frame.fnr]
+                    if a0 ~= 0 then
+                        if a0 ~= defs.TY_ID_ERROR then
+                            invoke type_ptr
+                            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                            a1:32 = mem32[r0 + defs.TypeDesc.size]
+                            if t0 == defs.TY_VEC then
+                                if a1 >u 8 then
+                                    a0 := s_line
+                                    addr.near @a1, m_vec_ret2
+                                    invoke hsys.diag_err
+                                end
+                            end
+                        end
+                    end
+                    a0 = mem64[stack + frame.fnr2]
+                    if a0 ~= 0 then
+                        if a0 ~= defs.TY_ID_ERROR then
+                            invoke type_ptr
+                            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                            a1:32 = mem32[r0 + defs.TypeDesc.size]
+                            if t0 == defs.TY_VEC then
+                                if a1 >u 8 then
+                                    a0 := s_line
+                                    addr.near @a1, m_vec_ret2
+                                    invoke hsys.diag_err
+                                end
+                            end
+                        end
+                    end
                 end
                 a1 = mem64[stack + frame.fnc]
                 if a1 >u 6 then
@@ -12940,6 +12988,12 @@ check_type_exported:
                     a1 := s_line
                     invoke check_type_exported
                     s_i += 1
+                end
+                a0 = mem64[s_td + defs.TypeDesc.name_ptr]
+                a0:32 = mem32[a0 + 24]
+                if a0 ~= 0 then
+                    a1 := s_line
+                    invoke check_type_exported
                 end
                 s_tid:32 = mem32[s_td + defs.TypeDesc.elem]
                 goto .unwrap
