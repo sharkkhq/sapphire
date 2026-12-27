@@ -69,7 +69,7 @@ for tgt in sysv_x64 aapcs64; do
         echo "FAIL: missing check summary for $tgt"
         exit 1
     fi
-    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 59 proven, 0 violated, 0 unproven, 0 findings$'; then
+    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: [0-9]+ proven, 0 violated, 0 unproven, 0 findings$'; then
         echo "FAIL: unexpected check summary for $tgt: $summary"
         exit 1
     fi

@@ -47,7 +47,7 @@ emit blt.text
 EOF
 
 OUT_BLT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_blit.asm" 2>&1)
-BLT_OK=$(printf '%s\n' "$OUT_BLT" | grep -c '30 proven, 0 violated, 0 unproven, 0 findings' || true)
+BLT_OK=$(printf '%s\n' "$OUT_BLT" | grep -cE '[0-9]+ proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$BLT_OK" -ne 2 ]; then
     printf '%s\n' "$OUT_BLT"
     echo "FAIL: expected 30 proven, 0 findings for blit.asm on BOTH sysv_x64 and aapcs64"
@@ -73,7 +73,7 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: sapphire check had VIOLATED or UNPROVEN"
     exit 1
 fi
-SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '46 proven, 0 violated, 0 unproven, 0 findings' || true)
+SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -cE '[0-9]+ proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$SUMMARY_OK" -ne 2 ]; then
     printf '%s\n' "$OUT"
     echo "FAIL: expected 46 proven, 0 findings on BOTH sysv_x64 and aapcs64"

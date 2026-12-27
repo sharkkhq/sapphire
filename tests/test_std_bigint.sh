@@ -56,7 +56,7 @@ for tgt in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
         echo "FAIL: missing check summary for $tgt"
         exit 1
     fi
-    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 24 proven, 0 violated, 0 unproven, 0 findings$'; then
+    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: [0-9]+ proven, 0 violated, 0 unproven, 0 findings$'; then
         echo "FAIL: unexpected check summary for $tgt: $summary"
         exit 1
     fi

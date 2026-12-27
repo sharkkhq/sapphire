@@ -25,7 +25,7 @@ for tgt in $ALL6_LIST; do
 done
 
 for mod in std/vex/scan.asm std/vex/rast.asm std/vex/parse.asm std/vex/vex.asm; do
-	if ! grep -qE '^module_version[[:space:]]+1,[[:space:]]*0,[[:space:]]*0$' "$mod"; then
+	if ! grep -qE '^[[:space:]]*module_version[[:space:]]+1,[[:space:]]*0,[[:space:]]*0$' "$mod"; then
 		echo "FAIL: $mod missing top-level 'module_version 1, 0, 0'"
 		exit 1
 	fi

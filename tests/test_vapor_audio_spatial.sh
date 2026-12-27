@@ -1392,7 +1392,7 @@ EOF
 	if [ "$RC_PROV" -ne 0 ]; then
 		fail "Defogger provenance check exited with code $RC_PROV"
 	fi
-	if ! grep -Fq "spatial.asm:" <<< "$OUT_PROV"; then
+	if ! grep -Eq "spatial\.(hydro|asm):" <<< "$OUT_PROV"; then
 		echo "$OUT_PROV" >&2
 		fail "Defogger sidecar provenance did not resolve lpf_process_f32 to spatial.asm"
 	fi
