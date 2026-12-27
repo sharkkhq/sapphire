@@ -1,5 +1,6 @@
 # `std/ds/heap.asm` — Caller-Backed Binary Min-Heaps
 
+Edit `std/ds/heap.hydro`; `std/ds/heap.asm` is its reproducible Hydro output.
 Layer 1, freestanding, zero globals, zero allocation, 0 bytes emitted on import.
 Portable across all 6 ABIs (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`,
 `win64_a64`, `darwin_a64`), pin-safe, and `--no-simd` compatible.

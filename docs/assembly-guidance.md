@@ -31,6 +31,8 @@ Ordinary assembly (`sapphire build`) runs independently of guidance and verifica
 
 For a deliberate spelling that recurs in review, a trailing `// advise:ignore RULE` on the reported statement hides that rule at that statement only. The base assembler treats it as an ordinary comment. The advisor reads the lexer’s comment spans, so quoted text and commented-out statements cannot create a suppression. Suppression changes reporting and autofix actuation for that rule at that line.
 
+For legacy Hydro exports, a trailing `// advise:ignore prefix-stutter`, `// advise:ignore c-ism-naming`, or `// advise:ignore prefix-stutter, c-ism-naming` immediately after the function signature carries that naming exception to the generated label. This does not suppress checks on the function body.
+
 ## Autofix safety tiers
 
 Every automated edit belongs to one of three explicit safety tiers so `--fix` is predictable and safe by default:
