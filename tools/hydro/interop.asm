@@ -2475,7 +2475,8 @@ parse_sig_type:
 
 // ---- Annotation Line Scanner ----
 
-// parse_hydro_line(p: arg0, end_p: arg1, mod_sym_id: arg2, import_line: arg3, allow_gt6: arg4)
+// parse_hydro_line(p: arg0, end_p: arg1, mod_sym_id: arg2, import_line: arg3, flags: arg4)
+// flags: bit 0 = allow_gt6, bit 1 = allow_override_reexp
 // Matches: [ws] "//" [ws] "hydro:" [ws] "function" ws <name> "(" [params] ")" [":" (T | "(" T1 "," T2 ")")]
 parse_hydro_line:
     do
@@ -2483,13 +2484,14 @@ parse_hydro_line:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_p @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_tmp @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fn_ptr: u64, fn_len: u64, owner_sym: u64, phead: u64, ptail: u64, pidx: u64, pn_ptr: u64, pn_len: u64, ptid: u64, ret1: u64, ret2: u64, fn_nid: u64, allow_gt6: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fn_ptr: u64, fn_len: u64, owner_sym: u64, phead: u64, ptail: u64, pidx: u64, pn_ptr: u64, pn_len: u64, ptid: u64, ret1: u64, ret2: u64, fn_nid: u64, allow_gt6: u64, ov_sym: u64), align 16
             s_end := a1
             s_mod := a2
             s_line := a3
             mem64[stack + frame.allow_gt6] = a4
             t0 = 0
             mem64[stack + frame.owner_sym] = t0
+            mem64[stack + frame.ov_sym] = t0
             invoke skip_ws
             s_p := r0
 
@@ -2641,12 +2643,29 @@ parse_hydro_line:
                 end
             end
 
-            // Reject duplicate free symbol in this module
+            // Reject duplicate free symbol in this module (unless overriding a re-exported function in a .hydro facade)
             a0 := s_mod
             a1 := s_tmp
             a2 := t0
             invoke lookup_mod_member
             if r0 ~= 0 then
+                t1 = mem64[stack + frame.allow_gt6]
+                t1 &= 2
+                if t1 ~= 0 then
+                    mem64[stack + frame.ov_sym] = r0
+                    a0 := r0
+                    invoke sema.sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 == defs.SYMK_IMPORT_FUNC then
+                        t1:32 = mem32[r0 + defs.Sym.flags]
+                        t1 &= defs.SFLG_NOINLINE
+                        if t1 ~= 0 then
+                            goto .fn_name_ok
+                        end
+                    end
+                    t0 = 0
+                    mem64[stack + frame.ov_sym] = t0
+                end
                 a0 := s_line
                 addr.near @a1, m_dup_import_sym
                 invoke hsys.diag_err
@@ -2800,6 +2819,7 @@ parse_hydro_line:
                 // Hydro-generated .asm modules carry `// @hydro-tool ` provenance and use the
                 // internal xargs stack-pack convention for >6 params; hand-written .asm FFI stays 6 GP args.
                 t1 = mem64[stack + frame.allow_gt6]
+                t1 &= 1
                 if t1 == 0 then
                     a0 := s_line
                     addr.near @a1, m_sig_too_many
@@ -2948,6 +2968,32 @@ parse_hydro_line:
                 mem64[r0 + defs.AstNode.ptr] = t0
                 t0 = mem64[stack + frame.fn_len]
                 mem64[r0 + defs.AstNode.len] = t0
+            end
+
+            // If overriding a re-exported facade function, update its signature in-place
+            s_tmp = mem64[stack + frame.ov_sym]
+            if s_tmp ~= 0 then
+                a0 := s_tmp
+                invoke sema.sym_ptr
+                t0 = mem64[stack + frame.ret1]
+                mem32[r0 + defs.Sym.type_id] = t0:32
+                t0 = mem64[stack + frame.ret2]
+                mem32[r0 + defs.Sym.ret2_type_id] = t0:32
+                t0:32 = mem32[r0 + defs.Sym.flags]
+                movi @t1, defs.SFLG_WIDE_CLOBBERS | defs.SFLG_FP_CLOBBERS | defs.SFLG_CLOBBER_PROVEN
+                t0 &= t1
+                t1 := t0
+                t1 &= defs.SFLG_CLOBBER_PROVEN
+                if t1 == 0 then
+                    t0 |= defs.SFLG_WIDE_CLOBBERS
+                end
+                t0 |= defs.SFLG_EXTERN_ASM
+                mem32[r0 + defs.Sym.flags] = t0:32
+                t0 = mem64[stack + frame.fn_nid]
+                mem32[r0 + defs.Sym.node_id] = t0:32
+                t0 = mem64[stack + frame.pidx]
+                mem64[r0 + defs.Sym.val] = t0
+                goto .ret
             end
 
             // Allocate SYMK_METHOD (if owner_sym != 0) or SYMK_IMPORT_FUNC
@@ -9451,6 +9497,16 @@ collect_hydro_exports:
 						a3:32 = mem32[s_np + defs.AstNode.line]
 						a4 = mem64[state + defs.State.src_path]
 						invoke interop_reexp.record_priv_sym
+						a3:32 = mem32[s_np + defs.AstNode.d]
+						if a3 ~= 0 then
+							a0:32 = mem32[s_np + defs.AstNode.a]
+							invoke parser.node_ptr
+							a1 = mem64[r0 + defs.AstNode.ptr]
+							a2 = mem64[r0 + defs.AstNode.len]
+							a0 := s_mod
+							a3:32 = mem32[s_np + defs.AstNode.d]
+							invoke add_sub_import
+						end
 					end
 				end
 				goto .next
@@ -10444,7 +10500,7 @@ collect_hydro_raw_asm:
 					a1 = mem64[t1 + 8]
 					a2 := s_mod
 					a3 = mem64[t1 + 16]
-					a4 = 0
+					a4 = 3
 					invoke parse_hydro_line
 					goto .hlp
 				.hdone:

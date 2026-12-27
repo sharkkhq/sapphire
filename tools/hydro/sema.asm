@@ -6467,6 +6467,42 @@ check_expr:
                             end
                         end
 
+                        // Coerce imported integer SYMK_CONST on LHS to match RHS integer type
+                        t0 = mem64[stack + frame.lt]
+                        t1 = mem64[stack + frame.rt]
+                        if t0 ~= t1 then
+                            a0 := t0
+                            invoke is_int_type
+                            if r0 ~= 0 then
+                                a0 = mem64[stack + frame.rt]
+                                invoke is_int_type
+                                if r0 ~= 0 then
+                                    a0:32 = mem32[s_np + defs.AstNode.a]
+                                    invoke parser.node_ptr
+                                    t0:32 = mem32[r0 + defs.AstNode.kind]
+                                    if t0 == defs.NK_FIELD then
+                                        a0:32 = mem32[r0 + defs.AstNode.d]
+                                        if a0 ~= 0 then
+                                            invoke sym_ptr
+                                            t0:32 = mem32[r0 + defs.Sym.kind]
+                                            if t0 == defs.SYMK_CONST then
+                                                t0:32 = mem32[r0 + defs.Sym.scope]
+                                                movi @t1, interop.INTEROP_SCOPE_CLOSED
+                                                if t0 == t1 then
+                                                    t1 = mem64[stack + frame.rt]
+                                                    mem64[stack + frame.lt] = t1
+                                                    a0:32 = mem32[s_np + defs.AstNode.a]
+                                                    invoke parser.node_ptr
+                                                    t1 = mem64[stack + frame.rt]
+                                                    mem32[r0 + defs.AstNode.type_id] = t1:32
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+
                         // Check compatibility
                         a0 = mem64[stack + frame.lt]
                         a1 = mem64[stack + frame.rt]
@@ -6742,6 +6778,42 @@ check_expr:
                     end
                 end
 
+                // Coerce imported integer SYMK_CONST on LHS to match RHS integer type
+                s_res = mem64[stack + frame.lt]
+                t1 = mem64[stack + frame.rt]
+                if s_res ~= t1 then
+                    a0 := s_res
+                    invoke is_int_type
+                    if r0 ~= 0 then
+                        a0 = mem64[stack + frame.rt]
+                        invoke is_int_type
+                        if r0 ~= 0 then
+                            a0:32 = mem32[s_np + defs.AstNode.a]
+                            invoke parser.node_ptr
+                            t0:32 = mem32[r0 + defs.AstNode.kind]
+                            if t0 == defs.NK_FIELD then
+                                a0:32 = mem32[r0 + defs.AstNode.d]
+                                if a0 ~= 0 then
+                                    invoke sym_ptr
+                                    t0:32 = mem32[r0 + defs.Sym.kind]
+                                    if t0 == defs.SYMK_CONST then
+                                        t0:32 = mem32[r0 + defs.Sym.scope]
+                                        movi @t1, interop.INTEROP_SCOPE_CLOSED
+                                        if t0 == t1 then
+                                            t1 = mem64[stack + frame.rt]
+                                            mem64[stack + frame.lt] = t1
+                                            a0:32 = mem32[s_np + defs.AstNode.a]
+                                            invoke parser.node_ptr
+                                            t1 = mem64[stack + frame.rt]
+                                            mem32[r0 + defs.AstNode.type_id] = t1:32
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+
                 s_res = mem64[stack + frame.lt]
                 t1 = mem64[stack + frame.rt]
                 if s_res == defs.TY_ID_ERROR then
@@ -6980,6 +7052,35 @@ check_expr:
                             t1 = mem64[r0 + defs.Sym.val]
                             mem64[s_np + defs.AstNode.val] = t1
                             s_res:32 = mem32[r0 + defs.Sym.type_id]
+                            t1:32 = mem32[r0 + defs.Sym.scope]
+                            if s_hint ~= 0 then
+                                if s_res == defs.TY_ID_UNTYPED_INT then
+                                    a0 := s_hint
+                                    invoke is_int_type
+                                    if r0 ~= 0 then
+                                        s_res := s_hint
+                                    end
+                                elseif s_res == defs.TY_ID_UNTYPED_FLOAT then
+                                    a0 := s_hint
+                                    invoke is_float_type
+                                    if r0 ~= 0 then
+                                        s_res := s_hint
+                                    end
+                                else
+                                    movi @a0, interop.INTEROP_SCOPE_CLOSED
+                                    if t1 == a0 then
+                                        a0 := s_res
+                                        invoke is_int_type
+                                        if r0 ~= 0 then
+                                            a0 := s_hint
+                                            invoke is_int_type
+                                            if r0 ~= 0 then
+                                                s_res := s_hint
+                                            end
+                                        end
+                                    end
+                                end
+                            end
                             goto .store
                         elseif t0 == defs.SYMK_IMPORT_FUNC then
                             goto .mod_fn_val
