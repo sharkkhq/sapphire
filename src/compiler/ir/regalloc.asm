@@ -16,6 +16,11 @@ contract _touch
 	clobbers abi.arg0, abi.arg1, abi.t0, abi.t1, flags
 	stack_net 0
 end
+contract _touch_live
+	inputs abi.arg0, abi.arg1, abi.arg2
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
 contract _summarize
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	clobbers abi.volatile_gp, flags
@@ -218,6 +223,38 @@ _touch:
 		t1 = sext32(t1)
 		if index >s t1 then
 			mem32[fn + ir_builder.IrVal.last_use] = index:32
+		end
+		ret
+	end
+
+align 4
+// Include a block boundary in the intervals of just the values live there.
+_touch_live:
+	do
+		let fn @ abi.s0, bitmap @ abi.s1, position @ abi.s2, base @ abi.s3, bits_left @ abi.s4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, tmp @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			fn = a0
+			bitmap = a1
+			position = a2
+			base = 0
+			tmp:32 = mem32[fn + ir_builder.IrFunc.val_len]
+			while base <u tmp do
+				bits_left = mem64[bitmap]
+				while bits_left ~= 0 do
+					a1 = ctz64(bits_left)
+					a1 += base
+					a0 = fn
+					a2 = position
+					invoke _touch
+					tmp = bits_left
+					tmp -= 1
+					bits_left &= tmp
+				end
+				bitmap += 8
+				base += 64
+				tmp:32 = mem32[fn + ir_builder.IrFunc.val_len]
+			end
 		end
 		ret
 	end
@@ -1244,6 +1281,21 @@ allocate_func:
 				t1:32 = mem32[ptr + ir_builder.IrBlock.inst_count]
 				t0 += t1
 				mem64[stack + frame.inst] = t0
+				// Empty joins propagate liveness but have no instruction position.
+				// Live-out extends past the final write, even on a back-edge.
+				if t1 ~= 0 then
+					a0 = fn
+					a1 = mem64[stack + frame.live]
+					t0 = mem64[stack + frame.mask]
+					t0 *= index
+					a1 += t0
+					a2:32 = mem32[ptr + ir_builder.IrBlock.first_inst]
+					invoke _touch_live
+					a0 = fn
+					a1 = mem64[stack + frame.tail]
+					a2 = mem64[stack + frame.inst]
+					invoke _touch_live
+				end
 				while index == index do
 					t0 = mem64[stack + frame.inst]
 					t1:32 = mem32[ptr + ir_builder.IrBlock.first_inst]
