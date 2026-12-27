@@ -1,0 +1,1561 @@
+// std/gpu/shader_ir.hydro — Layer 1: Backend-Agnostic Portable GPU Compute Shader IR
+// Dependencies: none (strictly freestanding, 0 bytes emitted on import, zero vendor/OS assumptions).
+//
+// Write compute shaders ONCE against virtual 32-bit scalar registers v0..v15, abstract storage
+// buffers buf0..buf3, scalar uniforms u0..u7, and portable system IDs (LOCAL_ID, WG_ID, GLOBAL_ID).
+// Lower the resulting ShaderIr stream through any GPU ISA backend (e.g. std/gpu/adreno/ir3.asm,
+// AMD RDNA2/3, Intel Xe, NVIDIA SASS, Apple MSL, DXIL, or SPIR-V backends).
+
+module_version 1, 0, 0
+
+// ---- Portable Virtual Registers (v0..v127; Adreno ir3 caps at 32) ----
+export const VREG_MAX: u32 = 128
+export const BUF_MAX: u32 = 4
+export const UNIF_MAX: u32 = 64
+export const TEX_MAX: u32 = 16
+export const SH_CF_MAX_DEPTH: u32 = 32
+
+// ---- Portable Shader Stages (packed into ShaderIr.num_bufs bits[15:8]) ----
+export const SH_STAGE_COMPUTE: u32 = 0
+export const SH_STAGE_VERTEX: u32 = 1
+export const SH_STAGE_FRAGMENT: u32 = 2
+export const SH_STAGE_COUNT: u32 = 3
+
+// ---- Portable Compare Types & Predicates (for SH_OP_IF / SH_OP_WHILE_COND) ----
+export const SH_CMP_LT: u32 = 0
+export const SH_CMP_LE: u32 = 1
+export const SH_CMP_GT: u32 = 2
+export const SH_CMP_GE: u32 = 3
+export const SH_CMP_EQ: u32 = 4
+export const SH_CMP_NE: u32 = 5
+export const SH_CMP_COUNT: u32 = 6
+
+export const SH_CMPTYPE_U32: u32 = 0
+export const SH_CMPTYPE_F32: u32 = 1
+export const SH_CMPTYPE_S32: u32 = 2
+export const SH_CMPTYPE_COUNT: u32 = 3
+
+// ---- Portable System Input IDs (for SH_OP_MOV_SYS) ----
+export const SH_SYS_LOCAL_ID_X: u32 = 0
+export const SH_SYS_LOCAL_ID_Y: u32 = 1
+export const SH_SYS_LOCAL_ID_Z: u32 = 2
+export const SH_SYS_WG_ID_X: u32 = 3
+export const SH_SYS_WG_ID_Y: u32 = 4
+export const SH_SYS_WG_ID_Z: u32 = 5
+export const SH_SYS_GLOBAL_ID_X: u32 = 6
+export const SH_SYS_GLOBAL_ID_Y: u32 = 7
+export const SH_SYS_GLOBAL_ID_Z: u32 = 8
+export const SH_SYS_COMPUTE_COUNT: u32 = 9
+// Track 4: Vertex shader attribute inputs (r0.xyzw = in_pos, r1.xyzw = in_col)
+export const SH_SYS_IN_POS_X: u32 = 9
+export const SH_SYS_IN_POS_Y: u32 = 10
+export const SH_SYS_IN_POS_Z: u32 = 11
+export const SH_SYS_IN_POS_W: u32 = 12
+export const SH_SYS_IN_COL_X: u32 = 13
+export const SH_SYS_IN_COL_Y: u32 = 14
+export const SH_SYS_IN_COL_Z: u32 = 15
+export const SH_SYS_IN_COL_W: u32 = 16
+// Track 5: 3rd vertex attribute (r2.xyzw = in_uv / custom vec4)
+export const SH_SYS_IN_UV_X: u32 = 17
+export const SH_SYS_IN_UV_Y: u32 = 18
+export const SH_SYS_IN_UV_Z: u32 = 19
+export const SH_SYS_IN_UV_W: u32 = 20
+// GPU-driven instanced/indirect rendering: hardware VS instance_id (v3 on RDNA2/3)
+export const SH_SYS_INSTANCE_ID: u32 = 21
+// Fragment shader primitive ID (BuiltIn PrimitiveId in SPIR-V, flat attr3.x on RDNA2/3, r0.z on Adreno A7xx)
+export const SH_SYS_PRIM_ID: u32 = 22
+export const SH_SYS_COUNT: u32 = 23
+
+// ---- Fragment Multi-MRT Output Formats (for SH_OP_FS_OUT) ----
+export const SH_MRT_MAX: u32 = 4
+export const SH_MRT_MAX_EXT: u32 = 8
+export const SH_MRT_FMT_RGBA_F16: u32 = 0 // default: 4-comp packed FP16/RGBA8 (v[m*4..m*4+3])
+export const SH_MRT_FMT_R32U: u32 = 1 // raw 1-comp u32 integer target (v[m*4], no f16 pack)
+export const SH_MRT_FMT_RGBA32F: u32 = 2 // raw 4-comp f32 target (v[m*4..m*4+3], no f16 pack)
+export const SH_MRT_FMT_COUNT: u32 = 3
+
+// ---- Portable Compute IR Opcodes ----
+export const SH_OP_END: u32 = 0
+export const SH_OP_MOV_IMM: u32 = 1
+export const SH_OP_MOV_UNIFORM: u32 = 2
+export const SH_OP_MOV_SYS: u32 = 3
+export const SH_OP_ADD_U32: u32 = 4
+export const SH_OP_SUB_U32: u32 = 5
+export const SH_OP_MUL_U32: u32 = 6
+export const SH_OP_AND_U32: u32 = 7
+export const SH_OP_OR_U32: u32 = 8
+export const SH_OP_XOR_U32: u32 = 9
+export const SH_OP_SHL_U32_IMM: u32 = 10
+export const SH_OP_SHR_U32_IMM: u32 = 11
+export const SH_OP_ADD_U32_IMM: u32 = 12
+export const SH_OP_AND_U32_IMM: u32 = 13
+export const SH_OP_OR_U32_IMM: u32 = 14
+export const SH_OP_STORE_U32: u32 = 15
+export const SH_OP_LOAD_U32: u32 = 16
+export const SH_OP_MOV_REG: u32 = 17
+// Phase 3: IEEE-754 f32 ALU, SFU, conversions, and structured control flow
+export const SH_OP_FADD: u32 = 18
+export const SH_OP_FSUB: u32 = 19
+export const SH_OP_FMUL: u32 = 20
+export const SH_OP_FMIN: u32 = 21
+export const SH_OP_FMAX: u32 = 22
+export const SH_OP_FMA: u32 = 23
+export const SH_OP_FNEG: u32 = 24
+export const SH_OP_FABS: u32 = 25
+export const SH_OP_FRCP: u32 = 26
+export const SH_OP_FRSQ: u32 = 27
+export const SH_OP_FSQRT: u32 = 28
+export const SH_OP_FFLOOR: u32 = 29
+export const SH_OP_U32_TO_F32: u32 = 30
+export const SH_OP_F32_TO_U32: u32 = 31
+export const SH_OP_S32_TO_F32: u32 = 32
+export const SH_OP_F32_TO_S32: u32 = 33
+export const SH_OP_IF: u32 = 34
+export const SH_OP_ELSE: u32 = 35
+export const SH_OP_ENDIF: u32 = 36
+export const SH_OP_WHILE_BEGIN: u32 = 37
+export const SH_OP_WHILE_COND: u32 = 38
+export const SH_OP_WHILE_END: u32 = 39
+// Track 3: Workgroup shared memory (LDS), execution/memory barrier, and global u32 atomics
+export const SH_OP_LOAD_SHARED_U32: u32 = 40
+export const SH_OP_STORE_SHARED_U32: u32 = 41
+export const SH_OP_BARRIER: u32 = 42
+export const SH_OP_ATOMIC_ADD_U32: u32 = 43
+export const SH_OP_SHARED_BYTES: u32 = 44
+// Track 4: Fragment shader perspective barycentric interpolation
+export const SH_OP_BARY_F: u32 = 45
+// Track 5: 2D hardware texture sampling (writes RGBA f32 into dst..dst+3; dst <= 28)
+export const SH_OP_SAMPLE_TEX2D: u32 = 46
+// Hardware SFU transcendentals & fractional part
+export const SH_OP_FSIN: u32 = 47
+export const SH_OP_FCOS: u32 = 48
+export const SH_OP_FEXP2: u32 = 49
+export const SH_OP_FLOG2: u32 = 50
+export const SH_OP_FFRACT: u32 = 51
+export const SH_OP_SELECT: u32 = 52
+export const SH_OP_F16_LO_TO_F32: u32 = 53
+export const SH_OP_F16_HI_TO_F32: u32 = 54
+export const SH_OP_PACK_F16: u32 = 55
+export const SH_OP_DDX: u32 = 56
+export const SH_OP_DDY: u32 = 57
+export const SH_OP_CMP: u32 = 58
+// Immediate-operand f32 ALU
+export const SH_OP_FADD_IMM: u32 = 59
+export const SH_OP_FSUB_IMM: u32 = 60
+export const SH_OP_FMUL_IMM: u32 = 61
+export const SH_OP_FMIN_IMM: u32 = 62
+export const SH_OP_FMAX_IMM: u32 = 63
+export const SH_OP_FRSUB_IMM: u32 = 64
+export const SH_OP_FMAMK: u32 = 65
+export const SH_OP_FMAAK: u32 = 66
+export const SH_OP_FNMA: u32 = 67
+export const SH_OP_FSIN_TURN: u32 = 68
+export const SH_OP_FCOS_TURN: u32 = 69
+// Deferred / visibility-buffer / path-tracer extensions (#13)
+export const SH_OP_FS_OUT: u32 = 70
+export const SH_OP_ATOMIC_ADD_F32: u32 = 71
+export const SH_OP_ATOMIC_CAS_U32: u32 = 72
+export const SH_OP_VS_EXPORT_PRIM_ID: u32 = 73
+// Compositor & pixel-packing IR opcodes (74..82)
+export const SH_OP_BFE_U32: u32 = 74
+export const SH_OP_UNPACK_UNORM4X8_F32: u32 = 75
+export const SH_OP_PACK_UNORM4X8_F32: u32 = 76
+export const SH_OP_FSAT: u32 = 77
+export const SH_OP_SHR_S32_IMM: u32 = 78
+export const SH_OP_MIN_U32: u32 = 79
+export const SH_OP_MAX_U32: u32 = 80
+export const SH_OP_MIN_S32: u32 = 81
+export const SH_OP_MAX_S32: u32 = 82
+// Bindless, push-constant, and buffer-device-address (BDA) opcodes (ShaderIr2)
+export const SH_OP_LOAD_PC_U32: u32 = 83
+export const SH_OP_LOAD_BINDLESS_U32: u32 = 84
+export const SH_OP_STORE_BINDLESS_U32: u32 = 85
+export const SH_OP_ATOMIC_BINDLESS_U32: u32 = 86
+export const SH_OP_ATOMIC_CAS_BINDLESS: u32 = 87
+export const SH_OP_SAMPLE_BINDLESS_2D: u32 = 88
+export const SH_OP_LOAD_BDA_U32: u32 = 89
+export const SH_OP_STORE_BDA_U32: u32 = 90
+export const SH_OP_DISCARD: u32 = 91
+// Four corresponding byte products plus the accumulator vreg in imm32, modulo 2^32.
+export const SH_OP_DOT4_I8: u32 = 92
+export const SH_OP_DOT4_U8: u32 = 93
+// Compute-only wave32 collectives, evaluated over the active lanes at this instruction.
+export const SH_OP_SUBGROUP_BALLOT: u32 = 94
+export const SH_OP_SUBGROUP_BROADCAST_FIRST: u32 = 95
+export const SH_OP_SUBGROUP_SHUFFLE: u32 = 96
+export const SH_OP_SUBGROUP_COUNT: u32 = 97
+export const SH_OP_SUBGROUP_EXCLUSIVE_COUNT: u32 = 98
+export const SH_OP_SUBGROUP_ADD: u32 = 99
+export const SH_OP_SUBGROUP_INCLUSIVE_ADD: u32 = 100
+export const SH_OP_SUBGROUP_EXCLUSIVE_ADD: u32 = 101
+export const SH_OP_SUBGROUP_FADD: u32 = 102
+export const SH_OP_SUBGROUP_INCLUSIVE_FADD: u32 = 103
+export const SH_OP_SUBGROUP_EXCLUSIVE_FADD: u32 = 104
+export const SH_OP_SUBGROUP_UMIN: u32 = 105
+export const SH_OP_SUBGROUP_INCLUSIVE_UMIN: u32 = 106
+export const SH_OP_SUBGROUP_EXCLUSIVE_UMIN: u32 = 107
+export const SH_OP_SUBGROUP_UMAX: u32 = 108
+export const SH_OP_SUBGROUP_INCLUSIVE_UMAX: u32 = 109
+export const SH_OP_SUBGROUP_EXCLUSIVE_UMAX: u32 = 110
+export const SH_OP_SUBGROUP_SMIN: u32 = 111
+export const SH_OP_SUBGROUP_INCLUSIVE_SMIN: u32 = 112
+export const SH_OP_SUBGROUP_EXCLUSIVE_SMIN: u32 = 113
+export const SH_OP_SUBGROUP_SMAX: u32 = 114
+export const SH_OP_SUBGROUP_INCLUSIVE_SMAX: u32 = 115
+export const SH_OP_SUBGROUP_EXCLUSIVE_SMAX: u32 = 116
+export const SH_OP_SUBGROUP_FMIN: u32 = 117
+export const SH_OP_SUBGROUP_INCLUSIVE_FMIN: u32 = 118
+export const SH_OP_SUBGROUP_EXCLUSIVE_FMIN: u32 = 119
+export const SH_OP_SUBGROUP_FMAX: u32 = 120
+export const SH_OP_SUBGROUP_INCLUSIVE_FMAX: u32 = 121
+export const SH_OP_SUBGROUP_EXCLUSIVE_FMAX: u32 = 122
+// Hardware texture gathers & explicit LOD-zero sampling
+export const SH_OP_GATHER_TEX2D: u32 = 123
+export const SH_OP_GATHER_TEX2D_LZ: u32 = 124
+export const SH_OP_SAMPLE_TEX2D_LZ: u32 = 125
+// Comparison tuples: src0=u, src1=v, imm32=texture | (reference_vreg << 8).
+export const SH_OP_SAMPLE_C_TEX2D: u32 = 126
+export const SH_OP_SAMPLE_C_TEX2D_LZ: u32 = 127
+export const SH_OP_GATHER_C_TEX2D: u32 = 128
+export const SH_OP_GATHER_C_TEX2D_LZ: u32 = 129
+export const SH_OP_GATHER_BINDLESS_2D: u32 = 130
+export const SH_OP_SAMPLE_C_BINDLESS_2D: u32 = 131
+export const SH_OP_GATHER_C_BINDLESS_2D: u32 = 132
+export const SH_OP_IMAGE2D_LOAD: u32 = 133
+export const SH_OP_IMAGE2D_STORE: u32 = 134
+export const SH_OP_IMAGE2D_ATOMIC_ADD: u32 = 135
+export const SH_OP_COUNT: u32 = 136
+
+export const SH_VREG_NONE: u32 = 0xFFFFFFFF
+export const SH_REG_SPILL_BIT: u32 = 0x80000000
+export const SHIR_V2_MAGIC: u32 = 0x32524953 // "SIR2"
+export const SHIR_FLG_BINDLESS: u32 = 1
+export const SHIR_FLG_SPILL_OK: u32 = 2
+export const SH_FLG_NONUNIFORM: u32 = 1
+
+export const SH_MAX_SHARED_BYTES: u32 = 32768
+
+// ---- Fixed 8-Byte Portable IR Instruction ----
+export struct ShaderIrOp
+	op: u8
+	dst: u8
+	src0: u8
+	src1: u8
+	imm32: u32
+end
+
+// ---- Caller-Owned Portable Compute Shader IR Builder (40 bytes) ----
+export struct ShaderIr
+	ops: u64 // pointer to ShaderIrOp[]
+	count: u64 // number of emitted ops
+	cap: u64 // buffer capacity in ops
+	local_x: u32 // workgroup local size X
+	local_y: u32 // workgroup local size Y
+	local_z: u32 // workgroup local size Z
+	num_bufs: u32 // bits[7:0]=num_bufs (0..BUF_MAX), bits[15:8]=stage (0=CS,1=VS,2=FS)
+end
+
+// ---- Portable Shader IR Initialization Descriptor (32 bytes) ----
+export struct ShaderIrDesc
+	ops_buf: u64
+	cap: u32
+	local_x: u32
+	local_y: u32
+	local_z: u32
+	num_bufs: u32
+	_pad: u32
+end
+
+// ---- Portable Lowered Shader Artifact Metadata (32 bytes) ----
+export struct ShaderArtifact
+	code_bytes: u64 // emitted machine-code byte length (target-aligned)
+	instr_units: u32 // target instruction size units (e.g. Adreno instrlen)
+	full_regs: u32 // target per-fiber 32-bit register footprint
+	const_vec4s: u32 // required constant vec4 count
+	buf_cbase: u32 // scalar const slot for buf0 VA lo/hi
+	user_cbase: u32 // scalar const slot for user uniform 0
+	flags: u32 // low 7 bits: target hardware branchstack (0..64)
+end
+
+// ---- Unbounded ShaderIr v2 Instruction (20 bytes) ----
+export struct ShaderIrOp2
+	op: u16
+	flags: u16
+	dst: u32
+	src0: u32
+	src1: u32
+	imm32: u32
+end
+
+// ---- Unbounded ShaderIr v2 Builder (96 bytes, 8-byte aligned) ----
+export struct ShaderIr2
+	magic: u32
+	stage: u16
+	flags: u16
+	ops: u64
+	count: u64
+	cap: u64
+	local_x: u32
+	local_y: u32
+	local_z: u32
+	max_vreg: u32
+	num_bufs: u32
+	num_unifs: u32
+	num_texs: u32
+	num_mrts: u32
+	mrt_fmts: u64
+	cf_max_depth: u32
+	shared_bytes: u32
+	push_const_bytes: u32
+	spill_bytes: u32
+	cf_cur_depth: u32
+	_pad: u32
+end
+
+// ---- Caller-Owned Backend Lowering Descriptor (48 bytes, 0 hidden allocation) ----
+export struct ShaderLowerDesc
+	ir_ptr: u64
+	out_buf: u64
+	out_cap: u64
+	scratch: u64
+	scratch_bytes: u64
+	artifact: u64
+end
+
+// ---- Companion Provenance & Register-Allocation Metadata ----
+export const SHPROV_NONE: u32 = 0xFFFFFFFF
+export const SHPROV_FLG_GENERATED: u32 = 1
+export const SHPROV_FLG_MERGED: u32 = 2
+export const SHPROV_FLG_DUPLICATED: u32 = 4
+export const SHPROV_FLG_CONTROL_FLOW: u32 = 8
+export const SHPROV_FLG_HAZARD_SYNC: u32 = 16
+export const SHPROV_FLG_PADDING: u32 = 32
+
+export const SHREG_CLS_VGPR: u32 = 0
+export const SHREG_CLS_SGPR: u32 = 1
+export const SHREG_CLS_IR3_FULL: u32 = 2
+export const SHREG_CLS_IR3_CONST: u32 = 3
+export const SHREG_CLS_SPV_VAR: u32 = 4
+
+export const SHREG_FLG_LIVE_RANGE: u32 = 1
+export const SHREG_FLG_SCRATCH: u32 = 2
+export const SHREG_FLG_UNIFORM: u32 = 4
+export const SHREG_FLG_CF_SAVE: u32 = 8
+export const SHREG_VREG_NONE: u32 = 0xFFFF
+
+export struct ShaderProvRec
+	byte_off: u32
+	byte_len: u32
+	ir_op_idx: u32
+	flags: u32
+end
+
+export struct ShaderRegRec
+	start_off: u32
+	end_off: u32
+	vreg: u16
+	hw_class: u8
+	flags: u8
+	hw_reg: u32
+end
+
+export struct ShaderProvSink
+	recs: u64
+	rec_cnt: u64
+	rec_cap: u64
+	regs: u64
+	reg_cnt: u64
+	reg_cap: u64
+end
+
+// ============================================================================
+// Region packed_math (emitted separately via emit_once shir.packed_math)
+// ============================================================================
+region packed_math, align=4
+
+export function eval_dot4(op: u32, left: u32, right: u32, sum: u32): u32
+	local l = left
+	local r = right
+	local acc = sum
+	while l ~= 0 do
+		if op == SH_OP_DOT4_I8 then
+			local x = ((l as u8) as i8) as i32
+			local y = ((r as u8) as i8) as i32
+			acc = acc + ((x * y) as u32)
+		else
+			local x = l & 0xFF
+			local y = r & 0xFF
+			acc = acc + (x * y)
+		end
+		l = l >> 8
+		r = r >> 8
+	end
+	return acc
+end
+
+end
+
+// ============================================================================
+// Region text (main portable implementation)
+// ============================================================================
+region text, align=4
+
+// ---- v1 Builder API ----
+
+export function init(ir: *ShaderIr, ops_buf: *ShaderIrOp, cap: u32, local_x: u32, local_y: u32, local_z: u32): bool
+	if (ir as u64) == 0 then
+		return false
+	end
+	if local_x == 0 or local_y == 0 or local_z == 0 then
+		return false
+	end
+	ir.ops = ops_buf as u64
+	ir.cap = cap as u64
+	ir.count = 0
+	ir.local_x = local_x
+	ir.local_y = local_y
+	ir.local_z = local_z
+	ir.num_bufs = 0
+	return true
+end
+
+export function init_desc(ir: *ShaderIr, desc: *const ShaderIrDesc): bool
+	if (ir as u64) == 0 or (desc as u64) == 0 then
+		return false
+	end
+	if desc.local_x == 0 or desc.local_y == 0 or desc.local_z == 0 then
+		return false
+	end
+	if desc.num_bufs > BUF_MAX then
+		return false
+	end
+	ir.ops = desc.ops_buf
+	ir.count = 0
+	ir.cap = desc.cap as u64
+	ir.local_x = desc.local_x
+	ir.local_y = desc.local_y
+	ir.local_z = desc.local_z
+	ir.num_bufs = desc.num_bufs
+	return true
+end
+
+export function set_num_bufs(ir: *ShaderIr, num_bufs: u32): bool
+	if (ir as u64) == 0 then
+		return false
+	end
+	if num_bufs > BUF_MAX then
+		return false
+	end
+	ir.num_bufs = (ir.num_bufs & 0xFF00) | num_bufs
+	return true
+end
+
+export function emit_op(ir: *ShaderIr, op: u32, dst: u32, src0: u32, src1: u32, imm32: u32): bool
+	if op >= SH_OP_COUNT then
+		return false
+	end
+	if (ir as u64) == 0 then
+		return false
+	end
+	if op >= SH_OP_SUBGROUP_BALLOT and op <= SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+		local stage = (ir.num_bufs >> 8) & 0xFF
+		if stage ~= SH_STAGE_COMPUTE then
+			return false
+		end
+		if dst >= VREG_MAX or src0 >= VREG_MAX then
+			return false
+		end
+		if op == SH_OP_SUBGROUP_SHUFFLE and src1 >= VREG_MAX then
+			return false
+		end
+	end
+	if op == SH_OP_PACK_UNORM4X8_F32 then
+		if dst >= VREG_MAX or src0 >= VREG_MAX - 3 then
+			return false
+		end
+	elseif op == SH_OP_SAMPLE_TEX2D then
+		if dst >= VREG_MAX - 3 then
+			return false
+		end
+	elseif (op >= SH_OP_GATHER_TEX2D and op <= SH_OP_GATHER_C_TEX2D_LZ) or op == SH_OP_IMAGE2D_LOAD or op == SH_OP_IMAGE2D_STORE then
+		if dst >= VREG_MAX - 3 or src0 >= VREG_MAX or src1 >= VREG_MAX then
+			return false
+		end
+		local lim: u32 = TEX_MAX * 4
+		if op == SH_OP_IMAGE2D_LOAD or op == SH_OP_IMAGE2D_STORE or op == SH_OP_SAMPLE_TEX2D_LZ then
+			lim = TEX_MAX
+		elseif op >= SH_OP_SAMPLE_C_TEX2D then
+			if (imm32 & 255) >= TEX_MAX then
+				return false
+			end
+			lim = VREG_MAX << 8
+		end
+		if imm32 >= lim then
+			return false
+		end
+	elseif op == SH_OP_IMAGE2D_ATOMIC_ADD then
+		if dst >= VREG_MAX or src0 >= VREG_MAX or src1 >= VREG_MAX then
+			return false
+		end
+		if (imm32 & 255) >= TEX_MAX or imm32 >= (VREG_MAX << 8) then
+			return false
+		end
+	end
+	local cnt = ir.count
+	if cnt >= ir.cap then
+		return false
+	end
+	ir.count = cnt + 1
+	local ops = ir.ops as *ShaderIrOp
+	ops[cnt].op = op as u8
+	ops[cnt].dst = dst as u8
+	ops[cnt].src0 = src0 as u8
+	ops[cnt].src1 = src1 as u8
+	ops[cnt].imm32 = imm32
+	return true
+end
+
+export function mov_imm(ir: *ShaderIr, dst_vreg: u32, imm32: u32): bool
+	if dst_vreg >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, SH_OP_MOV_IMM, dst_vreg, 0, 0, imm32)
+end
+
+export function mov_reg(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	if dst_vreg >= VREG_MAX or src_vreg >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, SH_OP_MOV_REG, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_ballot(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_BALLOT, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_count(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_COUNT, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_add(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_ADD, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_inclusive_add(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_INCLUSIVE_ADD, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_exclusive_add(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_EXCLUSIVE_ADD, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_fadd(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_FADD, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_inclusive_fadd(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_INCLUSIVE_FADD, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_exclusive_fadd(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_EXCLUSIVE_FADD, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_umin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_UMIN, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_inclusive_umin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_INCLUSIVE_UMIN, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_exclusive_umin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_EXCLUSIVE_UMIN, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_umax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_UMAX, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_inclusive_umax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_INCLUSIVE_UMAX, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_exclusive_umax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_EXCLUSIVE_UMAX, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_smin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_SMIN, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_inclusive_smin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_INCLUSIVE_SMIN, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_exclusive_smin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_EXCLUSIVE_SMIN, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_smax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_SMAX, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_inclusive_smax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_INCLUSIVE_SMAX, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_exclusive_smax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_EXCLUSIVE_SMAX, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_fmin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_FMIN, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_inclusive_fmin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_INCLUSIVE_FMIN, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_exclusive_fmin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_EXCLUSIVE_FMIN, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_fmax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_FMAX, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_inclusive_fmax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_INCLUSIVE_FMAX, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_exclusive_fmax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_EXCLUSIVE_FMAX, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_exclusive_count(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_EXCLUSIVE_COUNT, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_broadcast_first(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_BROADCAST_FIRST, dst_vreg, src_vreg, 0, 0)
+end
+
+export function subgroup_shuffle(ir: *ShaderIr, dst_vreg: u32, value_vreg: u32, lane_vreg: u32): bool
+	return emit_op(ir, SH_OP_SUBGROUP_SHUFFLE, dst_vreg, value_vreg, lane_vreg, 0)
+end
+
+export function mov_uniform(ir: *ShaderIr, dst_vreg: u32, uniform_slot: u32): bool
+	if dst_vreg >= VREG_MAX or uniform_slot >= UNIF_MAX then
+		return false
+	end
+	return emit_op(ir, SH_OP_MOV_UNIFORM, dst_vreg, uniform_slot, 0, 0)
+end
+
+export function mov_sys(ir: *ShaderIr, dst_vreg: u32, sys_id: u32): bool
+	if dst_vreg >= VREG_MAX or sys_id >= SH_SYS_COUNT then
+		return false
+	end
+	return emit_op(ir, SH_OP_MOV_SYS, dst_vreg, sys_id, 0, 0)
+end
+
+export function binop(ir: *ShaderIr, op: u32, dst: u32, src0: u32, src1: u32): bool
+	if dst >= VREG_MAX or src0 >= VREG_MAX or src1 >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, op, dst, src0, src1, 0)
+end
+
+export function immop(ir: *ShaderIr, op: u32, dst: u32, src0: u32, imm32: u32): bool
+	if dst >= VREG_MAX or src0 >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, op, dst, src0, 0, imm32)
+end
+
+export function store_u32(ir: *ShaderIr, buf_id: u32, byte_off_vreg: u32, val_vreg: u32): bool
+	if (ir as u64) == 0 then
+		return false
+	end
+	local nb = ir.num_bufs & 0xFF
+	if buf_id >= nb or byte_off_vreg >= VREG_MAX or val_vreg >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, SH_OP_STORE_U32, buf_id, byte_off_vreg, val_vreg, 0)
+end
+
+export function load_u32(ir: *ShaderIr, dst_vreg: u32, buf_id: u32, byte_off_vreg: u32): bool
+	if (ir as u64) == 0 then
+		return false
+	end
+	local nb = ir.num_bufs & 0xFF
+	if buf_id >= nb or dst_vreg >= VREG_MAX or byte_off_vreg >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, SH_OP_LOAD_U32, dst_vreg, buf_id, byte_off_vreg, 0)
+end
+
+export function end_shader(ir: *ShaderIr): bool
+	return emit_op(ir, SH_OP_END, 0, 0, 0, 0)
+end
+
+export function unop(ir: *ShaderIr, op: u32, dst: u32, src0: u32): bool
+	if op < SH_OP_FNEG then
+		return false
+	end
+	if op > SH_OP_F32_TO_S32 and op ~= SH_OP_FSAT then
+		if op < SH_OP_FSIN or op > SH_OP_FFRACT then
+			return false
+		end
+	end
+	if dst >= VREG_MAX or src0 >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, op, dst, src0, 0, 0)
+end
+
+function _ternary(ir: *ShaderIr, op: u32, dst: u32, src0: u32, src1: u32, src2: u32): bool
+	if dst >= VREG_MAX or src0 >= VREG_MAX or src1 >= VREG_MAX or src2 >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, op, dst, src0, src1, src2)
+end
+
+export function fma(ir: *ShaderIr, dst: u32, src0: u32, src1: u32, src2: u32): bool
+	return _ternary(ir, SH_OP_FMA, dst, src0, src1, src2)
+end
+
+export function dot4_i8(ir: *ShaderIr, dst: u32, src0: u32, src1: u32, src2: u32): bool
+	return _ternary(ir, SH_OP_DOT4_I8, dst, src0, src1, src2)
+end
+
+export function dot4_u8(ir: *ShaderIr, dst: u32, src0: u32, src1: u32, src2: u32): bool
+	return _ternary(ir, SH_OP_DOT4_U8, dst, src0, src1, src2)
+end
+
+export function emit_if(ir: *ShaderIr, cmptype: u32, cmp: u32, src0: u32, src1: u32): bool
+	if cmptype >= SH_CMPTYPE_COUNT or cmp >= SH_CMP_COUNT then
+		return false
+	end
+	if src0 >= VREG_MAX or src1 >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, SH_OP_IF, 0, src0, src1, (cmptype << 8) | cmp)
+end
+
+export function emit_else(ir: *ShaderIr): bool
+	return emit_op(ir, SH_OP_ELSE, 0, 0, 0, 0)
+end
+
+export function emit_endif(ir: *ShaderIr): bool
+	return emit_op(ir, SH_OP_ENDIF, 0, 0, 0, 0)
+end
+
+export function while_begin(ir: *ShaderIr): bool
+	return emit_op(ir, SH_OP_WHILE_BEGIN, 0, 0, 0, 0)
+end
+
+export function while_cond(ir: *ShaderIr, cmptype: u32, cmp: u32, src0: u32, src1: u32): bool
+	if cmptype >= SH_CMPTYPE_COUNT or cmp >= SH_CMP_COUNT then
+		return false
+	end
+	if src0 >= VREG_MAX or src1 >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, SH_OP_WHILE_COND, 0, src0, src1, (cmptype << 8) | cmp)
+end
+
+export function while_end(ir: *ShaderIr): bool
+	return emit_op(ir, SH_OP_WHILE_END, 0, 0, 0, 0)
+end
+
+export function bary_f(ir: *ShaderIr, dst_vreg: u32, vpc_slot: u32, is_last: u32): bool
+	if dst_vreg >= VREG_MAX or vpc_slot >= 64 then
+		return false
+	end
+	return emit_op(ir, SH_OP_BARY_F, dst_vreg, vpc_slot, 0, is_last & 1)
+end
+
+export function set_stage(ir: *ShaderIr, stage: u32): bool
+	if (ir as u64) == 0 or stage >= SH_STAGE_COUNT then
+		return false
+	end
+	if stage ~= SH_STAGE_COMPUTE then
+		local ops = ir.ops as *const ShaderIrOp
+		local i: u64 = 0
+		while i < ir.count do
+			local op_v = ops[i].op as u32
+			if op_v >= SH_OP_SUBGROUP_BALLOT and op_v <= SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+				return false
+			end
+			i = i + 1
+		end
+	end
+	ir.num_bufs = (ir.num_bufs & 0xFF) | (stage << 8)
+	return true
+end
+
+export function sample_tex2d(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32): bool
+	if dst_base >= VREG_MAX - 3 or u_vreg >= VREG_MAX or v_vreg >= VREG_MAX or tex_idx >= TEX_MAX then
+		return false
+	end
+	return emit_op(ir, SH_OP_SAMPLE_TEX2D, dst_base, u_vreg, v_vreg, tex_idx)
+end
+
+export function sample_tex2d_lz(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32): bool
+	return emit_op(ir, SH_OP_SAMPLE_TEX2D_LZ, dst_base, u_vreg, v_vreg, tex_idx)
+end
+
+export function gather_tex2d(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32, component: u32): bool
+	if tex_idx >= TEX_MAX or component >= 4 then
+		return false
+	end
+	return emit_op(ir, SH_OP_GATHER_TEX2D, dst_base, u_vreg, v_vreg, (component << 4) | tex_idx)
+end
+
+export function gather_tex2d_lz(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32, component: u32): bool
+	if tex_idx >= TEX_MAX or component >= 4 then
+		return false
+	end
+	return emit_op(ir, SH_OP_GATHER_TEX2D_LZ, dst_base, u_vreg, v_vreg, (component << 4) | tex_idx)
+end
+
+export function image2d_load(ir: *ShaderIr, dst_base: u32, x_vreg: u32, y_vreg: u32, tex_idx: u32): bool
+	return emit_op(ir, SH_OP_IMAGE2D_LOAD, dst_base, x_vreg, y_vreg, tex_idx)
+end
+
+export function image2d_store(ir: *ShaderIr, val_base: u32, x_vreg: u32, y_vreg: u32, tex_idx: u32): bool
+	return emit_op(ir, SH_OP_IMAGE2D_STORE, val_base, x_vreg, y_vreg, tex_idx)
+end
+
+export function image2d_atomic_add(ir: *ShaderIr, dst_vreg: u32, x_vreg: u32, y_vreg: u32, tex_idx: u32, val_vreg: u32): bool
+	if tex_idx >= TEX_MAX or val_vreg >= VREG_MAX then
+		return false
+	end
+	return emit_op(ir, SH_OP_IMAGE2D_ATOMIC_ADD, dst_vreg, x_vreg, y_vreg, (val_vreg << 8) | tex_idx)
+end
+
+export function fs_out(ir: *ShaderIr, mrt_idx: u32, fmt: u32): bool
+	if mrt_idx >= SH_MRT_MAX_EXT or fmt >= SH_MRT_FMT_COUNT then
+		return false
+	end
+	return emit_op(ir, SH_OP_FS_OUT, mrt_idx, fmt, 0, 0)
+end
+
+export function atomic_add_f32(ir: *ShaderIr, dst_vreg: u32, buf_id: u32, off_vreg: u32, val_vreg: u32): bool
+	if (ir as u64) == 0 then
+		return false
+	end
+	if dst_vreg >= VREG_MAX or off_vreg >= VREG_MAX or val_vreg >= VREG_MAX then
+		return false
+	end
+	local nb = ir.num_bufs & 0xFF
+	if buf_id >= nb then
+		return false
+	end
+	return emit_op(ir, SH_OP_ATOMIC_ADD_F32, dst_vreg, off_vreg, val_vreg, buf_id)
+end
+
+export function atomic_cas_u32(ir: *ShaderIr, dst_vreg: u32, buf_id: u32, off_vreg: u32, expected_vreg: u32, desired_vreg: u32): bool
+	if (ir as u64) == 0 then
+		return false
+	end
+	if dst_vreg >= VREG_MAX or off_vreg >= VREG_MAX or expected_vreg >= VREG_MAX or desired_vreg >= VREG_MAX then
+		return false
+	end
+	local nb = ir.num_bufs & 0xFF
+	if buf_id >= nb then
+		return false
+	end
+	return emit_op(ir, SH_OP_ATOMIC_CAS_U32, dst_vreg, off_vreg, expected_vreg, desired_vreg | (buf_id << 8))
+end
+
+export function vs_export_prim_id(ir: *ShaderIr): bool
+	return emit_op(ir, SH_OP_VS_EXPORT_PRIM_ID, 0, 0, 0, 0)
+end
+
+// ---- Provenance Sink Helpers ----
+
+export function prov_push(sink: *ShaderProvSink, byte_off: u32, byte_len: u32, ir_op_idx: u32, flags: u32)
+	if (sink as u64) == 0 or sink.recs == 0 then
+		return
+	end
+	local cnt = sink.rec_cnt
+	if cnt >= sink.rec_cap then
+		return
+	end
+	local recs = sink.recs as *ShaderProvRec
+	recs[cnt].byte_off = byte_off
+	recs[cnt].byte_len = byte_len
+	recs[cnt].ir_op_idx = ir_op_idx
+	recs[cnt].flags = flags
+	sink.rec_cnt = cnt + 1
+end
+
+export function reg_push(sink: *ShaderProvSink, start_off: u32, end_off: u32, packed: u32, hw_reg: u32)
+	if (sink as u64) == 0 or sink.regs == 0 then
+		return
+	end
+	local cnt = sink.reg_cnt
+	if cnt >= sink.reg_cap then
+		return
+	end
+	local regs = sink.regs as *ShaderRegRec
+	regs[cnt].start_off = start_off
+	regs[cnt].end_off = end_off
+	regs[cnt].vreg = (packed & 0xFFFF) as u16
+	regs[cnt].hw_class = ((packed >> 16) & 0xFF) as u8
+	regs[cnt].flags = ((packed >> 24) & 0xFF) as u8
+	regs[cnt].hw_reg = hw_reg
+	sink.reg_cnt = cnt + 1
+end
+
+// ============================================================================
+// ShaderIr v2 Implementation (all 6 ABIs, <= 4 args, pin-safe, freestanding)
+// ============================================================================
+
+function _op_has_dst(op_v: u32): bool
+	if op_v == SH_OP_END or op_v == SH_OP_STORE_U32 then
+		return false
+	end
+	if op_v >= SH_OP_IF and op_v <= SH_OP_WHILE_END then
+		return false
+	end
+	if op_v == SH_OP_STORE_SHARED_U32 or op_v == SH_OP_BARRIER or op_v == SH_OP_SHARED_BYTES or op_v == SH_OP_FS_OUT or op_v == SH_OP_VS_EXPORT_PRIM_ID then
+		return false
+	end
+	return true
+end
+
+function _op_has_src0(op_v: u32): bool
+	if op_v <= SH_OP_MOV_SYS or op_v == SH_OP_LOAD_U32 then
+		return false
+	end
+	if op_v == SH_OP_ELSE or op_v == SH_OP_ENDIF or op_v == SH_OP_WHILE_BEGIN or op_v == SH_OP_WHILE_END then
+		return false
+	end
+	if op_v == SH_OP_BARRIER or op_v == SH_OP_SHARED_BYTES or op_v == SH_OP_BARY_F or op_v == SH_OP_FS_OUT or op_v == SH_OP_VS_EXPORT_PRIM_ID then
+		return false
+	end
+	return true
+end
+
+function _op_has_src1(op_v: u32): bool
+	if op_v == SH_OP_DOT4_I8 or op_v == SH_OP_DOT4_U8 or op_v == SH_OP_SUBGROUP_SHUFFLE then
+		return true
+	end
+	if op_v >= SH_OP_GATHER_BINDLESS_2D and op_v <= SH_OP_IMAGE2D_ATOMIC_ADD then
+		return true
+	end
+	if op_v >= SH_OP_ADD_U32 and op_v <= SH_OP_XOR_U32 then
+		return true
+	end
+	if op_v == SH_OP_STORE_U32 or op_v == SH_OP_LOAD_U32 then
+		return true
+	end
+	if op_v >= SH_OP_FADD and op_v <= SH_OP_FMA then
+		return true
+	end
+	if op_v == SH_OP_IF or op_v == SH_OP_WHILE_COND or op_v == SH_OP_STORE_SHARED_U32 or op_v == SH_OP_ATOMIC_ADD_U32 or op_v == SH_OP_SAMPLE_TEX2D or op_v == SH_OP_SELECT or op_v == SH_OP_PACK_F16 or op_v == SH_OP_CMP then
+		return true
+	end
+	if op_v >= SH_OP_FMAMK and op_v <= SH_OP_FNMA then
+		return true
+	end
+	if op_v == SH_OP_ATOMIC_ADD_F32 or op_v == SH_OP_ATOMIC_CAS_U32 then
+		return true
+	end
+	if op_v >= SH_OP_MIN_U32 and op_v <= SH_OP_MAX_S32 then
+		return true
+	end
+	if op_v >= SH_OP_LOAD_BINDLESS_U32 and op_v <= SH_OP_STORE_BDA_U32 then
+		return true
+	end
+	return false
+end
+
+export function init_v2(ir2: *ShaderIr2, ops_buf: *ShaderIrOp2, cap: u64, stage: u32)
+	if (ir2 as u64) == 0 then
+		return
+	end
+	ir2.magic = SHIR_V2_MAGIC
+	ir2.stage = stage as u16
+	ir2.flags = 0
+	ir2.ops = ops_buf as u64
+	ir2.count = 0
+	ir2.cap = cap
+	ir2.max_vreg = 0
+	ir2.num_bufs = 0
+	ir2.num_unifs = 0
+	ir2.num_texs = 0
+	ir2.num_mrts = 0
+	ir2.mrt_fmts = 0
+	ir2.cf_max_depth = 0
+	ir2.shared_bytes = 0
+	ir2.push_const_bytes = 0
+	ir2.spill_bytes = 0
+	ir2.cf_cur_depth = 0
+	ir2._pad = 0
+	ir2.local_x = 1
+	ir2.local_y = 1
+	ir2.local_z = 1
+end
+
+export function emit_v2(ir2: *ShaderIr2, op_ptr: *const ShaderIrOp2): bool
+	if (ir2 as u64) == 0 or (op_ptr as u64) == 0 then
+		return false
+	end
+	if ir2.magic ~= SHIR_V2_MAGIC then
+		return false
+	end
+	if ir2.count >= ir2.cap or ir2.ops == 0 then
+		return false
+	end
+	local op_v = op_ptr.op as u32
+	if op_v >= SH_OP_COUNT then
+		return false
+	end
+	// These operations require the classic RDNA2 texture table, not bindless V2.
+	if op_v >= SH_OP_GATHER_TEX2D and op_v <= SH_OP_GATHER_C_TEX2D_LZ then
+		return false
+	end
+	if op_v >= SH_OP_SUBGROUP_BALLOT and op_v <= SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+		if (ir2.stage as u32) ~= SH_STAGE_COMPUTE then
+			return false
+		end
+		if op_ptr.dst == SH_VREG_NONE or op_ptr.src0 == SH_VREG_NONE then
+			return false
+		end
+		if op_v == SH_OP_SUBGROUP_SHUFFLE and op_ptr.src1 == SH_VREG_NONE then
+			return false
+		end
+	end
+	if op_v == SH_OP_SAMPLE_TEX2D or op_v == SH_OP_SAMPLE_BINDLESS_2D then
+		if (op_ptr.dst + 4) < 4 then
+			return false
+		end
+	elseif op_v == SH_OP_PACK_UNORM4X8_F32 then
+		if (op_ptr.src0 + 4) < 4 then
+			return false
+		end
+	elseif op_v == SH_OP_LOAD_PC_U32 then
+		if (op_ptr.imm32 + 4) < 4 then
+			return false
+		end
+	elseif op_v >= SH_OP_GATHER_BINDLESS_2D and op_v <= SH_OP_GATHER_C_BINDLESS_2D then
+		if (op_ptr.dst + 4) < 4 or op_ptr.src0 == SH_VREG_NONE or op_ptr.src1 == SH_VREG_NONE then
+			return false
+		end
+		local flg = op_ptr.flags as u32
+		if op_v == SH_OP_GATHER_BINDLESS_2D then
+			if (flg >> 3) ~= 0 then
+				return false
+			end
+		else
+			if (flg & 0xE) ~= 0 then
+				return false
+			end
+		end
+	elseif op_v == SH_OP_IMAGE2D_LOAD or op_v == SH_OP_IMAGE2D_STORE then
+		if (op_ptr.dst + 4) < 4 or op_ptr.src0 == SH_VREG_NONE or op_ptr.src1 == SH_VREG_NONE or op_ptr.imm32 >= TEX_MAX then
+			return false
+		end
+	elseif op_v == SH_OP_IMAGE2D_ATOMIC_ADD then
+		if op_ptr.dst == SH_VREG_NONE or op_ptr.src0 == SH_VREG_NONE or op_ptr.src1 == SH_VREG_NONE then
+			return false
+		end
+		if (op_ptr.imm32 & 0xFF) >= TEX_MAX then
+			return false
+		end
+	end
+
+	local idx = ir2.count
+	ir2.count = idx + 1
+	local ops = ir2.ops as *ShaderIrOp2
+	ops[idx].op = op_ptr.op
+	ops[idx].flags = op_ptr.flags
+	ops[idx].dst = op_ptr.dst
+	ops[idx].src0 = op_ptr.src0
+	ops[idx].src1 = op_ptr.src1
+	ops[idx].imm32 = op_ptr.imm32
+
+	// ---- Resource & metadata tracking ----
+	if op_v == SH_OP_MOV_UNIFORM then
+		local n = op_ptr.src0 + 1
+		if n > ir2.num_unifs then
+			ir2.num_unifs = n
+		end
+	elseif op_v == SH_OP_STORE_U32 then
+		local n = op_ptr.dst + 1
+		if n > ir2.num_bufs then
+			ir2.num_bufs = n
+		end
+	elseif op_v == SH_OP_LOAD_U32 then
+		local n = op_ptr.src0 + 1
+		if n > ir2.num_bufs then
+			ir2.num_bufs = n
+		end
+	elseif op_v == SH_OP_ATOMIC_ADD_U32 or op_v == SH_OP_ATOMIC_ADD_F32 then
+		local n = op_ptr.imm32 + 1
+		if n > ir2.num_bufs then
+			ir2.num_bufs = n
+		end
+	elseif op_v == SH_OP_ATOMIC_CAS_U32 then
+		local n = ((op_ptr.imm32 >> 8) & 0xFF) + 1
+		if n > ir2.num_bufs then
+			ir2.num_bufs = n
+		end
+	elseif op_v == SH_OP_SAMPLE_TEX2D or op_v == SH_OP_IMAGE2D_LOAD or op_v == SH_OP_IMAGE2D_STORE then
+		local n = op_ptr.imm32 + 1
+		if n > ir2.num_texs then
+			ir2.num_texs = n
+		end
+	elseif op_v == SH_OP_IMAGE2D_ATOMIC_ADD then
+		local n = (op_ptr.imm32 & 0xFF) + 1
+		if n > ir2.num_texs then
+			ir2.num_texs = n
+		end
+	elseif op_v == SH_OP_FS_OUT then
+		local mrt = op_ptr.dst
+		if mrt + 1 > ir2.num_mrts then
+			ir2.num_mrts = mrt + 1
+		end
+		if mrt < 16 then
+			local shift = (mrt * 4) as u64
+			local fmt_bits = ((op_ptr.src0 & 0xF) as u64) << shift
+			local mask = (0xF as u64) << shift
+			ir2.mrt_fmts = (ir2.mrt_fmts & (~mask)) | fmt_bits
+		end
+	elseif op_v == SH_OP_IF or op_v == SH_OP_WHILE_BEGIN then
+		local d = ir2.cf_cur_depth + 1
+		ir2.cf_cur_depth = d
+		if d > ir2.cf_max_depth then
+			ir2.cf_max_depth = d
+		end
+	elseif op_v == SH_OP_ENDIF or op_v == SH_OP_WHILE_END then
+		if ir2.cf_cur_depth > 0 then
+			ir2.cf_cur_depth = ir2.cf_cur_depth - 1
+		end
+	elseif op_v == SH_OP_SHARED_BYTES then
+		if op_ptr.imm32 > ir2.shared_bytes then
+			ir2.shared_bytes = op_ptr.imm32
+		end
+	elseif op_v == SH_OP_LOAD_PC_U32 then
+		local pc_end = op_ptr.imm32 + 4
+		if pc_end > ir2.push_const_bytes then
+			ir2.push_const_bytes = pc_end
+		end
+	end
+
+	if (op_v >= SH_OP_LOAD_PC_U32 and op_v <= SH_OP_STORE_BDA_U32) or (op_v >= SH_OP_GATHER_BINDLESS_2D and op_v <= SH_OP_GATHER_C_BINDLESS_2D) then
+		ir2.flags = ((ir2.flags as u32) | SHIR_FLG_BINDLESS) as u16
+	end
+
+	// ---- max_vreg tracking ----
+	local cur = ir2.max_vreg
+
+	// 1) dst
+	if _op_has_dst(op_v) and op_ptr.dst ~= SH_VREG_NONE then
+		local v = op_ptr.dst
+		if op_v == SH_OP_SAMPLE_TEX2D or op_v == SH_OP_SAMPLE_BINDLESS_2D or (op_v >= SH_OP_GATHER_BINDLESS_2D and op_v <= SH_OP_IMAGE2D_STORE) then
+			v = v + 3
+		end
+		if v > cur then
+			cur = v
+		end
+	end
+
+	// 2) src0
+	if _op_has_src0(op_v) and op_ptr.src0 ~= SH_VREG_NONE then
+		local v = op_ptr.src0
+		if op_v == SH_OP_PACK_UNORM4X8_F32 then
+			v = v + 3
+		end
+		if v > cur then
+			cur = v
+		end
+	end
+
+	// 3) src1
+	if _op_has_src1(op_v) and op_ptr.src1 ~= SH_VREG_NONE then
+		if op_ptr.src1 > cur then
+			cur = op_ptr.src1
+		end
+	end
+
+	// 4) imm32-encoded vregs
+	if op_v == SH_OP_DOT4_I8 or op_v == SH_OP_DOT4_U8 or op_v == SH_OP_SELECT or op_v == SH_OP_FNMA or op_v == SH_OP_FMA then
+		if op_ptr.imm32 ~= SH_VREG_NONE and op_ptr.imm32 > cur then
+			cur = op_ptr.imm32
+		end
+	elseif op_v == SH_OP_ATOMIC_CAS_U32 then
+		local v = op_ptr.imm32 & 0xFF
+		if v > cur then
+			cur = v
+		end
+	elseif op_v == SH_OP_ATOMIC_BINDLESS_U32 then
+		local v = op_ptr.imm32 & 0xFFFFFF
+		if v > cur then
+			cur = v
+		end
+	elseif op_v == SH_OP_ATOMIC_CAS_BINDLESS then
+		local v0 = op_ptr.imm32 & 0xFFFF
+		local v1 = op_ptr.imm32 >> 16
+		if v0 > cur then
+			cur = v0
+		end
+		if v1 > cur then
+			cur = v1
+		end
+	elseif op_v == SH_OP_SAMPLE_BINDLESS_2D or (op_v >= SH_OP_GATHER_BINDLESS_2D and op_v <= SH_OP_GATHER_C_BINDLESS_2D) then
+		local v0 = op_ptr.imm32 & 0xFFFF
+		local v1 = op_ptr.imm32 >> 16
+		if v0 > cur then
+			cur = v0
+		end
+		if v1 > cur then
+			cur = v1
+		end
+		if op_v >= SH_OP_SAMPLE_C_BINDLESS_2D then
+			local vref = (op_ptr.flags as u32) >> 4
+			if vref > cur then
+				cur = vref
+			end
+		end
+	elseif op_v == SH_OP_IMAGE2D_ATOMIC_ADD then
+		local v = op_ptr.imm32 >> 8
+		if v > cur then
+			cur = v
+		end
+	end
+
+	ir2.max_vreg = cur
+	return true
+end
+
+export function upgrade_v1_to_v2(v1: *const ShaderIr, v2: *ShaderIr2, ops_buf: *ShaderIrOp2, cap: u64): bool
+	if (v1 as u64) == 0 or (v2 as u64) == 0 or (ops_buf as u64) == 0 then
+		return false
+	end
+	if v1.count > cap then
+		return false
+	end
+	if v1.count ~= 0 and v1.ops == 0 then
+		return false
+	end
+	local stage = (v1.num_bufs >> 8) & 0xFF
+	init_v2(v2, ops_buf, cap, stage)
+	v2.local_x = v1.local_x
+	v2.local_y = v1.local_y
+	v2.local_z = v1.local_z
+	v2.num_bufs = v1.num_bufs & 0xFF
+
+	local v1ops = v1.ops as *const ShaderIrOp
+	local tmp_op: ShaderIrOp2
+	local idx: u64 = 0
+	while idx < v1.count do
+		local op_v = v1ops[idx].op as u32
+		if op_v >= SH_OP_SUBGROUP_BALLOT and op_v <= SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+			if (v1ops[idx].dst as u32) >= VREG_MAX or (v1ops[idx].src0 as u32) >= VREG_MAX then
+				return false
+			end
+			if op_v == SH_OP_SUBGROUP_SHUFFLE and (v1ops[idx].src1 as u32) >= VREG_MAX then
+				return false
+			end
+		end
+		tmp_op.op = op_v as u16
+		tmp_op.flags = 0
+		tmp_op.dst = v1ops[idx].dst as u32
+		tmp_op.src0 = v1ops[idx].src0 as u32
+		tmp_op.src1 = v1ops[idx].src1 as u32
+		tmp_op.imm32 = v1ops[idx].imm32
+		if not emit_v2(v2, &tmp_op) then
+			return false
+		end
+		idx = idx + 1
+	end
+	return true
+end
+
+function _ra_touch(intervals: *u32, n_vregs: u64, vreg: u32, op_idx: u32)
+	if vreg == SH_VREG_NONE or (vreg as u64) >= n_vregs then
+		return
+	end
+	local base = (vreg as u64) * 2
+	if intervals[base] == SH_VREG_NONE then
+		intervals[base] = op_idx
+	end
+	intervals[base + 1] = op_idx
+end
+
+export function regalloc_linear_v2(ir2: *const ShaderIr2, hw_avail: u32, reg_map: *u32, scratch_intervals: *u32): (u32, u32)
+	if (ir2 as u64) == 0 or (reg_map as u64) == 0 or (scratch_intervals as u64) == 0 then
+		return 0, 0
+	end
+	if ir2.magic ~= SHIR_V2_MAGIC then
+		return 0, 0
+	end
+	local count = ir2.count
+	local nv: u64 = (ir2.max_vreg as u64) + 1
+	if count == 0 then
+		local i: u64 = 0
+		while i < nv do
+			reg_map[i] = 0
+			i = i + 1
+		end
+		return 0, 0
+	end
+	if ir2.ops == 0 then
+		return 0, 0
+	end
+
+	local ops = ir2.ops as *const ShaderIrOp2
+	local used_hw: u32 = 0
+	local num_spills: u32 = 0
+
+	// ---- Phase 1: Initialize intervals and reg_map ----
+	local i: u64 = 0
+	while i < nv do
+		scratch_intervals[i * 2] = SH_VREG_NONE
+		scratch_intervals[i * 2 + 1] = 0
+		reg_map[i] = SH_VREG_NONE
+		i = i + 1
+	end
+
+	// ---- Phase 2a: Exact [first_def, last_use] liveness intervals ----
+	local op_i: u64 = 0
+	while op_i < count do
+		local op_v = ops[op_i].op as u32
+		local oi32 = op_i as u32
+
+		// 1) dst
+		if _op_has_dst(op_v) then
+			local d = ops[op_i].dst
+			_ra_touch(scratch_intervals, nv, d, oi32)
+			if op_v == SH_OP_SAMPLE_TEX2D or op_v == SH_OP_SAMPLE_BINDLESS_2D or (op_v >= SH_OP_GATHER_BINDLESS_2D and op_v <= SH_OP_IMAGE2D_STORE) then
+				_ra_touch(scratch_intervals, nv, d + 1, oi32)
+				_ra_touch(scratch_intervals, nv, d + 2, oi32)
+				_ra_touch(scratch_intervals, nv, d + 3, oi32)
+			end
+		end
+
+		// 2) src0
+		if _op_has_src0(op_v) then
+			local s0 = ops[op_i].src0
+			_ra_touch(scratch_intervals, nv, s0, oi32)
+			if op_v == SH_OP_PACK_UNORM4X8_F32 then
+				_ra_touch(scratch_intervals, nv, s0 + 1, oi32)
+				_ra_touch(scratch_intervals, nv, s0 + 2, oi32)
+				_ra_touch(scratch_intervals, nv, s0 + 3, oi32)
+			end
+		end
+
+		// 3) src1
+		if _op_has_src1(op_v) then
+			_ra_touch(scratch_intervals, nv, ops[op_i].src1, oi32)
+		end
+
+		// 4) imm32-encoded vregs
+		local imm = ops[op_i].imm32
+		if op_v == SH_OP_DOT4_I8 or op_v == SH_OP_DOT4_U8 or op_v == SH_OP_SELECT or op_v == SH_OP_FNMA or op_v == SH_OP_FMA then
+			_ra_touch(scratch_intervals, nv, imm, oi32)
+		elseif op_v == SH_OP_ATOMIC_CAS_U32 then
+			_ra_touch(scratch_intervals, nv, imm & 0xFF, oi32)
+		elseif op_v == SH_OP_ATOMIC_BINDLESS_U32 then
+			_ra_touch(scratch_intervals, nv, imm & 0xFFFFFF, oi32)
+		elseif op_v == SH_OP_ATOMIC_CAS_BINDLESS then
+			_ra_touch(scratch_intervals, nv, imm & 0xFFFF, oi32)
+			_ra_touch(scratch_intervals, nv, imm >> 16, oi32)
+		elseif op_v == SH_OP_SAMPLE_BINDLESS_2D or (op_v >= SH_OP_GATHER_BINDLESS_2D and op_v <= SH_OP_GATHER_C_BINDLESS_2D) then
+			_ra_touch(scratch_intervals, nv, imm & 0xFFFF, oi32)
+			_ra_touch(scratch_intervals, nv, imm >> 16, oi32)
+			if op_v >= SH_OP_SAMPLE_C_BINDLESS_2D then
+				_ra_touch(scratch_intervals, nv, (ops[op_i].flags as u32) >> 4, oi32)
+			end
+		elseif op_v == SH_OP_IMAGE2D_ATOMIC_ADD then
+			_ra_touch(scratch_intervals, nv, imm >> 8, oi32)
+		end
+
+		op_i = op_i + 1
+	end
+
+	// ---- Phase 2b: Extend loop-carried vreg intervals across WHILE_BEGIN..WHILE_END ----
+	op_i = 0
+	while op_i < count do
+		if (ops[op_i].op as u32) == SH_OP_WHILE_BEGIN then
+			local j = op_i + 1
+			local depth: u32 = 1
+			while j < count do
+				local jop = ops[j].op as u32
+				if jop == SH_OP_WHILE_BEGIN then
+					depth = depth + 1
+				elseif jop == SH_OP_WHILE_END then
+					depth = depth - 1
+					if depth == 0 then
+						break
+					end
+				end
+				j = j + 1
+			end
+			if depth == 0 then
+				local loop_s = op_i as u32
+				local loop_e = j as u32
+				local v: u64 = 0
+				while v < nv do
+					local vs = scratch_intervals[v * 2]
+					if vs ~= SH_VREG_NONE and vs <= loop_e then
+						local ve = scratch_intervals[v * 2 + 1]
+						if ve >= loop_s then
+							if vs >= loop_s then
+								scratch_intervals[v * 2] = loop_s
+							end
+							if ve < loop_e then
+								scratch_intervals[v * 2 + 1] = loop_e
+							end
+						end
+					end
+					v = v + 1
+				end
+			end
+		end
+		op_i = op_i + 1
+	end
+
+	// ---- Phase 2c: Pre-allocate contiguous 4-register groups ----
+	op_i = 0
+	while op_i < count do
+		local op_v = ops[op_i].op as u32
+		local grp: u32 = SH_VREG_NONE
+		if op_v == SH_OP_SAMPLE_TEX2D or op_v == SH_OP_SAMPLE_BINDLESS_2D or (op_v >= SH_OP_GATHER_BINDLESS_2D and op_v <= SH_OP_IMAGE2D_STORE) then
+			grp = ops[op_i].dst
+		elseif op_v == SH_OP_PACK_UNORM4X8_F32 then
+			grp = ops[op_i].src0
+		end
+		if grp ~= SH_VREG_NONE and ((grp as u64) + 3) < nv then
+			if reg_map[grp as u64] == SH_VREG_NONE then
+				local cur_sv: u32 = SH_VREG_NONE
+				local cur_ev: u32 = 0
+				local lane: u64 = 0
+				while lane < 4 do
+					local idx_l = (grp as u64) + lane
+					local ls = scratch_intervals[idx_l * 2]
+					local le = scratch_intervals[idx_l * 2 + 1]
+					if ls < cur_sv then
+						cur_sv = ls
+					end
+					if le > cur_ev then
+						cur_ev = le
+					end
+					lane = lane + 1
+				end
+
+				local p: u32 = 0
+				while p + 4 <= hw_avail do
+					local conflict = false
+					local u: u64 = 0
+					while u < nv do
+						local ru = reg_map[u]
+						if ru >= p and ru < p + 4 then
+							local su = scratch_intervals[u * 2]
+							local eu = scratch_intervals[u * 2 + 1]
+							if su <= cur_ev and cur_sv <= eu then
+								conflict = true
+								break
+							end
+						end
+						u = u + 1
+					end
+					if not conflict then
+						break
+					end
+					p = p + 1
+				end
+
+				if p + 4 <= hw_avail then
+					lane = 0
+					while lane < 4 do
+						reg_map[(grp as u64) + lane] = p + (lane as u32)
+						lane = lane + 1
+					end
+					if p + 4 > used_hw then
+						used_hw = p + 4
+					end
+				else
+					lane = 0
+					while lane < 4 do
+						reg_map[(grp as u64) + lane] = num_spills | SH_REG_SPILL_BIT
+						num_spills = num_spills + 1
+						lane = lane + 1
+					end
+				end
+			end
+		end
+		op_i = op_i + 1
+	end
+
+	// ---- Phase 3: Greedy Linear-Scan Allocation ----
+	while true do
+		local best_v: u32 = SH_VREG_NONE
+		local best_s: u32 = SH_VREG_NONE
+		local vi: u64 = 0
+		while vi < nv do
+			if reg_map[vi] == SH_VREG_NONE then
+				local sv = scratch_intervals[vi * 2]
+				if sv ~= SH_VREG_NONE and sv < best_s then
+					best_s = sv
+					best_v = vi as u32
+				end
+			end
+			vi = vi + 1
+		end
+		if best_v == SH_VREG_NONE then
+			break
+		end
+
+		local cur_sv = best_s
+		local cur_ev = scratch_intervals[(best_v as u64) * 2 + 1]
+		local r: u32 = 0
+		while r < hw_avail do
+			local conflict = false
+			local u: u64 = 0
+			while u < nv do
+				if reg_map[u] == r then
+					local su = scratch_intervals[u * 2]
+					local eu = scratch_intervals[u * 2 + 1]
+					if su <= cur_ev and cur_sv <= eu then
+						conflict = true
+						break
+					end
+				end
+				u = u + 1
+			end
+			if not conflict then
+				break
+			end
+			r = r + 1
+		end
+
+		if r < hw_avail then
+			reg_map[best_v as u64] = r
+			if r + 1 > used_hw then
+				used_hw = r + 1
+			end
+		else
+			reg_map[best_v as u64] = num_spills | SH_REG_SPILL_BIT
+			num_spills = num_spills + 1
+		end
+	end
+
+	// ---- Phase 4: Replace remaining 0xFFFFFFFF sentinels with safe physical reg 0 ----
+	i = 0
+	while i < nv do
+		if reg_map[i] == SH_VREG_NONE then
+			reg_map[i] = 0
+		end
+		i = i + 1
+	end
+
+	return used_hw, num_spills
+end
+
+end

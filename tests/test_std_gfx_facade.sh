@@ -71,13 +71,13 @@ emit gfx.text
 EOF
 
 OUT_6ABI=$("$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts "$TMP/chk_6abi.asm" 2>&1)
-CNT_6ABI=$(printf '%s\n' "$OUT_6ABI" | grep -c '66 proven, 0 violated, 0 unproven, 0 findings' || true)
+CNT_6ABI=$(printf '%s\n' "$OUT_6ABI" | grep -c '73 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$CNT_6ABI" -ne 6 ]; then
 	printf '%s\n' "$OUT_6ABI"
-	echo "FAIL: expected 66 proven, 0 violated, 0 unproven across all 6 ABIs (got $CNT_6ABI/6)"
+	echo "FAIL: expected 73 proven, 0 violated, 0 unproven across all 6 ABIs (got $CNT_6ABI/6)"
 	exit 1
 fi
-echo "PASS: 66/66 contracts PROVEN across all 6 ABIs (pin-safe)."
+echo "PASS: 73/73 contracts PROVEN across all 6 ABIs (pin-safe)."
 
 echo "=== 4. Hardware Backend Contract Proofs (vk13, metal, d3d12, ruby) ==="
 cat > "$TMP/chk_vk13.asm" <<'EOF'

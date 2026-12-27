@@ -1,0 +1,1624 @@
+// std/gpu/rhi/backend_headless.hydro — Layer 1: Freestanding Deterministic Offscreen GPU Backend (All 6 ABIs)
+// Dependencies: std/gpu/rhi/device.asm (Layer 0), std/gpu/shader_ir.asm (Layer 1) ONLY.
+// Zero OS imports, zero syscalls, zero global mutable state, zero GPU hardware required.
+// Emits 0 bytes on import. Pin-safe (never touches r15/x28/x18), <= 4 GP args, // hydro: annotated.
+//
+// Backs buffers and RGBA8/BGRA8/RGBA32F/D32F/R32U textures from the caller's arena_ptr,
+// executes ShaderIr compute and VS/FS streams via a deterministic IEEE-754 software interpreter,
+// and rasterizes triangles with edge functions, perspective-correct barycentrics, and D32F Z-buffer.
+
+module_version 1, 0, 0
+
+import "std/gpu/rhi/device.asm" as gd
+import "std/gpu/shader_ir.asm" as shir
+
+// ---- Headless Resource Limits ----
+export const HL_MAX_BUFS: u32 = 32
+export const HL_MAX_TEXS: u32 = 16
+export const HL_MAX_PIPES: u32 = 16
+export const HL_MAX_VREGS: u32 = 128
+export const HL_MAX_VARYINGS: u32 = 16
+export const HL_MAX_CF_DEPTH: u32 = 32
+
+// ---- Internal Resource Table Entries (layout=c) ----
+export struct HlBufSlot
+	ptr: u64
+	size: u64
+	gen: u32
+	alive: u32
+end
+
+export struct HlTexSlot
+	ptr: u64
+	size: u64
+	width: u32
+	height: u32
+	format: u32
+	gen: u32
+	alive: u32
+	_pad0: u32
+end
+
+export struct HlPipeSlot
+	cs_or_vs: u64
+	fs: u64
+	kind: u32
+	cull_mode: u32
+	front_face: u32
+	depth_cmp: u32
+	depth_write: u32
+	vb_stride: u32
+	gen: u32
+	alive: u32
+end
+
+// ---- Headless Device State (allocated at start of caller arena, 2384 bytes) ----
+export struct HlState
+	ops: gd.GfxBackendOps
+	_pad0: u64
+	bufs: [32]HlBufSlot
+	texs: [16]HlTexSlot
+	pipes: [16]HlPipeSlot
+end
+
+// ---- Shader Invocation Context (184 bytes, stack-allocated per draw/dispatch) ----
+export struct HlExecCtx
+	shader_ptr: u64
+	buf_ptrs: [4]u64
+	buf_sizes: [4]u64
+	unif_ptr: u64
+	unif_size: u64
+	push_ptr: u64
+	push_bytes: u32
+	prim_id: u32
+	sys_vals: [9]u32
+	instance_id: u32
+	vb_vert_ptr: u64
+	bary_ptr: u64
+	tex0_slot: u64
+	dev_state: u64
+	vb_vert_avail: u64
+end
+
+// ---- Post-Transform Vertex Output (80 bytes) ----
+export struct HlVertOut
+	sx: u32
+	sy: u32
+	ndc_z: u32
+	inv_w: u32
+	var: [16]u32
+end
+
+union _F32Bits
+	u: u32
+	f: f32
+end
+
+region text, align=16
+
+asm [=[
+	emit_once shir.packed_math
+]=]
+
+// ---- Bitcast & Handle Helpers ----
+
+inline function _bits_to_f32(u: u32): f32
+	local b: _F32Bits = { u = u }
+	return b.f
+end
+
+inline function _f32_to_bits(f: f32): u32
+	local b: _F32Bits = { f = f }
+	return b.u
+end
+
+inline function _handle_to_u64(h: *const gd.GfxHandle): u64
+	return (h.id as u64) | ((h.gen as u64) << 32)
+end
+
+inline function _u64_to_handle(v: u64, out_h: *gd.GfxHandle)
+	out_h.id = (v & 0xFFFFFFFF) as u32
+	out_h.gen = (v >> 32) as u32
+end
+
+// ---- Portable Memory & Arena Helpers ----
+
+function _memzero(dst: *u8, n: u64)
+	local i: u64 = 0
+	while i < n do
+		dst[i] = 0
+		i = i + 1
+	end
+end
+
+function _memcpy(dst: *u8, src: *const u8, n: u64)
+	local i: u64 = 0
+	while i < n do
+		dst[i] = src[i]
+		i = i + 1
+	end
+end
+
+function _arena_alloc(dev: *gd.GfxDevice, sz_in: u64): u64
+	local sz = sz_in
+	if sz == 0 then
+		sz = 16
+	end
+	local used = dev.arena_used
+	local cap = dev.arena_cap
+	if used > cap then
+		return 0
+	end
+	local rem = cap - used
+	if sz > rem or sz > 0xFFFFFFFFFFFFFFE0 then
+		return 0
+	end
+	local aligned = (sz + 15) & (~(15 as u64))
+	if aligned > rem then
+		return 0
+	end
+	dev.arena_used = used + aligned
+	return dev.arena_ptr + used
+end
+
+function _lookup_buf(st: *HlState, h: u64): *HlBufSlot
+	if (st as u64) == 0 then
+		return nil
+	end
+	local idx = (h & 0xFFFFFFFF) as u32
+	local gen = (h >> 32) as u32
+	if idx == 0 or idx > HL_MAX_BUFS then
+		return nil
+	end
+	local slot = &st.bufs[(idx - 1) as u64]
+	if slot.alive == 0 or slot.gen ~= gen then
+		return nil
+	end
+	return slot
+end
+
+function _lookup_tex(st: *HlState, h: u64): *HlTexSlot
+	if (st as u64) == 0 then
+		return nil
+	end
+	local idx = (h & 0xFFFFFFFF) as u32
+	local gen = (h >> 32) as u32
+	if idx == 0 or idx > HL_MAX_TEXS then
+		return nil
+	end
+	local slot = &st.texs[(idx - 1) as u64]
+	if slot.alive == 0 or slot.gen ~= gen then
+		return nil
+	end
+	return slot
+end
+
+function _lookup_pipe(st: *HlState, h: u64): *HlPipeSlot
+	if (st as u64) == 0 then
+		return nil
+	end
+	local idx = (h & 0xFFFFFFFF) as u32
+	local gen = (h >> 32) as u32
+	if idx == 0 or idx > HL_MAX_PIPES then
+		return nil
+	end
+	local slot = &st.pipes[(idx - 1) as u64]
+	if slot.alive == 0 or slot.gen ~= gen then
+		return nil
+	end
+	return slot
+end
+
+// ---- Deterministic IEEE-754 f32 Helpers ----
+
+function _sqrt_f32_bits(x: u32): u32
+	local result: u32 = 0
+	asm portable (in(v = x @ abi.arg0), out(r = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			fmov s0, w0
+			fsqrt s0, s0
+			fmov w0, s0
+		else
+			movq xmm0, @v
+			sqrtss xmm0, xmm0
+			movq @r, xmm0
+		end
+	]=]
+	return result
+end
+
+function _floor_f32(x: f32): f32
+	local bits = _f32_to_bits(x)
+	local mag = bits & 0x7FFFFFFF
+	if mag == 0 or mag >= 0x4B000000 then
+		return x
+	end
+	local iv = x as i32
+	local fv = iv as f32
+	if x < fv then
+		return (iv - 1) as f32
+	end
+	return fv
+end
+
+function _f32_sat(x: f32): f32
+	local r = x
+	if r < 0.0 then
+		r = 0.0
+	end
+	if r > 1.0 then
+		r = 1.0
+	end
+	return r
+end
+
+function _f32_min(a: f32, b: f32): f32
+	if a < b then
+		return a
+	end
+	return b
+end
+
+function _f32_max(a: f32, b: f32): f32
+	if a > b then
+		return a
+	end
+	return b
+end
+
+function _f32_cmp_bits(a_bits: u32, b_bits: u32, cmp_op: u32): u32
+	local a = _bits_to_f32(a_bits)
+	local b = _bits_to_f32(b_bits)
+	if cmp_op == shir.SH_CMP_LT then
+		if a < b then return 1 else return 0 end
+	elseif cmp_op == shir.SH_CMP_LE then
+		if a <= b then return 1 else return 0 end
+	elseif cmp_op == shir.SH_CMP_GT then
+		if a > b then return 1 else return 0 end
+	elseif cmp_op == shir.SH_CMP_GE then
+		if a >= b then return 1 else return 0 end
+	elseif cmp_op == shir.SH_CMP_EQ then
+		if a == b then return 1 else return 0 end
+	else
+		if a ~= b then return 1 else return 0 end
+	end
+end
+
+function _f32_pack_rgba8(r_bits: u32, g_bits: u32, b_bits: u32, a_bits: u32): u32
+	local cr = ((_f32_sat(_bits_to_f32(r_bits)) * 255.0 + 0.5) as u32) & 0xFF
+	local cg = ((_f32_sat(_bits_to_f32(g_bits)) * 255.0 + 0.5) as u32) & 0xFF
+	local cb = ((_f32_sat(_bits_to_f32(b_bits)) * 255.0 + 0.5) as u32) & 0xFF
+	local ca = ((_f32_sat(_bits_to_f32(a_bits)) * 255.0 + 0.5) as u32) & 0xFF
+	return cr | (cg << 8) | (cb << 16) | (ca << 24)
+end
+
+function _cmp_val(val0: u32, val1: u32, imm: u32): u32
+	local cmp_op = imm & 0xFF
+	local cmp_ty = (imm >> 8) & 0xFF
+	if cmp_ty == shir.SH_CMPTYPE_F32 then
+		return _f32_cmp_bits(val0, val1, cmp_op)
+	elseif cmp_ty == shir.SH_CMPTYPE_S32 then
+		local sa = val0 as i32
+		local sb = val1 as i32
+		if cmp_op == shir.SH_CMP_LT then
+			if sa < sb then return 1 else return 0 end
+		elseif cmp_op == shir.SH_CMP_LE then
+			if sa <= sb then return 1 else return 0 end
+		elseif cmp_op == shir.SH_CMP_GT then
+			if sa > sb then return 1 else return 0 end
+		elseif cmp_op == shir.SH_CMP_GE then
+			if sa >= sb then return 1 else return 0 end
+		elseif cmp_op == shir.SH_CMP_EQ then
+			if sa == sb then return 1 else return 0 end
+		else
+			if sa ~= sb then return 1 else return 0 end
+		end
+	else
+		if cmp_op == shir.SH_CMP_LT then
+			if val0 < val1 then return 1 else return 0 end
+		elseif cmp_op == shir.SH_CMP_LE then
+			if val0 <= val1 then return 1 else return 0 end
+		elseif cmp_op == shir.SH_CMP_GT then
+			if val0 > val1 then return 1 else return 0 end
+		elseif cmp_op == shir.SH_CMP_GE then
+			if val0 >= val1 then return 1 else return 0 end
+		elseif cmp_op == shir.SH_CMP_EQ then
+			if val0 == val1 then return 1 else return 0 end
+		else
+			if val0 ~= val1 then return 1 else return 0 end
+		end
+	end
+end
+
+// ============================================================================
+// Deterministic ShaderIr Software Interpreter (Compute / Vertex / Fragment)
+// ============================================================================
+
+function _exec_shader(ctx: *HlExecCtx, vregs: *u32): i32
+	_memzero(vregs as *u8, (HL_MAX_VREGS * 4) as u64)
+
+	if ctx.shader_ptr == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local sh = ctx.shader_ptr as *const shir.ShaderIr
+	local ops = sh.ops as *const shir.ShaderIrOp
+	local ops_cnt = sh.count
+	local loop_stack: [32]u64
+	local loop_sp: u64 = 0
+	local pc: u64 = 0
+
+	while pc < ops_cnt do
+		local op = ops[pc].op as u32
+		local dst = ops[pc].dst as u32
+		local s0 = ops[pc].src0 as u32
+		local s1 = ops[pc].src1 as u32
+		local imm = ops[pc].imm32
+		pc = pc + 1
+
+		if op == shir.SH_OP_END then
+			return gd.GFX_OK as i32
+		end
+
+		if dst >= HL_MAX_VREGS or s1 >= HL_MAX_VREGS then
+			return gd.GFX_ERR_OUT_OF_RANGE as i32
+		end
+		if op ~= shir.SH_OP_LOAD_PC_U32 and s0 >= HL_MAX_VREGS then
+			return gd.GFX_ERR_OUT_OF_RANGE as i32
+		end
+
+		if op == shir.SH_OP_MOV_IMM then
+			vregs[dst as u64] = imm
+
+		elseif op == shir.SH_OP_MOV_REG then
+			vregs[dst as u64] = vregs[s0 as u64]
+
+		elseif op == shir.SH_OP_MOV_UNIFORM then
+			local byte_off = (s0 as u64) << 2
+			local val: u32 = 0
+			if ctx.unif_ptr ~= 0 and byte_off + 4 <= ctx.unif_size then
+				local up = (ctx.unif_ptr + byte_off) as *const u32
+				val = up[0]
+			end
+			vregs[dst as u64] = val
+
+		elseif op == shir.SH_OP_MOV_SYS then
+			local val: u32 = 0
+			if s0 < 9 then
+				val = ctx.sys_vals[s0 as u64]
+			elseif s0 == shir.SH_SYS_INSTANCE_ID then
+				val = ctx.instance_id
+			elseif s0 == shir.SH_SYS_PRIM_ID then
+				val = ctx.prim_id
+			elseif s0 >= shir.SH_SYS_IN_POS_X and s0 <= shir.SH_SYS_IN_UV_W then
+				if ctx.vb_vert_ptr ~= 0 then
+					local byte_off = ((s0 - shir.SH_SYS_IN_POS_X) as u64) << 2
+					if byte_off + 4 <= ctx.vb_vert_avail then
+						local vp = (ctx.vb_vert_ptr + byte_off) as *const u32
+						val = vp[0]
+					end
+				end
+			end
+			vregs[dst as u64] = val
+
+		elseif op == shir.SH_OP_ADD_U32 then
+			vregs[dst as u64] = vregs[s0 as u64] + vregs[s1 as u64]
+
+		elseif op == shir.SH_OP_SUB_U32 then
+			vregs[dst as u64] = vregs[s0 as u64] - vregs[s1 as u64]
+
+		elseif op == shir.SH_OP_MUL_U32 then
+			vregs[dst as u64] = vregs[s0 as u64] * vregs[s1 as u64]
+
+		elseif op == shir.SH_OP_AND_U32 then
+			vregs[dst as u64] = vregs[s0 as u64] & vregs[s1 as u64]
+
+		elseif op == shir.SH_OP_OR_U32 then
+			vregs[dst as u64] = vregs[s0 as u64] | vregs[s1 as u64]
+
+		elseif op == shir.SH_OP_XOR_U32 then
+			vregs[dst as u64] = vregs[s0 as u64] ^ vregs[s1 as u64]
+
+		elseif op == shir.SH_OP_SHL_U32_IMM then
+			vregs[dst as u64] = vregs[s0 as u64] << (imm & 31)
+
+		elseif op == shir.SH_OP_SHR_U32_IMM then
+			vregs[dst as u64] = vregs[s0 as u64] >> (imm & 31)
+
+		elseif op == shir.SH_OP_ADD_U32_IMM then
+			vregs[dst as u64] = vregs[s0 as u64] + imm
+
+		elseif op == shir.SH_OP_AND_U32_IMM then
+			vregs[dst as u64] = vregs[s0 as u64] & imm
+
+		elseif op == shir.SH_OP_OR_U32_IMM then
+			vregs[dst as u64] = vregs[s0 as u64] | imm
+
+		elseif op == shir.SH_OP_STORE_U32 then
+			if dst < 4 then
+				local bp = ctx.buf_ptrs[dst as u64]
+				local bs = ctx.buf_sizes[dst as u64]
+				local off = vregs[s0 as u64] as u64
+				if bp ~= 0 and off + 4 <= bs then
+					local p = (bp + off) as *u32
+					p[0] = vregs[s1 as u64]
+				end
+			end
+
+		elseif op == shir.SH_OP_LOAD_U32 then
+			local val: u32 = 0
+			if s0 < 4 then
+				local bp = ctx.buf_ptrs[s0 as u64]
+				local bs = ctx.buf_sizes[s0 as u64]
+				local off = vregs[s1 as u64] as u64
+				if bp ~= 0 and off + 4 <= bs then
+					local p = (bp + off) as *const u32
+					val = p[0]
+				end
+			end
+			vregs[dst as u64] = val
+
+		elseif op == shir.SH_OP_FADD then
+			vregs[dst as u64] = _f32_to_bits(_bits_to_f32(vregs[s0 as u64]) + _bits_to_f32(vregs[s1 as u64]))
+
+		elseif op == shir.SH_OP_FSUB then
+			vregs[dst as u64] = _f32_to_bits(_bits_to_f32(vregs[s0 as u64]) - _bits_to_f32(vregs[s1 as u64]))
+
+		elseif op == shir.SH_OP_FMUL then
+			vregs[dst as u64] = _f32_to_bits(_bits_to_f32(vregs[s0 as u64]) * _bits_to_f32(vregs[s1 as u64]))
+
+		elseif op == shir.SH_OP_FMIN then
+			vregs[dst as u64] = _f32_to_bits(_f32_min(_bits_to_f32(vregs[s0 as u64]), _bits_to_f32(vregs[s1 as u64])))
+
+		elseif op == shir.SH_OP_FMAX then
+			vregs[dst as u64] = _f32_to_bits(_f32_max(_bits_to_f32(vregs[s0 as u64]), _bits_to_f32(vregs[s1 as u64])))
+
+		elseif op == shir.SH_OP_DOT4_I8 or op == shir.SH_OP_DOT4_U8 then
+			if imm >= HL_MAX_VREGS then
+				return gd.GFX_ERR_OUT_OF_RANGE as i32
+			end
+			vregs[dst as u64] = shir.eval_dot4(op, vregs[s0 as u64], vregs[s1 as u64], vregs[imm as u64])
+
+		elseif op == shir.SH_OP_FMA then
+			if imm >= HL_MAX_VREGS then
+				return gd.GFX_ERR_OUT_OF_RANGE as i32
+			end
+			local prod = _bits_to_f32(vregs[s0 as u64]) * _bits_to_f32(vregs[s1 as u64])
+			vregs[dst as u64] = _f32_to_bits(prod + _bits_to_f32(vregs[imm as u64]))
+
+		elseif op == shir.SH_OP_FNEG then
+			vregs[dst as u64] = vregs[s0 as u64] ^ 0x80000000
+
+		elseif op == shir.SH_OP_FABS then
+			vregs[dst as u64] = vregs[s0 as u64] & 0x7FFFFFFF
+
+		elseif op == shir.SH_OP_FRCP then
+			vregs[dst as u64] = _f32_to_bits(1.0 / _bits_to_f32(vregs[s0 as u64]))
+
+		elseif op == shir.SH_OP_FRSQ then
+			local sq = _bits_to_f32(_sqrt_f32_bits(vregs[s0 as u64]))
+			vregs[dst as u64] = _f32_to_bits(1.0 / sq)
+
+		elseif op == shir.SH_OP_FSQRT then
+			vregs[dst as u64] = _sqrt_f32_bits(vregs[s0 as u64])
+
+		elseif op == shir.SH_OP_FFLOOR then
+			vregs[dst as u64] = _f32_to_bits(_floor_f32(_bits_to_f32(vregs[s0 as u64])))
+
+		elseif op == shir.SH_OP_U32_TO_F32 then
+			vregs[dst as u64] = _f32_to_bits(vregs[s0 as u64] as f32)
+
+		elseif op == shir.SH_OP_F32_TO_U32 then
+			vregs[dst as u64] = (_bits_to_f32(vregs[s0 as u64])) as u32
+
+		elseif op == shir.SH_OP_S32_TO_F32 then
+			vregs[dst as u64] = _f32_to_bits((vregs[s0 as u64] as i32) as f32)
+
+		elseif op == shir.SH_OP_F32_TO_S32 then
+			vregs[dst as u64] = ((_bits_to_f32(vregs[s0 as u64])) as i32) as u32
+
+		elseif op == shir.SH_OP_BARY_F then
+			local val: u32 = 0
+			if ctx.bary_ptr ~= 0 and s0 < HL_MAX_VARYINGS then
+				local bp = ctx.bary_ptr as *const u32
+				val = bp[s0 as u64]
+			end
+			vregs[dst as u64] = val
+
+		elseif op == shir.SH_OP_SELECT then
+			if vregs[s0 as u64] ~= 0 then
+				vregs[dst as u64] = vregs[s1 as u64]
+			else
+				if imm >= HL_MAX_VREGS then
+					return gd.GFX_ERR_OUT_OF_RANGE as i32
+				end
+				vregs[dst as u64] = vregs[imm as u64]
+			end
+
+		elseif op == shir.SH_OP_CMP then
+			vregs[dst as u64] = _cmp_val(vregs[s0 as u64], vregs[s1 as u64], imm)
+
+		elseif op == shir.SH_OP_FADD_IMM then
+			vregs[dst as u64] = _f32_to_bits(_bits_to_f32(vregs[s0 as u64]) + _bits_to_f32(imm))
+
+		elseif op == shir.SH_OP_FSUB_IMM then
+			vregs[dst as u64] = _f32_to_bits(_bits_to_f32(vregs[s0 as u64]) - _bits_to_f32(imm))
+
+		elseif op == shir.SH_OP_FMUL_IMM then
+			vregs[dst as u64] = _f32_to_bits(_bits_to_f32(vregs[s0 as u64]) * _bits_to_f32(imm))
+
+		elseif op == shir.SH_OP_FMIN_IMM then
+			vregs[dst as u64] = _f32_to_bits(_f32_min(_bits_to_f32(vregs[s0 as u64]), _bits_to_f32(imm)))
+
+		elseif op == shir.SH_OP_FMAX_IMM then
+			vregs[dst as u64] = _f32_to_bits(_f32_max(_bits_to_f32(vregs[s0 as u64]), _bits_to_f32(imm)))
+
+		elseif op == shir.SH_OP_FSAT then
+			vregs[dst as u64] = _f32_to_bits(_f32_sat(_bits_to_f32(vregs[s0 as u64])))
+
+		elseif op == shir.SH_OP_IF then
+			if _cmp_val(vregs[s0 as u64], vregs[s1 as u64], imm) == 0 then
+				local depth: u32 = 1
+				while pc < ops_cnt do
+					local cop = ops[pc].op as u32
+					pc = pc + 1
+					if cop == shir.SH_OP_IF then
+						depth = depth + 1
+					elseif cop == shir.SH_OP_ENDIF then
+						depth = depth - 1
+						if depth == 0 then
+							break
+						end
+					elseif cop == shir.SH_OP_ELSE then
+						if depth == 1 then
+							break
+						end
+					end
+				end
+			end
+
+		elseif op == shir.SH_OP_ELSE then
+			local depth: u32 = 1
+			while pc < ops_cnt do
+				local cop = ops[pc].op as u32
+				pc = pc + 1
+				if cop == shir.SH_OP_IF then
+					depth = depth + 1
+				elseif cop == shir.SH_OP_ENDIF then
+					depth = depth - 1
+					if depth == 0 then
+						break
+					end
+				end
+			end
+
+		elseif op == shir.SH_OP_WHILE_BEGIN then
+			if loop_sp >= (HL_MAX_CF_DEPTH as u64) then
+				return gd.GFX_ERR_OUT_OF_RANGE as i32
+			end
+			loop_stack[loop_sp] = pc
+			loop_sp = loop_sp + 1
+
+		elseif op == shir.SH_OP_WHILE_COND then
+			if _cmp_val(vregs[s0 as u64], vregs[s1 as u64], imm) == 0 then
+				if loop_sp > 0 then
+					loop_sp = loop_sp - 1
+				end
+				local depth: u32 = 1
+				while pc < ops_cnt do
+					local cop = ops[pc].op as u32
+					pc = pc + 1
+					if cop == shir.SH_OP_WHILE_BEGIN then
+						depth = depth + 1
+					elseif cop == shir.SH_OP_WHILE_END then
+						depth = depth - 1
+						if depth == 0 then
+							break
+						end
+					end
+				end
+			end
+
+		elseif op == shir.SH_OP_WHILE_END then
+			if loop_sp > 0 then
+				pc = loop_stack[loop_sp - 1]
+			end
+
+		elseif op == shir.SH_OP_LOAD_PC_U32 then
+			local byte_off = imm as u64
+			if s0 ~= 0xFF then
+				if s0 >= HL_MAX_VREGS then
+					return gd.GFX_ERR_OUT_OF_RANGE as i32
+				end
+				byte_off = byte_off + (vregs[s0 as u64] as u64)
+			end
+			local val: u32 = 0
+			if ctx.push_ptr ~= 0 and ctx.push_bytes >= 4 then
+				if byte_off <= ((ctx.push_bytes - 4) as u64) then
+					local pp = (ctx.push_ptr + byte_off) as *const u32
+					val = pp[0]
+				end
+			end
+			vregs[dst as u64] = val
+
+		elseif op == shir.SH_OP_ATOMIC_ADD_U32 then
+			local old: u32 = 0
+			if imm < 4 then
+				local bp = ctx.buf_ptrs[imm as u64]
+				local bs = ctx.buf_sizes[imm as u64]
+				local off = vregs[s0 as u64] as u64
+				if bp ~= 0 and off + 4 <= bs then
+					local p = (bp + off) as *u32
+					old = p[0]
+					p[0] = old + vregs[s1 as u64]
+				end
+			end
+			vregs[dst as u64] = old
+		end
+	end
+
+	return gd.GFX_OK as i32
+end
+
+// ============================================================================
+// Edge-Function Triangle Rasterizer with Perspective-Correct Barycentrics & Z-Buffer
+// ============================================================================
+
+function _raster_tri(verts: *const HlVertOut, fs_ctx: *HlExecCtx, color_s: *HlTexSlot, depth_s: *HlTexSlot, pipe_s: *const HlPipeSlot): i32
+	local fb_w: u64 = 0
+	local fb_h: u64 = 0
+	if (color_s as u64) ~= 0 then
+		fb_w = color_s.width as u64
+		fb_h = color_s.height as u64
+	elseif (depth_s as u64) ~= 0 then
+		fb_w = depth_s.width as u64
+		fb_h = depth_s.height as u64
+	else
+		return gd.GFX_OK as i32
+	end
+
+	if (depth_s as u64) ~= 0 then
+		if depth_s.format ~= (gd.GFX_FMT_D32_FLOAT as u32) or (depth_s.width as u64) ~= fb_w or (depth_s.height as u64) ~= fb_h then
+			return gd.GFX_ERR_INVAL as i32
+		end
+	end
+
+	local x0 = _bits_to_f32(verts[0].sx)
+	local y0 = _bits_to_f32(verts[0].sy)
+	local x1 = _bits_to_f32(verts[1].sx)
+	local y1 = _bits_to_f32(verts[1].sy)
+	local x2 = _bits_to_f32(verts[2].sx)
+	local y2 = _bits_to_f32(verts[2].sy)
+
+	local area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0)
+	// Reject NaN or zero area
+	if area ~= area or area == 0.0 then
+		return gd.GFX_OK as i32
+	end
+
+	local neg_area = area < 0.0
+	if pipe_s.cull_mode == (gd.GFX_CULL_BACK as u32) then
+		if pipe_s.front_face == (gd.GFX_FRONT_CCW as u32) then
+			if not neg_area then return gd.GFX_OK as i32 end
+		else
+			if neg_area then return gd.GFX_OK as i32 end
+		end
+	elseif pipe_s.cull_mode == (gd.GFX_CULL_FRONT as u32) then
+		if pipe_s.front_face == (gd.GFX_FRONT_CCW as u32) then
+			if neg_area then return gd.GFX_OK as i32 end
+		else
+			if not neg_area then return gd.GFX_OK as i32 end
+		end
+	end
+
+	local inv_area = 1.0 / area
+
+	local min_xi = (_floor_f32(_f32_min(_f32_min(x0, x1), x2))) as i32
+	if min_xi < 0 then min_xi = 0 end
+	local max_xi = (_floor_f32(_f32_max(_f32_max(x0, x1), x2))) as i32
+	if max_xi < 0 then return gd.GFX_OK as i32 end
+	local min_x = min_xi as u64
+	local max_x = max_xi as u64
+	if max_x >= fb_w then max_x = fb_w - 1 end
+
+	local min_yi = (_floor_f32(_f32_min(_f32_min(y0, y1), y2))) as i32
+	if min_yi < 0 then min_yi = 0 end
+	local max_yi = (_floor_f32(_f32_max(_f32_max(y0, y1), y2))) as i32
+	if max_yi < 0 then return gd.GFX_OK as i32 end
+	local min_y = min_yi as u64
+	local max_y = max_yi as u64
+	if max_y >= fb_h then max_y = fb_h - 1 end
+
+	local z0 = _bits_to_f32(verts[0].ndc_z)
+	local z1 = _bits_to_f32(verts[1].ndc_z)
+	local z2 = _bits_to_f32(verts[2].ndc_z)
+	local iw0 = _bits_to_f32(verts[0].inv_w)
+	local iw1 = _bits_to_f32(verts[1].inv_w)
+	local iw2 = _bits_to_f32(verts[2].inv_w)
+
+	local interp_var: [16]u32
+	local fs_vregs: [128]u32
+
+	local cur_y = min_y
+	while cur_y <= max_y do
+		local py = ((cur_y as u32) as f32) + 0.5
+		local cur_x = min_x
+		while cur_x <= max_x do
+			local px = ((cur_x as u32) as f32) + 0.5
+			local e0 = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
+			local e1 = (x0 - x2) * (py - y2) - (y0 - y2) * (px - x2)
+			local e2 = (x1 - x0) * (py - y0) - (y1 - y0) * (px - x0)
+
+			local inside = false
+			if not neg_area then
+				inside = (e0 >= 0.0 and e1 >= 0.0 and e2 >= 0.0)
+			else
+				inside = (e0 <= 0.0 and e1 <= 0.0 and e2 <= 0.0)
+			end
+
+			if inside then
+				local b0 = e0 * inv_area
+				local b1 = e1 * inv_area
+				local b2 = e2 * inv_area
+				local z = b0 * z0 + b1 * z1 + b2 * z2
+
+				if z >= 0.0 and z <= 1.0 then
+					local z_pass = true
+					local pix_idx = cur_y * fb_w + cur_x
+					if (depth_s as u64) ~= 0 then
+						local dp = depth_s.ptr as *const u32
+						local cur_z = _bits_to_f32(dp[pix_idx])
+						local dcmp = pipe_s.depth_cmp
+						if dcmp == (gd.GFX_CMP_NEVER as u32) then
+							z_pass = false
+						elseif dcmp == (gd.GFX_CMP_LESS as u32) then
+							z_pass = z < cur_z
+						elseif dcmp == (gd.GFX_CMP_LEQUAL as u32) then
+							z_pass = z <= cur_z
+						elseif dcmp == (gd.GFX_CMP_GREATER as u32) then
+							z_pass = z > cur_z
+						elseif dcmp == (gd.GFX_CMP_GEQUAL as u32) then
+							z_pass = z >= cur_z
+						elseif dcmp == (gd.GFX_CMP_EQUAL as u32) then
+							z_pass = z == cur_z
+						end
+					end
+
+					if z_pass then
+						local pw0 = b0 * iw0
+						local pw1 = b1 * iw1
+						local pw2 = b2 * iw2
+						local inv_pw = 1.0 / (pw0 + pw1 + pw2)
+						pw0 = pw0 * inv_pw
+						pw1 = pw1 * inv_pw
+						pw2 = pw2 * inv_pw
+
+						local vi: u64 = 0
+						while vi < (HL_MAX_VARYINGS as u64) do
+							local v = pw0 * _bits_to_f32(verts[0].var[vi]) + pw1 * _bits_to_f32(verts[1].var[vi]) + pw2 * _bits_to_f32(verts[2].var[vi])
+							interp_var[vi] = _f32_to_bits(v)
+							vi = vi + 1
+						end
+
+						if fs_ctx.shader_ptr ~= 0 then
+							fs_ctx.bary_ptr = (&interp_var[0]) as u64
+							_exec_shader(fs_ctx, &fs_vregs[0])
+						end
+
+						if (depth_s as u64) ~= 0 and pipe_s.depth_write ~= 0 then
+							local dp = depth_s.ptr as *u32
+							dp[pix_idx] = _f32_to_bits(z)
+						end
+
+						if (color_s as u64) ~= 0 then
+							local fmt = color_s.format
+							if fmt == (gd.GFX_FMT_RGBA8_UNORM as u32) then
+								local cp = color_s.ptr as *u32
+								cp[pix_idx] = _f32_pack_rgba8(fs_vregs[0], fs_vregs[1], fs_vregs[2], fs_vregs[3])
+							elseif fmt == (gd.GFX_FMT_BGRA8_UNORM as u32) then
+								local cp = color_s.ptr as *u32
+								cp[pix_idx] = _f32_pack_rgba8(fs_vregs[2], fs_vregs[1], fs_vregs[0], fs_vregs[3])
+							elseif fmt == (gd.GFX_FMT_RGBA32_FLOAT as u32) then
+								local cp = (color_s.ptr + (pix_idx << 4)) as *u32
+								cp[0] = fs_vregs[0]
+								cp[1] = fs_vregs[1]
+								cp[2] = fs_vregs[2]
+								cp[3] = fs_vregs[3]
+							elseif fmt == (gd.GFX_FMT_R32_UINT as u32) then
+								local cp = color_s.ptr as *u32
+								cp[pix_idx] = fs_vregs[0]
+							end
+						end
+					end
+				end
+			end
+
+			cur_x = cur_x + 1
+		end
+		cur_y = cur_y + 1
+	end
+
+	return gd.GFX_OK as i32
+end
+
+// ============================================================================
+// Public Backend Operations Table & 25 Entry Points
+// ============================================================================
+
+export function dev_init(dev: *gd.GfxDevice, desc: *const gd.GfxDeviceDesc): i32
+	if (dev as u64) == 0 or (desc as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	if desc.arena_ptr == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	if desc.arena_cap < (sizeof(HlState) as u64) then
+		return gd.GFX_ERR_OOM as i32
+	end
+	_memzero(dev as *u8, sizeof(gd.GfxDevice) as u64)
+	_memzero(desc.arena_ptr as *u8, sizeof(HlState) as u64)
+	get_ops(desc.arena_ptr as *gd.GfxBackendOps)
+	dev.ops = desc.arena_ptr
+	dev.backend_state = desc.arena_ptr
+	dev.arena_ptr = desc.arena_ptr
+	dev.arena_cap = desc.arena_cap
+	dev.arena_used = sizeof(HlState) as u64
+	dev.backend_kind = gd.GFX_BACKEND_HEADLESS as u32
+	dev.flags = desc.flags
+	return gd.GFX_OK as i32
+end
+
+export function dev_close(dev: *gd.GfxDevice): i32
+	if (dev as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	dev.backend_state = 0
+	dev.arena_used = 0
+	return gd.GFX_OK as i32
+end
+
+export function buf_create(dev: *gd.GfxDevice, desc: *const gd.GfxBufferDesc, out_h: *gd.GfxHandle): i32
+	if (dev as u64) == 0 or (desc as u64) == 0 or (out_h as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	if dev.backend_state == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local st = dev.backend_state as *HlState
+	local idx: u32 = 0
+	while idx < HL_MAX_BUFS do
+		if st.bufs[idx as u64].alive == 0 then
+			break
+		end
+		idx = idx + 1
+	end
+	if idx >= HL_MAX_BUFS then
+		return gd.GFX_ERR_OOM as i32
+	end
+	local ptr = _arena_alloc(dev, desc.size)
+	if ptr == 0 then
+		out_h.id = 0
+		out_h.gen = 0
+		return gd.GFX_ERR_OOM as i32
+	end
+	local slot = &st.bufs[idx as u64]
+	slot.ptr = ptr
+	slot.size = desc.size
+	if desc.init_data ~= 0 then
+		_memcpy(ptr as *u8, desc.init_data as *const u8, desc.size)
+	else
+		_memzero(ptr as *u8, desc.size)
+	end
+	slot.gen = slot.gen + 1
+	slot.alive = 1
+	out_h.id = idx + 1
+	out_h.gen = slot.gen
+	return gd.GFX_OK as i32
+end
+
+export function buf_destroy(dev: *gd.GfxDevice, handle: u64): i32
+	if (dev as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local slot = _lookup_buf(dev.backend_state as *HlState, handle)
+	if (slot as u64) == 0 then
+		return gd.GFX_ERR_BAD_HANDLE as i32
+	end
+	slot.alive = 0
+	slot.gen = slot.gen + 1
+	return gd.GFX_OK as i32
+end
+
+export function buf_upload(dev: *gd.GfxDevice, handle: u64, src: *const u8, len: usize): i32
+	if (dev as u64) == 0 or (src as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local slot = _lookup_buf(dev.backend_state as *HlState, handle)
+	if (slot as u64) == 0 then
+		return gd.GFX_ERR_BAD_HANDLE as i32
+	end
+	if (len as u64) > slot.size then
+		return gd.GFX_ERR_OUT_OF_RANGE as i32
+	end
+	_memcpy(slot.ptr as *u8, src, len as u64)
+	return gd.GFX_OK as i32
+end
+
+export function buf_readback(dev: *gd.GfxDevice, handle: u64, dst: *u8, len: usize): i32
+	if (dev as u64) == 0 or (dst as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local slot = _lookup_buf(dev.backend_state as *HlState, handle)
+	if (slot as u64) == 0 then
+		return gd.GFX_ERR_BAD_HANDLE as i32
+	end
+	if (len as u64) > slot.size then
+		return gd.GFX_ERR_OUT_OF_RANGE as i32
+	end
+	_memcpy(dst, slot.ptr as *const u8, len as u64)
+	return gd.GFX_OK as i32
+end
+
+export function tex_create(dev: *gd.GfxDevice, desc: *const gd.GfxTexDesc, out_h: *gd.GfxHandle): i32
+	if (dev as u64) == 0 or (desc as u64) == 0 or (out_h as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	if desc.width == 0 or desc.height == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	if desc.width > 65535 or desc.height > 65535 then
+		return gd.GFX_ERR_OUT_OF_RANGE as i32
+	end
+	local bpp: u64 = 0
+	if desc.format == (gd.GFX_FMT_RGBA32_FLOAT as u32) then
+		bpp = 16
+	elseif desc.format == (gd.GFX_FMT_RGBA8_UNORM as u32) or desc.format == (gd.GFX_FMT_BGRA8_UNORM as u32) or desc.format == (gd.GFX_FMT_D32_FLOAT as u32) or desc.format == (gd.GFX_FMT_R32_UINT as u32) then
+		bpp = 4
+	else
+		return gd.GFX_ERR_UNSUPPORTED as i32
+	end
+	if dev.backend_state == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local total_b = (desc.width as u64) * (desc.height as u64) * bpp
+	local st = dev.backend_state as *HlState
+	local idx: u32 = 0
+	while idx < HL_MAX_TEXS do
+		if st.texs[idx as u64].alive == 0 then
+			break
+		end
+		idx = idx + 1
+	end
+	if idx >= HL_MAX_TEXS then
+		return gd.GFX_ERR_OOM as i32
+	end
+	local ptr = _arena_alloc(dev, total_b)
+	if ptr == 0 then
+		out_h.id = 0
+		out_h.gen = 0
+		return gd.GFX_ERR_OOM as i32
+	end
+	local slot = &st.texs[idx as u64]
+	slot.ptr = ptr
+	slot.size = total_b
+	slot.width = desc.width
+	slot.height = desc.height
+	slot.format = desc.format
+	_memzero(ptr as *u8, total_b)
+	slot.gen = slot.gen + 1
+	slot.alive = 1
+	out_h.id = idx + 1
+	out_h.gen = slot.gen
+	return gd.GFX_OK as i32
+end
+
+export function tex_destroy(dev: *gd.GfxDevice, handle: u64): i32
+	if (dev as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local slot = _lookup_tex(dev.backend_state as *HlState, handle)
+	if (slot as u64) == 0 then
+		return gd.GFX_ERR_BAD_HANDLE as i32
+	end
+	slot.alive = 0
+	slot.gen = slot.gen + 1
+	return gd.GFX_OK as i32
+end
+
+export function tex_readback(dev: *gd.GfxDevice, handle: u64, dst: *u8, dst_cap: usize): i32
+	if (dev as u64) == 0 or (dst as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local slot = _lookup_tex(dev.backend_state as *HlState, handle)
+	if (slot as u64) == 0 then
+		return gd.GFX_ERR_BAD_HANDLE as i32
+	end
+	if (dst_cap as u64) < slot.size then
+		return gd.GFX_ERR_OUT_OF_RANGE as i32
+	end
+	_memcpy(dst, slot.ptr as *const u8, slot.size)
+	return gd.GFX_OK as i32
+end
+
+export function pipe_create(dev: *gd.GfxDevice, desc: *const gd.GfxPipelineDesc, out_h: *gd.GfxHandle): i32
+	if (dev as u64) == 0 or (desc as u64) == 0 or (out_h as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	if dev.backend_state == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local st = dev.backend_state as *HlState
+	local idx: u32 = 0
+	while idx < HL_MAX_PIPES do
+		if st.pipes[idx as u64].alive == 0 then
+			break
+		end
+		idx = idx + 1
+	end
+	if idx >= HL_MAX_PIPES then
+		return gd.GFX_ERR_OOM as i32
+	end
+	local slot = &st.pipes[idx as u64]
+	slot.cs_or_vs = desc.cs_or_vs
+	slot.fs = desc.fs
+	slot.kind = desc.kind
+	slot.cull_mode = desc.cull_mode
+	slot.front_face = desc.front_face
+	slot.depth_cmp = desc.depth_cmp
+	slot.depth_write = desc.depth_write
+	if desc.vb_stride == 0 then
+		slot.vb_stride = 32
+	else
+		slot.vb_stride = desc.vb_stride
+	end
+	slot.gen = slot.gen + 1
+	slot.alive = 1
+	out_h.id = idx + 1
+	out_h.gen = slot.gen
+	return gd.GFX_OK as i32
+end
+
+export function pipe_destroy(dev: *gd.GfxDevice, handle: u64): i32
+	if (dev as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local slot = _lookup_pipe(dev.backend_state as *HlState, handle)
+	if (slot as u64) == 0 then
+		return gd.GFX_ERR_BAD_HANDLE as i32
+	end
+	slot.alive = 0
+	slot.gen = slot.gen + 1
+	return gd.GFX_OK as i32
+end
+
+export function cmd_begin(dev: *gd.GfxDevice, cmd: *gd.GfxCmdBuf): i32
+	if (dev as u64) == 0 or (cmd as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	_memzero(cmd as *u8, sizeof(gd.GfxCmdBuf) as u64)
+	cmd.dev = dev as u64
+	cmd.in_recording = 1
+	return gd.GFX_OK as i32
+end
+
+export function cmd_end(cmd: *gd.GfxCmdBuf): i32
+	if (cmd as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	cmd.in_recording = 0
+	cmd.in_pass = 0
+	return gd.GFX_OK as i32
+end
+
+export function cmd_submit(dev: *gd.GfxDevice, cmd: *gd.GfxCmdBuf): i32
+	if (dev as u64) == 0 or (cmd as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	return gd.GFX_OK as i32
+end
+
+export function cmd_wait(dev: *gd.GfxDevice, cmd: *gd.GfxCmdBuf): i32
+	if (dev as u64) == 0 or (cmd as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	return gd.GFX_OK as i32
+end
+
+export function cmd_barrier(cmd: *gd.GfxCmdBuf, flags: u32): i32
+	if (cmd as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	return gd.GFX_OK as i32
+end
+
+export function cmd_dispatch(cmd: *gd.GfxCmdBuf, desc: *const gd.GfxDispatchDesc): i32
+	if (cmd as u64) == 0 or (desc as u64) == 0 or cmd.dev == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local dev = cmd.dev as *gd.GfxDevice
+	local st = dev.backend_state as *HlState
+
+	local ctx: HlExecCtx
+	local vregs: [128]u32
+	_memzero((&ctx) as *u8, sizeof(HlExecCtx) as u64)
+	ctx.dev_state = st as u64
+
+	local pipe = _lookup_pipe(st, _handle_to_u64(&desc.pipeline))
+	if (pipe as u64) == 0 then
+		return gd.GFX_ERR_BAD_HANDLE as i32
+	end
+	if pipe.cs_or_vs == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	ctx.shader_ptr = pipe.cs_or_vs
+	local sh = pipe.cs_or_vs as *const shir.ShaderIr
+
+	// Bind buf0..buf3
+	local bhs: [4]u64
+	bhs[0] = _handle_to_u64(&desc.buf0)
+	bhs[1] = _handle_to_u64(&desc.buf1)
+	bhs[2] = _handle_to_u64(&desc.buf2)
+	bhs[3] = _handle_to_u64(&desc.buf3)
+	local bi: u64 = 0
+	while bi < 4 do
+		if bhs[bi] ~= 0 then
+			local bslot = _lookup_buf(st, bhs[bi])
+			if (bslot as u64) == 0 then
+				return gd.GFX_ERR_BAD_HANDLE as i32
+			end
+			ctx.buf_ptrs[bi] = bslot.ptr
+			ctx.buf_sizes[bi] = bslot.size
+		end
+		bi = bi + 1
+	end
+
+	local uh = _handle_to_u64(&desc.uniform_buf)
+	if uh ~= 0 then
+		local uslot = _lookup_buf(st, uh)
+		if (uslot as u64) == 0 then
+			return gd.GFX_ERR_BAD_HANDLE as i32
+		end
+		ctx.unif_ptr = uslot.ptr
+		ctx.unif_size = uslot.size
+	end
+
+	ctx.push_ptr = desc.push_ptr
+	ctx.push_bytes = desc.push_bytes
+
+	local gx: u32 = desc.grid_x
+	if gx == 0 then gx = 1 end
+	local gy: u32 = desc.grid_y
+	if gy == 0 then gy = 1 end
+	local gz: u32 = desc.grid_z
+	if gz == 0 then gz = 1 end
+
+	local lx: u32 = sh.local_x
+	if lx == 0 then lx = 1 end
+	local ly: u32 = sh.local_y
+	if ly == 0 then ly = 1 end
+	local lz: u32 = sh.local_z
+	if lz == 0 then lz = 1 end
+
+	local wg_z: u32 = 0
+	while wg_z < gz do
+		local wg_y: u32 = 0
+		while wg_y < gy do
+			local wg_x: u32 = 0
+			while wg_x < gx do
+				local lc_z: u32 = 0
+				while lc_z < lz do
+					local lc_y: u32 = 0
+					while lc_y < ly do
+						local lc_x: u32 = 0
+						while lc_x < lx do
+							ctx.sys_vals[0] = lc_x
+							ctx.sys_vals[1] = lc_y
+							ctx.sys_vals[2] = lc_z
+							ctx.sys_vals[3] = wg_x
+							ctx.sys_vals[4] = wg_y
+							ctx.sys_vals[5] = wg_z
+							ctx.sys_vals[6] = wg_x * lx + lc_x
+							ctx.sys_vals[7] = wg_y * ly + lc_y
+							ctx.sys_vals[8] = wg_z * lz + lc_z
+							_exec_shader(&ctx, &vregs[0])
+							lc_x = lc_x + 1
+						end
+						lc_y = lc_y + 1
+					end
+					lc_z = lc_z + 1
+				end
+				wg_x = wg_x + 1
+			end
+			wg_y = wg_y + 1
+		end
+		wg_z = wg_z + 1
+	end
+
+	return gd.GFX_OK as i32
+end
+
+export function cmd_begin_pass(cmd: *gd.GfxCmdBuf, desc: *const gd.GfxPassDesc): i32
+	if (cmd as u64) == 0 or (desc as u64) == 0 or cmd.dev == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local dev = cmd.dev as *gd.GfxDevice
+	local st = dev.backend_state as *HlState
+
+	local cslot: *HlTexSlot = nil
+	local ch = _handle_to_u64(&desc.color_tex)
+	if ch ~= 0 then
+		cslot = _lookup_tex(st, ch)
+		if (cslot as u64) == 0 then
+			return gd.GFX_ERR_BAD_HANDLE as i32
+		end
+	end
+
+	local dslot: *HlTexSlot = nil
+	local dh = _handle_to_u64(&desc.depth_tex)
+	if dh ~= 0 then
+		dslot = _lookup_tex(st, dh)
+		if (dslot as u64) == 0 then
+			return gd.GFX_ERR_BAD_HANDLE as i32
+		end
+		if dslot.format ~= (gd.GFX_FMT_D32_FLOAT as u32) then
+			return gd.GFX_ERR_INVAL as i32
+		end
+		if (cslot as u64) ~= 0 then
+			if dslot.width ~= cslot.width or dslot.height ~= cslot.height then
+				return gd.GFX_ERR_INVAL as i32
+			end
+		end
+	end
+
+	_u64_to_handle(ch, &cmd.cur_color)
+	_u64_to_handle(dh, &cmd.cur_depth)
+	cmd.in_pass = 1
+
+	if desc.color_load == (gd.GFX_LOAD_CLEAR as u32) and (cslot as u64) ~= 0 then
+		local npix = (cslot.width as u64) * (cslot.height as u64)
+		local cr = _f32_to_bits(desc.clear_r)
+		local cg = _f32_to_bits(desc.clear_g)
+		local cb = _f32_to_bits(desc.clear_b)
+		local ca = _f32_to_bits(desc.clear_a)
+		if cslot.format == (gd.GFX_FMT_RGBA8_UNORM as u32) then
+			local packed = _f32_pack_rgba8(cr, cg, cb, ca)
+			local p = cslot.ptr as *u32
+			local i: u64 = 0
+			while i < npix do
+				p[i] = packed
+				i = i + 1
+			end
+		elseif cslot.format == (gd.GFX_FMT_BGRA8_UNORM as u32) then
+			local packed = _f32_pack_rgba8(cb, cg, cr, ca)
+			local p = cslot.ptr as *u32
+			local i: u64 = 0
+			while i < npix do
+				p[i] = packed
+				i = i + 1
+			end
+		elseif cslot.format == (gd.GFX_FMT_R32_UINT as u32) then
+			local p = cslot.ptr as *u32
+			local i: u64 = 0
+			while i < npix do
+				p[i] = cr
+				i = i + 1
+			end
+		elseif cslot.format == (gd.GFX_FMT_RGBA32_FLOAT as u32) then
+			local p = cslot.ptr as *u32
+			local i: u64 = 0
+			while i < npix do
+				p[i * 4 + 0] = cr
+				p[i * 4 + 1] = cg
+				p[i * 4 + 2] = cb
+				p[i * 4 + 3] = ca
+				i = i + 1
+			end
+		end
+	end
+
+	if desc.depth_load == (gd.GFX_LOAD_CLEAR as u32) and (dslot as u64) ~= 0 then
+		local npix = (dslot.width as u64) * (dslot.height as u64)
+		local cd = _f32_to_bits(desc.clear_depth)
+		local p = dslot.ptr as *u32
+		local i: u64 = 0
+		while i < npix do
+			p[i] = cd
+			i = i + 1
+		end
+	end
+
+	return gd.GFX_OK as i32
+end
+
+export function cmd_end_pass(cmd: *gd.GfxCmdBuf): i32
+	if (cmd as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	cmd.in_pass = 0
+	return gd.GFX_OK as i32
+end
+
+export function cmd_draw(cmd: *gd.GfxCmdBuf, desc: *const gd.GfxDrawDesc): i32
+	if (cmd as u64) == 0 or (desc as u64) == 0 or cmd.dev == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local dev = cmd.dev as *gd.GfxDevice
+	local st = dev.backend_state as *HlState
+
+	local pipe = _lookup_pipe(st, _handle_to_u64(&desc.pipeline))
+	if (pipe as u64) == 0 then
+		return gd.GFX_ERR_BAD_HANDLE as i32
+	end
+	local vb_stride = pipe.vb_stride as u64
+
+	local color_slot: *HlTexSlot = nil
+	local depth_slot: *HlTexSlot = nil
+	local ch = _handle_to_u64(&cmd.cur_color)
+	if ch ~= 0 then
+		color_slot = _lookup_tex(st, ch)
+		if (color_slot as u64) == 0 then
+			return gd.GFX_ERR_BAD_HANDLE as i32
+		end
+	end
+	local dh = _handle_to_u64(&cmd.cur_depth)
+	if dh ~= 0 then
+		depth_slot = _lookup_tex(st, dh)
+		if (depth_slot as u64) == 0 then
+			return gd.GFX_ERR_BAD_HANDLE as i32
+		end
+	end
+
+	local ref_slot = color_slot
+	if (ref_slot as u64) == 0 then
+		ref_slot = depth_slot
+	end
+	if (ref_slot as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local fb_w_f = ref_slot.width as f32
+	local fb_h_f = ref_slot.height as f32
+
+	local vb_ptr: u64 = 0
+	local vb_size: u64 = 0
+	local vbh = _handle_to_u64(&desc.vertex_buf)
+	if vbh ~= 0 then
+		local vbslot = _lookup_buf(st, vbh)
+		if (vbslot as u64) == 0 then
+			return gd.GFX_ERR_BAD_HANDLE as i32
+		end
+		vb_ptr = vbslot.ptr
+		vb_size = vbslot.size
+	end
+
+	local vs_ctx: HlExecCtx
+	local fs_ctx: HlExecCtx
+	local vregs: [128]u32
+	local tri_verts: [3]HlVertOut
+
+	_memzero((&vs_ctx) as *u8, sizeof(HlExecCtx) as u64)
+	_memzero((&fs_ctx) as *u8, sizeof(HlExecCtx) as u64)
+	vs_ctx.shader_ptr = pipe.cs_or_vs
+	fs_ctx.shader_ptr = pipe.fs
+	vs_ctx.dev_state = st as u64
+	fs_ctx.dev_state = st as u64
+
+	local uh = _handle_to_u64(&desc.uniform_buf)
+	if uh ~= 0 then
+		local uslot = _lookup_buf(st, uh)
+		if (uslot as u64) == 0 then
+			return gd.GFX_ERR_BAD_HANDLE as i32
+		end
+		vs_ctx.unif_ptr = uslot.ptr
+		vs_ctx.unif_size = uslot.size
+		fs_ctx.unif_ptr = uslot.ptr
+		fs_ctx.unif_size = uslot.size
+	end
+
+	vs_ctx.push_ptr = desc.push_ptr
+	fs_ctx.push_ptr = desc.push_ptr
+	local pbytes = desc.push_bytes
+	if pbytes > (gd.GFX_MAX_PUSH_BYTES as u32) then
+		pbytes = gd.GFX_MAX_PUSH_BYTES as u32
+	end
+	vs_ctx.push_bytes = pbytes
+	fs_ctx.push_bytes = pbytes
+
+	local v_idx: u64 = desc.first_vertex as u64
+	local v_end: u64 = v_idx + (desc.vertex_count as u64)
+	local tri_i: u32 = 0
+
+	while v_idx + 3 <= v_end do
+		local tri_bad = false
+		local corner: u64 = 0
+		while corner < 3 do
+			local vid = v_idx + corner
+			vs_ctx.sys_vals[6] = vid as u32
+			if vb_ptr ~= 0 then
+				local byte_off = vid * vb_stride
+				if byte_off < vb_size then
+					vs_ctx.vb_vert_ptr = vb_ptr + byte_off
+					vs_ctx.vb_vert_avail = vb_size - byte_off
+				else
+					vs_ctx.vb_vert_ptr = 0
+					vs_ctx.vb_vert_avail = 0
+				end
+			else
+				vs_ctx.vb_vert_ptr = 0
+				vs_ctx.vb_vert_avail = 0
+			end
+
+			_exec_shader(&vs_ctx, &vregs[0])
+
+			local w = _bits_to_f32(vregs[3])
+			if not (w > 0.0) then
+				tri_bad = true
+				break
+			end
+
+			local inv_w = 1.0 / w
+			local sx = (_bits_to_f32(vregs[0]) * inv_w * 0.5 + 0.5) * fb_w_f
+			local sy = (0.5 - _bits_to_f32(vregs[1]) * inv_w * 0.5) * fb_h_f
+			local ndc_z = _bits_to_f32(vregs[2]) * inv_w
+
+			tri_verts[corner].inv_w = _f32_to_bits(inv_w)
+			tri_verts[corner].sx = _f32_to_bits(sx)
+			tri_verts[corner].sy = _f32_to_bits(sy)
+			tri_verts[corner].ndc_z = _f32_to_bits(ndc_z)
+
+			local vi: u64 = 0
+			while vi < (HL_MAX_VARYINGS as u64) do
+				tri_verts[corner].var[vi] = vregs[vi + 4]
+				vi = vi + 1
+			end
+
+			corner = corner + 1
+		end
+
+		if not tri_bad then
+			fs_ctx.prim_id = tri_i
+			local rc = _raster_tri(&tri_verts[0], &fs_ctx, color_slot, depth_slot, pipe)
+			if rc ~= 0 then
+				return rc
+			end
+		end
+
+		v_idx = v_idx + 3
+		tri_i = tri_i + 1
+	end
+
+	return gd.GFX_OK as i32
+end
+
+// ---- Headless Offscreen Swapchain ----
+
+export function swap_init(dev: *gd.GfxDevice, sc: *gd.GfxSwapchain, desc: *const gd.GfxSwapchainDesc): i32
+	if (dev as u64) == 0 or (sc as u64) == 0 or (desc as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	_memzero(sc as *u8, sizeof(gd.GfxSwapchain) as u64)
+	sc.dev = dev as u64
+	sc.width = desc.width
+	sc.height = desc.height
+	local fmt = desc.format
+	if fmt == (gd.GFX_FMT_UNDEFINED as u32) then
+		fmt = gd.GFX_FMT_RGBA8_UNORM as u32
+	end
+	sc.format = fmt
+	sc.image_count = 1
+
+	local td: gd.GfxTexDesc
+	td.width = desc.width
+	td.height = desc.height
+	td.depth = 1
+	td.mip_levels = 1
+	td.format = fmt
+	td.usage = (gd.GFX_TEX_COLOR_ATTACHMENT as u32) | (gd.GFX_TEX_TRANSFER_SRC as u32)
+	td.filter = 0
+	td._pad0 = 0
+	return tex_create(dev, &td, &sc.cur_tex)
+end
+
+export function swap_acquire(sc: *gd.GfxSwapchain, out_tex: *gd.GfxHandle): i32
+	if (sc as u64) == 0 or (out_tex as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	out_tex.id = sc.cur_tex.id
+	out_tex.gen = sc.cur_tex.gen
+	return gd.GFX_OK as i32
+end
+
+export function swap_present(sc: *gd.GfxSwapchain, tex: u64): i32
+	if (sc as u64) == 0 or sc.dev == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local dev = sc.dev as *gd.GfxDevice
+	local slot = _lookup_tex(dev.backend_state as *HlState, tex)
+	if (slot as u64) == 0 then
+		return gd.GFX_ERR_BAD_HANDLE as i32
+	end
+	sc.cur_index = sc.cur_index + 1
+	return gd.GFX_OK as i32
+end
+
+export function swap_resize(sc: *gd.GfxSwapchain, width: u32, height: u32): i32
+	if (sc as u64) == 0 or width == 0 or height == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	if width > 65535 or height > 65535 then
+		return gd.GFX_ERR_OUT_OF_RANGE as i32
+	end
+	if sc.dev == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	local dev = sc.dev as *gd.GfxDevice
+	local old_h = _handle_to_u64(&sc.cur_tex)
+	if old_h ~= 0 then
+		tex_destroy(dev, old_h)
+	end
+	sc.cur_tex.id = 0
+	sc.cur_tex.gen = 0
+	sc.width = width
+	sc.height = height
+
+	local td: gd.GfxTexDesc
+	td.width = width
+	td.height = height
+	td.depth = 1
+	td.mip_levels = 1
+	td.format = sc.format
+	td.usage = (gd.GFX_TEX_COLOR_ATTACHMENT as u32) | (gd.GFX_TEX_TRANSFER_SRC as u32)
+	td.filter = 0
+	td._pad0 = 0
+	local rc = tex_create(dev, &td, &sc.cur_tex)
+	if rc ~= 0 then
+		sc.cur_tex.id = 0
+		sc.cur_tex.gen = 0
+	end
+	return rc
+end
+
+export function swap_destroy(sc: *gd.GfxSwapchain): i32
+	if (sc as u64) == 0 then
+		return gd.GFX_ERR_INVAL as i32
+	end
+	if sc.dev ~= 0 then
+		local old_h = _handle_to_u64(&sc.cur_tex)
+		if old_h ~= 0 then
+			tex_destroy(sc.dev as *gd.GfxDevice, old_h)
+		end
+	end
+	_memzero(sc as *u8, sizeof(gd.GfxSwapchain) as u64)
+	return gd.GFX_OK as i32
+end
+
+export function get_ops(out_ops: *gd.GfxBackendOps)
+	if (out_ops as u64) == 0 then
+		return
+	end
+	out_ops.dev_init = dev_init as u64
+	out_ops.dev_close = dev_close as u64
+	out_ops.buf_create = buf_create as u64
+	out_ops.buf_destroy = buf_destroy as u64
+	out_ops.buf_upload = buf_upload as u64
+	out_ops.buf_readback = buf_readback as u64
+	out_ops.tex_create = tex_create as u64
+	out_ops.tex_destroy = tex_destroy as u64
+	out_ops.tex_readback = tex_readback as u64
+	out_ops.pipe_create = pipe_create as u64
+	out_ops.pipe_destroy = pipe_destroy as u64
+	out_ops.cmd_begin = cmd_begin as u64
+	out_ops.cmd_end = cmd_end as u64
+	out_ops.cmd_submit = cmd_submit as u64
+	out_ops.cmd_wait = cmd_wait as u64
+	out_ops.cmd_dispatch = cmd_dispatch as u64
+	out_ops.cmd_begin_pass = cmd_begin_pass as u64
+	out_ops.cmd_draw = cmd_draw as u64
+	out_ops.cmd_end_pass = cmd_end_pass as u64
+	out_ops.cmd_barrier = cmd_barrier as u64
+	out_ops.swap_init = swap_init as u64
+	out_ops.swap_acquire = swap_acquire as u64
+	out_ops.swap_present = swap_present as u64
+	out_ops.swap_resize = swap_resize as u64
+	out_ops.swap_destroy = swap_destroy as u64
+end
+
+end

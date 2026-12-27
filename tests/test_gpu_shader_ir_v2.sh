@@ -727,8 +727,8 @@ done
 echo "PASS: Branchstack metadata (BRANCHSTACK >= 2) and all 6 negative diagnostics verified!"
 
 echo "=== 7. Portable <=6-Arg init / set_num_bufs / init_desc (Zero if_arch + Pin-Safe Dual-Arch) ==="
-if grep -nE '^[[:space:]]*(if_arch|elseif_arch)\b' "$ROOT/std/gpu/shader_ir.asm"; then
-    echo "FAIL: found forbidden if_arch/elseif_arch escape in std/gpu/shader_ir.asm"
+if grep -nE '^[[:space:]]*(if_arch|elseif_arch)\b' "$ROOT/std/gpu/shader_ir.hydro"; then
+    echo "FAIL: found forbidden if_arch/elseif_arch escape in std/gpu/shader_ir.hydro"
     exit 1
 fi
 "$KY" check --target sysv_x64,aapcs64,darwin_a64 --fmt --contracts "$ROOT/std/gpu/shader_ir.asm"

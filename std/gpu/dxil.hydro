@@ -1,0 +1,2676 @@
+// std/gpu/dxil.hydro — Layer 1: Freestanding Portable ShaderIr -> DXBC/DXIL Lowerer (SM 6.0 / SM 6.6 Bindless)
+// Dependencies: Layer 1 (std/gpu/shader_ir.asm).
+// Zero OS/Direct3D/vendor dependencies; 0 bytes emitted on import.
+//
+// Emits structurally valid little-endian DXBC containers containing:
+//   - 32-byte DXBC header + DXBC MD5-variant digest over [20..TotalSize)
+//   - 5 four-byte-aligned chunks: SFI0, ISG1, OSG1, PSV0, DXIL
+//   - Valid LLVM 3.7 bitcode stream inside DXIL (MODULE_BLOCK, TYPE_BLOCK_ID_NEW,
+//     CONSTANTS_BLOCK, FUNCTION_BLOCK, VALUE_SYMTAB_BLOCK, METADATA_BLOCK)
+//   - Full SM 6.6 bindless support (SFI0 bit 21, dx.op.createHandleFromHeap 218,
+//     dx.op.annotateHandle 216) for both ShaderIr v1 and ShaderIr2 v2.
+//
+// All contracts use <= 4 GP arguments and are pin-safe across all 6 ABI profiles.
+
+module_version 1, 0, 0
+
+import "std/gpu/shader_ir.asm" as shir
+
+// ---- DXBC Container & Chunk FourCCs (Little-Endian) ----
+export const FOURCC_DXBC: u32 = 0x43425844
+export const FOURCC_SFI0: u32 = 0x30494653
+export const FOURCC_ISG1: u32 = 0x31475349
+export const FOURCC_OSG1: u32 = 0x3147534F
+export const FOURCC_PSV0: u32 = 0x30565350
+export const FOURCC_DXIL: u32 = 0x4C495844
+
+// ---- SFI0 Feature Flags ----
+export const SFI0_RESOURCE_HEAP_INDEXING: u32 = 0x00200000 // bit 21: SM 6.6 ResourceDescriptorHeap
+export const SFI0_SAMPLER_HEAP_INDEXING: u32 = 0x00400000 // bit 22: SM 6.6 SamplerDescriptorHeap
+
+// ---- DXIL ShaderKind Values ----
+export const KIND_PIXEL: u32 = 0
+export const KIND_VERTEX: u32 = 1
+export const KIND_COMPUTE: u32 = 5
+
+// ---- Signature Component Types & System Values ----
+export const COMP_UINT32: u32 = 1
+export const COMP_FLOAT32: u32 = 3
+export const SYSVAL_NONE: u32 = 0
+export const SYSVAL_POS: u32 = 1
+export const SYSVAL_TARGET: u32 = 64
+
+// ---- PSV0 Resource Types (DxilPipelineStateValidation.h) ----
+export const PSV_RES_SAMPLER: u32 = 1
+export const PSV_RES_CBV: u32 = 2
+export const PSV_RES_SRV_RAW: u32 = 4
+export const PSV_RES_UAV_RAW: u32 = 7
+
+// ---- PSV0 Resource Kinds ----
+export const PSV_KIND_RAW_BUF: u32 = 11
+export const PSV_KIND_CBUFFER: u32 = 13
+export const PSV_KIND_SAMPLER: u32 = 14
+
+// ---- LLVM 3.7 Bitcode Constants ----
+export const BC_MAGIC: u32 = 0xDEC04342 // 'B', 'C', 0xC0, 0xDE
+export const ABBREV_END_BLOCK: u32 = 0
+export const ABBREV_ENTER_SUBBLK: u32 = 1
+export const ABBREV_UNABBREV_REC: u32 = 3
+
+export const BLK_MODULE: u32 = 8
+export const BLK_CONSTANTS: u32 = 11
+export const BLK_FUNCTION: u32 = 12
+export const BLK_VALUE_SYMTAB: u32 = 14
+export const BLK_METADATA: u32 = 15
+export const BLK_TYPE_NEW: u32 = 17
+
+// Module record codes
+export const MOD_VERSION: u32 = 1
+export const MOD_TRIPLE: u32 = 2
+export const MOD_DATALAYOUT: u32 = 3
+export const MOD_FUNCTION: u32 = 8
+
+// Type record codes
+export const TY_NUMENTRY: u32 = 1
+export const TY_VOID: u32 = 2
+export const TY_FLOAT: u32 = 3
+export const TY_INTEGER: u32 = 7
+export const TY_POINTER: u32 = 8
+export const TY_METADATA: u32 = 16
+export const TY_STRUCT_NAME: u32 = 19
+export const TY_STRUCT_NAMED: u32 = 20
+export const TY_FUNCTION: u32 = 21
+
+// Constants record codes
+export const CST_SETTYPE: u32 = 1
+export const CST_INTEGER: u32 = 4
+export const CST_FLOAT: u32 = 6
+export const CST_AGGREGATE: u32 = 7
+
+// Function record codes
+export const FN_DECLAREBLOCKS: u32 = 1
+export const FN_INST_BINOP: u32 = 2
+export const FN_INST_CAST: u32 = 3
+export const FN_INST_RET: u32 = 10
+export const FN_INST_BR: u32 = 11
+export const FN_INST_ALLOCA: u32 = 19
+export const FN_INST_LOAD: u32 = 20
+export const FN_INST_EXTRACTVAL: u32 = 26
+export const FN_INST_CMP2: u32 = 28
+export const FN_INST_VSELECT: u32 = 29
+export const FN_INST_CALL: u32 = 34
+export const FN_INST_STORE: u32 = 44
+
+// LLVM BinOp codes
+export const BINOP_ADD: u32 = 0
+export const BINOP_SUB: u32 = 1
+export const BINOP_MUL: u32 = 2
+export const BINOP_SDIV: u32 = 4
+export const BINOP_SHL: u32 = 7
+export const BINOP_LSHR: u32 = 8
+export const BINOP_ASHR: u32 = 9
+export const BINOP_AND: u32 = 10
+export const BINOP_OR: u32 = 11
+export const BINOP_XOR: u32 = 12
+
+// LLVM Cast codes
+export const CAST_ZEXT: u32 = 1
+export const CAST_FPTOUI: u32 = 3
+export const CAST_FPTOSI: u32 = 4
+export const CAST_UITOFP: u32 = 5
+export const CAST_SITOFP: u32 = 6
+export const CAST_BITCAST: u32 = 11
+
+// LLVM Cmp predicates
+export const FCMP_OEQ: u32 = 1
+export const FCMP_OGT: u32 = 2
+export const FCMP_OGE: u32 = 3
+export const FCMP_OLT: u32 = 4
+export const FCMP_OLE: u32 = 5
+export const FCMP_ONE: u32 = 6
+export const ICMP_EQ: u32 = 32
+export const ICMP_NE: u32 = 33
+export const ICMP_UGT: u32 = 34
+export const ICMP_UGE: u32 = 35
+export const ICMP_ULT: u32 = 36
+export const ICMP_ULE: u32 = 37
+export const ICMP_SGT: u32 = 38
+export const ICMP_SGE: u32 = 39
+export const ICMP_SLT: u32 = 40
+export const ICMP_SLE: u32 = 41
+
+// Value symtab & Metadata record codes
+export const VST_ENTRY: u32 = 1
+export const MD_STRING: u32 = 1
+export const MD_VALUE: u32 = 2
+export const MD_NODE: u32 = 3
+export const MD_NAME: u32 = 4
+export const MD_NAMED_NODE: u32 = 10
+
+// ---- Fixed LLVM Type Table Indices ----
+export enum BcType: u32
+	T_VOID = 0
+	T_I1 = 1
+	T_I8 = 2
+	T_I32 = 3
+	T_F32 = 4
+	T_I32_PTR = 5
+	T_I8_PTR = 6
+	T_HANDLE = 7
+	T_RESRET_I32 = 8
+	T_RESRET_F32 = 9
+	T_RESPROPS = 10
+	T_FN_MAIN = 11
+	T_FN_CREATE_HANDLE = 12
+	T_FN_HANDLE_HEAP = 13
+	T_FN_ANNOT_HANDLE = 14
+	T_FN_RAWBUF_LOAD = 15
+	T_FN_RAWBUF_STORE = 16
+	T_FN_THREAD_ID = 17
+	T_FN_BARRIER = 18
+	T_FN_ATOMIC_BINOP = 19
+	T_FN_SAMPLE = 20
+	T_FN_UNARY_F32 = 21
+	T_FN_BINARY_F32 = 22
+	T_FN_TERTIARY_F32 = 23
+	T_FN_CBUF_LOAD = 24
+	T_FN_LOAD_IN = 25
+	T_FN_STORE_OUT = 26
+	T_FN_DISCARD = 27
+	T_METADATA = 28
+	T_FN_MAIN_PTR = 29
+	T_COUNT = 30
+end
+
+// ---- Fixed Module Value IDs ----
+export enum BcVal: u32
+	V_FN_MAIN = 0
+	V_FN_CREATE_HANDLE = 1
+	V_FN_HANDLE_HEAP = 2
+	V_FN_ANNOT_HANDLE = 3
+	V_FN_RAWBUF_LOAD = 4
+	V_FN_RAWBUF_STORE = 5
+	V_FN_THREAD_ID = 6
+	V_FN_BARRIER = 7
+	V_FN_ATOMIC_BINOP = 8
+	V_FN_SAMPLE = 9
+	V_FN_UNARY_F32 = 10
+	V_FN_BINARY_F32 = 11
+	V_FN_TERTIARY_F32 = 12
+	V_FN_CBUF_LOAD = 13
+	V_FN_LOAD_IN = 14
+	V_FN_STORE_OUT = 15
+	V_FN_DISCARD = 16
+	V_C_I32_0 = 17
+	V_C_I32_1 = 18
+	V_C_I32_2 = 19
+	V_C_I32_4 = 20
+	V_C_I32_6 = 21
+	V_C_OP_LOAD = 22
+	V_C_OP_STORE = 23
+	V_C_OP_HANDLE = 24
+	V_C_OP_HEAP = 25
+	V_C_OP_ANNOT = 26
+	V_C_OP_TID = 27
+	V_C_OP_BARRIER = 28
+	V_C_OP_ATOMIC = 29
+	V_C_OP_SAMPLE = 30
+	V_C_I1_0 = 31
+	V_C_I1_1 = 32
+	V_C_I8_1 = 33
+	V_C_F32_0 = 34
+	V_C_F32_1 = 35
+	V_C_RESPROPS_UAV = 36
+	V_FIXED_COUNT = 37
+end
+
+// ---- DXIL Intrinsic Opcodes ----
+export const DXOP_LOAD_INPUT: u32 = 4
+export const DXOP_STORE_OUTPUT: u32 = 5
+export const DXOP_FABS: u32 = 6
+export const DXOP_FSAT: u32 = 7
+export const DXOP_FSIN: u32 = 13
+export const DXOP_FCOS: u32 = 14
+export const DXOP_FEXP2: u32 = 21
+export const DXOP_FFRC: u32 = 22
+export const DXOP_FLOG2: u32 = 23
+export const DXOP_FSQRT: u32 = 24
+export const DXOP_FRSQRT: u32 = 25
+export const DXOP_FFLOOR: u32 = 27
+export const DXOP_FMAX: u32 = 35
+export const DXOP_FMIN: u32 = 36
+export const DXOP_FMA: u32 = 46
+export const DXOP_CREATE_HANDLE: u32 = 57
+export const DXOP_CBUF_LOAD: u32 = 59
+export const DXOP_SAMPLE: u32 = 60
+export const DXOP_ATOMIC_BINOP: u32 = 78
+export const DXOP_BARRIER: u32 = 80
+export const DXOP_DISCARD: u32 = 82
+export const DXOP_DDX: u32 = 83
+export const DXOP_DDY: u32 = 84
+export const DXOP_THREAD_ID: u32 = 93
+export const DXOP_GROUP_ID: u32 = 94
+export const DXOP_THREAD_ID_IN_GRP: u32 = 95
+export const DXOP_RAWBUF_LOAD: u32 = 139
+export const DXOP_RAWBUF_STORE: u32 = 140
+export const DXOP_ANNOTATE_HANDLE: u32 = 216
+export const DXOP_HANDLE_FROM_HEAP: u32 = 218
+
+export const IMM_POOL_MAX: u32 = 128
+
+// ---- Internal Lowering Arguments (32 bytes) ----
+export struct LowerArgs
+	ir: u64
+	out_buf: u64
+	cap: u64
+	out_art: u64
+end
+
+// ---- Internal Emitter Context (160 bytes) ----
+export struct Ctx
+	out: u64
+	pos: u64
+	cap: u64
+	ovf: u32
+	sm66: u32
+	bit_buf: u64
+	bit_cnt: u32
+	abbrev_w: u32
+	ir_ptr: u64
+	ops_ptr: u64
+	ops_cnt: u64
+	imm_pool: u64
+	cf_stack: u64
+	is_v2: u32
+	stage: u32
+	local_x: u32
+	local_y: u32
+	local_z: u32
+	num_bufs: u32
+	num_unifs: u32
+	num_texs: u32
+	num_mrts: u32
+	max_vreg: u32
+	has_vreg: u32
+	num_bbs: u32
+	cur_bb: u32
+	next_val: u32
+	vreg_base: u32
+	imm_cnt: u32
+	cf_depth: u32
+	mrt_fmts_packed: u32
+end
+
+// Constant tables & strings kept inside region text so callers only need `emit dxil.text`.
+struct _Tables
+	md5_t: [64]u32
+	md5_s: [16]u8
+	s_pos: [9]u8
+	s_sv_pos: [12]u8
+	s_col: [6]u8
+	s_uv: [9]u8
+	s_sv_tgt: [10]u8
+	s_triple: [10]u8
+	s_datalayout: [78]u8
+	s_ty_handle: [15]u8
+	s_ty_resret_i: [19]u8
+	s_ty_resret_f: [19]u8
+	s_ty_resprops: [27]u8
+	s_main: [4]u8
+	s_dx_ch: [18]u8
+	s_dx_ch_heap: [26]u8
+	s_dx_annot: [20]u8
+	s_dx_rbload: [23]u8
+	s_dx_rbstore: [24]u8
+	s_dx_tid: [18]u8
+	s_dx_bar: [13]u8
+	s_dx_atom: [21]u8
+	s_dx_samp: [16]u8
+	s_dx_u_f32: [15]u8
+	s_dx_b_f32: [16]u8
+	s_dx_t_f32: [18]u8
+	s_dx_cbload: [27]u8
+	s_dx_ldin: [19]u8
+	s_dx_stout: [21]u8
+	s_dx_discard: [13]u8
+	s_md_ver: [10]u8
+	s_md_sm: [14]u8
+	s_md_res: [12]u8
+	s_md_ep: [14]u8
+	s_stg_cs: [2]u8
+	s_stg_vs: [2]u8
+	s_stg_ps: [2]u8
+end
+
+region text, align=4
+
+inline function _tables(): *const _Tables
+	local pool: *const _Tables = nil
+	asm portable (out(base = pool @ abi.ret0), clobber()) [=[
+		addr.near @base, _dxil_tables
+	]=]
+	return pool
+end
+
+inline function _rol32(val: u32, cnt: u32): u32
+	local s = cnt & 31
+	if s == 0 then
+		return val
+	end
+	return (val << s) | (val >> (32 - s))
+end
+
+// ---- Byte Buffer Writers ----
+
+function _put_u8(ctx: *Ctx, val: u8)
+	if ctx.pos < ctx.cap then
+		local out = ctx.out as *u8
+		out[ctx.pos] = val
+		ctx.pos = ctx.pos + 1
+	else
+		ctx.ovf = 1
+	end
+end
+
+function _put_u32(ctx: *Ctx, val: u32)
+	local endp = ctx.pos + 4
+	if endp <= ctx.cap then
+		local dst = (ctx.out + ctx.pos) as *u32
+		dst[0] = val
+		ctx.pos = endp
+	else
+		ctx.ovf = 1
+	end
+end
+
+function _put_u64(ctx: *Ctx, val: u64)
+	local endp = ctx.pos + 8
+	if endp <= ctx.cap then
+		local dst = (ctx.out + ctx.pos) as *u64
+		dst[0] = val
+		ctx.pos = endp
+	else
+		ctx.ovf = 1
+	end
+end
+
+function _put_bytes(ctx: *Ctx, src: *const u8, cnt: u64)
+	if ctx.pos + cnt <= ctx.cap then
+		local dst = (ctx.out + ctx.pos) as *u8
+		local i: u64 = 0
+		while i < cnt do
+			dst[i] = src[i]
+			i = i + 1
+		end
+		ctx.pos = ctx.pos + cnt
+	else
+		ctx.ovf = 1
+	end
+end
+
+function _put_pad4(ctx: *Ctx)
+	local rem = ctx.pos & 3
+	if rem ~= 0 then
+		local pad = 4 - rem
+		if ctx.pos + pad <= ctx.cap then
+			local out = ctx.out as *u8
+			while pad > 0 do
+				out[ctx.pos] = 0
+				ctx.pos = ctx.pos + 1
+				pad = pad - 1
+			end
+		else
+			ctx.ovf = 1
+		end
+	end
+end
+
+// ---- LLVM 3.7 LSB-First Bitstream Writer ----
+
+function _bs_write_bits(ctx: *Ctx, val: u64, nbits: u32)
+	if nbits == 0 then
+		return
+	end
+	local v = val
+	if nbits < 32 then
+		v = v & (((1 as u64) << (nbits as u64)) - 1)
+	else
+		v = (v as u32) as u64
+	end
+	local bbuf = ctx.bit_buf | (v << (ctx.bit_cnt as u64))
+	local bcnt = ctx.bit_cnt + nbits
+	if bcnt >= 32 then
+		ctx.bit_buf = bbuf >> 32
+		ctx.bit_cnt = bcnt - 32
+		_put_u32(ctx, bbuf as u32)
+	else
+		ctx.bit_buf = bbuf
+		ctx.bit_cnt = bcnt
+	end
+end
+
+function _bs_align32(ctx: *Ctx)
+	if ctx.bit_cnt ~= 0 then
+		local w = ctx.bit_buf as u32
+		ctx.bit_buf = 0
+		ctx.bit_cnt = 0
+		_put_u32(ctx, w)
+	end
+end
+
+function _bs_write_vbr(ctx: *Ctx, val_in: u64, wid: u32)
+	local val = val_in
+	local mask = (1 as u64) << ((wid - 1) as u64)
+	local pmask = mask - 1
+	while true do
+		local chunk = val & pmask
+		val = val >> ((wid - 1) as u64)
+		if val ~= 0 then
+			_bs_write_bits(ctx, chunk | mask, wid)
+		else
+			_bs_write_bits(ctx, chunk, wid)
+			return
+		end
+	end
+end
+
+function _bs_enter_block(ctx: *Ctx, blkid: u32, neww: u32): u64
+	_bs_write_bits(ctx, ABBREV_ENTER_SUBBLK as u64, ctx.abbrev_w)
+	_bs_write_vbr(ctx, blkid as u64, 8)
+	_bs_write_vbr(ctx, neww as u64, 4)
+	_bs_align32(ctx)
+	local swoff = ctx.pos
+	_put_u32(ctx, 0)
+	ctx.abbrev_w = neww
+	return swoff
+end
+
+function _bs_end_block(ctx: *Ctx, swoff: u64, oldw: u32)
+	_bs_write_bits(ctx, ABBREV_END_BLOCK as u64, ctx.abbrev_w)
+	_bs_align32(ctx)
+	if ctx.ovf == 0 then
+		local start = swoff + 4
+		if ctx.pos >= start then
+			local words = ((ctx.pos - start) >> 2) as u32
+			local dst = (ctx.out + swoff) as *u32
+			dst[0] = words
+		end
+	end
+	ctx.abbrev_w = oldw
+end
+
+function _bs_rec0(ctx: *Ctx, code: u32)
+	_bs_write_bits(ctx, ABBREV_UNABBREV_REC as u64, ctx.abbrev_w)
+	_bs_write_vbr(ctx, code as u64, 6)
+	_bs_write_vbr(ctx, 0, 6)
+end
+
+function _bs_rec1(ctx: *Ctx, code: u32, op0: u64)
+	_bs_write_bits(ctx, ABBREV_UNABBREV_REC as u64, ctx.abbrev_w)
+	_bs_write_vbr(ctx, code as u64, 6)
+	_bs_write_vbr(ctx, 1, 6)
+	_bs_write_vbr(ctx, op0, 6)
+end
+
+function _bs_rec2(ctx: *Ctx, code: u32, op0: u64, op1: u64)
+	_bs_write_bits(ctx, ABBREV_UNABBREV_REC as u64, ctx.abbrev_w)
+	_bs_write_vbr(ctx, code as u64, 6)
+	_bs_write_vbr(ctx, 2, 6)
+	_bs_write_vbr(ctx, op0, 6)
+	_bs_write_vbr(ctx, op1, 6)
+end
+
+function _bs_rec_str(ctx: *Ctx, code: u32, strp: *const u8, slen: u64)
+	_bs_write_bits(ctx, ABBREV_UNABBREV_REC as u64, ctx.abbrev_w)
+	_bs_write_vbr(ctx, code as u64, 6)
+	_bs_write_vbr(ctx, slen, 6)
+	local i: u64 = 0
+	while i < slen do
+		_bs_write_vbr(ctx, strp[i] as u64, 6)
+		i = i + 1
+	end
+end
+
+function _bs_rec_arr(ctx: *Ctx, code: u32, arr: *const u32, cnt: u64)
+	_bs_write_bits(ctx, ABBREV_UNABBREV_REC as u64, ctx.abbrev_w)
+	_bs_write_vbr(ctx, code as u64, 6)
+	_bs_write_vbr(ctx, cnt, 6)
+	local i: u64 = 0
+	while i < cnt do
+		_bs_write_vbr(ctx, arr[i] as u64, 6)
+		i = i + 1
+	end
+end
+
+// ---- Deduplicated Immediate Pool ----
+
+function _imm_find_or_add(ctx: *Ctx, imm: u32): u32
+	local pool = ctx.imm_pool as *u32
+	local cnt = ctx.imm_cnt
+	local i: u32 = 0
+	while i < cnt do
+		if pool[i as u64] == imm then
+			return (BcVal.V_FIXED_COUNT as u32) + i
+		end
+		i = i + 1
+	end
+	if cnt < IMM_POOL_MAX then
+		pool[cnt as u64] = imm
+		ctx.imm_cnt = cnt + 1
+		return (BcVal.V_FIXED_COUNT as u32) + cnt
+	end
+	return BcVal.V_C_I32_0 as u32
+end
+
+// ---- IR Opcode -> DXIL Intrinsic Opcode Mapping ----
+
+function _dxop_for_ir(op: u32): u32
+	if op == shir.SH_OP_FABS then return DXOP_FABS
+	elseif op == shir.SH_OP_FSAT then return DXOP_FSAT
+	elseif op == shir.SH_OP_FSIN or op == shir.SH_OP_FSIN_TURN then return DXOP_FSIN
+	elseif op == shir.SH_OP_FCOS or op == shir.SH_OP_FCOS_TURN then return DXOP_FCOS
+	elseif op == shir.SH_OP_FEXP2 then return DXOP_FEXP2
+	elseif op == shir.SH_OP_FFRACT then return DXOP_FFRC
+	elseif op == shir.SH_OP_FLOG2 then return DXOP_FLOG2
+	elseif op == shir.SH_OP_FSQRT then return DXOP_FSQRT
+	elseif op == shir.SH_OP_FRSQ then return DXOP_FRSQRT
+	elseif op == shir.SH_OP_FFLOOR then return DXOP_FFLOOR
+	elseif op == shir.SH_OP_DDX then return DXOP_DDX
+	elseif op == shir.SH_OP_DDY then return DXOP_DDY
+	elseif op == shir.SH_OP_FMAX or op == shir.SH_OP_FMAX_IMM then return DXOP_FMAX
+	elseif op == shir.SH_OP_FMIN or op == shir.SH_OP_FMIN_IMM then return DXOP_FMIN
+	elseif op == shir.SH_OP_FMA or op == shir.SH_OP_FMAMK or op == shir.SH_OP_FMAAK or op == shir.SH_OP_FNMA then return DXOP_FMA
+	end
+	return 0
+end
+
+// ---- IR Compare (cmp | (cmptype << 8)) -> LLVM ICMP/FCMP Predicate ----
+
+function _cmp_pred(imm: u32): u32
+	local cmp = imm & 0xFF
+	local cty = (imm >> 8) & 0xFF
+	if cty == shir.SH_CMPTYPE_F32 then
+		if cmp == shir.SH_CMP_LT then return FCMP_OLT
+		elseif cmp == shir.SH_CMP_LE then return FCMP_OLE
+		elseif cmp == shir.SH_CMP_GT then return FCMP_OGT
+		elseif cmp == shir.SH_CMP_GE then return FCMP_OGE
+		elseif cmp == shir.SH_CMP_EQ then return FCMP_OEQ
+		else return FCMP_ONE
+		end
+	elseif cty == shir.SH_CMPTYPE_S32 then
+		if cmp == shir.SH_CMP_LT then return ICMP_SLT
+		elseif cmp == shir.SH_CMP_LE then return ICMP_SLE
+		elseif cmp == shir.SH_CMP_GT then return ICMP_SGT
+		elseif cmp == shir.SH_CMP_GE then return ICMP_SGE
+		elseif cmp == shir.SH_CMP_EQ then return ICMP_EQ
+		else return ICMP_NE
+		end
+	else
+		if cmp == shir.SH_CMP_LT then return ICMP_ULT
+		elseif cmp == shir.SH_CMP_LE then return ICMP_ULE
+		elseif cmp == shir.SH_CMP_GT then return ICMP_UGT
+		elseif cmp == shir.SH_CMP_GE then return ICMP_UGE
+		elseif cmp == shir.SH_CMP_EQ then return ICMP_EQ
+		else return ICMP_NE
+		end
+	end
+end
+
+// ---- VALUE_SYMTAB Entry Helper ----
+
+function _vst_entry(ctx: *Ctx, val_id: u32, strp: *const u8, slen: u64)
+	local buf: [36]u32
+	local cnt = slen
+	if cnt > 35 then
+		cnt = 35
+	end
+	buf[0] = val_id
+	local i: u64 = 0
+	while i < cnt do
+		buf[i + 1] = strp[i] as u32
+		i = i + 1
+	end
+	_bs_rec_arr(ctx, VST_ENTRY, &buf[0], cnt + 1)
+end
+
+// ---- DXBC MD5-Variant Digest ----
+
+function _md5_compress(st: *u32, blk: *const u8)
+	local tbl = _tables()
+	local wblk = blk as *const u32
+	local va = st[0]
+	local vb = st[1]
+	local vc = st[2]
+	local vd = st[3]
+
+	local i: u32 = 0
+	while i < 64 do
+		local vf: u32 = 0
+		local wg: u32 = 0
+		local sh: u32 = 0
+		if i < 16 then
+			vf = (vb & vc) | ((~vb) & vd)
+			wg = i
+			sh = i & 3
+		elseif i < 32 then
+			vf = (vd & vb) | ((~vd) & vc)
+			wg = (5 * i + 1) & 15
+			sh = (i & 3) + 4
+		elseif i < 48 then
+			vf = vb ^ vc ^ vd
+			wg = (3 * i + 5) & 15
+			sh = (i & 3) + 8
+		else
+			vf = vc ^ (vb | (~vd))
+			wg = (7 * i) & 15
+			sh = (i & 3) + 12
+		end
+		local sum = va + vf + tbl.md5_t[i as u64] + wblk[wg as u64]
+		local rot = _rol32(sum, tbl.md5_s[sh as u64] as u32)
+		va = vd
+		vd = vc
+		vc = vb
+		vb = vb + rot
+		i = i + 1
+	end
+
+	st[0] = st[0] + va
+	st[1] = st[1] + vb
+	st[2] = st[2] + vc
+	st[3] = st[3] + vd
+end
+
+function _dxbc_md5_patch(out_buf: *u8, total_size: u64)
+	if total_size < 20 then
+		return
+	end
+	local byte_len = total_size - 20
+	local rem = byte_len
+	local pos: u64 = 20
+
+	local state: [4]u32
+	state[0] = 0x67452301
+	state[1] = 0xEFCDAB89
+	state[2] = 0x98BADCFE
+	state[3] = 0x10325476
+
+	while rem >= 64 do
+		_md5_compress(&state[0], &out_buf[pos])
+		pos = pos + 64
+		rem = rem - 64
+	end
+
+	local blk: [64]u8
+	local k: u64 = 0
+	while k < 64 do
+		blk[k] = 0
+		k = k + 1
+	end
+
+	local blen32 = byte_len as u32
+	if rem >= 56 then
+		k = 0
+		while k < rem do
+			blk[k] = out_buf[pos + k]
+			k = k + 1
+		end
+		blk[rem] = 0x80
+		_md5_compress(&state[0], &blk[0])
+		k = 0
+		while k < 64 do
+			blk[k] = 0
+			k = k + 1
+		end
+		local wblk = (&blk[0]) as *u32
+		wblk[0] = blen32 << 3
+		wblk[15] = (blen32 << 1) | 1
+		_md5_compress(&state[0], &blk[0])
+	else
+		local wblk = (&blk[0]) as *u32
+		wblk[0] = blen32 << 3
+		k = 0
+		while k < rem do
+			blk[k + 4] = out_buf[pos + k]
+			k = k + 1
+		end
+		blk[rem + 4] = 0x80
+		wblk[15] = (blen32 << 1) | 1
+		_md5_compress(&state[0], &blk[0])
+	end
+
+	local dst = (&out_buf[4]) as *u32
+	dst[0] = state[0]
+	dst[1] = state[1]
+	dst[2] = state[2]
+	dst[3] = state[3]
+end
+
+// ---- ISG1 / OSG1 Chunk Emitter ----
+
+function _emit_sig_chunk(ctx: *Ctx, is_out: u32)
+	local tbl = _tables()
+	local stg = ctx.stage
+
+	if is_out == 0 then
+		_put_u32(ctx, FOURCC_ISG1)
+	else
+		_put_u32(ctx, FOURCC_OSG1)
+	end
+	local sz_off = ctx.pos
+	_put_u32(ctx, 0)
+
+	if stg == shir.SH_STAGE_COMPUTE then
+		_put_u32(ctx, 0)
+		_put_u32(ctx, 8)
+	elseif stg == shir.SH_STAGE_FRAGMENT and is_out ~= 0 then
+		local nmrt = ctx.num_mrts
+		if nmrt == 0 then
+			nmrt = 1
+		end
+		_put_u32(ctx, nmrt)
+		_put_u32(ctx, 8)
+		local idx: u32 = 0
+		while idx < nmrt do
+			_put_u32(ctx, 0) // Stream
+			_put_u32(ctx, 8 + (nmrt << 5)) // SemanticNameOffset
+			_put_u32(ctx, idx) // SemanticIndex
+			_put_u32(ctx, SYSVAL_TARGET) // SystemValue
+			local fmt = (ctx.mrt_fmts_packed >> (idx << 1)) & 3
+			if fmt == shir.SH_MRT_FMT_R32U then
+				_put_u32(ctx, COMP_UINT32)
+			else
+				_put_u32(ctx, COMP_FLOAT32)
+			end
+			_put_u32(ctx, idx) // Register
+			if fmt == shir.SH_MRT_FMT_R32U then
+				_put_u32(ctx, 0x0E01)
+			else
+				_put_u32(ctx, 0x000F)
+			end
+			_put_u32(ctx, 0) // MinPrecision
+			idx = idx + 1
+		end
+		_put_bytes(ctx, &tbl.s_sv_tgt[0], 10)
+		_put_pad4(ctx)
+	else
+		local vs_in = (stg == shir.SH_STAGE_VERTEX and is_out == 0)
+		_put_u32(ctx, 3)
+		_put_u32(ctx, 8)
+
+		// Element 0: POSITION or SV_Position
+		_put_u32(ctx, 0)
+		_put_u32(ctx, 104)
+		_put_u32(ctx, 0)
+		if vs_in then
+			_put_u32(ctx, SYSVAL_NONE)
+		else
+			_put_u32(ctx, SYSVAL_POS)
+		end
+		_put_u32(ctx, COMP_FLOAT32)
+		_put_u32(ctx, 0)
+		_put_u32(ctx, 0x0F)
+		_put_u32(ctx, 0)
+
+		// Element 1: COLOR
+		_put_u32(ctx, 0)
+		if vs_in then
+			_put_u32(ctx, 113)
+		else
+			_put_u32(ctx, 116)
+		end
+		_put_u32(ctx, 0)
+		_put_u32(ctx, SYSVAL_NONE)
+		_put_u32(ctx, COMP_FLOAT32)
+		_put_u32(ctx, 1)
+		_put_u32(ctx, 0x0F)
+		_put_u32(ctx, 0)
+
+		// Element 2: TEXCOORD
+		_put_u32(ctx, 0)
+		if vs_in then
+			_put_u32(ctx, 119)
+		else
+			_put_u32(ctx, 122)
+		end
+		_put_u32(ctx, 0)
+		_put_u32(ctx, SYSVAL_NONE)
+		_put_u32(ctx, COMP_FLOAT32)
+		_put_u32(ctx, 2)
+		_put_u32(ctx, 0x0F)
+		_put_u32(ctx, 0)
+
+		// String table
+		if vs_in then
+			_put_bytes(ctx, &tbl.s_pos[0], 9)
+		else
+			_put_bytes(ctx, &tbl.s_sv_pos[0], 12)
+		end
+		_put_bytes(ctx, &tbl.s_col[0], 6)
+		_put_bytes(ctx, &tbl.s_uv[0], 9)
+		_put_pad4(ctx)
+	end
+
+	if ctx.ovf == 0 then
+		local dst = (ctx.out + sz_off) as *u32
+		dst[0] = (ctx.pos - (sz_off + 4)) as u32
+	end
+end
+
+// ---- PSV0 Chunk Emitter ----
+
+function _emit_psv_chunk(ctx: *Ctx)
+	local stg = ctx.stage
+
+	_put_u32(ctx, FOURCC_PSV0)
+	local sz_off = ctx.pos
+	_put_u32(ctx, 0)
+
+	// PSVRuntimeInfoSize = 48 (PSVRuntimeInfo2)
+	_put_u32(ctx, 48)
+
+	// PSVRuntimeInfo0 (24 bytes)
+	if stg == shir.SH_STAGE_VERTEX then
+		_put_u32(ctx, 1)
+	else
+		_put_u32(ctx, 0)
+	end
+	_put_u32(ctx, 0)
+	_put_u32(ctx, 0)
+	_put_u32(ctx, 0)
+	_put_u32(ctx, 0)
+	_put_u32(ctx, 0xFFFFFFFF)
+
+	// PSVRuntimeInfo1 (12 bytes)
+	if stg == shir.SH_STAGE_COMPUTE then
+		_put_u32(ctx, KIND_COMPUTE)
+	elseif stg == shir.SH_STAGE_VERTEX then
+		_put_u32(ctx, KIND_VERTEX)
+	else
+		_put_u32(ctx, KIND_PIXEL)
+	end
+
+	local nmrt = ctx.num_mrts
+	if nmrt == 0 then
+		nmrt = 1
+	end
+	if stg == shir.SH_STAGE_VERTEX then
+		_put_u32(ctx, 0x03000303)
+		_put_u32(ctx, 3)
+	elseif stg == shir.SH_STAGE_FRAGMENT then
+		_put_u32(ctx, 0x03000003 | (nmrt << 8))
+		_put_u32(ctx, nmrt)
+	else
+		_put_u32(ctx, 0)
+		_put_u32(ctx, 0)
+	end
+
+	// PSVRuntimeInfo2: NumThreadsX, NumThreadsY, NumThreadsZ
+	_put_u32(ctx, ctx.local_x)
+	_put_u32(ctx, ctx.local_y)
+	_put_u32(ctx, ctx.local_z)
+
+	// Resource bindings
+	local res_cnt = ctx.num_bufs + ctx.num_texs
+	if ctx.num_unifs > 0 then
+		res_cnt = res_cnt + 1
+	end
+	_put_u32(ctx, res_cnt)
+
+	if res_cnt > 0 then
+		_put_u32(ctx, 24) // ResourceBindInfoSize
+		local i: u32 = 0
+		while i < ctx.num_bufs do
+			_put_u32(ctx, PSV_RES_UAV_RAW)
+			_put_u32(ctx, 0)
+			_put_u32(ctx, i)
+			_put_u32(ctx, i)
+			_put_u32(ctx, PSV_KIND_RAW_BUF)
+			_put_u32(ctx, 0)
+			i = i + 1
+		end
+		if ctx.num_unifs > 0 then
+			_put_u32(ctx, PSV_RES_CBV)
+			_put_u32(ctx, 0)
+			_put_u32(ctx, 0)
+			_put_u32(ctx, 0)
+			_put_u32(ctx, PSV_KIND_CBUFFER)
+			_put_u32(ctx, 0)
+		end
+		i = 0
+		while i < ctx.num_texs do
+			_put_u32(ctx, PSV_RES_SRV_RAW)
+			_put_u32(ctx, 0)
+			_put_u32(ctx, i)
+			_put_u32(ctx, i)
+			_put_u32(ctx, PSV_KIND_RAW_BUF)
+			_put_u32(ctx, 0)
+			i = i + 1
+		end
+	end
+
+	// PSV1+ trailing tables
+	_put_u32(ctx, 4)
+	_put_u32(ctx, 0)
+	_put_u32(ctx, 0)
+
+	if stg ~= shir.SH_STAGE_COMPUTE then
+		_put_u32(ctx, 16) // PSVSignatureElementSize
+		local total_sig: u32 = 3
+		if stg == shir.SH_STAGE_VERTEX then
+			total_sig = total_sig + 3
+		else
+			total_sig = total_sig + nmrt
+		end
+		local i: u32 = 0
+		while i < total_sig do
+			_put_u32(ctx, 0)
+			_put_u32(ctx, 0)
+			_put_u32(ctx, (i << 8) | 0x00040001)
+			_put_u32(ctx, COMP_FLOAT32)
+			i = i + 1
+		end
+		local map_words: u32 = 12
+		if stg ~= shir.SH_STAGE_VERTEX then
+			map_words = nmrt << 2
+		end
+		i = 0
+		while i < map_words do
+			_put_u32(ctx, 0)
+			i = i + 1
+		end
+	end
+
+	if ctx.ovf == 0 then
+		local dst = (ctx.out + sz_off) as *u32
+		dst[0] = (ctx.pos - (sz_off + 4)) as u32
+	end
+end
+
+// ---- LLVM TYPE_BLOCK_ID_NEW (ID 17) ----
+
+function _emit_bc_types(ctx: *Ctx)
+	local tbl = _tables()
+	local ops: [16]u32
+
+	local blk = _bs_enter_block(ctx, BLK_TYPE_NEW, 4)
+	_bs_rec1(ctx, TY_NUMENTRY, (BcType.T_COUNT as u32) as u64)
+
+	// 0: void
+	_bs_rec0(ctx, TY_VOID)
+	// 1: i1
+	_bs_rec1(ctx, TY_INTEGER, 1)
+	// 2: i8
+	_bs_rec1(ctx, TY_INTEGER, 8)
+	// 3: i32
+	_bs_rec1(ctx, TY_INTEGER, 32)
+	// 4: float
+	_bs_rec0(ctx, TY_FLOAT)
+	// 5: i32*
+	_bs_rec2(ctx, TY_POINTER, (BcType.T_I32 as u32) as u64, 0)
+	// 6: i8*
+	_bs_rec2(ctx, TY_POINTER, (BcType.T_I8 as u32) as u64, 0)
+	// 7: %dx.types.Handle = { i8* }
+	_bs_rec_str(ctx, TY_STRUCT_NAME, &tbl.s_ty_handle[0], 15)
+	_bs_rec2(ctx, TY_STRUCT_NAMED, 0, (BcType.T_I8_PTR as u32) as u64)
+	// 8: %dx.types.ResRet.i32
+	_bs_rec_str(ctx, TY_STRUCT_NAME, &tbl.s_ty_resret_i[0], 19)
+	ops[0] = 0
+	ops[1] = BcType.T_I32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_I32 as u32
+	ops[4] = BcType.T_I32 as u32
+	ops[5] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_STRUCT_NAMED, &ops[0], 6)
+	// 9: %dx.types.ResRet.f32
+	_bs_rec_str(ctx, TY_STRUCT_NAME, &tbl.s_ty_resret_f[0], 19)
+	ops[0] = 0
+	ops[1] = BcType.T_F32 as u32
+	ops[2] = BcType.T_F32 as u32
+	ops[3] = BcType.T_F32 as u32
+	ops[4] = BcType.T_F32 as u32
+	ops[5] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_STRUCT_NAMED, &ops[0], 6)
+	// 10: %dx.types.ResourceProperties
+	_bs_rec_str(ctx, TY_STRUCT_NAME, &tbl.s_ty_resprops[0], 27)
+	ops[0] = 0
+	ops[1] = BcType.T_I32 as u32
+	ops[2] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_STRUCT_NAMED, &ops[0], 3)
+	// 11: void ()
+	_bs_rec2(ctx, TY_FUNCTION, 0, (BcType.T_VOID as u32) as u64)
+	// 12: T_FN_CREATE_HANDLE
+	ops[0] = 0
+	ops[1] = BcType.T_HANDLE as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_I8 as u32
+	ops[4] = BcType.T_I32 as u32
+	ops[5] = BcType.T_I32 as u32
+	ops[6] = BcType.T_I1 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 7)
+	// 13: T_FN_HANDLE_HEAP
+	ops[0] = 0
+	ops[1] = BcType.T_HANDLE as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_I32 as u32
+	ops[4] = BcType.T_I1 as u32
+	ops[5] = BcType.T_I1 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 6)
+	// 14: T_FN_ANNOT_HANDLE
+	ops[0] = 0
+	ops[1] = BcType.T_HANDLE as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_HANDLE as u32
+	ops[4] = BcType.T_RESPROPS as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 5)
+	// 15: T_FN_RAWBUF_LOAD
+	ops[0] = 0
+	ops[1] = BcType.T_RESRET_I32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_HANDLE as u32
+	ops[4] = BcType.T_I32 as u32
+	ops[5] = BcType.T_I32 as u32
+	ops[6] = BcType.T_I8 as u32
+	ops[7] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 8)
+	// 16: T_FN_RAWBUF_STORE
+	ops[0] = 0
+	ops[1] = BcType.T_VOID as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_HANDLE as u32
+	ops[4] = BcType.T_I32 as u32
+	ops[5] = BcType.T_I32 as u32
+	ops[6] = BcType.T_I32 as u32
+	ops[7] = BcType.T_I32 as u32
+	ops[8] = BcType.T_I32 as u32
+	ops[9] = BcType.T_I32 as u32
+	ops[10] = BcType.T_I8 as u32
+	ops[11] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 12)
+	// 17: T_FN_THREAD_ID
+	ops[0] = 0
+	ops[1] = BcType.T_I32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 4)
+	// 18: T_FN_BARRIER
+	ops[0] = 0
+	ops[1] = BcType.T_VOID as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 4)
+	// 19: T_FN_ATOMIC_BINOP
+	ops[0] = 0
+	ops[1] = BcType.T_I32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_HANDLE as u32
+	ops[4] = BcType.T_I32 as u32
+	ops[5] = BcType.T_I32 as u32
+	ops[6] = BcType.T_I32 as u32
+	ops[7] = BcType.T_I32 as u32
+	ops[8] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 9)
+	// 20: T_FN_SAMPLE
+	ops[0] = 0
+	ops[1] = BcType.T_RESRET_F32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_HANDLE as u32
+	ops[4] = BcType.T_HANDLE as u32
+	ops[5] = BcType.T_F32 as u32
+	ops[6] = BcType.T_F32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 7)
+	// 21: T_FN_UNARY_F32
+	ops[0] = 0
+	ops[1] = BcType.T_F32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_F32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 4)
+	// 22: T_FN_BINARY_F32
+	ops[0] = 0
+	ops[1] = BcType.T_F32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_F32 as u32
+	ops[4] = BcType.T_F32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 5)
+	// 23: T_FN_TERTIARY_F32
+	ops[0] = 0
+	ops[1] = BcType.T_F32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_F32 as u32
+	ops[4] = BcType.T_F32 as u32
+	ops[5] = BcType.T_F32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 6)
+	// 24: T_FN_CBUF_LOAD
+	ops[0] = 0
+	ops[1] = BcType.T_I32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_HANDLE as u32
+	ops[4] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 5)
+	// 25: T_FN_LOAD_IN
+	ops[0] = 0
+	ops[1] = BcType.T_F32 as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_I32 as u32
+	ops[4] = BcType.T_I32 as u32
+	ops[5] = BcType.T_I8 as u32
+	ops[6] = BcType.T_I32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 7)
+	// 26: T_FN_STORE_OUT
+	ops[0] = 0
+	ops[1] = BcType.T_VOID as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_I32 as u32
+	ops[4] = BcType.T_I32 as u32
+	ops[5] = BcType.T_I8 as u32
+	ops[6] = BcType.T_F32 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 7)
+	// 27: T_FN_DISCARD
+	ops[0] = 0
+	ops[1] = BcType.T_VOID as u32
+	ops[2] = BcType.T_I32 as u32
+	ops[3] = BcType.T_I1 as u32
+	_bs_rec_arr(ctx, TY_FUNCTION, &ops[0], 4)
+	// 28: metadata
+	_bs_rec0(ctx, TY_METADATA)
+	// 29: void ()*
+	_bs_rec2(ctx, TY_POINTER, (BcType.T_FN_MAIN as u32) as u64, 0)
+
+	_bs_end_block(ctx, blk, 3)
+end
+
+// ---- LLVM CONSTANTS_BLOCK (ID 11) ----
+
+function _emit_bc_consts(ctx: *Ctx)
+	local blk = _bs_enter_block(ctx, BLK_CONSTANTS, 4)
+
+	// i32 constants
+	_bs_rec1(ctx, CST_SETTYPE, (BcType.T_I32 as u32) as u64)
+	_bs_rec1(ctx, CST_INTEGER, 0)
+	_bs_rec1(ctx, CST_INTEGER, 1 << 1)
+	_bs_rec1(ctx, CST_INTEGER, 2 << 1)
+	_bs_rec1(ctx, CST_INTEGER, 4 << 1)
+	_bs_rec1(ctx, CST_INTEGER, 6 << 1)
+	_bs_rec1(ctx, CST_INTEGER, (DXOP_RAWBUF_LOAD as u64) << 1)
+	_bs_rec1(ctx, CST_INTEGER, (DXOP_RAWBUF_STORE as u64) << 1)
+	_bs_rec1(ctx, CST_INTEGER, (DXOP_CREATE_HANDLE as u64) << 1)
+	_bs_rec1(ctx, CST_INTEGER, (DXOP_HANDLE_FROM_HEAP as u64) << 1)
+	_bs_rec1(ctx, CST_INTEGER, (DXOP_ANNOTATE_HANDLE as u64) << 1)
+	_bs_rec1(ctx, CST_INTEGER, (DXOP_THREAD_ID as u64) << 1)
+	_bs_rec1(ctx, CST_INTEGER, (DXOP_BARRIER as u64) << 1)
+	_bs_rec1(ctx, CST_INTEGER, (DXOP_ATOMIC_BINOP as u64) << 1)
+	_bs_rec1(ctx, CST_INTEGER, (DXOP_SAMPLE as u64) << 1)
+
+	// i1 constants
+	_bs_rec1(ctx, CST_SETTYPE, (BcType.T_I1 as u32) as u64)
+	_bs_rec1(ctx, CST_INTEGER, 0)
+	_bs_rec1(ctx, CST_INTEGER, 1 << 1)
+
+	// i8 constant
+	_bs_rec1(ctx, CST_SETTYPE, (BcType.T_I8 as u32) as u64)
+	_bs_rec1(ctx, CST_INTEGER, 1 << 1)
+
+	// float constants (0.0, 1.0)
+	_bs_rec1(ctx, CST_SETTYPE, (BcType.T_F32 as u32) as u64)
+	_bs_rec1(ctx, CST_FLOAT, 0)
+	_bs_rec1(ctx, CST_FLOAT, 0x3F800000)
+
+	// ResourceProperties constant { i32 4, i32 0 }
+	_bs_rec1(ctx, CST_SETTYPE, (BcType.T_RESPROPS as u32) as u64)
+	_bs_rec2(ctx, CST_AGGREGATE, (BcVal.V_C_I32_4 as u32) as u64, (BcVal.V_C_I32_0 as u32) as u64)
+
+	// Deduplicated imm32 pool constants
+	if ctx.imm_cnt > 0 then
+		_bs_rec1(ctx, CST_SETTYPE, (BcType.T_I32 as u32) as u64)
+		local pool = ctx.imm_pool as *const u32
+		local i: u32 = 0
+		while i < ctx.imm_cnt do
+			_bs_rec1(ctx, CST_INTEGER, (pool[i as u64] as u64) << 1)
+			i = i + 1
+		end
+	end
+
+	_bs_end_block(ctx, blk, 3)
+end
+
+// ---- Function-Body IR Emission Helpers ----
+
+function _emit_vreg_load(ctx: *Ctx, vreg_idx: u32): u32
+	local vval = ctx.next_val
+	local ops: [4]u32
+	ops[0] = vval - (ctx.vreg_base + vreg_idx)
+	ops[1] = BcType.T_I32 as u32
+	ops[2] = 3
+	ops[3] = 0
+	_bs_rec_arr(ctx, FN_INST_LOAD, &ops[0], 4)
+	ctx.next_val = vval + 1
+	return vval
+end
+
+function _emit_vreg_store(ctx: *Ctx, vreg_idx: u32, val_id: u32)
+	local nv = ctx.next_val
+	local ops: [4]u32
+	ops[0] = nv - (ctx.vreg_base + vreg_idx)
+	ops[1] = nv - val_id
+	ops[2] = 3
+	ops[3] = 0
+	_bs_rec_arr(ctx, FN_INST_STORE, &ops[0], 4)
+end
+
+function _emit_cast(ctx: *Ctx, src_val_id: u32, dst_type: u32, cast_opc: u32): u32
+	local nval = ctx.next_val
+	local ops: [3]u32
+	ops[0] = nval - src_val_id
+	ops[1] = dst_type
+	ops[2] = cast_opc
+	_bs_rec_arr(ctx, FN_INST_CAST, &ops[0], 3)
+	ctx.next_val = nval + 1
+	return nval
+end
+
+function _emit_binop(ctx: *Ctx, lhs_id: u32, rhs_id: u32, binop_code: u32): u32
+	local nval = ctx.next_val
+	local ops: [3]u32
+	ops[0] = nval - lhs_id
+	ops[1] = nval - rhs_id
+	ops[2] = binop_code
+	_bs_rec_arr(ctx, FN_INST_BINOP, &ops[0], 3)
+	ctx.next_val = nval + 1
+	return nval
+end
+
+function _emit_buf_handle(ctx: *Ctx, idx_val_id: u32, is_bindless: u32): u32
+	local ops: [8]u32
+	if (ctx.sm66 | is_bindless) ~= 0 then
+		// 1) dx.op.createHandleFromHeap(218, idx, i1 0, i1 0)
+		local nval = ctx.next_val
+		ops[0] = 0
+		ops[1] = 0
+		ops[2] = nval - (BcVal.V_FN_HANDLE_HEAP as u32)
+		ops[3] = nval - (BcVal.V_C_OP_HEAP as u32)
+		ops[4] = nval - idx_val_id
+		ops[5] = nval - (BcVal.V_C_I1_0 as u32)
+		ops[6] = nval - (BcVal.V_C_I1_0 as u32)
+		_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 7)
+		local h0 = nval
+		nval = nval + 1
+		ctx.next_val = nval
+
+		// 2) dx.op.annotateHandle(216, handle, ResProps_UAV)
+		ops[0] = 0
+		ops[1] = 0
+		ops[2] = nval - (BcVal.V_FN_ANNOT_HANDLE as u32)
+		ops[3] = nval - (BcVal.V_C_OP_ANNOT as u32)
+		ops[4] = nval - h0
+		ops[5] = nval - (BcVal.V_C_RESPROPS_UAV as u32)
+		_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 6)
+		ctx.next_val = nval + 1
+		return nval
+	else
+		// SM 6.0: dx.op.createHandle(57, i8 1 (UAV), idx, idx, i1 0)
+		local nval = ctx.next_val
+		ops[0] = 0
+		ops[1] = 0
+		ops[2] = nval - (BcVal.V_FN_CREATE_HANDLE as u32)
+		ops[3] = nval - (BcVal.V_C_OP_HANDLE as u32)
+		ops[4] = nval - (BcVal.V_C_I8_1 as u32)
+		ops[5] = nval - idx_val_id
+		ops[6] = nval - idx_val_id
+		ops[7] = nval - (BcVal.V_C_I1_0 as u32)
+		_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 8)
+		ctx.next_val = nval + 1
+		return nval
+	end
+end
+
+function _read_op_code(ctx: *Ctx, idx: u64): u32
+	if ctx.is_v2 ~= 0 then
+		local ops2 = ctx.ops_ptr as *const shir.ShaderIrOp2
+		return ops2[idx].op as u32
+	else
+		local ops1 = ctx.ops_ptr as *const shir.ShaderIrOp
+		return ops1[idx].op as u32
+	end
+end
+
+function _find_cf_target(ctx: *Ctx, op_i: u64, cur_bb: u32): u32
+	local cnt = ctx.ops_cnt
+	local src_op = _read_op_code(ctx, op_i)
+	local j = op_i + 1
+	local bb = cur_bb + 1
+	local depth: u32 = 0
+	while j < cnt do
+		local op = _read_op_code(ctx, j)
+		if op == shir.SH_OP_IF or op == shir.SH_OP_WHILE_BEGIN then
+			bb = bb + 1
+			depth = depth + 1
+		elseif op == shir.SH_OP_WHILE_COND then
+			bb = bb + 1
+		elseif op == shir.SH_OP_ELSE then
+			bb = bb + 1
+			if depth == 0 and src_op == shir.SH_OP_IF then
+				return bb
+			end
+		elseif op == shir.SH_OP_ENDIF then
+			bb = bb + 1
+			if depth == 0 then
+				return bb
+			end
+			depth = depth - 1
+		elseif op == shir.SH_OP_WHILE_END then
+			bb = bb + 1
+			if depth == 0 then
+				if src_op == shir.SH_OP_WHILE_COND then
+					return bb
+				end
+			else
+				depth = depth - 1
+			end
+		end
+		j = j + 1
+	end
+	return bb
+end
+
+// ---- LLVM FUNCTION_BLOCK (ID 12) ----
+
+function _emit_bc_func(ctx: *Ctx)
+	local ops: [16]u32
+	local blk = _bs_enter_block(ctx, BLK_FUNCTION, 4)
+
+	_bs_rec1(ctx, FN_DECLAREBLOCKS, ctx.num_bbs as u64)
+
+	local vbase = (BcVal.V_FIXED_COUNT as u32) + ctx.imm_cnt
+	ctx.vreg_base = vbase
+	ctx.next_val = vbase
+
+	if ctx.has_vreg ~= 0 then
+		local vi: u32 = 0
+		while vi <= ctx.max_vreg do
+			ops[0] = BcType.T_I32_PTR as u32
+			ops[1] = BcType.T_I32 as u32
+			ops[2] = BcVal.V_C_I32_1 as u32
+			ops[3] = 3
+			_bs_rec_arr(ctx, FN_INST_ALLOCA, &ops[0], 4)
+			ctx.next_val = ctx.next_val + 1
+			vi = vi + 1
+		end
+	end
+
+	local ended: u32 = 0
+	local op_i: u64 = 0
+	while op_i < ctx.ops_cnt do
+		local cur_op: u32 = 0
+		local cur_dst: u32 = 0
+		local cur_s0: u32 = 0
+		local cur_s1: u32 = 0
+		local cur_imm: u32 = 0
+		if ctx.is_v2 ~= 0 then
+			local arr2 = ctx.ops_ptr as *const shir.ShaderIrOp2
+			cur_op = arr2[op_i].op as u32
+			cur_dst = arr2[op_i].dst
+			cur_s0 = arr2[op_i].src0
+			cur_s1 = arr2[op_i].src1
+			cur_imm = arr2[op_i].imm32
+		else
+			local arr1 = ctx.ops_ptr as *const shir.ShaderIrOp
+			cur_op = arr1[op_i].op as u32
+			cur_dst = arr1[op_i].dst as u32
+			cur_s0 = arr1[op_i].src0 as u32
+			cur_s1 = arr1[op_i].src1 as u32
+			cur_imm = arr1[op_i].imm32
+		end
+
+		if cur_op == shir.SH_OP_END then
+			if ctx.stage ~= shir.SH_STAGE_COMPUTE and ctx.has_vreg ~= 0 then
+				local v0 = _emit_vreg_load(ctx, 0)
+				local f0 = _emit_cast(ctx, v0, BcType.T_F32 as u32, CAST_BITCAST)
+				local op_id = _imm_find_or_add(ctx, DXOP_STORE_OUTPUT)
+				local nv = ctx.next_val
+				ops[0] = 0
+				ops[1] = 0
+				ops[2] = nv - (BcVal.V_FN_STORE_OUT as u32)
+				ops[3] = nv - op_id
+				ops[4] = nv - (BcVal.V_C_I32_0 as u32)
+				ops[5] = nv - (BcVal.V_C_I32_0 as u32)
+				ops[6] = nv - (BcVal.V_C_I8_1 as u32)
+				ops[7] = nv - f0
+				_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 8)
+			end
+			_bs_rec0(ctx, FN_INST_RET)
+			ended = 1
+
+		elseif cur_op == shir.SH_OP_MOV_IMM then
+			local iv = _imm_find_or_add(ctx, cur_imm)
+			_emit_vreg_store(ctx, cur_dst, iv)
+
+		elseif cur_op == shir.SH_OP_MOV_REG then
+			local sv = _emit_vreg_load(ctx, cur_s0)
+			_emit_vreg_store(ctx, cur_dst, sv)
+
+		elseif cur_op == shir.SH_OP_MOV_UNIFORM or cur_op == shir.SH_OP_LOAD_PC_U32 then
+			local h = _emit_buf_handle(ctx, BcVal.V_C_I32_0 as u32, 0)
+			local slot_v = _imm_find_or_add(ctx, cur_s0)
+			local op_id = _imm_find_or_add(ctx, DXOP_CBUF_LOAD)
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_CBUF_LOAD as u32)
+			ops[3] = nv - op_id
+			ops[4] = nv - h
+			ops[5] = nv - slot_v
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 6)
+			ctx.next_val = nv + 1
+			_emit_vreg_store(ctx, cur_dst, nv)
+
+		elseif cur_op == shir.SH_OP_MOV_SYS then
+			local res_v: u32 = 0
+			if cur_s0 < shir.SH_SYS_COMPUTE_COUNT then
+				local dxop_v: u32 = BcVal.V_C_OP_TID as u32
+				if cur_s0 < 3 then
+					dxop_v = _imm_find_or_add(ctx, DXOP_THREAD_ID_IN_GRP)
+				elseif cur_s0 < 6 then
+					dxop_v = _imm_find_or_add(ctx, DXOP_GROUP_ID)
+				end
+				local comp = cur_s0 % 3
+				local nv = ctx.next_val
+				ops[0] = 0
+				ops[1] = 0
+				ops[2] = nv - (BcVal.V_FN_THREAD_ID as u32)
+				ops[3] = nv - dxop_v
+				ops[4] = nv - ((BcVal.V_C_I32_0 as u32) + comp)
+				_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 5)
+				ctx.next_val = nv + 1
+				res_v = nv
+			else
+				local op_id = _imm_find_or_add(ctx, DXOP_LOAD_INPUT)
+				local rel: u32 = 0
+				if cur_s0 >= shir.SH_SYS_IN_POS_X then
+					rel = cur_s0 - shir.SH_SYS_IN_POS_X
+				end
+				local in_id = _imm_find_or_add(ctx, rel >> 2)
+				local nv = ctx.next_val
+				ops[0] = 0
+				ops[1] = 0
+				ops[2] = nv - (BcVal.V_FN_LOAD_IN as u32)
+				ops[3] = nv - op_id
+				ops[4] = nv - in_id
+				ops[5] = nv - (BcVal.V_C_I32_0 as u32)
+				ops[6] = nv - (BcVal.V_C_I8_1 as u32)
+				ops[7] = nv - (BcVal.V_C_I32_0 as u32)
+				_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 8)
+				ctx.next_val = nv + 1
+				res_v = _emit_cast(ctx, nv, BcType.T_I32 as u32, CAST_BITCAST)
+			end
+			_emit_vreg_store(ctx, cur_dst, res_v)
+
+		elseif cur_op == shir.SH_OP_BARY_F then
+			local op_id = _imm_find_or_add(ctx, DXOP_LOAD_INPUT)
+			local in_id = _imm_find_or_add(ctx, cur_s0 >> 2)
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_LOAD_IN as u32)
+			ops[3] = nv - op_id
+			ops[4] = nv - in_id
+			ops[5] = nv - (BcVal.V_C_I32_0 as u32)
+			ops[6] = nv - (BcVal.V_C_I8_1 as u32)
+			ops[7] = nv - (BcVal.V_C_I32_0 as u32)
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 8)
+			ctx.next_val = nv + 1
+			local iv = _emit_cast(ctx, nv, BcType.T_I32 as u32, CAST_BITCAST)
+			_emit_vreg_store(ctx, cur_dst, iv)
+
+		elseif cur_op >= shir.SH_OP_ADD_U32 and cur_op <= shir.SH_OP_XOR_U32 then
+			local v0 = _emit_vreg_load(ctx, cur_s0)
+			local v1 = _emit_vreg_load(ctx, cur_s1)
+			local bc: u32 = BINOP_XOR
+			if cur_op == shir.SH_OP_ADD_U32 then bc = BINOP_ADD
+			elseif cur_op == shir.SH_OP_SUB_U32 then bc = BINOP_SUB
+			elseif cur_op == shir.SH_OP_MUL_U32 then bc = BINOP_MUL
+			elseif cur_op == shir.SH_OP_AND_U32 then bc = BINOP_AND
+			elseif cur_op == shir.SH_OP_OR_U32 then bc = BINOP_OR
+			end
+			local rv = _emit_binop(ctx, v0, v1, bc)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif (cur_op >= shir.SH_OP_SHL_U32_IMM and cur_op <= shir.SH_OP_OR_U32_IMM) or cur_op == shir.SH_OP_SHR_S32_IMM then
+			local v0 = _emit_vreg_load(ctx, cur_s0)
+			local v1 = _imm_find_or_add(ctx, cur_imm)
+			local bc: u32 = BINOP_OR
+			if cur_op == shir.SH_OP_SHL_U32_IMM then bc = BINOP_SHL
+			elseif cur_op == shir.SH_OP_SHR_U32_IMM then bc = BINOP_LSHR
+			elseif cur_op == shir.SH_OP_SHR_S32_IMM then bc = BINOP_ASHR
+			elseif cur_op == shir.SH_OP_ADD_U32_IMM then bc = BINOP_ADD
+			elseif cur_op == shir.SH_OP_AND_U32_IMM then bc = BINOP_AND
+			end
+			local rv = _emit_binop(ctx, v0, v1, bc)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif cur_op == shir.SH_OP_LOAD_U32 or cur_op == shir.SH_OP_LOAD_BINDLESS_U32 or cur_op == shir.SH_OP_LOAD_BDA_U32 then
+			local h: u32 = 0
+			if cur_op == shir.SH_OP_LOAD_BINDLESS_U32 then
+				local bv = _emit_vreg_load(ctx, cur_s0)
+				h = _emit_buf_handle(ctx, bv, 1)
+			else
+				local bv = _imm_find_or_add(ctx, cur_s0)
+				h = _emit_buf_handle(ctx, bv, 0)
+			end
+			local off_v = _emit_vreg_load(ctx, cur_s1)
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_RAWBUF_LOAD as u32)
+			ops[3] = nv - (BcVal.V_C_OP_LOAD as u32)
+			ops[4] = nv - h
+			ops[5] = nv - off_v
+			ops[6] = nv - (BcVal.V_C_I32_0 as u32)
+			ops[7] = nv - (BcVal.V_C_I8_1 as u32)
+			ops[8] = nv - (BcVal.V_C_I32_4 as u32)
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 9)
+			ctx.next_val = nv + 1
+			_bs_rec2(ctx, FN_INST_EXTRACTVAL, ((nv + 1) - nv) as u64, 0)
+			local ev = ctx.next_val
+			ctx.next_val = ev + 1
+			_emit_vreg_store(ctx, cur_dst, ev)
+
+		elseif cur_op == shir.SH_OP_STORE_U32 or cur_op == shir.SH_OP_STORE_BINDLESS_U32 or cur_op == shir.SH_OP_STORE_BDA_U32 then
+			local h: u32 = 0
+			if cur_op == shir.SH_OP_STORE_BINDLESS_U32 then
+				local bv = _emit_vreg_load(ctx, cur_dst)
+				h = _emit_buf_handle(ctx, bv, 1)
+			else
+				local bv = _imm_find_or_add(ctx, cur_dst)
+				h = _emit_buf_handle(ctx, bv, 0)
+			end
+			local off_v = _emit_vreg_load(ctx, cur_s0)
+			local val_v = _emit_vreg_load(ctx, cur_s1)
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_RAWBUF_STORE as u32)
+			ops[3] = nv - (BcVal.V_C_OP_STORE as u32)
+			ops[4] = nv - h
+			ops[5] = nv - off_v
+			ops[6] = nv - (BcVal.V_C_I32_0 as u32)
+			ops[7] = nv - val_v
+			ops[8] = nv - val_v
+			ops[9] = nv - val_v
+			ops[10] = nv - val_v
+			ops[11] = nv - (BcVal.V_C_I8_1 as u32)
+			ops[12] = nv - (BcVal.V_C_I32_4 as u32)
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 13)
+
+		elseif cur_op == shir.SH_OP_FADD or cur_op == shir.SH_OP_FSUB or cur_op == shir.SH_OP_FMUL then
+			local v0 = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s0), BcType.T_F32 as u32, CAST_BITCAST)
+			local v1 = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s1), BcType.T_F32 as u32, CAST_BITCAST)
+			local bc: u32 = BINOP_MUL
+			if cur_op == shir.SH_OP_FADD then bc = BINOP_ADD
+			elseif cur_op == shir.SH_OP_FSUB then bc = BINOP_SUB
+			end
+			local rv = _emit_cast(ctx, _emit_binop(ctx, v0, v1, bc), BcType.T_I32 as u32, CAST_BITCAST)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif cur_op == shir.SH_OP_FADD_IMM or cur_op == shir.SH_OP_FSUB_IMM or cur_op == shir.SH_OP_FMUL_IMM or cur_op == shir.SH_OP_FRSUB_IMM then
+			local v0 = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s0), BcType.T_F32 as u32, CAST_BITCAST)
+			local v1 = _emit_cast(ctx, _imm_find_or_add(ctx, cur_imm), BcType.T_F32 as u32, CAST_BITCAST)
+			local r0: u32 = 0
+			if cur_op == shir.SH_OP_FADD_IMM then r0 = _emit_binop(ctx, v0, v1, BINOP_ADD)
+			elseif cur_op == shir.SH_OP_FSUB_IMM then r0 = _emit_binop(ctx, v0, v1, BINOP_SUB)
+			elseif cur_op == shir.SH_OP_FRSUB_IMM then r0 = _emit_binop(ctx, v1, v0, BINOP_SUB)
+			else r0 = _emit_binop(ctx, v0, v1, BINOP_MUL)
+			end
+			local rv = _emit_cast(ctx, r0, BcType.T_I32 as u32, CAST_BITCAST)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif cur_op == shir.SH_OP_FNEG or cur_op == shir.SH_OP_FRCP then
+			local v0 = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s0), BcType.T_F32 as u32, CAST_BITCAST)
+			local r0: u32 = 0
+			if cur_op == shir.SH_OP_FNEG then
+				r0 = _emit_binop(ctx, BcVal.V_C_F32_0 as u32, v0, BINOP_SUB)
+			else
+				r0 = _emit_binop(ctx, BcVal.V_C_F32_1 as u32, v0, BINOP_SDIV)
+			end
+			local rv = _emit_cast(ctx, r0, BcType.T_I32 as u32, CAST_BITCAST)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif cur_op == shir.SH_OP_FABS or cur_op == shir.SH_OP_FRSQ or cur_op == shir.SH_OP_FSQRT or cur_op == shir.SH_OP_FFLOOR or cur_op == shir.SH_OP_FSIN or cur_op == shir.SH_OP_FCOS or cur_op == shir.SH_OP_FEXP2 or cur_op == shir.SH_OP_FLOG2 or cur_op == shir.SH_OP_FFRACT or cur_op == shir.SH_OP_DDX or cur_op == shir.SH_OP_DDY or cur_op == shir.SH_OP_FSAT or cur_op == shir.SH_OP_FSIN_TURN or cur_op == shir.SH_OP_FCOS_TURN then
+			local v0 = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s0), BcType.T_F32 as u32, CAST_BITCAST)
+			local op_id = _imm_find_or_add(ctx, _dxop_for_ir(cur_op))
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_UNARY_F32 as u32)
+			ops[3] = nv - op_id
+			ops[4] = nv - v0
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 5)
+			ctx.next_val = nv + 1
+			local rv = _emit_cast(ctx, nv, BcType.T_I32 as u32, CAST_BITCAST)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif cur_op == shir.SH_OP_FMIN or cur_op == shir.SH_OP_FMAX or cur_op == shir.SH_OP_FMIN_IMM or cur_op == shir.SH_OP_FMAX_IMM then
+			local v0 = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s0), BcType.T_F32 as u32, CAST_BITCAST)
+			local raw1: u32 = 0
+			if cur_op >= shir.SH_OP_FMIN_IMM then
+				raw1 = _imm_find_or_add(ctx, cur_imm)
+			else
+				raw1 = _emit_vreg_load(ctx, cur_s1)
+			end
+			local v1 = _emit_cast(ctx, raw1, BcType.T_F32 as u32, CAST_BITCAST)
+			local op_id = _imm_find_or_add(ctx, _dxop_for_ir(cur_op))
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_BINARY_F32 as u32)
+			ops[3] = nv - op_id
+			ops[4] = nv - v0
+			ops[5] = nv - v1
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 6)
+			ctx.next_val = nv + 1
+			local rv = _emit_cast(ctx, nv, BcType.T_I32 as u32, CAST_BITCAST)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif cur_op == shir.SH_OP_FMA or cur_op == shir.SH_OP_FMAMK or cur_op == shir.SH_OP_FMAAK or cur_op == shir.SH_OP_FNMA then
+			local v0 = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s0), BcType.T_F32 as u32, CAST_BITCAST)
+			local v1 = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s1), BcType.T_F32 as u32, CAST_BITCAST)
+			local raw2: u32 = 0
+			if cur_op == shir.SH_OP_FMA or cur_op == shir.SH_OP_FNMA then
+				raw2 = _emit_vreg_load(ctx, cur_imm)
+			else
+				raw2 = _imm_find_or_add(ctx, cur_imm)
+			end
+			local v2 = _emit_cast(ctx, raw2, BcType.T_F32 as u32, CAST_BITCAST)
+			local op_id = _imm_find_or_add(ctx, DXOP_FMA)
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_TERTIARY_F32 as u32)
+			ops[3] = nv - op_id
+			ops[4] = nv - v0
+			ops[5] = nv - v1
+			ops[6] = nv - v2
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 7)
+			ctx.next_val = nv + 1
+			local rv = _emit_cast(ctx, nv, BcType.T_I32 as u32, CAST_BITCAST)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif cur_op == shir.SH_OP_U32_TO_F32 or cur_op == shir.SH_OP_S32_TO_F32 then
+			local v0 = _emit_vreg_load(ctx, cur_s0)
+			local cop: u32 = CAST_SITOFP
+			if cur_op == shir.SH_OP_U32_TO_F32 then cop = CAST_UITOFP end
+			local fv = _emit_cast(ctx, v0, BcType.T_F32 as u32, cop)
+			local iv = _emit_cast(ctx, fv, BcType.T_I32 as u32, CAST_BITCAST)
+			_emit_vreg_store(ctx, cur_dst, iv)
+
+		elseif cur_op == shir.SH_OP_F32_TO_U32 or cur_op == shir.SH_OP_F32_TO_S32 then
+			local fv = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s0), BcType.T_F32 as u32, CAST_BITCAST)
+			local cop: u32 = CAST_FPTOSI
+			if cur_op == shir.SH_OP_F32_TO_U32 then cop = CAST_FPTOUI end
+			local iv = _emit_cast(ctx, fv, BcType.T_I32 as u32, cop)
+			_emit_vreg_store(ctx, cur_dst, iv)
+
+		elseif cur_op == shir.SH_OP_BARRIER then
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_BARRIER as u32)
+			ops[3] = nv - (BcVal.V_C_OP_BARRIER as u32)
+			ops[4] = nv - (BcVal.V_C_I32_1 as u32)
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 5)
+
+		elseif cur_op == shir.SH_OP_ATOMIC_ADD_U32 or cur_op == shir.SH_OP_ATOMIC_ADD_F32 or cur_op == shir.SH_OP_ATOMIC_CAS_U32 or cur_op == shir.SH_OP_ATOMIC_BINDLESS_U32 or cur_op == shir.SH_OP_ATOMIC_CAS_BINDLESS then
+			local h: u32 = 0
+			local off_v: u32 = 0
+			local val_v: u32 = 0
+			if cur_op >= shir.SH_OP_ATOMIC_BINDLESS_U32 then
+				h = _emit_buf_handle(ctx, _emit_vreg_load(ctx, cur_s0), 1)
+				off_v = _emit_vreg_load(ctx, cur_s1)
+				val_v = _emit_vreg_load(ctx, cur_imm & 0xFFFF)
+			else
+				local bid = cur_imm
+				if cur_op == shir.SH_OP_ATOMIC_CAS_U32 then
+					bid = (bid >> 8) & 0xFF
+				end
+				h = _emit_buf_handle(ctx, _imm_find_or_add(ctx, bid), 0)
+				off_v = _emit_vreg_load(ctx, cur_s0)
+				val_v = _emit_vreg_load(ctx, cur_s1)
+			end
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_ATOMIC_BINOP as u32)
+			ops[3] = nv - (BcVal.V_C_OP_ATOMIC as u32)
+			ops[4] = nv - h
+			ops[5] = nv - (BcVal.V_C_I32_0 as u32)
+			ops[6] = nv - off_v
+			ops[7] = nv - (BcVal.V_C_I32_0 as u32)
+			ops[8] = nv - (BcVal.V_C_I32_0 as u32)
+			ops[9] = nv - val_v
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 10)
+			ctx.next_val = nv + 1
+			_emit_vreg_store(ctx, cur_dst, nv)
+
+		elseif cur_op == shir.SH_OP_SAMPLE_TEX2D or cur_op == shir.SH_OP_SAMPLE_BINDLESS_2D then
+			local is_bl: u32 = 0
+			if cur_op == shir.SH_OP_SAMPLE_BINDLESS_2D then is_bl = 1 end
+			local h = _emit_buf_handle(ctx, _imm_find_or_add(ctx, cur_imm & 0xFFFF), is_bl)
+			local fu = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s0), BcType.T_F32 as u32, CAST_BITCAST)
+			local fv = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s1), BcType.T_F32 as u32, CAST_BITCAST)
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_SAMPLE as u32)
+			ops[3] = nv - (BcVal.V_C_OP_SAMPLE as u32)
+			ops[4] = nv - h
+			ops[5] = nv - h
+			ops[6] = nv - fu
+			ops[7] = nv - fv
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 8)
+			local ret_id = nv
+			ctx.next_val = nv + 1
+			local lane: u32 = 0
+			while lane < 4 do
+				local cur_nv = ctx.next_val
+				_bs_rec2(ctx, FN_INST_EXTRACTVAL, (cur_nv - ret_id) as u64, lane as u64)
+				ctx.next_val = cur_nv + 1
+				local iv = _emit_cast(ctx, cur_nv, BcType.T_I32 as u32, CAST_BITCAST)
+				_emit_vreg_store(ctx, cur_dst + lane, iv)
+				lane = lane + 1
+			end
+
+		elseif cur_op == shir.SH_OP_CMP then
+			local v0 = _emit_vreg_load(ctx, cur_s0)
+			local v1 = _emit_vreg_load(ctx, cur_s1)
+			if ((cur_imm >> 8) & 0xFF) == shir.SH_CMPTYPE_F32 then
+				v0 = _emit_cast(ctx, v0, BcType.T_F32 as u32, CAST_BITCAST)
+				v1 = _emit_cast(ctx, v1, BcType.T_F32 as u32, CAST_BITCAST)
+			end
+			local pred = _cmp_pred(cur_imm)
+			local nv = ctx.next_val
+			ops[0] = nv - v0
+			ops[1] = nv - v1
+			ops[2] = pred
+			_bs_rec_arr(ctx, FN_INST_CMP2, &ops[0], 3)
+			ctx.next_val = nv + 1
+			local zv = _emit_cast(ctx, nv, BcType.T_I32 as u32, CAST_ZEXT)
+			_emit_vreg_store(ctx, cur_dst, zv)
+
+		elseif cur_op == shir.SH_OP_SELECT then
+			local v0 = _emit_vreg_load(ctx, cur_s0)
+			local v1 = _emit_vreg_load(ctx, cur_s1)
+			local v2 = _emit_vreg_load(ctx, cur_imm)
+			local nv = ctx.next_val
+			ops[0] = nv - v0
+			ops[1] = nv - (BcVal.V_C_I32_0 as u32)
+			ops[2] = ICMP_NE
+			_bs_rec_arr(ctx, FN_INST_CMP2, &ops[0], 3)
+			local cond_id = nv
+			nv = nv + 1
+			ctx.next_val = nv
+			ops[0] = nv - v1
+			ops[1] = nv - v2
+			ops[2] = nv - cond_id
+			_bs_rec_arr(ctx, FN_INST_VSELECT, &ops[0], 3)
+			ctx.next_val = nv + 1
+			_emit_vreg_store(ctx, cur_dst, nv)
+
+		elseif cur_op == shir.SH_OP_IF or cur_op == shir.SH_OP_WHILE_COND then
+			local v0 = _emit_vreg_load(ctx, cur_s0)
+			local v1 = _emit_vreg_load(ctx, cur_s1)
+			if ((cur_imm >> 8) & 0xFF) == shir.SH_CMPTYPE_F32 then
+				v0 = _emit_cast(ctx, v0, BcType.T_F32 as u32, CAST_BITCAST)
+				v1 = _emit_cast(ctx, v1, BcType.T_F32 as u32, CAST_BITCAST)
+			end
+			local pred = _cmp_pred(cur_imm)
+			local nv = ctx.next_val
+			ops[0] = nv - v0
+			ops[1] = nv - v1
+			ops[2] = pred
+			_bs_rec_arr(ctx, FN_INST_CMP2, &ops[0], 3)
+			local cond_id = nv
+			nv = nv + 1
+			ctx.next_val = nv
+			local cur_bb = ctx.cur_bb
+			local false_bb = _find_cf_target(ctx, op_i, cur_bb)
+			ops[0] = cur_bb + 1
+			ops[1] = false_bb
+			ops[2] = nv - cond_id
+			_bs_rec_arr(ctx, FN_INST_BR, &ops[0], 3)
+			ctx.cur_bb = cur_bb + 1
+
+		elseif cur_op == shir.SH_OP_WHILE_BEGIN then
+			local next_bb = ctx.cur_bb + 1
+			ctx.cur_bb = next_bb
+			if ctx.cf_depth < 64 then
+				local stk = ctx.cf_stack as *u32
+				stk[ctx.cf_depth as u64] = next_bb
+				ctx.cf_depth = ctx.cf_depth + 1
+			end
+			_bs_rec1(ctx, FN_INST_BR, next_bb as u64)
+
+		elseif cur_op == shir.SH_OP_WHILE_END then
+			local next_bb = ctx.cur_bb + 1
+			ctx.cur_bb = next_bb
+			local tgt = next_bb
+			if ctx.cf_depth > 0 then
+				ctx.cf_depth = ctx.cf_depth - 1
+				local stk = ctx.cf_stack as *const u32
+				tgt = stk[ctx.cf_depth as u64]
+			end
+			_bs_rec1(ctx, FN_INST_BR, tgt as u64)
+
+		elseif cur_op == shir.SH_OP_ELSE then
+			local cur_bb = ctx.cur_bb
+			local tgt = _find_cf_target(ctx, op_i, cur_bb)
+			_bs_rec1(ctx, FN_INST_BR, tgt as u64)
+			ctx.cur_bb = cur_bb + 1
+
+		elseif cur_op == shir.SH_OP_ENDIF then
+			local next_bb = ctx.cur_bb + 1
+			ctx.cur_bb = next_bb
+			_bs_rec1(ctx, FN_INST_BR, next_bb as u64)
+
+		elseif cur_op == shir.SH_OP_DISCARD then
+			local op_id = _imm_find_or_add(ctx, DXOP_DISCARD)
+			local nv = ctx.next_val
+			ops[0] = 0
+			ops[1] = 0
+			ops[2] = nv - (BcVal.V_FN_DISCARD as u32)
+			ops[3] = nv - op_id
+			ops[4] = nv - (BcVal.V_C_I1_1 as u32)
+			_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 5)
+
+		elseif cur_op == shir.SH_OP_MIN_U32 or cur_op == shir.SH_OP_MAX_U32 or cur_op == shir.SH_OP_MIN_S32 or cur_op == shir.SH_OP_MAX_S32 then
+			local v0 = _emit_vreg_load(ctx, cur_s0)
+			local v1 = _emit_vreg_load(ctx, cur_s1)
+			local pred: u32 = ICMP_SGT
+			if cur_op == shir.SH_OP_MIN_U32 then pred = ICMP_ULT
+			elseif cur_op == shir.SH_OP_MAX_U32 then pred = ICMP_UGT
+			elseif cur_op == shir.SH_OP_MIN_S32 then pred = ICMP_SLT
+			end
+			local nv = ctx.next_val
+			ops[0] = nv - v0
+			ops[1] = nv - v1
+			ops[2] = pred
+			_bs_rec_arr(ctx, FN_INST_CMP2, &ops[0], 3)
+			local cmp_id = nv
+			nv = nv + 1
+			ctx.next_val = nv
+			ops[0] = nv - v0
+			ops[1] = nv - v1
+			ops[2] = nv - cmp_id
+			_bs_rec_arr(ctx, FN_INST_VSELECT, &ops[0], 3)
+			ctx.next_val = nv + 1
+			_emit_vreg_store(ctx, cur_dst, nv)
+
+		elseif cur_op == shir.SH_OP_BFE_U32 then
+			local v0 = _emit_vreg_load(ctx, cur_s0)
+			local sh = _imm_find_or_add(ctx, cur_imm & 31)
+			local shifted = _emit_binop(ctx, v0, sh, BINOP_LSHR)
+			local w = (cur_imm >> 8) & 31
+			local mask_u: u32 = 0
+			if w ~= 0 then
+				mask_u = (((1 as u64) << (w as u64)) - 1) as u32
+			end
+			local mv = _imm_find_or_add(ctx, mask_u)
+			local rv = _emit_binop(ctx, shifted, mv, BINOP_AND)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif cur_op == shir.SH_OP_UNPACK_UNORM4X8_F32 then
+			local v0 = _emit_vreg_load(ctx, cur_s0)
+			local sh = _imm_find_or_add(ctx, (cur_imm & 3) << 3)
+			local s0 = _emit_binop(ctx, v0, sh, BINOP_LSHR)
+			local m0 = _emit_binop(ctx, s0, _imm_find_or_add(ctx, 0xFF), BINOP_AND)
+			local f0 = _emit_cast(ctx, m0, BcType.T_F32 as u32, CAST_UITOFP)
+			local scale = _emit_cast(ctx, _imm_find_or_add(ctx, 0x3B808081), BcType.T_F32 as u32, CAST_BITCAST)
+			local mul = _emit_binop(ctx, f0, scale, BINOP_MUL)
+			local rv = _emit_cast(ctx, mul, BcType.T_I32 as u32, CAST_BITCAST)
+			_emit_vreg_store(ctx, cur_dst, rv)
+
+		elseif cur_op == shir.SH_OP_PACK_UNORM4X8_F32 then
+			local acc: u32 = BcVal.V_C_I32_0 as u32
+			local lane: u32 = 0
+			while lane < 4 do
+				local f0 = _emit_cast(ctx, _emit_vreg_load(ctx, cur_s0 + lane), BcType.T_F32 as u32, CAST_BITCAST)
+				local op_id = _imm_find_or_add(ctx, DXOP_FSAT)
+				local nv = ctx.next_val
+				ops[0] = 0
+				ops[1] = 0
+				ops[2] = nv - (BcVal.V_FN_UNARY_F32 as u32)
+				ops[3] = nv - op_id
+				ops[4] = nv - f0
+				_bs_rec_arr(ctx, FN_INST_CALL, &ops[0], 5)
+				local sat_v = nv
+				ctx.next_val = nv + 1
+				local c255 = _emit_cast(ctx, _imm_find_or_add(ctx, 0x437F0000), BcType.T_F32 as u32, CAST_BITCAST)
+				local scaled = _emit_binop(ctx, sat_v, c255, BINOP_MUL)
+				local c05 = _emit_cast(ctx, _imm_find_or_add(ctx, 0x3F000000), BcType.T_F32 as u32, CAST_BITCAST)
+				local rounded = _emit_binop(ctx, scaled, c05, BINOP_ADD)
+				local u8v = _emit_cast(ctx, rounded, BcType.T_I32 as u32, CAST_FPTOUI)
+				local shv = _emit_binop(ctx, u8v, _imm_find_or_add(ctx, lane << 3), BINOP_SHL)
+				acc = _emit_binop(ctx, acc, shv, BINOP_OR)
+				lane = lane + 1
+			end
+			_emit_vreg_store(ctx, cur_dst, acc)
+
+		elseif cur_op == shir.SH_OP_F16_LO_TO_F32 or cur_op == shir.SH_OP_F16_HI_TO_F32 then
+			local hv = _emit_vreg_load(ctx, cur_s0)
+			if cur_op == shir.SH_OP_F16_HI_TO_F32 then
+				hv = _emit_binop(ctx, hv, _imm_find_or_add(ctx, 16), BINOP_LSHR)
+			end
+			local s16 = _emit_binop(ctx, hv, _imm_find_or_add(ctx, 0x8000), BINOP_AND)
+			local sign32 = _emit_binop(ctx, s16, _imm_find_or_add(ctx, 16), BINOP_SHL)
+			local e0 = _emit_binop(ctx, hv, _imm_find_or_add(ctx, 10), BINOP_LSHR)
+			local e1 = _emit_binop(ctx, e0, _imm_find_or_add(ctx, 31), BINOP_AND)
+			local e2 = _emit_binop(ctx, e1, _imm_find_or_add(ctx, 112), BINOP_ADD)
+			local exp32 = _emit_binop(ctx, e2, _imm_find_or_add(ctx, 23), BINOP_SHL)
+			local m0 = _emit_binop(ctx, hv, _imm_find_or_add(ctx, 0x3FF), BINOP_AND)
+			local mant32 = _emit_binop(ctx, m0, _imm_find_or_add(ctx, 13), BINOP_SHL)
+			local nz0 = _emit_binop(ctx, exp32, mant32, BINOP_OR)
+			local nz = _emit_binop(ctx, sign32, nz0, BINOP_OR)
+			local mag = _emit_binop(ctx, hv, _imm_find_or_add(ctx, 0x7FFF), BINOP_AND)
+			local nv = ctx.next_val
+			ops[0] = nv - mag
+			ops[1] = nv - (BcVal.V_C_I32_0 as u32)
+			ops[2] = ICMP_EQ
+			_bs_rec_arr(ctx, FN_INST_CMP2, &ops[0], 3)
+			local isz = nv
+			nv = nv + 1
+			ctx.next_val = nv
+			ops[0] = nv - sign32
+			ops[1] = nv - nz
+			ops[2] = nv - isz
+			_bs_rec_arr(ctx, FN_INST_VSELECT, &ops[0], 3)
+			ctx.next_val = nv + 1
+			_emit_vreg_store(ctx, cur_dst, nv)
+
+		elseif cur_op == shir.SH_OP_PACK_F16 then
+			local lo16: u32 = BcVal.V_C_I32_0 as u32
+			local hi16: u32 = BcVal.V_C_I32_0 as u32
+			local half: u32 = 0
+			while half < 2 do
+				local xv: u32 = 0
+				if half == 0 then
+					xv = _emit_vreg_load(ctx, cur_s0)
+				else
+					xv = _emit_vreg_load(ctx, cur_s1)
+				end
+				local sg0 = _emit_binop(ctx, xv, _imm_find_or_add(ctx, 16), BINOP_LSHR)
+				local sign16 = _emit_binop(ctx, sg0, _imm_find_or_add(ctx, 0x8000), BINOP_AND)
+				local ex0 = _emit_binop(ctx, xv, _imm_find_or_add(ctx, 23), BINOP_LSHR)
+				local ex1 = _emit_binop(ctx, ex0, _imm_find_or_add(ctx, 0xFF), BINOP_AND)
+				local ex2 = _emit_binop(ctx, ex1, _imm_find_or_add(ctx, 112), BINOP_SUB)
+				local ex3 = _emit_binop(ctx, ex2, _imm_find_or_add(ctx, 31), BINOP_AND)
+				local exp16 = _emit_binop(ctx, ex3, _imm_find_or_add(ctx, 10), BINOP_SHL)
+				local se = _emit_binop(ctx, sign16, exp16, BINOP_OR)
+				local ma0 = _emit_binop(ctx, xv, _imm_find_or_add(ctx, 13), BINOP_LSHR)
+				local mant16 = _emit_binop(ctx, ma0, _imm_find_or_add(ctx, 0x3FF), BINOP_AND)
+				local hval = _emit_binop(ctx, se, mant16, BINOP_OR)
+				if half == 0 then
+					lo16 = hval
+				else
+					hi16 = hval
+				end
+				half = half + 1
+			end
+			local hi_sh = _emit_binop(ctx, hi16, _imm_find_or_add(ctx, 16), BINOP_SHL)
+			local packed = _emit_binop(ctx, lo16, hi_sh, BINOP_OR)
+			_emit_vreg_store(ctx, cur_dst, packed)
+
+		elseif cur_op == shir.SH_OP_LOAD_SHARED_U32 then
+			local sv = _emit_vreg_load(ctx, 0)
+			_emit_vreg_store(ctx, cur_dst, sv)
+
+		elseif cur_op == shir.SH_OP_STORE_SHARED_U32 then
+			local sv = _emit_vreg_load(ctx, cur_s1)
+			_emit_vreg_store(ctx, 0, sv)
+		end
+
+		op_i = op_i + 1
+	end
+
+	if ended == 0 then
+		_bs_rec0(ctx, FN_INST_RET)
+	end
+
+	_bs_end_block(ctx, blk, 3)
+end
+
+// ---- LLVM VALUE_SYMTAB_BLOCK (ID 14) ----
+
+function _emit_bc_symtab(ctx: *Ctx)
+	local tbl = _tables()
+	local blk = _bs_enter_block(ctx, BLK_VALUE_SYMTAB, 4)
+
+	_vst_entry(ctx, BcVal.V_FN_MAIN as u32, &tbl.s_main[0], 4)
+	_vst_entry(ctx, BcVal.V_FN_CREATE_HANDLE as u32, &tbl.s_dx_ch[0], 18)
+	_vst_entry(ctx, BcVal.V_FN_HANDLE_HEAP as u32, &tbl.s_dx_ch_heap[0], 26)
+	_vst_entry(ctx, BcVal.V_FN_ANNOT_HANDLE as u32, &tbl.s_dx_annot[0], 20)
+	_vst_entry(ctx, BcVal.V_FN_RAWBUF_LOAD as u32, &tbl.s_dx_rbload[0], 23)
+	_vst_entry(ctx, BcVal.V_FN_RAWBUF_STORE as u32, &tbl.s_dx_rbstore[0], 24)
+	_vst_entry(ctx, BcVal.V_FN_THREAD_ID as u32, &tbl.s_dx_tid[0], 18)
+	_vst_entry(ctx, BcVal.V_FN_BARRIER as u32, &tbl.s_dx_bar[0], 13)
+	_vst_entry(ctx, BcVal.V_FN_ATOMIC_BINOP as u32, &tbl.s_dx_atom[0], 21)
+	_vst_entry(ctx, BcVal.V_FN_SAMPLE as u32, &tbl.s_dx_samp[0], 16)
+	_vst_entry(ctx, BcVal.V_FN_UNARY_F32 as u32, &tbl.s_dx_u_f32[0], 15)
+	_vst_entry(ctx, BcVal.V_FN_BINARY_F32 as u32, &tbl.s_dx_b_f32[0], 16)
+	_vst_entry(ctx, BcVal.V_FN_TERTIARY_F32 as u32, &tbl.s_dx_t_f32[0], 18)
+	_vst_entry(ctx, BcVal.V_FN_CBUF_LOAD as u32, &tbl.s_dx_cbload[0], 27)
+	_vst_entry(ctx, BcVal.V_FN_LOAD_IN as u32, &tbl.s_dx_ldin[0], 19)
+	_vst_entry(ctx, BcVal.V_FN_STORE_OUT as u32, &tbl.s_dx_stout[0], 21)
+	_vst_entry(ctx, BcVal.V_FN_DISCARD as u32, &tbl.s_dx_discard[0], 13)
+
+	_bs_end_block(ctx, blk, 3)
+end
+
+// ---- LLVM METADATA_BLOCK (ID 15) ----
+
+function _emit_bc_metadata(ctx: *Ctx)
+	local tbl = _tables()
+	local ops: [8]u32
+	local blk = _bs_enter_block(ctx, BLK_METADATA, 4)
+
+	// MD 0: i32 1
+	_bs_rec2(ctx, MD_VALUE, (BcType.T_I32 as u32) as u64, (BcVal.V_C_I32_1 as u32) as u64)
+	// MD 1: i32 minor (0 or 6)
+	if ctx.sm66 ~= 0 then
+		_bs_rec2(ctx, MD_VALUE, (BcType.T_I32 as u32) as u64, (BcVal.V_C_I32_6 as u32) as u64)
+	else
+		_bs_rec2(ctx, MD_VALUE, (BcType.T_I32 as u32) as u64, (BcVal.V_C_I32_0 as u32) as u64)
+	end
+	// MD 2: i32 6
+	_bs_rec2(ctx, MD_VALUE, (BcType.T_I32 as u32) as u64, (BcVal.V_C_I32_6 as u32) as u64)
+	// MD 3: !{i32 1, i32 minor}
+	_bs_rec2(ctx, MD_NODE, 1, 2)
+	// MD 4: stage string
+	if ctx.stage == shir.SH_STAGE_COMPUTE then
+		_bs_rec_str(ctx, MD_STRING, &tbl.s_stg_cs[0], 2)
+	elseif ctx.stage == shir.SH_STAGE_VERTEX then
+		_bs_rec_str(ctx, MD_STRING, &tbl.s_stg_vs[0], 2)
+	else
+		_bs_rec_str(ctx, MD_STRING, &tbl.s_stg_ps[0], 2)
+	end
+	// MD 5: !{!"cs"|"vs"|"ps", i32 6, i32 minor}
+	ops[0] = 5
+	ops[1] = 3
+	ops[2] = 2
+	_bs_rec_arr(ctx, MD_NODE, &ops[0], 3)
+	// MD 6: !{null, null, null, null}
+	ops[0] = 0
+	ops[1] = 0
+	ops[2] = 0
+	ops[3] = 0
+	_bs_rec_arr(ctx, MD_NODE, &ops[0], 4)
+	// MD 7: void ()* @main
+	_bs_rec2(ctx, MD_VALUE, (BcType.T_FN_MAIN_PTR as u32) as u64, (BcVal.V_FN_MAIN as u32) as u64)
+	// MD 8: !"main"
+	_bs_rec_str(ctx, MD_STRING, &tbl.s_main[0], 4)
+
+	if ctx.stage == shir.SH_STAGE_COMPUTE then
+		local lx_v = _imm_find_or_add(ctx, ctx.local_x)
+		_bs_rec2(ctx, MD_VALUE, (BcType.T_I32 as u32) as u64, lx_v as u64)
+		local ly_v = _imm_find_or_add(ctx, ctx.local_y)
+		_bs_rec2(ctx, MD_VALUE, (BcType.T_I32 as u32) as u64, ly_v as u64)
+		local lz_v = _imm_find_or_add(ctx, ctx.local_z)
+		_bs_rec2(ctx, MD_VALUE, (BcType.T_I32 as u32) as u64, lz_v as u64)
+		// MD 12: !{lx, ly, lz}
+		ops[0] = 10
+		ops[1] = 11
+		ops[2] = 12
+		_bs_rec_arr(ctx, MD_NODE, &ops[0], 3)
+		// MD 13: i32 4
+		_bs_rec2(ctx, MD_VALUE, (BcType.T_I32 as u32) as u64, (BcVal.V_C_I32_4 as u32) as u64)
+		// MD 14: !{i32 4, !12}
+		_bs_rec2(ctx, MD_NODE, 14, 13)
+		// MD 15: !{void ()* @main, !"main", null, null, !14}
+		ops[0] = 8
+		ops[1] = 9
+		ops[2] = 0
+		ops[3] = 0
+		ops[4] = 15
+		_bs_rec_arr(ctx, MD_NODE, &ops[0], 5)
+	else
+		// MD 9: !{void ()* @main, !"main", null, null, null}
+		ops[0] = 8
+		ops[1] = 9
+		ops[2] = 0
+		ops[3] = 0
+		ops[4] = 0
+		_bs_rec_arr(ctx, MD_NODE, &ops[0], 5)
+	end
+
+	// Named metadata
+	_bs_rec_str(ctx, MD_NAME, &tbl.s_md_ver[0], 10)
+	_bs_rec1(ctx, MD_NAMED_NODE, 3)
+
+	_bs_rec_str(ctx, MD_NAME, &tbl.s_md_sm[0], 14)
+	_bs_rec1(ctx, MD_NAMED_NODE, 5)
+
+	_bs_rec_str(ctx, MD_NAME, &tbl.s_md_res[0], 12)
+	_bs_rec1(ctx, MD_NAMED_NODE, 6)
+
+	_bs_rec_str(ctx, MD_NAME, &tbl.s_md_ep[0], 14)
+	if ctx.stage == shir.SH_STAGE_COMPUTE then
+		_bs_rec1(ctx, MD_NAMED_NODE, 15)
+	else
+		_bs_rec1(ctx, MD_NAMED_NODE, 9)
+	end
+
+	_bs_end_block(ctx, blk, 3)
+end
+
+// ---- DXIL Chunk Emitter ----
+
+function _emit_dxil_chunk(ctx: *Ctx)
+	local tbl = _tables()
+	local fn_rec: [8]u32
+
+	_put_u32(ctx, FOURCC_DXIL)
+	local sz_off = ctx.pos
+	_put_u32(ctx, 0)
+
+	local hdr_off = ctx.pos
+	local kind: u32 = KIND_PIXEL
+	if ctx.stage == shir.SH_STAGE_COMPUTE then kind = KIND_COMPUTE
+	elseif ctx.stage == shir.SH_STAGE_VERTEX then kind = KIND_VERTEX
+	end
+	local pver = (kind << 16) | (6 << 4)
+	if ctx.sm66 ~= 0 then
+		pver = pver | 6
+	end
+	_put_u32(ctx, pver)
+	_put_u32(ctx, 0) // SizeInUint32 placeholder
+	_put_u32(ctx, FOURCC_DXIL)
+	if ctx.sm66 ~= 0 then
+		_put_u32(ctx, 0x0106)
+	else
+		_put_u32(ctx, 0x0100)
+	end
+	_put_u32(ctx, 16) // BitcodeOffset
+	_put_u32(ctx, 0) // BitcodeSize placeholder
+
+	// LLVM 3.7 Bitcode Stream
+	ctx.bit_buf = 0
+	ctx.bit_cnt = 0
+	ctx.abbrev_w = 2
+	_put_u32(ctx, BC_MAGIC)
+
+	local mod_blk = _bs_enter_block(ctx, BLK_MODULE, 3)
+	_bs_rec1(ctx, MOD_VERSION, 1)
+	_bs_rec_str(ctx, MOD_TRIPLE, &tbl.s_triple[0], 10)
+	_bs_rec_str(ctx, MOD_DATALAYOUT, &tbl.s_datalayout[0], 78)
+
+	_emit_bc_types(ctx)
+
+	local fn_i: u32 = 0
+	while fn_i < 17 do
+		fn_rec[0] = (BcType.T_FN_MAIN as u32) + fn_i
+		fn_rec[1] = 0
+		if fn_i == 0 then
+			fn_rec[2] = 0
+		else
+			fn_rec[2] = 1
+		end
+		fn_rec[3] = 0
+		fn_rec[4] = 0
+		fn_rec[5] = 0
+		fn_rec[6] = 0
+		fn_rec[7] = 0
+		_bs_rec_arr(ctx, MOD_FUNCTION, &fn_rec[0], 8)
+		fn_i = fn_i + 1
+	end
+
+	_emit_bc_consts(ctx)
+	_emit_bc_func(ctx)
+	_emit_bc_symtab(ctx)
+	_emit_bc_metadata(ctx)
+
+	_bs_end_block(ctx, mod_blk, 2)
+
+	if ctx.ovf == 0 then
+		local bc_size = (ctx.pos - (hdr_off + 24)) as u32
+		local total_dxil = (ctx.pos - hdr_off) as u32
+		local hdr_p = (ctx.out + hdr_off) as *u32
+		hdr_p[5] = bc_size
+		hdr_p[1] = total_dxil >> 2
+		local sz_p = (ctx.out + sz_off) as *u32
+		sz_p[0] = total_dxil
+	end
+end
+
+// ---- Core Lowering Driver ----
+
+function _lower_impl(ir_ptr: u64, out_buf: *u8, cap: u64, out_art: *shir.ShaderArtifact, force_sm66: u32): i64
+	if ir_ptr == 0 or (out_buf as u64) == 0 then
+		return -1
+	end
+	if cap < 256 then
+		return -2
+	end
+
+	local ctx: Ctx
+	local imm_pool: [128]u32
+	local cf_stk: [64]u32
+	local part_offs: [5]u32
+
+	ctx.out = out_buf as u64
+	ctx.pos = 0
+	ctx.cap = cap
+	ctx.ovf = 0
+	ctx.sm66 = force_sm66
+	ctx.bit_buf = 0
+	ctx.bit_cnt = 0
+	ctx.abbrev_w = 0
+	ctx.ir_ptr = ir_ptr
+	ctx.ops_ptr = 0
+	ctx.ops_cnt = 0
+	ctx.imm_pool = (&imm_pool[0]) as u64
+	ctx.cf_stack = (&cf_stk[0]) as u64
+	ctx.is_v2 = 0
+	ctx.stage = 0
+	ctx.local_x = 0
+	ctx.local_y = 0
+	ctx.local_z = 0
+	ctx.num_bufs = 0
+	ctx.num_unifs = 0
+	ctx.num_texs = 0
+	ctx.num_mrts = 0
+	ctx.max_vreg = 0
+	ctx.has_vreg = 0
+	ctx.num_bbs = 1
+	ctx.cur_bb = 0
+	ctx.next_val = 0
+	ctx.vreg_base = 0
+	ctx.imm_cnt = 0
+	ctx.cf_depth = 0
+	ctx.mrt_fmts_packed = 0
+
+	// Detect ShaderIr v1 vs ShaderIr2 ("SIR2")
+	local magic_p = ir_ptr as *const u32
+	if magic_p[0] == shir.SHIR_V2_MAGIC then
+		local ir2 = ir_ptr as *const shir.ShaderIr2
+		ctx.is_v2 = 1
+		ctx.stage = ir2.stage as u32
+		if ((ir2.flags as u32) & shir.SHIR_FLG_BINDLESS) ~= 0 then
+			ctx.sm66 = 1
+		end
+		ctx.ops_ptr = ir2.ops
+		ctx.ops_cnt = ir2.count
+		ctx.local_x = ir2.local_x
+		ctx.local_y = ir2.local_y
+		ctx.local_z = ir2.local_z
+		ctx.num_bufs = ir2.num_bufs
+		ctx.num_unifs = ir2.num_unifs
+		ctx.num_texs = ir2.num_texs
+		ctx.num_mrts = ir2.num_mrts
+		if ir2.max_vreg > 0 then
+			ctx.max_vreg = ir2.max_vreg
+			ctx.has_vreg = 1
+		end
+		if ir2.mrt_fmts ~= 0 then
+			local mptr = ir2.mrt_fmts as *const u8
+			local mi: u32 = 0
+			while mi < ctx.num_mrts and mi < shir.SH_MRT_MAX do
+				local fbits = (mptr[mi as u64] as u32) & 3
+				ctx.mrt_fmts_packed = ctx.mrt_fmts_packed | (fbits << (mi << 1))
+				mi = mi + 1
+			end
+		end
+	else
+		local ir1 = ir_ptr as *const shir.ShaderIr
+		ctx.ops_ptr = ir1.ops
+		ctx.ops_cnt = ir1.count
+		ctx.local_x = ir1.local_x
+		ctx.local_y = ir1.local_y
+		ctx.local_z = ir1.local_z
+		ctx.num_bufs = ir1.num_bufs & 0xFF
+		ctx.stage = (ir1.num_bufs >> 8) & 0xFF
+	end
+
+	if ctx.stage >= shir.SH_STAGE_COUNT then
+		return -1
+	end
+	if ctx.ops_cnt > 0 and ctx.ops_ptr == 0 then
+		return -1
+	end
+
+	if ctx.stage == shir.SH_STAGE_FRAGMENT and ctx.num_mrts == 0 then
+		ctx.num_mrts = 1
+	end
+
+	// Pre-intern stage metadata constants
+	if ctx.stage == shir.SH_STAGE_COMPUTE then
+		_imm_find_or_add(&ctx, ctx.local_x)
+		_imm_find_or_add(&ctx, ctx.local_y)
+		_imm_find_or_add(&ctx, ctx.local_z)
+	else
+		_imm_find_or_add(&ctx, DXOP_STORE_OUTPUT)
+	end
+
+	// Pass 0: Scan IR ops
+	local op_i: u64 = 0
+	while op_i < ctx.ops_cnt do
+		local op: u32 = 0
+		local dst: u32 = 0
+		local s0: u32 = 0
+		local imm: u32 = 0
+		if ctx.is_v2 ~= 0 then
+			local arr2 = ctx.ops_ptr as *const shir.ShaderIrOp2
+			op = arr2[op_i].op as u32
+			dst = arr2[op_i].dst
+			s0 = arr2[op_i].src0
+			imm = arr2[op_i].imm32
+		else
+			local arr1 = ctx.ops_ptr as *const shir.ShaderIrOp
+			op = arr1[op_i].op as u32
+			dst = arr1[op_i].dst as u32
+			s0 = arr1[op_i].src0 as u32
+			imm = arr1[op_i].imm32
+		end
+
+		if op >= shir.SH_OP_COUNT then
+			return -1
+		end
+
+		// Track max_vreg
+		if op ~= shir.SH_OP_END and op ~= shir.SH_OP_BARRIER and op ~= shir.SH_OP_SHARED_BYTES and op ~= shir.SH_OP_FS_OUT and op ~= shir.SH_OP_STORE_U32 and (op < shir.SH_OP_IF or op > shir.SH_OP_WHILE_END) then
+			if dst < 4095 then
+				ctx.has_vreg = 1
+				if dst > ctx.max_vreg then
+					ctx.max_vreg = dst
+				end
+			end
+		end
+
+		local dxop = _dxop_for_ir(op)
+		if dxop ~= 0 then
+			_imm_find_or_add(&ctx, dxop)
+		end
+
+		if op == shir.SH_OP_MOV_UNIFORM or op == shir.SH_OP_LOAD_PC_U32 then
+			if s0 + 1 > ctx.num_unifs then
+				ctx.num_unifs = s0 + 1
+			end
+			_imm_find_or_add(&ctx, s0)
+			_imm_find_or_add(&ctx, DXOP_CBUF_LOAD)
+		elseif op == shir.SH_OP_MOV_SYS then
+			if s0 < 3 then
+				_imm_find_or_add(&ctx, DXOP_THREAD_ID_IN_GRP)
+			elseif s0 < 6 then
+				_imm_find_or_add(&ctx, DXOP_GROUP_ID)
+			elseif s0 >= shir.SH_SYS_COMPUTE_COUNT then
+				_imm_find_or_add(&ctx, DXOP_LOAD_INPUT)
+				local rel: u32 = 0
+				if s0 >= shir.SH_SYS_IN_POS_X then
+					rel = s0 - shir.SH_SYS_IN_POS_X
+				end
+				_imm_find_or_add(&ctx, rel >> 2)
+			end
+		elseif op == shir.SH_OP_BARY_F then
+			_imm_find_or_add(&ctx, DXOP_LOAD_INPUT)
+			_imm_find_or_add(&ctx, s0 >> 2)
+		elseif op == shir.SH_OP_SAMPLE_TEX2D then
+			local tid = imm & 0xFFFF
+			if tid + 1 > ctx.num_texs then
+				ctx.num_texs = tid + 1
+			end
+			if dst + 3 > ctx.max_vreg then
+				ctx.max_vreg = dst + 3
+			end
+			_imm_find_or_add(&ctx, tid)
+		elseif op == shir.SH_OP_SAMPLE_BINDLESS_2D then
+			ctx.sm66 = 1
+			if ctx.num_texs == 0 then
+				ctx.num_texs = 1
+			end
+			if dst + 3 > ctx.max_vreg then
+				ctx.max_vreg = dst + 3
+			end
+			_imm_find_or_add(&ctx, imm & 0xFFFF)
+		elseif op >= shir.SH_OP_LOAD_BINDLESS_U32 and op <= shir.SH_OP_ATOMIC_CAS_BINDLESS then
+			ctx.sm66 = 1
+		elseif op == shir.SH_OP_LOAD_BDA_U32 then
+			_imm_find_or_add(&ctx, s0)
+		elseif op == shir.SH_OP_STORE_BDA_U32 then
+			_imm_find_or_add(&ctx, dst)
+		elseif op == shir.SH_OP_DISCARD then
+			_imm_find_or_add(&ctx, DXOP_DISCARD)
+		elseif op == shir.SH_OP_FS_OUT then
+			if dst < shir.SH_MRT_MAX then
+				if dst + 1 > ctx.num_mrts then
+					ctx.num_mrts = dst + 1
+				end
+				ctx.mrt_fmts_packed = ctx.mrt_fmts_packed | ((s0 & 3) << (dst << 1))
+			end
+		elseif op >= shir.SH_OP_IF and op <= shir.SH_OP_WHILE_END then
+			ctx.num_bbs = ctx.num_bbs + 1
+		elseif op == shir.SH_OP_BFE_U32 then
+			_imm_find_or_add(&ctx, imm & 31)
+			local w = (imm >> 8) & 31
+			local mask_u: u32 = 0
+			if w ~= 0 then
+				mask_u = (((1 as u64) << (w as u64)) - 1) as u32
+			end
+			_imm_find_or_add(&ctx, mask_u)
+		elseif op == shir.SH_OP_UNPACK_UNORM4X8_F32 then
+			_imm_find_or_add(&ctx, (imm & 3) << 3)
+			_imm_find_or_add(&ctx, 0xFF)
+			_imm_find_or_add(&ctx, 0x3B808081)
+		elseif op == shir.SH_OP_PACK_UNORM4X8_F32 then
+			_imm_find_or_add(&ctx, DXOP_FSAT)
+			_imm_find_or_add(&ctx, 0x437F0000)
+			_imm_find_or_add(&ctx, 0x3F000000)
+			_imm_find_or_add(&ctx, 0)
+			_imm_find_or_add(&ctx, 8)
+			_imm_find_or_add(&ctx, 16)
+			_imm_find_or_add(&ctx, 24)
+		elseif op == shir.SH_OP_F16_LO_TO_F32 or op == shir.SH_OP_F16_HI_TO_F32 or op == shir.SH_OP_PACK_F16 then
+			_imm_find_or_add(&ctx, 16)
+			_imm_find_or_add(&ctx, 0x8000)
+			_imm_find_or_add(&ctx, 10)
+			_imm_find_or_add(&ctx, 31)
+			_imm_find_or_add(&ctx, 112)
+			_imm_find_or_add(&ctx, 23)
+			_imm_find_or_add(&ctx, 0x3FF)
+			_imm_find_or_add(&ctx, 13)
+			_imm_find_or_add(&ctx, 0x7FFF)
+			_imm_find_or_add(&ctx, 0xFF)
+		elseif op == shir.SH_OP_LOAD_U32 then
+			_imm_find_or_add(&ctx, s0)
+		elseif op == shir.SH_OP_STORE_U32 then
+			_imm_find_or_add(&ctx, dst)
+		elseif op == shir.SH_OP_MOV_IMM or (op >= shir.SH_OP_SHL_U32_IMM and op <= shir.SH_OP_OR_U32_IMM) or (op >= shir.SH_OP_FADD_IMM and op <= shir.SH_OP_FMAAK) or op == shir.SH_OP_SHR_S32_IMM or op == shir.SH_OP_ATOMIC_ADD_U32 or op == shir.SH_OP_ATOMIC_ADD_F32 then
+			_imm_find_or_add(&ctx, imm)
+		elseif op == shir.SH_OP_ATOMIC_CAS_U32 then
+			_imm_find_or_add(&ctx, (imm >> 8) & 0xFF)
+		end
+
+		op_i = op_i + 1
+	end
+
+	// ---- Emit 32-byte DXBC Header + 5 PartOffset placeholders (52 bytes) ----
+	_put_u32(&ctx, FOURCC_DXBC)
+	_put_u64(&ctx, 0)
+	_put_u64(&ctx, 0)
+	_put_u32(&ctx, 1)
+	_put_u32(&ctx, 0) // TotalSize placeholder
+	_put_u32(&ctx, 5) // PartCount
+	local pi: u32 = 0
+	while pi < 5 do
+		_put_u32(&ctx, 0)
+		pi = pi + 1
+	end
+
+	// Chunk 0: SFI0
+	part_offs[0] = ctx.pos as u32
+	_put_u32(&ctx, FOURCC_SFI0)
+	_put_u32(&ctx, 8)
+	local sfi_flags: u64 = 0
+	if ctx.sm66 ~= 0 then
+		sfi_flags = sfi_flags | (SFI0_RESOURCE_HEAP_INDEXING as u64)
+		if ctx.num_texs > 0 then
+			sfi_flags = sfi_flags | (SFI0_SAMPLER_HEAP_INDEXING as u64)
+		end
+	end
+	_put_u64(&ctx, sfi_flags)
+
+	// Chunk 1: ISG1
+	part_offs[1] = ctx.pos as u32
+	_emit_sig_chunk(&ctx, 0)
+
+	// Chunk 2: OSG1
+	part_offs[2] = ctx.pos as u32
+	_emit_sig_chunk(&ctx, 1)
+
+	// Chunk 3: PSV0
+	part_offs[3] = ctx.pos as u32
+	_emit_psv_chunk(&ctx)
+
+	// Chunk 4: DXIL
+	part_offs[4] = ctx.pos as u32
+	_emit_dxil_chunk(&ctx)
+
+	_put_pad4(&ctx)
+	if ctx.ovf ~= 0 then
+		return -2
+	end
+
+	// Patch TotalSize (+24) and PartOffsets[0..4] (+32..+51)
+	local out32 = out_buf as *u32
+	out32[6] = ctx.pos as u32
+	out32[8] = part_offs[0]
+	out32[9] = part_offs[1]
+	out32[10] = part_offs[2]
+	out32[11] = part_offs[3]
+	out32[12] = part_offs[4]
+
+	// Patch DXBC MD5-variant digest at [4..20)
+	_dxbc_md5_patch(out_buf, ctx.pos)
+
+	// Populate optional ShaderArtifact
+	if (out_art as u64) ~= 0 then
+		out_art.code_bytes = ctx.pos
+		out_art.instr_units = (ctx.pos >> 2) as u32
+		if ctx.has_vreg ~= 0 then
+			out_art.full_regs = ctx.max_vreg + 1
+		else
+			out_art.full_regs = 0
+		end
+		out_art.const_vec4s = (ctx.num_unifs + 3) >> 2
+		out_art.buf_cbase = ctx.num_bufs
+		out_art.user_cbase = ctx.num_unifs | (ctx.num_texs << 16)
+		out_art.flags = ctx.stage | (ctx.sm66 << 2)
+	end
+
+	return ctx.pos as i64
+end
+
+// ---- Public Entry Points ----
+
+export function lower(ir: *const shir.ShaderIr, out_buf: *u8, cap_bytes: u64, out_art: *shir.ShaderArtifact): i64
+	return _lower_impl(ir as u64, out_buf, cap_bytes, out_art, 0)
+end
+
+export function lower_sm66(ir: *const shir.ShaderIr, out_buf: *u8, cap_bytes: u64, out_art: *shir.ShaderArtifact): i64
+	return _lower_impl(ir as u64, out_buf, cap_bytes, out_art, 1)
+end
+
+asm [=[
+align 4
+_dxil_tables:
+	assert $ - _dxil_tables == _Tables.md5_t
+	dword 0xD76AA478, 0xE8C7B756, 0x242070DB, 0xC1BDCEEE
+	dword 0xF57C0FAF, 0x4787C62A, 0xA8304613, 0xFD469501
+	dword 0x698098D8, 0x8B44F7AF, 0xFFFF5BB1, 0x895CD7BE
+	dword 0x6B901122, 0xFD987193, 0xA679438E, 0x49B40821
+	dword 0xF61E2562, 0xC040B340, 0x265E5A51, 0xE9B6C7AA
+	dword 0xD62F105D, 0x02441453, 0xD8A1E681, 0xE7D3FBC8
+	dword 0x21E1CDE6, 0xC33707D6, 0xF4D50D87, 0x455A14ED
+	dword 0xA9E3E905, 0xFCEFA3F8, 0x676F02D9, 0x8D2A4C8A
+	dword 0xFFFA3942, 0x8771F681, 0x6D9D6122, 0xFDE5380C
+	dword 0xA4BEEA44, 0x4BDECFA9, 0xF6BB4B60, 0xBEBFBC70
+	dword 0x289B7EC6, 0xEAA127FA, 0xD4EF3085, 0x04881D05
+	dword 0xD9D4D039, 0xE6DB99E5, 0x1FA27CF8, 0xC4AC5665
+	dword 0xF4292244, 0x432AFF97, 0xAB9423A7, 0xFC93A039
+	dword 0x655B59C3, 0x8F0CCC92, 0xFFEFF47D, 0x85845DD1
+	dword 0x6FA87E4F, 0xFE2CE6E0, 0xA3014314, 0x4E0811A1
+	dword 0xF7537E82, 0xBD3AF235, 0x2AD7D2BB, 0xEB86D391
+	assert $ - _dxil_tables == _Tables.md5_s
+	byte 7, 12, 17, 22
+	byte 5, 9, 14, 20
+	byte 4, 11, 16, 23
+	byte 6, 10, 15, 21
+	assert $ - _dxil_tables == _Tables.s_pos
+	byte "POSITION", 0
+	assert $ - _dxil_tables == _Tables.s_sv_pos
+	byte "SV_Position", 0
+	assert $ - _dxil_tables == _Tables.s_col
+	byte "COLOR", 0
+	assert $ - _dxil_tables == _Tables.s_uv
+	byte "TEXCOORD", 0
+	assert $ - _dxil_tables == _Tables.s_sv_tgt
+	byte "SV_Target", 0
+	assert $ - _dxil_tables == _Tables.s_triple
+	byte "dxil-ms-dx"
+	assert $ - _dxil_tables == _Tables.s_datalayout
+	byte "e-m:e-p:32:32-i1:32-i8:8-i16:16-i32:32-i64:64-f16:16-f32:32-f64:64-n8:16:32:64"
+	assert $ - _dxil_tables == _Tables.s_ty_handle
+	byte "dx.types.Handle"
+	assert $ - _dxil_tables == _Tables.s_ty_resret_i
+	byte "dx.types.ResRet.i32"
+	assert $ - _dxil_tables == _Tables.s_ty_resret_f
+	byte "dx.types.ResRet.f32"
+	assert $ - _dxil_tables == _Tables.s_ty_resprops
+	byte "dx.types.ResourceProperties"
+	assert $ - _dxil_tables == _Tables.s_main
+	byte "main"
+	assert $ - _dxil_tables == _Tables.s_dx_ch
+	byte "dx.op.createHandle"
+	assert $ - _dxil_tables == _Tables.s_dx_ch_heap
+	byte "dx.op.createHandleFromHeap"
+	assert $ - _dxil_tables == _Tables.s_dx_annot
+	byte "dx.op.annotateHandle"
+	assert $ - _dxil_tables == _Tables.s_dx_rbload
+	byte "dx.op.rawBufferLoad.i32"
+	assert $ - _dxil_tables == _Tables.s_dx_rbstore
+	byte "dx.op.rawBufferStore.i32"
+	assert $ - _dxil_tables == _Tables.s_dx_tid
+	byte "dx.op.threadId.i32"
+	assert $ - _dxil_tables == _Tables.s_dx_bar
+	byte "dx.op.barrier"
+	assert $ - _dxil_tables == _Tables.s_dx_atom
+	byte "dx.op.atomicBinOp.i32"
+	assert $ - _dxil_tables == _Tables.s_dx_samp
+	byte "dx.op.sample.f32"
+	assert $ - _dxil_tables == _Tables.s_dx_u_f32
+	byte "dx.op.unary.f32"
+	assert $ - _dxil_tables == _Tables.s_dx_b_f32
+	byte "dx.op.binary.f32"
+	assert $ - _dxil_tables == _Tables.s_dx_t_f32
+	byte "dx.op.tertiary.f32"
+	assert $ - _dxil_tables == _Tables.s_dx_cbload
+	byte "dx.op.cbufferLoadLegacy.i32"
+	assert $ - _dxil_tables == _Tables.s_dx_ldin
+	byte "dx.op.loadInput.f32"
+	assert $ - _dxil_tables == _Tables.s_dx_stout
+	byte "dx.op.storeOutput.f32"
+	assert $ - _dxil_tables == _Tables.s_dx_discard
+	byte "dx.op.discard"
+	assert $ - _dxil_tables == _Tables.s_md_ver
+	byte "dx.version"
+	assert $ - _dxil_tables == _Tables.s_md_sm
+	byte "dx.shaderModel"
+	assert $ - _dxil_tables == _Tables.s_md_res
+	byte "dx.resources"
+	assert $ - _dxil_tables == _Tables.s_md_ep
+	byte "dx.entryPoints"
+	assert $ - _dxil_tables == _Tables.s_stg_cs
+	byte "cs"
+	assert $ - _dxil_tables == _Tables.s_stg_vs
+	byte "vs"
+	assert $ - _dxil_tables == _Tables.s_stg_ps
+	byte "ps"
+	align 4
+	assert $ - _dxil_tables == _Tables.SIZE
+]=]
+
+end
