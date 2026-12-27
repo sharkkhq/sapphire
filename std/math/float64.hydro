@@ -1,0 +1,1888 @@
+// Freestanding binary64 math. The typed kernels use Hydro's GP bit ABI.
+module_version 1, 0, 0
+
+export const MF64_ONE: u64 = 0
+export const MF64_HALF: u64 = 8
+export const MF64_TWO: u64 = 16
+export const MF64_NEG_ONE: u64 = 24
+export const MF64_LN2_HI: u64 = 32
+export const MF64_LN2_LO: u64 = 40
+export const MF64_INV_LN2: u64 = 48
+export const MF64_LN2: u64 = 56
+export const MF64_PIO2_1: u64 = 64
+export const MF64_PIO2_2: u64 = 72
+export const MF64_PIO2_3: u64 = 80
+export const MF64_INV_PIO2: u64 = 88
+export const MF64_PI: u64 = 96
+export const MF64_PIO2: u64 = 104
+export const MF64_PIO4: u64 = 112
+export const MF64_THREE_PIO4: u64 = 120
+export const MF64_SQRT2: u64 = 128
+export const MF64_TAN_PI8: u64 = 136
+export const MF64_TAN_3PI8: u64 = 144
+export const MF64_EXP_MAX: u64 = 152
+export const MF64_EXP_MIN: u64 = 160
+export const MF64_TWO54: u64 = 168
+export const MF64_EXP2_MAX: u64 = 176
+export const MF64_EXP2_MIN: u64 = 184
+export const MF64_TANH_HI: u64 = 192
+export const MF64_TANH_LO: u64 = 200
+export const MF64_TANH_C1: u64 = 208
+export const MF64_TANH_C2: u64 = 216
+export const MF64_TANH_C3: u64 = 224
+export const MF64_SIG_HI: u64 = 232
+export const MF64_SIG_LO: u64 = 240
+export const MF64_QNAN: u64 = 248
+export const MF64_PINF: u64 = 256
+export const MF64_NINF: u64 = 264
+export const MF64_TWO52: u64 = 272
+export const MF64_TWO53: u64 = 280
+export const MF64_ZERO: u64 = 288
+export const MF64_SIGN_MASK: u64 = 296
+export const MF64_ABS_MASK: u64 = 304
+export const MF64_CBRT_MAGIC: u64 = 312
+
+// Preserve the addressable IEEE coefficient tables and their byte offsets.
+asm [=[
+region rodata, align=16
+
+_consts:
+	qword 0x3ff0000000000000 // +0:   1.0
+	qword 0x3fe0000000000000 // +8:   0.5
+	qword 0x4000000000000000 // +16:  2.0
+	qword 0xbff0000000000000 // +24: -1.0
+	qword 0x3fe62e42fee00000 // +32:  LN2_HI (33-bit mantissa)
+	qword 0x3dea39ef35793c76 // +40:  LN2_LO
+	qword 0x3ff71547652b82fe // +48:  1/ln(2)
+	qword 0x3fe62e42fefa39ef // +56:  ln(2)
+	qword 0x3ff921fb54400000 // +64:  PIO2_1 (33-bit mantissa)
+	qword 0x3dd0b4611a600000 // +72:  PIO2_2 (33-bit mantissa)
+	qword 0x3ba3198a2e037073 // +80:  PIO2_3
+	qword 0x3fe45f306dc9c883 // +88:  2/pi
+	qword 0x400921fb54442d18 // +96:  pi
+	qword 0x3ff921fb54442d18 // +104: pi/2
+	qword 0x3fe921fb54442d18 // +112: pi/4
+	qword 0x4002d97c7f3321d2 // +120: 3*pi/4
+	qword 0x3ff6a09e667f3bcd // +128: sqrt(2)
+	qword 0x3fda827999fcef34 // +136: tan(pi/8) = sqrt(2)-1
+	qword 0x4003504f333f9de6 // +144: tan(3*pi/8) = sqrt(2)+1
+	qword 0x40862e42fefa39ef // +152: EXP_MAX (709.782712893384)
+	qword 0xc0874910d52d3052 // +160: EXP_MIN (-745.1332191019412)
+	qword 0x4350000000000000 // +168: 2^54
+	qword 0x4090000000000000 // +176: 1024.0
+	qword 0xc090cc0000000000 // +184: -1075.0
+	qword 0x4034000000000000 // +192: 20.0
+	qword 0x3f847ae147ae147b // +200: 0.01
+	qword 0xbfd5555555555555 // +208: -1/3
+	qword 0x3fc1111111111111 // +216: 2/15
+	qword 0xbfaba1ba1ba1ba1c // +224: -17/315
+	qword 0x4044000000000000 // +232: 40.0
+	qword 0xc087480000000000 // +240: -745.0
+	qword 0x7ff8000000000000 // +248: qNaN
+	qword 0x7ff0000000000000 // +256: +Inf
+	qword 0xfff0000000000000 // +264: -Inf
+	qword 0x4330000000000000 // +272: 2^52
+	qword 0x4340000000000000 // +280: 2^53
+	qword 0x0000000000000000 // +288: +0.0
+	qword 0x8000000000000000 // +296: SIGN_MASK
+	qword 0x7fffffffffffffff // +304: ABS_MASK
+	qword 0x2a9f789300000000 // +312: CBRT_MAGIC (715094163 << 32)
+
+	// exp(r) Taylor coefficients 1/12! .. 1/0! (13 qwords, descending)
+tbl_exp_c:
+	qword 0x3e21eed8eff8d898 // 1/12!
+	qword 0x3e5ae64567f544e4 // 1/11!
+	qword 0x3e927e4fb7789f5c // 1/10!
+	qword 0x3ec71de3a556c734 // 1/9!
+	qword 0x3efa01a01a01a01a // 1/8!
+	qword 0x3f2a01a01a01a01a // 1/7!
+	qword 0x3f56c16c16c16c17 // 1/6!
+	qword 0x3f81111111111111 // 1/5!
+	qword 0x3fa5555555555555 // 1/4!
+	qword 0x3fc5555555555555 // 1/3!
+	qword 0x3fe0000000000000 // 1/2!
+	qword 0x3ff0000000000000 // 1/1!
+	qword 0x3ff0000000000000 // 1/0!
+
+	// log((1+s)/(1-s)) / (2s) = sum_{k=0..8} z^k / (2k+1) (9 qwords, descending)
+tbl_log_c:
+	qword 0x3fae1e1e1e1e1e1e // 1/17
+	qword 0x3fb1111111111111 // 1/15
+	qword 0x3fb3b13b13b13b14 // 1/13
+	qword 0x3fb745d1745d1746 // 1/11
+	qword 0x3fbc71c71c71c71c // 1/9
+	qword 0x3fc2492492492492 // 1/7
+	qword 0x3fc999999999999a // 1/5
+	qword 0x3fd5555555555555 // 1/3
+	qword 0x3ff0000000000000 // 1/1
+
+	// sin(r) = r + r*r^2 * P(r^2), P from -1/15! .. -1/3! (7 qwords, descending)
+tbl_sin_c:
+	qword 0xbd6ae7f3e733b81f // -1/15!
+	qword 0x3de6124613a86d09 // +1/13!
+	qword 0xbe5ae64567f544e4 // -1/11!
+	qword 0x3ec71de3a556c734 // +1/9!
+	qword 0xbf2a01a01a01a01a // -1/7!
+	qword 0x3f81111111111111 // +1/5!
+	qword 0xbfc5555555555555 // -1/3!
+
+	// cos(r) = 1 + r^2 * Q(r^2), Q from +1/16! .. -1/2! (8 qwords, descending)
+tbl_cos_c:
+	qword 0x3d2ae7f3e733b81f // +1/16!
+	qword 0xbda93974a8c07c9d // -1/14!
+	qword 0x3e21eed8eff8d898 // +1/12!
+	qword 0xbe927e4fb7789f5c // -1/10!
+	qword 0x3efa01a01a01a01a // +1/8!
+	qword 0xbf56c16c16c16c17 // -1/6!
+	qword 0x3fa5555555555555 // +1/4!
+	qword 0xbfe0000000000000 // -1/2!
+
+	// atan(t) = t * sum_{k=0..17} (-1)^k * (t^2)^k / (2k+1) (18 qwords, descending)
+tbl_atan_c:
+	qword 0xbf9d41d41d41d41d // -1/35
+	qword 0x3f9f07c1f07c1f08 // +1/33
+	qword 0xbfa0842108421084 // -1/31
+	qword 0x3fa1a7b9611a7b96 // +1/29
+	qword 0xbfa2f684bda12f68 // -1/27
+	qword 0x3fa47ae147ae147b // +1/25
+	qword 0xbfa642c8590b2164 // -1/23
+	qword 0x3fa8618618618618 // +1/21
+	qword 0xbfaaf286bca1af28 // -1/19
+	qword 0x3fae1e1e1e1e1e1e // +1/17
+	qword 0xbfb1111111111111 // -1/15
+	qword 0x3fb3b13b13b13b14 // +1/13
+	qword 0xbfb745d1745d1746 // -1/11
+	qword 0x3fbc71c71c71c71c // +1/9
+	qword 0xbfc2492492492492 // -1/7
+	qword 0x3fc999999999999a // +1/5
+	qword 0xbfd5555555555555 // -1/3
+	qword 0x3ff0000000000000 // +1/1
+
+end
+]=]
+
+const SIGN: u64 = 0x8000000000000000
+const INF: u64 = 0x7ff0000000000000
+const NAN_BITS: u64 = 0x7ff8000000000000
+
+asm [=[
+if_arch aarch64
+	contract abs_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sqrt_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract floor_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract ceil_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract trunc_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract min_f64
+		inputs    d0, d1
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract max_f64
+		inputs    d0, d1
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract exp_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract exp2_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract log_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract log2_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sin_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract cos_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract tan_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract atan_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract atan2_f64
+		inputs    d0, d1
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract pow_f64
+		inputs    d0, d1
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract tanh_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sigmoid_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract asin_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract acos_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract hypot_f64
+		inputs    d0, d1
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract cbrt_f64
+		inputs    d0
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract fmod_f64
+		inputs    d0, d1
+		outputs   d0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sin_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract cos_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract tan_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract atan_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract atan2_f32
+		inputs    s0, s1
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract asin_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract acos_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract exp_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract exp2_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract log_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract log2_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract pow_f32
+		inputs    s0, s1
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract cbrt_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract hypot_f32
+		inputs    s0, s1
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract fmod_f32
+		inputs    s0, s1
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	region text, requires=asimd
+	end
+else
+	contract abs_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sqrt_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract floor_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract ceil_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract trunc_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract min_f64
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract max_f64
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract exp_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract exp2_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract log_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract log2_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sin_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract cos_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract tan_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract atan_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract atan2_f64
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract pow_f64
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract tanh_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sigmoid_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract asin_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract acos_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract hypot_f64
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract cbrt_f64
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract fmod_f64
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sin_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract cos_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract tan_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract atan_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract atan2_f32
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract asin_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract acos_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract exp_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract exp2_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract log_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract log2_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract pow_f32
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract cbrt_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract hypot_f32
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract fmod_f32
+		inputs    xmm0, xmm1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	region text, requires=sse2
+	end
+end
+]=]
+
+region text
+
+inline function _bits(x: f64): u64
+	return (&x as *u64).*
+end
+
+inline function _value(x: u64): f64
+	return (&x as *f64).*
+end
+
+function _abs(x: f64): f64
+	return _value(_bits(x) & ~SIGN)
+end
+
+function _sqrt(x: f64): f64
+	local result: f64 = 0.0
+	asm portable (in(v = x @ abi.arg0), out(r = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			fmov d0, @v
+			fsqrt d0, d0
+			fmov @r, d0
+		else
+			movq xmm0, @v
+			sqrtsd xmm0, xmm0
+			movq @r, xmm0
+		end
+	]=]
+	return result
+end
+
+function _trunc(x: f64): f64
+	local bits = _bits(x)
+	local exponent = (bits >> 52) & 2047
+	if exponent < 1023 then return _value(bits & SIGN) end
+	if exponent >= 1075 then return x end
+	return _value(bits & (~0 << (1075 - exponent)))
+end
+
+function _floor(x: f64): f64
+	local t = _trunc(x)
+	if t > x then return t - 1.0 end
+	return t
+end
+
+function _ceil(x: f64): f64
+	local t = _trunc(x)
+	if t < x then return t + 1.0 end
+	return t
+end
+
+function _min(x: f64, y: f64): f64
+	if x == y then return _value(_bits(x) | _bits(y)) end
+	if x < y or y ~= y then return x end
+	return y
+end
+
+function _max(x: f64, y: f64): f64
+	if x == y then return _value(_bits(x) & _bits(y)) end
+	if x > y or y ~= y then return x end
+	return y
+end
+
+// Split the scale at the normal boundaries so rounding to subnormal happens last.
+function _scale(x: f64, k: i64): f64
+	if k > 1023 then return (x * 2.0) * _value(0x7fe0000000000000) end
+	if k < -1022 then return (x * _value(((k + 2045) as u64) << 52)) * _value(0x0010000000000000) end
+	return x * _value(((k + 1023) as u64) << 52)
+end
+
+inline function _exp_table(): *const f64
+	local table: *const f64
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_exp_c ]=]
+	return table
+end
+
+inline function _log_table(): *const f64
+	local table: *const f64
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_log_c ]=]
+	return table
+end
+
+inline function _sin_table(): *const f64
+	local table: *const f64
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_sin_c ]=]
+	return table
+end
+
+inline function _cos_table(): *const f64
+	local table: *const f64
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_cos_c ]=]
+	return table
+end
+
+inline function _atan_table(): *const f64
+	local table: *const f64
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_atan_c ]=]
+	return table
+end
+
+function _poly(x: f64, coefficients: *const f64, count: u64): f64
+	local result = coefficients[0]
+	for i in 1 ..< count do result = result*x + coefficients[i] end
+	return result
+end
+
+function _exp(x: f64): f64
+	if x ~= x then return x end
+	if x >= 709.782712893384 then return _value(INF) end
+	if x <= -745.1332191019412 then return 0.0 end
+	local k = _floor(x*1.4426950408889634 + 0.5)
+	local r = (x - k*0.6931471803691238) - k*1.9082149292705877e-10
+	return _scale(_poly(r, _exp_table(), 13), k as i64)
+end
+
+function _exp2(x: f64): f64
+	if x ~= x then return x end
+	if x >= 1024.0 then return _value(INF) end
+	if x <= -1075.0 then return 0.0 end
+	local k = _floor(x + 0.5)
+	return _scale(_poly((x-k)*0.6931471805599453, _exp_table(), 13), k as i64)
+end
+
+function _log(x: f64): f64
+	if x == 0.0 then return _value(INF | SIGN) end
+	if x < 0.0 then return _value(NAN_BITS) end
+	if _bits(x) >= INF then return x end
+	local bits = _bits(x)
+	local bias: i64 = 1023
+	if bits < 0x0010000000000000 then
+		bits = _bits(x * 18014398509481984.0)
+		bias += 54
+	end
+	local exponent = ((bits >> 52) as i64) - bias
+	local m = _value((bits & 0xfffffffffffff) | 0x3ff0000000000000)
+	if m > 1.4142135623730951 then
+		m *= 0.5
+		exponent += 1
+	end
+	local s = (m-1.0)/(m+1.0)
+	return (exponent as f64)*0.6931471805599453 + 2.0*s*_poly(s*s, _log_table(), 9)
+end
+
+function _log2(x: f64): f64
+	return _log(x)*1.4426950408889634
+end
+
+function _sincos(x: f64): (f64, f64)
+	if x == 0.0 then return x, 1.0 end
+	if _bits(_abs(x)) >= INF then return _value(NAN_BITS), _value(NAN_BITS) end
+	local k = _floor(x * 0.6366197723675814 + 0.5)
+	local r = ((x - k*1.5707963267341256) - k*6.077100506303966e-11) - k*2.0222662487959506e-21
+	local z = r*r
+	local sine = r + r*z*_poly(z, _sin_table(), 7)
+	local cosine = 1.0 + z*_poly(z, _cos_table(), 8)
+	local quadrant = (k as i64) & 3
+	if quadrant == 1 then return cosine, -sine end
+	if quadrant == 2 then return -sine, -cosine end
+	if quadrant == 3 then return -cosine, sine end
+	return sine, cosine
+end
+
+function _sin(x: f64): f64
+	local s, _ = _sincos(x)
+	return s
+end
+
+function _cos(x: f64): f64
+	local _, c = _sincos(x)
+	return c
+end
+
+function _tan(x: f64): f64
+	local s, c = _sincos(x)
+	return s/c
+end
+
+function _atan(x: f64): f64
+	local t = _abs(x)
+	local offset: f64 = 0.0
+	if t > 2.414213562373095 then
+		t = -1.0/t
+		offset = 1.5707963267948966
+	elseif t > 0.41421356237309505 then
+		t = (t-1.0)/(t+1.0)
+		offset = 0.7853981633974483
+	end
+	local result = offset + t*_poly(t*t, _atan_table(), 18)
+	return _value(_bits(result) | (_bits(x) & SIGN))
+end
+
+function _atan2(y: f64, x: f64): f64
+	if x ~= x or y ~= y then return _value(NAN_BITS) end
+	local angle: f64 = 0.0
+	if y ~= 0.0 then
+		if x == 0.0 then angle = 1.5707963267948966
+		elseif _abs(x) == _abs(y) then angle = 0.7853981633974483
+		else angle = _atan(_abs(y/x)) end
+	end
+	if (_bits(x) & SIGN) ~= 0 then angle = 3.141592653589793 - angle end
+	return _value(_bits(angle) | (_bits(y) & SIGN))
+end
+
+function _asin(x: f64): f64
+	return _atan2(x, _sqrt((1.0-x)*(1.0+x)))
+end
+
+function _acos(x: f64): f64
+	return _atan2(_sqrt((1.0-x)*(1.0+x)), x)
+end
+
+function _pow(x: f64, y: f64): f64
+	if y == 0.0 or x == 1.0 then return 1.0 end
+	if x ~= x or y ~= y then return _value(NAN_BITS) end
+	if x == 0.0 then
+		if y > 0.0 then return 0.0 end
+		return _value(INF)
+	end
+	if x < 0.0 and _trunc(y) ~= y then return _value(NAN_BITS) end
+	if x == -1.0 and _abs(y) >= 9007199254740992.0 then return 1.0 end
+	local magnitude = _exp(y*_log(_abs(x)))
+	if x < 0.0 and _abs(y) < 9007199254740992.0 and ((y as i64) & 1) ~= 0 then return -magnitude end
+	return magnitude
+end
+
+function _hypot(x: f64, y: f64): f64
+	local a = _abs(x)
+	local b = _abs(y)
+	if _bits(a) == INF or _bits(b) == INF then return _value(INF) end
+	if a ~= a or b ~= b then return _value(NAN_BITS) end
+	local big = _max(a,b)
+	if big == 0.0 then return big end
+	local ratio = _min(a,b)/big
+	return big*_sqrt(1.0+ratio*ratio)
+end
+
+function _tanh(x: f64): f64
+	local a = _abs(x)
+	if a < 0.01 then
+		local z = x*x
+		return x*(1.0 + z*(-0.3333333333333333 + z*(0.13333333333333333 - z*0.05396825396825397)))
+	end
+	local e = _exp(-2.0*a)
+	return _value(_bits((1.0-e)/(1.0+e)) | (_bits(x) & SIGN))
+end
+
+function _sigmoid(x: f64): f64
+	if x <= -745.0 then return 0.0 end
+	local e = _exp(-_abs(x))
+	if x < 0.0 then return e/(1.0+e) end
+	return 1.0/(1.0+e)
+end
+
+function _cbrt(x: f64): f64
+	local a = _abs(x)
+	if a == 0.0 or _bits(a) >= INF then return x end
+	// Factor out a power of eight, then refine the seed on [1, 8).
+	local bits = _bits(a)
+	local bias: i64 = 1023
+	if bits < 0x0010000000000000 then
+		bits = _bits(a*18014398509481984.0)
+		bias += 54
+	end
+	local exponent = ((bits >> 52) as i64) - bias
+	local q = (exponent + 1074)/3 - 358
+	local mantissa = (bits & 0xfffffffffffff) | (((exponent - 3*q + 1023) as u64) << 52)
+	local m = _value(mantissa)
+	local y = _value(mantissa/3 + 0x2a9f789300000000)
+	for i in 0 ..< 3 do
+		local cube = y*y*y
+		y += y*((m-cube)/(2.0*cube+m))
+	end
+	return _value(_bits(_scale(y,q)) | (_bits(x) & SIGN))
+end
+
+// Binary long division avoids overflowing x/y or rounding the integer quotient.
+function _fmod(x: f64, y: f64): f64
+	local a = _abs(x)
+	local b = _abs(y)
+	if _bits(a) >= INF or _bits(b) > INF or b == 0.0 then return _value(NAN_BITS) end
+	if a < b then return x end
+	local step = b
+	while step <= a*0.5 and step+step <= a do step += step end
+	while step >= b do
+		if a >= step then a -= step end
+		if step == b then break end
+		step *= 0.5
+	end
+	return _value(_bits(a) | (_bits(x) & SIGN))
+end
+
+export function sin_bits(bits: u64): u64
+	return _bits(_sin(_value(bits)))
+end
+
+export function exp_bits(bits: u64): u64
+	return _bits(_exp(_value(bits)))
+end
+
+export function log_bits(bits: u64): u64
+	return _bits(_log(_value(bits)))
+end
+
+export function sqrt_bits(bits: u64): u64
+	return _bits(_sqrt(_value(bits)))
+end
+
+export function tanh_bits(bits: u64): u64
+	return _bits(_tanh(_value(bits)))
+end
+
+// Native FP entry points marshal the platform registers into Hydro GP arguments.
+asm [=[
+abs_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _abs
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+sqrt_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _sqrt
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+floor_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _floor
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+ceil_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _ceil
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+trunc_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _trunc
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+min_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+				fmov @b, d1
+			else
+				movq @a, xmm0
+				movq @b, xmm1
+			end
+			invoke _min
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+max_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+				fmov @b, d1
+			else
+				movq @a, xmm0
+				movq @b, xmm1
+			end
+			invoke _max
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+exp_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _exp
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+exp2_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _exp2
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+log_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _log
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+log2_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _log2
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+sin_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _sin
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+cos_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _cos
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+tan_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _tan
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+atan_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _atan
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+atan2_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+				fmov @b, d1
+			else
+				movq @a, xmm0
+				movq @b, xmm1
+			end
+			invoke _atan2
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+pow_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+				fmov @b, d1
+			else
+				movq @a, xmm0
+				movq @b, xmm1
+			end
+			invoke _pow
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+tanh_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _tanh
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+sigmoid_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _sigmoid
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+asin_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _asin
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+acos_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _acos
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+hypot_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+				fmov @b, d1
+			else
+				movq @a, xmm0
+				movq @b, xmm1
+			end
+			invoke _hypot
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+cbrt_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+			else
+				movq @a, xmm0
+			end
+			invoke _cbrt
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+fmod_f64:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fmov @a, d0
+				fmov @b, d1
+			else
+				movq @a, xmm0
+				movq @b, xmm1
+			end
+			invoke _fmod
+			if_arch aarch64
+				fmov d0, @result
+			else
+				movq xmm0, @result
+			end
+		end
+		ret
+	end
+
+sin_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _sin
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+cos_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _cos
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+tan_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _tan
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+atan_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _atan
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+atan2_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+				fcvt d1, s1
+				fmov @b, d1
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+				cvtss2sd xmm1, xmm1
+				movq @b, xmm1
+			end
+			invoke _atan2
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+asin_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _asin
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+acos_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _acos
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+exp_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _exp
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+exp2_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _exp2
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+log_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _log
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+log2_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _log2
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+pow_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+				fcvt d1, s1
+				fmov @b, d1
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+				cvtss2sd xmm1, xmm1
+				movq @b, xmm1
+			end
+			invoke _pow
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+cbrt_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+			end
+			invoke _cbrt
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+hypot_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+				fcvt d1, s1
+				fmov @b, d1
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+				cvtss2sd xmm1, xmm1
+				movq @b, xmm1
+			end
+			invoke _hypot
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+
+fmod_f32:
+	do
+		let a @ abi.arg0, b @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			if_arch aarch64
+				fcvt d0, s0
+				fmov @a, d0
+				fcvt d1, s1
+				fmov @b, d1
+			else
+				cvtss2sd xmm0, xmm0
+				movq @a, xmm0
+				cvtss2sd xmm1, xmm1
+				movq @b, xmm1
+			end
+			invoke _fmod
+			if_arch aarch64
+				fmov d0, @result
+				fcvt s0, d0
+			else
+				movq xmm0, @result
+				cvtsd2ss xmm0, xmm0
+			end
+		end
+		ret
+	end
+]=]
+
+end
+
+region text_gp, align=16
+
+export function gp_abs_f64(x: u64): u64
+	return _bits(_abs(_value(x)))
+end
+
+export function gp_sqrt_f64(x: u64): u64
+	return _bits(_sqrt(_value(x)))
+end
+
+export function gp_floor_f64(x: u64): u64
+	return _bits(_floor(_value(x)))
+end
+
+export function gp_ceil_f64(x: u64): u64
+	return _bits(_ceil(_value(x)))
+end
+
+export function gp_trunc_f64(x: u64): u64
+	return _bits(_trunc(_value(x)))
+end
+
+export function gp_min_f64(x: u64, y: u64): u64
+	return _bits(_min(_value(x), _value(y)))
+end
+
+export function gp_max_f64(x: u64, y: u64): u64
+	return _bits(_max(_value(x), _value(y)))
+end
+
+export function gp_exp_f64(x: u64): u64
+	return _bits(_exp(_value(x)))
+end
+
+export function gp_exp2_f64(x: u64): u64
+	return _bits(_exp2(_value(x)))
+end
+
+export function gp_log_f64(x: u64): u64
+	return _bits(_log(_value(x)))
+end
+
+export function gp_log2_f64(x: u64): u64
+	return _bits(_log2(_value(x)))
+end
+
+export function gp_sin_f64(x: u64): u64
+	return _bits(_sin(_value(x)))
+end
+
+export function gp_cos_f64(x: u64): u64
+	return _bits(_cos(_value(x)))
+end
+
+export function gp_tan_f64(x: u64): u64
+	return _bits(_tan(_value(x)))
+end
+
+export function gp_asin_f64(x: u64): u64
+	return _bits(_asin(_value(x)))
+end
+
+export function gp_acos_f64(x: u64): u64
+	return _bits(_acos(_value(x)))
+end
+
+export function gp_atan_f64(x: u64): u64
+	return _bits(_atan(_value(x)))
+end
+
+export function gp_atan2_f64(y: u64, x: u64): u64
+	return _bits(_atan2(_value(y), _value(x)))
+end
+
+export function gp_pow_f64(x: u64, y: u64): u64
+	return _bits(_pow(_value(x), _value(y)))
+end
+
+export function gp_hypot_f64(x: u64, y: u64): u64
+	return _bits(_hypot(_value(x), _value(y)))
+end
+
+export function gp_tanh_f64(x: u64): u64
+	return _bits(_tanh(_value(x)))
+end
+
+export function gp_sigmoid_f64(x: u64): u64
+	return _bits(_sigmoid(_value(x)))
+end
+
+export function gp_cbrt_f64(x: u64): u64
+	return _bits(_cbrt(_value(x)))
+end
+
+export function gp_fmod_f64(x: u64, y: u64): u64
+	return _bits(_fmod(_value(x), _value(y)))
+end
+
+end

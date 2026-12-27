@@ -1,0 +1,617 @@
+// std/math/f64_bits.hydro — Layer 1: Dual-Arch Portable GP-Bit IEEE-754 f64 Math
+// Dependencies: std/math/float64.asm (genuinely freestanding, zero OS, zero mutable globals)
+// Regions: text (self-contained: embeds mf.text and mf.rodata)
+// ABI:
+//   All arguments and return values are IEEE-754 f64 (or f32/i64/u64) bit patterns
+//   in portable GP registers (abi.arg0..arg2 -> abi.ret0).
+
+module_version 1, 0, 0
+
+import "std/math/float64.asm" as mf
+
+// ---- Constants (IEEE-754 f64 bit patterns) ----
+export const ZERO: u64     = 0x0000000000000000
+export const HALF: u64     = 0x3FE0000000000000
+export const ONE: u64      = 0x3FF0000000000000
+export const NEG_ONE: u64  = 0xBFF0000000000000
+export const TWO: u64      = 0x4000000000000000
+export const PI: u64       = 0x400921FB54442D18
+export const TAU: u64      = 0x401921FB54442D18
+export const POS_INF: u64  = 0x7FF0000000000000
+export const NEG_INF: u64  = 0xFFF0000000000000
+export const ABS_MASK: u64 = 0x7FFFFFFFFFFFFFFF
+export const SIGN_BIT: u64 = 0x8000000000000000
+
+const _TWO52: u64 = 0x4330000000000000
+
+union _F64Bits
+	u: u64
+	f: f64
+end
+
+union _F32Bits
+	u: u32
+	f: f32
+end
+
+region text, align=16
+
+inline function _to_f64(bits: u64): f64
+	local v: _F64Bits
+	v.u = bits
+	return v.f
+end
+
+inline function _from_f64(val: f64): u64
+	local v: _F64Bits
+	v.f = val
+	return v.u
+end
+
+inline function _to_f32(bits: u32): f32
+	local v: _F32Bits
+	v.u = bits
+	return v.f
+end
+
+inline function _from_f32(val: f32): u32
+	local v: _F32Bits
+	v.f = val
+	return v.u
+end
+
+// ---- Basic arithmetic & bit ops ----
+
+export function add(a: u64, b: u64): u64
+	return _from_f64(_to_f64(a) + _to_f64(b))
+end
+
+export function sub(a: u64, b: u64): u64
+	return _from_f64(_to_f64(a) - _to_f64(b))
+end
+
+export function mul(a: u64, b: u64): u64
+	return _from_f64(_to_f64(a) * _to_f64(b))
+end
+
+export function div(a: u64, b: u64): u64
+	return _from_f64(_to_f64(a) / _to_f64(b))
+end
+
+export function sqrt(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			fmov d0, @va
+			fsqrt d0, d0
+			fmov @r, d0
+		elseif_arch x86_64
+			movq xmm0, @va
+			sqrtsd xmm0, xmm0
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function neg(x: u64): u64
+	ensures result == (x ^ 0x8000000000000000)
+	return x ^ SIGN_BIT
+end
+
+export function abs(x: u64): u64
+	ensures result == (x & 0x7FFFFFFFFFFFFFFF)
+	return x & ABS_MASK
+end
+
+export function min(a: u64, b: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = a @ abi.arg0, vb = b @ abi.arg1), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			fmov d1, @vb
+			bl mf.min_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			movq xmm1, @vb
+			call mf.min_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function max(a: u64, b: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = a @ abi.arg0, vb = b @ abi.arg1), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			fmov d1, @vb
+			bl mf.max_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			movq xmm1, @vb
+			call mf.max_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+// clamp(x, lo, hi) = min(max(x, lo), hi)
+export function clamp(x: u64, lo: u64, hi: u64): u64
+	return min(max(x, lo), hi)
+end
+
+// lerp(a, b, t) = a + (b - a) * t
+export function lerp(a: u64, b: u64, t: u64): u64
+	local fa: f64 = _to_f64(a)
+	local fb: f64 = _to_f64(b)
+	local ft: f64 = _to_f64(t)
+	return _from_f64(fa + (fb - fa) * ft)
+end
+
+// ---- Comparisons & predicates (NaN-safe per IEEE-754) ----
+
+export function cmp_lt(a: u64, b: u64): bool
+	return _to_f64(a) < _to_f64(b)
+end
+
+export function cmp_le(a: u64, b: u64): bool
+	return _to_f64(a) <= _to_f64(b)
+end
+
+export function cmp_gt(a: u64, b: u64): bool
+	return _to_f64(a) > _to_f64(b)
+end
+
+export function cmp_ge(a: u64, b: u64): bool
+	return _to_f64(a) >= _to_f64(b)
+end
+
+export function cmp_eq(a: u64, b: u64): bool
+	return _to_f64(a) == _to_f64(b)
+end
+
+export function is_nan(x: u64): bool
+	ensures result == ((x << 1) > 0xFFE0000000000000)
+	return (x << 1) > 0xFFE0000000000000
+end
+
+export function is_finite(x: u64): bool
+	ensures result == ((x << 1) < 0xFFE0000000000000)
+	return (x << 1) < 0xFFE0000000000000
+end
+
+// ---- Conversions ----
+
+export function from_i64(v: i64): u64
+	return _from_f64(v as f64)
+end
+
+export function to_i64(x: u64): i64
+	local f: f64 = _to_f64(x)
+	if f ~= f then
+		return 0
+	end
+	return f as i64
+end
+
+export function from_u64(v: u64): u64
+	return _from_f64(v as f64)
+end
+
+export function to_u64(x: u64): u64
+	local f: f64 = _to_f64(x)
+	if f ~= f or f <= 0.0 then
+		return 0
+	end
+	return f as u64
+end
+
+export function to_f32(x: u64): u32
+	return _from_f32(_to_f64(x) as f32)
+end
+
+export function from_f32(x: u32): u64
+	return _from_f64(_to_f32(x) as f64)
+end
+
+// ---- Rounding & transcendentals (delegating to std/math/float64.asm) ----
+
+export function floor(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.floor_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.floor_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function ceil(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.ceil_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.ceil_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function trunc(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.trunc_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.trunc_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+// round(x): round half away from zero (standard C round), preserving -0.0 / Inf / NaN
+export function round(x: u64): u64
+	local abs_x: u64 = x & ABS_MASK
+	if abs_x == 0 or abs_x >= _TWO52 then
+		return x
+	end
+	local af: f64 = _to_f64(abs_x)
+	local ti: i64 = af as i64
+	local tf: f64 = ti as f64
+	if (af - tf) >= 0.5 then
+		tf = (ti + 1) as f64
+	end
+	return _from_f64(tf) | (x & SIGN_BIT)
+end
+
+export function fmod(x: u64, y: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0, vb = y @ abi.arg1), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			fmov d1, @vb
+			bl mf.fmod_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			movq xmm1, @vb
+			call mf.fmod_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function hypot(x: u64, y: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0, vb = y @ abi.arg1), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			fmov d1, @vb
+			bl mf.hypot_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			movq xmm1, @vb
+			call mf.hypot_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function cbrt(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.cbrt_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.cbrt_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function sin(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.sin_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.sin_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function cos(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.cos_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.cos_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function tan(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.tan_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.tan_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function asin(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.asin_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.asin_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function acos(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.acos_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.acos_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function atan(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.atan_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.atan_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function atan2(y: u64, x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = y @ abi.arg0, vb = x @ abi.arg1), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			fmov d1, @vb
+			bl mf.atan2_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			movq xmm1, @vb
+			call mf.atan2_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function exp(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.exp_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.exp_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function exp2(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.exp2_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.exp2_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function log(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.log_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.log_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function log2(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.log2_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.log2_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function pow(x: u64, y: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0, vb = y @ abi.arg1), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			fmov d1, @vb
+			bl mf.pow_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			movq xmm1, @vb
+			call mf.pow_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function tanh(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.tanh_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.tanh_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+export function sigmoid(x: u64): u64
+	local out: u64 = 0
+	asm portable (in(va = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			str x30, [sp, -16]!
+			fmov d0, @va
+			bl mf.sigmoid_f64
+			fmov @r, d0
+			ldr x30, [sp], 16
+		elseif_arch x86_64
+			movq xmm0, @va
+			call mf.sigmoid_f64
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+// Embed underlying std/math/float64.asm code and read-only constant tables
+asm [=[
+	emit mf.text
+	emit mf.rodata
+]=]
+
+end

@@ -1,0 +1,394 @@
+// std/math/math.hydro — Layer 1: Freestanding integer, alignment, and bit operations
+// Dependencies: none (genuinely freestanding)
+// Regions: text
+
+module_version 1, 0, 0
+
+// Legacy raw-architecture targets (--target aarch64 / --target x86 without ABI profile)
+// use the raw ISA block below; all 6 ABI targets use the portable Hydro functions.
+asm [=[
+if_abi none
+	if_arch aarch64
+		contract is_pow2
+			inputs    x0
+			outputs   x0
+			clobbers  x1, flags
+			stack_max 0
+			stack_net 0
+			ensures   x0 == if(old(x0) != 0 && (old(x0) & (old(x0) - 1)) == 0, 1, 0)
+		end
+		contract min_u64
+			inputs    x0, x1
+			outputs   x0
+			clobbers  flags
+			stack_max 0
+			stack_net 0
+			ensures   x0 == if(old(x0) <u old(x1), old(x0), old(x1))
+		end
+		contract max_u64
+			inputs    x0, x1
+			outputs   x0
+			clobbers  flags
+			stack_max 0
+			stack_net 0
+			ensures   x0 == if(old(x0) >u old(x1), old(x0), old(x1))
+		end
+		contract clz_u64
+			inputs    x0
+			outputs   x0
+			clobbers  none
+			stack_max 0
+			stack_net 0
+			ensures   x0 == clz64(old(x0))
+		end
+		contract ctz_u64
+			inputs    x0
+			outputs   x0
+			clobbers  none
+			stack_max 0
+			stack_net 0
+			ensures   x0 == ctz64(old(x0))
+		end
+		contract clz_u32
+			inputs    x0
+			outputs   x0
+			clobbers  none
+			stack_max 0
+			stack_net 0
+			ensures   x0 == clz64(zext32(old(x0))) - 32
+		end
+		contract ctz_u32
+			inputs    x0
+			outputs   x0
+			clobbers  none
+			stack_max 0
+			stack_net 0
+			ensures   x0 == if(zext32(old(x0)) == 0, 32, ctz64(zext32(old(x0))))
+		end
+		contract align_down
+			inputs    x0, x1
+			outputs   x0, x1
+			clobbers  x2, flags
+			stack_max 0
+			stack_net 0
+			ensures   x1 == if(old(x1) != 0 && (old(x1) & (old(x1) - 1)) == 0, 1, 0)
+			ensures   x0 == if(old(x1) != 0 && (old(x1) & (old(x1) - 1)) == 0, old(x0) & ~(old(x1) - 1), 0)
+		end
+		contract align_up
+			inputs    x0, x1
+			outputs   x0, x1
+			clobbers  x2, flags
+			stack_max 0
+			stack_net 0
+			ensures   x1 == if(old(x1) != 0 && (old(x1) & (old(x1) - 1)) == 0 && no_uadd_ovf(old(x0), old(x1) - 1), 1, 0)
+			ensures   x0 == if(old(x1) != 0 && (old(x1) & (old(x1) - 1)) == 0 && no_uadd_ovf(old(x0), old(x1) - 1), (old(x0) + old(x1) - 1) & ~(old(x1) - 1), 0)
+		end
+	elseif_arch x86_64
+		contract is_pow2
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, flags
+			stack_max 0
+			stack_net 0
+			ensures   rax == if(old(rdi) != 0 && (old(rdi) & (old(rdi) - 1)) == 0, 1, 0)
+		end
+		contract min_u64
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  flags
+			stack_max 0
+			stack_net 0
+			ensures   rax == if(old(rdi) <u old(rsi), old(rdi), old(rsi))
+		end
+		contract max_u64
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  flags
+			stack_max 0
+			stack_net 0
+			ensures   rax == if(old(rdi) >u old(rsi), old(rdi), old(rsi))
+		end
+		contract clz_u64
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, flags
+			stack_max 0
+			stack_net 0
+			ensures   rax == clz64(old(rdi))
+		end
+		contract ctz_u64
+			inputs    rdi
+			outputs   rax
+			clobbers  flags
+			stack_max 0
+			stack_net 0
+			ensures   rax == ctz64(old(rdi))
+		end
+		contract clz_u32
+			inputs    rdi
+			outputs   rax
+			clobbers  rcx, flags
+			stack_max 0
+			stack_net 0
+			ensures   rax == clz64(zext32(old(rdi))) - 32
+		end
+		contract ctz_u32
+			inputs    rdi
+			outputs   rax
+			clobbers  flags
+			stack_max 0
+			stack_net 0
+			ensures   rax == if(zext32(old(rdi)) == 0, 32, ctz64(zext32(old(rdi))))
+		end
+		contract align_down
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, flags
+			stack_max 0
+			stack_net 0
+			ensures   rdx == if(old(rsi) != 0 && (old(rsi) & (old(rsi) - 1)) == 0, 1, 0)
+			ensures   rax == if(old(rsi) != 0 && (old(rsi) & (old(rsi) - 1)) == 0, old(rdi) & ~(old(rsi) - 1), 0)
+		end
+		contract align_up
+			inputs    rdi, rsi
+			outputs   rax, rdx
+			clobbers  rcx, flags
+			stack_max 0
+			stack_net 0
+			ensures   rdx == if(old(rsi) != 0 && (old(rsi) & (old(rsi) - 1)) == 0 && no_uadd_ovf(old(rdi), old(rsi) - 1), 1, 0)
+			ensures   rax == if(old(rsi) != 0 && (old(rsi) & (old(rsi) - 1)) == 0 && no_uadd_ovf(old(rdi), old(rsi) - 1), (old(rdi) + old(rsi) - 1) & ~(old(rsi) - 1), 0)
+		end
+	end
+	region text
+	if_arch aarch64
+		align 4
+		is_pow2:
+			cbz x0, .no
+			sub x1, x0, 1
+			tst x0, x1
+			cset x0, eq
+			ret
+		.no:
+			ret
+		min_u64:
+			cmp x0, x1
+			csel x0, x0, x1, lo
+			ret
+		max_u64:
+			cmp x0, x1
+			csel x0, x0, x1, hi
+			ret
+		clz_u64:
+			clz x0, x0
+			ret
+		ctz_u64:
+			rbit x0, x0
+			clz x0, x0
+			ret
+		clz_u32:
+			clz w0, w0
+			ret
+		ctz_u32:
+			rbit w0, w0
+			clz w0, w0
+			ret
+		align_down:
+			cbz x1, .fail
+			sub x2, x1, 1
+			tst x1, x2
+			b.ne .fail
+			bic x0, x0, x2
+			mov x1, 1
+			ret
+		.fail:
+			mov x0, 0
+			mov x1, 0
+			ret
+		align_up:
+			cbz x1, .fail
+			sub x2, x1, 1
+			tst x1, x2
+			b.ne .fail
+			adds x0, x0, x2
+			b.cs .fail
+			bic x0, x0, x2
+			mov x1, 1
+			ret
+		.fail:
+			mov x0, 0
+			mov x1, 0
+			ret
+	elseif_arch x86_64
+		is_pow2:
+			xor eax, eax
+			test rdi, rdi
+			jz .done
+			lea rcx, [rdi - 1]
+			test rdi, rcx
+			sete al
+		.done:
+			ret
+		min_u64:
+			mov rax, rdi
+			cmp rdi, rsi
+			cmova rax, rsi
+			ret
+		max_u64:
+			mov rax, rdi
+			cmp rdi, rsi
+			cmovb rax, rsi
+			ret
+		clz_u64:
+			test rdi, rdi
+			jz .zero
+			bsr rcx, rdi
+			mov eax, 63
+			sub rax, rcx
+			ret
+		.zero:
+			mov eax, 64
+			ret
+		ctz_u64:
+			test rdi, rdi
+			jz .zero
+			bsf rax, rdi
+			ret
+		.zero:
+			mov eax, 64
+			ret
+		clz_u32:
+			test edi, edi
+			jz .zero
+			bsr ecx, edi
+			mov eax, 31
+			sub eax, ecx
+			ret
+		.zero:
+			mov eax, 32
+			ret
+		ctz_u32:
+			test edi, edi
+			jz .zero
+			bsf eax, edi
+			ret
+		.zero:
+			mov eax, 32
+			ret
+		align_down:
+			test rsi, rsi
+			jz .fail
+			lea rcx, [rsi - 1]
+			test rsi, rcx
+			jnz .fail
+			not rcx
+			mov rax, rdi
+			and rax, rcx
+			mov edx, 1
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
+		align_up:
+			test rsi, rsi
+			jz .fail
+			lea rcx, [rsi - 1]
+			test rsi, rcx
+			jnz .fail
+			mov rax, rdi
+			add rax, rcx
+			jc .fail
+			not rcx
+			and rax, rcx
+			mov edx, 1
+			ret
+		.fail:
+			xor eax, eax
+			xor edx, edx
+			ret
+	else
+		assert 0
+	end
+	end
+else
+]=]
+
+region text, align=16
+
+export function is_pow2(val: u64): bool
+	ensures result == (val ~= 0 and (val & (val - 1)) == 0)
+	if val == 0 then
+		return false
+	end
+	return (val & (val - 1)) == 0
+end
+
+export function min_u64(a: u64, b: u64): u64
+	ensures (a < b and result == a) or (a >= b and result == b)
+	if a < b then
+		return a
+	end
+	return b
+end
+
+export function max_u64(a: u64, b: u64): u64
+	ensures (a > b and result == a) or (a <= b and result == b)
+	if a > b then
+		return a
+	end
+	return b
+end
+
+export function clz_u64(val: u64): u64
+	ensures result <= 64
+	return clz64(val)
+end
+
+export function ctz_u64(val: u64): u64
+	ensures result <= 64
+	return ctz64(val)
+end
+
+export function clz_u32(val: u32): u32
+	ensures result <= 32
+	return clz32(val)
+end
+
+export function ctz_u32(val: u32): u32
+	ensures result <= 32
+	return ctz32(val)
+end
+
+export function align_down(val: u64, alignment: u64): (u64, bool)
+	ensures (alignment ~= 0 and (alignment & (alignment - 1)) == 0 and result == (val & (~(alignment - 1)))) or ((alignment == 0 or (alignment & (alignment - 1)) ~= 0) and result == 0)
+	if alignment == 0 then
+		return 0, false
+	end
+	local mask: u64 = alignment - 1
+	if (alignment & mask) ~= 0 then
+		return 0, false
+	end
+	return val & (~mask), true
+end
+
+export function align_up(val: u64, alignment: u64): (u64, bool)
+	ensures (alignment ~= 0 and (alignment & (alignment - 1)) == 0 and (val + (alignment - 1)) >= val and result == ((val + (alignment - 1)) & (~(alignment - 1)))) or ((alignment == 0 or (alignment & (alignment - 1)) ~= 0 or (val + (alignment - 1)) < val) and result == 0)
+	if alignment == 0 then
+		return 0, false
+	end
+	local mask: u64 = alignment - 1
+	if (alignment & mask) ~= 0 then
+		return 0, false
+	end
+	local sum: u64 = val + mask
+	if sum < val then
+		return 0, false
+	end
+	return sum & (~mask), true
+end
+
+end
+
+asm [=[
+end
+]=]

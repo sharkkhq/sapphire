@@ -1,0 +1,1449 @@
+// Column-major transforms, right-handed coordinates, [0,1] clip depth.
+module_version 1, 0, 0
+
+export struct Vec3
+	x: f32
+	y: f32
+	z: f32
+end
+
+export struct Vec4
+	x: f32
+	y: f32
+	z: f32
+	w: f32
+end
+
+export struct Quat
+	x: f32
+	y: f32
+	z: f32
+	w: f32
+end
+
+export struct Mat4
+	c0: u64
+	c0b: u64
+	c1: u64
+	c1b: u64
+	c2: u64
+	c2b: u64
+	c3: u64
+	c3b: u64
+end
+
+export struct OrthoParams
+	left: f32
+	right: f32
+	bottom: f32
+	top: f32
+	near_z: f32
+	far_z: f32
+end
+
+export struct Plane
+	nx: f32
+	ny: f32
+	nz: f32
+	d: f32
+end
+
+export struct Frustum
+	planes: [6]Plane
+end
+
+export struct Ray
+	origin: Vec3
+	_p0: f32
+	dir: Vec3
+	_p1: f32
+end
+
+export struct DualQuat
+	real: Quat
+	dual: Quat
+end
+
+export const _M3D_F32_ZERO: u32 = 0x0000
+export const _M3D_F32_ONE_HI: u32 = 0x3f80
+export const _M3D_F32_TWO_HI: u32 = 0x4000
+export const _M3D_F32_HALF_HI: u32 = 0x3f00
+export const _M3D_F32_NEG1_HI: u32 = 0xbf80
+export const _M3D_F32_SIGN_HI: u32 = 0x8000
+export const _M3D_F32_EPS7_HI: u32 = 0x3400
+export const _M3D_F32_EPS12_HI: u32 = 0x2b8c
+export const _M3D_F32_BIG_HI: u32 = 0x7149
+
+// Native callers pass scalar floats separately from integer and pointer arguments.
+asm [=[
+// hydro: function mat4_mul(dst: *Mat4, a: *const Mat4, b: *const Mat4)
+if_arch aarch64
+	contract mat4_mul
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  x0..x5, v0..v7, v16..v22, flags
+		stack_net 0
+	end
+elseif_abi win64_x64
+	contract mat4_mul
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract mat4_mul
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  rax, rcx, rdx, rdi, rsi, xmm0..xmm15, flags
+		stack_net 0
+	end
+end
+// hydro: function mat4_from_trs(dst: *Mat4, t3: *const Vec3, q4_xyzw: *const Vec4, s3: *const Vec3)
+if_arch aarch64
+	contract mat4_from_trs
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  x0..x5, v0..v7, v16..v22, flags
+		stack_net 0
+	end
+elseif_abi win64_x64
+	contract mat4_from_trs
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract mat4_from_trs
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  rax, rcx, rdx, rdi, rsi, xmm0..xmm15, flags
+		stack_net 0
+	end
+end
+// hydro: function mat3_normal_from_mat4(dst_mat3: *f32, in_mat4: *const Mat4)
+if_arch aarch64
+	contract mat3_normal_from_mat4
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0..x7, x9..x15, v0..v7, v16..v31, flags
+		stack_net 0
+	end
+elseif_abi win64_x64
+	contract mat3_normal_from_mat4
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract mat3_normal_from_mat4
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
+// hydro: function mat4_transform_point3(dst: *Vec3, mat4: *const Mat4, pt: *const Vec3)
+if_arch aarch64
+	contract mat4_transform_point3
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  x0..x7, x9..x15, v0..v7, v16..v31, flags
+		stack_net 0
+	end
+elseif_abi win64_x64
+	contract mat4_transform_point3
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract mat4_transform_point3
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
+// hydro: function mat3_transform_vec3(dst: *Vec3, mat3: *const f32, v: *const Vec3)
+if_arch aarch64
+	contract mat3_transform_vec3
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  x0..x7, x9..x15, v0..v7, v16..v31, flags
+		stack_net 0
+	end
+elseif_abi win64_x64
+	contract mat3_transform_vec3
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract mat3_transform_vec3
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
+if_arch aarch64
+	contract sin_f32
+		inputs    s0
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sincos_f32
+		inputs    s0
+		outputs   s0, s1, abi.ret0, abi.ret1
+		clobbers  v2..v7, flags
+		stack_net 0
+	end
+	contract orbit_mvp_f32
+		inputs    abi.arg0, s0, s1, s2, s3, s4, s5, s6
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_rot_y
+		inputs    abi.arg0, s0
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_rot_x
+		inputs    abi.arg0, s0
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_translate
+		inputs    abi.arg0, s0, s1, s2
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_perspective_rh_zo
+		inputs    abi.arg0, s0, s1, s2, s3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_perspective_vk_rh_zo
+		inputs    abi.arg0, s0, s1, s2, s3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_spin_mvp
+		inputs    abi.arg0, abi.arg1, abi.arg2, s0, s1
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract vec3_dot
+		inputs    abi.arg0, abi.arg1
+		outputs   s0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract quat_from_axis_angle
+		inputs    abi.arg0, abi.arg1, s0
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract quat_slerp
+		inputs    abi.arg0, abi.arg1, abi.arg2, s0
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	region text, requires=asimd, align=16
+	end
+elseif_abi win64_x64
+	region text, align=16
+	end
+	contract sin_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract sincos_f32
+		inputs    xmm0
+		outputs   xmm0, xmm1, abi.ret0, abi.ret1
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract orbit_mvp_f32
+		inputs    abi.arg0, xmm1, xmm2, xmm3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_rot_y
+		inputs    abi.arg0, xmm1
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_rot_x
+		inputs    abi.arg0, xmm1
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_translate
+		inputs    abi.arg0, xmm1, xmm2, xmm3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_perspective_rh_zo
+		inputs    abi.arg0, xmm1, xmm2, xmm3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_perspective_vk_rh_zo
+		inputs    abi.arg0, xmm1, xmm2, xmm3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract mat4_spin_mvp
+		inputs    abi.arg0, abi.arg1, abi.arg2, xmm3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract vec3_dot
+		inputs    abi.arg0, abi.arg1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract quat_from_axis_angle
+		inputs    abi.arg0, abi.arg1, xmm2
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract quat_slerp
+		inputs    abi.arg0, abi.arg1, abi.arg2, xmm3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	region text, align=16
+	end
+	// hydro: function sin_f32(angle_rad: f32): f32
+	contract sin_f32
+		inputs    xmm0
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function sincos_f32(angle_rad: f32): (f32, f32)
+	contract sincos_f32
+		inputs    xmm0
+		outputs   xmm0, xmm1, abi.ret0, abi.ret1
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	contract orbit_mvp_f32
+		inputs    abi.arg0, xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function mat4_rot_y(dst: *Mat4, angle_rad: f32)
+	contract mat4_rot_y
+		inputs    abi.arg0, xmm0
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function mat4_rot_x(dst: *Mat4, angle_rad: f32)
+	contract mat4_rot_x
+		inputs    abi.arg0, xmm0
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function mat4_translate(dst: *Mat4, tx: f32, ty: f32, tz: f32)
+	contract mat4_translate
+		inputs    abi.arg0, xmm0, xmm1, xmm2
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function mat4_perspective_rh_zo(dst: *Mat4, fov_y: f32, aspect: f32, z_near: f32, z_far: f32)
+	contract mat4_perspective_rh_zo
+		inputs    abi.arg0, xmm0, xmm1, xmm2, xmm3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function mat4_perspective_vk_rh_zo(dst: *Mat4, fov_y: f32, aspect: f32, z_near: f32, z_far: f32)
+	contract mat4_perspective_vk_rh_zo
+		inputs    abi.arg0, xmm0, xmm1, xmm2, xmm3
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function mat4_spin_mvp(out_mvp: *Mat4, out_model: *Mat4, vp_mat: *const Mat4, angle_y: f32, angle_x: f32)
+	contract mat4_spin_mvp
+		inputs    abi.arg0, abi.arg1, abi.arg2, xmm0, xmm1
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function vec3_dot(a: *const Vec3, b: *const Vec3): f32
+	contract vec3_dot
+		inputs    abi.arg0, abi.arg1
+		outputs   xmm0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function quat_from_axis_angle(dst: *Quat, axis: *const Vec3, angle_rad: f32)
+	contract quat_from_axis_angle
+		inputs    abi.arg0, abi.arg1, xmm0
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+	// hydro: function quat_slerp(dst: *Quat, a: *const Quat, b: *const Quat, t: f32)
+	contract quat_slerp
+		inputs    abi.arg0, abi.arg1, abi.arg2, xmm0
+		outputs   none
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
+]=]
+
+region text
+
+// Retain addressable FP tables for assembly consumers.
+asm [=[
+if_arch aarch64
+	align 16
+	m3d_consts:
+		f32 0.3183098861837907      // [0]  1 / pi
+		f32 -0.00000027557319       // [4]  -1/10! (d10 for cos)
+		f32 -0.16666667             // [8]  -1/6
+		f32 0.0083333315            // [12] +1/120
+		f32 -0.0001984090           // [16] -1/5040
+		f32 0.0000027526            // [20] +1/362880
+		f32 -0.5                    // [24] -1/2
+		f32 0.041666667             // [28] +1/24
+		f32 -0.0013888889           // [32] -1/720
+		f32 0.0000248016            // [36] +1/40320
+		f32 1.0                     // [40] 1.0
+		f32 0.5                     // [44] 0.5
+		f64 3.14159265358979323846  // [48] f64 pi (high-precision range reduction)
+
+		align 8
+	m3d_consts_ext:
+		qword 0x7ff0000000000000    // [0]  f64 +Inf
+		f64 1.0e-12                 // [8]  eps (1e-12)
+		f64 0.9995                  // [16] slerp nlerp threshold
+		f64 0.41421356237309505     // [24] tan(pi/8) = sqrt(2) - 1
+		f64 0.7853981633974483      // [32] pi / 4
+		f64 0.999999981872537       // [40] atan minimax c1
+		f64 -0.333327969361604      // [48] atan minimax c3
+		f64 0.19974404819644706     // [56] atan minimax c5
+		f64 -0.1385147877030709     // [64] atan minimax c7
+		f64 0.07984963964422238     // [72] atan minimax c9
+else
+align 16
+m3d_abs_mask:  dword 0x7fffffff, 0, 0, 0
+m3d_sign_mask: dword 0x80000000, 0, 0, 0
+m3d_pi:        f32 3.14159265
+m3d_2pi:       f32 6.28318531
+m3d_half_pi:   f32 1.57079633
+m3d_inv_2pi:   f32 0.15915494
+m3d_one:       f32 1.0
+m3d_neg_one:   f32 -1.0
+m3d_half:      f32 0.5
+m3d_two:       f32 2.0
+m3d_eps_q:     dword 0x358637bd     // 1e-6f
+m3d_eps_det:   dword 0x0da24260     // ~1e-30f
+m3d_s3:        f32 -0.16666667
+m3d_s5:        f32 0.008333333
+m3d_s7:        f32 -0.0001984127
+m3d_s9:        f32 0.0000027557319
+align 16
+m3d_f64_abs_mask:  qword 0x7fffffffffffffff, 0
+m3d_f64_sign_mask: qword 0x8000000000000000, 0
+m3d_f64_inf:       qword 0x7ff0000000000000
+m3d_f64_one:       f64 1.0
+m3d_f64_eps:       f64 1.0e-12
+m3d_f64_nlerp:     f64 0.9995
+m3d_f64_tan_pi8:   f64 0.41421356237309505
+m3d_f64_pi4:       f64 0.7853981633974483
+m3d_f64_atan1:     f64 0.999999981872537
+m3d_f64_atan3:     f64 -0.333327969361604
+m3d_f64_atan5:     f64 0.19974404819644706
+m3d_f64_atan7:     f64 -0.1385147877030709
+m3d_f64_atan9:     f64 0.07984963964422238
+end
+]=]
+
+function _sqrt(x: f64): f64
+	local result: f64 = 0.0
+	asm portable (in(v = x @ abi.arg0), out(r = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			fmov d0, @v
+			fsqrt d0, d0
+			fmov @r, d0
+		else
+			movq xmm0, @v
+			sqrtsd xmm0, xmm0
+			movq @r, xmm0
+		end
+	]=]
+	return result
+end
+
+// Reduce by the nearest multiple of pi in double precision.
+function _sincos(angle: f32): (f32, f32)
+	local x = angle as f64
+	local k = (x*0.3183098861837907 + 0.5) as i64
+	if x < 0.0 then k = (x*0.3183098861837907 - 0.5) as i64 end
+	local r = x - (k as f64)*3.141592653589793
+	local z = r*r
+	local s = r*(1.0 + z*(-0.16666666666666666 + z*(0.008333333333333333 + z*(-0.0001984126984126984 + z*(2.7557319223985893e-6 - z*2.505210838544172e-8)))))
+	local c = 1.0 + z*(-0.5 + z*(0.041666666666666664 + z*(-0.001388888888888889 + z*(2.48015873015873e-5 + z*(-2.755731922398589e-7 + z*2.08767569878681e-9)))))
+	if (k & 1) ~= 0 then return (-s) as f32, (-c) as f32 end
+	return s as f32, c as f32
+end
+
+function _orbit(dst: *f32, p: *const f32)
+	local sy, cy = _sincos(p[0])
+	local sp, cp = _sincos(p[1])
+	dst[0] = cy*p[2]
+	dst[4] = 0.0
+	dst[8] = -sy*p[2]
+	dst[12] = 0.0
+	dst[1] = sp*sy*p[3]
+	dst[5] = cp*p[3]
+	dst[9] = sp*cy*p[3]
+	dst[13] = 0.0
+	dst[3] = cp*sy
+	dst[7] = -sp
+	dst[11] = cp*cy
+	dst[15] = p[4]
+	for i in 0 ..< 3 do dst[i*4+2] = p[5]*dst[i*4+3] end
+	dst[14] = p[6]
+end
+
+export function mat4_identity(dst: *Mat4)
+	local m = dst as *f32x4
+	m[0] = f32x4(1.0, 0.0, 0.0, 0.0)
+	m[1] = f32x4(0.0, 1.0, 0.0, 0.0)
+	m[2] = f32x4(0.0, 0.0, 1.0, 0.0)
+	m[3] = f32x4(0.0, 0.0, 0.0, 1.0)
+end
+
+function _mat4_mul(dst: *Mat4, a: *const Mat4, b: *const Mat4)
+	local m = dst as *f32x4
+	local left = a as *const f32x4
+	local right = b as *const f32x4
+	local x = left[0]
+	local y = left[1]
+	local z = left[2]
+	local w = left[3]
+	for i in 0 ..< 4 do
+		local v = right[i]
+		m[i] = x*v.xxxx + y*v.yyyy + z*v.zzzz + w*v.wwww
+	end
+end
+
+function _rot_y(dst: *Mat4, angle: f32)
+	local s, c = _sincos(angle)
+	mat4_identity(dst)
+	local m = dst as *f32
+	m[0] = c
+	m[2] = -s
+	m[8] = s
+	m[10] = c
+end
+
+function _rot_x(dst: *Mat4, angle: f32)
+	local s, c = _sincos(angle)
+	mat4_identity(dst)
+	local m = dst as *f32
+	m[5] = c
+	m[6] = s
+	m[9] = -s
+	m[10] = c
+end
+
+function _translate(dst: *Mat4, x: f32, y: f32, z: f32)
+	mat4_identity(dst)
+	local m = dst as *f32x4
+	m[3] = f32x4(x,y,z,1.0)
+end
+
+function _perspective(dst: *f32, p: *const f32)
+	local s, c = _sincos(p[0]*0.5)
+	for i in 0 ..< 16 do dst[i] = 0.0 end
+	dst[5] = c/s
+	dst[0] = dst[5]/p[1]
+	dst[10] = p[3]/(p[2]-p[3])
+	dst[11] = -1.0
+	dst[14] = p[2]*dst[10]
+end
+
+function _perspective_vk(dst: *f32, p: *const f32)
+	_perspective(dst,p)
+	dst[5] = -dst[5]
+end
+
+function _spin(out_mvp: *Mat4, out_model: *Mat4, vp: *const Mat4, angles: *const f32)
+	local ry: Mat4
+	local rx: Mat4
+	_rot_y(&ry, angles[0])
+	_rot_x(&rx, angles[1])
+	_mat4_mul(out_model, &ry, &rx)
+	_mat4_mul(out_mvp, vp, out_model)
+end
+
+function _dot(a: *const Vec3, b: *const Vec3): f32
+	return a.x*b.x + a.y*b.y + a.z*b.z
+end
+
+export function vec3_cross(dst: *Vec3, a: *const Vec3, b: *const Vec3)
+	local x = a.y*b.z - a.z*b.y
+	local y = a.z*b.x - a.x*b.z
+	dst.z = a.x*b.y - a.y*b.x
+	dst.x = x
+	dst.y = y
+end
+
+export function vec3_normalize(dst: *Vec3, a: *const Vec3)
+	local x = a.x as f64
+	local y = a.y as f64
+	local z = a.z as f64
+	local length = _sqrt(x*x+y*y+z*z)
+	if length > 0.0 and length < 1.0/0.0 then
+		dst.x = (x/length) as f32
+		dst.y = (y/length) as f32
+		dst.z = (z/length) as f32
+	else
+		dst.x = 0.0
+		dst.y = 0.0
+		dst.z = 0.0
+	end
+end
+
+export function mat4_look_at_rh(dst: *Mat4, eye: *const Vec3, target: *const Vec3, up: *const Vec3)
+	local f: Vec3
+	local side: Vec3
+	local vertical: Vec3
+	f.x = target.x-eye.x
+	f.y = target.y-eye.y
+	f.z = target.z-eye.z
+	vec3_normalize(&f,&f)
+	vec3_cross(&side,&f,up)
+	vec3_normalize(&side,&side)
+	vec3_cross(&vertical,&side,&f)
+	local m = dst as *f32x4
+	m[0] = f32x4(side.x,vertical.x,-f.x,0.0)
+	m[1] = f32x4(side.y,vertical.y,-f.y,0.0)
+	m[2] = f32x4(side.z,vertical.z,-f.z,0.0)
+	m[3] = f32x4(-_dot(&side,eye),-_dot(&vertical,eye),_dot(&f,eye),1.0)
+end
+
+function _mat4_transform_point3(dst: *Vec3, mat4: *const Mat4, pt: *const Vec3)
+	local m = mat4 as *const f32x4
+	local v = m[0]*f32x4(pt.x) + m[1]*f32x4(pt.y) + m[2]*f32x4(pt.z) + m[3]
+	dst.x = v.x
+	dst.y = v.y
+	dst.z = v.z
+end
+
+function _mat3_transform_vec3(dst: *Vec3, mat3: *const f32, v: *const Vec3)
+	local x = v.x
+	local y = v.y
+	local z = v.z
+	local out = dst as *f32
+	for i in 0 ..< 3 do out[i] = mat3[i]*x + mat3[i+3]*y + mat3[i+6]*z end
+end
+
+function _mat3_normal_from_mat4(dst_mat3: *f32, in_mat4: *const Mat4)
+	local m = in_mat4 as *const f32
+	local normals: [3]Vec3
+	vec3_cross(&normals[0], &m[4] as *const Vec3, &m[8] as *const Vec3)
+	vec3_cross(&normals[1], &m[8] as *const Vec3, &m[0] as *const Vec3)
+	vec3_cross(&normals[2], &m[0] as *const Vec3, &m[4] as *const Vec3)
+	local det = _dot(&normals[0], m as *const Vec3)
+	local scale: f32 = 1.0
+	if det > 1e-30 or det < -1e-30 then scale = 1.0/det end
+	local n = &normals[0] as *f32
+	for i in 0 ..< 9 do dst_mat3[i] = n[i]*scale end
+end
+
+export function quat_mul(dst: *Quat, a: *const Quat, b: *const Quat)
+	local x = a.w*b.x + a.x*b.w + a.y*b.z - a.z*b.y
+	local y = a.w*b.y - a.x*b.z + a.y*b.w + a.z*b.x
+	local z = a.w*b.z + a.x*b.y - a.y*b.x + a.z*b.w
+	dst.w = a.w*b.w - a.x*b.x - a.y*b.y - a.z*b.z
+	dst.x = x
+	dst.y = y
+	dst.z = z
+end
+
+function _axis_angle(dst: *Quat, axis: *const Vec3, angle: f32)
+	local unit: Vec3
+	vec3_normalize(&unit,axis)
+	local s, c = _sincos(angle*0.5)
+	if _dot(&unit,&unit) == 0.0 then c = 1.0 end
+	dst.x = unit.x*s
+	dst.y = unit.y*s
+	dst.z = unit.z*s
+	dst.w = c
+end
+
+function _unit(dst: *f32, q: *const f32, epsilon: f64)
+	local squared: f64 = 0.0
+	for i in 0 ..< 4 do
+		local component = q[i] as f64
+		squared += component*component
+	end
+	if squared > epsilon and squared < 1.0/0.0 then
+		local length = _sqrt(squared)
+		for i in 0 ..< 4 do dst[i] = ((q[i] as f64)/length) as f32 end
+	else
+		for i in 0 ..< 3 do dst[i] = 0.0 end
+		dst[3] = 1.0
+	end
+end
+
+function _rotation(dst: *Mat4, q: *const Quat)
+	local x = q.x
+	local y = q.y
+	local z = q.z
+	local w = q.w
+	local m = dst as *f32x4
+	m[0] = f32x4(1.0-2.0*(y*y+z*z), 2.0*(x*y+w*z), 2.0*(x*z-w*y), 0.0)
+	m[1] = f32x4(2.0*(x*y-w*z), 1.0-2.0*(x*x+z*z), 2.0*(y*z+w*x), 0.0)
+	m[2] = f32x4(2.0*(x*z+w*y), 2.0*(y*z-w*x), 1.0-2.0*(x*x+y*y), 0.0)
+	m[3] = f32x4(0.0,0.0,0.0,1.0)
+end
+
+export function quat_to_mat4(dst: *Mat4, q: *const Quat)
+	local unit: Quat
+	_unit(&unit as *f32, q as *const f32, 1.0e-12)
+	_rotation(dst,&unit)
+end
+
+function _mat4_from_trs(dst: *Mat4, t3: *const Vec3, q4_xyzw: *const Vec4, s3: *const Vec3)
+	local unit: Quat
+	_unit(&unit as *f32, q4_xyzw as *const f32, 1.0e-6)
+	local t = f32x4(t3.x,t3.y,t3.z,1.0)
+	local sx = s3.x
+	local sy = s3.y
+	local scale_z = s3.z
+	_rotation(dst,&unit)
+	local m = dst as *f32x4
+	m[0] = m[0]*f32x4(sx)
+	m[1] = m[1]*f32x4(sy)
+	m[2] = m[2]*f32x4(scale_z)
+	m[3] = t
+end
+
+function _acos_positive(d: f64): f32
+	if d == 0.0 then return 1.5707963267948966 end
+	local t = _sqrt(1.0-d*d)/d
+	local invert = t > 1.0
+	if invert then t = 1.0/t end
+	local offset: f64 = 0.0
+	if t > 0.41421356237309505 then
+		t = (t-1.0)/(t+1.0)
+		offset = 0.7853981633974483
+	end
+	local z = t*t
+	local angle = offset + t*(0.999999981872537 + z*(-0.333327969361604 + z*(0.19974404819644706 + z*(-0.1385147877030709 + z*0.07984963964422238))))
+	if invert then angle = 1.5707963267948966-angle end
+	return angle as f32
+end
+
+function _slerp(dst: *f32, a: *const f32, b: *const f32, t: f32)
+	local x: [4]f32
+	local y: [4]f32
+	_unit(&x[0],a,1.0e-12)
+	_unit(&y[0],b,1.0e-12)
+	local d: f32 = 0.0
+	for i in 0 ..< 4 do d += x[i]*y[i] end
+	if d < 0.0 then
+		d = -d
+		for i in 0 ..< 4 do y[i] = -y[i] end
+	end
+	local first: f32 = 1.0-t
+	local second = t
+	if d < 0.9995 then
+		local angle = _acos_positive(d as f64)
+		local s, _ = _sincos(first*angle)
+		local v, _ = _sincos(second*angle)
+		first = s
+		second = v
+	end
+	for i in 0 ..< 4 do x[i] = first*x[i] + second*y[i] end
+	_unit(dst,&x[0],1.0e-12)
+end
+
+export function mat4_inverse(dst: *Mat4, src: *const Mat4): u64
+	// Pivot in double precision and defer all writes until the determinant is known.
+	local a: [32]f64
+	local m = src as *const f32
+	for i in 0 ..< 4 do
+		for j in 0 ..< 4 do
+			a[i*8+j] = m[j*4+i] as f64
+			a[i*8+j+4] = 0.0
+		end
+		a[i*8+i+4] = 1.0
+	end
+	local det: f64 = 1.0
+	for i in 0 ..< 4 do
+		local pivot = i
+		for j in i+1 ..< 4 do
+			local x = a[j*8+i]
+			local y = a[pivot*8+i]
+			if x*x > y*y then pivot = j end
+		end
+		local divisor = a[pivot*8+i]
+		if divisor == 0.0 then return 0 end
+		det *= divisor
+		for j in 0 ..< 8 do
+			local v = a[pivot*8+j]
+			a[pivot*8+j] = a[i*8+j]
+			a[i*8+j] = v/divisor
+		end
+		for row in 0 ..< 4 do
+			if row ~= i then
+				local factor = a[row*8+i]
+				for j in 0 ..< 8 do a[row*8+j] -= factor*a[i*8+j] end
+			end
+		end
+	end
+	if det-det ~= 0.0 or (det > -1.0e-12 and det < 1.0e-12) then return 0 end
+	local out = dst as *f32
+	for i in 0 ..< 4 do
+		for j in 0 ..< 4 do out[j*4+i] = a[i*8+j+4] as f32 end
+	end
+	return 1
+end
+
+// The scene ABI keeps live GP and SIMD values across these calls.
+asm [=[
+mat4_mul:
+if_arch aarch64
+	frame save x30, x6..x17, locals(vectors: u8[144]), align 16
+		stp q23, q24, [sp, frame.vectors + 0]
+		stp q25, q26, [sp, frame.vectors + 32]
+		stp q27, q28, [sp, frame.vectors + 64]
+		stp q29, q30, [sp, frame.vectors + 96]
+		str q31, [sp, frame.vectors + 128]
+		bl _mat4_mul
+		ldp q23, q24, [sp, frame.vectors + 0]
+		ldp q25, q26, [sp, frame.vectors + 32]
+		ldp q27, q28, [sp, frame.vectors + 64]
+		ldp q29, q30, [sp, frame.vectors + 96]
+		ldr q31, [sp, frame.vectors + 128]
+	end
+	ret
+elseif_abi win64_x64
+	jmp _mat4_mul
+else
+	frame save r8..r11, align 16
+		call _mat4_mul
+	end
+	ret
+end
+
+mat4_from_trs:
+if_arch aarch64
+	frame save x30, x6..x17, locals(vectors: u8[144]), align 16
+		stp q23, q24, [sp, frame.vectors + 0]
+		stp q25, q26, [sp, frame.vectors + 32]
+		stp q27, q28, [sp, frame.vectors + 64]
+		stp q29, q30, [sp, frame.vectors + 96]
+		str q31, [sp, frame.vectors + 128]
+		bl _mat4_from_trs
+		ldp q23, q24, [sp, frame.vectors + 0]
+		ldp q25, q26, [sp, frame.vectors + 32]
+		ldp q27, q28, [sp, frame.vectors + 64]
+		ldp q29, q30, [sp, frame.vectors + 96]
+		ldr q31, [sp, frame.vectors + 128]
+	end
+	ret
+elseif_abi win64_x64
+	jmp _mat4_from_trs
+else
+	frame save r8..r11, align 16
+		call _mat4_from_trs
+	end
+	ret
+end
+
+mat3_normal_from_mat4:
+if_arch aarch64
+	frame save x30, x8, x16, x17, align 16
+		bl _mat3_normal_from_mat4
+	end
+	ret
+else
+	jmp _mat3_normal_from_mat4
+end
+
+mat4_transform_point3:
+if_arch aarch64
+	frame save x30, x8, x16, x17, align 16
+		bl _mat4_transform_point3
+	end
+	ret
+else
+	jmp _mat4_transform_point3
+end
+
+mat3_transform_vec3:
+if_arch aarch64
+	frame save x30, x8, x16, x17, align 16
+		bl _mat3_transform_vec3
+	end
+	ret
+else
+	jmp _mat3_transform_vec3
+end
+
+sin_f32:
+	do
+		let a0 @ abi.arg0
+		if_arch aarch64
+			fmov @a0:32, s0
+		else
+			movd @a0:32, xmm0
+		end
+		let r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke _sincos
+			if_arch aarch64
+				fmov s0, @r0:32
+			else
+				movd xmm0, @r0:32
+			end
+		end
+		ret
+	end
+
+sincos_f32:
+if_arch aarch64
+	// FRINTN and fused reduction keep this leaf inside the mesh caller's v0..v7 budget.
+	adr x0, m3d_consts
+	ldr s2, [x0, 0]
+	ldr d3, [x0, 48]
+	fmul s4, s0, s2
+	frintn s5, s4
+	fcvtzs w1, s5
+	fcvt d4, s0
+	fcvt d5, s5
+	fmsub d4, d5, d3, d4
+	fcvt s4, d4
+	fmul s5, s4, s4
+	ldr s6, [x0, 40]
+	ldr s2, [x0, 20]
+	ldr s3, [x0, 16]
+	fmadd s2, s2, s5, s3
+	ldr s3, [x0, 12]
+	fmadd s2, s2, s5, s3
+	ldr s3, [x0, 8]
+	fmadd s2, s2, s5, s3
+	fmadd s2, s2, s5, s6
+	fmul s0, s4, s2
+	ldr s2, [x0, 4]
+	ldr s3, [x0, 36]
+	fmadd s2, s2, s5, s3
+	ldr s3, [x0, 32]
+	fmadd s2, s2, s5, s3
+	ldr s3, [x0, 28]
+	fmadd s2, s2, s5, s3
+	ldr s3, [x0, 24]
+	fmadd s2, s2, s5, s3
+	fmadd s1, s2, s5, s6
+	tst w1, 1
+	b.eq .positive
+	fneg s0, s0
+	fneg s1, s1
+.positive:
+	fmov w0, s0
+	fmov w1, s1
+	ret
+else
+	if_abi win64_x64
+		movd ecx, xmm0
+	else
+		movd edi, xmm0
+	end
+	frame outargs abi.SHADOW_SIZE, align 16
+		call _sincos
+		movd xmm0, eax
+		movd xmm1, edx
+	end
+	ret
+end
+
+orbit_mvp_f32:
+	do
+		let args @ abi.arg1
+		if_abi win64_x64
+			mov r10, rsp
+		else
+		end
+		frame save abi.lr, locals(values: u32[7]), align 16
+			addr_stack @args, frame.values
+			if_arch aarch64
+				str s0, [@args, 0]
+				str s1, [@args, 4]
+				str s2, [@args, 8]
+				str s3, [@args, 12]
+				str s4, [@args, 16]
+				str s5, [@args, 20]
+				str s6, [@args, 24]
+			elseif_abi win64_x64
+				movss [@args + 0], xmm1
+				movss [@args + 4], xmm2
+				movss [@args + 8], xmm3
+				movss xmm0, [r10 + 40]
+				movss [@args + 12], xmm0
+				movss xmm0, [r10 + 48]
+				movss [@args + 16], xmm0
+				movss xmm0, [r10 + 56]
+				movss [@args + 20], xmm0
+				movss xmm0, [r10 + 64]
+				movss [@args + 24], xmm0
+			else
+				movss [@args + 0], xmm0
+				movss [@args + 4], xmm1
+				movss [@args + 8], xmm2
+				movss [@args + 12], xmm3
+				movss [@args + 16], xmm4
+				movss [@args + 20], xmm5
+				movss [@args + 24], xmm6
+			end
+			invoke _orbit
+		end
+		ret
+	end
+
+mat4_rot_y:
+	do
+		let a1 @ abi.arg1
+		if_arch aarch64
+			fmov @a1:32, s0
+		elseif_abi win64_x64
+			movd @a1:32, xmm1
+		else
+			movd @a1:32, xmm0
+		end
+		tail_invoke _rot_y
+	end
+
+mat4_rot_x:
+	do
+		let a1 @ abi.arg1
+		if_arch aarch64
+			fmov @a1:32, s0
+		elseif_abi win64_x64
+			movd @a1:32, xmm1
+		else
+			movd @a1:32, xmm0
+		end
+		tail_invoke _rot_x
+	end
+
+mat4_translate:
+	do
+		let a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		if_arch aarch64
+			fmov @a1:32, s0
+			fmov @a2:32, s1
+			fmov @a3:32, s2
+		elseif_abi win64_x64
+			movd @a1:32, xmm1
+			movd @a2:32, xmm2
+			movd @a3:32, xmm3
+		else
+			movd @a1:32, xmm0
+			movd @a2:32, xmm1
+			movd @a3:32, xmm2
+		end
+		tail_invoke _translate
+	end
+
+mat4_perspective_rh_zo:
+	do
+		let args @ abi.arg1
+		if_abi win64_x64
+			mov r10, rsp
+		else
+		end
+		frame save abi.lr, locals(values: u32[4]), align 16
+			addr_stack @args, frame.values
+			if_arch aarch64
+				str s0, [@args, 0]
+				str s1, [@args, 4]
+				str s2, [@args, 8]
+				str s3, [@args, 12]
+			elseif_abi win64_x64
+				movss [@args + 0], xmm1
+				movss [@args + 4], xmm2
+				movss [@args + 8], xmm3
+				movss xmm0, [r10 + 40]
+				movss [@args + 12], xmm0
+			else
+				movss [@args + 0], xmm0
+				movss [@args + 4], xmm1
+				movss [@args + 8], xmm2
+				movss [@args + 12], xmm3
+			end
+			invoke _perspective
+		end
+		ret
+	end
+
+mat4_perspective_vk_rh_zo:
+	do
+		let args @ abi.arg1
+		if_abi win64_x64
+			mov r10, rsp
+		else
+		end
+		frame save abi.lr, locals(values: u32[4]), align 16
+			addr_stack @args, frame.values
+			if_arch aarch64
+				str s0, [@args, 0]
+				str s1, [@args, 4]
+				str s2, [@args, 8]
+				str s3, [@args, 12]
+			elseif_abi win64_x64
+				movss [@args + 0], xmm1
+				movss [@args + 4], xmm2
+				movss [@args + 8], xmm3
+				movss xmm0, [r10 + 40]
+				movss [@args + 12], xmm0
+			else
+				movss [@args + 0], xmm0
+				movss [@args + 4], xmm1
+				movss [@args + 8], xmm2
+				movss [@args + 12], xmm3
+			end
+			invoke _perspective_vk
+		end
+		ret
+	end
+
+mat4_spin_mvp:
+	do
+		let args @ abi.arg3
+		if_abi win64_x64
+			mov r10, rsp
+		else
+		end
+		frame save abi.lr, locals(values: u32[2]), align 16
+			addr_stack @args, frame.values
+			if_arch aarch64
+				str s0, [@args, 0]
+				str s1, [@args, 4]
+			elseif_abi win64_x64
+				movss [@args + 0], xmm3
+				movss xmm0, [r10 + 40]
+				movss [@args + 4], xmm0
+			else
+				movss [@args + 0], xmm0
+				movss [@args + 4], xmm1
+			end
+			invoke _spin
+		end
+		ret
+	end
+
+vec3_dot:
+	do
+		let r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke _dot
+			if_arch aarch64
+				fmov s0, @r0:32
+			else
+				movd xmm0, @r0:32
+			end
+		end
+		ret
+	end
+
+quat_from_axis_angle:
+	do
+		let a2 @ abi.arg2
+		if_arch aarch64
+			fmov @a2:32, s0
+		elseif_abi win64_x64
+			movd @a2:32, xmm2
+		else
+			movd @a2:32, xmm0
+		end
+		tail_invoke _axis_angle
+	end
+
+quat_slerp:
+	do
+		let a3 @ abi.arg3
+		if_arch aarch64
+			fmov @a3:32, s0
+		elseif_abi win64_x64
+			movd @a3:32, xmm3
+		else
+			movd @a3:32, xmm0
+		end
+		tail_invoke _slerp
+	end
+]=]
+
+end
+
+// This region is also emitted independently of text.
+region text_ext, align=16
+
+function _f32_sqrt(x: f32): f32
+	local result: f32 = 0.0
+	asm portable (in(v = x @ abi.arg0), out(r = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			fmov s0, @v:32
+			fsqrt s0, s0
+			fmov @r:32, s0
+		else
+			movd xmm0, @v:32
+			sqrtss xmm0, xmm0
+			movd @r:32, xmm0
+		end
+	]=]
+	return result
+end
+
+function _ext_dot3(a: *const Vec3, b: *const Vec3): f32
+	return a.x*b.x + a.y*b.y + a.z*b.z
+end
+
+function _ext_cross3(dst: *Vec3, a: *const Vec3, b: *const Vec3)
+	local x = a.y*b.z - a.z*b.y
+	local y = a.z*b.x - a.x*b.z
+	dst.z = a.x*b.y - a.y*b.x
+	dst.x = x
+	dst.y = y
+end
+
+export function mat4_ortho(out: *Mat4, params: *const OrthoParams)
+	local m = out as *f32
+	local width = params.right-params.left
+	local height = params.top-params.bottom
+	local depth = params.far_z-params.near_z
+	for i in 0 ..< 16 do m[i] = 0.0 end
+	for i in 0 ..< 4 do m[i*5] = 1.0 end
+	if width == 0.0 or height == 0.0 or depth == 0.0 then return end
+	m[0] = 2.0/width
+	m[5] = 2.0/height
+	m[10] = -1.0/depth
+	m[12] = -(params.right+params.left)/width
+	m[13] = -(params.top+params.bottom)/height
+	m[14] = -params.near_z/depth
+end
+
+function _ext_norm_plane(p: *f32)
+	local n = p as *Vec3
+	local length = _f32_sqrt(_ext_dot3(n,n))
+	if length >= 1.0e-12 then
+		for i in 0 ..< 4 do p[i] /= length end
+	end
+end
+
+export function frustum_from_mat4(out: *Frustum, mvp: *const Mat4)
+	local p = out as *f32
+	local m = mvp as *const f32
+	for i in 0 ..< 4 do
+		local w = m[i*4+3]
+		p[i] = w+m[i*4]
+		p[i+4] = w-m[i*4]
+		p[i+8] = w+m[i*4+1]
+		p[i+12] = w-m[i*4+1]
+		p[i+16] = m[i*4+2]
+		p[i+20] = w-m[i*4+2]
+	end
+	for i in 0 ..< 6 do _ext_norm_plane(&p[i*4]) end
+end
+
+export function frustum_test_aabb(frustum: *const Frustum, min3: *const Vec3, max3: *const Vec3): bool
+	local low = min3 as *const f32
+	local high = max3 as *const f32
+	for i in 0 ..< 6 do
+		local plane = &frustum.planes[i] as *const f32
+		local distance = plane[3]
+		for j in 0 ..< 3 do
+			local v = high[j]
+			if plane[j] < 0.0 then v = low[j] end
+			distance += plane[j]*v
+		end
+		if distance < 0.0 then return false end
+	end
+	return true
+end
+
+export function frustum_test_sphere(frustum: *const Frustum, center3: *const Vec3, radius_bits: u32): bool
+	local radius = (&radius_bits as *f32).*
+	for i in 0 ..< 6 do
+		local plane = &frustum.planes[i]
+		if _ext_dot3(plane as *const Vec3,center3) + plane.d < -radius then return false end
+	end
+	return true
+end
+
+export function ray_from_ndc(out: *Ray, inv_vp: *const Mat4, ndc_x_bits: u32, ndc_y_bits: u32)
+	local m = inv_vp as *const f32x4
+	local x = (&ndc_x_bits as *f32).*
+	local y = (&ndc_y_bits as *f32).*
+	local near = m[0]*f32x4(x) + m[1]*f32x4(y) + m[3]
+	local far = near + m[2]
+	local point = near/near.wwww
+	local direction = far/far.wwww - point
+	out.origin.x = point.x
+	out.origin.y = point.y
+	out.origin.z = point.z
+	out._p0 = 0.0
+	out._p1 = 0.0
+	local length = _f32_sqrt(direction.x*direction.x + direction.y*direction.y + direction.z*direction.z)
+	if length < 1.0e-12 then length = 1.0 end
+	out.dir.x = direction.x/length
+	out.dir.y = direction.y/length
+	out.dir.z = direction.z/length
+end
+
+export function ray_hit_aabb(ray: *const Ray, min3: *const Vec3, max3: *const Vec3, out_t: *f32): bool
+	local origin = &ray.origin.x
+	local direction = &ray.dir.x
+	local low = min3 as *const f32
+	local high = max3 as *const f32
+	local near: f32 = 0.0
+	local far: f32 = 1.0/0.0
+	for i in 0 ..< 3 do
+		local d = direction[i]
+		if d > -1.1920928955078125e-7 and d < 1.1920928955078125e-7 then
+			if origin[i] < low[i] or origin[i] > high[i] then return false end
+		else
+			local a = (low[i]-origin[i])/d
+			local b = (high[i]-origin[i])/d
+			if a > b then
+				local swap = a
+				a = b
+				b = swap
+			end
+			if a > near then near = a end
+			if b < far then far = b end
+			if far < near then return false end
+		end
+	end
+	if (out_t as u64) ~= 0 then out_t.* = near end
+	return true
+end
+
+export function ray_hit_triangle(ray: *const Ray, v0_v1_v2: *const Vec3, out_t: *f32): bool
+	local vertices = v0_v1_v2 as *const f32
+	local edge1: [3]f32
+	local edge2: [3]f32
+	local offset: [3]f32
+	local origin = &ray.origin.x
+	for i in 0 ..< 3 do
+		edge1[i] = vertices[i+3]-vertices[i]
+		edge2[i] = vertices[i+6]-vertices[i]
+		offset[i] = origin[i]-vertices[i]
+	end
+	local e1 = &edge1[0] as *Vec3
+	local e2 = &edge2[0] as *Vec3
+	local s = &offset[0] as *Vec3
+	local h: Vec3
+	local q: Vec3
+	_ext_cross3(&h,&ray.dir,e2)
+	local det = _ext_dot3(e1,&h)
+	if det > -1.1920928955078125e-7 and det < 1.1920928955078125e-7 then return false end
+	local u = _ext_dot3(s,&h)/det
+	if u < 0.0 or u > 1.0 then return false end
+	_ext_cross3(&q,s,e1)
+	local v = _ext_dot3(&ray.dir,&q)/det
+	if v < 0.0 or u+v > 1.0 then return false end
+	local t = _ext_dot3(e2,&q)/det
+	if t < 1.1920928955078125e-7 then return false end
+	if (out_t as u64) ~= 0 then out_t.* = t end
+	return true
+end
+
+export function quat_normalize(out: *Quat, q: *const Quat)
+	local v = (q as *const f32x4).*
+	local length = _f32_sqrt(dot(v,v))
+	local dst = out as *f32x4
+	if length < 1.0e-12 then dst.* = f32x4(0.0,0.0,0.0,1.0)
+	else dst.* = v/f32x4(length) end
+end
+
+export function quat_rotate_vec3(out: *Vec3, q: *const Quat, v: *const Vec3)
+	local t: Vec3
+	local c: Vec3
+	_ext_cross3(&t,q as *const Vec3,v)
+	_ext_cross3(&c,q as *const Vec3,&t)
+	out.x = v.x+2.0*(q.w*t.x+c.x)
+	out.y = v.y+2.0*(q.w*t.y+c.y)
+	out.z = v.z+2.0*(q.w*t.z+c.z)
+end
+
+export function dual_quat_from_rt(out: *DualQuat, rot: *const Quat, trans: *const Vec3)
+	local x = trans.x
+	local y = trans.y
+	local z = trans.z
+	quat_normalize(&out.real,rot)
+	local r = &out.real
+	out.dual.x = 0.5*(x*r.w+y*r.z-z*r.y)
+	out.dual.y = 0.5*(y*r.w+z*r.x-x*r.z)
+	out.dual.z = 0.5*(z*r.w+x*r.y-y*r.x)
+	out.dual.w = -0.5*(x*r.x+y*r.y+z*r.z)
+end
+
+export function dual_quat_blend(out: *DualQuat, dqs: *const DualQuat, weights: *const f32, count: u32)
+	local real = f32x4(0.0)
+	local dual = f32x4(0.0)
+	local pairs = dqs as *const f32x4
+	for i in 0 ..< (count as u64) do
+		local w = weights[i]
+		if dot(pairs[0],pairs[i*2]) < 0.0 then w = -w end
+		real = real + pairs[i*2]*f32x4(w)
+		dual = dual + pairs[i*2+1]*f32x4(w)
+	end
+	local length = _f32_sqrt(dot(real,real))
+	local dst = out as *f32x4
+	if length < 1.0e-12 then
+		dst[0] = f32x4(0.0,0.0,0.0,1.0)
+		dst[1] = f32x4(0.0)
+	else
+		real = real/f32x4(length)
+		dual = dual/f32x4(length)
+		dst[0] = real
+		dst[1] = dual - real*f32x4(dot(real,dual))
+	end
+end
+
+end

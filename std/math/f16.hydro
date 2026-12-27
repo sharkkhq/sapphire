@@ -1,0 +1,246 @@
+// std/math/f16.hydro — Layer 1: Freestanding IEEE-754 binary16 (f16) <-> binary32 (f32)
+//                      bit-level conversions, slice loops, and 2-lane pack/unpack.
+// Dependencies: none (genuinely freestanding, 0 bytes emitted on import,
+//               pure GP integer only, zero FP/SIMD registers touched,
+//               zero mutable globals)
+// Regions: text
+
+module_version 1, 0, 0
+
+struct _PackState
+	f0: u32
+	f1: u32
+	out: u32
+	lane: u32
+	sign: u32
+	exp: u32
+	mant: u32
+end
+
+region text, align=16
+
+// f16_to_f32_bits — convert IEEE-754 binary16 bits (low 16 bits) to binary32 bits
+export function f16_to_f32_bits(h_in: u16): u32
+	local h: u32 = h_in as u32
+	local sign: u32 = (h & 0x8000) << 16
+	local exp: u32 = (h >> 10) & 31
+	local mant: u32 = h & 0x3FF
+
+	if exp == 0 then
+		if mant == 0 then
+			return sign
+		end
+		exp = 113
+		while (mant & 0x400) == 0 do
+			mant <<= 1
+			exp -= 1
+		end
+		mant &= 0x3FF
+		return sign | (exp << 23) | (mant << 13)
+	end
+
+	if exp == 31 then
+		if mant == 0 then
+			return sign | 0x7F800000
+		end
+		return sign | 0x7FC00000 | (mant << 13)
+	end
+
+	return sign | ((exp + 112) << 23) | (mant << 13)
+end
+
+// f32_to_f16_bits — convert IEEE-754 binary32 bits to binary16 bits (exact RNE)
+export function f32_to_f16_bits(f_bits: u32): u16
+	local sign: u32 = (f_bits >> 16) & 0x8000
+	local abs_f: u32 = f_bits & 0x7FFFFFFF
+	local exp: u32 = abs_f >> 23
+	local mant: u32 = abs_f & 0x7FFFFF
+
+	if exp == 255 then
+		if mant == 0 then
+			return (sign | 0x7C00) as u16
+		end
+		return (sign | 0x7E00 | (mant >> 13)) as u16
+	end
+
+	if exp > 142 then
+		return (sign | 0x7C00) as u16
+	end
+
+	if exp >= 113 then
+		local lsb: u32 = (mant >> 13) & 1
+		local rounded: u32 = (mant + 0x0FFF + lsb) >> 13
+		return (sign | (((exp - 112) << 10) + rounded)) as u16
+	end
+
+	if exp >= 102 then
+		mant |= 0x00800000
+		local shift: u32 = 113 - exp
+		while shift ~= 0 do
+			local sticky: u32 = mant & 1
+			mant = (mant >> 1) | sticky
+			shift -= 1
+		end
+		local lsb: u32 = (mant >> 13) & 1
+		local rounded: u32 = (mant + 0x0FFF + lsb) >> 13
+		return (sign | rounded) as u16
+	end
+
+	return sign as u16
+end
+
+// f16_to_f32_slice — convert count binary16 elements at src_f16 to binary32 at dst_f32
+export function f16_to_f32_slice(dst_f32: *u32, src_f16: *const u16, count: usize)
+	while count ~= 0 do
+		count -= 1
+		local h: u32 = src_f16[count] as u32
+		if ((h >> 10) & 31) == 0 then
+			if (h & 0x3FF) == 0 then
+				dst_f32[count] = (h & 0x8000) << 16
+			else
+				// Subnormal: pack exp (bits 23..30) and mant (bits 0..10) into dst_f32[count]
+				dst_f32[count] = 113
+				h = (h & 0x8000) | (h & 0x3FF)
+				while (h & 0x400) == 0 do
+					h = (h & 0x8000) | ((h & 0x3FF) << 1)
+					dst_f32[count] -= 1
+				end
+				dst_f32[count] = ((h & 0x8000) << 16) | (dst_f32[count] << 23) | ((h & 0x3FF) << 13)
+			end
+		elseif ((h >> 10) & 31) == 31 then
+			if (h & 0x3FF) == 0 then
+				dst_f32[count] = ((h & 0x8000) << 16) | 0x7F800000
+			else
+				dst_f32[count] = ((h & 0x8000) << 16) | 0x7FC00000 | ((h & 0x3FF) << 13)
+			end
+		else
+			dst_f32[count] = ((h & 0x8000) << 16) | ((((h >> 10) & 31) + 112) << 23) | ((h & 0x3FF) << 13)
+		end
+	end
+end
+
+// f32_to_f16_slice — convert count binary32 elements at src_f32 to binary16 at dst_f16 (exact RNE)
+export function f32_to_f16_slice(dst_f16: *u16, src_f32: *const u32, count: usize)
+	while count ~= 0 do
+		count -= 1
+		local f: u32 = src_f32[count]
+		if ((f & 0x7FFFFFFF) >> 23) == 255 then
+			if (f & 0x7FFFFF) == 0 then
+				dst_f16[count] = (((f >> 16) & 0x8000) | 0x7C00) as u16
+			else
+				dst_f16[count] = (((f >> 16) & 0x8000) | 0x7E00 | ((f & 0x7FFFFF) >> 13)) as u16
+			end
+		elseif ((f & 0x7FFFFFFF) >> 23) > 142 then
+			dst_f16[count] = (((f >> 16) & 0x8000) | 0x7C00) as u16
+		elseif ((f & 0x7FFFFFFF) >> 23) >= 113 then
+			dst_f16[count] = (((f >> 16) & 0x8000) | (((((f & 0x7FFFFFFF) >> 23) - 112) << 10) + (((f & 0x7FFFFF) + 0x0FFF + (((f & 0x7FFFFF) >> 13) & 1)) >> 13))) as u16
+		elseif ((f & 0x7FFFFFFF) >> 23) >= 102 then
+			dst_f16[count] = (113 - ((f & 0x7FFFFFFF) >> 23)) as u16
+			f = (f & 0x80000000) | (f & 0x7FFFFF) | 0x00800000
+			while dst_f16[count] ~= 0 do
+				f = (f & 0x80000000) | (((f & 0x7FFFFFFF) >> 1) | (f & 1))
+				dst_f16[count] -= 1
+			end
+			dst_f16[count] = (((f >> 16) & 0x8000) | (((f & 0x7FFFFFFF) + 0x0FFF + (((f & 0x7FFFFFFF) >> 13) & 1)) >> 13)) as u16
+		else
+			dst_f16[count] = ((f >> 16) & 0x8000) as u16
+		end
+	end
+end
+
+// f16_pack2 — pack two f32 bit patterns into (f32_to_f16(f1) << 16) | f32_to_f16(f0)
+export function f16_pack2(f0_bits: u32, f1_bits: u32): u32
+	local st: _PackState
+	st.f0 = f0_bits
+	st.f1 = f1_bits
+	st.out = 0
+	st.lane = 0
+	while st.lane < 2 do
+		local f_bits: u32 = st.f0
+		if st.lane == 1 then
+			f_bits = st.f1
+		end
+		st.sign = (f_bits >> 16) & 0x8000
+		local abs_f: u32 = f_bits & 0x7FFFFFFF
+		st.exp = abs_f >> 23
+		st.mant = abs_f & 0x7FFFFF
+
+		if st.exp == 255 then
+			if st.mant == 0 then
+				st.sign |= 0x7C00
+			else
+				st.sign |= 0x7E00 | (st.mant >> 13)
+			end
+		elseif st.exp > 142 then
+			st.sign |= 0x7C00
+		elseif st.exp >= 113 then
+			st.mant = (st.mant + 0x0FFF + ((st.mant >> 13) & 1)) >> 13
+			st.sign |= ((st.exp - 112) << 10) + st.mant
+		elseif st.exp >= 102 then
+			st.mant |= 0x00800000
+			st.exp = 113 - st.exp
+			while st.exp ~= 0 do
+				st.mant = (st.mant >> 1) | (st.mant & 1)
+				st.exp -= 1
+			end
+			st.mant = (st.mant + 0x0FFF + ((st.mant >> 13) & 1)) >> 13
+			st.sign |= st.mant
+		end
+
+		if st.lane == 0 then
+			st.out = st.sign
+		else
+			st.out |= st.sign << 16
+		end
+		st.lane += 1
+	end
+	return st.out
+end
+
+// f16_unpack2 — unpack packed u32 (lo=h0, hi=h1) into (f0_bits, f1_bits)
+export function f16_unpack2(packed: u32): (u32, u32)
+	local st: _PackState
+	st.f0 = 0
+	st.f1 = 0
+	st.out = packed
+	st.lane = 0
+	while st.lane < 2 do
+		local h: u32 = st.out & 0xFFFF
+		if st.lane == 1 then
+			h = (st.out >> 16) & 0xFFFF
+		end
+		st.sign = (h & 0x8000) << 16
+		st.exp = (h >> 10) & 31
+		st.mant = h & 0x3FF
+
+		if st.exp == 0 then
+			if st.mant ~= 0 then
+				st.exp = 113
+				while (st.mant & 0x400) == 0 do
+					st.mant <<= 1
+					st.exp -= 1
+				end
+				st.mant &= 0x3FF
+				st.sign |= (st.exp << 23) | (st.mant << 13)
+			end
+		elseif st.exp == 31 then
+			if st.mant == 0 then
+				st.sign |= 0x7F800000
+			else
+				st.sign |= 0x7FC00000 | (st.mant << 13)
+			end
+		else
+			st.sign |= ((st.exp + 112) << 23) | (st.mant << 13)
+		end
+
+		if st.lane == 0 then
+			st.f0 = st.sign
+		else
+			st.f1 = st.sign
+		end
+		st.lane += 1
+	end
+	return st.f0, st.f1
+end
+
+end

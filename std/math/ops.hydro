@@ -1,0 +1,367 @@
+// std/math/ops.hydro — Layer 1: Dual-arch safe portable division/mod, variable shifts,
+//                      rotates, byte-swap, SWAR popcnt, 64x64->128 multiply, and checked conversions.
+// Dependencies: none (genuinely freestanding, zero OS, zero mutable global state)
+// Regions: text
+
+module_version 1, 0, 0
+
+const INT64_MIN_BITS: u64 = 0x8000000000000000
+
+region text, align=16
+
+// divrem_u64 — unsigned 64-bit division and remainder; returns (0, 0) if b == 0
+export function divrem_u64(a: u64, b: u64): (u64, u64)
+	if b == 0 then
+		return 0, 0
+	end
+	local q: u64 = a / b
+	local r: u64 = a - q * b
+	return q, r
+end
+
+// div_u64_checked — unsigned 64-bit division; returns (a / b, true) or (0, false) if b == 0
+export function div_u64_checked(a: u64, b: u64): (u64, bool)
+	if b == 0 then
+		return 0, false
+	end
+	return a / b, true
+end
+
+// mod_u64_checked — unsigned 64-bit remainder; returns (a % b, true) or (0, false) if b == 0
+export function mod_u64_checked(a: u64, b: u64): (u64, bool)
+	if b == 0 then
+		return 0, false
+	end
+	return a % b, true
+end
+
+// div_s64_checked — signed 64-bit division (truncated toward zero);
+// returns (0, false) if b == 0 or (a == INT64_MIN && b == -1)
+export function div_s64_checked(a: i64, b: i64): (i64, bool)
+	if b == 0 then
+		return 0, false
+	end
+	if b == -1 and (a as u64) == INT64_MIN_BITS then
+		return 0, false
+	end
+	return a / b, true
+end
+
+// mod_s64_checked — signed 64-bit remainder (sign of dividend);
+// returns (0, false) if b == 0 or (a == INT64_MIN && b == -1)
+export function mod_s64_checked(a: i64, b: i64): (i64, bool)
+	if b == 0 then
+		return 0, false
+	end
+	if b == -1 and (a as u64) == INT64_MIN_BITS then
+		return 0, false
+	end
+	return a % b, true
+end
+
+// floor_div_s64 — signed 64-bit floor division (toward -infinity, Lua/Python //);
+// returns (0, false) if b == 0, or (INT64_MIN, false) if (a == INT64_MIN && b == -1)
+export function floor_div_s64(a: i64, b: i64): (i64, bool)
+	if b == 0 then
+		return 0, false
+	end
+	if b == -1 and (a as u64) == INT64_MIN_BITS then
+		return a, false
+	end
+	local q: i64 = a / b
+	local r: i64 = a % b
+	if r ~= 0 and (r ^ b) < 0 then
+		q -= 1
+	end
+	return q, true
+end
+
+// floor_mod_s64 — signed 64-bit floor modulo (sign of divisor, Lua/Python %);
+// returns (0, false) if b == 0, or (0, true) if (a == INT64_MIN && b == -1)
+export function floor_mod_s64(a: i64, b: i64): (i64, bool)
+	if b == 0 then
+		return 0, false
+	end
+	if b == -1 and (a as u64) == INT64_MIN_BITS then
+		return 0, true
+	end
+	local r: i64 = a % b
+	if r ~= 0 and (r ^ b) < 0 then
+		r += b
+	end
+	return r, true
+end
+
+// shl_mask64 — logical left shift 64-bit by (n & 63)
+export function shl_mask64(x: u64, n: u64): u64
+	ensures result == (x << (n & 63))
+	return x << (n & 63)
+end
+
+// shr_mask64 — logical right shift 64-bit by (n & 63)
+export function shr_mask64(x: u64, n: u64): u64
+	ensures result == (x >> (n & 63))
+	return x >> (n & 63)
+end
+
+// sar_mask64 — arithmetic right shift 64-bit by (n & 63)
+export function sar_mask64(x: i64, n: u64): i64
+	ensures result == (x >> ((n & 63) as i64))
+	return x >> ((n & 63) as i64)
+end
+
+// shl_mask32 — logical left shift 32-bit by (n & 31), zero-extended to 64-bit
+export function shl_mask32(x: u32, n: u32): u32
+	ensures result == (x << (n & 31))
+	return x << (n & 31)
+end
+
+// shr_mask32 — logical right shift 32-bit by (n & 31), zero-extended to 64-bit
+export function shr_mask32(x: u32, n: u32): u32
+	ensures result == (x >> (n & 31))
+	return x >> (n & 31)
+end
+
+// sar_mask32 — arithmetic right shift 32-bit by (n & 31), zero-extended to 64-bit
+export function sar_mask32(x: i32, n: u32): u32
+	ensures result == ((x >> ((n & 31) as i32)) as u32)
+	return (x >> ((n & 31) as i32)) as u32
+end
+
+// rotl64 — rotate left 64-bit by (n & 63)
+export function rotl64(x: u64, n: u64): u64
+	ensures result == ((x << (n & 63)) | (x >> ((64 - (n & 63)) & 63)))
+	local s: u64 = n & 63
+	if s == 0 then
+		return x
+	end
+	return (x << s) | (x >> (64 - s))
+end
+
+// rotr64 — rotate right 64-bit by (n & 63)
+export function rotr64(x: u64, n: u64): u64
+	ensures result == ((x >> (n & 63)) | (x << ((64 - (n & 63)) & 63)))
+	local s: u64 = n & 63
+	if s == 0 then
+		return x
+	end
+	return (x >> s) | (x << (64 - s))
+end
+
+// rotl32 — rotate left 32-bit by (n & 31), zero-extended to 64-bit
+export function rotl32(x: u32, n: u32): u32
+	ensures result == ((x << (n & 31)) | (x >> ((32 - (n & 31)) & 31)))
+	local s: u32 = n & 31
+	if s == 0 then
+		return x
+	end
+	return (x << s) | (x >> (32 - s))
+end
+
+// rotr32 — rotate right 32-bit by (n & 31), zero-extended to 64-bit
+export function rotr32(x: u32, n: u32): u32
+	ensures result == ((x >> (n & 31)) | (x << ((32 - (n & 31)) & 31)))
+	local s: u32 = n & 31
+	if s == 0 then
+		return x
+	end
+	return (x >> s) | (x << (32 - s))
+end
+
+// bswap32 — reverse byte order of 32-bit value, zero-extended to 64-bit
+export function bswap32(x: u32): u32
+	ensures result == (((x & 0xFF) << 24) | ((x & 0xFF00) << 8) | ((x >> 8) & 0xFF00) | ((x >> 24) & 0xFF))
+	local out: u32 = 0
+	asm portable (in(v = x @ abi.arg0), out(r = out @ abi.ret0)) [=[
+		r:32 := v:32
+		if_arch aarch64
+			rev @r:32, @r:32
+		elseif_arch x86_64
+			bswap @r:32
+		end
+	]=]
+	return out
+end
+
+// bswap64 — reverse byte order of 64-bit value
+export function bswap64(x: u64): u64
+	ensures result == (((x & 0xFF) << 56) | ((x & 0xFF00) << 40) | ((x & 0xFF0000) << 24) | ((x & 0xFF000000) << 8) | ((x >> 8) & 0xFF000000) | ((x >> 24) & 0xFF0000) | ((x >> 40) & 0xFF00) | ((x >> 56) & 0xFF))
+	local out: u64 = 0
+	asm portable (in(v = x @ abi.arg0), out(r = out @ abi.ret0)) [=[
+		r := v
+		if_arch aarch64
+			rev @r, @r
+		elseif_arch x86_64
+			bswap @r
+		end
+	]=]
+	return out
+end
+
+// popcnt64 — pure portable SWAR 64-bit population count (zero CPUID feature gates)
+export function popcnt64(x: u64): u64
+	local r: u64 = x
+	r = r - ((r >> 1) & 0x5555555555555555)
+	r = (r & 0x3333333333333333) + ((r >> 2) & 0x3333333333333333)
+	r = (r + (r >> 4)) & 0x0f0f0f0f0f0f0f0f
+	return (r * 0x0101010101010101) >> 56
+end
+
+// mul128_u64 — exact unsigned 64x64 -> 128-bit product returning (lo, hi)
+export function mul128_u64(a: u64, b: u64): (u64, u64)
+	local lo: u64 = 0
+	local hi: u64 = 0
+	asm portable (in(va = a @ abi.arg0, vb = b @ abi.arg1), out(rlo = lo @ abi.ret0, rhi = hi @ abi.ret1), clobber(abi.t0, flags)) [=[
+		if_arch aarch64
+			mul @t0, @va, @vb
+			umulh @rhi, @va, @vb
+			mov @rlo, @t0
+		elseif_arch x86_64
+			mov @rlo, @va
+			mul @vb
+		end
+	]=]
+	return lo, hi
+end
+
+// mul_i64_checked — exact signed 64x64 multiply; returns (a * b, true) if exact product fits in i64, else (0, false)
+export function mul_i64_checked(a: i64, b: i64): (i64, bool)
+	local lo: i64 = 0
+	local hi: i64 = 0
+	asm portable (in(va = a @ abi.arg0, vb = b @ abi.arg1), out(rlo = lo @ abi.ret0, rhi = hi @ abi.ret1), clobber(abi.t0, flags)) [=[
+		if_arch aarch64
+			mul @t0, @va, @vb
+			smulh @rhi, @va, @vb
+			mov @rlo, @t0
+		elseif_arch x86_64
+			mov @rlo, @va
+			imul @vb
+		end
+	]=]
+	if hi ~= (lo >> 63) then
+		return 0, false
+	end
+	return lo, true
+end
+
+// mul_i48_checked — exact signed 128-bit multiply checked to fit in signed 48-bit [-2^47, 2^47 - 1]
+export function mul_i48_checked(a: i64, b: i64): (i64, bool)
+	local lo, ok = mul_i64_checked(a, b)
+	if not ok then
+		return 0, false
+	end
+	if ((lo << 16) >> 16) ~= lo then
+		return 0, false
+	end
+	return lo, true
+end
+
+// Checked float <-> integer conversions: return (value, true) iff exact round-trip
+
+export function f32_to_i64_checked(v: f32): (i64, bool)
+	if v ~= v then
+		return 0, false
+	end
+	local lo_lim: f32 = -9223372036854775808.0 as f32
+	local hi_lim: f32 = 9223372036854775808.0 as f32
+	if v < lo_lim or v >= hi_lim then
+		return 0, false
+	end
+	local out: i64 = v as i64
+	if (out as f32) ~= v then
+		return 0, false
+	end
+	return out, true
+end
+
+export function f32_to_u64_checked(v: f32): (u64, bool)
+	if v ~= v then
+		return 0, false
+	end
+	local zero_f: f32 = 0.0 as f32
+	local hi_lim: f32 = 18446744073709551616.0 as f32
+	if v < zero_f or v >= hi_lim then
+		return 0, false
+	end
+	local out: u64 = v as u64
+	if (out as f32) ~= v then
+		return 0, false
+	end
+	return out, true
+end
+
+export function f64_to_i64_checked(v: f64): (i64, bool)
+	if v ~= v then
+		return 0, false
+	end
+	if v < -9223372036854775808.0 or v >= 9223372036854775808.0 then
+		return 0, false
+	end
+	local out: i64 = v as i64
+	if (out as f64) ~= v then
+		return 0, false
+	end
+	return out, true
+end
+
+export function f64_to_u64_checked(v: f64): (u64, bool)
+	if v ~= v then
+		return 0, false
+	end
+	if v < 0.0 or v >= 18446744073709551616.0 then
+		return 0, false
+	end
+	local out: u64 = v as u64
+	if (out as f64) ~= v then
+		return 0, false
+	end
+	return out, true
+end
+
+export function i64_to_f32_checked(v: i64): (f32, bool)
+	local out: f32 = v as f32
+	local hi_lim: f32 = 9223372036854775808.0 as f32
+	if out >= hi_lim then
+		return 0.0 as f32, false
+	end
+	if (out as i64) ~= v then
+		return 0.0 as f32, false
+	end
+	return out, true
+end
+
+export function u64_to_f32_checked(v: u64): (f32, bool)
+	local out: f32 = v as f32
+	local hi_lim: f32 = 18446744073709551616.0 as f32
+	if out >= hi_lim then
+		return 0.0 as f32, false
+	end
+	if (out as u64) ~= v then
+		return 0.0 as f32, false
+	end
+	return out, true
+end
+
+export function i64_to_f64_checked(v: i64): (f64, bool)
+	local out: f64 = v as f64
+	if out >= 9223372036854775808.0 then
+		return 0.0, false
+	end
+	if (out as i64) ~= v then
+		return 0.0, false
+	end
+	return out, true
+end
+
+export function u64_to_f64_checked(v: u64): (f64, bool)
+	local out: f64 = v as f64
+	if out >= 18446744073709551616.0 then
+		return 0.0, false
+	end
+	if (out as u64) ~= v then
+		return 0.0, false
+	end
+	return out, true
+end
+
+end

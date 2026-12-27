@@ -1,0 +1,387 @@
+// Column-major transforms and four-lane ray packets with reciprocal directions.
+module_version 1, 0, 0
+
+export struct RayF32
+	ox: f32
+	oy: f32
+	oz: f32
+	tmin: f32
+	inv_dx: f32
+	inv_dy: f32
+	inv_dz: f32
+	tmax: f32
+end
+
+export struct Aabb4F32
+	min_x: [4]f32
+	min_y: [4]f32
+	min_z: [4]f32
+	max_x: [4]f32
+	max_y: [4]f32
+	max_z: [4]f32
+end
+
+export struct Aabb8F32
+	min_x: [8]f32
+	min_y: [8]f32
+	min_z: [8]f32
+	max_x: [8]f32
+	max_y: [8]f32
+	max_z: [8]f32
+end
+
+export struct RayF64
+	ox: f64
+	oy: f64
+	oz: f64
+	tmin: f64
+	inv_dx: f64
+	inv_dy: f64
+	inv_dz: f64
+	tmax: f64
+end
+
+export struct Aabb4F64
+	min_x: [4]f64
+	min_y: [4]f64
+	min_z: [4]f64
+	max_x: [4]f64
+	max_y: [4]f64
+	max_z: [4]f64
+end
+
+export struct Tri4F32
+	v0x: [4]f32
+	v0y: [4]f32
+	v0z: [4]f32
+	e1x: [4]f32
+	e1y: [4]f32
+	e1z: [4]f32
+	e2x: [4]f32
+	e2y: [4]f32
+	e2z: [4]f32
+end
+
+export struct TriHit4F32
+	t: [4]f32
+	u: [4]f32
+	v: [4]f32
+end
+
+export struct Tri4F64
+	v0x: [4]f64
+	v0y: [4]f64
+	v0z: [4]f64
+	e1x: [4]f64
+	e1y: [4]f64
+	e1z: [4]f64
+	e2x: [4]f64
+	e2y: [4]f64
+	e2z: [4]f64
+end
+
+export struct TriHit4F64
+	t: [4]f64
+	u: [4]f64
+	v: [4]f64
+end
+
+asm [=[
+if_arch aarch64
+	region text, requires=asimd
+	end
+else
+	region text, requires=sse2
+	end
+end
+]=]
+
+region text
+
+export function mat4_transform_vec3_f32(dst: *f32, src: *const f32, mat4: *const f32, count: u64)
+	for i in 0 ..< count do
+		local x = src[i*3]
+		local y = src[i*3+1]
+		local z = src[i*3+2]
+		local m = mat4 as *const f32x4
+		local point = m[0]*f32x4(x) + m[1]*f32x4(y) + m[2]*f32x4(z) + m[3]
+		dst[i*3] = point.x
+		dst[i*3+1] = point.y
+		dst[i*3+2] = point.z
+	end
+end
+
+export function aabb_reduce_vec3_f32(out_minmax6: *f32, src: *const f32, count: u64)
+	local inf: f32 = 1.0 / 0.0
+	local bounds: [6]f32
+	for j in 0 ..< (3 as u64) do
+		bounds[j] = inf
+		bounds[j+3] = -inf
+	end
+	for i in 0 ..< count do
+		for j in 0 ..< (3 as u64) do
+			local value = src[i*3+j]
+			if value < bounds[j] then bounds[j] = value end
+			if value > bounds[j+3] then bounds[j+3] = value end
+		end
+	end
+	for j in 0 ..< 6 do out_minmax6[j] = bounds[j] end
+end
+
+export function ray_aabb4_f32(ray: *const RayF32, boxes_soa: *const Aabb4F32, out_tmin4: *f32): u32
+	local mask: u32 = 0
+	local origin = &ray.ox
+	local inverse = &ray.inv_dx
+	local lower = &boxes_soa.min_x[0]
+	local upper = &boxes_soa.max_x[0]
+	for i in 0 ..< 4 do
+		local near = ray.tmin
+		local far = ray.tmax
+		for axis in 0 ..< 3 do
+			local a = (lower[axis*4+i] - origin[axis]) * inverse[axis]
+			local b = (upper[axis*4+i] - origin[axis]) * inverse[axis]
+			// A parallel ray on a face gives 0*infinity. Keep the previous bound.
+			if a > near and b > near then
+				if a < b then near = a else near = b end
+			end
+			if a < far and b < far then
+				if a > b then far = a else far = b end
+			end
+		end
+		out_tmin4[i] = near
+		if near <= far then mask |= (1 as u32) << (i as u32) end
+	end
+	return mask
+end
+
+export function ray_tri4_f32(ray: *const RayF32, tris_soa: *const Tri4F32, out_hit: *TriHit4F32): u32
+	local mask: u32 = 0
+	local dx: f32 = 1.0 / ray.inv_dx
+	local dy: f32 = 1.0 / ray.inv_dy
+	local dz: f32 = 1.0 / ray.inv_dz
+	local tri = tris_soa
+	for i in 0 ..< 4 do
+		local px = dy*tri.e2z[i] - dz*tri.e2y[i]
+		local py = dz*tri.e2x[i] - dx*tri.e2z[i]
+		local pz = dx*tri.e2y[i] - dy*tri.e2x[i]
+		local det = tri.e1x[i]*px + tri.e1y[i]*py + tri.e1z[i]*pz
+		local scale: f32 = 1.0 / det
+		local x = ray.ox - tri.v0x[i]
+		local y = ray.oy - tri.v0y[i]
+		local z = ray.oz - tri.v0z[i]
+		local qx = y*tri.e1z[i] - z*tri.e1y[i]
+		local qy = z*tri.e1x[i] - x*tri.e1z[i]
+		local qz = x*tri.e1y[i] - y*tri.e1x[i]
+		local u = (x*px + y*py + z*pz)*scale
+		local v = (dx*qx + dy*qy + dz*qz)*scale
+		local t = (tri.e2x[i]*qx + tri.e2y[i]*qy + tri.e2z[i]*qz)*scale
+		out_hit.t[i] = t
+		out_hit.u[i] = u
+		out_hit.v[i] = v
+		if (det >= 1.0e-8 or det <= -1.0e-8) and u >= 0.0 and v >= 0.0 and u+v <= 1.0 and t >= ray.tmin and t <= ray.tmax then
+			mask |= (1 as u32) << (i as u32)
+		end
+	end
+	return mask
+end
+
+export function mat4_transform_vec3_f64(dst: *f64, src: *const f64, mat4: *const f64, count: u64)
+	for i in 0 ..< count do
+		local x = src[i*3]
+		local y = src[i*3+1]
+		local z = src[i*3+2]
+		for j in 0 ..< (3 as u64) do
+			dst[i*3+j] = mat4[j]*x + mat4[j+4]*y + mat4[j+8]*z + mat4[j+12]
+		end
+	end
+end
+
+export function aabb_reduce_vec3_f64(out_minmax6: *f64, src: *const f64, count: u64)
+	local inf: f64 = 1.0 / 0.0
+	local bounds: [6]f64
+	for j in 0 ..< (3 as u64) do
+		bounds[j] = inf
+		bounds[j+3] = -inf
+	end
+	for i in 0 ..< count do
+		for j in 0 ..< (3 as u64) do
+			local value = src[i*3+j]
+			if value < bounds[j] then bounds[j] = value end
+			if value > bounds[j+3] then bounds[j+3] = value end
+		end
+	end
+	for j in 0 ..< 6 do out_minmax6[j] = bounds[j] end
+end
+
+export function ray_aabb4_f64(ray: *const RayF64, boxes_soa: *const Aabb4F64, out_tmin4: *f64): u32
+	local mask: u32 = 0
+	local origin = &ray.ox
+	local inverse = &ray.inv_dx
+	local lower = &boxes_soa.min_x[0]
+	local upper = &boxes_soa.max_x[0]
+	for i in 0 ..< 4 do
+		local near = ray.tmin
+		local far = ray.tmax
+		for axis in 0 ..< 3 do
+			local a = (lower[axis*4+i] - origin[axis]) * inverse[axis]
+			local b = (upper[axis*4+i] - origin[axis]) * inverse[axis]
+			// A parallel ray on a face gives 0*infinity. Keep the previous bound.
+			if a > near and b > near then
+				if a < b then near = a else near = b end
+			end
+			if a < far and b < far then
+				if a > b then far = a else far = b end
+			end
+		end
+		out_tmin4[i] = near
+		if near <= far then mask |= (1 as u32) << (i as u32) end
+	end
+	return mask
+end
+
+export function ray_tri4_f64(ray: *const RayF64, tris_soa: *const Tri4F64, out_hit: *TriHit4F64): u32
+	local mask: u32 = 0
+	local dx: f64 = 1.0 / ray.inv_dx
+	local dy: f64 = 1.0 / ray.inv_dy
+	local dz: f64 = 1.0 / ray.inv_dz
+	local tri = tris_soa
+	for i in 0 ..< 4 do
+		local px = dy*tri.e2z[i] - dz*tri.e2y[i]
+		local py = dz*tri.e2x[i] - dx*tri.e2z[i]
+		local pz = dx*tri.e2y[i] - dy*tri.e2x[i]
+		local det = tri.e1x[i]*px + tri.e1y[i]*py + tri.e1z[i]*pz
+		local scale: f64 = 1.0 / det
+		local x = ray.ox - tri.v0x[i]
+		local y = ray.oy - tri.v0y[i]
+		local z = ray.oz - tri.v0z[i]
+		local qx = y*tri.e1z[i] - z*tri.e1y[i]
+		local qy = z*tri.e1x[i] - x*tri.e1z[i]
+		local qz = x*tri.e1y[i] - y*tri.e1x[i]
+		local u = (x*px + y*py + z*pz)*scale
+		local v = (dx*qx + dy*qy + dz*qz)*scale
+		local t = (tri.e2x[i]*qx + tri.e2y[i]*qy + tri.e2z[i]*qz)*scale
+		out_hit.t[i] = t
+		out_hit.u[i] = u
+		out_hit.v[i] = v
+		if (det >= 1.0e-12 or det <= -1.0e-12) and u >= 0.0 and v >= 0.0 and u+v <= 1.0 and t >= ray.tmin and t <= ray.tmax then
+			mask |= (1 as u32) << (i as u32)
+		end
+	end
+	return mask
+end
+
+end
+
+// Hydro has no eight-lane FP vector or ordered compare-to-mask intrinsic.
+asm [=[
+if_arch x86_64
+	if_abi win64_x64
+		contract _ray_aabb8_f32_avx2_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  ymm0..ymm7, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract ray_aabb8_f32_avx2
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, r8, ymm0..ymm5, flags
+			stack_max 64
+			stack_net 0
+		end
+	else
+		contract ray_aabb8_f32_avx2
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  ymm0..ymm7, flags
+			stack_max 0
+			stack_net 0
+		end
+	end
+	region text_avx2, requires=avx2
+	if_abi win64_x64
+		ray_aabb8_f32_avx2:
+			push rdi
+			push rsi
+			sub rsp, 40
+			vmovdqu oword [rsp + 0], xmm6
+			vmovdqu oword [rsp + 16], xmm7
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _ray_aabb8_f32_avx2_sysv
+			vmovdqu xmm6, oword [rsp + 0]
+			vmovdqu xmm7, oword [rsp + 16]
+			add rsp, 40
+			pop rsi
+			pop rdi
+			ret
+	end
+
+	// ray_aabb8_f32_avx2(ray=rdi, boxes_soa=rsi, out_tmin8=rdx) -> eax (8-bit hit mask)
+	if_abi win64_x64
+		_ray_aabb8_f32_avx2_sysv:
+		else
+		ray_aabb8_f32_avx2:
+	end
+	// Init t_near = tmin, t_far = tmax
+		vbroadcastss ymm6, dword [rdi + RayF32.tmin]
+		vbroadcastss ymm7, dword [rdi + RayF32.tmax]
+
+	// X slab
+		vbroadcastss ymm0, dword [rdi + RayF32.ox]
+		vbroadcastss ymm1, dword [rdi + RayF32.inv_dx]
+		vmovups ymm2, yword [rsi + Aabb8F32.min_x]
+		vmovups ymm3, yword [rsi + Aabb8F32.max_x]
+		vsubps ymm2, ymm2, ymm0
+		vsubps ymm3, ymm3, ymm0
+		vmulps ymm2, ymm2, ymm1
+		vmulps ymm3, ymm3, ymm1
+		vmaxps ymm4, ymm2, ymm6
+		vmaxps ymm5, ymm3, ymm6
+		vminps ymm6, ymm4, ymm5
+		vminps ymm2, ymm2, ymm7
+		vminps ymm3, ymm3, ymm7
+		vmaxps ymm7, ymm2, ymm3
+
+	// Y slab
+		vbroadcastss ymm0, dword [rdi + RayF32.oy]
+		vbroadcastss ymm1, dword [rdi + RayF32.inv_dy]
+		vmovups ymm2, yword [rsi + Aabb8F32.min_y]
+		vmovups ymm3, yword [rsi + Aabb8F32.max_y]
+		vsubps ymm2, ymm2, ymm0
+		vsubps ymm3, ymm3, ymm0
+		vmulps ymm2, ymm2, ymm1
+		vmulps ymm3, ymm3, ymm1
+		vmaxps ymm4, ymm2, ymm6
+		vmaxps ymm5, ymm3, ymm6
+		vminps ymm6, ymm4, ymm5
+		vminps ymm2, ymm2, ymm7
+		vminps ymm3, ymm3, ymm7
+		vmaxps ymm7, ymm2, ymm3
+
+	// Z slab
+		vbroadcastss ymm0, dword [rdi + RayF32.oz]
+		vbroadcastss ymm1, dword [rdi + RayF32.inv_dz]
+		vmovups ymm2, yword [rsi + Aabb8F32.min_z]
+		vmovups ymm3, yword [rsi + Aabb8F32.max_z]
+		vsubps ymm2, ymm2, ymm0
+		vsubps ymm3, ymm3, ymm0
+		vmulps ymm2, ymm2, ymm1
+		vmulps ymm3, ymm3, ymm1
+		vmaxps ymm4, ymm2, ymm6
+		vmaxps ymm5, ymm3, ymm6
+		vminps ymm6, ymm4, ymm5
+		vminps ymm2, ymm2, ymm7
+		vminps ymm3, ymm3, ymm7
+		vmaxps ymm7, ymm2, ymm3
+
+		vmovups yword [rdx + 0], ymm6
+		vcmpps ymm6, ymm6, ymm7, 2      // t_near <= t_far (ordered)
+		vmovmskps eax, ymm6
+		vzeroupper
+		ret
+	end
+end
+]=]

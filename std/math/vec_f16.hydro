@@ -1,0 +1,88 @@
+// std/math/vec_f16.hydro — Layer 1: Freestanding IEEE-754 binary16 (f16) <-> binary32 (f32) conversion
+// Specification: docs/simd-spec.md
+// Dependencies: none (genuinely freestanding; reentrant)
+// Regions: text
+
+module_version 1, 0, 0
+
+region text, align=16
+
+// to_f32(dst: *f32, src: *const u16, count: usize)
+// Exact IEEE-754 binary16 -> binary32 conversion
+export function to_f32(dst: *f32, src: *const u16, count: usize)
+	local dst_u32: *u32 = dst as *u32
+	local i: usize = 0
+	while i < count do
+		local h: u32 = src[i] as u32
+		local sign: u32 = (h & 0x8000) << 16
+		local exp: u32 = (h >> 10) & 31
+		local mant: u32 = h & 0x3FF
+
+		if exp == 0 then
+			if mant ~= 0 then
+				exp = 113
+				while (mant & 0x400) == 0 do
+					mant <<= 1
+					exp -= 1
+				end
+				mant &= 0x3FF
+				sign |= (exp << 23) | (mant << 13)
+			end
+		elseif exp == 31 then
+			if mant == 0 then
+				sign |= 0x7F800000
+			else
+				sign |= 0x7FC00000 | (mant << 13)
+			end
+		else
+			sign |= ((exp + 112) << 23) | (mant << 13)
+		end
+
+		dst_u32[i] = sign
+		i += 1
+	end
+end
+
+// from_f32(dst: *u16, src: *const f32, count: usize)
+// Exact IEEE-754 binary32 -> binary16 conversion (round-to-nearest-even)
+export function from_f32(dst: *u16, src: *const f32, count: usize)
+	local src_u32: *const u32 = src as *const u32
+	local i: usize = 0
+	while i < count do
+		local f_bits: u32 = src_u32[i]
+		local sign: u32 = (f_bits >> 16) & 0x8000
+		local abs_f: u32 = f_bits & 0x7FFFFFFF
+		local exp: u32 = abs_f >> 23
+		local mant: u32 = abs_f & 0x7FFFFF
+
+		if exp == 255 then
+			if mant == 0 then
+				sign |= 0x7C00
+			else
+				sign |= 0x7E00 | (mant >> 13)
+			end
+		elseif exp > 142 then
+			sign |= 0x7C00
+		elseif exp >= 113 then
+			local lsb: u32 = (mant >> 13) & 1
+			local rounded: u32 = (mant + 0x0FFF + lsb) >> 13
+			sign |= ((exp - 112) << 10) + rounded
+		elseif exp >= 102 then
+			mant |= 0x00800000
+			local shift: u32 = 113 - exp
+			while shift ~= 0 do
+				local sticky: u32 = mant & 1
+				mant = (mant >> 1) | sticky
+				shift -= 1
+			end
+			local lsb: u32 = (mant >> 13) & 1
+			local rounded: u32 = (mant + 0x0FFF + lsb) >> 13
+			sign |= rounded
+		end
+
+		dst[i] = sign as u16
+		i += 1
+	end
+end
+
+end

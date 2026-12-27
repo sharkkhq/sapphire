@@ -1,0 +1,542 @@
+// std/math/fixed.hydro — Layer 1: Freestanding Fixed-Point, Retina Scaling & Integer Trig Math
+// Dependencies: none (100% freestanding, zero OS, zero heap, zero FP/SIMD, 0 bytes emitted on import)
+// Portable 6-ABI (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`), 100% PIC.
+// Regions: rodata (LUTs), text (routines)
+
+module_version 1, 0, 0
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+export const SCALE_ONE: u64 = 65536
+export const FIXED_ONE: u64 = 65536
+export const FIXED_HALF: u64 = 32768
+
+export const FIXED_MAX: i64 = 0x00007FFFFFFFFFFF
+export const FIXED_MIN: i64 = -0x0000800000000000
+
+export const DEG_90_Q16: i64 = 5898240
+export const DEG_180_Q16: i64 = 11796480
+export const DEG_270_Q16: i64 = 17694720
+export const DEG_360_Q16: i64 = 23592960
+
+const FIXED_MIN_MAG: u64 = 0x0000800000000000
+
+// ============================================================================
+// Read-Only Lookup Tables (region rodata)
+// ============================================================================
+
+region rodata, align=8
+asm [=[
+// Quarter-wave sine table: round(sin(deg) * 65536) for deg = 0..90 (91 entries)
+sin_quarter_q16:
+	dword 0, 1144, 2287, 3430, 4572, 5712, 6850, 7987
+	dword 9121, 10252, 11380, 12505, 13626, 14742, 15855, 16962
+	dword 18064, 19161, 20252, 21336, 22415, 23486, 24550, 25607
+	dword 26656, 27697, 28729, 29753, 30767, 31772, 32768, 33754
+	dword 34729, 35693, 36647, 37590, 38521, 39441, 40348, 41243
+	dword 42126, 42995, 43852, 44695, 45525, 46341, 47143, 47930
+	dword 48703, 49461, 50203, 50931, 51643, 52339, 53020, 53684
+	dword 54332, 54963, 55578, 56175, 56756, 57319, 57865, 58393
+	dword 58903, 59396, 59870, 60326, 60764, 61183, 61584, 61966
+	dword 62328, 62672, 62997, 63303, 63589, 63856, 64104, 64332
+	dword 64540, 64729, 64898, 65048, 65177, 65287, 65376, 65446
+	dword 65496, 65526, 65536
+	assert $ - sin_quarter_q16 == 91 * 4
+
+// CORDIC arctangent table in Q20 degrees: round(atan(2^-i) * (180/pi) * 2^20) for i = 0..23
+cordic_atan_q20:
+	dword 47185920, 27855475, 14718068, 7471121, 3750058, 1876857
+	dword 938658, 469357, 234682, 117342, 58671, 29335
+	dword 14668, 7334, 3667, 1833, 917, 458
+	dword 229, 115, 57, 29, 14, 7
+	assert $ - cordic_atan_q20 == 24 * 4
+]=]
+end
+
+// ============================================================================
+// Executable Code (region text)
+// ============================================================================
+
+region text, align=16
+
+// divide_unsigned_32(num: u32, den: u32) -> quot: u32 (0 if den == 0)
+export function divide_unsigned_32(num: u32, den: u32): u32
+	if den == 0 then
+		return 0
+	end
+	return num / den
+end
+
+// divide_signed_32(num: i32, den: i32) -> quot: i32 (0 if den == 0; INT32_MIN/-1 -> INT32_MIN)
+export function divide_signed_32(num: i32, den: i32): i32
+	if den == 0 then
+		return 0
+	end
+	local n64: i64 = num as i64
+	local d64: i64 = den as i64
+	if d64 == -1 and n64 == -2147483648 then
+		return num
+	end
+	return (n64 / d64) as i32
+end
+
+// divide_unsigned_64(num: u64, den: u64) -> quot: u64 (0 if den == 0)
+export function divide_unsigned_64(num: u64, den: u64): u64
+	if den == 0 then
+		return 0
+	end
+	return num / den
+end
+
+// divide_signed_64(num: i64, den: i64) -> quot: i64 (0 if den == 0; INT64_MIN/-1 -> INT64_MIN)
+export function divide_signed_64(num: i64, den: i64): i64
+	if den == 0 then
+		return 0
+	end
+	if den == -1 and (num as u64) == 0x8000000000000000 then
+		return num
+	end
+	return num / den
+end
+
+// isqrt_32(n: u32) -> root: u32 (exact floor(sqrt(n)))
+export function isqrt_32(n: u32): u32
+	local rem: u64 = n as u64
+	local bit: u64 = 0x40000000
+	while bit > rem do
+		bit >>= 2
+	end
+	local acc: u64 = 0
+	while bit ~= 0 do
+		local tmp: u64 = acc + bit
+		if rem >= tmp then
+			rem -= tmp
+			acc = (acc >> 1) + bit
+		else
+			acc >>= 1
+		end
+		bit >>= 2
+	end
+	return acc as u32
+end
+
+// isqrt_64(n: u64) -> root: u64 (exact floor(sqrt(n)))
+export function isqrt_64(n: u64): u64
+	local rem: u64 = n
+	local bit: u64 = 0x4000000000000000
+	while bit > rem do
+		bit >>= 2
+	end
+	local acc: u64 = 0
+	while bit ~= 0 do
+		local tmp: u64 = acc + bit
+		if rem >= tmp then
+			rem -= tmp
+			acc = (acc >> 1) + bit
+		else
+			acc >>= 1
+		end
+		bit >>= 2
+	end
+	return acc
+end
+
+// scale_q16(value: i32, scale_q16: u32) -> px: i32 (rounded half-up, symmetric for negatives)
+export function scale_q16(value: i32, sc_q16: u32): i32
+	local v: i64 = value as i64
+	local sc: u64 = sc_q16 as u64
+	local is_neg: bool = false
+	if v < 0 then
+		is_neg = true
+		v = -v
+	end
+	local mag: u64 = ((v as u64) * sc + FIXED_HALF) >> 16
+	local res: i64 = mag as i64
+	if is_neg then
+		res = -res
+	end
+	return res as i32
+end
+
+// scale_q16_min1(value: i32, scale_q16: u32) -> px: i32 (clamped >= 1)
+export function scale_q16_min1(value: i32, sc_q16: u32): i32
+	local v: i64 = value as i64
+	if v <= 0 then
+		return 1
+	end
+	local mag: u64 = ((v as u64) * (sc_q16 as u64) + FIXED_HALF) >> 16
+	if mag < 1 then
+		return 1
+	end
+	return mag as i32
+end
+
+// text_scale_q16(scale_q16: u32, text_scale: u32) -> eff_scale_q16: u32
+// Presets: 0 = 100%, 1 = 115%, >=2 = 130% (rounded half-up).
+export function text_scale_q16(sc_q16: u32, text_scale: u32): u32
+	local sc: u64 = sc_q16 as u64
+	if sc == 0 then
+		sc = SCALE_ONE
+	end
+	if text_scale == 0 then
+		return sc as u32
+	end
+	local mult: u64 = 130
+	if text_scale == 1 then
+		mult = 115
+	end
+	return ((sc * mult + 50) / 100) as u32
+end
+
+// pt_to_ppem_q6(pt: u32, eff_scale_q16: u32) -> ppem_q6: u32
+export function pt_to_ppem_q6(pt: u32, eff_scale_q16: u32): u32
+	local sc: u64 = eff_scale_q16 as u64
+	if sc == 0 then
+		sc = SCALE_ONE
+	end
+	return (((pt as u64) * sc + 512) >> 10) as u32
+end
+
+// px_to_pt_q8(px: i32, scale_q16: u32) -> pt_q8: i32
+export function px_to_pt_q8(px: i32, sc_q16: u32): i32
+	local sc: u64 = sc_q16 as u64
+	if sc == 0 then
+		return 0
+	end
+	local v: i64 = px as i64
+	local is_neg: bool = false
+	if v < 0 then
+		is_neg = true
+		v = -v
+	end
+	local num: u64 = ((v as u64) << 24) + (sc >> 1)
+	local res: i64 = (num / sc) as i64
+	if is_neg then
+		res = -res
+	end
+	return res as i32
+end
+
+// px_to_pt(px: i32, scale_q16: u32) -> pt: i32
+export function px_to_pt(px: i32, sc_q16: u32): i32
+	local sc: u64 = sc_q16 as u64
+	if sc == 0 then
+		return 0
+	end
+	local v: i64 = px as i64
+	local is_neg: bool = false
+	if v < 0 then
+		is_neg = true
+		v = -v
+	end
+	local num: u64 = ((v as u64) << 16) + (sc >> 1)
+	local res: i64 = (num / sc) as i64
+	if is_neg then
+		res = -res
+	end
+	return res as i32
+end
+
+// fixed_mul_q16(a: i64, b: i64) -> (result: i64, overflow: u64)
+// Exact 128-bit signed (a * b + round) >> 16; overflow=1 if outside [-2^47, 2^47 - 1].
+export function fixed_mul_q16(a: i64, b: i64): (i64, u64)
+	if a == 0 or b == 0 then
+		return 0, 0
+	end
+	local sign: u64 = 0
+	local ua: u64 = a as u64
+	local ub: u64 = b as u64
+	if a < 0 then
+		sign ^= 1
+		ua = 0 - ua
+	end
+	if b < 0 then
+		sign ^= 1
+		ub = 0 - ub
+	end
+	local lo: u64 = 0
+	local hi: u64 = 0
+	asm portable (in(va = ua @ abi.arg0, vb = ub @ abi.arg1), out(rlo = lo @ abi.ret0, rhi = hi @ abi.ret1), clobber(abi.t0, flags)) [=[
+		if_arch aarch64
+			mul @t0, @va, @vb
+			umulh @rhi, @va, @vb
+			mov @rlo, @t0
+		elseif_arch x86_64
+			mov @rlo, @va
+			mul @vb
+		end
+	]=]
+	lo += FIXED_HALF
+	if lo < FIXED_HALF then
+		hi += 1
+	end
+	if hi ~= 0 then
+		return 0, 1
+	end
+	lo >>= 16
+	if sign == 0 then
+		if lo > (FIXED_MAX as u64) then
+			return 0, 1
+		end
+		return lo as i64, 0
+	end
+	if lo > FIXED_MIN_MAG then
+		return 0, 1
+	end
+	return (0 - lo) as i64, 0
+end
+
+// fixed_div_q16(a: i64, b: i64) -> (result: i64, overflow: u64)
+// Exact 128-bit signed ((a << 16) + round) / b; overflow=1 on b==0 or outside [-2^47, 2^47 - 1].
+export function fixed_div_q16(a: i64, b: i64): (i64, u64)
+	if b == 0 then
+		return 0, 1
+	end
+	if a == 0 then
+		return 0, 0
+	end
+	local sign: u64 = 0
+	local ua: u64 = a as u64
+	local ub: u64 = b as u64
+	if a < 0 then
+		sign ^= 1
+		ua = 0 - ua
+	end
+	if b < 0 then
+		sign ^= 1
+		ub = 0 - ub
+	end
+
+	local n_hi: u64 = ua >> 48
+	local n_lo: u64 = ua << 16
+	local half_b: u64 = ub >> 1
+	n_lo += half_b
+	if n_lo < half_b then
+		n_hi += 1
+	end
+
+	if n_hi >= ub then
+		return 0, 1
+	end
+
+	local quot: u64 = 0
+	if n_hi == 0 then
+		quot = n_lo / ub
+	else
+		local bits: u64 = 64
+		while bits ~= 0 do
+			local top: u64 = n_hi >> 63
+			n_hi = (n_hi << 1) | (n_lo >> 63)
+			n_lo <<= 1
+			quot <<= 1
+			if top ~= 0 or n_hi >= ub then
+				n_hi -= ub
+				quot |= 1
+			end
+			bits -= 1
+		end
+	end
+
+	if sign == 0 then
+		if quot > (FIXED_MAX as u64) then
+			return 0, 1
+		end
+		return quot as i64, 0
+	end
+	if quot > FIXED_MIN_MAG then
+		return 0, 1
+	end
+	return (0 - quot) as i64, 0
+end
+
+// sine_degrees_q16(deg_q16: i64) -> sin_q16: i64 (error <= 2/65536 across full i64 range)
+export function sine_degrees_q16(deg_q16: i64): i64
+	local deg: i64 = deg_q16 % DEG_360_Q16
+	if deg < 0 then
+		deg += DEG_360_Q16
+	end
+
+	local is_neg: bool = false
+	if deg >= DEG_180_Q16 then
+		deg -= DEG_180_Q16
+		is_neg = true
+	end
+	if deg > DEG_90_Q16 then
+		deg = DEG_180_Q16 - deg
+	end
+
+	local udeg: u64 = deg as u64
+	local idx: u64 = udeg >> 16
+	local res: u64 = FIXED_ONE
+	if idx < 90 then
+		local frac: u64 = udeg & 0xFFFF
+		local lut_addr: u64 = 0
+		asm portable (out(r = lut_addr @ abi.ret0), clobber(flags)) [=[
+			addr @r, sin_quarter_q16
+		]=]
+		local lut: *const u32 = lut_addr as *const u32
+		local y0: u64 = lut[idx] as u64
+		local y1: u64 = lut[idx + 1] as u64
+		local y_lin: u64 = y0 + (((y1 - y0) * frac + FIXED_HALF) >> 16)
+		res = y_lin
+		if frac ~= 0 then
+			local curv: u64 = (((FIXED_ONE - frac) * frac) >> 16) * y_lin * 10
+			res += (curv + 0x80000000) >> 32
+			if res > FIXED_ONE then
+				res = FIXED_ONE
+			end
+		end
+	end
+
+	local out: i64 = res as i64
+	if is_neg then
+		out = -out
+	end
+	return out
+end
+
+// cosine_degrees_q16(deg_q16: i64) -> cos_q16: i64
+export function cosine_degrees_q16(deg_q16: i64): i64
+	return sine_degrees_q16(deg_q16 + DEG_90_Q16)
+end
+
+// atan2_degrees_q16(dy: i64, dx: i64) -> deg_q16: i64 in [0, 360*65536) (clockwise, y-down)
+export function atan2_degrees_q16(dy_in: i64, dx_in: i64): i64
+	if dy_in == 0 then
+		if dx_in < 0 then
+			return DEG_180_Q16
+		end
+		return 0
+	end
+	if dx_in == 0 then
+		if dy_in > 0 then
+			return DEG_90_Q16
+		end
+		return DEG_270_Q16
+	end
+
+	local sign_x: bool = false
+	local ux: u64 = dx_in as u64
+	if dx_in < 0 then
+		sign_x = true
+		ux = 0 - ux
+	end
+
+	local sign_y: bool = false
+	local uy: u64 = dy_in as u64
+	if dy_in < 0 then
+		sign_y = true
+		uy = 0 - uy
+	end
+
+	local swapped: bool = false
+	local x: i64 = ux as i64
+	local y: i64 = uy as i64
+	if uy > ux then
+		swapped = true
+		x = uy as i64
+		y = ux as i64
+	end
+
+	local ang: i64 = 2949120
+	if y ~= x then
+		local nx: u64 = x as u64
+		local ny: u64 = y as u64
+		while nx >= 0x40000000 do
+			nx >>= 1
+			ny >>= 1
+		end
+		while nx < 0x20000000 do
+			nx <<= 1
+			ny <<= 1
+		end
+		x = nx as i64
+		y = ny as i64
+
+		local tbl_addr: u64 = 0
+		asm portable (out(r = tbl_addr @ abi.ret0), clobber(flags)) [=[
+			addr @r, cordic_atan_q20
+		]=]
+		local tbl: *const u32 = tbl_addr as *const u32
+		local z: i64 = 0
+		local shift: i64 = 0
+		while shift < 24 do
+			local dy_s: i64 = y >> shift
+			local dx_s: i64 = x >> shift
+			local step: i64 = tbl[shift as usize] as i64
+			if y >= 0 then
+				x += dy_s
+				y -= dx_s
+				z += step
+			else
+				x -= dy_s
+				y += dx_s
+				z -= step
+			end
+			shift += 1
+		end
+		if z < 0 then
+			z = 0
+		end
+		ang = (z + 8) >> 4
+	end
+
+	if swapped then
+		ang = DEG_90_Q16 - ang
+	end
+
+	if not sign_x then
+		if sign_y and ang ~= 0 then
+			ang = DEG_360_Q16 - ang
+		end
+	else
+		if not sign_y then
+			ang = DEG_180_Q16 - ang
+		else
+			ang += DEG_180_Q16
+		end
+	end
+
+	if ang >= DEG_360_Q16 then
+		ang -= DEG_360_Q16
+	end
+	return ang
+end
+
+// read_le16_u(ptr: *const u8, off: u64) -> u32 (alignment-safe little-endian)
+export function read_le16_u(p: *const u8, off: u64): u32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	return b0 | (b1 << 8)
+end
+
+// read_le16_s(ptr: *const u8, off: u64) -> i32 (sign-extended)
+export function read_le16_s(p: *const u8, off: u64): i32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	local u: u32 = b0 | (b1 << 8)
+	return (u as i16) as i32
+end
+
+// read_le32_u(ptr: *const u8, off: u64) -> u32 (alignment-safe little-endian)
+export function read_le32_u(p: *const u8, off: u64): u32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	local b2: u32 = p[off + 2] as u32
+	local b3: u32 = p[off + 3] as u32
+	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+// shift_left_var_64(val: u64, shift: u64) -> u64 (val << (shift & 63))
+export function shift_left_var_64(val: u64, shift: u64): u64
+	return val << (shift & 63)
+end
+
+// shift_arith_right_var_64(val: i64, shift: u64) -> i64 (val >>> (shift & 63))
+export function shift_arith_right_var_64(val: i64, shift: u64): i64
+	return val >> ((shift & 63) as i64)
+end
+
+end

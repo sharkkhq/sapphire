@@ -1,0 +1,346 @@
+// Column-major double precision math. Keep all arithmetic in the portable GP bit ABI.
+module_version 1, 0, 0
+
+import "std/math/f64_bits.asm" as fb
+
+export struct Vec3
+	x: f64
+	y: f64
+	z: f64
+end
+
+export struct Quat
+	x: f64
+	y: f64
+	z: f64
+	w: f64
+end
+
+export struct Mat3
+	m: [9]f64
+end
+
+export struct Mat4
+	m: [16]f64
+end
+
+export struct DualQuat
+	real: Quat
+	dual: Quat
+end
+
+const ONE: u64 = 0x3ff0000000000000
+const TWO: u64 = 0x4000000000000000
+const HALF: u64 = 0x3fe0000000000000
+const SLERP_THRESHOLD: u64 = 0x3feffbe76c8b4396
+const INVERSE_EPSILON: u64 = 0x3d719799812dea11
+
+region text, align=16
+
+// Preserve the two addressable binary64 constants in the assembly API.
+asm [=[
+const_slerp_thresh:
+	qword 0x3feffbe76c8b4396
+const_inv_eps:
+	qword 0x3d719799812dea11
+]=]
+
+export function vec3_add(out: *Vec3, a: *Vec3, b: *Vec3)
+	local dst = out as *u64
+	local x = a as *u64
+	local y = b as *u64
+	for i in 0 ..< 3 do dst[i] = fb.add(x[i], y[i]) end
+end
+
+export function vec3_sub(out: *Vec3, a: *Vec3, b: *Vec3)
+	local dst = out as *u64
+	local x = a as *u64
+	local y = b as *u64
+	for i in 0 ..< 3 do dst[i] = fb.sub(x[i], y[i]) end
+end
+
+export function vec3_scale(out: *Vec3, a: *Vec3, s_bits: u64)
+	local dst = out as *u64
+	local x = a as *u64
+	for i in 0 ..< 3 do dst[i] = fb.mul(x[i], s_bits) end
+end
+
+export function vec3_lerp(out: *Vec3, a: *Vec3, b: *Vec3, t_bits: u64)
+	local dst = out as *u64
+	local x = a as *u64
+	local y = b as *u64
+	for i in 0 ..< 3 do dst[i] = fb.lerp(x[i], y[i], t_bits) end
+end
+
+export function vec3_dot(a: *Vec3, b: *Vec3): u64
+	local x = a as *u64
+	local y = b as *u64
+	return fb.add(fb.add(fb.mul(x[0], y[0]), fb.mul(x[1], y[1])), fb.mul(x[2], y[2]))
+end
+
+export function vec3_cross(out: *Vec3, a: *Vec3, b: *Vec3)
+	local x = a as *u64
+	local y = b as *u64
+	local dst = out as *u64
+	local rx = fb.sub(fb.mul(x[1], y[2]), fb.mul(x[2], y[1]))
+	local ry = fb.sub(fb.mul(x[2], y[0]), fb.mul(x[0], y[2]))
+	dst[2] = fb.sub(fb.mul(x[0], y[1]), fb.mul(x[1], y[0]))
+	dst[0] = rx
+	dst[1] = ry
+end
+
+export function vec3_len(a: *Vec3): u64
+	return fb.sqrt(vec3_dot(a, a))
+end
+
+export function vec3_normalize(out: *Vec3, a: *Vec3)
+	local length = vec3_len(a)
+	if fb.cmp_gt(length, 0) then
+		vec3_scale(out, a, fb.div(ONE, length))
+	else
+		local dst = out as *u64
+		for i in 0 ..< 3 do dst[i] = 0 end
+	end
+end
+
+export function quat_identity(out: *Quat)
+	local dst = out as *u64
+	for i in 0 ..< 3 do dst[i] = 0 end
+	dst[3] = ONE
+end
+
+export function quat_mul(out: *Quat, a: *Quat, b: *Quat)
+	local x = a as *u64
+	local y = b as *u64
+	local dst = out as *u64
+	local cross: Vec3
+	vec3_cross(&cross, a as *Vec3, b as *Vec3)
+	local xyz = &cross as *u64
+	local w = fb.sub(fb.mul(x[3], y[3]), vec3_dot(a as *Vec3, b as *Vec3))
+	for i in 0 ..< 3 do
+		dst[i] = fb.add(fb.add(fb.mul(x[3], y[i]), fb.mul(y[3], x[i])), xyz[i])
+	end
+	dst[3] = w
+end
+
+export function quat_normalize(out: *Quat, q: *Quat)
+	local src = q as *u64
+	local dst = out as *u64
+	local length = fb.sqrt(fb.add(vec3_dot(q as *Vec3, q as *Vec3), fb.mul(src[3], src[3])))
+	if not fb.cmp_gt(length, 0) then quat_identity(out); return end
+	local inv = fb.div(ONE, length)
+	for i in 0 ..< 4 do dst[i] = fb.mul(src[i], inv) end
+end
+
+export function quat_from_axis_angle(out: *Quat, axis: *Vec3, angle_bits: u64)
+	local half = fb.mul(angle_bits, HALF)
+	vec3_scale(out as *Vec3, axis, fb.sin(half))
+	local dst = out as *u64
+	dst[3] = fb.cos(half)
+end
+
+export function quat_rotate_vec3(out: *Vec3, q: *Quat, v: *Vec3)
+	local twice: Vec3
+	local second: Vec3
+	local src = q as *u64
+	vec3_cross(&twice, q as *Vec3, v)
+	vec3_scale(&twice, &twice, TWO)
+	vec3_cross(&second, q as *Vec3, &twice)
+	vec3_scale(&twice, &twice, src[3])
+	vec3_add(out, v, &twice)
+	vec3_add(out, out, &second)
+end
+
+export function quat_slerp(out: *Quat, a: *Quat, b: *Quat, t_bits: u64)
+	local x = a as *u64
+	local y = b as *u64
+	local dst = out as *u64
+	local cosine: u64 = 0
+	for i in 0 ..< 4 do cosine = fb.add(cosine, fb.mul(x[i], y[i])) end
+	local flip = fb.cmp_lt(cosine, 0)
+	if flip then cosine = fb.neg(cosine) end
+	local left = fb.sub(ONE, t_bits)
+	local right = t_bits
+	if not fb.cmp_gt(cosine, SLERP_THRESHOLD) then
+		local angle = fb.acos(cosine)
+		local sine = fb.sin(angle)
+		local part = fb.mul(angle, t_bits)
+		left = fb.div(fb.sin(fb.sub(angle, part)), sine)
+		right = fb.div(fb.sin(part), sine)
+	end
+	if flip then right = fb.neg(right) end
+	for i in 0 ..< 4 do dst[i] = fb.add(fb.mul(x[i], left), fb.mul(y[i], right)) end
+	quat_normalize(out, out)
+end
+
+export function mat4_identity(out: *Mat4)
+	local dst = out as *u64
+	for i in 0 ..< 16 do dst[i] = 0 end
+	for i in 0 ..< 4 do dst[i*5] = ONE end
+end
+
+export function mat3_mul(out: *Mat3, a: *const Mat3, b: *const Mat3)
+	local dst = out as *u64
+	local x = a as *const u64
+	local y = b as *const u64
+	local result: [9]u64
+	for col in 0 ..< 3 do
+		for row in 0 ..< 3 do
+			local sum: u64 = 0
+			for k in 0 ..< 3 do sum = fb.add(sum, fb.mul(x[k*3+row], y[col*3+k])) end
+			result[col*3+row] = sum
+		end
+	end
+	for i in 0 ..< 9 do dst[i] = result[i] end
+end
+
+export function mat4_mul(out: *Mat4, a: *Mat4, b: *Mat4)
+	local dst = out as *u64
+	local x = a as *const u64
+	local y = b as *const u64
+	local result: [16]u64
+	for col in 0 ..< 4 do
+		for row in 0 ..< 4 do
+			local sum: u64 = 0
+			for k in 0 ..< 4 do sum = fb.add(sum, fb.mul(x[k*4+row], y[col*4+k])) end
+			result[col*4+row] = sum
+		end
+	end
+	for i in 0 ..< 16 do dst[i] = result[i] end
+end
+
+export function mat3_mul_vec3(out: *Vec3, m: *const Mat3, v: *const Vec3)
+	local matrix = m as *const u64
+	local src = v as *const u64
+	local dst = out as *u64
+	local result: [3]u64
+	for i in 0 ..< 3 do
+		local xy = fb.add(fb.mul(matrix[i], src[0]), fb.mul(matrix[i+3], src[1]))
+		result[i] = fb.add(xy, fb.mul(matrix[i+6], src[2]))
+	end
+	for i in 0 ..< 3 do dst[i] = result[i] end
+end
+
+export function mat4_mul_vec3_dir(out: *Vec3, m: *Mat4, v: *Vec3)
+	local matrix = m as *const u64
+	local src = v as *const u64
+	local dst = out as *u64
+	local result: [3]u64
+	for i in 0 ..< 3 do
+		local xy = fb.add(fb.mul(matrix[i], src[0]), fb.mul(matrix[i+4], src[1]))
+		result[i] = fb.add(xy, fb.mul(matrix[i+8], src[2]))
+	end
+	for i in 0 ..< 3 do dst[i] = result[i] end
+end
+
+export function mat4_mul_vec3_point(out: *Vec3, m: *Mat4, v: *Vec3)
+	local direction: Vec3
+	mat4_mul_vec3_dir(&direction, m, v)
+	vec3_add(out, &direction, &m.m[12] as *Vec3)
+end
+
+export function mat4_from_trs(out: *Mat4, pos: *Vec3, rot: *Quat, scale: *Vec3)
+	local unit: Quat
+	quat_normalize(&unit, rot)
+	local q = &unit as *u64
+	local factors = scale as *u64
+	local position = pos as *u64
+	local dst = out as *u64
+	for i in 0 ..< 3 do
+		local j = (i+1) % 3
+		local k = (i+2) % 3
+		local diagonal = fb.add(fb.mul(q[j], q[j]), fb.mul(q[k], q[k]))
+		local lower = fb.add(fb.mul(q[i], q[j]), fb.mul(q[3], q[k]))
+		local upper = fb.sub(fb.mul(q[i], q[k]), fb.mul(q[3], q[j]))
+		dst[i*4+i] = fb.mul(fb.sub(ONE, fb.mul(TWO, diagonal)), factors[i])
+		dst[i*4+j] = fb.mul(fb.mul(TWO, lower), factors[i])
+		dst[i*4+k] = fb.mul(fb.mul(TWO, upper), factors[i])
+		dst[i*4+3] = 0
+		dst[i+12] = position[i]
+	end
+	dst[15] = ONE
+end
+
+export function mat4_look_at(out: *Mat4, eye: *Vec3, target: *Vec3, up: *Vec3)
+	local forward: Vec3
+	local side: Vec3
+	local vertical: Vec3
+	vec3_sub(&forward, target, eye)
+	vec3_normalize(&forward, &forward)
+	vec3_cross(&side, &forward, up)
+	vec3_normalize(&side, &side)
+	vec3_cross(&vertical, &side, &forward)
+	local dst = out as *u64
+	local x = &side as *u64
+	local y = &vertical as *u64
+	local z = &forward as *u64
+	for i in 0 ..< 3 do
+		dst[i*4] = x[i]
+		dst[i*4+1] = y[i]
+		dst[i*4+2] = fb.neg(z[i])
+		dst[i*4+3] = 0
+	end
+	dst[12] = fb.neg(vec3_dot(&side, eye))
+	dst[13] = fb.neg(vec3_dot(&vertical, eye))
+	dst[14] = vec3_dot(&forward, eye)
+	dst[15] = ONE
+end
+
+export function mat4_perspective(out: *Mat4, fovy_bits: u64, aspect_bits: u64, near_bits: u64, far_bits: u64)
+	local focal = fb.div(ONE, fb.tan(fb.mul(fovy_bits, HALF)))
+	local depth = fb.sub(near_bits, far_bits)
+	local dst = out as *u64
+	for i in 0 ..< 16 do dst[i] = 0 end
+	dst[0] = fb.div(focal, aspect_bits)
+	dst[5] = focal
+	dst[10] = fb.div(far_bits, depth)
+	dst[11] = fb.neg(ONE)
+	dst[14] = fb.div(fb.mul(near_bits, far_bits), depth)
+end
+
+export function mat3_det(m: *const Mat3): u64
+	local cross: Vec3
+	vec3_cross(&cross, &m.m[3] as *Vec3, &m.m[6] as *Vec3)
+	return vec3_dot(m as *Vec3, &cross)
+end
+
+export function mat3_inv(out: *Mat3, m: *const Mat3): bool
+	local det = mat3_det(m)
+	if not fb.is_finite(det) or fb.cmp_lt(fb.abs(det), INVERSE_EPSILON) then return false end
+	local inv = fb.div(ONE, det)
+	local columns = m as *Vec3
+	local rows: [3]Vec3
+	for i in 0 ..< 3 do
+		vec3_cross(&rows[i], &columns[(i+1)%3], &columns[(i+2)%3])
+	end
+	local dst = out as *u64
+	local src = &rows[0] as *u64
+	for i in 0 ..< 3 do
+		for j in 0 ..< 3 do dst[j*3+i] = fb.mul(src[i*3+j], inv) end
+	end
+	return true
+end
+
+export function dualquat_from_rt(out: *DualQuat, rot: *const Quat, trans: *const Vec3)
+	local half: Quat
+	vec3_scale(&half as *Vec3, trans as *Vec3, HALF)
+	local values = &half as *u64
+	values[3] = 0
+	out.real = rot.*
+	quat_mul(&out.dual, &half, &out.real)
+end
+
+export function dualquat_transform_point(out: *Vec3, dq: *const DualQuat, p: *const Vec3)
+	local conjugate: Quat = dq.real
+	local values = &conjugate as *u64
+	for i in 0 ..< 3 do values[i] = fb.neg(values[i]) end
+	local translation: Quat
+	quat_mul(&translation, &dq.dual as *Quat, &conjugate)
+	local offset: Vec3
+	vec3_scale(&offset, &translation as *Vec3, TWO)
+	local rotated: Vec3
+	quat_rotate_vec3(&rotated, &dq.real as *Quat, p as *Vec3)
+	vec3_add(out, &rotated, &offset)
+end
+
+end

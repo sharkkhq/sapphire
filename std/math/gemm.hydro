@@ -1,0 +1,81 @@
+// std/math/gemm.hydro — Layer 1: Freestanding GEMM / GEMV / Q8-GEMV
+// Dependencies: none (genuinely freestanding; requires FP/SIMD unit enabled; reentrant)
+// Regions: text
+
+module_version 1, 0, 0
+
+region text, align=16
+
+// matmul_acc_f32: C[m*n] += A[m*k] * B[k*n]
+export function matmul_acc_f32(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
+	if m == 0 or n == 0 or k == 0 then
+		return
+	end
+	local i: usize = 0
+	while i < m do
+		local c_row: usize = i * n
+		local a_row: usize = i * k
+		local p: usize = 0
+		while p < k do
+			local a_ip: f32 = a[a_row + p]
+			local b_row: usize = p * n
+			local j: usize = 0
+			while j < n do
+				c[c_row + j] = c[c_row + j] + a_ip * b[b_row + j]
+				j += 1
+			end
+			p += 1
+		end
+		i += 1
+	end
+end
+
+// matmul_f32: C[m*n] = A[m*k] * B[k*n]
+export function matmul_f32(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
+	if m == 0 or n == 0 then
+		return
+	end
+	local total: usize = m * n
+	local idx: usize = 0
+	local zero_f: f32 = 0.0 as f32
+	while idx < total do
+		c[idx] = zero_f
+		idx += 1
+	end
+	matmul_acc_f32(m, n, k, a, b, c)
+end
+
+// matvec_f32: y[m] = A[m*n] * x[n]
+export function matvec_f32(m: usize, n: usize, a: *const f32, x: *const f32, y: *f32)
+	local i: usize = 0
+	while i < m do
+		local a_row: usize = i * n
+		local acc: f32 = 0.0 as f32
+		local j: usize = 0
+		while j < n do
+			acc = acc + a[a_row + j] * x[j]
+			j += 1
+		end
+		y[i] = acc
+		i += 1
+	end
+end
+
+// matvec_q8: y[i] = scales[i] * sum_j (float(a_i8[i*n+j]) * x[j])
+export function matvec_q8(m: usize, n: usize, a_i8: *const i8, scales_f32: *const f32, x_f32: *const f32, y_f32: *f32)
+	local i: usize = 0
+	while i < m do
+		local a_row: usize = i * n
+		local acc: f32 = 0.0 as f32
+		local j: usize = 0
+		while j < n do
+			local q: f32 = (a_i8[a_row + j] as i32) as f32
+			acc = acc + q * x_f32[j]
+			j += 1
+		end
+		y_f32[i] = acc * scales_f32[i]
+		i += 1
+	end
+end
+
+end

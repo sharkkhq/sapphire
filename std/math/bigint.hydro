@@ -1,0 +1,777 @@
+// std/math/bigint.hydro — Layer 1: Freestanding 6-ABI Arbitrary-Precision Unsigned Integer Arithmetic
+// Dependencies: none (100% freestanding, zero OS, zero hidden allocation, zero mutable globals)
+// Portable 6-ABI (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`), 100% PIC.
+// Representation: little-endian `u64` limb arrays (`len == 0` represents 0; normalized so `limbs[len - 1] != 0`).
+// Regions: text (0 bytes emitted on import)
+
+module_version 1, 0, 0
+
+// ============================================================================
+// Public Descriptor Struct (C layout)
+// ============================================================================
+
+export struct BigSlice
+	ptr: u64
+	len: u64
+end
+const assert(sizeof(BigSlice) == 16)
+const assert(offsetof(BigSlice, ptr) == 0)
+const assert(offsetof(BigSlice, len) == 8)
+
+region text, align=16
+
+// ---- Internal: 64x64 -> 128-bit unsigned product (lo, hi) ----
+inline function _mul64x64(a: u64, b: u64): (u64, u64)
+	local lo: u64 = 0
+	local hi: u64 = 0
+	asm portable (in(va = a @ abi.arg0, vb = b @ abi.arg1), out(rlo = lo @ abi.ret0, rhi = hi @ abi.ret1), clobber(abi.t0, flags)) [=[
+		if_arch aarch64
+			mul @t0, @va, @vb
+			umulh @rhi, @va, @vb
+			mov @rlo, @t0
+		elseif_arch x86_64
+			mov @rlo, @va
+			mul @vb
+		end
+	]=]
+	return lo, hi
+end
+
+// ---- 1. mul_add_u64(dst: *u64, src: *const u64, n: usize, m: u64): u64 ----
+export function mul_add_u64(dst: *u64, src: *const u64, n: usize, m: u64): u64
+	local carry: u64 = 0
+	local i: usize = 0
+	while i < n do
+		local p_lo, p_hi = _mul64x64(src[i], m)
+		local s1: u64 = p_lo + carry
+		if s1 < p_lo then
+			p_hi += 1
+		end
+		local d: u64 = dst[i]
+		local s2: u64 = s1 + d
+		if s2 < s1 then
+			p_hi += 1
+		end
+		dst[i] = s2
+		carry = p_hi
+		i += 1
+	end
+	return carry
+end
+
+// ---- 2. submul_u64(dst: *u64, src: *const u64, n: usize, q: u64): u64 ----
+export function submul_u64(dst: *u64, src: *const u64, n: usize, q: u64): u64
+	local borrow: u64 = 0
+	local i: usize = 0
+	while i < n do
+		local p_lo, p_hi = _mul64x64(src[i], q)
+		local s1: u64 = p_lo + borrow
+		if s1 < p_lo then
+			p_hi += 1
+		end
+		local d: u64 = dst[i]
+		if d < s1 then
+			p_hi += 1
+		end
+		dst[i] = d - s1
+		borrow = p_hi
+		i += 1
+	end
+	return borrow
+end
+
+// ---- 3. div2by1_u64(hi: u64, lo: u64, d: u64): (u64, u64) ----
+// Exact 128/64 unsigned division (hi < d, d > 0); returns (quotient, remainder).
+export function div2by1_u64(hi: u64, lo: u64, d: u64): (u64, u64)
+	if d == 0 then
+		return 0, 0
+	end
+	local s: u64 = clz64(d)
+	local u1: u64 = hi
+	local u0: u64 = lo
+	local vn: u64 = d
+	if s ~= 0 then
+		vn = d << s
+		u1 = (hi << s) | (lo >> (64 - s))
+		u0 = lo << s
+	end
+
+	local d1: u64 = vn >> 32
+	local d0: u64 = vn & 0xFFFFFFFF
+	local un1: u64 = u0 >> 32
+	local un0: u64 = u0 & 0xFFFFFFFF
+
+	// High 32-bit quotient digit
+	local q1: u64 = u1 / d1
+	local rhat: u64 = u1 - q1 * d1
+	while (q1 >> 32) ~= 0 or ((rhat >> 32) == 0 and (q1 * d0) > ((rhat << 32) | un1)) do
+		q1 -= 1
+		rhat += d1
+		if (rhat >> 32) ~= 0 then
+			break
+		end
+	end
+	local un21: u64 = ((u1 << 32) + un1) - q1 * vn
+
+	// Low 32-bit quotient digit
+	local q0: u64 = un21 / d1
+	rhat = un21 - q0 * d1
+	while (q0 >> 32) ~= 0 or ((rhat >> 32) == 0 and (q0 * d0) > ((rhat << 32) | un0)) do
+		q0 -= 1
+		rhat += d1
+		if (rhat >> 32) ~= 0 then
+			break
+		end
+	end
+
+	local q: u64 = (q1 << 32) | q0
+	local r_norm: u64 = ((un21 << 32) + un0) - q0 * vn
+	local rem: u64 = r_norm >> s
+	return q, rem
+end
+
+// ---- Internal: _submul_shl_u64(dst: *u64, b: *const BigSlice, q: u64, s: u64): u64 ----
+function _submul_shl_u64(dst: *u64, b: *const BigSlice, q: u64, s: u64): u64
+	local bptr: *const u64 = b.ptr as *const u64
+	local n: usize = b.len as usize
+	local rs: u64 = 64 - s
+	local borrow: u64 = 0
+	local prev_hi: u64 = 0
+	local i: usize = 0
+	while i < n do
+		local raw: u64 = bptr[i]
+		local vi: u64 = (raw << s) | prev_hi
+		prev_hi = raw >> rs
+		local p_lo, p_hi = _mul64x64(vi, q)
+		local s1: u64 = p_lo + borrow
+		if s1 < p_lo then
+			p_hi += 1
+		end
+		local d: u64 = dst[i]
+		if d < s1 then
+			p_hi += 1
+		end
+		dst[i] = d - s1
+		borrow = p_hi
+		i += 1
+	end
+	return borrow
+end
+
+// ---- Internal: _addback_shl_u64(dst: *u64, b: *const BigSlice, s: u64): u64 ----
+function _addback_shl_u64(dst: *u64, b: *const BigSlice, s: u64): u64
+	local bptr: *const u64 = b.ptr as *const u64
+	local n: usize = b.len as usize
+	local rs: u64 = 64 - s
+	local carry: u64 = 0
+	local prev_hi: u64 = 0
+	local i: usize = 0
+	while i < n do
+		local raw: u64 = bptr[i]
+		local vi: u64 = raw
+		if s ~= 0 then
+			vi = (raw << s) | prev_hi
+			prev_hi = raw >> rs
+		end
+		local d: u64 = dst[i]
+		local s1: u64 = d + vi
+		local c: u64 = 0
+		if s1 < d then
+			c = 1
+		end
+		local s2: u64 = s1 + carry
+		if s2 < s1 then
+			c += 1
+		end
+		dst[i] = s2
+		carry = c
+		i += 1
+	end
+	return carry
+end
+
+// ---- Internal: _mul_add_scalar_inplace(dst: *u64, n: usize, mult: u64, add: u64): u64 ----
+function _mul_add_scalar_inplace(dst: *u64, n: usize, mult: u64, add_val: u64): u64
+	local carry: u64 = add_val
+	local i: usize = 0
+	while i < n do
+		local p_lo, p_hi = _mul64x64(dst[i], mult)
+		local s1: u64 = p_lo + carry
+		if s1 < p_lo then
+			p_hi += 1
+		end
+		dst[i] = s1
+		carry = p_hi
+		i += 1
+	end
+	return carry
+end
+
+// ---- 4. norm_len(a: *const u64, n: usize): usize ----
+export function norm_len(a: *const u64, n: usize): usize
+	local cur: usize = n
+	while cur > 0 do
+		if a[cur - 1] ~= 0 then
+			return cur
+		end
+		cur -= 1
+	end
+	return 0
+end
+
+// ---- 5. cmp_mag(a: *const u64, alen: usize, b: *const u64, blen: usize): i64 ----
+export function cmp_mag(a: *const u64, alen_in: usize, b: *const u64, blen_in: usize): i64
+	local alen: usize = norm_len(a, alen_in)
+	local blen: usize = norm_len(b, blen_in)
+	if alen < blen then
+		return -1
+	end
+	if alen > blen then
+		return 1
+	end
+	while alen > 0 do
+		alen -= 1
+		local va: u64 = a[alen]
+		local vb: u64 = b[alen]
+		if va < vb then
+			return -1
+		end
+		if va > vb then
+			return 1
+		end
+	end
+	return 0
+end
+
+// ---- 6. add_mag(dst: *u64, a: *const BigSlice, b: *const BigSlice): usize ----
+export function add_mag(dst: *u64, a: *const BigSlice, b: *const BigSlice): usize
+	local aptr: *const u64 = a.ptr as *const u64
+	local alen: usize = a.len as usize
+	local bptr: *const u64 = b.ptr as *const u64
+	local blen: usize = b.len as usize
+
+	if alen < blen then
+		local tp: *const u64 = aptr
+		aptr = bptr
+		bptr = tp
+		local tl: usize = alen
+		alen = blen
+		blen = tl
+	end
+
+	local carry: u64 = 0
+	local i: usize = 0
+	while i < blen do
+		local va: u64 = aptr[i]
+		local vb: u64 = bptr[i]
+		local s1: u64 = va + vb
+		local c: u64 = 0
+		if s1 < va then
+			c = 1
+		end
+		local s2: u64 = s1 + carry
+		if s2 < s1 then
+			c += 1
+		end
+		dst[i] = s2
+		carry = c
+		i += 1
+	end
+
+	while i < alen do
+		local va: u64 = aptr[i]
+		local s1: u64 = va + carry
+		if s1 < va then
+			carry = 1
+		else
+			carry = 0
+		end
+		dst[i] = s1
+		i += 1
+	end
+
+	if carry ~= 0 then
+		dst[alen] = carry
+		alen += 1
+	end
+
+	return norm_len(dst as *const u64, alen)
+end
+
+// ---- 7. sub_mag(dst: *u64, a: *const BigSlice, b: *const BigSlice): usize ----
+export function sub_mag(dst: *u64, a: *const BigSlice, b: *const BigSlice): usize
+	local aptr: *const u64 = a.ptr as *const u64
+	local alen: usize = norm_len(aptr, a.len as usize)
+	local bptr: *const u64 = b.ptr as *const u64
+	local blen: usize = norm_len(bptr, b.len as usize)
+
+	local borrow: u64 = 0
+	local i: usize = 0
+	while i < blen do
+		local va: u64 = aptr[i]
+		local vb: u64 = bptr[i]
+		local d1: u64 = va - vb
+		local br: u64 = 0
+		if va < vb then
+			br = 1
+		end
+		local d2: u64 = d1 - borrow
+		if d1 < borrow then
+			br += 1
+		end
+		dst[i] = d2
+		borrow = br
+		i += 1
+	end
+
+	while i < alen do
+		local va: u64 = aptr[i]
+		local d1: u64 = va - borrow
+		if va < borrow then
+			borrow = 1
+		else
+			borrow = 0
+		end
+		dst[i] = d1
+		i += 1
+	end
+
+	return norm_len(dst as *const u64, alen)
+end
+
+// ---- 8. mul_mag(dst: *u64, a: *const BigSlice, b: *const BigSlice): usize ----
+export function mul_mag(dst: *u64, a: *const BigSlice, b: *const BigSlice): usize
+	local aptr: *const u64 = a.ptr as *const u64
+	local alen: usize = norm_len(aptr, a.len as usize)
+	local bptr: *const u64 = b.ptr as *const u64
+	local blen: usize = norm_len(bptr, b.len as usize)
+
+	if alen == 0 or blen == 0 then
+		return 0
+	end
+
+	local total: usize = alen + blen
+	local i: usize = 0
+	while i < total do
+		dst[i] = 0
+		i += 1
+	end
+
+	i = 0
+	while i < alen do
+		local m: u64 = aptr[i]
+		if m ~= 0 then
+			local carry: u64 = mul_add_u64(&dst[i], bptr, blen, m)
+			dst[i + blen] = carry
+		end
+		i += 1
+	end
+
+	return norm_len(dst as *const u64, total)
+end
+
+// ---- 9. divmod_u64(q_dst: *u64, a: *const BigSlice, d: u64): (usize, u64) ----
+export function divmod_u64(q_dst: *u64, a: *const BigSlice, d: u64): (usize, u64)
+	if d == 0 then
+		return 0, 0
+	end
+	local aptr: *const u64 = a.ptr as *const u64
+	local alen: usize = norm_len(aptr, a.len as usize)
+	if alen == 0 then
+		return 0, 0
+	end
+
+	local rem: u64 = 0
+	local i: usize = alen
+	while i > 0 do
+		i -= 1
+		local q, r = div2by1_u64(rem, aptr[i], d)
+		q_dst[i] = q
+		rem = r
+	end
+
+	local qlen: usize = norm_len(q_dst as *const u64, alen)
+	return qlen, rem
+end
+
+// ---- 10. divmod_mag(q_dst: *u64, r_dst: *u64, a: *const BigSlice, b: *const BigSlice): (usize, usize) ----
+// Exact Knuth Algorithm D multi-limb division with zero heap allocation and arbitrary limb length.
+export function divmod_mag(q_dst: *u64, r_dst: *u64, a: *const BigSlice, b: *const BigSlice): (usize, usize)
+	local aptr: *const u64 = a.ptr as *const u64
+	local alen: usize = norm_len(aptr, a.len as usize)
+	local bptr: *const u64 = b.ptr as *const u64
+	local n: usize = norm_len(bptr, b.len as usize)
+
+	if n == 0 then
+		return 0, 0
+	end
+
+	if cmp_mag(aptr, alen, bptr, n) < 0 then
+		local i: usize = 0
+		while i < alen do
+			r_dst[i] = aptr[i]
+			i += 1
+		end
+		return 0, alen
+	end
+
+	if n == 1 then
+		local a_norm: BigSlice
+		a_norm.ptr = aptr as u64
+		a_norm.len = alen as u64
+		local qlen, rem = divmod_u64(q_dst, &a_norm, bptr[0])
+		if rem ~= 0 then
+			r_dst[0] = rem
+			return qlen, 1
+		end
+		return qlen, 0
+	end
+
+	// General Knuth Algorithm D (n >= 2, alen >= n)
+	local b_norm: BigSlice
+	b_norm.ptr = bptr as u64
+	b_norm.len = n as u64
+
+	local m: usize = alen - n
+	local s: u64 = clz64(bptr[n - 1])
+	local rs: u64 = 64 - s
+
+	// Copy a shifted left by s into u = r_dst[0..alen] (top-down for aliasing safety)
+	if s == 0 then
+		r_dst[alen] = 0
+		local idx: usize = alen
+		while idx > 0 do
+			idx -= 1
+			r_dst[idx] = aptr[idx]
+		end
+	else
+		r_dst[alen] = aptr[alen - 1] >> rs
+		local idx: usize = alen - 1
+		while idx > 0 do
+			r_dst[idx] = (aptr[idx] << s) | (aptr[idx - 1] >> rs)
+			idx -= 1
+		end
+		r_dst[0] = aptr[0] << s
+	end
+
+	// Normalized top two limbs of v
+	local vn1: u64 = bptr[n - 1]
+	local vn2: u64 = bptr[n - 2]
+	if s ~= 0 then
+		vn1 = (bptr[n - 1] << s) | (bptr[n - 2] >> rs)
+		vn2 = bptr[n - 2] << s
+		if n >= 3 then
+			vn2 |= bptr[n - 3] >> rs
+		end
+	end
+
+	// Main Knuth D quotient loop: j = m down to 0
+	local j1: usize = m + 1
+	while j1 > 0 do
+		j1 -= 1
+		local j: usize = j1
+		local u2: u64 = r_dst[j + n]
+		local u1: u64 = r_dst[j + n - 1]
+		local u0: u64 = r_dst[j + n - 2]
+
+		local qhat: u64 = 0
+		local rhat: u64 = 0
+		local do_ref: bool = false
+		if u2 >= vn1 then
+			qhat = 0xFFFFFFFFFFFFFFFF
+			rhat = u1 + vn1
+			if rhat >= u1 then
+				do_ref = true
+			end
+		else
+			local qv, rv = div2by1_u64(u2, u1, vn1)
+			qhat = qv
+			rhat = rv
+			do_ref = true
+		end
+
+		while do_ref do
+			local p_lo, p_hi = _mul64x64(qhat, vn2)
+			if p_hi < rhat or (p_hi == rhat and p_lo <= u0) then
+				break
+			end
+			qhat -= 1
+			local next_r: u64 = rhat + vn1
+			if next_r < rhat then
+				break
+			end
+			rhat = next_r
+		end
+
+		// Multiply and subtract: u[j..j+n] -= qhat * v
+		local borrow: u64 = 0
+		if s == 0 then
+			borrow = submul_u64(&r_dst[j], bptr, n, qhat)
+		else
+			borrow = _submul_shl_u64(&r_dst[j], &b_norm, qhat, s)
+		end
+
+		local top: u64 = r_dst[j + n]
+		r_dst[j + n] = top - borrow
+
+		// If borrow exceeded u[j + n], add back v and decrement qhat
+		if top < borrow then
+			qhat -= 1
+			local carry: u64 = _addback_shl_u64(&r_dst[j], &b_norm, s)
+			r_dst[j + n] += carry
+		end
+
+		q_dst[j] = qhat
+	end
+
+	// Unnormalize remainder r_dst[0..n) by shifting right by s
+	if s ~= 0 then
+		local i: usize = 0
+		while i < n do
+			local v: u64 = r_dst[i] >> s
+			if (i + 1) < n then
+				v |= r_dst[i + 1] << rs
+			end
+			r_dst[i] = v
+			i += 1
+		end
+	end
+
+	local qlen: usize = norm_len(q_dst as *const u64, m + 1)
+	local rlen: usize = norm_len(r_dst as *const u64, n)
+	return qlen, rlen
+end
+
+// ---- 11. shl_bits(dst: *u64, a: *const BigSlice, bits: usize): usize ----
+export function shl_bits(dst: *u64, a: *const BigSlice, bits: usize): usize
+	local aptr: *const u64 = a.ptr as *const u64
+	local alen: usize = norm_len(aptr, a.len as usize)
+	if alen == 0 then
+		return 0
+	end
+
+	local wsh: usize = bits >> 6
+	local bsh: u64 = (bits & 63) as u64
+
+	if bsh == 0 then
+		local i: usize = alen
+		while i > 0 do
+			i -= 1
+			dst[i + wsh] = aptr[i]
+		end
+		local z: usize = 0
+		while z < wsh do
+			dst[z] = 0
+			z += 1
+		end
+		return alen + wsh
+	end
+
+	local rsh: u64 = 64 - bsh
+	local out_len: usize = alen + wsh
+	local top_carry: u64 = aptr[alen - 1] >> rsh
+	if top_carry ~= 0 then
+		dst[out_len] = top_carry
+		out_len += 1
+	end
+
+	local i: usize = alen - 1
+	while i > 0 do
+		dst[i + wsh] = (aptr[i] << bsh) | (aptr[i - 1] >> rsh)
+		i -= 1
+	end
+	dst[wsh] = aptr[0] << bsh
+
+	local z: usize = 0
+	while z < wsh do
+		dst[z] = 0
+		z += 1
+	end
+
+	return norm_len(dst as *const u64, out_len)
+end
+
+// ---- 12. shr_bits(dst: *u64, a: *const BigSlice, bits: usize): usize ----
+export function shr_bits(dst: *u64, a: *const BigSlice, bits: usize): usize
+	local aptr: *const u64 = a.ptr as *const u64
+	local alen: usize = norm_len(aptr, a.len as usize)
+	local wsh: usize = bits >> 6
+	local bsh: u64 = (bits & 63) as u64
+
+	if wsh >= alen then
+		return 0
+	end
+
+	local new_len: usize = alen - wsh
+	if bsh == 0 then
+		local i: usize = 0
+		while i < new_len do
+			dst[i] = aptr[i + wsh]
+			i += 1
+		end
+		return norm_len(dst as *const u64, new_len)
+	end
+
+	local lsh: u64 = 64 - bsh
+	local i: usize = 0
+	while (i + 1) < new_len do
+		dst[i] = (aptr[i + wsh] >> bsh) | (aptr[i + wsh + 1] << lsh)
+		i += 1
+	end
+	dst[new_len - 1] = aptr[alen - 1] >> bsh
+	return norm_len(dst as *const u64, new_len)
+end
+
+// ---- 13. bit_length(a: *const u64, len: usize): usize ----
+export function bit_length(a: *const u64, len: usize): usize
+	local alen: usize = norm_len(a, len)
+	if alen == 0 then
+		return 0
+	end
+	local lz: usize = clz64(a[alen - 1]) as usize
+	return (alen << 6) - lz
+end
+
+// ---- 14. from_be_bytes(dst: *u64, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool) ----
+export function from_be_bytes(dst: *u64, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool)
+	local off: usize = 0
+	while off < src_len and src[off] == 0 do
+		off += 1
+	end
+	local rem: usize = src_len - off
+	if rem == 0 then
+		return 0, true
+	end
+
+	local nlimbs: usize = (rem + 7) >> 3
+	if nlimbs > dst_cap then
+		return 0, false
+	end
+
+	local limb_idx: usize = 0
+	local end_pos: usize = src_len
+	while limb_idx < nlimbs do
+		local start_pos: usize = off
+		if end_pos >= off + 8 then
+			start_pos = end_pos - 8
+		end
+		local acc: u64 = 0
+		local pos: usize = start_pos
+		while pos < end_pos do
+			acc = (acc << 8) | (src[pos] as u64)
+			pos += 1
+		end
+		dst[limb_idx] = acc
+		end_pos = start_pos
+		limb_idx += 1
+	end
+
+	local out_len: usize = norm_len(dst as *const u64, nlimbs)
+	return out_len, true
+end
+
+// ---- 15. to_be_bytes(dst: *u8, dst_len: usize, a: *const u64, alen_in: usize): bool ----
+export function to_be_bytes(dst: *u8, dst_len: usize, a: *const u64, alen_in: usize): bool
+	local alen: usize = norm_len(a, alen_in)
+	local blen: usize = bit_length(a, alen)
+	local req_bytes: usize = (blen + 7) >> 3
+	if req_bytes > dst_len then
+		return false
+	end
+
+	local idx: usize = 0
+	while idx < dst_len do
+		local limb_i: usize = idx >> 3
+		local b: u8 = 0
+		if limb_i < alen then
+			local sh: u64 = ((idx & 7) << 3) as u64
+			b = ((a[limb_i] >> sh) & 0xFF) as u8
+		end
+		dst[dst_len - 1 - idx] = b
+		idx += 1
+	end
+	return true
+end
+
+// ---- 16. parse_dec(dst: *u64, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool) ----
+export function parse_dec(dst: *u64, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool)
+	if src_len == 0 then
+		return 0, false
+	end
+
+	local i: usize = 0
+	while i < src_len do
+		local ch: u8 = src[i]
+		if ch < 48 or ch > 57 then
+			return 0, false
+		end
+		i += 1
+	end
+
+	local pos: usize = 0
+	while pos < src_len and src[pos] == 48 do
+		pos += 1
+	end
+	if pos == src_len then
+		return 0, true
+	end
+
+	local n: usize = 0
+	while pos < src_len do
+		local chunk_val: u64 = 0
+		local chunk_mult: u64 = 1
+		local cnt: usize = 0
+		while pos < src_len and cnt < 19 do
+			local d: u64 = (src[pos] - 48) as u64
+			chunk_val = chunk_val * 10 + d
+			chunk_mult = chunk_mult * 10
+			cnt += 1
+			pos += 1
+		end
+		local carry: u64 = _mul_add_scalar_inplace(dst, n, chunk_mult, chunk_val)
+		if carry ~= 0 then
+			if n >= dst_cap then
+				return 0, false
+			end
+			dst[n] = carry
+			n += 1
+		end
+	end
+
+	local out_len: usize = norm_len(dst as *const u64, n)
+	return out_len, true
+end
+
+// ---- 17. fmt_hex(dst: *u8, dst_cap: usize, a: *const u64, alen_in: usize): (usize, bool) ----
+export function fmt_hex(dst: *u8, dst_cap: usize, a: *const u64, alen_in: usize): (usize, bool)
+	local alen: usize = norm_len(a, alen_in)
+	if alen == 0 then
+		if dst_cap < 1 then
+			return 0, false
+		end
+		dst[0] = 48
+		return 1, true
+	end
+
+	local blen: usize = bit_length(a, alen)
+	local ndigits: usize = (blen + 3) >> 2
+	if ndigits > dst_cap then
+		return 0, false
+	end
+
+	local idx: usize = 0
+	while idx < ndigits do
+		local limb_i: usize = idx >> 4
+		local sh: u64 = ((idx & 15) << 2) as u64
+		local nib: u64 = (a[limb_i] >> sh) & 15
+		local ch: u8 = (nib + 48) as u8
+		if nib >= 10 then
+			ch = (nib + 87) as u8
+		end
+		dst[ndigits - 1 - idx] = ch
+		idx += 1
+	end
+	return ndigits, true
+end
+
+end
