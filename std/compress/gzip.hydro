@@ -1,0 +1,171 @@
+// RFC 1952 members over raw DEFLATE. Ratio limits apply to the entire input.
+module_version 1, 0, 0
+import "std/compress/deflate.asm" as deflate
+import "std/hash/crc32.asm" as crc32
+
+export const ERR_INVALID: isize = -1
+export const ERR_OVERFLOW: isize = -2
+export const ERR_BOMB: isize = -3
+export const FLAG_FTEXT: u8 = 1
+export const FLAG_FHCRC: u8 = 2
+export const FLAG_FEXTRA: u8 = 4
+export const FLAG_FNAME: u8 = 8
+export const FLAG_FCOMMENT: u8 = 16
+export const FLAG_RESERVED: u8 = 0xe0
+export const OS_UNKNOWN: u8 = 255
+
+export struct GzipHeader
+	method: u8
+	flags: u8
+	xfl: u8
+	os: u8
+	mtime: u32
+	payload_off: usize
+end
+export struct GzipDecompressOpts
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	win32k: *u8
+	max_ratio: u32
+	_pad: u32
+end
+export struct GzipCompressOpts
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	scratch: *u8
+	os_byte: u8
+	_pad0: u8
+	_pad1: u16
+	_pad2: u32
+end
+const assert(sizeof(GzipHeader) == 16)
+const assert(sizeof(GzipDecompressOpts) == 48)
+const assert(sizeof(GzipCompressOpts) == 48)
+
+region text
+	export function parse_header(src: *const u8, src_len: usize, out_hdr: *GzipHeader): bool
+		if src == nil or out_hdr == nil or src_len < 10 or (src as usize) + src_len < (src as usize) then return false end
+		if src[0] ~= 0x1f or src[1] ~= 0x8b or src[2] ~= 8 then return false end
+		local flags = src[3]
+		if (flags & FLAG_RESERVED) ~= 0 then return false end
+		local pos: usize = 10
+		if (flags & FLAG_FEXTRA) ~= 0 then
+			if src_len - pos < 2 then return false end
+			local length = (&src[pos] as *const u16)[0] as usize
+			pos += 2
+			if length > src_len - pos then return false end
+			pos += length
+		end
+		local field = FLAG_FNAME
+		while field <= FLAG_FCOMMENT do
+			if (flags & field) ~= 0 then
+				while pos < src_len and src[pos] ~= 0 do pos += 1 end
+				if pos == src_len then return false end
+				pos += 1
+			end
+			field = field << 1
+		end
+		if (flags & FLAG_FHCRC) ~= 0 then
+			if src_len - pos < 2 or (crc32.hash(src, pos) as u16) ~= (&src[pos] as *const u16)[0] then return false end
+			pos += 2
+		end
+		out_hdr.method = 8
+		out_hdr.flags = flags
+		out_hdr.xfl = src[8]
+		out_hdr.os = src[9]
+		out_hdr.mtime = (&src[4] as *const u32)[0]
+		out_hdr.payload_off = pos
+		return true
+	end
+
+	export function decompress_scratch(opts: *const GzipDecompressOpts): isize
+		if opts == nil or opts.win32k == nil then return ERR_INVALID end
+		local src = opts.src
+		local size = opts.src_len
+		local dst = opts.dst
+		local limit = opts.dst_cap
+		if src == nil or size < 18 or (dst == nil and limit ~= 0) then return ERR_INVALID end
+		if (src as usize) + size < (src as usize) or (dst as usize) + limit < (dst as usize) then return ERR_INVALID end
+		local ratio = opts.max_ratio as usize
+		local full = ERR_OVERFLOW
+		if ratio ~= 0 and size <= limit / ratio then
+			limit = size * ratio
+			full = ERR_BOMB
+		end
+		local pos: usize = 0
+		local out: usize = 0
+		local header: GzipHeader
+		local stream: deflate.DeflateStream
+		while pos < size do
+			if size - pos < 18 or not parse_header(&src[pos], size - pos, &header) then return ERR_INVALID end
+			pos += header.payload_off
+			if size - pos < 8 or not deflate.stream_init(&stream, opts.win32k) then return ERR_INVALID end
+			local consumed: usize = 0
+			local count, status = deflate.stream_step(&stream, &src[pos], size - pos - 8, &dst[out], limit - out, &consumed)
+			if status == 2 then return full end
+			if status ~= 0 or consumed > size - pos - 8 then return ERR_INVALID end
+			pos += consumed
+			local trailer = &src[pos] as *const u32
+			if trailer[0] ~= crc32.hash(&dst[out], count) or trailer[1] ~= (count as u32) then return ERR_INVALID end
+			pos += 8
+			out += count
+		end
+		return out as isize
+	end
+
+	export function decompress_bounded(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, max_ratio: u32): isize
+		local window: [32768]u8
+		local opts: GzipDecompressOpts
+		opts.src = src
+		opts.src_len = src_len
+		opts.dst = dst
+		opts.dst_cap = dst_cap
+		opts.win32k = &window[0]
+		opts.max_ratio = max_ratio
+		return decompress_scratch(&opts)
+	end
+
+	export function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): isize
+		return decompress_bounded(src, src_len, dst, dst_cap, 0)
+	end
+
+	export function compress_scratch(opts: *const GzipCompressOpts): isize
+		if opts == nil or opts.dst == nil or opts.scratch == nil then return ERR_INVALID end
+		local src = opts.src
+		local size = opts.src_len
+		local dst = opts.dst
+		if src == nil and size > 0 then return ERR_INVALID end
+		if (src as usize) + size < (src as usize) or (dst as usize) + opts.dst_cap < (dst as usize) then return ERR_INVALID end
+		if opts.dst_cap < 18 then return ERR_OVERFLOW end
+		local header = dst as *u64
+		header[0] = 0x088b1f
+		dst[8] = 0
+		dst[9] = opts.os_byte
+		local count, ok = deflate.compress(src, size, &dst[10], opts.dst_cap - 18, opts.scratch)
+		if not ok then return ERR_OVERFLOW end
+		local trailer = &dst[10 + count] as *u32
+		trailer[0] = crc32.hash(src, size)
+		trailer[1] = size as u32
+		return (count + 18) as isize
+	end
+
+	export function compress_with_os(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, os_byte: u8): isize
+		local scratch: [1024]u64
+		local opts: GzipCompressOpts
+		opts.src = src
+		opts.src_len = src_len
+		opts.dst = dst
+		opts.dst_cap = dst_cap
+		opts.scratch = &scratch[0] as *u8
+		opts.os_byte = os_byte
+		return compress_scratch(&opts)
+	end
+
+	export function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): isize
+		return compress_with_os(src, src_len, dst, dst_cap, OS_UNKNOWN)
+	end
+end

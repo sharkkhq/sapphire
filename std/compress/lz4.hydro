@@ -1,0 +1,180 @@
+// LZ4 block format. Offsets in the caller's hash table are relative to src.
+module_version 1, 0, 0
+
+export const LZ4_HASH_BITS: usize = 10
+export const LZ4_HASH_SIZE: usize = 1 << LZ4_HASH_BITS
+export const LZ4_SCRATCH_BYTES: usize = LZ4_HASH_SIZE * 4
+export const LZ4_MIN_MATCH: usize = 4
+export const LZ4_LAST_LITS: usize = 5
+export const LZ4_MFLIMIT: usize = 12
+
+export struct Lz4CompressConfig
+	src: u64
+	src_len: u64
+	dst: u64
+	dst_cap: u64
+	scratch: u64
+end
+const assert(sizeof(Lz4CompressConfig) == 40)
+
+region text
+	export function compress_bound(src_len: usize): usize
+		return src_len + (src_len >> 8) + 16
+	end
+
+	function _copy(dst: *u8, src: *const u8, length: usize)
+		local i: usize = 0
+		while length - i >= 8 do
+			local word = &dst[i] as *u64
+			word[0] = (&src[i] as *const u64)[0]
+			i += 8
+		end
+		while i < length do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _extend(dst: *u8, limit: usize, pos: usize, length: usize): usize
+		if length >= 15 then
+			length -= 15
+			while length >= 255 do
+				if pos == limit then return 0 end
+				dst[pos] = 255
+				pos += 1
+				length -= 255
+			end
+			if pos == limit then return 0 end
+			dst[pos] = length as u8
+			pos += 1
+		end
+		return pos
+	end
+
+	export function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u32): (usize, bool)
+		if scratch == nil then return 0, false end
+		if src_len == 0 then return 0, true end
+		if src == nil or dst == nil or src_len > 0xffffffff then return 0, false end
+		if (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then return 0, false end
+		local pos: usize = 0
+		while pos < LZ4_HASH_SIZE do
+			scratch[pos] = 0
+			pos += 1
+		end
+		pos = 1
+		local anchor: usize = 0
+		local out: usize = 0
+		local misses: usize = 0
+		while true do
+			local distance: usize = 0
+			local length: usize = 0
+			if pos + LZ4_MFLIMIT <= src_len then
+				local word = (&src[pos] as *const u32)[0]
+				local key = (word * 0x9e3779b1) >> 22
+				local prev = scratch[key] as usize
+				scratch[key] = pos as u32
+				distance = pos - prev
+				if distance > 65535 or (&src[prev] as *const u32)[0] ~= word then
+					misses += 1
+					pos += 1 + (misses >> 6)
+					continue
+				end
+				misses = 0
+				length = LZ4_MIN_MATCH
+				local limit = src_len - LZ4_LAST_LITS - pos
+				while limit - length >= 8 do
+					local diff = (&src[pos + length] as *const u64)[0] ^ (&src[prev + length] as *const u64)[0]
+					if diff ~= 0 then
+						length += (ctz64(diff) as usize) >> 3
+						break
+					end
+					length += 8
+				end
+				while length < limit and src[pos + length] == src[prev + length] do length += 1 end
+			else
+				pos = src_len
+			end
+			local literals = pos - anchor
+			if out == dst_cap then return 0, false end
+			local token = out
+			dst[out] = 0xf0
+			if literals < 15 then dst[out] = (literals << 4) as u8 end
+			out = _extend(dst, dst_cap, out + 1, literals)
+			if out == 0 or literals > dst_cap - out then return 0, false end
+			_copy(&dst[out], &src[anchor], literals)
+			out += literals
+			if length == 0 then return out, true end
+			if dst_cap - out < 2 then return 0, false end
+			dst[out] = distance as u8
+			dst[out + 1] = (distance >> 8) as u8
+			pos += length
+			anchor = pos
+			length -= LZ4_MIN_MATCH
+			local nibble: u8 = 15
+			if length < 15 then nibble = length as u8 end
+			dst[token] = dst[token] | nibble
+			out = _extend(dst, dst_cap, out + 2, length)
+			if out == 0 then return 0, false end
+		end
+		return 0, false
+	end
+
+	export function compress_cfg(cfg: *const Lz4CompressConfig): (usize, bool)
+		if cfg == nil then return 0, false end
+		local length, ok = compress(cfg.src as *const u8, cfg.src_len as usize, cfg.dst as *u8, cfg.dst_cap as usize, cfg.scratch as *u32)
+		return length, ok
+	end
+
+	export function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+		if src_len == 0 then return 0, true end
+		if src == nil or dst == nil or (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then return 0, false end
+		local pos: usize = 0
+		local out: usize = 0
+		while pos < src_len do
+			local token = src[pos] as usize
+			pos += 1
+			local length = token >> 4
+			if length == 15 then
+				while true do
+					if pos == src_len then return 0, false end
+					local extra = src[pos] as usize
+					pos += 1
+					length += extra
+					if extra ~= 255 then break end
+				end
+			end
+			if length > src_len - pos or length > dst_cap - out then return 0, false end
+			_copy(&dst[out], &src[pos], length)
+			out += length
+			pos += length
+			if pos == src_len then break end
+			if src_len - pos < 2 then return 0, false end
+			local distance = (&src[pos] as *const u16)[0] as usize
+			pos += 2
+			if distance == 0 or distance > out then return 0, false end
+			length = token & 15
+			if length == 15 then
+				while true do
+					if pos == src_len then return 0, false end
+					local extra = src[pos] as usize
+					pos += 1
+					length += extra
+					if extra ~= 255 then break end
+				end
+			end
+			length += LZ4_MIN_MATCH
+			if length > dst_cap - out then return 0, false end
+			if distance >= 8 then
+				_copy(&dst[out], &dst[out - distance], length)
+				out += length
+			else
+				while length > 0 do
+					dst[out] = dst[out - distance]
+					out += 1
+					length -= 1
+				end
+			end
+		end
+		return out, true
+	end
+end

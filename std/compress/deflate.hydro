@@ -1,0 +1,697 @@
+// RFC 1950/1951. Streaming and contiguous inflaters share one bit-exact decoder.
+module_version 1, 0, 0
+
+export const DEFLATE_SCRATCH_BYTES: usize = 8192
+export const DEFLATE_HASH_BITS: usize = 11
+export const DEFLATE_HASH_SIZE: usize = 1 << DEFLATE_HASH_BITS
+export const DEFLATE_STREAM_DONE: i64 = 0
+export const DEFLATE_STREAM_NEED_IN: i64 = 1
+export const DEFLATE_STREAM_NEED_OUT: i64 = 2
+export const DEFLATE_STREAM_ERR: i64 = -1
+export const DEFLATE_WINDOW_BYTES: usize = 32768
+export const DEFLATE_WINDOW_MASK: u32 = 32767
+export const ERR_INVALID: isize = -1
+export const ERR_OVERFLOW: isize = -2
+export const ERR_BOMB: isize = -3
+
+export const _DS_ST_ZLIB_HDR: u32 = 0
+export const _DS_ST_BLOCK_HDR: u32 = 1
+export const _DS_ST_STORED_HDR: u32 = 2
+export const _DS_ST_STORED_DATA: u32 = 3
+export const _DS_ST_DYN_HDR: u32 = 4
+export const _DS_ST_DYN_CL_LENS: u32 = 5
+export const _DS_ST_DYN_LENS_SYM: u32 = 6
+export const _DS_ST_DYN_LENS_RLE: u32 = 7
+export const _DS_ST_LIT_SYM: u32 = 8
+export const _DS_ST_LIT_EMIT: u32 = 9
+export const _DS_ST_LEN_EXTRA: u32 = 10
+export const _DS_ST_DIST_SYM: u32 = 11
+export const _DS_ST_DIST_EXTRA: u32 = 12
+export const _DS_ST_MATCH_COPY: u32 = 13
+export const _DS_ST_ZLIB_TRAILER: u32 = 14
+export const _DS_ST_DONE: u32 = 15
+export const _DS_ST_ERR: u32 = 16
+
+export struct DeflateStream
+	win: u64
+	total_in: u64
+	total_out: u64
+	bitbuf: u64
+	bitcnt: u32
+	state: u32
+	win_pos: u32
+	win_filled: u32
+	stored_len: u32
+	hdr_acc: u32
+	hdr_bytes: u32
+	mode: u32
+	adler32: u32
+	window_limit: u32
+	bfinal: u8
+	pending_lit: u8
+	rle_sym: u8
+	extra_bits: u8
+	hlit: u16
+	hdist: u16
+	hclen: u16
+	cl_idx: u16
+	match_len: u16
+	match_dist: u16
+	hd_code: u16
+	hd_first: u16
+	hd_index: u16
+	hd_len: u16
+	has_dist_tree: u8
+	_pad: [7]u8
+	lengths: [320]u8
+	cl_huff: [36]u16
+	lit_huff: [304]u16
+	dist_huff: [48]u16
+end
+const assert(sizeof(DeflateStream) == 1200)
+export const BOUNDED_SCRATCH_BYTES: usize = sizeof(DeflateStream) + DEFLATE_WINDOW_BYTES
+
+export struct InflateState
+	src_ptr: u64
+	src_end: u64
+	dst_base: u64
+	dst_ptr: u64
+	dst_end: u64
+	bitbuf: u64
+	bitcnt: u64
+	_pad0: u64
+	lengths: [320]u8
+	offs: [16]u16
+	cl_huff: [96]u8
+	lit_huff: [640]u8
+	dist_huff: [96]u8
+end
+const assert(sizeof(InflateState) == 1248)
+
+export const CS_DST_PTR: usize = 0
+export const CS_DST_END: usize = 8
+export const CS_BITBUF: usize = 16
+export const CS_BITCNT: usize = 24
+export const CS_BITMASK: usize = 32
+
+struct _Input
+	src: *const u8
+	size: usize
+	pos: usize
+	dst: *u8
+	limit: usize
+	out: usize
+end
+struct _Writer
+	dst: *u8
+	limit: usize
+	bits: u64
+	width: u64
+	pos: usize
+end
+
+region rodata, align=16
+	asm [=[
+_crc32_nibble_tbl:
+	dword 0x00000000, 0x1db71064, 0x3b6e20c8, 0x26d930ac
+	dword 0x76dc4190, 0x6b6b51f4, 0x4db26158, 0x5005713c
+	dword 0xedb88320, 0xf00f9344, 0xd6d6a3e8, 0xcb61b38c
+	dword 0x9b64c2b0, 0x86d3d2d4, 0xa00ae278, 0xbdbdf21c
+_len_base:
+	word 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31
+	word 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258
+_len_extra:
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2
+	byte 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0
+	align 2
+_dist_base:
+	word 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193
+	word 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577
+_dist_extra:
+	byte 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6
+	byte 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13
+_cl_order:
+	byte 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
+]=]
+end
+
+region text
+	export function adler32_update(adler: u32, src: *const u8, len: usize): u32
+		local low = (adler & 65535) % 65521
+		local high = (adler >> 16) % 65521
+		local i: usize = 0
+		while i < len do
+			low += src[i] as u32
+			if low >= 65521 then low -= 65521 end
+			high += low
+			if high >= 65521 then high -= 65521 end
+			i += 1
+		end
+		return (high << 16) | low
+	end
+
+	export function crc32_ieee_update(crc: u32, src: *const u8, len: usize): u32
+		local address: u64 = 0
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _crc32_nibble_tbl
+		]=]
+		local table = address as *const u32
+		local value = crc ^ 0xffffffff
+		local i: usize = 0
+		while i < len do
+			value = value ^ (src[i] as u32)
+			value = (value >> 4) ^ table[value & 15]
+			value = (value >> 4) ^ table[value & 15]
+			i += 1
+		end
+		return value ^ 0xffffffff
+	end
+
+	function _ds_init(st: *DeflateStream, win: *u8, mode: u32): bool
+		if st == nil then return false end
+		local header = st as *u64
+		local i: usize = 0
+		while i < offsetof(DeflateStream, lengths) / 8 do
+			header[i] = 0
+			i += 1
+		end
+		st.win = win as u64
+		st.window_limit = DEFLATE_WINDOW_BYTES as u32
+		st.mode = mode
+		st.adler32 = 1
+		if mode == 0 then st.state = _DS_ST_BLOCK_HDR end
+		return true
+	end
+
+	export function stream_init(st: *DeflateStream, win32k: *u8): bool
+		return win32k ~= nil and _ds_init(st, win32k, 0)
+	end
+
+	export function zlib_stream_init(st: *DeflateStream, win32k: *u8): bool
+		return win32k ~= nil and _ds_init(st, win32k, 1)
+	end
+
+	// Never prefetch past the last byte of a member. Partial fields stay buffered.
+	function _ds_read_bits(st: *DeflateStream, io: *_Input, width: u32): (u32, bool)
+		while st.bitcnt < width do
+			if io.pos == io.size then return 0, false end
+			st.bitbuf = st.bitbuf | ((io.src[io.pos] as u64) << (st.bitcnt as u64))
+			st.bitcnt += 8
+			io.pos += 1
+		end
+		local mask: u64 = (1 << (width as u64)) - 1
+		local value = (st.bitbuf & mask) as u32
+		st.bitbuf = st.bitbuf >> (width as u64)
+		st.bitcnt -= width
+		return value, true
+	end
+
+	// A distance alphabet may be empty; only literal and distance trees admit a singleton.
+	function _huff_build(lengths: *const u8, count: usize, tree: *u16, mode: u32): bool
+		local offsets: [16]u16
+		local i: usize = 0
+		while i < 16 do
+			tree[i] = 0
+			i += 1
+		end
+		i = 0
+		while i < count do
+			local width = lengths[i]
+			if width > 15 then return false end
+			tree[width] += 1
+			i += 1
+		end
+		local left: usize = 1
+		local offset: u16 = 16
+		i = 1
+		while i < 16 do
+			left = left << 1
+			if (tree[i] as usize) > left then return false end
+			left -= tree[i] as usize
+			offsets[i] = offset
+			offset += tree[i]
+			i += 1
+		end
+		if left ~= 0 then
+			if offset == 16 then return mode == 2 end
+			if mode == 0 or offset ~= 17 or tree[1] ~= 1 then return false end
+		end
+		i = 0
+		while i < count do
+			local width = lengths[i]
+			if width ~= 0 then
+				tree[offsets[width]] = i as u16
+				offsets[width] += 1
+			end
+			i += 1
+		end
+		return true
+	end
+
+	function _ds_huff_decode(st: *DeflateStream, io: *_Input, tree: *const u16): i32
+		local width = st.hd_len
+		local code = st.hd_code
+		local index = st.hd_index
+		if width == 0 then
+			width = 1
+			code = 0
+			index = 16
+		end
+		while width <= 15 do
+			if st.bitcnt == 0 then
+				if io.pos == io.size then
+					st.hd_len = width
+					st.hd_code = code
+					st.hd_index = index
+					return -1
+				end
+				st.bitbuf = io.src[io.pos] as u64
+				st.bitcnt = 8
+				io.pos += 1
+			end
+			code = (code << 1) | ((st.bitbuf & 1) as u16)
+			st.bitbuf = st.bitbuf >> 1
+			st.bitcnt -= 1
+			local count = tree[width]
+			if code < count then
+				st.hd_len = 0
+				return tree[index + code] as i32
+			end
+			code -= count
+			index += count
+			width += 1
+		end
+		return -2
+	end
+
+	function _pump(st: *DeflateStream, io: *_Input): i64
+		local address: u64 = 0
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _len_base
+		]=]
+		local length_base = address as *const u16
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _len_extra
+		]=]
+		local length_bits = address as *const u8
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _dist_base
+		]=]
+		local distance_base = address as *const u16
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _dist_extra
+		]=]
+		local distance_bits = address as *const u8
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _cl_order
+		]=]
+		local order = address as *const u8
+		local win = st.win as *u8
+		local lengths = &st.lengths[0]
+		local codes = &st.cl_huff[0]
+		local lit = &st.lit_huff[0]
+		local dist = &st.dist_huff[0]
+		while true do
+			local state = st.state
+			if state == _DS_ST_ZLIB_HDR then
+				local word, ok = _ds_read_bits(st, io, 16)
+				if not ok then return DEFLATE_STREAM_NEED_IN end
+				if (word & 0x208f) ~= 8 or (((word & 255) << 8) + (word >> 8)) % 31 ~= 0 then return DEFLATE_STREAM_ERR end
+				st.window_limit = 256 << ((word >> 4) & 7)
+				st.state = _DS_ST_BLOCK_HDR
+			elseif state == _DS_ST_BLOCK_HDR then
+				local header, ok = _ds_read_bits(st, io, 3)
+				if not ok then return DEFLATE_STREAM_NEED_IN end
+				st.bfinal = (header & 1) as u8
+				local kind = header >> 1
+				if kind == 0 then
+					st.bitcnt = 0
+					st.bitbuf = 0
+					st.state = _DS_ST_STORED_HDR
+				elseif kind == 1 then
+					local i: usize = 0
+					while i < 320 do
+						if i < 144 then lengths[i] = 8
+						elseif i < 256 then lengths[i] = 9
+						elseif i < 280 then lengths[i] = 7
+						elseif i < 288 then lengths[i] = 8
+						else lengths[i] = 5 end
+						i += 1
+					end
+					st.hlit = 288
+					st.hdist = 32
+					st.cl_idx = 320
+					st.state = _DS_ST_DYN_LENS_SYM
+				elseif kind == 2 then
+					st.state = _DS_ST_DYN_HDR
+				else
+					return DEFLATE_STREAM_ERR
+				end
+			elseif state == _DS_ST_STORED_HDR then
+				local pair, ok = _ds_read_bits(st, io, 32)
+				if not ok then return DEFLATE_STREAM_NEED_IN end
+				st.stored_len = pair & 65535
+				if st.stored_len + (pair >> 16) ~= 65535 then return DEFLATE_STREAM_ERR end
+				st.state = _DS_ST_STORED_DATA
+			elseif state == _DS_ST_DYN_HDR then
+				local sizes, ok = _ds_read_bits(st, io, 14)
+				if not ok then return DEFLATE_STREAM_NEED_IN end
+				st.hlit = 257 + ((sizes & 31) as u16)
+				st.hdist = 1 + (((sizes >> 5) & 31) as u16)
+				st.hclen = 4 + ((sizes >> 10) as u16)
+				if st.hlit > 286 then return DEFLATE_STREAM_ERR end
+				st.cl_idx = 0
+				st.state = _DS_ST_DYN_CL_LENS
+			elseif state == _DS_ST_DYN_CL_LENS then
+				while st.cl_idx < 19 do
+					local width: u8 = 0
+					if st.cl_idx < st.hclen then
+						local value, ok = _ds_read_bits(st, io, 3)
+						if not ok then return DEFLATE_STREAM_NEED_IN end
+						width = value as u8
+					end
+					lengths[order[st.cl_idx]] = width
+					st.cl_idx += 1
+				end
+				if not _huff_build(lengths, 19, codes, 0) then return DEFLATE_STREAM_ERR end
+				st.cl_idx = 0
+				st.state = _DS_ST_DYN_LENS_SYM
+			elseif state == _DS_ST_DYN_LENS_SYM then
+				if st.cl_idx == st.hlit + st.hdist then
+					if lengths[256] == 0 or not _huff_build(lengths, st.hlit as usize, lit, 1) then return DEFLATE_STREAM_ERR end
+					if not _huff_build(&lengths[st.hlit], st.hdist as usize, dist, 2) then return DEFLATE_STREAM_ERR end
+					st.has_dist_tree = 1
+					if dist[0] == st.hdist then st.has_dist_tree = 0 end
+					st.state = _DS_ST_LIT_SYM
+					continue
+				end
+				local symbol = _ds_huff_decode(st, io, codes)
+				if symbol == -1 then return DEFLATE_STREAM_NEED_IN end
+				if symbol < 0 then return DEFLATE_STREAM_ERR end
+				if symbol < 16 then
+					lengths[st.cl_idx] = symbol as u8
+					st.cl_idx += 1
+				else
+					st.rle_sym = symbol as u8
+					st.state = _DS_ST_DYN_LENS_RLE
+				end
+			elseif state == _DS_ST_DYN_LENS_RLE then
+				local width: u32 = 3
+				local run: u16 = 3
+				local value: u8 = 0
+				if st.rle_sym == 16 then
+					if st.cl_idx == 0 then return DEFLATE_STREAM_ERR end
+					value = lengths[st.cl_idx - 1]
+					width = 2
+				elseif st.rle_sym == 18 then
+					width = 7
+					run = 11
+				end
+				local extra, ok = _ds_read_bits(st, io, width)
+				if not ok then return DEFLATE_STREAM_NEED_IN end
+				run += extra as u16
+				if st.cl_idx + run > st.hlit + st.hdist then return DEFLATE_STREAM_ERR end
+				while run > 0 do
+					lengths[st.cl_idx] = value
+					st.cl_idx += 1
+					run -= 1
+				end
+				st.state = _DS_ST_DYN_LENS_SYM
+			elseif state == _DS_ST_LIT_SYM then
+				local symbol = _ds_huff_decode(st, io, lit)
+				if symbol == -1 then return DEFLATE_STREAM_NEED_IN end
+				if symbol < 0 or symbol > 285 then return DEFLATE_STREAM_ERR end
+				if symbol < 256 then
+					st.pending_lit = symbol as u8
+					st.state = _DS_ST_LIT_EMIT
+				elseif symbol == 256 then
+					st.stored_len = 0
+					st.state = _DS_ST_STORED_DATA
+				else
+					if st.has_dist_tree == 0 then return DEFLATE_STREAM_ERR end
+					st.match_len = length_base[symbol - 257]
+					st.extra_bits = length_bits[symbol - 257]
+					st.state = _DS_ST_LEN_EXTRA
+				end
+			elseif state == _DS_ST_LEN_EXTRA or state == _DS_ST_DIST_EXTRA then
+				local value, ok = _ds_read_bits(st, io, st.extra_bits as u32)
+				if not ok then return DEFLATE_STREAM_NEED_IN end
+				if state == _DS_ST_LEN_EXTRA then
+					st.match_len += value as u16
+					st.state = _DS_ST_DIST_SYM
+				else
+					st.match_dist += value as u16
+					if (st.match_dist as u32) > st.win_filled or (st.match_dist as u32) > st.window_limit then return DEFLATE_STREAM_ERR end
+					st.state = _DS_ST_MATCH_COPY
+				end
+			elseif state == _DS_ST_DIST_SYM then
+				local symbol = _ds_huff_decode(st, io, dist)
+				if symbol == -1 then return DEFLATE_STREAM_NEED_IN end
+				if symbol < 0 or symbol >= 30 then return DEFLATE_STREAM_ERR end
+				st.match_dist = distance_base[symbol]
+				st.extra_bits = distance_bits[symbol]
+				st.state = _DS_ST_DIST_EXTRA
+			elseif state == _DS_ST_STORED_DATA and st.stored_len == 0 then
+				if st.bfinal == 0 then
+					st.state = _DS_ST_BLOCK_HDR
+				else
+					st.bitbuf = 0
+					st.bitcnt = 0
+					if st.mode == 0 then return DEFLATE_STREAM_DONE end
+					st.state = _DS_ST_ZLIB_TRAILER
+				end
+			elseif state == _DS_ST_ZLIB_TRAILER then
+				local checksum, ok = _ds_read_bits(st, io, 32)
+				if not ok then return DEFLATE_STREAM_NEED_IN end
+				if bswap32(checksum) ~= adler32_update(st.adler32, io.dst, io.out) then return DEFLATE_STREAM_ERR end
+				return DEFLATE_STREAM_DONE
+			elseif state == _DS_ST_STORED_DATA or state == _DS_ST_LIT_EMIT or state == _DS_ST_MATCH_COPY then
+				if io.out == io.limit then return DEFLATE_STREAM_NEED_OUT end
+				local byte = st.pending_lit
+				if state == _DS_ST_STORED_DATA then
+					if io.pos == io.size then return DEFLATE_STREAM_NEED_IN end
+					byte = io.src[io.pos]
+					io.pos += 1
+					st.stored_len -= 1
+				elseif state == _DS_ST_MATCH_COPY then
+					if win == nil then
+						byte = io.dst[io.out - (st.match_dist as usize)]
+					else
+						byte = win[(st.win_pos - (st.match_dist as u32)) & DEFLATE_WINDOW_MASK]
+					end
+					st.match_len -= 1
+					if st.match_len == 0 then st.state = _DS_ST_LIT_SYM end
+				else
+					st.state = _DS_ST_LIT_SYM
+				end
+				io.dst[io.out] = byte
+				io.out += 1
+				if win ~= nil then
+					win[st.win_pos] = byte
+					st.win_pos = (st.win_pos + 1) & DEFLATE_WINDOW_MASK
+				end
+				if st.win_filled < 32768 then st.win_filled += 1 end
+			else
+				return DEFLATE_STREAM_ERR
+			end
+		end
+		return DEFLATE_STREAM_ERR
+	end
+
+	export function stream_step(st: *DeflateStream, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, out_consumed: *usize): (usize, i64)
+		if out_consumed ~= nil then out_consumed[0] = 0 end
+		if st == nil or st.state == _DS_ST_ERR then return 0, DEFLATE_STREAM_ERR end
+		if st.state == _DS_ST_DONE then return 0, DEFLATE_STREAM_DONE end
+		if st.win == 0 or (src_len > 0 and src == nil) or (dst_cap > 0 and dst == nil) or (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then
+			st.state = _DS_ST_ERR
+			return 0, DEFLATE_STREAM_ERR
+		end
+		local io: _Input
+		io.src = src
+		io.size = src_len
+		io.pos = 0
+		io.dst = dst
+		io.limit = dst_cap
+		io.out = 0
+		local status = _pump(st, &io)
+		if status == DEFLATE_STREAM_ERR then st.state = _DS_ST_ERR end
+		if status == DEFLATE_STREAM_DONE then st.state = _DS_ST_DONE end
+		st.total_in += io.pos as u64
+		st.total_out += io.out as u64
+		if out_consumed ~= nil then out_consumed[0] = io.pos end
+		if st.mode ~= 0 then st.adler32 = adler32_update(st.adler32, dst, io.out) end
+		return io.out, status
+	end
+
+	// In a single call the destination itself holds the complete history.
+	function _inflate(src: *const u8, size: usize, dst: *u8, limit: usize, scratch: *u8, mode: u32): (usize, bool)
+		if src == nil or scratch == nil or (dst == nil and limit > 0) then return 0, false end
+		if (src as usize) + size < (src as usize) or (dst as usize) + limit < (dst as usize) then return 0, false end
+		local st = scratch as *DeflateStream
+		if not _ds_init(st, nil, mode) then return 0, false end
+		local io: _Input
+		io.src = src
+		io.size = size
+		io.pos = 0
+		io.dst = dst
+		io.limit = limit
+		io.out = 0
+		if _pump(st, &io) ~= DEFLATE_STREAM_DONE then return 0, false end
+		local result = scratch as *InflateState
+		result.src_ptr = &src[io.pos] as u64
+		result.src_end = &src[size] as u64
+		result.dst_base = dst as u64
+		result.dst_ptr = &dst[io.out] as u64
+		result.dst_end = &dst[limit] as u64
+		result.bitbuf = 0
+		result.bitcnt = 0
+		return io.out, true
+	end
+
+	export function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+		local size, ok = _inflate(src, src_len, dst, dst_cap, scratch, 0)
+		return size, ok
+	end
+
+	export function zlib_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+		local size, ok = _inflate(src, src_len, dst, dst_cap, scratch, 1)
+		return size, ok
+	end
+
+	export function zlib_decompress_bounded(src: *const u8, slen: usize, dst: *u8, cap: usize, max_ratio: usize, scratch: *u8): isize
+		if scratch == nil or src == nil or (dst == nil and cap > 0) then return ERR_INVALID end
+		if (src as usize) + slen < (src as usize) or (dst as usize) + cap < (dst as usize) then return ERR_INVALID end
+		local st = scratch as *DeflateStream
+		if not zlib_stream_init(st, &scratch[sizeof(DeflateStream)]) then return ERR_INVALID end
+		local pos: usize = 0
+		local out: usize = 0
+		while true do
+			local room = cap - out
+			if room > 4096 then room = 4096 end
+			local consumed: usize = 0
+			local count, status = stream_step(st, &src[pos], slen - pos, &dst[out], room, &consumed)
+			pos += consumed
+			out += count
+			if out > 4096 and max_ratio > 0 then
+				local input = pos
+				if input == 0 then input = 1 end
+				if (out - 1) / max_ratio >= input then return ERR_BOMB end
+			end
+			if status == DEFLATE_STREAM_DONE then return out as isize end
+			if status ~= DEFLATE_STREAM_NEED_OUT then return ERR_INVALID end
+			if out == cap then return ERR_OVERFLOW end
+		end
+		return ERR_INVALID
+	end
+
+	function _write_bits(w: *_Writer, value: u64, width: u64): bool
+		w.bits = w.bits | (value << w.width)
+		w.width += width
+		while w.width >= 8 do
+			if w.pos == w.limit then return false end
+			w.dst[w.pos] = w.bits as u8
+			w.pos += 1
+			w.bits = w.bits >> 8
+			w.width -= 8
+		end
+		return true
+	end
+
+	function _write_bits_rev(w: *_Writer, value: u64, width: u64): bool
+		local reversed: u64 = 0
+		local i: u64 = 0
+		while i < width do
+			reversed = (reversed << 1) | (value & 1)
+			value = value >> 1
+			i += 1
+		end
+		return _write_bits(w, reversed, width)
+	end
+
+	function _emit_lit(w: *_Writer, symbol: u64): bool
+		if symbol < 144 then return _write_bits_rev(w, symbol + 48, 8) end
+		if symbol < 256 then return _write_bits_rev(w, symbol + 256, 9) end
+		if symbol < 280 then return _write_bits_rev(w, symbol - 256, 7) end
+		return _write_bits_rev(w, symbol - 88, 8)
+	end
+
+	export function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+		if dst == nil or scratch == nil or src_len > 0xffffffff or (src == nil and src_len > 0) then return 0, false end
+		if (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then return 0, false end
+		local address: u64 = 0
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _len_base
+		]=]
+		local length_base = address as *const u16
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _len_extra
+		]=]
+		local length_bits = address as *const u8
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _dist_base
+		]=]
+		local distance_base = address as *const u16
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _dist_extra
+		]=]
+		local distance_bits = address as *const u8
+		local w: _Writer
+		w.dst = dst
+		w.limit = dst_cap
+		w.pos = 0
+		w.bits = 0
+		w.width = 0
+		local table = scratch as *u32
+		local pos: usize = 0
+		while pos < DEFLATE_HASH_SIZE do
+			table[pos] = 0
+			pos += 1
+		end
+		if not _write_bits(&w, 3, 3) then return 0, false end
+		pos = 0
+		while pos < src_len do
+			local length: usize = 0
+			local distance: usize = 0
+			if src_len - pos >= 3 then
+				local word = ((&src[pos] as *const u16)[0] as u32) | ((src[pos + 2] as u32) << 16)
+				local key = (word * 0x9e3779b1) >> 21
+				local prev = table[key] as usize
+				table[key] = pos as u32
+				distance = pos - prev
+				if distance > 0 and distance <= DEFLATE_WINDOW_BYTES then
+					local limit = src_len - pos
+					if limit > 258 then limit = 258 end
+					while length < limit and src[prev + length] == src[pos + length] do length += 1 end
+				end
+			end
+			if length < 3 then
+				if not _emit_lit(&w, src[pos] as u64) then return 0, false end
+				pos += 1
+				continue
+			end
+			local index: usize = 0
+			while index < 28 and (length_base[index + 1] as usize) <= length do index += 1 end
+			if not _emit_lit(&w, 257 + (index as u64)) then return 0, false end
+			if not _write_bits(&w, (length as u64) - (length_base[index] as u64), length_bits[index] as u64) then return 0, false end
+			index = 0
+			while index < 29 and (distance_base[index + 1] as usize) <= distance do index += 1 end
+			if not _write_bits_rev(&w, index as u64, 5) then return 0, false end
+			if not _write_bits(&w, (distance as u64) - (distance_base[index] as u64), distance_bits[index] as u64) then return 0, false end
+			pos += length
+		end
+		if not _emit_lit(&w, 256) then return 0, false end
+		if w.width > 0 and not _write_bits(&w, 0, 8 - w.width) then return 0, false end
+		return w.pos, true
+	end
+
+	export function zlib_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+		if dst == nil or dst_cap < 6 or (dst as usize) + dst_cap < (dst as usize) then return 0, false end
+		local count, ok = compress(src, src_len, &dst[2], dst_cap - 6, scratch)
+		if not ok then return 0, false end
+		dst[0] = 0x78
+		dst[1] = 1
+		local trailer = &dst[count + 2] as *u32
+		trailer[0] = bswap32(adler32_update(1, src, src_len))
+		return count + 6, true
+	end
+end

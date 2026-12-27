@@ -1,0 +1,296 @@
+// LZFSE container with raw and LZVN blocks.
+module_version 1, 0, 0
+import "std/enc/fse.asm" as fse
+
+export const SCRATCH_BYTES: usize = 16384
+export const MAX_BLOCK_BYTES: usize = 65536
+export const BLOCK_RAW: u32 = 0x2d787662
+export const BLOCK_LZVN: u32 = 0x6e787662
+export const BLOCK_EOF: u32 = 0x24787662
+export const FSE_NORM_BYTES: usize = sizeof(fse.FseNorm)
+
+export struct LzfseParams
+	src: u64
+	src_len: u64
+	dst: u64
+	dst_cap: u64
+	scratch: u64
+end
+const assert(sizeof(LzfseParams) == 40)
+
+region text
+	export function compress_bound(src_len: usize): usize
+		return src_len + (src_len >> 4) + 64
+	end
+
+	function _valid(p: *const LzfseParams): bool
+		if p == nil or p.dst == 0 or p.dst + p.dst_cap < p.dst then return false end
+		return p.src_len == 0 or (p.src ~= 0 and p.scratch ~= 0 and p.src + p.src_len >= p.src)
+	end
+
+	function _run(dst: *u8, limit: usize, out: usize, opcode: u8, length: usize): usize
+		if out == limit then return 0 end
+		if length < 16 then
+			dst[out] = opcode | (length as u8)
+			return out + 1
+		end
+		if limit - out < 2 then return 0 end
+		dst[out] = opcode
+		dst[out + 1] = (length - 16) as u8
+		return out + 2
+	end
+
+	export function lzvn_compress(p: *const LzfseParams): (usize, bool)
+		if not _valid(p) or p.src_len > 0xffffffff then return 0, false end
+		local src = p.src as *const u8
+		local size = p.src_len as usize
+		local dst = p.dst as *u8
+		local limit = p.dst_cap as usize
+		local table = p.scratch as *u32
+		local pos: usize = 0
+		if size >= 12 then
+			while pos < SCRATCH_BYTES / 4 do
+				table[pos] = 0
+				pos += 1
+			end
+		end
+		pos = 1
+		local anchor: usize = 0
+		local out: usize = 0
+		local previous: usize = 0
+		local misses: usize = 0
+		while anchor < size do
+			local distance: usize = 0
+			local length: usize = 0
+			if size >= 12 and pos + 4 <= size then
+				local word = (&src[pos] as *const u32)[0]
+				local key = (word * 0x9e3779b1) >> 20
+				local prev = table[key] as usize
+				table[key] = pos as u32
+				distance = pos - prev
+				if distance > 65535 or word ~= (&src[prev] as *const u32)[0] then
+					misses += 1
+					pos += 1 + (misses >> 6)
+					continue
+				end
+				misses = 0
+				length = 4
+				while pos + length < size and src[pos + length] == src[prev + length] do length += 1 end
+			else
+				pos = size
+			end
+			while pos - anchor > 3 or (length == 0 and pos > anchor) do
+				local run = pos - anchor
+				if run > 271 then run = 271 end
+				out = _run(dst, limit, out, 0xf0, run)
+				if out == 0 or run > limit - out then return 0, false end
+				while run > 0 do
+					dst[out] = src[anchor]
+					out += 1
+					anchor += 1
+					run -= 1
+				end
+			end
+			if length == 0 then break end
+			local literals = pos - anchor
+			pos += length
+			if distance ~= previous or literals > 0 then
+				local run = 10 - 2 * literals
+				if run > length then run = length end
+				local tag = (literals << 6) | ((run - 3) << 3)
+				if distance == previous then
+					if out == limit then return 0, false end
+					dst[out] = (tag | 6) as u8
+					out += 1
+				elseif distance < 1536 then
+					if limit - out < 2 then return 0, false end
+					dst[out] = (tag | (distance >> 8)) as u8
+					dst[out + 1] = distance as u8
+					out += 2
+				else
+					if limit - out < 3 then return 0, false end
+					local pair = &dst[out + 1] as *u16
+					if distance <= 16383 then
+						run = length
+						if run > 34 then run = 34 end
+						dst[out] = (0xa0 | (literals << 3) | ((run - 3) >> 2)) as u8
+						pair[0] = ((distance << 2) | ((run - 3) & 3)) as u16
+					else
+						dst[out] = (tag | 7) as u8
+						pair[0] = distance as u16
+					end
+					out += 3
+				end
+				previous = distance
+				length -= run
+				if literals > limit - out then return 0, false end
+				while literals > 0 do
+					dst[out] = src[anchor]
+					anchor += 1
+					out += 1
+					literals -= 1
+				end
+			end
+			while length > 0 do
+				local run = length
+				if run > 271 then run = 271 end
+				out = _run(dst, limit, out, 0xe0, run)
+				if out == 0 then return 0, false end
+				length -= run
+			end
+			anchor = pos
+		end
+		if limit - out < 8 then return 0, false end
+		local marker = &dst[out] as *u64
+		marker[0] = 6
+		return out + 8, true
+	end
+
+	export function lzvn_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+		if src == nil or (dst == nil and dst_cap > 0) then return 0, false end
+		if (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then return 0, false end
+		local pos: usize = 0
+		local out: usize = 0
+		local distance: usize = 0
+		while pos < src_len do
+			local tag = src[pos] as usize
+			pos += 1
+			local literals: usize = 0
+			local length: usize = 0
+			if tag == 6 then return out, true end
+			if tag == 14 or tag == 22 then continue end
+			if tag >= 0xe0 then
+				length = tag & 15
+				if length == 0 then
+					if pos == src_len then return 0, false end
+					length = 16 + (src[pos] as usize)
+					pos += 1
+				end
+				if tag >= 0xf0 then
+					literals = length
+					length = 0
+				end
+			elseif tag >= 0xa0 and tag < 0xc0 then
+				if src_len - pos < 2 then return 0, false end
+				local pair = (&src[pos] as *const u16)[0] as usize
+				pos += 2
+				literals = (tag >> 3) & 3
+				length = 3 + ((tag & 7) << 2) + (pair & 3)
+				distance = pair >> 2
+			else
+				if (tag >= 0x70 and tag < 0x80) or tag >= 0xd0 then return 0, false end
+				literals = tag >> 6
+				length = 3 + ((tag >> 3) & 7)
+				local kind = tag & 7
+				if kind == 6 then
+					if tag < 0x40 then return 0, false end
+				elseif kind == 7 then
+					if src_len - pos < 2 then return 0, false end
+					distance = (&src[pos] as *const u16)[0] as usize
+					pos += 2
+				else
+					if pos == src_len then return 0, false end
+					distance = (kind << 8) | (src[pos] as usize)
+					pos += 1
+				end
+			end
+			if literals > src_len - pos or literals + length > dst_cap - out then return 0, false end
+			while literals > 0 do
+				dst[out] = src[pos]
+				out += 1
+				pos += 1
+				literals -= 1
+			end
+			if length > 0 and (distance == 0 or distance > out) then return 0, false end
+			while length > 0 do
+				dst[out] = dst[out - distance]
+				out += 1
+				length -= 1
+			end
+		end
+		return 0, false
+	end
+
+	export function compress(p: *const LzfseParams): (usize, bool)
+		if not _valid(p) then return 0, false end
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		local limit = p.dst_cap as usize
+		local pos: usize = 0
+		local out: usize = 0
+		while pos < (p.src_len as usize) do
+			local size = (p.src_len as usize) - pos
+			if size > MAX_BLOCK_BYTES then size = MAX_BLOCK_BYTES end
+			if limit - out < 12 then return 0, false end
+			local block: LzfseParams
+			block.src = &src[pos] as u64
+			block.src_len = size as u64
+			block.dst = &dst[out + 12] as u64
+			block.dst_cap = (limit - out - 12) as u64
+			block.scratch = p.scratch
+			local count, ok = lzvn_compress(&block)
+			local header = &dst[out] as *u32
+			header[1] = size as u32
+			if ok and count < size then
+				header[0] = BLOCK_LZVN
+				header[2] = count as u32
+				out += count + 12
+			else
+				if size > limit - out - 8 then return 0, false end
+				header[0] = BLOCK_RAW
+				out += 8
+				local i: usize = 0
+				while i < size do
+					dst[out + i] = src[pos + i]
+					i += 1
+				end
+				out += size
+			end
+			pos += size
+		end
+		if limit - out < 4 then return 0, false end
+		local marker = &dst[out] as *u32
+		marker[0] = BLOCK_EOF
+		return out + 4, true
+	end
+
+	export function decompress(p: *const LzfseParams): (usize, bool)
+		if p == nil or p.src == 0 or (p.dst == 0 and p.dst_cap > 0) then return 0, false end
+		if p.src + p.src_len < p.src or p.dst + p.dst_cap < p.dst then return 0, false end
+		local src = p.src as *const u8
+		local size = p.src_len as usize
+		local dst = p.dst as *u8
+		local pos: usize = 0
+		local out: usize = 0
+		while size - pos >= 4 do
+			local header = &src[pos] as *const u32
+			local kind = header[0]
+			if kind == BLOCK_EOF then return out, true end
+			if size - pos < 8 then return 0, false end
+			local length = header[1] as usize
+			if length > (p.dst_cap as usize) - out then return 0, false end
+			pos += 8
+			if kind == BLOCK_RAW then
+				if length > size - pos then return 0, false end
+				local i: usize = 0
+				while i < length do
+					dst[out + i] = src[pos + i]
+					i += 1
+				end
+				pos += length
+			elseif kind == BLOCK_LZVN then
+				if size - pos < 4 then return 0, false end
+				local payload = header[2] as usize
+				pos += 4
+				if payload > size - pos then return 0, false end
+				local count, ok = lzvn_decompress(&src[pos], payload, &dst[out], length)
+				if not ok or count ~= length then return 0, false end
+				pos += payload
+			else
+				return 0, false
+			end
+			out += length
+		end
+		return 0, false
+	end
+end

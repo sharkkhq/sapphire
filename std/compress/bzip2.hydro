@@ -1,0 +1,759 @@
+// BZIP2 stream and headerless level-1 codec.
+module_version 1, 0, 0
+import "std/enc/bitstream.asm" as bs
+
+export const ERR_INVALID: isize = -1
+export const ERR_OVERFLOW: isize = -2
+export const ERR_SCRATCH: isize = -3
+export const SCRATCH_BASE_BYTES: usize = 65536
+export const SCRATCH_PER_100K_BYTES: usize = 500000
+export const DECODE_SCRATCH_BYTES: usize = 565536
+export const ENCODE_SCRATCH_BYTES: usize = 565536
+export const MAX_SCRATCH_BYTES: usize = 4565536
+export const _MAX_SELECTORS: usize = 18002
+export const _MAX_CODE_LEN: usize = 20
+export const _QSTACK_CAP: usize = 4096
+
+export struct _DecScratch
+	br: [40]u8
+	dst_ptr: u64
+	dst_pos: u64
+	dst_cap: u64
+	max_block: u32
+	combined_crc: u32
+	block_crc: u32
+	orig_ptr: u32
+	n_in_use: u32
+	alpha_size: u32
+	n_groups: u32
+	n_selectors: u32
+	nblock: u32
+	group_no: u32
+	group_pos: u32
+	curr_group: u32
+	seq_to_unseq: [256]u8
+	mtf: [256]u8
+	cftab: [257]u32
+	min_len: [6]u32
+	max_len: [6]u32
+	limit: [132]u32
+	base: [132]u32
+	perm: [1548]u16
+	code_len: [260]u8
+	selector: [18004]u8
+end
+const assert(sizeof(_DecScratch) <= SCRATCH_BASE_BYTES)
+
+export struct _EncScratch
+	bw: [40]u8
+	src_ptr: u64
+	src_pos: u64
+	src_len: u64
+	max_block: u32
+	combined_crc: u32
+	block_crc: u32
+	orig_ptr: u32
+	nblock: u32
+	n_in_use: u32
+	alpha_size: u32
+	n_mtf: u32
+	block_period: u32
+	_pad0: u32
+	in_use: [256]u8
+	unseq_to_seq: [256]u8
+	mtf: [256]u8
+	cftab: [257]u32
+	freq: [258]u32
+	huff_len: [260]u8
+	huff_code: [258]u32
+	heap: [264]u32
+	weight: [520]u32
+	parent: [520]i32
+	qstack: [12288]u32
+end
+const assert(sizeof(_EncScratch) <= SCRATCH_BASE_BYTES)
+
+region rodata, align=16
+	asm [=[
+_crc32_table:
+	dword 0x00000000, 0x04c11db7, 0x09823b6e, 0x0d4326d9, 0x130476dc, 0x17c56b6b, 0x1a864db2, 0x1e475005
+	dword 0x2608edb8, 0x22c9f00f, 0x2f8ad6d6, 0x2b4bcb61, 0x350c9b64, 0x31cd86d3, 0x3c8ea00a, 0x384fbdbd
+	dword 0x4c11db70, 0x48d0c6c7, 0x4593e01e, 0x4152fda9, 0x5f15adac, 0x5bd4b01b, 0x569796c2, 0x52568b75
+	dword 0x6a1936c8, 0x6ed82b7f, 0x639b0da6, 0x675a1011, 0x791d4014, 0x7ddc5da3, 0x709f7b7a, 0x745e66cd
+	dword 0x9823b6e0, 0x9ce2ab57, 0x91a18d8e, 0x95609039, 0x8b27c03c, 0x8fe6dd8b, 0x82a5fb52, 0x8664e6e5
+	dword 0xbe2b5b58, 0xbaea46ef, 0xb7a96036, 0xb3687d81, 0xad2f2d84, 0xa9ee3033, 0xa4ad16ea, 0xa06c0b5d
+	dword 0xd4326d90, 0xd0f37027, 0xddb056fe, 0xd9714b49, 0xc7361b4c, 0xc3f706fb, 0xceb42022, 0xca753d95
+	dword 0xf23a8028, 0xf6fb9d9f, 0xfbb8bb46, 0xff79a6f1, 0xe13ef6f4, 0xe5ffeb43, 0xe8bccd9a, 0xec7dd02d
+	dword 0x34867077, 0x30476dc0, 0x3d044b19, 0x39c556ae, 0x278206ab, 0x23431b1c, 0x2e003dc5, 0x2ac12072
+	dword 0x128e9dcf, 0x164f8078, 0x1b0ca6a1, 0x1fcdbb16, 0x018aeb13, 0x054bf6a4, 0x0808d07d, 0x0cc9cdca
+	dword 0x7897ab07, 0x7c56b6b0, 0x71159069, 0x75d48dde, 0x6b93dddb, 0x6f52c06c, 0x6211e6b5, 0x66d0fb02
+	dword 0x5e9f46bf, 0x5a5e5b08, 0x571d7dd1, 0x53dc6066, 0x4d9b3063, 0x495a2dd4, 0x44190b0d, 0x40d816ba
+	dword 0xaca5c697, 0xa864db20, 0xa527fdf9, 0xa1e6e04e, 0xbfa1b04b, 0xbb60adfc, 0xb6238b25, 0xb2e29692
+	dword 0x8aad2b2f, 0x8e6c3698, 0x832f1041, 0x87ee0df6, 0x99a95df3, 0x9d684044, 0x902b669d, 0x94ea7b2a
+	dword 0xe0b41de7, 0xe4750050, 0xe9362689, 0xedf73b3e, 0xf3b06b3b, 0xf771768c, 0xfa325055, 0xfef34de2
+	dword 0xc6bcf05f, 0xc27dede8, 0xcf3ecb31, 0xcbffd686, 0xd5b88683, 0xd1799b34, 0xdc3abded, 0xd8fba05a
+	dword 0x690ce0ee, 0x6dcdfd59, 0x608edb80, 0x644fc637, 0x7a089632, 0x7ec98b85, 0x738aad5c, 0x774bb0eb
+	dword 0x4f040d56, 0x4bc510e1, 0x46863638, 0x42472b8f, 0x5c007b8a, 0x58c1663d, 0x558240e4, 0x51435d53
+	dword 0x251d3b9e, 0x21dc2629, 0x2c9f00f0, 0x285e1d47, 0x36194d42, 0x32d850f5, 0x3f9b762c, 0x3b5a6b9b
+	dword 0x0315d626, 0x07d4cb91, 0x0a97ed48, 0x0e56f0ff, 0x1011a0fa, 0x14d0bd4d, 0x19939b94, 0x1d528623
+	dword 0xf12f560e, 0xf5ee4bb9, 0xf8ad6d60, 0xfc6c70d7, 0xe22b20d2, 0xe6ea3d65, 0xeba91bbc, 0xef68060b
+	dword 0xd727bbb6, 0xd3e6a601, 0xdea580d8, 0xda649d6f, 0xc423cd6a, 0xc0e2d0dd, 0xcda1f604, 0xc960ebb3
+	dword 0xbd3e8d7e, 0xb9ff90c9, 0xb4bcb610, 0xb07daba7, 0xae3afba2, 0xaafbe615, 0xa7b8c0cc, 0xa379dd7b
+	dword 0x9b3660c6, 0x9ff77d71, 0x92b45ba8, 0x9675461f, 0x8832161a, 0x8cf30bad, 0x81b02d74, 0x857130c3
+	dword 0x5d8a9099, 0x594b8d2e, 0x5408abf7, 0x50c9b640, 0x4e8ee645, 0x4a4ffbf2, 0x470cdd2b, 0x43cdc09c
+	dword 0x7b827d21, 0x7f436096, 0x7200464f, 0x76c15bf8, 0x68860bfd, 0x6c47164a, 0x61043093, 0x65c52d24
+	dword 0x119b4be9, 0x155a565e, 0x18197087, 0x1cd86d30, 0x029f3d35, 0x065e2082, 0x0b1d065b, 0x0fdc1bec
+	dword 0x3793a651, 0x3352bbe6, 0x3e119d3f, 0x3ad08088, 0x2497d08d, 0x2056cd3a, 0x2d15ebe3, 0x29d4f654
+	dword 0xc5a92679, 0xc1683bce, 0xcc2b1d17, 0xc8ea00a0, 0xd6ad50a5, 0xd26c4d12, 0xdf2f6bcb, 0xdbee767c
+	dword 0xe3a1cbc1, 0xe760d676, 0xea23f0af, 0xeee2ed18, 0xf0a5bd1d, 0xf464a0aa, 0xf9278673, 0xfde69bc4
+	dword 0x89b8fd09, 0x8d79e0be, 0x803ac667, 0x84fbdbd0, 0x9abc8bd5, 0x9e7d9662, 0x933eb0bb, 0x97ffad0c
+	dword 0xafb010b1, 0xab710d06, 0xa6322bdf, 0xa2f33668, 0xbcb4666d, 0xb8757bda, 0xb5365d03, 0xb1f740b4
+]=]
+end
+
+region text
+	export function scratch_size(block_size_100k: u32): usize
+		if block_size_100k < 1 or block_size_100k > 9 then return 0 end
+		return SCRATCH_BASE_BYTES + (block_size_100k as usize) * SCRATCH_PER_100K_BYTES
+	end
+
+	export function crc32_update(crc: u32, src: *const u8, len: usize): u32
+		if src == nil then return crc end
+		local address: u64 = 0
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _crc32_table
+		]=]
+		local table = address as *const u32
+		local value = crc ^ 0xffffffff
+		local i: usize = 0
+		while i < len do
+			value = (value << 8) ^ table[(value >> 24) ^ (src[i] as u32)]
+			i += 1
+		end
+		return value ^ 0xffffffff
+	end
+
+	function _dec_build_huff(st: *_DecScratch, group: u32): bool
+		local first: u32 = 0
+		local index: u32 = 0
+		local width: u32 = 1
+		local row = group * 22
+		st.min_len[group] = 0
+		while width <= 20 do
+			first = first << 1
+			st.base[row + width] = first - index
+			local symbol: u32 = 0
+			while symbol < st.alpha_size do
+				if (st.code_len[symbol] as u32) == width then
+					if st.min_len[group] == 0 then st.min_len[group] = width end
+					st.max_len[group] = width
+					st.perm[group * 258 + index] = symbol as u16
+					index += 1
+					first += 1
+				end
+				symbol += 1
+			end
+			if first > (1 << width) then return false end
+			st.limit[row + width] = first
+			width += 1
+		end
+		return index == st.alpha_size
+	end
+
+	function _dec_next_sym(st: *_DecScratch): (u32, bool)
+		if st.group_pos == 0 then
+			if st.group_no >= st.n_selectors then return 0, false end
+			st.curr_group = st.selector[st.group_no] as u32
+			st.group_no += 1
+			st.group_pos = 50
+		end
+		st.group_pos -= 1
+		local group = st.curr_group
+		local width = st.min_len[group]
+		local br = st as *bs.BitReader
+		local code, ok = bs.read_msb(br, width)
+		if not ok then return 0, false end
+		while code >= st.limit[group * 22 + width] do
+			if width == st.max_len[group] then return 0, false end
+			local bit, read = bs.read_msb(br, 1)
+			if not read then return 0, false end
+			code = (code << 1) | bit
+			width += 1
+		end
+		local index = code - st.base[group * 22 + width]
+		if index >= st.alpha_size then return 0, false end
+		return st.perm[group * 258 + index] as u32, true
+	end
+
+	function _dec_block(st: *_DecScratch): isize
+		local br = st as *bs.BitReader
+		local crc, got_crc = bs.read_msb(br, 32)
+		local origin, got_origin = bs.read_msb(br, 25)
+		if not got_crc or not got_origin or origin >= st.max_block then return ERR_INVALID end
+		st.block_crc = crc
+		st.orig_ptr = origin
+		local ranges, got_ranges = bs.read_msb(br, 16)
+		if not got_ranges or ranges == 0 then return ERR_INVALID end
+		local used: u32 = 0
+		local i: u32 = 0
+		while i < 16 do
+			if (ranges & (32768 >> i)) ~= 0 then
+				local bitmap, ok = bs.read_msb(br, 16)
+				if not ok then return ERR_INVALID end
+				local j: u32 = 0
+				while j < 16 do
+					if (bitmap & (32768 >> j)) ~= 0 then
+						st.seq_to_unseq[used] = (i * 16 + j) as u8
+						used += 1
+					end
+					j += 1
+				end
+			end
+			i += 1
+		end
+		if used == 0 then return ERR_INVALID end
+		st.n_in_use = used
+		st.alpha_size = used + 2
+		local groups, got_groups = bs.read_msb(br, 3)
+		local selectors, got_selectors = bs.read_msb(br, 15)
+		if not got_groups or not got_selectors or groups < 2 or groups > 6 then return ERR_INVALID end
+		if selectors == 0 or selectors > 18002 then return ERR_INVALID end
+		st.n_groups = groups
+		st.n_selectors = selectors
+		i = 0
+		while i < groups do
+			st.mtf[i] = i as u8
+			i += 1
+		end
+		i = 0
+		while i < selectors do
+			local index: u32 = 0
+			while true do
+				local bit, ok = bs.read_msb(br, 1)
+				if not ok then return ERR_INVALID end
+				if bit == 0 then break end
+				index += 1
+				if index >= groups then return ERR_INVALID end
+			end
+			local group = st.mtf[index]
+			while index > 0 do
+				st.mtf[index] = st.mtf[index - 1]
+				index -= 1
+			end
+			st.mtf[0] = group
+			st.selector[i] = group
+			i += 1
+		end
+		i = 0
+		while i < groups do
+			local width, ok = bs.read_msb(br, 5)
+			if not ok then return ERR_INVALID end
+			local j: u32 = 0
+			while j < st.alpha_size do
+				if width < 1 or width > 20 then return ERR_INVALID end
+				local change, read = bs.read_msb(br, 1)
+				if not read then return ERR_INVALID end
+				if change == 0 then
+					st.code_len[j] = width as u8
+					j += 1
+				else
+					local down, found = bs.read_msb(br, 1)
+					if not found then return ERR_INVALID end
+					if down == 0 then width += 1 else width -= 1 end
+				end
+			end
+			if not _dec_build_huff(st, i) then return ERR_INVALID end
+			i += 1
+		end
+		local memory = st as *u8
+		local block = &memory[SCRATCH_BASE_BYTES]
+		local links = &block[st.max_block] as *u32
+		i = 0
+		while i < 256 do
+			if i < used then st.mtf[i] = st.seq_to_unseq[i] end
+			st.cftab[i] = 0
+			i += 1
+		end
+		st.group_no = 0
+		st.group_pos = 0
+		local size: u32 = 0
+		local weight: u32 = 1
+		while true do
+			local symbol, ok = _dec_next_sym(st)
+			if not ok then return ERR_INVALID end
+			if symbol == used + 1 then break end
+			local run: u32 = 1
+			if symbol < 2 then
+				run = (symbol + 1) * weight
+				weight = weight << 1
+			else
+				weight = 1
+				local index = symbol - 1
+				local value = st.mtf[index]
+				while index > 0 do
+					st.mtf[index] = st.mtf[index - 1]
+					index -= 1
+				end
+				st.mtf[0] = value
+			end
+			if run > st.max_block - size then return ERR_INVALID end
+			local byte = st.mtf[0]
+			st.cftab[byte] += run
+			while run > 0 do
+				block[size] = byte
+				size += 1
+				run -= 1
+			end
+		end
+		if origin >= size then return ERR_INVALID end
+		st.nblock = size
+		local sum: u32 = 0
+		i = 0
+		while i < 256 do
+			local count = st.cftab[i]
+			st.cftab[i] = sum
+			sum += count
+			i += 1
+		end
+		i = 0
+		while i < size do
+			local byte = block[i]
+			links[st.cftab[byte]] = i
+			st.cftab[byte] += 1
+			i += 1
+		end
+		local dst = st.dst_ptr as *u8
+		local start = st.dst_pos
+		local index = origin
+		local last: u8 = 0
+		local repeats: u32 = 0
+		i = 0
+		while i < size do
+			index = links[index]
+			local byte = block[index]
+			local run: u64 = 1
+			if repeats == 4 then
+				run = byte as u64
+				repeats = 0
+			else
+				if byte ~= last then repeats = 0 end
+				last = byte
+				repeats += 1
+			end
+			if run > st.dst_cap - st.dst_pos then return ERR_OVERFLOW end
+			while run > 0 do
+				dst[st.dst_pos] = last
+				st.dst_pos += 1
+				run -= 1
+			end
+			i += 1
+		end
+		if repeats == 4 or crc32_update(0, &dst[start], (st.dst_pos - start) as usize) ~= crc then return ERR_INVALID end
+		st.combined_crc = ((st.combined_crc << 1) | (st.combined_crc >> 31)) ^ crc
+		return 0
+	end
+
+	function _dec_stream(st: *_DecScratch): isize
+		local br = st as *bs.BitReader
+		st.dst_pos = 0
+		st.combined_crc = 0
+		while true do
+			local high, got_high = bs.read_msb(br, 24)
+			local low, got_low = bs.read_msb(br, 24)
+			if not got_high or not got_low then return ERR_INVALID end
+			if high == 0x177245 and low == 0x385090 then
+				local crc, ok = bs.read_msb(br, 32)
+				if not ok or crc ~= st.combined_crc then return ERR_INVALID end
+				bs.align_byte(br)
+				if bs.bits_remaining(br) ~= 0 then return ERR_INVALID end
+				return st.dst_pos as isize
+			end
+			if high ~= 0x314159 or low ~= 0x265359 then return ERR_INVALID end
+			local status = _dec_block(st)
+			if status < 0 then return status end
+		end
+		return ERR_INVALID
+	end
+
+	export function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8, scratch_len: usize): isize
+		if src == nil or src_len < 4 or (dst == nil and dst_cap > 0) then return ERR_INVALID end
+		if (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then return ERR_INVALID end
+		if src[0] ~= 66 or src[1] ~= 90 or src[2] ~= 104 or src[3] < 49 or src[3] > 57 then return ERR_INVALID end
+		local level = (src[3] as u32) - 48
+		if scratch == nil or scratch_len < scratch_size(level) then return ERR_SCRATCH end
+		local st = scratch as *_DecScratch
+		st.max_block = level * 100000
+		st.dst_ptr = dst as u64
+		st.dst_cap = dst_cap as u64
+		bs.reader_init(scratch as *bs.BitReader, &src[4], src_len - 4)
+		return _dec_stream(st)
+	end
+
+	export function decompress_raw_block1(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8, scratch_len: usize): isize
+		if src == nil or (dst == nil and dst_cap > 0) then return ERR_INVALID end
+		if (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then return ERR_INVALID end
+		if scratch == nil or scratch_len < DECODE_SCRATCH_BYTES then return ERR_SCRATCH end
+		local st = scratch as *_DecScratch
+		st.max_block = 100000
+		st.dst_ptr = dst as u64
+		st.dst_cap = dst_cap as u64
+		bs.reader_init(scratch as *bs.BitReader, src, src_len)
+		return _dec_stream(st)
+	end
+
+	function _enc_bwt_sort(st: *_EncScratch): bool
+		local memory = st as *u8
+		local block = &memory[SCRATCH_BASE_BYTES]
+		local suffix = &block[st.max_block] as *u32
+		local size = st.nblock
+		// Use the suffix workspace for the prefix function before sorting. Equal
+		// rotations of a periodic block need only one period of comparison.
+		local i: u32 = 1
+		suffix[0] = 0
+		while i < size do
+			local k = suffix[i - 1]
+			while k > 0 and block[k] ~= block[i] do k = suffix[k - 1] end
+			if block[k] == block[i] then k += 1 end
+			suffix[i] = k
+			i += 1
+		end
+		local period = size - suffix[size - 1]
+		if size % period ~= 0 then period = size end
+		st.block_period = period
+		i = 0
+		while i < size do
+			suffix[i] = i
+			i += 1
+		end
+		// RLE packing reserves enough tail space for a wrapping 8-byte key.
+		i = 0
+		while i < 7 do
+			block[size + i] = block[i]
+			i += 1
+		end
+		local work = &st.qstack[0]
+		work[0] = 0
+		work[1] = size
+		work[2] = 0
+		local top: u32 = 3
+		local starts: [3]u32
+		local ends: [3]u32
+		local depths: [3]u32
+		while top > 0 do
+			top -= 3
+			local lo = work[top]
+			local hi = work[top + 1]
+			local depth = work[top + 2]
+			local mid = suffix[(lo + hi) >> 1] + depth
+			if mid >= size then mid -= size end
+			local pivot = bswap64((&block[mid] as *const u64)[0])
+			local left = lo
+			local right = hi
+			i = lo
+			while i < right do
+				local pos = suffix[i]
+				local key = pos + depth
+				if key >= size then key -= size end
+				local value = bswap64((&block[key] as *const u64)[0])
+				if value < pivot then
+					suffix[i] = suffix[left]
+					suffix[left] = pos
+					left += 1
+					i += 1
+				elseif value > pivot then
+					right -= 1
+					suffix[i] = suffix[right]
+					suffix[right] = pos
+				else
+					i += 1
+				end
+			end
+			starts[0] = lo
+			ends[0] = left
+			depths[0] = depth
+			starts[1] = left
+			ends[1] = right
+			depths[1] = depth + 8
+			starts[2] = right
+			ends[2] = hi
+			depths[2] = depth
+			// Process smaller partitions first to bound stack depth logarithmically.
+			while true do
+				local largest: u32 = 1
+				local part: u32 = 0
+				i = 0
+				while i < 3 do
+					if depths[i] < period and ends[i] - starts[i] > largest then
+						largest = ends[i] - starts[i]
+						part = i
+					end
+					i += 1
+				end
+				if largest == 1 then break end
+				if top >= 12288 then return false end
+				work[top] = starts[part]
+				work[top + 1] = ends[part]
+				work[top + 2] = depths[part]
+				top += 3
+				ends[part] = starts[part]
+			end
+		end
+		return true
+	end
+
+	function _enc_make_code_lens(st: *_EncScratch)
+		local count = st.alpha_size
+		local i: u32 = 0
+		while i < count do
+			st.weight[i] = st.freq[i]
+			if st.weight[i] == 0 then st.weight[i] = 1 end
+			i += 1
+		end
+		while true do
+			local active = count
+			i = 0
+			while i < active do
+				st.heap[i] = i
+				i += 1
+			end
+			local node = count
+			while active > 1 do
+				local combined: u32 = 0
+				local child: u32 = 0
+				while child < 2 do
+					local least: u32 = 0
+					i = 1
+					while i < active do
+						if st.weight[st.heap[i]] < st.weight[st.heap[least]] then least = i end
+						i += 1
+					end
+					local id = st.heap[least]
+					st.parent[id] = node as i32
+					combined += st.weight[id]
+					active -= 1
+					st.heap[least] = st.heap[active]
+					child += 1
+				end
+				st.weight[node] = combined
+				st.heap[active] = node
+				active += 1
+				node += 1
+			end
+			local too_long = false
+			i = 0
+			while i < count do
+				local id = i
+				local depth: u32 = 0
+				while id ~= node - 1 do
+					id = st.parent[id] as u32
+					depth += 1
+				end
+				if depth > 20 then too_long = true end
+				st.huff_len[i] = depth as u8
+				i += 1
+			end
+			if not too_long then break end
+			i = 0
+			while i < count do
+				st.weight[i] = 1 + (st.weight[i] >> 1)
+				i += 1
+			end
+		end
+		local code: u32 = 0
+		local width: u8 = 1
+		while width <= 20 do
+			i = 0
+			while i < count do
+				if st.huff_len[i] == width then
+					st.huff_code[i] = code
+					code += 1
+				end
+				i += 1
+			end
+			code = code << 1
+			width += 1
+		end
+	end
+
+	function _enc_write_block(st: *_EncScratch): bool
+		if not _enc_bwt_sort(st) then return false end
+		local memory = st as *u8
+		local block = &memory[SCRATCH_BASE_BYTES]
+		local suffix = &block[st.max_block] as *u32
+		local symbols = suffix as *u16
+		local size = st.nblock
+		local i: u32 = 0
+		while i < 256 do
+			st.in_use[i] = 0
+			i += 1
+		end
+		i = 0
+		while i < size do
+			st.in_use[block[i]] = 1
+			i += 1
+		end
+		local used: u32 = 0
+		local ranges: u32 = 0
+		i = 0
+		while i < 256 do
+			if st.in_use[i] ~= 0 then
+				st.mtf[used] = i as u8
+				used += 1
+				ranges = ranges | (32768 >> (i >> 4))
+			end
+			i += 1
+		end
+		st.n_in_use = used
+		st.alpha_size = used + 2
+		i = 0
+		while i < st.alpha_size do
+			st.freq[i] = 0
+			i += 1
+		end
+		// MTF symbols occupy half the width of the consumed suffix indices.
+		local pending: u32 = 0
+		local count: u32 = 0
+		i = 0
+		while i <= size do
+			local symbol = used + 1
+			if i < size then
+				local pos = suffix[i]
+				if pos == 0 then
+					st.orig_ptr = i
+					pos = size
+				end
+				local byte = block[pos - 1]
+				if byte == st.mtf[0] then
+					pending += 1
+					i += 1
+					continue
+				end
+				local index: u32 = 1
+				while index < used and st.mtf[index] ~= byte do index += 1 end
+				if index == used then return false end
+				symbol = index + 1
+				while index > 0 do
+					st.mtf[index] = st.mtf[index - 1]
+					index -= 1
+				end
+				st.mtf[0] = byte
+			end
+			while pending > 0 do
+				pending -= 1
+				local bit = pending & 1
+				symbols[count] = bit as u16
+				st.freq[bit] += 1
+				count += 1
+				pending = pending >> 1
+			end
+			symbols[count] = symbol as u16
+			st.freq[symbol] += 1
+			count += 1
+			i += 1
+		end
+		st.n_mtf = count
+		_enc_make_code_lens(st)
+		local bw = st as *bs.BitWriter
+		if not bs.write_msb(bw, 0x314159, 24) or not bs.write_msb(bw, 0x265359, 24) then return false end
+		if not bs.write_msb(bw, st.block_crc, 32) or not bs.write_msb(bw, st.orig_ptr, 25) then return false end
+		if not bs.write_msb(bw, ranges, 16) then return false end
+		i = 0
+		while i < 16 do
+			if (ranges & (32768 >> i)) ~= 0 then
+				local bitmap: u32 = 0
+				local j: u32 = 0
+				while j < 16 do
+					bitmap = (bitmap << 1) | (st.in_use[i * 16 + j] as u32)
+					j += 1
+				end
+				if not bs.write_msb(bw, bitmap, 16) then return false end
+			end
+			i += 1
+		end
+		local selectors = (count + 49) / 50
+		if not bs.write_msb(bw, 2, 3) or not bs.write_msb(bw, selectors, 15) then return false end
+		while selectors > 0 do
+			if not bs.write_msb(bw, 0, 1) then return false end
+			selectors -= 1
+		end
+		local group: u32 = 0
+		while group < 2 do
+			local width = st.huff_len[0]
+			if not bs.write_msb(bw, width as u32, 5) then return false end
+			i = 0
+			while i < st.alpha_size do
+				while width < st.huff_len[i] do
+					if not bs.write_msb(bw, 2, 2) then return false end
+					width += 1
+				end
+				while width > st.huff_len[i] do
+					if not bs.write_msb(bw, 3, 2) then return false end
+					width -= 1
+				end
+				if not bs.write_msb(bw, 0, 1) then return false end
+				i += 1
+			end
+			group += 1
+		end
+		i = 0
+		while i < count do
+			local symbol = symbols[i]
+			if not bs.write_msb(bw, st.huff_code[symbol], st.huff_len[symbol] as u32) then return false end
+			i += 1
+		end
+		return true
+	end
+
+	export function compress_level(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8, block_size_100k: u32): isize
+		if dst == nil or (src == nil and src_len > 0) then return ERR_INVALID end
+		if scratch == nil then return ERR_SCRATCH end
+		if block_size_100k < 1 or block_size_100k > 9 then return ERR_INVALID end
+		if (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then return ERR_INVALID end
+		local st = scratch as *_EncScratch
+		local bw = scratch as *bs.BitWriter
+		st.src_ptr = src as u64
+		st.src_len = src_len as u64
+		st.max_block = block_size_100k * 100000
+		st.combined_crc = 0
+		local block = &scratch[SCRATCH_BASE_BYTES]
+		bs.writer_init(bw, dst, dst_cap)
+		if not bs.write_msb(bw, 0x425a6830 + block_size_100k, 32) then return ERR_OVERFLOW end
+		local pos: usize = 0
+		while pos < src_len do
+			local start = pos
+			local size: u32 = 0
+			while pos < src_len and size < st.max_block - 20 do
+				local byte = src[pos]
+				local run: usize = 1
+				while run < 255 and run < src_len - pos and src[pos + run] == byte do run += 1 end
+				pos += run
+				local copies = run
+				if copies > 4 then copies = 4 end
+				while copies > 0 do
+					block[size] = byte
+					size += 1
+					copies -= 1
+				end
+				if run >= 4 then
+					block[size] = (run - 4) as u8
+					size += 1
+				end
+			end
+			st.src_pos = pos as u64
+			st.nblock = size
+			st.block_crc = crc32_update(0, &src[start], pos - start)
+			if not _enc_write_block(st) then return ERR_OVERFLOW end
+			st.combined_crc = ((st.combined_crc << 1) | (st.combined_crc >> 31)) ^ st.block_crc
+		end
+		if not bs.write_msb(bw, 0x177245, 24) or not bs.write_msb(bw, 0x385090, 24) then return ERR_OVERFLOW end
+		if not bs.write_msb(bw, st.combined_crc, 32) then return ERR_OVERFLOW end
+		local count = bs.flush_msb(bw)
+		if bw.overflow ~= 0 then return ERR_OVERFLOW end
+		return count as isize
+	end
+
+	export function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8, scratch_len: usize): isize
+		if scratch == nil or scratch_len < ENCODE_SCRATCH_BYTES then return ERR_SCRATCH end
+		return compress_level(src, src_len, dst, dst_cap, scratch, 1)
+	end
+end

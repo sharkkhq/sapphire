@@ -1,0 +1,1049 @@
+// RFC 8878 frames and dictionary-free block codec.
+module_version 1, 0, 0
+
+export const ZSTD_MAGIC: u32 = 0xFD2FB528 // advise:ignore prefix-stutter
+export const ZSTD_SKIP_MAGIC_LO: u32 = 0x184D2A50 // advise:ignore prefix-stutter
+export const ZSTD_SKIP_MAGIC_HI: u32 = 0x184D2A5F // advise:ignore prefix-stutter
+export const ZSTD_MAX_WINDOW_SZ: usize = 8388608 // advise:ignore prefix-stutter
+export const ZSTD_MAX_BLOCK_SZ: usize = 131072 // advise:ignore prefix-stutter
+export const ZSTD_DECOMPRESS_SCRATCH_SZ: usize = 147456 // advise:ignore prefix-stutter
+export const ZSTD_COMPRESS_SCRATCH_SZ: usize = 163840 // advise:ignore prefix-stutter
+export const ZSTD_OK: i64 = 0 // advise:ignore prefix-stutter
+export const ZSTD_SIZE_UNKNOWN: i64 = 1 // advise:ignore prefix-stutter
+export const ZSTD_ERR_INVALID: i64 = -1 // advise:ignore prefix-stutter
+export const ZSTD_ERR_CORRUPT: i64 = -2 // advise:ignore prefix-stutter
+export const ZSTD_ERR_DST_TOO_SMALL: i64 = -3 // advise:ignore prefix-stutter
+export const ZSTD_ERR_TRUNCATED: i64 = -4 // advise:ignore prefix-stutter
+export const ZSTD_ERR_DICT: i64 = -5 // advise:ignore prefix-stutter
+export const ZSTD_ERR_WINDOW: i64 = -6 // advise:ignore prefix-stutter
+export const ZSTD_ERR_CHECKSUM: i64 = -7 // advise:ignore prefix-stutter
+export const ZSTD_ENC_MAX_BLK: usize = 65535 // advise:ignore prefix-stutter
+export const ZSTD_ENC_MAX_SEQS: usize = 8192 // advise:ignore prefix-stutter
+export const ZSTD_ENC_HASH_SIZE: usize = 4096 // advise:ignore prefix-stutter
+
+export struct ZstdDecScratch
+	state: [256]u8
+	huff_tbl: [2048]u16
+	fse_ll: [512]u32
+	fse_ml: [512]u32
+	fse_of: [256]u32
+	fse_hw: [64]u32
+	huff_w: [256]u8
+	huff_rank: [16]u16
+	fse_norm: [64]u16
+	fse_next: [64]u16
+	_pad0: [6112]u8
+	lit_buf: [131072]u8
+end
+const assert(sizeof(ZstdDecScratch) == 147456)
+
+export struct ZstdEncScratch
+	state: [256]u8
+	fse_ll: [64]u32
+	fse_ml: [64]u32
+	fse_of: [32]u32
+	fse_next: [64]u16
+	_pad0: [1024]u8
+	hash: [4096]u32
+	lit_buf: [65536]u8
+	seq_buf: [8192]u64
+end
+const assert(sizeof(ZstdEncScratch) == 149504)
+
+export struct ZstdEncState
+	bw_cur: u64
+	bw_end: u64
+	bw_acc: u64
+	bw_bits: u64
+	bw_err: u64
+end
+const assert(sizeof(ZstdEncState) == 40)
+
+export struct ZstdDecState
+	rep0: u64
+	rep1: u64
+	rep2: u64
+	window_size: u64
+	block_max_size: u64
+	fcs: u64
+	lit_ptr: u64
+	lit_len: u64
+	lit_pos: u64
+	has_fcs: u8
+	has_csum: u8
+	has_huff: u8
+	huff_max_bits: u8
+	has_ll: u8
+	ll_log: u8
+	has_ml: u8
+	ml_log: u8
+	has_of: u8
+	of_log: u8
+	lit_is_rle: u8
+	lit_rle_byte: u8
+	_pad0: u32
+	frame_start: u64
+	dst_base: u64
+	dst_cur: u64
+	dst_end: u64
+	rbit_base: u64
+	rbit_rem: u64
+	out_log_tmp: u64
+end
+const assert(sizeof(ZstdDecState) == 144)
+
+region text, align=16
+	asm [=[
+
+align 8
+_zstd_xxh_primes:
+	qword 0x9E3779B185EBCA87                // P1
+	qword 0xC2B2AE3D27D4EB4F                // P2
+	qword 0x165667B19E3779F9                // P3
+	qword 0x85EBCA77C2B2AE63                // P4
+	qword 0x27D4EB2F165667C5                // P5
+
+	align 2
+	// RFC 8878 §3.1.1.3.2.2 Predefined FSE distributions (0xFFFF = -1)
+_zstd_ll_default_norm:
+	word 4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1
+	word 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1
+	word 65535, 65535, 65535, 65535
+
+_zstd_ml_default_norm:
+	word 1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1
+	word 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	word 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 65535, 65535
+	word 65535, 65535, 65535, 65535, 65535
+
+_zstd_of_default_norm:
+	word 1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1
+	word 1, 1, 1, 1, 1, 1, 1, 1, 65535, 65535, 65535, 65535, 65535
+
+	align 4
+	// RFC 8878 §3.1.1.3.2.1.1 LL & ML baselines (u32) and extra bits (u8)
+_zstd_ll_base:
+	dword 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+	dword 16, 18, 20, 22, 24, 28, 32, 40, 48, 64, 128, 256, 512, 1024, 2048, 4096
+	dword 8192, 16384, 32768, 65536
+
+_zstd_ml_base:
+	dword 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18
+	dword 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34
+	dword 35, 37, 39, 41, 43, 47, 51, 59, 67, 83, 99, 131, 259, 515, 1027, 2051
+	dword 4099, 8195, 16387, 32771, 65539
+
+_zstd_ll_bits:
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12
+	byte 13, 14, 15, 16
+
+_zstd_ml_bits:
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11
+	byte 12, 13, 14, 15, 16
+	align 4
+
+]=]
+
+	function _zstd_xxh64(src: *const u8, size: usize): u64
+		local address: u64 = 0
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_xxh_primes
+		]=]
+		local prime = address as *const u64
+		local h = prime[4]
+		local pos: usize = 0
+		if size >= 32 then
+			local lanes: [4]u64
+			lanes[0] = prime[0] + prime[1]
+			lanes[1] = prime[1]
+			lanes[2] = 0
+			lanes[3] = 0 - prime[0]
+			while size - pos >= 32 do
+				local i: usize = 0
+				while i < 4 do
+					local v = lanes[i] + (&src[pos] as *const u64)[0] * prime[1]
+					lanes[i] = ((v << 31) | (v >> 33)) * prime[0]
+					pos += 8
+					i += 1
+				end
+			end
+			h = ((lanes[0] << 1) | (lanes[0] >> 63)) + ((lanes[1] << 7) | (lanes[1] >> 57))
+			h += ((lanes[2] << 12) | (lanes[2] >> 52)) + ((lanes[3] << 18) | (lanes[3] >> 46))
+			local i: usize = 0
+			while i < 4 do
+				local v = lanes[i] * prime[1]
+				h = (h ^ (((v << 31) | (v >> 33)) * prime[0])) * prime[0] + prime[3]
+				i += 1
+			end
+		end
+		h += size as u64
+		while size - pos >= 8 do
+			local v = (&src[pos] as *const u64)[0] * prime[1]
+			h = h ^ (((v << 31) | (v >> 33)) * prime[0])
+			h = ((h << 27) | (h >> 37)) * prime[0] + prime[3]
+			pos += 8
+		end
+		if size - pos >= 4 then
+			h = h ^ (((&src[pos] as *const u32)[0] as u64) * prime[0])
+			h = ((h << 23) | (h >> 41)) * prime[1] + prime[2]
+			pos += 4
+		end
+		while pos < size do
+			h = h ^ ((src[pos] as u64) * prime[4])
+			h = ((h << 11) | (h >> 53)) * prime[0]
+			pos += 1
+		end
+		h = (h ^ (h >> 33)) * prime[1]
+		h = (h ^ (h >> 29)) * prime[2]
+		return h ^ (h >> 32)
+	end
+
+	function _zstd_rbit_init(st: *ZstdDecState, src: *const u8, size: usize): bool
+		if size == 0 or src[size - 1] == 0 then return false end
+		st.rbit_base = src as u64
+		st.rbit_rem = ((size - 1) as u64) * 8 + 31 - (clz32(src[size - 1] as u32) as u64)
+		return true
+	end
+
+	// Reads consume from the high end. An underflow is sticky until the next stream.
+	function _zstd_rbit_read(st: *ZstdDecState, width: u32): u32
+		if width == 0 then return 0 end
+		if st.rbit_rem < (width as u64) or st.rbit_rem == 0xffffffffffffffff then
+			st.rbit_rem = 0xffffffffffffffff
+			return 0
+		end
+		local end_byte = (st.rbit_rem + 7) >> 3
+		st.rbit_rem -= width as u64
+		local start = st.rbit_rem >> 3
+		local src = st.rbit_base as *const u8
+		local value: u64 = 0
+		while end_byte > start do
+			end_byte -= 1
+			value = (value << 8) | (src[end_byte] as u64)
+		end
+		return ((value >> (st.rbit_rem & 7)) & ((1 << (width as u64)) - 1)) as u32
+	end
+
+	// Each row packs symbol, bit count and the base of the successor interval.
+	function _zstd_fse_build(norm: *const u16, count: u32, log: u32, table: *u32, next: *u16): bool
+		local size: u32 = 1 << log
+		local step = (size >> 1) + (size >> 3) + 3
+		local high = size
+		local total: u32 = 0
+		local i: u32 = 0
+		while i < count do
+			if norm[i] == 65535 then
+				if high == 0 then return false end
+				high -= 1
+				table[high] = i
+				next[i] = 1
+			else
+				next[i] = norm[i]
+			end
+			total += next[i] as u32
+			i += 1
+		end
+		if total ~= size then return false end
+		local pos: u32 = 0
+		i = 0
+		while i < count do
+			local n = norm[i]
+			while n > 0 and n ~= 65535 do
+				table[pos] = i
+				pos = (pos + step) & (size - 1)
+				while pos >= high do pos = (pos + step) & (size - 1) end
+				n -= 1
+			end
+			i += 1
+		end
+		i = 0
+		while i < size do
+			local symbol = table[i]
+			local state = next[symbol] as u32
+			next[symbol] += 1
+			local bits = log - (31 - (clz32(state) as u32))
+			table[i] = symbol | (bits << 8) | (((state << bits) - size) << 16)
+			i += 1
+		end
+		return true
+	end
+
+	function _zstd_fse_read_ncount(src: *const u8, size: usize, norm: *u16, count: u32, max_log: u32): (usize, u32)
+		if size == 0 then return 0, 0 end
+		local log = 5 + ((src[0] & 15) as u32)
+		if log > max_log then return 0, 0 end
+		local left: u32 = 1 << log
+		local pos: usize = 4
+		local i: u32 = 0
+		local zeros = false
+		while left > 0 do
+			if i >= count or pos >= size * 8 then return 0, 0 end
+			local byte = pos >> 3
+			local bits = src[byte] as u32
+			if byte + 1 < size then bits = bits | ((src[byte + 1] as u32) << 8) end
+			if byte + 2 < size then bits = bits | ((src[byte + 2] as u32) << 16) end
+			bits = bits >> ((pos & 7) as u32)
+			if zeros then
+				local run = bits & 3
+				pos += 2
+				if run > count - i then return 0, 0 end
+				zeros = run == 3
+				while run > 0 do
+					norm[i] = 0
+					i += 1
+					run -= 1
+				end
+				continue
+			end
+			local width: u32 = 31 - (clz32(left + 1) as u32)
+			local threshold: u32 = 1 << width
+			local cutoff = 2 * threshold - 2 - left
+			local value = bits & (threshold - 1)
+			pos += width as usize
+			if value >= cutoff then
+				if (bits & threshold) ~= 0 then value += threshold - cutoff end
+				pos += 1
+			end
+			if pos > size * 8 or value > left + 1 then return 0, 0 end
+			norm[i] = (value - 1) as u16
+			zeros = value == 1
+			if value == 0 then left -= 1 else left -= value - 1 end
+			i += 1
+		end
+		while i < count do
+			norm[i] = 0
+			i += 1
+		end
+		return (pos + 7) >> 3, log
+	end
+
+	function _zstd_huff_read_tree(src: *const u8, size: usize, work: *ZstdDecScratch): usize
+		if size < 2 then return 0 end
+		local st = work as *ZstdDecState
+		local weights = &work.huff_w[0]
+		local count: usize = 0
+		local bytes = src[0] as usize
+		if bytes >= 128 then
+			count = bytes - 127
+			bytes = (count + 1) >> 1
+			if bytes >= size then return 0 end
+			local i: usize = 0
+			while i < count do
+				local pair = src[1 + (i >> 1)]
+				if (i & 1) == 0 then weights[i] = pair >> 4 else weights[i] = pair & 15 end
+				i += 1
+			end
+		else
+			if bytes == 0 or bytes >= size then return 0 end
+			local norm = &work.fse_norm[0]
+			local table = &work.fse_hw[0]
+			local used, log = _zstd_fse_read_ncount(&src[1], bytes, norm, 13, 6)
+			if used == 0 or not _zstd_fse_build(norm, 13, log, table, &work.fse_next[0]) then return 0 end
+			if not _zstd_rbit_init(st, &src[1 + used], bytes - used) then return 0 end
+			local a = _zstd_rbit_read(st, log)
+			local b = _zstd_rbit_read(st, log)
+			if st.rbit_rem == 0xffffffffffffffff then return 0 end
+			while true do
+				if count >= 255 then return 0 end
+				local row = table[a]
+				weights[count] = row as u8
+				count += 1
+				local width = (row >> 8) & 255
+				if (width as u64) > st.rbit_rem then
+					if count >= 255 then return 0 end
+					weights[count] = table[b] as u8
+					count += 1
+					break
+				end
+				a = b
+				b = (row >> 16) + _zstd_rbit_read(st, width)
+			end
+		end
+		local i: usize = 0
+		local sum: u32 = 0
+		local ones: u32 = 0
+		while i < count do
+			local w = weights[i] as u32
+			if w > 11 then return 0 end
+			if w == 1 then ones += 1 end
+			if w ~= 0 then sum += 1 << (w - 1) end
+			i += 1
+		end
+		if sum == 0 or sum >= 2048 then return 0 end
+		local log: u32 = 32 - (clz32(sum) as u32)
+		local rest = (1 << log) - sum
+		if (rest & (rest - 1)) ~= 0 then return 0 end
+		weights[count] = (32 - (clz32(rest) as u32)) as u8
+		if rest == 1 then ones += 1 end
+		if ones < 2 or (ones & 1) ~= 0 then return 0 end
+		local rank: u32 = 1
+		local pos: usize = 0
+		while rank <= log do
+			i = 0
+			while i <= count do
+				if (weights[i] as u32) == rank then
+					local run: usize = 1 << ((rank - 1) as usize)
+					local entry = (i as u16) | (((log + 1 - rank) as u16) << 8)
+					while run > 0 do
+						work.huff_tbl[pos] = entry
+						pos += 1
+						run -= 1
+					end
+				end
+				i += 1
+			end
+			rank += 1
+		end
+		st.huff_max_bits = log as u8
+		st.has_huff = 1
+		return bytes + 1
+	end
+
+	function _zstd_huff_decode_1stream(work: *ZstdDecScratch, src: *const u8, size: usize, dst: *u8, count: usize): bool
+		local st = work as *ZstdDecState
+		if not _zstd_rbit_init(st, src, size) then return false end
+		local log = st.huff_max_bits as u32
+		local i: usize = 0
+		while i < count do
+			local remaining = st.rbit_rem
+			local width = log
+			if remaining < (log as u64) then width = remaining as u32 end
+			local key = _zstd_rbit_read(st, width) << (log - width)
+			local entry = work.huff_tbl[key]
+			local bits = (entry >> 8) as u64
+			if bits > remaining then return false end
+			st.rbit_rem = remaining - bits
+			dst[i] = entry as u8
+			i += 1
+		end
+		return st.rbit_rem == 0
+	end
+
+	function _zstd_decode_literals(src: *const u8, size: usize, work: *ZstdDecScratch): usize
+		if size == 0 then return 0 end
+		local st = work as *ZstdDecState
+		local kind = src[0] & 3
+		local format = (src[0] >> 2) & 3
+		local header: usize = 1
+		local length = (src[0] >> 3) as usize
+		local payload: usize = 0
+		if kind < 2 then
+			if (format & 1) ~= 0 then
+				header = 2 + ((format >> 1) as usize)
+				if header > size then return 0 end
+				length = ((src as *const u16)[0] >> 4) as usize
+				if header == 3 then length += (src[2] as usize) << 12 end
+			end
+			payload = length
+			if kind == 1 then payload = 1 end
+		else
+			local width: usize = 10
+			header = 3
+			if format == 2 then width = 14 header = 4 end
+			if format == 3 then width = 18 header = 5 end
+			if header > size then return 0 end
+			local value: usize = 0
+			local i = header
+			while i > 0 do
+				i -= 1
+				value = (value << 8) | (src[i] as usize)
+			end
+			length = (value >> 4) & ((1 << width) - 1)
+			payload = value >> (width + 4)
+		end
+		if (length as u64) > st.block_max_size or payload > size - header then return 0 end
+		local end_pos = header + payload
+		local dst = &work.lit_buf[0]
+		st.lit_len = length as u64
+		st.lit_ptr = dst as u64
+		if kind == 0 then
+			st.lit_ptr = &src[header] as u64
+		elseif kind == 1 then
+			local i: usize = 0
+			while i < length do
+				dst[i] = src[header]
+				i += 1
+			end
+		else
+			if kind == 2 then
+				local tree = _zstd_huff_read_tree(&src[header], payload, work)
+				if tree == 0 then return 0 end
+				header += tree
+			elseif st.has_huff == 0 then return 0 end
+			if format == 0 then
+				if not _zstd_huff_decode_1stream(work, &src[header], end_pos - header, dst, length) then return 0 end
+			else
+				if length < 6 or end_pos - header < 10 then return 0 end
+				local jumps = &src[header] as *const u16
+				header += 6
+				local chunk = (length + 3) >> 2
+				local i: usize = 0
+				while i < 4 do
+					local bytes = end_pos - header
+					local count = length - i * chunk
+					if i < 3 then
+						bytes = jumps[i] as usize
+						count = chunk
+					end
+					if bytes > end_pos - header or not _zstd_huff_decode_1stream(work, &src[header], bytes, &dst[i * chunk], count) then return 0 end
+					header += bytes
+					i += 1
+				end
+			end
+		end
+		return end_pos
+	end
+
+	function _defaults(kind: u32, table: *u32, next: *u16): bool
+		local address: u64 = 0
+		if kind == 0 then
+			asm portable (out(t = address @ abi.ret0), clobber()) [=[
+				addr @t, _zstd_ll_default_norm
+			]=]
+			return _zstd_fse_build(address as *const u16, 36, 6, table, next)
+		elseif kind == 1 then
+			asm portable (out(t = address @ abi.ret0), clobber()) [=[
+				addr @t, _zstd_of_default_norm
+			]=]
+			return _zstd_fse_build(address as *const u16, 29, 5, table, next)
+		end
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_ml_default_norm
+		]=]
+		return _zstd_fse_build(address as *const u16, 53, 6, table, next)
+	end
+
+	function _seq_table(work: *ZstdDecScratch, kind: u32, mode: u8, src: *const u8, size: usize): (usize, bool)
+		local st = work as *ZstdDecState
+		local table = &work.fse_ll[0]
+		local present = &st.has_ll
+		local width = &st.ll_log
+		local count: u32 = 36
+		local maximum: u32 = 9
+		if kind == 1 then
+			table = &work.fse_of[0]
+			present = &st.has_of
+			width = &st.of_log
+			count = 32
+			maximum = 8
+		elseif kind == 2 then
+			table = &work.fse_ml[0]
+			present = &st.has_ml
+			width = &st.ml_log
+			count = 53
+		end
+		if mode == 3 then return 0, present[0] ~= 0 end
+		present[0] = 1
+		if mode == 0 then
+			width[0] = (maximum - 3) as u8
+			return 0, _defaults(kind, table, &work.fse_next[0])
+		end
+		if mode == 1 then
+			if size == 0 or (src[0] as u32) >= count then return 0, false end
+			width[0] = 0
+			table[0] = src[0] as u32
+			return 1, true
+		end
+		local norm = &work.fse_norm[0]
+		local used, log = _zstd_fse_read_ncount(src, size, norm, count, maximum)
+		if used == 0 then return 0, false end
+		width[0] = log as u8
+		return used, _zstd_fse_build(norm, count, log, table, &work.fse_next[0])
+	end
+
+	function _zstd_decode_sequences(src: *const u8, size: usize, work: *ZstdDecScratch): i64
+		if size == 0 then return ZSTD_ERR_CORRUPT end
+		local st = work as *ZstdDecState
+		local count = src[0] as usize
+		local pos: usize = 1
+		if count == 255 then
+			if size < 3 then return ZSTD_ERR_CORRUPT end
+			count = 0x7f00 + ((&src[1] as *const u16)[0] as usize)
+			pos = 3
+		elseif count >= 128 then
+			if size < 2 then return ZSTD_ERR_CORRUPT end
+			count = (count - 128) * 256 + (src[1] as usize)
+			pos = 2
+		end
+		local ll: u32 = 0
+		local ml: u32 = 0
+		local of: u32 = 0
+		if count > 0 then
+			if pos == size or (src[pos] & 3) ~= 0 then return ZSTD_ERR_CORRUPT end
+			local modes = src[pos]
+			pos += 1
+			local kind: u32 = 0
+			while kind < 3 do
+				local used, ok = _seq_table(work, kind, modes >> 6, &src[pos], size - pos)
+				if not ok then return ZSTD_ERR_CORRUPT end
+				pos += used
+				modes = modes << 2
+				kind += 1
+			end
+			if not _zstd_rbit_init(st, &src[pos], size - pos) then return ZSTD_ERR_CORRUPT end
+			ll = _zstd_rbit_read(st, st.ll_log as u32)
+			of = _zstd_rbit_read(st, st.of_log as u32)
+			ml = _zstd_rbit_read(st, st.ml_log as u32)
+		elseif pos ~= size then return ZSTD_ERR_CORRUPT end
+		local address: u64 = 0
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_ll_base
+		]=]
+		local ll_base = address as *const u32
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_ml_base
+		]=]
+		local ml_base = address as *const u32
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_ll_bits
+		]=]
+		local ll_bits = address as *const u8
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_ml_bits
+		]=]
+		local ml_bits = address as *const u8
+		local lit = st.lit_ptr as *const u8
+		local cursor: u64 = 0
+		local dst = st.frame_start as *u8
+		local out = st.dst_cur - st.frame_start
+		local limit = st.dst_end - st.frame_start
+		local start = out
+		while count > 0 do
+			local lrow = work.fse_ll[ll]
+			local mrow = work.fse_ml[ml]
+			local orow = work.fse_of[of]
+			local lc = lrow & 255
+			local mc = mrow & 255
+			local oc = orow & 255
+			local offset: u64 = (1 << (oc as u64)) + (_zstd_rbit_read(st, oc) as u64)
+			local length = (ml_base[mc] as u64) + (_zstd_rbit_read(st, ml_bits[mc] as u32) as u64)
+			local literals = (ll_base[lc] as u64) + (_zstd_rbit_read(st, ll_bits[lc] as u32) as u64)
+			count -= 1
+			if count > 0 then
+				ll = (lrow >> 16) + _zstd_rbit_read(st, (lrow >> 8) & 255)
+				ml = (mrow >> 16) + _zstd_rbit_read(st, (mrow >> 8) & 255)
+				of = (orow >> 16) + _zstd_rbit_read(st, (orow >> 8) & 255)
+			end
+			if st.rbit_rem == 0xffffffffffffffff or (count == 0 and st.rbit_rem ~= 0) then return ZSTD_ERR_CORRUPT end
+			local distance: u64 = 0
+			if offset > 3 then
+				distance = offset - 3
+				st.rep2 = st.rep1
+				st.rep1 = st.rep0
+				st.rep0 = distance
+			else
+				if literals == 0 then offset += 1 end
+				if offset == 1 then
+					distance = st.rep0
+				else
+					distance = st.rep1
+					if offset >= 3 then
+						distance = st.rep2
+						if offset == 4 then distance = st.rep0 - 1 end
+						st.rep2 = st.rep1
+					end
+					st.rep1 = st.rep0
+					st.rep0 = distance
+				end
+			end
+			if literals > st.lit_len - cursor or out - start + literals + length > st.block_max_size then return ZSTD_ERR_CORRUPT end
+			if literals + length > limit - out then return ZSTD_ERR_DST_TOO_SMALL end
+			while literals > 0 do
+				dst[out] = lit[cursor]
+				out += 1
+				cursor += 1
+				literals -= 1
+			end
+			if distance == 0 or distance > out or distance > st.window_size then return ZSTD_ERR_CORRUPT end
+			while length > 0 do
+				dst[out] = dst[out - distance]
+				out += 1
+				length -= 1
+			end
+		end
+		if out - start + st.lit_len - cursor > st.block_max_size then return ZSTD_ERR_CORRUPT end
+		if st.lit_len - cursor > limit - out then return ZSTD_ERR_DST_TOO_SMALL end
+		while cursor < st.lit_len do
+			dst[out] = lit[cursor]
+			out += 1
+			cursor += 1
+		end
+		st.dst_cur = st.frame_start + out
+		return ZSTD_OK
+	end
+
+	export function compress_bound(src_len: usize): usize
+		local bound = src_len + 3 * ((src_len >> 15) + 1) + 24
+		if bound < src_len then return 0 end
+		return bound
+	end
+
+	function _header(src: *const u8, size: usize, st: *ZstdDecState, query: bool): (usize, i64)
+		if size < 4 then return 0, ZSTD_ERR_TRUNCATED end
+		local magic = (src as *const u32)[0]
+		st.fcs = 0
+		st.has_fcs = 1
+		if magic >= ZSTD_SKIP_MAGIC_LO and magic <= ZSTD_SKIP_MAGIC_HI then
+			if size < 8 then return 0, ZSTD_ERR_TRUNCATED end
+			st.has_fcs = 2
+			return 8 + ((src as *const u32)[1] as usize), ZSTD_OK
+		end
+		if magic ~= ZSTD_MAGIC then return 0, ZSTD_ERR_CORRUPT end
+		if size < 5 then return 0, ZSTD_ERR_TRUNCATED end
+		local flags = src[4]
+		if (flags & 8) ~= 0 then return 0, ZSTD_ERR_CORRUPT end
+		st.has_csum = (flags >> 2) & 1
+		local pos: usize = 5
+		local single = (flags & 32) ~= 0
+		if not single then
+			if size == pos then return 0, ZSTD_ERR_TRUNCATED end
+			local descriptor = src[pos] as u64
+			local base: u64 = 1024 << (descriptor >> 3)
+			st.window_size = base + (base >> 3) * (descriptor & 7)
+			if not query and st.window_size > (ZSTD_MAX_WINDOW_SZ as u64) then return 0, ZSTD_ERR_WINDOW end
+			pos += 1
+		end
+		local dict = (flags & 3) as usize
+		if dict == 3 then dict = 4 end
+		if dict > size - pos then return 0, ZSTD_ERR_TRUNCATED end
+		while dict > 0 do
+			if not query and src[pos] ~= 0 then return 0, ZSTD_ERR_DICT end
+			pos += 1
+			dict -= 1
+		end
+		local width: usize = 1 << ((flags >> 6) as usize)
+		if width == 1 and not single then
+			st.has_fcs = 0
+			return pos, ZSTD_OK
+		end
+		if width > size - pos then return 0, ZSTD_ERR_TRUNCATED end
+		local i = width
+		while i > 0 do
+			i -= 1
+			st.fcs = (st.fcs << 8) | (src[pos + i] as u64)
+		end
+		if width == 2 then st.fcs += 256 end
+		if single then st.window_size = st.fcs end
+		if not query and st.window_size > (ZSTD_MAX_WINDOW_SZ as u64) then return 0, ZSTD_ERR_WINDOW end
+		return pos + width, ZSTD_OK
+	end
+
+	export function content_size(src: *const u8, src_len: usize): (u64, i64)
+		if src == nil or (src as usize) + src_len < (src as usize) then return 0, ZSTD_ERR_INVALID end
+		local st: ZstdDecState
+		local _, status = _header(src, src_len, &st, true)
+		if status ~= ZSTD_OK then return 0, status end
+		if st.has_fcs == 0 then return 0, ZSTD_SIZE_UNKNOWN end
+		return st.fcs, ZSTD_OK
+	end
+
+	export function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, i64)
+		if src == nil or scratch == nil or (dst == nil and dst_cap > 0) then return 0, ZSTD_ERR_INVALID end
+		if src_len == 0 then return 0, ZSTD_ERR_TRUNCATED end
+		if (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then return 0, ZSTD_ERR_INVALID end
+		local work = scratch as *ZstdDecScratch
+		local st = scratch as *ZstdDecState
+		st.dst_base = dst as u64
+		st.dst_end = &dst[dst_cap] as u64
+		local out: usize = 0
+		local pos: usize = 0
+		while pos < src_len do
+			local bytes, status = _header(&src[pos], src_len - pos, st, false)
+			if status ~= ZSTD_OK then return 0, status end
+			if bytes > src_len - pos then return 0, ZSTD_ERR_TRUNCATED end
+			pos += bytes
+			if st.has_fcs == 2 then continue end
+			if st.fcs > ((dst_cap - out) as u64) then return 0, ZSTD_ERR_DST_TOO_SMALL end
+			local start = out
+			st.frame_start = &dst[out] as u64
+			st.rep0 = 1
+			st.rep1 = 4
+			st.rep2 = 8
+			st.has_huff = 0
+			st.has_ll = 0
+			st.has_of = 0
+			st.has_ml = 0
+			st.block_max_size = st.window_size
+			if st.block_max_size > 131072 then st.block_max_size = 131072 end
+			local last = false
+			while not last do
+				if src_len - pos < 3 then return 0, ZSTD_ERR_TRUNCATED end
+				local header = ((&src[pos] as *const u16)[0] as usize) | ((src[pos + 2] as usize) << 16)
+				pos += 3
+				last = (header & 1) ~= 0
+				local kind = (header >> 1) & 3
+				local size = header >> 3
+				if kind == 3 or (size as u64) > st.block_max_size then return 0, ZSTD_ERR_CORRUPT end
+				local payload = size
+				if kind == 1 then payload = 1 end
+				if payload > src_len - pos then return 0, ZSTD_ERR_TRUNCATED end
+				if kind == 2 then
+					st.dst_cur = &dst[out] as u64
+					local used = _zstd_decode_literals(&src[pos], size, work)
+					if used == 0 then return 0, ZSTD_ERR_CORRUPT end
+					local result = _zstd_decode_sequences(&src[pos + used], size - used, work)
+					if result ~= ZSTD_OK then return 0, result end
+					out = (st.dst_cur - st.dst_base) as usize
+				else
+					if size > dst_cap - out then return 0, ZSTD_ERR_DST_TOO_SMALL end
+					local i: usize = 0
+					while i < size do
+						if kind == 0 then dst[out + i] = src[pos + i] else dst[out + i] = src[pos] end
+						i += 1
+					end
+					out += size
+				end
+				pos += payload
+			end
+			if st.has_fcs ~= 0 and st.fcs ~= ((out - start) as u64) then return 0, ZSTD_ERR_CORRUPT end
+			if st.has_csum ~= 0 then
+				if src_len - pos < 4 then return 0, ZSTD_ERR_TRUNCATED end
+				if (_zstd_xxh64(&dst[start], out - start) as u32) ~= (&src[pos] as *const u32)[0] then return 0, ZSTD_ERR_CHECKSUM end
+				pos += 4
+			end
+		end
+		return out, ZSTD_OK
+	end
+
+	function _put24(dst: *u8, value: usize)
+		dst[0] = value as u8
+		dst[1] = (value >> 8) as u8
+		dst[2] = (value >> 16) as u8
+	end
+
+	function _zstd_bw_put(st: *ZstdEncState, value: u32, width: u32)
+		local mask: u64 = (1 << (width as u64)) - 1
+		st.bw_acc = st.bw_acc | (((value as u64) & mask) << st.bw_bits)
+		st.bw_bits += width as u64
+		while st.bw_bits >= 8 do
+			if st.bw_cur == st.bw_end then
+				st.bw_err = 1
+				return
+			end
+			local dst = st.bw_cur as *u8
+			dst[0] = st.bw_acc as u8
+			st.bw_cur += 1
+			st.bw_acc = st.bw_acc >> 8
+			st.bw_bits -= 8
+		end
+	end
+
+	// Invert the decoder row whose successor interval contains the next state.
+	function _transition(st: *ZstdEncState, table: *const u32, size: u32, symbol: u32, next: u32): u32
+		local i: u32 = 0
+		while i < size do
+			local row = table[i]
+			if (row & 255) == symbol then
+				if next == size then return i end
+				local base = row >> 16
+				local width = (row >> 8) & 255
+				if next >= base and next - base < (1 << width) then
+					_zstd_bw_put(st, next - base, width)
+					return i
+				end
+			end
+			i += 1
+		end
+		st.bw_err = 1
+		return 0
+	end
+
+	function _length_code(value: u32, base: *const u32, maximum: u32): u32
+		local i: u32 = 0
+		while i < maximum and base[i + 1] <= value do i += 1 end
+		return i
+	end
+
+	function _encode_block(work: *ZstdEncScratch, src: *const u8, start: usize, size: usize, dst: *u8, room: usize): usize
+		local pos = start
+		local stop = start + size
+		local anchor = start
+		local count: usize = 0
+		local literals: usize = 0
+		while pos + 4 <= stop and count < ZSTD_ENC_MAX_SEQS do
+			local word = (&src[pos] as *const u32)[0]
+			local key = (word * 0x9e3779b1) >> 20
+			local candidate = work.hash[key]
+			work.hash[key] = (pos + 1) as u32
+			local distance = (((pos + 1) as u32) - candidate) as usize
+			if candidate == 0 or distance == 0 or distance > pos or distance > ZSTD_MAX_WINDOW_SZ or (&src[pos - distance] as *const u32)[0] ~= word then
+				pos += 1
+				continue
+			end
+			local length: usize = 4
+			while pos + length < stop and src[pos + length] == src[pos + length - distance] do length += 1 end
+			work.seq_buf[count] = ((pos - anchor) as u64) | ((length as u64) << 16) | (((distance + 3) as u64) << 32)
+			count += 1
+			while anchor < pos do
+				work.lit_buf[literals] = src[anchor]
+				literals += 1
+				anchor += 1
+			end
+			pos += length
+			anchor = pos
+		end
+		if count == 0 then return 0 end
+		while anchor < stop do
+			work.lit_buf[literals] = src[anchor]
+			literals += 1
+			anchor += 1
+		end
+		if room >= size then room = size - 1 end
+		local out: usize = 1
+		if literals >= 4096 then out = 3 elseif literals >= 32 then out = 2 end
+		local prefix: usize = 2
+		if count >= 128 then prefix = 3 end
+		if out + literals + prefix >= room then return 0 end
+		if out == 1 then dst[0] = (literals << 3) as u8
+		elseif out == 2 then
+			local pair = dst as *u16
+			pair[0] = ((literals << 4) | 4) as u16
+		else _put24(dst, (literals << 4) | 12) end
+		local i: usize = 0
+		while i < literals do
+			dst[out] = work.lit_buf[i]
+			out += 1
+			i += 1
+		end
+		if count >= 128 then
+			dst[out] = (128 + (count >> 8)) as u8
+			out += 1
+		end
+		dst[out] = count as u8
+		dst[out + 1] = 0
+		out += 2
+		local st = work as *ZstdEncState
+		st.bw_cur = &dst[out] as u64
+		st.bw_end = &dst[room] as u64
+		st.bw_bits = 0
+		st.bw_acc = 0
+		st.bw_err = 0
+		local address: u64 = 0
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_ll_bits
+		]=]
+		local ll_bits = address as *const u8
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_ml_bits
+		]=]
+		local ml_bits = address as *const u8
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_ll_base
+		]=]
+		local ll_base = address as *const u32
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr @t, _zstd_ml_base
+		]=]
+		local ml_base = address as *const u32
+		local ll: u32 = 64
+		local ml: u32 = 64
+		local of: u32 = 32
+		while count > 0 do
+			count -= 1
+			local sequence = work.seq_buf[count]
+			local literal = (sequence & 65535) as u32
+			local length = ((sequence >> 16) & 65535) as u32
+			local offset = (sequence >> 32) as u32
+			local lc = _length_code(literal, ll_base, 35)
+			local mc = _length_code(length, ml_base, 52)
+			local oc: u32 = 31 - (clz32(offset) as u32)
+			of = _transition(st, &work.fse_of[0], 32, oc, of)
+			ml = _transition(st, &work.fse_ml[0], 64, mc, ml)
+			ll = _transition(st, &work.fse_ll[0], 64, lc, ll)
+			_zstd_bw_put(st, literal - ll_base[lc], ll_bits[lc] as u32)
+			_zstd_bw_put(st, length - ml_base[mc], ml_bits[mc] as u32)
+			_zstd_bw_put(st, offset, oc)
+			if st.bw_err ~= 0 then return 0 end
+		end
+		_zstd_bw_put(st, ml, 6)
+		_zstd_bw_put(st, of, 5)
+		_zstd_bw_put(st, ll, 6)
+		_zstd_bw_put(st, 1, 1)
+		if st.bw_bits > 0 then _zstd_bw_put(st, 0, (8 - st.bw_bits) as u32) end
+		if st.bw_err ~= 0 then return 0 end
+		return (st.bw_cur - (dst as u64)) as usize
+	end
+
+	export function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, i64)
+		if scratch == nil or dst == nil or (src == nil and src_len > 0) then return 0, ZSTD_ERR_INVALID end
+		if (src as usize) + src_len < (src as usize) or (dst as usize) + dst_cap < (dst as usize) then return 0, ZSTD_ERR_INVALID end
+		local work = scratch as *ZstdEncScratch
+		local next = &work.fse_next[0]
+		if not _defaults(0, &work.fse_ll[0], next) or not _defaults(1, &work.fse_of[0], next) or not _defaults(2, &work.fse_ml[0], next) then return 0, ZSTD_ERR_CORRUPT end
+		local pos: usize = 0
+		while pos < ZSTD_ENC_HASH_SIZE do
+			work.hash[pos] = 0
+			pos += 1
+		end
+		pos = 0
+		if dst_cap < 13 then return 0, ZSTD_ERR_DST_TOO_SMALL end
+		local magic = dst as *u32
+		magic[0] = ZSTD_MAGIC
+		local out: usize = 6
+		if src_len < 256 then
+			dst[4] = 0x24
+			dst[5] = src_len as u8
+		elseif src_len <= 65791 then
+			dst[4] = 0x64
+			local small = &dst[5] as *u16
+			small[0] = (src_len - 256) as u16
+			out = 7
+		elseif src_len <= ZSTD_MAX_WINDOW_SZ then
+			dst[4] = 0xa4
+			local medium = &dst[5] as *u32
+			medium[0] = src_len as u32
+			out = 9
+		else
+			if dst_cap < 21 then return 0, ZSTD_ERR_DST_TOO_SMALL end
+			dst[4] = 0xc4
+			dst[5] = 0x68
+			local large = &dst[6] as *u64
+			large[0] = src_len as u64
+			out = 14
+		end
+		if src_len == 0 then
+			_put24(&dst[out], 1)
+			out += 3
+		end
+		while pos < src_len do
+			if dst_cap - out < 7 then return 0, ZSTD_ERR_DST_TOO_SMALL end
+			local size = src_len - pos
+			if size > ZSTD_ENC_MAX_BLK then size = ZSTD_ENC_MAX_BLK end
+			local last: usize = 0
+			if pos + size == src_len then last = 1 end
+			local header = &dst[out]
+			out += 3
+			local room = dst_cap - out - 4
+			local run: usize = 1
+			while run < size and src[pos + run] == src[pos] do run += 1 end
+			if run == size and size > 1 then
+				if room == 0 then return 0, ZSTD_ERR_DST_TOO_SMALL end
+				_put24(header, (size << 3) | 2 | last)
+				dst[out] = src[pos]
+				out += 1
+			else
+				local count = _encode_block(work, src, pos, size, &dst[out], room)
+				if count > 0 then
+					_put24(header, (count << 3) | 4 | last)
+					out += count
+				else
+					if size > room then return 0, ZSTD_ERR_DST_TOO_SMALL end
+					_put24(header, (size << 3) | last)
+					local i: usize = 0
+					while i < size do
+						dst[out + i] = src[pos + i]
+						i += 1
+					end
+					out += size
+				end
+			end
+			pos += size
+		end
+		local checksum = &dst[out] as *u32
+		checksum[0] = _zstd_xxh64(src, src_len) as u32
+		return out + 4, ZSTD_OK
+	end
+end
