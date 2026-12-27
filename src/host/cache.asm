@@ -2,18 +2,17 @@
 // Includes are explicit: the Ruby compiler has no ambient cache and does not include this unit.
 
 include once "src/state.asm" as st
+include once "src/host/cache_policy.hydro" as cache_policy
+emit cache_policy.rodata
+align 4
+emit cache_policy.text
+
+alias status_cstr = cache_policy.status_cstr
 
 contract resolve_dir
 	inputs abi.arg0, state
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
-	stack_net 0
-end
-contract status_cstr
-	inputs abi.arg0
-	outputs abi.ret0
-	clobbers abi.arg0, abi.ret0, flags
-	stack_max 0
 	stack_net 0
 end
 contract _copy
@@ -157,32 +156,6 @@ resolve_dir:
 	end
 
 align 4
-status_cstr:
-	do
-		let a0 @ abi.arg0, r0 @ abi.ret0
-		if a0 == st.CSTAT_HIT then
-			addr.near @r0, _s_hit
-		elseif a0 == st.CSTAT_MISS_ABSENT then
-			addr.near @r0, _s_absent
-		elseif a0 == st.CSTAT_MISS_INPUT then
-			addr.near @r0, _s_input
-		elseif a0 == st.CSTAT_MISS_TARGET then
-			addr.near @r0, _s_target
-		elseif a0 == st.CSTAT_MISS_CORRUPT then
-			addr.near @r0, _s_corrupt
-		elseif a0 == st.CSTAT_DISABLED then
-			addr.near @r0, _s_disabled
-		elseif a0 == st.CSTAT_PARTIAL_RELOC then
-			addr.near @r0, _s_partial
-		elseif a0 == st.CSTAT_FRAG_HIT then
-			addr.near @r0, _s_frag
-		else
-			addr.near @r0, _s_none
-		end
-		ret
-	end
-
-align 4
 _copy:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
@@ -218,9 +191,9 @@ align 4
 // _path(dir, key32, extension) -> arena-owned path
 _path:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let dir @ abi.s0, key @ abi.s1, ext @ abi.s2, name @ abi.s3, i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let dir @ abi.s0, key @ abi.s1, ext @ abi.s2, name @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			dir = a0
 			key = a1
 			ext = a2
@@ -233,22 +206,9 @@ _path:
 			a0 = 72
 			invoke sys.alloc
 			name = r0
-			addr.near @a3, _hex
-			i = 0
-			while i <u 32 do
-				t0 = mem8[key + i]
-				t1 = t0
-				t1 >>= 4
-				t1 = mem8[a3 + t1]
-				a0 = i
-				a0 <<= 1
-				mem8[name + a0] = t1
-				t0 &= 15
-				t0 = mem8[a3 + t0]
-				a0 += 1
-				mem8[name + a0] = t0
-				i += 1
-			end
+			a0 = key
+			a1 = name
+			invoke cache_policy.hex_encode32
 			a0 = name
 			a1 = 64
 			a2 = 71
@@ -374,15 +334,12 @@ _read:
 			end
 			data = r0
 			length = r1
-			if length <u 40 then
-				goto .rd_corrupt
-			end
-			t0:32 = mem32[data]
-			if t0:32 ~= magic:32 then
-				goto .rd_corrupt
-			end
-			t0:32 = mem32[data + 4]
-			if t0:32 ~= 1 then
+			a0 = data
+			a1 = length
+			a2 = magic
+			a3 = cache_policy.ENVELOPE_VER_V1
+			invoke cache_policy.validate_envelope_header
+			if r0 == 0 then
 				goto .rd_corrupt
 			end
 			a0 = data
@@ -391,17 +348,12 @@ _read:
 			a1 -= 40
 			addr_stack @a2, frame.digest
 			invoke _hash
-			a0 = 0
-			while a0 <u 32 do
-				addr_stack @a1, frame.digest
-				t0 = mem8[a1 + a0]
-				a1 = data
-				a1 += 8
-				a1 = mem8[a1 + a0]
-				if t0 ~= a1 then
-					goto .rd_corrupt
-				end
-				a0 += 1
+			a0 = data
+			a0 += 8
+			addr_stack @a1, frame.digest
+			invoke cache_policy.hash_eq32
+			if r0 == 0 then
+				goto .rd_corrupt
 			end
 			r0 = data
 			r0 += 40
@@ -413,8 +365,9 @@ _read:
 			invoke sys.unlink_file
 			t0 = st.CSTAT_MISS_CORRUPT
 			mem64[state + st.ST_CACHE_STATUS] = t0
-			addr.near @t0, _s_corrupt
-			mem64[state + st.ST_CACHE_MISS_REASON] = t0
+			a0 = t0
+			invoke status_cstr
+			mem64[state + st.ST_CACHE_MISS_REASON] = r0
 			r0 = 0
 			r1 = 0
 			.rd_ret:
@@ -463,7 +416,7 @@ _key:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let path @ abi.s0, out @ abi.s1, data @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(config: u8[136], digest: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(config: u8[cache_policy.CacheKeyConfig.SIZE], packed_key: u8[cache_policy.KEY_CONFIG_SIZE], digest: u8[32]), align 16
 			path = a0
 			out = a1
 			invoke sys.canon_path
@@ -478,60 +431,40 @@ _key:
 			a1 := r1
 			addr_stack @a2, frame.digest
 			invoke _hash
-			a0 = 0
-			while a0 <u 136 do
-				t0 = 0
-				addr_stack @a1, frame.config
-				mem8[a1 + a0] = t0
-				a0 += 1
-			end
 			movi @t0, st.SAPPHIRE_VER_MAJOR | (st.SAPPHIRE_VER_MINOR << 16) | (st.SAPPHIRE_VER_PATCH << 32)
-			mem64[stack + frame.config] = t0
+			mem64[stack + frame.config + cache_policy.CacheKeyConfig.ver_packed] = t0
 			t0 = mem64[state + st.ST_ABI]
-			mem64[stack + frame.config + 8] = t0
+			mem64[stack + frame.config + cache_policy.CacheKeyConfig.abi] = t0
 			t0 = mem64[state + st.ST_ARCH]
-			mem64[stack + frame.config + 16] = t0
+			mem64[stack + frame.config + cache_policy.CacheKeyConfig.arch] = t0
 			t0 = mem64[state + st.ST_OUT_FMT]
-			mem64[stack + frame.config + 24] = t0
+			mem64[stack + frame.config + cache_policy.CacheKeyConfig.out_fmt] = t0
 			t0 = mem64[state + st.ST_OPT_LEVEL]
-			mem64[stack + frame.config + 32] = t0
+			mem64[stack + frame.config + cache_policy.CacheKeyConfig.opt_level] = t0
 			t0 = mem64[state + st.ST_GC_ENABLED]
-			mem64[stack + frame.config + 40] = t0
+			mem64[stack + frame.config + cache_policy.CacheKeyConfig.gc_enabled] = t0
 			t0 = mem64[state + st.ST_GPU]
-			mem64[stack + frame.config + 48] = t0
+			mem64[stack + frame.config + cache_policy.CacheKeyConfig.gpu] = t0
 			t0 = mem64[state + st.ST_EMIT_REG]
-			if t0 <s 0 then
-				t0 = 0
-			end
-			mem64[stack + frame.config + 56] = t0
+			mem64[stack + frame.config + cache_policy.CacheKeyConfig.emit_reg] = t0
 			t0 = mem64[state + st.ST_HYDRO_LOWER_MODE]
-			mem64[stack + frame.config + 64] = t0
+			mem64[stack + frame.config + cache_policy.CacheKeyConfig.hydro_lower_mode] = t0
 			a0 = path
 			invoke sys.strlen
 			a1 = r0
 			a0 = path
 			a2 = out
 			invoke _hash
-			// Include the canonical path digest, then the configuration and root file digest.
-			a0 = 0
-			while a0 <u 32 do
-				t0 = mem8[out + a0]
-				addr_stack @a1, frame.config
-				a1 += 72
-				mem8[a1 + a0] = t0
-				a0 += 1
-			end
-			a0 = 0
-			while a0 <u 32 do
-				addr_stack @a1, frame.digest
-				t0 = mem8[a1 + a0]
-				addr_stack @a1, frame.config
-				a1 += 104
-				mem8[a1 + a0] = t0
-				a0 += 1
-			end
 			addr_stack @a0, frame.config
-			a1 = 136
+			a1 = out
+			addr_stack @a2, frame.digest
+			addr_stack @a3, frame.packed_key
+			invoke cache_policy.pack_key_config
+			if r0 == 0 then
+				goto .key_ret
+			end
+			a1 = r0
+			addr_stack @a0, frame.packed_key
 			a2 = out
 			invoke _hash
 			r0 = 1
@@ -544,28 +477,13 @@ align 4
 _eligible:
 	do
 		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, align 16
+		frame save abi.lr, locals(input: u8[cache_policy.EligibilityInput.SIZE]), align 16
+			invoke plan_policy.is_stdin_path
+			mem64[stack + frame.input + cache_policy.EligibilityInput.is_stdin] = r0
 			t0 = mem64[state + st.ST_CACHE_FLAGS]
-			t0 &= st.CACHEF_DISABLED
-			if t0 ~= 0 then
-				t0 = st.CSTAT_DISABLED
-				mem64[state + st.ST_CACHE_STATUS] = t0
-				addr.near @t0, _s_disabled
-				mem64[state + st.ST_CACHE_MISS_REASON] = t0
-				r0 = 0
-				goto .elig_ret
-			end
-			t0 = mem8[a0]
-			if t0 == '-' then
-				t0 = mem8[a0 + 1]
-				if t0 == 0 then
-					goto .elig_miss
-				end
-			end
+			mem64[stack + frame.input + cache_policy.EligibilityInput.cache_flags] = t0
 			t0 = mem64[state + st.ST_OUT_FMT]
-			if t0 == st.FMT_EXE then
-				goto .elig_miss
-			end
+			mem64[stack + frame.input + cache_policy.EligibilityInput.out_fmt] = t0
 			t0 = mem64[state + st.ST_LIST_PATH]
 			t1 = mem64[state + st.ST_MAP_PATH]
 			t0 |= t1
@@ -585,18 +503,18 @@ _eligible:
 			t0 |= t1
 			t1 = mem64[state + st.ST_EXE_IS_LIB]
 			t0 |= t1
-			if t0 ~= 0 then
-				goto .elig_miss
+			mem64[stack + frame.input + cache_policy.EligibilityInput.disqualify_mask] = t0
+			addr_stack @a0, frame.input
+			invoke cache_policy.check_image_eligible
+			if r0 == st.CSTAT_NONE then
+				r0 = 1
+			else
+				mem64[state + st.ST_CACHE_STATUS] = r0
+				a0 := r0
+				invoke status_cstr
+				mem64[state + st.ST_CACHE_MISS_REASON] = r0
+				r0 = 0
 			end
-			r0 = 1
-			goto .elig_ret
-			.elig_miss:
-			t0 = st.CSTAT_MISS_TARGET
-			mem64[state + st.ST_CACHE_STATUS] = t0
-			addr.near @t0, _s_target
-			mem64[state + st.ST_CACHE_MISS_REASON] = t0
-			r0 = 0
-			.elig_ret:
 		end
 		ret
 	end
@@ -669,8 +587,10 @@ try_load_image:
 					if t0 ~= st.CSTAT_MISS_CORRUPT then
 						t0 = st.CSTAT_MISS_ABSENT
 						mem64[state + st.ST_CACHE_STATUS] = t0
-						addr.near @t0, _s_absent
-						mem64[state + st.ST_CACHE_MISS_REASON] = t0
+						a0 = t0
+						invoke status_cstr
+						mem64[state + st.ST_CACHE_MISS_REASON] = r0
+						r0 = 0
 					end
 				end
 				goto .load_ret
@@ -758,17 +678,10 @@ try_load_image:
 				if t1 == 0 then
 					goto .load_input
 				end
-				a0 = 0
-				while a0 <u 32 do
-					addr_stack @a1, frame.digest
-					t0 = mem8[a1 + a0]
-					t1 = cur
-					t1 -= 32
-					t1 = mem8[t1 + a0]
-					if t0 ~= t1 then
-						goto .load_input
-					end
-					a0 += 1
+				addr_stack @a1, frame.digest
+				invoke cache_policy.hash_eq32
+				if r0 == 0 then
+					goto .load_input
 				end
 				count -= 1
 			end
@@ -794,8 +707,9 @@ try_load_image:
 			mem64[state + st.ST_CACHE_IMG_HIT] = t0
 			t0 = st.CSTAT_HIT
 			mem64[state + st.ST_CACHE_STATUS] = t0
-			addr.near @t0, _s_hit
-			mem64[state + st.ST_CACHE_MISS_REASON] = t0
+			a0 = t0
+			invoke status_cstr
+			mem64[state + st.ST_CACHE_MISS_REASON] = r0
 			r0 = 1
 			goto .load_ret
 			.load_target:
@@ -814,8 +728,9 @@ try_load_image:
 			.load_input:
 			t0 = st.CSTAT_MISS_INPUT
 			mem64[state + st.ST_CACHE_STATUS] = t0
-			addr.near @t0, _s_input
-			mem64[state + st.ST_CACHE_MISS_REASON] = t0
+			a0 = t0
+			invoke status_cstr
+			mem64[state + st.ST_CACHE_MISS_REASON] = r0
 			r0 = 0
 			goto .load_ret
 			.load_corrupt:
@@ -827,8 +742,9 @@ try_load_image:
 			invoke sys.unlink_file
 			t0 = st.CSTAT_MISS_CORRUPT
 			mem64[state + st.ST_CACHE_STATUS] = t0
-			addr.near @t0, _s_corrupt
-			mem64[state + st.ST_CACHE_MISS_REASON] = t0
+			a0 = t0
+			invoke status_cstr
+			mem64[state + st.ST_CACHE_MISS_REASON] = r0
 			r0 = 0
 			.load_ret:
 		end
@@ -1490,8 +1406,8 @@ align 4
 proof_lookup:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
-		let status @ abi.s0, witness @ abi.s1, path @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let status @ abi.s0, witness @ abi.s1, path @ abi.s2, length @ abi.s3, payload @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			status = a1
 			witness = a2
 			t0 = mem64[state + st.ST_CACHE_FLAGS]
@@ -1516,25 +1432,26 @@ proof_lookup:
 				invoke sys.unlink_file
 				t0 = st.CSTAT_MISS_CORRUPT
 				mem64[state + st.ST_CACHE_STATUS] = t0
-				addr.near @t0, _s_corrupt
-				mem64[state + st.ST_CACHE_MISS_REASON] = t0
+				a0 = t0
+				invoke status_cstr
+				mem64[state + st.ST_CACHE_MISS_REASON] = r0
 				goto .pl_miss
 			end
-			t0 = mem64[r0]
-			if t0 == 2 then
+			length = r1
+			payload = r0
+			a0 = mem64[payload]
+			invoke cache_policy.is_valid_proof_status
+			if r0 == 0 then
 				goto .pl_miss
 			end
-			if t0 >u 4 then
-				goto .pl_miss
-			end
+			t0 = mem64[payload]
 			mem64[status] = t0
 			if witness ~= 0 then
-				r0 += 8
-				mem64[witness] = r0
-				if r1 == 8 then
-					t0 = 0
-					mem64[witness] = t0
+				payload += 8
+				if length == 8 then
+					payload = 0
 				end
+				mem64[witness] = payload
 			end
 			r0 = 1
 			goto .pl_ret
@@ -1561,12 +1478,9 @@ proof_store:
 				r0 = 0
 				goto .ps_ret
 			end
-			if status >u 4 then
-				r0 = 0
-				goto .ps_ret
-			end
-			if status == 2 then
-				r0 = 0
+			a0 = status
+			invoke cache_policy.is_valid_proof_status
+			if r0 == 0 then
 				goto .ps_ret
 			end
 			a0 = length
@@ -1668,15 +1582,5 @@ _ext_cost: byte ".sccost", 0
 _ext_proof: byte ".scprf", 0
 _ext_hydro: byte ".scasm", 0
 _tmp_suffix: byte ".tmp.", 0
-_hex: byte "0123456789abcdef", 0
-_s_none: byte "none", 0
-_s_hit: byte "hit", 0
-_s_absent: byte "cache file absent", 0
-_s_input: byte "input dependency missing or changed", 0
-_s_target: byte "target or sidecar requires a fresh build", 0
 _s_override: byte "target_override_added", 0
-_s_corrupt: byte "corrupt cache: invalid magic, version, checksum or record length", 0
-_s_disabled: byte "cache disabled", 0
-_s_partial: byte "partial relocation", 0
-_s_frag: byte "fragment_hit", 0
 align 4

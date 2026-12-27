@@ -205,13 +205,6 @@ contract _json
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
-contract _action
-	inputs abi.arg0
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
-end
-
 align 4
 _copy:
 	do
@@ -1283,7 +1276,7 @@ _layout:
 align 4
 _path:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
 		let key @ abi.s0, name @ abi.s1, index @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			key = a0
@@ -1296,23 +1289,9 @@ _path:
 			a0 = 72
 			invoke sys.alloc
 			index = r0
-			a3 = 0
-			while a3 <u 32 do
-				t0 = mem8[key + a3]
-				a0 = t0
-				a0 >>= 4
-				addr.near @a1, _hex
-				a0 = mem8[a1 + a0]
-				a1 = a3
-				a1 <<= 1
-				mem8[index + a1] = a0
-				t0 &= 15
-				addr.near @a2, _hex
-				t0 = mem8[a2 + t0]
-				a1 += 1
-				mem8[index + a1] = t0
-				a3 += 1
-			end
+			a0 = key
+			a1 = index
+			invoke cache_policy.hex_encode32
 			a0 = index
 			a1 = 64
 			a2 = 71
@@ -1427,26 +1406,6 @@ _json:
 			t0 = 0
 			mem8[data + pos] = t0
 			r0 = pos
-		end
-		ret
-	end
-
-align 4
-_action:
-	do
-		let a0 @ abi.arg0, r0 @ abi.ret0
-		if a0 == st.CFN_ACT_REUSED then
-			addr.near @r0, _a_reused
-		elseif a0 == st.CFN_ACT_LOWERED then
-			addr.near @r0, _a_lowered
-		elseif a0 == st.CFN_ACT_RELINKED then
-			addr.near @r0, _a_relinked
-		elseif a0 == st.CFN_ACT_REPROVED then
-			addr.near @r0, _a_reproved
-		elseif a0 == st.CFN_ACT_PROOF_HIT then
-			addr.near @r0, _a_proof_hit
-		else
-			addr.near @r0, _a_unknown
 		end
 		ret
 	end
@@ -1708,69 +1667,47 @@ try_load_frag:
 				goto .miss
 			end
 			data = r0
-			if r1 <u 152 then
-				goto .corrupt
-			end
 			end_p = data
 			end_p += r1
-			t0 = mem32[data]
-			movi @t1, 0x32475246
-			if t0 ~= t1 then
-				goto .corrupt
-			end
-			t0 = mem32[data + 4]
-			if t0 ~= 2 then
+			a0 = data
+			a1 := r1
+			movi @a2, cache_policy.MAGIC_FRAG_V2
+			a3 = cache_policy.ENVELOPE_VER_FRAG
+			invoke cache_policy.validate_envelope_header
+			if r0 == 0 then
 				goto .corrupt
 			end
 			a0 = data
-			a0 += 40
-			a1 := r1
-			a1 -= 40
+			a0 += cache_policy.ENVELOPE_HDR_SIZE
+			a1 = end_p
+			a1 -= a0
 			addr_stack @a2, frame.digest
 			a3 = 32
 			invoke blake3.hash
-			a0 = 0
-			while a0 <u 32 do
-				addr_stack @a1, frame.digest
-				t0 = mem8[a1 + a0]
-				a1 = data
-				a1 += 8
-				t1 = mem8[a1 + a0]
-				if t0 ~= t1 then
-					goto .corrupt
-				end
-				a0 += 1
+			a0 = data
+			a0 += 8
+			addr_stack @a1, frame.digest
+			invoke cache_policy.hash_eq32
+			if r0 == 0 then
+				goto .corrupt
 			end
-			data += 40
+			data += cache_policy.ENVELOPE_HDR_SIZE
+			a0 = data
+			a1 = end_p
+			a1 -= data
+			a2 = 0
+			invoke cache_policy.validate_frag_header
+			if r0 == 0 then
+				goto .corrupt
+			end
 			cur = data
-			cur += 112
-			t0 = mem64[data + 104]
-			if t0 == 0 then
-				goto .corrupt
-			end
-			t1 = end_p
-			t1 -= cur
-			if t0 >=u t1 then
-				goto .corrupt
-			end
+			cur += cache_policy.FRAG_HDR_SIZE
 			mem64[stack + frame.item] = cur
+			t0 = mem64[data + cache_policy.FragHeaderView.sym_name_len]
 			cur += t0
-			t0 = mem8[cur]
-			if t0 ~= 0 then
-				goto .corrupt
-			end
 			cur += 1
-			t0 = mem64[data]
-			if t0 <u 16 then
-				goto .corrupt
-			end
-			t1 = end_p
-			t1 -= cur
-			if t0 >u t1 then
-				goto .corrupt
-			end
 			a0 = cur
-			a1 = t0
+			a1 = mem64[data + cache_policy.FragHeaderView.dep_blob_len]
 			invoke validate_dep_blob
 			if r0 == 0 then
 				t0 = mem64[state + st.ST_CACHE_MISS_REASON]
@@ -1793,11 +1730,6 @@ try_load_frag:
 			mem64[r0 + st.LoadedFrag.code_ptr] = t0
 			t0 = mem64[data + 8]
 			mem64[r0 + st.LoadedFrag.code_len] = t0
-			t1 = end_p
-			t1 -= cur
-			if t0 >u t1 then
-				goto .corrupt
-			end
 			cur += t0
 			t0 = mem64[stack + frame.item]
 			mem64[r0 + st.LoadedFrag.sym_name] = t0
@@ -1818,25 +1750,8 @@ try_load_frag:
 			t0 = mem64[data + 88]
 			mem64[r0 + st.LoadedFrag.cost_flags] = t0
 			t0 = mem64[data + 96]
-			if t0 == 2 then
-				goto .corrupt
-			end
-			if t0 >u 5 then
-				goto .corrupt
-			end
 			mem64[r0 + st.LoadedFrag.proof_status] = t0
-			mem64[stack + frame.stride] = t0
 			t0 = mem64[data + 16]
-			movi @t1, 0x00100000
-			if t0 >u t1 then
-				goto .corrupt
-			end
-			t1 = end_p
-			t1 -= cur
-			t1 >>= 4
-			if t0 >u t1 then
-				goto .corrupt
-			end
 			mem64[stack + frame.count] = t0
 			mem64[r0 + st.LoadedFrag.fixup_len] = t0
 			mem64[stack + frame.dest] = t0
@@ -1855,10 +1770,6 @@ try_load_frag:
 			goto .list
 			.fix_done:
 			t0 = mem64[data + 24]
-			movi @t1, 0x00100000
-			if t0 >u t1 then
-				goto .corrupt
-			end
 			t1 = end_p
 			t1 -= cur
 			t1 >>= 4
@@ -2086,11 +1997,9 @@ store_frag:
 			mem64[data + 80] = t0
 			t0 = mem64[frag + st.LoadedFrag.cost_flags]
 			mem64[data + 88] = t0
-			t0 = mem64[frag + st.LoadedFrag.proof_status]
-			if t0 == 2 then
-				t0 = 5
-			end
-			mem64[data + 96] = t0
+			a0 = mem64[frag + st.LoadedFrag.proof_status]
+			invoke cache_policy.normalize_frag_proof_status
+			mem64[data + 96] = r0
 			a0 = mem64[frag + st.LoadedFrag.sym_name]
 			if a0 == 0 then
 				goto .fail
@@ -2421,7 +2330,7 @@ emit_cache_report:
 				invoke sys.buf_append_cstr
 				pos = r0
 				a0 = mem64[event + 16]
-				invoke _action
+				invoke cache_policy.action_cstr
 				t0 = r0
 				a0 = data
 				a1 = pos
@@ -2645,24 +2554,15 @@ validate_dep_blob:
 			blob = a0
 			t0 = 0
 			mem64[state + st.ST_CACHE_MISS_REASON] = t0
-			if blob == 0 then
-				goto .bad
-			end
-			if a1 <u 16 then
-				goto .bad
-			end
 			end_p = blob
 			end_p += a1
+			invoke cache_policy.validate_dep_blob_header
+			if r0 == 0 then
+				goto .bad
+			end
 			cur = blob
-			cur += 16
+			cur += cache_policy.DEP_BLOB_HDR_SIZE
 			count = mem64[blob]
-			negative = mem64[blob + 8]
-			if count >u a1 then
-				goto .bad
-			end
-			if negative >u a1 then
-				goto .bad
-			end
 			negative = 0
 			while count ~= 0 do
 				goto .entry
@@ -2736,17 +2636,13 @@ validate_dep_blob:
 			end
 			t0 = mem64[stack + frame.saved]
 			cur += t0
-			a0 = 0
-			while a0 <u 32 do
-				addr_stack @a1, frame.digest
-				t0 = mem8[a1 + a0]
-				t1 = mem8[cur + a0]
-				if t0 ~= t1 then
-					addr.near @t0, _input_changed
-					mem64[state + st.ST_CACHE_MISS_REASON] = t0
-					goto .bad
-				end
-				a0 += 1
+			a0 = cur
+			addr_stack @a1, frame.digest
+			invoke cache_policy.hash_eq32
+			if r0 == 0 then
+				addr.near @t0, _input_changed
+				mem64[state + st.ST_CACHE_MISS_REASON] = t0
+				goto .bad
 			end
 			cur += 32
 			goto .present
@@ -2765,7 +2661,6 @@ validate_dep_blob:
 _separator: byte 0
 _frag_dir: byte "frag", 0
 _frag_ext: byte ".scfrg", 0
-_hex: byte "0123456789abcdef", 0
 _absent: byte "cache_miss_absent", 0
 _corrupt_reason: byte "cache_corrupt", 0
 _override: byte "target_override_added", 0
@@ -2788,12 +2683,6 @@ _r_functions: byte ",\"functions\":[", 0
 _r_name: byte "{\"name\":", 0
 _r_action: byte ",\"action\":", 0
 _comma: byte ",", 0
-_a_reused: byte "reused", 0
-_a_lowered: byte "lowered", 0
-_a_relinked: byte "relinked", 0
-_a_reproved: byte "reproved", 0
-_a_proof_hit: byte "proof_hit", 0
-_a_unknown: byte "unknown", 0
 _r_miss_reason: byte ",\"miss_reason\":", 0
 _false: byte "false", 0
 _true: byte "true", 0

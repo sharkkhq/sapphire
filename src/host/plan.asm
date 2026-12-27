@@ -1,5 +1,8 @@
 // Unified build plan resolver and serializer (CLI `inspect plan` & `serve` `plan`)
-// Pure portable Sapphire assembly (sysv_x64, aapcs64, darwin_a64), 100% contract-verified.
+include once "src/host/plan_policy.hydro" as plan_policy
+emit plan_policy.rodata
+align 4
+emit plan_policy.text
 
 // BuildPlan (280 bytes): resolved build settings and their exact origins
 struct BuildPlan
@@ -139,29 +142,6 @@ contract _check_conv_entry
 	stack_net 0
 end
 
-contract _opt_level_str
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _emit_fmt_str
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _host_abi_cstr
-	outputs   abi.ret0
-	clobbers  flags
-	stack_max 0
-	stack_net 0
-end
-
 contract _first_csv_token
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -174,22 +154,6 @@ contract _write_json_str
 	inputs    abi.arg0, abi.arg1
 	clobbers  abi.volatile_gp, flags
 	stack_max 192
-	stack_net 0
-end
-
-contract _cache_status_str
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _cache_default_reason
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  flags
-	stack_max 0
 	stack_net 0
 end
 
@@ -265,118 +229,41 @@ end
 // Helpers
 // ============================================================================
 
+contract _policy_origin
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
 align 4
-_host_abi_cstr:
+_policy_origin:
 	do
-		let res @ abi.ret0
-		addr.near @res, _pl_abi_host
-		ret
-	end
-
-align 4
-_opt_level_str:
-	do
-		let lvl @ abi.arg0, r0 @ abi.ret0
-		if lvl == 1 then
-			addr.near @r0, _pl_opt_safe
-		elseif lvl == 2 then
-			addr.near @r0, _pl_opt_max
-		else
-			addr.near @r0, _pl_opt_none
+		let origin @ abi.arg0, bin_origin @ abi.arg1, result @ abi.ret0
+		if origin == plan_policy.ORIGIN_BIN then
+			result = bin_origin
+			ret
 		end
-		ret
-	end
-
-align 4
-_emit_fmt_str:
-	do
-		let fmt @ abi.arg0, r0 @ abi.ret0
-		if fmt == sapphire.FMT_OBJECT then
-			addr.near @r0, _pl_emit_obj
-		elseif fmt == sapphire.FMT_EXE then
-			addr.near @r0, _pl_emit_exe
-		else
-			addr.near @r0, _pl_emit_bin
-		end
-		ret
-	end
-
-align 4
-_cache_status_str:
-	do
-		let st @ abi.arg0, r0 @ abi.ret0
-		match st
-			when sapphire.CSTAT_HIT then
-				addr.near @r0, _pl_cs_hit
-			when sapphire.CSTAT_MISS_ABSENT then
-				addr.near @r0, _pl_cs_miss_absent
-			when sapphire.CSTAT_MISS_INPUT then
-				addr.near @r0, _pl_cs_miss_input
-			when sapphire.CSTAT_MISS_TARGET then
-				addr.near @r0, _pl_cs_miss_target
-			when sapphire.CSTAT_MISS_CORRUPT then
-				addr.near @r0, _pl_cs_miss_corrupt
-			when sapphire.CSTAT_DISABLED then
-				addr.near @r0, _pl_cs_disabled
-			when sapphire.CSTAT_PARTIAL_RELOC then
-				addr.near @r0, _pl_cs_partial
-			when sapphire.CSTAT_FRAG_HIT then
-				addr.near @r0, _pl_cs_frag_hit
-			else
-				addr.near @r0, _pl_cs_none
-		end
-		ret
-	end
-
-align 4
-_cache_default_reason:
-	do
-		let st @ abi.arg0, r0 @ abi.ret0
-		match st
-			when sapphire.CSTAT_DISABLED then
-				addr.near @r0, _pl_cr_disabled
-			when sapphire.CSTAT_HIT then
-				addr.near @r0, _pl_cr_hit
-			when sapphire.CSTAT_PARTIAL_RELOC then
-				addr.near @r0, _pl_cr_partial
-			when sapphire.CSTAT_FRAG_HIT then
-				addr.near @r0, _pl_cr_frag_hit
-			when sapphire.CSTAT_MISS_CORRUPT then
-				addr.near @r0, _pl_cr_corrupt
-			when sapphire.CSTAT_MISS_TARGET then
-				addr.near @r0, _pl_cr_target
-			when sapphire.CSTAT_MISS_INPUT then
-				addr.near @r0, _pl_cr_input
-			else
-				addr.near @r0, _pl_cr_cold
-		end
-		ret
+		tail_invoke plan_policy.origin_str
 	end
 
 align 4
 // _make_bin_origin(arg0=bin_name) -> ret0="bin.<name>"
 _make_bin_origin:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, nm @ abi.s0, buf @ abi.s1, pos @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, nm @ abi.s0, buf @ abi.s1, capacity @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			nm = a0
 			invoke sys.strlen
-			a0 := r0
-			a0 += 8
+			capacity = r0
+			capacity += 5
+			a0 = capacity
 			invoke sys.alloc
 			buf = r0
-			a0 = buf
-			a1 = 0
-			a2 = -1
-			addr.near @a3, _pl_org_bin_pfx
-			invoke sys.buf_append_cstr
-			pos = r0
-			a0 = buf
-			a1 = pos
-			a2 = -1
-			a3 = nm
-			invoke sys.buf_append_cstr
+			a0 = nm
+			a1 = buf
+			a2 = capacity
+			invoke plan_policy.format_bin_origin
 			r0 = buf
 		end
 		ret
@@ -387,7 +274,7 @@ align 4
 _make_default_out:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, tgt @ abi.s0, nm @ abi.s1, buf @ abi.s2, pos @ abi.s3, tlen @ abi.s4
+		let r0 @ abi.ret0, tgt @ abi.s0, nm @ abi.s1, buf @ abi.s2, capacity @ abi.s3, tlen @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			tgt = a0
 			nm = a1
@@ -396,34 +283,17 @@ _make_default_out:
 			tlen = r0
 			a0 = nm
 			invoke sys.strlen
-			a0 := r0
-			a0 += tlen
-			a0 += 16
+			capacity = r0
+			capacity += tlen
+			capacity += 8
+			a0 = capacity
 			invoke sys.alloc
 			buf = r0
-			a0 = buf
-			a1 = 0
-			a2 = -1
-			addr.near @a3, _pl_build_pfx
-			invoke sys.buf_append_cstr
-			pos = r0
-			a0 = buf
-			a1 = pos
-			a2 = -1
-			a3 = tgt
-			invoke sys.buf_append_cstr
-			pos = r0
-			a0 = buf
-			a1 = pos
-			a2 = -1
-			addr.near @a3, _pl_slash
-			invoke sys.buf_append_cstr
-			pos = r0
-			a0 = buf
-			a1 = pos
-			a2 = -1
-			a3 = nm
-			invoke sys.buf_append_cstr
+			a0 = tgt
+			a1 = nm
+			a2 = buf
+			a3 = capacity
+			invoke plan_policy.format_default_out
 			r0 = buf
 		end
 		ret
@@ -433,23 +303,12 @@ align 4
 // _first_csv_token(arg0=csv_cstr) -> ret0=first token cstr
 _first_csv_token:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
-		let src @ abi.s0, n @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, src @ abi.s0
+		frame save abi.lr, abi.s0, align 16
 			src = a0
-			n = 0
-			repeat
-				t0:32 = mem8[src + n]
-				if t0:32 == 0 then
-					break
-				end
-				if t0:32 == ',' then
-					break
-				end
-				n += 1
-			until t0:32 == 0
+			invoke plan_policy.first_csv_token_len
+			a1 = r0
 			a0 = src
-			a1 = n
 			invoke sys.strndup
 		end
 		ret
@@ -524,7 +383,8 @@ align 4
 resolve_build_plan:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let cfg @ abi.s0, pl @ abi.s1, bin @ abi.s2, bin_org @ abi.s3, tmp @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(verb: u64, from_conv: u64), align 16
 			mem64[stack + frame.verb] = a0
@@ -553,18 +413,12 @@ resolve_build_plan:
 			tmp = mem64[cfg + cli.CFG_IN]
 			if tmp ~= 0 then
 				// Explicit CLI input: file on disk (or '-') wins over [bin.<name>]
-				t0:32 = mem8[tmp]
-				if t0:32 == '-' then
-					t0:32 = mem8[tmp + 1]
-					if t0:32 == 0 then
-						mem64[pl + BP_ENTRY] = tmp
-						addr.near @t0, _pl_org_cli
-						mem64[pl + BP_ENTRY_ORIGIN] = t0
-						goto .rpl_entry_done
-					end
-				end
 				a0 = tmp
-				invoke sys.file_exists
+				invoke plan_policy.is_stdin_path
+				if r0 == 0 then
+					a0 = tmp
+					invoke sys.file_exists
+				end
 				if r0 ~= 0 then
 					mem64[pl + BP_ENTRY] = tmp
 					addr.near @t0, _pl_org_cli
@@ -597,10 +451,10 @@ resolve_build_plan:
 				t0 = mem64[state + sapphire.ST_BIN_LEN]
 				if t0 >u 0 then
 					a0 = tmp
-					invoke cli.ends_with_asm
+					invoke plan_policy.ends_with_asm
 					if r0 == 0 then
 						a0 = tmp
-						invoke hydro_bridge.ends_with_hydro
+						invoke plan_policy.ends_with_hydro
 						if r0 == 0 then
 							a0 = 2
 							addr.near @a1, _pl_err_unk_bin
@@ -709,167 +563,100 @@ resolve_build_plan:
 			.rpl_entry_done:
 			// Check is_hydro
 			a0 = mem64[pl + BP_ENTRY]
-			invoke hydro_bridge.ends_with_hydro
+			invoke plan_policy.ends_with_hydro
 			mem64[pl + BP_IS_HYDRO] = r0
 
-			// 2. Target resolution: cli > bin.<name>.targets > project.targets > builtin host ABI
-			t0 = mem64[cfg + cli.CFG_FLAGS]
+			// Resolve policy in Hydro; materialize only selected CSV tokens and bin origins.
+			a0 = mem64[cfg + cli.CFG_FLAGS]
 			movi @t1, cli.CFGF_EXP_TARGET
-			t0 &= t1
-			if t0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_ABI_NAME]
-				if t0 == 0 then
-					invoke _host_abi_cstr
-					t0 = r0
-				end
-				mem64[pl + BP_TARGET] = t0
-				addr.near @t0, _pl_org_cli
-				mem64[pl + BP_TARGET_ORIGIN] = t0
-			elseif bin ~= 0 then
-				a0 = mem64[bin + toml.BT_TARGETS]
-				if a0 ~= 0 then
-					invoke _first_csv_token
-					mem64[pl + BP_TARGET] = r0
-					mem64[pl + BP_TARGET_ORIGIN] = bin_org
-				else
-					goto .rpl_tgt_proj
-				end
-			else
-				.rpl_tgt_proj:
-				a0 = mem64[state + sapphire.ST_PROJ_TARGETS]
-				if a0 ~= 0 then
-					invoke _first_csv_token
-					mem64[pl + BP_TARGET] = r0
-					addr.near @t0, _pl_org_proj
-					mem64[pl + BP_TARGET_ORIGIN] = t0
-				else
-					invoke _host_abi_cstr
-					mem64[pl + BP_TARGET] = r0
-					addr.near @t0, _pl_org_builtin
-					mem64[pl + BP_TARGET_ORIGIN] = t0
-				end
+			a0 &= t1
+			a1 = mem64[state + sapphire.ST_ABI_NAME]
+			a2 = bin
+			a3 = 0
+			if bin ~= 0 then
+				a3 = mem64[bin + toml.BT_TARGETS]
 			end
+			a4 = mem64[state + sapphire.ST_PROJ_TARGETS]
+			addr.near @a5, _pl_abi_host
+			invoke plan_policy.resolve_target_policy
+			tmp = r1
+			if tmp == plan_policy.ORIGIN_BIN then
+				goto .target_csv
+			elseif tmp == plan_policy.ORIGIN_PROJECT then
+				.target_csv:
+				a0 := r0
+				invoke _first_csv_token
+			end
+			mem64[pl + BP_TARGET] = r0
+			a0 = tmp
+			a1 = bin_org
+			invoke _policy_origin
+			mem64[pl + BP_TARGET_ORIGIN] = r0
 
-			// 3. Opt resolution: cli > bin.<name>.opt > project.opt > builtin ("none")
-			t0 = mem64[cfg + cli.CFG_FLAGS]
+			a0 = mem64[cfg + cli.CFG_FLAGS]
 			movi @t1, cli.CFGF_EXP_OPT
-			t0 &= t1
-			if t0 ~= 0 then
-				a0 = mem64[state + sapphire.ST_OPT_LEVEL]
-				invoke _opt_level_str
-				mem64[pl + BP_OPT] = r0
-				addr.near @t0, _pl_org_cli
-				mem64[pl + BP_OPT_ORIGIN] = t0
-			elseif bin ~= 0 then
-				t0 = mem64[bin + toml.BT_OPT]
-				if t0 ~= 0 then
-					mem64[pl + BP_OPT] = t0
-					mem64[pl + BP_OPT_ORIGIN] = bin_org
-				else
-					goto .rpl_opt_proj
-				end
-			else
-				.rpl_opt_proj:
-				t0 = mem64[state + sapphire.ST_PROJ_OPT]
-				if t0 ~= 0 then
-					mem64[pl + BP_OPT] = t0
-					addr.near @t0, _pl_org_proj
-					mem64[pl + BP_OPT_ORIGIN] = t0
-				else
-					addr.near @t0, _pl_opt_none
-					mem64[pl + BP_OPT] = t0
-					addr.near @t0, _pl_org_builtin
-					mem64[pl + BP_OPT_ORIGIN] = t0
-				end
+			a0 &= t1
+			a1 = mem64[state + sapphire.ST_OPT_LEVEL]
+			a2 = bin
+			a3 = 0
+			if bin ~= 0 then
+				a3 = mem64[bin + toml.BT_OPT]
 			end
+			a4 = mem64[state + sapphire.ST_PROJ_OPT]
+			invoke plan_policy.resolve_opt_policy
+			mem64[pl + BP_OPT] = r0
+			a0 = r1
+			a1 = bin_org
+			invoke _policy_origin
+			mem64[pl + BP_OPT_ORIGIN] = r0
 
-			// 4. Prune resolution: cli > bin.<name>.prune > project.prune > builtin (0)
-			t0 = mem64[cfg + cli.CFG_FLAGS]
+			a0 = mem64[cfg + cli.CFG_FLAGS]
 			movi @t1, cli.CFGF_EXP_PRUNE
-			t0 &= t1
-			if t0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_GC_ENABLED]
-				mem64[pl + BP_PRUNE] = t0
-				addr.near @t0, _pl_org_cli
-				mem64[pl + BP_PRUNE_ORIGIN] = t0
-			elseif bin ~= 0 then
-				t0 = mem64[bin + toml.BT_PRUNE]
-				if t0 >=s 0 then
-					mem64[pl + BP_PRUNE] = t0
-					mem64[pl + BP_PRUNE_ORIGIN] = bin_org
-				else
-					goto .rpl_prune_proj
-				end
-			else
-				.rpl_prune_proj:
-				t0 = mem64[state + sapphire.ST_PROJ_PRUNE]
-				if t0 >u 0 then
-					t0 -= 1
-					mem64[pl + BP_PRUNE] = t0
-					addr.near @t0, _pl_org_proj
-					mem64[pl + BP_PRUNE_ORIGIN] = t0
-				else
-					t0 = 1
-					mem64[pl + BP_PRUNE] = t0
-					addr.near @t0, _pl_org_builtin
-					mem64[pl + BP_PRUNE_ORIGIN] = t0
-				end
+			a0 &= t1
+			a1 = mem64[state + sapphire.ST_GC_ENABLED]
+			a2 = bin
+			a3 = 0
+			if bin ~= 0 then
+				a3 = mem64[bin + toml.BT_PRUNE]
 			end
+			a4 = mem64[state + sapphire.ST_PROJ_PRUNE]
+			invoke plan_policy.resolve_prune_policy
+			mem64[pl + BP_PRUNE] = r0
+			a0 = r1
+			a1 = bin_org
+			invoke _policy_origin
+			mem64[pl + BP_PRUNE_ORIGIN] = r0
 
-			// 5. Sidecar resolution: cli --debug > bin.<name>.sidecar > builtin (0)
-			t0 = mem64[cfg + cli.CFG_FLAGS]
+			a0 = mem64[cfg + cli.CFG_FLAGS]
 			movi @t1, cli.CFGF_DEBUG
-			t0 &= t1
-			if t0 ~= 0 then
-				t0 = 1
-				mem64[pl + BP_SIDECAR] = t0
-				addr.near @t0, _pl_org_cli
-				mem64[pl + BP_SIDECAR_ORIGIN] = t0
-			elseif bin ~= 0 then
-				t0 = mem64[bin + toml.BT_SIDECAR]
-				if t0 >=s 0 then
-					mem64[pl + BP_SIDECAR] = t0
-					mem64[pl + BP_SIDECAR_ORIGIN] = bin_org
-				else
-					t0 = 0
-					mem64[pl + BP_SIDECAR] = t0
-					addr.near @t0, _pl_org_builtin
-					mem64[pl + BP_SIDECAR_ORIGIN] = t0
-				end
-			else
-				t0 = 0
-				mem64[pl + BP_SIDECAR] = t0
-				addr.near @t0, _pl_org_builtin
-				mem64[pl + BP_SIDECAR_ORIGIN] = t0
+			a0 &= t1
+			a1 = bin
+			a2 = 0
+			if bin ~= 0 then
+				a2 = mem64[bin + toml.BT_SIDECAR]
 			end
+			invoke plan_policy.resolve_sidecar_policy
+			mem64[pl + BP_SIDECAR] = r0
+			a0 = r1
+			a1 = bin_org
+			invoke _policy_origin
+			mem64[pl + BP_SIDECAR_ORIGIN] = r0
 
-			// 6. Emit format resolution: cli > bin.<name>.emit > builtin ("bin")
-			t0 = mem64[cfg + cli.CFG_FLAGS]
+			a0 = mem64[cfg + cli.CFG_FLAGS]
 			movi @t1, cli.CFGF_EXP_EMIT
-			t0 &= t1
-			if t0 ~= 0 then
-				a0 = mem64[state + sapphire.ST_OUT_FMT]
-				invoke _emit_fmt_str
-				mem64[pl + BP_EMIT] = r0
-				addr.near @t0, _pl_org_cli
-				mem64[pl + BP_EMIT_ORIGIN] = t0
-			elseif bin ~= 0 then
-				t0 = mem64[bin + toml.BT_EMIT]
-				if t0 ~= 0 then
-					mem64[pl + BP_EMIT] = t0
-					mem64[pl + BP_EMIT_ORIGIN] = bin_org
-				else
-					addr.near @t0, _pl_emit_bin
-					mem64[pl + BP_EMIT] = t0
-					addr.near @t0, _pl_org_builtin
-					mem64[pl + BP_EMIT_ORIGIN] = t0
-				end
-			else
-				addr.near @t0, _pl_emit_bin
-				mem64[pl + BP_EMIT] = t0
-				addr.near @t0, _pl_org_builtin
-				mem64[pl + BP_EMIT_ORIGIN] = t0
+			a0 &= t1
+			a1 = mem64[state + sapphire.ST_OUT_FMT]
+			a2 = bin
+			a3 = 0
+			if bin ~= 0 then
+				a3 = mem64[bin + toml.BT_EMIT]
 			end
+			invoke plan_policy.resolve_emit_policy
+			mem64[pl + BP_EMIT] = r0
+			a0 = r1
+			a1 = bin_org
+			invoke _policy_origin
+			mem64[pl + BP_EMIT_ORIGIN] = r0
 
 			// 7. Output path resolution: cli -o > bin.<name>.out > default build/<target>/<name>
 			t0 = mem64[cfg + cli.CFG_OUT]
@@ -905,33 +692,17 @@ resolve_build_plan:
 					addr.near @t0, _pl_org_default
 					mem64[pl + BP_OUT_ORIGIN] = t0
 				else
-					t0 = mem64[state + sapphire.ST_OUT_FMT]
-					if t0 == sapphire.FMT_OBJECT then
-						addr.near @t0, _pl_default_aobj
-					elseif t0 == sapphire.FMT_EXE then
-						addr.near @t0, _pl_default_aexe
-					else
-						addr.near @t0, _pl_default_abin
-					end
-					mem64[pl + BP_OUT_PATH] = t0
+					a0 = mem64[state + sapphire.ST_OUT_FMT]
+					invoke plan_policy.default_out_filename
+					mem64[pl + BP_OUT_PATH] = r0
 					addr.near @t0, _pl_org_builtin
 					mem64[pl + BP_OUT_ORIGIN] = t0
 				end
 			end
 
-			t0 = mem64[state + sapphire.ST_CHK_PROFILE]
-			if t0 == toml.CHK_PROF_VERIFIED then
-				addr.near @t0, _pl_profile_verified
-			elseif t0 == toml.CHK_PROF_FAST then
-				addr.near @t0, _pl_profile_fast
-			elseif t0 == toml.CHK_PROF_STRICT then
-				addr.near @t0, _pl_profile_strict
-			elseif t0 == toml.CHK_PROF_STDLIB then
-				addr.near @t0, _pl_profile_stdlib
-			else
-				t0 = 0
-			end
-			mem64[pl + BP_PROFILE] = t0
+			a0 = mem64[state + sapphire.ST_CHK_PROFILE]
+			invoke plan_policy.check_profile_str
+			mem64[pl + BP_PROFILE] = r0
 
 			// 8. Cache, pass-skipping, and worker explainability
 			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
@@ -965,15 +736,9 @@ resolve_build_plan:
 			end
 			mem64[pl + BP_SCHED_REVERSE] = t1
 
-			t0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
-			if t0 == sapphire.HYDRO_LOWER_DIRECT_STRICT then
-				addr.near @t1, _pl_lm_direct_strict
-			elseif t0 == sapphire.HYDRO_LOWER_LEGACY_TEXT then
-				addr.near @t1, _pl_lm_legacy_text
-			else
-				addr.near @t1, _pl_lm_direct
-			end
-			mem64[pl + BP_LOWERING_MODE] = t1
+			a0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
+			invoke plan_policy.lowering_mode_str
+			mem64[pl + BP_LOWERING_MODE] = r0
 			t0 = mem64[state + sapphire.ST_GEN_ASM_BYTES]
 			mem64[pl + BP_GEN_ASM_BYTES] = t0
 			t0 = mem64[state + sapphire.ST_GEN_PARSE_ENTRIES]
@@ -1005,7 +770,7 @@ resolve_build_plan:
 				tmp = mem64[state + sapphire.ST_CACHE_STATUS]
 			end
 			a0 = tmp
-			invoke _cache_status_str
+			invoke plan_policy.cache_status_str
 			mem64[pl + BP_CACHE_STATUS] = r0
 
 			t0 = mem64[state + sapphire.ST_CACHE_MISS_REASON]
@@ -1013,7 +778,7 @@ resolve_build_plan:
 				mem64[pl + BP_CACHE_REASON] = t0
 			else
 				a0 = tmp
-				invoke _cache_default_reason
+				invoke plan_policy.cache_default_reason
 				mem64[pl + BP_CACHE_REASON] = r0
 			end
 
@@ -1043,16 +808,10 @@ resolve_build_plan:
 			t0 = mem64[state + sapphire.ST_OPT_SKIPPED]
 			mem64[pl + BP_OPT_SKIPPED] = t0
 
-			t0 = mem64[state + sapphire.ST_JOBS]
-			mem64[pl + BP_JOBS_REQUESTED] = t0
-			if t0 == 0 then
-				addr.near @t1, _pl_wm_auto
-			elseif t0 == 1 then
-				addr.near @t1, _pl_wm_serial
-			else
-				addr.near @t1, _pl_wm_parallel
-			end
-			mem64[pl + BP_WORKER_MODE] = t1
+			a0 = mem64[state + sapphire.ST_JOBS]
+			mem64[pl + BP_JOBS_REQUESTED] = a0
+			invoke plan_policy.worker_mode_str
+			mem64[pl + BP_WORKER_MODE] = r0
 
 			// 9. Solver backend & identity explainability
 			t0 = mem64[cfg + cli.CFG_SOLVER]
@@ -3205,32 +2964,16 @@ else
 	byte "sysv_x64", 0
 end
 _pl_opt_none:       byte "none", 0
-_pl_profile_verified: byte "verified", 0
-_pl_profile_fast: byte "fast", 0
-_pl_profile_strict: byte "strict", 0
-_pl_profile_stdlib: byte "stdlib", 0
 _pl_h_profile: byte "  profile: ", 0
 _pl_j_profile: byte ",\"profile\":", 0
-_pl_opt_safe:       byte "safe", 0
-_pl_opt_max:        byte "max", 0
-_pl_emit_bin:       byte "bin", 0
-_pl_emit_obj:       byte "obj", 0
-_pl_emit_exe:       byte "exe", 0
 _pl_org_cli:        byte "cli", 0
-_pl_org_proj:       byte "project", 0
 _pl_org_proj_def:   byte "project.default", 0
 _pl_org_sole_bin:   byte "sole_bin", 0
 _pl_org_conv:       byte "convention", 0
 _pl_org_default:    byte "default", 0
 _pl_org_builtin:    byte "builtin", 0
-_pl_org_bin_pfx:    byte "bin.", 0
-_pl_build_pfx:      byte "build/", 0
-_pl_slash:          byte "/", 0
 _pl_conv_entry:     byte "src/main.hydro", 0
 _pl_main_nm:        byte "main", 0
-_pl_default_abin:   byte "a.bin", 0
-_pl_default_aobj:   byte "a.o", 0
-_pl_default_aexe:   byte "a.exe", 0
 _pl_indent2:        byte "  ", 0
 _pl_nl:             byte "\n", 0
 _pl_true:           byte "true", 0
@@ -3291,28 +3034,9 @@ _pl_j_rbrace:       byte "}", 0
 _pl_j_rbrace2:      byte "}}", 0
 
 _pl_def_cache_dir:  byte ".sapphire/cache", 0
-_pl_cs_none:        byte "none", 0
-_pl_cs_hit:         byte "hit", 0
-_pl_cs_miss_absent: byte "miss_absent", 0
-_pl_cs_miss_input:  byte "miss_input", 0
-_pl_cs_miss_target: byte "miss_target", 0
-_pl_cs_miss_corrupt: byte "miss_corrupt", 0
-_pl_cs_disabled:    byte "disabled", 0
-_pl_cs_partial:     byte "partial_reloc", 0
-_pl_cs_frag_hit:    byte "fragment_hit", 0
 
-_pl_cr_disabled:    byte "disabled by --no-cache", 0
-_pl_cr_hit:         byte "all inputs matched", 0
-_pl_cr_partial:     byte "partial relocation reuse", 0
-_pl_cr_frag_hit:    byte "fragment cache hit", 0
-_pl_cr_corrupt:     byte "corrupt cache entry", 0
-_pl_cr_target:      byte "target changed", 0
-_pl_cr_input:       byte "inputs changed", 0
-_pl_cr_cold:        byte "cold cache", 0
 
 _pl_wm_auto:        byte "auto", 0
-_pl_wm_serial:      byte "serial", 0
-_pl_wm_parallel:    byte "parallel", 0
 
 _pl_h_cache:        byte "cache:         ", 0
 _pl_h_enabled_lp:   byte "enabled (", 0
@@ -3381,9 +3105,6 @@ _pl_j_k_smask:      byte "],\"skipped_mask\":", 0
 _pl_j_k_skip:       byte ",\"skipped\":[", 0
 _pl_j_k_workers:    byte "]},\"workers\":{\"requested\":", 0
 _pl_j_k_wmode:      byte ",\"mode\":", 0
-_pl_lm_direct:      byte "direct", 0
-_pl_lm_direct_strict: byte "direct_strict", 0
-_pl_lm_legacy_text: byte "legacy_text", 0
 _pl_h_lmode:        byte "lowering_mode: ", 0
 _pl_h_origin:       byte "origin:        gen_asm_bytes=", 0
 _pl_h_gpe:          byte ", gen_parse_entries=", 0
