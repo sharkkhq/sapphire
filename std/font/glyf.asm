@@ -645,18 +645,27 @@ else
 		stack_net 0
 	end
 end
-if_abi win64_x64
-	contract _ensure_msdf_chunk
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract _ensure_msdf_chunk
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _ensure_msdf_chunk
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _ensure_msdf_chunk
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -675,17 +684,35 @@ else
 		stack_net 0
 	end
 end
-contract _raster_msdf_to_slot
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _raster_msdf_to_slot
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _raster_msdf_to_slot
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _get_glyph_slot
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _get_glyph_slot
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _get_glyph_slot
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 if_arch x86
 	if_abi win64_x64
@@ -711,18 +738,27 @@ else
 		stack_net 0
 	end
 end
-if_abi win64_x64
-	contract _blit_glyph_linear
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   none
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract _blit_glyph_linear
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _blit_glyph_linear
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _blit_glyph_linear
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   none
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -927,18 +963,27 @@ else
 	end
 end
 // hydro: function draw_text(service: *Service, surf: *blit.BlitSurface, params: *const DrawParams, text_ptr: *const u8, text_len: u64): i32
-if_abi win64_x64
-	contract draw_text
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract draw_text
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract draw_text
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract draw_text
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -12288,9 +12333,9 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
-// @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=7df70a75ce071efbaa1640e1d454b98955bf0482d937320a9794fdb38fc14dce
-// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=0273067f034fe51a21ab12a502c73ad0f612806e98d5aa4ff964e11a34224563
+// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=73c18d114e3c25b127bce100afbf92903064db5fb9b2756b08abfb5d476e6cd0
+// @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=ee9b5381a7d94478ee5ae0e2caeb456b48e6204980fbe25acce1a80a7829e241
+// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=70b58eee6252c486fb3edc1c0c0974f6e6dbe269930d7d01a5cba4a25ea76162
 // @hydro-input kind=hydro path=std/font/glyf.hydro ver=1.0.0 blake3=5af56c194aa999ad485d6b72b331db3421c7f42853c53f7d5d86c58f840add00
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=d9267896737713ab30b9ba9d8278d9a280489a9515b84a0ad6cdbe229275860b
 // @hydro-input kind=asm path=std/math/fixed.asm ver=1.0.0 blake3=d37b66cd6af2d8131aba50b8617af28cd18175eeb6467a71f95e33f9ae1f2f41

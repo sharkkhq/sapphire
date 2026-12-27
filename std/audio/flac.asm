@@ -883,9 +883,9 @@ else
 	end
 end
 region text, align=16
-// @hydro-local _ptr_add base *u8 flac.hydro 264 2 0 0 8 7
-// @hydro-local _ptr_add off usize flac.hydro 264 2 1 0 8 7
-// @loc flac.hydro:264
+// @hydro-local _ptr_add base *u8 flac.hydro 263 2 0 0 8 7
+// @hydro-local _ptr_add off usize flac.hydro 263 2 1 0 8 7
+// @loc flac.hydro:263
 align 4
 _ptr_add:
 	do
@@ -893,7 +893,7 @@ _ptr_add:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc flac.hydro:265
+		// @loc flac.hydro:264
 		t0 := r_s5
 		t0 += r_s6
 		r0 := t0
@@ -901,8 +901,8 @@ _ptr_add:
 		ret
 	end
 
-// @hydro-local _le32 p const*u8 flac.hydro 268 2 0 0 8 7
-// @loc flac.hydro:268
+// @hydro-local _le32 p const*u8 flac.hydro 267 2 0 0 8 7
+// @loc flac.hydro:267
 align 4
 _le32:
 	do
@@ -910,7 +910,7 @@ _le32:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc flac.hydro:269
+		// @loc flac.hydro:268
 		t0 = mem8[r_s5]
 		r_s6 := t0
 		t0 = mem8[r_s5 + 1]
@@ -935,9 +935,9 @@ _le32:
 		ret
 	end
 
-// @hydro-local _f64_from_bits bits u64 flac.hydro 272 2 3 0 8 7
-// @hydro-local _f64_from_bits u _F64U64 flac.hydro 273 0 0 0 8 2
-// @loc flac.hydro:272
+// @hydro-local _f64_from_bits bits u64 flac.hydro 271 2 3 0 8 7
+// @hydro-local _f64_from_bits u _F64U64 flac.hydro 272 0 0 0 8 2
+// @loc flac.hydro:271
 align 4
 _f64_from_bits:
 	do
@@ -947,13 +947,13 @@ _f64_from_bits:
 		let r_s8 @ abi.arg3
 		frame locals(l1: u64), align 16
 			r_s8 := a0
+			// @loc flac.hydro:272
 			// @loc flac.hydro:273
-			// @loc flac.hydro:274
 			addr_stack @t0, frame.l1
 			t1 := t0
 			t0 := r_s8
 			mem64[t1] = t0
-			// @loc flac.hydro:275
+			// @loc flac.hydro:274
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0]
 			r0 := t0
@@ -962,9 +962,9 @@ _f64_from_bits:
 		ret
 	end
 
-// @hydro-local _f64_to_bits v f64 flac.hydro 278 3 2 0 8 7
-// @hydro-local _f64_to_bits u _F64U64 flac.hydro 279 0 0 0 8 2
-// @loc flac.hydro:278
+// @hydro-local _f64_to_bits v f64 flac.hydro 277 3 2 0 8 7
+// @hydro-local _f64_to_bits u _F64U64 flac.hydro 278 0 0 0 8 2
+// @loc flac.hydro:277
 align 4
 _f64_to_bits:
 	do
@@ -977,8 +977,8 @@ _f64_to_bits:
 			elseif_arch x86
 				movq xmm2, @a0
 			end
+			// @loc flac.hydro:278
 			// @loc flac.hydro:279
-			// @loc flac.hydro:280
 			addr_stack @t0, frame.l1
 			t1 := t0
 			if_arch aarch64
@@ -987,7 +987,7 @@ _f64_to_bits:
 				movq @t0, xmm2
 			end
 			mem64[t1] = t0
-			// @loc flac.hydro:281
+			// @loc flac.hydro:280
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0]
 			r0 := t0
@@ -996,9 +996,9 @@ _f64_to_bits:
 		ret
 	end
 
-// @hydro-local _f32_from_bits bits u32 flac.hydro 284 2 3 0 4 7
-// @hydro-local _f32_from_bits u _F32U32 flac.hydro 285 0 0 0 4 2
-// @loc flac.hydro:284
+// @hydro-local _f32_from_bits bits u32 flac.hydro 283 2 3 0 4 7
+// @hydro-local _f32_from_bits u _F32U32 flac.hydro 284 0 0 0 4 2
+// @loc flac.hydro:283
 align 4
 _f32_from_bits:
 	do
@@ -1008,13 +1008,13 @@ _f32_from_bits:
 		let r_s8 @ abi.arg3
 		frame locals(l1: u64), align 16
 			r_s8:32 := a0:32
+			// @loc flac.hydro:284
 			// @loc flac.hydro:285
-			// @loc flac.hydro:286
 			addr_stack @t0, frame.l1
 			t1 := t0
 			t0 := r_s8
 			mem32[t1] = t0
-			// @loc flac.hydro:287
+			// @loc flac.hydro:286
 			addr_stack @t0, frame.l1
 			t0 = mem32[t0]
 			r0 := t0
@@ -1023,9 +1023,9 @@ _f32_from_bits:
 		ret
 	end
 
-// @hydro-local _f32_to_bits v f32 flac.hydro 290 3 2 0 4 7
-// @hydro-local _f32_to_bits u _F32U32 flac.hydro 291 0 0 0 4 2
-// @loc flac.hydro:290
+// @hydro-local _f32_to_bits v f32 flac.hydro 289 3 2 0 4 7
+// @hydro-local _f32_to_bits u _F32U32 flac.hydro 290 0 0 0 4 2
+// @loc flac.hydro:289
 align 4
 _f32_to_bits:
 	do
@@ -1038,8 +1038,8 @@ _f32_to_bits:
 			elseif_arch x86
 				movd xmm2, @a0:32
 			end
+			// @loc flac.hydro:290
 			// @loc flac.hydro:291
-			// @loc flac.hydro:292
 			addr_stack @t0, frame.l1
 			t1 := t0
 			if_arch aarch64
@@ -1048,7 +1048,7 @@ _f32_to_bits:
 				movd @t0:32, xmm2
 			end
 			mem32[t1] = t0
-			// @loc flac.hydro:293
+			// @loc flac.hydro:292
 			addr_stack @t0, frame.l1
 			t0 = mem32[t0]
 			r0 := t0
@@ -1057,10 +1057,10 @@ _f32_to_bits:
 		ret
 	end
 
-// @hydro-local _ilog2_u64 v u64 flac.hydro 296 2 0 0 8 7
-// @hydro-local _ilog2_u64 x u64 flac.hydro 297 2 3 0 8 6
-// @hydro-local _ilog2_u64 r u64 flac.hydro 298 2 2 0 8 6
-// @loc flac.hydro:296
+// @hydro-local _ilog2_u64 v u64 flac.hydro 295 2 0 0 8 7
+// @hydro-local _ilog2_u64 x u64 flac.hydro 296 2 3 0 8 6
+// @hydro-local _ilog2_u64 r u64 flac.hydro 297 2 2 0 8 6
+// @loc flac.hydro:295
 align 4
 _ilog2_u64:
 	do
@@ -1068,33 +1068,33 @@ _ilog2_u64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc flac.hydro:297
+		// @loc flac.hydro:296
 		r_s8 := r_s5
-		// @loc flac.hydro:298
+		// @loc flac.hydro:297
 		r_s7 = 0
-		// @loc flac.hydro:299
+		// @loc flac.hydro:298
 		.L7:
 		if r_s8 <=u 1 then
 			goto .L8
 		end
-		// @loc flac.hydro:300
+		// @loc flac.hydro:299
 		r_s8 >>= 1
-		// @loc flac.hydro:301
+		// @loc flac.hydro:300
 		r_s7 += 1
 		goto .L7
 		.L8:
-		// @loc flac.hydro:303
+		// @loc flac.hydro:302
 		r0 := r_s7
 		.L6:
 		ret
 	end
 
-// @hydro-local _zero_bytes dst *u8 flac.hydro 306 2 0 0 8 7
-// @hydro-local _zero_bytes nbytes usize flac.hydro 306 2 1 0 8 7
-// @hydro-local _zero_bytes p64 *u64 flac.hydro 307 1 0 0 8 6
-// @hydro-local _zero_bytes n8 usize flac.hydro 308 2 2 0 8 6
-// @hydro-local _zero_bytes i usize flac.hydro 309 2 3 0 8 6
-// @loc flac.hydro:306
+// @hydro-local _zero_bytes dst *u8 flac.hydro 305 2 0 0 8 7
+// @hydro-local _zero_bytes nbytes usize flac.hydro 305 2 1 0 8 7
+// @hydro-local _zero_bytes p64 *u64 flac.hydro 306 1 0 0 8 6
+// @hydro-local _zero_bytes n8 usize flac.hydro 307 2 2 0 8 6
+// @hydro-local _zero_bytes i usize flac.hydro 308 2 3 0 8 6
+// @loc flac.hydro:305
 align 4
 _zero_bytes:
 	do
@@ -1103,16 +1103,16 @@ _zero_bytes:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, align 16
-			// @loc flac.hydro:307
+			// @loc flac.hydro:306
 			t0 := r_s5
 			r_s0 := t0
-			// @loc flac.hydro:308
+			// @loc flac.hydro:307
 			t0 := r_s6
 			t0 >>= 3
 			r_s7 := t0
-			// @loc flac.hydro:309
+			// @loc flac.hydro:308
 			r_s8 = 0
-			// @loc flac.hydro:310
+			// @loc flac.hydro:309
 			.L10:
 			if r_s8 >=u r_s7 then
 				goto .L11
@@ -1122,11 +1122,11 @@ _zero_bytes:
 			r_s8 += 1
 			goto .L10
 			.L11:
-			// @loc flac.hydro:311
+			// @loc flac.hydro:310
 			t0 := r_s7
 			t0 <<= 3
 			r_s8 := t0
-			// @loc flac.hydro:312
+			// @loc flac.hydro:311
 			.L12:
 			if r_s8 >=u r_s6 then
 				goto .L13
@@ -1141,11 +1141,11 @@ _zero_bytes:
 		ret
 	end
 
-// @hydro-local _copy_bytes dst *u8 flac.hydro 315 2 0 0 8 7
-// @hydro-local _copy_bytes src const*u8 flac.hydro 315 2 1 0 8 7
-// @hydro-local _copy_bytes nbytes usize flac.hydro 315 2 2 0 8 7
-// @hydro-local _copy_bytes i usize flac.hydro 316 2 3 0 8 6
-// @loc flac.hydro:315
+// @hydro-local _copy_bytes dst *u8 flac.hydro 314 2 0 0 8 7
+// @hydro-local _copy_bytes src const*u8 flac.hydro 314 2 1 0 8 7
+// @hydro-local _copy_bytes nbytes usize flac.hydro 314 2 2 0 8 7
+// @hydro-local _copy_bytes i usize flac.hydro 315 2 3 0 8 6
+// @loc flac.hydro:314
 align 4
 _copy_bytes:
 	do
@@ -1153,9 +1153,9 @@ _copy_bytes:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc flac.hydro:316
+		// @loc flac.hydro:315
 		r_s8 = 0
-		// @loc flac.hydro:317
+		// @loc flac.hydro:316
 		.L15:
 		if r_s8 >=u r_s7 then
 			goto .L16
@@ -1169,13 +1169,13 @@ _copy_bytes:
 		ret
 	end
 
-// @hydro-local crc8 data const*u8 flac.hydro 320 1 2 0 8 7
-// @hydro-local crc8 len usize flac.hydro 320 1 3 0 8 7
-// @hydro-local crc8 tbl_addr u64 flac.hydro 322 1 0 0 8 6
-// @hydro-local crc8 tbl const*u8 flac.hydro 324 1 4 0 8 6
-// @hydro-local crc8 crc u32 flac.hydro 325 1 1 0 4 6
-// @hydro-local crc8 i usize flac.hydro 326 1 0 0 8 6
-// @loc flac.hydro:320
+// @hydro-local crc8 data const*u8 flac.hydro 319 1 2 0 8 7
+// @hydro-local crc8 len usize flac.hydro 319 1 3 0 8 7
+// @hydro-local crc8 tbl_addr u64 flac.hydro 321 1 0 0 8 6
+// @hydro-local crc8 tbl const*u8 flac.hydro 323 1 4 0 8 6
+// @hydro-local crc8 crc u32 flac.hydro 324 1 1 0 4 6
+// @hydro-local crc8 i usize flac.hydro 325 1 0 0 8 6
+// @loc flac.hydro:319
 align 4
 crc8:
 	do
@@ -1186,7 +1186,7 @@ crc8:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			r_s2 := a0
 			r_s3 := a1
-			// @loc flac.hydro:321
+			// @loc flac.hydro:320
 			if r_s2 == 0 then
 				goto .L19
 			end
@@ -1197,28 +1197,28 @@ crc8:
 			r0 = 0
 			goto .L17
 			.L18:
-			// @loc flac.hydro:322
+			// @loc flac.hydro:321
 			r_s0 = 0
-			// @loc flac.hydro:323
+			// @loc flac.hydro:322
 			do
 				let a @ abi.ret0
 				addr @a, _flac_crc8_table
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc flac.hydro:324
+		// @loc flac.hydro:323
 		t0 := r_s0
 		r_s4 := t0
-		// @loc flac.hydro:325
+		// @loc flac.hydro:324
 		r_s1 = 0
-		// @loc flac.hydro:326
+		// @loc flac.hydro:325
 		r_s0 = 0
-		// @loc flac.hydro:327
+		// @loc flac.hydro:326
 		.L20:
 		if r_s0 >=u r_s3 then
 			goto .L21
 		end
-		// @loc flac.hydro:328
+		// @loc flac.hydro:327
 		t0 = mem8[r_s2 + r_s0]
 		t1 := t0
 		t0 := r_s1
@@ -1226,25 +1226,25 @@ crc8:
 		t0:32 &= 255
 		t0 = mem8[r_s4 + t0]
 		r_s1 := t0
-		// @loc flac.hydro:329
+		// @loc flac.hydro:328
 		r_s0 += 1
 		goto .L20
 		.L21:
-		// @loc flac.hydro:331
+		// @loc flac.hydro:330
 		r0 := r_s1
 		.L17:
 		end
 		ret
 	end
 
-// @hydro-local crc16 data const*u8 flac.hydro 334 1 3 0 8 7
-// @hydro-local crc16 len usize flac.hydro 334 1 4 0 8 7
-// @hydro-local crc16 tbl_addr u64 flac.hydro 336 1 0 0 8 6
-// @hydro-local crc16 tbl const*u16 flac.hydro 338 0 0 8 8 2
-// @hydro-local crc16 crc u32 flac.hydro 339 1 1 0 4 6
-// @hydro-local crc16 i usize flac.hydro 340 1 0 0 8 6
-// @hydro-local crc16 idx usize flac.hydro 342 1 2 0 8 6
-// @loc flac.hydro:334
+// @hydro-local crc16 data const*u8 flac.hydro 333 1 3 0 8 7
+// @hydro-local crc16 len usize flac.hydro 333 1 4 0 8 7
+// @hydro-local crc16 tbl_addr u64 flac.hydro 335 1 0 0 8 6
+// @hydro-local crc16 tbl const*u16 flac.hydro 337 0 0 8 8 2
+// @hydro-local crc16 crc u32 flac.hydro 338 1 1 0 4 6
+// @hydro-local crc16 i usize flac.hydro 339 1 0 0 8 6
+// @hydro-local crc16 idx usize flac.hydro 341 1 2 0 8 6
+// @loc flac.hydro:333
 align 4
 crc16:
 	do
@@ -1255,7 +1255,7 @@ crc16:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64), align 16
 			r_s3 := a0
 			r_s4 := a1
-			// @loc flac.hydro:335
+			// @loc flac.hydro:334
 			if r_s3 == 0 then
 				goto .L24
 			end
@@ -1266,28 +1266,28 @@ crc16:
 			r0 = 0
 			goto .L22
 			.L23:
-			// @loc flac.hydro:336
+			// @loc flac.hydro:335
 			r_s0 = 0
-			// @loc flac.hydro:337
+			// @loc flac.hydro:336
 			do
 				let a @ abi.ret0
 				addr @a, _flac_crc16_table
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc flac.hydro:338
+		// @loc flac.hydro:337
 		t0 := r_s0
 		mem64[stack + frame.l3] = t0
-		// @loc flac.hydro:339
+		// @loc flac.hydro:338
 		r_s1 = 0
-		// @loc flac.hydro:340
+		// @loc flac.hydro:339
 		r_s0 = 0
-		// @loc flac.hydro:341
+		// @loc flac.hydro:340
 		.L25:
 		if r_s0 >=u r_s4 then
 			goto .L26
 		end
-		// @loc flac.hydro:342
+		// @loc flac.hydro:341
 		t0 := r_s1
 		t0 >>= 8
 		mem64[stack + frame.e0] = t0
@@ -1297,7 +1297,7 @@ crc16:
 		t0:32 ~= t1:32
 		t0:32 &= 255
 		r_s2 := t0
-		// @loc flac.hydro:343
+		// @loc flac.hydro:342
 		t0 := r_s1
 		t0:32 <<= 8
 		t0:32 &= 65535
@@ -1308,26 +1308,26 @@ crc16:
 		t0 = mem64[stack + frame.e0]
 		t0:32 ~= t1:32
 		r_s1 := t0
-		// @loc flac.hydro:344
+		// @loc flac.hydro:343
 		r_s0 += 1
 		goto .L25
 		.L26:
-		// @loc flac.hydro:346
+		// @loc flac.hydro:345
 		r0 := r_s1
 		.L22:
 		end
 		ret
 	end
 
-// @hydro-local _br_read_bits br *_BitR flac.hydro 349 1 0 0 8 7
-// @hydro-local _br_read_bits nbits u32 flac.hydro 349 1 3 0 4 7
-// @hydro-local _br_read_bits buf u64 flac.hydro 351 1 1 0 8 6
-// @hydro-local _br_read_bits cnt u32 flac.hydro 352 2 2 0 4 6
-// @hydro-local _br_read_bits pos usize flac.hydro 353 2 1 0 8 6
-// @hydro-local _br_read_bits len usize flac.hydro 354 1 2 0 8 6
-// @hydro-local _br_read_bits val u64 flac.hydro 368 1 2 0 8 6
-// @hydro-local _br_read_bits sh u64 flac.hydro 372 2 1 0 8 6
-// @loc flac.hydro:349
+// @hydro-local _br_read_bits br *_BitR flac.hydro 348 1 0 0 8 7
+// @hydro-local _br_read_bits nbits u32 flac.hydro 348 1 3 0 4 7
+// @hydro-local _br_read_bits buf u64 flac.hydro 350 1 1 0 8 6
+// @hydro-local _br_read_bits cnt u32 flac.hydro 351 2 2 0 4 6
+// @hydro-local _br_read_bits pos usize flac.hydro 352 2 1 0 8 6
+// @hydro-local _br_read_bits len usize flac.hydro 353 1 2 0 8 6
+// @hydro-local _br_read_bits val u64 flac.hydro 367 1 2 0 8 6
+// @hydro-local _br_read_bits sh u64 flac.hydro 371 2 1 0 8 6
+// @loc flac.hydro:348
 align 4
 _br_read_bits:
 	do
@@ -1338,24 +1338,24 @@ _br_read_bits:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s3:32 := a1:32
-			// @loc flac.hydro:350
+			// @loc flac.hydro:349
 			if r_s3 == 0 then
 				r0 = 0
 				goto .L27
 			end
-			// @loc flac.hydro:351
+			// @loc flac.hydro:350
 			t0 = mem64[r_s0 + 24]
 			r_s1 := t0
-			// @loc flac.hydro:352
+			// @loc flac.hydro:351
 			t0 = mem32[r_s0 + 32]
 			r_s7 := t0
-			// @loc flac.hydro:353
+			// @loc flac.hydro:352
 			t0 = mem64[r_s0 + 16]
 			r_s6 := t0
-			// @loc flac.hydro:354
+			// @loc flac.hydro:353
 			t0 = mem64[r_s0 + 8]
 			r_s2 := t0
-			// @loc flac.hydro:355
+			// @loc flac.hydro:354
 			.L28:
 			if r_s7 >u 56 then
 				goto .L29
@@ -1363,7 +1363,7 @@ _br_read_bits:
 			if r_s6 >=u r_s2 then
 				goto .L29
 			end
-			// @loc flac.hydro:356
+			// @loc flac.hydro:355
 			t0 := r_s1
 			t0 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -1373,33 +1373,33 @@ _br_read_bits:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s1 := t0
-			// @loc flac.hydro:357
+			// @loc flac.hydro:356
 			r_s6 += 1
-			// @loc flac.hydro:358
+			// @loc flac.hydro:357
 			r_s7:32 += 8
 			goto .L28
 			.L29:
-			// @loc flac.hydro:360
+			// @loc flac.hydro:359
 			t0 := r_s6
 			mem64[r_s0 + 16] = t0
-			// @loc flac.hydro:361
+			// @loc flac.hydro:360
 			if r_s7 <u r_s3 then
-				// @loc flac.hydro:362
+				// @loc flac.hydro:361
 				t0 = 1
 				mem32[r_s0 + 36] = t0
-				// @loc flac.hydro:363
+				// @loc flac.hydro:362
 				t0 := r_s1
 				mem64[r_s0 + 24] = t0
-				// @loc flac.hydro:364
+				// @loc flac.hydro:363
 				t0 := r_s7
 				mem32[r_s0 + 32] = t0
-				// @loc flac.hydro:365
+				// @loc flac.hydro:364
 				r0 = 0
 				goto .L27
 			end
-			// @loc flac.hydro:367
+			// @loc flac.hydro:366
 			r_s7:32 -= r_s3:32
-			// @loc flac.hydro:368
+			// @loc flac.hydro:367
 			t0 := r_s7
 			t1 := t0
 			t0 := r_s1
@@ -1410,16 +1410,16 @@ _br_read_bits:
 				lsrv @t0, @t0, @t1
 			end
 			r_s2 := t0
-			// @loc flac.hydro:369
+			// @loc flac.hydro:368
 			if r_s7 == 0 then
-				// @loc flac.hydro:370
+				// @loc flac.hydro:369
 				r_s1 = 0
 			else
-				// @loc flac.hydro:372
+				// @loc flac.hydro:371
 				t0 = 64
 				t0:32 -= r_s7:32
 				r_s6 := t0
-				// @loc flac.hydro:373
+				// @loc flac.hydro:372
 				t0 := r_s1
 				t1 := r_s6
 				if_arch x86
@@ -1437,24 +1437,24 @@ _br_read_bits:
 				end
 				r_s1 := t0
 			end
-			// @loc flac.hydro:375
+			// @loc flac.hydro:374
 			t0 := r_s1
 			mem64[r_s0 + 24] = t0
-			// @loc flac.hydro:376
+			// @loc flac.hydro:375
 			t0 := r_s7
 			mem32[r_s0 + 32] = t0
-			// @loc flac.hydro:377
+			// @loc flac.hydro:376
 			r0 := r_s2
 			.L27:
 		end
 		ret
 	end
 
-// @hydro-local _br_read_signed br *_BitR flac.hydro 380 1 1 0 8 7
-// @hydro-local _br_read_signed nbits u32 flac.hydro 380 1 0 0 4 7
-// @hydro-local _br_read_signed v u64 flac.hydro 381 1 1 0 8 6
-// @hydro-local _br_read_signed sh i64 flac.hydro 383 1 0 0 8 6
-// @loc flac.hydro:380
+// @hydro-local _br_read_signed br *_BitR flac.hydro 379 1 1 0 8 7
+// @hydro-local _br_read_signed nbits u32 flac.hydro 379 1 0 0 4 7
+// @hydro-local _br_read_signed v u64 flac.hydro 380 1 1 0 8 6
+// @hydro-local _br_read_signed sh i64 flac.hydro 382 1 0 0 8 6
+// @loc flac.hydro:379
 align 4
 _br_read_signed:
 	do
@@ -1465,24 +1465,24 @@ _br_read_signed:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s1 := a0
 			r_s0:32 := a1:32
-			// @loc flac.hydro:381
+			// @loc flac.hydro:380
 			a0 := r_s1
 			a1 := r_s0
 			invoke _br_read_bits
 			t0 := r0
 			r_s1 := t0
-			// @loc flac.hydro:382
+			// @loc flac.hydro:381
 			if r_s0 <=u 0 then
 				goto .L31
 			end
 			if r_s0 >=u 64 then
 				goto .L31
 			end
-			// @loc flac.hydro:383
+			// @loc flac.hydro:382
 			t0 = 64
 			t0:32 -= r_s0:32
 			r_s0 := t0
-			// @loc flac.hydro:384
+			// @loc flac.hydro:383
 			t0 := r_s1
 			t1 := r_s0
 			if_arch x86
@@ -1501,7 +1501,7 @@ _br_read_signed:
 			r0 := t0
 			goto .L30
 			.L31:
-			// @loc flac.hydro:386
+			// @loc flac.hydro:385
 			t0 := r_s1
 			r0 := t0
 			.L30:
@@ -1509,15 +1509,15 @@ _br_read_signed:
 		ret
 	end
 
-// @hydro-local _br_read_unary br *_BitR flac.hydro 389 1 1 0 8 7
-// @hydro-local _br_read_unary q u64 flac.hydro 390 1 2 0 8 6
-// @hydro-local _br_read_unary buf u64 flac.hydro 391 1 0 0 8 6
-// @hydro-local _br_read_unary cnt u32 flac.hydro 392 2 2 0 4 6
-// @hydro-local _br_read_unary pos usize flac.hydro 395 2 1 0 8 6
-// @hydro-local _br_read_unary len usize flac.hydro 396 1 3 0 8 6
-// @hydro-local _br_read_unary bit u64 flac.hydro 418 1 3 0 8 6
-// @hydro-local _br_read_unary sh u64 flac.hydro 422 2 1 0 8 6
-// @loc flac.hydro:389
+// @hydro-local _br_read_unary br *_BitR flac.hydro 388 1 1 0 8 7
+// @hydro-local _br_read_unary q u64 flac.hydro 389 1 2 0 8 6
+// @hydro-local _br_read_unary buf u64 flac.hydro 390 1 0 0 8 6
+// @hydro-local _br_read_unary cnt u32 flac.hydro 391 2 2 0 4 6
+// @hydro-local _br_read_unary pos usize flac.hydro 394 2 1 0 8 6
+// @hydro-local _br_read_unary len usize flac.hydro 395 1 3 0 8 6
+// @hydro-local _br_read_unary bit u64 flac.hydro 417 1 3 0 8 6
+// @hydro-local _br_read_unary sh u64 flac.hydro 421 2 1 0 8 6
+// @loc flac.hydro:388
 align 4
 _br_read_unary:
 	do
@@ -1527,34 +1527,34 @@ _br_read_unary:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s1 := a0
-			// @loc flac.hydro:390
+			// @loc flac.hydro:389
 			r_s2 = 0
-			// @loc flac.hydro:391
+			// @loc flac.hydro:390
 			t0 = mem64[r_s1 + 24]
 			r_s0 := t0
-			// @loc flac.hydro:392
+			// @loc flac.hydro:391
 			t0 = mem32[r_s1 + 32]
 			r_s7 := t0
-			// @loc flac.hydro:393
+			// @loc flac.hydro:392
 			.L33:
-			// @loc flac.hydro:394
+			// @loc flac.hydro:393
 			if r_s7 == 0 then
-				// @loc flac.hydro:395
+				// @loc flac.hydro:394
 				t0 = mem64[r_s1 + 16]
 				r_s6 := t0
-				// @loc flac.hydro:396
+				// @loc flac.hydro:395
 				t0 = mem64[r_s1 + 8]
 				r_s3 := t0
-				// @loc flac.hydro:397
+				// @loc flac.hydro:396
 				if r_s6 >=u r_s3 then
-					// @loc flac.hydro:398
+					// @loc flac.hydro:397
 					t0 = 1
 					mem32[r_s1 + 36] = t0
-					// @loc flac.hydro:399
+					// @loc flac.hydro:398
 					r0 = 0
 					goto .L32
 				end
-				// @loc flac.hydro:401
+				// @loc flac.hydro:400
 				.L35:
 				if r_s7 >u 56 then
 					goto .L36
@@ -1562,7 +1562,7 @@ _br_read_unary:
 				if r_s6 >=u r_s3 then
 					goto .L36
 				end
-				// @loc flac.hydro:402
+				// @loc flac.hydro:401
 				t0 := r_s0
 				t0 <<= 8
 				mem64[stack + frame.e0] = t0
@@ -1572,39 +1572,39 @@ _br_read_unary:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				r_s0 := t0
-				// @loc flac.hydro:403
+				// @loc flac.hydro:402
 				r_s6 += 1
-				// @loc flac.hydro:404
+				// @loc flac.hydro:403
 				r_s7:32 += 8
 				goto .L35
 				.L36:
-				// @loc flac.hydro:406
+				// @loc flac.hydro:405
 				t0 := r_s6
 				mem64[r_s1 + 16] = t0
 			end
-			// @loc flac.hydro:408
+			// @loc flac.hydro:407
 			if r_s0 == 0 then
-				// @loc flac.hydro:409
+				// @loc flac.hydro:408
 				t0 := r_s7
 				r_s2 += t0
-				// @loc flac.hydro:410
+				// @loc flac.hydro:409
 				r_s7 = 0
-				// @loc flac.hydro:411
+				// @loc flac.hydro:410
 				movi @t0, 1048576
 				if r_s2 >u t0 then
-					// @loc flac.hydro:412
+					// @loc flac.hydro:411
 					t0 = 1
 					mem32[r_s1 + 36] = t0
-					// @loc flac.hydro:413
+					// @loc flac.hydro:412
 					r0 = 0
 					goto .L32
 				end
-				// @loc flac.hydro:415
+				// @loc flac.hydro:414
 				goto .L33
 			end
-			// @loc flac.hydro:417
+			// @loc flac.hydro:416
 			r_s7:32 -= 1
-			// @loc flac.hydro:418
+			// @loc flac.hydro:417
 			t0 := r_s7
 			t1 := t0
 			t0 := r_s0
@@ -1616,16 +1616,16 @@ _br_read_unary:
 			end
 			t0 &= 1
 			r_s3 := t0
-			// @loc flac.hydro:419
+			// @loc flac.hydro:418
 			if r_s7 == 0 then
-				// @loc flac.hydro:420
+				// @loc flac.hydro:419
 				r_s0 = 0
 			else
-				// @loc flac.hydro:422
+				// @loc flac.hydro:421
 				t0 = 64
 				t0:32 -= r_s7:32
 				r_s6 := t0
-				// @loc flac.hydro:423
+				// @loc flac.hydro:422
 				t0 := r_s0
 				t1 := r_s6
 				if_arch x86
@@ -1643,32 +1643,32 @@ _br_read_unary:
 				end
 				r_s0 := t0
 			end
-			// @loc flac.hydro:425
+			// @loc flac.hydro:424
 			if r_s3 ~= 0 then
-				// @loc flac.hydro:426
+				// @loc flac.hydro:425
 				t0 := r_s0
 				mem64[r_s1 + 24] = t0
-				// @loc flac.hydro:427
+				// @loc flac.hydro:426
 				t0 := r_s7
 				mem32[r_s1 + 32] = t0
-				// @loc flac.hydro:428
+				// @loc flac.hydro:427
 				r0 := r_s2
 				goto .L32
 			end
-			// @loc flac.hydro:430
+			// @loc flac.hydro:429
 			r_s2 += 1
 			goto .L33
 			.L34:
-			// @loc flac.hydro:432
+			// @loc flac.hydro:431
 			r0 = 0
 			.L32:
 		end
 		ret
 	end
 
-// @hydro-local _br_align_byte br *_BitR flac.hydro 435 2 0 0 8 7
-// @hydro-local _br_align_byte back usize flac.hydro 436 2 3 0 8 6
-// @loc flac.hydro:435
+// @hydro-local _br_align_byte br *_BitR flac.hydro 434 2 0 0 8 7
+// @hydro-local _br_align_byte back usize flac.hydro 435 2 3 0 8 6
+// @loc flac.hydro:434
 align 4
 _br_align_byte:
 	do
@@ -1676,11 +1676,11 @@ _br_align_byte:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		// @loc flac.hydro:436
+		// @loc flac.hydro:435
 		t0 = mem32[r_s5 + 32]
 		t0 >>= 3
 		r_s8 := t0
-		// @loc flac.hydro:437
+		// @loc flac.hydro:436
 		t0 = mem64[r_s5 + 16]
 		if r_s8 <=u t0 then
 			t0 = mem64[r_s5 + 16]
@@ -1691,25 +1691,25 @@ _br_align_byte:
 			t0 = 0
 			mem64[r_s5 + 16] = t0
 		end
-		// @loc flac.hydro:438
+		// @loc flac.hydro:437
 		t0 = 0
 		mem64[r_s5 + 24] = t0
-		// @loc flac.hydro:439
+		// @loc flac.hydro:438
 		t0 = 0
 		mem32[r_s5 + 32] = t0
 		.L37:
 		ret
 	end
 
-// @hydro-local _bw_write_bits bw *_BitW flac.hydro 442 1 0 0 8 7
-// @hydro-local _bw_write_bits val_in u64 flac.hydro 442 2 1 0 8 7
-// @hydro-local _bw_write_bits nbits u32 flac.hydro 442 2 2 0 4 7
-// @hydro-local _bw_write_bits val u64 flac.hydro 444 2 1 0 8 6
-// @hydro-local _bw_write_bits sh u64 flac.hydro 446 1 1 0 8 6
-// @hydro-local _bw_write_bits buf u64 flac.hydro 449 2 1 0 8 6
-// @hydro-local _bw_write_bits cnt u32 flac.hydro 450 2 2 0 4 6
-// @hydro-local _bw_write_bits sh u64 flac.hydro 463 1 1 0 8 6
-// @loc flac.hydro:442
+// @hydro-local _bw_write_bits bw *_BitW flac.hydro 441 1 0 0 8 7
+// @hydro-local _bw_write_bits val_in u64 flac.hydro 441 2 1 0 8 7
+// @hydro-local _bw_write_bits nbits u32 flac.hydro 441 2 2 0 4 7
+// @hydro-local _bw_write_bits val u64 flac.hydro 443 2 1 0 8 6
+// @hydro-local _bw_write_bits sh u64 flac.hydro 445 1 1 0 8 6
+// @hydro-local _bw_write_bits buf u64 flac.hydro 448 2 1 0 8 6
+// @hydro-local _bw_write_bits cnt u32 flac.hydro 449 2 2 0 4 6
+// @hydro-local _bw_write_bits sh u64 flac.hydro 462 1 1 0 8 6
+// @loc flac.hydro:441
 align 4
 _bw_write_bits:
 	do
@@ -1720,7 +1720,7 @@ _bw_write_bits:
 		frame save abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s7:32 := a2:32
-			// @loc flac.hydro:443
+			// @loc flac.hydro:442
 			if r_s7 == 0 then
 				goto .L40
 			end
@@ -1731,14 +1731,14 @@ _bw_write_bits:
 			.L40:
 			goto .L38
 			.L39:
+			// @loc flac.hydro:443
 			// @loc flac.hydro:444
-			// @loc flac.hydro:445
 			if r_s7 <u 64 then
-				// @loc flac.hydro:446
+				// @loc flac.hydro:445
 				t0 = 64
 				t0:32 -= r_s7:32
 				r_s1 := t0
-				// @loc flac.hydro:447
+				// @loc flac.hydro:446
 				t0 := r_s6
 				t1 := r_s1
 				if_arch x86
@@ -1756,7 +1756,7 @@ _bw_write_bits:
 				end
 				r_s6 := t0
 			end
-			// @loc flac.hydro:449
+			// @loc flac.hydro:448
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
@@ -1770,28 +1770,28 @@ _bw_write_bits:
 			end
 			t0 |= r_s6
 			r_s6 := t0
-			// @loc flac.hydro:450
+			// @loc flac.hydro:449
 			t0 = mem32[r_s0 + 32]
 			t0:32 += r_s7:32
 			r_s7 := t0
-			// @loc flac.hydro:451
+			// @loc flac.hydro:450
 			.L41:
 			if r_s7 <u 8 then
 				goto .L42
 			end
-			// @loc flac.hydro:452
+			// @loc flac.hydro:451
 			t0 = mem64[r_s0 + 16]
 			t1 = mem64[r_s0 + 8]
 			if t0 >=u t1 then
-				// @loc flac.hydro:453
+				// @loc flac.hydro:452
 				t0 = 1
 				mem32[r_s0 + 36] = t0
-				// @loc flac.hydro:454
+				// @loc flac.hydro:453
 				goto .L38
 			end
-			// @loc flac.hydro:456
+			// @loc flac.hydro:455
 			r_s7:32 -= 8
-			// @loc flac.hydro:457
+			// @loc flac.hydro:456
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 16]
@@ -1809,22 +1809,22 @@ _bw_write_bits:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc flac.hydro:458
+			// @loc flac.hydro:457
 			t0 = mem64[r_s0 + 16]
 			t0 += 1
 			mem64[r_s0 + 16] = t0
 			goto .L41
 			.L42:
-			// @loc flac.hydro:460
+			// @loc flac.hydro:459
 			if r_s7 == 0 then
-				// @loc flac.hydro:461
+				// @loc flac.hydro:460
 				r_s6 = 0
 			else
-				// @loc flac.hydro:463
+				// @loc flac.hydro:462
 				t0 = 64
 				t0:32 -= r_s7:32
 				r_s1 := t0
-				// @loc flac.hydro:464
+				// @loc flac.hydro:463
 				t0 := r_s6
 				t1 := r_s1
 				if_arch x86
@@ -1842,10 +1842,10 @@ _bw_write_bits:
 				end
 				r_s6 := t0
 			end
-			// @loc flac.hydro:466
+			// @loc flac.hydro:465
 			t0 := r_s6
 			mem64[r_s0 + 24] = t0
-			// @loc flac.hydro:467
+			// @loc flac.hydro:466
 			t0 := r_s7
 			mem32[r_s0 + 32] = t0
 			.L38:
@@ -1853,10 +1853,10 @@ _bw_write_bits:
 		ret
 	end
 
-// @hydro-local _bw_write_unary bw *_BitW flac.hydro 470 1 1 0 8 7
-// @hydro-local _bw_write_unary q_in u64 flac.hydro 470 1 0 0 8 7
-// @hydro-local _bw_write_unary q u64 flac.hydro 471 1 0 0 8 6
-// @loc flac.hydro:470
+// @hydro-local _bw_write_unary bw *_BitW flac.hydro 469 1 1 0 8 7
+// @hydro-local _bw_write_unary q_in u64 flac.hydro 469 1 0 0 8 7
+// @hydro-local _bw_write_unary q u64 flac.hydro 470 1 0 0 8 6
+// @loc flac.hydro:469
 align 4
 _bw_write_unary:
 	do
@@ -1867,22 +1867,22 @@ _bw_write_unary:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s1 := a0
 			r_s0 := a1
+			// @loc flac.hydro:470
 			// @loc flac.hydro:471
-			// @loc flac.hydro:472
 			.L44:
 			if r_s0 <u 32 then
 				goto .L45
 			end
-			// @loc flac.hydro:473
+			// @loc flac.hydro:472
 			a0 := r_s1
 			a1 = 0
 			a2 = 32
 			invoke _bw_write_bits
-			// @loc flac.hydro:474
+			// @loc flac.hydro:473
 			r_s0 -= 32
 			goto .L44
 			.L45:
-			// @loc flac.hydro:476
+			// @loc flac.hydro:475
 			a0 := r_s1
 			a1 = 1
 			t0 := r_s0
@@ -1895,8 +1895,8 @@ _bw_write_unary:
 		ret
 	end
 
-// @hydro-local _bw_flush_byte bw *_BitW flac.hydro 479 1 0 0 8 7
-// @loc flac.hydro:479
+// @hydro-local _bw_flush_byte bw *_BitW flac.hydro 478 1 0 0 8 7
+// @loc flac.hydro:478
 align 4
 _bw_flush_byte:
 	do
@@ -1906,10 +1906,10 @@ _bw_flush_byte:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc flac.hydro:480
+			// @loc flac.hydro:479
 			t0 = mem32[r_s0 + 32]
 			if t0 >u 0 then
-				// @loc flac.hydro:481
+				// @loc flac.hydro:480
 				a0 := r_s0
 				a1 = 0
 				t0 = 8
@@ -1918,7 +1918,7 @@ _bw_flush_byte:
 				a2 := t0
 				invoke _bw_write_bits
 			end
-			// @loc flac.hydro:483
+			// @loc flac.hydro:482
 			t0 = mem64[r_s0 + 16]
 			r0 := t0
 			.L46:
@@ -1926,16 +1926,16 @@ _bw_flush_byte:
 		ret
 	end
 
-// @hydro-local _decode_utf8_u64 buf const*u8 flac.hydro 486 1 0 0 8 7
-// @hydro-local _decode_utf8_u64 len usize flac.hydro 486 1 1 0 8 7
-// @hydro-local _decode_utf8_u64 out_val *u64 flac.hydro 486 1 2 0 8 7
-// @hydro-local _decode_utf8_u64 b0 u64 flac.hydro 488 2 3 0 8 6
-// @hydro-local _decode_utf8_u64 acc u64 flac.hydro 493 2 2 0 8 6
-// @hydro-local _decode_utf8_u64 rem usize flac.hydro 494 2 1 0 8 6
-// @hydro-local _decode_utf8_u64 total usize flac.hydro 504 2 0 0 8 6
-// @hydro-local _decode_utf8_u64 i usize flac.hydro 506 2 3 0 8 6
-// @hydro-local _decode_utf8_u64 by u64 flac.hydro 508 2 1 0 8 6
-// @loc flac.hydro:486
+// @hydro-local _decode_utf8_u64 buf const*u8 flac.hydro 485 1 0 0 8 7
+// @hydro-local _decode_utf8_u64 len usize flac.hydro 485 1 1 0 8 7
+// @hydro-local _decode_utf8_u64 out_val *u64 flac.hydro 485 1 2 0 8 7
+// @hydro-local _decode_utf8_u64 b0 u64 flac.hydro 487 2 3 0 8 6
+// @hydro-local _decode_utf8_u64 acc u64 flac.hydro 492 2 2 0 8 6
+// @hydro-local _decode_utf8_u64 rem usize flac.hydro 493 2 1 0 8 6
+// @hydro-local _decode_utf8_u64 total usize flac.hydro 503 2 0 0 8 6
+// @hydro-local _decode_utf8_u64 i usize flac.hydro 505 2 3 0 8 6
+// @hydro-local _decode_utf8_u64 by u64 flac.hydro 507 2 1 0 8 6
+// @loc flac.hydro:485
 align 4
 _decode_utf8_u64:
 	do
@@ -1947,75 +1947,75 @@ _decode_utf8_u64:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc flac.hydro:487
+			// @loc flac.hydro:486
 			if r_s1 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L47
 			end
-			// @loc flac.hydro:488
+			// @loc flac.hydro:487
 			t0 = mem8[r_s0]
 			r_s8 := t0
-			// @loc flac.hydro:489
+			// @loc flac.hydro:488
 			if r_s8 <u 128 then
-				// @loc flac.hydro:490
+				// @loc flac.hydro:489
 				t0 := r_s8
 				mem64[r_s2] = t0
-				// @loc flac.hydro:491
+				// @loc flac.hydro:490
 				r0 = 1
 				goto .L47
 			end
-			// @loc flac.hydro:493
+			// @loc flac.hydro:492
 			r_s7 = 0
-			// @loc flac.hydro:494
+			// @loc flac.hydro:493
 			r_s6 = 0
-			// @loc flac.hydro:495
+			// @loc flac.hydro:494
 			if r_s8 <u 192 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L47
 			else
-				// @loc flac.hydro:496
+				// @loc flac.hydro:495
 				if r_s8 <u 224 then
 					t0 := r_s8
 					t0 &= 31
 					r_s7 := t0
 					r_s6 = 1
 				else
-					// @loc flac.hydro:497
+					// @loc flac.hydro:496
 					if r_s8 <u 240 then
 						t0 := r_s8
 						t0 &= 15
 						r_s7 := t0
 						r_s6 = 2
 					else
-						// @loc flac.hydro:498
+						// @loc flac.hydro:497
 						if r_s8 <u 248 then
 							t0 := r_s8
 							t0 &= 7
 							r_s7 := t0
 							r_s6 = 3
 						else
-							// @loc flac.hydro:499
+							// @loc flac.hydro:498
 							if r_s8 <u 252 then
 								t0 := r_s8
 								t0 &= 3
 								r_s7 := t0
 								r_s6 = 4
 							else
-								// @loc flac.hydro:500
+								// @loc flac.hydro:499
 								if r_s8 <u 254 then
 									t0 := r_s8
 									t0 &= 1
 									r_s7 := t0
 									r_s6 = 5
 								else
-									// @loc flac.hydro:501
+									// @loc flac.hydro:500
 									if r_s8 == 254 then
 										r_s7 = 0
 										r_s6 = 6
 									else
-										// @loc flac.hydro:502
+										// @loc flac.hydro:501
 										movi @t0, 18446744073709551615
 										r0 := t0
 										goto .L47
@@ -2026,27 +2026,27 @@ _decode_utf8_u64:
 					end
 				end
 			end
-			// @loc flac.hydro:504
+			// @loc flac.hydro:503
 			t0 := r_s6
 			t0 += 1
 			r_s5 := t0
-			// @loc flac.hydro:505
+			// @loc flac.hydro:504
 			if r_s5 >u r_s1 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L47
 			end
-			// @loc flac.hydro:506
+			// @loc flac.hydro:505
 			r_s8 = 1
-			// @loc flac.hydro:507
+			// @loc flac.hydro:506
 			.L48:
 			if r_s8 >=u r_s5 then
 				goto .L49
 			end
-			// @loc flac.hydro:508
+			// @loc flac.hydro:507
 			t0 = mem8[r_s0 + r_s8]
 			r_s6 := t0
-			// @loc flac.hydro:509
+			// @loc flac.hydro:508
 			if r_s6 <u 128 then
 				goto .L51
 			end
@@ -2058,7 +2058,7 @@ _decode_utf8_u64:
 			r0 := t0
 			goto .L47
 			.L50:
-			// @loc flac.hydro:510
+			// @loc flac.hydro:509
 			t0 := r_s7
 			t0 <<= 6
 			mem64[stack + frame.e0] = t0
@@ -2068,14 +2068,14 @@ _decode_utf8_u64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s7 := t0
-			// @loc flac.hydro:511
+			// @loc flac.hydro:510
 			r_s8 += 1
 			goto .L48
 			.L49:
-			// @loc flac.hydro:513
+			// @loc flac.hydro:512
 			t0 := r_s7
 			mem64[r_s2] = t0
-			// @loc flac.hydro:514
+			// @loc flac.hydro:513
 			t0 := r_s5
 			r0 := t0
 			.L47:
@@ -2083,9 +2083,9 @@ _decode_utf8_u64:
 		ret
 	end
 
-// @hydro-local _encode_utf8_u64 dst *u8 flac.hydro 517 2 0 0 8 7
-// @hydro-local _encode_utf8_u64 val u64 flac.hydro 517 2 1 0 8 7
-// @loc flac.hydro:517
+// @hydro-local _encode_utf8_u64 dst *u8 flac.hydro 516 2 0 0 8 7
+// @hydro-local _encode_utf8_u64 val u64 flac.hydro 516 2 1 0 8 7
+// @loc flac.hydro:516
 align 4
 _encode_utf8_u64:
 	do
@@ -2093,176 +2093,176 @@ _encode_utf8_u64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc flac.hydro:518
+		// @loc flac.hydro:517
 		if r_s6 <u 128 then
-			// @loc flac.hydro:519
+			// @loc flac.hydro:518
 			t0 := r_s6
 			mem8[r_s5] = t0
-			// @loc flac.hydro:520
+			// @loc flac.hydro:519
 			r0 = 1
 			goto .L52
 		else
-			// @loc flac.hydro:521
+			// @loc flac.hydro:520
 			if r_s6 <u 2048 then
-				// @loc flac.hydro:522
+				// @loc flac.hydro:521
 				t0 := r_s6
 				t0 >>= 6
 				t1 = 192
 				t0 |= t1
 				mem8[r_s5] = t0
-				// @loc flac.hydro:523
+				// @loc flac.hydro:522
 				t0 := r_s6
 				t0 &= 63
 				t1 = 128
 				t0 |= t1
 				mem8[r_s5 + 1] = t0
-				// @loc flac.hydro:524
+				// @loc flac.hydro:523
 				r0 = 2
 				goto .L52
 			else
-				// @loc flac.hydro:525
+				// @loc flac.hydro:524
 				movi @t0, 65536
 				if r_s6 <u t0 then
-					// @loc flac.hydro:526
+					// @loc flac.hydro:525
 					t0 := r_s6
 					t0 >>= 12
 					t1 = 224
 					t0 |= t1
 					mem8[r_s5] = t0
-					// @loc flac.hydro:527
+					// @loc flac.hydro:526
 					t0 := r_s6
 					t0 >>= 6
 					t0 &= 63
 					t1 = 128
 					t0 |= t1
 					mem8[r_s5 + 1] = t0
-					// @loc flac.hydro:528
+					// @loc flac.hydro:527
 					t0 := r_s6
 					t0 &= 63
 					t1 = 128
 					t0 |= t1
 					mem8[r_s5 + 2] = t0
-					// @loc flac.hydro:529
+					// @loc flac.hydro:528
 					r0 = 3
 					goto .L52
 				else
-					// @loc flac.hydro:530
+					// @loc flac.hydro:529
 					movi @t0, 2097152
 					if r_s6 <u t0 then
-						// @loc flac.hydro:531
+						// @loc flac.hydro:530
 						t0 := r_s6
 						t0 >>= 18
 						t1 = 240
 						t0 |= t1
 						mem8[r_s5] = t0
-						// @loc flac.hydro:532
+						// @loc flac.hydro:531
 						t0 := r_s6
 						t0 >>= 12
 						t0 &= 63
 						t1 = 128
 						t0 |= t1
 						mem8[r_s5 + 1] = t0
-						// @loc flac.hydro:533
+						// @loc flac.hydro:532
 						t0 := r_s6
 						t0 >>= 6
 						t0 &= 63
 						t1 = 128
 						t0 |= t1
 						mem8[r_s5 + 2] = t0
-						// @loc flac.hydro:534
+						// @loc flac.hydro:533
 						t0 := r_s6
 						t0 &= 63
 						t1 = 128
 						t0 |= t1
 						mem8[r_s5 + 3] = t0
-						// @loc flac.hydro:535
+						// @loc flac.hydro:534
 						r0 = 4
 						goto .L52
 					else
-						// @loc flac.hydro:536
+						// @loc flac.hydro:535
 						movi @t0, 67108864
 						if r_s6 <u t0 then
-							// @loc flac.hydro:537
+							// @loc flac.hydro:536
 							t0 := r_s6
 							t0 >>= 24
 							t1 = 248
 							t0 |= t1
 							mem8[r_s5] = t0
-							// @loc flac.hydro:538
+							// @loc flac.hydro:537
 							t0 := r_s6
 							t0 >>= 18
 							t0 &= 63
 							t1 = 128
 							t0 |= t1
 							mem8[r_s5 + 1] = t0
-							// @loc flac.hydro:539
+							// @loc flac.hydro:538
 							t0 := r_s6
 							t0 >>= 12
 							t0 &= 63
 							t1 = 128
 							t0 |= t1
 							mem8[r_s5 + 2] = t0
-							// @loc flac.hydro:540
+							// @loc flac.hydro:539
 							t0 := r_s6
 							t0 >>= 6
 							t0 &= 63
 							t1 = 128
 							t0 |= t1
 							mem8[r_s5 + 3] = t0
-							// @loc flac.hydro:541
+							// @loc flac.hydro:540
 							t0 := r_s6
 							t0 &= 63
 							t1 = 128
 							t0 |= t1
 							mem8[r_s5 + 4] = t0
-							// @loc flac.hydro:542
+							// @loc flac.hydro:541
 							r0 = 5
 							goto .L52
 						else
-							// @loc flac.hydro:543
+							// @loc flac.hydro:542
 							movi @t0, 2147483648
 							if r_s6 <u t0 then
-								// @loc flac.hydro:544
+								// @loc flac.hydro:543
 								t0 := r_s6
 								t0 >>= 30
 								t1 = 252
 								t0 |= t1
 								mem8[r_s5] = t0
-								// @loc flac.hydro:545
+								// @loc flac.hydro:544
 								t0 := r_s6
 								t0 >>= 24
 								t0 &= 63
 								t1 = 128
 								t0 |= t1
 								mem8[r_s5 + 1] = t0
-								// @loc flac.hydro:546
+								// @loc flac.hydro:545
 								t0 := r_s6
 								t0 >>= 18
 								t0 &= 63
 								t1 = 128
 								t0 |= t1
 								mem8[r_s5 + 2] = t0
-								// @loc flac.hydro:547
+								// @loc flac.hydro:546
 								t0 := r_s6
 								t0 >>= 12
 								t0 &= 63
 								t1 = 128
 								t0 |= t1
 								mem8[r_s5 + 3] = t0
-								// @loc flac.hydro:548
+								// @loc flac.hydro:547
 								t0 := r_s6
 								t0 >>= 6
 								t0 &= 63
 								t1 = 128
 								t0 |= t1
 								mem8[r_s5 + 4] = t0
-								// @loc flac.hydro:549
+								// @loc flac.hydro:548
 								t0 := r_s6
 								t0 &= 63
 								t1 = 128
 								t0 |= t1
 								mem8[r_s5 + 5] = t0
-								// @loc flac.hydro:550
+								// @loc flac.hydro:549
 								r0 = 6
 								goto .L52
 							end
@@ -2271,64 +2271,64 @@ _encode_utf8_u64:
 				end
 			end
 		end
-		// @loc flac.hydro:552
+		// @loc flac.hydro:551
 		t0 = 254
 		mem8[r_s5] = t0
-		// @loc flac.hydro:553
+		// @loc flac.hydro:552
 		t0 := r_s6
 		t0 >>= 30
 		t0 &= 63
 		t1 = 128
 		t0 |= t1
 		mem8[r_s5 + 1] = t0
-		// @loc flac.hydro:554
+		// @loc flac.hydro:553
 		t0 := r_s6
 		t0 >>= 24
 		t0 &= 63
 		t1 = 128
 		t0 |= t1
 		mem8[r_s5 + 2] = t0
-		// @loc flac.hydro:555
+		// @loc flac.hydro:554
 		t0 := r_s6
 		t0 >>= 18
 		t0 &= 63
 		t1 = 128
 		t0 |= t1
 		mem8[r_s5 + 3] = t0
-		// @loc flac.hydro:556
+		// @loc flac.hydro:555
 		t0 := r_s6
 		t0 >>= 12
 		t0 &= 63
 		t1 = 128
 		t0 |= t1
 		mem8[r_s5 + 4] = t0
-		// @loc flac.hydro:557
+		// @loc flac.hydro:556
 		t0 := r_s6
 		t0 >>= 6
 		t0 &= 63
 		t1 = 128
 		t0 |= t1
 		mem8[r_s5 + 5] = t0
-		// @loc flac.hydro:558
+		// @loc flac.hydro:557
 		t0 := r_s6
 		t0 &= 63
 		t1 = 128
 		t0 |= t1
 		mem8[r_s5 + 6] = t0
-		// @loc flac.hydro:559
+		// @loc flac.hydro:558
 		r0 = 7
 		.L52:
 		ret
 	end
 
-// @hydro-local _parse_streaminfo dec *FlacDecoder flac.hydro 562 2 0 0 8 7
-// @hydro-local _parse_streaminfo buf const*u8 flac.hydro 562 2 1 0 8 7
-// @hydro-local _parse_streaminfo max_bs u32 flac.hydro 564 2 3 0 4 6
-// @hydro-local _parse_streaminfo pk u64 flac.hydro 570 2 2 0 8 6
-// @hydro-local _parse_streaminfo i usize flac.hydro 571 2 3 0 8 6
-// @hydro-local _parse_streaminfo sr u32 flac.hydro 576 1 0 0 4 6
-// @hydro-local _parse_streaminfo bps u32 flac.hydro 580 1 0 0 4 6
-// @loc flac.hydro:562
+// @hydro-local _parse_streaminfo dec *FlacDecoder flac.hydro 561 2 0 0 8 7
+// @hydro-local _parse_streaminfo buf const*u8 flac.hydro 561 2 1 0 8 7
+// @hydro-local _parse_streaminfo max_bs u32 flac.hydro 563 2 3 0 4 6
+// @hydro-local _parse_streaminfo pk u64 flac.hydro 569 2 2 0 8 6
+// @hydro-local _parse_streaminfo i usize flac.hydro 570 2 3 0 8 6
+// @hydro-local _parse_streaminfo sr u32 flac.hydro 575 1 0 0 4 6
+// @hydro-local _parse_streaminfo bps u32 flac.hydro 579 1 0 0 4 6
+// @loc flac.hydro:561
 align 4
 _parse_streaminfo:
 	do
@@ -2337,7 +2337,7 @@ _parse_streaminfo:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, locals(e0: u64), align 16
-			// @loc flac.hydro:563
+			// @loc flac.hydro:562
 			t0 = mem8[r_s6]
 			t0:32 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -2346,7 +2346,7 @@ _parse_streaminfo:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			mem32[r_s5 + 232] = t0
-			// @loc flac.hydro:564
+			// @loc flac.hydro:563
 			t0 = mem8[r_s6 + 2]
 			t0:32 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -2355,16 +2355,16 @@ _parse_streaminfo:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			r_s8 := t0
-			// @loc flac.hydro:565
+			// @loc flac.hydro:564
 			if r_s8 <u 16 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L53
 			end
-			// @loc flac.hydro:566
+			// @loc flac.hydro:565
 			t0 := r_s8
 			mem32[r_s5 + 236] = t0
-			// @loc flac.hydro:567
+			// @loc flac.hydro:566
 			t0 = mem8[r_s6 + 4]
 			t0:32 <<= 16
 			mem64[stack + frame.e0] = t0
@@ -2379,7 +2379,7 @@ _parse_streaminfo:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			mem32[r_s5 + 240] = t0
-			// @loc flac.hydro:568
+			// @loc flac.hydro:567
 			t0 = mem8[r_s6 + 7]
 			t0:32 <<= 16
 			mem64[stack + frame.e0] = t0
@@ -2394,16 +2394,16 @@ _parse_streaminfo:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			mem32[r_s5 + 244] = t0
-			// @loc flac.hydro:570
+			// @loc flac.hydro:569
 			r_s7 = 0
-			// @loc flac.hydro:571
+			// @loc flac.hydro:570
 			r_s8 = 10
-			// @loc flac.hydro:572
+			// @loc flac.hydro:571
 			.L54:
 			if r_s8 >=u 18 then
 				goto .L55
 			end
-			// @loc flac.hydro:573
+			// @loc flac.hydro:572
 			t0 := r_s7
 			t0 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -2412,59 +2412,59 @@ _parse_streaminfo:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s7 := t0
-			// @loc flac.hydro:574
+			// @loc flac.hydro:573
 			r_s8 += 1
 			goto .L54
 			.L55:
-			// @loc flac.hydro:576
+			// @loc flac.hydro:575
 			t0 := r_s7
 			t0 >>= 44
 			t0:32 := t0:32
 			r_s0 := t0
-			// @loc flac.hydro:577
+			// @loc flac.hydro:576
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L53
 			end
-			// @loc flac.hydro:578
+			// @loc flac.hydro:577
 			t0 := r_s0
 			mem32[r_s5 + 248] = t0
-			// @loc flac.hydro:579
+			// @loc flac.hydro:578
 			t0 := r_s7
 			t0 >>= 41
 			t0 &= 7
 			t0 += 1
 			mem32[r_s5 + 252] = t0
-			// @loc flac.hydro:580
+			// @loc flac.hydro:579
 			t0 := r_s7
 			t0 >>= 36
 			t0 &= 31
 			t0 += 1
 			t0:32 := t0:32
 			r_s0 := t0
-			// @loc flac.hydro:581
+			// @loc flac.hydro:580
 			if r_s0 <u 4 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L53
 			end
-			// @loc flac.hydro:582
+			// @loc flac.hydro:581
 			t0 := r_s0
 			mem32[r_s5 + 256] = t0
-			// @loc flac.hydro:583
+			// @loc flac.hydro:582
 			t0 := r_s7
 			t0 <<= 28
 			t0 >>= 28
 			mem64[r_s5 + 208] = t0
-			// @loc flac.hydro:584
+			// @loc flac.hydro:583
 			r_s8 = 0
-			// @loc flac.hydro:585
+			// @loc flac.hydro:584
 			.L56:
 			if r_s8 >=u 16 then
 				goto .L57
 			end
-			// @loc flac.hydro:586
+			// @loc flac.hydro:585
 			t0 := r_s5
 			t0 += 288
 			mem64[stack + frame.e0] = t0
@@ -2477,32 +2477,32 @@ _parse_streaminfo:
 			t0 = mem8[r_s6 + t0]
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc flac.hydro:587
+			// @loc flac.hydro:586
 			r_s8 += 1
 			goto .L56
 			.L57:
-			// @loc flac.hydro:589
+			// @loc flac.hydro:588
 			r0 = 0
 			.L53:
 		end
 		ret
 	end
 
-// @hydro-local _parse_frame_header dec const*FlacDecoder flac.hydro 592 0 0 8 8 3
-// @hydro-local _parse_frame_header buf const*u8 flac.hydro 592 1 2 0 8 7
-// @hydro-local _parse_frame_header len usize flac.hydro 592 1 3 0 8 7
-// @hydro-local _parse_frame_header hdr *_FrameHdr flac.hydro 592 1 1 0 8 7
-// @hydro-local _parse_frame_header bs_code u32 flac.hydro 597 0 0 16 4 2
-// @hydro-local _parse_frame_header sr_code u32 flac.hydro 598 0 0 24 4 2
-// @hydro-local _parse_frame_header b3 u32 flac.hydro 601 1 4 0 4 6
-// @hydro-local _parse_frame_header ch_asgn u32 flac.hydro 603 1 0 0 4 6
-// @hydro-local _parse_frame_header ss_code u32 flac.hydro 608 1 4 0 4 6
-// @hydro-local _parse_frame_header utf_val u64 flac.hydro 611 0 0 32 8 2
-// @hydro-local _parse_frame_header ulen i64 flac.hydro 612 1 0 0 8 6
-// @hydro-local _parse_frame_header pos usize flac.hydro 614 1 0 0 8 6
-// @hydro-local _parse_frame_header sr_addr u64 flac.hydro 636 0 0 40 8 2
-// @hydro-local _parse_frame_header sr_tbl const*u32 flac.hydro 638 0 0 48 8 2
-// @loc flac.hydro:592
+// @hydro-local _parse_frame_header dec const*FlacDecoder flac.hydro 591 0 0 8 8 3
+// @hydro-local _parse_frame_header buf const*u8 flac.hydro 591 1 2 0 8 7
+// @hydro-local _parse_frame_header len usize flac.hydro 591 1 3 0 8 7
+// @hydro-local _parse_frame_header hdr *_FrameHdr flac.hydro 591 1 1 0 8 7
+// @hydro-local _parse_frame_header bs_code u32 flac.hydro 596 0 0 16 4 2
+// @hydro-local _parse_frame_header sr_code u32 flac.hydro 597 0 0 24 4 2
+// @hydro-local _parse_frame_header b3 u32 flac.hydro 600 1 4 0 4 6
+// @hydro-local _parse_frame_header ch_asgn u32 flac.hydro 602 1 0 0 4 6
+// @hydro-local _parse_frame_header ss_code u32 flac.hydro 607 1 4 0 4 6
+// @hydro-local _parse_frame_header utf_val u64 flac.hydro 610 0 0 32 8 2
+// @hydro-local _parse_frame_header ulen i64 flac.hydro 611 1 0 0 8 6
+// @hydro-local _parse_frame_header pos usize flac.hydro 613 1 0 0 8 6
+// @hydro-local _parse_frame_header sr_addr u64 flac.hydro 635 0 0 40 8 2
+// @hydro-local _parse_frame_header sr_tbl const*u32 flac.hydro 637 0 0 48 8 2
+// @loc flac.hydro:591
 align 4
 _parse_frame_header:
 	do
@@ -2515,13 +2515,13 @@ _parse_frame_header:
 			r_s2 := a1
 			r_s3 := a2
 			r_s1 := a3
-			// @loc flac.hydro:593
+			// @loc flac.hydro:592
 			if r_s3 <u 6 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L58
 			end
-			// @loc flac.hydro:594
+			// @loc flac.hydro:593
 			t0 = mem8[r_s2]
 			if t0 ~= 255 then
 				goto .L60
@@ -2537,21 +2537,21 @@ _parse_frame_header:
 			r0 := t0
 			goto .L58
 			.L59:
-			// @loc flac.hydro:595
+			// @loc flac.hydro:594
 			t0 = mem8[r_s2 + 1]
 			t0 &= 1
 			t0 = zext8(t0)
 			mem32[r_s1 + 28] = t0
-			// @loc flac.hydro:597
+			// @loc flac.hydro:596
 			t0 = mem8[r_s2 + 2]
 			t0 >>= 4
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:598
+			// @loc flac.hydro:597
 			t0 = mem8[r_s2 + 2]
 			t0 &= 15
 			t0 = zext8(t0)
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:599
+			// @loc flac.hydro:598
 			t0 = mem64[stack + frame.l4]
 			if t0 == 0 then
 				goto .L62
@@ -2565,10 +2565,10 @@ _parse_frame_header:
 			r0 := t0
 			goto .L58
 			.L61:
-			// @loc flac.hydro:601
+			// @loc flac.hydro:600
 			t0 = mem8[r_s2 + 3]
 			r_s4 := t0
-			// @loc flac.hydro:602
+			// @loc flac.hydro:601
 			t0 := r_s4
 			t0:32 &= 1
 			if t0 ~= 0 then
@@ -2576,20 +2576,20 @@ _parse_frame_header:
 				r0 := t0
 				goto .L58
 			end
-			// @loc flac.hydro:603
+			// @loc flac.hydro:602
 			t0 := r_s4
 			t0 >>= 4
 			r_s0 := t0
-			// @loc flac.hydro:604
+			// @loc flac.hydro:603
 			if r_s0 >u 10 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L58
 			end
-			// @loc flac.hydro:605
+			// @loc flac.hydro:604
 			t0 := r_s0
 			mem32[r_s1 + 20] = t0
-			// @loc flac.hydro:606
+			// @loc flac.hydro:605
 			if r_s0 <=u 7 then
 				t0 := r_s0
 				t0:32 += 1
@@ -2598,21 +2598,21 @@ _parse_frame_header:
 				t0 = 2
 				mem32[r_s1 + 16] = t0
 			end
-			// @loc flac.hydro:608
+			// @loc flac.hydro:607
 			t0 := r_s4
 			t0 >>= 1
 			t0:32 &= 7
 			r_s4 := t0
-			// @loc flac.hydro:609
+			// @loc flac.hydro:608
 			if r_s4 == 3 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L58
 			end
-			// @loc flac.hydro:611
+			// @loc flac.hydro:610
 			t0 = 0
 			mem64[stack + frame.l9] = t0
-			// @loc flac.hydro:612
+			// @loc flac.hydro:611
 			t0 = 4
 			t1 := r_s2
 			t0 += t1
@@ -2625,30 +2625,30 @@ _parse_frame_header:
 			invoke _decode_utf8_u64
 			t0 := r0
 			r_s0 := t0
-			// @loc flac.hydro:613
+			// @loc flac.hydro:612
 			if r_s0 <s 0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L58
 			end
-			// @loc flac.hydro:614
+			// @loc flac.hydro:613
 			t0 := r_s0
 			t0 += 4
 			r_s0 := t0
-			// @loc flac.hydro:615
+			// @loc flac.hydro:614
 			t0 = mem64[stack + frame.l9]
 			mem64[r_s1] = t0
-			// @loc flac.hydro:617
+			// @loc flac.hydro:616
 			t0 = mem64[stack + frame.l4]
 			if t0 == 1 then
-				// @loc flac.hydro:618
+				// @loc flac.hydro:617
 				t0 = 192
 				mem32[r_s1 + 8] = t0
 			else
-				// @loc flac.hydro:619
+				// @loc flac.hydro:618
 				t0 = mem64[stack + frame.l4]
 				if t0 <=u 5 then
-					// @loc flac.hydro:620
+					// @loc flac.hydro:619
 					t0 = mem64[stack + frame.l4]
 					t0:32 -= 2
 					t1 := t0
@@ -2661,26 +2661,26 @@ _parse_frame_header:
 					end
 					mem32[r_s1 + 8] = t0
 				else
-					// @loc flac.hydro:621
+					// @loc flac.hydro:620
 					t0 = mem64[stack + frame.l4]
 					if t0 == 6 then
-						// @loc flac.hydro:622
+						// @loc flac.hydro:621
 						if r_s0 >=u r_s3 then
 							movi @t0, 18446744073709551614
 							r0 := t0
 							goto .L58
 						end
-						// @loc flac.hydro:623
+						// @loc flac.hydro:622
 						t0 = mem8[r_s2 + r_s0]
 						t0:32 += 1
 						mem32[r_s1 + 8] = t0
-						// @loc flac.hydro:624
+						// @loc flac.hydro:623
 						r_s0 += 1
 					else
-						// @loc flac.hydro:625
+						// @loc flac.hydro:624
 						t0 = mem64[stack + frame.l4]
 						if t0 == 7 then
-							// @loc flac.hydro:626
+							// @loc flac.hydro:625
 							t0 := r_s0
 							t0 += 2
 							if t0 >u r_s3 then
@@ -2688,7 +2688,7 @@ _parse_frame_header:
 								r0 := t0
 								goto .L58
 							end
-							// @loc flac.hydro:627
+							// @loc flac.hydro:626
 							t0 = mem8[r_s2 + r_s0]
 							t0:32 <<= 8
 							mem64[stack + frame.e0] = t0
@@ -2700,10 +2700,10 @@ _parse_frame_header:
 							t0:32 |= t1:32
 							t0:32 += 1
 							mem32[r_s1 + 8] = t0
-							// @loc flac.hydro:628
+							// @loc flac.hydro:627
 							r_s0 += 2
 						else
-							// @loc flac.hydro:630
+							// @loc flac.hydro:629
 							t0 = mem64[stack + frame.l4]
 							t0:32 -= 8
 							t1 := t0
@@ -2719,57 +2719,57 @@ _parse_frame_header:
 					end
 				end
 			end
-			// @loc flac.hydro:633
+			// @loc flac.hydro:632
 			t0 = mem64[stack + frame.l5]
 			if t0 == 0 then
-				// @loc flac.hydro:634
+				// @loc flac.hydro:633
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 248]
 				mem32[r_s1 + 12] = t0
 			else
-				// @loc flac.hydro:635
+				// @loc flac.hydro:634
 				t0 = mem64[stack + frame.l5]
 				if t0 <=u 11 then
-					// @loc flac.hydro:636
+					// @loc flac.hydro:635
 					t0 = 0
 					mem64[stack + frame.l12] = t0
-					// @loc flac.hydro:637
+					// @loc flac.hydro:636
 					do
 						let a @ abi.ret0
 						addr @a, _flac_srate_table
 					end
 				t0 := r0
 				mem64[stack + frame.l12] = t0
-				// @loc flac.hydro:638
+				// @loc flac.hydro:637
 				t0 = mem64[stack + frame.l12]
 				mem64[stack + frame.l13] = t0
-				// @loc flac.hydro:639
+				// @loc flac.hydro:638
 				t0 = mem64[stack + frame.l5]
 				t1 = mem64[stack + frame.l13]
 				t0 = mem32[t1 + t0 * 4]
 				mem32[r_s1 + 12] = t0
 			else
-				// @loc flac.hydro:640
+				// @loc flac.hydro:639
 				t0 = mem64[stack + frame.l5]
 				if t0 == 12 then
-					// @loc flac.hydro:641
+					// @loc flac.hydro:640
 					if r_s0 >=u r_s3 then
 						movi @t0, 18446744073709551614
 						r0 := t0
 						goto .L58
 					end
-					// @loc flac.hydro:642
+					// @loc flac.hydro:641
 					t0 = mem8[r_s2 + r_s0]
 					t1 = 1000
 					t0:32 *= t1:32
 					mem32[r_s1 + 12] = t0
-					// @loc flac.hydro:643
+					// @loc flac.hydro:642
 					r_s0 += 1
 				else
-					// @loc flac.hydro:644
+					// @loc flac.hydro:643
 					t0 = mem64[stack + frame.l5]
 					if t0 == 13 then
-						// @loc flac.hydro:645
+						// @loc flac.hydro:644
 						t0 := r_s0
 						t0 += 2
 						if t0 >u r_s3 then
@@ -2777,7 +2777,7 @@ _parse_frame_header:
 							r0 := t0
 							goto .L58
 						end
-						// @loc flac.hydro:646
+						// @loc flac.hydro:645
 						t0 = mem8[r_s2 + r_s0]
 						t0:32 <<= 8
 						mem64[stack + frame.e0] = t0
@@ -2788,10 +2788,10 @@ _parse_frame_header:
 						t0 = mem64[stack + frame.e0]
 						t0:32 |= t1:32
 						mem32[r_s1 + 12] = t0
-						// @loc flac.hydro:647
+						// @loc flac.hydro:646
 						r_s0 += 2
 					else
-						// @loc flac.hydro:649
+						// @loc flac.hydro:648
 						t0 := r_s0
 						t0 += 2
 						if t0 >u r_s3 then
@@ -2799,7 +2799,7 @@ _parse_frame_header:
 							r0 := t0
 							goto .L58
 						end
-						// @loc flac.hydro:650
+						// @loc flac.hydro:649
 						t0 = mem8[r_s2 + r_s0]
 						t0:32 <<= 8
 						mem64[stack + frame.e0] = t0
@@ -2812,49 +2812,49 @@ _parse_frame_header:
 						t1 = 10
 						t0:32 *= t1:32
 						mem32[r_s1 + 12] = t0
-						// @loc flac.hydro:651
+						// @loc flac.hydro:650
 						r_s0 += 2
 					end
 				end
 				end
 			end
-			// @loc flac.hydro:654
+			// @loc flac.hydro:653
 			if r_s4 == 0 then
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 256]
 				mem32[r_s1 + 24] = t0
 			else
-				// @loc flac.hydro:655
+				// @loc flac.hydro:654
 				if r_s4 == 1 then
 					t0 = 8
 					mem32[r_s1 + 24] = t0
 				else
-					// @loc flac.hydro:656
+					// @loc flac.hydro:655
 					if r_s4 == 2 then
 						t0 = 12
 						mem32[r_s1 + 24] = t0
 					else
-						// @loc flac.hydro:657
+						// @loc flac.hydro:656
 						if r_s4 == 4 then
 							t0 = 16
 							mem32[r_s1 + 24] = t0
 						else
-							// @loc flac.hydro:658
+							// @loc flac.hydro:657
 							if r_s4 == 5 then
 								t0 = 20
 								mem32[r_s1 + 24] = t0
 							else
-								// @loc flac.hydro:659
+								// @loc flac.hydro:658
 								if r_s4 == 6 then
 									t0 = 24
 									mem32[r_s1 + 24] = t0
 								else
-									// @loc flac.hydro:660
+									// @loc flac.hydro:659
 									if r_s4 == 7 then
 										t0 = 32
 										mem32[r_s1 + 24] = t0
 									else
-										// @loc flac.hydro:661
+										// @loc flac.hydro:660
 										movi @t0, 18446744073709551614
 										r0 := t0
 										goto .L58
@@ -2865,13 +2865,13 @@ _parse_frame_header:
 					end
 				end
 			end
-			// @loc flac.hydro:663
+			// @loc flac.hydro:662
 			if r_s0 >=u r_s3 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L58
 			end
-			// @loc flac.hydro:664
+			// @loc flac.hydro:663
 			a0 := r_s2
 			a1 := r_s0
 			invoke crc8
@@ -2885,36 +2885,36 @@ _parse_frame_header:
 				r0 := t0
 				goto .L58
 			end
-			// @loc flac.hydro:665
+			// @loc flac.hydro:664
 			t0 := r_s0
 			t0 += 1
 			mem32[r_s1 + 32] = t0
-			// @loc flac.hydro:666
+			// @loc flac.hydro:665
 			r0 = 0
 			.L58:
 		end
 		ret
 	end
 
-// @hydro-local _decode_rice_residual br *_BitR flac.hydro 669 1 2 0 8 7
-// @hydro-local _decode_rice_residual dst *i64 flac.hydro 669 1 4 0 8 7
-// @hydro-local _decode_rice_residual blocksize u32 flac.hydro 669 1 0 0 4 7
-// @hydro-local _decode_rice_residual pred_order u32 flac.hydro 669 0 0 8 4 3
-// @hydro-local _decode_rice_residual method u64 flac.hydro 670 1 1 0 8 6
-// @hydro-local _decode_rice_residual pbits u32 flac.hydro 671 0 0 16 4 2
-// @hydro-local _decode_rice_residual esc_val u64 flac.hydro 672 0 0 24 8 2
-// @hydro-local _decode_rice_residual po u32 flac.hydro 680 1 1 0 4 6
-// @hydro-local _decode_rice_residual nparts u32 flac.hydro 681 0 0 32 4 2
-// @hydro-local _decode_rice_residual part_sz u32 flac.hydro 683 0 0 40 4 2
-// @hydro-local _decode_rice_residual idx usize flac.hydro 686 1 0 0 8 6
-// @hydro-local _decode_rice_residual part u32 flac.hydro 687 0 0 48 4 2
-// @hydro-local _decode_rice_residual cnt u32 flac.hydro 689 1 1 0 4 6
-// @hydro-local _decode_rice_residual param u64 flac.hydro 691 0 0 56 8 2
-// @hydro-local _decode_rice_residual raw_bps u32 flac.hydro 694 1 3 0 4 6
-// @hydro-local _decode_rice_residual p32 u32 flac.hydro 701 0 0 64 4 2
-// @hydro-local _decode_rice_residual q u64 flac.hydro 703 0 0 72 8 2
-// @hydro-local _decode_rice_residual u u64 flac.hydro 705 1 3 0 8 6
-// @loc flac.hydro:669
+// @hydro-local _decode_rice_residual br *_BitR flac.hydro 668 1 2 0 8 7
+// @hydro-local _decode_rice_residual dst *i64 flac.hydro 668 1 4 0 8 7
+// @hydro-local _decode_rice_residual blocksize u32 flac.hydro 668 1 0 0 4 7
+// @hydro-local _decode_rice_residual pred_order u32 flac.hydro 668 0 0 8 4 3
+// @hydro-local _decode_rice_residual method u64 flac.hydro 669 1 1 0 8 6
+// @hydro-local _decode_rice_residual pbits u32 flac.hydro 670 0 0 16 4 2
+// @hydro-local _decode_rice_residual esc_val u64 flac.hydro 671 0 0 24 8 2
+// @hydro-local _decode_rice_residual po u32 flac.hydro 679 1 1 0 4 6
+// @hydro-local _decode_rice_residual nparts u32 flac.hydro 680 0 0 32 4 2
+// @hydro-local _decode_rice_residual part_sz u32 flac.hydro 682 0 0 40 4 2
+// @hydro-local _decode_rice_residual idx usize flac.hydro 685 1 0 0 8 6
+// @hydro-local _decode_rice_residual part u32 flac.hydro 686 0 0 48 4 2
+// @hydro-local _decode_rice_residual cnt u32 flac.hydro 688 1 1 0 4 6
+// @hydro-local _decode_rice_residual param u64 flac.hydro 690 0 0 56 8 2
+// @hydro-local _decode_rice_residual raw_bps u32 flac.hydro 693 1 3 0 4 6
+// @hydro-local _decode_rice_residual p32 u32 flac.hydro 700 0 0 64 4 2
+// @hydro-local _decode_rice_residual q u64 flac.hydro 702 0 0 72 8 2
+// @hydro-local _decode_rice_residual u u64 flac.hydro 704 1 3 0 8 6
+// @loc flac.hydro:668
 align 4
 _decode_rice_residual:
 	do
@@ -2928,43 +2928,43 @@ _decode_rice_residual:
 			r_s0:32 := a2:32
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc flac.hydro:670
+			// @loc flac.hydro:669
 			a0 := r_s2
 			a1 = 2
 			invoke _br_read_bits
 			t0 := r0
 			r_s1 := t0
-			// @loc flac.hydro:671
+			// @loc flac.hydro:670
 			t0 = 4
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:672
+			// @loc flac.hydro:671
 			t0 = 15
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:673
+			// @loc flac.hydro:672
 			if r_s1 == 1 then
-				// @loc flac.hydro:674
+				// @loc flac.hydro:673
 				t0 = 5
 				mem64[stack + frame.l5] = t0
-				// @loc flac.hydro:675
+				// @loc flac.hydro:674
 				t0 = 31
 				mem64[stack + frame.l6] = t0
 			else
-				// @loc flac.hydro:676
+				// @loc flac.hydro:675
 				if r_s1 ~= 0 then
-					// @loc flac.hydro:677
+					// @loc flac.hydro:676
 					movi @t0, 18446744073709551614
 					r0 := t0
 					goto .L63
 				end
 			end
-			// @loc flac.hydro:680
+			// @loc flac.hydro:679
 			a0 := r_s2
 			a1 = 4
 			invoke _br_read_bits
 			t0 := r0
 			t0:32 := t0:32
 			r_s1 := t0
-			// @loc flac.hydro:681
+			// @loc flac.hydro:680
 			t0 = 1
 			t1 := r_s1
 			if_arch x86
@@ -2974,7 +2974,7 @@ _decode_rice_residual:
 				lslv @t0:32, @t0:32, @t1:32
 			end
 			mem64[stack + frame.l8] = t0
-			// @loc flac.hydro:682
+			// @loc flac.hydro:681
 			t0:32 -= 1
 			t1 := t0
 			t0 := r_s0
@@ -2984,7 +2984,7 @@ _decode_rice_residual:
 				r0 := t0
 				goto .L63
 			end
-			// @loc flac.hydro:683
+			// @loc flac.hydro:682
 			t0 := r_s0
 			t1 := r_s1
 			if_arch x86
@@ -2994,63 +2994,63 @@ _decode_rice_residual:
 				lsrv @t0:32, @t0:32, @t1:32
 			end
 			mem64[stack + frame.l9] = t0
-			// @loc flac.hydro:684
+			// @loc flac.hydro:683
 			t1 = mem64[stack + frame.l3]
 			if t0 <u t1 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L63
 			end
-			// @loc flac.hydro:686
+			// @loc flac.hydro:685
 			r_s0 = 0
-			// @loc flac.hydro:687
+			// @loc flac.hydro:686
 			t0 = 0
 			mem64[stack + frame.l11] = t0
-			// @loc flac.hydro:688
+			// @loc flac.hydro:687
 			.L64:
 			t0 = mem64[stack + frame.l11]
 			t1 = mem64[stack + frame.l8]
 			if t0 >=u t1 then
 				goto .L65
 			end
-			// @loc flac.hydro:689
+			// @loc flac.hydro:688
 			r_s1 = mem64[stack + frame.l9]
-			// @loc flac.hydro:690
+			// @loc flac.hydro:689
 			t0 = mem64[stack + frame.l11]
 			if t0 == 0 then
 				t0 = mem64[stack + frame.l3]
 				r_s1:32 -= t0:32
 			end
-			// @loc flac.hydro:691
+			// @loc flac.hydro:690
 			a0 := r_s2
 			a1 = mem64[stack + frame.l5]
 			invoke _br_read_bits
 			t0 := r0
 			mem64[stack + frame.l13] = t0
-			// @loc flac.hydro:692
+			// @loc flac.hydro:691
 			t0 = mem32[r_s2 + 36]
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L63
 			end
-			// @loc flac.hydro:693
+			// @loc flac.hydro:692
 			t0 = mem64[stack + frame.l13]
 			t1 = mem64[stack + frame.l6]
 			if t0 == t1 then
-				// @loc flac.hydro:694
+				// @loc flac.hydro:693
 				a0 := r_s2
 				a1 = 5
 				invoke _br_read_bits
 				t0 := r0
 				t0:32 := t0:32
 				r_s3 := t0
-				// @loc flac.hydro:695
+				// @loc flac.hydro:694
 				.L66:
 				if r_s1 <=u 0 then
 					goto .L67
 				end
-				// @loc flac.hydro:696
+				// @loc flac.hydro:695
 				if r_s3 == 0 then
 					t0 = 0
 					mem64[r_s4 + r_s0 * 8] = t0
@@ -3061,40 +3061,40 @@ _decode_rice_residual:
 					t0 := r0
 					mem64[r_s4 + r_s0 * 8] = t0
 				end
-				// @loc flac.hydro:697
+				// @loc flac.hydro:696
 				r_s0 += 1
-				// @loc flac.hydro:698
+				// @loc flac.hydro:697
 				r_s1:32 -= 1
 				goto .L66
 				.L67:
 			else
-				// @loc flac.hydro:701
+				// @loc flac.hydro:700
 				t0 = mem64[stack + frame.l13]
 				t0:32 := t0:32
 				mem64[stack + frame.l15] = t0
-				// @loc flac.hydro:702
+				// @loc flac.hydro:701
 				.L68:
 				if r_s1 <=u 0 then
 					goto .L69
 				end
-				// @loc flac.hydro:703
+				// @loc flac.hydro:702
 				a0 := r_s2
 				invoke _br_read_unary
 				t0 := r0
 				mem64[stack + frame.l16] = t0
-				// @loc flac.hydro:704
+				// @loc flac.hydro:703
 				t0 = mem32[r_s2 + 36]
 				if t0 ~= 0 then
 					movi @t0, 18446744073709551614
 					r0 := t0
 					goto .L63
 				end
-				// @loc flac.hydro:705
+				// @loc flac.hydro:704
 				r_s3 = mem64[stack + frame.l16]
-				// @loc flac.hydro:706
+				// @loc flac.hydro:705
 				t0 = mem64[stack + frame.l15]
 				if t0 >u 0 then
-					// @loc flac.hydro:707
+					// @loc flac.hydro:706
 					t0 = mem64[stack + frame.l15]
 					t1 := t0
 					t0 = mem64[stack + frame.l16]
@@ -3114,78 +3114,78 @@ _decode_rice_residual:
 					t0 |= t1
 					r_s3 := t0
 				end
-				// @loc flac.hydro:709
+				// @loc flac.hydro:708
 				t0 := r_s3
 				t0 &= 1
 				if t0 ~= 0 then
-					// @loc flac.hydro:710
+					// @loc flac.hydro:709
 					t0 := r_s3
 					t0 >>= 1
 					t0 += 1
 					t0 = -t0
 					mem64[r_s4 + r_s0 * 8] = t0
 				else
-					// @loc flac.hydro:712
+					// @loc flac.hydro:711
 					t0 := r_s3
 					t0 >>= 1
 					mem64[r_s4 + r_s0 * 8] = t0
 				end
-				// @loc flac.hydro:714
+				// @loc flac.hydro:713
 				r_s0 += 1
-				// @loc flac.hydro:715
+				// @loc flac.hydro:714
 				r_s1:32 -= 1
 				goto .L68
 				.L69:
 			end
-			// @loc flac.hydro:718
+			// @loc flac.hydro:717
 			t0 = mem32[r_s2 + 36]
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L63
 			end
-			// @loc flac.hydro:719
+			// @loc flac.hydro:718
 			t0 = mem64[stack + frame.l11]
 			t0:32 += 1
 			mem64[stack + frame.l11] = t0
 			goto .L64
 			.L65:
-			// @loc flac.hydro:721
+			// @loc flac.hydro:720
 			r0 = 0
 			.L63:
 		end
 		ret
 	end
 
-// @hydro-local _decode_subframe br *_BitR flac.hydro 724 0 0 16 8 3
-// @hydro-local _decode_subframe dst *i64 flac.hydro 724 1 1 0 8 7
-// @hydro-local _decode_subframe blocksize u32 flac.hydro 724 0 0 24 4 3
-// @hydro-local _decode_subframe sub_bps_in u32 flac.hydro 724 1 3 0 4 7
-// @hydro-local _decode_subframe hdr u64 flac.hydro 725 1 0 0 8 6
-// @hydro-local _decode_subframe sf_type u32 flac.hydro 727 1 2 0 4 6
-// @hydro-local _decode_subframe sub_bps u32 flac.hydro 728 1 3 0 4 6
-// @hydro-local _decode_subframe wasted u32 flac.hydro 729 0 0 32 4 2
-// @hydro-local _decode_subframe w u64 flac.hydro 731 1 0 0 8 6
-// @hydro-local _decode_subframe blk_u usize flac.hydro 737 1 4 0 8 6
-// @hydro-local _decode_subframe v i64 flac.hydro 739 0 0 40 8 2
-// @hydro-local _decode_subframe i usize flac.hydro 740 1 0 0 8 6
-// @hydro-local _decode_subframe i usize flac.hydro 743 1 0 0 8 6
-// @hydro-local _decode_subframe ord u32 flac.hydro 746 0 0 48 4 2
-// @hydro-local _decode_subframe ord_u usize flac.hydro 748 0 0 56 8 2
-// @hydro-local _decode_subframe i usize flac.hydro 749 1 0 0 8 6
-// @hydro-local _decode_subframe st i32 flac.hydro 751 0 0 64 4 2
-// @hydro-local _decode_subframe ord u32 flac.hydro 764 0 0 72 4 2
-// @hydro-local _decode_subframe ord_u usize flac.hydro 766 0 0 80 8 2
-// @hydro-local _decode_subframe i usize flac.hydro 767 1 2 0 8 6
-// @hydro-local _decode_subframe qlp_prec u32 flac.hydro 769 1 0 0 4 6
-// @hydro-local _decode_subframe qlp_sh i64 flac.hydro 772 0 0 88 8 2
-// @hydro-local _decode_subframe coeffs [32]i64 flac.hydro 774 0 0 96 256 2
-// @hydro-local _decode_subframe st i32 flac.hydro 777 1 0 0 4 6
-// @hydro-local _decode_subframe sum i64 flac.hydro 781 1 3 0 8 6
-// @hydro-local _decode_subframe j usize flac.hydro 782 1 0 0 8 6
-// @hydro-local _decode_subframe i usize flac.hydro 796 1 0 0 8 6
-// @hydro-local _decode_subframe w_i64 i64 flac.hydro 797 1 2 0 8 6
-// @loc flac.hydro:724
+// @hydro-local _decode_subframe br *_BitR flac.hydro 723 0 0 16 8 3
+// @hydro-local _decode_subframe dst *i64 flac.hydro 723 1 1 0 8 7
+// @hydro-local _decode_subframe blocksize u32 flac.hydro 723 0 0 24 4 3
+// @hydro-local _decode_subframe sub_bps_in u32 flac.hydro 723 1 3 0 4 7
+// @hydro-local _decode_subframe hdr u64 flac.hydro 724 1 0 0 8 6
+// @hydro-local _decode_subframe sf_type u32 flac.hydro 726 1 2 0 4 6
+// @hydro-local _decode_subframe sub_bps u32 flac.hydro 727 1 3 0 4 6
+// @hydro-local _decode_subframe wasted u32 flac.hydro 728 0 0 32 4 2
+// @hydro-local _decode_subframe w u64 flac.hydro 730 1 0 0 8 6
+// @hydro-local _decode_subframe blk_u usize flac.hydro 736 1 4 0 8 6
+// @hydro-local _decode_subframe v i64 flac.hydro 738 0 0 40 8 2
+// @hydro-local _decode_subframe i usize flac.hydro 739 1 0 0 8 6
+// @hydro-local _decode_subframe i usize flac.hydro 742 1 0 0 8 6
+// @hydro-local _decode_subframe ord u32 flac.hydro 745 0 0 48 4 2
+// @hydro-local _decode_subframe ord_u usize flac.hydro 747 0 0 56 8 2
+// @hydro-local _decode_subframe i usize flac.hydro 748 1 0 0 8 6
+// @hydro-local _decode_subframe st i32 flac.hydro 750 0 0 64 4 2
+// @hydro-local _decode_subframe ord u32 flac.hydro 763 0 0 72 4 2
+// @hydro-local _decode_subframe ord_u usize flac.hydro 765 0 0 80 8 2
+// @hydro-local _decode_subframe i usize flac.hydro 766 1 2 0 8 6
+// @hydro-local _decode_subframe qlp_prec u32 flac.hydro 768 1 0 0 4 6
+// @hydro-local _decode_subframe qlp_sh i64 flac.hydro 771 0 0 88 8 2
+// @hydro-local _decode_subframe coeffs [32]i64 flac.hydro 773 0 0 96 256 2
+// @hydro-local _decode_subframe st i32 flac.hydro 776 1 0 0 4 6
+// @hydro-local _decode_subframe sum i64 flac.hydro 780 1 3 0 8 6
+// @hydro-local _decode_subframe j usize flac.hydro 781 1 0 0 8 6
+// @hydro-local _decode_subframe i usize flac.hydro 795 1 0 0 8 6
+// @hydro-local _decode_subframe w_i64 i64 flac.hydro 796 1 2 0 8 6
+// @loc flac.hydro:723
 align 4
 _decode_subframe:
 	do
@@ -3199,13 +3199,13 @@ _decode_subframe:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s3:32 := a3:32
-			// @loc flac.hydro:725
+			// @loc flac.hydro:724
 			a0 = mem64[stack + frame.l0]
 			a1 = 8
 			invoke _br_read_bits
 			t0 := r0
 			r_s0 := t0
-			// @loc flac.hydro:726
+			// @loc flac.hydro:725
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 36]
 			if t0 ~= 0 then
@@ -3222,27 +3222,27 @@ _decode_subframe:
 			r0 := t0
 			goto .L70
 			.L71:
-			// @loc flac.hydro:727
+			// @loc flac.hydro:726
 			t0 := r_s0
 			t0 >>= 1
 			t0 &= 63
 			t0:32 := t0:32
 			r_s2 := t0
+			// @loc flac.hydro:727
 			// @loc flac.hydro:728
-			// @loc flac.hydro:729
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:730
+			// @loc flac.hydro:729
 			t0 := r_s0
 			t0 &= 1
 			if t0 ~= 0 then
-				// @loc flac.hydro:731
+				// @loc flac.hydro:730
 				a0 = mem64[stack + frame.l0]
 				invoke _br_read_unary
 				t0 := r0
 				t0 += 1
 				r_s0 := t0
-				// @loc flac.hydro:732
+				// @loc flac.hydro:731
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 36]
 				if t0 ~= 0 then
@@ -3257,26 +3257,26 @@ _decode_subframe:
 				r0 := t0
 				goto .L70
 				.L73:
-				// @loc flac.hydro:733
+				// @loc flac.hydro:732
 				t0:32 := r_s0:32
 				mem64[stack + frame.l7] = t0
-				// @loc flac.hydro:734
+				// @loc flac.hydro:733
 				r_s3:32 -= t0:32
 			end
-			// @loc flac.hydro:737
+			// @loc flac.hydro:736
 			t0 = mem64[stack + frame.l2]
 			r_s4 := t0
-			// @loc flac.hydro:738
+			// @loc flac.hydro:737
 			if r_s2 == 0 then
-				// @loc flac.hydro:739
+				// @loc flac.hydro:738
 				a0 = mem64[stack + frame.l0]
 				a1 := r_s3
 				invoke _br_read_signed
 				t0 := r0
 				mem64[stack + frame.l10] = t0
-				// @loc flac.hydro:740
+				// @loc flac.hydro:739
 				r_s0 = 0
-				// @loc flac.hydro:741
+				// @loc flac.hydro:740
 				.L75:
 				if r_s0 >=u r_s4 then
 					goto .L76
@@ -3287,11 +3287,11 @@ _decode_subframe:
 				goto .L75
 				.L76:
 			else
-				// @loc flac.hydro:742
+				// @loc flac.hydro:741
 				if r_s2 == 1 then
-					// @loc flac.hydro:743
+					// @loc flac.hydro:742
 					r_s0 = 0
-					// @loc flac.hydro:744
+					// @loc flac.hydro:743
 					.L77:
 					if r_s0 >=u r_s4 then
 						goto .L78
@@ -3305,30 +3305,30 @@ _decode_subframe:
 					goto .L77
 					.L78:
 				else
-					// @loc flac.hydro:745
+					// @loc flac.hydro:744
 					if r_s2 <u 8 then
 						goto .L79
 					end
 					if r_s2 >u 12 then
 						goto .L79
 					end
-					// @loc flac.hydro:746
+					// @loc flac.hydro:745
 					t0 := r_s2
 					t0:32 -= 8
 					mem64[stack + frame.l13] = t0
-					// @loc flac.hydro:747
+					// @loc flac.hydro:746
 					t1 = mem64[stack + frame.l2]
 					if t0 >u t1 then
 						movi @t0, 18446744073709551614
 						r0 := t0
 						goto .L70
 					end
-					// @loc flac.hydro:748
+					// @loc flac.hydro:747
 					t0 = mem64[stack + frame.l13]
 					mem64[stack + frame.l14] = t0
-					// @loc flac.hydro:749
+					// @loc flac.hydro:748
 					r_s0 = 0
-					// @loc flac.hydro:750
+					// @loc flac.hydro:749
 					.L80:
 					t0 = mem64[stack + frame.l14]
 					if r_s0 >=u t0 then
@@ -3342,7 +3342,7 @@ _decode_subframe:
 					r_s0 += 1
 					goto .L80
 					.L81:
-					// @loc flac.hydro:751
+					// @loc flac.hydro:750
 					a0 = mem64[stack + frame.l0]
 					t0 = mem64[stack + frame.l14]
 					t0 <<= 3
@@ -3355,18 +3355,18 @@ _decode_subframe:
 					t0 := r0
 					t0 = sext32(t0)
 					mem64[stack + frame.l16] = t0
-					// @loc flac.hydro:752
+					// @loc flac.hydro:751
 					if t0 ~= 0 then
 						t0 = mem64[stack + frame.l16]
 						r0 := t0
 						goto .L70
 					end
-					// @loc flac.hydro:753
+					// @loc flac.hydro:752
 					r_s0 = mem64[stack + frame.l14]
-					// @loc flac.hydro:754
+					// @loc flac.hydro:753
 					t0 = mem64[stack + frame.l13]
 					if t0 == 1 then
-						// @loc flac.hydro:755
+						// @loc flac.hydro:754
 						.L82:
 						if r_s0 >=u r_s4 then
 							goto .L83
@@ -3390,10 +3390,10 @@ _decode_subframe:
 						goto .L82
 						.L83:
 					else
-						// @loc flac.hydro:756
+						// @loc flac.hydro:755
 						t0 = mem64[stack + frame.l13]
 						if t0 == 2 then
-							// @loc flac.hydro:757
+							// @loc flac.hydro:756
 							.L84:
 							if r_s0 >=u r_s4 then
 								goto .L85
@@ -3425,10 +3425,10 @@ _decode_subframe:
 							goto .L84
 							.L85:
 						else
-							// @loc flac.hydro:758
+							// @loc flac.hydro:757
 							t0 = mem64[stack + frame.l13]
 							if t0 == 3 then
-								// @loc flac.hydro:759
+								// @loc flac.hydro:758
 								.L86:
 								if r_s0 >=u r_s4 then
 									goto .L87
@@ -3470,10 +3470,10 @@ _decode_subframe:
 								goto .L86
 								.L87:
 							else
-								// @loc flac.hydro:760
+								// @loc flac.hydro:759
 								t0 = mem64[stack + frame.l13]
 								if t0 == 4 then
-									// @loc flac.hydro:761
+									// @loc flac.hydro:760
 									.L88:
 									if r_s0 >=u r_s4 then
 										goto .L89
@@ -3527,25 +3527,25 @@ _decode_subframe:
 					end
 					goto .L90
 					.L79:
-					// @loc flac.hydro:763
+					// @loc flac.hydro:762
 					if r_s2 >=u 32 then
-						// @loc flac.hydro:764
+						// @loc flac.hydro:763
 						t0 := r_s2
 						t0:32 -= 31
 						mem64[stack + frame.l17] = t0
-						// @loc flac.hydro:765
+						// @loc flac.hydro:764
 						t1 = mem64[stack + frame.l2]
 						if t0 >u t1 then
 							movi @t0, 18446744073709551614
 							r0 := t0
 							goto .L70
 						end
-						// @loc flac.hydro:766
+						// @loc flac.hydro:765
 						t0 = mem64[stack + frame.l17]
 						mem64[stack + frame.l18] = t0
-						// @loc flac.hydro:767
+						// @loc flac.hydro:766
 						r_s2 = 0
-						// @loc flac.hydro:768
+						// @loc flac.hydro:767
 						.L91:
 						t0 = mem64[stack + frame.l18]
 						if r_s2 >=u t0 then
@@ -3559,37 +3559,37 @@ _decode_subframe:
 						r_s2 += 1
 						goto .L91
 						.L92:
-						// @loc flac.hydro:769
+						// @loc flac.hydro:768
 						a0 = mem64[stack + frame.l0]
 						a1 = 4
 						invoke _br_read_bits
 						t0 := r0
 						t0:32 := t0:32
 						r_s0 := t0
-						// @loc flac.hydro:770
+						// @loc flac.hydro:769
 						if r_s0 == 15 then
 							movi @t0, 18446744073709551614
 							r0 := t0
 							goto .L70
 						end
-						// @loc flac.hydro:771
+						// @loc flac.hydro:770
 						r_s0:32 += 1
-						// @loc flac.hydro:772
+						// @loc flac.hydro:771
 						a0 = mem64[stack + frame.l0]
 						a1 = 5
 						invoke _br_read_signed
 						t0 := r0
 						mem64[stack + frame.l21] = t0
-						// @loc flac.hydro:773
+						// @loc flac.hydro:772
 						if t0 <s 0 then
 							movi @t0, 18446744073709551614
 							r0 := t0
 							goto .L70
 						end
+						// @loc flac.hydro:773
 						// @loc flac.hydro:774
-						// @loc flac.hydro:775
 						r_s2 = 0
-						// @loc flac.hydro:776
+						// @loc flac.hydro:775
 						.L93:
 						t0 = mem64[stack + frame.l18]
 						if r_s2 >=u t0 then
@@ -3604,7 +3604,7 @@ _decode_subframe:
 						r_s2 += 1
 						goto .L93
 						.L94:
-						// @loc flac.hydro:777
+						// @loc flac.hydro:776
 						a0 = mem64[stack + frame.l0]
 						t0 = mem64[stack + frame.l18]
 						t0 <<= 3
@@ -3617,29 +3617,29 @@ _decode_subframe:
 						t0 := r0
 						t0 = sext32(t0)
 						r_s0 := t0
-						// @loc flac.hydro:778
+						// @loc flac.hydro:777
 						if r_s0 ~= 0 then
 							r0 := r_s0
 							goto .L70
 						end
-						// @loc flac.hydro:779
+						// @loc flac.hydro:778
 						r_s2 = mem64[stack + frame.l18]
-						// @loc flac.hydro:780
+						// @loc flac.hydro:779
 						.L95:
 						if r_s2 >=u r_s4 then
 							goto .L96
 						end
-						// @loc flac.hydro:781
+						// @loc flac.hydro:780
 						r_s3 = 0
-						// @loc flac.hydro:782
+						// @loc flac.hydro:781
 						r_s0 = 0
-						// @loc flac.hydro:783
+						// @loc flac.hydro:782
 						.L97:
 						t0 = mem64[stack + frame.l18]
 						if r_s0 >=u t0 then
 							goto .L98
 						end
-						// @loc flac.hydro:784
+						// @loc flac.hydro:783
 						addr_stack @t1, frame.l22
 						t0 = mem64[t1 + r_s0 * 8]
 						mem64[stack + frame.e0] = t0
@@ -3651,11 +3651,11 @@ _decode_subframe:
 						t0 = mem64[stack + frame.e0]
 						t0 *= t1
 						r_s3 += t0
-						// @loc flac.hydro:785
+						// @loc flac.hydro:784
 						r_s0 += 1
 						goto .L97
 						.L98:
-						// @loc flac.hydro:787
+						// @loc flac.hydro:786
 						t0 := r_s2
 						t0 <<= 3
 						t1 := r_s1
@@ -3676,12 +3676,12 @@ _decode_subframe:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc flac.hydro:788
+						// @loc flac.hydro:787
 						r_s2 += 1
 						goto .L95
 						.L96:
 					else
-						// @loc flac.hydro:791
+						// @loc flac.hydro:790
 						movi @t0, 18446744073709551614
 						r0 := t0
 						goto .L70
@@ -3689,7 +3689,7 @@ _decode_subframe:
 					.L90:
 				end
 			end
-			// @loc flac.hydro:794
+			// @loc flac.hydro:793
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 36]
 			if t0 ~= 0 then
@@ -3697,15 +3697,15 @@ _decode_subframe:
 				r0 := t0
 				goto .L70
 			end
-			// @loc flac.hydro:795
+			// @loc flac.hydro:794
 			t0 = mem64[stack + frame.l7]
 			if t0 >u 0 then
-				// @loc flac.hydro:796
+				// @loc flac.hydro:795
 				r_s0 = 0
-				// @loc flac.hydro:797
+				// @loc flac.hydro:796
 				t0 = mem64[stack + frame.l7]
 				r_s2 := t0
-				// @loc flac.hydro:798
+				// @loc flac.hydro:797
 				.L99:
 				if r_s0 >=u r_s4 then
 					goto .L100
@@ -3723,34 +3723,34 @@ _decode_subframe:
 				goto .L99
 				.L100:
 			end
-			// @loc flac.hydro:800
+			// @loc flac.hydro:799
 			r0 = 0
 			.L70:
 		end
 		ret
 	end
 
-// @hydro-local _decode_next_frame dec *FlacDecoder flac.hydro 803 1 1 0 8 7
-// @hydro-local _decode_next_frame in_buf *u8 flac.hydro 804 1 2 0 8 6
-// @hydro-local _decode_next_frame pcm_buf *i64 flac.hydro 805 0 0 24 8 2
-// @hydro-local _decode_next_frame pkt_len usize flac.hydro 809 0 0 32 8 2
-// @hydro-local _decode_next_frame pr i32 flac.hydro 810 1 0 0 4 6
-// @hydro-local _decode_next_frame rem usize flac.hydro 825 1 0 0 8 6
-// @hydro-local _decode_next_frame got isize flac.hydro 835 1 0 0 8 6
-// @hydro-local _decode_next_frame fhdr _FrameHdr flac.hydro 846 0 0 72 40 2
-// @hydro-local _decode_next_frame st i32 flac.hydro 847 0 0 40 4 2
-// @hydro-local _decode_next_frame blk usize flac.hydro 853 1 4 0 8 6
-// @hydro-local _decode_next_frame nch usize flac.hydro 854 0 0 48 8 2
-// @hydro-local _decode_next_frame br _BitR flac.hydro 859 0 0 112 40 2
-// @hydro-local _decode_next_frame ch usize flac.hydro 867 1 0 0 8 6
-// @hydro-local _decode_next_frame sbps u32 flac.hydro 869 1 3 0 4 6
-// @hydro-local _decode_next_frame exp_crc u32 flac.hydro 880 1 0 0 4 6
-// @hydro-local _decode_next_frame c0 *i64 flac.hydro 885 1 2 0 8 6
-// @hydro-local _decode_next_frame c1 *i64 flac.hydro 886 1 3 0 8 6
-// @hydro-local _decode_next_frame i usize flac.hydro 887 1 0 0 8 6
-// @hydro-local _decode_next_frame s i64 flac.hydro 894 0 0 56 8 2
-// @hydro-local _decode_next_frame m i64 flac.hydro 895 0 0 64 8 2
-// @loc flac.hydro:803
+// @hydro-local _decode_next_frame dec *FlacDecoder flac.hydro 802 1 1 0 8 7
+// @hydro-local _decode_next_frame in_buf *u8 flac.hydro 803 1 2 0 8 6
+// @hydro-local _decode_next_frame pcm_buf *i64 flac.hydro 804 0 0 24 8 2
+// @hydro-local _decode_next_frame pkt_len usize flac.hydro 808 0 0 32 8 2
+// @hydro-local _decode_next_frame pr i32 flac.hydro 809 1 0 0 4 6
+// @hydro-local _decode_next_frame rem usize flac.hydro 824 1 0 0 8 6
+// @hydro-local _decode_next_frame got isize flac.hydro 834 1 0 0 8 6
+// @hydro-local _decode_next_frame fhdr _FrameHdr flac.hydro 845 0 0 72 40 2
+// @hydro-local _decode_next_frame st i32 flac.hydro 846 0 0 40 4 2
+// @hydro-local _decode_next_frame blk usize flac.hydro 852 1 4 0 8 6
+// @hydro-local _decode_next_frame nch usize flac.hydro 853 0 0 48 8 2
+// @hydro-local _decode_next_frame br _BitR flac.hydro 858 0 0 112 40 2
+// @hydro-local _decode_next_frame ch usize flac.hydro 866 1 0 0 8 6
+// @hydro-local _decode_next_frame sbps u32 flac.hydro 868 1 3 0 4 6
+// @hydro-local _decode_next_frame exp_crc u32 flac.hydro 879 1 0 0 4 6
+// @hydro-local _decode_next_frame c0 *i64 flac.hydro 884 1 2 0 8 6
+// @hydro-local _decode_next_frame c1 *i64 flac.hydro 885 1 3 0 8 6
+// @hydro-local _decode_next_frame i usize flac.hydro 886 1 0 0 8 6
+// @hydro-local _decode_next_frame s i64 flac.hydro 893 0 0 56 8 2
+// @hydro-local _decode_next_frame m i64 flac.hydro 894 0 0 64 8 2
+// @loc flac.hydro:802
 align 4
 _decode_next_frame:
 	do
@@ -3760,27 +3760,27 @@ _decode_next_frame:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l8: u64, l10: u64, l18: u64, l19: u64, l7: u8[40], l11: u8[40]), align 16
 			r_s1 := a0
-			// @loc flac.hydro:804
+			// @loc flac.hydro:803
 			t0 = mem64[r_s1 + 8]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 65536
 			t0 += t1
 			r_s2 := t0
-			// @loc flac.hydro:805
+			// @loc flac.hydro:804
 			t0 = mem64[r_s1 + 8]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 204800
 			t0 += t1
 			mem64[stack + frame.l2] = t0
-			// @loc flac.hydro:807
+			// @loc flac.hydro:806
 			t0 = mem32[r_s1 + 260]
 			if t0 ~= 0 then
-				// @loc flac.hydro:808
+				// @loc flac.hydro:807
 				.L102:
-				// @loc flac.hydro:809
+				// @loc flac.hydro:808
 				t0 = 0
 				mem64[stack + frame.l3] = t0
-				// @loc flac.hydro:810
+				// @loc flac.hydro:809
 				t0 := r_s1
 				t0 += 88
 				a0 := t0
@@ -3792,22 +3792,22 @@ _decode_next_frame:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc flac.hydro:811
+				// @loc flac.hydro:810
 				if r_s0 == 0 then
-					// @loc flac.hydro:812
+					// @loc flac.hydro:811
 					t0 = 1
 					mem32[r_s1 + 280] = t0
-					// @loc flac.hydro:813
+					// @loc flac.hydro:812
 					r0 = 0
 					goto .L101
 				end
-				// @loc flac.hydro:815
+				// @loc flac.hydro:814
 				if r_s0 ~= 1 then
 					movi @t0, 18446744073709551614
 					r0 := t0
 					goto .L101
 				end
-				// @loc flac.hydro:816
+				// @loc flac.hydro:815
 				t0 = mem64[stack + frame.l3]
 				if t0 <u 2 then
 					goto .L104
@@ -3816,31 +3816,31 @@ _decode_next_frame:
 				if t0 ~= 255 then
 					goto .L104
 				end
-				// @loc flac.hydro:817
+				// @loc flac.hydro:816
 				t0 = mem64[stack + frame.l3]
 				mem32[r_s1 + 224] = t0
-				// @loc flac.hydro:818
+				// @loc flac.hydro:817
 				t0 = 0
 				mem32[r_s1 + 228] = t0
-				// @loc flac.hydro:819
+				// @loc flac.hydro:818
 				goto .L103
 				.L104:
 				goto .L102
 				.L103:
 			else
-				// @loc flac.hydro:823
+				// @loc flac.hydro:822
 				t0 = mem32[r_s1 + 228]
 				if t0 >u 0 then
-					// @loc flac.hydro:824
+					// @loc flac.hydro:823
 					t0 = mem32[r_s1 + 228]
 					t1 = mem32[r_s1 + 224]
 					if t0 <u t1 then
-						// @loc flac.hydro:825
+						// @loc flac.hydro:824
 						t0 = mem32[r_s1 + 224]
 						t1 = mem32[r_s1 + 228]
 						t0:32 -= t1:32
 						r_s0 := t0
-						// @loc flac.hydro:826
+						// @loc flac.hydro:825
 						a0 := r_s2
 						t0 = mem32[r_s1 + 228]
 						t1 := r_s2
@@ -3848,15 +3848,15 @@ _decode_next_frame:
 						a1 := t0
 						a2 := r_s0
 						invoke _copy_bytes
-						// @loc flac.hydro:827
+						// @loc flac.hydro:826
 						t0 := r_s0
 						mem32[r_s1 + 224] = t0
 					else
-						// @loc flac.hydro:829
+						// @loc flac.hydro:828
 						t0 = 0
 						mem32[r_s1 + 224] = t0
 					end
-					// @loc flac.hydro:831
+					// @loc flac.hydro:830
 					t0 := r_s1
 					t0 += 216
 					mem64[stack + frame.e0] = t0
@@ -3868,18 +3868,18 @@ _decode_next_frame:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc flac.hydro:832
+					// @loc flac.hydro:831
 					t0 = 0
 					mem32[r_s1 + 228] = t0
 				end
-				// @loc flac.hydro:834
+				// @loc flac.hydro:833
 				.L105:
 				t0 = mem32[r_s1 + 224]
 				movi @t1, 131072
 				if t0 >=u t1 then
 					goto .L106
 				end
-				// @loc flac.hydro:835
+				// @loc flac.hydro:834
 				t0 = mem64[r_s1]
 				a0 := t0
 				t0 = mem32[r_s1 + 224]
@@ -3894,18 +3894,18 @@ _decode_next_frame:
 				invoke astream.source_read
 				t0 := r0
 				r_s0 := t0
-				// @loc flac.hydro:836
+				// @loc flac.hydro:835
 				if r_s0 <s 0 then
 					t0 := r_s0
 					t0 = sext32(t0)
 					r0 := t0
 					goto .L101
 				end
-				// @loc flac.hydro:837
+				// @loc flac.hydro:836
 				if r_s0 == 0 then
 					goto .L106
 				end
-				// @loc flac.hydro:838
+				// @loc flac.hydro:837
 				t0 := r_s1
 				t0 += 224
 				mem64[stack + frame.e0] = t0
@@ -3919,19 +3919,19 @@ _decode_next_frame:
 				mem32[t1] = t0
 				goto .L105
 				.L106:
-				// @loc flac.hydro:840
+				// @loc flac.hydro:839
 				t0 = mem32[r_s1 + 224]
 				if t0 == 0 then
-					// @loc flac.hydro:841
+					// @loc flac.hydro:840
 					t0 = 1
 					mem32[r_s1 + 280] = t0
-					// @loc flac.hydro:842
+					// @loc flac.hydro:841
 					r0 = 0
 					goto .L101
 				end
 			end
+			// @loc flac.hydro:845
 			// @loc flac.hydro:846
-			// @loc flac.hydro:847
 			a0 := r_s1
 			a1 := r_s2
 			t0 = mem32[r_s1 + 224]
@@ -3942,13 +3942,13 @@ _decode_next_frame:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l8] = t0
-			// @loc flac.hydro:848
+			// @loc flac.hydro:847
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l8]
 				r0 := t0
 				goto .L101
 			end
-			// @loc flac.hydro:850
+			// @loc flac.hydro:849
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 16]
 			t1 = mem32[r_s1 + 252]
@@ -3968,20 +3968,20 @@ _decode_next_frame:
 				goto .L107
 			end
 			.L108:
-			// @loc flac.hydro:851
+			// @loc flac.hydro:850
 			movi @t0, 18446744073709551614
 			r0 := t0
 			goto .L101
 			.L107:
-			// @loc flac.hydro:853
+			// @loc flac.hydro:852
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 8]
 			r_s4 := t0
-			// @loc flac.hydro:854
+			// @loc flac.hydro:853
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 16]
 			mem64[stack + frame.l10] = t0
-			// @loc flac.hydro:855
+			// @loc flac.hydro:854
 			t0 := r_s4
 			t1 = mem64[stack + frame.l10]
 			t0 *= t1
@@ -3993,25 +3993,25 @@ _decode_next_frame:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
-				// @loc flac.hydro:856
+				// @loc flac.hydro:855
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L101
 			end
+			// @loc flac.hydro:858
 			// @loc flac.hydro:859
-			// @loc flac.hydro:860
 			addr_stack @t0, frame.l11
 			t1 := t0
 			t0 := r_s2
 			mem64[t1] = t0
-			// @loc flac.hydro:861
+			// @loc flac.hydro:860
 			addr_stack @t0, frame.l11
 			t0 += 8
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1 + 224]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc flac.hydro:862
+			// @loc flac.hydro:861
 			addr_stack @t0, frame.l11
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -4019,37 +4019,37 @@ _decode_next_frame:
 			t0 = mem32[t0 + 32]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc flac.hydro:863
+			// @loc flac.hydro:862
 			addr_stack @t0, frame.l11
 			t0 += 24
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc flac.hydro:864
+			// @loc flac.hydro:863
 			addr_stack @t0, frame.l11
 			t0 += 32
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc flac.hydro:865
+			// @loc flac.hydro:864
 			addr_stack @t0, frame.l11
 			t0 += 36
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc flac.hydro:867
+			// @loc flac.hydro:866
 			r_s0 = 0
-			// @loc flac.hydro:868
+			// @loc flac.hydro:867
 			.L109:
 			t0 = mem64[stack + frame.l10]
 			if r_s0 >=u t0 then
 				goto .L110
 			end
-			// @loc flac.hydro:869
+			// @loc flac.hydro:868
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 24]
 			r_s3 := t0
-			// @loc flac.hydro:870
+			// @loc flac.hydro:869
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 20]
 			if t0 ~= 8 then
@@ -4077,10 +4077,10 @@ _decode_next_frame:
 				goto .L111
 			end
 			.L112:
-			// @loc flac.hydro:871
+			// @loc flac.hydro:870
 			r_s3:32 += 1
 			.L111:
-			// @loc flac.hydro:873
+			// @loc flac.hydro:872
 			addr_stack @t0, frame.l11
 			a0 := t0
 			t0 := r_s0
@@ -4097,17 +4097,17 @@ _decode_next_frame:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l8] = t0
-			// @loc flac.hydro:874
+			// @loc flac.hydro:873
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l8]
 				r0 := t0
 				goto .L101
 			end
-			// @loc flac.hydro:875
+			// @loc flac.hydro:874
 			r_s0 += 1
 			goto .L109
 			.L110:
-			// @loc flac.hydro:878
+			// @loc flac.hydro:877
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[t0 + 32]
@@ -4144,7 +4144,7 @@ _decode_next_frame:
 			t0 = 0
 			mem32[t1] = t0
 			.L115:
-			// @loc flac.hydro:879
+			// @loc flac.hydro:878
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 16]
 			t0 += 2
@@ -4157,7 +4157,7 @@ _decode_next_frame:
 				r0 := t0
 				goto .L101
 			end
-			// @loc flac.hydro:880
+			// @loc flac.hydro:879
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 16]
 			t0 = mem8[r_s2 + t0]
@@ -4171,7 +4171,7 @@ _decode_next_frame:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			r_s0 := t0
-			// @loc flac.hydro:881
+			// @loc flac.hydro:880
 			a0 := r_s2
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 16]
@@ -4183,30 +4183,30 @@ _decode_next_frame:
 				r0 := t0
 				goto .L101
 			end
-			// @loc flac.hydro:882
+			// @loc flac.hydro:881
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 16]
 			t0 += 2
 			mem32[r_s1 + 228] = t0
-			// @loc flac.hydro:884
+			// @loc flac.hydro:883
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 20]
 			if t0 >=u 8 then
-				// @loc flac.hydro:885
+				// @loc flac.hydro:884
 				r_s2 = mem64[stack + frame.l2]
-				// @loc flac.hydro:886
+				// @loc flac.hydro:885
 				t0 := r_s4
 				t0 <<= 3
 				t1 = mem64[stack + frame.l2]
 				t0 += t1
 				r_s3 := t0
-				// @loc flac.hydro:887
+				// @loc flac.hydro:886
 				r_s0 = 0
-				// @loc flac.hydro:888
+				// @loc flac.hydro:887
 				addr_stack @t0, frame.l7
 				t0 = mem32[t0 + 20]
 				if t0 == 8 then
-					// @loc flac.hydro:889
+					// @loc flac.hydro:888
 					.L116:
 					if r_s0 >=u r_s4 then
 						goto .L117
@@ -4222,11 +4222,11 @@ _decode_next_frame:
 					goto .L116
 					.L117:
 				else
-					// @loc flac.hydro:890
+					// @loc flac.hydro:889
 					addr_stack @t0, frame.l7
 					t0 = mem32[t0 + 20]
 					if t0 == 9 then
-						// @loc flac.hydro:891
+						// @loc flac.hydro:890
 						.L118:
 						if r_s0 >=u r_s4 then
 							goto .L119
@@ -4242,15 +4242,15 @@ _decode_next_frame:
 						goto .L118
 						.L119:
 					else
-						// @loc flac.hydro:893
+						// @loc flac.hydro:892
 						.L120:
 						if r_s0 >=u r_s4 then
 							goto .L121
 						end
-						// @loc flac.hydro:894
+						// @loc flac.hydro:893
 						t0 = mem64[r_s3 + r_s0 * 8]
 						mem64[stack + frame.l18] = t0
-						// @loc flac.hydro:895
+						// @loc flac.hydro:894
 						t0 = mem64[r_s2 + r_s0 * 8]
 						t0 <<= 1
 						mem64[stack + frame.e0] = t0
@@ -4260,44 +4260,44 @@ _decode_next_frame:
 						t0 = mem64[stack + frame.e0]
 						t0 |= t1
 						mem64[stack + frame.l19] = t0
-						// @loc flac.hydro:896
+						// @loc flac.hydro:895
 						t1 = mem64[stack + frame.l18]
 						t0 += t1
 						t0 >>>= 1
 						mem64[r_s2 + r_s0 * 8] = t0
-						// @loc flac.hydro:897
+						// @loc flac.hydro:896
 						t0 = mem64[stack + frame.l19]
 						t1 = mem64[stack + frame.l18]
 						t0 -= t1
 						t0 >>>= 1
 						mem64[r_s3 + r_s0 * 8] = t0
-						// @loc flac.hydro:898
+						// @loc flac.hydro:897
 						r_s0 += 1
 						goto .L120
 						.L121:
 					end
 				end
 			end
-			// @loc flac.hydro:903
+			// @loc flac.hydro:902
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 8]
 			mem32[r_s1 + 272] = t0
-			// @loc flac.hydro:904
+			// @loc flac.hydro:903
 			t0 = 0
 			mem32[r_s1 + 276] = t0
-			// @loc flac.hydro:905
+			// @loc flac.hydro:904
 			r0 = 1
 			.L101:
 		end
 		ret
 	end
 
-// @hydro-local probe head const*u8 flac.hydro 908 1 0 0 8 7
-// @hydro-local probe len usize flac.hydro 908 1 2 0 8 7
-// @hydro-local probe w0 u32 flac.hydro 910 1 1 0 4 6
-// @hydro-local probe off usize flac.hydro 914 1 1 0 8 6
-// @hydro-local probe off usize flac.hydro 923 1 1 0 8 6
-// @loc flac.hydro:908
+// @hydro-local probe head const*u8 flac.hydro 907 1 0 0 8 7
+// @hydro-local probe len usize flac.hydro 907 1 2 0 8 7
+// @hydro-local probe w0 u32 flac.hydro 909 1 1 0 4 6
+// @hydro-local probe off usize flac.hydro 913 1 1 0 8 6
+// @hydro-local probe off usize flac.hydro 922 1 1 0 8 6
+// @loc flac.hydro:907
 align 4
 probe:
 	do
@@ -4308,7 +4308,7 @@ probe:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
 			r_s0 := a0
 			r_s2 := a1
-			// @loc flac.hydro:909
+			// @loc flac.hydro:908
 			if r_s0 == 0 then
 				goto .L124
 			end
@@ -4319,7 +4319,7 @@ probe:
 			r0 = 0
 			goto .L122
 			.L123:
-			// @loc flac.hydro:910
+			// @loc flac.hydro:909
 			t0 = mem8[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s0 + 1]
@@ -4340,22 +4340,22 @@ probe:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			r_s1 := t0
-			// @loc flac.hydro:911
+			// @loc flac.hydro:910
 			movi @t0, 1130450022
 			if r_s1 == t0 then
 				r0 = 100
 				goto .L122
 			end
-			// @loc flac.hydro:912
+			// @loc flac.hydro:911
 			movi @t0, 1399285583
 			if r_s1 == t0 then
-				// @loc flac.hydro:913
+				// @loc flac.hydro:912
 				if r_s2 >=u 33 then
-					// @loc flac.hydro:914
+					// @loc flac.hydro:913
 					t0 = mem8[r_s0 + 26]
 					t0 += 27
 					r_s1 := t0
-					// @loc flac.hydro:915
+					// @loc flac.hydro:914
 					t0 := r_s1
 					t0 += 5
 					if t0 >u r_s2 then
@@ -4389,16 +4389,16 @@ probe:
 					if t0 ~= 67 then
 						goto .L125
 					end
-					// @loc flac.hydro:916
+					// @loc flac.hydro:915
 					r0 = 100
 					goto .L122
 					.L125:
 				end
-				// @loc flac.hydro:919
+				// @loc flac.hydro:918
 				r0 = 0
 				goto .L122
 			end
-			// @loc flac.hydro:921
+			// @loc flac.hydro:920
 			if r_s2 <u 14 then
 				goto .L126
 			end
@@ -4414,7 +4414,7 @@ probe:
 			if t0 ~= 51 then
 				goto .L126
 			end
-			// @loc flac.hydro:922
+			// @loc flac.hydro:921
 			t0 = mem8[r_s0 + 6]
 			t1 = mem8[r_s0 + 7]
 			t0 |= t1
@@ -4425,7 +4425,7 @@ probe:
 			t1 = 128
 			t0 &= t1
 			if t0 == 0 then
-				// @loc flac.hydro:923
+				// @loc flac.hydro:922
 				t0 = mem8[r_s0 + 6]
 				t0 <<= 21
 				mem64[stack + frame.e0] = t0
@@ -4447,14 +4447,14 @@ probe:
 				t0 |= t1
 				t0 += 10
 				r_s1 := t0
-				// @loc flac.hydro:924
+				// @loc flac.hydro:923
 				t0 = mem8[r_s0 + 5]
 				t1 = 16
 				t0 &= t1
 				if t0 ~= 0 then
 					r_s1 += 10
 				end
-				// @loc flac.hydro:925
+				// @loc flac.hydro:924
 				t0 := r_s1
 				t0 += 4
 				if t0 >u r_s2 then
@@ -4495,15 +4495,15 @@ probe:
 				.L127:
 			end
 			.L126:
-			// @loc flac.hydro:928
+			// @loc flac.hydro:927
 			r0 = 0
 			.L122:
 		end
 		ret
 	end
 
-// @hydro-local query_scratch info const*at.StreamInfo flac.hydro 931 2 0 0 8 7
-// @loc flac.hydro:931
+// @hydro-local query_scratch info const*at.StreamInfo flac.hydro 930 2 0 0 8 7
+// @loc flac.hydro:930
 align 4
 query_scratch:
 	do
@@ -4511,44 +4511,44 @@ query_scratch:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc flac.hydro:932
+		// @loc flac.hydro:931
 		movi @t0, 524288
 		r0 := t0
 		.L128:
 		ret
 	end
 
-// @hydro-local open dec *FlacDecoder flac.hydro 935 1 3 0 8 7
-// @hydro-local open src *at.ByteSource flac.hydro 935 0 0 24 8 3
-// @hydro-local open scratch const*at.ScratchSlice flac.hydro 935 1 0 0 8 7
-// @hydro-local open out_info *at.StreamInfo flac.hydro 935 0 0 32 8 3
-// @hydro-local open scr *u8 flac.hydro 941 0 0 40 8 2
-// @hydro-local open slen usize flac.hydro 942 1 0 0 8 6
-// @hydro-local open start_off i64 flac.hydro 948 1 0 0 8 6
-// @hydro-local open fsize i64 flac.hydro 950 1 1 0 8 6
-// @hydro-local open hdr4 [16]u8 flac.hydro 954 0 0 80 16 2
-// @hydro-local open skip u64 flac.hydro 959 1 1 0 8 6
-// @hydro-local open magic u32 flac.hydro 965 1 4 0 4 6
-// @hydro-local open st i32 flac.hydro 969 1 2 0 4 6
-// @hydro-local open in_buf *u8 flac.hydro 971 1 0 0 8 6
-// @hydro-local open pkt_len usize flac.hydro 972 0 0 48 8 2
-// @hydro-local open is_last u8 flac.hydro 979 1 1 0 1 6
-// @hydro-local open got_si bool flac.hydro 991 0 0 56 1 2
-// @hydro-local open is_last u8 flac.hydro 992 0 0 64 1 2
-// @hydro-local open si_buf [40]u8 flac.hydro 993 0 0 96 40 2
-// @hydro-local open btype u8 flac.hydro 997 1 0 0 1 6
-// @hydro-local open blen u64 flac.hydro 999 1 4 0 8 6
-// @hydro-local open st i32 flac.hydro 1004 1 1 0 4 6
-// @hydro-local open seeks *SeekPoint flac.hydro 1008 0 0 72 8 2
-// @hydro-local open snum u64 flac.hydro 1011 1 1 0 8 6
-// @hydro-local open k usize flac.hydro 1012 1 0 0 8 6
-// @hydro-local open soff u64 flac.hydro 1015 1 2 0 8 6
-// @hydro-local open sp *SeekPoint flac.hydro 1018 1 0 0 8 6
-// @hydro-local open foff i64 flac.hydro 1036 1 0 0 8 6
-// @hydro-local open sfmt u32 flac.hydro 1042 1 0 0 4 6
-// @hydro-local open st i32 flac.hydro 1045 1 0 0 4 6
-// @hydro-local open flags u32 flac.hydro 1048 1 0 0 4 6
-// @loc flac.hydro:935
+// @hydro-local open dec *FlacDecoder flac.hydro 934 1 3 0 8 7
+// @hydro-local open src *at.ByteSource flac.hydro 934 0 0 24 8 3
+// @hydro-local open scratch const*at.ScratchSlice flac.hydro 934 1 0 0 8 7
+// @hydro-local open out_info *at.StreamInfo flac.hydro 934 0 0 32 8 3
+// @hydro-local open scr *u8 flac.hydro 940 0 0 40 8 2
+// @hydro-local open slen usize flac.hydro 941 1 0 0 8 6
+// @hydro-local open start_off i64 flac.hydro 947 1 0 0 8 6
+// @hydro-local open fsize i64 flac.hydro 949 1 1 0 8 6
+// @hydro-local open hdr4 [16]u8 flac.hydro 953 0 0 80 16 2
+// @hydro-local open skip u64 flac.hydro 958 1 1 0 8 6
+// @hydro-local open magic u32 flac.hydro 964 1 4 0 4 6
+// @hydro-local open st i32 flac.hydro 968 1 2 0 4 6
+// @hydro-local open in_buf *u8 flac.hydro 970 1 0 0 8 6
+// @hydro-local open pkt_len usize flac.hydro 971 0 0 48 8 2
+// @hydro-local open is_last u8 flac.hydro 978 1 1 0 1 6
+// @hydro-local open got_si bool flac.hydro 990 0 0 56 1 2
+// @hydro-local open is_last u8 flac.hydro 991 0 0 64 1 2
+// @hydro-local open si_buf [40]u8 flac.hydro 992 0 0 96 40 2
+// @hydro-local open btype u8 flac.hydro 996 1 0 0 1 6
+// @hydro-local open blen u64 flac.hydro 998 1 4 0 8 6
+// @hydro-local open st i32 flac.hydro 1003 1 1 0 4 6
+// @hydro-local open seeks *SeekPoint flac.hydro 1007 0 0 72 8 2
+// @hydro-local open snum u64 flac.hydro 1010 1 1 0 8 6
+// @hydro-local open k usize flac.hydro 1011 1 0 0 8 6
+// @hydro-local open soff u64 flac.hydro 1014 1 2 0 8 6
+// @hydro-local open sp *SeekPoint flac.hydro 1017 1 0 0 8 6
+// @hydro-local open foff i64 flac.hydro 1035 1 0 0 8 6
+// @hydro-local open sfmt u32 flac.hydro 1041 1 0 0 4 6
+// @hydro-local open st i32 flac.hydro 1044 1 0 0 4 6
+// @hydro-local open flags u32 flac.hydro 1047 1 0 0 4 6
+// @loc flac.hydro:934
 align 4
 open:
 	do
@@ -4561,7 +4561,7 @@ open:
 			mem64[stack + frame.l1] = a1
 			r_s0 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc flac.hydro:936
+			// @loc flac.hydro:935
 			if r_s3 == 0 then
 				goto .L131
 			end
@@ -4577,12 +4577,12 @@ open:
 				goto .L130
 			end
 			.L131:
-			// @loc flac.hydro:937
+			// @loc flac.hydro:936
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L129
 			.L130:
-			// @loc flac.hydro:939
+			// @loc flac.hydro:938
 			t0 = mem64[r_s0 + 8]
 			movi @t1, 270336
 			if t0 <u t1 then
@@ -4590,49 +4590,49 @@ open:
 				r0 := t0
 				goto .L129
 			end
-			// @loc flac.hydro:941
+			// @loc flac.hydro:940
 			t0 = mem64[r_s0]
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:942
+			// @loc flac.hydro:941
 			t0 = mem64[r_s0 + 8]
 			r_s0 := t0
-			// @loc flac.hydro:943
+			// @loc flac.hydro:942
 			t0 := r_s3
 			a0 := t0
 			a1 = 304
 			invoke _zero_bytes
-			// @loc flac.hydro:944
+			// @loc flac.hydro:943
 			t0 = mem64[stack + frame.l1]
 			mem64[r_s3] = t0
-			// @loc flac.hydro:945
+			// @loc flac.hydro:944
 			t0 = mem64[stack + frame.l4]
 			mem64[r_s3 + 8] = t0
-			// @loc flac.hydro:946
+			// @loc flac.hydro:945
 			t0 := r_s0
 			mem64[r_s3 + 16] = t0
-			// @loc flac.hydro:948
+			// @loc flac.hydro:947
 			a0 = mem64[stack + frame.l1]
 			invoke astream.source_tell
 			t0 := r0
 			r_s0 := t0
-			// @loc flac.hydro:949
+			// @loc flac.hydro:948
 			if r_s0 <s 0 then
 				r_s0 = 0
 			end
-			// @loc flac.hydro:950
+			// @loc flac.hydro:949
 			a0 = mem64[stack + frame.l1]
 			invoke astream.source_size
 			t0 := r0
 			r_s1 := t0
-			// @loc flac.hydro:951
+			// @loc flac.hydro:950
 			if r_s1 <s 0 then
 				r_s1 = 0
 			end
-			// @loc flac.hydro:952
+			// @loc flac.hydro:951
 			t0 := r_s1
 			mem64[r_s3 + 192] = t0
+			// @loc flac.hydro:953
 			// @loc flac.hydro:954
-			// @loc flac.hydro:955
 			a0 = mem64[stack + frame.l1]
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
@@ -4649,7 +4649,7 @@ open:
 				r0 := t0
 				goto .L129
 			end
-			// @loc flac.hydro:956
+			// @loc flac.hydro:955
 			addr_stack @t0, frame.l8
 			t0 = mem8[t0]
 			if t0 ~= 73 then
@@ -4665,7 +4665,7 @@ open:
 			if t0 ~= 51 then
 				goto .L132
 			end
-			// @loc flac.hydro:957
+			// @loc flac.hydro:956
 			a0 = mem64[stack + frame.l1]
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
@@ -4682,7 +4682,7 @@ open:
 				r0 := t0
 				goto .L129
 			end
-			// @loc flac.hydro:958
+			// @loc flac.hydro:957
 			addr_stack @t0, frame.l8
 			t0 = mem8[t0 + 6]
 			mem64[stack + frame.e0] = t0
@@ -4710,7 +4710,7 @@ open:
 				r0 := t0
 				goto .L129
 			end
-			// @loc flac.hydro:959
+			// @loc flac.hydro:958
 			addr_stack @t0, frame.l8
 			t0 = mem8[t0 + 6]
 			t0 <<= 21
@@ -4735,7 +4735,7 @@ open:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s1 := t0
-			// @loc flac.hydro:960
+			// @loc flac.hydro:959
 			addr_stack @t0, frame.l8
 			t0 = mem8[t0 + 5]
 			t1 = 16
@@ -4743,7 +4743,7 @@ open:
 			if t0 ~= 0 then
 				r_s1 += 10
 			end
-			// @loc flac.hydro:961
+			// @loc flac.hydro:960
 			a0 = mem64[stack + frame.l1]
 			a1 := r_s1
 			invoke astream.source_skip
@@ -4754,7 +4754,7 @@ open:
 				r0 := t0
 				goto .L129
 			end
-			// @loc flac.hydro:962
+			// @loc flac.hydro:961
 			a0 = mem64[stack + frame.l1]
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
@@ -4772,7 +4772,7 @@ open:
 				goto .L129
 			end
 			.L132:
-			// @loc flac.hydro:965
+			// @loc flac.hydro:964
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4802,13 +4802,13 @@ open:
 			t0 = mem64[stack + frame.e1]
 			t0:32 |= t1:32
 			r_s4 := t0
-			// @loc flac.hydro:966
+			// @loc flac.hydro:965
 			movi @t0, 1399285583
 			if r_s4 == t0 then
-				// @loc flac.hydro:967
+				// @loc flac.hydro:966
 				t0 = 1
 				mem32[r_s3 + 260] = t0
-				// @loc flac.hydro:968
+				// @loc flac.hydro:967
 				a0 = mem64[stack + frame.l1]
 				a1 := r_s0
 				a2 = 0
@@ -4819,7 +4819,7 @@ open:
 					r0 := t0
 					goto .L129
 				end
-				// @loc flac.hydro:969
+				// @loc flac.hydro:968
 				t0 := r_s3
 				t0 += 88
 				mem64[stack + frame.e0] = t0
@@ -4835,20 +4835,20 @@ open:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s2 := t0
-				// @loc flac.hydro:970
+				// @loc flac.hydro:969
 				if r_s2 ~= 0 then
 					r0 := r_s2
 					goto .L129
 				end
-				// @loc flac.hydro:971
+				// @loc flac.hydro:970
 				t0 = mem64[stack + frame.l4]
 				movi @t1, 65536
 				t0 += t1
 				r_s0 := t0
-				// @loc flac.hydro:972
+				// @loc flac.hydro:971
 				t0 = 0
 				mem64[stack + frame.l13] = t0
-				// @loc flac.hydro:973
+				// @loc flac.hydro:972
 				t0 := r_s3
 				t0 += 88
 				a0 := t0
@@ -4864,7 +4864,7 @@ open:
 					r0 := t0
 					goto .L129
 				end
-				// @loc flac.hydro:974
+				// @loc flac.hydro:973
 				t0 = mem64[stack + frame.l13]
 				if t0 <u 51 then
 					goto .L134
@@ -4890,19 +4890,19 @@ open:
 					goto .L133
 				end
 				.L134:
-				// @loc flac.hydro:975
+				// @loc flac.hydro:974
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L129
 				.L133:
-				// @loc flac.hydro:977
+				// @loc flac.hydro:976
 				t0 = mem8[r_s0 + 5]
 				if t0 ~= 1 then
 					movi @t0, 18446744073709551613
 					r0 := t0
 					goto .L129
 				end
-				// @loc flac.hydro:978
+				// @loc flac.hydro:977
 				t0 = 9
 				t1 := r_s0
 				t0 += t1
@@ -4935,11 +4935,11 @@ open:
 					r0 := t0
 					goto .L129
 				end
-				// @loc flac.hydro:979
+				// @loc flac.hydro:978
 				t0 = mem8[r_s0 + 13]
 				t0 >>= 7
 				r_s1 := t0
-				// @loc flac.hydro:980
+				// @loc flac.hydro:979
 				t0 = mem8[r_s0 + 13]
 				t0 &= 127
 				t0 = zext8(t0)
@@ -4948,7 +4948,7 @@ open:
 					r0 := t0
 					goto .L129
 				end
-				// @loc flac.hydro:981
+				// @loc flac.hydro:980
 				t0 = mem8[r_s0 + 7]
 				t0:32 <<= 8
 				mem64[stack + frame.e0] = t0
@@ -4957,7 +4957,7 @@ open:
 				t0 = mem64[stack + frame.e0]
 				t0:32 |= t1:32
 				mem32[r_s3 + 264] = t0
-				// @loc flac.hydro:982
+				// @loc flac.hydro:981
 				a0 := r_s3
 				t0 = 17
 				t1 := r_s0
@@ -4967,17 +4967,17 @@ open:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s2 := t0
-				// @loc flac.hydro:983
+				// @loc flac.hydro:982
 				if r_s2 ~= 0 then
 					r0 := r_s2
 					goto .L129
 				end
-				// @loc flac.hydro:984
+				// @loc flac.hydro:983
 				.L135:
 				if r_s1 ~= 0 then
 					goto .L136
 				end
-				// @loc flac.hydro:985
+				// @loc flac.hydro:984
 				t0 := r_s3
 				t0 += 88
 				a0 := t0
@@ -4993,7 +4993,7 @@ open:
 					r0 := t0
 					goto .L129
 				end
-				// @loc flac.hydro:986
+				// @loc flac.hydro:985
 				t0 = mem64[stack + frame.l13]
 				if t0 <u 4 then
 					goto .L138
@@ -5009,34 +5009,34 @@ open:
 				r0 := t0
 				goto .L129
 				.L137:
-				// @loc flac.hydro:987
+				// @loc flac.hydro:986
 				t0 = mem8[r_s0]
 				t0 >>= 7
 				r_s1 := t0
 				goto .L135
 				.L136:
 			else
-				// @loc flac.hydro:990
+				// @loc flac.hydro:989
 				movi @t0, 1130450022
 				if r_s4 ~= t0 then
 					movi @t0, 18446744073709551614
 					r0 := t0
 					goto .L129
 				end
-				// @loc flac.hydro:991
+				// @loc flac.hydro:990
 				t0 = 0
 				mem64[stack + frame.l15] = t0
-				// @loc flac.hydro:992
+				// @loc flac.hydro:991
 				t0 = 0
 				mem64[stack + frame.l16] = t0
+				// @loc flac.hydro:992
 				// @loc flac.hydro:993
-				// @loc flac.hydro:994
 				.L139:
 				t0 = mem64[stack + frame.l16]
 				if t0 ~= 0 then
 					goto .L140
 				end
-				// @loc flac.hydro:995
+				// @loc flac.hydro:994
 				a0 = mem64[stack + frame.l1]
 				addr_stack @t0, frame.l8
 				mem64[stack + frame.e0] = t0
@@ -5053,24 +5053,24 @@ open:
 					r0 := t0
 					goto .L129
 				end
-				// @loc flac.hydro:996
+				// @loc flac.hydro:995
 				addr_stack @t0, frame.l8
 				t0 = mem8[t0]
 				t0 >>= 7
 				mem64[stack + frame.l16] = t0
-				// @loc flac.hydro:997
+				// @loc flac.hydro:996
 				addr_stack @t0, frame.l8
 				t0 = mem8[t0]
 				t0 &= 127
 				t0 = zext8(t0)
 				r_s0 := t0
-				// @loc flac.hydro:998
+				// @loc flac.hydro:997
 				if r_s0 == 127 then
 					movi @t0, 18446744073709551614
 					r0 := t0
 					goto .L129
 				end
-				// @loc flac.hydro:999
+				// @loc flac.hydro:998
 				addr_stack @t0, frame.l8
 				t0 = mem8[t0 + 1]
 				t0 <<= 16
@@ -5088,7 +5088,7 @@ open:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				r_s4 := t0
-				// @loc flac.hydro:1000
+				// @loc flac.hydro:999
 				t0 = mem64[stack + frame.l15]
 				if t0 ~= 0 then
 					goto .L141
@@ -5100,15 +5100,15 @@ open:
 				r0 := t0
 				goto .L129
 				.L141:
-				// @loc flac.hydro:1001
+				// @loc flac.hydro:1000
 				if r_s0 == 0 then
-					// @loc flac.hydro:1002
+					// @loc flac.hydro:1001
 					if r_s4 ~= 34 then
 						movi @t0, 18446744073709551614
 						r0 := t0
 						goto .L129
 					end
-					// @loc flac.hydro:1003
+					// @loc flac.hydro:1002
 					a0 = mem64[stack + frame.l1]
 					addr_stack @t0, frame.l17
 					mem64[stack + frame.e0] = t0
@@ -5125,7 +5125,7 @@ open:
 						r0 := t0
 						goto .L129
 					end
-					// @loc flac.hydro:1004
+					// @loc flac.hydro:1003
 					a0 := r_s3
 					addr_stack @t0, frame.l17
 					mem64[stack + frame.e0] = t0
@@ -5137,28 +5137,28 @@ open:
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc flac.hydro:1005
+					// @loc flac.hydro:1004
 					if r_s1 ~= 0 then
 						r0 := r_s1
 						goto .L129
 					end
-					// @loc flac.hydro:1006
+					// @loc flac.hydro:1005
 					t0 = 1
 					mem64[stack + frame.l15] = t0
 				else
-					// @loc flac.hydro:1007
+					// @loc flac.hydro:1006
 					if r_s0 == 3 then
-						// @loc flac.hydro:1008
+						// @loc flac.hydro:1007
 						t0 = mem64[stack + frame.l4]
 						movi @t1, 196608
 						t0 += t1
 						mem64[stack + frame.l21] = t0
-						// @loc flac.hydro:1009
+						// @loc flac.hydro:1008
 						.L142:
 						if r_s4 <u 18 then
 							goto .L143
 						end
-						// @loc flac.hydro:1010
+						// @loc flac.hydro:1009
 						a0 = mem64[stack + frame.l1]
 						addr_stack @t0, frame.l17
 						mem64[stack + frame.e0] = t0
@@ -5175,11 +5175,11 @@ open:
 							r0 := t0
 							goto .L129
 						end
-						// @loc flac.hydro:1011
+						// @loc flac.hydro:1010
 						r_s1 = 0
-						// @loc flac.hydro:1012
+						// @loc flac.hydro:1011
 						r_s0 = 0
-						// @loc flac.hydro:1013
+						// @loc flac.hydro:1012
 						.L144:
 						if r_s0 >=u 8 then
 							goto .L145
@@ -5196,7 +5196,7 @@ open:
 						r_s0 += 1
 						goto .L144
 						.L145:
-						// @loc flac.hydro:1014
+						// @loc flac.hydro:1013
 						movi @t0, 18446744073709551615
 						if r_s1 == t0 then
 							goto .L146
@@ -5205,11 +5205,11 @@ open:
 						if t0 >=u 256 then
 							goto .L146
 						end
-						// @loc flac.hydro:1015
+						// @loc flac.hydro:1014
 						r_s2 = 0
-						// @loc flac.hydro:1016
+						// @loc flac.hydro:1015
 						r_s0 = 8
-						// @loc flac.hydro:1017
+						// @loc flac.hydro:1016
 						.L147:
 						if r_s0 >=u 16 then
 							goto .L148
@@ -5226,20 +5226,20 @@ open:
 						r_s0 += 1
 						goto .L147
 						.L148:
-						// @loc flac.hydro:1018
+						// @loc flac.hydro:1017
 						t0 = mem32[r_s3 + 268]
 						t1 = 24
 						t0 *= t1
 						t1 = mem64[stack + frame.l21]
 						t0 += t1
 						r_s0 := t0
-						// @loc flac.hydro:1019
+						// @loc flac.hydro:1018
 						t0 := r_s1
 						mem64[r_s0] = t0
-						// @loc flac.hydro:1020
+						// @loc flac.hydro:1019
 						t0 := r_s2
 						mem64[r_s0 + 8] = t0
-						// @loc flac.hydro:1021
+						// @loc flac.hydro:1020
 						addr_stack @t0, frame.l17
 						t0 = mem8[t0 + 16]
 						t0:32 <<= 8
@@ -5250,21 +5250,21 @@ open:
 						t0 = mem64[stack + frame.e0]
 						t0:32 |= t1:32
 						mem32[r_s0 + 16] = t0
-						// @loc flac.hydro:1022
+						// @loc flac.hydro:1021
 						t0 = 0
 						mem32[r_s0 + 20] = t0
-						// @loc flac.hydro:1023
+						// @loc flac.hydro:1022
 						t0 = mem32[r_s3 + 268]
 						t0:32 += 1
 						mem32[r_s3 + 268] = t0
 						.L146:
-						// @loc flac.hydro:1025
+						// @loc flac.hydro:1024
 						r_s4 -= 18
 						goto .L142
 						.L143:
-						// @loc flac.hydro:1027
+						// @loc flac.hydro:1026
 						if r_s4 >u 0 then
-							// @loc flac.hydro:1028
+							// @loc flac.hydro:1027
 							a0 = mem64[stack + frame.l1]
 							a1 := r_s4
 							invoke astream.source_skip
@@ -5277,9 +5277,9 @@ open:
 							end
 						end
 					else
-						// @loc flac.hydro:1031
+						// @loc flac.hydro:1030
 						if r_s4 >u 0 then
-							// @loc flac.hydro:1032
+							// @loc flac.hydro:1031
 							a0 = mem64[stack + frame.l1]
 							a1 := r_s4
 							invoke astream.source_skip
@@ -5295,36 +5295,36 @@ open:
 				end
 				goto .L139
 				.L140:
-				// @loc flac.hydro:1036
+				// @loc flac.hydro:1035
 				a0 = mem64[stack + frame.l1]
 				invoke astream.source_tell
 				t0 := r0
 				r_s0 := t0
-				// @loc flac.hydro:1037
+				// @loc flac.hydro:1036
 				if r_s0 <s 0 then
 					r_s0 = 0
 				end
-				// @loc flac.hydro:1038
+				// @loc flac.hydro:1037
 				t0 := r_s0
 				mem64[r_s3 + 184] = t0
-				// @loc flac.hydro:1039
+				// @loc flac.hydro:1038
 				t0 := r_s0
 				mem64[r_s3 + 216] = t0
 			end
-			// @loc flac.hydro:1042
+			// @loc flac.hydro:1041
 			r_s0 = 4
-			// @loc flac.hydro:1043
+			// @loc flac.hydro:1042
 			t0 = mem32[r_s3 + 256]
 			if t0 <=u 16 then
 				r_s0 = 2
 			else
-				// @loc flac.hydro:1044
+				// @loc flac.hydro:1043
 				t0 = mem32[r_s3 + 256]
 				if t0 <=u 24 then
 					r_s0 = 3
 				end
 			end
-			// @loc flac.hydro:1045
+			// @loc flac.hydro:1044
 			t0 := r_s3
 			t0 += 24
 			a0 := t0
@@ -5337,12 +5337,12 @@ open:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc flac.hydro:1046
+			// @loc flac.hydro:1045
 			if r_s0 ~= 0 then
 				r0 := r_s0
 				goto .L129
 			end
-			// @loc flac.hydro:1047
+			// @loc flac.hydro:1046
 			t0 = mem32[r_s3 + 260]
 			if t0 ~= 0 then
 				t0 := r_s3
@@ -5359,33 +5359,33 @@ open:
 				t0 = 5
 				mem32[t1] = t0
 			end
-			// @loc flac.hydro:1048
+			// @loc flac.hydro:1047
 			r_s0 = 6
-			// @loc flac.hydro:1049
+			// @loc flac.hydro:1048
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
 				t0 = 1
 				r_s0:32 |= t0:32
 			end
-			// @loc flac.hydro:1050
+			// @loc flac.hydro:1049
 			t0 := r_s3
 			t0 += 24
 			t0 += 28
 			t1 := t0
 			t0 := r_s0
 			mem32[t1] = t0
-			// @loc flac.hydro:1051
+			// @loc flac.hydro:1050
 			t0 := r_s3
 			t0 += 24
 			t0 += 32
 			t1 := t0
 			t0 = mem64[r_s3 + 208]
 			mem64[t1] = t0
-			// @loc flac.hydro:1052
+			// @loc flac.hydro:1051
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
-				// @loc flac.hydro:1053
+				// @loc flac.hydro:1052
 				t0 = mem64[stack + frame.l3]
 				a0 := t0
 				t0 := r_s3
@@ -5394,31 +5394,31 @@ open:
 				a2 = 64
 				invoke _copy_bytes
 			end
-			// @loc flac.hydro:1055
+			// @loc flac.hydro:1054
 			t0 = 1
 			mem32[r_s3 + 284] = t0
-			// @loc flac.hydro:1056
+			// @loc flac.hydro:1055
 			r0 = 0
 			.L129:
 		end
 		ret
 	end
 
-// @hydro-local read_i32 dec *FlacDecoder flac.hydro 1059 0 0 16 8 3
-// @hydro-local read_i32 dst *i32 flac.hydro 1059 1 4 0 8 7
-// @hydro-local read_i32 max_frames u32 flac.hydro 1059 1 0 0 4 7
-// @hydro-local read_i32 pcm_buf const*i64 flac.hydro 1063 0 0 24 8 2
-// @hydro-local read_i32 nch usize flac.hydro 1064 0 0 32 8 2
-// @hydro-local read_i32 rem usize flac.hydro 1065 0 0 40 8 2
-// @hydro-local read_i32 done usize flac.hydro 1066 0 0 48 8 2
-// @hydro-local read_i32 out_idx usize flac.hydro 1067 1 1 0 8 6
-// @hydro-local read_i32 r i32 flac.hydro 1071 1 0 0 4 6
-// @hydro-local read_i32 bpos usize flac.hydro 1078 1 2 0 8 6
-// @hydro-local read_i32 bcnt usize flac.hydro 1079 1 3 0 8 6
-// @hydro-local read_i32 take usize flac.hydro 1080 0 0 56 8 2
-// @hydro-local read_i32 k usize flac.hydro 1082 0 0 64 8 2
-// @hydro-local read_i32 c usize flac.hydro 1084 1 0 0 8 6
-// @loc flac.hydro:1059
+// @hydro-local read_i32 dec *FlacDecoder flac.hydro 1058 0 0 16 8 3
+// @hydro-local read_i32 dst *i32 flac.hydro 1058 1 4 0 8 7
+// @hydro-local read_i32 max_frames u32 flac.hydro 1058 1 0 0 4 7
+// @hydro-local read_i32 pcm_buf const*i64 flac.hydro 1062 0 0 24 8 2
+// @hydro-local read_i32 nch usize flac.hydro 1063 0 0 32 8 2
+// @hydro-local read_i32 rem usize flac.hydro 1064 0 0 40 8 2
+// @hydro-local read_i32 done usize flac.hydro 1065 0 0 48 8 2
+// @hydro-local read_i32 out_idx usize flac.hydro 1066 1 1 0 8 6
+// @hydro-local read_i32 r i32 flac.hydro 1070 1 0 0 4 6
+// @hydro-local read_i32 bpos usize flac.hydro 1077 1 2 0 8 6
+// @hydro-local read_i32 bcnt usize flac.hydro 1078 1 3 0 8 6
+// @hydro-local read_i32 take usize flac.hydro 1079 0 0 56 8 2
+// @hydro-local read_i32 k usize flac.hydro 1081 0 0 64 8 2
+// @hydro-local read_i32 c usize flac.hydro 1083 1 0 0 8 6
+// @loc flac.hydro:1058
 align 4
 read_i32:
 	do
@@ -5430,7 +5430,7 @@ read_i32:
 			mem64[stack + frame.l0] = a0
 			r_s4 := a1
 			r_s0:32 := a2:32
-			// @loc flac.hydro:1060
+			// @loc flac.hydro:1059
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
 				goto .L151
@@ -5445,43 +5445,43 @@ read_i32:
 			r0 := t0
 			goto .L149
 			.L150:
-			// @loc flac.hydro:1061
+			// @loc flac.hydro:1060
 			if r_s0 == 0 then
 				r0 = 0
 				goto .L149
 			end
-			// @loc flac.hydro:1062
+			// @loc flac.hydro:1061
 			if r_s4 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L149
 			end
-			// @loc flac.hydro:1063
+			// @loc flac.hydro:1062
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 204800
 			t0 += t1
 			mem64[stack + frame.l3] = t0
-			// @loc flac.hydro:1064
+			// @loc flac.hydro:1063
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 252]
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:1065
+			// @loc flac.hydro:1064
 			t0 := r_s0
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1066
+			// @loc flac.hydro:1065
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1067
+			// @loc flac.hydro:1066
 			r_s1 = 0
-			// @loc flac.hydro:1069
+			// @loc flac.hydro:1068
 			.L152:
 			t0 = mem64[stack + frame.l5]
 			if t0 <=u 0 then
 				goto .L153
 			end
-			// @loc flac.hydro:1070
+			// @loc flac.hydro:1069
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 276]
 			mem64[stack + frame.e0] = t0
@@ -5490,105 +5490,105 @@ read_i32:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				// @loc flac.hydro:1071
+				// @loc flac.hydro:1070
 				a0 = mem64[stack + frame.l0]
 				invoke _decode_next_frame
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc flac.hydro:1072
+				// @loc flac.hydro:1071
 				if r_s0 <s 0 then
-					// @loc flac.hydro:1073
+					// @loc flac.hydro:1072
 					t0 = mem64[stack + frame.l6]
 					if t0 >u 0 then
 						goto .L153
 					end
-					// @loc flac.hydro:1074
+					// @loc flac.hydro:1073
 					t0 := r_s0
 					r0 := t0
 					goto .L149
 				end
-				// @loc flac.hydro:1076
+				// @loc flac.hydro:1075
 				if r_s0 == 0 then
 					goto .L153
 				end
 			end
-			// @loc flac.hydro:1078
+			// @loc flac.hydro:1077
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 276]
 			r_s2 := t0
-			// @loc flac.hydro:1079
+			// @loc flac.hydro:1078
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 272]
 			r_s3 := t0
-			// @loc flac.hydro:1080
+			// @loc flac.hydro:1079
 			t0 := r_s3
 			t0 -= r_s2
 			mem64[stack + frame.l11] = t0
-			// @loc flac.hydro:1081
+			// @loc flac.hydro:1080
 			t1 = mem64[stack + frame.l5]
 			if t0 >u t1 then
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.l11] = t0
 			end
-			// @loc flac.hydro:1082
+			// @loc flac.hydro:1081
 			t0 = 0
 			mem64[stack + frame.l12] = t0
-			// @loc flac.hydro:1083
+			// @loc flac.hydro:1082
 			.L154:
 			t0 = mem64[stack + frame.l12]
 			t1 = mem64[stack + frame.l11]
 			if t0 >=u t1 then
 				goto .L155
 			end
-			// @loc flac.hydro:1084
+			// @loc flac.hydro:1083
 			r_s0 = 0
-			// @loc flac.hydro:1085
+			// @loc flac.hydro:1084
 			.L156:
 			t0 = mem64[stack + frame.l4]
 			if r_s0 >=u t0 then
 				goto .L157
 			end
-			// @loc flac.hydro:1086
+			// @loc flac.hydro:1085
 			t0 := r_s0
 			t0 *= r_s3
 			t0 += r_s2
 			t1 = mem64[stack + frame.l3]
 			t0 = mem64[t1 + t0 * 8]
 			mem32[r_s4 + r_s1 * 4] = t0
-			// @loc flac.hydro:1087
+			// @loc flac.hydro:1086
 			r_s1 += 1
-			// @loc flac.hydro:1088
+			// @loc flac.hydro:1087
 			r_s0 += 1
 			goto .L156
 			.L157:
-			// @loc flac.hydro:1090
+			// @loc flac.hydro:1089
 			r_s2 += 1
-			// @loc flac.hydro:1091
+			// @loc flac.hydro:1090
 			t0 = mem64[stack + frame.l12]
 			t0 += 1
 			mem64[stack + frame.l12] = t0
 			goto .L154
 			.L155:
-			// @loc flac.hydro:1093
+			// @loc flac.hydro:1092
 			t0 = mem64[stack + frame.l0]
 			t0 += 276
 			t1 := t0
 			t0 := r_s2
 			mem32[t1] = t0
-			// @loc flac.hydro:1094
+			// @loc flac.hydro:1093
 			t0 = mem64[stack + frame.l6]
 			t1 = mem64[stack + frame.l11]
 			t0 += t1
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1095
+			// @loc flac.hydro:1094
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.l11]
 			t0 -= t1
 			mem64[stack + frame.l5] = t0
 			goto .L152
 			.L153:
-			// @loc flac.hydro:1097
+			// @loc flac.hydro:1096
 			t0 = mem64[stack + frame.l0]
 			t0 += 200
 			mem64[stack + frame.e0] = t0
@@ -5600,7 +5600,7 @@ read_i32:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc flac.hydro:1098
+			// @loc flac.hydro:1097
 			t0 = mem64[stack + frame.l6]
 			r0 := t0
 			.L149:
@@ -5608,23 +5608,23 @@ read_i32:
 		ret
 	end
 
-// @hydro-local read_i16 dec *FlacDecoder flac.hydro 1101 0 0 16 8 3
-// @hydro-local read_i16 dst *i16 flac.hydro 1101 0 0 24 8 3
-// @hydro-local read_i16 max_frames u32 flac.hydro 1101 1 0 0 4 7
-// @hydro-local read_i16 pcm_buf const*i64 flac.hydro 1105 0 0 32 8 2
-// @hydro-local read_i16 nch usize flac.hydro 1106 0 0 40 8 2
-// @hydro-local read_i16 bps u32 flac.hydro 1107 1 2 0 4 6
-// @hydro-local read_i16 rem usize flac.hydro 1108 0 0 48 8 2
-// @hydro-local read_i16 done usize flac.hydro 1109 0 0 56 8 2
-// @hydro-local read_i16 out_idx usize flac.hydro 1110 1 3 0 8 6
-// @hydro-local read_i16 r i32 flac.hydro 1114 1 0 0 4 6
-// @hydro-local read_i16 bpos usize flac.hydro 1121 1 4 0 8 6
-// @hydro-local read_i16 bcnt usize flac.hydro 1122 0 0 64 8 2
-// @hydro-local read_i16 take usize flac.hydro 1123 0 0 72 8 2
-// @hydro-local read_i16 k usize flac.hydro 1125 0 0 80 8 2
-// @hydro-local read_i16 c usize flac.hydro 1127 1 1 0 8 6
-// @hydro-local read_i16 v i64 flac.hydro 1129 1 0 0 8 6
-// @loc flac.hydro:1101
+// @hydro-local read_i16 dec *FlacDecoder flac.hydro 1100 0 0 16 8 3
+// @hydro-local read_i16 dst *i16 flac.hydro 1100 0 0 24 8 3
+// @hydro-local read_i16 max_frames u32 flac.hydro 1100 1 0 0 4 7
+// @hydro-local read_i16 pcm_buf const*i64 flac.hydro 1104 0 0 32 8 2
+// @hydro-local read_i16 nch usize flac.hydro 1105 0 0 40 8 2
+// @hydro-local read_i16 bps u32 flac.hydro 1106 1 2 0 4 6
+// @hydro-local read_i16 rem usize flac.hydro 1107 0 0 48 8 2
+// @hydro-local read_i16 done usize flac.hydro 1108 0 0 56 8 2
+// @hydro-local read_i16 out_idx usize flac.hydro 1109 1 3 0 8 6
+// @hydro-local read_i16 r i32 flac.hydro 1113 1 0 0 4 6
+// @hydro-local read_i16 bpos usize flac.hydro 1120 1 4 0 8 6
+// @hydro-local read_i16 bcnt usize flac.hydro 1121 0 0 64 8 2
+// @hydro-local read_i16 take usize flac.hydro 1122 0 0 72 8 2
+// @hydro-local read_i16 k usize flac.hydro 1124 0 0 80 8 2
+// @hydro-local read_i16 c usize flac.hydro 1126 1 1 0 8 6
+// @hydro-local read_i16 v i64 flac.hydro 1128 1 0 0 8 6
+// @loc flac.hydro:1100
 align 4
 read_i16:
 	do
@@ -5636,7 +5636,7 @@ read_i16:
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			r_s0:32 := a2:32
-			// @loc flac.hydro:1102
+			// @loc flac.hydro:1101
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
 				goto .L160
@@ -5651,48 +5651,48 @@ read_i16:
 			r0 := t0
 			goto .L158
 			.L159:
-			// @loc flac.hydro:1103
+			// @loc flac.hydro:1102
 			if r_s0 == 0 then
 				r0 = 0
 				goto .L158
 			end
-			// @loc flac.hydro:1104
+			// @loc flac.hydro:1103
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L158
 			end
-			// @loc flac.hydro:1105
+			// @loc flac.hydro:1104
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 204800
 			t0 += t1
 			mem64[stack + frame.l3] = t0
-			// @loc flac.hydro:1106
+			// @loc flac.hydro:1105
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 252]
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:1107
+			// @loc flac.hydro:1106
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 256]
 			r_s2 := t0
-			// @loc flac.hydro:1108
+			// @loc flac.hydro:1107
 			t0 := r_s0
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1109
+			// @loc flac.hydro:1108
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:1110
+			// @loc flac.hydro:1109
 			r_s3 = 0
-			// @loc flac.hydro:1112
+			// @loc flac.hydro:1111
 			.L161:
 			t0 = mem64[stack + frame.l6]
 			if t0 <=u 0 then
 				goto .L162
 			end
-			// @loc flac.hydro:1113
+			// @loc flac.hydro:1112
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 276]
 			mem64[stack + frame.e0] = t0
@@ -5701,65 +5701,65 @@ read_i16:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				// @loc flac.hydro:1114
+				// @loc flac.hydro:1113
 				a0 = mem64[stack + frame.l0]
 				invoke _decode_next_frame
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc flac.hydro:1115
+				// @loc flac.hydro:1114
 				if r_s0 <s 0 then
-					// @loc flac.hydro:1116
+					// @loc flac.hydro:1115
 					t0 = mem64[stack + frame.l7]
 					if t0 >u 0 then
 						goto .L162
 					end
-					// @loc flac.hydro:1117
+					// @loc flac.hydro:1116
 					t0 := r_s0
 					r0 := t0
 					goto .L158
 				end
-				// @loc flac.hydro:1119
+				// @loc flac.hydro:1118
 				if r_s0 == 0 then
 					goto .L162
 				end
 			end
-			// @loc flac.hydro:1121
+			// @loc flac.hydro:1120
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 276]
 			r_s4 := t0
-			// @loc flac.hydro:1122
+			// @loc flac.hydro:1121
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 272]
 			mem64[stack + frame.l11] = t0
-			// @loc flac.hydro:1123
+			// @loc flac.hydro:1122
 			t0 -= r_s4
 			mem64[stack + frame.l12] = t0
-			// @loc flac.hydro:1124
+			// @loc flac.hydro:1123
 			t1 = mem64[stack + frame.l6]
 			if t0 >u t1 then
 				t0 = mem64[stack + frame.l6]
 				mem64[stack + frame.l12] = t0
 			end
-			// @loc flac.hydro:1125
+			// @loc flac.hydro:1124
 			t0 = 0
 			mem64[stack + frame.l13] = t0
-			// @loc flac.hydro:1126
+			// @loc flac.hydro:1125
 			.L163:
 			t0 = mem64[stack + frame.l13]
 			t1 = mem64[stack + frame.l12]
 			if t0 >=u t1 then
 				goto .L164
 			end
-			// @loc flac.hydro:1127
+			// @loc flac.hydro:1126
 			r_s1 = 0
-			// @loc flac.hydro:1128
+			// @loc flac.hydro:1127
 			.L165:
 			t0 = mem64[stack + frame.l4]
 			if r_s1 >=u t0 then
 				goto .L166
 			end
-			// @loc flac.hydro:1129
+			// @loc flac.hydro:1128
 			t0 := r_s1
 			t1 = mem64[stack + frame.l11]
 			t0 *= t1
@@ -5767,7 +5767,7 @@ read_i16:
 			t1 = mem64[stack + frame.l3]
 			t0 = mem64[t1 + t0 * 8]
 			r_s0 := t0
-			// @loc flac.hydro:1130
+			// @loc flac.hydro:1129
 			if r_s2 <u 16 then
 				t0 = 16
 				t0:32 -= r_s2:32
@@ -5781,7 +5781,7 @@ read_i16:
 				end
 				r_s0 := t0
 			else
-				// @loc flac.hydro:1131
+				// @loc flac.hydro:1130
 				if r_s2 >u 16 then
 					t0 := r_s2
 					t0:32 -= 16
@@ -5796,7 +5796,7 @@ read_i16:
 					r_s0 := t0
 				end
 			end
-			// @loc flac.hydro:1132
+			// @loc flac.hydro:1131
 			t0 = 32767
 			if r_s0 >s t0 then
 				r_s0 = 32767
@@ -5806,43 +5806,43 @@ read_i16:
 					movi @r_s0, 18446744073709518848
 				end
 			end
-			// @loc flac.hydro:1133
+			// @loc flac.hydro:1132
 			t0 := r_s0
 			t1 = mem64[stack + frame.l1]
 			mem16[t1 + r_s3 * 2] = t0
-			// @loc flac.hydro:1134
+			// @loc flac.hydro:1133
 			r_s3 += 1
-			// @loc flac.hydro:1135
+			// @loc flac.hydro:1134
 			r_s1 += 1
 			goto .L165
 			.L166:
-			// @loc flac.hydro:1137
+			// @loc flac.hydro:1136
 			r_s4 += 1
-			// @loc flac.hydro:1138
+			// @loc flac.hydro:1137
 			t0 = mem64[stack + frame.l13]
 			t0 += 1
 			mem64[stack + frame.l13] = t0
 			goto .L163
 			.L164:
-			// @loc flac.hydro:1140
+			// @loc flac.hydro:1139
 			t0 = mem64[stack + frame.l0]
 			t0 += 276
 			t1 := t0
 			t0 := r_s4
 			mem32[t1] = t0
-			// @loc flac.hydro:1141
+			// @loc flac.hydro:1140
 			t0 = mem64[stack + frame.l7]
 			t1 = mem64[stack + frame.l12]
 			t0 += t1
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:1142
+			// @loc flac.hydro:1141
 			t0 = mem64[stack + frame.l6]
 			t1 = mem64[stack + frame.l12]
 			t0 -= t1
 			mem64[stack + frame.l6] = t0
 			goto .L161
 			.L162:
-			// @loc flac.hydro:1144
+			// @loc flac.hydro:1143
 			t0 = mem64[stack + frame.l0]
 			t0 += 200
 			mem64[stack + frame.e0] = t0
@@ -5854,7 +5854,7 @@ read_i16:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc flac.hydro:1145
+			// @loc flac.hydro:1144
 			t0 = mem64[stack + frame.l7]
 			r0 := t0
 			.L158:
@@ -5862,22 +5862,22 @@ read_i16:
 		ret
 	end
 
-// @hydro-local read_f32 dec *FlacDecoder flac.hydro 1148 0 0 16 8 3
-// @hydro-local read_f32 dst *f32 flac.hydro 1148 1 4 0 8 7
-// @hydro-local read_f32 max_frames u32 flac.hydro 1148 1 0 0 4 7
-// @hydro-local read_f32 pcm_buf const*i64 flac.hydro 1152 0 0 24 8 2
-// @hydro-local read_f32 nch usize flac.hydro 1153 0 0 32 8 2
-// @hydro-local read_f32 scale f64 flac.hydro 1154 0 0 40 8 2
-// @hydro-local read_f32 rem usize flac.hydro 1155 0 0 48 8 2
-// @hydro-local read_f32 done usize flac.hydro 1156 0 0 56 8 2
-// @hydro-local read_f32 out_idx usize flac.hydro 1157 1 1 0 8 6
-// @hydro-local read_f32 r i32 flac.hydro 1161 1 0 0 4 6
-// @hydro-local read_f32 bpos usize flac.hydro 1168 1 2 0 8 6
-// @hydro-local read_f32 bcnt usize flac.hydro 1169 1 3 0 8 6
-// @hydro-local read_f32 take usize flac.hydro 1170 0 0 64 8 2
-// @hydro-local read_f32 k usize flac.hydro 1172 0 0 72 8 2
-// @hydro-local read_f32 c usize flac.hydro 1174 1 0 0 8 6
-// @loc flac.hydro:1148
+// @hydro-local read_f32 dec *FlacDecoder flac.hydro 1147 0 0 16 8 3
+// @hydro-local read_f32 dst *f32 flac.hydro 1147 1 4 0 8 7
+// @hydro-local read_f32 max_frames u32 flac.hydro 1147 1 0 0 4 7
+// @hydro-local read_f32 pcm_buf const*i64 flac.hydro 1151 0 0 24 8 2
+// @hydro-local read_f32 nch usize flac.hydro 1152 0 0 32 8 2
+// @hydro-local read_f32 scale f64 flac.hydro 1153 0 0 40 8 2
+// @hydro-local read_f32 rem usize flac.hydro 1154 0 0 48 8 2
+// @hydro-local read_f32 done usize flac.hydro 1155 0 0 56 8 2
+// @hydro-local read_f32 out_idx usize flac.hydro 1156 1 1 0 8 6
+// @hydro-local read_f32 r i32 flac.hydro 1160 1 0 0 4 6
+// @hydro-local read_f32 bpos usize flac.hydro 1167 1 2 0 8 6
+// @hydro-local read_f32 bcnt usize flac.hydro 1168 1 3 0 8 6
+// @hydro-local read_f32 take usize flac.hydro 1169 0 0 64 8 2
+// @hydro-local read_f32 k usize flac.hydro 1171 0 0 72 8 2
+// @hydro-local read_f32 c usize flac.hydro 1173 1 0 0 8 6
+// @loc flac.hydro:1147
 align 4
 read_f32:
 	do
@@ -5889,7 +5889,7 @@ read_f32:
 			mem64[stack + frame.l0] = a0
 			r_s4 := a1
 			r_s0:32 := a2:32
-			// @loc flac.hydro:1149
+			// @loc flac.hydro:1148
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
 				goto .L169
@@ -5904,29 +5904,29 @@ read_f32:
 			r0 := t0
 			goto .L167
 			.L168:
-			// @loc flac.hydro:1150
+			// @loc flac.hydro:1149
 			if r_s0 == 0 then
 				r0 = 0
 				goto .L167
 			end
-			// @loc flac.hydro:1151
+			// @loc flac.hydro:1150
 			if r_s4 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L167
 			end
-			// @loc flac.hydro:1152
+			// @loc flac.hydro:1151
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 204800
 			t0 += t1
 			mem64[stack + frame.l3] = t0
-			// @loc flac.hydro:1153
+			// @loc flac.hydro:1152
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 252]
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:1154
+			// @loc flac.hydro:1153
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 256]
 			t1 := t0
@@ -5947,21 +5947,21 @@ read_f32:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1155
+			// @loc flac.hydro:1154
 			t0 := r_s0
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1156
+			// @loc flac.hydro:1155
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:1157
+			// @loc flac.hydro:1156
 			r_s1 = 0
-			// @loc flac.hydro:1159
+			// @loc flac.hydro:1158
 			.L170:
 			t0 = mem64[stack + frame.l6]
 			if t0 <=u 0 then
 				goto .L171
 			end
-			// @loc flac.hydro:1160
+			// @loc flac.hydro:1159
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 276]
 			mem64[stack + frame.e0] = t0
@@ -5970,66 +5970,66 @@ read_f32:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				// @loc flac.hydro:1161
+				// @loc flac.hydro:1160
 				a0 = mem64[stack + frame.l0]
 				invoke _decode_next_frame
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc flac.hydro:1162
+				// @loc flac.hydro:1161
 				if r_s0 <s 0 then
-					// @loc flac.hydro:1163
+					// @loc flac.hydro:1162
 					t0 = mem64[stack + frame.l7]
 					if t0 >u 0 then
 						goto .L171
 					end
-					// @loc flac.hydro:1164
+					// @loc flac.hydro:1163
 					t0 := r_s0
 					r0 := t0
 					goto .L167
 				end
-				// @loc flac.hydro:1166
+				// @loc flac.hydro:1165
 				if r_s0 == 0 then
 					goto .L171
 				end
 			end
-			// @loc flac.hydro:1168
+			// @loc flac.hydro:1167
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 276]
 			r_s2 := t0
-			// @loc flac.hydro:1169
+			// @loc flac.hydro:1168
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 272]
 			r_s3 := t0
-			// @loc flac.hydro:1170
+			// @loc flac.hydro:1169
 			t0 := r_s3
 			t0 -= r_s2
 			mem64[stack + frame.l12] = t0
-			// @loc flac.hydro:1171
+			// @loc flac.hydro:1170
 			t1 = mem64[stack + frame.l6]
 			if t0 >u t1 then
 				t0 = mem64[stack + frame.l6]
 				mem64[stack + frame.l12] = t0
 			end
-			// @loc flac.hydro:1172
+			// @loc flac.hydro:1171
 			t0 = 0
 			mem64[stack + frame.l13] = t0
-			// @loc flac.hydro:1173
+			// @loc flac.hydro:1172
 			.L172:
 			t0 = mem64[stack + frame.l13]
 			t1 = mem64[stack + frame.l12]
 			if t0 >=u t1 then
 				goto .L173
 			end
-			// @loc flac.hydro:1174
+			// @loc flac.hydro:1173
 			r_s0 = 0
-			// @loc flac.hydro:1175
+			// @loc flac.hydro:1174
 			.L174:
 			t0 = mem64[stack + frame.l4]
 			if r_s0 >=u t0 then
 				goto .L175
 			end
-			// @loc flac.hydro:1176
+			// @loc flac.hydro:1175
 			t0 := r_s0
 			t0 *= r_s3
 			t0 += r_s2
@@ -6068,39 +6068,39 @@ read_f32:
 			elseif_arch x86
 				movss [@r_s4 + @r_s1 * 4], xmm0
 			end
-			// @loc flac.hydro:1177
+			// @loc flac.hydro:1176
 			r_s1 += 1
-			// @loc flac.hydro:1178
+			// @loc flac.hydro:1177
 			r_s0 += 1
 			goto .L174
 			.L175:
-			// @loc flac.hydro:1180
+			// @loc flac.hydro:1179
 			r_s2 += 1
-			// @loc flac.hydro:1181
+			// @loc flac.hydro:1180
 			t0 = mem64[stack + frame.l13]
 			t0 += 1
 			mem64[stack + frame.l13] = t0
 			goto .L172
 			.L173:
-			// @loc flac.hydro:1183
+			// @loc flac.hydro:1182
 			t0 = mem64[stack + frame.l0]
 			t0 += 276
 			t1 := t0
 			t0 := r_s2
 			mem32[t1] = t0
-			// @loc flac.hydro:1184
+			// @loc flac.hydro:1183
 			t0 = mem64[stack + frame.l7]
 			t1 = mem64[stack + frame.l12]
 			t0 += t1
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:1185
+			// @loc flac.hydro:1184
 			t0 = mem64[stack + frame.l6]
 			t1 = mem64[stack + frame.l12]
 			t0 -= t1
 			mem64[stack + frame.l6] = t0
 			goto .L170
 			.L171:
-			// @loc flac.hydro:1187
+			// @loc flac.hydro:1186
 			t0 = mem64[stack + frame.l0]
 			t0 += 200
 			mem64[stack + frame.e0] = t0
@@ -6112,7 +6112,7 @@ read_f32:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc flac.hydro:1188
+			// @loc flac.hydro:1187
 			t0 = mem64[stack + frame.l7]
 			r0 := t0
 			.L167:
@@ -6120,17 +6120,17 @@ read_f32:
 		ret
 	end
 
-// @hydro-local _scan_frame_header dec *FlacDecoder flac.hydro 1191 1 4 0 8 7
-// @hydro-local _scan_frame_header start_off u64 flac.hydro 1191 1 0 0 8 7
-// @hydro-local _scan_frame_header limit_off u64 flac.hydro 1191 0 0 8 8 3
-// @hydro-local _scan_frame_header out_hdr *_FrameHdr flac.hydro 1191 0 0 16 8 3
-// @hydro-local _scan_frame_header in_buf *u8 flac.hydro 1192 1 1 0 8 6
-// @hydro-local _scan_frame_header cur u64 flac.hydro 1193 1 3 0 8 6
-// @hydro-local _scan_frame_header chunk u64 flac.hydro 1195 1 0 0 8 6
-// @hydro-local _scan_frame_header got isize flac.hydro 1199 1 0 0 8 6
-// @hydro-local _scan_frame_header got_u usize flac.hydro 1201 1 2 0 8 6
-// @hydro-local _scan_frame_header idx usize flac.hydro 1202 1 0 0 8 6
-// @loc flac.hydro:1191
+// @hydro-local _scan_frame_header dec *FlacDecoder flac.hydro 1190 1 4 0 8 7
+// @hydro-local _scan_frame_header start_off u64 flac.hydro 1190 1 0 0 8 7
+// @hydro-local _scan_frame_header limit_off u64 flac.hydro 1190 0 0 8 8 3
+// @hydro-local _scan_frame_header out_hdr *_FrameHdr flac.hydro 1190 0 0 16 8 3
+// @hydro-local _scan_frame_header in_buf *u8 flac.hydro 1191 1 1 0 8 6
+// @hydro-local _scan_frame_header cur u64 flac.hydro 1192 1 3 0 8 6
+// @hydro-local _scan_frame_header chunk u64 flac.hydro 1194 1 0 0 8 6
+// @hydro-local _scan_frame_header got isize flac.hydro 1198 1 0 0 8 6
+// @hydro-local _scan_frame_header got_u usize flac.hydro 1200 1 2 0 8 6
+// @hydro-local _scan_frame_header idx usize flac.hydro 1201 1 0 0 8 6
+// @loc flac.hydro:1190
 align 4
 _scan_frame_header:
 	do
@@ -6143,33 +6143,33 @@ _scan_frame_header:
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc flac.hydro:1192
+			// @loc flac.hydro:1191
 			t0 = mem64[r_s4 + 8]
 			movi @t1, 65536
 			t0 += t1
 			r_s1 := t0
-			// @loc flac.hydro:1193
+			// @loc flac.hydro:1192
 			r_s3 := r_s0
-			// @loc flac.hydro:1194
+			// @loc flac.hydro:1193
 			.L177:
 			t0 = mem64[stack + frame.l2]
 			if r_s3 >=u t0 then
 				goto .L178
 			end
-			// @loc flac.hydro:1195
+			// @loc flac.hydro:1194
 			t0 = mem64[stack + frame.l2]
 			t0 -= r_s3
 			r_s0 := t0
-			// @loc flac.hydro:1196
+			// @loc flac.hydro:1195
 			if r_s0 <u 6 then
 				goto .L178
 			end
-			// @loc flac.hydro:1197
+			// @loc flac.hydro:1196
 			t0 = 8192
 			if r_s0 >u t0 then
 				r_s0 = 8192
 			end
-			// @loc flac.hydro:1198
+			// @loc flac.hydro:1197
 			t0 = mem64[r_s4]
 			a0 := t0
 			t0 := r_s3
@@ -6180,7 +6180,7 @@ _scan_frame_header:
 			if t0 <s 0 then
 				goto .L178
 			end
-			// @loc flac.hydro:1199
+			// @loc flac.hydro:1198
 			t0 = mem64[r_s4]
 			a0 := t0
 			a1 := r_s1
@@ -6189,23 +6189,23 @@ _scan_frame_header:
 			invoke astream.source_read
 			t0 := r0
 			r_s0 := t0
-			// @loc flac.hydro:1200
+			// @loc flac.hydro:1199
 			if r_s0 <=s 0 then
 				goto .L178
 			end
-			// @loc flac.hydro:1201
+			// @loc flac.hydro:1200
 			t0 := r_s0
 			r_s2 := t0
-			// @loc flac.hydro:1202
+			// @loc flac.hydro:1201
 			r_s0 = 0
-			// @loc flac.hydro:1203
+			// @loc flac.hydro:1202
 			.L179:
 			t0 := r_s0
 			t0 += 6
 			if t0 >u r_s2 then
 				goto .L180
 			end
-			// @loc flac.hydro:1204
+			// @loc flac.hydro:1203
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 255 then
 				goto .L181
@@ -6218,7 +6218,7 @@ _scan_frame_header:
 			if t0 ~= 248 then
 				goto .L181
 			end
-			// @loc flac.hydro:1205
+			// @loc flac.hydro:1204
 			a0 := r_s4
 			t0 := r_s0
 			t1 := r_s1
@@ -6232,7 +6232,7 @@ _scan_frame_header:
 			t0 := r0
 			t0 = sext32(t0)
 			if t0 == 0 then
-				// @loc flac.hydro:1206
+				// @loc flac.hydro:1205
 				t0 := r_s0
 				t1 := t0
 				t0 := r_s3
@@ -6241,21 +6241,21 @@ _scan_frame_header:
 				goto .L176
 			end
 			.L181:
-			// @loc flac.hydro:1209
+			// @loc flac.hydro:1208
 			r_s0 += 1
 			goto .L179
 			.L180:
-			// @loc flac.hydro:1211
+			// @loc flac.hydro:1210
 			if r_s2 <=u 5 then
 				goto .L178
 			end
-			// @loc flac.hydro:1212
+			// @loc flac.hydro:1211
 			t0 := r_s2
 			t0 -= 5
 			r_s3 += t0
 			goto .L177
 			.L178:
-			// @loc flac.hydro:1214
+			// @loc flac.hydro:1213
 			movi @t0, 18446744073709551615
 			r0 := t0
 			.L176:
@@ -6263,9 +6263,9 @@ _scan_frame_header:
 		ret
 	end
 
-// @hydro-local reset dec *FlacDecoder flac.hydro 1217 1 0 0 8 7
-// @hydro-local reset st i32 flac.hydro 1220 1 1 0 4 6
-// @loc flac.hydro:1217
+// @hydro-local reset dec *FlacDecoder flac.hydro 1216 1 0 0 8 7
+// @hydro-local reset st i32 flac.hydro 1219 1 1 0 4 6
+// @loc flac.hydro:1216
 align 4
 reset:
 	do
@@ -6275,7 +6275,7 @@ reset:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
-			// @loc flac.hydro:1218
+			// @loc flac.hydro:1217
 			if r_s0 == 0 then
 				goto .L184
 			end
@@ -6288,10 +6288,10 @@ reset:
 			r0 := t0
 			goto .L182
 			.L183:
-			// @loc flac.hydro:1219
+			// @loc flac.hydro:1218
 			t0 = mem32[r_s0 + 260]
 			if t0 ~= 0 then
-				// @loc flac.hydro:1220
+				// @loc flac.hydro:1219
 				t0 := r_s0
 				t0 += 88
 				a0 := t0
@@ -6300,13 +6300,13 @@ reset:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc flac.hydro:1221
+				// @loc flac.hydro:1220
 				if r_s1 ~= 0 then
 					r0 := r_s1
 					goto .L182
 				end
 			else
-				// @loc flac.hydro:1223
+				// @loc flac.hydro:1222
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[r_s0 + 184]
@@ -6319,58 +6319,58 @@ reset:
 					r0 := t0
 					goto .L182
 				end
-				// @loc flac.hydro:1224
+				// @loc flac.hydro:1223
 				t0 = mem64[r_s0 + 184]
 				mem64[r_s0 + 216] = t0
 			end
-			// @loc flac.hydro:1226
+			// @loc flac.hydro:1225
 			t0 = 0
 			mem64[r_s0 + 200] = t0
-			// @loc flac.hydro:1227
+			// @loc flac.hydro:1226
 			t0 = 0
 			mem32[r_s0 + 224] = t0
-			// @loc flac.hydro:1228
+			// @loc flac.hydro:1227
 			t0 = 0
 			mem32[r_s0 + 228] = t0
-			// @loc flac.hydro:1229
+			// @loc flac.hydro:1228
 			t0 = 0
 			mem32[r_s0 + 272] = t0
-			// @loc flac.hydro:1230
+			// @loc flac.hydro:1229
 			t0 = 0
 			mem32[r_s0 + 276] = t0
-			// @loc flac.hydro:1231
+			// @loc flac.hydro:1230
 			t0 = 0
 			mem32[r_s0 + 280] = t0
-			// @loc flac.hydro:1232
+			// @loc flac.hydro:1231
 			r0 = 0
 			.L182:
 		end
 		ret
 	end
 
-// @hydro-local seek dec *FlacDecoder flac.hydro 1235 1 0 0 8 7
-// @hydro-local seek frame_idx u64 flac.hydro 1235 1 1 0 8 7
-// @hydro-local seek st i32 flac.hydro 1240 1 2 0 4 6
-// @hydro-local seek cur_samp u64 flac.hydro 1242 1 2 0 8 6
-// @hydro-local seek r i32 flac.hydro 1244 1 3 0 4 6
-// @hydro-local seek next_samp u64 flac.hydro 1246 1 3 0 8 6
-// @hydro-local seek lo u64 flac.hydro 1259 1 3 0 8 6
-// @hydro-local seek hi u64 flac.hydro 1260 1 2 0 8 6
-// @hydro-local seek best u64 flac.hydro 1261 0 0 8 8 2
-// @hydro-local seek fhdr _FrameHdr flac.hydro 1262 0 0 56 40 2
-// @hydro-local seek seeks const*SeekPoint flac.hydro 1265 0 0 16 8 2
-// @hydro-local seek i usize flac.hydro 1266 0 0 24 8 2
-// @hydro-local seek cnt usize flac.hydro 1267 0 0 32 8 2
-// @hydro-local seek sp_off u64 flac.hydro 1269 1 4 0 8 6
-// @hydro-local seek mid u64 flac.hydro 1282 1 4 0 8 6
-// @hydro-local seek found i64 flac.hydro 1283 0 0 40 8 2
-// @hydro-local seek s0 u64 flac.hydro 1287 0 0 48 8 2
-// @hydro-local seek scan_lim u64 flac.hydro 1307 1 3 0 8 6
-// @hydro-local seek found i64 flac.hydro 1309 1 2 0 8 6
-// @hydro-local seek cur_samp u64 flac.hydro 1315 1 2 0 8 6
-// @hydro-local seek r i32 flac.hydro 1318 1 3 0 4 6
-// @hydro-local seek next_samp u64 flac.hydro 1320 1 3 0 8 6
-// @loc flac.hydro:1235
+// @hydro-local seek dec *FlacDecoder flac.hydro 1234 1 0 0 8 7
+// @hydro-local seek frame_idx u64 flac.hydro 1234 1 1 0 8 7
+// @hydro-local seek st i32 flac.hydro 1239 1 2 0 4 6
+// @hydro-local seek cur_samp u64 flac.hydro 1241 1 2 0 8 6
+// @hydro-local seek r i32 flac.hydro 1243 1 3 0 4 6
+// @hydro-local seek next_samp u64 flac.hydro 1245 1 3 0 8 6
+// @hydro-local seek lo u64 flac.hydro 1258 1 3 0 8 6
+// @hydro-local seek hi u64 flac.hydro 1259 1 2 0 8 6
+// @hydro-local seek best u64 flac.hydro 1260 0 0 8 8 2
+// @hydro-local seek fhdr _FrameHdr flac.hydro 1261 0 0 56 40 2
+// @hydro-local seek seeks const*SeekPoint flac.hydro 1264 0 0 16 8 2
+// @hydro-local seek i usize flac.hydro 1265 0 0 24 8 2
+// @hydro-local seek cnt usize flac.hydro 1266 0 0 32 8 2
+// @hydro-local seek sp_off u64 flac.hydro 1268 1 4 0 8 6
+// @hydro-local seek mid u64 flac.hydro 1281 1 4 0 8 6
+// @hydro-local seek found i64 flac.hydro 1282 0 0 40 8 2
+// @hydro-local seek s0 u64 flac.hydro 1286 0 0 48 8 2
+// @hydro-local seek scan_lim u64 flac.hydro 1306 1 3 0 8 6
+// @hydro-local seek found i64 flac.hydro 1308 1 2 0 8 6
+// @hydro-local seek cur_samp u64 flac.hydro 1314 1 2 0 8 6
+// @hydro-local seek r i32 flac.hydro 1317 1 3 0 4 6
+// @hydro-local seek next_samp u64 flac.hydro 1319 1 3 0 8 6
+// @loc flac.hydro:1234
 align 4
 seek:
 	do
@@ -6381,7 +6381,7 @@ seek:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l8: u64, l10: u64, l11: u64, l12: u64, l15: u64, l16: u64, l9: u8[40]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc flac.hydro:1236
+			// @loc flac.hydro:1235
 			if r_s0 == 0 then
 				goto .L187
 			end
@@ -6394,74 +6394,74 @@ seek:
 			r0 := t0
 			goto .L185
 			.L186:
-			// @loc flac.hydro:1237
+			// @loc flac.hydro:1236
 			if r_s1 == 0 then
 				a0 := r_s0
 				invoke reset
 				goto .L185
 			end
-			// @loc flac.hydro:1239
+			// @loc flac.hydro:1238
 			t0 = mem32[r_s0 + 260]
 			if t0 ~= 0 then
-				// @loc flac.hydro:1240
+				// @loc flac.hydro:1239
 				a0 := r_s0
 				invoke reset
 				t0 := r0
 				t0 = sext32(t0)
 				r_s2 := t0
-				// @loc flac.hydro:1241
+				// @loc flac.hydro:1240
 				if r_s2 ~= 0 then
 					r0 := r_s2
 					goto .L185
 				end
-				// @loc flac.hydro:1242
+				// @loc flac.hydro:1241
 				r_s2 = 0
-				// @loc flac.hydro:1243
+				// @loc flac.hydro:1242
 				.L188:
 				if r_s2 >u r_s1 then
 					goto .L189
 				end
-				// @loc flac.hydro:1244
+				// @loc flac.hydro:1243
 				a0 := r_s0
 				invoke _decode_next_frame
 				t0 := r0
 				t0 = sext32(t0)
 				r_s3 := t0
-				// @loc flac.hydro:1245
+				// @loc flac.hydro:1244
 				if r_s3 <=s 0 then
 					movi @t0, 18446744073709551609
 					r0 := t0
 					goto .L185
 				end
-				// @loc flac.hydro:1246
+				// @loc flac.hydro:1245
 				t0 = mem32[r_s0 + 272]
 				t1 := t0
 				t0 := r_s2
 				t0 += t1
 				r_s3 := t0
-				// @loc flac.hydro:1247
+				// @loc flac.hydro:1246
 				if r_s1 <u r_s3 then
-					// @loc flac.hydro:1248
+					// @loc flac.hydro:1247
 					t0 := r_s1
 					t0 -= r_s2
 					mem32[r_s0 + 276] = t0
-					// @loc flac.hydro:1249
+					// @loc flac.hydro:1248
 					t0 := r_s1
 					mem64[r_s0 + 200] = t0
-					// @loc flac.hydro:1250
+					// @loc flac.hydro:1249
 					r0 = 0
 					goto .L185
 				end
-				// @loc flac.hydro:1252
+				// @loc flac.hydro:1251
 				r_s2 := r_s3
 				goto .L188
 				.L189:
-				// @loc flac.hydro:1254
+				// @loc flac.hydro:1253
 				movi @t0, 18446744073709551609
 				r0 := t0
 				goto .L185
 			end
-			// @loc flac.hydro:1257
+			// @loc flac.hydro:1256
 			t0 = mem64[r_s0]
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
@@ -6469,39 +6469,39 @@ seek:
 				r0 := t0
 				goto .L185
 			end
-			// @loc flac.hydro:1259
+			// @loc flac.hydro:1258
 			t0 = mem64[r_s0 + 184]
 			r_s3 := t0
-			// @loc flac.hydro:1260
+			// @loc flac.hydro:1259
 			t0 = mem64[r_s0 + 192]
 			r_s2 := t0
-			// @loc flac.hydro:1261
+			// @loc flac.hydro:1260
 			t0 := r_s3
 			mem64[stack + frame.l8] = t0
-			// @loc flac.hydro:1262
-			// @loc flac.hydro:1264
+			// @loc flac.hydro:1261
+			// @loc flac.hydro:1263
 			t0 = mem32[r_s0 + 268]
 			if t0 >u 0 then
-				// @loc flac.hydro:1265
+				// @loc flac.hydro:1264
 				t0 = mem64[r_s0 + 8]
 				mem64[stack + frame.e0] = t0
 				movi @t1, 196608
 				t0 += t1
 				mem64[stack + frame.l10] = t0
-				// @loc flac.hydro:1266
+				// @loc flac.hydro:1265
 				t0 = 0
 				mem64[stack + frame.l11] = t0
-				// @loc flac.hydro:1267
+				// @loc flac.hydro:1266
 				t0 = mem32[r_s0 + 268]
 				mem64[stack + frame.l12] = t0
-				// @loc flac.hydro:1268
+				// @loc flac.hydro:1267
 				.L190:
 				t0 = mem64[stack + frame.l11]
 				t1 = mem64[stack + frame.l12]
 				if t0 >=u t1 then
 					goto .L191
 				end
-				// @loc flac.hydro:1269
+				// @loc flac.hydro:1268
 				t0 = mem64[r_s0 + 184]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l11]
@@ -6514,7 +6514,7 @@ seek:
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s4 := t0
-				// @loc flac.hydro:1270
+				// @loc flac.hydro:1269
 				t0 = mem64[stack + frame.l11]
 				t1 = 24
 				t0 *= t1
@@ -6522,14 +6522,14 @@ seek:
 				t0 += t1
 				t0 = mem64[t0]
 				if t0 <=u r_s1 then
-					// @loc flac.hydro:1271
+					// @loc flac.hydro:1270
 					if r_s4 >u r_s3 then
 						r_s3 := r_s4
 						t0 := r_s4
 						mem64[stack + frame.l8] = t0
 					end
 				else
-					// @loc flac.hydro:1273
+					// @loc flac.hydro:1272
 					if r_s2 == 0 then
 						goto .L193
 					end
@@ -6539,19 +6539,19 @@ seek:
 					.L193:
 					r_s2 := r_s4
 					.L192:
-					// @loc flac.hydro:1274
+					// @loc flac.hydro:1273
 					goto .L191
 				end
-				// @loc flac.hydro:1276
+				// @loc flac.hydro:1275
 				t0 = mem64[stack + frame.l11]
 				t0 += 1
 				mem64[stack + frame.l11] = t0
 				goto .L190
 				.L191:
 			end
-			// @loc flac.hydro:1280
+			// @loc flac.hydro:1279
 			if r_s2 >u r_s3 then
-				// @loc flac.hydro:1281
+				// @loc flac.hydro:1280
 				.L194:
 				if r_s2 <=u r_s3 then
 					goto .L195
@@ -6562,7 +6562,7 @@ seek:
 				if t0 <=u t1 then
 					goto .L195
 				end
-				// @loc flac.hydro:1282
+				// @loc flac.hydro:1281
 				t0 := r_s2
 				t0 -= r_s3
 				t0 >>= 1
@@ -6570,7 +6570,7 @@ seek:
 				t0 := r_s3
 				t0 += t1
 				r_s4 := t0
-				// @loc flac.hydro:1283
+				// @loc flac.hydro:1282
 				a0 := r_s0
 				a1 := r_s4
 				a2 := r_s2
@@ -6579,16 +6579,16 @@ seek:
 				invoke _scan_frame_header
 				t0 := r0
 				mem64[stack + frame.l15] = t0
-				// @loc flac.hydro:1284
+				// @loc flac.hydro:1283
 				if t0 <s 0 then
-					// @loc flac.hydro:1285
+					// @loc flac.hydro:1284
 					r_s2 := r_s4
 				else
-					// @loc flac.hydro:1287
+					// @loc flac.hydro:1286
 					addr_stack @t0, frame.l9
 					t0 = mem64[t0]
 					mem64[stack + frame.l16] = t0
-					// @loc flac.hydro:1288
+					// @loc flac.hydro:1287
 					addr_stack @t0, frame.l9
 					t0 = mem32[t0 + 28]
 					if t0 == 0 then
@@ -6598,13 +6598,13 @@ seek:
 						t0 *= t1
 						mem64[stack + frame.l16] = t0
 					end
-					// @loc flac.hydro:1289
+					// @loc flac.hydro:1288
 					t0 = mem64[stack + frame.l16]
 					if t0 <=u r_s1 then
-						// @loc flac.hydro:1290
+						// @loc flac.hydro:1289
 						t0 = mem64[stack + frame.l15]
 						mem64[stack + frame.l8] = t0
-						// @loc flac.hydro:1291
+						// @loc flac.hydro:1290
 						addr_stack @t0, frame.l9
 						t0 = mem32[t0 + 32]
 						t1 := t0
@@ -6612,14 +6612,14 @@ seek:
 						t0 += t1
 						r_s3 := t0
 					else
-						// @loc flac.hydro:1293
+						// @loc flac.hydro:1292
 						r_s2 := r_s4
 					end
 				end
 				goto .L194
 				.L195:
 			end
-			// @loc flac.hydro:1299
+			// @loc flac.hydro:1298
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[stack + frame.l8]
@@ -6632,34 +6632,34 @@ seek:
 				r0 := t0
 				goto .L185
 			end
-			// @loc flac.hydro:1300
+			// @loc flac.hydro:1299
 			t0 = mem64[stack + frame.l8]
 			mem64[r_s0 + 216] = t0
-			// @loc flac.hydro:1301
+			// @loc flac.hydro:1300
 			t0 = 0
 			mem32[r_s0 + 224] = t0
-			// @loc flac.hydro:1302
+			// @loc flac.hydro:1301
 			t0 = 0
 			mem32[r_s0 + 228] = t0
-			// @loc flac.hydro:1303
+			// @loc flac.hydro:1302
 			t0 = 0
 			mem32[r_s0 + 272] = t0
-			// @loc flac.hydro:1304
+			// @loc flac.hydro:1303
 			t0 = 0
 			mem32[r_s0 + 276] = t0
-			// @loc flac.hydro:1305
+			// @loc flac.hydro:1304
 			t0 = 0
 			mem32[r_s0 + 280] = t0
-			// @loc flac.hydro:1307
+			// @loc flac.hydro:1306
 			t0 = mem64[stack + frame.l8]
 			movi @t1, 65536
 			t0 += t1
 			r_s3 := t0
-			// @loc flac.hydro:1308
+			// @loc flac.hydro:1307
 			if r_s2 <u r_s3 then
 				r_s3 := r_s2
 			end
-			// @loc flac.hydro:1309
+			// @loc flac.hydro:1308
 			a0 := r_s0
 			a1 = mem64[stack + frame.l8]
 			a2 := r_s3
@@ -6668,16 +6668,16 @@ seek:
 			invoke _scan_frame_header
 			t0 := r0
 			r_s2 := t0
-			// @loc flac.hydro:1310
+			// @loc flac.hydro:1309
 			if r_s2 <s 0 then
 				movi @t0, 18446744073709551609
 				r0 := t0
 				goto .L185
 			end
-			// @loc flac.hydro:1311
+			// @loc flac.hydro:1310
 			t0 := r_s2
 			mem64[stack + frame.l8] = t0
-			// @loc flac.hydro:1312
+			// @loc flac.hydro:1311
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[stack + frame.l8]
@@ -6690,61 +6690,61 @@ seek:
 				r0 := t0
 				goto .L185
 			end
-			// @loc flac.hydro:1313
+			// @loc flac.hydro:1312
 			t0 = mem64[stack + frame.l8]
 			mem64[r_s0 + 216] = t0
-			// @loc flac.hydro:1315
+			// @loc flac.hydro:1314
 			addr_stack @t0, frame.l9
 			t0 = mem64[t0]
 			r_s2 := t0
-			// @loc flac.hydro:1316
+			// @loc flac.hydro:1315
 			addr_stack @t0, frame.l9
 			t0 = mem32[t0 + 28]
 			if t0 == 0 then
 				t0 = mem32[r_s0 + 236]
 				r_s2 *= t0
 			end
-			// @loc flac.hydro:1317
+			// @loc flac.hydro:1316
 			.L196:
 			if r_s2 >u r_s1 then
 				goto .L197
 			end
-			// @loc flac.hydro:1318
+			// @loc flac.hydro:1317
 			a0 := r_s0
 			invoke _decode_next_frame
 			t0 := r0
 			t0 = sext32(t0)
 			r_s3 := t0
-			// @loc flac.hydro:1319
+			// @loc flac.hydro:1318
 			if r_s3 <=s 0 then
 				movi @t0, 18446744073709551609
 				r0 := t0
 				goto .L185
 			end
-			// @loc flac.hydro:1320
+			// @loc flac.hydro:1319
 			t0 = mem32[r_s0 + 272]
 			t1 := t0
 			t0 := r_s2
 			t0 += t1
 			r_s3 := t0
-			// @loc flac.hydro:1321
+			// @loc flac.hydro:1320
 			if r_s1 <u r_s3 then
-				// @loc flac.hydro:1322
+				// @loc flac.hydro:1321
 				t0 := r_s1
 				t0 -= r_s2
 				mem32[r_s0 + 276] = t0
-				// @loc flac.hydro:1323
+				// @loc flac.hydro:1322
 				t0 := r_s1
 				mem64[r_s0 + 200] = t0
-				// @loc flac.hydro:1324
+				// @loc flac.hydro:1323
 				r0 = 0
 				goto .L185
 			end
-			// @loc flac.hydro:1326
+			// @loc flac.hydro:1325
 			r_s2 := r_s3
 			goto .L196
 			.L197:
-			// @loc flac.hydro:1328
+			// @loc flac.hydro:1327
 			movi @t0, 18446744073709551609
 			r0 := t0
 			.L185:
@@ -6752,15 +6752,15 @@ seek:
 		ret
 	end
 
-// @hydro-local fill_decoder_ops out_ops *at.DecoderOps flac.hydro 1331 1 0 0 8 7
-// @hydro-local fill_decoder_ops p_probe u64 flac.hydro 1335 1 1 0 8 6
-// @hydro-local fill_decoder_ops p_qs u64 flac.hydro 1336 1 2 0 8 6
-// @hydro-local fill_decoder_ops p_open u64 flac.hydro 1337 1 3 0 8 6
-// @hydro-local fill_decoder_ops p_rf32 u64 flac.hydro 1338 1 4 0 8 6
-// @hydro-local fill_decoder_ops p_ri16 u64 flac.hydro 1339 0 0 0 8 2
-// @hydro-local fill_decoder_ops p_seek u64 flac.hydro 1340 0 0 8 8 2
-// @hydro-local fill_decoder_ops p_reset u64 flac.hydro 1341 0 0 16 8 2
-// @loc flac.hydro:1331
+// @hydro-local fill_decoder_ops out_ops *at.DecoderOps flac.hydro 1330 1 0 0 8 7
+// @hydro-local fill_decoder_ops p_probe u64 flac.hydro 1334 1 1 0 8 6
+// @hydro-local fill_decoder_ops p_qs u64 flac.hydro 1335 1 2 0 8 6
+// @hydro-local fill_decoder_ops p_open u64 flac.hydro 1336 1 3 0 8 6
+// @hydro-local fill_decoder_ops p_rf32 u64 flac.hydro 1337 1 4 0 8 6
+// @hydro-local fill_decoder_ops p_ri16 u64 flac.hydro 1338 0 0 0 8 2
+// @hydro-local fill_decoder_ops p_seek u64 flac.hydro 1339 0 0 8 8 2
+// @hydro-local fill_decoder_ops p_reset u64 flac.hydro 1340 0 0 16 8 2
+// @loc flac.hydro:1330
 align 4
 fill_decoder_ops:
 	do
@@ -6770,101 +6770,101 @@ fill_decoder_ops:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64), align 16
 			r_s0 := a0
-			// @loc flac.hydro:1332
+			// @loc flac.hydro:1331
 			if r_s0 == 0 then
 				goto .L198
 			end
-			// @loc flac.hydro:1333
+			// @loc flac.hydro:1332
 			t0 = 5
 			mem32[r_s0] = t0
-			// @loc flac.hydro:1334
+			// @loc flac.hydro:1333
 			t0 = 0
 			mem32[r_s0 + 4] = t0
-			// @loc flac.hydro:1335
+			// @loc flac.hydro:1334
 			r_s1 = 0
-			// @loc flac.hydro:1336
+			// @loc flac.hydro:1335
 			r_s2 = 0
-			// @loc flac.hydro:1337
+			// @loc flac.hydro:1336
 			r_s3 = 0
-			// @loc flac.hydro:1338
+			// @loc flac.hydro:1337
 			r_s4 = 0
-			// @loc flac.hydro:1339
+			// @loc flac.hydro:1338
 			t0 = 0
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1340
+			// @loc flac.hydro:1339
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1341
+			// @loc flac.hydro:1340
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:1342
+			// @loc flac.hydro:1341
 			do
 				let a @ abi.ret0
 				addr.near @a, probe
 			end
 		t0 := r0
 		r_s1 := t0
-		// @loc flac.hydro:1343
+		// @loc flac.hydro:1342
 		do
 			let a @ abi.ret0
 			addr.near @a, query_scratch
 		end
 		t0 := r0
 		r_s2 := t0
-		// @loc flac.hydro:1344
+		// @loc flac.hydro:1343
 		do
 			let a @ abi.ret0
 			addr.near @a, open
 		end
 		t0 := r0
 		r_s3 := t0
-		// @loc flac.hydro:1345
+		// @loc flac.hydro:1344
 		do
 			let a @ abi.ret0
 			addr.near @a, read_f32
 		end
 		t0 := r0
 		r_s4 := t0
-		// @loc flac.hydro:1346
+		// @loc flac.hydro:1345
 		do
 			let a @ abi.ret0
 			addr.near @a, read_i16
 		end
 		t0 := r0
 		mem64[stack + frame.l5] = t0
-		// @loc flac.hydro:1347
+		// @loc flac.hydro:1346
 		do
 			let a @ abi.ret0
 			addr.near @a, seek
 		end
 		t0 := r0
 		mem64[stack + frame.l6] = t0
-		// @loc flac.hydro:1348
+		// @loc flac.hydro:1347
 		do
 			let a @ abi.ret0
 			addr.near @a, reset
 		end
 		t0 := r0
 		mem64[stack + frame.l7] = t0
-		// @loc flac.hydro:1349
+		// @loc flac.hydro:1348
 		t0 := r_s1
 		mem64[r_s0 + 8] = t0
-		// @loc flac.hydro:1350
+		// @loc flac.hydro:1349
 		t0 := r_s2
 		mem64[r_s0 + 16] = t0
-		// @loc flac.hydro:1351
+		// @loc flac.hydro:1350
 		t0 := r_s3
 		mem64[r_s0 + 24] = t0
-		// @loc flac.hydro:1352
+		// @loc flac.hydro:1351
 		t0 := r_s4
 		mem64[r_s0 + 32] = t0
-		// @loc flac.hydro:1353
+		// @loc flac.hydro:1352
 		t0 = mem64[stack + frame.l5]
 		mem64[r_s0 + 40] = t0
-		// @loc flac.hydro:1354
+		// @loc flac.hydro:1353
 		t0 = mem64[stack + frame.l6]
 		mem64[r_s0 + 48] = t0
-		// @loc flac.hydro:1355
+		// @loc flac.hydro:1354
 		t0 = mem64[stack + frame.l7]
 		mem64[r_s0 + 56] = t0
 		.L198:
@@ -6872,11 +6872,11 @@ fill_decoder_ops:
 		ret
 	end
 
-// @hydro-local _enc_write_streaminfo enc const*FlacEncoder flac.hydro 1362 1 0 0 8 7
-// @hydro-local _enc_write_streaminfo dst *u8 flac.hydro 1362 1 1 0 8 7
-// @hydro-local _enc_write_streaminfo pk u64 flac.hydro 1375 1 2 0 8 6
-// @hydro-local _enc_write_streaminfo k usize flac.hydro 1376 1 0 0 8 6
-// @loc flac.hydro:1362
+// @hydro-local _enc_write_streaminfo enc const*FlacEncoder flac.hydro 1361 1 0 0 8 7
+// @hydro-local _enc_write_streaminfo dst *u8 flac.hydro 1361 1 1 0 8 7
+// @hydro-local _enc_write_streaminfo pk u64 flac.hydro 1374 1 2 0 8 6
+// @hydro-local _enc_write_streaminfo k usize flac.hydro 1375 1 0 0 8 6
+// @loc flac.hydro:1361
 align 4
 _enc_write_streaminfo:
 	do
@@ -6887,47 +6887,47 @@ _enc_write_streaminfo:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc flac.hydro:1363
+			// @loc flac.hydro:1362
 			a0 := r_s1
 			a1 = 34
 			invoke _zero_bytes
-			// @loc flac.hydro:1364
+			// @loc flac.hydro:1363
 			t0 = mem32[r_s0 + 108]
 			t0 >>= 8
 			mem8[r_s1] = t0
-			// @loc flac.hydro:1365
+			// @loc flac.hydro:1364
 			t0 = mem32[r_s0 + 108]
 			mem8[r_s1 + 1] = t0
-			// @loc flac.hydro:1366
+			// @loc flac.hydro:1365
 			t0 = mem32[r_s0 + 112]
 			t0 >>= 8
 			mem8[r_s1 + 2] = t0
-			// @loc flac.hydro:1367
+			// @loc flac.hydro:1366
 			t0 = mem32[r_s0 + 112]
 			mem8[r_s1 + 3] = t0
-			// @loc flac.hydro:1368
+			// @loc flac.hydro:1367
 			t0 = mem32[r_s0 + 116]
 			t0 >>= 16
 			mem8[r_s1 + 4] = t0
-			// @loc flac.hydro:1369
+			// @loc flac.hydro:1368
 			t0 = mem32[r_s0 + 116]
 			t0 >>= 8
 			mem8[r_s1 + 5] = t0
-			// @loc flac.hydro:1370
+			// @loc flac.hydro:1369
 			t0 = mem32[r_s0 + 116]
 			mem8[r_s1 + 6] = t0
-			// @loc flac.hydro:1371
+			// @loc flac.hydro:1370
 			t0 = mem32[r_s0 + 120]
 			t0 >>= 16
 			mem8[r_s1 + 7] = t0
-			// @loc flac.hydro:1372
+			// @loc flac.hydro:1371
 			t0 = mem32[r_s0 + 120]
 			t0 >>= 8
 			mem8[r_s1 + 8] = t0
-			// @loc flac.hydro:1373
+			// @loc flac.hydro:1372
 			t0 = mem32[r_s0 + 120]
 			mem8[r_s1 + 9] = t0
-			// @loc flac.hydro:1375
+			// @loc flac.hydro:1374
 			t0 = mem32[r_s0 + 88]
 			t0 <<= 44
 			mem64[stack + frame.e0] = t0
@@ -6954,19 +6954,19 @@ _enc_write_streaminfo:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s2 := t0
-			// @loc flac.hydro:1376
+			// @loc flac.hydro:1375
 			r_s0 = 17
-			// @loc flac.hydro:1377
+			// @loc flac.hydro:1376
 			.L200:
 			if r_s0 <u 10 then
 				goto .L201
 			end
-			// @loc flac.hydro:1378
+			// @loc flac.hydro:1377
 			t0 := r_s2
 			mem8[r_s1 + r_s0] = t0
-			// @loc flac.hydro:1379
+			// @loc flac.hydro:1378
 			r_s2 >>= 8
-			// @loc flac.hydro:1380
+			// @loc flac.hydro:1379
 			r_s0 -= 1
 			goto .L200
 			.L201:
@@ -6975,8 +6975,8 @@ _enc_write_streaminfo:
 		ret
 	end
 
-// @hydro-local _zigzag_u64 v i64 flac.hydro 1384 2 0 0 8 7
-// @loc flac.hydro:1384
+// @hydro-local _zigzag_u64 v i64 flac.hydro 1383 2 0 0 8 7
+// @loc flac.hydro:1383
 align 4
 _zigzag_u64:
 	do
@@ -6984,14 +6984,14 @@ _zigzag_u64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc flac.hydro:1385
+		// @loc flac.hydro:1384
 		if r_s5 >=s 0 then
 			t0 := r_s5
 			t0 <<= 1
 			r0 := t0
 			goto .L202
 		end
-		// @loc flac.hydro:1386
+		// @loc flac.hydro:1385
 		t0 := r_s5
 		t0 = -t0
 		t0 <<= 1
@@ -7001,27 +7001,27 @@ _zigzag_u64:
 		ret
 	end
 
-// @hydro-local _enc_rice_eval res_buf const*i64 flac.hydro 1389 0 0 8 8 3
-// @hydro-local _enc_rice_eval n u32 flac.hydro 1389 1 1 0 4 7
-// @hydro-local _enc_rice_eval order u32 flac.hydro 1389 0 0 16 4 3
-// @hydro-local _enc_rice_eval po u32 flac.hydro 1389 1 0 0 4 7
-// @hydro-local _enc_rice_eval nparts u32 flac.hydro 1390 0 0 24 4 2
-// @hydro-local _enc_rice_eval part_sz u32 flac.hydro 1391 0 0 32 4 2
-// @hydro-local _enc_rice_eval bits u64 flac.hydro 1392 0 0 40 8 2
-// @hydro-local _enc_rice_eval method u32 flac.hydro 1393 0 0 48 4 2
-// @hydro-local _enc_rice_eval idx usize flac.hydro 1394 1 3 0 8 6
-// @hydro-local _enc_rice_eval part u32 flac.hydro 1395 0 0 56 4 2
-// @hydro-local _enc_rice_eval cnt u32 flac.hydro 1398 0 0 64 4 2
-// @hydro-local _enc_rice_eval cnt_u usize flac.hydro 1400 1 4 0 8 6
-// @hydro-local _enc_rice_eval sum_u u64 flac.hydro 1401 0 0 72 8 2
-// @hydro-local _enc_rice_eval max_u u64 flac.hydro 1402 1 2 0 8 6
-// @hydro-local _enc_rice_eval i usize flac.hydro 1403 1 0 0 8 6
-// @hydro-local _enc_rice_eval u u64 flac.hydro 1405 1 1 0 8 6
-// @hydro-local _enc_rice_eval param u64 flac.hydro 1410 1 1 0 8 6
-// @hydro-local _enc_rice_eval l_sum u64 flac.hydro 1412 0 0 80 8 2
-// @hydro-local _enc_rice_eval l_cnt u64 flac.hydro 1413 0 0 88 8 2
-// @hydro-local _enc_rice_eval u u64 flac.hydro 1427 1 2 0 8 6
-// @loc flac.hydro:1389
+// @hydro-local _enc_rice_eval res_buf const*i64 flac.hydro 1388 0 0 8 8 3
+// @hydro-local _enc_rice_eval n u32 flac.hydro 1388 1 1 0 4 7
+// @hydro-local _enc_rice_eval order u32 flac.hydro 1388 0 0 16 4 3
+// @hydro-local _enc_rice_eval po u32 flac.hydro 1388 1 0 0 4 7
+// @hydro-local _enc_rice_eval nparts u32 flac.hydro 1389 0 0 24 4 2
+// @hydro-local _enc_rice_eval part_sz u32 flac.hydro 1390 0 0 32 4 2
+// @hydro-local _enc_rice_eval bits u64 flac.hydro 1391 0 0 40 8 2
+// @hydro-local _enc_rice_eval method u32 flac.hydro 1392 0 0 48 4 2
+// @hydro-local _enc_rice_eval idx usize flac.hydro 1393 1 3 0 8 6
+// @hydro-local _enc_rice_eval part u32 flac.hydro 1394 0 0 56 4 2
+// @hydro-local _enc_rice_eval cnt u32 flac.hydro 1397 0 0 64 4 2
+// @hydro-local _enc_rice_eval cnt_u usize flac.hydro 1399 1 4 0 8 6
+// @hydro-local _enc_rice_eval sum_u u64 flac.hydro 1400 0 0 72 8 2
+// @hydro-local _enc_rice_eval max_u u64 flac.hydro 1401 1 2 0 8 6
+// @hydro-local _enc_rice_eval i usize flac.hydro 1402 1 0 0 8 6
+// @hydro-local _enc_rice_eval u u64 flac.hydro 1404 1 1 0 8 6
+// @hydro-local _enc_rice_eval param u64 flac.hydro 1409 1 1 0 8 6
+// @hydro-local _enc_rice_eval l_sum u64 flac.hydro 1411 0 0 80 8 2
+// @hydro-local _enc_rice_eval l_cnt u64 flac.hydro 1412 0 0 88 8 2
+// @hydro-local _enc_rice_eval u u64 flac.hydro 1426 1 2 0 8 6
+// @loc flac.hydro:1388
 align 4
 _enc_rice_eval:
 	do
@@ -7035,7 +7035,7 @@ _enc_rice_eval:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s0:32 := a3:32
-			// @loc flac.hydro:1390
+			// @loc flac.hydro:1389
 			t0 = 1
 			t1 := r_s0
 			if_arch x86
@@ -7045,7 +7045,7 @@ _enc_rice_eval:
 				lslv @t0:32, @t0:32, @t1:32
 			end
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:1391
+			// @loc flac.hydro:1390
 			t0 := r_s1
 			t1 := r_s0
 			if_arch x86
@@ -7055,28 +7055,28 @@ _enc_rice_eval:
 				lsrv @t0:32, @t0:32, @t1:32
 			end
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1392
+			// @loc flac.hydro:1391
 			t0 = 6
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1393
+			// @loc flac.hydro:1392
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:1394
+			// @loc flac.hydro:1393
 			r_s3 = 0
-			// @loc flac.hydro:1395
+			// @loc flac.hydro:1394
 			t0 = 0
 			mem64[stack + frame.l9] = t0
-			// @loc flac.hydro:1397
+			// @loc flac.hydro:1396
 			.L204:
 			t0 = mem64[stack + frame.l9]
 			t1 = mem64[stack + frame.l4]
 			if t0 >=u t1 then
 				goto .L205
 			end
-			// @loc flac.hydro:1398
+			// @loc flac.hydro:1397
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.l10] = t0
-			// @loc flac.hydro:1399
+			// @loc flac.hydro:1398
 			t0 = mem64[stack + frame.l9]
 			if t0 == 0 then
 				t0 = mem64[stack + frame.l10]
@@ -7084,22 +7084,22 @@ _enc_rice_eval:
 				t0:32 -= t1:32
 				mem64[stack + frame.l10] = t0
 			end
-			// @loc flac.hydro:1400
+			// @loc flac.hydro:1399
 			t0 = mem64[stack + frame.l10]
 			r_s4 := t0
-			// @loc flac.hydro:1401
+			// @loc flac.hydro:1400
 			t0 = 0
 			mem64[stack + frame.l12] = t0
-			// @loc flac.hydro:1402
+			// @loc flac.hydro:1401
 			r_s2 = 0
-			// @loc flac.hydro:1403
+			// @loc flac.hydro:1402
 			r_s0 = 0
-			// @loc flac.hydro:1404
+			// @loc flac.hydro:1403
 			.L206:
 			if r_s0 >=u r_s4 then
 				goto .L207
 			end
-			// @loc flac.hydro:1405
+			// @loc flac.hydro:1404
 			t0 := r_s3
 			t0 += r_s0
 			t1 = mem64[stack + frame.l0]
@@ -7116,51 +7116,51 @@ _enc_rice_eval:
 			t0 -= 1
 			.L208:
 			r_s1 := t0
-			// @loc flac.hydro:1406
+			// @loc flac.hydro:1405
 			t0 = mem64[stack + frame.l12]
 			t1 := r_s1
 			t0 += t1
 			mem64[stack + frame.l12] = t0
-			// @loc flac.hydro:1407
+			// @loc flac.hydro:1406
 			if r_s1 >u r_s2 then
 				r_s2 := r_s1
 			end
-			// @loc flac.hydro:1408
+			// @loc flac.hydro:1407
 			r_s0 += 1
 			goto .L206
 			.L207:
-			// @loc flac.hydro:1410
+			// @loc flac.hydro:1409
 			r_s1 = 0
-			// @loc flac.hydro:1411
+			// @loc flac.hydro:1410
 			t0 = mem64[stack + frame.l10]
 			if t0 >u 0 then
-				// @loc flac.hydro:1412
+				// @loc flac.hydro:1411
 				a0 = mem64[stack + frame.l12]
 				invoke _ilog2_u64
 				t0 := r0
 				mem64[stack + frame.l17] = t0
-				// @loc flac.hydro:1413
+				// @loc flac.hydro:1412
 				t0 = mem64[stack + frame.l10]
 				a0 := t0
 				invoke _ilog2_u64
 				t0 := r0
 				mem64[stack + frame.l18] = t0
-				// @loc flac.hydro:1414
+				// @loc flac.hydro:1413
 				t0 = mem64[stack + frame.l17]
 				t1 = mem64[stack + frame.l18]
 				if t0 >u t1 then
-					// @loc flac.hydro:1415
+					// @loc flac.hydro:1414
 					t0 = mem64[stack + frame.l17]
 					t1 = mem64[stack + frame.l18]
 					t0 -= t1
 					r_s1 := t0
-					// @loc flac.hydro:1416
+					// @loc flac.hydro:1415
 					if r_s1 >u 0 then
 						r_s1 -= 1
 					end
 				end
 			end
-			// @loc flac.hydro:1419
+			// @loc flac.hydro:1418
 			.L209:
 			if r_s1 >=u 30 then
 				goto .L210
@@ -7176,27 +7176,27 @@ _enc_rice_eval:
 			if t0 <=u 512 then
 				goto .L210
 			end
-			// @loc flac.hydro:1420
+			// @loc flac.hydro:1419
 			r_s1 += 1
 			goto .L209
 			.L210:
-			// @loc flac.hydro:1422
+			// @loc flac.hydro:1421
 			if r_s1 >u 30 then
 				r_s1 = 30
 			end
-			// @loc flac.hydro:1423
+			// @loc flac.hydro:1422
 			if r_s1 >u 14 then
 				t0 = 1
 				mem64[stack + frame.l7] = t0
 			end
-			// @loc flac.hydro:1425
+			// @loc flac.hydro:1424
 			r_s0 = 0
-			// @loc flac.hydro:1426
+			// @loc flac.hydro:1425
 			.L211:
 			if r_s0 >=u r_s4 then
 				goto .L212
 			end
-			// @loc flac.hydro:1427
+			// @loc flac.hydro:1426
 			t0 := r_s3
 			t0 += r_s0
 			t1 = mem64[stack + frame.l0]
@@ -7213,7 +7213,7 @@ _enc_rice_eval:
 			t0 -= 1
 			.L213:
 			r_s2 := t0
-			// @loc flac.hydro:1428
+			// @loc flac.hydro:1427
 			t0 := r_s2
 			t1 := r_s1
 			if_arch x86
@@ -7228,19 +7228,19 @@ _enc_rice_eval:
 			t0 = mem64[stack + frame.l6]
 			t0 += t1
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1429
+			// @loc flac.hydro:1428
 			r_s0 += 1
 			goto .L211
 			.L212:
-			// @loc flac.hydro:1431
+			// @loc flac.hydro:1430
 			r_s3 += r_s4
-			// @loc flac.hydro:1432
+			// @loc flac.hydro:1431
 			t0 = mem64[stack + frame.l9]
 			t0:32 += 1
 			mem64[stack + frame.l9] = t0
 			goto .L204
 			.L205:
-			// @loc flac.hydro:1435
+			// @loc flac.hydro:1434
 			t0 = mem64[stack + frame.l7]
 			if t0 == 0 then
 				t0 = mem64[stack + frame.l4]
@@ -7250,7 +7250,7 @@ _enc_rice_eval:
 				t0 += t1
 				mem64[stack + frame.l6] = t0
 			else
-				// @loc flac.hydro:1436
+				// @loc flac.hydro:1435
 				t0 = mem64[stack + frame.l4]
 				t0 <<= 2
 				mem64[stack + frame.e0] = t0
@@ -7263,7 +7263,7 @@ _enc_rice_eval:
 				t0 += t1
 				mem64[stack + frame.l6] = t0
 			end
-			// @loc flac.hydro:1437
+			// @loc flac.hydro:1436
 			t0 = mem64[stack + frame.l6]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l7]
@@ -7274,26 +7274,26 @@ _enc_rice_eval:
 		ret
 	end
 
-// @hydro-local _enc_rice_write bw *_BitW flac.hydro 1440 0 0 8 8 3
-// @hydro-local _enc_rice_write plan const*_SubEncPlan flac.hydro 1440 0 0 16 8 3
-// @hydro-local _enc_rice_write pbits u32 flac.hydro 1441 0 0 24 4 2
-// @hydro-local _enc_rice_write nparts u32 flac.hydro 1446 0 0 32 4 2
-// @hydro-local _enc_rice_write part_sz u32 flac.hydro 1447 0 0 40 4 2
-// @hydro-local _enc_rice_write res_b const*i64 flac.hydro 1448 0 0 48 8 2
-// @hydro-local _enc_rice_write idx usize flac.hydro 1449 1 3 0 8 6
-// @hydro-local _enc_rice_write part u32 flac.hydro 1450 0 0 56 4 2
-// @hydro-local _enc_rice_write cnt u32 flac.hydro 1453 0 0 64 4 2
-// @hydro-local _enc_rice_write cnt_u usize flac.hydro 1455 1 4 0 8 6
-// @hydro-local _enc_rice_write sum_u u64 flac.hydro 1456 0 0 72 8 2
-// @hydro-local _enc_rice_write max_u u64 flac.hydro 1457 1 2 0 8 6
-// @hydro-local _enc_rice_write i usize flac.hydro 1458 1 0 0 8 6
-// @hydro-local _enc_rice_write u u64 flac.hydro 1460 1 1 0 8 6
-// @hydro-local _enc_rice_write param u64 flac.hydro 1465 1 1 0 8 6
-// @hydro-local _enc_rice_write l_sum u64 flac.hydro 1467 0 0 80 8 2
-// @hydro-local _enc_rice_write l_cnt u64 flac.hydro 1468 0 0 88 8 2
-// @hydro-local _enc_rice_write p32 u32 flac.hydro 1481 0 0 96 4 2
-// @hydro-local _enc_rice_write u u64 flac.hydro 1484 1 2 0 8 6
-// @loc flac.hydro:1440
+// @hydro-local _enc_rice_write bw *_BitW flac.hydro 1439 0 0 8 8 3
+// @hydro-local _enc_rice_write plan const*_SubEncPlan flac.hydro 1439 0 0 16 8 3
+// @hydro-local _enc_rice_write pbits u32 flac.hydro 1440 0 0 24 4 2
+// @hydro-local _enc_rice_write nparts u32 flac.hydro 1445 0 0 32 4 2
+// @hydro-local _enc_rice_write part_sz u32 flac.hydro 1446 0 0 40 4 2
+// @hydro-local _enc_rice_write res_b const*i64 flac.hydro 1447 0 0 48 8 2
+// @hydro-local _enc_rice_write idx usize flac.hydro 1448 1 3 0 8 6
+// @hydro-local _enc_rice_write part u32 flac.hydro 1449 0 0 56 4 2
+// @hydro-local _enc_rice_write cnt u32 flac.hydro 1452 0 0 64 4 2
+// @hydro-local _enc_rice_write cnt_u usize flac.hydro 1454 1 4 0 8 6
+// @hydro-local _enc_rice_write sum_u u64 flac.hydro 1455 0 0 72 8 2
+// @hydro-local _enc_rice_write max_u u64 flac.hydro 1456 1 2 0 8 6
+// @hydro-local _enc_rice_write i usize flac.hydro 1457 1 0 0 8 6
+// @hydro-local _enc_rice_write u u64 flac.hydro 1459 1 1 0 8 6
+// @hydro-local _enc_rice_write param u64 flac.hydro 1464 1 1 0 8 6
+// @hydro-local _enc_rice_write l_sum u64 flac.hydro 1466 0 0 80 8 2
+// @hydro-local _enc_rice_write l_cnt u64 flac.hydro 1467 0 0 88 8 2
+// @hydro-local _enc_rice_write p32 u32 flac.hydro 1480 0 0 96 4 2
+// @hydro-local _enc_rice_write u u64 flac.hydro 1483 1 2 0 8 6
+// @loc flac.hydro:1439
 align 4
 _enc_rice_write:
 	do
@@ -7304,31 +7304,31 @@ _enc_rice_write:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l8: u64, l10: u64, l15: u64, l16: u64, l17: u64), align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
-			// @loc flac.hydro:1441
+			// @loc flac.hydro:1440
 			t0 = 4
 			mem64[stack + frame.l2] = t0
-			// @loc flac.hydro:1442
+			// @loc flac.hydro:1441
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 52]
 			if t0 ~= 0 then
 				t0 = 5
 				mem64[stack + frame.l2] = t0
 			end
-			// @loc flac.hydro:1443
+			// @loc flac.hydro:1442
 			a0 = mem64[stack + frame.l0]
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 52]
 			a1 := t0
 			a2 = 2
 			invoke _bw_write_bits
-			// @loc flac.hydro:1444
+			// @loc flac.hydro:1443
 			a0 = mem64[stack + frame.l0]
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 48]
 			a1 := t0
 			a2 = 4
 			invoke _bw_write_bits
-			// @loc flac.hydro:1446
+			// @loc flac.hydro:1445
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 48]
 			t1 := t0
@@ -7340,7 +7340,7 @@ _enc_rice_write:
 				lslv @t0:32, @t0:32, @t1:32
 			end
 			mem64[stack + frame.l3] = t0
-			// @loc flac.hydro:1447
+			// @loc flac.hydro:1446
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 24]
 			mem64[stack + frame.e0] = t0
@@ -7355,26 +7355,26 @@ _enc_rice_write:
 				lsrv @t0:32, @t0:32, @t1:32
 			end
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:1448
+			// @loc flac.hydro:1447
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0 + 16]
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1449
+			// @loc flac.hydro:1448
 			r_s3 = 0
-			// @loc flac.hydro:1450
+			// @loc flac.hydro:1449
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:1452
+			// @loc flac.hydro:1451
 			.L215:
 			t0 = mem64[stack + frame.l7]
 			t1 = mem64[stack + frame.l3]
 			if t0 >=u t1 then
 				goto .L216
 			end
-			// @loc flac.hydro:1453
+			// @loc flac.hydro:1452
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.l8] = t0
-			// @loc flac.hydro:1454
+			// @loc flac.hydro:1453
 			t0 = mem64[stack + frame.l7]
 			if t0 == 0 then
 				t0 = mem64[stack + frame.l1]
@@ -7384,22 +7384,22 @@ _enc_rice_write:
 				t0:32 -= t1:32
 				mem64[stack + frame.l8] = t0
 			end
-			// @loc flac.hydro:1455
+			// @loc flac.hydro:1454
 			t0 = mem64[stack + frame.l8]
 			r_s4 := t0
-			// @loc flac.hydro:1456
+			// @loc flac.hydro:1455
 			t0 = 0
 			mem64[stack + frame.l10] = t0
-			// @loc flac.hydro:1457
+			// @loc flac.hydro:1456
 			r_s2 = 0
-			// @loc flac.hydro:1458
+			// @loc flac.hydro:1457
 			r_s0 = 0
-			// @loc flac.hydro:1459
+			// @loc flac.hydro:1458
 			.L217:
 			if r_s0 >=u r_s4 then
 				goto .L218
 			end
-			// @loc flac.hydro:1460
+			// @loc flac.hydro:1459
 			t0 := r_s3
 			t0 += r_s0
 			t1 = mem64[stack + frame.l5]
@@ -7416,51 +7416,51 @@ _enc_rice_write:
 			t0 -= 1
 			.L219:
 			r_s1 := t0
-			// @loc flac.hydro:1461
+			// @loc flac.hydro:1460
 			t0 = mem64[stack + frame.l10]
 			t1 := r_s1
 			t0 += t1
 			mem64[stack + frame.l10] = t0
-			// @loc flac.hydro:1462
+			// @loc flac.hydro:1461
 			if r_s1 >u r_s2 then
 				r_s2 := r_s1
 			end
-			// @loc flac.hydro:1463
+			// @loc flac.hydro:1462
 			r_s0 += 1
 			goto .L217
 			.L218:
-			// @loc flac.hydro:1465
+			// @loc flac.hydro:1464
 			r_s1 = 0
-			// @loc flac.hydro:1466
+			// @loc flac.hydro:1465
 			t0 = mem64[stack + frame.l8]
 			if t0 >u 0 then
-				// @loc flac.hydro:1467
+				// @loc flac.hydro:1466
 				a0 = mem64[stack + frame.l10]
 				invoke _ilog2_u64
 				t0 := r0
 				mem64[stack + frame.l15] = t0
-				// @loc flac.hydro:1468
+				// @loc flac.hydro:1467
 				t0 = mem64[stack + frame.l8]
 				a0 := t0
 				invoke _ilog2_u64
 				t0 := r0
 				mem64[stack + frame.l16] = t0
-				// @loc flac.hydro:1469
+				// @loc flac.hydro:1468
 				t0 = mem64[stack + frame.l15]
 				t1 = mem64[stack + frame.l16]
 				if t0 >u t1 then
-					// @loc flac.hydro:1470
+					// @loc flac.hydro:1469
 					t0 = mem64[stack + frame.l15]
 					t1 = mem64[stack + frame.l16]
 					t0 -= t1
 					r_s1 := t0
-					// @loc flac.hydro:1471
+					// @loc flac.hydro:1470
 					if r_s1 >u 0 then
 						r_s1 -= 1
 					end
 				end
 			end
-			// @loc flac.hydro:1474
+			// @loc flac.hydro:1473
 			.L220:
 			if r_s1 >=u 30 then
 				goto .L221
@@ -7476,11 +7476,11 @@ _enc_rice_write:
 			if t0 <=u 512 then
 				goto .L221
 			end
-			// @loc flac.hydro:1475
+			// @loc flac.hydro:1474
 			r_s1 += 1
 			goto .L220
 			.L221:
-			// @loc flac.hydro:1477
+			// @loc flac.hydro:1476
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 4 then
 				goto .L222
@@ -7491,27 +7491,27 @@ _enc_rice_write:
 			r_s1 = 14
 			goto .L223
 			.L222:
-			// @loc flac.hydro:1478
+			// @loc flac.hydro:1477
 			if r_s1 >u 30 then
 				r_s1 = 30
 			end
 			.L223:
-			// @loc flac.hydro:1480
+			// @loc flac.hydro:1479
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s1
 			a2 = mem64[stack + frame.l2]
 			invoke _bw_write_bits
-			// @loc flac.hydro:1481
+			// @loc flac.hydro:1480
 			t0:32 := r_s1:32
 			mem64[stack + frame.l17] = t0
-			// @loc flac.hydro:1482
+			// @loc flac.hydro:1481
 			r_s0 = 0
-			// @loc flac.hydro:1483
+			// @loc flac.hydro:1482
 			.L224:
 			if r_s0 >=u r_s4 then
 				goto .L225
 			end
-			// @loc flac.hydro:1484
+			// @loc flac.hydro:1483
 			t0 := r_s3
 			t0 += r_s0
 			t1 = mem64[stack + frame.l5]
@@ -7528,7 +7528,7 @@ _enc_rice_write:
 			t0 -= 1
 			.L226:
 			r_s2 := t0
-			// @loc flac.hydro:1485
+			// @loc flac.hydro:1484
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -7542,7 +7542,7 @@ _enc_rice_write:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke _bw_write_unary
-			// @loc flac.hydro:1486
+			// @loc flac.hydro:1485
 			t0 = mem64[stack + frame.l17]
 			if t0 >u 0 then
 				a0 = mem64[stack + frame.l0]
@@ -7550,13 +7550,13 @@ _enc_rice_write:
 				a2 = mem64[stack + frame.l17]
 				invoke _bw_write_bits
 			end
-			// @loc flac.hydro:1487
+			// @loc flac.hydro:1486
 			r_s0 += 1
 			goto .L224
 			.L225:
-			// @loc flac.hydro:1489
+			// @loc flac.hydro:1488
 			r_s3 += r_s4
-			// @loc flac.hydro:1490
+			// @loc flac.hydro:1489
 			t0 = mem64[stack + frame.l7]
 			t0:32 += 1
 			mem64[stack + frame.l7] = t0
@@ -7567,31 +7567,31 @@ _enc_rice_write:
 		ret
 	end
 
-// @hydro-local _enc_lpc8_fit samples const*i64 flac.hydro 1494 1 2 0 8 7
-// @hydro-local _enc_lpc8_fit n u32 flac.hydro 1494 1 0 0 4 7
-// @hydro-local _enc_lpc8_fit plan *_SubEncPlan flac.hydro 1494 1 4 0 8 7
-// @hydro-local _enc_lpc8_fit n_u usize flac.hydro 1496 1 3 0 8 6
-// @hydro-local _enc_lpc8_fit ac [9]f64 flac.hydro 1497 0 0 56 72 2
-// @hydro-local _enc_lpc8_fit lp [9]f64 flac.hydro 1498 0 0 128 72 2
-// @hydro-local _enc_lpc8_fit tmp [9]f64 flac.hydro 1499 0 0 200 72 2
-// @hydro-local _enc_lpc8_fit m usize flac.hydro 1501 1 1 0 8 6
-// @hydro-local _enc_lpc8_fit sum f64 flac.hydro 1503 0 0 8 8 2
-// @hydro-local _enc_lpc8_fit j usize flac.hydro 1504 1 0 0 8 6
-// @hydro-local _enc_lpc8_fit err f64 flac.hydro 1515 0 0 16 8 2
-// @hydro-local _enc_lpc8_fit acc f64 flac.hydro 1518 0 0 24 8 2
-// @hydro-local _enc_lpc8_fit j usize flac.hydro 1519 1 0 0 8 6
-// @hydro-local _enc_lpc8_fit k f64 flac.hydro 1525 0 0 32 8 2
-// @hydro-local _enc_lpc8_fit k_abs u64 flac.hydro 1526 1 2 0 8 6
-// @hydro-local _enc_lpc8_fit max_bits u64 flac.hydro 1543 1 2 0 8 6
-// @hydro-local _enc_lpc8_fit j usize flac.hydro 1544 1 0 0 8 6
-// @hydro-local _enc_lpc8_fit ab u64 flac.hydro 1546 1 1 0 8 6
-// @hydro-local _enc_lpc8_fit exp_v u64 flac.hydro 1552 1 2 0 8 6
-// @hydro-local _enc_lpc8_fit sh u32 flac.hydro 1553 1 1 0 4 6
-// @hydro-local _enc_lpc8_fit s u64 flac.hydro 1555 1 2 0 8 6
-// @hydro-local _enc_lpc8_fit scale f64 flac.hydro 1560 0 0 40 8 2
-// @hydro-local _enc_lpc8_fit v f64 flac.hydro 1564 0 0 48 8 2
-// @hydro-local _enc_lpc8_fit qi i64 flac.hydro 1565 1 1 0 8 6
-// @loc flac.hydro:1494
+// @hydro-local _enc_lpc8_fit samples const*i64 flac.hydro 1493 1 2 0 8 7
+// @hydro-local _enc_lpc8_fit n u32 flac.hydro 1493 1 0 0 4 7
+// @hydro-local _enc_lpc8_fit plan *_SubEncPlan flac.hydro 1493 1 4 0 8 7
+// @hydro-local _enc_lpc8_fit n_u usize flac.hydro 1495 1 3 0 8 6
+// @hydro-local _enc_lpc8_fit ac [9]f64 flac.hydro 1496 0 0 56 72 2
+// @hydro-local _enc_lpc8_fit lp [9]f64 flac.hydro 1497 0 0 128 72 2
+// @hydro-local _enc_lpc8_fit tmp [9]f64 flac.hydro 1498 0 0 200 72 2
+// @hydro-local _enc_lpc8_fit m usize flac.hydro 1500 1 1 0 8 6
+// @hydro-local _enc_lpc8_fit sum f64 flac.hydro 1502 0 0 8 8 2
+// @hydro-local _enc_lpc8_fit j usize flac.hydro 1503 1 0 0 8 6
+// @hydro-local _enc_lpc8_fit err f64 flac.hydro 1514 0 0 16 8 2
+// @hydro-local _enc_lpc8_fit acc f64 flac.hydro 1517 0 0 24 8 2
+// @hydro-local _enc_lpc8_fit j usize flac.hydro 1518 1 0 0 8 6
+// @hydro-local _enc_lpc8_fit k f64 flac.hydro 1524 0 0 32 8 2
+// @hydro-local _enc_lpc8_fit k_abs u64 flac.hydro 1525 1 2 0 8 6
+// @hydro-local _enc_lpc8_fit max_bits u64 flac.hydro 1542 1 2 0 8 6
+// @hydro-local _enc_lpc8_fit j usize flac.hydro 1543 1 0 0 8 6
+// @hydro-local _enc_lpc8_fit ab u64 flac.hydro 1545 1 1 0 8 6
+// @hydro-local _enc_lpc8_fit exp_v u64 flac.hydro 1551 1 2 0 8 6
+// @hydro-local _enc_lpc8_fit sh u32 flac.hydro 1552 1 1 0 4 6
+// @hydro-local _enc_lpc8_fit s u64 flac.hydro 1554 1 2 0 8 6
+// @hydro-local _enc_lpc8_fit scale f64 flac.hydro 1559 0 0 40 8 2
+// @hydro-local _enc_lpc8_fit v f64 flac.hydro 1563 0 0 48 8 2
+// @hydro-local _enc_lpc8_fit qi i64 flac.hydro 1564 1 1 0 8 6
+// @loc flac.hydro:1493
 align 4
 _enc_lpc8_fit:
 	do
@@ -7603,25 +7603,25 @@ _enc_lpc8_fit:
 			r_s2 := a0
 			r_s0:32 := a1:32
 			r_s4 := a2
-			// @loc flac.hydro:1495
+			// @loc flac.hydro:1494
 			if r_s0 <=u 8 then
 				r0 = 0
 				goto .L227
 			end
-			// @loc flac.hydro:1496
+			// @loc flac.hydro:1495
 			t0 := r_s0
 			r_s3 := t0
+			// @loc flac.hydro:1496
 			// @loc flac.hydro:1497
 			// @loc flac.hydro:1498
-			// @loc flac.hydro:1499
-			// @loc flac.hydro:1501
+			// @loc flac.hydro:1500
 			r_s1 = 0
-			// @loc flac.hydro:1502
+			// @loc flac.hydro:1501
 			.L228:
 			if r_s1 >u 8 then
 				goto .L229
 			end
-			// @loc flac.hydro:1503
+			// @loc flac.hydro:1502
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -7633,14 +7633,14 @@ _enc_lpc8_fit:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1504
+			// @loc flac.hydro:1503
 			r_s0 := r_s1
-			// @loc flac.hydro:1505
+			// @loc flac.hydro:1504
 			.L230:
 			if r_s0 >=u r_s3 then
 				goto .L231
 			end
-			// @loc flac.hydro:1506
+			// @loc flac.hydro:1505
 			t0 = mem64[r_s2 + r_s0 * 8]
 			if_arch aarch64
 				scvtf d0, @t0
@@ -7698,23 +7698,23 @@ _enc_lpc8_fit:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l8] = t0
-			// @loc flac.hydro:1507
+			// @loc flac.hydro:1506
 			r_s0 += 1
 			goto .L230
 			.L231:
-			// @loc flac.hydro:1509
+			// @loc flac.hydro:1508
 			t0 = mem64[stack + frame.l8]
 			addr_stack @t1, frame.l4
 			mem64[t1 + r_s1 * 8] = t0
-			// @loc flac.hydro:1510
+			// @loc flac.hydro:1509
 			t0 = 0
 			addr_stack @t1, frame.l5
 			mem64[t1 + r_s1 * 8] = t0
-			// @loc flac.hydro:1511
+			// @loc flac.hydro:1510
 			r_s1 += 1
 			goto .L228
 			.L229:
-			// @loc flac.hydro:1513
+			// @loc flac.hydro:1512
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0]
 			a0 := t0
@@ -7724,7 +7724,7 @@ _enc_lpc8_fit:
 				r0 = 0
 				goto .L227
 			end
-			// @loc flac.hydro:1515
+			// @loc flac.hydro:1514
 			t0 = 0
 			addr_stack @t1, frame.l4
 			if_arch aarch64
@@ -7738,14 +7738,14 @@ _enc_lpc8_fit:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1516
+			// @loc flac.hydro:1515
 			r_s1 = 1
-			// @loc flac.hydro:1517
+			// @loc flac.hydro:1516
 			.L232:
 			if r_s1 >u 8 then
 				goto .L233
 			end
-			// @loc flac.hydro:1518
+			// @loc flac.hydro:1517
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr d0, [@t1, @r_s1, lsl #3]
@@ -7758,14 +7758,14 @@ _enc_lpc8_fit:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1519
+			// @loc flac.hydro:1518
 			r_s0 = 1
-			// @loc flac.hydro:1520
+			// @loc flac.hydro:1519
 			.L234:
 			if r_s0 >=u r_s1 then
 				goto .L235
 			end
-			// @loc flac.hydro:1521
+			// @loc flac.hydro:1520
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr d0, [@t1, @r_s0, lsl #3]
@@ -7809,11 +7809,11 @@ _enc_lpc8_fit:
 				movq @t0, xmm0
 			end
 			mem64[stack + frame.l11] = t0
-			// @loc flac.hydro:1522
+			// @loc flac.hydro:1521
 			r_s0 += 1
 			goto .L234
 			.L235:
-			// @loc flac.hydro:1524
+			// @loc flac.hydro:1523
 			a0 = mem64[stack + frame.l10]
 			invoke _f64_to_bits
 			t0 := r0
@@ -7824,7 +7824,7 @@ _enc_lpc8_fit:
 			if t0 <=s t1 then
 				goto .L233
 			end
-			// @loc flac.hydro:1525
+			// @loc flac.hydro:1524
 			addr_stack @t1, frame.l11
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -7848,30 +7848,30 @@ _enc_lpc8_fit:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1526
+			// @loc flac.hydro:1525
 			a0 = mem64[stack + frame.l13]
 			invoke _f64_to_bits
 			t0 := r0
 			t0 <<= 1
 			t0 >>= 1
 			r_s2 := t0
-			// @loc flac.hydro:1527
+			// @loc flac.hydro:1526
 			movi @t0, 4607173411600762667
 			if r_s2 >=u t0 then
 				goto .L233
 			end
-			// @loc flac.hydro:1528
+			// @loc flac.hydro:1527
 			t0 = mem64[stack + frame.l13]
 			addr_stack @t1, frame.l6
 			mem64[t1 + r_s1 * 8] = t0
-			// @loc flac.hydro:1529
+			// @loc flac.hydro:1528
 			r_s0 = 1
-			// @loc flac.hydro:1530
+			// @loc flac.hydro:1529
 			.L236:
 			if r_s0 >=u r_s1 then
 				goto .L237
 			end
-			// @loc flac.hydro:1531
+			// @loc flac.hydro:1530
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr d0, [@t1, @r_s0, lsl #3]
@@ -7924,27 +7924,27 @@ _enc_lpc8_fit:
 			end
 			addr_stack @t1, frame.l6
 			mem64[t1 + r_s0 * 8] = t0
-			// @loc flac.hydro:1532
+			// @loc flac.hydro:1531
 			r_s0 += 1
 			goto .L236
 			.L237:
-			// @loc flac.hydro:1534
+			// @loc flac.hydro:1533
 			r_s0 = 1
-			// @loc flac.hydro:1535
+			// @loc flac.hydro:1534
 			.L238:
 			if r_s0 >u r_s1 then
 				goto .L239
 			end
-			// @loc flac.hydro:1536
+			// @loc flac.hydro:1535
 			addr_stack @t1, frame.l6
 			t0 = mem64[t1 + r_s0 * 8]
 			addr_stack @t1, frame.l5
 			mem64[t1 + r_s0 * 8] = t0
-			// @loc flac.hydro:1537
+			// @loc flac.hydro:1536
 			r_s0 += 1
 			goto .L238
 			.L239:
-			// @loc flac.hydro:1539
+			// @loc flac.hydro:1538
 			addr_stack @t1, frame.l13
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -7991,20 +7991,20 @@ _enc_lpc8_fit:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1540
+			// @loc flac.hydro:1539
 			r_s1 += 1
 			goto .L232
 			.L233:
-			// @loc flac.hydro:1543
+			// @loc flac.hydro:1542
 			r_s2 = 0
-			// @loc flac.hydro:1544
+			// @loc flac.hydro:1543
 			r_s0 = 1
-			// @loc flac.hydro:1545
+			// @loc flac.hydro:1544
 			.L240:
 			if r_s0 >u 8 then
 				goto .L241
 			end
-			// @loc flac.hydro:1546
+			// @loc flac.hydro:1545
 			addr_stack @t1, frame.l5
 			t0 = mem64[t1 + r_s0 * 8]
 			a0 := t0
@@ -8013,43 +8013,43 @@ _enc_lpc8_fit:
 			t0 <<= 1
 			t0 >>= 1
 			r_s1 := t0
-			// @loc flac.hydro:1547
+			// @loc flac.hydro:1546
 			if r_s1 >u r_s2 then
 				r_s2 := r_s1
 			end
-			// @loc flac.hydro:1548
+			// @loc flac.hydro:1547
 			r_s0 += 1
 			goto .L240
 			.L241:
-			// @loc flac.hydro:1550
+			// @loc flac.hydro:1549
 			if r_s2 == 0 then
 				r0 = 0
 				goto .L227
 			end
-			// @loc flac.hydro:1552
+			// @loc flac.hydro:1551
 			t0 := r_s2
 			t0 >>= 52
 			r_s2 := t0
-			// @loc flac.hydro:1553
+			// @loc flac.hydro:1552
 			r_s1 = 0
-			// @loc flac.hydro:1554
+			// @loc flac.hydro:1553
 			if r_s2 <u 1033 then
-				// @loc flac.hydro:1555
+				// @loc flac.hydro:1554
 				t0 = 1033
 				t0 -= r_s2
 				r_s2 := t0
-				// @loc flac.hydro:1556
+				// @loc flac.hydro:1555
 				if r_s2 >u 15 then
 					r_s2 = 15
 				end
-				// @loc flac.hydro:1557
+				// @loc flac.hydro:1556
 				t0:32 := r_s2:32
 				r_s1 := t0
 			end
-			// @loc flac.hydro:1559
+			// @loc flac.hydro:1558
 			t0 := r_s1
 			mem32[r_s4 + 56] = t0
-			// @loc flac.hydro:1560
+			// @loc flac.hydro:1559
 			t0 := r_s1
 			t0 += 1023
 			t0 <<= 52
@@ -8067,14 +8067,14 @@ _enc_lpc8_fit:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1562
+			// @loc flac.hydro:1561
 			r_s0 = 0
-			// @loc flac.hydro:1563
+			// @loc flac.hydro:1562
 			.L242:
 			if r_s0 >=u 8 then
 				goto .L243
 			end
-			// @loc flac.hydro:1564
+			// @loc flac.hydro:1563
 			t0 := r_s0
 			t0 += 1
 			addr_stack @t1, frame.l5
@@ -8100,9 +8100,9 @@ _enc_lpc8_fit:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1565
+			// @loc flac.hydro:1564
 			r_s1 = 0
-			// @loc flac.hydro:1566
+			// @loc flac.hydro:1565
 			addr_stack @t1, frame.l22
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -8184,7 +8184,7 @@ _enc_lpc8_fit:
 			end
 			r_s1 := t0
 			.L245:
-			// @loc flac.hydro:1567
+			// @loc flac.hydro:1566
 			if r_s1 >s 2047 then
 				r_s1 = 2047
 			else
@@ -8193,7 +8193,7 @@ _enc_lpc8_fit:
 					movi @r_s1, 18446744073709549568
 				end
 			end
-			// @loc flac.hydro:1568
+			// @loc flac.hydro:1567
 			t0 := r_s4
 			t0 += 64
 			mem64[stack + frame.e0] = t0
@@ -8204,43 +8204,43 @@ _enc_lpc8_fit:
 			t1 := t0
 			t0 := r_s1
 			mem64[t1] = t0
-			// @loc flac.hydro:1569
+			// @loc flac.hydro:1568
 			r_s0 += 1
 			goto .L242
 			.L243:
-			// @loc flac.hydro:1571
+			// @loc flac.hydro:1570
 			r0 = 1
 			.L227:
 		end
 		ret
 	end
 
-// @hydro-local _enc_subframe_eval plan *_SubEncPlan flac.hydro 1574 1 4 0 8 7
-// @hydro-local _enc_subframe_eval s const*i64 flac.hydro 1575 1 1 0 8 6
-// @hydro-local _enc_subframe_eval n u32 flac.hydro 1576 0 0 16 4 2
-// @hydro-local _enc_subframe_eval n_u usize flac.hydro 1577 0 0 24 8 2
-// @hydro-local _enc_subframe_eval res_tmp *i64 flac.hydro 1578 0 0 32 8 2
-// @hydro-local _enc_subframe_eval res_best *i64 flac.hydro 1579 0 0 40 8 2
-// @hydro-local _enc_subframe_eval sub_bps u64 flac.hydro 1580 0 0 48 8 2
-// @hydro-local _enc_subframe_eval c0 i64 flac.hydro 1583 1 2 0 8 6
-// @hydro-local _enc_subframe_eval i usize flac.hydro 1584 1 0 0 8 6
-// @hydro-local _enc_subframe_eval ord u32 flac.hydro 1599 1 2 0 4 6
-// @hydro-local _enc_subframe_eval ord_u usize flac.hydro 1601 0 0 56 8 2
-// @hydro-local _enc_subframe_eval v i64 flac.hydro 1604 1 3 0 8 6
-// @hydro-local _enc_subframe_eval po u32 flac.hydro 1613 1 3 0 4 6
-// @hydro-local _enc_subframe_eval nparts u32 flac.hydro 1615 0 0 64 4 2
-// @hydro-local _enc_subframe_eval rbits u64 flac.hydro 1617 0 0 72 8 2
-// @hydro-local _enc_subframe_eval rmethod u32 flac.hydro 1617 0 0 80 4 2
-// @hydro-local _enc_subframe_eval tot u64 flac.hydro 1618 0 0 88 8 2
-// @hydro-local _enc_subframe_eval qlp_sh i64 flac.hydro 1636 0 0 96 8 2
-// @hydro-local _enc_subframe_eval sum i64 flac.hydro 1639 1 3 0 8 6
-// @hydro-local _enc_subframe_eval j usize flac.hydro 1640 1 2 0 8 6
-// @hydro-local _enc_subframe_eval po u32 flac.hydro 1648 1 0 0 4 6
-// @hydro-local _enc_subframe_eval nparts u32 flac.hydro 1650 1 1 0 4 6
-// @hydro-local _enc_subframe_eval rbits u64 flac.hydro 1652 1 1 0 8 6
-// @hydro-local _enc_subframe_eval rmethod u32 flac.hydro 1652 1 2 0 4 6
-// @hydro-local _enc_subframe_eval tot u64 flac.hydro 1653 1 1 0 8 6
-// @loc flac.hydro:1574
+// @hydro-local _enc_subframe_eval plan *_SubEncPlan flac.hydro 1573 1 4 0 8 7
+// @hydro-local _enc_subframe_eval s const*i64 flac.hydro 1574 1 1 0 8 6
+// @hydro-local _enc_subframe_eval n u32 flac.hydro 1575 0 0 16 4 2
+// @hydro-local _enc_subframe_eval n_u usize flac.hydro 1576 0 0 24 8 2
+// @hydro-local _enc_subframe_eval res_tmp *i64 flac.hydro 1577 0 0 32 8 2
+// @hydro-local _enc_subframe_eval res_best *i64 flac.hydro 1578 0 0 40 8 2
+// @hydro-local _enc_subframe_eval sub_bps u64 flac.hydro 1579 0 0 48 8 2
+// @hydro-local _enc_subframe_eval c0 i64 flac.hydro 1582 1 2 0 8 6
+// @hydro-local _enc_subframe_eval i usize flac.hydro 1583 1 0 0 8 6
+// @hydro-local _enc_subframe_eval ord u32 flac.hydro 1598 1 2 0 4 6
+// @hydro-local _enc_subframe_eval ord_u usize flac.hydro 1600 0 0 56 8 2
+// @hydro-local _enc_subframe_eval v i64 flac.hydro 1603 1 3 0 8 6
+// @hydro-local _enc_subframe_eval po u32 flac.hydro 1612 1 3 0 4 6
+// @hydro-local _enc_subframe_eval nparts u32 flac.hydro 1614 0 0 64 4 2
+// @hydro-local _enc_subframe_eval rbits u64 flac.hydro 1616 0 0 72 8 2
+// @hydro-local _enc_subframe_eval rmethod u32 flac.hydro 1616 0 0 80 4 2
+// @hydro-local _enc_subframe_eval tot u64 flac.hydro 1617 0 0 88 8 2
+// @hydro-local _enc_subframe_eval qlp_sh i64 flac.hydro 1635 0 0 96 8 2
+// @hydro-local _enc_subframe_eval sum i64 flac.hydro 1638 1 3 0 8 6
+// @hydro-local _enc_subframe_eval j usize flac.hydro 1639 1 2 0 8 6
+// @hydro-local _enc_subframe_eval po u32 flac.hydro 1647 1 0 0 4 6
+// @hydro-local _enc_subframe_eval nparts u32 flac.hydro 1649 1 1 0 4 6
+// @hydro-local _enc_subframe_eval rbits u64 flac.hydro 1651 1 1 0 8 6
+// @hydro-local _enc_subframe_eval rmethod u32 flac.hydro 1651 1 2 0 4 6
+// @hydro-local _enc_subframe_eval tot u64 flac.hydro 1652 1 1 0 8 6
+// @loc flac.hydro:1573
 align 4
 _enc_subframe_eval:
 	do
@@ -8250,29 +8250,29 @@ _enc_subframe_eval:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l10: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64), align 16
 			r_s4 := a0
-			// @loc flac.hydro:1575
+			// @loc flac.hydro:1574
 			t0 = mem64[r_s4]
 			r_s1 := t0
-			// @loc flac.hydro:1576
+			// @loc flac.hydro:1575
 			t0 = mem32[r_s4 + 24]
 			mem64[stack + frame.l2] = t0
-			// @loc flac.hydro:1577
+			// @loc flac.hydro:1576
 			mem64[stack + frame.l3] = t0
-			// @loc flac.hydro:1578
+			// @loc flac.hydro:1577
 			t0 = mem64[r_s4 + 8]
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:1579
+			// @loc flac.hydro:1578
 			t0 = mem64[r_s4 + 16]
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1580
+			// @loc flac.hydro:1579
 			t0 = mem32[r_s4 + 28]
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1583
+			// @loc flac.hydro:1582
 			t0 = mem64[r_s1]
 			r_s2 := t0
-			// @loc flac.hydro:1584
+			// @loc flac.hydro:1583
 			r_s0 = 1
-			// @loc flac.hydro:1585
+			// @loc flac.hydro:1584
 			.L247:
 			t0 = mem64[stack + frame.l3]
 			if r_s0 >=u t0 then
@@ -8285,37 +8285,37 @@ _enc_subframe_eval:
 			r_s0 += 1
 			goto .L247
 			.L248:
-			// @loc flac.hydro:1586
+			// @loc flac.hydro:1585
 			t0 = mem64[stack + frame.l3]
 			if r_s0 == t0 then
-				// @loc flac.hydro:1587
+				// @loc flac.hydro:1586
 				t0 = 0
 				mem32[r_s4 + 36] = t0
-				// @loc flac.hydro:1588
+				// @loc flac.hydro:1587
 				t0 = 0
 				mem32[r_s4 + 60] = t0
-				// @loc flac.hydro:1589
+				// @loc flac.hydro:1588
 				t0 = mem64[stack + frame.l6]
 				t0 += 8
 				mem64[r_s4 + 40] = t0
-				// @loc flac.hydro:1590
+				// @loc flac.hydro:1589
 				goto .L246
 			end
-			// @loc flac.hydro:1594
+			// @loc flac.hydro:1593
 			t0 = 1
 			mem32[r_s4 + 36] = t0
-			// @loc flac.hydro:1595
+			// @loc flac.hydro:1594
 			t0 = 0
 			mem32[r_s4 + 60] = t0
-			// @loc flac.hydro:1596
+			// @loc flac.hydro:1595
 			t0 = mem64[stack + frame.l2]
 			t1 = mem64[stack + frame.l6]
 			t0 *= t1
 			t0 += 8
 			mem64[r_s4 + 40] = t0
-			// @loc flac.hydro:1599
+			// @loc flac.hydro:1598
 			r_s2 = 0
-			// @loc flac.hydro:1600
+			// @loc flac.hydro:1599
 			.L249:
 			if r_s2 >u 4 then
 				goto .L250
@@ -8324,28 +8324,28 @@ _enc_subframe_eval:
 			if r_s2 >u t0 then
 				goto .L250
 			end
-			// @loc flac.hydro:1601
+			// @loc flac.hydro:1600
 			t0 := r_s2
 			mem64[stack + frame.l10] = t0
-			// @loc flac.hydro:1602
+			// @loc flac.hydro:1601
 			r_s0 = mem64[stack + frame.l10]
-			// @loc flac.hydro:1603
+			// @loc flac.hydro:1602
 			.L251:
 			t0 = mem64[stack + frame.l3]
 			if r_s0 >=u t0 then
 				goto .L252
 			end
-			// @loc flac.hydro:1604
+			// @loc flac.hydro:1603
 			t0 = mem64[r_s1 + r_s0 * 8]
 			r_s3 := t0
-			// @loc flac.hydro:1605
+			// @loc flac.hydro:1604
 			if r_s2 == 1 then
 				t0 := r_s0
 				t0 -= 1
 				t0 = mem64[r_s1 + t0 * 8]
 				r_s3 -= t0
 			else
-				// @loc flac.hydro:1606
+				// @loc flac.hydro:1605
 				if r_s2 == 2 then
 					t0 := r_s0
 					t0 -= 1
@@ -8363,7 +8363,7 @@ _enc_subframe_eval:
 					t0 += t1
 					r_s3 := t0
 				else
-					// @loc flac.hydro:1607
+					// @loc flac.hydro:1606
 					if r_s2 == 3 then
 						t0 := r_s0
 						t0 -= 1
@@ -8391,7 +8391,7 @@ _enc_subframe_eval:
 						t0 -= t1
 						r_s3 := t0
 					else
-						// @loc flac.hydro:1608
+						// @loc flac.hydro:1607
 						if r_s2 == 4 then
 							t0 := r_s0
 							t0 -= 1
@@ -8429,7 +8429,7 @@ _enc_subframe_eval:
 					end
 				end
 			end
-			// @loc flac.hydro:1609
+			// @loc flac.hydro:1608
 			t0 := r_s0
 			t1 = mem64[stack + frame.l10]
 			t0 -= t1
@@ -8439,18 +8439,18 @@ _enc_subframe_eval:
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc flac.hydro:1610
+			// @loc flac.hydro:1609
 			r_s0 += 1
 			goto .L251
 			.L252:
-			// @loc flac.hydro:1613
+			// @loc flac.hydro:1612
 			r_s3 = 0
-			// @loc flac.hydro:1614
+			// @loc flac.hydro:1613
 			.L253:
 			if r_s3 >u 4 then
 				goto .L254
 			end
-			// @loc flac.hydro:1615
+			// @loc flac.hydro:1614
 			t0 = 1
 			t1 := r_s3
 			if_arch x86
@@ -8460,7 +8460,7 @@ _enc_subframe_eval:
 				lslv @t0:32, @t0:32, @t1:32
 			end
 			mem64[stack + frame.l13] = t0
-			// @loc flac.hydro:1616
+			// @loc flac.hydro:1615
 			t0:32 -= 1
 			t1 := t0
 			t0 = mem64[stack + frame.l2]
@@ -8479,7 +8479,7 @@ _enc_subframe_eval:
 			if t0 <u r_s2 then
 				goto .L255
 			end
-			// @loc flac.hydro:1617
+			// @loc flac.hydro:1616
 			a0 = mem64[stack + frame.l4]
 			a1 = mem64[stack + frame.l2]
 			a2 := r_s2
@@ -8488,7 +8488,7 @@ _enc_subframe_eval:
 			mem64[stack + frame.l14] = r0
 			t0:32 := r1:32
 			mem64[stack + frame.l15] = t0
-			// @loc flac.hydro:1618
+			// @loc flac.hydro:1617
 			t0 := r_s2
 			t1 = mem64[stack + frame.l6]
 			t0 *= t1
@@ -8496,26 +8496,26 @@ _enc_subframe_eval:
 			t1 = mem64[stack + frame.l14]
 			t0 += t1
 			mem64[stack + frame.l16] = t0
-			// @loc flac.hydro:1619
+			// @loc flac.hydro:1618
 			t1 = mem64[r_s4 + 40]
 			if t0 <u t1 then
-				// @loc flac.hydro:1620
+				// @loc flac.hydro:1619
 				t0 = mem64[stack + frame.l16]
 				mem64[r_s4 + 40] = t0
-				// @loc flac.hydro:1621
+				// @loc flac.hydro:1620
 				t0 := r_s2
 				t0:32 += 8
 				mem32[r_s4 + 36] = t0
-				// @loc flac.hydro:1622
+				// @loc flac.hydro:1621
 				t0 := r_s2
 				mem32[r_s4 + 60] = t0
-				// @loc flac.hydro:1623
+				// @loc flac.hydro:1622
 				t0 := r_s3
 				mem32[r_s4 + 48] = t0
-				// @loc flac.hydro:1624
+				// @loc flac.hydro:1623
 				t0 = mem64[stack + frame.l15]
 				mem32[r_s4 + 52] = t0
-				// @loc flac.hydro:1625
+				// @loc flac.hydro:1624
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l4]
@@ -8530,15 +8530,15 @@ _enc_subframe_eval:
 				invoke _copy_bytes
 			end
 			.L255:
-			// @loc flac.hydro:1628
+			// @loc flac.hydro:1627
 			r_s3:32 += 1
 			goto .L253
 			.L254:
-			// @loc flac.hydro:1630
+			// @loc flac.hydro:1629
 			r_s2:32 += 1
 			goto .L249
 			.L250:
-			// @loc flac.hydro:1634
+			// @loc flac.hydro:1633
 			t0 = mem32[r_s4 + 32]
 			if t0 <u 1 then
 				goto .L256
@@ -8547,7 +8547,7 @@ _enc_subframe_eval:
 			if t0 <=u 8 then
 				goto .L256
 			end
-			// @loc flac.hydro:1635
+			// @loc flac.hydro:1634
 			a0 := r_s1
 			a1 = mem64[stack + frame.l2]
 			a2 := r_s4
@@ -8555,27 +8555,27 @@ _enc_subframe_eval:
 			t0 := r0
 			t0 = sext32(t0)
 			if t0 ~= 0 then
-				// @loc flac.hydro:1636
+				// @loc flac.hydro:1635
 				t0 = mem32[r_s4 + 56]
 				mem64[stack + frame.l17] = t0
-				// @loc flac.hydro:1637
+				// @loc flac.hydro:1636
 				r_s0 = 8
-				// @loc flac.hydro:1638
+				// @loc flac.hydro:1637
 				.L257:
 				t0 = mem64[stack + frame.l3]
 				if r_s0 >=u t0 then
 					goto .L258
 				end
-				// @loc flac.hydro:1639
+				// @loc flac.hydro:1638
 				r_s3 = 0
-				// @loc flac.hydro:1640
+				// @loc flac.hydro:1639
 				r_s2 = 0
-				// @loc flac.hydro:1641
+				// @loc flac.hydro:1640
 				.L259:
 				if r_s2 >=u 8 then
 					goto .L260
 				end
-				// @loc flac.hydro:1642
+				// @loc flac.hydro:1641
 				t0 := r_s4
 				t0 += 64
 				mem64[stack + frame.e0] = t0
@@ -8593,11 +8593,11 @@ _enc_subframe_eval:
 				t0 = mem64[stack + frame.e0]
 				t0 *= t1
 				r_s3 += t0
-				// @loc flac.hydro:1643
+				// @loc flac.hydro:1642
 				r_s2 += 1
 				goto .L259
 				.L260:
-				// @loc flac.hydro:1645
+				// @loc flac.hydro:1644
 				t0 := r_s0
 				t0 -= 8
 				t0 <<= 3
@@ -8619,18 +8619,18 @@ _enc_subframe_eval:
 				t0 -= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc flac.hydro:1646
+				// @loc flac.hydro:1645
 				r_s0 += 1
 				goto .L257
 				.L258:
-				// @loc flac.hydro:1648
+				// @loc flac.hydro:1647
 				r_s0 = 0
-				// @loc flac.hydro:1649
+				// @loc flac.hydro:1648
 				.L261:
 				if r_s0 >u 4 then
 					goto .L262
 				end
-				// @loc flac.hydro:1650
+				// @loc flac.hydro:1649
 				t0 = 1
 				t1 := r_s0
 				if_arch x86
@@ -8640,7 +8640,7 @@ _enc_subframe_eval:
 					lslv @t0:32, @t0:32, @t1:32
 				end
 				r_s1 := t0
-				// @loc flac.hydro:1651
+				// @loc flac.hydro:1650
 				t0 := r_s1
 				t0:32 -= 1
 				t1 := t0
@@ -8660,7 +8660,7 @@ _enc_subframe_eval:
 				if t0 <u 8 then
 					goto .L263
 				end
-				// @loc flac.hydro:1652
+				// @loc flac.hydro:1651
 				a0 = mem64[stack + frame.l4]
 				a1 = mem64[stack + frame.l2]
 				a2 = 8
@@ -8669,31 +8669,31 @@ _enc_subframe_eval:
 				r_s1 := r0
 				t0:32 := r1:32
 				r_s2 := t0
-				// @loc flac.hydro:1653
+				// @loc flac.hydro:1652
 				t0 = mem64[stack + frame.l6]
 				t0 <<= 3
 				t0 += 113
 				t0 += r_s1
 				r_s1 := t0
-				// @loc flac.hydro:1654
+				// @loc flac.hydro:1653
 				t0 = mem64[r_s4 + 40]
 				if r_s1 <u t0 then
-					// @loc flac.hydro:1655
+					// @loc flac.hydro:1654
 					t0 := r_s1
 					mem64[r_s4 + 40] = t0
-					// @loc flac.hydro:1656
+					// @loc flac.hydro:1655
 					t0 = 39
 					mem32[r_s4 + 36] = t0
-					// @loc flac.hydro:1657
+					// @loc flac.hydro:1656
 					t0 = 8
 					mem32[r_s4 + 60] = t0
-					// @loc flac.hydro:1658
+					// @loc flac.hydro:1657
 					t0 := r_s0
 					mem32[r_s4 + 48] = t0
-					// @loc flac.hydro:1659
+					// @loc flac.hydro:1658
 					t0 := r_s2
 					mem32[r_s4 + 52] = t0
-					// @loc flac.hydro:1660
+					// @loc flac.hydro:1659
 					t0 = mem64[stack + frame.l5]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l4]
@@ -8707,7 +8707,7 @@ _enc_subframe_eval:
 					invoke _copy_bytes
 				end
 				.L263:
-				// @loc flac.hydro:1663
+				// @loc flac.hydro:1662
 				r_s0:32 += 1
 				goto .L261
 				.L262:
@@ -8718,16 +8718,16 @@ _enc_subframe_eval:
 		ret
 	end
 
-// @hydro-local _enc_subframe_write bw *_BitW flac.hydro 1669 1 2 0 8 7
-// @hydro-local _enc_subframe_write plan const*_SubEncPlan flac.hydro 1669 1 1 0 8 7
-// @hydro-local _enc_subframe_write s const*i64 flac.hydro 1671 1 3 0 8 6
-// @hydro-local _enc_subframe_write i usize flac.hydro 1675 1 0 0 8 6
-// @hydro-local _enc_subframe_write n_u usize flac.hydro 1676 1 4 0 8 6
-// @hydro-local _enc_subframe_write i usize flac.hydro 1682 1 0 0 8 6
-// @hydro-local _enc_subframe_write ord_u usize flac.hydro 1683 1 4 0 8 6
-// @hydro-local _enc_subframe_write i usize flac.hydro 1690 1 0 0 8 6
-// @hydro-local _enc_subframe_write ord_u usize flac.hydro 1691 1 4 0 8 6
-// @loc flac.hydro:1669
+// @hydro-local _enc_subframe_write bw *_BitW flac.hydro 1668 1 2 0 8 7
+// @hydro-local _enc_subframe_write plan const*_SubEncPlan flac.hydro 1668 1 1 0 8 7
+// @hydro-local _enc_subframe_write s const*i64 flac.hydro 1670 1 3 0 8 6
+// @hydro-local _enc_subframe_write i usize flac.hydro 1674 1 0 0 8 6
+// @hydro-local _enc_subframe_write n_u usize flac.hydro 1675 1 4 0 8 6
+// @hydro-local _enc_subframe_write i usize flac.hydro 1681 1 0 0 8 6
+// @hydro-local _enc_subframe_write ord_u usize flac.hydro 1682 1 4 0 8 6
+// @hydro-local _enc_subframe_write i usize flac.hydro 1689 1 0 0 8 6
+// @hydro-local _enc_subframe_write ord_u usize flac.hydro 1690 1 4 0 8 6
+// @loc flac.hydro:1668
 align 4
 _enc_subframe_write:
 	do
@@ -8738,7 +8738,7 @@ _enc_subframe_write:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64), align 16
 			r_s2 := a0
 			r_s1 := a1
-			// @loc flac.hydro:1670
+			// @loc flac.hydro:1669
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1 + 36]
@@ -8748,13 +8748,13 @@ _enc_subframe_write:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _bw_write_bits
-			// @loc flac.hydro:1671
+			// @loc flac.hydro:1670
 			t0 = mem64[r_s1]
 			r_s3 := t0
-			// @loc flac.hydro:1672
+			// @loc flac.hydro:1671
 			t0 = mem32[r_s1 + 36]
 			if t0 == 0 then
-				// @loc flac.hydro:1673
+				// @loc flac.hydro:1672
 				a0 := r_s2
 				t0 = mem64[r_s3]
 				a1 := t0
@@ -8762,100 +8762,100 @@ _enc_subframe_write:
 				a2 := t0
 				invoke _bw_write_bits
 			else
-				// @loc flac.hydro:1674
+				// @loc flac.hydro:1673
 				t0 = mem32[r_s1 + 36]
 				if t0 == 1 then
-					// @loc flac.hydro:1675
+					// @loc flac.hydro:1674
 					r_s0 = 0
-					// @loc flac.hydro:1676
+					// @loc flac.hydro:1675
 					t0 = mem32[r_s1 + 24]
 					r_s4 := t0
-					// @loc flac.hydro:1677
+					// @loc flac.hydro:1676
 					.L265:
 					if r_s0 >=u r_s4 then
 						goto .L266
 					end
-					// @loc flac.hydro:1678
+					// @loc flac.hydro:1677
 					a0 := r_s2
 					t0 = mem64[r_s3 + r_s0 * 8]
 					a1 := t0
 					t0 = mem32[r_s1 + 28]
 					a2 := t0
 					invoke _bw_write_bits
-					// @loc flac.hydro:1679
+					// @loc flac.hydro:1678
 					r_s0 += 1
 					goto .L265
 					.L266:
 				else
-					// @loc flac.hydro:1681
+					// @loc flac.hydro:1680
 					t0 = mem32[r_s1 + 36]
 					if t0 <=u 12 then
-						// @loc flac.hydro:1682
+						// @loc flac.hydro:1681
 						r_s0 = 0
-						// @loc flac.hydro:1683
+						// @loc flac.hydro:1682
 						t0 = mem32[r_s1 + 60]
 						r_s4 := t0
-						// @loc flac.hydro:1684
+						// @loc flac.hydro:1683
 						.L267:
 						if r_s0 >=u r_s4 then
 							goto .L268
 						end
-						// @loc flac.hydro:1685
+						// @loc flac.hydro:1684
 						a0 := r_s2
 						t0 = mem64[r_s3 + r_s0 * 8]
 						a1 := t0
 						t0 = mem32[r_s1 + 28]
 						a2 := t0
 						invoke _bw_write_bits
-						// @loc flac.hydro:1686
+						// @loc flac.hydro:1685
 						r_s0 += 1
 						goto .L267
 						.L268:
-						// @loc flac.hydro:1688
+						// @loc flac.hydro:1687
 						a0 := r_s2
 						a1 := r_s1
 						invoke _enc_rice_write
 					else
-						// @loc flac.hydro:1690
+						// @loc flac.hydro:1689
 						r_s0 = 0
-						// @loc flac.hydro:1691
+						// @loc flac.hydro:1690
 						t0 = mem32[r_s1 + 60]
 						r_s4 := t0
-						// @loc flac.hydro:1692
+						// @loc flac.hydro:1691
 						.L269:
 						if r_s0 >=u r_s4 then
 							goto .L270
 						end
-						// @loc flac.hydro:1693
+						// @loc flac.hydro:1692
 						a0 := r_s2
 						t0 = mem64[r_s3 + r_s0 * 8]
 						a1 := t0
 						t0 = mem32[r_s1 + 28]
 						a2 := t0
 						invoke _bw_write_bits
-						// @loc flac.hydro:1694
+						// @loc flac.hydro:1693
 						r_s0 += 1
 						goto .L269
 						.L270:
-						// @loc flac.hydro:1696
+						// @loc flac.hydro:1695
 						a0 := r_s2
 						a1 = 11
 						a2 = 4
 						invoke _bw_write_bits
-						// @loc flac.hydro:1697
+						// @loc flac.hydro:1696
 						a0 := r_s2
 						t0 = mem32[r_s1 + 56]
 						a1 := t0
 						a2 = 5
 						invoke _bw_write_bits
-						// @loc flac.hydro:1698
+						// @loc flac.hydro:1697
 						r_s0 = 0
-						// @loc flac.hydro:1699
+						// @loc flac.hydro:1698
 						.L271:
 						if r_s0 >=u r_s4 then
 							goto .L272
 						end
-						// @loc flac.hydro:1700
+						// @loc flac.hydro:1699
 						a0 := r_s2
 						t0 := r_s1
 						t0 += 64
@@ -8868,11 +8868,11 @@ _enc_subframe_write:
 						a1 := t0
 						a2 = 12
 						invoke _bw_write_bits
-						// @loc flac.hydro:1701
+						// @loc flac.hydro:1700
 						r_s0 += 1
 						goto .L271
 						.L272:
-						// @loc flac.hydro:1703
+						// @loc flac.hydro:1702
 						a0 := r_s2
 						a1 := r_s1
 						invoke _enc_rice_write
@@ -8884,35 +8884,35 @@ _enc_subframe_write:
 		ret
 	end
 
-// @hydro-local _enc_flush_block enc *FlacEncoder flac.hydro 1707 1 0 0 8 7
-// @hydro-local _enc_flush_block n u32 flac.hydro 1708 1 2 0 4 6
-// @hydro-local _enc_flush_block n_u usize flac.hydro 1710 0 0 16 8 2
-// @hydro-local _enc_flush_block scr *u8 flac.hydro 1711 1 4 0 8 6
-// @hydro-local _enc_flush_block out_buf *u8 flac.hydro 1712 0 0 24 8 2
-// @hydro-local _enc_flush_block nch u32 flac.hydro 1713 0 0 32 4 2
-// @hydro-local _enc_flush_block use_ms bool flac.hydro 1715 0 0 40 1 2
-// @hydro-local _enc_flush_block ch_asgn u32 flac.hydro 1716 0 0 48 4 2
-// @hydro-local _enc_flush_block plan _SubEncPlan flac.hydro 1717 0 0 96 128 2
-// @hydro-local _enc_flush_block ch0 const*i64 flac.hydro 1724 1 3 0 8 6
-// @hydro-local _enc_flush_block ch1 const*i64 flac.hydro 1725 0 0 56 8 2
-// @hydro-local _enc_flush_block mid *i64 flac.hydro 1726 0 0 64 8 2
-// @hydro-local _enc_flush_block side *i64 flac.hydro 1727 0 0 72 8 2
-// @hydro-local _enc_flush_block i usize flac.hydro 1728 1 1 0 8 6
-// @hydro-local _enc_flush_block lr_bits u64 flac.hydro 1735 1 1 0 8 6
-// @hydro-local _enc_flush_block ms_bits u64 flac.hydro 1740 1 3 0 8 6
-// @hydro-local _enc_flush_block bs_code u32 flac.hydro 1752 1 3 0 4 6
-// @hydro-local _enc_flush_block sr_addr u64 flac.hydro 1765 1 1 0 8 6
-// @hydro-local _enc_flush_block sr_tbl const*u32 flac.hydro 1767 0 0 80 8 2
-// @hydro-local _enc_flush_block sr_code u32 flac.hydro 1768 0 0 88 4 2
-// @hydro-local _enc_flush_block k usize flac.hydro 1769 1 1 0 8 6
-// @hydro-local _enc_flush_block ss_code u32 flac.hydro 1776 1 1 0 4 6
-// @hydro-local _enc_flush_block pos usize flac.hydro 1785 1 1 0 8 6
-// @hydro-local _enc_flush_block bw _BitW flac.hydro 1797 0 0 224 40 2
-// @hydro-local _enc_flush_block c usize flac.hydro 1805 1 3 0 8 6
-// @hydro-local _enc_flush_block f_crc u32 flac.hydro 1826 1 3 0 4 6
-// @hydro-local _enc_flush_block st i32 flac.hydro 1831 1 3 0 4 6
-// @hydro-local _enc_flush_block fsz u32 flac.hydro 1838 1 1 0 4 6
-// @loc flac.hydro:1707
+// @hydro-local _enc_flush_block enc *FlacEncoder flac.hydro 1706 1 0 0 8 7
+// @hydro-local _enc_flush_block n u32 flac.hydro 1707 1 2 0 4 6
+// @hydro-local _enc_flush_block n_u usize flac.hydro 1709 0 0 16 8 2
+// @hydro-local _enc_flush_block scr *u8 flac.hydro 1710 1 4 0 8 6
+// @hydro-local _enc_flush_block out_buf *u8 flac.hydro 1711 0 0 24 8 2
+// @hydro-local _enc_flush_block nch u32 flac.hydro 1712 0 0 32 4 2
+// @hydro-local _enc_flush_block use_ms bool flac.hydro 1714 0 0 40 1 2
+// @hydro-local _enc_flush_block ch_asgn u32 flac.hydro 1715 0 0 48 4 2
+// @hydro-local _enc_flush_block plan _SubEncPlan flac.hydro 1716 0 0 96 128 2
+// @hydro-local _enc_flush_block ch0 const*i64 flac.hydro 1723 1 3 0 8 6
+// @hydro-local _enc_flush_block ch1 const*i64 flac.hydro 1724 0 0 56 8 2
+// @hydro-local _enc_flush_block mid *i64 flac.hydro 1725 0 0 64 8 2
+// @hydro-local _enc_flush_block side *i64 flac.hydro 1726 0 0 72 8 2
+// @hydro-local _enc_flush_block i usize flac.hydro 1727 1 1 0 8 6
+// @hydro-local _enc_flush_block lr_bits u64 flac.hydro 1734 1 1 0 8 6
+// @hydro-local _enc_flush_block ms_bits u64 flac.hydro 1739 1 3 0 8 6
+// @hydro-local _enc_flush_block bs_code u32 flac.hydro 1751 1 3 0 4 6
+// @hydro-local _enc_flush_block sr_addr u64 flac.hydro 1764 1 1 0 8 6
+// @hydro-local _enc_flush_block sr_tbl const*u32 flac.hydro 1766 0 0 80 8 2
+// @hydro-local _enc_flush_block sr_code u32 flac.hydro 1767 0 0 88 4 2
+// @hydro-local _enc_flush_block k usize flac.hydro 1768 1 1 0 8 6
+// @hydro-local _enc_flush_block ss_code u32 flac.hydro 1775 1 1 0 4 6
+// @hydro-local _enc_flush_block pos usize flac.hydro 1784 1 1 0 8 6
+// @hydro-local _enc_flush_block bw _BitW flac.hydro 1796 0 0 224 40 2
+// @hydro-local _enc_flush_block c usize flac.hydro 1804 1 3 0 8 6
+// @hydro-local _enc_flush_block f_crc u32 flac.hydro 1825 1 3 0 4 6
+// @hydro-local _enc_flush_block st i32 flac.hydro 1830 1 3 0 4 6
+// @hydro-local _enc_flush_block fsz u32 flac.hydro 1837 1 1 0 4 6
+// @loc flac.hydro:1706
 align 4
 _enc_flush_block:
 	do
@@ -8922,37 +8922,37 @@ _enc_flush_block:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l11: u64, l12: u64, l18: u64, l19: u64, l8: u8[128], l23: u8[40]), align 16
 			r_s0 := a0
-			// @loc flac.hydro:1708
+			// @loc flac.hydro:1707
 			t0 = mem32[r_s0 + 104]
 			r_s2 := t0
-			// @loc flac.hydro:1709
+			// @loc flac.hydro:1708
 			if r_s2 == 0 then
 				r0 = 0
 				goto .L273
 			end
-			// @loc flac.hydro:1710
+			// @loc flac.hydro:1709
 			t0 := r_s2
 			mem64[stack + frame.l2] = t0
-			// @loc flac.hydro:1711
+			// @loc flac.hydro:1710
 			t0 = mem64[r_s0 + 8]
 			r_s4 := t0
-			// @loc flac.hydro:1712
+			// @loc flac.hydro:1711
 			t0 := r_s4
 			movi @t1, 393216
 			t0 += t1
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:1713
+			// @loc flac.hydro:1712
 			t0 = mem32[r_s0 + 92]
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1715
+			// @loc flac.hydro:1714
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1716
+			// @loc flac.hydro:1715
 			t0 = mem64[stack + frame.l5]
 			t0:32 -= 1
 			mem64[stack + frame.l7] = t0
+			// @loc flac.hydro:1716
 			// @loc flac.hydro:1717
-			// @loc flac.hydro:1718
 			addr_stack @t0, frame.l8
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -8961,7 +8961,7 @@ _enc_flush_block:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc flac.hydro:1719
+			// @loc flac.hydro:1718
 			addr_stack @t0, frame.l8
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -8970,48 +8970,48 @@ _enc_flush_block:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc flac.hydro:1720
+			// @loc flac.hydro:1719
 			addr_stack @t0, frame.l8
 			t0 += 24
 			t1 := t0
 			t0 := r_s2
 			mem32[t1] = t0
-			// @loc flac.hydro:1721
+			// @loc flac.hydro:1720
 			addr_stack @t0, frame.l8
 			t0 += 32
 			t1 := t0
 			t0 = mem32[r_s0 + 124]
 			mem32[t1] = t0
-			// @loc flac.hydro:1723
+			// @loc flac.hydro:1722
 			t0 = mem64[stack + frame.l5]
 			if t0 == 2 then
-				// @loc flac.hydro:1724
+				// @loc flac.hydro:1723
 				t0 := r_s4
 				r_s3 := t0
-				// @loc flac.hydro:1725
+				// @loc flac.hydro:1724
 				t0 := r_s4
 				t1 = 32768
 				t0 += t1
 				mem64[stack + frame.l10] = t0
-				// @loc flac.hydro:1726
+				// @loc flac.hydro:1725
 				t0 := r_s4
 				movi @t1, 262144
 				t0 += t1
 				mem64[stack + frame.l11] = t0
-				// @loc flac.hydro:1727
+				// @loc flac.hydro:1726
 				t0 := r_s4
 				movi @t1, 294912
 				t0 += t1
 				mem64[stack + frame.l12] = t0
-				// @loc flac.hydro:1728
+				// @loc flac.hydro:1727
 				r_s1 = 0
-				// @loc flac.hydro:1729
+				// @loc flac.hydro:1728
 				.L274:
 				t0 = mem64[stack + frame.l2]
 				if r_s1 >=u t0 then
 					goto .L275
 				end
-				// @loc flac.hydro:1730
+				// @loc flac.hydro:1729
 				t0 = mem64[r_s3 + r_s1 * 8]
 				mem64[stack + frame.e0] = t0
 				t1 = mem64[stack + frame.l10]
@@ -9022,7 +9022,7 @@ _enc_flush_block:
 				t0 >>>= 1
 				t1 = mem64[stack + frame.l11]
 				mem64[t1 + r_s1 * 8] = t0
-				// @loc flac.hydro:1731
+				// @loc flac.hydro:1730
 				t0 = mem64[r_s3 + r_s1 * 8]
 				mem64[stack + frame.e0] = t0
 				t1 = mem64[stack + frame.l10]
@@ -9032,11 +9032,11 @@ _enc_flush_block:
 				t0 -= t1
 				t1 = mem64[stack + frame.l12]
 				mem64[t1 + r_s1 * 8] = t0
-				// @loc flac.hydro:1732
+				// @loc flac.hydro:1731
 				r_s1 += 1
 				goto .L274
 				.L275:
-				// @loc flac.hydro:1734
+				// @loc flac.hydro:1733
 				addr_stack @t0, frame.l8
 				t1 := t0
 				t0 := r_s3
@@ -9049,11 +9049,11 @@ _enc_flush_block:
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke _enc_subframe_eval
-				// @loc flac.hydro:1735
+				// @loc flac.hydro:1734
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 40]
 				r_s1 := t0
-				// @loc flac.hydro:1736
+				// @loc flac.hydro:1735
 				addr_stack @t0, frame.l8
 				t1 := t0
 				t0 = mem64[stack + frame.l10]
@@ -9066,11 +9066,11 @@ _enc_flush_block:
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke _enc_subframe_eval
-				// @loc flac.hydro:1737
+				// @loc flac.hydro:1736
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 40]
 				r_s1 += t0
-				// @loc flac.hydro:1739
+				// @loc flac.hydro:1738
 				addr_stack @t0, frame.l8
 				t1 := t0
 				t0 = mem64[stack + frame.l11]
@@ -9083,11 +9083,11 @@ _enc_flush_block:
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke _enc_subframe_eval
-				// @loc flac.hydro:1740
+				// @loc flac.hydro:1739
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 40]
 				r_s3 := t0
-				// @loc flac.hydro:1741
+				// @loc flac.hydro:1740
 				addr_stack @t0, frame.l8
 				t1 := t0
 				t0 = mem64[stack + frame.l12]
@@ -9102,78 +9102,78 @@ _enc_flush_block:
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke _enc_subframe_eval
-				// @loc flac.hydro:1742
+				// @loc flac.hydro:1741
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 40]
 				r_s3 += t0
-				// @loc flac.hydro:1743
+				// @loc flac.hydro:1742
 				if r_s3 <u r_s1 then
-					// @loc flac.hydro:1744
+					// @loc flac.hydro:1743
 					t0 = 1
 					mem64[stack + frame.l6] = t0
-					// @loc flac.hydro:1745
+					// @loc flac.hydro:1744
 					t0 = 10
 					mem64[stack + frame.l7] = t0
 				end
 			end
-			// @loc flac.hydro:1749
+			// @loc flac.hydro:1748
 			t0 = 0
 			t1 = mem64[stack + frame.l4]
 			t0 += t1
 			t1 := t0
 			t0 = 255
 			mem8[t1] = t0
-			// @loc flac.hydro:1750
+			// @loc flac.hydro:1749
 			t0 = 1
 			t1 = mem64[stack + frame.l4]
 			t0 += t1
 			t1 := t0
 			t0 = 248
 			mem8[t1] = t0
-			// @loc flac.hydro:1752
+			// @loc flac.hydro:1751
 			r_s3 = 7
-			// @loc flac.hydro:1753
+			// @loc flac.hydro:1752
 			t0 = 4096
 			if r_s2 == t0 then
 				r_s3 = 12
 			else
-				// @loc flac.hydro:1754
+				// @loc flac.hydro:1753
 				if r_s2 == 2048 then
 					r_s3 = 11
 				else
-					// @loc flac.hydro:1755
+					// @loc flac.hydro:1754
 					if r_s2 == 1024 then
 						r_s3 = 10
 					else
-						// @loc flac.hydro:1756
+						// @loc flac.hydro:1755
 						if r_s2 == 512 then
 							r_s3 = 9
 						else
-							// @loc flac.hydro:1757
+							// @loc flac.hydro:1756
 							if r_s2 == 256 then
 								r_s3 = 8
 							else
-								// @loc flac.hydro:1758
+								// @loc flac.hydro:1757
 								if r_s2 == 2304 then
 									r_s3 = 4
 								else
-									// @loc flac.hydro:1759
+									// @loc flac.hydro:1758
 									if r_s2 == 1152 then
 										r_s3 = 3
 									else
-										// @loc flac.hydro:1760
+										// @loc flac.hydro:1759
 										if r_s2 == 576 then
 											r_s3 = 2
 										else
-											// @loc flac.hydro:1761
+											// @loc flac.hydro:1760
 											if r_s2 == 192 then
 												r_s3 = 1
 											else
-												// @loc flac.hydro:1762
+												// @loc flac.hydro:1761
 												if r_s2 <=u 256 then
 													r_s3 = 6
 												else
-													// @loc flac.hydro:1763
+													// @loc flac.hydro:1762
 													t0 = 4608
 													if r_s2 == t0 then
 														r_s3 = 5
@@ -9188,29 +9188,29 @@ _enc_flush_block:
 					end
 				end
 			end
-			// @loc flac.hydro:1765
+			// @loc flac.hydro:1764
 			r_s1 = 0
-			// @loc flac.hydro:1766
+			// @loc flac.hydro:1765
 			do
 				let a @ abi.ret0
 				addr @a, _flac_srate_table
 			end
 		t0 := r0
 		r_s1 := t0
-		// @loc flac.hydro:1767
+		// @loc flac.hydro:1766
 		t0 := r_s1
 		mem64[stack + frame.l18] = t0
-		// @loc flac.hydro:1768
+		// @loc flac.hydro:1767
 		t0 = 0
 		mem64[stack + frame.l19] = t0
-		// @loc flac.hydro:1769
+		// @loc flac.hydro:1768
 		r_s1 = 1
-		// @loc flac.hydro:1770
+		// @loc flac.hydro:1769
 		.L276:
 		if r_s1 >u 11 then
 			goto .L277
 		end
-		// @loc flac.hydro:1771
+		// @loc flac.hydro:1770
 		t1 = mem64[stack + frame.l18]
 		t0 = mem32[t1 + r_s1 * 4]
 		t1 = mem32[r_s0 + 88]
@@ -9219,11 +9219,11 @@ _enc_flush_block:
 			mem64[stack + frame.l19] = t0
 			goto .L277
 		end
-		// @loc flac.hydro:1772
+		// @loc flac.hydro:1771
 		r_s1 += 1
 		goto .L276
 		.L277:
-		// @loc flac.hydro:1774
+		// @loc flac.hydro:1773
 		t0 = 2
 		t1 = mem64[stack + frame.l4]
 		t0 += t1
@@ -9234,34 +9234,34 @@ _enc_flush_block:
 		t0:32 |= t1:32
 		t1 = mem64[stack + frame.e0]
 		mem8[t1] = t0
-		// @loc flac.hydro:1776
+		// @loc flac.hydro:1775
 		r_s1 = 0
-		// @loc flac.hydro:1777
+		// @loc flac.hydro:1776
 		t0 = mem32[r_s0 + 96]
 		if t0 == 8 then
 			r_s1 = 1
 		else
-			// @loc flac.hydro:1778
+			// @loc flac.hydro:1777
 			t0 = mem32[r_s0 + 96]
 			if t0 == 12 then
 				r_s1 = 2
 			else
-				// @loc flac.hydro:1779
+				// @loc flac.hydro:1778
 				t0 = mem32[r_s0 + 96]
 				if t0 == 16 then
 					r_s1 = 4
 				else
-					// @loc flac.hydro:1780
+					// @loc flac.hydro:1779
 					t0 = mem32[r_s0 + 96]
 					if t0 == 20 then
 						r_s1 = 5
 					else
-						// @loc flac.hydro:1781
+						// @loc flac.hydro:1780
 						t0 = mem32[r_s0 + 96]
 						if t0 == 24 then
 							r_s1 = 6
 						else
-							// @loc flac.hydro:1782
+							// @loc flac.hydro:1781
 							t0 = mem32[r_s0 + 96]
 							if t0 == 32 then
 								r_s1 = 7
@@ -9271,7 +9271,7 @@ _enc_flush_block:
 				end
 			end
 		end
-		// @loc flac.hydro:1783
+		// @loc flac.hydro:1782
 		t0 = 3
 		t1 = mem64[stack + frame.l4]
 		t0 += t1
@@ -9286,7 +9286,7 @@ _enc_flush_block:
 		t0:32 |= t1:32
 		t1 = mem64[stack + frame.e0]
 		mem8[t1] = t0
-		// @loc flac.hydro:1785
+		// @loc flac.hydro:1784
 		t0 = 4
 		t1 = mem64[stack + frame.l4]
 		t0 += t1
@@ -9297,25 +9297,25 @@ _enc_flush_block:
 		t0 := r0
 		t0 += 4
 		r_s1 := t0
-		// @loc flac.hydro:1786
+		// @loc flac.hydro:1785
 		if r_s3 == 6 then
-			// @loc flac.hydro:1787
+			// @loc flac.hydro:1786
 			t0 := r_s2
 			t0:32 -= 1
 			t1 = mem64[stack + frame.l4]
 			mem8[t1 + r_s1] = t0
-			// @loc flac.hydro:1788
+			// @loc flac.hydro:1787
 			r_s1 += 1
 		else
-			// @loc flac.hydro:1789
+			// @loc flac.hydro:1788
 			if r_s3 == 7 then
-				// @loc flac.hydro:1790
+				// @loc flac.hydro:1789
 				t0 := r_s2
 				t0:32 -= 1
 				t0 >>= 8
 				t1 = mem64[stack + frame.l4]
 				mem8[t1 + r_s1] = t0
-				// @loc flac.hydro:1791
+				// @loc flac.hydro:1790
 				t0 := r_s1
 				t0 += 1
 				t1 = mem64[stack + frame.l4]
@@ -9325,69 +9325,69 @@ _enc_flush_block:
 				t0:32 -= 1
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc flac.hydro:1792
+				// @loc flac.hydro:1791
 				r_s1 += 2
 			end
 		end
-		// @loc flac.hydro:1794
+		// @loc flac.hydro:1793
 		a0 = mem64[stack + frame.l4]
 		a1 := r_s1
 		invoke crc8
 		t0:32 := r0:32
 		t1 = mem64[stack + frame.l4]
 		mem8[t1 + r_s1] = t0
-		// @loc flac.hydro:1795
+		// @loc flac.hydro:1794
 		r_s1 += 1
+		// @loc flac.hydro:1796
 		// @loc flac.hydro:1797
-		// @loc flac.hydro:1798
 		addr_stack @t0, frame.l23
 		t1 := t0
 		t0 = mem64[stack + frame.l4]
 		mem64[t1] = t0
-		// @loc flac.hydro:1799
+		// @loc flac.hydro:1798
 		addr_stack @t0, frame.l23
 		t0 += 8
 		t1 := t0
 		movi @t0, 131072
 		mem64[t1] = t0
-		// @loc flac.hydro:1800
+		// @loc flac.hydro:1799
 		addr_stack @t0, frame.l23
 		t0 += 16
 		t1 := t0
 		t0 := r_s1
 		mem64[t1] = t0
-		// @loc flac.hydro:1801
+		// @loc flac.hydro:1800
 		addr_stack @t0, frame.l23
 		t0 += 24
 		t1 := t0
 		t0 = 0
 		mem64[t1] = t0
-		// @loc flac.hydro:1802
+		// @loc flac.hydro:1801
 		addr_stack @t0, frame.l23
 		t0 += 32
 		t1 := t0
 		t0 = 0
 		mem32[t1] = t0
-		// @loc flac.hydro:1803
+		// @loc flac.hydro:1802
 		addr_stack @t0, frame.l23
 		t0 += 36
 		t1 := t0
 		t0 = 0
 		mem32[t1] = t0
-		// @loc flac.hydro:1805
+		// @loc flac.hydro:1804
 		r_s3 = 0
-		// @loc flac.hydro:1806
+		// @loc flac.hydro:1805
 		.L278:
 		t0 = mem64[stack + frame.l5]
 		if r_s3 >=u t0 then
 			goto .L279
 		end
-		// @loc flac.hydro:1807
+		// @loc flac.hydro:1806
 		t0 = mem64[stack + frame.l6]
 		if t0 ~= 0 then
-			// @loc flac.hydro:1808
+			// @loc flac.hydro:1807
 			if r_s3 == 0 then
-				// @loc flac.hydro:1809
+				// @loc flac.hydro:1808
 				addr_stack @t0, frame.l8
 				mem64[stack + frame.e0] = t0
 				t0 := r_s4
@@ -9395,14 +9395,14 @@ _enc_flush_block:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc flac.hydro:1810
+				// @loc flac.hydro:1809
 				addr_stack @t0, frame.l8
 				t0 += 28
 				t1 := t0
 				t0 = mem32[r_s0 + 96]
 				mem32[t1] = t0
 			else
-				// @loc flac.hydro:1812
+				// @loc flac.hydro:1811
 				addr_stack @t0, frame.l8
 				mem64[stack + frame.e0] = t0
 				t0 := r_s4
@@ -9410,7 +9410,7 @@ _enc_flush_block:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc flac.hydro:1813
+				// @loc flac.hydro:1812
 				addr_stack @t0, frame.l8
 				t0 += 28
 				mem64[stack + frame.e0] = t0
@@ -9420,7 +9420,7 @@ _enc_flush_block:
 				mem32[t1] = t0
 			end
 		else
-			// @loc flac.hydro:1816
+			// @loc flac.hydro:1815
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -9431,28 +9431,28 @@ _enc_flush_block:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc flac.hydro:1817
+			// @loc flac.hydro:1816
 			addr_stack @t0, frame.l8
 			t0 += 28
 			t1 := t0
 			t0 = mem32[r_s0 + 96]
 			mem32[t1] = t0
 		end
-		// @loc flac.hydro:1819
+		// @loc flac.hydro:1818
 		addr_stack @t0, frame.l8
 		a0 := t0
 		invoke _enc_subframe_eval
-		// @loc flac.hydro:1820
+		// @loc flac.hydro:1819
 		addr_stack @t0, frame.l23
 		a0 := t0
 		addr_stack @t0, frame.l8
 		a1 := t0
 		invoke _enc_subframe_write
-		// @loc flac.hydro:1821
+		// @loc flac.hydro:1820
 		r_s3 += 1
 		goto .L278
 		.L279:
-		// @loc flac.hydro:1824
+		// @loc flac.hydro:1823
 		addr_stack @t0, frame.l23
 		mem64[stack + frame.e0] = t0
 		t0 = mem64[stack + frame.e0]
@@ -9472,7 +9472,7 @@ _enc_flush_block:
 		t0 = mem64[t0 + 16]
 		.L280:
 		r_s1 := t0
-		// @loc flac.hydro:1825
+		// @loc flac.hydro:1824
 		addr_stack @t0, frame.l23
 		t0 = mem32[t0 + 36]
 		if t0 ~= 0 then
@@ -9489,18 +9489,18 @@ _enc_flush_block:
 		r0 := t0
 		goto .L273
 		.L281:
-		// @loc flac.hydro:1826
+		// @loc flac.hydro:1825
 		a0 = mem64[stack + frame.l4]
 		a1 := r_s1
 		invoke crc16
 		t0:32 := r0:32
 		r_s3 := t0
-		// @loc flac.hydro:1827
+		// @loc flac.hydro:1826
 		t0 := r_s3
 		t0 >>= 8
 		t1 = mem64[stack + frame.l4]
 		mem8[t1 + r_s1] = t0
-		// @loc flac.hydro:1828
+		// @loc flac.hydro:1827
 		t0 := r_s1
 		t0 += 1
 		t1 = mem64[stack + frame.l4]
@@ -9508,9 +9508,9 @@ _enc_flush_block:
 		t1 := t0
 		t0 := r_s3
 		mem8[t1] = t0
-		// @loc flac.hydro:1829
+		// @loc flac.hydro:1828
 		r_s1 += 2
-		// @loc flac.hydro:1831
+		// @loc flac.hydro:1830
 		t0 = mem64[r_s0]
 		a0 := t0
 		a1 = mem64[stack + frame.l4]
@@ -9519,12 +9519,12 @@ _enc_flush_block:
 		t0 := r0
 		t0 = sext32(t0)
 		r_s3 := t0
-		// @loc flac.hydro:1832
+		// @loc flac.hydro:1831
 		if r_s3 ~= 0 then
 			r0 := r_s3
 			goto .L273
 		end
-		// @loc flac.hydro:1834
+		// @loc flac.hydro:1833
 		t0 := r_s0
 		t0 += 72
 		mem64[stack + frame.e0] = t0
@@ -9536,11 +9536,11 @@ _enc_flush_block:
 		t0 += t1
 		t1 = mem64[stack + frame.e0]
 		mem64[t1] = t0
-		// @loc flac.hydro:1835
+		// @loc flac.hydro:1834
 		t0 = mem64[r_s0 + 80]
 		t0 += 1
 		mem64[r_s0 + 80] = t0
-		// @loc flac.hydro:1836
+		// @loc flac.hydro:1835
 		t0 = mem32[r_s0 + 108]
 		if t0 == 0 then
 			goto .L284
@@ -9553,16 +9553,16 @@ _enc_flush_block:
 		t0 := r_s2
 		mem32[r_s0 + 108] = t0
 		.L283:
-		// @loc flac.hydro:1837
+		// @loc flac.hydro:1836
 		t0 = mem32[r_s0 + 112]
 		if r_s2 >u t0 then
 			t0 := r_s2
 			mem32[r_s0 + 112] = t0
 		end
-		// @loc flac.hydro:1838
+		// @loc flac.hydro:1837
 		t0:32 := r_s1:32
 		r_s1 := t0
-		// @loc flac.hydro:1839
+		// @loc flac.hydro:1838
 		t0 = mem32[r_s0 + 116]
 		if t0 == 0 then
 			goto .L286
@@ -9575,24 +9575,24 @@ _enc_flush_block:
 		t0 := r_s1
 		mem32[r_s0 + 116] = t0
 		.L285:
-		// @loc flac.hydro:1840
+		// @loc flac.hydro:1839
 		t0 = mem32[r_s0 + 120]
 		if r_s1 >u t0 then
 			t0 := r_s1
 			mem32[r_s0 + 120] = t0
 		end
-		// @loc flac.hydro:1841
+		// @loc flac.hydro:1840
 		t0 = 0
 		mem32[r_s0 + 104] = t0
-		// @loc flac.hydro:1842
+		// @loc flac.hydro:1841
 		r0 = 0
 		.L273:
 		end
 		ret
 	end
 
-// @hydro-local enc_query_scratch cfg const*at.EncoderConfig flac.hydro 1845 2 0 0 8 7
-// @loc flac.hydro:1845
+// @hydro-local enc_query_scratch cfg const*at.EncoderConfig flac.hydro 1844 2 0 0 8 7
+// @loc flac.hydro:1844
 align 4
 enc_query_scratch:
 	do
@@ -9600,24 +9600,24 @@ enc_query_scratch:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc flac.hydro:1846
+		// @loc flac.hydro:1845
 		movi @t0, 524288
 		r0 := t0
 		.L287:
 		ret
 	end
 
-// @hydro-local enc_open enc *FlacEncoder flac.hydro 1849 1 0 0 8 7
-// @hydro-local enc_open sink *at.ByteSink flac.hydro 1849 1 3 0 8 7
-// @hydro-local enc_open cfg const*at.EncoderConfig flac.hydro 1849 1 1 0 8 7
-// @hydro-local enc_open scratch const*at.ScratchSlice flac.hydro 1849 1 2 0 8 7
-// @hydro-local enc_open scr *u8 flac.hydro 1858 1 4 0 8 6
-// @hydro-local enc_open slen usize flac.hydro 1859 1 2 0 8 6
-// @hydro-local enc_open fmt u32 flac.hydro 1868 1 2 0 4 6
-// @hydro-local enc_open hoff i64 flac.hydro 1875 1 1 0 8 6
-// @hydro-local enc_open hdr42 [48]u8 flac.hydro 1879 0 0 8 48 2
-// @hydro-local enc_open st i32 flac.hydro 1883 1 1 0 4 6
-// @loc flac.hydro:1849
+// @hydro-local enc_open enc *FlacEncoder flac.hydro 1848 1 0 0 8 7
+// @hydro-local enc_open sink *at.ByteSink flac.hydro 1848 1 3 0 8 7
+// @hydro-local enc_open cfg const*at.EncoderConfig flac.hydro 1848 1 1 0 8 7
+// @hydro-local enc_open scratch const*at.ScratchSlice flac.hydro 1848 1 2 0 8 7
+// @hydro-local enc_open scr *u8 flac.hydro 1857 1 4 0 8 6
+// @hydro-local enc_open slen usize flac.hydro 1858 1 2 0 8 6
+// @hydro-local enc_open fmt u32 flac.hydro 1867 1 2 0 4 6
+// @hydro-local enc_open hoff i64 flac.hydro 1874 1 1 0 8 6
+// @hydro-local enc_open hdr42 [48]u8 flac.hydro 1878 0 0 8 48 2
+// @hydro-local enc_open st i32 flac.hydro 1882 1 1 0 4 6
+// @loc flac.hydro:1848
 align 4
 enc_open:
 	do
@@ -9630,7 +9630,7 @@ enc_open:
 			r_s3 := a1
 			r_s1 := a2
 			r_s2 := a3
-			// @loc flac.hydro:1850
+			// @loc flac.hydro:1849
 			if r_s0 == 0 then
 				goto .L290
 			end
@@ -9648,12 +9648,12 @@ enc_open:
 				goto .L289
 			end
 			.L290:
-			// @loc flac.hydro:1851
+			// @loc flac.hydro:1850
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L288
 			.L289:
-			// @loc flac.hydro:1853
+			// @loc flac.hydro:1852
 			t0 = mem64[r_s2 + 8]
 			movi @t1, 524288
 			if t0 <u t1 then
@@ -9661,7 +9661,7 @@ enc_open:
 				r0 := t0
 				goto .L288
 			end
-			// @loc flac.hydro:1854
+			// @loc flac.hydro:1853
 			t0 := r_s1
 			t0 = mem32[t0]
 			if t0 == 0 then
@@ -9684,32 +9684,32 @@ enc_open:
 				goto .L291
 			end
 			.L292:
-			// @loc flac.hydro:1855
+			// @loc flac.hydro:1854
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L288
 			.L291:
-			// @loc flac.hydro:1858
+			// @loc flac.hydro:1857
 			t0 = mem64[r_s2]
 			r_s4 := t0
-			// @loc flac.hydro:1859
+			// @loc flac.hydro:1858
 			t0 = mem64[r_s2 + 8]
 			r_s2 := t0
-			// @loc flac.hydro:1860
+			// @loc flac.hydro:1859
 			t0 := r_s0
 			a0 := t0
 			a1 = 136
 			invoke _zero_bytes
-			// @loc flac.hydro:1861
+			// @loc flac.hydro:1860
 			t0 := r_s3
 			mem64[r_s0] = t0
-			// @loc flac.hydro:1862
+			// @loc flac.hydro:1861
 			t0 := r_s4
 			mem64[r_s0 + 8] = t0
-			// @loc flac.hydro:1863
+			// @loc flac.hydro:1862
 			t0 := r_s2
 			mem64[r_s0 + 16] = t0
-			// @loc flac.hydro:1864
+			// @loc flac.hydro:1863
 			t0 := r_s0
 			t0 += 24
 			a0 := t0
@@ -9717,24 +9717,24 @@ enc_open:
 			a1 := t0
 			a2 = 40
 			invoke _copy_bytes
-			// @loc flac.hydro:1865
+			// @loc flac.hydro:1864
 			t0 := r_s1
 			t0 = mem32[t0]
 			mem32[r_s0 + 88] = t0
-			// @loc flac.hydro:1866
+			// @loc flac.hydro:1865
 			t0 := r_s1
 			t0 = mem32[t0 + 4]
 			mem32[r_s0 + 92] = t0
-			// @loc flac.hydro:1868
+			// @loc flac.hydro:1867
 			t0 := r_s1
 			t0 = mem32[t0 + 8]
 			r_s2 := t0
-			// @loc flac.hydro:1869
+			// @loc flac.hydro:1868
 			if r_s2 == 1 then
 				t0 = 8
 				mem32[r_s0 + 96] = t0
 			else
-				// @loc flac.hydro:1870
+				// @loc flac.hydro:1869
 				if r_s2 == 2 then
 					goto .L294
 				end
@@ -9749,31 +9749,31 @@ enc_open:
 				mem32[r_s0 + 96] = t0
 				goto .L295
 				.L293:
-				// @loc flac.hydro:1871
+				// @loc flac.hydro:1870
 				t0 = 24
 				mem32[r_s0 + 96] = t0
 				.L295:
 			end
-			// @loc flac.hydro:1872
+			// @loc flac.hydro:1871
 			t0 = 4096
 			mem32[r_s0 + 100] = t0
-			// @loc flac.hydro:1873
+			// @loc flac.hydro:1872
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s0 + 124] = t0
-			// @loc flac.hydro:1875
+			// @loc flac.hydro:1874
 			a0 := r_s3
 			invoke astream.sink_tell
 			t0 := r0
 			r_s1 := t0
-			// @loc flac.hydro:1876
+			// @loc flac.hydro:1875
 			if r_s1 <s 0 then
 				r_s1 = 0
 			end
-			// @loc flac.hydro:1877
+			// @loc flac.hydro:1876
 			t0 := r_s1
 			mem64[r_s0 + 64] = t0
+			// @loc flac.hydro:1878
 			// @loc flac.hydro:1879
-			// @loc flac.hydro:1880
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -9806,7 +9806,7 @@ enc_open:
 			t1 := t0
 			t0 = 67
 			mem8[t1] = t0
-			// @loc flac.hydro:1881
+			// @loc flac.hydro:1880
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -9839,7 +9839,7 @@ enc_open:
 			t1 := t0
 			t0 = 34
 			mem8[t1] = t0
-			// @loc flac.hydro:1882
+			// @loc flac.hydro:1881
 			a0 := r_s0
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
@@ -9848,7 +9848,7 @@ enc_open:
 			t0 += t1
 			a1 := t0
 			invoke _enc_write_streaminfo
-			// @loc flac.hydro:1883
+			// @loc flac.hydro:1882
 			a0 := r_s3
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
@@ -9861,34 +9861,34 @@ enc_open:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc flac.hydro:1884
+			// @loc flac.hydro:1883
 			if r_s1 ~= 0 then
 				r0 := r_s1
 				goto .L288
 			end
-			// @loc flac.hydro:1885
+			// @loc flac.hydro:1884
 			t0 = 1
 			mem32[r_s0 + 128] = t0
-			// @loc flac.hydro:1886
+			// @loc flac.hydro:1885
 			r0 = 0
 			.L288:
 		end
 		ret
 	end
 
-// @hydro-local enc_write_i32 enc *FlacEncoder flac.hydro 1889 1 4 0 8 7
-// @hydro-local enc_write_i32 src const*i32 flac.hydro 1889 0 0 8 8 3
-// @hydro-local enc_write_i32 frames u32 flac.hydro 1889 1 0 0 4 7
-// @hydro-local enc_write_i32 nch usize flac.hydro 1893 0 0 16 8 2
-// @hydro-local enc_write_i32 scr *u8 flac.hydro 1894 0 0 24 8 2
-// @hydro-local enc_write_i32 rem usize flac.hydro 1895 0 0 32 8 2
-// @hydro-local enc_write_i32 done usize flac.hydro 1896 0 0 40 8 2
-// @hydro-local enc_write_i32 si usize flac.hydro 1897 1 1 0 8 6
-// @hydro-local enc_write_i32 bf usize flac.hydro 1900 1 2 0 8 6
-// @hydro-local enc_write_i32 c usize flac.hydro 1901 1 0 0 8 6
-// @hydro-local enc_write_i32 ch_p *i64 flac.hydro 1903 1 3 0 8 6
-// @hydro-local enc_write_i32 st i32 flac.hydro 1913 1 0 0 4 6
-// @loc flac.hydro:1889
+// @hydro-local enc_write_i32 enc *FlacEncoder flac.hydro 1888 1 4 0 8 7
+// @hydro-local enc_write_i32 src const*i32 flac.hydro 1888 0 0 8 8 3
+// @hydro-local enc_write_i32 frames u32 flac.hydro 1888 1 0 0 4 7
+// @hydro-local enc_write_i32 nch usize flac.hydro 1892 0 0 16 8 2
+// @hydro-local enc_write_i32 scr *u8 flac.hydro 1893 0 0 24 8 2
+// @hydro-local enc_write_i32 rem usize flac.hydro 1894 0 0 32 8 2
+// @hydro-local enc_write_i32 done usize flac.hydro 1895 0 0 40 8 2
+// @hydro-local enc_write_i32 si usize flac.hydro 1896 1 1 0 8 6
+// @hydro-local enc_write_i32 bf usize flac.hydro 1899 1 2 0 8 6
+// @hydro-local enc_write_i32 c usize flac.hydro 1900 1 0 0 8 6
+// @hydro-local enc_write_i32 ch_p *i64 flac.hydro 1902 1 3 0 8 6
+// @hydro-local enc_write_i32 st i32 flac.hydro 1912 1 0 0 4 6
+// @loc flac.hydro:1888
 align 4
 enc_write_i32:
 	do
@@ -9900,7 +9900,7 @@ enc_write_i32:
 			r_s4 := a0
 			mem64[stack + frame.l1] = a1
 			r_s0:32 := a2:32
-			// @loc flac.hydro:1890
+			// @loc flac.hydro:1889
 			if r_s4 == 0 then
 				goto .L298
 			end
@@ -9917,50 +9917,50 @@ enc_write_i32:
 			r0 := t0
 			goto .L296
 			.L297:
-			// @loc flac.hydro:1891
+			// @loc flac.hydro:1890
 			if r_s0 == 0 then
 				r0 = 0
 				goto .L296
 			end
-			// @loc flac.hydro:1892
+			// @loc flac.hydro:1891
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L296
 			end
-			// @loc flac.hydro:1893
+			// @loc flac.hydro:1892
 			t0 = mem32[r_s4 + 92]
 			mem64[stack + frame.l3] = t0
-			// @loc flac.hydro:1894
+			// @loc flac.hydro:1893
 			t0 = mem64[r_s4 + 8]
 			mem64[stack + frame.l4] = t0
-			// @loc flac.hydro:1895
+			// @loc flac.hydro:1894
 			t0 := r_s0
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1896
+			// @loc flac.hydro:1895
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1897
+			// @loc flac.hydro:1896
 			r_s1 = 0
-			// @loc flac.hydro:1899
+			// @loc flac.hydro:1898
 			.L299:
 			t0 = mem64[stack + frame.l5]
 			if t0 <=u 0 then
 				goto .L300
 			end
-			// @loc flac.hydro:1900
+			// @loc flac.hydro:1899
 			t0 = mem32[r_s4 + 104]
 			r_s2 := t0
-			// @loc flac.hydro:1901
+			// @loc flac.hydro:1900
 			r_s0 = 0
-			// @loc flac.hydro:1902
+			// @loc flac.hydro:1901
 			.L301:
 			t0 = mem64[stack + frame.l3]
 			if r_s0 >=u t0 then
 				goto .L302
 			end
-			// @loc flac.hydro:1903
+			// @loc flac.hydro:1902
 			t0 := r_s0
 			t0 <<= 15
 			mem64[stack + frame.e0] = t0
@@ -9968,39 +9968,39 @@ enc_write_i32:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc flac.hydro:1904
+			// @loc flac.hydro:1903
 			t1 = mem64[stack + frame.l1]
 			t0 = smem32[t1 + r_s1 * 4]
 			mem64[r_s3 + r_s2 * 8] = t0
-			// @loc flac.hydro:1905
+			// @loc flac.hydro:1904
 			r_s1 += 1
-			// @loc flac.hydro:1906
+			// @loc flac.hydro:1905
 			r_s0 += 1
 			goto .L301
 			.L302:
-			// @loc flac.hydro:1908
+			// @loc flac.hydro:1907
 			r_s2 += 1
-			// @loc flac.hydro:1909
+			// @loc flac.hydro:1908
 			t0 := r_s2
 			mem32[r_s4 + 104] = t0
-			// @loc flac.hydro:1910
+			// @loc flac.hydro:1909
 			t0 = mem64[stack + frame.l6]
 			t0 += 1
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1911
+			// @loc flac.hydro:1910
 			t0 = mem64[stack + frame.l5]
 			t0 -= 1
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1912
+			// @loc flac.hydro:1911
 			t0 = mem32[r_s4 + 100]
 			if r_s2 >=u t0 then
-				// @loc flac.hydro:1913
+				// @loc flac.hydro:1912
 				a0 := r_s4
 				invoke _enc_flush_block
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc flac.hydro:1914
+				// @loc flac.hydro:1913
 				if r_s0 ~= 0 then
 					t0 := r_s0
 					r0 := t0
@@ -10009,7 +10009,7 @@ enc_write_i32:
 			end
 			goto .L299
 			.L300:
-			// @loc flac.hydro:1917
+			// @loc flac.hydro:1916
 			t0 = mem64[stack + frame.l6]
 			r0 := t0
 			.L296:
@@ -10017,21 +10017,21 @@ enc_write_i32:
 		ret
 	end
 
-// @hydro-local enc_write_i16 enc *FlacEncoder flac.hydro 1920 0 0 8 8 3
-// @hydro-local enc_write_i16 src const*i16 flac.hydro 1920 0 0 16 8 3
-// @hydro-local enc_write_i16 frames u32 flac.hydro 1920 1 0 0 4 7
-// @hydro-local enc_write_i16 nch usize flac.hydro 1924 0 0 24 8 2
-// @hydro-local enc_write_i16 bps u32 flac.hydro 1925 1 4 0 4 6
-// @hydro-local enc_write_i16 scr *u8 flac.hydro 1926 0 0 32 8 2
-// @hydro-local enc_write_i16 rem usize flac.hydro 1927 0 0 40 8 2
-// @hydro-local enc_write_i16 done usize flac.hydro 1928 0 0 48 8 2
-// @hydro-local enc_write_i16 si usize flac.hydro 1929 1 2 0 8 6
-// @hydro-local enc_write_i16 bf usize flac.hydro 1932 1 3 0 8 6
-// @hydro-local enc_write_i16 c usize flac.hydro 1933 1 1 0 8 6
-// @hydro-local enc_write_i16 v i64 flac.hydro 1935 1 0 0 8 6
-// @hydro-local enc_write_i16 ch_p *i64 flac.hydro 1938 0 0 56 8 2
-// @hydro-local enc_write_i16 st i32 flac.hydro 1948 1 0 0 4 6
-// @loc flac.hydro:1920
+// @hydro-local enc_write_i16 enc *FlacEncoder flac.hydro 1919 0 0 8 8 3
+// @hydro-local enc_write_i16 src const*i16 flac.hydro 1919 0 0 16 8 3
+// @hydro-local enc_write_i16 frames u32 flac.hydro 1919 1 0 0 4 7
+// @hydro-local enc_write_i16 nch usize flac.hydro 1923 0 0 24 8 2
+// @hydro-local enc_write_i16 bps u32 flac.hydro 1924 1 4 0 4 6
+// @hydro-local enc_write_i16 scr *u8 flac.hydro 1925 0 0 32 8 2
+// @hydro-local enc_write_i16 rem usize flac.hydro 1926 0 0 40 8 2
+// @hydro-local enc_write_i16 done usize flac.hydro 1927 0 0 48 8 2
+// @hydro-local enc_write_i16 si usize flac.hydro 1928 1 2 0 8 6
+// @hydro-local enc_write_i16 bf usize flac.hydro 1931 1 3 0 8 6
+// @hydro-local enc_write_i16 c usize flac.hydro 1932 1 1 0 8 6
+// @hydro-local enc_write_i16 v i64 flac.hydro 1934 1 0 0 8 6
+// @hydro-local enc_write_i16 ch_p *i64 flac.hydro 1937 0 0 56 8 2
+// @hydro-local enc_write_i16 st i32 flac.hydro 1947 1 0 0 4 6
+// @loc flac.hydro:1919
 align 4
 enc_write_i16:
 	do
@@ -10043,7 +10043,7 @@ enc_write_i16:
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			r_s0:32 := a2:32
-			// @loc flac.hydro:1921
+			// @loc flac.hydro:1920
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
 				goto .L305
@@ -10063,74 +10063,74 @@ enc_write_i16:
 			r0 := t0
 			goto .L303
 			.L304:
-			// @loc flac.hydro:1922
+			// @loc flac.hydro:1921
 			if r_s0 == 0 then
 				r0 = 0
 				goto .L303
 			end
-			// @loc flac.hydro:1923
+			// @loc flac.hydro:1922
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L303
 			end
-			// @loc flac.hydro:1924
+			// @loc flac.hydro:1923
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 92]
 			mem64[stack + frame.l3] = t0
-			// @loc flac.hydro:1925
+			// @loc flac.hydro:1924
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 96]
 			r_s4 := t0
-			// @loc flac.hydro:1926
+			// @loc flac.hydro:1925
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1927
+			// @loc flac.hydro:1926
 			t0 := r_s0
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1928
+			// @loc flac.hydro:1927
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:1929
+			// @loc flac.hydro:1928
 			r_s2 = 0
-			// @loc flac.hydro:1931
+			// @loc flac.hydro:1930
 			.L306:
 			t0 = mem64[stack + frame.l6]
 			if t0 <=u 0 then
 				goto .L307
 			end
-			// @loc flac.hydro:1932
+			// @loc flac.hydro:1931
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 104]
 			r_s3 := t0
-			// @loc flac.hydro:1933
+			// @loc flac.hydro:1932
 			r_s1 = 0
-			// @loc flac.hydro:1934
+			// @loc flac.hydro:1933
 			.L308:
 			t0 = mem64[stack + frame.l3]
 			if r_s1 >=u t0 then
 				goto .L309
 			end
-			// @loc flac.hydro:1935
+			// @loc flac.hydro:1934
 			t1 = mem64[stack + frame.l1]
 			t0 = smem16[t1 + r_s2 * 2]
 			r_s0 := t0
-			// @loc flac.hydro:1936
+			// @loc flac.hydro:1935
 			if r_s4 == 8 then
 				t0 := r_s0
 				t0 >>>= 8
 				r_s0 := t0
 			else
-				// @loc flac.hydro:1937
+				// @loc flac.hydro:1936
 				if r_s4 == 24 then
 					t0 := r_s0
 					t0 <<= 8
 					r_s0 := t0
 				end
 			end
-			// @loc flac.hydro:1938
+			// @loc flac.hydro:1937
 			t0 := r_s1
 			t0 <<= 15
 			mem64[stack + frame.e0] = t0
@@ -10138,43 +10138,43 @@ enc_write_i16:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l12] = t0
-			// @loc flac.hydro:1939
+			// @loc flac.hydro:1938
 			t0 := r_s0
 			t1 = mem64[stack + frame.l12]
 			mem64[t1 + r_s3 * 8] = t0
-			// @loc flac.hydro:1940
+			// @loc flac.hydro:1939
 			r_s2 += 1
-			// @loc flac.hydro:1941
+			// @loc flac.hydro:1940
 			r_s1 += 1
 			goto .L308
 			.L309:
-			// @loc flac.hydro:1943
+			// @loc flac.hydro:1942
 			r_s3 += 1
-			// @loc flac.hydro:1944
+			// @loc flac.hydro:1943
 			t0 = mem64[stack + frame.l0]
 			t0 += 104
 			t1 := t0
 			t0 := r_s3
 			mem32[t1] = t0
-			// @loc flac.hydro:1945
+			// @loc flac.hydro:1944
 			t0 = mem64[stack + frame.l7]
 			t0 += 1
 			mem64[stack + frame.l7] = t0
-			// @loc flac.hydro:1946
+			// @loc flac.hydro:1945
 			t0 = mem64[stack + frame.l6]
 			t0 -= 1
 			mem64[stack + frame.l6] = t0
-			// @loc flac.hydro:1947
+			// @loc flac.hydro:1946
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 100]
 			if r_s3 >=u t0 then
-				// @loc flac.hydro:1948
+				// @loc flac.hydro:1947
 				a0 = mem64[stack + frame.l0]
 				invoke _enc_flush_block
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc flac.hydro:1949
+				// @loc flac.hydro:1948
 				if r_s0 ~= 0 then
 					t0 := r_s0
 					r0 := t0
@@ -10183,7 +10183,7 @@ enc_write_i16:
 			end
 			goto .L306
 			.L307:
-			// @loc flac.hydro:1952
+			// @loc flac.hydro:1951
 			t0 = mem64[stack + frame.l7]
 			r0 := t0
 			.L303:
@@ -10191,28 +10191,28 @@ enc_write_i16:
 		ret
 	end
 
-// @hydro-local enc_write_f32 enc *FlacEncoder flac.hydro 1955 0 0 8 8 3
-// @hydro-local enc_write_f32 src const*f32 flac.hydro 1955 0 0 16 8 3
-// @hydro-local enc_write_f32 frames u32 flac.hydro 1955 1 0 0 4 7
-// @hydro-local enc_write_f32 nch usize flac.hydro 1959 0 0 24 8 2
-// @hydro-local enc_write_f32 bps u32 flac.hydro 1960 1 1 0 4 6
-// @hydro-local enc_write_f32 scr *u8 flac.hydro 1961 0 0 32 8 2
-// @hydro-local enc_write_f32 scale f64 flac.hydro 1962 0 0 40 8 2
-// @hydro-local enc_write_f32 half i64 flac.hydro 1963 1 1 0 8 6
-// @hydro-local enc_write_f32 max_s i64 flac.hydro 1964 1 4 0 8 6
-// @hydro-local enc_write_f32 min_s i64 flac.hydro 1965 0 0 48 8 2
-// @hydro-local enc_write_f32 rem usize flac.hydro 1966 0 0 56 8 2
-// @hydro-local enc_write_f32 done usize flac.hydro 1967 0 0 64 8 2
-// @hydro-local enc_write_f32 si usize flac.hydro 1968 1 2 0 8 6
-// @hydro-local enc_write_f32 bf usize flac.hydro 1971 1 3 0 8 6
-// @hydro-local enc_write_f32 c usize flac.hydro 1972 1 1 0 8 6
-// @hydro-local enc_write_f32 bits u32 flac.hydro 1974 1 0 0 4 6
-// @hydro-local enc_write_f32 fv f64 flac.hydro 1976 0 0 72 8 2
-// @hydro-local enc_write_f32 sv f64 flac.hydro 1978 0 0 80 8 2
-// @hydro-local enc_write_f32 qi i64 flac.hydro 1979 1 0 0 8 6
-// @hydro-local enc_write_f32 ch_p *i64 flac.hydro 1982 0 0 88 8 2
-// @hydro-local enc_write_f32 st i32 flac.hydro 1992 1 0 0 4 6
-// @loc flac.hydro:1955
+// @hydro-local enc_write_f32 enc *FlacEncoder flac.hydro 1954 0 0 8 8 3
+// @hydro-local enc_write_f32 src const*f32 flac.hydro 1954 0 0 16 8 3
+// @hydro-local enc_write_f32 frames u32 flac.hydro 1954 1 0 0 4 7
+// @hydro-local enc_write_f32 nch usize flac.hydro 1958 0 0 24 8 2
+// @hydro-local enc_write_f32 bps u32 flac.hydro 1959 1 1 0 4 6
+// @hydro-local enc_write_f32 scr *u8 flac.hydro 1960 0 0 32 8 2
+// @hydro-local enc_write_f32 scale f64 flac.hydro 1961 0 0 40 8 2
+// @hydro-local enc_write_f32 half i64 flac.hydro 1962 1 1 0 8 6
+// @hydro-local enc_write_f32 max_s i64 flac.hydro 1963 1 4 0 8 6
+// @hydro-local enc_write_f32 min_s i64 flac.hydro 1964 0 0 48 8 2
+// @hydro-local enc_write_f32 rem usize flac.hydro 1965 0 0 56 8 2
+// @hydro-local enc_write_f32 done usize flac.hydro 1966 0 0 64 8 2
+// @hydro-local enc_write_f32 si usize flac.hydro 1967 1 2 0 8 6
+// @hydro-local enc_write_f32 bf usize flac.hydro 1970 1 3 0 8 6
+// @hydro-local enc_write_f32 c usize flac.hydro 1971 1 1 0 8 6
+// @hydro-local enc_write_f32 bits u32 flac.hydro 1973 1 0 0 4 6
+// @hydro-local enc_write_f32 fv f64 flac.hydro 1975 0 0 72 8 2
+// @hydro-local enc_write_f32 sv f64 flac.hydro 1977 0 0 80 8 2
+// @hydro-local enc_write_f32 qi i64 flac.hydro 1978 1 0 0 8 6
+// @hydro-local enc_write_f32 ch_p *i64 flac.hydro 1981 0 0 88 8 2
+// @hydro-local enc_write_f32 st i32 flac.hydro 1991 1 0 0 4 6
+// @loc flac.hydro:1954
 align 4
 enc_write_f32:
 	do
@@ -10224,7 +10224,7 @@ enc_write_f32:
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			r_s0:32 := a2:32
-			// @loc flac.hydro:1956
+			// @loc flac.hydro:1955
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
 				goto .L312
@@ -10244,31 +10244,31 @@ enc_write_f32:
 			r0 := t0
 			goto .L310
 			.L311:
-			// @loc flac.hydro:1957
+			// @loc flac.hydro:1956
 			if r_s0 == 0 then
 				r0 = 0
 				goto .L310
 			end
-			// @loc flac.hydro:1958
+			// @loc flac.hydro:1957
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L310
 			end
-			// @loc flac.hydro:1959
+			// @loc flac.hydro:1958
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 92]
 			mem64[stack + frame.l3] = t0
-			// @loc flac.hydro:1960
+			// @loc flac.hydro:1959
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 96]
 			r_s1 := t0
-			// @loc flac.hydro:1961
+			// @loc flac.hydro:1960
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:1962
+			// @loc flac.hydro:1961
 			t0 := r_s1
 			t0:32 += 1022
 			t0 <<= 52
@@ -10286,7 +10286,7 @@ enc_write_f32:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1963
+			// @loc flac.hydro:1962
 			t0 := r_s1
 			t0:32 -= 1
 			t1 := t0
@@ -10298,48 +10298,48 @@ enc_write_f32:
 				lslv @t0, @t0, @t1
 			end
 			r_s1 := t0
-			// @loc flac.hydro:1964
+			// @loc flac.hydro:1963
 			t0 := r_s1
 			t0 -= 1
 			r_s4 := t0
-			// @loc flac.hydro:1965
+			// @loc flac.hydro:1964
 			t0 := r_s1
 			t0 = -t0
 			mem64[stack + frame.l9] = t0
-			// @loc flac.hydro:1966
+			// @loc flac.hydro:1965
 			t0 := r_s0
 			mem64[stack + frame.l10] = t0
-			// @loc flac.hydro:1967
+			// @loc flac.hydro:1966
 			t0 = 0
 			mem64[stack + frame.l11] = t0
-			// @loc flac.hydro:1968
+			// @loc flac.hydro:1967
 			r_s2 = 0
-			// @loc flac.hydro:1970
+			// @loc flac.hydro:1969
 			.L313:
 			t0 = mem64[stack + frame.l10]
 			if t0 <=u 0 then
 				goto .L314
 			end
-			// @loc flac.hydro:1971
+			// @loc flac.hydro:1970
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 104]
 			r_s3 := t0
-			// @loc flac.hydro:1972
+			// @loc flac.hydro:1971
 			r_s1 = 0
-			// @loc flac.hydro:1973
+			// @loc flac.hydro:1972
 			.L315:
 			t0 = mem64[stack + frame.l3]
 			if r_s1 >=u t0 then
 				goto .L316
 			end
-			// @loc flac.hydro:1974
+			// @loc flac.hydro:1973
 			t1 = mem64[stack + frame.l1]
 			t0 = mem32[t1 + r_s2 * 4]
 			a0 := t0
 			invoke _f32_to_bits
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc flac.hydro:1975
+			// @loc flac.hydro:1974
 			t0 := r_s0
 			movi @t1, 2147483647
 			t0:32 &= t1:32
@@ -10347,7 +10347,7 @@ enc_write_f32:
 			if t0 >=u t1 then
 				r_s0 = 0
 			end
-			// @loc flac.hydro:1976
+			// @loc flac.hydro:1975
 			a0 := r_s0
 			invoke _f32_from_bits
 			t0 := r0
@@ -10367,7 +10367,7 @@ enc_write_f32:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1977
+			// @loc flac.hydro:1976
 			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10465,7 +10465,7 @@ enc_write_f32:
 			end
 			.L319:
 			.L318:
-			// @loc flac.hydro:1978
+			// @loc flac.hydro:1977
 			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10489,9 +10489,9 @@ enc_write_f32:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc flac.hydro:1979
+			// @loc flac.hydro:1978
 			r_s0 = 0
-			// @loc flac.hydro:1980
+			// @loc flac.hydro:1979
 			addr_stack @t1, frame.l17
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -10573,7 +10573,7 @@ enc_write_f32:
 			end
 			r_s0 := t0
 			.L321:
-			// @loc flac.hydro:1981
+			// @loc flac.hydro:1980
 			if r_s0 >s r_s4 then
 				r_s0 := r_s4
 			else
@@ -10582,7 +10582,7 @@ enc_write_f32:
 					r_s0 = mem64[stack + frame.l9]
 				end
 			end
-			// @loc flac.hydro:1982
+			// @loc flac.hydro:1981
 			t0 := r_s1
 			t0 <<= 15
 			mem64[stack + frame.e0] = t0
@@ -10590,43 +10590,43 @@ enc_write_f32:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l19] = t0
-			// @loc flac.hydro:1983
+			// @loc flac.hydro:1982
 			t0 := r_s0
 			t1 = mem64[stack + frame.l19]
 			mem64[t1 + r_s3 * 8] = t0
-			// @loc flac.hydro:1984
+			// @loc flac.hydro:1983
 			r_s2 += 1
-			// @loc flac.hydro:1985
+			// @loc flac.hydro:1984
 			r_s1 += 1
 			goto .L315
 			.L316:
-			// @loc flac.hydro:1987
+			// @loc flac.hydro:1986
 			r_s3 += 1
-			// @loc flac.hydro:1988
+			// @loc flac.hydro:1987
 			t0 = mem64[stack + frame.l0]
 			t0 += 104
 			t1 := t0
 			t0 := r_s3
 			mem32[t1] = t0
-			// @loc flac.hydro:1989
+			// @loc flac.hydro:1988
 			t0 = mem64[stack + frame.l11]
 			t0 += 1
 			mem64[stack + frame.l11] = t0
-			// @loc flac.hydro:1990
+			// @loc flac.hydro:1989
 			t0 = mem64[stack + frame.l10]
 			t0 -= 1
 			mem64[stack + frame.l10] = t0
-			// @loc flac.hydro:1991
+			// @loc flac.hydro:1990
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 100]
 			if r_s3 >=u t0 then
-				// @loc flac.hydro:1992
+				// @loc flac.hydro:1991
 				a0 = mem64[stack + frame.l0]
 				invoke _enc_flush_block
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc flac.hydro:1993
+				// @loc flac.hydro:1992
 				if r_s0 ~= 0 then
 					t0 := r_s0
 					r0 := t0
@@ -10635,7 +10635,7 @@ enc_write_f32:
 			end
 			goto .L313
 			.L314:
-			// @loc flac.hydro:1996
+			// @loc flac.hydro:1995
 			t0 = mem64[stack + frame.l11]
 			r0 := t0
 			.L310:
@@ -10643,12 +10643,12 @@ enc_write_f32:
 		ret
 	end
 
-// @hydro-local enc_finish enc *FlacEncoder flac.hydro 1999 1 0 0 8 7
-// @hydro-local enc_finish st i32 flac.hydro 2003 1 1 0 4 6
-// @hydro-local enc_finish si34 [40]u8 flac.hydro 2012 0 0 16 40 2
-// @hydro-local enc_finish st i32 flac.hydro 2014 1 1 0 4 6
-// @hydro-local enc_finish _e i64 flac.hydro 2016 0 0 8 8 2
-// @loc flac.hydro:1999
+// @hydro-local enc_finish enc *FlacEncoder flac.hydro 1998 1 0 0 8 7
+// @hydro-local enc_finish st i32 flac.hydro 2002 1 1 0 4 6
+// @hydro-local enc_finish si34 [40]u8 flac.hydro 2011 0 0 16 40 2
+// @hydro-local enc_finish st i32 flac.hydro 2013 1 1 0 4 6
+// @hydro-local enc_finish _e i64 flac.hydro 2015 0 0 8 8 2
+// @loc flac.hydro:1998
 align 4
 enc_finish:
 	do
@@ -10658,7 +10658,7 @@ enc_finish:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l4: u64, l2: u8[40]), align 16
 			r_s0 := a0
-			// @loc flac.hydro:2000
+			// @loc flac.hydro:1999
 			if r_s0 == 0 then
 				goto .L324
 			end
@@ -10671,42 +10671,42 @@ enc_finish:
 			r0 := t0
 			goto .L322
 			.L323:
-			// @loc flac.hydro:2001
+			// @loc flac.hydro:2000
 			t0 = mem32[r_s0 + 132]
 			if t0 ~= 0 then
 				r0 = 0
 				goto .L322
 			end
-			// @loc flac.hydro:2002
+			// @loc flac.hydro:2001
 			t0 = mem32[r_s0 + 104]
 			if t0 >u 0 then
-				// @loc flac.hydro:2003
+				// @loc flac.hydro:2002
 				a0 := r_s0
 				invoke _enc_flush_block
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc flac.hydro:2004
+				// @loc flac.hydro:2003
 				if r_s1 ~= 0 then
 					r0 := r_s1
 					goto .L322
 				end
 			end
-			// @loc flac.hydro:2006
+			// @loc flac.hydro:2005
 			t0 = mem32[r_s0 + 112]
 			if t0 == 0 then
-				// @loc flac.hydro:2007
+				// @loc flac.hydro:2006
 				t0 = mem32[r_s0 + 100]
 				mem32[r_s0 + 108] = t0
-				// @loc flac.hydro:2008
+				// @loc flac.hydro:2007
 				t0 = mem32[r_s0 + 100]
 				mem32[r_s0 + 112] = t0
 			end
-			// @loc flac.hydro:2010
+			// @loc flac.hydro:2009
 			t0 = mem64[r_s0]
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
-				// @loc flac.hydro:2011
+				// @loc flac.hydro:2010
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[r_s0 + 64]
@@ -10716,8 +10716,8 @@ enc_finish:
 				invoke astream.sink_seek
 				t0 := r0
 				if t0 >=s 0 then
+					// @loc flac.hydro:2011
 					// @loc flac.hydro:2012
-					// @loc flac.hydro:2013
 					a0 := r_s0
 					addr_stack @t0, frame.l2
 					mem64[stack + frame.e0] = t0
@@ -10726,7 +10726,7 @@ enc_finish:
 					t0 += t1
 					a1 := t0
 					invoke _enc_write_streaminfo
-					// @loc flac.hydro:2014
+					// @loc flac.hydro:2013
 					t0 = mem64[r_s0]
 					a0 := t0
 					addr_stack @t0, frame.l2
@@ -10740,12 +10740,12 @@ enc_finish:
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc flac.hydro:2015
+					// @loc flac.hydro:2014
 					if r_s1 ~= 0 then
 						r0 := r_s1
 						goto .L322
 					end
-					// @loc flac.hydro:2016
+					// @loc flac.hydro:2015
 					t0 = mem64[r_s0]
 					a0 := t0
 					a1 = 0
@@ -10755,23 +10755,23 @@ enc_finish:
 					mem64[stack + frame.l4] = t0
 				end
 			end
-			// @loc flac.hydro:2019
+			// @loc flac.hydro:2018
 			t0 = 1
 			mem32[r_s0 + 132] = t0
-			// @loc flac.hydro:2020
+			// @loc flac.hydro:2019
 			r0 = 0
 			.L322:
 		end
 		ret
 	end
 
-// @hydro-local fill_encoder_ops out_ops *at.EncoderOps flac.hydro 2023 1 0 0 8 7
-// @hydro-local fill_encoder_ops p_qs u64 flac.hydro 2027 1 1 0 8 6
-// @hydro-local fill_encoder_ops p_open u64 flac.hydro 2028 1 2 0 8 6
-// @hydro-local fill_encoder_ops p_wf32 u64 flac.hydro 2029 1 3 0 8 6
-// @hydro-local fill_encoder_ops p_wi16 u64 flac.hydro 2030 1 4 0 8 6
-// @hydro-local fill_encoder_ops p_fin u64 flac.hydro 2031 0 0 0 8 2
-// @loc flac.hydro:2023
+// @hydro-local fill_encoder_ops out_ops *at.EncoderOps flac.hydro 2022 1 0 0 8 7
+// @hydro-local fill_encoder_ops p_qs u64 flac.hydro 2026 1 1 0 8 6
+// @hydro-local fill_encoder_ops p_open u64 flac.hydro 2027 1 2 0 8 6
+// @hydro-local fill_encoder_ops p_wf32 u64 flac.hydro 2028 1 3 0 8 6
+// @hydro-local fill_encoder_ops p_wi16 u64 flac.hydro 2029 1 4 0 8 6
+// @hydro-local fill_encoder_ops p_fin u64 flac.hydro 2030 0 0 0 8 2
+// @loc flac.hydro:2022
 align 4
 fill_encoder_ops:
 	do
@@ -10781,75 +10781,75 @@ fill_encoder_ops:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64), align 16
 			r_s0 := a0
-			// @loc flac.hydro:2024
+			// @loc flac.hydro:2023
 			if r_s0 == 0 then
 				goto .L325
 			end
-			// @loc flac.hydro:2025
+			// @loc flac.hydro:2024
 			t0 = 5
 			mem32[r_s0] = t0
-			// @loc flac.hydro:2026
+			// @loc flac.hydro:2025
 			t0 = 0
 			mem32[r_s0 + 4] = t0
-			// @loc flac.hydro:2027
+			// @loc flac.hydro:2026
 			r_s1 = 0
-			// @loc flac.hydro:2028
+			// @loc flac.hydro:2027
 			r_s2 = 0
-			// @loc flac.hydro:2029
+			// @loc flac.hydro:2028
 			r_s3 = 0
-			// @loc flac.hydro:2030
+			// @loc flac.hydro:2029
 			r_s4 = 0
-			// @loc flac.hydro:2031
+			// @loc flac.hydro:2030
 			t0 = 0
 			mem64[stack + frame.l5] = t0
-			// @loc flac.hydro:2032
+			// @loc flac.hydro:2031
 			do
 				let a @ abi.ret0
 				addr.near @a, enc_query_scratch
 			end
 		t0 := r0
 		r_s1 := t0
-		// @loc flac.hydro:2033
+		// @loc flac.hydro:2032
 		do
 			let a @ abi.ret0
 			addr.near @a, enc_open
 		end
 		t0 := r0
 		r_s2 := t0
-		// @loc flac.hydro:2034
+		// @loc flac.hydro:2033
 		do
 			let a @ abi.ret0
 			addr.near @a, enc_write_f32
 		end
 		t0 := r0
 		r_s3 := t0
-		// @loc flac.hydro:2035
+		// @loc flac.hydro:2034
 		do
 			let a @ abi.ret0
 			addr.near @a, enc_write_i16
 		end
 		t0 := r0
 		r_s4 := t0
-		// @loc flac.hydro:2036
+		// @loc flac.hydro:2035
 		do
 			let a @ abi.ret0
 			addr.near @a, enc_finish
 		end
 		t0 := r0
 		mem64[stack + frame.l5] = t0
-		// @loc flac.hydro:2037
+		// @loc flac.hydro:2036
 		t0 := r_s1
 		mem64[r_s0 + 8] = t0
-		// @loc flac.hydro:2038
+		// @loc flac.hydro:2037
 		t0 := r_s2
 		mem64[r_s0 + 16] = t0
-		// @loc flac.hydro:2039
+		// @loc flac.hydro:2038
 		t0 := r_s3
 		mem64[r_s0 + 24] = t0
-		// @loc flac.hydro:2040
+		// @loc flac.hydro:2039
 		t0 := r_s4
 		mem64[r_s0 + 32] = t0
-		// @loc flac.hydro:2041
+		// @loc flac.hydro:2040
 		t0 = mem64[stack + frame.l5]
 		mem64[r_s0 + 40] = t0
 		.L325:
@@ -10862,8 +10862,8 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=32230b72f648b0296a7d48170198cae5680eb94bb2bbd0ad0035318f22ec920d
-// @hydro-input kind=hydro path=std/audio/flac.hydro ver=1.0.0 blake3=1c8c7ae2ab8629bcfb0edf8db442055f5e3d2a70c4e55a4ddd6345e5e07236f8
-// @hydro-input kind=asm path=std/audio/ogg.asm ver=1.0.0 blake3=af553a478408afa514b16c23904598fb2902d268417ba9e93aefd88fcf5f480d
+// @hydro-input kind=hydro path=std/audio/flac.hydro ver=1.0.0 blake3=c2e982bc4b31366ddd9a2963aa0c98bac45f11e77afb6f723724cb2de5f0997a
+// @hydro-input kind=asm path=std/audio/ogg.asm ver=1.0.0 blake3=c0e78cc5c8abf9e5f51b17247f9fb8985060edf0a21a56250d05c19c7c5f2e2f
 // @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=403950abee6be6202ec21e62f363aa3682ac8e9fb756ace2a4ff7e0d856e0875
 // @hydro-input kind=asm path=std/audio/stream.asm ver=1.0.0 blake3=e40aabaa3416006812f352fbc94741c3a90efc5a17ce06fe78b0d91381f96c3f
 // @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78

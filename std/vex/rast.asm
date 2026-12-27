@@ -797,11 +797,20 @@ else
 	end
 end
 // hydro: function blend_pixel_mode(dst_argb: u32, src_argb: u32, cov_u8: u32, mode: u32): u32
-contract blend_pixel_mode
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract blend_pixel_mode
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract blend_pixel_mode
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function lerp_srgb_premul(c0_argb: u32, c1_argb: u32, t_u16: u32): u32
 if_arch x86
@@ -820,11 +829,20 @@ else
 	end
 end
 // hydro: function eval_gradient(ctx: *RenderCtx, def_idx: u32, dev_x_px: i32, dev_y_px: i32): u32
-contract eval_gradient
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract eval_gradient
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract eval_gradient
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function shape_begin(ctx: *RenderCtx): u64
 if_arch x86
@@ -1176,11 +1194,20 @@ else
 		stack_net 0
 	end
 end
-contract _composite_mask_paint
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   none
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _composite_mask_paint
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _composite_mask_paint
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 if_arch x86
 	contract _reset_edges
@@ -1243,11 +1270,20 @@ else
 	end
 end
 // hydro: function paint_shape(ctx: *RenderCtx): u64
-contract paint_shape
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract paint_shape
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract paint_shape
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function apply_clip_path(ctx: *RenderCtx, winding: u32): u64
 if_arch x86
@@ -1266,11 +1302,20 @@ else
 	end
 end
 // hydro: function draw_image_rect(ctx: *RenderCtx, args: *const ImageArgs): u64
-contract draw_image_rect
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract draw_image_rect
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract draw_image_rect
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 region text, align=16
 // @hydro-local _abs64 v i64 rast.hydro 361 2 0 0 8 7
@@ -14170,9 +14215,9 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=7df70a75ce071efbaa1640e1d454b98955bf0482d937320a9794fdb38fc14dce
-// @hydro-input kind=asm path=std/draw2d/blur.asm ver=1.0.0 blake3=384e98b2fbe30a41e3704dbafa4fea9fca1b65610069b7334c5f7c6864cccbd6
-// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=0273067f034fe51a21ab12a502c73ad0f612806e98d5aa4ff964e11a34224563
+// @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=ee9b5381a7d94478ee5ae0e2caeb456b48e6204980fbe25acce1a80a7829e241
+// @hydro-input kind=asm path=std/draw2d/blur.asm ver=1.0.0 blake3=87ec52b4f6f5b648517bc88af6bc1cec62cbd63a94b6d4863b12ebe247af9bf9
+// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=70b58eee6252c486fb3edc1c0c0974f6e6dbe269930d7d01a5cba4a25ea76162
 // @hydro-input kind=asm path=std/math/fixed.asm ver=1.0.0 blake3=d37b66cd6af2d8131aba50b8617af28cd18175eeb6467a71f95e33f9ae1f2f41
 // @hydro-input kind=hydro path=std/vex/rast.hydro ver=1.0.0 blake3=b4cc2abd3d2fbec36ac40152472e5c361a5a2911a54089684088497769e0153d
 // @hydro-provenance-end

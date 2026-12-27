@@ -1521,8 +1521,8 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=32230b72f648b0296a7d48170198cae5680eb94bb2bbd0ad0035318f22ec920d
-// @hydro-input kind=asm path=std/audio/mixer.asm ver=1.0.0 blake3=5bc1c52682c4c7f0c9d728ff01edc19348345da9c224a98a4d4f87264be890ab
-// @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=a6f3b5c861ed0419813aab9aebbf421ce8f712da8192bae2d097e14313d00862
+// @hydro-input kind=asm path=std/audio/mixer.asm ver=1.0.0 blake3=2003f8f7bf90477881747136c2da1c5ed8a2bd53c87f5ec61ce1372799c6cc3f
+// @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=403950abee6be6202ec21e62f363aa3682ac8e9fb756ace2a4ff7e0d856e0875
 // @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
 // @hydro-input kind=hydro path=std/audio/whismur_commands.hydro ver=1.0.0 blake3=6d3914affdcd666e673d38154336bb31d5209efe468a2bd8706be7929305c1f6
 // @hydro-input kind=asm path=std/ds/spsc.asm ver=1.0.1 blake3=3e4423a1d1f8aafe5569a8ea486341b8ea6c86012f48e9121bb89c08db01c652

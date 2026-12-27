@@ -34,11 +34,20 @@ contract _hydro_cb_40
 	assert Reader.line == 32
 	assert Reader.token == 64
 
-	contract next
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+	if_arch x86
+		contract next
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract next
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+			stack_net 0
+		end
 	end
 	contract is_token
 		inputs    abi.arg0, abi.arg1
@@ -46,11 +55,20 @@ contract _hydro_cb_40
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
-	contract integer
-		inputs    abi.arg0
-		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+	if_arch x86
+		contract integer
+			inputs    abi.arg0
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract integer
+			inputs    abi.arg0
+			outputs   abi.ret0, abi.ret1
+			clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+			stack_net 0
+		end
 	end
 	contract path
 		inputs    abi.arg0, abi.arg1
@@ -1353,5 +1371,5 @@ contract _hydro_cb_40
 	// @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=b00e2e4fcce98295ade1b7e5a3054ac16ea9e02dc8cfa271566ba89e3752b720
 	// @hydro-input kind=hydro path=std/vex/filled.hydro ver=1.0.0 blake3=031898a91737734bcd9c9f2086a9844c436f70b4dd20bb150a477b46ae1bcbc1
 	// @hydro-input kind=asm path=std/vex/geometry.asm ver=1.0.0 blake3=fdcbc1ab790ae6b8e55d6af0ae4deb08b0c76eaf701b62eca4644fc31b068bf1
-	// @hydro-input kind=asm path=std/vex/scan.asm ver=1.0.0 blake3=a69af3930075d58122b6896c8543cd01261af8c4f31299642ff539b7e0a59935
+	// @hydro-input kind=asm path=std/vex/scan.asm ver=1.0.0 blake3=19a897736749715afbd6ef82e02111169fb2d04c3ee5dff5a27f58eef9015dbf
 	// @hydro-provenance-end

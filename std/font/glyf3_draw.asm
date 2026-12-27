@@ -48,18 +48,27 @@ else
 		stack_net 0
 	end
 end
-if_abi win64_x64
-	contract draw_tile
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   none
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract draw_tile
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract draw_tile
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract draw_tile
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   none
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -79,11 +88,20 @@ else
 	end
 end
 // hydro: function draw_run(target: *const Target, atlas: *const font.Atlas, run: *const font.Run): u32
-contract draw_run
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract draw_run
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract draw_run
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 region text
 // @hydro-local median pixel const*u8 glyf3_draw.hydro 17 2 0 0 8 7
@@ -978,8 +996,8 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=7df70a75ce071efbaa1640e1d454b98955bf0482d937320a9794fdb38fc14dce
-// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=0273067f034fe51a21ab12a502c73ad0f612806e98d5aa4ff964e11a34224563
+// @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=ee9b5381a7d94478ee5ae0e2caeb456b48e6204980fbe25acce1a80a7829e241
+// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=70b58eee6252c486fb3edc1c0c0974f6e6dbe269930d7d01a5cba4a25ea76162
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=687bdc6c545ce08d3c470010aa52f4ab6faad9d21570dc87c5fc548dc8f1a5ce
 // @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=c97172e9dd5829104aa707985a7d45484486f28ef1d23b92679a6f6986e843c0
 // @hydro-input kind=hydro path=std/font/glyf3_draw.hydro ver=1.0.0 blake3=cd3e4ed54d1bca957ef3ac790bffd3ba3590fa89c878c4c6f3ed41d7996a287c

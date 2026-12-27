@@ -9123,6 +9123,6 @@ end
 // @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=32230b72f648b0296a7d48170198cae5680eb94bb2bbd0ad0035318f22ec920d
 // @hydro-input kind=hydro path=std/audio/au.hydro ver=1.0.0 blake3=45bb00cd0817fbffe4143d6fd65406396db35eea859b055e5c50b446074a06b1
 // @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=403950abee6be6202ec21e62f363aa3682ac8e9fb756ace2a4ff7e0d856e0875
-// @hydro-input kind=asm path=std/audio/stream.asm ver=1.0.0 blake3=3d1ba07e9618179221e0076823b4bb02d4deb7eba8d9c41e55e18230968f5eee
+// @hydro-input kind=asm path=std/audio/stream.asm ver=1.0.0 blake3=e40aabaa3416006812f352fbc94741c3a90efc5a17ce06fe78b0d91381f96c3f
 // @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
 // @hydro-provenance-end

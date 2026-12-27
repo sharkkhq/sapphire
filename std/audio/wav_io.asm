@@ -18198,9 +18198,9 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=32230b72f648b0296a7d48170198cae5680eb94bb2bbd0ad0035318f22ec920d
-// @hydro-input kind=asm path=std/audio/adpcm.asm ver=1.0.0 blake3=d89ae609c98760fd9bc3a899d0f89ce01377085c771eabb34f8e31114233af9d
+// @hydro-input kind=asm path=std/audio/adpcm.asm ver=1.0.0 blake3=348b5190b5b082963cfcdf43f47fe6b99ac24459c962f944bcbe41d29f6d474e
 // @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=403950abee6be6202ec21e62f363aa3682ac8e9fb756ace2a4ff7e0d856e0875
-// @hydro-input kind=asm path=std/audio/stream.asm ver=1.0.0 blake3=3d1ba07e9618179221e0076823b4bb02d4deb7eba8d9c41e55e18230968f5eee
+// @hydro-input kind=asm path=std/audio/stream.asm ver=1.0.0 blake3=e40aabaa3416006812f352fbc94741c3a90efc5a17ce06fe78b0d91381f96c3f
 // @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
 // @hydro-input kind=hydro path=std/audio/wav_io.hydro ver=1.0.0 blake3=16459891f61f0548c84446b7a8c4a0e73778540a1c1ab0313c847dfe909bb58a
 // @hydro-provenance-end

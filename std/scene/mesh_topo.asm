@@ -6207,7 +6207,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=075415dd388caa00f0dc0f200b48f6faa99294a3422b8007877319cef464099d
-// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf
+// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=da378c901849c7c3b10a82b38eb5e2aaab9c2cb2be394e0450c1c3187e2bee92
+// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=ed2ef6d7f2c4ca8f3522c3ac95a5adf98be2b2022c6de6b2536f862f0a223a08
 // @hydro-input kind=hydro path=std/scene/mesh_topo.hydro ver=1.0.0 blake3=6f24ab8ce976900b8002137fbbac369ffe43a400fe47414172ffc6e8ca5dae20
 // @hydro-provenance-end

@@ -6578,6 +6578,6 @@ contract _hydro_cb_95
 				// @hydro-provenance v1
 				// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 				// @hydro-input kind=hydro path=std/audio/mixer.hydro ver=1.0.0 blake3=1cd904a927c397b402e88ecd6877017e081d5e9de35509e0c72541cd0ef48443
-				// @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=a6f3b5c861ed0419813aab9aebbf421ce8f712da8192bae2d097e14313d00862
+				// @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=403950abee6be6202ec21e62f363aa3682ac8e9fb756ace2a4ff7e0d856e0875
 				// @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
 				// @hydro-provenance-end

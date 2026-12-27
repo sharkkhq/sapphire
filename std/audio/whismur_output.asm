@@ -19,25 +19,52 @@ else
 	end
 end
 // hydro: function init(ring: *at.PcmRing, storage: *f32, capacity: u64, format: *const at.AudioFormat): i32
-contract init
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract init
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract init
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function publish(ring: *at.PcmRing, samples: *const f32, frames: u32): u32
-contract publish
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract publish
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract publish
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function consume(ring: *at.PcmRing, destination: *f32, frames: u32): u32
-contract consume
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract consume
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract consume
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 region text, align=16
 // @hydro-local _valid ring const*at.PcmRing whismur_output.hydro 7 2 0 0 8 7
@@ -354,7 +381,7 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=32230b72f648b0296a7d48170198cae5680eb94bb2bbd0ad0035318f22ec920d
-// @hydro-input kind=asm path=std/audio/stream.asm ver=1.0.0 blake3=f8a8bfa205ce206fbe445c6022633c296578ff373c41d3f3735ecb9347def024
+// @hydro-input kind=asm path=std/audio/stream.asm ver=1.0.0 blake3=e40aabaa3416006812f352fbc94741c3a90efc5a17ce06fe78b0d91381f96c3f
 // @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
 // @hydro-input kind=hydro path=std/audio/whismur_output.hydro ver=1.0.0 blake3=9f2a3b9d143f44da327ab619804afa867cf8bab9cf12529b309d0597707996ba
 // @hydro-provenance-end

@@ -272,18 +272,27 @@ contract _hydro_cb_44
 							stack_net 0
 						end
 					end
-					if_abi win64_x64
-						contract _inspect_entry
-							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-							outputs   abi.ret0
-							clobbers  abi.volatile_gp, flags
-							stack_net 0
+					if_arch x86
+						if_abi win64_x64
+							contract _inspect_entry
+								inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+								outputs   abi.ret0
+								clobbers  abi.volatile_gp, flags
+								stack_net 0
+							end
+						else
+							contract _inspect_entry
+								inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+								outputs   abi.ret0
+								clobbers  abi.volatile_gp, flags
+								stack_net 0
+							end
 						end
 					else
 						contract _inspect_entry
 							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 							outputs   abi.ret0
-							clobbers  abi.volatile_gp, flags
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 							stack_net 0
 						end
 					end
@@ -349,25 +358,52 @@ contract _hydro_cb_44
 						end
 					end
 					// hydro: function decode_header(src: *const u8, src_len: usize, out_info: *it.ImageInfo): i32
-					contract decode_header
-						inputs    abi.arg0, abi.arg1, abi.arg2
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
+					if_arch x86
+						contract decode_header
+							inputs    abi.arg0, abi.arg1, abi.arg2
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract decode_header
+							inputs    abi.arg0, abi.arg1, abi.arg2
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
 					end
 					// hydro: function decode_entry_info(src: *const u8, src_len: usize, entry_index: u32, out_info: *it.ImageInfo): i32
-					contract decode_entry_info
-						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
+					if_arch x86
+						contract decode_entry_info
+							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract decode_entry_info
+							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
 					end
 					// hydro: function decode(desc: *const it.DecodeDesc): i32
-					contract decode
-						inputs    abi.arg0
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
+					if_arch x86
+						contract decode
+							inputs    abi.arg0
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract decode
+							inputs    abi.arg0
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
 					end
 					// hydro: function encode_bound(width: u32, height: u32, flags: u32): usize
 					if_arch x86
@@ -3698,8 +3734,8 @@ contract _hydro_cb_44
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
+					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=73c18d114e3c25b127bce100afbf92903064db5fb9b2756b08abfb5d476e6cd0
 					// @hydro-input kind=hydro path=std/image/ico.hydro ver=1.0.0 blake3=5ff60af05bcc8fab980f18d468dd4ec0b79b8d110977e883cc6f4f7ff71a4914
-					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=f4112ecf4a1402305dabec73f3534df7d164606c194c90b93e269a6376d98837
+					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=c47854f212bfe4be4bfc23b83469ca7c08c2f29652c716da9654053e6d6f4c3c
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

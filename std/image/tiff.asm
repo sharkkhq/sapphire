@@ -729,11 +729,20 @@ contract _hydro_cb_46
 							stack_net 0
 						end
 					end
-					contract _decompress_block
-						inputs    abi.arg0, abi.arg1, abi.arg2
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
+					if_arch x86
+						contract _decompress_block
+							inputs    abi.arg0, abi.arg1, abi.arg2
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract _decompress_block
+							inputs    abi.arg0, abi.arg1, abi.arg2
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
 					end
 					// hydro: function decode(desc: *const it.DecodeDesc): i32
 					contract decode
@@ -798,11 +807,20 @@ contract _hydro_cb_46
 						end
 					end
 					// hydro: function encode(desc: *const it.EncodeDesc): i32
-					contract encode
-						inputs    abi.arg0
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
+					if_arch x86
+						contract encode
+							inputs    abi.arg0
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract encode
+							inputs    abi.arg0
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
 					end
 					region text
 					// @hydro-local _ptr_c p const*u8 tiff.hydro 126 2 0 0 8 7
@@ -10416,7 +10434,7 @@ contract _hydro_cb_46
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
+					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=73c18d114e3c25b127bce100afbf92903064db5fb9b2756b08abfb5d476e6cd0
 					// @hydro-input kind=asm path=std/compress/lzw.asm ver=1.0.0 blake3=0ae9e73d0e6f5b47e54caee708094bdf38000bd5c5f52bb67fd3aa5c2dedf8f5
 					// @hydro-input kind=asm path=std/compress/packbits.asm ver=1.0.0 blake3=cbebf2b1a048735c1ce73d92a4715a559878a1086db4b1d648f8e1a85aee55c6
 					// @hydro-input kind=hydro path=std/image/tiff.hydro ver=1.0.0 blake3=392d1a6b1de7b631a749db295ee9b2009da34a4c96f4691d8a8acd40f0418503

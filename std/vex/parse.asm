@@ -405,24 +405,42 @@ contract _hydro_cb_52
 						end
 					end
 					// hydro: function parse_raster_block(ctx: *rast.RenderCtx, ls: *scan.LineScanner): u64
-					contract parse_raster_block
-						inputs    abi.arg0, abi.arg1
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
-					end
-					if_abi win64_x64
-						contract _composite_temp_surface
-							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-							outputs   none
+					if_arch x86
+						contract parse_raster_block
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
 							clobbers  abi.volatile_gp, flags
 							stack_net 0
+						end
+					else
+						contract parse_raster_block
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
+					end
+					if_arch x86
+						if_abi win64_x64
+							contract _composite_temp_surface
+								inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+								outputs   none
+								clobbers  abi.volatile_gp, flags
+								stack_net 0
+							end
+						else
+							contract _composite_temp_surface
+								inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+								outputs   none
+								clobbers  abi.volatile_gp, flags
+								stack_net 0
+							end
 						end
 					else
 						contract _composite_temp_surface
 							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 							outputs   none
-							clobbers  abi.volatile_gp, flags
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 							stack_net 0
 						end
 					end
@@ -620,11 +638,20 @@ contract _hydro_cb_52
 						end
 					end
 					// hydro: function parse_stream(ctx: *rast.RenderCtx, blocks: *BlockFrame): u64
-					contract parse_stream
-						inputs    abi.arg0, abi.arg1
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
+					if_arch x86
+						contract parse_stream
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract parse_stream
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
 					end
 					if_arch x86
 						contract _parse_header
@@ -642,24 +669,51 @@ contract _hydro_cb_52
 						end
 					end
 					// hydro: function parse_document(ctx: *rast.RenderCtx, blocks: *BlockFrame): u64
-					contract parse_document
-						inputs    abi.arg0, abi.arg1
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
+					if_arch x86
+						contract parse_document
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract parse_document
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
 					end
-					contract _validate_s3
-						inputs    abi.arg0, abi.arg1
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
+					if_arch x86
+						contract _validate_s3
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract _validate_s3
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
 					end
 					// hydro: function _validate_s2(ctx: *rast.RenderCtx): u64
-					contract _validate_s2
-						inputs    abi.arg0
-						outputs   abi.ret0
-						clobbers  abi.volatile_gp, flags
-						stack_net 0
+					if_arch x86
+						contract _validate_s2
+							inputs    abi.arg0
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract _validate_s2
+							inputs    abi.arg0
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
 					end
 					// hydro: function scan_doc_meta(ctx: *rast.RenderCtx, out_info: *DocMeta, delays_out: *u32): u64
 					if_arch x86
@@ -15892,15 +15946,15 @@ contract _hydro_cb_52
 					end
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
-					// @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=7df70a75ce071efbaa1640e1d454b98955bf0482d937320a9794fdb38fc14dce
-					// @hydro-input kind=asm path=std/draw2d/blur.asm ver=1.0.0 blake3=384e98b2fbe30a41e3704dbafa4fea9fca1b65610069b7334c5f7c6864cccbd6
-					// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=0273067f034fe51a21ab12a502c73ad0f612806e98d5aa4ff964e11a34224563
+					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=73c18d114e3c25b127bce100afbf92903064db5fb9b2756b08abfb5d476e6cd0
+					// @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=ee9b5381a7d94478ee5ae0e2caeb456b48e6204980fbe25acce1a80a7829e241
+					// @hydro-input kind=asm path=std/draw2d/blur.asm ver=1.0.0 blake3=87ec52b4f6f5b648517bc88af6bc1cec62cbd63a94b6d4863b12ebe247af9bf9
+					// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=70b58eee6252c486fb3edc1c0c0974f6e6dbe269930d7d01a5cba4a25ea76162
 					// @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=687bdc6c545ce08d3c470010aa52f4ab6faad9d21570dc87c5fc548dc8f1a5ce
-					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=f4112ecf4a1402305dabec73f3534df7d164606c194c90b93e269a6376d98837
+					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=c47854f212bfe4be4bfc23b83469ca7c08c2f29652c716da9654053e6d6f4c3c
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/math/fixed.asm ver=1.0.0 blake3=d37b66cd6af2d8131aba50b8617af28cd18175eeb6467a71f95e33f9ae1f2f41
 					// @hydro-input kind=hydro path=std/vex/parse.hydro ver=1.0.0 blake3=e514bdc51de20ce8a8320a9de09ed14785414ced816ecb17560fdcc725878532
-					// @hydro-input kind=asm path=std/vex/rast.asm ver=1.0.0 blake3=ddafc6ee40504db3bb34d201078fd8ea73f4348e3f17becaad29baf94ff8e22d
+					// @hydro-input kind=asm path=std/vex/rast.asm ver=1.0.0 blake3=0ee8e3a6821abe0b0b23ad5904c6a28fdfcf7ddb1e73be22c834f06c1b747283
 					// @hydro-input kind=asm path=std/vex/scan.asm ver=1.0.0 blake3=19a897736749715afbd6ef82e02111169fb2d04c3ee5dff5a27f58eef9015dbf
 					// @hydro-provenance-end

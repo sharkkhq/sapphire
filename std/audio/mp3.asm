@@ -11763,7 +11763,7 @@ end
 // @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=32230b72f648b0296a7d48170198cae5680eb94bb2bbd0ad0035318f22ec920d
 // @hydro-input kind=hydro path=std/audio/mp3.hydro ver=1.0.0 blake3=c60337b310a5abaca8b83f97a7a1efbdb0167171c59250e55e295bbdefc36dac
 // @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=403950abee6be6202ec21e62f363aa3682ac8e9fb756ace2a4ff7e0d856e0875
-// @hydro-input kind=asm path=std/audio/stream.asm ver=1.0.0 blake3=6fc427e00ad72154ce7c389aca64799f1877fd2b21725fd1a928da7164028b28
+// @hydro-input kind=asm path=std/audio/stream.asm ver=1.0.0 blake3=e40aabaa3416006812f352fbc94741c3a90efc5a17ce06fe78b0d91381f96c3f
 // @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
 // @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=da378c901849c7c3b10a82b38eb5e2aaab9c2cb2be394e0450c1c3187e2bee92
 // @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=ed2ef6d7f2c4ca8f3522c3ac95a5adf98be2b2022c6de6b2536f862f0a223a08

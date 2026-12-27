@@ -753,18 +753,27 @@ else
 	end
 end
 // hydro: function decompress_body(enc_id: u32, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): isize
-if_abi win64_x64
-	contract decompress_body
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract decompress_body
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract decompress_body
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract decompress_body
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -7192,10 +7201,10 @@ _hstr_5056:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/compress/brotli.asm ver=1.0.0 blake3=6aab45cfa53f4830f349c66d0e74ae4706d91dc591439543b13dbd8d66895b56
-// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
-// @hydro-input kind=asm path=std/compress/gzip.asm ver=1.0.0 blake3=b462ee6eb53c7c8de750a007a5f2865eb1015e5b783234ab4ac66d02f1e29751
-// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=8b45e7e3e789545222cfdd6ee9d7bdb2d7f44a06d8d1d19f557cf0302a3aa879
+// @hydro-input kind=asm path=std/compress/brotli.asm ver=1.0.0 blake3=889fd998a4820e240e235b0cdc791ab4a135c20741e3b9a6f2c11425b1a984ca
+// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=73c18d114e3c25b127bce100afbf92903064db5fb9b2756b08abfb5d476e6cd0
+// @hydro-input kind=asm path=std/compress/gzip.asm ver=1.0.0 blake3=7c56531268f0a73c39e235f5d845f95758df3135f12a310efc27aa8e0002eda1
+// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=d6dd2bc01747b6b5bdb9828d097e4e0379ed81ff93d774e1245a05bf17aab757
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=687bdc6c545ce08d3c470010aa52f4ab6faad9d21570dc87c5fc548dc8f1a5ce
 // @hydro-input kind=asm path=std/hash/crc32.asm ver=1.0.0 blake3=9708d75c6d708116ce24d75b8834da68fc400c3b1fad6d674d880134314b2df6
 // @hydro-input kind=hydro path=std/net/http_util.hydro ver=1.0.0 blake3=113f98cae82cddec599d5a532c21bdfa6fd5266cc8ebe45d26c4a07a07d5e83a

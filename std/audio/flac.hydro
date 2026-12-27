@@ -3,7 +3,6 @@
 module_version 1, 0, 0
 
 import "types.asm" as at
-import "std/audio/types.asm" as at_std
 import "stream.asm" as astream
 import "pcm.asm" as pcm
 import "ogg.asm" as ogg
@@ -966,7 +965,7 @@ export function open(dec: *FlacDecoder, src: *at.ByteSource, scratch: *const at.
 	if magic == _MAGIC_OGGS then
 		dec.is_ogg = 1
 		if astream.source_seek(src, start_off, at.SeekWhence.SET) < 0 then return at.Status.SEEK end
-		local st: i32 = ogg.source_init(&dec.ogg_st, (src as usize) as *at_std.ByteSource, _ptr_add(scr, _DEC_OGG_BUF_OFF), _DEC_OGG_BUF_CAP)
+		local st: i32 = ogg.source_init(&dec.ogg_st, src, _ptr_add(scr, _DEC_OGG_BUF_OFF), _DEC_OGG_BUF_CAP)
 		if st ~= at.Status.OK then return st end
 		local in_buf: *u8 = _ptr_add(scr, _DEC_IN_BUF_OFF)
 		local pkt_len: usize = 0

@@ -5,7 +5,7 @@
 
 module_version 1, 0, 0
 
-import "std/audio/types.asm" as at
+import "types.asm" as at
 import "ogg.asm" as ogg
 import "../enc/bitstream.asm" as bs
 import "std/math/f64_bits.asm" as fb

@@ -338,11 +338,20 @@ else
 	end
 end
 // hydro: function spk_corphish_dec_scratch(chunk_bytes: u32): usize
-contract spk_corphish_dec_scratch
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract spk_corphish_dec_scratch
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract spk_corphish_dec_scratch
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 if_arch x86
 	contract align_up
@@ -565,11 +574,20 @@ contract spk_read_blob_range
 	stack_net 0
 end
 // hydro: function spk_read_scratch_bytes(codec: u32, chunk_bytes: u32): usize
-contract spk_read_scratch_bytes
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract spk_read_scratch_bytes
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract spk_read_scratch_bytes
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function spk_read_range(arch: *const SpkArchive, req: *const SpkReadRange): i32
 contract spk_read_range
@@ -5605,11 +5623,20 @@ spk_read_range:
 end
 
 // hydro: function spk_corphish_enc_scratch(tier: u32, chunk_bytes: u32): usize
-contract spk_corphish_enc_scratch
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract spk_corphish_enc_scratch
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract spk_corphish_enc_scratch
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 if_arch x86
 	contract _spk_crph_pair_ok
@@ -9742,17 +9769,17 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=c262bdf9bdb8820fa87a66fe3a7de21687a896c1ddedfae06534c7d6e198b56b
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=ee98545c6c2a69d811655981ee98fcadc234c14d2dd36bff503edc93e2f15b65
-// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
-// @hydro-input kind=asm path=std/compress/corphish/aquajet.asm ver=1.0.0 blake3=0403ca412ce1af42a846c9296917eb119480a08eb21195e02f9eee72ccbd12aa
-// @hydro-input kind=asm path=std/compress/corphish/crabhammer.asm ver=1.0.0 blake3=990c8d3215637c0d4d25b1ffa7a61192eb5a94d2e4c8e0b42d6f27839ed3df63
-// @hydro-input kind=asm path=std/compress/corphish/endeavor.asm ver=1.0.0 blake3=a41ca56e56b94c03af6caf892b60253248100aeb9c3b52daa51b4582bacd8e2f
-// @hydro-input kind=asm path=std/compress/corphish/entropy.asm ver=1.0.0 blake3=2ce9d5b3aaaf6dfc401126563488c0f33177f69f06fabdbf37af5140a76a6693
-// @hydro-input kind=asm path=std/compress/corphish/facade.asm ver=1.0.0 blake3=17932e90467d970a3384097f52abd7adad4ba46f719c29037808819c626c1c71
-// @hydro-input kind=asm path=std/compress/corphish/format.asm ver=1.0.0 blake3=fa6d11442e50627fc385032926ec37a8bffb46c7ce7f88d7ed14c707443379eb
-// @hydro-input kind=asm path=std/compress/corphish/vicegrip.asm ver=1.0.0 blake3=93e0eb3f020ac658f7018e2c7f4892679bfd568be3f11e2304cd147200b49e8d
-// @hydro-input kind=asm path=std/compress/corphish/watergun.asm ver=1.0.0 blake3=642bfe29b31708c0a4c01e25599842b07d4953a250015dc68b0c5bcdaf7113c0
-// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
-// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=8b45e7e3e789545222cfdd6ee9d7bdb2d7f44a06d8d1d19f557cf0302a3aa879
+// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=395a3cddb9ad9fa039c96a28ee76d8b59a22ffead69b2679b1c06b56c68a0d3a
+// @hydro-input kind=asm path=std/compress/corphish/aquajet.asm ver=1.0.0 blake3=f5521647bd993fda6dc5e262ed0935f185613df294a4c905f6f3770e9890ca01
+// @hydro-input kind=asm path=std/compress/corphish/crabhammer.asm ver=1.0.0 blake3=4f4578b831282395a66a9bba2ac683215fa1e11181368a8b25fcfaf39f3de001
+// @hydro-input kind=asm path=std/compress/corphish/endeavor.asm ver=1.0.0 blake3=c953a568a0d3d6704e2da298f5506f521187f7abf8adbb139ec569cc8e759a5a
+// @hydro-input kind=asm path=std/compress/corphish/entropy.asm ver=1.0.0 blake3=6ade954a6ed2524c8a950ec655ab281eb1876c874cc9c444c16036ed7f93f5e2
+// @hydro-input kind=asm path=std/compress/corphish/facade.asm ver=1.0.0 blake3=75ae5a074629e53ad03ecec1ad3ee9451b9243b7330a5a2bbcf2bb7e4edeb847
+// @hydro-input kind=asm path=std/compress/corphish/format.asm ver=1.0.0 blake3=959597795b004413a65e8936c6a92be53385c406d7c92e96ee77e6e1d4867122
+// @hydro-input kind=asm path=std/compress/corphish/vicegrip.asm ver=1.0.0 blake3=eeb810318bcb236aaffafa96e04986e44616a51f601ff125957f8318264e3afa
+// @hydro-input kind=asm path=std/compress/corphish/watergun.asm ver=1.0.0 blake3=f4d0612e2eea82445a40e89c8116b1562ed1164c24c300beabdbe48b8df594a7
+// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=4c2fc374d483af519e224fbedafd9b8f8dd07f52c4067ef70260bd69a686e1a2
+// @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=d6dd2bc01747b6b5bdb9828d097e4e0379ed81ff93d774e1245a05bf17aab757
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=fbfefb4793f9e2d6f38c2d2ded01bfea41add88fa214dab59159f9d1879846b6
 // @hydro-input kind=asm path=std/enc/rans.asm ver=1.0.0 blake3=b5f5c03c76a58e28506ba04b68e26b1b90507b448744373b4169e9b24a0944fc
 // @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=8f08920386342835bf6f10a8d44ce317670bed3659642cae892fa2ff2cd83e9e

@@ -4955,12 +4955,12 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/audio/ogg.asm ver=1.0.0 blake3=fb1a3e620a4636203583d92a2bfc8cf3bc58adcb6bceb54b9ff1b61c6477fa25
+// @hydro-input kind=asm path=std/audio/ogg.asm ver=1.0.0 blake3=c0e78cc5c8abf9e5f51b17247f9fb8985060edf0a21a56250d05c19c7c5f2e2f
 // @hydro-input kind=hydro path=std/audio/opus.hydro ver=1.0.0 blake3=281b2b3cfb88766f29c40f62a2a56da28b4458608914e1ca4be60f9ce38623ea
 // @hydro-input kind=asm path=std/audio/opus_celt.asm ver=1.0.0 blake3=b1de111cb5ada70818db925d1179593a7c840c7ce53005780431c23b2d891566
 // @hydro-input kind=asm path=std/audio/opus_ec.asm ver=1.0.0 blake3=3b1b0a6268af12f61e8ece326ad43047d836b048cd534cab7bd94ec2406b8034
 // @hydro-input kind=asm path=std/audio/opus_silk.asm ver=1.0.0 blake3=1e05f17d6a918e2e66fbd5b2b876790c68a3805b839ddb5d5129a72c8c956e81
-// @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=a6f3b5c861ed0419813aab9aebbf421ce8f712da8192bae2d097e14313d00862
+// @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=403950abee6be6202ec21e62f363aa3682ac8e9fb756ace2a4ff7e0d856e0875
 // @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
 // @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=da378c901849c7c3b10a82b38eb5e2aaab9c2cb2be394e0450c1c3187e2bee92
 // @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=ed2ef6d7f2c4ca8f3522c3ac95a5adf98be2b2022c6de6b2536f862f0a223a08

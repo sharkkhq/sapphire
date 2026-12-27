@@ -1,5 +1,5 @@
 module_version 1, 0, 0
-import "std/audio/types.asm" as at
+import "types.asm" as at
 export const FLAG_CONTINUED: u64 = 0x01
 export const FLAG_BOS: u64 = 0x02
 export const FLAG_EOS: u64 = 0x04
