@@ -1,6 +1,14 @@
 // WP10 stub for module x86_enc
+XI_NOPS = 28
 XI_OPS = 32
 XO_BASE_CLS = 8
+XO_KIND = 18
+XO_DISP = 32
+XO_SIZE = 40
+XOP_MEM = 2
+XOP_IMM = 3
+XOP_FAR_PTR = 4
+
 // encode_stmt(arg0=stmt, arg1=emit_mode) -> (ret0=size, arg1=ok, arg2=needs_widen)
 contract encode_stmt
     inputs    abi.arg0, abi.arg1, state

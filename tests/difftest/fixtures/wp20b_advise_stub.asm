@@ -1,5 +1,7 @@
 // Contracted portable stubs & constants for advise.* dependencies of src/advise_contracts.asm
 
+include once "src/compiler/ir/builder.asm" as ir_builder
+
 CS_VISITED  = 0
 CS_SDEPTH   = 8
 CS_MREGS    = 16
@@ -342,6 +344,20 @@ x86_reg_bit:
         end
         ret
     end
+
+contract str_in_tbl
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+str_in_tbl:
+	do
+		let result @ abi.ret0
+		result = 0
+		ret
+	end
 
 // Shared mnemonic strings referenced by src/advise_contracts.asm
 m_add:      byte "add", 0
