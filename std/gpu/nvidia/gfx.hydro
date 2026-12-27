@@ -7,7 +7,7 @@ module_version 1, 0, 0
 
 import "std/gpu/types.asm" as gt
 import "std/gpu/nvidia/regs.asm" as nvr
-import "std/gpu/nvidia/cmd.asm" as nvcmd
+import "std/gpu/nvidia/cmd.hydro" as nvcmd
 
 // ============================================================================
 // SPH Flags & 3D Color Target Descriptor

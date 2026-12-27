@@ -4,7 +4,7 @@
 
 module_version 1, 0, 0
 
-import "std/hash/crc32.asm" as crc32
+import "std/hash/crc32.hydro" as crc32
 
 export const SECTOR_SIZE:         u64 = 512
 export const MBR_SIG:             u16 = 0xAA55

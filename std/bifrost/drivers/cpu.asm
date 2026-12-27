@@ -11,8 +11,8 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/cpu/abi.hydro" as cabi
 import "cpu_interp.asm" as interp
 import "textures.asm" as textures
 import "std/os/vm.asm" as vm

@@ -1,6 +1,6 @@
 // LZFSE container with raw and LZVN blocks.
 module_version 1, 0, 0
-import "std/enc/fse.asm" as fse
+import "std/enc/fse.hydro" as fse
 
 export const SCRATCH_BYTES: usize = 16384
 export const MAX_BLOCK_BYTES: usize = 65536

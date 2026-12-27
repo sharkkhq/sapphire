@@ -7,7 +7,7 @@
 
 module_version 1, 0, 0
 
-import "std/math/float64.asm" as mf
+import "std/math/float64.hydro" as mf
 
 // ---- Constants (IEEE-754 f64 bit patterns) ----
 export const ZERO: u64     = 0x0000000000000000

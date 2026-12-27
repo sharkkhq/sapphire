@@ -5,9 +5,9 @@
 
 module_version 1, 0, 0
 
-import "std/hash/crc32c.asm" as crc32c
-import "std/compress/deflate.asm" as deflate
-import "std/vex/vex.asm" as vec
+import "std/hash/crc32c.hydro" as crc32c
+import "std/compress/deflate.hydro" as deflate
+import "std/vex/vex.hydro" as vec
 
 // ============================================================================
 // Normative VPK2 Binary Format Constants

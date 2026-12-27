@@ -6,11 +6,11 @@
 
 module_version 1, 0, 0
 
-import "std/enc/codec.asm" as codec
-import "std/compress/deflate.asm" as deflate
-import "std/compress/gzip.asm" as gzip
-import "std/compress/brotli.asm" as brotli
-import "std/compress/zstd.asm" as zstd
+import "std/enc/codec.hydro" as codec
+import "std/compress/deflate.hydro" as deflate
+import "std/compress/gzip.hydro" as gzip
+import "std/compress/brotli.hydro" as brotli
+import "std/compress/zstd.hydro" as zstd
 
 // ============================================================================
 // Constants

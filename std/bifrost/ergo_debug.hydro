@@ -10,7 +10,7 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/scene.hydro" as three
 
 export const VERTEX_STRIDE:    u32 = 48
 export const UBO_STRIDE:       u64 = 256

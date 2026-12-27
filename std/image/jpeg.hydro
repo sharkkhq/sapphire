@@ -8,9 +8,9 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/image/jpeg_core.asm" as gjpeg
-import "std/parse/tiff_ifd.asm" as tif
-import "std/image/pixel.asm" as px
+import "std/image/jpeg_core.hydro" as gjpeg
+import "std/parse/tiff_ifd.hydro" as tif
+import "std/image/pixel.hydro" as px
 
 const _JPEG_BOUND_HEADER: u64 = 1024
 const _JPEG_BOUND_BLOCK: u64 = 512

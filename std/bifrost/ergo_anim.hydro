@@ -7,7 +7,7 @@
 
 module_version 1, 0, 0
 
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/scene.hydro" as three
 
 const OK:           i32 = 0
 const ERR_INVALID:  i32 = -1

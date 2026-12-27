@@ -5,7 +5,7 @@
 
 module_version 1, 0, 0
 
-import "std/enc/range_coder.asm" as rc
+import "std/enc/range_coder.hydro" as rc
 
 export const MIN_SCRATCH: usize = 262144
 export const ARENA_HDR: usize = 512

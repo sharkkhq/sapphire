@@ -4,8 +4,8 @@
 
 module_version 1, 0, 0
 
-import "std/compress/corphish/format.asm" as fmt
-import "std/compress/corphish/entropy.asm" as ent
+import "std/compress/corphish/format.hydro" as fmt
+import "std/compress/corphish/entropy.hydro" as ent
 
 // ============================================================================
 // Constants

@@ -4,9 +4,9 @@
 
 module_version 1, 0, 0
 
-import "json/parse.asm" as jparse
-import "json/output.asm" as jout
-import "json/simd.asm" as jsimd
+import "json/parse.hydro" as jparse
+import "json/output.hydro" as jout
+import "json/simd.hydro" as jsimd
 
 export from "json/types.asm" {
 	JSON_NULL,
@@ -23,7 +23,7 @@ export from "json/types.asm" {
 	JsonWriter
 }
 
-export from "json/parse.asm" {
+export from "json/parse.hydro" {
 	array_begin,
 	array_get,
 	array_step,
@@ -68,7 +68,7 @@ export from "json/parse.asm" {
 	writer_u64
 }
 
-export from "json/output.asm" {
+export from "json/output.hydro" {
 	writer_f32_bits,
 	writer_f64_bits,
 	writer_array_begin,
@@ -79,7 +79,7 @@ export from "json/output.asm" {
 	writer_set_indent
 }
 
-export from "json/simd.asm" {
+export from "json/simd.hydro" {
 	json_index_structural,
 	json_index_structural_simd,
 	validate_simd,

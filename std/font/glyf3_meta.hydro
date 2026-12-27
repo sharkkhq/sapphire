@@ -1,8 +1,8 @@
 // Canonical static-face META. Emit extras in lexical order, names in glyph order.
 module_version 1, 0, 0
 
-import "std/ds/writer.asm" as writer
-import "std/enc/codec.asm" as codec
+import "std/ds/writer.hydro" as writer
+import "std/enc/codec.hydro" as codec
 
 export struct Name
 	data: *const u8

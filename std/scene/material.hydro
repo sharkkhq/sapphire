@@ -1,6 +1,6 @@
 module_version 1, 0, 0
 
-import "std/parse.asm" as prs
+import "std/parse.hydro" as prs
 
 export const KMAT_MAGIC: u32 = 0x54414d4b
 export const KMAT_VERSION: u32 = 1

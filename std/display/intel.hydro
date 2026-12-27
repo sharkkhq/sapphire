@@ -13,9 +13,9 @@
 module_version 1, 0, 0
 
 import "std/abi/pci.asm" as pci
-import "std/mem.asm" as mem
-import "std/display/edid.asm" as edid
-import "std/display/dpcd.asm" as dpcd
+import "std/mem.hydro" as mem
+import "std/display/edid.hydro" as edid
+import "std/display/dpcd.hydro" as dpcd
 
 // Status / Error Codes
 export const OK: i64 = 0

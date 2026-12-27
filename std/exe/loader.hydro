@@ -10,7 +10,7 @@ module_version 1, 0, 0
 
 import "std/abi/exe.asm" as exe
 import "std/abi/version.asm" as ver
-import "std/exe/exe.asm" as exefmt
+import "std/exe/exe.hydro" as exefmt
 
 // ---- Binder / Loader Error Codes ----
 export const LOAD_OK:                    i64 = 0

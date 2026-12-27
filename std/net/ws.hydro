@@ -1,7 +1,7 @@
 // ws - canonical Hydro port; freestanding, caller-owned, zero bytes on import.
 module_version 1, 0, 0
 
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 
 export const WS_OP_CONT: u64 = 0
 export const WS_OP_TEXT: u64 = 1

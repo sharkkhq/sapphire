@@ -9,7 +9,7 @@ module_version 1, 0, 0
 
 import "std/gpu/rhi/device.asm" as gd
 import "std/abi/d3d12.asm" as d3d
-import "std/gpu/d3d12/rt.asm" as d12rt
+import "std/gpu/d3d12/rt.hydro" as d12rt
 
 // ---- Direct3D 12 Shader Model 6.6 Bindless Root Signature & Resource State Constants ----
 D3D12_ROOT_SIG_FLAG_CBV_SRV_UAV_DIRECTLY_INDEXED = 0x400

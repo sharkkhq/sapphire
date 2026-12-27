@@ -1,10 +1,10 @@
 // Dispatch and join are host barriers. Each worker owns one lane until join.
 module_version 1, 0, 0
 import "types.asm" as at
-import "mixer.asm" as mx
+import "mixer.hydro" as mx
 import "whismur_types.asm" as wt
-import "whismur_commands.asm" as commands
-import "whismur_reduce.asm" as combine
+import "whismur_commands.hydro" as commands
+import "whismur_reduce.hydro" as combine
 
 region text, align=16
 export function init(engine: *wt.Engine, lanes: *wt.Lane, count: usize): i32

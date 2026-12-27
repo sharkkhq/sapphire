@@ -6,17 +6,17 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/scene/mex.asm" as mex
-import "std/image/tex.asm" as tex
-import "std/scene/mex_mat.asm" as mmat
-import "std/scene/mex_filter.asm" as mflt
+import "std/mem.hydro" as smem
+import "std/scene/mex.hydro" as mex
+import "std/image/tex.hydro" as tex
+import "std/scene/mex_mat.hydro" as mmat
+import "std/scene/mex_filter.hydro" as mflt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/scene.asm" as three
-import "std/bifrost/ergo_post.asm" as post
-import "std/bifrost/ergo_anim.asm" as anim
-import "std/bifrost/ergo_pack_tex.asm" as ptex
+import "std/bifrost/scene.hydro" as three
+import "std/bifrost/ergo_post.hydro" as post
+import "std/bifrost/ergo_anim.hydro" as anim
+import "std/bifrost/ergo_pack_tex.hydro" as ptex
 
 // ============================================================================
 // 3. MEX1 / MATS / SKEL Scene & Geometry Loader Descriptor

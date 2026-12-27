@@ -6,7 +6,7 @@
 module_version 1, 0, 0
 
 import "../os/fs.asm" as osfs
-import "../hash/crc32c.asm" as crc32c
+import "../hash/crc32c.hydro" as crc32c
 
 // ---- Constants ----
 MAGIC       = 0x314C4157        // "WAL1" little-endian

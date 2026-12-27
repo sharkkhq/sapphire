@@ -1,9 +1,9 @@
 // Optional GLYA software compositor. Draw at the page's native pixel size.
 module_version 1, 0, 0
 
-import "std/font/glyf3.asm" as font
-import "std/draw2d/blit.asm" as blit
-import "std/draw2d/color.asm" as color
+import "std/font/glyf3.hydro" as font
+import "std/draw2d/blit.hydro" as blit
+import "std/draw2d/color.hydro" as color
 
 export struct Target
 	surface: *const blit.BlitSurface

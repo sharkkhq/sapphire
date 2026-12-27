@@ -6,7 +6,7 @@
 module_version 1, 0, 0
 
 import "types.asm" as bt
-import "resources.asm" as res
+import "resources.hydro" as res
 import "drivers/textures.asm" as textures
 
 alias bind_programs = res.bind_programs

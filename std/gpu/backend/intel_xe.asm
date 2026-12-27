@@ -8,12 +8,12 @@ module_version 1, 0, 0
 
 import "../../abi/linux.asm" as sys
 import "../../abi/drm.asm" as drm
-import "../../mem.asm" as mem
+import "../../mem.hydro" as mem
 import "../types.asm" as gt
 import "../intel/mi_regs.asm" as mi
-import "../intel/cmd.asm" as icmd
-import "../intel/compute.asm" as ics
-import "../intel/gfx.asm" as igfx
+import "../intel/cmd.hydro" as icmd
+import "../intel/compute.hydro" as ics
+import "../intel/gfx.hydro" as igfx
 
 INTEL_VENDOR_ID = 0x8086
 XE_VA_BASE      = 0x10000000

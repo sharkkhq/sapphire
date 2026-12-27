@@ -11,7 +11,7 @@ if_abi linux
 end
 if_abi win64_x64
 else
-	import "../fmt_float.asm" as ff
+	import "../fmt_float.hydro" as ff
 end
 import "../os/vm.asm" as vm
 

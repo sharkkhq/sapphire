@@ -5,17 +5,17 @@
 module_version 1, 0, 0
 
 import "std/gpu/types.asm" as gt
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "gpu_ops.asm" as br
 
 if_abi linux
 	import "std/gpu/intel/mi_regs.asm" as mi
-	import "std/gpu/intel/cmd.asm" as icmd
-	import "std/gpu/intel/compute.asm" as ics
-	import "std/gpu/intel/gfx.asm" as igfx
-	import "std/gpu/intel/eu.asm" as eu
+	import "std/gpu/intel/cmd.hydro" as icmd
+	import "std/gpu/intel/compute.hydro" as ics
+	import "std/gpu/intel/gfx.hydro" as igfx
+	import "std/gpu/intel/eu.hydro" as eu
 	import "std/gpu/backend/intel_drm.asm" as be
 	import "std/os/vm.asm" as vm
 end

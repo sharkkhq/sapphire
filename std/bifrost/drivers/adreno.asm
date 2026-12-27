@@ -12,24 +12,24 @@ import "gpu_ops.asm" as br
 if_abi aapcs64
 	import "std/os/linux.asm" as linux
 	import "std/os/vm.asm" as vm
-	import "std/gpu/shader_ir.asm" as shir
-	import "std/gpu/adreno/ir3.asm" as ir3
-	import "std/gpu/mem.asm" as gmem
+	import "std/gpu/shader_ir.hydro" as shir
+	import "std/gpu/adreno/ir3.hydro" as ir3
+	import "std/gpu/mem.hydro" as gmem
 	import "std/gpu/adreno/pm4_regs.asm" as pm4r
-	import "std/gpu/adreno/pm4.asm" as pm4
-	import "std/gpu/adreno/compute.asm" as adcs
-	import "std/gpu/adreno/cmd.asm" as acmd
-	import "std/gpu/adreno/gfx.asm" as agfx
+	import "std/gpu/adreno/pm4.hydro" as pm4
+	import "std/gpu/adreno/compute.hydro" as adcs
+	import "std/gpu/adreno/cmd.hydro" as acmd
+	import "std/gpu/adreno/gfx.hydro" as agfx
 	import "std/gpu/dxg/rt.asm" as dxgrt
 	import "std/gpu/backend/adreno_dxg.asm" as be
 elseif_abi win64_a64
-	import "std/gpu/shader_ir.asm" as shir
-	import "std/gpu/mem.asm" as gmem
+	import "std/gpu/shader_ir.hydro" as shir
+	import "std/gpu/mem.hydro" as gmem
 	import "std/gpu/adreno/pm4_regs.asm" as pm4r
-	import "std/gpu/adreno/pm4.asm" as pm4
-	import "std/gpu/adreno/compute.asm" as adcs
-	import "std/gpu/adreno/cmd.asm" as acmd
-	import "std/gpu/adreno/gfx.asm" as agfx
+	import "std/gpu/adreno/pm4.hydro" as pm4
+	import "std/gpu/adreno/compute.hydro" as adcs
+	import "std/gpu/adreno/cmd.hydro" as acmd
+	import "std/gpu/adreno/gfx.hydro" as agfx
 	import "std/gpu/backend/adreno_win32.asm" as be
 end
 

@@ -8,7 +8,7 @@
 
 module_version 1, 0, 0
 
-import "std/net/hpack.asm" as hpack
+import "std/net/hpack.hydro" as hpack
 
 // Frame types, flags, settings, error codes, stream states, and event kinds (RFC 9113)
 export const FRAME_DATA: u8                       = 0x00

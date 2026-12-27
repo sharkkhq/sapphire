@@ -1,7 +1,7 @@
 // Canonical Hydro port of std/gpu/amd/msaa.asm.
 module_version 1, 0, 0
 
-import "std/gpu/amd/pm4.asm" as pm4
+import "std/gpu/amd/pm4.hydro" as pm4
 import "std/gpu/amd/gfx10_3d_regs.asm" as reg
 import "std/gpu/amd/gfx10_regs.asm" as events
 

@@ -14,9 +14,9 @@ module_version 1, 0, 0
 if_arch aarch64
 
 	import "../../abi/dxg.asm" as dxg
-	import "../../mem.asm" as mem
+	import "../../mem.hydro" as mem
 	import "../types.asm" as gt
-	import "../adreno/cmd.asm" as acmd
+	import "../adreno/cmd.hydro" as acmd
 	import "../dxg/win32.asm" as dxgw
 
 	QC_ALLOC_PRIV_SIZE = 304

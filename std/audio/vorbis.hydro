@@ -6,9 +6,9 @@
 module_version 1, 0, 0
 
 import "types.asm" as at
-import "ogg.asm" as ogg
-import "std/enc/bitstream.asm" as bs
-import "std/math/f64_bits.asm" as fb
+import "ogg.hydro" as ogg
+import "std/enc/bitstream.hydro" as bs
+import "std/math/f64_bits.hydro" as fb
 
 // ============================================================================
 // Public Constants

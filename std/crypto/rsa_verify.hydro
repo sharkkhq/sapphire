@@ -6,8 +6,8 @@
 
 module_version 1, 0, 0
 
-import "std/crypto/sha256.asm" as s256
-import "std/crypto/sha512.asm" as s512
+import "std/crypto/sha256.hydro" as s256
+import "std/crypto/sha512.hydro" as s512
 
 export const RSA_MAX_BYTES: usize = 512
 export const RSA_MIN_BYTES: usize = 128

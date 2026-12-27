@@ -11,10 +11,10 @@
 
 module_version 1, 0, 0
 
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as smem
-import "std/math/bigrat.asm" as br
-import "std/ds/outbuf.asm" as ob
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as smem
+import "std/math/bigrat.hydro" as br
+import "std/ds/outbuf.hydro" as ob
 
 const MAX_ITEMS: u32 = 0x1fffffff
 

@@ -6,8 +6,8 @@
 module_version 1, 0, 0
 
 import "wal.asm" as wal
-import "../ds/hashmap.asm" as hm
-import "../compress/lz4.asm" as lz4
+import "../ds/hashmap.hydro" as hm
+import "../compress/lz4.hydro" as lz4
 import "../os/fs.asm" as osfs
 
 // ---- WAL Record Flags ----

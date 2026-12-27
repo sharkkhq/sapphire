@@ -8,13 +8,13 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/csprng.asm" as csprng
-import "std/net/tls13_record.asm" as rec
-import "std/net/tls13.asm" as tls
+import "std/mem.hydro" as mem
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/csprng.hydro" as csprng
+import "std/net/tls13_record.hydro" as rec
+import "std/net/tls13.hydro" as tls
 
 // ============================================================================
 // Constants (RFC 9000, RFC 9001, RFC 9002)

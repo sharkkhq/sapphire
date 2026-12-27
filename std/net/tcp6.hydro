@@ -3,9 +3,9 @@
 // Emit checksum.text, wire.text, mem.text and tcp6.text.
 module_version 1, 1, 0
 
-import "std/net/checksum.asm" as sums
-import "std/net/wire.asm" as wire
-import "std/mem.asm" as mem
+import "std/net/checksum.hydro" as sums
+import "std/net/wire.hydro" as wire
+import "std/mem.hydro" as mem
 
 export const CLOSED: u8 = 0
 export const LISTEN: u8 = 1

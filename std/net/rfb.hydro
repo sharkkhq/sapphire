@@ -5,7 +5,7 @@
 
 module_version 1, 0, 0
 
-import "../mem.asm" as smem
+import "../mem.hydro" as smem
 
 export const STATE_VERSION:     u32 = 0
 export const GREETING_LEN:      usize = 12

@@ -1,6 +1,6 @@
 // BZIP2 stream and headerless level-1 codec.
 module_version 1, 0, 0
-import "std/enc/bitstream.asm" as bs
+import "std/enc/bitstream.hydro" as bs
 
 export const ERR_INVALID: isize = -1
 export const ERR_OVERFLOW: isize = -2

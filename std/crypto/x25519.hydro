@@ -1,6 +1,6 @@
 module_version 1, 0, 0
 // RFC 7748 X25519; fixed 255-step Montgomery ladder and branchless swaps.
-import "std/crypto/fe25519.asm" as fe
+import "std/crypto/fe25519.hydro" as fe
 
 export const KEY_SIZE: usize = 32
 

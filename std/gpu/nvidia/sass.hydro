@@ -6,7 +6,7 @@
 module_version 1, 0, 0
 
 import "std/gpu/types.asm" as gt
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 import "std/gpu/nvidia/regs.asm" as nvr
 
 // ============================================================================

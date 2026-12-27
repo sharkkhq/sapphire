@@ -4,7 +4,7 @@
 
 module_version 1, 0, 0
 
-import "std/enc/bitstream.asm" as bs
+import "std/enc/bitstream.hydro" as bs
 
 region text, align=16
 

@@ -146,10 +146,10 @@ asm [=[
 if_abi none
 else
 ]=]
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
 
 region text, align=16
 

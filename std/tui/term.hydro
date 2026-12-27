@@ -4,7 +4,7 @@
 
 module_version 1, 0, 0
 
-import "std/tui/ansi.asm" as ansi
+import "std/tui/ansi.hydro" as ansi
 
 // ---- Attribute & Error Constants ----
 export const TERM_ATTR_FG_RGB: u32 = 1

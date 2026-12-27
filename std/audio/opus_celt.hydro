@@ -3,8 +3,8 @@
 module_version 1, 0, 0
 
 import "types.asm" as at
-import "opus_ec.asm" as ec
-import "std/math/f64_bits.asm" as fb
+import "opus_ec.hydro" as ec
+import "std/math/f64_bits.hydro" as fb
 
 export const SCRATCH_BYTES: usize = 73728
 

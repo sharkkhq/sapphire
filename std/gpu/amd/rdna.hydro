@@ -20,7 +20,7 @@
 
 module_version 1, 0, 0
 
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 // ---- Target Generations ----
 export const RDNA_GEN_2: u64 = 10 // GFX10.3 / gfx1030 (RDNA 2)

@@ -3,10 +3,10 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/storage/spk.asm" as spk
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/storage/spk.hydro" as spk
 
 // ---- Wire Constants ----
 export const SIDX_MAGIC:              u32 = 0x58444953 // "SIDX" LE

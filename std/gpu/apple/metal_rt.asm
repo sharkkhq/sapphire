@@ -7,7 +7,7 @@
 
 module_version 1, 0, 0
 
-import "msl.asm" as msl
+import "msl.hydro" as msl
 
 // ---- Metal Constants ----
 MTL_RESOURCE_STORAGE_MODE_SHARED = 0        // Unified memory CPU+GPU coherent (zero copy on Apple Silicon!)

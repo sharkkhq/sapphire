@@ -4,8 +4,8 @@
 
 module_version 1, 0, 0
 
-import "acpi.asm" as acpi
-import "../mem.asm" as smem
+import "acpi.hydro" as acpi
+import "../mem.hydro" as smem
 
 export const SIG_DSDT: u32 = 0x54445344 // "DSDT"
 

@@ -6,15 +6,15 @@ asm [=[
 module_version 1, 0, 0
 
 import "types.asm" as tt
-import "events.asm" as ev
-import "doc.asm" as doc
-import "std/scan.asm" as scan
+import "events.hydro" as ev
+import "doc.hydro" as doc
+import "std/scan.hydro" as scan
 asm [=[
 if_abi win64_x64
 	alias _toml_utf8_simd = ev._toml_validate_utf8_scalar
 	alias _toml_utf8_avx2 = ev._toml_validate_utf8_scalar
 else
-	import "std/unicode.asm" as uni
+	import "std/unicode.hydro" as uni
 	alias _toml_utf8_simd = uni.validate_utf8_simd
 	if_arch x86_64
 		alias _toml_utf8_avx2 = uni.validate_utf8_avx2

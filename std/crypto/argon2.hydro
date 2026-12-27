@@ -1,6 +1,6 @@
 module_version 1, 0, 0
 
-import "std/crypto/blake2b.asm" as b2b
+import "std/crypto/blake2b.hydro" as b2b
 export const ARGON2_D: usize = 0
 export const ARGON2_I: usize = 1
 export const ARGON2_ID: usize = 2

@@ -1,7 +1,7 @@
 module_version 1, 0, 0
 // RFC 8032 Ed25519 signing and verification with extended Edwards coordinates.
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/sha512.asm" as s512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/sha512.hydro" as s512
 
 export const SEED_SIZE: usize = 32
 export const PUBKEY_SIZE: usize = 32

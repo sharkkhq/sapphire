@@ -10,7 +10,7 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 
 export const OK:      i64 = 0

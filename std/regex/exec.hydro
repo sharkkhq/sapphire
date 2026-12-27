@@ -8,7 +8,7 @@
 module_version 1, 0, 0
 
 import "types.asm" as rt
-import "std/scan.asm" as scan
+import "std/scan.hydro" as scan
 
 const _EX_DEFAULT_BUDGET: u64 = 262144
 const _EX_MIN_STATES: u64 = 64

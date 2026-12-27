@@ -1,6 +1,6 @@
 module_version 1, 0, 0
 
-import "std/crypto/ct.asm" as ct
+import "std/crypto/ct.hydro" as ct
 export const BLOCK_SIZE: usize = 16
 export const KEY128_SIZE: usize = 16
 export const KEY192_SIZE: usize = 24

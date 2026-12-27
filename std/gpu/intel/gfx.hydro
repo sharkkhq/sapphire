@@ -6,7 +6,7 @@ module_version 1, 0, 0
 
 import "std/gpu/types.asm" as gt
 import "std/gpu/intel/mi_regs.asm" as mi
-import "std/gpu/intel/cmd.asm" as icmd
+import "std/gpu/intel/cmd.hydro" as icmd
 
 // Vertex buffer binding descriptor (24 bytes)
 export struct VertexBufferDesc

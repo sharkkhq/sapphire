@@ -1,7 +1,7 @@
 module_version 1, 0, 0
 import "types.asm" as at
-import "mixer.asm" as mx
-import "std/ds/spsc.asm" as spsc
+import "mixer.hydro" as mx
+import "std/ds/spsc.hydro" as spsc
 import "std/atomic.asm" as atom
 
 export enum CompletionState: u32

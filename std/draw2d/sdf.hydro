@@ -8,7 +8,7 @@ assert SdfSeg16.ALIGN == 4
 assert SdfRoundRectShadow.ALIGN == 4
 ]=]
 
-import "std/draw2d/blit.asm" as blit
+import "std/draw2d/blit.hydro" as blit
 
 export const _SDF_BOX_X0: u32 = 0
 export const _SDF_BOX_Y0: u32 = 8

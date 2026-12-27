@@ -1,7 +1,7 @@
 // std/hash/xxhash.hydro — Layer 1: Complete Official xxHash Family (XXH32, XXH64, XXH3-64, XXH3-128)
 module_version 1, 0, 0
 
-import "std/arch/dispatch.asm" as disp
+import "std/arch/dispatch.hydro" as disp
 
 export const XXH_PRIME32_1: u32 = 0x9E3779B1
 export const XXH_PRIME32_2: u32 = 0x85EBCA77

@@ -1,7 +1,7 @@
 // LZ4 frame v1 and high-compression block encoder.
 module_version 1, 0, 0
-import "std/compress/lz4.asm" as lz4
-import "std/hash/xxhash.asm" as xxh
+import "std/compress/lz4.hydro" as lz4
+import "std/hash/xxhash.hydro" as xxh
 
 export const LZ4F_MAGIC: u32 = 0x184d2204
 export const LZ4F_SKIP_MAGIC_MIN: u32 = 0x184d2a50

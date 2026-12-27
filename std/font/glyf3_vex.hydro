@@ -1,10 +1,10 @@
 // Convenience entry points for standalone VEX callers.
 module_version 1, 0, 0
 
-import "std/vex/vex.asm" as vex
-import "std/vex/filled.asm" as filled
-import "std/font/glyf3_icon.asm" as icons
-import "std/font/glyf3_source.asm" as source
+import "std/vex/vex.hydro" as vex
+import "std/vex/filled.hydro" as filled
+import "std/font/glyf3_icon.hydro" as icons
+import "std/font/glyf3_source.hydro" as source
 
 export const OK: u32 = 0
 export const INVALID: u32 = 1

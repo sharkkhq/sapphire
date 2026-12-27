@@ -12,7 +12,7 @@ module_version 1, 0, 0
 if_arch aarch64
 
 	import "../../abi/dxg.asm" as dxg
-	import "../../mem.asm" as mem
+	import "../../mem.hydro" as mem
 
 	// GDI constants for StretchDIBits
 	DIB_RGB_COLORS = 0

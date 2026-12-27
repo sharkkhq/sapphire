@@ -8,10 +8,10 @@
 
 module_version 1, 0, 0
 
-import "../mem.asm" as mem
-import "nvidia/cmd.asm" as nvcmd
-import "nvidia/compute.asm" as nvcs
-import "nvidia/gfx.asm" as nvgfx
+import "../mem.hydro" as mem
+import "nvidia/cmd.hydro" as nvcmd
+import "nvidia/compute.hydro" as nvcs
+import "nvidia/gfx.hydro" as nvgfx
 import "backend/nvidia_drm.asm" as be
 
 GpuDevice_SIZE = be.GpuDevice.SIZE

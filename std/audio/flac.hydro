@@ -3,9 +3,9 @@
 module_version 1, 0, 0
 
 import "types.asm" as at
-import "stream.asm" as astream
-import "pcm.asm" as pcm
-import "ogg.asm" as ogg
+import "stream.hydro" as astream
+import "pcm.hydro" as pcm
+import "ogg.hydro" as ogg
 
 const _MAGIC_FLAC: u32 = 0x43614C66
 const _MAGIC_OGGS: u32 = 0x5367674F

@@ -4,7 +4,7 @@
 
 module_version 1, 0, 0
 
-import "std/enc/range_coder.asm" as rc
+import "std/enc/range_coder.hydro" as rc
 
 export const SCRATCH_HDR: usize = 64
 export const CTX_FREQ_OFF: usize = 0

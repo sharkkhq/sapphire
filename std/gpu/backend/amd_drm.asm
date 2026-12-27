@@ -14,8 +14,8 @@ if_abi linux
 
 	import "../../abi/drm.asm" as drm
 	import "../types.asm" as gt
-	import "../amd/cmd.asm" as acmd
-	import "../amd/cmd_gfx.asm" as agcmd
+	import "../amd/cmd.hydro" as acmd
+	import "../amd/cmd_gfx.hydro" as agcmd
 	import "../drm/amdgpu_rt.asm" as amdgpu
 
 	// Caller-owned unified GPU device state (216 bytes; zero hidden heap allocations)

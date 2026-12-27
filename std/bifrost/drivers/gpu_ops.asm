@@ -7,7 +7,7 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/gpu/types.asm" as gt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core

@@ -13,7 +13,7 @@
 
 module_version 1, 0, 0
 
-import "std/hash/crc32.asm" as crc32
+import "std/hash/crc32.hydro" as crc32
 
 export const HEADER_SIZE: usize = 20
 export const TXID_SIZE: usize = 12

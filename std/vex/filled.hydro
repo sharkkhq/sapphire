@@ -1,9 +1,9 @@
 // Integral static subset of a validated VEX document. No renderer dependency.
 module_version 1, 0, 0
 
-import "std/vex/geometry.asm" as geo
-import "std/vex/scan.asm" as scan
-import "std/str.asm" as strings
+import "std/vex/geometry.hydro" as geo
+import "std/vex/scan.hydro" as scan
+import "std/str.hydro" as strings
 
 export const OK: u32 = 0
 export const INVALID: u32 = 1

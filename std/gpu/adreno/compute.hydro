@@ -6,8 +6,8 @@ module_version 1, 0, 0
 
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/shader_ir.hydro" as shir
 
 // Adreno A7xx hardware register IDs matching std/gpu/adreno/ir3.asm
 export const CS_HW_INVALID_REG: u32 = 0xfc

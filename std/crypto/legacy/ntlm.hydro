@@ -8,7 +8,7 @@ asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS
 
 module_version 1, 0, 0
 
-import "std/crypto/legacy/md4.asm" as md4
+import "std/crypto/legacy/md4.hydro" as md4
 
 export const DIGEST_SIZE: usize = 16
 

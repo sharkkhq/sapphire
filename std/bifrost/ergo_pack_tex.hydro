@@ -7,11 +7,11 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/storage/spk.asm" as spk
-import "std/storage/sidx.asm" as sidx
-import "std/image/tex.asm" as tex
-import "std/image/tex_codec.asm" as tcodec
+import "std/mem.hydro" as smem
+import "std/storage/spk.hydro" as spk
+import "std/storage/sidx.hydro" as sidx
+import "std/image/tex.hydro" as tex
+import "std/image/tex_codec.hydro" as tcodec
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 

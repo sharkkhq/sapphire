@@ -4,7 +4,7 @@
 
 module_version 1, 0, 0
 
-import "std/enc/bitstream.asm" as bs
+import "std/enc/bitstream.hydro" as bs
 
 export const MAX_BITS: u32 = 15
 export const MAX_SYMS: u32 = 288

@@ -11,7 +11,7 @@
 
 module_version 1, 0, 0
 
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 
 export const OK:           i64 = 0
 export const ERR_INVALID:  i64 = -1

@@ -7,7 +7,7 @@
 
 module_version 1, 0, 0
 
-import "std/net/qpack.asm" as qpack
+import "std/net/qpack.hydro" as qpack
 
 // Generic local errors (negative)
 export const ERR_INVALID: isize   = -1

@@ -4,7 +4,7 @@ module_version 1, 0, 0
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
-import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/pm4.hydro" as apm4
 
 export const DB_HTILE_DATA_BASE: u64 = 0x28014
 export const DB_HTILE_DATA_BASE_HI: u64 = 0x28018

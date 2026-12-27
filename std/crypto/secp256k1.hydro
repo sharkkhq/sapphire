@@ -1,8 +1,8 @@
 module_version 1, 0, 0
 // secp256k1 ECDH, ECDSA and BIP-340 Schnorr; complete projective arithmetic.
 
-import "std/crypto/sha256.asm" as s256
-import "std/crypto/ct.asm" as ct
+import "std/crypto/sha256.hydro" as s256
+import "std/crypto/ct.hydro" as ct
 export const SECP_SCALAR_SIZE: u64 = 32
 export const SECP_PUBKEY_UNCOMP_SIZE: u64 = 65
 export const SECP_PUBKEY_COMP_SIZE: u64 = 33

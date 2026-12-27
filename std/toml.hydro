@@ -16,10 +16,10 @@
 module_version 1, 0, 0
 
 
-import "toml/events.asm" as tev
-import "toml/doc.asm" as tdoc
-import "toml/simd.asm" as tsimd
-import "toml_writer.asm" as tw
+import "toml/events.hydro" as tev
+import "toml/doc.hydro" as tdoc
+import "toml/simd.hydro" as tsimd
+import "toml_writer.hydro" as tw
 // ---- Event & Token Kinds ----
 
 export const TOML_EOF: u64 = 0

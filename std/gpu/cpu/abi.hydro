@@ -6,9 +6,9 @@
 
 module_version 1, 0, 0
 
-import "std/math/f64_bits.asm" as fb
-import "std/mem.asm" as smem
-import "std/image/tex_codec.asm" as tcodec
+import "std/math/f64_bits.hydro" as fb
+import "std/mem.hydro" as smem
+import "std/image/tex_codec.hydro" as tcodec
 
 // ---- CPU Wave ISA Constants ----
 export const CPU_ISA_NONE: u32 = 0

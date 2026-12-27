@@ -2,9 +2,9 @@
 // before finish computes checksums. A nil destination measures the same layout.
 module_version 1, 0, 0
 
-import "std/font/glyf3.asm" as font
-import "std/hash/crc32c.asm" as crc
-import "std/ds/writer.asm" as writer
+import "std/font/glyf3.hydro" as font
+import "std/hash/crc32c.hydro" as crc
+import "std/ds/writer.hydro" as writer
 
 export struct Pack
 	data: *u8

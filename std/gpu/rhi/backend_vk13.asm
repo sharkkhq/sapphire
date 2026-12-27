@@ -8,7 +8,7 @@ module_version 1, 0, 0
 
 import "std/gpu/rhi/device.asm" as gd
 import "std/abi/vulkan.asm" as vk
-import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/vk/rt.hydro" as vkrt
 import "std/gpu/vk/linux.asm" as vkl
 
 // ---- Vulkan 1.3 / VK_KHR_dynamic_rendering / VK_EXT_descriptor_indexing Constants ----

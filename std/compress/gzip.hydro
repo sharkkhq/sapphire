@@ -1,7 +1,7 @@
 // RFC 1952 members over raw DEFLATE. Ratio limits apply to the entire input.
 module_version 1, 0, 0
-import "std/compress/deflate.asm" as deflate
-import "std/hash/crc32.asm" as crc32
+import "std/compress/deflate.hydro" as deflate
+import "std/hash/crc32.hydro" as crc32
 
 export const ERR_INVALID: isize = -1
 export const ERR_OVERFLOW: isize = -2

@@ -4,8 +4,8 @@
 module_version 1, 0, 0
 
 import "types.asm" as jt
-import "parse.asm" as jp
-import "std/fmt_float.asm" as ff
+import "parse.hydro" as jp
+import "std/fmt_float.hydro" as ff
 
 // ============================================================================
 // Portable 6-ABI Float Writer Region (`text_fmt`)

@@ -6,7 +6,7 @@
 module_version 1, 0, 0
 
 import "std/gpu/types.asm" as gt
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 region text
 

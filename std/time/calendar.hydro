@@ -1,6 +1,6 @@
 // Freestanding 16-calendar engine (ES2026 / ECMA-402).
 module_version 1, 0, 0
-import "std/time/date.asm" as date
+import "std/time/date.hydro" as date
 
 export const CAL_ISO8601: u32 = 0
 export const CAL_GREGORY: u32 = 1

@@ -3,12 +3,12 @@
 module_version 1, 0, 0
 
 import "types.asm" as at
-import "ogg.asm" as ogg
-import "pcm.asm" as pcm
-import "std/math/f64_bits.asm" as fb
-import "opus_ec.asm" as ec
-import "opus_celt.asm" as celt
-import "opus_silk.asm" as silk
+import "ogg.hydro" as ogg
+import "pcm.hydro" as pcm
+import "std/math/f64_bits.hydro" as fb
+import "opus_ec.hydro" as ec
+import "opus_celt.hydro" as celt
+import "opus_silk.hydro" as silk
 
 export enum Mode: u32
 	SILK = 0

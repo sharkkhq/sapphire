@@ -4,11 +4,11 @@
 
 module_version 1, 0, 0
 
-import "std/draw2d/blit.asm" as blit
-import "std/compress/deflate.asm" as deflate
-import "std/math/fixed.asm" as math
-import "std/draw2d/color.asm" as color
-import "std/hash/crc32c.asm" as crc32c
+import "std/draw2d/blit.hydro" as blit
+import "std/compress/deflate.hydro" as deflate
+import "std/math/fixed.hydro" as math
+import "std/draw2d/color.hydro" as color
+import "std/hash/crc32c.hydro" as crc32c
 
 region default_pack, align=8
 asm [=[

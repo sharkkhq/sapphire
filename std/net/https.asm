@@ -5,7 +5,7 @@
 
 module_version 1, 0, 0
 
-import "std/net/tls13.asm" as tls
+import "std/net/tls13.hydro" as tls
 if_abi linux
 	import "std/os/net_linux.asm" as net
 elseif_abi darwin

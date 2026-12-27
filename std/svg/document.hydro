@@ -12,10 +12,10 @@
 
 module_version 1, 0, 0
 
-import "std/vex/geometry.asm" as stream
-import "std/str.asm" as strings
-import "std/enc/codec.asm" as codec
-import "std/ds/writer.asm" as writer
+import "std/vex/geometry.hydro" as stream
+import "std/str.hydro" as strings
+import "std/enc/codec.hydro" as codec
+import "std/ds/writer.hydro" as writer
 // ---- Error Codes (VEX-compatible numbering) ----
 
 export const OK: u32            = 0

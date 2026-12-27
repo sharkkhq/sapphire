@@ -4,8 +4,8 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
-import "std/scan.asm" as scan
+import "std/mem.hydro" as mem
+import "std/scan.hydro" as scan
 import "std/regex/types.asm" as rt
 
 const _NFA_DANGLE: u64 = 0xFFFFFFFE

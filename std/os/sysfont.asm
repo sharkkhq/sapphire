@@ -66,17 +66,17 @@ if_abi win64
 	import "win32_proc.asm" as wproc
 elseif_abi darwin
 	import "../abi/darwin.asm" as dar
-	import "../str.asm" as str
-	import "../cli.asm" as cli
-	import "../unicode.asm" as uni
+	import "../str.hydro" as str
+	import "../cli.hydro" as cli
+	import "../unicode.hydro" as uni
 	import "darwin_fs.asm" as lfs
 	import "darwin_proc.asm" as proc
 elseif_abi none
 else
 	import "../abi/linux.asm" as sys
-	import "../str.asm" as str
-	import "../cli.asm" as cli
-	import "../unicode.asm" as uni
+	import "../str.hydro" as str
+	import "../cli.hydro" as cli
+	import "../unicode.hydro" as uni
 	import "linux_fs.asm" as lfs
 	import "linux_proc.asm" as proc
 end

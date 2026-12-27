@@ -8,7 +8,7 @@ module_version 1, 0, 0
 
 import "../../abi/linux.asm" as sys
 import "../../abi/drm.asm" as drm
-import "../../mem.asm" as mem
+import "../../mem.hydro" as mem
 import "../../os/linux.asm" as linux
 import "../types.asm" as gt
 

@@ -1,6 +1,6 @@
 module_version 1, 0, 0
 
-import "std/crypto/pbkdf2.asm" as pbkdf2
+import "std/crypto/pbkdf2.hydro" as pbkdf2
 
 export struct ScryptParams
 	password: u64

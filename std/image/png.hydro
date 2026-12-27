@@ -8,7 +8,7 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/compress/deflate.asm" as deflate
+import "std/compress/deflate.hydro" as deflate
 
 const _DEC_PLTE_OFF: u64 = 8192 // 256 * 3 = 768 bytes
 const _DEC_TRNS_OFF: u64 = 8960 // 256 bytes (default 255)

@@ -10,7 +10,7 @@
 module_version 1, 0, 0
 
 import "std/abi/vulkan.asm" as vk
-import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/vk/rt.hydro" as vkrt
 
 // Caller-owned Vulkan runtime context (912 bytes; includes swapchain arrays & mem_props)
 struct VkCtx

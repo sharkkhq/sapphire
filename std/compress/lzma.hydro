@@ -1,11 +1,11 @@
 // LZMA1, LZMA2 and XZ. Distances in the repeat history are zero based.
 module_version 1, 0, 0
 
-import "std/enc/range_coder.asm" as rc
-import "std/enc/transforms.asm" as xform
-import "std/hash/crc.asm" as crc
-import "std/hash/crc32.asm" as crc32
-import "std/crypto/sha256.asm" as sha256
+import "std/enc/range_coder.hydro" as rc
+import "std/enc/transforms.hydro" as xform
+import "std/hash/crc.hydro" as crc
+import "std/hash/crc32.hydro" as crc32
+import "std/crypto/sha256.hydro" as sha256
 
 export const _PROB_INIT: usize = 1024
 export const _PROB_IS_MATCH: usize = 0

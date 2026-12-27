@@ -11,7 +11,7 @@ module_version 1, 0, 0
 import "../abi/linux.asm" as sys
 import "../abi/wayland.asm" as wl
 import "../abi/window.asm" as wabi
-import "../mem.asm" as mem
+import "../mem.hydro" as mem
 import "linux.asm" as linux
 
 WL_RX_BUF_CAP = 8192

@@ -3,7 +3,7 @@
 
 module_version 1, 0, 0
 
-import "../mem.asm" as mem
+import "../mem.hydro" as mem
 import "apple/metal_rt.asm" as mtl
 import "apple/metal_gfx.asm" as mgfx
 import "backend/apple_metal.asm" as be

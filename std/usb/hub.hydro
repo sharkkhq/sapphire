@@ -4,7 +4,7 @@
 
 module_version 1, 0, 0
 
-import "std/usb/desc.asm" as desc
+import "std/usb/desc.hydro" as desc
 
 export const DT_HUB:    u16 = 0x29
 export const DT_SS_HUB: u16 = 0x2A

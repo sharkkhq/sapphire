@@ -3,7 +3,7 @@
 
 module_version 1, 0, 0
 
-import "std/image/tex.asm" as tex
+import "std/image/tex.hydro" as tex
 
 // ---- Semantic Mip Filter Modes ----
 

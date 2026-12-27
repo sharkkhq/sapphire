@@ -3,8 +3,8 @@
 module_version 1, 0, 0
 
 import "regex/types.asm" as typ
-import "regex/compile.asm" as comp
-import "regex/exec.asm" as exec
+import "regex/compile.hydro" as comp
+import "regex/exec.hydro" as exec
 
 export const RE_FLAG_I: u32 = typ.RE_FLAG_I
 export const RE_FLAG_M: u32 = typ.RE_FLAG_M
@@ -31,8 +31,8 @@ asm [=[
 ]=]
 
 export from "regex/types.asm" { RegexConfig, RegexInput, RegexMatch }
-export from "regex/compile.asm" { config_init, config_set_realloc, config_set_find_bytes, config_set_find_multi, compile, destroy, num_captures }
-export from "regex/exec.asm" { cache_new, cache_free, is_match, find, captures }
+export from "regex/compile.hydro" { config_init, config_set_realloc, config_set_find_bytes, config_set_find_multi, compile, destroy, num_captures }
+export from "regex/exec.hydro" { cache_new, cache_free, is_match, find, captures }
 
 region rodata, align=16
 	emit exec.rodata

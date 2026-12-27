@@ -1,6 +1,6 @@
 // Freestanding, zero-copy IANA TZif v1/v2/v3/v4 parsing and POSIX TZ evaluation.
 module_version 1, 0, 0
-import "std/time/date.asm" as date
+import "std/time/date.hydro" as date
 
 export const MAGIC: u32 = 0x545A6966
 export const HDR_SIZE: u32 = 44

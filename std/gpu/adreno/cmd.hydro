@@ -6,11 +6,11 @@
 module_version 1, 0, 0
 
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/mem.hydro" as gmem
+import "std/gpu/shader_ir.hydro" as shir
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
 
 region text
 

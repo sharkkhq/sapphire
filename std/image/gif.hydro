@@ -19,7 +19,7 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/compress/lzw.asm" as lzw
+import "std/compress/lzw.hydro" as lzw
 
 // Encoder temporary layout inside caller scratch:
 //   [0 .. 32768)               palette hash table (4096 * 8 bytes, reused by lzw.compress)

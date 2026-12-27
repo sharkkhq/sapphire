@@ -13,9 +13,9 @@
 
 module_version 1, 0, 0
 
-import "std/crypto/blake2s.asm" as blake2s
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/blake2s.hydro" as blake2s
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/chacha20_poly1305.hydro" as cc
 
 export const KEY_SIZE: usize = 32
 export const MAC_SIZE: usize = 16

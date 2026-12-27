@@ -1,7 +1,7 @@
 module_version 1, 0, 0
 
-import "std/crypto/legacy/blowfish.asm" as blowfish
-import "std/crypto/ct.asm" as ct
+import "std/crypto/legacy/blowfish.hydro" as blowfish
+import "std/crypto/ct.hydro" as ct
 export const MIN_COST: usize = 4
 export const MAX_COST: usize = 31
 export const SALT_SIZE: usize = 16

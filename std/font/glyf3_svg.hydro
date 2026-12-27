@@ -1,8 +1,8 @@
 // GLYF 3 single-glyph SVG exporter. See docs/glyf-v3.md.
 module_version 1, 0, 0
 
-import "std/ds/writer.asm" as writer
-import "std/font/glyf3.asm" as font
+import "std/ds/writer.hydro" as writer
+import "std/font/glyf3.hydro" as font
 
 export const OK: u32 = 0
 export const INVALID: u32 = 1

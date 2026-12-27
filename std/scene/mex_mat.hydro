@@ -4,7 +4,7 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 
 // Local status codes matching mex.hydro (keeps mex_mat -> mex acyclic)
 const MAT_OK:          i32 = 0

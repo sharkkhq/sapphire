@@ -8,9 +8,9 @@ assert CrossfadeRectSpec.ALIGN == 8
 assert CornerClipSpec.ALIGN == 8
 ]=]
 
-import "std/draw2d/blit.asm" as blit
-import "std/math/fixed.asm" as math
-import "std/draw2d/color.asm" as color
+import "std/draw2d/blit.hydro" as blit
+import "std/math/fixed.hydro" as math
+import "std/draw2d/color.hydro" as color
 
 export const BLIT_FLAG_PREMUL: u32 = 1
 export const BLIT_FLAG_BILINEAR: u32 = 2

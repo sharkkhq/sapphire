@@ -4,7 +4,7 @@
 
 module_version 1, 0, 0
 
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 
 export const PI:  f64 = 3.14159265358979323846
 export const TAU: f64 = 6.28318530717958647692

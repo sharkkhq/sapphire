@@ -1,7 +1,7 @@
 module_version 1, 0, 0
 
-import "std/math/fixed.asm" as math
-import "std/draw2d/color.asm" as color
+import "std/math/fixed.hydro" as math
+import "std/draw2d/color.hydro" as color
 
 
 region text, align=16

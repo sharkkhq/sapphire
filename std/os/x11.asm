@@ -13,7 +13,7 @@ module_version 1, 0, 0
 import "../abi/linux.asm" as sys
 import "../abi/wayland.asm" as wl
 import "../abi/x11.asm" as x11p
-import "../mem.asm" as mem
+import "../mem.hydro" as mem
 import "linux.asm" as linux
 
 X11_STRIP_BUF_BYTES  = 14688     // advise:ignore prefix-stutter

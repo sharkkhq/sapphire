@@ -9,7 +9,7 @@
 
 module_version 1, 0, 0
 
-import "std/arch/dispatch.asm" as disp
+import "std/arch/dispatch.hydro" as disp
 
 export const CHACHA20_KEY_SIZE: usize = 32
 export const CHACHA20_NONCE_SIZE: usize = 12

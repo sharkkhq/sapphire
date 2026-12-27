@@ -7,7 +7,7 @@ module_version 1, 0, 0
 
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
-import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/pm4.hydro" as pm4
 
 // Caller-supplied Adreno A7xx Hardware 3D Draw Descriptor (128 bytes)
 export struct GfxDrawDesc

@@ -5,18 +5,18 @@
 
 module_version 1, 0, 0
 
-import "std/enc/transforms.asm" as xform
-import "std/enc/rans.asm" as rans
-import "std/hash/xxhash.asm" as xxh
-import "std/hash/crc32c.asm" as crc32c
-import "std/compress/corphish/format.asm" as fmt
-import "std/compress/corphish/facade.asm" as fac
-import "std/compress/corphish/entropy.asm" as ent
-import "std/compress/corphish/aquajet.asm" as aj
-import "std/compress/corphish/watergun.asm" as wg
-import "std/compress/corphish/vicegrip.asm" as vg
-import "std/compress/corphish/crabhammer.asm" as chm
-import "std/compress/corphish/endeavor.asm" as endv
+import "std/enc/transforms.hydro" as xform
+import "std/enc/rans.hydro" as rans
+import "std/hash/xxhash.hydro" as xxh
+import "std/hash/crc32c.hydro" as crc32c
+import "std/compress/corphish/format.hydro" as fmt
+import "std/compress/corphish/facade.hydro" as fac
+import "std/compress/corphish/entropy.hydro" as ent
+import "std/compress/corphish/aquajet.hydro" as aj
+import "std/compress/corphish/watergun.hydro" as wg
+import "std/compress/corphish/vicegrip.hydro" as vg
+import "std/compress/corphish/crabhammer.hydro" as chm
+import "std/compress/corphish/endeavor.hydro" as endv
 
 // ============================================================================
 // Re-Exported Wire Format Constants

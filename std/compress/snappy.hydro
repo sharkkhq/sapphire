@@ -1,6 +1,6 @@
 // Snappy raw blocks and checksummed framing.
 module_version 1, 0, 0
-import "std/hash/crc32c.asm" as crc32c
+import "std/hash/crc32c.hydro" as crc32c
 
 export const SCRATCH_BYTES: usize = 16384
 export const MAX_CHUNK_BYTES: usize = 65536

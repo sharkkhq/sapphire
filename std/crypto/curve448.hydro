@@ -1,8 +1,8 @@
 module_version 1, 0, 0
 // RFC 7748 X448 and RFC 8032 Ed448; 7-limb Montgomery field arithmetic.
 
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/ct.asm" as ct
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/ct.hydro" as ct
 export const X448_KEY_SIZE: u64 = 56
 export const ED448_SEED_SIZE: u64 = 57
 export const ED448_PUBKEY_SIZE: u64 = 57

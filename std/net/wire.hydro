@@ -1,7 +1,7 @@
 // wire - canonical Hydro port; freestanding, caller-owned, zero bytes on import.
 module_version 1, 0, 0
 
-import "std/net/checksum.asm" as csum
+import "std/net/checksum.hydro" as csum
 
 export const ETH_IPV4: u64 = 0x0800
 export const ETH_ARP: u64 = 0x0806

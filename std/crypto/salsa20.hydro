@@ -4,8 +4,8 @@
 
 module_version 1, 0, 0
 
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/ct.asm" as ct
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/ct.hydro" as ct
 
 export const KEY_SIZE: usize = 32
 export const NONCE_SIZE: usize = 8

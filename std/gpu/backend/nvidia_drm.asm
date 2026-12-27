@@ -9,12 +9,12 @@ module_version 1, 0, 0
 
 import "../../abi/linux.asm" as sys
 import "../../abi/drm.asm" as drm
-import "../../mem.asm" as mem
+import "../../mem.hydro" as mem
 import "../types.asm" as gt
 import "../nvidia/regs.asm" as nvr
-import "../nvidia/cmd.asm" as nvcmd
-import "../nvidia/compute.asm" as nvcs
-import "../nvidia/gfx.asm" as nvgfx
+import "../nvidia/cmd.hydro" as nvcmd
+import "../nvidia/compute.hydro" as nvcs
+import "../nvidia/gfx.hydro" as nvgfx
 
 NVIDIA_VENDOR_ID   = 0x10de
 NV_VA_BASE         = 0x10000000

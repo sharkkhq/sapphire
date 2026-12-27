@@ -13,9 +13,9 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/scene.asm" as three
-import "std/json.asm" as json
-import "std/parse.asm" as prs
+import "std/bifrost/scene.hydro" as three
+import "std/json.hydro" as json
+import "std/parse.hydro" as prs
 
 // Bifrost status & index constants (identical to std/bifrost/types.asm)
 const STATUS_OK:   i32 = 0

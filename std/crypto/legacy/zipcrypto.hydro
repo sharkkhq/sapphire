@@ -8,7 +8,7 @@ asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS
 
 module_version 1, 0, 0
 
-import "std/hash/crc32.asm" as crc32
+import "std/hash/crc32.hydro" as crc32
 
 export const KEY0_INIT: u32 = 0x12345678
 export const KEY1_INIT: u32 = 0x23456789

@@ -1,8 +1,8 @@
 // GLYF 3 core, outline, positioning and sequence reader. See docs/glyf-v3.md.
 module_version 1, 0, 0
 
-import "std/hash/crc32c.asm" as crc
-import "std/enc/codec.asm" as codec
+import "std/hash/crc32c.hydro" as crc
+import "std/enc/codec.hydro" as codec
 
 export const OK: u32 = 0
 export const INVALID: u32 = 1

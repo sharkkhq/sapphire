@@ -7,7 +7,7 @@
 
 module_version 1, 0, 0
 
-import "std/net/hpack.asm" as hpack
+import "std/net/hpack.hydro" as hpack
 
 export const OK: isize                 = 0
 export const ERR_INVALID: isize        = -1

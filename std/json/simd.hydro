@@ -5,8 +5,8 @@
 module_version 1, 0, 0
 
 import "types.asm" as jt
-import "std/scan.asm" as jscan
-import "std/mem.asm" as jmem
+import "std/scan.hydro" as jscan
+import "std/mem.hydro" as jmem
 
 // ============================================================================
 // Region `text_simd` — Scalar + 128-bit SIMD (SSE2 / NEON) Stage-1 Indexer,

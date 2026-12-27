@@ -9,7 +9,7 @@
 module_version 1, 0, 0
 
 import "std/gpu/rhi/device.asm" as gd
-import "std/gpu/rhi/backend_headless.asm" as hl
+import "std/gpu/rhi/backend_headless.hydro" as hl
 
 // ---- Typed Callback Contracts for Pluggable GfxBackendOps Dispatch ----
 

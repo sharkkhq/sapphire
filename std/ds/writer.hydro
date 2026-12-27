@@ -5,9 +5,9 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
+import "std/fmt.hydro" as fmt
 
 export const OK: u32 = 0
 export const NO_SPACE: u32 = 1

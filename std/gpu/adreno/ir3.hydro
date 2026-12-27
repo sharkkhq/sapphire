@@ -5,7 +5,7 @@
 
 module_version 1, 0, 0
 
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 // ---- Hardware Register IDs & Constants ----
 export const IR3_REG_LOCAL_X: u32 = 0       // r0.x

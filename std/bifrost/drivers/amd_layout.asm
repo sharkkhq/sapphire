@@ -1,7 +1,7 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
-import "std/bifrost/resources.asm" as res
+import "std/bifrost/resources.hydro" as res
 
 // Internal: GFX10.3 SW_4KB_S (5) 12-bit intra-block byte offset (bpe=1/2/4/8/16, x, y) -> ret0
 contract swizzle_offset

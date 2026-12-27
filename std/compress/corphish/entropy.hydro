@@ -4,7 +4,7 @@
 
 module_version 1, 0, 0
 
-import "std/enc/rans.asm" as rans
+import "std/enc/rans.hydro" as rans
 
 // ============================================================================
 // Constants

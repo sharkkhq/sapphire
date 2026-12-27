@@ -30,7 +30,7 @@ extern "asm" function _color_circle(angle: f32): (f32, f32)
 // Mixed FP/GP entry points; Hydro passes scalar float bits in GP slots.
 asm [=[
 if_arch aarch64
-	import "std/math/math3d.asm" as m3d
+	import "std/math/math3d.hydro" as m3d
 end
 contract _color_circle
 	inputs abi.arg0

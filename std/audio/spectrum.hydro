@@ -1,6 +1,6 @@
 module_version 1, 0, 0
 import "types.asm" as at
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 
 export const FLAG_NO_HANN: u32 = 1
 export const DEFAULT_MIN_HZ_F32: u32 = 0x42200000

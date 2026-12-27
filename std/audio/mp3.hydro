@@ -8,9 +8,9 @@
 module_version 1, 0, 0
 
 import "types.asm" as at
-import "stream.asm" as astream
-import "pcm.asm" as pcm
-import "std/math/f64_bits.asm" as fb
+import "stream.hydro" as astream
+import "pcm.hydro" as pcm
+import "std/math/f64_bits.hydro" as fb
 
 // ============================================================================
 // Constants & Scratch Buffer Layout (total 65536 bytes, all 16-byte aligned)

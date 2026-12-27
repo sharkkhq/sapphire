@@ -1,7 +1,7 @@
 module_version 1, 0, 0
 import "std/audio/types.asm" as at
-import "std/audio/stream.asm" as astream
-import "std/audio/pcm.asm" as pcm
+import "std/audio/stream.hydro" as astream
+import "std/audio/pcm.hydro" as pcm
 const _SCRATCH_DEFAULT: u64 = 4096
 const _FOURCC_FORM: u64 = 0x464F524D
 const _FOURCC_AIFF: u64 = 0x41494646

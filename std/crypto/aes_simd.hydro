@@ -1,8 +1,8 @@
 module_version 1, 0, 0
 
-import "std/crypto/aes.asm" as aes
-import "std/crypto/ct.asm" as ct
-import "std/arch/dispatch.asm" as disp
+import "std/crypto/aes.hydro" as aes
+import "std/crypto/ct.hydro" as ct
+import "std/arch/dispatch.hydro" as disp
 
 export struct _AesSimdBatch
 	rk_bp: u64

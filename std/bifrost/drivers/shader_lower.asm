@@ -9,18 +9,18 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 if_abi win64
-	import "std/gpu/dxil.asm" as dxil
+	import "std/gpu/dxil.hydro" as dxil
 else
-	import "std/gpu/amd/rdna.asm" as rdna
-	import "std/gpu/intel/eu.asm" as eu
-	import "std/gpu/nvidia/sass.asm" as sass
-	import "std/gpu/nvidia/sass64.asm" as sass64
-	import "std/gpu/adreno/ir3.asm" as ir3
-	import "std/gpu/apple/msl.asm" as msl
-	import "std/gpu/dxil.asm" as dxil
+	import "std/gpu/amd/rdna.hydro" as rdna
+	import "std/gpu/intel/eu.hydro" as eu
+	import "std/gpu/nvidia/sass.hydro" as sass
+	import "std/gpu/nvidia/sass64.hydro" as sass64
+	import "std/gpu/adreno/ir3.hydro" as ir3
+	import "std/gpu/apple/msl.hydro" as msl
+	import "std/gpu/dxil.hydro" as dxil
 end
 
 // Input descriptor for resolve_program (40 bytes, fits <= 4 GP args cleanly)

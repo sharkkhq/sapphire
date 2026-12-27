@@ -8,9 +8,9 @@
 module_version 1, 0, 0
 
 import "std/abi/exe.asm" as exe
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/ed25519.asm" as ed25519
-import "std/exe/exe.asm" as exefmt
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/exe/exe.hydro" as exefmt
 
 region text
 	export function sign_size(in_buf: *const u8, in_len: usize): (usize, i64)

@@ -9,7 +9,7 @@ if_arch aarch64
 
 	import "../../abi/linux.asm" as sys
 	import "../../abi/dxg.asm" as dxg
-	import "../../mem.asm" as mem
+	import "../../mem.hydro" as mem
 	import "../../os/linux.asm" as linux
 
 	// ============================================================================

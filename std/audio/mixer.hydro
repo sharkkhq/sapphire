@@ -1,6 +1,6 @@
 module_version 1, 0, 0
 import "types.asm" as at
-import "pcm.asm" as pcm
+import "pcm.hydro" as pcm
 
 const _ONE: u32 = 0x3f800000
 const _SOLO_CHILD: u32 = 16

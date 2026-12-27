@@ -7,11 +7,11 @@
 
 module_version 1, 0, 0
 
-import "amd/pm4.asm" as apm4
-import "amd/compute.asm" as acs
-import "amd/cmd.asm" as acmd
-import "amd/gfx.asm" as agfx
-import "amd/cmd_gfx.asm" as agcmd
+import "amd/pm4.hydro" as apm4
+import "amd/compute.hydro" as acs
+import "amd/cmd.hydro" as acmd
+import "amd/gfx.hydro" as agfx
+import "amd/cmd_gfx.hydro" as agcmd
 import "drm/amdgpu_rt.asm" as amdgpu
 import "backend/amd_drm.asm" as be
 

@@ -13,10 +13,10 @@ if_arch x86_64
 
 	import "../abi/linux.asm" as sys
 	import "../abi/drm.asm" as drm
-	import "../mem.asm" as mem
+	import "../mem.hydro" as mem
 	import "../os/linux.asm" as linux
 	import "../os/linux_window.asm" as lwin
-	import "std/font/font5x7.asm" as f57
+	import "std/font/font5x7.hydro" as f57
 	import "types.asm" as gt
 	import "backend.asm" as gpu
 

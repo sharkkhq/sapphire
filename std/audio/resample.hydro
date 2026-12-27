@@ -1,6 +1,6 @@
 module_version 1, 0, 0
 import "types.asm" as at
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 
 const _FRAME: u64 = 0x100000000
 region text, align=16

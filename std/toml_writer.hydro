@@ -16,9 +16,9 @@
 
 module_version 1, 0, 0
 
-import "std/scan.asm" as scan
-import "std/fmt.asm" as fmt
-import "std/fmt_float.asm" as ff
+import "std/scan.hydro" as scan
+import "std/fmt.hydro" as fmt
+import "std/fmt_float.hydro" as ff
 // ============================================================================
 // Layer 0: Shared Caller-Owned Struct Layouts (0 bytes emitted)
 // ============================================================================

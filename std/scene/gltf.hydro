@@ -1,9 +1,9 @@
 module_version 1, 0, 0
 
-import "std/parse.asm" as prs
-import "std/json.asm" as json
-import "std/scene/material.asm" as mat
-import "std/math/math3d.asm" as m3d
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
+import "std/scene/material.hydro" as mat
+import "std/math/math3d.hydro" as m3d
 
 export const GLB_MAGIC: u32 = 0x46546c67
 export const GLB_VERSION: u32 = 2

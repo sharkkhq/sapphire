@@ -18,8 +18,8 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/image/vp8.asm" as vp8
-import "std/parse/riff.asm" as riff
+import "std/image/vp8.hydro" as vp8
+import "std/parse/riff.hydro" as riff
 
 // ---- WebP FourCC Constants (Little-Endian) ----
 

@@ -10,7 +10,7 @@ module_version 1, 0, 0
 
 if_abi darwin_a64
 
-	import "../../mem.asm" as mem
+	import "../../mem.hydro" as mem
 	import "../types.asm" as gt
 	import "../apple/metal_rt.asm" as mtl
 

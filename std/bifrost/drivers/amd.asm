@@ -11,8 +11,8 @@ import "std/bifrost/core.asm" as core
 import "amd_layout.asm" as tiled
 import "transport.asm" as xport
 if_abi linux
-	import "std/mem.asm" as smem
-	import "std/math/f16.asm" as half
+	import "std/mem.hydro" as smem
+	import "std/math/f16.hydro" as half
 	import "std/os/linux.asm" as linux
 end
 
@@ -42,18 +42,18 @@ if_abi linux
 	import "std/abi/drm.asm" as drm
 	import "std/os/vm.asm" as vm
 	import "std/gpu/types.asm" as gt
-	import "std/gpu/shader_ir.asm" as shir
-	import "std/gpu/amd/rdna.asm" as rdna
-	import "std/gpu/mem.asm" as gmem
+	import "std/gpu/shader_ir.hydro" as shir
+	import "std/gpu/amd/rdna.hydro" as rdna
+	import "std/gpu/mem.hydro" as gmem
 	import "std/gpu/amd/pm4_regs.asm" as apm4r
 	import "std/gpu/amd/gfx10_regs.asm" as ag10r
 	import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
-	import "std/gpu/amd/pm4.asm" as apm4
-	import "std/gpu/amd/compute.asm" as acs
-	import "std/gpu/amd/cmd.asm" as acmd
-	import "std/gpu/amd/gfx.asm" as agfx
-	import "std/gpu/amd/cmd_gfx.asm" as agcmd
-	import "std/gpu/amd/pm4_verify.asm" as pm4v
+	import "std/gpu/amd/pm4.hydro" as apm4
+	import "std/gpu/amd/compute.hydro" as acs
+	import "std/gpu/amd/cmd.hydro" as acmd
+	import "std/gpu/amd/gfx.hydro" as agfx
+	import "std/gpu/amd/cmd_gfx.hydro" as agcmd
+	import "std/gpu/amd/pm4_verify.hydro" as pm4v
 	import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 	import "std/gpu/backend/amd_drm.asm" as amd
 

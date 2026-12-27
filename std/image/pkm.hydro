@@ -5,7 +5,7 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/image/etc.asm" as etc
+import "std/image/etc.hydro" as etc
 
 const _PKM_HEADER_SIZE: u64 = 16
 const _PKM_MAGIC_HI: u32 = 0x504B4D20 // "PKM "

@@ -12,7 +12,7 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/compress/packbits.asm" as packbits
+import "std/compress/packbits.hydro" as packbits
 
 const _PSD_MAX_DIM_V1: u32 = 30000
 const _PSD_MAX_DIM_V2: u32 = 300000

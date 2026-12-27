@@ -30,7 +30,7 @@
 module_version 1, 0, 0
 
 import "../os/vm.asm" as osvm
-import "../mem.asm" as mem
+import "../mem.hydro" as mem
 
 // ---- Constants ----
 

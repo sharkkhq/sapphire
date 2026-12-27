@@ -6,7 +6,7 @@
 
 module_version 1, 0, 0
 
-import "std/jit/codebuf.asm" as cb
+import "std/jit/codebuf.hydro" as cb
 
 // ---- Register & Condition Code Constants ----
 

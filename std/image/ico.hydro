@@ -6,7 +6,7 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/image/png.asm" as png
+import "std/image/png.hydro" as png
 
 struct _IcoDir
 	ico_type: u32

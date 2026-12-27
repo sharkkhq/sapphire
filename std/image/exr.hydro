@@ -8,7 +8,7 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/compress/deflate.asm" as deflate
+import "std/compress/deflate.hydro" as deflate
 
 const _EXR_MAGIC: u32 = 0x01312F76
 const _VER_TILED: u32 = 0x00000200

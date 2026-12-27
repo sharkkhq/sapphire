@@ -5,7 +5,7 @@ import "std/abi/window.asm" as wabi
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/scene.hydro" as three
 
 // Supply a portable shader library, or a native library and its software variant.
 // A nil window and zero presenter select offscreen rendering.

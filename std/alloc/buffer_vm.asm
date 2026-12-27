@@ -3,8 +3,8 @@
 module_version 1, 0, 0
 
 import "std/alloc/layout.asm" as lay
-import "std/alloc/growth.asm" as growth
-import "std/mem.asm" as mem
+import "std/alloc/growth.hydro" as growth
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 
 // ---- Status Codes ----

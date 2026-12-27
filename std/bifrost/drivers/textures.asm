@@ -1,9 +1,9 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
-import "std/bifrost/resources.asm" as res
+import "std/bifrost/resources.hydro" as res
 import "amd_layout.asm" as tiled
-import "std/gpu/amd/gfx.asm" as agfx
+import "std/gpu/amd/gfx.hydro" as agfx
 
 assert bt.Wrap.REPEAT == agfx.AMD_TEX_CLAMP_REPEAT
 assert bt.Wrap.CLAMP == agfx.AMD_TEX_CLAMP_EDGE

@@ -7,10 +7,10 @@
 
 module_version 1, 0, 0
 
-import "std/enc/codec.asm" as codec
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/sha256.asm" as sha256
+import "std/enc/codec.hydro" as codec
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/sha256.hydro" as sha256
 
 export const KEY_ED25519: u32 = 1
 export const KEY_P256: u32 = 2

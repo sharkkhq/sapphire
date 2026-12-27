@@ -5,7 +5,7 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/net.asm" as net
 import "std/os/poll.asm" as poll
 

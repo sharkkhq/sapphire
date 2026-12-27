@@ -5,10 +5,10 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/image/tex.asm" as tex
-import "std/image/tex_codec.asm" as tex_codec
-import "std/compress/zstd.asm" as zstd
-import "std/compress/deflate.asm" as deflate
+import "std/image/tex.hydro" as tex
+import "std/image/tex_codec.hydro" as tex_codec
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/deflate.hydro" as deflate
 
 // KTX 1.1 & 2.0 magic (12 bytes as 3 little-endian u32s)
 // KTX 1.1: AB 4B 54 58 20 31 31 BB 0D 0A 1A 0A

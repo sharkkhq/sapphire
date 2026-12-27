@@ -7,7 +7,7 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 // Unimplemented slots use the standard Core status path.
 alias dispatch_indirect = core.dispatch_indirect
@@ -16,7 +16,7 @@ alias timestamp = core.timestamp
 
 if_abi darwin
 	import "std/gpu/types.asm" as gt
-	import "std/gpu/apple/msl.asm" as msl
+	import "std/gpu/apple/msl.hydro" as msl
 	import "std/gpu/apple/metal_rt.asm" as mtl
 	import "std/gpu/apple/metal_gfx.asm" as mgfx
 	import "std/os/vm.asm" as vm

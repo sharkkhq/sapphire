@@ -5,8 +5,8 @@
 module_version 1, 0, 0
 
 import "types.asm" as tt
-import "events.asm" as ev
-import "std/parse.asm" as prs
+import "events.hydro" as ev
+import "std/parse.hydro" as prs
 
 region text_doc, align=16
 

@@ -3,10 +3,10 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/scene/mex_mat.asm" as mmat
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/scene/mex_mat.hydro" as mmat
 
 // ============================================================================
 // Status / Error Codes

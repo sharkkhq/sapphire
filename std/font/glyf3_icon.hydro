@@ -1,12 +1,12 @@
 // GLYF 3 static layered icon writer. Parts precede the single mapped glyph.
 module_version 1, 0, 0
 
-import "std/font/glyf3.asm" as font
-import "std/font/glyf3_meta.asm" as meta
-import "std/font/glyf3_pack.asm" as packs
-import "std/ds/writer.asm" as writer
-import "std/enc/codec.asm" as codec
-import "std/mem.asm" as mem
+import "std/font/glyf3.hydro" as font
+import "std/font/glyf3_meta.hydro" as meta
+import "std/font/glyf3_pack.hydro" as packs
+import "std/ds/writer.hydro" as writer
+import "std/enc/codec.hydro" as codec
+import "std/mem.hydro" as mem
 
 export struct Part
 	start: u32

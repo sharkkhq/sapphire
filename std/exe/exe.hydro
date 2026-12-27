@@ -11,9 +11,9 @@
 module_version 1, 0, 0
 
 import "std/abi/exe.asm" as exe
-import "std/hash/crc32c.asm" as crc
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/ed25519.asm" as ed25519
+import "std/hash/crc32c.hydro" as crc
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/ed25519.hydro" as ed25519
 
 // ---- Validation Policy Flags (ExePolicy.flags) ----
 export const EXE_VAL_F_CHECK_ISA0: u32 = 1

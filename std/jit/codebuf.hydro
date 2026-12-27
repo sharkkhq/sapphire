@@ -6,7 +6,7 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 // ---- Cross-Section Patch Kinds ----
 

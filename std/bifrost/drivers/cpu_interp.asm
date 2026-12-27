@@ -6,8 +6,8 @@
 
 module_version 1, 0, 0
 
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/cpu/abi.hydro" as cabi
 
 CF_STACK_MAX = 32
 

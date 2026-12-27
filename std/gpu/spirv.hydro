@@ -12,7 +12,7 @@
 module_version 1, 0, 0
 
 import "std/gpu/spirv_spec.asm" as spv
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 // Additional SPIR-V 1.0 constants (complementing std/gpu/spirv_spec.asm)
 export const SPV_CAP_GEOMETRY: u32 = 2

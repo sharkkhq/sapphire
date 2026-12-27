@@ -5,7 +5,7 @@
 module_version 1, 0, 0
 
 import "types.asm" as jt
-import "std/parse.asm" as prs
+import "std/parse.hydro" as prs
 
 asm [=[
 // hydro: function scan_string(cur: *const u8, end: *const u8): (*const u8, *const u8)

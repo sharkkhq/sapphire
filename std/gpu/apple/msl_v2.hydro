@@ -3,7 +3,7 @@
 
 module_version 1, 0, 0
 
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 export struct MslBuf2
 	out: u64 // +0 u8* output buffer

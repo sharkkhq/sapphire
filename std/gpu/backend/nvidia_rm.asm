@@ -10,7 +10,7 @@ module_version 1, 0, 0
 import "../../abi/linux.asm" as sys
 import "../../abi/nvidia_rm.asm" as nvrm
 import "../types.asm" as gt
-import "../nvidia/cmd.asm" as nvcmd
+import "../nvidia/cmd.hydro" as nvcmd
 
 // Caller-owned NVIDIA RM / nvdriver channel state (128 bytes)
 struct RmDevice

@@ -5,7 +5,7 @@ module_version 1, 0, 0
 import "std/os/fs.asm" as files
 import "std/os/time.asm" as clock
 import "std/os/vm.asm" as vm
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 if_abi win64
 	import "std/abi/win32.asm" as win
 	import "std/os/win32_fs.asm" as native

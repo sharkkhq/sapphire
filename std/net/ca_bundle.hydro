@@ -5,7 +5,7 @@
 
 module_version 1, 0, 0
 
-import "std/parse/pem.asm" as pem
+import "std/parse/pem.hydro" as pem
 import "std/os/fs.asm" as osfs
 
 export const OK: isize = 0

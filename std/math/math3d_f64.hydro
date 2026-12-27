@@ -1,7 +1,7 @@
 // Column-major double precision math. Keep all arithmetic in the portable GP bit ABI.
 module_version 1, 0, 0
 
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 
 export struct Vec3
 	x: f64

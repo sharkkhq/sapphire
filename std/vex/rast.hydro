@@ -4,10 +4,10 @@
 
 module_version 1, 0, 0
 
-import "std/draw2d/blit.asm" as blit
-import "std/math/fixed.asm" as math
-import "std/draw2d/color.asm" as color
-import "std/draw2d/blur.asm" as effects
+import "std/draw2d/blit.hydro" as blit
+import "std/math/fixed.hydro" as math
+import "std/draw2d/color.hydro" as color
+import "std/draw2d/blur.hydro" as effects
 
 // ============================================================================
 // Public Constants & Error Codes

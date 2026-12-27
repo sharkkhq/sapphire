@@ -9,12 +9,12 @@
 module_version 1, 0, 0
 
 import "intel/mi_regs.asm" as mi
-import "intel/eu.asm" as eu
-import "intel/cmd.asm" as icmd
-import "intel/compute.asm" as ics
-import "intel/gfx.asm" as igfx
+import "intel/eu.hydro" as eu
+import "intel/cmd.hydro" as icmd
+import "intel/compute.hydro" as ics
+import "intel/gfx.hydro" as igfx
 import "backend/intel_drm.asm" as be
-import "../mem.asm" as mem
+import "../mem.hydro" as mem
 
 GpuDevice_SIZE = be.GpuDevice.SIZE
 DEFAULT_GEN    = mi.IntelGen.GEN12

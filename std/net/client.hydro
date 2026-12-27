@@ -7,19 +7,19 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/net.asm" as net
 import "std/os/time.asm" as otime
 import "std/crypto/random.asm" as rng
-import "std/net/url.asm" as url
-import "std/net/udp.asm" as udp
-import "std/net/tls.asm" as tls
-import "std/net/http.asm" as http
-import "std/net/http_chunked.asm" as chunked
-import "std/net/http2.asm" as http2
-import "std/net/quic.asm" as quic
-import "std/net/http3.asm" as http3
-import "std/net/http_util.asm" as hu
+import "std/net/url.hydro" as url
+import "std/net/udp.hydro" as udp
+import "std/net/tls.hydro" as tls
+import "std/net/http.hydro" as http
+import "std/net/http_chunked.hydro" as chunked
+import "std/net/http2.hydro" as http2
+import "std/net/quic.hydro" as quic
+import "std/net/http3.hydro" as http3
+import "std/net/http_util.hydro" as hu
 
 // ============================================================================
 // Constants

@@ -2,9 +2,9 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
-import "std/hash/crc32.asm" as crc32
-import "std/hw/mii.asm" as mii
+import "std/mem.hydro" as mem
+import "std/hash/crc32.hydro" as crc32
+import "std/hw/mii.hydro" as mii
 
 export const STATUS_OK: u32 = 0
 export const ERR_AGAIN: i32 = -11

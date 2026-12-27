@@ -3,10 +3,10 @@
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/crypto/blake3.asm" as blake3
-import "std/scene/mex.asm" as mex
-import "std/scene/mex_mat.asm" as mmat
+import "std/mem.hydro" as smem
+import "std/crypto/blake3.hydro" as blake3
+import "std/scene/mex.hydro" as mex
+import "std/scene/mex_mat.hydro" as mmat
 
 export const MEX_TEXT_MAX_INLINE_VERTS: u32 = 4095
 export const MEX_TEXT_SCRATCH_MIN:      usize = 262144 // 256 KiB caller arena (comfortably holds 4,095 inline verts)

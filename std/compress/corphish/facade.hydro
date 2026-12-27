@@ -9,9 +9,9 @@
 
 module_version 1, 0, 0
 
-import "std/compress/corphish/format.asm" as fmt
-import "std/enc/transforms.asm" as xform
-import "std/arch/dispatch.asm" as disp
+import "std/compress/corphish/format.hydro" as fmt
+import "std/enc/transforms.hydro" as xform
+import "std/arch/dispatch.hydro" as disp
 
 // ============================================================================
 // Structs (layout=c)

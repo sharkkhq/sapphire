@@ -5,18 +5,18 @@
 module_version 1, 0, 0
 
 import "std/gpu/types.asm" as gt
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "gpu_ops.asm" as br
 
 if_abi linux
 	import "std/gpu/nvidia/regs.asm" as nvr
-	import "std/gpu/nvidia/cmd.asm" as nvcmd
-	import "std/gpu/nvidia/compute.asm" as nvcs
-	import "std/gpu/nvidia/gfx.asm" as nvgfx
-	import "std/gpu/nvidia/sass.asm" as sass
-	import "std/gpu/nvidia/sass64.asm" as sass64
+	import "std/gpu/nvidia/cmd.hydro" as nvcmd
+	import "std/gpu/nvidia/compute.hydro" as nvcs
+	import "std/gpu/nvidia/gfx.hydro" as nvgfx
+	import "std/gpu/nvidia/sass.hydro" as sass
+	import "std/gpu/nvidia/sass64.hydro" as sass64
 	import "std/gpu/backend/nvidia_drm.asm" as be
 	import "std/os/vm.asm" as vm
 end

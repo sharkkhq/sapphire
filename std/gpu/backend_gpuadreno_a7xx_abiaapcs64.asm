@@ -3,10 +3,10 @@
 
 module_version 1, 0, 0
 
-import "adreno/pm4.asm" as pm4
-import "adreno/compute.asm" as adcs
-import "adreno/cmd.asm" as acmd
-import "adreno/gfx.asm" as agfx
+import "adreno/pm4.hydro" as pm4
+import "adreno/compute.hydro" as adcs
+import "adreno/cmd.hydro" as acmd
+import "adreno/gfx.hydro" as agfx
 import "dxg/rt.asm" as dxgrt
 import "backend/adreno_dxg.asm" as be
 

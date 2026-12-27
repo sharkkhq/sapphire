@@ -11,7 +11,7 @@ module_version 1, 0, 0
 
 import "std/abi/dxgi.asm" as dxgi
 import "std/abi/d3d12.asm" as d3d
-import "std/gpu/d3d12/rt.asm" as d12rt
+import "std/gpu/d3d12/rt.hydro" as d12rt
 
 IDXGISWAPCHAIN_RESIZE_BUFFERS = 0x068
 

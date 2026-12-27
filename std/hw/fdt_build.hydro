@@ -4,8 +4,8 @@
 
 module_version 1, 0, 0
 
-import "fdt.asm" as fdt
-import "../mem.asm" as smem
+import "fdt.hydro" as fdt
+import "../mem.hydro" as smem
 
 export struct Builder
 	out:         *u8

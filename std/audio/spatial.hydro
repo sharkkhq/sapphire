@@ -1,6 +1,6 @@
 module_version 1, 0, 0
 import "types.asm" as at
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 
 export enum SpeakerPreset: u32
 	MONO = 0

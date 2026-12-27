@@ -9,7 +9,7 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/scene.hydro" as three
 
 export const POST_UBO_STRIDE:     u64 = 256
 export const POST_TEX_TBL_STRIDE: u64 = 128

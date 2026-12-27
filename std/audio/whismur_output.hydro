@@ -1,7 +1,7 @@
 // Single producer, single consumer. Storage and device output must be disjoint.
 module_version 1, 0, 0
 import "types.asm" as at
-import "stream.asm" as stream
+import "stream.hydro" as stream
 
 region text, align=16
 function _valid(ring: *const at.PcmRing): bool
