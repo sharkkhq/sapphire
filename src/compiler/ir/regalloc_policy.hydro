@@ -88,7 +88,7 @@ end
 // Map a semantic RegRole to a physical GP register for `abi_id` (semir.AbiId).
 // Returns physical register number, ROLE_UNSUPPORTED (-1), or ROLE_STACK_ARG (-2) for Win64 ARG4/ARG5.
 export function role_to_gp_reg(abi_id: u64, role: u64): i64
-	local is_a64: bool = abi_id >= (semir.AbiId.AAPCS64 as u64)
+	local is_a64: bool = is_aarch64_abi(abi_id) ~= 0
 	local is_win64: bool = abi_id == (semir.AbiId.WIN64_X64 as u64)
 	if role == (semir.RegRole.ARG0 as u64) then
 		if is_a64 then return 0 end
@@ -153,7 +153,7 @@ end
 // - aapcs64: x28 (bit 28)
 // - darwin_a64 / win64_a64: x28 | x18 (bits 28 and 18)
 export function pin_mask_for_abi(abi_id: u64): u64
-	if abi_id >= (semir.AbiId.AAPCS64 as u64) then
+	if is_aarch64_abi(abi_id) ~= 0 then
 		local mask: u64 = (1 as u64) << 28
 		if (abi_id == (semir.AbiId.DARWIN_A64 as u64)) or (abi_id == (semir.AbiId.WIN64_A64 as u64)) then
 			mask = mask | ((1 as u64) << 18)
@@ -168,7 +168,7 @@ end
 // Upper exclusive bound on physical register indices for `(abi_id, reg_class)`.
 export function reg_class_limit(abi_id: u64, reg_class: u64): u64
 	if reg_class == (ir.IrRegClass.GP as u64) then
-		if abi_id >= (semir.AbiId.AAPCS64 as u64) then
+		if is_aarch64_abi(abi_id) ~= 0 then
 			return 28
 		end
 		return 16
@@ -201,7 +201,7 @@ export function is_reg_reserved(abi_id: u64, reg_class: u64, reg: u64, pin_mask:
 	if (pin_mask & ((1 as u64) << reg)) ~= 0 then
 		return 1
 	end
-	if abi_id >= (semir.AbiId.AAPCS64 as u64) then
+	if is_aarch64_abi(abi_id) ~= 0 then
 		if (reg == 9) or (reg == 10) then
 			return 1
 		end
@@ -217,7 +217,7 @@ end
 // Returns 1 if physical register `reg` is callee-saved for `(abi_id, reg_class)`.
 export function is_callee_saved_reg(abi_id: u64, reg_class: u64, reg: u64): u64
 	if reg_class == (ir.IrRegClass.GP as u64) then
-		if abi_id >= (semir.AbiId.AAPCS64 as u64) then
+		if is_aarch64_abi(abi_id) ~= 0 then
 			if (reg >= 19) and (reg <= 27) then
 				return 1
 			end
@@ -233,8 +233,9 @@ export function is_callee_saved_reg(abi_id: u64, reg_class: u64, reg: u64): u64
 	end
 	// FP / VEC
 	if (reg_class == (ir.IrRegClass.FP as u64)) or (reg_class == (ir.IrRegClass.VEC as u64)) then
-		if abi_id >= (semir.AbiId.AAPCS64 as u64) then
-			if (reg >= 8) and (reg <= 15) then
+		if is_aarch64_abi(abi_id) ~= 0 then
+			// Only the low 64 bits of v8..v15 survive a call.
+			if (reg_class == (ir.IrRegClass.FP as u64)) and (reg >= 8) and (reg <= 15) then
 				return 1
 			end
 			return 0

@@ -749,7 +749,7 @@ allocate_func:
 		let fn @ abi.s0, plan @ abi.s1, index @ abi.s2, ptr @ abi.s3, words @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(live: u64, out: u64, nblocks: u64, nvals: u64, head: u64, tail: u64, field: u64, changed: u64, reg: u64, flags: u64, abi_id: u64, volatile_gp: u64, saved_gp: u64, volatile_vec: u64, saved_vec: u64, mask: u64, role: u64, inst: u64, previous: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(live: u64, out: u64, nblocks: u64, nvals: u64, head: u64, tail: u64, field: u64, changed: u64, reg: u64, flags: u64, abi_id: u64, volatile_gp: u64, saved_gp: u64, volatile_vec: u64, saved_vec: u64, saved_full_vec: u64, mask: u64, role: u64, inst: u64, previous: u64), align 16
 			fn = a0
 			plan = a1
 			if fn == 0 then
@@ -1195,11 +1195,11 @@ allocate_func:
 						t0 |= ir_builder.IRVF_STACK_ARG
 						mem32[ptr + ir_builder.IrVal.flags] = t0:32
 					elseif r0 >=s 0 then
-						// Volatile argument and return roles cannot be homes across a call.
+						// Volatile roles cannot survive calls or exact instruction clobbers.
 						t0 = mem64[stack + frame.role]
 						if t0 <=u semir.RegRole.RET1 then
 							t0:32 = mem32[ptr + ir_builder.IrVal.flags]
-							t0 &= ir_builder.IRVF_CROSSES_CALL
+							t0 &= ir_builder.IRVF_CROSSES_CALL | ir_builder.IRVF_CROSSES_EXACT
 							if t0 ~= 0 then
 								goto .fixed_next
 							end
@@ -1258,6 +1258,13 @@ allocate_func:
 			a3 = regalloc_policy.POOL_CALLEE_SAVED
 			invoke regalloc_policy.allocatable_pool_mask
 			mem64[stack + frame.saved_vec] = r0
+			// Writing a vector may require saving its low half even when the full value cannot survive a call.
+			a0 = mem64[stack + frame.abi_id]
+			a1 = ir_builder.IrRegClass.VEC
+			a2 = mem64[plan + ir_builder.IrRegPlan.pin_mask]
+			a3 = regalloc_policy.POOL_CALLEE_SAVED
+			invoke regalloc_policy.allocatable_pool_mask
+			mem64[stack + frame.saved_full_vec] = r0
 			index = 0
 			while index == index do
 				t0 = mem64[stack + frame.nvals]
@@ -1307,6 +1314,10 @@ allocate_func:
 						t0 &= ir_builder.IRVF_CROSSES_CALL | ir_builder.IRVF_CROSSES_EXACT
 						if t0 ~= 0 then
 							a2 = 0
+							t0:32 = mem8[ptr + ir_builder.IrVal.reg_class]
+							if t0 == ir_builder.IrRegClass.VEC then
+								a3 = mem64[stack + frame.saved_full_vec]
+							end
 						end
 						a0 = fn
 						a1 = index

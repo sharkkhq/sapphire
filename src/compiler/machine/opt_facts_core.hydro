@@ -149,16 +149,4 @@ export function analyze_stream_facts_for_arch(statements: *const st.Stmt, first:
 	return facts
 end
 
-export function analyze_stream_facts(statements: *const st.Stmt, first: u64, limit: u64): u64
-	local arch: u64 = 0
-	asm portable (out(isa = arch @ abi.ret0), clobber()) [=[
-		if_arch aarch64
-			movi @isa, 1
-		else
-			movi @isa, 0
-		end
-	]=]
-	return analyze_stream_facts_for_arch(statements, first, limit, arch)
-end
-
 end
