@@ -1,0 +1,342 @@
+// src/compiler/ir/regalloc_policy.hydro — Pure Register Allocation & Live-Interval Policy
+// Extracted from src/compiler/ir/regalloc.asm.
+// Zero state or sys.* dependencies. Emits 0 bytes on import (region text), 100% pin-safe.
+
+module_version 1, 0, 0
+
+import "std/ir/semir.asm" as semir
+import "src/compiler/ir/builder.hydro" as ir
+
+export const ROLE_UNSUPPORTED: i64 = -1
+export const ROLE_STACK_ARG: i64 = -2
+
+export const POOL_VOLATILE: u64 = 0
+export const POOL_CALLEE_SAVED: u64 = 1
+export const POOL_ALL: u64 = 2
+
+region text
+
+// ---- Live-Interval Helpers ----
+
+// Exact live-interval overlap rule from src/compiler/ir/regalloc.asm:_register.
+// Point intervals (start == end) overlap any interval containing that point;
+// non-degenerate intervals use half-open overlap (b_start < a_end and b_end > a_start).
+export function intervals_overlap(a_start: i32, a_end: i32, b_start: i32, b_end: i32): u64
+	if (a_start < 0) or (b_start < 0) then
+		return 0
+	end
+	local as_u: u32 = a_start as u32
+	local ae_u: u32 = a_end as u32
+	local bs_u: u32 = b_start as u32
+	local be_u: u32 = b_end as u32
+	if as_u == ae_u then
+		if (bs_u <= as_u) and (be_u >= as_u) then
+			return 1
+		end
+		return 0
+	elseif bs_u == be_u then
+		if (as_u <= bs_u) and (ae_u >= bs_u) then
+			return 1
+		end
+		return 0
+	end
+	if (bs_u < ae_u) and (be_u > as_u) then
+		return 1
+	end
+	return 0
+end
+
+// Returns 1 if `pos` lies within [start, stop] (with start >= 0).
+export function interval_contains(start: i32, stop: i32, pos: i32): u64
+	if (start < 0) or (pos < start) or (pos > stop) then
+		return 0
+	end
+	return 1
+end
+
+// Extend interval start (unsigned min; uninitialized first_use is 0xffffffff).
+export function interval_extend_start(cur_start: u32, pos: u32): u32
+	if pos < cur_start then
+		return pos
+	end
+	return cur_start
+end
+
+// Extend interval end (signed max; uninitialized last_use is -1).
+export function interval_extend_end(cur_end: i32, pos: i32): i32
+	if pos > cur_end then
+		return pos
+	end
+	return cur_end
+end
+
+// ---- ABI Classification & Role Mapping ----
+
+// Returns 1 for AArch64 64-bit ABIs (AAPCS64, WIN64_A64, DARWIN_A64), 0 otherwise.
+export function is_aarch64_abi(abi_id: u64): u64
+	if (abi_id >= (semir.AbiId.AAPCS64 as u64)) and (abi_id <= (semir.AbiId.DARWIN_A64 as u64)) then
+		return 1
+	end
+	return 0
+end
+
+// Map a semantic RegRole to a physical GP register for `abi_id` (semir.AbiId).
+// Returns physical register number, ROLE_UNSUPPORTED (-1), or ROLE_STACK_ARG (-2) for Win64 ARG4/ARG5.
+// Matches src/compiler/ir/regalloc.asm:_role.
+export function role_to_gp_reg(abi_id: u64, role: u64): i64
+	local is_a64: bool = abi_id >= (semir.AbiId.AAPCS64 as u64)
+	local is_win64: bool = abi_id == (semir.AbiId.WIN64_X64 as u64)
+	if role == (semir.RegRole.ARG0 as u64) then
+		if is_a64 then return 0 end
+		if is_win64 then return 1 end
+		return 7
+	elseif role == (semir.RegRole.ARG1 as u64) then
+		if is_a64 then return 1 end
+		if is_win64 then return 2 end
+		return 6
+	elseif role == (semir.RegRole.ARG2 as u64) then
+		if is_a64 then return 2 end
+		if is_win64 then return 8 end
+		return 2
+	elseif role == (semir.RegRole.ARG3 as u64) then
+		if is_a64 then return 3 end
+		if is_win64 then return 9 end
+		return 1
+	elseif role == (semir.RegRole.ARG4 as u64) then
+		if is_a64 then return 4 end
+		if is_win64 then return ROLE_STACK_ARG end
+		return 8
+	elseif role == (semir.RegRole.ARG5 as u64) then
+		if is_a64 then return 5 end
+		if is_win64 then return ROLE_STACK_ARG end
+		return 9
+	elseif role == (semir.RegRole.RET0 as u64) then
+		return 0
+	elseif role == (semir.RegRole.RET1 as u64) then
+		if is_a64 then return 1 end
+		return 2
+	elseif role == (semir.RegRole.S0 as u64) then
+		if is_a64 then return 19 end
+		return 12
+	elseif role == (semir.RegRole.S1 as u64) then
+		if is_a64 then return 20 end
+		return 13
+	elseif role == (semir.RegRole.S2 as u64) then
+		if is_a64 then return 21 end
+		return 14
+	elseif role == (semir.RegRole.S3 as u64) then
+		if is_a64 then return 22 end
+		return 3
+	elseif role == (semir.RegRole.S4 as u64) then
+		if is_a64 then return 23 end
+		return ROLE_UNSUPPORTED
+	end
+	return ROLE_UNSUPPORTED
+end
+
+// Map a semantic RegRole to a physical FP/VEC register (ARG0..ARG5 -> 0..5, RET0..RET1 -> 0..1).
+// Matches src/compiler/ir/regalloc.asm:1471-1479.
+export function role_to_fp_reg(role: u64): i64
+	if (role >= (semir.RegRole.ARG0 as u64)) and (role <= (semir.RegRole.ARG5 as u64)) then
+		return (role - (semir.RegRole.ARG0 as u64)) as i64
+	elseif (role >= (semir.RegRole.RET0 as u64)) and (role <= (semir.RegRole.RET1 as u64)) then
+		return (role - (semir.RegRole.RET0 as u64)) as i64
+	end
+	return ROLE_UNSUPPORTED
+end
+
+// Default pinned/platform-reserved GP register mask for `abi_id` (semir.AbiId).
+// Matches src/compiler/ir/regalloc.asm:1168-1185:
+// - x64: r15 (bit 15)
+// - aapcs64: x28 (bit 28)
+// - darwin_a64 / win64_a64: x28 | x18 (bits 28 and 18)
+export function pin_mask_for_abi(abi_id: u64): u64
+	if abi_id >= (semir.AbiId.AAPCS64 as u64) then
+		local mask: u64 = (1 as u64) << 28
+		if (abi_id == (semir.AbiId.DARWIN_A64 as u64)) or (abi_id == (semir.AbiId.WIN64_A64 as u64)) then
+			mask = mask | ((1 as u64) << 18)
+		end
+		return mask
+	end
+	return (1 as u64) << 15
+end
+
+// ---- Register-Class & Pool Policy ----
+
+// Upper exclusive bound on physical register indices for `(abi_id, reg_class)`.
+export function reg_class_limit(abi_id: u64, reg_class: u64): u64
+	if reg_class == (ir.IrRegClass.GP as u64) then
+		if abi_id >= (semir.AbiId.AAPCS64 as u64) then
+			return 28
+		end
+		return 16
+	elseif (reg_class == (ir.IrRegClass.FP as u64)) or (reg_class == (ir.IrRegClass.VEC as u64)) then
+		return 16
+	end
+	return 0
+end
+
+// Returns 1 if two register classes share the same physical register file (FP and VEC alias).
+export function reg_classes_conflict(cls_a: u64, cls_b: u64): u64
+	if cls_a == cls_b then
+		return 1
+	end
+	if (cls_a >= (ir.IrRegClass.FP as u64)) and (cls_b >= (ir.IrRegClass.FP as u64)) then
+		return 1
+	end
+	return 0
+end
+
+// Returns 1 if physical register `reg` is reserved/unallocatable for `(abi_id, reg_class, pin_mask)`.
+// Matches src/compiler/ir/regalloc.asm:1572-1660.
+export function is_reg_reserved(abi_id: u64, reg_class: u64, reg: u64, pin_mask: u64): u64
+	local limit: u64 = reg_class_limit(abi_id, reg_class)
+	if reg >= limit then
+		return 1
+	end
+	if reg_class ~= (ir.IrRegClass.GP as u64) then
+		return 0
+	end
+	if (pin_mask & ((1 as u64) << reg)) ~= 0 then
+		return 1
+	end
+	if abi_id >= (semir.AbiId.AAPCS64 as u64) then
+		if (reg == 9) or (reg == 10) then
+			return 1
+		end
+		return 0
+	end
+	// x86-64: rsp(4), rbp(5), r10(10), r11(11), r15(15) are reserved
+	if (reg == 4) or (reg == 5) or (reg == 10) or (reg == 11) or (reg == 15) then
+		return 1
+	end
+	return 0
+end
+
+// Returns 1 if physical register `reg` is callee-saved for `(abi_id, reg_class)`.
+// Matches src/compiler/ir/regalloc.asm:1661-1740 and 1827-1870.
+export function is_callee_saved_reg(abi_id: u64, reg_class: u64, reg: u64): u64
+	if reg_class == (ir.IrRegClass.GP as u64) then
+		if abi_id >= (semir.AbiId.AAPCS64 as u64) then
+			if (reg >= 19) and (reg <= 27) then
+				return 1
+			end
+			return 0
+		end
+		if (reg == 3) or ((reg >= 12) and (reg <= 14)) then
+			return 1
+		end
+		if (abi_id == (semir.AbiId.WIN64_X64 as u64)) and ((reg == 6) or (reg == 7)) then
+			return 1
+		end
+		return 0
+	end
+	// FP / VEC
+	if (reg_class == (ir.IrRegClass.FP as u64)) or (reg_class == (ir.IrRegClass.VEC as u64)) then
+		if abi_id >= (semir.AbiId.AAPCS64 as u64) then
+			if (reg >= 8) and (reg <= 15) then
+				return 1
+			end
+			return 0
+		end
+		if abi_id == (semir.AbiId.WIN64_X64 as u64) then
+			if (reg >= 6) and (reg <= 15) then
+				return 1
+			end
+		end
+	end
+	return 0
+end
+
+// Bitmask of allocatable physical registers for `(abi_id, reg_class, pin_mask)` filtered by `pool`:
+// POOL_VOLATILE (0), POOL_CALLEE_SAVED (1), or POOL_ALL (2).
+export function allocatable_pool_mask(abi_id: u64, reg_class: u64, pin_mask: u64, pool: u64): u64
+	local limit: u64 = reg_class_limit(abi_id, reg_class)
+	local mask: u64 = 0
+	local reg: u64 = 0
+	while reg < limit do
+		if is_reg_reserved(abi_id, reg_class, reg, pin_mask) == 0 then
+			local saved: u64 = is_callee_saved_reg(abi_id, reg_class, reg)
+			local include: bool = false
+			if pool == POOL_ALL then
+				include = true
+			elseif (pool == POOL_CALLEE_SAVED) and (saved ~= 0) then
+				include = true
+			elseif (pool == POOL_VOLATILE) and (saved == 0) then
+				include = true
+			end
+			if include then
+				mask = mask | ((1 as u64) << reg)
+			end
+		end
+		reg = reg + 1
+	end
+	return mask
+end
+
+// Deterministic ascending register selection from a non-zero bitmask (matches regalloc.asm scan order).
+// Returns lowest set bit index (0..63), or -1 if `avail_mask == 0`.
+export function alloc_order_pick(avail_mask: u64): i64
+	if avail_mask == 0 then
+		return -1
+	end
+	return ctz64(avail_mask) as i64
+end
+
+// ---- Spill-Slot & Frame Layout Policy ----
+
+// Spill slot size & alignment in bytes for a value of `width_bits` (matches regalloc.asm:_spill).
+export function spill_slot_size_align(width_bits: u64): u64
+	if width_bits == 256 then
+		return 32
+	elseif width_bits == 128 then
+		return 16
+	end
+	return 8
+end
+
+// Compute aligned spill-slot offset and updated `spill_bytes` (matches regalloc.asm:_spill).
+// Returns `(slot_offset, new_spill_bytes)`.
+export function spill_slot_offset(locals_bytes: u64, spill_bytes: u64, width_bits: u64): (u64, u64)
+	local slot_sz: u64 = spill_slot_size_align(width_bits)
+	local align_mask: u64 = slot_sz - 1
+	local offset: u64 = (locals_bytes + spill_bytes + align_mask) & (~align_mask)
+	local new_spill: u64 = (offset + slot_sz) - locals_bytes
+	return offset, new_spill
+end
+
+// Classify the primary spill reason from IrVal flags (matches regalloc.asm:1787-1804).
+export function classify_spill_reason(val_flags: u32): u32
+	if (val_flags & ir.IRVF_CROSSES_EXACT) ~= 0 then
+		return ir.IrSpillReason.EXACT_BARRIER as u32
+	elseif (val_flags & ir.IRVF_CROSSES_CALL) ~= 0 then
+		return ir.IrSpillReason.CALL_CLOBBER as u32
+	end
+	return ir.IrSpillReason.LIVE_PRESSURE as u32
+end
+
+// Compute 16-byte aligned total frame size in bytes (matches regalloc.asm:1874-1906).
+export function compute_frame_bytes(abi_id: u64, saved_gp_mask: u64, saved_vec_mask: u64, locals_bytes: u64, spill_bytes: u64): u64
+	local gp_bytes: u64 = popcnt64(saved_gp_mask) * 8
+	local vec_elem: u64 = 8
+	if abi_id == (semir.AbiId.WIN64_X64 as u64) then
+		vec_elem = 16
+	end
+	local vec_bytes: u64 = popcnt64(saved_vec_mask) * vec_elem
+	local total: u64 = gp_bytes + vec_bytes + locals_bytes + spill_bytes
+	if total ~= 0 then
+		local align15: u64 = 15
+		total = (total + align15) & (~align15)
+	end
+	return total
+end
+
+// Number of 64-bit words required for a liveness bitmap of `val_len` values.
+export function bitmap_word_count(val_len: u64): u64
+	if val_len == 0 then
+		return 1
+	end
+	return (val_len + 63) >> 6
+end
+
+end

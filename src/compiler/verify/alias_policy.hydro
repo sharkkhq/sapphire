@@ -1,0 +1,312 @@
+// src/compiler/verify/alias_policy.hydro — Pure Alias-Clobber & Register-Classification Policy
+// Extracted from src/advise_alias.asm (and advise_contracts.d_cx_wo0_tbl / advise_lint.tbl_div_op).
+// Zero state or sys.* dependencies. Emits 0 bytes on import (region text), 100% pin-safe.
+
+module_version 1, 0, 0
+
+// Dataflow state bits (mirrors src/advise_alias.asm)
+export const REACHED: u32 = 1 << 16
+export const DIV_RDX: u32 = 1 << 17
+export const SYSV_READ: u32 = 1 << 18
+
+// x86-64 GP register bit masks
+export const X86_REG_MASK: u32 = 0xffff
+export const X86_RAX_BIT: u32 = 1
+export const X86_RCX_BIT: u32 = 2
+export const X86_RDX_BIT: u32 = 4
+export const X86_RSP_BIT: u32 = 16
+export const X86_SYSV_ARG_BITS: u32 = 192 // RSI (bit 6) | RDI (bit 7)
+
+// Compiler ABI profile IDs (mirrors src/state.asm ABI_*)
+export const ABI_SYSV_X64: u64 = 1
+export const ABI_WIN64_X64: u64 = 2
+export const ABI_AAPCS64: u64 = 3
+export const ABI_WIN64_A64: u64 = 4
+export const ABI_DARWIN_A64: u64 = 5
+export const ABI_DARWIN_X64: u64 = 6
+
+// Diagnostic classification codes for alias-clobber reporting
+export const DIAG_NONE: u64 = 0
+export const DIAG_REG_CLOBBER: u64 = 1
+export const DIAG_REG_RAX: u64 = 2
+export const DIAG_REG_RCX: u64 = 3
+export const DIAG_REG_RDX: u64 = 4
+export const DIAG_DIV_RDX: u64 = 5
+
+region text
+
+function _streq(lhs: *const u8, rhs: *const u8): u64
+	if lhs == rhs then
+		return 1
+	end
+	if (lhs == nil) or (rhs == nil) then
+		return 0
+	end
+	local idx: u64 = 0
+	while true do
+		local ca: u8 = lhs[idx]
+		local cb: u8 = rhs[idx]
+		if ca ~= cb then
+			return 0
+		end
+		if ca == 0 then
+			return 1
+		end
+		idx = idx + 1
+	end
+end
+
+// ---- Mnemonic Classification ----
+
+// Returns 1 if `mnem` is an x86-64 instruction whose operand 0 is write-only (not RMW).
+// Exact match to src/advise_contracts.asm:d_cx_wo0_tbl (case-sensitive C-string).
+export function is_write_only_dst0_mnem(mnem: *const u8): u64
+	if mnem == nil then
+		return 0
+	end
+	local first: u8 = mnem[0]
+	if first == 97 then // 'a'
+		return _streq(mnem, "andn")
+	elseif first == 98 then // 'b'
+		if _streq(mnem, "bsf") ~= 0 then return 1 end
+		if _streq(mnem, "bsr") ~= 0 then return 1 end
+		if _streq(mnem, "bextr") ~= 0 then return 1 end
+		return _streq(mnem, "bzhi")
+	elseif first == 99 then // 'c'
+		if _streq(mnem, "cvtss2si") ~= 0 then return 1 end
+		if _streq(mnem, "cvtsd2si") ~= 0 then return 1 end
+		if _streq(mnem, "cvttss2si") ~= 0 then return 1 end
+		return _streq(mnem, "cvttsd2si")
+	elseif first == 105 then // 'i'
+		return _streq(mnem, "in")
+	elseif first == 108 then // 'l'
+		if _streq(mnem, "lea") ~= 0 then return 1 end
+		return _streq(mnem, "lzcnt")
+	elseif first == 109 then // 'm'
+		if _streq(mnem, "mov") ~= 0 then return 1 end
+		if _streq(mnem, "movzx") ~= 0 then return 1 end
+		if _streq(mnem, "movsx") ~= 0 then return 1 end
+		if _streq(mnem, "movsxd") ~= 0 then return 1 end
+		if _streq(mnem, "movd") ~= 0 then return 1 end
+		if _streq(mnem, "movq") ~= 0 then return 1 end
+		if _streq(mnem, "movmskps") ~= 0 then return 1 end
+		if _streq(mnem, "movmskpd") ~= 0 then return 1 end
+		if _streq(mnem, "mulx") ~= 0 then return 1 end
+		return _streq(mnem, "movbe")
+	elseif first == 112 then // 'p'
+		if _streq(mnem, "pop") ~= 0 then return 1 end
+		if _streq(mnem, "popcnt") ~= 0 then return 1 end
+		if _streq(mnem, "pmovmskb") ~= 0 then return 1 end
+		if _streq(mnem, "pdep") ~= 0 then return 1 end
+		if _streq(mnem, "pext") ~= 0 then return 1 end
+		if _streq(mnem, "pextrb") ~= 0 then return 1 end
+		if _streq(mnem, "pextrw") ~= 0 then return 1 end
+		if _streq(mnem, "pextrd") ~= 0 then return 1 end
+		return _streq(mnem, "pextrq")
+	elseif first == 114 then // 'r'
+		if _streq(mnem, "rdrand") ~= 0 then return 1 end
+		if _streq(mnem, "rdseed") ~= 0 then return 1 end
+		if _streq(mnem, "rdpid") ~= 0 then return 1 end
+		return _streq(mnem, "rorx")
+	elseif first == 115 then // 's'
+		if _streq(mnem, "sarx") ~= 0 then return 1 end
+		if _streq(mnem, "shlx") ~= 0 then return 1 end
+		return _streq(mnem, "shrx")
+	elseif first == 116 then // 't'
+		return _streq(mnem, "tzcnt")
+	elseif first == 118 then // 'v'
+		if _streq(mnem, "vmovd") ~= 0 then return 1 end
+		if _streq(mnem, "vmovq") ~= 0 then return 1 end
+		if _streq(mnem, "vpmovmskb") ~= 0 then return 1 end
+		if _streq(mnem, "vmovmskps") ~= 0 then return 1 end
+		if _streq(mnem, "vmovmskpd") ~= 0 then return 1 end
+		if _streq(mnem, "vcvtss2si") ~= 0 then return 1 end
+		if _streq(mnem, "vcvtsd2si") ~= 0 then return 1 end
+		if _streq(mnem, "vcvttss2si") ~= 0 then return 1 end
+		if _streq(mnem, "vcvttsd2si") ~= 0 then return 1 end
+		if _streq(mnem, "vpextrb") ~= 0 then return 1 end
+		if _streq(mnem, "vpextrw") ~= 0 then return 1 end
+		if _streq(mnem, "vpextrd") ~= 0 then return 1 end
+		return _streq(mnem, "vpextrq")
+	end
+	return 0
+end
+
+// Returns 1 if `mnem` implicitly writes RDX as a divide/sign-extend op (advise_lint.tbl_div_op).
+export function is_div_rdx_mnem(mnem: *const u8): u64
+	if mnem == nil then
+		return 0
+	end
+	if _streq(mnem, "div") ~= 0 then return 1 end
+	if _streq(mnem, "idiv") ~= 0 then return 1 end
+	if _streq(mnem, "cqo") ~= 0 then return 1 end
+	if _streq(mnem, "cdq") ~= 0 then return 1 end
+	return _streq(mnem, "cwd")
+end
+
+// Returns 1 if `mnem` is `mul` or `imul`.
+export function is_mul_mnem(mnem: *const u8): u64
+	if mnem == nil then
+		return 0
+	end
+	if _streq(mnem, "mul") ~= 0 then return 1 end
+	return _streq(mnem, "imul")
+end
+
+// Returns 1 if `(mnem, nops)` implicitly clobbers RDX via divide/sign-extend or 1-op mul/imul.
+export function is_implicit_rdx_clobber_op(mnem: *const u8, nops: u64): u64
+	if is_div_rdx_mnem(mnem) ~= 0 then
+		return 1
+	end
+	if (nops == 1) and (is_mul_mnem(mnem) ~= 0) then
+		return 1
+	end
+	return 0
+end
+
+// Returns 1 if `mnem` is `xadd` or `xchg` (memory-exchange RAX result exception).
+export function is_mem_exchange_mnem(mnem: *const u8): u64
+	if mnem == nil then
+		return 0
+	end
+	if _streq(mnem, "xadd") ~= 0 then return 1 end
+	return _streq(mnem, "xchg")
+end
+
+// Returns 1 if `mnem` is `mov`.
+export function is_mov_mnem(mnem: *const u8): u64
+	return _streq(mnem, "mov")
+end
+
+// Returns 1 if `mnem` is `push`.
+export function is_push_mnem(mnem: *const u8): u64
+	return _streq(mnem, "push")
+end
+
+// Returns 1 if `mnem` is `pop`.
+export function is_pop_mnem(mnem: *const u8): u64
+	return _streq(mnem, "pop")
+end
+
+// ---- ABI Alias-Clobber Overlap & Dataflow Rules ----
+
+// Incoming GP register role mask (RAX | arg regs) for x86-64 ABIs.
+// Matches src/advise_alias.asm:check_aliases lines 354-368:
+// - SYSV_X64 / DARWIN_X64: RAX(0), RCX(1), RDX(2), RSI(6), RDI(7), R8(8), R9(9) = 0x03c7
+// - WIN64_X64: RAX(0), RCX(1), RDX(2), R8(8), R9(9) = 0x0307
+export function abi_incoming_roles_mask(abi_id: u64): u32
+	if (abi_id == ABI_SYSV_X64) or (abi_id == ABI_DARWIN_X64) then
+		return 0x03c7
+	elseif abi_id == ABI_WIN64_X64 then
+		return 0x0307
+	end
+	return 0
+end
+
+// Returns 1 if instruction is an inert 64-bit self-move (`mov r64, r64` with same reg num).
+// Matches src/advise_alias.asm:_classify lines 126-148.
+export function is_inert_self_mov64(mnem: *const u8, op0_is_gp64: u64, op1_is_reg: u64, op0_reg: u64, op1_reg: u64): u64
+	if (op0_is_gp64 == 0) or (op1_is_reg == 0) or (op0_reg ~= op1_reg) then
+		return 0
+	end
+	return is_mov_mnem(mnem)
+end
+
+// Compute effective alias-read mask when operand 0 may be RMW (sugar == 3).
+// Matches src/advise_alias.asm:_classify lines 102-116.
+export function compute_eff_refs(mnem: *const u8, sugar: u64, first_mask: u32, refs_mask: u32): u32
+	if (sugar == 3) and (first_mask ~= 0) then
+		if is_write_only_dst0_mnem(mnem) == 0 then
+			return refs_mask | first_mask
+		end
+	end
+	return refs_mask
+end
+
+// Compute Flow.generate bitmask for a sugar==3 x86 instruction.
+// Matches src/advise_alias.asm:_classify lines 117-205.
+export function compute_raw_generate(wregs: u32, first_mask: u32, roles_mask: u32, is_inert_mov: u64, is_implicit_rdx: u64, is_mem_xchg_rax: u64): u32
+	local raw: u32 = ((~first_mask) & wregs) & roles_mask
+	if is_inert_mov ~= 0 then
+		raw = 0
+	end
+	if ((wregs & X86_RDX_BIT) ~= 0) and (is_implicit_rdx ~= 0) then
+		raw = (raw & (~X86_RAX_BIT)) | X86_RDX_BIT | DIV_RDX
+	end
+	if (raw == X86_RAX_BIT) and (is_mem_xchg_rax ~= 0) then
+		return 0
+	end
+	return raw
+end
+
+// Compute Flow.clear bitmask for a non-call x86 instruction.
+// Matches src/advise_alias.asm:_classify lines 253-284.
+export function compute_clear_mask(wregs: u32, rregs: u32, first_mask: u32, generate: u32, op0_is_gp32: u64): u32
+	local mask: u32 = wregs & (~rregs)
+	if (generate & DIV_RDX) ~= 0 then
+		mask = mask | X86_RAX_BIT
+	end
+	if op0_is_gp32 ~= 0 then
+		mask = mask | wregs
+	end
+	mask = mask | (first_mask & wregs)
+	mask = mask & X86_REG_MASK
+	if (mask & X86_RDX_BIT) ~= 0 then
+		mask = mask | DIV_RDX
+	end
+	return mask
+end
+
+// Compute Flow.clear bitmask for a call instruction from its contract output mask.
+// Matches src/advise_alias.asm:_classify lines 95-100 & 277-284.
+export function compute_call_clear_mask(out_mask: u32): u32
+	local mask: u32 = out_mask & X86_REG_MASK
+	if (mask & X86_RDX_BIT) ~= 0 then
+		mask = mask | DIV_RDX
+	end
+	return mask
+end
+
+// Returns 1 if an operand reads raw SysV arg regs (RSI/RDI) unguarded under Win64 intent check.
+// Matches src/advise_alias.asm:_classify lines 206-237.
+export function is_unguarded_win64_sysv_read(adv_intent: u64, abi_id: u64, abi_guarded: u64, op_read_regs: u32, eff_refs: u32, cf_rregs: u32): u64
+	if (adv_intent == 0) or (abi_id ~= ABI_WIN64_X64) or (abi_guarded ~= 0) then
+		return 0
+	end
+	local unaliased: u32 = ((~eff_refs) & op_read_regs) & cf_rregs
+	if (unaliased & X86_SYSV_ARG_BITS) ~= 0 then
+		return 1
+	end
+	return 0
+end
+
+// Forward may-analysis transfer function for a single statement.
+// Matches src/advise_alias.asm:check_aliases lines 494-506.
+export function flow_transfer(incoming: u32, clear: u32, generate: u32, has_saved: u64, saved_incoming: u32): u32
+	local out: u32 = (incoming & (~clear)) | generate
+	if has_saved ~= 0 then
+		out = out | (saved_incoming & clear)
+	end
+	return out
+end
+
+// Classify which alias-clobber diagnostic to emit for `(incoming, rec_bits)` after stripping SYSV_READ.
+// Matches src/advise_alias.asm:check_aliases lines 595-614.
+export function classify_clobber_diag(incoming: u32, rec_bits: u32): u64
+	if rec_bits == 0 then
+		return DIAG_NONE
+	end
+	if (rec_bits & X86_RDX_BIT) ~= 0 then
+		if (incoming & DIV_RDX) ~= 0 then
+			return DIAG_DIV_RDX
+		end
+		return DIAG_REG_RDX
+	elseif rec_bits == X86_RCX_BIT then
+		return DIAG_REG_RCX
+	elseif rec_bits == X86_RAX_BIT then
+		return DIAG_REG_RAX
+	end
+	return DIAG_REG_CLOBBER
+end
+
+end

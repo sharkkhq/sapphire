@@ -1,0 +1,396 @@
+// src/compiler/syntax/ext_policy.hydro — Pure Portable-Syntax Classification & ABI-Pair Policy
+// Extracted from src/compiler/syntax/ext_helpers.asm.
+// Zero state or sys.* dependencies. Emits 0 bytes on import (region text), 100% pin-safe.
+
+module_version 1, 0, 0
+
+// Architecture IDs (mirrors src/state.asm ARCH_*)
+export const ARCH_X86: u64 = 0
+export const ARCH_AARCH64: u64 = 1
+
+// Compiler ABI profile IDs (mirrors src/state.asm ABI_*)
+export const ABI_SYSV_X64: u64 = 1
+export const ABI_WIN64_X64: u64 = 2
+export const ABI_AAPCS64: u64 = 3
+export const ABI_WIN64_A64: u64 = 4
+export const ABI_DARWIN_A64: u64 = 5
+export const ABI_DARWIN_X64: u64 = 6
+
+// Default portable ABI pair mask: (1 << ABI_AAPCS64) | (1 << ABI_SYSV_X64)
+export const EXT_PORT_MASK: u64 = ((1 as u64) << ABI_AAPCS64) | ((1 as u64) << ABI_SYSV_X64)
+
+region text
+
+function _streq(lhs: *const u8, rhs: *const u8): u64
+	if lhs == rhs then
+		return 1
+	end
+	if (lhs == nil) or (rhs == nil) then
+		return 0
+	end
+	local idx: u64 = 0
+	while true do
+		local ca: u8 = lhs[idx]
+		local cb: u8 = rhs[idx]
+		if ca ~= cb then
+			return 0
+		end
+		if ca == 0 then
+			return 1
+		end
+		idx = idx + 1
+	end
+end
+
+function _streq_slice(ptr: *const u8, len: u64, lit: *const u8): u64
+	local idx: u64 = 0
+	while idx < len do
+		local cb: u8 = lit[idx]
+		if (cb == 0) or (ptr[idx] ~= cb) then
+			return 0
+		end
+		idx = idx + 1
+	end
+	if lit[len] == 0 then
+		return 1
+	end
+	return 0
+end
+
+function _strcaseeq(lhs: *const u8, rhs: *const u8): u64
+	if lhs == rhs then
+		return 1
+	end
+	if (lhs == nil) or (rhs == nil) then
+		return 0
+	end
+	local idx: u64 = 0
+	while true do
+		local ca: u32 = lhs[idx] as u32
+		local cb: u32 = rhs[idx] as u32
+		if ca ~= cb then
+			if (ca ^ cb) ~= 32 then
+				return 0
+			end
+			if ((ca | cb) - 97) >= 26 then
+				return 0
+			end
+		elseif ca == 0 then
+			return 1
+		end
+		idx = idx + 1
+	end
+end
+
+// Case-sensitive portable syntax keyword check on a NUL-terminated C string
+// (matches src/compiler/syntax/ext_helpers.asm:is_syntax_word and ext.ext_sw_buckets).
+export function is_syntax_word(name: *const u8): u64
+	if name == nil then
+		return 0
+	end
+	local first: u8 = name[0]
+	if first == 97 then // 'a'
+		return _streq(name, "assert_distinct")
+	elseif first == 98 then // 'b'
+		if _streq(name, "break") ~= 0 then return 1 end
+		if _streq(name, "bswap16") ~= 0 then return 1 end
+		if _streq(name, "bswap32") ~= 0 then return 1 end
+		return _streq(name, "bswap64")
+	elseif first == 99 then // 'c'
+		if _streq(name, "continue") ~= 0 then return 1 end
+		if _streq(name, "clz32") ~= 0 then return 1 end
+		if _streq(name, "clz64") ~= 0 then return 1 end
+		if _streq(name, "ctz32") ~= 0 then return 1 end
+		return _streq(name, "ctz64")
+	elseif first == 100 then // 'd'
+		return _streq(name, "do")
+	elseif first == 101 then // 'e'
+		if _streq(name, "end") ~= 0 then return 1 end
+		if _streq(name, "elseif") ~= 0 then return 1 end
+		return _streq(name, "else")
+	elseif first == 102 then // 'f'
+		return _streq(name, "flags")
+	elseif first == 103 then // 'g'
+		return _streq(name, "goto")
+	elseif first == 105 then // 'i'
+		if _streq(name, "if") ~= 0 then return 1 end
+		return _streq(name, "invoke")
+	elseif first == 108 then // 'l'
+		return _streq(name, "let")
+	elseif first == 109 then // 'm'
+		if _streq(name, "match") ~= 0 then return 1 end
+		if _streq(name, "mem8") ~= 0 then return 1 end
+		if _streq(name, "mem16") ~= 0 then return 1 end
+		if _streq(name, "mem32") ~= 0 then return 1 end
+		if _streq(name, "mem64") ~= 0 then return 1 end
+		if _streq(name, "mmio8") ~= 0 then return 1 end
+		if _streq(name, "mmio16") ~= 0 then return 1 end
+		if _streq(name, "mmio32") ~= 0 then return 1 end
+		return _streq(name, "mmio64")
+	elseif first == 112 then // 'p'
+		if _streq(name, "pin") ~= 0 then return 1 end
+		if _streq(name, "popcnt32") ~= 0 then return 1 end
+		return _streq(name, "popcnt64")
+	elseif first == 114 then // 'r'
+		if _streq(name, "repeat") ~= 0 then return 1 end
+		if _streq(name, "rol32") ~= 0 then return 1 end
+		if _streq(name, "ror32") ~= 0 then return 1 end
+		if _streq(name, "rol64") ~= 0 then return 1 end
+		return _streq(name, "ror64")
+	elseif first == 115 then // 's'
+		if _streq(name, "smem8") ~= 0 then return 1 end
+		if _streq(name, "smem16") ~= 0 then return 1 end
+		if _streq(name, "smem32") ~= 0 then return 1 end
+		if _streq(name, "sext8") ~= 0 then return 1 end
+		if _streq(name, "sext16") ~= 0 then return 1 end
+		return _streq(name, "sext32")
+	elseif first == 116 then // 't'
+		return _streq(name, "then")
+	elseif first == 117 then // 'u'
+		return _streq(name, "until")
+	elseif first == 119 then // 'w'
+		if _streq(name, "while") ~= 0 then return 1 end
+		return _streq(name, "when")
+	elseif first == 122 then // 'z'
+		if _streq(name, "zext8") ~= 0 then return 1 end
+		return _streq(name, "zext16")
+	end
+	return 0
+end
+
+// Case-sensitive portable syntax keyword check on a (ptr, len) slice.
+export function is_syntax_word_slice(ptr: *const u8, len: u64): u64
+	if (ptr == nil) or (len == 0) then
+		return 0
+	end
+	local first: u8 = ptr[0]
+	if first == 97 then // 'a'
+		return _streq_slice(ptr, len, "assert_distinct")
+	elseif first == 98 then // 'b'
+		if _streq_slice(ptr, len, "break") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "bswap16") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "bswap32") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "bswap64")
+	elseif first == 99 then // 'c'
+		if _streq_slice(ptr, len, "continue") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "clz32") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "clz64") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "ctz32") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "ctz64")
+	elseif first == 100 then // 'd'
+		return _streq_slice(ptr, len, "do")
+	elseif first == 101 then // 'e'
+		if _streq_slice(ptr, len, "end") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "elseif") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "else")
+	elseif first == 102 then // 'f'
+		return _streq_slice(ptr, len, "flags")
+	elseif first == 103 then // 'g'
+		return _streq_slice(ptr, len, "goto")
+	elseif first == 105 then // 'i'
+		if _streq_slice(ptr, len, "if") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "invoke")
+	elseif first == 108 then // 'l'
+		return _streq_slice(ptr, len, "let")
+	elseif first == 109 then // 'm'
+		if _streq_slice(ptr, len, "match") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "mem8") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "mem16") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "mem32") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "mem64") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "mmio8") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "mmio16") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "mmio32") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "mmio64")
+	elseif first == 112 then // 'p'
+		if _streq_slice(ptr, len, "pin") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "popcnt32") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "popcnt64")
+	elseif first == 114 then // 'r'
+		if _streq_slice(ptr, len, "repeat") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "rol32") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "ror32") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "rol64") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "ror64")
+	elseif first == 115 then // 's'
+		if _streq_slice(ptr, len, "smem8") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "smem16") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "smem32") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "sext8") ~= 0 then return 1 end
+		if _streq_slice(ptr, len, "sext16") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "sext32")
+	elseif first == 116 then // 't'
+		return _streq_slice(ptr, len, "then")
+	elseif first == 117 then // 'u'
+		return _streq_slice(ptr, len, "until")
+	elseif first == 119 then // 'w'
+		if _streq_slice(ptr, len, "while") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "when")
+	elseif first == 122 then // 'z'
+		if _streq_slice(ptr, len, "zext8") ~= 0 then return 1 end
+		return _streq_slice(ptr, len, "zext16")
+	end
+	return 0
+end
+
+// Case-insensitive mechanical keyword check: movi / addr / ldsym / sys_trap
+// (matches src/compiler/syntax/ext_helpers.asm:is_mech_kw).
+export function is_mech_kw(kw: *const u8): u64
+	if kw == nil then
+		return 0
+	end
+	if _strcaseeq(kw, "movi") ~= 0 then return 1 end
+	if _strcaseeq(kw, "addr") ~= 0 then return 1 end
+	if _strcaseeq(kw, "ldsym") ~= 0 then return 1 end
+	return _strcaseeq(kw, "sys_trap")
+end
+
+// Parse an eligible 64-bit GP register name for `let` / `pin` binding on `arch`.
+// Matches src/compiler/syntax/ext_helpers.asm:parse_elig_reg:
+// - x86-64: rax..rdi, r8..r15 (excluding rsp = 4), returns 0..15 or -1.
+// - AArch64: x0..x30, fp (29), lr (30) (excluding sp/xzr = 31), returns 0..30 or -1.
+export function parse_elig_reg(name: *const u8, arch: u64): i64
+	if name == nil then
+		return -1
+	end
+	local c0: u32 = name[0] as u32
+	if c0 == 0 then
+		return -1
+	end
+	c0 = c0 | 32
+	local c1: u32 = name[1] as u32
+	if c1 == 0 then
+		return -1
+	end
+
+	if arch ~= ARCH_AARCH64 then
+		// x86-64 GP64 registers all start with 'r' (114)
+		if c0 ~= 114 then
+			return -1
+		end
+		// r8 / r9
+		if (c1 == 56) or (c1 == 57) then
+			if name[2] == 0 then
+				return (c1 - 48) as i64
+			end
+			return -1
+		end
+		// r10..r15
+		if c1 == 49 then
+			local c2: u32 = name[2] as u32
+			if (c2 >= 48) and (c2 <= 53) and (name[3] == 0) then
+				return (10 + (c2 - 48)) as i64
+			end
+			return -1
+		end
+		// 3-char GP64 names: rax, rcx, rdx, rbx, rbp, rsi, rdi (rsp = 4 excluded)
+		local c2: u32 = name[2] as u32
+		if (c2 == 0) or (name[3] ~= 0) then
+			return -1
+		end
+		local l1: u32 = c1 | 32
+		local l2: u32 = c2 | 32
+		if l2 == 120 then // 'x'
+			if l1 == 97 then return 0 end  // rax
+			if l1 == 99 then return 1 end  // rcx
+			if l1 == 100 then return 2 end // rdx
+			if l1 == 98 then return 3 end  // rbx
+		elseif l2 == 112 then // 'p'
+			if l1 == 98 then return 5 end  // rbp (rsp excluded)
+		elseif l2 == 105 then // 'i'
+			if l1 == 115 then return 6 end // rsi
+			if l1 == 100 then return 7 end // rdi
+		end
+		return -1
+	end
+
+	// AArch64: x0..x30 (no leading zero on 2-digit numbers), plus fp (29) and lr (30)
+	if c0 == 120 then // 'x'
+		if (c1 >= 48) and (c1 <= 57) then
+			local val: u32 = c1 - 48
+			local c2: u32 = name[2] as u32
+			if c2 == 0 then
+				return val as i64
+			end
+			if val == 0 then
+				return -1
+			end
+			if (c2 < 48) or (c2 > 57) or (name[3] ~= 0) then
+				return -1
+			end
+			val = val * 10 + (c2 - 48)
+			if val <= 30 then
+				return val as i64
+			end
+		end
+		return -1
+	end
+	if name[2] == 0 then
+		local l1: u32 = c1 | 32
+		if (c0 == 102) and (l1 == 112) then // "fp"
+			return 29
+		end
+		if (c0 == 108) and (l1 == 114) then // "lr"
+			return 30
+		end
+	end
+	return -1
+end
+
+// Counterpart portable ABI for cross-arch checking (matches ext_helpers.asm:other_port_abi).
+export function other_port_abi(arch: u64): u64
+	if arch == ARCH_AARCH64 then
+		return ABI_SYSV_X64
+	end
+	return ABI_AAPCS64
+end
+
+// Active portable ABI pair bitmask (matches ext_helpers.asm:active_port_mask).
+export function active_port_mask(abi_id: u64): u64
+	if abi_id == ABI_DARWIN_A64 then
+		return ((1 as u64) << ABI_DARWIN_A64) | ((1 as u64) << ABI_SYSV_X64)
+	elseif abi_id == ABI_WIN64_A64 then
+		return ((1 as u64) << ABI_WIN64_A64) | ((1 as u64) << ABI_SYSV_X64)
+	elseif abi_id == ABI_DARWIN_X64 then
+		return ((1 as u64) << ABI_AAPCS64) | ((1 as u64) << ABI_DARWIN_X64)
+	elseif abi_id == ABI_WIN64_X64 then
+		return ((1 as u64) << ABI_AAPCS64) | ((1 as u64) << ABI_WIN64_X64)
+	end
+	return EXT_PORT_MASK
+end
+
+// Returns 1 if 128-bit signed displacement (lo, hi) fits x86-64 disp32 AND AArch64 ldr/ldur
+// for access width `access_bytes` (1, 2, 4, or 8). Matches ext_helpers.asm:a64_mem_disp_ok.
+export function a64_mem_disp_ok(lo: i64, hi: i64, access_bytes: u64): u64
+	if hi == 0 then
+		if lo < 0 then
+			return 0
+		end
+	else
+		if (hi ~= -1) or (lo >= 0) then
+			return 0
+		end
+	end
+	if ((lo as i32) as i64) ~= lo then
+		return 0
+	end
+	if (lo >= -256) and (lo <= 255) then
+		return 1
+	end
+	if lo < 0 then
+		return 0
+	end
+	if access_bytes == 0 then
+		return 0
+	end
+	local u_lo: u64 = lo as u64
+	if (u_lo & (access_bytes - 1)) ~= 0 then
+		return 0
+	end
+	if u_lo <= (4095 * access_bytes) then
+		return 1
+	end
+	return 0
+end
+
+end
