@@ -1,0 +1,360 @@
+module_version 1, 0, 0
+
+asm [=[
+assert RoundedBoxSpec.ALIGN == 4
+assert CornerBoxSpec.ALIGN == 4
+assert RetinaBlitSpec.ALIGN == 8
+assert CrossfadeRectSpec.ALIGN == 8
+assert CornerClipSpec.ALIGN == 8
+]=]
+
+import "std/draw2d/blit.asm" as blit
+import "std/math/fixed.asm" as math
+import "std/draw2d/color.asm" as color
+
+export const BLIT_FLAG_PREMUL: u32 = 1
+export const BLIT_FLAG_BILINEAR: u32 = 2
+export const BLIT_FLAG_GLOBAL_ALPHA: u32 = 4
+export const BLIT_ALPHA_SHIFT: u32 = 8
+export const BLIT_ALPHA_MASK: u32 = 0xFF00
+export const BORDER_SIDE_TOP: u32 = 1
+export const BORDER_SIDE_RIGHT: u32 = 2
+export const BORDER_SIDE_BOTTOM: u32 = 4
+export const BORDER_SIDE_LEFT: u32 = 8
+export const BORDER_SIDE_ALL: u32 = 15
+export const BOX_FLAG_OUTSET_BEVEL: u32 = 16
+export const BOX_FLAG_INSET_RIM: u32 = 32
+export const BOX_BEVEL_WIDTH_SHIFT: u32 = 6
+export const BOX_BEVEL_WIDTH_MASK: u32 = 0x3C0
+
+export struct RoundedBoxSpec
+	x: i32
+	y: i32
+	width: i32
+	height: i32
+	radius_px: i32
+	_pad: i32
+	fill_top: u32
+	fill_bottom: u32
+	border_color: u32
+	highlight_color: u32
+end
+const assert(sizeof(RoundedBoxSpec) == 40)
+const assert(alignof(RoundedBoxSpec) == 4)
+const assert(offsetof(RoundedBoxSpec, x) == 0)
+const assert(offsetof(RoundedBoxSpec, y) == 4)
+const assert(offsetof(RoundedBoxSpec, width) == 8)
+const assert(offsetof(RoundedBoxSpec, height) == 12)
+const assert(offsetof(RoundedBoxSpec, radius_px) == 16)
+const assert(offsetof(RoundedBoxSpec, _pad) == 20)
+const assert(offsetof(RoundedBoxSpec, fill_top) == 24)
+const assert(offsetof(RoundedBoxSpec, fill_bottom) == 28)
+const assert(offsetof(RoundedBoxSpec, border_color) == 32)
+const assert(offsetof(RoundedBoxSpec, highlight_color) == 36)
+
+export struct CornerBoxSpec
+	x: i32
+	y: i32
+	width: i32
+	height: i32
+	radius_tl: i32
+	radius_tr: i32
+	radius_br: i32
+	radius_bl: i32
+	fill_top_argb: u32
+	fill_bottom_argb: u32
+	border_argb: u32
+	border_width_px: u32
+	border_sides_mask: u32
+	inner_highlight_argb: u32
+end
+const assert(sizeof(CornerBoxSpec) == 56)
+const assert(alignof(CornerBoxSpec) == 4)
+const assert(offsetof(CornerBoxSpec, x) == 0)
+const assert(offsetof(CornerBoxSpec, y) == 4)
+const assert(offsetof(CornerBoxSpec, width) == 8)
+const assert(offsetof(CornerBoxSpec, height) == 12)
+const assert(offsetof(CornerBoxSpec, radius_tl) == 16)
+const assert(offsetof(CornerBoxSpec, radius_tr) == 20)
+const assert(offsetof(CornerBoxSpec, radius_br) == 24)
+const assert(offsetof(CornerBoxSpec, radius_bl) == 28)
+const assert(offsetof(CornerBoxSpec, fill_top_argb) == 32)
+const assert(offsetof(CornerBoxSpec, fill_bottom_argb) == 36)
+const assert(offsetof(CornerBoxSpec, border_argb) == 40)
+const assert(offsetof(CornerBoxSpec, border_width_px) == 44)
+const assert(offsetof(CornerBoxSpec, border_sides_mask) == 48)
+const assert(offsetof(CornerBoxSpec, inner_highlight_argb) == 52)
+
+export struct RetinaBlitSpec
+	src_pixels: u64
+	src_width: u32
+	src_height: u32
+	src_stride_px: u32
+	dst_x: i32
+	dst_y: i32
+	dst_width: i32
+	dst_height: i32
+	corner_radius: i32
+	flags: u32
+	_pad: u32
+end
+const assert(sizeof(RetinaBlitSpec) == 48)
+const assert(alignof(RetinaBlitSpec) == 8)
+const assert(offsetof(RetinaBlitSpec, src_pixels) == 0)
+const assert(offsetof(RetinaBlitSpec, src_width) == 8)
+const assert(offsetof(RetinaBlitSpec, src_height) == 12)
+const assert(offsetof(RetinaBlitSpec, src_stride_px) == 16)
+const assert(offsetof(RetinaBlitSpec, dst_x) == 20)
+const assert(offsetof(RetinaBlitSpec, dst_y) == 24)
+const assert(offsetof(RetinaBlitSpec, dst_width) == 28)
+const assert(offsetof(RetinaBlitSpec, dst_height) == 32)
+const assert(offsetof(RetinaBlitSpec, corner_radius) == 36)
+const assert(offsetof(RetinaBlitSpec, flags) == 40)
+
+export struct CrossfadeRectSpec
+	prev_pixels: u64
+	next_pixels: u64
+	src_stride_px: u32
+	x: i32
+	y: i32
+	width: i32
+	height: i32
+	alpha_u8: u32
+	_pad: u64
+end
+const assert(sizeof(CrossfadeRectSpec) == 48)
+const assert(alignof(CrossfadeRectSpec) == 8)
+const assert(offsetof(CrossfadeRectSpec, prev_pixels) == 0)
+const assert(offsetof(CrossfadeRectSpec, next_pixels) == 8)
+const assert(offsetof(CrossfadeRectSpec, src_stride_px) == 16)
+const assert(offsetof(CrossfadeRectSpec, x) == 20)
+const assert(offsetof(CrossfadeRectSpec, y) == 24)
+const assert(offsetof(CrossfadeRectSpec, width) == 28)
+const assert(offsetof(CrossfadeRectSpec, height) == 32)
+const assert(offsetof(CrossfadeRectSpec, alpha_u8) == 36)
+const assert(offsetof(CrossfadeRectSpec, _pad) == 40)
+
+export struct CornerClipSpec
+	x: i32
+	y: i32
+	width: i32
+	height: i32
+	radius_tl: u32
+	radius_tr: u32
+	radius_br: u32
+	radius_bl: u32
+	buf: u64
+end
+const assert(sizeof(CornerClipSpec) == 40)
+const assert(alignof(CornerClipSpec) == 8)
+const assert(offsetof(CornerClipSpec, x) == 0)
+const assert(offsetof(CornerClipSpec, y) == 4)
+const assert(offsetof(CornerClipSpec, width) == 8)
+const assert(offsetof(CornerClipSpec, height) == 12)
+const assert(offsetof(CornerClipSpec, radius_tl) == 16)
+const assert(offsetof(CornerClipSpec, radius_tr) == 20)
+const assert(offsetof(CornerClipSpec, radius_br) == 24)
+const assert(offsetof(CornerClipSpec, radius_bl) == 28)
+const assert(offsetof(CornerClipSpec, buf) == 32)
+
+region text, align=16
+	asm [=[
+// hydro: function draw_line_segment(surf: *blit.BlitSurface, x0_q4: i32, y0_q4: i32, x1_q4: i32, y1_q4: i32, thickness_q4: i32, argb: u32)
+contract draw_line_segment
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+	draw_line_segment:
+	if_arch x86_64
+		if_abi win64_x64
+			mov r10, [rsp + 40]
+			mov r11, [rsp + 48]
+			mov rax, [rsp + 56]
+		else
+			mov r10, r8
+			mov r11, r9
+			mov eax, [rsp + 8]
+		end
+		shl r11, 32
+		or r10, r11
+		if_abi win64_x64
+			mov [rsp + 40], r10
+			mov [rsp + 48], rax
+			jmp _line_segment
+		else
+			mov r8, r10
+			mov r9, rax
+			jmp _line_segment
+		end
+	else
+		mov x9, x4
+		lsl x10, x5, 32
+		orr x4, x9, x10
+		mov x5, x6
+		b _line_segment
+	end
+	]=]
+	function _line_segment(surf: *blit.BlitSurface, x0: i32, y0: i32, x1: i32, packed: u64, argb: u32)
+		if not _valid(surf) then return end
+		local y1 = packed as i32; local thickness = (packed >> 32) as i32
+		if thickness <= 0 then return end
+		local dx = x1 as i64 - x0 as i64; local dy = y1 as i64 - y0 as i64
+		local steps = _max(dx, 0 - dx); local sy = _max(dy, 0 - dy)
+		if sy > steps then steps = sy end
+		if steps == 0 then steps = 1 end
+		for i in 0 ..< steps + 1 do
+			local x = (x0 as i64 + dx * i / steps) >> 4; local y = (y0 as i64 + dy * i / steps) >> 4
+			if _inside(surf, x, y) then local p = _pixel(surf, x, y); p.* = blit.blend_over(p.*, blit.premul_px(argb)) end
+		end
+	end
+	function _min(a: i64, b: i64): i64
+		if a < b then return a end
+		return b
+	end
+	function _max(a: i64, b: i64): i64
+		if a > b then return a end
+		return b
+	end
+	function _sqrt(n: u64): u64
+		if n == 0 then return 0 end
+		return math.isqrt_64(n)
+	end
+	function _pixel(s: *const blit.BlitSurface, x: i64, y: i64): *u32
+		return (s.pixels + y as u64 * s.stride_px as u64 * 4 + x as u64 * 4) as *u32
+	end
+	function _valid(s: *const blit.BlitSurface): bool
+		return s ~= nil and s.pixels ~= 0
+	end
+	function _inside(s: *const blit.BlitSurface, x: i64, y: i64): bool
+		return x >= s.clip_x0 as i64 and y >= s.clip_y0 as i64 and x < s.clip_x1 as i64 and y < s.clip_y1 as i64 and x < s.width as i64 and y < s.height as i64
+	end
+	function _radius(x: i64, y: i64, w: i64, h: i64, tl: i64, tr: i64, br: i64, bl: i64): i64
+		local r = tl
+		if x >= w / 2 then if y >= h / 2 then r = br else r = tr end elseif y >= h / 2 then r = bl end
+		if r <= 0 then return 0 end
+		if r > w / 2 then r = w / 2 end
+		if r > h / 2 then r = h / 2 end
+		local dx = _max(0, _max(r - x, x - (w - r))); local dy = _max(0, _max(r - y, y - (h - r)))
+		return _sqrt((dx * dx + dy * dy) as u64) as i64 - r
+	end
+	export function _corner_hits16(lx: i64, ly: i64, radius: i64, inner: i64): (i64, i64)
+		local outer: i64 = 0; local inside: i64 = 0; local r = radius * 8
+		for y in 0 as i64 ..< 4 do for x in 0 as i64 ..< 4 do
+			local dx = r - (lx * 8 + 1 + x * 2); local dy = r - (ly * 8 + 1 + y * 2); local d = dx * dx + dy * dy
+			if d <= r * r then outer += 1 end
+			if inner > 0 and d <= inner * inner * 64 then inside += 1 end
+		end end
+		return outer, inside
+	end
+	function _coverage(d: i64): u32
+		if d <= -8 then return 255 end
+		if d >= 8 then return 0 end
+		return ((8 - d) * 255 + 8 >> 4) as u32
+	end
+	export function draw_bordered_box_ex(surf: *blit.BlitSurface, spec: *const CornerBoxSpec)
+		if not _valid(surf) or spec == nil or spec.width <= 0 or spec.height <= 0 then return end
+		for y in spec.y as i64 ..< spec.y as i64 + spec.height as i64 do
+			for x in spec.x as i64 ..< spec.x as i64 + spec.width as i64 do
+				if not _inside(surf, x, y) then continue end
+				local xx = (x - spec.x as i64) * 16 + 8; local yy = (y - spec.y as i64) * 16 + 8
+				local d = _radius(xx, yy, spec.width as i64 * 16, spec.height as i64 * 16, spec.radius_tl as i64 * 16, spec.radius_tr as i64 * 16, spec.radius_br as i64 * 16, spec.radius_bl as i64 * 16)
+				local c = _coverage(d)
+				if c == 0 then continue end
+				local t: u32 = 0
+				if spec.height > 1 then t = ((y - spec.y as i64) as u64 * 255 / (spec.height as u64 - 1)) as u32 end
+				local col = color.lerp_linear_rgb(spec.fill_top_argb, spec.fill_bottom_argb, t * 257)
+				local bw = spec.border_width_px as i64 * 16
+				if bw > 0 and d > 0 - bw then col = spec.border_argb end
+				local p = _pixel(surf, x, y); p.* = blit.blend_over(p.*, blit.premul_rgb(col, blit.mul255(col >> 24, c)))
+			end
+		end
+	end
+	function _box(surf: *blit.BlitSurface, spec: *const RoundedBoxSpec, border: bool)
+		if spec == nil then return end
+		local e: CornerBoxSpec = { x = spec.x, y = spec.y, width = spec.width, height = spec.height, radius_tl = spec.radius_px, radius_tr = spec.radius_px, radius_br = spec.radius_px, radius_bl = spec.radius_px, fill_top_argb = spec.fill_top, fill_bottom_argb = spec.fill_bottom, border_argb = 0, border_width_px = 0, border_sides_mask = 15, inner_highlight_argb = spec.highlight_color }
+		if border then e.border_argb = spec.border_color; e.border_width_px = 1 end
+		draw_bordered_box_ex(surf, &e)
+	end
+	export function _draw_box_impl(surf: *blit.BlitSurface, spec: *const RoundedBoxSpec, mode: u32)
+		_box(surf, spec, mode ~= 0)
+	end
+	export function draw_rounded_box(surf: *blit.BlitSurface, spec: *const RoundedBoxSpec)
+		_box(surf, spec, false)
+	end
+	export function draw_bordered_box(surf: *blit.BlitSurface, spec: *const RoundedBoxSpec)
+		_box(surf, spec, true)
+	end
+	export function blit_retina(surf: *blit.BlitSurface, spec: *const RetinaBlitSpec)
+		if not _valid(surf) or spec == nil or spec.src_pixels == 0 or spec.src_width == 0 or spec.src_height == 0 or spec.dst_width <= 0 or spec.dst_height <= 0 then return end
+		for y in spec.dst_y as i64 ..< spec.dst_y as i64 + spec.dst_height as i64 do
+			for x in spec.dst_x as i64 ..< spec.dst_x as i64 + spec.dst_width as i64 do
+				if not _inside(surf, x, y) then continue end
+				local d = _radius((x - spec.dst_x as i64) * 16 + 8, (y - spec.dst_y as i64) * 16 + 8, spec.dst_width as i64 * 16, spec.dst_height as i64 * 16, spec.corner_radius as i64 * 16, spec.corner_radius as i64 * 16, spec.corner_radius as i64 * 16, spec.corner_radius as i64 * 16)
+				if d > 0 then continue end
+				local sx = ((x - spec.dst_x as i64) as u64 * spec.src_width as u64 / spec.dst_width as u64) as i64
+				local sy = ((y - spec.dst_y as i64) as u64 * spec.src_height as u64 / spec.dst_height as u64) as i64
+				local src = (spec.src_pixels + sy as u64 * spec.src_stride_px as u64 * 4) as *const u32
+				local v = src[sx]; local p = _pixel(surf, x, y)
+				if (spec.flags & 2) ~= 0 then
+					local u = (((x - spec.dst_x as i64) as u64 * 2 + 1) * spec.src_width as u64 * 65536 / (spec.dst_width as u64 * 2)) as i64 - 32768
+					local vv = (((y - spec.dst_y as i64) as u64 * 2 + 1) * spec.src_height as u64 * 65536 / (spec.dst_height as u64 * 2)) as i64 - 32768
+					if u < 0 then u = 0 end
+					if vv < 0 then vv = 0 end
+					if u > (spec.src_width as i64 - 1) * 65536 then u = (spec.src_width as i64 - 1) * 65536 end
+					if vv > (spec.src_height as i64 - 1) * 65536 then vv = (spec.src_height as i64 - 1) * 65536 end
+					local xx = u >> 16; local yy = vv >> 16; local xn = _min(xx + 1, spec.src_width as i64 - 1); local yn = _min(yy + 1, spec.src_height as i64 - 1)
+					local r0 = (spec.src_pixels + yy as u64 * spec.src_stride_px as u64 * 4) as *const u32; local r1 = (spec.src_pixels + yn as u64 * spec.src_stride_px as u64 * 4) as *const u32
+					local top = blit.lerp_rgb(r0[xx], r0[xn], ((u >> 8) & 255) as u32); local bottom = blit.lerp_rgb(r1[xx], r1[xn], ((u >> 8) & 255) as u32)
+					v = blit.lerp_rgb(top, bottom, ((vv >> 8) & 255) as u32)
+				end
+				local alpha: u32 = 255
+				if (spec.flags & 4) ~= 0 then alpha = (spec.flags >> 8) & 255 end
+				if alpha == 0 then continue end
+				if (spec.flags & 1) ~= 0 then v = blit._blit_scale_premul(v, alpha); p.* = blit.blend_over(p.*, v)
+				else p.* = blit.blend_over(p.*, blit.premul_rgb(v, blit.mul255(v >> 24, alpha))) end
+			end
+		end
+	end
+	export function crossfade_xrgb_rect(dst: *blit.BlitSurface, spec: *const CrossfadeRectSpec)
+		if not _valid(dst) or spec == nil or spec.prev_pixels == 0 or spec.next_pixels == 0 then return end
+		for y in 0 ..< spec.height do
+			local yy = spec.y as i64 + y as i64
+			if yy < 0 or yy >= dst.height as i64 then continue end
+			local prev = (spec.prev_pixels + yy as u64 * spec.src_stride_px as u64 * 4) as *const u32
+			local next = (spec.next_pixels + yy as u64 * spec.src_stride_px as u64 * 4) as *const u32
+			for x in 0 ..< spec.width do
+				local xx = spec.x as i64 + x as i64
+				if _inside(dst, xx, yy) then local p = _pixel(dst, xx, yy); p.* = 0xff000000 | (color.lerp_linear_rgb(prev[xx], next[xx], spec.alpha_u8 * 257) & 0xffffff) end
+			end
+		end
+	end
+	function _corner(spec: *const CornerClipSpec, x: i64, y: i64): bool
+		if spec == nil then return false end
+		local r = _radius(x * 16 + 8, y * 16 + 8, spec.width as i64 * 16, spec.height as i64 * 16, spec.radius_tl as i64 * 16, spec.radius_tr as i64 * 16, spec.radius_br as i64 * 16, spec.radius_bl as i64 * 16)
+		return r > 0
+	end
+	export function corner_clip_bytes(spec: *const CornerClipSpec): u64
+		if spec == nil or spec.width <= 0 or spec.height <= 0 then return 0 end
+		local n: u64 = 0
+		for y in 0 ..< spec.height do for x in 0 ..< spec.width do if _corner(spec, x as i64, y as i64) then n += 4 end end end
+		return n
+	end
+	function _clip(surf: *const blit.BlitSurface, spec: *const CornerClipSpec, save: bool)
+		if not _valid(surf) or spec == nil or spec.buf == 0 then return end
+		local b = spec.buf as *u32; local n: usize = 0
+		for y in 0 ..< spec.height do for x in 0 ..< spec.width do
+			if not _corner(spec, x as i64, y as i64) then continue end
+			local xx = spec.x as i64 + x as i64; local yy = spec.y as i64 + y as i64
+			if xx >= 0 and yy >= 0 and xx < surf.width as i64 and yy < surf.height as i64 then local p = _pixel(surf, xx, yy); if save then b[n] = p.* else p.* = b[n] end end
+			n += 1
+		end end
+	end
+	export function corner_clip_save(surf: *const blit.BlitSurface, spec: *const CornerClipSpec)
+		_clip(surf, spec, true)
+	end
+	export function corner_clip_restore(surf: *blit.BlitSurface, spec: *const CornerClipSpec)
+		_clip(surf, spec, false)
+	end
+end
+

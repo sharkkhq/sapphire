@@ -1,0 +1,45 @@
+module_version 1, 0, 0
+
+import "std/math/fixed.asm" as math
+import "std/draw2d/color.asm" as color
+
+
+region text, align=16
+	function _q16(h: u32): u32
+		local e = (h >> 10) & 31
+		local m = h & 1023
+		if e == 0 then return m >> 8 end
+		m += 1024
+		if e >= 9 then return math.shift_left_var_64(m as u64, (e - 9) as u64) as u32 end
+		return math.shift_arith_right_var_64(m as i64, (9 - e) as u64) as u32
+	end
+	export function half_to_srgb_u8(half_u16: u32): u32
+		local h = half_u16 & 65535
+		local e = (h >> 10) & 31
+		if e == 31 then if (h & 1023) ~= 0 or (h & 0x8000) ~= 0 then return 0 end; return 255 end
+		if (h & 0x8000) ~= 0 then return 0 end
+		local v = _q16(h)
+		if e >= 24 then return 255 end
+		local d = v + 65536
+		local lin = (v * 4095 + d / 2) / d
+		if lin > 4095 then lin = 4095 end
+		return color.from_linear12(lin)
+	end
+	export function half_to_alpha_u8(half_u16: u32): u32
+		local h = half_u16 & 65535
+		local e = (h >> 10) & 31
+		if e == 31 then if (h & 1023) ~= 0 or (h & 0x8000) ~= 0 then return 0 end; return 255 end
+		if (h & 0x8000) ~= 0 or e == 0 then return 0 end
+		if e >= 15 then return 255 end
+		local v = (_q16(h) * 255 + 32768) >> 16
+		if v > 255 then return 255 end
+		return v
+	end
+	export function rgba16f_to_xrgb8888(pixel_u64: u64): u32
+		return 0xff000000 | (half_to_srgb_u8(pixel_u64 as u32) << 16) | (half_to_srgb_u8((pixel_u64 >> 16) as u32) << 8) | half_to_srgb_u8((pixel_u64 >> 32) as u32)
+	end
+	export function rgba16f_to_argb8888(pixel_u64: u64): u32
+		return (rgba16f_to_xrgb8888(pixel_u64) & 0xffffff) | (half_to_alpha_u8((pixel_u64 >> 48) as u32) << 24)
+	end
+end
+

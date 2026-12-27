@@ -1,0 +1,134 @@
+module_version 1, 0, 0
+
+asm [=[
+assert AtlasNode.ALIGN == 2
+assert Atlas.ALIGN == 8
+]=]
+
+export struct AtlasNode
+	x: u16
+	y: u16
+	width: u16
+	_pad: u16
+end
+const assert(sizeof(AtlasNode) == 8)
+const assert(alignof(AtlasNode) == 2)
+const assert(offsetof(AtlasNode, x) == 0)
+const assert(offsetof(AtlasNode, y) == 2)
+const assert(offsetof(AtlasNode, width) == 4)
+const assert(offsetof(AtlasNode, _pad) == 6)
+
+export struct Atlas
+	nodes: *AtlasNode
+	node_cap: u32
+	node_len: u32
+	width: u32
+	height: u32
+	used_area: u64
+end
+const assert(sizeof(Atlas) == 32)
+const assert(alignof(Atlas) == 8)
+const assert(offsetof(Atlas, nodes) == 0)
+const assert(offsetof(Atlas, node_cap) == 8)
+const assert(offsetof(Atlas, node_len) == 12)
+const assert(offsetof(Atlas, width) == 16)
+const assert(offsetof(Atlas, height) == 20)
+const assert(offsetof(Atlas, used_area) == 24)
+
+region text, align=16
+	export function init(atlas: *Atlas, nodes: *AtlasNode, node_cap: u32, size_wh: u64): bool
+		local w = size_wh as u32
+		local h = (size_wh >> 32) as u32
+		if atlas == nil or nodes == nil or node_cap == 0 or w == 0 or h == 0 or w > 65535 or h > 65535 then return false end
+		atlas.nodes = nodes; atlas.node_cap = node_cap; atlas.width = w; atlas.height = h
+		reset(atlas)
+		return true
+	end
+
+	export function reset(atlas: *Atlas)
+		if atlas == nil or atlas.nodes == nil or atlas.node_cap == 0 or atlas.width == 0 then return end
+		local n = atlas.nodes
+		n.x = 0; n.y = 0; n.width = atlas.width as u16; n._pad = 0
+		atlas.used_area = 0; atlas.node_len = 1
+	end
+
+	function _shift(n: *AtlasNode, from: u32, to: u32, count: u32)
+		if from < to then
+			local i = count
+			while i > 0 do i -= 1; n[to + i] = n[from + i] end
+		elseif from > to then
+			for i in 0 ..< count do n[to + i] = n[from + i] end
+		end
+	end
+
+	export function pack(atlas: *Atlas, width: u32, height: u32, out_xy: *u32): i64
+		if atlas == nil or out_xy == nil or width == 0 or height == 0 or atlas.nodes == nil or atlas.node_len == 0 then return -1 end
+		if atlas.width == 0 or atlas.height == 0 then return -1 end
+		if width > atlas.width or height > atlas.height then return 0 end
+		local n = atlas.nodes
+		local count = atlas.node_len
+		local best: u32 = 0x10000
+		local bx: u32 = 0
+		local bi: u32 = 0xffffffff
+		for i in 0 ..< count do
+			local x = n[i].x as u32
+			if x + width > atlas.width then break end
+			local y = n[i].y as u32
+			local remaining = width
+			local j = i
+			local fits = true
+			while remaining > 0 do
+				if j >= count then fits = false; break end
+				if n[j].y as u32 > y then y = n[j].y as u32 end
+				if y + height > atlas.height then fits = false; break end
+				local w = n[j].width as u32
+				if w >= remaining then remaining = 0 else remaining -= w end
+				j += 1
+			end
+			if fits and y < best then best = y; bx = x; bi = i end
+		end
+		if bi == 0xffffffff then return 0 end
+		local right = bx + width
+		local covered: u32 = 0
+		while bi + covered < count do
+			local e = &n[bi + covered]
+			if e.x as u32 + e.width as u32 > right then break end
+			covered += 1
+		end
+		if covered == 0 then
+			if count >= atlas.node_cap then return 0 end
+			_shift(n, bi, bi + 1, count - bi); count += 1
+			n[bi].x = bx as u16; n[bi].y = (best + height) as u16; n[bi].width = width as u16; n[bi]._pad = 0
+			n[bi + 1].x = (n[bi + 1].x as u32 + width) as u16
+			n[bi + 1].width = (n[bi + 1].width as u32 - width) as u16
+		else
+			n[bi].x = bx as u16; n[bi].y = (best + height) as u16; n[bi].width = width as u16; n[bi]._pad = 0
+			if covered > 1 then
+				_shift(n, bi + covered, bi + 1, count - bi - covered); count -= covered - 1
+			end
+			if bi + 1 < count and n[bi + 1].x as u32 < right then
+				local e = &n[bi + 1]
+				e.width = (e.width as u32 - (right - e.x as u32)) as u16; e.x = right as u16
+			end
+		end
+		local i: u32 = 0
+		while i + 1 < count do
+			if n[i].y == n[i + 1].y then
+				n[i].width = (n[i].width as u32 + n[i + 1].width as u32) as u16
+				_shift(n, i + 2, i + 1, count - i - 2); count -= 1
+			else i += 1 end
+		end
+		atlas.node_len = count; atlas.used_area += width as u64 * height as u64
+		out_xy[0] = bx; out_xy[1] = best
+		return 1
+	end
+
+	export function occupancy(atlas: *const Atlas): u32
+		if atlas == nil then return 0 end
+		local area = atlas.width as u64 * atlas.height as u64
+		if area == 0 then return 0 end
+		if atlas.used_area >= area then return 1000 end
+		return (atlas.used_area * 1000 / area) as u32
+	end
+end
+

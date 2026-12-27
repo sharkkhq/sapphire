@@ -1,0 +1,219 @@
+module_version 1, 0, 0
+
+asm [=[
+assert Tween.ALIGN == 8
+assert SmoothScroller.ALIGN == 8
+assert ScrollbarSpec.ALIGN == 4
+]=]
+
+export const Q16_ONE: u32 = 65536
+export const Q8_ONE: u32 = 256
+export const SCROLL_HALF_LIFE_MS: u32 = 45
+export const SCROLL_SETTLE_Q8: u32 = 64
+
+export struct Tween
+	start_q16: u32
+	target_q16: u32
+	cur_q16: u32
+	active: u32
+	start_ns: u64
+	dur_ns: u64
+end
+const assert(sizeof(Tween) == 32)
+const assert(alignof(Tween) == 8)
+const assert(offsetof(Tween, start_q16) == 0)
+const assert(offsetof(Tween, target_q16) == 4)
+const assert(offsetof(Tween, cur_q16) == 8)
+const assert(offsetof(Tween, active) == 12)
+const assert(offsetof(Tween, start_ns) == 16)
+const assert(offsetof(Tween, dur_ns) == 24)
+
+export struct SmoothScroller
+	pos_q8: i32
+	target_q8: i32
+	min_q8: i32
+	max_q8: i32
+	vel_q8: i32
+	active: u32
+	last_ns: u64
+end
+const assert(sizeof(SmoothScroller) == 32)
+const assert(alignof(SmoothScroller) == 8)
+const assert(offsetof(SmoothScroller, pos_q8) == 0)
+const assert(offsetof(SmoothScroller, target_q8) == 4)
+const assert(offsetof(SmoothScroller, min_q8) == 8)
+const assert(offsetof(SmoothScroller, max_q8) == 12)
+const assert(offsetof(SmoothScroller, vel_q8) == 16)
+const assert(offsetof(SmoothScroller, active) == 20)
+const assert(offsetof(SmoothScroller, last_ns) == 24)
+
+export struct ScrollbarSpec
+	track_len: i32
+	viewport_len: i32
+	content_len: i32
+	scroll_pos: i32
+	min_thumb: i32
+	_pad0: i32
+end
+const assert(sizeof(ScrollbarSpec) == 24)
+const assert(alignof(ScrollbarSpec) == 4)
+const assert(offsetof(ScrollbarSpec, track_len) == 0)
+const assert(offsetof(ScrollbarSpec, viewport_len) == 4)
+const assert(offsetof(ScrollbarSpec, content_len) == 8)
+const assert(offsetof(ScrollbarSpec, scroll_pos) == 12)
+const assert(offsetof(ScrollbarSpec, min_thumb) == 16)
+const assert(offsetof(ScrollbarSpec, _pad0) == 20)
+
+region text, align=16
+	function _clamp(v: i32, lo: i32, hi: i32): i32
+		if v < lo then return lo end
+		if v > hi then return hi end
+		return v
+	end
+	function _abs(v: i32): u32
+		if v < 0 then return (0 - v as i64) as u32 end
+		return v as u32
+	end
+	export function ease_out_cubic(t_q16: u32): u32
+		if t_q16 >= 65536 then return 65536 end
+		local v = 65536 as u64 - t_q16 as u64
+		return (65536 - (((v * v) >> 16) * v >> 16)) as u32
+	end
+	export function ease_in_out_cubic(t_q16: u32): u32
+		if t_q16 >= 65536 then return 65536 end
+		if t_q16 < 32768 then return (((t_q16 * t_q16) >> 16) * t_q16 >> 14) end
+		local v = 65536 - t_q16
+		return 65536 - (((v * v) >> 16) * v >> 14)
+	end
+	export function ease_out_quad(t_q16: u32): u32
+		if t_q16 >= 65536 then return 65536 end
+		local v = 65536 as u64 - t_q16 as u64
+		return (65536 - ((v * v) >> 16)) as u32
+	end
+	export function progress_q16(elapsed_ns: u64, duration_ns: u64): u32
+		if duration_ns == 0 or elapsed_ns >= duration_ns then return 65536 end
+		if elapsed_ns == 0 then return 0 end
+		local rem = elapsed_ns
+		local q: u32 = 0
+		for i in 0 ..< 16 do
+			local diff = duration_ns - rem
+			q <<= 1
+			if rem >= diff then rem -= diff; q += 1 else rem += rem end
+		end
+		return q
+	end
+	export function lerp_i32(start: i32, end_val: i32, t_q16: u32): i32
+		if t_q16 > 65536 then t_q16 = 65536 end
+		return (start as i64 + ((end_val as i64 - start as i64) * t_q16 as i64 >> 16)) as i32
+	end
+	export function lerp_u32(start: u32, end_val: u32, t_q16: u32): u32
+		if t_q16 > 65536 then t_q16 = 65536 end
+		return (start as i64 + ((end_val as i64 - start as i64) * t_q16 as i64 >> 16)) as u32
+	end
+	export function step_toward_q16(cur: i32, target: i32, dt_ms: u32, half_life_ms: u32): i32
+		if cur == target then return cur end
+		if half_life_ms == 0 then return target end
+		if dt_ms == 0 then return cur end
+		if dt_ms as u64 >= half_life_ms as u64 * 12 then return target end
+		local x = (dt_ms as u64 << 16) / half_life_ms as u64
+		local n = x >> 16
+		local f = x & 65535
+		local f2 = f * f >> 16
+		local f3 = f2 * f >> 16
+		local decay = 65536 - (f * 45426 >> 16) + (f2 * 15743 >> 16) - (f3 * 3638 >> 16)
+		decay >>= n
+		local delta = (target as i64 - cur as i64) * (65536 - decay) as i64 >> 16
+		if delta == 0 then if target > cur then delta = 1 else delta = -1 end end
+		return (cur as i64 + delta) as i32
+	end
+	export function tween_init(tw: *Tween, initial_q16: u32)
+		if tw == nil then return end
+		if initial_q16 > 65536 then initial_q16 = 65536 end
+		tw.start_q16 = initial_q16; tw.target_q16 = initial_q16; tw.cur_q16 = initial_q16; tw.active = 0; tw.start_ns = 0; tw.dur_ns = 0
+	end
+	export function tween_set(tw: *Tween, target_q16: u32, dur_ns: u64, now_ns: u64)
+		if tw == nil then return end
+		if target_q16 > 65536 then target_q16 = 65536 end
+		local cur = tw.cur_q16
+		if cur > 65536 then cur = 65536 end
+		if dur_ns == 0 or cur == target_q16 then tween_init(tw, target_q16); return end
+		tw.start_q16 = cur; tw.target_q16 = target_q16; tw.cur_q16 = cur; tw.start_ns = now_ns; tw.dur_ns = dur_ns; tw.active = 1
+	end
+	export function tween_snap(tw: *Tween)
+		if tw ~= nil then tween_init(tw, tw.target_q16) end
+	end
+	export function tween_step(tw: *Tween, now_ns: u64): u32
+		if tw == nil or tw.active == 0 then return 0 end
+		local dur = tw.dur_ns
+		if dur == 0 then tween_snap(tw); return 0 end
+		local elapsed: u64 = 0
+		if now_ns > tw.start_ns then elapsed = now_ns - tw.start_ns end
+		if elapsed >= dur then tween_snap(tw); return 0 end
+		tw.cur_q16 = lerp_u32(tw.start_q16, tw.target_q16, ease_out_cubic(progress_q16(elapsed, dur)))
+		return 1
+	end
+	export function tween_alpha_u8(tw: *const Tween): u32
+		if tw == nil then return 0 end
+		local a = (tw.cur_q16 as u64 * 255 + 32768) >> 16
+		if a > 255 then return 255 end
+		return a as u32
+	end
+	export function scroller_init(s: *SmoothScroller, min_q8: i32, max_q8: i32)
+		if s == nil then return end
+		if max_q8 < min_q8 then max_q8 = min_q8 end
+		s.pos_q8 = min_q8; s.target_q8 = min_q8; s.min_q8 = min_q8; s.max_q8 = max_q8; s.vel_q8 = 0; s.active = 0; s.last_ns = 0
+	end
+	export function scroller_set_bounds(s: *SmoothScroller, min_q8: i32, max_q8: i32)
+		if s == nil then return end
+		if max_q8 < min_q8 then max_q8 = min_q8 end
+		s.min_q8 = min_q8; s.max_q8 = max_q8
+		s.pos_q8 = _clamp(s.pos_q8, min_q8, max_q8); s.target_q8 = _clamp(s.target_q8, min_q8, max_q8); s.vel_q8 = 0
+		if s.pos_q8 == s.target_q8 then s.active = 0 end
+	end
+	export function scroller_impulse(s: *SmoothScroller, delta_q8: i32, now_ns: u64, reduce_motion: u32): u32
+		if s == nil then return 0 end
+		local target = _clamp((s.target_q8 as i64 + delta_q8 as i64) as i32, s.min_q8, s.max_q8)
+		s.target_q8 = target
+		if reduce_motion ~= 0 then s.pos_q8 = target; s.vel_q8 = 0; s.active = 0; return 0 end
+		if s.active == 0 then s.last_ns = now_ns end
+		if s.pos_q8 ~= target then s.active = 1; return 1 end
+		s.active = 0; s.vel_q8 = 0; return 0
+	end
+	export function scroller_jump(s: *SmoothScroller, pos_q8: i32)
+		if s == nil then return end
+		pos_q8 = _clamp(pos_q8, s.min_q8, s.max_q8)
+		s.pos_q8 = pos_q8; s.target_q8 = pos_q8; s.vel_q8 = 0; s.active = 0
+	end
+	export function scroller_step(s: *SmoothScroller, now_ns: u64): u32
+		if s == nil or s.active == 0 then return 0 end
+		local old = s.pos_q8
+		local last = s.last_ns
+		s.last_ns = now_ns
+		local dt: u32 = 1
+		if last == 0 then dt = 16
+		elseif now_ns > last then
+			dt = ((now_ns - last) / 1000000) as u32
+			if dt < 1 then dt = 1 elseif dt > 100 then dt = 100 end
+		end
+		local pos = step_toward_q16(old, s.target_q8, dt, 45)
+		pos = _clamp(pos, s.min_q8, s.max_q8)
+		if _abs(pos - s.target_q8) <= 64 then
+			s.pos_q8 = s.target_q8; s.vel_q8 = 0; s.active = 0; return 0
+		end
+		s.pos_q8 = pos; s.vel_q8 = pos - old; s.active = 1; return 1
+	end
+	export function scrollbar_thumb(spec: *const ScrollbarSpec): (i32, i32)
+		if spec == nil or spec.track_len <= 0 or spec.viewport_len <= 0 or spec.content_len <= spec.viewport_len then return 0, 0 end
+		local track = spec.track_len
+		local length = (track as i64 * spec.viewport_len as i64 / spec.content_len as i64) as i32
+		if spec.min_thumb > 0 and length < spec.min_thumb then length = spec.min_thumb end
+		if length > track then length = track end
+		if length < 0 then length = 0 end
+		local travel = track - length
+		local max_scroll = spec.content_len - spec.viewport_len
+		local pos = _clamp(spec.scroll_pos, 0, max_scroll)
+		if travel <= 0 then return 0, length end
+		return (pos as i64 * travel as i64 / max_scroll as i64) as i32, length
+	end
+end
+

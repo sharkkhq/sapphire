@@ -1,0 +1,273 @@
+module_version 1, 0, 0
+
+asm [=[
+assert SdfDiscRing.ALIGN == 4
+assert SdfRoundRectVGrad.ALIGN == 4
+assert SdfRoundRectBezel.ALIGN == 4
+assert SdfSeg16.ALIGN == 4
+assert SdfRoundRectShadow.ALIGN == 4
+]=]
+
+import "std/draw2d/blit.asm" as blit
+
+export const _SDF_BOX_X0: u32 = 0
+export const _SDF_BOX_Y0: u32 = 8
+export const _SDF_BOX_X1: u32 = 16
+export const _SDF_BOX_Y1: u32 = 24
+export const _SDF_BOX_R: u32 = 32
+
+export struct SdfDiscRing
+	cx16: i32
+	cy16: i32
+	r16: u32
+	rim16: u32
+	fill_premul: u32
+	rim_premul: u32
+end
+const assert(sizeof(SdfDiscRing) == 24)
+const assert(alignof(SdfDiscRing) == 4)
+const assert(offsetof(SdfDiscRing, cx16) == 0)
+const assert(offsetof(SdfDiscRing, cy16) == 4)
+const assert(offsetof(SdfDiscRing, r16) == 8)
+const assert(offsetof(SdfDiscRing, rim16) == 12)
+const assert(offsetof(SdfDiscRing, fill_premul) == 16)
+const assert(offsetof(SdfDiscRing, rim_premul) == 20)
+
+export struct SdfRoundRectVGrad
+	x: i32
+	y: i32
+	w: u32
+	h: u32
+	r16: u32
+	top_premul: u32
+	bot_premul: u32
+end
+const assert(sizeof(SdfRoundRectVGrad) == 28)
+const assert(alignof(SdfRoundRectVGrad) == 4)
+const assert(offsetof(SdfRoundRectVGrad, x) == 0)
+const assert(offsetof(SdfRoundRectVGrad, y) == 4)
+const assert(offsetof(SdfRoundRectVGrad, w) == 8)
+const assert(offsetof(SdfRoundRectVGrad, h) == 12)
+const assert(offsetof(SdfRoundRectVGrad, r16) == 16)
+const assert(offsetof(SdfRoundRectVGrad, top_premul) == 20)
+const assert(offsetof(SdfRoundRectVGrad, bot_premul) == 24)
+
+export struct SdfRoundRectBezel
+	x: i32
+	y: i32
+	w: u32
+	h: u32
+	r16: u32
+	border16: u32
+	top_premul: u32
+	bot_premul: u32
+	border_premul: u32
+	spec_premul: u32
+	sh_dx16: i32
+	sh_dy16: i32
+	sh_blur16: u32
+	sh_premul: u32
+end
+const assert(sizeof(SdfRoundRectBezel) == 56)
+const assert(alignof(SdfRoundRectBezel) == 4)
+const assert(offsetof(SdfRoundRectBezel, x) == 0)
+const assert(offsetof(SdfRoundRectBezel, y) == 4)
+const assert(offsetof(SdfRoundRectBezel, w) == 8)
+const assert(offsetof(SdfRoundRectBezel, h) == 12)
+const assert(offsetof(SdfRoundRectBezel, r16) == 16)
+const assert(offsetof(SdfRoundRectBezel, border16) == 20)
+const assert(offsetof(SdfRoundRectBezel, top_premul) == 24)
+const assert(offsetof(SdfRoundRectBezel, bot_premul) == 28)
+const assert(offsetof(SdfRoundRectBezel, border_premul) == 32)
+const assert(offsetof(SdfRoundRectBezel, spec_premul) == 36)
+const assert(offsetof(SdfRoundRectBezel, sh_dx16) == 40)
+const assert(offsetof(SdfRoundRectBezel, sh_dy16) == 44)
+const assert(offsetof(SdfRoundRectBezel, sh_blur16) == 48)
+const assert(offsetof(SdfRoundRectBezel, sh_premul) == 52)
+
+export struct SdfSeg16
+	x0_16: i32
+	y0_16: i32
+	x1_16: i32
+	y1_16: i32
+	hw16: u32
+	premul_argb: u32
+end
+const assert(sizeof(SdfSeg16) == 24)
+const assert(alignof(SdfSeg16) == 4)
+const assert(offsetof(SdfSeg16, x0_16) == 0)
+const assert(offsetof(SdfSeg16, y0_16) == 4)
+const assert(offsetof(SdfSeg16, x1_16) == 8)
+const assert(offsetof(SdfSeg16, y1_16) == 12)
+const assert(offsetof(SdfSeg16, hw16) == 16)
+const assert(offsetof(SdfSeg16, premul_argb) == 20)
+
+export struct SdfRoundRectShadow
+	x: i32
+	y: i32
+	w: u32
+	h: u32
+	r16: u32
+	dx16: i32
+	dy16: i32
+	blur16: u32
+	shadow_premul: u32
+end
+const assert(sizeof(SdfRoundRectShadow) == 36)
+const assert(alignof(SdfRoundRectShadow) == 4)
+const assert(offsetof(SdfRoundRectShadow, x) == 0)
+const assert(offsetof(SdfRoundRectShadow, y) == 4)
+const assert(offsetof(SdfRoundRectShadow, w) == 8)
+const assert(offsetof(SdfRoundRectShadow, h) == 12)
+const assert(offsetof(SdfRoundRectShadow, r16) == 16)
+const assert(offsetof(SdfRoundRectShadow, dx16) == 20)
+const assert(offsetof(SdfRoundRectShadow, dy16) == 24)
+const assert(offsetof(SdfRoundRectShadow, blur16) == 28)
+const assert(offsetof(SdfRoundRectShadow, shadow_premul) == 32)
+
+region text, align=16
+	function _min(a: i64, b: i64): i64
+		if a < b then return a end
+		return b
+	end
+	function _max(a: i64, b: i64): i64
+		if a > b then return a end
+		return b
+	end
+	export function isqrt64_round(n: u64): u64
+		if n == 0 then return 0 end
+		local x = n; local y = x / 2 + 1
+		while y < x do x = y; y = (x + n / x) / 2 end
+		if n - x * x > x then x += 1 end
+		return x
+	end
+	export function coverage16(d16: i32): u32
+		if d16 <= -8 then return 255 end
+		if d16 >= 8 then return 0 end
+		return ((8 - d16 as i64) * 255 + 8 >> 4) as u32
+	end
+	function _round(v: u64): u32
+		v += 128
+		return ((v + (v >> 8)) >> 8) as u32
+	end
+	export function combine_coverage(c1: u32, w1: u32, c2: u32, w2: u32): u32
+		w1 &= 255; w2 &= 255
+		return (_round((c1 >> 24) as u64 * w1 as u64 + (c2 >> 24) as u64 * w2 as u64) << 24) | (_round(((c1 >> 16) & 255) as u64 * w1 as u64 + ((c2 >> 16) & 255) as u64 * w2 as u64) << 16) | (_round(((c1 >> 8) & 255) as u64 * w1 as u64 + ((c2 >> 8) & 255) as u64 * w2 as u64) << 8) | _round((c1 & 255) as u64 * w1 as u64 + (c2 & 255) as u64 * w2 as u64)
+	end
+	export function smoothstep_inv(u: u32): u32
+		if u >= 256 then return 0 end
+		local v = 256 - ((3 * u * u - (2 * u * u * u >> 8)) >> 8)
+		if v > 255 then return 255 end
+		return v
+	end
+	export function _sdf_scale_premul(p: u32, c: u32): u32
+		c &= 255
+		return (blit.mul255(p >> 24, c) << 24) | (blit.mul255(p >> 16, c) << 16) | (blit.mul255(p >> 8, c) << 8) | blit.mul255(p, c)
+	end
+	function _dist(x: i64, y: i64, w: i64, h: i64, r: i64): i64
+		if r > w / 2 then r = w / 2 end
+		if r > h / 2 then r = h / 2 end
+		local dx = _max(r - x, x - (w - r))
+		local dy = _max(r - y, y - (h - r))
+		if dx <= 0 or dy <= 0 then return _max(dx, dy) - r end
+		return isqrt64_round((dx * dx + dy * dy) as u64) as i64 - r
+	end
+	export function _sdf_rrect_dist16(x: i64, y: i64, box: *const u64): i64
+		if box == nil then return 0 end
+		return _dist(x - box[0] as i64, y - box[1] as i64, box[2] as i64 - box[0] as i64, box[3] as i64 - box[1] as i64, box[4] as i64)
+	end
+	function _pixel(s: *blit.BlitSurface, x: i64, y: i64): *u32
+		return (s.pixels + y as u64 * s.stride_px as u64 * 4 + x as u64 * 4) as *u32
+	end
+	function _inside(s: *blit.BlitSurface, x: i64, y: i64): bool
+		return x >= s.clip_x0 as i64 and y >= s.clip_y0 as i64 and x < s.clip_x1 as i64 and y < s.clip_y1 as i64 and x < s.width as i64 and y < s.height as i64
+	end
+	export function disc_ring(surf: *blit.BlitSurface, op: *const SdfDiscRing)
+		if surf == nil or op == nil or surf.pixels == 0 or op.r16 == 0 then return end
+		local cx = op.cx16 as i64; local cy = op.cy16 as i64; local r = op.r16 as i64
+		for y in (cy - r) / 16 - 1 ..< (cy + r) / 16 + 2 do
+			for x in (cx - r) / 16 - 1 ..< (cx + r) / 16 + 2 do
+				if not _inside(surf, x, y) then continue end
+				local dx = x * 16 + 8 - cx; local dy = y * 16 + 8 - cy
+				local d = isqrt64_round((dx * dx + dy * dy) as u64) as i64 - r
+				local c = coverage16(d as i32)
+				if c ~= 0 then
+					local p = _pixel(surf, x, y)
+					local inner = coverage16((d + op.rim16 as i64) as i32)
+					if op.rim16 >= op.r16 then inner = 0 end
+					if inner == c then p.* = blit.blend_over(p.*, _sdf_scale_premul(op.fill_premul, c))
+					elseif inner == 0 then p.* = blit.blend_over(p.*, _sdf_scale_premul(op.rim_premul, c))
+					else p.* = blit.blend_over(p.*, combine_coverage(op.fill_premul, inner, op.rim_premul, c - inner)) end
+				end
+			end
+		end
+	end
+	export function round_rect_gradient(surf: *blit.BlitSurface, op: *const SdfRoundRectVGrad)
+		if surf == nil or op == nil or surf.pixels == 0 then return end
+		for y in op.y as i64 ..< op.y as i64 + op.h as i64 do
+			for x in op.x as i64 ..< op.x as i64 + op.w as i64 do
+				if not _inside(surf, x, y) then continue end
+				local d = _dist((x - op.x as i64) * 16 + 8, (y - op.y as i64) * 16 + 8, op.w as i64 * 16, op.h as i64 * 16, op.r16 as i64)
+				local c = coverage16(d as i32)
+				if c ~= 0 then
+					local t: u32 = 0
+					if op.h > 1 then t = (((y - op.y as i64) as u64 * 255 + (op.h as u64 - 1) / 2) / (op.h as u64 - 1)) as u32 end
+					local p = _pixel(surf, x, y); p.* = blit.blend_over(p.*, _sdf_scale_premul(blit.lerp_rgb(op.top_premul, op.bot_premul, t), c))
+				end
+			end
+		end
+	end
+	export function round_rect_bezel(surf: *blit.BlitSurface, op: *const SdfRoundRectBezel)
+		if surf == nil or op == nil then return end
+		local g: SdfRoundRectVGrad = { x = op.x, y = op.y, w = op.w, h = op.h, r16 = op.r16, top_premul = op.top_premul, bot_premul = op.bot_premul }
+		local sh: SdfRoundRectShadow = { x = op.x, y = op.y, w = op.w, h = op.h, r16 = op.r16, dx16 = op.sh_dx16, dy16 = op.sh_dy16, blur16 = op.sh_blur16, shadow_premul = op.sh_premul }
+		round_rect_shadow(surf, &sh)
+		round_rect_gradient(surf, &g)
+		for y in op.y as i64 ..< op.y as i64 + op.h as i64 do for x in op.x as i64 ..< op.x as i64 + op.w as i64 do
+			if not _inside(surf, x, y) then continue end
+			local xx = (x - op.x as i64) * 16 + 8; local yy = (y - op.y as i64) * 16 + 8
+			local d = _dist(xx, yy, op.w as i64 * 16, op.h as i64 * 16, op.r16 as i64)
+			local outer = coverage16(d as i32); local inner = coverage16((d + op.border16 as i64) as i32)
+			if outer > inner then local p = _pixel(surf, x, y); p.* = blit.blend_over(p.*, _sdf_scale_premul(op.border_premul, outer - inner)) end
+			if yy > op.border16 as i64 and yy <= op.border16 as i64 + 16 and op.spec_premul ~= 0 then local p = _pixel(surf, x, y); p.* = blit.blend_over(p.*, _sdf_scale_premul(op.spec_premul, outer)) end
+		end end
+	end
+	export function segment_aa(surf: *blit.BlitSurface, op: *const SdfSeg16)
+		if surf == nil or op == nil or surf.pixels == 0 or op.hw16 == 0 then return end
+		local dx = op.x1_16 as i64 - op.x0_16 as i64; local dy = op.y1_16 as i64 - op.y0_16 as i64; local len = dx * dx + dy * dy
+		local r = op.hw16 as i64
+		for y in _min(op.y0_16 as i64, op.y1_16 as i64) / 16 - r / 16 - 1 ..< _max(op.y0_16 as i64, op.y1_16 as i64) / 16 + r / 16 + 2 do
+			for x in _min(op.x0_16 as i64, op.x1_16 as i64) / 16 - r / 16 - 1 ..< _max(op.x0_16 as i64, op.x1_16 as i64) / 16 + r / 16 + 2 do
+				if not _inside(surf, x, y) then continue end
+				local px = x * 16 + 8 - op.x0_16 as i64; local py = y * 16 + 8 - op.y0_16 as i64
+				if len ~= 0 then
+					local dot = px * dx + py * dy
+					if dot <= 0 then
+					elseif dot >= len then px -= dx; py -= dy
+					else local cross = px * dy - py * dx; if cross < 0 then cross = 0 - cross end; local sl = isqrt64_round(len as u64) as i64; local c = coverage16((cross / sl - r) as i32); if c ~= 0 then local p = _pixel(surf, x, y); p.* = blit.blend_over(p.*, _sdf_scale_premul(op.premul_argb, c)) end; continue end
+				end
+				local c = coverage16((isqrt64_round((px * px + py * py) as u64) as i64 - r) as i32)
+				if c ~= 0 then local p = _pixel(surf, x, y); p.* = blit.blend_over(p.*, _sdf_scale_premul(op.premul_argb, c)) end
+			end
+		end
+	end
+	export function round_rect_shadow(surf: *blit.BlitSurface, op: *const SdfRoundRectShadow)
+		if surf == nil or op == nil or surf.pixels == 0 then return end
+		local b = op.blur16 as i64
+		if b == 0 and op.dx16 == 0 and op.dy16 == 0 then return end
+		for y in op.y as i64 - b / 16 - 2 ..< op.y as i64 + op.h as i64 + b / 16 + 2 do
+			for x in op.x as i64 - b / 16 - 2 ..< op.x as i64 + op.w as i64 + b / 16 + 2 do
+				if not _inside(surf, x, y) then continue end
+				local xx = (x - op.x as i64) * 16 + 8 - op.dx16 as i64; local yy = (y - op.y as i64) * 16 + 8 - op.dy16 as i64
+				local d = _dist(xx, yy, op.w as i64 * 16, op.h as i64 * 16, op.r16 as i64)
+				local obj = _dist(xx + op.dx16 as i64, yy + op.dy16 as i64, op.w as i64 * 16, op.h as i64 * 16, op.r16 as i64)
+				if obj < 0 then continue end
+				if d < 0 then d = 0 end
+				local c: u32 = 0
+				if b == 0 then if d <= 0 then c = 255 end else c = smoothstep_inv((d * 256 / b) as u32) end
+				if c ~= 0 then local p = _pixel(surf, x, y); p.* = blit.blend_over(p.*, _sdf_scale_premul(op.shadow_premul, c)) end
+			end
+		end
+	end
+end
+
