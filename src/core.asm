@@ -90,6 +90,13 @@ CF_ELSE  = CondFrame.has_else
 CF_LINE  = CondFrame.line
 CF_SIZE  = CondFrame.SIZE
 
+// Persistent conditional stack mode for multi-slice Hydro raw-asm lowering
+PFT_MODE_SLICE = 2
+CS_CONDS       = 0
+CS_COND_LEN    = 8
+CS_SKIP_D      = 16
+CS_SIZE        = 24
+
 struct PftCtx
 	mid:           u64
 	cur_bits:      u64
@@ -7609,7 +7616,7 @@ parse_file_tokens:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_ctx @ abi.s0, s_tok @ abi.s1, s_txt @ abi.s2, s_tmp @ abi.s3, s_tmp2 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[PC_SIZE], args: u8[96]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[PC_SIZE], args: u8[96], cond_state: u64), align 16
 			addr_stack @s_ctx, frame.ctx
 			t0 = mem64[state + sapphire.ST_CUR_SRC_ORIGIN]
 			if t0 == sapphire.SRC_ORIGIN_GENERATED then
@@ -7625,28 +7632,49 @@ parse_file_tokens:
 			mem64[s_ctx + PC_BITS] = a1
 			mem64[s_ctx + PC_TOKS] = a2
 			mem64[s_ctx + PC_NTOKS] = a3
-			mem64[s_ctx + PC_IS_ROOT] = a4
-			mem64[s_ctx + PC_IS_IMP] = a5
 			t0 = -1
 			mem64[s_ctx + PC_SCOPE] = t0
-			if a5 == 0 then
-				t1 = mem64[state + sapphire.ST_ACT_REG]
-				mem64[s_ctx + PC_CUR_REG] = t1
-			else
-				mem64[s_ctx + PC_CUR_REG] = t0
-			end
 			mem64[s_ctx + PC_PREV_LBL] = t0
 			mem64[s_ctx + PC_STMT_LBL] = t0
 			t0 = 0
 			mem64[s_ctx + PC_POS] = t0
-			mem64[s_ctx + PC_COND_LEN] = t0
-			mem64[s_ctx + PC_SKIP_D] = t0
 			mem64[s_ctx + PC_REG_CDEPTH] = t0
 			mem64[s_ctx + PC_REG_LINE] = t0
-
-			a0 = 64 * CF_SIZE
-			invoke sys.alloc
-			mem64[s_ctx + PC_CONDS] = r0
+			if a5 == PFT_MODE_SLICE then
+				mem64[stack + frame.cond_state] = a4
+				mem64[s_ctx + PC_IS_ROOT] = t0
+				mem64[s_ctx + PC_IS_IMP] = t0
+				t1 = mem64[state + sapphire.ST_ACT_REG]
+				mem64[s_ctx + PC_CUR_REG] = t1
+				t1 = mem64[a4 + CS_COND_LEN]
+				mem64[s_ctx + PC_COND_LEN] = t1
+				t1 = mem64[a4 + CS_SKIP_D]
+				mem64[s_ctx + PC_SKIP_D] = t1
+				r0 = mem64[a4 + CS_CONDS]
+				if r0 == 0 then
+					a0 = 64 * CF_SIZE
+					invoke sys.alloc
+					t1 = mem64[stack + frame.cond_state]
+					mem64[t1 + CS_CONDS] = r0
+				end
+				mem64[s_ctx + PC_CONDS] = r0
+			else
+				mem64[stack + frame.cond_state] = t0
+				mem64[s_ctx + PC_IS_ROOT] = a4
+				mem64[s_ctx + PC_IS_IMP] = a5
+				if a5 == 0 then
+					t1 = mem64[state + sapphire.ST_ACT_REG]
+					mem64[s_ctx + PC_CUR_REG] = t1
+				else
+					t1 = -1
+					mem64[s_ctx + PC_CUR_REG] = t1
+				end
+				mem64[s_ctx + PC_COND_LEN] = t0
+				mem64[s_ctx + PC_SKIP_D] = t0
+				a0 = 64 * CF_SIZE
+				invoke sys.alloc
+				mem64[s_ctx + PC_CONDS] = r0
+			end
 			a0 = frames.FR_SIZE
 			invoke sys.alloc
 			mem64[s_ctx + PC_CUR_FRAME] = r0
@@ -8763,17 +8791,25 @@ parse_file_tokens:
 					mem64[state + sapphire.ST_ACT_REG] = t0
 				end
 			end
-			t0 = mem64[s_ctx + PC_COND_LEN]
-			if t0 ~= 0 then
-				t0 -= 1
-				a0 = CF_SIZE
-				a0 *= t0
-				a1 = mem64[s_ctx + PC_CONDS]
-				a0 += a1
-				a1 = mem64[a0 + CF_LINE]
-				a0 = mem64[s_ctx + PC_FILE]
-				addr.near @a2, _m_cond_eof
-				invoke sys.diag_err
+			t1 = mem64[stack + frame.cond_state]
+			if t1 ~= 0 then
+				t0 = mem64[s_ctx + PC_COND_LEN]
+				mem64[t1 + CS_COND_LEN] = t0
+				t0 = mem64[s_ctx + PC_SKIP_D]
+				mem64[t1 + CS_SKIP_D] = t0
+			else
+				t0 = mem64[s_ctx + PC_COND_LEN]
+				if t0 ~= 0 then
+					t0 -= 1
+					a0 = CF_SIZE
+					a0 *= t0
+					a1 = mem64[s_ctx + PC_CONDS]
+					a0 += a1
+					a1 = mem64[a0 + CF_LINE]
+					a0 = mem64[s_ctx + PC_FILE]
+					addr.near @a2, _m_cond_eof
+					invoke sys.diag_err
+				end
 			end
 		end
 		ret

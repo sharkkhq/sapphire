@@ -43,7 +43,7 @@ struct DirectString, layout=c
 end
 assert DirectString.SIZE == 32
 
-// Shared lowering context passed across direct_lower/direct_stmt/direct_expr/direct_shader (96 bytes)
+// Shared lowering context passed across direct_lower/direct_stmt/direct_expr/direct_shader (120 bytes)
 struct DirectCtx, layout=c
 	sap_state:   u64 // Sapphire State*
 	hydro_state: u64 // Hydro defs.State*
@@ -57,8 +57,11 @@ struct DirectCtx, layout=c
 	cur_ct_idx:  i64 // current Sapphire ST_CONTRACTS index
 	str_pool_id: u64 // next string literal label id
 	flags:       u64
+	cond_buf:    u64 // persistent CondFrame[64] buffer for top-level asm [=[ ... ]=]
+	cond_len:    u64 // persistent conditional stack depth
+	cond_skip:   u64 // persistent inactive skip depth
 end
-assert DirectCtx.SIZE == 96
+assert DirectCtx.SIZE == 120
 
 contract take_snapshot
 	inputs    abi.arg0, state
@@ -734,7 +737,7 @@ lower_hydro_module:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let path @ abi.s0, file @ abi.s1, line @ abi.s2, caller @ abi.s3, workspace @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[104], res: u8[88], ctx: u8[96], snap: DirectRollbackSnap, saved: u64, vectors: u8[256], err: u64, mid: u64, src_ptr: u64, src_cap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[104], res: u8[88], ctx: DirectCtx, snap: DirectRollbackSnap, saved: u64, vectors: u8[256], err: u64, mid: u64, src_ptr: u64, src_cap: u64), align 16
 			path = a0
 			file = a1
 			line = a2
@@ -901,6 +904,9 @@ lower_hydro_module:
 			mem64[stack + frame.ctx + DirectCtx.str_pool_id] = t0
 			mem64[stack + frame.ctx + DirectCtx.flags] = t0
 			mem64[stack + frame.ctx + DirectCtx.ext_ctx] = t0
+			mem64[stack + frame.ctx + DirectCtx.cond_buf] = t0
+			mem64[stack + frame.ctx + DirectCtx.cond_len] = t0
+			mem64[stack + frame.ctx + DirectCtx.cond_skip] = t0
 			t0 = -1
 			mem64[stack + frame.ctx + DirectCtx.scope_id] = t0
 			mem64[stack + frame.ctx + DirectCtx.cur_ct_idx] = t0
@@ -936,6 +942,19 @@ lower_hydro_module:
 			addr_stack @a0, frame.ctx
 			invoke lower_declarations
 			if r0 == 0 then
+				goto .rollback
+			end
+			t0 = mem64[stack + frame.ctx + DirectCtx.cond_len]
+			if t0 ~= 0 then
+				t0 -= 1
+				a0 = core.CF_SIZE
+				a0 *= t0
+				a1 = mem64[stack + frame.ctx + DirectCtx.cond_buf]
+				a0 += a1
+				a1 = mem64[a0 + core.CF_LINE]
+				a0 = mem64[stack + frame.ctx + DirectCtx.src_path]
+				addr.near @a2, core._m_cond_eof
+				invoke sys.diag_err
 				goto .rollback
 			end
 			a0 = mem64[stack + frame.mid]
@@ -1425,13 +1444,43 @@ end
 align 4
 parse_handwritten_asm_slice:
 	do
+		let a4 @ abi.arg4
+		a4 = 0
+		tail_invoke _parse_handwritten_asm_impl
+	end
+
+contract parse_handwritten_asm_top
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+parse_handwritten_asm_top:
+	do
+		let a0 @ abi.arg0, a4 @ abi.arg4
+		a4 = a0
+		a4 += DirectCtx.cond_buf
+		tail_invoke _parse_handwritten_asm_impl
+	end
+
+contract _parse_handwritten_asm_impl
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_parse_handwritten_asm_impl:
+	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
-		let ctx @ abi.s0, source @ abi.s1, length @ abi.s2, line @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let ctx @ abi.s0, source @ abi.s1, length @ abi.s2, line @ abi.s3, cond_state @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			ctx = a0
 			source = a1
 			length = a2
 			line = a3
+			cond_state = a4
 			a0 = mem64[ctx + DirectCtx.src_path]
 			a1 = source
 			a2 = length
@@ -1455,8 +1504,12 @@ parse_handwritten_asm_slice:
 			end
 			a0 = mem64[ctx + DirectCtx.mod_idx]
 			a1 = 64
-			a4 = 0
-			a5 = 0
+			a4 = cond_state
+			if cond_state ~= 0 then
+				a5 = core.PFT_MODE_SLICE
+			else
+				a5 = 0
+			end
 			t0 = sapphire.SRC_ORIGIN_HANDWRITTEN
 			mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
 			invoke core.parse_file_tokens
@@ -2106,6 +2159,20 @@ lower_declarations:
 			invoke hydro_node
 			node = r0
 			kind = mem32[node + defs.AstNode.kind]
+			if kind ~= defs.NK_RAW_ASM then
+				t0 = mem64[ctx + DirectCtx.cond_len]
+				if t0 ~= 0 then
+					t0 -= 1
+					t1 = core.CF_SIZE
+					t0 *= t1
+					t1 = mem64[ctx + DirectCtx.cond_buf]
+					t0 += t1
+					t0 = mem64[t0 + core.CF_CACT]
+					if t0 == 0 then
+						goto .next
+					end
+				end
+			end
 			if kind == defs.NK_MOD_VERSION then
 				a0 = mem64[ctx + DirectCtx.mod_idx]
 				invoke core.mod_ptr
@@ -2217,7 +2284,7 @@ lower_declarations:
 				a1 = mem64[node + defs.AstNode.ptr]
 				a2 = mem64[node + defs.AstNode.len]
 				a3 = mem32[node + defs.AstNode.line]
-				invoke parse_handwritten_asm_slice
+				invoke parse_handwritten_asm_top
 				if r0 == 0 then
 					goto .bad
 				end
