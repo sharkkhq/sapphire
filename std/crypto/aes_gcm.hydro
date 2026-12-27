@@ -46,69 +46,55 @@ end
 
 region text, align=16
 
-// Normal-basis inversion on sixteen byte lanes, without secret-indexed tables.
-function _bp_gf16_mul(pa: *const u16, pb: *const u16, po: *u16)
-	local a0: u16 = pa[3] ^ pa[1]
-	local a1: u16 = pa[2] ^ pa[0]
-	local b0: u16 = pb[3] ^ pb[1]
-	local b1: u16 = pb[2] ^ pb[0]
-	local t: u16 = (a0 ^ a1) & (b0 ^ b1)
-	local p1: u16 = (a0 & b0) ^ t
-	local p0: u16 = (a1 & b1) ^ t
-	local tw1: u16 = p0
-	local tw0: u16 = p1 ^ p0
-
-	t = (pa[3] ^ pa[2]) & (pb[3] ^ pb[2])
-	po[3] = (pa[3] & pb[3]) ^ t ^ tw1
-	po[2] = (pa[2] & pb[2]) ^ t ^ tw0
-
-	t = (pa[1] ^ pa[0]) & (pb[1] ^ pb[0])
-	po[1] = (pa[1] & pb[1]) ^ t ^ tw1
-	po[0] = (pa[0] & pb[0]) ^ t ^ tw0
+export function ghash_mul(x16: *u8, h16: *const u8)
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
+	local x = x16 as *u64
+	local h = h16 as *const u64
+	local hi = bswap64(h[0])
+	local lo = bswap64(h[1])
+	local upper: u64 = 0
+	local lower: u64 = 0
+	local i: usize = 0
+	while i < 2 do
+		local bits = bswap64(x[i])
+		local j: usize = 0
+		while j < 64 do
+			local mask = (0 as u64) - (bits >> 63)
+			upper ^= hi & mask
+			lower ^= lo & mask
+			local reduce = (0 as u64) - (lo & 1)
+			lo = (lo >> 1) | (hi << 63)
+			hi = (hi >> 1) ^ (reduce & 0xe100000000000000)
+			bits <<= 1
+			j += 1
+		end
+		i += 1
+	end
+	x[0] = bswap64(upper)
+	x[1] = bswap64(lower)
 end
 
-function _bp_gf256_inv(pl: *u16, orig: *const u16)
-	local prod: [4]u16
-	local d: [4]u16
-	_bp_gf16_mul(&orig[4], &orig[0], &prod[0])
-
-	local s0: u16 = orig[4] ^ orig[0]
-	local s1: u16 = orig[5] ^ orig[1]
-	local s2: u16 = orig[6] ^ orig[2]
-	local s3: u16 = orig[7] ^ orig[3]
-	prod[0] ^= s0
-	prod[1] ^= s1 ^ s0
-	prod[2] ^= s3 ^ s1
-	prod[3] ^= s2 ^ s0
-
-	local p3: u16 = prod[3]
-	local p2: u16 = prod[2]
-	local p1: u16 = prod[1]
-	local p0: u16 = prod[0]
-	local tw1: u16 = p3 ^ p1
-	local tw0: u16 = (p2 ^ p0) ^ tw1
-	local t: u16 = (p3 ^ p2) & (p1 ^ p0)
-	local hl1: u16 = (p3 & p1) ^ t
-	local hl0: u16 = (p2 & p0) ^ t
-	local d1: u16 = hl0 ^ tw0
-	local d0: u16 = hl1 ^ tw1
-
-	t = (d1 ^ d0) & (p1 ^ p0)
-	d[3] = (d1 & p1) ^ t
-	d[2] = (d0 & p0) ^ t
-
-	t = (d1 ^ d0) & (p3 ^ p2)
-	d[1] = (d1 & p3) ^ t
-	d[0] = (d0 & p2) ^ t
-
-	_bp_gf16_mul(&d[0], &orig[0], &pl[4])
-	_bp_gf16_mul(&d[0], &orig[4], &pl[0])
-
-	local i: usize = 0
-	while i < 4 do prod[i] = 0; d[i] = 0; i += 1 end
+// Normal-basis inversion on sixteen byte lanes, without secret-indexed tables.
+inline function _bp_gf16_mul(a: u64, b: u64): u64
+	// Four 16-bit planes, low plane first.
+	local a0 = (a >> 48) ^ (a >> 16)
+	local a1 = (a >> 32) ^ a
+	local b0 = (b >> 48) ^ (b >> 16)
+	local b1 = (b >> 32) ^ b
+	local t = (a0 ^ a1) & (b0 ^ b1)
+	local tw1 = (a1 & b1) ^ t
+	local tw0 = (a0 & b0) ^ t ^ tw1
+	local twist = ((tw1 & 0xffff) << 16) | (tw0 & 0xffff)
+	local cross = ((a >> 16) ^ a) & ((b >> 16) ^ b) & 0x0000ffff0000ffff
+	return (a & b) ^ cross ^ (cross << 16) ^ twist ^ (twist << 32)
 end
 
 function _aes_sub_bytes(state: *u8)
+	asm [=[
+		// prove: secret_mem abi.arg0
+	]=]
 	local p: [8]u16
 	local q: [8]u16
 	local i: usize = 0
@@ -132,28 +118,63 @@ function _aes_sub_bytes(state: *u8)
 	q[5] = p[0] ^ p[5] ^ p[6]
 	q[6] = p[0]
 	q[7] = p[0] ^ p[1] ^ p[3] ^ p[4] ^ p[7]
-	_bp_gf256_inv(&p[0], &q[0])
-	q[0] = p[0] ^ p[2] ^ p[5] ^ 0xffff
-	q[1] = p[0] ^ p[1] ^ p[5] ^ 0xffff
-	q[2] = p[1] ^ p[2] ^ p[4] ^ p[6] ^ p[7]
-	q[3] = p[0] ^ p[1] ^ p[2] ^ p[3] ^ p[7]
-	q[4] = p[1] ^ p[3] ^ p[7]
-	q[5] = p[2] ^ p[4] ^ 0xffff
-	q[6] = p[3] ^ p[7] ^ 0xffff
-	q[7] = p[1] ^ p[7]
+
+	// Keep inversion in the verified SubBytes leaf.
+	local planes = &q as *const u64
+	local low = planes[0]
+	local high = planes[1]
+	local prod = _bp_gf16_mul(high, low)
+	local sum = high ^ low
+	local s0 = sum as u16
+	local s1 = (sum >> 16) as u16
+	local s2 = (sum >> 32) as u16
+	local s3 = (sum >> 48) as u16
+	local p0 = (prod as u16) ^ s0
+	local p1 = ((prod >> 16) as u16) ^ s1 ^ s0
+	local p2 = ((prod >> 32) as u16) ^ s3 ^ s1
+	local p3 = ((prod >> 48) as u16) ^ s2 ^ s0
+	local tw1: u16 = p3 ^ p1
+	local tw0: u16 = (p2 ^ p0) ^ tw1
+	local t: u16 = (p3 ^ p2) & (p1 ^ p0)
+	local hl1: u16 = (p3 & p1) ^ t
+	local hl0: u16 = (p2 & p0) ^ t
+	local d1: u16 = hl0 ^ tw0
+	local d0: u16 = hl1 ^ tw1
+
+	t = (d1 ^ d0) & (p1 ^ p0)
+	local d3 = (d1 & p1) ^ t
+	local d2 = (d0 & p0) ^ t
+	t = (d1 ^ d0) & (p3 ^ p2)
+	d1 = (d1 & p3) ^ t
+	d0 = (d0 & p2) ^ t
+	local d = ((d3 as u64) << 48) | ((d2 as u64) << 32) | ((d1 as u64) << 16) | (d0 as u64)
+	local result_planes = &p as *u64
+	result_planes[1] = _bp_gf16_mul(d, low)
+	result_planes[0] = _bp_gf16_mul(d, high)
+
+	local output = &q as *u16
+	output[0] = p[0] ^ p[2] ^ p[5] ^ 0xffff
+	output[1] = p[0] ^ p[1] ^ p[5] ^ 0xffff
+	output[2] = p[1] ^ p[2] ^ p[4] ^ p[6] ^ p[7]
+	output[3] = p[0] ^ p[1] ^ p[2] ^ p[3] ^ p[7]
+	output[4] = p[1] ^ p[3] ^ p[7]
+	output[5] = p[2] ^ p[4] ^ 0xffff
+	output[6] = p[3] ^ p[7] ^ 0xffff
+	output[7] = p[1] ^ p[7]
 	i = 0
 	while i < 16 do
 		local value: u16 = 0
 		const for bit in 0 ..< 8 do
-			value |= ((q[bit] >> (i as u16)) & 1) << bit
+			value |= ((output[bit] >> (i as u16)) & 1) << bit
 		end
 		state[i] = value as u8
 		i += 1
 	end
 	i = 0
+	result_planes[0] = 0
+	result_planes[1] = 0
 	while i < 8 do
-		p[i] = 0
-		q[i] = 0
+		output[i] = 0
 		i += 1
 	end
 end
@@ -266,33 +287,6 @@ function _clear(data: *u8, len: u64)
 		data[i] = 0
 		i += 1
 	end
-end
-
-export function ghash_mul(x16: *u8, h16: *const u8)
-	local x = x16 as *u64
-	local h = h16 as *const u64
-	local hi = bswap64(h[0])
-	local lo = bswap64(h[1])
-	local upper: u64 = 0
-	local lower: u64 = 0
-	local i: usize = 0
-	while i < 2 do
-		local bits = bswap64(x[i])
-		local j: usize = 0
-		while j < 64 do
-			local mask = (0 as u64) - (bits >> 63)
-			upper ^= hi & mask
-			lower ^= lo & mask
-			local reduce = (0 as u64) - (lo & 1)
-			lo = (lo >> 1) | (hi << 63)
-			hi = (hi >> 1) ^ (reduce & 0xe100000000000000)
-			bits <<= 1
-			j += 1
-		end
-		i += 1
-	end
-	x[0] = bswap64(upper)
-	x[1] = bswap64(lower)
 end
 
 function gcm_ghash_update(x: *u8, h: *const u8, data: *const u8, len: u64)

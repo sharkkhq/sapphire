@@ -87,76 +87,16 @@ _aes_kw_aiv:
 end
 
 if_arch x86
-	contract _bp_gf16_mul
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   none
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract _bp_gf16_mul
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   none
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
-if_arch x86
-	contract _bp_gf256_inv
+	contract _aes_sub_bytes
 		inputs    abi.arg0, abi.arg1
 		outputs   none
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 else
-	contract _bp_gf256_inv
+	contract _aes_sub_bytes
 		inputs    abi.arg0, abi.arg1
 		outputs   none
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
-if_arch x86
-	contract _aes_sub_bytes
-		inputs    abi.arg0
-		outputs   none
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract _aes_sub_bytes
-		inputs    abi.arg0
-		outputs   none
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
-if_arch x86
-	contract _aes_inv_sub_bytes
-		inputs    abi.arg0
-		outputs   none
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract _aes_inv_sub_bytes
-		inputs    abi.arg0
-		outputs   none
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
-if_arch x86
-	contract _aes_sub_word
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract _aes_sub_word
-		inputs    abi.arg0
-		outputs   abi.ret0
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
@@ -495,15 +435,30 @@ else
 	end
 end
 if_arch x86
-	contract _double
-		inputs    abi.arg0, abi.arg1
+	contract _aes_xts_mul_alpha
+		inputs    abi.arg0
 		outputs   none
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 else
-	contract _double
-		inputs    abi.arg0, abi.arg1
+	contract _aes_xts_mul_alpha
+		inputs    abi.arg0
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _aes_dbl_be128
+		inputs    abi.arg0
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _aes_dbl_be128
+		inputs    abi.arg0
 		outputs   none
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
@@ -736,6 +691,21 @@ else
 	end
 end
 if_arch x86
+	contract _aes_polyval_mul
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _aes_polyval_mul
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
 	contract _aes_polyval_update
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   none
@@ -874,2296 +844,1363 @@ else
 		stack_net 0
 	end
 end
+if_arch x86
+	contract _bp_gf16_mul
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _bp_gf16_mul
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _bp_gf256_inv
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _bp_gf256_inv
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
 region text, align=16
-// @hydro-local _bp_gf16_mul pa const*u16 aes.hydro 92 2 0 0 8 7
-// @hydro-local _bp_gf16_mul pb const*u16 aes.hydro 92 2 1 0 8 7
-// @hydro-local _bp_gf16_mul po *u16 aes.hydro 92 2 2 0 8 7
-// @hydro-local _bp_gf16_mul a0 u16 aes.hydro 93 1 0 0 2 6
-// @hydro-local _bp_gf16_mul a1 u16 aes.hydro 94 1 1 0 2 6
-// @hydro-local _bp_gf16_mul b0 u16 aes.hydro 95 1 2 0 2 6
-// @hydro-local _bp_gf16_mul b1 u16 aes.hydro 96 1 3 0 2 6
-// @hydro-local _bp_gf16_mul t u16 aes.hydro 97 2 3 0 2 6
-// @hydro-local _bp_gf16_mul p1 u16 aes.hydro 98 1 2 0 2 6
-// @hydro-local _bp_gf16_mul p0 u16 aes.hydro 99 1 0 0 2 6
-// @hydro-local _bp_gf16_mul tw1 u16 aes.hydro 100 1 1 0 2 6
-// @hydro-local _bp_gf16_mul tw0 u16 aes.hydro 101 1 0 0 2 6
-// @loc aes.hydro:92
-align 4
-_bp_gf16_mul:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
-			// @loc aes.hydro:93
-			t0 = mem16[r_s5 + 6]
-			t1 = mem16[r_s5 + 2]
-			t0 ~= t1
-			r_s0 := t0
-			// @loc aes.hydro:94
-			t0 = mem16[r_s5 + 4]
-			t1 = mem16[r_s5]
-			t0 ~= t1
-			r_s1 := t0
-			// @loc aes.hydro:95
-			t0 = mem16[r_s6 + 6]
-			t1 = mem16[r_s6 + 2]
-			t0 ~= t1
-			r_s2 := t0
-			// @loc aes.hydro:96
-			t0 = mem16[r_s6 + 4]
-			t1 = mem16[r_s6]
-			t0 ~= t1
-			r_s3 := t0
-			// @loc aes.hydro:97
-			t0 := r_s0
-			t0 ~= r_s1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 ~= r_s3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s8 := t0
-			// @loc aes.hydro:98
-			t0 := r_s0
-			t0 &= r_s2
-			t0 ~= r_s8
-			r_s2 := t0
-			// @loc aes.hydro:99
-			t0 := r_s1
-			t0 &= r_s3
-			t0 ~= r_s8
-			r_s0 := t0
-			// @loc aes.hydro:100
-			r_s1 := r_s0
-			// @loc aes.hydro:101
-			t0 := r_s2
-			t0 ~= r_s0
-			r_s0 := t0
-			// @loc aes.hydro:103
-			t0 = mem16[r_s5 + 6]
-			t1 = mem16[r_s5 + 4]
-			t0 ~= t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem16[r_s6 + 6]
-			t1 = mem16[r_s6 + 4]
-			t0 ~= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s8 := t0
-			// @loc aes.hydro:104
-			t0 = mem16[r_s5 + 6]
-			t1 = mem16[r_s6 + 6]
-			t0 &= t1
-			t0 ~= r_s8
-			t0 ~= r_s1
-			mem16[r_s7 + 6] = t0
-			// @loc aes.hydro:105
-			t0 = mem16[r_s5 + 4]
-			t1 = mem16[r_s6 + 4]
-			t0 &= t1
-			t0 ~= r_s8
-			t0 ~= r_s0
-			mem16[r_s7 + 4] = t0
-			// @loc aes.hydro:107
-			t0 = mem16[r_s5 + 2]
-			t1 = mem16[r_s5]
-			t0 ~= t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem16[r_s6 + 2]
-			t1 = mem16[r_s6]
-			t0 ~= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s8 := t0
-			// @loc aes.hydro:108
-			t0 = mem16[r_s5 + 2]
-			t1 = mem16[r_s6 + 2]
-			t0 &= t1
-			t0 ~= r_s8
-			t0 ~= r_s1
-			mem16[r_s7 + 2] = t0
-			// @loc aes.hydro:109
-			t0 = mem16[r_s5]
-			t1 = mem16[r_s6]
-			t0 &= t1
-			t0 ~= r_s8
-			t0 ~= r_s0
-			mem16[r_s7] = t0
-			.L0:
-		end
-		ret
-	end
-
-// @hydro-local _bp_gf256_inv pl *u16 aes.hydro 112 0 0 16 8 3
-// @hydro-local _bp_gf256_inv orig const*u16 aes.hydro 112 1 0 0 8 7
-// @hydro-local _bp_gf256_inv prod [4]u16 aes.hydro 113 0 0 24 8 2
-// @hydro-local _bp_gf256_inv d [4]u16 aes.hydro 114 0 0 32 8 2
-// @hydro-local _bp_gf256_inv s0 u16 aes.hydro 117 1 1 0 2 6
-// @hydro-local _bp_gf256_inv s1 u16 aes.hydro 118 1 2 0 2 6
-// @hydro-local _bp_gf256_inv s2 u16 aes.hydro 119 1 3 0 2 6
-// @hydro-local _bp_gf256_inv s3 u16 aes.hydro 120 1 4 0 2 6
-// @hydro-local _bp_gf256_inv p3 u16 aes.hydro 126 1 2 0 2 6
-// @hydro-local _bp_gf256_inv p2 u16 aes.hydro 127 1 3 0 2 6
-// @hydro-local _bp_gf256_inv p1 u16 aes.hydro 128 1 4 0 2 6
-// @hydro-local _bp_gf256_inv p0 u16 aes.hydro 129 0 0 40 2 2
-// @hydro-local _bp_gf256_inv tw1 u16 aes.hydro 130 0 0 48 2 2
-// @hydro-local _bp_gf256_inv tw0 u16 aes.hydro 131 0 0 56 2 2
-// @hydro-local _bp_gf256_inv t u16 aes.hydro 132 1 1 0 2 6
-// @hydro-local _bp_gf256_inv hl1 u16 aes.hydro 133 0 0 64 2 2
-// @hydro-local _bp_gf256_inv hl0 u16 aes.hydro 134 0 0 72 2 2
-// @hydro-local _bp_gf256_inv d1 u16 aes.hydro 135 0 0 80 2 2
-// @hydro-local _bp_gf256_inv d0 u16 aes.hydro 136 0 0 88 2 2
-// @hydro-local _bp_gf256_inv i usize aes.hydro 149 1 0 0 8 6
-// @loc aes.hydro:112
-align 4
-_bp_gf256_inv:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l3: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l18: u64), align 16
-			mem64[stack + frame.l0] = a0
-			r_s0 := a1
-			// @loc aes.hydro:113
-			// @loc aes.hydro:114
-			// @loc aes.hydro:115
-			t0 = 4
-			t0 <<= 1
-			t1 := r_s0
-			t0 += t1
-			a0 := t0
-			t0 = 0
-			t0 <<= 1
-			t1 := r_s0
-			t0 += t1
-			a1 := t0
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a2 := t0
-			invoke _bp_gf16_mul
-			// @loc aes.hydro:117
-			t0 = mem16[r_s0 + 8]
-			t1 = mem16[r_s0]
-			t0 ~= t1
-			r_s1 := t0
-			// @loc aes.hydro:118
-			t0 = mem16[r_s0 + 10]
-			t1 = mem16[r_s0 + 2]
-			t0 ~= t1
-			r_s2 := t0
-			// @loc aes.hydro:119
-			t0 = mem16[r_s0 + 12]
-			t1 = mem16[r_s0 + 4]
-			t0 ~= t1
-			r_s3 := t0
-			// @loc aes.hydro:120
-			t0 = mem16[r_s0 + 14]
-			t1 = mem16[r_s0 + 6]
-			t0 ~= t1
-			r_s4 := t0
-			// @loc aes.hydro:121
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem16[t0]
-			t1 := r_s1
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:122
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 ~= r_s1
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.e0]
-			t0 = mem16[t0]
-			t1 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:123
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s4
-			t0 ~= r_s2
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.e0]
-			t0 = mem16[t0]
-			t1 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:124
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s3
-			t0 ~= r_s1
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.e0]
-			t0 = mem16[t0]
-			t1 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:126
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 6]
-			r_s2 := t0
-			// @loc aes.hydro:127
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 4]
-			r_s3 := t0
-			// @loc aes.hydro:128
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 2]
-			r_s4 := t0
-			// @loc aes.hydro:129
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0]
-			mem64[stack + frame.l11] = t0
-			// @loc aes.hydro:130
-			t0 := r_s2
-			t0 ~= r_s4
-			mem64[stack + frame.l12] = t0
-			// @loc aes.hydro:131
-			t0 := r_s3
-			t1 = mem64[stack + frame.l11]
-			t0 ~= t1
-			t1 = mem64[stack + frame.l12]
-			t0 ~= t1
-			mem64[stack + frame.l13] = t0
-			// @loc aes.hydro:132
-			t0 := r_s2
-			t0 ~= r_s3
-			mem64[stack + frame.e0] = t0
-			t0 := r_s4
-			t1 = mem64[stack + frame.l11]
-			t0 ~= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s1 := t0
-			// @loc aes.hydro:133
-			t0 := r_s2
-			t0 &= r_s4
-			t0 ~= r_s1
-			mem64[stack + frame.l15] = t0
-			// @loc aes.hydro:134
-			t0 := r_s3
-			t1 = mem64[stack + frame.l11]
-			t0 &= t1
-			t0 ~= r_s1
-			mem64[stack + frame.l16] = t0
-			// @loc aes.hydro:135
-			t1 = mem64[stack + frame.l13]
-			t0 ~= t1
-			mem64[stack + frame.l17] = t0
-			// @loc aes.hydro:136
-			t0 = mem64[stack + frame.l15]
-			t1 = mem64[stack + frame.l12]
-			t0 ~= t1
-			mem64[stack + frame.l18] = t0
-			// @loc aes.hydro:138
-			t0 = mem64[stack + frame.l17]
-			t1 = mem64[stack + frame.l18]
-			t0 ~= t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s4
-			t1 = mem64[stack + frame.l11]
-			t0 ~= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s1 := t0
-			// @loc aes.hydro:139
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l17]
-			t0 &= r_s4
-			t0 ~= r_s1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:140
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l18]
-			t1 = mem64[stack + frame.l11]
-			t0 &= t1
-			t0 ~= r_s1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:142
-			t0 = mem64[stack + frame.l17]
-			t1 = mem64[stack + frame.l18]
-			t0 ~= t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 ~= r_s3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s1 := t0
-			// @loc aes.hydro:143
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l17]
-			t0 &= r_s2
-			t0 ~= r_s1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:144
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l18]
-			t0 &= r_s3
-			t0 ~= r_s1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:146
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			t0 = 0
-			t0 <<= 1
-			t1 := r_s0
-			t0 += t1
-			a1 := t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.l0]
-			t0 += t1
-			a2 := t0
-			invoke _bp_gf16_mul
-			// @loc aes.hydro:147
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			t0 = 4
-			t0 <<= 1
-			t1 := r_s0
-			t0 += t1
-			a1 := t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.l0]
-			t0 += t1
-			a2 := t0
-			invoke _bp_gf16_mul
-			// @loc aes.hydro:149
-			r_s0 = 0
-			// @loc aes.hydro:150
-			.L2:
-			if r_s0 >=u 4 then
-				goto .L3
-			end
-			t0 = 0
-			addr_stack @t1, frame.l2
-			mem16[t1 + r_s0 * 2] = t0
-			t0 = 0
-			addr_stack @t1, frame.l3
-			mem16[t1 + r_s0 * 2] = t0
-			r_s0 += 1
-			goto .L2
-			.L3:
-			.L1:
-		end
-		ret
-	end
-
-// @hydro-local _aes_sub_bytes state *u8 aes.hydro 153 1 2 0 8 7
-// @hydro-local _aes_sub_bytes p [8]u16 aes.hydro 154 0 0 16 16 2
-// @hydro-local _aes_sub_bytes q [8]u16 aes.hydro 155 0 0 32 16 2
-// @hydro-local _aes_sub_bytes i usize aes.hydro 156 1 0 0 8 6
-// @hydro-local _aes_sub_bytes value u16 aes.hydro 164 1 1 0 2 6
-// @hydro-local _aes_sub_bytes value u16 aes.hydro 188 1 1 0 2 6
-// @loc aes.hydro:153
+// @hydro-local _aes_sub_bytes state *u8 aes.hydro 91 1 2 0 8 7
+// @hydro-local _aes_sub_bytes inverse bool aes.hydro 91 1 3 0 1 7
+// @hydro-local _aes_sub_bytes p [8]u16 aes.hydro 92 0 0 16 16 2
+// @hydro-local _aes_sub_bytes q [8]u16 aes.hydro 93 0 0 32 16 2
+// @hydro-local _aes_sub_bytes i usize aes.hydro 94 1 0 0 8 6
+// @hydro-local _aes_sub_bytes value u16 aes.hydro 102 1 1 0 2 6
+// @hydro-local _aes_sub_bytes value u16 aes.hydro 148 1 1 0 2 6
+// @loc aes.hydro:91
 align 4
 _aes_sub_bytes:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l1: u8[16], l2: u8[16]), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l2: u8[16], l3: u8[16]), align 16
 			r_s2 := a0
-			// @loc aes.hydro:154
-			// @loc aes.hydro:155
-			// @loc aes.hydro:156
+			r_s3 := a1
+			// @loc aes.hydro:92
+			// @loc aes.hydro:93
+			// @loc aes.hydro:94
 			r_s0 = 0
-			// @loc aes.hydro:157
-			.L5:
+			// @loc aes.hydro:95
+			.L1:
 			if r_s0 >=u 8 then
+				goto .L2
+			end
+			// @loc aes.hydro:96
+			t0 = 0
+			addr_stack @t1, frame.l2
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc aes.hydro:97
+			r_s0 += 1
+			goto .L1
+			.L2:
+			// @loc aes.hydro:99
+			r_s0 = 16
+			// @loc aes.hydro:100
+			.L3:
+			if r_s0 <=u 0 then
+				goto .L4
+			end
+			// @loc aes.hydro:101
+			r_s0 -= 1
+			// @loc aes.hydro:102
+			t0 = mem8[r_s2 + r_s0]
+			r_s1 := t0
+			// @loc aes.hydro:104
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l2
+			t0 = mem16[t0]
+			t0 <<= 1
+			t0 = zext16(t0)
+			mem64[stack + frame.e1] = t0
+			t0 := r_s1
+			t0 &= 1
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 |= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l2
+			t0 = mem16[t0 + 2]
+			t0 <<= 1
+			t0 = zext16(t0)
+			mem64[stack + frame.e1] = t0
+			t0 := r_s1
+			t0 >>= 1
+			t0 &= 1
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 |= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 2
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l2
+			t0 = mem16[t0 + 4]
+			t0 <<= 1
+			t0 = zext16(t0)
+			mem64[stack + frame.e1] = t0
+			t0 := r_s1
+			t0 >>= 2
+			t0 &= 1
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 |= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l2
+			t0 = mem16[t0 + 6]
+			t0 <<= 1
+			t0 = zext16(t0)
+			mem64[stack + frame.e1] = t0
+			t0 := r_s1
+			t0 >>= 3
+			t0 &= 1
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 |= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 4
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l2
+			t0 = mem16[t0 + 8]
+			t0 <<= 1
+			t0 = zext16(t0)
+			mem64[stack + frame.e1] = t0
+			t0 := r_s1
+			t0 >>= 4
+			t0 &= 1
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 |= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 5
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l2
+			t0 = mem16[t0 + 10]
+			t0 <<= 1
+			t0 = zext16(t0)
+			mem64[stack + frame.e1] = t0
+			t0 := r_s1
+			t0 >>= 5
+			t0 &= 1
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 |= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 6
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l2
+			t0 = mem16[t0 + 12]
+			t0 <<= 1
+			t0 = zext16(t0)
+			mem64[stack + frame.e1] = t0
+			t0 := r_s1
+			t0 >>= 6
+			t0 &= 1
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 |= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l2
+			t0 = mem16[t0 + 14]
+			t0 <<= 1
+			t0 = zext16(t0)
+			mem64[stack + frame.e1] = t0
+			t0 := r_s1
+			t0 >>= 7
+			t0 &= 1
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 |= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			goto .L3
+			.L4:
+			// @loc aes.hydro:107
+			if r_s3 ~= 0 then
+				// @loc aes.hydro:108
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:109
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 1
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:110
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 2
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:111
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 3
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:112
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 4
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:113
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 5
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:114
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 6
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:115
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 7
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+			else
+				// @loc aes.hydro:117
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:118
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 1
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:119
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 2
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:120
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 3
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:121
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 4
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:122
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 5
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:123
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 6
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:124
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 7
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+			end
+			// @loc aes.hydro:126
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			invoke _bp_gf256_inv
+			// @loc aes.hydro:127
+			if r_s3 ~= 0 then
+				// @loc aes.hydro:128
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:129
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 1
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:130
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 2
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:131
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 3
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:132
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 4
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:133
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 5
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:134
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 6
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:135
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 7
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+			else
+				// @loc aes.hydro:137
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:138
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 1
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 10]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:139
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 2
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 12]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:140
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 3
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:141
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 4
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:142
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 5
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 4]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 8]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:143
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 6
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 6]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t0 ^= 65535
+				t0 = zext16(t0)
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc aes.hydro:144
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 7
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 2]
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l2
+				t0 = mem16[t0 + 14]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 ~= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+			end
+			// @loc aes.hydro:146
+			r_s0 = 0
+			// @loc aes.hydro:147
+			.L5:
+			if r_s0 >=u 16 then
 				goto .L6
 			end
-			// @loc aes.hydro:158
-			t0 = 0
-			addr_stack @t1, frame.l1
-			mem16[t1 + r_s0 * 2] = t0
-			// @loc aes.hydro:159
+			// @loc aes.hydro:148
+			r_s1 = 0
+			// @loc aes.hydro:150
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 = zext16(t0)
+			t1 &= 15
+			if_arch x86
+				mov ecx, @t1:32
+				shr @t0:32, cl
+			elseif_arch aarch64
+				lsrv @t0:32, @t0:32, @t1:32
+			end
+			t0 &= 1
+			t0 = zext16(t0)
+			r_s1 |= t0
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 2]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 = zext16(t0)
+			t1 &= 15
+			if_arch x86
+				mov ecx, @t1:32
+				shr @t0:32, cl
+			elseif_arch aarch64
+				lsrv @t0:32, @t0:32, @t1:32
+			end
+			t0 &= 1
+			t0 = zext16(t0)
+			t0 <<= 1
+			t0 = zext16(t0)
+			r_s1 |= t0
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 4]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 = zext16(t0)
+			t1 &= 15
+			if_arch x86
+				mov ecx, @t1:32
+				shr @t0:32, cl
+			elseif_arch aarch64
+				lsrv @t0:32, @t0:32, @t1:32
+			end
+			t0 &= 1
+			t0 = zext16(t0)
+			t0 <<= 2
+			t0 = zext16(t0)
+			r_s1 |= t0
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 6]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 = zext16(t0)
+			t1 &= 15
+			if_arch x86
+				mov ecx, @t1:32
+				shr @t0:32, cl
+			elseif_arch aarch64
+				lsrv @t0:32, @t0:32, @t1:32
+			end
+			t0 &= 1
+			t0 = zext16(t0)
+			t0 <<= 3
+			t0 = zext16(t0)
+			r_s1 |= t0
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 8]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 = zext16(t0)
+			t1 &= 15
+			if_arch x86
+				mov ecx, @t1:32
+				shr @t0:32, cl
+			elseif_arch aarch64
+				lsrv @t0:32, @t0:32, @t1:32
+			end
+			t0 &= 1
+			t0 = zext16(t0)
+			t0 <<= 4
+			t0 = zext16(t0)
+			r_s1 |= t0
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 10]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 = zext16(t0)
+			t1 &= 15
+			if_arch x86
+				mov ecx, @t1:32
+				shr @t0:32, cl
+			elseif_arch aarch64
+				lsrv @t0:32, @t0:32, @t1:32
+			end
+			t0 &= 1
+			t0 = zext16(t0)
+			t0 <<= 5
+			t0 = zext16(t0)
+			r_s1 |= t0
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 12]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 = zext16(t0)
+			t1 &= 15
+			if_arch x86
+				mov ecx, @t1:32
+				shr @t0:32, cl
+			elseif_arch aarch64
+				lsrv @t0:32, @t0:32, @t1:32
+			end
+			t0 &= 1
+			t0 = zext16(t0)
+			t0 <<= 6
+			t0 = zext16(t0)
+			r_s1 |= t0
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 14]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 = zext16(t0)
+			t1 &= 15
+			if_arch x86
+				mov ecx, @t1:32
+				shr @t0:32, cl
+			elseif_arch aarch64
+				lsrv @t0:32, @t0:32, @t1:32
+			end
+			t0 &= 1
+			t0 = zext16(t0)
+			t0 <<= 7
+			t0 = zext16(t0)
+			r_s1 |= t0
+			// @loc aes.hydro:152
+			t0 := r_s1
+			mem8[r_s2 + r_s0] = t0
+			// @loc aes.hydro:153
 			r_s0 += 1
 			goto .L5
 			.L6:
-			// @loc aes.hydro:161
-			r_s0 = 16
-			// @loc aes.hydro:162
+			// @loc aes.hydro:155
+			r_s0 = 0
+			// @loc aes.hydro:156
 			.L7:
-			if r_s0 <=u 0 then
+			if r_s0 >=u 8 then
 				goto .L8
 			end
-			// @loc aes.hydro:163
-			r_s0 -= 1
-			// @loc aes.hydro:164
-			t0 = mem8[r_s2 + r_s0]
-			r_s1 := t0
-			// @loc aes.hydro:166
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
+			// @loc aes.hydro:157
 			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 1
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 2
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 3
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 4
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 5
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 6
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 7
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			addr_stack @t1, frame.l2
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc aes.hydro:158
+			t0 = 0
+			addr_stack @t1, frame.l3
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc aes.hydro:159
+			r_s0 += 1
 			goto .L7
 			.L8:
-			// @loc aes.hydro:169
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:170
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:171
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:172
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:173
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:174
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:175
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:176
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:177
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			invoke _bp_gf256_inv
-			// @loc aes.hydro:178
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:179
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:180
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:181
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:182
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:183
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:184
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:185
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:186
-			r_s0 = 0
-			// @loc aes.hydro:187
-			.L9:
-			if r_s0 >=u 16 then
-				goto .L10
-			end
-			// @loc aes.hydro:188
-			r_s1 = 0
-			// @loc aes.hydro:190
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 1
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 4]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 2
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 6]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 3
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 8]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 4
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 10]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 5
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 12]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 6
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 14]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 7
-			t0 = zext16(t0)
-			r_s1 |= t0
-			// @loc aes.hydro:192
-			t0 := r_s1
-			mem8[r_s2 + r_s0] = t0
-			// @loc aes.hydro:193
-			r_s0 += 1
-			goto .L9
-			.L10:
-			// @loc aes.hydro:195
-			r_s0 = 0
-			// @loc aes.hydro:196
-			.L11:
-			if r_s0 >=u 8 then
-				goto .L12
-			end
-			// @loc aes.hydro:197
-			t0 = 0
-			addr_stack @t1, frame.l1
-			mem16[t1 + r_s0 * 2] = t0
-			// @loc aes.hydro:198
-			t0 = 0
-			addr_stack @t1, frame.l2
-			mem16[t1 + r_s0 * 2] = t0
-			// @loc aes.hydro:199
-			r_s0 += 1
-			goto .L11
-			.L12:
-			.L4:
+			.L0:
 		end
 		ret
 	end
 
-// @hydro-local _aes_inv_sub_bytes state *u8 aes.hydro 203 1 2 0 8 7
-// @hydro-local _aes_inv_sub_bytes p [8]u16 aes.hydro 204 0 0 16 16 2
-// @hydro-local _aes_inv_sub_bytes q [8]u16 aes.hydro 205 0 0 32 16 2
-// @hydro-local _aes_inv_sub_bytes i usize aes.hydro 206 1 0 0 8 6
-// @hydro-local _aes_inv_sub_bytes value u16 aes.hydro 214 1 1 0 2 6
-// @hydro-local _aes_inv_sub_bytes value u16 aes.hydro 238 1 1 0 2 6
-// @loc aes.hydro:203
-align 4
-_aes_inv_sub_bytes:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l1: u8[16], l2: u8[16]), align 16
-			r_s2 := a0
-			// @loc aes.hydro:204
-			// @loc aes.hydro:205
-			// @loc aes.hydro:206
-			r_s0 = 0
-			// @loc aes.hydro:207
-			.L14:
-			if r_s0 >=u 8 then
-				goto .L15
-			end
-			// @loc aes.hydro:208
-			t0 = 0
-			addr_stack @t1, frame.l1
-			mem16[t1 + r_s0 * 2] = t0
-			// @loc aes.hydro:209
-			r_s0 += 1
-			goto .L14
-			.L15:
-			// @loc aes.hydro:211
-			r_s0 = 16
-			// @loc aes.hydro:212
-			.L16:
-			if r_s0 <=u 0 then
-				goto .L17
-			end
-			// @loc aes.hydro:213
-			r_s0 -= 1
-			// @loc aes.hydro:214
-			t0 = mem8[r_s2 + r_s0]
-			r_s1 := t0
-			// @loc aes.hydro:216
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 1
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 2
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 3
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 4
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 5
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 6
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t0 <<= 1
-			t0 = zext16(t0)
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 >>= 7
-			t0 &= 1
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			goto .L16
-			.L17:
-			// @loc aes.hydro:219
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:220
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:221
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:222
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:223
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:224
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:225
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:226
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:227
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			invoke _bp_gf256_inv
-			// @loc aes.hydro:228
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:229
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:230
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:231
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:232
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:233
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:234
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:235
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes.hydro:236
-			r_s0 = 0
-			// @loc aes.hydro:237
-			.L18:
-			if r_s0 >=u 16 then
-				goto .L19
-			end
-			// @loc aes.hydro:238
-			r_s1 = 0
-			// @loc aes.hydro:240
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 1
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 4]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 2
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 6]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 3
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 8]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 4
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 10]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 5
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 12]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 6
-			t0 = zext16(t0)
-			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 14]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 = zext16(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 = zext16(t0)
-			t1 &= 15
-			if_arch x86
-				mov ecx, @t1:32
-				shr @t0:32, cl
-			elseif_arch aarch64
-				lsrv @t0:32, @t0:32, @t1:32
-			end
-			t0 &= 1
-			t0 = zext16(t0)
-			t0 <<= 7
-			t0 = zext16(t0)
-			r_s1 |= t0
-			// @loc aes.hydro:242
-			t0 := r_s1
-			mem8[r_s2 + r_s0] = t0
-			// @loc aes.hydro:243
-			r_s0 += 1
-			goto .L18
-			.L19:
-			// @loc aes.hydro:245
-			r_s0 = 0
-			// @loc aes.hydro:246
-			.L20:
-			if r_s0 >=u 8 then
-				goto .L21
-			end
-			// @loc aes.hydro:247
-			t0 = 0
-			addr_stack @t1, frame.l1
-			mem16[t1 + r_s0 * 2] = t0
-			// @loc aes.hydro:248
-			t0 = 0
-			addr_stack @t1, frame.l2
-			mem16[t1 + r_s0 * 2] = t0
-			// @loc aes.hydro:249
-			r_s0 += 1
-			goto .L20
-			.L21:
-			.L13:
-		end
-		ret
-	end
-
-// @hydro-local _aes_sub_word word u32 aes.hydro 253 1 0 0 4 7
-// @hydro-local _aes_sub_word block [4]u32 aes.hydro 254 0 0 8 16 2
-// @hydro-local _aes_sub_word result u32 aes.hydro 260 1 1 0 4 6
-// @hydro-local _aes_sub_word i usize aes.hydro 261 1 0 0 8 6
-// @loc aes.hydro:253
-align 4
-_aes_sub_word:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l1: u8[16]), align 16
-			r_s0:32 := a0:32
-			// @loc aes.hydro:254
-			// @loc aes.hydro:255
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 := r_s0
-			mem32[t1] = t0
-			// @loc aes.hydro:256
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem32[t1] = t0
-			// @loc aes.hydro:257
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem32[t1] = t0
-			// @loc aes.hydro:258
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem32[t1] = t0
-			// @loc aes.hydro:259
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			invoke _aes_sub_bytes
-			// @loc aes.hydro:260
-			addr_stack @t0, frame.l1
-			t0 = mem32[t0]
-			r_s1 := t0
-			// @loc aes.hydro:261
-			r_s0 = 0
-			// @loc aes.hydro:262
-			.L23:
-			if r_s0 >=u 4 then
-				goto .L24
-			end
-			// @loc aes.hydro:263
-			t0 = 0
-			addr_stack @t1, frame.l1
-			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes.hydro:264
-			r_s0 += 1
-			goto .L23
-			.L24:
-			// @loc aes.hydro:266
-			r0 := r_s1
-			.L22:
-		end
-		ret
-	end
-
-// @hydro-local _xtime x u32 aes.hydro 270 2 0 0 4 7
-// @loc aes.hydro:270
+// @hydro-local _xtime x u32 aes.hydro 164 2 0 0 4 7
+// @loc aes.hydro:164
 align 4
 _xtime:
 	do
@@ -3172,7 +2209,7 @@ _xtime:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		r_s5:32 := a0:32
-		// @loc aes.hydro:271
+		// @loc aes.hydro:165
 		t0 := r_s5
 		movi @t1, 2139062143
 		t0:32 &= t1:32
@@ -3188,13 +2225,13 @@ _xtime:
 		t0 := r_s6
 		t0:32 ~= t1:32
 		r0 := t0
-		.L25:
+		.L9:
 		ret
 	end
 
-// @hydro-local _mix w u32 aes.hydro 274 1 0 0 4 7
-// @hydro-local _mix pair u32 aes.hydro 275 1 1 0 4 6
-// @loc aes.hydro:274
+// @hydro-local _mix w u32 aes.hydro 168 1 0 0 4 7
+// @hydro-local _mix pair u32 aes.hydro 169 1 1 0 4 6
+// @loc aes.hydro:168
 align 4
 _mix:
 	do
@@ -3204,7 +2241,7 @@ _mix:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
 			r_s0:32 := a0:32
-			// @loc aes.hydro:275
+			// @loc aes.hydro:169
 			t0 := r_s0
 			t0:32 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -3217,7 +2254,7 @@ _mix:
 			t0 := r_s0
 			t0:32 ~= t1:32
 			r_s1 := t0
-			// @loc aes.hydro:276
+			// @loc aes.hydro:170
 			t0 := r_s0
 			t0:32 ~= r_s1:32
 			mem64[stack + frame.e0] = t0
@@ -3251,14 +2288,14 @@ _mix:
 			t0 = mem64[stack + frame.e0]
 			t0:32 ~= t1:32
 			r0 := t0
-			.L26:
+			.L10:
 		end
 		ret
 	end
 
-// @hydro-local _aes_inv_mix_col w u32 aes.hydro 279 1 0 0 4 7
-// @hydro-local _aes_inv_mix_col opposite u32 aes.hydro 280 1 1 0 4 6
-// @loc aes.hydro:279
+// @hydro-local _aes_inv_mix_col w u32 aes.hydro 173 1 0 0 4 7
+// @hydro-local _aes_inv_mix_col opposite u32 aes.hydro 174 1 1 0 4 6
+// @loc aes.hydro:173
 align 4
 _aes_inv_mix_col:
 	do
@@ -3268,7 +2305,7 @@ _aes_inv_mix_col:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, e3: u64), align 16
 			r_s0:32 := a0:32
-			// @loc aes.hydro:280
+			// @loc aes.hydro:174
 			t0 := r_s0
 			t0:32 <<= 16
 			mem64[stack + frame.e0] = t0
@@ -3281,7 +2318,7 @@ _aes_inv_mix_col:
 			t0 := r_s0
 			t0:32 ~= t1:32
 			r_s1 := t0
-			// @loc aes.hydro:281
+			// @loc aes.hydro:175
 			t0 := r_s1
 			movi @t1, 2139062143
 			t0:32 &= t1:32
@@ -3360,25 +2397,27 @@ _aes_inv_mix_col:
 			t1 := t0
 			t0 = mem64[stack + frame.e2]
 			t0:32 ~= t1:32
-			.L28:
+			.L12:
 			r0 := t0
-			.L27:
+			.L11:
 		end
 		ret
 	end
 
-// @hydro-local _aes_init_common k *AesKey aes.hydro 284 1 2 0 8 7
-// @hydro-local _aes_init_common key const*u8 aes.hydro 284 1 1 0 8 7
-// @hydro-local _aes_init_common nk usize aes.hydro 284 1 3 0 8 7
-// @hydro-local _aes_init_common rounds usize aes.hydro 285 1 4 0 8 6
-// @hydro-local _aes_init_common address usize aes.hydro 287 1 0 0 8 6
-// @hydro-local _aes_init_common rcon const*u8 aes.hydro 291 0 0 24 8 2
-// @hydro-local _aes_init_common words const*u32 aes.hydro 292 1 1 0 8 6
-// @hydro-local _aes_init_common i usize aes.hydro 293 1 0 0 8 6
-// @hydro-local _aes_init_common w u32 aes.hydro 299 1 1 0 4 6
-// @hydro-local _aes_init_common r usize aes.hydro 311 1 1 0 8 6
-// @hydro-local _aes_init_common w u32 aes.hydro 312 1 3 0 4 6
-// @loc aes.hydro:284
+// @hydro-local _aes_init_common k *AesKey aes.hydro 178 1 2 0 8 7
+// @hydro-local _aes_init_common key const*u8 aes.hydro 178 1 1 0 8 7
+// @hydro-local _aes_init_common nk usize aes.hydro 178 1 3 0 8 7
+// @hydro-local _aes_init_common rounds usize aes.hydro 179 1 4 0 8 6
+// @hydro-local _aes_init_common address usize aes.hydro 181 1 0 0 8 6
+// @hydro-local _aes_init_common rcon const*u8 aes.hydro 185 0 0 24 8 2
+// @hydro-local _aes_init_common words const*u32 aes.hydro 186 1 1 0 8 6
+// @hydro-local _aes_init_common i usize aes.hydro 187 1 0 0 8 6
+// @hydro-local _aes_init_common w u32 aes.hydro 193 1 1 0 4 6
+// @hydro-local _aes_init_common pos usize aes.hydro 194 0 0 32 8 2
+// @hydro-local _aes_init_common block [4]u32 aes.hydro 196 0 0 40 16 2
+// @hydro-local _aes_init_common r usize aes.hydro 212 1 1 0 8 6
+// @hydro-local _aes_init_common w u32 aes.hydro 213 1 3 0 4 6
+// @loc aes.hydro:178
 align 4
 _aes_init_common:
 	do
@@ -3386,20 +2425,20 @@ _aes_init_common:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l5: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l5: u64, l9: u64, l10: u8[16]), align 16
 			r_s2 := a0
 			r_s1 := a1
 			r_s3 := a2
-			// @loc aes.hydro:285
+			// @loc aes.hydro:179
 			t0 := r_s3
 			t0 += 6
 			r_s4 := t0
-			// @loc aes.hydro:286
+			// @loc aes.hydro:180
 			t0 := r_s4
 			mem32[r_s2 + 480] = t0
-			// @loc aes.hydro:287
+			// @loc aes.hydro:181
 			r_s0 = 0
-			// @loc aes.hydro:288
+			// @loc aes.hydro:182
 			do
 				let t @ abi.ret0
 
@@ -3408,20 +2447,20 @@ _aes_init_common:
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc aes.hydro:291
+		// @loc aes.hydro:185
 		t0 := r_s0
 		mem64[stack + frame.l5] = t0
-		// @loc aes.hydro:292
+		// @loc aes.hydro:186
 		t0 := r_s1
 		r_s1 := t0
-		// @loc aes.hydro:293
+		// @loc aes.hydro:187
 		r_s0 = 0
-		// @loc aes.hydro:294
-		.L30:
+		// @loc aes.hydro:188
+		.L14:
 		if r_s0 >=u r_s3 then
-			goto .L31
+			goto .L15
 		end
-		// @loc aes.hydro:295
+		// @loc aes.hydro:189
 		t0 := r_s2
 		mem64[stack + frame.e0] = t0
 		t0 := r_s0
@@ -3433,19 +2472,19 @@ _aes_init_common:
 		t0 = bswap32(t0)
 		t1 = mem64[stack + frame.e0]
 		mem32[t1] = t0
-		// @loc aes.hydro:296
+		// @loc aes.hydro:190
 		r_s0 += 1
-		goto .L30
-		.L31:
-		// @loc aes.hydro:298
-		.L32:
+		goto .L14
+		.L15:
+		// @loc aes.hydro:192
+		.L16:
 		t0 := r_s4
 		t0 += 1
 		t0 <<= 2
 		if r_s0 >=u t0 then
-			goto .L33
+			goto .L17
 		end
-		// @loc aes.hydro:299
+		// @loc aes.hydro:193
 		t0 := r_s2
 		mem64[stack + frame.e0] = t0
 		t0 := r_s0
@@ -3455,7 +2494,7 @@ _aes_init_common:
 		t0 += t1
 		t0 = mem32[t0]
 		r_s1 := t0
-		// @loc aes.hydro:300
+		// @loc aes.hydro:194
 		t0 := r_s0
 		t1 := r_s3
 		if t1 == 0 then
@@ -3471,8 +2510,115 @@ _aes_init_common:
 				msub @t0, @r0, @t1, @t0
 			end
 		end
+		mem64[stack + frame.l9] = t0
+		// @loc aes.hydro:195
+		t0 = mem64[stack + frame.l9]
 		if t0 == 0 then
-			// @loc aes.hydro:301
+			goto .L19
+		end
+		if r_s3 ~= 8 then
+			goto .L18
+		end
+		t0 = mem64[stack + frame.l9]
+		if t0 ~= 4 then
+			goto .L18
+		end
+		.L19:
+		// @loc aes.hydro:196
+		// @loc aes.hydro:197
+		addr_stack @t0, frame.l10
+		mem64[stack + frame.e0] = t0
+		t0 = 0
+		t0 <<= 2
+		t1 = mem64[stack + frame.e0]
+		t0 += t1
+		t1 := t0
+		t0 := r_s1
+		mem32[t1] = t0
+		// @loc aes.hydro:198
+		addr_stack @t0, frame.l10
+		mem64[stack + frame.e0] = t0
+		t0 = 1
+		t0 <<= 2
+		t1 = mem64[stack + frame.e0]
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		// @loc aes.hydro:199
+		addr_stack @t0, frame.l10
+		mem64[stack + frame.e0] = t0
+		t0 = 2
+		t0 <<= 2
+		t1 = mem64[stack + frame.e0]
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		// @loc aes.hydro:200
+		addr_stack @t0, frame.l10
+		mem64[stack + frame.e0] = t0
+		t0 = 3
+		t0 <<= 2
+		t1 = mem64[stack + frame.e0]
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		// @loc aes.hydro:201
+		addr_stack @t0, frame.l10
+		mem64[stack + frame.e0] = t0
+		t0 = 0
+		t0 <<= 2
+		t1 = mem64[stack + frame.e0]
+		t0 += t1
+		a0 := t0
+		a1 = 0
+		invoke _aes_sub_bytes
+		// @loc aes.hydro:202
+		addr_stack @t0, frame.l10
+		t0 = mem32[t0]
+		r_s1 := t0
+		// @loc aes.hydro:203
+		addr_stack @t0, frame.l10
+		mem64[stack + frame.e0] = t0
+		t0 = 0
+		t0 <<= 2
+		t1 = mem64[stack + frame.e0]
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		addr_stack @t0, frame.l10
+		mem64[stack + frame.e0] = t0
+		t0 = 1
+		t0 <<= 2
+		t1 = mem64[stack + frame.e0]
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		addr_stack @t0, frame.l10
+		mem64[stack + frame.e0] = t0
+		t0 = 2
+		t0 <<= 2
+		t1 = mem64[stack + frame.e0]
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		addr_stack @t0, frame.l10
+		mem64[stack + frame.e0] = t0
+		t0 = 3
+		t0 <<= 2
+		t1 = mem64[stack + frame.e0]
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		// @loc aes.hydro:204
+		t0 = mem64[stack + frame.l9]
+		if t0 == 0 then
 			t0 := r_s1
 			t0:32 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -3481,9 +2627,6 @@ _aes_init_common:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
-			a0 := t0
-			invoke _aes_sub_word
-			t0:32 := r0:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 := r_s3
@@ -3507,37 +2650,9 @@ _aes_init_common:
 			t0 = mem64[stack + frame.e0]
 			t0:32 ~= t1:32
 			r_s1 := t0
-		else
-			// @loc aes.hydro:302
-			if r_s3 ~= 8 then
-				goto .L34
-			end
-			t0 := r_s0
-			t1 := r_s3
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					mov rax, @t0
-					xor edx, edx
-					div @t1
-					mov @t0, rdx
-				elseif_arch aarch64
-					udiv @r0, @t0, @t1
-					msub @t0, @r0, @t1, @t0
-				end
-			end
-			if t0 ~= 4 then
-				goto .L34
-			end
-			// @loc aes.hydro:303
-			a0 := r_s1
-			invoke _aes_sub_word
-			t0:32 := r0:32
-			r_s1 := t0
-			.L34:
 		end
-		// @loc aes.hydro:305
+		.L18:
+		// @loc aes.hydro:206
 		t0 := r_s2
 		mem64[stack + frame.e0] = t0
 		t0 := r_s0
@@ -3556,28 +2671,28 @@ _aes_init_common:
 		t0:32 ~= r_s1:32
 		t1 = mem64[stack + frame.e0]
 		mem32[t1] = t0
-		// @loc aes.hydro:306
+		// @loc aes.hydro:207
 		r_s0 += 1
-		goto .L32
-		.L33:
-		// @loc aes.hydro:308
+		goto .L16
+		.L17:
+		// @loc aes.hydro:209
 		t0 = 0
 		mem32[r_s2 + 484] = t0
-		// @loc aes.hydro:309
+		// @loc aes.hydro:210
 		r_s0 = 0
-		// @loc aes.hydro:310
-		.L35:
+		// @loc aes.hydro:211
+		.L20:
 		t0 := r_s4
 		t0 += 1
 		t0 <<= 2
 		if r_s0 >=u t0 then
-			goto .L36
+			goto .L21
 		end
-		// @loc aes.hydro:311
+		// @loc aes.hydro:212
 		t0 := r_s0
 		t0 >>= 2
 		r_s1 := t0
-		// @loc aes.hydro:312
+		// @loc aes.hydro:213
 		t0 := r_s2
 		mem64[stack + frame.e0] = t0
 		t0 := r_s4
@@ -3594,12 +2709,12 @@ _aes_init_common:
 		t0 += t1
 		t0 = mem32[t0]
 		r_s3 := t0
-		// @loc aes.hydro:313
+		// @loc aes.hydro:214
 		if r_s1 <=u 0 then
-			goto .L37
+			goto .L22
 		end
 		if r_s1 >=u r_s4 then
-			goto .L37
+			goto .L22
 		end
 		t0 := r_s3
 		t0:32 <<= 16
@@ -3648,10 +2763,10 @@ _aes_init_common:
 		a0 := t0
 		invoke _mix
 		t0:32 := r0:32
-		.L38:
+		.L23:
 		r_s3 := t0
-		.L37:
-		// @loc aes.hydro:314
+		.L22:
+		// @loc aes.hydro:215
 		t0 := r_s2
 		t0 += 240
 		mem64[stack + frame.e0] = t0
@@ -3662,18 +2777,18 @@ _aes_init_common:
 		t1 := t0
 		t0 := r_s3
 		mem32[t1] = t0
-		// @loc aes.hydro:315
+		// @loc aes.hydro:216
 		r_s0 += 1
-		goto .L35
-		.L36:
-		.L29:
+		goto .L20
+		.L21:
+		.L13:
 		end
 		ret
 	end
 
-// @hydro-local init_128 k *AesKey aes.hydro 319 1 0 0 8 7
-// @hydro-local init_128 key16 const*u8 aes.hydro 319 1 1 0 8 7
-// @loc aes.hydro:319
+// @hydro-local init_128 k *AesKey aes.hydro 220 1 0 0 8 7
+// @hydro-local init_128 key16 const*u8 aes.hydro 220 1 1 0 8 7
+// @loc aes.hydro:220
 align 4
 init_128:
 	do
@@ -3684,19 +2799,19 @@ init_128:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc aes.hydro:320
+			// @loc aes.hydro:221
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 4
 			invoke _aes_init_common
-			.L39:
+			.L24:
 		end
 		ret
 	end
 
-// @hydro-local init_192 k *AesKey aes.hydro 323 1 0 0 8 7
-// @hydro-local init_192 key24 const*u8 aes.hydro 323 1 1 0 8 7
-// @loc aes.hydro:323
+// @hydro-local init_192 k *AesKey aes.hydro 224 1 0 0 8 7
+// @hydro-local init_192 key24 const*u8 aes.hydro 224 1 1 0 8 7
+// @loc aes.hydro:224
 align 4
 init_192:
 	do
@@ -3707,19 +2822,19 @@ init_192:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc aes.hydro:324
+			// @loc aes.hydro:225
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 6
 			invoke _aes_init_common
-			.L40:
+			.L25:
 		end
 		ret
 	end
 
-// @hydro-local init_256 k *AesKey aes.hydro 327 1 0 0 8 7
-// @hydro-local init_256 key32 const*u8 aes.hydro 327 1 1 0 8 7
-// @loc aes.hydro:327
+// @hydro-local init_256 k *AesKey aes.hydro 228 1 0 0 8 7
+// @hydro-local init_256 key32 const*u8 aes.hydro 228 1 1 0 8 7
+// @loc aes.hydro:228
 align 4
 init_256:
 	do
@@ -3730,31 +2845,31 @@ init_256:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc aes.hydro:328
+			// @loc aes.hydro:229
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 8
 			invoke _aes_init_common
-			.L41:
+			.L26:
 		end
 		ret
 	end
 
-// @hydro-local encrypt_block k const*AesKey aes.hydro 331 1 3 0 8 7
-// @hydro-local encrypt_block in16 const*u8 aes.hydro 331 1 0 0 8 7
-// @hydro-local encrypt_block out16 *u8 aes.hydro 331 1 2 0 8 7
-// @hydro-local encrypt_block src const*u32 aes.hydro 332 1 1 0 8 6
-// @hydro-local encrypt_block dst *u32 aes.hydro 333 0 0 24 8 2
-// @hydro-local encrypt_block state [4]u32 aes.hydro 334 0 0 40 16 2
-// @hydro-local encrypt_block shifted [16]u8 aes.hydro 335 0 0 56 16 2
-// @hydro-local encrypt_block bytes *u8 aes.hydro 336 1 4 0 8 6
-// @hydro-local encrypt_block col usize aes.hydro 337 1 0 0 8 6
-// @hydro-local encrypt_block r usize aes.hydro 342 1 2 0 8 6
-// @hydro-local encrypt_block j usize aes.hydro 345 1 1 0 8 6
-// @hydro-local encrypt_block columns *u32 aes.hydro 350 0 0 32 8 2
-// @hydro-local encrypt_block w u32 aes.hydro 353 1 1 0 4 6
-// @hydro-local encrypt_block i usize aes.hydro 366 1 0 0 8 6
-// @loc aes.hydro:331
+// @hydro-local encrypt_block k const*AesKey aes.hydro 232 1 3 0 8 7
+// @hydro-local encrypt_block in16 const*u8 aes.hydro 232 1 0 0 8 7
+// @hydro-local encrypt_block out16 *u8 aes.hydro 232 1 2 0 8 7
+// @hydro-local encrypt_block src const*u32 aes.hydro 233 1 1 0 8 6
+// @hydro-local encrypt_block dst *u32 aes.hydro 234 0 0 24 8 2
+// @hydro-local encrypt_block state [4]u32 aes.hydro 235 0 0 40 16 2
+// @hydro-local encrypt_block shifted [16]u8 aes.hydro 236 0 0 56 16 2
+// @hydro-local encrypt_block bytes *u8 aes.hydro 237 1 4 0 8 6
+// @hydro-local encrypt_block col usize aes.hydro 238 1 0 0 8 6
+// @hydro-local encrypt_block r usize aes.hydro 243 1 2 0 8 6
+// @hydro-local encrypt_block j usize aes.hydro 246 1 1 0 8 6
+// @hydro-local encrypt_block columns *u32 aes.hydro 251 0 0 32 8 2
+// @hydro-local encrypt_block w u32 aes.hydro 254 1 1 0 4 6
+// @hydro-local encrypt_block i usize aes.hydro 267 1 0 0 8 6
+// @loc aes.hydro:232
 align 4
 encrypt_block:
 	do
@@ -3766,15 +2881,15 @@ encrypt_block:
 			r_s3 := a0
 			r_s0 := a1
 			r_s2 := a2
-			// @loc aes.hydro:332
+			// @loc aes.hydro:233
 			t0 := r_s0
 			r_s1 := t0
-			// @loc aes.hydro:333
+			// @loc aes.hydro:234
 			t0 := r_s2
 			mem64[stack + frame.l4] = t0
-			// @loc aes.hydro:334
-			// @loc aes.hydro:335
-			// @loc aes.hydro:336
+			// @loc aes.hydro:235
+			// @loc aes.hydro:236
+			// @loc aes.hydro:237
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3782,14 +2897,14 @@ encrypt_block:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s4 := t0
-			// @loc aes.hydro:337
+			// @loc aes.hydro:238
 			r_s0 = 0
-			// @loc aes.hydro:338
-			.L43:
+			// @loc aes.hydro:239
+			.L28:
 			if r_s0 >=u 4 then
-				goto .L44
+				goto .L29
 			end
-			// @loc aes.hydro:339
+			// @loc aes.hydro:240
 			t0 = mem32[r_s1 + r_s0 * 4]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -3805,29 +2920,30 @@ encrypt_block:
 			t0:32 ~= t1:32
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes.hydro:340
+			// @loc aes.hydro:241
 			r_s0 += 1
-			goto .L43
-			.L44:
-			// @loc aes.hydro:342
+			goto .L28
+			.L29:
+			// @loc aes.hydro:243
 			r_s2 = 1
-			// @loc aes.hydro:343
-			.L45:
+			// @loc aes.hydro:244
+			.L30:
 			t0 = mem32[r_s3 + 480]
 			if r_s2 >u t0 then
-				goto .L46
+				goto .L31
 			end
-			// @loc aes.hydro:344
+			// @loc aes.hydro:245
 			a0 := r_s4
+			a1 = 0
 			invoke _aes_sub_bytes
-			// @loc aes.hydro:345
+			// @loc aes.hydro:246
 			r_s1 = 0
-			// @loc aes.hydro:346
-			.L47:
+			// @loc aes.hydro:247
+			.L32:
 			if r_s1 >=u 16 then
-				goto .L48
+				goto .L33
 			end
-			// @loc aes.hydro:347
+			// @loc aes.hydro:248
 			t0 := r_s1
 			t1 = 5
 			t0 *= t1
@@ -3835,30 +2951,30 @@ encrypt_block:
 			t0 = mem8[r_s4 + t0]
 			addr_stack @t1, frame.l6
 			mem8[t1 + r_s1] = t0
-			// @loc aes.hydro:348
+			// @loc aes.hydro:249
 			r_s1 += 1
-			goto .L47
-			.L48:
-			// @loc aes.hydro:350
+			goto .L32
+			.L33:
+			// @loc aes.hydro:251
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l11] = t0
-			// @loc aes.hydro:351
+			// @loc aes.hydro:252
 			r_s0 = 0
-			// @loc aes.hydro:352
-			.L49:
+			// @loc aes.hydro:253
+			.L34:
 			if r_s0 >=u 4 then
-				goto .L50
+				goto .L35
 			end
-			// @loc aes.hydro:353
+			// @loc aes.hydro:254
 			t1 = mem64[stack + frame.l11]
 			t0 = mem32[t1 + r_s0 * 4]
 			t0 = bswap32(t0)
 			r_s1 := t0
-			// @loc aes.hydro:354
+			// @loc aes.hydro:255
 			t0 = mem32[r_s3 + 480]
 			if r_s2 <u t0 then
 				t0 := r_s1
@@ -3906,10 +3022,10 @@ encrypt_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0:32 ~= t1:32
-				.L51:
+				.L36:
 				r_s1 := t0
 			end
-			// @loc aes.hydro:355
+			// @loc aes.hydro:256
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3925,69 +3041,69 @@ encrypt_block:
 			t0 = bswap32(t0)
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes.hydro:356
+			// @loc aes.hydro:257
 			r_s0 += 1
-			goto .L49
-			.L50:
-			// @loc aes.hydro:358
+			goto .L34
+			.L35:
+			// @loc aes.hydro:259
 			r_s2 += 1
-			goto .L45
-			.L46:
-			// @loc aes.hydro:360
+			goto .L30
+			.L31:
+			// @loc aes.hydro:261
 			r_s0 = 0
-			// @loc aes.hydro:361
-			.L52:
+			// @loc aes.hydro:262
+			.L37:
 			if r_s0 >=u 4 then
-				goto .L53
+				goto .L38
 			end
-			// @loc aes.hydro:362
+			// @loc aes.hydro:263
 			addr_stack @t1, frame.l5
 			t0 = mem32[t1 + r_s0 * 4]
 			t1 = mem64[stack + frame.l4]
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes.hydro:363
+			// @loc aes.hydro:264
 			t0 = 0
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes.hydro:364
+			// @loc aes.hydro:265
 			r_s0 += 1
-			goto .L52
-			.L53:
-			// @loc aes.hydro:366
+			goto .L37
+			.L38:
+			// @loc aes.hydro:267
 			r_s0 = 0
-			// @loc aes.hydro:367
-			.L54:
+			// @loc aes.hydro:268
+			.L39:
 			if r_s0 >=u 16 then
-				goto .L55
+				goto .L40
 			end
-			// @loc aes.hydro:368
+			// @loc aes.hydro:269
 			t0 = 0
 			addr_stack @t1, frame.l6
 			mem8[t1 + r_s0] = t0
-			// @loc aes.hydro:369
+			// @loc aes.hydro:270
 			r_s0 += 1
-			goto .L54
-			.L55:
-			.L42:
+			goto .L39
+			.L40:
+			.L27:
 		end
 		ret
 	end
 
-// @hydro-local decrypt_block k const*AesKey aes.hydro 373 1 3 0 8 7
-// @hydro-local decrypt_block in16 const*u8 aes.hydro 373 1 0 0 8 7
-// @hydro-local decrypt_block out16 *u8 aes.hydro 373 1 2 0 8 7
-// @hydro-local decrypt_block src const*u32 aes.hydro 374 1 1 0 8 6
-// @hydro-local decrypt_block dst *u32 aes.hydro 375 0 0 24 8 2
-// @hydro-local decrypt_block state [4]u32 aes.hydro 376 0 0 40 16 2
-// @hydro-local decrypt_block shifted [16]u8 aes.hydro 377 0 0 56 16 2
-// @hydro-local decrypt_block bytes *u8 aes.hydro 378 1 4 0 8 6
-// @hydro-local decrypt_block col usize aes.hydro 379 1 0 0 8 6
-// @hydro-local decrypt_block r usize aes.hydro 384 1 2 0 8 6
-// @hydro-local decrypt_block j usize aes.hydro 387 1 1 0 8 6
-// @hydro-local decrypt_block columns *u32 aes.hydro 392 0 0 32 8 2
-// @hydro-local decrypt_block w u32 aes.hydro 395 1 1 0 4 6
-// @hydro-local decrypt_block i usize aes.hydro 408 1 0 0 8 6
-// @loc aes.hydro:373
+// @hydro-local decrypt_block k const*AesKey aes.hydro 274 1 3 0 8 7
+// @hydro-local decrypt_block in16 const*u8 aes.hydro 274 1 0 0 8 7
+// @hydro-local decrypt_block out16 *u8 aes.hydro 274 1 2 0 8 7
+// @hydro-local decrypt_block src const*u32 aes.hydro 275 1 1 0 8 6
+// @hydro-local decrypt_block dst *u32 aes.hydro 276 0 0 24 8 2
+// @hydro-local decrypt_block state [4]u32 aes.hydro 277 0 0 40 16 2
+// @hydro-local decrypt_block shifted [16]u8 aes.hydro 278 0 0 56 16 2
+// @hydro-local decrypt_block bytes *u8 aes.hydro 279 1 4 0 8 6
+// @hydro-local decrypt_block col usize aes.hydro 280 1 0 0 8 6
+// @hydro-local decrypt_block r usize aes.hydro 285 1 2 0 8 6
+// @hydro-local decrypt_block j usize aes.hydro 288 1 1 0 8 6
+// @hydro-local decrypt_block columns *u32 aes.hydro 293 0 0 32 8 2
+// @hydro-local decrypt_block w u32 aes.hydro 296 1 1 0 4 6
+// @hydro-local decrypt_block i usize aes.hydro 309 1 0 0 8 6
+// @loc aes.hydro:274
 align 4
 decrypt_block:
 	do
@@ -3999,15 +3115,15 @@ decrypt_block:
 			r_s3 := a0
 			r_s0 := a1
 			r_s2 := a2
-			// @loc aes.hydro:374
+			// @loc aes.hydro:275
 			t0 := r_s0
 			r_s1 := t0
-			// @loc aes.hydro:375
+			// @loc aes.hydro:276
 			t0 := r_s2
 			mem64[stack + frame.l4] = t0
-			// @loc aes.hydro:376
-			// @loc aes.hydro:377
-			// @loc aes.hydro:378
+			// @loc aes.hydro:277
+			// @loc aes.hydro:278
+			// @loc aes.hydro:279
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4015,14 +3131,14 @@ decrypt_block:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s4 := t0
-			// @loc aes.hydro:379
+			// @loc aes.hydro:280
 			r_s0 = 0
-			// @loc aes.hydro:380
-			.L57:
+			// @loc aes.hydro:281
+			.L42:
 			if r_s0 >=u 4 then
-				goto .L58
+				goto .L43
 			end
-			// @loc aes.hydro:381
+			// @loc aes.hydro:282
 			t0 = mem32[r_s1 + r_s0 * 4]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -4039,29 +3155,30 @@ decrypt_block:
 			t0:32 ~= t1:32
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes.hydro:382
+			// @loc aes.hydro:283
 			r_s0 += 1
-			goto .L57
-			.L58:
-			// @loc aes.hydro:384
+			goto .L42
+			.L43:
+			// @loc aes.hydro:285
 			r_s2 = 1
-			// @loc aes.hydro:385
-			.L59:
+			// @loc aes.hydro:286
+			.L44:
 			t0 = mem32[r_s3 + 480]
 			if r_s2 >u t0 then
-				goto .L60
+				goto .L45
 			end
-			// @loc aes.hydro:386
+			// @loc aes.hydro:287
 			a0 := r_s4
-			invoke _aes_inv_sub_bytes
-			// @loc aes.hydro:387
+			a1 = 1
+			invoke _aes_sub_bytes
+			// @loc aes.hydro:288
 			r_s1 = 0
-			// @loc aes.hydro:388
-			.L61:
+			// @loc aes.hydro:289
+			.L46:
 			if r_s1 >=u 16 then
-				goto .L62
+				goto .L47
 			end
-			// @loc aes.hydro:389
+			// @loc aes.hydro:290
 			t0 := r_s1
 			t1 = 13
 			t0 *= t1
@@ -4069,30 +3186,30 @@ decrypt_block:
 			t0 = mem8[r_s4 + t0]
 			addr_stack @t1, frame.l6
 			mem8[t1 + r_s1] = t0
-			// @loc aes.hydro:390
+			// @loc aes.hydro:291
 			r_s1 += 1
-			goto .L61
-			.L62:
-			// @loc aes.hydro:392
+			goto .L46
+			.L47:
+			// @loc aes.hydro:293
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l11] = t0
-			// @loc aes.hydro:393
+			// @loc aes.hydro:294
 			r_s0 = 0
-			// @loc aes.hydro:394
-			.L63:
+			// @loc aes.hydro:295
+			.L48:
 			if r_s0 >=u 4 then
-				goto .L64
+				goto .L49
 			end
-			// @loc aes.hydro:395
+			// @loc aes.hydro:296
 			t1 = mem64[stack + frame.l11]
 			t0 = mem32[t1 + r_s0 * 4]
 			t0 = bswap32(t0)
 			r_s1 := t0
-			// @loc aes.hydro:396
+			// @loc aes.hydro:297
 			t0 = mem32[r_s3 + 480]
 			if r_s2 <u t0 then
 				t0 := r_s1
@@ -4140,10 +3257,10 @@ decrypt_block:
 				a0 := t0
 				invoke _mix
 				t0:32 := r0:32
-				.L65:
+				.L50:
 				r_s1 := t0
 			end
-			// @loc aes.hydro:397
+			// @loc aes.hydro:298
 			t0 := r_s3
 			t0 += 240
 			mem64[stack + frame.e0] = t0
@@ -4160,56 +3277,56 @@ decrypt_block:
 			t0 = bswap32(t0)
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes.hydro:398
+			// @loc aes.hydro:299
 			r_s0 += 1
-			goto .L63
-			.L64:
-			// @loc aes.hydro:400
+			goto .L48
+			.L49:
+			// @loc aes.hydro:301
 			r_s2 += 1
-			goto .L59
-			.L60:
-			// @loc aes.hydro:402
+			goto .L44
+			.L45:
+			// @loc aes.hydro:303
 			r_s0 = 0
-			// @loc aes.hydro:403
-			.L66:
+			// @loc aes.hydro:304
+			.L51:
 			if r_s0 >=u 4 then
-				goto .L67
+				goto .L52
 			end
-			// @loc aes.hydro:404
+			// @loc aes.hydro:305
 			addr_stack @t1, frame.l5
 			t0 = mem32[t1 + r_s0 * 4]
 			t1 = mem64[stack + frame.l4]
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes.hydro:405
+			// @loc aes.hydro:306
 			t0 = 0
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes.hydro:406
+			// @loc aes.hydro:307
 			r_s0 += 1
-			goto .L66
-			.L67:
-			// @loc aes.hydro:408
+			goto .L51
+			.L52:
+			// @loc aes.hydro:309
 			r_s0 = 0
-			// @loc aes.hydro:409
-			.L68:
+			// @loc aes.hydro:310
+			.L53:
 			if r_s0 >=u 16 then
-				goto .L69
+				goto .L54
 			end
-			// @loc aes.hydro:410
+			// @loc aes.hydro:311
 			t0 = 0
 			addr_stack @t1, frame.l6
 			mem8[t1 + r_s0] = t0
-			// @loc aes.hydro:411
+			// @loc aes.hydro:312
 			r_s0 += 1
-			goto .L68
-			.L69:
-			.L56:
+			goto .L53
+			.L54:
+			.L41:
 		end
 		ret
 	end
 
-// @hydro-local _aes_valid_key k const*AesKey aes.hydro 415 2 0 0 8 7
-// @loc aes.hydro:415
+// @hydro-local _aes_valid_key k const*AesKey aes.hydro 316 2 0 0 8 7
+// @loc aes.hydro:316
 align 4
 _aes_valid_key:
 	do
@@ -4217,13 +3334,13 @@ _aes_valid_key:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc aes.hydro:416
+		// @loc aes.hydro:317
 		t0 = 0
 		if r_s5 == t0 then
 			r0 = 0
-			goto .L70
+			goto .L55
 		end
-		// @loc aes.hydro:417
+		// @loc aes.hydro:318
 		t0 = mem32[r_s5 + 480]
 		t1 = 10
 		if_arch aarch64
@@ -4235,7 +3352,7 @@ _aes_valid_key:
 			movzx @t0:32, r10b
 		end
 		if t0 ~= 0 then
-			goto .L72
+			goto .L57
 		end
 		t0 = mem32[r_s5 + 480]
 		t1 = 12
@@ -4247,9 +3364,9 @@ _aes_valid_key:
 			sete r10b
 			movzx @t0:32, r10b
 		end
-		.L72:
+		.L57:
 		if t0 ~= 0 then
-			goto .L71
+			goto .L56
 		end
 		t0 = mem32[r_s5 + 480]
 		t1 = 14
@@ -4261,17 +3378,17 @@ _aes_valid_key:
 			sete r10b
 			movzx @t0:32, r10b
 		end
-		.L71:
+		.L56:
 		r0 := t0
-		.L70:
+		.L55:
 		ret
 	end
 
-// @hydro-local _aes_copy dst *u8 aes.hydro 420 2 0 0 8 7
-// @hydro-local _aes_copy src const*u8 aes.hydro 420 2 1 0 8 7
-// @hydro-local _aes_copy len usize aes.hydro 420 2 2 0 8 7
-// @hydro-local _aes_copy i usize aes.hydro 421 2 3 0 8 6
-// @loc aes.hydro:420
+// @hydro-local _aes_copy dst *u8 aes.hydro 321 2 0 0 8 7
+// @hydro-local _aes_copy src const*u8 aes.hydro 321 2 1 0 8 7
+// @hydro-local _aes_copy len usize aes.hydro 321 2 2 0 8 7
+// @hydro-local _aes_copy i usize aes.hydro 325 2 3 0 8 6
+// @loc aes.hydro:321
 align 4
 _aes_copy:
 	do
@@ -4279,29 +3396,33 @@ _aes_copy:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc aes.hydro:421
+		// @loc aes.hydro:322
+
+		// prove: secret_mem abi.arg0, abi.arg1
+
+		// @loc aes.hydro:325
 		r_s8 = 0
-		// @loc aes.hydro:422
-		.L74:
+		// @loc aes.hydro:326
+		.L59:
 		if r_s8 >=u r_s7 then
-			goto .L75
+			goto .L60
 		end
-		// @loc aes.hydro:423
+		// @loc aes.hydro:327
 		t0 = mem8[r_s6 + r_s8]
 		mem8[r_s5 + r_s8] = t0
-		// @loc aes.hydro:424
+		// @loc aes.hydro:328
 		r_s8 += 1
-		goto .L74
-		.L75:
-		.L73:
+		goto .L59
+		.L60:
+		.L58:
 		ret
 	end
 
-// @hydro-local _aes_xor16 dst *u8 aes.hydro 428 2 0 0 8 7
-// @hydro-local _aes_xor16 a const*u8 aes.hydro 428 2 1 0 8 7
-// @hydro-local _aes_xor16 b const*u8 aes.hydro 428 2 2 0 8 7
-// @hydro-local _aes_xor16 i usize aes.hydro 429 2 3 0 8 6
-// @loc aes.hydro:428
+// @hydro-local _aes_xor16 dst *u8 aes.hydro 332 2 0 0 8 7
+// @hydro-local _aes_xor16 a const*u8 aes.hydro 332 2 1 0 8 7
+// @hydro-local _aes_xor16 b const*u8 aes.hydro 332 2 2 0 8 7
+// @hydro-local _aes_xor16 i usize aes.hydro 336 2 3 0 8 6
+// @loc aes.hydro:332
 align 4
 _aes_xor16:
 	do
@@ -4310,14 +3431,18 @@ _aes_xor16:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			// @loc aes.hydro:429
+			// @loc aes.hydro:333
+
+			// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+
+			// @loc aes.hydro:336
 			r_s8 = 0
-			// @loc aes.hydro:430
-			.L77:
+			// @loc aes.hydro:337
+			.L62:
 			if r_s8 >=u 16 then
-				goto .L78
+				goto .L63
 			end
-			// @loc aes.hydro:431
+			// @loc aes.hydro:338
 			t0 = mem8[r_s6 + r_s8]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s7 + r_s8]
@@ -4325,33 +3450,33 @@ _aes_xor16:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s5 + r_s8] = t0
-			// @loc aes.hydro:432
+			// @loc aes.hydro:339
 			r_s8 += 1
-			goto .L77
-			.L78:
-			.L76:
+			goto .L62
+			.L63:
+			.L61:
 		end
 		ret
 	end
 
-// @hydro-local _mode p const*AesModeParams aes.hydro 442 0 0 8 8 3
-// @hydro-local _mode mode u32 aes.hydro 442 0 0 16 4 3
-// @hydro-local _mode decrypt bool aes.hydro 442 0 0 24 1 3
-// @hydro-local _mode k const*AesKey aes.hydro 444 0 0 32 8 2
-// @hydro-local _mode src const*u8 aes.hydro 450 0 0 40 8 2
-// @hydro-local _mode dst *u8 aes.hydro 451 1 4 0 8 6
-// @hydro-local _mode chain [16]u8 aes.hydro 452 0 0 72 16 2
-// @hydro-local _mode block [16]u8 aes.hydro 453 0 0 88 16 2
-// @hydro-local _mode iv *u8 aes.hydro 454 1 2 0 8 6
-// @hydro-local _mode tmp *u8 aes.hydro 455 0 0 48 8 2
-// @hydro-local _mode pos usize aes.hydro 457 1 1 0 8 6
-// @hydro-local _mode len usize aes.hydro 458 0 0 56 8 2
-// @hydro-local _mode n usize aes.hydro 460 0 0 64 8 2
-// @hydro-local _mode carry u16 aes.hydro 478 1 0 0 2 6
-// @hydro-local _mode j usize aes.hydro 479 1 3 0 8 6
-// @hydro-local _mode i usize aes.hydro 489 1 0 0 8 6
-// @hydro-local _mode value u8 aes.hydro 491 1 3 0 1 6
-// @loc aes.hydro:442
+// @hydro-local _mode p const*AesModeParams aes.hydro 349 0 0 8 8 3
+// @hydro-local _mode mode u32 aes.hydro 349 0 0 16 4 3
+// @hydro-local _mode decrypt bool aes.hydro 349 0 0 24 1 3
+// @hydro-local _mode k const*AesKey aes.hydro 351 0 0 32 8 2
+// @hydro-local _mode src const*u8 aes.hydro 357 0 0 40 8 2
+// @hydro-local _mode dst *u8 aes.hydro 358 1 4 0 8 6
+// @hydro-local _mode chain [16]u8 aes.hydro 359 0 0 72 16 2
+// @hydro-local _mode block [16]u8 aes.hydro 360 0 0 88 16 2
+// @hydro-local _mode iv *u8 aes.hydro 361 1 2 0 8 6
+// @hydro-local _mode tmp *u8 aes.hydro 362 0 0 48 8 2
+// @hydro-local _mode pos usize aes.hydro 364 1 1 0 8 6
+// @hydro-local _mode len usize aes.hydro 365 0 0 56 8 2
+// @hydro-local _mode n usize aes.hydro 367 0 0 64 8 2
+// @hydro-local _mode carry u16 aes.hydro 385 1 0 0 2 6
+// @hydro-local _mode j usize aes.hydro 386 1 3 0 8 6
+// @hydro-local _mode i usize aes.hydro 396 1 0 0 8 6
+// @hydro-local _mode value u8 aes.hydro 398 1 3 0 1 6
+// @loc aes.hydro:349
 align 4
 _mode:
 	do
@@ -4364,25 +3489,25 @@ _mode:
 			t0:32 := a1:32
 			mem64[stack + frame.l1] = t0
 			mem64[stack + frame.l2] = a2
-			// @loc aes.hydro:443
+			// @loc aes.hydro:350
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.l0]
 			if t0 == t1 then
 				r0 = 0
-				goto .L79
+				goto .L64
 			end
-			// @loc aes.hydro:444
+			// @loc aes.hydro:351
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			mem64[stack + frame.l3] = t0
-			// @loc aes.hydro:445
+			// @loc aes.hydro:352
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.l3]
 			if t0 == t1 then
 				t0 = 0
-				goto .L81
+				goto .L66
 			end
 			t0 = mem64[stack + frame.l3]
 			t0 = mem32[t0 + 480]
@@ -4396,7 +3521,7 @@ _mode:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L83
+				goto .L68
 			end
 			t0 = mem64[stack + frame.l3]
 			t0 = mem32[t0 + 480]
@@ -4409,9 +3534,9 @@ _mode:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L83:
+			.L68:
 			if t0 ~= 0 then
-				goto .L82
+				goto .L67
 			end
 			t0 = mem64[stack + frame.l3]
 			t0 = mem32[t0 + 480]
@@ -4424,88 +3549,88 @@ _mode:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L82:
-			.L81:
+			.L67:
+			.L66:
 			if t0 ~= 0 then
-				goto .L80
+				goto .L65
 			end
 			r0 = 0
-			goto .L79
-			.L80:
-			// @loc aes.hydro:446
+			goto .L64
+			.L65:
+			// @loc aes.hydro:353
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
-				goto .L84
+				goto .L69
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
-				goto .L84
+				goto .L69
 			end
 			r0 = 0
-			goto .L79
-			.L84:
-			// @loc aes.hydro:447
+			goto .L64
+			.L69:
+			// @loc aes.hydro:354
 			t0 = mem64[stack + frame.l1]
 			if t0 >u 1 then
-				goto .L85
+				goto .L70
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 32]
 			t0 &= 15
 			if t0 == 0 then
-				goto .L85
+				goto .L70
 			end
 			r0 = 0
-			goto .L79
-			.L85:
-			// @loc aes.hydro:448
+			goto .L64
+			.L70:
+			// @loc aes.hydro:355
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 32]
 			if t0 == 0 then
 				r0 = 1
-				goto .L79
+				goto .L64
 			end
-			// @loc aes.hydro:449
+			// @loc aes.hydro:356
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 16]
 			if t0 == 0 then
-				goto .L87
+				goto .L72
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 24]
 			if t0 ~= 0 then
-				goto .L86
+				goto .L71
 			end
-			.L87:
+			.L72:
 			r0 = 0
-			goto .L79
-			.L86:
-			// @loc aes.hydro:450
+			goto .L64
+			.L71:
+			// @loc aes.hydro:357
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 16]
 			mem64[stack + frame.l4] = t0
-			// @loc aes.hydro:451
+			// @loc aes.hydro:358
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 24]
 			r_s4 := t0
-			// @loc aes.hydro:452
-			// @loc aes.hydro:453
-			// @loc aes.hydro:454
+			// @loc aes.hydro:359
+			// @loc aes.hydro:360
+			// @loc aes.hydro:361
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc aes.hydro:455
+			// @loc aes.hydro:362
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l9] = t0
-			// @loc aes.hydro:456
+			// @loc aes.hydro:363
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
 				a0 := r_s2
@@ -4515,31 +3640,31 @@ _mode:
 				a2 = 16
 				invoke _aes_copy
 			end
-			// @loc aes.hydro:457
+			// @loc aes.hydro:364
 			r_s1 = 0
-			// @loc aes.hydro:458
+			// @loc aes.hydro:365
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 32]
 			mem64[stack + frame.l11] = t0
-			// @loc aes.hydro:459
-			.L88:
+			// @loc aes.hydro:366
+			.L73:
 			t0 = mem64[stack + frame.l11]
 			if r_s1 >=u t0 then
-				goto .L89
+				goto .L74
 			end
-			// @loc aes.hydro:460
+			// @loc aes.hydro:367
 			t0 = mem64[stack + frame.l11]
 			t0 -= r_s1
 			mem64[stack + frame.l12] = t0
-			// @loc aes.hydro:461
+			// @loc aes.hydro:368
 			if t0 >u 16 then
 				t0 = 16
 				mem64[stack + frame.l12] = t0
 			end
-			// @loc aes.hydro:462
+			// @loc aes.hydro:369
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
-				// @loc aes.hydro:463
+				// @loc aes.hydro:370
 				t0 = mem64[stack + frame.l2]
 				if t0 ~= 0 then
 					a0 = mem64[stack + frame.l3]
@@ -4565,13 +3690,13 @@ _mode:
 					invoke encrypt_block
 				end
 			else
-				// @loc aes.hydro:464
+				// @loc aes.hydro:371
 				t0 = mem64[stack + frame.l1]
 				if t0 == 1 then
-					// @loc aes.hydro:465
+					// @loc aes.hydro:372
 					t0 = mem64[stack + frame.l2]
 					if t0 ~= 0 then
-						// @loc aes.hydro:466
+						// @loc aes.hydro:373
 						a0 = mem64[stack + frame.l9]
 						t0 := r_s1
 						t1 = mem64[stack + frame.l4]
@@ -4579,7 +3704,7 @@ _mode:
 						a1 := t0
 						a2 = 16
 						invoke _aes_copy
-						// @loc aes.hydro:467
+						// @loc aes.hydro:374
 						a0 = mem64[stack + frame.l3]
 						a1 = mem64[stack + frame.l9]
 						t0 := r_s1
@@ -4587,7 +3712,7 @@ _mode:
 						t0 += t1
 						a2 := t0
 						invoke decrypt_block
-						// @loc aes.hydro:468
+						// @loc aes.hydro:375
 						t0 := r_s1
 						t1 := r_s4
 						t0 += t1
@@ -4598,13 +3723,13 @@ _mode:
 						a1 := t0
 						a2 := r_s2
 						invoke _aes_xor16
-						// @loc aes.hydro:469
+						// @loc aes.hydro:376
 						a0 := r_s2
 						a1 = mem64[stack + frame.l9]
 						a2 = 16
 						invoke _aes_copy
 					else
-						// @loc aes.hydro:471
+						// @loc aes.hydro:378
 						a0 = mem64[stack + frame.l9]
 						t0 := r_s1
 						t1 = mem64[stack + frame.l4]
@@ -4612,12 +3737,12 @@ _mode:
 						a1 := t0
 						a2 := r_s2
 						invoke _aes_xor16
-						// @loc aes.hydro:472
+						// @loc aes.hydro:379
 						a0 = mem64[stack + frame.l3]
 						a1 = mem64[stack + frame.l9]
 						a2 := r_s2
 						invoke encrypt_block
-						// @loc aes.hydro:473
+						// @loc aes.hydro:380
 						t0 := r_s1
 						t1 := r_s4
 						t0 += t1
@@ -4627,62 +3752,62 @@ _mode:
 						invoke _aes_copy
 					end
 				else
-					// @loc aes.hydro:476
+					// @loc aes.hydro:383
 					a0 = mem64[stack + frame.l3]
 					a1 := r_s2
 					a2 = mem64[stack + frame.l9]
 					invoke encrypt_block
-					// @loc aes.hydro:477
+					// @loc aes.hydro:384
 					t0 = mem64[stack + frame.l1]
 					if t0 == 2 then
-						// @loc aes.hydro:478
+						// @loc aes.hydro:385
 						r_s0 = 1
-						// @loc aes.hydro:479
+						// @loc aes.hydro:386
 						r_s3 = 16
-						// @loc aes.hydro:480
-						.L90:
+						// @loc aes.hydro:387
+						.L75:
 						if r_s3 <=u 0 then
-							goto .L91
+							goto .L76
 						end
-						// @loc aes.hydro:481
+						// @loc aes.hydro:388
 						r_s3 -= 1
-						// @loc aes.hydro:482
+						// @loc aes.hydro:389
 						t0 = mem8[r_s2 + r_s3]
 						r_s0 += t0
 						r_s0 = zext16(r_s0)
-						// @loc aes.hydro:483
+						// @loc aes.hydro:390
 						t0 := r_s0
 						mem8[r_s2 + r_s3] = t0
-						// @loc aes.hydro:484
+						// @loc aes.hydro:391
 						r_s0 >>= 8
-						goto .L90
-						.L91:
+						goto .L75
+						.L76:
 					else
-						// @loc aes.hydro:486
+						// @loc aes.hydro:393
 						t0 = mem64[stack + frame.l1]
 						if t0 == 4 then
-							// @loc aes.hydro:487
+							// @loc aes.hydro:394
 							a0 := r_s2
 							a1 = mem64[stack + frame.l9]
 							a2 = 16
 							invoke _aes_copy
 						end
 					end
-					// @loc aes.hydro:489
+					// @loc aes.hydro:396
 					r_s0 = 0
-					// @loc aes.hydro:490
-					.L92:
+					// @loc aes.hydro:397
+					.L77:
 					t0 = mem64[stack + frame.l12]
 					if r_s0 >=u t0 then
-						goto .L93
+						goto .L78
 					end
-					// @loc aes.hydro:491
+					// @loc aes.hydro:398
 					t0 := r_s1
 					t0 += r_s0
 					t1 = mem64[stack + frame.l4]
 					t0 = mem8[t1 + t0]
 					r_s3 := t0
-					// @loc aes.hydro:492
+					// @loc aes.hydro:399
 					t0 := r_s1
 					t0 += r_s0
 					t1 := r_s4
@@ -4695,10 +3820,10 @@ _mode:
 					t0 ~= t1
 					t1 = mem64[stack + frame.e0]
 					mem8[t1] = t0
-					// @loc aes.hydro:493
+					// @loc aes.hydro:400
 					t0 = mem64[stack + frame.l1]
 					if t0 == 3 then
-						// @loc aes.hydro:494
+						// @loc aes.hydro:401
 						t0 = mem64[stack + frame.l2]
 						if t0 ~= 0 then
 							t0 := r_s3
@@ -4710,18 +3835,18 @@ _mode:
 							mem8[r_s2 + r_s0] = t0
 						end
 					end
-					// @loc aes.hydro:496
+					// @loc aes.hydro:403
 					r_s0 += 1
-					goto .L92
-					.L93:
+					goto .L77
+					.L78:
 				end
 			end
-			// @loc aes.hydro:499
+			// @loc aes.hydro:406
 			t0 = mem64[stack + frame.l12]
 			r_s1 += t0
-			goto .L88
-			.L89:
-			// @loc aes.hydro:501
+			goto .L73
+			.L74:
+			// @loc aes.hydro:408
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l0]
@@ -4731,23 +3856,23 @@ _mode:
 				a2 = 16
 				invoke _aes_copy
 			end
-			// @loc aes.hydro:502
+			// @loc aes.hydro:409
 			a0 := r_s2
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:503
+			// @loc aes.hydro:410
 			a0 = mem64[stack + frame.l9]
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:504
+			// @loc aes.hydro:411
 			r0 = 1
-			.L79:
+			.L64:
 		end
 		ret
 	end
 
-// @hydro-local ecb_encrypt p const*AesModeParams aes.hydro 507 1 0 0 8 7
-// @loc aes.hydro:507
+// @hydro-local ecb_encrypt p const*AesModeParams aes.hydro 414 1 0 0 8 7
+// @loc aes.hydro:414
 align 4
 ecb_encrypt:
 	do
@@ -4757,18 +3882,18 @@ ecb_encrypt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:508
+			// @loc aes.hydro:415
 			a0 := r_s0
 			a1 = 0
 			a2 = 0
 			invoke _mode
-			.L94:
+			.L79:
 		end
 		ret
 	end
 
-// @hydro-local ecb_decrypt p const*AesModeParams aes.hydro 511 1 0 0 8 7
-// @loc aes.hydro:511
+// @hydro-local ecb_decrypt p const*AesModeParams aes.hydro 418 1 0 0 8 7
+// @loc aes.hydro:418
 align 4
 ecb_decrypt:
 	do
@@ -4778,18 +3903,18 @@ ecb_decrypt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:512
+			// @loc aes.hydro:419
 			a0 := r_s0
 			a1 = 0
 			a2 = 1
 			invoke _mode
-			.L95:
+			.L80:
 		end
 		ret
 	end
 
-// @hydro-local cbc_encrypt p const*AesModeParams aes.hydro 515 1 0 0 8 7
-// @loc aes.hydro:515
+// @hydro-local cbc_encrypt p const*AesModeParams aes.hydro 422 1 0 0 8 7
+// @loc aes.hydro:422
 align 4
 cbc_encrypt:
 	do
@@ -4799,18 +3924,18 @@ cbc_encrypt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:516
+			// @loc aes.hydro:423
 			a0 := r_s0
 			a1 = 1
 			a2 = 0
 			invoke _mode
-			.L96:
+			.L81:
 		end
 		ret
 	end
 
-// @hydro-local cbc_decrypt p const*AesModeParams aes.hydro 519 1 0 0 8 7
-// @loc aes.hydro:519
+// @hydro-local cbc_decrypt p const*AesModeParams aes.hydro 426 1 0 0 8 7
+// @loc aes.hydro:426
 align 4
 cbc_decrypt:
 	do
@@ -4820,18 +3945,18 @@ cbc_decrypt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:520
+			// @loc aes.hydro:427
 			a0 := r_s0
 			a1 = 1
 			a2 = 1
 			invoke _mode
-			.L97:
+			.L82:
 		end
 		ret
 	end
 
-// @hydro-local ctr_xor p const*AesModeParams aes.hydro 523 1 0 0 8 7
-// @loc aes.hydro:523
+// @hydro-local ctr_xor p const*AesModeParams aes.hydro 430 1 0 0 8 7
+// @loc aes.hydro:430
 align 4
 ctr_xor:
 	do
@@ -4841,18 +3966,18 @@ ctr_xor:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:524
+			// @loc aes.hydro:431
 			a0 := r_s0
 			a1 = 2
 			a2 = 0
 			invoke _mode
-			.L98:
+			.L83:
 		end
 		ret
 	end
 
-// @hydro-local cfb128_encrypt p const*AesModeParams aes.hydro 527 1 0 0 8 7
-// @loc aes.hydro:527
+// @hydro-local cfb128_encrypt p const*AesModeParams aes.hydro 434 1 0 0 8 7
+// @loc aes.hydro:434
 align 4
 cfb128_encrypt:
 	do
@@ -4862,18 +3987,18 @@ cfb128_encrypt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:528
+			// @loc aes.hydro:435
 			a0 := r_s0
 			a1 = 3
 			a2 = 0
 			invoke _mode
-			.L99:
+			.L84:
 		end
 		ret
 	end
 
-// @hydro-local cfb128_decrypt p const*AesModeParams aes.hydro 531 1 0 0 8 7
-// @loc aes.hydro:531
+// @hydro-local cfb128_decrypt p const*AesModeParams aes.hydro 438 1 0 0 8 7
+// @loc aes.hydro:438
 align 4
 cfb128_decrypt:
 	do
@@ -4883,18 +4008,18 @@ cfb128_decrypt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:532
+			// @loc aes.hydro:439
 			a0 := r_s0
 			a1 = 3
 			a2 = 1
 			invoke _mode
-			.L100:
+			.L85:
 		end
 		ret
 	end
 
-// @hydro-local ofb_xor p const*AesModeParams aes.hydro 535 1 0 0 8 7
-// @loc aes.hydro:535
+// @hydro-local ofb_xor p const*AesModeParams aes.hydro 442 1 0 0 8 7
+// @loc aes.hydro:442
 align 4
 ofb_xor:
 	do
@@ -4904,97 +4029,137 @@ ofb_xor:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:536
+			// @loc aes.hydro:443
 			a0 := r_s0
 			a1 = 4
 			a2 = 0
 			invoke _mode
-			.L101:
+			.L86:
 		end
 		ret
 	end
 
-// @hydro-local _double block *u8 aes.hydro 540 2 0 0 8 7
-// @hydro-local _double little bool aes.hydro 540 1 1 0 1 7
-// @hydro-local _double carry u8 aes.hydro 541 1 0 0 1 6
-// @hydro-local _double i usize aes.hydro 542 2 3 0 8 6
-// @hydro-local _double j usize aes.hydro 544 2 2 0 8 6
-// @hydro-local _double value u8 aes.hydro 546 2 1 0 1 6
-// @hydro-local _double reduction u8 aes.hydro 551 2 3 0 1 6
-// @loc aes.hydro:540
+// @hydro-local _aes_xts_mul_alpha block *u8 aes.hydro 447 2 0 0 8 7
+// @hydro-local _aes_xts_mul_alpha words *u64 aes.hydro 451 2 3 0 8 6
+// @hydro-local _aes_xts_mul_alpha lo u64 aes.hydro 452 2 2 0 8 6
+// @hydro-local _aes_xts_mul_alpha hi u64 aes.hydro 453 2 1 0 8 6
+// @loc aes.hydro:447
 align 4
-_double:
+_aes_xts_mul_alpha:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, align 16
-			r_s1 := a1
-			// @loc aes.hydro:541
-			r_s0 = 0
-			// @loc aes.hydro:542
-			r_s8 = 0
-			// @loc aes.hydro:543
-			.L103:
-			if r_s8 >=u 16 then
-				goto .L104
-			end
-			// @loc aes.hydro:544
-			t0 = 15
-			t0 -= r_s8
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e0: u64), align 16
+			// @loc aes.hydro:448
+
+			// prove: secret_mem abi.arg0
+
+			// @loc aes.hydro:451
+			t0 := r_s5
+			r_s8 := t0
+			// @loc aes.hydro:452
+			t0 = mem64[r_s8]
 			r_s7 := t0
-			// @loc aes.hydro:545
-			if r_s1 ~= 0 then
-				r_s7 := r_s8
-			end
-			// @loc aes.hydro:546
-			t0 = mem8[r_s5 + r_s7]
+			// @loc aes.hydro:453
+			t0 = mem64[r_s8 + 8]
 			r_s6 := t0
-			// @loc aes.hydro:547
-			t0 := r_s6
+			// @loc aes.hydro:454
+			t0 := r_s7
 			t0 <<= 1
-			t0 = zext8(t0)
-			t0 |= r_s0
-			mem8[r_s5 + r_s7] = t0
-			// @loc aes.hydro:548
+			mem64[stack + frame.e0] = t0
 			t0 := r_s6
-			t0 >>= 7
-			r_s0 := t0
-			// @loc aes.hydro:549
-			r_s8 += 1
-			goto .L103
-			.L104:
-			// @loc aes.hydro:551
+			t0 >>= 63
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t0 -= r_s0
-			t0 = zext8(t0)
+			t0 -= t1
 			t1 = 135
 			t0 &= t1
-			r_s8 := t0
-			// @loc aes.hydro:552
-			if r_s1 ~= 0 then
-				t0 = mem8[r_s5]
-				t1 := r_s8
-				t0 ~= t1
-				mem8[r_s5] = t0
-			else
-				t0 = mem8[r_s5 + 15]
-				t1 := r_s8
-				t0 ~= t1
-				mem8[r_s5 + 15] = t0
-			end
-			.L102:
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			mem64[r_s8] = t0
+			// @loc aes.hydro:455
+			t0 := r_s6
+			t0 <<= 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s7
+			t0 >>= 63
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[r_s8 + 8] = t0
+			.L87:
 		end
 		ret
 	end
 
-// @hydro-local _xts_block k const*AesKey aes.hydro 555 1 1 0 8 7
-// @hydro-local _xts_block block *u8 aes.hydro 555 1 0 0 8 7
-// @hydro-local _xts_block tweak const*u8 aes.hydro 555 1 2 0 8 7
-// @hydro-local _xts_block decrypt bool aes.hydro 555 1 3 0 1 7
-// @loc aes.hydro:555
+// @hydro-local _aes_dbl_be128 block *u8 aes.hydro 458 2 0 0 8 7
+// @hydro-local _aes_dbl_be128 words *u64 aes.hydro 462 2 3 0 8 6
+// @hydro-local _aes_dbl_be128 hi u64 aes.hydro 463 2 2 0 8 6
+// @hydro-local _aes_dbl_be128 lo u64 aes.hydro 464 2 1 0 8 6
+// @loc aes.hydro:458
+align 4
+_aes_dbl_be128:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e0: u64), align 16
+			// @loc aes.hydro:459
+
+			// prove: secret_mem abi.arg0
+
+			// @loc aes.hydro:462
+			t0 := r_s5
+			r_s8 := t0
+			// @loc aes.hydro:463
+			t0 = mem64[r_s8]
+			t0 = bswap64(t0)
+			r_s7 := t0
+			// @loc aes.hydro:464
+			t0 = mem64[r_s8 + 8]
+			t0 = bswap64(t0)
+			r_s6 := t0
+			// @loc aes.hydro:465
+			t0 := r_s7
+			t0 <<= 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s6
+			t0 >>= 63
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			t0 = bswap64(t0)
+			mem64[r_s8] = t0
+			// @loc aes.hydro:466
+			t0 := r_s6
+			t0 <<= 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s7
+			t0 >>= 63
+			t1 := t0
+			t0 = 0
+			t0 -= t1
+			t1 = 135
+			t0 &= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			t0 = bswap64(t0)
+			mem64[r_s8 + 8] = t0
+			.L88:
+		end
+		ret
+	end
+
+// @hydro-local _xts_block k const*AesKey aes.hydro 469 1 1 0 8 7
+// @hydro-local _xts_block block *u8 aes.hydro 469 1 0 0 8 7
+// @hydro-local _xts_block tweak const*u8 aes.hydro 469 1 2 0 8 7
+// @hydro-local _xts_block decrypt bool aes.hydro 469 1 3 0 1 7
+// @loc aes.hydro:469
 align 4
 _xts_block:
 	do
@@ -5007,12 +4172,12 @@ _xts_block:
 			r_s0 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc aes.hydro:556
+			// @loc aes.hydro:470
 			a0 := r_s0
 			a1 := r_s0
 			a2 := r_s2
 			invoke _aes_xor16
-			// @loc aes.hydro:557
+			// @loc aes.hydro:471
 			if r_s3 ~= 0 then
 				a0 := r_s1
 				a1 := r_s0
@@ -5024,31 +4189,31 @@ _xts_block:
 				a2 := r_s0
 				invoke encrypt_block
 			end
-			// @loc aes.hydro:558
+			// @loc aes.hydro:472
 			a0 := r_s0
 			a1 := r_s0
 			a2 := r_s2
 			invoke _aes_xor16
-			.L105:
+			.L89:
 		end
 		ret
 	end
 
-// @hydro-local _xts p const*AesXtsParams aes.hydro 561 1 1 0 8 7
-// @hydro-local _xts decrypt bool aes.hydro 561 0 0 8 1 3
-// @hydro-local _xts k const*AesKey aes.hydro 563 1 3 0 8 6
-// @hydro-local _xts second const*AesKey aes.hydro 564 1 0 0 8 6
-// @hydro-local _xts src const*u8 aes.hydro 567 1 4 0 8 6
-// @hydro-local _xts dst *u8 aes.hydro 568 1 2 0 8 6
-// @hydro-local _xts tweak [16]u8 aes.hydro 569 0 0 32 16 2
-// @hydro-local _xts next [16]u8 aes.hydro 570 0 0 48 16 2
-// @hydro-local _xts block [16]u8 aes.hydro 571 0 0 64 16 2
-// @hydro-local _xts pos usize aes.hydro 573 1 0 0 8 6
-// @hydro-local _xts len usize aes.hydro 574 1 1 0 8 6
-// @hydro-local _xts tail usize aes.hydro 581 0 0 16 8 2
-// @hydro-local _xts i usize aes.hydro 588 1 1 0 8 6
-// @hydro-local _xts value u8 aes.hydro 590 0 0 24 1 2
-// @loc aes.hydro:561
+// @hydro-local _xts p const*AesXtsParams aes.hydro 475 1 1 0 8 7
+// @hydro-local _xts decrypt bool aes.hydro 475 0 0 8 1 3
+// @hydro-local _xts k const*AesKey aes.hydro 477 1 3 0 8 6
+// @hydro-local _xts second const*AesKey aes.hydro 478 1 0 0 8 6
+// @hydro-local _xts src const*u8 aes.hydro 481 1 4 0 8 6
+// @hydro-local _xts dst *u8 aes.hydro 482 1 2 0 8 6
+// @hydro-local _xts tweak [16]u8 aes.hydro 483 0 0 32 16 2
+// @hydro-local _xts next [16]u8 aes.hydro 484 0 0 48 16 2
+// @hydro-local _xts block [16]u8 aes.hydro 485 0 0 64 16 2
+// @hydro-local _xts pos usize aes.hydro 487 1 0 0 8 6
+// @hydro-local _xts len usize aes.hydro 488 1 1 0 8 6
+// @hydro-local _xts tail usize aes.hydro 495 0 0 16 8 2
+// @hydro-local _xts i usize aes.hydro 502 1 1 0 8 6
+// @hydro-local _xts value u8 aes.hydro 504 0 0 24 1 2
+// @loc aes.hydro:475
 align 4
 _xts:
 	do
@@ -5059,23 +4224,23 @@ _xts:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l11: u64, l13: u64, l6: u8[16], l7: u8[16], l8: u8[16]), align 16
 			r_s1 := a0
 			mem64[stack + frame.l1] = a1
-			// @loc aes.hydro:562
+			// @loc aes.hydro:476
 			t0 = 0
 			if r_s1 == t0 then
 				r0 = 0
-				goto .L106
+				goto .L90
 			end
-			// @loc aes.hydro:563
+			// @loc aes.hydro:477
 			t0 = mem64[r_s1]
 			r_s3 := t0
-			// @loc aes.hydro:564
+			// @loc aes.hydro:478
 			t0 = mem64[r_s1 + 8]
 			r_s0 := t0
-			// @loc aes.hydro:565
+			// @loc aes.hydro:479
 			t0 = 0
 			if r_s3 == t0 then
 				t0 = 0
-				goto .L109
+				goto .L93
 			end
 			t0 = mem32[r_s3 + 480]
 			t1 = 10
@@ -5088,7 +4253,7 @@ _xts:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L111
+				goto .L95
 			end
 			t0 = mem32[r_s3 + 480]
 			t1 = 12
@@ -5100,9 +4265,9 @@ _xts:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L111:
+			.L95:
 			if t0 ~= 0 then
-				goto .L110
+				goto .L94
 			end
 			t0 = mem32[r_s3 + 480]
 			t1 = 14
@@ -5114,15 +4279,15 @@ _xts:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L110:
-			.L109:
+			.L94:
+			.L93:
 			if t0 == 0 then
-				goto .L108
+				goto .L92
 			end
 			t0 = 0
 			if r_s0 == t0 then
 				t0 = 0
-				goto .L112
+				goto .L96
 			end
 			t0 = mem32[r_s0 + 480]
 			t1 = 10
@@ -5135,7 +4300,7 @@ _xts:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L114
+				goto .L98
 			end
 			t0 = mem32[r_s0 + 480]
 			t1 = 12
@@ -5147,9 +4312,9 @@ _xts:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L114:
+			.L98:
 			if t0 ~= 0 then
-				goto .L113
+				goto .L97
 			end
 			t0 = mem32[r_s0 + 480]
 			t1 = 14
@@ -5161,46 +4326,46 @@ _xts:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L113:
-			.L112:
+			.L97:
+			.L96:
 			if t0 ~= 0 then
-				goto .L107
+				goto .L91
 			end
-			.L108:
+			.L92:
 			r0 = 0
-			goto .L106
-			.L107:
-			// @loc aes.hydro:566
+			goto .L90
+			.L91:
+			// @loc aes.hydro:480
 			t0 = mem64[r_s1 + 16]
 			if t0 == 0 then
-				goto .L116
+				goto .L100
 			end
 			t0 = mem64[r_s1 + 24]
 			if t0 == 0 then
-				goto .L116
+				goto .L100
 			end
 			t0 = mem64[r_s1 + 32]
 			if t0 == 0 then
-				goto .L116
+				goto .L100
 			end
 			t0 = mem64[r_s1 + 40]
 			if t0 >=u 16 then
-				goto .L115
+				goto .L99
 			end
-			.L116:
+			.L100:
 			r0 = 0
-			goto .L106
-			.L115:
-			// @loc aes.hydro:567
+			goto .L90
+			.L99:
+			// @loc aes.hydro:481
 			t0 = mem64[r_s1 + 24]
 			r_s4 := t0
-			// @loc aes.hydro:568
+			// @loc aes.hydro:482
 			t0 = mem64[r_s1 + 32]
 			r_s2 := t0
-			// @loc aes.hydro:569
-			// @loc aes.hydro:570
-			// @loc aes.hydro:571
-			// @loc aes.hydro:572
+			// @loc aes.hydro:483
+			// @loc aes.hydro:484
+			// @loc aes.hydro:485
+			// @loc aes.hydro:486
 			a0 := r_s0
 			t0 = mem64[r_s1 + 16]
 			a1 := t0
@@ -5211,19 +4376,19 @@ _xts:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes.hydro:573
+			// @loc aes.hydro:487
 			r_s0 = 0
-			// @loc aes.hydro:574
+			// @loc aes.hydro:488
 			t0 = mem64[r_s1 + 40]
 			r_s1 := t0
-			// @loc aes.hydro:575
-			.L117:
+			// @loc aes.hydro:489
+			.L101:
 			t0 := r_s1
 			t0 -= r_s0
 			if t0 <u 32 then
-				goto .L118
+				goto .L102
 			end
-			// @loc aes.hydro:576
+			// @loc aes.hydro:490
 			t0 := r_s0
 			t1 := r_s2
 			t0 += t1
@@ -5234,7 +4399,7 @@ _xts:
 			a1 := t0
 			a2 = 16
 			invoke _aes_copy
-			// @loc aes.hydro:577
+			// @loc aes.hydro:491
 			a0 := r_s3
 			t0 := r_s0
 			t1 := r_s2
@@ -5248,25 +4413,24 @@ _xts:
 			a2 := t0
 			a3 = mem64[stack + frame.l1]
 			invoke _xts_block
-			// @loc aes.hydro:578
+			// @loc aes.hydro:492
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			a1 = 1
-			invoke _double
-			// @loc aes.hydro:579
+			invoke _aes_xts_mul_alpha
+			// @loc aes.hydro:493
 			r_s0 += 16
-			goto .L117
-			.L118:
-			// @loc aes.hydro:581
+			goto .L101
+			.L102:
+			// @loc aes.hydro:495
 			t0 := r_s1
 			t0 -= r_s0
 			t0 -= 16
 			mem64[stack + frame.l11] = t0
-			// @loc aes.hydro:582
+			// @loc aes.hydro:496
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5279,7 +4443,7 @@ _xts:
 			a1 := t0
 			a2 = 16
 			invoke _aes_copy
-			// @loc aes.hydro:583
+			// @loc aes.hydro:497
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5294,7 +4458,7 @@ _xts:
 			a1 := t0
 			a2 = 16
 			invoke _aes_copy
-			// @loc aes.hydro:584
+			// @loc aes.hydro:498
 			t0 = mem64[stack + frame.l11]
 			if t0 ~= 0 then
 				addr_stack @t0, frame.l7
@@ -5303,10 +4467,9 @@ _xts:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a0 := t0
-				a1 = 1
-				invoke _double
+				invoke _aes_xts_mul_alpha
 			end
-			// @loc aes.hydro:585
+			// @loc aes.hydro:499
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
 				a0 := r_s3
@@ -5341,24 +4504,24 @@ _xts:
 				a3 = 0
 				invoke _xts_block
 			end
-			// @loc aes.hydro:586
+			// @loc aes.hydro:500
 			t0 = mem64[stack + frame.l11]
 			if t0 ~= 0 then
-				// @loc aes.hydro:588
+				// @loc aes.hydro:502
 				r_s1 = 0
-				// @loc aes.hydro:589
-				.L119:
+				// @loc aes.hydro:503
+				.L103:
 				t0 = mem64[stack + frame.l11]
 				if r_s1 >=u t0 then
-					goto .L120
+					goto .L104
 				end
-				// @loc aes.hydro:590
+				// @loc aes.hydro:504
 				t0 := r_s0
 				t0 += 16
 				t0 += r_s1
 				t0 = mem8[r_s4 + t0]
 				mem64[stack + frame.l13] = t0
-				// @loc aes.hydro:591
+				// @loc aes.hydro:505
 				t0 := r_s0
 				t0 += 16
 				t0 += r_s1
@@ -5369,15 +4532,15 @@ _xts:
 				t0 = mem8[t1 + r_s1]
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc aes.hydro:592
+				// @loc aes.hydro:506
 				t0 = mem64[stack + frame.l13]
 				addr_stack @t1, frame.l8
 				mem8[t1 + r_s1] = t0
-				// @loc aes.hydro:593
+				// @loc aes.hydro:507
 				r_s1 += 1
-				goto .L119
-				.L120:
-				// @loc aes.hydro:595
+				goto .L103
+				.L104:
+				// @loc aes.hydro:509
 				t0 = mem64[stack + frame.l1]
 				if t0 ~= 0 then
 					a0 := r_s3
@@ -5413,7 +4576,7 @@ _xts:
 					invoke _xts_block
 				end
 			end
-			// @loc aes.hydro:597
+			// @loc aes.hydro:511
 			t0 := r_s0
 			t1 := r_s2
 			t0 += t1
@@ -5426,7 +4589,7 @@ _xts:
 			a1 := t0
 			a2 = 16
 			invoke _aes_copy
-			// @loc aes.hydro:598
+			// @loc aes.hydro:512
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5435,7 +4598,7 @@ _xts:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:599
+			// @loc aes.hydro:513
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5444,7 +4607,7 @@ _xts:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:600
+			// @loc aes.hydro:514
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5453,15 +4616,15 @@ _xts:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:601
+			// @loc aes.hydro:515
 			r0 = 1
-			.L106:
+			.L90:
 		end
 		ret
 	end
 
-// @hydro-local xts_encrypt p const*AesXtsParams aes.hydro 604 1 0 0 8 7
-// @loc aes.hydro:604
+// @hydro-local xts_encrypt p const*AesXtsParams aes.hydro 518 1 0 0 8 7
+// @loc aes.hydro:518
 align 4
 xts_encrypt:
 	do
@@ -5471,17 +4634,17 @@ xts_encrypt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:605
+			// @loc aes.hydro:519
 			a0 := r_s0
 			a1 = 0
 			invoke _xts
-			.L121:
+			.L105:
 		end
 		ret
 	end
 
-// @hydro-local xts_decrypt p const*AesXtsParams aes.hydro 608 1 0 0 8 7
-// @loc aes.hydro:608
+// @hydro-local xts_decrypt p const*AesXtsParams aes.hydro 522 1 0 0 8 7
+// @loc aes.hydro:522
 align 4
 xts_decrypt:
 	do
@@ -5491,24 +4654,24 @@ xts_decrypt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:609
+			// @loc aes.hydro:523
 			a0 := r_s0
 			a1 = 1
 			invoke _xts
-			.L122:
+			.L106:
 		end
 		ret
 	end
 
-// @hydro-local cmac k const*AesKey aes.hydro 612 1 4 0 8 7
-// @hydro-local cmac msg const*u8 aes.hydro 612 1 3 0 8 7
-// @hydro-local cmac len usize aes.hydro 612 1 2 0 8 7
-// @hydro-local cmac tag16 *u8 aes.hydro 612 0 0 16 8 3
-// @hydro-local cmac subkey [16]u8 aes.hydro 613 0 0 24 16 2
-// @hydro-local cmac acc [16]u8 aes.hydro 614 0 0 40 16 2
-// @hydro-local cmac pos usize aes.hydro 618 1 0 0 8 6
-// @hydro-local cmac i usize aes.hydro 628 1 1 0 8 6
-// @loc aes.hydro:612
+// @hydro-local cmac k const*AesKey aes.hydro 526 1 4 0 8 7
+// @hydro-local cmac msg const*u8 aes.hydro 526 1 3 0 8 7
+// @hydro-local cmac len usize aes.hydro 526 1 2 0 8 7
+// @hydro-local cmac tag16 *u8 aes.hydro 526 0 0 16 8 3
+// @hydro-local cmac subkey [16]u8 aes.hydro 527 0 0 24 16 2
+// @hydro-local cmac acc [16]u8 aes.hydro 528 0 0 40 16 2
+// @hydro-local cmac pos usize aes.hydro 532 1 0 0 8 6
+// @hydro-local cmac i usize aes.hydro 542 1 1 0 8 6
+// @loc aes.hydro:526
 align 4
 cmac:
 	do
@@ -5521,9 +4684,9 @@ cmac:
 			r_s3 := a1
 			r_s2 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc aes.hydro:613
-			// @loc aes.hydro:614
-			// @loc aes.hydro:615
+			// @loc aes.hydro:527
+			// @loc aes.hydro:528
+			// @loc aes.hydro:529
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5532,7 +4695,7 @@ cmac:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:616
+			// @loc aes.hydro:530
 			a0 := r_s4
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -5547,25 +4710,24 @@ cmac:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes.hydro:617
+			// @loc aes.hydro:531
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			a1 = 0
-			invoke _double
-			// @loc aes.hydro:618
+			invoke _aes_dbl_be128
+			// @loc aes.hydro:532
 			r_s0 = 0
-			// @loc aes.hydro:619
-			.L124:
+			// @loc aes.hydro:533
+			.L108:
 			t0 := r_s2
 			t0 -= r_s0
 			if t0 <=u 16 then
-				goto .L125
+				goto .L109
 			end
-			// @loc aes.hydro:620
+			// @loc aes.hydro:534
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5583,7 +4745,7 @@ cmac:
 			t0 += t1
 			a2 := t0
 			invoke _aes_xor16
-			// @loc aes.hydro:621
+			// @loc aes.hydro:535
 			a0 := r_s4
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -5598,24 +4760,23 @@ cmac:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes.hydro:622
+			// @loc aes.hydro:536
 			r_s0 += 16
-			goto .L124
-			.L125:
-			// @loc aes.hydro:624
+			goto .L108
+			.L109:
+			// @loc aes.hydro:538
 			t0 := r_s2
 			t0 -= r_s0
 			if t0 <u 16 then
-				// @loc aes.hydro:625
+				// @loc aes.hydro:539
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a0 := t0
-				a1 = 0
-				invoke _double
-				// @loc aes.hydro:626
+				invoke _aes_dbl_be128
+				// @loc aes.hydro:540
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -5629,14 +4790,14 @@ cmac:
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 			end
-			// @loc aes.hydro:628
+			// @loc aes.hydro:542
 			r_s1 = 0
-			// @loc aes.hydro:629
-			.L126:
+			// @loc aes.hydro:543
+			.L110:
 			if r_s0 >=u r_s2 then
-				goto .L127
+				goto .L111
 			end
-			// @loc aes.hydro:630
+			// @loc aes.hydro:544
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -5651,13 +4812,13 @@ cmac:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:631
+			// @loc aes.hydro:545
 			r_s1 += 1
-			// @loc aes.hydro:632
+			// @loc aes.hydro:546
 			r_s0 += 1
-			goto .L126
-			.L127:
-			// @loc aes.hydro:634
+			goto .L110
+			.L111:
+			// @loc aes.hydro:548
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5677,7 +4838,7 @@ cmac:
 			t0 += t1
 			a2 := t0
 			invoke _aes_xor16
-			// @loc aes.hydro:635
+			// @loc aes.hydro:549
 			a0 := r_s4
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -5687,7 +4848,7 @@ cmac:
 			a1 := t0
 			a2 = mem64[stack + frame.l3]
 			invoke encrypt_block
-			// @loc aes.hydro:636
+			// @loc aes.hydro:550
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5696,7 +4857,7 @@ cmac:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:637
+			// @loc aes.hydro:551
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5705,22 +4866,22 @@ cmac:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			.L123:
+			.L107:
 		end
 		ret
 	end
 
-// @hydro-local kw_wrap k const*AesKey aes.hydro 640 0 0 16 8 3
-// @hydro-local kw_wrap src const*u8 aes.hydro 640 1 2 0 8 7
-// @hydro-local kw_wrap len usize aes.hydro 640 0 0 24 8 3
-// @hydro-local kw_wrap dst *u8 aes.hydro 640 1 1 0 8 7
-// @hydro-local kw_wrap i usize aes.hydro 643 1 0 0 8 6
-// @hydro-local kw_wrap pair [2]u64 aes.hydro 648 0 0 32 16 2
-// @hydro-local kw_wrap block *u8 aes.hydro 649 1 2 0 8 6
-// @hydro-local kw_wrap words *u64 aes.hydro 650 1 3 0 8 6
-// @hydro-local kw_wrap n usize aes.hydro 652 1 4 0 8 6
-// @hydro-local kw_wrap t usize aes.hydro 653 1 1 0 8 6
-// @loc aes.hydro:640
+// @hydro-local kw_wrap k const*AesKey aes.hydro 554 0 0 16 8 3
+// @hydro-local kw_wrap src const*u8 aes.hydro 554 1 2 0 8 7
+// @hydro-local kw_wrap len usize aes.hydro 554 0 0 24 8 3
+// @hydro-local kw_wrap dst *u8 aes.hydro 554 1 1 0 8 7
+// @hydro-local kw_wrap i usize aes.hydro 557 1 0 0 8 6
+// @hydro-local kw_wrap pair [2]u64 aes.hydro 562 0 0 32 16 2
+// @hydro-local kw_wrap block *u8 aes.hydro 563 1 2 0 8 6
+// @hydro-local kw_wrap words *u64 aes.hydro 564 1 3 0 8 6
+// @hydro-local kw_wrap n usize aes.hydro 566 1 4 0 8 6
+// @hydro-local kw_wrap t usize aes.hydro 567 1 1 0 8 6
+// @loc aes.hydro:554
 align 4
 kw_wrap:
 	do
@@ -5733,13 +4894,13 @@ kw_wrap:
 			r_s2 := a1
 			mem64[stack + frame.l2] = a2
 			r_s1 := a3
-			// @loc aes.hydro:641
+			// @loc aes.hydro:555
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.l0]
 			if t0 == t1 then
 				t0 = 0
-				goto .L131
+				goto .L115
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 480]
@@ -5753,7 +4914,7 @@ kw_wrap:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L133
+				goto .L117
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 480]
@@ -5766,9 +4927,9 @@ kw_wrap:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L133:
+			.L117:
 			if t0 ~= 0 then
-				goto .L132
+				goto .L116
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 480]
@@ -5781,60 +4942,60 @@ kw_wrap:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L132:
-			.L131:
+			.L116:
+			.L115:
 			if t0 == 0 then
-				goto .L130
+				goto .L114
 			end
 			t0 = 0
 			if r_s2 == t0 then
-				goto .L130
+				goto .L114
 			end
 			t0 = 0
 			if r_s1 ~= t0 then
-				goto .L129
+				goto .L113
 			end
-			.L130:
+			.L114:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r0 = mem64[stack + frame.e0]
 			r1 := t0
-			goto .L128
-			.L129:
-			// @loc aes.hydro:642
+			goto .L112
+			.L113:
+			// @loc aes.hydro:556
 			t0 = mem64[stack + frame.l2]
 			if t0 <u 16 then
-				goto .L135
+				goto .L119
 			end
 			t0 = mem64[stack + frame.l2]
 			t0 &= 7
 			if t0 ~= 0 then
-				goto .L135
+				goto .L119
 			end
 			t0 = mem64[stack + frame.l2]
 			movi @t1, 18446744073709551607
 			if t0 <=u t1 then
-				goto .L134
+				goto .L118
 			end
-			.L135:
+			.L119:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r0 = mem64[stack + frame.e0]
 			r1 := t0
-			goto .L128
-			.L134:
-			// @loc aes.hydro:643
+			goto .L112
+			.L118:
+			// @loc aes.hydro:557
 			r_s0 = mem64[stack + frame.l2]
-			// @loc aes.hydro:644
-			.L136:
+			// @loc aes.hydro:558
+			.L120:
 			if r_s0 <=u 0 then
-				goto .L137
+				goto .L121
 			end
-			// @loc aes.hydro:645
+			// @loc aes.hydro:559
 			r_s0 -= 1
-			// @loc aes.hydro:646
+			// @loc aes.hydro:560
 			t0 := r_s0
 			t0 += 8
 			t1 := r_s1
@@ -5843,10 +5004,10 @@ kw_wrap:
 			t0 = mem8[r_s2 + r_s0]
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			goto .L136
-			.L137:
-			// @loc aes.hydro:648
-			// @loc aes.hydro:649
+			goto .L120
+			.L121:
+			// @loc aes.hydro:562
+			// @loc aes.hydro:563
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5854,10 +5015,10 @@ kw_wrap:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc aes.hydro:650
+			// @loc aes.hydro:564
 			t0 := r_s1
 			r_s3 := t0
-			// @loc aes.hydro:651
+			// @loc aes.hydro:565
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5867,20 +5028,20 @@ kw_wrap:
 			t1 := t0
 			movi @t0, 12008468691120727718
 			mem64[t1] = t0
-			// @loc aes.hydro:652
+			// @loc aes.hydro:566
 			t0 = mem64[stack + frame.l2]
 			t0 >>= 3
 			r_s4 := t0
-			// @loc aes.hydro:653
+			// @loc aes.hydro:567
 			r_s1 = 0
-			// @loc aes.hydro:654
-			.L138:
+			// @loc aes.hydro:568
+			.L122:
 			t0 = 6
 			t0 *= r_s4
 			if r_s1 >=u t0 then
-				goto .L139
+				goto .L123
 			end
-			// @loc aes.hydro:655
+			// @loc aes.hydro:569
 			t0 := r_s1
 			t1 := r_s4
 			if t1 == 0 then
@@ -5898,7 +5059,7 @@ kw_wrap:
 			end
 			t0 += 1
 			r_s0 := t0
-			// @loc aes.hydro:656
+			// @loc aes.hydro:570
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -5909,14 +5070,14 @@ kw_wrap:
 			t0 = mem64[r_s3 + r_s0 * 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc aes.hydro:657
+			// @loc aes.hydro:571
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s2
 			a2 := r_s2
 			invoke encrypt_block
-			// @loc aes.hydro:658
+			// @loc aes.hydro:572
 			r_s1 += 1
-			// @loc aes.hydro:659
+			// @loc aes.hydro:573
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5933,45 +5094,45 @@ kw_wrap:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc aes.hydro:660
+			// @loc aes.hydro:574
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 8]
 			mem64[r_s3 + r_s0 * 8] = t0
-			goto .L138
-			.L139:
-			// @loc aes.hydro:662
+			goto .L122
+			.L123:
+			// @loc aes.hydro:576
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0]
 			mem64[r_s3] = t0
-			// @loc aes.hydro:663
+			// @loc aes.hydro:577
 			a0 := r_s2
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:664
+			// @loc aes.hydro:578
 			t0 = mem64[stack + frame.l2]
 			t0 += 8
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r0 = mem64[stack + frame.e0]
 			r1 := t0
-			.L128:
+			.L112:
 		end
 		ret
 	end
 
-// @hydro-local kw_unwrap k const*AesKey aes.hydro 667 0 0 16 8 3
-// @hydro-local kw_unwrap src const*u8 aes.hydro 667 1 0 0 8 7
-// @hydro-local kw_unwrap len usize aes.hydro 667 1 4 0 8 7
-// @hydro-local kw_unwrap dst *u8 aes.hydro 667 0 0 24 8 3
-// @hydro-local kw_unwrap pair [2]u64 aes.hydro 670 0 0 40 16 2
-// @hydro-local kw_unwrap block *u8 aes.hydro 671 1 1 0 8 6
-// @hydro-local kw_unwrap words *u64 aes.hydro 672 1 3 0 8 6
-// @hydro-local kw_unwrap n usize aes.hydro 675 0 0 32 8 2
-// @hydro-local kw_unwrap t usize aes.hydro 676 1 0 0 8 6
-// @hydro-local kw_unwrap i usize aes.hydro 678 1 2 0 8 6
-// @hydro-local kw_unwrap address usize aes.hydro 685 1 0 0 8 6
-// @hydro-local kw_unwrap ok bool aes.hydro 689 1 0 0 1 6
-// @loc aes.hydro:667
+// @hydro-local kw_unwrap k const*AesKey aes.hydro 581 0 0 16 8 3
+// @hydro-local kw_unwrap src const*u8 aes.hydro 581 1 0 0 8 7
+// @hydro-local kw_unwrap len usize aes.hydro 581 1 4 0 8 7
+// @hydro-local kw_unwrap dst *u8 aes.hydro 581 0 0 24 8 3
+// @hydro-local kw_unwrap pair [2]u64 aes.hydro 584 0 0 40 16 2
+// @hydro-local kw_unwrap block *u8 aes.hydro 585 1 1 0 8 6
+// @hydro-local kw_unwrap words *u64 aes.hydro 586 1 3 0 8 6
+// @hydro-local kw_unwrap n usize aes.hydro 589 0 0 32 8 2
+// @hydro-local kw_unwrap t usize aes.hydro 590 1 0 0 8 6
+// @hydro-local kw_unwrap i usize aes.hydro 592 1 2 0 8 6
+// @hydro-local kw_unwrap address usize aes.hydro 599 1 0 0 8 6
+// @hydro-local kw_unwrap ok bool aes.hydro 603 1 0 0 1 6
+// @loc aes.hydro:581
 align 4
 kw_unwrap:
 	do
@@ -5984,13 +5145,13 @@ kw_unwrap:
 			r_s0 := a1
 			r_s4 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc aes.hydro:668
+			// @loc aes.hydro:582
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.l0]
 			if t0 == t1 then
 				t0 = 0
-				goto .L143
+				goto .L127
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 480]
@@ -6004,7 +5165,7 @@ kw_unwrap:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L145
+				goto .L129
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 480]
@@ -6017,9 +5178,9 @@ kw_unwrap:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L145:
+			.L129:
 			if t0 ~= 0 then
-				goto .L144
+				goto .L128
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 480]
@@ -6032,48 +5193,48 @@ kw_unwrap:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L144:
-			.L143:
+			.L128:
+			.L127:
 			if t0 == 0 then
-				goto .L142
+				goto .L126
 			end
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L142
+				goto .L126
 			end
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= t1 then
-				goto .L141
+				goto .L125
 			end
-			.L142:
+			.L126:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r0 = mem64[stack + frame.e0]
 			r1 := t0
-			goto .L140
-			.L141:
-			// @loc aes.hydro:669
+			goto .L124
+			.L125:
+			// @loc aes.hydro:583
 			if r_s4 <u 24 then
-				goto .L147
+				goto .L131
 			end
 			t0 := r_s4
 			t0 &= 7
 			if t0 == 0 then
-				goto .L146
+				goto .L130
 			end
-			.L147:
+			.L131:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r0 = mem64[stack + frame.e0]
 			r1 := t0
-			goto .L140
-			.L146:
-			// @loc aes.hydro:670
-			// @loc aes.hydro:671
+			goto .L124
+			.L130:
+			// @loc aes.hydro:584
+			// @loc aes.hydro:585
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6081,15 +5242,15 @@ kw_unwrap:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc aes.hydro:672
+			// @loc aes.hydro:586
 			t0 = mem64[stack + frame.l3]
 			r_s3 := t0
-			// @loc aes.hydro:673
+			// @loc aes.hydro:587
 			a0 := r_s1
 			a1 := r_s0
 			a2 = 8
 			invoke _aes_copy
-			// @loc aes.hydro:674
+			// @loc aes.hydro:588
 			a0 = mem64[stack + frame.l3]
 			t0 = 8
 			t1 := r_s0
@@ -6099,22 +5260,22 @@ kw_unwrap:
 			t0 -= 8
 			a2 := t0
 			invoke _aes_copy
-			// @loc aes.hydro:675
+			// @loc aes.hydro:589
 			t0 := r_s4
 			t0 >>= 3
 			t0 -= 1
 			mem64[stack + frame.l7] = t0
-			// @loc aes.hydro:676
+			// @loc aes.hydro:590
 			t0 = 6
 			t1 = mem64[stack + frame.l7]
 			t0 *= t1
 			r_s0 := t0
-			// @loc aes.hydro:677
-			.L148:
+			// @loc aes.hydro:591
+			.L132:
 			if r_s0 <=u 0 then
-				goto .L149
+				goto .L133
 			end
-			// @loc aes.hydro:678
+			// @loc aes.hydro:592
 			t0 := r_s0
 			t0 -= 1
 			t1 = mem64[stack + frame.l7]
@@ -6132,7 +5293,7 @@ kw_unwrap:
 				end
 			end
 			r_s2 := t0
-			// @loc aes.hydro:679
+			// @loc aes.hydro:593
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6149,7 +5310,7 @@ kw_unwrap:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc aes.hydro:680
+			// @loc aes.hydro:594
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -6160,22 +5321,22 @@ kw_unwrap:
 			t0 = mem64[r_s3 + r_s2 * 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc aes.hydro:681
+			// @loc aes.hydro:595
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s1
 			a2 := r_s1
 			invoke decrypt_block
-			// @loc aes.hydro:682
+			// @loc aes.hydro:596
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 8]
 			mem64[r_s3 + r_s2 * 8] = t0
-			// @loc aes.hydro:683
+			// @loc aes.hydro:597
 			r_s0 -= 1
-			goto .L148
-			.L149:
-			// @loc aes.hydro:685
+			goto .L132
+			.L133:
+			// @loc aes.hydro:599
 			r_s0 = 0
-			// @loc aes.hydro:686
+			// @loc aes.hydro:600
 			do
 				let a @ abi.ret0
 
@@ -6184,7 +5345,7 @@ kw_unwrap:
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc aes.hydro:689
+		// @loc aes.hydro:603
 		a0 := r_s1
 		t0 := r_s0
 		a1 := t0
@@ -6192,42 +5353,42 @@ kw_unwrap:
 		invoke ct.eq
 		t0 := r0
 		r_s0 := t0
-		// @loc aes.hydro:690
+		// @loc aes.hydro:604
 		a0 := r_s1
 		a1 = 16
 		invoke ct.memzero
-		// @loc aes.hydro:691
+		// @loc aes.hydro:605
 		if r_s0 ~= 0 then
-			goto .L150
+			goto .L134
 		end
-		// @loc aes.hydro:692
+		// @loc aes.hydro:606
 		a0 = mem64[stack + frame.l3]
 		t0 := r_s4
 		t0 -= 8
 		a1 := t0
 		invoke ct.memzero
-		// @loc aes.hydro:693
+		// @loc aes.hydro:607
 		t0 = 0
 		mem64[stack + frame.e0] = t0
 		t0 = 0
 		r0 = mem64[stack + frame.e0]
 		r1 := t0
-		goto .L140
-		.L150:
-		// @loc aes.hydro:695
+		goto .L124
+		.L134:
+		// @loc aes.hydro:609
 		t0 := r_s4
 		t0 -= 8
 		mem64[stack + frame.e0] = t0
 		t0 = 1
 		r0 = mem64[stack + frame.e0]
 		r1 := t0
-		.L140:
+		.L124:
 		end
 		ret
 	end
 
-// @hydro-local _valid_aead p const*AesAeadParams aes.hydro 698 1 0 0 8 7
-// @loc aes.hydro:698
+// @hydro-local _valid_aead p const*AesAeadParams aes.hydro 612 1 0 0 8 7
+// @loc aes.hydro:612
 align 4
 _valid_aead:
 	do
@@ -6237,13 +5398,13 @@ _valid_aead:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc aes.hydro:699
+			// @loc aes.hydro:613
 			t0 = 0
 			if r_s0 == t0 then
 				r0 = 0
-				goto .L151
+				goto .L135
 			end
-			// @loc aes.hydro:700
+			// @loc aes.hydro:614
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6251,7 +5412,7 @@ _valid_aead:
 			t0 = mem64[stack + frame.e0]
 			if t0 == t1 then
 				t0 = 0
-				goto .L153
+				goto .L137
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 = mem32[t0 + 480]
@@ -6265,7 +5426,7 @@ _valid_aead:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L155
+				goto .L139
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 = mem32[t0 + 480]
@@ -6278,9 +5439,9 @@ _valid_aead:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L155:
+			.L139:
 			if t0 ~= 0 then
-				goto .L154
+				goto .L138
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 = mem32[t0 + 480]
@@ -6293,53 +5454,53 @@ _valid_aead:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L154:
-			.L153:
+			.L138:
+			.L137:
 			if t0 ~= 0 then
-				goto .L152
+				goto .L136
 			end
 			r0 = 0
-			goto .L151
-			.L152:
-			// @loc aes.hydro:701
+			goto .L135
+			.L136:
+			// @loc aes.hydro:615
 			t0 = mem64[r_s0 + 8]
 			if t0 == 0 then
-				goto .L157
+				goto .L141
 			end
 			t0 = mem64[r_s0 + 64]
 			if t0 == 0 then
-				goto .L157
+				goto .L141
 			end
 			t0 = mem64[r_s0 + 72]
 			if t0 == 0 then
-				goto .L157
+				goto .L141
 			end
 			t0 = mem64[r_s0 + 72]
 			if t0 <=u 16 then
-				goto .L156
+				goto .L140
 			end
-			.L157:
+			.L141:
 			r0 = 0
-			goto .L151
-			.L156:
-			// @loc aes.hydro:702
+			goto .L135
+			.L140:
+			// @loc aes.hydro:616
 			t0 = mem64[r_s0 + 56]
 			if t0 == 0 then
-				goto .L158
+				goto .L142
 			end
 			t0 = mem64[r_s0 + 40]
 			if t0 == 0 then
-				goto .L159
+				goto .L143
 			end
 			t0 = mem64[r_s0 + 48]
 			if t0 ~= 0 then
-				goto .L158
+				goto .L142
 			end
-			.L159:
+			.L143:
 			r0 = 0
-			goto .L151
-			.L158:
-			// @loc aes.hydro:703
+			goto .L135
+			.L142:
+			// @loc aes.hydro:617
 			t0 = mem64[r_s0 + 32]
 			t1 = 0
 			if_arch aarch64
@@ -6351,7 +5512,7 @@ _valid_aead:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L160
+				goto .L144
 			end
 			t0 = mem64[r_s0 + 24]
 			t1 = 0
@@ -6363,18 +5524,18 @@ _valid_aead:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L160:
+			.L144:
 			r0 := t0
-			.L151:
+			.L135:
 		end
 		ret
 	end
 
-// @hydro-local _finish_tag p const*AesAeadParams aes.hydro 706 1 0 0 8 7
-// @hydro-local _finish_tag tag *u8 aes.hydro 706 1 1 0 8 7
-// @hydro-local _finish_tag opening bool aes.hydro 706 1 3 0 1 7
-// @hydro-local _finish_tag ok bool aes.hydro 707 1 2 0 1 6
-// @loc aes.hydro:706
+// @hydro-local _finish_tag p const*AesAeadParams aes.hydro 620 1 0 0 8 7
+// @hydro-local _finish_tag tag *u8 aes.hydro 620 1 1 0 8 7
+// @hydro-local _finish_tag opening bool aes.hydro 620 1 3 0 1 7
+// @hydro-local _finish_tag ok bool aes.hydro 621 1 2 0 1 6
+// @loc aes.hydro:620
 align 4
 _finish_tag:
 	do
@@ -6386,11 +5547,11 @@ _finish_tag:
 			r_s0 := a0
 			r_s1 := a1
 			r_s3 := a2
-			// @loc aes.hydro:707
+			// @loc aes.hydro:621
 			r_s2 = 1
-			// @loc aes.hydro:708
+			// @loc aes.hydro:622
 			if r_s3 ~= 0 then
-				// @loc aes.hydro:709
+				// @loc aes.hydro:623
 				a0 := r_s1
 				t0 = mem64[r_s0 + 64]
 				a1 := t0
@@ -6399,18 +5560,18 @@ _finish_tag:
 				invoke ct.eq
 				t0 := r0
 				r_s2 := t0
-				// @loc aes.hydro:710
+				// @loc aes.hydro:624
 				if r_s2 ~= 0 then
-					goto .L162
+					goto .L146
 				end
 				t0 = mem64[r_s0 + 48]
 				a0 := t0
 				t0 = mem64[r_s0 + 56]
 				a1 := t0
 				invoke ct.memzero
-				.L162:
+				.L146:
 			else
-				// @loc aes.hydro:712
+				// @loc aes.hydro:626
 				t0 = mem64[r_s0 + 64]
 				a0 := t0
 				a1 := r_s1
@@ -6418,31 +5579,31 @@ _finish_tag:
 				a2 := t0
 				invoke _aes_copy
 			end
-			// @loc aes.hydro:714
+			// @loc aes.hydro:628
 			a0 := r_s1
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:715
+			// @loc aes.hydro:629
 			r0 := r_s2
-			.L161:
+			.L145:
 		end
 		ret
 	end
 
-// @hydro-local _aead_ctr p const*AesAeadParams aes.hydro 720 1 3 0 8 7
-// @hydro-local _aead_ctr k const*AesKey aes.hydro 720 0 0 8 8 3
-// @hydro-local _aead_ctr initial const*u8 aes.hydro 720 1 0 0 8 7
-// @hydro-local _aead_ctr siv bool aes.hydro 720 0 0 16 1 3
-// @hydro-local _aead_ctr counter [16]u8 aes.hydro 721 0 0 40 16 2
-// @hydro-local _aead_ctr stream [16]u8 aes.hydro 722 0 0 56 16 2
-// @hydro-local _aead_ctr src const*u8 aes.hydro 723 1 4 0 8 6
-// @hydro-local _aead_ctr dst *u8 aes.hydro 724 0 0 24 8 2
-// @hydro-local _aead_ctr low *u32 aes.hydro 727 0 0 32 8 2
-// @hydro-local _aead_ctr pos u64 aes.hydro 728 1 0 0 8 6
-// @hydro-local _aead_ctr carry u16 aes.hydro 731 1 1 0 2 6
-// @hydro-local _aead_ctr j u64 aes.hydro 732 1 2 0 8 6
-// @hydro-local _aead_ctr i usize aes.hydro 742 1 1 0 8 6
-// @loc aes.hydro:720
+// @hydro-local _aead_ctr p const*AesAeadParams aes.hydro 634 1 3 0 8 7
+// @hydro-local _aead_ctr k const*AesKey aes.hydro 634 0 0 8 8 3
+// @hydro-local _aead_ctr initial const*u8 aes.hydro 634 1 0 0 8 7
+// @hydro-local _aead_ctr siv bool aes.hydro 634 0 0 16 1 3
+// @hydro-local _aead_ctr counter [16]u8 aes.hydro 635 0 0 40 16 2
+// @hydro-local _aead_ctr stream [16]u8 aes.hydro 636 0 0 56 16 2
+// @hydro-local _aead_ctr src const*u8 aes.hydro 637 1 4 0 8 6
+// @hydro-local _aead_ctr dst *u8 aes.hydro 638 0 0 24 8 2
+// @hydro-local _aead_ctr low *u32 aes.hydro 641 0 0 32 8 2
+// @hydro-local _aead_ctr pos u64 aes.hydro 642 1 0 0 8 6
+// @hydro-local _aead_ctr carry u16 aes.hydro 645 1 1 0 2 6
+// @hydro-local _aead_ctr j u64 aes.hydro 646 1 2 0 8 6
+// @hydro-local _aead_ctr i usize aes.hydro 656 1 1 0 8 6
+// @loc aes.hydro:634
 align 4
 _aead_ctr:
 	do
@@ -6455,15 +5616,15 @@ _aead_ctr:
 			mem64[stack + frame.l1] = a1
 			r_s0 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc aes.hydro:721
-			// @loc aes.hydro:722
-			// @loc aes.hydro:723
+			// @loc aes.hydro:635
+			// @loc aes.hydro:636
+			// @loc aes.hydro:637
 			t0 = mem64[r_s3 + 40]
 			r_s4 := t0
-			// @loc aes.hydro:724
+			// @loc aes.hydro:638
 			t0 = mem64[r_s3 + 48]
 			mem64[stack + frame.l7] = t0
-			// @loc aes.hydro:725
+			// @loc aes.hydro:639
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6473,7 +5634,7 @@ _aead_ctr:
 			a1 := r_s0
 			a2 = 16
 			invoke _aes_copy
-			// @loc aes.hydro:726
+			// @loc aes.hydro:640
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
 				addr_stack @t0, frame.l4
@@ -6488,54 +5649,54 @@ _aead_ctr:
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 			end
-			// @loc aes.hydro:727
+			// @loc aes.hydro:641
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l8] = t0
-			// @loc aes.hydro:728
+			// @loc aes.hydro:642
 			r_s0 = 0
-			// @loc aes.hydro:729
-			.L164:
+			// @loc aes.hydro:643
+			.L148:
 			t0 = mem64[r_s3 + 56]
 			if r_s0 >=u t0 then
-				goto .L165
+				goto .L149
 			end
-			// @loc aes.hydro:730
+			// @loc aes.hydro:644
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
-				goto .L166
+				goto .L150
 			end
-			// @loc aes.hydro:731
+			// @loc aes.hydro:645
 			r_s1 = 1
-			// @loc aes.hydro:732
+			// @loc aes.hydro:646
 			r_s2 = 16
-			// @loc aes.hydro:733
-			.L167:
+			// @loc aes.hydro:647
+			.L151:
 			t0 = mem64[r_s3 + 16]
 			t0 += 1
 			if r_s2 <=u t0 then
-				goto .L168
+				goto .L152
 			end
-			// @loc aes.hydro:734
+			// @loc aes.hydro:648
 			r_s2 -= 1
-			// @loc aes.hydro:735
+			// @loc aes.hydro:649
 			addr_stack @t1, frame.l4
 			t0 = mem8[t1 + r_s2]
 			r_s1 += t0
 			r_s1 = zext16(r_s1)
-			// @loc aes.hydro:736
+			// @loc aes.hydro:650
 			t0 := r_s1
 			addr_stack @t1, frame.l4
 			mem8[t1 + r_s2] = t0
-			// @loc aes.hydro:737
+			// @loc aes.hydro:651
 			r_s1 >>= 8
-			goto .L167
-			.L168:
-			.L166:
-			// @loc aes.hydro:740
+			goto .L151
+			.L152:
+			.L150:
+			// @loc aes.hydro:654
 			a0 = mem64[stack + frame.l1]
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
@@ -6550,7 +5711,7 @@ _aead_ctr:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes.hydro:741
+			// @loc aes.hydro:655
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
 				t0 = 0
@@ -6563,18 +5724,18 @@ _aead_ctr:
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
-			// @loc aes.hydro:742
+			// @loc aes.hydro:656
 			r_s1 = 0
-			// @loc aes.hydro:743
-			.L169:
+			// @loc aes.hydro:657
+			.L153:
 			t0 = mem64[r_s3 + 56]
 			if r_s0 >=u t0 then
-				goto .L170
+				goto .L154
 			end
 			if r_s1 >=u 16 then
-				goto .L170
+				goto .L154
 			end
-			// @loc aes.hydro:744
+			// @loc aes.hydro:658
 			t0 = mem8[r_s4 + r_s0]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l5
@@ -6584,15 +5745,15 @@ _aead_ctr:
 			t0 ~= t1
 			t1 = mem64[stack + frame.l7]
 			mem8[t1 + r_s0] = t0
-			// @loc aes.hydro:745
+			// @loc aes.hydro:659
 			r_s0 += 1
-			// @loc aes.hydro:746
+			// @loc aes.hydro:660
 			r_s1 += 1
-			goto .L169
-			.L170:
-			goto .L164
-			.L165:
-			// @loc aes.hydro:749
+			goto .L153
+			.L154:
+			goto .L148
+			.L149:
+			// @loc aes.hydro:663
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6601,7 +5762,7 @@ _aead_ctr:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:750
+			// @loc aes.hydro:664
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6610,20 +5771,20 @@ _aead_ctr:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			.L163:
+			.L147:
 		end
 		ret
 	end
 
-// @hydro-local _ccm_mac_field k const*AesKey aes.hydro 754 1 4 0 8 7
-// @hydro-local _ccm_mac_field acc *u8 aes.hydro 754 1 2 0 8 7
-// @hydro-local _ccm_mac_field data const*u8 aes.hydro 754 0 0 16 8 3
-// @hydro-local _ccm_mac_field len u64 aes.hydro 754 1 3 0 8 7
-// @hydro-local _ccm_mac_field aad bool aes.hydro 754 1 1 0 1 7
-// @hydro-local _ccm_mac_field i usize aes.hydro 756 1 0 0 8 6
-// @hydro-local _ccm_mac_field n usize aes.hydro 758 1 1 0 8 6
-// @hydro-local _ccm_mac_field pos u64 aes.hydro 776 1 1 0 8 6
-// @loc aes.hydro:754
+// @hydro-local _ccm_mac_field k const*AesKey aes.hydro 668 1 4 0 8 7
+// @hydro-local _ccm_mac_field acc *u8 aes.hydro 668 1 2 0 8 7
+// @hydro-local _ccm_mac_field data const*u8 aes.hydro 668 0 0 16 8 3
+// @hydro-local _ccm_mac_field len u64 aes.hydro 668 1 3 0 8 7
+// @hydro-local _ccm_mac_field aad bool aes.hydro 668 1 1 0 1 7
+// @hydro-local _ccm_mac_field i usize aes.hydro 670 1 0 0 8 6
+// @hydro-local _ccm_mac_field n usize aes.hydro 672 1 1 0 8 6
+// @hydro-local _ccm_mac_field pos u64 aes.hydro 690 1 1 0 8 6
+// @loc aes.hydro:668
 align 4
 _ccm_mac_field:
 	do
@@ -6644,54 +5805,54 @@ _ccm_mac_field:
 			r_s2 := a1
 			mem64[stack + frame.l2] = a2
 			r_s3 := a3
-			// @loc aes.hydro:755
+			// @loc aes.hydro:669
 			if r_s3 == 0 then
-				goto .L171
+				goto .L155
 			end
-			// @loc aes.hydro:756
+			// @loc aes.hydro:670
 			r_s0 = 0
-			// @loc aes.hydro:757
+			// @loc aes.hydro:671
 			if r_s1 ~= 0 then
-				// @loc aes.hydro:758
+				// @loc aes.hydro:672
 				r_s1 = 2
-				// @loc aes.hydro:759
+				// @loc aes.hydro:673
 				t0 = 65280
 				if r_s3 >=u t0 then
-					// @loc aes.hydro:760
+					// @loc aes.hydro:674
 					t0 = mem8[r_s2]
 					t1 = 255
 					t0 ~= t1
 					mem8[r_s2] = t0
-					// @loc aes.hydro:761
+					// @loc aes.hydro:675
 					movi @t0, 4294967296
 					if r_s3 <u t0 then
-						// @loc aes.hydro:762
+						// @loc aes.hydro:676
 						t0 = mem8[r_s2 + 1]
 						t1 = 254
 						t0 ~= t1
 						mem8[r_s2 + 1] = t0
-						// @loc aes.hydro:763
+						// @loc aes.hydro:677
 						r_s1 = 4
 					else
-						// @loc aes.hydro:765
+						// @loc aes.hydro:679
 						t0 = mem8[r_s2 + 1]
 						t1 = 255
 						t0 ~= t1
 						mem8[r_s2 + 1] = t0
-						// @loc aes.hydro:766
+						// @loc aes.hydro:680
 						r_s1 = 8
 					end
-					// @loc aes.hydro:768
+					// @loc aes.hydro:682
 					r_s0 = 2
 				end
-				// @loc aes.hydro:770
-				.L172:
+				// @loc aes.hydro:684
+				.L156:
 				if r_s1 <=u 0 then
-					goto .L173
+					goto .L157
 				end
-				// @loc aes.hydro:771
+				// @loc aes.hydro:685
 				r_s1 -= 1
-				// @loc aes.hydro:772
+				// @loc aes.hydro:686
 				t0 := r_s0
 				t1 := r_s2
 				t0 += t1
@@ -6714,19 +5875,19 @@ _ccm_mac_field:
 				t0 ~= t1
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc aes.hydro:773
+				// @loc aes.hydro:687
 				r_s0 += 1
-				goto .L172
-				.L173:
+				goto .L156
+				.L157:
 			end
-			// @loc aes.hydro:776
+			// @loc aes.hydro:690
 			r_s1 = 0
-			// @loc aes.hydro:777
-			.L174:
+			// @loc aes.hydro:691
+			.L158:
 			if r_s1 >=u r_s3 then
-				goto .L175
+				goto .L159
 			end
-			// @loc aes.hydro:778
+			// @loc aes.hydro:692
 			t0 := r_s0
 			t1 := r_s2
 			t0 += t1
@@ -6740,42 +5901,42 @@ _ccm_mac_field:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:779
+			// @loc aes.hydro:693
 			r_s0 += 1
-			// @loc aes.hydro:780
+			// @loc aes.hydro:694
 			r_s1 += 1
-			// @loc aes.hydro:781
+			// @loc aes.hydro:695
 			if r_s0 == 16 then
-				goto .L177
+				goto .L161
 			end
 			if r_s1 ~= r_s3 then
-				goto .L176
+				goto .L160
 			end
-			.L177:
-			// @loc aes.hydro:782
+			.L161:
+			// @loc aes.hydro:696
 			a0 := r_s4
 			a1 := r_s2
 			a2 := r_s2
 			invoke encrypt_block
-			// @loc aes.hydro:783
+			// @loc aes.hydro:697
 			r_s0 = 0
-			.L176:
-			goto .L174
-			.L175:
-			.L171:
+			.L160:
+			goto .L158
+			.L159:
+			.L155:
 		end
 		ret
 	end
 
-// @hydro-local _ccm p const*AesAeadParams aes.hydro 788 1 0 0 8 7
-// @hydro-local _ccm opening bool aes.hydro 788 1 4 0 1 7
-// @hydro-local _ccm width u64 aes.hydro 791 1 2 0 8 6
-// @hydro-local _ccm k const*AesKey aes.hydro 793 1 3 0 8 6
-// @hydro-local _ccm counter [16]u8 aes.hydro 794 0 0 24 16 2
-// @hydro-local _ccm tag [16]u8 aes.hydro 795 0 0 40 16 2
-// @hydro-local _ccm plaintext const*u8 aes.hydro 799 0 0 16 8 2
-// @hydro-local _ccm i u64 aes.hydro 807 1 1 0 8 6
-// @loc aes.hydro:788
+// @hydro-local _ccm p const*AesAeadParams aes.hydro 702 1 0 0 8 7
+// @hydro-local _ccm opening bool aes.hydro 702 1 4 0 1 7
+// @hydro-local _ccm width u64 aes.hydro 705 1 2 0 8 6
+// @hydro-local _ccm k const*AesKey aes.hydro 707 1 3 0 8 6
+// @hydro-local _ccm counter [16]u8 aes.hydro 708 0 0 24 16 2
+// @hydro-local _ccm tag [16]u8 aes.hydro 709 0 0 40 16 2
+// @hydro-local _ccm plaintext const*u8 aes.hydro 713 0 0 16 8 2
+// @hydro-local _ccm i u64 aes.hydro 721 1 1 0 8 6
+// @loc aes.hydro:702
 align 4
 _ccm:
 	do
@@ -6786,46 +5947,46 @@ _ccm:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u64, l4: u8[16], l5: u8[16]), outargs 48, align 16
 			r_s0 := a0
 			r_s4 := a1
-			// @loc aes.hydro:789
+			// @loc aes.hydro:703
 			a0 := r_s0
 			invoke _valid_aead
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L179
+				goto .L163
 			end
 			r0 = 0
-			goto .L178
-			.L179:
-			// @loc aes.hydro:790
+			goto .L162
+			.L163:
+			// @loc aes.hydro:704
 			t0 = mem64[r_s0 + 16]
 			if t0 <u 7 then
-				goto .L181
+				goto .L165
 			end
 			t0 = mem64[r_s0 + 16]
 			if t0 >u 13 then
-				goto .L181
+				goto .L165
 			end
 			t0 = mem64[r_s0 + 72]
 			if t0 <u 4 then
-				goto .L181
+				goto .L165
 			end
 			t0 = mem64[r_s0 + 72]
 			t0 &= 1
 			if t0 == 0 then
-				goto .L180
+				goto .L164
 			end
-			.L181:
+			.L165:
 			r0 = 0
-			goto .L178
-			.L180:
-			// @loc aes.hydro:791
+			goto .L162
+			.L164:
+			// @loc aes.hydro:705
 			t0 = 15
 			t1 = mem64[r_s0 + 16]
 			t0 -= t1
 			r_s2 := t0
-			// @loc aes.hydro:792
+			// @loc aes.hydro:706
 			if r_s2 >=u 8 then
-				goto .L182
+				goto .L166
 			end
 			t0 = mem64[r_s0 + 56]
 			mem64[stack + frame.e0] = t0
@@ -6840,17 +6001,17 @@ _ccm:
 				lsrv @t0, @t0, @t1
 			end
 			if t0 == 0 then
-				goto .L182
+				goto .L166
 			end
 			r0 = 0
-			goto .L178
-			.L182:
-			// @loc aes.hydro:793
+			goto .L162
+			.L166:
+			// @loc aes.hydro:707
 			t0 = mem64[r_s0]
 			r_s3 := t0
-			// @loc aes.hydro:794
-			// @loc aes.hydro:795
-			// @loc aes.hydro:796
+			// @loc aes.hydro:708
+			// @loc aes.hydro:709
+			// @loc aes.hydro:710
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6859,7 +6020,7 @@ _ccm:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:797
+			// @loc aes.hydro:711
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6870,7 +6031,7 @@ _ccm:
 			t0 -= 1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:798
+			// @loc aes.hydro:712
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -6882,12 +6043,12 @@ _ccm:
 			t0 = mem64[r_s0 + 16]
 			a2 := t0
 			invoke _aes_copy
-			// @loc aes.hydro:799
+			// @loc aes.hydro:713
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l6] = t0
-			// @loc aes.hydro:800
+			// @loc aes.hydro:714
 			if r_s4 ~= 0 then
-				// @loc aes.hydro:801
+				// @loc aes.hydro:715
 				a0 := r_s0
 				a1 := r_s3
 				addr_stack @t0, frame.l4
@@ -6898,11 +6059,11 @@ _ccm:
 				a2 := t0
 				a3 = 0
 				invoke _aead_ctr
-				// @loc aes.hydro:802
+				// @loc aes.hydro:716
 				t0 = mem64[r_s0 + 48]
 				mem64[stack + frame.l6] = t0
 			end
-			// @loc aes.hydro:804
+			// @loc aes.hydro:718
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6917,7 +6078,7 @@ _ccm:
 			a1 := t0
 			a2 = 16
 			invoke _aes_copy
-			// @loc aes.hydro:805
+			// @loc aes.hydro:719
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -6935,7 +6096,7 @@ _ccm:
 			t0 |= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:806
+			// @loc aes.hydro:720
 			t0 = mem64[r_s0 + 32]
 			if t0 >u 0 then
 				addr_stack @t0, frame.l5
@@ -6950,14 +6111,14 @@ _ccm:
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 			end
-			// @loc aes.hydro:807
+			// @loc aes.hydro:721
 			r_s1 = 0
-			// @loc aes.hydro:808
-			.L183:
+			// @loc aes.hydro:722
+			.L167:
 			if r_s1 >=u r_s2 then
-				goto .L184
+				goto .L168
 			end
-			// @loc aes.hydro:809
+			// @loc aes.hydro:723
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -6981,11 +6142,11 @@ _ccm:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:810
+			// @loc aes.hydro:724
 			r_s1 += 1
-			goto .L183
-			.L184:
-			// @loc aes.hydro:812
+			goto .L167
+			.L168:
+			// @loc aes.hydro:726
 			a0 := r_s3
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -7000,7 +6161,7 @@ _ccm:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes.hydro:813
+			// @loc aes.hydro:727
 			a0 := r_s3
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -7021,7 +6182,7 @@ _ccm:
 				mov x4, @t0
 			end
 			invoke _ccm_mac_field
-			// @loc aes.hydro:814
+			// @loc aes.hydro:728
 			a0 := r_s3
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -7041,9 +6202,9 @@ _ccm:
 				mov x4, @t0
 			end
 			invoke _ccm_mac_field
-			// @loc aes.hydro:815
+			// @loc aes.hydro:729
 			if r_s4 ~= 0 then
-				goto .L185
+				goto .L169
 			end
 			a0 := r_s0
 			a1 := r_s3
@@ -7055,8 +6216,8 @@ _ccm:
 			a2 := t0
 			a3 = 0
 			invoke _aead_ctr
-			.L185:
-			// @loc aes.hydro:816
+			.L169:
+			// @loc aes.hydro:730
 			a0 := r_s3
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
@@ -7071,7 +6232,7 @@ _ccm:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes.hydro:817
+			// @loc aes.hydro:731
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7091,7 +6252,7 @@ _ccm:
 			t0 += t1
 			a2 := t0
 			invoke _aes_xor16
-			// @loc aes.hydro:818
+			// @loc aes.hydro:732
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7100,7 +6261,7 @@ _ccm:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:819
+			// @loc aes.hydro:733
 			a0 := r_s0
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -7110,13 +6271,13 @@ _ccm:
 			a1 := t0
 			a2 := r_s4
 			invoke _finish_tag
-			.L178:
+			.L162:
 		end
 		ret
 	end
 
-// @hydro-local ccm_seal p const*AesAeadParams aes.hydro 822 1 0 0 8 7
-// @loc aes.hydro:822
+// @hydro-local ccm_seal p const*AesAeadParams aes.hydro 736 1 0 0 8 7
+// @loc aes.hydro:736
 align 4
 ccm_seal:
 	do
@@ -7126,17 +6287,17 @@ ccm_seal:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:823
+			// @loc aes.hydro:737
 			a0 := r_s0
 			a1 = 0
 			invoke _ccm
-			.L186:
+			.L170:
 		end
 		ret
 	end
 
-// @hydro-local ccm_open p const*AesAeadParams aes.hydro 826 1 0 0 8 7
-// @loc aes.hydro:826
+// @hydro-local ccm_open p const*AesAeadParams aes.hydro 740 1 0 0 8 7
+// @loc aes.hydro:740
 align 4
 ccm_open:
 	do
@@ -7146,127 +6307,83 @@ ccm_open:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:827
+			// @loc aes.hydro:741
 			a0 := r_s0
 			a1 = 1
 			invoke _ccm
-			.L187:
+			.L171:
 		end
 		ret
 	end
 
-// @hydro-local _aes_polyval_update acc *u64 aes.hydro 831 1 4 0 8 7
-// @hydro-local _aes_polyval_update h const*u64 aes.hydro 831 1 2 0 8 7
-// @hydro-local _aes_polyval_update data const*u8 aes.hydro 831 0 0 16 8 3
-// @hydro-local _aes_polyval_update len u64 aes.hydro 831 0 0 24 8 3
-// @hydro-local _aes_polyval_update bytes *u8 aes.hydro 832 0 0 32 8 2
-// @hydro-local _aes_polyval_update pos u64 aes.hydro 833 1 3 0 8 6
-// @hydro-local _aes_polyval_update i usize aes.hydro 835 1 1 0 8 6
-// @hydro-local _aes_polyval_update lo u64 aes.hydro 841 2 3 0 8 6
-// @hydro-local _aes_polyval_update hi u64 aes.hydro 842 2 2 0 8 6
-// @hydro-local _aes_polyval_update bits u64 aes.hydro 845 2 1 0 8 6
-// @hydro-local _aes_polyval_update j usize aes.hydro 846 2 0 0 8 6
-// @hydro-local _aes_polyval_update mask u64 aes.hydro 848 1 0 0 8 6
-// @hydro-local _aes_polyval_update reduce u64 aes.hydro 851 1 0 0 8 6
-// @loc aes.hydro:831
+// @hydro-local _aes_polyval_mul acc *u64 aes.hydro 745 1 3 0 8 7
+// @hydro-local _aes_polyval_mul h const*u64 aes.hydro 745 1 1 0 8 7
+// @hydro-local _aes_polyval_mul lo u64 aes.hydro 749 2 3 0 8 6
+// @hydro-local _aes_polyval_mul hi u64 aes.hydro 750 2 2 0 8 6
+// @hydro-local _aes_polyval_mul i usize aes.hydro 751 1 2 0 8 6
+// @hydro-local _aes_polyval_mul bits u64 aes.hydro 753 2 1 0 8 6
+// @hydro-local _aes_polyval_mul j usize aes.hydro 754 2 0 0 8 6
+// @hydro-local _aes_polyval_mul mask u64 aes.hydro 756 1 0 0 8 6
+// @hydro-local _aes_polyval_mul reduce u64 aes.hydro 759 1 0 0 8 6
+// @loc aes.hydro:745
 align 4
-_aes_polyval_update:
+_aes_polyval_mul:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l4: u64), align 16
-			r_s4 := a0
-			r_s2 := a1
-			mem64[stack + frame.l2] = a2
-			mem64[stack + frame.l3] = a3
-			// @loc aes.hydro:832
-			t0 := r_s4
-			mem64[stack + frame.l4] = t0
-			// @loc aes.hydro:833
-			r_s3 = 0
-			// @loc aes.hydro:834
-			.L189:
-			t0 = mem64[stack + frame.l3]
-			if r_s3 >=u t0 then
-				goto .L190
-			end
-			// @loc aes.hydro:835
-			r_s1 = 0
-			// @loc aes.hydro:836
-			.L191:
-			if r_s1 >=u 16 then
-				goto .L192
-			end
-			t0 = mem64[stack + frame.l3]
-			if r_s3 >=u t0 then
-				goto .L192
-			end
-			// @loc aes.hydro:837
-			t0 := r_s1
-			t1 = mem64[stack + frame.l4]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t1 = mem64[stack + frame.l2]
-			t0 = mem8[t1 + r_s3]
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.e0]
-			t0 = mem8[t0]
-			t1 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc aes.hydro:838
-			r_s1 += 1
-			// @loc aes.hydro:839
-			r_s3 += 1
-			goto .L191
-			.L192:
-			// @loc aes.hydro:841
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+			r_s3 := a0
+			r_s1 := a1
+			// @loc aes.hydro:746
+
+			// prove: secret_mem abi.arg0, abi.arg1
+
+			// @loc aes.hydro:749
 			r_s8 = 0
-			// @loc aes.hydro:842
+			// @loc aes.hydro:750
 			r_s7 = 0
-			// @loc aes.hydro:843
-			r_s1 = 0
-			// @loc aes.hydro:844
-			.L193:
-			if r_s1 >=u 2 then
-				goto .L194
+			// @loc aes.hydro:751
+			r_s2 = 0
+			// @loc aes.hydro:752
+			.L173:
+			if r_s2 >=u 2 then
+				goto .L174
 			end
-			// @loc aes.hydro:845
-			t0 = mem64[r_s4 + r_s1 * 8]
+			// @loc aes.hydro:753
+			t0 = mem64[r_s3 + r_s2 * 8]
 			r_s6 := t0
-			// @loc aes.hydro:846
+			// @loc aes.hydro:754
 			r_s5 = 0
-			// @loc aes.hydro:847
-			.L195:
+			// @loc aes.hydro:755
+			.L175:
 			if r_s5 >=u 64 then
-				goto .L196
+				goto .L176
 			end
-			// @loc aes.hydro:848
+			// @loc aes.hydro:756
 			t0 := r_s6
 			t0 &= 1
 			t1 := t0
 			t0 = 0
 			t0 -= t1
 			r_s0 := t0
-			// @loc aes.hydro:849
-			t0 = mem64[r_s2]
+			// @loc aes.hydro:757
+			t0 = mem64[r_s1]
 			t0 &= r_s0
 			r_s8 ~= t0
-			// @loc aes.hydro:850
-			t0 = mem64[r_s2 + 8]
+			// @loc aes.hydro:758
+			t0 = mem64[r_s1 + 8]
 			t0 &= r_s0
 			r_s7 ~= t0
-			// @loc aes.hydro:851
+			// @loc aes.hydro:759
 			t0 := r_s8
 			t0 &= 1
 			t1 := t0
 			t0 = 0
 			t0 -= t1
 			r_s0 := t0
-			// @loc aes.hydro:852
+			// @loc aes.hydro:760
 			t0 := r_s8
 			t0 >>= 1
 			mem64[stack + frame.e0] = t0
@@ -7276,7 +6393,7 @@ _aes_polyval_update:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s8 := t0
-			// @loc aes.hydro:853
+			// @loc aes.hydro:761
 			t0 := r_s7
 			t0 >>= 1
 			mem64[stack + frame.e0] = t0
@@ -7287,43 +6404,111 @@ _aes_polyval_update:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			r_s7 := t0
-			// @loc aes.hydro:854
+			// @loc aes.hydro:762
 			r_s6 >>= 1
-			// @loc aes.hydro:855
+			// @loc aes.hydro:763
 			r_s5 += 1
-			goto .L195
-			.L196:
-			// @loc aes.hydro:857
-			r_s1 += 1
-			goto .L193
-			.L194:
-			// @loc aes.hydro:859
+			goto .L175
+			.L176:
+			// @loc aes.hydro:765
+			r_s2 += 1
+			goto .L173
+			.L174:
+			// @loc aes.hydro:767
 			t0 := r_s8
-			mem64[r_s4] = t0
-			// @loc aes.hydro:860
+			mem64[r_s3] = t0
+			// @loc aes.hydro:768
 			t0 := r_s7
-			mem64[r_s4 + 8] = t0
-			goto .L189
-			.L190:
-			.L188:
+			mem64[r_s3 + 8] = t0
+			.L172:
 		end
 		ret
 	end
 
-// @hydro-local _gcm_siv p const*AesAeadParams aes.hydro 864 1 1 0 8 7
-// @hydro-local _gcm_siv opening bool aes.hydro 864 0 0 16 1 3
-// @hydro-local _gcm_siv master const*AesKey aes.hydro 866 1 2 0 8 6
-// @hydro-local _gcm_siv nonce const*u8 aes.hydro 868 1 4 0 8 6
-// @hydro-local _gcm_siv derived [6]u64 aes.hydro 869 0 0 24 48 2
-// @hydro-local _gcm_siv input [4]u32 aes.hydro 870 0 0 72 16 2
-// @hydro-local _gcm_siv block [2]u64 aes.hydro 871 0 0 88 16 2
-// @hydro-local _gcm_siv k AesKey aes.hydro 872 0 0 104 488 2
-// @hydro-local _gcm_siv nk usize aes.hydro 873 1 3 0 8 6
-// @hydro-local _gcm_siv i usize aes.hydro 876 1 0 0 8 6
-// @hydro-local _gcm_siv plaintext const*u8 aes.hydro 884 1 3 0 8 6
-// @hydro-local _gcm_siv acc [2]u64 aes.hydro 889 0 0 592 16 2
-// @hydro-local _gcm_siv tag *u8 aes.hydro 890 1 2 0 8 6
-// @loc aes.hydro:864
+// @hydro-local _aes_polyval_update acc *u64 aes.hydro 771 0 0 16 8 3
+// @hydro-local _aes_polyval_update h const*u64 aes.hydro 771 0 0 24 8 3
+// @hydro-local _aes_polyval_update data const*u8 aes.hydro 771 1 3 0 8 7
+// @hydro-local _aes_polyval_update len u64 aes.hydro 771 1 2 0 8 7
+// @hydro-local _aes_polyval_update bytes *u8 aes.hydro 772 1 4 0 8 6
+// @hydro-local _aes_polyval_update pos u64 aes.hydro 773 1 0 0 8 6
+// @hydro-local _aes_polyval_update i usize aes.hydro 775 1 1 0 8 6
+// @loc aes.hydro:771
+align 4
+_aes_polyval_update:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64), align 16
+			mem64[stack + frame.l0] = a0
+			mem64[stack + frame.l1] = a1
+			r_s3 := a2
+			r_s2 := a3
+			// @loc aes.hydro:772
+			t0 = mem64[stack + frame.l0]
+			r_s4 := t0
+			// @loc aes.hydro:773
+			r_s0 = 0
+			// @loc aes.hydro:774
+			.L178:
+			if r_s0 >=u r_s2 then
+				goto .L179
+			end
+			// @loc aes.hydro:775
+			r_s1 = 0
+			// @loc aes.hydro:776
+			.L180:
+			if r_s1 >=u 16 then
+				goto .L181
+			end
+			if r_s0 >=u r_s2 then
+				goto .L181
+			end
+			// @loc aes.hydro:777
+			t0 := r_s1
+			t1 := r_s4
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem8[r_s3 + r_s0]
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			t0 = mem8[t0]
+			t1 = mem64[stack + frame.e1]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem8[t1] = t0
+			// @loc aes.hydro:778
+			r_s1 += 1
+			// @loc aes.hydro:779
+			r_s0 += 1
+			goto .L180
+			.L181:
+			// @loc aes.hydro:781
+			a0 = mem64[stack + frame.l0]
+			a1 = mem64[stack + frame.l1]
+			invoke _aes_polyval_mul
+			goto .L178
+			.L179:
+			.L177:
+		end
+		ret
+	end
+
+// @hydro-local _gcm_siv p const*AesAeadParams aes.hydro 785 1 1 0 8 7
+// @hydro-local _gcm_siv opening bool aes.hydro 785 0 0 16 1 3
+// @hydro-local _gcm_siv master const*AesKey aes.hydro 787 1 2 0 8 6
+// @hydro-local _gcm_siv nonce const*u8 aes.hydro 789 1 4 0 8 6
+// @hydro-local _gcm_siv derived [6]u64 aes.hydro 790 0 0 24 48 2
+// @hydro-local _gcm_siv input [4]u32 aes.hydro 791 0 0 72 16 2
+// @hydro-local _gcm_siv block [2]u64 aes.hydro 792 0 0 88 16 2
+// @hydro-local _gcm_siv k AesKey aes.hydro 793 0 0 104 488 2
+// @hydro-local _gcm_siv nk usize aes.hydro 794 1 3 0 8 6
+// @hydro-local _gcm_siv i usize aes.hydro 797 1 0 0 8 6
+// @hydro-local _gcm_siv plaintext const*u8 aes.hydro 805 1 3 0 8 6
+// @hydro-local _gcm_siv acc [2]u64 aes.hydro 810 0 0 592 16 2
+// @hydro-local _gcm_siv tag *u8 aes.hydro 811 1 2 0 8 6
+// @loc aes.hydro:785
 align 4
 _gcm_siv:
 	do
@@ -7334,51 +6519,51 @@ _gcm_siv:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l4: u8[48], l5: u8[16], l6: u8[16], l7: u8[488], l11: u8[16]), align 16
 			r_s1 := a0
 			mem64[stack + frame.l1] = a1
-			// @loc aes.hydro:865
+			// @loc aes.hydro:786
 			a0 := r_s1
 			invoke _valid_aead
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L198
+				goto .L183
 			end
 			r0 = 0
-			goto .L197
-			.L198:
-			// @loc aes.hydro:866
+			goto .L182
+			.L183:
+			// @loc aes.hydro:787
 			t0 = mem64[r_s1]
 			r_s2 := t0
-			// @loc aes.hydro:867
+			// @loc aes.hydro:788
 			t0 = mem32[r_s2 + 480]
 			if t0 == 12 then
-				goto .L200
+				goto .L185
 			end
 			t0 = mem64[r_s1 + 16]
 			if t0 ~= 12 then
-				goto .L200
+				goto .L185
 			end
 			t0 = mem64[r_s1 + 72]
 			if t0 == 16 then
-				goto .L199
+				goto .L184
 			end
-			.L200:
+			.L185:
 			r0 = 0
-			goto .L197
-			.L199:
-			// @loc aes.hydro:868
+			goto .L182
+			.L184:
+			// @loc aes.hydro:789
 			t0 = mem64[r_s1 + 8]
 			r_s4 := t0
-			// @loc aes.hydro:869
-			// @loc aes.hydro:870
-			// @loc aes.hydro:871
-			// @loc aes.hydro:872
-			// @loc aes.hydro:873
+			// @loc aes.hydro:790
+			// @loc aes.hydro:791
+			// @loc aes.hydro:792
+			// @loc aes.hydro:793
+			// @loc aes.hydro:794
 			r_s3 = 4
-			// @loc aes.hydro:874
+			// @loc aes.hydro:795
 			t0 = mem32[r_s2 + 480]
 			if t0 == 14 then
 				r_s3 = 8
 			end
-			// @loc aes.hydro:875
+			// @loc aes.hydro:796
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -7389,17 +6574,17 @@ _gcm_siv:
 			a1 := r_s4
 			a2 = 12
 			invoke _aes_copy
-			// @loc aes.hydro:876
+			// @loc aes.hydro:797
 			r_s0 = 0
-			// @loc aes.hydro:877
-			.L201:
+			// @loc aes.hydro:798
+			.L186:
 			t0 := r_s3
 			t0 >>= 1
 			t0 += 2
 			if r_s0 >=u t0 then
-				goto .L202
+				goto .L187
 			end
-			// @loc aes.hydro:878
+			// @loc aes.hydro:799
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7409,7 +6594,7 @@ _gcm_siv:
 			t1 := t0
 			t0 := r_s0
 			mem32[t1] = t0
-			// @loc aes.hydro:879
+			// @loc aes.hydro:800
 			a0 := r_s2
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -7426,16 +6611,16 @@ _gcm_siv:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes.hydro:880
+			// @loc aes.hydro:801
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0]
 			addr_stack @t1, frame.l4
 			mem64[t1 + r_s0 * 8] = t0
-			// @loc aes.hydro:881
+			// @loc aes.hydro:802
 			r_s0 += 1
-			goto .L201
-			.L202:
-			// @loc aes.hydro:883
+			goto .L186
+			.L187:
+			// @loc aes.hydro:804
 			addr_stack @t0, frame.l7
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -7447,13 +6632,13 @@ _gcm_siv:
 			a1 := t0
 			a2 := r_s3
 			invoke _aes_init_common
-			// @loc aes.hydro:884
+			// @loc aes.hydro:805
 			t0 = mem64[r_s1 + 40]
 			r_s3 := t0
-			// @loc aes.hydro:885
+			// @loc aes.hydro:806
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
-				// @loc aes.hydro:886
+				// @loc aes.hydro:807
 				a0 := r_s1
 				addr_stack @t0, frame.l7
 				a1 := t0
@@ -7461,12 +6646,12 @@ _gcm_siv:
 				a2 := t0
 				a3 = 1
 				invoke _aead_ctr
-				// @loc aes.hydro:887
+				// @loc aes.hydro:808
 				t0 = mem64[r_s1 + 48]
 				r_s3 := t0
 			end
-			// @loc aes.hydro:889
-			// @loc aes.hydro:890
+			// @loc aes.hydro:810
+			// @loc aes.hydro:811
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7474,11 +6659,11 @@ _gcm_siv:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc aes.hydro:891
+			// @loc aes.hydro:812
 			a0 := r_s2
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:892
+			// @loc aes.hydro:813
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7498,7 +6683,7 @@ _gcm_siv:
 			t0 = mem64[r_s1 + 32]
 			a3 := t0
 			invoke _aes_polyval_update
-			// @loc aes.hydro:893
+			// @loc aes.hydro:814
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7517,7 +6702,7 @@ _gcm_siv:
 			t0 = mem64[r_s1 + 56]
 			a3 := t0
 			invoke _aes_polyval_update
-			// @loc aes.hydro:894
+			// @loc aes.hydro:815
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7529,7 +6714,7 @@ _gcm_siv:
 			t0 <<= 3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc aes.hydro:895
+			// @loc aes.hydro:816
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -7541,7 +6726,7 @@ _gcm_siv:
 			t0 <<= 3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc aes.hydro:896
+			// @loc aes.hydro:817
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7565,14 +6750,14 @@ _gcm_siv:
 			a2 := t0
 			a3 = 16
 			invoke _aes_polyval_update
-			// @loc aes.hydro:897
+			// @loc aes.hydro:818
 			r_s0 = 0
-			// @loc aes.hydro:898
-			.L203:
+			// @loc aes.hydro:819
+			.L188:
 			if r_s0 >=u 12 then
-				goto .L204
+				goto .L189
 			end
-			// @loc aes.hydro:899
+			// @loc aes.hydro:820
 			t0 := r_s0
 			t1 := r_s2
 			t0 += t1
@@ -7585,25 +6770,25 @@ _gcm_siv:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:900
+			// @loc aes.hydro:821
 			r_s0 += 1
-			goto .L203
-			.L204:
-			// @loc aes.hydro:902
+			goto .L188
+			.L189:
+			// @loc aes.hydro:823
 			t0 = mem8[r_s2 + 15]
 			t1 = 127
 			t0 &= t1
 			mem8[r_s2 + 15] = t0
-			// @loc aes.hydro:903
+			// @loc aes.hydro:824
 			addr_stack @t0, frame.l7
 			a0 := t0
 			a1 := r_s2
 			a2 := r_s2
 			invoke encrypt_block
-			// @loc aes.hydro:904
+			// @loc aes.hydro:825
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
-				goto .L205
+				goto .L190
 			end
 			a0 := r_s1
 			addr_stack @t0, frame.l7
@@ -7611,13 +6796,13 @@ _gcm_siv:
 			a2 := r_s2
 			a3 = 1
 			invoke _aead_ctr
-			.L205:
-			// @loc aes.hydro:905
+			.L190:
+			// @loc aes.hydro:826
 			addr_stack @t0, frame.l7
 			a0 := t0
 			a1 = 488
 			invoke ct.memzero
-			// @loc aes.hydro:906
+			// @loc aes.hydro:827
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7627,7 +6812,7 @@ _gcm_siv:
 			a0 := t0
 			a1 = 48
 			invoke ct.memzero
-			// @loc aes.hydro:907
+			// @loc aes.hydro:828
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7637,18 +6822,18 @@ _gcm_siv:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:908
+			// @loc aes.hydro:829
 			a0 := r_s1
 			a1 := r_s2
 			a2 = mem64[stack + frame.l1]
 			invoke _finish_tag
-			.L197:
+			.L182:
 		end
 		ret
 	end
 
-// @hydro-local gcm_siv_seal p const*AesAeadParams aes.hydro 911 1 0 0 8 7
-// @loc aes.hydro:911
+// @hydro-local gcm_siv_seal p const*AesAeadParams aes.hydro 832 1 0 0 8 7
+// @loc aes.hydro:832
 align 4
 gcm_siv_seal:
 	do
@@ -7658,17 +6843,17 @@ gcm_siv_seal:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:912
+			// @loc aes.hydro:833
 			a0 := r_s0
 			a1 = 0
 			invoke _gcm_siv
-			.L206:
+			.L191:
 		end
 		ret
 	end
 
-// @hydro-local gcm_siv_open p const*AesAeadParams aes.hydro 915 1 0 0 8 7
-// @loc aes.hydro:915
+// @hydro-local gcm_siv_open p const*AesAeadParams aes.hydro 836 1 0 0 8 7
+// @loc aes.hydro:836
 align 4
 gcm_siv_open:
 	do
@@ -7678,25 +6863,25 @@ gcm_siv_open:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:916
+			// @loc aes.hydro:837
 			a0 := r_s0
 			a1 = 1
 			invoke _gcm_siv
-			.L207:
+			.L192:
 		end
 		ret
 	end
 
-// @hydro-local _aes_ocb3_init_offset k const*AesKey aes.hydro 920 1 1 0 8 7
-// @hydro-local _aes_ocb3_init_offset p const*AesAeadParams aes.hydro 920 1 0 0 8 7
-// @hydro-local _aes_ocb3_init_offset offset *u8 aes.hydro 920 1 3 0 8 7
-// @hydro-local _aes_ocb3_init_offset stretch [24]u8 aes.hydro 921 0 0 16 24 2
-// @hydro-local _aes_ocb3_init_offset bottom u8 aes.hydro 926 1 2 0 1 6
-// @hydro-local _aes_ocb3_init_offset i usize aes.hydro 929 1 0 0 8 6
-// @hydro-local _aes_ocb3_init_offset shift u16 aes.hydro 934 1 4 0 2 6
-// @hydro-local _aes_ocb3_init_offset j usize aes.hydro 937 1 1 0 8 6
-// @hydro-local _aes_ocb3_init_offset pair u16 aes.hydro 938 1 1 0 2 6
-// @loc aes.hydro:920
+// @hydro-local _aes_ocb3_init_offset k const*AesKey aes.hydro 841 1 1 0 8 7
+// @hydro-local _aes_ocb3_init_offset p const*AesAeadParams aes.hydro 841 1 0 0 8 7
+// @hydro-local _aes_ocb3_init_offset offset *u8 aes.hydro 841 1 3 0 8 7
+// @hydro-local _aes_ocb3_init_offset stretch [24]u8 aes.hydro 842 0 0 16 24 2
+// @hydro-local _aes_ocb3_init_offset bottom u8 aes.hydro 847 1 2 0 1 6
+// @hydro-local _aes_ocb3_init_offset i usize aes.hydro 850 1 0 0 8 6
+// @hydro-local _aes_ocb3_init_offset shift u16 aes.hydro 855 1 4 0 2 6
+// @hydro-local _aes_ocb3_init_offset j usize aes.hydro 858 1 1 0 8 6
+// @hydro-local _aes_ocb3_init_offset pair u16 aes.hydro 859 1 1 0 2 6
+// @loc aes.hydro:841
 align 4
 _aes_ocb3_init_offset:
 	do
@@ -7708,8 +6893,8 @@ _aes_ocb3_init_offset:
 			r_s1 := a0
 			r_s0 := a1
 			r_s3 := a2
-			// @loc aes.hydro:921
-			// @loc aes.hydro:922
+			// @loc aes.hydro:842
+			// @loc aes.hydro:843
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7718,7 +6903,7 @@ _aes_ocb3_init_offset:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:923
+			// @loc aes.hydro:844
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7729,7 +6914,7 @@ _aes_ocb3_init_offset:
 			t0 <<= 4
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:924
+			// @loc aes.hydro:845
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 16]
@@ -7744,7 +6929,7 @@ _aes_ocb3_init_offset:
 			t0 |= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:925
+			// @loc aes.hydro:846
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 16]
@@ -7759,13 +6944,13 @@ _aes_ocb3_init_offset:
 			t0 = mem64[r_s0 + 16]
 			a2 := t0
 			invoke _aes_copy
-			// @loc aes.hydro:926
+			// @loc aes.hydro:847
 			addr_stack @t0, frame.l3
 			t0 = mem8[t0 + 15]
 			t0 &= 63
 			t0 = zext8(t0)
 			r_s2 := t0
-			// @loc aes.hydro:927
+			// @loc aes.hydro:848
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 15
@@ -7777,7 +6962,7 @@ _aes_ocb3_init_offset:
 			t0 &= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:928
+			// @loc aes.hydro:849
 			a0 := r_s1
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
@@ -7792,14 +6977,14 @@ _aes_ocb3_init_offset:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes.hydro:929
+			// @loc aes.hydro:850
 			r_s0 = 0
-			// @loc aes.hydro:930
-			.L209:
+			// @loc aes.hydro:851
+			.L194:
 			if r_s0 >=u 8 then
-				goto .L210
+				goto .L195
 			end
-			// @loc aes.hydro:931
+			// @loc aes.hydro:852
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -7819,30 +7004,30 @@ _aes_ocb3_init_offset:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes.hydro:932
+			// @loc aes.hydro:853
 			r_s0 += 1
-			goto .L209
-			.L210:
-			// @loc aes.hydro:934
+			goto .L194
+			.L195:
+			// @loc aes.hydro:855
 			t0 := r_s2
 			t0 &= 7
 			t0 = zext8(t0)
 			r_s4 := t0
-			// @loc aes.hydro:935
+			// @loc aes.hydro:856
 			r_s0 = 0
-			// @loc aes.hydro:936
-			.L211:
+			// @loc aes.hydro:857
+			.L196:
 			if r_s0 >=u 16 then
-				goto .L212
+				goto .L197
 			end
-			// @loc aes.hydro:937
+			// @loc aes.hydro:858
 			t0 := r_s2
 			t0 >>= 3
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s1 := t0
-			// @loc aes.hydro:938
+			// @loc aes.hydro:859
 			addr_stack @t1, frame.l3
 			t0 = mem8[t1 + r_s1]
 			t0 <<= 8
@@ -7856,7 +7041,7 @@ _aes_ocb3_init_offset:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s1 := t0
-			// @loc aes.hydro:939
+			// @loc aes.hydro:860
 			t0 = 8
 			t0 -= r_s4
 			t0 = zext16(t0)
@@ -7871,11 +7056,11 @@ _aes_ocb3_init_offset:
 				lsrv @t0:32, @t0:32, @t1:32
 			end
 			mem8[r_s3 + r_s0] = t0
-			// @loc aes.hydro:940
+			// @loc aes.hydro:861
 			r_s0 += 1
-			goto .L211
-			.L212:
-			// @loc aes.hydro:942
+			goto .L196
+			.L197:
+			// @loc aes.hydro:863
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7884,17 +7069,17 @@ _aes_ocb3_init_offset:
 			a0 := t0
 			a1 = 24
 			invoke ct.memzero
-			.L208:
+			.L193:
 		end
 		ret
 	end
 
-// @hydro-local _ocb_advance offset *u8 aes.hydro 945 1 1 0 8 7
-// @hydro-local _ocb_advance first const*u8 aes.hydro 945 1 0 0 8 7
-// @hydro-local _ocb_advance index usize aes.hydro 945 1 2 0 8 7
-// @hydro-local _ocb_advance delta [16]u8 aes.hydro 946 0 0 8 16 2
-// @hydro-local _ocb_advance n usize aes.hydro 948 1 0 0 8 6
-// @loc aes.hydro:945
+// @hydro-local _ocb_advance offset *u8 aes.hydro 866 1 1 0 8 7
+// @hydro-local _ocb_advance first const*u8 aes.hydro 866 1 0 0 8 7
+// @hydro-local _ocb_advance index usize aes.hydro 866 1 2 0 8 7
+// @hydro-local _ocb_advance delta [16]u8 aes.hydro 867 0 0 8 16 2
+// @hydro-local _ocb_advance n usize aes.hydro 869 1 0 0 8 6
+// @loc aes.hydro:866
 align 4
 _ocb_advance:
 	do
@@ -7906,8 +7091,8 @@ _ocb_advance:
 			r_s1 := a0
 			r_s0 := a1
 			r_s2 := a2
-			// @loc aes.hydro:946
-			// @loc aes.hydro:947
+			// @loc aes.hydro:867
+			// @loc aes.hydro:868
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7917,29 +7102,28 @@ _ocb_advance:
 			a1 := r_s0
 			a2 = 16
 			invoke _aes_copy
-			// @loc aes.hydro:948
+			// @loc aes.hydro:869
 			r_s0 := r_s2
-			// @loc aes.hydro:949
-			.L214:
+			// @loc aes.hydro:870
+			.L199:
 			t0 := r_s0
 			t0 &= 1
 			if t0 ~= 0 then
-				goto .L215
+				goto .L200
 			end
-			// @loc aes.hydro:950
+			// @loc aes.hydro:871
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			a1 = 0
-			invoke _double
-			// @loc aes.hydro:951
+			invoke _aes_dbl_be128
+			// @loc aes.hydro:872
 			r_s0 >>= 1
-			goto .L214
-			.L215:
-			// @loc aes.hydro:953
+			goto .L199
+			.L200:
+			// @loc aes.hydro:874
 			a0 := r_s1
 			a1 := r_s1
 			addr_stack @t0, frame.l3
@@ -7949,7 +7133,7 @@ _ocb_advance:
 			t0 += t1
 			a2 := t0
 			invoke _aes_xor16
-			// @loc aes.hydro:954
+			// @loc aes.hydro:875
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7958,31 +7142,31 @@ _ocb_advance:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			.L213:
+			.L198:
 		end
 		ret
 	end
 
-// @hydro-local _ocb3 p const*AesAeadParams aes.hydro 957 0 0 16 8 3
-// @hydro-local _ocb3 opening bool aes.hydro 957 1 3 0 1 7
-// @hydro-local _ocb3 k const*AesKey aes.hydro 960 1 4 0 8 6
-// @hydro-local _ocb3 star [16]u8 aes.hydro 961 0 0 72 16 2
-// @hydro-local _ocb3 dollar [16]u8 aes.hydro 962 0 0 88 16 2
-// @hydro-local _ocb3 first [16]u8 aes.hydro 963 0 0 104 16 2
-// @hydro-local _ocb3 offset [16]u8 aes.hydro 964 0 0 120 16 2
-// @hydro-local _ocb3 sum [16]u8 aes.hydro 965 0 0 136 16 2
-// @hydro-local _ocb3 tag [16]u8 aes.hydro 966 0 0 152 16 2
-// @hydro-local _ocb3 block [16]u8 aes.hydro 967 0 0 168 16 2
-// @hydro-local _ocb3 tmp *u8 aes.hydro 968 1 1 0 8 6
-// @hydro-local _ocb3 delta *u8 aes.hydro 969 1 2 0 8 6
-// @hydro-local _ocb3 aad const*u8 aes.hydro 980 0 0 24 8 2
-// @hydro-local _ocb3 pos usize aes.hydro 981 1 0 0 8 6
-// @hydro-local _ocb3 len usize aes.hydro 982 0 0 32 8 2
-// @hydro-local _ocb3 src const*u8 aes.hydro 1001 0 0 40 8 2
-// @hydro-local _ocb3 dst *u8 aes.hydro 1002 0 0 48 8 2
-// @hydro-local _ocb3 i usize aes.hydro 1017 0 0 56 8 2
-// @hydro-local _ocb3 value u8 aes.hydro 1019 0 0 64 1 2
-// @loc aes.hydro:957
+// @hydro-local _ocb3 p const*AesAeadParams aes.hydro 878 0 0 16 8 3
+// @hydro-local _ocb3 opening bool aes.hydro 878 1 3 0 1 7
+// @hydro-local _ocb3 k const*AesKey aes.hydro 881 1 4 0 8 6
+// @hydro-local _ocb3 star [16]u8 aes.hydro 882 0 0 72 16 2
+// @hydro-local _ocb3 dollar [16]u8 aes.hydro 883 0 0 88 16 2
+// @hydro-local _ocb3 first [16]u8 aes.hydro 884 0 0 104 16 2
+// @hydro-local _ocb3 offset [16]u8 aes.hydro 885 0 0 120 16 2
+// @hydro-local _ocb3 sum [16]u8 aes.hydro 886 0 0 136 16 2
+// @hydro-local _ocb3 tag [16]u8 aes.hydro 887 0 0 152 16 2
+// @hydro-local _ocb3 block [16]u8 aes.hydro 888 0 0 168 16 2
+// @hydro-local _ocb3 tmp *u8 aes.hydro 889 1 1 0 8 6
+// @hydro-local _ocb3 delta *u8 aes.hydro 890 1 2 0 8 6
+// @hydro-local _ocb3 aad const*u8 aes.hydro 901 0 0 24 8 2
+// @hydro-local _ocb3 pos usize aes.hydro 902 1 0 0 8 6
+// @hydro-local _ocb3 len usize aes.hydro 903 0 0 32 8 2
+// @hydro-local _ocb3 src const*u8 aes.hydro 922 0 0 40 8 2
+// @hydro-local _ocb3 dst *u8 aes.hydro 923 0 0 48 8 2
+// @hydro-local _ocb3 i usize aes.hydro 938 0 0 56 8 2
+// @hydro-local _ocb3 value u8 aes.hydro 940 0 0 64 1 2
+// @loc aes.hydro:878
 align 4
 _ocb3:
 	do
@@ -7993,57 +7177,57 @@ _ocb3:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l3: u8[16], l4: u8[16], l5: u8[16], l6: u8[16], l7: u8[16], l8: u8[16], l9: u8[16]), align 16
 			mem64[stack + frame.l0] = a0
 			r_s3 := a1
-			// @loc aes.hydro:958
+			// @loc aes.hydro:879
 			a0 = mem64[stack + frame.l0]
 			invoke _valid_aead
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L217
+				goto .L202
 			end
 			r0 = 0
-			goto .L216
-			.L217:
-			// @loc aes.hydro:959
+			goto .L201
+			.L202:
+			// @loc aes.hydro:880
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 16]
 			if t0 == 0 then
-				goto .L219
+				goto .L204
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 16]
 			if t0 <=u 15 then
-				goto .L218
+				goto .L203
 			end
-			.L219:
+			.L204:
 			r0 = 0
-			goto .L216
-			.L218:
-			// @loc aes.hydro:960
+			goto .L201
+			.L203:
+			// @loc aes.hydro:881
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			r_s4 := t0
-			// @loc aes.hydro:961
-			// @loc aes.hydro:962
-			// @loc aes.hydro:963
-			// @loc aes.hydro:964
-			// @loc aes.hydro:965
-			// @loc aes.hydro:966
-			// @loc aes.hydro:967
-			// @loc aes.hydro:968
+			// @loc aes.hydro:882
+			// @loc aes.hydro:883
+			// @loc aes.hydro:884
+			// @loc aes.hydro:885
+			// @loc aes.hydro:886
+			// @loc aes.hydro:887
+			// @loc aes.hydro:888
+			// @loc aes.hydro:889
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc aes.hydro:969
+			// @loc aes.hydro:890
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc aes.hydro:970
+			// @loc aes.hydro:891
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8052,7 +7236,7 @@ _ocb3:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:971
+			// @loc aes.hydro:892
 			a0 := r_s4
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
@@ -8067,7 +7251,7 @@ _ocb3:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes.hydro:972
+			// @loc aes.hydro:893
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8082,16 +7266,15 @@ _ocb3:
 			a1 := t0
 			a2 = 16
 			invoke _aes_copy
-			// @loc aes.hydro:973
+			// @loc aes.hydro:894
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			a1 = 0
-			invoke _double
-			// @loc aes.hydro:974
+			invoke _aes_dbl_be128
+			// @loc aes.hydro:895
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8106,16 +7289,15 @@ _ocb3:
 			a1 := t0
 			a2 = 16
 			invoke _aes_copy
-			// @loc aes.hydro:975
+			// @loc aes.hydro:896
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			a1 = 0
-			invoke _double
-			// @loc aes.hydro:978
+			invoke _aes_dbl_be128
+			// @loc aes.hydro:899
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8124,28 +7306,28 @@ _ocb3:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:979
+			// @loc aes.hydro:900
 			a0 := r_s2
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:980
+			// @loc aes.hydro:901
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 24]
 			mem64[stack + frame.l12] = t0
-			// @loc aes.hydro:981
+			// @loc aes.hydro:902
 			r_s0 = 0
-			// @loc aes.hydro:982
+			// @loc aes.hydro:903
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 32]
 			mem64[stack + frame.l14] = t0
-			// @loc aes.hydro:983
-			.L220:
+			// @loc aes.hydro:904
+			.L205:
 			t0 = mem64[stack + frame.l14]
 			t0 -= r_s0
 			if t0 <u 16 then
-				goto .L221
+				goto .L206
 			end
-			// @loc aes.hydro:984
+			// @loc aes.hydro:905
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -8161,7 +7343,7 @@ _ocb3:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _ocb_advance
-			// @loc aes.hydro:985
+			// @loc aes.hydro:906
 			a0 := r_s1
 			t0 := r_s0
 			t1 = mem64[stack + frame.l12]
@@ -8169,12 +7351,12 @@ _ocb3:
 			a1 := t0
 			a2 := r_s2
 			invoke _aes_xor16
-			// @loc aes.hydro:986
+			// @loc aes.hydro:907
 			a0 := r_s4
 			a1 := r_s1
 			a2 := r_s1
 			invoke encrypt_block
-			// @loc aes.hydro:987
+			// @loc aes.hydro:908
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8189,14 +7371,14 @@ _ocb3:
 			a1 := t0
 			a2 := r_s1
 			invoke _aes_xor16
-			// @loc aes.hydro:988
+			// @loc aes.hydro:909
 			r_s0 += 16
-			goto .L220
-			.L221:
-			// @loc aes.hydro:990
+			goto .L205
+			.L206:
+			// @loc aes.hydro:911
 			t0 = mem64[stack + frame.l14]
 			if r_s0 <u t0 then
-				// @loc aes.hydro:991
+				// @loc aes.hydro:912
 				a0 := r_s2
 				a1 := r_s2
 				addr_stack @t0, frame.l3
@@ -8206,11 +7388,11 @@ _ocb3:
 				t0 += t1
 				a2 := t0
 				invoke _aes_xor16
-				// @loc aes.hydro:992
+				// @loc aes.hydro:913
 				a0 := r_s1
 				a1 = 16
 				invoke ct.memzero
-				// @loc aes.hydro:993
+				// @loc aes.hydro:914
 				a0 := r_s1
 				t0 := r_s0
 				t1 = mem64[stack + frame.l12]
@@ -8220,23 +7402,23 @@ _ocb3:
 				t0 -= r_s0
 				a2 := t0
 				invoke _aes_copy
-				// @loc aes.hydro:994
+				// @loc aes.hydro:915
 				t0 = mem64[stack + frame.l14]
 				t0 -= r_s0
 				t1 := t0
 				t0 = 128
 				mem8[r_s1 + t1] = t0
-				// @loc aes.hydro:995
+				// @loc aes.hydro:916
 				a0 := r_s1
 				a1 := r_s1
 				a2 := r_s2
 				invoke _aes_xor16
-				// @loc aes.hydro:996
+				// @loc aes.hydro:917
 				a0 := r_s4
 				a1 := r_s1
 				a2 := r_s1
 				invoke encrypt_block
-				// @loc aes.hydro:997
+				// @loc aes.hydro:918
 				addr_stack @t0, frame.l8
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -8252,12 +7434,12 @@ _ocb3:
 				a2 := r_s1
 				invoke _aes_xor16
 			end
-			// @loc aes.hydro:999
+			// @loc aes.hydro:920
 			a0 := r_s4
 			a1 = mem64[stack + frame.l0]
 			a2 := r_s2
 			invoke _aes_ocb3_init_offset
-			// @loc aes.hydro:1000
+			// @loc aes.hydro:921
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8266,28 +7448,28 @@ _ocb3:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:1001
+			// @loc aes.hydro:922
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 40]
 			mem64[stack + frame.l15] = t0
-			// @loc aes.hydro:1002
+			// @loc aes.hydro:923
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 48]
 			mem64[stack + frame.l16] = t0
-			// @loc aes.hydro:1003
+			// @loc aes.hydro:924
 			r_s0 = 0
-			// @loc aes.hydro:1004
+			// @loc aes.hydro:925
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 56]
 			mem64[stack + frame.l14] = t0
-			// @loc aes.hydro:1005
-			.L222:
+			// @loc aes.hydro:926
+			.L207:
 			t0 = mem64[stack + frame.l14]
 			t0 -= r_s0
 			if t0 <u 16 then
-				goto .L223
+				goto .L208
 			end
-			// @loc aes.hydro:1006
+			// @loc aes.hydro:927
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -8303,9 +7485,9 @@ _ocb3:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _ocb_advance
-			// @loc aes.hydro:1007
+			// @loc aes.hydro:928
 			if r_s3 ~= 0 then
-				goto .L224
+				goto .L209
 			end
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
@@ -8324,8 +7506,8 @@ _ocb3:
 			t0 += t1
 			a2 := t0
 			invoke _aes_xor16
-			.L224:
-			// @loc aes.hydro:1008
+			.L209:
+			// @loc aes.hydro:929
 			a0 := r_s1
 			t0 := r_s0
 			t1 = mem64[stack + frame.l15]
@@ -8333,7 +7515,7 @@ _ocb3:
 			a1 := t0
 			a2 := r_s2
 			invoke _aes_xor16
-			// @loc aes.hydro:1009
+			// @loc aes.hydro:930
 			if r_s3 ~= 0 then
 				a0 := r_s4
 				a1 := r_s1
@@ -8345,7 +7527,7 @@ _ocb3:
 				a2 := r_s1
 				invoke encrypt_block
 			end
-			// @loc aes.hydro:1010
+			// @loc aes.hydro:931
 			t0 := r_s0
 			t1 = mem64[stack + frame.l16]
 			t0 += t1
@@ -8353,7 +7535,7 @@ _ocb3:
 			a1 := r_s1
 			a2 := r_s2
 			invoke _aes_xor16
-			// @loc aes.hydro:1011
+			// @loc aes.hydro:932
 			if r_s3 ~= 0 then
 				addr_stack @t0, frame.l7
 				mem64[stack + frame.e0] = t0
@@ -8373,14 +7555,14 @@ _ocb3:
 				a2 := t0
 				invoke _aes_xor16
 			end
-			// @loc aes.hydro:1012
+			// @loc aes.hydro:933
 			r_s0 += 16
-			goto .L222
-			.L223:
-			// @loc aes.hydro:1014
+			goto .L207
+			.L208:
+			// @loc aes.hydro:935
 			t0 = mem64[stack + frame.l14]
 			if r_s0 <u t0 then
-				// @loc aes.hydro:1015
+				// @loc aes.hydro:936
 				a0 := r_s2
 				a1 := r_s2
 				addr_stack @t0, frame.l3
@@ -8390,25 +7572,25 @@ _ocb3:
 				t0 += t1
 				a2 := t0
 				invoke _aes_xor16
-				// @loc aes.hydro:1016
+				// @loc aes.hydro:937
 				a0 := r_s4
 				a1 := r_s2
 				a2 := r_s1
 				invoke encrypt_block
-				// @loc aes.hydro:1017
+				// @loc aes.hydro:938
 				t0 = 0
 				mem64[stack + frame.l17] = t0
-				// @loc aes.hydro:1018
-				.L225:
+				// @loc aes.hydro:939
+				.L210:
 				t0 = mem64[stack + frame.l14]
 				if r_s0 >=u t0 then
-					goto .L226
+					goto .L211
 				end
-				// @loc aes.hydro:1019
+				// @loc aes.hydro:940
 				t1 = mem64[stack + frame.l15]
 				t0 = mem8[t1 + r_s0]
 				mem64[stack + frame.l18] = t0
-				// @loc aes.hydro:1020
+				// @loc aes.hydro:941
 				t0 = mem64[stack + frame.l17]
 				t0 = mem8[r_s1 + t0]
 				t1 := t0
@@ -8416,13 +7598,13 @@ _ocb3:
 				t0 ~= t1
 				t1 = mem64[stack + frame.l16]
 				mem8[t1 + r_s0] = t0
-				// @loc aes.hydro:1021
+				// @loc aes.hydro:942
 				if r_s3 ~= 0 then
 					t1 = mem64[stack + frame.l16]
 					t0 = mem8[t1 + r_s0]
 					mem64[stack + frame.l18] = t0
 				end
-				// @loc aes.hydro:1022
+				// @loc aes.hydro:943
 				addr_stack @t0, frame.l7
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l17]
@@ -8434,15 +7616,15 @@ _ocb3:
 				t0 ~= t1
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc aes.hydro:1023
+				// @loc aes.hydro:944
 				t0 = mem64[stack + frame.l17]
 				t0 += 1
 				mem64[stack + frame.l17] = t0
-				// @loc aes.hydro:1024
+				// @loc aes.hydro:945
 				r_s0 += 1
-				goto .L225
-				.L226:
-				// @loc aes.hydro:1026
+				goto .L210
+				.L211:
+				// @loc aes.hydro:947
 				addr_stack @t0, frame.l7
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l17]
@@ -8455,7 +7637,7 @@ _ocb3:
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 			end
-			// @loc aes.hydro:1028
+			// @loc aes.hydro:949
 			a0 := r_s1
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
@@ -8465,7 +7647,7 @@ _ocb3:
 			a1 := t0
 			a2 := r_s2
 			invoke _aes_xor16
-			// @loc aes.hydro:1029
+			// @loc aes.hydro:950
 			a0 := r_s1
 			a1 := r_s1
 			addr_stack @t0, frame.l4
@@ -8475,12 +7657,12 @@ _ocb3:
 			t0 += t1
 			a2 := t0
 			invoke _aes_xor16
-			// @loc aes.hydro:1030
+			// @loc aes.hydro:951
 			a0 := r_s4
 			a1 := r_s1
 			a2 := r_s1
 			invoke encrypt_block
-			// @loc aes.hydro:1031
+			// @loc aes.hydro:952
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8495,15 +7677,15 @@ _ocb3:
 			a1 := t0
 			a2 := r_s1
 			invoke _aes_xor16
-			// @loc aes.hydro:1032
+			// @loc aes.hydro:953
 			a0 := r_s1
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:1033
+			// @loc aes.hydro:954
 			a0 := r_s2
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:1034
+			// @loc aes.hydro:955
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8512,7 +7694,7 @@ _ocb3:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:1035
+			// @loc aes.hydro:956
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8521,7 +7703,7 @@ _ocb3:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:1036
+			// @loc aes.hydro:957
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8530,7 +7712,7 @@ _ocb3:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:1037
+			// @loc aes.hydro:958
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -8539,7 +7721,7 @@ _ocb3:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc aes.hydro:1038
+			// @loc aes.hydro:959
 			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
@@ -8549,13 +7731,13 @@ _ocb3:
 			a1 := t0
 			a2 := r_s3
 			invoke _finish_tag
-			.L216:
+			.L201:
 		end
 		ret
 	end
 
-// @hydro-local ocb3_seal p const*AesAeadParams aes.hydro 1041 1 0 0 8 7
-// @loc aes.hydro:1041
+// @hydro-local ocb3_seal p const*AesAeadParams aes.hydro 962 1 0 0 8 7
+// @loc aes.hydro:962
 align 4
 ocb3_seal:
 	do
@@ -8565,17 +7747,17 @@ ocb3_seal:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:1042
+			// @loc aes.hydro:963
 			a0 := r_s0
 			a1 = 0
 			invoke _ocb3
-			.L227:
+			.L212:
 		end
 		ret
 	end
 
-// @hydro-local ocb3_open p const*AesAeadParams aes.hydro 1045 1 0 0 8 7
-// @loc aes.hydro:1045
+// @hydro-local ocb3_open p const*AesAeadParams aes.hydro 966 1 0 0 8 7
+// @loc aes.hydro:966
 align 4
 ocb3_open:
 	do
@@ -8585,11 +7767,636 @@ ocb3_open:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes.hydro:1046
+			// @loc aes.hydro:967
 			a0 := r_s0
 			a1 = 1
 			invoke _ocb3
-			.L228:
+			.L213:
+		end
+		ret
+	end
+
+// @hydro-local _bp_gf16_mul a u64 aes.hydro 971 2 0 0 8 7
+// @hydro-local _bp_gf16_mul b u64 aes.hydro 971 2 1 0 8 7
+// @hydro-local _bp_gf16_mul a0 u64 aes.hydro 973 2 3 0 8 6
+// @hydro-local _bp_gf16_mul a1 u64 aes.hydro 974 2 2 0 8 6
+// @hydro-local _bp_gf16_mul b0 u64 aes.hydro 975 1 0 0 8 6
+// @hydro-local _bp_gf16_mul b1 u64 aes.hydro 976 1 1 0 8 6
+// @hydro-local _bp_gf16_mul t u64 aes.hydro 977 1 2 0 8 6
+// @hydro-local _bp_gf16_mul tw1 u64 aes.hydro 978 2 2 0 8 6
+// @hydro-local _bp_gf16_mul tw0 u64 aes.hydro 979 2 3 0 8 6
+// @hydro-local _bp_gf16_mul twist u64 aes.hydro 980 2 3 0 8 6
+// @hydro-local _bp_gf16_mul cross u64 aes.hydro 981 2 2 0 8 6
+// @loc aes.hydro:971
+align 4
+_bp_gf16_mul:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+			// @loc aes.hydro:973
+			t0 := r_s5
+			t0 >>= 48
+			mem64[stack + frame.e0] = t0
+			t0 := r_s5
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			r_s8 := t0
+			// @loc aes.hydro:974
+			t0 := r_s5
+			t0 >>= 32
+			t0 ~= r_s5
+			r_s7 := t0
+			// @loc aes.hydro:975
+			t0 := r_s6
+			t0 >>= 48
+			mem64[stack + frame.e0] = t0
+			t0 := r_s6
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			r_s0 := t0
+			// @loc aes.hydro:976
+			t0 := r_s6
+			t0 >>= 32
+			t0 ~= r_s6
+			r_s1 := t0
+			// @loc aes.hydro:977
+			t0 := r_s8
+			t0 ~= r_s7
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 ~= r_s1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s2 := t0
+			// @loc aes.hydro:978
+			t0 := r_s7
+			t0 &= r_s1
+			t0 ~= r_s2
+			r_s7 := t0
+			// @loc aes.hydro:979
+			t0 := r_s8
+			t0 &= r_s0
+			t0 ~= r_s2
+			t0 ~= r_s7
+			r_s8 := t0
+			// @loc aes.hydro:980
+			t0 := r_s7
+			t0 &= 65535
+			t0 <<= 16
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t0 &= 65535
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			r_s8 := t0
+			// @loc aes.hydro:981
+			t0 := r_s5
+			t0 >>= 16
+			t0 ~= r_s5
+			mem64[stack + frame.e0] = t0
+			t0 := r_s6
+			t0 >>= 16
+			t0 ~= r_s6
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			movi @t1, 281470681808895
+			t0 &= t1
+			r_s7 := t0
+			// @loc aes.hydro:982
+			t0 := r_s5
+			t0 &= r_s6
+			t0 ~= r_s7
+			mem64[stack + frame.e0] = t0
+			t0 := r_s7
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			t0 ~= r_s8
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			r0 := t0
+			.L214:
+		end
+		ret
+	end
+
+// @hydro-local _bp_gf256_inv pl *u16 aes.hydro 985 0 0 80 8 3
+// @hydro-local _bp_gf256_inv orig const*u16 aes.hydro 985 1 0 0 8 7
+// @hydro-local _bp_gf256_inv planes const*u64 aes.hydro 989 1 0 0 8 6
+// @hydro-local _bp_gf256_inv low u64 aes.hydro 990 0 0 88 8 2
+// @hydro-local _bp_gf256_inv high u64 aes.hydro 991 0 0 96 8 2
+// @hydro-local _bp_gf256_inv prod u64 aes.hydro 992 1 0 0 8 6
+// @hydro-local _bp_gf256_inv sum u64 aes.hydro 993 1 1 0 8 6
+// @hydro-local _bp_gf256_inv s0 u16 aes.hydro 994 1 2 0 2 6
+// @hydro-local _bp_gf256_inv s1 u16 aes.hydro 995 0 0 104 2 2
+// @hydro-local _bp_gf256_inv s2 u16 aes.hydro 996 0 0 112 2 2
+// @hydro-local _bp_gf256_inv s3 u16 aes.hydro 997 1 1 0 2 6
+// @hydro-local _bp_gf256_inv p0 u16 aes.hydro 998 1 3 0 2 6
+// @hydro-local _bp_gf256_inv p1 u16 aes.hydro 999 1 4 0 2 6
+// @hydro-local _bp_gf256_inv p2 u16 aes.hydro 1000 0 0 120 2 2
+// @hydro-local _bp_gf256_inv p3 u16 aes.hydro 1001 0 0 128 2 2
+// @hydro-local _bp_gf256_inv tw1 u16 aes.hydro 1002 1 2 0 2 6
+// @hydro-local _bp_gf256_inv tw0 u16 aes.hydro 1003 1 1 0 2 6
+// @hydro-local _bp_gf256_inv t u16 aes.hydro 1004 1 0 0 2 6
+// @hydro-local _bp_gf256_inv hl1 u16 aes.hydro 1005 0 0 136 2 2
+// @hydro-local _bp_gf256_inv hl0 u16 aes.hydro 1006 0 0 144 2 2
+// @hydro-local _bp_gf256_inv d1 u16 aes.hydro 1007 1 1 0 2 6
+// @hydro-local _bp_gf256_inv d0 u16 aes.hydro 1008 1 2 0 2 6
+// @hydro-local _bp_gf256_inv d3 u16 aes.hydro 1011 1 4 0 2 6
+// @hydro-local _bp_gf256_inv d2 u16 aes.hydro 1012 1 3 0 2 6
+// @hydro-local _bp_gf256_inv d u64 aes.hydro 1016 1 0 0 8 6
+// @hydro-local _bp_gf256_inv result_planes *u64 aes.hydro 1017 1 1 0 8 6
+// @loc aes.hydro:985
+align 4
+_bp_gf256_inv:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, e7: u64, e8: u64, e9: u64, l0: u64, l3: u64, l4: u64, l8: u64, l9: u64, l13: u64, l14: u64, l18: u64, l19: u64), align 16
+			mem64[stack + frame.l0] = a0
+			r_s0 := a1
+			// @loc aes.hydro:986
+
+			// prove: secret_mem abi.arg0, abi.arg1
+
+			// @loc aes.hydro:989
+			t0 := r_s0
+			r_s0 := t0
+			// @loc aes.hydro:990
+			t0 = mem64[r_s0]
+			mem64[stack + frame.l3] = t0
+			// @loc aes.hydro:991
+			t0 = mem64[r_s0 + 8]
+			mem64[stack + frame.l4] = t0
+			// @loc aes.hydro:992
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l4]
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l4]
+			t0 >>= 32
+			t1 = mem64[stack + frame.l4]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 >>= 32
+			t1 = mem64[stack + frame.l3]
+			t0 ~= t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 = mem64[stack + frame.e3]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.e3]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e2]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e5]
+			t0 ~= t1
+			mem64[stack + frame.e6] = t0
+			t0 = mem64[stack + frame.e5]
+			t0 &= 65535
+			t0 <<= 16
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e6]
+			t0 &= 65535
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 |= t1
+			mem64[stack + frame.e7] = t0
+			t0 = mem64[stack + frame.l4]
+			t0 >>= 16
+			t1 = mem64[stack + frame.l4]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 >>= 16
+			t1 = mem64[stack + frame.l3]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			movi @t1, 281470681808895
+			t0 &= t1
+			mem64[stack + frame.e8] = t0
+			t0 = mem64[stack + frame.l4]
+			t1 = mem64[stack + frame.l3]
+			t0 &= t1
+			t1 = mem64[stack + frame.e8]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e8]
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e7]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e7]
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			.L216:
+			r_s0 := t0
+			// @loc aes.hydro:993
+			t0 = mem64[stack + frame.l4]
+			t1 = mem64[stack + frame.l3]
+			t0 ~= t1
+			r_s1 := t0
+			// @loc aes.hydro:994
+			t0 := r_s1
+			t0 = zext16(t0)
+			r_s2 := t0
+			// @loc aes.hydro:995
+			t0 := r_s1
+			t0 >>= 16
+			t0 = zext16(t0)
+			mem64[stack + frame.l8] = t0
+			// @loc aes.hydro:996
+			t0 := r_s1
+			t0 >>= 32
+			t0 = zext16(t0)
+			mem64[stack + frame.l9] = t0
+			// @loc aes.hydro:997
+			t0 := r_s1
+			t0 >>= 48
+			t0 = zext16(t0)
+			r_s1 := t0
+			// @loc aes.hydro:998
+			t0 := r_s0
+			t0 = zext16(t0)
+			t0 ~= r_s2
+			r_s3 := t0
+			// @loc aes.hydro:999
+			t0 := r_s0
+			t0 >>= 16
+			t0 = zext16(t0)
+			t1 = mem64[stack + frame.l8]
+			t0 ~= t1
+			t0 ~= r_s2
+			r_s4 := t0
+			// @loc aes.hydro:1000
+			t0 := r_s0
+			t0 >>= 32
+			t0 = zext16(t0)
+			t0 ~= r_s1
+			t1 = mem64[stack + frame.l8]
+			t0 ~= t1
+			mem64[stack + frame.l13] = t0
+			// @loc aes.hydro:1001
+			t0 := r_s0
+			t0 >>= 48
+			t0 = zext16(t0)
+			t1 = mem64[stack + frame.l9]
+			t0 ~= t1
+			t0 ~= r_s2
+			mem64[stack + frame.l14] = t0
+			// @loc aes.hydro:1002
+			t0 ~= r_s4
+			r_s2 := t0
+			// @loc aes.hydro:1003
+			t0 = mem64[stack + frame.l13]
+			t0 ~= r_s3
+			t0 ~= r_s2
+			r_s1 := t0
+			// @loc aes.hydro:1004
+			t0 = mem64[stack + frame.l14]
+			t1 = mem64[stack + frame.l13]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s4
+			t0 ~= r_s3
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s0 := t0
+			// @loc aes.hydro:1005
+			t0 = mem64[stack + frame.l14]
+			t0 &= r_s4
+			t0 ~= r_s0
+			mem64[stack + frame.l18] = t0
+			// @loc aes.hydro:1006
+			t0 = mem64[stack + frame.l13]
+			t0 &= r_s3
+			t0 ~= r_s0
+			mem64[stack + frame.l19] = t0
+			// @loc aes.hydro:1007
+			t0 ~= r_s1
+			r_s1 := t0
+			// @loc aes.hydro:1008
+			t0 = mem64[stack + frame.l18]
+			t0 ~= r_s2
+			r_s2 := t0
+			// @loc aes.hydro:1010
+			t0 := r_s1
+			t0 ~= r_s2
+			mem64[stack + frame.e0] = t0
+			t0 := r_s4
+			t0 ~= r_s3
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s0 := t0
+			// @loc aes.hydro:1011
+			t0 := r_s1
+			t0 &= r_s4
+			t0 ~= r_s0
+			r_s4 := t0
+			// @loc aes.hydro:1012
+			t0 := r_s2
+			t0 &= r_s3
+			t0 ~= r_s0
+			r_s3 := t0
+			// @loc aes.hydro:1013
+			t0 := r_s1
+			t0 ~= r_s2
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l14]
+			t1 = mem64[stack + frame.l13]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s0 := t0
+			// @loc aes.hydro:1014
+			t0 := r_s1
+			t1 = mem64[stack + frame.l14]
+			t0 &= t1
+			t0 ~= r_s0
+			r_s1 := t0
+			// @loc aes.hydro:1015
+			t0 := r_s2
+			t1 = mem64[stack + frame.l13]
+			t0 &= t1
+			t0 ~= r_s0
+			r_s2 := t0
+			// @loc aes.hydro:1016
+			t0 := r_s4
+			t0 <<= 48
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			r_s0 := t0
+			// @loc aes.hydro:1017
+			t0 = mem64[stack + frame.l0]
+			r_s1 := t0
+			// @loc aes.hydro:1018
+			t0 := r_s0
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 := r_s0
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 >>= 32
+			t0 ~= r_s0
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 >>= 32
+			t1 = mem64[stack + frame.l3]
+			t0 ~= t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 = mem64[stack + frame.e3]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.e3]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e2]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e5]
+			t0 ~= t1
+			mem64[stack + frame.e6] = t0
+			t0 = mem64[stack + frame.e5]
+			t0 &= 65535
+			t0 <<= 16
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e6]
+			t0 &= 65535
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 |= t1
+			mem64[stack + frame.e7] = t0
+			t0 := r_s0
+			t0 >>= 16
+			t0 ~= r_s0
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l3]
+			t0 >>= 16
+			t1 = mem64[stack + frame.l3]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			movi @t1, 281470681808895
+			t0 &= t1
+			mem64[stack + frame.e8] = t0
+			t0 := r_s0
+			t1 = mem64[stack + frame.l3]
+			t0 &= t1
+			t1 = mem64[stack + frame.e8]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e8]
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e7]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e7]
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			.L217:
+			mem64[r_s1 + 8] = t0
+			// @loc aes.hydro:1019
+			t0 := r_s0
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 := r_s0
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 >>= 32
+			t0 ~= r_s0
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l4]
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l4]
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l4]
+			t0 >>= 32
+			t1 = mem64[stack + frame.l4]
+			t0 ~= t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 = mem64[stack + frame.e3]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.e3]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e2]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e5]
+			t0 ~= t1
+			mem64[stack + frame.e6] = t0
+			t0 = mem64[stack + frame.e5]
+			t0 &= 65535
+			t0 <<= 16
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e6]
+			t0 &= 65535
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 |= t1
+			mem64[stack + frame.e7] = t0
+			t0 := r_s0
+			t0 >>= 16
+			t0 ~= r_s0
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l4]
+			t0 >>= 16
+			t1 = mem64[stack + frame.l4]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			movi @t1, 281470681808895
+			t0 &= t1
+			mem64[stack + frame.e8] = t0
+			t0 := r_s0
+			t1 = mem64[stack + frame.l4]
+			t0 &= t1
+			t1 = mem64[stack + frame.e8]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e8]
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e7]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e7]
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			.L218:
+			mem64[r_s1] = t0
+			.L215:
 		end
 		ret
 	end
@@ -8598,6 +8405,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/crypto/aes.hydro ver=1.0.0 blake3=20d600660d109aa622c584c9e06b6458d9cca14ae801be3a198cdb936dac8f25
+// @hydro-input kind=hydro path=std/crypto/aes.hydro ver=1.0.0 blake3=a18b3df7ee10e4216d57b6e753ee4bcab4ac502b995d1e21cde2781d6953e8ef
 // @hydro-input kind=asm path=std/crypto/ct.asm ver=1.0.0 blake3=2f87d1d146aebbb8710e0c3747edd39f56fac4bc0e3d8671d142dacb7c345d65
 // @hydro-provenance-end

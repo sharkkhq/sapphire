@@ -220,14 +220,14 @@ end
 region text, align=16
 // @hydro-local chacha20_qround st *u32 chacha20_poly1305.hydro 74 2 0 0 8 7
 // @hydro-local chacha20_qround packed_offs u64 chacha20_poly1305.hydro 74 2 1 0 8 7
-// @hydro-local chacha20_qround ia usize chacha20_poly1305.hydro 75 1 1 0 8 6
-// @hydro-local chacha20_qround ib usize chacha20_poly1305.hydro 76 1 2 0 8 6
-// @hydro-local chacha20_qround ic usize chacha20_poly1305.hydro 77 1 3 0 8 6
-// @hydro-local chacha20_qround id usize chacha20_poly1305.hydro 78 1 4 0 8 6
-// @hydro-local chacha20_qround a u32 chacha20_poly1305.hydro 80 2 1 0 4 6
-// @hydro-local chacha20_qround b u32 chacha20_poly1305.hydro 81 2 3 0 4 6
-// @hydro-local chacha20_qround c u32 chacha20_poly1305.hydro 82 1 0 0 4 6
-// @hydro-local chacha20_qround d u32 chacha20_poly1305.hydro 83 2 2 0 4 6
+// @hydro-local chacha20_qround ia usize chacha20_poly1305.hydro 78 1 1 0 8 6
+// @hydro-local chacha20_qround ib usize chacha20_poly1305.hydro 79 1 2 0 8 6
+// @hydro-local chacha20_qround ic usize chacha20_poly1305.hydro 80 1 3 0 8 6
+// @hydro-local chacha20_qround id usize chacha20_poly1305.hydro 81 1 4 0 8 6
+// @hydro-local chacha20_qround a u32 chacha20_poly1305.hydro 83 2 1 0 4 6
+// @hydro-local chacha20_qround b u32 chacha20_poly1305.hydro 84 2 3 0 4 6
+// @hydro-local chacha20_qround c u32 chacha20_poly1305.hydro 85 1 0 0 4 6
+// @hydro-local chacha20_qround d u32 chacha20_poly1305.hydro 86 2 2 0 4 6
 // @loc chacha20_poly1305.hydro:74
 align 4
 chacha20_qround:
@@ -238,41 +238,45 @@ chacha20_qround:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 			// @loc chacha20_poly1305.hydro:75
+
+			// prove: secret_mem abi.arg0
+
+			// @loc chacha20_poly1305.hydro:78
 			t0 := r_s6
 			t0 &= 255
 			t0 >>= 2
 			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:76
+			// @loc chacha20_poly1305.hydro:79
 			t0 := r_s6
 			t0 >>= 8
 			t0 &= 255
 			t0 >>= 2
 			r_s2 := t0
-			// @loc chacha20_poly1305.hydro:77
+			// @loc chacha20_poly1305.hydro:80
 			t0 := r_s6
 			t0 >>= 16
 			t0 &= 255
 			t0 >>= 2
 			r_s3 := t0
-			// @loc chacha20_poly1305.hydro:78
+			// @loc chacha20_poly1305.hydro:81
 			t0 := r_s6
 			t0 >>= 24
 			t0 &= 255
 			t0 >>= 2
 			r_s4 := t0
-			// @loc chacha20_poly1305.hydro:80
+			// @loc chacha20_poly1305.hydro:83
 			t0 = mem32[r_s5 + r_s1 * 4]
 			r_s6 := t0
-			// @loc chacha20_poly1305.hydro:81
+			// @loc chacha20_poly1305.hydro:84
 			t0 = mem32[r_s5 + r_s2 * 4]
 			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:82
+			// @loc chacha20_poly1305.hydro:85
 			t0 = mem32[r_s5 + r_s3 * 4]
 			r_s0 := t0
-			// @loc chacha20_poly1305.hydro:83
+			// @loc chacha20_poly1305.hydro:86
 			t0 = mem32[r_s5 + r_s4 * 4]
 			r_s7 := t0
-			// @loc chacha20_poly1305.hydro:85
+			// @loc chacha20_poly1305.hydro:88
 			r_s6:32 += r_s8:32
 			r_s7:32 ~= r_s6:32
 			t0 := r_s7
@@ -284,7 +288,7 @@ chacha20_qround:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			r_s7 := t0
-			// @loc chacha20_poly1305.hydro:86
+			// @loc chacha20_poly1305.hydro:89
 			r_s0:32 += r_s7:32
 			r_s8:32 ~= r_s0:32
 			t0 := r_s8
@@ -296,7 +300,7 @@ chacha20_qround:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:87
+			// @loc chacha20_poly1305.hydro:90
 			r_s6:32 += r_s8:32
 			r_s7:32 ~= r_s6:32
 			t0 := r_s7
@@ -308,7 +312,7 @@ chacha20_qround:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			r_s7 := t0
-			// @loc chacha20_poly1305.hydro:88
+			// @loc chacha20_poly1305.hydro:91
 			r_s0:32 += r_s7:32
 			r_s8:32 ~= r_s0:32
 			t0 := r_s8
@@ -320,16 +324,16 @@ chacha20_qround:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:90
+			// @loc chacha20_poly1305.hydro:93
 			t0 := r_s6
 			mem32[r_s5 + r_s1 * 4] = t0
-			// @loc chacha20_poly1305.hydro:91
+			// @loc chacha20_poly1305.hydro:94
 			t0 := r_s8
 			mem32[r_s5 + r_s2 * 4] = t0
-			// @loc chacha20_poly1305.hydro:92
+			// @loc chacha20_poly1305.hydro:95
 			t0 := r_s0
 			mem32[r_s5 + r_s3 * 4] = t0
-			// @loc chacha20_poly1305.hydro:93
+			// @loc chacha20_poly1305.hydro:96
 			t0 := r_s7
 			mem32[r_s5 + r_s4 * 4] = t0
 			.L0:
@@ -337,18 +341,18 @@ chacha20_qround:
 		ret
 	end
 
-// @hydro-local block key32 const*u8 chacha20_poly1305.hydro 97 1 0 0 8 7
-// @hydro-local block counter u32 chacha20_poly1305.hydro 97 1 3 0 4 7
-// @hydro-local block nonce12 const*u8 chacha20_poly1305.hydro 97 1 2 0 8 7
-// @hydro-local block out64 *u8 chacha20_poly1305.hydro 97 1 4 0 8 7
-// @hydro-local block init_st [16]u32 chacha20_poly1305.hydro 98 0 0 8 64 2
-// @hydro-local block work_st [16]u32 chacha20_poly1305.hydro 99 0 0 72 64 2
-// @hydro-local block k32 const*u32 chacha20_poly1305.hydro 100 1 1 0 8 6
-// @hydro-local block n32 const*u32 chacha20_poly1305.hydro 101 1 2 0 8 6
-// @hydro-local block i usize chacha20_poly1305.hydro 107 1 0 0 8 6
-// @hydro-local block rnd usize chacha20_poly1305.hydro 123 1 1 0 8 6
-// @hydro-local block o32 *u32 chacha20_poly1305.hydro 136 1 1 0 8 6
-// @loc chacha20_poly1305.hydro:97
+// @hydro-local block key32 const*u8 chacha20_poly1305.hydro 100 1 0 0 8 7
+// @hydro-local block counter u32 chacha20_poly1305.hydro 100 1 3 0 4 7
+// @hydro-local block nonce12 const*u8 chacha20_poly1305.hydro 100 1 2 0 8 7
+// @hydro-local block out64 *u8 chacha20_poly1305.hydro 100 1 4 0 8 7
+// @hydro-local block init_st [16]u32 chacha20_poly1305.hydro 101 0 0 8 64 2
+// @hydro-local block work_st [16]u32 chacha20_poly1305.hydro 102 0 0 72 64 2
+// @hydro-local block k32 const*u32 chacha20_poly1305.hydro 103 1 1 0 8 6
+// @hydro-local block n32 const*u32 chacha20_poly1305.hydro 104 1 2 0 8 6
+// @hydro-local block i usize chacha20_poly1305.hydro 110 1 0 0 8 6
+// @hydro-local block rnd usize chacha20_poly1305.hydro 126 1 1 0 8 6
+// @hydro-local block o32 *u32 chacha20_poly1305.hydro 139 1 1 0 8 6
+// @loc chacha20_poly1305.hydro:100
 align 4
 block:
 	do
@@ -361,15 +365,15 @@ block:
 			r_s3:32 := a1:32
 			r_s2 := a2
 			r_s4 := a3
-			// @loc chacha20_poly1305.hydro:98
-			// @loc chacha20_poly1305.hydro:99
-			// @loc chacha20_poly1305.hydro:100
+			// @loc chacha20_poly1305.hydro:101
+			// @loc chacha20_poly1305.hydro:102
+			// @loc chacha20_poly1305.hydro:103
 			t0 := r_s0
 			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:101
+			// @loc chacha20_poly1305.hydro:104
 			t0 := r_s2
 			r_s2 := t0
-			// @loc chacha20_poly1305.hydro:103
+			// @loc chacha20_poly1305.hydro:106
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -379,7 +383,7 @@ block:
 			t1 := t0
 			movi @t0, 1634760805
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:104
+			// @loc chacha20_poly1305.hydro:107
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -389,7 +393,7 @@ block:
 			t1 := t0
 			movi @t0, 857760878
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:105
+			// @loc chacha20_poly1305.hydro:108
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -399,7 +403,7 @@ block:
 			t1 := t0
 			movi @t0, 2036477234
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:106
+			// @loc chacha20_poly1305.hydro:109
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -409,14 +413,14 @@ block:
 			t1 := t0
 			movi @t0, 1797285236
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:107
+			// @loc chacha20_poly1305.hydro:110
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:108
+			// @loc chacha20_poly1305.hydro:111
 			.L2:
 			if r_s0 >=u 8 then
 				goto .L3
 			end
-			// @loc chacha20_poly1305.hydro:109
+			// @loc chacha20_poly1305.hydro:112
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -428,11 +432,11 @@ block:
 			t0 = mem32[r_s1 + r_s0 * 4]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:110
+			// @loc chacha20_poly1305.hydro:113
 			r_s0 += 1
 			goto .L2
 			.L3:
-			// @loc chacha20_poly1305.hydro:112
+			// @loc chacha20_poly1305.hydro:115
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 12
@@ -442,7 +446,7 @@ block:
 			t1 := t0
 			t0 := r_s3
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:113
+			// @loc chacha20_poly1305.hydro:116
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 13
@@ -452,7 +456,7 @@ block:
 			t1 := t0
 			t0 = mem32[r_s2]
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:114
+			// @loc chacha20_poly1305.hydro:117
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 14
@@ -462,7 +466,7 @@ block:
 			t1 := t0
 			t0 = mem32[r_s2 + 4]
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:115
+			// @loc chacha20_poly1305.hydro:118
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 15
@@ -472,30 +476,30 @@ block:
 			t1 := t0
 			t0 = mem32[r_s2 + 8]
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:117
+			// @loc chacha20_poly1305.hydro:120
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:118
+			// @loc chacha20_poly1305.hydro:121
 			.L4:
 			if r_s0 >=u 16 then
 				goto .L5
 			end
-			// @loc chacha20_poly1305.hydro:119
+			// @loc chacha20_poly1305.hydro:122
 			addr_stack @t1, frame.l4
 			t0 = mem32[t1 + r_s0 * 4]
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc chacha20_poly1305.hydro:120
+			// @loc chacha20_poly1305.hydro:123
 			r_s0 += 1
 			goto .L4
 			.L5:
-			// @loc chacha20_poly1305.hydro:123
+			// @loc chacha20_poly1305.hydro:126
 			r_s1 = 0
-			// @loc chacha20_poly1305.hydro:124
+			// @loc chacha20_poly1305.hydro:127
 			.L6:
 			if r_s1 >=u 10 then
 				goto .L7
 			end
-			// @loc chacha20_poly1305.hydro:125
+			// @loc chacha20_poly1305.hydro:128
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -505,7 +509,7 @@ block:
 			a0 := t0
 			movi @a1, 807407616
 			invoke chacha20_qround
-			// @loc chacha20_poly1305.hydro:126
+			// @loc chacha20_poly1305.hydro:129
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -515,7 +519,7 @@ block:
 			a0 := t0
 			movi @a1, 874779652
 			invoke chacha20_qround
-			// @loc chacha20_poly1305.hydro:127
+			// @loc chacha20_poly1305.hydro:130
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -525,7 +529,7 @@ block:
 			a0 := t0
 			movi @a1, 942151688
 			invoke chacha20_qround
-			// @loc chacha20_poly1305.hydro:128
+			// @loc chacha20_poly1305.hydro:131
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -535,7 +539,7 @@ block:
 			a0 := t0
 			movi @a1, 1009523724
 			invoke chacha20_qround
-			// @loc chacha20_poly1305.hydro:129
+			// @loc chacha20_poly1305.hydro:132
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -545,7 +549,7 @@ block:
 			a0 := t0
 			movi @a1, 1009259520
 			invoke chacha20_qround
-			// @loc chacha20_poly1305.hydro:130
+			// @loc chacha20_poly1305.hydro:133
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -555,7 +559,7 @@ block:
 			a0 := t0
 			movi @a1, 808196100
 			invoke chacha20_qround
-			// @loc chacha20_poly1305.hydro:131
+			// @loc chacha20_poly1305.hydro:134
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -565,7 +569,7 @@ block:
 			a0 := t0
 			movi @a1, 874519560
 			invoke chacha20_qround
-			// @loc chacha20_poly1305.hydro:132
+			// @loc chacha20_poly1305.hydro:135
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -575,21 +579,21 @@ block:
 			a0 := t0
 			movi @a1, 941887500
 			invoke chacha20_qround
-			// @loc chacha20_poly1305.hydro:133
+			// @loc chacha20_poly1305.hydro:136
 			r_s1 += 1
 			goto .L6
 			.L7:
-			// @loc chacha20_poly1305.hydro:136
+			// @loc chacha20_poly1305.hydro:139
 			t0 := r_s4
 			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:137
+			// @loc chacha20_poly1305.hydro:140
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:138
+			// @loc chacha20_poly1305.hydro:141
 			.L8:
 			if r_s0 >=u 16 then
 				goto .L9
 			end
-			// @loc chacha20_poly1305.hydro:139
+			// @loc chacha20_poly1305.hydro:142
 			addr_stack @t1, frame.l5
 			t0 = mem32[t1 + r_s0 * 4]
 			mem64[stack + frame.e0] = t0
@@ -599,15 +603,15 @@ block:
 			t0 = mem64[stack + frame.e0]
 			t0:32 += t1:32
 			mem32[r_s1 + r_s0 * 4] = t0
-			// @loc chacha20_poly1305.hydro:140
+			// @loc chacha20_poly1305.hydro:143
 			t0 = 0
 			addr_stack @t1, frame.l4
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc chacha20_poly1305.hydro:141
+			// @loc chacha20_poly1305.hydro:144
 			t0 = 0
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc chacha20_poly1305.hydro:142
+			// @loc chacha20_poly1305.hydro:145
 			r_s0 += 1
 			goto .L8
 			.L9:
@@ -616,19 +620,19 @@ block:
 		ret
 	end
 
-// @hydro-local stream_xor params const*StreamXorParams chacha20_poly1305.hydro 147 1 0 0 8 7
-// @hydro-local stream_xor key const*u8 chacha20_poly1305.hydro 148 0 0 16 8 2
-// @hydro-local stream_xor nonce const*u8 chacha20_poly1305.hydro 149 0 0 24 8 2
-// @hydro-local stream_xor src const*u8 chacha20_poly1305.hydro 150 1 3 0 8 6
-// @hydro-local stream_xor dst *u8 chacha20_poly1305.hydro 151 1 4 0 8 6
-// @hydro-local stream_xor rem usize chacha20_poly1305.hydro 152 0 0 32 8 2
-// @hydro-local stream_xor ctr u32 chacha20_poly1305.hydro 153 0 0 40 4 2
-// @hydro-local stream_xor blk [64]u8 chacha20_poly1305.hydro 154 0 0 48 64 2
-// @hydro-local stream_xor off usize chacha20_poly1305.hydro 155 1 1 0 8 6
-// @hydro-local stream_xor chunk usize chacha20_poly1305.hydro 160 1 2 0 8 6
-// @hydro-local stream_xor i usize chacha20_poly1305.hydro 162 1 0 0 8 6
-// @hydro-local stream_xor i usize chacha20_poly1305.hydro 171 1 0 0 8 6
-// @loc chacha20_poly1305.hydro:147
+// @hydro-local stream_xor params const*StreamXorParams chacha20_poly1305.hydro 150 1 0 0 8 7
+// @hydro-local stream_xor key const*u8 chacha20_poly1305.hydro 151 0 0 16 8 2
+// @hydro-local stream_xor nonce const*u8 chacha20_poly1305.hydro 152 0 0 24 8 2
+// @hydro-local stream_xor src const*u8 chacha20_poly1305.hydro 153 1 3 0 8 6
+// @hydro-local stream_xor dst *u8 chacha20_poly1305.hydro 154 1 4 0 8 6
+// @hydro-local stream_xor rem usize chacha20_poly1305.hydro 155 0 0 32 8 2
+// @hydro-local stream_xor ctr u32 chacha20_poly1305.hydro 156 0 0 40 4 2
+// @hydro-local stream_xor blk [64]u8 chacha20_poly1305.hydro 157 0 0 48 64 2
+// @hydro-local stream_xor off usize chacha20_poly1305.hydro 158 1 1 0 8 6
+// @hydro-local stream_xor chunk usize chacha20_poly1305.hydro 163 1 2 0 8 6
+// @hydro-local stream_xor i usize chacha20_poly1305.hydro 165 1 0 0 8 6
+// @hydro-local stream_xor i usize chacha20_poly1305.hydro 174 1 0 0 8 6
+// @loc chacha20_poly1305.hydro:150
 align 4
 stream_xor:
 	do
@@ -638,34 +642,34 @@ stream_xor:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l5: u64, l6: u64, l7: u8[64]), align 16
 			r_s0 := a0
-			// @loc chacha20_poly1305.hydro:148
+			// @loc chacha20_poly1305.hydro:151
 			t0 = mem64[r_s0]
 			mem64[stack + frame.l1] = t0
-			// @loc chacha20_poly1305.hydro:149
+			// @loc chacha20_poly1305.hydro:152
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.l2] = t0
-			// @loc chacha20_poly1305.hydro:150
+			// @loc chacha20_poly1305.hydro:153
 			t0 = mem64[r_s0 + 16]
 			r_s3 := t0
-			// @loc chacha20_poly1305.hydro:151
+			// @loc chacha20_poly1305.hydro:154
 			t0 = mem64[r_s0 + 24]
 			r_s4 := t0
-			// @loc chacha20_poly1305.hydro:152
+			// @loc chacha20_poly1305.hydro:155
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.l5] = t0
-			// @loc chacha20_poly1305.hydro:153
+			// @loc chacha20_poly1305.hydro:156
 			t0 = mem32[r_s0 + 40]
 			mem64[stack + frame.l6] = t0
-			// @loc chacha20_poly1305.hydro:154
-			// @loc chacha20_poly1305.hydro:155
-			r_s1 = 0
 			// @loc chacha20_poly1305.hydro:157
+			// @loc chacha20_poly1305.hydro:158
+			r_s1 = 0
+			// @loc chacha20_poly1305.hydro:160
 			.L11:
 			t0 = mem64[stack + frame.l5]
 			if t0 == 0 then
 				goto .L12
 			end
-			// @loc chacha20_poly1305.hydro:158
+			// @loc chacha20_poly1305.hydro:161
 			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
 			a2 = mem64[stack + frame.l2]
@@ -676,24 +680,24 @@ stream_xor:
 			t0 += t1
 			a3 := t0
 			invoke block
-			// @loc chacha20_poly1305.hydro:159
+			// @loc chacha20_poly1305.hydro:162
 			t0 = mem64[stack + frame.l6]
 			t0:32 += 1
 			mem64[stack + frame.l6] = t0
-			// @loc chacha20_poly1305.hydro:160
+			// @loc chacha20_poly1305.hydro:163
 			r_s2 = mem64[stack + frame.l5]
-			// @loc chacha20_poly1305.hydro:161
+			// @loc chacha20_poly1305.hydro:164
 			if r_s2 >u 64 then
 				r_s2 = 64
 			end
-			// @loc chacha20_poly1305.hydro:162
+			// @loc chacha20_poly1305.hydro:165
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:163
+			// @loc chacha20_poly1305.hydro:166
 			.L13:
 			if r_s0 >=u r_s2 then
 				goto .L14
 			end
-			// @loc chacha20_poly1305.hydro:164
+			// @loc chacha20_poly1305.hydro:167
 			t0 := r_s1
 			t0 += r_s0
 			t1 := r_s4
@@ -710,31 +714,31 @@ stream_xor:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc chacha20_poly1305.hydro:165
+			// @loc chacha20_poly1305.hydro:168
 			r_s0 += 1
 			goto .L13
 			.L14:
-			// @loc chacha20_poly1305.hydro:167
+			// @loc chacha20_poly1305.hydro:170
 			r_s1 += r_s2
-			// @loc chacha20_poly1305.hydro:168
+			// @loc chacha20_poly1305.hydro:171
 			t0 = mem64[stack + frame.l5]
 			t1 := r_s2
 			t0 -= t1
 			mem64[stack + frame.l5] = t0
 			goto .L11
 			.L12:
-			// @loc chacha20_poly1305.hydro:171
+			// @loc chacha20_poly1305.hydro:174
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:172
+			// @loc chacha20_poly1305.hydro:175
 			.L15:
 			if r_s0 >=u 64 then
 				goto .L16
 			end
-			// @loc chacha20_poly1305.hydro:173
+			// @loc chacha20_poly1305.hydro:176
 			t0 = 0
 			addr_stack @t1, frame.l7
 			mem8[t1 + r_s0] = t0
-			// @loc chacha20_poly1305.hydro:174
+			// @loc chacha20_poly1305.hydro:177
 			r_s0 += 1
 			goto .L15
 			.L16:
@@ -743,28 +747,63 @@ stream_xor:
 		ret
 	end
 
-// @hydro-local poly1305_init st *Poly1305State chacha20_poly1305.hydro 179 2 0 0 8 7
-// @hydro-local poly1305_init key32 const*u8 chacha20_poly1305.hydro 179 2 1 0 8 7
-// @hydro-local poly1305_init k32 const*u32 chacha20_poly1305.hydro 182 2 3 0 8 6
-// @hydro-local poly1305_init m0 u64 chacha20_poly1305.hydro 183 2 2 0 8 6
-// @hydro-local poly1305_init m1 u64 chacha20_poly1305.hydro 184 2 1 0 8 6
-// @hydro-local poly1305_init m2 u64 chacha20_poly1305.hydro 185 1 0 0 8 6
-// @hydro-local poly1305_init m3 u64 chacha20_poly1305.hydro 186 1 1 0 8 6
-// @hydro-local poly1305_init r0 u64 chacha20_poly1305.hydro 188 1 2 0 8 6
-// @hydro-local poly1305_init r1 u64 chacha20_poly1305.hydro 189 2 2 0 8 6
-// @hydro-local poly1305_init r2 u64 chacha20_poly1305.hydro 190 2 1 0 8 6
-// @hydro-local poly1305_init r3 u64 chacha20_poly1305.hydro 191 1 0 0 8 6
-// @hydro-local poly1305_init r4 u64 chacha20_poly1305.hydro 192 1 1 0 8 6
-// @loc chacha20_poly1305.hydro:179
+// @hydro-local poly1305_init st *Poly1305State chacha20_poly1305.hydro 182 2 0 0 8 7
+// @hydro-local poly1305_init key32 const*u8 chacha20_poly1305.hydro 182 2 3 0 8 7
+// @hydro-local poly1305_init r *u64 chacha20_poly1305.hydro 186 2 2 0 8 6
+// @hydro-local poly1305_init scaled *u64 chacha20_poly1305.hydro 187 2 1 0 8 6
+// @hydro-local poly1305_init pad *u32 chacha20_poly1305.hydro 188 1 0 0 8 6
+// @hydro-local poly1305_init k32 const*u32 chacha20_poly1305.hydro 191 2 3 0 8 6
+// @hydro-local poly1305_init m0 u64 chacha20_poly1305.hydro 192 2 0 0 8 6
+// @hydro-local poly1305_init m1 u64 chacha20_poly1305.hydro 193 1 1 0 8 6
+// @hydro-local poly1305_init m2 u64 chacha20_poly1305.hydro 194 1 2 0 8 6
+// @hydro-local poly1305_init m3 u64 chacha20_poly1305.hydro 195 1 3 0 8 6
+// @hydro-local poly1305_init r0 u64 chacha20_poly1305.hydro 197 1 4 0 8 6
+// @hydro-local poly1305_init r1 u64 chacha20_poly1305.hydro 198 2 0 0 8 6
+// @hydro-local poly1305_init r2 u64 chacha20_poly1305.hydro 199 1 1 0 8 6
+// @hydro-local poly1305_init r3 u64 chacha20_poly1305.hydro 200 1 2 0 8 6
+// @hydro-local poly1305_init r4 u64 chacha20_poly1305.hydro 201 1 3 0 8 6
+// @loc chacha20_poly1305.hydro:182
 align 4
 poly1305_init:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
-			// @loc chacha20_poly1305.hydro:180
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
+			r_s8 := a1
+			// @loc chacha20_poly1305.hydro:183
+
+			// prove: secret_mem abi.arg0, abi.arg1
+
+			// @loc chacha20_poly1305.hydro:186
+			t0 := r_s5
+			t0 += 40
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s7 := t0
+			// @loc chacha20_poly1305.hydro:187
+			t0 := r_s5
+			t0 += 80
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s6 := t0
+			// @loc chacha20_poly1305.hydro:188
+			t0 := r_s5
+			t0 += 112
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s0 := t0
+			// @loc chacha20_poly1305.hydro:189
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -810,259 +849,145 @@ poly1305_init:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:182
-			t0 := r_s6
+			// @loc chacha20_poly1305.hydro:191
+			t0 := r_s8
 			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:183
+			// @loc chacha20_poly1305.hydro:192
 			t0 = mem32[r_s8]
 			movi @t1, 268435455
 			t0 &= t1
-			r_s7 := t0
-			// @loc chacha20_poly1305.hydro:184
+			r_s5 := t0
+			// @loc chacha20_poly1305.hydro:193
 			t0 = mem32[r_s8 + 4]
 			movi @t1, 268435452
 			t0 &= t1
-			r_s6 := t0
-			// @loc chacha20_poly1305.hydro:185
+			r_s1 := t0
+			// @loc chacha20_poly1305.hydro:194
 			t0 = mem32[r_s8 + 8]
 			movi @t1, 268435452
 			t0 &= t1
-			r_s0 := t0
-			// @loc chacha20_poly1305.hydro:186
+			r_s2 := t0
+			// @loc chacha20_poly1305.hydro:195
 			t0 = mem32[r_s8 + 12]
 			movi @t1, 268435452
 			t0 &= t1
-			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:188
-			t0 := r_s7
+			r_s3 := t0
+			// @loc chacha20_poly1305.hydro:197
+			t0 := r_s5
 			movi @t1, 67108863
 			t0 &= t1
-			r_s2 := t0
-			// @loc chacha20_poly1305.hydro:189
-			t0 := r_s7
+			r_s4 := t0
+			// @loc chacha20_poly1305.hydro:198
+			t0 := r_s5
 			t0 >>= 26
 			mem64[stack + frame.e0] = t0
-			t0 := r_s6
+			t0 := r_s1
 			t0 <<= 6
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			movi @t1, 67108863
 			t0 &= t1
-			r_s7 := t0
-			// @loc chacha20_poly1305.hydro:190
-			t0 := r_s6
+			r_s5 := t0
+			// @loc chacha20_poly1305.hydro:199
+			t0 := r_s1
 			t0 >>= 20
 			mem64[stack + frame.e0] = t0
-			t0 := r_s0
+			t0 := r_s2
 			t0 <<= 12
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			movi @t1, 67108863
 			t0 &= t1
-			r_s6 := t0
-			// @loc chacha20_poly1305.hydro:191
-			t0 := r_s0
+			r_s1 := t0
+			// @loc chacha20_poly1305.hydro:200
+			t0 := r_s2
 			t0 >>= 14
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
+			t0 := r_s3
 			t0 <<= 18
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			movi @t1, 67108863
 			t0 &= t1
-			r_s0 := t0
-			// @loc chacha20_poly1305.hydro:192
-			t0 := r_s1
-			t0 >>= 8
-			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:194
-			t0 := r_s5
-			t0 += 40
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 := r_s2
-			mem64[t1] = t0
-			t0 := r_s5
-			t0 += 40
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 := r_s7
-			mem64[t1] = t0
-			t0 := r_s5
-			t0 += 40
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 := r_s6
-			mem64[t1] = t0
-			t0 := r_s5
-			t0 += 40
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 := r_s0
-			mem64[t1] = t0
-			t0 := r_s5
-			t0 += 40
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 := r_s1
-			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:195
-			t0 := r_s5
-			t0 += 80
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t1 = 5
-			t0 *= t1
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:196
-			t0 := r_s5
-			t0 += 80
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t1 = 5
-			t0 *= t1
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:197
-			t0 := r_s5
-			t0 += 80
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t1 = 5
-			t0 *= t1
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:198
-			t0 := r_s5
-			t0 += 80
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t1 = 5
-			t0 *= t1
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:200
-			t0 := r_s5
-			t0 += 112
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = mem32[r_s8 + 16]
-			mem32[t1] = t0
+			r_s2 := t0
 			// @loc chacha20_poly1305.hydro:201
-			t0 := r_s5
-			t0 += 112
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = mem32[r_s8 + 20]
-			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:202
-			t0 := r_s5
-			t0 += 112
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = mem32[r_s8 + 24]
-			mem32[t1] = t0
+			t0 := r_s3
+			t0 >>= 8
+			r_s3 := t0
 			// @loc chacha20_poly1305.hydro:203
+			t0 := r_s4
+			mem64[r_s7] = t0
 			t0 := r_s5
-			t0 += 112
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
+			mem64[r_s7 + 8] = t0
+			t0 := r_s1
+			mem64[r_s7 + 16] = t0
+			t0 := r_s2
+			mem64[r_s7 + 24] = t0
+			t0 := r_s3
+			mem64[r_s7 + 32] = t0
+			// @loc chacha20_poly1305.hydro:204
+			t0 := r_s5
+			t1 = 5
+			t0 *= t1
+			mem64[r_s6] = t0
+			// @loc chacha20_poly1305.hydro:205
+			t0 := r_s1
+			t1 = 5
+			t0 *= t1
+			mem64[r_s6 + 8] = t0
+			// @loc chacha20_poly1305.hydro:206
+			t0 := r_s2
+			t1 = 5
+			t0 *= t1
+			mem64[r_s6 + 16] = t0
+			// @loc chacha20_poly1305.hydro:207
+			t0 := r_s3
+			t1 = 5
+			t0 *= t1
+			mem64[r_s6 + 24] = t0
+			// @loc chacha20_poly1305.hydro:209
+			t0 = mem32[r_s8 + 16]
+			mem32[r_s0] = t0
+			// @loc chacha20_poly1305.hydro:210
+			t0 = mem32[r_s8 + 20]
+			mem32[r_s0 + 4] = t0
+			// @loc chacha20_poly1305.hydro:211
+			t0 = mem32[r_s8 + 24]
+			mem32[r_s0 + 8] = t0
+			// @loc chacha20_poly1305.hydro:212
 			t0 = mem32[r_s8 + 28]
-			mem32[t1] = t0
+			mem32[r_s0 + 12] = t0
 			.L17:
 		end
 		ret
 	end
 
-// @hydro-local poly1305_block st *Poly1305State chacha20_poly1305.hydro 207 2 0 0 8 7
-// @hydro-local poly1305_block blk16 const*u8 chacha20_poly1305.hydro 207 2 1 0 8 7
-// @hydro-local poly1305_block hibit u64 chacha20_poly1305.hydro 207 1 3 0 8 7
-// @hydro-local poly1305_block b32 const*u32 chacha20_poly1305.hydro 208 2 3 0 8 6
-// @hydro-local poly1305_block m0 u64 chacha20_poly1305.hydro 209 2 2 0 8 6
-// @hydro-local poly1305_block m1 u64 chacha20_poly1305.hydro 210 1 0 0 8 6
-// @hydro-local poly1305_block m2 u64 chacha20_poly1305.hydro 211 1 1 0 8 6
-// @hydro-local poly1305_block m3 u64 chacha20_poly1305.hydro 212 1 2 0 8 6
-// @hydro-local poly1305_block h0 u64 chacha20_poly1305.hydro 214 2 3 0 8 6
-// @hydro-local poly1305_block h1 u64 chacha20_poly1305.hydro 215 2 1 0 8 6
-// @hydro-local poly1305_block h2 u64 chacha20_poly1305.hydro 216 1 0 0 8 6
-// @hydro-local poly1305_block h3 u64 chacha20_poly1305.hydro 217 1 1 0 8 6
-// @hydro-local poly1305_block h4 u64 chacha20_poly1305.hydro 218 1 2 0 8 6
-// @hydro-local poly1305_block r0 u64 chacha20_poly1305.hydro 220 2 2 0 8 6
-// @hydro-local poly1305_block r1 u64 chacha20_poly1305.hydro 220 1 3 0 8 6
-// @hydro-local poly1305_block r2 u64 chacha20_poly1305.hydro 220 0 0 16 8 2
-// @hydro-local poly1305_block r3 u64 chacha20_poly1305.hydro 220 0 0 24 8 2
-// @hydro-local poly1305_block r4 u64 chacha20_poly1305.hydro 220 0 0 32 8 2
-// @hydro-local poly1305_block s1 u64 chacha20_poly1305.hydro 221 0 0 40 8 2
-// @hydro-local poly1305_block s2 u64 chacha20_poly1305.hydro 221 0 0 48 8 2
-// @hydro-local poly1305_block s3 u64 chacha20_poly1305.hydro 221 0 0 56 8 2
-// @hydro-local poly1305_block s4 u64 chacha20_poly1305.hydro 221 1 4 0 8 6
-// @hydro-local poly1305_block d0 u64 chacha20_poly1305.hydro 223 0 0 64 8 2
-// @hydro-local poly1305_block d1 u64 chacha20_poly1305.hydro 224 0 0 72 8 2
-// @hydro-local poly1305_block d2 u64 chacha20_poly1305.hydro 225 0 0 80 8 2
-// @hydro-local poly1305_block d3 u64 chacha20_poly1305.hydro 226 1 4 0 8 6
-// @hydro-local poly1305_block d4 u64 chacha20_poly1305.hydro 227 1 3 0 8 6
-// @hydro-local poly1305_block c u64 chacha20_poly1305.hydro 229 2 2 0 8 6
-// @loc chacha20_poly1305.hydro:207
+// @hydro-local poly1305_block st *Poly1305State chacha20_poly1305.hydro 216 2 0 0 8 7
+// @hydro-local poly1305_block blk16 const*u8 chacha20_poly1305.hydro 216 2 1 0 8 7
+// @hydro-local poly1305_block hibit u64 chacha20_poly1305.hydro 216 1 4 0 8 7
+// @hydro-local poly1305_block b32 const*u32 chacha20_poly1305.hydro 221 2 3 0 8 6
+// @hydro-local poly1305_block m0 u64 chacha20_poly1305.hydro 222 1 0 0 8 6
+// @hydro-local poly1305_block m1 u64 chacha20_poly1305.hydro 223 1 1 0 8 6
+// @hydro-local poly1305_block m2 u64 chacha20_poly1305.hydro 224 1 2 0 8 6
+// @hydro-local poly1305_block m3 u64 chacha20_poly1305.hydro 225 1 3 0 8 6
+// @hydro-local poly1305_block h *u64 chacha20_poly1305.hydro 226 2 3 0 8 6
+// @hydro-local poly1305_block r *u64 chacha20_poly1305.hydro 227 2 2 0 8 6
+// @hydro-local poly1305_block scaled *u64 chacha20_poly1305.hydro 228 2 1 0 8 6
+// @hydro-local poly1305_block h0 u64 chacha20_poly1305.hydro 230 2 0 0 8 6
+// @hydro-local poly1305_block h1 u64 chacha20_poly1305.hydro 231 1 0 0 8 6
+// @hydro-local poly1305_block h2 u64 chacha20_poly1305.hydro 232 1 1 0 8 6
+// @hydro-local poly1305_block h3 u64 chacha20_poly1305.hydro 233 1 2 0 8 6
+// @hydro-local poly1305_block h4 u64 chacha20_poly1305.hydro 234 1 3 0 8 6
+// @hydro-local poly1305_block c u64 chacha20_poly1305.hydro 242 2 2 0 8 6
+// @hydro-local poly1305_block limb u64 chacha20_poly1305.hydro 245 2 1 0 8 6
+// @hydro-local poly1305_block limb u64 chacha20_poly1305.hydro 245 2 1 0 8 6
+// @hydro-local poly1305_block limb u64 chacha20_poly1305.hydro 245 2 1 0 8 6
+// @hydro-local poly1305_block limb u64 chacha20_poly1305.hydro 245 2 1 0 8 6
+// @hydro-local poly1305_block first u64 chacha20_poly1305.hydro 249 2 2 0 8 6
+// @loc chacha20_poly1305.hydro:216
 align 4
 poly1305_block:
 	do
@@ -1070,408 +995,379 @@ poly1305_block:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64), align 16
-			r_s3 := a2
-			// @loc chacha20_poly1305.hydro:208
-			t0 := r_s6
-			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:209
-			t0 = mem32[r_s8]
-			r_s7 := t0
-			// @loc chacha20_poly1305.hydro:210
-			t0 = mem32[r_s8 + 4]
-			r_s0 := t0
-			// @loc chacha20_poly1305.hydro:211
-			t0 = mem32[r_s8 + 8]
-			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:212
-			t0 = mem32[r_s8 + 12]
-			r_s2 := t0
-			// @loc chacha20_poly1305.hydro:214
-			t0 := r_s5
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			movi @t1, 67108863
-			t0 &= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:215
-			t0 := r_s5
-			t0 = mem64[t0 + 8]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 26
-			mem64[stack + frame.e1] = t0
-			t0 := r_s0
-			t0 <<= 6
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			movi @t1, 67108863
-			t0 &= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s6 := t0
-			// @loc chacha20_poly1305.hydro:216
-			t0 := r_s5
-			t0 = mem64[t0 + 16]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 >>= 20
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
-			t0 <<= 12
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			movi @t1, 67108863
-			t0 &= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s0 := t0
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
+			r_s4 := a2
 			// @loc chacha20_poly1305.hydro:217
-			t0 := r_s5
-			t0 = mem64[t0 + 24]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t0 >>= 14
-			mem64[stack + frame.e1] = t0
-			t0 := r_s2
-			t0 <<= 18
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			movi @t1, 67108863
-			t0 &= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:218
-			t0 := r_s5
-			t0 = mem64[t0 + 32]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 >>= 8
-			t0 |= r_s3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s2 := t0
-			// @loc chacha20_poly1305.hydro:220
-			t0 := r_s5
-			t0 += 40
-			t0 = mem64[t0]
-			r_s7 := t0
-			t0 := r_s5
-			t0 += 40
-			t0 = mem64[t0 + 8]
-			r_s3 := t0
-			t0 := r_s5
-			t0 += 40
-			t0 = mem64[t0 + 16]
-			mem64[stack + frame.l15] = t0
-			t0 := r_s5
-			t0 += 40
-			t0 = mem64[t0 + 24]
-			mem64[stack + frame.l16] = t0
-			t0 := r_s5
-			t0 += 40
-			t0 = mem64[t0 + 32]
-			mem64[stack + frame.l17] = t0
+
+			// prove: secret_mem abi.arg0, abi.arg1
+			// prove: secret abi.arg2
+
 			// @loc chacha20_poly1305.hydro:221
-			t0 := r_s5
-			t0 += 80
-			t0 = mem64[t0]
-			mem64[stack + frame.l18] = t0
-			t0 := r_s5
-			t0 += 80
-			t0 = mem64[t0 + 8]
-			mem64[stack + frame.l19] = t0
-			t0 := r_s5
-			t0 += 80
-			t0 = mem64[t0 + 16]
-			mem64[stack + frame.l20] = t0
-			t0 := r_s5
-			t0 += 80
-			t0 = mem64[t0 + 24]
-			r_s4 := t0
-			// @loc chacha20_poly1305.hydro:223
-			t0 := r_s8
-			t0 *= r_s7
-			mem64[stack + frame.e0] = t0
 			t0 := r_s6
-			t0 *= r_s4
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t1 = mem64[stack + frame.l20]
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t1 = mem64[stack + frame.l19]
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t1 = mem64[stack + frame.l18]
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.l22] = t0
-			// @loc chacha20_poly1305.hydro:224
-			t0 := r_s8
-			t0 *= r_s3
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0 *= r_s7
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 *= r_s4
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t1 = mem64[stack + frame.l20]
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t1 = mem64[stack + frame.l19]
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.l23] = t0
-			// @loc chacha20_poly1305.hydro:225
-			t0 := r_s8
-			t1 = mem64[stack + frame.l15]
-			t0 *= t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0 *= r_s3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 *= r_s7
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t0 *= r_s4
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t1 = mem64[stack + frame.l20]
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.l24] = t0
-			// @loc chacha20_poly1305.hydro:226
-			t0 := r_s8
-			t1 = mem64[stack + frame.l16]
-			t0 *= t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t1 = mem64[stack + frame.l15]
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 *= r_s3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t0 *= r_s7
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 *= r_s4
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s4 := t0
-			// @loc chacha20_poly1305.hydro:227
-			t0 := r_s8
-			t1 = mem64[stack + frame.l17]
-			t0 *= t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t1 = mem64[stack + frame.l16]
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t1 = mem64[stack + frame.l15]
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t0 *= r_s3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 *= r_s7
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s3 := t0
-			// @loc chacha20_poly1305.hydro:229
-			t0 = mem64[stack + frame.l22]
-			t0 >>= 26
-			r_s7 := t0
-			t0 = mem64[stack + frame.l22]
-			movi @t1, 67108863
-			t0 &= t1
 			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:230
-			t0 = mem64[stack + frame.l23]
-			t1 := r_s7
-			t0 += t1
-			mem64[stack + frame.l23] = t0
-			t0 >>= 26
-			r_s7 := t0
-			t0 = mem64[stack + frame.l23]
-			movi @t1, 67108863
-			t0 &= t1
-			r_s6 := t0
-			// @loc chacha20_poly1305.hydro:231
-			t0 = mem64[stack + frame.l24]
-			t1 := r_s7
-			t0 += t1
-			mem64[stack + frame.l24] = t0
-			t0 >>= 26
-			r_s7 := t0
-			t0 = mem64[stack + frame.l24]
-			movi @t1, 67108863
-			t0 &= t1
+			// @loc chacha20_poly1305.hydro:222
+			t0 = mem32[r_s8]
 			r_s0 := t0
-			// @loc chacha20_poly1305.hydro:232
-			r_s4 += r_s7
-			t0 := r_s4
-			t0 >>= 26
-			r_s7 := t0
-			t0 := r_s4
-			movi @t1, 67108863
-			t0 &= t1
+			// @loc chacha20_poly1305.hydro:223
+			t0 = mem32[r_s8 + 4]
 			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:233
-			r_s3 += r_s7
-			t0 := r_s3
-			t0 >>= 26
-			r_s7 := t0
-			t0 := r_s3
-			movi @t1, 67108863
-			t0 &= t1
+			// @loc chacha20_poly1305.hydro:224
+			t0 = mem32[r_s8 + 8]
 			r_s2 := t0
-			// @loc chacha20_poly1305.hydro:234
-			t0 := r_s7
-			t1 = 5
-			t0 *= t1
-			r_s8 += t0
-			t0 := r_s8
-			t0 >>= 26
-			r_s7 := t0
-			movi @t0, 67108863
-			r_s8 &= t0
-			// @loc chacha20_poly1305.hydro:235
-			r_s6 += r_s7
-			// @loc chacha20_poly1305.hydro:237
+			// @loc chacha20_poly1305.hydro:225
+			t0 = mem32[r_s8 + 12]
+			r_s3 := t0
+			// @loc chacha20_poly1305.hydro:226
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t0 <<= 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			t1 := t0
-			t0 := r_s8
-			mem64[t1] = t0
+			r_s8 := t0
+			// @loc chacha20_poly1305.hydro:227
 			t0 := r_s5
+			t0 += 40
 			mem64[stack + frame.e0] = t0
-			t0 = 1
+			t0 = 0
 			t0 <<= 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			t1 := t0
-			t0 := r_s6
-			mem64[t1] = t0
+			r_s7 := t0
+			// @loc chacha20_poly1305.hydro:228
 			t0 := r_s5
+			t0 += 80
 			mem64[stack + frame.e0] = t0
-			t0 = 2
+			t0 = 0
 			t0 <<= 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			t1 := t0
+			r_s6 := t0
+			// @loc chacha20_poly1305.hydro:230
+			t0 = mem64[r_s8]
+			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			mem64[t1] = t0
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
+			movi @t1, 67108863
+			t0 &= t1
 			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s5 := t0
+			// @loc chacha20_poly1305.hydro:231
+			t0 := r_s0
+			t0 >>= 26
+			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			mem64[t1] = t0
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
+			t0 <<= 6
 			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			movi @t1, 67108863
+			t0 &= t1
+			t1 = mem64[r_s8 + 8]
+			t0 += t1
+			r_s0 := t0
+			// @loc chacha20_poly1305.hydro:232
+			t0 := r_s1
+			t0 >>= 20
+			mem64[stack + frame.e0] = t0
 			t0 := r_s2
-			mem64[t1] = t0
+			t0 <<= 12
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			movi @t1, 67108863
+			t0 &= t1
+			t1 = mem64[r_s8 + 16]
+			t0 += t1
+			r_s1 := t0
+			// @loc chacha20_poly1305.hydro:233
+			t0 := r_s2
+			t0 >>= 14
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t0 <<= 18
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			movi @t1, 67108863
+			t0 &= t1
+			t1 = mem64[r_s8 + 24]
+			t0 += t1
+			r_s2 := t0
+			// @loc chacha20_poly1305.hydro:234
+			t0 = mem64[r_s8 + 32]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t0 >>= 8
+			t0 |= r_s4
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s3 := t0
+			// @loc chacha20_poly1305.hydro:236
+			t0 := r_s5
+			t1 = mem64[r_s7]
+			t0 *= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 = mem64[r_s6 + 24]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = mem64[r_s6 + 16]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 = mem64[r_s6 + 8]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t1 = mem64[r_s6]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[r_s8] = t0
+			// @loc chacha20_poly1305.hydro:237
+			t0 := r_s5
+			t1 = mem64[r_s7 + 8]
+			t0 *= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 = mem64[r_s7]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = mem64[r_s6 + 24]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 = mem64[r_s6 + 16]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t1 = mem64[r_s6 + 8]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[r_s8 + 8] = t0
+			// @loc chacha20_poly1305.hydro:238
+			t0 := r_s5
+			t1 = mem64[r_s7 + 16]
+			t0 *= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 = mem64[r_s7 + 8]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = mem64[r_s7]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 = mem64[r_s6 + 24]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t1 = mem64[r_s6 + 16]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[r_s8 + 16] = t0
+			// @loc chacha20_poly1305.hydro:239
+			t0 := r_s5
+			t1 = mem64[r_s7 + 24]
+			t0 *= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 = mem64[r_s7 + 16]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = mem64[r_s7 + 8]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 = mem64[r_s7]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t1 = mem64[r_s6 + 24]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[r_s8 + 24] = t0
+			// @loc chacha20_poly1305.hydro:240
+			t0 := r_s5
+			t1 = mem64[r_s7 + 32]
+			t0 *= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 = mem64[r_s7 + 24]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = mem64[r_s7 + 16]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 = mem64[r_s7 + 8]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t1 = mem64[r_s7]
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[r_s8 + 32] = t0
+			// @loc chacha20_poly1305.hydro:242
+			t0 = mem64[r_s8]
+			t0 >>= 26
+			r_s7 := t0
+			// @loc chacha20_poly1305.hydro:243
+			t0 = mem64[r_s8]
+			movi @t1, 67108863
+			t0 &= t1
+			mem64[r_s8] = t0
+			// @loc chacha20_poly1305.hydro:245
+			t0 = mem64[r_s8 + 8]
+			t0 += r_s7
+			r_s6 := t0
+			// @loc chacha20_poly1305.hydro:246
+			t0 := r_s6
+			t0 >>= 26
+			r_s7 := t0
+			// @loc chacha20_poly1305.hydro:247
+			t0 := r_s6
+			movi @t1, 67108863
+			t0 &= t1
+			mem64[r_s8 + 8] = t0
+			// @loc chacha20_poly1305.hydro:245
+			t0 = mem64[r_s8 + 16]
+			t0 += r_s7
+			r_s6 := t0
+			// @loc chacha20_poly1305.hydro:246
+			t0 := r_s6
+			t0 >>= 26
+			r_s7 := t0
+			// @loc chacha20_poly1305.hydro:247
+			t0 := r_s6
+			movi @t1, 67108863
+			t0 &= t1
+			mem64[r_s8 + 16] = t0
+			// @loc chacha20_poly1305.hydro:245
+			t0 = mem64[r_s8 + 24]
+			t0 += r_s7
+			r_s6 := t0
+			// @loc chacha20_poly1305.hydro:246
+			t0 := r_s6
+			t0 >>= 26
+			r_s7 := t0
+			// @loc chacha20_poly1305.hydro:247
+			t0 := r_s6
+			movi @t1, 67108863
+			t0 &= t1
+			mem64[r_s8 + 24] = t0
+			// @loc chacha20_poly1305.hydro:245
+			t0 = mem64[r_s8 + 32]
+			t0 += r_s7
+			r_s6 := t0
+			// @loc chacha20_poly1305.hydro:246
+			t0 := r_s6
+			t0 >>= 26
+			r_s7 := t0
+			// @loc chacha20_poly1305.hydro:247
+			t0 := r_s6
+			movi @t1, 67108863
+			t0 &= t1
+			mem64[r_s8 + 32] = t0
+			// @loc chacha20_poly1305.hydro:249
+			t0 = mem64[r_s8]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s7
+			t1 = 5
+			t0 *= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s7 := t0
+			// @loc chacha20_poly1305.hydro:250
+			t0 := r_s7
+			movi @t1, 67108863
+			t0 &= t1
+			mem64[r_s8] = t0
+			// @loc chacha20_poly1305.hydro:251
+			t0 = mem64[r_s8 + 8]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s7
+			t0 >>= 26
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[r_s8 + 8] = t0
 			.L18:
 		end
 		ret
 	end
 
-// @hydro-local poly1305_update_padded st *Poly1305State chacha20_poly1305.hydro 241 1 4 0 8 7
-// @hydro-local poly1305_update_padded data const*u8 chacha20_poly1305.hydro 241 1 3 0 8 7
-// @hydro-local poly1305_update_padded len usize chacha20_poly1305.hydro 241 1 0 0 8 7
-// @hydro-local poly1305_update_padded off usize chacha20_poly1305.hydro 242 1 2 0 8 6
-// @hydro-local poly1305_update_padded rem usize chacha20_poly1305.hydro 243 1 1 0 8 6
-// @hydro-local poly1305_update_padded tmp [16]u8 chacha20_poly1305.hydro 250 0 0 8 16 2
-// @hydro-local poly1305_update_padded i usize chacha20_poly1305.hydro 251 1 0 0 8 6
-// @loc chacha20_poly1305.hydro:241
+// @hydro-local poly1305_update_padded st *Poly1305State chacha20_poly1305.hydro 255 1 4 0 8 7
+// @hydro-local poly1305_update_padded data const*u8 chacha20_poly1305.hydro 255 1 3 0 8 7
+// @hydro-local poly1305_update_padded len usize chacha20_poly1305.hydro 255 1 0 0 8 7
+// @hydro-local poly1305_update_padded off usize chacha20_poly1305.hydro 256 1 2 0 8 6
+// @hydro-local poly1305_update_padded rem usize chacha20_poly1305.hydro 257 1 1 0 8 6
+// @hydro-local poly1305_update_padded tmp [16]u8 chacha20_poly1305.hydro 264 0 0 8 16 2
+// @hydro-local poly1305_update_padded i usize chacha20_poly1305.hydro 265 1 0 0 8 6
+// @loc chacha20_poly1305.hydro:255
 align 4
 poly1305_update_padded:
 	do
@@ -1483,16 +1379,16 @@ poly1305_update_padded:
 			r_s4 := a0
 			r_s3 := a1
 			r_s0 := a2
-			// @loc chacha20_poly1305.hydro:242
+			// @loc chacha20_poly1305.hydro:256
 			r_s2 = 0
-			// @loc chacha20_poly1305.hydro:243
+			// @loc chacha20_poly1305.hydro:257
 			r_s1 := r_s0
-			// @loc chacha20_poly1305.hydro:244
+			// @loc chacha20_poly1305.hydro:258
 			.L20:
 			if r_s1 <u 16 then
 				goto .L21
 			end
-			// @loc chacha20_poly1305.hydro:245
+			// @loc chacha20_poly1305.hydro:259
 			a0 := r_s4
 			t0 := r_s2
 			t1 := r_s3
@@ -1500,18 +1396,18 @@ poly1305_update_padded:
 			a1 := t0
 			movi @a2, 16777216
 			invoke poly1305_block
-			// @loc chacha20_poly1305.hydro:246
+			// @loc chacha20_poly1305.hydro:260
 			r_s2 += 16
-			// @loc chacha20_poly1305.hydro:247
+			// @loc chacha20_poly1305.hydro:261
 			r_s1 -= 16
 			goto .L20
 			.L21:
-			// @loc chacha20_poly1305.hydro:249
+			// @loc chacha20_poly1305.hydro:263
 			if r_s1 ~= 0 then
-				// @loc chacha20_poly1305.hydro:250
-				// @loc chacha20_poly1305.hydro:251
+				// @loc chacha20_poly1305.hydro:264
+				// @loc chacha20_poly1305.hydro:265
 				r_s0 = 0
-				// @loc chacha20_poly1305.hydro:252
+				// @loc chacha20_poly1305.hydro:266
 				.L22:
 				if r_s0 >=u 16 then
 					goto .L23
@@ -1522,9 +1418,9 @@ poly1305_update_padded:
 				r_s0 += 1
 				goto .L22
 				.L23:
-				// @loc chacha20_poly1305.hydro:253
+				// @loc chacha20_poly1305.hydro:267
 				r_s0 = 0
-				// @loc chacha20_poly1305.hydro:254
+				// @loc chacha20_poly1305.hydro:268
 				.L24:
 				if r_s0 >=u r_s1 then
 					goto .L25
@@ -1537,7 +1433,7 @@ poly1305_update_padded:
 				r_s0 += 1
 				goto .L24
 				.L25:
-				// @loc chacha20_poly1305.hydro:255
+				// @loc chacha20_poly1305.hydro:269
 				a0 := r_s4
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
@@ -1547,9 +1443,9 @@ poly1305_update_padded:
 				a1 := t0
 				movi @a2, 16777216
 				invoke poly1305_block
-				// @loc chacha20_poly1305.hydro:256
+				// @loc chacha20_poly1305.hydro:270
 				r_s0 = 0
-				// @loc chacha20_poly1305.hydro:257
+				// @loc chacha20_poly1305.hydro:271
 				.L26:
 				if r_s0 >=u 16 then
 					goto .L27
@@ -1566,27 +1462,27 @@ poly1305_update_padded:
 		ret
 	end
 
-// @hydro-local poly1305_finish st *Poly1305State chacha20_poly1305.hydro 262 1 0 0 8 7
-// @hydro-local poly1305_finish tag16 *u8 chacha20_poly1305.hydro 262 0 0 8 8 3
-// @hydro-local poly1305_finish h0 u64 chacha20_poly1305.hydro 263 1 1 0 8 6
-// @hydro-local poly1305_finish h1 u64 chacha20_poly1305.hydro 264 2 2 0 8 6
-// @hydro-local poly1305_finish h2 u64 chacha20_poly1305.hydro 265 2 1 0 8 6
-// @hydro-local poly1305_finish h3 u64 chacha20_poly1305.hydro 266 2 0 0 8 6
-// @hydro-local poly1305_finish h4 u64 chacha20_poly1305.hydro 267 1 2 0 8 6
-// @hydro-local poly1305_finish c u64 chacha20_poly1305.hydro 269 2 3 0 8 6
-// @hydro-local poly1305_finish g0 u64 chacha20_poly1305.hydro 275 1 4 0 8 6
-// @hydro-local poly1305_finish g1 u64 chacha20_poly1305.hydro 276 0 0 16 8 2
-// @hydro-local poly1305_finish g2 u64 chacha20_poly1305.hydro 277 0 0 24 8 2
-// @hydro-local poly1305_finish g3 u64 chacha20_poly1305.hydro 278 0 0 32 8 2
-// @hydro-local poly1305_finish g4 u64 chacha20_poly1305.hydro 279 0 0 40 8 2
-// @hydro-local poly1305_finish mask u64 chacha20_poly1305.hydro 282 2 3 0 8 6
-// @hydro-local poly1305_finish nmask u64 chacha20_poly1305.hydro 283 1 3 0 8 6
-// @hydro-local poly1305_finish t32 *u32 chacha20_poly1305.hydro 290 1 3 0 8 6
-// @hydro-local poly1305_finish w0 u64 chacha20_poly1305.hydro 291 1 1 0 8 6
-// @hydro-local poly1305_finish w1 u64 chacha20_poly1305.hydro 294 2 3 0 8 6
-// @hydro-local poly1305_finish w2 u64 chacha20_poly1305.hydro 298 2 2 0 8 6
-// @hydro-local poly1305_finish w3 u64 chacha20_poly1305.hydro 302 2 3 0 8 6
-// @loc chacha20_poly1305.hydro:262
+// @hydro-local poly1305_finish st *Poly1305State chacha20_poly1305.hydro 276 1 0 0 8 7
+// @hydro-local poly1305_finish tag16 *u8 chacha20_poly1305.hydro 276 0 0 8 8 3
+// @hydro-local poly1305_finish h0 u64 chacha20_poly1305.hydro 280 1 1 0 8 6
+// @hydro-local poly1305_finish h1 u64 chacha20_poly1305.hydro 281 2 2 0 8 6
+// @hydro-local poly1305_finish h2 u64 chacha20_poly1305.hydro 282 2 1 0 8 6
+// @hydro-local poly1305_finish h3 u64 chacha20_poly1305.hydro 283 2 0 0 8 6
+// @hydro-local poly1305_finish h4 u64 chacha20_poly1305.hydro 284 1 2 0 8 6
+// @hydro-local poly1305_finish c u64 chacha20_poly1305.hydro 286 2 3 0 8 6
+// @hydro-local poly1305_finish g0 u64 chacha20_poly1305.hydro 292 1 4 0 8 6
+// @hydro-local poly1305_finish g1 u64 chacha20_poly1305.hydro 293 0 0 16 8 2
+// @hydro-local poly1305_finish g2 u64 chacha20_poly1305.hydro 294 0 0 24 8 2
+// @hydro-local poly1305_finish g3 u64 chacha20_poly1305.hydro 295 0 0 32 8 2
+// @hydro-local poly1305_finish g4 u64 chacha20_poly1305.hydro 296 0 0 40 8 2
+// @hydro-local poly1305_finish mask u64 chacha20_poly1305.hydro 299 2 3 0 8 6
+// @hydro-local poly1305_finish nmask u64 chacha20_poly1305.hydro 300 1 3 0 8 6
+// @hydro-local poly1305_finish t32 *u32 chacha20_poly1305.hydro 307 1 3 0 8 6
+// @hydro-local poly1305_finish w0 u64 chacha20_poly1305.hydro 308 1 1 0 8 6
+// @hydro-local poly1305_finish w1 u64 chacha20_poly1305.hydro 311 2 3 0 8 6
+// @hydro-local poly1305_finish w2 u64 chacha20_poly1305.hydro 315 2 2 0 8 6
+// @hydro-local poly1305_finish w3 u64 chacha20_poly1305.hydro 319 2 3 0 8 6
+// @loc chacha20_poly1305.hydro:276
 align 4
 poly1305_finish:
 	do
@@ -1597,48 +1493,52 @@ poly1305_finish:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l9: u64, l10: u64, l11: u64, l12: u64), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
-			// @loc chacha20_poly1305.hydro:263
+			// @loc chacha20_poly1305.hydro:277
+
+			// prove: secret_mem abi.arg0, abi.arg1
+
+			// @loc chacha20_poly1305.hydro:280
 			t0 := r_s0
 			t0 = mem64[t0]
 			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:264
+			// @loc chacha20_poly1305.hydro:281
 			t0 := r_s0
 			t0 = mem64[t0 + 8]
 			r_s7 := t0
-			// @loc chacha20_poly1305.hydro:265
+			// @loc chacha20_poly1305.hydro:282
 			t0 := r_s0
 			t0 = mem64[t0 + 16]
 			r_s6 := t0
-			// @loc chacha20_poly1305.hydro:266
+			// @loc chacha20_poly1305.hydro:283
 			t0 := r_s0
 			t0 = mem64[t0 + 24]
 			r_s5 := t0
-			// @loc chacha20_poly1305.hydro:267
+			// @loc chacha20_poly1305.hydro:284
 			t0 := r_s0
 			t0 = mem64[t0 + 32]
 			r_s2 := t0
-			// @loc chacha20_poly1305.hydro:269
+			// @loc chacha20_poly1305.hydro:286
 			t0 := r_s7
 			t0 >>= 26
 			r_s8 := t0
 			movi @t0, 67108863
 			r_s7 &= t0
 			r_s6 += r_s8
-			// @loc chacha20_poly1305.hydro:270
+			// @loc chacha20_poly1305.hydro:287
 			t0 := r_s6
 			t0 >>= 26
 			r_s8 := t0
 			movi @t0, 67108863
 			r_s6 &= t0
 			r_s5 += r_s8
-			// @loc chacha20_poly1305.hydro:271
+			// @loc chacha20_poly1305.hydro:288
 			t0 := r_s5
 			t0 >>= 26
 			r_s8 := t0
 			movi @t0, 67108863
 			r_s5 &= t0
 			r_s2 += r_s8
-			// @loc chacha20_poly1305.hydro:272
+			// @loc chacha20_poly1305.hydro:289
 			t0 := r_s2
 			t0 >>= 26
 			r_s8 := t0
@@ -1648,14 +1548,14 @@ poly1305_finish:
 			t1 = 5
 			t0 *= t1
 			r_s1 += t0
-			// @loc chacha20_poly1305.hydro:273
+			// @loc chacha20_poly1305.hydro:290
 			t0 := r_s1
 			t0 >>= 26
 			r_s8 := t0
 			movi @t0, 67108863
 			r_s1 &= t0
 			r_s7 += r_s8
-			// @loc chacha20_poly1305.hydro:275
+			// @loc chacha20_poly1305.hydro:292
 			t0 := r_s1
 			t0 += 5
 			r_s4 := t0
@@ -1664,7 +1564,7 @@ poly1305_finish:
 			r_s8 := t0
 			movi @t0, 67108863
 			r_s4 &= t0
-			// @loc chacha20_poly1305.hydro:276
+			// @loc chacha20_poly1305.hydro:293
 			t0 := r_s7
 			t0 += r_s8
 			mem64[stack + frame.l9] = t0
@@ -1674,7 +1574,7 @@ poly1305_finish:
 			movi @t1, 67108863
 			t0 &= t1
 			mem64[stack + frame.l9] = t0
-			// @loc chacha20_poly1305.hydro:277
+			// @loc chacha20_poly1305.hydro:294
 			t0 := r_s6
 			t0 += r_s8
 			mem64[stack + frame.l10] = t0
@@ -1684,7 +1584,7 @@ poly1305_finish:
 			movi @t1, 67108863
 			t0 &= t1
 			mem64[stack + frame.l10] = t0
-			// @loc chacha20_poly1305.hydro:278
+			// @loc chacha20_poly1305.hydro:295
 			t0 := r_s5
 			t0 += r_s8
 			mem64[stack + frame.l11] = t0
@@ -1694,20 +1594,20 @@ poly1305_finish:
 			movi @t1, 67108863
 			t0 &= t1
 			mem64[stack + frame.l11] = t0
-			// @loc chacha20_poly1305.hydro:279
+			// @loc chacha20_poly1305.hydro:296
 			t0 := r_s2
 			t0 += r_s8
 			movi @t1, 67108864
 			t0 -= t1
 			mem64[stack + frame.l12] = t0
-			// @loc chacha20_poly1305.hydro:282
+			// @loc chacha20_poly1305.hydro:299
 			t0 >>>= 63
 			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:283
+			// @loc chacha20_poly1305.hydro:300
 			t0 := r_s8
 			t0 = ~t0
 			r_s3 := t0
-			// @loc chacha20_poly1305.hydro:284
+			// @loc chacha20_poly1305.hydro:301
 			t0 := r_s1
 			t0 &= r_s8
 			mem64[stack + frame.e0] = t0
@@ -1717,7 +1617,7 @@ poly1305_finish:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:285
+			// @loc chacha20_poly1305.hydro:302
 			t0 := r_s7
 			t0 &= r_s8
 			mem64[stack + frame.e0] = t0
@@ -1727,7 +1627,7 @@ poly1305_finish:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s7 := t0
-			// @loc chacha20_poly1305.hydro:286
+			// @loc chacha20_poly1305.hydro:303
 			t0 := r_s6
 			t0 &= r_s8
 			mem64[stack + frame.e0] = t0
@@ -1737,7 +1637,7 @@ poly1305_finish:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s6 := t0
-			// @loc chacha20_poly1305.hydro:287
+			// @loc chacha20_poly1305.hydro:304
 			t0 := r_s5
 			t0 &= r_s8
 			mem64[stack + frame.e0] = t0
@@ -1747,7 +1647,7 @@ poly1305_finish:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s5 := t0
-			// @loc chacha20_poly1305.hydro:288
+			// @loc chacha20_poly1305.hydro:305
 			t0 := r_s2
 			t0 &= r_s8
 			mem64[stack + frame.e0] = t0
@@ -1757,10 +1657,10 @@ poly1305_finish:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s2 := t0
-			// @loc chacha20_poly1305.hydro:290
+			// @loc chacha20_poly1305.hydro:307
 			t0 = mem64[stack + frame.l1]
 			r_s3 := t0
-			// @loc chacha20_poly1305.hydro:291
+			// @loc chacha20_poly1305.hydro:308
 			t0 := r_s7
 			t0 <<= 26
 			t1 := t0
@@ -1769,15 +1669,15 @@ poly1305_finish:
 			movi @t1, 4294967295
 			t0 &= t1
 			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:292
+			// @loc chacha20_poly1305.hydro:309
 			t0 := r_s0
 			t0 += 112
 			t0 = mem32[t0]
 			r_s1 += t0
-			// @loc chacha20_poly1305.hydro:293
+			// @loc chacha20_poly1305.hydro:310
 			t0 := r_s1
 			mem32[r_s3] = t0
-			// @loc chacha20_poly1305.hydro:294
+			// @loc chacha20_poly1305.hydro:311
 			t0 := r_s7
 			t0 >>= 6
 			mem64[stack + frame.e0] = t0
@@ -1789,19 +1689,19 @@ poly1305_finish:
 			movi @t1, 4294967295
 			t0 &= t1
 			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:295
+			// @loc chacha20_poly1305.hydro:312
 			t0 := r_s0
 			t0 += 112
 			t0 = mem32[t0 + 4]
 			r_s8 += t0
-			// @loc chacha20_poly1305.hydro:296
+			// @loc chacha20_poly1305.hydro:313
 			t0 := r_s1
 			t0 >>= 32
 			r_s8 += t0
-			// @loc chacha20_poly1305.hydro:297
+			// @loc chacha20_poly1305.hydro:314
 			t0 := r_s8
 			mem32[r_s3 + 4] = t0
-			// @loc chacha20_poly1305.hydro:298
+			// @loc chacha20_poly1305.hydro:315
 			t0 := r_s6
 			t0 >>= 12
 			mem64[stack + frame.e0] = t0
@@ -1813,19 +1713,19 @@ poly1305_finish:
 			movi @t1, 4294967295
 			t0 &= t1
 			r_s7 := t0
-			// @loc chacha20_poly1305.hydro:299
+			// @loc chacha20_poly1305.hydro:316
 			t0 := r_s0
 			t0 += 112
 			t0 = mem32[t0 + 8]
 			r_s7 += t0
-			// @loc chacha20_poly1305.hydro:300
+			// @loc chacha20_poly1305.hydro:317
 			t0 := r_s8
 			t0 >>= 32
 			r_s7 += t0
-			// @loc chacha20_poly1305.hydro:301
+			// @loc chacha20_poly1305.hydro:318
 			t0 := r_s7
 			mem32[r_s3 + 8] = t0
-			// @loc chacha20_poly1305.hydro:302
+			// @loc chacha20_poly1305.hydro:319
 			t0 := r_s5
 			t0 >>= 18
 			mem64[stack + frame.e0] = t0
@@ -1837,16 +1737,16 @@ poly1305_finish:
 			movi @t1, 4294967295
 			t0 &= t1
 			r_s8 := t0
-			// @loc chacha20_poly1305.hydro:303
+			// @loc chacha20_poly1305.hydro:320
 			t0 := r_s0
 			t0 += 112
 			t0 = mem32[t0 + 12]
 			r_s8 += t0
-			// @loc chacha20_poly1305.hydro:304
+			// @loc chacha20_poly1305.hydro:321
 			t0 := r_s7
 			t0 >>= 32
 			r_s8 += t0
-			// @loc chacha20_poly1305.hydro:305
+			// @loc chacha20_poly1305.hydro:322
 			t0 := r_s8
 			mem32[r_s3 + 12] = t0
 			.L28:
@@ -1854,18 +1754,18 @@ poly1305_finish:
 		ret
 	end
 
-// @hydro-local mac key32 const*u8 chacha20_poly1305.hydro 309 1 0 0 8 7
-// @hydro-local mac msg const*u8 chacha20_poly1305.hydro 309 1 3 0 8 7
-// @hydro-local mac len usize chacha20_poly1305.hydro 309 1 1 0 8 7
-// @hydro-local mac tag16 *u8 chacha20_poly1305.hydro 309 1 4 0 8 7
-// @hydro-local mac pst Poly1305State chacha20_poly1305.hydro 310 0 0 8 128 2
-// @hydro-local mac tmp [16]u8 chacha20_poly1305.hydro 311 0 0 136 16 2
-// @hydro-local mac off usize chacha20_poly1305.hydro 314 1 2 0 8 6
-// @hydro-local mac rem usize chacha20_poly1305.hydro 315 1 1 0 8 6
-// @hydro-local mac i usize chacha20_poly1305.hydro 322 1 0 0 8 6
-// @hydro-local mac pstb *u64 chacha20_poly1305.hydro 331 1 1 0 8 6
-// @hydro-local mac i usize chacha20_poly1305.hydro 332 1 0 0 8 6
-// @loc chacha20_poly1305.hydro:309
+// @hydro-local mac key32 const*u8 chacha20_poly1305.hydro 326 1 0 0 8 7
+// @hydro-local mac msg const*u8 chacha20_poly1305.hydro 326 1 3 0 8 7
+// @hydro-local mac len usize chacha20_poly1305.hydro 326 1 1 0 8 7
+// @hydro-local mac tag16 *u8 chacha20_poly1305.hydro 326 1 4 0 8 7
+// @hydro-local mac pst Poly1305State chacha20_poly1305.hydro 327 0 0 8 128 2
+// @hydro-local mac tmp [16]u8 chacha20_poly1305.hydro 328 0 0 136 16 2
+// @hydro-local mac off usize chacha20_poly1305.hydro 331 1 2 0 8 6
+// @hydro-local mac rem usize chacha20_poly1305.hydro 332 1 1 0 8 6
+// @hydro-local mac i usize chacha20_poly1305.hydro 339 1 0 0 8 6
+// @hydro-local mac pstb *u64 chacha20_poly1305.hydro 348 1 1 0 8 6
+// @hydro-local mac i usize chacha20_poly1305.hydro 349 1 0 0 8 6
+// @loc chacha20_poly1305.hydro:326
 align 4
 mac:
 	do
@@ -1878,22 +1778,22 @@ mac:
 			r_s3 := a1
 			r_s1 := a2
 			r_s4 := a3
-			// @loc chacha20_poly1305.hydro:310
-			// @loc chacha20_poly1305.hydro:311
-			// @loc chacha20_poly1305.hydro:312
+			// @loc chacha20_poly1305.hydro:327
+			// @loc chacha20_poly1305.hydro:328
+			// @loc chacha20_poly1305.hydro:329
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s0
 			invoke poly1305_init
-			// @loc chacha20_poly1305.hydro:314
+			// @loc chacha20_poly1305.hydro:331
 			r_s2 = 0
-			// @loc chacha20_poly1305.hydro:315
-			// @loc chacha20_poly1305.hydro:316
+			// @loc chacha20_poly1305.hydro:332
+			// @loc chacha20_poly1305.hydro:333
 			.L30:
 			if r_s1 <u 16 then
 				goto .L31
 			end
-			// @loc chacha20_poly1305.hydro:317
+			// @loc chacha20_poly1305.hydro:334
 			addr_stack @t0, frame.l4
 			a0 := t0
 			t0 := r_s2
@@ -1902,17 +1802,17 @@ mac:
 			a1 := t0
 			movi @a2, 16777216
 			invoke poly1305_block
-			// @loc chacha20_poly1305.hydro:318
+			// @loc chacha20_poly1305.hydro:335
 			r_s2 += 16
-			// @loc chacha20_poly1305.hydro:319
+			// @loc chacha20_poly1305.hydro:336
 			r_s1 -= 16
 			goto .L30
 			.L31:
-			// @loc chacha20_poly1305.hydro:321
+			// @loc chacha20_poly1305.hydro:338
 			if r_s1 ~= 0 then
-				// @loc chacha20_poly1305.hydro:322
+				// @loc chacha20_poly1305.hydro:339
 				r_s0 = 0
-				// @loc chacha20_poly1305.hydro:323
+				// @loc chacha20_poly1305.hydro:340
 				.L32:
 				if r_s0 >=u 16 then
 					goto .L33
@@ -1923,9 +1823,9 @@ mac:
 				r_s0 += 1
 				goto .L32
 				.L33:
-				// @loc chacha20_poly1305.hydro:324
+				// @loc chacha20_poly1305.hydro:341
 				r_s0 = 0
-				// @loc chacha20_poly1305.hydro:325
+				// @loc chacha20_poly1305.hydro:342
 				.L34:
 				if r_s0 >=u r_s1 then
 					goto .L35
@@ -1938,11 +1838,11 @@ mac:
 				r_s0 += 1
 				goto .L34
 				.L35:
-				// @loc chacha20_poly1305.hydro:326
+				// @loc chacha20_poly1305.hydro:343
 				t0 = 1
 				addr_stack @t1, frame.l5
 				mem8[t1 + r_s1] = t0
-				// @loc chacha20_poly1305.hydro:327
+				// @loc chacha20_poly1305.hydro:344
 				addr_stack @t0, frame.l4
 				a0 := t0
 				addr_stack @t0, frame.l5
@@ -1954,17 +1854,17 @@ mac:
 				a2 = 0
 				invoke poly1305_block
 			end
-			// @loc chacha20_poly1305.hydro:329
+			// @loc chacha20_poly1305.hydro:346
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s4
 			invoke poly1305_finish
-			// @loc chacha20_poly1305.hydro:331
+			// @loc chacha20_poly1305.hydro:348
 			addr_stack @t0, frame.l4
 			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:332
+			// @loc chacha20_poly1305.hydro:349
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:333
+			// @loc chacha20_poly1305.hydro:350
 			.L36:
 			if r_s0 >=u 16 then
 				goto .L37
@@ -1974,9 +1874,9 @@ mac:
 			r_s0 += 1
 			goto .L36
 			.L37:
-			// @loc chacha20_poly1305.hydro:334
+			// @loc chacha20_poly1305.hydro:351
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:335
+			// @loc chacha20_poly1305.hydro:352
 			.L38:
 			if r_s0 >=u 16 then
 				goto .L39
@@ -1992,14 +1892,14 @@ mac:
 		ret
 	end
 
-// @hydro-local seal params const*AeadParams chacha20_poly1305.hydro 339 1 0 0 8 7
-// @hydro-local seal otk [64]u8 chacha20_poly1305.hydro 340 0 0 8 64 2
-// @hydro-local seal pst Poly1305State chacha20_poly1305.hydro 341 0 0 72 128 2
-// @hydro-local seal lens [2]u64 chacha20_poly1305.hydro 342 0 0 200 16 2
-// @hydro-local seal sxp StreamXorParams chacha20_poly1305.hydro 343 0 0 216 48 2
-// @hydro-local seal i usize chacha20_poly1305.hydro 364 1 0 0 8 6
-// @hydro-local seal pstb *u64 chacha20_poly1305.hydro 366 1 1 0 8 6
-// @loc chacha20_poly1305.hydro:339
+// @hydro-local seal params const*AeadParams chacha20_poly1305.hydro 356 1 0 0 8 7
+// @hydro-local seal otk [64]u8 chacha20_poly1305.hydro 357 0 0 8 64 2
+// @hydro-local seal pst Poly1305State chacha20_poly1305.hydro 358 0 0 72 128 2
+// @hydro-local seal lens [2]u64 chacha20_poly1305.hydro 359 0 0 200 16 2
+// @hydro-local seal sxp StreamXorParams chacha20_poly1305.hydro 360 0 0 216 48 2
+// @hydro-local seal i usize chacha20_poly1305.hydro 381 1 0 0 8 6
+// @hydro-local seal pstb *u64 chacha20_poly1305.hydro 383 1 1 0 8 6
+// @loc chacha20_poly1305.hydro:356
 align 4
 seal:
 	do
@@ -2009,11 +1909,11 @@ seal:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l1: u8[64], l2: u8[128], l3: u8[16], l4: u8[48]), align 16
 			r_s0 := a0
-			// @loc chacha20_poly1305.hydro:340
-			// @loc chacha20_poly1305.hydro:341
-			// @loc chacha20_poly1305.hydro:342
-			// @loc chacha20_poly1305.hydro:343
-			// @loc chacha20_poly1305.hydro:345
+			// @loc chacha20_poly1305.hydro:357
+			// @loc chacha20_poly1305.hydro:358
+			// @loc chacha20_poly1305.hydro:359
+			// @loc chacha20_poly1305.hydro:360
+			// @loc chacha20_poly1305.hydro:362
 			t0 = mem64[r_s0]
 			a0 := t0
 			a1 = 0
@@ -2026,52 +1926,52 @@ seal:
 			t0 += t1
 			a3 := t0
 			invoke block
-			// @loc chacha20_poly1305.hydro:347
+			// @loc chacha20_poly1305.hydro:364
 			addr_stack @t0, frame.l4
 			t1 := t0
 			t0 = mem64[r_s0]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:348
+			// @loc chacha20_poly1305.hydro:365
 			addr_stack @t0, frame.l4
 			t0 += 8
 			t1 := t0
 			t0 = mem64[r_s0 + 8]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:349
+			// @loc chacha20_poly1305.hydro:366
 			addr_stack @t0, frame.l4
 			t0 += 16
 			t1 := t0
 			t0 = mem64[r_s0 + 32]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:350
+			// @loc chacha20_poly1305.hydro:367
 			addr_stack @t0, frame.l4
 			t0 += 24
 			t1 := t0
 			t0 = mem64[r_s0 + 40]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:351
+			// @loc chacha20_poly1305.hydro:368
 			addr_stack @t0, frame.l4
 			t0 += 32
 			t1 := t0
 			t0 = mem64[r_s0 + 48]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:352
+			// @loc chacha20_poly1305.hydro:369
 			addr_stack @t0, frame.l4
 			t0 += 40
 			t1 := t0
 			t0 = 1
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:353
+			// @loc chacha20_poly1305.hydro:370
 			addr_stack @t0, frame.l4
 			t0 += 44
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:354
+			// @loc chacha20_poly1305.hydro:371
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke stream_xor
-			// @loc chacha20_poly1305.hydro:356
+			// @loc chacha20_poly1305.hydro:373
 			addr_stack @t0, frame.l2
 			a0 := t0
 			addr_stack @t0, frame.l1
@@ -2081,7 +1981,7 @@ seal:
 			t0 += t1
 			a1 := t0
 			invoke poly1305_init
-			// @loc chacha20_poly1305.hydro:357
+			// @loc chacha20_poly1305.hydro:374
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 = mem64[r_s0 + 16]
@@ -2089,7 +1989,7 @@ seal:
 			t0 = mem64[r_s0 + 24]
 			a2 := t0
 			invoke poly1305_update_padded
-			// @loc chacha20_poly1305.hydro:358
+			// @loc chacha20_poly1305.hydro:375
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 = mem64[r_s0 + 40]
@@ -2097,7 +1997,7 @@ seal:
 			t0 = mem64[r_s0 + 48]
 			a2 := t0
 			invoke poly1305_update_padded
-			// @loc chacha20_poly1305.hydro:359
+			// @loc chacha20_poly1305.hydro:376
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2107,7 +2007,7 @@ seal:
 			t1 := t0
 			t0 = mem64[r_s0 + 24]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:360
+			// @loc chacha20_poly1305.hydro:377
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -2117,7 +2017,7 @@ seal:
 			t1 := t0
 			t0 = mem64[r_s0 + 48]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:361
+			// @loc chacha20_poly1305.hydro:378
 			addr_stack @t0, frame.l2
 			a0 := t0
 			addr_stack @t0, frame.l3
@@ -2129,15 +2029,15 @@ seal:
 			a1 := t0
 			a2 = 16
 			invoke poly1305_update_padded
-			// @loc chacha20_poly1305.hydro:362
+			// @loc chacha20_poly1305.hydro:379
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 = mem64[r_s0 + 56]
 			a1 := t0
 			invoke poly1305_finish
-			// @loc chacha20_poly1305.hydro:364
+			// @loc chacha20_poly1305.hydro:381
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:365
+			// @loc chacha20_poly1305.hydro:382
 			.L41:
 			if r_s0 >=u 64 then
 				goto .L42
@@ -2148,12 +2048,12 @@ seal:
 			r_s0 += 1
 			goto .L41
 			.L42:
-			// @loc chacha20_poly1305.hydro:366
+			// @loc chacha20_poly1305.hydro:383
 			addr_stack @t0, frame.l2
 			r_s1 := t0
-			// @loc chacha20_poly1305.hydro:367
+			// @loc chacha20_poly1305.hydro:384
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:368
+			// @loc chacha20_poly1305.hydro:385
 			.L43:
 			if r_s0 >=u 16 then
 				goto .L44
@@ -2163,26 +2063,26 @@ seal:
 			r_s0 += 1
 			goto .L43
 			.L44:
-			// @loc chacha20_poly1305.hydro:369
+			// @loc chacha20_poly1305.hydro:386
 			r0 = 1
 			.L40:
 		end
 		ret
 	end
 
-// @hydro-local open params const*AeadParams chacha20_poly1305.hydro 373 1 1 0 8 7
-// @hydro-local open otk [64]u8 chacha20_poly1305.hydro 374 0 0 8 64 2
-// @hydro-local open pst Poly1305State chacha20_poly1305.hydro 375 0 0 72 128 2
-// @hydro-local open lens [2]u64 chacha20_poly1305.hydro 376 0 0 200 16 2
-// @hydro-local open calc_tag [16]u8 chacha20_poly1305.hydro 377 0 0 216 16 2
-// @hydro-local open sxp StreamXorParams chacha20_poly1305.hydro 378 0 0 232 48 2
-// @hydro-local open i usize chacha20_poly1305.hydro 390 1 0 0 8 6
-// @hydro-local open pstb *u64 chacha20_poly1305.hydro 392 1 2 0 8 6
-// @hydro-local open expected const*u8 chacha20_poly1305.hydro 396 1 3 0 8 6
-// @hydro-local open diff u8 chacha20_poly1305.hydro 397 1 2 0 1 6
-// @hydro-local open dst *u8 chacha20_poly1305.hydro 406 1 2 0 8 6
-// @hydro-local open n usize chacha20_poly1305.hydro 407 1 3 0 8 6
-// @loc chacha20_poly1305.hydro:373
+// @hydro-local open params const*AeadParams chacha20_poly1305.hydro 390 1 1 0 8 7
+// @hydro-local open otk [64]u8 chacha20_poly1305.hydro 391 0 0 8 64 2
+// @hydro-local open pst Poly1305State chacha20_poly1305.hydro 392 0 0 72 128 2
+// @hydro-local open lens [2]u64 chacha20_poly1305.hydro 393 0 0 200 16 2
+// @hydro-local open calc_tag [16]u8 chacha20_poly1305.hydro 394 0 0 216 16 2
+// @hydro-local open sxp StreamXorParams chacha20_poly1305.hydro 395 0 0 232 48 2
+// @hydro-local open i usize chacha20_poly1305.hydro 407 1 0 0 8 6
+// @hydro-local open pstb *u64 chacha20_poly1305.hydro 409 1 2 0 8 6
+// @hydro-local open expected const*u8 chacha20_poly1305.hydro 413 1 3 0 8 6
+// @hydro-local open diff u8 chacha20_poly1305.hydro 414 1 2 0 1 6
+// @hydro-local open dst *u8 chacha20_poly1305.hydro 423 1 2 0 8 6
+// @hydro-local open n usize chacha20_poly1305.hydro 424 1 3 0 8 6
+// @loc chacha20_poly1305.hydro:390
 align 4
 open:
 	do
@@ -2192,12 +2092,12 @@ open:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l1: u8[64], l2: u8[128], l3: u8[16], l4: u8[16], l5: u8[48]), align 16
 			r_s1 := a0
-			// @loc chacha20_poly1305.hydro:374
-			// @loc chacha20_poly1305.hydro:375
-			// @loc chacha20_poly1305.hydro:376
-			// @loc chacha20_poly1305.hydro:377
-			// @loc chacha20_poly1305.hydro:378
-			// @loc chacha20_poly1305.hydro:380
+			// @loc chacha20_poly1305.hydro:391
+			// @loc chacha20_poly1305.hydro:392
+			// @loc chacha20_poly1305.hydro:393
+			// @loc chacha20_poly1305.hydro:394
+			// @loc chacha20_poly1305.hydro:395
+			// @loc chacha20_poly1305.hydro:397
 			t0 = mem64[r_s1]
 			a0 := t0
 			a1 = 0
@@ -2210,7 +2110,7 @@ open:
 			t0 += t1
 			a3 := t0
 			invoke block
-			// @loc chacha20_poly1305.hydro:382
+			// @loc chacha20_poly1305.hydro:399
 			addr_stack @t0, frame.l2
 			a0 := t0
 			addr_stack @t0, frame.l1
@@ -2220,7 +2120,7 @@ open:
 			t0 += t1
 			a1 := t0
 			invoke poly1305_init
-			// @loc chacha20_poly1305.hydro:383
+			// @loc chacha20_poly1305.hydro:400
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 = mem64[r_s1 + 16]
@@ -2228,7 +2128,7 @@ open:
 			t0 = mem64[r_s1 + 24]
 			a2 := t0
 			invoke poly1305_update_padded
-			// @loc chacha20_poly1305.hydro:384
+			// @loc chacha20_poly1305.hydro:401
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 = mem64[r_s1 + 32]
@@ -2236,7 +2136,7 @@ open:
 			t0 = mem64[r_s1 + 48]
 			a2 := t0
 			invoke poly1305_update_padded
-			// @loc chacha20_poly1305.hydro:385
+			// @loc chacha20_poly1305.hydro:402
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2246,7 +2146,7 @@ open:
 			t1 := t0
 			t0 = mem64[r_s1 + 24]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:386
+			// @loc chacha20_poly1305.hydro:403
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -2256,7 +2156,7 @@ open:
 			t1 := t0
 			t0 = mem64[r_s1 + 48]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:387
+			// @loc chacha20_poly1305.hydro:404
 			addr_stack @t0, frame.l2
 			a0 := t0
 			addr_stack @t0, frame.l3
@@ -2268,7 +2168,7 @@ open:
 			a1 := t0
 			a2 = 16
 			invoke poly1305_update_padded
-			// @loc chacha20_poly1305.hydro:388
+			// @loc chacha20_poly1305.hydro:405
 			addr_stack @t0, frame.l2
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -2278,9 +2178,9 @@ open:
 			t0 += t1
 			a1 := t0
 			invoke poly1305_finish
-			// @loc chacha20_poly1305.hydro:390
+			// @loc chacha20_poly1305.hydro:407
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:391
+			// @loc chacha20_poly1305.hydro:408
 			.L46:
 			if r_s0 >=u 64 then
 				goto .L47
@@ -2291,12 +2191,12 @@ open:
 			r_s0 += 1
 			goto .L46
 			.L47:
-			// @loc chacha20_poly1305.hydro:392
+			// @loc chacha20_poly1305.hydro:409
 			addr_stack @t0, frame.l2
 			r_s2 := t0
-			// @loc chacha20_poly1305.hydro:393
+			// @loc chacha20_poly1305.hydro:410
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:394
+			// @loc chacha20_poly1305.hydro:411
 			.L48:
 			if r_s0 >=u 16 then
 				goto .L49
@@ -2306,19 +2206,19 @@ open:
 			r_s0 += 1
 			goto .L48
 			.L49:
-			// @loc chacha20_poly1305.hydro:396
+			// @loc chacha20_poly1305.hydro:413
 			t0 = mem64[r_s1 + 56]
 			r_s3 := t0
-			// @loc chacha20_poly1305.hydro:397
+			// @loc chacha20_poly1305.hydro:414
 			r_s2 = 0
-			// @loc chacha20_poly1305.hydro:398
+			// @loc chacha20_poly1305.hydro:415
 			r_s0 = 0
-			// @loc chacha20_poly1305.hydro:399
+			// @loc chacha20_poly1305.hydro:416
 			.L50:
 			if r_s0 >=u 16 then
 				goto .L51
 			end
-			// @loc chacha20_poly1305.hydro:400
+			// @loc chacha20_poly1305.hydro:417
 			t0 = mem8[r_s3 + r_s0]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l4
@@ -2327,86 +2227,86 @@ open:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			r_s2 |= t0
-			// @loc chacha20_poly1305.hydro:401
+			// @loc chacha20_poly1305.hydro:418
 			t0 = 0
 			addr_stack @t1, frame.l4
 			mem8[t1 + r_s0] = t0
-			// @loc chacha20_poly1305.hydro:402
+			// @loc chacha20_poly1305.hydro:419
 			r_s0 += 1
 			goto .L50
 			.L51:
-			// @loc chacha20_poly1305.hydro:405
+			// @loc chacha20_poly1305.hydro:422
 			if r_s2 ~= 0 then
-				// @loc chacha20_poly1305.hydro:406
+				// @loc chacha20_poly1305.hydro:423
 				t0 = mem64[r_s1 + 40]
 				r_s2 := t0
-				// @loc chacha20_poly1305.hydro:407
+				// @loc chacha20_poly1305.hydro:424
 				t0 = mem64[r_s1 + 48]
 				r_s3 := t0
-				// @loc chacha20_poly1305.hydro:408
+				// @loc chacha20_poly1305.hydro:425
 				r_s0 = 0
-				// @loc chacha20_poly1305.hydro:409
+				// @loc chacha20_poly1305.hydro:426
 				.L52:
 				if r_s0 >=u r_s3 then
 					goto .L53
 				end
-				// @loc chacha20_poly1305.hydro:410
+				// @loc chacha20_poly1305.hydro:427
 				t0 = 0
 				mem8[r_s2 + r_s0] = t0
-				// @loc chacha20_poly1305.hydro:411
+				// @loc chacha20_poly1305.hydro:428
 				r_s0 += 1
 				goto .L52
 				.L53:
-				// @loc chacha20_poly1305.hydro:413
+				// @loc chacha20_poly1305.hydro:430
 				r0 = 0
 				goto .L45
 			end
-			// @loc chacha20_poly1305.hydro:416
+			// @loc chacha20_poly1305.hydro:433
 			addr_stack @t0, frame.l5
 			t1 := t0
 			t0 = mem64[r_s1]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:417
+			// @loc chacha20_poly1305.hydro:434
 			addr_stack @t0, frame.l5
 			t0 += 8
 			t1 := t0
 			t0 = mem64[r_s1 + 8]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:418
+			// @loc chacha20_poly1305.hydro:435
 			addr_stack @t0, frame.l5
 			t0 += 16
 			t1 := t0
 			t0 = mem64[r_s1 + 32]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:419
+			// @loc chacha20_poly1305.hydro:436
 			addr_stack @t0, frame.l5
 			t0 += 24
 			t1 := t0
 			t0 = mem64[r_s1 + 40]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:420
+			// @loc chacha20_poly1305.hydro:437
 			addr_stack @t0, frame.l5
 			t0 += 32
 			t1 := t0
 			t0 = mem64[r_s1 + 48]
 			mem64[t1] = t0
-			// @loc chacha20_poly1305.hydro:421
+			// @loc chacha20_poly1305.hydro:438
 			addr_stack @t0, frame.l5
 			t0 += 40
 			t1 := t0
 			t0 = 1
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:422
+			// @loc chacha20_poly1305.hydro:439
 			addr_stack @t0, frame.l5
 			t0 += 44
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc chacha20_poly1305.hydro:423
+			// @loc chacha20_poly1305.hydro:440
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke stream_xor
-			// @loc chacha20_poly1305.hydro:424
+			// @loc chacha20_poly1305.hydro:441
 			r0 = 1
 			.L45:
 		end
@@ -3464,5 +3364,5 @@ if_abi win64_x64
 			// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 			// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=c262bdf9bdb8820fa87a66fe3a7de21687a896c1ddedfae06534c7d6e198b56b
 			// @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=ee98545c6c2a69d811655981ee98fcadc234c14d2dd36bff503edc93e2f15b65
-			// @hydro-input kind=hydro path=std/crypto/chacha20_poly1305.hydro ver=1.0.0 blake3=ef629aa3f4c9215de6dfb4503c7ae2f467debe1b205e41a9a2e7e2e530db4d1f
+			// @hydro-input kind=hydro path=std/crypto/chacha20_poly1305.hydro ver=1.0.0 blake3=279eade83f1fca69db24889c463c22708e7698a7f85fc5b936a95d6f5e5a7663
 			// @hydro-provenance-end

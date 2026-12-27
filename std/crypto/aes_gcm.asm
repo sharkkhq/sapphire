@@ -44,32 +44,33 @@ aes_rcon:
 
 end
 
+// hydro: function ghash_mul(x16: *u8, h16: *const u8)
 if_arch x86
-	contract _bp_gf16_mul
-		inputs    abi.arg0, abi.arg1, abi.arg2
+	contract ghash_mul
+		inputs    abi.arg0, abi.arg1
 		outputs   none
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 else
-	contract _bp_gf16_mul
-		inputs    abi.arg0, abi.arg1, abi.arg2
+	contract ghash_mul
+		inputs    abi.arg0, abi.arg1
 		outputs   none
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
 if_arch x86
-	contract _bp_gf256_inv
+	contract _bp_gf16_mul
 		inputs    abi.arg0, abi.arg1
-		outputs   none
+		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 else
-	contract _bp_gf256_inv
+	contract _bp_gf16_mul
 		inputs    abi.arg0, abi.arg1
-		outputs   none
+		outputs   abi.ret0
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
@@ -206,22 +207,6 @@ if_arch x86
 	end
 else
 	contract _clear
-		inputs    abi.arg0, abi.arg1
-		outputs   none
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
-// hydro: function ghash_mul(x16: *u8, h16: *const u8)
-if_arch x86
-	contract ghash_mul
-		inputs    abi.arg0, abi.arg1
-		outputs   none
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract ghash_mul
 		inputs    abi.arg0, abi.arg1
 		outputs   none
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
@@ -398,505 +383,328 @@ else
 	end
 end
 region text, align=16
-// @hydro-local _bp_gf16_mul pa const*u16 aes_gcm.hydro 50 2 0 0 8 7
-// @hydro-local _bp_gf16_mul pb const*u16 aes_gcm.hydro 50 2 1 0 8 7
-// @hydro-local _bp_gf16_mul po *u16 aes_gcm.hydro 50 2 2 0 8 7
-// @hydro-local _bp_gf16_mul a0 u16 aes_gcm.hydro 51 1 0 0 2 6
-// @hydro-local _bp_gf16_mul a1 u16 aes_gcm.hydro 52 1 1 0 2 6
-// @hydro-local _bp_gf16_mul b0 u16 aes_gcm.hydro 53 1 2 0 2 6
-// @hydro-local _bp_gf16_mul b1 u16 aes_gcm.hydro 54 1 3 0 2 6
-// @hydro-local _bp_gf16_mul t u16 aes_gcm.hydro 55 2 3 0 2 6
-// @hydro-local _bp_gf16_mul p1 u16 aes_gcm.hydro 56 1 2 0 2 6
-// @hydro-local _bp_gf16_mul p0 u16 aes_gcm.hydro 57 1 0 0 2 6
-// @hydro-local _bp_gf16_mul tw1 u16 aes_gcm.hydro 58 1 1 0 2 6
-// @hydro-local _bp_gf16_mul tw0 u16 aes_gcm.hydro 59 1 0 0 2 6
-// @loc aes_gcm.hydro:50
+// @hydro-local ghash_mul x16 *u8 aes_gcm.hydro 49 2 0 0 8 7
+// @hydro-local ghash_mul h16 const*u8 aes_gcm.hydro 49 2 1 0 8 7
+// @hydro-local ghash_mul x *u64 aes_gcm.hydro 53 1 4 0 8 6
+// @hydro-local ghash_mul h const*u64 aes_gcm.hydro 54 2 2 0 8 6
+// @hydro-local ghash_mul hi u64 aes_gcm.hydro 55 2 3 0 8 6
+// @hydro-local ghash_mul lo u64 aes_gcm.hydro 56 2 2 0 8 6
+// @hydro-local ghash_mul upper u64 aes_gcm.hydro 57 1 1 0 8 6
+// @hydro-local ghash_mul lower u64 aes_gcm.hydro 58 1 2 0 8 6
+// @hydro-local ghash_mul i usize aes_gcm.hydro 59 1 3 0 8 6
+// @hydro-local ghash_mul bits u64 aes_gcm.hydro 61 2 1 0 8 6
+// @hydro-local ghash_mul j usize aes_gcm.hydro 62 2 0 0 8 6
+// @hydro-local ghash_mul mask u64 aes_gcm.hydro 64 1 0 0 8 6
+// @hydro-local ghash_mul reduce u64 aes_gcm.hydro 67 1 0 0 8 6
+// @loc aes_gcm.hydro:49
+align 4
+ghash_mul:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
+			// @loc aes_gcm.hydro:50
+
+			// prove: secret_mem abi.arg0, abi.arg1
+
+			// @loc aes_gcm.hydro:53
+			t0 := r_s5
+			r_s4 := t0
+			// @loc aes_gcm.hydro:54
+			t0 := r_s6
+			r_s7 := t0
+			// @loc aes_gcm.hydro:55
+			t0 = mem64[r_s7]
+			t0 = bswap64(t0)
+			r_s8 := t0
+			// @loc aes_gcm.hydro:56
+			t0 = mem64[r_s7 + 8]
+			t0 = bswap64(t0)
+			r_s7 := t0
+			// @loc aes_gcm.hydro:57
+			r_s1 = 0
+			// @loc aes_gcm.hydro:58
+			r_s2 = 0
+			// @loc aes_gcm.hydro:59
+			r_s3 = 0
+			// @loc aes_gcm.hydro:60
+			.L1:
+			if r_s3 >=u 2 then
+				goto .L2
+			end
+			// @loc aes_gcm.hydro:61
+			t0 = mem64[r_s4 + r_s3 * 8]
+			t0 = bswap64(t0)
+			r_s6 := t0
+			// @loc aes_gcm.hydro:62
+			r_s5 = 0
+			// @loc aes_gcm.hydro:63
+			.L3:
+			if r_s5 >=u 64 then
+				goto .L4
+			end
+			// @loc aes_gcm.hydro:64
+			t0 := r_s6
+			t0 >>= 63
+			t1 := t0
+			t0 = 0
+			t0 -= t1
+			r_s0 := t0
+			// @loc aes_gcm.hydro:65
+			t0 := r_s8
+			t0 &= r_s0
+			r_s1 ~= t0
+			// @loc aes_gcm.hydro:66
+			t0 := r_s7
+			t0 &= r_s0
+			r_s2 ~= t0
+			// @loc aes_gcm.hydro:67
+			t0 := r_s7
+			t0 &= 1
+			t1 := t0
+			t0 = 0
+			t0 -= t1
+			r_s0 := t0
+			// @loc aes_gcm.hydro:68
+			t0 := r_s7
+			t0 >>= 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t0 <<= 63
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			r_s7 := t0
+			// @loc aes_gcm.hydro:69
+			t0 := r_s8
+			t0 >>= 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			movi @t1, 16212958658533785600
+			t0 &= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			r_s8 := t0
+			// @loc aes_gcm.hydro:70
+			r_s6 <<= 1
+			// @loc aes_gcm.hydro:71
+			r_s5 += 1
+			goto .L3
+			.L4:
+			// @loc aes_gcm.hydro:73
+			r_s3 += 1
+			goto .L1
+			.L2:
+			// @loc aes_gcm.hydro:75
+			t0 := r_s1
+			t0 = bswap64(t0)
+			mem64[r_s4] = t0
+			// @loc aes_gcm.hydro:76
+			t0 := r_s2
+			t0 = bswap64(t0)
+			mem64[r_s4 + 8] = t0
+			.L0:
+		end
+		ret
+	end
+
+// @hydro-local _bp_gf16_mul a u64 aes_gcm.hydro 80 2 0 0 8 7
+// @hydro-local _bp_gf16_mul b u64 aes_gcm.hydro 80 2 1 0 8 7
+// @hydro-local _bp_gf16_mul a0 u64 aes_gcm.hydro 82 2 3 0 8 6
+// @hydro-local _bp_gf16_mul a1 u64 aes_gcm.hydro 83 2 2 0 8 6
+// @hydro-local _bp_gf16_mul b0 u64 aes_gcm.hydro 84 1 0 0 8 6
+// @hydro-local _bp_gf16_mul b1 u64 aes_gcm.hydro 85 1 1 0 8 6
+// @hydro-local _bp_gf16_mul t u64 aes_gcm.hydro 86 1 2 0 8 6
+// @hydro-local _bp_gf16_mul tw1 u64 aes_gcm.hydro 87 2 2 0 8 6
+// @hydro-local _bp_gf16_mul tw0 u64 aes_gcm.hydro 88 2 3 0 8 6
+// @hydro-local _bp_gf16_mul twist u64 aes_gcm.hydro 89 2 3 0 8 6
+// @hydro-local _bp_gf16_mul cross u64 aes_gcm.hydro 90 2 2 0 8 6
+// @loc aes_gcm.hydro:80
 align 4
 _bp_gf16_mul:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
-			// @loc aes_gcm.hydro:51
-			t0 = mem16[r_s5 + 6]
-			t1 = mem16[r_s5 + 2]
-			t0 ~= t1
-			r_s0 := t0
-			// @loc aes_gcm.hydro:52
-			t0 = mem16[r_s5 + 4]
-			t1 = mem16[r_s5]
-			t0 ~= t1
-			r_s1 := t0
-			// @loc aes_gcm.hydro:53
-			t0 = mem16[r_s6 + 6]
-			t1 = mem16[r_s6 + 2]
-			t0 ~= t1
-			r_s2 := t0
-			// @loc aes_gcm.hydro:54
-			t0 = mem16[r_s6 + 4]
-			t1 = mem16[r_s6]
-			t0 ~= t1
-			r_s3 := t0
-			// @loc aes_gcm.hydro:55
-			t0 := r_s0
-			t0 ~= r_s1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 ~= r_s3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s8 := t0
-			// @loc aes_gcm.hydro:56
-			t0 := r_s0
-			t0 &= r_s2
-			t0 ~= r_s8
-			r_s2 := t0
-			// @loc aes_gcm.hydro:57
-			t0 := r_s1
-			t0 &= r_s3
-			t0 ~= r_s8
-			r_s0 := t0
-			// @loc aes_gcm.hydro:58
-			r_s1 := r_s0
-			// @loc aes_gcm.hydro:59
-			t0 := r_s2
-			t0 ~= r_s0
-			r_s0 := t0
-			// @loc aes_gcm.hydro:61
-			t0 = mem16[r_s5 + 6]
-			t1 = mem16[r_s5 + 4]
-			t0 ~= t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem16[r_s6 + 6]
-			t1 = mem16[r_s6 + 4]
-			t0 ~= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s8 := t0
-			// @loc aes_gcm.hydro:62
-			t0 = mem16[r_s5 + 6]
-			t1 = mem16[r_s6 + 6]
-			t0 &= t1
-			t0 ~= r_s8
-			t0 ~= r_s1
-			mem16[r_s7 + 6] = t0
-			// @loc aes_gcm.hydro:63
-			t0 = mem16[r_s5 + 4]
-			t1 = mem16[r_s6 + 4]
-			t0 &= t1
-			t0 ~= r_s8
-			t0 ~= r_s0
-			mem16[r_s7 + 4] = t0
-			// @loc aes_gcm.hydro:65
-			t0 = mem16[r_s5 + 2]
-			t1 = mem16[r_s5]
-			t0 ~= t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem16[r_s6 + 2]
-			t1 = mem16[r_s6]
-			t0 ~= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s8 := t0
-			// @loc aes_gcm.hydro:66
-			t0 = mem16[r_s5 + 2]
-			t1 = mem16[r_s6 + 2]
-			t0 &= t1
-			t0 ~= r_s8
-			t0 ~= r_s1
-			mem16[r_s7 + 2] = t0
-			// @loc aes_gcm.hydro:67
-			t0 = mem16[r_s5]
-			t1 = mem16[r_s6]
-			t0 &= t1
-			t0 ~= r_s8
-			t0 ~= r_s0
-			mem16[r_s7] = t0
-			.L0:
-		end
-		ret
-	end
-
-// @hydro-local _bp_gf256_inv pl *u16 aes_gcm.hydro 70 0 0 16 8 3
-// @hydro-local _bp_gf256_inv orig const*u16 aes_gcm.hydro 70 1 0 0 8 7
-// @hydro-local _bp_gf256_inv prod [4]u16 aes_gcm.hydro 71 0 0 24 8 2
-// @hydro-local _bp_gf256_inv d [4]u16 aes_gcm.hydro 72 0 0 32 8 2
-// @hydro-local _bp_gf256_inv s0 u16 aes_gcm.hydro 75 1 1 0 2 6
-// @hydro-local _bp_gf256_inv s1 u16 aes_gcm.hydro 76 1 2 0 2 6
-// @hydro-local _bp_gf256_inv s2 u16 aes_gcm.hydro 77 1 3 0 2 6
-// @hydro-local _bp_gf256_inv s3 u16 aes_gcm.hydro 78 1 4 0 2 6
-// @hydro-local _bp_gf256_inv p3 u16 aes_gcm.hydro 84 1 2 0 2 6
-// @hydro-local _bp_gf256_inv p2 u16 aes_gcm.hydro 85 1 3 0 2 6
-// @hydro-local _bp_gf256_inv p1 u16 aes_gcm.hydro 86 1 4 0 2 6
-// @hydro-local _bp_gf256_inv p0 u16 aes_gcm.hydro 87 0 0 40 2 2
-// @hydro-local _bp_gf256_inv tw1 u16 aes_gcm.hydro 88 0 0 48 2 2
-// @hydro-local _bp_gf256_inv tw0 u16 aes_gcm.hydro 89 0 0 56 2 2
-// @hydro-local _bp_gf256_inv t u16 aes_gcm.hydro 90 1 1 0 2 6
-// @hydro-local _bp_gf256_inv hl1 u16 aes_gcm.hydro 91 0 0 64 2 2
-// @hydro-local _bp_gf256_inv hl0 u16 aes_gcm.hydro 92 0 0 72 2 2
-// @hydro-local _bp_gf256_inv d1 u16 aes_gcm.hydro 93 0 0 80 2 2
-// @hydro-local _bp_gf256_inv d0 u16 aes_gcm.hydro 94 0 0 88 2 2
-// @hydro-local _bp_gf256_inv i usize aes_gcm.hydro 107 1 0 0 8 6
-// @loc aes_gcm.hydro:70
-align 4
-_bp_gf256_inv:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l3: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l18: u64), align 16
-			mem64[stack + frame.l0] = a0
-			r_s0 := a1
-			// @loc aes_gcm.hydro:71
-			// @loc aes_gcm.hydro:72
-			// @loc aes_gcm.hydro:73
-			t0 = 4
-			t0 <<= 1
-			t1 := r_s0
-			t0 += t1
-			a0 := t0
-			t0 = 0
-			t0 <<= 1
-			t1 := r_s0
-			t0 += t1
-			a1 := t0
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a2 := t0
-			invoke _bp_gf16_mul
-			// @loc aes_gcm.hydro:75
-			t0 = mem16[r_s0 + 8]
-			t1 = mem16[r_s0]
-			t0 ~= t1
-			r_s1 := t0
-			// @loc aes_gcm.hydro:76
-			t0 = mem16[r_s0 + 10]
-			t1 = mem16[r_s0 + 2]
-			t0 ~= t1
-			r_s2 := t0
-			// @loc aes_gcm.hydro:77
-			t0 = mem16[r_s0 + 12]
-			t1 = mem16[r_s0 + 4]
-			t0 ~= t1
-			r_s3 := t0
-			// @loc aes_gcm.hydro:78
-			t0 = mem16[r_s0 + 14]
-			t1 = mem16[r_s0 + 6]
-			t0 ~= t1
-			r_s4 := t0
-			// @loc aes_gcm.hydro:79
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem16[t0]
-			t1 := r_s1
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:80
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 ~= r_s1
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.e0]
-			t0 = mem16[t0]
-			t1 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:81
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s4
-			t0 ~= r_s2
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.e0]
-			t0 = mem16[t0]
-			t1 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			// @loc aes_gcm.hydro:82
-			addr_stack @t0, frame.l2
+			t0 := r_s5
+			t0 >>= 48
 			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s3
-			t0 ~= r_s1
-			mem64[stack + frame.e1] = t0
+			t0 := r_s5
+			t0 >>= 16
+			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 = mem16[t0]
-			t1 = mem64[stack + frame.e1]
 			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			r_s8 := t0
+			// @loc aes_gcm.hydro:83
+			t0 := r_s5
+			t0 >>= 32
+			t0 ~= r_s5
+			r_s7 := t0
 			// @loc aes_gcm.hydro:84
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 6]
-			r_s2 := t0
+			t0 := r_s6
+			t0 >>= 48
+			mem64[stack + frame.e0] = t0
+			t0 := r_s6
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			r_s0 := t0
 			// @loc aes_gcm.hydro:85
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 4]
-			r_s3 := t0
+			t0 := r_s6
+			t0 >>= 32
+			t0 ~= r_s6
+			r_s1 := t0
 			// @loc aes_gcm.hydro:86
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 2]
-			r_s4 := t0
+			t0 := r_s8
+			t0 ~= r_s7
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 ~= r_s1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s2 := t0
 			// @loc aes_gcm.hydro:87
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0]
-			mem64[stack + frame.l11] = t0
+			t0 := r_s7
+			t0 &= r_s1
+			t0 ~= r_s2
+			r_s7 := t0
 			// @loc aes_gcm.hydro:88
-			t0 := r_s2
-			t0 ~= r_s4
-			mem64[stack + frame.l12] = t0
+			t0 := r_s8
+			t0 &= r_s0
+			t0 ~= r_s2
+			t0 ~= r_s7
+			r_s8 := t0
 			// @loc aes_gcm.hydro:89
-			t0 := r_s3
-			t1 = mem64[stack + frame.l11]
-			t0 ~= t1
-			t1 = mem64[stack + frame.l12]
-			t0 ~= t1
-			mem64[stack + frame.l13] = t0
+			t0 := r_s7
+			t0 &= 65535
+			t0 <<= 16
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t0 &= 65535
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			r_s8 := t0
 			// @loc aes_gcm.hydro:90
-			t0 := r_s2
-			t0 ~= r_s3
+			t0 := r_s5
+			t0 >>= 16
+			t0 ~= r_s5
 			mem64[stack + frame.e0] = t0
-			t0 := r_s4
-			t1 = mem64[stack + frame.l11]
-			t0 ~= t1
+			t0 := r_s6
+			t0 >>= 16
+			t0 ~= r_s6
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 &= t1
-			r_s1 := t0
+			movi @t1, 281470681808895
+			t0 &= t1
+			r_s7 := t0
 			// @loc aes_gcm.hydro:91
-			t0 := r_s2
-			t0 &= r_s4
-			t0 ~= r_s1
-			mem64[stack + frame.l15] = t0
-			// @loc aes_gcm.hydro:92
-			t0 := r_s3
-			t1 = mem64[stack + frame.l11]
-			t0 &= t1
-			t0 ~= r_s1
-			mem64[stack + frame.l16] = t0
-			// @loc aes_gcm.hydro:93
-			t1 = mem64[stack + frame.l13]
-			t0 ~= t1
-			mem64[stack + frame.l17] = t0
-			// @loc aes_gcm.hydro:94
-			t0 = mem64[stack + frame.l15]
-			t1 = mem64[stack + frame.l12]
-			t0 ~= t1
-			mem64[stack + frame.l18] = t0
-			// @loc aes_gcm.hydro:96
-			t0 = mem64[stack + frame.l17]
-			t1 = mem64[stack + frame.l18]
-			t0 ~= t1
+			t0 := r_s5
+			t0 &= r_s6
+			t0 ~= r_s7
 			mem64[stack + frame.e0] = t0
-			t0 := r_s4
-			t1 = mem64[stack + frame.l11]
-			t0 ~= t1
+			t0 := r_s7
+			t0 <<= 16
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s1 := t0
-			// @loc aes_gcm.hydro:97
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l17]
-			t0 &= r_s4
-			t0 ~= r_s1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:98
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l18]
-			t1 = mem64[stack + frame.l11]
-			t0 &= t1
-			t0 ~= r_s1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:100
-			t0 = mem64[stack + frame.l17]
-			t1 = mem64[stack + frame.l18]
 			t0 ~= t1
+			t0 ~= r_s8
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 ~= r_s3
+			t0 := r_s8
+			t0 <<= 32
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r_s1 := t0
-			// @loc aes_gcm.hydro:101
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l17]
-			t0 &= r_s2
-			t0 ~= r_s1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:102
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l18]
-			t0 &= r_s3
-			t0 ~= r_s1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:104
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			t0 = 0
-			t0 <<= 1
-			t1 := r_s0
-			t0 += t1
-			a1 := t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.l0]
-			t0 += t1
-			a2 := t0
-			invoke _bp_gf16_mul
-			// @loc aes_gcm.hydro:105
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			t0 = 4
-			t0 <<= 1
-			t1 := r_s0
-			t0 += t1
-			a1 := t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.l0]
-			t0 += t1
-			a2 := t0
-			invoke _bp_gf16_mul
-			// @loc aes_gcm.hydro:107
-			r_s0 = 0
-			// @loc aes_gcm.hydro:108
-			.L2:
-			if r_s0 >=u 4 then
-				goto .L3
-			end
-			t0 = 0
-			addr_stack @t1, frame.l2
-			mem16[t1 + r_s0 * 2] = t0
-			t0 = 0
-			addr_stack @t1, frame.l3
-			mem16[t1 + r_s0 * 2] = t0
-			r_s0 += 1
-			goto .L2
-			.L3:
-			.L1:
+			t0 ~= t1
+			r0 := t0
+			.L5:
 		end
 		ret
 	end
 
-// @hydro-local _aes_sub_bytes state *u8 aes_gcm.hydro 111 1 2 0 8 7
-// @hydro-local _aes_sub_bytes p [8]u16 aes_gcm.hydro 112 0 0 16 16 2
-// @hydro-local _aes_sub_bytes q [8]u16 aes_gcm.hydro 113 0 0 32 16 2
-// @hydro-local _aes_sub_bytes i usize aes_gcm.hydro 114 1 0 0 8 6
-// @hydro-local _aes_sub_bytes value u16 aes_gcm.hydro 122 1 1 0 2 6
-// @hydro-local _aes_sub_bytes value u16 aes_gcm.hydro 146 1 1 0 2 6
-// @loc aes_gcm.hydro:111
+// @hydro-local _aes_sub_bytes state *u8 aes_gcm.hydro 94 1 3 0 8 7
+// @hydro-local _aes_sub_bytes p [8]u16 aes_gcm.hydro 98 0 0 176 16 2
+// @hydro-local _aes_sub_bytes q [8]u16 aes_gcm.hydro 99 0 0 192 16 2
+// @hydro-local _aes_sub_bytes i usize aes_gcm.hydro 100 1 0 0 8 6
+// @hydro-local _aes_sub_bytes value u16 aes_gcm.hydro 108 1 1 0 2 6
+// @hydro-local _aes_sub_bytes planes const*u64 aes_gcm.hydro 123 1 1 0 8 6
+// @hydro-local _aes_sub_bytes low u64 aes_gcm.hydro 124 0 0 80 8 2
+// @hydro-local _aes_sub_bytes high u64 aes_gcm.hydro 125 0 0 88 8 2
+// @hydro-local _aes_sub_bytes prod u64 aes_gcm.hydro 126 1 1 0 8 6
+// @hydro-local _aes_sub_bytes sum u64 aes_gcm.hydro 127 1 2 0 8 6
+// @hydro-local _aes_sub_bytes s0 u16 aes_gcm.hydro 128 1 4 0 2 6
+// @hydro-local _aes_sub_bytes s1 u16 aes_gcm.hydro 129 0 0 96 2 2
+// @hydro-local _aes_sub_bytes s2 u16 aes_gcm.hydro 130 0 0 104 2 2
+// @hydro-local _aes_sub_bytes s3 u16 aes_gcm.hydro 131 1 2 0 2 6
+// @hydro-local _aes_sub_bytes p0 u16 aes_gcm.hydro 132 0 0 112 2 2
+// @hydro-local _aes_sub_bytes p1 u16 aes_gcm.hydro 133 0 0 120 2 2
+// @hydro-local _aes_sub_bytes p2 u16 aes_gcm.hydro 134 0 0 128 2 2
+// @hydro-local _aes_sub_bytes p3 u16 aes_gcm.hydro 135 0 0 136 2 2
+// @hydro-local _aes_sub_bytes tw1 u16 aes_gcm.hydro 136 1 4 0 2 6
+// @hydro-local _aes_sub_bytes tw0 u16 aes_gcm.hydro 137 1 2 0 2 6
+// @hydro-local _aes_sub_bytes t u16 aes_gcm.hydro 138 1 1 0 2 6
+// @hydro-local _aes_sub_bytes hl1 u16 aes_gcm.hydro 139 0 0 144 2 2
+// @hydro-local _aes_sub_bytes hl0 u16 aes_gcm.hydro 140 0 0 152 2 2
+// @hydro-local _aes_sub_bytes d1 u16 aes_gcm.hydro 141 1 2 0 2 6
+// @hydro-local _aes_sub_bytes d0 u16 aes_gcm.hydro 142 1 4 0 2 6
+// @hydro-local _aes_sub_bytes d3 u16 aes_gcm.hydro 145 0 0 160 2 2
+// @hydro-local _aes_sub_bytes d2 u16 aes_gcm.hydro 146 0 0 168 2 2
+// @hydro-local _aes_sub_bytes d u64 aes_gcm.hydro 150 1 1 0 8 6
+// @hydro-local _aes_sub_bytes result_planes *u64 aes_gcm.hydro 151 1 4 0 8 6
+// @hydro-local _aes_sub_bytes output *u16 aes_gcm.hydro 155 1 2 0 8 6
+// @hydro-local _aes_sub_bytes value u16 aes_gcm.hydro 166 1 1 0 2 6
+// @loc aes_gcm.hydro:94
 align 4
 _aes_sub_bytes:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l1: u8[16], l2: u8[16]), align 16
-			r_s2 := a0
-			// @loc aes_gcm.hydro:112
-			// @loc aes_gcm.hydro:113
-			// @loc aes_gcm.hydro:114
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, e7: u64, e8: u64, e9: u64, l6: u64, l7: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l21: u64, l22: u64, l25: u64, l26: u64, l1: u8[16], l2: u8[16]), align 16
+			r_s3 := a0
+			// @loc aes_gcm.hydro:95
+
+			// prove: secret_mem abi.arg0
+
+			// @loc aes_gcm.hydro:98
+			// @loc aes_gcm.hydro:99
+			// @loc aes_gcm.hydro:100
 			r_s0 = 0
-			// @loc aes_gcm.hydro:115
-			.L5:
+			// @loc aes_gcm.hydro:101
+			.L7:
 			if r_s0 >=u 8 then
-				goto .L6
+				goto .L8
 			end
-			// @loc aes_gcm.hydro:116
+			// @loc aes_gcm.hydro:102
 			t0 = 0
 			addr_stack @t1, frame.l1
 			mem16[t1 + r_s0 * 2] = t0
-			// @loc aes_gcm.hydro:117
+			// @loc aes_gcm.hydro:103
 			r_s0 += 1
-			goto .L5
-			.L6:
-			// @loc aes_gcm.hydro:119
+			goto .L7
+			.L8:
+			// @loc aes_gcm.hydro:105
 			r_s0 = 16
-			// @loc aes_gcm.hydro:120
-			.L7:
+			// @loc aes_gcm.hydro:106
+			.L9:
 			if r_s0 <=u 0 then
-				goto .L8
+				goto .L10
 			end
-			// @loc aes_gcm.hydro:121
+			// @loc aes_gcm.hydro:107
 			r_s0 -= 1
-			// @loc aes_gcm.hydro:122
-			t0 = mem8[r_s2 + r_s0]
+			// @loc aes_gcm.hydro:108
+			t0 = mem8[r_s3 + r_s0]
 			r_s1 := t0
-			// @loc aes_gcm.hydro:124
+			// @loc aes_gcm.hydro:110
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1064,482 +872,872 @@ _aes_sub_bytes:
 			t0 |= t1
 			t1 = mem64[stack + frame.e0]
 			mem16[t1] = t0
-			goto .L7
-			.L8:
+			goto .L9
+			.L10:
+			// @loc aes_gcm.hydro:113
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 10]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 12]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 14]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			// @loc aes_gcm.hydro:114
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 2]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 10]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 12]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			// @loc aes_gcm.hydro:115
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 2
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 8]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 10]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 12]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			// @loc aes_gcm.hydro:116
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 2]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 4]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 10]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 12]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 14]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			// @loc aes_gcm.hydro:117
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 4
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 2]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 4]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 6]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 12]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			// @loc aes_gcm.hydro:118
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 5
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 10]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 12]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			// @loc aes_gcm.hydro:119
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 6
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0]
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			// @loc aes_gcm.hydro:120
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 7
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0]
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 2]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 6]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 8]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 14]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			// @loc aes_gcm.hydro:123
+			addr_stack @t0, frame.l2
+			r_s1 := t0
+			// @loc aes_gcm.hydro:124
+			t0 = mem64[r_s1]
+			mem64[stack + frame.l6] = t0
+			// @loc aes_gcm.hydro:125
+			t0 = mem64[r_s1 + 8]
+			mem64[stack + frame.l7] = t0
+			// @loc aes_gcm.hydro:126
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l7]
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l7]
+			t0 >>= 32
+			t1 = mem64[stack + frame.l7]
+			t0 ~= t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l6]
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l6]
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l6]
+			t0 >>= 32
+			t1 = mem64[stack + frame.l6]
+			t0 ~= t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 = mem64[stack + frame.e3]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.e3]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e2]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e5]
+			t0 ~= t1
+			mem64[stack + frame.e6] = t0
+			t0 = mem64[stack + frame.e5]
+			t0 &= 65535
+			t0 <<= 16
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e6]
+			t0 &= 65535
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 |= t1
+			mem64[stack + frame.e7] = t0
+			t0 = mem64[stack + frame.l7]
+			t0 >>= 16
+			t1 = mem64[stack + frame.l7]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l6]
+			t0 >>= 16
+			t1 = mem64[stack + frame.l6]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			movi @t1, 281470681808895
+			t0 &= t1
+			mem64[stack + frame.e8] = t0
+			t0 = mem64[stack + frame.l7]
+			t1 = mem64[stack + frame.l6]
+			t0 &= t1
+			t1 = mem64[stack + frame.e8]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e8]
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e7]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e7]
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			.L11:
+			r_s1 := t0
 			// @loc aes_gcm.hydro:127
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.l7]
+			t1 = mem64[stack + frame.l6]
 			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			r_s2 := t0
 			// @loc aes_gcm.hydro:128
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			t0 := r_s2
+			t0 = zext16(t0)
+			r_s4 := t0
 			// @loc aes_gcm.hydro:129
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			t0 := r_s2
+			t0 >>= 16
+			t0 = zext16(t0)
+			mem64[stack + frame.l11] = t0
 			// @loc aes_gcm.hydro:130
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			t0 := r_s2
+			t0 >>= 32
+			t0 = zext16(t0)
+			mem64[stack + frame.l12] = t0
 			// @loc aes_gcm.hydro:131
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			t0 := r_s2
+			t0 >>= 48
+			t0 = zext16(t0)
+			r_s2 := t0
 			// @loc aes_gcm.hydro:132
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			t0 := r_s1
+			t0 = zext16(t0)
+			t0 ~= r_s4
+			mem64[stack + frame.l14] = t0
 			// @loc aes_gcm.hydro:133
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			t0 := r_s1
+			t0 >>= 16
+			t0 = zext16(t0)
+			t1 = mem64[stack + frame.l11]
+			t0 ~= t1
+			t0 ~= r_s4
+			mem64[stack + frame.l15] = t0
 			// @loc aes_gcm.hydro:134
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 := r_s1
+			t0 >>= 32
+			t0 = zext16(t0)
+			t0 ~= r_s2
+			t1 = mem64[stack + frame.l11]
 			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			mem64[stack + frame.l16] = t0
 			// @loc aes_gcm.hydro:135
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			invoke _bp_gf256_inv
+			t0 := r_s1
+			t0 >>= 48
+			t0 = zext16(t0)
+			t1 = mem64[stack + frame.l12]
+			t0 ~= t1
+			t0 ~= r_s4
+			mem64[stack + frame.l17] = t0
 			// @loc aes_gcm.hydro:136
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.l15]
 			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
+			r_s4 := t0
 			// @loc aes_gcm.hydro:137
+			t0 = mem64[stack + frame.l16]
+			t1 = mem64[stack + frame.l14]
+			t0 ~= t1
+			t0 ~= r_s4
+			r_s2 := t0
+			// @loc aes_gcm.hydro:138
+			t0 = mem64[stack + frame.l17]
+			t1 = mem64[stack + frame.l16]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l15]
+			t1 = mem64[stack + frame.l14]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s1 := t0
+			// @loc aes_gcm.hydro:139
+			t0 = mem64[stack + frame.l17]
+			t1 = mem64[stack + frame.l15]
+			t0 &= t1
+			t0 ~= r_s1
+			mem64[stack + frame.l21] = t0
+			// @loc aes_gcm.hydro:140
+			t0 = mem64[stack + frame.l16]
+			t1 = mem64[stack + frame.l14]
+			t0 &= t1
+			t0 ~= r_s1
+			mem64[stack + frame.l22] = t0
+			// @loc aes_gcm.hydro:141
+			t0 ~= r_s2
+			r_s2 := t0
+			// @loc aes_gcm.hydro:142
+			t0 = mem64[stack + frame.l21]
+			t0 ~= r_s4
+			r_s4 := t0
+			// @loc aes_gcm.hydro:144
+			t0 := r_s2
+			t0 ~= r_s4
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l15]
+			t1 = mem64[stack + frame.l14]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s1 := t0
+			// @loc aes_gcm.hydro:145
+			t0 := r_s2
+			t1 = mem64[stack + frame.l15]
+			t0 &= t1
+			t0 ~= r_s1
+			mem64[stack + frame.l25] = t0
+			// @loc aes_gcm.hydro:146
+			t0 := r_s4
+			t1 = mem64[stack + frame.l14]
+			t0 &= t1
+			t0 ~= r_s1
+			mem64[stack + frame.l26] = t0
+			// @loc aes_gcm.hydro:147
+			t0 := r_s2
+			t0 ~= r_s4
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l17]
+			t1 = mem64[stack + frame.l16]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 &= t1
+			r_s1 := t0
+			// @loc aes_gcm.hydro:148
+			t0 := r_s2
+			t1 = mem64[stack + frame.l17]
+			t0 &= t1
+			t0 ~= r_s1
+			r_s2 := t0
+			// @loc aes_gcm.hydro:149
+			t0 := r_s4
+			t1 = mem64[stack + frame.l16]
+			t0 &= t1
+			t0 ~= r_s1
+			r_s4 := t0
+			// @loc aes_gcm.hydro:150
+			t0 = mem64[stack + frame.l25]
+			t0 <<= 48
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l26]
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s4
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			r_s1 := t0
+			// @loc aes_gcm.hydro:151
+			addr_stack @t0, frame.l1
+			r_s4 := t0
+			// @loc aes_gcm.hydro:152
+			t0 := r_s1
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 := r_s1
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t0 >>= 32
+			t0 ~= r_s1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l6]
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l6]
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l6]
+			t0 >>= 32
+			t1 = mem64[stack + frame.l6]
+			t0 ~= t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 = mem64[stack + frame.e3]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.e3]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e2]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e5]
+			t0 ~= t1
+			mem64[stack + frame.e6] = t0
+			t0 = mem64[stack + frame.e5]
+			t0 &= 65535
+			t0 <<= 16
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e6]
+			t0 &= 65535
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 |= t1
+			mem64[stack + frame.e7] = t0
+			t0 := r_s1
+			t0 >>= 16
+			t0 ~= r_s1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l6]
+			t0 >>= 16
+			t1 = mem64[stack + frame.l6]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			movi @t1, 281470681808895
+			t0 &= t1
+			mem64[stack + frame.e8] = t0
+			t0 := r_s1
+			t1 = mem64[stack + frame.l6]
+			t0 &= t1
+			t1 = mem64[stack + frame.e8]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e8]
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e7]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e7]
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			.L12:
+			mem64[r_s4 + 8] = t0
+			// @loc aes_gcm.hydro:153
+			t0 := r_s1
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 := r_s1
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t0 >>= 32
+			t0 ~= r_s1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l7]
+			t0 >>= 48
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l7]
+			t0 >>= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l7]
+			t0 >>= 32
+			t1 = mem64[stack + frame.l7]
+			t0 ~= t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e1]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e2]
+			t1 = mem64[stack + frame.e3]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			mem64[stack + frame.e4] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.e3]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			mem64[stack + frame.e5] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e2]
+			t0 &= t1
+			t1 = mem64[stack + frame.e4]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e5]
+			t0 ~= t1
+			mem64[stack + frame.e6] = t0
+			t0 = mem64[stack + frame.e5]
+			t0 &= 65535
+			t0 <<= 16
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e6]
+			t0 &= 65535
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 |= t1
+			mem64[stack + frame.e7] = t0
+			t0 := r_s1
+			t0 >>= 16
+			t0 ~= r_s1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.l7]
+			t0 >>= 16
+			t1 = mem64[stack + frame.l7]
+			t0 ~= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 &= t1
+			movi @t1, 281470681808895
+			t0 &= t1
+			mem64[stack + frame.e8] = t0
+			t0 := r_s1
+			t1 = mem64[stack + frame.l7]
+			t0 &= t1
+			t1 = mem64[stack + frame.e8]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e8]
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			t1 = mem64[stack + frame.e7]
+			t0 ~= t1
+			mem64[stack + frame.e9] = t0
+			t0 = mem64[stack + frame.e7]
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e9]
+			t0 ~= t1
+			.L13:
+			mem64[r_s4] = t0
+			// @loc aes_gcm.hydro:155
 			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
+			r_s2 := t0
+			// @loc aes_gcm.hydro:156
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 10]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t0 ^= 65535
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:138
-			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
-			t0 = 2
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 4]
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 10]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			t0 ^= 65535
+			t0 = zext16(t0)
+			mem16[r_s2] = t0
+			// @loc aes_gcm.hydro:157
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 2]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 10]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			t0 ^= 65535
+			t0 = zext16(t0)
+			mem16[r_s2 + 2] = t0
+			// @loc aes_gcm.hydro:158
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 2]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 4]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 8]
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 12]
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 14]
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:139
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
+			mem16[r_s2 + 4] = t0
+			// @loc aes_gcm.hydro:159
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 2]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:140
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 4
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 14]
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:141
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 4]
-			mem64[stack + frame.e1] = t0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 6]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 14]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			mem16[r_s2 + 6] = t0
+			// @loc aes_gcm.hydro:160
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 2]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 6]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 14]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 ~= t1
+			mem16[r_s2 + 8] = t0
+			// @loc aes_gcm.hydro:161
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 4]
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 8]
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			t0 ^= 65535
 			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:142
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
+			mem16[r_s2 + 10] = t0
+			// @loc aes_gcm.hydro:162
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 6]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 14]
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			t0 ^= 65535
 			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:143
-			addr_stack @t0, frame.l2
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 <<= 1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
+			mem16[r_s2 + 12] = t0
+			// @loc aes_gcm.hydro:163
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 2]
-			mem64[stack + frame.e1] = t0
+			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l1
 			t0 = mem16[t0 + 14]
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc aes_gcm.hydro:144
+			mem16[r_s2 + 14] = t0
+			// @loc aes_gcm.hydro:164
 			r_s0 = 0
-			// @loc aes_gcm.hydro:145
-			.L9:
+			// @loc aes_gcm.hydro:165
+			.L14:
 			if r_s0 >=u 16 then
-				goto .L10
+				goto .L15
 			end
-			// @loc aes_gcm.hydro:146
+			// @loc aes_gcm.hydro:166
 			r_s1 = 0
-			// @loc aes_gcm.hydro:148
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0]
+			// @loc aes_gcm.hydro:168
+			t0 = mem16[r_s2]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
@@ -1556,8 +1754,7 @@ _aes_sub_bytes:
 			t0 &= 1
 			t0 = zext16(t0)
 			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 2]
+			t0 = mem16[r_s2 + 2]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
@@ -1576,8 +1773,7 @@ _aes_sub_bytes:
 			t0 <<= 1
 			t0 = zext16(t0)
 			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 4]
+			t0 = mem16[r_s2 + 4]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
@@ -1596,8 +1792,7 @@ _aes_sub_bytes:
 			t0 <<= 2
 			t0 = zext16(t0)
 			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 6]
+			t0 = mem16[r_s2 + 6]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
@@ -1616,8 +1811,7 @@ _aes_sub_bytes:
 			t0 <<= 3
 			t0 = zext16(t0)
 			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 8]
+			t0 = mem16[r_s2 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
@@ -1636,8 +1830,7 @@ _aes_sub_bytes:
 			t0 <<= 4
 			t0 = zext16(t0)
 			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 10]
+			t0 = mem16[r_s2 + 10]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
@@ -1656,8 +1849,7 @@ _aes_sub_bytes:
 			t0 <<= 5
 			t0 = zext16(t0)
 			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 12]
+			t0 = mem16[r_s2 + 12]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
@@ -1676,8 +1868,7 @@ _aes_sub_bytes:
 			t0 <<= 6
 			t0 = zext16(t0)
 			r_s1 |= t0
-			addr_stack @t0, frame.l2
-			t0 = mem16[t0 + 14]
+			t0 = mem16[r_s2 + 14]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 = zext16(t0)
@@ -1696,42 +1887,43 @@ _aes_sub_bytes:
 			t0 <<= 7
 			t0 = zext16(t0)
 			r_s1 |= t0
-			// @loc aes_gcm.hydro:150
+			// @loc aes_gcm.hydro:170
 			t0 := r_s1
-			mem8[r_s2 + r_s0] = t0
-			// @loc aes_gcm.hydro:151
+			mem8[r_s3 + r_s0] = t0
+			// @loc aes_gcm.hydro:171
 			r_s0 += 1
-			goto .L9
-			.L10:
-			// @loc aes_gcm.hydro:153
+			goto .L14
+			.L15:
+			// @loc aes_gcm.hydro:173
 			r_s0 = 0
-			// @loc aes_gcm.hydro:154
-			.L11:
+			// @loc aes_gcm.hydro:174
+			t0 = 0
+			mem64[r_s4] = t0
+			// @loc aes_gcm.hydro:175
+			t0 = 0
+			mem64[r_s4 + 8] = t0
+			// @loc aes_gcm.hydro:176
+			.L16:
 			if r_s0 >=u 8 then
-				goto .L12
+				goto .L17
 			end
-			// @loc aes_gcm.hydro:155
+			// @loc aes_gcm.hydro:177
 			t0 = 0
-			addr_stack @t1, frame.l1
-			mem16[t1 + r_s0 * 2] = t0
-			// @loc aes_gcm.hydro:156
-			t0 = 0
-			addr_stack @t1, frame.l2
-			mem16[t1 + r_s0 * 2] = t0
-			// @loc aes_gcm.hydro:157
+			mem16[r_s2 + r_s0 * 2] = t0
+			// @loc aes_gcm.hydro:178
 			r_s0 += 1
-			goto .L11
-			.L12:
-			.L4:
+			goto .L16
+			.L17:
+			.L6:
 		end
 		ret
 	end
 
-// @hydro-local aes_sub_word word u32 aes_gcm.hydro 161 1 0 0 4 7
-// @hydro-local aes_sub_word block [4]u32 aes_gcm.hydro 162 0 0 8 16 2
-// @hydro-local aes_sub_word result u32 aes_gcm.hydro 168 1 1 0 4 6
-// @hydro-local aes_sub_word i usize aes_gcm.hydro 169 1 0 0 8 6
-// @loc aes_gcm.hydro:161
+// @hydro-local aes_sub_word word u32 aes_gcm.hydro 182 1 0 0 4 7
+// @hydro-local aes_sub_word block [4]u32 aes_gcm.hydro 183 0 0 8 16 2
+// @hydro-local aes_sub_word result u32 aes_gcm.hydro 189 1 1 0 4 6
+// @hydro-local aes_sub_word i usize aes_gcm.hydro 190 1 0 0 8 6
+// @loc aes_gcm.hydro:182
 align 4
 aes_sub_word:
 	do
@@ -1741,8 +1933,8 @@ aes_sub_word:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l1: u8[16]), align 16
 			r_s0:32 := a0:32
-			// @loc aes_gcm.hydro:162
-			// @loc aes_gcm.hydro:163
+			// @loc aes_gcm.hydro:183
+			// @loc aes_gcm.hydro:184
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1752,7 +1944,7 @@ aes_sub_word:
 			t1 := t0
 			t0 := r_s0
 			mem32[t1] = t0
-			// @loc aes_gcm.hydro:164
+			// @loc aes_gcm.hydro:185
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -1762,7 +1954,7 @@ aes_sub_word:
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc aes_gcm.hydro:165
+			// @loc aes_gcm.hydro:186
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -1772,7 +1964,7 @@ aes_sub_word:
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc aes_gcm.hydro:166
+			// @loc aes_gcm.hydro:187
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -1782,7 +1974,7 @@ aes_sub_word:
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc aes_gcm.hydro:167
+			// @loc aes_gcm.hydro:188
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1791,34 +1983,34 @@ aes_sub_word:
 			t0 += t1
 			a0 := t0
 			invoke _aes_sub_bytes
-			// @loc aes_gcm.hydro:168
+			// @loc aes_gcm.hydro:189
 			addr_stack @t0, frame.l1
 			t0 = mem32[t0]
 			r_s1 := t0
-			// @loc aes_gcm.hydro:169
+			// @loc aes_gcm.hydro:190
 			r_s0 = 0
-			// @loc aes_gcm.hydro:170
-			.L14:
+			// @loc aes_gcm.hydro:191
+			.L19:
 			if r_s0 >=u 4 then
-				goto .L15
+				goto .L20
 			end
-			// @loc aes_gcm.hydro:171
+			// @loc aes_gcm.hydro:192
 			t0 = 0
 			addr_stack @t1, frame.l1
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes_gcm.hydro:172
+			// @loc aes_gcm.hydro:193
 			r_s0 += 1
-			goto .L14
-			.L15:
-			// @loc aes_gcm.hydro:174
+			goto .L19
+			.L20:
+			// @loc aes_gcm.hydro:195
 			r0 := r_s1
-			.L13:
+			.L18:
 		end
 		ret
 	end
 
-// @hydro-local _xtime x u32 aes_gcm.hydro 178 2 0 0 4 7
-// @loc aes_gcm.hydro:178
+// @hydro-local _xtime x u32 aes_gcm.hydro 199 2 0 0 4 7
+// @loc aes_gcm.hydro:199
 align 4
 _xtime:
 	do
@@ -1827,7 +2019,7 @@ _xtime:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		r_s5:32 := a0:32
-		// @loc aes_gcm.hydro:179
+		// @loc aes_gcm.hydro:200
 		t0 := r_s5
 		movi @t1, 2139062143
 		t0:32 &= t1:32
@@ -1843,13 +2035,13 @@ _xtime:
 		t0 := r_s6
 		t0:32 ~= t1:32
 		r0 := t0
-		.L16:
+		.L21:
 		ret
 	end
 
-// @hydro-local _mix w u32 aes_gcm.hydro 182 1 0 0 4 7
-// @hydro-local _mix pair u32 aes_gcm.hydro 183 1 1 0 4 6
-// @loc aes_gcm.hydro:182
+// @hydro-local _mix w u32 aes_gcm.hydro 203 1 0 0 4 7
+// @hydro-local _mix pair u32 aes_gcm.hydro 204 1 1 0 4 6
+// @loc aes_gcm.hydro:203
 align 4
 _mix:
 	do
@@ -1859,7 +2051,7 @@ _mix:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
 			r_s0:32 := a0:32
-			// @loc aes_gcm.hydro:183
+			// @loc aes_gcm.hydro:204
 			t0 := r_s0
 			t0:32 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -1872,7 +2064,7 @@ _mix:
 			t0 := r_s0
 			t0:32 ~= t1:32
 			r_s1 := t0
-			// @loc aes_gcm.hydro:184
+			// @loc aes_gcm.hydro:205
 			t0 := r_s0
 			t0:32 ~= r_s1:32
 			mem64[stack + frame.e0] = t0
@@ -1906,21 +2098,21 @@ _mix:
 			t0 = mem64[stack + frame.e0]
 			t0:32 ~= t1:32
 			r0 := t0
-			.L17:
+			.L22:
 		end
 		ret
 	end
 
-// @hydro-local _aes_init_common k *AesCtx aes_gcm.hydro 187 1 3 0 8 7
-// @hydro-local _aes_init_common key const*u8 aes_gcm.hydro 187 1 1 0 8 7
-// @hydro-local _aes_init_common nk usize aes_gcm.hydro 187 1 2 0 8 7
-// @hydro-local _aes_init_common rounds usize aes_gcm.hydro 188 1 4 0 8 6
-// @hydro-local _aes_init_common address usize aes_gcm.hydro 190 1 0 0 8 6
-// @hydro-local _aes_init_common rcon const*u8 aes_gcm.hydro 194 0 0 16 8 2
-// @hydro-local _aes_init_common words const*u32 aes_gcm.hydro 195 1 1 0 8 6
-// @hydro-local _aes_init_common i usize aes_gcm.hydro 196 1 0 0 8 6
-// @hydro-local _aes_init_common w u32 aes_gcm.hydro 202 1 1 0 4 6
-// @loc aes_gcm.hydro:187
+// @hydro-local _aes_init_common k *AesCtx aes_gcm.hydro 208 1 3 0 8 7
+// @hydro-local _aes_init_common key const*u8 aes_gcm.hydro 208 1 1 0 8 7
+// @hydro-local _aes_init_common nk usize aes_gcm.hydro 208 1 2 0 8 7
+// @hydro-local _aes_init_common rounds usize aes_gcm.hydro 209 1 4 0 8 6
+// @hydro-local _aes_init_common address usize aes_gcm.hydro 211 1 0 0 8 6
+// @hydro-local _aes_init_common rcon const*u8 aes_gcm.hydro 215 0 0 16 8 2
+// @hydro-local _aes_init_common words const*u32 aes_gcm.hydro 216 1 1 0 8 6
+// @hydro-local _aes_init_common i usize aes_gcm.hydro 217 1 0 0 8 6
+// @hydro-local _aes_init_common w u32 aes_gcm.hydro 223 1 1 0 4 6
+// @loc aes_gcm.hydro:208
 align 4
 _aes_init_common:
 	do
@@ -1932,16 +2124,16 @@ _aes_init_common:
 			r_s3 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc aes_gcm.hydro:188
+			// @loc aes_gcm.hydro:209
 			t0 := r_s2
 			t0 += 6
 			r_s4 := t0
-			// @loc aes_gcm.hydro:189
+			// @loc aes_gcm.hydro:210
 			t0 := r_s4
 			mem64[r_s3 + 240] = t0
-			// @loc aes_gcm.hydro:190
+			// @loc aes_gcm.hydro:211
 			r_s0 = 0
-			// @loc aes_gcm.hydro:191
+			// @loc aes_gcm.hydro:212
 			do
 				let t @ abi.ret0
 
@@ -1950,20 +2142,20 @@ _aes_init_common:
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc aes_gcm.hydro:194
+		// @loc aes_gcm.hydro:215
 		t0 := r_s0
 		mem64[stack + frame.l5] = t0
-		// @loc aes_gcm.hydro:195
+		// @loc aes_gcm.hydro:216
 		t0 := r_s1
 		r_s1 := t0
-		// @loc aes_gcm.hydro:196
+		// @loc aes_gcm.hydro:217
 		r_s0 = 0
-		// @loc aes_gcm.hydro:197
-		.L19:
+		// @loc aes_gcm.hydro:218
+		.L24:
 		if r_s0 >=u r_s2 then
-			goto .L20
+			goto .L25
 		end
-		// @loc aes_gcm.hydro:198
+		// @loc aes_gcm.hydro:219
 		t0 := r_s3
 		mem64[stack + frame.e0] = t0
 		t0 := r_s0
@@ -1975,19 +2167,19 @@ _aes_init_common:
 		t0 = bswap32(t0)
 		t1 = mem64[stack + frame.e0]
 		mem32[t1] = t0
-		// @loc aes_gcm.hydro:199
+		// @loc aes_gcm.hydro:220
 		r_s0 += 1
-		goto .L19
-		.L20:
-		// @loc aes_gcm.hydro:201
-		.L21:
+		goto .L24
+		.L25:
+		// @loc aes_gcm.hydro:222
+		.L26:
 		t0 := r_s4
 		t0 += 1
 		t0 <<= 2
 		if r_s0 >=u t0 then
-			goto .L22
+			goto .L27
 		end
-		// @loc aes_gcm.hydro:202
+		// @loc aes_gcm.hydro:223
 		t0 := r_s3
 		mem64[stack + frame.e0] = t0
 		t0 := r_s0
@@ -1997,7 +2189,7 @@ _aes_init_common:
 		t0 += t1
 		t0 = mem32[t0]
 		r_s1 := t0
-		// @loc aes_gcm.hydro:203
+		// @loc aes_gcm.hydro:224
 		t0 := r_s0
 		t1 := r_s2
 		if t1 == 0 then
@@ -2014,7 +2206,7 @@ _aes_init_common:
 			end
 		end
 		if t0 == 0 then
-			// @loc aes_gcm.hydro:204
+			// @loc aes_gcm.hydro:225
 			t0 := r_s1
 			t0:32 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -2050,9 +2242,9 @@ _aes_init_common:
 			t0:32 ~= t1:32
 			r_s1 := t0
 		else
-			// @loc aes_gcm.hydro:205
+			// @loc aes_gcm.hydro:226
 			if r_s2 ~= 8 then
-				goto .L23
+				goto .L28
 			end
 			t0 := r_s0
 			t1 := r_s2
@@ -2070,16 +2262,16 @@ _aes_init_common:
 				end
 			end
 			if t0 ~= 4 then
-				goto .L23
+				goto .L28
 			end
-			// @loc aes_gcm.hydro:206
+			// @loc aes_gcm.hydro:227
 			a0 := r_s1
 			invoke aes_sub_word
 			t0:32 := r0:32
 			r_s1 := t0
-			.L23:
+			.L28:
 		end
-		// @loc aes_gcm.hydro:208
+		// @loc aes_gcm.hydro:229
 		t0 := r_s3
 		mem64[stack + frame.e0] = t0
 		t0 := r_s0
@@ -2098,18 +2290,18 @@ _aes_init_common:
 		t0:32 ~= r_s1:32
 		t1 = mem64[stack + frame.e0]
 		mem32[t1] = t0
-		// @loc aes_gcm.hydro:209
+		// @loc aes_gcm.hydro:230
 		r_s0 += 1
-		goto .L21
-		.L22:
-		.L18:
+		goto .L26
+		.L27:
+		.L23:
 		end
 		ret
 	end
 
-// @hydro-local init_128 ctx *AesCtx aes_gcm.hydro 213 1 0 0 8 7
-// @hydro-local init_128 key16 const*u8 aes_gcm.hydro 213 1 1 0 8 7
-// @loc aes_gcm.hydro:213
+// @hydro-local init_128 ctx *AesCtx aes_gcm.hydro 234 1 0 0 8 7
+// @hydro-local init_128 key16 const*u8 aes_gcm.hydro 234 1 1 0 8 7
+// @loc aes_gcm.hydro:234
 align 4
 init_128:
 	do
@@ -2120,19 +2312,19 @@ init_128:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc aes_gcm.hydro:214
+			// @loc aes_gcm.hydro:235
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 4
 			invoke _aes_init_common
-			.L24:
+			.L29:
 		end
 		ret
 	end
 
-// @hydro-local init_256 ctx *AesCtx aes_gcm.hydro 217 1 0 0 8 7
-// @hydro-local init_256 key32 const*u8 aes_gcm.hydro 217 1 1 0 8 7
-// @loc aes_gcm.hydro:217
+// @hydro-local init_256 ctx *AesCtx aes_gcm.hydro 238 1 0 0 8 7
+// @hydro-local init_256 key32 const*u8 aes_gcm.hydro 238 1 1 0 8 7
+// @loc aes_gcm.hydro:238
 align 4
 init_256:
 	do
@@ -2143,31 +2335,31 @@ init_256:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc aes_gcm.hydro:218
+			// @loc aes_gcm.hydro:239
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 8
 			invoke _aes_init_common
-			.L25:
+			.L30:
 		end
 		ret
 	end
 
-// @hydro-local encrypt_block ctx const*AesCtx aes_gcm.hydro 221 1 3 0 8 7
-// @hydro-local encrypt_block in16 const*u8 aes_gcm.hydro 221 1 0 0 8 7
-// @hydro-local encrypt_block out16 *u8 aes_gcm.hydro 221 1 2 0 8 7
-// @hydro-local encrypt_block src const*u32 aes_gcm.hydro 222 1 1 0 8 6
-// @hydro-local encrypt_block dst *u32 aes_gcm.hydro 223 0 0 24 8 2
-// @hydro-local encrypt_block state [4]u32 aes_gcm.hydro 224 0 0 40 16 2
-// @hydro-local encrypt_block shifted [16]u8 aes_gcm.hydro 225 0 0 56 16 2
-// @hydro-local encrypt_block bytes *u8 aes_gcm.hydro 226 1 4 0 8 6
-// @hydro-local encrypt_block col usize aes_gcm.hydro 227 1 0 0 8 6
-// @hydro-local encrypt_block r usize aes_gcm.hydro 232 1 2 0 8 6
-// @hydro-local encrypt_block j usize aes_gcm.hydro 235 1 1 0 8 6
-// @hydro-local encrypt_block columns *u32 aes_gcm.hydro 240 0 0 32 8 2
-// @hydro-local encrypt_block w u32 aes_gcm.hydro 243 1 1 0 4 6
-// @hydro-local encrypt_block i usize aes_gcm.hydro 256 1 0 0 8 6
-// @loc aes_gcm.hydro:221
+// @hydro-local encrypt_block ctx const*AesCtx aes_gcm.hydro 242 1 3 0 8 7
+// @hydro-local encrypt_block in16 const*u8 aes_gcm.hydro 242 1 0 0 8 7
+// @hydro-local encrypt_block out16 *u8 aes_gcm.hydro 242 1 2 0 8 7
+// @hydro-local encrypt_block src const*u32 aes_gcm.hydro 243 1 1 0 8 6
+// @hydro-local encrypt_block dst *u32 aes_gcm.hydro 244 0 0 24 8 2
+// @hydro-local encrypt_block state [4]u32 aes_gcm.hydro 245 0 0 40 16 2
+// @hydro-local encrypt_block shifted [16]u8 aes_gcm.hydro 246 0 0 56 16 2
+// @hydro-local encrypt_block bytes *u8 aes_gcm.hydro 247 1 4 0 8 6
+// @hydro-local encrypt_block col usize aes_gcm.hydro 248 1 0 0 8 6
+// @hydro-local encrypt_block r usize aes_gcm.hydro 253 1 2 0 8 6
+// @hydro-local encrypt_block j usize aes_gcm.hydro 256 1 1 0 8 6
+// @hydro-local encrypt_block columns *u32 aes_gcm.hydro 261 0 0 32 8 2
+// @hydro-local encrypt_block w u32 aes_gcm.hydro 264 1 1 0 4 6
+// @hydro-local encrypt_block i usize aes_gcm.hydro 277 1 0 0 8 6
+// @loc aes_gcm.hydro:242
 align 4
 encrypt_block:
 	do
@@ -2179,15 +2371,15 @@ encrypt_block:
 			r_s3 := a0
 			r_s0 := a1
 			r_s2 := a2
-			// @loc aes_gcm.hydro:222
+			// @loc aes_gcm.hydro:243
 			t0 := r_s0
 			r_s1 := t0
-			// @loc aes_gcm.hydro:223
+			// @loc aes_gcm.hydro:244
 			t0 := r_s2
 			mem64[stack + frame.l4] = t0
-			// @loc aes_gcm.hydro:224
-			// @loc aes_gcm.hydro:225
-			// @loc aes_gcm.hydro:226
+			// @loc aes_gcm.hydro:245
+			// @loc aes_gcm.hydro:246
+			// @loc aes_gcm.hydro:247
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2195,14 +2387,14 @@ encrypt_block:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s4 := t0
-			// @loc aes_gcm.hydro:227
+			// @loc aes_gcm.hydro:248
 			r_s0 = 0
-			// @loc aes_gcm.hydro:228
-			.L27:
+			// @loc aes_gcm.hydro:249
+			.L32:
 			if r_s0 >=u 4 then
-				goto .L28
+				goto .L33
 			end
-			// @loc aes_gcm.hydro:229
+			// @loc aes_gcm.hydro:250
 			t0 = mem32[r_s1 + r_s0 * 4]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -2218,29 +2410,29 @@ encrypt_block:
 			t0:32 ~= t1:32
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes_gcm.hydro:230
+			// @loc aes_gcm.hydro:251
 			r_s0 += 1
-			goto .L27
-			.L28:
-			// @loc aes_gcm.hydro:232
+			goto .L32
+			.L33:
+			// @loc aes_gcm.hydro:253
 			r_s2 = 1
-			// @loc aes_gcm.hydro:233
-			.L29:
+			// @loc aes_gcm.hydro:254
+			.L34:
 			t0 = mem64[r_s3 + 240]
 			if r_s2 >u t0 then
-				goto .L30
+				goto .L35
 			end
-			// @loc aes_gcm.hydro:234
+			// @loc aes_gcm.hydro:255
 			a0 := r_s4
 			invoke _aes_sub_bytes
-			// @loc aes_gcm.hydro:235
+			// @loc aes_gcm.hydro:256
 			r_s1 = 0
-			// @loc aes_gcm.hydro:236
-			.L31:
+			// @loc aes_gcm.hydro:257
+			.L36:
 			if r_s1 >=u 16 then
-				goto .L32
+				goto .L37
 			end
-			// @loc aes_gcm.hydro:237
+			// @loc aes_gcm.hydro:258
 			t0 := r_s1
 			t1 = 5
 			t0 *= t1
@@ -2248,30 +2440,30 @@ encrypt_block:
 			t0 = mem8[r_s4 + t0]
 			addr_stack @t1, frame.l6
 			mem8[t1 + r_s1] = t0
-			// @loc aes_gcm.hydro:238
+			// @loc aes_gcm.hydro:259
 			r_s1 += 1
-			goto .L31
-			.L32:
-			// @loc aes_gcm.hydro:240
+			goto .L36
+			.L37:
+			// @loc aes_gcm.hydro:261
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l11] = t0
-			// @loc aes_gcm.hydro:241
+			// @loc aes_gcm.hydro:262
 			r_s0 = 0
-			// @loc aes_gcm.hydro:242
-			.L33:
+			// @loc aes_gcm.hydro:263
+			.L38:
 			if r_s0 >=u 4 then
-				goto .L34
+				goto .L39
 			end
-			// @loc aes_gcm.hydro:243
+			// @loc aes_gcm.hydro:264
 			t1 = mem64[stack + frame.l11]
 			t0 = mem32[t1 + r_s0 * 4]
 			t0 = bswap32(t0)
 			r_s1 := t0
-			// @loc aes_gcm.hydro:244
+			// @loc aes_gcm.hydro:265
 			t0 = mem64[r_s3 + 240]
 			if r_s2 <u t0 then
 				t0 := r_s1
@@ -2319,10 +2511,10 @@ encrypt_block:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0:32 ~= t1:32
-				.L35:
+				.L40:
 				r_s1 := t0
 			end
-			// @loc aes_gcm.hydro:245
+			// @loc aes_gcm.hydro:266
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -2338,58 +2530,58 @@ encrypt_block:
 			t0 = bswap32(t0)
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes_gcm.hydro:246
+			// @loc aes_gcm.hydro:267
 			r_s0 += 1
-			goto .L33
-			.L34:
-			// @loc aes_gcm.hydro:248
+			goto .L38
+			.L39:
+			// @loc aes_gcm.hydro:269
 			r_s2 += 1
-			goto .L29
-			.L30:
-			// @loc aes_gcm.hydro:250
+			goto .L34
+			.L35:
+			// @loc aes_gcm.hydro:271
 			r_s0 = 0
-			// @loc aes_gcm.hydro:251
-			.L36:
+			// @loc aes_gcm.hydro:272
+			.L41:
 			if r_s0 >=u 4 then
-				goto .L37
+				goto .L42
 			end
-			// @loc aes_gcm.hydro:252
+			// @loc aes_gcm.hydro:273
 			addr_stack @t1, frame.l5
 			t0 = mem32[t1 + r_s0 * 4]
 			t1 = mem64[stack + frame.l4]
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes_gcm.hydro:253
+			// @loc aes_gcm.hydro:274
 			t0 = 0
 			addr_stack @t1, frame.l5
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc aes_gcm.hydro:254
+			// @loc aes_gcm.hydro:275
 			r_s0 += 1
-			goto .L36
-			.L37:
-			// @loc aes_gcm.hydro:256
+			goto .L41
+			.L42:
+			// @loc aes_gcm.hydro:277
 			r_s0 = 0
-			// @loc aes_gcm.hydro:257
-			.L38:
+			// @loc aes_gcm.hydro:278
+			.L43:
 			if r_s0 >=u 16 then
-				goto .L39
+				goto .L44
 			end
-			// @loc aes_gcm.hydro:258
+			// @loc aes_gcm.hydro:279
 			t0 = 0
 			addr_stack @t1, frame.l6
 			mem8[t1 + r_s0] = t0
-			// @loc aes_gcm.hydro:259
+			// @loc aes_gcm.hydro:280
 			r_s0 += 1
-			goto .L38
-			.L39:
-			.L26:
+			goto .L43
+			.L44:
+			.L31:
 		end
 		ret
 	end
 
-// @hydro-local _clear data *u8 aes_gcm.hydro 263 2 0 0 8 7
-// @hydro-local _clear len u64 aes_gcm.hydro 263 2 1 0 8 7
-// @hydro-local _clear i u64 aes_gcm.hydro 264 2 3 0 8 6
-// @loc aes_gcm.hydro:263
+// @hydro-local _clear data *u8 aes_gcm.hydro 284 2 0 0 8 7
+// @hydro-local _clear len u64 aes_gcm.hydro 284 2 1 0 8 7
+// @hydro-local _clear i u64 aes_gcm.hydro 285 2 3 0 8 6
+// @loc aes_gcm.hydro:284
 align 4
 _clear:
 	do
@@ -2397,155 +2589,31 @@ _clear:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		// @loc aes_gcm.hydro:264
+		// @loc aes_gcm.hydro:285
 		r_s8 = 0
-		// @loc aes_gcm.hydro:265
-		.L41:
+		// @loc aes_gcm.hydro:286
+		.L46:
 		if r_s8 >=u r_s6 then
-			goto .L42
+			goto .L47
 		end
-		// @loc aes_gcm.hydro:266
+		// @loc aes_gcm.hydro:287
 		t0 = 0
 		mem8[r_s5 + r_s8] = t0
-		// @loc aes_gcm.hydro:267
+		// @loc aes_gcm.hydro:288
 		r_s8 += 1
-		goto .L41
-		.L42:
-		.L40:
+		goto .L46
+		.L47:
+		.L45:
 		ret
 	end
 
-// @hydro-local ghash_mul x16 *u8 aes_gcm.hydro 271 2 0 0 8 7
-// @hydro-local ghash_mul h16 const*u8 aes_gcm.hydro 271 2 1 0 8 7
-// @hydro-local ghash_mul x *u64 aes_gcm.hydro 272 1 4 0 8 6
-// @hydro-local ghash_mul h const*u64 aes_gcm.hydro 273 2 2 0 8 6
-// @hydro-local ghash_mul hi u64 aes_gcm.hydro 274 2 3 0 8 6
-// @hydro-local ghash_mul lo u64 aes_gcm.hydro 275 2 2 0 8 6
-// @hydro-local ghash_mul upper u64 aes_gcm.hydro 276 1 1 0 8 6
-// @hydro-local ghash_mul lower u64 aes_gcm.hydro 277 1 2 0 8 6
-// @hydro-local ghash_mul i usize aes_gcm.hydro 278 1 3 0 8 6
-// @hydro-local ghash_mul bits u64 aes_gcm.hydro 280 2 1 0 8 6
-// @hydro-local ghash_mul j usize aes_gcm.hydro 281 2 0 0 8 6
-// @hydro-local ghash_mul mask u64 aes_gcm.hydro 283 1 0 0 8 6
-// @hydro-local ghash_mul reduce u64 aes_gcm.hydro 286 1 0 0 8 6
-// @loc aes_gcm.hydro:271
-align 4
-ghash_mul:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
-			// @loc aes_gcm.hydro:272
-			t0 := r_s5
-			r_s4 := t0
-			// @loc aes_gcm.hydro:273
-			t0 := r_s6
-			r_s7 := t0
-			// @loc aes_gcm.hydro:274
-			t0 = mem64[r_s7]
-			t0 = bswap64(t0)
-			r_s8 := t0
-			// @loc aes_gcm.hydro:275
-			t0 = mem64[r_s7 + 8]
-			t0 = bswap64(t0)
-			r_s7 := t0
-			// @loc aes_gcm.hydro:276
-			r_s1 = 0
-			// @loc aes_gcm.hydro:277
-			r_s2 = 0
-			// @loc aes_gcm.hydro:278
-			r_s3 = 0
-			// @loc aes_gcm.hydro:279
-			.L44:
-			if r_s3 >=u 2 then
-				goto .L45
-			end
-			// @loc aes_gcm.hydro:280
-			t0 = mem64[r_s4 + r_s3 * 8]
-			t0 = bswap64(t0)
-			r_s6 := t0
-			// @loc aes_gcm.hydro:281
-			r_s5 = 0
-			// @loc aes_gcm.hydro:282
-			.L46:
-			if r_s5 >=u 64 then
-				goto .L47
-			end
-			// @loc aes_gcm.hydro:283
-			t0 := r_s6
-			t0 >>= 63
-			t1 := t0
-			t0 = 0
-			t0 -= t1
-			r_s0 := t0
-			// @loc aes_gcm.hydro:284
-			t0 := r_s8
-			t0 &= r_s0
-			r_s1 ~= t0
-			// @loc aes_gcm.hydro:285
-			t0 := r_s7
-			t0 &= r_s0
-			r_s2 ~= t0
-			// @loc aes_gcm.hydro:286
-			t0 := r_s7
-			t0 &= 1
-			t1 := t0
-			t0 = 0
-			t0 -= t1
-			r_s0 := t0
-			// @loc aes_gcm.hydro:287
-			t0 := r_s7
-			t0 >>= 1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 63
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			r_s7 := t0
-			// @loc aes_gcm.hydro:288
-			t0 := r_s8
-			t0 >>= 1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			movi @t1, 16212958658533785600
-			t0 &= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			r_s8 := t0
-			// @loc aes_gcm.hydro:289
-			r_s6 <<= 1
-			// @loc aes_gcm.hydro:290
-			r_s5 += 1
-			goto .L46
-			.L47:
-			// @loc aes_gcm.hydro:292
-			r_s3 += 1
-			goto .L44
-			.L45:
-			// @loc aes_gcm.hydro:294
-			t0 := r_s1
-			t0 = bswap64(t0)
-			mem64[r_s4] = t0
-			// @loc aes_gcm.hydro:295
-			t0 := r_s2
-			t0 = bswap64(t0)
-			mem64[r_s4 + 8] = t0
-			.L43:
-		end
-		ret
-	end
-
-// @hydro-local gcm_ghash_update x *u8 aes_gcm.hydro 298 1 2 0 8 7
-// @hydro-local gcm_ghash_update h const*u8 aes_gcm.hydro 298 0 0 16 8 3
-// @hydro-local gcm_ghash_update data const*u8 aes_gcm.hydro 298 1 4 0 8 7
-// @hydro-local gcm_ghash_update len u64 aes_gcm.hydro 298 1 3 0 8 7
-// @hydro-local gcm_ghash_update pos u64 aes_gcm.hydro 299 1 0 0 8 6
-// @hydro-local gcm_ghash_update i usize aes_gcm.hydro 301 1 1 0 8 6
-// @loc aes_gcm.hydro:298
+// @hydro-local gcm_ghash_update x *u8 aes_gcm.hydro 292 1 2 0 8 7
+// @hydro-local gcm_ghash_update h const*u8 aes_gcm.hydro 292 0 0 16 8 3
+// @hydro-local gcm_ghash_update data const*u8 aes_gcm.hydro 292 1 4 0 8 7
+// @hydro-local gcm_ghash_update len u64 aes_gcm.hydro 292 1 3 0 8 7
+// @hydro-local gcm_ghash_update pos u64 aes_gcm.hydro 293 1 0 0 8 6
+// @hydro-local gcm_ghash_update i usize aes_gcm.hydro 295 1 1 0 8 6
+// @loc aes_gcm.hydro:292
 align 4
 gcm_ghash_update:
 	do
@@ -2558,16 +2626,16 @@ gcm_ghash_update:
 			mem64[stack + frame.l1] = a1
 			r_s4 := a2
 			r_s3 := a3
-			// @loc aes_gcm.hydro:299
+			// @loc aes_gcm.hydro:293
 			r_s0 = 0
-			// @loc aes_gcm.hydro:300
+			// @loc aes_gcm.hydro:294
 			.L49:
 			if r_s0 >=u r_s3 then
 				goto .L50
 			end
-			// @loc aes_gcm.hydro:301
+			// @loc aes_gcm.hydro:295
 			r_s1 = 0
-			// @loc aes_gcm.hydro:302
+			// @loc aes_gcm.hydro:296
 			.L51:
 			if r_s1 >=u 16 then
 				goto .L52
@@ -2575,7 +2643,7 @@ gcm_ghash_update:
 			if r_s0 >=u r_s3 then
 				goto .L52
 			end
-			// @loc aes_gcm.hydro:303
+			// @loc aes_gcm.hydro:297
 			t0 := r_s1
 			t1 := r_s2
 			t0 += t1
@@ -2588,13 +2656,13 @@ gcm_ghash_update:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc aes_gcm.hydro:304
+			// @loc aes_gcm.hydro:298
 			r_s1 += 1
-			// @loc aes_gcm.hydro:305
+			// @loc aes_gcm.hydro:299
 			r_s0 += 1
 			goto .L51
 			.L52:
-			// @loc aes_gcm.hydro:307
+			// @loc aes_gcm.hydro:301
 			a0 := r_s2
 			a1 = mem64[stack + frame.l1]
 			invoke ghash_mul
@@ -2605,17 +2673,17 @@ gcm_ghash_update:
 		ret
 	end
 
-// @hydro-local gcm_gctr k const*AesCtx aes_gcm.hydro 311 0 0 8 8 3
-// @hydro-local gcm_gctr initial const*u8 aes_gcm.hydro 311 1 1 0 8 7
-// @hydro-local gcm_gctr p const*AesGcmParams aes_gcm.hydro 311 1 2 0 8 7
-// @hydro-local gcm_gctr counter [16]u8 aes_gcm.hydro 312 0 0 24 16 2
-// @hydro-local gcm_gctr stream [16]u8 aes_gcm.hydro 313 0 0 40 16 2
-// @hydro-local gcm_gctr low *u32 aes_gcm.hydro 314 0 0 16 8 2
-// @hydro-local gcm_gctr src const*u8 aes_gcm.hydro 315 1 3 0 8 6
-// @hydro-local gcm_gctr dst *u8 aes_gcm.hydro 316 1 4 0 8 6
-// @hydro-local gcm_gctr i usize aes_gcm.hydro 317 1 0 0 8 6
-// @hydro-local gcm_gctr pos u64 aes_gcm.hydro 322 1 1 0 8 6
-// @loc aes_gcm.hydro:311
+// @hydro-local gcm_gctr k const*AesCtx aes_gcm.hydro 305 0 0 8 8 3
+// @hydro-local gcm_gctr initial const*u8 aes_gcm.hydro 305 1 1 0 8 7
+// @hydro-local gcm_gctr p const*AesGcmParams aes_gcm.hydro 305 1 2 0 8 7
+// @hydro-local gcm_gctr counter [16]u8 aes_gcm.hydro 306 0 0 24 16 2
+// @hydro-local gcm_gctr stream [16]u8 aes_gcm.hydro 307 0 0 40 16 2
+// @hydro-local gcm_gctr low *u32 aes_gcm.hydro 308 0 0 16 8 2
+// @hydro-local gcm_gctr src const*u8 aes_gcm.hydro 309 1 3 0 8 6
+// @hydro-local gcm_gctr dst *u8 aes_gcm.hydro 310 1 4 0 8 6
+// @hydro-local gcm_gctr i usize aes_gcm.hydro 311 1 0 0 8 6
+// @hydro-local gcm_gctr pos u64 aes_gcm.hydro 316 1 1 0 8 6
+// @loc aes_gcm.hydro:305
 align 4
 gcm_gctr:
 	do
@@ -2627,45 +2695,45 @@ gcm_gctr:
 			mem64[stack + frame.l0] = a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc aes_gcm.hydro:312
-			// @loc aes_gcm.hydro:313
-			// @loc aes_gcm.hydro:314
+			// @loc aes_gcm.hydro:306
+			// @loc aes_gcm.hydro:307
+			// @loc aes_gcm.hydro:308
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 12
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l5] = t0
-			// @loc aes_gcm.hydro:315
+			// @loc aes_gcm.hydro:309
 			t0 = mem64[r_s2 + 32]
 			r_s3 := t0
-			// @loc aes_gcm.hydro:316
+			// @loc aes_gcm.hydro:310
 			t0 = mem64[r_s2 + 40]
 			r_s4 := t0
-			// @loc aes_gcm.hydro:317
+			// @loc aes_gcm.hydro:311
 			r_s0 = 0
-			// @loc aes_gcm.hydro:318
+			// @loc aes_gcm.hydro:312
 			.L54:
 			if r_s0 >=u 16 then
 				goto .L55
 			end
-			// @loc aes_gcm.hydro:319
+			// @loc aes_gcm.hydro:313
 			t0 = mem8[r_s1 + r_s0]
 			addr_stack @t1, frame.l3
 			mem8[t1 + r_s0] = t0
-			// @loc aes_gcm.hydro:320
+			// @loc aes_gcm.hydro:314
 			r_s0 += 1
 			goto .L54
 			.L55:
-			// @loc aes_gcm.hydro:322
+			// @loc aes_gcm.hydro:316
 			r_s1 = 0
-			// @loc aes_gcm.hydro:323
+			// @loc aes_gcm.hydro:317
 			.L56:
 			t0 = mem64[r_s2 + 48]
 			if r_s1 >=u t0 then
 				goto .L57
 			end
-			// @loc aes_gcm.hydro:324
+			// @loc aes_gcm.hydro:318
 			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
@@ -2680,7 +2748,7 @@ gcm_gctr:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes_gcm.hydro:325
+			// @loc aes_gcm.hydro:319
 			t0 = 0
 			t0 <<= 2
 			t1 = mem64[stack + frame.l5]
@@ -2693,9 +2761,9 @@ gcm_gctr:
 			t0 = bswap32(t0)
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc aes_gcm.hydro:326
+			// @loc aes_gcm.hydro:320
 			r_s0 = 0
-			// @loc aes_gcm.hydro:327
+			// @loc aes_gcm.hydro:321
 			.L58:
 			if r_s0 >=u 16 then
 				goto .L59
@@ -2704,7 +2772,7 @@ gcm_gctr:
 			if r_s1 >=u t0 then
 				goto .L59
 			end
-			// @loc aes_gcm.hydro:328
+			// @loc aes_gcm.hydro:322
 			t0 = mem8[r_s3 + r_s1]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l4
@@ -2713,15 +2781,15 @@ gcm_gctr:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s4 + r_s1] = t0
-			// @loc aes_gcm.hydro:329
+			// @loc aes_gcm.hydro:323
 			r_s0 += 1
-			// @loc aes_gcm.hydro:330
+			// @loc aes_gcm.hydro:324
 			r_s1 += 1
 			goto .L58
 			.L59:
 			goto .L56
 			.L57:
-			// @loc aes_gcm.hydro:333
+			// @loc aes_gcm.hydro:327
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2730,7 +2798,7 @@ gcm_gctr:
 			a0 := t0
 			a1 = 16
 			invoke _clear
-			// @loc aes_gcm.hydro:334
+			// @loc aes_gcm.hydro:328
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2744,16 +2812,16 @@ gcm_gctr:
 		ret
 	end
 
-// @hydro-local gcm_compute_tag k const*AesCtx aes_gcm.hydro 337 1 3 0 8 7
-// @hydro-local gcm_compute_tag p const*AesGcmParams aes_gcm.hydro 337 1 0 0 8 7
-// @hydro-local gcm_compute_tag ciphertext const*u8 aes_gcm.hydro 337 1 2 0 8 7
-// @hydro-local gcm_compute_tag tag *u8 aes_gcm.hydro 337 1 1 0 8 7
-// @hydro-local gcm_compute_tag h [16]u8 aes_gcm.hydro 338 0 0 8 16 2
-// @hydro-local gcm_compute_tag x [16]u8 aes_gcm.hydro 339 0 0 24 16 2
-// @hydro-local gcm_compute_tag lens [2]u64 aes_gcm.hydro 340 0 0 40 16 2
-// @hydro-local gcm_compute_tag nonce const*u8 aes_gcm.hydro 348 1 2 0 8 6
-// @hydro-local gcm_compute_tag i usize aes_gcm.hydro 349 1 0 0 8 6
-// @loc aes_gcm.hydro:337
+// @hydro-local gcm_compute_tag k const*AesCtx aes_gcm.hydro 331 1 3 0 8 7
+// @hydro-local gcm_compute_tag p const*AesGcmParams aes_gcm.hydro 331 1 0 0 8 7
+// @hydro-local gcm_compute_tag ciphertext const*u8 aes_gcm.hydro 331 1 2 0 8 7
+// @hydro-local gcm_compute_tag tag *u8 aes_gcm.hydro 331 1 1 0 8 7
+// @hydro-local gcm_compute_tag h [16]u8 aes_gcm.hydro 332 0 0 8 16 2
+// @hydro-local gcm_compute_tag x [16]u8 aes_gcm.hydro 333 0 0 24 16 2
+// @hydro-local gcm_compute_tag lens [2]u64 aes_gcm.hydro 334 0 0 40 16 2
+// @hydro-local gcm_compute_tag nonce const*u8 aes_gcm.hydro 342 1 2 0 8 6
+// @hydro-local gcm_compute_tag i usize aes_gcm.hydro 343 1 0 0 8 6
+// @loc aes_gcm.hydro:331
 align 4
 gcm_compute_tag:
 	do
@@ -2766,10 +2834,10 @@ gcm_compute_tag:
 			r_s0 := a1
 			r_s2 := a2
 			r_s1 := a3
-			// @loc aes_gcm.hydro:338
-			// @loc aes_gcm.hydro:339
-			// @loc aes_gcm.hydro:340
-			// @loc aes_gcm.hydro:341
+			// @loc aes_gcm.hydro:332
+			// @loc aes_gcm.hydro:333
+			// @loc aes_gcm.hydro:334
+			// @loc aes_gcm.hydro:335
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2778,7 +2846,7 @@ gcm_compute_tag:
 			a0 := t0
 			a1 = 16
 			invoke _clear
-			// @loc aes_gcm.hydro:342
+			// @loc aes_gcm.hydro:336
 			a0 := r_s3
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -2793,7 +2861,7 @@ gcm_compute_tag:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes_gcm.hydro:343
+			// @loc aes_gcm.hydro:337
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2811,7 +2879,7 @@ gcm_compute_tag:
 			t0 = mem64[r_s0 + 24]
 			a3 := t0
 			invoke gcm_ghash_update
-			// @loc aes_gcm.hydro:344
+			// @loc aes_gcm.hydro:338
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2828,7 +2896,7 @@ gcm_compute_tag:
 			t0 = mem64[r_s0 + 48]
 			a3 := t0
 			invoke gcm_ghash_update
-			// @loc aes_gcm.hydro:345
+			// @loc aes_gcm.hydro:339
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2841,7 +2909,7 @@ gcm_compute_tag:
 			t0 = bswap64(t0)
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc aes_gcm.hydro:346
+			// @loc aes_gcm.hydro:340
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -2854,7 +2922,7 @@ gcm_compute_tag:
 			t0 = bswap64(t0)
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc aes_gcm.hydro:347
+			// @loc aes_gcm.hydro:341
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2876,25 +2944,25 @@ gcm_compute_tag:
 			a2 := t0
 			a3 = 16
 			invoke gcm_ghash_update
-			// @loc aes_gcm.hydro:348
+			// @loc aes_gcm.hydro:342
 			t0 = mem64[r_s0 + 8]
 			r_s2 := t0
-			// @loc aes_gcm.hydro:349
+			// @loc aes_gcm.hydro:343
 			r_s0 = 0
-			// @loc aes_gcm.hydro:350
+			// @loc aes_gcm.hydro:344
 			.L61:
 			if r_s0 >=u 12 then
 				goto .L62
 			end
-			// @loc aes_gcm.hydro:351
+			// @loc aes_gcm.hydro:345
 			t0 = mem8[r_s2 + r_s0]
 			addr_stack @t1, frame.l4
 			mem8[t1 + r_s0] = t0
-			// @loc aes_gcm.hydro:352
+			// @loc aes_gcm.hydro:346
 			r_s0 += 1
 			goto .L61
 			.L62:
-			// @loc aes_gcm.hydro:354
+			// @loc aes_gcm.hydro:348
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 12
@@ -2903,7 +2971,7 @@ gcm_compute_tag:
 			a0 := t0
 			a1 = 3
 			invoke _clear
-			// @loc aes_gcm.hydro:355
+			// @loc aes_gcm.hydro:349
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 15
@@ -2912,7 +2980,7 @@ gcm_compute_tag:
 			t1 := t0
 			t0 = 1
 			mem8[t1] = t0
-			// @loc aes_gcm.hydro:356
+			// @loc aes_gcm.hydro:350
 			a0 := r_s3
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
@@ -2927,14 +2995,14 @@ gcm_compute_tag:
 			t0 += t1
 			a2 := t0
 			invoke encrypt_block
-			// @loc aes_gcm.hydro:357
+			// @loc aes_gcm.hydro:351
 			r_s0 = 0
-			// @loc aes_gcm.hydro:358
+			// @loc aes_gcm.hydro:352
 			.L63:
 			if r_s0 >=u 16 then
 				goto .L64
 			end
-			// @loc aes_gcm.hydro:359
+			// @loc aes_gcm.hydro:353
 			addr_stack @t1, frame.l5
 			t0 = mem8[t1 + r_s0]
 			mem64[stack + frame.e0] = t0
@@ -2944,11 +3012,11 @@ gcm_compute_tag:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s1 + r_s0] = t0
-			// @loc aes_gcm.hydro:360
+			// @loc aes_gcm.hydro:354
 			r_s0 += 1
 			goto .L63
 			.L64:
-			// @loc aes_gcm.hydro:362
+			// @loc aes_gcm.hydro:356
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2957,7 +3025,7 @@ gcm_compute_tag:
 			a0 := t0
 			a1 = 16
 			invoke _clear
-			// @loc aes_gcm.hydro:363
+			// @loc aes_gcm.hydro:357
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2971,12 +3039,12 @@ gcm_compute_tag:
 		ret
 	end
 
-// @hydro-local _crypt k const*AesCtx aes_gcm.hydro 366 1 3 0 8 7
-// @hydro-local _crypt p const*AesGcmParams aes_gcm.hydro 366 1 2 0 8 7
-// @hydro-local _crypt initial [16]u8 aes_gcm.hydro 367 0 0 8 16 2
-// @hydro-local _crypt nonce const*u8 aes_gcm.hydro 368 1 1 0 8 6
-// @hydro-local _crypt i usize aes_gcm.hydro 369 1 0 0 8 6
-// @loc aes_gcm.hydro:366
+// @hydro-local _crypt k const*AesCtx aes_gcm.hydro 360 1 3 0 8 7
+// @hydro-local _crypt p const*AesGcmParams aes_gcm.hydro 360 1 2 0 8 7
+// @hydro-local _crypt initial [16]u8 aes_gcm.hydro 361 0 0 8 16 2
+// @hydro-local _crypt nonce const*u8 aes_gcm.hydro 362 1 1 0 8 6
+// @hydro-local _crypt i usize aes_gcm.hydro 363 1 0 0 8 6
+// @loc aes_gcm.hydro:360
 align 4
 _crypt:
 	do
@@ -2987,26 +3055,26 @@ _crypt:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l2: u8[16]), align 16
 			r_s3 := a0
 			r_s2 := a1
-			// @loc aes_gcm.hydro:367
-			// @loc aes_gcm.hydro:368
+			// @loc aes_gcm.hydro:361
+			// @loc aes_gcm.hydro:362
 			t0 = mem64[r_s2 + 8]
 			r_s1 := t0
-			// @loc aes_gcm.hydro:369
+			// @loc aes_gcm.hydro:363
 			r_s0 = 0
-			// @loc aes_gcm.hydro:370
+			// @loc aes_gcm.hydro:364
 			.L66:
 			if r_s0 >=u 12 then
 				goto .L67
 			end
-			// @loc aes_gcm.hydro:371
+			// @loc aes_gcm.hydro:365
 			t0 = mem8[r_s1 + r_s0]
 			addr_stack @t1, frame.l2
 			mem8[t1 + r_s0] = t0
-			// @loc aes_gcm.hydro:372
+			// @loc aes_gcm.hydro:366
 			r_s0 += 1
 			goto .L66
 			.L67:
-			// @loc aes_gcm.hydro:374
+			// @loc aes_gcm.hydro:368
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 12
@@ -3015,7 +3083,7 @@ _crypt:
 			a0 := t0
 			a1 = 3
 			invoke _clear
-			// @loc aes_gcm.hydro:375
+			// @loc aes_gcm.hydro:369
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 15
@@ -3024,7 +3092,7 @@ _crypt:
 			t1 := t0
 			t0 = 2
 			mem8[t1] = t0
-			// @loc aes_gcm.hydro:376
+			// @loc aes_gcm.hydro:370
 			a0 := r_s3
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
@@ -3034,7 +3102,7 @@ _crypt:
 			a1 := t0
 			a2 := r_s2
 			invoke gcm_gctr
-			// @loc aes_gcm.hydro:377
+			// @loc aes_gcm.hydro:371
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3048,9 +3116,9 @@ _crypt:
 		ret
 	end
 
-// @hydro-local gcm_seal_ctx k const*AesCtx aes_gcm.hydro 380 1 1 0 8 7
-// @hydro-local gcm_seal_ctx p const*AesGcmParams aes_gcm.hydro 380 1 0 0 8 7
-// @loc aes_gcm.hydro:380
+// @hydro-local gcm_seal_ctx k const*AesCtx aes_gcm.hydro 374 1 1 0 8 7
+// @hydro-local gcm_seal_ctx p const*AesGcmParams aes_gcm.hydro 374 1 0 0 8 7
+// @loc aes_gcm.hydro:374
 align 4
 gcm_seal_ctx:
 	do
@@ -3061,11 +3129,11 @@ gcm_seal_ctx:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc aes_gcm.hydro:381
+			// @loc aes_gcm.hydro:375
 			a0 := r_s1
 			a1 := r_s0
 			invoke _crypt
-			// @loc aes_gcm.hydro:382
+			// @loc aes_gcm.hydro:376
 			a0 := r_s1
 			a1 := r_s0
 			t0 = mem64[r_s0 + 40]
@@ -3073,20 +3141,20 @@ gcm_seal_ctx:
 			t0 = mem64[r_s0 + 56]
 			a3 := t0
 			invoke gcm_compute_tag
-			// @loc aes_gcm.hydro:383
+			// @loc aes_gcm.hydro:377
 			r0 = 1
 			.L68:
 		end
 		ret
 	end
 
-// @hydro-local gcm_open_ctx k const*AesCtx aes_gcm.hydro 386 1 4 0 8 7
-// @hydro-local gcm_open_ctx p const*AesGcmParams aes_gcm.hydro 386 1 2 0 8 7
-// @hydro-local gcm_open_ctx expected [16]u8 aes_gcm.hydro 387 0 0 8 16 2
-// @hydro-local gcm_open_ctx tag const*u8 aes_gcm.hydro 388 1 3 0 8 6
-// @hydro-local gcm_open_ctx diff u8 aes_gcm.hydro 390 1 1 0 1 6
-// @hydro-local gcm_open_ctx i usize aes_gcm.hydro 391 1 0 0 8 6
-// @loc aes_gcm.hydro:386
+// @hydro-local gcm_open_ctx k const*AesCtx aes_gcm.hydro 380 1 4 0 8 7
+// @hydro-local gcm_open_ctx p const*AesGcmParams aes_gcm.hydro 380 1 2 0 8 7
+// @hydro-local gcm_open_ctx expected [16]u8 aes_gcm.hydro 381 0 0 8 16 2
+// @hydro-local gcm_open_ctx tag const*u8 aes_gcm.hydro 382 1 3 0 8 6
+// @hydro-local gcm_open_ctx diff u8 aes_gcm.hydro 384 1 1 0 1 6
+// @hydro-local gcm_open_ctx i usize aes_gcm.hydro 385 1 0 0 8 6
+// @loc aes_gcm.hydro:380
 align 4
 gcm_open_ctx:
 	do
@@ -3097,11 +3165,11 @@ gcm_open_ctx:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u8[16]), align 16
 			r_s4 := a0
 			r_s2 := a1
-			// @loc aes_gcm.hydro:387
-			// @loc aes_gcm.hydro:388
+			// @loc aes_gcm.hydro:381
+			// @loc aes_gcm.hydro:382
 			t0 = mem64[r_s2 + 56]
 			r_s3 := t0
-			// @loc aes_gcm.hydro:389
+			// @loc aes_gcm.hydro:383
 			a0 := r_s4
 			a1 := r_s2
 			t0 = mem64[r_s2 + 32]
@@ -3113,16 +3181,16 @@ gcm_open_ctx:
 			t0 += t1
 			a3 := t0
 			invoke gcm_compute_tag
-			// @loc aes_gcm.hydro:390
+			// @loc aes_gcm.hydro:384
 			r_s1 = 0
-			// @loc aes_gcm.hydro:391
+			// @loc aes_gcm.hydro:385
 			r_s0 = 0
-			// @loc aes_gcm.hydro:392
+			// @loc aes_gcm.hydro:386
 			.L70:
 			if r_s0 >=u 16 then
 				goto .L71
 			end
-			// @loc aes_gcm.hydro:393
+			// @loc aes_gcm.hydro:387
 			addr_stack @t1, frame.l2
 			t0 = mem8[t1 + r_s0]
 			mem64[stack + frame.e0] = t0
@@ -3131,11 +3199,11 @@ gcm_open_ctx:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			r_s1 |= t0
-			// @loc aes_gcm.hydro:394
+			// @loc aes_gcm.hydro:388
 			r_s0 += 1
 			goto .L70
 			.L71:
-			// @loc aes_gcm.hydro:396
+			// @loc aes_gcm.hydro:390
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3144,35 +3212,35 @@ gcm_open_ctx:
 			a0 := t0
 			a1 = 16
 			invoke _clear
-			// @loc aes_gcm.hydro:397
+			// @loc aes_gcm.hydro:391
 			if r_s1 ~= 0 then
-				// @loc aes_gcm.hydro:398
+				// @loc aes_gcm.hydro:392
 				t0 = mem64[r_s2 + 40]
 				a0 := t0
 				t0 = mem64[r_s2 + 48]
 				a1 := t0
 				invoke _clear
-				// @loc aes_gcm.hydro:399
+				// @loc aes_gcm.hydro:393
 				r0 = 0
 				goto .L69
 			end
-			// @loc aes_gcm.hydro:401
+			// @loc aes_gcm.hydro:395
 			a0 := r_s4
 			a1 := r_s2
 			invoke _crypt
-			// @loc aes_gcm.hydro:402
+			// @loc aes_gcm.hydro:396
 			r0 = 1
 			.L69:
 		end
 		ret
 	end
 
-// @hydro-local _gcm p const*AesGcmParams aes_gcm.hydro 405 1 0 0 8 7
-// @hydro-local _gcm nk usize aes_gcm.hydro 405 1 1 0 8 7
-// @hydro-local _gcm opening bool aes_gcm.hydro 405 1 2 0 1 7
-// @hydro-local _gcm k AesCtx aes_gcm.hydro 410 0 0 0 248 2
-// @hydro-local _gcm ok bool aes_gcm.hydro 412 1 1 0 1 6
-// @loc aes_gcm.hydro:405
+// @hydro-local _gcm p const*AesGcmParams aes_gcm.hydro 399 1 0 0 8 7
+// @hydro-local _gcm nk usize aes_gcm.hydro 399 1 1 0 8 7
+// @hydro-local _gcm opening bool aes_gcm.hydro 399 1 2 0 1 7
+// @hydro-local _gcm k AesCtx aes_gcm.hydro 404 0 0 0 248 2
+// @hydro-local _gcm ok bool aes_gcm.hydro 406 1 1 0 1 6
+// @loc aes_gcm.hydro:399
 align 4
 _gcm:
 	do
@@ -3184,13 +3252,13 @@ _gcm:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc aes_gcm.hydro:406
+			// @loc aes_gcm.hydro:400
 			t0 = 0
 			if r_s0 == t0 then
 				r0 = 0
 				goto .L72
 			end
-			// @loc aes_gcm.hydro:407
+			// @loc aes_gcm.hydro:401
 			t0 = mem64[r_s0]
 			if t0 == 0 then
 				goto .L74
@@ -3207,7 +3275,7 @@ _gcm:
 			r0 = 0
 			goto .L72
 			.L73:
-			// @loc aes_gcm.hydro:408
+			// @loc aes_gcm.hydro:402
 			t0 = mem64[r_s0 + 24]
 			if t0 == 0 then
 				goto .L75
@@ -3219,7 +3287,7 @@ _gcm:
 			r0 = 0
 			goto .L72
 			.L75:
-			// @loc aes_gcm.hydro:409
+			// @loc aes_gcm.hydro:403
 			t0 = mem64[r_s0 + 48]
 			if t0 == 0 then
 				goto .L76
@@ -3236,17 +3304,17 @@ _gcm:
 			r0 = 0
 			goto .L72
 			.L76:
-			// @loc aes_gcm.hydro:410
-			// @loc aes_gcm.hydro:411
+			// @loc aes_gcm.hydro:404
+			// @loc aes_gcm.hydro:405
 			addr_stack @t0, frame.l3
 			a0 := t0
 			t0 = mem64[r_s0]
 			a1 := t0
 			a2 := r_s1
 			invoke _aes_init_common
-			// @loc aes_gcm.hydro:412
+			// @loc aes_gcm.hydro:406
 			r_s1 = 0
-			// @loc aes_gcm.hydro:413
+			// @loc aes_gcm.hydro:407
 			if r_s2 ~= 0 then
 				addr_stack @t0, frame.l3
 				a0 := t0
@@ -3262,21 +3330,21 @@ _gcm:
 				t0 := r0
 				r_s1 := t0
 			end
-			// @loc aes_gcm.hydro:414
+			// @loc aes_gcm.hydro:408
 			addr_stack @t0, frame.l3
 			a0 := t0
 			t0 = 248
 			a1 := t0
 			invoke _clear
-			// @loc aes_gcm.hydro:415
+			// @loc aes_gcm.hydro:409
 			r0 := r_s1
 			.L72:
 		end
 		ret
 	end
 
-// @hydro-local seal_128 params const*AesGcmParams aes_gcm.hydro 418 1 0 0 8 7
-// @loc aes_gcm.hydro:418
+// @hydro-local seal_128 params const*AesGcmParams aes_gcm.hydro 412 1 0 0 8 7
+// @loc aes_gcm.hydro:412
 align 4
 seal_128:
 	do
@@ -3286,7 +3354,7 @@ seal_128:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes_gcm.hydro:419
+			// @loc aes_gcm.hydro:413
 			a0 := r_s0
 			a1 = 4
 			a2 = 0
@@ -3296,8 +3364,8 @@ seal_128:
 		ret
 	end
 
-// @hydro-local open_128 params const*AesGcmParams aes_gcm.hydro 422 1 0 0 8 7
-// @loc aes_gcm.hydro:422
+// @hydro-local open_128 params const*AesGcmParams aes_gcm.hydro 416 1 0 0 8 7
+// @loc aes_gcm.hydro:416
 align 4
 open_128:
 	do
@@ -3307,7 +3375,7 @@ open_128:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes_gcm.hydro:423
+			// @loc aes_gcm.hydro:417
 			a0 := r_s0
 			a1 = 4
 			a2 = 1
@@ -3317,8 +3385,8 @@ open_128:
 		ret
 	end
 
-// @hydro-local seal_256 params const*AesGcmParams aes_gcm.hydro 426 1 0 0 8 7
-// @loc aes_gcm.hydro:426
+// @hydro-local seal_256 params const*AesGcmParams aes_gcm.hydro 420 1 0 0 8 7
+// @loc aes_gcm.hydro:420
 align 4
 seal_256:
 	do
@@ -3328,7 +3396,7 @@ seal_256:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes_gcm.hydro:427
+			// @loc aes_gcm.hydro:421
 			a0 := r_s0
 			a1 = 8
 			a2 = 0
@@ -3338,8 +3406,8 @@ seal_256:
 		ret
 	end
 
-// @hydro-local open_256 params const*AesGcmParams aes_gcm.hydro 430 1 0 0 8 7
-// @loc aes_gcm.hydro:430
+// @hydro-local open_256 params const*AesGcmParams aes_gcm.hydro 424 1 0 0 8 7
+// @loc aes_gcm.hydro:424
 align 4
 open_256:
 	do
@@ -3349,7 +3417,7 @@ open_256:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc aes_gcm.hydro:431
+			// @loc aes_gcm.hydro:425
 			a0 := r_s0
 			a1 = 8
 			a2 = 1
@@ -3363,5 +3431,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/crypto/aes_gcm.hydro ver=1.0.0 blake3=445315e157c5bc6291e273c304307b35e4da5edebf2445c38e9289d4c540b760
+// @hydro-input kind=hydro path=std/crypto/aes_gcm.hydro ver=1.0.0 blake3=9be12f90f4087c88ea06e4fb9c64adab89084d8957fbea663e1e5aeda328c61b
 // @hydro-provenance-end
