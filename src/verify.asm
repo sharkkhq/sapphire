@@ -5299,6 +5299,43 @@ _pc_cache_key:
 			a1 = mem64[stack + frame.config]
 			a2 = mem64[stack + frame.config + 8]
 			invoke blake3.update
+			// Bind evidence to reachable instructions, not unrelated image bytes.
+			idx = 0
+			text = mem64[pctx + ProveCtx.nodes]
+			.ck_code:
+			t0 = mem64[pctx + ProveCtx.node_len]
+			if idx >=u t0 then
+				goto .ck_code_done
+			end
+			a0 = mem64[text + CfgNode.stmt_idx]
+			invoke core.stmt_ptr
+			item = mem64[r0 + sapphire.SN_OFFSET]
+			a2 = mem64[r0 + sapphire.SN_SIZE_B]
+			t0 = mem64[pctx + ProveCtx.image_len]
+			if item >u t0 then
+				goto .ck_invalid
+			end
+			t0 -= item
+			if a2 >u t0 then
+				goto .ck_invalid
+			end
+			t0 = mem64[state + sapphire.ST_ORG]
+			t0 += item
+			mem64[stack + frame.config] = t0
+			mem64[stack + frame.config + 8] = a2
+			addr_stack @a0, frame.hash
+			addr_stack @a1, frame.config
+			a2 = 16
+			invoke blake3.update
+			addr_stack @a0, frame.hash
+			a1 = mem64[pctx + ProveCtx.binary]
+			a1 += item
+			a2 = mem64[stack + frame.config + 8]
+			invoke blake3.update
+			idx += 1
+			text += CfgNode.SIZE
+			goto .ck_code
+			.ck_code_done:
 			idx = 0
 			.ck_contract:
 			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
@@ -5393,10 +5430,16 @@ _pc_cache_key:
 			a2 = 32
 			invoke blake3.finish
 			r0 = 1
+			goto .ck_return
+			.ck_invalid:
+			r0 = 0
+			.ck_return:
 		end
 		ret
 	end
 
+_pc_hit: byte "proof_cache_hit", 0
+_pc_fresh: byte "reproved", 0
 align 4
 // _pc_prove_one(arg0=ProveCtx*, arg1=contract_idx) -> ret0=PST_*
 _pc_prove_one:
@@ -6625,6 +6668,9 @@ _pc_prove_one:
 					a2 = mem64[sb + verify_expr.StrBuf.len]
 					addr_stack @a3, frame.key
 					invoke _pc_cache_key
+					if r0 == 0 then
+						goto .po_fresh
+					end
 					addr_stack @a0, frame.key
 					addr_stack @a1, frame.evidence
 					addr_stack @a2, frame.witness
@@ -6632,9 +6678,16 @@ _pc_prove_one:
 					if r0 ~= 0 then
 						// A cached witness has no VC index or statement provenance.
 						t0 = mem64[stack + frame.evidence]
-						if t0 == PST_VIOLATED then
-							goto .po_reprove
+						if t0 ~= PST_PROVEN then
+							if t0 ~= PST_BOUNDED_OK then
+								goto .po_reprove
+							end
 						end
+						a0 = mem64[cd + sapphire.CT_NAME]
+						a1 = mem64[cd + sapphire.CT_MOD]
+						a2 = sapphire.CFN_ACT_PROOF_HIT
+						addr.near @a3, _pc_hit
+						invoke frag_cache.record_fn_event
 						t0 = mem64[state + sapphire.ST_CACHE_PROOF_HITS]
 						t0 += 1
 						mem64[state + sapphire.ST_CACHE_PROOF_HITS] = t0
@@ -6644,12 +6697,17 @@ _pc_prove_one:
 					.po_reprove:
 					t0 = 1
 					mem64[stack + frame.cached] = t0
-					t0 = mem64[state + sapphire.ST_CACHE_REPROVED]
-					t0 += 1
-					mem64[state + sapphire.ST_CACHE_REPROVED] = t0
 				end
 			end
-
+			.po_fresh:
+			t0 = mem64[state + sapphire.ST_CACHE_REPROVED]
+			t0 += 1
+			mem64[state + sapphire.ST_CACHE_REPROVED] = t0
+			a0 = mem64[cd + sapphire.CT_NAME]
+			a1 = mem64[cd + sapphire.CT_MOD]
+			a2 = sapphire.CFN_ACT_REPROVED
+			addr.near @a3, _pc_fresh
+			invoke frag_cache.record_fn_event
 			a0 = pctx
 			addr_stack @a1, frame.old_regs
 			addr_stack @a2, frame.fail_idx
