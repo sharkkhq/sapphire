@@ -1,0 +1,2493 @@
+// std/vex/parse.hydro — Strict VEX v1.1 Parser, Validator & Document Executor
+// Pure integer (`--no-simd`), 100% PIC, pin-safe, 0 bytes emitted on import.
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+import "std/vex/scan.asm" as scan
+import "std/enc/codec.asm" as codec
+import "std/image/types.asm" as imgt
+import "std/image/png.asm" as png
+import "std/math/fixed.asm" as math
+import "std/draw2d/color.asm" as color
+import "std/vex/rast.asm" as rast
+
+export const STREAM_TOP: u32 = 0
+export const STREAM_END: u32 = 1
+export const STREAM_MASK_A: u32 = 2
+export const STREAM_MASK_C: u32 = 3
+export const STREAM_REPLAY: u32 = 4
+
+export const BLK_TOP: u32 = 0
+export const BLK_LAYER: u32 = 1
+export const BLK_DEFINE: u32 = 2
+export const BLK_DRAW: u32 = 3
+export const BLK_MASK_A: u32 = 4
+export const BLK_MASK_C: u32 = 5
+export const BLK_FRAME: u32 = 6
+
+export const SK_NORMAL: u8 = 0
+export const SK_OPAQUE: u8 = 1
+
+export struct DocMeta
+	canvas_w_q16: i64
+	canvas_h_q16: i64
+	hotspot_x_q16: i64
+	hotspot_y_q16: i64
+	frame_count: u32
+	total_duration_ms: u32
+	loop_mode: u16
+	loop_count: u16
+	flags: u32
+end
+const assert(sizeof(DocMeta) == 48)
+
+export struct FrameTime
+	frame_index: u32
+	delay_ms: u32
+	next_change_ms: u32
+	finished: u32
+end
+const assert(sizeof(FrameTime) == 16)
+
+export struct BlockFrame
+	kind: u32
+	saved_state: u32
+	saved_push: u32
+	saved_val: u32
+	saved_pixels: u64
+	saved_clip: u64
+	saved_wh: u64
+	saved_oxy: u64
+	arena_mark: u64
+	extra0: u64
+	extra1: u64
+	extra2: u64
+end
+const assert(sizeof(BlockFrame) == 80)
+
+struct CompactDef
+	name_off: u32
+	name_len: u16
+	kind: u8
+	_pad: u8
+end
+const assert(sizeof(CompactDef) == 8)
+
+struct PaintKV
+	kind: u32
+	val: u32
+end
+
+region text, align=16
+	emit scan.text
+
+	inline function _mul255(a: u64, b: u64): u64
+		local t = a * b + 128
+		return (t + (t >> 8)) >> 8
+	end
+
+	inline function _abs64(v: i64): u64
+		if v < 0 then return (-v) as u64 end
+		return v as u64
+	end
+
+	export function check_utf8_and_crlf(ctx: *rast.RenderCtx): u64
+		local src = ctx.src_ptr as *const u8
+		local slen = ctx.src_len
+		ctx.line = 1
+		ctx.col = 1
+
+		if slen > rast.MAX_SOURCE_BYTES then
+			rast.set_error(ctx, rast.ERR_LIMIT as u32)
+			return 0
+		end
+
+		// Reject UTF-8 BOM (0xEF 0xBB 0xBF)
+		if slen >= 3 and src[0] == 0xEF and src[1] == 0xBB and src[2] == 0xBF then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+
+		if not codec.utf8_validate(src, slen as usize) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+
+		local idx: u64 = 0
+		local ln_no: u32 = 1
+		local ln_len: u64 = 0
+		while idx < slen do
+			local b = src[idx]
+			if b == 13 then
+				if idx + 1 >= slen or src[idx + 1] ~= 10 then
+					ctx.line = ln_no
+					ctx.col = (ln_len + 1) as u32
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				idx += 2
+				ln_no += 1
+				ln_len = 0
+			elseif b == 10 then
+				idx += 1
+				ln_no += 1
+				ln_len = 0
+			else
+				ln_len += 1
+				if ln_len > rast.MAX_LINE_BYTES then
+					ctx.line = ln_no
+					ctx.col = ln_len as u32
+					rast.set_error(ctx, rast.ERR_LIMIT as u32)
+					return 0
+				end
+				idx += 1
+			end
+		end
+		return 1
+	end
+
+	export function lex_expect_eol(ctx: *rast.RenderCtx, ls: *scan.LineScanner): u64
+		local tok: scan.TokenSpan
+		if scan.lex_next_tok(ls, &tok) then
+			ctx.col = tok.col
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		return 1
+	end
+
+	export function tok_eq(p0: *const u8, len0: u64, p1: *const u8, len1: u64): u64
+		if len0 ~= len1 then return 0 end
+		local idx: u64 = 0
+		while idx < len0 do
+			if p0[idx] ~= p1[idx] then return 0 end
+			idx += 1
+		end
+		return 1
+	end
+
+	inline function _is_kw(ptr: *const u8, len: u64, kw: *const u8, kw_len: u64): bool
+		return tok_eq(ptr, len, kw, kw_len) ~= 0
+	end
+
+	export function parse_ident(ptr: *const u8, len: u64): u64
+		if len == 0 or len > 63 then return 0 end
+		local c0 = ptr[0]
+		if not ((c0 >= 65 and c0 <= 90) or (c0 >= 97 and c0 <= 122)) then
+			return 0
+		end
+		local idx: u64 = 1
+		while idx < len do
+			local ch = ptr[idx]
+			local ok = (ch >= 65 and ch <= 90)
+				or (ch >= 97 and ch <= 122)
+				or (ch >= 48 and ch <= 57)
+				or ch == 95 or ch == 45 or ch == 46
+			if not ok then return 0 end
+			idx += 1
+		end
+		return 1
+	end
+
+	export function parse_number(ctx: *rast.RenderCtx, ptr: *const u8, len: u64): (i64, u64)
+		local value, status = scan.decimal(ptr, len as usize)
+		if status ~= 0 then
+			rast.set_error(ctx, status as u32)
+			return 0, 0
+		end
+		local mag: u64 = _abs64(value)
+		local num = mag << 16
+		local q = math.divide_unsigned_64(num, 1000000)
+		local rem = num - q * 1000000
+		if rem > 500000 then
+			q += 1
+		elseif rem == 500000 then
+			q += q & 1
+		end
+		local res = q as i64
+		if value < 0 then res = -res end
+		return res, 1
+	end
+
+	export function parse_color(ptr: *const u8, len: u64): (u32, u64)
+		if len ~= 7 and len ~= 9 then return 0, 0 end
+		if ptr[0] ~= 35 then return 0, 0 end
+		local acc: u32 = 0
+		local idx: u64 = 1
+		while idx < len do
+			local ch = ptr[idx]
+			local nib: u32 = 0
+			if ch >= 48 and ch <= 57 then
+				nib = (ch - 48) as u32
+			elseif ch >= 65 and ch <= 70 then
+				nib = (ch - 55) as u32
+			elseif ch >= 97 and ch <= 102 then
+				nib = (ch - 87) as u32
+			else
+				return 0, 0
+			end
+			acc = (acc << 4) | nib
+			idx += 1
+		end
+		if len == 7 then
+			acc = acc | 0xFF000000
+		else
+			local alpha = acc & 0xFF
+			acc = (acc >> 8) | (alpha << 24)
+		end
+		return acc, 1
+	end
+
+	export function def_find(ctx: *rast.RenderCtx, name_ptr: *const u8, name_len: u64): (i64, u64)
+		local cnt = ctx.defs_count as u64
+		local src = ctx.src_ptr as *const u8
+		local idx: u64 = 0
+		if ctx.stage_pixels == 0 then
+			local defs = ctx.defs_ptr as *const CompactDef
+			while idx < cnt do
+				if defs[idx].name_len as u64 == name_len then
+					if tok_eq(&src[defs[idx].name_off], name_len, name_ptr, name_len) ~= 0 then
+						return idx as i64, defs[idx].kind as u64
+					end
+				end
+				idx += 1
+			end
+		else
+			local defs = ctx.defs_ptr as *const rast.DefEntry
+			while idx < cnt do
+				if defs[idx].name_len as u64 == name_len then
+					if tok_eq(&src[defs[idx].name_off], name_len, name_ptr, name_len) ~= 0 then
+						return idx as i64, defs[idx].kind as u64
+					end
+				end
+				idx += 1
+			end
+		end
+		return -1, 0
+	end
+
+	export function def_add(ctx: *rast.RenderCtx, name_ptr: *const u8, name_len: u64, kind: u64): i64
+		if parse_ident(name_ptr, name_len) == 0 then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return -1
+		end
+		local existing, _ = def_find(ctx, name_ptr, name_len)
+		if existing >= 0 then
+			rast.set_error(ctx, rast.ERR_INVALID_REF as u32)
+			return -1
+		end
+		local cnt = ctx.defs_count
+		if cnt >= rast.MAX_DEFS then
+			rast.set_error(ctx, rast.ERR_LIMIT as u32)
+			return -1
+		end
+		if cnt >= ctx.defs_cap then
+			rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+			return -1
+		end
+		local name_off = ((name_ptr as u64) - ctx.src_ptr) as u32
+		if ctx.stage_pixels == 0 then
+			local defs = ctx.defs_ptr as *CompactDef
+			defs[cnt].name_off = name_off
+			defs[cnt].name_len = name_len as u16
+			defs[cnt].kind = kind as u8
+			defs[cnt]._pad = 0
+		else
+			local defs = ctx.defs_ptr as *rast.DefEntry
+			defs[cnt] = { name_off = name_off, name_len = name_len as u16, kind = kind as u8, ..0 }
+		end
+		ctx.defs_count = cnt + 1
+		return cnt as i64
+	end
+
+	export function parse_paint(ctx: *rast.RenderCtx, ptr: *const u8, len: u64, out_kv: *u64): u64
+		local kv = out_kv as *PaintKV
+		if len == 0 then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		if _is_kw(ptr, len, "none", 4) then
+			kv.kind = rast.PAINT_NONE
+			kv.val = 0
+			return 1
+		end
+		if _is_kw(ptr, len, "current", 7) then
+			kv.kind = rast.PAINT_CURRENT
+			kv.val = 0
+			return 1
+		end
+		if ptr[0] == 64 then
+			if parse_ident(&ptr[1], len - 1) == 0 then
+				rast.set_error(ctx, rast.ERR_INVALID_REF as u32)
+				return 0
+			end
+			local idx, kind = def_find(ctx, &ptr[1], len - 1)
+			if idx < 0 or kind ~= rast.DEF_GRAD as u64 then
+				rast.set_error(ctx, rast.ERR_INVALID_REF as u32)
+				return 0
+			end
+			kv.kind = rast.PAINT_GRAD
+			kv.val = idx as u32
+			return 1
+		end
+		if ptr[0] == 35 then
+			local argb, ok = parse_color(ptr, len)
+			if ok == 0 then
+				rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+				return 0
+			end
+			kv.kind = rast.PAINT_SOLID
+			kv.val = argb
+			return 1
+		end
+		rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+		return 0
+	end
+
+	function _parse_num_arg(ctx: *rast.RenderCtx, ls: *scan.LineScanner, out_q16: *i64): u64
+		local tok: scan.TokenSpan
+		if not scan.lex_next_tok(ls, &tok) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		ctx.col = tok.col
+		local val, ok = parse_number(ctx, tok.ptr as *const u8, tok.len as u64)
+		if ok == 0 then return 0 end
+		out_q16.* = val
+		return 1
+	end
+
+	function _get_ctm_ptr(ctx: *rast.RenderCtx): *rast.Matrix2D
+		if ctx.stage_pixels == 0 then
+			local arr = ctx.states_ptr as *rast.Matrix2D
+			return &arr[ctx.state_top]
+		end
+		local arr = ctx.states_ptr as *rast.DrawState
+		return &arr[ctx.state_top].ctm
+	end
+
+	function _parse_bit_flag(ctx: *rast.RenderCtx, ls: *scan.LineScanner): (u32, bool)
+		local tok: scan.TokenSpan
+		if not scan.lex_next_tok(ls, &tok) or tok.len ~= 1 then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0, false
+		end
+		local ch = (tok.ptr as *const u8)[0]
+		if ch == 48 then return 0, true end
+		if ch == 49 then return 1, true end
+		rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+		return 0, false
+	end
+
+	export function parse_path_block(ctx: *rast.RenderCtx, is_clip: u64): u64
+		local is_val = ctx.validate_only ~= 0
+		local ctm = _get_ctm_ptr(ctx)
+		if not is_val then
+			if rast.shape_begin(ctx) == 0 then
+				rast.set_error(ctx, rast.ERR_RANGE as u32)
+				return 0
+			end
+		end
+
+		local started = false
+		local closed = false
+		local cur_x: i64 = 0
+		local cur_y: i64 = 0
+		local sub_x: i64 = 0
+		local sub_y: i64 = 0
+		local ls: scan.LineScanner
+		local tok: scan.TokenSpan
+
+		while true do
+			if not scan.lex_next_line(ctx as *scan.Cursor, &ls) then
+				rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+				return 0
+			end
+			scan.lex_next_tok(&ls, &tok)
+			local op_p = tok.ptr as *const u8
+			local op_l = tok.len as u64
+			local c0 = op_p[0]
+
+			if _is_kw(op_p, op_l, "end", 3) then
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if not started then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				return 1
+			end
+
+			local is_move = (op_l == 1 and (c0 == 77 or c0 == 109)) or _is_kw(op_p, op_l, "move", 4)
+			if is_move then
+				local is_rel = op_l == 1 and c0 == 109
+				local px: i64 = 0
+				local py: i64 = 0
+				if _parse_num_arg(ctx, &ls, &px) == 0 then return 0 end
+				if _parse_num_arg(ctx, &ls, &py) == 0 then return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if is_rel then
+					px += cur_x
+					py += cur_y
+				end
+				if rast.mat_apply_checked(ctm, px, py, 0 as *rast.VecPoint) == 0 then
+					rast.set_error(ctx, rast.ERR_RANGE as u32)
+					return 0
+				end
+				cur_x = px
+				cur_y = py
+				sub_x = px
+				sub_y = py
+				started = true
+				closed = false
+				if not is_val then
+					if rast.contour_begin(ctx, px, py) == 0 then
+						rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+						return 0
+					end
+				end
+				continue
+			end
+
+			local is_close = (op_l == 1 and (c0 == 90 or c0 == 122)) or _is_kw(op_p, op_l, "close", 5)
+			if is_close then
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if not started then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				closed = true
+				cur_x = sub_x
+				cur_y = sub_y
+				if not is_val then
+					rast.contour_close_cur(ctx)
+				end
+				continue
+			end
+
+			if not started or closed then
+				rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+				return 0
+			end
+
+			local is_rel = false
+			local multi = op_l == 1
+			local cmd: u32 = 0 // 1=line, 2=quad, 3=cubic, 4=arc
+			if op_l == 1 then
+				if c0 == 76 then cmd = 1
+				elseif c0 == 108 then cmd = 1; is_rel = true
+				elseif c0 == 81 then cmd = 2
+				elseif c0 == 113 then cmd = 2; is_rel = true
+				elseif c0 == 67 then cmd = 3
+				elseif c0 == 99 then cmd = 3; is_rel = true
+				elseif c0 == 65 then cmd = 4
+				elseif c0 == 97 then cmd = 4; is_rel = true
+				end
+			else
+				if _is_kw(op_p, op_l, "line", 4) then cmd = 1
+				elseif _is_kw(op_p, op_l, "quad", 4) then cmd = 2
+				elseif _is_kw(op_p, op_l, "cubic", 5) then cmd = 3
+				elseif _is_kw(op_p, op_l, "arc", 3) then cmd = 4
+				end
+			end
+
+			if cmd == 0 then
+				rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+				return 0
+			end
+
+			local first_tup = true
+			while true do
+				local a0_val: i64 = 0
+				if first_tup then
+					if _parse_num_arg(ctx, &ls, &a0_val) == 0 then return 0 end
+				else
+					if not scan.lex_next_tok(&ls, &tok) then break end
+					local nv, ok = parse_number(ctx, tok.ptr as *const u8, tok.len as u64)
+					if ok == 0 then return 0 end
+					a0_val = nv
+				end
+
+				if cmd == 1 then
+					local p1x = a0_val
+					local p1y: i64 = 0
+					if _parse_num_arg(ctx, &ls, &p1y) == 0 then return 0 end
+					ctx.seg_count += 1
+					if ctx.seg_count > rast.MAX_PATH_SEGMENTS then
+						rast.set_error(ctx, rast.ERR_LIMIT as u32)
+						return 0
+					end
+					if is_rel then
+						p1x += cur_x
+						p1y += cur_y
+					end
+					if rast.mat_apply_checked(ctm, p1x, p1y, 0 as *rast.VecPoint) == 0 then
+						rast.set_error(ctx, rast.ERR_RANGE as u32)
+						return 0
+					end
+					cur_x = p1x
+					cur_y = p1y
+					if not is_val then
+						if rast.contour_add_pt(ctx, p1x, p1y) == 0 then
+							rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+							return 0
+						end
+					end
+				elseif cmd == 2 then
+					local p1x = a0_val
+					local p1y: i64 = 0
+					local p2x: i64 = 0
+					local p2y: i64 = 0
+					if _parse_num_arg(ctx, &ls, &p1y) == 0 then return 0 end
+					if _parse_num_arg(ctx, &ls, &p2x) == 0 then return 0 end
+					if _parse_num_arg(ctx, &ls, &p2y) == 0 then return 0 end
+					ctx.seg_count += 1
+					if ctx.seg_count > rast.MAX_PATH_SEGMENTS then
+						rast.set_error(ctx, rast.ERR_LIMIT as u32)
+						return 0
+					end
+					if is_rel then
+						p1x += cur_x; p1y += cur_y
+						p2x += cur_x; p2y += cur_y
+					end
+					if rast.mat_apply_checked(ctm, p1x, p1y, 0 as *rast.VecPoint) == 0
+						or rast.mat_apply_checked(ctm, p2x, p2y, 0 as *rast.VecPoint) == 0 then
+						rast.set_error(ctx, rast.ERR_RANGE as u32)
+						return 0
+					end
+					cur_x = p2x
+					cur_y = p2y
+					if not is_val then
+						if rast.flatten_quad(ctx, p1x, p1y, p2x, p2y) == 0 then
+							rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+							return 0
+						end
+					end
+				elseif cmd == 3 then
+					local p1x = a0_val
+					local p1y: i64 = 0
+					local p2x: i64 = 0
+					local p2y: i64 = 0
+					local p3x: i64 = 0
+					local p3y: i64 = 0
+					if _parse_num_arg(ctx, &ls, &p1y) == 0 then return 0 end
+					if _parse_num_arg(ctx, &ls, &p2x) == 0 then return 0 end
+					if _parse_num_arg(ctx, &ls, &p2y) == 0 then return 0 end
+					if _parse_num_arg(ctx, &ls, &p3x) == 0 then return 0 end
+					if _parse_num_arg(ctx, &ls, &p3y) == 0 then return 0 end
+					ctx.seg_count += 1
+					if ctx.seg_count > rast.MAX_PATH_SEGMENTS then
+						rast.set_error(ctx, rast.ERR_LIMIT as u32)
+						return 0
+					end
+					if is_rel then
+						p1x += cur_x; p1y += cur_y
+						p2x += cur_x; p2y += cur_y
+						p3x += cur_x; p3y += cur_y
+					end
+					if rast.mat_apply_checked(ctm, p1x, p1y, 0 as *rast.VecPoint) == 0
+						or rast.mat_apply_checked(ctm, p2x, p2y, 0 as *rast.VecPoint) == 0
+						or rast.mat_apply_checked(ctm, p3x, p3y, 0 as *rast.VecPoint) == 0 then
+						rast.set_error(ctx, rast.ERR_RANGE as u32)
+						return 0
+					end
+					cur_x = p3x
+					cur_y = p3y
+					if not is_val then
+						local cargs: rast.CubicArgs = {
+							c1x = p1x, c1y = p1y, c2x = p2x, c2y = p2y, ex = p3x, ey = p3y
+						}
+						if rast.flatten_cubic(ctx, &cargs) == 0 then
+							rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+							return 0
+						end
+					end
+				else
+					// arc
+					local arx = a0_val
+					local ary: i64 = 0
+					local arot: i64 = 0
+					local p1x: i64 = 0
+					local p1y: i64 = 0
+					if _parse_num_arg(ctx, &ls, &ary) == 0 then return 0 end
+					if arx < 0 or ary < 0 then
+						rast.set_error(ctx, rast.ERR_RANGE as u32)
+						return 0
+					end
+					if _parse_num_arg(ctx, &ls, &arot) == 0 then return 0 end
+					local alg, ok_lg = _parse_bit_flag(ctx, &ls)
+					if not ok_lg then return 0 end
+					local asw, ok_sw = _parse_bit_flag(ctx, &ls)
+					if not ok_sw then return 0 end
+					if _parse_num_arg(ctx, &ls, &p1x) == 0 then return 0 end
+					if _parse_num_arg(ctx, &ls, &p1y) == 0 then return 0 end
+					ctx.seg_count += 1
+					if ctx.seg_count > rast.MAX_PATH_SEGMENTS then
+						rast.set_error(ctx, rast.ERR_LIMIT as u32)
+						return 0
+					end
+					if is_rel then
+						p1x += cur_x
+						p1y += cur_y
+					end
+					if rast.mat_apply_checked(ctm, p1x, p1y, 0 as *rast.VecPoint) == 0 then
+						rast.set_error(ctx, rast.ERR_RANGE as u32)
+						return 0
+					end
+					cur_x = p1x
+					cur_y = p1y
+					if not is_val then
+						local aargs: rast.ArcArgs = {
+							rx = arx, ry = ary, rot_deg = arot, ex = p1x, ey = p1y, large = alg, sweep = asw
+						}
+						if rast.flatten_arc(ctx, &aargs) == 0 then
+							rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+							return 0
+						end
+					end
+				end
+
+				if not multi then
+					if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+					break
+				end
+				first_tup = false
+			end
+		end
+		return 1
+	end
+
+	export function parse_gradient_block(ctx: *rast.RenderCtx, grad_kind: u64, ls: *scan.LineScanner): u64
+		local is_val = ctx.validate_only ~= 0
+		local tok: scan.TokenSpan
+		if not scan.lex_next_tok(ls, &tok) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		local nm_p = tok.ptr as *const u8
+		local nm_l = tok.len as u64
+
+		local p0: i64 = 0
+		local p1: i64 = 0
+		local p2: i64 = 0
+		local p3: i64 = 0
+		if _parse_num_arg(ctx, ls, &p0) == 0 then return 0 end
+		if _parse_num_arg(ctx, ls, &p1) == 0 then return 0 end
+		if _parse_num_arg(ctx, ls, &p2) == 0 then return 0 end
+		if grad_kind == rast.GRAD_LINEAR as u64 then
+			if _parse_num_arg(ctx, ls, &p3) == 0 then return 0 end
+		elseif grad_kind == rast.GRAD_RADIAL as u64 then
+			if p2 <= 0 then
+				rast.set_error(ctx, rast.ERR_RANGE as u32)
+				return 0
+			end
+		end
+		if lex_expect_eol(ctx, ls) == 0 then return 0 end
+
+		local def_idx = def_add(ctx, nm_p, nm_l, rast.DEF_GRAD as u64)
+		if def_idx < 0 then return 0 end
+
+		local subk = grad_kind as u8
+		local first_ln = true
+		local st_start = ctx.stops_count as u64
+		local st_cnt: u64 = 0
+		local prev_off: i64 = -1
+		local first_off: i64 = -1
+		local bls: scan.LineScanner
+		local tok2: scan.TokenSpan
+
+		while true do
+			if not scan.lex_next_line(ctx as *scan.Cursor, &bls) then
+				rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+				return 0
+			end
+			scan.lex_next_tok(&bls, &tok)
+			local tp = tok.ptr as *const u8
+			local tl = tok.len as u64
+
+			if _is_kw(tp, tl, "end", 3) then
+				if lex_expect_eol(ctx, &bls) == 0 then return 0 end
+				break
+			end
+
+			if first_ln and _is_kw(tp, tl, "space", 5) then
+				if not scan.lex_next_tok(&bls, &tok2) then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				if not _is_kw(tok2.ptr as *const u8, tok2.len as u64, "srgb", 4) then
+					rast.set_error(ctx, rast.ERR_UNSUPPORTED as u32)
+					return 0
+				end
+				if lex_expect_eol(ctx, &bls) == 0 then return 0 end
+				subk = subk | rast.GRAD_FLAG_SRGB
+				first_ln = false
+				continue
+			end
+			first_ln = false
+
+			if not _is_kw(tp, tl, "stop", 4) then
+				rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+				return 0
+			end
+			local cur_off: i64 = 0
+			if _parse_num_arg(ctx, &bls, &cur_off) == 0 then return 0 end
+			if cur_off < 0 or cur_off > math.FIXED_ONE as i64 then
+				rast.set_error(ctx, rast.ERR_RANGE as u32)
+				return 0
+			end
+			if prev_off >= 0 then
+				if cur_off < prev_off then
+					rast.set_error(ctx, rast.ERR_RANGE as u32)
+					return 0
+				end
+			else
+				first_off = cur_off
+			end
+			prev_off = cur_off
+
+			if not scan.lex_next_tok(&bls, &tok2) then
+				rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+				return 0
+			end
+			local cur_col, cok = parse_color(tok2.ptr as *const u8, tok2.len as u64)
+			if cok == 0 then
+				rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+				return 0
+			end
+			if lex_expect_eol(ctx, &bls) == 0 then return 0 end
+
+			if st_cnt >= rast.MAX_STOPS as u64 then
+				rast.set_error(ctx, rast.ERR_LIMIT as u32)
+				return 0
+			end
+			st_cnt += 1
+
+			if not is_val then
+				if ctx.stops_count >= ctx.stops_cap then
+					rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+					return 0
+				end
+				local stops = ctx.stops_ptr as *rast.GradStop
+				stops[ctx.stops_count].offset_q16 = cur_off
+				stops[ctx.stops_count].argb = cur_col
+				ctx.stops_count += 1
+			end
+		end
+
+		if st_cnt < 2 or first_off ~= 0 or prev_off ~= math.FIXED_ONE as i64 then
+			rast.set_error(ctx, rast.ERR_RANGE as u32)
+			return 0
+		end
+		if not is_val then
+			local defs = ctx.defs_ptr as *rast.DefEntry
+			defs[def_idx].subkind = subk
+			defs[def_idx].data_off = st_start
+			defs[def_idx].data_len = st_cnt
+			defs[def_idx].p0 = p0
+			defs[def_idx].p1 = p1
+			defs[def_idx].p2 = p2
+			defs[def_idx].p3 = p3
+		end
+		return 1
+	end
+
+	export function parse_raster_block(ctx: *rast.RenderCtx, ls: *scan.LineScanner): u64
+		local is_val = ctx.validate_only ~= 0
+		local tok: scan.TokenSpan
+		local tok2: scan.TokenSpan
+		if not scan.lex_next_tok(ls, &tok) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		local nm_p = tok.ptr as *const u8
+		local nm_l = tok.len as u64
+
+		if not scan.lex_next_tok(ls, &tok2) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		if not _is_kw(tok2.ptr as *const u8, tok2.len as u64, "png", 3) then
+			rast.set_error(ctx, rast.ERR_UNSUPPORTED as u32)
+			return 0
+		end
+		if lex_expect_eol(ctx, ls) == 0 then return 0 end
+
+		local def_idx = def_add(ctx, nm_p, nm_l, rast.DEF_RASTER as u64)
+		if def_idx < 0 then return 0 end
+
+		local bls: scan.LineScanner
+		if is_val then
+			local b64_len: u64 = 0
+			while true do
+				if not scan.lex_next_line(ctx as *scan.Cursor, &bls) then
+					rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+					return 0
+				end
+				scan.lex_next_tok(&bls, &tok)
+				if _is_kw(tok.ptr as *const u8, tok.len as u64, "end", 3) then
+					if lex_expect_eol(ctx, &bls) == 0 then return 0 end
+					if b64_len == 0 or (b64_len & 3) ~= 0 then
+						rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+						return 0
+					end
+					return 1
+				end
+				b64_len += tok.len as u64
+				if lex_expect_eol(ctx, &bls) == 0 then return 0 end
+			end
+		end
+
+		local b64_buf = ctx.arena_pos as *u8
+		local b64_len: u64 = 0
+		while true do
+			if not scan.lex_next_line(ctx as *scan.Cursor, &bls) then
+				rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+				return 0
+			end
+			scan.lex_next_tok(&bls, &tok)
+			if _is_kw(tok.ptr as *const u8, tok.len as u64, "end", 3) then
+				if lex_expect_eol(ctx, &bls) == 0 then return 0 end
+				break
+			end
+			local chunk_len = tok.len as u64
+			if (b64_buf as u64) + b64_len + chunk_len > ctx.arena_end then
+				rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+				return 0
+			end
+			rast.mem_copy(&b64_buf[b64_len], tok.ptr as *const u8, chunk_len)
+			b64_len += chunk_len
+			if lex_expect_eol(ctx, &bls) == 0 then return 0 end
+		end
+
+		if b64_len == 0 then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		if rast.arena_alloc(ctx, b64_len) == nil then
+			rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+			return 0
+		end
+
+		local png_cap = (b64_len >> 2) * 3 + 4
+		local png_buf = rast.arena_alloc(ctx, png_cap)
+		if png_buf == nil then
+			rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+			return 0
+		end
+
+		local png_len, b_ok = codec.base64_decode(b64_buf, b64_len as usize, png_buf, png_cap as usize)
+		if not b_ok or png_len < 33 then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+
+		local w_v = ((png_buf[16] as u64) << 24) | ((png_buf[17] as u64) << 16) | ((png_buf[18] as u64) << 8) | (png_buf[19] as u64)
+		local h_v = ((png_buf[20] as u64) << 24) | ((png_buf[21] as u64) << 16) | ((png_buf[22] as u64) << 8) | (png_buf[23] as u64)
+		if w_v == 0 or h_v == 0 then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		if w_v > 16384 or h_v > 16384 then
+			rast.set_error(ctx, rast.ERR_LIMIT as u32)
+			return 0
+		end
+		local pix_cnt = w_v * h_v
+		if ctx.raster_pixels + pix_cnt > rast.MAX_RASTER_PIXELS then
+			rast.set_error(ctx, rast.ERR_LIMIT as u32)
+			return 0
+		end
+		ctx.raster_pixels += pix_cnt
+
+		local rgba_cap = pix_cnt << 2
+		local rgba_buf = rast.arena_alloc(ctx, rgba_cap)
+		if rgba_buf == nil then
+			rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+			return 0
+		end
+
+		local pinfo: imgt.ImageInfo
+		local pdesc: imgt.DecodeDesc = {
+			src = png_buf,
+			src_len = png_len,
+			dst = rgba_buf,
+			dst_capacity = rgba_cap as usize,
+			scratch_ptr = ctx.arena_pos as *u8,
+			scratch_len = (ctx.arena_end - ctx.arena_pos) as usize,
+			info_out = &pinfo,
+			desired_format = imgt.FMT_RGBA8,
+			..0
+		}
+		if png.decode(&pdesc) ~= imgt.OK as i32 then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+
+		local defs = ctx.defs_ptr as *rast.DefEntry
+		defs[def_idx].data_off = rgba_buf as u64
+		defs[def_idx].data_len = ((pinfo.height as u64) << 32) | (pinfo.width as u64)
+		return 1
+	end
+
+	function _composite_temp_surface(ctx: *rast.RenderCtx, src_pix: *const u32, ox: i32, oy: i32, wh_alpha: u64)
+		local sw = wh_alpha & 0xFFFF
+		local sh = (wh_alpha >> 16) & 0xFFFF
+		local alpha = (wh_alpha >> 32) & 0xFF
+		if alpha == 0 then return end
+
+		local states = ctx.states_ptr as *const rast.DrawState
+		local b_mode = states[ctx.state_top].blend_mode
+		local dst_w = ctx.cur_w as i64
+		local dst_h = ctx.cur_h as i64
+		local dst_pix = ctx.cur_pixels as *u32
+		local clip_m = ctx.cur_clip as *const u8
+
+		local py: u64 = 0
+		while py < sh do
+			local dy = (oy as i64) + (py as i64)
+			if dy >= 0 and dy < dst_h then
+				local px: u64 = 0
+				while px < sw do
+					local dx_p = (ox as i64) + (px as i64)
+					if dx_p >= 0 and dx_p < dst_w then
+						local spx = src_pix[py * sw + px]
+						if (spx >> 24) ~= 0 then
+							local cov = alpha
+							if clip_m ~= nil then
+								local cm = clip_m[(dy * dst_w + dx_p) as u64] as u64
+								if cm == 0 then cov = 0 elseif cm < 255 then cov = _mul255(cov, cm) end
+							end
+							if cov ~= 0 then
+								local pidx = (dy * dst_w + dx_p) as u64
+								dst_pix[pidx] = rast.blend_pixel_mode(dst_pix[pidx], spx, cov as u32, b_mode)
+							end
+						end
+					end
+					px += 1
+				end
+			end
+			py += 1
+		end
+	end
+
+	// ============================================================================
+	// Spec 13 §13 Animation Metadata, Timing & Pure-Integer Parametric Helpers
+	// ============================================================================
+
+	export function parse_int_token(ctx: *rast.RenderCtx, ptr: *const u8, len: u64): (i64, u64)
+		if len == 0 then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0, 0
+		end
+		local idx: u64 = 0
+		local neg = false
+		if ptr[0] == 45 then
+			neg = true
+			idx = 1
+			if idx >= len then
+				rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+				return 0, 0
+			end
+		end
+		local acc: i64 = 0
+		local digits: u64 = 0
+		while idx < len do
+			local ch = ptr[idx]
+			if ch < 48 or ch > 57 then
+				rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+				return 0, 0
+			end
+			digits += 1
+			if digits > 10 then
+				rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+				return 0, 0
+			end
+			acc = acc * 10 + (ch - 48) as i64
+			idx += 1
+		end
+		if digits == 0 then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0, 0
+		end
+		if neg then acc = -acc end
+		return acc, 1
+	end
+
+	export function lerp_q16(val0: i64, val1: i64, phase_q16: u64): i64
+		return val0 + (((val1 - val0) * (phase_q16 as i64) + 32768) >> 16)
+	end
+
+	export function compute_phase_q16(time_ms: u32, dur_ms: u32, loop_mode: u16, loop_count: u16): u64
+		local tm = time_ms as u64
+		local dur = dur_ms as u64
+		if dur == 0 then return 0 end
+
+		local t: u64 = 0
+		if loop_mode == rast.LOOP_ONCE then
+			if tm >= dur then return math.FIXED_ONE as u64 end
+			t = tm
+		elseif loop_mode == rast.LOOP_PINGPONG then
+			local period = dur << 1
+			local q = math.divide_unsigned_64(tm, period)
+			t = tm - q * period
+			if t > dur then t = period - t end
+		elseif loop_mode == rast.LOOP_COUNT then
+			local cnt = loop_count as u64
+			if cnt == 0 then cnt = 1 end
+			if tm >= cnt * dur then return math.FIXED_ONE as u64 end
+			local q = math.divide_unsigned_64(tm, dur)
+			t = tm - q * dur
+		else
+			local q = math.divide_unsigned_64(tm, dur)
+			t = tm - q * dur
+		end
+		return math.divide_unsigned_64(t << 16, dur)
+	end
+
+	export function resolve_frame_timing(delays: *const u32, info: *const DocMeta, time_ms: u32, out_timing: *FrameTime)
+		local tm = time_ms as u64
+		local n_fr = info.frame_count as u64
+		local tot_d = info.total_duration_ms as u64
+
+		if (info.flags & rast.DOC_FLAG_ANIM_FRAMES) == 0 or delays == nil or n_fr == 0 or tot_d == 0 then
+			out_timing.frame_index = 0
+			out_timing.delay_ms = 0
+			out_timing.next_change_ms = 0xFFFFFFFF
+			if (info.flags & rast.DOC_FLAG_ANIM_CONTINUOUS) == 0 then
+				out_timing.finished = 1
+				return
+			end
+			local dur = tot_d
+			if dur == 0 then dur = rast.DEFAULT_ANIM_DUR_MS as u64 end
+			local fin: u32 = 0
+			if info.loop_mode == rast.LOOP_ONCE then
+				if tm >= dur then fin = 1 end
+			elseif info.loop_mode == rast.LOOP_COUNT then
+				local cnt = info.loop_count as u64
+				if cnt == 0 then cnt = 1 end
+				if tm >= cnt * dur then fin = 1 end
+			end
+			out_timing.finished = fin
+			return
+		end
+
+		local cyc_t: u64 = 0
+		if info.loop_mode == rast.LOOP_ONCE then
+			if tm >= tot_d then
+				out_timing.frame_index = (n_fr - 1) as u32
+				out_timing.delay_ms = delays[n_fr - 1]
+				out_timing.next_change_ms = 0xFFFFFFFF
+				out_timing.finished = 1
+				return
+			end
+			cyc_t = tm
+		elseif info.loop_mode == rast.LOOP_COUNT then
+			local cnt = info.loop_count as u64
+			if cnt == 0 then cnt = 1 end
+			if tm >= cnt * tot_d then
+				out_timing.frame_index = (n_fr - 1) as u32
+				out_timing.delay_ms = delays[n_fr - 1]
+				out_timing.next_change_ms = 0xFFFFFFFF
+				out_timing.finished = 1
+				return
+			end
+			local q = math.divide_unsigned_64(tm, tot_d)
+			cyc_t = tm - q * tot_d
+		elseif info.loop_mode == rast.LOOP_PINGPONG and n_fr >= 3 then
+			local period = tot_d
+			local idx: u64 = 1
+			while idx < n_fr - 1 do
+				period += delays[idx] as u64
+				idx += 1
+			end
+			local q = math.divide_unsigned_64(tm, period)
+			local t = tm - q * period
+			if t < tot_d then
+				cyc_t = t
+			else
+				local t_rev = t - tot_d
+				local ridx = n_fr - 2
+				local acc: u64 = 0
+				while ridx >= 1 do
+					local d = delays[ridx] as u64
+					if t_rev < acc + d then
+						out_timing.frame_index = ridx as u32
+						out_timing.delay_ms = d as u32
+						out_timing.next_change_ms = (acc + d - t_rev) as u32
+						out_timing.finished = 0
+						return
+					end
+					acc += d
+					ridx -= 1
+				end
+				out_timing.frame_index = 1
+				out_timing.delay_ms = delays[1]
+				out_timing.next_change_ms = 1
+				out_timing.finished = 0
+				return
+			end
+		else
+			local q = math.divide_unsigned_64(tm, tot_d)
+			cyc_t = tm - q * tot_d
+		end
+
+		local idx: u64 = 0
+		local acc: u64 = 0
+		while idx < n_fr do
+			local d = delays[idx] as u64
+			if cyc_t < acc + d then
+				out_timing.frame_index = idx as u32
+				out_timing.delay_ms = d as u32
+				out_timing.next_change_ms = (acc + d - cyc_t) as u32
+				out_timing.finished = 0
+				return
+			end
+			acc += d
+			idx += 1
+		end
+
+		out_timing.frame_index = (n_fr - 1) as u32
+		out_timing.delay_ms = delays[n_fr - 1]
+		out_timing.next_change_ms = 0xFFFFFFFF
+		out_timing.finished = 1
+	end
+
+	function _parse_hotspot_args(ctx: *rast.RenderCtx, ls: *scan.LineScanner): u64
+		local hx: i64 = 0
+		local hy: i64 = 0
+		if _parse_num_arg(ctx, ls, &hx) == 0 then return 0 end
+		if _parse_num_arg(ctx, ls, &hy) == 0 then return 0 end
+		if lex_expect_eol(ctx, ls) == 0 then return 0 end
+		ctx.hotspot_x_q16 = hx
+		ctx.hotspot_y_q16 = hy
+		return 1
+	end
+
+	function _parse_loop_args(ctx: *rast.RenderCtx, ls: *scan.LineScanner): u64
+		local tok: scan.TokenSpan
+		if not scan.lex_next_tok(ls, &tok) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		ctx.col = tok.col
+		local tp = tok.ptr as *const u8
+		local tl = tok.len as u64
+		local mode_v: u16 = rast.LOOP_INFINITE
+		local cnt_v: u16 = 0
+
+		if _is_kw(tp, tl, "infinite", 8) then
+			mode_v = rast.LOOP_INFINITE
+		elseif _is_kw(tp, tl, "once", 4) then
+			mode_v = rast.LOOP_ONCE
+		elseif _is_kw(tp, tl, "pingpong", 8) then
+			mode_v = rast.LOOP_PINGPONG
+		else
+			local val, ok = parse_int_token(ctx, tp, tl)
+			if ok == 0 then return 0 end
+			if val < 1 or val > rast.MAX_LOOP_COUNT as i64 then
+				rast.set_error(ctx, rast.ERR_RANGE as u32)
+				return 0
+			end
+			mode_v = rast.LOOP_COUNT
+			cnt_v = val as u16
+		end
+
+		if lex_expect_eol(ctx, ls) == 0 then return 0 end
+		ctx.loop_mode = mode_v
+		ctx.loop_count = cnt_v
+		return 1
+	end
+
+	function _parse_frame_delay_arg(ctx: *rast.RenderCtx, ls: *scan.LineScanner): (u64, u64)
+		local tok: scan.TokenSpan
+		if not scan.lex_next_tok(ls, &tok) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0, 0
+		end
+		ctx.col = tok.col
+		local val, ok = parse_int_token(ctx, tok.ptr as *const u8, tok.len as u64)
+		if ok == 0 then return 0, 0 end
+		if lex_expect_eol(ctx, ls) == 0 then return 0, 0 end
+		if val < rast.MIN_DELAY_MS as i64 or val > rast.MAX_DURATION_MS as i64 then
+			rast.set_error(ctx, rast.ERR_RANGE as u32)
+			return 0, 0
+		end
+		return val as u64, 1
+	end
+
+	function _parse_duration_args(ctx: *rast.RenderCtx, ls: *scan.LineScanner): u64
+		local val, ok = _parse_frame_delay_arg(ctx, ls)
+		if ok == 0 then return 0 end
+		ctx.explicit_dur_ms = val as u32
+		return 1
+	end
+
+	// ============================================================================
+	// Iterative VEX v1 Command Stream Parser & Executor (Zero Recursion)
+	// ============================================================================
+
+	function _compute_clamped_dev_rect(ctx: *rast.RenderCtx, x: i64, y: i64, w: i64, h: i64, out_xywh: *i64): bool
+		if rast.compute_dev_ctm(ctx) == 0 then
+			rast.set_error(ctx, rast.ERR_RANGE as u32)
+			return false
+		end
+		local x0: i64 = 0x7FFFFFFF
+		local y0: i64 = 0x7FFFFFFF
+		local x1: i64 = -0x7FFFFFFF
+		local y1: i64 = -0x7FFFFFFF
+		local k: u64 = 0
+		while k < 4 do
+			local cx_l = x
+			if (k & 1) ~= 0 then cx_l += w end
+			local cy_l = y
+			if (k & 2) ~= 0 then cy_l += h end
+			local tx, ty = rast.mat_apply(&ctx.dev_ctm, cx_l, cy_l)
+			local px0 = tx >> 16
+			local px1 = (tx + 65535) >> 16
+			local py0 = ty >> 16
+			local py1 = (ty + 65535) >> 16
+			if px0 < x0 then x0 = px0 end
+			if px1 > x1 then x1 = px1 end
+			if py0 < y0 then y0 = py0 end
+			if py1 > y1 then y1 = py1 end
+			k += 1
+		end
+		if x0 < 0 then x0 = 0 end
+		if y0 < 0 then y0 = 0 end
+		if x1 > ctx.cur_w as i64 then x1 = ctx.cur_w as i64 end
+		if y1 > ctx.cur_h as i64 then y1 = ctx.cur_h as i64 end
+		local lw: i64 = 0
+		if x1 > x0 then lw = x1 - x0 end
+		local lh: i64 = 0
+		if y1 > y0 then lh = y1 - y0 end
+		out_xywh[0] = x0
+		out_xywh[1] = y0
+		out_xywh[2] = lw
+		out_xywh[3] = lh
+		return true
+	end
+
+	function _apply_mat_to_ctm(ctx: *rast.RenderCtx, ctm: *rast.Matrix2D, m: *const rast.Matrix2D): bool
+		if rast.mat_mul(ctm, ctm, m) == 0 or rast.mat_check_valid(ctm) == 0 then
+			rast.set_error(ctx, rast.ERR_RANGE as u32)
+			return false
+		end
+		return true
+	end
+
+	function _save_surface_to_frame(ctx: *rast.RenderCtx, bf: *BlockFrame)
+		bf.saved_pixels = ctx.cur_pixels
+		bf.saved_clip = ctx.cur_clip
+		bf.saved_wh = ((ctx.cur_h as u64) << 32) | (ctx.cur_w as u64)
+		bf.saved_oxy = (((ctx.cur_oy as u32) as u64) << 32) | ((ctx.cur_ox as u32) as u64)
+		bf.arena_mark = ctx.arena_pos
+	end
+
+	function _restore_surface_from_frame(ctx: *rast.RenderCtx, bf: *const BlockFrame)
+		ctx.cur_pixels = bf.saved_pixels
+		ctx.cur_clip = bf.saved_clip
+		ctx.cur_w = (bf.saved_wh & 0xFFFFFFFF) as u32
+		ctx.cur_h = (bf.saved_wh >> 32) as u32
+		ctx.cur_ox = (bf.saved_oxy & 0xFFFFFFFF) as i32
+		ctx.cur_oy = (bf.saved_oxy >> 32) as i32
+	end
+
+	export function parse_stream(ctx: *rast.RenderCtx, blocks: *BlockFrame): u64
+		local clip_loc: [36]u32
+		local ci: u64 = 0
+		while ci < 36 do
+			clip_loc[ci] = 0
+			ci += 1
+		end
+
+		blocks[0].kind = BLK_TOP
+		blocks[0].saved_state = 0
+		blocks[0].saved_push = 0
+		local blk_top: u64 = 0
+		local loc_push: u64 = 0
+		local ls: scan.LineScanner
+		local tok: scan.TokenSpan
+		local tok2: scan.TokenSpan
+		local tmp_m: rast.Matrix2D
+		local paint_kv: u64 = 0
+
+		while true do
+			local pos_pre = ctx.pos
+			if not scan.lex_next_line(ctx as *scan.Cursor, &ls) then
+				local cur_b = &blocks[blk_top]
+				if cur_b.kind == BLK_TOP then
+					if loc_push ~= 0 or clip_loc[ctx.state_top] ~= 0 then
+						rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+						return 0
+					end
+					return 1
+				elseif cur_b.kind == BLK_DRAW then
+					if loc_push ~= 0 or clip_loc[ctx.state_top] ~= 0 then
+						rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+						return 0
+					end
+					ctx.src_len = cur_b.extra0
+					ctx.pos = cur_b.extra1
+					ctx.line = cur_b.extra2 as u32
+					ctx.state_top = cur_b.saved_state
+					loc_push = cur_b.saved_push as u64
+					ctx.nesting_depth -= 1
+					blk_top -= 1
+					continue
+				else
+					rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+					return 0
+				end
+			end
+
+			ctx.cmd_count += 1
+			if ctx.cmd_count > rast.MAX_COMMANDS then
+				rast.set_error(ctx, rast.ERR_LIMIT as u32)
+				return 0
+			end
+
+			scan.lex_next_tok(&ls, &tok)
+			local op_p = tok.ptr as *const u8
+			local op_l = tok.len as u64
+			local is_val = ctx.validate_only ~= 0
+			local ctm = _get_ctm_ptr(ctx)
+			local st_r = ctm as *rast.DrawState
+
+			// ---- Block Terminators: end, content ----
+			if _is_kw(op_p, op_l, "end", 3) then
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if blk_top == 0 or loc_push ~= 0 or clip_loc[ctx.state_top] ~= 0 then
+					rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+					return 0
+				end
+				local bf = &blocks[blk_top]
+				if bf.kind == BLK_DEFINE then
+					ctx.state_top = bf.saved_state
+					loc_push = bf.saved_push as u64
+					ctx.validate_only = bf.saved_val
+					local name_off = bf.extra0 & 0xFFFFFFFF
+					local name_len = bf.extra0 >> 32
+					local src = ctx.src_ptr as *const u8
+					local idx = def_add(ctx, &src[name_off], name_len, rast.DEF_BLOCK as u64)
+					if idx < 0 then return 0 end
+					if ctx.stage_pixels ~= 0 then
+						local defs = ctx.defs_ptr as *rast.DefEntry
+						defs[idx].data_off = bf.extra1
+						defs[idx].data_len = pos_pre - bf.extra1
+					end
+				elseif bf.kind == BLK_LAYER then
+					local layer_buf = ctx.cur_pixels as *const u32
+					ctx.state_top = bf.saved_state
+					loc_push = bf.saved_push as u64
+					_restore_surface_from_frame(ctx, bf)
+					if not is_val then
+						local lw = bf.extra0 & 0xFFFF
+						local lh = (bf.extra0 >> 16) & 0xFFFF
+						if lw ~= 0 and lh ~= 0 then
+							local ox = (bf.extra1 & 0xFFFFFFFF) as i32
+							local oy = (bf.extra1 >> 32) as i32
+							_composite_temp_surface(ctx, layer_buf, ox, oy, bf.extra0)
+						end
+						ctx.arena_pos = bf.arena_mark
+					end
+				elseif bf.kind == BLK_MASK_C then
+					ctx.state_top = bf.saved_state
+					loc_push = bf.saved_push as u64
+					_restore_surface_from_frame(ctx, bf)
+					if not is_val then
+						local mbuf = bf.extra0 as *const u32
+						local cbuf = bf.extra2 as *u32
+						if mbuf ~= nil and cbuf ~= nil then
+							local mw = (bf.extra1 >> 32) & 0xFFFF
+							local mh = (bf.extra1 >> 48) & 0xFFFF
+							local tot = mw * mh
+							local pi: u64 = 0
+							while pi < tot do
+								local cp = cbuf[pi]
+								local ma = (mbuf[pi] >> 24) as u64
+								local ca = (cp >> 24) as u64
+								local na = _mul255(ca, ma) as u32
+								cbuf[pi] = (cp & 0x00FFFFFF) | (na << 24)
+								pi += 1
+							end
+							local ox = (bf.extra1 & 0xFFFF) as i32
+							local oy = ((bf.extra1 >> 16) & 0xFFFF) as i32
+							local wh_a = (bf.extra1 >> 32) | ((255 as u64) << 32)
+							_composite_temp_surface(ctx, cbuf, ox, oy, wh_a)
+						end
+						ctx.arena_pos = bf.arena_mark
+					end
+				elseif bf.kind == BLK_FRAME then
+					ctx.state_top = bf.saved_state
+					loc_push = bf.saved_push as u64
+					ctx.validate_only = bf.saved_val
+				else
+					rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+					return 0
+				end
+				ctx.nesting_depth -= 1
+				blk_top -= 1
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "content", 7) then
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if blk_top == 0 or loc_push ~= 0 or clip_loc[ctx.state_top] ~= 0 then
+					rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+					return 0
+				end
+				local bf = &blocks[blk_top]
+				if bf.kind ~= BLK_MASK_A then
+					rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+					return 0
+				end
+				bf.kind = BLK_MASK_C
+				local stride: u64 = sizeof(rast.DrawState) as u64
+				if ctx.stage_pixels == 0 then stride = sizeof(rast.Matrix2D) as u64 end
+				local parent_p = (ctx.states_ptr + (bf.saved_state as u64) * stride) as *u8
+				rast.mem_copy(&parent_p[stride], parent_p, stride)
+				if not is_val then
+					ctx.cur_pixels = bf.extra2
+					ctx.cur_clip = 0
+				end
+				continue
+			end
+
+			// ---- Top-Level Metadata ----
+			if _is_kw(op_p, op_l, "hotspot", 7) then
+				if blk_top ~= 0 or loc_push ~= 0 or (ctx.doc_flags & (rast.META_SEEN_DRAW | rast.DOC_FLAG_HAS_HOTSPOT)) ~= 0 then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				if _parse_hotspot_args(ctx, &ls) == 0 then return 0 end
+				ctx.doc_flags = ctx.doc_flags | rast.DOC_FLAG_HAS_HOTSPOT
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "loop", 4) then
+				if blk_top ~= 0 or loc_push ~= 0 or (ctx.doc_flags & (rast.META_SEEN_DRAW | rast.META_SEEN_LOOP)) ~= 0 then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				if _parse_loop_args(ctx, &ls) == 0 then return 0 end
+				ctx.doc_flags = ctx.doc_flags | rast.META_SEEN_LOOP
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "duration", 8) then
+				if blk_top ~= 0 or loc_push ~= 0 or (ctx.doc_flags & (rast.META_SEEN_DRAW | rast.META_SEEN_DURATION)) ~= 0 then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				if _parse_duration_args(ctx, &ls) == 0 then return 0 end
+				ctx.doc_flags = ctx.doc_flags | rast.META_SEEN_DURATION
+				continue
+			end
+
+			// ---- Top-Level Definitions ----
+			if _is_kw(op_p, op_l, "linear", 6) then
+				if blk_top ~= 0 or loc_push ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if parse_gradient_block(ctx, rast.GRAD_LINEAR as u64, &ls) == 0 then return 0 end
+				continue
+			end
+			if _is_kw(op_p, op_l, "radial", 6) then
+				if blk_top ~= 0 or loc_push ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if parse_gradient_block(ctx, rast.GRAD_RADIAL as u64, &ls) == 0 then return 0 end
+				continue
+			end
+			if _is_kw(op_p, op_l, "conic", 5) then
+				if blk_top ~= 0 or loc_push ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if parse_gradient_block(ctx, rast.GRAD_CONIC as u64, &ls) == 0 then return 0 end
+				continue
+			end
+			if _is_kw(op_p, op_l, "raster", 6) then
+				if blk_top ~= 0 or loc_push ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if parse_raster_block(ctx, &ls) == 0 then return 0 end
+				continue
+			end
+			if _is_kw(op_p, op_l, "define", 6) then
+				if blk_top ~= 0 or loc_push ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if parse_ident(tok2.ptr as *const u8, tok2.len as u64) == 0 then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				local ex_i, _ = def_find(ctx, tok2.ptr as *const u8, tok2.len as u64)
+				if ex_i >= 0 then
+					rast.set_error(ctx, rast.ERR_INVALID_REF as u32)
+					return 0
+				end
+				if ctx.nesting_depth >= rast.MAX_NESTING then
+					rast.set_error(ctx, rast.ERR_LIMIT as u32)
+					return 0
+				end
+				ctx.nesting_depth += 1
+				blk_top += 1
+				local bf = &blocks[blk_top]
+				bf.kind = BLK_DEFINE
+				bf.saved_state = ctx.state_top
+				bf.saved_push = loc_push as u32
+				bf.saved_val = ctx.validate_only
+				bf.extra0 = ((tok2.len as u64) << 32) | (tok2.ptr - ctx.src_ptr)
+				bf.extra1 = ctx.pos
+				ctx.validate_only = 1
+				loc_push = 0
+				ctx.state_top += 1
+				clip_loc[ctx.state_top] = 0
+				rast.mat_identity(_get_ctm_ptr(ctx))
+				continue
+			end
+
+			if blk_top == 0 then
+				ctx.doc_flags = ctx.doc_flags | rast.META_SEEN_DRAW
+			end
+
+			// ---- Discrete Animation Frame Block ----
+			if _is_kw(op_p, op_l, "frame", 5) then
+				if blk_top ~= 0 or loc_push ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if clip_loc[ctx.state_top] ~= 0 then rast.set_error(ctx, rast.ERR_UNBALANCED as u32); return 0 end
+				local delay_ms, ok_d = _parse_frame_delay_arg(ctx, &ls)
+				if ok_d == 0 then return 0 end
+				if ctx.cur_frame >= rast.MAX_FRAMES then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				if (ctx.frame_total_ms as u64) + delay_ms > rast.MAX_DURATION_MS as u64 then
+					rast.set_error(ctx, rast.ERR_LIMIT as u32)
+					return 0
+				end
+				ctx.frame_total_ms = ((ctx.frame_total_ms as u64) + delay_ms) as u32
+				ctx.doc_flags = ctx.doc_flags | rast.DOC_FLAG_ANIM_FRAMES
+				if ctx.nesting_depth >= rast.MAX_NESTING then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				ctx.nesting_depth += 1
+				blk_top += 1
+				local bf = &blocks[blk_top]
+				bf.kind = BLK_FRAME
+				bf.saved_state = ctx.state_top
+				bf.saved_push = loc_push as u32
+				bf.saved_val = ctx.validate_only
+				ctx.state_top += 1
+				clip_loc[ctx.state_top] = 0
+				loc_push = 0
+				local nctm = _get_ctm_ptr(ctx)
+				if ctx.stage_pixels == 0 then
+					rast.mat_identity(nctm)
+				else
+					rast.state_init_default(nctm as *rast.DrawState)
+				end
+				local this_f = ctx.cur_frame
+				ctx.cur_frame = this_f + 1
+				if ctx.stage_pixels ~= 0 and not is_val and this_f ~= ctx.target_frame then
+					ctx.validate_only = 1
+				end
+				continue
+			end
+
+			// ---- Core Drawing State Commands ----
+			if _is_kw(op_p, op_l, "fill", 4) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if parse_paint(ctx, tok2.ptr as *const u8, tok2.len as u64, &paint_kv) == 0 then return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if not is_val then
+					local kv = (&paint_kv) as *const PaintKV
+					st_r.fill_kind = kv.kind
+					st_r.fill_val = kv.val
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "stroke", 6) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if parse_paint(ctx, tok2.ptr as *const u8, tok2.len as u64, &paint_kv) == 0 then return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if not is_val then
+					local kv = (&paint_kv) as *const PaintKV
+					st_r.stroke_kind = kv.kind
+					st_r.stroke_val = kv.val
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "width", 5) then
+				local v0: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v0 <= 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if not is_val then st_r.width_q16 = v0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "cap", 3) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				local tp = tok2.ptr as *const u8
+				local tl = tok2.len as u64
+				local cap_v: u32 = 0
+				if _is_kw(tp, tl, "butt", 4) then cap_v = rast.CAP_BUTT
+				elseif _is_kw(tp, tl, "round", 5) then cap_v = rast.CAP_ROUND
+				elseif _is_kw(tp, tl, "square", 6) then cap_v = rast.CAP_SQUARE
+				else rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if not is_val then st_r.cap = cap_v end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "join", 4) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				local tp = tok2.ptr as *const u8
+				local tl = tok2.len as u64
+				local join_v: u32 = 0
+				if _is_kw(tp, tl, "miter", 5) then join_v = rast.JOIN_MITER
+				elseif _is_kw(tp, tl, "round", 5) then join_v = rast.JOIN_ROUND
+				elseif _is_kw(tp, tl, "bevel", 5) then join_v = rast.JOIN_BEVEL
+				else rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if not is_val then st_r.join = join_v end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "miter", 5) then
+				local v0: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v0 < math.FIXED_ONE as i64 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if not is_val then st_r.miter_q16 = v0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "dash", 4) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if _is_kw(tok2.ptr as *const u8, tok2.len as u64, "none", 4) then
+					if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+					if not is_val then
+						st_r.dash_count = 0
+						st_r.dash_offset = 0
+					end
+					continue
+				end
+				local doff, dok = parse_number(ctx, tok2.ptr as *const u8, tok2.len as u64)
+				if dok == 0 then return 0 end
+				if not is_val then st_r.dash_offset = doff end
+				local dcnt: u32 = 0
+				while scan.lex_next_tok(&ls, &tok2) do
+					if dcnt >= rast.MAX_DASHES then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+					local dv, ok = parse_number(ctx, tok2.ptr as *const u8, tok2.len as u64)
+					if ok == 0 then return 0 end
+					if dv <= 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+					if not is_val then st_r.dash_arr[dcnt] = dv end
+					dcnt += 1
+				end
+				if dcnt < 2 or (dcnt & 1) ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if not is_val then st_r.dash_count = dcnt end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "winding", 7) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				local tp = tok2.ptr as *const u8
+				local tl = tok2.len as u64
+				local wv: u32 = 0
+				if _is_kw(tp, tl, "nonzero", 7) then wv = rast.WIND_NONZERO
+				elseif _is_kw(tp, tl, "evenodd", 7) then wv = rast.WIND_EVENODD
+				else rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if not is_val then st_r.winding = wv end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "opacity", 7) then
+				local v0: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v0 < 0 or v0 > math.FIXED_ONE as i64 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if not is_val then st_r.opacity_q16 = v0 end
+				continue
+			end
+
+			// ---- Transforms & State Stack ----
+			if _is_kw(op_p, op_l, "push", 4) then
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if ctx.nesting_depth >= rast.MAX_NESTING then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				ctx.nesting_depth += 1
+				loc_push += 1
+				ctx.state_top += 1
+				clip_loc[ctx.state_top] = 0
+				local stride: u64 = sizeof(rast.DrawState) as u64
+				if ctx.stage_pixels == 0 then stride = sizeof(rast.Matrix2D) as u64 end
+				local src_p = ctm as *u8
+				rast.mem_copy(&src_p[stride], src_p, stride)
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "pop", 3) then
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if loc_push == 0 or clip_loc[ctx.state_top] ~= 0 then
+					rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+					return 0
+				end
+				loc_push -= 1
+				ctx.state_top -= 1
+				ctx.nesting_depth -= 1
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "translate", 9) then
+				local v0: i64 = 0
+				local v1: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				rast.mat_identity(&tmp_m)
+				tmp_m.e = v0
+				tmp_m.f = v1
+				if not _apply_mat_to_ctm(ctx, ctm, &tmp_m) then return 0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "rotate", 6) then
+				local v0: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				rast.mat_identity(&tmp_m)
+				local cv = math.cosine_degrees_q16(v0)
+				local sv = math.sine_degrees_q16(v0)
+				tmp_m.a = cv; tmp_m.d = cv; tmp_m.b = sv; tmp_m.c = -sv
+				if not _apply_mat_to_ctm(ctx, ctm, &tmp_m) then return 0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "scale", 5) then
+				local v0: i64 = 0
+				local v1: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				rast.mat_identity(&tmp_m)
+				tmp_m.a = v0; tmp_m.d = v1
+				if rast.mat_check_valid(&tmp_m) == 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if not _apply_mat_to_ctm(ctx, ctm, &tmp_m) then return 0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "matrix", 6) then
+				local v0: i64 = 0; local v1: i64 = 0; local v2: i64 = 0
+				local v3: i64 = 0; local v4: i64 = 0; local v5: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0
+					or _parse_num_arg(ctx, &ls, &v2) == 0 or _parse_num_arg(ctx, &ls, &v3) == 0
+					or _parse_num_arg(ctx, &ls, &v4) == 0 or _parse_num_arg(ctx, &ls, &v5) == 0
+					or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				tmp_m.a = v0; tmp_m.b = v1; tmp_m.c = v2; tmp_m.d = v3; tmp_m.e = v4; tmp_m.f = v5
+				if rast.mat_check_valid(&tmp_m) == 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if not _apply_mat_to_ctm(ctx, ctm, &tmp_m) then return 0 end
+				continue
+			end
+
+			// ---- Geometry Commands ----
+			if _is_kw(op_p, op_l, "path", 4) then
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if parse_path_block(ctx, 0) == 0 then return 0 end
+				if not is_val and rast.paint_shape(ctx) == 0 then return 0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "rect", 4) then
+				local v0: i64 = 0; local v1: i64 = 0; local v2: i64 = 0; local v3: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0
+					or _parse_num_arg(ctx, &ls, &v2) == 0 or _parse_num_arg(ctx, &ls, &v3) == 0
+					or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v2 <= 0 or v3 <= 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if rast.mat_apply_checked(ctm, v0, v1, 0 as *rast.VecPoint) == 0
+					or rast.mat_apply_checked(ctm, v0 + v2, v1 + v3, 0 as *rast.VecPoint) == 0 then
+					rast.set_error(ctx, rast.ERR_RANGE as u32)
+					return 0
+				end
+				if not is_val then
+					if rast.build_rect(ctx, v0, v1, v2, v3) == 0 then
+						rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+						return 0
+					end
+					if rast.paint_shape(ctx) == 0 then return 0 end
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "roundrect", 9) or _is_kw(op_p, op_l, "squircle", 8) then
+				local is_sq: u64 = 0
+				if op_l == 8 then is_sq = 1 end
+				local v0: i64 = 0; local v1: i64 = 0; local v2: i64 = 0; local v3: i64 = 0; local v4: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0
+					or _parse_num_arg(ctx, &ls, &v2) == 0 or _parse_num_arg(ctx, &ls, &v3) == 0
+					or _parse_num_arg(ctx, &ls, &v4) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v2 <= 0 or v3 <= 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				local md = v2
+				if v3 < md then md = v3 end
+				if v4 < 0 or v4 > (md >> 1) then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if rast.mat_apply_checked(ctm, v0, v1, 0 as *rast.VecPoint) == 0
+					or rast.mat_apply_checked(ctm, v0 + v2, v1 + v3, 0 as *rast.VecPoint) == 0 then
+					rast.set_error(ctx, rast.ERR_RANGE as u32)
+					return 0
+				end
+				if not is_val then
+					local rr: rast.RoundRectArgs = { x = v0, y = v1, w = v2, h = v3, r = v4, is_squircle = is_sq }
+					if rast.build_roundrect(ctx, &rr) == 0 then
+						rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+						return 0
+					end
+					if rast.paint_shape(ctx) == 0 then return 0 end
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "circle", 6) or _is_kw(op_p, op_l, "ellipse", 7) then
+				local v0: i64 = 0; local v1: i64 = 0; local v2: i64 = 0; local v3: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0
+					or _parse_num_arg(ctx, &ls, &v2) == 0 then return 0 end
+				if op_l == 6 then
+					if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+					v3 = v2
+				else
+					if _parse_num_arg(ctx, &ls, &v3) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				end
+				if v2 <= 0 or v3 <= 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if rast.mat_apply_checked(ctm, v0 - v2, v1 - v3, 0 as *rast.VecPoint) == 0
+					or rast.mat_apply_checked(ctm, v0 + v2, v1 + v3, 0 as *rast.VecPoint) == 0 then
+					rast.set_error(ctx, rast.ERR_RANGE as u32)
+					return 0
+				end
+				if not is_val then
+					if rast.build_ellipse(ctx, v0, v1, v2, v3) == 0 then
+						rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32)
+						return 0
+					end
+					if rast.paint_shape(ctx) == 0 then return 0 end
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "polygon", 7) then
+				if not is_val then
+					if rast.shape_begin(ctx) == 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				end
+				local vcnt: u64 = 0
+				while scan.lex_next_tok(&ls, &tok2) do
+					local vx, ok = parse_number(ctx, tok2.ptr as *const u8, tok2.len as u64)
+					if ok == 0 then return 0 end
+					local vy: i64 = 0
+					if _parse_num_arg(ctx, &ls, &vy) == 0 then return 0 end
+					if rast.mat_apply_checked(ctm, vx, vy, 0 as *rast.VecPoint) == 0 then
+						rast.set_error(ctx, rast.ERR_RANGE as u32)
+						return 0
+					end
+					if not is_val then
+						local bok: u64 = 0
+						if vcnt == 0 then bok = rast.contour_begin(ctx, vx, vy) else bok = rast.contour_add_pt(ctx, vx, vy) end
+						if bok == 0 then rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32); return 0 end
+					end
+					vcnt += 1
+				end
+				if vcnt < 3 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if not is_val then
+					rast.contour_close_cur(ctx)
+					if rast.paint_shape(ctx) == 0 then return 0 end
+				end
+				continue
+			end
+
+			// ---- Continuous Parametric Animation Commands ----
+			if _is_kw(op_p, op_l, "rotate_to", 9) then
+				ctx.doc_flags = ctx.doc_flags | rast.DOC_FLAG_ANIM_CONTINUOUS
+				local v0: i64 = 0; local v1: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				local ang = lerp_q16(v0, v1, ctx.phase_q16)
+				rast.mat_identity(&tmp_m)
+				local cv = math.cosine_degrees_q16(ang)
+				local sv = math.sine_degrees_q16(ang)
+				tmp_m.a = cv; tmp_m.d = cv; tmp_m.b = sv; tmp_m.c = -sv
+				if not _apply_mat_to_ctm(ctx, ctm, &tmp_m) then return 0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "translate_to", 12) then
+				ctx.doc_flags = ctx.doc_flags | rast.DOC_FLAG_ANIM_CONTINUOUS
+				local v0: i64 = 0; local v1: i64 = 0; local v2: i64 = 0; local v3: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0
+					or _parse_num_arg(ctx, &ls, &v2) == 0 or _parse_num_arg(ctx, &ls, &v3) == 0
+					or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				rast.mat_identity(&tmp_m)
+				tmp_m.e = lerp_q16(v0, v2, ctx.phase_q16)
+				tmp_m.f = lerp_q16(v1, v3, ctx.phase_q16)
+				if not _apply_mat_to_ctm(ctx, ctm, &tmp_m) then return 0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "scale_to", 8) then
+				ctx.doc_flags = ctx.doc_flags | rast.DOC_FLAG_ANIM_CONTINUOUS
+				local v0: i64 = 0; local v1: i64 = 0; local v2: i64 = 0; local v3: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0
+					or _parse_num_arg(ctx, &ls, &v2) == 0 or _parse_num_arg(ctx, &ls, &v3) == 0
+					or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				local lim = rast.MAX_CTM_LINEAR_Q16 as u64
+				if v0 == 0 or v1 == 0 or v2 == 0 or v3 == 0
+					or _abs64(v0) > lim or _abs64(v1) > lim or _abs64(v2) > lim or _abs64(v3) > lim then
+					rast.set_error(ctx, rast.ERR_RANGE as u32)
+					return 0
+				end
+				rast.mat_identity(&tmp_m)
+				tmp_m.a = lerp_q16(v0, v2, ctx.phase_q16)
+				tmp_m.d = lerp_q16(v1, v3, ctx.phase_q16)
+				if rast.mat_check_valid(&tmp_m) == 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if not _apply_mat_to_ctm(ctx, ctm, &tmp_m) then return 0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "opacity_to", 10) then
+				ctx.doc_flags = ctx.doc_flags | rast.DOC_FLAG_ANIM_CONTINUOUS
+				local v0: i64 = 0; local v1: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v0 < 0 or v0 > math.FIXED_ONE as i64 or v1 < 0 or v1 > math.FIXED_ONE as i64 then
+					rast.set_error(ctx, rast.ERR_RANGE as u32)
+					return 0
+				end
+				local op_v = lerp_q16(v0, v1, ctx.phase_q16)
+				if not is_val then st_r.opacity_q16 = op_v end
+				continue
+			end
+
+			// ---- Clipping, Layers, Reuse, Effects, Mask, Image ----
+			if _is_kw(op_p, op_l, "clip", 4) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				local tp = tok2.ptr as *const u8
+				local tl = tok2.len as u64
+				local wv: u32 = 0
+				if _is_kw(tp, tl, "nonzero", 7) then wv = rast.WIND_NONZERO
+				elseif _is_kw(tp, tl, "evenodd", 7) then wv = rast.WIND_EVENODD
+				else rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if ctx.nesting_depth >= rast.MAX_NESTING then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				if parse_path_block(ctx, 1) == 0 then return 0 end
+				ctx.nesting_depth += 1
+				clip_loc[ctx.state_top] += 1
+				if not is_val and rast.apply_clip_path(ctx, wv) == 0 then return 0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "unclip", 6) then
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if clip_loc[ctx.state_top] == 0 then rast.set_error(ctx, rast.ERR_UNBALANCED as u32); return 0 end
+				clip_loc[ctx.state_top] -= 1
+				ctx.nesting_depth -= 1
+				if not is_val then
+					ctx.clip_top -= 1
+					local clips = ctx.clips_ptr as *const rast.ClipEntry
+					ctx.cur_clip = clips[ctx.clip_top].prev_mask
+					ctx.arena_pos = clips[ctx.clip_top].arena_mark
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "layer", 5) then
+				local v0: i64 = 0; local v1: i64 = 0; local v2: i64 = 0; local v3: i64 = 0; local v4: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0
+					or _parse_num_arg(ctx, &ls, &v2) == 0 or _parse_num_arg(ctx, &ls, &v3) == 0
+					or _parse_num_arg(ctx, &ls, &v4) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v2 <= 0 or v3 <= 0 or v4 < 0 or v4 > math.FIXED_ONE as i64 then
+					rast.set_error(ctx, rast.ERR_RANGE as u32)
+					return 0
+				end
+				if ctx.nesting_depth >= rast.MAX_NESTING then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				ctx.nesting_depth += 1
+				local alpha_u8 = ((v4 as u64) * 255 + 32768) >> 16
+				if alpha_u8 > 255 then alpha_u8 = 255 end
+
+				blk_top += 1
+				local bf = &blocks[blk_top]
+				bf.kind = BLK_LAYER
+				bf.saved_state = ctx.state_top
+				bf.saved_push = loc_push as u32
+				_save_surface_to_frame(ctx, bf)
+
+				ctx.state_top += 1
+				clip_loc[ctx.state_top] = 0
+				loc_push = 0
+				local stride: u64 = sizeof(rast.DrawState) as u64
+				if ctx.stage_pixels == 0 then stride = sizeof(rast.Matrix2D) as u64 end
+				local src_p = ctm as *u8
+				rast.mem_copy(&src_p[stride], src_p, stride)
+
+				if not is_val then
+					local drect: [4]i64
+					if not _compute_clamped_dev_rect(ctx, v0, v1, v2, v3, &drect[0]) then return 0 end
+					local x0_d = drect[0]
+					local y0_d = drect[1]
+					local lw = drect[2] as u64
+					local lh = drect[3] as u64
+					bf.extra0 = lw | (lh << 16) | (alpha_u8 << 32)
+					bf.extra1 = ((y0_d as u64) << 32) | ((x0_d as u32) as u64)
+					if lw ~= 0 and lh ~= 0 then
+						local lbuf = rast.arena_alloc_zero(ctx, (lw * lh) << 2)
+						if lbuf == nil then rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32); return 0 end
+						ctx.cur_pixels = lbuf as u64
+						ctx.cur_clip = 0
+						ctx.cur_w = lw as u32
+						ctx.cur_h = lh as u32
+						ctx.cur_ox = ((ctx.cur_ox as i64) + x0_d) as i32
+						ctx.cur_oy = ((ctx.cur_oy as i64) + y0_d) as i32
+					else
+						ctx.cur_w = 0
+						ctx.cur_h = 0
+					end
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "draw", 4) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				local tp = tok2.ptr as *const u8
+				local tl = tok2.len as u64
+				if tl < 2 or tp[0] ~= 64 then rast.set_error(ctx, rast.ERR_INVALID_REF as u32); return 0 end
+				local idx, kind = def_find(ctx, &tp[1], tl - 1)
+				if idx < 0 or kind ~= rast.DEF_BLOCK as u64 then
+					rast.set_error(ctx, rast.ERR_INVALID_REF as u32)
+					return 0
+				end
+				if ctx.nesting_depth >= rast.MAX_NESTING then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				if ctx.stage_pixels == 0 then continue end
+				if is_val and blk_top ~= 0 and blocks[1].kind == BLK_DEFINE then continue end
+
+				ctx.nesting_depth += 1
+				local defs = ctx.defs_ptr as *const rast.DefEntry
+				local body_start = defs[idx].data_off
+				local body_len = defs[idx].data_len
+
+				blk_top += 1
+				local bf = &blocks[blk_top]
+				bf.kind = BLK_DRAW
+				bf.saved_state = ctx.state_top
+				bf.saved_push = loc_push as u32
+				bf.extra0 = ctx.src_len
+				bf.extra1 = ctx.pos
+				bf.extra2 = ctx.line as u64
+
+				ctx.pos = body_start
+				ctx.src_len = body_start + body_len
+
+				ctx.state_top += 1
+				clip_loc[ctx.state_top] = 0
+				loc_push = 0
+				local src_p = ctm as *u8
+				rast.mem_copy(&src_p[sizeof(rast.DrawState)], src_p, sizeof(rast.DrawState) as u64)
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "shadow", 6) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if _is_kw(tok2.ptr as *const u8, tok2.len as u64, "none", 4) then
+					if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+					if not is_val then st_r.shadow_on = 0 end
+					continue
+				end
+				local v0, ok0 = parse_number(ctx, tok2.ptr as *const u8, tok2.len as u64)
+				if ok0 == 0 then return 0 end
+				local v1: i64 = 0; local v2: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v1) == 0 or _parse_num_arg(ctx, &ls, &v2) == 0 then return 0 end
+				if v2 < 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				local col_v, cok = parse_color(tok2.ptr as *const u8, tok2.len as u64)
+				if cok == 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if not is_val then
+					st_r.shadow_dx = v0
+					st_r.shadow_dy = v1
+					st_r.shadow_r = v2
+					st_r.shadow_color = col_v
+					st_r.shadow_on = 1
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "blur", 4) then
+				local v0: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v0 < 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if not is_val then st_r.blur_r_q16 = v0 end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "blend", 5) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				local tp = tok2.ptr as *const u8
+				local tl = tok2.len as u64
+				local bm: u32 = 0
+				if _is_kw(tp, tl, "source-over", 11) then bm = rast.BLEND_SOURCE_OVER
+				elseif _is_kw(tp, tl, "multiply", 8) then bm = rast.BLEND_MULTIPLY
+				elseif _is_kw(tp, tl, "screen", 6) then bm = rast.BLEND_SCREEN
+				else rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if not is_val then st_r.blend_mode = bm end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "mask", 4) then
+				local v0: i64 = 0; local v1: i64 = 0; local v2: i64 = 0; local v3: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0
+					or _parse_num_arg(ctx, &ls, &v2) == 0 or _parse_num_arg(ctx, &ls, &v3) == 0
+					or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v2 <= 0 or v3 <= 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if ctx.nesting_depth >= rast.MAX_NESTING then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				ctx.nesting_depth += 1
+
+				blk_top += 1
+				local bf = &blocks[blk_top]
+				bf.kind = BLK_MASK_A
+				bf.saved_state = ctx.state_top
+				bf.saved_push = loc_push as u32
+				_save_surface_to_frame(ctx, bf)
+
+				ctx.state_top += 1
+				clip_loc[ctx.state_top] = 0
+				loc_push = 0
+				local stride: u64 = sizeof(rast.DrawState) as u64
+				if ctx.stage_pixels == 0 then stride = sizeof(rast.Matrix2D) as u64 end
+				local src_p = ctm as *u8
+				rast.mem_copy(&src_p[stride], src_p, stride)
+
+				if not is_val then
+					local drect: [4]i64
+					if not _compute_clamped_dev_rect(ctx, v0, v1, v2, v3, &drect[0]) then return 0 end
+					local x0_d = drect[0]
+					local y0_d = drect[1]
+					local lw = drect[2] as u64
+					local lh = drect[3] as u64
+					bf.extra1 = ((x0_d as u64) & 0xFFFF) | (((y0_d as u64) & 0xFFFF) << 16) | (lw << 32) | (lh << 48)
+					if lw ~= 0 and lh ~= 0 then
+						local mbuf = rast.arena_alloc_zero(ctx, (lw * lh) << 2)
+						if mbuf == nil then rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32); return 0 end
+						local cbuf = rast.arena_alloc_zero(ctx, (lw * lh) << 2)
+						if cbuf == nil then rast.set_error(ctx, rast.ERR_OUT_OF_MEMORY as u32); return 0 end
+						bf.extra0 = mbuf as u64
+						bf.extra2 = cbuf as u64
+						ctx.cur_pixels = mbuf as u64
+						ctx.cur_clip = 0
+						ctx.cur_w = lw as u32
+						ctx.cur_h = lh as u32
+						ctx.cur_ox = ((ctx.cur_ox as i64) + x0_d) as i32
+						ctx.cur_oy = ((ctx.cur_oy as i64) + y0_d) as i32
+					else
+						bf.extra0 = 0
+						bf.extra2 = 0
+						ctx.cur_w = 0
+						ctx.cur_h = 0
+					end
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "image", 5) then
+				if not scan.lex_next_tok(&ls, &tok2) then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				local tp = tok2.ptr as *const u8
+				local tl = tok2.len as u64
+				if tl < 2 or tp[0] ~= 64 then rast.set_error(ctx, rast.ERR_INVALID_REF as u32); return 0 end
+				local idx, kind = def_find(ctx, &tp[1], tl - 1)
+				if idx < 0 or kind ~= rast.DEF_RASTER as u64 then
+					rast.set_error(ctx, rast.ERR_INVALID_REF as u32)
+					return 0
+				end
+				local v0: i64 = 0; local v1: i64 = 0; local v2: i64 = 0; local v3: i64 = 0
+				if _parse_num_arg(ctx, &ls, &v0) == 0 or _parse_num_arg(ctx, &ls, &v1) == 0
+					or _parse_num_arg(ctx, &ls, &v2) == 0 or _parse_num_arg(ctx, &ls, &v3) == 0
+					or lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				if v2 <= 0 or v3 <= 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+				if not is_val then
+					local ia: rast.ImageArgs = { def_idx = idx as u64, x = v0, y = v1, w = v2, h = v3 }
+					if rast.draw_image_rect(ctx, &ia) == 0 then return 0 end
+				end
+				continue
+			end
+
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return 0
+		end
+		return 0
+	end
+
+	// ============================================================================
+	// Document Header Parser, Validator & Metadata Scanner
+	// ============================================================================
+
+	function _parse_header(ctx: *rast.RenderCtx, out_w: *i64, out_h: *i64): bool
+		local ls: scan.LineScanner
+		local tok: scan.TokenSpan
+		local tok2: scan.TokenSpan
+
+		if not scan.lex_next_line(ctx as *scan.Cursor, &ls) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return false
+		end
+		scan.lex_next_tok(&ls, &tok)
+		if not _is_kw(tok.ptr as *const u8, tok.len as u64, "vex", 3) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return false
+		end
+		if not scan.lex_next_tok(&ls, &tok2) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return false
+		end
+		if not _is_kw(tok2.ptr as *const u8, tok2.len as u64, "1", 1) then
+			rast.set_error(ctx, rast.ERR_UNSUPPORTED as u32)
+			return false
+		end
+		if lex_expect_eol(ctx, &ls) == 0 then return false end
+
+		if not scan.lex_next_line(ctx as *scan.Cursor, &ls) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return false
+		end
+		scan.lex_next_tok(&ls, &tok)
+		if not _is_kw(tok.ptr as *const u8, tok.len as u64, "canvas", 6) then
+			rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+			return false
+		end
+		local cw: i64 = 0
+		local ch: i64 = 0
+		if _parse_num_arg(ctx, &ls, &cw) == 0 or _parse_num_arg(ctx, &ls, &ch) == 0 or lex_expect_eol(ctx, &ls) == 0 then
+			return false
+		end
+		if cw <= 0 or ch <= 0 or cw > rast.MAX_CANVAS_Q16 or ch > rast.MAX_CANVAS_Q16 then
+			rast.set_error(ctx, rast.ERR_RANGE as u32)
+			return false
+		end
+		out_w.* = cw
+		out_h.* = ch
+		return true
+	end
+
+	export function parse_document(ctx: *rast.RenderCtx, blocks: *BlockFrame): u64
+		if check_utf8_and_crlf(ctx) == 0 then return 0 end
+		ctx.pos = 0
+		ctx.line = 1
+		ctx.col = 1
+
+		local cw: i64 = 0
+		local ch: i64 = 0
+		if not _parse_header(ctx, &cw, &ch) then return 0 end
+		ctx.canvas_w = cw
+		ctx.canvas_h = ch
+
+		rast.mat_identity(&ctx.base_ctm)
+		if ctx.stage_pixels ~= 0 then
+			local sx, ex = math.fixed_div_q16((ctx.stage_w as i64) << 16, cw)
+			if ex ~= 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+			local sy, ey = math.fixed_div_q16((ctx.stage_h as i64) << 16, ch)
+			if ey ~= 0 then rast.set_error(ctx, rast.ERR_RANGE as u32); return 0 end
+
+			if (ctx.flags & rast.RENDER_STRETCH) ~= 0 then
+				ctx.base_ctm.a = sx
+				ctx.base_ctm.d = sy
+			else
+				local sc = sx
+				if (sy as u64) < (sc as u64) then sc = sy end
+				ctx.base_ctm.a = sc
+				ctx.base_ctm.d = sc
+				local sw_q, _ = math.fixed_mul_q16(cw, sc)
+				local sh_q, _ = math.fixed_mul_q16(ch, sc)
+				ctx.base_ctm.e = (((ctx.stage_w as i64) << 16) - sw_q) >> 1
+				ctx.base_ctm.f = (((ctx.stage_h as i64) << 16) - sh_q) >> 1
+			end
+		end
+		return parse_stream(ctx, blocks)
+	end
+
+	function _validate_s3(ctx: *rast.RenderCtx, blks: *BlockFrame): u64
+		local ctms: [34]rast.Matrix2D
+		ctx.states_ptr = (&ctms[0]) as u64
+		rast.mat_identity(&ctms[0])
+		return parse_document(ctx, blks)
+	end
+
+	export function _validate_s2(ctx: *rast.RenderCtx): u64
+		local blks: [34]BlockFrame
+		return _validate_s3(ctx, &blks[0])
+	end
+
+	export function scan_doc_meta(ctx: *rast.RenderCtx, out_info: *DocMeta, delays_out: *u32): u64
+		out_info.* = { ..0 }
+		if check_utf8_and_crlf(ctx) == 0 then return 0 end
+
+		ctx.pos = 0
+		ctx.hotspot_x_q16 = 0
+		ctx.hotspot_y_q16 = 0
+		ctx.explicit_dur_ms = 0
+		ctx.loop_mode = 0
+		ctx.loop_count = 0
+		ctx.doc_flags = 0
+		ctx.line = 1
+		ctx.col = 1
+
+		local cw: i64 = 0
+		local ch: i64 = 0
+		if not _parse_header(ctx, &cw, &ch) then return 0 end
+		out_info.canvas_w_q16 = cw
+		out_info.canvas_h_q16 = ch
+
+		local sk_stk: [36]u8
+		local depth: u64 = 0
+		local flg: u32 = 0
+		local f_cnt: u64 = 0
+		local f_sum: u64 = 0
+		local push_d: u64 = 0
+		local clip_d: u64 = 0
+		local ls: scan.LineScanner
+		local tok: scan.TokenSpan
+
+		while scan.lex_next_line(ctx as *scan.Cursor, &ls) do
+			scan.lex_next_tok(&ls, &tok)
+			local op_p = tok.ptr as *const u8
+			local op_l = tok.len as u64
+
+			if _is_kw(op_p, op_l, "end", 3) then
+				if depth == 0 then rast.set_error(ctx, rast.ERR_UNBALANCED as u32); return 0 end
+				if lex_expect_eol(ctx, &ls) == 0 then return 0 end
+				depth -= 1
+				continue
+			end
+
+			if depth ~= 0 and sk_stk[depth - 1] == SK_OPAQUE then
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "hotspot", 7) then
+				if depth ~= 0 or (flg & (rast.META_SEEN_DRAW | rast.DOC_FLAG_HAS_HOTSPOT)) ~= 0 then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				if _parse_hotspot_args(ctx, &ls) == 0 then return 0 end
+				flg = flg | rast.DOC_FLAG_HAS_HOTSPOT
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "loop", 4) then
+				if depth ~= 0 or (flg & (rast.META_SEEN_DRAW | rast.META_SEEN_LOOP)) ~= 0 then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				if _parse_loop_args(ctx, &ls) == 0 then return 0 end
+				flg = flg | rast.META_SEEN_LOOP
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "duration", 8) then
+				if depth ~= 0 or (flg & (rast.META_SEEN_DRAW | rast.META_SEEN_DURATION)) ~= 0 then
+					rast.set_error(ctx, rast.ERR_SYNTAX as u32)
+					return 0
+				end
+				if _parse_duration_args(ctx, &ls) == 0 then return 0 end
+				flg = flg | rast.META_SEEN_DURATION
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "frame", 5) then
+				if depth ~= 0 or push_d ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if clip_d ~= 0 then rast.set_error(ctx, rast.ERR_UNBALANCED as u32); return 0 end
+				local delay_ms, ok_d = _parse_frame_delay_arg(ctx, &ls)
+				if ok_d == 0 then return 0 end
+				if f_cnt >= rast.MAX_FRAMES as u64 or f_sum + delay_ms > rast.MAX_DURATION_MS as u64 then
+					rast.set_error(ctx, rast.ERR_LIMIT as u32)
+					return 0
+				end
+				f_sum += delay_ms
+				if delays_out ~= nil then delays_out[f_cnt] = delay_ms as u32 end
+				f_cnt += 1
+				flg = flg | rast.DOC_FLAG_ANIM_FRAMES | rast.META_SEEN_DRAW
+				if depth >= rast.MAX_NESTING as u64 then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				sk_stk[depth] = SK_NORMAL
+				depth += 1
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "define", 6) then
+				if depth ~= 0 or push_d ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if depth >= rast.MAX_NESTING as u64 then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				sk_stk[depth] = SK_NORMAL
+				depth += 1
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "linear", 6) or _is_kw(op_p, op_l, "radial", 6)
+				or _is_kw(op_p, op_l, "conic", 5) or _is_kw(op_p, op_l, "raster", 6) then
+				if depth ~= 0 or push_d ~= 0 then rast.set_error(ctx, rast.ERR_SYNTAX as u32); return 0 end
+				if depth >= (rast.MAX_NESTING + 2) as u64 then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				sk_stk[depth] = SK_OPAQUE
+				depth += 1
+				continue
+			end
+
+			if depth == 0 then
+				flg = flg | rast.META_SEEN_DRAW
+			end
+
+			if _is_kw(op_p, op_l, "push", 4) then
+				if depth == 0 then
+					if push_d + clip_d >= rast.MAX_NESTING as u64 then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+					push_d += 1
+				end
+				continue
+			end
+			if _is_kw(op_p, op_l, "pop", 3) then
+				if depth == 0 then
+					if push_d == 0 then rast.set_error(ctx, rast.ERR_UNBALANCED as u32); return 0 end
+					push_d -= 1
+				end
+				continue
+			end
+			if _is_kw(op_p, op_l, "unclip", 6) then
+				if depth == 0 then
+					if clip_d == 0 then rast.set_error(ctx, rast.ERR_UNBALANCED as u32); return 0 end
+					clip_d -= 1
+				end
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "layer", 5) or _is_kw(op_p, op_l, "mask", 4) then
+				if depth >= rast.MAX_NESTING as u64 then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				sk_stk[depth] = SK_NORMAL
+				depth += 1
+				continue
+			end
+			if _is_kw(op_p, op_l, "path", 4) then
+				if depth >= (rast.MAX_NESTING + 2) as u64 then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				sk_stk[depth] = SK_OPAQUE
+				depth += 1
+				continue
+			end
+			if _is_kw(op_p, op_l, "clip", 4) then
+				if depth == 0 then
+					if push_d + clip_d >= rast.MAX_NESTING as u64 then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+					clip_d += 1
+				end
+				if depth >= (rast.MAX_NESTING + 2) as u64 then rast.set_error(ctx, rast.ERR_LIMIT as u32); return 0 end
+				sk_stk[depth] = SK_OPAQUE
+				depth += 1
+				continue
+			end
+
+			if _is_kw(op_p, op_l, "rotate_to", 9) or _is_kw(op_p, op_l, "translate_to", 12)
+				or _is_kw(op_p, op_l, "scale_to", 8) or _is_kw(op_p, op_l, "opacity_to", 10) then
+				flg = flg | rast.DOC_FLAG_ANIM_CONTINUOUS
+			end
+		end
+
+		if depth ~= 0 or push_d ~= 0 or clip_d ~= 0 then
+			rast.set_error(ctx, rast.ERR_UNBALANCED as u32)
+			return 0
+		end
+
+		out_info.hotspot_x_q16 = ctx.hotspot_x_q16
+		out_info.hotspot_y_q16 = ctx.hotspot_y_q16
+		out_info.loop_mode = ctx.loop_mode
+		out_info.loop_count = ctx.loop_count
+		out_info.flags = flg & (rast.DOC_FLAG_HAS_HOTSPOT | rast.DOC_FLAG_ANIM_FRAMES | rast.DOC_FLAG_ANIM_CONTINUOUS)
+
+		if f_cnt ~= 0 then
+			out_info.frame_count = f_cnt as u32
+			out_info.total_duration_ms = f_sum as u32
+		else
+			out_info.frame_count = 1
+			local dur = ctx.explicit_dur_ms
+			if dur == 0 and (flg & rast.DOC_FLAG_ANIM_CONTINUOUS) ~= 0 then
+				dur = rast.DEFAULT_ANIM_DUR_MS
+			end
+			out_info.total_duration_ms = dur
+		end
+		return 1
+	end
+end

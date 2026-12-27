@@ -1,0 +1,605 @@
+// std/vex/vex.hydro — Authoritative VEX v1.1 Vector Graphics Engine & VPK2 Icon Pack Reader
+// Pure integer (`--no-simd`), 100% PIC, pin-safe, 0 bytes emitted on import.
+// Conforms to docs/vex-v1-format.md.
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+import "std/draw2d/blit.asm" as blit
+import "std/compress/deflate.asm" as deflate
+import "std/math/fixed.asm" as math
+import "std/draw2d/color.asm" as color
+import "std/vex/rast.asm" as rast
+import "std/vex/parse.asm" as parse
+
+// ============================================================================
+// Public Constants & Error Codes
+// ============================================================================
+
+export const ERR_OK: u64 = rast.ERR_OK
+export const ERR_SYNTAX: u64 = rast.ERR_SYNTAX
+export const ERR_UNSUPPORTED: u64 = rast.ERR_UNSUPPORTED
+export const ERR_RANGE: u64 = rast.ERR_RANGE
+export const ERR_LIMIT: u64 = rast.ERR_LIMIT
+export const ERR_UNBALANCED: u64 = rast.ERR_UNBALANCED
+export const ERR_INVALID_REF: u64 = rast.ERR_INVALID_REF
+export const ERR_NOT_FOUND: u64 = rast.ERR_NOT_FOUND
+export const ERR_OUT_OF_MEMORY: u64 = rast.ERR_OUT_OF_MEMORY
+export const ERR_BAD_ARG: u64 = rast.ERR_BAD_ARG
+
+export const RENDER_STRETCH: u32 = rast.RENDER_STRETCH
+export const RENDER_DEFLATE: u32 = rast.RENDER_DEFLATE
+
+export const PACK_KIND_RAW: u8 = rast.PACK_KIND_RAW
+export const PACK_KIND_DEFLATE: u8 = rast.PACK_KIND_DEFLATE
+export const PACK_FLAG_SYMBOLIC: u8 = rast.PACK_FLAG_SYMBOLIC
+export const PACK_FLAG_COLOR: u8 = rast.PACK_FLAG_COLOR
+
+export const LOOP_INFINITE: u16 = rast.LOOP_INFINITE
+export const LOOP_ONCE: u16 = rast.LOOP_ONCE
+export const LOOP_PINGPONG: u16 = rast.LOOP_PINGPONG
+export const LOOP_COUNT: u16 = rast.LOOP_COUNT
+
+export const DOC_FLAG_HAS_HOTSPOT: u32 = rast.DOC_FLAG_HAS_HOTSPOT
+export const DOC_FLAG_ANIM_FRAMES: u32 = rast.DOC_FLAG_ANIM_FRAMES
+export const DOC_FLAG_ANIM_CONTINUOUS: u32 = rast.DOC_FLAG_ANIM_CONTINUOUS
+
+export const FRAME_AUTO: u32 = rast.FRAME_AUTO
+export const MAX_FRAMES: u32 = rast.MAX_FRAMES
+
+// ============================================================================
+// Canonical Public Structs
+// ============================================================================
+
+export struct PackEntry
+	payload_ptr: u64
+	payload_len: u32
+	raw_len: u32
+	kind: u8
+	flags: u8
+	nominal_size: u16
+	_pad: u32
+end
+const assert(sizeof(PackEntry) == 24)
+
+export struct Diagnostic
+	error_code: u32
+	line: u32
+	column: u32
+	_pad: u32
+end
+const assert(sizeof(Diagnostic) == 16)
+
+export struct RenderSpec
+	src_ptr: u64
+	src_len: u64
+	scratch_ptr: u64
+	scratch_len: u64
+	dst_x: i32
+	dst_y: i32
+	dst_width: i32
+	dst_height: i32
+	tint_argb: u32
+	flags: u32
+	out_diag: u64
+end
+const assert(sizeof(RenderSpec) == 64)
+
+export struct DocumentInfo
+	canvas_w_q16: i64
+	canvas_h_q16: i64
+	hotspot_x_q16: i64
+	hotspot_y_q16: i64
+	frame_count: u32
+	total_duration_ms: u32
+	loop_mode: u16
+	loop_count: u16
+	flags: u32
+end
+const assert(sizeof(DocumentInfo) == 48)
+const assert(sizeof(DocumentInfo) == sizeof(parse.DocMeta))
+
+export struct FrameTiming
+	frame_index: u32
+	delay_ms: u32
+	next_change_ms: u32
+	finished: u32
+end
+const assert(sizeof(FrameTiming) == 16)
+const assert(sizeof(FrameTiming) == sizeof(parse.FrameTime))
+
+struct _SrcPrep
+	src_ptr: u64
+	src_len: u64
+	ar_base: u64
+	ar_end: u64
+end
+const assert(sizeof(_SrcPrep) == 32)
+
+region rodata, align=8
+	emit rast.rodata
+	emit parse.rodata
+end
+
+region text, align=16
+	emit rast.text
+	emit parse.text
+
+	function _write_ctx_diag(ctx: *const rast.RenderCtx, diag_ptr: u64): u64
+		local err = ctx.err_code as u64
+		if err == 0 then err = ERR_SYNTAX end
+		if diag_ptr ~= 0 then
+			local diag = diag_ptr as *Diagnostic
+			diag.error_code = err as u32
+			diag.line = ctx.err_line
+			diag.column = ctx.err_col
+		end
+		return err
+	end
+
+	function _prepare_source(spec: *const RenderSpec, require_scratch: u64, out_prep: *_SrcPrep): u64
+		if spec == nil then return ERR_BAD_ARG end
+		if spec.out_diag ~= 0 then
+			local diag = spec.out_diag as *Diagnostic
+			diag.* = { ..0 }
+		end
+		if out_prep == nil then return ERR_BAD_ARG end
+		if spec.src_ptr == 0 then
+			if spec.out_diag ~= 0 then
+				local diag = spec.out_diag as *Diagnostic
+				diag.error_code = ERR_BAD_ARG as u32
+			end
+			return ERR_BAD_ARG
+		end
+
+		out_prep.src_ptr = spec.src_ptr
+		out_prep.src_len = spec.src_len
+		out_prep.ar_base = 0
+		out_prep.ar_end = 0
+
+		local want_inflate = (spec.flags & RENDER_DEFLATE) ~= 0
+		if want_inflate or require_scratch ~= 0 then
+			local ar_base = spec.scratch_ptr
+			if ar_base == 0 then
+				if spec.out_diag ~= 0 then
+					local diag = spec.out_diag as *Diagnostic
+					diag.error_code = ERR_OUT_OF_MEMORY as u32
+				end
+				return ERR_OUT_OF_MEMORY
+			end
+			local ar_end = ar_base + spec.scratch_len
+			if ar_end < ar_base then
+				if spec.out_diag ~= 0 then
+					local diag = spec.out_diag as *Diagnostic
+					diag.error_code = ERR_BAD_ARG as u32
+				end
+				return ERR_BAD_ARG
+			end
+			ar_base = (ar_base + 7) & (~(7 as u64))
+			if ar_base >= ar_end then
+				if spec.out_diag ~= 0 then
+					local diag = spec.out_diag as *Diagnostic
+					diag.error_code = ERR_OUT_OF_MEMORY as u32
+				end
+				return ERR_OUT_OF_MEMORY
+			end
+
+			if want_inflate then
+				local scratch_bytes = deflate.DEFLATE_SCRATCH_BYTES as u64
+				if ar_end - ar_base < scratch_bytes + 64 then
+					if spec.out_diag ~= 0 then
+						local diag = spec.out_diag as *Diagnostic
+						diag.error_code = ERR_OUT_OF_MEMORY as u32
+					end
+					return ERR_OUT_OF_MEMORY
+				end
+				local ws = (ar_end - scratch_bytes) & (~(7 as u64))
+				local dst_cap = ws - ar_base
+				if dst_cap > rast.MAX_SOURCE_BYTES then
+					dst_cap = rast.MAX_SOURCE_BYTES
+				end
+				local out_len, ok = deflate.decompress(
+					out_prep.src_ptr as *const u8,
+					out_prep.src_len as usize,
+					ar_base as *u8,
+					dst_cap as usize,
+					ws as *u8
+				)
+				if not ok then
+					if spec.out_diag ~= 0 then
+						local diag = spec.out_diag as *Diagnostic
+						diag.error_code = ERR_SYNTAX as u32
+					end
+					return ERR_SYNTAX
+				end
+				out_prep.src_ptr = ar_base
+				out_prep.src_len = out_len as u64
+				ar_base = (ar_base + (out_len as u64) + 7) & (~(7 as u64))
+			end
+
+			out_prep.ar_base = ar_base
+			out_prep.ar_end = ar_end
+		end
+
+		return ERR_OK
+	end
+
+	export function pack_find(pack_ptr: *const u8, pack_len: u64, name_ptr: *const u8, name_len: u64, out_entry: *PackEntry): u64
+		if pack_ptr == nil or name_ptr == nil or name_len == 0 or out_entry == nil then
+			return ERR_BAD_ARG
+		end
+		if pack_len < 32 then return ERR_SYNTAX end
+
+		if math.read_le32_u(pack_ptr, 0) ~= 0x324B5056 then return ERR_SYNTAX end
+		if math.read_le16_u(pack_ptr, 4) ~= 1 then return ERR_UNSUPPORTED end
+
+		local cnt = math.read_le32_u(pack_ptr, 8) as u64
+		local str_off = math.read_le32_u(pack_ptr, 12) as u64
+		local str_len = math.read_le32_u(pack_ptr, 16) as u64
+		local pay_off = math.read_le32_u(pack_ptr, 20) as u64
+		local tot_b = math.read_le32_u(pack_ptr, 24) as u64
+
+		if tot_b > pack_len or tot_b < 32 then return ERR_SYNTAX end
+		if 32 + cnt * 24 > str_off then return ERR_SYNTAX end
+		if str_off + str_len < str_off or str_off + str_len > pay_off or pay_off > tot_b then
+			return ERR_SYNTAX
+		end
+
+		local lo: u64 = 0
+		local hi: u64 = cnt
+		while lo < hi do
+			local mid = lo + ((hi - lo) >> 1)
+			local ent = &pack_ptr[mid * 24 + 32]
+			local e_off = math.read_le32_u(ent, 0) as u64
+			local e_len = math.read_le16_u(ent, 4) as u64
+			if e_off + e_len < e_off or e_off + e_len > str_len then
+				return ERR_SYNTAX
+			end
+			local e_str = &pack_ptr[str_off + e_off]
+
+			local cmp_min = e_len
+			if name_len < cmp_min then cmp_min = name_len end
+			local ci: u64 = 0
+			local c0: u64 = 0
+			local c1: u64 = 0
+			local diff = false
+			while ci < cmp_min do
+				c0 = e_str[ci] as u64
+				c1 = name_ptr[ci] as u64
+				if c0 ~= c1 then
+					diff = true
+					break
+				end
+				ci += 1
+			end
+			if not diff then
+				c0 = e_len
+				c1 = name_len
+			end
+
+			if c0 == c1 then
+				local kind = ent[6]
+				if kind ~= PACK_KIND_RAW and kind ~= PACK_KIND_DEFLATE then
+					return ERR_UNSUPPORTED
+				end
+				local p_off = math.read_le32_u(ent, 8) as u64
+				local p_len = math.read_le32_u(ent, 12) as u64
+				local p_start = pay_off + p_off
+				if p_start < pay_off or p_start + p_len < p_start or p_start + p_len > tot_b then
+					return ERR_SYNTAX
+				end
+				out_entry.payload_ptr = (pack_ptr as u64) + p_start
+				out_entry.payload_len = p_len as u32
+				out_entry.raw_len = math.read_le32_u(ent, 16)
+				out_entry.kind = kind
+				out_entry.flags = ent[7]
+				out_entry.nominal_size = math.read_le16_u(ent, 20) as u16
+				out_entry._pad = 0
+				return ERR_OK
+			elseif c0 < c1 then
+				lo = mid + 1
+			else
+				hi = mid
+			end
+		end
+		return ERR_NOT_FOUND
+	end
+
+	export function validate(src_ptr: *const u8, src_len: u64, out_diag: *Diagnostic): u64
+		if out_diag ~= nil then out_diag.* = { ..0 } end
+		if src_ptr == nil then
+			if out_diag ~= nil then out_diag.error_code = ERR_BAD_ARG as u32 end
+			return ERR_BAD_ARG
+		end
+
+		local ctx: rast.RenderCtx = {
+			src_ptr = src_ptr as u64,
+			src_len = src_len,
+			validate_only = 1,
+			line = 1,
+			col = 1,
+			defs_cap = 384,
+			..0
+		}
+		local defs_buf: [384]u64
+		ctx.defs_ptr = (&defs_buf[0]) as u64
+
+		if parse._validate_s2(&ctx) ~= 0 then
+			return ERR_OK
+		end
+		return _write_ctx_diag(&ctx, out_diag as u64)
+	end
+
+	export function inspect(spec: *const RenderSpec, out_info: *DocumentInfo): u64
+		if out_info == nil then return ERR_BAD_ARG end
+		out_info.* = { ..0 }
+
+		local prep: _SrcPrep
+		local err = _prepare_source(spec, 0, &prep)
+		if err ~= ERR_OK then return err end
+
+		local ctx: rast.RenderCtx = {
+			src_ptr = prep.src_ptr,
+			src_len = prep.src_len,
+			line = 1,
+			col = 1,
+			..0
+		}
+		if parse.scan_doc_meta(&ctx, out_info as *parse.DocMeta, 0 as *u32) ~= 0 then
+			return ERR_OK
+		end
+		return _write_ctx_diag(&ctx, spec.out_diag)
+	end
+
+	export function frame_at(spec: *const RenderSpec, time_ms: u32, out_timing: *FrameTiming): u64
+		if out_timing == nil then return ERR_BAD_ARG end
+		out_timing.* = { ..0 }
+
+		local prep: _SrcPrep
+		local err = _prepare_source(spec, 0, &prep)
+		if err ~= ERR_OK then return err end
+
+		local ctx: rast.RenderCtx = {
+			src_ptr = prep.src_ptr,
+			src_len = prep.src_len,
+			line = 1,
+			col = 1,
+			..0
+		}
+		local info: parse.DocMeta
+		local delays: [256]u32
+		if parse.scan_doc_meta(&ctx, &info, &delays[0]) == 0 then
+			return _write_ctx_diag(&ctx, spec.out_diag)
+		end
+
+		parse.resolve_frame_timing(&delays[0], &info, time_ms, out_timing as *parse.FrameTime)
+		return ERR_OK
+	end
+
+	export function render_at(surface: *blit.BlitSurface, spec: *const RenderSpec, time_ms: u32, frame_idx: u32): u64
+		if spec == nil then return ERR_BAD_ARG end
+		if spec.out_diag ~= 0 then
+			local diag = spec.out_diag as *Diagnostic
+			diag.* = { ..0 }
+		end
+		if surface == nil or surface.pixels == 0 or surface.stride_px < surface.width then
+			return ERR_BAD_ARG
+		end
+
+		if spec.dst_width <= 0 or spec.dst_height <= 0 then
+			if spec.out_diag ~= 0 then
+				local diag = spec.out_diag as *Diagnostic
+				diag.error_code = ERR_RANGE as u32
+			end
+			return ERR_RANGE
+		end
+		local dst_w = spec.dst_width as u64
+		local dst_h = spec.dst_height as u64
+		if dst_w > rast.MAX_TARGET_DIM as u64 or dst_h > rast.MAX_TARGET_DIM as u64 or dst_w * dst_h > rast.MAX_TARGET_PIXELS then
+			if spec.out_diag ~= 0 then
+				local diag = spec.out_diag as *Diagnostic
+				diag.error_code = ERR_LIMIT as u32
+			end
+			return ERR_LIMIT
+		end
+
+		local prep: _SrcPrep
+		local err = _prepare_source(spec, 1, &prep)
+		if err ~= ERR_OK then return err end
+
+		local ar_base = prep.ar_base
+		local ar_end = prep.ar_end
+		if ar_end - ar_base < sizeof(rast.RenderCtx) as u64 then
+			if spec.out_diag ~= 0 then
+				local diag = spec.out_diag as *Diagnostic
+				diag.error_code = ERR_OUT_OF_MEMORY as u32
+			end
+			return ERR_OUT_OF_MEMORY
+		end
+
+		local ctx = ar_base as *rast.RenderCtx
+		ar_base += sizeof(rast.RenderCtx) as u64
+		ctx.* = {
+			arena_base = ar_base,
+			arena_pos = ar_base,
+			arena_end = ar_end,
+			src_ptr = prep.src_ptr,
+			src_len = prep.src_len,
+			tint_argb = spec.tint_argb,
+			flags = spec.flags,
+			line = 1,
+			col = 1,
+			..0
+		}
+
+		// Pre-pass: temporarily carve delays[256] from arena, scan metadata, resolve target_frame & phase_q16, then rewind
+		local ar_mark = ar_base
+		local delays_raw = rast.arena_alloc(ctx, (MAX_FRAMES as u64) * 4)
+		if delays_raw == nil then
+			if spec.out_diag ~= 0 then
+				local diag = spec.out_diag as *Diagnostic
+				diag.error_code = ERR_OUT_OF_MEMORY as u32
+			end
+			return ERR_OUT_OF_MEMORY
+		end
+		local delays = delays_raw as *u32
+
+		local info: parse.DocMeta
+		if parse.scan_doc_meta(ctx, &info, delays) == 0 then
+			return _write_ctx_diag(ctx, spec.out_diag)
+		end
+
+		local tgt_f: u32 = 0
+		if frame_idx == FRAME_AUTO then
+			local timing: parse.FrameTime
+			parse.resolve_frame_timing(delays, &info, time_ms, &timing)
+			tgt_f = timing.frame_index
+		else
+			if frame_idx >= info.frame_count then
+				if spec.out_diag ~= 0 then
+					local diag = spec.out_diag as *Diagnostic
+					diag.error_code = ERR_RANGE as u32
+				end
+				return ERR_RANGE
+			end
+			tgt_f = frame_idx
+		end
+
+		local eff_dur = ctx.explicit_dur_ms
+		if eff_dur == 0 then
+			eff_dur = info.total_duration_ms
+			if eff_dur == 0 then eff_dur = rast.DEFAULT_ANIM_DUR_MS end
+		end
+		local ph_q16 = parse.compute_phase_q16(time_ms, eff_dur, info.loop_mode, info.loop_count)
+
+		// Rewind arena & reset parser state
+		ctx.arena_pos = ar_mark
+		ctx.pos = 0
+		ctx.hotspot_x_q16 = 0
+		ctx.hotspot_y_q16 = 0
+		ctx.cur_frame = 0
+		ctx.frame_total_ms = 0
+		ctx.explicit_dur_ms = 0
+		ctx.loop_mode = 0
+		ctx.loop_count = 0
+		ctx.doc_flags = 0
+		ctx.line = 1
+		ctx.col = 1
+		ctx.phase_q16 = ph_q16
+		ctx.time_ms = time_ms
+		ctx.target_frame = tgt_f
+
+		local stage_raw = rast.arena_alloc_zero(ctx, (dst_w * dst_h) << 2)
+		if stage_raw == nil then
+			if spec.out_diag ~= 0 then
+				local diag = spec.out_diag as *Diagnostic
+				diag.error_code = ERR_OUT_OF_MEMORY as u32
+			end
+			return ERR_OUT_OF_MEMORY
+		end
+		local stage_p = stage_raw as *const u32
+		ctx.stage_pixels = stage_raw as u64
+		ctx.cur_pixels = stage_raw as u64
+		ctx.stage_w = dst_w as u32
+		ctx.cur_w = dst_w as u32
+		ctx.stage_h = dst_h as u32
+		ctx.cur_h = dst_h as u32
+
+		local states_raw = rast.arena_alloc(ctx, 34 * (sizeof(rast.DrawState) as u64))
+		if states_raw == nil then
+			if spec.out_diag ~= 0 then
+				local diag = spec.out_diag as *Diagnostic
+				diag.error_code = ERR_OUT_OF_MEMORY as u32
+			end
+			return ERR_OUT_OF_MEMORY
+		end
+		ctx.states_ptr = states_raw as u64
+		rast.state_init_default(states_raw as *rast.DrawState)
+
+		local clips_raw = rast.arena_alloc(ctx, 34 * (sizeof(rast.ClipEntry) as u64))
+		local blks_raw = rast.arena_alloc(ctx, 34 * (sizeof(parse.BlockFrame) as u64))
+		if clips_raw == nil or blks_raw == nil then
+			if spec.out_diag ~= 0 then
+				local diag = spec.out_diag as *Diagnostic
+				diag.error_code = ERR_OUT_OF_MEMORY as u32
+			end
+			return ERR_OUT_OF_MEMORY
+		end
+		ctx.clips_ptr = clips_raw as u64
+
+		if ctx.arena_end - ctx.arena_pos >= 1572864 then
+			ctx.defs_cap = 4096
+			ctx.stops_cap = 4096
+			ctx.pts_cap = 16384
+			ctx.ctrs_cap = 1024
+			ctx.edges_cap = 16384
+		else
+			ctx.defs_cap = 256
+			ctx.stops_cap = 1024
+			ctx.pts_cap = 4096
+			ctx.ctrs_cap = 512
+			ctx.edges_cap = 4096
+		end
+
+		local defs_raw = rast.arena_alloc(ctx, (ctx.defs_cap as u64) << 6)
+		local stops_raw = rast.arena_alloc(ctx, (ctx.stops_cap as u64) << 4)
+		local pts_raw = rast.arena_alloc(ctx, (ctx.pts_cap as u64) << 4)
+		local ctrs_raw = rast.arena_alloc(ctx, (ctx.ctrs_cap as u64) << 4)
+		local edges_raw = rast.arena_alloc(ctx, (ctx.edges_cap as u64) << 4)
+		if defs_raw == nil or stops_raw == nil or pts_raw == nil or ctrs_raw == nil or edges_raw == nil then
+			if spec.out_diag ~= 0 then
+				local diag = spec.out_diag as *Diagnostic
+				diag.error_code = ERR_OUT_OF_MEMORY as u32
+			end
+			return ERR_OUT_OF_MEMORY
+		end
+		ctx.defs_ptr = defs_raw as u64
+		ctx.stops_ptr = stops_raw as u64
+		ctx.pts_ptr = pts_raw as u64
+		ctx.ctrs_ptr = ctrs_raw as u64
+		ctx.edges_ptr = edges_raw as u64
+
+		if parse.parse_document(ctx, blks_raw as *parse.BlockFrame) == 0 then
+			return _write_ctx_diag(ctx, spec.out_diag)
+		end
+
+		// Atomic transactional publication onto destination surface
+		local d_pix = surface.pixels as *u32
+		local d_str = surface.stride_px as i64
+		local cx0 = surface.clip_x0 as i64
+		if cx0 < 0 then cx0 = 0 end
+		local cy0 = surface.clip_y0 as i64
+		if cy0 < 0 then cy0 = 0 end
+		local cx1 = surface.clip_x1 as i64
+		if cx1 > surface.width as i64 then cx1 = surface.width as i64 end
+		local cy1 = surface.clip_y1 as i64
+		if cy1 > surface.height as i64 then cy1 = surface.height as i64 end
+
+		local dst_x = spec.dst_x as i64
+		local dst_y = spec.dst_y as i64
+		local py: i64 = 0
+		while py < dst_h as i64 do
+			local ty = dst_y + py
+			if ty >= cy0 and ty < cy1 then
+				local px: i64 = 0
+				while px < dst_w as i64 do
+					local spx = stage_p[(py as u64) * dst_w + (px as u64)]
+					if (spx >> 24) ~= 0 then
+						local tx = dst_x + px
+						if tx >= cx0 and tx < cx1 then
+							local pidx = (ty * d_str + tx) as u64
+							d_pix[pidx] = color.blend_linear_over(d_pix[pidx], spx, 255)
+						end
+					end
+					px += 1
+				end
+			end
+			py += 1
+		end
+		return ERR_OK
+	end
+
+	export function render(surface: *blit.BlitSurface, spec: *const RenderSpec): u64
+		return render_at(surface, spec, 0, FRAME_AUTO)
+	end
+end

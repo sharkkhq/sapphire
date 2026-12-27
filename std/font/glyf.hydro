@@ -1,0 +1,2149 @@
+// std/font/glyf.hydro — Layer 1: Freestanding GLYF v2 font pack validation, measurement and rasterization.
+// Pure integer (`--no-simd`), 100% PIC, pin-safe, 0 bytes emitted on import.
+// Regions: default_pack, text
+
+module_version 1, 0, 0
+
+import "std/draw2d/blit.asm" as blit
+import "std/compress/deflate.asm" as deflate
+import "std/math/fixed.asm" as math
+import "std/draw2d/color.asm" as color
+import "std/hash/crc32c.asm" as crc32c
+
+region default_pack, align=8
+asm [=[
+pack_start:
+	incbin "./fonts.glyf"
+pack_end:
+]=]
+end
+
+// ============================================================================
+// Public Constants
+// ============================================================================
+
+export const OK: u64 = 0
+export const ERR_INVALID_ARG: u64 = 1
+export const ERR_BAD_PACK: u64 = 2
+export const ERR_CACHE_TOO_SMALL: u64 = 3
+export const ERR_NOT_INITIALIZED: u64 = 4
+export const ERR_INVALID_FACE: u64 = 5
+
+export const FACE_SANS_REGULAR: u32 = 0
+export const FACE_SANS_MEDIUM: u32 = 1
+export const FACE_SANS_SEMIBOLD: u32 = 2
+export const FACE_SANS_BOLD: u32 = 3
+export const FACE_MONO_REGULAR: u32 = 4
+export const MAX_FACES: u32 = 16
+export const FACE_FALLBACK_BASE: u32 = 16
+
+export const ROLE_SANS: u32 = 0
+export const ROLE_SERIF: u32 = 1
+export const ROLE_MONO: u32 = 2
+export const ROLE_DISPLAY: u32 = 3
+export const ROLE_SYMBOL: u32 = 4
+export const ROLE_MAX: u32 = 4
+
+export const SLANT_UPRIGHT: u32 = 0
+export const SLANT_ITALIC: u32 = 1
+export const SLANT_OBLIQUE: u32 = 2
+export const SLANT_MAX: u32 = 2
+
+export const WIDTH_NORMAL: u32 = 0
+export const WIDTH_CONDENSED: u32 = 1
+export const WIDTH_EXPANDED: u32 = 2
+export const WIDTH_MAX: u32 = 2
+
+export const KERN_NONE: u32 = 0
+export const KERN_CLASS_MATRIX: u32 = 1
+export const KERN_SORTED_PAIRS: u32 = 2
+
+export const PACK_FLAG_HAS_CRC: u32 = 1
+
+export const FACE_FLAG_MONOSPACE: u32 = 1
+export const FACE_FLAG_HAS_KERN: u32 = 2
+export const FACE_FLAG_HAS_MSDF: u32 = 4
+export const FACE_FLAGS_KNOWN: u32 = 7
+
+export const HSTEM_UNUSED: i32 = -32768
+
+export const FLAG_LCD_RGB: u32 = 1
+export const FLAG_NO_HINT: u32 = 2
+export const FLAG_NO_DARKEN: u32 = 4
+export const FLAG_NO_KERN: u32 = 8
+export const FLAG_FORCE_MSDF: u32 = 16
+export const FLAG_TOP_Y: u32 = 32
+export const FLAG_MONO_GRID: u32 = 64
+
+export const MODE_GRAY: u8 = 0
+export const MODE_LCD_RGB: u8 = 1
+
+export const CACHE_SLOTS: u32 = 2048
+export const CACHE_MASK: u32 = 2047
+export const OFF_SLOTS: u64 = 0
+export const OFF_SCRATCH: u64 = 65536
+export const OFF_DEFLATE_WS: u64 = 81920
+export const OFF_MSDF_CHUNK: u64 = 90112
+export const OFF_ARENA: u64 = 126976
+export const MIN_CACHE_BYTES: u64 = 192512
+
+export const MAX_RAST_COLS: i64 = 512
+export const MAX_RAST_ROWS: i64 = 384
+export const MAX_MSDF_DIM: i64 = 384
+export const MAX_CONTOURS: u64 = 64
+export const MAX_PTS: u64 = 512
+export const MSDF_THRESHOLD_Q6: u32 = 28 * 64
+export const MSDF_CHUNK_CAP: u64 = 36864
+
+export const MAGIC_LE: u32 = 0x46594C47
+export const VERSION: u32 = 2
+export const FILE_HDR_SIZE: u64 = 48
+export const FACE_DIR_SIZE: u64 = 16
+export const FACE_HDR_SIZE: u64 = 96
+export const GLYPH_SIZE: u64 = 24
+export const POINT_SIZE: u64 = 6
+export const MAX_BYTES: u64 = 64 * 1024 * 1024
+export const MAX_STRINGS: u64 = 65536
+export const MIN_UPEM: u32 = 64
+export const MAX_UPEM: u32 = 16384
+export const MAX_GLYPHS: u32 = 65535
+export const MAX_KERN_CLS: u32 = 255
+export const MAX_UNICODE: u32 = 0x10FFFF
+
+// ============================================================================
+// Public & Internal Structs
+// ============================================================================
+
+export struct LineMetrics
+	ascent_px: i32
+	descent_px: i32
+	line_h_px: i32
+	x_height: i32
+	cap_height: i32
+	mono_adv: i32
+end
+const assert(sizeof(LineMetrics) == 24)
+
+export struct DrawParams
+	face: u32
+	ppem_q6: u32
+	x_q6: i32
+	base_y: i32
+	fg_argb: u32
+	flags: u32
+	cell_w: i32
+	_pad: u32
+end
+const assert(sizeof(DrawParams) == 32)
+
+export struct Stats
+	hits: u32
+	misses: u32
+	outline_rasts: u32
+	msdf_rasts: u32
+	resets: u32
+	arena_used: u32
+end
+const assert(sizeof(Stats) == 24)
+
+export struct FaceInfo
+	family_ptr: u64
+	family_len: u32
+	style_len: u32
+	style_ptr: u64
+	license_ptr: u64
+	license_len: u32
+	role: u32
+	slant: u32
+	weight: u32
+	width_class: u32
+	kern_format: u32
+	flags: u32
+	glyph_count: u32
+	upem: u32
+	_pad: u32
+end
+const assert(sizeof(FaceInfo) == 72)
+
+export struct Service
+	pack_ptr: u64
+	pack_len: u64
+	cache_ptr: u64
+	cache_cap: u64
+	cc_ptr: u64
+	fb_pack_ptr: u64
+	fb_pack_len: u64
+	face_offs: [16]u32
+	face_lens: [16]u32
+	fb_face_offs: [16]u32
+	fb_face_lens: [16]u32
+	strings_off: u32
+	strings_len: u32
+	fb_strings_off: u32
+	fb_strings_len: u32
+	valid: u32
+	num_faces: u32
+	fb_valid: u32
+	fb_num_faces: u32
+	arena_pos: u32
+	arena_cap: u32
+	msdf_cur_face: u32
+	msdf_cur_cid: u32
+	msdf_cur_len: u32
+	hits: u32
+	misses: u32
+	outline_rasts: u32
+	msdf_rasts: u32
+	resets: u32
+	lru_clock: u32
+	_pad0: u32
+end
+const assert(sizeof(Service) == 392)
+
+struct PackMeta
+	face_offs: [16]u32
+	face_lens: [16]u32
+	num_faces: u32
+	strings_off: u32
+	strings_len: u32
+	_pad: u32
+end
+const assert(sizeof(PackMeta) == 144)
+
+struct CacheSlot
+	key: u64
+	mask_off: u32
+	lru_tick: u32
+	w: u16
+	h: u16
+	bear_x: i16
+	bear_y: i16
+	stride: u16
+	mode: u8
+	valid: u8
+	_pad: u32
+end
+const assert(sizeof(CacheSlot) == 32)
+
+struct BlueZones
+	z0: i32
+	z2: i32
+	z3: i32
+	z4: i32
+	z0p: i32
+	z2p: i32
+	z3p: i32
+	z4p: i32
+end
+const assert(sizeof(BlueZones) == 32)
+
+struct AreaGrid
+	area: *i32
+	cover: *i32
+	cols: i32
+	rows: i32
+end
+const assert(sizeof(AreaGrid) == 24)
+
+struct RastRequest
+	fb: *const u8
+	face_len: u32
+	face: u32
+	pgid: u32
+	ppem_q6: u32
+	phase: u32
+	mode: u32
+	flags: u32
+	_pad: u32
+end
+const assert(sizeof(RastRequest) == 40)
+
+region text, align=16
+	function _clear_cache_slots(service: *Service)
+		if service.cache_ptr == 0 then return end
+		local slots = service.cache_ptr as *CacheSlot
+		local idx: u32 = 0
+		while idx < CACHE_SLOTS do
+			slots[idx].key = 0
+			slots[idx].valid = 0
+			slots[idx].lru_tick = 0
+			idx += 1
+		end
+		service.arena_pos = 0
+		service.lru_clock = 0
+		service.msdf_cur_face = 0xFFFFFFFF
+		service.msdf_cur_cid = 0xFFFFFFFF
+		service.msdf_cur_len = 0
+	end
+
+	function _face_slice(service: *const Service, face_in: u32): (*const u8, u32)
+		local face = face_in
+		if face >= FACE_FALLBACK_BASE then
+			if service.fb_valid ~= 0 then
+				local idx = face - FACE_FALLBACK_BASE
+				if idx < service.fb_num_faces then
+					local base = service.fb_pack_ptr as *const u8
+					return &base[service.fb_face_offs[idx]], service.fb_face_lens[idx]
+				end
+			end
+			face = 0
+		else
+			if face >= service.num_faces then face = 0 end
+		end
+		local base = service.pack_ptr as *const u8
+		return &base[service.face_offs[face]], service.face_lens[face]
+	end
+
+	function _crc32c_pack(data: *const u8, length: u64): u32
+		local crc = crc32c.hash(data, 16)
+		local zero: u32 = 0
+		crc = crc32c.update(crc, (&zero) as *const u8, 4)
+		return crc32c.update(crc, &data[20], (length - 20) as usize)
+	end
+
+	function _validate_glyphs_outlines(fb: *const u8, goff: u64, ooff: u64, olen: u64, gcnt: u64): u64
+		local g: u64 = 0
+		while g < gcnt do
+			local ge_off = goff + g * GLYPH_SIZE
+			local rec_off = math.read_le32_u(fb, ge_off + 16) as u64
+			local rec_len = math.read_le32_u(fb, ge_off + 20) as u64
+
+			if rec_len == 0 then
+				if rec_off ~= 0 then return ERR_BAD_PACK end
+			else
+				if (rec_off & 1) ~= 0 or rec_off > olen or rec_len > olen - rec_off or rec_len < 4 then
+					return ERR_BAD_PACK
+				end
+				local o_abs = ooff + rec_off
+				local ncont = math.read_le16_u(fb, o_abs) as u64
+				if ncont == 0 or ncont > MAX_CONTOURS then return ERR_BAD_PACK end
+				local npts = math.read_le16_u(fb, o_abs + 2) as u64
+				if npts < 3 or npts > MAX_PTS then return ERR_BAD_PACK end
+
+				local hdr_b = (4 + (ncont << 1) + 3) & (~(3 as u64))
+				if hdr_b + npts * POINT_SIZE > rec_len then return ERR_BAD_PACK end
+
+				local c: u64 = 0
+				local acc: u64 = 0
+				while c < ncont do
+					local cl = math.read_le16_u(fb, o_abs + 4 + (c << 1)) as u64
+					if cl < 3 then return ERR_BAD_PACK end
+					acc += cl
+					c += 1
+				end
+				if acc ~= npts then return ERR_BAD_PACK end
+
+				local pcur = &fb[o_abs + hdr_b]
+				local pi: u64 = 0
+				while pi < npts do
+					if pcur[pi * 6 + 4] > 1 or pcur[pi * 6 + 5] ~= 0 then
+						return ERR_BAD_PACK
+					end
+					pi += 1
+				end
+			end
+			g += 1
+		end
+		return OK
+	end
+
+	function _validate_pack(pack: *const u8, plen: u64, meta: *PackMeta, trusted: bool): u64
+		if pack == nil or plen < FILE_HDR_SIZE or plen > MAX_BYTES then return ERR_BAD_PACK end
+		if math.read_le32_u(pack, 0) ~= MAGIC_LE then return ERR_BAD_PACK end
+		if math.read_le16_u(pack, 4) ~= VERSION then return ERR_BAD_PACK end
+
+		local nfaces = math.read_le16_u(pack, 6)
+		if nfaces == 0 or nfaces > MAX_FACES then return ERR_BAD_PACK end
+
+		local flags = math.read_le32_u(pack, 8)
+		if (flags >> 1) ~= 0 then return ERR_BAD_PACK end
+		if math.read_le32_u(pack, 12) as u64 ~= plen then return ERR_BAD_PACK end
+		local stored_crc = math.read_le32_u(pack, 16)
+		if math.read_le32_u(pack, 20) as u64 ~= FILE_HDR_SIZE then return ERR_BAD_PACK end
+
+		local str_off = math.read_le32_u(pack, 24) as u64
+		if (str_off & 3) ~= 0 then return ERR_BAD_PACK end
+		local str_len = math.read_le32_u(pack, 28) as u64
+		if str_len > MAX_STRINGS then return ERR_BAD_PACK end
+
+		local rw: u64 = 32
+		while rw < 48 do
+			if math.read_le32_u(pack, rw) ~= 0 then return ERR_BAD_PACK end
+			rw += 4
+		end
+
+		local dir_end = FILE_HDR_SIZE + (nfaces as u64) * FACE_DIR_SIZE
+		if dir_end > plen or str_off < dir_end or str_off > plen or str_len > plen - str_off then
+			return ERR_BAD_PACK
+		end
+		local file_prev_end = (str_off + str_len + 3) & (~(3 as u64))
+
+		if not trusted and (flags & PACK_FLAG_HAS_CRC) ~= 0 then
+			if _crc32c_pack(pack, plen) ~= stored_crc then return ERR_BAD_PACK end
+		end
+
+		local fi: u32 = 0
+		while fi < MAX_FACES do
+			meta.face_offs[fi] = 0
+			meta.face_lens[fi] = 0
+			fi += 1
+		end
+
+		fi = 0
+		while fi < nfaces do
+			local dir_off = FILE_HDR_SIZE + (fi as u64) * FACE_DIR_SIZE
+			local foff = math.read_le32_u(pack, dir_off) as u64
+			local flen = math.read_le32_u(pack, dir_off + 4) as u64
+			if (foff & 3) ~= 0 or flen < FACE_HDR_SIZE or foff > plen or flen > plen - foff then
+				return ERR_BAD_PACK
+			end
+			if foff < file_prev_end then return ERR_BAD_PACK end
+			file_prev_end = foff + flen
+
+			local dir_role = pack[dir_off + 8] as u32
+			local dir_slant = pack[dir_off + 9] as u32
+			local dir_wt = math.read_le16_u(pack, dir_off + 10)
+			local dir_flags = math.read_le32_u(pack, dir_off + 12)
+			if dir_role > ROLE_MAX or dir_slant > SLANT_MAX or dir_wt < 100 or dir_wt > 900 or (dir_flags >> 3) ~= 0 then
+				return ERR_BAD_PACK
+			end
+
+			meta.face_offs[fi] = foff as u32
+			meta.face_lens[fi] = flen as u32
+			local fb = &pack[foff]
+
+			// String spans: family (+0/+4), style (+8/+6), license (+12/+16)
+			local so0 = math.read_le32_u(fb, 0) as u64
+			local sl0 = math.read_le16_u(fb, 4) as u64
+			if so0 > str_len or sl0 > str_len - so0 then return ERR_BAD_PACK end
+			local so1 = math.read_le32_u(fb, 8) as u64
+			local sl1 = math.read_le16_u(fb, 6) as u64
+			if so1 > str_len or sl1 > str_len - so1 then return ERR_BAD_PACK end
+			local so2 = math.read_le32_u(fb, 12) as u64
+			local sl2 = math.read_le16_u(fb, 16) as u64
+			if so2 > str_len or sl2 > str_len - so2 then return ERR_BAD_PACK end
+
+			// Mirror checks
+			if fb[18] as u32 ~= dir_role or fb[19] as u32 ~= dir_slant
+				or math.read_le16_u(fb, 20) ~= dir_wt or math.read_le16_u(fb, 46) ~= dir_flags then
+				return ERR_BAD_PACK
+			end
+
+			local wcls = fb[22] as u32
+			local kfmt = fb[23] as u32
+			if wcls > WIDTH_MAX or kfmt > KERN_SORTED_PAIRS then return ERR_BAD_PACK end
+
+			local upem = math.read_le16_u(fb, 24)
+			if upem < MIN_UPEM or upem > MAX_UPEM then return ERR_BAD_PACK end
+			if math.read_le16_s(fb, 26) <= 0 or math.read_le16_s(fb, 28) > 0
+				or math.read_le16_s(fb, 30) < 0 or math.read_le16_s(fb, 32) < 0 or math.read_le16_s(fb, 34) < 0 then
+				return ERR_BAD_PACK
+			end
+
+			local gcnt = math.read_le32_u(fb, 48) as u64
+			if gcnt == 0 or gcnt > MAX_GLYPHS as u64 then return ERR_BAD_PACK end
+			if math.read_le32_u(fb, 92) ~= 0 then return ERR_BAD_PACK end
+
+			// Section 1: cmap (+52/+56)
+			local sec_end = FACE_HDR_SIZE
+			local cmap_off = math.read_le32_u(fb, 52) as u64
+			local cmap_len = math.read_le32_u(fb, 56) as u64
+			if (cmap_off & 3) ~= 0 or cmap_off < sec_end or cmap_len < 260 or cmap_off > flen or cmap_len > flen - cmap_off then
+				return ERR_BAD_PACK
+			end
+			sec_end = cmap_off + cmap_len
+
+			local ai: u64 = 0
+			while ai < 128 do
+				if math.read_le16_u(fb, cmap_off + (ai << 1)) as u64 >= gcnt then return ERR_BAD_PACK end
+				ai += 1
+			end
+			local run_cnt = math.read_le32_u(fb, cmap_off + 256) as u64
+			if run_cnt > 0x110000 or run_cnt * 12 > cmap_len - 260 then return ERR_BAD_PACK end
+			local prev_cp: u64 = 0x80
+			local ri: u64 = 0
+			while ri < run_cnt do
+				local roff = cmap_off + 260 + ri * 12
+				local cp_start = math.read_le32_u(fb, roff) as u64
+				local cnt = math.read_le32_u(fb, roff + 4) as u64
+				local gid_start = math.read_le32_u(fb, roff + 8) as u64
+				if cp_start < prev_cp or cnt == 0 or cnt > 0x110000 or cp_start + cnt > 0x110000 then
+					return ERR_BAD_PACK
+				end
+				if gid_start >= gcnt or cnt > gcnt - gid_start then return ERR_BAD_PACK end
+				prev_cp = cp_start + cnt
+				ri += 1
+			end
+
+			// Section 2: glyphs (+60/+64)
+			local glyphs_off = math.read_le32_u(fb, 60) as u64
+			local glyphs_len = math.read_le32_u(fb, 64) as u64
+			if (glyphs_off & 3) ~= 0 or glyphs_off < sec_end or glyphs_len ~= gcnt * GLYPH_SIZE
+				or glyphs_off > flen or glyphs_len > flen - glyphs_off then
+				return ERR_BAD_PACK
+			end
+			sec_end = glyphs_off + glyphs_len
+
+			// Section 3: outlines (+68/+72)
+			local out_off = math.read_le32_u(fb, 68) as u64
+			local out_len = math.read_le32_u(fb, 72) as u64
+			if out_len ~= 0 then
+				if (out_off & 3) ~= 0 or out_off < sec_end or out_off > flen or out_len > flen - out_off then
+					return ERR_BAD_PACK
+				end
+				sec_end = out_off + out_len
+			elseif out_off ~= 0 then
+				return ERR_BAD_PACK
+			end
+
+			if not trusted then
+				if _validate_glyphs_outlines(fb, glyphs_off, out_off, out_len, gcnt) ~= OK then
+					return ERR_BAD_PACK
+				end
+			end
+
+			// Section 4: kern (+76/+80)
+			local koff = math.read_le32_u(fb, 76) as u64
+			local klen = math.read_le32_u(fb, 80) as u64
+			local has_kern = (dir_flags & FACE_FLAG_HAS_KERN) ~= 0
+			if kfmt == KERN_NONE then
+				if koff ~= 0 or klen ~= 0 or has_kern then return ERR_BAD_PACK end
+			else
+				if not has_kern or klen == 0 or (koff & 3) ~= 0 or koff < sec_end or koff > flen or klen > flen - koff then
+					return ERR_BAD_PACK
+				end
+				sec_end = koff + klen
+				if kfmt == KERN_CLASS_MATRIX then
+					if klen < 8 then return ERR_BAD_PACK end
+					local nl = math.read_le16_u(fb, koff) as u64
+					local nr = math.read_le16_u(fb, koff + 2) as u64
+					if nl == 0 or nl > MAX_KERN_CLS as u64 or nr == 0 or nr > MAX_KERN_CLS as u64
+						or math.read_le32_u(fb, koff + 4) ~= 0 then
+						return ERR_BAD_PACK
+					end
+					local cls_stride = (gcnt + 3) & (~(3 as u64))
+					local mat_bytes = ((nl * nr) << 1)
+					mat_bytes = (mat_bytes + 3) & (~(3 as u64))
+					if 8 + (cls_stride << 1) + mat_bytes > klen then return ERR_BAD_PACK end
+				else
+					if klen < 4 then return ERR_BAD_PACK end
+					local pcnt = math.read_le32_u(fb, koff) as u64
+					if pcnt > 8388608 or (pcnt << 3) > klen - 4 then return ERR_BAD_PACK end
+				end
+			end
+
+			// Section 5: optional msdf (+84/+88)
+			local moff = math.read_le32_u(fb, 84) as u64
+			local mlen = math.read_le32_u(fb, 88) as u64
+			local has_msdf = (dir_flags & FACE_FLAG_HAS_MSDF) ~= 0
+			if mlen == 0 then
+				if moff ~= 0 or has_msdf or math.read_le16_u(fb, 42) ~= 0 or math.read_le16_u(fb, 44) ~= 0 then
+					return ERR_BAD_PACK
+				end
+			else
+				if not has_msdf or (moff & 3) ~= 0 or moff < sec_end or mlen < 8 or moff > flen or mlen > flen - moff then
+					return ERR_BAD_PACK
+				end
+				if math.read_le16_u(fb, 42) == 0 or math.read_le16_u(fb, 44) == 0 then return ERR_BAD_PACK end
+				local nchunks = math.read_le32_u(fb, moff) as u64
+				local dcnt = math.read_le32_u(fb, moff + 4) as u64
+				if dcnt > gcnt or nchunks > 65535 or (nchunks + dcnt) * 12 > mlen - 8 then
+					return ERR_BAD_PACK
+				end
+			end
+
+			fi += 1
+		end
+
+		meta.num_faces = nfaces
+		meta.strings_off = str_off as u32
+		meta.strings_len = str_len as u32
+		return OK
+	end
+
+	function _resolve_face_in_pack(pack: *const u8, offs: *const u32, nfaces: u32, role: u32, wt: u32, slant: u32): (u32, u64)
+		if nfaces == 0 then return 0xFFFFFFFF, ~0 as u64 end
+		local best_idx: u32 = 0
+		local best_pen: u64 = ~0 as u64
+		local fi: u32 = 0
+		while fi < nfaces do
+			local fb = &pack[offs[fi]]
+			local pen: u64 = 0
+			if fb[18] as u32 ~= role then pen = 0x10000000 end
+			local fs = fb[19] as u32
+			if fs ~= slant then
+				if fs == SLANT_UPRIGHT then pen += 0x01000000 else pen += 0x02000000 end
+			end
+			local fw = math.read_le16_u(fb, 20)
+			local dw: u64 = 0
+			if fw >= wt then dw = (fw - wt) as u64 else dw = (wt - fw) as u64 end
+			if dw > 0x00FFFFFF then dw = 0x00FFFFFF end
+			pen += dw
+			if pen < best_pen then
+				best_pen = pen
+				best_idx = fi
+			end
+			fi += 1
+		end
+		return best_idx, best_pen
+	end
+
+	function _compute_contour_normals_x(pts: *const u8, cstart: u64, clen: u64, out_nx: *i32)
+		if clen < 3 then return end
+		local idx: u64 = 0
+		while idx < clen do
+			local cur_off = (cstart + idx) * 6
+			local cur_x = math.read_le16_s(pts, cur_off) as i64
+			local cur_y = math.read_le16_s(pts, cur_off + 2) as i64
+
+			local prev_i = idx - 1
+			if idx == 0 then prev_i = clen - 1 end
+			local prev_off = (cstart + prev_i) * 6
+			local ddx = cur_x - (math.read_le16_s(pts, prev_off) as i64)
+			local ddy = cur_y - (math.read_le16_s(pts, prev_off + 2) as i64)
+			local l0 = math.isqrt_64((ddx * ddx + ddy * ddy) as u64) as i64
+			local n0x: i64 = 0
+			local n0y: i64 = 0
+			if l0 ~= 0 then
+				n0x = math.divide_signed_64((-ddy) << 14, l0)
+				n0y = math.divide_signed_64(ddx << 14, l0)
+			end
+
+			local next_i = idx + 1
+			if next_i >= clen then next_i = 0 end
+			local next_off = (cstart + next_i) * 6
+			ddx = (math.read_le16_s(pts, next_off) as i64) - cur_x
+			ddy = (math.read_le16_s(pts, next_off + 2) as i64) - cur_y
+			local l1 = math.isqrt_64((ddx * ddx + ddy * ddy) as u64) as i64
+			local n1x: i64 = 0
+			local n1y: i64 = 0
+			if l1 ~= 0 then
+				n1x = math.divide_signed_64((-ddy) << 14, l1)
+				n1y = math.divide_signed_64(ddx << 14, l1)
+			end
+
+			local bx = n0x + n1x
+			local by = n0y + n1y
+			local bl = math.isqrt_64((bx * bx + by * by) as u64) as i64
+			local nx_val = n0x
+			if bl ~= 0 then
+				local ux = math.divide_signed_64(bx << 14, bl)
+				local uy = math.divide_signed_64(by << 14, bl)
+				if l0 ~= 0 then
+					local dot = (ux * n0x + uy * n0y) >> 14
+					if dot < 11703 then dot = 11703 end
+					if dot > 16384 then dot = 16384 end
+					nx_val = math.divide_signed_64(ux << 14, dot)
+				else
+					nx_val = ux
+				end
+			end
+			if nx_val > 24000 then nx_val = 24000 end
+			if nx_val < -24000 then nx_val = -24000 end
+			out_nx[cstart + idx] = nx_val as i32
+			idx += 1
+		end
+	end
+
+	function _decode_utf8(s_ptr: *const u8, pos: u64, len: u64): (u32, u64)
+		local lead = s_ptr[pos] as u32
+		if lead < 0x80 then return lead, 1 end
+
+		if (lead & 0xE0) == 0xC0 then
+			if pos + 1 < len then
+				local b1 = s_ptr[pos + 1] as u32
+				if (b1 & 0xC0) == 0x80 then
+					local cp = ((lead & 0x1F) << 6) | (b1 & 0x3F)
+					if cp >= 0x80 then return cp, 2 end
+				end
+			end
+			return 0xFFFD, 1
+		end
+
+		if (lead & 0xF0) == 0xE0 then
+			if pos + 2 < len then
+				local b1 = s_ptr[pos + 1] as u32
+				local b2 = s_ptr[pos + 2] as u32
+				if (b1 & 0xC0) == 0x80 and (b2 & 0xC0) == 0x80 then
+					local cp = ((lead & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F)
+					if cp >= 0x800 and (cp >> 11) ~= 0x1B then return cp, 3 end
+				end
+			end
+			return 0xFFFD, 1
+		end
+
+		if (lead & 0xF8) == 0xF0 then
+			if pos + 3 < len then
+				local b1 = s_ptr[pos + 1] as u32
+				local b2 = s_ptr[pos + 2] as u32
+				local b3 = s_ptr[pos + 3] as u32
+				if (b1 & 0xC0) == 0x80 and (b2 & 0xC0) == 0x80 and (b3 & 0xC0) == 0x80 then
+					local cp = ((lead & 0x07) << 18) | ((b1 & 0x3F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F)
+					if cp >= 0x10000 and cp <= 0x10FFFF then return cp, 4 end
+				end
+			end
+		end
+		return 0xFFFD, 1
+	end
+
+	function _cmap_lookup(fb: *const u8, cp: u32): u32
+		local num_g = math.read_le32_u(fb, 48)
+		local cmap_off = math.read_le32_u(fb, 52) as u64
+		if cp < 128 then
+			local g = math.read_le16_u(fb, cmap_off + ((cp as u64) << 1))
+			if g >= num_g then return 0 end
+			return g
+		end
+		local run_cnt = math.read_le32_u(fb, cmap_off + 256) as u64
+		if run_cnt == 0 then return 0 end
+		local lo: u64 = 0
+		local hi: u64 = run_cnt
+		local runs_base = cmap_off + 260
+		while lo < hi do
+			local mid = lo + ((hi - lo) >> 1)
+			local roff = runs_base + mid * 12
+			local cp_start = math.read_le32_u(fb, roff)
+			if cp < cp_start then
+				hi = mid
+			else
+				local cnt = math.read_le32_u(fb, roff + 4)
+				if cp >= cp_start + cnt then
+					lo = mid + 1
+				else
+					local gid = math.read_le32_u(fb, roff + 8) + (cp - cp_start)
+					if gid >= num_g then return 0 end
+					return gid
+				end
+			end
+		end
+		return 0
+	end
+
+	function _kern_lookup(fb: *const u8, g1: u32, g2: u32): i64
+		local kfmt = fb[23] as u32
+		if kfmt == KERN_NONE then return 0 end
+		if math.read_le32_u(fb, 80) == 0 then return 0 end
+		local num_g = math.read_le32_u(fb, 48)
+		if g1 >= num_g or g2 >= num_g then return 0 end
+		local koff = math.read_le32_u(fb, 76) as u64
+
+		if kfmt == KERN_CLASS_MATRIX then
+			local nl = math.read_le16_u(fb, koff) as u64
+			local nr = math.read_le16_u(fb, koff + 2) as u64
+			if nl == 0 or nr == 0 then return 0 end
+			local cls_stride = ((num_g as u64) + 3) & (~(3 as u64))
+			local c_l = fb[koff + 8 + (g1 as u64)] as u64
+			if c_l >= nl then return 0 end
+			local c_r = fb[koff + 8 + cls_stride + (g2 as u64)] as u64
+			if c_r >= nr then return 0 end
+			return math.read_le16_s(fb, koff + 8 + (cls_stride << 1) + ((c_l * nr + c_r) << 1)) as i64
+		elseif kfmt == KERN_SORTED_PAIRS then
+			local pcnt = math.read_le32_u(fb, koff) as u64
+			if pcnt == 0 then return 0 end
+			local target = ((g1 as u64) << 16) | (g2 as u64)
+			local lo: u64 = 0
+			local hi: u64 = pcnt
+			local pbase = koff + 4
+			while lo < hi do
+				local mid = lo + ((hi - lo) >> 1)
+				local poff = pbase + (mid << 3)
+				local key = ((math.read_le16_u(fb, poff) as u64) << 16) | (math.read_le16_u(fb, poff + 2) as u64)
+				if target < key then
+					hi = mid
+				elseif target > key then
+					lo = mid + 1
+				else
+					return math.read_le16_s(fb, poff + 4) as i64
+				end
+			end
+		end
+		return 0
+	end
+
+	function _warp_y_q6(y: i64, zn: *const BlueZones): i64
+		if y <= 0 then
+			local z0 = zn.z0 as i64
+			if z0 >= 0 then return y end
+			local z0p = zn.z0p as i64
+			if y >= z0 then
+				return math.divide_signed_64(y * z0p + (z0 >> 1), z0)
+			end
+			return y - z0 + z0p
+		end
+		local z2 = zn.z2 as i64
+		if y <= z2 then
+			if z2 <= 0 then return y end
+			return math.divide_signed_64(y * (zn.z2p as i64) + (z2 >> 1), z2)
+		end
+		local z3 = zn.z3 as i64
+		if y <= z3 then
+			local z2p = zn.z2p as i64
+			local span = z3 - z2
+			if span <= 0 then return y - z2 + z2p end
+			return z2p + math.divide_signed_64((y - z2) * ((zn.z3p as i64) - z2p) + (span >> 1), span)
+		end
+		local z4 = zn.z4 as i64
+		if y <= z4 then
+			local z3p = zn.z3p as i64
+			local span = z4 - z3
+			if span <= 0 then return y - z3 + z3p end
+			return z3p + math.divide_signed_64((y - z3) * ((zn.z4p as i64) - z3p) + (span >> 1), span)
+		end
+		return y - z4 + (zn.z4p as i64)
+	end
+
+	function _area_add_cell(grid: *AreaGrid, roff: i64, ix: i64, fx_sum: i64, cdy: i64)
+		if cdy == 0 then return end
+		if ix < 0 then
+			grid.cover[roff] = ((grid.cover[roff] as i64) + cdy) as i32
+			return
+		end
+		if ix >= grid.cols as i64 then return end
+		local idx = roff + ix
+		grid.area[idx] = ((grid.area[idx] as i64) + (128 - fx_sum) * cdy) as i32
+		grid.cover[idx] = ((grid.cover[idx] as i64) + cdy) as i32
+	end
+
+	function _area_emit_row_seg(grid: *AreaGrid, row: i64, sx0: i64, sy0: i64, sx1: i64, sy1: i64)
+		local dy = sy1 - sy0
+		if dy == 0 then return end
+		local roff = row * ((grid.cols as i64) + 1)
+		local col = sx0 >> 6
+		local c1 = sx1 >> 6
+		if col == c1 then
+			local fx_sum = (sx0 - (col << 6)) + (sx1 - (c1 << 6))
+			_area_add_cell(grid, roff, col, fx_sum, dy)
+			return
+		end
+		local dx_tot = sx1 - sx0
+		local step: i64 = 1
+		if dx_tot < 0 then step = -1 end
+		local cur_x = sx0
+		local cur_y = sy0
+		while col ~= c1 do
+			local edge_x: i64 = col << 6
+			local fx_end: i64 = 0
+			if step > 0 then
+				edge_x = (col + 1) << 6
+				fx_end = 64
+			end
+			local ny = sy0 + math.divide_signed_64((edge_x - sx0) * dy, dx_tot)
+			_area_add_cell(grid, roff, col, (cur_x - (col << 6)) + fx_end, ny - cur_y)
+			cur_x = edge_x
+			cur_y = ny
+			col += step
+		end
+		_area_add_cell(grid, roff, c1, (cur_x - (c1 << 6)) + (sx1 - (c1 << 6)), sy1 - cur_y)
+	end
+
+	function _area_emit_line(grid: *AreaGrid, x0: i64, y0: i64, x1: i64, y1: i64)
+		if y0 == y1 then return end
+		if y0 <= 0 and y1 <= 0 then return end
+		local rows = grid.rows as i64
+		if y0 >= (rows << 6) and y1 >= (rows << 6) then return end
+
+		local row = y0 >> 6
+		local r1 = y1 >> 6
+		if row == r1 then
+			if row >= 0 and row < rows then
+				_area_emit_row_seg(grid, row, x0, y0, x1, y1)
+			end
+			return
+		end
+
+		local dx_tot = x1 - x0
+		local dy_tot = y1 - y0
+		local step: i64 = 1
+		if dy_tot < 0 then step = -1 end
+		local cur_x = x0
+		local cur_y = y0
+		while row ~= r1 do
+			local edge_y: i64 = row << 6
+			if step > 0 then edge_y = (row + 1) << 6 end
+			local nx = x0 + math.divide_signed_64((edge_y - y0) * dx_tot, dy_tot)
+			if row >= 0 and row < rows then
+				_area_emit_row_seg(grid, row, cur_x, cur_y, nx, edge_y)
+			end
+			cur_x = nx
+			cur_y = edge_y
+			row += step
+		end
+		if r1 >= 0 and r1 < rows then
+			_area_emit_row_seg(grid, r1, cur_x, cur_y, x1, y1)
+		end
+	end
+
+	function _area_emit_quad(grid: *AreaGrid, x0: i64, y0: i64, cx_p: i64, cy_p: i64, x1: i64, y1: i64)
+		local dev_x = x0 - (cx_p << 1) + x1
+		if dev_x < 0 then dev_x = -dev_x end
+		local dev_y = y0 - (cy_p << 1) + y1
+		if dev_y < 0 then dev_y = -dev_y end
+		local dev = (dev_x + dev_y) as u64
+
+		local n: i64 = 2
+		if dev > 4 then
+			n = (math.isqrt_32(dev as u32) as i64) + 1
+			if n < 2 then n = 2 end
+			if n > 16 then n = 16 end
+		end
+		local n2 = n * n
+		local half_n2 = n2 >> 1
+		local px = x0
+		local py = y0
+		local k: i64 = 1
+		while k < n do
+			local wt1 = ((n - k) * k) << 1
+			local wt2 = k * k
+			local nx = x0 + math.divide_signed_64(wt1 * (cx_p - x0) + wt2 * (x1 - x0) + half_n2, n2)
+			local ny = y0 + math.divide_signed_64(wt1 * (cy_p - y0) + wt2 * (y1 - y0) + half_n2, n2)
+			_area_emit_line(grid, px, py, nx, ny)
+			px = nx
+			py = ny
+			k += 1
+		end
+		_area_emit_line(grid, px, py, x1, y1)
+	end
+
+	function _arena_alloc(service: *Service, nbytes: u32): u32
+		local aligned = ((nbytes as u64) + 3) & (~(3 as u64))
+		if aligned > service.arena_cap as u64 then return 0xFFFFFFFF end
+		if (service.arena_pos as u64) + aligned > service.arena_cap as u64 then
+			_clear_cache_slots(service)
+			service.resets += 1
+		end
+		local off = service.arena_pos
+		service.arena_pos = ((off as u64) + aligned) as u32
+		return off
+	end
+
+	function _raster_outline_to_slot(service: *Service, req: *const RastRequest, slot: *CacheSlot): u64
+		local fb = req.fb
+		local mode = req.mode
+		local ge_off = (math.read_le32_u(fb, 60) as u64) + (req.pgid as u64) * GLYPH_SIZE
+		local rec_len = math.read_le32_u(fb, ge_off + 20) as u64
+		if rec_len == 0 then
+			slot.w = 0
+			slot.h = 0
+			slot.mask_off = 0
+			slot.mode = mode as u8
+			slot.valid = 1
+			return 1
+		end
+		local rec_off = math.read_le32_u(fb, ge_off + 16) as u64
+		local outlines_len = math.read_le32_u(fb, 72) as u64
+		if rec_off > outlines_len or rec_len > outlines_len - rec_off or rec_len < 4 then return 0 end
+		local out_base = (math.read_le32_u(fb, 68) as u64) + rec_off
+
+		local ncont = math.read_le16_u(fb, out_base) as u64
+		local npts = math.read_le16_u(fb, out_base + 2) as u64
+		if ncont == 0 or ncont > MAX_CONTOURS or npts < 3 or npts > MAX_PTS then return 0 end
+		local hdr_bytes = (4 + (ncont << 1) + 3) & (~(3 as u64))
+		if hdr_bytes + npts * POINT_SIZE > rec_len then return 0 end
+
+		local clens_off = out_base + 4
+		local pts_raw_off = out_base + hdr_bytes
+		local ci: u64 = 0
+		local sum_pts: u64 = 0
+		while ci < ncont do
+			local cl = math.read_le16_u(fb, clens_off + (ci << 1)) as u64
+			if cl < 3 then return 0 end
+			sum_pts += cl
+			ci += 1
+		end
+		if sum_pts ~= npts then return 0 end
+
+		local upem = math.read_le16_u(fb, 24) as u64
+		if upem == 0 then upem = 1000 end
+		local s16 = math.divide_unsigned_64((req.ppem_q6 as u64) << 16, upem) as i64
+
+		local do_hint = (req.flags & FLAG_NO_HINT) == 0 and req.ppem_q6 <= 26 * 64
+		local zones: BlueZones
+		zones.z0 = (((math.read_le16_s(fb, 28) as i64) * s16) >> 16) as i32
+		zones.z2 = (((math.read_le16_s(fb, 32) as i64) * s16) >> 16) as i32
+		zones.z3 = (((math.read_le16_s(fb, 34) as i64) * s16) >> 16) as i32
+		zones.z4 = (((math.read_le16_s(fb, 26) as i64) * s16) >> 16) as i32
+		zones.z0p = zones.z0
+		zones.z2p = zones.z2
+		zones.z3p = zones.z3
+		zones.z4p = zones.z4
+
+		if do_hint then
+			zones.z0p = (((zones.z0 as i64) + 32) >> 6 << 6) as i32
+			local z2p = (((zones.z2 as i64) + 40) >> 6) << 6
+			if z2p < 64 then z2p = 64 end
+			zones.z2p = z2p as i32
+			local z3p = (((zones.z3 as i64) + 32) >> 6) << 6
+			if z3p < z2p + 64 then z3p = z2p + 64 end
+			zones.z3p = z3p as i32
+			local z4p = (((zones.z4 as i64) + 32) >> 6) << 6
+			if z4p < z3p then z4p = z3p end
+			zones.z4p = z4p as i32
+		end
+
+		local hs_active = false
+		local hs0_fu: i64 = 0
+		local hs1_fu: i64 = 0
+		local hs0p: i64 = 0
+		local hs1p: i64 = 0
+		if do_hint then
+			local h0 = math.read_le16_s(fb, ge_off + 12) as i64
+			local h1 = math.read_le16_s(fb, ge_off + 14) as i64
+			if h0 ~= HSTEM_UNUSED as i64 and h1 ~= HSTEM_UNUSED as i64 and h1 > h0 then
+				hs0_fu = h0
+				hs1_fu = h1
+				local hb = _warp_y_q6((h0 * s16) >> 16, &zones)
+				local ht = _warp_y_q6((h1 * s16) >> 16, &zones)
+				local hwp = ((ht - hb + 32) >> 6) << 6
+				if hwp < 64 then hwp = 64 end
+				hs0p = ((hb + 32) >> 6) << 6
+				hs1p = hs0p + hwp
+				hs_active = true
+			end
+		end
+
+		local dark_q6: i64 = 0
+		if (req.flags & FLAG_NO_DARKEN) == 0 then
+			if req.ppem_q6 <= 12 * 64 then dark_q6 = 6
+			elseif req.ppem_q6 <= 18 * 64 then dark_q6 = 5
+			elseif req.ppem_q6 <= 26 * 64 then dark_q6 = 3
+			end
+			if dark_q6 ~= 0 and math.read_le16_u(fb, 20) >= 600 then
+				dark_q6 = (dark_q6 * 3) >> 2
+			end
+		end
+
+		local scr = service.cache_ptr + OFF_SCRATCH
+		local pts_x = scr as *i32
+		local pts_y = (scr + 2048) as *i32
+		local nx_buf = (scr + 4096) as *i32
+		local sub_row = (scr + 6144) as *u8
+		local pts_oc = (scr + 6656) as *u8
+
+		if dark_q6 ~= 0 then
+			local cstart: u64 = 0
+			ci = 0
+			while ci < ncont do
+				local clen = math.read_le16_u(fb, clens_off + (ci << 1)) as u64
+				_compute_contour_normals_x(&fb[pts_raw_off], cstart, clen, nx_buf)
+				cstart += clen
+				ci += 1
+			end
+		end
+
+		local phase_q6 = (req.phase as i64) << 4
+		local min_x: i64 = 0x7FFFFFFF
+		local min_y: i64 = 0x7FFFFFFF
+		local max_x: i64 = -0x7FFFFFFF
+		local max_y: i64 = -0x7FFFFFFF
+
+		local pi: u64 = 0
+		while pi < npts do
+			local po = pts_raw_off + pi * 6
+			pts_oc[pi] = fb[po + 4]
+			local x_fu = math.read_le16_s(fb, po) as i64
+			local y_fu = math.read_le16_s(fb, po + 2) as i64
+
+			local xq = ((x_fu * s16 + 32768) >> 16) + phase_q6
+			if dark_q6 ~= 0 then
+				xq += ((nx_buf[pi] as i64) * dark_q6) >> 14
+			end
+			if mode == MODE_LCD_RGB as u32 then
+				xq = xq * 3
+			end
+
+			local yq = (y_fu * s16 + 32768) >> 16
+			if do_hint then
+				local snapped = false
+				if hs_active then
+					local d0 = y_fu - hs0_fu
+					if d0 < 0 then d0 = -d0 end
+					if d0 <= 10 then
+						yq = hs0p
+						snapped = true
+					else
+						local d1 = y_fu - hs1_fu
+						if d1 < 0 then d1 = -d1 end
+						if d1 <= 10 then
+							yq = hs1p
+							snapped = true
+						end
+					end
+				end
+				if not snapped then
+					yq = _warp_y_q6(yq, &zones)
+				end
+			end
+
+			pts_x[pi] = xq as i32
+			pts_y[pi] = yq as i32
+			if xq < min_x then min_x = xq end
+			if xq > max_x then max_x = xq end
+			if yq < min_y then min_y = yq end
+			if yq > max_y then max_y = yq end
+			pi += 1
+		end
+
+		local px0: i64 = 0
+		local out_w: i64 = 0
+		local cols: i64 = 0
+		if mode == MODE_LCD_RGB as u32 then
+			local lx = (min_x >> 6) - 3
+			if lx < 0 then lx -= 2 end
+			px0 = math.divide_signed_32(lx as i32, 3) as i64
+			local rx = ((max_x + 63) >> 6) + 4
+			if rx >= 0 then rx += 2 end
+			out_w = (math.divide_signed_32(rx as i32, 3) as i64) - px0
+			cols = out_w * 3
+		else
+			px0 = (min_x >> 6) - 1
+			out_w = (((max_x + 63) >> 6) + 1) - px0
+			cols = out_w
+		end
+
+		local py_bot = (min_y >> 6) - 1
+		local py_top = ((max_y + 63) >> 6) + 1
+		local out_h = py_top - py_bot
+
+		if out_w <= 0 or out_h <= 0 then
+			slot.w = 0
+			slot.h = 0
+			slot.valid = 1
+			return 1
+		end
+		if cols > MAX_RAST_COLS or out_h > MAX_RAST_ROWS then return 0 end
+
+		local bx_q6 = px0
+		if mode == MODE_LCD_RGB as u32 then bx_q6 = bx_q6 * 3 end
+		bx_q6 = bx_q6 << 6
+		local by_q6 = py_top << 6
+
+		pi = 0
+		while pi < npts do
+			pts_x[pi] = ((pts_x[pi] as i64) - bx_q6) as i32
+			pts_y[pi] = (by_q6 - (pts_y[pi] as i64)) as i32
+			pi += 1
+		end
+
+		local stride_b = out_w as u64
+		if mode == MODE_LCD_RGB as u32 then stride_b = stride_b * 3 end
+		local mask_aligned = ((stride_b * (out_h as u64)) + 3) & (~(3 as u64))
+		local row_cell_bytes = ((cols as u64) + 1) << 3
+		local acap = service.arena_cap as u64
+		if mask_aligned + row_cell_bytes > acap then return 0 end
+
+		local band_h = math.divide_unsigned_64(acap - mask_aligned, row_cell_bytes)
+		if band_h > out_h as u64 then band_h = out_h as u64 end
+		if band_h == 0 then return 0 end
+
+		local total_need = mask_aligned + band_h * row_cell_bytes
+		if (service.arena_pos as u64) + total_need > acap then
+			_clear_cache_slots(service)
+			service.resets += 1
+		end
+		local mask_off = service.arena_pos as u64
+		local dst_mask = (service.cache_ptr + OFF_ARENA + mask_off) as *u8
+		local area_buf = (service.cache_ptr + OFF_ARENA + mask_off + mask_aligned) as *i32
+		local cover_buf = (service.cache_ptr + OFF_ARENA + mask_off + mask_aligned + (((cols as u64) + 1) * band_h << 2)) as *i32
+
+		local band_y: u64 = 0
+		while band_y < out_h as u64 do
+			local cur_h = band_h
+			if cur_h > (out_h as u64) - band_y then cur_h = (out_h as u64) - band_y end
+
+			local ncells = ((cols as u64) + 1) * cur_h
+			local zi: u64 = 0
+			while zi < ncells do
+				area_buf[zi] = 0
+				cover_buf[zi] = 0
+				zi += 1
+			end
+
+			local grid: AreaGrid = { area = area_buf, cover = cover_buf, cols = cols as i32, rows = cur_h as i32 }
+			local c_start: u64 = 0
+			ci = 0
+			while ci < ncont do
+				local clen = math.read_le16_u(fb, clens_off + (ci << 1)) as u64
+				local c_end = c_start + clen - 1
+				if c_start <= c_end then
+					local st_x: i64 = 0
+					local st_y: i64 = 0
+					local idx_c: u64 = 0
+					local lim: u64 = 0
+
+					if (pts_oc[c_start] & 1) ~= 0 then
+						st_x = pts_x[c_start] as i64
+						st_y = pts_y[c_start] as i64
+						idx_c = c_start + 1
+						lim = c_end
+					elseif (pts_oc[c_end] & 1) ~= 0 then
+						st_x = pts_x[c_end] as i64
+						st_y = pts_y[c_end] as i64
+						if c_end > c_start then
+							idx_c = c_start
+							lim = c_end - 1
+						else
+							idx_c = c_end + 1
+							lim = c_end
+						end
+					else
+						st_x = ((pts_x[c_end] as i64) + (pts_x[c_start] as i64)) >> 1
+						st_y = ((pts_y[c_end] as i64) + (pts_y[c_start] as i64)) >> 1
+						idx_c = c_start
+						lim = c_end
+					end
+
+					local cur_x = st_x
+					local cur_y = st_y
+					local has_off = false
+					local ox_p: i64 = 0
+					local oy_p: i64 = 0
+
+					while idx_c <= lim do
+						local qx = pts_x[idx_c] as i64
+						local qy = pts_y[idx_c] as i64
+						if (pts_oc[idx_c] & 1) == 0 then
+							if has_off then
+								local mx = (ox_p + qx) >> 1
+								local my = (oy_p + qy) >> 1
+								_area_emit_quad(&grid, cur_x, cur_y, ox_p, oy_p, mx, my)
+								cur_x = mx
+								cur_y = my
+							end
+							ox_p = qx
+							oy_p = qy
+							has_off = true
+						else
+							if has_off then
+								_area_emit_quad(&grid, cur_x, cur_y, ox_p, oy_p, qx, qy)
+								has_off = false
+							else
+								_area_emit_line(&grid, cur_x, cur_y, qx, qy)
+							end
+							cur_x = qx
+							cur_y = qy
+						end
+						idx_c += 1
+					end
+
+					if has_off then
+						_area_emit_quad(&grid, cur_x, cur_y, ox_p, oy_p, st_x, st_y)
+					else
+						_area_emit_line(&grid, cur_x, cur_y, st_x, st_y)
+					end
+				end
+				c_start = c_end + 1
+				ci += 1
+			end
+
+			local ri: u64 = 0
+			while ri < cur_h do
+				local roff = ri * ((cols as u64) + 1)
+				local dst_row = &dst_mask[(band_y + ri) * stride_b]
+				local acc: i64 = 0
+
+				if mode == MODE_LCD_RGB as u32 then
+					local x: u64 = 0
+					while x < cols as u64 do
+						local a = (area_buf[roff + x] as i64) + (acc << 7)
+						acc += cover_buf[roff + x] as i64
+						if a < 0 then a = -a end
+						local v = ((a as u64) * 255 + 4096) >> 13
+						if v > 255 then v = 255 end
+						sub_row[x] = v as u8
+						x += 1
+					end
+					// 5-tap ClearType FIR filter: [8, 77, 86, 77, 8] / 256
+					x = 0
+					while x < cols as u64 do
+						local s2: u64 = 0
+						if x >= 2 then s2 += sub_row[x - 2] as u64 end
+						if x + 2 < cols as u64 then s2 += sub_row[x + 2] as u64 end
+						local s1: u64 = 0
+						if x >= 1 then s1 += sub_row[x - 1] as u64 end
+						if x + 1 < cols as u64 then s1 += sub_row[x + 1] as u64 end
+						local fv = ((s2 << 3) + s1 * 77 + (sub_row[x] as u64) * 86 + 128) >> 8
+						if fv > 255 then fv = 255 end
+						dst_row[x] = fv as u8
+						x += 1
+					end
+				else
+					local x: u64 = 0
+					while x < cols as u64 do
+						local a = (area_buf[roff + x] as i64) + (acc << 7)
+						acc += cover_buf[roff + x] as i64
+						if a < 0 then a = -a end
+						local v = ((a as u64) * 255 + 4096) >> 13
+						if v > 255 then v = 255 end
+						dst_row[x] = v as u8
+						x += 1
+					end
+				end
+				ri += 1
+			end
+
+			band_y += cur_h
+			if band_y < out_h as u64 then
+				local dy_q6 = (cur_h as i64) << 6
+				pi = 0
+				while pi < npts do
+					pts_y[pi] = ((pts_y[pi] as i64) - dy_q6) as i32
+					pi += 1
+				end
+			end
+		end
+
+		service.arena_pos = (mask_off + mask_aligned) as u32
+		service.outline_rasts += 1
+		slot.mask_off = mask_off as u32
+		slot.w = out_w as u16
+		slot.h = out_h as u16
+		slot.bear_x = px0 as i16
+		slot.bear_y = py_top as i16
+		slot.stride = stride_b as u16
+		slot.mode = mode as u8
+		slot.valid = 1
+		return 1
+	end
+
+	function _ensure_msdf_chunk(service: *Service, face: u32, fb: *const u8, face_len: u32, cid: u32): *const u8
+		local buf = (service.cache_ptr + OFF_MSDF_CHUNK) as *u8
+		if service.msdf_cur_face == face and service.msdf_cur_cid == cid then
+			return buf
+		end
+
+		local msdf_sec = math.read_le32_u(fb, 84) as u64
+		local msdf_len = math.read_le32_u(fb, 88) as u64
+		if msdf_sec == 0 or msdf_len < 8 or msdf_sec + msdf_len > face_len as u64 then return 0 as *const u8 end
+
+		local nchunks = math.read_le32_u(fb, msdf_sec)
+		if cid >= nchunks then return 0 as *const u8 end
+		local dcnt = math.read_le32_u(fb, msdf_sec + 4) as u64
+		local dir_rel = 8 + dcnt * 12
+		if dir_rel + ((cid as u64) + 1) * 12 > msdf_len then return 0 as *const u8 end
+
+		local dir_off = msdf_sec + dir_rel + (cid as u64) * 12
+		local coff = math.read_le32_u(fb, dir_off) as u64
+		local clen = math.read_le32_u(fb, dir_off + 4) as u64
+		local rlen = math.read_le32_u(fb, dir_off + 8) as u64
+		if rlen > MSDF_CHUNK_CAP or coff + clen > msdf_len then return 0 as *const u8 end
+
+		service.msdf_cur_face = 0xFFFFFFFF
+		service.msdf_cur_cid = 0xFFFFFFFF
+		service.msdf_cur_len = 0
+
+		local ws = (service.cache_ptr + OFF_DEFLATE_WS) as *u8
+		local out_len, ok = deflate.zlib_decompress(&fb[msdf_sec + coff], clen as usize, buf, MSDF_CHUNK_CAP as usize, ws)
+		if not ok then return 0 as *const u8 end
+
+		service.msdf_cur_face = face
+		service.msdf_cur_cid = cid
+		service.msdf_cur_len = out_len as u32
+		return buf
+	end
+
+	inline function _med3_u64(a: u64, b: u64, c: u64): u64
+		local mn = a
+		local mx = b
+		if b < a then mn = b; mx = a end
+		if c < mx then mx = c end
+		if mn > mx then return mn end
+		return mx
+	end
+
+	function _raster_msdf_to_slot(service: *Service, req: *const RastRequest, slot: *CacheSlot): u64
+		local fb = req.fb
+		local msdf_len = math.read_le32_u(fb, 88) as u64
+		local msdf_sec = math.read_le32_u(fb, 84) as u64
+		if msdf_len < 8 or msdf_sec == 0 then return 0 end
+
+		local dcnt = math.read_le32_u(fb, msdf_sec + 4)
+		if req.pgid >= dcnt then return 0 end
+		local desc_off = msdf_sec + 8 + (req.pgid as u64) * 12
+		local ge_off = (math.read_le32_u(fb, 60) as u64) + (req.pgid as u64) * GLYPH_SIZE
+
+		local mch = math.read_le16_u(fb, desc_off)
+		if mch == 0xFFFF then return 0 end
+		local tw = fb[desc_off + 2] as u64
+		local th = fb[desc_off + 3] as u64
+		if tw < 2 or th < 2 then return 0 end
+		local moff = math.read_le32_u(fb, desc_off + 4) as u64
+
+		local chunk = _ensure_msdf_chunk(service, req.face, fb, req.face_len, mch)
+		if chunk == nil then return 0 end
+		if moff + ((tw * th) << 2) > service.msdf_cur_len as u64 then return 0 end
+		local tile = &chunk[moff]
+
+		local upem = math.read_le16_u(fb, 24) as u64
+		local dens = math.read_le16_u(fb, 42) as u64
+		local pxr = math.read_le16_u(fb, 44) as u64
+		if upem == 0 or dens == 0 or pxr == 0 or req.ppem_q6 == 0 then return 0 end
+
+		local tx0_fu = math.read_le16_s(fb, desc_off + 8) as i64
+		local ty0_fu = math.read_le16_s(fb, desc_off + 10) as i64
+		local ppem_q6 = req.ppem_q6 as u64
+		local phase_q6 = (req.phase as i64) << 4
+		local s16 = math.divide_unsigned_64(ppem_q6 << 16, upem) as i64
+
+		local px0 = (((((math.read_le16_s(fb, ge_off + 4) as i64) * s16) >> 16) + phase_q6) >> 6) - 1
+		local px1 = (((((math.read_le16_s(fb, ge_off + 8) as i64) * s16) >> 16) + phase_q6 + 63) >> 6) + 1
+		local out_w = px1 - px0
+		local py_bot = (((math.read_le16_s(fb, ge_off + 6) as i64) * s16) >> 22) - 1
+		local py_top = (((((math.read_le16_s(fb, ge_off + 10) as i64) * s16) >> 16) + 63) >> 6) + 1
+		local out_h = py_top - py_bot
+
+		if out_w <= 0 or out_h <= 0 or out_w > MAX_MSDF_DIM or out_h > MAX_MSDF_DIM then return 0 end
+
+		local mbytes = (out_w * out_h) as u64
+		if mbytes > service.arena_cap as u64 then return 0 end
+		local mask_off = _arena_alloc(service, mbytes as u32)
+		if mask_off == 0xFFFFFFFF then return 0 end
+		local dst_mask = (service.cache_ptr + OFF_ARENA + (mask_off as u64)) as *u8
+
+		local step_q8 = math.divide_unsigned_64((dens << 14) + (ppem_q6 >> 1), ppem_q6) as i64
+		local sd_scale_q8 = math.divide_unsigned_64(((pxr * ppem_q6) << 2) + (dens >> 1), dens) as i64
+
+		local u0_q8 = math.divide_signed_64((((px0 << 6) + 32 - phase_q6) * (dens as i64)) << 8, ppem_q6 as i64)
+			- math.divide_signed_64((tx0_fu * (dens as i64)) << 8, upem as i64)
+		local v_q8 = math.divide_signed_64((ty0_fu * (dens as i64)) << 8, upem as i64)
+			- math.divide_signed_64((((py_top << 6) - 32) * (dens as i64)) << 8, ppem_q6 as i64)
+
+		local max_u = (tw - 1) as i64
+		local max_v = (th - 1) as i64
+
+		local row: i64 = 0
+		while row < out_h do
+			local iv0 = v_q8 >> 8
+			local fv = (v_q8 & 255) as u64
+			if iv0 < 0 then iv0 = 0; fv = 0
+			elseif iv0 >= max_v then iv0 = max_v; fv = 0
+			end
+			local iv1 = iv0 + 1
+			if iv1 > max_v then iv1 = max_v end
+			local ifv = 256 - fv
+
+			local r0_off = ((iv0 as u64) * tw) << 2
+			local r1_off = ((iv1 as u64) * tw) << 2
+			local drow = &dst_mask[(row * out_w) as u64]
+			local u_q8 = u0_q8
+
+			local col: i64 = 0
+			while col < out_w do
+				local iu0 = u_q8 >> 8
+				local fu = (u_q8 & 255) as u64
+				if iu0 < 0 then iu0 = 0; fu = 0
+				elseif iu0 >= max_u then iu0 = max_u; fu = 0
+				end
+				local iu1 = iu0 + 1
+				if iu1 > max_u then iu1 = max_u end
+				local ifu = 256 - fu
+
+				local p00 = &tile[r0_off + ((iu0 as u64) << 2)]
+				local p10 = &tile[r0_off + ((iu1 as u64) << 2)]
+				local p01 = &tile[r1_off + ((iu0 as u64) << 2)]
+				local p11 = &tile[r1_off + ((iu1 as u64) << 2)]
+
+				local tr = ((p00[0] as u64) * ifu + (p10[0] as u64) * fu) * ifv + ((p01[0] as u64) * ifu + (p11[0] as u64) * fu) * fv
+				local tg = ((p00[1] as u64) * ifu + (p10[1] as u64) * fu) * ifv + ((p01[1] as u64) * ifu + (p11[1] as u64) * fu) * fv
+				local tb = ((p00[2] as u64) * ifu + (p10[2] as u64) * fu) * ifv + ((p01[2] as u64) * ifu + (p11[2] as u64) * fu) * fv
+				local ta = ((p00[3] as u64) * ifu + (p10[3] as u64) * fu) * ifv + ((p01[3] as u64) * ifu + (p11[3] as u64) * fu) * fv
+
+				local med = _med3_u64(tr, tg, tb)
+				if ta < 6291456 or ta > 10420224 then med = ta end
+
+				local cov = math.divide_signed_64(((med as i64) - 8355840) * sd_scale_q8, 16711680) + 128
+				if cov < 0 then cov = 0 elseif cov > 255 then cov = 255 end
+				drow[col] = cov as u8
+
+				u_q8 += step_q8
+				col += 1
+			end
+			v_q8 += step_q8
+			row += 1
+		end
+
+		slot.mask_off = mask_off
+		slot.w = out_w as u16
+		slot.stride = out_w as u16
+		slot.h = out_h as u16
+		slot.bear_x = px0 as i16
+		slot.bear_y = py_top as i16
+		slot.mode = MODE_GRAY
+		slot.valid = 1
+		service.msdf_rasts += 1
+		return 1
+	end
+
+	function _get_glyph_slot(service: *Service, req: *const RastRequest): *CacheSlot
+		local ppem_clamped = req.ppem_q6
+		if ppem_clamped > 0xFFFF then ppem_clamped = 0xFFFF end
+		local fbits = (req.flags & (FLAG_NO_HINT | FLAG_NO_DARKEN | FLAG_FORCE_MSDF)) & 31
+		local key: u64 = ((req.face & 31) as u64)
+			| (((req.mode & 1) as u64) << 5)
+			| (((req.phase & 3) as u64) << 6)
+			| ((fbits as u64) << 8)
+			| ((ppem_clamped as u64) << 16)
+			| (((req.pgid & 0xFFFF) as u64) << 32)
+
+		local h = ((key * 11400714819323198485) >> 53) & (CACHE_MASK as u64)
+		local slots = service.cache_ptr as *CacheSlot
+		local victim = h
+		local best_lru: u32 = 0xFFFFFFFF
+		local probe: u64 = 0
+		while probe < 4 do
+			local idx = (h + probe) & (CACHE_MASK as u64)
+			if slots[idx].valid ~= 0 then
+				if slots[idx].key == key then
+					service.hits += 1
+					service.lru_clock += 1
+					slots[idx].lru_tick = service.lru_clock
+					return &slots[idx]
+				end
+				if slots[idx].lru_tick < best_lru then
+					best_lru = slots[idx].lru_tick
+					victim = idx
+				end
+			else
+				victim = idx
+				break
+			end
+			probe += 1
+		end
+
+		service.misses += 1
+		local slot = &slots[victim]
+		slot.valid = 0
+		slot.key = key
+
+		local use_msdf = false
+		if req.mode == MODE_GRAY as u32 and math.read_le32_u(req.fb, 88) ~= 0 then
+			if (req.flags & FLAG_FORCE_MSDF) ~= 0 or req.ppem_q6 >= MSDF_THRESHOLD_Q6 then
+				use_msdf = true
+			end
+		end
+
+		local ok: u64 = 0
+		if use_msdf then
+			ok = _raster_msdf_to_slot(service, req, slot)
+		end
+		if ok == 0 then
+			ok = _raster_outline_to_slot(service, req, slot)
+		end
+		if ok == 0 then
+			slot.w = 0
+			slot.h = 0
+			slot.valid = 1
+		end
+
+		slot.key = key
+		service.lru_clock += 1
+		slot.lru_tick = service.lru_clock
+		return slot
+	end
+
+	inline function _lerp_lin12(dst_u8: u32, ls: i64, cov: i64, s2l: *const u16, l2s: *const u8): u32
+		local ld = s2l[dst_u8] as i64
+		local a256 = cov + (cov >> 7)
+		local out = ld + (((ls - ld) * a256 + 128) >> 8)
+		if out < 0 then out = 0 elseif out > 4095 then out = 4095 end
+		return l2s[out] as u32
+	end
+
+	function _blit_glyph_linear(service: *const Service, surf: *blit.BlitSurface, gx: i64, gy: i64, slot: *const CacheSlot, fg_argb: u32)
+		if slot.w == 0 or slot.h == 0 or (fg_argb >> 24) == 0 then return end
+		if surf.pixels == 0 or surf.width == 0 or surf.stride_px < surf.width then return end
+
+		local x0 = surf.clip_x0 as i64
+		if x0 < 0 then x0 = 0 end
+		if gx > x0 then x0 = gx end
+		local x1 = surf.clip_x1 as i64
+		if x1 > surf.width as i64 then x1 = surf.width as i64 end
+		if gx + (slot.w as i64) < x1 then x1 = gx + (slot.w as i64) end
+		if x0 >= x1 then return end
+
+		local y0 = surf.clip_y0 as i64
+		if y0 < 0 then y0 = 0 end
+		if gy > y0 then y0 = gy end
+		local y1 = surf.clip_y1 as i64
+		if y1 > surf.height as i64 then y1 = surf.height as i64 end
+		if gy + (slot.h as i64) < y1 then y1 = gy + (slot.h as i64) end
+		if y0 >= y1 then return end
+
+		local surf_pix = surf.pixels as *u32
+		local fb_stride = surf.stride_px as i64
+		local m_stride = slot.stride as i64
+		local mask_base = (service.cache_ptr + OFF_ARENA + (slot.mask_off as u64)) as *const u8
+
+		local fg_a = ((fg_argb >> 24) & 0xFF) as u64
+		local use_cc = fg_a == 255
+		local fg_opaque: u32 = (fg_argb & 0x00FFFFFF) | 0xFF000000
+
+		local s2l, l2s = color.linear_lut_ptrs()
+		local ls_r = s2l[(fg_argb >> 16) & 0xFF] as i64
+		local ls_g = s2l[(fg_argb >> 8) & 0xFF] as i64
+		local ls_b = s2l[fg_argb & 0xFF] as i64
+
+		local l_fg = (ls_r * 54 + ls_g * 183 + ls_b * 19) >> 8
+		if l_fg > 4095 then l_fg = 4095 end
+		local y_fg = l2s[l_fg] as i64
+
+		local bg_px = surf_pix[(y0 * fb_stride + x0) as u64]
+		local l_bg: i64 = 0
+		local y_bg: i64 = 0
+		if (bg_px >> 24) == 255 then
+			local br = s2l[(bg_px >> 16) & 0xFF] as i64
+			local bg = s2l[(bg_px >> 8) & 0xFF] as i64
+			local bb = s2l[bg_px & 0xFF] as i64
+			l_bg = (br * 54 + bg * 183 + bb * 19) >> 8
+			if l_bg > 4095 then l_bg = 4095 end
+			y_bg = l2s[l_bg] as i64
+		else
+			if y_fg < 128 then l_bg = 4095; y_bg = 255 else l_bg = 0; y_bg = 0 end
+		end
+
+		if not use_cc then
+			local a256 = (fg_a + (fg_a >> 7)) as i64
+			local l_eff = l_bg + (((l_fg - l_bg) * a256 + 128) >> 8)
+			if l_eff < 0 then l_eff = 0 elseif l_eff > 4095 then l_eff = 4095 end
+			y_fg = l2s[l_eff] as i64
+		end
+
+		local bucket = (y_bg - y_fg + 256) >> 6
+		if bucket < 0 then bucket = 0 elseif bucket > 7 then bucket = 7 end
+		local cc_all = service.cc_ptr as *const u8
+		local cc_row = &cc_all[(bucket as u64) << 8]
+
+		if slot.mode == MODE_LCD_RGB then
+			local py = y0
+			while py < y1 do
+				local mrow = &mask_base[((py - gy) * m_stride) as u64]
+				local drow = &surf_pix[(py * fb_stride) as u64]
+				local px = x0
+				while px < x1 do
+					local moff = ((px - gx) * 3) as u64
+					local cr = mrow[moff] as u64
+					local cg = mrow[moff + 1] as u64
+					local cb = mrow[moff + 2] as u64
+					if (cr | cg | cb) ~= 0 then
+						if use_cc and cr == 255 and cg == 255 and cb == 255 then
+							drow[px] = fg_opaque
+						else
+							cr = cc_row[cr] as u64
+							cg = cc_row[cg] as u64
+							cb = cc_row[cb] as u64
+							if not use_cc then
+								cr = (cr * fg_a + 128) >> 8
+								cg = (cg * fg_a + 128) >> 8
+								cb = (cb * fg_a + 128) >> 8
+							end
+							local dp = drow[px]
+							local nr = _lerp_lin12((dp >> 16) & 0xFF, ls_r, cr as i64, s2l, l2s)
+							local ng = _lerp_lin12((dp >> 8) & 0xFF, ls_g, cg as i64, s2l, l2s)
+							local nb = _lerp_lin12(dp & 0xFF, ls_b, cb as i64, s2l, l2s)
+							drow[px] = 0xFF000000 | (nr << 16) | (ng << 8) | nb
+						end
+					end
+					px += 1
+				end
+				py += 1
+			end
+		else
+			local py = y0
+			while py < y1 do
+				local mrow = &mask_base[((py - gy) * m_stride) as u64]
+				local drow = &surf_pix[(py * fb_stride) as u64]
+				local px = x0
+				while px < x1 do
+					local cov = mrow[(px - gx) as u64] as u64
+					if cov ~= 0 then
+						if use_cc and cov == 255 then
+							drow[px] = fg_opaque
+						else
+							cov = cc_row[cov] as u64
+							if not use_cc then
+								cov = (cov * fg_a + 128) >> 8
+							end
+							if cov ~= 0 then
+								local dp = drow[px]
+								if (dp >> 24) ~= 255 then
+									drow[px] = color.blend_linear_over(dp, fg_opaque, cov as u32)
+								else
+									local nr = _lerp_lin12((dp >> 16) & 0xFF, ls_r, cov as i64, s2l, l2s)
+									local ng = _lerp_lin12((dp >> 8) & 0xFF, ls_g, cov as i64, s2l, l2s)
+									local nb = _lerp_lin12(dp & 0xFF, ls_b, cov as i64, s2l, l2s)
+									drow[px] = 0xFF000000 | (nr << 16) | (ng << 8) | nb
+								end
+							end
+						end
+					end
+					px += 1
+				end
+				py += 1
+			end
+		end
+	end
+
+	// ============================================================================
+	// Public API
+	// ============================================================================
+
+	function _init_impl(service: *Service, pack_ptr: *const u8, pack_len: u64, cache_ptr: *u8, cache_cap: u64, trusted: bool): u64
+		if service == nil or pack_ptr == nil or cache_ptr == nil then return ERR_INVALID_ARG end
+		if cache_cap < MIN_CACHE_BYTES then return ERR_CACHE_TOO_SMALL end
+
+		local meta: PackMeta
+		local err = _validate_pack(pack_ptr, pack_len, &meta, trusted)
+		if err ~= OK then return err end
+
+		service.fb_pack_ptr = 0
+		service.fb_pack_len = 0
+		service.fb_valid = 0
+		service.fb_num_faces = 0
+		service.fb_strings_off = 0
+		service.fb_strings_len = 0
+		service.hits = 0
+		service.misses = 0
+		service.outline_rasts = 0
+		service.msdf_rasts = 0
+		service.resets = 0
+		service.arena_pos = 0
+		service.lru_clock = 0
+		service.msdf_cur_face = 0xFFFFFFFF
+		service.msdf_cur_cid = 0xFFFFFFFF
+		service.msdf_cur_len = 0
+
+		service.pack_ptr = pack_ptr as u64
+		service.pack_len = pack_len
+		service.cache_ptr = cache_ptr as u64
+		service.cache_cap = cache_cap
+		service.cc_ptr = color.contrast_lut_ptr() as u64
+
+		local i: u32 = 0
+		while i < MAX_FACES do
+			service.face_offs[i] = meta.face_offs[i]
+			service.face_lens[i] = meta.face_lens[i]
+			service.fb_face_offs[i] = 0
+			service.fb_face_lens[i] = 0
+			i += 1
+		end
+		service.num_faces = meta.num_faces
+		service.strings_off = meta.strings_off
+		service.strings_len = meta.strings_len
+
+		local acap = cache_cap - OFF_ARENA
+		if acap > 0xFFFFFFFF then acap = 0xFFFFFFFF end
+		service.arena_cap = acap as u32
+
+		_clear_cache_slots(service)
+		service.valid = 1
+		return OK
+	end
+
+	export function init(service: *Service, pack_ptr: *const u8, pack_len: u64, cache_ptr: *u8, cache_cap: u64): u64
+		return _init_impl(service, pack_ptr, pack_len, cache_ptr, cache_cap, false)
+	end
+
+	export function init_trusted(service: *Service, pack_ptr: *const u8, pack_len: u64, cache_ptr: *u8, cache_cap: u64): u64
+		return _init_impl(service, pack_ptr, pack_len, cache_ptr, cache_cap, true)
+	end
+
+	export function set_fallback(service: *Service, fb_pack_ptr: *const u8, fb_pack_len: u64): u64
+		if service == nil then return ERR_INVALID_ARG end
+		if service.valid == 0 then return ERR_NOT_INITIALIZED end
+		if fb_pack_ptr == nil then
+			if fb_pack_len == 0 then
+				service.fb_pack_ptr = 0
+				service.fb_pack_len = 0
+				service.fb_valid = 0
+				service.fb_num_faces = 0
+				service.fb_strings_off = 0
+				service.fb_strings_len = 0
+				_clear_cache_slots(service)
+				return OK
+			end
+			return ERR_INVALID_ARG
+		end
+		if fb_pack_len == 0 then return ERR_INVALID_ARG end
+
+		local meta: PackMeta
+		local err = _validate_pack(fb_pack_ptr, fb_pack_len, &meta, false)
+		if err ~= OK then return err end
+
+		service.fb_pack_ptr = fb_pack_ptr as u64
+		service.fb_pack_len = fb_pack_len
+		local i: u32 = 0
+		while i < MAX_FACES do
+			service.fb_face_offs[i] = meta.face_offs[i]
+			service.fb_face_lens[i] = meta.face_lens[i]
+			i += 1
+		end
+		service.fb_num_faces = meta.num_faces
+		service.fb_strings_off = meta.strings_off
+		service.fb_strings_len = meta.strings_len
+		service.fb_valid = 1
+		_clear_cache_slots(service)
+		return OK
+	end
+
+	export function resolve_face(service: *const Service, role: u32, weight: u32, slant: u32): u32
+		if service == nil or service.valid == 0 then return 0xFFFFFFFF end
+		local pri_idx, pri_pen = _resolve_face_in_pack(
+			service.pack_ptr as *const u8,
+			&service.face_offs[0],
+			service.num_faces,
+			role,
+			weight,
+			slant
+		)
+		if pri_pen < 0x10000000 then return pri_idx end
+
+		if service.fb_valid ~= 0 and service.fb_num_faces ~= 0 then
+			local fb_idx, fb_pen = _resolve_face_in_pack(
+				service.fb_pack_ptr as *const u8,
+				&service.fb_face_offs[0],
+				service.fb_num_faces,
+				role,
+				weight,
+				slant
+			)
+			if fb_pen < 0x10000000 then return fb_idx + FACE_FALLBACK_BASE end
+		end
+		return pri_idx
+	end
+
+	function _check_face_valid(service: *const Service, face_idx: u32): bool
+		if face_idx >= FACE_FALLBACK_BASE then
+			return service.fb_valid ~= 0 and (face_idx - FACE_FALLBACK_BASE) < service.fb_num_faces
+		end
+		return face_idx < service.num_faces
+	end
+
+	export function face_info(service: *const Service, face_idx: u32, out_info: *FaceInfo): u64
+		if service == nil or out_info == nil then return ERR_INVALID_ARG end
+		if service.valid == 0 then return ERR_NOT_INITIALIZED end
+		if not _check_face_valid(service, face_idx) then return ERR_INVALID_FACE end
+
+		local str_base: u64 = service.pack_ptr + (service.strings_off as u64)
+		if face_idx >= FACE_FALLBACK_BASE then
+			str_base = service.fb_pack_ptr + (service.fb_strings_off as u64)
+		end
+
+		local fb, _ = _face_slice(service, face_idx)
+
+		local flen = math.read_le16_u(fb, 4)
+		out_info.family_len = flen
+		if flen == 0 then out_info.family_ptr = 0 else out_info.family_ptr = str_base + (math.read_le32_u(fb, 0) as u64) end
+
+		local slen = math.read_le16_u(fb, 6)
+		out_info.style_len = slen
+		if slen == 0 then out_info.style_ptr = 0 else out_info.style_ptr = str_base + (math.read_le32_u(fb, 8) as u64) end
+
+		local llen = math.read_le16_u(fb, 16)
+		out_info.license_len = llen
+		if llen == 0 then out_info.license_ptr = 0 else out_info.license_ptr = str_base + (math.read_le32_u(fb, 12) as u64) end
+
+		out_info.role = fb[18] as u32
+		out_info.slant = fb[19] as u32
+		out_info.weight = math.read_le16_u(fb, 20)
+		out_info.width_class = fb[22] as u32
+		out_info.kern_format = fb[23] as u32
+		out_info.upem = math.read_le16_u(fb, 24)
+		out_info.flags = math.read_le16_u(fb, 46)
+		out_info.glyph_count = math.read_le32_u(fb, 48)
+		out_info._pad = 0
+		return OK
+	end
+
+	export function reset_cache(service: *Service)
+		if service == nil then return end
+		_clear_cache_slots(service)
+	end
+
+	export function line_metrics(service: *const Service, face: u32, ppem_q6: u32, out_metrics: *LineMetrics): u64
+		if service == nil or out_metrics == nil or ppem_q6 == 0 then return ERR_INVALID_ARG end
+		if service.valid == 0 then return ERR_NOT_INITIALIZED end
+		if not _check_face_valid(service, face) then return ERR_INVALID_FACE end
+
+		local fb, _ = _face_slice(service, face)
+		local upem = math.read_le16_u(fb, 24) as u64
+		if upem == 0 then upem = 1000 end
+		local scale16 = math.divide_unsigned_64((ppem_q6 as u64) << 16, upem) as i64
+
+		local asc_px = ((((math.read_le16_s(fb, 26) as i64) * scale16) >> 16) + 32) >> 6
+		local desc_px = ((((-(math.read_le16_s(fb, 28) as i64)) * scale16) >> 16) + 32) >> 6
+		local lg_px = ((((math.read_le16_s(fb, 30) as i64) * scale16) >> 16) + 32) >> 6
+		local xh_px = ((((math.read_le16_s(fb, 32) as i64) * scale16) >> 16) + 40) >> 6
+		local cap_px = ((((math.read_le16_s(fb, 34) as i64) * scale16) >> 16) + 32) >> 6
+
+		local g_m = _cmap_lookup(fb, 77) as u64
+		local goff = math.read_le32_u(fb, 60) as u64
+		local mono_adv = ((((math.read_le16_u(fb, goff + g_m * GLYPH_SIZE) as i64) * scale16) >> 16) + 32) >> 6
+		if mono_adv < 4 then mono_adv = 4 end
+
+		out_metrics.ascent_px = asc_px as i32
+		out_metrics.descent_px = desc_px as i32
+		out_metrics.line_h_px = (asc_px + desc_px + lg_px) as i32
+		out_metrics.x_height = xh_px as i32
+		out_metrics.cap_height = cap_px as i32
+		out_metrics.mono_adv = mono_adv as i32
+		return OK
+	end
+
+	function _normalize_face(service: *const Service, face_in: u32): u32
+		if face_in >= FACE_FALLBACK_BASE then
+			if service.fb_valid ~= 0 and (face_in - FACE_FALLBACK_BASE) < service.fb_num_faces then
+				return face_in
+			end
+			return 0
+		end
+		if face_in < service.num_faces then return face_in end
+		return 0
+	end
+
+	export function measure_text(service: *const Service, params: *const DrawParams, text_ptr: *const u8, text_len: u64): i32
+		if service == nil or params == nil or text_ptr == nil or text_len == 0
+			or service.valid == 0 or params.ppem_q6 == 0 then
+			return 0
+		end
+
+		local face = _normalize_face(service, params.face)
+		local fb, _ = _face_slice(service, face)
+		local pri_upem = math.read_le16_u(fb, 24) as u64
+		if pri_upem == 0 then pri_upem = 1000 end
+		local s16 = math.divide_unsigned_64((params.ppem_q6 as u64) << 16, pri_upem) as i64
+		local met_base = math.read_le32_u(fb, 60) as u64
+		local use_kern = (params.flags & (FLAG_NO_KERN | FLAG_MONO_GRID)) == 0
+
+		local fb_fb: *const u8 = nil
+		local fb_met_base: u64 = 0
+		local fb_upem: u64 = 0
+		if face < FACE_FALLBACK_BASE and service.fb_valid ~= 0 then
+			local fbi, _ = _resolve_face_in_pack(
+				service.fb_pack_ptr as *const u8,
+				&service.fb_face_offs[0],
+				service.fb_num_faces,
+				fb[18] as u32,
+				math.read_le16_u(fb, 20),
+				fb[19] as u32
+			)
+			if fbi ~= 0xFFFFFFFF then
+				local fbp = service.fb_pack_ptr as *const u8
+				fb_fb = &fbp[service.fb_face_offs[fbi]]
+				fb_upem = math.read_le16_u(fb_fb, 24) as u64
+				if fb_upem == 0 then fb_upem = 1000 end
+				fb_met_base = math.read_le32_u(fb_fb, 60) as u64
+			end
+		end
+
+		local pen_fu: i64 = 0
+		local prev_g: u32 = 0xFFFFFFFF
+		local pos: u64 = 0
+		local count_g: i64 = 0
+		while pos < text_len do
+			if text_ptr[pos] == 0 then break end
+			local cp, adv = _decode_utf8(text_ptr, pos, text_len)
+			pos += adv
+
+			local cur_g = _cmap_lookup(fb, cp)
+			local use_fb = false
+			if cur_g == 0 and cp ~= 0 and fb_fb ~= nil then
+				local fg = _cmap_lookup(fb_fb, cp)
+				if fg ~= 0 then cur_g = fg; use_fb = true end
+			end
+
+			if (params.flags & FLAG_MONO_GRID) ~= 0 then
+				count_g += 1
+				prev_g = 0xFFFFFFFF
+			elseif not use_fb then
+				if use_kern and prev_g ~= 0xFFFFFFFF then
+					pen_fu += _kern_lookup(fb, prev_g, cur_g)
+				end
+				pen_fu += math.read_le16_u(fb, met_base + (cur_g as u64) * GLYPH_SIZE) as i64
+				prev_g = cur_g
+			else
+				local fadv = math.read_le16_u(fb_fb, fb_met_base + (cur_g as u64) * GLYPH_SIZE) as u64
+				if pri_upem ~= fb_upem then
+					fadv = math.divide_unsigned_64(fadv * pri_upem + (fb_upem >> 1), fb_upem)
+				end
+				pen_fu += fadv as i64
+				prev_g = 0xFFFFFFFF
+			end
+		end
+
+		if (params.flags & FLAG_MONO_GRID) ~= 0 then
+			return ((count_g * (params.cell_w as i64)) << 6) as i32
+		end
+		return ((pen_fu * s16) >> 16) as i32
+	end
+
+	export function draw_text(service: *Service, surf: *blit.BlitSurface, params: *const DrawParams, text_ptr: *const u8, text_len: u64): i32
+		if params == nil then return 0 end
+		local x0_q6 = params.x_q6 as i64
+		if service == nil or surf == nil or text_ptr == nil or text_len == 0
+			or service.valid == 0 or params.ppem_q6 == 0 then
+			return x0_q6 as i32
+		end
+
+		local face = _normalize_face(service, params.face)
+		local fb, face_len = _face_slice(service, face)
+		local pri_upem = math.read_le16_u(fb, 24) as u64
+		if pri_upem == 0 then pri_upem = 1000 end
+		local s16 = math.divide_unsigned_64((params.ppem_q6 as u64) << 16, pri_upem) as i64
+		local met_base = math.read_le32_u(fb, 60) as u64
+
+		local fb_fb: *const u8 = nil
+		local fb_flen: u32 = 0
+		local fb_ftag: u32 = 0
+		local fb_met_base: u64 = 0
+		local fb_upem: u64 = 0
+		if face < FACE_FALLBACK_BASE and service.fb_valid ~= 0 then
+			local fbi, _ = _resolve_face_in_pack(
+				service.fb_pack_ptr as *const u8,
+				&service.fb_face_offs[0],
+				service.fb_num_faces,
+				fb[18] as u32,
+				math.read_le16_u(fb, 20),
+				fb[19] as u32
+			)
+			if fbi ~= 0xFFFFFFFF then
+				fb_ftag = fbi | FACE_FALLBACK_BASE
+				fb_flen = service.fb_face_lens[fbi]
+				local fbp = service.fb_pack_ptr as *const u8
+				fb_fb = &fbp[service.fb_face_offs[fbi]]
+				fb_upem = math.read_le16_u(fb_fb, 24) as u64
+				if fb_upem == 0 then fb_upem = 1000 end
+				fb_met_base = math.read_le32_u(fb_fb, 60) as u64
+			end
+		end
+
+		local base_y = params.base_y as i64
+		if (params.flags & FLAG_TOP_Y) ~= 0 then
+			base_y += ((((math.read_le16_s(fb, 26) as i64) * s16) >> 16) + 32) >> 6
+		end
+
+		local mode: u32 = MODE_GRAY as u32
+		if (params.flags & FLAG_LCD_RGB) ~= 0 and params.ppem_q6 < MSDF_THRESHOLD_Q6 and (params.flags & FLAG_FORCE_MSDF) == 0 then
+			mode = MODE_LCD_RGB as u32
+		end
+		local use_kern = (params.flags & (FLAG_NO_KERN | FLAG_MONO_GRID)) == 0
+
+		// Polarity & contrast-aware optical stem darkening
+		local fg = params.fg_argb
+		local y_fg = ((((fg >> 16) & 0xFF) * 54 + ((fg >> 8) & 0xFF) * 183 + (fg & 0xFF) * 19) >> 8) as i64
+		local y_bg: i64 = 255
+		if y_fg >= 128 then y_bg = 0 end
+		if surf.pixels ~= 0 and surf.width > 0 and surf.height > 0 then
+			local sx = x0_q6 >> 6
+			if sx < 0 then sx = 0 elseif sx >= surf.width as i64 then sx = (surf.width as i64) - 1 end
+			local sy = base_y
+			if sy < 0 then sy = 0 elseif sy >= surf.height as i64 then sy = (surf.height as i64) - 1 end
+			local spix = surf.pixels as *const u32
+			local bg = spix[(sy * (surf.stride_px as i64) + sx) as u64]
+			if (bg >> 24) == 255 then
+				y_bg = ((((bg >> 16) & 0xFF) * 54 + ((bg >> 8) & 0xFF) * 183 + (bg & 0xFF) * 19) >> 8) as i64
+			end
+		end
+		local fg_a = ((fg >> 24) & 0xFF) as i64
+		if fg_a < 255 then
+			y_fg = y_bg + (((y_fg - y_bg) * fg_a + 128) >> 8)
+		end
+		local eff_flags = params.flags
+		if y_bg - y_fg < 96 then
+			eff_flags = eff_flags | FLAG_NO_DARKEN
+		end
+
+		local req: RastRequest = {
+			ppem_q6 = params.ppem_q6,
+			mode = mode,
+			flags = eff_flags,
+			..0
+		}
+
+		local pen_fu: i64 = 0
+		local prev_g: u32 = 0xFFFFFFFF
+		local pos: u64 = 0
+		local cell_i: i64 = 0
+
+		while pos < text_len do
+			if text_ptr[pos] == 0 then break end
+			local cp, adv = _decode_utf8(text_ptr, pos, text_len)
+			pos += adv
+
+			local cur_g = _cmap_lookup(fb, cp)
+			local use_fb = false
+			if cur_g == 0 and cp ~= 0 and fb_fb ~= nil then
+				local fbg = _cmap_lookup(fb_fb, cp)
+				if fbg ~= 0 then cur_g = fbg; use_fb = true end
+			end
+
+			local adv_fu: i64 = 0
+			if not use_fb then
+				adv_fu = math.read_le16_u(fb, met_base + (cur_g as u64) * GLYPH_SIZE) as i64
+			else
+				local fadv = math.read_le16_u(fb_fb, fb_met_base + (cur_g as u64) * GLYPH_SIZE) as u64
+				if pri_upem ~= fb_upem then
+					fadv = math.divide_unsigned_64(fadv * pri_upem + (fb_upem >> 1), fb_upem)
+				end
+				adv_fu = fadv as i64
+			end
+
+			local cur_x_q6: i64 = 0
+			if (params.flags & FLAG_MONO_GRID) ~= 0 then
+				local adv_q6 = (adv_fu * s16) >> 16
+				local cw_q6 = (params.cell_w as i64) << 6
+				cur_x_q6 = x0_q6 + cell_i * cw_q6 + ((cw_q6 - adv_q6) >> 1)
+				cell_i += 1
+			else
+				if not use_fb and use_kern and prev_g ~= 0xFFFFFFFF then
+					pen_fu += _kern_lookup(fb, prev_g, cur_g)
+				end
+				cur_x_q6 = x0_q6 + ((pen_fu * s16) >> 16)
+				pen_fu += adv_fu
+			end
+
+			if cp > 32 then
+				local phase: u32 = 0
+				local ox: i64 = 0
+				if (params.flags & FLAG_MONO_GRID) ~= 0 then
+					ox = (cur_x_q6 + 32) >> 6
+				else
+					local q = cur_x_q6 + 8
+					phase = ((q >> 4) & 3) as u32
+					ox = (q - ((phase as i64) << 4)) >> 6
+				end
+
+				if not use_fb then
+					req.fb = fb
+					req.face_len = face_len
+					req.face = face
+				else
+					req.fb = fb_fb
+					req.face_len = fb_flen
+					req.face = fb_ftag
+				end
+				req.pgid = cur_g
+				req.phase = phase
+				local slot = _get_glyph_slot(service, &req)
+				if slot.w ~= 0 then
+					_blit_glyph_linear(service, surf, ox + (slot.bear_x as i64), base_y - (slot.bear_y as i64), slot, fg)
+				end
+			end
+
+			if not use_fb then prev_g = cur_g else prev_g = 0xFFFFFFFF end
+		end
+
+		if (params.flags & FLAG_MONO_GRID) ~= 0 then
+			return (x0_q6 + ((cell_i * (params.cell_w as i64)) << 6)) as i32
+		end
+		return (x0_q6 + ((pen_fu * s16) >> 16)) as i32
+	end
+
+	export function stats(service: *const Service, out_stats: *Stats)
+		if service == nil or out_stats == nil then return end
+		out_stats.hits = service.hits
+		out_stats.misses = service.misses
+		out_stats.outline_rasts = service.outline_rasts
+		out_stats.msdf_rasts = service.msdf_rasts
+		out_stats.resets = service.resets
+		out_stats.arena_used = service.arena_pos
+	end
+end

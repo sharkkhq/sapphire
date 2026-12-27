@@ -1,0 +1,200 @@
+// VEX logical lines and exact decimal tokens, independent of rasterization.
+module_version 1, 0, 0
+
+export const ERR_SYNTAX: u64 = 1
+export const ERR_RANGE: u64 = 3
+
+export struct Cursor
+	src_ptr: u64
+	src_len: u64
+	pos: u64
+	line: u32
+	col: u32
+end
+const assert(sizeof(Cursor) == 32)
+
+export struct LineScanner
+	line_ptr: u64
+	cur_pos: u64
+	line_len: u64
+	line_no: u32
+	_pad: u32
+end
+const assert(sizeof(LineScanner) == 32)
+
+export struct TokenSpan
+	ptr: u64
+	len: u32
+	col: u32
+end
+const assert(sizeof(TokenSpan) == 16)
+
+region text, align=16
+	export function lex_next_tok(line: *LineScanner, token: *TokenSpan): bool
+		local ptr = line.line_ptr as *const u8
+		local cur = line.cur_pos
+		local llen = line.line_len
+
+		while cur < llen do
+			local ch = ptr[cur]
+			if ch == 32 or ch == 9 then
+				cur += 1
+			else
+				break
+			end
+		end
+		if cur >= llen then
+			line.cur_pos = cur
+			return false
+		end
+
+		// Stop at `//` comment only at token boundary.
+		if ptr[cur] == 47 and cur + 1 < llen and ptr[cur + 1] == 47 then
+			line.cur_pos = llen
+			return false
+		end
+
+		local start = cur
+		token.ptr = line.line_ptr + start
+		token.col = (start + 1) as u32
+
+		while cur < llen do
+			local ch = ptr[cur]
+			if ch == 32 or ch == 9 then
+				break
+			end
+			cur += 1
+		end
+		line.cur_pos = cur
+		token.len = (cur - start) as u32
+		return true
+	end
+
+	export function lex_next_line(cursor: *Cursor, line: *LineScanner): bool
+		local src = cursor.src_ptr as *const u8
+		local slen = cursor.src_len
+
+		while true do
+			local start = cursor.pos
+			if start >= slen then
+				return false
+			end
+
+			local pos = start
+			while pos < slen do
+				local ch = src[pos]
+				if ch == 10 or ch == 13 then
+					break
+				end
+				pos += 1
+			end
+
+			line.line_ptr = cursor.src_ptr + start
+			line.line_len = pos - start
+			line.cur_pos = 0
+
+			local line_no: u32 = 1
+			if start ~= 0 then
+				line_no = cursor.line + 1
+			end
+			line.line_no = line_no
+			cursor.line = line_no
+
+			if pos < slen then
+				if src[pos] == 13 then
+					pos += 1
+					if pos < slen and src[pos] == 10 then
+						pos += 1
+					end
+				else
+					pos += 1
+				end
+			end
+			cursor.pos = pos
+
+			local peek_tok: TokenSpan
+			if not lex_next_tok(line, &peek_tok) then
+				continue
+			end
+
+			line.cur_pos = 0
+			cursor.col = peek_tok.col
+			return true
+		end
+		return false
+	end
+
+	export function decimal(data: *const u8, length: usize): (i64, u64)
+		if length == 0 then
+			return 0, ERR_SYNTAX
+		end
+
+		local idx: usize = 0
+		local neg: bool = false
+		if data[0] == 45 then
+			neg = true
+			idx = 1
+			if idx >= length then
+				return 0, ERR_SYNTAX
+			end
+		end
+
+		local int_d: u64 = 0
+		local int_v: u64 = 0
+		local has_dot: bool = false
+		while idx < length do
+			local ch = data[idx]
+			if ch == 46 then
+				has_dot = true
+				break
+			end
+			if ch < 48 or ch > 57 then
+				return 0, ERR_SYNTAX
+			end
+			int_d += 1
+			if int_d > 10 then
+				return 0, ERR_SYNTAX
+			end
+			int_v = int_v * 10 + (ch - 48) as u64
+			idx += 1
+		end
+		if int_d == 0 then
+			return 0, ERR_SYNTAX
+		end
+
+		local frac_v: u64 = 0
+		if has_dot then
+			idx += 1
+			if idx >= length then
+				return 0, ERR_SYNTAX
+			end
+			local frac_d: u64 = 0
+			while idx < length do
+				local ch = data[idx]
+				if ch < 48 or ch > 57 then
+					return 0, ERR_SYNTAX
+				end
+				frac_d += 1
+				if frac_d > 6 then
+					return 0, ERR_SYNTAX
+				end
+				frac_v = frac_v * 10 + (ch - 48) as u64
+				idx += 1
+			end
+			while frac_d < 6 do
+				frac_v *= 10
+				frac_d += 1
+			end
+		end
+
+		if int_v > 1048576 or (int_v == 1048576 and frac_v ~= 0) then
+			return 0, ERR_RANGE
+		end
+
+		local val: i64 = (int_v * 1000000 + frac_v) as i64
+		if neg then
+			val = -val
+		end
+		return val, 0
+	end
+end
