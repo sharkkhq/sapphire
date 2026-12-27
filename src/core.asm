@@ -3498,7 +3498,10 @@ parse_include_ex:
 				a0 = mem64[s_args + PIA_PATH]
 				invoke sys.read_file_ex
 				if r0 == 0 then
-					addr.near @a2, _pi_m_read
+					a0 = mem64[s_args + PIA_PATH]
+					a1 = mem64[s_args + PIA_INC_FILE]
+					invoke _diag_missing_asm_hydro
+					a2 := r0
 					goto .pi_diag_fail
 				end
 				t0 = sapphire.SRC_ORIGIN_HANDWRITTEN
@@ -3721,10 +3724,149 @@ _pi_m_inc_cyc: byte "include cycle detected", 0
 _pi_m_dup_mod: byte "duplicate module alias in current file", 0
 _pi_m_bad_mod: byte "invalid or reserved module name", 0
 _pi_m_read:    byte "cannot read source file", 0
+_pi_m_read_1:  byte "cannot read '", 0
+_pi_m_read_2:  byte "'; canonical Hydro source '", 0
+_pi_m_read_3:  byte "' exists", 0
+_pi_s_asm:     byte ".asm", 0
+_pi_s_hydro:   byte ".hydro", 0
 _pi_m_stdin:   byte "stdin", 0
 _pi_m_root:    byte "root", 0
 _pi_m_hydro_root: byte "<hydro-root>", 0
 align 4
+
+// _diag_missing_asm_hydro(a0=missing_path_cstr, a1=inc_file_cstr) -> r0=diag_msg_cstr
+// Diagnostic-only probe: if missing_path ends in ".asm" and the ".hydro" sibling exists,
+// returns a located error message pointing to the canonical Hydro source (never redirects).
+contract _diag_missing_asm_hydro
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_diag_missing_asm_hydro:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let path @ abi.s0, inc @ abi.s1, plen @ abi.s2, hpath @ abi.s3, dst @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			path = a0
+			inc = a1
+			a0 = path
+			invoke sys.strlen
+			plen = r0
+			if plen <u 4 then
+				goto .fallback
+			end
+			a0 = path
+			a0 += plen
+			a0 -= 4
+			addr.near @a1, _pi_s_asm
+			invoke sys.streq
+			if r0 == 0 then
+				goto .fallback
+			end
+			// Build <stem>.hydro
+			a0 = plen
+			a0 += 3
+			invoke sys.alloc
+			hpath = r0
+			t0 = 0
+			t1 = plen
+			t1 -= 4
+			while t0 <u t1 do
+				a0 = mem8[path + t0]
+				mem8[hpath + t0] = a0
+				t0 += 1
+			end
+			addr.near @a1, _pi_s_hydro
+			a0 = 0
+			while a0 <=u 6 do
+				t0 = mem8[a1 + a0]
+				mem8[hpath + t1] = t0
+				t1 += 1
+				a0 += 1
+			end
+			a0 = hpath
+			invoke sys.file_exists
+			if r0 == 0 then
+				if inc ~= 0 then
+					a0 = inc
+					a1 = hpath
+					invoke core_decl.resolve_inc_path
+					hpath = r0
+					a0 = hpath
+					invoke sys.file_exists
+					if r0 == 0 then
+						goto .fallback
+					end
+				else
+					goto .fallback
+				end
+			end
+			a0 = hpath
+			invoke sys.strlen
+			t0 = r0
+			t0 += plen
+			t0 += 64
+			a0 = t0
+			invoke sys.alloc
+			dst = r0
+			t1 = dst
+			// Append "cannot read '"
+			addr.near @a0, _pi_m_read_1
+			a1 = mem8[a0]
+			while a1 ~= 0 do
+				mem8[t1] = a1
+				t1 += 1
+				a0 += 1
+				a1 = mem8[a0]
+			end
+			// Append path
+			a0 = path
+			a1 = mem8[a0]
+			while a1 ~= 0 do
+				mem8[t1] = a1
+				t1 += 1
+				a0 += 1
+				a1 = mem8[a0]
+			end
+			// Append "'; canonical Hydro source '"
+			addr.near @a0, _pi_m_read_2
+			a1 = mem8[a0]
+			while a1 ~= 0 do
+				mem8[t1] = a1
+				t1 += 1
+				a0 += 1
+				a1 = mem8[a0]
+			end
+			// Append hpath
+			a0 = hpath
+			a1 = mem8[a0]
+			while a1 ~= 0 do
+				mem8[t1] = a1
+				t1 += 1
+				a0 += 1
+				a1 = mem8[a0]
+			end
+			// Append "' exists" + NUL
+			addr.near @a0, _pi_m_read_3
+			a1 = mem8[a0]
+			while a1 ~= 0 do
+				mem8[t1] = a1
+				t1 += 1
+				a0 += 1
+				a1 = mem8[a0]
+			end
+			a1 = 0
+			mem8[t1] = a1
+			r0 = dst
+			goto .done
+			.fallback:
+			addr.near @r0, _pi_m_read
+			.done:
+		end
+		ret
+	end
 
 // ============================================================================
 // parse_file_tokens Helpers (PftCtx* in abi.arg0)
