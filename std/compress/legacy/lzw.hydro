@@ -1,0 +1,567 @@
+// std/compress/legacy/lzw.hydro — Layer 1: Multi-Variant LZW Codec (6-ABI Portable)
+// Variants:
+//   0 = UNIX compress (.Z): 0x1F 0x9D magic, maxbits 9..16, block mode 0x80 clear=256, LSB, 8-code group align
+//   1 = GIF LZW: min_code_size 2..8, LSB, clear=1<<min, EOI=clear+1, max 12 bits
+//   2 = TIFF LZW: MSB, clear=256, EOI=257, early_change=1, max 12 bits
+//   3 = PDF LZW: MSB, clear=256, EOI=257, early_change=(param!=0), max 12 bits
+// Dependencies: none (zero OS/syscall references, caller-owned scratch, 0 bytes on import, pin-safe)
+
+module_version 1, 0, 0
+
+export enum Variant: u32
+	UNIX = 0
+	GIF = 1
+	TIFF = 2
+	PDF = 3
+end
+
+export const HASH_SLOTS: usize = 131072
+export const HASH_MASK: usize = 131071
+export const MAX_CODES: usize = 65536
+export const SCRATCH_BYTES: usize = 786432 // 131072*4 (keys) + 131072*2 (vals) = 768 KiB (decoder uses 256 KiB)
+export const CODE_NONE: u32 = 0xFFFFFFFF
+
+export struct LzwConfig
+	min_code_size: u32
+	max_bits: u32
+	clear_code: u32
+	eoi_code: u32
+	first_free: u32
+	msb_first: u32
+	early_change: u32
+	unix_mode: u32
+end
+
+const assert(sizeof(LzwConfig) == 32)
+
+export struct LzwParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	scratch: *u8
+	scratch_len: usize
+	variant: u32
+	param: u32
+end
+
+const assert(offsetof(LzwParams, src) == 0)
+const assert(offsetof(LzwParams, src_len) == 8)
+const assert(offsetof(LzwParams, dst) == 16)
+const assert(offsetof(LzwParams, dst_cap) == 24)
+const assert(offsetof(LzwParams, scratch) == 32)
+const assert(offsetof(LzwParams, scratch_len) == 40)
+const assert(offsetof(LzwParams, variant) == 48)
+const assert(offsetof(LzwParams, param) == 52)
+const assert(sizeof(LzwParams) == 56)
+
+struct _BitWriter
+	dst: *u8
+	cap: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	overflow: u32
+end
+
+struct _BitReader
+	src: *const u8
+	len: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	_pad: u32
+end
+
+region text
+
+export function scratch_size(): usize
+	return SCRATCH_BYTES
+end
+
+function _bw_write_lsb(bw: *_BitWriter, val: u64, bits: u32): bool
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	bw.acc = bw.acc | ((val & mask) << (bw.nbits as u64))
+	bw.nbits += bits
+	while bw.nbits >= 8 do
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return false
+		end
+		bw.dst[bw.pos] = (bw.acc & 0xFF) as u8
+		bw.pos += 1
+		bw.acc >>= 8
+		bw.nbits -= 8
+	end
+	return true
+end
+
+function _bw_write_msb(bw: *_BitWriter, val: u64, bits: u32): bool
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	bw.acc = (bw.acc << (bits as u64)) | (val & mask)
+	bw.nbits += bits
+	while bw.nbits >= 8 do
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return false
+		end
+		bw.nbits -= 8
+		bw.dst[bw.pos] = ((bw.acc >> (bw.nbits as u64)) & 0xFF) as u8
+		bw.pos += 1
+	end
+	return true
+end
+
+function _bw_write(bw: *_BitWriter, code: u64, bits: u32, msb_first: u32): bool
+	if msb_first ~= 0 then
+		return _bw_write_msb(bw, code, bits)
+	end
+	return _bw_write_lsb(bw, code, bits)
+end
+
+function _bw_flush(bw: *_BitWriter, msb_first: u32): (usize, bool)
+	if bw.nbits > 0 then
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return 0, false
+		end
+		if msb_first ~= 0 then
+			bw.dst[bw.pos] = ((bw.acc << ((8 - bw.nbits) as u64)) & 0xFF) as u8
+		else
+			bw.dst[bw.pos] = (bw.acc & 0xFF) as u8
+		end
+		bw.pos += 1
+		bw.acc = 0
+		bw.nbits = 0
+	end
+	if bw.overflow ~= 0 then return 0, false end
+	return bw.pos, true
+end
+
+function _br_read_lsb(br: *_BitReader, bits: u32): (u32, bool)
+	while br.nbits < bits do
+		if br.pos >= br.len then return 0, false end
+		br.acc = br.acc | ((br.src[br.pos] as u64) << (br.nbits as u64))
+		br.pos += 1
+		br.nbits += 8
+	end
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	local out = (br.acc & mask) as u32
+	br.acc >>= bits as u64
+	br.nbits -= bits
+	return out, true
+end
+
+function _br_read_msb(br: *_BitReader, bits: u32): (u32, bool)
+	while br.nbits < bits do
+		if br.pos >= br.len then return 0, false end
+		br.acc = (br.acc << 8) | (br.src[br.pos] as u64)
+		br.pos += 1
+		br.nbits += 8
+	end
+	br.nbits -= bits
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	local out = ((br.acc >> (br.nbits as u64)) & mask) as u32
+	return out, true
+end
+
+function _br_read(br: *_BitReader, bits: u32, msb_first: u32): (u32, bool)
+	if msb_first ~= 0 then
+		local v, ok = _br_read_msb(br, bits)
+		return v, ok
+	end
+	local v, ok = _br_read_lsb(br, bits)
+	return v, ok
+end
+
+function _br_skip_lsb(br: *_BitReader, nbits: u32): bool
+	local rem = nbits
+	while rem > 0 do
+		local take = rem
+		if take > 32 then take = 32 end
+		local _, ok = _br_read_lsb(br, take)
+		if not ok then return false end
+		rem -= take
+	end
+	return true
+end
+
+function _init_config(variant: u32, param: u32, cfg: *LzwConfig): bool
+	if cfg == nil then return false end
+	if variant == 0 then
+		cfg.min_code_size = 8
+		local max_b: u32 = 16
+		local block_mode: u32 = 1
+		if param ~= 0 then
+			max_b = param & 0x1F
+			if max_b < 9 or max_b > 16 then return false end
+			if (param & 0x100) ~= 0 then block_mode = 0 end
+		end
+		cfg.max_bits = max_b
+		if block_mode ~= 0 then
+			cfg.clear_code = 256
+			cfg.first_free = 257
+		else
+			cfg.clear_code = CODE_NONE
+			cfg.first_free = 256
+		end
+		cfg.eoi_code = CODE_NONE
+		cfg.msb_first = 0
+		cfg.early_change = 0
+		cfg.unix_mode = 1
+		return true
+	elseif variant == 1 then
+		local mcs: u32 = 8
+		if param ~= 0 then mcs = param end
+		if mcs < 2 or mcs > 8 then return false end
+		cfg.min_code_size = mcs
+		cfg.max_bits = 12
+		local clr: u32 = (1 as u32) << mcs
+		cfg.clear_code = clr
+		cfg.eoi_code = clr + 1
+		cfg.first_free = clr + 2
+		cfg.msb_first = 0
+		cfg.early_change = 0
+		cfg.unix_mode = 0
+		return true
+	elseif variant == 2 then
+		cfg.min_code_size = 8
+		cfg.max_bits = 12
+		cfg.clear_code = 256
+		cfg.eoi_code = 257
+		cfg.first_free = 258
+		cfg.msb_first = 1
+		cfg.early_change = 1
+		cfg.unix_mode = 0
+		return true
+	elseif variant == 3 then
+		cfg.min_code_size = 8
+		cfg.max_bits = 12
+		cfg.clear_code = 256
+		cfg.eoi_code = 257
+		cfg.first_free = 258
+		cfg.msb_first = 1
+		if param ~= 0 then cfg.early_change = 1 else cfg.early_change = 0 end
+		cfg.unix_mode = 0
+		return true
+	end
+	return false
+end
+
+function _clear_hash(keys: *u64)
+	local i: usize = 0
+	while i < 65536 do
+		keys[i] = 0xFFFFFFFFFFFFFFFF
+		i += 1
+	end
+end
+
+function _pad_unix_group(bw: *_BitWriter, grp_codes: u32, cur_bits: u32): bool
+	if grp_codes == 0 then return true end
+	local pad_bits = (8 - grp_codes) * cur_bits
+	while pad_bits > 0 do
+		local take = pad_bits
+		if take > 32 then take = 32 end
+		if not _bw_write_lsb(bw, 0, take) then return false end
+		pad_bits -= take
+	end
+	return true
+end
+
+export function compress(p: *const LzwParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+	local scratch = p.scratch
+	local scratch_len = p.scratch_len
+
+	if scratch == nil or scratch_len < SCRATCH_BYTES then return 0, false end
+	if dst == nil then return 0, false end
+	if src_len > 0 and src == nil then return 0, false end
+
+	local cfg: LzwConfig = {
+		min_code_size = 0,
+		max_bits = 0,
+		clear_code = 0,
+		eoi_code = 0,
+		first_free = 0,
+		msb_first = 0,
+		early_change = 0,
+		unix_mode = 0,
+	}
+	if not _init_config(p.variant, p.param, &cfg) then return 0, false end
+
+	local keys = scratch as *u32
+	local vals = (&scratch[524288]) as *u16
+
+	local hdr_len: usize = 0
+	local bw_dst = dst
+	local bw_cap = dst_cap
+	if cfg.unix_mode ~= 0 then
+		if dst_cap < 3 then return 0, false end
+		dst[0] = 0x1F
+		dst[1] = 0x9D
+		local flags = cfg.max_bits as u8
+		if cfg.clear_code ~= CODE_NONE then flags = flags | 0x80 end
+		dst[2] = flags
+		hdr_len = 3
+		if src_len == 0 then return 3, true end
+		bw_dst = &dst[3]
+		bw_cap = dst_cap - 3
+	end
+
+	local bw: _BitWriter = {
+		dst = bw_dst,
+		cap = bw_cap,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		overflow = 0,
+	}
+
+	local max_table: usize = (1 as usize) << (cfg.max_bits as usize)
+	local cur_bits: u32 = cfg.min_code_size + 1
+	local next_code: usize = cfg.first_free as usize
+	local grp_codes: u32 = 0
+
+	_clear_hash(scratch as *u64)
+
+	if cfg.unix_mode == 0 then
+		if not _bw_write(&bw, cfg.clear_code as u64, cur_bits, cfg.msb_first) then return 0, false end
+	end
+
+	if src_len > 0 then
+		local cur: usize = src[0] as usize
+		if cfg.unix_mode == 0 and cur >= (cfg.clear_code as usize) then return 0, false end
+
+		local ip: usize = 1
+		while ip < src_len do
+			local ch: usize = src[ip] as usize
+			ip += 1
+			if cfg.unix_mode == 0 and ch >= (cfg.clear_code as usize) then return 0, false end
+
+			local key: u32 = ((cur << 8) | ch) as u32
+			local slot: usize = (((key as u64) * 2654435761) >> 15) as usize & HASH_MASK
+
+			local found = false
+			while true do
+				local k = keys[slot]
+				if k == 0xFFFFFFFF then break end
+				if k == key then
+					cur = vals[slot] as usize
+					found = true
+					break
+				end
+				slot = (slot + 1) & HASH_MASK
+			end
+			if found then continue end
+
+			if next_code < max_table then
+				keys[slot] = key
+				vals[slot] = next_code as u16
+			end
+
+			if not _bw_write(&bw, cur as u64, cur_bits, cfg.msb_first) then return 0, false end
+			grp_codes = (grp_codes + 1) & 7
+
+			if next_code < max_table then next_code += 1 end
+
+			local limit: usize = ((1 as usize) << (cur_bits as usize)) - (cfg.early_change as usize)
+			if next_code > limit and cur_bits < cfg.max_bits then
+				if cfg.unix_mode ~= 0 and grp_codes ~= 0 then
+					if not _pad_unix_group(&bw, grp_codes, cur_bits) then return 0, false end
+					grp_codes = 0
+				end
+				cur_bits += 1
+			end
+
+			if next_code >= max_table - (cfg.early_change as usize) then
+				if cfg.clear_code ~= CODE_NONE then
+					if not _bw_write(&bw, cfg.clear_code as u64, cur_bits, cfg.msb_first) then return 0, false end
+					if cfg.unix_mode ~= 0 then
+						grp_codes = (grp_codes + 1) & 7
+						if not _pad_unix_group(&bw, grp_codes, cur_bits) then return 0, false end
+						grp_codes = 0
+					end
+					_clear_hash(scratch as *u64)
+					next_code = cfg.first_free as usize
+					cur_bits = cfg.min_code_size + 1
+				end
+			end
+
+			cur = ch
+		end
+
+		if not _bw_write(&bw, cur as u64, cur_bits, cfg.msb_first) then return 0, false end
+	end
+
+	if cfg.eoi_code ~= CODE_NONE then
+		if not _bw_write(&bw, cfg.eoi_code as u64, cur_bits, cfg.msb_first) then return 0, false end
+	end
+
+	local body_len, ok = _bw_flush(&bw, cfg.msb_first)
+	if not ok then return 0, false end
+	return hdr_len + body_len, true
+end
+
+export function decompress(p: *const LzwParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+	local scratch = p.scratch
+	local scratch_len = p.scratch_len
+
+	if scratch == nil or scratch_len < 262144 then return 0, false end
+	if src == nil then return 0, false end
+
+	local cfg: LzwConfig = {
+		min_code_size = 0,
+		max_bits = 0,
+		clear_code = 0,
+		eoi_code = 0,
+		first_free = 0,
+		msb_first = 0,
+		early_change = 0,
+		unix_mode = 0,
+	}
+	if not _init_config(p.variant, p.param, &cfg) then return 0, false end
+
+	local pfx = scratch as *u16
+	local sfx = &scratch[131072]
+	local out_stk = &scratch[196608]
+
+	local br_src = src
+	local br_len = src_len
+	if cfg.unix_mode ~= 0 then
+		if src_len < 3 then return 0, false end
+		if src[0] ~= 0x1F or src[1] ~= 0x9D then return 0, false end
+		local hdr = src[2]
+		if (hdr & 0x60) ~= 0 then return 0, false end
+		local max_b = (hdr & 0x1F) as u32
+		if max_b < 9 or max_b > 16 then return 0, false end
+		cfg.max_bits = max_b
+		if (hdr & 0x80) ~= 0 then
+			cfg.clear_code = 256
+			cfg.first_free = 257
+		else
+			cfg.clear_code = CODE_NONE
+			cfg.first_free = 256
+		end
+		br_src = &src[3]
+		br_len = src_len - 3
+		if br_len == 0 then return 0, true end
+	else
+		if src_len == 0 then return 0, false end
+	end
+
+	local br: _BitReader = {
+		src = br_src,
+		len = br_len,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		_pad = 0,
+	}
+
+	local max_table: usize = (1 as usize) << (cfg.max_bits as usize)
+	local init_i: usize = 0
+	while init_i < 256 do
+		pfx[init_i] = init_i as u16
+		sfx[init_i] = init_i as u8
+		init_i += 1
+	end
+
+	local next_code: usize = cfg.first_free as usize
+	local cur_bits: u32 = cfg.min_code_size + 1
+	local prev_code: u32 = CODE_NONE
+	local first_ch: u8 = 0
+	local grp_codes: u32 = 0
+	local op: usize = 0
+
+	while true do
+		local code, ok = _br_read(&br, cur_bits, cfg.msb_first)
+		if not ok then
+			if cfg.unix_mode ~= 0 then return op, true end
+			return 0, false
+		end
+
+		grp_codes = (grp_codes + 1) & 7
+
+		if code == cfg.eoi_code then
+			return op, true
+		end
+
+		if code == cfg.clear_code then
+			if cfg.unix_mode ~= 0 then
+				if grp_codes ~= 0 then
+					local skip_bits = (8 - grp_codes) * cur_bits
+					if not _br_skip_lsb(&br, skip_bits) then return op, true end
+				end
+				grp_codes = 0
+			end
+			next_code = cfg.first_free as usize
+			cur_bits = cfg.min_code_size + 1
+			prev_code = CODE_NONE
+			continue
+		end
+
+		local cur_code = code
+		local walk: usize = code as usize
+		local depth: usize = 0
+
+		if walk > next_code then return 0, false end
+		if walk == next_code then
+			if prev_code == CODE_NONE then return 0, false end
+			out_stk[depth] = first_ch
+			depth += 1
+			walk = prev_code as usize
+		end
+
+		local lit_limit: usize = 256
+		if cfg.unix_mode == 0 then lit_limit = cfg.clear_code as usize end
+
+		while walk >= lit_limit do
+			if depth >= MAX_CODES then return 0, false end
+			out_stk[depth] = sfx[walk]
+			depth += 1
+			walk = pfx[walk] as usize
+		end
+
+		first_ch = walk as u8
+		out_stk[depth] = first_ch
+		depth += 1
+
+		if op + depth > dst_cap or dst == nil then return 0, false end
+		while depth > 0 do
+			depth -= 1
+			dst[op] = out_stk[depth]
+			op += 1
+		end
+
+		if prev_code ~= CODE_NONE and next_code < max_table then
+			pfx[next_code] = prev_code as u16
+			sfx[next_code] = first_ch
+			next_code += 1
+
+			local limit: usize = ((1 as usize) << (cur_bits as usize)) - (cfg.early_change as usize)
+			if next_code >= limit and cur_bits < cfg.max_bits then
+				if cfg.unix_mode ~= 0 and grp_codes ~= 0 then
+					local skip_bits = (8 - grp_codes) * cur_bits
+					if not _br_skip_lsb(&br, skip_bits) then return op, true end
+					grp_codes = 0
+				end
+				cur_bits += 1
+			end
+		end
+
+		prev_code = cur_code
+	end
+
+	return 0, false
+end
+
+end

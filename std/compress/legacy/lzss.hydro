@@ -1,0 +1,401 @@
+// std/compress/legacy/lzss.hydro — Layer 1: Classic LZSS + GBA/NDS BIOS LZ10 & LZ11 (6-ABI Portable)
+// Formats:
+//   - Classic Storer & Szymanski LZSS (12-bit offset 1..4096, 4-bit length 3..18, 8-item LSB flag byte)
+//   - Nintendo GBA/NDS BIOS LZ10 (0x10 4-byte header, MSB flag byte, 12-bit disp d-1, 4-bit len l-3)
+//   - Nintendo NDS/3DS BIOS LZ11 (0x11 4/8-byte header, MSB flag byte, extended 2/3/4-byte matches up to 65808)
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, pin-safe)
+
+module_version 1, 0, 0
+
+export const WINDOW_SIZE: usize = 4096
+export const MIN_MATCH: usize = 3
+export const MAX_MATCH: usize = 18
+export const LZ10_MAGIC: u8 = 0x10
+export const LZ11_MAGIC: u8 = 0x11
+export const LZ11_MAX_MATCH: usize = 65808
+
+export struct LzssParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	scratch: *u8
+	scratch_len: usize
+end
+
+const assert(offsetof(LzssParams, src) == 0)
+const assert(offsetof(LzssParams, src_len) == 8)
+const assert(offsetof(LzssParams, dst) == 16)
+const assert(offsetof(LzssParams, dst_cap) == 24)
+const assert(offsetof(LzssParams, scratch) == 32)
+const assert(offsetof(LzssParams, scratch_len) == 40)
+const assert(sizeof(LzssParams) == 48)
+
+region text
+
+function _find_match(src: *const u8, src_len: usize, ip: usize, max_match: usize): (usize, usize)
+	if ip == 0 or src_len - ip < 3 then return 0, 0 end
+
+	local maxl = src_len - ip
+	if max_match < maxl then maxl = max_match end
+
+	local win_start: usize = 0
+	if ip > WINDOW_SIZE then win_start = ip - WINDOW_SIZE end
+
+	local first = src[ip]
+	local best_len: usize = 0
+	local best_disp: usize = 0
+	local cand = ip - 1
+
+	while true do
+		if src[cand] == first then
+			local skip = false
+			if best_len >= 3 and src[cand + best_len] ~= src[ip + best_len] then
+				skip = true
+			end
+			if not skip then
+				local mlen: usize = 1
+				while mlen < maxl and src[cand + mlen] == src[ip + mlen] do
+					mlen += 1
+				end
+				if mlen > best_len and mlen >= 3 then
+					best_len = mlen
+					best_disp = ip - cand
+					if best_len == maxl then break end
+				end
+			end
+		end
+		if cand <= win_start then break end
+		cand -= 1
+	end
+	return best_len, best_disp
+end
+
+export function compress(p: *const LzssParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+
+	local ip: usize = 0
+	local op: usize = 0
+
+	while ip < src_len do
+		if op >= dst_cap then return 0, false end
+		local flag_pos = op
+		dst[flag_pos] = 0
+		op += 1
+		local flags: u8 = 0
+		local bit_mask: usize = 1
+
+		while bit_mask <= 128 and ip < src_len do
+			local mlen, mdisp = _find_match(src, src_len, ip, MAX_MATCH)
+			if mlen >= 3 then
+				if op + 2 > dst_cap then return 0, false end
+				local packed = ((mdisp - 1) << 4) | (mlen - 3)
+				dst[op] = (packed & 0xFF) as u8
+				dst[op + 1] = ((packed >> 8) & 0xFF) as u8
+				op += 2
+				ip += mlen
+			else
+				if op >= dst_cap then return 0, false end
+				dst[op] = src[ip]
+				op += 1
+				ip += 1
+				flags = flags | (bit_mask as u8)
+			end
+			bit_mask <<= 1
+		end
+		dst[flag_pos] = flags
+	end
+	return op, true
+end
+
+export function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+
+	local ip: usize = 0
+	local op: usize = 0
+
+	while ip < src_len do
+		local flags = src[ip]
+		ip += 1
+		local bit: usize = 0
+		while bit < 8 and ip < src_len do
+			if (flags & 1) ~= 0 then
+				if op >= dst_cap then return 0, false end
+				dst[op] = src[ip]
+				ip += 1
+				op += 1
+			else
+				if ip + 2 > src_len then return 0, false end
+				local raw = (src[ip] as usize) | ((src[ip + 1] as usize) << 8)
+				ip += 2
+				local mlen = (raw & 0x0F) + 3
+				local mdisp = (raw >> 4) + 1
+				if mdisp > op or op + mlen > dst_cap then return 0, false end
+				local k: usize = 0
+				while k < mlen do
+					dst[op] = dst[op - mdisp]
+					op += 1
+					k += 1
+				end
+			end
+			flags >>= 1
+			bit += 1
+		end
+	end
+	return op, true
+end
+
+export function gba_lz10_compress(p: *const LzssParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+
+	if dst == nil or dst_cap < 4 or src_len > 0xFFFFFF then return 0, false end
+	if src_len > 0 and src == nil then return 0, false end
+
+	dst[0] = LZ10_MAGIC
+	dst[1] = (src_len & 0xFF) as u8
+	dst[2] = ((src_len >> 8) & 0xFF) as u8
+	dst[3] = ((src_len >> 16) & 0xFF) as u8
+	local op: usize = 4
+	local ip: usize = 0
+
+	while ip < src_len do
+		if op >= dst_cap then return 0, false end
+		local flag_pos = op
+		dst[flag_pos] = 0
+		op += 1
+		local flags: u8 = 0
+		local bit_mask: usize = 0x80
+
+		while bit_mask > 0 and ip < src_len do
+			local mlen, mdisp = _find_match(src, src_len, ip, MAX_MATCH)
+			if mlen >= 3 then
+				if op + 2 > dst_cap then return 0, false end
+				local d = mdisp - 1
+				dst[op] = (((mlen - 3) << 4) | (d >> 8)) as u8
+				dst[op + 1] = (d & 0xFF) as u8
+				op += 2
+				ip += mlen
+				flags = flags | (bit_mask as u8)
+			else
+				if op >= dst_cap then return 0, false end
+				dst[op] = src[ip]
+				op += 1
+				ip += 1
+			end
+			bit_mask >>= 1
+		end
+		dst[flag_pos] = flags
+	end
+	return op, true
+end
+
+export function gba_lz10_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if src == nil or src_len < 4 then return 0, false end
+	if src[0] ~= LZ10_MAGIC then return 0, false end
+
+	local out_len = (src[1] as usize) | ((src[2] as usize) << 8) | ((src[3] as usize) << 16)
+	if out_len == 0 then return 0, true end
+	if dst == nil or out_len > dst_cap then return 0, false end
+
+	local ip: usize = 4
+	local op: usize = 0
+
+	while op < out_len do
+		if ip >= src_len then return 0, false end
+		local flags = src[ip]
+		ip += 1
+		local bit: usize = 0
+		while bit < 8 and op < out_len do
+			if (flags & 0x80) == 0 then
+				if ip >= src_len then return 0, false end
+				dst[op] = src[ip]
+				ip += 1
+				op += 1
+			else
+				if ip + 2 > src_len then return 0, false end
+				local b0 = src[ip] as usize
+				local b1 = src[ip + 1] as usize
+				ip += 2
+				local mlen = (b0 >> 4) + 3
+				local mdisp = (((b0 & 0x0F) << 8) | b1) + 1
+				if mdisp > op or op + mlen > out_len then return 0, false end
+				local k: usize = 0
+				while k < mlen do
+					dst[op] = dst[op - mdisp]
+					op += 1
+					k += 1
+				end
+			end
+			flags <<= 1
+			bit += 1
+		end
+	end
+	return op, true
+end
+
+export function gba_lz11_compress(p: *const LzssParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+
+	if dst == nil then return 0, false end
+	if src_len > 0 and src == nil then return 0, false end
+	if (src_len >> 32) ~= 0 then return 0, false end
+
+	local op: usize = 0
+	if src_len <= 0xFFFFFF then
+		if dst_cap < 4 then return 0, false end
+		dst[0] = LZ11_MAGIC
+		dst[1] = (src_len & 0xFF) as u8
+		dst[2] = ((src_len >> 8) & 0xFF) as u8
+		dst[3] = ((src_len >> 16) & 0xFF) as u8
+		op = 4
+	else
+		if dst_cap < 8 then return 0, false end
+		dst[0] = LZ11_MAGIC
+		dst[1] = 0
+		dst[2] = 0
+		dst[3] = 0
+		dst[4] = (src_len & 0xFF) as u8
+		dst[5] = ((src_len >> 8) & 0xFF) as u8
+		dst[6] = ((src_len >> 16) & 0xFF) as u8
+		dst[7] = ((src_len >> 24) & 0xFF) as u8
+		op = 8
+	end
+
+	local ip: usize = 0
+	while ip < src_len do
+		if op >= dst_cap then return 0, false end
+		local flag_pos = op
+		dst[flag_pos] = 0
+		op += 1
+		local flags: u8 = 0
+		local bit_mask: usize = 0x80
+
+		while bit_mask > 0 and ip < src_len do
+			local mlen, mdisp = _find_match(src, src_len, ip, LZ11_MAX_MATCH)
+			if mlen >= 3 then
+				flags = flags | (bit_mask as u8)
+				local d = mdisp - 1
+				if mlen <= 16 then
+					if op + 2 > dst_cap then return 0, false end
+					dst[op] = (((mlen - 1) << 4) | (d >> 8)) as u8
+					dst[op + 1] = (d & 0xFF) as u8
+					op += 2
+				elseif mlen <= 272 then
+					if op + 3 > dst_cap then return 0, false end
+					local v = mlen - 0x11
+					dst[op] = (v >> 4) as u8
+					dst[op + 1] = (((v & 0x0F) << 4) | (d >> 8)) as u8
+					dst[op + 2] = (d & 0xFF) as u8
+					op += 3
+				else
+					if op + 4 > dst_cap then return 0, false end
+					local v = mlen - 0x111
+					dst[op] = ((v >> 12) | 0x10) as u8
+					dst[op + 1] = ((v >> 4) & 0xFF) as u8
+					dst[op + 2] = (((v & 0x0F) << 4) | (d >> 8)) as u8
+					dst[op + 3] = (d & 0xFF) as u8
+					op += 4
+				end
+				ip += mlen
+			else
+				if op >= dst_cap then return 0, false end
+				dst[op] = src[ip]
+				op += 1
+				ip += 1
+			end
+			bit_mask >>= 1
+		end
+		dst[flag_pos] = flags
+	end
+	return op, true
+end
+
+export function gba_lz11_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if src == nil or src_len < 4 then return 0, false end
+	if src[0] ~= LZ11_MAGIC then return 0, false end
+
+	local out_len = (src[1] as usize) | ((src[2] as usize) << 8) | ((src[3] as usize) << 16)
+	local ip: usize = 4
+	if out_len == 0 then
+		if src_len == 4 then return 0, true end
+		if src_len < 8 then return 0, false end
+		out_len = (src[4] as usize) | ((src[5] as usize) << 8) | ((src[6] as usize) << 16) | ((src[7] as usize) << 24)
+		ip = 8
+		if out_len == 0 then return 0, true end
+	end
+
+	if dst == nil or out_len > dst_cap then return 0, false end
+
+	local op: usize = 0
+	while op < out_len do
+		if ip >= src_len then return 0, false end
+		local flags = src[ip]
+		ip += 1
+		local bit: usize = 0
+		while bit < 8 and op < out_len do
+			if (flags & 0x80) == 0 then
+				if ip >= src_len then return 0, false end
+				dst[op] = src[ip]
+				ip += 1
+				op += 1
+			else
+				if ip >= src_len then return 0, false end
+				local b0 = src[ip] as usize
+				ip += 1
+				local hi = b0 >> 4
+				local mlen: usize = 0
+				local mdisp: usize = 0
+				if hi == 0 then
+					if ip + 2 > src_len then return 0, false end
+					local b1 = src[ip] as usize
+					local b2 = src[ip + 1] as usize
+					ip += 2
+					mlen = (((b0 & 0x0F) << 4) | (b1 >> 4)) + 0x11
+					mdisp = (((b1 & 0x0F) << 8) | b2) + 1
+				elseif hi == 1 then
+					if ip + 3 > src_len then return 0, false end
+					local b1 = src[ip] as usize
+					local b2 = src[ip + 1] as usize
+					local b3 = src[ip + 2] as usize
+					ip += 3
+					mlen = (((b0 & 0x0F) << 12) | (b1 << 4) | (b2 >> 4)) + 0x111
+					mdisp = (((b2 & 0x0F) << 8) | b3) + 1
+				else
+					if ip >= src_len then return 0, false end
+					local b1 = src[ip] as usize
+					ip += 1
+					mlen = hi + 1
+					mdisp = (((b0 & 0x0F) << 8) | b1) + 1
+				end
+				if mdisp > op or op + mlen > out_len then return 0, false end
+				local k: usize = 0
+				while k < mlen do
+					dst[op] = dst[op - mdisp]
+					op += 1
+					k += 1
+				end
+			end
+			flags <<= 1
+			bit += 1
+		end
+	end
+	return op, true
+end
+
+end

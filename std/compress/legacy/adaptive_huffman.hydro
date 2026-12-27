@@ -1,0 +1,348 @@
+// std/compress/legacy/adaptive_huffman.hydro — Layer 1: Vitter (Algorithm Lambda) Adaptive Huffman (6-ABI Portable)
+// Format: 1-pass streaming dynamic Huffman tree with NYT node, implicit numbering & sibling-property swaps.
+//         Wire framing: 4-byte LE orig_len followed by MSB bitstream (no frequency table header).
+// Dependencies: none (zero OS/syscall references, caller-owned 10 KiB scratch, 0 bytes on import, pin-safe)
+
+module_version 1, 0, 0
+
+export const NODE_NONE: u16 = 0xFFFF
+export const SYM_NYT: u16 = 0xFFFE
+export const MAX_ORDER: usize = 512
+export const SCRATCH_BYTES: usize = 10240
+
+export struct AdapHuffParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	scratch: *u8
+	scratch_len: usize
+end
+
+const assert(offsetof(AdapHuffParams, src) == 0)
+const assert(offsetof(AdapHuffParams, src_len) == 8)
+const assert(offsetof(AdapHuffParams, dst) == 16)
+const assert(offsetof(AdapHuffParams, dst_cap) == 24)
+const assert(offsetof(AdapHuffParams, scratch) == 32)
+const assert(offsetof(AdapHuffParams, scratch_len) == 40)
+const assert(sizeof(AdapHuffParams) == 48)
+
+struct _VitterState
+	parent: [513]u16
+	left: [513]u16
+	right: [513]u16
+	sym: [513]u16
+	order: [513]u16
+	by_order: [513]u16
+	_pad: u16
+	weight: [513]u32
+	sym_node: [256]u16
+	nyt: u16
+	next_free: u16
+	path_bits: [513]u8
+end
+
+const assert(sizeof(_VitterState) <= SCRATCH_BYTES)
+
+struct _BitWriter
+	dst: *u8
+	cap: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	overflow: u32
+end
+
+struct _BitReader
+	src: *const u8
+	len: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	_pad: u32
+end
+
+region text
+
+export function scratch_size(): usize
+	return SCRATCH_BYTES
+end
+
+function _bw_write_msb(bw: *_BitWriter, val: u64, bits: u32): bool
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	bw.acc = (bw.acc << (bits as u64)) | (val & mask)
+	bw.nbits += bits
+	while bw.nbits >= 8 do
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return false
+		end
+		bw.nbits -= 8
+		bw.dst[bw.pos] = ((bw.acc >> (bw.nbits as u64)) & 0xFF) as u8
+		bw.pos += 1
+	end
+	return true
+end
+
+function _bw_flush_msb(bw: *_BitWriter): (usize, bool)
+	if bw.nbits > 0 then
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return 0, false
+		end
+		bw.dst[bw.pos] = ((bw.acc << ((8 - bw.nbits) as u64)) & 0xFF) as u8
+		bw.pos += 1
+		bw.acc = 0
+		bw.nbits = 0
+	end
+	if bw.overflow ~= 0 then return 0, false end
+	return bw.pos, true
+end
+
+function _br_read_msb(br: *_BitReader, bits: u32): (u32, bool)
+	while br.nbits < bits do
+		if br.pos >= br.len then return 0, false end
+		br.acc = (br.acc << 8) | (br.src[br.pos] as u64)
+		br.pos += 1
+		br.nbits += 8
+	end
+	br.nbits -= bits
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	local out = ((br.acc >> (br.nbits as u64)) & mask) as u32
+	return out, true
+end
+
+function _vitter_init(st: *_VitterState)
+	local i: usize = 0
+	while i < 256 do
+		st.sym_node[i] = NODE_NONE
+		i += 1
+	end
+	st.parent[0] = NODE_NONE
+	st.left[0] = NODE_NONE
+	st.right[0] = NODE_NONE
+	st.sym[0] = SYM_NYT
+	st.order[0] = MAX_ORDER as u16
+	st.by_order[MAX_ORDER] = 0
+	st.weight[0] = 0
+	st.nyt = 0
+	st.next_free = 1
+end
+
+function _vitter_update(st: *_VitterState, sym_byte: u8)
+	local s = sym_byte as usize
+	local cur = st.sym_node[s]
+	if cur == NODE_NONE then
+		local p = st.nyt as usize
+		local new_nyt = st.next_free as usize
+		local new_leaf = new_nyt + 1
+		st.next_free = (new_leaf + 1) as u16
+
+		st.left[p] = new_nyt as u16
+		st.right[p] = new_leaf as u16
+		st.left[new_nyt] = NODE_NONE
+		st.left[new_leaf] = NODE_NONE
+		st.right[new_nyt] = NODE_NONE
+		st.right[new_leaf] = NODE_NONE
+
+		st.sym[p] = NODE_NONE
+		st.sym[new_nyt] = SYM_NYT
+		st.sym[new_leaf] = sym_byte as u16
+
+		st.parent[new_nyt] = p as u16
+		st.parent[new_leaf] = p as u16
+		st.weight[new_nyt] = 0
+		st.weight[new_leaf] = 0
+
+		local ord_p = st.order[p] as usize
+		local ord_leaf = ord_p - 1
+		local ord_nyt = ord_p - 2
+		st.order[new_leaf] = ord_leaf as u16
+		st.by_order[ord_leaf] = new_leaf as u16
+		st.order[new_nyt] = ord_nyt as u16
+		st.by_order[ord_nyt] = new_nyt as u16
+
+		st.sym_node[s] = new_leaf as u16
+		st.nyt = new_nyt as u16
+		cur = new_leaf as u16
+	end
+
+	while cur ~= NODE_NONE do
+		local c = cur as usize
+		local w = st.weight[c]
+		local ord = st.order[c] as usize
+		local pu = st.parent[c]
+
+		local j = MAX_ORDER
+		while j > ord do
+			local cand = st.by_order[j]
+			if st.weight[cand as usize] == w and cand ~= pu then
+				local cand_u = cand as usize
+				local pv = st.parent[cand_u]
+				if pu == pv then
+					local pu_u = pu as usize
+					local tmp = st.left[pu_u]
+					st.left[pu_u] = st.right[pu_u]
+					st.right[pu_u] = tmp
+				else
+					local pu_u = pu as usize
+					if st.left[pu_u] == cur then
+						st.left[pu_u] = cand
+					else
+						st.right[pu_u] = cand
+					end
+					local pv_u = pv as usize
+					if st.left[pv_u] == cand then
+						st.left[pv_u] = cur
+					else
+						st.right[pv_u] = cur
+					end
+					st.parent[c] = pv
+					st.parent[cand_u] = pu
+				end
+				st.order[c] = j as u16
+				st.order[cand_u] = ord as u16
+				st.by_order[j] = cur
+				st.by_order[ord] = cand
+				break
+			end
+			j -= 1
+		end
+
+		st.weight[c] = w + 1
+		cur = st.parent[c]
+	end
+end
+
+function _emit_node_path(st: *_VitterState, bw: *_BitWriter, node: u16): bool
+	local plen: usize = 0
+	local cur = node
+	while true do
+		local p = st.parent[cur as usize]
+		if p == NODE_NONE then break end
+		if st.right[p as usize] == cur then
+			st.path_bits[plen] = 1
+		else
+			st.path_bits[plen] = 0
+		end
+		plen += 1
+		cur = p
+	end
+
+	while plen > 0 do
+		plen -= 1
+		if not _bw_write_msb(bw, st.path_bits[plen] as u64, 1) then return false end
+	end
+	return true
+end
+
+export function compress(p: *const AdapHuffParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+	local scratch = p.scratch
+	local scratch_len = p.scratch_len
+
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil or dst_cap < 4 or (src_len >> 32) ~= 0 then return 0, false end
+	if scratch == nil or scratch_len < SCRATCH_BYTES then return 0, false end
+
+	dst[0] = (src_len & 0xFF) as u8
+	dst[1] = ((src_len >> 8) & 0xFF) as u8
+	dst[2] = ((src_len >> 16) & 0xFF) as u8
+	dst[3] = ((src_len >> 24) & 0xFF) as u8
+
+	local bw: _BitWriter = {
+		dst = &dst[4],
+		cap = dst_cap - 4,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		overflow = 0,
+	}
+
+	local st = scratch as *_VitterState
+	_vitter_init(st)
+
+	local ip: usize = 0
+	while ip < src_len do
+		local ch = src[ip]
+		ip += 1
+		local node = st.sym_node[ch as usize]
+		if node ~= NODE_NONE then
+			if not _emit_node_path(st, &bw, node) then return 0, false end
+		else
+			if not _emit_node_path(st, &bw, st.nyt) then return 0, false end
+			if not _bw_write_msb(&bw, ch as u64, 8) then return 0, false end
+		end
+		_vitter_update(st, ch)
+	end
+
+	local body_len, ok = _bw_flush_msb(&bw)
+	if not ok then return 0, false end
+	return body_len + 4, true
+end
+
+export function decompress(p: *const AdapHuffParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+	local scratch = p.scratch
+	local scratch_len = p.scratch_len
+
+	if src_len == 0 then return 0, true end
+	if src == nil or src_len < 4 then return 0, false end
+	if scratch == nil or scratch_len < SCRATCH_BYTES then return 0, false end
+
+	local out_len: usize = (src[0] as usize) | ((src[1] as usize) << 8) | ((src[2] as usize) << 16) | ((src[3] as usize) << 24)
+	if out_len == 0 then return 0, true end
+	if dst == nil or out_len > dst_cap then return 0, false end
+
+	local br: _BitReader = {
+		src = &src[4],
+		len = src_len - 4,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		_pad = 0,
+	}
+
+	local st = scratch as *_VitterState
+	_vitter_init(st)
+
+	local op: usize = 0
+	while op < out_len do
+		local cur: usize = 0
+		while st.left[cur] ~= NODE_NONE do
+			local bit, ok = _br_read_msb(&br, 1)
+			if not ok then return 0, false end
+			if bit == 0 then
+				cur = st.left[cur] as usize
+			else
+				cur = st.right[cur] as usize
+			end
+		end
+
+		local sym_val = st.sym[cur]
+		local ch: u8 = 0
+		if sym_val == SYM_NYT then
+			local raw, ok = _br_read_msb(&br, 8)
+			if not ok then return 0, false end
+			ch = raw as u8
+		else
+			ch = sym_val as u8
+		end
+
+		dst[op] = ch
+		op += 1
+		_vitter_update(st, ch)
+	end
+
+	return op, true
+end
+
+end

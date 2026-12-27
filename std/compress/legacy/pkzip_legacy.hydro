@@ -1,0 +1,1195 @@
+// std/compress/legacy/pkzip_legacy.hydro — Layer 1: Classic PKZIP APPNOTE Legacy Methods 1..6
+// Methods: 1 (Shrink: LZW 9..13-bit + partial clear), 2..5 (Reduce: Factors 1..4), 6 (Implode: 4K/8K + 2/3 SF trees).
+// Dependencies: none (zero OS/syscalls, 0 bytes on import, --no-simd, pin-safe)
+
+module_version 1, 0, 0
+
+export const SCRATCH_TOTAL: usize = 81920
+export const SHRINK_MAX_CODES: usize = 8192
+export const SHRINK_ESC: u32 = 256
+export const SHRINK_FIRST_FREE: usize = 257
+export const SHRINK_FREE: u16 = 0xFFFF
+export const REDUCE_DLE: u8 = 0x90
+export const RD_HASH_SIZE: usize = 1024
+export const RD_HASH_MASK: usize = 1023
+export const IM_HASH_SIZE: usize = 4096
+export const IM_HASH_MASK: usize = 4095
+
+export struct PkzipLegacyParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	scratch: *u8
+	scratch_len: usize
+	flags: u32
+	_pad: u32
+	orig_len: usize
+end
+
+const assert(offsetof(PkzipLegacyParams, src) == 0)
+const assert(offsetof(PkzipLegacyParams, src_len) == 8)
+const assert(offsetof(PkzipLegacyParams, dst) == 16)
+const assert(offsetof(PkzipLegacyParams, dst_cap) == 24)
+const assert(offsetof(PkzipLegacyParams, scratch) == 32)
+const assert(offsetof(PkzipLegacyParams, scratch_len) == 40)
+const assert(offsetof(PkzipLegacyParams, flags) == 48)
+const assert(offsetof(PkzipLegacyParams, orig_len) == 56)
+const assert(sizeof(PkzipLegacyParams) == 64)
+
+struct _BitWriter
+	dst: *u8
+	cap: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	overflow: u32
+end
+
+struct _BitReader
+	src: *const u8
+	len: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	_pad: u32
+end
+
+struct _ShrinkState
+	parent: [8192]u16
+	suffix: [8192]u8
+	flags: [8192]u8
+	stk: [8192]u8
+	head: [4096]u16
+	next: [8192]u16
+end
+
+const assert(sizeof(_ShrinkState) <= SCRATCH_TOTAL)
+
+struct _ReduceState
+	slen: [256]u8
+	foll: [8192]u8
+	trans: [65536]u8
+	hash: [1024]u32
+end
+
+const assert(sizeof(_ReduceState) <= SCRATCH_TOTAL)
+
+struct _SfTable
+	counts: [17]u16
+	offsets: [17]u16
+	_pad: u16
+	first: [17]u32
+	ecode: [256]u16
+	dsym: [256]u16
+	elen: [256]u8
+	maxl: u32
+	nsym: u32
+end
+
+struct _ImplodeState
+	lit_tbl: _SfTable
+	len_tbl: _SfTable
+	dst_tbl: _SfTable
+	lit_len: [256]u8
+	len_len: [64]u8
+	dst_len: [64]u8
+	lit_freq: [256]u32
+	len_freq: [64]u32
+	dst_freq: [64]u32
+	hash: [4096]u32
+	hweight: [512]u32
+	hparent: [512]u16
+	hdepth: [512]u8
+end
+
+const assert(sizeof(_ImplodeState) <= SCRATCH_TOTAL)
+
+region text
+
+export function scratch_size(): usize
+	return SCRATCH_TOTAL
+end
+
+function _bw_write_lsb(bw: *_BitWriter, val: u64, bits: u32): bool
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	bw.acc = bw.acc | ((val & mask) << (bw.nbits as u64))
+	bw.nbits += bits
+	while bw.nbits >= 8 do
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return false
+		end
+		bw.dst[bw.pos] = (bw.acc & 0xFF) as u8
+		bw.pos += 1
+		bw.acc >>= 8
+		bw.nbits -= 8
+	end
+	return true
+end
+
+function _bw_flush_lsb(bw: *_BitWriter): (usize, bool)
+	if bw.nbits > 0 then
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return 0, false
+		end
+		bw.dst[bw.pos] = (bw.acc & 0xFF) as u8
+		bw.pos += 1
+		bw.acc = 0
+		bw.nbits = 0
+	end
+	if bw.overflow ~= 0 then return 0, false end
+	return bw.pos, true
+end
+
+function _br_read_lsb(br: *_BitReader, bits: u32): (u32, bool)
+	while br.nbits < bits do
+		if br.pos >= br.len then return 0, false end
+		br.acc = br.acc | ((br.src[br.pos] as u64) << (br.nbits as u64))
+		br.pos += 1
+		br.nbits += 8
+	end
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	local out = (br.acc & mask) as u32
+	br.acc >>= bits as u64
+	br.nbits -= bits
+	return out, true
+end
+
+// ============================================================================
+// Method 1: PKZIP Shrink (LZW 9..13-bit LSB + Partial Leaf-Prune Clear)
+// ============================================================================
+
+function _shrink_partial_clear(st: *_ShrinkState)
+	local i: usize = SHRINK_FIRST_FREE
+	while i < SHRINK_MAX_CODES do
+		st.flags[i] = 0
+		i += 1
+	end
+
+	i = SHRINK_FIRST_FREE
+	while i < SHRINK_MAX_CODES do
+		local par = st.parent[i]
+		if par ~= SHRINK_FREE and (par as usize) >= SHRINK_FIRST_FREE then
+			st.flags[par as usize] = 1
+		end
+		i += 1
+	end
+
+	i = SHRINK_FIRST_FREE
+	while i < SHRINK_MAX_CODES do
+		if st.parent[i] ~= SHRINK_FREE and st.flags[i] == 0 then
+			st.parent[i] = SHRINK_FREE
+		end
+		i += 1
+	end
+end
+
+export function shrink_compress(p: *const PkzipLegacyParams): (usize, bool)
+	if p == nil then return 0, false end
+	local scratch = p.scratch
+	local dst = p.dst
+	local src = p.src
+	local src_len = p.src_len
+
+	if scratch == nil or p.scratch_len < SCRATCH_TOTAL or dst == nil then return 0, false end
+	if src_len == 0 then return 0, true end
+	if src == nil then return 0, false end
+
+	local st = scratch as *_ShrinkState
+	local bw: _BitWriter = {
+		dst = dst,
+		cap = p.dst_cap,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		overflow = 0,
+	}
+
+	local i: usize = SHRINK_FIRST_FREE
+	while i < SHRINK_MAX_CODES do
+		st.parent[i] = SHRINK_FREE
+		i += 1
+	end
+	i = 0
+	while i < 4096 do
+		st.head[i] = SHRINK_FREE
+		i += 1
+	end
+
+	local csize: u32 = 9
+	local maxc: usize = 511
+	local free_idx: usize = SHRINK_FIRST_FREE
+	local prefix: usize = src[0] as usize
+
+	local pos: usize = 1
+	while pos < src_len do
+		local ch = src[pos]
+		local h = ((prefix << 4) ^ (ch as usize)) & 4095
+		local cur = st.head[h]
+		while cur ~= SHRINK_FREE do
+			if (st.parent[cur as usize] as usize) == prefix and st.suffix[cur as usize] == ch then
+				break
+			end
+			cur = st.next[cur as usize]
+		end
+
+		if cur ~= SHRINK_FREE then
+			prefix = cur as usize
+		else
+			if not _bw_write_lsb(&bw, prefix as u64, csize) then return 0, false end
+
+			while free_idx < SHRINK_MAX_CODES and st.parent[free_idx] ~= SHRINK_FREE do
+				free_idx += 1
+			end
+
+			if free_idx >= SHRINK_MAX_CODES then
+				if not _bw_write_lsb(&bw, SHRINK_ESC as u64, csize) then return 0, false end
+				if not _bw_write_lsb(&bw, 2, csize) then return 0, false end
+				_shrink_partial_clear(st)
+
+				local k: usize = 0
+				while k < 4096 do
+					st.head[k] = SHRINK_FREE
+					k += 1
+				end
+				k = SHRINK_FIRST_FREE
+				while k < SHRINK_MAX_CODES do
+					local par = st.parent[k]
+					if par ~= SHRINK_FREE then
+						local hk = (((par as usize) << 4) ^ (st.suffix[k] as usize)) & 4095
+						st.next[k] = st.head[hk]
+						st.head[hk] = k as u16
+					end
+					k += 1
+				end
+
+				free_idx = SHRINK_FIRST_FREE
+				while free_idx < SHRINK_MAX_CODES and st.parent[free_idx] ~= SHRINK_FREE do
+					free_idx += 1
+				end
+			end
+
+			if free_idx < SHRINK_MAX_CODES then
+				while free_idx > maxc and csize < 13 do
+					if not _bw_write_lsb(&bw, SHRINK_ESC as u64, csize) then return 0, false end
+					if not _bw_write_lsb(&bw, 1, csize) then return 0, false end
+					csize += 1
+					maxc = (maxc << 1) | 1
+				end
+
+				st.parent[free_idx] = prefix as u16
+				st.suffix[free_idx] = ch
+				local hn = ((prefix << 4) ^ (ch as usize)) & 4095
+				st.next[free_idx] = st.head[hn]
+				st.head[hn] = free_idx as u16
+				free_idx += 1
+			end
+
+			prefix = ch as usize
+		end
+		pos += 1
+	end
+
+	if not _bw_write_lsb(&bw, prefix as u64, csize) then return 0, false end
+	local out_len, ok = _bw_flush_lsb(&bw)
+	return out_len, ok
+end
+
+export function shrink_decompress(p: *const PkzipLegacyParams): (usize, bool)
+	if p == nil then return 0, false end
+	local scratch = p.scratch
+	local orig_len = p.orig_len
+	local dst = p.dst
+	local src = p.src
+
+	if scratch == nil or p.scratch_len < SCRATCH_TOTAL then return 0, false end
+	if orig_len > p.dst_cap then return 0, false end
+	if orig_len == 0 then return 0, true end
+	if dst == nil or src == nil then return 0, false end
+
+	local st = scratch as *_ShrinkState
+	local br: _BitReader = {
+		src = src,
+		len = p.src_len,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		_pad = 0,
+	}
+
+	local i: usize = SHRINK_FIRST_FREE
+	while i < SHRINK_MAX_CODES do
+		st.parent[i] = SHRINK_FREE
+		i += 1
+	end
+
+	local csize: u32 = 9
+	local free_idx: usize = SHRINK_FIRST_FREE
+
+	local first_code, ok0 = _br_read_lsb(&br, csize)
+	if not ok0 or first_code >= 256 then return 0, false end
+
+	local prev: usize = first_code as usize
+	local first_ch: u8 = first_code as u8
+	dst[0] = first_ch
+	local out_pos: usize = 1
+
+	while out_pos < orig_len do
+		local code, ok = _br_read_lsb(&br, csize)
+		if not ok then return 0, false end
+
+		if code == SHRINK_ESC then
+			local sub, ok2 = _br_read_lsb(&br, csize)
+			if not ok2 then return 0, false end
+			if sub == 1 then
+				if csize >= 13 then return 0, false end
+				csize += 1
+			elseif sub == 2 then
+				_shrink_partial_clear(st)
+				free_idx = SHRINK_FIRST_FREE
+			else
+				return 0, false
+			end
+			continue
+		end
+
+		local c_idx = code as usize
+		if c_idx >= SHRINK_MAX_CODES then return 0, false end
+
+		while free_idx < SHRINK_MAX_CODES and st.parent[free_idx] ~= SHRINK_FREE do
+			free_idx += 1
+		end
+
+		local sp: usize = 0
+		local walk = c_idx
+		if walk >= SHRINK_FIRST_FREE and st.parent[walk] == SHRINK_FREE then
+			if walk ~= free_idx then return 0, false end
+			st.stk[0] = first_ch
+			sp = 1
+			walk = prev
+		end
+
+		while walk >= SHRINK_FIRST_FREE do
+			if sp >= SHRINK_MAX_CODES then return 0, false end
+			st.stk[sp] = st.suffix[walk]
+			sp += 1
+			local par = st.parent[walk]
+			if par == SHRINK_FREE then return 0, false end
+			walk = par as usize
+		end
+
+		first_ch = walk as u8
+		st.stk[sp] = first_ch
+		sp += 1
+
+		if out_pos + sp > orig_len then return 0, false end
+		while sp > 0 do
+			sp -= 1
+			dst[out_pos] = st.stk[sp]
+			out_pos += 1
+		end
+
+		if free_idx < SHRINK_MAX_CODES then
+			st.parent[free_idx] = prev as u16
+			st.suffix[free_idx] = first_ch
+			free_idx += 1
+		end
+
+		prev = c_idx
+	end
+
+	return out_pos, true
+end
+
+// ============================================================================
+// Methods 2..5: PKZIP Reduce (Factors 1..4)
+// ============================================================================
+
+function _reduce_b_bits(n: u32): u32
+	if n <= 2 then return 1 end
+	if n <= 4 then return 2 end
+	if n <= 8 then return 3 end
+	if n <= 16 then return 4 end
+	return 5
+end
+
+function _reduce_write_byte(st: *const _ReduceState, bw: *_BitWriter, last: u8, cur: u8): bool
+	local l = last as usize
+	local slen = st.slen[l] as usize
+	if slen == 0 then
+		return _bw_write_lsb(bw, cur as u64, 8)
+	end
+	local base = l << 5
+	local idx: usize = 0
+	while idx < slen do
+		if st.foll[base + idx] == cur then break end
+		idx += 1
+	end
+	if idx < slen then
+		if not _bw_write_lsb(bw, 0, 1) then return false end
+		return _bw_write_lsb(bw, idx as u64, _reduce_b_bits(slen as u32))
+	end
+	if not _bw_write_lsb(bw, 1, 1) then return false end
+	return _bw_write_lsb(bw, cur as u64, 8)
+end
+
+function _reduce_read_byte(st: *const _ReduceState, br: *_BitReader, last: u8): (u8, bool)
+	local l = last as usize
+	local slen = st.slen[l] as usize
+	if slen == 0 then
+		local v, ok = _br_read_lsb(br, 8)
+		return v as u8, ok
+	end
+	local flag, ok = _br_read_lsb(br, 1)
+	if not ok then return 0, false end
+	if flag ~= 0 then
+		local v, ok2 = _br_read_lsb(br, 8)
+		return v as u8, ok2
+	end
+	local idx, ok3 = _br_read_lsb(br, _reduce_b_bits(slen as u32))
+	if not ok3 or (idx as usize) >= slen then return 0, false end
+	return st.foll[(l << 5) + (idx as usize)], true
+end
+
+export function reduce_compress(p: *const PkzipLegacyParams): (usize, bool)
+	if p == nil then return 0, false end
+	local factor = p.flags
+	if factor < 1 or factor > 4 then return 0, false end
+
+	local vbits: u32 = 8 - factor
+	local lmask: usize = ((1 as usize) << (vbits as usize)) - 1
+	local dmax: usize = ((255 >> (vbits as usize)) << 8) + 256
+
+	local scratch = p.scratch
+	local dst = p.dst
+	local src = p.src
+	local src_len = p.src_len
+
+	if scratch == nil or p.scratch_len < SCRATCH_TOTAL or dst == nil then return 0, false end
+	if src_len > 0 and src == nil then return 0, false end
+
+	local st = scratch as *_ReduceState
+	local bw: _BitWriter = {
+		dst = dst,
+		cap = p.dst_cap,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		overflow = 0,
+	}
+
+	local i: usize = 0
+	while i < 65536 do
+		st.trans[i] = 0
+		i += 1
+	end
+
+	local last: u8 = 0
+	local pos: usize = 0
+	while pos < src_len do
+		local b = src[pos]
+		local idx = ((last as usize) << 8) | (b as usize)
+		if st.trans[idx] < 255 then
+			st.trans[idx] += 1
+		end
+		last = b
+		pos += 1
+	end
+
+	i = 0
+	while i < 256 do
+		local cnt: usize = 0
+		local row = i << 8
+		local fbase = i << 5
+		while cnt < 16 do
+			local best_c: u8 = 1
+			local best_b: usize = 256
+			local j: usize = 0
+			while j < 256 do
+				local c = st.trans[row + j]
+				if c > best_c then
+					best_c = c
+					best_b = j
+				end
+				j += 1
+			end
+			if best_b == 256 then break end
+			st.trans[row + best_b] = 0
+			st.foll[fbase + cnt] = best_b as u8
+			cnt += 1
+		end
+		st.slen[i] = cnt as u8
+		i += 1
+	end
+
+	i = 256
+	while i > 0 do
+		i -= 1
+		local slen = st.slen[i] as usize
+		if not _bw_write_lsb(&bw, slen as u64, 6) then return 0, false end
+		local fbase = i << 5
+		local k: usize = 0
+		while k < slen do
+			if not _bw_write_lsb(&bw, st.foll[fbase + k] as u64, 8) then return 0, false end
+			k += 1
+		end
+	end
+
+	i = 0
+	while i < RD_HASH_SIZE do
+		st.hash[i] = 0xFFFFFFFF
+		i += 1
+	end
+
+	last = 0
+	pos = 0
+	while pos < src_len do
+		local mlen: usize = 0
+		local mdist_m1: usize = 0
+		if pos + 3 <= src_len then
+			local h = ((((src[pos] as usize) << 4) ^ (src[pos + 1] as usize)) << 4 ^ (src[pos + 2] as usize)) & RD_HASH_MASK
+			local prev = st.hash[h] as usize
+			st.hash[h] = pos as u32
+			if prev < pos and pos - prev <= dmax then
+				mdist_m1 = pos - prev - 1
+				local maxl = lmask + 258
+				local rem = src_len - pos
+				if rem < maxl then maxl = rem end
+				local k: usize = 0
+				while k < maxl and src[prev + k] == src[pos + k] do
+					k += 1
+				end
+				if k >= 4 then mlen = k end
+			end
+		end
+
+		if mlen >= 3 then
+			if not _reduce_write_byte(st, &bw, last, REDUCE_DLE) then return 0, false end
+			last = REDUCE_DLE
+
+			local lval = mlen - 3
+			local len_low = lval
+			if len_low > lmask then len_low = lmask end
+			local v = (((mdist_m1 >> 8) << (vbits as usize)) | len_low) as u8
+			if not _reduce_write_byte(st, &bw, last, v) then return 0, false end
+			last = v
+
+			if lval >= lmask then
+				local ext = (lval - lmask) as u8
+				if not _reduce_write_byte(st, &bw, last, ext) then return 0, false end
+				last = ext
+			end
+
+			local dlo = (mdist_m1 & 0xFF) as u8
+			if not _reduce_write_byte(st, &bw, last, dlo) then return 0, false end
+			last = dlo
+			pos += mlen
+		else
+			local b = src[pos]
+			if not _reduce_write_byte(st, &bw, last, b) then return 0, false end
+			last = b
+			if last == REDUCE_DLE then
+				if not _reduce_write_byte(st, &bw, last, 0) then return 0, false end
+				last = 0
+			end
+			pos += 1
+		end
+	end
+
+	local out_len, ok = _bw_flush_lsb(&bw)
+	return out_len, ok
+end
+
+export function reduce_decompress(p: *const PkzipLegacyParams): (usize, bool)
+	if p == nil then return 0, false end
+	local factor = p.flags
+	if factor < 1 or factor > 4 then return 0, false end
+
+	local vbits: u32 = 8 - factor
+	local lmask: usize = ((1 as usize) << (vbits as usize)) - 1
+
+	local scratch = p.scratch
+	local orig_len = p.orig_len
+	local dst = p.dst
+	local src = p.src
+
+	if scratch == nil or p.scratch_len < SCRATCH_TOTAL then return 0, false end
+	if orig_len > p.dst_cap or src == nil then return 0, false end
+	if orig_len > 0 and dst == nil then return 0, false end
+
+	local st = scratch as *_ReduceState
+	local br: _BitReader = {
+		src = src,
+		len = p.src_len,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		_pad = 0,
+	}
+
+	local i: usize = 256
+	while i > 0 do
+		i -= 1
+		local slen, ok = _br_read_lsb(&br, 6)
+		if not ok or slen > 32 then return 0, false end
+		st.slen[i] = slen as u8
+		local fbase = i << 5
+		local k: usize = 0
+		while k < (slen as usize) do
+			local fb, ok2 = _br_read_lsb(&br, 8)
+			if not ok2 then return 0, false end
+			st.foll[fbase + k] = fb as u8
+			k += 1
+		end
+	end
+
+	local out_pos: usize = 0
+	local last: u8 = 0
+	while out_pos < orig_len do
+		local b, ok = _reduce_read_byte(st, &br, last)
+		if not ok then return 0, false end
+		last = b
+		if b ~= REDUCE_DLE then
+			dst[out_pos] = b
+			out_pos += 1
+		else
+			local v, ok2 = _reduce_read_byte(st, &br, last)
+			if not ok2 then return 0, false end
+			last = v
+			if v == 0 then
+				dst[out_pos] = REDUCE_DLE
+				out_pos += 1
+			else
+				local mlen = (v as usize) & lmask
+				local dhi = (v as usize) >> (vbits as usize)
+				if mlen == lmask then
+					local ext, ok3 = _reduce_read_byte(st, &br, last)
+					if not ok3 then return 0, false end
+					last = ext
+					mlen += ext as usize
+				end
+				local dlo, ok4 = _reduce_read_byte(st, &br, last)
+				if not ok4 then return 0, false end
+				last = dlo
+				local dist = ((dhi << 8) | (dlo as usize)) + 1
+				mlen += 3
+				if dist > out_pos or out_pos + mlen > orig_len then return 0, false end
+				local k: usize = 0
+				while k < mlen do
+					dst[out_pos] = dst[out_pos - dist]
+					out_pos += 1
+					k += 1
+				end
+			end
+		end
+	end
+
+	return out_pos, true
+end
+
+// ============================================================================
+// Method 6: PKZIP Implode (4K/8K Window + 2 or 3 Shannon-Fano Trees)
+// ============================================================================
+
+function _sf_build_lens(st: *_ImplodeState, freqs: *const u32, nsyms: usize, out_lens: *u8)
+	local i: usize = 0
+	while i < nsyms do
+		local f = freqs[i]
+		if f == 0 then f = 1 end
+		st.hweight[i] = f
+		st.hparent[i] = 0xFFFF
+		i += 1
+	end
+
+	local nnode = nsyms
+	i = 1
+	while i < nsyms do
+		local w1: u32 = 0xFFFFFFFF
+		local w2: u32 = 0xFFFFFFFF
+		local m1: usize = 0xFFFF
+		local m2: usize = 0xFFFF
+		local j: usize = 0
+		while j < nnode do
+			if st.hparent[j] == 0xFFFF then
+				local w = st.hweight[j]
+				if w < w1 then
+					w2 = w1
+					m2 = m1
+					w1 = w
+					m1 = j
+				elseif w < w2 then
+					w2 = w
+					m2 = j
+				end
+			end
+			j += 1
+		end
+		st.hparent[m1] = nnode as u16
+		st.hparent[m2] = nnode as u16
+		st.hparent[nnode] = 0xFFFF
+		st.hweight[nnode] = w1 + w2
+		nnode += 1
+		i += 1
+	end
+
+	i = nnode - 1
+	st.hdepth[i] = 0
+	while i > 0 do
+		i -= 1
+		local par = st.hparent[i] as usize
+		st.hdepth[i] = (st.hdepth[par] as u32 + 1) as u8
+	end
+
+	local kraft: u32 = 0
+	i = 0
+	while i < nsyms do
+		local d = st.hdepth[i] as u32
+		if d > 16 then
+			d = 16
+			st.hdepth[i] = 16
+		end
+		kraft += (1 as u32) << (16 - d)
+		i += 1
+	end
+
+	local target: u32 = (1 as u32) << 16
+	while kraft > target do
+		local found = false
+		local best_d: u32 = 0
+		local best_i: usize = 0
+		i = 0
+		while i < nsyms do
+			local d = st.hdepth[i] as u32
+			if d < 16 and d > best_d then
+				best_d = d
+				best_i = i
+				found = true
+			end
+			i += 1
+		end
+		if not found then break end
+		local nd = best_d + 1
+		st.hdepth[best_i] = nd as u8
+		kraft -= (1 as u32) << (16 - nd)
+	end
+
+	while kraft < target do
+		local changed = false
+		i = 0
+		while i < nsyms do
+			local d = st.hdepth[i] as u32
+			if d > 1 then
+				local add = (1 as u32) << (16 - d)
+				if kraft + add <= target then
+					st.hdepth[i] = (d - 1) as u8
+					kraft += add
+					changed = true
+					break
+				end
+			end
+			i += 1
+		end
+		if not changed then break end
+	end
+
+	i = 0
+	while i < nsyms do
+		out_lens[i] = st.hdepth[i]
+		i += 1
+	end
+end
+
+function _sf_build_table(tbl: *_SfTable, lens: *const u8, nsyms: usize): bool
+	tbl.nsym = nsyms as u32
+	local i: usize = 0
+	while i <= 16 do
+		tbl.counts[i] = 0
+		i += 1
+	end
+
+	local maxl: u32 = 0
+	i = 0
+	while i < nsyms do
+		local l = lens[i] as u32
+		if l == 0 or l > 16 then return false end
+		if l > maxl then maxl = l end
+		tbl.elen[i] = l as u8
+		tbl.counts[l as usize] = (tbl.counts[l as usize] as u32 + 1) as u16
+		i += 1
+	end
+	tbl.maxl = maxl
+
+	local code: u32 = 0
+	local inc: u32 = 0
+	local last_l: usize = 0
+	local off: usize = 0
+
+	i = 16
+	while i >= 1 do
+		local cnt = tbl.counts[i] as u32
+		tbl.offsets[i] = off as u16
+		if cnt > 0 then
+			local first_set = false
+			local s = nsyms
+			while s > 0 do
+				s -= 1
+				if (lens[s] as usize) == i then
+					code += inc
+					if i ~= last_l then
+						last_l = i
+						inc = (1 as u32) << ((16 - i) as u32)
+					end
+					if code >= 65536 then return false end
+
+					local msb_code = code >> ((16 - i) as u32)
+					if not first_set then
+						tbl.first[i] = msb_code
+						first_set = true
+					end
+					tbl.dsym[off] = s as u16
+					off += 1
+
+					local rev: u32 = 0
+					local tmp = msb_code
+					local b: usize = 0
+					while b < i do
+						rev = (rev << 1) | (tmp & 1)
+						tmp >>= 1
+						b += 1
+					end
+					tbl.ecode[s] = rev as u16
+				end
+			end
+		else
+			tbl.first[i] = 0
+		end
+		i -= 1
+	end
+
+	if code + inc > 65536 then return false end
+	return true
+end
+
+function _sf_write_tree(bw: *_BitWriter, lens: *const u8, nsyms: usize): bool
+	local nbytes: usize = 0
+	local i: usize = 0
+	while i < nsyms do
+		local l = lens[i]
+		local run: usize = 1
+		while run < 16 and i + run < nsyms and lens[i + run] == l do
+			run += 1
+		end
+		i += run
+		nbytes += 1
+	end
+
+	if not _bw_write_lsb(bw, (nbytes - 1) as u64, 8) then return false end
+	i = 0
+	while i < nsyms do
+		local l = lens[i]
+		local run: usize = 1
+		while run < 16 and i + run < nsyms and lens[i + run] == l do
+			run += 1
+		end
+		i += run
+		local val = (((run - 1) << 4) | ((l as usize) - 1)) as u64
+		if not _bw_write_lsb(bw, val, 8) then return false end
+	end
+	return true
+end
+
+function _sf_read_tree(br: *_BitReader, lens: *u8, tbl: *_SfTable, nsyms: usize): bool
+	local nb_raw, ok = _br_read_lsb(br, 8)
+	if not ok then return false end
+	local nb = (nb_raw as usize) + 1
+	local pos: usize = 0
+	local i: usize = 0
+	while i < nb do
+		local b, ok2 = _br_read_lsb(br, 8)
+		if not ok2 then return false end
+		local run = ((b >> 4) as usize) + 1
+		local clen = ((b & 0x0F) + 1) as u8
+		if pos + run > nsyms then return false end
+		local k: usize = 0
+		while k < run do
+			lens[pos] = clen
+			pos += 1
+			k += 1
+		end
+		i += 1
+	end
+	if pos ~= nsyms then return false end
+	return _sf_build_table(tbl, lens, nsyms)
+end
+
+function _sf_encode(tbl: *const _SfTable, bw: *_BitWriter, sym: u32): bool
+	local s = sym as usize
+	return _bw_write_lsb(bw, tbl.ecode[s] as u64, tbl.elen[s] as u32)
+end
+
+function _sf_decode(tbl: *const _SfTable, br: *_BitReader): (u32, bool)
+	local maxl = tbl.maxl as usize
+	local code: u32 = 0
+	local nb: usize = 1
+	while nb <= maxl do
+		local bit, ok = _br_read_lsb(br, 1)
+		if not ok then return 0, false end
+		code = (code << 1) | bit
+		local cnt = tbl.counts[nb] as u32
+		if cnt > 0 then
+			local first = tbl.first[nb]
+			if code >= first then
+				local diff = code - first
+				if diff < cnt then
+					local idx = (tbl.offsets[nb] as usize) + (diff as usize)
+					return tbl.dsym[idx] as u32, true
+				end
+			end
+		end
+		nb += 1
+	end
+	return 0, false
+end
+
+export function implode_compress(p: *const PkzipLegacyParams): (usize, bool)
+	if p == nil then return 0, false end
+	local fl = p.flags
+	local win: usize = 4096
+	local dlbits: u32 = 6
+	if (fl & 1) ~= 0 then
+		win = 8192
+		dlbits = 7
+	end
+	local minm: usize = 2
+	if (fl & 2) ~= 0 then minm = 3 end
+
+	local scratch = p.scratch
+	local dst = p.dst
+	local src = p.src
+	local src_len = p.src_len
+
+	if scratch == nil or p.scratch_len < SCRATCH_TOTAL or dst == nil then return 0, false end
+	if src_len > 0 and src == nil then return 0, false end
+
+	local st = scratch as *_ImplodeState
+	local bw: _BitWriter = {
+		dst = dst,
+		cap = p.dst_cap,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		overflow = 0,
+	}
+
+	local i: usize = 0
+	while i < 256 do
+		st.lit_freq[i] = 1
+		i += 1
+	end
+	i = 0
+	while i < 64 do
+		st.len_freq[i] = 1
+		st.dst_freq[i] = 1
+		i += 1
+	end
+
+	i = 0
+	while i < IM_HASH_SIZE do
+		st.hash[i] = 0xFFFFFFFF
+		i += 1
+	end
+
+	// Pass 1: collect frequencies
+	local pos: usize = 0
+	while pos < src_len do
+		local mlen: usize = 0
+		local mdist_m1: usize = 0
+		if pos + 3 <= src_len then
+			local h = ((((src[pos] as usize) << 4) ^ (src[pos + 1] as usize)) << 4 ^ (src[pos + 2] as usize)) & IM_HASH_MASK
+			local prev = st.hash[h] as usize
+			st.hash[h] = pos as u32
+			if prev < pos and pos - prev <= win then
+				mdist_m1 = pos - prev - 1
+				local maxl = minm + 318
+				local rem = src_len - pos
+				if rem < maxl then maxl = rem end
+				local k: usize = 0
+				while k < maxl and src[prev + k] == src[pos + k] do
+					k += 1
+				end
+				if k >= minm then mlen = k end
+			end
+		end
+
+		if mlen >= 2 then
+			local lsym = mlen - minm
+			if lsym > 63 then lsym = 63 end
+			st.len_freq[lsym] += 1
+			local dhi = mdist_m1 >> (dlbits as usize)
+			st.dst_freq[dhi] += 1
+			pos += mlen
+		else
+			st.lit_freq[src[pos] as usize] += 1
+			pos += 1
+		end
+	end
+
+	if (fl & 2) ~= 0 then
+		_sf_build_lens(st, &st.lit_freq[0], 256, &st.lit_len[0])
+		if not _sf_build_table(&st.lit_tbl, &st.lit_len[0], 256) then return 0, false end
+		if not _sf_write_tree(&bw, &st.lit_len[0], 256) then return 0, false end
+	end
+
+	_sf_build_lens(st, &st.len_freq[0], 64, &st.len_len[0])
+	if not _sf_build_table(&st.len_tbl, &st.len_len[0], 64) then return 0, false end
+	if not _sf_write_tree(&bw, &st.len_len[0], 64) then return 0, false end
+
+	_sf_build_lens(st, &st.dst_freq[0], 64, &st.dst_len[0])
+	if not _sf_build_table(&st.dst_tbl, &st.dst_len[0], 64) then return 0, false end
+	if not _sf_write_tree(&bw, &st.dst_len[0], 64) then return 0, false end
+
+	i = 0
+	while i < IM_HASH_SIZE do
+		st.hash[i] = 0xFFFFFFFF
+		i += 1
+	end
+
+	// Pass 2: emit Implode token stream
+	pos = 0
+	while pos < src_len do
+		local mlen: usize = 0
+		local mdist_m1: usize = 0
+		if pos + 3 <= src_len then
+			local h = ((((src[pos] as usize) << 4) ^ (src[pos + 1] as usize)) << 4 ^ (src[pos + 2] as usize)) & IM_HASH_MASK
+			local prev = st.hash[h] as usize
+			st.hash[h] = pos as u32
+			if prev < pos and pos - prev <= win then
+				mdist_m1 = pos - prev - 1
+				local maxl = minm + 318
+				local rem = src_len - pos
+				if rem < maxl then maxl = rem end
+				local k: usize = 0
+				while k < maxl and src[prev + k] == src[pos + k] do
+					k += 1
+				end
+				if k >= minm then mlen = k end
+			end
+		end
+
+		if mlen >= 2 then
+			if not _bw_write_lsb(&bw, 0, 1) then return 0, false end
+			if not _bw_write_lsb(&bw, mdist_m1 as u64, dlbits) then return 0, false end
+			local dhi = (mdist_m1 >> (dlbits as usize)) as u32
+			if not _sf_encode(&st.dst_tbl, &bw, dhi) then return 0, false end
+			local lval = mlen - minm
+			local lsym = lval
+			if lsym > 63 then lsym = 63 end
+			if not _sf_encode(&st.len_tbl, &bw, lsym as u32) then return 0, false end
+			if lval >= 63 then
+				if not _bw_write_lsb(&bw, (lval - 63) as u64, 8) then return 0, false end
+			end
+			pos += mlen
+		else
+			if not _bw_write_lsb(&bw, 1, 1) then return 0, false end
+			local b = src[pos] as u32
+			if (fl & 2) ~= 0 then
+				if not _sf_encode(&st.lit_tbl, &bw, b) then return 0, false end
+			else
+				if not _bw_write_lsb(&bw, b as u64, 8) then return 0, false end
+			end
+			pos += 1
+		end
+	end
+
+	local out_len, ok = _bw_flush_lsb(&bw)
+	return out_len, ok
+end
+
+export function implode_decompress(p: *const PkzipLegacyParams): (usize, bool)
+	if p == nil then return 0, false end
+	local fl = p.flags
+	local win: usize = 4096
+	local dlbits: u32 = 6
+	if (fl & 1) ~= 0 then
+		win = 8192
+		dlbits = 7
+	end
+	local minm: usize = 2
+	if (fl & 2) ~= 0 then minm = 3 end
+
+	local scratch = p.scratch
+	local orig_len = p.orig_len
+	local dst = p.dst
+	local src = p.src
+
+	if scratch == nil or p.scratch_len < SCRATCH_TOTAL then return 0, false end
+	if orig_len > p.dst_cap or src == nil then return 0, false end
+	if orig_len > 0 and dst == nil then return 0, false end
+
+	local st = scratch as *_ImplodeState
+	local br: _BitReader = {
+		src = src,
+		len = p.src_len,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		_pad = 0,
+	}
+
+	if (fl & 2) ~= 0 then
+		if not _sf_read_tree(&br, &st.lit_len[0], &st.lit_tbl, 256) then return 0, false end
+	end
+	if not _sf_read_tree(&br, &st.len_len[0], &st.len_tbl, 64) then return 0, false end
+	if not _sf_read_tree(&br, &st.dst_len[0], &st.dst_tbl, 64) then return 0, false end
+
+	local out_pos: usize = 0
+	while out_pos < orig_len do
+		local flag, ok = _br_read_lsb(&br, 1)
+		if not ok then return 0, false end
+
+		if flag ~= 0 then
+			local lit: u32 = 0
+			if (fl & 2) ~= 0 then
+				local dl, dok = _sf_decode(&st.lit_tbl, &br)
+				if not dok then return 0, false end
+				lit = dl
+			else
+				local dl, dok = _br_read_lsb(&br, 8)
+				if not dok then return 0, false end
+				lit = dl
+			end
+			dst[out_pos] = lit as u8
+			out_pos += 1
+		else
+			local dlo, ok1 = _br_read_lsb(&br, dlbits)
+			if not ok1 then return 0, false end
+			local dhi, ok2 = _sf_decode(&st.dst_tbl, &br)
+			if not ok2 then return 0, false end
+			local dist = ((dlo as usize) | ((dhi as usize) << (dlbits as usize))) + 1
+
+			local lsym, ok3 = _sf_decode(&st.len_tbl, &br)
+			if not ok3 then return 0, false end
+			local mlen = lsym as usize
+			if lsym == 63 then
+				local ext, ok4 = _br_read_lsb(&br, 8)
+				if not ok4 then return 0, false end
+				mlen += ext as usize
+			end
+			mlen += minm
+
+			if dist > out_pos or dist > win or out_pos + mlen > orig_len then return 0, false end
+			local k: usize = 0
+			while k < mlen do
+				dst[out_pos] = dst[out_pos - dist]
+				out_pos += 1
+				k += 1
+			end
+		end
+	end
+
+	return out_pos, true
+end
+
+end

@@ -1,0 +1,364 @@
+// std/compress/legacy/shannon_fano.hydro — Layer 1: Classic Shannon-Fano (1949) Codec (6-ABI Portable)
+// Format: self-framing header ('S','F', orig_len:u32le, num_syms_minus_1:u8, (sym:u8, len:u8)[num_syms])
+//         followed by MSB-first bitstream.
+// Dependencies: none (zero OS/syscall references, zero scratch, 0 bytes on import, pin-safe)
+
+module_version 1, 0, 0
+
+export const MAGIC_0: u8 = 0x53 // 'S'
+export const MAGIC_1: u8 = 0x46 // 'F'
+export const NODE_NONE: u16 = 0xFFFF
+export const MAX_NODES: usize = 512
+
+struct _BitWriter
+	dst: *u8
+	cap: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	overflow: u32
+end
+
+struct _BitReader
+	src: *const u8
+	len: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	_pad: u32
+end
+
+struct _EncWork
+	freqs: [256]u32
+	codes: [256]u32
+	lens: [256]u8
+	order: [256]u8
+	work_lo: [256]u8
+	work_hi: [256]u8
+	bw: _BitWriter
+end
+
+struct _DecWork
+	left: [512]u16
+	right: [512]u16
+	sym: [512]u16
+	br: _BitReader
+end
+
+region text
+
+function _bw_write_msb(bw: *_BitWriter, val: u64, bits: u32): bool
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	bw.acc = (bw.acc << (bits as u64)) | (val & mask)
+	bw.nbits += bits
+	while bw.nbits >= 8 do
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return false
+		end
+		bw.nbits -= 8
+		bw.dst[bw.pos] = ((bw.acc >> (bw.nbits as u64)) & 0xFF) as u8
+		bw.pos += 1
+	end
+	return true
+end
+
+function _bw_flush_msb(bw: *_BitWriter): (usize, bool)
+	if bw.nbits > 0 then
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return 0, false
+		end
+		bw.dst[bw.pos] = ((bw.acc << ((8 - bw.nbits) as u64)) & 0xFF) as u8
+		bw.pos += 1
+		bw.acc = 0
+		bw.nbits = 0
+	end
+	if bw.overflow ~= 0 then return 0, false end
+	return bw.pos, true
+end
+
+function _br_read_msb1(br: *_BitReader): (u32, bool)
+	if br.nbits == 0 then
+		if br.pos >= br.len then return 0, false end
+		br.acc = br.src[br.pos] as u64
+		br.pos += 1
+		br.nbits = 8
+	end
+	br.nbits -= 1
+	local bit = ((br.acc >> (br.nbits as u64)) & 1) as u32
+	return bit, true
+end
+
+export function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil or (src_len >> 32) ~= 0 then return 0, false end
+
+	local w: _EncWork
+	local i: usize = 0
+	while i < 256 do
+		w.freqs[i] = 0
+		w.codes[i] = 0
+		w.lens[i] = 0
+		i += 1
+	end
+
+	i = 0
+	while i < src_len do
+		local b = src[i] as usize
+		w.freqs[b] += 1
+		i += 1
+	end
+
+	local num_syms: usize = 0
+	i = 0
+	while i < 256 do
+		if w.freqs[i] > 0 then
+			w.order[num_syms] = i as u8
+			num_syms += 1
+		end
+		i += 1
+	end
+
+	// Insertion sort descending by frequency (tie-break: smaller sym first)
+	i = 1
+	while i < num_syms do
+		local key_sym = w.order[i]
+		local key_freq = w.freqs[key_sym as usize]
+		local j = i
+		while j > 0 do
+			local prev_sym = w.order[j - 1]
+			if w.freqs[prev_sym as usize] >= key_freq then break end
+			w.order[j] = prev_sym
+			j -= 1
+		end
+		w.order[j] = key_sym
+		i += 1
+	end
+
+	// Top-down Shannon-Fano splitting
+	if num_syms > 1 then
+		w.work_lo[0] = 0
+		w.work_hi[0] = (num_syms - 1) as u8
+		local sp_top: usize = 1
+
+		while sp_top > 0 do
+			sp_top -= 1
+			local lo = w.work_lo[sp_top] as usize
+			local hi = w.work_hi[sp_top] as usize
+			if lo >= hi then continue end
+
+			local best_mid = lo
+			if w.lens[w.order[lo] as usize] >= 24 then
+				best_mid = (lo + hi) >> 1
+			else
+				local total_f: u64 = 0
+				local k = lo
+				while k <= hi do
+					total_f += w.freqs[w.order[k] as usize] as u64
+					k += 1
+				end
+
+				local best_diff: u64 = 0xFFFFFFFFFFFFFFFF
+				local left_sum: u64 = 0
+				k = lo
+				while k < hi do
+					left_sum += w.freqs[w.order[k] as usize] as u64
+					local dbl = left_sum << 1
+					local diff: u64 = 0
+					if dbl >= total_f then
+						diff = dbl - total_f
+					else
+						diff = total_f - dbl
+					end
+					if diff < best_diff then
+						best_diff = diff
+						best_mid = k
+					end
+					k += 1
+				end
+			end
+
+			local k = lo
+			while k <= best_mid do
+				local s = w.order[k] as usize
+				w.codes[s] = w.codes[s] << 1
+				w.lens[s] += 1
+				k += 1
+			end
+
+			k = best_mid + 1
+			while k <= hi do
+				local s = w.order[k] as usize
+				w.codes[s] = (w.codes[s] << 1) | 1
+				w.lens[s] += 1
+				k += 1
+			end
+
+			if best_mid + 1 < hi then
+				w.work_lo[sp_top] = (best_mid + 1) as u8
+				w.work_hi[sp_top] = hi as u8
+				sp_top += 1
+			end
+			if lo < best_mid then
+				w.work_lo[sp_top] = lo as u8
+				w.work_hi[sp_top] = best_mid as u8
+				sp_top += 1
+			end
+		end
+	end
+
+	local hdr_len = 7 + (num_syms << 1)
+	if hdr_len > dst_cap then return 0, false end
+
+	dst[0] = MAGIC_0
+	dst[1] = MAGIC_1
+	dst[2] = (src_len & 0xFF) as u8
+	dst[3] = ((src_len >> 8) & 0xFF) as u8
+	dst[4] = ((src_len >> 16) & 0xFF) as u8
+	dst[5] = ((src_len >> 24) & 0xFF) as u8
+	dst[6] = (num_syms - 1) as u8
+
+	i = 0
+	local pos: usize = 7
+	while i < num_syms do
+		local s = w.order[i]
+		dst[pos] = s
+		dst[pos + 1] = w.lens[s as usize]
+		pos += 2
+		i += 1
+	end
+
+	if num_syms == 1 then return hdr_len, true end
+
+	w.bw.dst = &dst[hdr_len]
+	w.bw.cap = dst_cap - hdr_len
+	w.bw.pos = 0
+	w.bw.acc = 0
+	w.bw.nbits = 0
+	w.bw.overflow = 0
+
+	i = 0
+	while i < src_len do
+		local s = src[i] as usize
+		if not _bw_write_msb(&w.bw, w.codes[s] as u64, w.lens[s] as u32) then
+			return 0, false
+		end
+		i += 1
+	end
+
+	local body_len, ok = _bw_flush_msb(&w.bw)
+	if not ok then return 0, false end
+	return hdr_len + body_len, true
+end
+
+export function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if src == nil or src_len < 9 then return 0, false end
+	if src[0] ~= MAGIC_0 or src[1] ~= MAGIC_1 then return 0, false end
+
+	local orig_len: usize = (src[2] as usize) | ((src[3] as usize) << 8) | ((src[4] as usize) << 16) | ((src[5] as usize) << 24)
+	if orig_len == 0 or orig_len > dst_cap or dst == nil then return 0, false end
+
+	local num_syms: usize = (src[6] as usize) + 1
+	local hdr_len = 7 + (num_syms << 1)
+	if hdr_len > src_len then return 0, false end
+
+	if num_syms == 1 then
+		if src[8] ~= 0 then return 0, false end
+		local fill_b = src[7]
+		local op: usize = 0
+		while op < orig_len do
+			dst[op] = fill_b
+			op += 1
+		end
+		return op, true
+	end
+
+	local w: _DecWork
+	w.left[0] = NODE_NONE
+	w.right[0] = NODE_NONE
+	w.sym[0] = NODE_NONE
+	local next_node: usize = 1
+	local kraft: u64 = 0
+
+	local si: usize = 0
+	while si < num_syms do
+		local off = 7 + (si << 1)
+		local sym_val = src[off] as u16
+		local code_len = src[off + 1] as u32
+		if code_len == 0 or code_len > 32 then return 0, false end
+
+		local sh = (32 - code_len) as u64
+		local code_val = kraft >> sh
+		local step: u64 = (1 as u64) << sh
+		kraft += step
+		if kraft > 0x100000000 then return 0, false end
+
+		local cur: usize = 0
+		local rem = code_len
+		while rem > 0 do
+			rem -= 1
+			if w.sym[cur] ~= NODE_NONE then return 0, false end
+			local bit = (code_val >> (rem as u64)) & 1
+			if bit == 0 then
+				local nxt = w.left[cur]
+				if nxt == NODE_NONE then
+					if next_node >= MAX_NODES then return 0, false end
+					w.left[next_node] = NODE_NONE
+					w.right[next_node] = NODE_NONE
+					w.sym[next_node] = NODE_NONE
+					w.left[cur] = next_node as u16
+					nxt = next_node as u16
+					next_node += 1
+				end
+				cur = nxt as usize
+			else
+				local nxt = w.right[cur]
+				if nxt == NODE_NONE then
+					if next_node >= MAX_NODES then return 0, false end
+					w.left[next_node] = NODE_NONE
+					w.right[next_node] = NODE_NONE
+					w.sym[next_node] = NODE_NONE
+					w.right[cur] = next_node as u16
+					nxt = next_node as u16
+					next_node += 1
+				end
+				cur = nxt as usize
+			end
+		end
+
+		if w.sym[cur] ~= NODE_NONE or w.left[cur] ~= NODE_NONE or w.right[cur] ~= NODE_NONE then
+			return 0, false
+		end
+		w.sym[cur] = sym_val
+		si += 1
+	end
+
+	if kraft ~= 0x100000000 then return 0, false end
+
+	w.br.src = &src[hdr_len]
+	w.br.len = src_len - hdr_len
+	w.br.pos = 0
+	w.br.acc = 0
+	w.br.nbits = 0
+	w.br._pad = 0
+
+	local op: usize = 0
+	while op < orig_len do
+		local cur: usize = 0
+		while w.sym[cur] == NODE_NONE do
+			local bit, ok = _br_read_msb1(&w.br)
+			if not ok then return 0, false end
+			local nxt: u16 = NODE_NONE
+			if bit == 0 then nxt = w.left[cur] else nxt = w.right[cur] end
+			if nxt == NODE_NONE then return 0, false end
+			cur = nxt as usize
+		end
+		dst[op] = w.sym[cur] as u8
+		op += 1
+	end
+	return op, true
+end
+
+end

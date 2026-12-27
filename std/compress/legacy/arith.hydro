@@ -1,0 +1,268 @@
+// std/compress/legacy/arith.hydro — Layer 1: Classic Adaptive Order-0 & Order-1 Arithmetic Coding
+// Dependencies: std/enc/range_coder.asm ONLY (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Self-framing wire format: [order: u8][orig_len: uleb128][range_coded_stream (when orig_len > 0)].
+
+module_version 1, 0, 0
+
+import "std/enc/range_coder.asm" as rc
+
+export const SCRATCH_HDR: usize = 64
+export const CTX_FREQ_OFF: usize = 0
+export const CTX_FENW_OFF: usize = 512
+export const CTX_TOT_OFF: usize = 1024
+export const CTX_SIZE: usize = 1040
+export const MAX_TOTAL: u32 = 16384
+export const INC: u32 = 4
+
+export struct ArithParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	scratch: *u8
+	scratch_len: usize
+	order: u32
+	_pad: u32
+end
+
+const assert(offsetof(ArithParams, src) == 0)
+const assert(offsetof(ArithParams, src_len) == 8)
+const assert(offsetof(ArithParams, dst) == 16)
+const assert(offsetof(ArithParams, dst_cap) == 24)
+const assert(offsetof(ArithParams, scratch) == 32)
+const assert(offsetof(ArithParams, scratch_len) == 40)
+const assert(offsetof(ArithParams, order) == 48)
+const assert(sizeof(ArithParams) == 56)
+
+struct _ArithCtx
+	freq: [256]u16
+	fenw: [256]u16
+	total: u32
+	_pad: [3]u32
+end
+
+const assert(sizeof(_ArithCtx) == CTX_SIZE)
+
+region text
+
+export function scratch_size(order: u32): usize
+	if order == 0 then
+		return SCRATCH_HDR + CTX_SIZE
+	elseif order == 1 then
+		return SCRATCH_HDR + (CTX_SIZE * 256)
+	end
+	return 0
+end
+
+function _ctx_init(ctx: *_ArithCtx)
+	local i: usize = 0
+	while i < 256 do
+		ctx.freq[i] = 1
+		i += 1
+	end
+	i = 1
+	while i <= 256 do
+		local lowbit = i & (0 - i)
+		ctx.fenw[i - 1] = lowbit as u16
+		i += 1
+	end
+	ctx.total = 256
+end
+
+function _ctx_cum_low(ctx: *const _ArithCtx, sym: u32): u32
+	local idx = sym as usize
+	local acc: u32 = 0
+	while idx > 0 do
+		acc += ctx.fenw[idx - 1] as u32
+		idx -= idx & (0 - idx)
+	end
+	return acc
+end
+
+function _ctx_find(ctx: *const _ArithCtx, target: u32): (u32, u32)
+	local rem = target
+	local pos: usize = 0
+	local step: usize = 128
+	while step > 0 do
+		local nxt = pos + step
+		local v = ctx.fenw[nxt - 1] as u32
+		if v <= rem then
+			rem -= v
+			pos = nxt
+		end
+		step >>= 1
+	end
+	return pos as u32, target - rem
+end
+
+function _ctx_update(ctx: *_ArithCtx, sym: u32)
+	local s = sym as usize
+	ctx.freq[s] = (ctx.freq[s] as u32 + INC) as u16
+	local tot = ctx.total + INC
+	ctx.total = tot
+
+	if tot >= MAX_TOTAL then
+		local new_tot: u32 = 0
+		local i: usize = 0
+		while i < 256 do
+			local v = ((ctx.freq[i] as u32) + 1) >> 1
+			ctx.freq[i] = v as u16
+			ctx.fenw[i] = v as u16
+			new_tot += v
+			i += 1
+		end
+		ctx.total = new_tot
+
+		i = 1
+		while i <= 256 do
+			local parent = i + (i & (0 - i))
+			if parent <= 256 then
+				ctx.fenw[parent - 1] = ((ctx.fenw[parent - 1] as u32) + (ctx.fenw[i - 1] as u32)) as u16
+			end
+			i += 1
+		end
+	else
+		local idx = s + 1
+		while idx <= 256 do
+			ctx.fenw[idx - 1] = ((ctx.fenw[idx - 1] as u32) + INC) as u16
+			idx += idx & (0 - idx)
+		end
+	end
+end
+
+export function compress(p: *const ArithParams): (usize, bool)
+	if p == nil then return 0, false end
+	local order = p.order
+	if order > 1 then return 0, false end
+
+	local req = scratch_size(order)
+	local scratch = p.scratch
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+	local src = p.src
+	local src_len = p.src_len
+
+	if scratch == nil or p.scratch_len < req or dst == nil then return 0, false end
+	if src_len > 0 and src == nil then return 0, false end
+	if dst_cap < 2 then return 0, false end
+
+	// Write header: [order: u8][orig_len: uleb128]
+	dst[0] = order as u8
+	local hdr_len: usize = 1
+	local rem = src_len
+	while true do
+		if hdr_len >= dst_cap then return 0, false end
+		local b = (rem & 0x7F) as u8
+		rem >>= 7
+		if rem ~= 0 then b = b | 0x80 end
+		dst[hdr_len] = b
+		hdr_len += 1
+		if rem == 0 then break end
+	end
+
+	if src_len == 0 then return hdr_len, true end
+
+	local ctxs = (&scratch[SCRATCH_HDR]) as *_ArithCtx
+	local num_ctx: usize = 1
+	if order == 1 then num_ctx = 256 end
+	local i: usize = 0
+	while i < num_ctx do
+		_ctx_init(&ctxs[i])
+		i += 1
+	end
+
+	local enc = scratch as *rc.RangeEnc
+	rc.enc_init(enc, &dst[hdr_len], dst_cap - hdr_len)
+
+	local prev: usize = 0
+	i = 0
+	while i < src_len do
+		local sym = src[i] as u32
+		local cidx: usize = 0
+		if order == 1 then cidx = prev end
+		local ctx = &ctxs[cidx]
+		local cum_low = _ctx_cum_low(ctx, sym)
+		local freq = ctx.freq[sym as usize] as u32
+		local total = ctx.total
+		if not rc.enc_cum(enc, cum_low, freq, total) then return 0, false end
+		_ctx_update(ctx, sym)
+		prev = sym as usize
+		i += 1
+	end
+
+	local body_len, ok = rc.enc_finish(enc)
+	if not ok then return 0, false end
+	return hdr_len + body_len, true
+end
+
+export function decompress(p: *const ArithParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local scratch = p.scratch
+	if src == nil or src_len < 2 or scratch == nil then return 0, false end
+
+	local order = src[0] as u32
+	if order > 1 then return 0, false end
+
+	local hdr_len: usize = 1
+	local orig_len: usize = 0
+	local shift: usize = 0
+	local got_len = false
+	while hdr_len < src_len do
+		local b = src[hdr_len] as usize
+		hdr_len += 1
+		local low7 = b & 0x7F
+		if shift == 63 and low7 > 1 then return 0, false end
+		if shift > 63 then return 0, false end
+		orig_len = orig_len | (low7 << shift)
+		if (b & 0x80) == 0 then
+			got_len = true
+			break
+		end
+		shift += 7
+	end
+	if not got_len then return 0, false end
+
+	local dst = p.dst
+	if orig_len > p.dst_cap then return 0, false end
+	if orig_len == 0 then return 0, true end
+	if dst == nil then return 0, false end
+
+	local req = scratch_size(order)
+	if p.scratch_len < req then return 0, false end
+
+	local dec = scratch as *rc.RangeDec
+	if not rc.dec_init(dec, &src[hdr_len], src_len - hdr_len) then return 0, false end
+
+	local ctxs = (&scratch[SCRATCH_HDR]) as *_ArithCtx
+	local num_ctx: usize = 1
+	if order == 1 then num_ctx = 256 end
+	local i: usize = 0
+	while i < num_ctx do
+		_ctx_init(&ctxs[i])
+		i += 1
+	end
+
+	local prev: usize = 0
+	i = 0
+	while i < orig_len do
+		local cidx: usize = 0
+		if order == 1 then cidx = prev end
+		local ctx = &ctxs[cidx]
+		local total = ctx.total
+		local target, ok = rc.dec_get_freq(dec, total)
+		if not ok or target >= total then return 0, false end
+		local sym, cum_low = _ctx_find(ctx, target)
+		local freq = ctx.freq[sym as usize] as u32
+		if not rc.dec_update(dec, cum_low, freq, total) then return 0, false end
+		dst[i] = sym as u8
+		_ctx_update(ctx, sym)
+		prev = sym as usize
+		i += 1
+	end
+
+	return orig_len, true
+end
+
+end

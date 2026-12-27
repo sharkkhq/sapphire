@@ -1,0 +1,319 @@
+// std/compress/legacy/rle.hydro — Layer 1: Classic RLE Codecs (6-ABI Portable)
+// Formats: Apple PackBits / TIFF / PSD / Amiga ByteRun1, PCX RLE, TGA RLE (1..4 bpp)
+// Dependencies: none (zero OS/syscall references, zero scratch, 0 bytes on import, pin-safe)
+
+module_version 1, 0, 0
+
+export struct TgaRleParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	bpp: u32
+	_pad: u32
+end
+
+const assert(offsetof(TgaRleParams, src) == 0)
+const assert(offsetof(TgaRleParams, src_len) == 8)
+const assert(offsetof(TgaRleParams, dst) == 16)
+const assert(offsetof(TgaRleParams, dst_cap) == 24)
+const assert(offsetof(TgaRleParams, bpp) == 32)
+const assert(sizeof(TgaRleParams) == 40)
+
+region text
+
+export function packbits_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+
+	local ip: usize = 0
+	local op: usize = 0
+	while ip < src_len do
+		local first = src[ip]
+		local run: usize = 1
+		while run < 128 and ip + run < src_len and src[ip + run] == first do
+			run += 1
+		end
+
+		if run >= 2 then
+			if op + 2 > dst_cap then return 0, false end
+			dst[op] = (257 - run) as u8
+			dst[op + 1] = first
+			op += 2
+			ip += run
+		else
+			local lit_start = ip
+			local lit_len: usize = 1
+			ip += 1
+			while lit_len < 128 and ip < src_len do
+				local cur = src[ip]
+				if ip + 1 < src_len and src[ip + 1] == cur then
+					if ip + 2 >= src_len or src[ip + 2] == cur then
+						break
+					end
+				end
+				lit_len += 1
+				ip += 1
+			end
+
+			if op + 1 + lit_len > dst_cap then return 0, false end
+			dst[op] = (lit_len - 1) as u8
+			op += 1
+			local k: usize = 0
+			while k < lit_len do
+				dst[op] = src[lit_start + k]
+				op += 1
+				k += 1
+			end
+		end
+	end
+	return op, true
+end
+
+export function packbits_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if src == nil then return 0, false end
+
+	local ip: usize = 0
+	local op: usize = 0
+	while ip < src_len do
+		local hdr = src[ip] as usize
+		ip += 1
+		if hdr == 128 then
+			continue
+		end
+		if hdr < 128 then
+			local count = hdr + 1
+			if ip + count > src_len then return 0, false end
+			if op + count > dst_cap or dst == nil then return 0, false end
+			local k: usize = 0
+			while k < count do
+				dst[op] = src[ip]
+				ip += 1
+				op += 1
+				k += 1
+			end
+		else
+			if ip >= src_len then return 0, false end
+			local count = 257 - hdr
+			local val = src[ip]
+			ip += 1
+			if op + count > dst_cap or dst == nil then return 0, false end
+			local k: usize = 0
+			while k < count do
+				dst[op] = val
+				op += 1
+				k += 1
+			end
+		end
+	end
+	return op, true
+end
+
+export function pcx_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+
+	local ip: usize = 0
+	local op: usize = 0
+	while ip < src_len do
+		local val = src[ip]
+		local run: usize = 1
+		while run < 63 and ip + run < src_len and src[ip + run] == val do
+			run += 1
+		end
+		if run > 1 or (val & 0xC0) == 0xC0 then
+			if op + 2 > dst_cap then return 0, false end
+			dst[op] = (run | 0xC0) as u8
+			dst[op + 1] = val
+			op += 2
+		else
+			if op >= dst_cap then return 0, false end
+			dst[op] = val
+			op += 1
+		end
+		ip += run
+	end
+	return op, true
+end
+
+export function pcx_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if src == nil then return 0, false end
+
+	local ip: usize = 0
+	local op: usize = 0
+	while ip < src_len do
+		local b = src[ip]
+		ip += 1
+		if (b & 0xC0) == 0xC0 then
+			local count = (b & 0x3F) as usize
+			if ip >= src_len then return 0, false end
+			local val = src[ip]
+			ip += 1
+			if count > 0 then
+				if op + count > dst_cap or dst == nil then return 0, false end
+				local k: usize = 0
+				while k < count do
+					dst[op] = val
+					op += 1
+					k += 1
+				end
+			end
+		else
+			if op >= dst_cap or dst == nil then return 0, false end
+			dst[op] = b
+			op += 1
+		end
+	end
+	return op, true
+end
+
+function _pixels_eq(src: *const u8, a: usize, b: usize, bpp: usize): bool
+	local k: usize = 0
+	while k < bpp do
+		if src[a + k] ~= src[b + k] then return false end
+		k += 1
+	end
+	return true
+end
+
+export function tga_compress_bpp(p: *const TgaRleParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+	local bpp = p.bpp as usize
+
+	if bpp < 1 or bpp > 4 then return 0, false end
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+	if bpp == 2 and (src_len & 1) ~= 0 then return 0, false end
+	if bpp == 4 and (src_len & 3) ~= 0 then return 0, false end
+	if bpp == 3 and (src_len % 3) ~= 0 then return 0, false end
+
+	local ip: usize = 0
+	local op: usize = 0
+	while ip < src_len do
+		local run: usize = 1
+		local next_px = ip + bpp
+		while run < 128 and next_px < src_len do
+			if not _pixels_eq(src, ip, next_px, bpp) then break end
+			run += 1
+			next_px += bpp
+		end
+
+		if run >= 2 then
+			if op + 1 + bpp > dst_cap then return 0, false end
+			dst[op] = ((run - 1) | 0x80) as u8
+			op += 1
+			local k: usize = 0
+			while k < bpp do
+				dst[op] = src[ip + k]
+				op += 1
+				k += 1
+			end
+			ip += run * bpp
+		else
+			local lit_start = ip
+			local lit_cnt: usize = 1
+			ip += bpp
+			while lit_cnt < 128 and ip < src_len do
+				if ip + bpp < src_len and _pixels_eq(src, ip, ip + bpp, bpp) then
+					break
+				end
+				lit_cnt += 1
+				ip += bpp
+			end
+			local lit_bytes = lit_cnt * bpp
+			if op + 1 + lit_bytes > dst_cap then return 0, false end
+			dst[op] = (lit_cnt - 1) as u8
+			op += 1
+			local k: usize = 0
+			while k < lit_bytes do
+				dst[op] = src[lit_start + k]
+				op += 1
+				k += 1
+			end
+		end
+	end
+	return op, true
+end
+
+export function tga_decompress_bpp(p: *const TgaRleParams): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+	local bpp = p.bpp as usize
+
+	if bpp < 1 or bpp > 4 then return 0, false end
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil then return 0, false end
+
+	local ip: usize = 0
+	local op: usize = 0
+	while ip < src_len do
+		local hdr = src[ip] as usize
+		ip += 1
+		local count = (hdr & 0x7F) + 1
+		if (hdr & 0x80) ~= 0 then
+			if ip + bpp > src_len then return 0, false end
+			local total = count * bpp
+			if op + total > dst_cap then return 0, false end
+			local r: usize = 0
+			while r < count do
+				local k: usize = 0
+				while k < bpp do
+					dst[op] = src[ip + k]
+					op += 1
+					k += 1
+				end
+				r += 1
+			end
+			ip += bpp
+		else
+			local total = count * bpp
+			if ip + total > src_len then return 0, false end
+			if op + total > dst_cap then return 0, false end
+			local k: usize = 0
+			while k < total do
+				dst[op] = src[ip]
+				ip += 1
+				op += 1
+				k += 1
+			end
+		end
+	end
+	return op, true
+end
+
+export function tga_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local params: TgaRleParams = {
+		src = src,
+		src_len = src_len,
+		dst = dst,
+		dst_cap = dst_cap,
+		bpp = 1,
+		_pad = 0,
+	}
+	local n, ok = tga_compress_bpp(&params)
+	return n, ok
+end
+
+export function tga_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local params: TgaRleParams = {
+		src = src,
+		src_len = src_len,
+		dst = dst,
+		dst_cap = dst_cap,
+		bpp = 1,
+		_pad = 0,
+	}
+	local n, ok = tga_decompress_bpp(&params)
+	return n, ok
+end
+
+end

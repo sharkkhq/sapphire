@@ -1,0 +1,511 @@
+// std/compress/legacy/ppmd.hydro — Layer 1: PPMd (Prediction by Partial Matching, Order 2..16)
+// Features: Order-N context trie, Method D increments, halving rescale, 256-bit exclusion mask,
+// adaptive SEE escape estimation, Order -1 excluded fallback, synchronized arena restart.
+// Dependencies: std/enc/range_coder.asm ONLY (zero OS/syscalls, 0 bytes on import, --no-simd, pin-safe)
+
+module_version 1, 0, 0
+
+import "std/enc/range_coder.asm" as rc
+
+export const MIN_SCRATCH: usize = 262144
+export const ARENA_HDR: usize = 512
+export const NONE_IDX: u32 = 0xFFFFFFFF
+export const MAX_SUM_FREQ: u32 = 8192
+
+export struct PpmdParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	scratch: *u8
+	scratch_len: usize
+	order: u32
+	_pad: u32
+	orig_len: usize
+end
+
+const assert(offsetof(PpmdParams, src) == 0)
+const assert(offsetof(PpmdParams, src_len) == 8)
+const assert(offsetof(PpmdParams, dst) == 16)
+const assert(offsetof(PpmdParams, dst_cap) == 24)
+const assert(offsetof(PpmdParams, scratch) == 32)
+const assert(offsetof(PpmdParams, scratch_len) == 40)
+const assert(offsetof(PpmdParams, order) == 48)
+const assert(offsetof(PpmdParams, orig_len) == 56)
+const assert(sizeof(PpmdParams) == 64)
+
+struct _CtxNode
+	first: u32
+	nsym: u16
+	sum: u16
+	suffix: u32
+	order: u8
+	_pad: [3]u8
+end
+
+const assert(sizeof(_CtxNode) == 16)
+
+struct _SymNode
+	next: u32
+	child: u32
+	val: u8
+	_pad0: u8
+	freq: u16
+	_pad1: u32
+end
+
+const assert(sizeof(_SymNode) == 16)
+
+struct _PpmdState
+	rc_buf: [64]u8
+	excl: [4]u64
+	hist: [32]u8
+	path: [32]u32
+	see: [32]u16
+	_pad_see: [32]u16
+	ctx_used: u32
+	ctx_cap: u32
+	sym_used: u32
+	sym_cap: u32
+	ctx_base: *_CtxNode
+	sym_base: *_SymNode
+	hist_len: u32
+	max_ord: u32
+	top_ord: u32
+	_pad_end: u32
+end
+
+const assert(sizeof(_PpmdState) <= ARENA_HDR)
+
+region text
+
+export function min_scratch_size(): usize
+	return MIN_SCRATCH
+end
+
+function _is_excl(st: *const _PpmdState, b: u32): bool
+	local word = st.excl[(b >> 6) as usize]
+	return ((word >> ((b & 63) as u64)) & 1) ~= 0
+end
+
+function _set_excl(st: *_PpmdState, b: u32)
+	local idx = (b >> 6) as usize
+	st.excl[idx] = st.excl[idx] | ((1 as u64) << ((b & 63) as u64))
+end
+
+function _model_reset(st: *_PpmdState)
+	st.ctx_used = 1
+	st.sym_used = 0
+	st.hist_len = 0
+
+	local root = &st.ctx_base[0]
+	root.first = NONE_IDX
+	root.suffix = NONE_IDX
+	root.nsym = 0
+	root.sum = 0
+	root.order = 0
+
+	local i: usize = 0
+	while i < 32 do
+		st.see[i] = 128
+		i += 1
+	end
+end
+
+function _model_init(scratch: *u8, scratch_len: usize, max_order: u32): *_PpmdState
+	local st = scratch as *_PpmdState
+	st.max_ord = max_order
+
+	local avail = scratch_len - ARENA_HDR
+	local total_nodes = (avail >> 4) as u32
+	local ccap = total_nodes >> 2
+	if ccap < 16 then ccap = 16 end
+	local scap = total_nodes - ccap
+	st.ctx_cap = ccap
+	st.sym_cap = scap
+
+	st.ctx_base = (&scratch[ARENA_HDR]) as *_CtxNode
+	st.sym_base = (&scratch[ARENA_HDR + ((ccap as usize) << 4)]) as *_SymNode
+
+	_model_reset(st)
+	return st
+end
+
+function _build_path(st: *_PpmdState): u32
+	local cbase = st.ctx_base
+	local sbase = st.sym_base
+	local hlen = st.hist_len
+
+	local cur: u32 = 0
+	st.path[0] = 0
+	local ord: u32 = 0
+	while ord < hlen do
+		local hbyte = st.hist[ord as usize]
+		local sidx = cbase[cur as usize].first
+		while sidx ~= NONE_IDX do
+			if sbase[sidx as usize].val == hbyte then break end
+			sidx = sbase[sidx as usize].next
+		end
+		if sidx == NONE_IDX then break end
+		cur = sbase[sidx as usize].child
+		if cur == NONE_IDX then break end
+		ord += 1
+		st.path[ord as usize] = cur
+	end
+	st.top_ord = ord
+	return ord
+end
+
+function _ctx_update_sym(st: *_PpmdState, ctx_idx: u32, sym: u8): u32
+	local cptr = &st.ctx_base[ctx_idx as usize]
+	local sbase = st.sym_base
+
+	local sidx = cptr.first
+	while sidx ~= NONE_IDX do
+		if sbase[sidx as usize].val == sym then break end
+		sidx = sbase[sidx as usize].next
+	end
+
+	if sidx == NONE_IDX then
+		if st.sym_used >= st.sym_cap then return NONE_IDX end
+		sidx = st.sym_used
+		st.sym_used = sidx + 1
+
+		local sn = &sbase[sidx as usize]
+		sn.next = cptr.first
+		sn.child = NONE_IDX
+		sn.val = sym
+		sn.freq = 2
+		cptr.first = sidx
+		cptr.nsym = (cptr.nsym as u32 + 1) as u16
+		cptr.sum = (cptr.sum as u32 + 2) as u16
+	else
+		local sn = &sbase[sidx as usize]
+		sn.freq = (sn.freq as u32 + 2) as u16
+		cptr.sum = (cptr.sum as u32 + 2) as u16
+	end
+
+	if (cptr.sum as u32) >= MAX_SUM_FREQ then
+		local new_sum: u32 = 0
+		local it = cptr.first
+		while it ~= NONE_IDX do
+			local sn = &sbase[it as usize]
+			local nf = ((sn.freq as u32) + 1) >> 1
+			sn.freq = nf as u16
+			new_sum += nf
+			it = sn.next
+		end
+		cptr.sum = new_sum as u16
+	end
+	return sidx
+end
+
+function _model_update(st: *_PpmdState, sym: u8)
+	local top = st.top_ord
+	local max_o = st.max_ord
+	local hlen = st.hist_len
+
+	local full = false
+	local o: u32 = 0
+	while o <= top do
+		if _ctx_update_sym(st, st.path[o as usize], sym) == NONE_IDX then
+			full = true
+			break
+		end
+		o += 1
+	end
+
+	if not full and top < max_o and top < hlen then
+		local hbyte = st.hist[top as usize]
+		local sidx = _ctx_update_sym(st, st.path[top as usize], hbyte)
+		if sidx == NONE_IDX then
+			full = true
+		else
+			local sn = &st.sym_base[sidx as usize]
+			if sn.child == NONE_IDX then
+				if st.ctx_used >= st.ctx_cap then
+					full = true
+				else
+					local nctx = st.ctx_used
+					st.ctx_used = nctx + 1
+					sn.child = nctx
+
+					local cn = &st.ctx_base[nctx as usize]
+					cn.first = NONE_IDX
+					cn.suffix = st.path[top as usize]
+					cn.nsym = 0
+					cn.sum = 0
+					cn.order = (top + 1) as u8
+
+					if _ctx_update_sym(st, nctx, sym) == NONE_IDX then
+						full = true
+					end
+				end
+			end
+		end
+	end
+
+	if full then
+		_model_reset(st)
+	else
+		local k: usize = 15
+		while k > 0 do
+			st.hist[k] = st.hist[k - 1]
+			k -= 1
+		end
+		st.hist[0] = sym
+		if hlen < max_o then
+			st.hist_len = hlen + 1
+		end
+	end
+end
+
+export function compress(p: *const PpmdParams): (usize, bool)
+	if p == nil then return 0, false end
+	local order = p.order
+	if order < 2 or order > 16 then return 0, false end
+
+	local scratch = p.scratch
+	local scratch_len = p.scratch_len
+	local dst = p.dst
+	local src = p.src
+	local src_len = p.src_len
+
+	if scratch == nil or scratch_len < MIN_SCRATCH or dst == nil then return 0, false end
+	if src_len == 0 then return 0, true end
+	if src == nil then return 0, false end
+
+	local st = _model_init(scratch, scratch_len, order)
+	local enc = scratch as *rc.RangeEnc
+	rc.enc_init(enc, dst, p.dst_cap)
+
+	local pos: usize = 0
+	while pos < src_len do
+		local sym = src[pos]
+		st.excl[0] = 0
+		st.excl[1] = 0
+		st.excl[2] = 0
+		st.excl[3] = 0
+
+		local ord = _build_path(st)
+		local found = false
+
+		while true do
+			local cptr = &st.ctx_base[st.path[ord as usize] as usize]
+			local nsym = cptr.nsym as u32
+			if nsym > 0 then
+				local vsum: u32 = 0
+				local fcum: u32 = 0
+				local ffreq: u32 = 0
+				local hit = false
+				local sidx = cptr.first
+				while sidx ~= NONE_IDX do
+					local sn = &st.sym_base[sidx as usize]
+					local sv = sn.val
+					if not _is_excl(st, sv as u32) then
+						local sf = sn.freq as u32
+						if sv == sym then
+							fcum = vsum
+							ffreq = sf
+							hit = true
+						end
+						vsum += sf
+					end
+					sidx = sn.next
+				end
+
+				if vsum > 0 then
+					local ns_c = nsym
+					if ns_c > 7 then ns_c = 7 end
+					local or_c = ord
+					if or_c > 3 then or_c = 3 end
+					local sidx_see = ((ns_c << 2) | or_c) as usize
+
+					local see_val = st.see[sidx_see] as u32
+					local esc_w = (nsym * see_val) >> 8
+					if esc_w == 0 then esc_w = 1 end
+
+					if hit then
+						if not rc.enc_cum(enc, fcum, ffreq, vsum + esc_w) then return 0, false end
+						if see_val > 36 then see_val -= 4 else see_val = 32 end
+						st.see[sidx_see] = see_val as u16
+						found = true
+						break
+					else
+						if not rc.enc_cum(enc, vsum, esc_w, vsum + esc_w) then return 0, false end
+						see_val += 12
+						if see_val > 512 then see_val = 512 end
+						st.see[sidx_see] = see_val as u16
+
+						local ex = cptr.first
+						while ex ~= NONE_IDX do
+							local sn = &st.sym_base[ex as usize]
+							_set_excl(st, sn.val as u32)
+							ex = sn.next
+						end
+					end
+				end
+			end
+			if ord == 0 then break end
+			ord -= 1
+		end
+
+		if not found then
+			local cum: u32 = 0
+			local tot: u32 = 0
+			local b: u32 = 0
+			while b < 256 do
+				if not _is_excl(st, b) then
+					if b < (sym as u32) then cum += 1 end
+					tot += 1
+				end
+				b += 1
+			end
+			if not rc.enc_cum(enc, cum, 1, tot) then return 0, false end
+		end
+
+		_model_update(st, sym)
+		pos += 1
+	end
+
+	local out_len, ok = rc.enc_finish(enc)
+	return out_len, ok
+end
+
+export function decompress(p: *const PpmdParams): (usize, bool)
+	if p == nil then return 0, false end
+	local order = p.order
+	if order < 2 or order > 16 then return 0, false end
+
+	local scratch = p.scratch
+	local scratch_len = p.scratch_len
+	local orig_len = p.orig_len
+	local dst = p.dst
+	local src = p.src
+
+	if scratch == nil or scratch_len < MIN_SCRATCH then return 0, false end
+	if orig_len > p.dst_cap then return 0, false end
+	if orig_len == 0 then return 0, true end
+	if dst == nil or src == nil then return 0, false end
+
+	local st = _model_init(scratch, scratch_len, order)
+	local dec = scratch as *rc.RangeDec
+	if not rc.dec_init(dec, src, p.src_len) then return 0, false end
+
+	local out_pos: usize = 0
+	while out_pos < orig_len do
+		st.excl[0] = 0
+		st.excl[1] = 0
+		st.excl[2] = 0
+		st.excl[3] = 0
+
+		local ord = _build_path(st)
+		local found = false
+		local sym: u8 = 0
+
+		while true do
+			local cptr = &st.ctx_base[st.path[ord as usize] as usize]
+			local nsym = cptr.nsym as u32
+			if nsym > 0 then
+				local vsum: u32 = 0
+				local sidx = cptr.first
+				while sidx ~= NONE_IDX do
+					local sn = &st.sym_base[sidx as usize]
+					if not _is_excl(st, sn.val as u32) then
+						vsum += sn.freq as u32
+					end
+					sidx = sn.next
+				end
+
+				if vsum > 0 then
+					local ns_c = nsym
+					if ns_c > 7 then ns_c = 7 end
+					local or_c = ord
+					if or_c > 3 then or_c = 3 end
+					local sidx_see = ((ns_c << 2) | or_c) as usize
+
+					local see_val = st.see[sidx_see] as u32
+					local esc_w = (nsym * see_val) >> 8
+					if esc_w == 0 then esc_w = 1 end
+
+					local total = vsum + esc_w
+					local tgt, ok = rc.dec_get_freq(dec, total)
+					if not ok or tgt >= total then return 0, false end
+
+					if tgt < vsum then
+						local cum: u32 = 0
+						local ffreq: u32 = 0
+						local it = cptr.first
+						while it ~= NONE_IDX do
+							local sn = &st.sym_base[it as usize]
+							if not _is_excl(st, sn.val as u32) then
+								local sf = sn.freq as u32
+								if tgt < cum + sf then
+									sym = sn.val
+									ffreq = sf
+									found = true
+									break
+								end
+								cum += sf
+							end
+							it = sn.next
+						end
+						if not found then return 0, false end
+						if not rc.dec_update(dec, cum, ffreq, total) then return 0, false end
+						if see_val > 36 then see_val -= 4 else see_val = 32 end
+						st.see[sidx_see] = see_val as u16
+						break
+					else
+						if not rc.dec_update(dec, vsum, esc_w, total) then return 0, false end
+						see_val += 12
+						if see_val > 512 then see_val = 512 end
+						st.see[sidx_see] = see_val as u16
+
+						local ex = cptr.first
+						while ex ~= NONE_IDX do
+							local sn = &st.sym_base[ex as usize]
+							_set_excl(st, sn.val as u32)
+							ex = sn.next
+						end
+					end
+				end
+			end
+			if ord == 0 then break end
+			ord -= 1
+		end
+
+		if not found then
+			local tot: u32 = 0
+			local b: u32 = 0
+			while b < 256 do
+				if not _is_excl(st, b) then tot += 1 end
+				b += 1
+			end
+			if tot == 0 then return 0, false end
+			local tgt, ok = rc.dec_get_freq(dec, tot)
+			if not ok or tgt >= tot then return 0, false end
+
+			local idx: u32 = 0
+			b = 0
+			while b < 256 do
+				if not _is_excl(st, b) then
+					if idx == tgt then
+						sym = b as u8
+						break
+					end
+					idx += 1
+				end
+				b += 1
+			end
+			if not rc.dec_update(dec, tgt, 1, tot) then return 0, false end
+		end
+
+		dst[out_pos] = sym
+		out_pos += 1
+		_model_update(st, sym)
+	end
+
+	return out_pos, true
+end
+
+end

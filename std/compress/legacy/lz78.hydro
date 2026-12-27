@@ -1,0 +1,295 @@
+// std/compress/legacy/lz78.hydro — Layer 1: Classic Ziv-Lempel LZ78 (1978) Codec (6-ABI Portable)
+// Format: variable-width LSB bitstream of (has_byte:1, parent_idx:w, [next_byte:8]) tuples,
+//         dictionary resets automatically at 65536 entries.
+// Dependencies: none (zero OS/syscall references, caller-owned scratch, 0 bytes on import, pin-safe)
+
+module_version 1, 0, 0
+
+export const HASH_SLOTS: usize = 131072
+export const HASH_MASK: usize = 131071
+export const MAX_CODES: usize = 65536
+export const SCRATCH_BYTES: usize = 786432 // 131072*4 (keys) + 131072*2 (vals) = 768 KiB (decoder uses 256 KiB)
+
+export struct Lz78Params
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	scratch: *u8
+	scratch_len: usize
+end
+
+const assert(offsetof(Lz78Params, src) == 0)
+const assert(offsetof(Lz78Params, src_len) == 8)
+const assert(offsetof(Lz78Params, dst) == 16)
+const assert(offsetof(Lz78Params, dst_cap) == 24)
+const assert(offsetof(Lz78Params, scratch) == 32)
+const assert(offsetof(Lz78Params, scratch_len) == 40)
+const assert(sizeof(Lz78Params) == 48)
+
+struct _BitWriter
+	dst: *u8
+	cap: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	overflow: u32
+end
+
+struct _BitReader
+	src: *const u8
+	len: usize
+	pos: usize
+	acc: u64
+	nbits: u32
+	_pad: u32
+end
+
+region text
+
+export function scratch_size(): usize
+	return SCRATCH_BYTES
+end
+
+function _bw_write(bw: *_BitWriter, val: u64, bits: u32): bool
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	bw.acc = bw.acc | ((val & mask) << (bw.nbits as u64))
+	bw.nbits += bits
+	while bw.nbits >= 8 do
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return false
+		end
+		bw.dst[bw.pos] = (bw.acc & 0xFF) as u8
+		bw.pos += 1
+		bw.acc >>= 8
+		bw.nbits -= 8
+	end
+	return true
+end
+
+function _bw_flush(bw: *_BitWriter): (usize, bool)
+	if bw.nbits > 0 then
+		if bw.pos >= bw.cap then
+			bw.overflow = 1
+			return 0, false
+		end
+		bw.dst[bw.pos] = (bw.acc & 0xFF) as u8
+		bw.pos += 1
+		bw.acc = 0
+		bw.nbits = 0
+	end
+	if bw.overflow ~= 0 then return 0, false end
+	return bw.pos, true
+end
+
+function _br_read(br: *_BitReader, bits: u32): (u64, bool)
+	while br.nbits < bits do
+		if br.pos >= br.len then return 0, false end
+		br.acc = br.acc | ((br.src[br.pos] as u64) << (br.nbits as u64))
+		br.pos += 1
+		br.nbits += 8
+	end
+	local mask: u64 = ((1 as u64) << (bits as u64)) - 1
+	local out = br.acc & mask
+	br.acc >>= bits as u64
+	br.nbits -= bits
+	return out, true
+end
+
+function _clear_hash(keys: *u64)
+	local i: usize = 0
+	while i < 65536 do
+		keys[i] = 0xFFFFFFFFFFFFFFFF
+		i += 1
+	end
+end
+
+export function compress(p: *const Lz78Params): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+	local scratch = p.scratch
+	local scratch_len = p.scratch_len
+
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil or scratch == nil then return 0, false end
+	if scratch_len < SCRATCH_BYTES then return 0, false end
+
+	local keys = scratch as *u32
+	local vals = (&scratch[524288]) as *u16
+
+	local bw: _BitWriter = {
+		dst = dst,
+		cap = dst_cap,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		overflow = 0,
+	}
+
+	_clear_hash(scratch as *u64)
+
+	local next_code: usize = 1
+	local cur_bits: u32 = 1
+	local limit: usize = 2
+	local ip: usize = 0
+
+	while true do
+		if ip >= src_len then
+			if not _bw_write(&bw, 0, 1) then return 0, false end
+			if not _bw_write(&bw, 0, cur_bits) then return 0, false end
+			local out_len, ok = _bw_flush(&bw)
+			return out_len, ok
+		end
+
+		local cur_node: usize = 0
+		local slot: usize = 0
+		local key: u32 = 0
+		local ch: u8 = 0
+		local hit_eof = false
+
+		while true do
+			if ip >= src_len then
+				hit_eof = true
+				break
+			end
+			ch = src[ip]
+			key = ((cur_node << 8) | (ch as usize)) as u32
+			slot = (((key as u64) * 2654435761) >> 15) as usize & HASH_MASK
+
+			local matched = false
+			while true do
+				local k = keys[slot]
+				if k == 0xFFFFFFFF then
+					break
+				end
+				if k == key then
+					cur_node = vals[slot] as usize
+					ip += 1
+					matched = true
+					break
+				end
+				slot = (slot + 1) & HASH_MASK
+			end
+			if not matched then break end
+		end
+
+		if hit_eof then
+			if not _bw_write(&bw, 0, 1) then return 0, false end
+			if not _bw_write(&bw, cur_node as u64, cur_bits) then return 0, false end
+			local out_len, ok = _bw_flush(&bw)
+			return out_len, ok
+		end
+
+		ip += 1
+		keys[slot] = key
+		vals[slot] = next_code as u16
+
+		if not _bw_write(&bw, 1, 1) then return 0, false end
+		if not _bw_write(&bw, cur_node as u64, cur_bits) then return 0, false end
+		if not _bw_write(&bw, ch as u64, 8) then return 0, false end
+
+		next_code += 1
+		if next_code >= MAX_CODES then
+			_clear_hash(scratch as *u64)
+			next_code = 1
+			cur_bits = 1
+			limit = 2
+		elseif next_code > limit then
+			limit <<= 1
+			cur_bits += 1
+		end
+	end
+
+	return 0, false
+end
+
+export function decompress(p: *const Lz78Params): (usize, bool)
+	if p == nil then return 0, false end
+	local src = p.src
+	local src_len = p.src_len
+	local dst = p.dst
+	local dst_cap = p.dst_cap
+	local scratch = p.scratch
+	local scratch_len = p.scratch_len
+
+	if src_len == 0 then return 0, true end
+	if src == nil or scratch == nil then return 0, false end
+	if scratch_len < 262144 then return 0, false end
+
+	local pfx = scratch as *u16
+	local sfx = &scratch[131072]
+	local out_stk = &scratch[196608]
+
+	local br: _BitReader = {
+		src = src,
+		len = src_len,
+		pos = 0,
+		acc = 0,
+		nbits = 0,
+		_pad = 0,
+	}
+
+	local next_code: usize = 1
+	local cur_bits: u32 = 1
+	local limit: usize = 2
+	local op: usize = 0
+
+	while true do
+		local has_byte, ok1 = _br_read(&br, 1)
+		if not ok1 then return 0, false end
+
+		local parent_raw, ok2 = _br_read(&br, cur_bits)
+		if not ok2 then return 0, false end
+		local parent_idx = parent_raw as usize
+		if parent_idx >= next_code then return 0, false end
+
+		local walk = parent_idx
+		local depth: usize = 0
+		while walk > 0 do
+			if depth >= MAX_CODES then return 0, false end
+			out_stk[depth] = sfx[walk]
+			depth += 1
+			walk = pfx[walk] as usize
+		end
+
+		if depth > 0 then
+			if op + depth > dst_cap or dst == nil then return 0, false end
+			while depth > 0 do
+				depth -= 1
+				dst[op] = out_stk[depth]
+				op += 1
+			end
+		end
+
+		if has_byte == 0 then
+			return op, true
+		end
+
+		local ch_raw, ok3 = _br_read(&br, 8)
+		if not ok3 then return 0, false end
+		if op >= dst_cap or dst == nil then return 0, false end
+		local ch = ch_raw as u8
+		dst[op] = ch
+		op += 1
+
+		pfx[next_code] = parent_idx as u16
+		sfx[next_code] = ch
+		next_code += 1
+		if next_code >= MAX_CODES then
+			next_code = 1
+			cur_bits = 1
+			limit = 2
+		elseif next_code > limit then
+			limit <<= 1
+			cur_bits += 1
+		end
+	end
+
+	return 0, false
+end
+
+end
