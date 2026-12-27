@@ -1339,6 +1339,10 @@ pkg_load_manifest:
 					goto .plm_ret
 				end
 				if t1 == sapphire.PM_ST_LOADING then
+					if idx == parent then
+						r0 = 1
+						goto .plm_ret
+					end
 					a0 = idx
 					a1 = parent
 					invoke pkg_cycle_diag

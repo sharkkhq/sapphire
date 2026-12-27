@@ -29,6 +29,7 @@ TOML
 sapphire = "lib.asm"
 hydro = "lib.hydro"
 [packages]
+self = "."
 shared = "../shared"
 util = "../a-util"
 TOML
@@ -50,7 +51,8 @@ TOML
 	cat > "$p/libs/a/lib.asm" <<'ASM'
 import "util/u.asm" as u
 import "shared" as s
-A_VAL = 100 + u.A_UTIL + s.SHARED_FLAG
+import "self/extra.asm" as own
+A_VAL = 91 + own.EXTRA + u.A_UTIL + s.SHARED_FLAG
 ASM
 	printf 'EXTRA = 9\n' > "$p/libs/a/extra.asm"
 	cat > "$p/libs/b/lib.asm" <<'ASM'
