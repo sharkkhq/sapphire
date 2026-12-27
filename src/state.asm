@@ -584,8 +584,12 @@ struct State
 	ir_plans:          u64
 	ir_plan_len:       u64
 	ir_plan_cap:       u64
+	cross_check_solver: u64
+	emit_vapor_path:   u64
+	solver_budget:     u64
+	solver_id:         u64
 end
-assert State.SIZE == 2040
+assert State.SIZE == 2072
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -853,6 +857,10 @@ ST_LOWER_STATS_FLAGS = State.lower_stats_flags
 ST_IR_PLANS          = State.ir_plans
 ST_IR_PLAN_LEN       = State.ir_plan_len
 ST_IR_PLAN_CAP       = State.ir_plan_cap
+ST_CROSS_CHECK       = State.cross_check_solver
+ST_EMIT_VAPOR        = State.emit_vapor_path
+ST_SOLVER_BUDGET     = State.solver_budget
+ST_SOLVER_ID         = State.solver_id
 ST_SIZE            = State.SIZE
 
 // Source origin kinds (ST_CUR_SRC_ORIGIN)

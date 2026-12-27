@@ -372,6 +372,10 @@ ST_LOWER_STATS_FLAGS = st.ST_LOWER_STATS_FLAGS
 ST_IR_PLANS = st.ST_IR_PLANS
 ST_IR_PLAN_LEN = st.ST_IR_PLAN_LEN
 ST_IR_PLAN_CAP = st.ST_IR_PLAN_CAP
+ST_CROSS_CHECK = st.ST_CROSS_CHECK
+ST_EMIT_VAPOR = st.ST_EMIT_VAPOR
+ST_SOLVER_BUDGET = st.ST_SOLVER_BUDGET
+ST_SOLVER_ID = st.ST_SOLVER_ID
 SRC_ORIGIN_HANDWRITTEN = st.SRC_ORIGIN_HANDWRITTEN
 SRC_ORIGIN_GENERATED = st.SRC_ORIGIN_GENERATED
 SRC_ORIGIN_DIRECT_TYPED = st.SRC_ORIGIN_DIRECT_TYPED
@@ -2366,6 +2370,8 @@ include once "advise_fmt.asm"
 align 4
 include once "advise_lint.asm"
 include once "advise_alias.asm"
+align 4
+include once "compiler/verify/unown_solver.asm" as unown_solver
 align 4
 include once "verify_expr.asm"
 align 4

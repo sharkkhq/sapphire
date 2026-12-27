@@ -211,6 +211,8 @@ include once "fix.asm"
 align 4
 include once "serve.asm"
 align 4
+include once "compiler/verify/unown_solver.asm" as unown_solver
+align 4
 include once "verify_expr.asm"
 align 4
 include once "verify_isa.asm"

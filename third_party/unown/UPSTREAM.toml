@@ -1,0 +1,26 @@
+# Pinned upstream snapshot of Unown's freestanding L1 QF_ABV + Model-Checker core.
+# Refresh with: bash tools/sync_unown_snapshot.sh --from /path/to/unown
+# Verify with:  bash tools/sync_unown_snapshot.sh --check
+
+[upstream]
+name = "unown"
+license = "MIT"
+commit = "de40a0d37b9beeccd9dfcd63885129ec1526abd3"
+short_commit = "de40a0d3"
+layer = "L0+L1 freestanding (zero OS syscalls, zero global mutable state)"
+
+[modules]
+l0 = [
+	"unown/abi/types.asm",
+]
+l1_hydro = [
+	"unown/core/hash.hydro",
+	"unown/core/bignum.hydro",
+	"unown/core/ast.hydro",
+	"unown/sat/cdcl.hydro",
+	"unown/proof/drat.hydro",
+	"unown/proof/fp_eval.hydro",
+	"unown/proof/model_check.hydro",
+	"unown/theory/bv_blast.hydro",
+	"unown/theory/array.hydro",
+]

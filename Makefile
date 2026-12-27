@@ -35,7 +35,7 @@ bootstrap: bootstrap/sapphire
 update-bootstrap: sapphire
 	bash tools/update_bootstrap.sh --from ./sapphire
 
-SRC_ASM := $(shell find src tools/hydro -type f \( -name '*.asm' -o -name '*.inc' \) | sort)
+SRC_ASM := $(shell find src tools/hydro third_party/unown -type f \( -name '*.asm' -o -name '*.inc' \) | sort)
 
 sapphire: bootstrap/sapphire $(SRC_ASM) std/abi/*.asm std/exe/*.asm std/os/vm.asm std/alloc/growth.asm std/crypto/blake3.asm std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/hash/crc32c.asm std/compress/lz4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/ir3_v2.asm std/gpu/amd/rdna.asm std/gpu/amd/rdna_v2.asm std/gpu/amd/wave_add.inc std/gpu/spirv.asm std/gpu/spirv_v2.asm std/gpu/apple/msl.asm std/gpu/apple/msl_v2.asm std/gpu/cpu/a64_neon.asm std/gpu/cpu/x64_avx2.asm std/gpu/cpu/x64_sse2.asm std/gpu/dxil.asm std/gpu/intel/eu.asm std/gpu/intel/eu_v2.asm std/gpu/nvidia/regs.asm std/gpu/nvidia/sass.asm std/gpu/nvidia/sass64.asm std/gpu/spirv_spec.asm std/macho64_exe.asm
 ifeq ($(HOST_ABI),darwin_a64)
@@ -68,6 +68,18 @@ endif
 	mv -f sapphire.next sapphire
 
 selfhost: sapphire
+
+# Non-circular offline bootstrap: build minimal compiler/checker WITHOUT embedded Unown.
+sapphire-noverify: bootstrap/sapphire $(SRC_ASM)
+ifeq ($(HOST_ABI),darwin_a64)
+	./bootstrap/sapphire build --target $(HOST_ABI) --sign-macho -D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1 src/sapphire.asm -o $@
+else
+	./bootstrap/sapphire build --target $(HOST_ABI) -D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1 src/sapphire.asm -o $@
+endif
+	chmod +x $@
+
+check-unown-snapshot:
+	bash tools/sync_unown_snapshot.sh --check
 
 # Default fast per-change verification gate (parallel, target <= ~3 min wall).
 # Builds sapphire + bootstrap/sapphire once before launching independent suites.
