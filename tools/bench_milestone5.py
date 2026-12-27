@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Milestone 5 Benchmark Harness (WISHLIST.md Section 4).
 
-Measures all 5 reproducible compiler & warm-session workloads:
+Measures all 6 reproducible compiler & warm-session workloads:
   1. glyf_warm            - Unchanged GLYF application, warm cache, fresh CLI process (<5 ms goal)
   2. private_leaf_edit    - Private leaf edit through usable executable (<10 ms goal)
   3. glyf_clean           - Clean GLYF build through final image (<25 ms goal)
   4. compiler_self_build  - One compiler self-build, not two-stage bootstrap (<100 ms goal)
   5. serve_warm_single_fn - One-function diagnostics in a warm `sapphire serve` session (<5 ms goal)
+  6. multi_mod_leaf_edit  - Multi-module Hydro project (--no-image-cache), non-inlined private leaf size change (<10 ms goal)
 """
 
 import argparse
@@ -381,6 +382,114 @@ def bench_serve_warm_single_fn(sapphire, target, jobs, runs, tmpdir):
     }
 
 
+def bench_multi_mod_leaf_edit(sapphire, target, jobs, runs, tmpdir):
+    proj_dir = os.path.join(tmpdir, "multi_mod_hydro")
+    os.makedirs(proj_dir, exist_ok=True)
+    cache_dir = os.path.join(tmpdir, "cache_multi_mod")
+    out_bin = os.path.join(proj_dir, "app.bin")
+
+    types_path = os.path.join(proj_dir, "types.hydro")
+    leaf_path = os.path.join(proj_dir, "leaf.hydro")
+    mid_path = os.path.join(proj_dir, "mid.hydro")
+    main_path = os.path.join(proj_dir, "main.hydro")
+
+    with open(types_path, "w", encoding="utf-8") as f:
+        f.write("export struct Pair\n\ta: u64\n\tb: u64\nend\n")
+
+    with open(mid_path, "w", encoding="utf-8") as f:
+        f.write(
+            'import "types.hydro" as types\n'
+            'import "leaf.hydro" as leaf\n'
+            "region text\n"
+            "export function compute_pair(p: *const types.Pair): u64\n"
+            "\tlocal s: u64 = p.a + p.b\n"
+            "\treturn s + leaf.entry_leaf(p.a)\n"
+            "end\n"
+            "export function unrelated_mid(x: u64): u64\n"
+            "\treturn (x * 2) + 1\n"
+            "end\n"
+            "end\n"
+        )
+
+    with open(main_path, "w", encoding="utf-8") as f:
+        f.write(
+            'import "types.hydro" as types\n'
+            'import "leaf.hydro" as leaf\n'
+            'import "mid.hydro" as mid\n'
+            "region text\n"
+            "export function main(): i64\n"
+            "\tlocal p: types.Pair\n"
+            "\tp.a = 5\n"
+            "\tp.b = 7\n"
+            "\tlocal r1: u64 = mid.compute_pair(&p)\n"
+            "\tlocal r2: u64 = mid.unrelated_mid(3)\n"
+            "\tlocal r3: u64 = leaf.unrelated_leaf(4)\n"
+            "\treturn (r1 + r2 + r3) as i64\n"
+            "end\n"
+            "end\n"
+        )
+
+    def write_leaf(extra_adds, delta):
+        # Vary code size of non-inlined private_leaf on every iteration
+        adds = "".join("\t\tacc = acc + 1\n" for _ in range(extra_adds))
+        with open(leaf_path, "w", encoding="utf-8") as f:
+            f.write(
+                "region text\n"
+                "function private_leaf(x: u64): u64\n"
+                "\tlocal acc: u64 = x\n"
+                "\tlocal i: u64 = 0\n"
+                "\twhile i < 2 do\n"
+                f"{adds}"
+                "\t\ti += 1\n"
+                "\tend\n"
+                f"\treturn acc + {delta}\n"
+                "end\n"
+                "export function entry_leaf(x: u64): u64\n"
+                "\treturn private_leaf(x)\n"
+                "end\n"
+                "export function unrelated_leaf(x: u64): u64\n"
+                "\treturn x + 10\n"
+                "end\n"
+                "end\n"
+            )
+
+    cmd = [sapphire, "build", "--no-image-cache", "--target", target, "--cache-dir", cache_dir]
+    if jobs > 0:
+        cmd += ["-j", str(jobs)]
+    if target == "darwin_a64":
+        cmd += ["--sign-macho"]
+    cmd += [main_path, "-o", out_bin]
+
+    # Warm-up: r1 = (5+7) + (5 + 2*1 + 3) = 22, r2 = 7, r3 = 14 -> 43
+    write_leaf(1, 3)
+    run_timed_cmd(cmd, cwd=ROOT)
+    verify_exec(out_bin, expected_rc=43)
+
+    times = []
+    peak_rss = 0
+    for i in range(runs):
+        extra = 1 + (i % 4)
+        delta = 4 + (i % 20)
+        expected = 12 + (5 + 2 * extra + delta) + 7 + 14
+        write_leaf(extra, delta)
+        dt, rss = run_timed_cmd(cmd, cwd=ROOT)
+        times.append(dt)
+        peak_rss = max(peak_rss, rss)
+        verify_exec(out_bin, expected_rc=expected)
+
+    med, p95 = summarize(times)
+    return {
+        "workload": "multi_mod_leaf_edit",
+        "goal_ms": 10.0,
+        "cache_state": "frag+size_edit",
+        "median_ms": med,
+        "p95_ms": p95,
+        "peak_rss_kb": peak_rss,
+        "emitted_bytes": os.path.getsize(out_bin),
+        "exec_verified": True,
+    }
+
+
 def main():
     ap = argparse.ArgumentParser(description="Sapphire Milestone 5 benchmark harness")
     ap.add_argument("--sapphire", default=os.path.join(ROOT, "sapphire"), help="Path to sapphire binary")
@@ -403,6 +512,7 @@ def main():
         ("glyf_clean", bench_glyf_clean),
         ("compiler_self_build", bench_compiler_self_build),
         ("serve_warm_single_fn", bench_serve_warm_single_fn),
+        ("multi_mod_leaf_edit", bench_multi_mod_leaf_edit),
     ]
     selected = (
         [b for b in all_benches]

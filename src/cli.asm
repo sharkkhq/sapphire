@@ -160,6 +160,8 @@ OPT_LEGACY_HYDRO_TEXT = 101
 OPT_CROSS_CHECK      = 102
 OPT_EMIT_VAPOR       = 103
 OPT_SOLVER_BUDGET    = 104
+OPT_NO_IMAGE_CACHE   = 105
+OPT_CACHE_REPORT     = 106
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -957,12 +959,73 @@ capture_solver_env:
 		end
 		a2:32 = mem8[a1]
 		if t1:32 ~= a2:32 then
+			goto .cse_try9
+		end
+		t0 += 1
+		a1 += 1
+		goto .cse_k8
+
+		.cse_try9:
+		a1 = mem64[a0]
+		addr.near @t0, no_image_cache_env_key
+		.cse_k9:
+		t1:32 = mem8[t0]
+		if t1:32 == 0 then
+			a2:32 = mem8[a1]
+			if a2:32 == '=' then
+				a1 += 1
+				a2:32 = mem8[a1]
+				if a2:32 == '1' then
+					a2:32 = mem8[a1 + 1]
+					if a2:32 == 0 then
+						t1 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t1 |= sapphire.CACHEF_NO_IMG_CACHE
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t1
+					end
+				end
+				a0 += 8
+				goto .cse_next
+			end
+			goto .cse_try10
+		end
+		a2:32 = mem8[a1]
+		if t1:32 ~= a2:32 then
+			goto .cse_try10
+		end
+		t0 += 1
+		a1 += 1
+		goto .cse_k9
+
+		.cse_try10:
+		a1 = mem64[a0]
+		addr.near @t0, cache_report_env_key
+		.cse_k10:
+		t1:32 = mem8[t0]
+		if t1:32 == 0 then
+			a2:32 = mem8[a1]
+			if a2:32 == '=' then
+				a1 += 1
+				a2:32 = mem8[a1]
+				if a2:32 == '1' then
+					a2:32 = mem8[a1 + 1]
+					if a2:32 == 0 then
+						t1 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t1 |= sapphire.CACHEF_REPORT
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t1
+					end
+				end
+			end
+			a0 += 8
+			goto .cse_next
+		end
+		a2:32 = mem8[a1]
+		if t1:32 ~= a2:32 then
 			a0 += 8
 			goto .cse_next
 		end
 		t0 += 1
 		a1 += 1
-		goto .cse_k8
+		goto .cse_k10
 	end
 solver_env_key: byte "SAPPHIRE_SOLVER", 0
 cache_dir_env_key: byte "SAPPHIRE_CACHE_DIR", 0
@@ -972,6 +1035,8 @@ legacy_hydro_env_key: byte "SAPPHIRE_LEGACY_HYDRO_TEXT", 0
 lower_stats_env_key: byte "SAPPHIRE_LOWER_STATS", 0
 cross_check_env_key: byte "SAPPHIRE_CROSS_CHECK", 0
 solver_budget_env_key: byte "SAPPHIRE_SOLVER_BUDGET", 0
+no_image_cache_env_key: byte "SAPPHIRE_NO_IMAGE_CACHE", 0
+cache_report_env_key: byte "SAPPHIRE_CACHE_REPORT", 0
 
 align 4
 // _parse_pos_u64_strict(arg0=cstr) -> ret0=val(>0), ret1=ok(1/0)
@@ -3041,6 +3106,48 @@ parse_verb_args:
 						idx += 1
 						goto .pva_loop
 					end
+					if r0 == OPT_NO_IMAGE_CACHE then
+						t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t0 |= sapphire.CACHEF_NO_IMG_CACHE
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
+					if r0 == OPT_CACHE_REPORT then
+						t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t0 |= sapphire.CACHEF_REPORT
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t0
+						if r1 ~= 0 then
+							t0:32 = mem8[r1]
+							if t0:32 ~= 0 then
+								mem64[state + sapphire.ST_CACHE_REPORT_PATH] = r1
+							end
+						else
+							t0 = idx
+							t0 += 1
+							if t0 <s argc then
+								a0 = mem64[argv + t0 * 8]
+								t1:32 = mem8[a0]
+								if t1:32 ~= 0 then
+									if t1:32 ~= '-' then
+										mem64[stack + frame.cur_arg] = a0
+										invoke ends_with_asm
+										if r0 == 0 then
+											a0 = mem64[stack + frame.cur_arg]
+											invoke hydro_bridge.ends_with_hydro
+											if r0 == 0 then
+												t0 = mem64[stack + frame.cur_arg]
+												mem64[state + sapphire.ST_CACHE_REPORT_PATH] = t0
+												idx += 1
+											end
+										end
+									end
+								end
+							end
+						end
+						idx += 1
+						goto .pva_loop
+					end
 					if r0 == OPT_FORCE_ALL_PASSES then
 						t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
 						t0 |= sapphire.CACHEF_FORCE_ALL_PASSES
@@ -3489,6 +3596,8 @@ str_prof_stdlib: byte "stdlib", 0
 str_prof_verified: byte "verified", 0
 str_o_trans_val: byte "--trans-val", 0
 str_o_no_cache:  byte "--no-cache", 0
+str_o_no_image_cache: byte "--no-image-cache", 0
+str_o_cache_report: byte "--cache-report", 0
 str_o_cache_dir: byte "--cache-dir", 0
 str_o_jobs:      byte "--jobs", 0
 str_o_force_all_passes: byte "--force-all-passes", 0
@@ -3660,20 +3769,20 @@ help_tbl:
 
 help_build:
 	byte "Examples:\n  sapphire build app --debug\n  sapphire build src/main.asm -t sysv_x64 -o app\n\n"
-	byte "Usage: sapphire build [bin|file] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text]\n"
+	byte "Usage: sapphire build [bin|file] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text]\n"
 	byte "Build a source file or a sapphire.toml target. --debug adds a .defogger sidecar.\n"
 	byte "Hydro runs in-process by default. Set [tools].hydro only for a legacy external compiler.\n", 0
 help_run:
 	byte "Examples:\n  sapphire run\n  sapphire run app -- --verbose input.txt\n\n"
-	byte "Usage: sapphire run [bin|file] [--debug] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [-- args...]\n"
+	byte "Usage: sapphire run [bin|file] [--debug] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [-- args...]\n"
 	byte "Build and run the program. Everything after -- goes to the program unchanged.\n", 0
 help_check:
 	byte "Examples:\n  sapphire check src/main.asm\n  sapphire check --profile strict --only add src/main.asm\n\n"
-	byte "Usage: sapphire check [--profile fast|strict|stdlib|verified] [--contracts] [--prove] [--trans-val] [--cross-check PATH] [--emit-vapor FILE] [--solver-budget N] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text] [--json] <file|->\n"
+	byte "Usage: sapphire check [--profile fast|strict|stdlib|verified] [--contracts] [--prove] [--trans-val] [--cross-check PATH] [--emit-vapor FILE] [--solver-budget N] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text] [--json] <file|->\n"
 	byte "Check contracts, lint and formatting. --prove also requests formal verification.\n", 0
 help_prove:
 	byte "Examples:\n  sapphire prove writer.put_byte\n  sapphire prove src/main.asm add --json\n\n"
-	byte "Usage: sapphire prove [file] [symbol] [--only SYMBOL] [-t ABI] [--trans-val] [--solver PATH] [--cross-check PATH] [--emit-vapor FILE] [--solver-budget N] [--no-cache] [--cache-dir DIR] [-j N] [--json]\n"
+	byte "Usage: sapphire prove [file] [symbol] [--only SYMBOL] [-t ABI] [--trans-val] [--solver PATH] [--cross-check PATH] [--emit-vapor FILE] [--solver-budget N] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--json]\n"
 	byte "Select proofs by positional symbol or --only. No matching proofs is an error.\n", 0
 help_fmt:
 	byte "Examples:\n  sapphire fmt --diff src/main.asm\n  sapphire fmt --write src/main.asm\n\n"
@@ -3690,10 +3799,10 @@ help_test:
 help_inspect:
 	byte "Examples:\n  sapphire inspect plan app\n  sapphire inspect api --search display_width\n\n"
 	byte "Usage: sapphire inspect <plan|api|abi|ident|symbol|state|scope|cost|disasm> [args...]\n"
-	byte "Inspect build settings, APIs, ABI mappings, source, costs or instructions.\n", 0
+	byte "Inspect build settings (supports --no-image-cache, --cache-report), APIs, ABI mappings, source, costs or instructions.\n", 0
 help_plan:
 	byte "Examples:\n  sapphire inspect plan\n  sapphire inspect plan app --json\n\n"
-	byte "Usage: sapphire inspect plan [bin|file] [-t ABI] [-o FILE] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text] [--json]\n"
+	byte "Usage: sapphire inspect plan [bin|file] [-t ABI] [-o FILE] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text] [--json]\n"
 	byte "Show resolved build settings, cache, passes, workers, inputs and outputs.\n", 0
 help_new:
 	byte "Examples:\n  sapphire new project hello\n  sapphire new routine add --in 2 --out 1\n\n"
@@ -3794,7 +3903,9 @@ msg_usage_all:
 	byte "      --dllexport             Emit COFF .drectve /EXPORT directives for exported symbols\n"
 	byte "      --fuzz-cov              Instrument portable do-block branches with 64 KiB edge bitmap\n"
 	byte "      --no-cache              Disable incremental build/proof/session caching\n"
+	byte "      --no-image-cache        Bypass whole-image cache (exercise fragment/relink path)\n"
 	byte "      --cache-dir <DIR>       Override incremental cache directory\n"
+	byte "      --cache-report [FILE]   Emit observed incremental cache JSON report (stderr or FILE)\n"
 	byte "  -j, --jobs <N>              Parallel worker count (integer >= 1; default: auto)\n"
 	byte "      --force-all-passes      Run all optimizer passes even when facts allow skipping\n"
 	byte "      --no-legacy-hydro-text  Require strict direct Hydro lowering (forbid generated text fallback)\n"
@@ -3999,6 +4110,8 @@ opt_tbl:
 	qword OPT_ALLOW_NON_C_ABI,  0,   str_o_allow_nonc - opt_tbl, 0,               VERB_EXPORT
 	qword OPT_ALLOW_CONTRACT_VIOLATIONS, 0, str_o_allow_contract_violations - opt_tbl, 0, VERB_EXPORT
 	qword OPT_NO_CACHE,         0,  str_o_no_cache - opt_tbl,         0,               VB_CACHE
+	qword OPT_NO_IMAGE_CACHE,   0,  str_o_no_image_cache - opt_tbl,   0,               VB_CACHE
+	qword OPT_CACHE_REPORT,     0,  str_o_cache_report - opt_tbl,     OF_VAL,          VB_CACHE
 	qword OPT_CACHE_DIR,        0,  str_o_cache_dir - opt_tbl,        OF_VAL,          VB_CACHE
 	qword OPT_JOBS,            'j', str_o_jobs - opt_tbl,             OF_VAL|OF_GLUED, VB_CACHE
 	qword OPT_FORCE_ALL_PASSES, 0,  str_o_force_all_passes - opt_tbl, 0,               VB_PASSES

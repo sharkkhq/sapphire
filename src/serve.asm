@@ -31,17 +31,19 @@ end
 assert ServeDiagKey.SIZE == 136
 
 struct ServeDiagEntry, layout=c
-	valid:     u64
-	lru_seq:   u64
-	flags:     u64
-	resp_len:  u64
-	path_hash: u8[32]
-	file_hash: u8[32]
-	tgt_hash:  u8[32]
-	only_hash: u8[32]
-	resp_buf:  u8[256]
+	valid:        u64
+	lru_seq:      u64
+	flags:        u64
+	resp_len:     u64
+	dep_blob_ptr: u64
+	dep_blob_len: u64
+	path_hash:    u8[32]
+	file_hash:    u8[32]
+	tgt_hash:     u8[32]
+	only_hash:    u8[32]
+	resp_buf:     u8[256]
 end
-assert ServeDiagEntry.SIZE == 416
+assert ServeDiagEntry.SIZE == 432
 assert SERVE_DIAG_SLOTS * ServeDiagEntry.SIZE <= SERVE_DIAG_MMAP_SZ
 
 struct ProjApplyReq, layout=c
@@ -223,14 +225,14 @@ contract _serve_has_external_deps
 	stack_net 0
 end
 contract _serve_diag_lookup
-	inputs    abi.arg0, abi.arg1
+	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 
 contract _serve_diag_store
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -3781,6 +3783,26 @@ _serve_diag_lookup:
 							a2 += 8
 						end
 						if a3 ~= 0 then
+							t0 = mem64[ent + ServeDiagEntry.dep_blob_len]
+							if t0 ~= 0 then
+								a0 = mem64[ent + ServeDiagEntry.dep_blob_ptr]
+								a1 = t0
+								invoke frag_cache.validate_dep_blob
+								if r0 == 0 then
+									t0 = 0
+									mem64[ent + ServeDiagEntry.valid] = t0
+									a0 = mem64[ent + ServeDiagEntry.dep_blob_ptr]
+									a1 = mem64[ent + ServeDiagEntry.dep_blob_len]
+									if a0 ~= 0 then
+										invoke sys.munmap_anon
+									end
+									t0 = 0
+									mem64[ent + ServeDiagEntry.dep_blob_ptr] = t0
+									mem64[ent + ServeDiagEntry.dep_blob_len] = t0
+									r0 = 0
+									goto .sdl_ret
+								end
+							end
 							t0 = mem64[sctx + ServeCtx.diag_seq]
 							t0 += 1
 							mem64[sctx + ServeCtx.diag_seq] = t0
@@ -3799,17 +3821,19 @@ _serve_diag_lookup:
 	end
 
 align 4
-// _serve_diag_store(arg0=ServeCtx*, arg1=ServeDiagKey*, arg2=resp_ptr, arg3=resp_len)
+// _serve_diag_store(arg0=ServeCtx*, arg1=ServeDiagKey*, arg2=resp_ptr, arg3=resp_len, arg4=dep_blob_ptr, arg5=dep_blob_len)
 _serve_diag_store:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let sctx @ abi.s0, key @ abi.s1, rptr @ abi.s2, rlen @ abi.s3, base @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(best_ent: u64, best_seq: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(best_ent: u64, best_seq: u64, dptr: u64, dlen: u64), align 16
 			sctx = a0
 			key = a1
 			rptr = a2
 			rlen = a3
+			mem64[stack + frame.dptr] = a4
+			mem64[stack + frame.dlen] = a5
 			if rlen >u SERVE_DIAG_RESP_MAX then
 				goto .sds_ret
 			end
@@ -3846,6 +3870,43 @@ _serve_diag_store:
 					mem64[stack + frame.best_ent] = a1
 				end
 				a0 += 1
+			end
+
+			// Release any previously owned dep_blob on evicted slot
+			a1 = mem64[stack + frame.best_ent]
+			a0 = mem64[a1 + ServeDiagEntry.dep_blob_ptr]
+			t0 = mem64[a1 + ServeDiagEntry.dep_blob_len]
+			if a0 ~= 0 then
+				a1 = t0
+				invoke sys.munmap_anon
+			end
+			a1 = mem64[stack + frame.best_ent]
+			t0 = 0
+			mem64[a1 + ServeDiagEntry.dep_blob_ptr] = t0
+			mem64[a1 + ServeDiagEntry.dep_blob_len] = t0
+
+			// Copy dep_blob into slot-owned mmap_anon buffer (survives per-RPC arena release)
+			a0 = mem64[stack + frame.dlen]
+			if a0 ~= 0 then
+				t0 = mem64[stack + frame.dptr]
+				if t0 ~= 0 then
+					invoke sys.mmap_anon
+					if r0 == 0 then
+						goto .sds_ret
+					end
+					a1 = mem64[stack + frame.best_ent]
+					mem64[a1 + ServeDiagEntry.dep_blob_ptr] = r0
+					t1 = mem64[stack + frame.dlen]
+					mem64[a1 + ServeDiagEntry.dep_blob_len] = t1
+					a3 = r0
+					a2 = mem64[stack + frame.dptr]
+					a0 = 0
+					while a0 <u t1 do
+						t0:32 = mem8[a2 + a0]
+						mem8[a3 + a0] = t0:32
+						a0 += 1
+					end
+				end
 			end
 
 			a1 = mem64[stack + frame.best_ent]
@@ -4585,11 +4646,11 @@ align 4
 // Supports single `file` (+ optional `source`) OR batch `files: string[]`, across 1..N `targets: string[]`.
 _op_check:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ps @ abi.s0, pe @ abi.s1, idx @ abi.s2, fcnt @ abi.s3, flg @ abi.s4
 		assert_distinct r0, r1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sctx: u64, fpath: u64, farr: u64, tmp_p: u64, tmp_l: u64, def_tgt: u64, sv_op: u64, sv_ol: u64, cache_ok: u64, dkey: u8[ServeDiagKey.SIZE], freq: u8[fix.FixReq.SIZE], vres: u8[fix.FixVerifyRes.SIZE], tot_e: u64, tot_v: u64, tot_u: u64, tot_f: u64, tot_p: u64, all_ok: u64, obuf: u64, olen: u64, ocap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sctx: u64, fpath: u64, farr: u64, tmp_p: u64, tmp_l: u64, def_tgt: u64, sv_op: u64, sv_ol: u64, cache_ok: u64, has_ext: u64, dkey: u8[ServeDiagKey.SIZE], freq: u8[fix.FixReq.SIZE], vres: u8[fix.FixVerifyRes.SIZE], tot_e: u64, tot_v: u64, tot_u: u64, tot_f: u64, tot_p: u64, all_ok: u64, obuf: u64, olen: u64, ocap: u64), align 16
 			mem64[stack + frame.sctx] = a0
 			ps = a1
 			pe = a2
@@ -4801,22 +4862,23 @@ _op_check:
 				mem64[stack + frame.tmp_p] = r0
 				mem64[stack + frame.tmp_l] = r1
 
-				// Warm-session diagnostic cache lookup (when CACHEF_DISABLED == 0 and file is self-contained)
+				// Warm-session diagnostic cache lookup (when CACHEF_DISABLED == 0; multi-module files use shared dep+neg-probe blob)
 				t0 = 0
 				mem64[stack + frame.cache_ok] = t0
+				t0 = 1
+				mem64[stack + frame.has_ext] = t0
 				t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
 				t0 &= sapphire.CACHEF_DISABLED
 				if t0 == 0 then
 					t1 = mem64[stack + frame.sctx]
 					if t1 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.cache_ok] = t0
 						a0 = mem64[stack + frame.tmp_p]
 						a1 = mem64[stack + frame.tmp_l]
 						a2 = mem64[stack + frame.fpath]
 						invoke _serve_has_external_deps
-						if r0 == 0 then
-							t0 = 1
-							mem64[stack + frame.cache_ok] = t0
-						end
+						mem64[stack + frame.has_ext] = r0
 					end
 				end
 				t0 = mem64[stack + frame.cache_ok]
@@ -4957,6 +5019,26 @@ _op_check:
 				addr_stack @a2, frame.vres
 				a0 = mem64[a2 + fix.FixVerifyRes.proven]
 				invoke sys.out_dec
+				addr.near @a0, srv_chk_reused
+				invoke sys.out_cstr
+				a0 = mem64[state + sapphire.ST_CACHE_REUSED_FNS]
+				invoke sys.out_dec
+				addr.near @a0, srv_chk_lowered
+				invoke sys.out_cstr
+				a0 = mem64[state + sapphire.ST_CACHE_LOWERED_FNS]
+				invoke sys.out_dec
+				addr.near @a0, srv_chk_relinked
+				invoke sys.out_cstr
+				a0 = mem64[state + sapphire.ST_CACHE_RELINKED_FNS]
+				invoke sys.out_dec
+				addr.near @a0, srv_chk_reproved
+				invoke sys.out_cstr
+				a0 = mem64[state + sapphire.ST_CACHE_REPROVED]
+				invoke sys.out_dec
+				addr.near @a0, srv_chk_phits
+				invoke sys.out_cstr
+				a0 = mem64[state + sapphire.ST_CACHE_PROOF_HITS]
+				invoke sys.out_dec
 				addr_stack @a2, frame.vres
 				t0 = mem64[a2 + fix.FixVerifyRes.err_msg]
 				if t0 ~= 0 then
@@ -4984,11 +5066,23 @@ _op_check:
 
 				t0 = mem64[stack + frame.cache_ok]
 				if t0 ~= 0 then
+					a0 = mem64[stack + frame.fpath]
+					invoke frag_cache.capture_dep_blob
+					a4 := r0
+					a5 := r1
+					t0 = a5
+					t1 = mem64[stack + frame.has_ext]
+					if t0 == 0 then
+						if t1 ~= 0 then
+							goto .oc_skip_store
+						end
+					end
 					a0 = mem64[stack + frame.sctx]
 					addr_stack @a1, frame.dkey
 					a2 = mem64[state + sapphire.ST_OUT_BUF]
 					a3 = mem64[state + sapphire.ST_OUT_LEN]
 					invoke _serve_diag_store
+					.oc_skip_store:
 				end
 
 				r0 = 0
@@ -7094,8 +7188,22 @@ run_serve_cmd:
 
 			.srv_exit:
 			addr_stack @a1, frame.sctx
-			a0 = mem64[a1 + ServeCtx.diag_cache]
-			if a0 ~= 0 then
+			rlen = mem64[a1 + ServeCtx.diag_cache]
+			if rlen ~= 0 then
+				rpos = 0
+				while rpos <u SERVE_DIAG_SLOTS do
+					t1 = rpos
+					t0 = ServeDiagEntry.SIZE
+					t1 *= t0
+					t1 += rlen
+					a0 = mem64[t1 + ServeDiagEntry.dep_blob_ptr]
+					a1 = mem64[t1 + ServeDiagEntry.dep_blob_len]
+					if a0 ~= 0 then
+						invoke sys.munmap_anon
+					end
+					rpos += 1
+				end
+				a0 = rlen
 				movi @a1, SERVE_DIAG_MMAP_SZ
 				invoke sys.munmap_anon
 			end
@@ -7447,6 +7555,11 @@ srv_chk_vio:     byte ",\"violations\":", 0
 srv_chk_unp:     byte ",\"unproven\":", 0
 srv_chk_fnd:     byte ",\"findings\":", 0
 srv_chk_prv:     byte ",\"proven\":", 0
+srv_chk_reused:  byte ",\"reused_fns\":", 0
+srv_chk_lowered: byte ",\"lowered_fns\":", 0
+srv_chk_relinked: byte ",\"relinked_fns\":", 0
+srv_chk_reproved: byte ",\"reproved_fns\":", 0
+srv_chk_phits:   byte ",\"proof_hits\":", 0
 srv_chk_ef:      byte ",\"error_file\":", 0
 srv_chk_el:      byte ",\"error_line\":", 0
 srv_chk_em:      byte ",\"error_message\":", 0

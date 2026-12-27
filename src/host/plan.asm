@@ -40,8 +40,19 @@ struct BuildPlan
 	direct_hydro_mods: u64
 	solver_backend:   u64
 	solver_id:        u64
+	cache_no_img:     u64
+	obs_image_hit:    u64
+	obs_frag_hits:    u64
+	obs_frag_misses:  u64
+	obs_lowered_fns:  u64
+	obs_encoded_fns:  u64
+	obs_reused_fns:   u64
+	obs_relinked_fns: u64
+	obs_reproved_fns: u64
+	obs_proof_hits:   u64
+	obs_workers_used: u64
 end
-assert BuildPlan.SIZE == 296
+assert BuildPlan.SIZE == 384
 
 BP_ENTRY            = BuildPlan.entry
 BP_ENTRY_ORIGIN     = BuildPlan.entry_origin
@@ -80,6 +91,17 @@ BP_HANDWRITTEN_PARSE_ENTRIES = BuildPlan.handwritten_parse_entries
 BP_DIRECT_HYDRO_MODS = BuildPlan.direct_hydro_mods
 BP_SOLVER_BACKEND   = BuildPlan.solver_backend
 BP_SOLVER_ID        = BuildPlan.solver_id
+BP_CACHE_NO_IMG     = BuildPlan.cache_no_img
+BP_OBS_IMAGE_HIT    = BuildPlan.obs_image_hit
+BP_OBS_FRAG_HITS    = BuildPlan.obs_frag_hits
+BP_OBS_FRAG_MISSES  = BuildPlan.obs_frag_misses
+BP_OBS_LOWERED_FNS  = BuildPlan.obs_lowered_fns
+BP_OBS_ENCODED_FNS  = BuildPlan.obs_encoded_fns
+BP_OBS_REUSED_FNS   = BuildPlan.obs_reused_fns
+BP_OBS_RELINKED_FNS = BuildPlan.obs_relinked_fns
+BP_OBS_REPROVED_FNS = BuildPlan.obs_reproved_fns
+BP_OBS_PROOF_HITS   = BuildPlan.obs_proof_hits
+BP_OBS_WORKERS_USED = BuildPlan.obs_workers_used
 BP_SIZE             = BuildPlan.SIZE
 
 // ============================================================================
@@ -298,6 +320,8 @@ _cache_status_str:
 				addr.near @r0, _pl_cs_disabled
 			when sapphire.CSTAT_PARTIAL_RELOC then
 				addr.near @r0, _pl_cs_partial
+			when sapphire.CSTAT_FRAG_HIT then
+				addr.near @r0, _pl_cs_frag_hit
 			else
 				addr.near @r0, _pl_cs_none
 		end
@@ -315,6 +339,8 @@ _cache_default_reason:
 				addr.near @r0, _pl_cr_hit
 			when sapphire.CSTAT_PARTIAL_RELOC then
 				addr.near @r0, _pl_cr_partial
+			when sapphire.CSTAT_FRAG_HIT then
+				addr.near @r0, _pl_cr_frag_hit
 			when sapphire.CSTAT_MISS_CORRUPT then
 				addr.near @r0, _pl_cr_corrupt
 			when sapphire.CSTAT_MISS_TARGET then
@@ -919,6 +945,13 @@ resolve_build_plan:
 			mem64[pl + BP_CACHE_ENABLED] = t1
 
 			t1 = t0
+			t1 &= sapphire.CACHEF_NO_IMG_CACHE
+			if t1 ~= 0 then
+				t1 = 1
+			end
+			mem64[pl + BP_CACHE_NO_IMG] = t1
+
+			t1 = t0
 			t1 &= sapphire.CACHEF_FORCE_ALL_PASSES
 			if t1 ~= 0 then
 				t1 = 1
@@ -983,6 +1016,27 @@ resolve_build_plan:
 				invoke _cache_default_reason
 				mem64[pl + BP_CACHE_REASON] = r0
 			end
+
+			t0 = mem64[state + sapphire.ST_CACHE_IMG_HIT]
+			mem64[pl + BP_OBS_IMAGE_HIT] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_FRAG_HITS]
+			mem64[pl + BP_OBS_FRAG_HITS] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_FRAG_MISSES]
+			mem64[pl + BP_OBS_FRAG_MISSES] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_LOWERED_FNS]
+			mem64[pl + BP_OBS_LOWERED_FNS] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_ENCODED_FNS]
+			mem64[pl + BP_OBS_ENCODED_FNS] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_REUSED_FNS]
+			mem64[pl + BP_OBS_REUSED_FNS] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_RELINKED_FNS]
+			mem64[pl + BP_OBS_RELINKED_FNS] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_REPROVED]
+			mem64[pl + BP_OBS_REPROVED_FNS] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_PROOF_HITS]
+			mem64[pl + BP_OBS_PROOF_HITS] = t0
+			t0 = mem64[state + sapphire.ST_PAR_FN_WORKERS]
+			mem64[pl + BP_OBS_WORKERS_USED] = t0
 
 			t0 = mem64[state + sapphire.ST_OPT_FACTS]
 			mem64[pl + BP_OPT_FACTS] = t0
@@ -1506,8 +1560,84 @@ print_plan_human:
 			a0 = fd
 			a1 = mem64[pl + BP_CACHE_REASON]
 			invoke sys.write_cstr
+			t0 = mem64[pl + BP_CACHE_NO_IMG]
+			if t0 ~= 0 then
+				a0 = fd
+				addr.near @a1, _pl_h_no_img
+				invoke sys.write_cstr
+			end
 			a0 = fd
 			addr.near @a1, _pl_h_rbrack_nl
+			invoke sys.write_cstr
+
+			// observed:      image_hit=<bool>, fragment_hits=N, fragment_misses=N, lowered_fns=N, encoded_fns=N, reused_fns=N, relinked_fns=N, reproved_fns=N, proof_hits=N, workers_used=N
+			a0 = fd
+			addr.near @a1, _pl_h_obs
+			invoke sys.write_cstr
+			t0 = mem64[pl + BP_OBS_IMAGE_HIT]
+			if t0 ~= 0 then
+				addr.near @a1, _pl_true
+			else
+				addr.near @a1, _pl_false
+			end
+			a0 = fd
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_h_obs_fh
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_FRAG_HITS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_obs_fm
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_FRAG_MISSES]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_obs_lf
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_LOWERED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_obs_ef
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_ENCODED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_obs_rf
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_REUSED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_obs_rl
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_RELINKED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_obs_rp
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_REPROVED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_obs_ph
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_PROOF_HITS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_obs_wu
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_WORKERS_USED]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_nl
 			invoke sys.write_cstr
 
 			// passes:        <normal|force-all> (skipped: <list|none>)
@@ -1828,6 +1958,85 @@ print_plan_json:
 			a0 = fd
 			a1 = mem64[pl + BP_CACHE_REASON]
 			invoke _write_json_str
+			a0 = fd
+			addr.near @a1, _pl_j_k_cnoimg
+			invoke sys.write_cstr
+			t0 = mem64[pl + BP_CACHE_NO_IMG]
+			if t0 ~= 0 then
+				addr.near @a1, _pl_true
+			else
+				addr.near @a1, _pl_false
+			end
+			a0 = fd
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_j_k_obs
+			invoke sys.write_cstr
+			t0 = mem64[pl + BP_OBS_IMAGE_HIT]
+			if t0 ~= 0 then
+				addr.near @a1, _pl_true
+			else
+				addr.near @a1, _pl_false
+			end
+			a0 = fd
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_j_k_ofh
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_FRAG_HITS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_ofm
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_FRAG_MISSES]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_olf
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_LOWERED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_oef
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_ENCODED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_orf
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_REUSED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_orl
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_RELINKED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_orp
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_REPROVED_FNS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_oph
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_PROOF_HITS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_owu
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OBS_WORKERS_USED]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_rbrace
+			invoke sys.write_cstr
 
 			// },"passes":{"force_all":...,"facts_mask":...,"facts":[...],"skipped_mask":...,"skipped":[...]}
 			a0 = fd
@@ -2647,6 +2856,154 @@ append_plan_json:
 			a3 = mem64[pl + BP_CACHE_REASON]
 			invoke _buf_append_json_str
 			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_cnoimg
+			invoke sys.buf_append_cstr
+			pos = r0
+			t0 = mem64[pl + BP_CACHE_NO_IMG]
+			if t0 ~= 0 then
+				addr.near @a3, _pl_true
+			else
+				addr.near @a3, _pl_false
+			end
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_obs
+			invoke sys.buf_append_cstr
+			pos = r0
+			t0 = mem64[pl + BP_OBS_IMAGE_HIT]
+			if t0 ~= 0 then
+				addr.near @a3, _pl_true
+			else
+				addr.near @a3, _pl_false
+			end
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_ofh
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OBS_FRAG_HITS]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_ofm
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OBS_FRAG_MISSES]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_olf
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OBS_LOWERED_FNS]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_oef
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OBS_ENCODED_FNS]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_orf
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OBS_REUSED_FNS]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_orl
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OBS_RELINKED_FNS]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_orp
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OBS_REPROVED_FNS]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_oph
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OBS_PROOF_HITS]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_owu
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OBS_WORKERS_USED]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_rbrace
+			invoke sys.buf_append_cstr
+			pos = r0
 
 			// },"passes":{"force_all":...,"facts_mask":...,"facts":[...],"skipped_mask":...,"skipped":[...]}
 			a0 = buf
@@ -2942,10 +3299,12 @@ _pl_cs_miss_target: byte "miss_target", 0
 _pl_cs_miss_corrupt: byte "miss_corrupt", 0
 _pl_cs_disabled:    byte "disabled", 0
 _pl_cs_partial:     byte "partial_reloc", 0
+_pl_cs_frag_hit:    byte "fragment_hit", 0
 
 _pl_cr_disabled:    byte "disabled by --no-cache", 0
 _pl_cr_hit:         byte "all inputs matched", 0
 _pl_cr_partial:     byte "partial relocation reuse", 0
+_pl_cr_frag_hit:    byte "fragment cache hit", 0
 _pl_cr_corrupt:     byte "corrupt cache entry", 0
 _pl_cr_target:      byte "target changed", 0
 _pl_cr_input:       byte "inputs changed", 0
@@ -2960,7 +3319,18 @@ _pl_h_enabled_lp:   byte "enabled (", 0
 _pl_h_rp_stat:      byte ") [status: ", 0
 _pl_h_disabled_stat: byte "disabled [status: ", 0
 _pl_h_reason:       byte ", reason: ", 0
+_pl_h_no_img:       byte ", no_image_cache: true", 0
 _pl_h_rbrack_nl:    byte "]\n", 0
+_pl_h_obs:          byte "observed:      image_hit=", 0
+_pl_h_obs_fh:       byte ", fragment_hits=", 0
+_pl_h_obs_fm:       byte ", fragment_misses=", 0
+_pl_h_obs_lf:       byte ", lowered_fns=", 0
+_pl_h_obs_ef:       byte ", encoded_fns=", 0
+_pl_h_obs_rf:       byte ", reused_fns=", 0
+_pl_h_obs_rl:       byte ", relinked_fns=", 0
+_pl_h_obs_rp:       byte ", reproved_fns=", 0
+_pl_h_obs_ph:       byte ", proof_hits=", 0
+_pl_h_obs_wu:       byte ", workers_used=", 0
 _pl_h_passes:       byte "passes:        ", 0
 _pl_h_normal:       byte "normal", 0
 _pl_h_force_all:    byte "force-all", 0
@@ -2993,6 +3363,17 @@ _pl_j_k_cache:      byte ",\"cache\":{\"enabled\":", 0
 _pl_j_k_cdir:       byte ",\"dir\":", 0
 _pl_j_k_cstat:      byte ",\"status\":", 0
 _pl_j_k_crsn:       byte ",\"reason\":", 0
+_pl_j_k_cnoimg:     byte ",\"no_image_cache\":", 0
+_pl_j_k_obs:        byte ",\"observed\":{\"image_hit\":", 0
+_pl_j_k_ofh:        byte ",\"fragment_hits\":", 0
+_pl_j_k_ofm:        byte ",\"fragment_misses\":", 0
+_pl_j_k_olf:        byte ",\"lowered_fns\":", 0
+_pl_j_k_oef:        byte ",\"encoded_fns\":", 0
+_pl_j_k_orf:        byte ",\"reused_fns\":", 0
+_pl_j_k_orl:        byte ",\"relinked_fns\":", 0
+_pl_j_k_orp:        byte ",\"reproved_fns\":", 0
+_pl_j_k_oph:        byte ",\"proof_hits\":", 0
+_pl_j_k_owu:        byte ",\"workers_used\":", 0
 _pl_j_k_passes:     byte "},\"passes\":{\"force_all\":", 0
 _pl_j_k_fmask:      byte ",\"facts_mask\":", 0
 _pl_j_k_facts:      byte ",\"facts\":[", 0

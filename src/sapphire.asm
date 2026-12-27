@@ -1226,7 +1226,15 @@ host_main:
 				end
 				a0 = mem64[stack + frame.cfg]
 				invoke verify.run_prove_cmd
-				a0 := r0
+				s_argc = r0
+				t0 = mem64[state + ST_CACHE_FLAGS]
+				t0 &= CACHEF_REPORT
+				t1 = mem64[state + ST_CACHE_REPORT_PATH]
+				t0 |= t1
+				if t0 ~= 0 then
+					invoke frag_cache.emit_cache_report
+				end
+				a0 = s_argc
 				invoke sys.exit
 			end
 			t1 = cli.VERB_EXPORT >> 16
@@ -1304,7 +1312,15 @@ host_main:
 					mem64[state + ST_ADV_FLAGS] = t1
 					a0 = t0
 					invoke verify.run_prove_cmd
-					a0 := r0
+					s_argc = r0
+					t0 = mem64[state + ST_CACHE_FLAGS]
+					t0 &= CACHEF_REPORT
+					t1 = mem64[state + ST_CACHE_REPORT_PATH]
+					t0 |= t1
+					if t0 ~= 0 then
+						invoke frag_cache.emit_cache_report
+					end
+					a0 = s_argc
 					invoke sys.exit
 				end
 			end
@@ -1339,7 +1355,15 @@ host_main:
 					a1 = mem64[stack + frame.cfg]
 					a2 = in_path
 					invoke _run_check_matrix
-					a0 := r0
+					s_argc = r0
+					t0 = mem64[state + ST_CACHE_FLAGS]
+					t0 &= CACHEF_REPORT
+					t1 = mem64[state + ST_CACHE_REPORT_PATH]
+					t0 |= t1
+					if t0 ~= 0 then
+						invoke frag_cache.emit_cache_report
+					end
+					a0 = s_argc
 					invoke sys.exit
 				end
 			end
@@ -1424,6 +1448,13 @@ host_main:
 				addr.near @a1, msg_mat_nl
 				invoke sys.write_cstr
 			end
+			t0 = mem64[state + ST_CACHE_FLAGS]
+			t0 &= CACHEF_REPORT
+			t1 = mem64[state + ST_CACHE_REPORT_PATH]
+			t0 |= t1
+			if t0 ~= 0 then
+				invoke frag_cache.emit_cache_report
+			end
 			a0 = s_argc
 			invoke sys.exit
 
@@ -1507,6 +1538,14 @@ host_main:
 				if r0 ~= 0 then
 					goto .write_err
 				end
+			end
+
+			t0 = mem64[state + ST_CACHE_FLAGS]
+			t0 &= CACHEF_REPORT
+			t1 = mem64[state + ST_CACHE_REPORT_PATH]
+			t0 |= t1
+			if t0 ~= 0 then
+				invoke frag_cache.emit_cache_report
 			end
 
 			movi @t1, cli.VERB_RUN

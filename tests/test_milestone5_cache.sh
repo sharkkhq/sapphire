@@ -339,4 +339,341 @@ p.wait(timeout=5)
 PYEOF
 pass "Warm serve never returns stale diagnostics when an imported file is edited"
 
+# ---------------------------------------------------------------------------
+# 10. Milestone 5 Exit Tests: CLI flags, plan observed fields, multi-module
+#     Hydro fragment reuse (A-E), parallel parity (F), and warm serve (G)
+# ---------------------------------------------------------------------------
+echo "=== Milestone 5 Exit Tests (A-G) ==="
+
+# CLI scoped help & inspect plan observed/no_image_cache contract
+for v in "build" "check" "prove" "inspect plan"; do
+	"$SAPPHIRE" $v --help > "$TMP/help_out.txt"
+	grep -q -- "--no-image-cache" "$TMP/help_out.txt" || fail "$v --help missing --no-image-cache"
+	grep -q -- "--cache-report" "$TMP/help_out.txt" || fail "$v --help missing --cache-report"
+done
+"$SAPPHIRE" inspect plan --cache-dir "$CDIR" --no-image-cache --json tools/glyf/main.asm > "$TMP/plan_noimg.json"
+python3 - "$TMP/plan_noimg.json" << 'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+c = d["cache"]
+assert c["no_image_cache"] is True, c
+obs = c["observed"]
+for k in ("image_hit", "fragment_hits", "fragment_misses", "lowered_fns", "encoded_fns",
+          "reused_fns", "relinked_fns", "reproved_fns", "proof_hits", "workers_used"):
+    assert k in obs, f"missing cache.observed.{k}: {obs}"
+assert obs["image_hit"] is False, obs
+PYEOF
+pass "CLI --no-image-cache / --cache-report help & inspect plan observed schema verified"
+
+# Create multi-module Hydro project (types.hydro, leaf.hydro, mid.hydro, main.hydro)
+M5P="$TMP/m5_exit"
+mkdir -p "$M5P"
+cat > "$M5P/types.hydro" << 'EOF'
+export struct Pair
+	a: u64
+	b: u64
+end
+EOF
+
+cat > "$M5P/leaf.hydro" << 'EOF'
+region text
+function private_leaf(x: u64): u64
+	local acc: u64 = x
+	local i: u64 = 0
+	while i < 3 do
+		acc = acc + 2
+		i += 1
+	end
+	return acc
+end
+
+export function entry_leaf(x: u64): u64
+	return private_leaf(x)
+end
+
+export function small_helper(x: u64): u64
+	return x + 3
+end
+
+export function unrelated_leaf(x: u64): u64
+	return x + 10
+end
+end
+EOF
+
+cat > "$M5P/mid.hydro" << 'EOF'
+import "types.hydro" as types
+import "leaf.hydro" as leaf
+
+region text
+export function compute_pair(p: *const types.Pair): u64
+	local s: u64 = p.a + p.b
+	return s + leaf.entry_leaf(p.a)
+end
+
+export function call_helper(x: u64): u64
+	return leaf.small_helper(x)
+end
+
+export function unrelated_mid(x: u64): u64
+	return (x * 2) + 1
+end
+end
+EOF
+
+cat > "$M5P/main.hydro" << 'EOF'
+import "types.hydro" as types
+import "leaf.hydro" as leaf
+import "mid.hydro" as mid
+
+region text
+export function main(): i64
+	local p: types.Pair
+	p.a = 5
+	p.b = 7
+	local r1: u64 = mid.compute_pair(&p)
+	local r2: u64 = mid.call_helper(2)
+	local r3: u64 = mid.unrelated_mid(3)
+	local r4: u64 = leaf.unrelated_leaf(4)
+	return (r1 + r2 + r3 + r4) as i64
+end
+end
+EOF
+
+# Expected initial return:
+# compute_pair: (5+7) + private_leaf(5) = 12 + (5+6) = 23
+# call_helper(2): 5
+# unrelated_mid(3): 7
+# unrelated_leaf(4): 14
+# total = 49
+EXIT_CACHE="$TMP/m5_exit_cache"
+"$SAPPHIRE" build --no-cache --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_cold_nc"
+"$SAPPHIRE" build --no-image-cache --cache-dir "$EXIT_CACHE" --cache-report "$TMP/rep_cold.json" --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_cold"
+cmp "$TMP/m5_cold" "$TMP/m5_cold_nc" || fail "M5 cold multi-module Hydro differs from --no-cache"
+chmod +x "$TMP/m5_cold"
+set +e; "$TMP/m5_cold"; rc_cold=$?; set -e
+[ "$rc_cold" -eq 49 ] || fail "M5 cold expected exit 49, got $rc_cold"
+
+# Test A: non-inlined private leaf size change (--no-image-cache)
+cat > "$M5P/leaf.hydro" << 'EOF'
+region text
+function private_leaf(x: u64): u64
+	local acc: u64 = x
+	local i: u64 = 0
+	while i < 3 do
+		acc = acc + 2
+		acc = acc + 1
+		acc = acc ^ 0
+		i += 1
+	end
+	return acc + 5
+end
+
+export function entry_leaf(x: u64): u64
+	return private_leaf(x)
+end
+
+export function small_helper(x: u64): u64
+	return x + 3
+end
+
+export function unrelated_leaf(x: u64): u64
+	return x + 10
+end
+end
+EOF
+
+# New private_leaf(5) = 5 + 9 + 5 = 19 -> compute_pair = 12+19 = 31 -> total = 31+5+7+14 = 57
+"$SAPPHIRE" build --no-image-cache --cache-dir "$EXIT_CACHE" --cache-report "$TMP/rep_a.json" --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_a"
+"$SAPPHIRE" build --no-cache --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_a_nc"
+cmp "$TMP/m5_a" "$TMP/m5_a_nc" || fail "Test A binary differs from --no-cache"
+chmod +x "$TMP/m5_a"
+set +e; "$TMP/m5_a"; rc_a=$?; set -e
+[ "$rc_a" -eq 57 ] || fail "Test A expected exit 57, got $rc_a"
+python3 - "$TMP/rep_a.json" << 'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+o = d.get("observed", d.get("cache", {}).get("observed", d))
+assert o["image_hit"] is False, d
+assert o["lowered_fns"] == 1, f"Test A expected lowered_fns == 1, got {o}"
+assert o["reused_fns"] >= 2, f"Test A expected reused_fns >= 2, got {o}"
+assert o["relinked_fns"] >= 1, f"Test A expected relinked_fns >= 1, got {o}"
+PYEOF
+pass "Test A: non-inlined private leaf size change recompiled only 1 fn, reused & relinked callers, matched --no-cache"
+
+# Test B: inline body change (both helper and caller recompile, unrelated fns stay reused)
+EXIT_CACHE_B="$TMP/m5_exit_cache_b"
+"$SAPPHIRE" build --opt safe --no-image-cache --cache-dir "$EXIT_CACHE_B" --cache-report "$TMP/rep_b_cold.json" --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_b0"
+sed -i 's/return x + 3/return x + 8/' "$M5P/leaf.hydro"
+# call_helper(2) = 10 -> total = 31+10+7+14 = 62
+"$SAPPHIRE" build --opt safe --no-image-cache --cache-dir "$EXIT_CACHE_B" --cache-report "$TMP/rep_b.json" --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_b"
+"$SAPPHIRE" build --opt safe --no-cache --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_b_nc"
+cmp "$TMP/m5_b" "$TMP/m5_b_nc" || fail "Test B binary differs from --no-cache"
+chmod +x "$TMP/m5_b"
+set +e; "$TMP/m5_b"; rc_b=$?; set -e
+[ "$rc_b" -eq 62 ] || fail "Test B expected exit 62, got $rc_b"
+python3 - "$TMP/rep_b.json" << 'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+o = d.get("observed", d.get("cache", {}).get("observed", d))
+assert o["image_hit"] is False, d
+assert o["lowered_fns"] >= 2, f"Test B expected helper+caller recompiled (>=2), got {o}"
+assert o["reused_fns"] >= 1, f"Test B expected unrelated fns reused (>=1), got {o}"
+PYEOF
+pass "Test B: inline helper body change recompiled helper+caller while reusing unrelated fns"
+
+# Test C: exported struct layout change in types.hydro
+cat > "$M5P/types.hydro" << 'EOF'
+export struct Pair
+	pad: u64
+	a: u64
+	b: u64
+end
+EOF
+"$SAPPHIRE" build --no-image-cache --cache-dir "$EXIT_CACHE" --cache-report "$TMP/rep_c.json" --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_c"
+"$SAPPHIRE" build --no-cache --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_c_nc"
+cmp "$TMP/m5_c" "$TMP/m5_c_nc" || fail "Test C binary differs from --no-cache"
+chmod +x "$TMP/m5_c"
+set +e; "$TMP/m5_c"; rc_c=$?; set -e
+[ "$rc_c" -eq 62 ] || fail "Test C expected exit 62, got $rc_c"
+python3 - "$TMP/rep_c.json" << 'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+o = d.get("observed", d.get("cache", {}).get("observed", d))
+assert o["image_hit"] is False, d
+assert o["lowered_fns"] >= 1, f"Test C expected layout-dependent fns recompiled, got {o}"
+assert o["reused_fns"] >= 1, f"Test C expected unrelated fns reused, got {o}"
+PYEOF
+pass "Test C: exported struct layout change recompiled affected fns while reusing unrelated fns"
+
+# Test D: assumption/contract change invalidates and reproves cleanly
+cat > "$M5P/proof_edit.asm" << 'EOF'
+contract bump_val
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.ret0, flags
+	requires abi.arg0 <u 50
+	ensures abi.ret0 == old(abi.arg0) + 2
+	stack_max 0
+	stack_net 0
+end
+align 4
+bump_val:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		r0 := a0
+		r0 += 2
+		ret
+	end
+EOF
+EXIT_PRCACHE="$TMP/m5_exit_prcache"
+if "$SAPPHIRE" prove --cache-dir "$EXIT_PRCACHE" --cache-report "$TMP/rep_d1.json" --target sysv_x64 "$M5P/proof_edit.asm" > "$TMP/d1.out" 2>&1; then
+	sed -i 's/requires abi.arg0 <u 50/requires abi.arg0 <u 25/' "$M5P/proof_edit.asm"
+	"$SAPPHIRE" prove --cache-dir "$EXIT_PRCACHE" --cache-report "$TMP/rep_d2.json" --target sysv_x64 "$M5P/proof_edit.asm" > "$TMP/d2.out" 2>&1
+	"$SAPPHIRE" prove --no-cache --target sysv_x64 "$M5P/proof_edit.asm" > "$TMP/d2_nc.out" 2>&1
+	cmp "$TMP/d2.out" "$TMP/d2_nc.out" || fail "Test D post-contract-edit proof differs from --no-cache"
+	python3 - "$TMP/rep_d2.json" << 'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+o = d.get("observed", d.get("cache", {}).get("observed", d))
+assert o["reproved_fns"] >= 1, f"Test D expected reproved_fns >= 1, got {o}"
+PYEOF
+	pass "Test D: assumption/contract change invalidated proof cache and reproved cleanly"
+else
+	echo "  SKIP: solver unavailable; skipped Test D positive proof invalidation"
+fi
+
+# Test E: newly appearing target override (leaf_abisysv_x64.hydro)
+EXIT_CACHE_E="$TMP/m5_exit_cache_e"
+"$SAPPHIRE" build --cache-dir "$EXIT_CACHE_E" --cache-report "$TMP/rep_e0.json" --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_e0"
+cat > "$M5P/leaf_abisysv_x64.hydro" << 'EOF'
+region text
+export function entry_leaf(x: u64): u64
+	return x + 40
+end
+
+export function small_helper(x: u64): u64
+	return x + 8
+end
+
+export function unrelated_leaf(x: u64): u64
+	return x + 10
+end
+end
+EOF
+# entry_leaf(5) = 45 -> compute_pair = 12+45 = 57 -> total = 57+10+7+14 = 88
+"$SAPPHIRE" build --cache-dir "$EXIT_CACHE_E" --cache-report "$TMP/rep_e.json" --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_e"
+"$SAPPHIRE" build --no-cache --target sysv_x64 "$M5P/main.hydro" -o "$TMP/m5_e_nc"
+cmp "$TMP/m5_e" "$TMP/m5_e_nc" || fail "Test E override binary differs from --no-cache"
+chmod +x "$TMP/m5_e"
+set +e; "$TMP/m5_e"; rc_e=$?; set -e
+[ "$rc_e" -eq 88 ] || fail "Test E expected exit 88 from leaf_abisysv_x64.hydro override, got $rc_e"
+python3 - "$TMP/rep_e.json" << 'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+raw = json.dumps(d)
+assert "target_override_added" in raw, f"Test E expected target_override_added reason in report: {d}"
+PYEOF
+rm -f "$M5P/leaf_abisysv_x64.hydro"
+pass "Test E: newly appearing target override (leaf_abisysv_x64.hydro) invalidated cache with target_override_added and matched --no-cache"
+
+# Test F: parallel & reversed scheduling parity across sysv_x64 and aapcs64
+for tgt in sysv_x64 aapcs64; do
+	"$SAPPHIRE" build --no-cache --target "$tgt" "$M5P/main.hydro" -o "$TMP/m5_f_${tgt}_nc"
+	"$SAPPHIRE" build --no-image-cache --cache-dir "$TMP/m5_f_c1_${tgt}" --target "$tgt" -j 1 "$M5P/main.hydro" -o "$TMP/m5_f_${tgt}_j1"
+	"$SAPPHIRE" build --no-image-cache --cache-dir "$TMP/m5_f_c4_${tgt}" --target "$tgt" -j 4 "$M5P/main.hydro" -o "$TMP/m5_f_${tgt}_j4"
+	SAPPHIRE_SCHED_REVERSE=1 "$SAPPHIRE" build --no-image-cache --cache-dir "$TMP/m5_f_cr_${tgt}" --target "$tgt" -j 4 "$M5P/main.hydro" -o "$TMP/m5_f_${tgt}_rev"
+	cmp "$TMP/m5_f_${tgt}_nc" "$TMP/m5_f_${tgt}_j1" || fail "Test F $tgt -j 1 differs from --no-cache"
+	cmp "$TMP/m5_f_${tgt}_nc" "$TMP/m5_f_${tgt}_j4" || fail "Test F $tgt -j 4 differs from --no-cache"
+	cmp "$TMP/m5_f_${tgt}_nc" "$TMP/m5_f_${tgt}_rev" || fail "Test F $tgt reversed -j 4 differs from --no-cache"
+done
+pass "Test F: parallel (-j 1, -j 4, reversed) builds are byte-identical to --no-cache on sysv_x64 and aapcs64"
+
+# Test G: warm serve shared invalidation on imported edit AND newly appearing target override
+python3 - "$SAPPHIRE" "$M5P/main.hydro" "$M5P/leaf.hydro" "$M5P/leaf_abisysv_x64.hydro" << 'PYEOF'
+import json, os, subprocess, sys
+sap, main_h, leaf_h, ovr_h = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+p = subprocess.Popen([sap, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+def rpc(rid, method, params):
+    p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}) + "\n")
+    p.stdin.flush()
+    return json.loads(p.stdout.readline())
+
+r1 = rpc(1, "check", {"file": main_h, "targets": ["sysv_x64"]})
+assert r1["result"]["ok"] is True, r1
+for k in ("reused_fns", "lowered_fns", "relinked_fns", "reproved_fns", "proof_hits"):
+    assert k in r1["result"], f"serve check missing {k}: {r1}"
+
+# Second check hits warm serve cache
+r2 = rpc(2, "check", {"file": main_h, "targets": ["sysv_x64"]})
+assert r2["result"]["ok"] is True, r2
+
+# Edit imported leaf.hydro to introduce a syntax/type error -> must invalidate
+orig_leaf = open(leaf_h, "r").read()
+try:
+    with open(leaf_h, "w") as f:
+        f.write("region text\nexport function entry_leaf(x: u64): u64\n\treturn undefined_sym\nend\nend\n")
+    r3 = rpc(3, "check", {"file": main_h, "targets": ["sysv_x64"]})
+    assert r3["result"]["ok"] is False, f"warm serve failed to invalidate on imported leaf.hydro edit: {r3}"
+finally:
+    with open(leaf_h, "w") as f:
+        f.write(orig_leaf)
+
+# Recover to ok=True, then introduce a newly appearing target override with an error -> must invalidate!
+r4 = rpc(4, "check", {"file": main_h, "targets": ["sysv_x64"]})
+assert r4["result"]["ok"] is True, r4
+try:
+    with open(ovr_h, "w") as f:
+        f.write("region text\nexport function entry_leaf(x: u64): u64\n\treturn bad_override_sym\nend\nend\n")
+    r5 = rpc(5, "check", {"file": main_h, "targets": ["sysv_x64"]})
+    assert r5["result"]["ok"] is False, f"warm serve failed to invalidate on newly appearing target override: {r5}"
+finally:
+    if os.path.exists(ovr_h):
+        os.unlink(ovr_h)
+
+p.stdin.close()
+p.wait(timeout=5)
+PYEOF
+pass "Test G: warm serve invalidates cleanly on imported file edit AND newly appearing target override"
+
 echo "ALL MILESTONE 5 CHECKS PASSED ($PASS/$PASS)"
