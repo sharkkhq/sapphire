@@ -2035,7 +2035,7 @@ schedule_functions:
 			a0 = count
 			a2 = mem64[state + sapphire.ST_CACHE_FLAGS]
 			a4 = weights
-			a5 = 0
+			a5 = 32
 			invoke parallel.run_jobs_weighted
 			t0 = mem64[stack + frame.quiet]
 			mem64[state + sapphire.ST_DIAG_QUIET] = t0
