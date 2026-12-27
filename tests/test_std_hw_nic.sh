@@ -1455,6 +1455,15 @@ test_igb:
 				a0 = 65
 				invoke fail
 			end
+			// Only bit 0 of a dirty bool is meaningful.
+			movi @a0, igb.STATUS_LU | igb.STATUS_SPEED_2500 | (2 << 6)
+			movi @a1, 0x100000002
+			invoke igb.status_speed_mbps
+			movi @t0, 1000
+			if r0 ~= t0 then
+				a0 = 199
+				invoke fail
+			end
 		end
 		ret
 	end

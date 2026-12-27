@@ -1,0 +1,276 @@
+// std/hw/iommu.hydro — Layer 0/1: Intel VT-d & ARM SMMUv3 IOMMU Registers, Descriptors & Pure Builders
+
+module_version 1, 0, 0
+
+export const VTD_VER: u64 = 0x00
+export const VTD_CAP: u64 = 0x08
+export const VTD_ECAP: u64 = 0x10
+export const VTD_GCMD: u64 = 0x18
+export const VTD_GSTS: u64 = 0x1c
+export const VTD_RTADDR: u64 = 0x20
+export const VTD_CCMD: u64 = 0x28
+export const VTD_FSTS: u64 = 0x34
+export const VTD_FECTL: u64 = 0x38
+export const VTD_FEDATA: u64 = 0x3c
+export const VTD_FEADDR: u64 = 0x40
+export const VTD_CAP_RWBF: u64 = 1 << 4
+export const VTD_CAP_SAGAW_39: u64 = 1 << 9
+export const VTD_CAP_SAGAW_48: u64 = 1 << 10
+export const VTD_CAP_MGAW_SHIFT: u64 = 16
+export const VTD_CAP_MGAW_MASK: u64 = 0x3f
+export const VTD_CAP_FRO_SHIFT: u64 = 24
+export const VTD_CAP_FRO_MASK: u64 = 0x3ff
+export const VTD_CAP_NFR_SHIFT: u64 = 40
+export const VTD_CAP_NFR_MASK: u64 = 0xff
+export const VTD_ECAP_C: u64 = 1 << 0
+export const VTD_ECAP_QI: u64 = 1 << 1
+export const VTD_ECAP_PT: u64 = 1 << 6
+export const VTD_ECAP_IRO_SHIFT: u64 = 8
+export const VTD_ECAP_IRO_MASK: u64 = 0x3ff
+export const VTD_GCMD_WBF: u64 = 1 << 27
+export const VTD_GCMD_SRTP: u64 = 1 << 30
+export const VTD_GCMD_TE: u64 = 1 << 31
+export const VTD_GSTS_WBF: u64 = 1 << 27
+export const VTD_GSTS_SRTP: u64 = 1 << 30
+export const VTD_GSTS_TE: u64 = 1 << 31
+export const VTD_GSTS_PERSIST: u64 = 0x86800000
+export const VTD_CCMD_ICC: u64 = 1 << 63
+export const VTD_CCMD_CIRG_GLOBAL: u64 = 1 << 61
+export const VTD_CCMD_CIRG_DOMAIN: u64 = 2 << 61
+export const VTD_IOTLB_IVT: u64 = 1 << 63
+export const VTD_IOTLB_IIRG_GLOBAL: u64 = 1 << 60
+export const VTD_IOTLB_IIRG_DOMAIN: u64 = 2 << 60
+export const VTD_IOTLB_DR: u64 = 1 << 49
+export const VTD_IOTLB_DW: u64 = 1 << 48
+export const VTD_IOTLB_DID_SHIFT: u64 = 32
+export const VTD_ROOT_PRESENT: u64 = 1 << 0
+export const VTD_CTX_PRESENT: u64 = 1 << 0
+export const VTD_CTX_TT_UNTRANSLATED: u64 = 0 << 2
+export const VTD_CTX_TT_PASS_THROUGH: u64 = 2 << 2
+export const VTD_CTX_AW_39: u64 = 1
+export const VTD_CTX_AW_48: u64 = 2
+export const VTD_CTX_DID_SHIFT: u64 = 8
+export const VTD_PTE_R: u64 = 1 << 0
+export const VTD_PTE_W: u64 = 1 << 1
+export const VTD_PTE_SUPER: u64 = 1 << 7
+export const VTD_PTE_SNP: u64 = 1 << 11
+export const VTD_ADDR_MASK: u64 = 0x000ffffffffff000
+export const SMMU_IDR0: u64 = 0x00
+export const SMMU_IDR1: u64 = 0x04
+export const SMMU_IDR5: u64 = 0x14
+export const SMMU_CR0: u64 = 0x20
+export const SMMU_CR0ACK: u64 = 0x24
+export const SMMU_CR1: u64 = 0x28
+export const SMMU_CR2: u64 = 0x2c
+export const SMMU_GERROR: u64 = 0x60
+export const SMMU_GERRORN: u64 = 0x64
+export const SMMU_STRTAB_BASE: u64 = 0x80
+export const SMMU_STRTAB_BASE_CFG: u64 = 0x88
+export const SMMU_CMDQ_BASE: u64 = 0x90
+export const SMMU_CMDQ_PROD: u64 = 0x98
+export const SMMU_CMDQ_CONS: u64 = 0x9c
+export const SMMU_EVENTQ_BASE: u64 = 0xa0
+export const SMMU_EVENTQ_PROD: u64 = 0xa8
+export const SMMU_EVENTQ_CONS: u64 = 0xac
+export const SMMU_CR0_SMMUEN: u64 = 1 << 0
+export const SMMU_CR0_PRIQEN: u64 = 1 << 1
+export const SMMU_CR0_EVTQEN: u64 = 1 << 2
+export const SMMU_CR0_CMDQEN: u64 = 1 << 3
+export const SMMU_STE_V: u64 = 1 << 0
+export const SMMU_STE_CFG_BYPASS: u64 = 4 << 1
+export const SMMU_STE_CFG_S1: u64 = 5 << 1
+export const SMMU_STE_S1_DW1: u64 = 0x000000d6
+export const SMMU_STE_CD_MASK: u64 = 0x000fffffffffffc0
+export const SMMU_CD_DW0_BASE: u64 = 0x0000620dc0003500
+export const SMMU_CD_TTB0_MASK: u64 = 0x000ffffffffff000
+export const CMD_CFGI_STE: u64 = 0x03
+export const CMD_CFGI_ALL: u64 = 0x04
+export const CMD_TLBI_NH_ALL: u64 = 0x10
+export const CMD_TLBI_NH_VA: u64 = 0x12
+export const CMD_SYNC: u64 = 0x46
+
+export struct VtdRootEntry, packed
+	lo: u64
+	hi: u64
+end
+const assert(sizeof(VtdRootEntry) == 16)
+
+export struct VtdContextEntry, packed
+	lo: u64
+	hi: u64
+end
+const assert(sizeof(VtdContextEntry) == 16)
+
+export struct SmmuSte, packed
+	dw0: u64
+	dw1: u64
+	dw2: u64
+	dw3: u64
+	dw4: u64
+	dw5: u64
+	dw6: u64
+	dw7: u64
+end
+const assert(sizeof(SmmuSte) == 64)
+
+export struct SmmuCd, packed
+	dw0: u64
+	dw1: u64
+	dw2: u64
+	dw3: u64
+	dw4: u64
+	dw5: u64
+	dw6: u64
+	dw7: u64
+end
+const assert(sizeof(SmmuCd) == 64)
+
+export struct SmmuCmd, packed
+	dw0: u64
+	dw1: u64
+end
+const assert(sizeof(SmmuCmd) == 16)
+
+export struct SmmuEvent, packed
+	dw0: u64
+	dw1: u64
+	dw2: u64
+	dw3: u64
+end
+const assert(sizeof(SmmuEvent) == 32)
+
+const assert(offsetof(VtdRootEntry, lo) == 0)
+const assert(offsetof(VtdRootEntry, hi) == 8)
+
+const assert(offsetof(VtdContextEntry, lo) == 0)
+const assert(offsetof(VtdContextEntry, hi) == 8)
+
+const assert(offsetof(SmmuSte, dw0) == 0)
+const assert(offsetof(SmmuSte, dw1) == 8)
+const assert(offsetof(SmmuSte, dw2) == 16)
+const assert(offsetof(SmmuSte, dw3) == 24)
+const assert(offsetof(SmmuSte, dw4) == 32)
+const assert(offsetof(SmmuSte, dw5) == 40)
+const assert(offsetof(SmmuSte, dw6) == 48)
+const assert(offsetof(SmmuSte, dw7) == 56)
+
+const assert(offsetof(SmmuCd, dw0) == 0)
+const assert(offsetof(SmmuCd, dw1) == 8)
+const assert(offsetof(SmmuCd, dw2) == 16)
+const assert(offsetof(SmmuCd, dw3) == 24)
+const assert(offsetof(SmmuCd, dw4) == 32)
+const assert(offsetof(SmmuCd, dw5) == 40)
+const assert(offsetof(SmmuCd, dw6) == 48)
+const assert(offsetof(SmmuCd, dw7) == 56)
+
+const assert(offsetof(SmmuCmd, dw0) == 0)
+const assert(offsetof(SmmuCmd, dw1) == 8)
+
+const assert(offsetof(SmmuEvent, dw0) == 0)
+const assert(offsetof(SmmuEvent, dw1) == 8)
+const assert(offsetof(SmmuEvent, dw2) == 16)
+const assert(offsetof(SmmuEvent, dw3) == 24)
+
+region text
+	export function vtd_root_set(entry: *VtdRootEntry, ctp_phys: u64)
+		if entry == 0 as *VtdRootEntry then return end
+		entry.hi = 0
+		if (ctp_phys & 0xfff) ~= 0 then entry.lo = 0 else entry.lo = (ctp_phys & VTD_ADDR_MASK) | VTD_ROOT_PRESENT end
+	end
+
+	export function vtd_ctx_set(entry: *VtdContextEntry, slptptr_phys: u64, domain_id: u16, aw_48bit: bool)
+		if entry == 0 as *VtdContextEntry then return end
+		if (slptptr_phys & 0xfff) ~= 0 then entry.lo = 0; entry.hi = 0; return end
+		entry.lo = (slptptr_phys & VTD_ADDR_MASK) | VTD_CTX_PRESENT
+		entry.hi = (domain_id as u64) << VTD_CTX_DID_SHIFT
+		if (aw_48bit as u8) ~= 0 then entry.hi |= VTD_CTX_AW_48 else entry.hi |= VTD_CTX_AW_39 end
+	end
+
+	export function vtd_slpte_make(phys: u64, flags: u64): u64
+		if (phys & 0xfff) ~= 0 then return 0 end
+		return (phys & VTD_ADDR_MASK) | flags
+	end
+
+	export function vtd_needs_pwc_flush(ecap: u64): bool
+		return (ecap & VTD_ECAP_C) == 0
+	end
+
+	export function vtd_iotlb_reg_offset(ecap: u64): u32
+		return ((((ecap >> VTD_ECAP_IRO_SHIFT) & VTD_ECAP_IRO_MASK) << 4) + 8) as u32
+	end
+
+	function _zero64(p: *u64, count: usize)
+		local i: usize = 0
+		while i < count do p[i] = 0; i += 1 end
+	end
+
+	export function smmu_ste_set_stage1(ste: *SmmuSte, cd_phys: u64)
+		if ste == 0 as *SmmuSte then return end
+		_zero64(ste as *u64, 8)
+		if (cd_phys & 0x3f) ~= 0 then return end
+		ste.dw1 = SMMU_STE_S1_DW1
+		ste.dw0 = (cd_phys & SMMU_STE_CD_MASK) | SMMU_STE_V | SMMU_STE_CFG_S1
+	end
+
+	export function smmu_ste_set_bypass(ste: *SmmuSte)
+		if ste == 0 as *SmmuSte then return end
+		_zero64(ste as *u64, 8)
+		ste.dw0 = SMMU_STE_V | SMMU_STE_CFG_BYPASS
+	end
+
+	export function smmu_cd_set(cd: *SmmuCd, ttbr0_phys: u64, tcr_t0sz: u8, asid: u16, mair: u64)
+		if cd == 0 as *SmmuCd then return end
+		_zero64(cd as *u64, 8)
+		if (ttbr0_phys & 0xfff) ~= 0 then return end
+		cd.dw1 = ttbr0_phys & SMMU_CD_TTB0_MASK
+		cd.dw3 = mair
+		cd.dw0 = SMMU_CD_DW0_BASE | (tcr_t0sz as u64 & 0x3f) | ((asid as u64) << 48)
+	end
+
+	export function smmu_cmd_cfgi_ste(cmd: *SmmuCmd, sid: u32, leaf: bool)
+		if cmd == 0 as *SmmuCmd then return end
+		cmd.dw0 = ((sid as u64) << 32) | CMD_CFGI_STE
+		if (leaf as u8) ~= 0 then cmd.dw1 = 1 else cmd.dw1 = 0 end
+	end
+
+	export function smmu_cmd_cfgi_all(cmd: *SmmuCmd)
+		if cmd == 0 as *SmmuCmd then return end
+		cmd.dw0 = CMD_CFGI_ALL
+		cmd.dw1 = 31
+	end
+
+	export function smmu_cmd_tlbi_nh_all(cmd: *SmmuCmd, vmid: u16)
+		if cmd == 0 as *SmmuCmd then return end
+		cmd.dw0 = ((vmid as u64) << 32) | CMD_TLBI_NH_ALL
+		cmd.dw1 = 0
+	end
+
+	export function smmu_cmd_tlbi_nh_va(cmd: *SmmuCmd, asid: u16, iova: u64, leaf: bool)
+		if cmd == 0 as *SmmuCmd then return end
+		cmd.dw0 = ((asid as u64) << 48) | CMD_TLBI_NH_VA
+		cmd.dw1 = iova & 0xfffffffffffff000
+		if (leaf as u8) ~= 0 then cmd.dw1 |= 1 end
+	end
+
+	export function smmu_cmd_sync(cmd: *SmmuCmd)
+		if cmd == 0 as *SmmuCmd then return end
+		cmd.dw0 = CMD_SYNC
+		cmd.dw1 = 0
+	end
+
+	export function smmu_event_code(ev: *const SmmuEvent): u8
+		if ev == 0 as *const SmmuEvent then return 0 end
+		return (ev.dw0 & 0xff) as u8
+	end
+
+	export function smmu_event_sid(ev: *const SmmuEvent): u32
+		if ev == 0 as *const SmmuEvent then return 0 end
+		return ((ev.dw0 >> 32) & 0xffffffff) as u32
+	end
+
+	export function smmu_event_iova(ev: *const SmmuEvent): u64
+		if ev == 0 as *const SmmuEvent then return 0 end
+		return ev.dw2
+	end
+
+end

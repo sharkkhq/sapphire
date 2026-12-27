@@ -1,0 +1,207 @@
+// std/hw/nvme.hydro — Layer 0/1: NVMe 2.0 Registers, SQE/CQE/Identify Structs & PRP List Builder
+
+module_version 1, 0, 0
+
+export const REG_CAP: u32 = 0x0000
+export const REG_VS: u32 = 0x0008
+export const REG_INTMS: u32 = 0x000c
+export const REG_INTMC: u32 = 0x0010
+export const REG_CC: u32 = 0x0014
+export const REG_CSTS: u32 = 0x001c
+export const REG_NSSR: u32 = 0x0020
+export const REG_AQA: u32 = 0x0024
+export const REG_ASQ: u32 = 0x0028
+export const REG_ACQ: u32 = 0x0030
+export const REG_DBS: u32 = 0x1000
+export const CC_EN: u32 = 1 << 0
+export const CC_CSS_NVM: u32 = 0 << 4
+export const CC_MPS_SHIFT: u32 = 7
+export const CC_AMS_RR: u32 = 0 << 11
+export const CC_SHN_NONE: u32 = 0 << 14
+export const CC_SHN_NORMAL: u32 = 1 << 14
+export const CC_SHN_ABRUPT: u32 = 2 << 14
+export const CC_IOSQES_SHIFT: u32 = 16
+export const CC_IOCQES_SHIFT: u32 = 20
+export const CSTS_RDY: u32 = 1 << 0
+export const CSTS_CFS: u32 = 1 << 1
+export const CSTS_SHST_MASK: u32 = 3 << 2
+export const CSTS_SHST_DONE: u32 = 2 << 2
+export const ADMIN_DELETE_SQ: u32 = 0x00
+export const ADMIN_CREATE_SQ: u32 = 0x01
+export const ADMIN_GET_LOG_PAGE: u32 = 0x02
+export const ADMIN_DELETE_CQ: u32 = 0x04
+export const ADMIN_CREATE_CQ: u32 = 0x05
+export const ADMIN_IDENTIFY: u32 = 0x06
+export const ADMIN_ABORT: u32 = 0x08
+export const ADMIN_SET_FEATURES: u32 = 0x09
+export const ADMIN_GET_FEATURES: u32 = 0x0a
+export const IO_FLUSH: u32 = 0x00
+export const IO_WRITE: u32 = 0x01
+export const IO_READ: u32 = 0x02
+export const IO_WRITE_ZEROES: u32 = 0x08
+export const IO_DATASET_MGMT: u32 = 0x09
+export const CNS_NAMESPACE: u32 = 0x00
+export const CNS_CONTROLLER: u32 = 0x01
+export const CNS_ACTIVE_NS_LIST: u32 = 0x02
+
+export struct Sqe, packed
+	cdw0: u32
+	nsid: u32
+	cdw2: u32
+	cdw3: u32
+	mptr: u64
+	prp1: u64
+	prp2: u64
+	cdw10: u32
+	cdw11: u32
+	cdw12: u32
+	cdw13: u32
+	cdw14: u32
+	cdw15: u32
+end
+const assert(sizeof(Sqe) == 64)
+
+export struct Cqe, packed
+	dw0: u32
+	dw1: u32
+	sq_head: u16
+	sq_id: u16
+	cid: u16
+	status: u16
+end
+const assert(sizeof(Cqe) == 16)
+
+export struct IdentifyCtrlHead, packed
+	vid: u16
+	ssvid: u16
+	sn: [20]u8
+	mn: [40]u8
+	fr: [8]u8
+	rab: u8
+	ieee: [3]u8
+end
+const assert(sizeof(IdentifyCtrlHead) == 76)
+
+export struct IdentifyNsHead, packed
+	nsze: u64
+	ncap: u64
+	nuse: u64
+	nsfeat: u8
+	nlbaf: u8
+	flbas: u8
+	mc: u8
+	dpc: u8
+	dps: u8
+	nmic: u8
+	rescap: u8
+	fpi: u8
+	dlfeat: u8
+	nawun: u16
+	nawupf: u16
+	nacwu: u16
+	nabsn: u16
+	nabo: u16
+	nabspf: u16
+	noiob: u16
+end
+const assert(sizeof(IdentifyNsHead) == 48)
+
+const assert(offsetof(Sqe, cdw0) == 0)
+const assert(offsetof(Sqe, nsid) == 4)
+const assert(offsetof(Sqe, cdw2) == 8)
+const assert(offsetof(Sqe, cdw3) == 12)
+const assert(offsetof(Sqe, mptr) == 16)
+const assert(offsetof(Sqe, prp1) == 24)
+const assert(offsetof(Sqe, prp2) == 32)
+const assert(offsetof(Sqe, cdw10) == 40)
+const assert(offsetof(Sqe, cdw11) == 44)
+const assert(offsetof(Sqe, cdw12) == 48)
+const assert(offsetof(Sqe, cdw13) == 52)
+const assert(offsetof(Sqe, cdw14) == 56)
+const assert(offsetof(Sqe, cdw15) == 60)
+
+const assert(offsetof(Cqe, dw0) == 0)
+const assert(offsetof(Cqe, dw1) == 4)
+const assert(offsetof(Cqe, sq_head) == 8)
+const assert(offsetof(Cqe, sq_id) == 10)
+const assert(offsetof(Cqe, cid) == 12)
+const assert(offsetof(Cqe, status) == 14)
+
+const assert(offsetof(IdentifyCtrlHead, vid) == 0)
+const assert(offsetof(IdentifyCtrlHead, ssvid) == 2)
+const assert(offsetof(IdentifyCtrlHead, sn) == 4)
+const assert(offsetof(IdentifyCtrlHead, mn) == 24)
+const assert(offsetof(IdentifyCtrlHead, fr) == 64)
+const assert(offsetof(IdentifyCtrlHead, rab) == 72)
+const assert(offsetof(IdentifyCtrlHead, ieee) == 73)
+
+const assert(offsetof(IdentifyNsHead, nsze) == 0)
+const assert(offsetof(IdentifyNsHead, ncap) == 8)
+const assert(offsetof(IdentifyNsHead, nuse) == 16)
+const assert(offsetof(IdentifyNsHead, nsfeat) == 24)
+const assert(offsetof(IdentifyNsHead, nlbaf) == 25)
+const assert(offsetof(IdentifyNsHead, flbas) == 26)
+const assert(offsetof(IdentifyNsHead, mc) == 27)
+const assert(offsetof(IdentifyNsHead, dpc) == 28)
+const assert(offsetof(IdentifyNsHead, dps) == 29)
+const assert(offsetof(IdentifyNsHead, nmic) == 30)
+const assert(offsetof(IdentifyNsHead, rescap) == 31)
+const assert(offsetof(IdentifyNsHead, fpi) == 32)
+const assert(offsetof(IdentifyNsHead, dlfeat) == 33)
+const assert(offsetof(IdentifyNsHead, nawun) == 34)
+const assert(offsetof(IdentifyNsHead, nawupf) == 36)
+const assert(offsetof(IdentifyNsHead, nacwu) == 38)
+const assert(offsetof(IdentifyNsHead, nabsn) == 40)
+const assert(offsetof(IdentifyNsHead, nabo) == 42)
+const assert(offsetof(IdentifyNsHead, nabspf) == 44)
+const assert(offsetof(IdentifyNsHead, noiob) == 46)
+
+region text
+	export function build_prp_list(sqe: *Sqe, buf_phys: u64, byte_len: u32, prp_list: *u64, prp_list_phys: u64, page_size: u32): i32
+		if sqe == 0 as *Sqe or byte_len == 0 or page_size < 4096 then return -1 end
+		local mask: u64 = (page_size - 1) as u64
+		if (page_size as u64 & mask) ~= 0 or (buf_phys + (byte_len as u64)) < buf_phys then return -1 end
+		sqe.prp1 = buf_phys
+		local rem: u64 = page_size as u64 - (buf_phys & mask)
+		if byte_len as u64 <= rem then sqe.prp2 = 0; return 0 end
+		rem = byte_len as u64 - rem
+		local next: u64 = (buf_phys & ~mask) + (page_size as u64)
+		if next < (buf_phys & ~mask) then return -1 end
+		if rem <= page_size as u64 then sqe.prp2 = next; return 0 end
+		if prp_list == 0 as *u64 or prp_list_phys == 0 or (prp_list_phys & mask) ~= 0 then return -1 end
+		local max: u64 = (page_size / 8) as u64
+		local count: u64 = 0
+		while rem > 0 do
+			if count >= max then return -1 end
+			prp_list[count] = next
+			count += 1
+			if rem <= page_size as u64 then rem = 0 else
+				rem -= page_size as u64
+				if next + (page_size as u64) < next then return -1 end
+				next += page_size as u64
+			end
+		end
+		sqe.prp2 = prp_list_phys
+		return count as i32
+	end
+
+	export function cqe_phase(cqe: *const Cqe): u32
+		if cqe == 0 as *const Cqe then return 0 end
+		return (cqe.status & 1) as u32
+	end
+
+	export function cqe_status_code(cqe: *const Cqe): u32
+		if cqe == 0 as *const Cqe then return 0 end
+		return ((cqe.status >> 1) & 0x7ff) as u32
+	end
+
+	export function doorbell_offset(qid: u16, is_cq: bool, dstrd: u8): u64
+		local stride: u64 = 4
+		local shift: u8 = dstrd & 0xf
+		while shift ~= 0 do stride <<= 1; shift -= 1 end
+		local idx: u64 = (qid as u64) << 1
+		if ((is_cq as u8) & 1) ~= 0 then idx += 1 end
+		return idx * stride + (REG_DBS as u64)
+	end
+
+end

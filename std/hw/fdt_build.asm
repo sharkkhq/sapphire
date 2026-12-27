@@ -2064,7 +2064,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/hw/fdt.asm ver=1.0.0 blake3=ff86f0ed492328344f1ede89d2a214710b54646b44de26ba4ef78d1220226b74
+// @hydro-input kind=asm path=std/hw/fdt.asm ver=1.0.0 blake3=414b5accbbf7f7562fa4b02b141c27a58ebe876bfc59f2674ca263076238b22c
 // @hydro-input kind=hydro path=std/hw/fdt_build.hydro ver=1.0.0 blake3=74e1de245d114c3ea243ada0a7730e913558d1350ec11e6a10f62aaf8f75a5cc
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fc22aeb3dedfa96d77232f27ccd2836f99b088523b21fb402f13638eb578284f
 // @hydro-provenance-end

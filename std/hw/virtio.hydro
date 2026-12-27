@@ -1,0 +1,333 @@
+// std/hw/virtio.hydro — Layer 1: VirtIO 1.x PCI/MMIO v2 Definitions, Device Headers & Split Virtqueue Manager
+
+module_version 1, 0, 0
+
+export const VENDOR_ID: u32 = 0x1af4
+export const MMIO_MAGIC: u32 = 0x74726976
+export const DEV_NET: u32 = 1
+export const DEV_BLK: u32 = 2
+export const DEV_CONSOLE: u32 = 3
+export const DEV_RNG: u32 = 4
+export const DEV_BALLOON: u32 = 5
+export const DEV_SCSI: u32 = 8
+export const DEV_9P: u32 = 9
+export const DEV_GPU: u32 = 16
+export const DEV_INPUT: u32 = 18
+export const DEV_VSOCK: u32 = 19
+export const DEV_SOUND: u32 = 25
+export const STATUS_ACKNOWLEDGE: u32 = 1
+export const STATUS_DRIVER: u32 = 2
+export const STATUS_DRIVER_OK: u32 = 4
+export const STATUS_FEATURES_OK: u32 = 8
+export const STATUS_NEEDS_RESET: u32 = 64
+export const STATUS_FAILED: u32 = 128
+export const F_RING_INDIRECT_DESC: u32 = 28
+export const F_RING_EVENT_IDX: u32 = 29
+export const F_VERSION_1: u32 = 32
+export const PCI_CAP_COMMON_CFG: u32 = 1
+export const PCI_CAP_NOTIFY_CFG: u32 = 2
+export const PCI_CAP_ISR_CFG: u32 = 3
+export const PCI_CAP_DEVICE_CFG: u32 = 4
+export const PCI_CAP_PCI_CFG: u32 = 5
+export const MMIO_MAGIC_VALUE: u32 = 0x000
+export const MMIO_VERSION: u32 = 0x004
+export const MMIO_DEVICE_ID: u32 = 0x008
+export const MMIO_VENDOR_ID: u32 = 0x00c
+export const MMIO_DEV_FEATURES: u32 = 0x010
+export const MMIO_DEV_FEAT_SEL: u32 = 0x014
+export const MMIO_DRV_FEATURES: u32 = 0x020
+export const MMIO_DRV_FEAT_SEL: u32 = 0x024
+export const MMIO_QUEUE_SEL: u32 = 0x030
+export const MMIO_QUEUE_NUM_MAX: u32 = 0x034
+export const MMIO_QUEUE_NUM: u32 = 0x038
+export const MMIO_QUEUE_READY: u32 = 0x044
+export const MMIO_QUEUE_NOTIFY: u32 = 0x050
+export const MMIO_INT_STATUS: u32 = 0x060
+export const MMIO_INT_ACK: u32 = 0x064
+export const MMIO_STATUS: u32 = 0x070
+export const MMIO_QUEUE_DESC_LO: u32 = 0x080
+export const MMIO_QUEUE_DESC_HI: u32 = 0x084
+export const MMIO_QUEUE_DRV_LO: u32 = 0x090
+export const MMIO_QUEUE_DRV_HI: u32 = 0x094
+export const MMIO_QUEUE_DEV_LO: u32 = 0x0a0
+export const MMIO_QUEUE_DEV_HI: u32 = 0x0a4
+export const MMIO_CONFIG_GEN: u32 = 0x0fc
+export const MMIO_CONFIG: u32 = 0x100
+export const DESC_F_NEXT: u32 = 1
+export const DESC_F_WRITE: u32 = 2
+export const DESC_F_INDIRECT: u32 = 4
+export const BLK_T_IN: u32 = 0
+export const BLK_T_OUT: u32 = 1
+export const BLK_T_FLUSH: u32 = 4
+export const BLK_T_DISCARD: u32 = 11
+export const BLK_S_OK: u32 = 0
+export const BLK_S_IOERR: u32 = 1
+export const BLK_S_UNSUPP: u32 = 2
+
+export struct PciCommonCfg, packed
+	device_feature_select: u32
+	device_feature: u32
+	driver_feature_select: u32
+	driver_feature: u32
+	msix_config: u16
+	num_queues: u16
+	device_status: u8
+	config_generation: u8
+	queue_select: u16
+	queue_size: u16
+	queue_msix_vector: u16
+	queue_enable: u16
+	queue_notify_off: u16
+	queue_desc: u64
+	queue_driver: u64
+	queue_device: u64
+end
+const assert(sizeof(PciCommonCfg) == 56)
+
+export struct VirtqDesc, packed
+	addr: u64
+	len: u32
+	flags: u16
+	next: u16
+end
+const assert(sizeof(VirtqDesc) == 16)
+
+export struct VirtqAvailHeader, packed
+	flags: u16
+	idx: u16
+end
+const assert(sizeof(VirtqAvailHeader) == 4)
+
+export struct VirtqUsedElem, packed
+	id: u32
+	len: u32
+end
+const assert(sizeof(VirtqUsedElem) == 8)
+
+export struct VirtqUsedHeader, packed
+	flags: u16
+	idx: u16
+end
+const assert(sizeof(VirtqUsedHeader) == 4)
+
+export struct BlkReqHeader, packed
+	req_type: u32
+	reserved: u32
+	sector: u64
+end
+const assert(sizeof(BlkReqHeader) == 16)
+
+export struct NetHeader, packed
+	flags: u8
+	gso_type: u8
+	hdr_len: u16
+	gso_size: u16
+	csum_start: u16
+	csum_offset: u16
+	num_buffers: u16
+end
+const assert(sizeof(NetHeader) == 12)
+
+export struct GpuCtrlHeader, packed
+	req_type: u32
+	flags: u32
+	fence_id: u64
+	ctx_id: u32
+	ring_idx: u8
+	padding: [3]u8
+end
+const assert(sizeof(GpuCtrlHeader) == 24)
+
+export struct InputEvent, packed
+	ev_type: u16
+	code: u16
+	value: u32
+end
+const assert(sizeof(InputEvent) == 8)
+
+export struct SoundPcmXfer, packed
+	stream_id: u32
+	reserved: u32
+end
+const assert(sizeof(SoundPcmXfer) == 8)
+
+export struct SoundPcmStatus, packed
+	status: u32
+	latency_bytes: u32
+end
+const assert(sizeof(SoundPcmStatus) == 8)
+
+export struct SplitQueue
+	desc_ptr: u64
+	avail_ptr: u64
+	used_ptr: u64
+	queue_size: u16
+	free_head: u16
+	num_free: u16
+	last_used_idx: u16
+	avail_idx: u16
+	_pad: [3]u16
+end
+const assert(sizeof(SplitQueue) == 40)
+
+const assert(offsetof(PciCommonCfg, device_feature_select) == 0)
+const assert(offsetof(PciCommonCfg, device_feature) == 4)
+const assert(offsetof(PciCommonCfg, driver_feature_select) == 8)
+const assert(offsetof(PciCommonCfg, driver_feature) == 12)
+const assert(offsetof(PciCommonCfg, msix_config) == 16)
+const assert(offsetof(PciCommonCfg, num_queues) == 18)
+const assert(offsetof(PciCommonCfg, device_status) == 20)
+const assert(offsetof(PciCommonCfg, config_generation) == 21)
+const assert(offsetof(PciCommonCfg, queue_select) == 22)
+const assert(offsetof(PciCommonCfg, queue_size) == 24)
+const assert(offsetof(PciCommonCfg, queue_msix_vector) == 26)
+const assert(offsetof(PciCommonCfg, queue_enable) == 28)
+const assert(offsetof(PciCommonCfg, queue_notify_off) == 30)
+const assert(offsetof(PciCommonCfg, queue_desc) == 32)
+const assert(offsetof(PciCommonCfg, queue_driver) == 40)
+const assert(offsetof(PciCommonCfg, queue_device) == 48)
+
+const assert(offsetof(VirtqDesc, addr) == 0)
+const assert(offsetof(VirtqDesc, len) == 8)
+const assert(offsetof(VirtqDesc, flags) == 12)
+const assert(offsetof(VirtqDesc, next) == 14)
+
+const assert(offsetof(VirtqAvailHeader, flags) == 0)
+const assert(offsetof(VirtqAvailHeader, idx) == 2)
+
+const assert(offsetof(VirtqUsedElem, id) == 0)
+const assert(offsetof(VirtqUsedElem, len) == 4)
+
+const assert(offsetof(VirtqUsedHeader, flags) == 0)
+const assert(offsetof(VirtqUsedHeader, idx) == 2)
+
+const assert(offsetof(BlkReqHeader, req_type) == 0)
+const assert(offsetof(BlkReqHeader, reserved) == 4)
+const assert(offsetof(BlkReqHeader, sector) == 8)
+
+const assert(offsetof(NetHeader, flags) == 0)
+const assert(offsetof(NetHeader, gso_type) == 1)
+const assert(offsetof(NetHeader, hdr_len) == 2)
+const assert(offsetof(NetHeader, gso_size) == 4)
+const assert(offsetof(NetHeader, csum_start) == 6)
+const assert(offsetof(NetHeader, csum_offset) == 8)
+const assert(offsetof(NetHeader, num_buffers) == 10)
+
+const assert(offsetof(GpuCtrlHeader, req_type) == 0)
+const assert(offsetof(GpuCtrlHeader, flags) == 4)
+const assert(offsetof(GpuCtrlHeader, fence_id) == 8)
+const assert(offsetof(GpuCtrlHeader, ctx_id) == 16)
+const assert(offsetof(GpuCtrlHeader, ring_idx) == 20)
+const assert(offsetof(GpuCtrlHeader, padding) == 21)
+
+const assert(offsetof(InputEvent, ev_type) == 0)
+const assert(offsetof(InputEvent, code) == 2)
+const assert(offsetof(InputEvent, value) == 4)
+
+const assert(offsetof(SoundPcmXfer, stream_id) == 0)
+const assert(offsetof(SoundPcmXfer, reserved) == 4)
+
+const assert(offsetof(SoundPcmStatus, status) == 0)
+const assert(offsetof(SoundPcmStatus, latency_bytes) == 4)
+
+const assert(offsetof(SplitQueue, desc_ptr) == 0)
+const assert(offsetof(SplitQueue, avail_ptr) == 8)
+const assert(offsetof(SplitQueue, used_ptr) == 16)
+const assert(offsetof(SplitQueue, queue_size) == 24)
+const assert(offsetof(SplitQueue, free_head) == 26)
+const assert(offsetof(SplitQueue, num_free) == 28)
+const assert(offsetof(SplitQueue, last_used_idx) == 30)
+const assert(offsetof(SplitQueue, avail_idx) == 32)
+const assert(offsetof(SplitQueue, _pad) == 34)
+
+region text
+	export function queue_init(q: *SplitQueue, desc: *VirtqDesc, avail: *u8, used: *u8, queue_size: u16): bool
+		if q == 0 as *SplitQueue or desc == 0 as *VirtqDesc or avail == 0 as *u8 or used == 0 as *u8 then return false end
+		if queue_size < 2 or queue_size > 32768 or (queue_size & (queue_size - 1)) ~= 0 then return false end
+		q.desc_ptr = desc as u64; q.avail_ptr = avail as u64; q.used_ptr = used as u64
+		q.queue_size = queue_size; q.free_head = 0; q.num_free = queue_size; q.last_used_idx = 0; q.avail_idx = 0
+		local avail32: *u32 = avail as *u32
+		local used32: *u32 = used as *u32
+		avail32.* = 0; used32.* = 0
+		local i: u16 = 0
+		while i < queue_size do
+			desc[i as usize].addr = 0; desc[i as usize].len = 0; desc[i as usize].flags = 0; desc[i as usize].next = i + 1
+			i += 1
+		end
+		return true
+	end
+
+	export function alloc_desc(q: *SplitQueue): i32
+		if q == 0 as *SplitQueue or q.num_free == 0 then return -1 end
+		local head: u16 = q.free_head
+		if head >= q.queue_size then return -1 end
+		local desc: *VirtqDesc = q.desc_ptr as *VirtqDesc
+		q.free_head = desc[head as usize].next
+		q.num_free -= 1
+		return head as i32
+	end
+
+	export function free_desc(q: *SplitQueue, head: u16): bool
+		if q == 0 as *SplitQueue or q.queue_size == 0 or head >= q.queue_size or q.num_free >= q.queue_size then return false end
+		local max: u16 = q.queue_size - q.num_free
+		local desc: *VirtqDesc = q.desc_ptr as *VirtqDesc
+		local slow: u16 = head
+		local fast: u16 = head
+		local steps: u16 = 1
+		local valid: bool = false
+		while not valid do
+			if (desc[fast as usize].flags & DESC_F_NEXT as u16) == 0 then valid = true; break end
+			fast = desc[fast as usize].next
+			if fast >= q.queue_size then return false end
+			steps += 1
+			if steps > max then return false end
+			if (desc[fast as usize].flags & DESC_F_NEXT as u16) == 0 then valid = true; break end
+			fast = desc[fast as usize].next
+			if fast >= q.queue_size then return false end
+			steps += 1
+			if steps > max then return false end
+			slow = desc[slow as usize].next
+			if slow == fast then return false end
+		end
+		local cur: u16 = head
+		local more: bool = true
+		while more do
+			local flags: u16 = desc[cur as usize].flags
+			local nxt: u16 = desc[cur as usize].next
+			desc[cur as usize].next = q.free_head
+			desc[cur as usize].flags = 0
+			q.free_head = cur
+			q.num_free += 1
+			more = (flags & DESC_F_NEXT as u16) ~= 0
+			cur = nxt
+		end
+		return true
+	end
+
+	export function submit_chain(q: *SplitQueue, head: u16): bool
+		if q == 0 as *SplitQueue or q.queue_size == 0 or head >= q.queue_size then return false end
+		local idx: u16 = q.avail_idx
+		local slot: u16 = (q.queue_size - 1) & idx
+		local avail: *u8 = q.avail_ptr as *u8
+		local slot_ptr: *u16 = ((avail as usize) + 4 + ((slot as usize) << 1)) as *u16
+		slot_ptr.* = head
+		idx += 1
+		q.avail_idx = idx
+		local header: *VirtqAvailHeader = avail as *VirtqAvailHeader
+		header.idx = idx
+		return true
+	end
+
+	export function poll_used(q: *SplitQueue, out_elem: *VirtqUsedElem): bool
+		if q == 0 as *SplitQueue or out_elem == 0 as *VirtqUsedElem or q.queue_size == 0 then return false end
+		local used: *VirtqUsedHeader = q.used_ptr as *VirtqUsedHeader
+		local idx: u16 = q.last_used_idx
+		if idx == used.idx then return false end
+		local slot: u16 = (q.queue_size - 1) & idx
+		local elem: *VirtqUsedElem = ((q.used_ptr + 4 + ((slot as u64) << 3)) as *VirtqUsedElem)
+		out_elem.id = elem.id; out_elem.len = elem.len
+		q.last_used_idx = idx + 1
+		return true
+	end
+
+end

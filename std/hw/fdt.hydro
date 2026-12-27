@@ -1,0 +1,187 @@
+// std/hw/fdt.hydro — Layer 1: Bounds-Checked Big-Endian Flattened Device Tree (DTB v17) Walker
+
+module_version 1, 0, 0
+
+export const MAGIC: u32 = 0xd00dfeed
+export const VERSION: u32 = 17
+export const HEADER_SIZE: u32 = 40
+export const MAX_DEPTH: u32 = 32
+export const TOKEN_BEGIN_NODE: u32 = 1
+export const TOKEN_END_NODE: u32 = 2
+export const TOKEN_PROP: u32 = 3
+export const TOKEN_NOP: u32 = 4
+export const TOKEN_END: u32 = 9
+
+export struct Header, packed
+	magic: u32
+	totalsize: u32
+	off_dt_struct: u32
+	off_dt_strings: u32
+	off_mem_rsvmap: u32
+	version: u32
+	last_comp_version: u32
+	boot_cpuid_phys: u32
+	size_dt_strings: u32
+	size_dt_struct: u32
+end
+const assert(sizeof(Header) == 40)
+
+export struct ReserveEntry, packed
+	address: u64
+	size: u64
+end
+const assert(sizeof(ReserveEntry) == 16)
+
+export struct Info
+	totalsize: u32
+	off_struct: u32
+	size_struct: u32
+	off_strings: u32
+	size_strings: u32
+	off_mem_rsvmap: u32
+	version: u32
+	last_comp_version: u32
+	boot_cpuid_phys: u32
+	_pad: u32
+end
+const assert(sizeof(Info) == 40)
+
+export struct Token
+	kind: u32
+	depth: u32
+	name_ptr: u64
+	data_ptr: u64
+	data_len: u32
+	next_off: u32
+end
+const assert(sizeof(Token) == 32)
+
+const assert(offsetof(Header, magic) == 0)
+const assert(offsetof(Header, totalsize) == 4)
+const assert(offsetof(Header, off_dt_struct) == 8)
+const assert(offsetof(Header, off_dt_strings) == 12)
+const assert(offsetof(Header, off_mem_rsvmap) == 16)
+const assert(offsetof(Header, version) == 20)
+const assert(offsetof(Header, last_comp_version) == 24)
+const assert(offsetof(Header, boot_cpuid_phys) == 28)
+const assert(offsetof(Header, size_dt_strings) == 32)
+const assert(offsetof(Header, size_dt_struct) == 36)
+
+const assert(offsetof(ReserveEntry, address) == 0)
+const assert(offsetof(ReserveEntry, size) == 8)
+
+const assert(offsetof(Info, totalsize) == 0)
+const assert(offsetof(Info, off_struct) == 4)
+const assert(offsetof(Info, size_struct) == 8)
+const assert(offsetof(Info, off_strings) == 12)
+const assert(offsetof(Info, size_strings) == 16)
+const assert(offsetof(Info, off_mem_rsvmap) == 20)
+const assert(offsetof(Info, version) == 24)
+const assert(offsetof(Info, last_comp_version) == 28)
+const assert(offsetof(Info, boot_cpuid_phys) == 32)
+const assert(offsetof(Info, _pad) == 36)
+
+const assert(offsetof(Token, kind) == 0)
+const assert(offsetof(Token, depth) == 4)
+const assert(offsetof(Token, name_ptr) == 8)
+const assert(offsetof(Token, data_ptr) == 16)
+const assert(offsetof(Token, data_len) == 24)
+const assert(offsetof(Token, next_off) == 28)
+
+region text
+	export function read_be32(src: *const u8): u32
+		if src == 0 as *const u8 then return 0 end
+		return ((src[0] as u32) << 24) | ((src[1] as u32) << 16) | ((src[2] as u32) << 8) | (src[3] as u32)
+	end
+
+	export function read_be64(src: *const u8): u64
+		if src == 0 as *const u8 then return 0 end
+		return ((read_be32(src) as u64) << 32) | (read_be32(&src[4]) as u64)
+	end
+
+	export function parse_header(dtb: *const u8, len: usize, out: *Info): bool
+		if dtb == 0 as *const u8 or out == 0 as *Info or len < 40 then return false end
+		if read_be32(dtb) ~= MAGIC then return false end
+		local total: u32 = read_be32(&dtb[4])
+		if total < 40 or (total as usize) > len then return false end
+		local ver: u32 = read_be32(&dtb[20])
+		if ver < VERSION then return false end
+		out.version = ver
+		local last: u32 = read_be32(&dtb[24])
+		if last > VERSION then return false end
+		out.last_comp_version = last
+		out.boot_cpuid_phys = read_be32(&dtb[28]); out._pad = 0
+		local off: u32 = read_be32(&dtb[8])
+		if (off & 3) ~= 0 then return false end
+		local span: u32 = read_be32(&dtb[36])
+		local end_off: u64 = (off as u64) + (span as u64)
+		if end_off > total as u64 then return false end
+		out.off_struct = off; out.size_struct = span
+		off = read_be32(&dtb[12]); span = read_be32(&dtb[32])
+		end_off = (off as u64) + (span as u64)
+		if end_off > total as u64 then return false end
+		out.off_strings = off; out.size_strings = span
+		off = read_be32(&dtb[16])
+		if (off & 7) ~= 0 or (off as u64) + 16 > total as u64 then return false end
+		out.off_mem_rsvmap = off; out.totalsize = total
+		return true
+	end
+
+	export function read_mem_rsv(dtb: *const u8, info: *const Info, index: usize, out: *ReserveEntry): bool
+		if dtb == 0 as *const u8 or info == 0 as *const Info or out == 0 as *ReserveEntry or index > 0x0fffffff then return false end
+		local off: usize = (info.off_mem_rsvmap as usize) + (index << 4)
+		if off + 16 > info.totalsize as usize then return false end
+		local addr: u64 = read_be64(&dtb[off])
+		local size: u64 = read_be64(&dtb[off + 8])
+		if addr == 0 and size == 0 then return false end
+		out.address = addr; out.size = size
+		return true
+	end
+
+	export function next_token(dtb: *const u8, info: *const Info, cur_off: u32, depth: u32, out: *Token): i64
+		if dtb == 0 as *const u8 or info == 0 as *const Info or out == 0 as *Token or (cur_off & 3) ~= 0 then return -1 end
+		local base: *const u8 = &dtb[info.off_struct as usize]
+		local size: u32 = info.size_struct
+		local pos: u32 = cur_off
+		while true do
+			if (pos as u64) + 4 > size as u64 then return -1 end
+			local kind: u32 = read_be32(&base[pos as usize]); pos += 4
+			if kind == TOKEN_NOP then continue end
+			if kind == TOKEN_END then return 0 end
+			if kind == TOKEN_BEGIN_NODE then
+				if depth >= MAX_DEPTH then return -1 end
+				local scan: u32 = pos
+				while scan < size and base[scan as usize] ~= 0 do scan += 1 end
+				if scan >= size then return -1 end
+				out.name_ptr = (&base[pos as usize]) as u64
+				local nxt: u64 = ((scan as u64) + 4) & ~3 as u64
+				if nxt > size as u64 then return -1 end
+				out.kind = kind; out.depth = depth + 1; out.data_ptr = 0; out.data_len = 0; out.next_off = nxt as u32
+				return 1
+			end
+			if kind == TOKEN_END_NODE then
+				if depth == 0 then return -1 end
+				out.kind = kind; out.depth = depth - 1; out.name_ptr = 0; out.data_ptr = 0; out.data_len = 0; out.next_off = pos
+				return 1
+			end
+			if kind == TOKEN_PROP then
+				if (pos as u64) + 8 > size as u64 then return -1 end
+				local data_len: u32 = read_be32(&base[pos as usize])
+				local name_off: u32 = read_be32(&base[(pos as usize) + 4]); pos += 8
+				if name_off >= info.size_strings then return -1 end
+				local strings: *const u8 = &dtb[info.off_strings as usize]
+				local scan: u32 = name_off
+				while scan < info.size_strings and strings[scan as usize] ~= 0 do scan += 1 end
+				if scan >= info.size_strings then return -1 end
+				out.name_ptr = (&strings[name_off as usize]) as u64
+				local nxt: u64 = (pos as u64) + (((data_len as u64) + 3) & ~3 as u64)
+				if nxt > size as u64 then return -1 end
+				out.kind = kind; out.depth = depth; out.data_ptr = (&base[pos as usize]) as u64; out.data_len = data_len; out.next_off = nxt as u32
+				return 1
+			end
+			return -1
+		end
+		return -1
+	end
+
+end

@@ -1,0 +1,656 @@
+// std/hw/acpi.hydro — Layer 1: Checksum-Verified, Bounds-Checked ACPI Table Definitions & Walkers
+
+module_version 1, 0, 0
+
+export const RSDP_SIGNATURE: u64 = 0x2052545020445352
+export const SIG_RSDT: u32 = 0x54445352
+export const SIG_XSDT: u32 = 0x54445358
+export const SIG_MADT: u32 = 0x43495041
+export const SIG_MCFG: u32 = 0x4746434d
+export const SIG_HPET: u32 = 0x54455048
+export const SIG_FADT: u32 = 0x50434146
+export const SIG_SPCR: u32 = 0x52435053
+export const SIG_DMAR: u32 = 0x52414d44
+export const SIG_IVRS: u32 = 0x53525649
+export const SIG_IORT: u32 = 0x54524f49
+export const SIG_BGRT: u32 = 0x54524742
+export const SIG_SRAT: u32 = 0x54415253
+export const SIG_GTDT: u32 = 0x54445447
+export const SIG_PPTT: u32 = 0x54545050
+export const GAS_SYSTEM_MEM: u32 = 0
+export const GAS_SYSTEM_IO: u32 = 1
+export const GAS_PCI_CFG: u32 = 2
+export const GAS_EC: u32 = 3
+export const GAS_SMBUS: u32 = 4
+export const GAS_FFH: u32 = 0x7f
+export const MADT_LAPIC: u32 = 0
+export const MADT_IOAPIC: u32 = 1
+export const MADT_ISO: u32 = 2
+export const MADT_NMI_SRC: u32 = 3
+export const MADT_LAPIC_NMI: u32 = 4
+export const MADT_LAPIC_ADDR_OVERRIDE: u32 = 5
+export const MADT_X2APIC: u32 = 9
+export const MADT_GICC: u32 = 11
+export const MADT_GICD: u32 = 12
+export const MADT_GIC_MSI_FRAME: u32 = 13
+export const MADT_GICR: u32 = 14
+export const MADT_GIC_ITS: u32 = 15
+export const DMAR_DRHD: u32 = 0
+export const DMAR_RMRR: u32 = 1
+export const DMAR_ATSR: u32 = 2
+export const DMAR_RHSA: u32 = 3
+export const DMAR_ANDD: u32 = 4
+export const DMAR_SATC: u32 = 5
+export const IORT_ITS_GROUP: u32 = 0
+export const IORT_NAMED_COMPONENT: u32 = 1
+export const IORT_ROOT_COMPLEX: u32 = 2
+export const IORT_SMMU_V1_V2: u32 = 3
+export const IORT_SMMU_V3: u32 = 4
+export const IORT_PMCG: u32 = 5
+export const IORT_RMR: u32 = 6
+export const SRAT_LAPIC_AFFINITY: u32 = 0
+export const SRAT_MEM_AFFINITY: u32 = 1
+export const SRAT_X2APIC_AFFINITY: u32 = 2
+export const SRAT_GICC_AFFINITY: u32 = 3
+
+export struct Gas, packed
+	space_id: u8
+	bit_width: u8
+	bit_offset: u8
+	access_size: u8
+	address: u64
+end
+const assert(sizeof(Gas) == 12)
+
+export struct RsdpV1, packed
+	signature: u64
+	checksum: u8
+	oem_id: [6]u8
+	revision: u8
+	rsdt_addr: u32
+end
+const assert(sizeof(RsdpV1) == 20)
+
+export struct RsdpV2, packed
+	signature: u64
+	checksum: u8
+	oem_id: [6]u8
+	revision: u8
+	rsdt_addr: u32
+	length: u32
+	xsdt_addr: u64
+	ext_checksum: u8
+	reserved: [3]u8
+end
+const assert(sizeof(RsdpV2) == 36)
+
+export struct SdtHeader, packed
+	signature: u32
+	length: u32
+	revision: u8
+	checksum: u8
+	oem_id: [6]u8
+	oem_table_id: u64
+	oem_revision: u32
+	creator_id: u32
+	creator_revision: u32
+end
+const assert(sizeof(SdtHeader) == 36)
+
+export struct MadtHeader, packed
+	sdt: [36]u8
+	lapic_addr: u32
+	flags: u32
+end
+const assert(sizeof(MadtHeader) == 44)
+
+export struct MadtEntryHeader, packed
+	entry_type: u8
+	length: u8
+end
+const assert(sizeof(MadtEntryHeader) == 2)
+
+export struct MadtLapic, packed
+	entry_type: u8
+	length: u8
+	acpi_uid: u8
+	apic_id: u8
+	flags: u32
+end
+const assert(sizeof(MadtLapic) == 8)
+
+export struct MadtIoapic, packed
+	entry_type: u8
+	length: u8
+	ioapic_id: u8
+	reserved: u8
+	ioapic_addr: u32
+	gsi_base: u32
+end
+const assert(sizeof(MadtIoapic) == 12)
+
+export struct MadtIso, packed
+	entry_type: u8
+	length: u8
+	bus: u8
+	source: u8
+	gsi: u32
+	flags: u16
+end
+const assert(sizeof(MadtIso) == 10)
+
+export struct MadtGicc, packed
+	entry_type: u8
+	length: u8
+	reserved0: u16
+	cpu_iface_num: u32
+	acpi_uid: u32
+	flags: u32
+	parking_ver: u32
+	perf_gsiv: u32
+	parked_addr: u64
+	base_addr: u64
+	gicv_addr: u64
+	gich_addr: u64
+	vgic_maint_gsiv: u32
+	gicr_base_addr: u64
+	mpidr: u64
+	power_eff_class: u8
+	reserved1: u8
+	spe_overflow_irq: u16
+end
+const assert(sizeof(MadtGicc) == 80)
+
+export struct MadtGicd, packed
+	entry_type: u8
+	length: u8
+	reserved0: u16
+	gic_id: u32
+	base_addr: u64
+	sys_vec_base: u32
+	gic_version: u8
+	reserved1: [3]u8
+end
+const assert(sizeof(MadtGicd) == 24)
+
+export struct McfgHeader, packed
+	sdt: [36]u8
+	reserved: u64
+end
+const assert(sizeof(McfgHeader) == 44)
+
+export struct McfgEntry, packed
+	base_addr: u64
+	segment_group: u16
+	start_bus: u8
+	end_bus: u8
+	reserved: u32
+end
+const assert(sizeof(McfgEntry) == 16)
+
+export struct HpetTable, packed
+	sdt: [36]u8
+	event_timer_id: u32
+	base_address: [12]u8
+	hpet_number: u8
+	min_clock_tick: u16
+	page_protection: u8
+end
+const assert(sizeof(HpetTable) == 56)
+
+export struct FadtHeader, packed
+	sdt: [36]u8
+	firmware_ctrl: u32
+	dsdt: u32
+	reserved0: u8
+	preferred_pm: u8
+	sci_int: u16
+	smi_cmd: u32
+	acpi_enable: u8
+	acpi_disable: u8
+	s4bios_req: u8
+	pstate_cnt: u8
+	pm1a_evt_blk: u32
+	pm1b_evt_blk: u32
+	pm1a_cnt_blk: u32
+	pm1b_cnt_blk: u32
+	pm2_cnt_blk: u32
+	pm_tmr_blk: u32
+	gpe0_blk: u32
+	gpe1_blk: u32
+	pm1_evt_len: u8
+	pm1_cnt_len: u8
+	pm2_cnt_len: u8
+	pm_tmr_len: u8
+	gpe0_blk_len: u8
+	gpe1_blk_len: u8
+	gpe1_base: u8
+	cst_cnt: u8
+	p_lvl2_lat: u16
+	p_lvl3_lat: u16
+	flush_size: u16
+	flush_stride: u16
+	duty_offset: u8
+	duty_width: u8
+	day_alrm: u8
+	mon_alrm: u8
+	century: u8
+	iapc_boot_arch: u16
+	reserved1: u8
+	flags: u32
+	reset_reg: [12]u8
+	reset_value: u8
+	arm_boot_arch: u16
+	fadt_minor_ver: u8
+	x_firmware_ctrl: u64
+	x_dsdt: u64
+end
+const assert(sizeof(FadtHeader) == 148)
+
+export struct SpcrTable, packed
+	sdt: [36]u8
+	interface_type: u8
+	reserved0: [3]u8
+	base_address: [12]u8
+	interrupt_type: u8
+	irq: u8
+	gsiv: u32
+	baud_rate: u8
+	parity: u8
+	stop_bits: u8
+	flow_control: u8
+	terminal_type: u8
+	language: u8
+	pci_device_id: u16
+	pci_vendor_id: u16
+	pci_bus: u8
+	pci_device: u8
+	pci_function: u8
+	pci_flags: u32
+	pci_segment: u8
+	uart_clock_freq: u32
+end
+const assert(sizeof(SpcrTable) == 80)
+
+export struct DmarHeader, packed
+	sdt: [36]u8
+	host_width: u8
+	flags: u8
+	reserved: [10]u8
+end
+const assert(sizeof(DmarHeader) == 48)
+
+export struct DmarEntryHeader, packed
+	entry_type: u16
+	length: u16
+end
+const assert(sizeof(DmarEntryHeader) == 4)
+
+export struct IvrsHeader, packed
+	sdt: [36]u8
+	iv_info: u32
+	reserved: u64
+end
+const assert(sizeof(IvrsHeader) == 48)
+
+export struct IortHeader, packed
+	sdt: [36]u8
+	node_count: u32
+	node_offset: u32
+	reserved: u32
+end
+const assert(sizeof(IortHeader) == 48)
+
+export struct IortNodeHeader, packed
+	node_type: u8
+	length: u16
+	revision: u8
+	identifier: u32
+	mapping_count: u32
+	mapping_offset: u32
+end
+const assert(sizeof(IortNodeHeader) == 16)
+
+export struct BgrtTable, packed
+	sdt: [36]u8
+	version: u16
+	status: u8
+	image_type: u8
+	image_addr: u64
+	offset_x: u32
+	offset_y: u32
+end
+const assert(sizeof(BgrtTable) == 56)
+
+export struct SratHeader, packed
+	sdt: [36]u8
+	reserved0: u32
+	reserved1: u64
+end
+const assert(sizeof(SratHeader) == 48)
+
+export struct EntryView
+	entry_addr: u64
+	entry_type: u16
+	length: u16
+	next_offset: u32
+end
+const assert(sizeof(EntryView) == 16)
+
+const assert(offsetof(Gas, space_id) == 0)
+const assert(offsetof(Gas, bit_width) == 1)
+const assert(offsetof(Gas, bit_offset) == 2)
+const assert(offsetof(Gas, access_size) == 3)
+const assert(offsetof(Gas, address) == 4)
+
+const assert(offsetof(RsdpV1, signature) == 0)
+const assert(offsetof(RsdpV1, checksum) == 8)
+const assert(offsetof(RsdpV1, oem_id) == 9)
+const assert(offsetof(RsdpV1, revision) == 15)
+const assert(offsetof(RsdpV1, rsdt_addr) == 16)
+
+const assert(offsetof(RsdpV2, signature) == 0)
+const assert(offsetof(RsdpV2, checksum) == 8)
+const assert(offsetof(RsdpV2, oem_id) == 9)
+const assert(offsetof(RsdpV2, revision) == 15)
+const assert(offsetof(RsdpV2, rsdt_addr) == 16)
+const assert(offsetof(RsdpV2, length) == 20)
+const assert(offsetof(RsdpV2, xsdt_addr) == 24)
+const assert(offsetof(RsdpV2, ext_checksum) == 32)
+const assert(offsetof(RsdpV2, reserved) == 33)
+
+const assert(offsetof(SdtHeader, signature) == 0)
+const assert(offsetof(SdtHeader, length) == 4)
+const assert(offsetof(SdtHeader, revision) == 8)
+const assert(offsetof(SdtHeader, checksum) == 9)
+const assert(offsetof(SdtHeader, oem_id) == 10)
+const assert(offsetof(SdtHeader, oem_table_id) == 16)
+const assert(offsetof(SdtHeader, oem_revision) == 24)
+const assert(offsetof(SdtHeader, creator_id) == 28)
+const assert(offsetof(SdtHeader, creator_revision) == 32)
+
+const assert(offsetof(MadtHeader, sdt) == 0)
+const assert(offsetof(MadtHeader, lapic_addr) == 36)
+const assert(offsetof(MadtHeader, flags) == 40)
+
+const assert(offsetof(MadtEntryHeader, entry_type) == 0)
+const assert(offsetof(MadtEntryHeader, length) == 1)
+
+const assert(offsetof(MadtLapic, entry_type) == 0)
+const assert(offsetof(MadtLapic, length) == 1)
+const assert(offsetof(MadtLapic, acpi_uid) == 2)
+const assert(offsetof(MadtLapic, apic_id) == 3)
+const assert(offsetof(MadtLapic, flags) == 4)
+
+const assert(offsetof(MadtIoapic, entry_type) == 0)
+const assert(offsetof(MadtIoapic, length) == 1)
+const assert(offsetof(MadtIoapic, ioapic_id) == 2)
+const assert(offsetof(MadtIoapic, reserved) == 3)
+const assert(offsetof(MadtIoapic, ioapic_addr) == 4)
+const assert(offsetof(MadtIoapic, gsi_base) == 8)
+
+const assert(offsetof(MadtIso, entry_type) == 0)
+const assert(offsetof(MadtIso, length) == 1)
+const assert(offsetof(MadtIso, bus) == 2)
+const assert(offsetof(MadtIso, source) == 3)
+const assert(offsetof(MadtIso, gsi) == 4)
+const assert(offsetof(MadtIso, flags) == 8)
+
+const assert(offsetof(MadtGicc, entry_type) == 0)
+const assert(offsetof(MadtGicc, length) == 1)
+const assert(offsetof(MadtGicc, reserved0) == 2)
+const assert(offsetof(MadtGicc, cpu_iface_num) == 4)
+const assert(offsetof(MadtGicc, acpi_uid) == 8)
+const assert(offsetof(MadtGicc, flags) == 12)
+const assert(offsetof(MadtGicc, parking_ver) == 16)
+const assert(offsetof(MadtGicc, perf_gsiv) == 20)
+const assert(offsetof(MadtGicc, parked_addr) == 24)
+const assert(offsetof(MadtGicc, base_addr) == 32)
+const assert(offsetof(MadtGicc, gicv_addr) == 40)
+const assert(offsetof(MadtGicc, gich_addr) == 48)
+const assert(offsetof(MadtGicc, vgic_maint_gsiv) == 56)
+const assert(offsetof(MadtGicc, gicr_base_addr) == 60)
+const assert(offsetof(MadtGicc, mpidr) == 68)
+const assert(offsetof(MadtGicc, power_eff_class) == 76)
+const assert(offsetof(MadtGicc, reserved1) == 77)
+const assert(offsetof(MadtGicc, spe_overflow_irq) == 78)
+
+const assert(offsetof(MadtGicd, entry_type) == 0)
+const assert(offsetof(MadtGicd, length) == 1)
+const assert(offsetof(MadtGicd, reserved0) == 2)
+const assert(offsetof(MadtGicd, gic_id) == 4)
+const assert(offsetof(MadtGicd, base_addr) == 8)
+const assert(offsetof(MadtGicd, sys_vec_base) == 16)
+const assert(offsetof(MadtGicd, gic_version) == 20)
+const assert(offsetof(MadtGicd, reserved1) == 21)
+
+const assert(offsetof(McfgHeader, sdt) == 0)
+const assert(offsetof(McfgHeader, reserved) == 36)
+
+const assert(offsetof(McfgEntry, base_addr) == 0)
+const assert(offsetof(McfgEntry, segment_group) == 8)
+const assert(offsetof(McfgEntry, start_bus) == 10)
+const assert(offsetof(McfgEntry, end_bus) == 11)
+const assert(offsetof(McfgEntry, reserved) == 12)
+
+const assert(offsetof(HpetTable, sdt) == 0)
+const assert(offsetof(HpetTable, event_timer_id) == 36)
+const assert(offsetof(HpetTable, base_address) == 40)
+const assert(offsetof(HpetTable, hpet_number) == 52)
+const assert(offsetof(HpetTable, min_clock_tick) == 53)
+const assert(offsetof(HpetTable, page_protection) == 55)
+
+const assert(offsetof(FadtHeader, sdt) == 0)
+const assert(offsetof(FadtHeader, firmware_ctrl) == 36)
+const assert(offsetof(FadtHeader, dsdt) == 40)
+const assert(offsetof(FadtHeader, reserved0) == 44)
+const assert(offsetof(FadtHeader, preferred_pm) == 45)
+const assert(offsetof(FadtHeader, sci_int) == 46)
+const assert(offsetof(FadtHeader, smi_cmd) == 48)
+const assert(offsetof(FadtHeader, acpi_enable) == 52)
+const assert(offsetof(FadtHeader, acpi_disable) == 53)
+const assert(offsetof(FadtHeader, s4bios_req) == 54)
+const assert(offsetof(FadtHeader, pstate_cnt) == 55)
+const assert(offsetof(FadtHeader, pm1a_evt_blk) == 56)
+const assert(offsetof(FadtHeader, pm1b_evt_blk) == 60)
+const assert(offsetof(FadtHeader, pm1a_cnt_blk) == 64)
+const assert(offsetof(FadtHeader, pm1b_cnt_blk) == 68)
+const assert(offsetof(FadtHeader, pm2_cnt_blk) == 72)
+const assert(offsetof(FadtHeader, pm_tmr_blk) == 76)
+const assert(offsetof(FadtHeader, gpe0_blk) == 80)
+const assert(offsetof(FadtHeader, gpe1_blk) == 84)
+const assert(offsetof(FadtHeader, pm1_evt_len) == 88)
+const assert(offsetof(FadtHeader, pm1_cnt_len) == 89)
+const assert(offsetof(FadtHeader, pm2_cnt_len) == 90)
+const assert(offsetof(FadtHeader, pm_tmr_len) == 91)
+const assert(offsetof(FadtHeader, gpe0_blk_len) == 92)
+const assert(offsetof(FadtHeader, gpe1_blk_len) == 93)
+const assert(offsetof(FadtHeader, gpe1_base) == 94)
+const assert(offsetof(FadtHeader, cst_cnt) == 95)
+const assert(offsetof(FadtHeader, p_lvl2_lat) == 96)
+const assert(offsetof(FadtHeader, p_lvl3_lat) == 98)
+const assert(offsetof(FadtHeader, flush_size) == 100)
+const assert(offsetof(FadtHeader, flush_stride) == 102)
+const assert(offsetof(FadtHeader, duty_offset) == 104)
+const assert(offsetof(FadtHeader, duty_width) == 105)
+const assert(offsetof(FadtHeader, day_alrm) == 106)
+const assert(offsetof(FadtHeader, mon_alrm) == 107)
+const assert(offsetof(FadtHeader, century) == 108)
+const assert(offsetof(FadtHeader, iapc_boot_arch) == 109)
+const assert(offsetof(FadtHeader, reserved1) == 111)
+const assert(offsetof(FadtHeader, flags) == 112)
+const assert(offsetof(FadtHeader, reset_reg) == 116)
+const assert(offsetof(FadtHeader, reset_value) == 128)
+const assert(offsetof(FadtHeader, arm_boot_arch) == 129)
+const assert(offsetof(FadtHeader, fadt_minor_ver) == 131)
+const assert(offsetof(FadtHeader, x_firmware_ctrl) == 132)
+const assert(offsetof(FadtHeader, x_dsdt) == 140)
+
+const assert(offsetof(SpcrTable, sdt) == 0)
+const assert(offsetof(SpcrTable, interface_type) == 36)
+const assert(offsetof(SpcrTable, reserved0) == 37)
+const assert(offsetof(SpcrTable, base_address) == 40)
+const assert(offsetof(SpcrTable, interrupt_type) == 52)
+const assert(offsetof(SpcrTable, irq) == 53)
+const assert(offsetof(SpcrTable, gsiv) == 54)
+const assert(offsetof(SpcrTable, baud_rate) == 58)
+const assert(offsetof(SpcrTable, parity) == 59)
+const assert(offsetof(SpcrTable, stop_bits) == 60)
+const assert(offsetof(SpcrTable, flow_control) == 61)
+const assert(offsetof(SpcrTable, terminal_type) == 62)
+const assert(offsetof(SpcrTable, language) == 63)
+const assert(offsetof(SpcrTable, pci_device_id) == 64)
+const assert(offsetof(SpcrTable, pci_vendor_id) == 66)
+const assert(offsetof(SpcrTable, pci_bus) == 68)
+const assert(offsetof(SpcrTable, pci_device) == 69)
+const assert(offsetof(SpcrTable, pci_function) == 70)
+const assert(offsetof(SpcrTable, pci_flags) == 71)
+const assert(offsetof(SpcrTable, pci_segment) == 75)
+const assert(offsetof(SpcrTable, uart_clock_freq) == 76)
+
+const assert(offsetof(DmarHeader, sdt) == 0)
+const assert(offsetof(DmarHeader, host_width) == 36)
+const assert(offsetof(DmarHeader, flags) == 37)
+const assert(offsetof(DmarHeader, reserved) == 38)
+
+const assert(offsetof(DmarEntryHeader, entry_type) == 0)
+const assert(offsetof(DmarEntryHeader, length) == 2)
+
+const assert(offsetof(IvrsHeader, sdt) == 0)
+const assert(offsetof(IvrsHeader, iv_info) == 36)
+const assert(offsetof(IvrsHeader, reserved) == 40)
+
+const assert(offsetof(IortHeader, sdt) == 0)
+const assert(offsetof(IortHeader, node_count) == 36)
+const assert(offsetof(IortHeader, node_offset) == 40)
+const assert(offsetof(IortHeader, reserved) == 44)
+
+const assert(offsetof(IortNodeHeader, node_type) == 0)
+const assert(offsetof(IortNodeHeader, length) == 1)
+const assert(offsetof(IortNodeHeader, revision) == 3)
+const assert(offsetof(IortNodeHeader, identifier) == 4)
+const assert(offsetof(IortNodeHeader, mapping_count) == 8)
+const assert(offsetof(IortNodeHeader, mapping_offset) == 12)
+
+const assert(offsetof(BgrtTable, sdt) == 0)
+const assert(offsetof(BgrtTable, version) == 36)
+const assert(offsetof(BgrtTable, status) == 38)
+const assert(offsetof(BgrtTable, image_type) == 39)
+const assert(offsetof(BgrtTable, image_addr) == 40)
+const assert(offsetof(BgrtTable, offset_x) == 48)
+const assert(offsetof(BgrtTable, offset_y) == 52)
+
+const assert(offsetof(SratHeader, sdt) == 0)
+const assert(offsetof(SratHeader, reserved0) == 36)
+const assert(offsetof(SratHeader, reserved1) == 40)
+
+const assert(offsetof(EntryView, entry_addr) == 0)
+const assert(offsetof(EntryView, entry_type) == 8)
+const assert(offsetof(EntryView, length) == 10)
+const assert(offsetof(EntryView, next_offset) == 12)
+
+region text
+	function _u16(p: *const u8, off: usize): u16
+		return (p[off] as u16) | ((p[off + 1] as u16) << 8)
+	end
+	function _u32(p: *const u8, off: usize): u32
+		return (p[off] as u32) | ((p[off + 1] as u32) << 8) | ((p[off + 2] as u32) << 16) | ((p[off + 3] as u32) << 24)
+	end
+	function _u64(p: *const u8, off: usize): u64
+		return (_u32(p, off) as u64) | ((_u32(p, off + 4) as u64) << 32)
+	end
+
+	export function checksum_valid(table: *const u8, len: usize): bool
+		if table == 0 as *const u8 or len == 0 then return false end
+		local sum: u8 = 0
+		local i: usize = 0
+		while i < len do sum += table[i]; i += 1 end
+		return sum == 0
+	end
+
+	export function validate_rsdp(table: *const u8, len: usize, out_rev: *u8): bool
+		if table == 0 as *const u8 or len < 20 or _u64(table, 0) ~= RSDP_SIGNATURE then return false end
+		if not checksum_valid(table, 20) then return false end
+		local rev: u8 = table[15]
+		if rev >= 2 then
+			if len < 36 then return false end
+			local length: u32 = _u32(table, 20)
+			if length < 36 or (length as usize) > len or not checksum_valid(table, length as usize) then return false end
+		end
+		if out_rev ~= 0 as *u8 then out_rev.* = rev end
+		return true
+	end
+
+	export function validate_sdt(table: *const u8, buf_len: usize, expected_sig: u32): bool
+		if table == 0 as *const u8 or buf_len < 36 then return false end
+		if expected_sig ~= 0 and _u32(table, 0) ~= expected_sig then return false end
+		local length: u32 = _u32(table, 4)
+		if length < 36 or (length as usize) > buf_len then return false end
+		return checksum_valid(table, length as usize)
+	end
+
+	export function xsdt_entry_count(xsdt: *const u8, buf_len: usize): usize
+		if not validate_sdt(xsdt, buf_len, SIG_XSDT) then return 0 end
+		return ((_u32(xsdt, 4) - 36) >> 3) as usize
+	end
+
+	export function xsdt_entry_addr(xsdt: *const u8, buf_len: usize, index: usize): u64
+		if index >= xsdt_entry_count(xsdt, buf_len) then return 0 end
+		return _u64(xsdt, 36 + (index << 3))
+	end
+
+	export function rsdt_entry_count(rsdt: *const u8, buf_len: usize): usize
+		if not validate_sdt(rsdt, buf_len, SIG_RSDT) then return 0 end
+		return ((_u32(rsdt, 4) - 36) >> 2) as usize
+	end
+
+	export function rsdt_entry_addr(rsdt: *const u8, buf_len: usize, index: usize): u64
+		if index >= rsdt_entry_count(rsdt, buf_len) then return 0 end
+		return _u32(rsdt, 36 + (index << 2)) as u64
+	end
+
+	function _entry(table: *const u8, buf_len: usize, offset: u32, out: *EntryView, header: u32, width: u32, type_width: u32, default_off: u32): bool
+		if table == 0 as *const u8 or out == 0 as *EntryView or buf_len < header as usize then return false end
+		local size: u32 = _u32(table, 4)
+		if size < header or (size as usize) > buf_len then return false end
+		local off: u32 = offset
+		if off == 0 then off = default_off end
+		if off < header or (off as u64) + (width as u64) > size as u64 then return false end
+		local length: u32
+		if width == 2 then length = table[off as usize + 1] as u32 elseif width == 4 then length = _u16(table, (off as usize) + 2) as u32 else length = _u16(table, (off as usize) + 1) as u32 end
+		if length < width or (off as u64) + (length as u64) > size as u64 then return false end
+		out.entry_addr = (&table[off as usize]) as u64
+		if type_width == 2 then out.entry_type = _u16(table, off as usize) else out.entry_type = table[off as usize] as u16 end
+		out.length = length as u16; out.next_offset = off + length
+		return true
+	end
+
+	export function madt_next_entry(madt: *const u8, buf_len: usize, offset: u32, out: *EntryView): bool
+		return _entry(madt, buf_len, offset, out, 44, 2, 1, 44)
+	end
+
+	export function mcfg_entry_count(mcfg: *const u8, buf_len: usize): usize
+		if not validate_sdt(mcfg, buf_len, SIG_MCFG) then return 0 end
+		local length: u32 = _u32(mcfg, 4)
+		if length < 44 then return 0 end
+		return ((length - 44) >> 4) as usize
+	end
+
+	export function mcfg_entry_at(mcfg: *const u8, buf_len: usize, index: usize): u64
+		if index >= mcfg_entry_count(mcfg, buf_len) then return 0 end
+		return (&mcfg[44 + (index << 4)]) as u64
+	end
+
+	export function dmar_next_entry(dmar: *const u8, buf_len: usize, offset: u32, out: *EntryView): bool
+		return _entry(dmar, buf_len, offset, out, 48, 4, 2, 48)
+	end
+
+	export function iort_next_node(iort: *const u8, buf_len: usize, offset: u32, out: *EntryView): bool
+		if iort == 0 as *const u8 or out == 0 as *EntryView or buf_len < 48 then return false end
+		local off: u32 = offset
+		if off == 0 then off = _u32(iort, 40) end
+		if off < 48 then return false end
+		return _entry(iort, buf_len, off, out, 48, 16, 1, 48)
+	end
+
+end

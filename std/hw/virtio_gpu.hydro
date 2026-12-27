@@ -1,0 +1,285 @@
+// std/hw/virtio_gpu.hydro — Layer 0/1: VirtIO-GPU 1.x 2D & EDID Wire Structs, Constants & Command Initializers
+
+module_version 1, 0, 0
+
+export const F_VIRGL: u32 = 0
+export const F_EDID: u32 = 1
+export const F_VIRGL_MASK: u32 = 1 << 0
+export const F_EDID_MASK: u32 = 1 << 1
+export const EVENT_DISPLAY: u32 = 1 << 0
+export const MAX_SCANOUTS: u32 = 16
+export const FLAG_FENCE: u32 = 1 << 0
+export const FLAG_INFO_RING_IDX: u32 = 1 << 1
+export const CMD_GET_DISPLAY_INFO: u32 = 0x0100
+export const CMD_RESOURCE_CREATE_2D: u32 = 0x0101
+export const CMD_RESOURCE_UNREF: u32 = 0x0102
+export const CMD_SET_SCANOUT: u32 = 0x0103
+export const CMD_RESOURCE_FLUSH: u32 = 0x0104
+export const CMD_TRANSFER_TO_HOST_2D: u32 = 0x0105
+export const CMD_RESOURCE_ATTACH_BACKING: u32 = 0x0106
+export const CMD_RESOURCE_DETACH_BACKING: u32 = 0x0107
+export const CMD_GET_CAPSET_INFO: u32 = 0x0108
+export const CMD_GET_CAPSET: u32 = 0x0109
+export const CMD_GET_EDID: u32 = 0x010a
+export const RESP_OK_NODATA: u32 = 0x1100
+export const RESP_OK_DISPLAY_INFO: u32 = 0x1101
+export const RESP_OK_CAPSET_INFO: u32 = 0x1102
+export const RESP_OK_CAPSET: u32 = 0x1103
+export const RESP_OK_EDID: u32 = 0x1104
+export const RESP_ERR_UNSPEC: u32 = 0x1200
+export const RESP_ERR_OUT_OF_MEMORY: u32 = 0x1201
+export const RESP_ERR_INVALID_SCANOUT_ID: u32 = 0x1202
+export const RESP_ERR_INVALID_RESOURCE_ID: u32 = 0x1203
+export const RESP_ERR_INVALID_CONTEXT_ID: u32 = 0x1204
+export const RESP_ERR_INVALID_PARAMETER: u32 = 0x1205
+export const FORMAT_B8G8R8A8_UNORM: u32 = 1
+export const FORMAT_B8G8R8X8_UNORM: u32 = 2
+export const FORMAT_A8R8G8B8_UNORM: u32 = 3
+export const FORMAT_X8R8G8B8_UNORM: u32 = 4
+export const FORMAT_R8G8B8A8_UNORM: u32 = 67
+export const FORMAT_X8B8G8R8_UNORM: u32 = 68
+export const FORMAT_A8B8G8R8_UNORM: u32 = 121
+export const FORMAT_R8G8B8X8_UNORM: u32 = 134
+
+export struct GpuConfig, packed
+	events_read: u32
+	events_clear: u32
+	num_scanouts: u32
+	num_capsets: u32
+end
+const assert(sizeof(GpuConfig) == 16)
+
+export struct GpuCtrlHdr, packed
+	req_type: u32
+	flags: u32
+	fence_id: u64
+	ctx_id: u32
+	ring_idx: u8
+	padding: [3]u8
+end
+const assert(sizeof(GpuCtrlHdr) == 24)
+
+export struct GpuRect, packed
+	x: u32
+	y: u32
+	width: u32
+	height: u32
+end
+const assert(sizeof(GpuRect) == 16)
+
+export struct GpuDisplayOne, packed
+	r: GpuRect
+	enabled: u32
+	flags: u32
+end
+const assert(sizeof(GpuDisplayOne) == 24)
+
+export struct GpuRespDisplayInfo, packed
+	hdr: GpuCtrlHdr
+	pmodes: [MAX_SCANOUTS]GpuDisplayOne
+end
+const assert(sizeof(GpuRespDisplayInfo) == 408)
+
+export struct GpuResourceCreate2d, packed
+	hdr: GpuCtrlHdr
+	resource_id: u32
+	format: u32
+	width: u32
+	height: u32
+end
+const assert(sizeof(GpuResourceCreate2d) == 40)
+
+export struct GpuResourceUnref, packed
+	hdr: GpuCtrlHdr
+	resource_id: u32
+	padding: u32
+end
+const assert(sizeof(GpuResourceUnref) == 32)
+
+export struct GpuSetScanout, packed
+	hdr: GpuCtrlHdr
+	r: GpuRect
+	scanout_id: u32
+	resource_id: u32
+end
+const assert(sizeof(GpuSetScanout) == 48)
+
+export struct GpuResourceFlush, packed
+	hdr: GpuCtrlHdr
+	r: GpuRect
+	resource_id: u32
+	padding: u32
+end
+const assert(sizeof(GpuResourceFlush) == 48)
+
+export struct GpuTransferToHost2d, packed
+	hdr: GpuCtrlHdr
+	r: GpuRect
+	offset: u64
+	resource_id: u32
+	padding: u32
+end
+const assert(sizeof(GpuTransferToHost2d) == 56)
+
+export struct GpuResourceAttachBacking, packed
+	hdr: GpuCtrlHdr
+	resource_id: u32
+	nr_entries: u32
+end
+const assert(sizeof(GpuResourceAttachBacking) == 32)
+
+export struct GpuResourceDetachBacking, packed
+	hdr: GpuCtrlHdr
+	resource_id: u32
+	padding: u32
+end
+const assert(sizeof(GpuResourceDetachBacking) == 32)
+
+export struct GpuMemEntry, packed
+	addr: u64
+	length: u32
+	padding: u32
+end
+const assert(sizeof(GpuMemEntry) == 16)
+
+export struct GpuGetEdid, packed
+	hdr: GpuCtrlHdr
+	scanout: u32
+	padding: u32
+end
+const assert(sizeof(GpuGetEdid) == 32)
+
+export struct GpuRespEdid, packed
+	hdr: GpuCtrlHdr
+	size: u32
+	padding: u32
+	edid: [1024]u8
+end
+const assert(sizeof(GpuRespEdid) == 1056)
+
+const assert(offsetof(GpuConfig, events_read) == 0)
+const assert(offsetof(GpuConfig, events_clear) == 4)
+const assert(offsetof(GpuConfig, num_scanouts) == 8)
+const assert(offsetof(GpuConfig, num_capsets) == 12)
+
+const assert(offsetof(GpuCtrlHdr, req_type) == 0)
+const assert(offsetof(GpuCtrlHdr, flags) == 4)
+const assert(offsetof(GpuCtrlHdr, fence_id) == 8)
+const assert(offsetof(GpuCtrlHdr, ctx_id) == 16)
+const assert(offsetof(GpuCtrlHdr, ring_idx) == 20)
+const assert(offsetof(GpuCtrlHdr, padding) == 21)
+
+const assert(offsetof(GpuRect, x) == 0)
+const assert(offsetof(GpuRect, y) == 4)
+const assert(offsetof(GpuRect, width) == 8)
+const assert(offsetof(GpuRect, height) == 12)
+
+const assert(offsetof(GpuDisplayOne, r) == 0)
+const assert(offsetof(GpuDisplayOne, enabled) == 16)
+const assert(offsetof(GpuDisplayOne, flags) == 20)
+
+const assert(offsetof(GpuRespDisplayInfo, hdr) == 0)
+const assert(offsetof(GpuRespDisplayInfo, pmodes) == 24)
+
+const assert(offsetof(GpuResourceCreate2d, hdr) == 0)
+const assert(offsetof(GpuResourceCreate2d, resource_id) == 24)
+const assert(offsetof(GpuResourceCreate2d, format) == 28)
+const assert(offsetof(GpuResourceCreate2d, width) == 32)
+const assert(offsetof(GpuResourceCreate2d, height) == 36)
+
+const assert(offsetof(GpuResourceUnref, hdr) == 0)
+const assert(offsetof(GpuResourceUnref, resource_id) == 24)
+const assert(offsetof(GpuResourceUnref, padding) == 28)
+
+const assert(offsetof(GpuSetScanout, hdr) == 0)
+const assert(offsetof(GpuSetScanout, r) == 24)
+const assert(offsetof(GpuSetScanout, scanout_id) == 40)
+const assert(offsetof(GpuSetScanout, resource_id) == 44)
+
+const assert(offsetof(GpuResourceFlush, hdr) == 0)
+const assert(offsetof(GpuResourceFlush, r) == 24)
+const assert(offsetof(GpuResourceFlush, resource_id) == 40)
+const assert(offsetof(GpuResourceFlush, padding) == 44)
+
+const assert(offsetof(GpuTransferToHost2d, hdr) == 0)
+const assert(offsetof(GpuTransferToHost2d, r) == 24)
+const assert(offsetof(GpuTransferToHost2d, offset) == 40)
+const assert(offsetof(GpuTransferToHost2d, resource_id) == 48)
+const assert(offsetof(GpuTransferToHost2d, padding) == 52)
+
+const assert(offsetof(GpuResourceAttachBacking, hdr) == 0)
+const assert(offsetof(GpuResourceAttachBacking, resource_id) == 24)
+const assert(offsetof(GpuResourceAttachBacking, nr_entries) == 28)
+
+const assert(offsetof(GpuResourceDetachBacking, hdr) == 0)
+const assert(offsetof(GpuResourceDetachBacking, resource_id) == 24)
+const assert(offsetof(GpuResourceDetachBacking, padding) == 28)
+
+const assert(offsetof(GpuMemEntry, addr) == 0)
+const assert(offsetof(GpuMemEntry, length) == 8)
+const assert(offsetof(GpuMemEntry, padding) == 12)
+
+const assert(offsetof(GpuGetEdid, hdr) == 0)
+const assert(offsetof(GpuGetEdid, scanout) == 24)
+const assert(offsetof(GpuGetEdid, padding) == 28)
+
+const assert(offsetof(GpuRespEdid, hdr) == 0)
+const assert(offsetof(GpuRespEdid, size) == 24)
+const assert(offsetof(GpuRespEdid, padding) == 28)
+const assert(offsetof(GpuRespEdid, edid) == 32)
+
+region text
+	function _clear(p: *u64, count: usize)
+		local i: usize = 0
+		while i < count do p[i] = 0; i += 1 end
+	end
+
+	export function init_get_display_info(dst: *GpuCtrlHdr)
+		if dst == 0 as *GpuCtrlHdr then return end
+		_clear(dst as *u64, 3)
+		dst.req_type = CMD_GET_DISPLAY_INFO
+	end
+
+	export function init_resource_create_2d(dst: *GpuResourceCreate2d, res_id: u32, fmt: u32, width: u32, height: u32)
+		if dst == 0 as *GpuResourceCreate2d then return end
+		_clear(dst as *u64, 3)
+		dst.hdr.req_type = CMD_RESOURCE_CREATE_2D
+		dst.resource_id = res_id; dst.format = fmt; dst.width = width; dst.height = height
+	end
+
+	export function init_set_scanout(dst: *GpuSetScanout, scanout_id: u32, res_id: u32, width: u32, height: u32)
+		if dst == 0 as *GpuSetScanout then return end
+		_clear(dst as *u64, 4)
+		dst.hdr.req_type = CMD_SET_SCANOUT
+		dst.r.width = width; dst.r.height = height; dst.scanout_id = scanout_id; dst.resource_id = res_id
+	end
+
+	export function init_transfer_to_host_2d(dst: *GpuTransferToHost2d, res_id: u32, rect: *const GpuRect, offset: u64)
+		if dst == 0 as *GpuTransferToHost2d then return end
+		_clear(dst as *u64, 3)
+		dst.hdr.req_type = CMD_TRANSFER_TO_HOST_2D
+		if rect ~= 0 as *const GpuRect then dst.r = rect.* else _clear(&dst.r as *u64, 2) end
+		dst.offset = offset; dst.resource_id = res_id; dst.padding = 0
+	end
+
+	export function init_resource_flush(dst: *GpuResourceFlush, res_id: u32, rect: *const GpuRect)
+		if dst == 0 as *GpuResourceFlush then return end
+		_clear(dst as *u64, 3)
+		dst.hdr.req_type = CMD_RESOURCE_FLUSH
+		if rect ~= 0 as *const GpuRect then dst.r = rect.* else _clear(&dst.r as *u64, 2) end
+		dst.resource_id = res_id; dst.padding = 0
+	end
+
+	export function init_get_edid(dst: *GpuGetEdid, scanout_id: u32)
+		if dst == 0 as *GpuGetEdid then return end
+		_clear(dst as *u64, 3)
+		dst.hdr.req_type = CMD_GET_EDID
+		dst.scanout = scanout_id; dst.padding = 0
+	end
+
+	export function resp_is_ok(hdr: *const GpuCtrlHdr): bool
+		if hdr == 0 as *const GpuCtrlHdr then return false end
+		return hdr.req_type >= RESP_OK_NODATA and hdr.req_type <= RESP_OK_EDID
+	end
+
+end

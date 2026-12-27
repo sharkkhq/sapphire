@@ -1,0 +1,102 @@
+// std/hw/pci.hydro — Layer 1: PCIe ECAM Address Math & Cycle-Bounded Capability Walkers
+
+module_version 1, 0, 0
+
+import "std/abi/pci.asm" as pci_abi
+
+region text
+	function _u16(p: *const u8, off: usize): u16
+		return ((p[off] as u16) | ((p[off + 1] as u16) << 8))
+	end
+	function _u32(p: *const u8, off: usize): u32
+		return (p[off] as u32) | ((p[off + 1] as u32) << 8) | ((p[off + 2] as u32) << 16) | ((p[off + 3] as u32) << 24)
+	end
+
+	export function ecam_offset(bus: u8, device: u8, func: u8, reg: u16): u64
+		return ((bus as u64) << 20) | (((device & 0x1f) as u64) << 15) | (((func & 7) as u64) << 12) | ((reg & 0xfff) as u64)
+	end
+
+	export function ecam_addr(ecam_base: u64, bus: u8, device: u8, func: u8, reg: u16): u64
+		local off: u64 = ecam_offset(bus, device, func, reg)
+		if ecam_base + off < ecam_base then return 0 end
+		return ecam_base + off
+	end
+
+	export function next_capability(cfg: *const u8, cfg_len: usize, cur_off: u16): u16
+		if cfg == 0 as *const u8 or cfg_len < 64 then return 0 end
+		local nxt: u16
+		if cur_off == 0 then
+			if (_u16(cfg, 6) & 0x10) == 0 then return 0 end
+			nxt = (cfg[0x34] & 0xfc) as u16
+		else
+			if cur_off < 0x40 or cur_off >= 256 or (cur_off as usize) + 2 > cfg_len then return 0 end
+			nxt = (cfg[(cur_off as usize) + 1] & 0xfc) as u16
+		end
+		if nxt < 0x40 or nxt >= 256 or nxt == cur_off or (nxt as usize) + 2 > cfg_len then return 0 end
+		return nxt
+	end
+
+	export function find_capability(cfg: *const u8, cfg_len: usize, cap_id: u8): u16
+		if cfg == 0 as *const u8 or cfg_len < 64 or (_u16(cfg, 6) & 0x10) == 0 then return 0 end
+		local visited: [64]u8
+		local i: usize = 0
+		while i < 64 do visited[i] = 0; i += 1 end
+		local off: u16 = (cfg[0x34] & 0xfc) as u16
+		local steps: usize = 0
+		while steps < 48 do
+			if off < 0x40 or off >= 256 or (off as usize) + 2 > cfg_len then return 0 end
+			i = (off >> 2) as usize
+			if visited[i] ~= 0 then return 0 end
+			visited[i] = 1
+			if cfg[off as usize] == cap_id then return off end
+			off = (cfg[(off as usize) + 1] & 0xfc) as u16
+			steps += 1
+		end
+		return 0
+	end
+
+	export function next_ext_capability(cfg: *const u8, cfg_len: usize, cur_off: u16): u16
+		if cfg == 0 as *const u8 or cfg_len < 0x104 then return 0 end
+		if cur_off == 0 then
+			local first: u32 = _u32(cfg, 0x100)
+			if first == 0 or first == 0xffffffff then return 0 end
+			return 0x100
+		end
+		if cur_off < 0x100 or cur_off >= 0x1000 or (cur_off as usize) + 4 > cfg_len then return 0 end
+		local hdr: u32 = _u32(cfg, cur_off as usize)
+		if hdr == 0 or hdr == 0xffffffff then return 0 end
+		local nxt: u32 = (hdr >> 20) & 0xffc
+		if nxt < 0x100 or nxt >= 0x1000 or nxt == cur_off as u32 or (nxt as usize) + 4 > cfg_len then return 0 end
+		hdr = _u32(cfg, nxt as usize)
+		if hdr == 0 or hdr == 0xffffffff then return 0 end
+		return nxt as u16
+	end
+
+	export function find_ext_capability(cfg: *const u8, cfg_len: usize, ext_cap_id: u16): u16
+		if cfg == 0 as *const u8 or cfg_len < 0x104 then return 0 end
+		local seen: [96]u16
+		local off: u16 = 0x100
+		local steps: usize = 0
+		while steps < 96 do
+			if off < 0x100 or off >= 0x1000 or (off as usize) + 4 > cfg_len then return 0 end
+			local i: usize = 0
+			while i < steps do if seen[i] == off then return 0 end; i += 1 end
+			seen[steps] = off
+			local hdr: u32 = _u32(cfg, off as usize)
+			if hdr == 0 or hdr == 0xffffffff then return 0 end
+			if (hdr & 0xffff) as u16 == ext_cap_id then return off end
+			off = ((hdr >> 20) & 0xffc) as u16
+			steps += 1
+		end
+		return 0
+	end
+
+	export function bar_is_64bit(bar_val: u32): bool
+		return (bar_val & 1) == 0 and (bar_val & 6) == 4
+	end
+
+	export function bar_is_io(bar_val: u32): bool
+		return (bar_val & 1) ~= 0
+	end
+
+end

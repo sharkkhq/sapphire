@@ -1,0 +1,607 @@
+// std/hw/nic/r8169.hydro — Layer 1: Realtek RTL8111/8168/8125/8126 C+ Hardware Engine (Callback-Vtable)
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as mem
+import "std/hash/crc32.asm" as crc32
+import "std/hw/mii.asm" as mii
+
+export const STATUS_OK: u32 = 0
+export const ERR_AGAIN: i32 = -11
+export const ERR_INVAL: i32 = -22
+export const ERR_RANGE: i32 = -34
+export const ERR_UNSUPPORTED: i32 = -95
+export const ERR_TIMED_OUT: i32 = -110
+export const PCI_VENDOR_REALTEK: u32 = 0x10ec
+export const PCI_DEV_RTL8168: u32 = 0x8168
+export const PCI_DEV_RTL8161: u32 = 0x8161
+export const PCI_DEV_RTL8162: u32 = 0x8162
+export const PCI_DEV_RTL8169: u32 = 0x8169
+export const PCI_DEV_RTL8167: u32 = 0x8167
+export const PCI_DEV_RTL8136: u32 = 0x8136
+export const PCI_DEV_RTL2600: u32 = 0x2600
+export const PCI_DEV_RTL8125: u32 = 0x8125
+export const PCI_DEV_KILLER_E3000: u32 = 0x3000
+export const PCI_DEV_RTL8126: u32 = 0x8126
+export const PCI_DEV_KILLER_E5000: u32 = 0x5000
+export const FAMILY_NONE: u32 = 0
+export const FAMILY_8168: u32 = 1
+export const FAMILY_8125: u32 = 2
+export const FAMILY_8126: u32 = 3
+export const GEN_UNKNOWN: u32 = 0
+export const GEN_8168_LEGACY: u32 = 1
+export const GEN_8168_OCP: u32 = 2
+export const GEN_8125: u32 = 3
+export const GEN_8126: u32 = 4
+export const XID_MASK: u32 = 0x0fcf
+export const XID_SHIFT: u32 = 20
+export const XID_OCP_MIN: u32 = 0x04c0
+export const XID_8125_MIN: u32 = 0x0600
+export const XID_8125A: u32 = 0x0609
+export const XID_8125B: u32 = 0x0641
+export const XID_8125D: u32 = 0x0688
+export const XID_8126A_1: u32 = 0x0649
+export const XID_8126A_2: u32 = 0x064a
+export const REG_MAC0: u32 = 0x0000
+export const REG_MAC4: u32 = 0x0004
+export const REG_MAR0: u32 = 0x0008
+export const REG_MAR4: u32 = 0x000c
+export const REG_TNPDS_LO: u32 = 0x0020
+export const REG_TNPDS_HI: u32 = 0x0024
+export const REG_CHIP_CMD: u32 = 0x0037
+export const REG_TPPOLL: u32 = 0x0038
+export const REG_IMR0_8125: u32 = 0x0038
+export const REG_IMR_8168: u32 = 0x003c
+export const REG_ISR0_8125: u32 = 0x003c
+export const REG_ISR_8168: u32 = 0x003e
+export const REG_TX_CONFIG: u32 = 0x0040
+export const REG_RX_CONFIG: u32 = 0x0044
+export const REG_CFG9346: u32 = 0x0050
+export const REG_PHYAR: u32 = 0x0060
+export const REG_PHY_STATUS: u32 = 0x006c
+export const REG_TPPOLL_8125: u32 = 0x0090
+export const REG_GPHY_OCP: u32 = 0x00b8
+export const REG_RX_MAX_SIZE: u32 = 0x00da
+export const REG_CPLUS_CMD: u32 = 0x00e0
+export const REG_INTR_MITIGATE: u32 = 0x00e2
+export const REG_RDSAR_LO: u32 = 0x00e4
+export const REG_RDSAR_HI: u32 = 0x00e8
+export const REG_MAX_TX_PKT_SIZE: u32 = 0x00ec
+export const CMD_TX_ENABLE: u32 = 1 << 2
+export const CMD_RX_ENABLE: u32 = 1 << 3
+export const CMD_RESET: u32 = 1 << 4
+export const TPPOLL_NPQ_8168: u32 = 0x40
+export const TPPOLL_NPQ_8125: u32 = 0x0001
+export const CFG9346_LOCK: u32 = 0x00
+export const CFG9346_UNLOCK: u32 = 0xc0
+export const TX_IFG_NORMAL: u32 = 0x03000000
+export const TX_MXDMA_UNLIMITED: u32 = 0x00000700
+export const TX_CONFIG_INIT: u32 = TX_IFG_NORMAL | TX_MXDMA_UNLIMITED
+export const RX_APM: u32 = 1 << 1
+export const RX_AM: u32 = 1 << 2
+export const RX_AB: u32 = 1 << 3
+export const RX_MXDMA_UNLIMITED: u32 = 0x00000700
+export const RX_FIFO_NONE: u32 = 0x0000e000
+export const RX_CONFIG_INIT: u32 = RX_APM | RX_AM | RX_AB | RX_MXDMA_UNLIMITED | RX_FIFO_NONE
+export const CPLUS_RX_CHKSUM: u32 = 1 << 5
+export const MAX_TX_PKT_8168: u32 = 0x3b
+export const MAX_TX_PKT_8125: u32 = 0x3f
+export const INTR_MITIGATE_8168: u32 = 0x5151
+export const INTR_MITIGATE_8125: u32 = 0x0000
+export const IRQ_RX_OK: u32 = 1 << 0
+export const IRQ_RX_ERR: u32 = 1 << 1
+export const IRQ_TX_OK: u32 = 1 << 2
+export const IRQ_TX_ERR: u32 = 1 << 3
+export const IRQ_RX_DU: u32 = 1 << 4
+export const IRQ_LINK_CHG: u32 = 1 << 5
+export const IRQ_RX_FOVW: u32 = 1 << 6
+export const IRQ_MASK_DEFAULT: u32 = IRQ_RX_OK | IRQ_RX_ERR | IRQ_TX_OK | IRQ_TX_ERR | IRQ_RX_DU | IRQ_LINK_CHG | IRQ_RX_FOVW
+export const PHYAR_WRITE_FLAG: u32 = 0x80000000
+export const GPHY_OCP_WRITE_FLAG: u32 = 0x80000000
+export const GPHY_OCP_MII_BASE: u32 = 0xa400
+export const GPHY_OCP_AN_10G_CTL: u32 = 0xa5d4
+export const GPHY_ADV_2500M: u32 = 1 << 7
+export const GPHY_ADV_5000M: u32 = 1 << 8
+export const PHY_ST_FULL_DUP: u32 = 1 << 0
+export const PHY_ST_LINK_UP: u32 = 1 << 1
+export const PHY_ST_10M: u32 = 1 << 2
+export const PHY_ST_100M: u32 = 1 << 3
+export const PHY_ST_1000M: u32 = 1 << 4
+export const PHY_ST_2500M: u32 = 1 << 10
+export const PHY_ST_5000M: u32 = 1 << 12
+export const NRX: u32 = 64
+export const NTX: u32 = 64
+export const RING_MASK: u32 = 63
+export const RING_BYTES: u32 = 1024
+export const RING_ALIGN_MASK: u32 = 0xff
+export const BUF_SIZE: u32 = 2048
+export const BUF_POOL_BYTES: u32 = 131072
+export const MIN_FRAME: u32 = 14
+export const MAX_FRAME: u32 = 1518
+export const FCS_BYTES: u32 = 4
+export const MIN_RAW_RX_BYTES: u32 = 18
+export const DESC_OWN: u32 = 1 << 31
+export const DESC_EOR: u32 = 1 << 30
+export const DESC_FS: u32 = 1 << 29
+export const DESC_LS: u32 = 1 << 28
+export const DESC_FS_LS: u32 = DESC_FS | DESC_LS
+export const DESC_RX_RES: u32 = 1 << 21
+export const DESC_RX_PROTO_SHIFT: u32 = 17
+export const DESC_RX_IPF: u32 = 1 << 16
+export const DESC_RX_UDPF: u32 = 1 << 15
+export const DESC_RX_TCPF: u32 = 1 << 14
+export const DESC_RX_LEN_MASK: u32 = 0x3fff
+export const TX_V2_IPCS: u32 = 1 << 29
+export const TX_V2_UDPCS: u32 = 1 << 30
+export const TX_V2_TCPCS: u32 = 1 << 31
+export const RX_CSUM_NONE: u32 = 0
+export const RX_CSUM_GOOD: u32 = 1
+export const RX_CSUM_BAD_IP: u32 = 2
+export const RX_CSUM_BAD_L4: u32 = 3
+export const DMA_RX_RING: u32 = 0
+export const DMA_TX_RING: u32 = 1
+export const DMA_RX_BUF: u32 = 2
+export const DMA_TX_BUF: u32 = 3
+export const SYNC_FOR_DEV: u32 = 1
+export const SYNC_FOR_CPU: u32 = 2
+export const SLEEP_STEP_NS: u32 = 1000000
+export const TX_TIMEOUT_NS: u32 = 1000000000
+export const RESET_POLLS: u32 = 100
+export const PHY_POLLS: u32 = 2000
+
+export struct RtlDesc
+	opts1: u32
+	opts2: u32
+	addr: u64
+end
+const assert(sizeof(RtlDesc) == 16)
+
+export struct RtlOps
+	read8: u64
+	read16: u64
+	read32: u64
+	write8: u64
+	write16: u64
+	write32: u64
+	sleep_ns: u64
+	clock_ns: u64
+	dma_sync: u64
+	barrier: u64
+end
+const assert(sizeof(RtlOps) == 80)
+
+export struct RtlState
+	ops: u64
+	io_ctx: u64
+	rx_ring_va: u64
+	rx_ring_iova: u64
+	tx_ring_va: u64
+	tx_ring_iova: u64
+	rx_buf_va: u64
+	tx_buf_va: u64
+	rx_buf_iova_ptr: u64
+	tx_buf_iova_ptr: u64
+	xid: u32
+	gen: u32
+	rx_cur: u32
+	tx_cur: u32
+	mac: [8]u8
+	last_rx_csum: u32
+	last_rx_opts1: u32
+	rx_packets: u64
+	tx_packets: u64
+	rx_errors: u64
+	rx_csum_good: u64
+	rx_csum_errors: u64
+end
+const assert(sizeof(RtlState) == 152)
+
+const assert(offsetof(RtlDesc, opts1) == 0)
+const assert(offsetof(RtlDesc, opts2) == 4)
+const assert(offsetof(RtlDesc, addr) == 8)
+
+const assert(offsetof(RtlOps, read8) == 0)
+const assert(offsetof(RtlOps, read16) == 8)
+const assert(offsetof(RtlOps, read32) == 16)
+const assert(offsetof(RtlOps, write8) == 24)
+const assert(offsetof(RtlOps, write16) == 32)
+const assert(offsetof(RtlOps, write32) == 40)
+const assert(offsetof(RtlOps, sleep_ns) == 48)
+const assert(offsetof(RtlOps, clock_ns) == 56)
+const assert(offsetof(RtlOps, dma_sync) == 64)
+const assert(offsetof(RtlOps, barrier) == 72)
+
+const assert(offsetof(RtlState, ops) == 0)
+const assert(offsetof(RtlState, io_ctx) == 8)
+const assert(offsetof(RtlState, rx_ring_va) == 16)
+const assert(offsetof(RtlState, rx_ring_iova) == 24)
+const assert(offsetof(RtlState, tx_ring_va) == 32)
+const assert(offsetof(RtlState, tx_ring_iova) == 40)
+const assert(offsetof(RtlState, rx_buf_va) == 48)
+const assert(offsetof(RtlState, tx_buf_va) == 56)
+const assert(offsetof(RtlState, rx_buf_iova_ptr) == 64)
+const assert(offsetof(RtlState, tx_buf_iova_ptr) == 72)
+const assert(offsetof(RtlState, xid) == 80)
+const assert(offsetof(RtlState, gen) == 84)
+const assert(offsetof(RtlState, rx_cur) == 88)
+const assert(offsetof(RtlState, tx_cur) == 92)
+const assert(offsetof(RtlState, mac) == 96)
+const assert(offsetof(RtlState, last_rx_csum) == 104)
+const assert(offsetof(RtlState, last_rx_opts1) == 108)
+const assert(offsetof(RtlState, rx_packets) == 112)
+const assert(offsetof(RtlState, tx_packets) == 120)
+const assert(offsetof(RtlState, rx_errors) == 128)
+const assert(offsetof(RtlState, rx_csum_good) == 136)
+const assert(offsetof(RtlState, rx_csum_errors) == 144)
+
+region text
+	function _rd8(state: *RtlState, off: u32): u8
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.read8 == 0 then return 0 end
+		local fn = ops.read8 as function(u64, u32): u8
+		return fn(state.io_ctx, off)
+	end
+	function _rd16(state: *RtlState, off: u32): u16
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.read16 == 0 then return 0 end
+		local fn = ops.read16 as function(u64, u32): u16
+		return fn(state.io_ctx, off)
+	end
+	function _rd32(state: *RtlState, off: u32): u32
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.read32 == 0 then return 0 end
+		local fn = ops.read32 as function(u64, u32): u32
+		return fn(state.io_ctx, off)
+	end
+	function _wr8(state: *RtlState, off: u32, val: u8)
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.write8 == 0 then return end
+		local fn = ops.write8 as function(u64, u32, u8)
+		fn(state.io_ctx, off, val)
+	end
+	function _wr16(state: *RtlState, off: u32, val: u16)
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.write16 == 0 then return end
+		local fn = ops.write16 as function(u64, u32, u16)
+		fn(state.io_ctx, off, val)
+	end
+	function _wr32(state: *RtlState, off: u32, val: u32)
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.write32 == 0 then return end
+		local fn = ops.write32 as function(u64, u32, u32)
+		fn(state.io_ctx, off, val)
+	end
+	function _sleep(state: *RtlState, ns: u64)
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.sleep_ns == 0 then return end
+		local fn = ops.sleep_ns as function(u64, u64)
+		fn(state.io_ctx, ns)
+	end
+	function _clock(state: *RtlState): u64
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.clock_ns == 0 then return 0 end
+		local fn = ops.clock_ns as function(u64): u64
+		return fn(state.io_ctx)
+	end
+	function _sync(state: *RtlState, kind: u32, off: u32, len: u32, dir: u32)
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.dma_sync == 0 then return end
+		local fn = ops.dma_sync as function(u64, u32, u32, u32, u32)
+		fn(state.io_ctx, kind, off, len, dir)
+	end
+	function _barrier(state: *RtlState)
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.barrier == 0 then return end
+		local fn = ops.barrier as function(u64)
+		fn(state.io_ctx)
+	end
+	function _swap(v: u32): u32
+		return bswap32(v)
+	end
+	function _ring(state: *RtlState, tx: bool): *RtlDesc
+		if tx then return state.tx_ring_va as *RtlDesc end
+		return state.rx_ring_va as *RtlDesc
+	end
+	function _iova(state: *RtlState, tx: bool): *u64
+		if tx then return state.tx_buf_iova_ptr as *u64 end
+		return state.rx_buf_iova_ptr as *u64
+	end
+	function _refill(state: *RtlState, idx: u32, tx: bool)
+		local ring: *RtlDesc = _ring(state, tx)
+		local iova: *u64 = _iova(state, tx)
+		ring[idx as usize].addr = iova[idx as usize]
+		ring[idx as usize].opts2 = 0
+		local flags: u32 = 0
+		if not tx then flags = DESC_OWN | BUF_SIZE end
+		if idx == RING_MASK then flags |= DESC_EOR end
+		ring[idx as usize].opts1 = flags
+	end
+	function _valid(state: *RtlState): bool
+		return state ~= 0 as *RtlState and state.ops ~= 0
+	end
+
+	export function classify_pci_id(dev_id: u16): u32
+		if dev_id == PCI_DEV_RTL8168 as u16 or dev_id == PCI_DEV_RTL8161 as u16 or dev_id == PCI_DEV_RTL8162 as u16 or dev_id == PCI_DEV_RTL8169 as u16 then return FAMILY_8168 end
+		if dev_id == PCI_DEV_RTL8167 as u16 or dev_id == PCI_DEV_RTL8136 as u16 or dev_id == PCI_DEV_RTL2600 as u16 then return FAMILY_8168 end
+		if dev_id == PCI_DEV_RTL8125 as u16 or dev_id == PCI_DEV_KILLER_E3000 as u16 then return FAMILY_8125 end
+		if dev_id == PCI_DEV_RTL8126 as u16 or dev_id == PCI_DEV_KILLER_E5000 as u16 then return FAMILY_8126 end
+		return FAMILY_NONE
+	end
+
+	export function classify_txconfig_xid(tx_config: u32): u32
+		if tx_config == 0xffffffff then return GEN_UNKNOWN end
+		local xid: u32 = (tx_config >> XID_SHIFT) & XID_MASK
+		if xid == XID_8126A_1 or xid == XID_8126A_2 then return GEN_8126 end
+		if xid >= XID_8125_MIN then return GEN_8125 end
+		if xid >= XID_OCP_MIN then return GEN_8168_OCP end
+		return GEN_8168_LEGACY
+	end
+
+	export function multicast_hash_bit(mac: *const u8): u32
+		if mac == 0 as *const u8 then return 0 end
+		local hash: u32 = ~crc32.hash(mac, 6) & 0x3f
+		local bit: u32 = 0
+		local i: u32 = 0
+		while i < 6 do bit = (bit << 1) | (hash & 1); hash >>= 1; i += 1 end
+		return bit
+	end
+
+	export function set_multicast(state: *RtlState, mac_list: *const u8, count: u32)
+		if not _valid(state) then return end
+		local lo: u32 = 0
+		local hi: u32 = 0
+		if count == 0xffffffff then lo = 0xffffffff; hi = 0xffffffff elseif mac_list ~= 0 as *const u8 then
+			local i: u32 = 0
+			while i < count do
+				local bit: u32 = multicast_hash_bit(&mac_list[(i as usize) * 6])
+				if bit < 32 then lo |= 1 << bit else hi |= 1 << (bit - 32) end
+				i += 1
+			end
+		end
+		_wr32(state, REG_MAR0, _swap(hi)); _wr32(state, REG_MAR4, _swap(lo))
+	end
+
+	export function phy_ocp_read(state: *RtlState, ocp_addr: u16, out_val: *u16): i32
+		if not _valid(state) or out_val == 0 as *u16 then return ERR_INVAL end
+		_wr32(state, REG_GPHY_OCP, ((ocp_addr & 0xfffe) as u32) << 15)
+		local polls: u32 = PHY_POLLS
+		while polls > 0 do
+			local val: u32 = _rd32(state, REG_GPHY_OCP)
+			if (val & GPHY_OCP_WRITE_FLAG) ~= 0 then out_val.* = val as u16; return STATUS_OK as i32 end
+			polls -= 1
+		end
+		out_val.* = 0
+		return ERR_TIMED_OUT
+	end
+
+	export function phy_ocp_write(state: *RtlState, ocp_addr: u16, val: u16): i32
+		if not _valid(state) then return ERR_INVAL end
+		_wr32(state, REG_GPHY_OCP, (((ocp_addr & 0xfffe) as u32) << 15) | (val as u32) | GPHY_OCP_WRITE_FLAG)
+		local polls: u32 = PHY_POLLS
+		while polls > 0 do
+			if (_rd32(state, REG_GPHY_OCP) & GPHY_OCP_WRITE_FLAG) == 0 then return STATUS_OK as i32 end
+			polls -= 1
+		end
+		return ERR_TIMED_OUT
+	end
+
+	export function phy_read(state: *RtlState, mii_reg: u8, out_val: *u16): i32
+		if not _valid(state) or out_val == 0 as *u16 then return ERR_INVAL end
+		if state.gen ~= GEN_8168_LEGACY then return phy_ocp_read(state, (GPHY_OCP_MII_BASE + (((mii_reg & 0x1f) as u32) << 1)) as u16, out_val) end
+		_wr32(state, REG_PHYAR, ((mii_reg & 0x1f) as u32) << 16)
+		local polls: u32 = PHY_POLLS
+		while polls > 0 do
+			local val: u32 = _rd32(state, REG_PHYAR)
+			if (val & PHYAR_WRITE_FLAG) ~= 0 then out_val.* = val as u16; return STATUS_OK as i32 end
+			polls -= 1
+		end
+		out_val.* = 0
+		return ERR_TIMED_OUT
+	end
+
+	export function phy_write(state: *RtlState, mii_reg: u8, val: u16): i32
+		if not _valid(state) then return ERR_INVAL end
+		if state.gen ~= GEN_8168_LEGACY then return phy_ocp_write(state, (GPHY_OCP_MII_BASE + (((mii_reg & 0x1f) as u32) << 1)) as u16, val) end
+		_wr32(state, REG_PHYAR, (((mii_reg & 0x1f) as u32) << 16) | (val as u32) | PHYAR_WRITE_FLAG)
+		local polls: u32 = PHY_POLLS
+		while polls > 0 do
+			if (_rd32(state, REG_PHYAR) & PHYAR_WRITE_FLAG) == 0 then return STATUS_OK as i32 end
+			polls -= 1
+		end
+		return ERR_TIMED_OUT
+	end
+
+	export function mask_irqs(state: *RtlState)
+		if not _valid(state) then return end
+		if state.gen >= GEN_8125 then _wr32(state, REG_IMR0_8125, 0) else
+			_wr16(state, REG_IMR_8168, 0)
+			if state.gen == GEN_UNKNOWN then _wr32(state, REG_IMR0_8125, 0) end
+		end
+	end
+
+	export function handle_irq(state: *RtlState): u32
+		if not _valid(state) then return 0 end
+		if state.gen >= GEN_8125 then
+			local val: u32 = _rd32(state, REG_ISR0_8125)
+			if val ~= 0 then _wr32(state, REG_ISR0_8125, val) end
+			return val
+		end
+		local val: u16 = _rd16(state, REG_ISR_8168)
+		if val ~= 0 then _wr16(state, REG_ISR_8168, val) end
+		return val as u32
+	end
+
+	export function read_link_speed(state: *RtlState): u32
+		if not _valid(state) then return 0 end
+		local raw: u32
+		if state.gen >= GEN_8125 then raw = _rd32(state, REG_PHY_STATUS) else raw = _rd8(state, REG_PHY_STATUS) as u32 end
+		if (raw & PHY_ST_LINK_UP) == 0 then return 0 end
+		if (raw & PHY_ST_5000M) ~= 0 then return 5000 end
+		if (raw & PHY_ST_2500M) ~= 0 then return 2500 end
+		if (raw & PHY_ST_1000M) ~= 0 then return 1000 end
+		if (raw & PHY_ST_100M) ~= 0 then return 100 end
+		if (raw & PHY_ST_10M) ~= 0 then return 10 end
+		return 0
+	end
+
+	export function init(state: *RtlState): i32
+		if not _valid(state) then return ERR_INVAL end
+		local ops: *RtlOps = state.ops as *RtlOps
+		if ops.read8 == 0 or ops.read16 == 0 or ops.read32 == 0 or ops.write8 == 0 or ops.write16 == 0 or ops.write32 == 0 then return ERR_INVAL end
+		if state.rx_ring_va == 0 or state.tx_ring_va == 0 or state.rx_buf_va == 0 or state.tx_buf_va == 0 or state.rx_buf_iova_ptr == 0 or state.tx_buf_iova_ptr == 0 then return ERR_INVAL end
+		if ((state.rx_ring_iova | state.tx_ring_iova) & RING_ALIGN_MASK as u64) ~= 0 then return ERR_INVAL end
+		local txcfg: u32 = _rd32(state, REG_TX_CONFIG)
+		local gen: u32 = classify_txconfig_xid(txcfg)
+		if gen == GEN_UNKNOWN then return ERR_UNSUPPORTED end
+		state.gen = gen; state.xid = (txcfg >> XID_SHIFT) & XID_MASK
+		mask_irqs(state); local irq: u32 = handle_irq(state)
+		_wr32(state, REG_RX_CONFIG, 0); _wr8(state, REG_CHIP_CMD, 0); _wr8(state, REG_CHIP_CMD, CMD_RESET as u8)
+		local polls: u32 = RESET_POLLS
+		while polls > 0 do
+			if (_rd8(state, REG_CHIP_CMD) & CMD_RESET as u8) == 0 then break end
+			_sleep(state, SLEEP_STEP_NS as u64); polls -= 1
+		end
+		if polls == 0 then return ERR_TIMED_OUT end
+		mask_irqs(state); irq = handle_irq(state)
+		local mac: *u8 = &state.mac[0]
+		local mac32: *u32 = mac as *u32
+		mac32.* = _rd32(state, REG_MAC0)
+		local mac16: *u16 = &mac[4] as *u16
+		mac16.* = _rd16(state, REG_MAC4)
+		mac[6] = 0; mac[7] = 0
+		_sync(state, DMA_RX_BUF, 0, BUF_POOL_BYTES, SYNC_FOR_CPU)
+		local i: u32 = 0
+		while i < NRX do _refill(state, i, false); i += 1 end
+		i = 0
+		while i < NTX do _refill(state, i, true); i += 1 end
+		_sync(state, DMA_RX_RING, 0, RING_BYTES, SYNC_FOR_DEV); _sync(state, DMA_TX_RING, 0, RING_BYTES, SYNC_FOR_DEV); _barrier(state)
+		state.rx_cur = 0; state.tx_cur = 0; state.last_rx_csum = 0; state.last_rx_opts1 = 0
+		_wr8(state, REG_CFG9346, CFG9346_UNLOCK as u8)
+		_wr16(state, REG_CPLUS_CMD, _rd16(state, REG_CPLUS_CMD) | CPLUS_RX_CHKSUM as u16)
+		_wr16(state, REG_RX_MAX_SIZE, BUF_SIZE as u16)
+		if gen >= GEN_8125 then _wr8(state, REG_MAX_TX_PKT_SIZE, MAX_TX_PKT_8125 as u8) else _wr8(state, REG_MAX_TX_PKT_SIZE, MAX_TX_PKT_8168 as u8) end
+		_wr32(state, REG_RDSAR_LO, state.rx_ring_iova as u32); _wr32(state, REG_RDSAR_HI, (state.rx_ring_iova >> 32) as u32)
+		_wr32(state, REG_TNPDS_LO, state.tx_ring_iova as u32); _wr32(state, REG_TNPDS_HI, (state.tx_ring_iova >> 32) as u32)
+		_wr32(state, REG_TX_CONFIG, TX_CONFIG_INIT); set_multicast(state, 0 as *const u8, 0)
+		if gen >= GEN_8125 then _wr16(state, REG_INTR_MITIGATE, INTR_MITIGATE_8125 as u16) else _wr16(state, REG_INTR_MITIGATE, INTR_MITIGATE_8168 as u16) end
+		_wr8(state, REG_CFG9346, CFG9346_LOCK as u8)
+		local phy: u16 = 0
+		local rc: i32 = phy_read(state, mii.BMCR as u8, &phy)
+		if rc ~= STATUS_OK as i32 then return rc end
+		local bmcr: u16 = phy & 0xf7ff
+		rc = phy_write(state, mii.BMCR as u8, bmcr)
+		if rc ~= STATUS_OK as i32 then return rc end
+		rc = phy_read(state, mii.ANAR as u8, &phy)
+		if rc ~= STATUS_OK as i32 then return rc end
+		rc = phy_write(state, mii.ANAR as u8, phy | mii.ADVERTISE_10_100_ALL as u16)
+		if rc ~= STATUS_OK as i32 then return rc end
+		rc = phy_read(state, mii.GBCR as u8, &phy)
+		if rc ~= STATUS_OK as i32 then return rc end
+		rc = phy_write(state, mii.GBCR as u8, phy | mii.GBCR_1000FULL as u16)
+		if rc ~= STATUS_OK as i32 then return rc end
+		if gen >= GEN_8125 then
+			rc = phy_ocp_read(state, GPHY_OCP_AN_10G_CTL as u16, &phy)
+			if rc ~= STATUS_OK as i32 then return rc end
+			if gen == GEN_8126 then phy |= (GPHY_ADV_2500M | GPHY_ADV_5000M) as u16 else phy |= GPHY_ADV_2500M as u16 end
+			rc = phy_ocp_write(state, GPHY_OCP_AN_10G_CTL as u16, phy)
+			if rc ~= STATUS_OK as i32 then return rc end
+		end
+		rc = phy_write(state, mii.BMCR as u8, bmcr | (mii.BMCR_ANENABLE | mii.BMCR_ANRESTART) as u16)
+		if rc ~= STATUS_OK as i32 then return rc end
+		_wr8(state, REG_CHIP_CMD, (CMD_TX_ENABLE | CMD_RX_ENABLE) as u8); _wr32(state, REG_RX_CONFIG, RX_CONFIG_INIT)
+		irq = handle_irq(state)
+		if gen >= GEN_8125 then _wr32(state, REG_IMR0_8125, IRQ_MASK_DEFAULT) else _wr16(state, REG_IMR_8168, IRQ_MASK_DEFAULT as u16) end
+		return STATUS_OK as i32
+	end
+
+	function _pause()
+		asm portable (clobber()) [=[
+			if_arch x86
+				pause
+			elseif_arch aarch64
+				yield
+			end
+		]=]
+	end
+
+	export function tx_submit(state: *RtlState, frame_ptr: *const u8, frame_len: u32, csum_flags: u32): i32
+		if not _valid(state) or frame_ptr == 0 as *const u8 then return ERR_INVAL end
+		if frame_len < MIN_FRAME then return ERR_INVAL end
+		if frame_len > MAX_FRAME then return ERR_RANGE end
+		local idx: u32 = state.tx_cur & RING_MASK
+		local dst: *u8 = ((state.tx_buf_va + ((idx as u64) << 11)) as *u8)
+		local copied = mem.copy(dst, frame_ptr, frame_len as usize)
+		_sync(state, DMA_TX_BUF, idx << 11, frame_len, SYNC_FOR_DEV)
+		local ring: *RtlDesc = _ring(state, true)
+		local iova: *u64 = _iova(state, true)
+		ring[idx as usize].addr = iova[idx as usize]; ring[idx as usize].opts2 = csum_flags
+		_sync(state, DMA_TX_RING, 0, RING_BYTES, SYNC_FOR_DEV); _barrier(state)
+		local flags: u32 = DESC_OWN | DESC_FS_LS | frame_len
+		if idx == RING_MASK then flags |= DESC_EOR end
+		ring[idx as usize].opts1 = flags
+		_sync(state, DMA_TX_RING, 0, RING_BYTES, SYNC_FOR_DEV); _barrier(state)
+		state.tx_cur = (idx + 1) & RING_MASK
+		if state.gen >= GEN_8125 then _wr16(state, REG_TPPOLL_8125, TPPOLL_NPQ_8125 as u16) else _wr8(state, REG_TPPOLL, TPPOLL_NPQ_8168 as u8) end
+		local start: u64 = _clock(state)
+		local spins: u32 = 0
+		while spins < 1000 do
+			_sync(state, DMA_TX_RING, 0, RING_BYTES, SYNC_FOR_CPU); _barrier(state)
+			if (ring[idx as usize].opts1 & DESC_OWN) == 0 then state.tx_packets += 1; return STATUS_OK as i32 end
+			spins += 1
+			if spins <= 16 then _pause() else
+				if _clock(state) - start >= TX_TIMEOUT_NS as u64 then return ERR_TIMED_OUT end
+				_sleep(state, SLEEP_STEP_NS as u64)
+			end
+		end
+		return ERR_TIMED_OUT
+	end
+
+	export function rx_poll(state: *RtlState, out_frame: *u8, out_cap: u32): i32
+		if not _valid(state) or out_frame == 0 as *u8 then return ERR_INVAL end
+		local tries: u32 = NRX
+		while tries > 0 do
+			_sync(state, DMA_RX_RING, 0, RING_BYTES, SYNC_FOR_CPU); _barrier(state)
+			local idx: u32 = state.rx_cur & RING_MASK
+			local ring: *RtlDesc = _ring(state, false)
+			local flags: u32 = ring[idx as usize].opts1
+			if (flags & DESC_OWN) ~= 0 then return ERR_AGAIN end
+			if (flags & DESC_FS_LS) == DESC_FS_LS and (flags & DESC_RX_RES) == 0 and (flags & DESC_RX_LEN_MASK) >= MIN_RAW_RX_BYTES then
+				local len: u32 = (flags & DESC_RX_LEN_MASK) - FCS_BYTES
+				if len > MAX_FRAME then len = MAX_FRAME end
+				state.last_rx_opts1 = flags
+				local proto: u32 = (flags >> DESC_RX_PROTO_SHIFT) & 3
+				if proto == 0 then state.last_rx_csum = RX_CSUM_NONE else
+					if (flags & DESC_RX_IPF) ~= 0 then state.last_rx_csum = RX_CSUM_BAD_IP; state.rx_csum_errors += 1 elseif proto == 1 and (flags & DESC_RX_TCPF) ~= 0 then state.last_rx_csum = RX_CSUM_BAD_L4; state.rx_csum_errors += 1 elseif proto == 2 and (flags & DESC_RX_UDPF) ~= 0 then state.last_rx_csum = RX_CSUM_BAD_L4; state.rx_csum_errors += 1 else state.last_rx_csum = RX_CSUM_GOOD; state.rx_csum_good += 1 end
+				end
+				if len <= out_cap then
+					_sync(state, DMA_RX_BUF, idx << 11, len, SYNC_FOR_CPU)
+					local src: *const u8 = ((state.rx_buf_va + ((idx as u64) << 11)) as *const u8)
+					local copied = mem.copy(out_frame, src, len as usize)
+				end
+				_refill(state, idx, false); _sync(state, DMA_RX_RING, 0, RING_BYTES, SYNC_FOR_DEV); _barrier(state)
+				state.rx_cur = (idx + 1) & RING_MASK
+				if len > out_cap then return ERR_RANGE end
+				state.rx_packets += 1
+				return len as i32
+			end
+			state.rx_errors += 1
+			_refill(state, idx, false); _sync(state, DMA_RX_RING, 0, RING_BYTES, SYNC_FOR_DEV); _barrier(state)
+			state.rx_cur = (idx + 1) & RING_MASK
+			tries -= 1
+		end
+		return ERR_AGAIN
+	end
+
+	export function quiesce(state: *RtlState)
+		if not _valid(state) then return end
+		mask_irqs(state); local irq: u32 = handle_irq(state)
+		_wr32(state, REG_RX_CONFIG, 0); _wr8(state, REG_CHIP_CMD, 0); _wr8(state, REG_CHIP_CMD, CMD_RESET as u8)
+		local polls: u32 = RESET_POLLS
+		while polls > 0 do
+			if (_rd8(state, REG_CHIP_CMD) & CMD_RESET as u8) == 0 then break end
+			_sleep(state, SLEEP_STEP_NS as u64); polls -= 1
+		end
+		mask_irqs(state); irq = handle_irq(state)
+	end
+
+end

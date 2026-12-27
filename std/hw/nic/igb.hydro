@@ -1,0 +1,186 @@
+// std/hw/nic/igb.hydro — Layer 1: Intel igb/igc (82576/I350/I210/I211 1GbE & I225/I226 2.5GbE) Registers, Descriptors & Helpers
+
+module_version 1, 0, 0
+
+export const PCI_VENDOR_INTEL: u32 = 0x8086
+export const FAMILY_NONE: u32 = 0
+export const FAMILY_IGB_1G: u32 = 1
+export const FAMILY_IGC_2500: u32 = 2
+export const DEV_82576_COPPER: u32 = 0x10c9
+export const DEV_82576_FIBER: u32 = 0x10e6
+export const DEV_82576_SERDES: u32 = 0x10e7
+export const DEV_82576_QUAD_COPPER: u32 = 0x10e8
+export const DEV_82576_NS: u32 = 0x150a
+export const DEV_82576_SERDES_QUAD: u32 = 0x150d
+export const DEV_82576_NS_SERDES: u32 = 0x1518
+export const DEV_82576_QUAD_ET2: u32 = 0x1526
+export const DEV_I350_MIN: u32 = 0x1521
+export const DEV_I350_MAX: u32 = 0x1524
+export const DEV_I210_COPPER: u32 = 0x1533
+export const DEV_I210_RANGE_MIN: u32 = 0x1536
+export const DEV_I210_RANGE_MAX: u32 = 0x1539
+export const DEV_I210_COPPER_FLASHL: u32 = 0x157b
+export const DEV_I210_SERDES_FLASHL: u32 = 0x157c
+export const DEV_I225_LM: u32 = 0x15f2
+export const DEV_I225_V: u32 = 0x15f3
+export const DEV_I225_IT: u32 = 0x0d9f
+export const DEV_I225_K: u32 = 0x3100
+export const DEV_I225_K2: u32 = 0x3101
+export const DEV_I225_LMVP: u32 = 0x5502
+export const DEV_I225_V2: u32 = 0x5503
+export const DEV_I225_BLANK_NVM: u32 = 0x15f7
+export const DEV_I225_I: u32 = 0x15f8
+export const DEV_I226_MIN: u32 = 0x125b
+export const DEV_I226_MAX: u32 = 0x125f
+export const DEV_I226_K: u32 = 0x5504
+export const DEV_I226_IT2: u32 = 0x5505
+export const REG_CTRL: u32 = 0x0000
+export const REG_STATUS: u32 = 0x0008
+export const REG_EECD: u32 = 0x0010
+export const REG_EERD: u32 = 0x0014
+export const REG_CTRL_EXT: u32 = 0x0018
+export const REG_MDIC: u32 = 0x0020
+export const REG_RCTL: u32 = 0x0100
+export const REG_TCTL: u32 = 0x0400
+export const REG_TIPG: u32 = 0x0410
+export const REG_ICR: u32 = 0x1500
+export const REG_IMS: u32 = 0x1508
+export const REG_IMC: u32 = 0x150c
+export const REG_GPIE: u32 = 0x1514
+export const REG_EIMS: u32 = 0x1524
+export const REG_EIMC: u32 = 0x1528
+export const REG_EIAC: u32 = 0x152c
+export const REG_EICR: u32 = 0x1580
+export const REG_EITR0: u32 = 0x1680
+export const REG_IVAR0: u32 = 0x1700
+export const REG_IVAR_MISC: u32 = 0x1740
+export const REG_RXPBSIZE: u32 = 0x2404
+export const REG_TXPBSIZE: u32 = 0x3404
+export const REG_RXCSUM: u32 = 0x5000
+export const REG_RLPML: u32 = 0x5004
+export const REG_MTA0: u32 = 0x5200
+export const REG_RAL0: u32 = 0x5400
+export const REG_RAH0: u32 = 0x5404
+export const REG_MRQC: u32 = 0x5818
+export const REG_SWSM: u32 = 0x5b50
+export const REG_SW_FW_SYNC: u32 = 0x5b5c
+export const REG_RDBAL0: u32 = 0xc000
+export const REG_RDBAH0: u32 = 0xc004
+export const REG_RDLEN0: u32 = 0xc008
+export const REG_SRRCTL: u32 = 0xc00c
+export const REG_RDH0: u32 = 0xc010
+export const REG_RDT0: u32 = 0xc018
+export const REG_RXDCTL: u32 = 0xc028
+export const REG_TDBAL0: u32 = 0xe000
+export const REG_TDBAH0: u32 = 0xe004
+export const REG_TDLEN0: u32 = 0xe008
+export const REG_TDH0: u32 = 0xe010
+export const REG_TDT0: u32 = 0xe018
+export const REG_TXDCTL: u32 = 0xe028
+export const CTRL_GIO_MASTER_DIS: u32 = 1 << 2
+export const CTRL_SLU: u32 = 1 << 6
+export const CTRL_RST: u32 = 1 << 26
+export const CTRL_KEEP_MASK: u32 = 0x7fffff73
+export const STATUS_LU: u32 = 1 << 1
+export const STATUS_SPEED_SHIFT: u32 = 6
+export const STATUS_SPEED_MASK: u32 = 0x3
+export const STATUS_SPEED_2500: u32 = 1 << 10
+export const STATUS_GIO_MASTER_EN: u32 = 1 << 19
+export const SWSM_SWESMBI: u32 = 1 << 1
+export const SWFW_SW_PHY_SM: u32 = 1 << 1
+export const SWFW_FW_PHY_SM: u32 = 1 << 17
+export const SWFW_PHY_MASK: u32 = SWFW_SW_PHY_SM | SWFW_FW_PHY_SM
+export const MDIC_PHYADD_1: u32 = 1 << 21
+export const MDIC_OP_WRITE: u32 = 1 << 26
+export const MDIC_OP_READ: u32 = 2 << 26
+export const MDIC_READY: u32 = 1 << 28
+export const MDIC_ERROR: u32 = 1 << 30
+export const GPIE_MSIX_INIT: u32 = 0xd0000010
+export const IVAR_Q0_VEC0: u32 = 0x00008080
+export const EITR_INIT: u32 = (488 << 2) | (1 << 31)
+export const EIMS_VEC0_OTHER: u32 = 0x80000001
+export const IGC_RXPBSIZE_INIT: u32 = 0x00000022
+export const IGC_TXPBSIZE_INIT: u32 = 0x00104114
+export const SRRCTL_INIT: u32 = 2 | (1 << 25) | (1 << 31)
+export const RXDCTL_ENABLE: u32 = 1 << 25
+export const RXDCTL_INIT: u32 = RXDCTL_ENABLE | 32 | (8 << 8) | (1 << 16)
+export const TXDCTL_ENABLE: u32 = 1 << 25
+export const TXDCTL_INIT: u32 = TXDCTL_ENABLE | 32 | (1 << 8) | (1 << 16)
+export const TXD_ADV_CMD_FLAGS: u32 = (3 << 20) | (1 << 24) | (1 << 25) | (1 << 27) | (1 << 29)
+export const DESC_STAT_DD: u32 = 1 << 0
+export const DESC_STAT_EOP: u32 = 1 << 1
+export const RXD_ERR_RXE: u32 = 0x80000000
+
+export struct AdvTxDesc, packed
+	buffer_addr: u64
+	cmd_type_len: u32
+	olinfo_status: u32
+end
+const assert(sizeof(AdvTxDesc) == 16)
+
+export struct AdvRxReadDesc, packed
+	pkt_addr: u64
+	hdr_addr: u64
+end
+const assert(sizeof(AdvRxReadDesc) == 16)
+
+export struct AdvRxWbDesc, packed
+	rss_pkt_info: u32
+	rss_hash: u32
+	status_error: u32
+	length: u16
+	vlan: u16
+end
+const assert(sizeof(AdvRxWbDesc) == 16)
+
+const assert(offsetof(AdvTxDesc, buffer_addr) == 0)
+const assert(offsetof(AdvTxDesc, cmd_type_len) == 8)
+const assert(offsetof(AdvTxDesc, olinfo_status) == 12)
+
+const assert(offsetof(AdvRxReadDesc, pkt_addr) == 0)
+const assert(offsetof(AdvRxReadDesc, hdr_addr) == 8)
+
+const assert(offsetof(AdvRxWbDesc, rss_pkt_info) == 0)
+const assert(offsetof(AdvRxWbDesc, rss_hash) == 4)
+const assert(offsetof(AdvRxWbDesc, status_error) == 8)
+const assert(offsetof(AdvRxWbDesc, length) == 12)
+const assert(offsetof(AdvRxWbDesc, vlan) == 14)
+
+region text
+	export function classify_pci_id(dev_id: u16): u32
+		if dev_id == DEV_82576_COPPER as u16 or dev_id == DEV_82576_FIBER as u16 or dev_id == DEV_82576_SERDES as u16 or dev_id == DEV_82576_QUAD_COPPER as u16 then return FAMILY_IGB_1G end
+		if dev_id == DEV_82576_NS as u16 or dev_id == DEV_82576_SERDES_QUAD as u16 or dev_id == DEV_82576_NS_SERDES as u16 or dev_id == DEV_82576_QUAD_ET2 as u16 then return FAMILY_IGB_1G end
+		if (dev_id >= DEV_I350_MIN as u16 and dev_id <= DEV_I350_MAX as u16) or dev_id == DEV_I210_COPPER as u16 or (dev_id >= DEV_I210_RANGE_MIN as u16 and dev_id <= DEV_I210_RANGE_MAX as u16) then return FAMILY_IGB_1G end
+		if dev_id == DEV_I210_COPPER_FLASHL as u16 or dev_id == DEV_I210_SERDES_FLASHL as u16 then return FAMILY_IGB_1G end
+		if dev_id == DEV_I225_LM as u16 or dev_id == DEV_I225_V as u16 or dev_id == DEV_I225_IT as u16 or dev_id == DEV_I225_K as u16 or dev_id == DEV_I225_K2 as u16 then return FAMILY_IGC_2500 end
+		if dev_id == DEV_I225_LMVP as u16 or dev_id == DEV_I225_V2 as u16 or dev_id == DEV_I225_BLANK_NVM as u16 or dev_id == DEV_I225_I as u16 then return FAMILY_IGC_2500 end
+		if (dev_id >= DEV_I226_MIN as u16 and dev_id <= DEV_I226_MAX as u16) or dev_id == DEV_I226_K as u16 or dev_id == DEV_I226_IT2 as u16 then return FAMILY_IGC_2500 end
+		return FAMILY_NONE
+	end
+
+	export function adv_tx_desc_fill(dst: *AdvTxDesc, addr: u64, len: u16, flags: u32)
+		if dst == 0 as *AdvTxDesc then return end
+		dst.buffer_addr = addr
+		dst.cmd_type_len = (flags & 0xffff0000) | (len as u32)
+		dst.olinfo_status = (len as u32) << 14
+	end
+
+	export function adv_rx_wb_done(desc: *const AdvRxWbDesc): bool
+		if desc == 0 as *const AdvRxWbDesc then return false end
+		return (desc.status_error & DESC_STAT_DD) ~= 0
+	end
+
+	export function adv_rx_wb_len(desc: *const AdvRxWbDesc): u16
+		if desc == 0 as *const AdvRxWbDesc then return 0 end
+		return desc.length
+	end
+
+	export function status_speed_mbps(status: u32, is_igc: bool): u32
+		if (status & STATUS_LU) == 0 then return 0 end
+		if ((is_igc as u8) & 1) ~= 0 and (status & STATUS_SPEED_2500) ~= 0 then return 2500 end
+		local speed: u32 = (status >> STATUS_SPEED_SHIFT) & STATUS_SPEED_MASK
+		if speed == 0 then return 10 elseif speed == 1 then return 100 end
+		return 1000
+	end
+
+end

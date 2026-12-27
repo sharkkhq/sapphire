@@ -57,11 +57,11 @@ EOF
 
 check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt "$TMP/check_pin.asm")
 echo "$check_out"
-if [ "$(printf '%s\n' "$check_out" | grep -c '16 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
-	echo "FAIL: expected '16 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
+if [ "$(printf '%s\n' "$check_out" | grep -c '17 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
+	echo "FAIL: expected '17 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
 	exit 1
 fi
-echo "PASS: 16/16 contracts PROVEN with 0 violated, 0 unproven, 0 findings on all 3 targets!"
+echo "PASS: 17/17 contracts PROVEN with 0 violated, 0 unproven, 0 findings on all 3 targets!"
 
 if [ -x ./hydro ]; then
 	echo "=== 4. Hydro FFI Check ==="

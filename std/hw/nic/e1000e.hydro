@@ -1,0 +1,176 @@
+// std/hw/nic/e1000e.hydro — Layer 1: Intel e1000e (82574/82583V & PCH 82577..I219) Registers, Descriptors & Helpers
+
+module_version 1, 0, 0
+
+export const PCI_VENDOR_INTEL: u32 = 0x8086
+export const FAMILY_NONE: u32 = 0
+export const FAMILY_82574: u32 = 1
+export const FAMILY_PCH: u32 = 2
+export const REG_CTRL: u32 = 0x0000
+export const REG_CTRL_DUP: u32 = 0x0004
+export const REG_STATUS: u32 = 0x0008
+export const REG_EECD: u32 = 0x0010
+export const REG_EERD: u32 = 0x0014
+export const REG_CTRL_EXT: u32 = 0x0018
+export const REG_MDIC: u32 = 0x0020
+export const REG_ICR: u32 = 0x00c0
+export const REG_ITR: u32 = 0x00c4
+export const REG_ICS: u32 = 0x00c8
+export const REG_IMS: u32 = 0x00d0
+export const REG_IMC: u32 = 0x00d8
+export const IVAR_82574: u32 = 0x00e4
+export const FEXTNVM7_PCH: u32 = 0x00e4
+export const REG_RCTL: u32 = 0x0100
+export const REG_TCTL: u32 = 0x0400
+export const REG_TIPG: u32 = 0x0410
+export const REG_LEDCTL: u32 = 0x0e00
+export const REG_EXTCNF_CTRL: u32 = 0x0f00
+export const REG_PBA: u32 = 0x1000
+export const REG_PBS: u32 = 0x1008
+export const REG_RDBAL: u32 = 0x2800
+export const REG_RDBAH: u32 = 0x2804
+export const REG_RDLEN: u32 = 0x2808
+export const REG_RDH: u32 = 0x2810
+export const REG_RDT: u32 = 0x2818
+export const REG_RXDCTL: u32 = 0x2828
+export const REG_TDBAL: u32 = 0x3800
+export const REG_TDBAH: u32 = 0x3804
+export const REG_TDLEN: u32 = 0x3808
+export const REG_TDH: u32 = 0x3810
+export const REG_TDT: u32 = 0x3818
+export const REG_TXDCTL: u32 = 0x3828
+export const REG_RXCSUM: u32 = 0x5000
+export const REG_RFCTL: u32 = 0x5008
+export const REG_MTA0: u32 = 0x5200
+export const REG_RAL0: u32 = 0x5400
+export const REG_RAH0: u32 = 0x5404
+export const REG_MANC: u32 = 0x5820
+export const REG_SWSM: u32 = 0x5b50
+export const REG_FWSM: u32 = 0x5b54
+export const REG_SW_FW_SYNC: u32 = 0x5b5c
+export const CTRL_GIO_DIS: u32 = 1 << 2
+export const CTRL_SLU: u32 = 1 << 6
+export const CTRL_RST: u32 = 1 << 26
+export const CTRL_KEEP_MASK: u32 = 0x7fffff73
+export const STATUS_FD: u32 = 1 << 0
+export const STATUS_LU: u32 = 1 << 1
+export const STATUS_SPEED_1000: u32 = 2 << 6
+export const STATUS_ASDV_1000: u32 = 2 << 8
+export const STATUS_GIO_EN: u32 = 1 << 19
+export const EECD_PRES: u32 = 1 << 8
+export const EECD_AUTO_RD: u32 = 1 << 9
+export const EERD_START: u32 = 1 << 0
+export const EERD_DONE: u32 = 1 << 1
+export const BM82574L_PHY_ID1: u32 = 0x0141
+export const BM82574L_PHY_ID2: u32 = 0x0cb1
+export const CTRL_EXT_NO_IAME: u32 = 0xf7ffffff
+export const CTRL_EXT_DRV_LOAD: u32 = 1 << 28
+export const CTRL_EXT_NO_DRVL: u32 = 0xefffffff
+export const EXTCNF_SWFLAG: u32 = 1 << 5
+export const EXTCNF_NO_SWFLAG: u32 = 0xffffffdf
+export const MDIC_REG_SHIFT: u32 = 16
+export const MDIC_PHY_SHIFT: u32 = 21
+export const MDIC_OP_WRITE: u32 = 1 << 26
+export const MDIC_OP_READ: u32 = 2 << 26
+export const MDIC_READY: u32 = 1 << 28
+export const MDIC_ERROR: u32 = 1 << 30
+export const ICR_TXDW: u32 = 1 << 0
+export const ICR_LSC: u32 = 1 << 2
+export const ICR_RXT0: u32 = 1 << 7
+export const ICR_INT_ASSERTED: u32 = 1 << 31
+export const ITR_INIT: u32 = 500
+export const RXCSUM_IPOFLD: u32 = 1 << 8
+export const RXCSUM_TUOFLD: u32 = 1 << 9
+export const RXCSUM_INIT: u32 = RXCSUM_IPOFLD | RXCSUM_TUOFLD
+export const RFCTL_EXTEN: u32 = 1 << 15
+export const IVAR_INIT: u32 = 0x00080808
+export const IMS_PCH_MASK: u32 = (1 << 7) | (1 << 4) | (1 << 2) | (1 << 0)
+export const IMS_82574_MASK: u32 = (1 << 24) | (1 << 22) | (1 << 20) | (1 << 7) | (1 << 4) | (1 << 2) | (1 << 0)
+export const RCTL_EN: u32 = 1 << 1
+export const RCTL_BAM: u32 = 1 << 15
+export const RCTL_SECRC: u32 = 1 << 26
+export const RCTL_INIT: u32 = RCTL_EN | RCTL_BAM | RCTL_SECRC
+export const TCTL_EN: u32 = 1 << 1
+export const TCTL_PSP: u32 = 1 << 3
+export const TCTL_COLD_MASK: u32 = 0xffc00fff
+export const TCTL_COLD_FD: u32 = 0x3f << 12
+export const TCTL_COLD_HD: u32 = 0x1ff << 12
+export const TCTL_INIT: u32 = TCTL_EN | TCTL_PSP | (0x0f << 4) | TCTL_COLD_FD
+export const TIPG_INIT: u32 = 0x0060200a
+export const RAH_AV: u32 = 1 << 31
+export const MTA_DWORDS: u32 = 128
+export const TXD_CMD_EOP: u32 = 1 << 0
+export const TXD_CMD_IFCS: u32 = 1 << 1
+export const TXD_CMD_RS: u32 = 1 << 3
+export const TXD_CMD_DEXT: u32 = 1 << 5
+export const TXD_CMD_SEND: u32 = TXD_CMD_EOP | TXD_CMD_IFCS | TXD_CMD_RS
+export const TXD_POPTS_IXSM: u32 = 1 << 0
+export const TXD_POPTS_TXSM: u32 = 1 << 1
+export const DESC_STAT_DD: u32 = 1 << 0
+export const DESC_STAT_EOP: u32 = 1 << 1
+
+export struct LegacyRxDesc, packed
+	addr: u64
+	length: u16
+	checksum: u16
+	status: u8
+	errors: u8
+	special: u16
+end
+const assert(sizeof(LegacyRxDesc) == 16)
+
+export struct LegacyTxDesc, packed
+	addr: u64
+	length: u16
+	cso: u8
+	cmd: u8
+	status: u8
+	css: u8
+	special: u16
+end
+const assert(sizeof(LegacyTxDesc) == 16)
+
+const assert(offsetof(LegacyRxDesc, addr) == 0)
+const assert(offsetof(LegacyRxDesc, length) == 8)
+const assert(offsetof(LegacyRxDesc, checksum) == 10)
+const assert(offsetof(LegacyRxDesc, status) == 12)
+const assert(offsetof(LegacyRxDesc, errors) == 13)
+const assert(offsetof(LegacyRxDesc, special) == 14)
+
+const assert(offsetof(LegacyTxDesc, addr) == 0)
+const assert(offsetof(LegacyTxDesc, length) == 8)
+const assert(offsetof(LegacyTxDesc, cso) == 10)
+const assert(offsetof(LegacyTxDesc, cmd) == 11)
+const assert(offsetof(LegacyTxDesc, status) == 12)
+const assert(offsetof(LegacyTxDesc, css) == 13)
+const assert(offsetof(LegacyTxDesc, special) == 14)
+
+region text
+	export function classify_pci_id(dev_id: u16): u32
+		if dev_id == 0x10d3 or dev_id == 0x10f6 or dev_id == 0x150c then return FAMILY_82574 end
+		if dev_id == 0x10ea or dev_id == 0x1502 or dev_id == 0x1503 or dev_id == 0x153a or dev_id == 0x153b then return FAMILY_PCH end
+		if dev_id == 0x1559 or dev_id == 0x155a or (dev_id >= 0x15a0 and dev_id <= 0x15a3) then return FAMILY_PCH end
+		if dev_id == 0x156f or dev_id == 0x1570 or (dev_id >= 0x15b7 and dev_id <= 0x15be) or (dev_id >= 0x15d6 and dev_id <= 0x15d8) or dev_id == 0x15e3 then return FAMILY_PCH end
+		if (dev_id >= 0x0d4c and dev_id <= 0x0d4f) or dev_id == 0x0d53 or dev_id == 0x0d55 or dev_id == 0x15f4 or dev_id == 0x15f5 then return FAMILY_PCH end
+		if (dev_id >= 0x15f9 and dev_id <= 0x15fc) or (dev_id >= 0x1a1c and dev_id <= 0x1a1f) or (dev_id >= 0x0dc5 and dev_id <= 0x0dc8) or (dev_id >= 0x550a and dev_id <= 0x550d) then return FAMILY_PCH end
+		return FAMILY_NONE
+	end
+
+	export function is_82574_family(dev_id: u16): bool
+		return dev_id == 0x10d3 or dev_id == 0x10f6 or dev_id == 0x150c
+	end
+
+	export function mdic_read_cmd(phy: u8, reg: u8): u32
+		return MDIC_OP_READ | (((phy & 0x1f) as u32) << MDIC_PHY_SHIFT) | (((reg & 0x1f) as u32) << MDIC_REG_SHIFT)
+	end
+
+	export function mdic_write_cmd(phy: u8, reg: u8, val: u16): u32
+		return MDIC_OP_WRITE | (((phy & 0x1f) as u32) << MDIC_PHY_SHIFT) | (((reg & 0x1f) as u32) << MDIC_REG_SHIFT) | (val as u32)
+	end
+
+	export function tx_desc_fill(dst: *LegacyTxDesc, addr: u64, len: u16, cmd: u8)
+		if dst == 0 as *LegacyTxDesc then return end
+		dst.addr = addr; dst.length = len; dst.cso = 0; dst.cmd = cmd; dst.status = 0; dst.css = 0; dst.special = 0
+	end
+
+end

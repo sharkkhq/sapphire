@@ -1,0 +1,93 @@
+// std/hw/mii.hydro — Layer 1: IEEE 802.3 Clause 22 MII & Clause 45 MMD PHY Definitions and Speed/Duplex Decoders
+
+module_version 1, 0, 0
+
+export const BMCR: u32 = 0x00
+export const BMSR: u32 = 0x01
+export const PHYIDR1: u32 = 0x02
+export const PHYIDR2: u32 = 0x03
+export const ANAR: u32 = 0x04
+export const ANLPAR: u32 = 0x05
+export const GBCR: u32 = 0x09
+export const GBSR: u32 = 0x0a
+export const MMDCTRL: u32 = 0x0d
+export const MMDAD: u32 = 0x0e
+export const BMCR_SPEED1000: u32 = 1 << 6
+export const BMCR_CTST: u32 = 1 << 7
+export const BMCR_FULLDPLX: u32 = 1 << 8
+export const BMCR_ANRESTART: u32 = 1 << 9
+export const BMCR_ISOLATE: u32 = 1 << 10
+export const BMCR_PDOWN: u32 = 1 << 11
+export const BMCR_ANENABLE: u32 = 1 << 12
+export const BMCR_SPEED100: u32 = 1 << 13
+export const BMCR_LOOPBACK: u32 = 1 << 14
+export const BMCR_RESET: u32 = 1 << 15
+export const BMSR_ERCAP: u32 = 1 << 0
+export const BMSR_JCD: u32 = 1 << 1
+export const BMSR_LSTATUS: u32 = 1 << 2
+export const BMSR_ANEGCAPABLE: u32 = 1 << 3
+export const BMSR_RFAULT: u32 = 1 << 4
+export const BMSR_ANEGCOMPLETE: u32 = 1 << 5
+export const BMSR_ESTATEN: u32 = 1 << 8
+export const BMSR_100HALF2: u32 = 1 << 9
+export const BMSR_100FULL2: u32 = 1 << 10
+export const BMSR_10HALF: u32 = 1 << 11
+export const BMSR_10FULL: u32 = 1 << 12
+export const BMSR_100HALF: u32 = 1 << 13
+export const BMSR_100FULL: u32 = 1 << 14
+export const BMSR_100BASE4: u32 = 1 << 15
+export const ADVERTISE_CSMA: u32 = 0x0001
+export const ADVERTISE_10HALF: u32 = 1 << 5
+export const ADVERTISE_10FULL: u32 = 1 << 6
+export const ADVERTISE_100HALF: u32 = 1 << 7
+export const ADVERTISE_100FULL: u32 = 1 << 8
+export const ADVERTISE_100BASE4: u32 = 1 << 9
+export const ADVERTISE_PAUSE_CAP: u32 = 1 << 10
+export const ADVERTISE_PAUSE_ASYM: u32 = 1 << 11
+export const ADVERTISE_10_100_ALL: u32 = ADVERTISE_CSMA | ADVERTISE_10HALF | ADVERTISE_10FULL | ADVERTISE_100HALF | ADVERTISE_100FULL
+export const GBCR_1000HALF: u32 = 1 << 8
+export const GBCR_1000FULL: u32 = 1 << 9
+export const GBSR_LP_1000HALF: u32 = 1 << 10
+export const GBSR_LP_1000FULL: u32 = 1 << 11
+export const MMDCTRL_ADDR: u32 = 0x0000
+export const MMDCTRL_DATA: u32 = 0x4000
+export const MMDCTRL_DATA_PI: u32 = 0x8000
+export const MMDCTRL_DATA_PI_WR: u32 = 0xc000
+export const MMD_DEVAD_AN: u32 = 7
+export const MMD_AN_10GBT_CTRL: u32 = 32
+export const MMD_AN_10GBT_STAT: u32 = 33
+export const MMD_ADV_2500: u32 = 1 << 7
+export const MMD_ADV_5000: u32 = 1 << 8
+export const MMD_ADV_10000: u32 = 1 << 12
+export const MMD_LP_2500: u32 = 1 << 5
+export const MMD_LP_5000: u32 = 1 << 6
+export const MMD_LP_10000: u32 = 1 << 11
+
+region text
+	export function decode_link_mbps(bmsr: u16, anar: u16, anlpar: u16, gbcr: u16, gbsr: u16): u32
+		if (bmsr & BMSR_LSTATUS as u16) == 0 then return 0 end
+		if (gbcr & GBCR_1000FULL as u16) ~= 0 and (gbsr & GBSR_LP_1000FULL as u16) ~= 0 then return 1000 end
+		if (gbcr & GBCR_1000HALF as u16) ~= 0 and (gbsr & GBSR_LP_1000HALF as u16) ~= 0 then return 1000 end
+		local common: u16 = anar & anlpar
+		if (common & (ADVERTISE_100FULL | ADVERTISE_100HALF | ADVERTISE_100BASE4) as u16) ~= 0 then return 100 end
+		if (common & (ADVERTISE_10FULL | ADVERTISE_10HALF) as u16) ~= 0 then return 10 end
+		return 0
+	end
+
+	export function decode_mmd_mbps(mmd_adv: u16, mmd_lp: u16): u32
+		if (mmd_adv & MMD_ADV_10000 as u16) ~= 0 and (mmd_lp & MMD_LP_10000 as u16) ~= 0 then return 10000 end
+		if (mmd_adv & MMD_ADV_5000 as u16) ~= 0 and (mmd_lp & MMD_LP_5000 as u16) ~= 0 then return 5000 end
+		if (mmd_adv & MMD_ADV_2500 as u16) ~= 0 and (mmd_lp & MMD_LP_2500 as u16) ~= 0 then return 2500 end
+		return 0
+	end
+
+	export function decode_full_duplex(anar: u16, anlpar: u16, gbcr: u16, gbsr: u16): bool
+		if (gbcr & GBCR_1000FULL as u16) ~= 0 and (gbsr & GBSR_LP_1000FULL as u16) ~= 0 then return true end
+		if (gbcr & GBCR_1000HALF as u16) ~= 0 and (gbsr & GBSR_LP_1000HALF as u16) ~= 0 then return false end
+		local common: u16 = anar & anlpar
+		if (common & ADVERTISE_100FULL as u16) ~= 0 then return true end
+		if (common & (ADVERTISE_100BASE4 | ADVERTISE_100HALF) as u16) ~= 0 then return false end
+		return (common & ADVERTISE_10FULL as u16) ~= 0
+	end
+
+end

@@ -86,11 +86,11 @@ EOF
 
 check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt "$TMP/check_all.asm")
 echo "$check_out"
-if [ "$(printf '%s\n' "$check_out" | grep -c '42 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
-	echo "FAIL: expected '42 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
+if [ "$(printf '%s\n' "$check_out" | grep -c '48 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
+	echo "FAIL: expected '48 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
 	exit 1
 fi
-echo "PASS: 42/42 contracts PROVEN with 0 violated, 0 unproven, 0 findings on all 3 targets!"
+echo "PASS: 48/48 contracts PROVEN with 0 violated, 0 unproven, 0 findings on all 3 targets!"
 
 echo "=== 2a. Per-File --no-simd --contracts --lint --fmt --pin-safe Gate ==="
 for mod in "${MODULES[@]}"; do
@@ -1422,6 +1422,16 @@ _start:
 		movi @t0, 0x1014
 		if rv ~= t0 then
 			a0 = 125
+			invoke fail_exit
+		end
+		// Only bit 0 of a dirty bool is meaningful.
+		a0 = 2
+		movi @a1, 0x100000002
+		a2 = 0
+		invoke nvme.doorbell_offset
+		movi @t0, 0x1010
+		if rv ~= t0 then
+			a0 = 128
 			invoke fail_exit
 		end
 
