@@ -1,0 +1,324 @@
+// std/audio/opus_ec.hydro — Layer 1: Freestanding RFC 6716 Section 4.1 Opus Range Decoder
+
+module_version 1, 0, 0
+
+import "types.asm" as at
+
+const _EC_SYM_BITS: u32 = 8
+const _EC_CODE_BOT: u32 = 0x00800000
+const _EC_CODE_EXTRA: u32 = 7
+const _EC_UINT_BITS: u32 = 8
+const _EC_BITRES: u32 = 3
+const _LAPLACE_MINP: u32 = 1
+
+export struct EcDec
+	buf: *const u8
+	storage: u32
+	end_offs: u32
+	end_window: u32
+	nend_bits: i32
+	nbits_total: i32
+	offs: u32
+	rng: u32
+	val: u32
+	ext: u32
+	rem: i32
+	error: u32
+	_pad: u32
+end
+const assert(sizeof(EcDec) == 56)
+const assert(offsetof(EcDec, buf) == 0)
+const assert(offsetof(EcDec, storage) == 8)
+const assert(offsetof(EcDec, end_offs) == 12)
+const assert(offsetof(EcDec, end_window) == 16)
+const assert(offsetof(EcDec, nend_bits) == 20)
+const assert(offsetof(EcDec, nbits_total) == 24)
+const assert(offsetof(EcDec, offs) == 28)
+const assert(offsetof(EcDec, rng) == 32)
+const assert(offsetof(EcDec, val) == 36)
+const assert(offsetof(EcDec, ext) == 40)
+const assert(offsetof(EcDec, rem) == 44)
+const assert(offsetof(EcDec, error) == 48)
+const assert(offsetof(EcDec, _pad) == 52)
+
+region text
+
+function _ilog32(v: u32): u32
+	if v == 0 then return 0 end
+	local r: u32 = 1
+	local x: u32 = v
+	if x >= 0x10000 then
+		x >>= 16
+		r += 16
+	end
+	if x >= 0x100 then
+		x >>= 8
+		r += 8
+	end
+	if x >= 0x10 then
+		x >>= 4
+		r += 4
+	end
+	if x >= 0x4 then
+		x >>= 2
+		r += 2
+	end
+	if x >= 0x2 then
+		r += 1
+	end
+	return r
+end
+
+function _ec_dec_normalize(ec: *EcDec)
+	local rng: u32 = ec.rng
+	if rng == 0 or rng > _EC_CODE_BOT then return end
+	local val: u32 = ec.val
+	local rem: u32 = ec.rem as u32
+	while rng <= _EC_CODE_BOT do
+		ec.nbits_total += _EC_SYM_BITS as i32
+		rng <<= _EC_SYM_BITS
+		local sym: u32 = (rem << _EC_CODE_EXTRA) & 0xFF
+		local offs: u32 = ec.offs
+		if offs < ec.storage then
+			rem = ec.buf[offs as usize] as u32
+			ec.offs = offs + 1
+		else
+			rem = 0
+		end
+		sym |= rem >> 1
+		val = ((val << _EC_SYM_BITS) + (255 - sym)) & 0x7FFFFFFF
+	end
+	ec.rng = rng
+	ec.val = val
+	ec.rem = rem as i32
+end
+
+export function init(ec: *EcDec, buf: *const u8, len: u32): i32
+	if ec == nil then return at.Status.INVALID end
+	if len ~= 0 and buf == nil then return at.Status.INVALID end
+	ec.buf = buf
+	ec.storage = len
+	ec.end_offs = 0
+	ec.end_window = 0
+	ec.nend_bits = 0
+	ec.ext = 0
+	ec.error = 0
+	ec._pad = 0
+	ec.nbits_total = 9
+	local rem: u32 = 0
+	if len ~= 0 then
+		rem = buf[0] as u32
+		ec.offs = 1
+	else
+		ec.offs = 0
+	end
+	ec.rem = rem as i32
+	ec.rng = 128
+	ec.val = 127 - (rem >> 1)
+	_ec_dec_normalize(ec)
+	return at.Status.OK
+end
+
+export function dec_bit_logp(ec: *EcDec, logp: u32): u32
+	local s: u32 = 0
+	if logp < 32 then
+		s = ec.rng >> logp
+	end
+	local ret: u32 = 0
+	if ec.val < s then
+		ret = 1
+		ec.rng = s
+	else
+		ec.val -= s
+		ec.rng -= s
+	end
+	_ec_dec_normalize(ec)
+	return ret
+end
+
+export function dec_icdf(ec: *EcDec, icdf: *const u8, ftb: u32): u32
+	local r: u32 = 0
+	if ftb < 32 then
+		r = ec.rng >> ftb
+	end
+	local s: u32 = ec.rng
+	local d: u32 = ec.val
+	local idx: usize = 0
+	local t: u32 = s
+	while true do
+		t = s
+		s = r * (icdf[idx] as u32)
+		idx += 1
+		if d >= s then break end
+	end
+	ec.val = d - s
+	ec.rng = t - s
+	_ec_dec_normalize(ec)
+	return (idx - 1) as u32
+end
+
+export function dec_icdf16(ec: *EcDec, icdf: *const u16, ftb: u32): u32
+	local r: u32 = 0
+	if ftb < 32 then
+		r = ec.rng >> ftb
+	end
+	local s: u32 = ec.rng
+	local d: u32 = ec.val
+	local idx: usize = 0
+	local t: u32 = s
+	while true do
+		t = s
+		s = r * (icdf[idx] as u32)
+		idx += 1
+		if d >= s then break end
+	end
+	ec.val = d - s
+	ec.rng = t - s
+	_ec_dec_normalize(ec)
+	return (idx - 1) as u32
+end
+
+export function dec_decode(ec: *EcDec, ft: u32): u32
+	if ft == 0 then return 0 end
+	local ext: u32 = ec.rng / ft
+	ec.ext = ext
+	local s: u32 = ec.val / ext
+	local s1: u32 = s + 1
+	if s1 > ft then s1 = ft end
+	return ft - s1
+end
+
+export function dec_update(ec: *EcDec, fl: u32, fh: u32, ft: u32)
+	local ext: u32 = ec.ext
+	local s: u32 = ext * (ft - fh)
+	ec.val -= s
+	if fl > 0 then
+		ec.rng = ext * (fh - fl)
+	else
+		ec.rng -= s
+	end
+	_ec_dec_normalize(ec)
+end
+
+export function dec_bits(ec: *EcDec, bits: u32): u32
+	if bits == 0 then return 0 end
+	if bits > 25 then
+		ec.error = 1
+		return 0
+	end
+	local win: u64 = ec.end_window as u64
+	local avail: i32 = ec.nend_bits
+	local b_i32: i32 = bits as i32
+	while avail < b_i32 do
+		local eo: u32 = ec.end_offs
+		local byte_val: u64 = 0
+		if eo < ec.storage then
+			eo += 1
+			ec.end_offs = eo
+			byte_val = ec.buf[(ec.storage - eo) as usize] as u64
+		else
+			ec.error = 1
+		end
+		if avail >= 0 and avail < 64 then
+			win |= byte_val << (avail as u64)
+		end
+		avail += _EC_SYM_BITS as i32
+	end
+	local mask: u64 = (1 as u64 << (bits as u64)) - 1
+	local ret: u32 = (win & mask) as u32
+	avail -= b_i32
+	ec.nend_bits = avail
+	ec.nbits_total += b_i32
+	ec.end_window = (win >> (bits as u64)) as u32
+	return ret
+end
+
+export function dec_uint(ec: *EcDec, ft: u32): u32
+	if ft <= 1 then return 0 end
+	local ftm1: u32 = ft - 1
+	local ftb: u32 = _ilog32(ftm1)
+	if ftb > _EC_UINT_BITS then
+		ftb -= _EC_UINT_BITS
+		local top: u32 = (ftm1 >> ftb) + 1
+		local sym: u32 = dec_decode(ec, top)
+		dec_update(ec, sym, sym + 1, top)
+		local raw: u32 = dec_bits(ec, ftb)
+		local t: u32 = (sym << ftb) | raw
+		if t > ftm1 then
+			ec.error = 1
+			t = ftm1
+		end
+		return t
+	else
+		local top: u32 = ftm1 + 1
+		local sym: u32 = dec_decode(ec, top)
+		dec_update(ec, sym, sym + 1, top)
+		return sym
+	end
+end
+
+export function tell(ec: *const EcDec): i32
+	return ec.nbits_total - (_ilog32(ec.rng) as i32)
+end
+
+export function tell_frac(ec: *const EcDec): u32
+	local nbits: u32 = (ec.nbits_total as u32) << _EC_BITRES
+	local l: u32 = _ilog32(ec.rng)
+	local r: u64 = ec.rng as u64
+	if l >= 16 then
+		local sh: u64 = (l - 16) as u64
+		if sh < 64 then r >>= sh else r = 0 end
+	else
+		local sh: u64 = (16 - l) as u64
+		if sh < 64 then r <<= sh else r = 0 end
+	end
+	local i: u32 = _EC_BITRES
+	while i > 0 do
+		r = (r * r) >> 15
+		local b: u32 = (r >> 16) as u32
+		l = (l << 1) | b
+		if b ~= 0 then
+			r >>= 1
+		end
+		i -= 1
+	end
+	return nbits - l
+end
+
+export function laplace_decode(ec: *EcDec, fs_in: u32, decay: u32): i32
+	local fs: u32 = fs_in
+	local val: i32 = 0
+	local fl: u32 = 0
+	local fm: u32 = dec_decode(ec, 32768)
+	if fm >= fs then
+		val = 1
+		fl = fs
+		local a: u64 = 0
+		if fs < 32736 then a = (32736 - fs) as u64 end
+		local b: u64 = 0
+		if decay < 16384 then b = (16384 - decay) as u64 end
+		fs = (((a * b) >> 15) as u32) + _LAPLACE_MINP
+		while fs > _LAPLACE_MINP and fm >= fl + (fs << 1) do
+			fs <<= 1
+			fl += fs
+			fs = ((((fs - 2) as u64 * (decay as u64)) >> 15) as u32) + _LAPLACE_MINP
+			val += 1
+		end
+		if fs <= _LAPLACE_MINP then
+			local di: u32 = (fm - fl) >> 1
+			val += di as i32
+			fl += di << 1
+		end
+		if fm < fl + fs then
+			val = -val
+		else
+			fl += fs
+		end
+	end
+	local fh: u32 = fl + fs
+	if fh > 32768 then fh = 32768 end
+	dec_update(ec, fl, fh, 32768)
+	return val
+end
+
+end

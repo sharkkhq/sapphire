@@ -1,0 +1,2747 @@
+// std/audio/vorbis.hydro — Layer 1: Freestanding Vorbis I Audio Decoder
+// Dependencies: std/audio/types.asm, std/audio/ogg.asm, std/enc/bitstream.asm, std/math/f64_bits.asm
+// Zero OS imports, zero syscalls, zero heap, zero hidden globals, 0 bytes on import, pin-safe.
+// Regions: rodata (align=16), text (align=16)
+
+module_version 1, 0, 0
+
+import "std/audio/types.asm" as at
+import "ogg.asm" as ogg
+import "../enc/bitstream.asm" as bs
+import "std/math/f64_bits.asm" as fb
+
+// ============================================================================
+// Public Constants
+// ============================================================================
+
+export const OK: i64 = 0
+export const ERR_INVALID: i64 = -1
+export const ERR_HEADER: i64 = -2
+export const ERR_CORRUPT: i64 = -3
+export const ERR_UNSUPPORTED: i64 = -4
+export const ERR_BUFFER: i64 = -5
+
+export const SCRATCH_BYTES: usize = 786432
+export const STREAM_SCRATCH_BYTES: usize = 917504
+
+// ============================================================================
+// Internal Limits & Scratch Buffer Layout (total < 768 KiB)
+// ============================================================================
+
+const _MAX_CODEBOOKS: u32 = 64
+const _MAX_HUFF_NODES: u32 = 32768
+const _MAX_VQ_VALS: u32 = 16384
+const _MAX_FLOORS: u32 = 8
+const _MAX_RESIDUES: u32 = 8
+const _MAX_MAPPINGS: u32 = 8
+const _MAX_MODES: u32 = 64
+const _MAX_BLOCKSIZE: usize = 8192
+const _MAX_HALF_N: usize = 4096
+const _MAX_PKT_BYTES: usize = 16384
+
+const _HUFF_EMPTY: u32 = 0x7FFFFFFF
+
+// Scratch offsets (all 16-byte aligned)
+const _OFF_CBS: usize = 0
+const _OFF_HUFF_NODES: usize = 2560
+const _OFF_VQ_MULTS: usize = 264704
+const _OFF_FLOORS: usize = 330240
+const _OFF_RESIDUES: usize = 338432
+const _OFF_MAPPINGS: usize = 347136
+const _OFF_MODES: usize = 348160
+const _OFF_PREV_PCM: usize = 348416
+const _OFF_SPEC: usize = 413952
+const _OFF_IMDCT_RE: usize = 479488
+const _OFF_IMDCT_IM: usize = 495872
+const _OFF_TIME_BUF: usize = 512256
+const _OFF_WIN_BUF: usize = 577792
+const _OFF_PART_CLS: usize = 643328
+const _OFF_FLOOR_Y: usize = 651520
+const _OFF_FLOOR_STEP2: usize = 653568
+const _OFF_FLOOR_ORDER: usize = 654080
+const _OFF_FLOOR_CURVE: usize = 654592
+const _OFF_PKT_BUF: usize = 662784
+const _OFF_CODE_LENS: usize = 679168
+const _OFF_TW_COS: usize = 695552
+const _OFF_TW_SIN: usize = 711936
+const _OFF_TW_META: usize = 728320
+
+const _STREAM_OGG_OFF: usize = 786432
+const _STREAM_OGG_CAP: usize = 65536
+const _STREAM_PCM_OFF: usize = 851968
+const _STREAM_PCM_BYTES: usize = 65536
+
+// IEEE-754 f64 constants
+const _F64_HALF_PI: u64 = 0x3FF921FB54442D18
+const _F64_EIGHTH: u64 = 0x3FC0000000000000
+const _F64_SCALE_I16: u64 = 0x40DFFF8000000000
+
+// ============================================================================
+// Internal Descriptor Structs (matching exact scratch layout)
+// ============================================================================
+
+struct _Codebook
+	dim: u16
+	ltype: u8
+	seqp: u8
+	entries: u32
+	tree_off: u32
+	vq_off: u32
+	lvals: u32
+	_pad: u32
+	min_val: u64
+	delta_val: u64
+end
+const assert(sizeof(_Codebook) == 40)
+
+struct _Floor1
+	parts: u8
+	max_cls: u8
+	mult: u8
+	rbits: u8
+	num_vals: u16
+	_pad: u16
+	part_cls: [32]u8
+	cls_dim: [16]u8
+	cls_sub: [16]u8
+	cls_mbook: [16]u8
+	cls_sbook: [128]i16
+	xlist: [256]u16
+	_tail: [168]u8
+end
+const assert(sizeof(_Floor1) == 1024)
+
+struct _Residue
+	rtype: u16
+	classes: u16
+	cbook: u16
+	_pad0: u16
+	begin_pos: u32
+	end_pos: u32
+	psize: u32
+	_pad1: u32
+	books: [512]i16
+	_tail: [40]u8
+end
+const assert(sizeof(_Residue) == 1088)
+
+struct _Mapping
+	submaps: u8
+	csteps: u8
+	mux: [6]u8
+	sub_fl: [16]u8
+	sub_res: [16]u8
+	cmag: [32]u8
+	cang: [32]u8
+	_tail: [24]u8
+end
+const assert(sizeof(_Mapping) == 128)
+
+struct _Mode
+	blockflag: u8
+	mapping: u8
+	_pad: u16
+end
+const assert(sizeof(_Mode) == 4)
+
+// ============================================================================
+// Public Structs
+// ============================================================================
+
+export struct VorbisInfo
+	sample_rate: u32
+	channels: u16
+	blocksize_0: u16
+	blocksize_1: u16
+	_pad: u16
+	bitrate_nominal: u32
+end
+const assert(sizeof(VorbisInfo) == 16)
+
+export struct VorbisDecoder
+	scratch: *u8
+	scratch_len: usize
+	sample_rate: u32
+	channels: u16
+	blocksize_0: u16
+	blocksize_1: u16
+	header_stage: u16
+	num_codebooks: u16
+	num_floors: u16
+	num_residues: u16
+	num_mappings: u16
+	num_modes: u16
+	prev_n: u16
+	has_prev: u16
+	_pad0: u16
+	huff_used: u32
+	vq_used: u32
+	bitrate_nom: u32
+	total_frames: u64
+end
+const assert(sizeof(VorbisDecoder) == 64)
+
+export struct DecodeDesc
+	ogg_buf: *const u8
+	ogg_len: usize
+	out_pcm: *u8
+	max_frames: usize
+	scratch: *u8
+	scratch_len: usize
+	out_info: *VorbisInfo
+	out_is_f32: u32
+	_pad: u32
+end
+const assert(sizeof(DecodeDesc) == 64)
+
+export struct VorbisStream
+	ogg_st: ogg.SourceStream
+	dec: VorbisDecoder
+	info: at.StreamInfo
+	scratch: *u8
+	scratch_len: usize
+	pcm_pos: u32
+	pcm_len: u32
+	opened: u32
+	eof: u32
+	cur_frame: u64
+end
+const assert(sizeof(VorbisStream) == 264)
+const assert(offsetof(VorbisStream, ogg_st) == 0)
+const assert(offsetof(VorbisStream, dec) == 96)
+const assert(offsetof(VorbisStream, info) == 160)
+const assert(offsetof(VorbisStream, scratch) == 224)
+const assert(offsetof(VorbisStream, scratch_len) == 232)
+const assert(offsetof(VorbisStream, pcm_pos) == 240)
+const assert(offsetof(VorbisStream, pcm_len) == 244)
+const assert(offsetof(VorbisStream, opened) == 248)
+const assert(offsetof(VorbisStream, eof) == 252)
+const assert(offsetof(VorbisStream, cur_frame) == 256)
+
+// ============================================================================
+// Read-Only Data: Vorbis I Floor 1 Inverse-dB Table & Ranges
+// ============================================================================
+
+region rodata, align=16
+	asm [=[
+_vorbis_floor1_db:
+	qword 0x3e7c9687b6622afb, 0x3e7e72211ef8f8a9, 0x3e8036516543d7e7, 0x3e81440778a2f267
+	qword 0x3e8263446f17cce6, 0x3e83952c0cd58eca, 0x3e84daf4d264c67d, 0x3e8635e964ed21d7
+	qword 0x3e87a76a0d03c211, 0x3e8930edf1ebbd1c, 0x3e8ad4046b5b3a8d, 0x3e8c9256f0e0d125
+	qword 0x3e8e6daa98b1dac9, 0x3e9033f10387e90a, 0x3e91417f81cda0e3, 0x3e9260926ca81601
+	qword 0x3e93924d2e3801af, 0x3e94d7e6308156d2, 0x3e9632a7eba28c35, 0x3e97a3f26fe53e3e
+	qword 0x3e992d3c8a7a14c6, 0x3e9ad0159317375f, 0x3e9c8e26b27b1c76, 0x3e9e6934bb4d4b5c
+	qword 0x3ea03190f63d4165, 0x3ea13ef7f04d0b3c, 0x3ea25de0c9ebf417, 0x3ea38f6eba905754
+	qword 0x3ea4d4d7ff34f0c9, 0x3ea62f66e8902715, 0x3ea7a07b435dc40c, 0x3ea9298bc0a8ad1e
+	qword 0x3eaacc275e149bc2, 0x3eac89f71cf7f639, 0x3eae64bf7b88fc9c, 0x3eb02f31430507db
+	qword 0x3eb13c70b33dbcce, 0x3eb25b2f81424048, 0x3eb38c90a69c41f5, 0x3eb4d1ca333d469d
+	qword 0x3eb62c265614cb96, 0x3eb79d0492afa13e, 0x3eb925db8394117f, 0x3ebac839bb6ff310
+	qword 0x3ebc85c814319c06, 0x3ebe604ae4a73c4f, 0x3ec02cd1e16d8219, 0x3ec139e9e9960b72
+	qword 0x3ec2587ea92f961a, 0x3ec389b30e8183fa, 0x3ec4cebcf131d50a, 0x3ec628e647e481cf
+	qword 0x3ec7998e7a00983e, 0x3ec9222bbf8839d4, 0x3ecac44cab293d49, 0x3ecc8199c260b179
+	qword 0x3ece5bd6f9789de3, 0x3ed02a72e52ab835, 0x3ed13763745fa14e, 0x3ed255ce33a11459
+	qword 0x3ed386d5d8eaee6d, 0x3ed4cbb018b3fc7e, 0x3ed625a6aa4b41a8, 0x3ed79618d1e898de
+	qword 0x3ed91e7c88392e32, 0x3edac0602ea8c425, 0x3edc7d6bf643225b, 0x3ede5763b0231d50
+	qword 0x3ee028143d593589, 0x3ee134dd61ad5f98, 0x3ee2531e2096bb06, 0x3ee383f913eb6280
+	qword 0x3ee4c8a3b0cd2d93, 0x3ee6226792655cf1, 0x3ee792a3b68d6588, 0x3ee91acdebb9cfce
+	qword 0x3eeabc7437dba671, 0x3eec793ee11b02e2, 0x3eee52f11dc30c62, 0x3ef025b5e9f8fa17
+	qword 0x3ef13257b17f464f, 0x3ef2506e70108a1f, 0x3ef3811cb16fff01, 0x3ef4c597b273f7af
+	qword 0x3ef61f28e40d1141, 0x3ef78f2f165764ba, 0x3ef9171fc6daeba5, 0x3efab888e9f1172e
+	qword 0x3efc75124a9cce3f, 0x3efe4e7f0d919e97, 0x3f002357f2137677, 0x3f012fd2507b5fcb
+	qword 0x3f024dbf2c9caa8c, 0x3f037e40c3105d6f, 0x3f04c28c364964ee, 0x3f061beab9a5c4da
+	qword 0x3f078bbaf1469675, 0x3f0913723784a046, 0x3f0ab49e318f20b6, 0x3f0c70e65b3ecbe8
+	qword 0x3f0e4a0dbee3c959, 0x3f1020fa5689d8be, 0x3f112d4d5905124e, 0x3f124b104584b0e0
+	qword 0x3f137b6539d86e85, 0x3f14bf8128125194, 0x3f1618ad0a63aafb, 0x3f178847548cadd8
+	qword 0x3f190fc52c1f5430, 0x3f1ab0b3fd1e2986, 0x3f1c6cbb1bccc89c, 0x3f1e459d0e8a59a5
+	qword 0x3f201e9d175c20eb, 0x3f212ac8b51eddf7, 0x3f224861c39469da, 0x3f23788a15c83241
+	qword 0x3f24bc76909a8a62, 0x3f26156fdaacaa05, 0x3f2784d44029aae5, 0x3f290c18a4ab0763
+	qword 0x3f2aacca670197e1, 0x3f2c6890531a1178, 0x3f2e412d09b7029d, 0x3f301c402525a8ad
+	qword 0x3f312844815f1c37, 0x3f3245b3af97a23c, 0x3f3375af6cdd2886, 0x3f34b96c5c1782a7
+	qword 0x3f36123318e92876, 0x3f378161a285f41a, 0x3f39086cbb8b2020, 0x3f3aa8e154d60585
+	qword 0x3f3c64663a535960, 0x3f3e3cbda9d0eab0, 0x3f4019e390648fed, 0x3f4125c0a015fa05
+	qword 0x3f424305f9103a1b, 0x3f4372d52c663e39, 0x3f44b662a086ba43, 0x3f460ef6d017e63f
+	qword 0x3f477def88d33c97, 0x3f4904c14b5d7836, 0x3f4aa4f8dc98f253, 0x3f4c603cc0fa806a
+	qword 0x3f4e384ef45771d6, 0x3f501787539976b3, 0x3f51233d16c2d759, 0x3f524058b07c5163
+	qword 0x3f536ffb5463735c, 0x3f54b35963679130, 0x3f560bbb0038e360, 0x3f577a7de2936475
+	qword 0x3f5901166a1f8f85, 0x3f5aa11103c9be43, 0x3f5c5c13e190269f, 0x3f5e33e0e94a9810
+	qword 0x3f60152b71840cfc, 0x3f6120ba0661f405, 0x3f623dabbfde6830, 0x3f636d21e21517f1
+	qword 0x3f64b0507b7eb7a7, 0x3f66087faecb7fd2, 0x3f67770cd3825b80, 0x3f68fd6c12520615
+	qword 0x3f6a9d29a12d1990, 0x3f6c57eba4535bf3, 0x3f6e2f73782c3d74, 0x3f7012cfe4a4f2ce
+	qword 0x3f711e373ab94051, 0x3f723aff2f758e77, 0x3f736a48ddba3bee, 0x3f74ad481d063d5f
+	qword 0x3f760544d9100b98, 0x3f77739c470279d6, 0x3f78f9c243f4dbe6, 0x3f7a9942e37db3f8
+	qword 0x3f7c53c3f766287e, 0x3f7e2b06abfb21f3, 0x3f801074b48b4c1f, 0x3f811bb4d994700a
+	qword 0x3f8238530d003426, 0x3f8367704073a75b, 0x3f84aa401ec2d292, 0x3f86020a714816c5
+	qword 0x3f87702c2f554f8a, 0x3f88f618ff0810f9, 0x3f8a955caf3eada1, 0x3f8c4f9cf6456c1b
+	qword 0x3f8e269a84b7458d, 0x3f900e19da57e0f9, 0x3f911932ce55db4b, 0x3f9235a74e2f854b
+	qword 0x3f9364980db0f635, 0x3f94a738ad5f6301, 0x3f95fed099cfb92a, 0x3f976cbc96c9b08e
+	qword 0x3f98f2704a6add44, 0x3f9a91771c7d4a6a, 0x3f9c4b767e950ef9, 0x3f9e222f101f182f
+	qword 0x3fa00bbf597a4d57, 0x3fa116b12d9b29f9, 0x3fa232fbef93e5ea, 0x3fa361c04a999274
+	qword 0x3fa4a4319a7934ed, 0x3fa5fb97296ba300, 0x3fa7694d904576c6, 0x3fa8eec80e0ffce7
+	qword 0x3faa8d92132c4674, 0x3fac4750aa1a22f4, 0x3fae1dc4362555fb, 0x3fb0096532ce7837
+	qword 0x3fb1142fde7b3135, 0x3fb23050fc5810f4, 0x3fb35ee8f72d7c18, 0x3fb4a12afb89d737
+	qword 0x3fb5f85e3149e02f, 0x3fb765defdb80d5e, 0x3fb8eb20680804ba, 0x3fba89ad934ba1bf
+	qword 0x3fbc432b78d4a80d, 0x3fbe195a192616c0, 0x3fc0070b6208dea1, 0x3fc111aee98cf6f4
+	qword 0x3fc22da66be50075, 0x3fc35c120f213026, 0x3fc49e24d9284fd5, 0x3fc5f525b16a70b7
+	qword 0x3fc76270e36cf74f, 0x3fc8e7794b706bce, 0x3fca85c9ae096834, 0x3fcc3f06d0ff8c68
+	qword 0x3fce14f07d0030d2, 0x3fd004b1eb75038d, 0x3fd10f2e666fcb95, 0x3fd22afc37c96ff6
+	qword 0x3fd3593b859225b2, 0x3fd49b1f154409f0, 0x3fd5f1edae18d792, 0x3fd75f035b294675
+	qword 0x3fd8e3d2ad8c6ab2, 0x3fda81e669d6de49, 0x3fdc3ae2d4f6e7d3, 0x3fde1087a22050d8
+	qword 0x3fe00258cac76402, 0x3fe10cae33da7806, 0x3fe228526f0da9e2, 0x3fe356656762e5a8
+	qword 0x3fe49819ccdab99f, 0x3fe5eeb626423402, 0x3fe75b964e608b30, 0x3fe8e02ca5fb51c5
+	qword 0x3fea7e03a67dadab, 0x3fec36bf69e2c7b6, 0x3fee0c1f5d93590e, 0x3ff0000000000000
+
+_vorbis_fl1_ranges:
+	word 256, 128, 86, 64
+	]=]
+end
+
+// ============================================================================
+// Code (text, align=16)
+// ============================================================================
+
+region text, align=16
+
+function _floor1_db_ptr(): *const u64
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _vorbis_floor1_db
+	]=]
+	return p as *const u64
+end
+
+function _fl1_ranges_ptr(): *const u16
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _vorbis_fl1_ranges
+	]=]
+	return p as *const u16
+end
+
+function _ilog(x: u32): u32
+	local v: u32 = x
+	local r: u32 = 0
+	while v ~= 0 do
+		r = r + 1
+		v = v >> 1
+	end
+	return r
+end
+
+function _sdiv_trunc(num: i64, den: i64): i64
+	if num < 0 then
+		return -(((-num) as u64 / (den as u64)) as i64)
+	end
+	return ((num as u64) / (den as u64)) as i64
+end
+
+function _rb(br: *bs.BitReader, nbits: u32, out_ok: *bool): u32
+	if nbits == 0 then
+		out_ok[0] = true
+		return 0
+	end
+	local val, ok = bs.read_lsb(br, nbits)
+	out_ok[0] = ok
+	return val
+end
+
+function _float32_unpack(val: u32): u64
+	local mant: i64 = (val & 0x1FFFFF) as i64
+	local exp_v: i64 = (((val & 0x7FE00000) >> 21) as i64) - 788
+	if (val >> 31) ~= 0 then
+		mant = -mant
+	end
+	local fm: u64 = fb.from_i64(mant)
+	local fe: u64 = fb.exp2(fb.from_i64(exp_v))
+	return fb.mul(fm, fe)
+end
+
+function _lookup1_values(entries: u32, dim: u32): u32
+	if dim == 0 then
+		return 0
+	end
+	if dim == 1 then
+		return entries
+	end
+	local r: u64 = 0
+	local ent64: u64 = entries as u64
+	while true do
+		local nxt: u64 = r + 1
+		local prod: u64 = 1
+		local i: u32 = 0
+		local over: bool = false
+		while i < dim do
+			prod = prod * nxt
+			if prod > ent64 then
+				over = true
+				break
+			end
+			i = i + 1
+		end
+		if over then
+			break
+		end
+		r = nxt
+	end
+	return r as u32
+end
+
+function _build_huff_tree(dec: *VorbisDecoder, entries: u32): i32
+	local base: usize = dec.scratch as usize
+	local markers: [36]u32
+	local mi: usize = 0
+	while mi < 36 do
+		markers[mi] = 0
+		mi = mi + 1
+	end
+
+	local tree_off: u32 = dec.huff_used
+	if tree_off >= _MAX_HUFF_NODES then
+		return -1
+	end
+	local node_cnt: u32 = 1
+	local nodes: *u32 = (base + _OFF_HUFF_NODES + ((tree_off as usize) << 3)) as *u32
+	nodes[0] = _HUFF_EMPTY
+	nodes[1] = _HUFF_EMPTY
+
+	local code_lens: *const u8 = (base + _OFF_CODE_LENS) as *const u8
+	local sym: u32 = 0
+	while sym < entries do
+		local clen: u32 = code_lens[sym as usize] as u32
+		if clen ~= 0 then
+			if clen > 32 then
+				return -1
+			end
+			local entry_cw: u32 = markers[clen as usize]
+			local cw: u32 = entry_cw << (32 - clen)
+
+			local cur: u32 = 0
+			local rem: u32 = clen
+			while rem ~= 0 do
+				rem = rem - 1
+				local bit: u32 = cw >> 31
+				cw = cw << 1
+				local slot: usize = ((cur as usize) << 1) + (bit as usize)
+
+				if rem == 0 then
+					nodes[slot] = ~sym
+				else
+					local child: u32 = nodes[slot]
+					if child == _HUFF_EMPTY then
+						if (tree_off + node_cnt) >= _MAX_HUFF_NODES then
+							return -1
+						end
+						local nid: u32 = node_cnt
+						nodes[slot] = nid
+						nodes[(nid as usize) << 1] = _HUFF_EMPTY
+						nodes[((nid as usize) << 1) + 1] = _HUFF_EMPTY
+						node_cnt = node_cnt + 1
+						cur = nid
+					else
+						cur = child
+					end
+				end
+			end
+
+			// Update markers[clen..1]
+			local k: u32 = clen
+			while k ~= 0 do
+				local m: u32 = markers[k as usize]
+				if (m & 1) ~= 0 then
+					if k == 1 then
+						markers[1] = m + 1
+					else
+						markers[k as usize] = markers[(k - 1) as usize] << 1
+					end
+					break
+				end
+				markers[k as usize] = m + 1
+				k = k - 1
+			end
+
+			// Propagate markers[clen+1..32]
+			k = clen + 1
+			local prev_cw: u32 = entry_cw
+			while k <= 32 do
+				local m: u32 = markers[k as usize]
+				if (m >> 1) == prev_cw then
+					prev_cw = m
+					markers[k as usize] = markers[(k - 1) as usize] << 1
+					k = k + 1
+				else
+					break
+				end
+			end
+		end
+		sym = sym + 1
+	end
+
+	dec.huff_used = tree_off + node_cnt
+	return tree_off as i32
+end
+
+function _huff_decode(dec: *VorbisDecoder, cb_idx: u32, br: *bs.BitReader): i32
+	local base: usize = dec.scratch as usize
+	local cbs: *const _Codebook = (base + _OFF_CBS) as *const _Codebook
+	local tree_off: usize = cbs[cb_idx as usize].tree_off as usize
+	local nodes: *const u32 = (base + _OFF_HUFF_NODES + (tree_off << 3)) as *const u32
+
+	local cur: u32 = 0
+	while true do
+		local bit, ok = bs.read_lsb(br, 1)
+		if not ok then
+			return -1
+		end
+		local slot: usize = ((cur as usize) << 1) + (bit as usize)
+		local v: u32 = nodes[slot]
+		if v == _HUFF_EMPTY then
+			return -1
+		end
+		local sv: i32 = v as i32
+		if sv < 0 then
+			return ~sv
+		end
+		cur = v
+	end
+	return -1
+end
+
+function _vq_add(dec: *VorbisDecoder, cb_idx: u32, sym: u32, dst_f64: *u64, step: u32, cur_off: u32, max_idx: u32)
+	local base: usize = dec.scratch as usize
+	local cbs: *const _Codebook = (base + _OFF_CBS) as *const _Codebook
+	local cb: *const _Codebook = &cbs[cb_idx as usize]
+	local vq: *const u32 = (base + _OFF_VQ_MULTS + ((cb.vq_off as usize) << 2)) as *const u32
+
+	local dim: u64 = cb.dim as u64
+	local lvals: u64 = cb.lvals as u64
+	local ltype: u8 = cb.ltype
+	local seqp: u8 = cb.seqp
+	local min_val: u64 = cb.min_val
+	local delta_val: u64 = cb.delta_val
+
+	local idx_div: u64 = 1
+	local last: u64 = 0
+	local j: u64 = 0
+	while j < dim do
+		local m_idx: u64
+		if ltype == 1 then
+			m_idx = ((sym as u64) / idx_div) % lvals
+			idx_div = idx_div * lvals
+		else
+			m_idx = (sym as u64) * dim + j
+		end
+
+		local v: u64 = fb.add(fb.add(fb.mul(fb.from_i64(vq[m_idx as usize] as i64), delta_val), min_val), last)
+		if seqp ~= 0 then
+			last = v
+		end
+
+		local out_i: u64 = (cur_off as u64) + j * (step as u64)
+		if out_i < (max_idx as u64) then
+			dst_f64[out_i as usize] = fb.add(dst_f64[out_i as usize], v)
+		end
+		j = j + 1
+	end
+end
+
+function _parse_setup_header(dec: *VorbisDecoder, pkt: *const u8, pkt_len: usize): i64
+	local base: usize = dec.scratch as usize
+	local br: bs.BitReader
+	bs.reader_init(&br, ((pkt as usize) + 7) as *const u8, pkt_len - 7)
+
+	local v: u32
+	local ok: bool
+
+	// ---- 1. Codebooks ----
+	v = _rb(&br, 8, &ok)
+	if not ok then
+		return ERR_HEADER
+	end
+	local num_cbs: u32 = v + 1
+	if num_cbs > _MAX_CODEBOOKS then
+		return ERR_UNSUPPORTED
+	end
+	dec.num_codebooks = num_cbs as u16
+
+	local cbs: *_Codebook = (base + _OFF_CBS) as *_Codebook
+	local code_lens: *u8 = (base + _OFF_CODE_LENS) as *u8
+	local vq_mults: *u32 = (base + _OFF_VQ_MULTS) as *u32
+
+	local i: u32 = 0
+	while i < num_cbs do
+		v = _rb(&br, 24, &ok)
+		if not ok or v ~= 0x564342 then
+			return ERR_HEADER
+		end
+
+		local dim: u32
+		dim = _rb(&br, 16, &ok)
+		if not ok or dim == 0 then
+			return ERR_HEADER
+		end
+
+		local ent: u32
+		ent = _rb(&br, 24, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		if (ent as usize) > _MAX_PKT_BYTES then
+			return ERR_UNSUPPORTED
+		end
+
+		local cb: *_Codebook = &cbs[i as usize]
+		cb.dim = dim as u16
+		cb.entries = ent
+
+		local j: u32 = 0
+		while j < ent do
+			code_lens[j as usize] = 0
+			j = j + 1
+		end
+
+		local ordered: u32
+		ordered = _rb(&br, 1, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		if ordered == 0 then
+			local sparse: u32
+			sparse = _rb(&br, 1, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			j = 0
+			while j < ent do
+				local present: u32 = 1
+				if sparse ~= 0 then
+					present = _rb(&br, 1, &ok)
+					if not ok then
+						return ERR_HEADER
+					end
+				end
+				if present ~= 0 then
+					v = _rb(&br, 5, &ok)
+					if not ok then
+						return ERR_HEADER
+					end
+					code_lens[j as usize] = (v + 1) as u8
+				end
+				j = j + 1
+			end
+		else
+			v = _rb(&br, 5, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			local cur_len: u32 = v + 1
+			local cur_ent: u32 = 0
+			while cur_ent < ent do
+				local nbits: u32 = _ilog(ent - cur_ent)
+				local num: u32
+				num = _rb(&br, nbits, &ok)
+				if not ok then
+					return ERR_HEADER
+				end
+				local next_ent: u32 = cur_ent + num
+				if next_ent > ent then
+					return ERR_HEADER
+				end
+				while cur_ent < next_ent do
+					code_lens[cur_ent as usize] = cur_len as u8
+					cur_ent = cur_ent + 1
+				end
+				cur_len = cur_len + 1
+			end
+		end
+
+		local tree_off: i32 = _build_huff_tree(dec, ent)
+		if tree_off < 0 then
+			return ERR_HEADER
+		end
+		cb.tree_off = tree_off as u32
+
+		local ltype: u32
+		ltype = _rb(&br, 4, &ok)
+		if not ok or ltype > 2 then
+			return ERR_HEADER
+		end
+		cb.ltype = ltype as u8
+		cb.seqp = 0
+		cb.vq_off = 0
+		cb.lvals = 0
+		cb.min_val = 0
+		cb.delta_val = 0
+
+		if ltype ~= 0 then
+			v = _rb(&br, 32, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			cb.min_val = _float32_unpack(v)
+
+			v = _rb(&br, 32, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			cb.delta_val = _float32_unpack(v)
+
+			v = _rb(&br, 4, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			local vbits: u32 = v + 1
+
+			v = _rb(&br, 1, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			cb.seqp = v as u8
+
+			local lvals: u32
+			if ltype == 1 then
+				lvals = _lookup1_values(ent, dim)
+			else
+				lvals = ent * dim
+			end
+
+			local vq_off: u32 = dec.vq_used
+			if (vq_off + lvals) > _MAX_VQ_VALS then
+				return ERR_UNSUPPORTED
+			end
+			cb.vq_off = vq_off
+			cb.lvals = lvals
+			dec.vq_used = vq_off + lvals
+
+			j = 0
+			while j < lvals do
+				v = _rb(&br, vbits, &ok)
+				if not ok then
+					return ERR_HEADER
+				end
+				vq_mults[(vq_off + j) as usize] = v
+				j = j + 1
+			end
+		end
+
+		i = i + 1
+	end
+
+	// ---- 2. Time Domain Transforms ----
+	v = _rb(&br, 6, &ok)
+	if not ok then
+		return ERR_HEADER
+	end
+	local tcnt: u32 = v + 1
+	while tcnt ~= 0 do
+		v = _rb(&br, 16, &ok)
+		if not ok or v ~= 0 then
+			return ERR_HEADER
+		end
+		tcnt = tcnt - 1
+	end
+
+	// ---- 3. Floors (Floor 1) ----
+	v = _rb(&br, 6, &ok)
+	if not ok then
+		return ERR_HEADER
+	end
+	local num_fl: u32 = v + 1
+	if num_fl > _MAX_FLOORS then
+		return ERR_UNSUPPORTED
+	end
+	dec.num_floors = num_fl as u16
+
+	local floors: *_Floor1 = (base + _OFF_FLOORS) as *_Floor1
+	i = 0
+	while i < num_fl do
+		v = _rb(&br, 16, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		if v ~= 1 then
+			return ERR_UNSUPPORTED
+		end
+
+		local fl: *_Floor1 = &floors[i as usize]
+		v = _rb(&br, 5, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		local parts: u32 = v
+		fl.parts = parts as u8
+
+		local max_cls: u32 = 0
+		local j: u32 = 0
+		while j < parts do
+			v = _rb(&br, 4, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			fl.part_cls[j as usize] = v as u8
+			if (v + 1) > max_cls then
+				max_cls = v + 1
+			end
+			j = j + 1
+		end
+		fl.max_cls = max_cls as u8
+
+		j = 0
+		while j < max_cls do
+			v = _rb(&br, 3, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			fl.cls_dim[j as usize] = (v + 1) as u8
+
+			local csub: u32
+			csub = _rb(&br, 2, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			fl.cls_sub[j as usize] = csub as u8
+
+			if csub ~= 0 then
+				v = _rb(&br, 8, &ok)
+				if not ok or v >= (dec.num_codebooks as u32) then
+					return ERR_HEADER
+				end
+				fl.cls_mbook[j as usize] = v as u8
+			else
+				fl.cls_mbook[j as usize] = 0
+			end
+
+			local sub_cnt: u32 = (1 as u32) << csub
+			local k: u32 = 0
+			while k < sub_cnt do
+				v = _rb(&br, 8, &ok)
+				if not ok then
+					return ERR_HEADER
+				end
+				local sb: i16 = -1
+				if v ~= 0 then
+					local bk: u32 = v - 1
+					if bk >= (dec.num_codebooks as u32) then
+						return ERR_HEADER
+					end
+					sb = bk as i16
+				end
+				fl.cls_sbook[(j * 8 + k) as usize] = sb
+				k = k + 1
+			end
+			j = j + 1
+		end
+
+		v = _rb(&br, 2, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		fl.mult = (v + 1) as u8
+
+		local rbits: u32
+		rbits = _rb(&br, 4, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		fl.rbits = rbits as u8
+
+		fl.xlist[0] = 0
+		fl.xlist[1] = ((1 as u32) << rbits) as u16
+		local nv: u32 = 2
+		j = 0
+		while j < parts do
+			local cl: usize = fl.part_cls[j as usize] as usize
+			local cdim: u32 = fl.cls_dim[cl] as u32
+			while cdim ~= 0 do
+				cdim = cdim - 1
+				v = _rb(&br, rbits, &ok)
+				if not ok then
+					return ERR_HEADER
+				end
+				if nv >= 256 then
+					return ERR_HEADER
+				end
+				fl.xlist[nv as usize] = v as u16
+				nv = nv + 1
+			end
+			j = j + 1
+		end
+		fl.num_vals = nv as u16
+		i = i + 1
+	end
+
+	// ---- 4. Residues ----
+	v = _rb(&br, 6, &ok)
+	if not ok then
+		return ERR_HEADER
+	end
+	local num_res: u32 = v + 1
+	if num_res > _MAX_RESIDUES then
+		return ERR_UNSUPPORTED
+	end
+	dec.num_residues = num_res as u16
+
+	local residues: *_Residue = (base + _OFF_RESIDUES) as *_Residue
+	i = 0
+	while i < num_res do
+		local res: *_Residue = &residues[i as usize]
+		v = _rb(&br, 16, &ok)
+		if not ok or v > 2 then
+			return ERR_HEADER
+		end
+		res.rtype = v as u16
+
+		v = _rb(&br, 24, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		res.begin_pos = v
+
+		v = _rb(&br, 24, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		res.end_pos = v
+
+		v = _rb(&br, 24, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		res.psize = v + 1
+
+		v = _rb(&br, 6, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		local classes: u32 = v + 1
+		res.classes = classes as u16
+
+		v = _rb(&br, 8, &ok)
+		if not ok or v >= (dec.num_codebooks as u32) then
+			return ERR_HEADER
+		end
+		res.cbook = v as u16
+
+		// Cascade bitmasks temporarily in code_lens[0..classes)
+		local j: u32 = 0
+		while j < classes do
+			local lo: u32
+			lo = _rb(&br, 3, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			local hi_flag: u32
+			hi_flag = _rb(&br, 1, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			local hi: u32 = 0
+			if hi_flag ~= 0 then
+				hi = _rb(&br, 5, &ok)
+				if not ok then
+					return ERR_HEADER
+				end
+				hi = hi << 3
+			end
+			code_lens[j as usize] = (lo | hi) as u8
+			j = j + 1
+		end
+
+		j = 0
+		while j < classes do
+			local casc: u32 = code_lens[j as usize] as u32
+			local pass: u32 = 0
+			while pass < 8 do
+				local bk: i16 = -1
+				if (casc & ((1 as u32) << pass)) ~= 0 then
+					v = _rb(&br, 8, &ok)
+					if not ok or v >= (dec.num_codebooks as u32) then
+						return ERR_HEADER
+					end
+					bk = v as i16
+				end
+				res.books[(j * 8 + pass) as usize] = bk
+				pass = pass + 1
+			end
+			j = j + 1
+		end
+
+		i = i + 1
+	end
+
+	// ---- 5. Mappings ----
+	v = _rb(&br, 6, &ok)
+	if not ok then
+		return ERR_HEADER
+	end
+	local num_maps: u32 = v + 1
+	if num_maps > _MAX_MAPPINGS then
+		return ERR_UNSUPPORTED
+	end
+	dec.num_mappings = num_maps as u16
+
+	local mappings: *_Mapping = (base + _OFF_MAPPINGS) as *_Mapping
+	i = 0
+	while i < num_maps do
+		local mp: *_Mapping = &mappings[i as usize]
+		v = _rb(&br, 16, &ok)
+		if not ok or v ~= 0 then
+			return ERR_HEADER
+		end
+
+		v = _rb(&br, 1, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		local submaps: u32 = 1
+		if v ~= 0 then
+			v = _rb(&br, 4, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			submaps = v + 1
+		end
+		mp.submaps = submaps as u8
+
+		v = _rb(&br, 1, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		if v ~= 0 then
+			v = _rb(&br, 8, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			local csteps: u32 = v + 1
+			if csteps > 32 then
+				return ERR_UNSUPPORTED
+			end
+			mp.csteps = csteps as u8
+			local cbits: u32 = _ilog((dec.channels as u32) - 1)
+			local j: u32 = 0
+			while j < csteps do
+				v = _rb(&br, cbits, &ok)
+				if not ok then
+					return ERR_HEADER
+				end
+				mp.cmag[j as usize] = v as u8
+				v = _rb(&br, cbits, &ok)
+				if not ok then
+					return ERR_HEADER
+				end
+				mp.cang[j as usize] = v as u8
+				j = j + 1
+			end
+		else
+			mp.csteps = 0
+		end
+
+		v = _rb(&br, 2, &ok)
+		if not ok or v ~= 0 then
+			return ERR_HEADER
+		end
+
+		mp.mux[0] = 0
+		mp.mux[1] = 0
+		if submaps > 1 then
+			local j: u32 = 0
+			while j < (dec.channels as u32) do
+				v = _rb(&br, 4, &ok)
+				if not ok or v >= submaps then
+					return ERR_HEADER
+				end
+				mp.mux[j as usize] = v as u8
+				j = j + 1
+			end
+		end
+
+		local j: u32 = 0
+		while j < submaps do
+			v = _rb(&br, 8, &ok)
+			if not ok then
+				return ERR_HEADER
+			end
+			v = _rb(&br, 8, &ok)
+			if not ok or v >= (dec.num_floors as u32) then
+				return ERR_HEADER
+			end
+			mp.sub_fl[j as usize] = v as u8
+			v = _rb(&br, 8, &ok)
+			if not ok or v >= (dec.num_residues as u32) then
+				return ERR_HEADER
+			end
+			mp.sub_res[j as usize] = v as u8
+			j = j + 1
+		end
+
+		i = i + 1
+	end
+
+	// ---- 6. Modes ----
+	v = _rb(&br, 6, &ok)
+	if not ok then
+		return ERR_HEADER
+	end
+	local num_modes: u32 = v + 1
+	if num_modes > _MAX_MODES then
+		return ERR_UNSUPPORTED
+	end
+	dec.num_modes = num_modes as u16
+
+	local modes: *_Mode = (base + _OFF_MODES) as *_Mode
+	i = 0
+	while i < num_modes do
+		local md: *_Mode = &modes[i as usize]
+		v = _rb(&br, 1, &ok)
+		if not ok then
+			return ERR_HEADER
+		end
+		md.blockflag = v as u8
+
+		v = _rb(&br, 16, &ok)
+		if not ok or v ~= 0 then
+			return ERR_HEADER
+		end
+		v = _rb(&br, 16, &ok)
+		if not ok or v ~= 0 then
+			return ERR_HEADER
+		end
+		v = _rb(&br, 8, &ok)
+		if not ok or v >= (dec.num_mappings as u32) then
+			return ERR_HEADER
+		end
+		md.mapping = v as u8
+		i = i + 1
+	end
+
+	// Framing bit == 1
+	v = _rb(&br, 1, &ok)
+	if not ok or v ~= 1 then
+		return ERR_HEADER
+	end
+
+	return OK
+end
+
+function _decode_floor1(dec: *VorbisDecoder, br: *bs.BitReader, fl_idx: u32, ch_i: u32): i32
+	local base: usize = dec.scratch as usize
+	local floors: *const _Floor1 = (base + _OFF_FLOORS) as *const _Floor1
+	local fl: *const _Floor1 = &floors[fl_idx as usize]
+	local y_arr: *i32 = (base + _OFF_FLOOR_Y + ((ch_i as usize) << 10)) as *i32
+
+	local v: u32
+	local ok: bool
+	v = _rb(br, 1, &ok)
+	if not ok or v == 0 then
+		return 0
+	end
+
+	local ranges: *const u16 = _fl1_ranges_ptr()
+	local rng: u32 = ranges[(fl.mult as usize) - 1] as u32
+	local rbits: u32 = _ilog(rng - 1)
+
+	v = _rb(br, rbits, &ok)
+	if not ok then
+		return 0
+	end
+	y_arr[0] = v as i32
+
+	v = _rb(br, rbits, &ok)
+	if not ok then
+		return 0
+	end
+	y_arr[1] = v as i32
+
+	local off: usize = 2
+	local parts: u32 = fl.parts as u32
+	local p: u32 = 0
+	while p < parts do
+		local cl: usize = fl.part_cls[p as usize] as usize
+		local cdim: u32 = fl.cls_dim[cl] as u32
+		local csub: u32 = fl.cls_sub[cl] as u32
+		local cval: u32 = 0
+		if csub ~= 0 then
+			local mbook: u32 = fl.cls_mbook[cl] as u32
+			local sym: i32 = _huff_decode(dec, mbook, br)
+			if sym < 0 then
+				return 0
+			end
+			cval = sym as u32
+		end
+
+		local mask: u32 = ((1 as u32) << csub) - 1
+		local k: u32 = 0
+		while k < cdim do
+			local sub_i: u32 = cval & mask
+			cval = cval >> csub
+			local sb: i16 = fl.cls_sbook[cl * 8 + (sub_i as usize)]
+			local yv: i32 = 0
+			if sb >= 0 then
+				yv = _huff_decode(dec, sb as u32, br)
+				if yv < 0 then
+					return 0
+				end
+			end
+			y_arr[off] = yv
+			off = off + 1
+			k = k + 1
+		end
+		p = p + 1
+	end
+	return 1
+end
+
+function _synth_floor1(dec: *VorbisDecoder, fl_idx: u32, ch_i: u32, n2: usize)
+	local base: usize = dec.scratch as usize
+	local floors: *const _Floor1 = (base + _OFF_FLOORS) as *const _Floor1
+	local fl: *const _Floor1 = &floors[fl_idx as usize]
+	local y_arr: *i32 = (base + _OFF_FLOOR_Y + ((ch_i as usize) << 10)) as *i32
+	local st2: *u8 = (base + _OFF_FLOOR_STEP2 + ((ch_i as usize) << 8)) as *u8
+
+	local nv: usize = fl.num_vals as usize
+	local mult: i64 = fl.mult as i64
+	local ranges: *const u16 = _fl1_ranges_ptr()
+	local rng: i64 = ranges[(fl.mult as usize) - 1] as i64
+
+	st2[0] = 1
+	st2[1] = 1
+
+	// Step 1: amplitude decoding for i = 2..nv-1
+	local i: usize = 2
+	while i < nv do
+		local lo_i: usize = 0
+		local hi_i: usize = 1
+		local xi: u16 = fl.xlist[i]
+		local j: usize = 0
+		while j < i do
+			local xj: u16 = fl.xlist[j]
+			if xj < xi and xj >= fl.xlist[lo_i] then
+				lo_i = j
+			end
+			if xj > xi and xj <= fl.xlist[hi_i] then
+				hi_i = j
+			end
+			j = j + 1
+		end
+
+		local lx: u64 = fl.xlist[lo_i] as u64
+		local ly: i64 = y_arr[lo_i] as i64
+		local hx: u64 = fl.xlist[hi_i] as u64
+		local hy: i64 = y_arr[hi_i] as i64
+
+		local dy: i64 = hy - ly
+		local ady: u64
+		if dy < 0 then
+			ady = (-dy) as u64
+		else
+			ady = dy as u64
+		end
+		local err: u64 = ady * ((xi as u64) - lx)
+		local adx: u64 = hx - lx
+		local off: i64 = (err / adx) as i64
+		local pred: i64 = ly - off
+		if hy >= ly then
+			pred = ly + off
+		end
+
+		local val: i64 = y_arr[i] as i64
+		if val == 0 then
+			st2[i] = 0
+			y_arr[i] = pred as i32
+		else
+			st2[lo_i] = 1
+			st2[hi_i] = 1
+			st2[i] = 1
+
+			local highroom: i64 = rng - pred
+			local lowroom: i64 = pred
+			local room: i64 = highroom
+			if lowroom < highroom then
+				room = lowroom
+			end
+			room = room << 1
+
+			local out_y: i64
+			if val >= room then
+				if highroom > lowroom then
+					out_y = val
+				else
+					out_y = pred - val + highroom - 1
+				end
+			else
+				if (val & 1) ~= 0 then
+					out_y = pred - ((val + 1) >> 1)
+				else
+					out_y = pred + (val >> 1)
+				end
+			end
+			y_arr[i] = out_y as i32
+		end
+		i = i + 1
+	end
+
+	// Step 2: sort indices 0..nv-1 by xlist (insertion sort)
+	local order: *u16 = (base + _OFF_FLOOR_ORDER) as *u16
+	i = 0
+	while i < nv do
+		order[i] = i as u16
+		i = i + 1
+	end
+	i = 1
+	while i < nv do
+		local key: u16 = order[i]
+		local xk: u16 = fl.xlist[key as usize]
+		local pos: usize = i
+		while pos ~= 0 do
+			local prev_k: u16 = order[pos - 1]
+			if fl.xlist[prev_k as usize] <= xk then
+				break
+			end
+			order[pos] = prev_k
+			pos = pos - 1
+		end
+		order[pos] = key
+		i = i + 1
+	end
+
+	// Step 3: render_line into _OFF_FLOOR_CURVE[0..n2)
+	local curve: *i16 = (base + _OFF_FLOOR_CURVE) as *i16
+	local lx: usize = 0
+	local ly: i64 = (y_arr[order[0] as usize] as i64) * mult
+	local hx: usize = 0
+
+	i = 1
+	while i < nv do
+		local idx: usize = order[i] as usize
+		if st2[idx] ~= 0 then
+			local hy: i64 = (y_arr[idx] as i64) * mult
+			hx = fl.xlist[idx] as usize
+
+			local dy: i64 = hy - ly
+			local ady: i64 = dy
+			if ady < 0 then
+				ady = -ady
+			end
+			local adx: i64 = (hx - lx) as i64
+			local base_v: i64 = _sdiv_trunc(dy, adx)
+			local sy_v: i64 = base_v + 1
+			if dy < 0 then
+				sy_v = base_v - 1
+			end
+			local abase: i64 = base_v
+			if abase < 0 then
+				abase = -abase
+			end
+			ady = ady - abase * adx
+
+			local x: usize = lx
+			local y: i64 = ly
+			local err_v: i64 = 0
+			if x < n2 then
+				curve[x] = y as i16
+			end
+			x = x + 1
+			while x < hx do
+				err_v = err_v + ady
+				if err_v >= adx then
+					err_v = err_v - adx
+					y = y + sy_v
+				else
+					y = y + base_v
+				end
+				if x < n2 then
+					curve[x] = y as i16
+				end
+				x = x + 1
+			end
+
+			lx = hx
+			ly = hy
+		end
+		i = i + 1
+	end
+
+	// Fill tail [hx..n2) with ly
+	local tx: usize = hx
+	while tx < n2 do
+		curve[tx] = ly as i16
+		tx = tx + 1
+	end
+
+	// Step 4: Multiply spec[ch_i][0..n2) by FLOOR1_FROMDB[clamp(curve[i], 0, 255)]
+	local spec: *u64 = (base + _OFF_SPEC + ((ch_i as usize) << 15)) as *u64
+	local db_tbl: *const u64 = _floor1_db_ptr()
+	i = 0
+	while i < n2 do
+		local ci: i32 = curve[i] as i32
+		if ci < 0 then
+			ci = 0
+		elseif ci > 255 then
+			ci = 255
+		end
+		spec[i] = fb.mul(spec[i], db_tbl[ci as usize])
+		i = i + 1
+	end
+end
+
+function _decode_residue(dec: *VorbisDecoder, br: *bs.BitReader, res_idx: u32, n2: usize, ch_mask: u32, ch_cnt: u32, ch0: u32, ch1: u32)
+	local base: usize = dec.scratch as usize
+	local residues: *const _Residue = (base + _OFF_RESIDUES) as *const _Residue
+	local res: *const _Residue = &residues[res_idx as usize]
+	local cbs: *const _Codebook = (base + _OFF_CBS) as *const _Codebook
+
+	local rtype: u32 = res.rtype as u32
+	local actual_sz: usize = n2
+	if rtype == 2 then
+		actual_sz = n2 * (ch_cnt as usize)
+	end
+
+	local r_beg: usize = res.begin_pos as usize
+	if r_beg > actual_sz then
+		r_beg = actual_sz
+	end
+	local r_end: usize = res.end_pos as usize
+	if r_end > actual_sz then
+		r_end = actual_sz
+	end
+	if r_end <= r_beg then
+		return
+	end
+
+	local psize: usize = res.psize as usize
+	if psize == 0 then
+		return
+	end
+	local parts: usize = (r_end - r_beg) / psize
+	if parts == 0 then
+		return
+	end
+
+	local classes: u32 = res.classes as u32
+	local cbook: u32 = res.cbook as u32
+	local c_dim: usize = cbs[cbook as usize].dim as usize
+
+	local time_buf: *u64 = (base + _OFF_TIME_BUF) as *u64
+	local part_cls: *u8 = (base + _OFF_PART_CLS) as *u8
+
+	if rtype == 2 then
+		local zi: usize = 0
+		while zi < actual_sz do
+			time_buf[zi] = 0
+			zi = zi + 1
+		end
+	end
+
+	local eof_hit: bool = false
+	local pass: u32 = 0
+	while pass < 8 and not eof_hit do
+		local pc: usize = 0
+		while pc < parts and not eof_hit do
+			if pass == 0 then
+				if rtype == 2 then
+					local sym: i32 = _huff_decode(dec, cbook, br)
+					if sym < 0 then
+						eof_hit = true
+						break
+					end
+					local tmp: u32 = sym as u32
+					local k: usize = c_dim
+					while k ~= 0 do
+						k = k - 1
+						local cl: u8 = (tmp % classes) as u8
+						tmp = tmp / classes
+						if (pc + k) < _MAX_BLOCKSIZE then
+							part_cls[pc + k] = cl
+						end
+					end
+				else
+					local jc: u32 = 0
+					while jc < ch_cnt do
+						local bit: u32 = 1
+						if jc ~= 0 then
+							bit = 2
+						end
+						if (ch_mask & bit) ~= 0 then
+							local sym: i32 = _huff_decode(dec, cbook, br)
+							if sym < 0 then
+								eof_hit = true
+								break
+							end
+							local tmp: u32 = sym as u32
+							local k: usize = c_dim
+							while k ~= 0 do
+								k = k - 1
+								local cl: u8 = (tmp % classes) as u8
+								tmp = tmp / classes
+								if (pc + k) < _MAX_HALF_N then
+									part_cls[((jc as usize) << 12) + pc + k] = cl
+								end
+							end
+						end
+						jc = jc + 1
+					end
+					if eof_hit then
+						break
+					end
+				end
+			end
+
+			// Decode c_dim partitions
+			local k: usize = 0
+			while k < c_dim and pc < parts and not eof_hit do
+				if rtype == 2 then
+					local cl: usize = part_cls[pc] as usize
+					local bk: i16 = res.books[cl * 8 + (pass as usize)]
+					if bk >= 0 then
+						local cb_dim: usize = cbs[bk as usize].dim as usize
+						local j: usize = 0
+						while j < psize do
+							local sym: i32 = _huff_decode(dec, bk as u32, br)
+							if sym < 0 then
+								eof_hit = true
+								break
+							end
+							local off: u32 = (r_beg + pc * psize + j) as u32
+							_vq_add(dec, bk as u32, sym as u32, time_buf, 1, off, actual_sz as u32)
+							j = j + cb_dim
+						end
+					end
+				else
+					local jc: u32 = 0
+					while jc < ch_cnt and not eof_hit do
+						local bit: u32 = 1
+						if jc ~= 0 then
+							bit = 2
+						end
+						if (ch_mask & bit) ~= 0 then
+							local cl: usize = part_cls[((jc as usize) << 12) + pc] as usize
+							local bk: i16 = res.books[cl * 8 + (pass as usize)]
+							if bk >= 0 then
+								local cb_dim: usize = cbs[bk as usize].dim as usize
+								local ch_id: u32 = ch0
+								if jc ~= 0 then
+									ch_id = ch1
+								end
+								local dst: *u64 = (base + _OFF_SPEC + ((ch_id as usize) << 15)) as *u64
+								if rtype == 0 then
+									local step: usize = psize / cb_dim
+									local j: usize = 0
+									while j < step do
+										local sym: i32 = _huff_decode(dec, bk as u32, br)
+										if sym < 0 then
+											eof_hit = true
+											break
+										end
+										local off: u32 = (r_beg + pc * psize + j) as u32
+										_vq_add(dec, bk as u32, sym as u32, dst, step as u32, off, n2 as u32)
+										j = j + 1
+									end
+								else
+									local j: usize = 0
+									while j < psize do
+										local sym: i32 = _huff_decode(dec, bk as u32, br)
+										if sym < 0 then
+											eof_hit = true
+											break
+										end
+										local off: u32 = (r_beg + pc * psize + j) as u32
+										_vq_add(dec, bk as u32, sym as u32, dst, 1, off, n2 as u32)
+										j = j + cb_dim
+									end
+								end
+							end
+						end
+						jc = jc + 1
+					end
+				end
+				pc = pc + 1
+				k = k + 1
+			end
+		end
+		pass = pass + 1
+	end
+
+	// If rtype == 2, deinterleave time_buf into spec[ch0] (and spec[ch1])
+	if rtype == 2 then
+		local dst0: *u64 = (base + _OFF_SPEC + ((ch0 as usize) << 15)) as *u64
+		if ch_cnt == 1 then
+			local i: usize = 0
+			while i < n2 do
+				dst0[i] = time_buf[i]
+				i = i + 1
+			end
+		else
+			local dst1: *u64 = (base + _OFF_SPEC + ((ch1 as usize) << 15)) as *u64
+			local i: usize = 0
+			while i < n2 do
+				dst0[i] = time_buf[i << 1]
+				dst1[i] = time_buf[(i << 1) + 1]
+				i = i + 1
+			end
+		end
+	end
+end
+
+function _imdct_n(dec: *VorbisDecoder, spec: *const u64, out_p: *u64, n: usize)
+	local base: usize = dec.scratch as usize
+	local re: *u64 = (base + _OFF_IMDCT_RE) as *u64
+	local im: *u64 = (base + _OFF_IMDCT_IM) as *u64
+	local tw_cos: *u64 = (base + _OFF_TW_COS) as *u64
+	local tw_sin: *u64 = (base + _OFF_TW_SIN) as *u64
+	local tw_meta: *u64 = (base + _OFF_TW_META) as *u64
+
+	local n2: usize = n >> 1
+	local m: usize = n >> 2
+
+	// Populate cached twiddle tables if cached_tw_n != n
+	if tw_meta[0] ~= (n as u64) then
+		local tw_step: u64 = fb.neg(fb.div(fb.TAU, fb.from_i64(n as i64)))
+		local k: usize = 0
+		while k < m do
+			local ang: u64 = fb.mul(fb.add(fb.from_i64(k as i64), _F64_EIGHTH), tw_step)
+			tw_cos[k] = fb.cos(ang)
+			tw_sin[k] = fb.sin(ang)
+			k = k + 1
+		end
+		tw_meta[0] = n as u64
+	end
+
+	// 1. Pre-twiddle
+	local k: usize = 0
+	while k < m do
+		local c: u64 = tw_cos[k]
+		local s: u64 = tw_sin[k]
+		local a: u64 = spec[k << 1]
+		local b: u64 = spec[n2 - 1 - (k << 1)]
+		re[k] = fb.sub(fb.mul(a, c), fb.mul(b, s))
+		im[k] = fb.add(fb.mul(a, s), fb.mul(b, c))
+		k = k + 1
+	end
+
+	// 2. Bit-reversal permutation on M elements
+	local j: usize = 0
+	k = 1
+	while k < m do
+		local bit: usize = m >> 1
+		while (j & bit) ~= 0 do
+			j = j ^ bit
+			bit = bit >> 1
+		end
+		j = j ^ bit
+		if k < j then
+			local tr: u64 = re[k]
+			re[k] = re[j]
+			re[j] = tr
+			local ti: u64 = im[k]
+			im[k] = im[j]
+			im[j] = ti
+		end
+		k = k + 1
+	end
+
+	// 3. Radix-2 DIT FFT butterflies
+	local length: usize = 2
+	while length <= m do
+		local half: usize = length >> 1
+		local ang: u64 = fb.neg(fb.div(fb.TAU, fb.from_i64(length as i64)))
+		local wlen_re: u64 = fb.cos(ang)
+		local wlen_im: u64 = fb.sin(ang)
+
+		local i_idx: usize = 0
+		while i_idx < m do
+			local w_re: u64 = fb.ONE
+			local w_im: u64 = 0
+			k = 0
+			while k < half do
+				local idx1: usize = i_idx + k
+				local idx2: usize = idx1 + half
+				local u_re: u64 = re[idx1]
+				local u_im: u64 = im[idx1]
+				local a: u64 = re[idx2]
+				local b: u64 = im[idx2]
+
+				local v_re: u64 = fb.sub(fb.mul(a, w_re), fb.mul(b, w_im))
+				local v_im: u64 = fb.add(fb.mul(a, w_im), fb.mul(b, w_re))
+
+				re[idx1] = fb.add(u_re, v_re)
+				im[idx1] = fb.add(u_im, v_im)
+				re[idx2] = fb.sub(u_re, v_re)
+				im[idx2] = fb.sub(u_im, v_im)
+
+				local nw_re: u64 = fb.sub(fb.mul(w_re, wlen_re), fb.mul(w_im, wlen_im))
+				local nw_im: u64 = fb.add(fb.mul(w_re, wlen_im), fb.mul(w_im, wlen_re))
+				w_re = nw_re
+				w_im = nw_im
+				k = k + 1
+			end
+			i_idx = i_idx + length
+		end
+		length = length << 1
+	end
+
+	// 4. Post-twiddle & quadrant unpack into out_p[0..N)
+	local h: usize = m >> 1
+	k = 0
+	while k < m do
+		local c: u64 = tw_cos[k]
+		local s: u64 = tw_sin[k]
+		local a: u64 = re[k]
+		local b: u64 = im[k]
+
+		local g_re: u64 = fb.sub(fb.mul(a, c), fb.mul(b, s))
+		local g_im: u64 = fb.add(fb.mul(a, s), fb.mul(b, c))
+
+		if k < h then
+			local ng_im: u64 = g_im ^ fb.SIGN_BIT
+			local ng_re: u64 = g_re ^ fb.SIGN_BIT
+			local k2: usize = k << 1
+			out_p[m + k2] = g_im
+			out_p[m - 1 - k2] = ng_im
+			local m3: usize = m * 3
+			out_p[m3 + k2] = ng_re
+			out_p[m3 - 1 - k2] = ng_re
+		else
+			local kk2: usize = (k - h) << 1
+			local ng_re: u64 = g_re ^ fb.SIGN_BIT
+			local m2: usize = m << 1
+			out_p[kk2] = g_re
+			out_p[m2 - 1 - kk2] = ng_re
+			out_p[m2 + kk2] = g_im
+			out_p[(m2 << 1) - 1 - kk2] = g_im
+		end
+		k = k + 1
+	end
+end
+
+function _build_window(dec: *VorbisDecoder, n: usize, left_n: usize, right_n: usize)
+	local base: usize = dec.scratch as usize
+	local win: *u64 = (base + _OFF_WIN_BUF) as *u64
+	local meta: *u64 = (base + _OFF_TW_META) as *u64
+
+	local key: u64 = ((n as u64) << 32) | ((left_n as u64) << 16) | (right_n as u64)
+	if meta[1] == key then
+		return
+	end
+
+	local n4: usize = n >> 2
+	local ls: usize = n4 - (left_n >> 1)
+	local le: usize = n4 + (left_n >> 1)
+	local rs: usize = n4 * 3 - (right_n >> 1)
+	local re_i: usize = n4 * 3 + (right_n >> 1)
+
+	local l_step: u64 = fb.div(fb.PI, fb.from_i64((left_n << 1) as i64))
+	local r_step: u64 = fb.div(fb.PI, fb.from_i64((right_n << 1) as i64))
+
+	local i: usize = 0
+	while i < ls do
+		win[i] = 0
+		i = i + 1
+	end
+	while i < le do
+		local s: u64 = fb.sin(fb.mul(fb.add(fb.from_i64((i - ls) as i64), fb.HALF), l_step))
+		win[i] = fb.sin(fb.mul(fb.mul(s, s), _F64_HALF_PI))
+		i = i + 1
+	end
+	while i < rs do
+		win[i] = fb.ONE
+		i = i + 1
+	end
+	while i < re_i do
+		local s: u64 = fb.sin(fb.add(fb.mul(fb.add(fb.from_i64((i - rs) as i64), fb.HALF), r_step), _F64_HALF_PI))
+		win[i] = fb.sin(fb.mul(fb.mul(s, s), _F64_HALF_PI))
+		i = i + 1
+	end
+	while i < n do
+		win[i] = 0
+		i = i + 1
+	end
+
+	meta[1] = key
+end
+
+function _decode_packet_core(dec: *VorbisDecoder, pkt: *const u8, pkt_len: usize, out_pcm: *u8, max_frames: usize, is_f32: u32): isize
+	if (dec as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	if dec.header_stage ~= 3 then
+		return ERR_HEADER as isize
+	end
+	if (pkt as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	if pkt_len == 0 then
+		return 0
+	end
+	if max_frames ~= 0 and (out_pcm as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+
+	local base: usize = dec.scratch as usize
+	local chs: u32 = dec.channels as u32
+
+	local br: bs.BitReader
+	bs.reader_init(&br, pkt, pkt_len)
+
+	local v: u32
+	local ok: bool
+	v = _rb(&br, 1, &ok)
+	if not ok or v ~= 0 then
+		return ERR_CORRUPT as isize
+	end
+
+	local mode_bits: u32 = _ilog((dec.num_modes as u32) - 1)
+	local mode_idx: u32
+	mode_idx = _rb(&br, mode_bits, &ok)
+	if not ok or mode_idx >= (dec.num_modes as u32) then
+		return ERR_CORRUPT as isize
+	end
+
+	local modes: *const _Mode = (base + _OFF_MODES) as *const _Mode
+	local blockflag: u8 = modes[mode_idx as usize].blockflag
+	local map_idx: usize = modes[mode_idx as usize].mapping as usize
+	local mappings: *const _Mapping = (base + _OFF_MAPPINGS) as *const _Mapping
+	local mp: *const _Mapping = &mappings[map_idx]
+
+	local n: usize
+	local left_n: usize
+	local right_n: usize
+	if blockflag ~= 0 then
+		n = dec.blocksize_1 as usize
+		v = _rb(&br, 1, &ok)
+		if not ok then
+			return ERR_CORRUPT as isize
+		end
+		if v ~= 0 then
+			left_n = (dec.blocksize_1 as usize) >> 1
+		else
+			left_n = (dec.blocksize_0 as usize) >> 1
+		end
+		v = _rb(&br, 1, &ok)
+		if not ok then
+			return ERR_CORRUPT as isize
+		end
+		if v ~= 0 then
+			right_n = (dec.blocksize_1 as usize) >> 1
+		else
+			right_n = (dec.blocksize_0 as usize) >> 1
+		end
+	else
+		n = dec.blocksize_0 as usize
+		left_n = n >> 1
+		right_n = n >> 1
+	end
+	local n2: usize = n >> 1
+
+	// 1. Floor decode for each channel
+	local no_res: u32 = 0
+	local floor_nz: u32 = 0
+	local ch: u32 = 0
+	while ch < chs do
+		local sm_i: usize = mp.mux[ch as usize] as usize
+		local fl_i: u32 = mp.sub_fl[sm_i] as u32
+		local nz: i32 = _decode_floor1(dec, &br, fl_i, ch)
+		local bit: u32 = 1
+		if ch ~= 0 then
+			bit = 2
+		end
+		if nz == 0 then
+			no_res = no_res | bit
+		else
+			floor_nz = floor_nz | bit
+		end
+		ch = ch + 1
+	end
+
+	// Propagate coupling nonzero into no_res
+	local csteps: u32 = mp.csteps as u32
+	local ci: u32 = 0
+	while ci < csteps do
+		local mag_b: u32 = 1
+		if mp.cmag[ci as usize] ~= 0 then
+			mag_b = 2
+		end
+		local ang_b: u32 = 1
+		if mp.cang[ci as usize] ~= 0 then
+			ang_b = 2
+		end
+		local both: u32 = mag_b | ang_b
+		if (no_res & both) ~= both then
+			no_res = no_res & (~both)
+		end
+		ci = ci + 1
+	end
+
+	// Zero spec[0..chs)[0..n2)
+	ch = 0
+	while ch < chs do
+		local sp: *u64 = (base + _OFF_SPEC + ((ch as usize) << 15)) as *u64
+		local zi: usize = 0
+		while zi < n2 do
+			sp[zi] = 0
+			zi = zi + 1
+		end
+		ch = ch + 1
+	end
+
+	// 2. Residue decode per submap
+	local submaps: u32 = mp.submaps as u32
+	local sm: u32 = 0
+	while sm < submaps do
+		local ch_mask: u32 = 0
+		local ch_cnt: u32 = 0
+		local ch0: u32 = 0
+		local ch1: u32 = 0
+		ch = 0
+		while ch < chs do
+			if (mp.mux[ch as usize] as u32) == sm then
+				if ch_cnt == 0 then
+					ch0 = ch
+				else
+					ch1 = ch
+				end
+				local bit: u32 = 1
+				if ch ~= 0 then
+					bit = 2
+				end
+				if (no_res & bit) == 0 then
+					local mbit: u32 = 1
+					if ch_cnt ~= 0 then
+						mbit = 2
+					end
+					ch_mask = ch_mask | mbit
+				end
+				ch_cnt = ch_cnt + 1
+			end
+			ch = ch + 1
+		end
+		if ch_mask ~= 0 then
+			local res_i: u32 = mp.sub_res[sm as usize] as u32
+			_decode_residue(dec, &br, res_i, n2, ch_mask, ch_cnt, ch0, ch1)
+		end
+		sm = sm + 1
+	end
+
+	// 3. Inverse polar channel coupling (in reverse order)
+	ci = csteps
+	while ci ~= 0 do
+		ci = ci - 1
+		local mv: *u64 = (base + _OFF_SPEC + ((mp.cmag[ci as usize] as usize) << 15)) as *u64
+		local av: *u64 = (base + _OFF_SPEC + ((mp.cang[ci as usize] as usize) << 15)) as *u64
+		local i: usize = 0
+		while i < n2 do
+			local fm: u64 = mv[i]
+			local fa: u64 = av[i]
+			if fb.cmp_gt(fm, 0) then
+				if fb.cmp_gt(fa, 0) then
+					av[i] = fb.sub(fm, fa)
+				else
+					mv[i] = fb.add(fm, fa)
+					av[i] = fm
+				end
+			else
+				if fb.cmp_gt(fa, 0) then
+					av[i] = fb.add(fm, fa)
+				else
+					mv[i] = fb.sub(fm, fa)
+					av[i] = fm
+				end
+			end
+			i = i + 1
+		end
+	end
+
+	// 4. Floor 1 synthesis & dot product per channel
+	ch = 0
+	while ch < chs do
+		local bit: u32 = 1
+		if ch ~= 0 then
+			bit = 2
+		end
+		if (floor_nz & bit) == 0 then
+			local sp: *u64 = (base + _OFF_SPEC + ((ch as usize) << 15)) as *u64
+			local zi: usize = 0
+			while zi < n2 do
+				sp[zi] = 0
+				zi = zi + 1
+			end
+		else
+			local sm_i: usize = mp.mux[ch as usize] as usize
+			local fl_i: u32 = mp.sub_fl[sm_i] as u32
+			_synth_floor1(dec, fl_i, ch, n2)
+		end
+		ch = ch + 1
+	end
+
+	// 5. Build Vorbis window
+	_build_window(dec, n, left_n, right_n)
+
+	// 6. Overlap-add output length
+	local out_len: usize = 0
+	local prev_n: usize = 0
+	local c_shift: i64 = 0
+	if dec.has_prev ~= 0 then
+		prev_n = dec.prev_n as usize
+		out_len = (prev_n + n) >> 2
+		if out_len > max_frames then
+			return ERR_BUFFER as isize
+		end
+		if (out_pcm as usize) == 0 then
+			return ERR_INVALID as isize
+		end
+		c_shift = ((prev_n >> 2) as i64) - ((n >> 2) as i64)
+	end
+
+	// 7. Per-channel IMDCT, windowing, OLA, save right half
+	local time_buf: *u64 = (base + _OFF_TIME_BUF) as *u64
+	local win_buf: *const u64 = (base + _OFF_WIN_BUF) as *const u64
+	local out_f32: *u32 = out_pcm as *u32
+	local out_i16: *i16 = out_pcm as *i16
+
+	ch = 0
+	while ch < chs do
+		local sp: *const u64 = (base + _OFF_SPEC + ((ch as usize) << 15)) as *const u64
+		_imdct_n(dec, sp, time_buf, n)
+
+		local i: usize = 0
+		while i < n do
+			time_buf[i] = fb.mul(time_buf[i], win_buf[i])
+			i = i + 1
+		end
+
+		local prev_pcm: *u64 = (base + _OFF_PREV_PCM + ((ch as usize) << 15)) as *u64
+		if dec.has_prev ~= 0 then
+			local prev_half: usize = prev_n >> 1
+			i = 0
+			while i < out_len do
+				local s_val: u64 = 0
+				if i < prev_half then
+					s_val = prev_pcm[i]
+				end
+				local c_idx: i64 = (i as i64) - c_shift
+				if c_idx >= 0 and c_idx < (n2 as i64) then
+					s_val = fb.add(s_val, time_buf[c_idx as usize])
+				end
+
+				local out_slot: usize = i * (chs as usize) + (ch as usize)
+				if is_f32 ~= 0 then
+					out_f32[out_slot] = fb.to_f32(s_val) as u32
+				else
+					local cl: u64 = fb.clamp(s_val, fb.NEG_ONE, fb.ONE)
+					if fb.is_nan(cl) then
+						cl = 0
+					end
+					local iv: i64 = fb.to_i64(fb.mul(cl, _F64_SCALE_I16))
+					if iv > 32767 then
+						iv = 32767
+					elseif iv < -32768 then
+						iv = -32768
+					end
+					out_i16[out_slot] = iv as i16
+				end
+				i = i + 1
+			end
+		end
+
+		// Copy right half time_buf[n/2..n) into prev_pcm[0..n/2)
+		i = 0
+		while i < n2 do
+			prev_pcm[i] = time_buf[n2 + i]
+			i = i + 1
+		end
+
+		ch = ch + 1
+	end
+
+	dec.prev_n = n as u16
+	dec.has_prev = 1
+	dec.total_frames = dec.total_frames + (out_len as u64)
+	return out_len as isize
+end
+
+// ============================================================================
+// Public API Implementations
+// ============================================================================
+
+export function init(dec: *VorbisDecoder, scratch: *u8, scratch_len: usize): i64
+	if (dec as usize) == 0 or (scratch as usize) == 0 then
+		return ERR_INVALID
+	end
+	if scratch_len < SCRATCH_BYTES then
+		return ERR_BUFFER
+	end
+	dec.scratch = scratch
+	dec.scratch_len = scratch_len
+	dec.sample_rate = 0
+	dec.channels = 0
+	dec.blocksize_0 = 0
+	dec.blocksize_1 = 0
+	dec.header_stage = 0
+	dec.num_codebooks = 0
+	dec.num_floors = 0
+	dec.num_residues = 0
+	dec.num_mappings = 0
+	dec.num_modes = 0
+	dec.prev_n = 0
+	dec.has_prev = 0
+	dec._pad0 = 0
+	dec.huff_used = 0
+	dec.vq_used = 0
+	dec.bitrate_nom = 0
+	dec.total_frames = 0
+	local tw_meta: *u64 = ((scratch as usize) + _OFF_TW_META) as *u64
+	tw_meta[0] = 0
+	tw_meta[1] = 0
+	return OK
+end
+
+export function get_info(dec: *const VorbisDecoder, out_info: *VorbisInfo): bool
+	if (dec as usize) == 0 or (out_info as usize) == 0 then
+		return false
+	end
+	if dec.header_stage == 0 then
+		return false
+	end
+	out_info.sample_rate = dec.sample_rate
+	out_info.channels = dec.channels
+	out_info.blocksize_0 = dec.blocksize_0
+	out_info.blocksize_1 = dec.blocksize_1
+	out_info._pad = 0
+	out_info.bitrate_nominal = dec.bitrate_nom
+	return true
+end
+
+function _read_le16(p: *const u8): u16
+	return ((p[0] as u16) | ((p[1] as u16) << 8))
+end
+
+function _read_le32(p: *const u8): u32
+	return (p[0] as u32) | ((p[1] as u32) << 8) | ((p[2] as u32) << 16) | ((p[3] as u32) << 24)
+end
+
+export function parse_header(dec: *VorbisDecoder, pkt: *const u8, pkt_len: usize): i64
+	if (dec as usize) == 0 or (pkt as usize) == 0 then
+		return ERR_INVALID
+	end
+	if pkt_len < 7 then
+		return ERR_HEADER
+	end
+	if _read_le32(((pkt as usize) + 1) as *const u8) ~= 0x62726F76 then
+		return ERR_HEADER
+	end
+	if _read_le16(((pkt as usize) + 5) as *const u8) ~= 0x7369 then
+		return ERR_HEADER
+	end
+
+	local stage: u16 = dec.header_stage
+	local ptype: u8 = pkt[0]
+
+	if stage == 0 then
+		if ptype ~= 1 or pkt_len < 30 then
+			return ERR_HEADER
+		end
+		if _read_le32(((pkt as usize) + 7) as *const u8) ~= 0 then
+			return ERR_HEADER
+		end
+		local ch: u8 = pkt[11]
+		if ch == 0 then
+			return ERR_HEADER
+		end
+		if ch > 2 then
+			return ERR_UNSUPPORTED
+		end
+		dec.channels = ch as u16
+
+		local sr: u32 = _read_le32(((pkt as usize) + 12) as *const u8)
+		if sr == 0 then
+			return ERR_HEADER
+		end
+		dec.sample_rate = sr
+		dec.bitrate_nom = _read_le32(((pkt as usize) + 20) as *const u8)
+
+		local bs_byte: u8 = pkt[28]
+		local e0: u32 = (bs_byte & 0x0F) as u32
+		local e1: u32 = (bs_byte >> 4) as u32
+		if e0 < 6 or e1 > 13 or e0 > e1 then
+			return ERR_HEADER
+		end
+		dec.blocksize_0 = ((1 as u32) << e0) as u16
+		dec.blocksize_1 = ((1 as u32) << e1) as u16
+
+		if (pkt[29] & 1) ~= 1 then
+			return ERR_HEADER
+		end
+		dec.header_stage = 1
+		return OK
+	end
+
+	if stage == 1 then
+		if ptype ~= 3 then
+			return ERR_HEADER
+		end
+		local off: usize = 7
+		if (off + 4) > pkt_len then
+			return ERR_HEADER
+		end
+		local vlen: usize = _read_le32(((pkt as usize) + off) as *const u8) as usize
+		off = off + 4 + vlen
+		if (off + 4) > pkt_len then
+			return ERR_HEADER
+		end
+		local ucnt: u32 = _read_le32(((pkt as usize) + off) as *const u8)
+		off = off + 4
+		while ucnt ~= 0 do
+			if (off + 4) > pkt_len then
+				return ERR_HEADER
+			end
+			local clen: usize = _read_le32(((pkt as usize) + off) as *const u8) as usize
+			off = off + 4 + clen
+			if off > pkt_len then
+				return ERR_HEADER
+			end
+			ucnt = ucnt - 1
+		end
+		if off >= pkt_len then
+			return ERR_HEADER
+		end
+		if (pkt[off] & 1) ~= 1 then
+			return ERR_HEADER
+		end
+		dec.header_stage = 2
+		return OK
+	end
+
+	if stage == 2 then
+		if ptype ~= 5 then
+			return ERR_HEADER
+		end
+		local r: i64 = _parse_setup_header(dec, pkt, pkt_len)
+		if r == OK then
+			dec.header_stage = 3
+		end
+		return r
+	end
+
+	return ERR_HEADER
+end
+
+export function decode_packet_f32(dec: *VorbisDecoder, pkt: *const u8, pkt_len: usize, out_pcm: *f32, max_frames: usize): isize
+	return _decode_packet_core(dec, pkt, pkt_len, out_pcm as *u8, max_frames, 1)
+end
+
+export function decode_packet_i16(dec: *VorbisDecoder, pkt: *const u8, pkt_len: usize, out_pcm: *i16, max_frames: usize): isize
+	return _decode_packet_core(dec, pkt, pkt_len, out_pcm as *u8, max_frames, 0)
+end
+
+export function decode_ogg(desc: *const DecodeDesc): isize
+	if (desc as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+
+	local dec: VorbisDecoder
+	local ir: i64 = init(&dec, desc.scratch, desc.scratch_len)
+	if ir < 0 then
+		return ir as isize
+	end
+
+	local st: ogg.StreamState
+	ogg.stream_init(&st, desc.ogg_buf, desc.ogg_len)
+
+	local pkt_buf: *u8 = ((desc.scratch as usize) + _OFF_PKT_BUF) as *u8
+	local pkt_len: usize = 0
+
+	// Parse 3 Vorbis header packets
+	local hi: u32 = 0
+	while hi < 3 do
+		local pr: i32 = ogg.next_packet(&st, pkt_buf, _MAX_PKT_BYTES, &pkt_len)
+		if pr ~= ogg.PKT_OK then
+			return ERR_HEADER as isize
+		end
+		local hr: i64 = parse_header(&dec, pkt_buf as *const u8, pkt_len)
+		if hr < 0 then
+			return hr as isize
+		end
+		hi = hi + 1
+	end
+
+	if (desc.out_info as usize) ~= 0 then
+		get_info(&dec, desc.out_info)
+	end
+
+	local is_f32: u32 = desc.out_is_f32
+	local fbytes: usize = (dec.channels as usize) << 1
+	if is_f32 ~= 0 then
+		fbytes = (dec.channels as usize) << 2
+	end
+
+	local out_p: usize = desc.out_pcm as usize
+	local max_f: usize = desc.max_frames
+	local frames: usize = 0
+
+	while true do
+		local pr: i32 = ogg.next_packet(&st, pkt_buf, _MAX_PKT_BYTES, &pkt_len)
+		if pr == ogg.PKT_EOF then
+			break
+		end
+		if pr ~= ogg.PKT_OK then
+			return ERR_CORRUPT as isize
+		end
+
+		local n: isize = _decode_packet_core(&dec, pkt_buf as *const u8, pkt_len, out_p as *u8, max_f - frames, is_f32)
+		if n < 0 then
+			return n
+		end
+		frames = frames + (n as usize)
+		out_p = out_p + (n as usize) * fbytes
+	end
+
+	local gpos: i64 = st.granule_pos as i64
+	if gpos > 0 and (gpos as usize) < frames then
+		frames = gpos as usize
+	end
+	return frames as isize
+end
+
+export function reset_decoder(dec: *VorbisDecoder)
+	if (dec as usize) == 0 then
+		return
+	end
+	dec.prev_n = 0
+	dec.has_prev = 0
+	dec.total_frames = 0
+end
+
+export function probe(head: *const u8, len: usize): u32
+	if (head as usize) == 0 or len < 35 then
+		return 0
+	end
+	if _read_le32(head) ~= 0x5367674F then
+		return 0
+	end
+	local pkt_off: usize = 27 + (head[26] as usize)
+	if (pkt_off + 7) > len then
+		return 0
+	end
+	local p: *const u8 = ((head as usize) + pkt_off) as *const u8
+	if p[0] ~= 1 then
+		return 0
+	end
+	if _read_le32(((p as usize) + 1) as *const u8) ~= 0x62726F76 then
+		return 0
+	end
+	if _read_le16(((p as usize) + 5) as *const u8) ~= 0x7369 then
+		return 0
+	end
+	return 95
+end
+
+export function query_scratch(info: *const at.StreamInfo): usize
+	return STREAM_SCRATCH_BYTES
+end
+
+function _stream_refill(st: *VorbisStream): isize
+	local sc: usize = st.scratch as usize
+	local pkt: *u8 = (sc + _OFF_PKT_BUF) as *u8
+	local pkt_len: usize = 0
+
+	while true do
+		if st.eof ~= 0 then
+			return 0
+		end
+		local pr: i32 = ogg.source_next_packet(&st.ogg_st, pkt, _MAX_PKT_BYTES, &pkt_len)
+		if pr == ogg.PKT_EOF then
+			st.eof = 1
+			return 0
+		end
+		if pr ~= ogg.PKT_OK then
+			return at.Status.CORRUPT as isize
+		end
+		if pkt_len == 0 then
+			continue
+		end
+		if (pkt[0] & 1) ~= 0 then
+			continue
+		end
+
+		local max_f: usize = 8192
+		if st.dec.channels == 1 then
+			max_f = 16384
+		end
+		local n: isize = _decode_packet_core(&st.dec, pkt as *const u8, pkt_len, (sc + _STREAM_PCM_OFF) as *u8, max_f, 1)
+		if n < 0 then
+			return at.Status.CORRUPT as isize
+		end
+		if n == 0 then
+			continue
+		end
+
+		// Trim final packet on EOS page to granule_pos when applicable
+		if st.ogg_st.eos_seen ~= 0 and st.ogg_st.seg_idx >= st.ogg_st.num_segments then
+			local gpos: i64 = st.ogg_st.granule_pos as i64
+			if gpos > 0 then
+				local end_f: u64 = st.cur_frame + (n as u64)
+				if end_f > (gpos as u64) then
+					if (gpos as u64) > st.cur_frame then
+						n = ((gpos as u64) - st.cur_frame) as isize
+					else
+						st.eof = 1
+						return 0
+					end
+				end
+			end
+		end
+
+		st.pcm_pos = 0
+		st.pcm_len = n as u32
+		return n
+	end
+	return 0
+end
+
+function _scan_last_granule(st: *VorbisStream, src: *at.ByteSource, tail_buf: *u8, tail_cap: usize): u64
+	if src.seek == 0 or src.read == 0 then
+		return 0
+	end
+	local seek_fn: function(*u8, i64, u32): i64 = src.seek as function(*u8, i64, u32): i64
+	local read_fn: function(*u8, *u8, usize): isize = src.read as function(*u8, *u8, usize): isize
+	local ctx_p: *u8 = src.ctx as *u8
+
+	local saved_off: u64 = st.ogg_st.next_file_off
+	if src.tell ~= 0 then
+		local tell_fn: function(*u8): i64 = src.tell as function(*u8): i64
+		local cur: i64 = tell_fn(ctx_p)
+		if cur >= 0 then
+			saved_off = cur as u64
+		end
+	end
+
+	local file_end: u64 = st.ogg_st.stream_end
+	if file_end == 0 then
+		local end_pos: i64 = seek_fn(ctx_p, 0, at.SeekWhence.END)
+		if end_pos > 0 then
+			file_end = end_pos as u64
+			st.ogg_st.stream_end = file_end
+		else
+			file_end = 0
+		end
+	end
+
+	local best: u64 = 0
+	if file_end > 27 then
+		local tail_len: u64 = file_end
+		if tail_len > (tail_cap as u64) then
+			tail_len = tail_cap as u64
+		end
+		local tail_off: u64 = file_end - tail_len
+		if seek_fn(ctx_p, tail_off as i64, at.SeekWhence.SET) >= 0 then
+			local got: u64 = 0
+			while got < tail_len do
+				local rem: usize = (tail_len - got) as usize
+				local r: isize = read_fn(ctx_p, ((tail_buf as usize) + (got as usize)) as *u8, rem)
+				if r <= 0 then
+					break
+				end
+				if (r as u64) > (tail_len - got) then
+					got = tail_len
+				else
+					got = got + (r as u64)
+				end
+			end
+
+			local serial: u32 = st.ogg_st.serial
+			local pinfo: ogg.PageInfo
+			local pos: u64 = 0
+			while (pos + 27) <= got do
+				local cur_p: *const u8 = ((tail_buf as usize) + (pos as usize)) as *const u8
+				if _read_le32(cur_p) == 0x5367674F then
+					if ogg.parse_page(cur_p, (got - pos) as usize, &pinfo) then
+						if pinfo.serial == serial then
+							local gp: i64 = pinfo.granule_pos as i64
+							if gp > 0 then
+								best = gp as u64
+							end
+						end
+						pos = pos + (pinfo.page_len as u64)
+						continue
+					end
+				end
+				pos = pos + 1
+			end
+		end
+	end
+
+	seek_fn(ctx_p, saved_off as i64, at.SeekWhence.SET)
+	return best
+end
+
+export function stream_open(st: *VorbisStream, src: *at.ByteSource, scratch: *const at.ScratchSlice, out_info: *at.StreamInfo): i32
+	if (st as usize) == 0 or (src as usize) == 0 or (scratch as usize) == 0 then
+		return at.Status.INVALID
+	end
+	if scratch.buf == 0 then
+		return at.Status.INVALID
+	end
+	if scratch.len < STREAM_SCRATCH_BYTES then
+		return at.Status.BUFFER
+	end
+
+	local sc: *u8 = scratch.buf as *u8
+	st.scratch = sc
+	st.scratch_len = scratch.len
+	st.pcm_pos = 0
+	st.pcm_len = 0
+	st.opened = 0
+	st.eof = 0
+	st.cur_frame = 0
+
+	local sr: i32 = ogg.source_init(&st.ogg_st, src, ((sc as usize) + _STREAM_OGG_OFF) as *u8, _STREAM_OGG_CAP)
+	if sr < 0 then
+		return sr
+	end
+
+	if init(&st.dec, sc, SCRATCH_BYTES) < 0 then
+		return at.Status.INVALID
+	end
+
+	local pkt: *u8 = ((sc as usize) + _OFF_PKT_BUF) as *u8
+	local pkt_len: usize = 0
+	local idx: u32 = 0
+	while idx < 3 do
+		local pr: i32 = ogg.source_next_packet(&st.ogg_st, pkt, _MAX_PKT_BYTES, &pkt_len)
+		if pr ~= ogg.PKT_OK then
+			return at.Status.CORRUPT
+		end
+		local hr: i64 = parse_header(&st.dec, pkt as *const u8, pkt_len)
+		if hr < 0 then
+			if hr == ERR_UNSUPPORTED then
+				return at.Status.UNSUPPORTED
+			end
+			return at.Status.CORRUPT
+		end
+		idx = idx + 1
+	end
+
+	local total_f: u64 = 0
+	if src.seek ~= 0 then
+		total_f = _scan_last_granule(st, src, ((sc as usize) + _STREAM_PCM_OFF) as *u8, _STREAM_PCM_BYTES)
+	end
+
+	st.info.format.sample_rate = st.dec.sample_rate
+	local chs: u32 = st.dec.channels as u32
+	st.info.format.channels = chs
+	st.info.format.format = at.SampleFormat.F32
+	if chs == 1 then
+		st.info.format.channel_mask = at.ChannelMask.MONO
+	else
+		st.info.format.channel_mask = at.ChannelMask.STEREO
+	end
+	st.info.format.frame_bytes = chs << 2
+	st.info.format._pad = 0
+
+	st.info.codec = at.CodecId.OGG_VORBIS
+	if src.seek ~= 0 then
+		st.info.flags = at.StreamFlags.SEEKABLE
+	else
+		st.info.flags = 0
+	end
+	st.info.total_frames = total_f
+	st.dec.total_frames = total_f
+	st.info.loop_start = 0
+	st.info.loop_end = 0
+	st.info.bitrate_bps = st.dec.bitrate_nom
+	st.info.pre_skip = 0
+
+	if (out_info as usize) ~= 0 then
+		local dst_b: *u8 = out_info as *u8
+		local src_b: *const u8 = (&st.info) as *const u8
+		local k: usize = 0
+		while k < 64 do
+			dst_b[k] = src_b[k]
+			k = k + 1
+		end
+	end
+
+	st.opened = 1
+	return at.Status.OK
+end
+
+export function stream_read_f32(st: *VorbisStream, dst: *f32, max_frames: u32): isize
+	if (st as usize) == 0 or st.opened == 0 then
+		return at.Status.INVALID as isize
+	end
+	if max_frames == 0 then
+		return 0
+	end
+	if (dst as usize) == 0 then
+		return at.Status.INVALID as isize
+	end
+
+	local chs: usize = st.dec.channels as usize
+	local max_f: usize = max_frames as usize
+	local written: usize = 0
+	local dst_u32: *u32 = dst as *u32
+	local pcm_base: *const u32 = ((st.scratch as usize) + _STREAM_PCM_OFF) as *const u32
+
+	while written < max_f do
+		if st.pcm_pos >= st.pcm_len then
+			local r: isize = _stream_refill(st)
+			if r < 0 then
+				if written ~= 0 then
+					break
+				end
+				return r
+			end
+			if r == 0 then
+				break
+			end
+		end
+
+		local avail: usize = (st.pcm_len - st.pcm_pos) as usize
+		local take: usize = max_f - written
+		if avail < take then
+			take = avail
+		end
+
+		local src_off: usize = (st.pcm_pos as usize) * chs
+		local dst_off: usize = written * chs
+		local nsamp: usize = take * chs
+		local k: usize = 0
+		while k < nsamp do
+			dst_u32[dst_off + k] = pcm_base[src_off + k]
+			k = k + 1
+		end
+
+		st.pcm_pos = st.pcm_pos + (take as u32)
+		written = written + take
+		st.cur_frame = st.cur_frame + (take as u64)
+	end
+
+	return written as isize
+end
+
+export function stream_read_i16(st: *VorbisStream, dst: *i16, max_frames: u32): isize
+	if (st as usize) == 0 or st.opened == 0 then
+		return at.Status.INVALID as isize
+	end
+	if max_frames == 0 then
+		return 0
+	end
+	if (dst as usize) == 0 then
+		return at.Status.INVALID as isize
+	end
+
+	local chs: usize = st.dec.channels as usize
+	local max_f: usize = max_frames as usize
+	local written: usize = 0
+	local pcm_base: *const u32 = ((st.scratch as usize) + _STREAM_PCM_OFF) as *const u32
+
+	while written < max_f do
+		if st.pcm_pos >= st.pcm_len then
+			local r: isize = _stream_refill(st)
+			if r < 0 then
+				if written ~= 0 then
+					break
+				end
+				return r
+			end
+			if r == 0 then
+				break
+			end
+		end
+
+		local avail: usize = (st.pcm_len - st.pcm_pos) as usize
+		local take: usize = max_f - written
+		if avail < take then
+			take = avail
+		end
+
+		local src_off: usize = (st.pcm_pos as usize) * chs
+		local dst_off: usize = written * chs
+		local nsamp: usize = take * chs
+		local k: usize = 0
+		while k < nsamp do
+			local f64_v: u64 = fb.from_f32(pcm_base[src_off + k])
+			local cl: u64 = fb.clamp(f64_v, fb.NEG_ONE, fb.ONE)
+			local iv: i64 = fb.to_i64(fb.mul(cl, _F64_SCALE_I16))
+			if iv > 32767 then
+				iv = 32767
+			elseif iv < -32768 then
+				iv = -32768
+			end
+			dst[dst_off + k] = iv as i16
+			k = k + 1
+		end
+
+		st.pcm_pos = st.pcm_pos + (take as u32)
+		written = written + take
+		st.cur_frame = st.cur_frame + (take as u64)
+	end
+
+	return written as isize
+end
+
+export function stream_seek(st: *VorbisStream, frame_idx: u64): i32
+	if (st as usize) == 0 or st.opened == 0 then
+		return at.Status.INVALID
+	end
+	local sr: i32 = ogg.source_seek_granule(&st.ogg_st, frame_idx as i64)
+	if sr < 0 then
+		return sr
+	end
+	reset_decoder(&st.dec)
+	st.pcm_pos = 0
+	st.pcm_len = 0
+	st.eof = 0
+	if st.ogg_st.page_file_off == st.ogg_st.stream_start then
+		st.cur_frame = 0
+	else
+		st.cur_frame = frame_idx
+	end
+	return at.Status.OK
+end
+
+export function stream_reset(st: *VorbisStream): i32
+	return stream_seek(st, 0)
+end
+
+export function fill_decoder_ops(out_ops: *at.DecoderOps)
+	if (out_ops as usize) == 0 then
+		return
+	end
+	local p_probe: u64
+	local p_query: u64
+	local p_open: u64
+	local p_read_f32: u64
+	local p_read_i16: u64
+	local p_seek: u64
+	local p_reset: u64
+	asm portable (out(a = p_probe @ abi.ret0), clobber()) [=[
+		addr.near @a, probe
+	]=]
+	asm portable (out(a = p_query @ abi.ret0), clobber()) [=[
+		addr.near @a, query_scratch
+	]=]
+	asm portable (out(a = p_open @ abi.ret0), clobber()) [=[
+		addr.near @a, stream_open
+	]=]
+	asm portable (out(a = p_read_f32 @ abi.ret0), clobber()) [=[
+		addr.near @a, stream_read_f32
+	]=]
+	asm portable (out(a = p_read_i16 @ abi.ret0), clobber()) [=[
+		addr.near @a, stream_read_i16
+	]=]
+	asm portable (out(a = p_seek @ abi.ret0), clobber()) [=[
+		addr.near @a, stream_seek
+	]=]
+	asm portable (out(a = p_reset @ abi.ret0), clobber()) [=[
+		addr.near @a, stream_reset
+	]=]
+	out_ops.codec_id = at.CodecId.OGG_VORBIS
+	out_ops._pad = 0
+	out_ops.probe = p_probe
+	out_ops.query_scratch = p_query
+	out_ops.open = p_open
+	out_ops.read_f32 = p_read_f32
+	out_ops.read_i16 = p_read_i16
+	out_ops.seek = p_seek
+	out_ops.reset = p_reset
+end
+
+end

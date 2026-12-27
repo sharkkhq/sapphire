@@ -1,0 +1,2894 @@
+// std/audio/opus_celt.hydro — Layer 1: Freestanding RFC 6716 Section 4.3 Opus CELT Decoder
+
+module_version 1, 0, 0
+
+import "types.asm" as at
+import "opus_ec.asm" as ec
+import "std/math/f64_bits.asm" as fb
+
+export const SCRATCH_BYTES: usize = 73728
+
+const _NUM_BANDS: usize = 21
+const _OVERLAP_LEN: usize = 120
+const _PF_BUF_LEN: usize = 1024
+
+// Persistent state offsets in caller scratch
+const _OFF_OLD_BAND_E: usize = 0
+const _OFF_OLD_LOG_E: usize = 352
+const _OFF_OLD_LOG_E2: usize = 704
+const _OFF_BG_LOG_E: usize = 1056
+const _OFF_OVERLAP: usize = 1408
+const _OFF_PF_BUF: usize = 3328
+const _OFF_WINDOW: usize = 19712
+
+// Per-frame work buffer offsets in caller scratch
+const _OFF_CUR_E: usize = 20672
+const _OFF_TF_RES: usize = 21024
+const _OFF_OFFSETS: usize = 21120
+const _OFF_CAPS: usize = 21216
+const _OFF_PULSES: usize = 21312
+const _OFF_FINE_Q: usize = 21408
+const _OFF_FINE_P: usize = 21504
+const _OFF_BAND_BITS: usize = 21600
+const _OFF_SPEC: usize = 21696
+const _OFF_TIME: usize = 37056
+const _OFF_TMP_Y: usize = 54336
+const _OFF_CWRS_U: usize = 55360
+const _OFF_FFT_Z_RE: usize = 56384
+const _OFF_FFT_Z_IM: usize = 60224
+const _OFF_FFT_Y_RE: usize = 64064
+const _OFF_FFT_Y_IM: usize = 67904
+const _OFF_FRAME_CTX: usize = 71744
+const _OFF_CWRS_U_BIG: usize = 72000
+const _OFF_COLLAPSE: usize = 73088
+const _OFF_BITS1: usize = 73152
+const _OFF_BITS2: usize = 73248
+const _OFF_THRESH: usize = 73344
+const _OFF_TRIM_OFF: usize = 73440
+
+// IEEE-754 f64 bit-pattern constants
+const _F64_ONE: u64 = 0x3FF0000000000000
+const _F64_NEG_ONE: u64 = 0xBFF0000000000000
+const _F64_TWO: u64 = 0x4000000000000000
+const _F64_HALF: u64 = 0x3FE0000000000000
+const _F64_QUARTER: u64 = 0x3FD0000000000000
+const _F64_INV_SQRT2: u64 = 0x3FE6A09E667F3BCD
+const _F64_SQRT2: u64 = 0x3FF6A09E667F3BCD
+const _F64_EPS: u64 = 0x3CD203AF9EE75616
+const _F64_NEG_9: u64 = 0xC022000000000000
+const _F64_NEG_28: u64 = 0xC03C000000000000
+const _F64_POS_32: u64 = 0x4040000000000000
+const _F64_POS_15_5: u64 = 0x402F000000000000
+const _F64_PREEMPH: u64 = 0x3FEB333333333333
+const _F64_INV_32768: u64 = 0x3F00000000000000
+const _F64_PF_GAIN_STEP: u64 = 0x3FB8000000000000
+const _F64_INV_16: u64 = 0x3FB0000000000000
+const _F64_HALF_PI: u64 = 0x3FF921FB54442D18
+const _F64_PI: u64 = 0x400921FB54442D18
+const _F64_TAU: u64 = 0x401921FB54442D18
+const _F64_NEG_1_5: u64 = 0xBFF8000000000000
+const _F64_INV_240: u64 = 0x3F71111111111111
+const _F64_BETA_INTRA: u64 = 0x3FC3330000000000
+const _F64_POS_0_75: u64 = 0x3FE8000000000000
+const _F64_DENORM_EXP: u64 = 0x3CD0000000000000
+const _F64_EXP_MASK: u64 = 0x7FF0000000000000
+
+export struct CeltDecoder
+	scratch: *u8
+	scratch_len: usize
+	channels: u32
+	loss_count: u32
+	postfilter_period: u32
+	postfilter_gain: u32
+	postfilter_tapset: u32
+	rng_state: u32
+	preemph_mem: [2]u32
+	initialized: u32
+	_pad: u32
+end
+const assert(sizeof(CeltDecoder) == 56)
+const assert(offsetof(CeltDecoder, scratch) == 0)
+const assert(offsetof(CeltDecoder, scratch_len) == 8)
+const assert(offsetof(CeltDecoder, channels) == 16)
+const assert(offsetof(CeltDecoder, loss_count) == 20)
+const assert(offsetof(CeltDecoder, postfilter_period) == 24)
+const assert(offsetof(CeltDecoder, postfilter_gain) == 28)
+const assert(offsetof(CeltDecoder, postfilter_tapset) == 32)
+const assert(offsetof(CeltDecoder, rng_state) == 36)
+const assert(offsetof(CeltDecoder, preemph_mem) == 40)
+const assert(offsetof(CeltDecoder, initialized) == 48)
+const assert(offsetof(CeltDecoder, _pad) == 52)
+
+export struct CeltFrameDesc
+	ec: *ec.EcDec
+	dst_f32: *f32
+	frame_size: u32
+	start_band: u32
+	end_band: u32
+	coded_channels: u32
+	out_channels: u32
+	is_plc: u32
+	_pad: u32
+	_pad2: u32
+end
+const assert(sizeof(CeltFrameDesc) == 48)
+const assert(offsetof(CeltFrameDesc, ec) == 0)
+const assert(offsetof(CeltFrameDesc, dst_f32) == 8)
+const assert(offsetof(CeltFrameDesc, frame_size) == 16)
+const assert(offsetof(CeltFrameDesc, start_band) == 20)
+const assert(offsetof(CeltFrameDesc, end_band) == 24)
+const assert(offsetof(CeltFrameDesc, coded_channels) == 28)
+const assert(offsetof(CeltFrameDesc, out_channels) == 32)
+const assert(offsetof(CeltFrameDesc, is_plc) == 36)
+const assert(offsetof(CeltFrameDesc, _pad) == 40)
+const assert(offsetof(CeltFrameDesc, _pad2) == 44)
+
+struct _FrameCtx
+	lm: u32
+	frame_size: u32
+	start: u32
+	end_b: u32
+	chans: u32
+	out_chans: u32
+	total_bits: u32
+	silence: u32
+	transient: u32
+	short_blocks: u32
+	intra: u32
+	spread: u32
+	alloc_trim: u32
+	intensity: u32
+	dual_stereo: u32
+	anti_coll: u32
+	pf_period: u32
+	pf_tapset: u32
+	pf_gain: u64
+	balance: i32
+	coded_bands: u32
+	rem_bits_q3: i64
+	anti_coll_on: u32
+	prev_pf_per: u32
+	prev_pf_tap: u32
+	_pad_pf: u32
+	prev_pf_gain: u64
+end
+
+struct _ThetaDesc
+	ec: *ec.EcDec
+	n_bins: u32
+	b_q3: i32
+	b_blocks: u32
+	b0_blocks: u32
+	lm: i32
+	band_i: u32
+	stereo: u32
+	intens: u32
+	rem_bits: i64
+	itheta: i32
+	imid: i32
+	iside: i32
+	delta: i32
+	qalloc: i32
+	inv: u32
+	fill: u32
+	_pad: u32
+end
+
+struct _BandCall
+	dst_p: *u64
+	n_bins: u32
+	b_q3: i32
+	b_blocks: u32
+	lm: i32
+	band_i: u32
+	tf_chg: i32
+	gain: u64
+	cm: u32
+	fill: u32
+	lowband_p: *u64
+	lowband_out_p: *u64
+end
+
+struct _PartFrame
+	dst_p: *u64
+	gain: u64
+	tell_pre: i64
+	lowband_p: *u64
+	n_bins: u32
+	b_q3: i32
+	b_blocks: u32
+	b0_blocks: u32
+	lm: i32
+	state: u32
+	mbits: i32
+	sbits: i32
+	cm_left: u32
+	imid: u32
+	iside: u32
+	itheta: u32
+	swapped: u32
+	fill: u32
+end
+
+region rodata, align=16
+asm [=[
+
+// Standard 48 kHz band boundaries (22 entries, multiply by 1 << LM)
+_ebands:
+	byte 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 34, 40, 48, 60, 78, 100
+
+	// Mean band energies in Q4 (divide by 16.0 for DB6, RFC 6716 Table 55)
+_emeans_q4:
+	byte 103, 100, 92, 85, 81, 77, 72, 70, 78, 75, 73, 71, 78, 74, 69, 72, 70, 74, 76, 71, 60
+
+	// log2(eBands[i+1] - eBands[i]) in Q3 bits
+_log_n:
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 8, 8, 8, 8, 16, 16, 16, 21, 21, 24, 29, 34, 36
+
+	// RFC 6716 §4.3.2.1 Laplace probability model e_prob_model[4][2][42]
+_e_prob_model:
+	// LM = 0 (120) inter
+	byte 72, 127, 65, 129, 66, 128, 65, 128, 64, 128, 62, 128, 64, 128
+	byte 64, 128, 92, 78, 92, 79, 92, 78, 90, 79, 116, 41, 115, 40
+	byte 114, 40, 132, 26, 132, 26, 145, 17, 161, 12, 176, 10, 177, 11
+	// LM = 0 (120) intra
+	byte 24, 179, 48, 138, 54, 135, 54, 132, 53, 134, 56, 133, 55, 132
+	byte 55, 132, 61, 114, 70, 96, 74, 88, 75, 88, 87, 74, 89, 66
+	byte 91, 67, 100, 59, 108, 50, 120, 40, 122, 37, 97, 43, 78, 50
+	// LM = 1 (240) inter
+	byte 83, 78, 84, 81, 88, 75, 86, 74, 87, 71, 90, 73, 93, 74
+	byte 93, 74, 109, 40, 114, 36, 117, 34, 117, 34, 143, 17, 145, 18
+	byte 146, 19, 162, 12, 165, 10, 178, 7, 189, 6, 190, 8, 177, 9
+	// LM = 1 (240) intra
+	byte 23, 178, 54, 115, 63, 102, 66, 98, 69, 99, 74, 89, 71, 91
+	byte 73, 91, 78, 89, 86, 80, 92, 66, 93, 64, 102, 59, 103, 60
+	byte 104, 60, 117, 52, 123, 44, 138, 35, 133, 31, 97, 38, 77, 45
+	// LM = 2 (480) inter
+	byte 61, 90, 93, 60, 105, 42, 107, 41, 110, 45, 116, 38, 113, 38
+	byte 112, 38, 124, 26, 132, 27, 136, 19, 140, 20, 155, 14, 159, 16
+	byte 158, 18, 170, 13, 177, 10, 187, 8, 192, 6, 175, 9, 159, 10
+	// LM = 2 (480) intra
+	byte 21, 178, 59, 110, 71, 86, 75, 85, 84, 83, 91, 66, 88, 73
+	byte 87, 72, 92, 75, 98, 72, 105, 58, 107, 54, 115, 52, 114, 55
+	byte 112, 56, 129, 51, 132, 40, 150, 33, 140, 29, 98, 35, 77, 42
+	// LM = 3 (960) inter
+	byte 42, 121, 96, 66, 108, 43, 111, 40, 117, 44, 123, 32, 120, 36
+	byte 119, 33, 127, 33, 134, 34, 139, 21, 147, 23, 152, 20, 158, 25
+	byte 154, 26, 166, 21, 173, 16, 184, 13, 184, 10, 150, 13, 139, 15
+	// LM = 3 (960) intra
+	byte 22, 178, 63, 114, 74, 82, 84, 83, 92, 82, 103, 62, 96, 72
+	byte 96, 67, 101, 73, 107, 72, 113, 55, 118, 52, 125, 52, 118, 52
+	byte 117, 55, 135, 49, 137, 39, 157, 32, 145, 29, 97, 33, 77, 40
+
+	// RFC 6716 cache_caps50[4][2][21]: cap[i] = (cache_caps50[21*(2*LM+C-1)+i] + 64) * C * N >> 2
+_cache_caps50:
+	// LM = 0, C = 1
+	byte 224, 224, 224, 224, 224, 224, 224, 224, 160, 160, 160, 160, 185, 185, 185, 178, 178, 168, 134, 61, 37
+	// LM = 0, C = 2
+	byte 224, 224, 224, 224, 224, 224, 224, 224, 240, 240, 240, 240, 207, 207, 207, 198, 198, 183, 144, 66, 40
+	// LM = 1, C = 1
+	byte 160, 160, 160, 160, 160, 160, 160, 160, 185, 185, 185, 185, 193, 193, 193, 183, 183, 172, 138, 64, 38
+	// LM = 1, C = 2
+	byte 240, 240, 240, 240, 240, 240, 240, 240, 207, 207, 207, 207, 204, 204, 204, 193, 193, 180, 143, 66, 40
+	// LM = 2, C = 1
+	byte 185, 185, 185, 185, 185, 185, 185, 185, 193, 193, 193, 193, 193, 193, 193, 183, 183, 172, 138, 65, 39
+	// LM = 2, C = 2
+	byte 207, 207, 207, 207, 207, 207, 207, 207, 204, 204, 204, 204, 201, 201, 201, 188, 188, 176, 141, 66, 40
+	// LM = 3, C = 1
+	byte 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 194, 194, 194, 184, 184, 173, 139, 65, 39
+	// LM = 3, C = 2
+	byte 204, 204, 204, 204, 204, 204, 204, 204, 201, 201, 201, 201, 198, 198, 198, 187, 187, 175, 140, 66, 40
+
+	// RFC 6716 Table 58: band_allocation[11][21]
+_band_allocation:
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 90, 80, 75, 69, 63, 56, 49, 40, 34, 29, 20, 18, 10, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 110, 100, 90, 84, 78, 71, 65, 58, 51, 45, 39, 32, 26, 20, 12, 0, 0, 0, 0, 0, 0
+	byte 118, 110, 103, 93, 86, 80, 75, 70, 65, 59, 53, 47, 40, 31, 23, 15, 4, 0, 0, 0, 0
+	byte 126, 119, 112, 104, 95, 89, 83, 78, 72, 66, 60, 54, 47, 39, 32, 25, 17, 12, 1, 0, 0
+	byte 134, 127, 120, 114, 103, 97, 91, 85, 78, 72, 66, 60, 54, 47, 41, 35, 29, 23, 16, 10, 1
+	byte 144, 137, 130, 124, 113, 107, 101, 95, 88, 82, 76, 70, 64, 57, 51, 45, 39, 33, 26, 15, 1
+	byte 152, 145, 138, 132, 123, 117, 111, 105, 98, 92, 86, 80, 74, 67, 61, 55, 49, 43, 36, 20, 1
+	byte 162, 155, 148, 142, 133, 127, 121, 115, 108, 102, 96, 90, 84, 77, 71, 65, 59, 53, 46, 30, 1
+	byte 172, 165, 158, 152, 143, 137, 131, 125, 118, 112, 106, 100, 94, 87, 81, 75, 69, 63, 56, 45, 20
+	byte 200, 200, 200, 200, 200, 200, 200, 200, 198, 193, 188, 183, 178, 173, 168, 163, 158, 153, 148, 129, 104
+
+	// RFC 6716 LOG2_FRAC_TABLE[24] (Q3 log2(k+1))
+_log2_frac_table:
+	byte 0, 8, 13, 16, 19, 21, 23, 24, 26, 27, 28, 29, 30, 31, 32, 32, 33, 34, 34, 35, 36, 36, 37, 37
+
+	// RFC 6716 Hadamard ordery table (offset by stride - 2; N=2, 4, 8, 16)
+_ordery_table:
+	byte 1, 0
+	byte 3, 0, 2, 1
+	byte 7, 0, 4, 3, 6, 1, 5, 2
+	byte 15, 0, 8, 7, 12, 3, 11, 4, 14, 1, 9, 6, 13, 2, 10, 5
+
+	// RFC 6716 quant_band recombine collapse-mask deinterleave & interleave tables
+_bit_deinterleave_table:
+	byte 0x00, 0x03, 0x0C, 0x0F, 0x30, 0x33, 0x3C, 0x3F
+	byte 0xC0, 0xC3, 0xCC, 0xCF, 0xF0, 0xF3, 0xFC, 0xFF
+_bit_interleave_table:
+	byte 0, 1, 1, 1, 2, 3, 3, 3, 2, 3, 3, 3, 2, 3, 3, 3
+
+	// RFC 6716 exp_rotation spread factors: NONE=0, LIGHT=15, NORMAL=10, AGGRESSIVE=5
+_spread_factors:
+	byte 0, 15, 10, 5
+
+	align 2
+	// RFC 6716 compute_qn exp2_table8[8]
+_exp2_table8:
+	word 16384, 17866, 19483, 21247, 23170, 25267, 27554, 30048
+
+	// RFC 6716 Table 56: tf_select_table[4][8] (signed i8)
+_tf_select_table:
+	byte 0, 0xFF, 0, 0xFF, 0, 0xFF, 0, 0xFF
+	byte 0, 0xFF, 0, 0xFE, 1, 0, 1, 0xFF
+	byte 0, 0xFE, 0, 0xFD, 2, 0, 1, 0xFF
+	byte 0, 0xFE, 0, 0xFD, 3, 0, 1, 0xFF
+
+	// ICDF tables for range decoder
+_tapset_icdf:
+	byte 2, 1, 0
+
+_spread_icdf:
+	byte 25, 23, 2, 0
+
+_trim_icdf:
+	byte 126, 124, 119, 109, 87, 41, 19, 9, 4, 2, 0
+
+_small_energy_icdf:
+	byte 2, 1, 0
+
+	align 8
+	// Inter-frame coarse energy prediction alpha[4] and beta[4] (f64)
+_pred_coef:
+	qword 0x3FECC00000000000, 0x3FE9800000000000, 0x3FE4C00000000000, 0x3FE0000000000000
+
+_beta_coef:
+	qword 0x3FED70C000000000, 0x3FE5C28000000000, 0x3FD7AE0000000000, 0x3FC99A0000000000
+
+	// 3-tap comb postfilter weights (3 tapsets x 3 f64s)
+_pf_taps:
+	qword 0x3FD3A00000000000, 0x3FCBC80000000000, 0x3FC0980000000000
+	qword 0x3FDDB00000000000, 0x3FD1280000000000, 0x0000000000000000
+	qword 0x3FE9980000000000, 0x3FB9A00000000000, 0x0000000000000000
+
+	// 15-point IFFT twiddle table: cos(2*pi*k/15), sin(2*pi*k/15) for k = 0..14
+_dft15_cos:
+	qword 0x3FF0000000000000, 0x3FED3BC3AEFF7F95, 0x3FE5698496E20BD8, 0x3FD3C6EF372FE950
+	qword 0xBFBAC2609B3C5762, 0xBFDFFFFFFFFFFFFC, 0xBFE9E3779B97F4A7, 0xBFEF4CFC327A0080
+	qword 0xBFEF4CFC327A0080, 0xBFE9E3779B97F4A9, 0xBFE0000000000004, 0xBFBAC2609B3C57A3
+	qword 0x3FD3C6EF372FE94C, 0x3FE5698496E20BDA, 0x3FED3BC3AEFF7F96
+
+_dft15_sin:
+	qword 0x0000000000000000, 0x3FDA07F921061AD0, 0x3FE7C7D7A833BEC1, 0x3FEE6F0E134454FF
+	qword 0x3FEFD31F94F867C7, 0x3FEBB67AE8584CAB, 0x3FE2CF2304755A5F, 0x3FCA9CD9AC4258F5
+	qword 0xBFCA9CD9AC4258EC, 0xBFE2CF2304755A5D, 0xBFEBB67AE8584CA8, 0xBFEFD31F94F867C6
+	qword 0xBFEE6F0E13445500, 0xBFE7C7D7A833BEC0, 0xBFDA07F921061AD0
+
+end
+
+// ============================================================================
+// Implementation
+// ============================================================================
+
+region text, align=16
+
+]=]
+end
+
+region text, align=16
+
+inline function _ptr_add(base: *u8, off: usize): *u8
+	return ((base as usize) + off) as *u8
+end
+
+function _isqrt32(val: u64): u64
+	local a: u64 = val
+	local r: u64 = 0
+	local bit: u64 = 0x40000000
+	while bit > a do bit >>= 2 end
+	while bit ~= 0 do
+		if a >= r + bit then
+			a -= r + bit
+			r = (r >> 1) + bit
+		else
+			r >>= 1
+		end
+		bit >>= 2
+	end
+	return r
+end
+
+function _bitexact_cos(x: u64): u64
+	local x2: i64 = ((4096 + x * x) >> 13) as i64
+	local t: i64 = (16384 + (-626) * x2) >> 15
+	t = (16384 + (8277 + t) * x2) >> 15
+	t = (16384 + (-7651 + t) * x2) >> 15
+	return (32768 - x2 + t) as u64
+end
+
+function _bitexact_log2tan(isin_in: u64, icos_in: u64): i64
+	local isin: u64 = isin_in
+	local icos: u64 = icos_in
+	local lc: u64 = 0
+	local t: u64 = icos
+	while t ~= 0 do t >>= 1; lc += 1 end
+	local ls: u64 = 0
+	t = isin
+	while t ~= 0 do t >>= 1; ls += 1 end
+
+	if 15 >= lc then
+		icos <<= 15 - lc
+	else
+		icos >>= lc - 15
+	end
+	if 15 >= ls then
+		isin <<= 15 - ls
+	else
+		isin >>= ls - 15
+	end
+
+	local res: i64 = ((ls as i64) - (lc as i64)) << 11
+	local is_i: i64 = isin as i64
+	local ic_i: i64 = icos as i64
+	local ts: i64 = ((((is_i * (-2597) + 16384) >> 15) + 7932) * is_i + 16384) >> 15
+	local tc: i64 = ((((ic_i * (-2597) + 16384) >> 15) + 7932) * ic_i + 16384) >> 15
+	return res + ts - tc
+end
+
+function _get_pulses(q: u64): u64
+	if q < 8 then return q end
+	return ((q & 7) + 8) << ((q >> 3) - 1)
+end
+
+function _cwrs_log2_frac_m1(v: u64): u64
+	local t: u64 = v
+	local l: u64 = 0
+	while t > 1 do t >>= 1; l += 1 end
+	if (v & (v - 1)) == 0 then
+		l <<= 3
+		if l > 0 then l -= 1 end
+		return l
+	end
+	t = v
+	if l > 15 then
+		local sh: u64 = l - 15
+		local sticky: u64 = 0
+		while sh > 0 do
+			sticky |= t & 1
+			t >>= 1
+			sh -= 1
+		end
+		if sticky ~= 0 then
+			t += 1
+			if t >= 65536 then
+				t >>= 1
+				l += 1
+			end
+		end
+	else
+		t <<= 15 - l
+	end
+	local k: u32 = 3
+	while k > 0 do
+		t = (t * t) >> 15
+		local b: u64 = t >> 16
+		l = (l << 1) | b
+		if b ~= 0 then t >>= 1 end
+		k -= 1
+	end
+	return l
+end
+
+function _cwrs_build_row(u_buf: *u64, n_bins: u64, max_k: u64)
+	local lim: usize = (max_k + 1) as usize
+	local cap: u64 = (1 as u64) << 32
+	u_buf[0] = 0
+	local k: usize = 1
+	while k <= lim do
+		u_buf[k] = 1
+		k += 1
+	end
+	local n: u64 = 2
+	while n <= n_bins do
+		local prev_diag: u64 = 0
+		k = 1
+		while k <= lim do
+			local cur: u64 = u_buf[k]
+			local nv: u64 = u_buf[k - 1] + cur + prev_diag
+			if nv > cap then nv = cap end
+			u_buf[k] = nv
+			prev_diag = cur
+			k += 1
+		end
+		n += 1
+	end
+end
+
+inline function _rng_next(dec: *CeltDecoder): u32
+	local s: u32 = dec.rng_state * 1664525 + 1013904223
+	dec.rng_state = s
+	return s
+end
+
+function _init_window(scratch: *u8)
+	local win: *u64 = _ptr_add(scratch, _OFF_WINDOW) as *u64
+	local i: usize = 0
+	while i < _OVERLAP_LEN do
+		local x: u64 = fb.mul(fb.mul(fb.add(fb.from_i64(i as i64), _F64_HALF), _F64_PI), _F64_INV_240)
+		local s: u64 = fb.sin(x)
+		win[i] = fb.sin(fb.mul(fb.mul(s, s), _F64_HALF_PI))
+		i += 1
+	end
+end
+
+export function query_scratch(): usize
+	return SCRATCH_BYTES
+end
+
+export function reset(dec: *CeltDecoder)
+	if dec == nil then return end
+	dec.loss_count = 0
+	dec.postfilter_period = 0
+	dec.postfilter_gain = 0
+	dec.postfilter_tapset = 0
+	dec.preemph_mem[0] = 0
+	dec.preemph_mem[1] = 0
+	dec.rng_state = 0
+	local scr: *u8 = dec.scratch
+	if scr ~= nil then
+		local old_e: *u64 = scr as *u64
+		local old_le: *u64 = _ptr_add(scr, _OFF_OLD_LOG_E) as *u64
+		local old_le2: *u64 = _ptr_add(scr, _OFF_OLD_LOG_E2) as *u64
+		local bg_le: *u64 = _ptr_add(scr, _OFF_BG_LOG_E) as *u64
+		local i: usize = 0
+		while i < 42 do
+			old_e[i] = 0
+			old_le[i] = _F64_NEG_28
+			old_le2[i] = _F64_NEG_28
+			bg_le[i] = _F64_NEG_28
+			i += 1
+		end
+		local ovl: *u64 = _ptr_add(scr, _OFF_OVERLAP) as *u64
+		i = 0
+		while i < 240 do ovl[i] = 0; i += 1 end
+		local pf: *u64 = _ptr_add(scr, _OFF_PF_BUF) as *u64
+		i = 0
+		while i < 2048 do pf[i] = 0; i += 1 end
+	end
+end
+
+export function init(dec: *CeltDecoder, channels: u32, scratch: *u8, scratch_len: usize): i32
+	if dec == nil or channels < 1 or channels > 2 or scratch == nil then
+		return at.Status.INVALID
+	end
+	if scratch_len < SCRATCH_BYTES then
+		return at.Status.BUFFER
+	end
+	dec.scratch = scratch
+	dec.scratch_len = scratch_len
+	dec.channels = channels
+	dec.initialized = 1
+	dec._pad = 0
+	_init_window(scratch)
+	reset(dec)
+	return at.Status.OK
+end
+
+function _unquant_coarse_energy(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *_FrameCtx)
+	local scr: *u8 = dec.scratch
+	local p_ec: *ec.EcDec = desc.ec
+	local end_b: usize = ctx.end_b as usize
+	local nch: usize = ctx.chans as usize
+	local tot_bits: i32 = ctx.total_bits as i32
+	local lm: usize = ctx.lm as usize
+	local intra: usize = ctx.intra as usize
+
+	local alpha: u64 = 0
+	local beta: u64 = _F64_BETA_INTRA
+	if intra == 0 then
+		local pc_addr: u64 = 0
+		local bc_addr: u64 = 0
+		asm portable (out(a = pc_addr @ abi.ret0), clobber()) [=[ addr @a, _pred_coef ]=]
+		asm portable (out(a = bc_addr @ abi.ret0), clobber()) [=[ addr @a, _beta_coef ]=]
+		local pc: *const u64 = pc_addr as *const u64
+		local bc: *const u64 = bc_addr as *const u64
+		alpha = pc[lm]
+		beta = bc[lm]
+	end
+
+	local pm_addr: u64 = 0
+	local se_addr: u64 = 0
+	asm portable (out(a = pm_addr @ abi.ret0), clobber()) [=[ addr @a, _e_prob_model ]=]
+	asm portable (out(a = se_addr @ abi.ret0), clobber()) [=[ addr @a, _small_energy_icdf ]=]
+	local prob_p: *const u8 = ((pm_addr as usize) + (lm * 2 + intra) * 42) as *const u8
+	local small_icdf: *const u8 = se_addr as *const u8
+
+	local cur_e: *u64 = _ptr_add(scr, _OFF_CUR_E) as *u64
+	local old_e: *const u64 = scr as *const u64
+	local i: usize = 0
+	while i < 42 do cur_e[i] = 0; i += 1 end
+
+	local prev0: u64 = 0
+	local prev1: u64 = 0
+	i = ctx.start as usize
+	while i < end_b do
+		local ch: usize = 0
+		while ch < nch do
+			local rem: i32 = tot_bits - ec.tell(p_ec)
+			local qi: i32 = 0
+			if rem < 1 then
+				qi = -1
+			elseif rem < 2 then
+				if ec.dec_bit_logp(p_ec, 1) ~= 0 then qi = -1 end
+			elseif rem < 15 then
+				qi = -(ec.dec_icdf(p_ec, small_icdf, 2) as i32)
+			else
+				local fs: u32 = (prob_p[i << 1] as u32) << 7
+				local decay: u32 = (prob_p[(i << 1) + 1] as u32) << 6
+				qi = ec.laplace_decode(p_ec, fs, decay)
+			end
+			local qi_f: u64 = fb.from_i64(qi as i64)
+			local oe: u64 = fb.max(old_e[ch * _NUM_BANDS + i], _F64_NEG_9)
+			local pv: u64 = prev0
+			if ch == 1 then pv = prev1 end
+			local ce: u64 = fb.clamp(fb.add(fb.add(fb.mul(oe, alpha), pv), qi_f), _F64_NEG_28, _F64_POS_32)
+			cur_e[ch * _NUM_BANDS + i] = ce
+			local npv: u64 = fb.add(fb.sub(qi_f, fb.mul(qi_f, beta)), pv)
+			if ch == 0 then prev0 = npv else prev1 = npv end
+			ch += 1
+		end
+		i += 1
+	end
+end
+
+function _decode_tf_and_alloc(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *_FrameCtx)
+	local scr: *u8 = dec.scratch
+	local p_ec: *ec.EcDec = desc.ec
+	local start_b: usize = ctx.start as usize
+	local end_b: usize = ctx.end_b as usize
+	local lm: usize = ctx.lm as usize
+	local nch: usize = ctx.chans as usize
+	local tot_bits: i32 = ctx.total_bits as i32
+	local tot_q3: u32 = ctx.total_bits << 3
+	local is_tr: usize = ctx.transient as usize
+
+	local eb_addr: u64 = 0
+	local tf_addr: u64 = 0
+	local sp_addr: u64 = 0
+	local cc_addr: u64 = 0
+	local tr_addr: u64 = 0
+	local ba_addr: u64 = 0
+	local l2_addr: u64 = 0
+	local ln_addr: u64 = 0
+	asm portable (out(a = eb_addr @ abi.ret0), clobber()) [=[ addr @a, _ebands ]=]
+	asm portable (out(a = tf_addr @ abi.ret0), clobber()) [=[ addr @a, _tf_select_table ]=]
+	asm portable (out(a = sp_addr @ abi.ret0), clobber()) [=[ addr @a, _spread_icdf ]=]
+	asm portable (out(a = cc_addr @ abi.ret0), clobber()) [=[ addr @a, _cache_caps50 ]=]
+	asm portable (out(a = tr_addr @ abi.ret0), clobber()) [=[ addr @a, _trim_icdf ]=]
+	asm portable (out(a = ba_addr @ abi.ret0), clobber()) [=[ addr @a, _band_allocation ]=]
+	asm portable (out(a = l2_addr @ abi.ret0), clobber()) [=[ addr @a, _log2_frac_table ]=]
+	asm portable (out(a = ln_addr @ abi.ret0), clobber()) [=[ addr @a, _log_n ]=]
+
+	local ebands: *const u8 = eb_addr as *const u8
+	local tf_tbl: *const i8 = tf_addr as *const i8
+	local cc_tbl: *const u8 = cc_addr as *const u8
+	local ba_tbl: *const u8 = ba_addr as *const u8
+	local l2_tbl: *const u8 = l2_addr as *const u8
+	local ln_tbl: *const u8 = ln_addr as *const u8
+
+	local tf_res: *i32 = _ptr_add(scr, _OFF_TF_RES) as *i32
+	local offsets: *u32 = _ptr_add(scr, _OFF_OFFSETS) as *u32
+	local caps: *u32 = _ptr_add(scr, _OFF_CAPS) as *u32
+	local pulses: *i32 = _ptr_add(scr, _OFF_PULSES) as *i32
+	local fine_q: *u32 = _ptr_add(scr, _OFF_FINE_Q) as *u32
+	local fine_p: *u32 = _ptr_add(scr, _OFF_FINE_P) as *u32
+	local band_bits: *i32 = _ptr_add(scr, _OFF_BAND_BITS) as *i32
+	local bits1: *i32 = _ptr_add(scr, _OFF_BITS1) as *i32
+	local bits2: *i32 = _ptr_add(scr, _OFF_BITS2) as *i32
+	local thresh: *i32 = _ptr_add(scr, _OFF_THRESH) as *i32
+	local trim_off: *i32 = _ptr_add(scr, _OFF_TRIM_OFF) as *i32
+
+	// 2a. TF decode
+	local tf_rsv: i32 = 0
+	if lm > 0 and ec.tell(p_ec) + 1 <= tot_bits then tf_rsv = 1 end
+	local tf_chg: u32 = 0
+	local curr_tf: u32 = 0
+	local logp: u32 = 4
+	if is_tr ~= 0 then logp = 2 end
+	local i: usize = start_b
+	while i < end_b do
+		if ec.tell(p_ec) + (logp as i32) <= tot_bits - tf_rsv then
+			curr_tf ^= ec.dec_bit_logp(p_ec, logp)
+			tf_chg |= curr_tf
+		end
+		tf_res[i] = curr_tf as i32
+		if is_tr ~= 0 then logp = 4 else logp = 5 end
+		i += 1
+	end
+	local tf_sel: usize = 0
+	if tf_rsv ~= 0 then
+		local base_idx: usize = (lm << 3) + (is_tr << 2) + (tf_chg as usize)
+		if tf_tbl[base_idx] ~= tf_tbl[base_idx + 2] then
+			tf_sel = ec.dec_bit_logp(p_ec, 1) as usize
+		end
+	end
+	i = start_b
+	while i < end_b do
+		local idx: usize = (lm << 3) + (is_tr << 2) + (tf_sel << 1) + (tf_res[i] as usize)
+		tf_res[i] = tf_tbl[idx] as i32
+		i += 1
+	end
+
+	// 2b. Spread
+	if ec.tell(p_ec) + 4 <= tot_bits then
+		ctx.spread = ec.dec_icdf(p_ec, sp_addr as *const u8, 5)
+	else
+		ctx.spread = 2
+	end
+
+	// 2c. init_caps
+	local cap_row: *const u8 = &cc_tbl[(lm * 2 + nch - 1) * _NUM_BANDS]
+	i = 0
+	while i < _NUM_BANDS do
+		local n_bins: u32 = ((ebands[i + 1] - ebands[i]) as u32) << (lm as u32)
+		caps[i] = (((cap_row[i] as u32) + 64) * (nch as u32) * n_bins) >> 2
+		offsets[i] = 0
+		i += 1
+	end
+
+	// 2d. Dynalloc boost
+	local dlogp: u32 = 6
+	i = start_b
+	while i < end_b do
+		local width: u32 = (((ebands[i + 1] - ebands[i]) as u32) * (nch as u32)) << (lm as u32)
+		local quanta: u32 = width
+		if quanta < 48 then quanta = 48 end
+		if quanta > (width << 3) then quanta = width << 3 end
+		local lp: u32 = dlogp
+		local boost: u32 = 0
+		while ec.tell_frac(p_ec) + (lp << 3) < tot_q3 and boost < caps[i] do
+			if ec.dec_bit_logp(p_ec, lp) == 0 then break end
+			boost += quanta
+			if tot_q3 >= quanta then tot_q3 -= quanta else tot_q3 = 0 end
+			lp = 1
+		end
+		if boost ~= 0 and dlogp > 2 then dlogp -= 1 end
+		offsets[i] = boost
+		i += 1
+	end
+
+	// 2e. Allocation trim
+	if ec.tell_frac(p_ec) + 48 <= tot_q3 then
+		ctx.alloc_trim = ec.dec_icdf(p_ec, tr_addr as *const u8, 7)
+	else
+		ctx.alloc_trim = 5
+	end
+
+	// 2f. Anti-collapse reservation & total Q3 budget
+	local total_v: i64 = ((tot_bits as i64) << 3) - (ec.tell_frac(p_ec) as i64) - 1
+	local ac_rsv: i64 = 0
+	if is_tr ~= 0 and lm >= 2 and total_v >= (((lm + 2) as i64) << 3) then
+		ac_rsv = 8
+	end
+	ctx.anti_coll = ac_rsv as u32
+	total_v -= ac_rsv
+	if total_v < 0 then total_v = 0 end
+
+	i = 0
+	while i < _NUM_BANDS do
+		pulses[i] = 0; fine_q[i] = 0; fine_p[i] = 0; band_bits[i] = 0
+		i += 1
+	end
+
+	// 2g. clt_compute_allocation
+	local skip_rsv: i64 = 0
+	if total_v >= 8 then skip_rsv = 8; total_v -= 8 end
+	local int_rsv: i64 = 0
+	local dual_rsv: i64 = 0
+	if nch == 2 then
+		local ir: i64 = l2_tbl[end_b - start_b] as i64
+		if ir <= total_v then
+			int_rsv = ir
+			total_v -= ir
+			if total_v >= 8 then dual_rsv = 8; total_v -= 8 end
+		end
+	end
+
+	local c_floor: i64 = (nch as i64) << 3
+	i = start_b
+	while i < end_b do
+		local n0: i64 = (ebands[i + 1] - ebands[i]) as i64
+		local nb: i64 = n0 << (lm as i64)
+		local th: i64 = (3 * nb) >> 1
+		if th < c_floor then th = c_floor end
+		thresh[i] = th as i32
+		local toff: i64 = ((nch as i64) * n0 * ((ctx.alloc_trim as i64) - 5 - (lm as i64)) * ((end_b - i - 1) as i64) * ((1 as i64) << ((lm + 3) as i64))) >> 6
+		if n0 == 1 and lm == 0 then toff -= c_floor end
+		trim_off[i] = toff as i32
+		i += 1
+	end
+
+	// Coarse binary search
+	local lo_v: usize = 0
+	local hi_v: usize = 11
+	while hi_v - lo_v > 1 do
+		local mid_v: usize = (lo_v + hi_v) >> 1
+		local done_v: bool = false
+		local sum_v: i64 = 0
+		i = end_b
+		while i > start_b do
+			i -= 1
+			local n0: i64 = (ebands[i + 1] - ebands[i]) as i64
+			local bj: i64 = (((nch as i64) * n0 * (ba_tbl[mid_v * _NUM_BANDS + i] as i64)) << (lm as i64)) >> 2
+			if bj > 0 then
+				bj += trim_off[i] as i64
+				if bj < 0 then bj = 0 end
+			end
+			bj += offsets[i] as i64
+			if bj >= (thresh[i] as i64) or done_v then
+				done_v = true
+				local c_cap: i64 = caps[i] as i64
+				if bj > c_cap then bj = c_cap end
+				sum_v += bj
+			elseif bj >= c_floor then
+				sum_v += c_floor
+			end
+		end
+		if sum_v > total_v then hi_v = mid_v else lo_v = mid_v end
+	end
+
+	// Populate bits1, bits2, skip_start
+	local skip_st: usize = start_b
+	i = start_b
+	while i < end_b do
+		local n0: i64 = (ebands[i + 1] - ebands[i]) as i64
+		local b1: i64 = (((nch as i64) * n0 * (ba_tbl[lo_v * _NUM_BANDS + i] as i64)) << (lm as i64)) >> 2
+		if b1 > 0 then
+			b1 += trim_off[i] as i64
+			if b1 < 0 then b1 = 0 end
+		end
+		if lo_v > 0 then b1 += offsets[i] as i64 end
+
+		local b2: i64 = 0
+		if hi_v >= 11 then
+			b2 = caps[i] as i64
+		else
+			b2 = (((nch as i64) * n0 * (ba_tbl[hi_v * _NUM_BANDS + i] as i64)) << (lm as i64)) >> 2
+			if b2 > 0 then
+				b2 += trim_off[i] as i64
+				if b2 < 0 then b2 = 0 end
+			end
+		end
+		local off_i: i64 = offsets[i] as i64
+		b2 += off_i
+		if off_i > 0 then skip_st = i end
+		b2 -= b1
+		if b2 < 0 then b2 = 0 end
+		bits1[i] = b1 as i32
+		bits2[i] = b2 as i32
+		i += 1
+	end
+
+	// 6-step fine binary search
+	local flo: i64 = 0
+	local fhi: i64 = 64
+	local step: u32 = 0
+	while step < 6 do
+		local fmid: i64 = (flo + fhi) >> 1
+		local done_v: bool = false
+		local sum_v: i64 = 0
+		i = end_b
+		while i > start_b do
+			i -= 1
+			local tmp: i64 = (bits1[i] as i64) + (((bits2[i] as i64) * fmid) >> 6)
+			if tmp >= (thresh[i] as i64) or done_v then
+				done_v = true
+				local c_cap: i64 = caps[i] as i64
+				if tmp > c_cap then tmp = c_cap end
+				sum_v += tmp
+			elseif tmp >= c_floor then
+				sum_v += c_floor
+			end
+		end
+		if sum_v > total_v then fhi = fmid else flo = fmid end
+		step += 1
+	end
+
+	// Initial band_bits and psum
+	local done_v: bool = false
+	local psum: i64 = 0
+	i = end_b
+	while i > start_b do
+		i -= 1
+		local tmp: i64 = (bits1[i] as i64) + (((bits2[i] as i64) * flo) >> 6)
+		if tmp < (thresh[i] as i64) and not done_v then
+			if tmp >= c_floor then tmp = c_floor else tmp = 0 end
+		else
+			done_v = true
+		end
+		local c_cap: i64 = caps[i] as i64
+		if tmp > c_cap then tmp = c_cap end
+		band_bits[i] = tmp as i32
+		psum += tmp
+	end
+
+	// Band skipping
+	local cb_v: usize = end_b
+	while true do
+		if cb_v <= start_b + 1 or cb_v - 1 <= skip_st then
+			total_v += skip_rsv
+			break
+		end
+		local j: usize = cb_v - 1
+		local left_v: i64 = total_v - psum
+		if left_v < 0 then left_v = 0 end
+		local span: i64 = (ebands[cb_v] - ebands[start_b]) as i64
+		local percoeff: i64 = left_v / span
+		left_v -= span * percoeff
+		local rem_v: i64 = left_v - ((ebands[j] - ebands[start_b]) as i64)
+		if rem_v < 0 then rem_v = 0 end
+		local bb: i64 = (band_bits[j] as i64) + percoeff * ((ebands[cb_v] - ebands[j]) as i64) + rem_v
+		local th_j: i64 = thresh[j] as i64
+		if th_j < c_floor + 8 then th_j = c_floor + 8 end
+		if bb >= th_j then
+			if skip_rsv ~= 0 then
+				if ec.dec_bit_logp(p_ec, 1) ~= 0 then break end
+				psum += 8
+				bb -= 8
+			else
+				break
+			end
+		end
+		psum -= band_bits[j] as i64
+		psum -= int_rsv
+		if int_rsv > 0 then
+			int_rsv = l2_tbl[j - start_b] as i64
+		end
+		psum += int_rsv
+		if bb >= c_floor then
+			psum += c_floor
+			band_bits[j] = c_floor as i32
+		else
+			band_bits[j] = 0
+		end
+		cb_v = j
+	end
+	ctx.coded_bands = cb_v as u32
+
+	// Intensity & dual_stereo
+	if int_rsv > 0 then
+		local intens: u32 = ec.dec_uint(p_ec, (cb_v - start_b + 1) as u32) + (start_b as u32)
+		ctx.intensity = intens
+		if (intens as usize) <= start_b then
+			total_v += dual_rsv
+			dual_rsv = 0
+		end
+		if dual_rsv > 0 then
+			ctx.dual_stereo = ec.dec_bit_logp(p_ec, 1)
+		else
+			ctx.dual_stereo = 0
+		end
+	else
+		ctx.intensity = 0
+		ctx.dual_stereo = 0
+	end
+
+	// Distribute leftover bits
+	local left_v: i64 = total_v - psum
+	local span: i64 = (ebands[cb_v] - ebands[start_b]) as i64
+	local percoeff: i64 = left_v / span
+	left_v -= span * percoeff
+	i = start_b
+	while i < cb_v do
+		band_bits[i] += (((ebands[i + 1] - ebands[i]) as i64) * percoeff) as i32
+		i += 1
+	end
+	i = start_b
+	while i < cb_v and left_v > 0 do
+		local w: i64 = (ebands[i + 1] - ebands[i]) as i64
+		if left_v < w then w = left_v end
+		band_bits[i] += w as i32
+		left_v -= w
+		i += 1
+	end
+
+	// Derive fine_quant, fine_priority, pulses, balance
+	local bal_v: i64 = 0
+	i = start_b
+	while i < cb_v do
+		local nb: u64 = ((ebands[i + 1] - ebands[i]) as u64) << (lm as u64)
+		local bit: i64 = (band_bits[i] as i64) + bal_v
+		local excess: i64 = 0
+		local ebits: i64 = 0
+		if nb > 1 then
+			local c_cap: i64 = caps[i] as i64
+			if bit > c_cap then excess = bit - c_cap end
+			local bj: i64 = bit - excess
+			local den: i64 = (nch as i64) * (nb as i64)
+			if nch == 2 and nb > 2 and ctx.dual_stereo == 0 and i < (ctx.intensity as usize) then
+				den += 1
+			end
+			local nclogn: i64 = den * ((ln_tbl[i] as i64) + ((lm as i64) << 3))
+			local off_v: i64 = (nclogn >> 1) - den * 21
+			if nb == 2 then off_v += den << 1 end
+			if bj + off_v < (den << 4) then
+				off_v += nclogn >> 2
+			elseif bj + off_v < den * 24 then
+				off_v += nclogn >> 3
+			end
+			local num: i64 = bj + off_v + (den << 2)
+			if num < 0 then num = 0 end
+			ebits = num / (den << 3)
+			local bj3: i64 = bj >> 3
+			if (nch as i64) * ebits > bj3 then
+				local lim: i64 = bj3
+				if nch == 2 then lim >>= 1 end
+				if lim < 0 then lim = 0 end
+				ebits = lim
+			end
+			if ebits > 8 then ebits = 8 end
+			if ebits * (den << 3) >= bj + off_v then fine_p[i] = 1 else fine_p[i] = 0 end
+			local pj: i64 = bj - (((nch as i64) * ebits) << 3)
+			if pj < 0 then pj = 0 end
+			pulses[i] = pj as i32
+			fine_q[i] = ebits as u32
+		else
+			if bit > c_floor then excess = bit - c_floor end
+			local pj: i64 = bit - excess
+			if pj < 0 then pj = 0 end
+			pulses[i] = pj as i32
+			fine_q[i] = 0
+			fine_p[i] = 1
+		end
+
+		if excess > 0 then
+			local ef: i64 = excess >> 3
+			if nch == 2 then ef >>= 1 end
+			if ef > 8 - ebits then ef = 8 - ebits end
+			ebits += ef
+			fine_q[i] = ebits as u32
+			local eb_bits: i64 = (ef * (nch as i64)) << 3
+			if eb_bits >= excess - bal_v then fine_p[i] = 1 else fine_p[i] = 0 end
+			excess -= eb_bits
+		end
+		bal_v = excess
+		i += 1
+	end
+	ctx.balance = bal_v as i32
+
+	while i < end_b do
+		local eb: u32 = (band_bits[i] as u32) >> 3
+		if nch == 2 then eb >>= 1 end
+		fine_q[i] = eb
+		pulses[i] = 0
+		if eb < 1 then fine_p[i] = 1 else fine_p[i] = 0 end
+		i += 1
+	end
+end
+
+function _unquant_fine_energy(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *_FrameCtx)
+	local scr: *u8 = dec.scratch
+	local p_ec: *ec.EcDec = desc.ec
+	local end_b: usize = ctx.end_b as usize
+	local nch: usize = ctx.chans as usize
+	local fine_q: *const u32 = _ptr_add(scr, _OFF_FINE_Q) as *const u32
+	local cur_e: *u64 = _ptr_add(scr, _OFF_CUR_E) as *u64
+
+	local i: usize = ctx.start as usize
+	while i < end_b do
+		local fq: u32 = fine_q[i]
+		if fq ~= 0 then
+			local scale: u64 = fb.div(_F64_ONE, fb.from_i64((1 as i64) << (fq as i64)))
+			local ch: usize = 0
+			while ch < nch do
+				local q2: u32 = ec.dec_bits(p_ec, fq)
+				local off: u64 = fb.sub(fb.mul(fb.add(fb.from_i64(q2 as i64), _F64_HALF), scale), _F64_HALF)
+				local idx: usize = ch * _NUM_BANDS + i
+				cur_e[idx] = fb.add(cur_e[idx], off)
+				ch += 1
+			end
+		end
+		i += 1
+	end
+end
+
+function _unquant_energy_finalise(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *_FrameCtx)
+	local scr: *u8 = dec.scratch
+	local p_ec: *ec.EcDec = desc.ec
+	local end_b: usize = ctx.end_b as usize
+	local nch: usize = ctx.chans as usize
+	local tot_bits: i32 = ctx.total_bits as i32
+	local fine_q: *const u32 = _ptr_add(scr, _OFF_FINE_Q) as *const u32
+	local fine_p: *const u32 = _ptr_add(scr, _OFF_FINE_P) as *const u32
+	local cur_e: *u64 = _ptr_add(scr, _OFF_CUR_E) as *u64
+
+	local prio: u32 = 0
+	while prio < 2 do
+		local i: usize = ctx.start as usize
+		while i < end_b do
+			local fq: u32 = fine_q[i]
+			if fq < 8 and fine_p[i] == prio then
+				if ec.tell(p_ec) + (nch as i32) > tot_bits then return end
+				local scale: u64 = fb.div(_F64_ONE, fb.from_i64((1 as i64) << ((fq + 1) as i64)))
+				local ch: usize = 0
+				while ch < nch do
+					local q2: u32 = ec.dec_bits(p_ec, 1)
+					local off: u64 = fb.mul(fb.sub(fb.from_i64(q2 as i64), _F64_HALF), scale)
+					local idx: usize = ch * _NUM_BANDS + i
+					cur_e[idx] = fb.add(cur_e[idx], off)
+					ch += 1
+				end
+			end
+			i += 1
+		end
+		prio += 1
+	end
+end
+
+function _noise_fill_unit(dec: *CeltDecoder, dst: *u64, n_bins: usize)
+	if n_bins == 0 then return end
+	local sum: u64 = 0
+	local i: usize = 0
+	while i < n_bins do
+		local r: i32 = (_rng_next(dec) as i32) >> 20
+		local f: u64 = fb.from_i64(r as i64)
+		dst[i] = f
+		sum = fb.add(sum, fb.mul(f, f))
+		i += 1
+	end
+	local norm: u64 = fb.sqrt(sum)
+	if norm ~= 0 then
+		local inv: u64 = fb.div(_F64_ONE, norm)
+		i = 0
+		while i < n_bins do
+			dst[i] = fb.mul(dst[i], inv)
+			i += 1
+		end
+	else
+		dst[0] = _F64_ONE
+	end
+end
+
+function _exp_rotation1(x: *u64, len: usize, stride: usize, c: u64, s: u64)
+	if len <= stride then return end
+	local j: usize = 0
+	local lim: usize = len - stride
+	while j < lim do
+		local x1: u64 = x[j]
+		local x2: u64 = x[j + stride]
+		x[j + stride] = fb.add(fb.mul(x2, c), fb.mul(x1, s))
+		x[j] = fb.sub(fb.mul(x1, c), fb.mul(x2, s))
+		j += 1
+	end
+	if len <= (stride << 1) then return end
+	j = len - (stride << 1)
+	while j > 0 do
+		j -= 1
+		local x1: u64 = x[j]
+		local x2: u64 = x[j + stride]
+		x[j + stride] = fb.add(fb.mul(x2, c), fb.mul(x1, s))
+		x[j] = fb.sub(fb.mul(x1, c), fb.mul(x2, s))
+	end
+end
+
+function _exp_rotation(x: *u64, len: usize, stride: usize, k_val: u64, spread: u32)
+	if spread == 0 or spread > 3 or stride == 0 or (k_val << 1) >= (len as u64) then return end
+	local sf_addr: u64 = 0
+	asm portable (out(a = sf_addr @ abi.ret0), clobber()) [=[ addr @a, _spread_factors ]=]
+	local sf_tbl: *const u8 = sf_addr as *const u8
+	local factor: u64 = sf_tbl[spread as usize] as u64
+	local gain: u64 = fb.div(fb.from_i64(len as i64), fb.from_i64(((len as u64) + factor * k_val) as i64))
+	local theta: u64 = fb.mul(_F64_HALF, fb.mul(gain, gain))
+	local ang: u64 = fb.mul(_F64_HALF_PI, theta)
+	local c_val: u64 = fb.cos(ang)
+	local s_val: u64 = fb.sin(ang)
+
+	local str2: usize = 0
+	if len >= (stride << 3) then
+		local s2: usize = 1
+		while (s2 * s2 + s2) * stride + (stride >> 2) < len do
+			s2 += 1
+		end
+		str2 = s2
+	end
+
+	local sub_len: usize = len / stride
+	if sub_len <= 1 then return end
+	local i: usize = 0
+	while i < stride do
+		local cur_x: *u64 = &x[i * sub_len]
+		if str2 > 0 then
+			_exp_rotation1(cur_x, sub_len, str2, s_val, c_val)
+		end
+		_exp_rotation1(cur_x, sub_len, 1, c_val, s_val)
+		i += 1
+	end
+end
+
+function _haar1(x: *u64, n0_in: usize, stride: usize)
+	local n0: usize = n0_in >> 1
+	if n0 == 0 then return end
+	local i: usize = 0
+	while i < stride do
+		local j: usize = 0
+		while j < n0 do
+			local idx0: usize = stride * (j << 1) + i
+			local idx1: usize = idx0 + stride
+			local v0: u64 = fb.mul(x[idx0], _F64_INV_SQRT2)
+			local v1: u64 = fb.mul(x[idx1], _F64_INV_SQRT2)
+			x[idx0] = fb.add(v0, v1)
+			x[idx1] = fb.sub(v0, v1)
+			j += 1
+		end
+		i += 1
+	end
+end
+
+function _hadamard_deinterleave(scr: *u8, x: *u64, n0: usize, stride: usize, had_flags: u32)
+	if stride <= 1 then return end
+	local tmp: *u64 = _ptr_add(scr, _OFF_FFT_Z_RE) as *u64
+	local ord_addr: u64 = 0
+	asm portable (out(a = ord_addr @ abi.ret0), clobber()) [=[ addr @a, _ordery_table ]=]
+	local ord_p: *const u8 = ((ord_addr as usize) + (stride - 2)) as *const u8
+	local use_ord: bool = (had_flags & 1) ~= 0
+	local is_deint: bool = (had_flags & 2) ~= 0
+
+	local i: usize = 0
+	while i < stride do
+		local src_row: usize = i
+		if use_ord then src_row = ord_p[i] as usize end
+		local base: usize = src_row * n0
+		local j: usize = 0
+		if not is_deint then
+			while j < n0 do
+				tmp[j * stride + i] = x[base + j]
+				j += 1
+			end
+		else
+			while j < n0 do
+				tmp[base + j] = x[j * stride + i]
+				j += 1
+			end
+		end
+		i += 1
+	end
+	local tot: usize = stride * n0
+	i = 0
+	while i < tot do
+		x[i] = tmp[i]
+		i += 1
+	end
+end
+
+function _stereo_merge(x: *u64, y: *u64, n_bins: usize)
+	local el: u64 = 0
+	local er: u64 = 0
+	local i: usize = 0
+	while i < n_bins do
+		local xv: u64 = x[i]
+		local yv: u64 = y[i]
+		local lv: u64 = fb.sub(xv, yv)
+		local rv: u64 = fb.add(xv, yv)
+		x[i] = lv
+		y[i] = rv
+		el = fb.add(el, fb.mul(lv, lv))
+		er = fb.add(er, fb.mul(rv, rv))
+		i += 1
+	end
+	local lg: u64 = 0
+	if fb.cmp_gt(el, _F64_EPS) then lg = fb.div(_F64_ONE, fb.sqrt(el)) end
+	local rg: u64 = 0
+	if fb.cmp_gt(er, _F64_EPS) then rg = fb.div(_F64_ONE, fb.sqrt(er)) end
+	i = 0
+	while i < n_bins do
+		x[i] = fb.mul(x[i], lg)
+		y[i] = fb.mul(y[i], rg)
+		i += 1
+	end
+end
+
+function _compute_theta(td: *_ThetaDesc)
+	local p_ec: *ec.EcDec = td.ec
+	local n_v: i64 = td.n_bins as i64
+	local b_v: i64 = td.b_q3 as i64
+	local st_v: u32 = td.stereo
+	td.inv = 0
+	td.delta = 0
+
+	local ln_addr: u64 = 0
+	local e2_addr: u64 = 0
+	asm portable (out(a = ln_addr @ abi.ret0), clobber()) [=[ addr @a, _log_n ]=]
+	asm portable (out(a = e2_addr @ abi.ret0), clobber()) [=[ addr @a, _exp2_table8 ]=]
+	local ln_tbl: *const u8 = ln_addr as *const u8
+	local e2_tbl: *const u16 = e2_addr as *const u16
+
+	local pulse_cap: i64 = (ln_tbl[td.band_i as usize] as i64) + ((td.lm as i64) << 3)
+	local offset: i64 = (pulse_cap >> 1) - 4
+	if st_v ~= 0 and n_v == 2 then offset = (pulse_cap >> 1) - 16 end
+	local n2: i64 = (n_v << 1) - 1
+	if st_v ~= 0 and n_v == 2 then n2 -= 1 end
+	local qb: i64 = 0
+	local num: i64 = b_v + n2 * offset
+	if num > 0 then qb = num / n2 end
+	if qb > b_v - pulse_cap - 32 then qb = b_v - pulse_cap - 32 end
+	if qb > 64 then qb = 64 end
+
+	local qn: u64 = 1
+	if qb >= 4 then
+		local sh: u64 = (14 - (qb >> 3)) as u64
+		local v: u64 = (e2_tbl[(qb & 7) as usize] as u64) >> sh
+		qn = ((v + 1) >> 1) << 1
+	end
+	if st_v ~= 0 and td.band_i >= td.intens then qn = 1 end
+
+	local tell0: u32 = ec.tell_frac(p_ec)
+	local it: u64 = 0
+	if qn ~= 1 then
+		if st_v ~= 0 and n_v > 2 then
+			local x0: u64 = qn >> 1
+			local fl_cut: u64 = 3 * (x0 + 1)
+			local ft: u64 = fl_cut + x0
+			local fm: u64 = ec.dec_decode(p_ec, ft as u32) as u64
+			if fm < fl_cut then
+				it = fm / 3
+				ec.dec_update(p_ec, (it * 3) as u32, (it * 3 + 3) as u32, ft as u32)
+			else
+				it = x0 + 1 + (fm - fl_cut)
+				ec.dec_update(p_ec, fm as u32, (fm + 1) as u32, ft as u32)
+			end
+		elseif td.b0_blocks > 1 or st_v ~= 0 then
+			it = ec.dec_uint(p_ec, (qn + 1) as u32) as u64
+		else
+			local half: u64 = qn >> 1
+			local ft: u64 = (half + 1) * (half + 1)
+			local fm: u64 = ec.dec_decode(p_ec, ft as u32) as u64
+			local mid_cut: u64 = (half * (half + 1)) >> 1
+			if fm < mid_cut then
+				it = (_isqrt32((fm << 3) + 1) - 1) >> 1
+				local fl: u64 = (it * (it + 1)) >> 1
+				ec.dec_update(p_ec, fl as u32, (fl + it + 1) as u32, ft as u32)
+			else
+				local sq: u64 = _isqrt32(((ft - 1 - fm) << 3) + 1)
+				it = (((qn + 1) << 1) - sq) >> 1
+				local fs: u64 = qn + 1 - it
+				local fl: u64 = ft - ((fs * (fs + 1)) >> 1)
+				ec.dec_update(p_ec, fl as u32, (fl + fs) as u32, ft as u32)
+			end
+		end
+		it = (it << 14) / qn
+	else
+		if st_v ~= 0 and b_v > 16 and td.rem_bits > 16 then
+			td.inv = ec.dec_bit_logp(p_ec, 2)
+		end
+		it = 0
+	end
+
+	local qalloc: i64 = (ec.tell_frac(p_ec) as i64) - (tell0 as i64)
+	td.qalloc = qalloc as i32
+	td.rem_bits -= qalloc
+	td.itheta = it as i32
+
+	local imid: u64 = _bitexact_cos(it)
+	local iside: u64 = _bitexact_cos(16384 - it)
+	td.imid = imid as i32
+	td.iside = iside as i32
+
+	if it == 0 then
+		td.delta = -16384
+	elseif it == 16384 then
+		td.delta = 16384
+	else
+		local l2t: i64 = _bitexact_log2tan(iside, imid)
+		td.delta = (((n_v - 1) * l2t + 128) >> 8) as i32
+	end
+end
+
+inline function _k_bound_for_n(n_bins: u64): u64
+	if n_bins <= 5 then return 128 end
+	if n_bins <= 7 then return 88 end
+	if n_bins <= 8 then return 40 end
+	if n_bins <= 16 then return 28 end
+	if n_bins <= 32 then return 14 end
+	return 8
+end
+
+function _decode_pvq_leaf(dec: *CeltDecoder, p_ec: *ec.EcDec, ctx: *_FrameCtx, call: *_BandCall)
+	local dst: *u64 = call.dst_p
+	local n_bins: usize = call.n_bins as usize
+	local b_q3: i64 = call.b_q3 as i64
+	local b_blk: u32 = call.b_blocks
+	local gain_v: u64 = call.gain
+	call.cm = 0
+	if n_bins == 0 then return end
+
+	if n_bins == 1 then
+		if b_q3 >= 8 and ctx.rem_bits_q3 >= 8 then
+			ctx.rem_bits_q3 -= 8
+			local sgn: u32 = ec.dec_uint(p_ec, 2)
+			local g: u64 = gain_v
+			if sgn ~= 0 then g = fb.neg(g) end
+			dst[0] = g
+			call.cm = 1
+		else
+			dst[0] = 0
+		end
+		return
+	end
+
+	local collapsed: bool = (b_q3 <= 0)
+	local best_k: u64 = 0
+	local s_u: *u64 = _ptr_add(dec.scratch, _OFF_CWRS_U_BIG) as *u64
+	local s_y: *i32 = _ptr_add(dec.scratch, _OFF_TMP_Y) as *i32
+
+	if not collapsed then
+		local k_bnd: u64 = _k_bound_for_n(n_bins as u64)
+		_cwrs_build_row(s_u, n_bins as u64, k_bnd)
+
+		local q_bits: [41]u64
+		q_bits[0] = 0
+		local max_q: usize = 0
+		local cap: u64 = (1 as u64) << 32
+		local qi: usize = 1
+		while qi <= 40 do
+			local kv: u64 = _get_pulses(qi as u64)
+			if kv > k_bnd then break end
+			local vt: u64 = s_u[kv as usize] + s_u[(kv + 1) as usize]
+			if vt >= cap then break end
+			q_bits[qi] = _cwrs_log2_frac_m1(vt)
+			max_q = qi
+			qi += 1
+		end
+
+		if max_q == 0 then
+			collapsed = true
+		else
+			local bits_m1: i64 = b_q3 - 1
+			local lo: usize = 0
+			local hi: usize = max_q
+			local it: u32 = 0
+			while it < 6 do
+				local mid: usize = (lo + hi + 1) >> 1
+				if (q_bits[mid] as i64) >= bits_m1 then hi = mid else lo = mid end
+				it += 1
+			end
+			local lo_b: i64 = -1
+			if lo ~= 0 then lo_b = q_bits[lo] as i64 end
+			local q: usize = lo
+			if bits_m1 - lo_b > (q_bits[hi] as i64) - bits_m1 then q = hi end
+
+			local rem: i64 = ctx.rem_bits_q3
+			while q > 0 do
+				local cb: i64 = (q_bits[q] as i64) + 1
+				if rem - cb >= 0 then
+					rem -= cb
+					break
+				end
+				q -= 1
+			end
+			ctx.rem_bits_q3 = rem
+
+			if q == 0 then
+				collapsed = true
+			else
+				best_k = _get_pulses(q as u64)
+			end
+		end
+	end
+
+	if collapsed then
+		local cm_mask: u32 = ((1 as u32) << b_blk) - 1
+		local fill: u32 = call.fill & cm_mask
+		if fill == 0 then
+			call.cm = 0
+			local i: usize = 0
+			while i < n_bins do dst[i] = 0; i += 1 end
+			return
+		end
+		if call.lowband_p == nil then
+			call.cm = cm_mask
+			_noise_fill_unit(dec, dst, n_bins)
+			local i: usize = 0
+			while i < n_bins do
+				dst[i] = fb.mul(dst[i], gain_v)
+				i += 1
+			end
+			return
+		end
+		call.cm = fill
+		local lb: *const u64 = call.lowband_p
+		local sum_sq: u64 = 0
+		local i: usize = 0
+		while i < n_bins do
+			local r: u32 = _rng_next(dec)
+			local d: u64 = 0x3F70000000000000
+			if (r & 0x8000) == 0 then d = 0xBF70000000000000 end
+			local v: u64 = fb.add(lb[i], d)
+			dst[i] = v
+			sum_sq = fb.add(sum_sq, fb.mul(v, v))
+			i += 1
+		end
+		local sq: u64 = fb.sqrt(sum_sq)
+		if sq ~= 0 then
+			if fb.is_finite(sq) then
+				local inv_n: u64 = fb.div(gain_v, sq)
+				if fb.is_finite(inv_n) then
+					i = 0
+					while i < n_bins do
+						dst[i] = fb.mul(dst[i], inv_n)
+						i += 1
+					end
+					return
+				end
+			end
+			i = 0
+			while i < n_bins do dst[i] = 0; i += 1 end
+		end
+		return
+	end
+
+	// Decode PVQ index and unpack cwrsi
+	local v_tot: u64 = s_u[best_k as usize] + s_u[(best_k + 1) as usize]
+	local idx_v: u64 = ec.dec_uint(p_ec, v_tot as u32) as u64
+	local k_rem: u64 = best_k
+	local i: usize = 0
+	while i < n_bins - 1 do
+		if k_rem == 0 then
+			s_y[i] = 0
+		else
+			local p: u64 = s_u[(k_rem + 1) as usize]
+			local neg: bool = false
+			if idx_v >= p then
+				idx_v -= p
+				neg = true
+			end
+			local kr: u64 = k_rem
+			while s_u[kr as usize] > idx_v do kr -= 1 end
+			idx_v -= s_u[kr as usize]
+			local val: i32 = (k_rem - kr) as i32
+			if neg then val = -val end
+			s_y[i] = val
+			k_rem = kr
+			if k_rem > 0 then
+				local prev_old: u64 = 0
+				local prev_new: u64 = 0
+				local r: usize = 1
+				local rlim: usize = (k_rem + 1) as usize
+				while r <= rlim do
+					local cur: u64 = s_u[r]
+					local nv: u64 = cur - prev_old - prev_new
+					s_u[r] = nv
+					prev_old = cur
+					prev_new = nv
+					r += 1
+				end
+			end
+		end
+		i += 1
+	end
+	if k_rem == 0 then
+		s_y[n_bins - 1] = 0
+	elseif idx_v == 0 then
+		s_y[n_bins - 1] = k_rem as i32
+	else
+		s_y[n_bins - 1] = -(k_rem as i32)
+	end
+
+	// Normalize & compute collapse mask
+	local sum_sq: u64 = 0
+	local cm: u32 = 0
+	local blk_div: usize = 1
+	if b_blk > 1 then blk_div = n_bins / (b_blk as usize) end
+	i = 0
+	while i < n_bins do
+		local yv: i32 = s_y[i]
+		if yv ~= 0 then
+			if b_blk <= 1 or blk_div == 0 then
+				cm |= 1
+			else
+				cm |= (1 as u32) << ((i / blk_div) as u32)
+			end
+		end
+		local fv: u64 = fb.from_i64(yv as i64)
+		dst[i] = fv
+		sum_sq = fb.add(sum_sq, fb.mul(fv, fv))
+		i += 1
+	end
+	local sq: u64 = fb.sqrt(sum_sq)
+	if sq ~= 0 then
+		local inv_n: u64 = fb.div(gain_v, sq)
+		i = 0
+		while i < n_bins do
+			dst[i] = fb.mul(dst[i], inv_n)
+			i += 1
+		end
+	end
+
+	_exp_rotation(dst, n_bins, b_blk as usize, best_k, ctx.spread)
+	call.cm = cm
+end
+
+function _decode_pvq_band(dec: *CeltDecoder, p_ec: *ec.EcDec, ctx: *_FrameCtx, call: *_BandCall)
+	local orig_dst: *u64 = call.dst_p
+	local orig_n: usize = call.n_bins as usize
+	local lb_p: *u64 = call.lowband_p
+	local lbo_p: *u64 = call.lowband_out_p
+	local fill_v: u32 = call.fill
+	local orig_b0: usize = call.b_blocks as usize
+	if orig_b0 == 0 then orig_b0 = 1 end
+	local cur_b: usize = orig_b0
+	local long_b: u32 = 0
+	if orig_b0 == 1 then long_b = 1 end
+	local band_i: u32 = call.band_i
+	local n_b: usize = orig_n / orig_b0
+
+	local recomb: usize = 0
+	local tdiv: usize = 0
+	local tf_chg: i32 = call.tf_chg
+
+	if lb_p ~= nil and (tf_chg ~= 0 or orig_b0 > 1) then
+		local lb_scr: *u64 = _ptr_add(dec.scratch, _OFF_TIME + 10240) as *u64
+		local i: usize = 0
+		while i < orig_n do lb_scr[i] = lb_p[i]; i += 1 end
+		lb_p = lb_scr
+	end
+
+	local bi_addr: u64 = 0
+	local bd_addr: u64 = 0
+	asm portable (out(a = bi_addr @ abi.ret0), clobber()) [=[ addr @a, _bit_interleave_table ]=]
+	asm portable (out(a = bd_addr @ abi.ret0), clobber()) [=[ addr @a, _bit_deinterleave_table ]=]
+	local bi_tbl: *const u8 = bi_addr as *const u8
+	local bd_tbl: *const u8 = bd_addr as *const u8
+
+	if tf_chg > 0 then
+		local q: i32 = tf_chg
+		while q > 0 and cur_b > 1 do
+			if lb_p ~= nil then
+				_haar1(lb_p, orig_n >> recomb, (1 as usize) << recomb)
+			end
+			fill_v = (bi_tbl[(fill_v & 15) as usize] as u32) | ((bi_tbl[((fill_v >> 4) & 15) as usize] as u32) << 2)
+			cur_b >>= 1
+			n_b <<= 1
+			recomb += 1
+			q -= 1
+		end
+	elseif tf_chg < 0 then
+		local q: i32 = -tf_chg
+		while q > 0 and (n_b & 1) == 0 do
+			if lb_p ~= nil then
+				_haar1(lb_p, n_b, cur_b)
+			end
+			fill_v |= fill_v << (cur_b as u32)
+			cur_b <<= 1
+			n_b >>= 1
+			tdiv += 1
+			q -= 1
+		end
+	end
+
+	if cur_b > 1 and lb_p ~= nil then
+		_hadamard_deinterleave(dec.scratch, lb_p, n_b >> recomb, cur_b << recomb, long_b | 2)
+	end
+
+	local pstack: [6]_PartFrame
+	local sp: usize = 0
+	pstack[0].dst_p = orig_dst
+	pstack[0].gain = call.gain
+	pstack[0].lowband_p = lb_p
+	pstack[0].fill = fill_v
+	pstack[0].n_bins = orig_n as u32
+	pstack[0].b_q3 = call.b_q3
+	pstack[0].b_blocks = cur_b as u32
+	pstack[0].b0_blocks = cur_b as u32
+	pstack[0].lm = call.lm
+	pstack[0].state = 0
+	pstack[0].cm_left = 0
+
+	local ret_cm: u32 = 0
+	local td: _ThetaDesc
+	local lcall: _BandCall
+
+	while true do
+		local fp: *_PartFrame = &pstack[sp]
+		if fp.state == 0 then
+			// Check split condition
+			local do_split: bool = false
+			if fp.lm >= 0 and fp.n_bins > 2 and (fp.n_bins & 1) == 0 and fp.b_q3 > 180 and sp < 5 then
+				local u_ptr: *u64 = _ptr_add(dec.scratch, _OFF_CWRS_U_BIG) as *u64
+				local k_bnd: u64 = _k_bound_for_n(fp.n_bins as u64)
+				_cwrs_build_row(u_ptr, fp.n_bins as u64, k_bnd)
+				local v_last: u64 = 1
+				local cap: u64 = (1 as u64) << 32
+				local qi: u64 = 1
+				while qi <= 40 do
+					local kv: u64 = _get_pulses(qi)
+					if kv > k_bnd then break end
+					local vt: u64 = u_ptr[kv as usize] + u_ptr[(kv + 1) as usize]
+					if vt >= cap then break end
+					v_last = vt
+					qi += 1
+				end
+				if (fp.b_q3 as i64) > (_cwrs_log2_frac_m1(v_last) as i64) + 12 then
+					do_split = true
+				end
+			end
+
+			if not do_split then
+				lcall.dst_p = fp.dst_p
+				lcall.n_bins = fp.n_bins
+				lcall.b_q3 = fp.b_q3
+				lcall.b_blocks = fp.b_blocks
+				lcall.gain = fp.gain
+				lcall.lowband_p = fp.lowband_p
+				lcall.fill = fp.fill
+				_decode_pvq_leaf(dec, p_ec, ctx, &lcall)
+				ret_cm = lcall.cm
+				if sp == 0 then break end
+				sp -= 1
+				continue
+			end
+
+			// Split partition
+			if fp.b_blocks == 1 then
+				fp.fill = (fp.fill & 1) | (fp.fill << 1)
+			end
+			td.ec = p_ec
+			td.n_bins = fp.n_bins >> 1
+			td.b_q3 = fp.b_q3
+			td.b_blocks = fp.b_blocks
+			td.b0_blocks = fp.b0_blocks
+			td.lm = fp.lm - 1
+			td.band_i = band_i
+			td.stereo = 0
+			td.intens = 0
+			td.fill = 0
+			td.rem_bits = ctx.rem_bits_q3
+			_compute_theta(&td)
+
+			ctx.rem_bits_q3 = td.rem_bits
+			local b_rem: i32 = fp.b_q3 - td.qalloc
+			if b_rem < 0 then b_rem = 0 end
+			fp.b_q3 = b_rem
+			fp.itheta = td.itheta as u32
+			fp.imid = td.imid as u32
+			fp.iside = td.iside as u32
+
+			local delta: i64 = td.delta as i64
+			if fp.b0_blocks > 1 and (fp.itheta & 0x3FFF) ~= 0 then
+				local lm_m1: i64 = (fp.lm - 1) as i64
+				if fp.itheta > 8192 then
+					delta -= ((delta as u64) >> ((4 - lm_m1) as u64)) as i64
+				else
+					local add_v: i64 = (((((fp.n_bins >> 1) as u64) << 3) >> ((5 - lm_m1) as u64))) as i64
+					delta += add_v
+					if delta > 0 then delta = 0 end
+				end
+			end
+			local mbits: i64 = ((b_rem as i64) - delta) >> 1
+			if mbits < 0 then mbits = 0 end
+			if mbits > (b_rem as i64) then mbits = b_rem as i64 end
+			fp.mbits = mbits as i32
+			fp.sbits = b_rem - fp.mbits
+
+			local half_n: usize = (fp.n_bins >> 1) as usize
+			local child_b: u32 = fp.b_blocks
+			if child_b > 1 then child_b >>= 1 end
+
+			if fp.itheta == 0 then
+				local i: usize = 0
+				while i < half_n do fp.dst_p[half_n + i] = 0; i += 1 end
+				fp.state = 2
+				fp.swapped = 1
+				fp.cm_left = 0
+				sp += 1
+				local ch: *_PartFrame = &pstack[sp]
+				ch.dst_p = fp.dst_p
+				ch.gain = fp.gain
+				ch.lowband_p = fp.lowband_p
+				ch.fill = fp.fill
+				ch.n_bins = half_n as u32
+				ch.b_q3 = fp.b_q3
+				ch.b_blocks = child_b
+				ch.b0_blocks = child_b
+				ch.lm = fp.lm - 1
+				ch.state = 0
+			elseif fp.itheta == 16384 then
+				local i: usize = 0
+				while i < half_n do fp.dst_p[i] = 0; i += 1 end
+				fp.state = 2
+				fp.swapped = 0
+				fp.cm_left = 0
+				sp += 1
+				local ch: *_PartFrame = &pstack[sp]
+				ch.dst_p = &fp.dst_p[half_n]
+				ch.gain = fp.gain
+				ch.n_bins = half_n as u32
+				if fp.lowband_p ~= nil then ch.lowband_p = &fp.lowband_p[half_n] else ch.lowband_p = nil end
+				ch.b_blocks = child_b
+				ch.b0_blocks = child_b
+				ch.fill = fp.fill >> child_b
+				ch.b_q3 = fp.b_q3
+				ch.lm = fp.lm - 1
+				ch.state = 0
+			else
+				fp.tell_pre = ctx.rem_bits_q3
+				fp.state = 1
+				sp += 1
+				local ch: *_PartFrame = &pstack[sp]
+				ch.n_bins = half_n as u32
+				ch.b_blocks = child_b
+				ch.b0_blocks = child_b
+				ch.lm = fp.lm - 1
+				ch.state = 0
+				if fp.mbits >= fp.sbits then
+					fp.swapped = 0
+					ch.gain = fb.mul(fb.mul(fb.from_i64(fp.imid as i64), _F64_INV_32768), fp.gain)
+					ch.dst_p = fp.dst_p
+					ch.b_q3 = fp.mbits
+					ch.lowband_p = fp.lowband_p
+					ch.fill = fp.fill
+				else
+					fp.swapped = 1
+					ch.gain = fb.mul(fb.mul(fb.from_i64(fp.iside as i64), _F64_INV_32768), fp.gain)
+					ch.dst_p = &fp.dst_p[half_n]
+					if fp.lowband_p ~= nil then ch.lowband_p = &fp.lowband_p[half_n] else ch.lowband_p = nil end
+					ch.b_q3 = fp.sbits
+					ch.fill = fp.fill >> child_b
+				end
+			end
+		elseif fp.state == 1 then
+			fp.cm_left = ret_cm
+			local consumed: i64 = fp.tell_pre - ctx.rem_bits_q3
+			local half_n: usize = (fp.n_bins >> 1) as usize
+			local child_b: u32 = fp.b_blocks
+			if child_b > 1 then child_b >>= 1 end
+			fp.state = 2
+			sp += 1
+			local ch: *_PartFrame = &pstack[sp]
+			ch.n_bins = half_n as u32
+			ch.b_blocks = child_b
+			ch.b0_blocks = child_b
+			ch.lm = fp.lm - 1
+			ch.state = 0
+			if fp.swapped == 0 then
+				local diff: i64 = (fp.mbits as i64) - consumed
+				local sb: i64 = fp.sbits as i64
+				if diff > 24 then sb += diff - 24 end
+				if sb < 0 then sb = 0 end
+				fp.sbits = sb as i32
+				ch.gain = fb.mul(fb.mul(fb.from_i64(fp.iside as i64), _F64_INV_32768), fp.gain)
+				ch.dst_p = &fp.dst_p[half_n]
+				if fp.lowband_p ~= nil then ch.lowband_p = &fp.lowband_p[half_n] else ch.lowband_p = nil end
+				ch.b_q3 = fp.sbits
+				ch.fill = fp.fill >> child_b
+			else
+				local diff: i64 = (fp.sbits as i64) - consumed
+				local mb: i64 = fp.mbits as i64
+				if diff > 24 then mb += diff - 24 end
+				if mb < 0 then mb = 0 end
+				fp.mbits = mb as i32
+				ch.gain = fb.mul(fb.mul(fb.from_i64(fp.imid as i64), _F64_INV_32768), fp.gain)
+				ch.dst_p = fp.dst_p
+				ch.lowband_p = fp.lowband_p
+				ch.b_q3 = fp.mbits
+				ch.fill = fp.fill
+			end
+		else
+			local sh: u32 = 0
+			if fp.b0_blocks > 1 then sh = fp.b0_blocks >> 1 end
+			if fp.swapped == 0 then
+				ret_cm = fp.cm_left | (ret_cm << sh)
+			else
+				ret_cm = ret_cm | (fp.cm_left << sh)
+			end
+			if sp == 0 then break end
+			sp -= 1
+		end
+	end
+
+	// Post-TF resynthesis
+	if cur_b > 1 then
+		_hadamard_deinterleave(dec.scratch, orig_dst, n_b >> recomb, cur_b << recomb, long_b)
+	end
+	local k: usize = 0
+	while k < tdiv do
+		cur_b >>= 1
+		n_b <<= 1
+		ret_cm |= ret_cm >> (cur_b as u32)
+		_haar1(orig_dst, n_b, cur_b)
+		k += 1
+	end
+	k = 0
+	while k < recomb do
+		ret_cm = bd_tbl[(ret_cm & 15) as usize] as u32
+		_haar1(orig_dst, orig_n >> k, (1 as usize) << k)
+		k += 1
+	end
+
+	if lbo_p ~= nil then
+		local sq: u64 = fb.sqrt(fb.from_i64(orig_n as i64))
+		k = 0
+		while k < orig_n do
+			lbo_p[k] = fb.mul(orig_dst[k], sq)
+			k += 1
+		end
+	end
+	call.cm = ret_cm & (((1 as u32) << (orig_b0 as u32)) - 1)
+end
+
+function _quant_all_bands(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *_FrameCtx)
+	local scr: *u8 = dec.scratch
+	local p_ec: *ec.EcDec = desc.ec
+	local start_b: usize = ctx.start as usize
+	local end_b: usize = ctx.end_b as usize
+	local coded_b: usize = ctx.coded_bands as usize
+	local lm: usize = ctx.lm as usize
+	local nch: usize = ctx.chans as usize
+	local tot_q3: i64 = ((ctx.total_bits as i64) << 3) - (ctx.anti_coll as i64)
+	local short_b: u32 = ctx.short_blocks
+	local intens: usize = ctx.intensity as usize
+	local dual_st: u32 = ctx.dual_stereo
+
+	local eb_addr: u64 = 0
+	asm portable (out(a = eb_addr @ abi.ret0), clobber()) [=[ addr @a, _ebands ]=]
+	local ebands: *const u8 = eb_addr as *const u8
+
+	local spec0: *u64 = _ptr_add(scr, _OFF_SPEC) as *u64
+	local spec1: *u64 = _ptr_add(scr, _OFF_SPEC + 7680) as *u64
+	local collapse: *u8 = _ptr_add(scr, _OFF_COLLAPSE) as *u8
+	local pulses: *const i32 = _ptr_add(scr, _OFF_PULSES) as *const i32
+	local tf_res: *const i32 = _ptr_add(scr, _OFF_TF_RES) as *const i32
+
+	local i: usize = 0
+	while i < 1920 do spec0[i] = 0; i += 1 end
+	i = 0
+	while i < 42 do collapse[i] = 0; i += 1 end
+
+	local norm_p: *u64 = _ptr_add(scr, _OFF_TIME) as *u64
+	local norm2_p: *u64 = _ptr_add(scr, _OFF_TIME + 5120) as *u64
+	i = 0
+	while i < 2160 do norm_p[i] = 0; i += 1 end
+
+	local norm_off: usize = (ebands[start_b] as usize) << lm
+	local bal_v: i64 = 0
+	local lb_off: usize = 0
+	local upd_lb: bool = true
+
+	local td: _ThetaDesc
+	local bcall: _BandCall
+
+	i = start_b
+	while i < end_b do
+		local tell_m: i64 = ec.tell_frac(p_ec) as i64
+		if i ~= start_b then bal_v -= tell_m end
+		ctx.rem_bits_q3 = tot_q3 - tell_m - 1
+
+		local b_q3: i64 = 0
+		if i < coded_b then
+			local denom: i64 = (coded_b - i) as i64
+			if denom > 3 then denom = 3 end
+			b_q3 = (pulses[i] as i64) + (bal_v / denom)
+			if b_q3 > ctx.rem_bits_q3 + 1 then b_q3 = ctx.rem_bits_q3 + 1 end
+			if b_q3 > 16383 then b_q3 = 16383 end
+			if b_q3 < 0 then b_q3 = 0 end
+		end
+		bal_v += (pulses[i] as i64) + tell_m
+
+		local bin_s: usize = (ebands[i] as usize) << lm
+		local bin_n: usize = ((ebands[i + 1] - ebands[i]) as usize) << lm
+		local b_orig: i64 = b_q3
+
+		if upd_lb or lb_off == 0 then
+			if bin_s >= norm_off + bin_n or i == start_b + 1 then
+				lb_off = i
+			end
+		end
+
+		local lb_cur: *u64 = nil
+		local lb2_cur: *u64 = nil
+		local x_cm: u32 = ((1 as u32) << short_b) - 1
+		local y_cm: u32 = x_cm
+
+		if lb_off ~= 0 and (ctx.spread ~= 3 or short_b > 1 or tf_res[i] < 0) then
+			local eff_lb: i64 = (((ebands[lb_off] as usize) << lm) as i64) - (norm_off as i64) - (bin_n as i64)
+			if eff_lb < 0 then eff_lb = 0 end
+			local eff_u: usize = eff_lb as usize
+			lb_cur = &norm_p[eff_u]
+			lb2_cur = &norm2_p[eff_u]
+			local target_start: usize = eff_u + norm_off
+			local target_end: usize = target_start + bin_n
+
+			local fs: usize = lb_off
+			while fs > 0 do
+				fs -= 1
+				if ((ebands[fs] as usize) << lm) <= target_start then break end
+			end
+			x_cm = 0
+			y_cm = 0
+			local fj: usize = fs
+			while fj < i do
+				x_cm |= collapse[fj * nch] as u32
+				y_cm |= collapse[fj * nch + nch - 1] as u32
+				fj += 1
+				if fj >= i then break end
+				if fj >= lb_off and ((ebands[fj] as usize) << lm) >= target_end then break end
+			end
+		end
+
+		local lbo_cur: *u64 = nil
+		local lbo2_cur: *u64 = nil
+		if i + 1 < end_b then
+			lbo_cur = &norm_p[bin_s - norm_off]
+			lbo2_cur = &norm2_p[bin_s - norm_off]
+		end
+
+		if dual_st ~= 0 and i == intens then
+			dual_st = 0
+			local cnt: usize = bin_s - norm_off
+			local j: usize = 0
+			while j < cnt do
+				norm_p[j] = fb.mul(fb.add(norm_p[j], norm2_p[j]), _F64_HALF)
+				j += 1
+			end
+		end
+
+		if lb_cur ~= nil then
+			local avail: usize = bin_s - norm_off
+			if avail > 0 and avail < bin_n then
+				local j: usize = avail
+				while j < bin_n do
+					norm_p[j] = norm_p[j - avail]
+					norm2_p[j] = norm2_p[j - avail]
+					j += 1
+				end
+			end
+		end
+
+		if nch == 1 then
+			bcall.dst_p = &spec0[bin_s]
+			bcall.n_bins = bin_n as u32
+			bcall.b_q3 = b_q3 as i32
+			bcall.b_blocks = short_b
+			bcall.lm = lm as i32
+			bcall.band_i = i as u32
+			bcall.tf_chg = tf_res[i]
+			bcall.gain = _F64_ONE
+			bcall.lowband_p = lb_cur
+			bcall.lowband_out_p = lbo_cur
+			bcall.fill = x_cm
+			_decode_pvq_band(dec, p_ec, ctx, &bcall)
+			collapse[i] = bcall.cm as u8
+		elseif dual_st ~= 0 and i < intens then
+			bcall.dst_p = &spec0[bin_s]
+			bcall.n_bins = bin_n as u32
+			bcall.b_q3 = (b_q3 >> 1) as i32
+			bcall.b_blocks = short_b
+			bcall.lm = lm as i32
+			bcall.band_i = i as u32
+			bcall.tf_chg = tf_res[i]
+			bcall.gain = _F64_ONE
+			bcall.lowband_p = lb_cur
+			bcall.lowband_out_p = lbo_cur
+			bcall.fill = x_cm
+			_decode_pvq_band(dec, p_ec, ctx, &bcall)
+			collapse[i << 1] = bcall.cm as u8
+
+			bcall.dst_p = &spec1[bin_s]
+			bcall.b_q3 = (b_q3 >> 1) as i32
+			bcall.lowband_p = lb2_cur
+			bcall.lowband_out_p = lbo2_cur
+			bcall.fill = y_cm
+			_decode_pvq_band(dec, p_ec, ctx, &bcall)
+			collapse[(i << 1) + 1] = bcall.cm as u8
+		else
+			td.ec = p_ec
+			td.n_bins = bin_n as u32
+			td.b_q3 = b_q3 as i32
+			td.b_blocks = short_b
+			td.b0_blocks = short_b
+			td.lm = lm as i32
+			td.band_i = i as u32
+			td.stereo = 1
+			td.intens = intens as u32
+			td.fill = 0
+			td.rem_bits = ctx.rem_bits_q3
+			_compute_theta(&td)
+
+			ctx.rem_bits_q3 = td.rem_bits
+			b_q3 -= td.qalloc as i64
+			if b_q3 < 0 then b_q3 = 0 end
+
+			if td.itheta == 0 then
+				bcall.dst_p = &spec0[bin_s]
+				bcall.n_bins = bin_n as u32
+				bcall.b_q3 = b_q3 as i32
+				bcall.b_blocks = short_b
+				bcall.lm = lm as i32
+				bcall.band_i = i as u32
+				bcall.tf_chg = tf_res[i]
+				bcall.gain = _F64_ONE
+				bcall.lowband_p = lb_cur
+				bcall.lowband_out_p = lbo_cur
+				bcall.fill = x_cm | y_cm
+				_decode_pvq_band(dec, p_ec, ctx, &bcall)
+				collapse[i << 1] = bcall.cm as u8
+				collapse[(i << 1) + 1] = bcall.cm as u8
+				local j: usize = 0
+				while j < bin_n do
+					local v: u64 = spec0[bin_s + j]
+					if td.inv ~= 0 then v = fb.neg(v) end
+					spec1[bin_s + j] = v
+					j += 1
+				end
+			elseif td.itheta == 16384 then
+				bcall.dst_p = &spec1[bin_s]
+				bcall.n_bins = bin_n as u32
+				bcall.b_q3 = b_q3 as i32
+				bcall.b_blocks = short_b
+				bcall.lm = lm as i32
+				bcall.band_i = i as u32
+				bcall.tf_chg = tf_res[i]
+				bcall.gain = _F64_ONE
+				bcall.lowband_p = nil
+				bcall.lowband_out_p = nil
+				bcall.fill = 0
+				_decode_pvq_band(dec, p_ec, ctx, &bcall)
+				collapse[i << 1] = bcall.cm as u8
+				collapse[(i << 1) + 1] = bcall.cm as u8
+				local j: usize = 0
+				while j < bin_n do
+					spec0[bin_s + j] = fb.neg(spec1[bin_s + j])
+					j += 1
+				end
+			elseif bin_n == 2 then
+				local sign2: u32 = ec.dec_bit_logp(p_ec, 1)
+				b_q3 -= 8
+				if b_q3 < 0 then b_q3 = 0 end
+				ctx.rem_bits_q3 -= 8
+				local g_mid: u64 = fb.mul(fb.from_i64(td.imid as i64), _F64_INV_32768)
+				local g_side: u64 = fb.mul(fb.from_i64(td.iside as i64), _F64_INV_32768)
+
+				bcall.dst_p = &spec0[bin_s]
+				bcall.n_bins = 2
+				bcall.b_q3 = b_q3 as i32
+				bcall.b_blocks = short_b
+				bcall.lm = lm as i32
+				bcall.band_i = i as u32
+				bcall.tf_chg = 0
+				bcall.gain = _F64_ONE
+				bcall.lowband_p = lb_cur
+				bcall.lowband_out_p = lbo_cur
+				bcall.fill = x_cm | y_cm
+				_decode_pvq_band(dec, p_ec, ctx, &bcall)
+
+				local y1: u64 = fb.mul(spec0[bin_s], g_side)
+				if sign2 ~= 0 then y1 = fb.neg(y1) end
+				spec1[bin_s + 1] = y1
+
+				local y0: u64 = fb.mul(spec0[bin_s + 1], g_side)
+				if sign2 == 0 then y0 = fb.neg(y0) end
+				spec1[bin_s] = y0
+
+				spec0[bin_s] = fb.mul(spec0[bin_s], g_mid)
+				spec0[bin_s + 1] = fb.mul(spec0[bin_s + 1], g_mid)
+				_stereo_merge(&spec0[bin_s], &spec1[bin_s], 2)
+			else
+				local mbits: i64 = (b_q3 - (td.delta as i64)) >> 1
+				if mbits < 0 then mbits = 0 end
+				if mbits > b_q3 then mbits = b_q3 end
+				local sbits: i64 = b_q3 - mbits
+				local g_mid: u64 = fb.mul(fb.from_i64(td.imid as i64), _F64_INV_32768)
+				local g_side: u64 = fb.mul(fb.from_i64(td.iside as i64), _F64_INV_32768)
+				local rem_pre: i64 = ctx.rem_bits_q3
+				local cm_m: u32 = 0
+
+				bcall.n_bins = bin_n as u32
+				bcall.b_blocks = short_b
+				bcall.lm = lm as i32
+				bcall.band_i = i as u32
+				bcall.tf_chg = tf_res[i]
+
+				if mbits >= sbits then
+					bcall.dst_p = &spec0[bin_s]
+					bcall.b_q3 = mbits as i32
+					bcall.gain = _F64_ONE
+					bcall.lowband_p = lb_cur
+					bcall.lowband_out_p = lbo_cur
+					bcall.fill = x_cm | y_cm
+					_decode_pvq_band(dec, p_ec, ctx, &bcall)
+					cm_m = bcall.cm
+
+					local diff: i64 = mbits - (rem_pre - ctx.rem_bits_q3)
+					if diff > 24 then sbits += diff - 24 end
+					if sbits < 0 then sbits = 0 end
+
+					bcall.dst_p = &spec1[bin_s]
+					bcall.b_q3 = sbits as i32
+					bcall.gain = g_side
+					bcall.lowband_p = nil
+					bcall.lowband_out_p = nil
+					bcall.fill = 0
+					_decode_pvq_band(dec, p_ec, ctx, &bcall)
+				else
+					bcall.dst_p = &spec1[bin_s]
+					bcall.b_q3 = sbits as i32
+					bcall.gain = g_side
+					bcall.lowband_p = nil
+					bcall.lowband_out_p = nil
+					bcall.fill = 0
+					_decode_pvq_band(dec, p_ec, ctx, &bcall)
+					cm_m = bcall.cm
+
+					local diff: i64 = sbits - (rem_pre - ctx.rem_bits_q3)
+					if diff > 24 then mbits += diff - 24 end
+					if mbits < 0 then mbits = 0 end
+
+					bcall.dst_p = &spec0[bin_s]
+					bcall.b_q3 = mbits as i32
+					bcall.gain = _F64_ONE
+					bcall.lowband_p = lb_cur
+					bcall.lowband_out_p = lbo_cur
+					bcall.fill = x_cm | y_cm
+					_decode_pvq_band(dec, p_ec, ctx, &bcall)
+				end
+				local cm_tot: u8 = (cm_m | bcall.cm) as u8
+				collapse[i << 1] = cm_tot
+				collapse[(i << 1) + 1] = cm_tot
+
+				local j: usize = 0
+				while j < bin_n do
+					spec0[bin_s + j] = fb.mul(spec0[bin_s + j], g_mid)
+					j += 1
+				end
+				_stereo_merge(&spec0[bin_s], &spec1[bin_s], bin_n)
+			end
+		end
+
+		upd_lb = b_orig > ((bin_n as i64) << 3)
+		i += 1
+	end
+end
+
+function _anti_collapse(dec: *CeltDecoder, ctx: *_FrameCtx)
+	local scr: *u8 = dec.scratch
+	local short_b: usize = ctx.short_blocks as usize
+	if short_b <= 1 then return end
+	local end_b: usize = ctx.end_b as usize
+	local lm: usize = ctx.lm as usize
+	local nch: usize = ctx.chans as usize
+
+	local eb_addr: u64 = 0
+	asm portable (out(a = eb_addr @ abi.ret0), clobber()) [=[ addr @a, _ebands ]=]
+	local ebands: *const u8 = eb_addr as *const u8
+	local pulses: *const i32 = _ptr_add(scr, _OFF_PULSES) as *const i32
+	local old_le: *const u64 = _ptr_add(scr, _OFF_OLD_LOG_E) as *const u64
+	local old_le2: *const u64 = _ptr_add(scr, _OFF_OLD_LOG_E2) as *const u64
+	local cur_e: *const u64 = _ptr_add(scr, _OFF_CUR_E) as *const u64
+	local collapse: *const u8 = _ptr_add(scr, _OFF_COLLAPSE) as *const u8
+
+	local i: usize = ctx.start as usize
+	while i < end_b do
+		local n0: u64 = (ebands[i + 1] - ebands[i]) as u64
+		local bin_s: usize = (ebands[i] as usize) << lm
+		local bin_n: usize = (n0 as usize) << lm
+
+		local c: usize = 0
+		while c < nch do
+			local spec_c: *u64 = _ptr_add(scr, _OFF_SPEC + c * 7680) as *u64
+			local sp_b: *u64 = &spec_c[bin_s]
+
+			local p_i: i64 = pulses[i] as i64
+			if p_i < 0 then p_i = 0 end
+			local depth: u64 = (((p_i as u64) + 1) / n0) >> (lm as u64)
+			local thresh: u64 = fb.mul(_F64_HALF, fb.exp2(fb.mul(fb.from_i64(depth as i64), 0xBFC0000000000000)))
+
+			local e_idx: usize = c * _NUM_BANDS + i
+			local ediff: u64 = fb.max(fb.sub(cur_e[e_idx], fb.min(old_le[e_idx], old_le2[e_idx])), 0)
+			local r_val: u64 = fb.mul(_F64_TWO, fb.exp2(fb.neg(ediff)))
+			if lm == 3 then r_val = fb.mul(r_val, _F64_SQRT2) end
+			r_val = fb.div(fb.min(r_val, thresh), fb.sqrt(fb.from_i64(bin_n as i64)))
+
+			local did_col: bool = false
+			local cm_byte: u32 = collapse[i * nch + c] as u32
+			local k: usize = 0
+			while k < short_b do
+				if (cm_byte & ((1 as u32) << (k as u32))) == 0 then
+					did_col = true
+					local j: usize = k
+					while j < bin_n do
+						local r: u32 = _rng_next(dec)
+						local v: u64 = r_val
+						if (r & 0x8000) == 0 then v = fb.neg(v) end
+						sp_b[j] = v
+						j += short_b
+					end
+				end
+				k += 1
+			end
+
+			if did_col then
+				local sum_sq: u64 = 0
+				local j: usize = 0
+				while j < bin_n do
+					sum_sq = fb.add(sum_sq, fb.mul(sp_b[j], sp_b[j]))
+					j += 1
+				end
+				local sq: u64 = fb.sqrt(sum_sq)
+				if sq ~= 0 then
+					local inv_n: u64 = fb.div(_F64_ONE, sq)
+					j = 0
+					while j < bin_n do
+						sp_b[j] = fb.mul(sp_b[j], inv_n)
+						j += 1
+					end
+				end
+			end
+			c += 1
+		end
+		i += 1
+	end
+end
+
+function _denormalise_bands(dec: *CeltDecoder, ctx: *_FrameCtx)
+	local scr: *u8 = dec.scratch
+	local end_b: usize = ctx.end_b as usize
+	local lm: usize = ctx.lm as usize
+	local nch: usize = ctx.chans as usize
+
+	local eb_addr: u64 = 0
+	local em_addr: u64 = 0
+	asm portable (out(a = eb_addr @ abi.ret0), clobber()) [=[ addr @a, _ebands ]=]
+	asm portable (out(a = em_addr @ abi.ret0), clobber()) [=[ addr @a, _emeans_q4 ]=]
+	local ebands: *const u8 = eb_addr as *const u8
+	local emeans: *const u8 = em_addr as *const u8
+
+	local old_e: *u64 = scr as *u64
+	local old_le: *u64 = _ptr_add(scr, _OFF_OLD_LOG_E) as *u64
+	local old_le2: *u64 = _ptr_add(scr, _OFF_OLD_LOG_E2) as *u64
+	local cur_e: *const u64 = _ptr_add(scr, _OFF_CUR_E) as *const u64
+	local spec0: *u64 = _ptr_add(scr, _OFF_SPEC) as *u64
+	local spec1: *u64 = _ptr_add(scr, _OFF_SPEC + 7680) as *u64
+
+	local i: usize = ctx.start as usize
+	while i < end_b do
+		local bin_s: usize = (ebands[i] as usize) << lm
+		local bin_n: usize = ((ebands[i + 1] - ebands[i]) as usize) << lm
+		local emean: u64 = fb.mul(fb.from_i64(emeans[i] as i64), _F64_INV_16)
+
+		local c: usize = 0
+		while c < nch do
+			local idx: usize = c * _NUM_BANDS + i
+			local ce: u64 = cur_e[idx]
+			old_e[idx] = ce
+			old_le2[idx] = old_le[idx]
+			old_le[idx] = ce
+			local gain: u64 = fb.exp2(fb.min(fb.add(ce, emean), _F64_POS_15_5))
+			local sp: *u64 = spec0
+			if c == 1 then sp = spec1 end
+			local j: usize = 0
+			while j < bin_n do
+				sp[bin_s + j] = fb.mul(sp[bin_s + j], gain)
+				j += 1
+			end
+			c += 1
+		end
+		i += 1
+	end
+end
+
+function _imdct_block(scr: *u8, spec: *const u64, out_p: *u64, n_v: usize)
+	local m_v: usize = n_v >> 1
+	local l_v: usize = m_v / 15
+	local zr: *u64 = _ptr_add(scr, _OFF_FFT_Z_RE) as *u64
+	local zi: *u64 = _ptr_add(scr, _OFF_FFT_Z_IM) as *u64
+	local yr: *u64 = _ptr_add(scr, _OFF_FFT_Y_RE) as *u64
+	local yi: *u64 = _ptr_add(scr, _OFF_FFT_Y_IM) as *u64
+
+	local dc_addr: u64 = 0
+	local ds_addr: u64 = 0
+	asm portable (out(a = dc_addr @ abi.ret0), clobber()) [=[ addr @a, _dft15_cos ]=]
+	asm portable (out(a = ds_addr @ abi.ret0), clobber()) [=[ addr @a, _dft15_sin ]=]
+	local dft_c: *const u64 = dc_addr as *const u64
+	local dft_s: *const u64 = ds_addr as *const u64
+
+	local pi_n: u64 = fb.div(_F64_PI, fb.from_i64(n_v as i64))
+	local pre_k: u64 = fb.mul(fb.from_i64((n_v + 1) as i64), pi_n)
+
+	// Step 1: Pre-twiddle
+	local i: usize = 0
+	while i < m_v do
+		local ang: u64 = fb.mul(fb.add(fb.from_i64(i as i64), _F64_QUARTER), pre_k)
+		local cs: u64 = fb.cos(ang)
+		local sn: u64 = fb.sin(ang)
+		local x_re: u64 = spec[i << 1]
+		local x_im: u64 = fb.neg(spec[n_v - 1 - (i << 1)])
+		zr[i] = fb.sub(fb.mul(x_re, cs), fb.mul(x_im, sn))
+		zi[i] = fb.add(fb.mul(x_re, sn), fb.mul(x_im, cs))
+		i += 1
+	end
+
+	// Step 2: L independent 15-point IFFTs + inter-stage twiddle
+	local s: usize = 0
+	while s < l_v do
+		local r: usize = 0
+		while r < 15 do
+			local acc_r: u64 = 0
+			local acc_i: u64 = 0
+			local p: usize = 0
+			while p < 15 do
+				local iz: usize = p * l_v + s
+				local tw: usize = (r * p) % 15
+				local cs: u64 = dft_c[tw]
+				local sn: u64 = dft_s[tw]
+				acc_r = fb.add(acc_r, fb.sub(fb.mul(zr[iz], cs), fb.mul(zi[iz], sn)))
+				acc_i = fb.add(acc_i, fb.add(fb.mul(zr[iz], sn), fb.mul(zi[iz], cs)))
+				p += 1
+			end
+			local vr: u64 = acc_r
+			local vi: u64 = acc_i
+			local rs: usize = r * s
+			if rs ~= 0 then
+				local ang: u64 = fb.mul(fb.from_i64((rs << 2) as i64), pi_n)
+				local cs: u64 = fb.cos(ang)
+				local sn: u64 = fb.sin(ang)
+				vr = fb.sub(fb.mul(acc_r, cs), fb.mul(acc_i, sn))
+				vi = fb.add(fb.mul(acc_r, sn), fb.mul(acc_i, cs))
+			end
+			local iy: usize = r * l_v + s
+			yr[iy] = vr
+			yi[iy] = vi
+			r += 1
+		end
+		s += 1
+	end
+
+	// Step 3: 15 independent radix-2 IFFTs of size L
+	local r: usize = 0
+	while r < 15 do
+		local row_r: *u64 = &yr[r * l_v]
+		local row_i: *u64 = &yi[r * l_v]
+
+		// Bit-reversal
+		local j: usize = 0
+		i = 1
+		while i < l_v do
+			local bit: usize = l_v >> 1
+			while (j & bit) ~= 0 do
+				j ^= bit
+				bit >>= 1
+			end
+			j ^= bit
+			if i < j then
+				local tr: u64 = row_r[i]; row_r[i] = row_r[j]; row_r[j] = tr
+				local ti: u64 = row_i[i]; row_i[i] = row_i[j]; row_i[j] = ti
+			end
+			i += 1
+		end
+
+		// Butterflies
+		local len_v: usize = 2
+		while len_v <= l_v do
+			local half_v: usize = len_v >> 1
+			local ang: u64 = fb.div(_F64_TAU, fb.from_i64(len_v as i64))
+			local wlen_r: u64 = fb.cos(ang)
+			local wlen_i: u64 = fb.sin(ang)
+			i = 0
+			while i < l_v do
+				local wr: u64 = _F64_ONE
+				local wi: u64 = 0
+				j = 0
+				while j < half_v do
+					local idx0: usize = i + j
+					local idx1: usize = idx0 + half_v
+					local ur: u64 = row_r[idx0]
+					local ui: u64 = row_i[idx0]
+					local vr: u64 = fb.sub(fb.mul(row_r[idx1], wr), fb.mul(row_i[idx1], wi))
+					local vi: u64 = fb.add(fb.mul(row_r[idx1], wi), fb.mul(row_i[idx1], wr))
+					row_r[idx0] = fb.add(ur, vr)
+					row_i[idx0] = fb.add(ui, vi)
+					row_r[idx1] = fb.sub(ur, vr)
+					row_i[idx1] = fb.sub(ui, vi)
+					local nwr: u64 = fb.sub(fb.mul(wr, wlen_r), fb.mul(wi, wlen_i))
+					local nwi: u64 = fb.add(fb.mul(wr, wlen_i), fb.mul(wi, wlen_r))
+					wr = nwr
+					wi = nwi
+					j += 1
+				end
+				i += len_v
+			end
+			len_v <<= 1
+		end
+
+		// Scatter to W[q * 15 + r]
+		i = 0
+		while i < l_v do
+			zr[i * 15 + r] = row_r[i]
+			zi[i * 15 + r] = row_i[i]
+			i += 1
+		end
+		r += 1
+	end
+
+	// Step 4: Post-twiddle & write central N+120 samples
+	local start_y: usize = m_v - 60
+	local end_y: usize = start_y + n_v + 120
+	i = 0
+	while i < m_v do
+		local ang: u64 = fb.mul(fb.from_i64(i as i64), pi_n)
+		local cs: u64 = fb.cos(ang)
+		local sn: u64 = fb.sin(ang)
+		local ur: u64 = fb.sub(fb.mul(zr[i], cs), fb.mul(zi[i], sn))
+		local ui: u64 = fb.add(fb.mul(zr[i], sn), fb.mul(zi[i], cs))
+		local nur: u64 = fb.neg(ur)
+		local nui: u64 = fb.neg(ui)
+
+		local p0: usize = i << 1
+		if p0 >= start_y and p0 < end_y then out_p[p0 - start_y] = ur end
+		local p1: usize = n_v - 1 - p0
+		if p1 >= start_y and p1 < end_y then out_p[p1 - start_y] = nur end
+		local p2: usize = n_v + p0
+		if p2 >= start_y and p2 < end_y then out_p[p2 - start_y] = nui end
+		local p3: usize = (n_v << 1) - 1 - p0
+		if p3 >= start_y and p3 < end_y then out_p[p3 - start_y] = nui end
+		i += 1
+	end
+end
+
+inline function _pf_sample(time_c: *const u64, pf_c: *const u64, idx_plus: usize, sub_v: usize): u64
+	if idx_plus >= sub_v then
+		return time_c[idx_plus - sub_v]
+	end
+	return pf_c[idx_plus + _PF_BUF_LEN - sub_v]
+end
+
+function _comb_tap_sum(time_c: *const u64, pf_c: *const u64, s_i: usize, per: usize, gain: u64, g0: u64, g1: u64, g2: u64): u64
+	if gain == 0 or per < 15 or per > 1020 then return 0 end
+	local acc: u64 = fb.mul(_pf_sample(time_c, pf_c, s_i, per), g0)
+	local s1: u64 = fb.add(_pf_sample(time_c, pf_c, s_i, per + 1), _pf_sample(time_c, pf_c, s_i + 1, per))
+	acc = fb.add(acc, fb.mul(s1, g1))
+	if g2 ~= 0 then
+		local s2: u64 = fb.add(_pf_sample(time_c, pf_c, s_i, per + 2), _pf_sample(time_c, pf_c, s_i + 2, per))
+		acc = fb.add(acc, fb.mul(s2, g2))
+	end
+	return fb.mul(acc, gain)
+end
+
+function _synthesize_and_output(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *_FrameCtx)
+	local scr: *u8 = dec.scratch
+	local dst: *u32 = desc.dst_f32 as *u32
+	local fsize: usize = ctx.frame_size as usize
+	local nch: usize = ctx.chans as usize
+	local out_ch: usize = ctx.out_chans as usize
+	local short_b: usize = ctx.short_blocks as usize
+	local win: *const u64 = _ptr_add(scr, _OFF_WINDOW) as *const u64
+
+	local pf_addr: u64 = 0
+	asm portable (out(a = pf_addr @ abi.ret0), clobber()) [=[ addr @a, _pf_taps ]=]
+	local pf_taps: *const u64 = pf_addr as *const u64
+
+	local pf_per: usize = ctx.pf_period as usize
+	local pf_gain: u64 = ctx.pf_gain
+	local ts: usize = ctx.pf_tapset as usize
+	if ts > 2 then ts = 0 end
+	local g0: u64 = pf_taps[ts * 3]
+	local g1: u64 = pf_taps[ts * 3 + 1]
+	local g2: u64 = pf_taps[ts * 3 + 2]
+
+	local opf_per: usize = ctx.prev_pf_per as usize
+	local opf_gain: u64 = ctx.prev_pf_gain
+	local ots: usize = ctx.prev_pf_tap as usize
+	if ots > 2 then ots = 0 end
+	local og0: u64 = pf_taps[ots * 3]
+	local og1: u64 = pf_taps[ots * 3 + 1]
+	local og2: u64 = pf_taps[ots * 3 + 2]
+
+	local ch: usize = 0
+	while ch < nch do
+		local spec_c: *const u64 = _ptr_add(scr, _OFF_SPEC + ch * 7680) as *const u64
+		local time_c: *u64 = _ptr_add(scr, _OFF_TIME + ch * 8640) as *u64
+		local ovl_c: *u64 = _ptr_add(scr, _OFF_OVERLAP + ch * 960) as *u64
+		local pf_c: *u64 = _ptr_add(scr, _OFF_PF_BUF + ch * 8192) as *u64
+
+		if short_b <= 1 then
+			_imdct_block(scr, spec_c, time_c, fsize)
+			local i: usize = 0
+			while i < _OVERLAP_LEN do
+				time_c[i] = fb.add(fb.mul(time_c[i], win[i]), ovl_c[i])
+				i += 1
+			end
+			i = 0
+			while i < _OVERLAP_LEN do
+				local v: u64 = fb.mul(time_c[fsize + i], win[119 - i])
+				if not fb.is_finite(v) then v = 0 end
+				ovl_c[i] = v
+				i += 1
+			end
+		else
+			local tmp_spec: *u64 = _ptr_add(scr, _OFF_CWRS_U) as *u64
+			local blk: usize = 0
+			while blk < short_b do
+				local i: usize = 0
+				while i < 120 do
+					tmp_spec[i] = spec_c[i * short_b + blk]
+					i += 1
+				end
+				local tmp_out: *u64 = &time_c[blk * 120]
+				_imdct_block(scr, tmp_spec, tmp_out, 120)
+				i = 0
+				while i < _OVERLAP_LEN do
+					tmp_out[i] = fb.add(fb.mul(tmp_out[i], win[i]), ovl_c[i])
+					i += 1
+				end
+				i = 0
+				while i < _OVERLAP_LEN do
+					local v: u64 = fb.mul(tmp_out[120 + i], win[119 - i])
+					if not fb.is_finite(v) then v = 0 end
+					ovl_c[i] = v
+					i += 1
+				end
+				blk += 1
+			end
+		end
+
+		if (pf_gain | opf_gain) ~= 0 then
+			local i: usize = 0
+			while i < fsize do
+				local acc: u64 = _comb_tap_sum(time_c, pf_c, i, pf_per, pf_gain, g0, g1, g2)
+				if i < 240 then
+					local acc_old: u64 = _comb_tap_sum(time_c, pf_c, i, opf_per, opf_gain, og0, og1, og2)
+					if i < _OVERLAP_LEN then
+						acc = acc_old
+					else
+						local w: u64 = win[i - _OVERLAP_LEN]
+						local fade: u64 = fb.mul(w, w)
+						acc = fb.add(fb.mul(fade, acc), fb.mul(fb.sub(_F64_ONE, fade), acc_old))
+					end
+				end
+				time_c[i] = fb.add(time_c[i], acc)
+				i += 1
+			end
+		end
+
+		// Update 1024-sample postfilter history
+		local keep: usize = _PF_BUF_LEN - fsize
+		local i: usize = 0
+		while i < keep do
+			pf_c[i] = pf_c[i + fsize]
+			i += 1
+		end
+		i = 0
+		while i < fsize do
+			local v: u64 = time_c[i]
+			if (v & _F64_EXP_MASK) == _F64_EXP_MASK then v = 0 end
+			pf_c[keep + i] = v
+			i += 1
+		end
+
+		// De-emphasis
+		local pre_m: u64 = fb.from_f32(dec.preemph_mem[ch])
+		i = 0
+		while i < fsize do
+			local v: u64 = fb.add(fb.mul(time_c[i], _F64_INV_32768), fb.mul(pre_m, _F64_PREEMPH))
+			local ex: u64 = v & _F64_EXP_MASK
+			if ex < _F64_DENORM_EXP or ex == _F64_EXP_MASK then v = 0 end
+			pre_m = v
+			time_c[i] = fb.clamp(v, _F64_NEG_ONE, _F64_ONE)
+			i += 1
+		end
+		dec.preemph_mem[ch] = fb.to_f32(pre_m)
+		ch += 1
+	end
+
+	// Interleaved f32 output
+	local t0: *const u64 = _ptr_add(scr, _OFF_TIME) as *const u64
+	local t1: *const u64 = _ptr_add(scr, _OFF_TIME + 8640) as *const u64
+	local i: usize = 0
+	while i < fsize do
+		if out_ch == 1 then
+			if nch == 1 then
+				dst[i] = fb.to_f32(t0[i])
+			else
+				dst[i] = fb.to_f32(fb.mul(fb.add(t0[i], t1[i]), _F64_HALF))
+			end
+		else
+			local f0: u32 = fb.to_f32(t0[i])
+			dst[i << 1] = f0
+			if nch == 1 then
+				dst[(i << 1) + 1] = f0
+			else
+				dst[(i << 1) + 1] = fb.to_f32(t1[i])
+			end
+		end
+		i += 1
+	end
+end
+
+function _decode_plc(dec: *CeltDecoder, desc: *const CeltFrameDesc, ctx: *_FrameCtx)
+	local scr: *u8 = dec.scratch
+	dec.loss_count += 1
+	local end_b: usize = ctx.end_b as usize
+	local lm: usize = ctx.lm as usize
+	local nch: usize = ctx.chans as usize
+
+	local pg: u64 = fb.mul(fb.from_f32(dec.postfilter_gain), _F64_POS_0_75)
+	ctx.pf_gain = pg
+	dec.postfilter_gain = fb.to_f32(pg)
+	ctx.pf_period = dec.postfilter_period
+	ctx.pf_tapset = dec.postfilter_tapset
+
+	local spec0: *u64 = _ptr_add(scr, _OFF_SPEC) as *u64
+	local i: usize = 0
+	while i < 1920 do spec0[i] = 0; i += 1 end
+
+	local eb_addr: u64 = 0
+	local em_addr: u64 = 0
+	asm portable (out(a = eb_addr @ abi.ret0), clobber()) [=[ addr @a, _ebands ]=]
+	asm portable (out(a = em_addr @ abi.ret0), clobber()) [=[ addr @a, _emeans_q4 ]=]
+	local ebands: *const u8 = eb_addr as *const u8
+	local emeans: *const u8 = em_addr as *const u8
+	local old_e: *u64 = scr as *u64
+
+	local ch: usize = 0
+	while ch < nch do
+		local spec_c: *u64 = _ptr_add(scr, _OFF_SPEC + ch * 7680) as *u64
+		i = ctx.start as usize
+		while i < end_b do
+			local idx: usize = ch * _NUM_BANDS + i
+			local oe: u64 = fb.max(fb.add(old_e[idx], _F64_NEG_1_5), _F64_NEG_28)
+			old_e[idx] = oe
+			local em: u64 = fb.mul(fb.from_i64(emeans[i] as i64), _F64_INV_16)
+			local gain: u64 = fb.exp2(fb.min(fb.add(em, oe), _F64_POS_15_5))
+			local bin_s: usize = (ebands[i] as usize) << lm
+			local bin_n: usize = ((ebands[i + 1] - ebands[i]) as usize) << lm
+			_noise_fill_unit(dec, &spec_c[bin_s], bin_n)
+			local j: usize = 0
+			while j < bin_n do
+				spec_c[bin_s + j] = fb.mul(spec_c[bin_s + j], gain)
+				j += 1
+			end
+			i += 1
+		end
+		ch += 1
+	end
+
+	ctx.short_blocks = 1
+	_synthesize_and_output(dec, desc, ctx)
+end
+
+export function decode_frame(dec: *CeltDecoder, desc: *const CeltFrameDesc): i32
+	if dec == nil or desc == nil or dec.initialized == 0 or desc.dst_f32 == nil then
+		return at.Status.INVALID
+	end
+	local scr: *u8 = dec.scratch
+	local ctx: *_FrameCtx = _ptr_add(scr, _OFF_FRAME_CTX) as *_FrameCtx
+
+	local fsize: u32 = desc.frame_size
+	local lm: u32 = 0
+	if fsize == 120 then lm = 0
+	elseif fsize == 240 then lm = 1
+	elseif fsize == 480 then lm = 2
+	elseif fsize == 960 then lm = 3
+	else return at.Status.INVALID end
+
+	if desc.coded_channels < 1 or desc.coded_channels > 2 or desc.out_channels < 1 or desc.out_channels > 2 then
+		return at.Status.INVALID
+	end
+	if desc.start_band >= desc.end_band or (desc.end_band as usize) > _NUM_BANDS then
+		return at.Status.INVALID
+	end
+
+	ctx.lm = lm
+	ctx.frame_size = fsize
+	ctx.start = desc.start_band
+	ctx.end_b = desc.end_band
+	ctx.chans = desc.coded_channels
+	ctx.out_chans = desc.out_channels
+	ctx.silence = 0
+	ctx.transient = 0
+	ctx.intra = 0
+	ctx.pf_period = 0
+	ctx.pf_tapset = 0
+	ctx.pf_gain = 0
+	ctx.short_blocks = 1
+
+	if desc.is_plc ~= 0 then
+		_decode_plc(dec, desc, ctx)
+		return fsize as i32
+	end
+
+	local p_ec: *ec.EcDec = desc.ec
+	if p_ec == nil then return at.Status.INVALID end
+	dec.loss_count = 0
+
+	if p_ec.storage > 0x0FFFFFFF then return at.Status.CORRUPT end
+	local tot_bits: u32 = p_ec.storage << 3
+	ctx.total_bits = tot_bits
+
+	// Header 1: Silence bit
+	local sil: u32 = 1
+	if ec.tell(p_ec) < (tot_bits as i32) then
+		sil = ec.dec_bit_logp(p_ec, 15)
+	end
+	ctx.silence = sil
+	if sil ~= 0 then
+		local spec0: *u64 = _ptr_add(scr, _OFF_SPEC) as *u64
+		local i: usize = 0
+		while i < 1920 do spec0[i] = 0; i += 1 end
+		local old_e: *u64 = scr as *u64
+		local old_le: *u64 = _ptr_add(scr, _OFF_OLD_LOG_E) as *u64
+		i = 0
+		while i < 42 do old_e[i] = _F64_NEG_28; old_le[i] = _F64_NEG_28; i += 1 end
+		dec.postfilter_gain = 0
+		_synthesize_and_output(dec, desc, ctx)
+		return fsize as i32
+	end
+
+	// Save previous postfilter state
+	ctx.prev_pf_per = dec.postfilter_period
+	ctx.prev_pf_tap = dec.postfilter_tapset
+	ctx.prev_pf_gain = fb.from_f32(dec.postfilter_gain)
+	ctx.anti_coll_on = 0
+
+	// Header 2: Postfilter
+	if ctx.start == 0 and ec.tell(p_ec) + 16 <= (tot_bits as i32) then
+		if ec.dec_bit_logp(p_ec, 1) ~= 0 then
+			local oct: u32 = ec.dec_uint(p_ec, 6)
+			local pf_lo: u32 = ec.dec_bits(p_ec, 4 + oct)
+			local per: u32 = ((16 as u32) << oct) + pf_lo - 1
+			ctx.pf_period = per
+			dec.postfilter_period = per
+			local g_idx: u32 = ec.dec_bits(p_ec, 3) + 1
+			local pg: u64 = fb.mul(fb.from_i64(g_idx as i64), _F64_PF_GAIN_STEP)
+			ctx.pf_gain = pg
+			dec.postfilter_gain = fb.to_f32(pg)
+			local ts: u32 = 0
+			if ec.tell(p_ec) + 2 <= (tot_bits as i32) then
+				local ts_addr: u64 = 0
+				asm portable (out(a = ts_addr @ abi.ret0), clobber()) [=[ addr @a, _tapset_icdf ]=]
+				ts = ec.dec_icdf(p_ec, ts_addr as *const u8, 2)
+			end
+			ctx.pf_tapset = ts
+			dec.postfilter_tapset = ts
+		else
+			dec.postfilter_gain = 0
+		end
+	end
+
+	// Header 3: Transient flag
+	if lm > 0 and ec.tell(p_ec) + 3 <= (tot_bits as i32) then
+		if ec.dec_bit_logp(p_ec, 3) ~= 0 then
+			ctx.transient = 1
+			ctx.short_blocks = (1 as u32) << lm
+		end
+	end
+
+	// Header 4: Intra energy flag
+	if ec.tell(p_ec) + 3 <= (tot_bits as i32) then
+		ctx.intra = ec.dec_bit_logp(p_ec, 3)
+	end
+
+	// Full RFC 6716 §4.3 Pipeline
+	_unquant_coarse_energy(dec, desc, ctx)
+	_decode_tf_and_alloc(dec, desc, ctx)
+	_unquant_fine_energy(dec, desc, ctx)
+	_quant_all_bands(dec, desc, ctx)
+
+	if ctx.anti_coll > 0 then
+		ctx.anti_coll_on = ec.dec_bits(p_ec, 1)
+	end
+
+	_unquant_energy_finalise(dec, desc, ctx)
+
+	if ctx.anti_coll_on ~= 0 then
+		_anti_collapse(dec, ctx)
+	end
+	dec.rng_state = p_ec.rng
+
+	_denormalise_bands(dec, ctx)
+	_synthesize_and_output(dec, desc, ctx)
+	return fsize as i32
+end
+
+end

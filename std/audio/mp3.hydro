@@ -1,0 +1,2690 @@
+// std/audio/mp3.hydro — Layer 1: Freestanding ISO/IEC 11172-3 & 13818-3 MPEG-1/2/2.5 Layer III Decoder
+// Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
+// Dependencies: std/audio/types.asm (L0), std/audio/stream.asm (L1), std/audio/pcm.asm (L1), std/math/f64_bits.asm (L1).
+// Zero OS imports, zero syscalls, zero hidden mutable globals, 0 bytes on import.
+// Pin-safe: never touches abi.s5, r15, x28, x18, or callee-saved FP regs (xmm6..15 / d8..15).
+// Regions: rodata (align=16), text (align=16)
+
+module_version 1, 0, 0
+
+import "types.asm" as at
+import "stream.asm" as astream
+import "pcm.asm" as pcm
+import "std/math/f64_bits.asm" as fb
+
+// ============================================================================
+// Constants & Scratch Buffer Layout (total 65536 bytes, all 16-byte aligned)
+// ============================================================================
+
+const _MP3_SCRATCH_BYTES: usize = 65536
+const _IN_BUF_CAP: u64 = 8192
+const _RES_MAX_HIST: u64 = 4096
+const _RES_CAP: u64 = 6144
+const _MAX_SCAN_BYTES: u64 = 65536
+const _MP3_DECODER_DELAY: u64 = 529
+
+// Scratch offsets
+const _SCR_IN_BUF: usize = 0          // 8192 bytes: input read-ahead buffer
+const _SCR_RESERVOIR: usize = 8192    // 6144 bytes: bit reservoir
+const _SCR_SYNTH_V: usize = 14336     // 8192 bytes: V[2][1024] f32 synthesis FIFO
+const _SCR_PREV_BLCK: usize = 22528   // 4608 bytes: prev_blck[2][576] f32 IMDCT overlap
+const _SCR_PCM_OUT: usize = 27136     // 9216 bytes: decoded interleaved f32 PCM (1152*2*4)
+const _SCR_IS_BUF: usize = 36352      // 2304 bytes: is[576] i32 Huffman output
+const _SCR_XR_BUF: usize = 38656      // 4608 bytes: xr[2][576] f32 spectral values
+const _SCR_REORD_BUF: usize = 43264   // 2304 bytes: temp 576 f32 buffer (reorder)
+const _SCR_SIDE_INFO: usize = 45568   // 1024 bytes: parsed frame header, side info, scf, bit reader
+const _SCR_POW43: usize = 46592       // 4096 bytes: precomputed i^(4/3) f32 for i=0..1023
+const _SCR_COS_SYNTH: usize = 50688   // 8192 bytes: 64x32 synthesis cosine matrix f32
+const _SCR_IMDCT_WIN: usize = 58880   // 512 bytes:  4 IMDCT windows (win0=0, win1=144, win2=288, win3=336)
+const _SCR_COS36: usize = 59392       // 2592 bytes: 36x18 IMDCT cosine matrix f32
+const _SCR_COS12: usize = 61984       // 288 bytes:  12x6 IMDCT cosine matrix f32
+const _SCR_SYNTH_U: usize = 62272     // 2048 bytes: synthesis U[512] f32 working vector
+const _SCR_TOC: usize = 64320         // 128 bytes:  100-byte Xing TOC
+
+// IMDCT window sub-offsets (in f32 elements) inside _SCR_IMDCT_WIN
+const _WIN0_ELEM: usize = 0
+const _WIN1_ELEM: usize = 36
+const _WIN2_ELEM: usize = 72
+const _WIN3_ELEM: usize = 84
+
+// IEEE-754 constants
+const _F32_ONE: u32 = 0x3F800000
+const _F32_INV_SQRT2: u32 = 0x3F3504F3
+const _F32_SIGN_BIT: u32 = 0x80000000
+const _F64_PI_DIV_64: u64 = 0x3FA921FB54442D18
+const _F64_PI_DIV_36: u64 = 0x3FB657184AE74487
+const _F64_PI_DIV_12: u64 = 0x3FD0C152382D7365
+const _F64_PI_DIV_72: u64 = 0x3FA657184AE74487
+const _F64_PI_DIV_24: u64 = 0x3FC0C152382D7365
+const _F64_HALF: u64 = 0x3FE0000000000000
+
+// Magic constants
+const _MAGIC_XING: u32 = 0x58696E67
+const _MAGIC_INFO: u32 = 0x496E666F
+const _MAGIC_VBRI: u32 = 0x56425249
+const _MAGIC_LAME: u32 = 0x4C414D45
+const _MAGIC_LAVC: u32 = 0x4C617663
+const _MAGIC_LAVF: u32 = 0x4C617666
+
+// ============================================================================
+// Types & Caller-Owned Struct
+// ============================================================================
+
+union _F32U32
+	f: f32
+	u: u32
+end
+
+struct _GrInfo
+	part23_len: u16
+	big_values: u16
+	global_gain: u16
+	scf_compress: u16
+	win_switch: u8
+	block_type: u8
+	mixed_block: u8
+	preflag: u8
+	scf_scale: u8
+	count1_tab: u8
+	reg0_cnt: u8
+	reg1_cnt: u8
+	tab_sel: [3]u8
+	sub_gain: [3]u8
+	rzero: u16
+	_pad: [24]u8
+end
+const assert(sizeof(_GrInfo) == 48)
+
+struct _BitReader
+	buf: *const u8
+	pos: u64
+	limit: u64
+	gr_end: u64
+end
+const assert(sizeof(_BitReader) == 32)
+
+struct _SideInfo
+	main_data_begin: u32
+	hdr_ver: u32
+	hdr_sr_idx: u32
+	hdr_mode: u32
+	hdr_mode_ext: u32
+	hdr_channels: u32
+	hdr_n_granules: u32
+	hdr_frame_size: u32
+	hdr_main_off: u32
+	hdr_bitrate: u32
+	hdr_sample_rate: u32
+	hdr_side_off: u32
+	scfsi: [8]u8
+	_pad0: [8]u8
+	gr: [4]_GrInfo
+	scf_l: [48]u8
+	scf_s: [80]u8
+	is_illegal: [40]u8
+	_pad1: [8]u8
+	br: _BitReader
+end
+
+export struct Mp3Decoder
+	src: *at.ByteSource
+	scratch: *u8
+	scratch_len: usize
+	info: at.StreamInfo
+	first_frame_off: u64
+	cur_frame: u64
+	file_size: u64
+	vbr_frames: u32
+	vbr_bytes: u32
+	encoder_delay: u32
+	encoder_padding: u32
+	pcm_pos: u32
+	pcm_len: u32
+	res_len: u32
+	in_pos: u32
+	in_len: u32
+	in_eof: u32
+	mpeg_ver: u32
+	sr_idx: u32
+	spf: u32
+	channels: u32
+	has_toc: u32
+	cbr_bitrate: u32
+	skip_frames: u32
+	opened: u32
+	_pad: u32
+end
+const assert(sizeof(Mp3Decoder) == 192)
+const assert(offsetof(Mp3Decoder, src) == 0)
+const assert(offsetof(Mp3Decoder, scratch) == 8)
+const assert(offsetof(Mp3Decoder, scratch_len) == 16)
+const assert(offsetof(Mp3Decoder, info) == 24)
+const assert(offsetof(Mp3Decoder, first_frame_off) == 88)
+const assert(offsetof(Mp3Decoder, cur_frame) == 96)
+const assert(offsetof(Mp3Decoder, file_size) == 104)
+const assert(offsetof(Mp3Decoder, vbr_frames) == 112)
+const assert(offsetof(Mp3Decoder, vbr_bytes) == 116)
+const assert(offsetof(Mp3Decoder, encoder_delay) == 120)
+const assert(offsetof(Mp3Decoder, encoder_padding) == 124)
+const assert(offsetof(Mp3Decoder, pcm_pos) == 128)
+const assert(offsetof(Mp3Decoder, pcm_len) == 132)
+const assert(offsetof(Mp3Decoder, res_len) == 136)
+const assert(offsetof(Mp3Decoder, in_pos) == 140)
+const assert(offsetof(Mp3Decoder, in_len) == 144)
+const assert(offsetof(Mp3Decoder, in_eof) == 148)
+const assert(offsetof(Mp3Decoder, mpeg_ver) == 152)
+const assert(offsetof(Mp3Decoder, sr_idx) == 156)
+const assert(offsetof(Mp3Decoder, spf) == 160)
+const assert(offsetof(Mp3Decoder, channels) == 164)
+const assert(offsetof(Mp3Decoder, has_toc) == 168)
+const assert(offsetof(Mp3Decoder, cbr_bitrate) == 172)
+const assert(offsetof(Mp3Decoder, skip_frames) == 176)
+const assert(offsetof(Mp3Decoder, opened) == 180)
+const assert(offsetof(Mp3Decoder, _pad) == 184)
+
+// ============================================================================
+// Constant Tables (rodata, align=16)
+// ============================================================================
+
+region rodata, align=16
+	asm [=[
+
+align 2
+_tbl_bitrate_m1:
+	word 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0
+	align 2
+_tbl_bitrate_m2:
+	word 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0
+	align 4
+_tbl_sample_rate:
+	dword 44100, 48000, 32000, 22050, 24000, 16000, 11025, 12000, 8000
+	align 2
+_tbl_sfb_long:
+	word 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576
+	word 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576
+	word 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576
+	word 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576
+	word 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 332, 394, 464, 540, 576
+	word 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576
+	word 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576
+	word 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576
+	word 0, 12, 24, 36, 48, 60, 72, 88, 108, 132, 160, 192, 232, 280, 336, 400, 476, 566, 568, 570, 572, 574, 576
+	align 2
+_tbl_sfb_short:
+	word 0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192
+	word 0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192
+	word 0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192
+	word 0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192
+	word 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192
+	word 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192
+	word 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192
+	word 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192
+	word 0, 8, 16, 24, 36, 52, 72, 96, 124, 160, 162, 164, 166, 192
+_tbl_slen1:
+	byte 0, 0, 0, 0, 3, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4
+_tbl_slen2:
+	byte 0, 1, 2, 3, 0, 1, 2, 3, 1, 2, 3, 1, 2, 3, 2, 3
+_tbl_pretab:
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2, 0
+_tbl_nr_sfb:
+	byte 6, 5, 5, 5, 9, 9, 9, 9, 6, 9, 9, 9
+	byte 6, 5, 7, 3, 9, 9, 12, 6, 6, 9, 12, 6
+	byte 11, 10, 0, 0, 18, 18, 0, 0, 15, 18, 0, 0
+	byte 7, 7, 7, 0, 12, 12, 12, 0, 6, 15, 12, 0
+	byte 6, 6, 6, 3, 12, 9, 9, 6, 6, 12, 9, 6
+	byte 8, 8, 5, 0, 15, 12, 9, 0, 6, 18, 9, 0
+	align 4
+_tbl_aa_cs:
+	dword 0x3F5B84A8, 0x3F61B9D8, 0x3F731ADD, 0x3F7BBA81, 0x3F7EDA41, 0x3F7FC8FD, 0x3F7FF965, 0x3F7FFF8D
+	align 4
+_tbl_aa_ca:
+	dword 0xBF03B5FE, 0xBEF186DA, 0xBEA07302, 0xBE3A4774, 0xBDC1B01D, 0xBD27CB87, 0xBC68A11D, 0xBB727B46
+	align 4
+_tbl_pow2_frac:
+	dword 0x3F800000, 0x3F9837F0, 0x3FB504F3, 0x3FD744FD
+	align 4
+_tbl_is_m1_l:
+	dword 0x00000000, 0x3E58658C, 0x3EBB67AF, 0x3F000000, 0x3F224C29, 0x3F49E69D, 0x3F800000
+	align 4
+_tbl_is_m1_r:
+	dword 0x3F800000, 0x3F49E69D, 0x3F224C29, 0x3F000000, 0x3EBB67AF, 0x3E58658C, 0x248D3132
+	align 2
+_tbl_huff_index:
+	word 0, 32, 64, 98, 0, 132, 180, 218, 292, 364, 426, 538, 648, 746, 0, 1126
+	word 1460, 1460, 1460, 1460, 1460, 1460, 1460, 1460, 1842, 1842, 1842, 1842, 1842, 1842, 1842, 1842
+_tbl_huff_linbits:
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 1, 2, 3, 4, 6, 8, 10, 13, 4, 5, 6, 7, 8, 9, 11, 13
+_tbl_huff_tab32:
+	byte 130, 162, 193, 209, 44, 28, 76, 140, 9, 9, 9, 9, 9, 9, 9, 9
+	byte 190, 254, 222, 238, 126, 94, 157, 157, 109, 61, 173, 205
+_tbl_huff_tab33:
+	byte 252, 236, 220, 204, 188, 172, 156, 140, 124, 108, 92, 76, 60, 44, 28, 12
+	align 2
+_tbl_huff_tabs:
+	word 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	word 785, 785, 785, 785, 784, 784, 784, 784, 513, 513, 513, 513, 513, 513, 513, 513
+	word 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256
+	word 65281, 1313, 1298, 1282, 785, 785, 785, 785, 784, 784, 784, 784, 769, 769, 769, 769
+	word 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256
+	word 290, 288, 65281, 1313, 1298, 1282, 769, 769, 769, 769, 529, 529, 529, 529, 529, 529
+	word 529, 529, 528, 528, 528, 528, 528, 528, 528, 528, 512, 512, 512, 512, 512, 512
+	word 512, 512, 290, 288, 65283, 65218, 65185, 65169, 785, 785, 785, 785, 784, 784, 784, 784
+	word 769, 769, 769, 769, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256
+	word 256, 256, 256, 256, 819, 818, 547, 547, 275, 275, 275, 275, 561, 560, 515, 546
+	word 289, 274, 288, 258, 65282, 65249, 1329, 1299, 1314, 1312, 1057, 1057, 1042, 1042, 1026, 1026
+	word 784, 784, 784, 784, 529, 529, 529, 529, 529, 529, 529, 529, 769, 769, 769, 769
+	word 768, 768, 768, 768, 563, 560, 306, 306, 291, 259, 65284, 65123, 65059, 64994, 1298, 64961
+	word 1041, 1041, 784, 784, 784, 784, 769, 769, 769, 769, 256, 256, 256, 256, 256, 256
+	word 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 65153, 65137, 1107, 1092, 1106, 1061
+	word 849, 849, 789, 789, 1104, 1091, 773, 773, 1076, 1075, 341, 340, 325, 309, 834, 804
+	word 577, 577, 532, 532, 516, 516, 832, 818, 803, 816, 561, 561, 531, 531, 515, 546
+	word 289, 289, 288, 258, 65284, 65107, 65043, 64977, 1057, 1057, 1042, 1042, 529, 529, 529, 529
+	word 529, 529, 529, 529, 784, 784, 784, 784, 769, 769, 769, 769, 512, 512, 512, 512
+	word 512, 512, 512, 512, 65154, 1077, 65121, 1106, 1061, 1104, 849, 849, 789, 789, 1091, 1076
+	word 1029, 1075, 834, 834, 597, 581, 340, 340, 339, 324, 804, 833, 532, 532, 832, 772
+	word 818, 803, 817, 787, 816, 771, 290, 290, 290, 290, 288, 258, 65283, 65187, 65122, 65089
+	word 65073, 1329, 1299, 65057, 1314, 1312, 1057, 1057, 1042, 1042, 1026, 1026, 785, 785, 785, 785
+	word 784, 784, 784, 784, 769, 769, 769, 769, 768, 768, 768, 768, 65217, 851, 821, 65201
+	word 836, 850, 805, 849, 341, 340, 325, 336, 533, 533, 579, 579, 564, 564, 773, 832
+	word 578, 548, 563, 516, 321, 276, 306, 291, 304, 259, 65285, 64964, 64803, 64706, 64673, 64657
+	word 1041, 1041, 784, 784, 784, 784, 769, 769, 769, 769, 256, 256, 256, 256, 256, 256
+	word 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 65025, 65009, 64993, 1396, 1351, 1381
+	word 1366, 1395, 1335, 1380, 64977, 1334, 1138, 1138, 1063, 1063, 1350, 1392, 1031, 1031, 1062, 1062
+	word 1364, 1363, 1120, 1120, 1333, 1348, 881, 881, 881, 881, 375, 374, 359, 373, 343, 358
+	word 341, 325, 791, 791, 1123, 1122, 64833, 1105, 1045, 64817, 865, 865, 790, 790, 774, 774
+	word 1104, 1029, 338, 293, 323, 308, 64737, 64721, 833, 788, 772, 818, 803, 816, 322, 292
+	word 307, 320, 561, 531, 515, 546, 289, 274, 288, 258, 65285, 65011, 64931, 64851, 64771, 64705
+	word 64690, 1298, 1057, 1057, 1312, 1282, 785, 785, 785, 785, 784, 784, 784, 784, 769, 769
+	word 769, 769, 512, 512, 512, 512, 512, 512, 512, 512, 1399, 1398, 1383, 1367, 1382, 1396
+	word 1351, 65025, 1381, 1366, 1139, 1139, 1079, 1079, 1124, 1124, 1364, 1349, 1363, 1333, 882, 882
+	word 882, 882, 807, 807, 807, 807, 1094, 1094, 1136, 1136, 373, 341, 535, 535, 881, 775
+	word 867, 822, 774, 64945, 324, 338, 64865, 849, 550, 550, 866, 864, 609, 609, 293, 336
+	word 534, 534, 789, 835, 773, 64785, 834, 804, 308, 307, 833, 788, 832, 772, 562, 562
+	word 547, 547, 305, 275, 560, 515, 290, 290, 65284, 65139, 65059, 64979, 64914, 64883, 64817, 64801
+	word 64786, 1329, 1299, 1314, 1057, 1057, 1042, 1042, 1312, 1282, 1024, 1024, 785, 785, 785, 785
+	word 784, 784, 784, 784, 769, 769, 769, 769, 65153, 1127, 1141, 1111, 1126, 1140, 1095, 1110
+	word 869, 869, 883, 883, 1079, 1109, 882, 882, 375, 374, 807, 868, 838, 881, 791, 65073
+	word 867, 822, 368, 263, 852, 837, 836, 64993, 610, 610, 550, 550, 352, 336, 534, 534
+	word 865, 774, 851, 821, 850, 805, 593, 533, 579, 564, 773, 832, 578, 578, 548, 548
+	word 577, 577, 307, 276, 306, 291, 516, 560, 259, 259, 65286, 63429, 63029, 62772, 62627, 62562
+	word 62529, 62513, 1041, 1041, 1040, 1040, 769, 769, 769, 769, 256, 256, 256, 256, 256, 256
+	word 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 64769, 64484, 64323, 64259, 64178, 64131
+	word 64067, 64001, 63986, 63954, 63922, 63889, 63874, 63842, 63810, 63777, 63762, 63729, 63714, 63682, 63650, 1565
+	word 63617, 63601, 63585, 63569, 1731, 1730, 1580, 1717, 63553, 1729, 1564, 63537, 1548, 63521, 63505, 1715
+	word 1595, 63489, 1714, 63473, 1610, 63457, 1609, 63441, 1323, 1323, 1457, 1457, 1307, 1307, 1712, 1547
+	word 1641, 1700, 1699, 1594, 1685, 1625, 1442, 1442, 1322, 1322, 64756, 64563, 64626, 1279, 1278, 1277
+	word 1262, 1276, 1261, 1275, 1215, 1260, 1229, 64577, 974, 974, 989, 989, 64593, 735, 478, 478
+	word 495, 463, 506, 414, 64497, 1003, 958, 1017, 927, 942, 987, 957, 431, 476, 1272, 1167
+	word 1228, 64353, 1256, 64337, 895, 895, 941, 941, 1242, 1227, 1212, 1135, 1014, 1014, 490, 489
+	word 503, 487, 910, 1013, 985, 925, 863, 894, 970, 955, 1012, 847, 64193, 831, 755, 755
+	word 984, 909, 428, 366, 754, 559, 64145, 752, 486, 457, 924, 997, 698, 698, 983, 893
+	word 740, 740, 908, 877, 739, 739, 667, 667, 953, 938, 497, 287, 271, 271, 683, 606
+	word 590, 712, 726, 574, 302, 302, 738, 736, 481, 286, 526, 725, 605, 711, 636, 724
+	word 696, 651, 589, 681, 666, 710, 364, 467, 573, 695, 466, 466, 301, 465, 379, 379
+	word 709, 604, 665, 679, 316, 316, 634, 633, 436, 436, 464, 269, 424, 394, 452, 332
+	word 438, 363, 347, 408, 393, 448, 331, 422, 362, 407, 392, 421, 346, 406, 391, 376
+	word 375, 359, 1441, 1306, 63169, 1290, 63153, 1337, 63137, 63121, 1426, 1321, 63105, 1411, 1336, 63089
+	word 63073, 63057, 1169, 1169, 1049, 1049, 1424, 1289, 1412, 1352, 1319, 63041, 1154, 1154, 1064, 1064
+	word 1153, 1153, 416, 390, 360, 404, 403, 389, 344, 374, 373, 343, 358, 372, 327, 357
+	word 342, 311, 356, 326, 1395, 1394, 1137, 1137, 1047, 1047, 1365, 1392, 1287, 1379, 1334, 1364
+	word 1349, 1378, 1318, 1363, 792, 792, 792, 792, 1152, 1152, 1032, 1032, 1121, 1121, 1046, 1046
+	word 1120, 1120, 1030, 1030, 62641, 1106, 1061, 1104, 849, 849, 789, 789, 1091, 1076, 1029, 1090
+	word 1060, 1075, 833, 833, 309, 324, 532, 532, 832, 772, 818, 803, 561, 561, 531, 560
+	word 515, 546, 289, 274, 288, 258, 65286, 64357, 63957, 63700, 63540, 63412, 63283, 63203, 63123, 63059
+	word 62994, 62962, 62929, 62914, 62881, 1314, 1313, 1298, 1312, 1282, 785, 785, 785, 785, 1040, 1040
+	word 1025, 1025, 768, 768, 768, 768, 64770, 64738, 64706, 64674, 64641, 64625, 64609, 64593, 64577, 64561
+	word 64545, 64529, 64513, 64497, 64481, 64466, 1724, 1647, 64433, 64417, 1631, 1767, 1662, 1738, 1708, 1723
+	word 64401, 1780, 1615, 1779, 1599, 1677, 1646, 1778, 1583, 64385, 1777, 1567, 1737, 1692, 1765, 1722
+	word 1707, 1630, 1751, 1661, 1764, 1614, 1736, 1676, 1763, 1750, 1645, 1598, 1721, 1691, 1762, 1706
+	word 1582, 1761, 1566, 64369, 1749, 1629, 767, 766, 751, 765, 494, 494, 735, 764, 719, 749
+	word 734, 763, 447, 447, 748, 718, 477, 506, 431, 491, 446, 476, 461, 505, 415, 430
+	word 475, 445, 504, 399, 460, 489, 414, 503, 383, 474, 429, 459, 502, 502, 746, 752
+	word 488, 398, 501, 473, 413, 472, 486, 271, 480, 270, 64097, 64081, 1357, 64065, 64049, 64033
+	word 1341, 1325, 64017, 1489, 1463, 1403, 1309, 64001, 1372, 1448, 1418, 1476, 1356, 1462, 1387, 63985
+	word 1475, 1340, 1447, 1402, 1386, 63969, 1068, 1068, 1474, 1461, 455, 380, 468, 440, 395, 425
+	word 410, 454, 364, 467, 466, 464, 453, 269, 409, 448, 268, 432, 1371, 1473, 1432, 1417
+	word 1308, 1460, 1355, 1446, 1459, 1431, 1083, 1083, 1401, 1416, 1458, 1445, 1067, 1067, 1370, 1457
+	word 1051, 1051, 1291, 1430, 1385, 1444, 1354, 1415, 1400, 1443, 1082, 1082, 1173, 1113, 1186, 1066
+	word 1185, 1050, 63569, 1158, 1128, 1172, 1097, 1171, 1081, 63553, 1157, 1112, 416, 266, 375, 400
+	word 1170, 1142, 1127, 1065, 793, 793, 1169, 1033, 1156, 1096, 1141, 1111, 1155, 1080, 1126, 1140
+	word 898, 898, 808, 808, 897, 897, 792, 792, 1095, 1152, 1032, 1125, 1110, 1139, 1079, 1124
+	word 882, 807, 838, 881, 853, 791, 63217, 867, 368, 263, 822, 852, 837, 866, 806, 865
+	word 63137, 851, 352, 262, 534, 534, 821, 836, 594, 594, 549, 549, 593, 593, 533, 533
+	word 848, 773, 579, 579, 564, 578, 548, 563, 276, 276, 577, 576, 306, 291, 516, 560
+	word 305, 305, 275, 259, 65285, 64644, 63478, 62916, 62708, 62579, 62513, 62497, 1041, 1041, 1040, 1040
+	word 769, 769, 769, 769, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256, 256
+	word 256, 256, 256, 256, 65025, 65009, 64993, 64977, 1530, 64961, 64945, 1528, 1527, 1407, 1526, 1391
+	word 1023, 1023, 1023, 1023, 1525, 1375, 1268, 1268, 1103, 1103, 1087, 1087, 1039, 1039, 1523, 64932
+	word 815, 815, 815, 815, 510, 495, 509, 479, 508, 463, 507, 447, 431, 505, 415, 399
+	word 64802, 64754, 1262, 64721, 1259, 1244, 64705, 1258, 1228, 64689, 64673, 1196, 64657, 1253, 987, 987
+	word 748, 64769, 493, 493, 462, 477, 414, 414, 686, 669, 478, 446, 461, 445, 474, 429
+	word 487, 458, 412, 471, 1266, 1264, 1009, 1009, 799, 799, 64517, 64260, 64084, 63955, 63859, 63779
+	word 63715, 63650, 63603, 63539, 1257, 1257, 1483, 1468, 1512, 1422, 1497, 1406, 1467, 1496, 1421, 1510
+	word 1134, 1134, 1225, 1225, 1466, 1451, 1374, 1405, 1252, 1252, 1358, 1480, 1164, 1164, 1251, 1251
+	word 1238, 1238, 1389, 1465, 64129, 1054, 1101, 64113, 1207, 64097, 830, 830, 1248, 1038, 1237, 1117
+	word 1223, 1148, 1236, 1208, 411, 426, 395, 410, 379, 269, 1193, 1222, 1132, 1235, 1221, 1116
+	word 976, 976, 1192, 1162, 1177, 1220, 1131, 1191, 963, 963, 63889, 961, 780, 63873, 558, 558
+	word 994, 993, 437, 408, 393, 407, 829, 978, 813, 797, 947, 63793, 721, 721, 377, 392
+	word 844, 950, 828, 890, 706, 706, 812, 859, 796, 960, 948, 843, 934, 874, 571, 571
+	word 63617, 690, 555, 689, 421, 346, 539, 539, 944, 779, 918, 873, 932, 842, 903, 888
+	word 570, 570, 931, 917, 674, 674, 62961, 1562, 62945, 1609, 62929, 1654, 1322, 1322, 1441, 1441
+	word 1696, 1546, 1683, 1593, 1669, 1624, 1426, 1426, 1321, 1321, 1639, 1680, 1425, 1425, 1305, 1305
+	word 1545, 1668, 1608, 1623, 1667, 1592, 1638, 1666, 1320, 1320, 1652, 1607, 1409, 1409, 1304, 1304
+	word 1288, 1288, 1664, 1637, 1395, 1395, 1335, 1335, 1622, 1636, 1394, 1394, 1319, 1319, 1606, 1621
+	word 1392, 1392, 1137, 1137, 1137, 1137, 345, 390, 360, 375, 404, 373, 1047, 62785, 62769, 62753
+	word 1062, 1121, 1046, 62737, 1077, 62721, 1106, 1061, 789, 789, 1105, 1104, 263, 355, 310, 340
+	word 325, 354, 352, 262, 339, 324, 1091, 1076, 1029, 1090, 1060, 1075, 833, 833, 788, 788
+	word 1088, 1028, 818, 818, 803, 803, 561, 561, 531, 531, 816, 771, 546, 546, 289, 274
+	word 288, 258, 65283, 65219, 65155, 65090, 65058, 65027, 1279, 1279, 64725, 64357, 64085, 63780, 63636, 63508
+	word 63347, 63283, 63203, 63122, 63091, 63025, 63010, 1313, 1298, 62977, 1041, 1041, 1040, 1040, 1025, 1025
+	word 1024, 1024, 1022, 1007, 1021, 991, 1020, 975, 1019, 959, 687, 687, 1018, 1017, 671, 671
+	word 655, 655, 1016, 1015, 639, 639, 758, 758, 623, 623, 757, 607, 756, 591, 755, 575
+	word 754, 559, 543, 543, 1009, 783, 64961, 64915, 64851, 64787, 496, 64946, 750, 749, 734, 748
+	word 974, 989, 1003, 958, 988, 973, 1002, 942, 987, 957, 972, 1001, 926, 986, 941, 971
+	word 956, 1000, 910, 985, 925, 999, 894, 970, 64465, 64449, 64434, 1390, 64401, 1436, 1509, 1451
+	word 1374, 64385, 1405, 1358, 1480, 1420, 64369, 1507, 1494, 1389, 1342, 1465, 1435, 1450, 1326, 1505
+	word 1310, 1493, 1373, 1479, 1404, 1492, 1464, 1419, 428, 443, 472, 397, 736, 526, 464, 464
+	word 486, 457, 442, 471, 484, 482, 1357, 1449, 1434, 1478, 1388, 1491, 1341, 1490, 1325, 1489
+	word 1463, 1403, 1309, 1477, 1372, 1448, 1418, 1433, 1476, 1356, 1462, 1387, 64097, 1475, 1340, 1447
+	word 1402, 1474, 1324, 1461, 1371, 1473, 269, 448, 1432, 1417, 1308, 1460, 63825, 1459, 63809, 1441
+	word 1099, 1099, 1446, 1386, 1431, 1401, 63793, 1289, 1083, 1083, 1160, 1160, 1458, 1445, 1067, 1067
+	word 1370, 1457, 1307, 1430, 1129, 1129, 1098, 1098, 268, 432, 267, 416, 266, 400, 63649, 1144
+	word 1187, 1082, 1173, 1113, 1186, 1066, 1050, 1158, 1128, 1143, 1172, 1097, 1171, 1081, 420, 391
+	word 1157, 1112, 1170, 1142, 1127, 1065, 1169, 1049, 1156, 1096, 1141, 1111, 1155, 1080, 1126, 1154
+	word 1064, 1153, 1140, 1095, 1048, 63377, 1125, 1110, 1137, 63361, 823, 823, 1139, 1138, 807, 807
+	word 384, 264, 368, 263, 868, 838, 853, 791, 867, 822, 852, 837, 866, 806, 865, 790
+	word 63217, 851, 821, 836, 352, 262, 850, 805, 849, 63137, 533, 533, 835, 820, 336, 261
+	word 578, 548, 563, 577, 532, 532, 832, 772, 562, 562, 547, 547, 305, 275, 560, 515
+	word 290, 290, 288, 258
+	align 4
+_tbl_synth_d:
+	dword 0x00000000, 0xB7800000, 0xB7800000, 0xB7800000, 0xB7800000, 0xB7800000, 0xB7800000, 0xB8000000
+	dword 0xB8000000, 0xB8000000, 0xB8000000, 0xB8400000, 0xB8400000, 0xB8800000, 0xB8800000, 0xB8A00000
+	dword 0xB8A00000, 0xB8C00000, 0xB8E00000, 0xB8E00000, 0xB9000000, 0xB9100000, 0xB9200000, 0xB9300000
+	dword 0xB9500000, 0xB9600000, 0xB9800000, 0xB9880000, 0xB9980000, 0xB9A80000, 0xB9C00000, 0xB9D00000
+	dword 0xB9E80000, 0xB9F80000, 0xBA0C0000, 0xBA180000, 0xBA240000, 0xBA340000, 0xBA440000, 0xBA540000
+	dword 0xBA680000, 0xBA7C0000, 0xBA880000, 0xBA920000, 0xBA9E0000, 0xBAAA0000, 0xBAB60000, 0xBAC20000
+	dword 0xBAD00000, 0xBADE0000, 0xBAEA0000, 0xBAFA0000, 0xBB040000, 0xBB0B0000, 0xBB130000, 0xBB1A0000
+	dword 0xBB210000, 0xBB290000, 0xBB300000, 0xBB370000, 0xBB3E0000, 0xBB440000, 0xBB4A0000, 0xBB500000
+	dword 0x3B550000, 0x3B5A0000, 0x3B5E0000, 0x3B610000, 0x3B630000, 0x3B640000, 0x3B640000, 0x3B630000
+	dword 0x3B600000, 0x3B5D0000, 0x3B570000, 0x3B500000, 0x3B480000, 0x3B3D0000, 0x3B310000, 0x3B230000
+	dword 0x3B120000, 0x3AFE0000, 0x3AD40000, 0x3AA60000, 0x3A640000, 0x39E80000, 0xB8000000, 0xBA100000
+	dword 0xBA900000, 0xBADE0000, 0xBB190000, 0xBB450000, 0xBB740000, 0xBB930000, 0xBBAD8000, 0xBBC88000
+	dword 0xBBE58000, 0xBC01C000, 0xBC114000, 0xBC214000, 0xBC31C000, 0xBC42C000, 0xBC540000, 0xBC65C000
+	dword 0xBC77C000, 0xBC850000, 0xBC8E2000, 0xBC974000, 0xBCA06000, 0xBCA98000, 0xBCB28000, 0xBCBB4000
+	dword 0xBCC3E000, 0xBCCC4000, 0xBCD44000, 0xBCDBE000, 0xBCE32000, 0xBCE9C000, 0xBCEFE000, 0xBCF54000
+	dword 0xBCFA2000, 0xBCFE0000, 0xBD009000, 0xBD01B000, 0xBD025000, 0xBD027000, 0xBD020000, 0xBD00F000
+	dword 0x3CFEA000, 0x3CFA0000, 0x3CF40000, 0x3CECA000, 0x3CE3C000, 0x3CD96000, 0x3CCD8000, 0x3CBFE000
+	dword 0x3CB0C000, 0x3CA00000, 0x3C8D6000, 0x3C728000, 0x3C468000, 0x3C174000, 0x3BC90000, 0x3B390000
+	dword 0xBA340000, 0xBB900000, 0xBC084000, 0xBC4B8000, 0xBC88E000, 0xBCAD8000, 0xBCD38000, 0xBCFAC000
+	dword 0xBD11A000, 0xBD267000, 0xBD3BC000, 0xBD517000, 0xBD679000, 0xBD7DF000, 0xBD8A4800, 0xBD95A000
+	dword 0xBDA10800, 0xBDAC6800, 0xBDB7B800, 0xBDC2E800, 0xBDCDE800, 0xBDD8B800, 0xBDE33800, 0xBDED6800
+	dword 0xBDF73000, 0xBE004400, 0xBE04AC00, 0xBE08CC00, 0xBE0C9800, 0xBE100C00, 0xBE132000, 0xBE15C400
+	dword 0xBE17FC00, 0xBE19B800, 0xBE1AF000, 0xBE1B9C00, 0xBE1BB800, 0xBE1B3C00, 0xBE1A1C00, 0xBE185800
+	dword 0xBE15E000, 0xBE12B400, 0xBE0ECC00, 0xBE0A2000, 0xBE04B000, 0xBDFCE000, 0xBDEEC000, 0xBDDEF000
+	dword 0x3DCD7000, 0x3DBA3800, 0x3DA54000, 0x3D8E8800, 0x3D6C0000, 0x3D377000, 0x3CFEA000, 0x3C874000
+	dword 0x3A8C0000, 0xBC798000, 0xBD04A000, 0xBD4E4000, 0xBD8DA800, 0xBDB5D000, 0xBDDF9000, 0xBE057000
+	dword 0xBE1BDC00, 0xBE32FC00, 0xBE4AD000, 0xBE635000, 0xBE7C6C00, 0xBE8B0E00, 0xBE982C00, 0xBEA58A00
+	dword 0xBEB32200, 0xBEC0EC00, 0xBECEE400, 0xBEDD0200, 0xBEEB4000, 0xBEF99600, 0xBF03FF00, 0xBF0B3800
+	dword 0xBF127100, 0xBF19A800, 0xBF20D800, 0xBF27FE00, 0xBF2F1500, 0xBF361900, 0xBF3D0600, 0xBF43D900
+	dword 0xBF4A8D00, 0xBF511E00, 0xBF578A00, 0xBF5DCA00, 0xBF63DD00, 0xBF69BE00, 0xBF6F6900, 0xBF74DC00
+	dword 0xBF7A1300, 0xBF7F0A00, 0xBF81DF00, 0xBF841680, 0xBF862A00, 0xBF881780, 0xBF89DF00, 0xBF8B7E00
+	dword 0xBF8CF480, 0xBF8E4180, 0xBF8F6380, 0xBF905A00, 0xBF912480, 0xBF91C300, 0xBF923400, 0xBF927800
+	dword 0x3F928F00, 0x3F927800, 0x3F923400, 0x3F91C300, 0x3F912480, 0x3F905A00, 0x3F8F6380, 0x3F8E4180
+	dword 0x3F8CF480, 0x3F8B7E00, 0x3F89DF00, 0x3F881780, 0x3F862A00, 0x3F841680, 0x3F81DF00, 0x3F7F0A00
+	dword 0x3F7A1300, 0x3F74DC00, 0x3F6F6900, 0x3F69BE00, 0x3F63DD00, 0x3F5DCA00, 0x3F578A00, 0x3F511E00
+	dword 0x3F4A8D00, 0x3F43D900, 0x3F3D0600, 0x3F361900, 0x3F2F1500, 0x3F27FE00, 0x3F20D800, 0x3F19A800
+	dword 0x3F127100, 0x3F0B3800, 0x3F03FF00, 0x3EF99600, 0x3EEB4000, 0x3EDD0200, 0x3ECEE400, 0x3EC0EC00
+	dword 0x3EB32200, 0x3EA58A00, 0x3E982C00, 0x3E8B0E00, 0x3E7C6C00, 0x3E635000, 0x3E4AD000, 0x3E32FC00
+	dword 0x3E1BDC00, 0x3E057000, 0x3DDF9000, 0x3DB5D000, 0x3D8DA800, 0x3D4E4000, 0x3D04A000, 0x3C798000
+	dword 0xBA8C0000, 0xBC874000, 0xBCFEA000, 0xBD377000, 0xBD6C0000, 0xBD8E8800, 0xBDA54000, 0xBDBA3800
+	dword 0x3DCD7000, 0x3DDEF000, 0x3DEEC000, 0x3DFCE000, 0x3E04B000, 0x3E0A2000, 0x3E0ECC00, 0x3E12B400
+	dword 0x3E15E000, 0x3E185800, 0x3E1A1C00, 0x3E1B3C00, 0x3E1BB800, 0x3E1B9C00, 0x3E1AF000, 0x3E19B800
+	dword 0x3E17FC00, 0x3E15C400, 0x3E132000, 0x3E100C00, 0x3E0C9800, 0x3E08CC00, 0x3E04AC00, 0x3E004400
+	dword 0x3DF73000, 0x3DED6800, 0x3DE33800, 0x3DD8B800, 0x3DCDE800, 0x3DC2E800, 0x3DB7B800, 0x3DAC6800
+	dword 0x3DA10800, 0x3D95A000, 0x3D8A4800, 0x3D7DF000, 0x3D679000, 0x3D517000, 0x3D3BC000, 0x3D267000
+	dword 0x3D11A000, 0x3CFAC000, 0x3CD38000, 0x3CAD8000, 0x3C88E000, 0x3C4B8000, 0x3C084000, 0x3B900000
+	dword 0x3A340000, 0xBB390000, 0xBBC90000, 0xBC174000, 0xBC468000, 0xBC728000, 0xBC8D6000, 0xBCA00000
+	dword 0xBCB0C000, 0xBCBFE000, 0xBCCD8000, 0xBCD96000, 0xBCE3C000, 0xBCECA000, 0xBCF40000, 0xBCFA0000
+	dword 0x3CFEA000, 0x3D00F000, 0x3D020000, 0x3D027000, 0x3D025000, 0x3D01B000, 0x3D009000, 0x3CFE0000
+	dword 0x3CFA2000, 0x3CF54000, 0x3CEFE000, 0x3CE9C000, 0x3CE32000, 0x3CDBE000, 0x3CD44000, 0x3CCC4000
+	dword 0x3CC3E000, 0x3CBB4000, 0x3CB28000, 0x3CA98000, 0x3CA06000, 0x3C974000, 0x3C8E2000, 0x3C850000
+	dword 0x3C77C000, 0x3C65C000, 0x3C540000, 0x3C42C000, 0x3C31C000, 0x3C214000, 0x3C114000, 0x3C01C000
+	dword 0x3BE58000, 0x3BC88000, 0x3BAD8000, 0x3B930000, 0x3B740000, 0x3B450000, 0x3B190000, 0x3ADE0000
+	dword 0x3A900000, 0x3A100000, 0x38000000, 0xB9E80000, 0xBA640000, 0xBAA60000, 0xBAD40000, 0xBAFE0000
+	dword 0xBB120000, 0xBB230000, 0xBB310000, 0xBB3D0000, 0xBB480000, 0xBB500000, 0xBB570000, 0xBB5D0000
+	dword 0xBB600000, 0xBB630000, 0xBB640000, 0xBB640000, 0xBB630000, 0xBB610000, 0xBB5E0000, 0xBB5A0000
+	dword 0x3B550000, 0x3B500000, 0x3B4A0000, 0x3B440000, 0x3B3E0000, 0x3B370000, 0x3B300000, 0x3B290000
+	dword 0x3B210000, 0x3B1A0000, 0x3B130000, 0x3B0B0000, 0x3B040000, 0x3AFA0000, 0x3AEA0000, 0x3ADE0000
+	dword 0x3AD00000, 0x3AC20000, 0x3AB60000, 0x3AAA0000, 0x3A9E0000, 0x3A920000, 0x3A880000, 0x3A7C0000
+	dword 0x3A680000, 0x3A540000, 0x3A440000, 0x3A340000, 0x3A240000, 0x3A180000, 0x3A0C0000, 0x39F80000
+	dword 0x39E80000, 0x39D00000, 0x39C00000, 0x39A80000, 0x39980000, 0x39880000, 0x39800000, 0x39600000
+	dword 0x39500000, 0x39300000, 0x39200000, 0x39100000, 0x39000000, 0x38E00000, 0x38E00000, 0x38C00000
+	dword 0x38A00000, 0x38A00000, 0x38800000, 0x38800000, 0x38400000, 0x38400000, 0x38000000, 0x38000000
+	dword 0x38000000, 0x38000000, 0x37800000, 0x37800000, 0x37800000, 0x37800000, 0x37800000, 0x37800000
+	]=]
+end
+
+// ============================================================================
+// Code (text, align=16)
+// ============================================================================
+
+region text, align=16
+
+function _u32_to_f32(u: u32): f32
+	local cvt: _F32U32
+	cvt.u = u
+	return cvt.f
+end
+
+function _f32_to_u32(f: f32): u32
+	local cvt: _F32U32
+	cvt.f = f
+	return cvt.u
+end
+
+function _tbl_bitrate_m1_ptr(): *const u16
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_bitrate_m1
+	]=]
+	return p as *const u16
+end
+
+function _tbl_bitrate_m2_ptr(): *const u16
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_bitrate_m2
+	]=]
+	return p as *const u16
+end
+
+function _tbl_sample_rate_ptr(): *const u32
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_sample_rate
+	]=]
+	return p as *const u32
+end
+
+function _tbl_sfb_long_ptr(): *const u16
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_sfb_long
+	]=]
+	return p as *const u16
+end
+
+function _tbl_sfb_short_ptr(): *const u16
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_sfb_short
+	]=]
+	return p as *const u16
+end
+
+function _tbl_slen1_ptr(): *const u8
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_slen1
+	]=]
+	return p as *const u8
+end
+
+function _tbl_slen2_ptr(): *const u8
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_slen2
+	]=]
+	return p as *const u8
+end
+
+function _tbl_pretab_ptr(): *const u8
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_pretab
+	]=]
+	return p as *const u8
+end
+
+function _tbl_nr_sfb_ptr(): *const u8
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_nr_sfb
+	]=]
+	return p as *const u8
+end
+
+function _tbl_aa_cs_ptr(): *const f32
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_aa_cs
+	]=]
+	return p as *const f32
+end
+
+function _tbl_aa_ca_ptr(): *const f32
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_aa_ca
+	]=]
+	return p as *const f32
+end
+
+function _tbl_pow2_frac_ptr(): *const f32
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_pow2_frac
+	]=]
+	return p as *const f32
+end
+
+function _tbl_is_m1_l_ptr(): *const f32
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_is_m1_l
+	]=]
+	return p as *const f32
+end
+
+function _tbl_is_m1_r_ptr(): *const f32
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_is_m1_r
+	]=]
+	return p as *const f32
+end
+
+function _tbl_huff_index_ptr(): *const u16
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_huff_index
+	]=]
+	return p as *const u16
+end
+
+function _tbl_huff_linbits_ptr(): *const u8
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_huff_linbits
+	]=]
+	return p as *const u8
+end
+
+function _tbl_huff_tab32_ptr(): *const u8
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_huff_tab32
+	]=]
+	return p as *const u8
+end
+
+function _tbl_huff_tab33_ptr(): *const u8
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_huff_tab33
+	]=]
+	return p as *const u8
+end
+
+function _tbl_huff_tabs_ptr(): *const i16
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_huff_tabs
+	]=]
+	return p as *const i16
+end
+
+function _tbl_synth_d_ptr(): *const f32
+	local p: u64
+	asm portable (out(a = p @ abi.ret0), clobber()) [=[
+		addr @a, _tbl_synth_d
+	]=]
+	return p as *const f32
+end
+
+// ---- 0. Basic Memory, Endian & Bit-Reader Helpers ----
+
+function _zero_bytes(dst: *u8, len: usize)
+	local i: usize = 0
+	while i < len do
+		dst[i] = 0
+		i = i + 1
+	end
+end
+
+function _copy_bytes(dst: *u8, src: *const u8, len: usize)
+	local i: usize = 0
+	while i < len do
+		dst[i] = src[i]
+		i = i + 1
+	end
+end
+
+function _move_bytes(dst: *u8, src: *const u8, len: usize)
+	if len == 0 or (dst as usize) == (src as usize) then
+		return
+	end
+	if (dst as usize) > (src as usize) then
+		local i: usize = len
+		while i > 0 do
+			i = i - 1
+			dst[i] = src[i]
+		end
+	else
+		local i: usize = 0
+		while i < len do
+			dst[i] = src[i]
+			i = i + 1
+		end
+	end
+end
+
+function _read_be32(p: *const u8): u32
+	return ((p[0] as u32) << 24) | ((p[1] as u32) << 16) | ((p[2] as u32) << 8) | (p[3] as u32)
+end
+
+function _br_peek_bits(br: *const _BitReader, nbits: u32): u32
+	if nbits == 0 then
+		return 0
+	end
+	local buf: *const u8 = br.buf
+	local pos: u64 = br.pos
+	local lim_bytes: u64 = (br.limit + 7) >> 3
+	local byte_idx: u64 = pos >> 3
+	local bit_off: u32 = (pos & 7) as u32
+	local rsh: u32 = 32 - nbits
+
+	local val: u32 = 0
+	if byte_idx < lim_bytes then
+		val = val | ((buf[byte_idx as usize] as u32) << 24)
+	end
+	if (byte_idx + 1) < lim_bytes then
+		val = val | ((buf[(byte_idx + 1) as usize] as u32) << 16)
+	end
+	if (byte_idx + 2) < lim_bytes then
+		val = val | ((buf[(byte_idx + 2) as usize] as u32) << 8)
+	end
+	if (byte_idx + 3) < lim_bytes then
+		val = val | (buf[(byte_idx + 3) as usize] as u32)
+	end
+
+	val = (val << bit_off) >> rsh
+	return val
+end
+
+function _br_read_bits(br: *_BitReader, nbits: u32): u32
+	if nbits == 0 then
+		return 0
+	end
+	local v: u32 = _br_peek_bits(br, nbits)
+	br.pos = br.pos + (nbits as u64)
+	return v
+end
+
+// ---- 1. Frame Header Parser ----
+
+function _parse_header(hdr_ptr: *const u8, si: *_SideInfo): u32
+	local hdr: u32 = _read_be32(hdr_ptr)
+	if (hdr >> 21) ~= 0x7FF then
+		return 0
+	end
+	local ver: u32 = (hdr >> 19) & 3
+	if ver == 1 then
+		return 0
+	end
+	local layer: u32 = (hdr >> 17) & 3
+	if layer ~= 1 then
+		return 0
+	end
+	local br_idx: u32 = (hdr >> 12) & 15
+	if br_idx == 0 or br_idx == 15 then
+		return 0
+	end
+	local sr_idx: u32 = (hdr >> 10) & 3
+	if sr_idx == 3 then
+		return 0
+	end
+	if ver == 2 then
+		sr_idx = sr_idx + 3
+	elseif ver == 0 then
+		sr_idx = sr_idx + 6
+	end
+
+	local br_kbps: u32 = 0
+	if ver == 3 then
+		local tbl: *const u16 = _tbl_bitrate_m1_ptr()
+		br_kbps = tbl[br_idx as usize] as u32
+	else
+		local tbl: *const u16 = _tbl_bitrate_m2_ptr()
+		br_kbps = tbl[br_idx as usize] as u32
+	end
+	local bitrate: u32 = br_kbps * 1000
+	local sr_tbl: *const u32 = _tbl_sample_rate_ptr()
+	local sample_rate: u32 = sr_tbl[sr_idx as usize]
+
+	local coef: u64 = 72
+	if ver == 3 then
+		coef = 144
+	end
+	local pad: u32 = (hdr >> 9) & 1
+	local frame_size: u32 = (((coef * (bitrate as u64)) / (sample_rate as u64)) as u32) + pad
+
+	if (si as usize) ~= 0 then
+		si.hdr_ver = ver
+		si.hdr_sr_idx = sr_idx
+		si.hdr_frame_size = frame_size
+		si.hdr_bitrate = bitrate
+		si.hdr_sample_rate = sample_rate
+
+		local mode: u32 = (hdr >> 6) & 3
+		si.hdr_mode = mode
+		local channels: u32 = 2
+		if mode == 3 then
+			channels = 1
+		end
+		si.hdr_channels = channels
+		si.hdr_mode_ext = (hdr >> 4) & 3
+
+		local ngr: u32 = 1
+		if ver == 3 then
+			ngr = 2
+		end
+		si.hdr_n_granules = ngr
+
+		local side_off: u32 = 4
+		if ((hdr >> 16) & 1) == 0 then
+			side_off = 6
+		end
+		si.hdr_side_off = side_off
+
+		local side_len: u32 = 0
+		if ver == 3 then
+			if channels == 1 then
+				side_len = 17
+			else
+				side_len = 32
+			end
+		else
+			if channels == 1 then
+				side_len = 9
+			else
+				side_len = 17
+			end
+		end
+		local main_off: u32 = side_off + side_len
+		si.hdr_main_off = main_off
+
+		if frame_size < main_off then
+			return 0
+		end
+	end
+	return 1
+end
+
+// ---- 2. Precomputed Trig, Window & Pow43 Table Initialization ----
+
+function _mp3_init_tables(scr: *u8)
+	// 1) _SCR_POW43[0..1023]: i^(4/3) = i * cbrt(i) as f32
+	local pow43: *u32 = ((scr as usize) + _SCR_POW43) as *u32
+	local i: u64 = 0
+	while i < 1024 do
+		if i == 0 then
+			pow43[0] = 0
+		else
+			local fi: u64 = fb.from_u64(i)
+			local cb: u64 = fb.cbrt(fi)
+			local prod: u64 = fb.mul(fi, cb)
+			pow43[i as usize] = fb.to_f32(prod) as u32
+		end
+		i = i + 1
+	end
+
+	// 2) _SCR_COS_SYNTH[64][32]: cos((16 + i) * (2*k + 1) * pi / 64)
+	local cos_synth: *u32 = ((scr as usize) + _SCR_COS_SYNTH) as *u32
+	i = 0
+	while i < 64 do
+		local k: u64 = 0
+		while k < 32 do
+			local arg: u64 = fb.mul(fb.from_u64((16 + i) * (2 * k + 1)), _F64_PI_DIV_64)
+			cos_synth[(i * 32 + k) as usize] = fb.to_f32(fb.cos(arg)) as u32
+			k = k + 1
+		end
+		i = i + 1
+	end
+
+	// 3) _SCR_IMDCT_WIN: win0[36], win1[36], win2[12], win3[36]
+	local win: *u32 = ((scr as usize) + _SCR_IMDCT_WIN) as *u32
+	i = 0
+	while i < 36 do
+		local arg: u64 = fb.mul(fb.add(fb.from_u64(i), _F64_HALF), _F64_PI_DIV_36)
+		win[_WIN0_ELEM + (i as usize)] = fb.to_f32(fb.sin(arg)) as u32
+		i = i + 1
+	end
+
+	i = 0
+	while i < 36 do
+		local val: u32 = 0
+		if i < 18 then
+			val = win[_WIN0_ELEM + (i as usize)]
+		elseif i < 24 then
+			val = _F32_ONE
+		elseif i < 30 then
+			local arg: u64 = fb.mul(fb.add(fb.from_u64(i - 18), _F64_HALF), _F64_PI_DIV_12)
+			val = fb.to_f32(fb.sin(arg)) as u32
+		end
+		win[_WIN1_ELEM + (i as usize)] = val
+		i = i + 1
+	end
+
+	i = 0
+	while i < 12 do
+		local arg: u64 = fb.mul(fb.add(fb.from_u64(i), _F64_HALF), _F64_PI_DIV_12)
+		win[_WIN2_ELEM + (i as usize)] = fb.to_f32(fb.sin(arg)) as u32
+		i = i + 1
+	end
+
+	i = 0
+	while i < 36 do
+		local val: u32 = 0
+		if i < 6 then
+			val = 0
+		elseif i < 12 then
+			local arg: u64 = fb.mul(fb.add(fb.from_u64(i - 6), _F64_HALF), _F64_PI_DIV_12)
+			val = fb.to_f32(fb.sin(arg)) as u32
+		elseif i < 18 then
+			val = _F32_ONE
+		else
+			val = win[_WIN0_ELEM + (i as usize)]
+		end
+		win[_WIN3_ELEM + (i as usize)] = val
+		i = i + 1
+	end
+
+	// 4) _SCR_COS36[36][18]: cos((pi/72) * (2*i + 19) * (2*k + 1))
+	local cos36: *u32 = ((scr as usize) + _SCR_COS36) as *u32
+	i = 0
+	while i < 36 do
+		local k: u64 = 0
+		while k < 18 do
+			local arg: u64 = fb.mul(fb.from_u64((2 * i + 19) * (2 * k + 1)), _F64_PI_DIV_72)
+			cos36[(i * 18 + k) as usize] = fb.to_f32(fb.cos(arg)) as u32
+			k = k + 1
+		end
+		i = i + 1
+	end
+
+	// 5) _SCR_COS12[12][6]: cos((pi/24) * (2*i + 7) * (2*k + 1))
+	local cos12: *u32 = ((scr as usize) + _SCR_COS12) as *u32
+	i = 0
+	while i < 12 do
+		local k: u64 = 0
+		while k < 6 do
+			local arg: u64 = fb.mul(fb.from_u64((2 * i + 7) * (2 * k + 1)), _F64_PI_DIV_24)
+			cos12[(i * 6 + k) as usize] = fb.to_f32(fb.cos(arg)) as u32
+			k = k + 1
+		end
+		i = i + 1
+	end
+end
+
+// ---- 3. Input Buffer Refill ----
+
+function _in_fill(dec: *Mp3Decoder, min_bytes: u64): isize
+	local buf: *u8 = dec.scratch
+	local pos: u64 = dec.in_pos as u64
+	local len: u64 = dec.in_len as u64
+	local avail: u64 = len - pos
+	if avail >= min_bytes then
+		return avail as isize
+	end
+
+	if pos > 0 then
+		if avail > 0 then
+			_move_bytes(buf, ((buf as usize) + (pos as usize)) as *const u8, avail as usize)
+		end
+		dec.in_pos = 0
+		dec.in_len = avail as u32
+	end
+
+	if dec.in_eof ~= 0 then
+		return avail as isize
+	end
+
+	while avail < min_bytes do
+		local room: u64 = _IN_BUF_CAP - avail
+		if room == 0 then
+			break
+		end
+		local n: isize = astream.source_read(dec.src, ((buf as usize) + (avail as usize)) as *u8, room as usize)
+		if n < 0 then
+			return n
+		end
+		if n == 0 then
+			dec.in_eof = 1
+			break
+		end
+		avail = avail + (n as u64)
+		dec.in_len = avail as u32
+	end
+	return avail as isize
+end
+
+// ---- 4. Side Info Parser (MPEG-1 & MPEG-2/2.5) ----
+
+function _parse_side_info(frame_ptr: *const u8, si: *_SideInfo): u32
+	local ver: u32 = si.hdr_ver
+	local nch: u32 = si.hdr_channels
+	local ngr: u32 = si.hdr_n_granules
+
+	local side_off: u32 = si.hdr_side_off
+	si.br.buf = ((frame_ptr as usize) + (side_off as usize)) as *const u8
+	si.br.pos = 0
+	si.br.limit = ((si.hdr_main_off - side_off) as u64) << 3
+
+	local k: usize = 0
+	while k < 8 do
+		si.scfsi[k] = 0
+		k = k + 1
+	end
+
+	if ver == 3 then
+		si.main_data_begin = _br_read_bits(&si.br, 9)
+		if nch == 1 then
+			_br_read_bits(&si.br, 5)
+		else
+			_br_read_bits(&si.br, 3)
+		end
+		local ch: u32 = 0
+		while ch < nch do
+			local band: u32 = 0
+			while band < 4 do
+				si.scfsi[(ch * 4 + band) as usize] = _br_read_bits(&si.br, 1) as u8
+				band = band + 1
+			end
+			ch = ch + 1
+		end
+	else
+		si.main_data_begin = _br_read_bits(&si.br, 8)
+		if nch == 1 then
+			_br_read_bits(&si.br, 1)
+		else
+			_br_read_bits(&si.br, 2)
+		end
+	end
+
+	local gr: u32 = 0
+	while gr < ngr do
+		local ch: u32 = 0
+		while ch < nch do
+			local g: *_GrInfo = &si.gr[(gr * 2 + ch) as usize]
+			g.part23_len = _br_read_bits(&si.br, 12) as u16
+			local bv: u32 = _br_read_bits(&si.br, 9)
+			if bv > 288 then
+				return 0
+			end
+			g.big_values = bv as u16
+			g.global_gain = _br_read_bits(&si.br, 8) as u16
+			if ver == 3 then
+				g.scf_compress = _br_read_bits(&si.br, 4) as u16
+			else
+				g.scf_compress = _br_read_bits(&si.br, 9) as u16
+			end
+			local ws: u32 = _br_read_bits(&si.br, 1)
+			g.win_switch = ws as u8
+
+			if ws ~= 0 then
+				local bt: u32 = _br_read_bits(&si.br, 2)
+				if bt == 0 then
+					return 0
+				end
+				g.block_type = bt as u8
+				local mb: u32 = _br_read_bits(&si.br, 1)
+				g.mixed_block = mb as u8
+				g.tab_sel[0] = _br_read_bits(&si.br, 5) as u8
+				g.tab_sel[1] = _br_read_bits(&si.br, 5) as u8
+				g.tab_sel[2] = 0
+				g.sub_gain[0] = _br_read_bits(&si.br, 3) as u8
+				g.sub_gain[1] = _br_read_bits(&si.br, 3) as u8
+				g.sub_gain[2] = _br_read_bits(&si.br, 3) as u8
+				if bt == 2 and mb == 0 then
+					g.reg0_cnt = 8
+				else
+					g.reg0_cnt = 7
+				end
+				g.reg1_cnt = 36
+			else
+				g.block_type = 0
+				g.mixed_block = 0
+				g.sub_gain[0] = 0
+				g.sub_gain[1] = 0
+				g.sub_gain[2] = 0
+				g.tab_sel[0] = _br_read_bits(&si.br, 5) as u8
+				g.tab_sel[1] = _br_read_bits(&si.br, 5) as u8
+				g.tab_sel[2] = _br_read_bits(&si.br, 5) as u8
+				g.reg0_cnt = _br_read_bits(&si.br, 4) as u8
+				g.reg1_cnt = _br_read_bits(&si.br, 3) as u8
+			end
+
+			if ver == 3 then
+				g.preflag = _br_read_bits(&si.br, 1) as u8
+			else
+				g.preflag = 0
+			end
+			g.scf_scale = _br_read_bits(&si.br, 1) as u8
+			g.count1_tab = _br_read_bits(&si.br, 1) as u8
+
+			ch = ch + 1
+		end
+		gr = gr + 1
+	end
+
+	return 1
+end
+
+// ---- 5. Scalefactor Decoder (MPEG-1 & MPEG-2/2.5 LSF) ----
+
+function _decode_scalefactors(si: *_SideInfo, gr: u32, ch: u32)
+	local g: *_GrInfo = &si.gr[(gr * 2 + ch) as usize]
+	local is_short: u32 = 0
+	if g.win_switch ~= 0 and g.block_type == 2 then
+		is_short = 1
+	end
+	local is_mixed: u32 = g.mixed_block as u32
+
+	if si.hdr_ver == 3 then
+		// MPEG-1
+		local sfc: usize = g.scf_compress as usize
+		local slen1: u32 = _tbl_slen1_ptr()[sfc] as u32
+		local slen2: u32 = _tbl_slen2_ptr()[sfc] as u32
+
+		local k: usize = 0
+		while k < 40 do
+			si.is_illegal[k] = 7
+			k = k + 1
+		end
+
+		if is_short ~= 0 then
+			local start_sfb: u32 = 0
+			if is_mixed ~= 0 then
+				local sfb: u32 = 0
+				while sfb < 8 do
+					si.scf_l[(ch * 24 + sfb) as usize] = _br_read_bits(&si.br, slen1) as u8
+					sfb = sfb + 1
+				end
+				start_sfb = 3
+			end
+			local sfb: u32 = start_sfb
+			while sfb < 12 do
+				local bits: u32 = slen2
+				if sfb < 6 then
+					bits = slen1
+				end
+				local w: u32 = 0
+				while w < 3 do
+					si.scf_s[(ch * 40 + sfb * 3 + w) as usize] = _br_read_bits(&si.br, bits) as u8
+					w = w + 1
+				end
+				sfb = sfb + 1
+			end
+			si.scf_s[(ch * 40 + 36) as usize] = 0
+			si.scf_s[(ch * 40 + 37) as usize] = 0
+			si.scf_s[(ch * 40 + 38) as usize] = 0
+		else
+			local base: usize = (ch * 24) as usize
+			if gr == 0 or si.scfsi[(ch * 4 + 0) as usize] == 0 then
+				local sfb: usize = 0
+				while sfb < 6 do
+					si.scf_l[base + sfb] = _br_read_bits(&si.br, slen1) as u8
+					sfb = sfb + 1
+				end
+			end
+			if gr == 0 or si.scfsi[(ch * 4 + 1) as usize] == 0 then
+				local sfb: usize = 6
+				while sfb < 11 do
+					si.scf_l[base + sfb] = _br_read_bits(&si.br, slen1) as u8
+					sfb = sfb + 1
+				end
+			end
+			if gr == 0 or si.scfsi[(ch * 4 + 2) as usize] == 0 then
+				local sfb: usize = 11
+				while sfb < 16 do
+					si.scf_l[base + sfb] = _br_read_bits(&si.br, slen2) as u8
+					sfb = sfb + 1
+				end
+			end
+			if gr == 0 or si.scfsi[(ch * 4 + 3) as usize] == 0 then
+				local sfb: usize = 16
+				while sfb < 21 do
+					si.scf_l[base + sfb] = _br_read_bits(&si.br, slen2) as u8
+					sfb = sfb + 1
+				end
+			end
+			si.scf_l[base + 21] = 0
+		end
+	else
+		// MPEG-2 / 2.5 (LSF)
+		local k: usize = 0
+		while k < 40 do
+			si.is_illegal[k] = 0
+			k = k + 1
+		end
+
+		local is_ist_ch1: u32 = 0
+		if si.hdr_mode == 1 and (si.hdr_mode_ext & 1) ~= 0 and ch == 1 then
+			is_ist_ch1 = 1
+		end
+
+		local slen: [4]u32
+		local sfc: u32 = g.scf_compress as u32
+		local tab_idx: u32 = 0
+
+		if is_ist_ch1 == 0 then
+			if sfc < 400 then
+				local hi: u32 = sfc >> 4
+				slen[0] = hi / 5
+				slen[1] = hi % 5
+				slen[2] = (sfc >> 2) & 3
+				slen[3] = sfc & 3
+				g.preflag = 0
+				tab_idx = 0
+			elseif sfc < 500 then
+				local v: u32 = sfc - 400
+				local hi: u32 = v >> 2
+				slen[0] = hi / 5
+				slen[1] = hi % 5
+				slen[2] = v & 3
+				slen[3] = 0
+				g.preflag = 0
+				tab_idx = 1
+			else
+				local v: u32 = sfc - 500
+				slen[0] = v / 3
+				slen[1] = v % 3
+				slen[2] = 0
+				slen[3] = 0
+				g.preflag = 1
+				tab_idx = 2
+			end
+		else
+			sfc = sfc >> 1
+			g.preflag = 0
+			if sfc < 180 then
+				slen[0] = sfc / 36
+				local rem: u32 = sfc % 36
+				slen[1] = rem / 6
+				slen[2] = rem % 6
+				slen[3] = 0
+				tab_idx = 3
+			elseif sfc < 244 then
+				local v: u32 = sfc - 180
+				slen[0] = v >> 4
+				slen[1] = (v >> 2) & 3
+				slen[2] = v & 3
+				slen[3] = 0
+				tab_idx = 4
+			else
+				local v: u32 = sfc - 244
+				slen[0] = v / 3
+				slen[1] = v % 3
+				slen[2] = 0
+				slen[3] = 0
+				tab_idx = 5
+			end
+		end
+
+		local blk_idx: u32 = 0
+		if is_short ~= 0 then
+			if is_mixed ~= 0 then
+				blk_idx = 2
+			else
+				blk_idx = 1
+			end
+		end
+		local nr_tbl: *const u8 = _tbl_nr_sfb_ptr()
+		local nr_off: usize = (tab_idx * 12 + blk_idx * 4) as usize
+
+		if is_short == 0 then
+			local base: usize = (ch * 24) as usize
+			local flat: usize = 0
+			local p: usize = 0
+			while p < 4 do
+				local cnt: u32 = nr_tbl[nr_off + p] as u32
+				local bits: u32 = slen[p]
+				local ill: u8 = (((1 as u32) << bits) - 1) as u8
+				while cnt > 0 do
+					local val: u8 = _br_read_bits(&si.br, bits) as u8
+					if flat < 21 then
+						si.scf_l[base + flat] = val
+						if ch == 1 then
+							si.is_illegal[flat] = ill
+						end
+					end
+					flat = flat + 1
+					cnt = cnt - 1
+				end
+				p = p + 1
+			end
+			si.scf_l[base + 21] = 0
+		else
+			local base_s: usize = (ch * 40) as usize
+			local base_l: usize = (ch * 24) as usize
+			local flat: usize = 0
+			local p: usize = 0
+			while p < 4 do
+				local cnt: u32 = nr_tbl[nr_off + p] as u32
+				local bits: u32 = slen[p]
+				local ill: u8 = (((1 as u32) << bits) - 1) as u8
+				while cnt > 0 do
+					local val: u8 = _br_read_bits(&si.br, bits) as u8
+					if is_mixed ~= 0 then
+						if flat < 6 then
+							si.scf_l[base_l + flat] = val
+						elseif (flat + 3) < 36 then
+							si.scf_s[base_s + flat + 3] = val
+						end
+					elseif flat < 36 then
+						si.scf_s[base_s + flat] = val
+					end
+					if ch == 1 and flat < 39 then
+						si.is_illegal[flat] = ill
+					end
+					flat = flat + 1
+					cnt = cnt - 1
+				end
+				p = p + 1
+			end
+			si.scf_s[base_s + 36] = 0
+			si.scf_s[base_s + 37] = 0
+			si.scf_s[base_s + 38] = 0
+		end
+	end
+end
+
+// ---- 6. Complete ISO Huffman Decoder ----
+
+function _decode_huffman(scr: *u8, gr: u32, ch: u32)
+	local si: *_SideInfo = ((scr as usize) + _SCR_SIDE_INFO) as *_SideInfo
+	local g: *_GrInfo = &si.gr[(gr * 2 + ch) as usize]
+	local is_buf: *i32 = ((scr as usize) + _SCR_IS_BUF) as *i32
+	local sfb_long: *const u16 = _tbl_sfb_long_ptr()
+
+	local reg1: u32 = 0
+	local reg2: u32 = 0
+	if g.win_switch ~= 0 then
+		if g.block_type == 2 and g.mixed_block == 0 then
+			if si.hdr_sr_idx == 8 then
+				reg1 = 54
+			else
+				reg1 = 36
+			end
+			reg2 = 576
+		else
+			local idx: u32 = (g.reg0_cnt as u32) + 1
+			if idx > 22 then
+				idx = 22
+			end
+			reg1 = sfb_long[(si.hdr_sr_idx * 23 + idx) as usize] as u32
+			reg2 = 576
+		end
+	else
+		local r0: u32 = g.reg0_cnt as u32
+		local idx1: u32 = r0 + 1
+		if idx1 > 22 then
+			idx1 = 22
+		end
+		reg1 = sfb_long[(si.hdr_sr_idx * 23 + idx1) as usize] as u32
+		local idx2: u32 = r0 + (g.reg1_cnt as u32) + 2
+		if idx2 > 22 then
+			idx2 = 22
+		end
+		reg2 = sfb_long[(si.hdr_sr_idx * 23 + idx2) as usize] as u32
+	end
+
+	local big_end: u32 = (g.big_values as u32) << 1
+	if big_end > 576 then
+		big_end = 576
+	end
+
+	local gr_end: u64 = si.br.gr_end
+	local linbits_tbl: *const u8 = _tbl_huff_linbits_ptr()
+	local huff_idx_tbl: *const u16 = _tbl_huff_index_ptr()
+	local huff_tabs: *const i16 = _tbl_huff_tabs_ptr()
+
+	local idx: u32 = 0
+	while idx < big_end do
+		if si.br.pos >= gr_end then
+			break
+		end
+		local tab: u32 = 0
+		if idx < reg1 then
+			tab = g.tab_sel[0] as u32
+		elseif idx < reg2 then
+			tab = g.tab_sel[1] as u32
+		else
+			tab = g.tab_sel[2] as u32
+		end
+
+		local val_x: i32 = 0
+		local val_y: i32 = 0
+
+		if tab ~= 0 and tab ~= 4 and tab ~= 14 then
+			local linb: u32 = linbits_tbl[tab as usize] as u32
+			local cb_base: usize = huff_idx_tbl[tab as usize] as usize
+
+			local peek: u32 = _br_peek_bits(&si.br, 5)
+			local leaf: i32 = huff_tabs[cb_base + (peek as usize)] as i32
+			local cur_w: u32 = 5
+
+			while leaf < 0 do
+				si.br.pos = si.br.pos + (cur_w as u64)
+				cur_w = (leaf & 7) as u32
+				local sub_off: usize = (-(leaf >> 3)) as usize
+				local p2: u32 = _br_peek_bits(&si.br, cur_w)
+				leaf = huff_tabs[cb_base + sub_off + (p2 as usize)] as i32
+			end
+
+			si.br.pos = si.br.pos + ((leaf >> 8) as u64)
+			val_x = leaf & 15
+			val_y = (leaf >> 4) & 15
+
+			if val_x == 15 and linb > 0 then
+				val_x = val_x + (_br_read_bits(&si.br, linb) as i32)
+			end
+			if val_x ~= 0 then
+				if _br_read_bits(&si.br, 1) ~= 0 then
+					val_x = -val_x
+				end
+			end
+
+			if val_y == 15 and linb > 0 then
+				val_y = val_y + (_br_read_bits(&si.br, linb) as i32)
+			end
+			if val_y ~= 0 then
+				if _br_read_bits(&si.br, 1) ~= 0 then
+					val_y = -val_y
+				end
+			end
+		end
+
+		is_buf[idx as usize] = val_x
+		is_buf[(idx + 1) as usize] = val_y
+		idx = idx + 2
+	end
+
+	// Count1 quads
+	local c1_tbl: *const u8 = _tbl_huff_tab32_ptr()
+	if g.count1_tab ~= 0 then
+		c1_tbl = _tbl_huff_tab33_ptr()
+	end
+
+	while idx <= 572 do
+		if si.br.pos >= gr_end then
+			break
+		end
+		local p4: u32 = _br_peek_bits(&si.br, 4)
+		local leaf: u32 = c1_tbl[p4 as usize] as u32
+		if (leaf & 8) == 0 then
+			local extra: u32 = leaf & 3
+			local sub_base: u32 = leaf >> 3
+			local px: u32 = _br_peek_bits(&si.br, 4 + extra)
+			local mask: u32 = ((1 as u32) << extra) - 1
+			leaf = c1_tbl[(sub_base + (px & mask)) as usize] as u32
+		end
+
+		local nbits: u64 = (leaf & 7) as u64
+		if (si.br.pos + nbits) > gr_end then
+			break
+		end
+		si.br.pos = si.br.pos + nbits
+
+		local q: u32 = 0
+		while q < 4 do
+			local bit: u32 = (leaf >> (7 - q)) & 1
+			local v: i32 = 0
+			if bit ~= 0 then
+				if _br_read_bits(&si.br, 1) ~= 0 then
+					v = -1
+				else
+					v = 1
+				end
+			end
+			is_buf[(idx + q) as usize] = v
+			q = q + 1
+		end
+		idx = idx + 4
+	end
+
+	g.rzero = idx as u16
+	while idx < 576 do
+		is_buf[idx as usize] = 0
+		idx = idx + 1
+	end
+	si.br.pos = gr_end
+end
+
+// ---- 7. Requantization ----
+
+function _requantize(scr: *u8, gr: u32, ch: u32)
+	local si: *_SideInfo = ((scr as usize) + _SCR_SIDE_INFO) as *_SideInfo
+	local g: *_GrInfo = &si.gr[(gr * 2 + ch) as usize]
+	local sr_idx: u32 = si.hdr_sr_idx
+	local gg_base: i64 = (g.global_gain as i64) - 210
+	local scf_sh: i64 = 2
+	if g.scf_scale ~= 0 then
+		scf_sh = 4
+	end
+	local preflag: u32 = g.preflag as u32
+	local is_short: u32 = 0
+	if g.win_switch ~= 0 and g.block_type == 2 then
+		is_short = 1
+	end
+	local is_mixed: u32 = g.mixed_block as u32
+
+	local is_buf: *const i32 = ((scr as usize) + _SCR_IS_BUF) as *const i32
+	local xr: *f32 = ((scr as usize) + _SCR_XR_BUF + ((ch as usize) * 2304)) as *f32
+	local pow43: *const u32 = ((scr as usize) + _SCR_POW43) as *const u32
+	local sfb_long: *const u16 = _tbl_sfb_long_ptr()
+	local sfb_short: *const u16 = _tbl_sfb_short_ptr()
+	local pretab: *const u8 = _tbl_pretab_ptr()
+	local pow2_frac: *const f32 = _tbl_pow2_frac_ptr()
+
+	local sfb: u32 = 0
+	local win: u32 = 0
+	local sfb_rem: u32 = 0
+	local sf_val: i64 = 0
+	local sub_g: i64 = 0
+
+	local idx: u32 = 0
+	while idx < 576 do
+		local cur_short: u32 = 0
+		if is_short ~= 0 and (is_mixed == 0 or idx >= 36) then
+			cur_short = 1
+		end
+
+		if sfb_rem == 0 then
+			if cur_short == 0 then
+				if idx == 0 then
+					sfb = 0
+				else
+					sfb = sfb + 1
+				end
+				if sfb > 21 then
+					sfb = 21
+				end
+				local off: usize = (sr_idx * 23 + sfb) as usize
+				sfb_rem = (sfb_long[off + 1] as u32) - (sfb_long[off] as u32)
+				local sv: u32 = si.scf_l[(ch * 24 + sfb) as usize] as u32
+				if preflag ~= 0 then
+					sv = sv + (pretab[sfb as usize] as u32)
+				end
+				sf_val = sv as i64
+				sub_g = 0
+			else
+				if idx == 0 then
+					sfb = 0
+					win = 0
+				elseif idx == 36 and is_mixed ~= 0 then
+					sfb = 3
+					win = 0
+				else
+					win = win + 1
+					if win >= 3 then
+						win = 0
+						sfb = sfb + 1
+					end
+				end
+				if sfb > 12 then
+					sfb = 12
+				end
+				local off: usize = (sr_idx * 14 + sfb) as usize
+				sfb_rem = (sfb_short[off + 1] as u32) - (sfb_short[off] as u32)
+				sf_val = si.scf_s[(ch * 40 + sfb * 3 + win) as usize] as i64
+				sub_g = g.sub_gain[win as usize] as i64
+			end
+		end
+
+		sfb_rem = sfb_rem - 1
+
+		local sample: i32 = is_buf[idx as usize]
+		if sample == 0 then
+			xr[idx as usize] = 0.0
+		else
+			local neg: u32 = 0
+			local mag: u64 = 0
+			if sample < 0 then
+				neg = 1
+				mag = (-(sample as i64)) as u64
+			else
+				mag = sample as u64
+			end
+
+			local q_exp: i64 = gg_base - (sub_g << 3) - scf_sh * sf_val
+
+			local p43_bits: u32 = 0
+			if mag < 1024 then
+				p43_bits = pow43[mag as usize]
+			else
+				local fm: u64 = fb.from_u64(mag)
+				p43_bits = fb.to_f32(fb.mul(fm, fb.cbrt(fm))) as u32
+			end
+
+			local exp_i: i64 = (q_exp >> 2) + 127
+			local out_bits: u32 = 0
+			if exp_i > 0 then
+				if exp_i > 254 then
+					exp_i = 254
+				end
+				local p2_int: f32 = _u32_to_f32((exp_i as u32) << 23)
+				local p2_fr: f32 = pow2_frac[(q_exp & 3) as usize]
+				local val_f: f32 = _u32_to_f32(p43_bits) * (p2_int * p2_fr)
+				out_bits = _f32_to_u32(val_f)
+			end
+
+			if neg ~= 0 then
+				out_bits = out_bits ^ _F32_SIGN_BIT
+			end
+			xr[idx as usize] = _u32_to_f32(out_bits)
+		end
+
+		idx = idx + 1
+	end
+end
+
+// ---- 8. Joint Stereo (Mid-Side & MPEG-1/MPEG-2 Intensity Stereo) ----
+
+function _apply_stereo(scr: *u8, gr: u32)
+	local si: *_SideInfo = ((scr as usize) + _SCR_SIDE_INFO) as *_SideInfo
+	if si.hdr_mode ~= 1 or si.hdr_channels ~= 2 or si.hdr_mode_ext == 0 then
+		return
+	end
+
+	local mode_ext: u32 = si.hdr_mode_ext
+	local ver: u32 = si.hdr_ver
+	local sr_idx: u32 = si.hdr_sr_idx
+	local g0: *_GrInfo = &si.gr[(gr * 2) as usize]
+	local g1: *_GrInfo = &si.gr[(gr * 2 + 1) as usize]
+	local rzero1: u32 = g1.rzero as u32
+	local m2_sh: u32 = (g1.scf_compress as u32) & 1
+
+	local xl: *f32 = ((scr as usize) + _SCR_XR_BUF) as *f32
+	local xr: *f32 = ((scr as usize) + _SCR_XR_BUF + 2304) as *f32
+	local inv_sqrt2: f32 = _u32_to_f32(_F32_INV_SQRT2)
+
+	// Fast path: MS stereo only
+	if mode_ext == 2 then
+		local i: usize = 0
+		while i < 576 do
+			local l: f32 = xl[i]
+			local r: f32 = xr[i]
+			xl[i] = (l + r) * inv_sqrt2
+			xr[i] = (l - r) * inv_sqrt2
+			i = i + 1
+		end
+		return
+	end
+
+	local is_short: u32 = 0
+	if g0.win_switch ~= 0 and g0.block_type == 2 then
+		is_short = 1
+	end
+	local is_mixed: u32 = g0.mixed_block as u32
+
+	local sfb_long: *const u16 = _tbl_sfb_long_ptr()
+	local sfb_short: *const u16 = _tbl_sfb_short_ptr()
+	local is_m1_l: *const f32 = _tbl_is_m1_l_ptr()
+	local is_m1_r: *const f32 = _tbl_is_m1_r_ptr()
+	local pow2_frac: *const f32 = _tbl_pow2_frac_ptr()
+
+	local sfb: u32 = 0
+	local win: u32 = 0
+	local sfb_rem: u32 = 0
+	local is_band_active: u32 = 0
+	local kl: f32 = 1.0
+	local kr: f32 = 1.0
+
+	local idx: u32 = 0
+	while idx < 576 do
+		if sfb_rem == 0 then
+			local cur_short: u32 = 0
+			if is_short ~= 0 and (is_mixed == 0 or idx >= 36) then
+				cur_short = 1
+			end
+
+			local is_pos: u32 = 0
+			local illegal: u32 = 0
+			if cur_short == 0 then
+				if idx == 0 then
+					sfb = 0
+				else
+					sfb = sfb + 1
+				end
+				if sfb > 21 then
+					sfb = 21
+				end
+				local off: usize = (sr_idx * 23 + sfb) as usize
+				sfb_rem = (sfb_long[off + 1] as u32) - (sfb_long[off] as u32)
+				is_pos = si.scf_l[(24 + sfb) as usize] as u32
+				illegal = si.is_illegal[sfb as usize] as u32
+			else
+				if idx == 0 then
+					sfb = 0
+					win = 0
+				elseif idx == 36 and is_mixed ~= 0 then
+					sfb = 3
+					win = 0
+				else
+					win = win + 1
+					if win >= 3 then
+						win = 0
+						sfb = sfb + 1
+					end
+				end
+				if sfb > 12 then
+					sfb = 12
+				end
+				local off: usize = (sr_idx * 14 + sfb) as usize
+				sfb_rem = (sfb_short[off + 1] as u32) - (sfb_short[off] as u32)
+				local sw: usize = (sfb * 3 + win) as usize
+				is_pos = si.scf_s[40 + sw] as u32
+				illegal = si.is_illegal[sw] as u32
+			end
+
+			if idx >= rzero1 and is_pos < illegal then
+				is_band_active = 1
+				if ver == 3 then
+					local p: u32 = is_pos
+					if p > 6 then
+						p = 6
+					end
+					kl = is_m1_l[p as usize]
+					kr = is_m1_r[p as usize]
+				else
+					if is_pos == 0 then
+						kl = 1.0
+						kr = 1.0
+					else
+						local q: u32 = (is_pos + 1) >> 1
+						if m2_sh ~= 0 then
+							q = q << 1
+						end
+						local q_neg: i64 = -(q as i64)
+						local exp_bits: u32 = (((q_neg >> 2) + 127) as u32) << 23
+						local ratio: f32 = _u32_to_f32(exp_bits) * pow2_frac[(q_neg & 3) as usize]
+						if (is_pos & 1) ~= 0 then
+							kl = ratio
+							kr = 1.0
+						else
+							kl = 1.0
+							kr = ratio
+						end
+					end
+				end
+			else
+				is_band_active = 0
+			end
+		end
+
+		sfb_rem = sfb_rem - 1
+
+		if is_band_active ~= 0 then
+			local v: f32 = xl[idx as usize]
+			xl[idx as usize] = v * kl
+			xr[idx as usize] = v * kr
+		elseif (mode_ext & 2) ~= 0 then
+			local l: f32 = xl[idx as usize]
+			local r: f32 = xr[idx as usize]
+			xl[idx as usize] = (l + r) * inv_sqrt2
+			xr[idx as usize] = (l - r) * inv_sqrt2
+		end
+
+		idx = idx + 1
+	end
+end
+
+// ---- 9. Short-Block Reordering ----
+
+function _reorder_short(scr: *u8, gr: u32, ch: u32)
+	local si: *_SideInfo = ((scr as usize) + _SCR_SIDE_INFO) as *_SideInfo
+	local g: *_GrInfo = &si.gr[(gr * 2 + ch) as usize]
+	if g.win_switch == 0 or g.block_type ~= 2 then
+		return
+	end
+
+	local start_sfb: u32 = 0
+	local src_i: u32 = 0
+	if g.mixed_block ~= 0 then
+		start_sfb = 3
+		src_i = 36
+	end
+
+	local sr_idx: u32 = si.hdr_sr_idx
+	local xr: *f32 = ((scr as usize) + _SCR_XR_BUF + ((ch as usize) * 2304)) as *f32
+	local dst: *f32 = ((scr as usize) + _SCR_REORD_BUF) as *f32
+	local sfb_short: *const u16 = _tbl_sfb_short_ptr()
+
+	if src_i == 36 then
+		_copy_bytes(dst as *u8, xr as *const u8, 144)
+	end
+
+	local sfb: u32 = start_sfb
+	while sfb < 13 do
+		local off: usize = (sr_idx * 14 + sfb) as usize
+		local sfb_start: u32 = sfb_short[off] as u32
+		local sfb_len: u32 = (sfb_short[off + 1] as u32) - sfb_start
+
+		local w: u32 = 0
+		while w < 3 do
+			local j: u32 = 0
+			while j < sfb_len do
+				local lin: u32 = sfb_start + j
+				local sb: u32 = lin / 6
+				local k: u32 = lin - sb * 6
+				local dst_idx: usize = (sb * 18 + w * 6 + k) as usize
+				dst[dst_idx] = xr[src_i as usize]
+				src_i = src_i + 1
+				j = j + 1
+			end
+			w = w + 1
+		end
+		sfb = sfb + 1
+	end
+
+	_copy_bytes(xr as *u8, dst as *const u8, 2304)
+end
+
+// ---- 10. Anti-Aliasing Butterflies ----
+
+function _antialias(xr: *f32, n_boundaries: u32)
+	if n_boundaries == 0 then
+		return
+	end
+	local cs: *const f32 = _tbl_aa_cs_ptr()
+	local ca: *const f32 = _tbl_aa_ca_ptr()
+	local sb: u32 = 0
+	while sb < n_boundaries do
+		local base: usize = (sb * 18) as usize
+		local i: usize = 0
+		while i < 8 do
+			local a: f32 = xr[base + 17 - i]
+			local b: f32 = xr[base + 18 + i]
+			local c: f32 = cs[i]
+			local s: f32 = ca[i]
+			xr[base + 17 - i] = a * c - b * s
+			xr[base + 18 + i] = b * c + a * s
+			i = i + 1
+		end
+		sb = sb + 1
+	end
+end
+
+// ---- 11. IMDCT (36-point & 3x12-point) + Windowing + Overlap-Add + Frequency Inversion ----
+
+function _imdct_and_ola(scr: *u8, gr: u32, ch: u32)
+	local si: *_SideInfo = ((scr as usize) + _SCR_SIDE_INFO) as *_SideInfo
+	local g: *_GrInfo = &si.gr[(gr * 2 + ch) as usize]
+	local btype: u32 = 0
+	local mixed: u32 = 0
+	if g.win_switch ~= 0 then
+		btype = g.block_type as u32
+		mixed = g.mixed_block as u32
+	end
+
+	local xr: *f32 = ((scr as usize) + _SCR_XR_BUF + ((ch as usize) * 2304)) as *f32
+	local prev: *f32 = ((scr as usize) + _SCR_PREV_BLCK + ((ch as usize) * 2304)) as *f32
+	local win_base: *const f32 = ((scr as usize) + _SCR_IMDCT_WIN) as *const f32
+	local cos36: *const f32 = ((scr as usize) + _SCR_COS36) as *const f32
+	local cos12: *const f32 = ((scr as usize) + _SCR_COS12) as *const f32
+	local raw: [36]f32
+
+	local sb: u32 = 0
+	while sb < 32 do
+		local sb_off: usize = (sb * 18) as usize
+		local is_short_sb: u32 = 0
+		if btype == 2 and (mixed == 0 or sb >= 2) then
+			is_short_sb = 1
+		end
+
+		if is_short_sb ~= 0 then
+			local z: usize = 0
+			while z < 36 do
+				raw[z] = 0.0
+				z = z + 1
+			end
+			local w: usize = 0
+			while w < 3 do
+				local in_off: usize = sb_off + w * 6
+				local i: usize = 0
+				while i < 12 do
+					local sum: f32 = 0.0
+					local k: usize = 0
+					while k < 6 do
+						sum = sum + xr[in_off + k] * cos12[i * 6 + k]
+						k = k + 1
+					end
+					raw[6 + 6 * w + i] = raw[6 + 6 * w + i] + sum * win_base[_WIN2_ELEM + i]
+					i = i + 1
+				end
+				w = w + 1
+			end
+		else
+			local wtype: u32 = btype
+			if mixed ~= 0 and sb < 2 then
+				wtype = 0
+			end
+			local win_off: usize = _WIN0_ELEM
+			if wtype == 1 then
+				win_off = _WIN1_ELEM
+			elseif wtype == 3 then
+				win_off = _WIN3_ELEM
+			end
+			local i: usize = 0
+			while i < 36 do
+				local sum: f32 = 0.0
+				local k: usize = 0
+				while k < 18 do
+					sum = sum + xr[sb_off + k] * cos36[i * 18 + k]
+					k = k + 1
+				end
+				raw[i] = sum * win_base[win_off + i]
+				i = i + 1
+			end
+		end
+
+		local i: usize = 0
+		while i < 18 do
+			local out_v: f32 = raw[i] + prev[sb_off + i]
+			if ((sb & (i as u32)) & 1) ~= 0 then
+				out_v = _u32_to_f32(_f32_to_u32(out_v) ^ _F32_SIGN_BIT)
+			end
+			xr[sb_off + i] = out_v
+			prev[sb_off + i] = raw[i + 18]
+			i = i + 1
+		end
+
+		sb = sb + 1
+	end
+end
+
+// ---- 12. 32-Subband Polyphase Synthesis Filterbank ----
+
+function _synth_granule(scr: *u8, gr: u32)
+	local si: *_SideInfo = ((scr as usize) + _SCR_SIDE_INFO) as *_SideInfo
+	local nch: usize = si.hdr_channels as usize
+	local u_vec: *f32 = ((scr as usize) + _SCR_SYNTH_U) as *f32
+	local d_tbl: *const f32 = _tbl_synth_d_ptr()
+	local cos_synth: *const f32 = ((scr as usize) + _SCR_COS_SYNTH) as *const f32
+	local pcm_base: *f32 = ((scr as usize) + _SCR_PCM_OUT + ((gr as usize) * 576 * nch * 4)) as *f32
+	local sub_s: [32]f32
+
+	local ch: usize = 0
+	while ch < nch do
+		local v_vec: *f32 = ((scr as usize) + _SCR_SYNTH_V + ch * 4096) as *f32
+		local xr: *const f32 = ((scr as usize) + _SCR_XR_BUF + ch * 2304) as *const f32
+
+		local slot: usize = 0
+		while slot < 18 do
+			local k: usize = 0
+			while k < 32 do
+				sub_s[k] = xr[k * 18 + slot]
+				k = k + 1
+			end
+
+			// Shift V[0..959] -> V[64..1023]
+			_move_bytes(((v_vec as usize) + 256) as *u8, v_vec as *const u8, 3840)
+
+			// Matrixing 32 -> 64
+			local i: usize = 0
+			while i < 64 do
+				local sum: f32 = 0.0
+				local c_off: usize = i * 32
+				k = 0
+				while k < 32 do
+					sum = sum + cos_synth[c_off + k] * sub_s[k]
+					k = k + 1
+				end
+				v_vec[i] = sum
+				i = i + 1
+			end
+
+			// Build U[512]
+			i = 0
+			while i < 8 do
+				local j: usize = 0
+				while j < 32 do
+					u_vec[i * 64 + j] = v_vec[i * 128 + j]
+					u_vec[i * 64 + 32 + j] = v_vec[i * 128 + 96 + j]
+					j = j + 1
+				end
+				i = i + 1
+			end
+
+			// Window & sum 32 PCM samples
+			local j: usize = 0
+			while j < 32 do
+				local sum: f32 = 0.0
+				local m: usize = 0
+				while m < 16 do
+					local idx: usize = j + m * 32
+					sum = sum + u_vec[idx] * d_tbl[idx]
+					m = m + 1
+				end
+				pcm_base[(slot * 32 + j) * nch + ch] = sum
+				j = j + 1
+			end
+
+			slot = slot + 1
+		end
+
+		ch = ch + 1
+	end
+end
+
+// ---- 13. Frame Decoding Orchestrator ----
+
+function _decode_next_frame(dec: *Mp3Decoder): i32
+	local scr: *u8 = dec.scratch
+	local si: *_SideInfo = ((scr as usize) + _SCR_SIDE_INFO) as *_SideInfo
+
+	while true do
+		local scan_rem: u64 = _MAX_SCAN_BYTES
+		local fsize: u64 = 0
+
+		// Sync scan for next valid Layer III frame
+		while true do
+			local avail: isize = _in_fill(dec, 4)
+			if avail < 0 then
+				return avail as i32
+			end
+			if (avail as u64) < 4 then
+				return 0
+			end
+
+			local cur_p: *const u8 = ((scr as usize) + (dec.in_pos as usize)) as *const u8
+			// Quick check for ID3v1 "TAG" at end of stream (128 bytes left)
+			if cur_p[0] == 0x54 and cur_p[1] == 0x41 and cur_p[2] == 0x47 and dec.in_eof ~= 0 and (avail as u64) == 128 then
+				return 0
+			end
+
+			if _parse_header(cur_p, si) ~= 0 then
+				if si.hdr_ver == dec.mpeg_ver and si.hdr_sr_idx == dec.sr_idx and si.hdr_channels == dec.channels then
+					fsize = si.hdr_frame_size as u64
+					local favail: isize = _in_fill(dec, fsize)
+					if favail < 0 then
+						return favail as i32
+					end
+					if (favail as u64) < fsize then
+						return 0
+					end
+					break
+				end
+			end
+
+			dec.in_pos = dec.in_pos + 1
+			if scan_rem == 0 then
+				return at.Status.CORRUPT
+			end
+			scan_rem = scan_rem - 1
+		end
+
+		local fptr: *const u8 = ((scr as usize) + (dec.in_pos as usize)) as *const u8
+		dec.in_pos = dec.in_pos + (fsize as u32)
+
+		if _parse_side_info(fptr, si) == 0 then
+			dec.res_len = 0
+			continue
+		end
+
+		local mdb: u64 = si.main_data_begin as u64
+		local moff: u64 = si.hdr_main_off as u64
+		local mlen: u64 = fsize - moff
+
+		local res_len: u64 = dec.res_len as u64
+		if res_len > _RES_MAX_HIST then
+			res_len = _RES_MAX_HIST
+			dec.res_len = _RES_MAX_HIST as u32
+		end
+
+		local res_buf: *u8 = ((scr as usize) + _SCR_RESERVOIR) as *u8
+		_copy_bytes(((res_buf as usize) + (res_len as usize)) as *u8, ((fptr as usize) + (moff as usize)) as *const u8, mlen as usize)
+
+		// Zero-pad 8 bytes after appended main_data for safe bit peeking
+		local pad_off: usize = (res_len + mlen) as usize
+		local z: usize = 0
+		while z < 8 do
+			res_buf[pad_off + z] = 0
+			z = z + 1
+		end
+
+		if mdb > res_len then
+			local new_len: u64 = res_len + mlen
+			if new_len > _RES_MAX_HIST then
+				local drop: u64 = new_len - _RES_MAX_HIST
+				_move_bytes(res_buf, ((res_buf as usize) + (drop as usize)) as *const u8, _RES_MAX_HIST as usize)
+				new_len = _RES_MAX_HIST
+			end
+			dec.res_len = new_len as u32
+			continue
+		end
+
+		local start_byte: u64 = res_len - mdb
+		si.br.buf = ((res_buf as usize) + (start_byte as usize)) as *const u8
+		si.br.pos = 0
+		si.br.limit = (mdb + mlen) << 3
+
+		local ngr: u32 = si.hdr_n_granules
+		local nch: u32 = si.hdr_channels
+
+		local gr: u32 = 0
+		while gr < ngr do
+			local ch: u32 = 0
+			while ch < nch do
+				local g: *_GrInfo = &si.gr[(gr * 2 + ch) as usize]
+				local end_bit: u64 = si.br.pos + (g.part23_len as u64)
+				if end_bit > si.br.limit then
+					end_bit = si.br.limit
+				end
+				si.br.gr_end = end_bit
+
+				_decode_scalefactors(si, gr, ch)
+				_decode_huffman(scr, gr, ch)
+				_requantize(scr, gr, ch)
+				ch = ch + 1
+			end
+
+			_apply_stereo(scr, gr)
+
+			ch = 0
+			while ch < nch do
+				_reorder_short(scr, gr, ch)
+				local g: *_GrInfo = &si.gr[(gr * 2 + ch) as usize]
+				local n_aa: u32 = 31
+				if g.win_switch ~= 0 and g.block_type == 2 then
+					if g.mixed_block ~= 0 then
+						n_aa = 1
+					else
+						n_aa = 0
+					end
+				end
+				local xr: *f32 = ((scr as usize) + _SCR_XR_BUF + ((ch as usize) * 2304)) as *f32
+				_antialias(xr, n_aa)
+				_imdct_and_ola(scr, gr, ch)
+				ch = ch + 1
+			end
+
+			_synth_granule(scr, gr)
+			gr = gr + 1
+		end
+
+		// Update and compact bit reservoir to <= _RES_MAX_HIST
+		local new_len: u64 = res_len + mlen
+		if new_len > _RES_MAX_HIST then
+			local drop: u64 = new_len - _RES_MAX_HIST
+			_move_bytes(res_buf, ((res_buf as usize) + (drop as usize)) as *const u8, _RES_MAX_HIST as usize)
+			new_len = _RES_MAX_HIST
+		end
+		dec.res_len = new_len as u32
+
+		local frame_pcm: u32 = ngr * 576
+		if dec.skip_frames >= frame_pcm then
+			dec.skip_frames = dec.skip_frames - frame_pcm
+			continue
+		end
+		dec.pcm_pos = dec.skip_frames
+		dec.pcm_len = frame_pcm
+		dec.skip_frames = 0
+		return 1
+	end
+	return 0
+end
+
+// ============================================================================
+// Public API Routines
+// ============================================================================
+
+export function probe(head: *const u8, len: usize): u32
+	if (head as usize) == 0 or len < 4 then
+		return 0
+	end
+
+	// Check valid ID3v2 header
+	if len >= 10 then
+		if head[0] == 0x49 and head[1] == 0x44 and head[2] == 0x33 then
+			if head[3] < 0xFF and head[4] < 0xFF then
+				if ((head[6] | head[7] | head[8] | head[9]) & 0x80) == 0 then
+					return 95
+				end
+			end
+		end
+	end
+
+	local si0: _SideInfo
+	local si1: _SideInfo
+	local found: u32 = 0
+	local off: usize = 0
+	local limit: usize = len - 4
+	while off <= limit do
+		if head[off] == 0xFF then
+			if _parse_header(((head as usize) + off) as *const u8, &si0) ~= 0 then
+				found = 1
+				local next_off: usize = off + (si0.hdr_frame_size as usize)
+				if (next_off + 4) <= len then
+					if _parse_header(((head as usize) + next_off) as *const u8, &si1) ~= 0 then
+						if si0.hdr_ver == si1.hdr_ver and si0.hdr_sr_idx == si1.hdr_sr_idx then
+							return 95
+						end
+					end
+				end
+			end
+		end
+		off = off + 1
+		if off >= 4096 then
+			break
+		end
+	end
+
+	if found ~= 0 then
+		return 80
+	end
+	return 0
+end
+
+export function query_scratch(info: *const at.StreamInfo): usize
+	return _MP3_SCRATCH_BYTES
+end
+
+export function open(dec: *Mp3Decoder, src: *at.ByteSource, scratch: *const at.ScratchSlice, out_info: *at.StreamInfo): i32
+	if (dec as usize) == 0 or (src as usize) == 0 or (scratch as usize) == 0 then
+		return at.Status.INVALID
+	end
+	if scratch.buf == 0 then
+		return at.Status.INVALID
+	end
+	if scratch.len < _MP3_SCRATCH_BYTES then
+		return at.Status.BUFFER
+	end
+
+	local scr: *u8 = scratch.buf as *u8
+	local scr_len: usize = scratch.len
+
+	_zero_bytes(dec as *u8, 192)
+	dec.src = src
+	dec.scratch = scr
+	dec.scratch_len = scr_len
+
+	// Zero working scratch buffers
+	_zero_bytes(((scr as usize) + _SCR_RESERVOIR) as *u8, (_RES_CAP + 8192 + 4608 + 9216) as usize)
+	_zero_bytes(((scr as usize) + _SCR_TOC) as *u8, 128)
+
+	_mp3_init_tables(scr)
+
+	local fsz: i64 = astream.source_size(src)
+	if fsz >= 0 then
+		dec.file_size = fsz as u64
+	end
+
+	local off_cur: u64 = 0
+	local is_vbr: u32 = 0
+	local consumed_hdr: u32 = 0
+
+	// Skip leading ID3v2 tags
+	while true do
+		local avail: isize = _in_fill(dec, 10)
+		if avail < 0 then
+			return avail as i32
+		end
+		if (avail as u64) < 10 then
+			break
+		end
+		local p: *const u8 = ((scr as usize) + (dec.in_pos as usize)) as *const u8
+		if p[0] ~= 0x49 or p[1] ~= 0x44 or p[2] ~= 0x33 then
+			break
+		end
+		if ((p[6] | p[7] | p[8] | p[9]) & 0x80) ~= 0 then
+			break
+		end
+		local tag_sz: u64 = (((p[6] as u64) << 21) | ((p[7] as u64) << 14) | ((p[8] as u64) << 7) | (p[9] as u64)) + 10
+		if (p[5] & 0x10) ~= 0 then
+			tag_sz = tag_sz + 10
+		end
+		off_cur = off_cur + tag_sz
+
+		local buf_avail: u64 = (dec.in_len - dec.in_pos) as u64
+		if tag_sz <= buf_avail then
+			dec.in_pos = dec.in_pos + (tag_sz as u32)
+		else
+			local rem_skip: u64 = tag_sz - buf_avail
+			dec.in_pos = 0
+			dec.in_len = 0
+			local st: i32 = astream.source_skip(src, rem_skip)
+			if st < 0 then
+				return st
+			end
+		end
+	end
+
+	// Scan for first valid MP3 Layer III frame
+	local si: *_SideInfo = ((scr as usize) + _SCR_SIDE_INFO) as *_SideInfo
+	local scan_rem: u64 = _MAX_SCAN_BYTES
+	local fsize: u64 = 0
+	while true do
+		local avail: isize = _in_fill(dec, 4)
+		if avail < 0 then
+			return avail as i32
+		end
+		if (avail as u64) < 4 then
+			return at.Status.CORRUPT
+		end
+		local p: *const u8 = ((scr as usize) + (dec.in_pos as usize)) as *const u8
+		if _parse_header(p, si) ~= 0 then
+			fsize = si.hdr_frame_size as u64
+			local favail: isize = _in_fill(dec, fsize)
+			if favail < 0 then
+				return favail as i32
+			end
+			if (favail as u64) < fsize then
+				return at.Status.CORRUPT
+			end
+			break
+		end
+		dec.in_pos = dec.in_pos + 1
+		off_cur = off_cur + 1
+		if scan_rem == 0 then
+			return at.Status.CORRUPT
+		end
+		scan_rem = scan_rem - 1
+	end
+
+	dec.mpeg_ver = si.hdr_ver
+	if si.hdr_ver == 3 then
+		dec.spf = 1152
+	else
+		dec.spf = 576
+	end
+	dec.sr_idx = si.hdr_sr_idx
+	dec.channels = si.hdr_channels
+	dec.cbr_bitrate = si.hdr_bitrate
+
+	local fbase: usize = (scr as usize) + (dec.in_pos as usize)
+	local moff: u64 = si.hdr_main_off as u64
+	local parsed_xing: u32 = 0
+
+	if (moff + 8) <= fsize then
+		local magic: u32 = _read_be32((fbase + (moff as usize)) as *const u8)
+		if magic == _MAGIC_XING or magic == _MAGIC_INFO then
+			if magic == _MAGIC_XING then
+				is_vbr = 1
+			end
+			consumed_hdr = 1
+			parsed_xing = 1
+
+			local xoff: u64 = moff + 4
+			local xflags: u32 = _read_be32((fbase + (xoff as usize)) as *const u8)
+			xoff = xoff + 4
+
+			if (xflags & 1) ~= 0 and (xoff + 4) <= fsize then
+				dec.vbr_frames = _read_be32((fbase + (xoff as usize)) as *const u8)
+				xoff = xoff + 4
+			end
+			if (xflags & 2) ~= 0 and (xoff + 4) <= fsize then
+				dec.vbr_bytes = _read_be32((fbase + (xoff as usize)) as *const u8)
+				xoff = xoff + 4
+			end
+			if (xflags & 4) ~= 0 and (xoff + 100) <= fsize then
+				_copy_bytes(((scr as usize) + _SCR_TOC) as *u8, (fbase + (xoff as usize)) as *const u8, 100)
+				dec.has_toc = 1
+				xoff = xoff + 100
+			end
+			if (xflags & 8) ~= 0 then
+				xoff = xoff + 4
+			end
+
+			// Optional LAME/Lavc/Lavf gapless tag
+			if (xoff + 24) <= fsize then
+				local lmagic: u32 = _read_be32((fbase + (xoff as usize)) as *const u8)
+				if lmagic == _MAGIC_LAME or lmagic == _MAGIC_LAVC or lmagic == _MAGIC_LAVF then
+					local gp: *const u8 = (fbase + (xoff as usize) + 21) as *const u8
+					local delay: u32 = ((gp[0] as u32) << 4) | ((gp[1] as u32) >> 4)
+					local padding: u32 = (((gp[1] as u32) & 15) << 8) | (gp[2] as u32)
+					dec.encoder_delay = delay
+					dec.skip_frames = delay + (_MP3_DECODER_DELAY as u32)
+					dec.encoder_padding = padding
+				end
+			end
+		end
+	end
+
+	if parsed_xing == 0 and fsize >= 54 then
+		local vmagic: u32 = _read_be32((fbase + 36) as *const u8)
+		if vmagic == _MAGIC_VBRI then
+			is_vbr = 1
+			consumed_hdr = 1
+			dec.vbr_bytes = _read_be32((fbase + 46) as *const u8)
+			dec.vbr_frames = _read_be32((fbase + 50) as *const u8)
+		end
+	end
+
+	if consumed_hdr ~= 0 then
+		dec.in_pos = dec.in_pos + (fsize as u32)
+		off_cur = off_cur + fsize
+	end
+	dec.first_frame_off = off_cur
+
+	// Populate StreamInfo
+	pcm.format_init(&dec.info.format, si.hdr_sample_rate, dec.channels, at.SampleFormat.F32)
+	dec.info.codec = at.CodecId.MP3
+
+	local flags: u32 = 0
+	if src.seek ~= 0 then
+		flags = flags | at.StreamFlags.SEEKABLE
+	end
+	if is_vbr ~= 0 then
+		flags = flags | at.StreamFlags.VBR
+	end
+	dec.info.flags = flags
+
+	local total_frames: u64 = 0
+	if dec.vbr_frames > 0 then
+		total_frames = (dec.vbr_frames as u64) * (dec.spf as u64)
+		local trim: u64 = (dec.encoder_delay as u64) + (dec.encoder_padding as u64)
+		if total_frames > trim then
+			total_frames = total_frames - trim
+		end
+	elseif dec.file_size > dec.first_frame_off then
+		local est_frames: u64 = (dec.file_size - dec.first_frame_off) / fsize
+		total_frames = est_frames * (dec.spf as u64)
+	end
+	dec.info.total_frames = total_frames
+	dec.info.bitrate_bps = dec.cbr_bitrate
+	dec.info.pre_skip = dec.encoder_delay
+	dec.opened = 1
+
+	if (out_info as usize) ~= 0 then
+		_copy_bytes(out_info as *u8, (&dec.info) as *const u8, 64)
+	end
+	return at.Status.OK
+end
+
+export function read_f32(dec: *Mp3Decoder, dst: *f32, max_frames: u32): isize
+	if (dec as usize) == 0 or dec.opened == 0 then
+		return at.Status.INVALID as isize
+	end
+	if max_frames == 0 then
+		return 0
+	end
+	if (dst as usize) == 0 then
+		return at.Status.INVALID as isize
+	end
+
+	local rem: u64 = max_frames as u64
+	local done: u64 = 0
+	local fb_bytes: u64 = (dec.channels as u64) << 2
+
+	local total: u64 = dec.info.total_frames
+	if total > 0 then
+		if dec.cur_frame >= total then
+			return 0
+		end
+		local left: u64 = total - dec.cur_frame
+		if rem > left then
+			rem = left
+		end
+	end
+
+	local dst_p: *u8 = dst as *u8
+	local pcm_base: usize = (dec.scratch as usize) + _SCR_PCM_OUT
+
+	while rem > 0 do
+		if dec.pcm_pos >= dec.pcm_len then
+			local r: i32 = _decode_next_frame(dec)
+			if r < 0 then
+				if done > 0 then
+					return done as isize
+				end
+				return r as isize
+			end
+			if r == 0 then
+				break
+			end
+		end
+
+		local avail: u64 = (dec.pcm_len - dec.pcm_pos) as u64
+		local chunk: u64 = avail
+		if chunk > rem then
+			chunk = rem
+		end
+		local nbytes: usize = (chunk * fb_bytes) as usize
+		local src_p: *const u8 = (pcm_base + ((dec.pcm_pos as u64) * fb_bytes) as usize) as *const u8
+		_copy_bytes(dst_p, src_p, nbytes)
+
+		dec.pcm_pos = dec.pcm_pos + (chunk as u32)
+		dst_p = ((dst_p as usize) + nbytes) as *u8
+		done = done + chunk
+		rem = rem - chunk
+	end
+
+	dec.cur_frame = dec.cur_frame + done
+	return done as isize
+end
+
+export function read_i16(dec: *Mp3Decoder, dst: *i16, max_frames: u32): isize
+	if (dec as usize) == 0 or dec.opened == 0 then
+		return at.Status.INVALID as isize
+	end
+	if max_frames == 0 then
+		return 0
+	end
+	if (dst as usize) == 0 then
+		return at.Status.INVALID as isize
+	end
+
+	local rem: u64 = max_frames as u64
+	local done: u64 = 0
+	local ch: u64 = dec.channels as u64
+
+	local total: u64 = dec.info.total_frames
+	if total > 0 then
+		if dec.cur_frame >= total then
+			return 0
+		end
+		local left: u64 = total - dec.cur_frame
+		if rem > left then
+			rem = left
+		end
+	end
+
+	local dst_p: *u8 = dst as *u8
+	local pcm_base: usize = (dec.scratch as usize) + _SCR_PCM_OUT
+
+	while rem > 0 do
+		if dec.pcm_pos >= dec.pcm_len then
+			local r: i32 = _decode_next_frame(dec)
+			if r < 0 then
+				if done > 0 then
+					return done as isize
+				end
+				return r as isize
+			end
+			if r == 0 then
+				break
+			end
+		end
+
+		local avail: u64 = (dec.pcm_len - dec.pcm_pos) as u64
+		local chunk: u64 = avail
+		if chunk > rem then
+			chunk = rem
+		end
+		local src_f32: *const f32 = (pcm_base + (((dec.pcm_pos as u64) * ch) << 2) as usize) as *const f32
+		local st: i32 = pcm.from_f32(dst_p, src_f32, (chunk * ch) as usize, at.SampleFormat.I16)
+		if st ~= at.Status.OK then
+			if done > 0 then
+				return done as isize
+			end
+			return st as isize
+		end
+
+		dec.pcm_pos = dec.pcm_pos + (chunk as u32)
+		dst_p = ((dst_p as usize) + ((chunk * ch) << 1) as usize) as *u8
+		done = done + chunk
+		rem = rem - chunk
+	end
+
+	dec.cur_frame = dec.cur_frame + done
+	return done as isize
+end
+
+export function seek(dec: *Mp3Decoder, frame_idx: u64): i32
+	if (dec as usize) == 0 or dec.opened == 0 then
+		return at.Status.INVALID
+	end
+	if dec.src.seek == 0 then
+		return at.Status.UNSUPPORTED
+	end
+
+	local scr: *u8 = dec.scratch
+	local byte_off: u64 = 0
+	local skip: u64 = 0
+
+	if frame_idx == 0 then
+		byte_off = dec.first_frame_off
+		skip = dec.encoder_delay as u64
+		if (dec.encoder_delay | dec.encoder_padding) ~= 0 then
+			skip = skip + _MP3_DECODER_DELAY
+		end
+	elseif dec.has_toc ~= 0 and dec.info.total_frames > 0 and dec.vbr_bytes > 0 then
+		local pct: u64 = 99
+		if frame_idx < dec.info.total_frames then
+			pct = (frame_idx * 100) / dec.info.total_frames
+			if pct > 99 then
+				pct = 99
+			end
+		end
+		local toc: *const u8 = ((scr as usize) + _SCR_TOC) as *const u8
+		local entry: u64 = toc[pct as usize] as u64
+		byte_off = dec.first_frame_off + (((dec.vbr_bytes as u64) * entry) >> 8)
+		if dec.file_size > 0 and byte_off > dec.file_size then
+			byte_off = dec.file_size
+		end
+		skip = 0
+		if (dec.encoder_delay | dec.encoder_padding) ~= 0 then
+			skip = _MP3_DECODER_DELAY
+		end
+	else
+		// CBR fallback
+		local sr: u64 = (dec.info.format.sample_rate as u64) << 3
+		local avg_frame_bytes: u64 = 4
+		if sr > 0 then
+			avg_frame_bytes = ((dec.spf as u64) * (dec.cbr_bitrate as u64)) / sr
+			if avg_frame_bytes < 4 then
+				avg_frame_bytes = 4
+			end
+		end
+
+		local target_raw: u64 = frame_idx
+		if (dec.encoder_delay | dec.encoder_padding) ~= 0 then
+			local add_v: u64 = (dec.encoder_delay as u64) + _MP3_DECODER_DELAY
+			local sum: u64 = target_raw + add_v
+			if sum < target_raw then
+				target_raw = 0xFFFFFFFFFFFFFFFF
+			else
+				target_raw = sum
+			end
+		end
+
+		local spf: u64 = dec.spf as u64
+		local mp3_frame: u64 = target_raw / spf
+		skip = target_raw - mp3_frame * spf
+
+		if mp3_frame >= 2 then
+			mp3_frame = mp3_frame - 2
+			skip = skip + (spf << 1)
+		else
+			skip = skip + mp3_frame * spf
+			mp3_frame = 0
+		end
+
+		local limit: u64 = dec.file_size
+		if limit == 0 then
+			limit = 0x7FFFFFFFFFFFFFFF
+		end
+		if dec.first_frame_off >= limit then
+			byte_off = limit
+		else
+			local max_frames: u64 = (limit - dec.first_frame_off) / avg_frame_bytes
+			if mp3_frame > max_frames then
+				byte_off = limit
+			else
+				byte_off = dec.first_frame_off + avg_frame_bytes * mp3_frame
+			end
+		end
+	end
+
+	local st: i64 = astream.source_seek(dec.src, byte_off as i64, at.SeekWhence.SET)
+	if st < 0 then
+		return st as i32
+	end
+
+	dec.in_pos = 0
+	dec.in_len = 0
+	dec.in_eof = 0
+	dec.res_len = 0
+	dec.pcm_pos = 0
+	dec.pcm_len = 0
+	dec.skip_frames = skip as u32
+	dec.cur_frame = frame_idx
+
+	_zero_bytes(((scr as usize) + _SCR_SYNTH_V) as *u8, 8192 + 4608)
+	return at.Status.OK
+end
+
+export function reset(dec: *Mp3Decoder): i32
+	return seek(dec, 0)
+end
+
+export function fill_decoder_ops(out_ops: *at.DecoderOps)
+	if (out_ops as usize) == 0 then
+		return
+	end
+	local p_probe: u64
+	local p_query: u64
+	local p_open: u64
+	local p_read_f32: u64
+	local p_read_i16: u64
+	local p_seek: u64
+	local p_reset: u64
+	asm portable (out(a = p_probe @ abi.ret0), clobber()) [=[
+		addr.near @a, probe
+	]=]
+	asm portable (out(a = p_query @ abi.ret0), clobber()) [=[
+		addr.near @a, query_scratch
+	]=]
+	asm portable (out(a = p_open @ abi.ret0), clobber()) [=[
+		addr.near @a, open
+	]=]
+	asm portable (out(a = p_read_f32 @ abi.ret0), clobber()) [=[
+		addr.near @a, read_f32
+	]=]
+	asm portable (out(a = p_read_i16 @ abi.ret0), clobber()) [=[
+		addr.near @a, read_i16
+	]=]
+	asm portable (out(a = p_seek @ abi.ret0), clobber()) [=[
+		addr.near @a, seek
+	]=]
+	asm portable (out(a = p_reset @ abi.ret0), clobber()) [=[
+		addr.near @a, reset
+	]=]
+	out_ops.codec_id = at.CodecId.MP3
+	out_ops._pad = 0
+	out_ops.probe = p_probe
+	out_ops.query_scratch = p_query
+	out_ops.open = p_open
+	out_ops.read_f32 = p_read_f32
+	out_ops.read_i16 = p_read_i16
+	out_ops.seek = p_seek
+	out_ops.reset = p_reset
+end
+
+end

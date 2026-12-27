@@ -1,0 +1,2044 @@
+// std/audio/flac.hydro — Layer 1: Freestanding RFC 9639 Native FLAC & Ogg-FLAC Decoder and Encoder
+
+module_version 1, 0, 0
+
+import "types.asm" as at
+import "std/audio/types.asm" as at_std
+import "stream.asm" as astream
+import "pcm.asm" as pcm
+import "ogg.asm" as ogg
+
+const _MAGIC_FLAC: u32 = 0x43614C66
+const _MAGIC_OGGS: u32 = 0x5367674F
+
+const _DEC_OGG_BUF_OFF: usize = 0
+const _DEC_OGG_BUF_CAP: usize = 65536
+const _DEC_IN_BUF_OFF: usize = 65536
+const _DEC_IN_BUF_CAP: usize = 131072
+const _DEC_SEEK_BUF_OFF: usize = 196608
+const _DEC_MAX_SEEKS: u32 = 256
+const _DEC_PCM_BUF_OFF: usize = 204800
+const _DEC_MIN_SCRATCH: usize = 270336
+const _DEC_DEF_SCRATCH: usize = 524288
+
+const _ENC_MAX_BLK: u32 = 4096
+const _ENC_CH_STRIDE: usize = 32768
+const _ENC_MID_BUF_OFF: usize = 262144
+const _ENC_SIDE_BUF_OFF: usize = 294912
+const _ENC_RES_TMP_OFF: usize = 327680
+const _ENC_RES_BEST_OFF: usize = 360448
+const _ENC_OUT_BUF_OFF: usize = 393216
+const _ENC_OUT_BUF_CAP: usize = 131072
+const _ENC_DEF_SCRATCH: usize = 524288
+
+const _F32_INF_BITS: u32 = 0x7F800000
+const _F32_ABS_MASK: u32 = 0x7FFFFFFF
+
+union _F64U64
+	f: f64
+	u: u64
+end
+
+union _F32U32
+	f: f32
+	u: u32
+end
+
+export struct SeekPoint
+	sample_num: u64
+	stream_offset: u64
+	frame_samples: u32
+	_pad: u32
+end
+const assert(sizeof(SeekPoint) == 24)
+const assert(offsetof(SeekPoint, sample_num) == 0)
+const assert(offsetof(SeekPoint, stream_offset) == 8)
+const assert(offsetof(SeekPoint, frame_samples) == 16)
+
+export struct FlacDecoder
+	src: *at.ByteSource
+	scratch: *u8
+	scratch_len: usize
+	info: at.StreamInfo
+	ogg_st: ogg.SourceStream
+	first_frame_off: u64
+	file_size: u64
+	cur_frame: u64
+	total_samples: u64
+	in_file_off: u64
+	in_len: u32
+	in_pos: u32
+	min_blocksize: u32
+	max_blocksize: u32
+	min_framesize: u32
+	max_framesize: u32
+	sample_rate: u32
+	channels: u32
+	bps: u32
+	is_ogg: u32
+	ogg_hdr_rem: u32
+	seek_count: u32
+	blk_frames: u32
+	blk_pos: u32
+	eof_reached: u32
+	opened: u32
+	md5: [16]u8
+end
+const assert(sizeof(FlacDecoder) == 304)
+const assert(offsetof(FlacDecoder, src) == 0)
+const assert(offsetof(FlacDecoder, scratch) == 8)
+const assert(offsetof(FlacDecoder, scratch_len) == 16)
+const assert(offsetof(FlacDecoder, info) == 24)
+const assert(offsetof(FlacDecoder, ogg_st) == 88)
+const assert(offsetof(FlacDecoder, first_frame_off) == 184)
+const assert(offsetof(FlacDecoder, file_size) == 192)
+const assert(offsetof(FlacDecoder, cur_frame) == 200)
+const assert(offsetof(FlacDecoder, total_samples) == 208)
+const assert(offsetof(FlacDecoder, in_file_off) == 216)
+const assert(offsetof(FlacDecoder, in_len) == 224)
+const assert(offsetof(FlacDecoder, in_pos) == 228)
+const assert(offsetof(FlacDecoder, min_blocksize) == 232)
+const assert(offsetof(FlacDecoder, max_blocksize) == 236)
+const assert(offsetof(FlacDecoder, sample_rate) == 248)
+const assert(offsetof(FlacDecoder, channels) == 252)
+const assert(offsetof(FlacDecoder, bps) == 256)
+const assert(offsetof(FlacDecoder, is_ogg) == 260)
+const assert(offsetof(FlacDecoder, seek_count) == 268)
+const assert(offsetof(FlacDecoder, blk_frames) == 272)
+const assert(offsetof(FlacDecoder, blk_pos) == 276)
+const assert(offsetof(FlacDecoder, eof_reached) == 280)
+const assert(offsetof(FlacDecoder, opened) == 284)
+const assert(offsetof(FlacDecoder, md5) == 288)
+
+export struct FlacEncoder
+	sink: *at.ByteSink
+	scratch: *u8
+	scratch_len: usize
+	cfg: at.EncoderConfig
+	header_off: u64
+	total_samples: u64
+	frame_number: u64
+	sample_rate: u32
+	channels: u32
+	bps: u32
+	blocksize: u32
+	block_fill: u32
+	min_blocksize: u32
+	max_blocksize: u32
+	min_framesize: u32
+	max_framesize: u32
+	quality: u32
+	opened: u32
+	finished: u32
+end
+const assert(sizeof(FlacEncoder) == 136)
+const assert(offsetof(FlacEncoder, sink) == 0)
+const assert(offsetof(FlacEncoder, scratch) == 8)
+const assert(offsetof(FlacEncoder, scratch_len) == 16)
+const assert(offsetof(FlacEncoder, cfg) == 24)
+const assert(offsetof(FlacEncoder, header_off) == 64)
+const assert(offsetof(FlacEncoder, total_samples) == 72)
+const assert(offsetof(FlacEncoder, frame_number) == 80)
+const assert(offsetof(FlacEncoder, sample_rate) == 88)
+const assert(offsetof(FlacEncoder, channels) == 92)
+const assert(offsetof(FlacEncoder, bps) == 96)
+const assert(offsetof(FlacEncoder, blocksize) == 100)
+const assert(offsetof(FlacEncoder, block_fill) == 104)
+const assert(offsetof(FlacEncoder, min_blocksize) == 108)
+const assert(offsetof(FlacEncoder, max_blocksize) == 112)
+const assert(offsetof(FlacEncoder, min_framesize) == 116)
+const assert(offsetof(FlacEncoder, max_framesize) == 120)
+const assert(offsetof(FlacEncoder, quality) == 124)
+const assert(offsetof(FlacEncoder, opened) == 128)
+const assert(offsetof(FlacEncoder, finished) == 132)
+
+struct _BitR
+	data: *const u8
+	len: usize
+	pos: usize
+	bit_buf: u64
+	bit_count: u32
+	err: u32
+end
+
+struct _BitW
+	data: *u8
+	cap: usize
+	pos: usize
+	bit_buf: u64
+	bit_count: u32
+	err: u32
+end
+
+struct _FrameHdr
+	sample_num: u64
+	blocksize: u32
+	sample_rate: u32
+	channels: u32
+	ch_assign: u32
+	bps: u32
+	var_block: u32
+	hdr_bytes: u32
+	_pad: u32
+end
+
+struct _SubEncPlan
+	samples: *const i64
+	res_tmp: *i64
+	res_best: *i64
+	n: u32
+	sub_bps: u32
+	quality: u32
+	best_type: u32
+	best_bits: u64
+	best_po: u32
+	best_method: u32
+	best_qlp_sh: u32
+	best_order: u32
+	coeffs: [8]i64
+end
+
+region rodata, align=16
+asm [=[
+
+_flac_crc8_table:
+	byte 0x00, 0x07, 0x0E, 0x09, 0x1C, 0x1B, 0x12, 0x15, 0x38, 0x3F, 0x36, 0x31, 0x24, 0x23, 0x2A, 0x2D
+	byte 0x70, 0x77, 0x7E, 0x79, 0x6C, 0x6B, 0x62, 0x65, 0x48, 0x4F, 0x46, 0x41, 0x54, 0x53, 0x5A, 0x5D
+	byte 0xE0, 0xE7, 0xEE, 0xE9, 0xFC, 0xFB, 0xF2, 0xF5, 0xD8, 0xDF, 0xD6, 0xD1, 0xC4, 0xC3, 0xCA, 0xCD
+	byte 0x90, 0x97, 0x9E, 0x99, 0x8C, 0x8B, 0x82, 0x85, 0xA8, 0xAF, 0xA6, 0xA1, 0xB4, 0xB3, 0xBA, 0xBD
+	byte 0xC7, 0xC0, 0xC9, 0xCE, 0xDB, 0xDC, 0xD5, 0xD2, 0xFF, 0xF8, 0xF1, 0xF6, 0xE3, 0xE4, 0xED, 0xEA
+	byte 0xB7, 0xB0, 0xB9, 0xBE, 0xAB, 0xAC, 0xA5, 0xA2, 0x8F, 0x88, 0x81, 0x86, 0x93, 0x94, 0x9D, 0x9A
+	byte 0x27, 0x20, 0x29, 0x2E, 0x3B, 0x3C, 0x35, 0x32, 0x1F, 0x18, 0x11, 0x16, 0x03, 0x04, 0x0D, 0x0A
+	byte 0x57, 0x50, 0x59, 0x5E, 0x4B, 0x4C, 0x45, 0x42, 0x6F, 0x68, 0x61, 0x66, 0x73, 0x74, 0x7D, 0x7A
+	byte 0x89, 0x8E, 0x87, 0x80, 0x95, 0x92, 0x9B, 0x9C, 0xB1, 0xB6, 0xBF, 0xB8, 0xAD, 0xAA, 0xA3, 0xA4
+	byte 0xF9, 0xFE, 0xF7, 0xF0, 0xE5, 0xE2, 0xEB, 0xEC, 0xC1, 0xC6, 0xCF, 0xC8, 0xDD, 0xDA, 0xD3, 0xD4
+	byte 0x69, 0x6E, 0x67, 0x60, 0x75, 0x72, 0x7B, 0x7C, 0x51, 0x56, 0x5F, 0x58, 0x4D, 0x4A, 0x43, 0x44
+	byte 0x19, 0x1E, 0x17, 0x10, 0x05, 0x02, 0x0B, 0x0C, 0x21, 0x26, 0x2F, 0x28, 0x3D, 0x3A, 0x33, 0x34
+	byte 0x4E, 0x49, 0x40, 0x47, 0x52, 0x55, 0x5C, 0x5B, 0x76, 0x71, 0x78, 0x7F, 0x6A, 0x6D, 0x64, 0x63
+	byte 0x3E, 0x39, 0x30, 0x37, 0x22, 0x25, 0x2C, 0x2B, 0x06, 0x01, 0x08, 0x0F, 0x1A, 0x1D, 0x14, 0x13
+	byte 0xAE, 0xA9, 0xA0, 0xA7, 0xB2, 0xB5, 0xBC, 0xBB, 0x96, 0x91, 0x98, 0x9F, 0x8A, 0x8D, 0x84, 0x83
+	byte 0xDE, 0xD9, 0xD0, 0xD7, 0xC2, 0xC5, 0xCC, 0xCB, 0xE6, 0xE1, 0xE8, 0xEF, 0xFA, 0xFD, 0xF4, 0xF3
+
+_flac_crc16_table:
+	word 0x0000, 0x8005, 0x800F, 0x000A, 0x801B, 0x001E, 0x0014, 0x8011
+	word 0x8033, 0x0036, 0x003C, 0x8039, 0x0028, 0x802D, 0x8027, 0x0022
+	word 0x8063, 0x0066, 0x006C, 0x8069, 0x0078, 0x807D, 0x8077, 0x0072
+	word 0x0050, 0x8055, 0x805F, 0x005A, 0x804B, 0x004E, 0x0044, 0x8041
+	word 0x80C3, 0x00C6, 0x00CC, 0x80C9, 0x00D8, 0x80DD, 0x80D7, 0x00D2
+	word 0x00F0, 0x80F5, 0x80FF, 0x00FA, 0x80EB, 0x00EE, 0x00E4, 0x80E1
+	word 0x00A0, 0x80A5, 0x80AF, 0x00AA, 0x80BB, 0x00BE, 0x00B4, 0x80B1
+	word 0x8093, 0x0096, 0x009C, 0x8099, 0x0088, 0x808D, 0x8087, 0x0082
+	word 0x8183, 0x0186, 0x018C, 0x8189, 0x0198, 0x819D, 0x8197, 0x0192
+	word 0x01B0, 0x81B5, 0x81BF, 0x01BA, 0x81AB, 0x01AE, 0x01A4, 0x81A1
+	word 0x01E0, 0x81E5, 0x81EF, 0x01EA, 0x81FB, 0x01FE, 0x01F4, 0x81F1
+	word 0x81D3, 0x01D6, 0x01DC, 0x81D9, 0x01C8, 0x81CD, 0x81C7, 0x01C2
+	word 0x0140, 0x8145, 0x814F, 0x014A, 0x815B, 0x015E, 0x0154, 0x8151
+	word 0x8173, 0x0176, 0x017C, 0x8179, 0x0168, 0x816D, 0x8167, 0x0162
+	word 0x8123, 0x0126, 0x012C, 0x8129, 0x0138, 0x813D, 0x8137, 0x0132
+	word 0x0110, 0x8115, 0x811F, 0x011A, 0x810B, 0x010E, 0x0104, 0x8101
+	word 0x8303, 0x0306, 0x030C, 0x8309, 0x0318, 0x831D, 0x8317, 0x0312
+	word 0x0330, 0x8335, 0x833F, 0x033A, 0x832B, 0x032E, 0x0324, 0x8321
+	word 0x0360, 0x8365, 0x836F, 0x036A, 0x837B, 0x037E, 0x0374, 0x8371
+	word 0x8353, 0x0356, 0x035C, 0x8359, 0x0348, 0x834D, 0x8347, 0x0342
+	word 0x03C0, 0x83C5, 0x83CF, 0x03CA, 0x83DB, 0x03DE, 0x03D4, 0x83D1
+	word 0x83F3, 0x03F6, 0x03FC, 0x83F9, 0x03E8, 0x83ED, 0x83E7, 0x03E2
+	word 0x83A3, 0x03A6, 0x03AC, 0x83A9, 0x03B8, 0x83BD, 0x83B7, 0x03B2
+	word 0x0390, 0x8395, 0x839F, 0x039A, 0x838B, 0x038E, 0x0384, 0x8381
+	word 0x0280, 0x8285, 0x828F, 0x028A, 0x829B, 0x029E, 0x0294, 0x8291
+	word 0x82B3, 0x02B6, 0x02BC, 0x82B9, 0x02A8, 0x82AD, 0x82A7, 0x02A2
+	word 0x82E3, 0x02E6, 0x02EC, 0x82E9, 0x02F8, 0x82FD, 0x82F7, 0x02F2
+	word 0x02D0, 0x82D5, 0x82DF, 0x02DA, 0x82CB, 0x02CE, 0x02C4, 0x82C1
+	word 0x8243, 0x0246, 0x024C, 0x8249, 0x0258, 0x825D, 0x8257, 0x0252
+	word 0x0270, 0x8275, 0x827F, 0x027A, 0x826B, 0x026E, 0x0264, 0x8261
+	word 0x0220, 0x8225, 0x822F, 0x022A, 0x823B, 0x023E, 0x0234, 0x8231
+	word 0x8213, 0x0216, 0x021C, 0x8219, 0x0208, 0x820D, 0x8207, 0x0202
+
+_flac_srate_table:
+	dword 0, 88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000
+
+]=]
+end
+
+region text, align=16
+
+inline function _ptr_add(base: *u8, off: usize): *u8
+	return ((base as usize) + off) as *u8
+end
+
+inline function _le32(p: *const u8): u32
+	return (p[0] as u32) | ((p[1] as u32) << 8) | ((p[2] as u32) << 16) | ((p[3] as u32) << 24)
+end
+
+inline function _f64_from_bits(bits: u64): f64
+	local u: _F64U64
+	u.u = bits
+	return u.f
+end
+
+inline function _f64_to_bits(v: f64): u64
+	local u: _F64U64
+	u.f = v
+	return u.u
+end
+
+inline function _f32_from_bits(bits: u32): f32
+	local u: _F32U32
+	u.u = bits
+	return u.f
+end
+
+inline function _f32_to_bits(v: f32): u32
+	local u: _F32U32
+	u.f = v
+	return u.u
+end
+
+function _ilog2_u64(v: u64): u64
+	local x: u64 = v
+	local r: u64 = 0
+	while x > 1 do
+		x >>= 1
+		r += 1
+	end
+	return r
+end
+
+function _zero_bytes(dst: *u8, nbytes: usize)
+	local p64: *u64 = dst as *u64
+	local n8: usize = nbytes >> 3
+	local i: usize = 0
+	while i < n8 do p64[i] = 0; i += 1 end
+	i = n8 << 3
+	while i < nbytes do dst[i] = 0; i += 1 end
+end
+
+function _copy_bytes(dst: *u8, src: *const u8, nbytes: usize)
+	local i: usize = 0
+	while i < nbytes do dst[i] = src[i]; i += 1 end
+end
+
+export function crc8(data: *const u8, len: usize): u32
+	if data == nil or len == 0 then return 0 end
+	local tbl_addr: u64 = 0
+	asm portable (out(a = tbl_addr @ abi.ret0), clobber()) [=[ addr @a, _flac_crc8_table ]=]
+	local tbl: *const u8 = tbl_addr as *const u8
+	local crc: u32 = 0
+	local i: usize = 0
+	while i < len do
+		crc = tbl[((crc ^ (data[i] as u32)) & 0xFF) as usize] as u32
+		i += 1
+	end
+	return crc
+end
+
+export function crc16(data: *const u8, len: usize): u32
+	if data == nil or len == 0 then return 0 end
+	local tbl_addr: u64 = 0
+	asm portable (out(a = tbl_addr @ abi.ret0), clobber()) [=[ addr @a, _flac_crc16_table ]=]
+	local tbl: *const u16 = tbl_addr as *const u16
+	local crc: u32 = 0
+	local i: usize = 0
+	while i < len do
+		local idx: usize = (((crc >> 8) ^ (data[i] as u32)) & 0xFF) as usize
+		crc = ((crc << 8) & 0xFFFF) ^ (tbl[idx] as u32)
+		i += 1
+	end
+	return crc
+end
+
+function _br_read_bits(br: *_BitR, nbits: u32): u64
+	if nbits == 0 then return 0 end
+	local buf: u64 = br.bit_buf
+	local cnt: u32 = br.bit_count
+	local pos: usize = br.pos
+	local len: usize = br.len
+	while cnt <= 56 and pos < len do
+		buf = (buf << 8) | (br.data[pos] as u64)
+		pos += 1
+		cnt += 8
+	end
+	br.pos = pos
+	if cnt < nbits then
+		br.err = 1
+		br.bit_buf = buf
+		br.bit_count = cnt
+		return 0
+	end
+	cnt -= nbits
+	local val: u64 = buf >> (cnt as u64)
+	if cnt == 0 then
+		buf = 0
+	else
+		local sh: u64 = (64 - cnt) as u64
+		buf = (buf << sh) >> sh
+	end
+	br.bit_buf = buf
+	br.bit_count = cnt
+	return val
+end
+
+function _br_read_signed(br: *_BitR, nbits: u32): i64
+	local v: u64 = _br_read_bits(br, nbits)
+	if nbits > 0 and nbits < 64 then
+		local sh: i64 = (64 - nbits) as i64
+		return ((v as i64) << sh) >> sh
+	end
+	return v as i64
+end
+
+function _br_read_unary(br: *_BitR): u64
+	local q: u64 = 0
+	local buf: u64 = br.bit_buf
+	local cnt: u32 = br.bit_count
+	while true do
+		if cnt == 0 then
+			local pos: usize = br.pos
+			local len: usize = br.len
+			if pos >= len then
+				br.err = 1
+				return 0
+			end
+			while cnt <= 56 and pos < len do
+				buf = (buf << 8) | (br.data[pos] as u64)
+				pos += 1
+				cnt += 8
+			end
+			br.pos = pos
+		end
+		if buf == 0 then
+			q += cnt as u64
+			cnt = 0
+			if q > 1048576 then
+				br.err = 1
+				return 0
+			end
+			continue
+		end
+		cnt -= 1
+		local bit: u64 = (buf >> (cnt as u64)) & 1
+		if cnt == 0 then
+			buf = 0
+		else
+			local sh: u64 = (64 - cnt) as u64
+			buf = (buf << sh) >> sh
+		end
+		if bit ~= 0 then
+			br.bit_buf = buf
+			br.bit_count = cnt
+			return q
+		end
+		q += 1
+	end
+	return 0
+end
+
+function _br_align_byte(br: *_BitR)
+	local back: usize = (br.bit_count >> 3) as usize
+	if back <= br.pos then br.pos -= back else br.pos = 0 end
+	br.bit_buf = 0
+	br.bit_count = 0
+end
+
+function _bw_write_bits(bw: *_BitW, val_in: u64, nbits: u32)
+	if nbits == 0 or bw.err ~= 0 then return end
+	local val: u64 = val_in
+	if nbits < 64 then
+		local sh: u64 = (64 - nbits) as u64
+		val = (val << sh) >> sh
+	end
+	local buf: u64 = (bw.bit_buf << (nbits as u64)) | val
+	local cnt: u32 = bw.bit_count + nbits
+	while cnt >= 8 do
+		if bw.pos >= bw.cap then
+			bw.err = 1
+			return
+		end
+		cnt -= 8
+		bw.data[bw.pos] = (buf >> (cnt as u64)) as u8
+		bw.pos += 1
+	end
+	if cnt == 0 then
+		buf = 0
+	else
+		local sh: u64 = (64 - cnt) as u64
+		buf = (buf << sh) >> sh
+	end
+	bw.bit_buf = buf
+	bw.bit_count = cnt
+end
+
+function _bw_write_unary(bw: *_BitW, q_in: u64)
+	local q: u64 = q_in
+	while q >= 32 do
+		_bw_write_bits(bw, 0, 32)
+		q -= 32
+	end
+	_bw_write_bits(bw, 1, (q + 1) as u32)
+end
+
+function _bw_flush_byte(bw: *_BitW): usize
+	if bw.bit_count > 0 then
+		_bw_write_bits(bw, 0, 8 - bw.bit_count)
+	end
+	return bw.pos
+end
+
+function _decode_utf8_u64(buf: *const u8, len: usize, out_val: *u64): i64
+	if len == 0 then return -1 end
+	local b0: u64 = buf[0] as u64
+	if b0 < 0x80 then
+		out_val[0] = b0
+		return 1
+	end
+	local acc: u64 = 0
+	local rem: usize = 0
+	if b0 < 0xC0 then return -1
+	elseif b0 < 0xE0 then acc = b0 & 0x1F; rem = 1
+	elseif b0 < 0xF0 then acc = b0 & 0x0F; rem = 2
+	elseif b0 < 0xF8 then acc = b0 & 0x07; rem = 3
+	elseif b0 < 0xFC then acc = b0 & 0x03; rem = 4
+	elseif b0 < 0xFE then acc = b0 & 0x01; rem = 5
+	elseif b0 == 0xFE then acc = 0; rem = 6
+	else return -1 end
+
+	local total: usize = rem + 1
+	if total > len then return -1 end
+	local i: usize = 1
+	while i < total do
+		local by: u64 = buf[i] as u64
+		if by < 0x80 or by >= 0xC0 then return -1 end
+		acc = (acc << 6) | (by & 0x3F)
+		i += 1
+	end
+	out_val[0] = acc
+	return total as i64
+end
+
+function _encode_utf8_u64(dst: *u8, val: u64): usize
+	if val < 0x80 then
+		dst[0] = val as u8
+		return 1
+	elseif val < 0x800 then
+		dst[0] = ((val >> 6) | 0xC0) as u8
+		dst[1] = ((val & 0x3F) | 0x80) as u8
+		return 2
+	elseif val < 0x10000 then
+		dst[0] = ((val >> 12) | 0xE0) as u8
+		dst[1] = (((val >> 6) & 0x3F) | 0x80) as u8
+		dst[2] = ((val & 0x3F) | 0x80) as u8
+		return 3
+	elseif val < 0x200000 then
+		dst[0] = ((val >> 18) | 0xF0) as u8
+		dst[1] = (((val >> 12) & 0x3F) | 0x80) as u8
+		dst[2] = (((val >> 6) & 0x3F) | 0x80) as u8
+		dst[3] = ((val & 0x3F) | 0x80) as u8
+		return 4
+	elseif val < 0x4000000 then
+		dst[0] = ((val >> 24) | 0xF8) as u8
+		dst[1] = (((val >> 18) & 0x3F) | 0x80) as u8
+		dst[2] = (((val >> 12) & 0x3F) | 0x80) as u8
+		dst[3] = (((val >> 6) & 0x3F) | 0x80) as u8
+		dst[4] = ((val & 0x3F) | 0x80) as u8
+		return 5
+	elseif val < 0x80000000 then
+		dst[0] = ((val >> 30) | 0xFC) as u8
+		dst[1] = (((val >> 24) & 0x3F) | 0x80) as u8
+		dst[2] = (((val >> 18) & 0x3F) | 0x80) as u8
+		dst[3] = (((val >> 12) & 0x3F) | 0x80) as u8
+		dst[4] = (((val >> 6) & 0x3F) | 0x80) as u8
+		dst[5] = ((val & 0x3F) | 0x80) as u8
+		return 6
+	end
+	dst[0] = 0xFE
+	dst[1] = (((val >> 30) & 0x3F) | 0x80) as u8
+	dst[2] = (((val >> 24) & 0x3F) | 0x80) as u8
+	dst[3] = (((val >> 18) & 0x3F) | 0x80) as u8
+	dst[4] = (((val >> 12) & 0x3F) | 0x80) as u8
+	dst[5] = (((val >> 6) & 0x3F) | 0x80) as u8
+	dst[6] = ((val & 0x3F) | 0x80) as u8
+	return 7
+end
+
+function _parse_streaminfo(dec: *FlacDecoder, buf: *const u8): i32
+	dec.min_blocksize = ((buf[0] as u32) << 8) | (buf[1] as u32)
+	local max_bs: u32 = ((buf[2] as u32) << 8) | (buf[3] as u32)
+	if max_bs < 16 then return at.Status.CORRUPT end
+	dec.max_blocksize = max_bs
+	dec.min_framesize = ((buf[4] as u32) << 16) | ((buf[5] as u32) << 8) | (buf[6] as u32)
+	dec.max_framesize = ((buf[7] as u32) << 16) | ((buf[8] as u32) << 8) | (buf[9] as u32)
+
+	local pk: u64 = 0
+	local i: usize = 10
+	while i < 18 do
+		pk = (pk << 8) | (buf[i] as u64)
+		i += 1
+	end
+	local sr: u32 = (pk >> 44) as u32
+	if sr == 0 then return at.Status.CORRUPT end
+	dec.sample_rate = sr
+	dec.channels = (((pk >> 41) & 7) + 1) as u32
+	local bps: u32 = (((pk >> 36) & 31) + 1) as u32
+	if bps < 4 then return at.Status.CORRUPT end
+	dec.bps = bps
+	dec.total_samples = (pk << 28) >> 28
+	i = 0
+	while i < 16 do
+		dec.md5[i] = buf[18 + i]
+		i += 1
+	end
+	return at.Status.OK
+end
+
+function _parse_frame_header(dec: *const FlacDecoder, buf: *const u8, len: usize, hdr: *_FrameHdr): i32
+	if len < 6 then return at.Status.CORRUPT end
+	if buf[0] ~= 0xFF or (buf[1] & 0xFC) ~= 0xF8 then return at.Status.CORRUPT end
+	hdr.var_block = (buf[1] & 1) as u32
+
+	local bs_code: u32 = (buf[2] >> 4) as u32
+	local sr_code: u32 = (buf[2] & 0x0F) as u32
+	if bs_code == 0 or sr_code == 15 then return at.Status.CORRUPT end
+
+	local b3: u32 = buf[3] as u32
+	if (b3 & 1) ~= 0 then return at.Status.CORRUPT end
+	local ch_asgn: u32 = b3 >> 4
+	if ch_asgn > 10 then return at.Status.CORRUPT end
+	hdr.ch_assign = ch_asgn
+	if ch_asgn <= 7 then hdr.channels = ch_asgn + 1 else hdr.channels = 2 end
+
+	local ss_code: u32 = (b3 >> 1) & 7
+	if ss_code == 3 then return at.Status.CORRUPT end
+
+	local utf_val: u64 = 0
+	local ulen: i64 = _decode_utf8_u64(&buf[4], len - 4, &utf_val)
+	if ulen < 0 then return at.Status.CORRUPT end
+	local pos: usize = 4 + (ulen as usize)
+	hdr.sample_num = utf_val
+
+	if bs_code == 1 then
+		hdr.blocksize = 192
+	elseif bs_code <= 5 then
+		hdr.blocksize = (576 as u32) << (bs_code - 2)
+	elseif bs_code == 6 then
+		if pos >= len then return at.Status.CORRUPT end
+		hdr.blocksize = (buf[pos] as u32) + 1
+		pos += 1
+	elseif bs_code == 7 then
+		if pos + 2 > len then return at.Status.CORRUPT end
+		hdr.blocksize = (((buf[pos] as u32) << 8) | (buf[pos + 1] as u32)) + 1
+		pos += 2
+	else
+		hdr.blocksize = (256 as u32) << (bs_code - 8)
+	end
+
+	if sr_code == 0 then
+		hdr.sample_rate = dec.sample_rate
+	elseif sr_code <= 11 then
+		local sr_addr: u64 = 0
+		asm portable (out(a = sr_addr @ abi.ret0), clobber()) [=[ addr @a, _flac_srate_table ]=]
+		local sr_tbl: *const u32 = sr_addr as *const u32
+		hdr.sample_rate = sr_tbl[sr_code as usize]
+	elseif sr_code == 12 then
+		if pos >= len then return at.Status.CORRUPT end
+		hdr.sample_rate = (buf[pos] as u32) * 1000
+		pos += 1
+	elseif sr_code == 13 then
+		if pos + 2 > len then return at.Status.CORRUPT end
+		hdr.sample_rate = ((buf[pos] as u32) << 8) | (buf[pos + 1] as u32)
+		pos += 2
+	else
+		if pos + 2 > len then return at.Status.CORRUPT end
+		hdr.sample_rate = (((buf[pos] as u32) << 8) | (buf[pos + 1] as u32)) * 10
+		pos += 2
+	end
+
+	if ss_code == 0 then hdr.bps = dec.bps
+	elseif ss_code == 1 then hdr.bps = 8
+	elseif ss_code == 2 then hdr.bps = 12
+	elseif ss_code == 4 then hdr.bps = 16
+	elseif ss_code == 5 then hdr.bps = 20
+	elseif ss_code == 6 then hdr.bps = 24
+	elseif ss_code == 7 then hdr.bps = 32
+	else return at.Status.CORRUPT end
+
+	if pos >= len then return at.Status.CORRUPT end
+	if crc8(buf, pos) ~= (buf[pos] as u32) then return at.Status.CORRUPT end
+	hdr.hdr_bytes = (pos + 1) as u32
+	return at.Status.OK
+end
+
+function _decode_rice_residual(br: *_BitR, dst: *i64, blocksize: u32, pred_order: u32): i32
+	local method: u64 = _br_read_bits(br, 2)
+	local pbits: u32 = 4
+	local esc_val: u64 = 15
+	if method == 1 then
+		pbits = 5
+		esc_val = 31
+	elseif method ~= 0 then
+		return at.Status.CORRUPT
+	end
+
+	local po: u32 = _br_read_bits(br, 4) as u32
+	local nparts: u32 = (1 as u32) << po
+	if (blocksize & (nparts - 1)) ~= 0 then return at.Status.CORRUPT end
+	local part_sz: u32 = blocksize >> po
+	if part_sz < pred_order then return at.Status.CORRUPT end
+
+	local idx: usize = 0
+	local part: u32 = 0
+	while part < nparts do
+		local cnt: u32 = part_sz
+		if part == 0 then cnt -= pred_order end
+		local param: u64 = _br_read_bits(br, pbits)
+		if br.err ~= 0 then return at.Status.CORRUPT end
+		if param == esc_val then
+			local raw_bps: u32 = _br_read_bits(br, 5) as u32
+			while cnt > 0 do
+				if raw_bps == 0 then dst[idx] = 0 else dst[idx] = _br_read_signed(br, raw_bps) end
+				idx += 1
+				cnt -= 1
+			end
+		else
+			local p32: u32 = param as u32
+			while cnt > 0 do
+				local q: u64 = _br_read_unary(br)
+				if br.err ~= 0 then return at.Status.CORRUPT end
+				local u: u64 = q
+				if p32 > 0 then
+					u = (q << (p32 as u64)) | _br_read_bits(br, p32)
+				end
+				if (u & 1) ~= 0 then
+					dst[idx] = -(((u >> 1) + 1) as i64)
+				else
+					dst[idx] = (u >> 1) as i64
+				end
+				idx += 1
+				cnt -= 1
+			end
+		end
+		if br.err ~= 0 then return at.Status.CORRUPT end
+		part += 1
+	end
+	return at.Status.OK
+end
+
+function _decode_subframe(br: *_BitR, dst: *i64, blocksize: u32, sub_bps_in: u32): i32
+	local hdr: u64 = _br_read_bits(br, 8)
+	if br.err ~= 0 or (hdr & 0x80) ~= 0 then return at.Status.CORRUPT end
+	local sf_type: u32 = ((hdr >> 1) & 0x3F) as u32
+	local sub_bps: u32 = sub_bps_in
+	local wasted: u32 = 0
+	if (hdr & 1) ~= 0 then
+		local w: u64 = _br_read_unary(br) + 1
+		if br.err ~= 0 or w >= (sub_bps as u64) then return at.Status.CORRUPT end
+		wasted = w as u32
+		sub_bps -= wasted
+	end
+
+	local blk_u: usize = blocksize as usize
+	if sf_type == 0 then
+		local v: i64 = _br_read_signed(br, sub_bps)
+		local i: usize = 0
+		while i < blk_u do dst[i] = v; i += 1 end
+	elseif sf_type == 1 then
+		local i: usize = 0
+		while i < blk_u do dst[i] = _br_read_signed(br, sub_bps); i += 1 end
+	elseif sf_type >= 8 and sf_type <= 12 then
+		local ord: u32 = sf_type - 8
+		if ord > blocksize then return at.Status.CORRUPT end
+		local ord_u: usize = ord as usize
+		local i: usize = 0
+		while i < ord_u do dst[i] = _br_read_signed(br, sub_bps); i += 1 end
+		local st: i32 = _decode_rice_residual(br, &dst[ord_u], blocksize, ord)
+		if st ~= at.Status.OK then return st end
+		i = ord_u
+		if ord == 1 then
+			while i < blk_u do dst[i] += dst[i - 1]; i += 1 end
+		elseif ord == 2 then
+			while i < blk_u do dst[i] += (dst[i - 1] << 1) - dst[i - 2]; i += 1 end
+		elseif ord == 3 then
+			while i < blk_u do dst[i] += dst[i - 1] * 3 - dst[i - 2] * 3 + dst[i - 3]; i += 1 end
+		elseif ord == 4 then
+			while i < blk_u do dst[i] += (dst[i - 1] << 2) - dst[i - 2] * 6 + (dst[i - 3] << 2) - dst[i - 4]; i += 1 end
+		end
+	elseif sf_type >= 32 then
+		local ord: u32 = sf_type - 31
+		if ord > blocksize then return at.Status.CORRUPT end
+		local ord_u: usize = ord as usize
+		local i: usize = 0
+		while i < ord_u do dst[i] = _br_read_signed(br, sub_bps); i += 1 end
+		local qlp_prec: u32 = _br_read_bits(br, 4) as u32
+		if qlp_prec == 15 then return at.Status.CORRUPT end
+		qlp_prec += 1
+		local qlp_sh: i64 = _br_read_signed(br, 5)
+		if qlp_sh < 0 then return at.Status.CORRUPT end
+		local coeffs: [32]i64
+		i = 0
+		while i < ord_u do coeffs[i] = _br_read_signed(br, qlp_prec); i += 1 end
+		local st: i32 = _decode_rice_residual(br, &dst[ord_u], blocksize, ord)
+		if st ~= at.Status.OK then return st end
+		i = ord_u
+		while i < blk_u do
+			local sum: i64 = 0
+			local j: usize = 0
+			while j < ord_u do
+				sum += coeffs[j] * dst[i - 1 - j]
+				j += 1
+			end
+			dst[i] += sum >> qlp_sh
+			i += 1
+		end
+	else
+		return at.Status.CORRUPT
+	end
+
+	if br.err ~= 0 then return at.Status.CORRUPT end
+	if wasted > 0 then
+		local i: usize = 0
+		local w_i64: i64 = wasted as i64
+		while i < blk_u do dst[i] = dst[i] << w_i64; i += 1 end
+	end
+	return at.Status.OK
+end
+
+function _decode_next_frame(dec: *FlacDecoder): i32
+	local in_buf: *u8 = _ptr_add(dec.scratch, _DEC_IN_BUF_OFF)
+	local pcm_buf: *i64 = _ptr_add(dec.scratch, _DEC_PCM_BUF_OFF) as *i64
+
+	if dec.is_ogg ~= 0 then
+		while true do
+			local pkt_len: usize = 0
+			local pr: i32 = ogg.source_next_packet(&dec.ogg_st, in_buf, _DEC_IN_BUF_CAP, &pkt_len)
+			if pr == ogg.PKT_EOF then
+				dec.eof_reached = 1
+				return 0
+			end
+			if pr ~= ogg.PKT_OK then return at.Status.CORRUPT end
+			if pkt_len >= 2 and in_buf[0] == 0xFF then
+				dec.in_len = pkt_len as u32
+				dec.in_pos = 0
+				break
+			end
+		end
+	else
+		if dec.in_pos > 0 then
+			if dec.in_pos < dec.in_len then
+				local rem: usize = (dec.in_len - dec.in_pos) as usize
+				_copy_bytes(in_buf, &in_buf[dec.in_pos as usize], rem)
+				dec.in_len = rem as u32
+			else
+				dec.in_len = 0
+			end
+			dec.in_file_off += dec.in_pos as u64
+			dec.in_pos = 0
+		end
+		while (dec.in_len as usize) < _DEC_IN_BUF_CAP do
+			local got: isize = astream.source_read(dec.src, &in_buf[dec.in_len as usize], _DEC_IN_BUF_CAP - (dec.in_len as usize))
+			if got < 0 then return got as i32 end
+			if got == 0 then break end
+			dec.in_len += got as u32
+		end
+		if dec.in_len == 0 then
+			dec.eof_reached = 1
+			return 0
+		end
+	end
+
+	local fhdr: _FrameHdr
+	local st: i32 = _parse_frame_header(dec, in_buf, dec.in_len as usize, &fhdr)
+	if st ~= at.Status.OK then return st end
+
+	if fhdr.channels ~= dec.channels or fhdr.bps ~= dec.bps or fhdr.sample_rate ~= dec.sample_rate then
+		return at.Status.CORRUPT
+	end
+	local blk: usize = fhdr.blocksize as usize
+	local nch: usize = fhdr.channels as usize
+	if blk * nch * 8 > dec.scratch_len - _DEC_PCM_BUF_OFF then
+		return at.Status.BUFFER
+	end
+
+	local br: _BitR
+	br.data = in_buf
+	br.len = dec.in_len as usize
+	br.pos = fhdr.hdr_bytes as usize
+	br.bit_buf = 0
+	br.bit_count = 0
+	br.err = 0
+
+	local ch: usize = 0
+	while ch < nch do
+		local sbps: u32 = fhdr.bps
+		if (fhdr.ch_assign == 8 and ch == 1) or (fhdr.ch_assign == 9 and ch == 0) or (fhdr.ch_assign == 10 and ch == 1) then
+			sbps += 1
+		end
+		st = _decode_subframe(&br, &pcm_buf[ch * blk], fhdr.blocksize, sbps)
+		if st ~= at.Status.OK then return st end
+		ch += 1
+	end
+
+	_br_align_byte(&br)
+	if br.pos + 2 > (dec.in_len as usize) then return at.Status.CORRUPT end
+	local exp_crc: u32 = ((in_buf[br.pos] as u32) << 8) | (in_buf[br.pos + 1] as u32)
+	if crc16(in_buf, br.pos) ~= exp_crc then return at.Status.CORRUPT end
+	dec.in_pos = (br.pos + 2) as u32
+
+	if fhdr.ch_assign >= 8 then
+		local c0: *i64 = pcm_buf
+		local c1: *i64 = &pcm_buf[blk]
+		local i: usize = 0
+		if fhdr.ch_assign == 8 then
+			while i < blk do c1[i] = c0[i] - c1[i]; i += 1 end
+		elseif fhdr.ch_assign == 9 then
+			while i < blk do c0[i] = c0[i] + c1[i]; i += 1 end
+		else
+			while i < blk do
+				local s: i64 = c1[i]
+				local m: i64 = (c0[i] << 1) | (s & 1)
+				c0[i] = (m + s) >> 1
+				c1[i] = (m - s) >> 1
+				i += 1
+			end
+		end
+	end
+
+	dec.blk_frames = fhdr.blocksize
+	dec.blk_pos = 0
+	return 1
+end
+
+export function probe(head: *const u8, len: usize): u32
+	if head == nil or len < 4 then return 0 end
+	local w0: u32 = _le32(head)
+	if w0 == _MAGIC_FLAC then return 100 end
+	if w0 == _MAGIC_OGGS then
+		if len >= 33 then
+			local off: usize = 27 + (head[26] as usize)
+			if off + 5 <= len and head[off] == 0x7F and head[off + 1] == 0x46 and head[off + 2] == 0x4C and head[off + 3] == 0x41 and head[off + 4] == 0x43 then
+				return 100
+			end
+		end
+		return 0
+	end
+	if len >= 14 and head[0] == 0x49 and head[1] == 0x44 and head[2] == 0x33 then
+		if ((head[6] | head[7] | head[8] | head[9]) & 0x80) == 0 then
+			local off: usize = (((head[6] as usize) << 21) | ((head[7] as usize) << 14) | ((head[8] as usize) << 7) | (head[9] as usize)) + 10
+			if (head[5] & 0x10) ~= 0 then off += 10 end
+			if off + 4 <= len and _le32(&head[off]) == _MAGIC_FLAC then return 95 end
+		end
+	end
+	return 0
+end
+
+export function query_scratch(info: *const at.StreamInfo): usize
+	return _DEC_DEF_SCRATCH
+end
+
+export function open(dec: *FlacDecoder, src: *at.ByteSource, scratch: *const at.ScratchSlice, out_info: *at.StreamInfo): i32
+	if dec == nil or src == nil or scratch == nil or scratch.buf == 0 then
+		return at.Status.INVALID
+	end
+	if scratch.len < _DEC_MIN_SCRATCH then return at.Status.BUFFER end
+
+	local scr: *u8 = scratch.buf as *u8
+	local slen: usize = scratch.len
+	_zero_bytes(dec as *u8, sizeof(FlacDecoder))
+	dec.src = src
+	dec.scratch = scr
+	dec.scratch_len = slen
+
+	local start_off: i64 = astream.source_tell(src)
+	if start_off < 0 then start_off = 0 end
+	local fsize: i64 = astream.source_size(src)
+	if fsize < 0 then fsize = 0 end
+	dec.file_size = fsize as u64
+
+	local hdr4: [16]u8
+	if astream.source_read_exact(src, &hdr4[0], 4) ~= at.Status.OK then return at.Status.CORRUPT end
+	if hdr4[0] == 0x49 and hdr4[1] == 0x44 and hdr4[2] == 0x33 then
+		if astream.source_read_exact(src, &hdr4[4], 6) ~= at.Status.OK then return at.Status.CORRUPT end
+		if ((hdr4[6] | hdr4[7] | hdr4[8] | hdr4[9]) & 0x80) ~= 0 then return at.Status.CORRUPT end
+		local skip: u64 = ((hdr4[6] as u64) << 21) | ((hdr4[7] as u64) << 14) | ((hdr4[8] as u64) << 7) | (hdr4[9] as u64)
+		if (hdr4[5] & 0x10) ~= 0 then skip += 10 end
+		if astream.source_skip(src, skip) ~= at.Status.OK then return at.Status.CORRUPT end
+		if astream.source_read_exact(src, &hdr4[0], 4) ~= at.Status.OK then return at.Status.CORRUPT end
+	end
+
+	local magic: u32 = _le32(&hdr4[0])
+	if magic == _MAGIC_OGGS then
+		dec.is_ogg = 1
+		if astream.source_seek(src, start_off, at.SeekWhence.SET) < 0 then return at.Status.SEEK end
+		local st: i32 = ogg.source_init(&dec.ogg_st, (src as usize) as *at_std.ByteSource, _ptr_add(scr, _DEC_OGG_BUF_OFF), _DEC_OGG_BUF_CAP)
+		if st ~= at.Status.OK then return st end
+		local in_buf: *u8 = _ptr_add(scr, _DEC_IN_BUF_OFF)
+		local pkt_len: usize = 0
+		if ogg.source_next_packet(&dec.ogg_st, in_buf, _DEC_IN_BUF_CAP, &pkt_len) ~= ogg.PKT_OK then return at.Status.CORRUPT end
+		if pkt_len < 51 or in_buf[0] ~= 0x7F or in_buf[1] ~= 0x46 or in_buf[2] ~= 0x4C or in_buf[3] ~= 0x41 or in_buf[4] ~= 0x43 then
+			return at.Status.CORRUPT
+		end
+		if in_buf[5] ~= 1 then return at.Status.UNSUPPORTED end
+		if _le32(&in_buf[9]) ~= _MAGIC_FLAC then return at.Status.CORRUPT end
+		local is_last: u8 = in_buf[13] >> 7
+		if (in_buf[13] & 0x7F) ~= 0 then return at.Status.CORRUPT end
+		dec.ogg_hdr_rem = ((in_buf[7] as u32) << 8) | (in_buf[8] as u32)
+		st = _parse_streaminfo(dec, &in_buf[17])
+		if st ~= at.Status.OK then return st end
+		while is_last == 0 do
+			if ogg.source_next_packet(&dec.ogg_st, in_buf, _DEC_IN_BUF_CAP, &pkt_len) ~= ogg.PKT_OK then return at.Status.CORRUPT end
+			if pkt_len < 4 or (in_buf[0] & 0x7F) == 127 then return at.Status.CORRUPT end
+			is_last = in_buf[0] >> 7
+		end
+	else
+		if magic ~= _MAGIC_FLAC then return at.Status.CORRUPT end
+		local got_si: bool = false
+		local is_last: u8 = 0
+		local si_buf: [40]u8
+		while is_last == 0 do
+			if astream.source_read_exact(src, &hdr4[0], 4) ~= at.Status.OK then return at.Status.CORRUPT end
+			is_last = hdr4[0] >> 7
+			local btype: u8 = hdr4[0] & 0x7F
+			if btype == 127 then return at.Status.CORRUPT end
+			local blen: u64 = ((hdr4[1] as u64) << 16) | ((hdr4[2] as u64) << 8) | (hdr4[3] as u64)
+			if not got_si and btype ~= 0 then return at.Status.CORRUPT end
+			if btype == 0 then
+				if blen ~= 34 then return at.Status.CORRUPT end
+				if astream.source_read_exact(src, &si_buf[0], 34) ~= at.Status.OK then return at.Status.CORRUPT end
+				local st: i32 = _parse_streaminfo(dec, &si_buf[0])
+				if st ~= at.Status.OK then return st end
+				got_si = true
+			elseif btype == 3 then
+				local seeks: *SeekPoint = _ptr_add(scr, _DEC_SEEK_BUF_OFF) as *SeekPoint
+				while blen >= 18 do
+					if astream.source_read_exact(src, &si_buf[0], 18) ~= at.Status.OK then return at.Status.CORRUPT end
+					local snum: u64 = 0
+					local k: usize = 0
+					while k < 8 do snum = (snum << 8) | (si_buf[k] as u64); k += 1 end
+					if snum ~= 0xFFFFFFFFFFFFFFFF and dec.seek_count < _DEC_MAX_SEEKS then
+						local soff: u64 = 0
+						k = 8
+						while k < 16 do soff = (soff << 8) | (si_buf[k] as u64); k += 1 end
+						local sp: *SeekPoint = &seeks[dec.seek_count as usize]
+						sp.sample_num = snum
+						sp.stream_offset = soff
+						sp.frame_samples = ((si_buf[16] as u32) << 8) | (si_buf[17] as u32)
+						sp._pad = 0
+						dec.seek_count += 1
+					end
+					blen -= 18
+				end
+				if blen > 0 then
+					if astream.source_skip(src, blen) ~= at.Status.OK then return at.Status.CORRUPT end
+				end
+			else
+				if blen > 0 then
+					if astream.source_skip(src, blen) ~= at.Status.OK then return at.Status.CORRUPT end
+				end
+			end
+		end
+		local foff: i64 = astream.source_tell(src)
+		if foff < 0 then foff = 0 end
+		dec.first_frame_off = foff as u64
+		dec.in_file_off = foff as u64
+	end
+
+	local sfmt: u32 = at.SampleFormat.I32
+	if dec.bps <= 16 then sfmt = at.SampleFormat.I16
+	elseif dec.bps <= 24 then sfmt = at.SampleFormat.I24 end
+	local st: i32 = pcm.format_init(&dec.info.format, dec.sample_rate, dec.channels, sfmt)
+	if st ~= at.Status.OK then return st end
+	if dec.is_ogg ~= 0 then dec.info.codec = at.CodecId.OGG_FLAC else dec.info.codec = at.CodecId.FLAC end
+	local flags: u32 = at.StreamFlags.LOSSLESS | at.StreamFlags.VBR
+	if src.seek ~= 0 then flags |= at.StreamFlags.SEEKABLE end
+	dec.info.flags = flags
+	dec.info.total_frames = dec.total_samples
+	if out_info ~= nil then
+		_copy_bytes(out_info as *u8, (&dec.info) as *const u8, sizeof(at.StreamInfo))
+	end
+	dec.opened = 1
+	return at.Status.OK
+end
+
+export function read_i32(dec: *FlacDecoder, dst: *i32, max_frames: u32): isize
+	if dec == nil or dec.opened == 0 then return at.Status.INVALID as isize end
+	if max_frames == 0 then return 0 end
+	if dst == nil then return at.Status.INVALID as isize end
+	local pcm_buf: *const i64 = _ptr_add(dec.scratch, _DEC_PCM_BUF_OFF) as *const i64
+	local nch: usize = dec.channels as usize
+	local rem: usize = max_frames as usize
+	local done: usize = 0
+	local out_idx: usize = 0
+
+	while rem > 0 do
+		if dec.blk_pos >= dec.blk_frames then
+			local r: i32 = _decode_next_frame(dec)
+			if r < 0 then
+				if done > 0 then break end
+				return r as isize
+			end
+			if r == 0 then break end
+		end
+		local bpos: usize = dec.blk_pos as usize
+		local bcnt: usize = dec.blk_frames as usize
+		local take: usize = bcnt - bpos
+		if take > rem then take = rem end
+		local k: usize = 0
+		while k < take do
+			local c: usize = 0
+			while c < nch do
+				dst[out_idx] = pcm_buf[c * bcnt + bpos] as i32
+				out_idx += 1
+				c += 1
+			end
+			bpos += 1
+			k += 1
+		end
+		dec.blk_pos = bpos as u32
+		done += take
+		rem -= take
+	end
+	dec.cur_frame += done as u64
+	return done as isize
+end
+
+export function read_i16(dec: *FlacDecoder, dst: *i16, max_frames: u32): isize
+	if dec == nil or dec.opened == 0 then return at.Status.INVALID as isize end
+	if max_frames == 0 then return 0 end
+	if dst == nil then return at.Status.INVALID as isize end
+	local pcm_buf: *const i64 = _ptr_add(dec.scratch, _DEC_PCM_BUF_OFF) as *const i64
+	local nch: usize = dec.channels as usize
+	local bps: u32 = dec.bps
+	local rem: usize = max_frames as usize
+	local done: usize = 0
+	local out_idx: usize = 0
+
+	while rem > 0 do
+		if dec.blk_pos >= dec.blk_frames then
+			local r: i32 = _decode_next_frame(dec)
+			if r < 0 then
+				if done > 0 then break end
+				return r as isize
+			end
+			if r == 0 then break end
+		end
+		local bpos: usize = dec.blk_pos as usize
+		local bcnt: usize = dec.blk_frames as usize
+		local take: usize = bcnt - bpos
+		if take > rem then take = rem end
+		local k: usize = 0
+		while k < take do
+			local c: usize = 0
+			while c < nch do
+				local v: i64 = pcm_buf[c * bcnt + bpos]
+				if bps < 16 then v = v << ((16 - bps) as i64)
+				elseif bps > 16 then v = v >> ((bps - 16) as i64) end
+				if v > 32767 then v = 32767 elseif v < -32768 then v = -32768 end
+				dst[out_idx] = v as i16
+				out_idx += 1
+				c += 1
+			end
+			bpos += 1
+			k += 1
+		end
+		dec.blk_pos = bpos as u32
+		done += take
+		rem -= take
+	end
+	dec.cur_frame += done as u64
+	return done as isize
+end
+
+export function read_f32(dec: *FlacDecoder, dst: *f32, max_frames: u32): isize
+	if dec == nil or dec.opened == 0 then return at.Status.INVALID as isize end
+	if max_frames == 0 then return 0 end
+	if dst == nil then return at.Status.INVALID as isize end
+	local pcm_buf: *const i64 = _ptr_add(dec.scratch, _DEC_PCM_BUF_OFF) as *const i64
+	local nch: usize = dec.channels as usize
+	local scale: f64 = _f64_from_bits(((1024 - dec.bps) as u64) << 52)
+	local rem: usize = max_frames as usize
+	local done: usize = 0
+	local out_idx: usize = 0
+
+	while rem > 0 do
+		if dec.blk_pos >= dec.blk_frames then
+			local r: i32 = _decode_next_frame(dec)
+			if r < 0 then
+				if done > 0 then break end
+				return r as isize
+			end
+			if r == 0 then break end
+		end
+		local bpos: usize = dec.blk_pos as usize
+		local bcnt: usize = dec.blk_frames as usize
+		local take: usize = bcnt - bpos
+		if take > rem then take = rem end
+		local k: usize = 0
+		while k < take do
+			local c: usize = 0
+			while c < nch do
+				dst[out_idx] = ((pcm_buf[c * bcnt + bpos] as f64) * scale) as f32
+				out_idx += 1
+				c += 1
+			end
+			bpos += 1
+			k += 1
+		end
+		dec.blk_pos = bpos as u32
+		done += take
+		rem -= take
+	end
+	dec.cur_frame += done as u64
+	return done as isize
+end
+
+function _scan_frame_header(dec: *FlacDecoder, start_off: u64, limit_off: u64, out_hdr: *_FrameHdr): i64
+	local in_buf: *u8 = _ptr_add(dec.scratch, _DEC_IN_BUF_OFF)
+	local cur: u64 = start_off
+	while cur < limit_off do
+		local chunk: u64 = limit_off - cur
+		if chunk < 6 then break end
+		if chunk > 8192 then chunk = 8192 end
+		if astream.source_seek(dec.src, cur as i64, at.SeekWhence.SET) < 0 then break end
+		local got: isize = astream.source_read(dec.src, in_buf, chunk as usize)
+		if got <= 0 then break end
+		local got_u: usize = got as usize
+		local idx: usize = 0
+		while idx + 6 <= got_u do
+			if in_buf[idx] == 0xFF and (in_buf[idx + 1] & 0xFC) == 0xF8 then
+				if _parse_frame_header(dec, &in_buf[idx], got_u - idx, out_hdr) == at.Status.OK then
+					return (cur + (idx as u64)) as i64
+				end
+			end
+			idx += 1
+		end
+		if got_u <= 5 then break end
+		cur += (got_u - 5) as u64
+	end
+	return -1
+end
+
+export function reset(dec: *FlacDecoder): i32
+	if dec == nil or dec.opened == 0 then return at.Status.INVALID end
+	if dec.is_ogg ~= 0 then
+		local st: i32 = ogg.source_seek_granule(&dec.ogg_st, 0)
+		if st ~= at.Status.OK then return st end
+	else
+		if astream.source_seek(dec.src, dec.first_frame_off as i64, at.SeekWhence.SET) < 0 then return at.Status.SEEK end
+		dec.in_file_off = dec.first_frame_off
+	end
+	dec.cur_frame = 0
+	dec.in_len = 0
+	dec.in_pos = 0
+	dec.blk_frames = 0
+	dec.blk_pos = 0
+	dec.eof_reached = 0
+	return at.Status.OK
+end
+
+export function seek(dec: *FlacDecoder, frame_idx: u64): i32
+	if dec == nil or dec.opened == 0 then return at.Status.INVALID end
+	if frame_idx == 0 then return reset(dec) end
+
+	if dec.is_ogg ~= 0 then
+		local st: i32 = reset(dec)
+		if st ~= at.Status.OK then return st end
+		local cur_samp: u64 = 0
+		while cur_samp <= frame_idx do
+			local r: i32 = _decode_next_frame(dec)
+			if r <= 0 then return at.Status.SEEK end
+			local next_samp: u64 = cur_samp + (dec.blk_frames as u64)
+			if frame_idx < next_samp then
+				dec.blk_pos = (frame_idx - cur_samp) as u32
+				dec.cur_frame = frame_idx
+				return at.Status.OK
+			end
+			cur_samp = next_samp
+		end
+		return at.Status.SEEK
+	end
+
+	if dec.src.seek == 0 then return at.Status.UNSUPPORTED end
+
+	local lo: u64 = dec.first_frame_off
+	local hi: u64 = dec.file_size
+	local best: u64 = lo
+	local fhdr: _FrameHdr
+
+	if dec.seek_count > 0 then
+		local seeks: *const SeekPoint = _ptr_add(dec.scratch, _DEC_SEEK_BUF_OFF) as *const SeekPoint
+		local i: usize = 0
+		local cnt: usize = dec.seek_count as usize
+		while i < cnt do
+			local sp_off: u64 = dec.first_frame_off + seeks[i].stream_offset
+			if seeks[i].sample_num <= frame_idx then
+				if sp_off > lo then lo = sp_off; best = sp_off end
+			else
+				if hi == 0 or sp_off < hi then hi = sp_off end
+				break
+			end
+			i += 1
+		end
+	end
+
+	if hi > lo then
+		while hi > lo and hi - lo > 4096 do
+			local mid: u64 = lo + ((hi - lo) >> 1)
+			local found: i64 = _scan_frame_header(dec, mid, hi, &fhdr)
+			if found < 0 then
+				hi = mid
+			else
+				local s0: u64 = fhdr.sample_num
+				if fhdr.var_block == 0 then s0 *= dec.max_blocksize as u64 end
+				if s0 <= frame_idx then
+					best = found as u64
+					lo = best + (fhdr.hdr_bytes as u64)
+				else
+					hi = mid
+				end
+			end
+		end
+	end
+
+	if astream.source_seek(dec.src, best as i64, at.SeekWhence.SET) < 0 then return at.Status.SEEK end
+	dec.in_file_off = best
+	dec.in_len = 0
+	dec.in_pos = 0
+	dec.blk_frames = 0
+	dec.blk_pos = 0
+	dec.eof_reached = 0
+
+	local scan_lim: u64 = best + 65536
+	if hi < scan_lim then scan_lim = hi end
+	local found: i64 = _scan_frame_header(dec, best, scan_lim, &fhdr)
+	if found < 0 then return at.Status.SEEK end
+	best = found as u64
+	if astream.source_seek(dec.src, best as i64, at.SeekWhence.SET) < 0 then return at.Status.SEEK end
+	dec.in_file_off = best
+
+	local cur_samp: u64 = fhdr.sample_num
+	if fhdr.var_block == 0 then cur_samp *= dec.max_blocksize as u64 end
+	while cur_samp <= frame_idx do
+		local r: i32 = _decode_next_frame(dec)
+		if r <= 0 then return at.Status.SEEK end
+		local next_samp: u64 = cur_samp + (dec.blk_frames as u64)
+		if frame_idx < next_samp then
+			dec.blk_pos = (frame_idx - cur_samp) as u32
+			dec.cur_frame = frame_idx
+			return at.Status.OK
+		end
+		cur_samp = next_samp
+	end
+	return at.Status.SEEK
+end
+
+export function fill_decoder_ops(out_ops: *at.DecoderOps)
+	if out_ops == nil then return end
+	out_ops.codec_id = at.CodecId.FLAC
+	out_ops._pad = 0
+	local p_probe: u64 = 0
+	local p_qs: u64 = 0
+	local p_open: u64 = 0
+	local p_rf32: u64 = 0
+	local p_ri16: u64 = 0
+	local p_seek: u64 = 0
+	local p_reset: u64 = 0
+	asm portable (out(a = p_probe @ abi.ret0), clobber()) [=[ addr.near @a, probe ]=]
+	asm portable (out(a = p_qs @ abi.ret0), clobber()) [=[ addr.near @a, query_scratch ]=]
+	asm portable (out(a = p_open @ abi.ret0), clobber()) [=[ addr.near @a, open ]=]
+	asm portable (out(a = p_rf32 @ abi.ret0), clobber()) [=[ addr.near @a, read_f32 ]=]
+	asm portable (out(a = p_ri16 @ abi.ret0), clobber()) [=[ addr.near @a, read_i16 ]=]
+	asm portable (out(a = p_seek @ abi.ret0), clobber()) [=[ addr.near @a, seek ]=]
+	asm portable (out(a = p_reset @ abi.ret0), clobber()) [=[ addr.near @a, reset ]=]
+	out_ops.probe = p_probe
+	out_ops.query_scratch = p_qs
+	out_ops.open = p_open
+	out_ops.read_f32 = p_rf32
+	out_ops.read_i16 = p_ri16
+	out_ops.seek = p_seek
+	out_ops.reset = p_reset
+end
+
+// ============================================================================
+// RFC 9639 Native FLAC Encoder
+// ============================================================================
+
+function _enc_write_streaminfo(enc: *const FlacEncoder, dst: *u8)
+	_zero_bytes(dst, 34)
+	dst[0] = (enc.min_blocksize >> 8) as u8
+	dst[1] = enc.min_blocksize as u8
+	dst[2] = (enc.max_blocksize >> 8) as u8
+	dst[3] = enc.max_blocksize as u8
+	dst[4] = (enc.min_framesize >> 16) as u8
+	dst[5] = (enc.min_framesize >> 8) as u8
+	dst[6] = enc.min_framesize as u8
+	dst[7] = (enc.max_framesize >> 16) as u8
+	dst[8] = (enc.max_framesize >> 8) as u8
+	dst[9] = enc.max_framesize as u8
+
+	local pk: u64 = ((enc.sample_rate as u64) << 44) | ((((enc.channels - 1) & 7) as u64) << 41) | ((((enc.bps - 1) & 31) as u64) << 36) | ((enc.total_samples << 28) >> 28)
+	local k: usize = 17
+	while k >= 10 do
+		dst[k] = pk as u8
+		pk >>= 8
+		k -= 1
+	end
+end
+
+inline function _zigzag_u64(v: i64): u64
+	if v >= 0 then return (v as u64) << 1 end
+	return (((-v) as u64) << 1) - 1
+end
+
+function _enc_rice_eval(res_buf: *const i64, n: u32, order: u32, po: u32): (u64, u32)
+	local nparts: u32 = (1 as u32) << po
+	local part_sz: u32 = n >> po
+	local bits: u64 = 6
+	local method: u32 = 0
+	local idx: usize = 0
+	local part: u32 = 0
+
+	while part < nparts do
+		local cnt: u32 = part_sz
+		if part == 0 then cnt -= order end
+		local cnt_u: usize = cnt as usize
+		local sum_u: u64 = 0
+		local max_u: u64 = 0
+		local i: usize = 0
+		while i < cnt_u do
+			local u: u64 = _zigzag_u64(res_buf[idx + i])
+			sum_u += u
+			if u > max_u then max_u = u end
+			i += 1
+		end
+		local param: u64 = 0
+		if cnt > 0 then
+			local l_sum: u64 = _ilog2_u64(sum_u)
+			local l_cnt: u64 = _ilog2_u64(cnt as u64)
+			if l_sum > l_cnt then
+				param = l_sum - l_cnt
+				if param > 0 then param -= 1 end
+			end
+		end
+		while param < 30 and (max_u >> param) > 512 do
+			param += 1
+		end
+		if param > 30 then param = 30 end
+		if param > 14 then method = 1 end
+
+		i = 0
+		while i < cnt_u do
+			local u: u64 = _zigzag_u64(res_buf[idx + i])
+			bits += (u >> param) + 1 + param
+			i += 1
+		end
+		idx += cnt_u
+		part += 1
+	end
+
+	if method == 0 then bits += (nparts as u64) << 2
+	else bits += ((nparts as u64) << 2) + (nparts as u64) end
+	return bits, method
+end
+
+function _enc_rice_write(bw: *_BitW, plan: *const _SubEncPlan)
+	local pbits: u32 = 4
+	if plan.best_method ~= 0 then pbits = 5 end
+	_bw_write_bits(bw, plan.best_method as u64, 2)
+	_bw_write_bits(bw, plan.best_po as u64, 4)
+
+	local nparts: u32 = (1 as u32) << plan.best_po
+	local part_sz: u32 = plan.n >> plan.best_po
+	local res_b: *const i64 = plan.res_best
+	local idx: usize = 0
+	local part: u32 = 0
+
+	while part < nparts do
+		local cnt: u32 = part_sz
+		if part == 0 then cnt -= plan.best_order end
+		local cnt_u: usize = cnt as usize
+		local sum_u: u64 = 0
+		local max_u: u64 = 0
+		local i: usize = 0
+		while i < cnt_u do
+			local u: u64 = _zigzag_u64(res_b[idx + i])
+			sum_u += u
+			if u > max_u then max_u = u end
+			i += 1
+		end
+		local param: u64 = 0
+		if cnt > 0 then
+			local l_sum: u64 = _ilog2_u64(sum_u)
+			local l_cnt: u64 = _ilog2_u64(cnt as u64)
+			if l_sum > l_cnt then
+				param = l_sum - l_cnt
+				if param > 0 then param -= 1 end
+			end
+		end
+		while param < 30 and (max_u >> param) > 512 do
+			param += 1
+		end
+		if pbits == 4 and param > 14 then param = 14
+		elseif param > 30 then param = 30 end
+
+		_bw_write_bits(bw, param, pbits)
+		local p32: u32 = param as u32
+		i = 0
+		while i < cnt_u do
+			local u: u64 = _zigzag_u64(res_b[idx + i])
+			_bw_write_unary(bw, u >> param)
+			if p32 > 0 then _bw_write_bits(bw, u, p32) end
+			i += 1
+		end
+		idx += cnt_u
+		part += 1
+	end
+end
+
+function _enc_lpc8_fit(samples: *const i64, n: u32, plan: *_SubEncPlan): i32
+	if n <= 8 then return 0 end
+	local n_u: usize = n as usize
+	local ac: [9]f64
+	local lp: [9]f64
+	local tmp: [9]f64
+
+	local m: usize = 0
+	while m <= 8 do
+		local sum: f64 = 0.0
+		local j: usize = m
+		while j < n_u do
+			sum += (samples[j] as f64) * (samples[j - m] as f64)
+			j += 1
+		end
+		ac[m] = sum
+		lp[m] = 0.0
+		m += 1
+	end
+	if _f64_to_bits(ac[0]) == 0 then return 0 end
+
+	local err: f64 = ac[0]
+	m = 1
+	while m <= 8 do
+		local acc: f64 = ac[m]
+		local j: usize = 1
+		while j < m do
+			acc -= lp[j] * ac[m - j]
+			j += 1
+		end
+		if (_f64_to_bits(err) as i64) <= (0x3EB0C6F7A0B5ED8D as i64) then break end
+		local k: f64 = acc / err
+		local k_abs: u64 = (_f64_to_bits(k) << 1) >> 1
+		if k_abs >= 0x3FEFF7CED916872B then break end
+		tmp[m] = k
+		j = 1
+		while j < m do
+			tmp[j] = lp[j] - k * lp[m - j]
+			j += 1
+		end
+		j = 1
+		while j <= m do
+			lp[j] = tmp[j]
+			j += 1
+		end
+		err = err * (1.0 - k * k)
+		m += 1
+	end
+
+	local max_bits: u64 = 0
+	local j: usize = 1
+	while j <= 8 do
+		local ab: u64 = (_f64_to_bits(lp[j]) << 1) >> 1
+		if ab > max_bits then max_bits = ab end
+		j += 1
+	end
+	if max_bits == 0 then return 0 end
+
+	local exp_v: u64 = max_bits >> 52
+	local sh: u32 = 0
+	if exp_v < 1033 then
+		local s: u64 = 1033 - exp_v
+		if s > 15 then s = 15 end
+		sh = s as u32
+	end
+	plan.best_qlp_sh = sh
+	local scale: f64 = _f64_from_bits((1023 + (sh as u64)) << 52)
+
+	j = 0
+	while j < 8 do
+		local v: f64 = lp[j + 1] * scale
+		local qi: i64 = 0
+		if v >= 0.0 then qi = (v + 0.5) as i64 else qi = (v - 0.5) as i64 end
+		if qi > 2047 then qi = 2047 elseif qi < -2048 then qi = -2048 end
+		plan.coeffs[j] = qi
+		j += 1
+	end
+	return 1
+end
+
+function _enc_subframe_eval(plan: *_SubEncPlan)
+	local s: *const i64 = plan.samples
+	local n: u32 = plan.n
+	local n_u: usize = n as usize
+	local res_tmp: *i64 = plan.res_tmp
+	local res_best: *i64 = plan.res_best
+	local sub_bps: u64 = plan.sub_bps as u64
+
+	// 1. Check CONSTANT
+	local c0: i64 = s[0]
+	local i: usize = 1
+	while i < n_u and s[i] == c0 do i += 1 end
+	if i == n_u then
+		plan.best_type = 0
+		plan.best_order = 0
+		plan.best_bits = sub_bps + 8
+		return
+	end
+
+	// 2. VERBATIM baseline
+	plan.best_type = 1
+	plan.best_order = 0
+	plan.best_bits = (n as u64) * sub_bps + 8
+
+	// 3. FIXED orders 0..4
+	local ord: u32 = 0
+	while ord <= 4 and ord <= n do
+		local ord_u: usize = ord as usize
+		i = ord_u
+		while i < n_u do
+			local v: i64 = s[i]
+			if ord == 1 then v -= s[i - 1]
+			elseif ord == 2 then v = v - (s[i - 1] << 1) + s[i - 2]
+			elseif ord == 3 then v = v - s[i - 1] * 3 + s[i - 2] * 3 - s[i - 3]
+			elseif ord == 4 then v = v - (s[i - 1] << 2) + s[i - 2] * 6 - (s[i - 3] << 2) + s[i - 4] end
+			res_tmp[i - ord_u] = v
+			i += 1
+		end
+
+		local po: u32 = 0
+		while po <= 4 do
+			local nparts: u32 = (1 as u32) << po
+			if (n & (nparts - 1)) == 0 and (n >> po) >= ord then
+				local rbits, rmethod = _enc_rice_eval(res_tmp, n, ord, po)
+				local tot: u64 = 8 + (ord as u64) * sub_bps + rbits
+				if tot < plan.best_bits then
+					plan.best_bits = tot
+					plan.best_type = ord + 8
+					plan.best_order = ord
+					plan.best_po = po
+					plan.best_method = rmethod
+					_copy_bytes(res_best as *u8, res_tmp as *const u8, (n_u - ord_u) << 3)
+				end
+			end
+			po += 1
+		end
+		ord += 1
+	end
+
+	// 4. LPC order 8 (quality >= 1)
+	if plan.quality >= 1 and n > 8 then
+		if _enc_lpc8_fit(s, n, plan) ~= 0 then
+			local qlp_sh: i64 = plan.best_qlp_sh as i64
+			i = 8
+			while i < n_u do
+				local sum: i64 = 0
+				local j: usize = 0
+				while j < 8 do
+					sum += plan.coeffs[j] * s[i - 1 - j]
+					j += 1
+				end
+				res_tmp[i - 8] = s[i] - (sum >> qlp_sh)
+				i += 1
+			end
+			local po: u32 = 0
+			while po <= 4 do
+				local nparts: u32 = (1 as u32) << po
+				if (n & (nparts - 1)) == 0 and (n >> po) >= 8 then
+					local rbits, rmethod = _enc_rice_eval(res_tmp, n, 8, po)
+					local tot: u64 = 113 + (sub_bps << 3) + rbits
+					if tot < plan.best_bits then
+						plan.best_bits = tot
+						plan.best_type = 39
+						plan.best_order = 8
+						plan.best_po = po
+						plan.best_method = rmethod
+						_copy_bytes(res_best as *u8, res_tmp as *const u8, (n_u - 8) << 3)
+					end
+				end
+				po += 1
+			end
+		end
+	end
+end
+
+function _enc_subframe_write(bw: *_BitW, plan: *const _SubEncPlan)
+	_bw_write_bits(bw, (plan.best_type << 1) as u64, 8)
+	local s: *const i64 = plan.samples
+	if plan.best_type == 0 then
+		_bw_write_bits(bw, s[0] as u64, plan.sub_bps)
+	elseif plan.best_type == 1 then
+		local i: usize = 0
+		local n_u: usize = plan.n as usize
+		while i < n_u do
+			_bw_write_bits(bw, s[i] as u64, plan.sub_bps)
+			i += 1
+		end
+	elseif plan.best_type <= 12 then
+		local i: usize = 0
+		local ord_u: usize = plan.best_order as usize
+		while i < ord_u do
+			_bw_write_bits(bw, s[i] as u64, plan.sub_bps)
+			i += 1
+		end
+		_enc_rice_write(bw, plan)
+	else
+		local i: usize = 0
+		local ord_u: usize = plan.best_order as usize
+		while i < ord_u do
+			_bw_write_bits(bw, s[i] as u64, plan.sub_bps)
+			i += 1
+		end
+		_bw_write_bits(bw, 11, 4)
+		_bw_write_bits(bw, plan.best_qlp_sh as u64, 5)
+		i = 0
+		while i < ord_u do
+			_bw_write_bits(bw, plan.coeffs[i] as u64, 12)
+			i += 1
+		end
+		_enc_rice_write(bw, plan)
+	end
+end
+
+function _enc_flush_block(enc: *FlacEncoder): i32
+	local n: u32 = enc.block_fill
+	if n == 0 then return at.Status.OK end
+	local n_u: usize = n as usize
+	local scr: *u8 = enc.scratch
+	local out_buf: *u8 = _ptr_add(scr, _ENC_OUT_BUF_OFF)
+	local nch: u32 = enc.channels
+
+	local use_ms: bool = false
+	local ch_asgn: u32 = nch - 1
+	local plan: _SubEncPlan
+	plan.res_tmp = _ptr_add(scr, _ENC_RES_TMP_OFF) as *i64
+	plan.res_best = _ptr_add(scr, _ENC_RES_BEST_OFF) as *i64
+	plan.n = n
+	plan.quality = enc.quality
+
+	if nch == 2 then
+		local ch0: *const i64 = scr as *const i64
+		local ch1: *const i64 = _ptr_add(scr, _ENC_CH_STRIDE) as *const i64
+		local mid: *i64 = _ptr_add(scr, _ENC_MID_BUF_OFF) as *i64
+		local side: *i64 = _ptr_add(scr, _ENC_SIDE_BUF_OFF) as *i64
+		local i: usize = 0
+		while i < n_u do
+			mid[i] = (ch0[i] + ch1[i]) >> 1
+			side[i] = ch0[i] - ch1[i]
+			i += 1
+		end
+		plan.samples = ch0; plan.sub_bps = enc.bps; _enc_subframe_eval(&plan)
+		local lr_bits: u64 = plan.best_bits
+		plan.samples = ch1; plan.sub_bps = enc.bps; _enc_subframe_eval(&plan)
+		lr_bits += plan.best_bits
+
+		plan.samples = mid; plan.sub_bps = enc.bps; _enc_subframe_eval(&plan)
+		local ms_bits: u64 = plan.best_bits
+		plan.samples = side; plan.sub_bps = enc.bps + 1; _enc_subframe_eval(&plan)
+		ms_bits += plan.best_bits
+		if ms_bits < lr_bits then
+			use_ms = true
+			ch_asgn = 10
+		end
+	end
+
+	out_buf[0] = 0xFF
+	out_buf[1] = 0xF8
+
+	local bs_code: u32 = 7
+	if n == 4096 then bs_code = 12
+	elseif n == 2048 then bs_code = 11
+	elseif n == 1024 then bs_code = 10
+	elseif n == 512 then bs_code = 9
+	elseif n == 256 then bs_code = 8
+	elseif n == 2304 then bs_code = 4
+	elseif n == 1152 then bs_code = 3
+	elseif n == 576 then bs_code = 2
+	elseif n == 192 then bs_code = 1
+	elseif n <= 256 then bs_code = 6
+	elseif n == 4608 then bs_code = 5 end
+
+	local sr_addr: u64 = 0
+	asm portable (out(a = sr_addr @ abi.ret0), clobber()) [=[ addr @a, _flac_srate_table ]=]
+	local sr_tbl: *const u32 = sr_addr as *const u32
+	local sr_code: u32 = 0
+	local k: usize = 1
+	while k <= 11 do
+		if sr_tbl[k] == enc.sample_rate then sr_code = k as u32; break end
+		k += 1
+	end
+	out_buf[2] = ((bs_code << 4) | sr_code) as u8
+
+	local ss_code: u32 = 0
+	if enc.bps == 8 then ss_code = 1
+	elseif enc.bps == 12 then ss_code = 2
+	elseif enc.bps == 16 then ss_code = 4
+	elseif enc.bps == 20 then ss_code = 5
+	elseif enc.bps == 24 then ss_code = 6
+	elseif enc.bps == 32 then ss_code = 7 end
+	out_buf[3] = ((ch_asgn << 4) | (ss_code << 1)) as u8
+
+	local pos: usize = 4 + _encode_utf8_u64(&out_buf[4], enc.frame_number)
+	if bs_code == 6 then
+		out_buf[pos] = (n - 1) as u8
+		pos += 1
+	elseif bs_code == 7 then
+		out_buf[pos] = ((n - 1) >> 8) as u8
+		out_buf[pos + 1] = (n - 1) as u8
+		pos += 2
+	end
+	out_buf[pos] = crc8(out_buf, pos) as u8
+	pos += 1
+
+	local bw: _BitW
+	bw.data = out_buf
+	bw.cap = _ENC_OUT_BUF_CAP
+	bw.pos = pos
+	bw.bit_buf = 0
+	bw.bit_count = 0
+	bw.err = 0
+
+	local c: usize = 0
+	while c < (nch as usize) do
+		if use_ms then
+			if c == 0 then
+				plan.samples = _ptr_add(scr, _ENC_MID_BUF_OFF) as *const i64
+				plan.sub_bps = enc.bps
+			else
+				plan.samples = _ptr_add(scr, _ENC_SIDE_BUF_OFF) as *const i64
+				plan.sub_bps = enc.bps + 1
+			end
+		else
+			plan.samples = _ptr_add(scr, c << 15) as *const i64
+			plan.sub_bps = enc.bps
+		end
+		_enc_subframe_eval(&plan)
+		_enc_subframe_write(&bw, &plan)
+		c += 1
+	end
+
+	pos = _bw_flush_byte(&bw)
+	if bw.err ~= 0 or pos + 2 > _ENC_OUT_BUF_CAP then return at.Status.BUFFER end
+	local f_crc: u32 = crc16(out_buf, pos)
+	out_buf[pos] = (f_crc >> 8) as u8
+	out_buf[pos + 1] = f_crc as u8
+	pos += 2
+
+	local st: i32 = astream.sink_write_all(enc.sink, out_buf, pos)
+	if st ~= at.Status.OK then return st end
+
+	enc.total_samples += n as u64
+	enc.frame_number += 1
+	if enc.min_blocksize == 0 or n < enc.min_blocksize then enc.min_blocksize = n end
+	if n > enc.max_blocksize then enc.max_blocksize = n end
+	local fsz: u32 = pos as u32
+	if enc.min_framesize == 0 or fsz < enc.min_framesize then enc.min_framesize = fsz end
+	if fsz > enc.max_framesize then enc.max_framesize = fsz end
+	enc.block_fill = 0
+	return at.Status.OK
+end
+
+export function enc_query_scratch(cfg: *const at.EncoderConfig): usize
+	return _ENC_DEF_SCRATCH
+end
+
+export function enc_open(enc: *FlacEncoder, sink: *at.ByteSink, cfg: *const at.EncoderConfig, scratch: *const at.ScratchSlice): i32
+	if enc == nil or sink == nil or cfg == nil or scratch == nil or scratch.buf == 0 then
+		return at.Status.INVALID
+	end
+	if scratch.len < _ENC_DEF_SCRATCH then return at.Status.BUFFER end
+	if cfg.format.sample_rate == 0 or cfg.format.sample_rate > 655350 or cfg.format.channels == 0 or cfg.format.channels > 8 then
+		return at.Status.INVALID
+	end
+
+	local scr: *u8 = scratch.buf as *u8
+	local slen: usize = scratch.len
+	_zero_bytes(enc as *u8, sizeof(FlacEncoder))
+	enc.sink = sink
+	enc.scratch = scr
+	enc.scratch_len = slen
+	_copy_bytes((&enc.cfg) as *u8, cfg as *const u8, sizeof(at.EncoderConfig))
+	enc.sample_rate = cfg.format.sample_rate
+	enc.channels = cfg.format.channels
+
+	local fmt: u32 = cfg.format.format
+	if fmt == at.SampleFormat.U8 then enc.bps = 8
+	elseif fmt == at.SampleFormat.I16 or fmt == at.SampleFormat.I16_BE or fmt == at.SampleFormat.UNKNOWN then enc.bps = 16
+	else enc.bps = 24 end
+	enc.blocksize = _ENC_MAX_BLK
+	enc.quality = cfg.quality
+
+	local hoff: i64 = astream.sink_tell(sink)
+	if hoff < 0 then hoff = 0 end
+	enc.header_off = hoff as u64
+
+	local hdr42: [48]u8
+	hdr42[0] = 0x66; hdr42[1] = 0x4C; hdr42[2] = 0x61; hdr42[3] = 0x43
+	hdr42[4] = 0x80; hdr42[5] = 0; hdr42[6] = 0; hdr42[7] = 34
+	_enc_write_streaminfo(enc, &hdr42[8])
+	local st: i32 = astream.sink_write_all(sink, &hdr42[0], 42)
+	if st ~= at.Status.OK then return st end
+	enc.opened = 1
+	return at.Status.OK
+end
+
+export function enc_write_i32(enc: *FlacEncoder, src: *const i32, frames: u32): isize
+	if enc == nil or enc.opened == 0 or enc.finished ~= 0 then return at.Status.INVALID as isize end
+	if frames == 0 then return 0 end
+	if src == nil then return at.Status.INVALID as isize end
+	local nch: usize = enc.channels as usize
+	local scr: *u8 = enc.scratch
+	local rem: usize = frames as usize
+	local done: usize = 0
+	local si: usize = 0
+
+	while rem > 0 do
+		local bf: usize = enc.block_fill as usize
+		local c: usize = 0
+		while c < nch do
+			local ch_p: *i64 = _ptr_add(scr, c << 15) as *i64
+			ch_p[bf] = src[si] as i64
+			si += 1
+			c += 1
+		end
+		bf += 1
+		enc.block_fill = bf as u32
+		done += 1
+		rem -= 1
+		if bf >= (enc.blocksize as usize) then
+			local st: i32 = _enc_flush_block(enc)
+			if st ~= at.Status.OK then return st as isize end
+		end
+	end
+	return done as isize
+end
+
+export function enc_write_i16(enc: *FlacEncoder, src: *const i16, frames: u32): isize
+	if enc == nil or enc.opened == 0 or enc.finished ~= 0 then return at.Status.INVALID as isize end
+	if frames == 0 then return 0 end
+	if src == nil then return at.Status.INVALID as isize end
+	local nch: usize = enc.channels as usize
+	local bps: u32 = enc.bps
+	local scr: *u8 = enc.scratch
+	local rem: usize = frames as usize
+	local done: usize = 0
+	local si: usize = 0
+
+	while rem > 0 do
+		local bf: usize = enc.block_fill as usize
+		local c: usize = 0
+		while c < nch do
+			local v: i64 = src[si] as i64
+			if bps == 8 then v = v >> 8
+			elseif bps == 24 then v = v << 8 end
+			local ch_p: *i64 = _ptr_add(scr, c << 15) as *i64
+			ch_p[bf] = v
+			si += 1
+			c += 1
+		end
+		bf += 1
+		enc.block_fill = bf as u32
+		done += 1
+		rem -= 1
+		if bf >= (enc.blocksize as usize) then
+			local st: i32 = _enc_flush_block(enc)
+			if st ~= at.Status.OK then return st as isize end
+		end
+	end
+	return done as isize
+end
+
+export function enc_write_f32(enc: *FlacEncoder, src: *const f32, frames: u32): isize
+	if enc == nil or enc.opened == 0 or enc.finished ~= 0 then return at.Status.INVALID as isize end
+	if frames == 0 then return 0 end
+	if src == nil then return at.Status.INVALID as isize end
+	local nch: usize = enc.channels as usize
+	local bps: u32 = enc.bps
+	local scr: *u8 = enc.scratch
+	local scale: f64 = _f64_from_bits(((1022 + bps) as u64) << 52)
+	local half: i64 = (1 as i64) << ((bps - 1) as i64)
+	local max_s: i64 = half - 1
+	local min_s: i64 = -half
+	local rem: usize = frames as usize
+	local done: usize = 0
+	local si: usize = 0
+
+	while rem > 0 do
+		local bf: usize = enc.block_fill as usize
+		local c: usize = 0
+		while c < nch do
+			local bits: u32 = _f32_to_bits(src[si])
+			if (bits & _F32_ABS_MASK) >= _F32_INF_BITS then bits = 0 end
+			local fv: f64 = _f32_from_bits(bits) as f64
+			if fv < -1.0 then fv = -1.0 elseif fv > 1.0 then fv = 1.0 end
+			local sv: f64 = fv * scale
+			local qi: i64 = 0
+			if sv >= 0.0 then qi = (sv + 0.5) as i64 else qi = (sv - 0.5) as i64 end
+			if qi > max_s then qi = max_s elseif qi < min_s then qi = min_s end
+			local ch_p: *i64 = _ptr_add(scr, c << 15) as *i64
+			ch_p[bf] = qi
+			si += 1
+			c += 1
+		end
+		bf += 1
+		enc.block_fill = bf as u32
+		done += 1
+		rem -= 1
+		if bf >= (enc.blocksize as usize) then
+			local st: i32 = _enc_flush_block(enc)
+			if st ~= at.Status.OK then return st as isize end
+		end
+	end
+	return done as isize
+end
+
+export function enc_finish(enc: *FlacEncoder): i32
+	if enc == nil or enc.opened == 0 then return at.Status.INVALID end
+	if enc.finished ~= 0 then return at.Status.OK end
+	if enc.block_fill > 0 then
+		local st: i32 = _enc_flush_block(enc)
+		if st ~= at.Status.OK then return st end
+	end
+	if enc.max_blocksize == 0 then
+		enc.min_blocksize = enc.blocksize
+		enc.max_blocksize = enc.blocksize
+	end
+	if enc.sink.seek ~= 0 then
+		if astream.sink_seek(enc.sink, (enc.header_off + 8) as i64, at.SeekWhence.SET) >= 0 then
+			local si34: [40]u8
+			_enc_write_streaminfo(enc, &si34[0])
+			local st: i32 = astream.sink_write_all(enc.sink, &si34[0], 34)
+			if st ~= at.Status.OK then return st end
+			local _e: i64 = astream.sink_seek(enc.sink, 0, at.SeekWhence.END)
+		end
+	end
+	enc.finished = 1
+	return at.Status.OK
+end
+
+export function fill_encoder_ops(out_ops: *at.EncoderOps)
+	if out_ops == nil then return end
+	out_ops.codec_id = at.CodecId.FLAC
+	out_ops._pad = 0
+	local p_qs: u64 = 0
+	local p_open: u64 = 0
+	local p_wf32: u64 = 0
+	local p_wi16: u64 = 0
+	local p_fin: u64 = 0
+	asm portable (out(a = p_qs @ abi.ret0), clobber()) [=[ addr.near @a, enc_query_scratch ]=]
+	asm portable (out(a = p_open @ abi.ret0), clobber()) [=[ addr.near @a, enc_open ]=]
+	asm portable (out(a = p_wf32 @ abi.ret0), clobber()) [=[ addr.near @a, enc_write_f32 ]=]
+	asm portable (out(a = p_wi16 @ abi.ret0), clobber()) [=[ addr.near @a, enc_write_i16 ]=]
+	asm portable (out(a = p_fin @ abi.ret0), clobber()) [=[ addr.near @a, enc_finish ]=]
+	out_ops.query_scratch = p_qs
+	out_ops.open = p_open
+	out_ops.write_f32 = p_wf32
+	out_ops.write_i16 = p_wi16
+	out_ops.finish = p_fin
+end
+
+end

@@ -1,0 +1,1012 @@
+// std/audio/opus.hydro — Layer 1: Freestanding RFC 6716 Opus Framing / Hybrid / PLC & RFC 7845 OggOpus Decoder
+
+module_version 1, 0, 0
+
+import "types.asm" as at
+import "ogg.asm" as ogg
+import "pcm.asm" as pcm
+import "std/math/f64_bits.asm" as fb
+import "opus_ec.asm" as ec
+import "opus_celt.asm" as celt
+import "opus_silk.asm" as silk
+
+export enum Mode: u32
+	SILK = 0
+	HYBRID = 1
+	CELT = 2
+end
+
+export enum Bandwidth: u32
+	NB = 0
+	MB = 1
+	WB = 2
+	SWB = 3
+	FB = 4
+end
+
+export const SAMPLE_RATE: u32 = 48000
+export const MAX_FRAME_SAMPLES: u32 = 5760
+export const PRE_ROLL_SAMPLES: u32 = 3840
+export const RAW_SCRATCH_BYTES: usize = 153600
+export const STREAM_SCRATCH_BYTES: usize = 481280
+
+const _CELT_SCRATCH_BYTES: usize = 73728
+const _SILK_SCRATCH_BYTES: usize = 16384
+
+const _RAW_OFF_CELT: usize = 0
+const _RAW_OFF_SILK: usize = 73728
+const _RAW_OFF_SILK_TMP: usize = 90112
+const _RAW_OFF_CELT_TMP: usize = 98304
+const _RAW_OFF_FRAME_OFFS: usize = 106496
+const _RAW_OFF_FRAME_LENS: usize = 106752
+const _RAW_OFF_I16_STAGE: usize = 107008
+
+const _STR_OFF_RAW: usize = 0
+const _STR_OFF_OGG_PAGE: usize = 153600
+const _STR_OGG_PAGE_CAP: usize = 65536
+const _STR_OFF_PKT_BUF: usize = 219136
+const _STR_PKT_BUF_CAP: usize = 65536
+const _STR_OFF_PCM_BUF: usize = 284672
+
+const _MAGIC_OGGS: u32 = 0x5367674F
+const _MAGIC_OPUS: u32 = 0x7375704F
+const _MAGIC_HEAD: u32 = 0x64616548
+const _MAGIC_TAGS: u32 = 0x73676154
+
+const _F64_ONE: u64 = 0x3FF0000000000000
+const _F64_TEN: u64 = 0x4024000000000000
+const _F64_5120: u64 = 0x40B4000000000000
+
+struct _TocEnt
+	fsize: u16
+	mode: u8
+	bw: u8
+	silk_fs: u8
+	silk_dur: u8
+	celt_start: u8
+	celt_end: u8
+end
+const assert(sizeof(_TocEnt) == 8)
+
+export struct OpusTocInfo
+	config: u32
+	mode: u32
+	bandwidth: u32
+	frame_size: u32
+	coded_channels: u32
+	frame_count: u32
+end
+const assert(sizeof(OpusTocInfo) == 24)
+const assert(offsetof(OpusTocInfo, config) == 0)
+const assert(offsetof(OpusTocInfo, mode) == 4)
+const assert(offsetof(OpusTocInfo, bandwidth) == 8)
+const assert(offsetof(OpusTocInfo, frame_size) == 12)
+const assert(offsetof(OpusTocInfo, coded_channels) == 16)
+const assert(offsetof(OpusTocInfo, frame_count) == 20)
+
+export struct OpusRawDecoder
+	celt_dec: celt.CeltDecoder
+	silk_dec: silk.SilkDecoder
+	scratch: *u8
+	scratch_len: usize
+	channels: u32
+	last_mode: u32
+	last_frame_size: u32
+	last_bandwidth: u32
+	last_coded_ch: u32
+	output_gain_q8: i32
+	gain_f64: u64
+	initialized: u32
+	_pad: u32
+end
+const assert(sizeof(OpusRawDecoder) == 192)
+const assert(offsetof(OpusRawDecoder, celt_dec) == 0)
+const assert(offsetof(OpusRawDecoder, silk_dec) == 56)
+const assert(offsetof(OpusRawDecoder, scratch) == 136)
+const assert(offsetof(OpusRawDecoder, scratch_len) == 144)
+const assert(offsetof(OpusRawDecoder, channels) == 152)
+const assert(offsetof(OpusRawDecoder, last_mode) == 156)
+const assert(offsetof(OpusRawDecoder, last_frame_size) == 160)
+const assert(offsetof(OpusRawDecoder, last_bandwidth) == 164)
+const assert(offsetof(OpusRawDecoder, last_coded_ch) == 168)
+const assert(offsetof(OpusRawDecoder, output_gain_q8) == 172)
+const assert(offsetof(OpusRawDecoder, gain_f64) == 176)
+const assert(offsetof(OpusRawDecoder, initialized) == 184)
+
+export struct OpusDecoder
+	ogg_st: ogg.SourceStream
+	raw: OpusRawDecoder
+	info: at.StreamInfo
+	scratch: *u8
+	scratch_len: usize
+	pre_skip: u32
+	skip_rem: u32
+	pcm_pos: u32
+	pcm_len: u32
+	input_rate: u32
+	output_gain_q8: i32
+	mapping_family: u8
+	stream_count: u8
+	coupled_count: u8
+	opened: u8
+	eof: u8
+	_pad0: [3]u8
+	chan_map: [8]u8
+	cur_frame: u64
+	decoded_granule: u64
+	last_page_gran: i64
+	header_end_off: u64
+end
+const assert(sizeof(OpusDecoder) == 440)
+const assert(offsetof(OpusDecoder, ogg_st) == 0)
+const assert(offsetof(OpusDecoder, raw) == 96)
+const assert(offsetof(OpusDecoder, info) == 288)
+const assert(offsetof(OpusDecoder, scratch) == 352)
+const assert(offsetof(OpusDecoder, scratch_len) == 360)
+const assert(offsetof(OpusDecoder, pre_skip) == 368)
+const assert(offsetof(OpusDecoder, skip_rem) == 372)
+const assert(offsetof(OpusDecoder, pcm_pos) == 376)
+const assert(offsetof(OpusDecoder, pcm_len) == 380)
+const assert(offsetof(OpusDecoder, input_rate) == 384)
+const assert(offsetof(OpusDecoder, output_gain_q8) == 388)
+const assert(offsetof(OpusDecoder, mapping_family) == 392)
+const assert(offsetof(OpusDecoder, stream_count) == 393)
+const assert(offsetof(OpusDecoder, coupled_count) == 394)
+const assert(offsetof(OpusDecoder, opened) == 395)
+const assert(offsetof(OpusDecoder, eof) == 396)
+const assert(offsetof(OpusDecoder, chan_map) == 400)
+const assert(offsetof(OpusDecoder, cur_frame) == 408)
+const assert(offsetof(OpusDecoder, decoded_granule) == 416)
+const assert(offsetof(OpusDecoder, last_page_gran) == 424)
+const assert(offsetof(OpusDecoder, header_end_off) == 432)
+
+region rodata, align=16
+asm [=[
+_toc_table:
+	byte 0xE0, 0x01, 0, 0, 8, 10, 0, 0
+	byte 0xC0, 0x03, 0, 0, 8, 20, 0, 0
+	byte 0x80, 0x07, 0, 0, 8, 40, 0, 0
+	byte 0x40, 0x0B, 0, 0, 8, 60, 0, 0
+	byte 0xE0, 0x01, 0, 1, 12, 10, 0, 0
+	byte 0xC0, 0x03, 0, 1, 12, 20, 0, 0
+	byte 0x80, 0x07, 0, 1, 12, 40, 0, 0
+	byte 0x40, 0x0B, 0, 1, 12, 60, 0, 0
+	byte 0xE0, 0x01, 0, 2, 16, 10, 0, 0
+	byte 0xC0, 0x03, 0, 2, 16, 20, 0, 0
+	byte 0x80, 0x07, 0, 2, 16, 40, 0, 0
+	byte 0x40, 0x0B, 0, 2, 16, 60, 0, 0
+	byte 0xE0, 0x01, 1, 3, 16, 10, 17, 19
+	byte 0xC0, 0x03, 1, 3, 16, 20, 17, 19
+	byte 0xE0, 0x01, 1, 4, 16, 10, 17, 21
+	byte 0xC0, 0x03, 1, 4, 16, 20, 17, 21
+	byte 0x78, 0x00, 2, 0, 0, 0, 0, 13
+	byte 0xF0, 0x00, 2, 0, 0, 0, 0, 13
+	byte 0xE0, 0x01, 2, 0, 0, 0, 0, 13
+	byte 0xC0, 0x03, 2, 0, 0, 0, 0, 13
+	byte 0x78, 0x00, 2, 2, 0, 0, 0, 17
+	byte 0xF0, 0x00, 2, 2, 0, 0, 0, 17
+	byte 0xE0, 0x01, 2, 2, 0, 0, 0, 17
+	byte 0xC0, 0x03, 2, 2, 0, 0, 0, 17
+	byte 0x78, 0x00, 2, 3, 0, 0, 0, 19
+	byte 0xF0, 0x00, 2, 3, 0, 0, 0, 19
+	byte 0xE0, 0x01, 2, 3, 0, 0, 0, 19
+	byte 0xC0, 0x03, 2, 3, 0, 0, 0, 19
+	byte 0x78, 0x00, 2, 4, 0, 0, 0, 21
+	byte 0xF0, 0x00, 2, 4, 0, 0, 0, 21
+	byte 0xE0, 0x01, 2, 4, 0, 0, 0, 21
+	byte 0xC0, 0x03, 2, 4, 0, 0, 0, 21
+]=]
+end
+
+region text, align=16
+
+inline function _ptr_add(base: *u8, off: usize): *u8
+	return ((base as usize) + off) as *u8
+end
+
+inline function _toc_entry(cfg: u32): *const _TocEnt
+	local addr_v: u64 = 0
+	asm portable (out(a = addr_v @ abi.ret0), clobber()) [=[ addr @a, _toc_table ]=]
+	local tbl: *const _TocEnt = addr_v as *const _TocEnt
+	return &tbl[cfg as usize]
+end
+
+inline function _le16(p: *const u8): u16
+	return (p[0] as u16) | ((p[1] as u16) << 8)
+end
+
+inline function _le32(p: *const u8): u32
+	return (p[0] as u32) | ((p[1] as u32) << 8) | ((p[2] as u32) << 16) | ((p[3] as u32) << 24)
+end
+
+function _zero_bytes(dst: *u8, n: usize)
+	local i: usize = 0
+	while i < n do dst[i] = 0; i += 1 end
+end
+
+function _copy_bytes(dst: *u8, src: *const u8, n: usize)
+	local i: usize = 0
+	while i < n do dst[i] = src[i]; i += 1 end
+end
+
+function _compute_gain_f64(gain_q8: i32): u64
+	if gain_q8 == 0 then return _F64_ONE end
+	return fb.pow(_F64_TEN, fb.div(fb.from_i64(gain_q8 as i64), _F64_5120))
+end
+
+function _apply_gain_f32(buf: *u32, samples: usize, gain_f64: u64)
+	if buf == nil or samples == 0 then return end
+	local i: usize = 0
+	while i < samples do
+		local prod: u64 = fb.mul(fb.from_f32(buf[i]), gain_f64)
+		if fb.is_finite(prod) then
+			buf[i] = fb.to_f32(prod)
+		else
+			buf[i] = 0
+		end
+		i += 1
+	end
+end
+
+function _sum_hybrid_f32(dst: *u32, silk_buf: *const u32, celt_buf: *const u32, samples: usize)
+	local i: usize = 0
+	while i < samples do
+		local s: u64 = fb.add(fb.from_f32(silk_buf[i]), fb.from_f32(celt_buf[i]))
+		if fb.is_finite(s) then
+			dst[i] = fb.to_f32(s)
+		else
+			dst[i] = 0
+		end
+		i += 1
+	end
+end
+
+function _parse_packet_frames(pkt: *const u8, pkt_len: usize, out_offs: *u32, out_lens: *u32): i32
+	if pkt == nil then return at.Status.INVALID end
+	if pkt_len == 0 or pkt_len > 0x0FFFFFFF then return at.Status.CORRUPT end
+
+	local toc: u32 = pkt[0] as u32
+	local ent: *const _TocEnt = _toc_entry((toc >> 3) & 31)
+	local fsize: usize = ent.fsize as usize
+	local code: u32 = toc & 3
+	local pos: usize = 1
+
+	if code == 0 then
+		if out_offs ~= nil then out_offs[0] = 1 end
+		if out_lens ~= nil then out_lens[0] = (pkt_len - 1) as u32 end
+		return 1
+	end
+
+	if code == 1 then
+		local rem: usize = pkt_len - 1
+		if (rem & 1) ~= 0 then return at.Status.CORRUPT end
+		local flen: u32 = (rem >> 1) as u32
+		if out_offs ~= nil then out_offs[0] = 1; out_offs[1] = 1 + flen end
+		if out_lens ~= nil then out_lens[0] = flen; out_lens[1] = flen end
+		return 2
+	end
+
+	if code == 2 then
+		if pos >= pkt_len then return at.Status.CORRUPT end
+		local l0: usize = pkt[pos] as usize
+		pos += 1
+		if l0 >= 252 then
+			if pos >= pkt_len then return at.Status.CORRUPT end
+			l0 += (pkt[pos] as usize) << 2
+			pos += 1
+		end
+		if l0 > pkt_len - pos then return at.Status.CORRUPT end
+		local l1: usize = pkt_len - pos - l0
+		if out_offs ~= nil then out_offs[0] = pos as u32; out_offs[1] = (pos + l0) as u32 end
+		if out_lens ~= nil then out_lens[0] = l0 as u32; out_lens[1] = l1 as u32 end
+		return 2
+	end
+
+	// Code 3
+	if pos >= pkt_len then return at.Status.CORRUPT end
+	local b: u32 = pkt[pos] as u32
+	pos += 1
+	local vbr: u32 = (b >> 7) & 1
+	local mcnt: usize = (b & 63) as usize
+	if mcnt == 0 or mcnt > 48 then return at.Status.CORRUPT end
+	if fsize * mcnt > (MAX_FRAME_SAMPLES as usize) then return at.Status.CORRUPT end
+
+	local pend: usize = pkt_len
+	if ((b >> 6) & 1) ~= 0 then
+		local pad_tot: usize = 0
+		while true do
+			if pos >= pkt_len then return at.Status.CORRUPT end
+			local pv: usize = pkt[pos] as usize
+			pos += 1
+			if pv == 255 then
+				pad_tot += 254
+				if pad_tot > pkt_len - pos then return at.Status.CORRUPT end
+			else
+				pad_tot += pv
+				if pad_tot > pkt_len - pos then return at.Status.CORRUPT end
+				break
+			end
+		end
+		pend = pkt_len - pad_tot
+	end
+
+	if vbr == 0 then
+		local rem: usize = pend - pos
+		if (rem % mcnt) ~= 0 then return at.Status.CORRUPT end
+		local flen: u32 = (rem / mcnt) as u32
+		local cur: u32 = pos as u32
+		local i: usize = 0
+		while i < mcnt do
+			if out_offs ~= nil then out_offs[i] = cur end
+			if out_lens ~= nil then out_lens[i] = flen end
+			cur += flen
+			i += 1
+		end
+		return mcnt as i32
+	end
+
+	local sum_len: usize = 0
+	local i: usize = 0
+	while i < mcnt - 1 do
+		if pos >= pend then return at.Status.CORRUPT end
+		local fl: usize = pkt[pos] as usize
+		pos += 1
+		if fl >= 252 then
+			if pos >= pend then return at.Status.CORRUPT end
+			fl += (pkt[pos] as usize) << 2
+			pos += 1
+		end
+		if out_lens ~= nil then out_lens[i] = fl as u32 end
+		sum_len += fl
+		i += 1
+	end
+	if sum_len > pend - pos then return at.Status.CORRUPT end
+	if out_lens ~= nil then out_lens[mcnt - 1] = (pend - pos - sum_len) as u32 end
+	if out_offs ~= nil then
+		local cur: u32 = pos as u32
+		i = 0
+		while i < mcnt do
+			out_offs[i] = cur
+			if out_lens ~= nil then cur += out_lens[i] end
+			i += 1
+		end
+	end
+	return mcnt as i32
+end
+
+export function parse_toc(pkt: *const u8, pkt_len: usize, out_toc: *OpusTocInfo): i32
+	if pkt == nil or out_toc == nil then return at.Status.INVALID end
+	if pkt_len == 0 then return at.Status.CORRUPT end
+	local fc: i32 = _parse_packet_frames(pkt, pkt_len, nil, nil)
+	if fc < 0 then return fc end
+	local toc: u32 = pkt[0] as u32
+	local cfg: u32 = (toc >> 3) & 31
+	local ent: *const _TocEnt = _toc_entry(cfg)
+	out_toc.config = cfg
+	out_toc.mode = ent.mode as u32
+	out_toc.bandwidth = ent.bw as u32
+	out_toc.frame_size = ent.fsize as u32
+	out_toc.coded_channels = ((toc >> 2) & 1) + 1
+	out_toc.frame_count = fc as u32
+	return at.Status.OK
+end
+
+export function raw_query_scratch(): usize
+	return RAW_SCRATCH_BYTES
+end
+
+export function raw_init(dec: *OpusRawDecoder, channels: u32, scratch: *u8, scratch_len: usize): i32
+	if dec == nil or channels < 1 or channels > 2 then return at.Status.INVALID end
+	if scratch == nil or scratch_len < RAW_SCRATCH_BYTES then return at.Status.BUFFER end
+	_zero_bytes(dec as *u8, sizeof(OpusRawDecoder))
+	dec.scratch = scratch
+	dec.scratch_len = scratch_len
+	dec.channels = channels
+	dec.last_mode = Mode.CELT as u32
+	dec.last_frame_size = 960
+	dec.last_bandwidth = Bandwidth.FB as u32
+	dec.last_coded_ch = channels
+	dec.output_gain_q8 = 0
+	dec.gain_f64 = _F64_ONE
+
+	local st: i32 = celt.init(&dec.celt_dec, channels, scratch, _CELT_SCRATCH_BYTES)
+	if st < 0 then return st end
+	st = silk.init(&dec.silk_dec, channels, _ptr_add(scratch, _RAW_OFF_SILK), _SILK_SCRATCH_BYTES)
+	if st < 0 then return st end
+	dec.initialized = 1
+	return at.Status.OK
+end
+
+export function raw_reset(dec: *OpusRawDecoder)
+	if dec == nil or dec.initialized == 0 then return end
+	celt.reset(&dec.celt_dec)
+	silk.reset(&dec.silk_dec)
+	dec.last_mode = Mode.CELT as u32
+	dec.last_frame_size = 960
+	dec.last_bandwidth = Bandwidth.FB as u32
+	dec.last_coded_ch = dec.channels
+end
+
+function _decode_plc_raw(dec: *OpusRawDecoder, dst_f32: *f32): isize
+	local scr: *u8 = dec.scratch
+	local fsize: u32 = dec.last_frame_size
+	if fsize == 0 then fsize = 960 end
+	local och: u32 = dec.channels
+	local mode: u32 = dec.last_mode
+	local bw: u32 = dec.last_bandwidth
+	local cch: u32 = dec.last_coded_ch
+	if cch < 1 then cch = och end
+	if cch > 2 then cch = 2 end
+
+	local sdesc: silk.SilkFrameDesc
+	local cdesc: celt.CeltFrameDesc
+
+	if mode == (Mode.SILK as u32) then
+		sdesc.ec = nil
+		sdesc.dst_f32 = dst_f32
+		if bw == (Bandwidth.NB as u32) then sdesc.fs_khz = 8
+		elseif bw == (Bandwidth.MB as u32) then sdesc.fs_khz = 12
+		else sdesc.fs_khz = 16 end
+		if fsize == 480 then sdesc.duration_ms = 10
+		elseif fsize == 1920 then sdesc.duration_ms = 40
+		elseif fsize == 2880 then sdesc.duration_ms = 60
+		else sdesc.duration_ms = 20; fsize = 960 end
+		sdesc.coded_channels = cch
+		sdesc.out_channels = och
+		sdesc.resample_48k = 1
+		sdesc.is_plc = 1
+		local st: isize = silk.decode_frame(&dec.silk_dec, &sdesc)
+		if st < 0 then return st end
+	elseif mode == (Mode.CELT as u32) then
+		cdesc.ec = nil
+		cdesc.dst_f32 = dst_f32
+		cdesc.frame_size = fsize
+		cdesc.start_band = 0
+		if bw == (Bandwidth.NB as u32) then cdesc.end_band = 13
+		elseif bw == (Bandwidth.WB as u32) then cdesc.end_band = 17
+		elseif bw == (Bandwidth.SWB as u32) then cdesc.end_band = 19
+		else cdesc.end_band = 21 end
+		cdesc.coded_channels = cch
+		cdesc.out_channels = och
+		cdesc.is_plc = 1
+		local st: i32 = celt.decode_frame(&dec.celt_dec, &cdesc)
+		if st < 0 then return st as isize end
+	else
+		// HYBRID PLC
+		local silk_tmp: *f32 = _ptr_add(scr, _RAW_OFF_SILK_TMP) as *f32
+		local celt_tmp: *f32 = _ptr_add(scr, _RAW_OFF_CELT_TMP) as *f32
+		sdesc.ec = nil
+		sdesc.dst_f32 = silk_tmp
+		sdesc.fs_khz = 16
+		if fsize == 480 then sdesc.duration_ms = 10 else sdesc.duration_ms = 20; fsize = 960 end
+		sdesc.coded_channels = cch
+		sdesc.out_channels = och
+		sdesc.resample_48k = 1
+		sdesc.is_plc = 1
+		local st: isize = silk.decode_frame(&dec.silk_dec, &sdesc)
+		if st < 0 then return st end
+
+		cdesc.ec = nil
+		cdesc.dst_f32 = celt_tmp
+		cdesc.frame_size = fsize
+		cdesc.start_band = 17
+		if bw == (Bandwidth.SWB as u32) then cdesc.end_band = 19 else cdesc.end_band = 21 end
+		cdesc.coded_channels = cch
+		cdesc.out_channels = och
+		cdesc.is_plc = 1
+		local cst: i32 = celt.decode_frame(&dec.celt_dec, &cdesc)
+		if cst < 0 then return cst as isize end
+
+		_sum_hybrid_f32(dst_f32 as *u32, silk_tmp as *const u32, celt_tmp as *const u32, (fsize as usize) * (och as usize))
+	end
+
+	if dec.output_gain_q8 ~= 0 then
+		_apply_gain_f32(dst_f32 as *u32, (fsize as usize) * (och as usize), dec.gain_f64)
+	end
+	return fsize as isize
+end
+
+export function raw_decode_f32(dec: *OpusRawDecoder, pkt: *const u8, pkt_len: usize, dst_f32: *f32): isize
+	if dec == nil or dst_f32 == nil or dec.initialized == 0 then
+		return at.Status.INVALID as isize
+	end
+	if pkt == nil or pkt_len == 0 then
+		return _decode_plc_raw(dec, dst_f32)
+	end
+
+	local scr: *u8 = dec.scratch
+	local offs: *u32 = _ptr_add(scr, _RAW_OFF_FRAME_OFFS) as *u32
+	local lens: *u32 = _ptr_add(scr, _RAW_OFF_FRAME_LENS) as *u32
+	local mcnt: i32 = _parse_packet_frames(pkt, pkt_len, offs, lens)
+	if mcnt < 0 then return mcnt as isize end
+
+	local toc: u32 = pkt[0] as u32
+	local cch: u32 = ((toc >> 2) & 1) + 1
+	local och: u32 = dec.channels
+	dec.last_coded_ch = cch
+
+	local ent: *const _TocEnt = _toc_entry((toc >> 3) & 31)
+	local fsize: u32 = ent.fsize as u32
+	local mode: u32 = ent.mode as u32
+	dec.last_frame_size = fsize
+
+	if dec.last_mode ~= mode then
+		if dec.last_mode == (Mode.SILK as u32) then
+			celt.reset(&dec.celt_dec)
+		elseif dec.last_mode == (Mode.CELT as u32) then
+			silk.reset(&dec.silk_dec)
+		end
+	end
+	dec.last_mode = mode
+	dec.last_bandwidth = ent.bw as u32
+
+	local silk_fs: u32 = ent.silk_fs as u32
+	local silk_dur: u32 = ent.silk_dur as u32
+	local celt_start: u32 = ent.celt_start as u32
+	local celt_end: u32 = ent.celt_end as u32
+
+	local ec_st: ec.EcDec
+	local sdesc: silk.SilkFrameDesc
+	local cdesc: celt.CeltFrameDesc
+	local silk_tmp: *f32 = _ptr_add(scr, _RAW_OFF_SILK_TMP) as *f32
+	local celt_tmp: *f32 = _ptr_add(scr, _RAW_OFF_CELT_TMP) as *f32
+
+	local tot_fr: usize = 0
+	local cur_dst: *u8 = dst_f32 as *u8
+	local fi: usize = 0
+	local m_u: usize = mcnt as usize
+	while fi < m_u do
+		local flen: u32 = lens[fi]
+		if flen == 0 then
+			_zero_bytes(cur_dst, ((fsize as usize) * (och as usize)) << 2)
+		else
+			local fptr: *const u8 = &pkt[offs[fi] as usize]
+			local st: i32 = ec.init(&ec_st, fptr, flen)
+			if st < 0 then return st as isize end
+
+			if mode == (Mode.SILK as u32) then
+				sdesc.ec = &ec_st
+				sdesc.dst_f32 = cur_dst as *f32
+				sdesc.fs_khz = silk_fs
+				sdesc.duration_ms = silk_dur
+				sdesc.coded_channels = cch
+				sdesc.out_channels = och
+				sdesc.resample_48k = 1
+				sdesc.is_plc = 0
+				local sr: isize = silk.decode_frame(&dec.silk_dec, &sdesc)
+				if sr < 0 then return sr end
+			elseif mode == (Mode.CELT as u32) then
+				cdesc.ec = &ec_st
+				cdesc.dst_f32 = cur_dst as *f32
+				cdesc.frame_size = fsize
+				cdesc.start_band = 0
+				cdesc.end_band = celt_end
+				cdesc.coded_channels = cch
+				cdesc.out_channels = och
+				cdesc.is_plc = 0
+				local cr: i32 = celt.decode_frame(&dec.celt_dec, &cdesc)
+				if cr < 0 then return cr as isize end
+			else
+				// Hybrid
+				sdesc.ec = &ec_st
+				sdesc.dst_f32 = silk_tmp
+				sdesc.fs_khz = 16
+				sdesc.duration_ms = silk_dur
+				sdesc.coded_channels = cch
+				sdesc.out_channels = och
+				sdesc.resample_48k = 1
+				sdesc.is_plc = 0
+				local sr: isize = silk.decode_frame(&dec.silk_dec, &sdesc)
+				if sr < 0 then return sr end
+
+				// Redundancy flag
+				if ec.tell(&ec_st) + 37 <= ((flen as i32) << 3) then
+					if ec.dec_bit_logp(&ec_st, 12) ~= 0 then
+						local _c2s: u32 = ec.dec_bit_logp(&ec_st, 1)
+						local red_bytes: u32 = ec.dec_uint(&ec_st, 256) + 2
+						if red_bytes > ec_st.storage then return at.Status.CORRUPT as isize end
+						ec_st.storage -= red_bytes
+						flen = ec_st.storage
+						if ec.tell(&ec_st) > ((flen as i32) << 3) then return at.Status.CORRUPT as isize end
+					end
+				end
+
+				if ec.tell(&ec_st) + 1 <= ((flen as i32) << 3) then
+					cdesc.ec = &ec_st
+					cdesc.dst_f32 = celt_tmp
+					cdesc.frame_size = fsize
+					cdesc.start_band = celt_start
+					cdesc.end_band = celt_end
+					cdesc.coded_channels = cch
+					cdesc.out_channels = och
+					cdesc.is_plc = 0
+					local cr: i32 = celt.decode_frame(&dec.celt_dec, &cdesc)
+					if cr < 0 then return cr as isize end
+					_sum_hybrid_f32(cur_dst as *u32, silk_tmp as *const u32, celt_tmp as *const u32, (fsize as usize) * (och as usize))
+				else
+					_copy_bytes(cur_dst, silk_tmp as *const u8, ((fsize as usize) * (och as usize)) << 2)
+				end
+			end
+		end
+		tot_fr += fsize as usize
+		cur_dst = _ptr_add(cur_dst, ((fsize as usize) * (och as usize)) << 2)
+		fi += 1
+	end
+
+	if dec.output_gain_q8 ~= 0 then
+		_apply_gain_f32(dst_f32 as *u32, tot_fr * (och as usize), dec.gain_f64)
+	end
+	return tot_fr as isize
+end
+
+export function raw_decode_i16(dec: *OpusRawDecoder, pkt: *const u8, pkt_len: usize, dst_i16: *i16): isize
+	if dec == nil or dst_i16 == nil or dec.initialized == 0 then
+		return at.Status.INVALID as isize
+	end
+	local stage: *f32 = _ptr_add(dec.scratch, _RAW_OFF_I16_STAGE) as *f32
+	local nf: isize = raw_decode_f32(dec, pkt, pkt_len, stage)
+	if nf <= 0 then return nf end
+	local st: i32 = pcm.from_f32(dst_i16 as *u8, stage, (nf as usize) * (dec.channels as usize), at.SampleFormat.I16)
+	if st < 0 then return st as isize end
+	return nf
+end
+
+export function probe(head: *const u8, len: usize): u32
+	if head == nil or len < 36 then return 0 end
+	if _le32(head) ~= _MAGIC_OGGS then return 0 end
+	local off: usize = 27 + (head[26] as usize)
+	if off + 8 > len then return 0 end
+	if _le32(&head[off]) ~= _MAGIC_OPUS then return 0 end
+	if _le32(&head[off + 4]) ~= _MAGIC_HEAD then return 0 end
+	return 95
+end
+
+export function query_scratch(info: *const at.StreamInfo): usize
+	return STREAM_SCRATCH_BYTES
+end
+
+export function open(dec: *OpusDecoder, src: *at.ByteSource, scratch: *const at.ScratchSlice, out_info: *at.StreamInfo): i32
+	if dec == nil or src == nil then return at.Status.INVALID end
+	if scratch == nil or scratch.buf == 0 or scratch.len < STREAM_SCRATCH_BYTES then
+		return at.Status.BUFFER
+	end
+	local scr: *u8 = scratch.buf as *u8
+	local slen: usize = scratch.len
+	_zero_bytes(dec as *u8, sizeof(OpusDecoder))
+	dec.scratch = scr
+	dec.scratch_len = slen
+
+	local st: i32 = ogg.source_init(&dec.ogg_st, src, _ptr_add(scr, _STR_OFF_OGG_PAGE), _STR_OGG_PAGE_CAP)
+	if st < 0 then return st end
+
+	local pkt: *u8 = _ptr_add(scr, _STR_OFF_PKT_BUF)
+	local pkt_len: usize = 0
+	if ogg.source_next_packet(&dec.ogg_st, pkt, _STR_PKT_BUF_CAP, &pkt_len) ~= ogg.PKT_OK then
+		return at.Status.CORRUPT
+	end
+	if pkt_len < 19 or _le32(pkt) ~= _MAGIC_OPUS or _le32(&pkt[4]) ~= _MAGIC_HEAD then
+		return at.Status.CORRUPT
+	end
+	if (pkt[8] & 0xF0) ~= 0 then return at.Status.UNSUPPORTED end
+	local ch: u32 = pkt[9] as u32
+	if ch == 0 then return at.Status.CORRUPT end
+
+	local preskip: u32 = _le16(&pkt[10]) as u32
+	dec.pre_skip = preskip
+	dec.skip_rem = preskip
+	dec.input_rate = _le32(&pkt[12])
+	local gain_q8: i32 = (_le16(&pkt[16]) as i16) as i32
+	dec.output_gain_q8 = gain_q8
+	local map_fam: u8 = pkt[18]
+	dec.mapping_family = map_fam
+
+	if map_fam == 0 then
+		if ch > 2 then return at.Status.CORRUPT end
+		dec.stream_count = 1
+		dec.coupled_count = (ch - 1) as u8
+		dec.chan_map[0] = 0
+		dec.chan_map[1] = 1
+	elseif map_fam == 1 then
+		if ch > 2 then return at.Status.UNSUPPORTED end
+		if pkt_len < 21 + (ch as usize) then return at.Status.CORRUPT end
+		local sc: u8 = pkt[19]
+		local cc: u8 = pkt[20]
+		if sc == 0 then return at.Status.CORRUPT end
+		if sc > 1 then return at.Status.UNSUPPORTED end
+		if cc > sc then return at.Status.CORRUPT end
+		local total_ch: u32 = (sc as u32) + (cc as u32)
+		if total_ch > 255 then return at.Status.CORRUPT end
+		dec.stream_count = sc
+		dec.coupled_count = cc
+		local i: usize = 0
+		while i < (ch as usize) do
+			local m: u8 = pkt[21 + i]
+			if m ~= 255 and (m as u32) >= total_ch then return at.Status.CORRUPT end
+			dec.chan_map[i] = m
+			i += 1
+		end
+	else
+		return at.Status.UNSUPPORTED
+	end
+
+	// Packet 1: OpusTags
+	if ogg.source_next_packet(&dec.ogg_st, pkt, _STR_PKT_BUF_CAP, &pkt_len) ~= ogg.PKT_OK then
+		return at.Status.CORRUPT
+	end
+	if pkt_len < 8 or _le32(pkt) ~= _MAGIC_OPUS or _le32(&pkt[4]) ~= _MAGIC_TAGS then
+		return at.Status.CORRUPT
+	end
+	dec.header_end_off = dec.ogg_st.next_file_off
+
+	st = raw_init(&dec.raw, (dec.coupled_count as u32) + 1, scr, RAW_SCRATCH_BYTES)
+	if st < 0 then return st end
+	dec.raw.output_gain_q8 = gain_q8
+	dec.raw.gain_f64 = _compute_gain_f64(gain_q8)
+
+	st = pcm.format_init(&dec.info.format, SAMPLE_RATE, ch, at.SampleFormat.F32)
+	if st < 0 then return st end
+	dec.info.codec = at.CodecId.OGG_OPUS
+	local flags: u32 = at.StreamFlags.VBR
+	if src.seek ~= 0 and dec.ogg_st.stream_end > dec.ogg_st.stream_start then
+		flags |= at.StreamFlags.SEEKABLE
+	end
+	dec.info.flags = flags
+	dec.info.pre_skip = preskip
+	dec.opened = 1
+
+	if out_info ~= nil then
+		_copy_bytes(out_info as *u8, (&dec.info) as *const u8, sizeof(at.StreamInfo))
+	end
+	return at.Status.OK
+end
+
+function _stream_refill(dec: *OpusDecoder): isize
+	local scr: *u8 = dec.scratch
+	local pkt: *u8 = _ptr_add(scr, _STR_OFF_PKT_BUF)
+	local pcm_buf: *u32 = _ptr_add(scr, _STR_OFF_PCM_BUF) as *u32
+
+	while true do
+		if dec.eof ~= 0 then return 0 end
+		local pkt_len: usize = 0
+		local pr: i32 = ogg.source_next_packet(&dec.ogg_st, pkt, _STR_PKT_BUF_CAP, &pkt_len)
+		if pr == ogg.PKT_EOF then
+			dec.eof = 1
+			return 0
+		end
+		if pr < 0 then return at.Status.CORRUPT as isize end
+		if pkt_len == 0 then continue end
+		if pkt_len >= 8 and _le32(pkt) == _MAGIC_OPUS then
+			local w1: u32 = _le32(&pkt[4])
+			if w1 == _MAGIC_HEAD or w1 == _MAGIC_TAGS then continue end
+		end
+
+		local nf: isize = raw_decode_f32(&dec.raw, pkt, pkt_len, pcm_buf as *f32)
+		if nf < 0 then return nf end
+		if nf == 0 then continue end
+		local nf_u: usize = nf as usize
+
+		if dec.mapping_family == 1 then
+			local raw_ch: u32 = dec.raw.channels
+			local out_ch: u32 = dec.info.format.channels
+			local m0: u8 = dec.chan_map[0]
+			if out_ch == 1 then
+				if m0 == 255 then
+					_zero_bytes(pcm_buf as *u8, nf_u << 2)
+				elseif raw_ch == 2 then
+					local i: usize = 0
+					while i < nf_u do
+						if m0 == 0 then pcm_buf[i] = pcm_buf[i << 1]
+						else pcm_buf[i] = pcm_buf[(i << 1) + 1] end
+						i += 1
+					end
+				end
+			else
+				local m1: u8 = dec.chan_map[1]
+				if raw_ch == 1 then
+					local i: usize = nf_u
+					while i > 0 do
+						i -= 1
+						local s: u32 = pcm_buf[i]
+						if m0 == 0 then pcm_buf[i << 1] = s else pcm_buf[i << 1] = 0 end
+						if m1 == 0 then pcm_buf[(i << 1) + 1] = s else pcm_buf[(i << 1) + 1] = 0 end
+					end
+				elseif m0 ~= 0 or m1 ~= 1 then
+					local i: usize = 0
+					while i < nf_u do
+						local l: u32 = pcm_buf[i << 1]
+						local r: u32 = pcm_buf[(i << 1) + 1]
+						if m0 == 0 then pcm_buf[i << 1] = l
+						elseif m0 == 1 then pcm_buf[i << 1] = r
+						else pcm_buf[i << 1] = 0 end
+						if m1 == 0 then pcm_buf[(i << 1) + 1] = l
+						elseif m1 == 1 then pcm_buf[(i << 1) + 1] = r
+						else pcm_buf[(i << 1) + 1] = 0 end
+						i += 1
+					end
+				end
+			end
+		end
+
+		local dg: u64 = dec.decoded_granule + (nf_u as u64)
+		dec.decoded_granule = dg
+		if dec.ogg_st.eos_seen ~= 0 and dec.ogg_st.seg_idx >= dec.ogg_st.num_segments then
+			local gp: i64 = dec.ogg_st.granule_pos
+			if gp >= 0 and dg > (gp as u64) then
+				local trim: u64 = dg - (gp as u64)
+				if trim >= (nf_u as u64) then nf_u = 0 else nf_u -= trim as usize end
+				dec.decoded_granule = gp as u64
+			end
+		end
+		if nf_u == 0 then continue end
+
+		local sr: usize = dec.skip_rem as usize
+		if sr > 0 then
+			if sr >= nf_u then
+				dec.skip_rem = (sr - nf_u) as u32
+				dec.pcm_pos = 0
+				dec.pcm_len = 0
+				continue
+			else
+				dec.pcm_pos = sr as u32
+				dec.pcm_len = nf_u as u32
+				dec.skip_rem = 0
+				return (nf_u - sr) as isize
+			end
+		end
+
+		dec.pcm_pos = 0
+		dec.pcm_len = nf_u as u32
+		return nf_u as isize
+	end
+	return 0
+end
+
+export function read_f32(dec: *OpusDecoder, dst: *f32, max_frames: u32): isize
+	if dec == nil or dst == nil or dec.opened == 0 then return at.Status.INVALID as isize end
+	if max_frames == 0 then return 0 end
+	local max_u: usize = max_frames as usize
+	local written: usize = 0
+	local ch: usize = dec.info.format.channels as usize
+	local pcm_base: *u8 = _ptr_add(dec.scratch, _STR_OFF_PCM_BUF)
+	local dst_u8: *u8 = dst as *u8
+
+	while written < max_u do
+		if dec.pcm_pos >= dec.pcm_len then
+			local rf: isize = _stream_refill(dec)
+			if rf <= 0 then
+				if written > 0 then return written as isize end
+				return rf
+			end
+		end
+		local avail: usize = (dec.pcm_len - dec.pcm_pos) as usize
+		local take: usize = max_u - written
+		if avail < take then take = avail end
+		_copy_bytes(_ptr_add(dst_u8, (written * ch) << 2), _ptr_add(pcm_base, ((dec.pcm_pos as usize) * ch) << 2), (take * ch) << 2)
+		dec.pcm_pos += take as u32
+		written += take
+		dec.cur_frame += take as u64
+	end
+	return written as isize
+end
+
+export function read_i16(dec: *OpusDecoder, dst: *i16, max_frames: u32): isize
+	if dec == nil or dst == nil or dec.opened == 0 then return at.Status.INVALID as isize end
+	if max_frames == 0 then return 0 end
+	local max_u: usize = max_frames as usize
+	local written: usize = 0
+	local ch: usize = dec.info.format.channels as usize
+	local pcm_base: *u8 = _ptr_add(dec.scratch, _STR_OFF_PCM_BUF)
+	local dst_u8: *u8 = dst as *u8
+
+	while written < max_u do
+		if dec.pcm_pos >= dec.pcm_len then
+			local rf: isize = _stream_refill(dec)
+			if rf <= 0 then
+				if written > 0 then return written as isize end
+				return rf
+			end
+		end
+		local avail: usize = (dec.pcm_len - dec.pcm_pos) as usize
+		local take: usize = max_u - written
+		if avail < take then take = avail end
+		local st: i32 = pcm.from_f32(_ptr_add(dst_u8, (written * ch) << 1), _ptr_add(pcm_base, ((dec.pcm_pos as usize) * ch) << 2) as *const f32, take * ch, at.SampleFormat.I16)
+		if st < 0 then return st as isize end
+		dec.pcm_pos += take as u32
+		written += take
+		dec.cur_frame += take as u64
+	end
+	return written as isize
+end
+
+export function seek(dec: *OpusDecoder, frame_idx: u64): i32
+	if dec == nil or dec.opened == 0 then return at.Status.INVALID end
+	if (frame_idx as i64) < 0 then return at.Status.SEEK end
+	local tgran: u64 = frame_idx + (dec.pre_skip as u64)
+	if tgran < frame_idx then return at.Status.SEEK end
+	local sgran: u64 = 0
+	if tgran > (PRE_ROLL_SAMPLES as u64) then sgran = tgran - (PRE_ROLL_SAMPLES as u64) end
+
+	local st: i32 = ogg.source_seek_granule(&dec.ogg_st, sgran as i64)
+	if st < 0 then return st end
+	raw_reset(&dec.raw)
+	dec.pcm_pos = 0
+	dec.pcm_len = 0
+	dec.eof = 0
+	dec.skip_rem = 0
+
+	if dec.ogg_st.page_file_off == dec.ogg_st.stream_start then
+		dec.decoded_granule = 0
+		local sr: u64 = tgran
+		if sr > 0xFFFFFFFF then sr = 0xFFFFFFFF end
+		dec.skip_rem = sr as u32
+		dec.cur_frame = frame_idx
+		return at.Status.OK
+	end
+
+	local pkt: *u8 = _ptr_add(dec.scratch, _STR_OFF_PKT_BUF)
+	local pcm_buf: *f32 = _ptr_add(dec.scratch, _STR_OFF_PCM_BUF) as *f32
+	while true do
+		local pkt_len: usize = 0
+		if ogg.source_next_packet(&dec.ogg_st, pkt, _STR_PKT_BUF_CAP, &pkt_len) ~= ogg.PKT_OK then
+			dec.eof = 1
+			dec.cur_frame = frame_idx
+			return at.Status.OK
+		end
+		local is_hdr: bool = false
+		if pkt_len >= 8 and _le32(pkt) == _MAGIC_OPUS then
+			local w1: u32 = _le32(&pkt[4])
+			if w1 == _MAGIC_HEAD or w1 == _MAGIC_TAGS then is_hdr = true end
+		end
+		if not is_hdr then
+			local _r: isize = raw_decode_f32(&dec.raw, pkt, pkt_len, pcm_buf)
+		end
+		if dec.ogg_st.seg_idx >= dec.ogg_st.num_segments then break end
+	end
+
+	local gp: i64 = dec.ogg_st.granule_pos
+	if gp < 0 then gp = 0 end
+	local gp_u: u64 = gp as u64
+	dec.decoded_granule = gp_u
+	if tgran > gp_u then
+		local sr: u64 = tgran - gp_u
+		if sr > 0xFFFFFFFF then sr = 0xFFFFFFFF end
+		dec.skip_rem = sr as u32
+	else
+		dec.skip_rem = 0
+	end
+	dec.cur_frame = frame_idx
+	return at.Status.OK
+end
+
+export function reset(dec: *OpusDecoder): i32
+	return seek(dec, 0)
+end
+
+export function fill_decoder_ops(out_ops: *at.DecoderOps)
+	if out_ops == nil then return end
+	out_ops.codec_id = at.CodecId.OGG_OPUS
+	out_ops._pad = 0
+	local p_probe: u64 = 0
+	local p_qs: u64 = 0
+	local p_open: u64 = 0
+	local p_rf32: u64 = 0
+	local p_ri16: u64 = 0
+	local p_seek: u64 = 0
+	local p_reset: u64 = 0
+	asm portable (out(a = p_probe @ abi.ret0), clobber()) [=[ addr.near @a, probe ]=]
+	asm portable (out(a = p_qs @ abi.ret0), clobber()) [=[ addr.near @a, query_scratch ]=]
+	asm portable (out(a = p_open @ abi.ret0), clobber()) [=[ addr.near @a, open ]=]
+	asm portable (out(a = p_rf32 @ abi.ret0), clobber()) [=[ addr.near @a, read_f32 ]=]
+	asm portable (out(a = p_ri16 @ abi.ret0), clobber()) [=[ addr.near @a, read_i16 ]=]
+	asm portable (out(a = p_seek @ abi.ret0), clobber()) [=[ addr.near @a, seek ]=]
+	asm portable (out(a = p_reset @ abi.ret0), clobber()) [=[ addr.near @a, reset ]=]
+	out_ops.probe = p_probe
+	out_ops.query_scratch = p_qs
+	out_ops.open = p_open
+	out_ops.read_f32 = p_rf32
+	out_ops.read_i16 = p_ri16
+	out_ops.seek = p_seek
+	out_ops.reset = p_reset
+end
+
+end
