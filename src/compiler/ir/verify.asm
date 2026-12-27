@@ -1,4 +1,4 @@
-// The host owns the verifier's counts/visited and queue arrays.
+// Three u64 arrays indexed by block: counts/ranks, BFS queue, immediate dominators.
 include once "src/compiler/ir/verify_core.hydro" as verify_core
 emit verify_core.rodata
 align 4
@@ -75,7 +75,8 @@ verify_func:
 			bytes = 0
 			if fn ~= 0 then
 				bytes:32 = mem32[fn + ir_builder.IrFunc.block_len]
-				bytes <<= 4
+				a0 = 24
+				bytes *= a0
 				if bytes ~= 0 then
 					a0 = bytes
 					invoke sys.mmap_anon

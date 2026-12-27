@@ -1,4 +1,4 @@
-// Typed function verification. The caller supplies two u64s per block.
+// Typed function verification. Scratch: block_len u64s each for ranks, BFS order and immediate dominators.
 module_version 1, 0, 0
 
 import "src/compiler/ir/builder.hydro" as ir
@@ -47,7 +47,17 @@ export function value_lookup(func: *const ir.IrFunc, id: i64, block: u64, index:
 	local source = value.def_block as u64
 	if visited[source] == 0 or value.def_inst < 0 then return 0 end
 	local definition = value.def_inst as u64
-	if source == block and definition > index and (value.flags & ir.IRVF_MUTABLE) == 0 then return 0 end
+	if (value.flags & ir.IRVF_MUTABLE) == 0 then
+		if source == block then
+			if definition >= index then return 0 end
+		else
+			local parents = &visited[(func.block_len as u64) * 2]
+			while visited[block] > visited[source] do
+				block = parents[block]
+			end
+			if block ~= source then return 0 end
+		end
+	end
 	local blocks = func.blocks as *const ir.IrBlock
 	local owner = &blocks[source]
 	if definition - owner.first_inst as u64 >= owner.inst_count as u64 then return 0 end
@@ -76,6 +86,42 @@ function _has_exit(func: *const ir.IrFunc, block: *const ir.IrBlock): bool
 		i += 1
 	end
 	return false
+end
+
+// Intersect predecessor paths until every non-tree edge agrees with the tree.
+// Parents only move toward the root, including on backedges and nested loops.
+function _refine_dominators(blocks: *const ir.IrBlock, ranks: *const u64, queue: *const u64, parents: *u64, length: u64)
+	local changed = true
+	while changed do
+		changed = false
+		local i: u64 = 0
+		while i < length do
+			local pred = queue[i]
+			local successors = &blocks[pred].succ0
+			local side: u64 = 0
+			while side < 2 do
+				local next_id = successors[side]
+				if next_id > 0 then
+					local target = next_id as u64
+					local left = parents[target]
+					local right = pred
+					while left ~= right do
+						if ranks[left] > ranks[right] then
+							left = parents[left]
+						else
+							right = parents[right]
+						end
+					end
+					if parents[target] ~= left then
+						parents[target] = left
+						changed = true
+					end
+				end
+				side += 1
+			end
+			i += 1
+		end
+	end
 end
 
 function _verify_graph(func: *const ir.IrFunc, counts: *u64, err: *ir.IrVerifyError): ir.IrVerifyErrCode
@@ -113,8 +159,11 @@ function _verify_graph(func: *const ir.IrFunc, counts: *u64, err: *ir.IrVerifyEr
 		i += 1
 	end
 
-	// Reuse predecessor counts for reachability; mark before enqueueing.
+	// Reuse counts as one-based BFS ranks (zero means unreachable).
+	// Seed the dominator tree with BFS parents, which always have lower ranks.
 	local queue = &counts[count]
+	local parents = &queue[count]
+	parents[0] = 0
 	local head: u64 = 0
 	local tail: u64 = 1
 	local found = false
@@ -131,7 +180,8 @@ function _verify_graph(func: *const ir.IrFunc, counts: *u64, err: *ir.IrVerifyEr
 			if next_id ~= -1 then
 				if (block.flags & ir.IRBF_LOOP_HEADER) ~= 0 then found = true end
 				if counts[next_id as u64] == 0 then
-					counts[next_id as u64] = 1
+					counts[next_id as u64] = tail + 1
+					parents[next_id as u64] = queue[head - 1]
 					queue[tail] = next_id as u64
 					tail += 1
 				end
@@ -140,6 +190,7 @@ function _verify_graph(func: *const ir.IrFunc, counts: *u64, err: *ir.IrVerifyEr
 		end
 	end
 	if not found then return ir.IrVerifyErrCode.NO_EXIT end
+	_refine_dominators(blocks, counts, queue, parents, tail)
 	i = 0
 	while i < count do
 		err.block_id = i as i32
@@ -193,9 +244,8 @@ function _verify_argument(func: *const ir.IrFunc, arg: *const ir.IrBlockArg, vis
 	local blocks = func.blocks as *const ir.IrBlock
 	local pred = &blocks[arg.pred_block]
 	if pred.succ0 as u32 ~= arg.block_id and pred.succ1 as u32 ~= arg.block_id then return ir.IrVerifyErrCode.BAD_BLOCK_ARG end
-	local last = pred.first_inst as u64
-	if pred.inst_count ~= 0 then last += pred.inst_count as u64 - 1 end
-	if value_lookup(func, arg.arg_val as i64, arg.pred_block as u64, last, visited) == 0 then return ir.IrVerifyErrCode.BAD_BLOCK_ARG end
+	local edge = pred.first_inst as u64 + pred.inst_count as u64
+	if value_lookup(func, arg.arg_val as i64, arg.pred_block as u64, edge, visited) == 0 then return ir.IrVerifyErrCode.BAD_BLOCK_ARG end
 	if arg.param_val < 0 or arg.param_val as u32 >= func.val_len then return ir.IrVerifyErrCode.BAD_BLOCK_ARG end
 	local values = func.vals as *const ir.IrVal
 	local param = &values[arg.param_val as u64]
@@ -206,6 +256,7 @@ end
 
 // Scratch may be reused without clearing. A null diagnostic discards details.
 export function verify_func(func: *ir.IrFunc, scratch: *u64, err_out: *ir.IrVerifyError): u64
+	if func as u64 ~= 0 then func.flags = func.flags & (~ir.IRFF_VERIFIED) end
 	local discarded: ir.IrVerifyError
 	local err = err_out
 	if err as u64 == 0 then err = &discarded end
