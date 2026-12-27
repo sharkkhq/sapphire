@@ -3041,9 +3041,34 @@ run_api_cmd:
 	end
 
 align 4
-// write_std_api_index(arg0=std_dir_cstr, arg1=merkle32_ptr) -> ret0=0(ok)/1(err)
-// Builds compact <std_dir>/api.kidx from <std_dir>/manifest.toml for <0.5ms `sapphire api --search`.
 write_std_api_index:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, directory @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			directory = a0
+			invoke build_std_api_index
+			if r0 == 0 then
+				a0 = directory
+				addr.near @a1, api_s_api_kidx
+				invoke sys.path_join
+				a0 := r0
+				a1 = mem64[state + sapphire.ST_OUT_BUF]
+				a2 = mem64[state + sapphire.ST_OUT_LEN]
+				invoke sys.write_file
+			end
+		end
+		ret
+	end
+
+// Build KAPI in ST_OUT_BUF for publication, byte comparison or warm search.
+contract build_std_api_index
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+build_std_api_index:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -3172,7 +3197,8 @@ write_std_api_index:
 				a0 := r0
 				invoke sys.read_file
 				if r0 == 0 then
-					continue
+					r0 = 1
+					goto .wsi_ret
 				end
 				mem64[stack + frame.mptr] = r0
 				mem64[stack + frame.mlen] = r1
@@ -3277,25 +3303,7 @@ write_std_api_index:
 			t0 = mem64[state + sapphire.ST_OUT_BUF]
 			mem32[t0 + 8] = total:32
 
-			// Write <std_dir>/api.kidx (when merkle != 0; merkle == 0 builds in-memory into ST_OUT_BUF)
-			t0 = mem64[stack + frame.merkle]
-			if t0 == 0 then
-				r0 = 0
-				goto .wsi_ret
-			end
-			a0 = std_d
-			addr.near @a1, api_s_slash
-			addr.near @a2, api_s_api_kidx
-			invoke _join_cstr
-			a0 := r0
-			a1 = mem64[state + sapphire.ST_OUT_BUF]
-			a2 = mem64[state + sapphire.ST_OUT_LEN]
-			invoke sys.write_file
-			if r0 ~= 0 then
-				r0 = 1
-			else
-				r0 = 0
-			end
+			r0 = 0
 			.wsi_ret:
 		end
 		ret

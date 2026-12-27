@@ -2405,7 +2405,7 @@ _serve_warm_kidx:
 			// Fallback: build KAPI index in-memory from std/manifest.toml (zero disk writes, immune to stale/missing api.kidx)
 			a0 = mem64[state + sapphire.ST_STD_DIR]
 			a1 = 0
-			invoke api.write_std_api_index
+			invoke api.build_std_api_index
 			if r0 == 0 then
 				klen = mem64[state + sapphire.ST_OUT_LEN]
 				if klen >=u 44 then

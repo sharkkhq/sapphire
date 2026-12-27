@@ -11,7 +11,8 @@ KIND_SILICON = 1
 KIND_CODE = 2
 
 struct ManifestMod
-	fs_path:  u64
+	source: ptr
+	length: usize
 	log_path: u64
 	major:    u64
 	minor:    u64
@@ -20,7 +21,7 @@ struct ManifestMod
 	kind:     u64
 	blake3:   u8[32]
 end
-assert ManifestMod.SIZE == 88
+assert ManifestMod.SIZE == 96
 
 struct ManifestNode
 	module: ptr
@@ -501,6 +502,7 @@ run_version:
 		ret
 	end
 
+// Both languages use the same module_version directive.
 // extract_asm_module_version(arg0=buf, arg1=len, arg2=out_3xu64_ptr) -> ret0=1(ok)/0(missing)/2(invalid_or_dup)
 align 4
 extract_asm_module_version:
@@ -835,11 +837,31 @@ _manifest_path_in:
 			entry = a1
 			t0 = mem8[entry]
 			while t0 ~= 0 do
+				// Tables contain exact module stems, not path prefixes.
 				a0 = path
 				a1 = entry
-				invoke sys.streq
+				invoke cstr_starts_with
 				if r0 ~= 0 then
-					goto .done
+					a0 = entry
+					invoke sys.strlen
+					t0 = path
+					t0 += r0
+					a0 = t0
+					addr.near @a1, s_asm_extension
+					invoke sys.streq
+					if r0 ~= 0 then
+						goto .done
+					end
+					a0 = entry
+					invoke sys.strlen
+					t0 = path
+					t0 += r0
+					a0 = t0
+					addr.near @a1, s_hydro_extension
+					invoke sys.streq
+					if r0 ~= 0 then
+						goto .done
+					end
 				end
 				t0 = mem8[entry]
 				while t0 ~= 0 do
@@ -1087,6 +1109,25 @@ _manifest_classify:
 				goto .csl_next_line
 			end
 
+			// Public imports and exported shaders use the same underlying directives.
+			t0 = mem8[s_cur]
+			if t0 == 'p' then
+				addr.near @a2, s_kw_pub
+			elseif t0 == 'e' then
+				addr.near @a2, api.api_kw_export
+			else
+				goto .csl_directive
+			end
+			a0 = s_cur
+			a1 = s_ce
+			invoke api._starts_kw
+			if r0 ~= 0 then
+				s_cur = r0
+				if s_cur >=u s_ce then
+					goto .csl_next_line
+				end
+			end
+			.csl_directive:
 			// Check "shader " or "shader\t" (0-region GPU shader modules are L1, not L0)
 			t0 = s_ce
 			t0 -= s_cur
@@ -1352,7 +1393,7 @@ _manifest_classify:
 				if r0 ~= 0 then
 					a0 = s_path
 					addr.near @a1, s_path_std_xkb
-					invoke sys.streq
+					invoke _manifest_path_in
 					if r0 == 0 then
 						s_flgs |= 4
 					end
@@ -1457,7 +1498,7 @@ manifest_collect_dir:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_fs @ abi.s0, s_log @ abi.s1, s_list @ abi.s2, s_ents @ abi.s3, s_idx @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt: u64, c_fs: u64, c_log: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt: u64, c_fs: u64, c_log: u64, source: ptr, length: usize), align 16
 			s_fs = a0
 			s_log = a1
 			s_list = a2
@@ -1508,7 +1549,30 @@ manifest_collect_dir:
 				t1 <<= 4
 				a0 = mem64[s_ents + t1]
 				invoke ends_with_asm
+				if r0 == 0 then
+					a0 = mem64[stack + frame.c_fs]
+					invoke hydro_bridge.ends_with_hydro
+				end
 				if r0 ~= 0 then
+					a0 = mem64[stack + frame.c_fs]
+					invoke sys.read_file
+					if r0 == 0 then
+						goto .mcd_ret
+					end
+					mem64[stack + frame.source] = r0
+					mem64[stack + frame.length] = r1
+					if r1 >=u 21 then
+						a0 := r0
+						addr.near @a1, hydro_bridge._hb_gen_hdr
+						invoke cstr_starts_with
+						if r0 ~= 0 then
+							a0 = mem64[stack + frame.c_fs]
+							invoke ends_with_asm
+							if r0 ~= 0 then
+								goto .mcd_next
+							end
+						end
+					end
 					// Append to ManifestList
 					t0 = mem64[s_list + ManifestList.count]
 					t1 = mem64[s_list + ManifestList.cap]
@@ -1541,14 +1605,17 @@ manifest_collect_dir:
 					a0 *= t1
 					a1 = mem64[s_list + ManifestList.items]
 					a0 += a1
-					t1 = mem64[stack + frame.c_fs]
-					mem64[a0 + ManifestMod.fs_path] = t1
+					t1 = mem64[stack + frame.source]
+					mem64[a0 + ManifestMod.source] = t1
+					t1 = mem64[stack + frame.length]
+					mem64[a0 + ManifestMod.length] = t1
 					t1 = mem64[stack + frame.c_log]
 					mem64[a0 + ManifestMod.log_path] = t1
 					t0 += 1
 					mem64[s_list + ManifestList.count] = t0
 				end
 			end
+			.mcd_next:
 			s_idx += 1
 			goto .mcd_lp
 			.mcd_ret:
@@ -2225,28 +2292,15 @@ run_std_manifest:
 				s_mod = mem64[stack + frame.list + ManifestList.items]
 				s_mod += t1
 
-				a0 = mem64[s_mod + ManifestMod.fs_path]
-				invoke sys.read_file
-				if r0 == 0 then
-					a0 = 2
-					addr.near @a1, sapphire.msg_read_err
-					invoke sys.write_cstr
-					r0 = 1
-					goto .rsm_ret
-				end
-				// Save (data, len) in ver3[0..1] temporarily before version extract
-				mem64[stack + frame.toml_p] = r0
-				mem64[stack + frame.toml_l] = r1
-
-				a0 := r0
-				a1 := r1
+				a0 = mem64[s_mod + ManifestMod.source]
+				a1 = mem64[s_mod + ManifestMod.length]
 				a2 = s_mod
 				a2 += ManifestMod.blake3
 				a3 = 32
 				invoke blake3.hash
 
-				a0 = mem64[stack + frame.toml_p]
-				a1 = mem64[stack + frame.toml_l]
+				a0 = mem64[s_mod + ManifestMod.source]
+				a1 = mem64[s_mod + ManifestMod.length]
 				addr_stack @a2, frame.ver3
 				invoke extract_asm_module_version
 				if r0 ~= 1 then
@@ -2275,8 +2329,8 @@ run_std_manifest:
 				t0 = mem64[stack + frame.ver3 + 16]
 				mem64[s_mod + ManifestMod.patch] = t0
 
-				a0 = mem64[stack + frame.toml_p]
-				a1 = mem64[stack + frame.toml_l]
+				a0 = mem64[s_mod + ManifestMod.source]
+				a1 = mem64[s_mod + ManifestMod.length]
 				a2 = mem64[s_mod + ManifestMod.log_path]
 				a3 = s_idx
 				a3 <<= 5
@@ -2574,7 +2628,12 @@ run_std_manifest:
 				a0 = s_std
 				addr_stack @a1, frame.merkle
 				invoke api.write_std_api_index
-				r0 = 0
+				if r0 ~= 0 then
+					a0 = 2
+					addr.near @a1, sapphire.msg_write_err
+					invoke sys.write_cstr
+					r0 = 1
+				end
 				goto .rsm_ret
 			end
 
@@ -2632,6 +2691,33 @@ run_std_manifest:
 				r0 = 1
 				goto .rsm_ret
 			end
+			a0 = s_std
+			addr_stack @a1, frame.merkle
+			invoke api.build_std_api_index
+			if r0 ~= 0 then
+				goto .api_diff
+			end
+			a0 = s_std
+			addr.near @a1, api.api_s_api_kidx
+			invoke sys.path_join
+			a0 := r0
+			invoke sys.read_file
+			if r0 == 0 then
+				goto .api_diff
+			end
+			a0 := r0
+			a1 := r1
+			a2 = mem64[state + sapphire.ST_OUT_BUF]
+			a3 = mem64[state + sapphire.ST_OUT_LEN]
+			invoke bytes_eq
+			if r0 == 0 then
+				.api_diff:
+				a0 = 2
+				addr.near @a1, s_err_api_diff
+				invoke sys.write_cstr
+				r0 = 1
+				goto .rsm_ret
+			end
 			r0 = 0
 			.rsm_ret:
 		end
@@ -2685,6 +2771,10 @@ s_layer_l1:          byte "L1", 0
 s_layer_l2:          byte "L2", 0
 s_kw_region:         byte "region", 0
 s_kw_shader:         byte "shader", 0
+s_err_api_diff: byte "error: std/api.kidx is out of date (run 'sapphire std-manifest --write')\n", 0
+s_kw_pub: byte "pub", 0
+s_asm_extension: byte ".asm", 0
+s_hydro_extension: byte ".hydro", 0
 s_kw_import:         byte "import", 0
 s_l2_kw_systrap:     byte "sys_trap", 0
 s_l2_kw_dllimp:      byte "dll_import", 0
@@ -2694,19 +2784,21 @@ s_kw_include: byte "include", 0
 s_std_root: byte "std/", 0
 s_pfx_std_abi: byte "std/abi/", 0
 s_silicon_paths:
-	byte "std/atomic.asm", 0
-	byte "std/arch/cpu.asm", 0
-	byte "std/ffi.asm", 0
+	byte "std/atomic", 0
+	byte "std/arch/cpu", 0
+	byte "std/ffi", 0
 	byte 0
 s_data_paths:
-	byte "std/gpu/types.asm", 0
-	byte "std/elf64_dyn.asm", 0
-	byte "std/elf64_exe.asm", 0
-	byte "std/macho64_exe.asm", 0
-	byte "std/pe64_exe.asm", 0
+	byte "std/gpu/types", 0
+	byte "std/elf64_dyn", 0
+	byte "std/elf64_exe", 0
+	byte "std/macho64_exe", 0
+	byte "std/pe64_exe", 0
 	byte 0
 s_pfx_std_os:        byte "std/os/", 0
-s_path_std_xkb:      byte "std/os/xkb.asm", 0
+s_path_std_xkb:
+	byte "std/os/xkb", 0
+	byte 0
 s_reg_opt_tbl:
 	byte "linux", 0
 	byte "vm", 0
@@ -2714,9 +2806,9 @@ s_reg_opt_tbl:
 	byte 0
 s_driver_prefix: byte "std/bifrost/drivers/", 0
 s_bifrost_runtimes:
-	byte "std/bifrost/auto.asm", 0
-	byte "std/bifrost/static.asm", 0
-	byte "std/bifrost/window_present.asm", 0
+	byte "std/bifrost/auto", 0
+	byte "std/bifrost/static", 0
+	byte "std/bifrost/window_present", 0
 	byte 0
 s_l2_path_pfx_tbl:
 	byte "std/bifrost/drivers/", 0
@@ -2729,41 +2821,41 @@ s_l2_path_pfx_tbl:
 // Classify integration modules independently of their OS imports. Otherwise
 // adding an illegal edge to freestanding code would silently promote it.
 s_l2_path_eq_tbl:
-	byte "std/alloc/arena_vm.asm", 0
-	byte "std/alloc/buffer_vm.asm", 0
-	byte "std/alloc/jit_slab.asm", 0
-	byte "std/alloc/slab.asm", 0
-	byte "std/ds/bytebuf.asm", 0
-	byte "std/net/ca_bundle.asm", 0
-	byte "std/net/client.asm", 0
-	byte "std/net/tls.asm", 0
-	byte "std/net/udp.asm", 0
-	byte "std/storage/atomic_file.asm", 0
-	byte "std/storage/atomic_publish.asm", 0
-	byte "std/gpu/d3d12/win32.asm", 0
-	byte "std/gpu/vk/win32.asm", 0
-	byte "std/bifrost/static.asm", 0
-	byte "std/bifrost/scene.asm", 0
-	byte "std/bifrost/ui2d.asm", 0
-	byte "std/io.asm", 0
-	byte "std/host_exe.asm", 0
-	byte "std/gpu/swapchain.asm", 0
-	byte "std/tui/term_linux.asm", 0
-	byte "std/net/https.asm", 0
-	byte "std/storage/wal.asm", 0
-	byte "std/storage/kkv.asm", 0
-	byte "std/crypto/random.asm", 0
-	byte "std/crypto/random_linux.asm", 0
-	byte "std/crypto/random_darwin.asm", 0
-	byte "std/crypto/random_win32.asm", 0
-	byte "std/bifrost/auto.asm", 0
-	byte "std/bifrost/window_present.asm", 0
-	byte "std/gpu/rhi/facade.asm", 0
-	byte "std/gpu/rhi/backend_d3d12.asm", 0
-	byte "std/gpu/rhi/backend_metal.asm", 0
-	byte "std/gpu/rhi/backend_ruby.asm", 0
-	byte "std/gpu/rhi/backend_vk13.asm", 0
-	byte "std/gpu/vk/linux.asm", 0
+	byte "std/alloc/arena_vm", 0
+	byte "std/alloc/buffer_vm", 0
+	byte "std/alloc/jit_slab", 0
+	byte "std/alloc/slab", 0
+	byte "std/ds/bytebuf", 0
+	byte "std/net/ca_bundle", 0
+	byte "std/net/client", 0
+	byte "std/net/tls", 0
+	byte "std/net/udp", 0
+	byte "std/storage/atomic_file", 0
+	byte "std/storage/atomic_publish", 0
+	byte "std/gpu/d3d12/win32", 0
+	byte "std/gpu/vk/win32", 0
+	byte "std/bifrost/static", 0
+	byte "std/bifrost/scene", 0
+	byte "std/bifrost/ui2d", 0
+	byte "std/io", 0
+	byte "std/host_exe", 0
+	byte "std/gpu/swapchain", 0
+	byte "std/tui/term_linux", 0
+	byte "std/net/https", 0
+	byte "std/storage/wal", 0
+	byte "std/storage/kkv", 0
+	byte "std/crypto/random", 0
+	byte "std/crypto/random_linux", 0
+	byte "std/crypto/random_darwin", 0
+	byte "std/crypto/random_win32", 0
+	byte "std/bifrost/auto", 0
+	byte "std/bifrost/window_present", 0
+	byte "std/gpu/rhi/facade", 0
+	byte "std/gpu/rhi/backend_d3d12", 0
+	byte "std/gpu/rhi/backend_metal", 0
+	byte "std/gpu/rhi/backend_ruby", 0
+	byte "std/gpu/rhi/backend_vk13", 0
+	byte "std/gpu/vk/linux", 0
 	byte 0
 s_err_no_std:        byte "error: cannot locate std/ directory (pass -S <dir>)\n", 0
 s_err_walk_std:      byte "error: failed to read std/ directory\n", 0
