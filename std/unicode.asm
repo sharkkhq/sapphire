@@ -3569,6 +3569,31 @@ elseif_arch x86_64
 	end
 end
 
+
+if_arch aarch64
+	contract validate_utf8_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0, flags
+		stack_net 0
+	end
+else
+	contract validate_utf8_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0, flags
+		stack_net 0
+	end
+	if_arch x86_64
+		contract validate_utf8_avx2
+			inputs abi.arg0, abi.arg1
+			outputs abi.ret0
+			clobbers abi.volatile_gp, ymm0, flags
+			stack_net 0
+		end
+	end
+end
+
 // hydro: function validate_utf8_simd(ptr: *const u8, len: usize): bool
 contract validate_utf8_simd
 	inputs    abi.arg0, abi.arg1
@@ -3577,15 +3602,15 @@ contract validate_utf8_simd
 	stack_net 0
 end
 region text_simd
-// @hydro-local validate_utf8_simd ptr const*u8 unicode.hydro 1428 2 0 0 8 7
-// @hydro-local validate_utf8_simd len usize unicode.hydro 1428 1 0 0 8 7
-// @hydro-local validate_utf8_simd i usize unicode.hydro 1431 2 3 0 8 6
-// @hydro-local validate_utf8_simd p const*u8x16 unicode.hydro 1434 2 2 0 8 6
-// @hydro-local validate_utf8_simd mask u32 unicode.hydro 1435 2 2 0 4 6
-// @hydro-local validate_utf8_simd lead u32 unicode.hydro 1440 2 2 0 4 6
-// @hydro-local validate_utf8_simd b u32 unicode.hydro 1447 2 1 0 4 6
-// @hydro-local validate_utf8_simd b u32 unicode.hydro 1457 2 1 0 4 6
-// @loc unicode.hydro:1428
+// @hydro-local validate_utf8_simd ptr const*u8 unicode.hydro 1455 2 0 0 8 7
+// @hydro-local validate_utf8_simd len usize unicode.hydro 1455 1 0 0 8 7
+// @hydro-local validate_utf8_simd i usize unicode.hydro 1458 2 3 0 8 6
+// @hydro-local validate_utf8_simd p const*u8x16 unicode.hydro 1461 2 2 0 8 6
+// @hydro-local validate_utf8_simd mask u32 unicode.hydro 1462 2 2 0 4 6
+// @hydro-local validate_utf8_simd lead u32 unicode.hydro 1467 2 2 0 4 6
+// @hydro-local validate_utf8_simd b u32 unicode.hydro 1474 2 1 0 4 6
+// @hydro-local validate_utf8_simd b u32 unicode.hydro 1484 2 1 0 4 6
+// @loc unicode.hydro:1455
 align 4
 validate_utf8_simd:
 	do
@@ -3595,32 +3620,32 @@ validate_utf8_simd:
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, align 16
 			r_s0 := a1
-			// @loc unicode.hydro:1429
+			// @loc unicode.hydro:1456
 			if r_s0 == 0 then
 				r0 = 1
 				goto .L100
 			end
-			// @loc unicode.hydro:1430
+			// @loc unicode.hydro:1457
 			if r_s5 == 0 then
 				r0 = 0
 				goto .L100
 			end
-			// @loc unicode.hydro:1431
+			// @loc unicode.hydro:1458
 			r_s8 = 0
-			// @loc unicode.hydro:1432
+			// @loc unicode.hydro:1459
 			.L101:
 			if r_s8 >=u r_s0 then
 				goto .L102
 			end
-			// @loc unicode.hydro:1433
+			// @loc unicode.hydro:1460
 			t0 := r_s0
 			t0 -= r_s8
 			if t0 >=u 16 then
-				// @loc unicode.hydro:1434
+				// @loc unicode.hydro:1461
 				t0 := r_s5
 				t0 += r_s8
 				r_s7 := t0
-				// @loc unicode.hydro:1435
+				// @loc unicode.hydro:1462
 				t0 = 0
 				t0 <<= 4
 				t1 := r_s7
@@ -3643,26 +3668,26 @@ validate_utf8_simd:
 					umov @t0:32, v0.h[0]
 				end
 				r_s7 := t0
-				// @loc unicode.hydro:1436
+				// @loc unicode.hydro:1463
 				if r_s7 == 0 then
 					r_s8 += 16
 					goto .L101
 				end
-				// @loc unicode.hydro:1437
+				// @loc unicode.hydro:1464
 				t0 := r_s7
 				t0 = ctz64(t0)
 				r_s8 += t0
 			end
-			// @loc unicode.hydro:1439
+			// @loc unicode.hydro:1466
 			t0 = mem8[r_s5 + r_s8]
 			if t0 <u 128 then
 				r_s8 += 1
 				goto .L101
 			end
-			// @loc unicode.hydro:1440
+			// @loc unicode.hydro:1467
 			t0 = mem8[r_s5 + r_s8]
 			r_s7 := t0
-			// @loc unicode.hydro:1441
+			// @loc unicode.hydro:1468
 			if r_s7 <u 194 then
 				goto .L104
 			end
@@ -3673,9 +3698,9 @@ validate_utf8_simd:
 			r0 = 0
 			goto .L100
 			.L103:
-			// @loc unicode.hydro:1442
+			// @loc unicode.hydro:1469
 			if r_s7 <=u 223 then
-				// @loc unicode.hydro:1443
+				// @loc unicode.hydro:1470
 				t0 := r_s0
 				t0 -= r_s8
 				if t0 <u 2 then
@@ -3693,26 +3718,26 @@ validate_utf8_simd:
 				r0 = 0
 				goto .L100
 				.L105:
-				// @loc unicode.hydro:1444
+				// @loc unicode.hydro:1471
 				r_s8 += 2
 			else
-				// @loc unicode.hydro:1445
+				// @loc unicode.hydro:1472
 				if r_s7 <=u 239 then
-					// @loc unicode.hydro:1446
+					// @loc unicode.hydro:1473
 					t0 := r_s0
 					t0 -= r_s8
 					if t0 <u 3 then
 						r0 = 0
 						goto .L100
 					end
-					// @loc unicode.hydro:1447
+					// @loc unicode.hydro:1474
 					t0 := r_s8
 					t0 += 1
 					t0 = mem8[r_s5 + t0]
 					r_s6 := t0
-					// @loc unicode.hydro:1448
+					// @loc unicode.hydro:1475
 					if r_s7 == 224 then
-						// @loc unicode.hydro:1449
+						// @loc unicode.hydro:1476
 						if r_s6 <u 160 then
 							goto .L108
 						end
@@ -3724,9 +3749,9 @@ validate_utf8_simd:
 						goto .L100
 						.L107:
 					else
-						// @loc unicode.hydro:1450
+						// @loc unicode.hydro:1477
 						if r_s7 == 237 then
-							// @loc unicode.hydro:1451
+							// @loc unicode.hydro:1478
 							if r_s6 <u 128 then
 								goto .L110
 							end
@@ -3738,7 +3763,7 @@ validate_utf8_simd:
 							goto .L100
 							.L109:
 						else
-							// @loc unicode.hydro:1452
+							// @loc unicode.hydro:1479
 							t0 := r_s6
 							t1 = 192
 							t0:32 &= t1:32
@@ -3748,7 +3773,7 @@ validate_utf8_simd:
 							end
 						end
 					end
-					// @loc unicode.hydro:1453
+					// @loc unicode.hydro:1480
 					t0 := r_s8
 					t0 += 2
 					t0 = mem8[r_s5 + t0]
@@ -3758,24 +3783,24 @@ validate_utf8_simd:
 						r0 = 0
 						goto .L100
 					end
-					// @loc unicode.hydro:1454
+					// @loc unicode.hydro:1481
 					r_s8 += 3
 				else
-					// @loc unicode.hydro:1456
+					// @loc unicode.hydro:1483
 					t0 := r_s0
 					t0 -= r_s8
 					if t0 <u 4 then
 						r0 = 0
 						goto .L100
 					end
-					// @loc unicode.hydro:1457
+					// @loc unicode.hydro:1484
 					t0 := r_s8
 					t0 += 1
 					t0 = mem8[r_s5 + t0]
 					r_s6 := t0
-					// @loc unicode.hydro:1458
+					// @loc unicode.hydro:1485
 					if r_s7 == 240 then
-						// @loc unicode.hydro:1459
+						// @loc unicode.hydro:1486
 						if r_s6 <u 144 then
 							goto .L112
 						end
@@ -3787,9 +3812,9 @@ validate_utf8_simd:
 						goto .L100
 						.L111:
 					else
-						// @loc unicode.hydro:1460
+						// @loc unicode.hydro:1487
 						if r_s7 == 244 then
-							// @loc unicode.hydro:1461
+							// @loc unicode.hydro:1488
 							if r_s6 <u 128 then
 								goto .L114
 							end
@@ -3801,7 +3826,7 @@ validate_utf8_simd:
 							goto .L100
 							.L113:
 						else
-							// @loc unicode.hydro:1462
+							// @loc unicode.hydro:1489
 							t0 := r_s6
 							t1 = 192
 							t0:32 &= t1:32
@@ -3811,7 +3836,7 @@ validate_utf8_simd:
 							end
 						end
 					end
-					// @loc unicode.hydro:1463
+					// @loc unicode.hydro:1490
 					t0 := r_s8
 					t0 += 2
 					t0 = mem8[r_s5 + t0]
@@ -3832,13 +3857,13 @@ validate_utf8_simd:
 					r0 = 0
 					goto .L100
 					.L115:
-					// @loc unicode.hydro:1464
+					// @loc unicode.hydro:1491
 					r_s8 += 4
 				end
 			end
 			goto .L101
 			.L102:
-			// @loc unicode.hydro:1467
+			// @loc unicode.hydro:1494
 			r0 = 1
 			.L100:
 		end
@@ -3858,15 +3883,15 @@ if_arch x86_64
 		stack_net 0
 	end
 	region text_avx2, exec, align=16, requires=avx2
-	// @hydro-local validate_utf8_avx2 ptr const*u8 unicode.hydro 1476 1 1 0 8 7
-	// @hydro-local validate_utf8_avx2 len usize unicode.hydro 1476 1 4 0 8 7
-	// @hydro-local validate_utf8_avx2 i usize unicode.hydro 1488 1 0 0 8 6
-	// @hydro-local validate_utf8_avx2 p const*u8x32 unicode.hydro 1491 1 2 0 8 6
-	// @hydro-local validate_utf8_avx2 mask u32 unicode.hydro 1492 1 2 0 4 6
-	// @hydro-local validate_utf8_avx2 lead u32 unicode.hydro 1497 1 2 0 4 6
-	// @hydro-local validate_utf8_avx2 b u32 unicode.hydro 1504 1 3 0 4 6
-	// @hydro-local validate_utf8_avx2 b u32 unicode.hydro 1514 1 3 0 4 6
-	// @loc unicode.hydro:1476
+	// @hydro-local validate_utf8_avx2 ptr const*u8 unicode.hydro 1503 1 1 0 8 7
+	// @hydro-local validate_utf8_avx2 len usize unicode.hydro 1503 1 4 0 8 7
+	// @hydro-local validate_utf8_avx2 i usize unicode.hydro 1515 1 0 0 8 6
+	// @hydro-local validate_utf8_avx2 p const*u8x32 unicode.hydro 1518 1 2 0 8 6
+	// @hydro-local validate_utf8_avx2 mask u32 unicode.hydro 1519 1 2 0 4 6
+	// @hydro-local validate_utf8_avx2 lead u32 unicode.hydro 1524 1 2 0 4 6
+	// @hydro-local validate_utf8_avx2 b u32 unicode.hydro 1531 1 3 0 4 6
+	// @hydro-local validate_utf8_avx2 b u32 unicode.hydro 1541 1 3 0 4 6
+	// @loc unicode.hydro:1503
 	align 4
 	validate_utf8_avx2:
 		do
@@ -3877,11 +3902,11 @@ if_arch x86_64
 			frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr0: u64, dr1: u64), align 16
 				r_s1 := a0
 				r_s4 := a1
-				// @loc unicode.hydro:1486
+				// @loc unicode.hydro:1513
 				if r_s4 == 0 then
 					r0 = 1
 					mem64[stack + frame.dr0] = r0
-					// @loc unicode.hydro:1478
+					// @loc unicode.hydro:1505
 					do
 
 						if_arch x86_64
@@ -3894,11 +3919,11 @@ if_arch x86_64
 				r0 = mem64[stack + frame.dr0]
 				goto .L117
 				end
-				// @loc unicode.hydro:1487
+				// @loc unicode.hydro:1514
 				if r_s1 == 0 then
 					r0 = 0
 					mem64[stack + frame.dr0] = r0
-					// @loc unicode.hydro:1478
+					// @loc unicode.hydro:1505
 					do
 
 						if_arch x86_64
@@ -3911,22 +3936,22 @@ if_arch x86_64
 				r0 = mem64[stack + frame.dr0]
 				goto .L117
 				end
-				// @loc unicode.hydro:1488
+				// @loc unicode.hydro:1515
 				r_s0 = 0
-				// @loc unicode.hydro:1489
+				// @loc unicode.hydro:1516
 				.L118:
 				if r_s0 >=u r_s4 then
 					goto .L119
 				end
-				// @loc unicode.hydro:1490
+				// @loc unicode.hydro:1517
 				t0 := r_s4
 				t0 -= r_s0
 				if t0 >=u 32 then
-					// @loc unicode.hydro:1491
+					// @loc unicode.hydro:1518
 					t0 := r_s1
 					t0 += r_s0
 					r_s2 := t0
-					// @loc unicode.hydro:1492
+					// @loc unicode.hydro:1519
 					t0 = 0
 					t0 <<= 5
 					t1 := r_s2
@@ -3954,26 +3979,26 @@ if_arch x86_64
 						umov @t0:32, v0.s[0]
 					end
 					r_s2 := t0
-					// @loc unicode.hydro:1493
+					// @loc unicode.hydro:1520
 					if r_s2 == 0 then
 						r_s0 += 32
 						goto .L118
 					end
-					// @loc unicode.hydro:1494
+					// @loc unicode.hydro:1521
 					t0 := r_s2
 					t0 = ctz64(t0)
 					r_s0 += t0
 				end
-				// @loc unicode.hydro:1496
+				// @loc unicode.hydro:1523
 				t0 = mem8[r_s1 + r_s0]
 				if t0 <u 128 then
 					r_s0 += 1
 					goto .L118
 				end
-				// @loc unicode.hydro:1497
+				// @loc unicode.hydro:1524
 				t0 = mem8[r_s1 + r_s0]
 				r_s2 := t0
-				// @loc unicode.hydro:1498
+				// @loc unicode.hydro:1525
 				if r_s2 <u 194 then
 					goto .L121
 				end
@@ -3983,7 +4008,7 @@ if_arch x86_64
 				.L121:
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc unicode.hydro:1478
+				// @loc unicode.hydro:1505
 				do
 
 					if_arch x86_64
@@ -3996,9 +4021,9 @@ if_arch x86_64
 			r0 = mem64[stack + frame.dr0]
 			goto .L117
 			.L120:
-			// @loc unicode.hydro:1499
+			// @loc unicode.hydro:1526
 			if r_s2 <=u 223 then
-				// @loc unicode.hydro:1500
+				// @loc unicode.hydro:1527
 				t0 := r_s4
 				t0 -= r_s0
 				if t0 <u 2 then
@@ -4015,7 +4040,7 @@ if_arch x86_64
 				.L123:
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc unicode.hydro:1478
+				// @loc unicode.hydro:1505
 				do
 
 					if_arch x86_64
@@ -4028,18 +4053,18 @@ if_arch x86_64
 				r0 = mem64[stack + frame.dr0]
 				goto .L117
 				.L122:
-				// @loc unicode.hydro:1501
+				// @loc unicode.hydro:1528
 				r_s0 += 2
 			else
-				// @loc unicode.hydro:1502
+				// @loc unicode.hydro:1529
 				if r_s2 <=u 239 then
-					// @loc unicode.hydro:1503
+					// @loc unicode.hydro:1530
 					t0 := r_s4
 					t0 -= r_s0
 					if t0 <u 3 then
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc unicode.hydro:1478
+						// @loc unicode.hydro:1505
 						do
 
 							if_arch x86_64
@@ -4052,14 +4077,14 @@ if_arch x86_64
 						r0 = mem64[stack + frame.dr0]
 						goto .L117
 					end
-					// @loc unicode.hydro:1504
+					// @loc unicode.hydro:1531
 					t0 := r_s0
 					t0 += 1
 					t0 = mem8[r_s1 + t0]
 					r_s3 := t0
-					// @loc unicode.hydro:1505
+					// @loc unicode.hydro:1532
 					if r_s2 == 224 then
-						// @loc unicode.hydro:1506
+						// @loc unicode.hydro:1533
 						if r_s3 <u 160 then
 							goto .L125
 						end
@@ -4069,7 +4094,7 @@ if_arch x86_64
 						.L125:
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc unicode.hydro:1478
+						// @loc unicode.hydro:1505
 						do
 
 							if_arch x86_64
@@ -4083,9 +4108,9 @@ if_arch x86_64
 						goto .L117
 						.L124:
 					else
-						// @loc unicode.hydro:1507
+						// @loc unicode.hydro:1534
 						if r_s2 == 237 then
-							// @loc unicode.hydro:1508
+							// @loc unicode.hydro:1535
 							if r_s3 <u 128 then
 								goto .L127
 							end
@@ -4095,7 +4120,7 @@ if_arch x86_64
 							.L127:
 							r0 = 0
 							mem64[stack + frame.dr0] = r0
-							// @loc unicode.hydro:1478
+							// @loc unicode.hydro:1505
 							do
 
 								if_arch x86_64
@@ -4109,14 +4134,14 @@ if_arch x86_64
 							goto .L117
 							.L126:
 						else
-							// @loc unicode.hydro:1509
+							// @loc unicode.hydro:1536
 							t0 := r_s3
 							t1 = 192
 							t0:32 &= t1:32
 							if t0 ~= 128 then
 								r0 = 0
 								mem64[stack + frame.dr0] = r0
-								// @loc unicode.hydro:1478
+								// @loc unicode.hydro:1505
 								do
 
 									if_arch x86_64
@@ -4131,7 +4156,7 @@ if_arch x86_64
 							end
 						end
 					end
-					// @loc unicode.hydro:1510
+					// @loc unicode.hydro:1537
 					t0 := r_s0
 					t0 += 2
 					t0 = mem8[r_s1 + t0]
@@ -4140,7 +4165,7 @@ if_arch x86_64
 					if t0 ~= 128 then
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc unicode.hydro:1478
+						// @loc unicode.hydro:1505
 						do
 
 							if_arch x86_64
@@ -4153,16 +4178,16 @@ if_arch x86_64
 						r0 = mem64[stack + frame.dr0]
 						goto .L117
 					end
-					// @loc unicode.hydro:1511
+					// @loc unicode.hydro:1538
 					r_s0 += 3
 				else
-					// @loc unicode.hydro:1513
+					// @loc unicode.hydro:1540
 					t0 := r_s4
 					t0 -= r_s0
 					if t0 <u 4 then
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc unicode.hydro:1478
+						// @loc unicode.hydro:1505
 						do
 
 							if_arch x86_64
@@ -4175,14 +4200,14 @@ if_arch x86_64
 						r0 = mem64[stack + frame.dr0]
 						goto .L117
 					end
-					// @loc unicode.hydro:1514
+					// @loc unicode.hydro:1541
 					t0 := r_s0
 					t0 += 1
 					t0 = mem8[r_s1 + t0]
 					r_s3 := t0
-					// @loc unicode.hydro:1515
+					// @loc unicode.hydro:1542
 					if r_s2 == 240 then
-						// @loc unicode.hydro:1516
+						// @loc unicode.hydro:1543
 						if r_s3 <u 144 then
 							goto .L129
 						end
@@ -4192,7 +4217,7 @@ if_arch x86_64
 						.L129:
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc unicode.hydro:1478
+						// @loc unicode.hydro:1505
 						do
 
 							if_arch x86_64
@@ -4206,9 +4231,9 @@ if_arch x86_64
 						goto .L117
 						.L128:
 					else
-						// @loc unicode.hydro:1517
+						// @loc unicode.hydro:1544
 						if r_s2 == 244 then
-							// @loc unicode.hydro:1518
+							// @loc unicode.hydro:1545
 							if r_s3 <u 128 then
 								goto .L131
 							end
@@ -4218,7 +4243,7 @@ if_arch x86_64
 							.L131:
 							r0 = 0
 							mem64[stack + frame.dr0] = r0
-							// @loc unicode.hydro:1478
+							// @loc unicode.hydro:1505
 							do
 
 								if_arch x86_64
@@ -4232,14 +4257,14 @@ if_arch x86_64
 							goto .L117
 							.L130:
 						else
-							// @loc unicode.hydro:1519
+							// @loc unicode.hydro:1546
 							t0 := r_s3
 							t1 = 192
 							t0:32 &= t1:32
 							if t0 ~= 128 then
 								r0 = 0
 								mem64[stack + frame.dr0] = r0
-								// @loc unicode.hydro:1478
+								// @loc unicode.hydro:1505
 								do
 
 									if_arch x86_64
@@ -4254,7 +4279,7 @@ if_arch x86_64
 							end
 						end
 					end
-					// @loc unicode.hydro:1520
+					// @loc unicode.hydro:1547
 					t0 := r_s0
 					t0 += 2
 					t0 = mem8[r_s1 + t0]
@@ -4274,7 +4299,7 @@ if_arch x86_64
 					.L133:
 					r0 = 0
 					mem64[stack + frame.dr0] = r0
-					// @loc unicode.hydro:1478
+					// @loc unicode.hydro:1505
 					do
 
 						if_arch x86_64
@@ -4287,16 +4312,16 @@ if_arch x86_64
 					r0 = mem64[stack + frame.dr0]
 					goto .L117
 					.L132:
-					// @loc unicode.hydro:1521
+					// @loc unicode.hydro:1548
 					r_s0 += 4
 				end
 			end
 			goto .L118
 			.L119:
-			// @loc unicode.hydro:1524
+			// @loc unicode.hydro:1551
 			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc unicode.hydro:1478
+			// @loc unicode.hydro:1505
 			do
 
 				if_arch x86_64
@@ -4329,5 +4354,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/unicode.hydro ver=1.0.0 blake3=0b9bd18f8a23c8068bedeb58b908ae6f44f3edfd569f1f12e641f4bcac8bd0c1
+// @hydro-input kind=hydro path=std/unicode.hydro ver=1.0.0 blake3=84fd078dd70d6c4dac2ae30daa1a7ff4c7c9d1de356b0009e60331d6b0993707
 // @hydro-provenance-end

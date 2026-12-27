@@ -17,8 +17,6 @@ import "std/str.asm" as str
 import "std/math/math.asm" as math
 import "std/algo.asm" as algo
 import "std/fmt.asm" as fmt
-import "std/parse.asm" as prs
-import "std/json.asm" as json
 import "std/os/linux.asm" as linux
 EOF
 
@@ -33,6 +31,8 @@ for arch in aarch64 x86; do
 done
 cat > "$TMP/import_arena.asm" <<'EOF'
 import "std/alloc/arena.asm" as arena
+import "std/parse.asm" as prs
+import "std/json.asm" as json
 EOF
 for abi in aapcs64 sysv_x64; do
     ./sapphire build --target "$abi" "$TMP/import_arena.asm" -o "$TMP/imp_arena_${abi}.bin"
@@ -609,12 +609,12 @@ org 0x400000
 emit prs.text
 emit json.text
 EOF
-    ./sapphire advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_sh.txt"
-    ./bootstrap/sapphire advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_c17.txt"
+    ./sapphire advise --no-lint --no-fmt --target aapcs64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_sh.txt"
+    ./bootstrap/sapphire advise --no-lint --no-fmt --target aapcs64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_c17.txt"
     cmp "$TMP/pj_sc_c17.txt" "$TMP/pj_sc_sh.txt"
-    test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_sc_sh.txt")" -eq 40
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_sc_sh.txt")" -eq 59
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_sc_sh.txt"
-    test -z "$(./sapphire advise --no-lint --no-fmt --target aarch64 "$TMP/pj_scalar.asm")"
+    test -z "$(./sapphire advise --no-lint --no-fmt --target aapcs64 "$TMP/pj_scalar.asm")"
 
     # 5b. Full parse + json (scalar + fp) contract parity & native AArch64 unit/fuzz tests
     cat > "$TMP/pj_adv.asm" <<'EOF'
@@ -626,12 +626,12 @@ emit prs.text_fp
 emit json.text
 emit json.text_fp
 EOF
-    ./sapphire advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_sh.txt"
-    ./bootstrap/sapphire advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_c17.txt"
+    ./sapphire advise --no-lint --no-fmt --target aapcs64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_sh.txt"
+    ./bootstrap/sapphire advise --no-lint --no-fmt --target aapcs64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_c17.txt"
     cmp "$TMP/pj_ct_c17.txt" "$TMP/pj_ct_sh.txt"
-    test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_ct_sh.txt")" -eq 48
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_ct_sh.txt")" -eq 77
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_ct_sh.txt"
-    test -z "$(./sapphire advise --no-lint --no-fmt --target aarch64 "$TMP/pj_adv.asm")"
+    test -z "$(./sapphire advise --no-lint --no-fmt --target aapcs64 "$TMP/pj_adv.asm")"
 
     cat > "$TMP/pj_wrap.asm" <<'EOF'
 import "std/parse.asm" as prs
@@ -748,8 +748,8 @@ emit json.text
 emit json.text_fp
 end
 EOF
-    ./sapphire build --target aarch64 --emit obj "$TMP/pj_wrap.asm" -o "$TMP/pj_sh.o"
-    ./bootstrap/sapphire build --target aarch64 --emit obj "$TMP/pj_wrap.asm" -o "$TMP/pj_c17.o"
+    ./sapphire build --target aapcs64 --emit obj "$TMP/pj_wrap.asm" -o "$TMP/pj_sh.o"
+    ./bootstrap/sapphire build --target aapcs64 --emit obj "$TMP/pj_wrap.asm" -o "$TMP/pj_c17.o"
     cmp "$TMP/pj_c17.o" "$TMP/pj_sh.o"
 
     cat > "$TMP/pj_test.c" <<'EOF'

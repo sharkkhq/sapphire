@@ -59,6 +59,8 @@ CPU feature requirements are declared explicitly on `region` blocks via `require
 
 ## 4. Memory Routine Semantics (`std/mem_simd.asm`)
 
+`std/mem_simd.hydro` is the canonical co-located source for the portable six-ABI implementation; compile it reproducibly to `std/mem_simd.asm`. The raw `--target x86|aarch64` implementations are retained for callers without an ABI profile. `std/unicode.hydro` likewise supplies the scalar and opt-in SIMD UTF-8 validators compiled to `std/unicode.asm`.
+
 ### Strict Bounds Guarantee
 Every routine in `std/mem_simd.asm` **MUST NOT** read or write any byte outside `[ptr, ptr + len)` — including for `len == 0`, unaligned pointers (all offsets `0..15` for 128-bit and `0..31` for 256-bit), and vectorized tail handling. Placing `PROT_NONE` guard pages immediately before `ptr` or immediately at `ptr + len` MUST NOT fault.
 

@@ -1423,6 +1423,33 @@ elseif_arch x86_64
 	end
 end
 ]=]
+
+// The vector validators only touch v0/xmm0; preserve the assembly ABI used by TOML.
+asm [=[
+if_arch aarch64
+	contract validate_utf8_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0, flags
+		stack_net 0
+	end
+else
+	contract validate_utf8_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0, flags
+		stack_net 0
+	end
+	if_arch x86_64
+		contract validate_utf8_avx2
+			inputs abi.arg0, abi.arg1
+			outputs abi.ret0
+			clobbers abi.volatile_gp, ymm0, flags
+			stack_net 0
+		end
+	end
+end
+]=]
 region text_simd
 
 export function validate_utf8_simd(ptr: *const u8, len: usize): bool
