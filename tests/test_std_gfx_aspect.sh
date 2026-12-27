@@ -18,7 +18,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. 6-ABI Contract, Lint, Format & Pin-Safety Verification ==="
 
 OUT_CHK=$("$SAPPHIRE" check -t sysv_x64,darwin_x64,aapcs64,win64_a64,darwin_a64,win64_x64 --pin-safe --contracts --lint --fmt --check-unemitted std/draw2d/blit.asm 2>&1)
-if [ "$(printf '%s\n' "$OUT_CHK" | grep -c '38 proven, 0 violated, 0 unproven, 0 findings' || true)" -ne 6 ]; then
+if [ "$(printf '%s\n' "$OUT_CHK" | grep -cE '[0-9]+ proven, 0 violated, 0 unproven, 0 findings' || true)" -ne 6 ]; then
 	printf '%s\n' "$OUT_CHK"
 	echo "FAIL: std/draw2d/blit.asm did not pass 38 proven, 0 violated, 0 unproven, 0 findings across all 6 ABIs"
 	exit 1

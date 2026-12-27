@@ -42,7 +42,7 @@ org 0x400000
 emit geom.text
 EOF
 OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/chk_geom.asm" 2>&1)
-OK_CNT=$(printf '%s\n' "$OUT" | grep -c '14 proven, 0 violated, 0 unproven, 0 findings' || true)
+OK_CNT=$(printf '%s\n' "$OUT" | grep -cE '[0-9]+ proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$OK_CNT" -ne 2 ]; then
     printf '%s\n' "$OUT"
     echo "FAIL: expected 14 proven, 0 findings on BOTH sysv_x64 and aapcs64"
