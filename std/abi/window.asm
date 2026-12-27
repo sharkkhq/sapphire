@@ -180,6 +180,7 @@ WIN_CFG_DARK_MODE    = 1 << 2
 WIN_CFG_ALLOW_LEGACY = 1 << 3
 WIN_CFG_NO_ESC_QUIT  = 1 << 4
 WIN_CFG_POPUP        = 1 << 5   // (borderless floating popup window)
+WIN_CFG_MAXIMIZED    = 1 << 6   // Request initial maximized state before first surface commit
 
 // ---- Present Flags (win_present flags arg) ----
 WIN_PRESENT_DEFAULT  = 0

@@ -260,6 +260,7 @@ WIN_CFG_ALPHA         = 1 << 1   // Request premultiplied ARGB8888 transparency 
 WIN_CFG_CSD           = 1 << 2   // Client-side decorations (ZXDG_TOPLEVEL_DECOR_MODE_CLIENT / _MOTIF_WM_HINTS borderless)
 WIN_CFG_BLUR          = 1 << 3   // Request backdrop blur (org_kde_kwin_blur / _KDE_NET_WM_BLUR_BEHIND_REGION)
 WIN_CFG_DEFERRED_ACK  = 1 << 4   // Defer xdg_surface.ack_configure until explicit ACK_CONFIGURE or resize
+WIN_CFG_MAXIMIZED     = 1 << 5   // Request initial xdg_toplevel.set_maximized before first wl_surface.commit
 WIN_CFG_DESKTOP       = WIN_CFG_NO_ESC_QUIT | WIN_CFG_ALPHA | WIN_CFG_CSD | WIN_CFG_BLUR
 
 // ---- Live Window State Bitmask (returned by win_state / wl_state / x11_state) ----

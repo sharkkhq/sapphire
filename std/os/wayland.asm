@@ -2723,11 +2723,23 @@ open_fd:
 			t0 = 64
 			mem32[t1 + 8] = t0:32
 			mem32[t1 + 12] = t0:32
+			t1 += 16
+			a2:32 += 16
+			t0 = mem32[win + WlWindow.cfg_flags]
+			t0:32 &= wl.WIN_CFG_MAXIMIZED
+			if t0:32 ~= 0 then
+				t0 = wl.WL_ID_TOPLEVEL
+				mem32[t1 + 0] = t0:32
+				movi @t0, (8 << 16) | wl.XDG_TOPLEVEL_REQ_SET_MAXIMIZED
+				mem32[t1 + 4] = t0:32
+				t1 += 8
+				a2:32 += 8
+			end
 			t0 = wl.WL_ID_SURFACE
-			mem32[t1 + 16] = t0:32
+			mem32[t1 + 0] = t0:32
 			movi @t0, (8 << 16) | wl.WL_SURFACE_REQ_COMMIT
-			mem32[t1 + 20] = t0:32
-			a2:32 += 24
+			mem32[t1 + 4] = t0:32
+			a2:32 += 8
 			a0 = mem32[win + WlWindow.fd]
 			addr_stack @a1, frame.tx
 			a3 = -1
@@ -3958,7 +3970,11 @@ op:
 						movi @t0, (8 << 16) | wl.XDG_TOPLEVEL_REQ_UNSET_MAXIMIZED
 					end
 					mem32[stack + frame.tx + 4] = t0:32
-					a2 = 8
+					t0 = wl.WL_ID_SURFACE
+					mem32[stack + frame.tx + 8] = t0:32
+					movi @t0, (8 << 16) | wl.WL_SURFACE_REQ_COMMIT
+					mem32[stack + frame.tx + 12] = t0:32
+					a2 = 16
 
 				when wl.WIN_OP_FULLSCREEN then
 					t1 = 0

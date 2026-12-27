@@ -1409,6 +1409,11 @@ else
 					if t1:32 == 0 then
 						a1:32 |= wl_abi.WIN_CFG_CSD
 					end
+					t1:32 = t0:32
+					t1:32 &= wabi.WIN_CFG_MAXIMIZED
+					if t1:32 ~= 0 then
+						a1:32 |= wl_abi.WIN_CFG_MAXIMIZED
+					end
 					a0 = adp
 					a0 += LinuxWinAdapter.lw
 					invoke lwin.set_config
