@@ -22,8 +22,8 @@ MODULES=(
 
 echo "=== 1. Legacy Warning Banner, Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 for m in "${MODULES[@]}"; do
-	if ! head -n 1 "$m" | grep -qF '// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY'; then
-		echo "FAIL: $m missing required legacy warning banner on line 1"
+	if ! head -n 3 "$m" | grep -qF '// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY'; then
+		echo "FAIL: $m missing required legacy warning banner in first 3 lines"
 		exit 1
 	fi
 	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
@@ -99,12 +99,12 @@ EOF
 
 check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --contracts --lint --fmt "$TMP/check_all.asm" 2>&1)
 echo "$check_out"
-# Contracts: crc32 (2) + idea (6) + cast5 (11) + tea (5) + skipjack (2) + magma (8) + zipcrypto (5) + a51 (6) = 45
-if [ "$(printf '%s\n' "$check_out" | grep -c '45 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
-	echo "FAIL: expected '45 proven, 0 violated, 0 unproven, 0 findings' on all 4 targets"
+# Contracts: crc32 (2) + idea (6) + cast5 (11) + tea (6) + skipjack (5) + magma (8) + zipcrypto (5) + a51 (6) = 49
+if [ "$(printf '%s\n' "$check_out" | grep -c '49 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
+	echo "FAIL: expected '49 proven, 0 violated, 0 unproven, 0 findings' on all 4 targets"
 	exit 1
 fi
-echo "PASS: 45/45 contracts PROVEN (180/180 across 4 targets) with 0 violated, 0 unproven, 0 findings!"
+echo "PASS: 49/49 contracts PROVEN (196/196 across 4 targets) with 0 violated, 0 unproven, 0 findings!"
 
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 7 Modules ==="

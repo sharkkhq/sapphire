@@ -1,0 +1,135 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+
+// std/crypto/legacy/magma.hydro — Layer 1: GOST 28147-89 / GOST R 34.12-2015 Magma Block Cipher
+// 256-bit key, 64-bit block, 32 Feistel rounds.
+// Default id-tc26-gost-28147-param-Z S-box via `init`, plus custom 128-byte S-box via `init_with_sbox`.
+// Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
+// Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+export const KEY_SIZE: usize = 32
+export const BLOCK_SIZE: usize = 8
+export const SBOX_SIZE: usize = 128
+export const ROUNDS: usize = 32
+
+export struct MagmaKey
+	rk: [8]u32
+	sbox: [128]u8
+end
+const assert(sizeof(MagmaKey) == 160)
+const assert(offsetof(MagmaKey, rk) == 0)
+const assert(offsetof(MagmaKey, sbox) == 32)
+
+region rodata, align=16
+asm [=[
+// id-tc26-gost-28147-param-Z (GOST R 34.12-2015 Magma), pi_0 (lowest nibble) .. pi_7 (highest nibble)
+_default_sbox:
+	byte 12, 4, 6, 2, 10, 5, 11, 9, 14, 8, 13, 7, 0, 3, 15, 1
+	byte 6, 8, 2, 3, 9, 10, 5, 12, 1, 14, 4, 7, 11, 13, 0, 15
+	byte 11, 3, 5, 8, 2, 15, 10, 13, 14, 1, 7, 4, 12, 9, 6, 0
+	byte 12, 8, 2, 1, 13, 4, 15, 6, 7, 0, 10, 5, 3, 14, 9, 11
+	byte 7, 15, 5, 10, 8, 1, 6, 13, 0, 9, 3, 14, 11, 4, 2, 12
+	byte 5, 13, 15, 6, 9, 2, 12, 10, 11, 7, 8, 1, 4, 3, 14, 0
+	byte 8, 14, 2, 5, 6, 9, 1, 12, 15, 4, 11, 0, 13, 10, 3, 7
+	byte 1, 7, 14, 13, 0, 5, 8, 3, 4, 15, 10, 6, 9, 12, 11, 2
+]=]
+end
+
+region text, align=16
+
+inline function _load_be32(src: *const u8): u32
+	return ((src[0] as u32) << 24) | ((src[1] as u32) << 16) | ((src[2] as u32) << 8) | (src[3] as u32)
+end
+
+inline function _store_be32(dst: *u8, v: u32)
+	dst[0] = (v >> 24) as u8
+	dst[1] = (v >> 16) as u8
+	dst[2] = (v >> 8) as u8
+	dst[3] = v as u8
+end
+
+function _g_func(rkw: u32, a: u32, sbp: *const u8): u32
+	local s: u32 = rkw + a
+	local acc: u32 = ((sbp[(s & 15) as usize] & 15) as u32)
+	acc |= ((sbp[16 + (((s >> 4) & 15) as usize)] & 15) as u32) << 4
+	acc |= ((sbp[32 + (((s >> 8) & 15) as usize)] & 15) as u32) << 8
+	acc |= ((sbp[48 + (((s >> 12) & 15) as usize)] & 15) as u32) << 12
+	acc |= ((sbp[64 + (((s >> 16) & 15) as usize)] & 15) as u32) << 16
+	acc |= ((sbp[80 + (((s >> 20) & 15) as usize)] & 15) as u32) << 20
+	acc |= ((sbp[96 + (((s >> 24) & 15) as usize)] & 15) as u32) << 24
+	acc |= ((sbp[112 + (((s >> 28) & 15) as usize)] & 15) as u32) << 28
+	return (acc << 11) | (acc >> 21)
+end
+
+export function init_with_sbox(k: *MagmaKey, key32: *const u8, sbox128: *const u8)
+	local sbp: *const u8 = sbox128
+	if (sbox128 as usize) == 0 then
+		local saddr: u64 = 0
+		asm portable (out(t = saddr @ abi.ret0), clobber()) [=[
+			addr @t, _default_sbox
+		]=]
+		sbp = saddr as *const u8
+	end
+
+	local i: usize = 0
+	while i < 8 do
+		k.rk[i] = _load_be32(((key32 as usize) + i * 4) as *const u8)
+		i += 1
+	end
+
+	i = 0
+	while i < SBOX_SIZE do
+		k.sbox[i] = sbp[i] & 15
+		i += 1
+	end
+end
+
+export function init(k: *MagmaKey, key32: *const u8)
+	init_with_sbox(k, key32, 0 as *const u8)
+end
+
+function _crypt_dir(k: *const MagmaKey, src: *const u8, dst: *u8, dir: u32)
+	local hi: u32 = _load_be32(src)
+	local lo: u32 = _load_be32(((src as usize) + 4) as *const u8)
+
+	local idx: usize = 0
+	while idx < ROUNDS do
+		local kidx: usize = 0
+		if dir == 0 then
+			if idx < 24 then
+				kidx = idx & 7
+			else
+				kidx = 31 - idx
+			end
+		else
+			if idx < 8 then
+				kidx = idx
+			else
+				kidx = 7 - (idx & 7)
+			end
+		end
+
+		hi ^= _g_func(k.rk[kidx], lo, &k.sbox[0])
+		if idx < 31 then
+			local tmp: u32 = hi
+			hi = lo
+			lo = tmp
+		end
+		idx += 1
+	end
+
+	_store_be32(dst, hi)
+	_store_be32(((dst as usize) + 4) as *u8, lo)
+end
+
+export function encrypt_block(k: *const MagmaKey, in8: *const u8, out8: *u8)
+	_crypt_dir(k, in8, out8, 0)
+end
+
+export function decrypt_block(k: *const MagmaKey, in8: *const u8, out8: *u8)
+	_crypt_dir(k, in8, out8, 1)
+end
+
+end

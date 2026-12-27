@@ -1,0 +1,117 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
+]=]
+// std/crypto/legacy/rc5.hydro — Layer 1: RFC 2040 / Rivest RC5-32/r/b Block Cipher (1..255 rounds, 0..255-byte key)
+// Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
+// Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+export const BLOCK_SIZE: usize = 8
+export const MAX_ROUNDS: usize = 255
+export const MAX_KEY_SIZE: usize = 255
+
+export struct Rc5Key
+	sk: [512]u32
+	rounds: u32
+	pad: u32
+end
+const assert(sizeof(Rc5Key) == 2056)
+const assert(offsetof(Rc5Key, sk) == 0)
+const assert(offsetof(Rc5Key, rounds) == 2048)
+
+region rodata, align=16
+asm [=[
+_consts:
+	dword 0xb7e15163, 0x9e3779b9
+]=]
+end
+
+region text, align=16
+
+inline function _rotate(x: u32, shift: u32): u32
+	local n = shift & 31
+	return (x << n) | (x >> ((32 - n) & 31))
+end
+
+export function init(k: *Rc5Key, key: *const u8, key_len: usize, rounds: u32): bool
+	if rounds == 0 or rounds > 255 or key_len > MAX_KEY_SIZE then return false end
+	k.rounds = rounds
+	local count: usize = 2 * ((rounds as usize) + 1)
+	local words: [64]u32
+	local n = (key_len + 3) >> 2
+	if n == 0 then n = 1 end
+	local i: usize = 0
+	while i < n do
+		words[i] = 0
+		i += 1
+	end
+	local bytes = &words[0] as *u8
+	i = 0
+	while i < key_len do
+		bytes[i] = key[i]
+		i += 1
+	end
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr @t, _consts
+	]=]
+	local constants = address as *const u32
+	local value = constants[0]
+	i = 0
+	while i < count do
+		k.sk[i] = value
+		value += constants[1]
+		i += 1
+	end
+	local steps = count
+	if n > steps then steps = n end
+	steps *= 3
+	local a: u32 = 0
+	local b: u32 = 0
+	local j: usize = 0
+	i = 0
+	while steps > 0 do
+		a = _rotate(k.sk[i] + a + b, 3)
+		k.sk[i] = a
+		b = _rotate(words[j] + a + b, a + b)
+		words[j] = b
+		i += 1
+		if i == count then i = 0 end
+		j += 1
+		if j == n then j = 0 end
+		steps -= 1
+	end
+	return true
+end
+
+export function encrypt_block(k: *const Rc5Key, in8: *const u8, out8: *u8)
+	local src = in8 as *const u32
+	local dst = out8 as *u32
+	local a = src[0] + k.sk[0]
+	local b = src[1] + k.sk[1]
+	local i: usize = 1
+	while i <= (k.rounds as usize) do
+		a = _rotate(a ^ b, b) + k.sk[2 * i]
+		b = _rotate(b ^ a, a) + k.sk[2 * i + 1]
+		i += 1
+	end
+	dst[0] = a
+	dst[1] = b
+end
+
+export function decrypt_block(k: *const Rc5Key, in8: *const u8, out8: *u8)
+	local src = in8 as *const u32
+	local dst = out8 as *u32
+	local a = src[0]
+	local b = src[1]
+	local i = k.rounds as usize
+	while i > 0 do
+		b = _rotate(b - k.sk[2 * i + 1], 0 - a) ^ a
+		a = _rotate(a - k.sk[2 * i], 0 - b) ^ b
+		i -= 1
+	end
+	dst[0] = a - k.sk[0]
+	dst[1] = b - k.sk[1]
+end
+end

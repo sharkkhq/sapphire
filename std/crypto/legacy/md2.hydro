@@ -1,0 +1,177 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+
+// std/crypto/legacy/md2.hydro — Layer 1: RFC 1319 MD2 Message-Digest Algorithm
+// Zero OS, zero syscalls, zero heap allocation, 0 bytes emitted on import, --no-simd, pin-safe.
+// Portable across sysv_x64, aapcs64, darwin_a64, win64_x64.
+// Regions: text
+
+module_version 1, 0, 0
+
+export const DIGEST_SIZE: usize = 16
+export const BLOCK_SIZE: usize = 16
+
+export struct Md2Ctx
+	state: [48]u8	// +0..47   X[0..47] (X[0..15] is running digest)
+	cksum: [16]u8	// +48..63  checksum C[0..15]
+	buf: [16]u8	// +64..79  partial 16-byte block
+	buf_len: u32	// +80..83  buffered bytes (0..15)
+	pad0: u32	// +84..87
+end
+const assert(sizeof(Md2Ctx) == 88)
+const assert(offsetof(Md2Ctx, state) == 0)
+const assert(offsetof(Md2Ctx, cksum) == 48)
+const assert(offsetof(Md2Ctx, buf) == 64)
+const assert(offsetof(Md2Ctx, buf_len) == 80)
+
+region text, align=16
+asm [=[
+align 16
+_sbox:
+	byte 41, 46, 67, 201, 162, 216, 124, 1, 61, 54, 84, 161, 236, 240, 6, 19
+	byte 98, 167, 5, 243, 192, 199, 115, 140, 152, 147, 43, 217, 188, 76, 130, 202
+	byte 30, 155, 87, 60, 253, 212, 224, 22, 103, 66, 111, 24, 138, 23, 229, 18
+	byte 190, 78, 196, 214, 218, 158, 222, 73, 160, 251, 245, 142, 187, 47, 238, 122
+	byte 169, 104, 121, 145, 21, 178, 7, 63, 148, 194, 16, 137, 11, 34, 95, 33
+	byte 128, 127, 93, 154, 90, 144, 50, 39, 53, 62, 204, 231, 191, 247, 151, 3
+	byte 255, 25, 48, 179, 72, 165, 181, 209, 215, 94, 146, 42, 172, 86, 170, 198
+	byte 79, 184, 56, 210, 150, 164, 125, 182, 118, 252, 107, 226, 156, 116, 4, 241
+	byte 69, 157, 112, 89, 100, 113, 135, 32, 134, 91, 207, 101, 230, 45, 168, 2
+	byte 27, 96, 37, 173, 174, 176, 185, 246, 28, 70, 97, 105, 52, 64, 126, 15
+	byte 85, 71, 163, 35, 221, 81, 175, 58, 195, 92, 249, 206, 186, 197, 234, 38
+	byte 44, 83, 13, 110, 133, 40, 132, 9, 211, 223, 205, 244, 65, 129, 77, 82
+	byte 106, 220, 55, 200, 108, 193, 171, 250, 36, 225, 123, 8, 12, 189, 177, 74
+	byte 120, 136, 149, 139, 227, 99, 232, 109, 233, 203, 213, 254, 59, 0, 29, 57
+	byte 242, 239, 183, 14, 102, 88, 208, 228, 166, 119, 114, 248, 235, 117, 75, 10
+	byte 49, 68, 80, 180, 143, 237, 31, 26, 219, 153, 141, 51, 159, 17, 131, 20
+]=]
+
+export function init(ctx: *Md2Ctx)
+	local p = ctx as *u64
+	local i: usize = 0
+	while i < 11 do
+		p[i] = 0
+		i += 1
+	end
+end
+
+function _cksum_block(ctx: *Md2Ctx, blk: *const u8)
+	local saddr: u64 = 0
+	asm portable (out(t = saddr @ abi.ret0), clobber()) [=[
+		addr.near @t, _sbox
+	]=]
+	local sbp = saddr as *const u8
+	local lval: u8 = ctx.cksum[15]
+	local i: usize = 0
+	while i < 16 do
+		local c: u8 = ctx.cksum[i] ^ sbp[(blk[i] ^ lval) as usize]
+		ctx.cksum[i] = c
+		lval = c
+		i += 1
+	end
+end
+
+function _compress(ctx: *Md2Ctx, blk: *const u8)
+	local saddr: u64 = 0
+	asm portable (out(t = saddr @ abi.ret0), clobber()) [=[
+		addr.near @t, _sbox
+	]=]
+	local sbp = saddr as *const u8
+
+	local j: usize = 0
+	while j < 16 do
+		local b: u8 = blk[j]
+		ctx.state[16 + j] = b
+		ctx.state[32 + j] = b ^ ctx.state[j]
+		j += 1
+	end
+
+	local tval: u32 = 0
+	j = 0
+	while j < 18 do
+		local k: usize = 0
+		while k < 48 do
+			local x: u8 = ctx.state[k] ^ sbp[tval as usize]
+			ctx.state[k] = x
+			tval = x as u32
+			k += 1
+		end
+		tval = (tval + (j as u32)) & 255
+		j += 1
+	end
+end
+
+export function update(ctx: *Md2Ctx, data: *const u8, len: usize)
+	if len == 0 then
+		return
+	end
+	local src: usize = data as usize
+	local rem: usize = len
+	local blen: usize = ctx.buf_len as usize
+
+	if blen ~= 0 then
+		local take: usize = 16 - blen
+		if rem < take then
+			take = rem
+		end
+		local sp = src as *const u8
+		local i: usize = 0
+		while i < take do
+			ctx.buf[blen + i] = sp[i]
+			i += 1
+		end
+		src += take
+		rem -= take
+		blen += take
+		if blen == 16 then
+			_cksum_block(ctx, &ctx.buf[0])
+			_compress(ctx, &ctx.buf[0])
+			blen = 0
+		end
+	end
+
+	while rem >= 16 do
+		local sp = src as *const u8
+		_cksum_block(ctx, sp)
+		_compress(ctx, sp)
+		src += 16
+		rem -= 16
+	end
+
+	if rem ~= 0 then
+		local sp = src as *const u8
+		local i: usize = 0
+		while i < rem do
+			ctx.buf[i] = sp[i]
+			i += 1
+		end
+		blen = rem
+	end
+	ctx.buf_len = blen as u32
+end
+
+export function finish(ctx: *Md2Ctx, out: *u8)
+	local blen: usize = ctx.buf_len as usize
+	local pad: u8 = (16 - blen) as u8
+	while blen < 16 do
+		ctx.buf[blen] = pad
+		blen += 1
+	end
+	_cksum_block(ctx, &ctx.buf[0])
+	_compress(ctx, &ctx.buf[0])
+	_compress(ctx, &ctx.cksum[0])
+
+	local i: usize = 0
+	while i < 16 do
+		out[i] = ctx.state[i]
+		i += 1
+	end
+end
+
+export function hash(data: *const u8, len: usize, out: *u8)
+	local ctx: Md2Ctx
+	init(&ctx)
+	update(&ctx, data, len)
+	finish(&ctx, out)
+end
+
+end

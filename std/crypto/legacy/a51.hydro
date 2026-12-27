@@ -1,0 +1,145 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+
+// std/crypto/legacy/a51.hydro — Layer 1: GSM A5/1 3-LFSR Stream Cipher
+// 19/22/23-bit LFSRs, 64-bit key + 22-bit frame counter, majority clocking, 100 warmup clocks,
+// 228-bit GSM burst keystream output (114 bits A->B + 114 bits B->A).
+// Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
+// Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).
+// Regions: text
+
+module_version 1, 0, 0
+
+export const KEY_SIZE: usize = 8
+export const BURST_BITS: usize = 114
+export const BURST_BYTES: usize = 15
+
+export const R1_MASK: u32 = 0x07ffff
+export const R2_MASK: u32 = 0x3fffff
+export const R3_MASK: u32 = 0x7fffff
+export const R1_TAPS: u32 = 0x072000
+export const R2_TAPS: u32 = 0x300000
+export const R3_TAPS: u32 = 0x700080
+
+export struct A51State
+	reg1: u32
+	reg2: u32
+	reg3: u32
+end
+const assert(sizeof(A51State) == 12)
+const assert(offsetof(A51State, reg1) == 0)
+const assert(offsetof(A51State, reg2) == 4)
+const assert(offsetof(A51State, reg3) == 8)
+
+region text, align=16
+
+inline function _parity(v: u32): u32
+	local x: u32 = v
+	x ^= x >> 16
+	x ^= x >> 8
+	x ^= x >> 4
+	x ^= x >> 2
+	x ^= x >> 1
+	return x & 1
+end
+
+function _clock_all(st: *A51State, bit: u32)
+	local fbit: u32 = bit & 1
+	local r1: u32 = st.reg1
+	st.reg1 = ((r1 << 1) | (_parity(r1 & R1_TAPS) ^ fbit)) & R1_MASK
+	local r2: u32 = st.reg2
+	st.reg2 = ((r2 << 1) | (_parity(r2 & R2_TAPS) ^ fbit)) & R2_MASK
+	local r3: u32 = st.reg3
+	st.reg3 = ((r3 << 1) | (_parity(r3 & R3_TAPS) ^ fbit)) & R3_MASK
+end
+
+function _clock_maj(st: *A51State)
+	local r1: u32 = st.reg1
+	local r2: u32 = st.reg2
+	local r3: u32 = st.reg3
+	local c1: u32 = (r1 >> 8) & 1
+	local c2: u32 = (r2 >> 10) & 1
+	local c3: u32 = (r3 >> 10) & 1
+	local maj: u32 = 0
+	if c1 + c2 + c3 >= 2 then
+		maj = 1
+	end
+	if c1 == maj then
+		st.reg1 = ((r1 << 1) | _parity(r1 & R1_TAPS)) & R1_MASK
+	end
+	if c2 == maj then
+		st.reg2 = ((r2 << 1) | _parity(r2 & R2_TAPS)) & R2_MASK
+	end
+	if c3 == maj then
+		st.reg3 = ((r3 << 1) | _parity(r3 & R3_TAPS)) & R3_MASK
+	end
+end
+
+export function init(st: *A51State, key8: *const u8, frame22: u32)
+	st.reg1 = 0
+	st.reg2 = 0
+	st.reg3 = 0
+
+	// 64 key-setup clocks (8 bytes, LSB first per byte)
+	local b: usize = 0
+	while b < 8 do
+		local cur: u32 = key8[b] as u32
+		local i: usize = 0
+		while i < 8 do
+			_clock_all(st, cur & 1)
+			cur >>= 1
+			i += 1
+		end
+		b += 1
+	end
+
+	// 22 frame-counter clocks (LSB first)
+	local frm: u32 = frame22
+	local j: usize = 0
+	while j < 22 do
+		_clock_all(st, frm & 1)
+		frm >>= 1
+		j += 1
+	end
+
+	// 100 majority-clock warmup steps
+	local w: usize = 0
+	while w < 100 do
+		_clock_maj(st)
+		w += 1
+	end
+end
+
+export function keystream_bits(st: *A51State, out_bits: *u8, nbits: usize)
+	local nbytes: usize = (nbits + 7) >> 3
+	local z: usize = 0
+	while z < nbytes do
+		out_bits[z] = 0
+		z += 1
+	end
+
+	local bidx: usize = 0
+	local bmask: u8 = 0x80
+	local i: usize = 0
+	while i < nbits do
+		_clock_maj(st)
+		local bit: u32 = ((st.reg1 >> 18) ^ (st.reg2 >> 21) ^ (st.reg3 >> 22)) & 1
+		if bit ~= 0 then
+			out_bits[bidx] = out_bits[bidx] | bmask
+		end
+		bmask >>= 1
+		if bmask == 0 then
+			bmask = 0x80
+			bidx += 1
+		end
+		i += 1
+	end
+end
+
+export function gsm_burst(key8: *const u8, frame22: u32, out_a_to_b_15: *u8, out_b_to_a_15: *u8)
+	local st: A51State
+	init(&st, key8, frame22)
+	keystream_bits(&st, out_a_to_b_15, BURST_BITS)
+	keystream_bits(&st, out_b_to_a_15, BURST_BITS)
+end
+
+end

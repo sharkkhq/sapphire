@@ -1,0 +1,97 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
+]=]
+// std/crypto/legacy/tea.hydro — Layer 1: Wheeler & Needham TEA and XXTEA (Corrected Block TEA)
+// TEA: 64-bit block (2 x u32), 128-bit key (4 x u32), 32 cycles, delta 0x9E3779B9.
+// XXTEA: arbitrary n >= 2 u32 words (zero cap), 128-bit key (4 x u32).
+// Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
+// Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).
+// Regions: text
+
+module_version 1, 0, 0
+
+export const KEY_SIZE: usize = 16
+export const BLOCK_SIZE: usize = 8
+export const ROUNDS: usize = 32
+export const DELTA: u32 = 0x9e3779b9
+export const DECRYPT_SUM: u32 = 0xc6ef3720
+
+region text, align=16
+
+inline function _mix(x: u32, sum: u32, a: u32, b: u32): u32
+	return ((x << 4) + a) ^ (x + sum) ^ ((x >> 5) + b)
+end
+
+export function encrypt_block(key4: *const u32, v2: *u32)
+	local a = v2[0]
+	local b = v2[1]
+	local sum: u32 = 0
+	local i: usize = 0
+	while i < ROUNDS do
+		sum += DELTA
+		a += _mix(b, sum, key4[0], key4[1])
+		b += _mix(a, sum, key4[2], key4[3])
+		i += 1
+	end
+	v2[0] = a
+	v2[1] = b
+end
+
+export function decrypt_block(key4: *const u32, v2: *u32)
+	local a = v2[0]
+	local b = v2[1]
+	local sum: u32 = DECRYPT_SUM
+	while sum ~= 0 do
+		b -= _mix(a, sum, key4[2], key4[3])
+		a -= _mix(b, sum, key4[0], key4[1])
+		sum -= DELTA
+	end
+	v2[0] = a
+	v2[1] = b
+end
+
+inline function _xxtea_mx(z: u32, y: u32, sum: u32, key: u32): u32
+	return (((z >> 5) ^ (y << 2)) + ((y >> 3) ^ (z << 4))) ^ ((sum ^ y) + (key ^ z))
+end
+
+export function xxtea_encrypt(v: *u32, n: usize, key4: *const u32): bool
+	if n < 2 then return false end
+	local rounds: usize = 6 + 52 / n
+	local sum: u32 = 0
+	local z = v[n - 1]
+	while rounds > 0 do
+		sum += DELTA
+		local e = ((sum >> 2) & 3) as usize
+		local p: usize = 0
+		while p < n do
+			local next = p + 1
+			if next == n then next = 0 end
+			z = v[p] + _xxtea_mx(z, v[next], sum, key4[(p & 3) ^ e])
+			v[p] = z
+			p += 1
+		end
+		rounds -= 1
+	end
+	return true
+end
+
+export function xxtea_decrypt(v: *u32, n: usize, key4: *const u32): bool
+	if n < 2 then return false end
+	local rounds: usize = 6 + 52 / n
+	local sum: u32 = (rounds as u32) * DELTA
+	local y = v[0]
+	while rounds > 0 do
+		local e = ((sum >> 2) & 3) as usize
+		local p = n
+		while p > 0 do
+			p -= 1
+			local prev = p
+			if prev == 0 then prev = n end
+			y = v[p] - _xxtea_mx(v[prev - 1], y, sum, key4[(p & 3) ^ e])
+			v[p] = y
+		end
+		sum -= DELTA
+		rounds -= 1
+	end
+	return true
+end
+end

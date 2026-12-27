@@ -1,0 +1,172 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY]=]
+
+// std/crypto/legacy/idea.hydro — Layer 1: Lai & Massey IDEA Block Cipher (128-bit key, 64-bit block)
+// Exact mod 65537 multiplication (0 -> 65536) and extended Euclidean multiplicative inverse.
+// Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
+// Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).
+// Regions: text
+
+module_version 1, 0, 0
+
+export const KEY_SIZE: usize = 16
+export const BLOCK_SIZE: usize = 8
+export const SUBKEY_COUNT: usize = 52
+
+export struct IdeaKey
+	ek: [52]u16
+	dk: [52]u16
+end
+const assert(sizeof(IdeaKey) == 208)
+const assert(offsetof(IdeaKey, ek) == 0)
+const assert(offsetof(IdeaKey, dk) == 104)
+
+region text, align=16
+
+function _mul_mod(a_in: u16, b_in: u16): u16
+	local a: u64 = a_in as u64
+	local b: u64 = b_in as u64
+	if a == 0 then
+		a = 65536
+	end
+	if b == 0 then
+		b = 65536
+	end
+	local p: u64 = a * b
+	local lo: u64 = p & 0xffff
+	local hi: u64 = p >> 16
+	if lo >= hi then
+		return (lo - hi) as u16
+	end
+	return ((lo - hi + 65537) & 0xffff) as u16
+end
+
+function _mul_inv(x_in: u16): u16
+	local rem1: u64 = x_in as u64
+	if rem1 <= 1 then
+		return rem1 as u16
+	end
+	local rem0: u64 = 65537
+	local s0: i64 = 0
+	local s1: i64 = 1
+	while rem1 ~= 0 do
+		local q: u64 = rem0 / rem1
+		local r: u64 = rem0 % rem1
+		rem0 = rem1
+		rem1 = r
+		local next_s: i64 = s0 - ((q as i64) * s1)
+		s0 = s1
+		s1 = next_s
+	end
+	if s0 < 0 then
+		s0 += 65537
+	end
+	return (s0 & 0xffff) as u16
+end
+
+export function init(k: *IdeaKey, key16: *const u8)
+	// Load initial 8 big-endian u16 subkeys
+	local i: usize = 0
+	while i < 8 do
+		k.ek[i] = (((key16[i * 2] as u32) << 8) | (key16[i * 2 + 1] as u32)) as u16
+		i += 1
+	end
+
+	// Expand remaining 44 encryption subkeys (indices 8..51)
+	i = 8
+	while i < 52 do
+		local m: usize = i & 7
+		local v: u32 = 0
+		if m == 6 then
+			v = ((k.ek[i - 7] as u32) << 9) | ((k.ek[i - 14] as u32) >> 7)
+		elseif m == 7 then
+			v = ((k.ek[i - 15] as u32) << 9) | ((k.ek[i - 14] as u32) >> 7)
+		else
+			v = ((k.ek[i - 7] as u32) << 9) | ((k.ek[i - 6] as u32) >> 7)
+		end
+		k.ek[i] = (v & 0xffff) as u16
+		i += 1
+	end
+
+	// Derive 52 decryption subkeys
+	k.dk[0] = _mul_inv(k.ek[48])
+	k.dk[1] = ((0 - (k.ek[49] as u32)) & 0xffff) as u16
+	k.dk[2] = ((0 - (k.ek[50] as u32)) & 0xffff) as u16
+	k.dk[3] = _mul_inv(k.ek[51])
+
+	local r: usize = 0
+	local didx: usize = 4
+	local eidx: usize = 42
+	while r < 7 do
+		k.dk[didx] = k.ek[eidx + 4]
+		k.dk[didx + 1] = k.ek[eidx + 5]
+		k.dk[didx + 2] = _mul_inv(k.ek[eidx])
+		k.dk[didx + 3] = ((0 - (k.ek[eidx + 2] as u32)) & 0xffff) as u16
+		k.dk[didx + 4] = ((0 - (k.ek[eidx + 1] as u32)) & 0xffff) as u16
+		k.dk[didx + 5] = _mul_inv(k.ek[eidx + 3])
+		didx += 6
+		eidx -= 6
+		r += 1
+	end
+
+	k.dk[46] = k.ek[4]
+	k.dk[47] = k.ek[5]
+	k.dk[48] = _mul_inv(k.ek[0])
+	k.dk[49] = ((0 - (k.ek[1] as u32)) & 0xffff) as u16
+	k.dk[50] = ((0 - (k.ek[2] as u32)) & 0xffff) as u16
+	k.dk[51] = _mul_inv(k.ek[3])
+end
+
+function _crypt(rk: *const u16, src: *const u8, dst: *u8)
+	local xa: u16 = (((src[0] as u32) << 8) | (src[1] as u32)) as u16
+	local xb: u16 = (((src[2] as u32) << 8) | (src[3] as u32)) as u16
+	local xc: u16 = (((src[4] as u32) << 8) | (src[5] as u32)) as u16
+	local xd: u16 = (((src[6] as u32) << 8) | (src[7] as u32)) as u16
+
+	local r: usize = 0
+	local off: usize = 0
+	while r < 8 do
+		xa = _mul_mod(xa, rk[off])
+		xb = (((xb as u32) + (rk[off + 1] as u32)) & 0xffff) as u16
+		xc = (((xc as u32) + (rk[off + 2] as u32)) & 0xffff) as u16
+		xd = _mul_mod(xd, rk[off + 3])
+
+		local ma2: u16 = _mul_mod(xa ^ xc, rk[off + 4])
+		local ma1: u16 = _mul_mod((((xb ^ xd) as u32 + (ma2 as u32)) & 0xffff) as u16, rk[off + 5])
+		ma2 = (((ma2 as u32) + (ma1 as u32)) & 0xffff) as u16
+
+		xa = xa ^ ma1
+		xd = xd ^ ma2
+
+		local tmp: u16 = xc ^ ma1
+		xc = xb ^ ma2
+		xb = tmp
+
+		off += 6
+		r += 1
+	end
+
+	// Output transformation (undo last inner swap: use xc then xb)
+	xa = _mul_mod(xa, rk[48])
+	local ob: u16 = (((xc as u32) + (rk[49] as u32)) & 0xffff) as u16
+	local oc: u16 = (((xb as u32) + (rk[50] as u32)) & 0xffff) as u16
+	xd = _mul_mod(xd, rk[51])
+
+	dst[0] = (xa >> 8) as u8
+	dst[1] = (xa & 0xff) as u8
+	dst[2] = (ob >> 8) as u8
+	dst[3] = (ob & 0xff) as u8
+	dst[4] = (oc >> 8) as u8
+	dst[5] = (oc & 0xff) as u8
+	dst[6] = (xd >> 8) as u8
+	dst[7] = (xd & 0xff) as u8
+end
+
+export function encrypt_block(k: *const IdeaKey, in8: *const u8, out8: *u8)
+	_crypt(&k.ek[0], in8, out8)
+end
+
+export function decrypt_block(k: *const IdeaKey, in8: *const u8, out8: *u8)
+	_crypt(&k.dk[0], in8, out8)
+end
+
+end

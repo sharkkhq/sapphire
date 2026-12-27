@@ -1,0 +1,360 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
+]=]
+// std/crypto/legacy/ripemd.hydro — Layer 1: RIPEMD-128, RIPEMD-160 (ISO/IEC 10118-3), RIPEMD-256 & RIPEMD-320
+// Dobbertin, Bosselaers & Preneel (1996).
+// Zero OS, zero syscalls, zero heap allocation, 0 bytes emitted on import, --no-simd, pin-safe.
+// Portable across sysv_x64, aapcs64, darwin_a64, win64_x64.
+
+module_version 1, 0, 0
+
+export const DIGEST_SIZE_128: usize = 16
+export const DIGEST_SIZE_160: usize = 20
+export const DIGEST_SIZE_256: usize = 32
+export const DIGEST_SIZE_320: usize = 40
+export const BLOCK_SIZE: usize = 64
+
+export struct Ripemd128Ctx
+	state: [4]u32 // +0..15
+	total: u64 // +16..23
+	buf_len: u32 // +24..27
+	pad0: u32 // +28..31
+	buf: [64]u8 // +32..95
+end
+const assert(sizeof(Ripemd128Ctx) == 96)
+const assert(offsetof(Ripemd128Ctx, total) == 16)
+const assert(offsetof(Ripemd128Ctx, buf_len) == 24)
+const assert(offsetof(Ripemd128Ctx, buf) == 32)
+
+export struct Ripemd160Ctx
+	state: [5]u32 // +0..19
+	pad0: u32 // +20..23
+	total: u64 // +24..31
+	buf_len: u32 // +32..35
+	pad1: u32 // +36..39
+	buf: [64]u8 // +40..103
+end
+const assert(sizeof(Ripemd160Ctx) == 104)
+const assert(offsetof(Ripemd160Ctx, total) == 24)
+const assert(offsetof(Ripemd160Ctx, buf_len) == 32)
+const assert(offsetof(Ripemd160Ctx, buf) == 40)
+
+export struct Ripemd256Ctx
+	state: [8]u32 // +0..31
+	total: u64 // +32..39
+	buf_len: u32 // +40..43
+	pad0: u32 // +44..47
+	buf: [64]u8 // +48..111
+end
+const assert(sizeof(Ripemd256Ctx) == 112)
+const assert(offsetof(Ripemd256Ctx, total) == 32)
+const assert(offsetof(Ripemd256Ctx, buf_len) == 40)
+const assert(offsetof(Ripemd256Ctx, buf) == 48)
+
+export struct Ripemd320Ctx
+	state: [10]u32 // +0..39
+	total: u64 // +40..47
+	buf_len: u32 // +48..51
+	pad0: u32 // +52..55
+	buf: [64]u8 // +56..119
+end
+const assert(sizeof(Ripemd320Ctx) == 120)
+const assert(offsetof(Ripemd320Ctx, total) == 40)
+const assert(offsetof(Ripemd320Ctx, buf_len) == 48)
+const assert(offsetof(Ripemd320Ctx, buf) == 56)
+
+// Shared suffix beginning at the total field of each context.
+struct _Stream
+	total: u64
+	buf_len: u32
+	pad: u32
+	buf: [64]u8
+end
+const assert(offsetof(_Stream, buf_len) == 8)
+const assert(offsetof(_Stream, buf) == 16)
+
+region text, align=16
+asm [=[
+align 16
+_iv_lo:
+	dword 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0
+	// High IV words
+	dword 0x76543210, 0xfedcba98, 0x89abcdef, 0x01234567, 0x3c2d1e0f
+
+_kl:
+	dword 0x00000000, 0x5a827999, 0x6ed9eba1, 0x8f1bbcdc, 0xa953fd4e
+	// Right constants for 128/256
+	dword 0x50a28be6, 0x5c4dd124, 0x6d703ef3, 0x00000000
+	// Right constants for 160/320
+	dword 0x50a28be6, 0x5c4dd124, 0x6d703ef3, 0x7a6d76e9, 0x00000000
+
+_rl:
+	byte 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+	byte 7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8
+	byte 3, 10, 14, 4, 9, 15, 8, 1, 2, 7, 0, 6, 13, 11, 5, 12
+	byte 1, 9, 11, 10, 0, 8, 12, 4, 13, 3, 7, 15, 14, 5, 6, 2
+	byte 4, 0, 5, 9, 7, 12, 2, 10, 14, 1, 3, 8, 11, 6, 15, 13
+
+	// Right message permutation
+	byte 5, 14, 7, 0, 9, 2, 11, 4, 13, 6, 15, 8, 1, 10, 3, 12
+	byte 6, 11, 3, 7, 0, 13, 5, 10, 14, 15, 8, 12, 4, 9, 1, 2
+	byte 15, 5, 1, 3, 7, 14, 6, 9, 11, 8, 12, 2, 10, 0, 4, 13
+	byte 8, 6, 4, 1, 3, 11, 15, 0, 5, 12, 2, 13, 9, 7, 10, 14
+	byte 12, 15, 10, 4, 1, 5, 8, 7, 6, 2, 13, 14, 0, 3, 9, 11
+
+	// Left rotation schedule
+	byte 11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8
+	byte 7, 6, 8, 13, 11, 9, 7, 15, 7, 12, 15, 9, 11, 7, 13, 12
+	byte 11, 13, 6, 7, 14, 9, 13, 15, 14, 8, 13, 6, 5, 12, 7, 5
+	byte 11, 12, 14, 15, 14, 15, 9, 8, 9, 14, 5, 6, 8, 6, 5, 12
+	byte 9, 15, 5, 11, 6, 8, 13, 12, 5, 12, 13, 14, 11, 8, 5, 6
+
+	// Right rotation schedule
+	byte 8, 9, 9, 11, 13, 15, 15, 5, 7, 7, 8, 11, 14, 14, 12, 6
+	byte 9, 13, 15, 7, 12, 8, 9, 11, 7, 7, 12, 7, 6, 15, 13, 11
+	byte 9, 7, 15, 11, 8, 6, 6, 14, 12, 13, 5, 14, 13, 13, 7, 5
+	byte 15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8
+	byte 8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11
+]=]
+
+function _init(state: *u32, count: usize)
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr.near @t, _iv_lo
+	]=]
+	local iv = address as *const u32
+	local width = count
+	if count > 5 then width = count >> 1 end
+	local i: usize = 0
+	while i < width do
+		state[i] = iv[i]
+		if count > 5 then state[width + i] = iv[5 + i] end
+		i += 1
+	end
+end
+
+inline function _f(group: usize, x: u32, y: u32, z: u32): u32
+	if group == 0 then return x ^ y ^ z end
+	if group == 1 then return (x & y) | ((~x) & z) end
+	if group == 2 then return (x | (~y)) ^ z end
+	if group == 3 then return (x & z) | (y & (~z)) end
+	return x ^ (y | (~z))
+end
+
+function _step(line: *u32, group: usize, addend: u32, shift: u32, width: usize)
+	local x = line[0] + _f(group, line[1], line[2], line[3]) + addend
+	local next = (x << shift) | (x >> (32 - shift))
+	if width == 5 then
+		next += line[4]
+		line[0] = line[4]
+		line[4] = line[3]
+		line[3] = (line[2] << 10) | (line[2] >> 22)
+	else
+		line[0] = line[3]
+		line[3] = line[2]
+	end
+	line[2] = line[1]
+	line[1] = next
+end
+
+function _compress(state: *u32, block: *const u8, count: usize)
+	local words = block as *const u32
+	local width = count
+	if count > 5 then width = count >> 1 end
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr.near @t, _kl
+	]=]
+	local kl = address as *const u32
+	local kr = &kl[5]
+	if width == 5 then kr = &kl[9] end
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr.near @t, _rl
+	]=]
+	// Two 80-byte message permutations followed by two rotation schedules.
+	local rl = address as *const u8
+	local rr = &rl[80]
+	local sl = &rl[160]
+	local sr = &rl[240]
+	local left: [5]u32
+	local right: [5]u32
+	local i: usize = 0
+	while i < width do
+		left[i] = state[i]
+		if count > 5 then
+			right[i] = state[width + i]
+		else
+			right[i] = state[i]
+		end
+		i += 1
+	end
+	i = 0
+	while i < width * 16 do
+		local group = i >> 4
+		_step(&left[0], group, words[rl[i] as usize] + kl[group], sl[i] as u32, width)
+		_step(&right[0], width - 1 - group, words[rr[i] as usize] + kr[group], sr[i] as u32, width)
+		if count > 5 and (i & 15) == 15 then
+			// RIPEMD-256 swaps A,B,C,D; RIPEMD-320 swaps B,D,A,C,E.
+			local index = group
+			if width == 5 then index = (2 * group + 1) % 5 end
+			local tmp = left[index]
+			left[index] = right[index]
+			right[index] = tmp
+		end
+		i += 1
+	end
+	i = 0
+	if count > 5 then
+		while i < width do
+			state[i] += left[i]
+			state[width + i] += right[i]
+			i += 1
+		end
+	else
+		local first = state[0]
+		while i < width - 1 do
+			state[i] = state[i + 1] + left[(i + 2) % width] + right[(i + 3) % width]
+			i += 1
+		end
+		state[i] = first + left[1] + right[2]
+	end
+end
+
+function _update(state: *u32, ctx: *_Stream, data: *const u8, len: usize, count: usize)
+	if len == 0 then return end
+	ctx.total += len as u64
+	local used = ctx.buf_len as usize
+	local pos: usize = 0
+	if used ~= 0 then
+		while used < BLOCK_SIZE and pos < len do
+			ctx.buf[used] = data[pos]
+			used += 1
+			pos += 1
+		end
+		if used == BLOCK_SIZE then
+			_compress(state, &ctx.buf[0], count)
+			used = 0
+		end
+	end
+	while len - pos >= BLOCK_SIZE do
+		_compress(state, &data[pos], count)
+		pos += BLOCK_SIZE
+	end
+	while pos < len do
+		ctx.buf[used] = data[pos]
+		used += 1
+		pos += 1
+	end
+	ctx.buf_len = used as u32
+end
+
+function _finish(state: *u32, ctx: *_Stream, out: *u8, count: usize)
+	local i = ctx.buf_len as usize
+	ctx.buf[i] = 0x80
+	i += 1
+	if i > 56 then
+		while i < 64 do
+			ctx.buf[i] = 0
+			i += 1
+		end
+		_compress(state, &ctx.buf[0], count)
+		i = 0
+	end
+	while i < 56 do
+		ctx.buf[i] = 0
+		i += 1
+	end
+	local length = &ctx.buf[56] as *u64
+	length[0] = ctx.total << 3
+	_compress(state, &ctx.buf[0], count)
+	i = 0
+	local dst = out as *u32
+	while i < count do
+		dst[i] = state[i]
+		i += 1
+	end
+end
+
+export function init_128(ctx: *Ripemd128Ctx)
+	_init(&ctx.state[0], 4)
+	ctx.total = 0
+	ctx.buf_len = 0
+end
+
+export function update_128(ctx: *Ripemd128Ctx, data: *const u8, len: usize)
+	_update(&ctx.state[0], &ctx.total as *_Stream, data, len, 4)
+end
+
+export function finish_128(ctx: *Ripemd128Ctx, out: *u8)
+	_finish(&ctx.state[0], &ctx.total as *_Stream, out, 4)
+end
+
+export function hash_128(data: *const u8, len: usize, out: *u8)
+	local ctx: Ripemd128Ctx
+	init_128(&ctx)
+	update_128(&ctx, data, len)
+	finish_128(&ctx, out)
+end
+
+export function init_160(ctx: *Ripemd160Ctx)
+	_init(&ctx.state[0], 5)
+	ctx.total = 0
+	ctx.buf_len = 0
+end
+
+export function update_160(ctx: *Ripemd160Ctx, data: *const u8, len: usize)
+	_update(&ctx.state[0], &ctx.total as *_Stream, data, len, 5)
+end
+
+export function finish_160(ctx: *Ripemd160Ctx, out: *u8)
+	_finish(&ctx.state[0], &ctx.total as *_Stream, out, 5)
+end
+
+export function hash_160(data: *const u8, len: usize, out: *u8)
+	local ctx: Ripemd160Ctx
+	init_160(&ctx)
+	update_160(&ctx, data, len)
+	finish_160(&ctx, out)
+end
+
+export function init_256(ctx: *Ripemd256Ctx)
+	_init(&ctx.state[0], 8)
+	ctx.total = 0
+	ctx.buf_len = 0
+end
+
+export function update_256(ctx: *Ripemd256Ctx, data: *const u8, len: usize)
+	_update(&ctx.state[0], &ctx.total as *_Stream, data, len, 8)
+end
+
+export function finish_256(ctx: *Ripemd256Ctx, out: *u8)
+	_finish(&ctx.state[0], &ctx.total as *_Stream, out, 8)
+end
+
+export function hash_256(data: *const u8, len: usize, out: *u8)
+	local ctx: Ripemd256Ctx
+	init_256(&ctx)
+	update_256(&ctx, data, len)
+	finish_256(&ctx, out)
+end
+
+export function init_320(ctx: *Ripemd320Ctx)
+	_init(&ctx.state[0], 10)
+	ctx.total = 0
+	ctx.buf_len = 0
+end
+
+export function update_320(ctx: *Ripemd320Ctx, data: *const u8, len: usize)
+	_update(&ctx.state[0], &ctx.total as *_Stream, data, len, 10)
+end
+
+export function finish_320(ctx: *Ripemd320Ctx, out: *u8)
+	_finish(&ctx.state[0], &ctx.total as *_Stream, out, 10)
+end
+
+export function hash_320(data: *const u8, len: usize, out: *u8)
+	local ctx: Ripemd320Ctx
+	init_320(&ctx)
+	update_320(&ctx, data, len)
+	finish_320(&ctx, out)
+end
+end

@@ -1,0 +1,193 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
+]=]
+// std/crypto/legacy/sha1.hydro — Layer 1: FIPS 180-1 / RFC 3174 SHA-1 & RFC 2104 HMAC-SHA1
+// Zero OS, zero syscalls, zero heap allocation, 0 bytes emitted on import, --no-simd, pin-safe.
+// Portable across sysv_x64, aapcs64, darwin_a64, win64_x64.
+
+module_version 1, 0, 0
+
+export const DIGEST_SIZE: usize = 20
+export const BLOCK_SIZE: usize = 64
+
+export struct Sha1Ctx
+	state: [5]u32 // +0..19   h0..h4
+	buf_len: u32 // +20..23  buffered bytes (0..63)
+	total: u64 // +24..31  total bytes hashed
+	buf: [64]u8 // +32..95  partial 64-byte block
+end
+const assert(sizeof(Sha1Ctx) == 96)
+
+export struct HmacParams
+	key: u64 // +0   *const u8
+	key_len: u64 // +8   usize
+	msg: u64 // +16  *const u8
+	msg_len: u64 // +24  usize
+	out: u64 // +32  *u8
+end
+const assert(sizeof(HmacParams) == 40)
+const assert(offsetof(HmacParams, key) == 0)
+const assert(offsetof(HmacParams, key_len) == 8)
+const assert(offsetof(HmacParams, msg) == 16)
+const assert(offsetof(HmacParams, msg_len) == 24)
+const assert(offsetof(HmacParams, out) == 32)
+
+region text, align=16
+
+export function init(ctx: *Sha1Ctx)
+	ctx.state[0] = 0x67452301
+	ctx.state[1] = 0xefcdab89
+	ctx.state[2] = 0x98badcfe
+	ctx.state[3] = 0x10325476
+	ctx.state[4] = 0xc3d2e1f0
+	ctx.total = 0
+	ctx.buf_len = 0
+end
+
+function _compress(ctx: *Sha1Ctx, block: *const u8)
+	local words = block as *const u32
+	local w: [80]u32
+	local i: usize = 0
+	while i < 16 do
+		w[i] = bswap32(words[i])
+		i += 1
+	end
+	while i < 80 do
+		local word = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]
+		w[i] = (word << 1) | (word >> 31)
+		i += 1
+	end
+	local a = ctx.state[0]
+	local b = ctx.state[1]
+	local c = ctx.state[2]
+	local d = ctx.state[3]
+	local e = ctx.state[4]
+	i = 0
+	while i < 80 do
+		local f: u32 = 0
+		if i < 20 then
+			f = ((b & c) | ((~b) & d)) + 0x5a827999
+		elseif i < 40 then
+			f = (b ^ c ^ d) + 0x6ed9eba1
+		elseif i < 60 then
+			f = ((b & c) | (b & d) | (c & d)) + 0x8f1bbcdc
+		else
+			f = (b ^ c ^ d) + 0xca62c1d6
+		end
+		local next = ((a << 5) | (a >> 27)) + f + e + w[i]
+		e = d
+		d = c
+		c = (b << 30) | (b >> 2)
+		b = a
+		a = next
+		i += 1
+	end
+	ctx.state[0] += a
+	ctx.state[1] += b
+	ctx.state[2] += c
+	ctx.state[3] += d
+	ctx.state[4] += e
+end
+
+export function update(ctx: *Sha1Ctx, data: *const u8, len: usize)
+	if len == 0 then return end
+	ctx.total += len as u64
+	local used = ctx.buf_len as usize
+	local pos: usize = 0
+	if used ~= 0 then
+		while used < BLOCK_SIZE and pos < len do
+			ctx.buf[used] = data[pos]
+			used += 1
+			pos += 1
+		end
+		if used == BLOCK_SIZE then
+			_compress(ctx, &ctx.buf[0])
+			used = 0
+		end
+	end
+	while len - pos >= BLOCK_SIZE do
+		_compress(ctx, &data[pos])
+		pos += BLOCK_SIZE
+	end
+	while pos < len do
+		ctx.buf[used] = data[pos]
+		used += 1
+		pos += 1
+	end
+	ctx.buf_len = used as u32
+end
+
+export function finish(ctx: *Sha1Ctx, out: *u8)
+	local i = ctx.buf_len as usize
+	ctx.buf[i] = 0x80
+	i += 1
+	if i > 56 then
+		while i < 64 do
+			ctx.buf[i] = 0
+			i += 1
+		end
+		_compress(ctx, &ctx.buf[0])
+		i = 0
+	end
+	while i < 56 do
+		ctx.buf[i] = 0
+		i += 1
+	end
+	local length = &ctx.buf[56] as *u64
+	length[0] = bswap64(ctx.total << 3)
+	_compress(ctx, &ctx.buf[0])
+	i = 0
+	local dst = out as *u32
+	while i < 5 do
+		dst[i] = bswap32(ctx.state[i])
+		i += 1
+	end
+end
+
+export function hash(data: *const u8, len: usize, out: *u8)
+	local ctx: Sha1Ctx
+	init(&ctx)
+	update(&ctx, data, len)
+	finish(&ctx, out)
+end
+
+export function hmac(params: *const HmacParams)
+	if params == nil then return end
+	local key = params.key as *const u8
+	local size = params.key_len as usize
+	local pad: [64]u8
+	local i: usize = 0
+	if size > BLOCK_SIZE then
+		hash(key, size, &pad[0])
+		i = DIGEST_SIZE
+	else
+		while i < size do
+			pad[i] = key[i]
+			i += 1
+		end
+	end
+	while i < BLOCK_SIZE do
+		pad[i] = 0
+		i += 1
+	end
+	i = 0
+	while i < BLOCK_SIZE do
+		pad[i] = pad[i] ^ 0x36
+		i += 1
+	end
+	local ctx: Sha1Ctx
+	local inner: [20]u8
+	init(&ctx)
+	update(&ctx, &pad[0], BLOCK_SIZE)
+	update(&ctx, params.msg as *const u8, params.msg_len as usize)
+	finish(&ctx, &inner[0])
+	i = 0
+	while i < BLOCK_SIZE do
+		pad[i] = pad[i] ^ 0x36 ^ 0x5c
+		i += 1
+	end
+	init(&ctx)
+	update(&ctx, &pad[0], BLOCK_SIZE)
+	update(&ctx, &inner[0], DIGEST_SIZE)
+	finish(&ctx, params.out as *u8)
+end
+end

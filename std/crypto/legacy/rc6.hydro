@@ -1,0 +1,132 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
+]=]
+// std/crypto/legacy/rc6.hydro — Layer 1: RC6-32/20 Block Cipher (128-bit block, 16/24/32-byte keys)
+// Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
+// Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+export const BLOCK_SIZE: usize = 16
+export const ROUNDS: usize = 20
+
+export struct Rc6Key
+	sk: [44]u32
+end
+const assert(sizeof(Rc6Key) == 176)
+const assert(offsetof(Rc6Key, sk) == 0)
+
+region rodata, align=16
+asm [=[
+_consts:
+	dword 0xb7e15163, 0x9e3779b9
+]=]
+end
+
+region text, align=16
+
+inline function _rotate(x: u32, shift: u32): u32
+	local n = shift & 31
+	return (x << n) | (x >> ((32 - n) & 31))
+end
+
+export function init(k: *Rc6Key, key: *const u8, key_len: usize): bool
+	if key_len ~= 16 and key_len ~= 24 and key_len ~= 32 then return false end
+	local count: usize = 44
+	local words: [8]u32
+	local n = key_len >> 2
+	local i: usize = 0
+	while i < n do
+		words[i] = 0
+		i += 1
+	end
+	local bytes = &words[0] as *u8
+	i = 0
+	while i < key_len do
+		bytes[i] = key[i]
+		i += 1
+	end
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr @t, _consts
+	]=]
+	local constants = address as *const u32
+	local value = constants[0]
+	i = 0
+	while i < count do
+		k.sk[i] = value
+		value += constants[1]
+		i += 1
+	end
+	local steps = count
+	steps *= 3
+	local a: u32 = 0
+	local b: u32 = 0
+	local j: usize = 0
+	i = 0
+	while steps > 0 do
+		a = _rotate(k.sk[i] + a + b, 3)
+		k.sk[i] = a
+		b = _rotate(words[j] + a + b, a + b)
+		words[j] = b
+		i += 1
+		if i == count then i = 0 end
+		j += 1
+		if j == n then j = 0 end
+		steps -= 1
+	end
+	return true
+end
+
+inline function _mix(x: u32): u32
+	return _rotate(x * (2 * x + 1), 5)
+end
+
+export function encrypt_block(k: *const Rc6Key, in16: *const u8, out16: *u8)
+	local src = in16 as *const u32
+	local dst = out16 as *u32
+	local a = src[0]
+	local b = src[1] + k.sk[0]
+	local c = src[2]
+	local d = src[3] + k.sk[1]
+	local i: usize = 1
+	while i <= ROUNDS do
+		local t = _mix(b)
+		local u = _mix(d)
+		local next = _rotate(a ^ t, u) + k.sk[2 * i]
+		a = b
+		b = _rotate(c ^ u, t) + k.sk[2 * i + 1]
+		c = d
+		d = next
+		i += 1
+	end
+	dst[0] = a + k.sk[42]
+	dst[1] = b
+	dst[2] = c + k.sk[43]
+	dst[3] = d
+end
+
+export function decrypt_block(k: *const Rc6Key, in16: *const u8, out16: *u8)
+	local src = in16 as *const u32
+	local dst = out16 as *u32
+	local a = src[0] - k.sk[42]
+	local b = src[1]
+	local c = src[2] - k.sk[43]
+	local d = src[3]
+	local i: usize = ROUNDS
+	while i > 0 do
+		local t = _mix(a)
+		local u = _mix(c)
+		local prev = _rotate(d - k.sk[2 * i], 0 - u) ^ t
+		d = c
+		c = _rotate(b - k.sk[2 * i + 1], 0 - t) ^ u
+		b = a
+		a = prev
+		i -= 1
+	end
+	dst[0] = a
+	dst[1] = b - k.sk[0]
+	dst[2] = c
+	dst[3] = d - k.sk[1]
+end
+end

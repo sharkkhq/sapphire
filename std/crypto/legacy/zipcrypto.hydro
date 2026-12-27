@@ -1,0 +1,69 @@
+asm [=[// WARNING: BROKEN / LEGACY CRYPTOGRAPHY — FOR COMPATIBILITY, FORENSICS & RESEARCH ONLY
+]=]
+// std/crypto/legacy/zipcrypto.hydro — Layer 1: PKZIP APPNOTE Traditional 3-Key Stream Cipher
+// Uses std/hash/crc32.asm (IEEE 802.3 polynomial 0xEDB88320).
+// Dependencies: std/hash/crc32.asm (freestanding, zero OS, zero heap, zero hidden mutable globals)
+// Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).
+// Regions: text (callers must also emit crc32.rodata and crc32.text)
+
+module_version 1, 0, 0
+
+import "std/hash/crc32.asm" as crc32
+
+export const KEY0_INIT: u32 = 0x12345678
+export const KEY1_INIT: u32 = 0x23456789
+export const KEY2_INIT: u32 = 0x34567890
+export const LCG_MUL: u32 = 134775813
+
+export struct ZipCryptoState
+	keys: [3]u32
+end
+const assert(sizeof(ZipCryptoState) == 12)
+const assert(offsetof(ZipCryptoState, keys) == 0)
+
+region text, align=16
+
+function _update_keys(st: *ZipCryptoState, plain: u8)
+	local octet = plain
+	st.keys[0] = crc32.update(st.keys[0] ^ 0xffffffff, &octet, 1) ^ 0xffffffff
+	st.keys[1] = (st.keys[1] + (st.keys[0] & 255)) * LCG_MUL + 1
+	octet = (st.keys[1] >> 24) as u8
+	st.keys[2] = crc32.update(st.keys[2] ^ 0xffffffff, &octet, 1) ^ 0xffffffff
+end
+
+inline function _decrypt_byte(st: *const ZipCryptoState): u8
+	local t = st.keys[2] | 2
+	return ((t * (t ^ 1)) >> 8) as u8
+end
+
+export function init(st: *ZipCryptoState, password: *const u8, pw_len: usize)
+	st.keys[0] = KEY0_INIT
+	st.keys[1] = KEY1_INIT
+	st.keys[2] = KEY2_INIT
+	local i: usize = 0
+	while i < pw_len do
+		_update_keys(st, password[i])
+		i += 1
+	end
+end
+
+export function encrypt(st: *ZipCryptoState, src: *const u8, dst: *u8, len: usize)
+	local i: usize = 0
+	while i < len do
+		local plain = src[i]
+		dst[i] = plain ^ _decrypt_byte(st)
+		_update_keys(st, plain)
+		i += 1
+	end
+end
+
+export function decrypt(st: *ZipCryptoState, src: *const u8, dst: *u8, len: usize)
+	local i: usize = 0
+	while i < len do
+		local plain = src[i] ^ _decrypt_byte(st)
+		dst[i] = plain
+		_update_keys(st, plain)
+		i += 1
+	end
+end
+end
