@@ -21939,11 +21939,11 @@ end
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 // @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=8b45e7e3e789545222cfdd6ee9d7bdb2d7f44a06d8d1d19f557cf0302a3aa879
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=5b3a127ee789c7424268bafe70c9ffbad9437cbf3587f31ee547329a9586d7bf
-// @hydro-input kind=asm path=std/enc/rans.asm ver=1.0.0 blake3=6571bb077cc5c03c8e3c54749d3c0f9b0638146145ab27c4302ce2b1e3919242
-// @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
+// @hydro-input kind=asm path=std/enc/rans.asm ver=1.0.0 blake3=b5f5c03c76a58e28506ba04b68e26b1b90507b448744373b4169e9b24a0944fc
+// @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=8f08920386342835bf6f10a8d44ce317670bed3659642cae892fa2ff2cd83e9e
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=90a24790ff9e3040e841f080428cf8967b9ffb04e81eb38a814e72eb8d9c0a7e
+// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=a91ca2fcb1ac8196fe46e7f7a7f274cac6fa1712961ea7d9b3fdfe5f6acd9bdd
 // @hydro-input kind=hydro path=std/image/tex_codec.hydro ver=1.0.0 blake3=ba92e7227dc586e83f9e98d7b9a900e9663b460824ab99e3538eeba58fc812ae
-// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
+// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fc22aeb3dedfa96d77232f27ccd2836f99b088523b21fb402f13638eb578284f
 // @hydro-provenance-end

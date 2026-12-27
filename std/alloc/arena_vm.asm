@@ -967,6 +967,6 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=hydro path=std/alloc/arena_vm.hydro ver=1.0.0 blake3=03ccefa98c78ec9771c38b8867546d965b8ca13b838428df5c4aca00f516d29e
-// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
+// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fc22aeb3dedfa96d77232f27ccd2836f99b088523b21fb402f13638eb578284f
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-provenance-end

@@ -329,7 +329,7 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/abi/pe64.asm",
-      "consumer_count": 12,
+      "consumer_count": 13,
       "consumers_sample": [
         "examples/gfx/d3d12_mesh.asm",
         "examples/gfx/vk_mesh.asm",
@@ -606,14 +606,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/algo.asm",
+      "canonical_source": "std/algo.hydro",
       "consumer_count": 1,
       "consumers_sample": [
         "tools/std_l1_inventory.py"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave1_alloc_byte",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi"
@@ -889,7 +889,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/arch/cpu.asm",
-      "consumer_count": 30,
+      "consumer_count": 31,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/net/khttp_server.asm",
@@ -6591,8 +6591,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/enc/bitstream.asm",
-      "consumer_count": 10,
+      "canonical_source": "std/enc/bitstream.hydro",
+      "consumer_count": 13,
       "consumers_sample": [
         "std/audio/vorbis.asm",
         "std/compress/bzip2.asm",
@@ -6602,10 +6602,9 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch",
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/enc/bitstream.asm",
@@ -6646,7 +6645,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/enc/codec.hydro",
-      "consumer_count": 34,
+      "consumer_count": 35,
       "consumers_sample": [
         "src/sapphire.asm",
         "src/sapphire_exe.asm",
@@ -6675,17 +6674,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/enc/fse.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/enc/fse.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
-        "std/compress/lzfse.asm"
+        "std/compress/lzfse.asm",
+        "std/enc/fse.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch",
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/enc/fse.asm",
@@ -6700,17 +6699,19 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/enc/huffman.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/enc/huffman.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
-        "std/compress/legacy/lzh.asm"
+        "std/compress/legacy/lzh.asm",
+        "std/enc/huffman.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/enc/bitstream.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -6727,19 +6728,19 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/enc/range_coder.asm",
-      "consumer_count": 3,
+      "canonical_source": "std/enc/range_coder.hydro",
+      "consumer_count": 4,
       "consumers_sample": [
         "std/compress/legacy/arith.asm",
         "std/compress/legacy/ppmd.asm",
-        "std/compress/lzma.asm"
+        "std/compress/lzma.asm",
+        "std/enc/range_coder.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch",
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/enc/range_coder.asm",
@@ -6756,18 +6757,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/enc/rans.asm",
-      "consumer_count": 13,
+      "canonical_source": "std/enc/rans.hydro",
+      "consumer_count": 14,
       "consumers_sample": [
         "std/bifrost/ergo_pack.asm",
         "std/bifrost/ergo_pack_tex.asm",
         "std/compress/corphish.asm",
         "std/compress/corphish/entropy.asm",
-        "std/image/astc.asm"
+        "std/enc/rans.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -6786,8 +6787,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/enc/transforms.asm",
-      "consumer_count": 14,
+      "canonical_source": "std/enc/transforms.hydro",
+      "consumer_count": 15,
       "consumers_sample": [
         "std/bifrost/ergo_pack.asm",
         "std/bifrost/ergo_pack_tex.asm",
@@ -6797,10 +6798,9 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch",
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/enc/transforms.asm",
@@ -6817,17 +6817,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/enc/varint.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/enc/varint.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/enc/varint.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/enc/bitstream.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch",
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/enc/varint.asm",
@@ -6949,8 +6950,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/fmt.asm",
-      "consumer_count": 86,
+      "canonical_source": "std/fmt.hydro",
+      "consumer_count": 87,
       "consumers_sample": [
         "examples/gpu/adreno_3d_raytrace.asm",
         "examples/gpu/adreno_compute_ppm.asm",
@@ -6960,7 +6961,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave1_alloc_byte",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi"
@@ -6980,18 +6981,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/fmt_float.asm",
-      "consumer_count": 7,
+      "canonical_source": "std/fmt_float.hydro",
+      "consumer_count": 10,
       "consumers_sample": [
         "std/bifrost/ergo_assets.asm",
         "std/ds/bytebuf.asm",
         "std/json.asm",
         "std/json/output.asm",
-        "std/toml.asm"
+        "std/json/output.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave1_alloc_byte",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -11951,8 +11952,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/json.asm",
-      "consumer_count": 12,
+      "canonical_source": "std/json.hydro",
+      "consumer_count": 13,
       "consumers_sample": [
         "examples/gpu/adreno_gltf_render.asm",
         "examples/gpu/adreno_gltf_viewer_win.asm",
@@ -11964,12 +11965,12 @@
       "dependencies": [
         "std/json/output.asm",
         "std/json/parse.asm",
-        "std/json/simd.asm"
+        "std/json/simd.asm",
+        "std/json/types.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
-        "if_abi",
         "simd_requires"
       ],
       "kind": "code",
@@ -11989,11 +11990,13 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/json/output.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/json/output.hydro",
+      "consumer_count": 4,
       "consumers_sample": [
         "std/bifrost/ergo_assets.asm",
-        "std/json.asm"
+        "std/json.asm",
+        "std/json.hydro",
+        "std/json/output.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
@@ -12001,40 +12004,39 @@
         "std/json/parse.asm",
         "std/json/types.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/json/output.asm",
       "public_facade": [
         "std/json.asm"
       ],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [],
       "version": "1.0.0"
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/json/parse.asm",
-      "consumer_count": 4,
+      "canonical_source": "std/json/parse.hydro",
+      "consumer_count": 6,
       "consumers_sample": [
         "std/bifrost/ergo_assets.asm",
         "std/json.asm",
+        "std/json.hydro",
         "std/json/output.asm",
-        "std/json/simd.asm"
+        "std/json/output.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/json/types.asm",
         "std/parse.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
-        "if_abi",
-        "simd_requires",
-        "raw_emit_bytes"
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/json/parse.asm",
@@ -12047,25 +12049,24 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/json/simd.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/json/simd.hydro",
+      "consumer_count": 4,
       "consumers_sample": [
         "std/bifrost/ergo_assets.asm",
-        "std/json.asm"
+        "std/json.asm",
+        "std/json.hydro",
+        "std/json/simd.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/json/parse.asm",
         "std/json/types.asm",
         "std/mem.asm",
         "std/scan.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
-        "if_abi",
-        "simd_requires",
-        "raw_emit_bytes"
+        "simd_requires"
       ],
       "kind": "code",
       "path": "std/json/simd.asm",
@@ -12079,12 +12080,13 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/json/types.asm",
-      "consumer_count": 4,
+      "consumer_count": 8,
       "consumers_sample": [
         "std/bifrost/ergo_assets.asm",
+        "std/json.asm",
         "std/json/output.asm",
-        "std/json/parse.asm",
-        "std/json/simd.asm"
+        "std/json/output.hydro",
+        "std/json/parse.asm"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -12092,7 +12094,9 @@
       "exact_ops": [],
       "kind": "data",
       "path": "std/json/types.asm",
-      "public_facade": [],
+      "public_facade": [
+        "std/json.asm"
+      ],
       "target_coverage": "portable_6abi",
       "tests": [],
       "version": "1.0.0"
@@ -12652,8 +12656,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/mem.asm",
-      "consumer_count": 213,
+      "canonical_source": "std/mem.hydro",
+      "consumer_count": 216,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/gpu/adreno_3d_raytrace.asm",
@@ -12663,7 +12667,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave1_alloc_byte",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi"
@@ -12683,7 +12687,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/mem_simd.asm",
+      "canonical_source": "std/mem_simd.hydro",
       "consumer_count": 3,
       "consumers_sample": [
         "tools/defogger/studio/app.asm",
@@ -12692,7 +12696,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave1_alloc_byte",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -12707,7 +12711,7 @@
         "tests/test_m4.sh",
         "tests/test_selfhost.sh",
         "tests/test_std_hydro_ffi_surface.sh",
-        "tests/test_std_simd.sh"
+        "tests/test_std_hydro_simd_portable.sh"
       ],
       "version": "1.0.0"
     },
@@ -15283,8 +15287,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/parse.asm",
-      "consumer_count": 17,
+      "canonical_source": "std/parse.hydro",
+      "consumer_count": 23,
       "consumers_sample": [
         "examples/gpu/adreno_gltf_render.asm",
         "examples/gpu/adreno_gltf_viewer_win.asm",
@@ -15294,11 +15298,9 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch",
-        "if_abi",
-        "simd_requires"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/parse.asm",
@@ -15368,20 +15370,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/parse/pem.asm",
-      "consumer_count": 4,
+      "canonical_source": "std/parse/pem.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
         "std/net/ca_bundle.asm",
         "std/net/ca_bundle.hydro",
         "std/net/client.asm",
-        "std/net/tls.asm"
+        "std/net/tls.asm",
+        "std/parse/pem.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/enc/codec.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -15452,21 +15456,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/pe64.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/pe64.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
+        "std/pe64.hydro",
         "tools/std_l1_inventory.py"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/abi/pe64.asm"
+      "dependencies": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
-      "exact_ops": [],
       "kind": "code",
       "path": "std/pe64.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_win32_pe.sh"
       ],
@@ -15508,7 +15513,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/regex.asm",
+      "canonical_source": "std/regex.hydro",
       "consumer_count": 1,
       "consumers_sample": [
         "tools/std_l1_inventory.py"
@@ -15519,7 +15524,7 @@
         "std/regex/exec.asm",
         "std/regex/types.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [],
       "kind": "code",
       "path": "std/regex.asm",
@@ -15534,10 +15539,12 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/regex/compile.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/regex/compile.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
-        "std/regex.asm"
+        "std/regex.asm",
+        "std/regex.hydro",
+        "std/regex/compile.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
@@ -15545,8 +15552,10 @@
         "std/regex/types.asm",
         "std/scan.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/regex/compile.asm",
       "public_facade": [
@@ -15560,18 +15569,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/regex/exec.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/regex/exec.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
-        "std/regex.asm"
+        "std/regex.asm",
+        "std/regex.hydro",
+        "std/regex/exec.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/regex/types.asm",
-        "std/scan.asm"
+        "std/regex/types.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/regex/exec.asm",
       "public_facade": [
@@ -15586,10 +15598,12 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/regex/types.asm",
-      "consumer_count": 3,
+      "consumer_count": 6,
       "consumers_sample": [
         "std/regex.asm",
+        "std/regex.hydro",
         "std/regex/compile.asm",
+        "std/regex/compile.hydro",
         "std/regex/exec.asm"
       ],
       "current_layer": "L0",
@@ -15609,21 +15623,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/scan.asm",
-      "consumer_count": 12,
+      "canonical_source": "std/scan.hydro",
+      "consumer_count": 19,
       "consumers_sample": [
         "std/bifrost/ergo_assets.asm",
+        "std/json.asm",
         "std/json/simd.asm",
-        "std/regex.asm",
-        "std/regex/compile.asm",
-        "std/regex/exec.asm"
+        "std/json/simd.hydro",
+        "std/regex.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave2_scan_ds",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
-        "if_abi",
         "simd_requires",
         "raw_emit_bytes"
       ],
@@ -16492,7 +16505,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/str.asm",
+      "canonical_source": "std/str.hydro",
       "consumer_count": 68,
       "consumers_sample": [
         "examples/gpu/adreno_3d_raytrace.asm",
@@ -16503,7 +16516,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave1_alloc_byte",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi"
@@ -16642,9 +16655,10 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/toml.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/toml.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
+        "std/toml.hydro",
         "tools/std_l1_inventory.py"
       ],
       "current_layer": "L1",
@@ -16654,7 +16668,7 @@
         "std/toml/simd.asm",
         "std/toml_writer.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "simd_requires"
@@ -16676,11 +16690,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/toml/doc.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/toml/doc.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
         "std/toml.asm",
-        "std/toml/simd.asm"
+        "std/toml.hydro",
+        "std/toml/doc.hydro",
+        "std/toml/simd.asm",
+        "std/toml/simd.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
@@ -16688,8 +16705,9 @@
         "std/toml/events.asm",
         "std/toml/types.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi",
         "raw_emit_bytes"
       ],
@@ -16704,18 +16722,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/toml/events.asm",
-      "consumer_count": 3,
+      "canonical_source": "std/toml/events.hydro",
+      "consumer_count": 7,
       "consumers_sample": [
         "std/toml.asm",
+        "std/toml.hydro",
         "std/toml/doc.asm",
-        "std/toml/simd.asm"
+        "std/toml/doc.hydro",
+        "std/toml/events.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/toml/types.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "raw_emit_bytes"
@@ -16731,10 +16751,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/toml/simd.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/toml/simd.hydro",
+      "consumer_count": 6,
       "consumers_sample": [
-        "std/toml.asm"
+        "std/toml.asm",
+        "std/toml.hydro",
+        "std/toml/doc.asm",
+        "std/toml/doc.hydro",
+        "std/toml/events.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
@@ -16744,7 +16768,7 @@
         "std/toml/types.asm",
         "std/unicode.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -16763,11 +16787,13 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/toml/types.asm",
-      "consumer_count": 3,
+      "consumer_count": 7,
       "consumers_sample": [
+        "std/toml.asm",
         "std/toml/doc.asm",
+        "std/toml/doc.hydro",
         "std/toml/events.asm",
-        "std/toml/simd.asm"
+        "std/toml/events.hydro"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -16782,10 +16808,12 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/toml_writer.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/toml_writer.hydro",
+      "consumer_count": 4,
       "consumers_sample": [
         "std/toml.asm",
+        "std/toml.hydro",
+        "std/toml_writer.hydro",
         "tools/std_l1_inventory.py"
       ],
       "current_layer": "L1",
@@ -16794,7 +16822,7 @@
         "std/fmt_float.asm",
         "std/scan.asm"
       ],
-      "disposition": "port_wave3_parse_enc_facade",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -16942,18 +16970,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/unicode.asm",
-      "consumer_count": 5,
+      "canonical_source": "std/unicode.hydro",
+      "consumer_count": 7,
       "consumers_sample": [
         "std/os/sysfont.asm",
         "std/toml.asm",
+        "std/toml.hydro",
         "std/toml/simd.asm",
-        "tools/defogger/ui/term.asm",
-        "tools/std_l1_inventory.py"
+        "std/toml/simd.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave2_scan_ds",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -16965,26 +16993,28 @@
       "target_coverage": "portable_6abi",
       "tests": [
         "tests/test_std_crypto_compress_compose.sh",
+        "tests/test_std_hydro_simd_portable.sh",
         "tests/test_std_region_class_344.sh",
         "tests/test_std_sysfont.sh",
-        "tests/test_std_toml_turbo.sh",
-        "tests/test_std_unicode_props.sh"
+        "tests/test_std_toml_turbo.sh"
       ],
       "version": "1.0.0"
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/unicode/case.asm",
+      "canonical_source": "std/unicode/case.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave3_parse_enc_facade",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/unicode/case.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_unicode_ext.sh"
       ],
@@ -16992,13 +17022,15 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/unicode/norm.asm",
+      "canonical_source": "std/unicode/norm.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave3_parse_enc_facade",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/unicode/norm.asm",
       "public_facade": [],
@@ -17010,13 +17042,15 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/unicode/props.asm",
+      "canonical_source": "std/unicode/props.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave3_parse_enc_facade",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/unicode/props.asm",
       "public_facade": [],
@@ -17395,10 +17429,7 @@
   ],
   "summary": {
     "baseline_l1_dispositions": {
-      "hydro_canonical": 137,
-      "port_wave1_alloc_byte": 6,
-      "port_wave2_scan_ds": 2,
-      "port_wave3_parse_enc_facade": 25,
+      "hydro_canonical": 170,
       "port_wave4_hash_crypto": 91,
       "port_wave5_math_media": 99,
       "port_wave6_gpu_other": 88,
@@ -17410,8 +17441,8 @@
     "baseline_missing": false,
     "cycle_count": 0,
     "forbidden_edge_count": 0,
-    "l1_asm_remaining": 311,
-    "l1_hydro_canonical": 137,
+    "l1_asm_remaining": 278,
+    "l1_hydro_canonical": 170,
     "layer_kind_counts": {
       "L0:data": 57,
       "L0:silicon": 3,

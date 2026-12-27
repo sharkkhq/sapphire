@@ -84,11 +84,20 @@ else
 	end
 end
 // hydro: function load_pem(bundle: *CaBundle, pem_ptr: *const u8, pem_len: usize): isize
-contract load_pem
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract load_pem
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract load_pem
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function load_file(bundle: *CaBundle, path_cstr: *const u8, scratch: *u8, scratch_cap: usize): isize
 contract load_file
@@ -815,5 +824,5 @@ end
 // @hydro-input kind=hydro path=std/net/ca_bundle.hydro ver=1.0.0 blake3=735a7e230dc5202a9b9f93d4f6d810b7915be8924c267b7a6fbefec15ccc46b7
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=496bb7fc02c73f1717fc1b6e18d39cc1fb57105c1972120ca3d252fefa037eaf
 // @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=628db788d8c11f549210582b009f6c081389a0365e03edff8a64ac95789c1186
-// @hydro-input kind=asm path=std/parse/pem.asm ver=1.0.0 blake3=25f6fc529dd92afad5bd6a4aa31df2553f2c550e3f4b25199efd4dc2ce364bba
+// @hydro-input kind=asm path=std/parse/pem.asm ver=1.0.0 blake3=9202d3e729c1cf2bb1b48c62d143d9441e7b588a177bac8160e553eb19d36a19
 // @hydro-provenance-end

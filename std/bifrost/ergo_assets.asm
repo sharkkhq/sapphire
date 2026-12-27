@@ -5950,11 +5950,20 @@ contract _hydro_cb_194
 			clobbers  abi.volatile, flags
 			stack_net 0
 		end
-		contract obj_parse_face_vert
-			inputs    abi.arg0, abi.arg1, abi.arg2
-			outputs   abi.ret0, abi.ret1
-			clobbers  abi.volatile_gp, flags
-			stack_net 0
+		if_arch x86
+			contract obj_parse_face_vert
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				outputs   abi.ret0, abi.ret1
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract obj_parse_face_vert
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				outputs   abi.ret0, abi.ret1
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		if_arch x86
 			contract obj_resolve_idx
@@ -6032,11 +6041,20 @@ contract _hydro_cb_194
 				stack_net 0
 			end
 		end
-		contract glb_resolve_accessor
-			inputs    abi.arg0, abi.arg1, abi.arg2
-			outputs   abi.ret0
-			clobbers  abi.volatile_gp, flags
-			stack_net 0
+		if_arch x86
+			contract glb_resolve_accessor
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract glb_resolve_accessor
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		contract glb_load_material
 			inputs    abi.arg0, abi.arg1, abi.arg2
@@ -6056,11 +6074,20 @@ contract _hydro_cb_194
 			clobbers  abi.volatile, flags
 			stack_net 0
 		end
-		contract glb_node_is_child
-			inputs    abi.arg0, abi.arg1
-			outputs   abi.ret0
-			clobbers  abi.volatile_gp, flags
-			stack_net 0
+		if_arch x86
+			contract glb_node_is_child
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract glb_node_is_child
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
 		end
 		contract glb_spawn_mesh
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -16934,18 +16961,18 @@ contract _hydro_cb_194
 		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=903501921b936460ca3e6533e941a2b3e6f42de4631cfbbbfdfc82d1d93e4548
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=5ec0de777ff5c506d7a777c1d9f35815f0ebd9d0b3ee80b1b9639219fcca3086
-		// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=ccdd2282f5fdc6ec85d63914c8852c1f636e50204bbb39617fac245736ba3e97
+		// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=447ae9cafb33b5eb14965bd47b0dd6e4b66a265d716e44ad4befb6cce77eba52
 		// @hydro-input kind=asm path=std/gpu/amd/gfx.asm ver=1.0.0 blake3=9685644199f47dbce4cf880348865e10b30547a7fb8d2ab77fca34af6e7b0c00
 		// @hydro-input kind=asm path=std/gpu/amd/gfx10_3d_regs.asm ver=1.0.0 blake3=bfe39e804b144ae38259f64ed99e65f3ad0e7a1798686c18f7555ac589008355
 		// @hydro-input kind=asm path=std/gpu/amd/gfx10_regs.asm ver=1.0.0 blake3=6edd277a9eccab7e953d777263f288ea9e372210e7e09de38136650ffed69266
 		// @hydro-input kind=asm path=std/gpu/amd/pm4.asm ver=1.0.0 blake3=2f2d3fc61a95b63d0b5a4b81393454ddadb2fd067504014f54ccbcb10abcf372
 		// @hydro-input kind=asm path=std/gpu/amd/pm4_regs.asm ver=1.0.0 blake3=dec11032e60ad03c8a0e461f3aec958a16269b08138b614180a4bf308b1a9803
-		// @hydro-input kind=asm path=std/json.asm ver=1.0.0 blake3=a5b00994265b8b4c35597af0c4f0d9143c2d758a6ec915a2e743581636aa77b1
-		// @hydro-input kind=asm path=std/json/output.asm ver=1.0.0 blake3=c882033141df4642c32223453331ecada9b1ba5275f136aa46ab3738ae4ad428
-		// @hydro-input kind=asm path=std/json/parse.asm ver=1.0.0 blake3=1d1025c5b98f5025e7f8377c8e70d363a4b451530869d0f961ca467e4d51b14e
-		// @hydro-input kind=asm path=std/json/simd.asm ver=1.0.0 blake3=118f80746602577e70e4b95a09608c7bc6c36eb9da7ca96b3ede55f744780000
+		// @hydro-input kind=asm path=std/json.asm ver=1.0.0 blake3=100ff3c0af24306e84c356002f431be637143234a0cc367d0e28ea100f2606df
+		// @hydro-input kind=asm path=std/json/output.asm ver=1.0.0 blake3=7d8281dd884cb191d282c92dd553e2e93e5d6296a3b54253366005f304213ae6
+		// @hydro-input kind=asm path=std/json/parse.asm ver=1.0.0 blake3=753e27692dd2bcbb27dd1a810a7eaf0c4bdffd95f2e6284a8a744028ee7e3d19
+		// @hydro-input kind=asm path=std/json/simd.asm ver=1.0.0 blake3=751f24fca20c42b039f7f93b26b91939eb956e889dee4e770625eee4bc3c65a4
 		// @hydro-input kind=asm path=std/json/types.asm ver=1.0.0 blake3=987521afb57fffa8448ced81fa1dc2d99e214c4e330a2a88aab31f7fa471c6e0
-		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-		// @hydro-input kind=asm path=std/parse.asm ver=1.0.0 blake3=ad85ce362eac360501f6b63fd1f71507a9a0229f1b7494430d144b539706ed32
-		// @hydro-input kind=asm path=std/scan.asm ver=1.0.0 blake3=8c31a65238b24eed83e726c2f9dbbe68a62ce5851af3f1cedcf2cbdf85c14a1e
+		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fc22aeb3dedfa96d77232f27ccd2836f99b088523b21fb402f13638eb578284f
+		// @hydro-input kind=asm path=std/parse.asm ver=1.0.0 blake3=c0c2f79b95c72664fe68dfb28cbeaf26a53dfb9d7614567117c0cadf46851e73
+		// @hydro-input kind=asm path=std/scan.asm ver=1.0.0 blake3=888fb5c9654b185345396569f62f6da899d2c0e60f47b385d1369f3a6aa37d70
 		// @hydro-provenance-end

@@ -6163,7 +6163,7 @@ end
 // @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=9cdf7247e57e470e194389f9aec46c2e0b6906ab411f7d06ff5be839fc3d53bb
 // @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=d16b93d3c1b79e3b13f5d4078d703da4c9f74879679d2d22c0d723b46561c961
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=687bdc6c545ce08d3c470010aa52f4ab6faad9d21570dc87c5fc548dc8f1a5ce
-// @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=424cbdd74e7dca6c1e45418b73fbb0943072cf98d96328ea22a120aed5bbfec8
+// @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=daa33e68309232ca577b014dbbb69f1b8ce67d871c4ef1d4a55a22709a036180
 // @hydro-input kind=hydro path=std/net/tls.hydro ver=1.0.0 blake3=e8666c27a62f06123a34ded376e519a151e4cb08e4af3580f3c1fb90de18bf92
 // @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=dd861e900709e2230d1bda5707ccc87a25fee6b01bafdd054d8d4c4f597f1b74
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
@@ -6175,5 +6175,5 @@ end
 // @hydro-input kind=asm path=std/os/poll.asm ver=1.0.0 blake3=4601bbb099fe0bd2d377ebd335305795f4fe252350cef84b198ae3ab949ab04a
 // @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
 // @hydro-input kind=asm path=std/parse/asn1.asm ver=1.0.0 blake3=ebf35d6650d9d281498fbed4a680dd890cf79ff85bfd8329536f5a3e0a73fce7
-// @hydro-input kind=asm path=std/parse/pem.asm ver=1.0.0 blake3=25f6fc529dd92afad5bd6a4aa31df2553f2c550e3f4b25199efd4dc2ce364bba
+// @hydro-input kind=asm path=std/parse/pem.asm ver=1.0.0 blake3=9202d3e729c1cf2bb1b48c62d143d9441e7b588a177bac8160e553eb19d36a19
 // @hydro-provenance-end
