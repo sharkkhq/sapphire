@@ -1,0 +1,450 @@
+// std/gpu/mem.hydro — Layer 1: Freestanding Backend-Agnostic GPU Memory Management & Buffers (AArch64 + x86-64)
+// Dependencies: Layer 0 (std/gpu/types.asm), Layer 1 (std/mem.asm).
+// Zero OS/vendor dependencies, zero hidden allocations, 0 bytes emitted on import.
+// Pin-safe (never touches r15/x28) and preserves x18 (Windows ARM64 TEB).
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/mem.asm" as mem
+
+region text
+
+// arena_init(arena, slab) -> GPU_OK / GPU_ERR_INVALID
+export function arena_init(arena: *gt.GpuArena, slab: *const gt.GpuSlab): i64
+	if (arena as u64) == 0 or (slab as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if slab.gpu_va == 0 or slab.size == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	arena.slab_gpu_va = slab.gpu_va
+	arena.slab_cpu_va = slab.cpu_va
+	arena.size = slab.size
+	arena.cursor = 0
+	arena.high_water = 0
+	arena.flags = slab.flags
+	arena._pad0 = 0
+	return gt.GPU_OK as i64
+end
+
+// arena_alloc(arena, size, align, flags, out) -> GPU_OK / GPU_ERR_OOM / GPU_ERR_INVALID
+// Aligns (slab_gpu_va + cursor) upward to power-of-two `align` (0 treated as 1).
+export function arena_alloc(arena: *gt.GpuArena, size: u64, align: u64, flags: u32, out: *gt.GpuBuffer): i64
+	if (arena as u64) == 0 or (out as u64) == 0 or size == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local a: u64 = align
+	if a == 0 then
+		a = 1
+	end
+	local mask: u64 = a - 1
+	if (a & mask) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	local slab_va: u64 = arena.slab_gpu_va
+	local cursor: u64 = arena.cursor
+	local arena_sz: u64 = arena.size
+
+	// Align cur_va = slab_gpu_va + cursor to `align` (overflow-safe)
+	local cur_va: u64 = slab_va + cursor
+	if cur_va < slab_va then
+		return gt.GPU_ERR_OOM as i64
+	end
+	local tmp_va: u64 = cur_va + mask
+	if tmp_va < cur_va then
+		return gt.GPU_ERR_OOM as i64
+	end
+	local aligned_va: u64 = tmp_va & (~mask)
+	local pad_bytes: u64 = aligned_va - cur_va
+	local aligned_off: u64 = cursor + pad_bytes
+	if aligned_off < cursor then
+		return gt.GPU_ERR_OOM as i64
+	end
+	local new_cursor: u64 = aligned_off + size
+	if new_cursor < aligned_off or new_cursor > arena_sz then
+		return gt.GPU_ERR_OOM as i64
+	end
+
+	arena.cursor = new_cursor
+	if new_cursor > arena.high_water then
+		arena.high_water = new_cursor
+	end
+
+	out.gpu_va = aligned_va
+	local cpu_va: u64 = arena.slab_cpu_va
+	if cpu_va ~= 0 then
+		cpu_va = cpu_va + aligned_off
+	end
+	out.cpu_va = cpu_va
+	out.size = size
+	out.offset = aligned_off
+	out.flags = arena.flags | flags
+	out._pad0 = 0
+	return gt.GPU_OK as i64
+end
+
+// arena_reset(arena) -> GPU_OK / GPU_ERR_INVALID
+export function arena_reset(arena: *gt.GpuArena): i64
+	if (arena as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	arena.cursor = 0
+	return gt.GPU_OK as i64
+end
+
+// arena_avail(arena) -> remaining_bytes (0 if null)
+export function arena_avail(arena: *const gt.GpuArena): u64
+	if (arena as u64) == 0 then
+		return 0
+	end
+	if arena.cursor >= arena.size then
+		return 0
+	end
+	return arena.size - arena.cursor
+end
+
+// pool_init(pool, slab, blocks, cap) -> GPU_OK / GPU_ERR_INVALID
+export function pool_init(pool: *gt.GpuPool, slab: *const gt.GpuSlab, blocks: *gt.GpuPoolBlock, cap: u32): i64
+	if (pool as u64) == 0 or (slab as u64) == 0 or (blocks as u64) == 0 or cap == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if slab.gpu_va == 0 or slab.size == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	pool.slab_gpu_va = slab.gpu_va
+	pool.slab_cpu_va = slab.cpu_va
+	pool.slab_size = slab.size
+	pool.blocks = blocks as u64
+	pool.count = 1
+	pool.cap = cap
+	pool.flags = slab.flags
+	pool._pad0 = 0
+
+	// Single initial FREE interval covering [0, slab_size)
+	blocks[0].offset = 0
+	blocks[0].size = slab.size
+	blocks[0].state = gt.GPU_BLK_FREE as u32
+	blocks[0]._pad0 = 0
+	return gt.GPU_OK as i64
+end
+
+// pool_alloc(pool, size, align, flags, out) -> GPU_OK / GPU_ERR_OOM / GPU_ERR_INVALID
+// First-fit over address-sorted intervals; aligns (slab_gpu_va + blk.offset) to `align`.
+// Pre-validates extra slot count (0, 1, or 2 for 3-way split) before mutating any block.
+export function pool_alloc(pool: *gt.GpuPool, size: u64, align: u64, flags: u32, out: *gt.GpuBuffer): i64
+	if (pool as u64) == 0 or (out as u64) == 0 or size == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local a: u64 = align
+	if a == 0 then
+		a = 1
+	end
+	local mask: u64 = a - 1
+	if (a & mask) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if pool.blocks == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	local blocks: *gt.GpuPoolBlock = pool.blocks as *gt.GpuPoolBlock
+	local count: u32 = pool.count
+	local cap: u32 = pool.cap
+	local slab_va: u64 = pool.slab_gpu_va
+
+	local i: u32 = 0
+	while i < count do
+		local blk: *gt.GpuPoolBlock = &blocks[i]
+		if blk.state == (gt.GPU_BLK_FREE as u32) then
+			local blk_off: u64 = blk.offset
+			local blk_sz: u64 = blk.size
+
+			local cur_va: u64 = slab_va + blk_off
+			if cur_va >= slab_va then
+				local tmp_va: u64 = cur_va + mask
+				if tmp_va >= cur_va then
+					local aligned_va: u64 = tmp_va & (~mask)
+					local lead_pad: u64 = aligned_va - cur_va
+					local need: u64 = lead_pad + size
+					if need >= lead_pad and need <= blk_sz then
+						local trail_sz: u64 = blk_sz - need
+						local extra: u32 = 0
+						if lead_pad ~= 0 then
+							extra = extra + 1
+						end
+						if trail_sz ~= 0 then
+							extra = extra + 1
+						end
+						local new_count: u64 = (count as u64) + (extra as u64)
+						if new_count <= (cap as u64) then
+							// Shift blocks[i+1 .. count-1] right by `extra` slots
+							if extra ~= 0 and count > (i + 1) then
+								local j: u32 = count - 1
+								while j > i do
+									local dj: u32 = j + extra
+									blocks[dj].offset = blocks[j].offset
+									blocks[dj].size = blocks[j].size
+									blocks[dj].state = blocks[j].state
+									blocks[dj]._pad0 = blocks[j]._pad0
+									j = j - 1
+								end
+							end
+
+							pool.count = new_count as u32
+							local alloc_off: u64 = blk_off + lead_pad
+							local w: u32 = i
+							if lead_pad ~= 0 then
+								blocks[w].offset = blk_off
+								blocks[w].size = lead_pad
+								blocks[w].state = gt.GPU_BLK_FREE as u32
+								blocks[w]._pad0 = 0
+								w = w + 1
+							end
+							blocks[w].offset = alloc_off
+							blocks[w].size = size
+							blocks[w].state = gt.GPU_BLK_USED as u32
+							blocks[w]._pad0 = 0
+							if trail_sz ~= 0 then
+								w = w + 1
+								blocks[w].offset = alloc_off + size
+								blocks[w].size = trail_sz
+								blocks[w].state = gt.GPU_BLK_FREE as u32
+								blocks[w]._pad0 = 0
+							end
+
+							out.gpu_va = aligned_va
+							local cpu_va: u64 = pool.slab_cpu_va
+							if cpu_va ~= 0 then
+								cpu_va = cpu_va + alloc_off
+							end
+							out.cpu_va = cpu_va
+							out.size = size
+							out.offset = alloc_off
+							out.flags = pool.flags | flags
+							out._pad0 = 0
+							return gt.GPU_OK as i64
+						end
+					end
+				end
+			end
+		end
+		i = i + 1
+	end
+
+	return gt.GPU_ERR_OOM as i64
+end
+
+// pool_free(pool, buf) -> GPU_OK / GPU_ERR_INVALID
+// Verifies exact match on a GPU_BLK_USED (offset, size) & gpu_va, rejects double/partial/foreign frees,
+// and coalesces adjacent right and left GPU_BLK_FREE neighbors.
+export function pool_free(pool: *gt.GpuPool, buf: *const gt.GpuBuffer): i64
+	if (pool as u64) == 0 or (buf as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if pool.blocks == 0 or pool.count == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	local off: u64 = buf.offset
+	local sz: u64 = buf.size
+	if buf.gpu_va ~= (pool.slab_gpu_va + off) then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	local blocks: *gt.GpuPoolBlock = pool.blocks as *gt.GpuPoolBlock
+	local count: u32 = pool.count
+	local i: u32 = 0
+	while i < count do
+		if blocks[i].offset == off then
+			if blocks[i].size ~= sz then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			if blocks[i].state ~= (gt.GPU_BLK_USED as u32) then
+				return gt.GPU_ERR_INVALID as i64
+			end
+
+			// Mark block i as FREE
+			blocks[i].state = gt.GPU_BLK_FREE as u32
+
+			// Coalesce with right neighbor (i + 1) if FREE
+			if (i + 1) < count and blocks[i + 1].state == (gt.GPU_BLK_FREE as u32) then
+				blocks[i].size = blocks[i].size + blocks[i + 1].size
+				count = count - 1
+				local j: u32 = i + 1
+				while j < count do
+					blocks[j].offset = blocks[j + 1].offset
+					blocks[j].size = blocks[j + 1].size
+					blocks[j].state = blocks[j + 1].state
+					blocks[j]._pad0 = blocks[j + 1]._pad0
+					j = j + 1
+				end
+			end
+
+			// Coalesce with left neighbor (i - 1) if FREE
+			if i > 0 and blocks[i - 1].state == (gt.GPU_BLK_FREE as u32) then
+				blocks[i - 1].size = blocks[i - 1].size + blocks[i].size
+				count = count - 1
+				local j: u32 = i
+				while j < count do
+					blocks[j].offset = blocks[j + 1].offset
+					blocks[j].size = blocks[j + 1].size
+					blocks[j].state = blocks[j + 1].state
+					blocks[j]._pad0 = blocks[j + 1]._pad0
+					j = j + 1
+				end
+			end
+
+			pool.count = count
+			return gt.GPU_OK as i64
+		end
+		i = i + 1
+	end
+
+	return gt.GPU_ERR_INVALID as i64
+end
+
+// pool_stats(pool, out_used_bytes, out_free_blocks) -> free_bytes
+export function pool_stats(pool: *const gt.GpuPool, out_used_bytes: *u64, out_free_blocks: *u32): u64
+	if (pool as u64) == 0 or pool.blocks == 0 then
+		if (out_used_bytes as u64) ~= 0 then
+			out_used_bytes[0] = 0
+		end
+		if (out_free_blocks as u64) ~= 0 then
+			out_free_blocks[0] = 0
+		end
+		return 0
+	end
+
+	local blocks: *const gt.GpuPoolBlock = pool.blocks as *const gt.GpuPoolBlock
+	local count: u32 = pool.count
+	local free_bytes: u64 = 0
+	local used_bytes: u64 = 0
+	local free_blocks: u32 = 0
+	local i: u32 = 0
+	while i < count do
+		if blocks[i].state == (gt.GPU_BLK_FREE as u32) then
+			free_bytes = free_bytes + blocks[i].size
+			free_blocks = free_blocks + 1
+		else
+			used_bytes = used_bytes + blocks[i].size
+		end
+		i = i + 1
+	end
+
+	if (out_used_bytes as u64) ~= 0 then
+		out_used_bytes[0] = used_bytes
+	end
+	if (out_free_blocks as u64) ~= 0 then
+		out_free_blocks[0] = free_blocks
+	end
+	return free_bytes
+end
+
+// buf_slice(src, offset, size, out) -> GPU_OK / GPU_ERR_INVALID
+export function buf_slice(src: *const gt.GpuBuffer, offset: u64, size: u64, out: *gt.GpuBuffer): i64
+	if (src as u64) == 0 or (out as u64) == 0 or size == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local end_off: u64 = offset + size
+	if end_off < offset or end_off > src.size then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	out.gpu_va = src.gpu_va + offset
+	local cpu_va: u64 = src.cpu_va
+	if cpu_va ~= 0 then
+		cpu_va = cpu_va + offset
+	end
+	out.cpu_va = cpu_va
+	out.size = size
+	out.offset = src.offset + offset
+	out.flags = src.flags
+	out._pad0 = 0
+	return gt.GPU_OK as i64
+end
+
+// buf_upload(dst, dst_off, src_cpu_ptr, len) -> GPU_OK / GPU_ERR_INVALID
+export function buf_upload(dst: *gt.GpuBuffer, dst_off: u64, src_cpu_ptr: *const u8, len: u64): i64
+	if (dst as u64) == 0 or dst.cpu_va == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local end_off: u64 = dst_off + len
+	if end_off < dst_off or end_off > dst.size then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if len ~= 0 then
+		if (src_cpu_ptr as u64) == 0 then
+			return gt.GPU_ERR_INVALID as i64
+		end
+		local dst_ptr: *u8 = (dst.cpu_va + dst_off) as *u8
+		mem.copy(dst_ptr, src_cpu_ptr, len as usize)
+		fence_w()
+	end
+	return gt.GPU_OK as i64
+end
+
+// buf_download(src, src_off, dst_cpu_ptr, len) -> GPU_OK / GPU_ERR_INVALID
+export function buf_download(src: *const gt.GpuBuffer, src_off: u64, dst_cpu_ptr: *u8, len: u64): i64
+	if (src as u64) == 0 or src.cpu_va == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local end_off: u64 = src_off + len
+	if end_off < src_off or end_off > src.size then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if len ~= 0 then
+		if (dst_cpu_ptr as u64) == 0 then
+			return gt.GPU_ERR_INVALID as i64
+		end
+		fence_r()
+		local src_ptr: *const u8 = (src.cpu_va + src_off) as *const u8
+		mem.copy(dst_cpu_ptr, src_ptr, len as usize)
+	end
+	return gt.GPU_OK as i64
+end
+
+// buf_zero(dst, dst_off, len) -> GPU_OK / GPU_ERR_INVALID
+export function buf_zero(dst: *gt.GpuBuffer, dst_off: u64, len: u64): i64
+	if (dst as u64) == 0 or dst.cpu_va == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local end_off: u64 = dst_off + len
+	if end_off < dst_off or end_off > dst.size then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if len ~= 0 then
+		local dst_ptr: *u8 = (dst.cpu_va + dst_off) as *u8
+		mem.zero(dst_ptr, len as usize)
+		fence_w()
+	end
+	return gt.GPU_OK as i64
+end
+
+// buf_fill_u32(dst, dst_off, val32, count_dwords) -> GPU_OK / GPU_ERR_INVALID
+export function buf_fill_u32(dst: *gt.GpuBuffer, dst_off: u64, val32: u32, count_dwords: u64): i64
+	if (dst as u64) == 0 or (dst_off & 3) ~= 0 or dst.cpu_va == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (count_dwords >> 62) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local byte_len: u64 = count_dwords << 2
+	local end_off: u64 = dst_off + byte_len
+	if end_off < dst_off or end_off > dst.size then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if count_dwords ~= 0 then
+		local p: *u32 = (dst.cpu_va + dst_off) as *u32
+		local i: u64 = 0
+		while i < count_dwords do
+			p[i] = val32
+			i = i + 1
+		end
+		fence_w()
+	end
+	return gt.GPU_OK as i64
+end
+
+end

@@ -1,0 +1,268 @@
+// std/gpu/nvidia/cmd.hydro — Layer 1: NVIDIA Pushbuffer, GPFIFO, Host Semaphore & Copy Engine Builder
+// Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/nvidia/regs.asm).
+// Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/nvidia/regs.asm" as nvr
+
+// ============================================================================
+// Pushbuffer Stream State (24 bytes)
+// ============================================================================
+
+export struct PushStream
+	base:   u64 // +0  CPU pointer to pushbuffer memory
+	cap_dw: u32 // +8  capacity in 32-bit dwords
+	pos_dw: u32 // +12 current dword cursor
+	err:    i32 // +16 sticky error (0 or GPU_ERR_OVERFLOW)
+	_pad0:  u32 // +20
+end
+const assert(sizeof(PushStream) == 24)
+
+// ============================================================================
+// Portable Implementation (0 bytes emitted until caller writes `emit cmd.text`)
+// ============================================================================
+
+region text
+
+export function init(stream: *PushStream, buf: *u8, cap_bytes: u64): i64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (buf as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	stream.base = buf as u64
+	stream.cap_dw = (cap_bytes >> 2) as u32
+	stream.pos_dw = 0
+	stream.err = 0
+	return 0
+end
+
+export function bytes_used(stream: *const PushStream): u64
+	return (stream.pos_dw as u64) << 2
+end
+
+export function method_hdr(op: u32, subch: u32, method_byte_off: u32, count_or_imm: u32): u32
+	local h: u32 = ((op & 7) << (nvr.PB_OP_SHIFT as u32))
+	h = h | ((count_or_imm & (nvr.PB_MAX_COUNT as u32)) << (nvr.PB_COUNT_SHIFT as u32))
+	h = h | ((subch & 7) << (nvr.PB_SUBCH_SHIFT as u32))
+	h = h | ((method_byte_off >> 2) & 0xfff)
+	return h
+end
+
+// encode_gpfifo(va: u64, len_bytes: u32, w1_flags: u32) -> u64
+// word0 = va[31:2] << 2
+// word1 = va[39:32] | w1_flags | ((len_bytes >> 2) << 10)
+export function encode_gpfifo(va: u64, len_bytes: u32, w1_flags: u32): u64
+	local w0: u64 = va & 0xfffffffc
+	local len_dw: u64 = ((len_bytes >> 2) & (nvr.GPFIFO_W1_LEN_MAX as u32)) as u64
+	local w1: u64 = ((va >> 32) & 0xff) | (w1_flags as u64) | (len_dw << (nvr.GPFIFO_W1_LEN_SHIFT as u64))
+	return w0 | (w1 << 32)
+end
+
+export function reserve_dwords(stream: *PushStream, need_dw: u32): i64
+	if stream.err ~= 0 then
+		return stream.err as i64
+	end
+	local end_pos: u64 = (stream.pos_dw as u64) + (need_dw as u64)
+	if end_pos > (stream.cap_dw as u64) then
+		stream.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	return 0
+end
+
+export function push_dw(stream: *PushStream, val32: u32): i64
+	if stream.err ~= 0 then
+		return stream.err as i64
+	end
+	local pos: u32 = stream.pos_dw
+	if pos >= stream.cap_dw then
+		stream.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	local dst: *u32 = (stream.base + ((pos as u64) << 2)) as *u32
+	dst[0] = val32
+	stream.pos_dw = pos + 1
+	return 0
+end
+
+export function immd(stream: *PushStream, subch: u32, method_off: u32, imm13: u32): i64
+	if stream.err ~= 0 then
+		return stream.err as i64
+	end
+	local pos: u32 = stream.pos_dw
+	if pos >= stream.cap_dw then
+		stream.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	local hdr: u32 = ((nvr.PB_OP_IMMD as u32) << (nvr.PB_OP_SHIFT as u32))
+		| ((imm13 & (nvr.PB_MAX_COUNT as u32)) << (nvr.PB_COUNT_SHIFT as u32))
+		| ((subch & 7) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((method_off >> 2) & 0xfff)
+	stream.pos_dw = pos + 1
+	local dst: *u32 = (stream.base + ((pos as u64) << 2)) as *u32
+	dst[0] = hdr
+	return 0
+end
+
+export function inc1(stream: *PushStream, subch: u32, method_off: u32, v0: u32): i64
+	if stream.err ~= 0 then
+		return stream.err as i64
+	end
+	local pos: u32 = stream.pos_dw
+	if ((pos as u64) + 2) > (stream.cap_dw as u64) then
+		stream.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	local hdr: u32 = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (1 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((subch & 7) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((method_off >> 2) & 0xfff)
+	stream.pos_dw = pos + 2
+	local dst: *u32 = (stream.base + ((pos as u64) << 2)) as *u32
+	dst[0] = hdr
+	dst[1] = v0
+	return 0
+end
+
+export function inc2(stream: *PushStream, subch: u32, method_off: u32, v0: u32, v1: u32): i64
+	if stream.err ~= 0 then
+		return stream.err as i64
+	end
+	local pos: u32 = stream.pos_dw
+	if ((pos as u64) + 3) > (stream.cap_dw as u64) then
+		stream.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	local hdr: u32 = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (2 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((subch & 7) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((method_off >> 2) & 0xfff)
+	stream.pos_dw = pos + 3
+	local dst: *u32 = (stream.base + ((pos as u64) << 2)) as *u32
+	dst[0] = hdr
+	dst[1] = v0
+	dst[2] = v1
+	return 0
+end
+
+export function inc3(stream: *PushStream, subch: u32, method_off: u32, v0: u32, v1: u32, v2: u32): i64
+	if stream.err ~= 0 then
+		return stream.err as i64
+	end
+	local pos: u32 = stream.pos_dw
+	if ((pos as u64) + 4) > (stream.cap_dw as u64) then
+		stream.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	local hdr: u32 = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (3 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((subch & 7) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((method_off >> 2) & 0xfff)
+	stream.pos_dw = pos + 4
+	local dst: *u32 = (stream.base + ((pos as u64) << 2)) as *u32
+	dst[0] = hdr
+	dst[1] = v0
+	dst[2] = v1
+	dst[3] = v2
+	return 0
+end
+
+export function set_object(stream: *PushStream, subch: u32, class_id: u32): i64
+	return inc1(stream, subch, nvr.MTH_SET_OBJECT as u32, class_id)
+end
+
+// host_sem64_release(stream, va, payload64) -> i64
+// Atomic 6-dword write on subch 0: INC(0x005c, 5) + {addr_lo, addr_hi, pay_lo, pay_hi, EXEC_RELEASE_WFI64}
+export function host_sem64_release(stream: *PushStream, va: u64, payload64: u64): i64
+	if stream.err ~= 0 then
+		return stream.err as i64
+	end
+	local pos: u32 = stream.pos_dw
+	if ((pos as u64) + 6) > (stream.cap_dw as u64) then
+		stream.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	stream.pos_dw = pos + 6
+	local dst: *u32 = (stream.base + ((pos as u64) << 2)) as *u32
+	dst[0] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (5 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((nvr.Subchannel.GRAPHICS as u32) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_HOST_SEM_ADDR_LO as u32) >> 2)
+	dst[1] = va as u32
+	dst[2] = (va >> 32) as u32
+	dst[3] = payload64 as u32
+	dst[4] = (payload64 >> 32) as u32
+	dst[5] = nvr.HOST_SEM_EXEC_RELEASE_WFI64 as u32
+	return 0
+end
+
+// ce_memcpy(stream, src_va, dst_va, len_bytes) -> i64
+// Atomic 9-dword Copy Engine pipelined linear copy on SUBCH_COPY (4).
+export function ce_memcpy(stream: *PushStream, src_va: u64, dst_va: u64, len_bytes: u32): i64
+	if stream.err ~= 0 then
+		return stream.err as i64
+	end
+	local pos: u32 = stream.pos_dw
+	if ((pos as u64) + 9) > (stream.cap_dw as u64) then
+		stream.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	stream.pos_dw = pos + 9
+	local dst: *u32 = (stream.base + ((pos as u64) << 2)) as *u32
+	// INC(SUBCH_COPY, 0x0400, 4): OFFSET_IN_HI/LO, OFFSET_OUT_HI/LO
+	dst[0] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (4 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((nvr.Subchannel.COPY as u32) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_CE_OFFSET_IN_UPPER as u32) >> 2)
+	dst[1] = (src_va >> 32) as u32
+	dst[2] = src_va as u32
+	dst[3] = (dst_va >> 32) as u32
+	dst[4] = dst_va as u32
+	// INC(SUBCH_COPY, 0x0418, 1): LINE_LENGTH_IN
+	dst[5] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (1 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((nvr.Subchannel.COPY as u32) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_CE_LINE_LENGTH_IN as u32) >> 2)
+	dst[6] = len_bytes
+	// INC(SUBCH_COPY, 0x0300, 1): LAUNCH_DMA = CE_DMA_MEMCOPY_PIPELINED
+	dst[7] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (1 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((nvr.Subchannel.COPY as u32) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_CE_LAUNCH_DMA as u32) >> 2)
+	dst[8] = nvr.CE_DMA_MEMCOPY_PIPELINED as u32
+	return 0
+end
+
+// ce_sem32_release(stream, va, payload32) -> i64
+// Atomic 6-dword Copy Engine 1-word semaphore release on SUBCH_COPY (4).
+export function ce_sem32_release(stream: *PushStream, va: u64, payload32: u32): i64
+	if stream.err ~= 0 then
+		return stream.err as i64
+	end
+	local pos: u32 = stream.pos_dw
+	if ((pos as u64) + 6) > (stream.cap_dw as u64) then
+		stream.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	stream.pos_dw = pos + 6
+	local dst: *u32 = (stream.base + ((pos as u64) << 2)) as *u32
+	dst[0] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (3 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((nvr.Subchannel.COPY as u32) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_CE_SET_SEM_A as u32) >> 2)
+	dst[1] = (va >> 32) as u32
+	dst[2] = va as u32
+	dst[3] = payload32
+	dst[4] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (1 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((nvr.Subchannel.COPY as u32) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_CE_LAUNCH_DMA as u32) >> 2)
+	dst[5] = nvr.CE_DMA_SEM_RELEASE_ONE_WORD as u32
+	return 0
+end
+
+end

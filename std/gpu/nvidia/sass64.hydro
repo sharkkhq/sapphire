@@ -1,0 +1,1684 @@
+// std/gpu/nvidia/sass64.hydro — Layer 1: NVIDIA Pre-Volta 64-Bit SASS Lowerer (Kepler SM30/SM32-37, Maxwell SM50-53, Pascal SM60-62)
+// Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/nvidia/regs.asm), Layer 1 (std/gpu/shader_ir.asm).
+// Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
+// Table-driven 3-ISA encoder verified against Mesa NAK (sm20.rs, sm32.rs, sm50.rs) & 32-lane CRS warp emulator.
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/nvidia/regs.asm" as nvr
+
+// ============================================================================
+// Constants & Table Indices
+// ============================================================================
+
+export const ISA_SM30: u32 = 0 // Kepler A (GK104/106/107): 6-bit GPRs (RZ=63), 7+1 64B bundles [4..60]
+export const ISA_SM35: u32 = 1 // Kepler B (GK20A/110/208/210): 8-bit GPRs (RZ=255), 7+1 64B bundles [2..58]
+export const ISA_SM50: u32 = 2 // Maxwell/Pascal (GM10x/20x, GP10x): 8-bit GPRs (RZ=255), 3+1 32B bundles
+
+export const RZ_SM30: u32 = 63
+export const RZ_SM35: u32 = 255
+export const PRED_P0: u32 = 0
+export const PRED_PT: u32 = 7
+
+export const SR_LANEID: u32 = 0x00
+export const SR_TID_X: u32 = 0x21
+export const SR_CTAID_X: u32 = 0x25
+
+export enum SchedKind: u32
+	ALU = 0
+	ALU_CC = 1
+	PRED = 2
+	VAR_W = 3
+	VAR_R = 4
+	VAR_RW = 5
+	SYNC = 6
+	BAR = 7
+	CTRL = 8
+	TEXBAR = 9
+end
+
+export enum OpRow: u32
+	NOP = 0
+	EXIT = 1
+	SYNC = 2
+	BRK_NP0 = 3
+	BAR = 4
+	TEXBAR0 = 5
+	S2R = 6
+	MOV_REG = 7
+	IADD = 8
+	ISUB = 9
+	IMUL = 10
+	LOP_AND = 11
+	LOP_OR = 12
+	LOP_XOR = 13
+	SHL_IMM = 14
+	SHRU_IMM = 15
+	SHRS_IMM = 16
+	MIN_U32 = 17
+	MAX_U32 = 18
+	MIN_S32 = 19
+	MAX_S32 = 20
+	FADD = 21
+	FSUB = 22
+	FNEG = 23
+	FABS = 24
+	FSAT = 25
+	FMUL = 26
+	FMIN = 27
+	FMAX = 28
+	RRO_SC = 29
+	RRO_EX2 = 30
+	MUFU = 31
+	FLOOR = 32
+	I2F_U = 33
+	I2F_S = 34
+	F2I_U = 35
+	F2I_S = 36
+	F16_LO = 37
+	F16_HI = 38
+	F32_F16 = 39
+	LDG = 40
+	STG = 41
+	LDS = 42
+	STS = 43
+	SHFL_BFLY = 44
+	MEMBAR_GL = 45
+	KIL = 46
+end
+
+export const REL_BRA: u32 = 0
+export const REL_SSY: u32 = 1
+export const REL_PBK: u32 = 2
+
+export enum ImmKind: u32
+	MOV = 0
+	IADD = 1
+	AND = 2
+	OR = 3
+end
+
+export const CB_MOV: u32 = 0
+export const CB_IADDCC: u32 = 1
+export const CB_IADDX: u32 = 2
+
+export const ATOM_ADD_U32: u32 = 0
+export const ATOM_ADD_F32: u32 = 1
+export const ATOM_CAS_U32: u32 = 2
+
+export const F32_TWO_PI: u32 = 0x40c90fdb
+export const F32_POS_INF: u32 = 0x7f800000
+export const F32_255: u32 = 0x437f0000
+export const F32_INV_255: u32 = 0x3b808081
+
+export const MAX_VREGS: u32 = 128
+export const MAX_BUFS: u32 = 4
+export const MAX_UNIFS: u32 = 64
+export const MAX_TEXS: u32 = 16
+export const CF_MAX: u32 = 16
+export const CF_IF: u32 = 1
+export const CF_IF_ELSE: u32 = 2
+export const CF_WHILE: u32 = 3
+
+export struct CfEntry
+	kind:    u32 // +0
+	ssy_off: u32 // +4
+	bra_off: u32 // +8
+	hdr_off: u32 // +12
+end
+const assert(sizeof(CfEntry) == 16)
+
+export struct LowerCtx
+	out_buf:    u64 // +0
+	out_cap:    u64 // +8
+	pos:        u64 // +16
+	bundle_hdr: u64 // +24
+	prov_sink:  u64 // +32
+	cf_base:    u64 // +40
+	slot:       u32 // +48
+	bundle_n:   u32 // +52
+	isa:        u32 // +56
+	sm:         u32 // +60
+	rz:         u32 // +64
+	scr:        u32 // +68
+	pending_wt: u32 // +72
+	cur_ir_idx: u32 // +76
+	cf_sp:      u32 // +80
+	max_cf:     u32 // +84
+	flags:      u32 // +88
+	err:        u32 // +92
+end
+const assert(sizeof(LowerCtx) == 96)
+
+// ============================================================================
+// Portable Implementation (0 bytes emitted until caller writes `emit sass64.text`)
+// ============================================================================
+
+region text
+
+export function lower_sm30(ir: *const u8, out_buf: *u8, out_cap: usize, out_art: *u8): i64
+	return lower_with_prov(ir, out_buf, out_cap, out_art, nvr.SM_KEPLER_30 as u32, 0 as *u8)
+end
+
+export function lower_sm35(ir: *const u8, out_buf: *u8, out_cap: usize, out_art: *u8): i64
+	return lower_with_prov(ir, out_buf, out_cap, out_art, nvr.SM_KEPLER_35 as u32, 0 as *u8)
+end
+
+export function lower_sm50(ir: *const u8, out_buf: *u8, out_cap: usize, out_art: *u8): i64
+	return lower_with_prov(ir, out_buf, out_cap, out_art, nvr.SM_MAXWELL_50 as u32, 0 as *u8)
+end
+
+export function lower_sm(ir: *const u8, out_buf: *u8, out_cap: usize, out_art: *u8, sm: u32): i64
+	return lower_with_prov(ir, out_buf, out_cap, out_art, sm, 0 as *u8)
+end
+
+// ---- Streaming 1-Pass Bundler Core ----
+
+function _next_ip(ctx: *const LowerCtx): u64
+	local ip: u64 = ctx.pos
+	if ctx.slot == ctx.bundle_n then
+		ip = ip + 8
+	end
+	return ip
+end
+
+function _emit_raw(ctx: *LowerCtx, lo: u32, hi: u32, sk: u32): i64
+	if ctx.err ~= 0 then
+		return (ctx.err as i32) as i64
+	end
+	local pos: u64 = ctx.pos
+	local out_va: u64 = ctx.out_buf
+	local isa: u32 = ctx.isa
+
+	if ctx.slot == ctx.bundle_n then
+		if (pos + 16) > ctx.out_cap then
+			ctx.err = (gt.GPU_ERR_OVERFLOW as i32) as u32
+			return gt.GPU_ERR_OVERFLOW as i64
+		end
+		local hp32: *u32 = (out_va + pos) as *u32
+		if isa == ISA_SM30 then
+			hp32[0] = 0x7
+			hp32[1] = 0x20000000
+		elseif isa == ISA_SM35 then
+			hp32[0] = 0
+			hp32[1] = 0x08000000
+		else
+			hp32[0] = 0
+			hp32[1] = 0
+		end
+		ctx.bundle_hdr = pos
+		pos = pos + 8
+		ctx.slot = 0
+	else
+		if (pos + 8) > ctx.out_cap then
+			ctx.err = (gt.GPU_ERR_OVERFLOW as i32) as u32
+			return gt.GPU_ERR_OVERFLOW as i64
+		end
+	end
+
+	local insn_p: *u32 = (out_va + pos) as *u32
+	insn_p[0] = lo
+	insn_p[1] = hi
+
+	local sched: u64 = 0
+	if isa == ISA_SM50 then
+		local wt_bits: u64 = ((ctx.pending_wt & 0x3f) as u64) << 11
+		ctx.pending_wt = 0
+		if sk == (SchedKind.ALU as u32) or sk == (SchedKind.ALU_CC as u32) then
+			sched = (6 | (7 << 5) | (7 << 8)) | wt_bits
+		elseif sk == (SchedKind.PRED as u32) then
+			sched = (13 | (7 << 5) | (7 << 8)) | wt_bits
+		elseif sk == (SchedKind.VAR_W as u32) then
+			sched = (2 | (0 << 5) | (7 << 8)) | wt_bits
+			ctx.pending_wt = 0x01
+		elseif sk == (SchedKind.VAR_R as u32) then
+			sched = (2 | (7 << 5) | (1 << 8)) | wt_bits
+			ctx.pending_wt = 0x02
+		elseif sk == (SchedKind.VAR_RW as u32) then
+			sched = (2 | (0 << 5) | (1 << 8)) | wt_bits
+			ctx.pending_wt = 0x03
+		elseif sk == (SchedKind.BAR as u32) then
+			sched = 13 | (1 << 4) | (7 << 5) | (7 << 8) | (0x3f << 11)
+		else
+			sched = (13 | (7 << 5) | (7 << 8)) | wt_bits
+		end
+		if ctx.slot == 1 then
+			sched = sched << 21
+		elseif ctx.slot == 2 then
+			sched = sched << 42
+		end
+	else
+		if sk == (SchedKind.ALU as u32) then
+			sched = 0x28
+		elseif sk == (SchedKind.ALU_CC as u32) or sk == (SchedKind.PRED as u32) then
+			sched = 0x2c
+		elseif sk == (SchedKind.SYNC as u32) then
+			sched = 0x00
+		elseif sk == (SchedKind.TEXBAR as u32) then
+			sched = 0xc2
+		elseif sk == (SchedKind.VAR_RW as u32) then
+			sched = 0x37
+		else
+			sched = 0x2e
+		end
+		if isa == ISA_SM30 then
+			sched = sched << 4
+		else
+			sched = sched << 2
+		end
+		sched = sched << ((ctx.slot as u64) << 3)
+	end
+
+	local hdr_p: *u64 = (out_va + ctx.bundle_hdr) as *u64
+	hdr_p[0] = hdr_p[0] | sched
+
+	if ctx.prov_sink ~= 0 then
+		local sink: *shir.ShaderProvSink = ctx.prov_sink as *shir.ShaderProvSink
+		local rcnt: u64 = sink.rec_cnt
+		if rcnt < sink.rec_cap then
+			local rec: *shir.ShaderProvRec = (sink.recs + (rcnt << 4)) as *shir.ShaderProvRec
+			rec.byte_off = pos as u32
+			rec.byte_len = 8
+			rec.ir_op_idx = ctx.cur_ir_idx
+			rec.flags = 0
+			sink.rec_cnt = rcnt + 1
+		end
+	end
+
+	ctx.pos = pos + 8
+	ctx.slot = ctx.slot + 1
+	return 0
+end
+
+function _patch_rel(ctx: *LowerCtx, ioff: u32, toff: u64): i64
+	local delta: u64 = ((toff as i64) - (ioff as i64) - 8) as u64
+	delta = delta & 0xffffff
+	if ctx.isa == ISA_SM30 then
+		delta = delta << 26
+	elseif ctx.isa == ISA_SM35 then
+		delta = delta << 23
+	else
+		delta = delta << 20
+	end
+	local p: *u64 = (ctx.out_buf + (ioff as u64)) as *u64
+	p[0] = p[0] | delta
+	return 0
+end
+
+// ---- 3-ISA Opcode Table (in text region, zero rodata) ----
+
+function _op_tbl_words(op_row: u32, isa: u32): (u32, u32)
+	local s30_lo: u32 = 0
+	local s30_hi: u32 = 0
+	local s35_lo: u32 = 0
+	local s35_hi: u32 = 0
+	local s50_lo: u32 = 0
+	local s50_hi: u32 = 0
+
+	if op_row == (OpRow.NOP as u32) then
+		s30_lo = 0x00001de4; s30_hi = 0x40000000; s35_lo = 0x001c3c02; s35_hi = 0x85800000; s50_lo = 0x00070f00; s50_hi = 0x50b00000
+	elseif op_row == (OpRow.EXIT as u32) then
+		s30_lo = 0x00001de7; s30_hi = 0x80000000; s35_lo = 0x001c003c; s35_hi = 0x18000000; s50_lo = 0x0007000f; s50_hi = 0xe3000000
+	elseif op_row == (OpRow.SYNC as u32) then
+		s30_lo = 0x00001df4; s30_hi = 0x40000000; s35_lo = 0x005c3c02; s35_hi = 0x85800000; s50_lo = 0x0007000f; s50_hi = 0xf0f80000
+	elseif op_row == (OpRow.BRK_NP0 as u32) then
+		s30_lo = 0x000021e7; s30_hi = 0xa8000000; s35_lo = 0x0020003c; s35_hi = 0x1a000000; s50_lo = 0x0008000f; s50_hi = 0xe3400000
+	elseif op_row == (OpRow.BAR as u32) then
+		s30_lo = 0xfff01c04; s30_hi = 0x50ee0000; s35_lo = 0x7f9ffc02; s35_hi = 0x85401c00; s50_lo = 0x0007ff00; s50_hi = 0xf0a80380
+	elseif op_row == (OpRow.TEXBAR0 as u32) then
+		s30_lo = 0x00001de6; s30_hi = 0xf0000000; s35_lo = 0x001c0002; s35_hi = 0x77000000; s50_lo = 0x00070f00; s50_hi = 0x50b00000
+	elseif op_row == (OpRow.S2R as u32) then
+		s30_lo = 0x00001c04; s30_hi = 0x2c000000; s35_lo = 0x001c0002; s35_hi = 0x86400000; s50_lo = 0x00070000; s50_hi = 0xf0c80000
+	elseif op_row == (OpRow.MOV_REG as u32) then
+		s30_lo = 0x00001de4; s30_hi = 0x28000000; s35_lo = 0x001c0002; s35_hi = 0xe4c03c00; s50_lo = 0x00070000; s50_hi = 0x5c980780
+	elseif op_row == (OpRow.IADD as u32) then
+		s30_lo = 0x00001c03; s30_hi = 0x48000000; s35_lo = 0x001c0002; s35_hi = 0xe0800000; s50_lo = 0x00070000; s50_hi = 0x5c100000
+	elseif op_row == (OpRow.ISUB as u32) then
+		s30_lo = 0x00001d03; s30_hi = 0x48000000; s35_lo = 0x001c0002; s35_hi = 0xe0880000; s50_lo = 0x00070000; s50_hi = 0x5c110000
+	elseif op_row == (OpRow.IMUL as u32) then
+		s30_lo = 0x00001c03; s30_hi = 0x50000000; s35_lo = 0x001c0002; s35_hi = 0xe1c00000; s50_lo = 0x00070000; s50_hi = 0x5c380000
+	elseif op_row == (OpRow.LOP_AND as u32) then
+		s30_lo = 0x00001c03; s30_hi = 0x68000000; s35_lo = 0x001c0002; s35_hi = 0xe2000000; s50_lo = 0x00070000; s50_hi = 0x5c470000
+	elseif op_row == (OpRow.LOP_OR as u32) then
+		s30_lo = 0x00001c43; s30_hi = 0x68000000; s35_lo = 0x001c0002; s35_hi = 0xe2001000; s50_lo = 0x00070000; s50_hi = 0x5c470200
+	elseif op_row == (OpRow.LOP_XOR as u32) then
+		s30_lo = 0x00001c83; s30_hi = 0x68000000; s35_lo = 0x001c0002; s35_hi = 0xe2002000; s50_lo = 0x00070000; s50_hi = 0x5c470400
+	elseif op_row == (OpRow.SHL_IMM as u32) then
+		s30_lo = 0x00001e03; s30_hi = 0x6000c000; s35_lo = 0x001c0001; s35_hi = 0xc2400400; s50_lo = 0x00070000; s50_hi = 0x38480080
+	elseif op_row == (OpRow.SHRU_IMM as u32) then
+		s30_lo = 0x00001e03; s30_hi = 0x5800c000; s35_lo = 0x001c0001; s35_hi = 0xc1400400; s50_lo = 0x00070000; s50_hi = 0x38280080
+	elseif op_row == (OpRow.SHRS_IMM as u32) then
+		s30_lo = 0x00001e23; s30_hi = 0x5800c000; s35_lo = 0x001c0001; s35_hi = 0xc1480400; s50_lo = 0x00070000; s50_hi = 0x38290080
+	elseif op_row == (OpRow.MIN_U32 as u32) then
+		s30_lo = 0x00001c03; s30_hi = 0x080e0000; s35_lo = 0x001c0002; s35_hi = 0xe1001c00; s50_lo = 0x00070000; s50_hi = 0x5c200380
+	elseif op_row == (OpRow.MAX_U32 as u32) then
+		s30_lo = 0x00001c03; s30_hi = 0x081e0000; s35_lo = 0x001c0002; s35_hi = 0xe1003c00; s50_lo = 0x00070000; s50_hi = 0x5c200780
+	elseif op_row == (OpRow.MIN_S32 as u32) then
+		s30_lo = 0x00001c23; s30_hi = 0x080e0000; s35_lo = 0x001c0002; s35_hi = 0xe1081c00; s50_lo = 0x00070000; s50_hi = 0x5c210380
+	elseif op_row == (OpRow.MAX_S32 as u32) then
+		s30_lo = 0x00001c23; s30_hi = 0x081e0000; s35_lo = 0x001c0002; s35_hi = 0xe1083c00; s50_lo = 0x00070000; s50_hi = 0x5c210780
+	elseif op_row == (OpRow.FADD as u32) then
+		s30_lo = 0x00001c00; s30_hi = 0x50000000; s35_lo = 0x001c0002; s35_hi = 0xe2c00000; s50_lo = 0x00070000; s50_hi = 0x5c580000
+	elseif op_row == (OpRow.FSUB as u32) then
+		s30_lo = 0x00001d00; s30_hi = 0x50000000; s35_lo = 0x001c0002; s35_hi = 0xe2c10000; s50_lo = 0x00070000; s50_hi = 0x5c582000
+	elseif op_row == (OpRow.FNEG as u32) then
+		s30_lo = 0x00001f00; s30_hi = 0x50000000; s35_lo = 0x001c0002; s35_hi = 0xe2c90000; s50_lo = 0x00070000; s50_hi = 0x5c592000
+	elseif op_row == (OpRow.FABS as u32) then
+		s30_lo = 0x00001c80; s30_hi = 0x50000000; s35_lo = 0x001c0002; s35_hi = 0xe2c20000; s50_lo = 0x00070000; s50_hi = 0x5c584000
+	elseif op_row == (OpRow.FSAT as u32) then
+		s30_lo = 0x00001c00; s30_hi = 0x50020000; s35_lo = 0x001c0002; s35_hi = 0xe2e00000; s50_lo = 0x00070000; s50_hi = 0x5c5c0000
+	elseif op_row == (OpRow.FMUL as u32) then
+		s30_lo = 0x00001c00; s30_hi = 0x58000000; s35_lo = 0x001c0002; s35_hi = 0xe3400000; s50_lo = 0x00070000; s50_hi = 0x5c680000
+	elseif op_row == (OpRow.FMIN as u32) then
+		s30_lo = 0x00001c00; s30_hi = 0x080e0000; s35_lo = 0x001c0002; s35_hi = 0xe3001c00; s50_lo = 0x00070000; s50_hi = 0x5c600380
+	elseif op_row == (OpRow.FMAX as u32) then
+		s30_lo = 0x00001c00; s30_hi = 0x081e0000; s35_lo = 0x001c0002; s35_hi = 0xe3003c00; s50_lo = 0x00070000; s50_hi = 0x5c600780
+	elseif op_row == (OpRow.RRO_SC as u32) then
+		s30_lo = 0x00001c00; s30_hi = 0x60000000; s35_lo = 0x001c0002; s35_hi = 0xe4800000; s50_lo = 0x00070000; s50_hi = 0x5c900000
+	elseif op_row == (OpRow.RRO_EX2 as u32) then
+		s30_lo = 0x00001c20; s30_hi = 0x60000000; s35_lo = 0x001c0002; s35_hi = 0xe4800400; s50_lo = 0x00070000; s50_hi = 0x5c900080
+	elseif op_row == (OpRow.MUFU as u32) then
+		s30_lo = 0x00001c00; s30_hi = 0xc8000000; s35_lo = 0x001c0002; s35_hi = 0x84000000; s50_lo = 0x00070000; s50_hi = 0x50800000
+	elseif op_row == (OpRow.FLOOR as u32) then
+		s30_lo = 0x01201c84; s30_hi = 0x10020000; s35_lo = 0x001c2802; s35_hi = 0xe5402400; s50_lo = 0x00070a00; s50_hi = 0x5ca80480
+	elseif op_row == (OpRow.I2F_U as u32) then
+		s30_lo = 0x01201c04; s30_hi = 0x18000000; s35_lo = 0x001c2802; s35_hi = 0xe5c00000; s50_lo = 0x00070a00; s50_hi = 0x5cb80000
+	elseif op_row == (OpRow.I2F_S as u32) then
+		s30_lo = 0x01201e04; s30_hi = 0x18000000; s35_lo = 0x001ca802; s35_hi = 0xe5c00000; s50_lo = 0x00072a00; s50_hi = 0x5cb80000
+	elseif op_row == (OpRow.F2I_U as u32) then
+		s30_lo = 0x01201c04; s30_hi = 0x14060000; s35_lo = 0x001c2802; s35_hi = 0xe5800c00; s50_lo = 0x00070a00; s50_hi = 0x5cb00180
+	elseif op_row == (OpRow.F2I_S as u32) then
+		s30_lo = 0x01201c84; s30_hi = 0x14060000; s35_lo = 0x001c6802; s35_hi = 0xe5800c00; s50_lo = 0x00071a00; s50_hi = 0x5cb00180
+	elseif op_row == (OpRow.F16_LO as u32) then
+		s30_lo = 0x00a01c04; s30_hi = 0x10000000; s35_lo = 0x001c1802; s35_hi = 0xe5400000; s50_lo = 0x00070600; s50_hi = 0x5ca80000
+	elseif op_row == (OpRow.F16_HI as u32) then
+		s30_lo = 0x00a01c04; s30_hi = 0x11000000; s35_lo = 0x001c1802; s35_hi = 0xe5401000; s50_lo = 0x00070600; s50_hi = 0x5ca80200
+	elseif op_row == (OpRow.F32_F16 as u32) then
+		s30_lo = 0x01101c04; s30_hi = 0x10000000; s35_lo = 0x001c2402; s35_hi = 0xe5400000; s50_lo = 0x00070900; s50_hi = 0x5ca80000
+	elseif op_row == (OpRow.LDG as u32) then
+		s30_lo = 0x00001d85; s30_hi = 0x84000000; s35_lo = 0x001c0000; s35_hi = 0xcc800000; s50_lo = 0x00070000; s50_hi = 0xeed42000
+	elseif op_row == (OpRow.STG as u32) then
+		s30_lo = 0x00001d85; s30_hi = 0x94000000; s35_lo = 0x001c0000; s35_hi = 0xec800000; s50_lo = 0x00070000; s50_hi = 0xeedc2000
+	elseif op_row == (OpRow.LDS as u32) then
+		s30_lo = 0x00001c85; s30_hi = 0xc1000000; s35_lo = 0x001c0002; s35_hi = 0x7a600000; s50_lo = 0x00070000; s50_hi = 0xef4c0000
+	elseif op_row == (OpRow.STS as u32) then
+		s30_lo = 0x00001c85; s30_hi = 0xc9000000; s35_lo = 0x001c0002; s35_hi = 0x7ae00000; s50_lo = 0x00070000; s50_hi = 0xef5c0000
+	elseif op_row == (OpRow.SHFL_BFLY as u32) then
+		s30_lo = 0x00001f65; s30_hi = 0x8df00c00; s35_lo = 0x801c0002; s35_hi = 0x78bb8067; s50_lo = 0xf0070000; s50_hi = 0xef17700c
+	elseif op_row == (OpRow.MEMBAR_GL as u32) then
+		s30_lo = 0x00001c25; s30_hi = 0xe0000000; s35_lo = 0x001c0402; s35_hi = 0x7cc00000; s50_lo = 0x00070100; s50_hi = 0xef980000
+	elseif op_row == (OpRow.KIL as u32) then
+		s30_lo = 0x00001de7; s30_hi = 0x98000000; s35_lo = 0x001c003c; s35_hi = 0x19800000; s50_lo = 0x0007000f; s50_hi = 0xe3300000
+	end
+
+	if isa == ISA_SM30 then
+		return s30_lo, s30_hi
+	elseif isa == ISA_SM35 then
+		return s35_lo, s35_hi
+	end
+	return s50_lo, s50_hi
+end
+
+function _op_tbl_sk(op_row: u32): u32
+	if op_row == (OpRow.EXIT as u32) or op_row == (OpRow.BRK_NP0 as u32) or op_row == (OpRow.KIL as u32) then
+		return SchedKind.CTRL as u32
+	elseif op_row == (OpRow.SYNC as u32) then
+		return SchedKind.SYNC as u32
+	elseif op_row == (OpRow.BAR as u32) then
+		return SchedKind.BAR as u32
+	elseif op_row == (OpRow.TEXBAR0 as u32) then
+		return SchedKind.TEXBAR as u32
+	elseif op_row == (OpRow.S2R as u32) or op_row == (OpRow.IMUL as u32)
+		or (op_row >= (OpRow.RRO_SC as u32) and op_row <= (OpRow.F32_F16 as u32))
+		or op_row == (OpRow.SHFL_BFLY as u32)
+	then
+		return SchedKind.VAR_W as u32
+	elseif op_row == (OpRow.LDG as u32) or op_row == (OpRow.LDS as u32) or op_row == (OpRow.MEMBAR_GL as u32) then
+		return SchedKind.VAR_RW as u32
+	elseif op_row == (OpRow.STG as u32) or op_row == (OpRow.STS as u32) then
+		return SchedKind.VAR_R as u32
+	end
+	return SchedKind.ALU as u32
+end
+
+// ---- Table-Driven 3-ISA Universal Emitter ----
+function _em_tbl(ctx: *LowerCtx, dst: u32, s0: u32, s1: u32, op_row: u32): i64
+	local base_lo, base_hi = _op_tbl_words(op_row, ctx.isa)
+	local sk: u32 = _op_tbl_sk(op_row)
+	local lo: u32 = 0
+	if ctx.isa == ISA_SM30 then
+		lo = base_lo | ((dst & 0x3f) << 14) | ((s0 & 0x3f) << 20) | ((s1 & 0x3f) << 26)
+	elseif ctx.isa == ISA_SM35 then
+		lo = base_lo | ((dst & 0xff) << 2) | ((s0 & 0xff) << 10) | ((s1 & 0xff) << 23)
+	else
+		lo = base_lo | (dst & 0xff) | ((s0 & 0xff) << 8) | ((s1 & 0xff) << 20)
+	end
+	return _emit_raw(ctx, lo, base_hi, sk)
+end
+
+// _em_imm32(ctx, dst, s0, imm32, kind: ImmKind.MOV/IADD/AND/OR)
+function _em_imm32(ctx: *LowerCtx, dst: u32, s0: u32, imm32: u32, kind: u32): i64
+	local lo: u32 = 0
+	local hi: u32 = 0
+	if ctx.isa == ISA_SM30 then
+		lo = ((dst & 0x3f) << 14) | (imm32 << 26) | 2 | (PRED_PT << 10)
+		if kind ~= (ImmKind.MOV as u32) then
+			lo = lo | ((s0 & 0x3f) << 20)
+		end
+		hi = (imm32 >> 6) & 0x03ffffff
+		if kind == (ImmKind.MOV as u32) then
+			lo = lo | (0xf << 5)
+			hi = hi | (0x06 << 26)
+		elseif kind == (ImmKind.IADD as u32) then
+			hi = hi | (0x02 << 26)
+		elseif kind == (ImmKind.AND as u32) then
+			hi = hi | (0x0e << 26)
+		else
+			lo = lo | (1 << 6)
+			hi = hi | (0x0e << 26)
+		end
+	elseif ctx.isa == ISA_SM35 then
+		lo = ((dst & 0xff) << 2) | (imm32 << 23) | (PRED_PT << 18)
+		if kind ~= (ImmKind.MOV as u32) then
+			lo = lo | ((s0 & 0xff) << 10)
+		end
+		hi = (imm32 >> 9) & 0x007fffff
+		if kind == (ImmKind.MOV as u32) then
+			lo = lo | 2 | (0xf << 14)
+			hi = hi | (0x740 << 20)
+		elseif kind == (ImmKind.IADD as u32) then
+			lo = lo | 1
+			hi = hi | (0x400 << 20)
+		elseif kind == (ImmKind.AND as u32) then
+			hi = hi | (0x200 << 20)
+		else
+			hi = hi | (0x200 << 20) | (1 << 24)
+		end
+	else
+		lo = (dst & 0xff) | (imm32 << 20) | (PRED_PT << 16)
+		if kind ~= (ImmKind.MOV as u32) then
+			lo = lo | ((s0 & 0xff) << 8)
+		end
+		hi = (imm32 >> 12) & 0x000fffff
+		if kind == (ImmKind.MOV as u32) then
+			lo = lo | (0xf << 12)
+			hi = hi | (0x0100 << 16)
+		elseif kind == (ImmKind.IADD as u32) then
+			hi = hi | (0x1c00 << 16)
+		elseif kind == (ImmKind.AND as u32) then
+			hi = hi | (0x0400 << 16)
+		else
+			hi = hi | (0x0400 << 16) | (1 << 21)
+		end
+	end
+	return _emit_raw(ctx, lo, hi, SchedKind.ALU as u32)
+end
+
+// _em_cb0(ctx, dst, s0, byte_off, kind: CB_MOV/CB_IADDCC/CB_IADDX)
+function _em_cb0(ctx: *LowerCtx, dst: u32, s0: u32, byte_off: u32, kind: u32): i64
+	local lo: u32 = 0
+	local hi: u32 = 0
+	local sk: u32 = SchedKind.ALU as u32
+	if ctx.isa == ISA_SM30 then
+		local off: u32 = byte_off & 0xffff
+		lo = ((dst & 0x3f) << 14) | (off << 26)
+		if kind ~= CB_MOV then
+			lo = lo | ((s0 & 0x3f) << 20)
+		end
+		hi = off >> 6
+		if kind == CB_MOV then
+			lo = lo | 4 | (0xf << 5) | (PRED_PT << 10)
+			hi = hi | (0x0a << 26) | (1 << 14)
+		else
+			lo = lo | 3 | (PRED_PT << 10)
+			hi = hi | (0x12 << 26) | (1 << 14)
+			if kind == CB_IADDCC then
+				hi = hi | (1 << 16)
+				sk = SchedKind.ALU_CC as u32
+			else
+				lo = lo | (1 << 6)
+			end
+		end
+	elseif ctx.isa == ISA_SM35 then
+		local off: u32 = (byte_off >> 2) & 0x3fff
+		lo = ((dst & 0xff) << 2) | (off << 23) | 2 | (PRED_PT << 18)
+		if kind ~= CB_MOV then
+			lo = lo | ((s0 & 0xff) << 10)
+		end
+		hi = off >> 9
+		if kind == CB_MOV then
+			hi = hi | (0x64c << 20) | (0xf << 10)
+		else
+			hi = hi | (0x608 << 20)
+			if kind == CB_IADDCC then
+				hi = hi | (1 << 18)
+				sk = SchedKind.ALU_CC as u32
+			else
+				hi = hi | (1 << 14)
+			end
+		end
+	else
+		local off: u32 = (byte_off >> 2) & 0x3fff
+		lo = (dst & 0xff) | (off << 20) | (PRED_PT << 16)
+		if kind ~= CB_MOV then
+			lo = lo | ((s0 & 0xff) << 8)
+		end
+		hi = off >> 12
+		if kind == CB_MOV then
+			hi = hi | (0x4c98 << 16) | (0xf << 7)
+		else
+			hi = hi | (0x4c10 << 16)
+			if kind == CB_IADDCC then
+				hi = hi | (1 << 15)
+				sk = SchedKind.ALU_CC as u32
+			else
+				hi = hi | (1 << 11)
+			end
+		end
+	end
+	return _emit_raw(ctx, lo, hi, sk)
+end
+
+// _em_rel_ctl(ctx, kind: REL_BRA/SSY/PBK, pred4) -> insn_off (>= 0) or < 0 err
+function _em_rel_ctl(ctx: *LowerCtx, kind: u32, pred4: u32): i64
+	local ioff: u64 = _next_ip(ctx)
+	local lo: u32 = 0
+	local hi: u32 = 0
+	if ctx.isa == ISA_SM30 then
+		lo = (pred4 << 10) | 7
+		if kind == REL_BRA then
+			lo = lo | (0xf << 5)
+			hi = 0x10 << 26
+		elseif kind == REL_SSY then
+			hi = 0x18 << 26
+		else
+			hi = 0x1a << 26
+		end
+	elseif ctx.isa == ISA_SM35 then
+		lo = (pred4 << 18) | (0xf << 2)
+		if kind == REL_BRA then
+			hi = 0x120 << 20
+		elseif kind == REL_SSY then
+			hi = 0x148 << 20
+		else
+			hi = 0x150 << 20
+		end
+	else
+		lo = (pred4 << 16) | 0xf
+		if kind == REL_BRA then
+			hi = 0xe240 << 16
+		elseif kind == REL_SSY then
+			hi = 0xe290 << 16
+		else
+			hi = 0xe2a0 << 16
+		end
+	end
+	local rc: i64 = _emit_raw(ctx, lo, hi, SchedKind.CTRL as u32)
+	if rc ~= 0 then
+		return rc
+	end
+	return ioff as i64
+end
+
+// _em_cmp_pred(ctx, pdst, s0, s1, cmp_op, cmp_type)
+function _em_cmp_pred(ctx: *LowerCtx, pdst: u32, s0: u32, s1: u32, cmp_op: u32, cmp_type: u32): i64
+	local hw_cmp: u32 = 5
+	if cmp_op == (shir.SH_CMP_LT as u32) then
+		hw_cmp = 1
+	elseif cmp_op == (shir.SH_CMP_LE as u32) then
+		hw_cmp = 3
+	elseif cmp_op == (shir.SH_CMP_GT as u32) then
+		hw_cmp = 4
+	elseif cmp_op == (shir.SH_CMP_GE as u32) then
+		hw_cmp = 6
+	elseif cmp_op == (shir.SH_CMP_EQ as u32) then
+		hw_cmp = 2
+	end
+
+	local lo: u32 = 0
+	local hi: u32 = 0
+	if ctx.isa == ISA_SM30 then
+		lo = ((pdst & 7) << 17) | ((s0 & 0x3f) << 20) | ((s1 & 0x3f) << 26) | (PRED_PT << 10) | (PRED_PT << 14)
+		hi = (hw_cmp << 23) | (PRED_PT << 17)
+		if cmp_type == (shir.SH_CMPTYPE_F32 as u32) then
+			hi = hi | (0x08 << 26)
+		else
+			lo = lo | 3
+			if cmp_type == (shir.SH_CMPTYPE_S32 as u32) then
+				lo = lo | (1 << 5)
+			end
+			hi = hi | (0x06 << 26)
+		end
+	elseif ctx.isa == ISA_SM35 then
+		lo = ((pdst & 7) << 5) | ((s0 & 0xff) << 10) | ((s1 & 0xff) << 23) | 2 | (PRED_PT << 2) | (PRED_PT << 18)
+		if cmp_type == (shir.SH_CMPTYPE_F32 as u32) then
+			hi = (hw_cmp << 19) | (0xdd8 << 20) | (PRED_PT << 10)
+		else
+			hi = (hw_cmp << 20) | (0xdb0 << 20) | (PRED_PT << 10)
+			if cmp_type == (shir.SH_CMPTYPE_S32 as u32) then
+				hi = hi | (1 << 19)
+			end
+		end
+	else
+		lo = ((pdst & 7) << 3) | ((s0 & 0xff) << 8) | ((s1 & 0xff) << 20) | PRED_PT | (PRED_PT << 16)
+		if cmp_type == (shir.SH_CMPTYPE_F32 as u32) then
+			hi = (hw_cmp << 16) | (0x5bb0 << 16) | (PRED_PT << 7)
+		else
+			hi = (hw_cmp << 17) | (0x5b60 << 16) | (PRED_PT << 7)
+			if cmp_type == (shir.SH_CMPTYPE_S32 as u32) then
+				hi = hi | (1 << 16)
+			end
+		end
+	end
+	return _emit_raw(ctx, lo, hi, SchedKind.PRED as u32)
+end
+
+// _em_sel(ctx, dst, s0, s1_or_imm, pred4, is_imm)
+function _em_sel(ctx: *LowerCtx, dst: u32, s0: u32, s1_or_imm: u32, pred4: u32, is_imm: u32): i64
+	local p4: u32 = pred4 & 0xf
+	local lo: u32 = 0
+	local hi: u32 = 0
+	if ctx.isa == ISA_SM30 then
+		lo = ((dst & 0x3f) << 14) | ((s0 & 0x3f) << 20) | 4 | (PRED_PT << 10)
+		if is_imm ~= 0 then
+			lo = lo | ((s1_or_imm & 0x7ffff) << 26)
+			hi = ((s1_or_imm >> 6) & 0x1fff) | (0x08 << 26) | (3 << 14) | (p4 << 17)
+		else
+			lo = lo | ((s1_or_imm & 0x3f) << 26)
+			hi = (0x08 << 26) | (p4 << 17)
+		end
+	elseif ctx.isa == ISA_SM35 then
+		lo = ((dst & 0xff) << 2) | ((s0 & 0xff) << 10) | (PRED_PT << 18)
+		if is_imm ~= 0 then
+			lo = lo | ((s1_or_imm & 0x7ffff) << 23) | 1
+			hi = ((s1_or_imm >> 9) & 0x3ff) | (0xc50 << 20) | (p4 << 10)
+		else
+			lo = lo | ((s1_or_imm & 0xff) << 23) | 2
+			hi = (0xe50 << 20) | (p4 << 10)
+		end
+	else
+		lo = (dst & 0xff) | ((s0 & 0xff) << 8) | (PRED_PT << 16)
+		if is_imm ~= 0 then
+			lo = lo | ((s1_or_imm & 0x7ffff) << 20)
+			hi = ((s1_or_imm >> 12) & 0x7f) | (0x38a0 << 16) | (p4 << 7)
+		else
+			lo = lo | ((s1_or_imm & 0xff) << 20)
+			hi = (0x5ca0 << 16) | (p4 << 7)
+		end
+	end
+	return _emit_raw(ctx, lo, hi, SchedKind.ALU as u32)
+end
+
+// _em_ffma_prmt(ctx, dst, s0, s1_or_sel, s2, mode: 0=FFMA, 1=FNMA, 2=PRMT_IMM)
+function _em_ffma_prmt(ctx: *LowerCtx, dst: u32, s0: u32, s1_or_sel: u32, s2: u32, mode: u32): i64
+	local lo: u32 = 0
+	local hi: u32 = 0
+	if ctx.isa == ISA_SM30 then
+		lo = ((dst & 0x3f) << 14) | ((s0 & 0x3f) << 20) | (PRED_PT << 10)
+		hi = (s2 & 0x3f) << 17
+		if mode == 2 then
+			local sel: u32 = s1_or_sel & 0xffff
+			lo = lo | (sel << 26) | 4
+			hi = hi | (sel >> 6) | (0x09 << 26) | (3 << 14)
+		else
+			lo = lo | ((s1_or_sel & 0x3f) << 26)
+			if mode == 1 then
+				lo = lo | (1 << 9)
+			end
+			hi = hi | (0x0c << 26)
+		end
+	elseif ctx.isa == ISA_SM35 then
+		lo = ((dst & 0xff) << 2) | ((s0 & 0xff) << 10) | (PRED_PT << 18)
+		hi = (s2 & 0xff) << 10
+		if mode == 2 then
+			local sel: u32 = s1_or_sel & 0xffff
+			lo = lo | (sel << 23) | 1
+			hi = hi | (sel >> 9) | (0xb60 << 20)
+		else
+			lo = lo | ((s1_or_sel & 0xff) << 23) | 2
+			hi = hi | (0xcc0 << 20)
+			if mode == 1 then
+				hi = hi | (1 << 19)
+			end
+		end
+	else
+		lo = (dst & 0xff) | ((s0 & 0xff) << 8) | (PRED_PT << 16)
+		hi = (s2 & 0xff) << 7
+		if mode == 2 then
+			local sel: u32 = s1_or_sel & 0xffff
+			lo = lo | (sel << 20)
+			hi = hi | (sel >> 12) | (0x36c0 << 16)
+		else
+			lo = lo | ((s1_or_sel & 0xff) << 20)
+			hi = hi | (0x5980 << 16)
+			if mode == 1 then
+				hi = hi | (1 << 16)
+			end
+		end
+	end
+	return _emit_raw(ctx, lo, hi, SchedKind.ALU as u32)
+end
+
+// _em_atom(ctx, dst, addr_reg, data_reg, kind: ATOM_*)
+function _em_atom(ctx: *LowerCtx, dst: u32, addr_reg: u32, data_reg: u32, kind: u32): i64
+	local lo: u32 = 0
+	local hi: u32 = 0
+	if ctx.isa == ISA_SM30 then
+		lo = ((data_reg & 0x3f) << 14) | ((addr_reg & 0x3f) << 20) | 5 | (PRED_PT << 10)
+		hi = (dst & 0x3f) << 11
+		if kind == ATOM_ADD_U32 then
+			hi = hi | (0x15 << 26) | (RZ_SM30 << 17)
+		elseif kind == ATOM_ADD_F32 then
+			lo = lo | (1 << 9)
+			hi = hi | (0x1d << 26) | (RZ_SM30 << 17)
+		else
+			lo = lo | (9 << 5)
+			hi = hi | (((data_reg + 1) & 0x3f) << 17) | (0x15 << 26)
+		end
+	elseif ctx.isa == ISA_SM35 then
+		lo = ((dst & 0xff) << 2) | ((addr_reg & 0xff) << 10) | ((data_reg & 0xff) << 23) | 2 | (PRED_PT << 18)
+		if kind == ATOM_ADD_U32 then
+			hi = (0x680 << 20) | (1 << 19)
+		elseif kind == ATOM_ADD_F32 then
+			hi = (0x680 << 20) | (1 << 19) | (3 << 20)
+		else
+			hi = (0x778 << 20) | (1 << 19)
+		end
+	else
+		lo = (dst & 0xff) | ((addr_reg & 0xff) << 8) | ((data_reg & 0xff) << 20) | (PRED_PT << 16)
+		if kind == ATOM_ADD_U32 then
+			hi = 0xed01 << 16
+		elseif kind == ATOM_ADD_F32 then
+			hi = 0xed07 << 16
+		else
+			hi = 0xeef1 << 16
+		end
+	end
+	return _emit_raw(ctx, lo, hi, SchedKind.VAR_RW as u32)
+end
+
+// _em_buf_addr(ctx, bidx, byte_off_reg) -> S0:S1 = c[0][bidx*8] + zext64(byte_off_reg)
+function _em_buf_addr(ctx: *LowerCtx, bidx: u32, byte_off_reg: u32): i64
+	local cb_off: u32 = bidx << 3
+	local rc: i64 = _em_cb0(ctx, ctx.scr, byte_off_reg, cb_off, CB_IADDCC)
+	if rc ~= 0 then
+		return rc
+	end
+	return _em_cb0(ctx, ctx.scr + 1, ctx.rz, cb_off + 4, CB_IADDX)
+end
+
+// _em_ipa_tex(ctx, dst, s0_attr_byte_or_uv, s1_invw_or_hnd, mode: 0=IPA_PASS, 1=TEX2D, 2=IPA_MUL)
+function _em_ipa_tex(ctx: *LowerCtx, dst: u32, s0: u32, s1: u32, mode: u32): i64
+	local lo: u32 = 0
+	local hi: u32 = 0
+	if mode ~= 1 then
+		local attr: u32 = s0 & 0x3ff
+		if ctx.isa == ISA_SM30 then
+			lo = ((dst & 0x3f) << 14) | ((s1 & 0x3f) << 26) | (PRED_PT << 10) | (RZ_SM30 << 20)
+			if mode == 2 then
+				lo = lo | (1 << 6)
+			end
+			hi = attr | (0x30 << 26) | (RZ_SM30 << 17)
+		elseif ctx.isa == ISA_SM35 then
+			lo = ((dst & 0xff) << 2) | (attr << 31) | ((s1 & 0xff) << 23) | 2 | (RZ_SM35 << 10) | (PRED_PT << 18)
+			hi = (attr >> 1) | (0x748 << 20) | (RZ_SM35 << 10)
+			if mode == 2 then
+				hi = hi | (1 << 21)
+			end
+		else
+			lo = (dst & 0xff) | (attr << 28) | ((s1 & 0xff) << 20) | (RZ_SM35 << 8) | (PRED_PT << 16)
+			hi = (attr >> 4) | (0xe000 << 16) | (RZ_SM35 << 7) | (PRED_PT << 15)
+			if mode == 2 then
+				hi = hi | (1 << 22)
+			end
+		end
+		return _emit_raw(ctx, lo, hi, SchedKind.VAR_W as u32)
+	end
+
+	if ctx.isa == ISA_SM30 then
+		lo = ((dst & 0x3f) << 14) | ((s0 & 0x3f) << 20) | 6 | (2 << 7) | (PRED_PT << 10) | (RZ_SM30 << 26)
+		hi = (0x20 << 26) | 0xff | (0xf << 14) | (1 << 18) | (2 << 19) | (1 << 25)
+	elseif ctx.isa == ISA_SM35 then
+		lo = ((dst & 0xff) << 2) | ((s0 & 0xff) << 10) | 2 | (PRED_PT << 18) | (RZ_SM35 << 23)
+		hi = (0x7d8 << 20) | 2 | (0xf << 2) | (2 << 6) | (1 << 12)
+	else
+		lo = (dst & 0xff) | ((s0 & 0xff) << 8) | ((s1 & 0xff) << 20) | (PRED_PT << 16) | (2 << 28) | 0x80000000
+		hi = (0xdeb8 << 16) | 0x7 | (1 << 5)
+	end
+	local rc: i64 = _emit_raw(ctx, lo, hi, SchedKind.VAR_RW as u32)
+	if rc ~= 0 then
+		return rc
+	end
+	if ctx.isa ~= ISA_SM50 then
+		return _em_tbl(ctx, 0, 0, 0, OpRow.TEXBAR0 as u32)
+	end
+	return 0
+end
+
+function _cf_entry(ctx: *LowerCtx, sp: u32): *CfEntry
+	return (ctx.cf_base + ((sp as u64) << 4)) as *CfEntry
+end
+
+// ============================================================================
+// Main Lowering Engine: lower_with_prov(ir, out_buf, out_cap, out_art, sm, prov_sink) -> i64
+// ============================================================================
+
+export function lower_with_prov(ir: *const u8, out_buf: *u8, out_cap: usize, out_art: *u8, sm: u32, prov_sink: *u8): i64
+	if (ir as u64) == 0 or (out_buf as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (out_cap as u64) < 128 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+
+	local isa: u32 = 0
+	local bundle_n: u32 = 0
+	if sm == 30 then
+		isa = ISA_SM30
+		bundle_n = 7
+	elseif sm >= 32 and sm <= 37 then
+		isa = ISA_SM35
+		bundle_n = 7
+	elseif sm >= 50 and sm <= 62 then
+		isa = ISA_SM50
+		bundle_n = 3
+	else
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	local sir: *const shir.ShaderIr = ir as *const shir.ShaderIr
+	local nops: u64 = sir.count
+	local ops_va: u64 = sir.ops
+	if nops == 0 or ops_va == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (sir.num_bufs & 0xff) > MAX_BUFS then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	local cf_buf: [16]CfEntry
+	local rz_reg: u32 = RZ_SM35
+	if isa == ISA_SM30 then
+		rz_reg = RZ_SM30
+	end
+
+	local ctx: LowerCtx = {
+		out_buf = out_buf as u64,
+		out_cap = out_cap as u64,
+		pos = 0,
+		bundle_hdr = 0,
+		prov_sink = prov_sink as u64,
+		cf_base = (&cf_buf[0]) as u64,
+		slot = bundle_n,
+		bundle_n = bundle_n,
+		isa = isa,
+		sm = sm,
+		rz = rz_reg,
+		..0
+	}
+
+	local ops: *const shir.ShaderIrOp = ops_va as *const shir.ShaderIrOp
+
+	// ---- Pass 1: Compact max_vreg scan ----
+	local max_vreg: u32 = 0
+	local idx: u64 = 0
+	while idx < nops do
+		local op_p: *const shir.ShaderIrOp = &ops[idx]
+		local opc: u32 = op_p.op as u32
+		local d: u32 = op_p.dst as u32
+		local s0: u32 = op_p.src0 as u32
+		local s1: u32 = op_p.src1 as u32
+
+		// dst is a vreg except control/meta/store_u32/store_shared/fs_out/vs_prim_id/discard
+		if opc ~= (shir.SH_OP_END as u32)
+			and opc ~= (shir.SH_OP_STORE_U32 as u32)
+			and opc ~= (shir.SH_OP_IF as u32)
+			and opc ~= (shir.SH_OP_ELSE as u32)
+			and opc ~= (shir.SH_OP_ENDIF as u32)
+			and opc ~= (shir.SH_OP_WHILE_BEGIN as u32)
+			and opc ~= (shir.SH_OP_WHILE_COND as u32)
+			and opc ~= (shir.SH_OP_WHILE_END as u32)
+			and opc ~= (shir.SH_OP_STORE_SHARED_U32 as u32)
+			and opc ~= (shir.SH_OP_BARRIER as u32)
+			and opc ~= (shir.SH_OP_SHARED_BYTES as u32)
+			and opc ~= (shir.SH_OP_FS_OUT as u32)
+			and opc ~= (shir.SH_OP_VS_EXPORT_PRIM_ID as u32)
+			and opc ~= (shir.SH_OP_DISCARD as u32)
+		then
+			local v: u32 = d
+			if opc == (shir.SH_OP_SAMPLE_TEX2D as u32) then
+				v = v + 3
+			end
+			if v > max_vreg then
+				max_vreg = v
+			end
+		end
+
+		// src0 is a vreg except mov_imm/unif/sys/load_u32/bary/meta/control-no-args
+		if opc ~= (shir.SH_OP_END as u32)
+			and opc ~= (shir.SH_OP_MOV_IMM as u32)
+			and opc ~= (shir.SH_OP_MOV_UNIFORM as u32)
+			and opc ~= (shir.SH_OP_MOV_SYS as u32)
+			and opc ~= (shir.SH_OP_LOAD_U32 as u32)
+			and opc ~= (shir.SH_OP_ELSE as u32)
+			and opc ~= (shir.SH_OP_ENDIF as u32)
+			and opc ~= (shir.SH_OP_WHILE_BEGIN as u32)
+			and opc ~= (shir.SH_OP_WHILE_END as u32)
+			and opc ~= (shir.SH_OP_BARRIER as u32)
+			and opc ~= (shir.SH_OP_SHARED_BYTES as u32)
+			and opc ~= (shir.SH_OP_BARY_F as u32)
+			and opc ~= (shir.SH_OP_FS_OUT as u32)
+			and opc ~= (shir.SH_OP_VS_EXPORT_PRIM_ID as u32)
+			and opc ~= (shir.SH_OP_DISCARD as u32)
+		then
+			local v: u32 = s0
+			if opc == (shir.SH_OP_PACK_UNORM4X8_F32 as u32) then
+				v = v + 3
+			end
+			if v > max_vreg then
+				max_vreg = v
+			end
+		end
+
+		// src1 is a vreg for 2+ reg ops & loads/stores
+		if opc == (shir.SH_OP_ADD_U32 as u32) or opc == (shir.SH_OP_SUB_U32 as u32)
+			or opc == (shir.SH_OP_MUL_U32 as u32) or opc == (shir.SH_OP_AND_U32 as u32)
+			or opc == (shir.SH_OP_OR_U32 as u32) or opc == (shir.SH_OP_XOR_U32 as u32)
+			or opc == (shir.SH_OP_STORE_U32 as u32) or opc == (shir.SH_OP_LOAD_U32 as u32)
+			or opc == (shir.SH_OP_FADD as u32) or opc == (shir.SH_OP_FSUB as u32)
+			or opc == (shir.SH_OP_FMUL as u32) or opc == (shir.SH_OP_FMIN as u32)
+			or opc == (shir.SH_OP_FMAX as u32) or opc == (shir.SH_OP_FMA as u32)
+			or opc == (shir.SH_OP_IF as u32) or opc == (shir.SH_OP_WHILE_COND as u32)
+			or opc == (shir.SH_OP_STORE_SHARED_U32 as u32) or opc == (shir.SH_OP_ATOMIC_ADD_U32 as u32)
+			or opc == (shir.SH_OP_SAMPLE_TEX2D as u32) or opc == (shir.SH_OP_SELECT as u32)
+			or opc == (shir.SH_OP_PACK_F16 as u32) or opc == (shir.SH_OP_CMP as u32)
+			or opc == (shir.SH_OP_FMAMK as u32) or opc == (shir.SH_OP_FMAAK as u32)
+			or opc == (shir.SH_OP_FNMA as u32) or opc == (shir.SH_OP_ATOMIC_ADD_F32 as u32)
+			or opc == (shir.SH_OP_ATOMIC_CAS_U32 as u32) or opc == (shir.SH_OP_MIN_U32 as u32)
+			or opc == (shir.SH_OP_MAX_U32 as u32) or opc == (shir.SH_OP_MIN_S32 as u32)
+			or opc == (shir.SH_OP_MAX_S32 as u32)
+		then
+			if s1 > max_vreg then
+				max_vreg = s1
+			end
+		end
+
+		// 3rd vreg in imm32[7:0] for FMA/FNMA/SELECT/ATOMIC_CAS_U32
+		if opc == (shir.SH_OP_FMA as u32) or opc == (shir.SH_OP_FNMA as u32)
+			or opc == (shir.SH_OP_SELECT as u32) or opc == (shir.SH_OP_ATOMIC_CAS_U32 as u32)
+		then
+			local v: u32 = op_p.imm32 & 0xff
+			if v > max_vreg then
+				max_vreg = v
+			end
+		end
+
+		idx = idx + 1
+	end
+
+	if max_vreg >= MAX_VREGS then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local scr: u32 = (max_vreg + 4) & 0xfc
+	ctx.scr = scr
+	local full_regs: u32 = scr + 4
+	if full_regs > ctx.rz then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+
+	// ---- Pass 2: Main 83-op Lowering Loop ----
+	idx = 0
+	while idx < nops do
+		ctx.cur_ir_idx = idx as u32
+		local op_p: *const shir.ShaderIrOp = &ops[idx]
+		local opc: u32 = op_p.op as u32
+		local d: u32 = op_p.dst as u32
+		local s0: u32 = op_p.src0 as u32
+		local s1: u32 = op_p.src1 as u32
+		local imm: u32 = op_p.imm32
+		local rc: i64 = 0
+
+		if opc == (shir.SH_OP_END as u32) then
+			break
+		elseif opc == (shir.SH_OP_MOV_IMM as u32) then
+			rc = _em_imm32(&ctx, d, s0, imm, ImmKind.MOV as u32)
+		elseif opc == (shir.SH_OP_MOV_REG as u32) then
+			rc = _em_tbl(&ctx, d, 0, s0, OpRow.MOV_REG as u32)
+		elseif opc == (shir.SH_OP_MOV_UNIFORM as u32) then
+			if s0 >= MAX_UNIFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _em_cb0(&ctx, d, 0, (s0 << 2) + (nvr.CB0_UNIF_BASE as u32), CB_MOV)
+		elseif opc == (shir.SH_OP_MOV_SYS as u32) then
+			if s0 <= (shir.SH_SYS_LOCAL_ID_Z as u32) then
+				rc = _em_tbl(&ctx, d, 0, s0 + SR_TID_X, OpRow.S2R as u32)
+			elseif s0 <= (shir.SH_SYS_WG_ID_Z as u32) then
+				rc = _em_tbl(&ctx, d, 0, (s0 - 3) + SR_CTAID_X, OpRow.S2R as u32)
+			elseif s0 <= (shir.SH_SYS_GLOBAL_ID_Z as u32) then
+				local ldim: u32 = sir.local_z
+				local cta_sr: u32 = SR_CTAID_X + 2
+				if s0 == (shir.SH_SYS_GLOBAL_ID_X as u32) then
+					ldim = sir.local_x
+					cta_sr = SR_CTAID_X
+				elseif s0 == (shir.SH_SYS_GLOBAL_ID_Y as u32) then
+					ldim = sir.local_y
+					cta_sr = SR_CTAID_X + 1
+				end
+				if ldim == 0 then
+					ldim = 1
+				end
+				rc = _em_tbl(&ctx, scr, 0, cta_sr, OpRow.S2R as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_imm32(&ctx, scr + 1, 0, ldim, ImmKind.MOV as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, scr, scr, scr + 1, OpRow.IMUL as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, scr + 1, 0, (s0 - 6) + SR_TID_X, OpRow.S2R as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, d, scr, scr + 1, OpRow.IADD as u32)
+			else
+				if s0 >= (shir.SH_SYS_COUNT as u32) then
+					return gt.GPU_ERR_INVALID as i64
+				end
+				rc = _em_imm32(&ctx, d, 0, 0, ImmKind.MOV as u32)
+			end
+		elseif opc == (shir.SH_OP_ADD_U32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.IADD as u32)
+		elseif opc == (shir.SH_OP_SUB_U32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.ISUB as u32)
+		elseif opc == (shir.SH_OP_MUL_U32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.IMUL as u32)
+		elseif opc == (shir.SH_OP_AND_U32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.LOP_AND as u32)
+		elseif opc == (shir.SH_OP_OR_U32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.LOP_OR as u32)
+		elseif opc == (shir.SH_OP_XOR_U32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.LOP_XOR as u32)
+		elseif opc == (shir.SH_OP_SHL_U32_IMM as u32) then
+			rc = _em_tbl(&ctx, d, s0, imm & 31, OpRow.SHL_IMM as u32)
+		elseif opc == (shir.SH_OP_SHR_U32_IMM as u32) then
+			rc = _em_tbl(&ctx, d, s0, imm & 31, OpRow.SHRU_IMM as u32)
+		elseif opc == (shir.SH_OP_SHR_S32_IMM as u32) then
+			rc = _em_tbl(&ctx, d, s0, imm & 31, OpRow.SHRS_IMM as u32)
+		elseif opc == (shir.SH_OP_ADD_U32_IMM as u32) then
+			rc = _em_imm32(&ctx, d, s0, imm, ImmKind.IADD as u32)
+		elseif opc == (shir.SH_OP_AND_U32_IMM as u32) then
+			rc = _em_imm32(&ctx, d, s0, imm, ImmKind.AND as u32)
+		elseif opc == (shir.SH_OP_OR_U32_IMM as u32) then
+			rc = _em_imm32(&ctx, d, s0, imm, ImmKind.OR as u32)
+		elseif opc == (shir.SH_OP_MIN_U32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.MIN_U32 as u32)
+		elseif opc == (shir.SH_OP_MAX_U32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.MAX_U32 as u32)
+		elseif opc == (shir.SH_OP_MIN_S32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.MIN_S32 as u32)
+		elseif opc == (shir.SH_OP_MAX_S32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.MAX_S32 as u32)
+		elseif opc == (shir.SH_OP_FADD as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.FADD as u32)
+		elseif opc == (shir.SH_OP_FSUB as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.FSUB as u32)
+		elseif opc == (shir.SH_OP_FMUL as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.FMUL as u32)
+		elseif opc == (shir.SH_OP_FMIN as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.FMIN as u32)
+		elseif opc == (shir.SH_OP_FMAX as u32) then
+			rc = _em_tbl(&ctx, d, s0, s1, OpRow.FMAX as u32)
+		elseif opc == (shir.SH_OP_FNEG as u32) then
+			rc = _em_tbl(&ctx, d, s0, ctx.rz, OpRow.FNEG as u32)
+		elseif opc == (shir.SH_OP_FABS as u32) then
+			rc = _em_tbl(&ctx, d, s0, ctx.rz, OpRow.FABS as u32)
+		elseif opc == (shir.SH_OP_FSAT as u32) then
+			rc = _em_tbl(&ctx, d, s0, ctx.rz, OpRow.FSAT as u32)
+		elseif opc == (shir.SH_OP_FMA as u32) then
+			rc = _em_ffma_prmt(&ctx, d, s0, s1, imm & 0xff, 0)
+		elseif opc == (shir.SH_OP_FNMA as u32) then
+			rc = _em_ffma_prmt(&ctx, d, s0, s1, imm & 0xff, 1)
+		elseif opc == (shir.SH_OP_FRCP as u32) then
+			rc = _em_tbl(&ctx, d, s0, 4, OpRow.MUFU as u32)
+		elseif opc == (shir.SH_OP_FRSQ as u32) then
+			rc = _em_tbl(&ctx, d, s0, 5, OpRow.MUFU as u32)
+		elseif opc == (shir.SH_OP_FLOG2 as u32) then
+			rc = _em_tbl(&ctx, d, s0, 3, OpRow.MUFU as u32)
+		elseif opc == (shir.SH_OP_FFLOOR as u32) then
+			rc = _em_tbl(&ctx, d, 0, s0, OpRow.FLOOR as u32)
+		elseif opc == (shir.SH_OP_U32_TO_F32 as u32) then
+			rc = _em_tbl(&ctx, d, 0, s0, OpRow.I2F_U as u32)
+		elseif opc == (shir.SH_OP_S32_TO_F32 as u32) then
+			rc = _em_tbl(&ctx, d, 0, s0, OpRow.I2F_S as u32)
+		elseif opc == (shir.SH_OP_F32_TO_U32 as u32) then
+			rc = _em_tbl(&ctx, d, 0, s0, OpRow.F2I_U as u32)
+		elseif opc == (shir.SH_OP_F32_TO_S32 as u32) then
+			rc = _em_tbl(&ctx, d, 0, s0, OpRow.F2I_S as u32)
+		elseif opc == (shir.SH_OP_F16_LO_TO_F32 as u32) then
+			rc = _em_tbl(&ctx, d, 0, s0, OpRow.F16_LO as u32)
+		elseif opc == (shir.SH_OP_F16_HI_TO_F32 as u32) then
+			rc = _em_tbl(&ctx, d, 0, s0, OpRow.F16_HI as u32)
+		elseif opc == (shir.SH_OP_LOAD_SHARED_U32 as u32) then
+			rc = _em_tbl(&ctx, d, s0, 0, OpRow.LDS as u32)
+		elseif opc == (shir.SH_OP_STORE_SHARED_U32 as u32) then
+			rc = _em_tbl(&ctx, s1, s0, 0, OpRow.STS as u32)
+		elseif opc == (shir.SH_OP_BARRIER as u32) then
+			ctx.flags = ctx.flags | 1
+			rc = _em_tbl(&ctx, 0, 0, 0, OpRow.MEMBAR_GL as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, 0, 0, 0, OpRow.BAR as u32)
+		elseif opc == (shir.SH_OP_SHARED_BYTES as u32) then
+			if imm > (shir.SH_MAX_SHARED_BYTES as u32) then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			local s16: u32 = imm
+			if s16 ~= 0 then
+				s16 = (s16 + 15) >> 4
+			end
+			ctx.flags = (ctx.flags & 0xff) | ((s16 & 0xffff) << 8)
+		elseif opc == (shir.SH_OP_BARY_F as u32) then
+			// Perspective-correct interpolation: IPA.PASS S0, a[0x7c], RZ -> MUFU.RCP S0, S0 -> IPA.MUL dst, a[0x80+slot*4], S0
+			rc = _em_ipa_tex(&ctx, scr, 0x7c, ctx.rz, 0)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr, scr, 4, OpRow.MUFU as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_ipa_tex(&ctx, d, (s0 + 32) << 2, scr, 2)
+		elseif opc == (shir.SH_OP_FS_OUT as u32) then
+			if d >= (shir.SH_MRT_MAX as u32) then
+				return gt.GPU_ERR_INVALID as i64
+			end
+		elseif opc == (shir.SH_OP_VS_EXPORT_PRIM_ID as u32) then
+			rc = 0
+		elseif opc == (shir.SH_OP_DISCARD as u32) then
+			rc = _em_tbl(&ctx, 0, 0, 0, OpRow.KIL as u32)
+		elseif opc == (shir.SH_OP_LOAD_U32 as u32) then
+			if s0 >= MAX_BUFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _em_buf_addr(&ctx, s0, s1)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, d, scr, 0, OpRow.LDG as u32)
+		elseif opc == (shir.SH_OP_STORE_U32 as u32) then
+			if d >= MAX_BUFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _em_buf_addr(&ctx, d, s0)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, s1, scr, 0, OpRow.STG as u32)
+		elseif opc == (shir.SH_OP_ATOMIC_ADD_U32 as u32) or opc == (shir.SH_OP_ATOMIC_ADD_F32 as u32) then
+			if imm >= MAX_BUFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _em_buf_addr(&ctx, imm, s0)
+			if rc ~= 0 then
+				return rc
+			end
+			local ak: u32 = ATOM_ADD_F32
+			if opc == (shir.SH_OP_ATOMIC_ADD_U32 as u32) then
+				ak = ATOM_ADD_U32
+			end
+			rc = _em_atom(&ctx, d, scr, s1, ak)
+		elseif opc == (shir.SH_OP_ATOMIC_CAS_U32 as u32) then
+			local bidx: u32 = (imm >> 8) & 0xff
+			if bidx >= MAX_BUFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _em_buf_addr(&ctx, bidx, s0)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr + 2, 0, s1, OpRow.MOV_REG as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr + 3, 0, imm & 0xff, OpRow.MOV_REG as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_atom(&ctx, d, scr, scr + 2, ATOM_CAS_U32)
+		elseif opc == (shir.SH_OP_FSIN as u32) or opc == (shir.SH_OP_FCOS as u32) or opc == (shir.SH_OP_FEXP2 as u32) then
+			local rro_op: u32 = OpRow.RRO_SC as u32
+			if opc == (shir.SH_OP_FEXP2 as u32) then
+				rro_op = OpRow.RRO_EX2 as u32
+			end
+			rc = _em_tbl(&ctx, scr, 0, s0, rro_op)
+			if rc ~= 0 then
+				return rc
+			end
+			local mop: u32 = 2
+			if opc == (shir.SH_OP_FCOS as u32) then
+				mop = 0
+			elseif opc == (shir.SH_OP_FSIN as u32) then
+				mop = 1
+			end
+			rc = _em_tbl(&ctx, d, scr, mop, OpRow.MUFU as u32)
+		elseif opc == (shir.SH_OP_FSIN_TURN as u32) or opc == (shir.SH_OP_FCOS_TURN as u32) then
+			rc = _em_imm32(&ctx, scr + 1, 0, F32_TWO_PI, ImmKind.MOV as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr + 1, s0, scr + 1, OpRow.FMUL as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr, 0, scr + 1, OpRow.RRO_SC as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			local mop: u32 = 1
+			if opc == (shir.SH_OP_FCOS_TURN as u32) then
+				mop = 0
+			end
+			rc = _em_tbl(&ctx, d, scr, mop, OpRow.MUFU as u32)
+		elseif opc == (shir.SH_OP_FSQRT as u32) then
+			if sm >= 52 then
+				rc = _em_tbl(&ctx, d, s0, 8, OpRow.MUFU as u32)
+			else
+				// IEEE-754 exact 0.0/-0.0/+inf guarded x * RSQ(x) on SM30/SM35/SM50
+				rc = _em_tbl(&ctx, scr, 0, s0, OpRow.MOV_REG as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, scr + 1, scr, 5, OpRow.MUFU as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, scr + 1, scr, scr + 1, OpRow.FMUL as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_cmp_pred(&ctx, PRED_P0, scr, ctx.rz, shir.SH_CMP_EQ as u32, shir.SH_CMPTYPE_F32 as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_sel(&ctx, scr + 1, scr, scr + 1, PRED_P0, 0)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_imm32(&ctx, scr + 2, 0, F32_POS_INF, ImmKind.MOV as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_cmp_pred(&ctx, PRED_P0, scr, scr + 2, shir.SH_CMP_EQ as u32, shir.SH_CMPTYPE_F32 as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_sel(&ctx, d, scr, scr + 1, PRED_P0, 0)
+			end
+		elseif opc == (shir.SH_OP_FFRACT as u32) then
+			rc = _em_tbl(&ctx, scr, 0, s0, OpRow.FLOOR as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, d, s0, scr, OpRow.FSUB as u32)
+		elseif opc == (shir.SH_OP_PACK_F16 as u32) then
+			rc = _em_tbl(&ctx, scr, 0, s0, OpRow.F32_F16 as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr + 1, 0, s1, OpRow.F32_F16 as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_ffma_prmt(&ctx, d, scr, 0x5410, scr + 1, 2)
+		elseif opc == (shir.SH_OP_FADD_IMM as u32) or opc == (shir.SH_OP_FSUB_IMM as u32)
+			or opc == (shir.SH_OP_FMUL_IMM as u32) or opc == (shir.SH_OP_FMIN_IMM as u32)
+			or opc == (shir.SH_OP_FMAX_IMM as u32) or opc == (shir.SH_OP_FRSUB_IMM as u32)
+			or opc == (shir.SH_OP_FMAMK as u32) or opc == (shir.SH_OP_FMAAK as u32)
+		then
+			rc = _em_imm32(&ctx, scr, 0, imm, ImmKind.MOV as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			if opc == (shir.SH_OP_FADD_IMM as u32) then
+				rc = _em_tbl(&ctx, d, s0, scr, OpRow.FADD as u32)
+			elseif opc == (shir.SH_OP_FSUB_IMM as u32) then
+				rc = _em_tbl(&ctx, d, s0, scr, OpRow.FSUB as u32)
+			elseif opc == (shir.SH_OP_FMUL_IMM as u32) then
+				rc = _em_tbl(&ctx, d, s0, scr, OpRow.FMUL as u32)
+			elseif opc == (shir.SH_OP_FMIN_IMM as u32) then
+				rc = _em_tbl(&ctx, d, s0, scr, OpRow.FMIN as u32)
+			elseif opc == (shir.SH_OP_FMAX_IMM as u32) then
+				rc = _em_tbl(&ctx, d, s0, scr, OpRow.FMAX as u32)
+			elseif opc == (shir.SH_OP_FRSUB_IMM as u32) then
+				rc = _em_tbl(&ctx, d, scr, s0, OpRow.FSUB as u32)
+			elseif opc == (shir.SH_OP_FMAMK as u32) then
+				rc = _em_ffma_prmt(&ctx, d, s0, scr, s1, 0)
+			else
+				rc = _em_ffma_prmt(&ctx, d, s0, s1, scr, 0)
+			end
+		elseif opc == (shir.SH_OP_CMP as u32) then
+			rc = _em_cmp_pred(&ctx, PRED_P0, s0, s1, imm & 0xff, (imm >> 8) & 0xff)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_sel(&ctx, d, ctx.rz, 1, PRED_P0 | 8, 1)
+		elseif opc == (shir.SH_OP_SELECT as u32) then
+			rc = _em_cmp_pred(&ctx, PRED_P0, s0, ctx.rz, shir.SH_CMP_NE as u32, shir.SH_CMPTYPE_U32 as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_sel(&ctx, d, s1, imm & 0xff, PRED_P0, 0)
+		elseif opc == (shir.SH_OP_IF as u32) then
+			if ctx.cf_sp >= CF_MAX then
+				return gt.GPU_ERR_UNSUPPORTED as i64
+			end
+			local ssy_off: i64 = _em_rel_ctl(&ctx, REL_SSY, PRED_PT)
+			if ssy_off < 0 then
+				return ssy_off
+			end
+			rc = _em_cmp_pred(&ctx, PRED_P0, s0, s1, imm & 0xff, (imm >> 8) & 0xff)
+			if rc ~= 0 then
+				return rc
+			end
+			local bra_off: i64 = _em_rel_ctl(&ctx, REL_BRA, PRED_P0 | 8)
+			if bra_off < 0 then
+				return bra_off
+			end
+			local cfe: *CfEntry = _cf_entry(&ctx, ctx.cf_sp)
+			cfe.kind = CF_IF
+			cfe.ssy_off = ssy_off as u32
+			cfe.bra_off = bra_off as u32
+			cfe.hdr_off = 0
+			ctx.cf_sp = ctx.cf_sp + 1
+			if ctx.cf_sp > ctx.max_cf then
+				ctx.max_cf = ctx.cf_sp
+			end
+		elseif opc == (shir.SH_OP_ELSE as u32) then
+			if ctx.cf_sp == 0 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			local cfe: *CfEntry = _cf_entry(&ctx, ctx.cf_sp - 1)
+			if cfe.kind ~= CF_IF then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			cfe.kind = CF_IF_ELSE
+			rc = _em_tbl(&ctx, 0, 0, 0, OpRow.SYNC as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _patch_rel(&ctx, cfe.bra_off, _next_ip(&ctx))
+		elseif opc == (shir.SH_OP_ENDIF as u32) then
+			if ctx.cf_sp == 0 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			ctx.cf_sp = ctx.cf_sp - 1
+			local cfe: *CfEntry = _cf_entry(&ctx, ctx.cf_sp)
+			if cfe.kind == CF_IF then
+				rc = _patch_rel(&ctx, cfe.bra_off, _next_ip(&ctx))
+				if rc ~= 0 then
+					return rc
+				end
+			elseif cfe.kind ~= CF_IF_ELSE then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _em_tbl(&ctx, 0, 0, 0, OpRow.SYNC as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _patch_rel(&ctx, cfe.ssy_off, _next_ip(&ctx))
+		elseif opc == (shir.SH_OP_WHILE_BEGIN as u32) then
+			if ctx.cf_sp >= CF_MAX then
+				return gt.GPU_ERR_UNSUPPORTED as i64
+			end
+			local pbk_off: i64 = _em_rel_ctl(&ctx, REL_PBK, PRED_PT)
+			if pbk_off < 0 then
+				return pbk_off
+			end
+			local hdr_ip: u64 = _next_ip(&ctx)
+			local cfe: *CfEntry = _cf_entry(&ctx, ctx.cf_sp)
+			cfe.kind = CF_WHILE
+			cfe.ssy_off = pbk_off as u32
+			cfe.bra_off = 0
+			cfe.hdr_off = hdr_ip as u32
+			ctx.cf_sp = ctx.cf_sp + 1
+			if ctx.cf_sp > ctx.max_cf then
+				ctx.max_cf = ctx.cf_sp
+			end
+		elseif opc == (shir.SH_OP_WHILE_COND as u32) then
+			rc = _em_cmp_pred(&ctx, PRED_P0, s0, s1, imm & 0xff, (imm >> 8) & 0xff)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, 0, 0, 0, OpRow.BRK_NP0 as u32)
+		elseif opc == (shir.SH_OP_WHILE_END as u32) then
+			if ctx.cf_sp == 0 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			ctx.cf_sp = ctx.cf_sp - 1
+			local cfe: *CfEntry = _cf_entry(&ctx, ctx.cf_sp)
+			if cfe.kind ~= CF_WHILE then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			local back_off: i64 = _em_rel_ctl(&ctx, REL_BRA, PRED_PT)
+			if back_off < 0 then
+				return back_off
+			end
+			rc = _patch_rel(&ctx, back_off as u32, cfe.hdr_off as u64)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _patch_rel(&ctx, cfe.ssy_off, _next_ip(&ctx))
+		elseif opc == (shir.SH_OP_BFE_U32 as u32) then
+			rc = _em_tbl(&ctx, scr, s0, imm & 31, OpRow.SHRU_IMM as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			local w: u32 = (imm >> 8) & 31
+			local mask: u32 = 0
+			if w ~= 0 then
+				mask = (1 << w) - 1
+			end
+			rc = _em_imm32(&ctx, d, scr, mask, ImmKind.AND as u32)
+		elseif opc == (shir.SH_OP_UNPACK_UNORM4X8_F32 as u32) then
+			rc = _em_tbl(&ctx, scr, s0, (imm & 3) << 3, OpRow.SHRU_IMM as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_imm32(&ctx, scr, scr, 0xff, ImmKind.AND as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr, 0, scr, OpRow.I2F_U as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_imm32(&ctx, scr + 1, 0, F32_INV_255, ImmKind.MOV as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, d, scr, scr + 1, OpRow.FMUL as u32)
+		elseif opc == (shir.SH_OP_PACK_UNORM4X8_F32 as u32) then
+			rc = _em_imm32(&ctx, scr + 1, 0, 0, ImmKind.MOV as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_imm32(&ctx, scr + 2, 0, F32_255, ImmKind.MOV as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_imm32(&ctx, scr + 3, 0, 0x3f000000, ImmKind.MOV as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			local lane: u32 = 0
+			while lane < 4 do
+				rc = _em_tbl(&ctx, scr, s0 + lane, ctx.rz, OpRow.FSAT as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_ffma_prmt(&ctx, scr, scr, scr + 2, scr + 3, 0)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, scr, 0, scr, OpRow.F2I_U as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				if lane ~= 0 then
+					rc = _em_tbl(&ctx, scr, scr, lane << 3, OpRow.SHL_IMM as u32)
+					if rc ~= 0 then
+						return rc
+					end
+				end
+				rc = _em_tbl(&ctx, scr + 1, scr, scr + 1, OpRow.LOP_OR as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				lane = lane + 1
+			end
+			rc = _em_tbl(&ctx, d, 0, scr + 1, OpRow.MOV_REG as u32)
+		elseif opc == (shir.SH_OP_DDX as u32) or opc == (shir.SH_OP_DDY as u32) then
+			local xor_lane: u32 = 2
+			if opc == (shir.SH_OP_DDX as u32) then
+				xor_lane = 1
+			end
+			rc = _em_tbl(&ctx, scr, s0, xor_lane, OpRow.SHFL_BFLY as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr + 1, 0, SR_LANEID, OpRow.S2R as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_imm32(&ctx, scr + 1, scr + 1, xor_lane, ImmKind.AND as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_cmp_pred(&ctx, PRED_P0, scr + 1, ctx.rz, shir.SH_CMP_NE as u32, shir.SH_CMPTYPE_U32 as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr + 2, scr, s0, OpRow.FSUB as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_tbl(&ctx, scr + 3, s0, scr, OpRow.FSUB as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _em_sel(&ctx, d, scr + 3, scr + 2, PRED_P0, 0)
+		elseif opc == (shir.SH_OP_SAMPLE_TEX2D as u32) then
+			if imm >= MAX_TEXS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			local tex_off: u32 = (imm << 2) + (nvr.CB0_TEX_BASE as u32)
+			local hnd_reg: u32 = 0
+			if isa ~= ISA_SM50 then
+				rc = _em_cb0(&ctx, scr, 0, tex_off, CB_MOV)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, scr + 1, 0, s0, OpRow.MOV_REG as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, scr + 2, 0, s1, OpRow.MOV_REG as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, scr + 3, 0, ctx.rz, OpRow.MOV_REG as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				hnd_reg = 0
+			else
+				rc = _em_tbl(&ctx, scr, 0, s0, OpRow.MOV_REG as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_tbl(&ctx, scr + 1, 0, s1, OpRow.MOV_REG as u32)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _em_cb0(&ctx, scr + 2, 0, tex_off, CB_MOV)
+				if rc ~= 0 then
+					return rc
+				end
+				hnd_reg = scr + 2
+			end
+			local tex_dst: u32 = d
+			if (d & 3) ~= 0 then
+				tex_dst = scr
+			end
+			rc = _em_ipa_tex(&ctx, tex_dst, scr, hnd_reg, 1)
+			if rc ~= 0 then
+				return rc
+			end
+			if (d & 3) ~= 0 then
+				local c: u32 = 0
+				while c < 4 do
+					rc = _em_tbl(&ctx, d + c, 0, scr + c, OpRow.MOV_REG as u32)
+					if rc ~= 0 then
+						return rc
+					end
+					c = c + 1
+				end
+			end
+		else
+			return gt.GPU_ERR_UNSUPPORTED as i64
+		end
+
+		if rc ~= 0 then
+			return rc
+		end
+		idx = idx + 1
+	end
+
+	// ---- Epilogue: Verify balanced CF, emit EXIT + BRA $ + pad to 128B ----
+	if ctx.cf_sp ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local rc_exit: i64 = _em_tbl(&ctx, 0, 0, 0, OpRow.EXIT as u32)
+	if rc_exit ~= 0 then
+		return rc_exit
+	end
+	local bra_off: i64 = _em_rel_ctl(&ctx, REL_BRA, PRED_PT)
+	if bra_off < 0 then
+		return bra_off
+	end
+	local rc_patch: i64 = _patch_rel(&ctx, bra_off as u32, bra_off as u64)
+	if rc_patch ~= 0 then
+		return rc_patch
+	end
+	while (ctx.pos & 127) ~= 0 do
+		local rc_nop: i64 = _em_tbl(&ctx, 0, 0, 0, OpRow.NOP as u32)
+		if rc_nop ~= 0 then
+			return rc_nop
+		end
+	end
+
+	if (out_art as u64) ~= 0 then
+		local art: *shir.ShaderArtifact = out_art as *shir.ShaderArtifact
+		art.code_bytes = ctx.pos
+		art.instr_units = (ctx.pos >> 3) as u32
+		local fr: u32 = full_regs
+		if fr < 4 then
+			fr = 4
+		end
+		art.full_regs = fr
+		art.const_vec4s = (nvr.CB0_SIZE as u32) >> 4
+		art.buf_cbase = nvr.CB0_BUF_CBASE_VEC4 as u32
+		art.user_cbase = nvr.CB0_USER_CBASE_VEC4 as u32
+		art.flags = ctx.flags | (ctx.sm << 24)
+	end
+	return ctx.pos as i64
+end
+
+end

@@ -1,0 +1,609 @@
+// std/gpu/nvidia/compute.hydro — Layer 1: NVIDIA QMD v0.6/v1.7/v2.1/v2.2/v3.0, CB0 & Compute Pushbuffer Emitters
+// Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/nvidia/regs.asm), Layer 1 (std/gpu/nvidia/cmd.asm).
+// Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
+// Verified against NVIDIA open-gpu-doc cl{a0,a1,b0,b1,c0,c1,c3,c7}c0qmd.h + nvdriver gv100.rs.
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/nvidia/regs.asm" as nvr
+import "std/gpu/nvidia/cmd.asm" as nvcmd
+
+// ============================================================================
+// Compute Dispatch Descriptor (96 bytes)
+// ============================================================================
+
+export const QMD_FLAG_ENABLE_SEM0: u32 = 1 << 0
+export const QMD_FLAG_SEM0_ONE_WORD: u32 = 1 << 1
+export const QMD_FLAG_SEM0_64BIT: u32 = 1 << 2
+export const QMD_FLAG_INV_CACHES: u32 = 1 << 3
+
+export struct ComputeDesc
+	prog_va:       u64 // +0  49-bit shader program VA (128B aligned)
+	cb0_va:        u64 // +8  49-bit CB0 VA (256B aligned)
+	sem_va:        u64 // +16 40-bit release semaphore 0 VA
+	sem_payload:   u64 // +24 32-bit (v2.2) or 64-bit (v3.0) release payload
+	grid_x:        u32 // +32 CTA_RASTER_WIDTH
+	grid_y:        u32 // +36 CTA_RASTER_HEIGHT
+	grid_z:        u32 // +40 CTA_RASTER_DEPTH
+	block_x:       u32 // +44 CTA_THREAD_DIMENSION0
+	block_y:       u32 // +48 CTA_THREAD_DIMENSION1
+	block_z:       u32 // +52 CTA_THREAD_DIMENSION2
+	reg_count:     u32 // +56 REGISTER_COUNT_V (clamped >= 4)
+	shared_bytes:  u32 // +60 SHARED_MEMORY_SIZE (rounded up to 256B)
+	barrier_count: u32 // +64 BARRIER_COUNT (0..16)
+	cb0_bytes:     u32 // +68 CB0 size in bytes (16B aligned, default 512)
+	qmd_ver:       u32 // +72 0=v0.6 (Kepler A), 1=v1.7 (Kepler B/Maxwell), 21=v2.1 (Pascal), 2=v2.2 (Volta/Turing), 3=v3.0 (Ampere/Ada)
+	flags:         u32 // +76 QMD_FLAG_*
+	min_smem_cfg:  u32 // +80 0 -> default QMD_SMEM_CFG_8K (3)
+	max_smem_cfg:  u32 // +84 0 -> default 25 (v2.2) / 17 (v3.0)
+	tgt_smem_cfg:  u32 // +88 0 -> default QMD_SMEM_CFG_8K (3)
+	_pad0:         u32 // +92
+end
+const assert(sizeof(ComputeDesc) == 96)
+
+// ============================================================================
+// Portable Implementation (0 bytes emitted until caller writes `emit compute.text`)
+// ============================================================================
+
+region text
+
+export function pack_qmd(out_qmd256: *u8, desc: *const ComputeDesc): i64
+	if (out_qmd256 as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (desc as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local ver: u32 = desc.qmd_ver
+	if ver ~= (nvr.QMD_VER_06 as u32)
+		and ver ~= (nvr.QMD_VER_17 as u32)
+		and ver ~= (nvr.QMD_VER_21 as u32)
+		and ver ~= (nvr.QMD_VER_22 as u32)
+		and ver ~= (nvr.QMD_VER_30 as u32)
+	then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if desc.grid_x == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if desc.block_x == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	// Zero all 256 bytes (32 x u64)
+	local p64: *u64 = out_qmd256 as *u64
+	local zi: u64 = 0
+	local n64: u64 = (nvr.QMD_SIZE as u64) >> 3
+	while zi < n64 do
+		p64[zi] = 0
+		zi = zi + 1
+	end
+
+	local dst: *u32 = out_qmd256 as *u32
+	local flg: u32 = desc.flags
+
+	// Pre-Pascal QMD v0.6 (0) & v1.7 (1): Kepler / Maxwell
+	if ver <= (nvr.QMD_VER_17 as u32) then
+		// DW6 (out+24): SEMAPHORE_RELEASE_ENABLE0 (bit 10)
+		local dw6: u32 = 0
+		if (flg & QMD_FLAG_ENABLE_SEM0) ~= 0 then
+			dw6 = 1 << 10
+		end
+		dst[6] = dw6
+
+		// DW7 (out+28): INVALIDATE_*_CACHE bits [31:26] = 0xfc000000
+		if (flg & QMD_FLAG_INV_CACHES) ~= 0 then
+			dst[7] = 0xfc000000
+		end
+
+		// DW8 (out+32): PROGRAM_OFFSET (32-bit low offset relative to SET_PROGRAM_REGION_A/B)
+		dst[8] = desc.prog_va as u32
+
+		// DW11 (out+44): CWD_MEMBAR_TYPE(1<<16) | API_VISIBLE_CALL_LIMIT(1<<26) | RELEASE_MEMBAR_TYPE(1<<14)
+		local dw11: u32 = (1 << 16) | (1 << 26)
+		if (flg & QMD_FLAG_ENABLE_SEM0) ~= 0 then
+			dw11 = dw11 | (1 << 14)
+		end
+		dst[11] = dw11
+
+		// DW12 (out+48): CTA_RASTER_WIDTH
+		dst[12] = desc.grid_x
+		// DW13 (out+52): CTA_RASTER_HEIGHT[15:0] | CTA_RASTER_DEPTH[31:16]
+		local gy: u32 = desc.grid_y
+		if gy == 0 then
+			gy = 1
+		end
+		local gz: u32 = desc.grid_z
+		if gz == 0 then
+			gz = 1
+		end
+		dst[13] = (gy & 0xffff) | ((gz & 0xffff) << 16)
+
+		// DW17 (out+68): SHARED_MEMORY_SIZE[17:0] (rounded up to 0x100)
+		local smem: u32 = desc.shared_bytes
+		if smem ~= 0 then
+			smem = (smem + 0xff) & 0x3ff00
+		end
+		dst[17] = smem
+
+		// DW18 (out+72): QMD_VERSION[3:0] | QMD_MAJOR_VERSION[7:4] | CTA_THREAD_DIMENSION0[31:16]
+		local ver_bits: u32 = 0
+		if ver == (nvr.QMD_VER_06 as u32) then
+			ver_bits = (nvr.QMD_VER_0_6_MINOR as u32) | ((nvr.QMD_VER_0_6_MAJOR as u32) << 4)
+		else
+			ver_bits = (nvr.QMD_VER_1_7_MINOR as u32) | ((nvr.QMD_VER_1_7_MAJOR as u32) << 4)
+		end
+		dst[18] = ver_bits | ((desc.block_x & 0xffff) << 16)
+
+		// DW19 (out+76): CTA_THREAD_DIMENSION1[15:0] | CTA_THREAD_DIMENSION2[31:16]
+		local by: u32 = desc.block_y
+		if by == 0 then
+			by = 1
+		end
+		local bz: u32 = desc.block_z
+		if bz == 0 then
+			bz = 1
+		end
+		dst[19] = (by & 0xffff) | ((bz & 0xffff) << 16)
+
+		// DW20 (out+80): CONSTANT_BUFFER_VALID(0)[0] | L1_CONFIGURATION[31:29] (1=16K, 2=32K, 3=48K)
+		local dw20: u32 = 0
+		if desc.cb0_va ~= 0 then
+			dw20 = 1
+		end
+		local smem_kb: u32 = (desc.shared_bytes + 1023) >> 10
+		if smem_kb <= 16 then
+			dw20 = dw20 | ((nvr.QMD_L1_CFG_16K as u32) << 29)
+		elseif smem_kb <= 32 then
+			dw20 = dw20 | ((nvr.QMD_L1_CFG_32K as u32) << 29)
+		else
+			dw20 = dw20 | ((nvr.QMD_L1_CFG_48K as u32) << 29)
+		end
+		dst[20] = dw20
+
+		// DW23..25 (out+92..100): Release Semaphore 0
+		if (flg & QMD_FLAG_ENABLE_SEM0) ~= 0 then
+			local sva: u64 = desc.sem_va
+			dst[23] = sva as u32
+			local shi: u32 = ((sva >> 32) as u32) & 0xff
+			if (flg & QMD_FLAG_SEM0_ONE_WORD) ~= 0 then
+				shi = shi | 0x80000000
+			end
+			dst[24] = shi
+			dst[25] = desc.sem_payload as u32
+		end
+
+		// DW29..30 (out+116..120): CONSTANT_BUFFER 0 (40-bit VA, INVALIDATE=bit14, SIZE[31:15] unshifted bytes)
+		local cb0: u64 = desc.cb0_va
+		if cb0 ~= 0 then
+			dst[29] = cb0 as u32
+			local cb0_sz: u32 = desc.cb0_bytes
+			if cb0_sz == 0 then
+				cb0_sz = nvr.CB0_SIZE as u32
+			end
+			dst[30] = (((cb0 >> 32) as u32) & 0xff) | (1 << 14) | (cb0_sz << 15)
+		end
+
+		// DW45 (out+180): BARRIER_COUNT[31:27]
+		dst[45] = (desc.barrier_count & 0x1f) << 27
+
+		// DW46 (out+184): REGISTER_COUNT[31:24] (clamped >= 4)
+		local regs: u32 = desc.reg_count
+		if regs < 4 then
+			regs = 4
+		end
+		dst[46] = (regs & 0xff) << 24
+
+		// DW47 (out+188): SASS_VERSION[31:24] = 0x30
+		dst[47] = (nvr.QMD_SASS_VER_PREVOLTA as u32) << 24
+		return 0
+	end
+
+	// DW4 (bits 128..159): SM_GLOBAL_CACHING_ENABLE (bit 134 -> DW4[6])
+	// v2.1 & v2.2 also have SEMAPHORE_RELEASE_ENABLE0 (bit 138 -> DW4[10])
+	local dw4: u32 = 1 << 6
+	if ver ~= (nvr.QMD_VER_30 as u32) then
+		if (flg & QMD_FLAG_ENABLE_SEM0) ~= 0 then
+			dw4 = dw4 | (1 << 10)
+		end
+	end
+	dst[4] = dw4
+
+	// DW5 (bits 160..191): INVALIDATE_*_CACHE bits [191:186] -> DW5[31:26] = 0xfc000000
+	if (flg & QMD_FLAG_INV_CACHES) ~= 0 then
+		dst[5] = 0xfc000000
+	end
+
+	// DW11 (bits 352..383):
+	//   bit 366 (DW11[14]) = RELEASE_MEMBAR_TYPE (v2.1/v2.2: 1=FE_SYSMEMBAR)
+	//   bits 369:368 (DW11[17:16]) = CWD_MEMBAR_TYPE = 1 (L1_SYSMEMBAR)
+	//   bit 378 (DW11[26]) = API_VISIBLE_CALL_LIMIT = 1 (NO_CHECK)
+	local dw11: u32 = (1 << 16) | (1 << 26)
+	if ver ~= (nvr.QMD_VER_30 as u32) then
+		if (flg & QMD_FLAG_ENABLE_SEM0) ~= 0 then
+			dw11 = dw11 | (1 << 14)
+		end
+	end
+	dst[11] = dw11
+
+	// DW12..14: CTA_RASTER_WIDTH, HEIGHT[15:0], DEPTH[15:0]
+	dst[12] = desc.grid_x
+	local gy: u32 = desc.grid_y
+	if gy == 0 then
+		gy = 1
+	end
+	dst[13] = gy & 0xffff
+	local gz: u32 = desc.grid_z
+	if gz == 0 then
+		gz = 1
+	end
+	dst[14] = gz & 0xffff
+
+	// DW17 (bits 544..575): SHARED_MEMORY_SIZE[17:0] (rounded up to 0x100)
+	//   v2.2/v3.0 add MIN/MAX_SM_CONFIG_SHARED_MEM_SIZE; v2.1 leaves them 0.
+	local dw17: u32 = desc.shared_bytes
+	if dw17 ~= 0 then
+		dw17 = (dw17 + 0xff) & 0x3ff00
+	end
+	if ver ~= (nvr.QMD_VER_21 as u32) then
+		local min_cfg: u32 = desc.min_smem_cfg
+		if min_cfg == 0 then
+			min_cfg = nvr.QMD_SMEM_CFG_8K as u32
+		end
+		if ver == (nvr.QMD_VER_30 as u32) then
+			min_cfg = min_cfg & 0x3f
+		else
+			min_cfg = min_cfg & 0x7f
+		end
+		dw17 = dw17 | (min_cfg << 18)
+
+		local max_cfg: u32 = desc.max_smem_cfg
+		if max_cfg == 0 then
+			if ver == (nvr.QMD_VER_22 as u32) then
+				max_cfg = nvr.QMD_SMEM_CFG_96K as u32
+			else
+				max_cfg = nvr.QMD_SMEM_CFG_64K as u32
+			end
+		end
+		if ver == (nvr.QMD_VER_30 as u32) then
+			max_cfg = max_cfg & 0x3f
+		else
+			max_cfg = max_cfg & 0x7f
+		end
+		dw17 = dw17 | (max_cfg << 25)
+	end
+	dst[17] = dw17
+
+	// DW18 (bits 576..607): QMD_VERSION[3:0] | QMD_MAJOR_VERSION[7:4] | CTA_THREAD_DIMENSION0[31:16]
+	local ver_bits: u32 = 0
+	if ver == (nvr.QMD_VER_21 as u32) then
+		ver_bits = (nvr.QMD_VER_2_1_MINOR as u32) | ((nvr.QMD_VER_2_1_MAJOR as u32) << 4)
+	elseif ver == (nvr.QMD_VER_22 as u32) then
+		ver_bits = (nvr.QMD_VER_2_2_MINOR as u32) | ((nvr.QMD_VER_2_2_MAJOR as u32) << 4)
+	else
+		ver_bits = (nvr.QMD_VER_3_0_MINOR as u32) | ((nvr.QMD_VER_3_0_MAJOR as u32) << 4)
+	end
+	dst[18] = ver_bits | ((desc.block_x & 0xffff) << 16)
+
+	// DW19 (bits 608..639): CTA_THREAD_DIMENSION1[15:0] | CTA_THREAD_DIMENSION2[31:16]
+	local by: u32 = desc.block_y
+	if by == 0 then
+		by = 1
+	end
+	local bz: u32 = desc.block_z
+	if bz == 0 then
+		bz = 1
+	end
+	dst[19] = (by & 0xffff) | ((bz & 0xffff) << 16)
+
+	// DW20 (bits 640..671):
+	//   CONSTANT_BUFFER_VALID(0) [0] = 1 (when cb0_va != 0)
+	//   v2.2/v3.0 add REGISTER_COUNT_V [16:8] & TARGET_SM_CONFIG_SHARED_MEM_SIZE
+	//   v2.1 puts 8-bit REGISTER_COUNT at DW30[31:24] instead.
+	local dw20: u32 = 0
+	if desc.cb0_va ~= 0 then
+		dw20 = 1
+	end
+	local regs: u32 = desc.reg_count
+	if regs < 4 then
+		regs = 4
+	end
+	if ver == (nvr.QMD_VER_21 as u32) then
+		dst[20] = dw20
+		dst[30] = (regs & 0xff) << 24
+	else
+		dw20 = dw20 | ((regs & 0x1ff) << 8)
+		local tgt_cfg: u32 = desc.tgt_smem_cfg
+		if tgt_cfg == 0 then
+			tgt_cfg = nvr.QMD_SMEM_CFG_8K as u32
+		end
+		if ver == (nvr.QMD_VER_30 as u32) then
+			tgt_cfg = tgt_cfg & 0x3f
+		else
+			tgt_cfg = tgt_cfg & 0x7f
+		end
+		dw20 = dw20 | (tgt_cfg << 17)
+		if ver == (nvr.QMD_VER_30 as u32) then
+			if desc.shared_bytes ~= 0 then
+				dw20 = dw20 | (1 << 23)
+			end
+		end
+		dst[20] = dw20
+	end
+
+	// BARRIER_COUNT: v2.1/v2.2 DW29[31:27] (out+116), v3.0 DW23[31:27] (out+92)
+	local bar_bits: u32 = (desc.barrier_count & 0x1f) << 27
+	if ver ~= (nvr.QMD_VER_30 as u32) then
+		dst[29] = bar_bits
+	else
+		dst[23] = bar_bits
+	end
+
+	// Release Semaphore 0 (when QMD_FLAG_ENABLE_SEM0 set)
+	if (flg & QMD_FLAG_ENABLE_SEM0) ~= 0 then
+		local sva: u64 = desc.sem_va
+		if ver ~= (nvr.QMD_VER_30 as u32) then
+			// v2.1/v2.2: DW23=ADDR_LO, DW24[7:0]=ADDR_HI, DW24[31]=STRUCT_SZ (1=1W, 0=4W), DW25=PAYLOAD
+			dst[23] = sva as u32
+			local shi: u32 = ((sva >> 32) as u32) & 0xff
+			if (flg & QMD_FLAG_SEM0_ONE_WORD) ~= 0 then
+				shi = shi | 0x80000000
+			end
+			dst[24] = shi
+			dst[25] = desc.sem_payload as u32
+		else
+			// v3.0: DW24=ADDR_LO, DW25[7:0]=ADDR_HI, DW25[19]=MEMBAR(1=FE_SYSMEMBAR),
+			//       DW25[23]=ENABLE(1), DW25[29]=PAYLOAD64B, DW25[31:30]=STRUCT_SZ (1=1W, 0=4W)
+			//       DW26=PAYLOAD_LO, DW27=PAYLOAD_HI
+			dst[24] = sva as u32
+			local shi: u32 = (((sva >> 32) as u32) & 0xff) | (1 << 19) | (1 << 23)
+			if (flg & QMD_FLAG_SEM0_64BIT) ~= 0 then
+				shi = shi | (1 << 29)
+			end
+			if (flg & QMD_FLAG_SEM0_ONE_WORD) ~= 0 then
+				shi = shi | (1 << 30)
+			end
+			dst[25] = shi
+			dst[26] = desc.sem_payload as u32
+			dst[27] = (desc.sem_payload >> 32) as u32
+		end
+	end
+
+	// DW32..33 (out+128..132): CONSTANT_BUFFER 0 (49-bit VA, INVALIDATE=1, SIZE_SHIFTED4)
+	local cb0: u64 = desc.cb0_va
+	if cb0 ~= 0 then
+		dst[32] = cb0 as u32
+		local cb0_sz: u32 = desc.cb0_bytes
+		if cb0_sz == 0 then
+			cb0_sz = nvr.CB0_SIZE as u32
+		end
+		dst[33] = (((cb0 >> 32) as u32) & 0x1ffff) | (1 << 18) | (((cb0_sz >> 4) & 0x1fff) << 19)
+	end
+
+	// Program entry: v2.1 uses 32-bit DW8 PROGRAM_OFFSET; v2.2/v3.0 use 49-bit DW48..49 PROGRAM_ADDRESS
+	local pva: u64 = desc.prog_va
+	if ver == (nvr.QMD_VER_21 as u32) then
+		dst[8] = pva as u32
+	else
+		dst[48] = pva as u32
+		dst[49] = ((pva >> 32) as u32) & 0x1ffff
+	end
+	return 0
+end
+
+// pack_cb0(out_cb0, bufs_u64, num_bufs, unifs_u32, num_unifs) -> i64
+export function pack_cb0(out_cb0: *u8, bufs: *const u64, num_bufs: u32, unifs: *const u32, num_unifs: u32): i64
+	if (out_cb0 as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if num_bufs > 4 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if num_unifs > 64 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	// Zero 512 bytes
+	local dst64: *u64 = out_cb0 as *u64
+	local i: u64 = 0
+	local n64: u64 = (nvr.CB0_SIZE as u64) >> 3
+	while i < n64 do
+		dst64[i] = 0
+		i = i + 1
+	end
+	// Copy buffer VAs to [0x00..0x1f]
+	if (bufs as u64) ~= 0 then
+		local bi: u64 = 0
+		local nb: u64 = num_bufs as u64
+		while bi < nb do
+			dst64[bi] = bufs[bi]
+			bi = bi + 1
+		end
+	end
+	// Copy uniforms to [0x20..0x11f]
+	if (unifs as u64) ~= 0 then
+		local dst32: *u32 = ((out_cb0 as u64) + (nvr.CB0_UNIF_BASE as u64)) as *u32
+		local ui: u64 = 0
+		local nu: u64 = num_unifs as u64
+		while ui < nu do
+			dst32[ui] = unifs[ui]
+			ui = ui + 1
+		end
+	end
+	return 0
+end
+
+// emit_init_windows(stream, subch, cls_compute) -> i64
+export function emit_init_windows(stream: *u8, subch: u32, cls_compute: u32): i64
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	local rc: i64 = nvcmd.set_object(st, subch, cls_compute)
+	if rc ~= 0 then
+		return rc
+	end
+	if cls_compute < (nvr.CLS_PASCAL_COMPUTE_A as u32) then
+		rc = nvcmd.inc1(st, subch, nvr.MTH_CS_PREVOLTA_SET_SHARED_MEM_WINDOW as u32, nvr.SHADER_SHARED_WINDOW_VA as u32)
+		if rc ~= 0 then
+			return rc
+		end
+		rc = nvcmd.inc1(st, subch, nvr.MTH_CS_PREVOLTA_SET_LOCAL_MEM_WINDOW as u32, nvr.SHADER_LOCAL_WINDOW_VA as u32)
+		if rc ~= 0 then
+			return rc
+		end
+	else
+		rc = nvcmd.inc2(st, subch, nvr.MTH_CS_SET_SHARED_MEM_WINDOW_A as u32, 0, nvr.SHADER_SHARED_WINDOW_VA as u32)
+		if rc ~= 0 then
+			return rc
+		end
+		rc = nvcmd.inc2(st, subch, nvr.MTH_CS_SET_LOCAL_MEM_WINDOW_A as u32, 0, nvr.SHADER_LOCAL_WINDOW_VA as u32)
+		if rc ~= 0 then
+			return rc
+		end
+	end
+	if cls_compute >= (nvr.CLS_MAXWELL_COMPUTE_A as u32) and cls_compute < (nvr.CLS_VOLTA_COMPUTE_A as u32) then
+		return nvcmd.inc1(st, subch, nvr.MTH_CS_SET_MAXWELL_TEX_HDR as u32, 1)
+	end
+	return 0
+end
+
+// emit_program_region(stream, subch, prog_va) -> i64
+export function emit_program_region(stream: *u8, subch: u32, prog_va: u64): i64
+	if (prog_va >> 49) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	return nvcmd.inc2(st, subch, nvr.MTH_CS_SET_PROGRAM_REGION_A as u32, ((prog_va >> 32) as u32) & 0x1ffff, 0)
+end
+
+// emit_dispatch(stream, subch, cls_compute, qmd_va) -> i64
+export function emit_dispatch(stream: *u8, subch: u32, cls_compute: u32, qmd_va: u64): i64
+	if (qmd_va & 0xff) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (qmd_va >> 40) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	local rc: i64 = nvcmd.inc1(st, subch, nvr.MTH_CS_SEND_PCAS_A as u32, (qmd_va >> 8) as u32)
+	if rc ~= 0 then
+		return rc
+	end
+	if cls_compute < (nvr.CLS_AMPERE_COMPUTE_A as u32) then
+		return nvcmd.inc1(st, subch, nvr.MTH_CS_SEND_SIGNALING_PCAS_B as u32, nvr.PCAS_B_INVALIDATE_SCHEDULE as u32)
+	end
+	return nvcmd.inc1(st, subch, nvr.MTH_CS_SEND_SIGNALING_PCAS2_B as u32, nvr.PCAS2_B_INVALIDATE_COPY_SCHEDULE as u32)
+end
+
+export function emit_barrier(stream: *u8, subch: u32): i64
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	local rc: i64 = nvcmd.inc1(st, subch, nvr.MTH_WAIT_FOR_IDLE as u32, 0)
+	if rc ~= 0 then
+		return rc
+	end
+	return nvcmd.inc1(st, subch, nvr.MTH_CS_INVALIDATE_SHADER_CACHES_NO_WFI as u32, nvr.INV_CACHE_ALL as u32)
+end
+
+// emit_write32(stream, subch, va, val32) -> i64
+// Atomic 5-dword legacy REPORT_SEMAPHORE_A..D 1-word release.
+export function emit_write32(stream: *u8, subch: u32, va: u64, val32: u32): i64
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	if st.err ~= 0 then
+		return st.err as i64
+	end
+	local pos: u32 = st.pos_dw
+	if ((pos as u64) + 5) > (st.cap_dw as u64) then
+		st.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	st.pos_dw = pos + 5
+	local dst: *u32 = (st.base + ((pos as u64) << 2)) as *u32
+	dst[0] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (4 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((subch & 7) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_CS_REPORT_SEM_A as u32) >> 2)
+	dst[1] = ((va >> 32) as u32) & 0xff
+	dst[2] = va as u32
+	dst[3] = val32
+	dst[4] = (nvr.REPORT_SEM_D_OP_RELEASE as u32) | (nvr.REPORT_SEM_D_STRUCT_ONE_WORD as u32)
+	return 0
+end
+
+// emit_write64(stream, subch, cls_compute, va, val64) -> i64
+// Uses Ampere+ 64-bit report semaphore (0x0158..0x0168, 6 dwords) when cls >= 0xc6c0,
+// or two 32-bit report semaphores (10 dwords) on Volta/Turing.
+export function emit_write64(stream: *u8, subch: u32, cls_compute: u32, va: u64, val64: u64): i64
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	if st.err ~= 0 then
+		return st.err as i64
+	end
+	local pos: u32 = st.pos_dw
+	if cls_compute >= (nvr.CLS_AMPERE_COMPUTE_A as u32) then
+		if ((pos as u64) + 6) > (st.cap_dw as u64) then
+			st.err = gt.GPU_ERR_OVERFLOW as i32
+			return gt.GPU_ERR_OVERFLOW as i64
+		end
+		st.pos_dw = pos + 6
+		local dst: *u32 = (st.base + ((pos as u64) << 2)) as *u32
+		dst[0] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+			| (5 << (nvr.PB_COUNT_SHIFT as u32))
+			| ((subch & 7) << (nvr.PB_SUBCH_SHIFT as u32))
+			| ((nvr.MTH_CS_SEM_PAYLOAD_LO as u32) >> 2)
+		dst[1] = val64 as u32
+		dst[2] = (val64 >> 32) as u32
+		dst[3] = va as u32
+		dst[4] = ((va >> 32) as u32) & 0xff
+		dst[5] = (nvr.CS_SEM_EXEC_OP_RELEASE as u32)
+			| (nvr.CS_SEM_EXEC_STRUCT_TWO_WORDS as u32)
+			| (nvr.CS_SEM_EXEC_PAYLOAD_64BIT as u32)
+		return 0
+	end
+	if ((pos as u64) + 10) > (st.cap_dw as u64) then
+		st.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	st.pos_dw = pos + 10
+	local dst: *u32 = (st.base + ((pos as u64) << 2)) as *u32
+	local hdr: u32 = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (4 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((subch & 7) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_CS_REPORT_SEM_A as u32) >> 2)
+	local rel1: u32 = (nvr.REPORT_SEM_D_OP_RELEASE as u32) | (nvr.REPORT_SEM_D_STRUCT_ONE_WORD as u32)
+	dst[0] = hdr
+	dst[1] = ((va >> 32) as u32) & 0xff
+	dst[2] = va as u32
+	dst[3] = val64 as u32
+	dst[4] = rel1
+	local va4: u64 = va + 4
+	dst[5] = hdr
+	dst[6] = ((va4 >> 32) as u32) & 0xff
+	dst[7] = va4 as u32
+	dst[8] = (val64 >> 32) as u32
+	dst[9] = rel1
+	return 0
+end
+
+// emit_timestamp(stream, subch, va) -> i64
+// 4-word REPORT_SEMAPHORE write: GPU writes {0, 0, timestamp_lo, timestamp_hi} to va.
+export function emit_timestamp(stream: *u8, subch: u32, va: u64): i64
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	if st.err ~= 0 then
+		return st.err as i64
+	end
+	local pos: u32 = st.pos_dw
+	if ((pos as u64) + 5) > (st.cap_dw as u64) then
+		st.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	st.pos_dw = pos + 5
+	local dst: *u32 = (st.base + ((pos as u64) << 2)) as *u32
+	dst[0] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (4 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((subch & 7) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_CS_REPORT_SEM_A as u32) >> 2)
+	dst[1] = ((va >> 32) as u32) & 0xff
+	dst[2] = va as u32
+	dst[3] = 0
+	dst[4] = (nvr.REPORT_SEM_D_OP_RELEASE as u32) | (nvr.REPORT_SEM_D_STRUCT_FOUR_WORDS as u32)
+	return 0
+end
+
+end

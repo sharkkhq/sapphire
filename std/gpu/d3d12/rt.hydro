@@ -1,0 +1,347 @@
+// std/gpu/d3d12/rt.hydro — Layer 1: Composable Direct3D 12 Runtime Helpers (win64_a64 & win64_x64)
+// Zero Win32/PE hard dependencies: imports only Layer 0 d3d12.asm & dxgi.asm.
+// Emits 0 bytes on import. Pin-safe (never touches r15/x28). Caller owns all COM objects.
+
+module_version 1, 0, 0
+
+import "std/abi/d3d12.asm" as d3d
+import "std/abi/dxgi.asm" as dxgi
+
+asm [=[
+contract _cb_d12_com
+	callback
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+]=]
+
+struct _CreateResArgs
+	dev:        u64
+	hp:         u64
+	rd:         u64
+	init_state: u64
+	clear_val:  u64
+	out_res:    u64
+end
+
+region text, align=16
+
+// Standard D3D12 / DXGI COM IIDs (PC-relative inside text region)
+asm [=[
+align 4
+iid_IDXGIFactory4:
+	dword 0x1bc6ea02
+	word  0xef36, 0x464f
+	byte  0xbf, 0x0c, 0x21, 0xca, 0x39, 0xe5, 0x16, 0x8a
+
+iid_IDXGISwapChain3:
+	dword 0x94d99bdb
+	word  0xf1f8, 0x4ab0
+	byte  0xb2, 0x36, 0x7d, 0xa0, 0x17, 0x0e, 0xda, 0xb1
+
+iid_ID3D12Device:
+	dword 0x189819f1
+	word  0x1db6, 0x4b57
+	byte  0xbe, 0x54, 0x18, 0x21, 0x33, 0x9b, 0x85, 0xf7
+
+iid_ID3D12CommandQueue:
+	dword 0x0ec870a6
+	word  0x5d7e, 0x4c22
+	byte  0x8c, 0xfc, 0x5b, 0xaa, 0xe0, 0x76, 0x16, 0xed
+
+iid_ID3D12CommandAllocator:
+	dword 0x6102dee4
+	word  0xaf59, 0x4b09
+	byte  0xb9, 0x99, 0xb4, 0x4d, 0x73, 0xf0, 0x9b, 0x24
+
+iid_ID3D12GraphicsCommandList:
+	dword 0x5b160d0f
+	word  0xac1b, 0x4185
+	byte  0x8b, 0xa8, 0xb3, 0xae, 0x42, 0xa5, 0xa4, 0x55
+
+iid_ID3D12DescriptorHeap:
+	dword 0x8efb471d
+	word  0x616c, 0x4f49
+	byte  0x90, 0xf7, 0x12, 0x7b, 0xb7, 0x63, 0xfa, 0x51
+
+iid_ID3D12Resource:
+	dword 0x696442be
+	word  0xa72e, 0x4059
+	byte  0xbc, 0x79, 0x5b, 0x5c, 0x98, 0x04, 0x0f, 0xad
+
+iid_ID3D12Fence:
+	dword 0x0a753dcf
+	word  0xc4d8, 0x4b91
+	byte  0xad, 0xf6, 0xbe, 0x5a, 0x60, 0xd9, 0x5a, 0x76
+
+iid_ID3D12RootSignature:
+	dword 0xc54a6b66
+	word  0x72df, 0x4ee8
+	byte  0x8b, 0xe5, 0xa9, 0x46, 0xa1, 0x42, 0x92, 0x14
+
+iid_ID3D12PipelineState:
+	dword 0x765a30f3
+	word  0xf624, 0x4c6f
+	byte  0xa8, 0x28, 0xac, 0xe9, 0x48, 0x62, 0x24, 0x45
+]=]
+
+// Private Win64 COM vtable dispatch intrinsics (shadow-space + 8-arg COM ABI)
+
+noinline function _com_vcall1(obj: u64, slot_off: u64, out_ret: *u64)
+	asm aarch64 (in(o = obj @ abi.arg0, s = slot_off @ abi.arg1, p = out_ret @ abi.arg2), clobber(abi.volatile_gp, flags)) [=[
+stp x29, x30, [sp, -32]!
+str x2, [sp, 16]
+ldr x8, [x0]
+add x8, x8, x1
+ldr x8, [x8]
+blr x8 // advise:contract _cb_d12_com
+ldr x9, [sp, 16]
+str x0, [x9]
+ldp x29, x30, [sp], 32
+]=]
+	asm win64_x64 (in(o = obj @ abi.arg0, s = slot_off @ abi.arg1, p = out_ret @ abi.arg2), clobber(abi.volatile_gp, flags)) [=[
+sub rsp, 48
+mov [rsp + 32], r8
+mov r10, rdx
+mov rax, [rcx]
+call [rax + r10] // advise:contract _cb_d12_com
+mov r10, [rsp + 32]
+mov [r10], rax
+add rsp, 48
+]=]
+	asm sysv_x64 (in(o = obj @ abi.arg0, s = slot_off @ abi.arg1, p = out_ret @ abi.arg2), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+	asm darwin_x64 (in(o = obj @ abi.arg0, s = slot_off @ abi.arg1, p = out_ret @ abi.arg2), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+end
+
+noinline function _com_vcall2(obj: u64, a1: u64, slot_off: u64)
+	asm aarch64 (in(o = obj @ abi.arg0, p1 = a1 @ abi.arg1, s = slot_off @ abi.arg2), clobber(abi.volatile_gp, flags)) [=[
+stp x29, x30, [sp, -16]!
+ldr x8, [x0]
+add x8, x8, x2
+ldr x8, [x8]
+blr x8 // advise:contract _cb_d12_com
+ldp x29, x30, [sp], 16
+]=]
+	asm win64_x64 (in(o = obj @ abi.arg0, p1 = a1 @ abi.arg1, s = slot_off @ abi.arg2), clobber(abi.volatile_gp, flags)) [=[
+sub rsp, 32
+mov r10, r8
+mov rax, [rcx]
+call [rax + r10] // advise:contract _cb_d12_com
+add rsp, 32
+]=]
+	asm sysv_x64 (in(o = obj @ abi.arg0, p1 = a1 @ abi.arg1, s = slot_off @ abi.arg2), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+	asm darwin_x64 (in(o = obj @ abi.arg0, p1 = a1 @ abi.arg1, s = slot_off @ abi.arg2), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+end
+
+noinline function _com_vcall3(obj: u64, a1: u64, a2: u64, slot_off: u64)
+	asm aarch64 (in(o = obj @ abi.arg0, p1 = a1 @ abi.arg1, p2 = a2 @ abi.arg2, s = slot_off @ abi.arg3), clobber(abi.volatile_gp, flags)) [=[
+stp x29, x30, [sp, -16]!
+ldr x8, [x0]
+add x8, x8, x3
+ldr x8, [x8]
+blr x8 // advise:contract _cb_d12_com
+ldp x29, x30, [sp], 16
+]=]
+	asm win64_x64 (in(o = obj @ abi.arg0, p1 = a1 @ abi.arg1, p2 = a2 @ abi.arg2, s = slot_off @ abi.arg3), clobber(abi.volatile_gp, flags)) [=[
+sub rsp, 32
+mov r10, r9
+mov rax, [rcx]
+call [rax + r10] // advise:contract _cb_d12_com
+add rsp, 32
+]=]
+	asm sysv_x64 (in(o = obj @ abi.arg0, p1 = a1 @ abi.arg1, p2 = a2 @ abi.arg2, s = slot_off @ abi.arg3), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+	asm darwin_x64 (in(o = obj @ abi.arg0, p1 = a1 @ abi.arg1, p2 = a2 @ abi.arg2, s = slot_off @ abi.arg3), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+end
+
+noinline function _win_call2(fn_ptr: u64, a0: u64, a1: u64)
+	asm aarch64 (in(f = fn_ptr @ abi.arg2, p0 = a0 @ abi.arg0, p1 = a1 @ abi.arg1), clobber(abi.volatile_gp, flags)) [=[
+stp x29, x30, [sp, -16]!
+mov x8, x2
+blr x8 // advise:contract _cb_d12_com
+ldp x29, x30, [sp], 16
+]=]
+	asm win64_x64 (in(f = fn_ptr @ abi.arg2, p0 = a0 @ abi.arg0, p1 = a1 @ abi.arg1), clobber(abi.volatile_gp, flags)) [=[
+sub rsp, 32
+mov r10, r8
+call r10 // advise:contract _cb_d12_com
+add rsp, 32
+]=]
+	asm sysv_x64 (in(f = fn_ptr @ abi.arg2, p0 = a0 @ abi.arg0, p1 = a1 @ abi.arg1), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+	asm darwin_x64 (in(f = fn_ptr @ abi.arg2, p0 = a0 @ abi.arg0, p1 = a1 @ abi.arg1), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+end
+
+noinline function _com_create_committed_res(args: *const _CreateResArgs, out_hr: *i32)
+	asm aarch64 (in(p = args @ abi.arg0, o = out_hr @ abi.arg1), clobber(abi.volatile_gp, flags)) [=[
+stp x29, x30, [sp, -32]!
+str x1, [sp, 16]
+mov x9, x0
+ldr x0, [x9, _CreateResArgs.dev]
+ldr x1, [x9, _CreateResArgs.hp]
+mov x2, 0
+ldr x3, [x9, _CreateResArgs.rd]
+ldr x4, [x9, _CreateResArgs.init_state]
+ldr x5, [x9, _CreateResArgs.clear_val]
+adr x6, iid_ID3D12Resource
+ldr x7, [x9, _CreateResArgs.out_res]
+ldr x8, [x0]
+ldr x8, [x8, d3d.ID3D12DEV_CREATE_COMMITTED_RES]
+blr x8 // advise:contract _cb_d12_com
+ldr x9, [sp, 16]
+str w0, [x9]
+ldp x29, x30, [sp], 32
+]=]
+	asm win64_x64 (in(p = args @ abi.arg0, o = out_hr @ abi.arg1), clobber(abi.volatile_gp, flags)) [=[
+sub rsp, 80
+mov [rsp + 64], rdx
+mov r10, rcx
+mov rcx, [r10 + _CreateResArgs.dev]
+mov rdx, [r10 + _CreateResArgs.hp]
+xor r8d, r8d
+mov r9, [r10 + _CreateResArgs.rd]
+mov rax, [r10 + _CreateResArgs.init_state]
+mov [rsp + 32], rax
+mov rax, [r10 + _CreateResArgs.clear_val]
+mov [rsp + 40], rax
+lea rax, [rel iid_ID3D12Resource]
+mov [rsp + 48], rax
+mov rax, [r10 + _CreateResArgs.out_res]
+mov [rsp + 56], rax
+mov rax, [rcx]
+call [rax + d3d.ID3D12DEV_CREATE_COMMITTED_RES] // advise:contract _cb_d12_com
+mov r10, [rsp + 64]
+mov [r10], eax
+add rsp, 80
+]=]
+	asm sysv_x64 (in(p = args @ abi.arg0, o = out_hr @ abi.arg1), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+	asm darwin_x64 (in(p = args @ abi.arg0, o = out_hr @ abi.arg1), clobber(abi.volatile_gp, flags)) [=[
+nop
+]=]
+end
+
+// ---- Composable D3D12 Helper Routines ----
+
+// descriptor_cpu_handle(heap = ID3D12DescriptorHeap*) -> CPU descriptor handle (u64)
+export "c" function descriptor_cpu_handle(heap: *u8): u64
+	local out_h: u64 = 0
+	_com_vcall2(heap as u64, (&out_h) as u64, d3d.ID3D12DH_GET_CPU_START as u64)
+	return out_h
+end
+
+// transition_resource(cmdlist = ID3D12GraphicsCommandList*, res = ID3D12Resource*, before, after)
+export "c" function transition_resource(cmdlist: *u8, res: *u8, before: u32, after: u32)
+	local bar: d3d.D3d12ResourceBarrier = {
+		type = 0,
+		flags = 0,
+		resource = res as u64,
+		subresource = d3d.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES as u32,
+		state_before = before,
+		state_after = after,
+		_pad0 = 0
+	}
+	_com_vcall3(cmdlist as u64, 1, (&bar) as u64, d3d.ID3D12CL_RESOURCE_BARRIER as u64)
+end
+
+// create_buffer(dev = ID3D12Device*, size_bytes, heap_type, init_state, out = ID3D12Resource**) -> HRESULT
+export "c" function create_buffer(dev: *u8, size_bytes: u64, heap_type: u32, init_state: u32, out: *u8): i32
+	local hp: d3d.D3d12HeapProperties = {
+		type = heap_type,
+		creation_node_mask = 1,
+		visible_node_mask = 1,
+		..0
+	}
+	local rd: d3d.D3d12ResourceDesc = {
+		dimension = d3d.D3D12_RESOURCE_DIMENSION_BUFFER as u32,
+		width = size_bytes,
+		height = 1,
+		depth_or_array = 1,
+		mip_levels = 1,
+		sample_count = 1,
+		layout = d3d.D3D12_TEXTURE_LAYOUT_ROW_MAJOR as u32,
+		..0
+	}
+	local args: _CreateResArgs = {
+		dev = dev as u64,
+		hp = (&hp) as u64,
+		rd = (&rd) as u64,
+		init_state = init_state as u64,
+		clear_val = 0,
+		out_res = out as u64
+	}
+	local hr: i32 = 0
+	_com_create_committed_res(&args, &hr)
+	return hr
+end
+
+// create_depth_texture(dev = ID3D12Device*, width, height, out = ID3D12Resource**) -> HRESULT
+export "c" function create_depth_texture(dev: *u8, width: u64, height: u32, out: *u8): i32
+	local hp: d3d.D3d12HeapProperties = {
+		type = d3d.D3D12_HEAP_TYPE_DEFAULT as u32,
+		creation_node_mask = 1,
+		visible_node_mask = 1,
+		..0
+	}
+	local rd: d3d.D3d12ResourceDesc = {
+		dimension = d3d.D3D12_RESOURCE_DIMENSION_TEXTURE2D as u32,
+		width = width,
+		height = height,
+		depth_or_array = 1,
+		mip_levels = 1,
+		format = dxgi.DXGI_FORMAT_D32_FLOAT as u32,
+		sample_count = 1,
+		flags = d3d.D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL as u32,
+		..0
+	}
+	local cv: d3d.D3d12ClearValue = {
+		format = dxgi.DXGI_FORMAT_D32_FLOAT as u32,
+		c0 = 1.0 as f32,
+		c1 = 0.0 as f32,
+		c2 = 0.0 as f32,
+		c3 = 0.0 as f32
+	}
+	local args: _CreateResArgs = {
+		dev = dev as u64,
+		hp = (&hp) as u64,
+		rd = (&rd) as u64,
+		init_state = d3d.D3D12_RESOURCE_STATE_DEPTH_WRITE as u64,
+		clear_val = (&cv) as u64,
+		out_res = out as u64
+	}
+	local hr: i32 = 0
+	_com_create_committed_res(&args, &hr)
+	return hr
+end
+
+// fence_sync(queue = ID3D12CommandQueue*, fence = ID3D12Fence*, value, h_event, wait_fn)
+export "c" function fence_sync(queue: *u8, fence: *u8, value: u64, h_event: *u8, wait_fn: *u8)
+	_com_vcall3(queue as u64, fence as u64, value, d3d.ID3D12CQ_SIGNAL as u64)
+	local completed: u64 = 0
+	_com_vcall1(fence as u64, d3d.ID3D12FENCE_GET_COMPLETED as u64, &completed)
+	if completed >= value then
+		return
+	end
+	_com_vcall3(fence as u64, value, h_event as u64, d3d.ID3D12FENCE_SET_EVENT as u64)
+	_win_call2(wait_fn as u64, h_event as u64, 0xffffffff)
+end
+
+end

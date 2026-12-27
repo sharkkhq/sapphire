@@ -1,0 +1,1111 @@
+// std/gpu/nvidia/sass.hydro — Layer 1: NVIDIA SM70–SM89 128-bit SASS Encoder & Portable ShaderIr Lowerer
+// Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/nvidia/regs.asm), Layer 1 (std/gpu/shader_ir.asm).
+// Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
+// Covers Volta (SM70), Turing (SM75), Ampere (SM80/SM86), and Ada (SM89) via unified 128-bit SASS.
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/nvidia/regs.asm" as nvr
+
+// ============================================================================
+// SM70–SM89 128-bit SASS Encoding Constants
+// ============================================================================
+
+export const INSN_BYTES: u32 = 16
+export const CODE_ALIGN: u32 = 128
+
+export const GPR_RZ: u32 = 255
+export const UGPR_URZ: u32 = 63
+export const PRED_P0: u32 = 0
+export const PRED_PT: u32 = 7
+export const PRED_NOT_PT: u32 = 15
+export const BAR_NONE: u32 = 7
+
+export const MAX_VREG: u32 = 128
+export const MAX_BUFS: u32 = 4
+export const MAX_UNIFS: u32 = 64
+export const MAX_TEXS: u32 = 16
+export const CF_MAX: u32 = 16
+
+// ALU Forms (bits [11:9] added to 9-bit base opcode)
+export const FORM_RRR: u32 = 0x200
+export const FORM_RRI: u32 = 0x400
+export const FORM_RIR: u32 = 0x800
+export const FORM_RCR: u32 = 0xa00
+
+// 9-bit Base ALU Opcodes
+export const ALU_MOV: u32 = 0x002
+export const ALU_SEL: u32 = 0x007
+export const ALU_FMNMX: u32 = 0x009
+export const ALU_FSETP: u32 = 0x00b
+export const ALU_ISETP: u32 = 0x00c
+export const ALU_IADD3: u32 = 0x010
+export const ALU_LOP3: u32 = 0x012
+export const ALU_PRMT: u32 = 0x016
+export const ALU_IMNMX: u32 = 0x017
+export const ALU_SHF: u32 = 0x019
+export const ALU_FMUL: u32 = 0x020
+export const ALU_FADD: u32 = 0x021
+export const ALU_FFMA: u32 = 0x023
+export const ALU_IMAD: u32 = 0x024
+export const ALU_IMAD64: u32 = 0x025
+export const ALU_F2F: u32 = 0x104
+export const ALU_F2I: u32 = 0x105
+export const ALU_I2F: u32 = 0x106
+export const ALU_FRND: u32 = 0x107
+export const ALU_MUFU: u32 = 0x108
+
+// Full 12-bit Non-ALU Opcodes
+export const OP_NOP: u32 = 0x918
+export const OP_S2R: u32 = 0x919
+export const OP_LDG_SM70: u32 = 0x381
+export const OP_LDG_SM75: u32 = 0x981
+export const OP_STG_SM70: u32 = 0x386
+export const OP_STG_SM75: u32 = 0x986
+export const OP_LDS: u32 = 0x984
+export const OP_STS_SM70: u32 = 0x388
+export const OP_STS_SM75: u32 = 0x988
+export const OP_ATOMG_SM70: u32 = 0x3a8
+export const OP_ATOMG_SM75: u32 = 0x9a8
+export const OP_ATOMG_CAS: u32 = 0x3a9
+export const OP_MEMBAR: u32 = 0x992
+export const OP_BAR_SYNC: u32 = 0xb1d
+export const OP_BCLEAR: u32 = 0x355
+export const OP_BSSY: u32 = 0x945
+export const OP_BSYNC: u32 = 0x941
+export const OP_BREAK: u32 = 0x942
+export const OP_BRA: u32 = 0x947
+export const OP_EXIT: u32 = 0x94d
+export const OP_KIL: u32 = 0x95b
+export const OP_ALD: u32 = 0x321
+export const OP_AST: u32 = 0x322
+export const OP_IPA: u32 = 0x326
+export const OP_TEX_BINDLESS: u32 = 0x361
+export const OP_SHFL_IMM: u32 = 0xf89
+
+// S2R Special Register Indices
+export const SR_TID_X: u32 = 0x21
+export const SR_CTAID_X: u32 = 0x25
+
+// LOP3 8-bit Truth Table Values (src0=0xf0, src1=0xcc, src2=0xaa)
+export const LUT_AND: u32 = 0xc0
+export const LUT_OR: u32 = 0xfc
+export const LUT_XOR: u32 = 0x3c
+
+// MUFU Subops (inst[79:74] -> DW2[15:10])
+export const MUFU_COS: u32 = 0
+export const MUFU_SIN: u32 = 1
+export const MUFU_EX2: u32 = 2
+export const MUFU_LG2: u32 = 3
+export const MUFU_RCP: u32 = 4
+export const MUFU_RSQ: u32 = 5
+export const MUFU_SQRT: u32 = 8
+
+// IEEE-754 Float Bit Constants
+export const F32_255: u32 = 0x437f0000
+export const F32_INV_255: u32 = 0x3b808081 // 1.0f / 255.0f
+export const F32_INV_2PI: u32 = 0x3e22f983 // 1.0f / (2.0f * pi)
+
+// Pre-assembled DW2 & DW3 Helper Constants
+export const DW2_IADD3_DEF: u32 = GPR_RZ | (PRED_NOT_PT << 13) | (PRED_PT << 17) | (PRED_PT << 20) | (PRED_NOT_PT << 23)
+export const DW2_LOP3_BASE: u32 = GPR_RZ | (PRED_PT << 17) | (PRED_NOT_PT << 23)
+export const DW2_SHF_SHL: u32 = GPR_RZ | (2 << 9) | (1 << 11)
+export const DW2_SHF_SHRU: u32 = (3 << 9) | (1 << 11) | (1 << 12) | (1 << 16)
+export const DW2_SHF_SHRS: u32 = (2 << 9) | (1 << 11) | (1 << 12) | (1 << 16)
+export const DW2_FMUL_DEF: u32 = GPR_RZ | (4 << 20)
+export const DW2_PT_COND: u32 = PRED_PT << 23
+export const DW2_NPT_COND: u32 = PRED_NOT_PT << 23
+
+// DW3 Control Word Templates (wt_mask[25:20] injected dynamically by _emit_insn)
+export const CTRL_ALU_GPR: u32 = (6 << 9) | (0 << 13) | (7 << 14) | (7 << 17)
+export const CTRL_ALU_PRED: u32 = (15 << 9) | (0 << 13) | (7 << 14) | (7 << 17)
+export const CTRL_DEC_W: u32 = (1 << 9) | (0 << 13) | (0 << 14) | (7 << 17)
+export const CTRL_DEC_R: u32 = (1 << 9) | (0 << 13) | (7 << 14) | (1 << 17)
+export const CTRL_DEC_RW: u32 = (1 << 9) | (0 << 13) | (0 << 14) | (1 << 17)
+export const CTRL_CF_YLD: u32 = (5 << 9) | (1 << 13) | (7 << 14) | (7 << 17)
+export const CTRL_CF_DRAIN: u32 = CTRL_CF_YLD | (0x3f << 20)
+export const CTRL_BAR_DRAIN: u32 = (6 << 9) | (1 << 13) | (7 << 14) | (7 << 17) | (0x3f << 20)
+export const CTRL_NOP_DRAIN: u32 = (2 << 9) | (0 << 13) | (7 << 14) | (7 << 17)
+export const CTRL_PAD_NOP: u32 = (0 << 9) | (0 << 13) | (7 << 14) | (7 << 17)
+
+// Control-Flow Stack Frame (24 bytes each, max 16 nested frames = 384 bytes)
+export struct CfEntry
+	kind:     u32 // 1 = IF, 2 = WHILE
+	bar_id:   u32 // convergence barrier 0..15
+	bssy_off: u32 // byte offset of BSSY instruction
+	bra_off:  u32 // byte offset of conditional BRA (IF) or exit BRA (WHILE)
+	else_off: u32 // byte offset of THEN-end BRA (IF-ELSE) or loop header (WHILE)
+	has_else: u32 // 1 if ELSE encountered (IF) or WHILE_COND emitted (WHILE)
+end
+const assert(sizeof(CfEntry) == 24)
+
+// Lowering State Context (stack-allocated, 480 bytes)
+export struct LowerCtx
+	out_buf:      u64       // +0
+	cap_bytes:    u64       // +8
+	pos:          u64       // +16
+	prov:         u64       // +24 (optional ShaderProvSink*)
+	sm:           u32       // +32 (70, 75, 80, 86, 89)
+	stage:        u32       // +36 (SH_STAGE_*)
+	num_bufs:     u32       // +40
+	local_x:      u32       // +44
+	local_y:      u32       // +48
+	local_z:      u32       // +52
+	scr:          u32       // +56 (even-aligned scratch base S0..S5)
+	full_regs:    u32       // +60
+	used_barrier: u32       // +64
+	shared_bytes: u32       // +68
+	pending_wt:   u32       // +72
+	cur_ir_idx:   u32       // +76
+	cf_depth:     u32       // +80
+	err:          i32       // +84
+	cf_stack:     [384]u8   // +88 (16 * CfEntry)
+	_pad0:        u64       // +472
+end
+const assert(sizeof(LowerCtx) == 480)
+
+// ============================================================================
+// Portable Implementation (0 bytes emitted until caller writes `emit sass.text`)
+// ============================================================================
+
+region text
+
+export function encode_ctrl(stall: u32, yld: u32, wr_bar: u32, rd_bar: u32, wt_mask: u32): u32
+	return ((stall & 0xf) << 9)
+		| ((yld & 1) << 13)
+		| ((wr_bar & 7) << 14)
+		| ((rd_bar & 7) << 17)
+		| ((wt_mask & 0x3f) << 20)
+end
+
+// _emit_insn(ctx, dw0, dw1, dw2, ctrl) -> 0 or GPU_ERR_OVERFLOW
+function _emit_insn(ctx: *LowerCtx, dw0: u32, dw1: u32, dw2: u32, ctrl: u32): i64
+	if ctx.err ~= 0 then
+		return ctx.err as i64
+	end
+	local pos: u64 = ctx.pos
+	if (pos + (INSN_BYTES as u64)) > ctx.cap_bytes then
+		ctx.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	// Inject pending_wt into ctrl[25:20]
+	local dw3: u32 = ctrl | ((ctx.pending_wt & 0x3f) << 20)
+	local outp: *u32 = (ctx.out_buf + pos) as *u32
+	outp[0] = dw0
+	outp[1] = dw1
+	outp[2] = dw2
+	outp[3] = dw3
+	// Update pending_wt from wr_bar[16:14] and rd_bar[19:17]
+	local wt: u32 = 0
+	local wr_b: u32 = (ctrl >> 14) & 7
+	if wr_b == 0 then
+		wt = wt | 1
+	elseif wr_b == 1 then
+		wt = wt | 2
+	end
+	local rd_b: u32 = (ctrl >> 17) & 7
+	if rd_b == 0 then
+		wt = wt | 1
+	elseif rd_b == 1 then
+		wt = wt | 2
+	end
+	ctx.pending_wt = wt
+	// Record optional provenance entry when ctx.prov != 0
+	if ctx.prov ~= 0 then
+		local sink: *shir.ShaderProvSink = ctx.prov as *shir.ShaderProvSink
+		local rcnt: u64 = sink.rec_cnt
+		if rcnt < sink.rec_cap then
+			local rec: *shir.ShaderProvRec = (sink.recs + (rcnt << 4)) as *shir.ShaderProvRec
+			rec.ir_op_idx = ctx.cur_ir_idx
+			rec.byte_off = pos as u32
+			rec.byte_len = INSN_BYTES
+			rec.flags = 0
+			sink.rec_cnt = rcnt + 1
+		end
+	end
+	ctx.pos = pos + (INSN_BYTES as u64)
+	return 0
+end
+
+function _emit_mov_imm(ctx: *LowerCtx, dst: u32, imm32: u32): i64
+	local dw0: u32 = (ALU_MOV + FORM_RIR) | (PRED_PT << 12) | ((dst & 0xff) << 16)
+	return _emit_insn(ctx, dw0, imm32, 0x00000f00, CTRL_ALU_GPR)
+end
+
+function _emit_mov_reg(ctx: *LowerCtx, dst: u32, src: u32): i64
+	local dw0: u32 = (ALU_MOV + FORM_RRR) | (PRED_PT << 12) | ((dst & 0xff) << 16)
+	return _emit_insn(ctx, dw0, src & 0xff, 0x00000f00, CTRL_ALU_GPR)
+end
+
+function _emit_mov_cb0(ctx: *LowerCtx, dst: u32, cb_byte_off: u32): i64
+	local dw0: u32 = (ALU_MOV + FORM_RCR) | (PRED_PT << 12) | ((dst & 0xff) << 16)
+	return _emit_insn(ctx, dw0, (cb_byte_off & 0xffff) << 6, 0x00000f00, CTRL_ALU_GPR)
+end
+
+// Computes 64-bit byte address buf[buf_idx] + idx_reg into even scratch pair S0:S1.
+function _emit_buf_addr(ctx: *LowerCtx, buf_idx: u32, idx_reg: u32): i64
+	local scr: u32 = ctx.scr
+	local rc: i64 = _emit_mov_cb0(ctx, scr + 2, buf_idx << 3)
+	if rc ~= 0 then
+		return rc
+	end
+	rc = _emit_mov_cb0(ctx, scr + 3, (buf_idx << 3) + 4)
+	if rc ~= 0 then
+		return rc
+	end
+	// IMAD.WIDE.U32 S0, byte_off_reg, 1, S2 (0x825): S0:S1 = buf_base_64 + zext64(byte_off)
+	local dw0: u32 = (ALU_IMAD64 + FORM_RIR) | (PRED_PT << 12) | (scr << 16) | ((idx_reg & 0xff) << 24)
+	local dw2: u32 = (scr + 2) | (PRED_PT << 17)
+	return _emit_insn(ctx, dw0, 1, dw2, CTRL_ALU_GPR)
+end
+
+function _emit_cmp_pred(ctx: *LowerCtx, dst_pred: u32, lhs_reg: u32, rhs_reg: u32, cmp_op: u32, cmp_type: u32): i64
+	local nv_cmp: u32 = 1
+	if cmp_op == (shir.SH_CMP_LT as u32) then
+		nv_cmp = 1
+	elseif cmp_op == (shir.SH_CMP_LE as u32) then
+		nv_cmp = 3
+	elseif cmp_op == (shir.SH_CMP_GT as u32) then
+		nv_cmp = 4
+	elseif cmp_op == (shir.SH_CMP_GE as u32) then
+		nv_cmp = 6
+	elseif cmp_op == (shir.SH_CMP_EQ as u32) then
+		nv_cmp = 2
+	elseif cmp_op == (shir.SH_CMP_NE as u32) then
+		nv_cmp = 5
+	end
+	local dw2: u32 = (nv_cmp << 12) | ((dst_pred & 7) << 17) | (PRED_PT << 20) | (PRED_PT << 23)
+	local base_op: u32 = 0
+	if cmp_type == (shir.SH_CMPTYPE_F32 as u32) then
+		base_op = (ALU_FSETP + FORM_RRR) | (PRED_PT << 12) | (GPR_RZ << 16)
+	else
+		if cmp_type == (shir.SH_CMPTYPE_S32 as u32) then
+			dw2 = dw2 | (1 << 9)
+		end
+		dw2 = dw2 | (PRED_PT << 4)
+		base_op = (ALU_ISETP + FORM_RRR) | (PRED_PT << 12) | (GPR_RZ << 16)
+	end
+	local dw0: u32 = base_op | ((lhs_reg & 0xff) << 24)
+	return _emit_insn(ctx, dw0, rhs_reg & 0xff, dw2, CTRL_ALU_PRED)
+end
+
+function _patch_rel(ctx: *LowerCtx, insn_off: u32, target_off: u64, is_bra: u32)
+	local delta: i64 = (target_off as i64) - ((insn_off as i64) + (INSN_BYTES as i64))
+	local insn: *u32 = (ctx.out_buf + (insn_off as u64)) as *u32
+	insn[1] = (delta as u64) as u32
+	if is_bra ~= 0 then
+		local hi: u32 = (((delta as u64) >> 32) as u32) & 0x3ffff
+		insn[2] = (insn[2] & 0xfffc0000) | hi
+	end
+end
+
+function _cf_entry(ctx: *LowerCtx, depth: u32): *CfEntry
+	local base: u64 = (&ctx.cf_stack[0]) as u64
+	return (base + ((depth as u64) * 24)) as *CfEntry
+end
+
+export function lower(ir: *const u8, out_buf: *u8, cap_bytes: u64, out_art: *u8): i64
+	return lower_with_prov(ir, out_buf, cap_bytes, out_art, nvr.SM_AMPERE_80 as u32, 0 as *u8)
+end
+
+export function lower_sm(ir: *const u8, out_buf: *u8, cap_bytes: u64, out_art: *u8, sm: u32): i64
+	return lower_with_prov(ir, out_buf, cap_bytes, out_art, sm, 0 as *u8)
+end
+
+export function lower_with_prov(ir: *const u8, out_buf: *u8, cap_bytes: u64, out_art: *u8, sm: u32, prov: *u8): i64
+	if (ir as u64) == 0 or (out_buf as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if sm < 70 or sm > 89 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	local sir: *const shir.ShaderIr = ir as *const shir.ShaderIr
+	local ops_va: u64 = sir.ops
+	local cnt: u64 = sir.count
+	if ops_va == 0 or cnt == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	local nbufs_raw: u32 = sir.num_bufs
+	local nbufs: u32 = nbufs_raw & 0xff
+	if nbufs > MAX_BUFS then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	local lctx: LowerCtx = {
+		out_buf = out_buf as u64,
+		cap_bytes = cap_bytes,
+		pos = 0,
+		prov = prov as u64,
+		sm = sm,
+		stage = (nbufs_raw >> 8) & 0xff,
+		num_bufs = nbufs,
+		local_x = sir.local_x,
+		local_y = sir.local_y,
+		local_z = sir.local_z,
+		..0
+	}
+	if lctx.local_x == 0 then
+		lctx.local_x = 1
+	end
+	if lctx.local_y == 0 then
+		lctx.local_y = 1
+	end
+	if lctx.local_z == 0 then
+		lctx.local_z = 1
+	end
+
+	local ops: *const shir.ShaderIrOp = ops_va as *const shir.ShaderIrOp
+
+	// ---- Pre-scan pass: max_vreg, cf nesting, barrier/shared ----
+	local max_vreg: u32 = 3
+	local cf_nest: u32 = 0
+	local idx: u64 = 0
+	while idx < cnt do
+		local op_p: *const shir.ShaderIrOp = &ops[idx]
+		local opc: u32 = op_p.op as u32
+		if opc == (shir.SH_OP_SHARED_BYTES as u32) then
+			if op_p.imm32 > (shir.SH_MAX_SHARED_BYTES as u32) then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			lctx.shared_bytes = op_p.imm32
+		elseif opc == (shir.SH_OP_BARRIER as u32) then
+			lctx.used_barrier = 1
+		elseif opc == (shir.SH_OP_IF as u32) or opc == (shir.SH_OP_WHILE_BEGIN as u32) then
+			cf_nest = cf_nest + 1
+			if cf_nest > CF_MAX then
+				return gt.GPU_ERR_UNSUPPORTED as i64
+			end
+		elseif opc == (shir.SH_OP_ENDIF as u32) or opc == (shir.SH_OP_WHILE_END as u32) then
+			if cf_nest == 0 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			cf_nest = cf_nest - 1
+		end
+
+		local d: u32 = op_p.dst as u32
+		local s0: u32 = op_p.src0 as u32
+		local s1: u32 = op_p.src1 as u32
+		if d < MAX_VREG and d > max_vreg then
+			max_vreg = d
+		end
+		if s0 < MAX_VREG and s0 > max_vreg then
+			max_vreg = s0
+		end
+		if s1 < MAX_VREG and s1 > max_vreg then
+			max_vreg = s1
+		end
+		if opc == (shir.SH_OP_SAMPLE_TEX2D as u32) then
+			if (d + 3) > max_vreg then
+				max_vreg = d + 3
+			end
+		elseif opc == (shir.SH_OP_PACK_UNORM4X8_F32 as u32) then
+			if (s0 + 3) > max_vreg then
+				max_vreg = s0 + 3
+			end
+		end
+		idx = idx + 1
+	end
+	if cf_nest ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	// Even-aligned scratch base S0..S5 = (max_vreg + 2) & ~1; +2 HW PC GPRs
+	local scr: u32 = (max_vreg + 2) & 0xfe
+	lctx.scr = scr
+	local full_regs: u32 = scr + 8
+	if full_regs < 8 then
+		full_regs = 8
+	end
+	lctx.full_regs = full_regs
+
+	// ---- Main Lowering Loop ----
+	local saw_end: u32 = 0
+	idx = 0
+	while idx < cnt do
+		lctx.cur_ir_idx = idx as u32
+		local op_p: *const shir.ShaderIrOp = &ops[idx]
+		local opc: u32 = op_p.op as u32
+		local d: u32 = op_p.dst as u32
+		local s0: u32 = op_p.src0 as u32
+		local s1: u32 = op_p.src1 as u32
+		local imm: u32 = op_p.imm32
+		local rc: i64 = 0
+
+		if opc == (shir.SH_OP_END as u32) then
+			rc = _emit_insn(&lctx, OP_EXIT | (PRED_PT << 12), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+			if rc ~= 0 then
+				return rc
+			end
+			saw_end = 1
+			break
+		elseif opc == (shir.SH_OP_DISCARD as u32) then
+			rc = _emit_insn(&lctx, OP_KIL | (PRED_PT << 12), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+		elseif opc == (shir.SH_OP_MOV_IMM as u32) then
+			rc = _emit_mov_imm(&lctx, d, imm)
+		elseif opc == (shir.SH_OP_MOV_UNIFORM as u32) then
+			if s0 >= MAX_UNIFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _emit_mov_cb0(&lctx, d, (s0 << 2) + (nvr.CB0_UNIF_BASE as u32))
+		elseif opc == (shir.SH_OP_MOV_SYS as u32) then
+			if s0 <= (shir.SH_SYS_LOCAL_ID_Z as u32) then
+				rc = _emit_insn(&lctx, OP_S2R | (PRED_PT << 12) | (d << 16), 0, (s0 + SR_TID_X) << 8, CTRL_DEC_W)
+			elseif s0 <= (shir.SH_SYS_WG_ID_Z as u32) then
+				local sr: u32 = (s0 - (shir.SH_SYS_WG_ID_X as u32)) + SR_CTAID_X
+				rc = _emit_insn(&lctx, OP_S2R | (PRED_PT << 12) | (d << 16), 0, sr << 8, CTRL_DEC_W)
+			elseif s0 <= (shir.SH_SYS_GLOBAL_ID_Z as u32) then
+				local axis: u32 = s0 - (shir.SH_SYS_GLOBAL_ID_X as u32)
+				rc = _emit_insn(&lctx, OP_S2R | (PRED_PT << 12) | (scr << 16), 0, (axis + SR_CTAID_X) << 8, CTRL_DEC_W)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _emit_insn(&lctx, OP_S2R | (PRED_PT << 12) | ((scr + 1) << 16), 0, (axis + SR_TID_X) << 8, CTRL_DEC_W)
+				if rc ~= 0 then
+					return rc
+				end
+				local ldim: u32 = lctx.local_z
+				if axis == 0 then
+					ldim = lctx.local_x
+				elseif axis == 1 then
+					ldim = lctx.local_y
+				end
+				local dw0: u32 = (ALU_IMAD + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (scr << 24)
+				rc = _emit_insn(&lctx, dw0, ldim, (scr + 1) | (PRED_PT << 17), CTRL_ALU_GPR)
+			elseif s0 <= (shir.SH_SYS_IN_UV_W as u32) then
+				local attr_off: u32 = 0x80 + ((s0 - (shir.SH_SYS_IN_POS_X as u32)) << 2)
+				local dw0: u32 = OP_ALD | (PRED_PT << 12) | (d << 16) | (GPR_RZ << 24)
+				rc = _emit_insn(&lctx, dw0, (attr_off << 8) | GPR_RZ, 0, CTRL_DEC_W)
+			elseif s0 == (shir.SH_SYS_INSTANCE_ID as u32) then
+				local dw0: u32 = OP_ALD | (PRED_PT << 12) | (d << 16) | (GPR_RZ << 24)
+				rc = _emit_insn(&lctx, dw0, (0x2f8 << 8) | GPR_RZ, 0, CTRL_DEC_W)
+			else
+				// SH_SYS_PRIM_ID (22): IPA dst, a[0x60] (constant)
+				local dw0: u32 = OP_IPA | (PRED_PT << 12) | (d << 16)
+				rc = _emit_insn(&lctx, dw0, GPR_RZ, (0x60 >> 2) | (1 << 14) | (PRED_PT << 17), CTRL_DEC_W)
+			end
+		elseif opc == (shir.SH_OP_ADD_U32 as u32) then
+			local dw0: u32 = (ALU_IADD3 + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1, DW2_IADD3_DEF, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_SUB_U32 as u32) then
+			local dw0: u32 = (ALU_IADD3 + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1 | 0x80000000, DW2_IADD3_DEF, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_MUL_U32 as u32) then
+			local dw0: u32 = (ALU_IMAD + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1, GPR_RZ | (PRED_PT << 17), CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_AND_U32 as u32) or opc == (shir.SH_OP_OR_U32 as u32) or opc == (shir.SH_OP_XOR_U32 as u32) then
+			local lut: u32 = LUT_XOR
+			if opc == (shir.SH_OP_AND_U32 as u32) then
+				lut = LUT_AND
+			elseif opc == (shir.SH_OP_OR_U32 as u32) then
+				lut = LUT_OR
+			end
+			local dw0: u32 = (ALU_LOP3 + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1, DW2_LOP3_BASE | (lut << 8), CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_SHL_U32_IMM as u32) then
+			local dw0: u32 = (ALU_SHF + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm & 31, DW2_SHF_SHL, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_SHR_U32_IMM as u32) then
+			local dw0: u32 = (ALU_SHF + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (GPR_RZ << 24)
+			rc = _emit_insn(&lctx, dw0, imm & 31, s0 | DW2_SHF_SHRU, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_SHR_S32_IMM as u32) then
+			local dw0: u32 = (ALU_SHF + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (GPR_RZ << 24)
+			rc = _emit_insn(&lctx, dw0, imm & 31, s0 | DW2_SHF_SHRS, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_ADD_U32_IMM as u32) then
+			local dw0: u32 = (ALU_IADD3 + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm, DW2_IADD3_DEF, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_AND_U32_IMM as u32) or opc == (shir.SH_OP_OR_U32_IMM as u32) then
+			local lut: u32 = LUT_OR
+			if opc == (shir.SH_OP_AND_U32_IMM as u32) then
+				lut = LUT_AND
+			end
+			local dw0: u32 = (ALU_LOP3 + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm, DW2_LOP3_BASE | (lut << 8), CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_STORE_U32 as u32) then
+			if d >= MAX_BUFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _emit_buf_addr(&lctx, d, s0)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0: u32 = 0
+			local dw2: u32 = 0
+			if sm < 73 then
+				dw0 = OP_STG_SM70 | (PRED_PT << 12) | (scr << 24)
+				dw2 = (1 << 8) | (4 << 9) | (0xa << 13) | (1 << 20)
+			elseif sm < 80 then
+				dw0 = OP_STG_SM75 | (PRED_PT << 12) | (scr << 24)
+				dw2 = UGPR_URZ | (1 << 8) | (4 << 9) | (0xa << 13) | (1 << 20) | (1 << 26) | (1 << 27)
+			else
+				dw0 = OP_STG_SM75 | (PRED_PT << 12) | (scr << 24)
+				dw2 = UGPR_URZ | (1 << 8) | (4 << 9) | (0x7 << 13) | (1 << 20) | (1 << 26) | (1 << 27)
+			end
+			rc = _emit_insn(&lctx, dw0, s1, dw2, CTRL_DEC_R)
+		elseif opc == (shir.SH_OP_LOAD_U32 as u32) then
+			if s0 >= MAX_BUFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _emit_buf_addr(&lctx, s0, s1)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0: u32 = 0
+			local dw1: u32 = 0
+			local dw2: u32 = 0
+			if sm < 73 then
+				dw0 = OP_LDG_SM70 | (PRED_PT << 12) | (d << 16) | (scr << 24)
+				dw1 = 0
+				dw2 = (1 << 8) | (4 << 9) | (0xa << 13) | (PRED_PT << 17) | (1 << 20)
+			elseif sm < 80 then
+				dw0 = OP_LDG_SM75 | (PRED_PT << 12) | (d << 16) | (scr << 24)
+				dw1 = UGPR_URZ
+				dw2 = (1 << 8) | (4 << 9) | (0xa << 13) | (PRED_PT << 17) | (1 << 20) | (1 << 26) | (1 << 27)
+			else
+				dw0 = OP_LDG_SM75 | (PRED_PT << 12) | (d << 16) | (scr << 24)
+				dw1 = UGPR_URZ
+				dw2 = (1 << 8) | (4 << 9) | (0x7 << 13) | (PRED_PT << 17) | (1 << 20) | (1 << 26) | (1 << 27)
+			end
+			rc = _emit_insn(&lctx, dw0, dw1, dw2, CTRL_DEC_RW)
+		elseif opc == (shir.SH_OP_MOV_REG as u32) then
+			rc = _emit_mov_reg(&lctx, d, s0)
+		elseif opc == (shir.SH_OP_FADD as u32) then
+			local dw0: u32 = (ALU_FADD + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1, 0, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FSUB as u32) then
+			local dw0: u32 = (ALU_FADD + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1 | 0x80000000, 0, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FMUL as u32) then
+			local dw0: u32 = (ALU_FMUL + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1, DW2_FMUL_DEF, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FMIN as u32) or opc == (shir.SH_OP_FMAX as u32) then
+			local dw2: u32 = DW2_NPT_COND
+			if opc == (shir.SH_OP_FMIN as u32) then
+				dw2 = DW2_PT_COND
+			end
+			local dw0: u32 = (ALU_FMNMX + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1, dw2, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FMA as u32) then
+			local dw0: u32 = (ALU_FFMA + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1, imm & 0xff, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FNEG as u32) then
+			local dw0: u32 = (ALU_LOP3 + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, 0x80000000, DW2_LOP3_BASE | (LUT_XOR << 8), CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FABS as u32) then
+			local dw0: u32 = (ALU_LOP3 + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, 0x7fffffff, DW2_LOP3_BASE | (LUT_AND << 8), CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FRCP as u32) or opc == (shir.SH_OP_FRSQ as u32) or opc == (shir.SH_OP_FSQRT as u32)
+			or opc == (shir.SH_OP_FEXP2 as u32) or opc == (shir.SH_OP_FLOG2 as u32)
+			or opc == (shir.SH_OP_FSIN_TURN as u32) or opc == (shir.SH_OP_FCOS_TURN as u32)
+		then
+			local subop: u32 = MUFU_COS
+			if opc == (shir.SH_OP_FRCP as u32) then
+				subop = MUFU_RCP
+			elseif opc == (shir.SH_OP_FRSQ as u32) then
+				subop = MUFU_RSQ
+			elseif opc == (shir.SH_OP_FSQRT as u32) then
+				subop = MUFU_SQRT
+			elseif opc == (shir.SH_OP_FEXP2 as u32) then
+				subop = MUFU_EX2
+			elseif opc == (shir.SH_OP_FLOG2 as u32) then
+				subop = MUFU_LG2
+			elseif opc == (shir.SH_OP_FSIN_TURN as u32) then
+				subop = MUFU_SIN
+			end
+			local dw0: u32 = (ALU_MUFU + FORM_RRR) | (PRED_PT << 12) | (d << 16)
+			rc = _emit_insn(&lctx, dw0, s0, subop << 10, CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_FFLOOR as u32) then
+			local dw0: u32 = (ALU_FRND + FORM_RRR) | (PRED_PT << 12) | (d << 16)
+			rc = _emit_insn(&lctx, dw0, s0, (2 << 11) | (1 << 14) | (2 << 20), CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_U32_TO_F32 as u32) then
+			local dw0: u32 = (ALU_I2F + FORM_RRR) | (PRED_PT << 12) | (d << 16)
+			rc = _emit_insn(&lctx, dw0, s0, (2 << 11) | (2 << 20), CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_F32_TO_U32 as u32) then
+			local dw0: u32 = (ALU_F2I + FORM_RRR) | (PRED_PT << 12) | (d << 16)
+			rc = _emit_insn(&lctx, dw0, s0, (2 << 11) | (3 << 14) | (2 << 20), CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_S32_TO_F32 as u32) then
+			local dw0: u32 = (ALU_I2F + FORM_RRR) | (PRED_PT << 12) | (d << 16)
+			rc = _emit_insn(&lctx, dw0, s0, (1 << 10) | (2 << 11) | (2 << 20), CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_F32_TO_S32 as u32) then
+			local dw0: u32 = (ALU_F2I + FORM_RRR) | (PRED_PT << 12) | (d << 16)
+			rc = _emit_insn(&lctx, dw0, s0, (1 << 8) | (2 << 11) | (3 << 14) | (2 << 20), CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_IF as u32) then
+			local depth: u32 = lctx.cf_depth
+			if depth >= CF_MAX then
+				return gt.GPU_ERR_UNSUPPORTED as i64
+			end
+			// BCLEAR B_k
+			rc = _emit_insn(&lctx, OP_BCLEAR | (PRED_PT << 12) | (GPR_RZ << 16) | (depth << 24), 0, 1 << 20, CTRL_CF_DRAIN)
+			if rc ~= 0 then
+				return rc
+			end
+			local cfe: *CfEntry = _cf_entry(&lctx, depth)
+			cfe.kind = 1
+			cfe.bar_id = depth
+			cfe.bssy_off = lctx.pos as u32
+			cfe.has_else = 0
+			// BSSY B_k, 0
+			rc = _emit_insn(&lctx, OP_BSSY | (PRED_PT << 12) | (depth << 16), 0, DW2_PT_COND, CTRL_CF_YLD)
+			if rc ~= 0 then
+				return rc
+			end
+			// CMP -> P0
+			rc = _emit_cmp_pred(&lctx, PRED_P0, s0, s1, imm & 0xff, (imm >> 8) & 0xff)
+			if rc ~= 0 then
+				return rc
+			end
+			// @!P0 BRA 0
+			cfe.bra_off = lctx.pos as u32
+			rc = _emit_insn(&lctx, OP_BRA | (8 << 12), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+			if rc ~= 0 then
+				return rc
+			end
+			lctx.cf_depth = depth + 1
+		elseif opc == (shir.SH_OP_ELSE as u32) then
+			if lctx.cf_depth == 0 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			local cfe: *CfEntry = _cf_entry(&lctx, lctx.cf_depth - 1)
+			if cfe.kind ~= 1 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			cfe.else_off = lctx.pos as u32
+			cfe.has_else = 1
+			rc = _emit_insn(&lctx, OP_BRA | (PRED_PT << 12), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+			if rc ~= 0 then
+				return rc
+			end
+			_patch_rel(&lctx, cfe.bra_off, lctx.pos, 1)
+		elseif opc == (shir.SH_OP_ENDIF as u32) then
+			if lctx.cf_depth == 0 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			local depth: u32 = lctx.cf_depth - 1
+			lctx.cf_depth = depth
+			local cfe: *CfEntry = _cf_entry(&lctx, depth)
+			if cfe.kind ~= 1 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			_patch_rel(&lctx, cfe.bssy_off, lctx.pos, 0)
+			if cfe.has_else ~= 0 then
+				_patch_rel(&lctx, cfe.else_off, lctx.pos, 1)
+			else
+				_patch_rel(&lctx, cfe.bra_off, lctx.pos, 1)
+			end
+			rc = _emit_insn(&lctx, OP_BSYNC | (PRED_PT << 12) | (cfe.bar_id << 16), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+		elseif opc == (shir.SH_OP_WHILE_BEGIN as u32) then
+			local depth: u32 = lctx.cf_depth
+			if depth >= CF_MAX then
+				return gt.GPU_ERR_UNSUPPORTED as i64
+			end
+			rc = _emit_insn(&lctx, OP_BCLEAR | (PRED_PT << 12) | (GPR_RZ << 16) | (depth << 24), 0, 1 << 20, CTRL_CF_DRAIN)
+			if rc ~= 0 then
+				return rc
+			end
+			local cfe: *CfEntry = _cf_entry(&lctx, depth)
+			cfe.kind = 2
+			cfe.bar_id = depth
+			cfe.bssy_off = lctx.pos as u32
+			cfe.has_else = 0
+			rc = _emit_insn(&lctx, OP_BSSY | (PRED_PT << 12) | (depth << 16), 0, DW2_PT_COND, CTRL_CF_YLD)
+			if rc ~= 0 then
+				return rc
+			end
+			cfe.else_off = lctx.pos as u32
+			lctx.cf_depth = depth + 1
+		elseif opc == (shir.SH_OP_WHILE_COND as u32) then
+			if lctx.cf_depth == 0 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			local cfe: *CfEntry = _cf_entry(&lctx, lctx.cf_depth - 1)
+			if cfe.kind ~= 2 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _emit_cmp_pred(&lctx, PRED_P0, s0, s1, imm & 0xff, (imm >> 8) & 0xff)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _emit_insn(&lctx, OP_BREAK | (8 << 12) | (cfe.bar_id << 16), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+			if rc ~= 0 then
+				return rc
+			end
+			cfe.bra_off = lctx.pos as u32
+			cfe.has_else = 1
+			rc = _emit_insn(&lctx, OP_BRA | (8 << 12), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+		elseif opc == (shir.SH_OP_WHILE_END as u32) then
+			if lctx.cf_depth == 0 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			local depth: u32 = lctx.cf_depth - 1
+			lctx.cf_depth = depth
+			local cfe: *CfEntry = _cf_entry(&lctx, depth)
+			if cfe.kind ~= 2 then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			local back_off: u32 = lctx.pos as u32
+			rc = _emit_insn(&lctx, OP_BRA | (PRED_PT << 12), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+			if rc ~= 0 then
+				return rc
+			end
+			_patch_rel(&lctx, back_off, cfe.else_off as u64, 1)
+			_patch_rel(&lctx, cfe.bssy_off, lctx.pos, 0)
+			if cfe.has_else ~= 0 then
+				_patch_rel(&lctx, cfe.bra_off, lctx.pos, 1)
+			end
+			rc = _emit_insn(&lctx, OP_BSYNC | (PRED_PT << 12) | (cfe.bar_id << 16), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+		elseif opc == (shir.SH_OP_LOAD_SHARED_U32 as u32) then
+			local dw0: u32 = OP_LDS | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			if sm < 73 then
+				rc = _emit_insn(&lctx, dw0, 0, 4 << 9, CTRL_DEC_RW)
+			else
+				rc = _emit_insn(&lctx, dw0, UGPR_URZ, (4 << 9) | (1 << 27), CTRL_DEC_RW)
+			end
+		elseif opc == (shir.SH_OP_STORE_SHARED_U32 as u32) then
+			if sm < 73 then
+				rc = _emit_insn(&lctx, OP_STS_SM70 | (PRED_PT << 12) | (s0 << 24), s1, 4 << 9, CTRL_DEC_R)
+			else
+				rc = _emit_insn(&lctx, OP_STS_SM75 | (PRED_PT << 12) | (s0 << 24), s1, UGPR_URZ | (4 << 9) | (1 << 27), CTRL_DEC_R)
+			end
+		elseif opc == (shir.SH_OP_BARRIER as u32) then
+			rc = _emit_insn(&lctx, OP_MEMBAR | (PRED_PT << 12), 0, 0, CTRL_BAR_DRAIN)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _emit_insn(&lctx, OP_BAR_SYNC | (PRED_PT << 12), 0, 0, CTRL_BAR_DRAIN)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _emit_insn(&lctx, OP_NOP | (PRED_PT << 12), 0, 0, CTRL_NOP_DRAIN)
+		elseif opc == (shir.SH_OP_ATOMIC_ADD_U32 as u32) or opc == (shir.SH_OP_ATOMIC_ADD_F32 as u32) then
+			if imm >= MAX_BUFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _emit_buf_addr(&lctx, imm, s0)
+			if rc ~= 0 then
+				return rc
+			end
+			local dtype: u32 = 0
+			if opc == (shir.SH_OP_ATOMIC_ADD_F32 as u32) then
+				dtype = 3 << 9
+			end
+			local dw0: u32 = 0
+			local dw2: u32 = 0
+			if sm < 73 then
+				dw0 = OP_ATOMG_SM70 | (PRED_PT << 12) | (d << 16) | (scr << 24)
+				dw2 = (1 << 8) | (0xa << 13) | (PRED_PT << 17) | (1 << 20) | dtype
+			elseif sm < 80 then
+				dw0 = OP_ATOMG_SM75 | (PRED_PT << 12) | (d << 16) | (scr << 24)
+				dw2 = UGPR_URZ | (1 << 6) | (1 << 8) | (0xa << 13) | (PRED_PT << 17) | (1 << 20) | (1 << 27) | dtype
+			else
+				dw0 = OP_ATOMG_SM75 | (PRED_PT << 12) | (d << 16) | (scr << 24)
+				dw2 = UGPR_URZ | (1 << 6) | (1 << 8) | (0x7 << 13) | (PRED_PT << 17) | (1 << 20) | (1 << 27) | dtype
+			end
+			rc = _emit_insn(&lctx, dw0, s1, dw2, CTRL_DEC_RW)
+		elseif opc == (shir.SH_OP_SHARED_BYTES as u32) then
+			rc = 0
+		elseif opc == (shir.SH_OP_BARY_F as u32) then
+			local dw0: u32 = OP_IPA | (PRED_PT << 12) | (d << 16)
+			local dw2: u32 = ((s0 + 32) & 0xff) | (PRED_PT << 17)
+			rc = _emit_insn(&lctx, dw0, GPR_RZ, dw2, CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_SAMPLE_TEX2D as u32) then
+			if imm >= MAX_TEXS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _emit_mov_reg(&lctx, scr, s0)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _emit_mov_reg(&lctx, scr + 1, s1)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _emit_mov_cb0(&lctx, scr + 2, (imm << 2) + (nvr.CB0_TEX_BASE as u32))
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0: u32 = OP_TEX_BINDLESS | (PRED_PT << 12) | (d << 16) | (scr << 24)
+			local dw1: u32 = (scr + 2) | (1 << 27) | (1 << 29)
+			local dw2: u32 = GPR_RZ | (0xf << 8) | (PRED_PT << 17) | (1 << 20)
+			rc = _emit_insn(&lctx, dw0, dw1, dw2, CTRL_DEC_RW)
+		elseif opc == (shir.SH_OP_FSIN as u32) or opc == (shir.SH_OP_FCOS as u32) then
+			local subop: u32 = MUFU_COS
+			if opc == (shir.SH_OP_FSIN as u32) then
+				subop = MUFU_SIN
+			end
+			local dw0: u32 = (ALU_FMUL + FORM_RIR) | (PRED_PT << 12) | (scr << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, F32_INV_2PI, DW2_FMUL_DEF, CTRL_ALU_GPR)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _emit_insn(&lctx, (ALU_MUFU + FORM_RRR) | (PRED_PT << 12) | (d << 16), scr, subop << 10, CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_FFRACT as u32) then
+			rc = _emit_insn(&lctx, (ALU_FRND + FORM_RRR) | (PRED_PT << 12) | (scr << 16), s0, (2 << 11) | (1 << 14) | (2 << 20), CTRL_DEC_W)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0: u32 = (ALU_FADD + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, scr | 0x80000000, 0, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_SELECT as u32) then
+			rc = _emit_cmp_pred(&lctx, PRED_P0, s0, GPR_RZ, shir.SH_CMP_NE as u32, shir.SH_CMPTYPE_U32 as u32)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0: u32 = (ALU_SEL + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s1 << 24)
+			rc = _emit_insn(&lctx, dw0, imm & 0xff, PRED_P0 << 23, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_F16_LO_TO_F32 as u32) then
+			local dw0: u32 = (ALU_F2F + FORM_RRR) | (PRED_PT << 12) | (d << 16)
+			rc = _emit_insn(&lctx, dw0, s0, (2 << 11) | (1 << 20), CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_F16_HI_TO_F32 as u32) then
+			local dw0: u32 = (ALU_SHF + FORM_RIR) | (PRED_PT << 12) | (scr << 16) | (GPR_RZ << 24)
+			rc = _emit_insn(&lctx, dw0, 16, s0 | DW2_SHF_SHRU, CTRL_ALU_GPR)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _emit_insn(&lctx, (ALU_F2F + FORM_RRR) | (PRED_PT << 12) | (d << 16), scr, (2 << 11) | (1 << 20), CTRL_DEC_W)
+		elseif opc == (shir.SH_OP_PACK_F16 as u32) then
+			rc = _emit_insn(&lctx, (ALU_F2F + FORM_RRR) | (PRED_PT << 12) | (scr << 16), s0, (1 << 11) | (2 << 20), CTRL_DEC_W)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _emit_insn(&lctx, (ALU_F2F + FORM_RRR) | (PRED_PT << 12) | ((scr + 1) << 16), s1, (1 << 11) | (2 << 20), CTRL_DEC_W)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0: u32 = (ALU_PRMT + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (scr << 24)
+			rc = _emit_insn(&lctx, dw0, 0x5410, scr + 1, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_DDX as u32) or opc == (shir.SH_OP_DDY as u32) then
+			local xor_lane: u32 = 2
+			if opc == (shir.SH_OP_DDX as u32) then
+				xor_lane = 1
+			end
+			local dw0: u32 = OP_SHFL_IMM | (PRED_PT << 12) | (scr << 16) | (s0 << 24)
+			local dw1: u32 = (xor_lane << 21) | (0x1f << 8) | (3 << 26)
+			rc = _emit_insn(&lctx, dw0, dw1, PRED_PT << 17, CTRL_DEC_W)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0_sub: u32 = (ALU_FADD + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (scr << 24)
+			rc = _emit_insn(&lctx, dw0_sub, s0 | 0x80000000, 0, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_CMP as u32) then
+			rc = _emit_cmp_pred(&lctx, PRED_P0, s0, s1, imm & 0xff, (imm >> 8) & 0xff)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0: u32 = (ALU_SEL + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (GPR_RZ << 24)
+			rc = _emit_insn(&lctx, dw0, 1, (8 + PRED_P0) << 23, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FADD_IMM as u32) then
+			local dw0: u32 = (ALU_FADD + FORM_RRI) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm, GPR_RZ, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FSUB_IMM as u32) then
+			local dw0: u32 = (ALU_FADD + FORM_RRI) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm ^ 0x80000000, GPR_RZ, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FMUL_IMM as u32) then
+			local dw0: u32 = (ALU_FMUL + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm, DW2_FMUL_DEF, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FMIN_IMM as u32) or opc == (shir.SH_OP_FMAX_IMM as u32) then
+			local dw2: u32 = DW2_NPT_COND
+			if opc == (shir.SH_OP_FMIN_IMM as u32) then
+				dw2 = DW2_PT_COND
+			end
+			local dw0: u32 = (ALU_FMNMX + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm, dw2, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FRSUB_IMM as u32) then
+			local dw0: u32 = (ALU_FADD + FORM_RRI) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm, GPR_RZ | (1 << 8), CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FMAMK as u32) then
+			local dw0: u32 = (ALU_FFMA + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm, s1, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FMAAK as u32) then
+			local dw0: u32 = (ALU_FFMA + FORM_RRI) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, imm, s1, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FNMA as u32) then
+			local dw0: u32 = (ALU_FFMA + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, s1, (imm & 0xff) | (1 << 8), CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_FS_OUT as u32) then
+			if d >= (shir.SH_MRT_MAX as u32) then
+				return gt.GPU_ERR_INVALID as i64
+			end
+		elseif opc == (shir.SH_OP_ATOMIC_CAS_U32 as u32) then
+			local buf_idx: u32 = (imm >> 8) & 0xff
+			if buf_idx >= MAX_BUFS then
+				return gt.GPU_ERR_INVALID as i64
+			end
+			rc = _emit_buf_addr(&lctx, buf_idx, s0)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0: u32 = OP_ATOMG_CAS | (PRED_PT << 12) | (d << 16) | (scr << 24)
+			local dw2: u32 = (imm & 0xff) | (1 << 8) | (PRED_PT << 17) | (1 << 20)
+			if sm < 80 then
+				dw2 = dw2 | (0xa << 13)
+			else
+				dw2 = dw2 | (0x7 << 13)
+			end
+			rc = _emit_insn(&lctx, dw0, s1, dw2, CTRL_DEC_RW)
+		elseif opc == (shir.SH_OP_VS_EXPORT_PRIM_ID as u32) then
+			local dw0: u32 = OP_AST | (PRED_PT << 12) | (GPR_RZ << 24)
+			rc = _emit_insn(&lctx, dw0, s0 | (0x60 << 8), GPR_RZ, CTRL_DEC_R)
+		elseif opc == (shir.SH_OP_BFE_U32 as u32) then
+			local width: u32 = (imm >> 8) & 0xff
+			if width == 0 then
+				rc = _emit_mov_imm(&lctx, d, 0)
+			else
+				local mask: u32 = 0xffffffff
+				if width < 32 then
+					mask = (1 << width) - 1
+				end
+				local dw0_sh: u32 = (ALU_SHF + FORM_RIR) | (PRED_PT << 12) | (scr << 16) | (GPR_RZ << 24)
+				rc = _emit_insn(&lctx, dw0_sh, imm & 31, s0 | DW2_SHF_SHRU, CTRL_ALU_GPR)
+				if rc ~= 0 then
+					return rc
+				end
+				local dw0_and: u32 = (ALU_LOP3 + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (scr << 24)
+				rc = _emit_insn(&lctx, dw0_and, mask, DW2_LOP3_BASE | (LUT_AND << 8), CTRL_ALU_GPR)
+			end
+		elseif opc == (shir.SH_OP_UNPACK_UNORM4X8_F32 as u32) then
+			local sh: u32 = (imm & 3) << 3
+			local dw0_sh: u32 = (ALU_SHF + FORM_RIR) | (PRED_PT << 12) | (scr << 16) | (GPR_RZ << 24)
+			rc = _emit_insn(&lctx, dw0_sh, sh, s0 | DW2_SHF_SHRU, CTRL_ALU_GPR)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0_and: u32 = (ALU_LOP3 + FORM_RIR) | (PRED_PT << 12) | (scr << 16) | (scr << 24)
+			rc = _emit_insn(&lctx, dw0_and, 0xff, DW2_LOP3_BASE | (LUT_AND << 8), CTRL_ALU_GPR)
+			if rc ~= 0 then
+				return rc
+			end
+			rc = _emit_insn(&lctx, (ALU_I2F + FORM_RRR) | (PRED_PT << 12) | (scr << 16), scr, (2 << 11) | (2 << 20), CTRL_DEC_W)
+			if rc ~= 0 then
+				return rc
+			end
+			local dw0_mul: u32 = (ALU_FMUL + FORM_RIR) | (PRED_PT << 12) | (d << 16) | (scr << 24)
+			rc = _emit_insn(&lctx, dw0_mul, F32_INV_255, DW2_FMUL_DEF, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_PACK_UNORM4X8_F32 as u32) then
+			rc = _emit_mov_imm(&lctx, scr + 4, 0)
+			if rc ~= 0 then
+				return rc
+			end
+			local lane: u32 = 0
+			while lane < 4 do
+				local dw0_sat: u32 = (ALU_FADD + FORM_RRR) | (PRED_PT << 12) | (scr << 16) | ((s0 + lane) << 24)
+				rc = _emit_insn(&lctx, dw0_sat, GPR_RZ, 1 << 13, CTRL_ALU_GPR)
+				if rc ~= 0 then
+					return rc
+				end
+				local dw0_mul: u32 = (ALU_FMUL + FORM_RIR) | (PRED_PT << 12) | (scr << 16) | (scr << 24)
+				rc = _emit_insn(&lctx, dw0_mul, F32_255, DW2_FMUL_DEF, CTRL_ALU_GPR)
+				if rc ~= 0 then
+					return rc
+				end
+				rc = _emit_insn(&lctx, (ALU_F2I + FORM_RRR) | (PRED_PT << 12) | (scr << 16), scr, (2 << 11) | (2 << 20), CTRL_DEC_W)
+				if rc ~= 0 then
+					return rc
+				end
+				if lane > 0 then
+					local dw0_shl: u32 = (ALU_SHF + FORM_RIR) | (PRED_PT << 12) | (scr << 16) | (scr << 24)
+					rc = _emit_insn(&lctx, dw0_shl, lane << 3, DW2_SHF_SHL, CTRL_ALU_GPR)
+					if rc ~= 0 then
+						return rc
+					end
+				end
+				local s4: u32 = scr + 4
+				local dw0_or: u32 = (ALU_LOP3 + FORM_RRR) | (PRED_PT << 12) | (s4 << 16) | (s4 << 24)
+				rc = _emit_insn(&lctx, dw0_or, scr, DW2_LOP3_BASE | (LUT_OR << 8), CTRL_ALU_GPR)
+				if rc ~= 0 then
+					return rc
+				end
+				lane = lane + 1
+			end
+			rc = _emit_mov_reg(&lctx, d, scr + 4)
+		elseif opc == (shir.SH_OP_FSAT as u32) then
+			local dw0: u32 = (ALU_FADD + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+			rc = _emit_insn(&lctx, dw0, GPR_RZ, 1 << 13, CTRL_ALU_GPR)
+		elseif opc == (shir.SH_OP_MIN_U32 as u32) or opc == (shir.SH_OP_MAX_U32 as u32)
+			or opc == (shir.SH_OP_MIN_S32 as u32) or opc == (shir.SH_OP_MAX_S32 as u32)
+		then
+			local is_signed: u32 = 0
+			if opc == (shir.SH_OP_MIN_S32 as u32) or opc == (shir.SH_OP_MAX_S32 as u32) then
+				is_signed = 1
+			end
+			local is_min: u32 = 0
+			if opc == (shir.SH_OP_MIN_U32 as u32) or opc == (shir.SH_OP_MIN_S32 as u32) then
+				is_min = 1
+			end
+			if sm >= 75 then
+				local dw0: u32 = (ALU_IMNMX + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+				local dw2: u32 = DW2_NPT_COND
+				if is_min ~= 0 then
+					dw2 = DW2_PT_COND
+				end
+				if is_signed ~= 0 then
+					dw2 = dw2 | (1 << 9)
+				end
+				rc = _emit_insn(&lctx, dw0, s1, dw2, CTRL_ALU_GPR)
+			else
+				// SM70 fallback: ISETP + SEL
+				local cmp_op: u32 = shir.SH_CMP_GT as u32
+				if is_min ~= 0 then
+					cmp_op = shir.SH_CMP_LT as u32
+				end
+				local cmp_ty: u32 = shir.SH_CMPTYPE_U32 as u32
+				if is_signed ~= 0 then
+					cmp_ty = shir.SH_CMPTYPE_S32 as u32
+				end
+				rc = _emit_cmp_pred(&lctx, PRED_P0, s0, s1, cmp_op, cmp_ty)
+				if rc ~= 0 then
+					return rc
+				end
+				local dw0: u32 = (ALU_SEL + FORM_RRR) | (PRED_PT << 12) | (d << 16) | (s0 << 24)
+				rc = _emit_insn(&lctx, dw0, s1, PRED_P0 << 23, CTRL_ALU_GPR)
+			end
+		else
+			return gt.GPU_ERR_UNSUPPORTED as i64
+		end
+
+		if rc ~= 0 then
+			return rc
+		end
+		idx = idx + 1
+	end
+
+	// Implicit EXIT if shader lacked SH_OP_END
+	if saw_end == 0 then
+		local rc: i64 = _emit_insn(&lctx, OP_EXIT | (PRED_PT << 12), 0, DW2_PT_COND, CTRL_CF_DRAIN)
+		if rc ~= 0 then
+			return rc
+		end
+	end
+
+	// Mandatory trailing BRA $ (self-branch: byte_delta = -16)
+	local rc_bra: i64 = _emit_insn(&lctx, OP_BRA | (PRED_PT << 12), 0xfffffff0, 0x0003ffff | DW2_PT_COND, CTRL_PAD_NOP)
+	if rc_bra ~= 0 then
+		return rc_bra
+	end
+
+	// Pad with NOPs to 128-byte CODE_ALIGN boundary
+	while (lctx.pos & ((CODE_ALIGN as u64) - 1)) ~= 0 do
+		local rc_nop: i64 = _emit_insn(&lctx, OP_NOP | (PRED_PT << 12), 0, 0, CTRL_PAD_NOP)
+		if rc_nop ~= 0 then
+			return rc_nop
+		end
+	end
+
+	// Populate optional ShaderArtifact (32 bytes)
+	if (out_art as u64) ~= 0 then
+		local art: *shir.ShaderArtifact = out_art as *shir.ShaderArtifact
+		art.code_bytes = lctx.pos
+		art.instr_units = (lctx.pos >> 4) as u32
+		art.full_regs = lctx.full_regs
+		art.const_vec4s = (nvr.CB0_SIZE as u32) >> 4
+		art.buf_cbase = nvr.CB0_BUF_CBASE_VEC4 as u32
+		art.user_cbase = nvr.CB0_USER_CBASE_VEC4 as u32
+		art.flags = lctx.used_barrier | ((lctx.shared_bytes >> 4) << 8)
+	end
+
+	return lctx.pos as i64
+end
+
+end

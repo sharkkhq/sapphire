@@ -1,0 +1,347 @@
+// std/gpu/nvidia/gfx.hydro — Layer 1: NVIDIA SPH v3/v4, TIC/TSC Texture Descriptors & 3D State Emitters
+// Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/nvidia/regs.asm), Layer 1 (std/gpu/nvidia/cmd.asm).
+// Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
+// Verified against open-gpu-doc cla097sph.h / clc797sph.h / clc597tex.h / clc797.h.
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/nvidia/regs.asm" as nvr
+import "std/gpu/nvidia/cmd.asm" as nvcmd
+
+// ============================================================================
+// SPH Flags & 3D Color Target Descriptor
+// ============================================================================
+
+export const SPH_FLAG_MRT_ENABLE: u32 = 1 << 0
+export const SPH_FLAG_KILLS_PIXELS: u32 = 1 << 1
+export const SPH_FLAG_GLOBAL_STORE: u32 = 1 << 2
+export const SPH_FLAG_OMAP_DEPTH: u32 = 1 << 3
+
+export const TIC_DW0_RGBA8: u32 = (nvr.TIC_FMT_RGBA8 as u32)
+	| ((nvr.TIC_DATA_UNORM as u32) << 7)
+	| ((nvr.TIC_DATA_UNORM as u32) << 10)
+	| ((nvr.TIC_DATA_UNORM as u32) << 13)
+	| ((nvr.TIC_DATA_UNORM as u32) << 16)
+	| ((nvr.TicSource.R as u32) << 19)
+	| ((nvr.TicSource.G as u32) << 22)
+	| ((nvr.TicSource.B as u32) << 25)
+	| ((nvr.TicSource.A as u32) << 28)
+
+export const TIC_V1_DW0_RGBA8: u32 = (nvr.TIC_V1_FMT_RGBA8 as u32)
+	| ((nvr.TIC_DATA_UNORM as u32) << 6)
+	| ((nvr.TIC_DATA_UNORM as u32) << 9)
+	| ((nvr.TIC_DATA_UNORM as u32) << 12)
+	| ((nvr.TIC_DATA_UNORM as u32) << 15)
+	| ((nvr.TicSource.R as u32) << 18)
+	| ((nvr.TicSource.G as u32) << 21)
+	| ((nvr.TicSource.B as u32) << 24)
+	| ((nvr.TicSource.A as u32) << 27)
+
+export struct ColorTargetDesc
+	va:     u64 // +0
+	width:  u32 // +8
+	height: u32 // +12
+	format: u32 // +16 CT_FMT_*
+	memory: u32 // +20 CT_MEM_LAYOUT_PITCH or blocklinear params
+	slot:   u32 // +24 0..7
+	_pad0:  u32 // +28
+end
+const assert(sizeof(ColorTargetDesc) == 32)
+
+// ============================================================================
+// Portable Implementation (0 bytes emitted until caller writes `emit gfx.text`)
+// ============================================================================
+
+region text
+
+// pack_sph_vtg(out_sph, sph_ver (3=80B, 4=128B), stage (1..4), omap_sys_ab, local_bytes) -> i64
+export function pack_sph_vtg(out_sph: *u8, sph_ver: u32, stage: u32, omap_sys_ab: u32, local_bytes: u32): i64
+	if (out_sph as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local sph_size: u64 = 0
+	if sph_ver == 3 then
+		sph_size = nvr.SPH_V3_SIZE as u64
+	elseif sph_ver == 4 then
+		sph_size = nvr.SPH_V4_SIZE as u64
+	else
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local p64: *u64 = out_sph as *u64
+	local i: u64 = 0
+	local n64: u64 = sph_size >> 3
+	while i < n64 do
+		p64[i] = 0
+		i = i + 1
+	end
+	local dst: *u32 = out_sph as *u32
+	// DW0: SPH_TYPE(1=VTG)[4:0] | VERSION[9:5] | SHADER_TYPE[13:10] | SASS_VERSION(1)[20:17]
+	dst[0] = (nvr.SPH_TYPE_VTG as u32) | (sph_ver << 5) | ((stage & 0xf) << 10) | (1 << 17)
+	// DW1: SHADER_LOCAL_MEMORY_LOW_SIZE[23:0] (rounded up to 16B)
+	local lsz: u32 = local_bytes
+	if lsz ~= 0 then
+		lsz = (lsz + 15) & 0xfffff0
+	end
+	dst[1] = lsz
+	// DW12 (bits 431:400, byte +48): OMAP_SYSTEM_VALUES_A/B
+	dst[12] = omap_sys_ab
+	return 0
+end
+
+// pack_sph_ps(out_sph, sph_ver (3=80B, 4=128B), omap_targets, flags, local_bytes) -> i64
+export function pack_sph_ps(out_sph: *u8, sph_ver: u32, omap_targets: u32, flags: u32, local_bytes: u32): i64
+	if (out_sph as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local sph_size: u64 = 0
+	if sph_ver == 3 then
+		sph_size = nvr.SPH_V3_SIZE as u64
+	elseif sph_ver == 4 then
+		sph_size = nvr.SPH_V4_SIZE as u64
+	else
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local p64: *u64 = out_sph as *u64
+	local i: u64 = 0
+	local n64: u64 = sph_size >> 3
+	while i < n64 do
+		p64[i] = 0
+		i = i + 1
+	end
+	local dst: *u32 = out_sph as *u32
+	// DW0: SPH_TYPE(2=PS)[4:0] | VERSION[9:5] | SHADER_TYPE(5=PIXEL)[13:10]
+	//      | MRT_ENABLE[14] | KILLS_PIXELS[15] | DOES_GLOBAL_STORE[16] | SASS_VERSION(1)[20:17]
+	local dw0: u32 = (nvr.SPH_TYPE_PS as u32) | ((nvr.SphStage.PIXEL as u32) << 10) | (sph_ver << 5) | (1 << 17)
+	if (flags & SPH_FLAG_MRT_ENABLE) ~= 0 then
+		dw0 = dw0 | (1 << 14)
+	end
+	if (flags & SPH_FLAG_KILLS_PIXELS) ~= 0 then
+		dw0 = dw0 | (1 << 15)
+	end
+	if (flags & SPH_FLAG_GLOBAL_STORE) ~= 0 then
+		dw0 = dw0 | (1 << 16)
+	end
+	dst[0] = dw0
+	// DW1: SHADER_LOCAL_MEMORY_LOW_SIZE[23:0]
+	local lsz: u32 = local_bytes
+	if lsz ~= 0 then
+		lsz = (lsz + 15) & 0xfffff0
+	end
+	dst[1] = lsz
+	// DW18 (bits 607:576, byte +72): OMAP_TARGETS (8 RTs x 4 RGBA bits)
+	dst[18] = omap_targets
+	// DW19 (bits 639:608, byte +76): OMAP_DEPTH[1]
+	if (flags & SPH_FLAG_OMAP_DEPTH) ~= 0 then
+		dst[19] = 1 << 1
+	end
+	return 0
+end
+
+// pack_tic_2d_pitch(out_tic32, va, width, height, pitch_bytes) -> i64
+// Packs 32-byte NVC597_TEXHEAD_PITCH RGBA8_UNORM 2D texture descriptor (open-gpu-doc clc597tex.h).
+export function pack_tic_2d_pitch(out_tic32: *u8, va: u64, width: u32, height: u32, pitch_bytes: u32): i64
+	if (out_tic32 as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if width == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if height == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local p64: *u64 = out_tic32 as *u64
+	p64[0] = 0
+	p64[1] = 0
+	p64[2] = 0
+	p64[3] = 0
+	local dst: *u32 = out_tic32 as *u32
+	// DW0: COMPONENTS(0x2a)[6:0] | R/G/B/A_DATA_TYPE(UNORM=2)[18:7] | X/Y/Z/W_SRC(R,G,B,A)[30:19]
+	dst[0] = TIC_DW0_RGBA8
+	// DW1: ADDRESS_BITS31TO5 (pitch alignment 32B)
+	dst[1] = (va as u32) & 0xffffffe0
+	// DW2: ADDRESS_BITS48TO32[16:0] | HEADER_VERSION(1=PITCH)[23:21]
+	dst[2] = (((va >> 32) as u32) & 0x1ffff) | ((nvr.TIC_HDR_VER_PITCH as u32) << 21)
+	// DW3: PITCH_BITS20TO5[15:0] (pitch >> 5)
+	dst[3] = (pitch_bytes >> 5) & 0xffff
+	// DW4: WIDTH_MINUS_ONE[16:0] | TEXTURE_TYPE(7=2D_NO_MIPMAP)[26:23]
+	dst[4] = ((width - 1) & 0x1ffff) | ((nvr.TIC_TYPE_2D_PITCH as u32) << 23)
+	// DW5: HEIGHT_MINUS_ONE[15:0] | NORMALIZED_COORDS[31] = 1
+	dst[5] = ((height - 1) & 0xffff) | 0x80000000
+	return 0
+end
+
+// pack_tic_2d_pitch_kepler(out_tic32, va, width, height, pitch_bytes) -> i64
+// Packs 32-byte Kepler TIC v1 (NVA097_TEXHEADV2) RGBA8_UNORM 2D pitch descriptor (open-gpu-doc cla097tex.h).
+export function pack_tic_2d_pitch_kepler(out_tic32: *u8, va: u64, width: u32, height: u32, pitch_bytes: u32): i64
+	if (out_tic32 as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if width == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if height == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local p64: *u64 = out_tic32 as *u64
+	p64[0] = 0
+	p64[1] = 0
+	p64[2] = 0
+	p64[3] = 0
+	local dst: *u32 = out_tic32 as *u32
+	// DW0: COMPONENT_SIZES(A8B8G8R8=0x08)[5:0] | R/G/B/A_DATA_TYPE[17:6] | X/Y/Z/W_SRC[29:18]
+	dst[0] = TIC_V1_DW0_RGBA8
+	// DW1: OFFSET_LOWER[31:0] (full byte VA)
+	dst[1] = va as u32
+	// DW2: OFFSET_UPPER[7:0] | TEXTURE_TYPE(7=2D_NO_MIPMAP)[17:14] | MEMORY_LAYOUT(1=PITCH)[18] | NORMALIZED_COORDS[31]
+	dst[2] = (((va >> 32) as u32) & 0xff)
+		| ((nvr.TIC_TYPE_2D_PITCH as u32) << 14)
+		| (nvr.TIC_V1_LAYOUT_PITCH as u32)
+		| 0x80000000
+	// DW3: PITCH[19:0] (unshifted byte pitch)
+	dst[3] = pitch_bytes & 0xfffff
+	// DW4: WIDTH[29:0] | USE_TEXTURE_HEADER_VERSION2[31] = 1
+	dst[4] = (width & 0x3fffffff) | 0x80000000
+	// DW5: HEIGHT[15:0] | DEPTH(1)[27:16]
+	dst[5] = (height & 0xffff) | (1 << 16)
+	return 0
+end
+
+// pack_tsc_2d(out_tsc32, linear, clamp_edge) -> i64
+// Packs 32-byte NVC597_TEXSAMP0..7 sampler descriptor (open-gpu-doc clc597tex.h).
+export function pack_tsc_2d(out_tsc32: *u8, linear: u32, clamp_edge: u32): i64
+	if (out_tsc32 as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local p64: *u64 = out_tsc32 as *u64
+	p64[0] = 0
+	p64[1] = 0
+	p64[2] = 0
+	p64[3] = 0
+	local dst: *u32 = out_tsc32 as *u32
+	// DW0: ADDRESS_U[2:0] | ADDRESS_V[5:3] | ADDRESS_P[8:6]
+	if clamp_edge ~= 0 then
+		dst[0] = (nvr.TSC_ADDR_CLAMP_EDGE as u32)
+			| ((nvr.TSC_ADDR_CLAMP_EDGE as u32) << 3)
+			| ((nvr.TSC_ADDR_CLAMP_EDGE as u32) << 6)
+	else
+		dst[0] = nvr.TSC_ADDR_WRAP as u32
+	end
+	// DW1: MAG_FILTER[2:0] | MIN_FILTER[5:4] | MIP_FILTER[7:6]
+	if linear ~= 0 then
+		dst[1] = (nvr.TSC_FILTER_LINEAR as u32)
+			| ((nvr.TSC_FILTER_LINEAR as u32) << 4)
+			| ((nvr.TSC_MIP_NONE as u32) << 6)
+	else
+		dst[1] = (nvr.TSC_FILTER_NEAREST as u32)
+			| ((nvr.TSC_FILTER_NEAREST as u32) << 4)
+			| ((nvr.TSC_MIP_NONE as u32) << 6)
+	end
+	return 0
+end
+
+// emit_color_target(stream, desc: *ColorTargetDesc) -> i64
+// Atomic 7-dword INC write on SUBCH_3D (0): SET_COLOR_TARGET_A..MEMORY for slot j.
+export function emit_color_target(stream: *u8, desc: *const ColorTargetDesc): i64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (desc as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local slot: u32 = desc.slot
+	if slot >= 8 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	if st.err ~= 0 then
+		return st.err as i64
+	end
+	local pos: u32 = st.pos_dw
+	if ((pos as u64) + 7) > (st.cap_dw as u64) then
+		st.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	st.pos_dw = pos + 7
+	local dst: *u32 = (st.base + ((pos as u64) << 2)) as *u32
+	// method = 0x0800 + slot * 0x40 -> dword offset = (0x0800 >> 2) + (slot << 4)
+	dst[0] = ((nvr.PB_OP_INC as u32) << (nvr.PB_OP_SHIFT as u32))
+		| (6 << (nvr.PB_COUNT_SHIFT as u32))
+		| ((nvr.Subchannel.GRAPHICS as u32) << (nvr.PB_SUBCH_SHIFT as u32))
+		| ((nvr.MTH_3D_CT_BASE as u32) >> 2)
+		| (slot << 4)
+	local va: u64 = desc.va
+	dst[1] = ((va >> 32) as u32) & 0xff
+	dst[2] = va as u32
+	dst[3] = desc.width
+	dst[4] = desc.height
+	dst[5] = desc.format
+	dst[6] = desc.memory
+	return 0
+end
+
+// emit_bind_shader(stream, slot (1=VS, 5=PS), stage_type (1=VS, 5=PS), reg_count, prog_va) -> i64
+export function emit_bind_shader(stream: *u8, slot: u32, stage_type: u32, reg_count: u32, prog_va: u64): i64
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	local mbase: u32 = (nvr.MTH_3D_PIPE_BASE as u32) + (slot << 6)
+	// SET_PIPELINE_SHADER(slot) = ENABLE(1) | (stage_type << 4)
+	local rc: i64 = nvcmd.inc1(st, nvr.Subchannel.GRAPHICS as u32, mbase, ((stage_type & 0xf) << 4) | 1)
+	if rc ~= 0 then
+		return rc
+	end
+	// SET_PIPELINE_REGISTER_COUNT(slot)
+	rc = nvcmd.inc1(st, nvr.Subchannel.GRAPHICS as u32, mbase + (nvr.MTH_3D_PIPE_OFF_REG_COUNT as u32), reg_count & 0x1ff)
+	if rc ~= 0 then
+		return rc
+	end
+	// SET_PIPELINE_PROGRAM_ADDRESS_A/B(slot) (40-bit VA: hi[7:0], lo[31:0])
+	return nvcmd.inc2(st, nvr.Subchannel.GRAPHICS as u32, mbase + (nvr.MTH_3D_PIPE_OFF_PROG_ADDR_A as u32), ((prog_va >> 32) as u32) & 0xff, prog_va as u32)
+end
+
+// emit_bind_shader_prevolta(stream, slot (1=VS, 5=PS), stage_type (1=VS, 5=PS), reg_count (<=255), prog_va (< 1 TiB)) -> i64
+export function emit_bind_shader_prevolta(stream: *u8, slot: u32, stage_type: u32, reg_count: u32, prog_va: u64): i64
+	if reg_count > 255 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (prog_va >> 40) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	local mbase: u32 = (nvr.MTH_3D_PIPE_BASE as u32) + (slot << 6)
+	// SET_PIPELINE_SHADER(slot) = ENABLE(1) | (stage_type << 4)
+	local rc: i64 = nvcmd.inc1(st, nvr.Subchannel.GRAPHICS as u32, mbase, ((stage_type & 0xf) << 4) | 1)
+	if rc ~= 0 then
+		return rc
+	end
+	// SET_PROGRAM_REGION_A/B = ((prog_va >> 32) & 0xff, 0) — 40-bit VA per cla097.h..clc197.h
+	rc = nvcmd.inc2(st, nvr.Subchannel.GRAPHICS as u32, nvr.MTH_3D_SET_PROGRAM_REGION_A as u32, ((prog_va >> 32) as u32) & 0xff, 0)
+	if rc ~= 0 then
+		return rc
+	end
+	// SET_PIPELINE_PROGRAM(slot) = prog_va & 0xffffffff
+	rc = nvcmd.inc1(st, nvr.Subchannel.GRAPHICS as u32, mbase + (nvr.MTH_3D_PIPE_OFF_PROG_OFF as u32), prog_va as u32)
+	if rc ~= 0 then
+		return rc
+	end
+	// SET_PIPELINE_REGISTER_COUNT(slot) — 8-bit [7:0] on pre-Volta 3D
+	return nvcmd.inc1(st, nvr.Subchannel.GRAPHICS as u32, mbase + (nvr.MTH_3D_PIPE_OFF_REG_COUNT as u32), reg_count & 0xff)
+end
+
+// emit_draw_arrays(stream, topology, first, count) -> i64
+export function emit_draw_arrays(stream: *u8, topology: u32, first: u32, count: u32): i64
+	local st: *nvcmd.PushStream = stream as *nvcmd.PushStream
+	// BEGIN(topology)
+	local rc: i64 = nvcmd.inc1(st, nvr.Subchannel.GRAPHICS as u32, nvr.MTH_3D_BEGIN as u32, topology)
+	if rc ~= 0 then
+		return rc
+	end
+	// SET_VERTEX_ARRAY_START + DRAW_VERTEX_ARRAY
+	rc = nvcmd.inc2(st, nvr.Subchannel.GRAPHICS as u32, nvr.MTH_3D_SET_VERTEX_ARRAY_START as u32, first, count)
+	if rc ~= 0 then
+		return rc
+	end
+	// END(0)
+	return nvcmd.inc1(st, nvr.Subchannel.GRAPHICS as u32, nvr.MTH_3D_END as u32, 0)
+end
+
+end
