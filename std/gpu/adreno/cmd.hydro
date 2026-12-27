@@ -1,0 +1,474 @@
+// std/gpu/adreno/cmd.hydro — Layer 1: OS-Independent Adreno A7xx Command Encoder & Pipeline Builder
+// Dependencies: Layer 0 (types.asm, pm4_regs.asm), Layer 1 (mem.asm, pm4.asm, shader_ir.asm, compute.asm).
+// Zero OS/kernel dependencies; shared identically by Linux /dev/dxg and Windows 11 D3DKMT backends.
+// Emits 0 bytes on import, dual-arch pin-safe.
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/mem.asm" as gmem
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/adreno/pm4_regs.asm" as pm4r
+import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/compute.asm" as adcs
+
+region text
+
+// pipeline_init(out, desc, code_buf) -> GPU_OK / -err
+export function pipeline_init(out: *gt.GpuPipeline, desc: *const gt.GpuShaderDesc, code_buf: *gt.GpuBuffer): i64
+	if (out as u64) == 0 or (desc as u64) == 0 or (code_buf as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	// Validate shader binary size (nonzero, 128B aligned, matches instr_units * 128)
+	local code_ptr: u64 = desc.code_ptr
+	local code_bytes: u64 = desc.code_bytes
+	if code_ptr == 0 or code_bytes == 0 or (code_bytes & 127) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local instr_units: u32 = desc.instr_units
+	if instr_units == 0 or ((instr_units as u64) << 7) ~= code_bytes then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	// Validate register, branchstack, consts, buffer, and workgroup limits
+	if desc.full_regs > 48 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if desc.const_vec4s > 256 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local bstack: u32 = desc.branchstack
+	if (bstack & 0x7f) > 64 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if ((bstack >> 8) & 0xff) > 32 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (bstack >> 16) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local num_bufs: u32 = desc.num_bufs
+	if num_bufs > (gt.GPU_MAX_BUFFERS as u32) then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local buf_cbase: u32 = desc.buf_cbase
+	if buf_cbase > 16 or (buf_cbase + (num_bufs << 1)) > 16 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if desc.user_cbase > 16 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local lx: u32 = desc.local_x
+	local ly: u32 = desc.local_y
+	local lz: u32 = desc.local_z
+	if lx == 0 or ly == 0 or lz == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if lx > 1024 or ly > 1024 or lz > 1024 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (lx * ly * lz) > 1024 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	// Validate destination GPU code buffer (128B aligned, mapped, large enough)
+	if code_buf.gpu_va == 0 or (code_buf.gpu_va & 127) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if code_buf.cpu_va == 0 or code_buf.size < code_bytes then
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	// Upload shader machine code to GPU memory (includes write fence)
+	local rc: i64 = gmem.buf_upload(code_buf, 0, code_ptr as *const u8, code_bytes)
+	if rc ~= 0 then
+		return rc
+	end
+
+	// Copy code_buf (40 B) into GpuPipeline.code_buf
+	local dst64: *u64 = out as *u64
+	local src_cb: *const u64 = code_buf as *const u64
+	dst64[0] = src_cb[0]
+	dst64[1] = src_cb[1]
+	dst64[2] = src_cb[2]
+	dst64[3] = src_cb[3]
+	dst64[4] = src_cb[4]
+
+	// Copy metadata fields from GpuShaderDesc[8..56) -> GpuPipeline[40..88) (48 B)
+	local src_desc: *const u64 = desc as *const u64
+	dst64[5] = src_desc[1]
+	dst64[6] = src_desc[2]
+	dst64[7] = src_desc[3]
+	dst64[8] = src_desc[4]
+	dst64[9] = src_desc[5]
+	dst64[10] = src_desc[6]
+
+	return gt.GPU_OK as i64
+end
+
+// pipeline_create(out, desc, code_arena) -> GPU_OK / -err
+export function pipeline_create(out: *gt.GpuPipeline, desc: *const gt.GpuShaderDesc, code_arena: *gt.GpuArena): i64
+	if (out as u64) == 0 or (desc as u64) == 0 or (code_arena as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local code_bytes: u64 = desc.code_bytes
+	if code_bytes == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local saved_cursor: u64 = code_arena.cursor
+	local saved_hw: u64 = code_arena.high_water
+	local cbuf: gt.GpuBuffer
+	local rc: i64 = gmem.arena_alloc(code_arena, code_bytes, 128, gt.GPU_MEM_SHADER_CODE as u32, &cbuf)
+	if rc ~= 0 then
+		return rc
+	end
+	rc = pipeline_init(out, desc, &cbuf)
+	if rc ~= 0 then
+		code_arena.cursor = saved_cursor
+		code_arena.high_water = saved_hw
+	end
+	return rc
+end
+
+// begin(cmd, ib_buf) -> GPU_OK / GPU_ERR_INVALID
+export function begin(cmd: *gt.GpuCmdBuf, ib_buf: *const gt.GpuBuffer): i64
+	if (cmd as u64) == 0 or (ib_buf as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local gva: u64 = ib_buf.gpu_va
+	local cva: u64 = ib_buf.cpu_va
+	local cap: u64 = ib_buf.size & (~3 as u64)
+	if gva == 0 or (gva & 3) ~= 0 or cva == 0 or (cva & 3) ~= 0 or cap == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cmd.ib_gpu_va = gva
+	cmd.ib_cpu_va = cva
+	cmd.ib_cap_bytes = cap
+	cmd.cursor_bytes = 0
+	cmd.dispatch_count = 0
+	cmd.flags = 0
+	cmd.err = 0
+	cmd._pad0 = 0
+	return gt.GPU_OK as i64
+end
+
+// dispatch(cmd, disp) -> GPU_OK / -err
+export function dispatch(cmd: *gt.GpuCmdBuf, disp: *const gt.GpuDispatch): i64
+	if (cmd as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if cmd.err ~= 0 then
+		return cmd.err as i64
+	end
+	if (disp as u64) == 0 or cmd.ib_cpu_va == 0 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local pipe_addr: u64 = disp.pipeline_ptr
+	if pipe_addr == 0 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local pipe: *const gt.GpuPipeline = pipe_addr as *const gt.GpuPipeline
+	if disp.grid_x == 0 or disp.grid_y == 0 or disp.grid_z == 0 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local num_bufs: u32 = pipe.num_bufs
+	if num_bufs > (gt.GPU_MAX_BUFFERS as u32) then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local num_unifs: u32 = disp.num_uniforms
+	if num_unifs > (gt.GPU_MAX_UNIFORMS as u32) then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+
+	// Zero stack consts[0..15] (64 bytes = 4 vec4s)
+	local consts: [16]u32
+	local zi: u64 = 0
+	while zi < 16 do
+		consts[zi] = 0
+		zi = zi + 1
+	end
+
+	// Pack buffer 64-bit VAs at consts[buf_cbase + i*2 .. +1]
+	local buf_cbase: u32 = pipe.buf_cbase
+	if buf_cbase > 16 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local end_buf_slot: u32 = buf_cbase + (num_bufs << 1)
+	if end_buf_slot > 16 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local bi: u32 = 0
+	while bi < num_bufs do
+		local va: u64 = disp.buf_va[bi as u64]
+		if va == 0 then
+			cmd.err = gt.GPU_ERR_INVALID as i32
+			return gt.GPU_ERR_INVALID as i64
+		end
+		local slot: u64 = (buf_cbase + (bi << 1)) as u64
+		consts[slot] = va as u32
+		consts[slot + 1] = (va >> 32) as u32
+		bi = bi + 1
+	end
+
+	local max_slot: u32 = end_buf_slot
+	if num_unifs ~= 0 then
+		local user_cbase: u32 = pipe.user_cbase
+		if user_cbase > 16 then
+			cmd.err = gt.GPU_ERR_INVALID as i32
+			return gt.GPU_ERR_INVALID as i64
+		end
+		local end_unif_slot: u32 = user_cbase + num_unifs
+		if end_unif_slot > 16 then
+			cmd.err = gt.GPU_ERR_INVALID as i32
+			return gt.GPU_ERR_INVALID as i64
+		end
+		// Reject overlap between [buf_cbase, end_buf_slot) and [user_cbase, end_unif_slot) when num_bufs > 0
+		if num_bufs ~= 0 and end_unif_slot > buf_cbase and user_cbase < end_buf_slot then
+			cmd.err = gt.GPU_ERR_INVALID as i32
+			return gt.GPU_ERR_INVALID as i64
+		end
+		if end_unif_slot > max_slot then
+			max_slot = end_unif_slot
+		end
+		local ui: u32 = 0
+		while ui < num_unifs do
+			consts[(user_cbase + ui) as u64] = disp.uniforms[ui as u64]
+			ui = ui + 1
+		end
+	end
+
+	local upload_v4: u32 = (max_slot + 3) >> 2
+
+	// Build Pm4Stream view from GpuCmdBuf
+	local stream: pm4.Pm4Stream
+	stream.base = cmd.ib_cpu_va
+	stream.dwords = cmd.cursor_bytes >> 2
+	stream.cap = cmd.ib_cap_bytes >> 2
+
+	// Populate CsDispatchDesc
+	local cs_desc: adcs.CsDispatchDesc
+	cs_desc.shader_gpu_va = pipe.code_buf.gpu_va
+	cs_desc.consts_ptr = (&consts[0]) as u64
+	cs_desc.artifact_ptr = (&pipe.code_bytes) as u64
+	cs_desc.local_x = pipe.local_x
+	cs_desc.local_y = pipe.local_y
+	cs_desc.local_z = pipe.local_z
+	cs_desc.grid_x = disp.grid_x
+	cs_desc.grid_y = disp.grid_y
+	cs_desc.grid_z = disp.grid_z
+	cs_desc.const_upload_vec4s = upload_v4
+	cs_desc._pad0 = disp.flags
+
+	if adcs.emit_dispatch(&stream, &cs_desc as *const adcs.CsDispatchDesc) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+
+	cmd.cursor_bytes = stream.dwords << 2
+	cmd.dispatch_count = cmd.dispatch_count + 1
+	return gt.GPU_OK as i64
+end
+
+// barrier(cmd, barrier_flags) -> GPU_OK / -err
+export function barrier(cmd: *gt.GpuCmdBuf, barrier_flags: u32): i64
+	if (cmd as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if cmd.err ~= 0 then
+		return cmd.err as i64
+	end
+	if cmd.ib_cpu_va == 0 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local valid_mask: u32 = (gt.GPU_BARRIER_ALL as u32)
+		| (gt.GPU_BARRIER_COMPUTE_TO_INDIRECT as u32)
+		| (gt.GPU_BARRIER_GFX_TO_HOST as u32)
+	if (barrier_flags & (~valid_mask)) ~= 0 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if barrier_flags == 0 then
+		return gt.GPU_OK as i64
+	end
+
+	local stream: pm4.Pm4Stream
+	stream.base = cmd.ib_cpu_va
+	stream.dwords = cmd.cursor_bytes >> 2
+	stream.cap = cmd.ib_cap_bytes >> 2
+
+	if pm4.reserve_words(&stream as *const pm4.Pm4Stream, 8) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+
+	local ok: u64 = 1
+	local dram_mask: u32 = (gt.GPU_BARRIER_COMPUTE_TO_HOST as u32) | (gt.GPU_BARRIER_GFX_TO_HOST as u32)
+	if (barrier_flags & dram_mask) ~= 0 then
+		ok = ok & pm4.emit_event_write7_bare(&stream, pm4r.CACHE_FLUSH7 as u32)
+		ok = ok & pm4.emit_wait_mem_writes(&stream)
+		ok = ok & pm4.emit_wait_for_idle(&stream)
+	else
+		local cs_mask: u32 = (gt.GPU_BARRIER_COMPUTE_TO_COMPUTE as u32) | (gt.GPU_BARRIER_COMPUTE_TO_INDIRECT as u32)
+		if (barrier_flags & cs_mask) ~= 0 then
+			ok = ok & pm4.emit_wait_for_idle(&stream)
+		end
+	end
+
+	local inv_mask: u32 = (gt.GPU_BARRIER_TRANSFER_TO_COMPUTE as u32) | (gt.GPU_BARRIER_COMPUTE_TO_INDIRECT as u32)
+	if (barrier_flags & inv_mask) ~= 0 then
+		ok = ok & pm4.emit_event_write7_bare(&stream, pm4r.CACHE_INVALIDATE7 as u32)
+		ok = ok & pm4.emit_wait_for_idle(&stream)
+		if (barrier_flags & (gt.GPU_BARRIER_COMPUTE_TO_INDIRECT as u32)) ~= 0 then
+			ok = ok & pm4.emit_wait_for_me(&stream)
+		end
+	end
+
+	if ok == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	cmd.cursor_bytes = stream.dwords << 2
+	return gt.GPU_OK as i64
+end
+
+// write32(cmd, gpu_va, val32) -> GPU_OK / -err
+export function write32(cmd: *gt.GpuCmdBuf, gpu_va: u64, val32: u32): i64
+	if (cmd as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if cmd.err ~= 0 then
+		return cmd.err as i64
+	end
+	if cmd.ib_cpu_va == 0 or gpu_va == 0 or (gpu_va & 3) ~= 0 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local stream: pm4.Pm4Stream
+	stream.base = cmd.ib_cpu_va
+	stream.dwords = cmd.cursor_bytes >> 2
+	stream.cap = cmd.ib_cap_bytes >> 2
+
+	if pm4.emit_mem_write32(&stream, gpu_va, val32) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	cmd.cursor_bytes = stream.dwords << 2
+	return gt.GPU_OK as i64
+end
+
+// write64(cmd, gpu_va, val64) -> GPU_OK / -err
+export function write64(cmd: *gt.GpuCmdBuf, gpu_va: u64, val64: u64): i64
+	if (cmd as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if cmd.err ~= 0 then
+		return cmd.err as i64
+	end
+	if cmd.ib_cpu_va == 0 or gpu_va == 0 or (gpu_va & 7) ~= 0 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local stream: pm4.Pm4Stream
+	stream.base = cmd.ib_cpu_va
+	stream.dwords = cmd.cursor_bytes >> 2
+	stream.cap = cmd.ib_cap_bytes >> 2
+
+	if pm4.emit_mem_write64(&stream, gpu_va, val64) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	cmd.cursor_bytes = stream.dwords << 2
+	return gt.GPU_OK as i64
+end
+
+// timestamp(cmd, gpu_va_8b_aligned) -> GPU_OK / -err
+export function timestamp(cmd: *gt.GpuCmdBuf, gpu_va: u64): i64
+	if (cmd as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if cmd.err ~= 0 then
+		return cmd.err as i64
+	end
+	if cmd.ib_cpu_va == 0 or gpu_va == 0 or (gpu_va & 7) ~= 0 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local stream: pm4.Pm4Stream
+	stream.base = cmd.ib_cpu_va
+	stream.dwords = cmd.cursor_bytes >> 2
+	stream.cap = cmd.ib_cap_bytes >> 2
+
+	if pm4.reserve_words(&stream as *const pm4.Pm4Stream, 5) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	if pm4.emit_event_write7_alwayson(&stream, pm4r.RB_DONE_TS as u32, gpu_va) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	if pm4.emit_wait_mem_writes(&stream) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	cmd.cursor_bytes = stream.dwords << 2
+	return gt.GPU_OK as i64
+end
+
+// marker32(cmd, gpu_va, val32) -> GPU_OK / -err
+export function marker32(cmd: *gt.GpuCmdBuf, gpu_va: u64, val32: u32): i64
+	if (cmd as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if cmd.err ~= 0 then
+		return cmd.err as i64
+	end
+	if cmd.ib_cpu_va == 0 or gpu_va == 0 or (gpu_va & 3) ~= 0 then
+		cmd.err = gt.GPU_ERR_INVALID as i32
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local stream: pm4.Pm4Stream
+	stream.base = cmd.ib_cpu_va
+	stream.dwords = cmd.cursor_bytes >> 2
+	stream.cap = cmd.ib_cap_bytes >> 2
+
+	if pm4.reserve_words(&stream as *const pm4.Pm4Stream, 6) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	if pm4.emit_event_write7_ts32(&stream, pm4r.CACHE_FLUSH_TS as u32, gpu_va, val32) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	if pm4.emit_wait_mem_writes(&stream) == 0 then
+		cmd.err = gt.GPU_ERR_OVERFLOW as i32
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	cmd.cursor_bytes = stream.dwords << 2
+	return gt.GPU_OK as i64
+end
+
+// finish(cmd) -> GPU_OK / -err
+export function finish(cmd: *gt.GpuCmdBuf): i64
+	if (cmd as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if cmd.err ~= 0 then
+		return cmd.err as i64
+	end
+	if cmd.cursor_bytes == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	fence_w()
+	return gt.GPU_OK as i64
+end
+
+end

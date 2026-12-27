@@ -1,0 +1,493 @@
+// std/gpu/adreno/pm4.hydro — Layer 1: Freestanding Adreno A5xx/A6xx/A7xx PM4 Command-Stream Emitter
+// Dependencies: Layer 0 only (std/gpu/adreno/pm4_regs.asm). Zero OS/kernel dependencies.
+// Emits 0 bytes on import, dual-arch pin-safe.
+//
+// Packet header formats verified against Mesa src/freedreno/common/freedreno_pm4.h:
+//   PKT4: 0x40000000 | (cnt & 0x7f) | (odd_parity(cnt) << 7)
+//                    | ((reg & 0x3ffff) << 8) | (odd_parity(reg) << 27)
+//   PKT7: 0x70000000 | (cnt & 0x3fff) | (odd_parity(cnt) << 15)
+//                    | ((op & 0x7f) << 16) | (odd_parity(op) << 23)
+
+module_version 1, 0, 0
+
+import "std/gpu/adreno/pm4_regs.asm" as pm4r
+
+// Caller-owned PM4 command stream cursor (24 bytes)
+export struct Pm4Stream
+	base:   u64 // base pointer to caller's u32[] buffer
+	dwords: u64 // number of u32 dwords emitted so far
+	cap:    u64 // buffer capacity in u32 dwords
+end
+const assert(sizeof(Pm4Stream) == 24)
+
+region text
+
+// init(stream, buf, cap_dwords) -> stream
+export function init(stream: *Pm4Stream, buf: *u8, cap_dwords: u64): *Pm4Stream
+	stream.base = buf as u64
+	stream.dwords = 0
+	stream.cap = cap_dwords
+	return stream
+end
+
+// len_bytes(stream) -> dwords * 4
+export function len_bytes(stream: *const Pm4Stream): u64
+	return stream.dwords << 2
+end
+
+// push_word(stream, dword) -> 1 on success, 0 on overflow
+export function push_word(stream: *Pm4Stream, dword: u32): u64
+	local dw: u64 = stream.dwords
+	if dw >= stream.cap then
+		return 0
+	end
+	local dst: *u32 = (stream.base + (dw << 2)) as *u32
+	dst[0] = dword
+	stream.dwords = dw + 1
+	return 1
+end
+
+// reserve_words(stream, needed_dwords) -> 1 if (cap - dwords) >= needed, else 0
+export function reserve_words(stream: *const Pm4Stream, needed_dwords: u64): u64
+	local dw: u64 = stream.dwords
+	local cap: u64 = stream.cap
+	if dw > cap then
+		return 0
+	end
+	if (cap - dw) < needed_dwords then
+		return 0
+	end
+	return 1
+end
+
+// odd_parity(val) -> odd parity bit (0 or 1)
+// Formula: (~0x6996 >> ((v ^ (v>>16) ^ (v>>8) ^ (v>>4)) & 0xf)) & 1
+export function odd_parity(val: u32): u32
+	local v: u32 = val ^ (val >> 16)
+	v = v ^ (v >> 8)
+	v = v ^ (v >> 4)
+	v = v & 0xf
+	return (0x9669 >> v) & 1
+end
+
+// pkt4_hdr(regindx, cnt) -> encoded PKT4 header
+export function pkt4_hdr(regindx: u32, cnt: u32): u32
+	local reg: u32 = regindx & 0x3ffff
+	local c: u32 = cnt & 0x7f
+	local pr: u32 = reg ^ (reg >> 16)
+	pr = pr ^ (pr >> 8)
+	pr = pr ^ (pr >> 4)
+	pr = (0x9669 >> (pr & 0xf)) & 1
+	local pc: u32 = c ^ (c >> 4)
+	pc = (0x9669 >> (pc & 0xf)) & 1
+	return (pm4r.CP_TYPE4_PKT as u32) | c | (pc << 7) | (reg << 8) | (pr << 27)
+end
+
+// pkt7_hdr(opcode, cnt) -> encoded PKT7 header
+export function pkt7_hdr(opcode: u32, cnt: u32): u32
+	local op: u32 = opcode & 0x7f
+	local c: u32 = cnt & 0x3fff
+	local po: u32 = op ^ (op >> 4)
+	po = (0x9669 >> (po & 0xf)) & 1
+	local pc: u32 = c ^ (c >> 8)
+	pc = pc ^ (pc >> 4)
+	pc = (0x9669 >> (pc & 0xf)) & 1
+	return (pm4r.CP_TYPE7_PKT as u32) | c | (pc << 15) | (op << 16) | (po << 23)
+end
+
+// emit_pkt4_reg1(stream, reg, val) -> 1 ok / 0 overflow (atomic)
+export function emit_pkt4_reg1(stream: *Pm4Stream, reg: u32, val: u32): u64
+	local dw: u64 = stream.dwords
+	if (dw + 2) > stream.cap then
+		return 0
+	end
+	local hdr: u32 = pkt4_hdr(reg, 1)
+	local dst: *u32 = (stream.base + (dw << 2)) as *u32
+	dst[0] = hdr
+	dst[1] = val
+	stream.dwords = dw + 2
+	return 1
+end
+
+// emit_pkt4_regs(stream, reg_base, src_u32_ptr, count[1..127]) -> 1 ok / 0 overflow (atomic)
+export function emit_pkt4_regs(stream: *Pm4Stream, reg_base: u32, src_u32_ptr: *const u32, count: u32): u64
+	if count == 0 or count > 127 then
+		return 0
+	end
+	local dw: u64 = stream.dwords
+	local need: u64 = (count as u64) + 1
+	if (dw + need) > stream.cap then
+		return 0
+	end
+	local hdr: u32 = pkt4_hdr(reg_base, count)
+	local dst: *u32 = (stream.base + (dw << 2)) as *u32
+	dst[0] = hdr
+	local i: u64 = 0
+	local n: u64 = count as u64
+	while i < n do
+		dst[i + 1] = src_u32_ptr[i]
+		i = i + 1
+	end
+	stream.dwords = dw + need
+	return 1
+end
+
+// emit_nop(stream, payload_dwords) -> 1 ok / 0 overflow or out-of-range (atomic)
+export function emit_nop(stream: *Pm4Stream, payload_dwords: u32): u64
+	if payload_dwords > 0x3fff then
+		return 0
+	end
+	local need: u64 = (payload_dwords as u64) + 1
+	if reserve_words(stream as *const Pm4Stream, need) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_NOP as u32, payload_dwords))
+	local rem: u32 = payload_dwords
+	while rem > 0 do
+		push_word(stream, 0)
+		rem = rem - 1
+	end
+	return 1
+end
+
+// emit_wait_mem_writes(stream) -> 1 ok / 0 overflow
+export function emit_wait_mem_writes(stream: *Pm4Stream): u64
+	return push_word(stream, pkt7_hdr(pm4r.CP_WAIT_MEM_WRITES as u32, 0))
+end
+
+// emit_wait_for_idle(stream) -> 1 ok / 0 overflow
+export function emit_wait_for_idle(stream: *Pm4Stream): u64
+	return push_word(stream, pkt7_hdr(pm4r.CP_WAIT_FOR_IDLE as u32, 0))
+end
+
+// emit_wait_for_me(stream) -> 1 ok / 0 overflow
+export function emit_wait_for_me(stream: *Pm4Stream): u64
+	return push_word(stream, pkt7_hdr(pm4r.CP_WAIT_FOR_ME as u32, 0))
+end
+
+// emit_mem_write32(stream, gpu_va, val32) -> 1 ok / 0 overflow (atomic)
+// Payload: [addr_lo, addr_hi, val32] (cnt=3, total=4 dwords)
+export function emit_mem_write32(stream: *Pm4Stream, gpu_va: u64, val32: u32): u64
+	if reserve_words(stream as *const Pm4Stream, 4) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_MEM_WRITE as u32, 3))
+	push_word(stream, gpu_va as u32)
+	push_word(stream, (gpu_va >> 32) as u32)
+	return push_word(stream, val32)
+end
+
+// emit_mem_write64(stream, gpu_va, val64) -> 1 ok / 0 overflow (atomic)
+// Payload: [addr_lo, addr_hi, val_lo, val_hi] (cnt=4, total=5 dwords)
+export function emit_mem_write64(stream: *Pm4Stream, gpu_va: u64, val64: u64): u64
+	if reserve_words(stream as *const Pm4Stream, 5) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_MEM_WRITE as u32, 4))
+	push_word(stream, gpu_va as u32)
+	push_word(stream, (gpu_va >> 32) as u32)
+	push_word(stream, val64 as u32)
+	return push_word(stream, (val64 >> 32) as u32)
+end
+
+// emit_indirect_buffer(stream, ib_gpu_va, ib_dwords) -> 1 ok / 0 overflow or out-of-range (atomic)
+// Payload: [ib_lo, ib_hi, ib_dwords] (1 <= ib_dwords <= 0xfffff, cnt=3, total=4 dwords)
+export function emit_indirect_buffer(stream: *Pm4Stream, ib_gpu_va: u64, ib_dwords: u32): u64
+	if ib_dwords == 0 or ib_dwords > (pm4r.CP_INDIRECT_BUFFER_2_IB_SIZE_MASK as u32) then
+		return 0
+	end
+	if reserve_words(stream as *const Pm4Stream, 4) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_INDIRECT_BUFFER as u32, 3))
+	push_word(stream, ib_gpu_va as u32)
+	push_word(stream, (ib_gpu_va >> 32) as u32)
+	return push_word(stream, ib_dwords)
+end
+
+// emit_event_write7_ts32(stream, event_id, gpu_va, val32) -> 1 ok / 0 overflow (atomic)
+// Payload: [ctrl(EVENT | WRITE_ENABLED | EV_WRITE_USER_32B | EV_DST_RAM), addr_lo, addr_hi, val32] (cnt=4, total=5 dwords)
+export function emit_event_write7_ts32(stream: *Pm4Stream, event_id: u32, gpu_va: u64, val32: u32): u64
+	if reserve_words(stream as *const Pm4Stream, 5) == 0 then
+		return 0
+	end
+	local ctrl: u32 = (event_id & (pm4r.CP_EVENT_WRITE7_0_EVENT_MASK as u32)) | (pm4r.CP_EVENT_WRITE7_0_WRITE_ENABLED_MASK as u32)
+	push_word(stream, pkt7_hdr(pm4r.CP_EVENT_WRITE7 as u32, 4))
+	push_word(stream, ctrl)
+	push_word(stream, gpu_va as u32)
+	push_word(stream, (gpu_va >> 32) as u32)
+	return push_word(stream, val32)
+end
+
+// emit_reg_to_mem(stream, reg, cnt, gpu_va) -> 1 ok / 0 overflow (atomic)
+// Payload: [(reg & 0x3ffff) | ((cnt & 0xfff) << 18), addr_lo, addr_hi] (cnt=3, total=4 dwords)
+export function emit_reg_to_mem(stream: *Pm4Stream, reg: u32, cnt: u32, gpu_va: u64): u64
+	if reserve_words(stream as *const Pm4Stream, 4) == 0 then
+		return 0
+	end
+	local ctrl: u32 = (reg & (pm4r.CP_REG_TO_MEM_0_REG_MASK as u32))
+		| ((cnt & 0xfff) << (pm4r.CP_REG_TO_MEM_0_CNT_SHIFT as u32))
+	push_word(stream, pkt7_hdr(pm4r.CP_REG_TO_MEM as u32, 3))
+	push_word(stream, ctrl)
+	push_word(stream, gpu_va as u32)
+	return push_word(stream, (gpu_va >> 32) as u32)
+end
+
+// emit_pkt4_reg2(stream, reg, val64) -> 1 ok / 0 overflow (atomic)
+// Writes 64-bit register pair (lo at reg, hi at reg+1), total=3 dwords.
+export function emit_pkt4_reg2(stream: *Pm4Stream, reg: u32, val64: u64): u64
+	if reserve_words(stream as *const Pm4Stream, 3) == 0 then
+		return 0
+	end
+	push_word(stream, pkt4_hdr(reg, 2))
+	push_word(stream, val64 as u32)
+	return push_word(stream, (val64 >> 32) as u32)
+end
+
+// emit_set_marker(stream, marker_mode) -> 1 ok / 0 overflow (atomic)
+export function emit_set_marker(stream: *Pm4Stream, marker_mode: u32): u64
+	if reserve_words(stream as *const Pm4Stream, 2) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_SET_MARKER as u32, 1))
+	return push_word(stream, marker_mode)
+end
+
+// emit_thread_control(stream, ctrl_bits) -> 1 ok / 0 overflow (atomic)
+export function emit_thread_control(stream: *Pm4Stream, ctrl_bits: u32): u64
+	if reserve_words(stream as *const Pm4Stream, 2) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_THREAD_CONTROL as u32, 1))
+	return push_word(stream, ctrl_bits)
+end
+
+// emit_event_write7_bare(stream, event_id) -> 1 ok / 0 overflow (atomic)
+// Emits CP_EVENT_WRITE7 without memory writeback (e.g. CACHE_FLUSH7 = 0x32).
+export function emit_event_write7_bare(stream: *Pm4Stream, event_id: u32): u64
+	if reserve_words(stream as *const Pm4Stream, 2) == 0 then
+		return 0
+	end
+	local ctrl: u32 = event_id & (pm4r.CP_EVENT_WRITE7_0_EVENT_MASK as u32)
+	push_word(stream, pkt7_hdr(pm4r.CP_EVENT_WRITE7 as u32, 1))
+	return push_word(stream, ctrl)
+end
+
+// emit_event_write7_alwayson(stream, event_id, gpu_va_8b_aligned) -> 1 ok / 0 fail (atomic)
+// Emits CP_EVENT_WRITE7(EVENT | WRITE_ENABLED | EV_WRITE_ALWAYSON | EV_DST_RAM) writing the 64-bit
+// hardware Always-On GPU counter to RAM. Payload: [ctrl, addr_lo, addr_hi] (cnt=3, total=4 dwords).
+export function emit_event_write7_alwayson(stream: *Pm4Stream, event_id: u32, gpu_va: u64): u64
+	if gpu_va == 0 or (gpu_va & 7) ~= 0 then
+		return 0
+	end
+	if reserve_words(stream as *const Pm4Stream, 4) == 0 then
+		return 0
+	end
+	local ctrl: u32 = (event_id & (pm4r.CP_EVENT_WRITE7_0_EVENT_MASK as u32))
+		| (pm4r.CP_EVENT_WRITE7_0_WRITE_ENABLED_MASK as u32)
+		| ((pm4r.EV_WRITE_ALWAYSON as u32) << (pm4r.CP_EVENT_WRITE7_0_WRITE_SRC_SHIFT as u32))
+	push_word(stream, pkt7_hdr(pm4r.CP_EVENT_WRITE7 as u32, 3))
+	push_word(stream, ctrl)
+	push_word(stream, gpu_va as u32)
+	return push_word(stream, (gpu_va >> 32) as u32)
+end
+
+// emit_load_state6_consts(stream, dst_vec4, src_dwords_ptr, num_vec4s) -> 1 ok / 0 fail (atomic)
+// Emits CP_LOAD_STATE6_FRAG(SB6_CS_SHADER, ST6_CONSTANTS, SS6_DIRECT) with inline vec4 payload.
+export function emit_load_state6_consts(stream: *Pm4Stream, dst_vec4: u32, src_dwords: *const u32, num_vec4s: u32): u64
+	if (src_dwords as u64) == 0 or num_vec4s == 0 or num_vec4s > 128 then
+		return 0
+	end
+	if ((dst_vec4 as u64) + (num_vec4s as u64)) > 256 then
+		return 0
+	end
+	local dw_cnt: u32 = num_vec4s << 2
+	local need: u64 = (dw_cnt as u64) + 4
+	if reserve_words(stream as *const Pm4Stream, need) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_LOAD_STATE6_FRAG as u32, dw_cnt + 3))
+	local dw0: u32 = (dst_vec4 & 0x3fff)
+		| ((pm4r.ST6_CONSTANTS as u32) << (pm4r.CP_LOAD_STATE6_0_STATE_TYPE_SHIFT as u32))
+		| ((pm4r.SS6_DIRECT as u32) << (pm4r.CP_LOAD_STATE6_0_STATE_SRC_SHIFT as u32))
+		| ((pm4r.SB6_CS_SHADER as u32) << (pm4r.CP_LOAD_STATE6_0_STATE_BLOCK_SHIFT as u32))
+		| (num_vec4s << (pm4r.CP_LOAD_STATE6_0_NUM_UNIT_SHIFT as u32))
+	push_word(stream, dw0)
+	push_word(stream, 0)
+	push_word(stream, 0)
+	local i: u64 = 0
+	local n: u64 = dw_cnt as u64
+	while i < n do
+		push_word(stream, src_dwords[i])
+		i = i + 1
+	end
+	return 1
+end
+
+// emit_exec_cs(stream, grid_x, grid_y, grid_z) -> 1 ok / 0 overflow (atomic)
+export function emit_exec_cs(stream: *Pm4Stream, grid_x: u32, grid_y: u32, grid_z: u32): u64
+	if reserve_words(stream as *const Pm4Stream, 5) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_EXEC_CS as u32, 4))
+	push_word(stream, 0)
+	push_word(stream, grid_x)
+	push_word(stream, grid_y)
+	return push_word(stream, grid_z)
+end
+
+// emit_load_state6_stage(stream, opcode(0x32|0x34|0x36), state_block(0..15), dst_vec4, src_dwords, num_vec4s) -> 1 ok / 0 fail
+export function emit_load_state6_stage(stream: *Pm4Stream, opcode: u32, state_block: u32, dst_vec4: u32, src_dwords: *const u32, num_vec4s: u32): u64
+	if (src_dwords as u64) == 0 or num_vec4s == 0 or num_vec4s > 128 then
+		return 0
+	end
+	if dst_vec4 >= 256 or ((dst_vec4 as u64) + (num_vec4s as u64)) > 256 then
+		return 0
+	end
+	if state_block > 0xf then
+		return 0
+	end
+	if opcode ~= 0x32 and opcode ~= 0x34 and opcode ~= 0x36 then
+		return 0
+	end
+	local dw_cnt: u32 = num_vec4s << 2
+	local need: u64 = (dw_cnt as u64) + 4
+	if reserve_words(stream as *const Pm4Stream, need) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(opcode, dw_cnt + 3))
+	local dw0: u32 = (dst_vec4 & 0x3fff)
+		| ((pm4r.ST6_CONSTANTS as u32) << (pm4r.CP_LOAD_STATE6_0_STATE_TYPE_SHIFT as u32))
+		| ((pm4r.SS6_DIRECT as u32) << (pm4r.CP_LOAD_STATE6_0_STATE_SRC_SHIFT as u32))
+		| ((state_block & 0xf) << (pm4r.CP_LOAD_STATE6_0_STATE_BLOCK_SHIFT as u32))
+		| (num_vec4s << (pm4r.CP_LOAD_STATE6_0_NUM_UNIT_SHIFT as u32))
+	push_word(stream, dw0)
+	push_word(stream, 0)
+	push_word(stream, 0)
+	local i: u64 = 0
+	local n: u64 = dw_cnt as u64
+	while i < n do
+		push_word(stream, src_dwords[i])
+		i = i + 1
+	end
+	return 1
+end
+
+// emit_load_state6_raw(stream, opcode(0x32|0x34|0x36), state_block(0..15), state_type(0..3), src_dwords*, num_unit(1..16), payload_dwords) -> 1|0 (atomic)
+export function emit_load_state6_raw(stream: *Pm4Stream, opcode: u32, state_block: u32, state_type: u32, src_dwords: *const u32, num_unit: u32, payload_dwords: u32): u64
+	if (src_dwords as u64) == 0 or num_unit == 0 or num_unit > 16 then
+		return 0
+	end
+	if payload_dwords == 0 or payload_dwords > 256 then
+		return 0
+	end
+	if state_block >= 16 or state_type >= 4 then
+		return 0
+	end
+	if opcode ~= 0x32 and opcode ~= 0x34 and opcode ~= 0x36 then
+		return 0
+	end
+	local need: u64 = (payload_dwords as u64) + 4
+	if reserve_words(stream as *const Pm4Stream, need) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(opcode, payload_dwords + 3))
+	local dw0: u32 = (state_type << (pm4r.CP_LOAD_STATE6_0_STATE_TYPE_SHIFT as u32))
+		| (state_block << (pm4r.CP_LOAD_STATE6_0_STATE_BLOCK_SHIFT as u32))
+		| (num_unit << (pm4r.CP_LOAD_STATE6_0_NUM_UNIT_SHIFT as u32))
+	push_word(stream, dw0)
+	push_word(stream, 0)
+	push_word(stream, 0)
+	local i: u64 = 0
+	local n: u64 = payload_dwords as u64
+	while i < n do
+		push_word(stream, src_dwords[i])
+		i = i + 1
+	end
+	return 1
+end
+
+// emit_load_state6_indirect(stream, opcode(0x32|0x34|0x36), state_block(0..15), state_type(0..3), src_gpu_va(16B aligned), num_unit(1..16)) -> 1|0
+export function emit_load_state6_indirect(stream: *Pm4Stream, opcode: u32, state_block: u32, state_type: u32, src_gpu_va: u64, num_unit: u32): u64
+	if src_gpu_va == 0 or (src_gpu_va & 15) ~= 0 then
+		return 0
+	end
+	if num_unit == 0 or num_unit > 16 then
+		return 0
+	end
+	if state_block >= 16 or state_type >= 4 then
+		return 0
+	end
+	if opcode ~= 0x32 and opcode ~= 0x34 and opcode ~= 0x36 then
+		return 0
+	end
+	if reserve_words(stream as *const Pm4Stream, 4) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(opcode, 3))
+	local dw0: u32 = (state_type << (pm4r.CP_LOAD_STATE6_0_STATE_TYPE_SHIFT as u32))
+		| (2 << (pm4r.CP_LOAD_STATE6_0_STATE_SRC_SHIFT as u32))
+		| (state_block << (pm4r.CP_LOAD_STATE6_0_STATE_BLOCK_SHIFT as u32))
+		| (num_unit << (pm4r.CP_LOAD_STATE6_0_NUM_UNIT_SHIFT as u32))
+	push_word(stream, dw0)
+	push_word(stream, src_gpu_va as u32)
+	push_word(stream, (src_gpu_va >> 32) as u32)
+	return 1
+end
+
+// emit_draw_indx_offset(stream, initiator, num_instances, num_indices) -> 1 ok / 0 overflow (atomic)
+// Non-indexed hardware 3D draw (cnt=3, total=4 dwords).
+export function emit_draw_indx_offset(stream: *Pm4Stream, initiator: u32, num_instances: u32, num_indices: u32): u64
+	if reserve_words(stream as *const Pm4Stream, 4) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_DRAW_INDX_OFFSET as u32, 3))
+	push_word(stream, initiator)
+	push_word(stream, num_instances)
+	return push_word(stream, num_indices)
+end
+
+// emit_draw_indx_offset_dma(stream, initiator, num_instances, num_indices, ib_gpu_va, max_indices) -> 1 ok / 0 fail (atomic)
+// Indexed hardware 3D draw via DMA index buffer (cnt=7, total=8 dwords).
+export function emit_draw_indx_offset_dma(stream: *Pm4Stream, initiator: u32, num_instances: u32, num_indices: u32, ib_gpu_va: u64, max_indices: u32): u64
+	if ib_gpu_va == 0 or (ib_gpu_va & 3) ~= 0 then
+		return 0
+	end
+	if num_instances == 0 or num_indices == 0 or max_indices < num_indices then
+		return 0
+	end
+	if reserve_words(stream as *const Pm4Stream, 8) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_DRAW_INDX_OFFSET as u32, 7))
+	push_word(stream, initiator)
+	push_word(stream, num_instances)
+	push_word(stream, num_indices)
+	push_word(stream, 0)
+	push_word(stream, ib_gpu_va as u32)
+	push_word(stream, (ib_gpu_va >> 32) as u32)
+	return push_word(stream, max_indices)
+end
+
+// emit_pkt7_1(stream, opcode, dw0) -> 1 ok / 0 overflow (atomic)
+export function emit_pkt7_1(stream: *Pm4Stream, opcode: u32, dw0: u32): u64
+	if reserve_words(stream as *const Pm4Stream, 2) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(opcode, 1))
+	return push_word(stream, dw0)
+end
+
+// emit_disable_draw_states(stream) -> 1 ok / 0 overflow (atomic)
+// Emits CP_SET_DRAW_STATE(DISABLE_ALL_GROUPS) so stale draw-state IBs cannot fire.
+export function emit_disable_draw_states(stream: *Pm4Stream): u64
+	if reserve_words(stream as *const Pm4Stream, 4) == 0 then
+		return 0
+	end
+	push_word(stream, pkt7_hdr(pm4r.CP_SET_DRAW_STATE as u32, 3))
+	push_word(stream, 0x40000000)
+	push_word(stream, 0)
+	return push_word(stream, 0)
+end
+
+end

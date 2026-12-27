@@ -1,0 +1,2367 @@
+// std/gpu/adreno/ir3.hydro — Layer 1: Adreno A7xx Native `ir3` ISA Lowering Backend
+// Dependencies: Layer 1 (std/gpu/shader_ir.asm). Zero OS/kernel dependencies, 0 bytes on import, 6-ABI pin-safe.
+//
+// Encodings verified against Mesa src/freedreno/isa/ir3-cat{0,1,2,3,4,5,6,7}.xml and live Adreno X1-85 silicon.
+
+module_version 1, 0, 0
+
+import "std/gpu/shader_ir.asm" as shir
+
+// ---- Hardware Register IDs & Constants ----
+export const IR3_REG_LOCAL_X: u32 = 0       // r0.x
+export const IR3_REG_V0_BASE: u32 = 4       // r1.x for CS/FS (v0..v127 -> regid 4..131)
+export const IR3_REG_V0_BASE_VS: u32 = 12   // r3.x for VS (disjoint from r0=in_pos, r1=in_col, r2=in_uv)
+export const IR3_REG_SCR0_LO: u32 = 20      // r5.x when max_vreg < 16 (CS/FS)
+export const IR3_REG_SCR0_HI: u32 = 36      // r9.x when max_vreg >= 16 (CS/FS)
+export const IR3_REG_WGID_X: u32 = 192      // r48.x (0xc0 shared high GPR)
+export const IR3_REG_P0_X: u32 = 248        // p0.x (regid 62*4+0, hardware predicate register)
+export const IR3_FULL_REGS_LO: u32 = 6      // per-fiber r0..r5 (excludes r48 shared GPRs)
+export const IR3_FULL_REGS_HI: u32 = 10     // per-fiber r0..r9 (v0..v31 + r9 scratch)
+export const IR3_INSTR_ALIGN: u64 = 16      // A7xx SP_CS_INSTR_SIZE unit = 16 insns (128 bytes)
+
+// ---- ir3 Cat1 Type IDs (src/freedreno/isa/ir3-common.xml) ----
+export const IR3_TYPE_F16: u32 = 0
+export const IR3_TYPE_F32: u32 = 1
+export const IR3_TYPE_U16: u32 = 2
+export const IR3_TYPE_U32: u32 = 3
+export const IR3_TYPE_S32: u32 = 5
+
+// ---- ir3 Cat2 Opcodes (src/freedreno/isa/ir3-cat2.xml) ----
+export const IR3_OPC_ADD_F: u32 = 0
+export const IR3_OPC_MIN_F: u32 = 1
+export const IR3_OPC_MAX_F: u32 = 2
+export const IR3_OPC_MUL_F: u32 = 3
+export const IR3_OPC_CMPS_F: u32 = 5
+export const IR3_OPC_ABSNEG_F: u32 = 6
+export const IR3_OPC_FLOOR_F: u32 = 9
+export const IR3_OPC_ADD_U: u32 = 16
+export const IR3_OPC_SUB_U: u32 = 18
+export const IR3_OPC_CMPS_U: u32 = 20
+export const IR3_OPC_CMPS_S: u32 = 21
+export const IR3_OPC_MIN_U: u32 = 22
+export const IR3_OPC_MIN_S: u32 = 23
+export const IR3_OPC_MAX_U: u32 = 24
+export const IR3_OPC_MAX_S: u32 = 25
+export const IR3_OPC_AND_B: u32 = 28
+export const IR3_OPC_OR_B: u32 = 29
+export const IR3_OPC_XOR_B: u32 = 31
+export const IR3_OPC_MUL_U24: u32 = 48
+export const IR3_OPC_MULL_U: u32 = 50
+export const IR3_OPC_SHL_B: u32 = 54
+export const IR3_OPC_SHR_B: u32 = 55
+export const IR3_OPC_ASHR_B: u32 = 56
+
+// ---- ir3 Cat4 SFU Opcodes (src/freedreno/isa/ir3-cat4.xml) ----
+export const IR3_CAT4_RCP: u32 = 0
+export const IR3_CAT4_RSQ: u32 = 1
+export const IR3_CAT4_LOG2: u32 = 2
+export const IR3_CAT4_EXP2: u32 = 3
+export const IR3_CAT4_SIN: u32 = 4
+export const IR3_CAT4_COS: u32 = 5
+export const IR3_CAT4_SQRT: u32 = 6
+
+export const IR3_COND_LT: u32 = 0
+
+// ---- Structured Control-Flow Frame Kinds ----
+export const IR3_CF_IF: u32 = 1
+export const IR3_CF_IF_ELSE: u32 = 2
+export const IR3_CF_WHILE_HDR: u32 = 3
+export const IR3_CF_WHILE_COND: u32 = 4
+
+export const IR3_PEND_SY: u32 = 1 // attach (sy) [bit 60] to next emitted instruction
+export const IR3_PEND_SS: u32 = 2 // attach (ss) [bit 44 on cat0..4] to next insn
+export const IR3_PEND_JP: u32 = 4 // attach (jp) [bit 59] to next emitted instruction
+
+// ---- Internal Encoder Stream & Scoreboard State (616 bytes) ----
+export struct Ir3Out
+	base:       u64
+	count:      u64
+	cap:        u64
+	prov:       u64      // optional shir.ShaderProvSink* (0 if none)
+	cur_op:     u32      // current ShaderIrOp index or SHPROV_NONE
+	cur_flags:  u32      // current SHPROV_FLG_*
+	v0_base:    u32      // 4 (r1.x) for CS/FS, 12 (r3.x) for VS
+	pend_flags: u32      // pending IR3_PEND_{SY,SS,JP} bits to fold onto next emitted insn
+	cur_cycle:  u64      // scoreboard cycle clock (starts at 16; +1/insn, +rpt per nop)
+	sy_pend0:   u64      // GPRs 0..63 (mod 128) with pending Cat5/Cat6 async writes (RAW/WAW -> (sy))
+	sy_pend1:   u64      // GPRs 64..127 (mod 128) with pending Cat5/Cat6 async writes
+	ss_pend0:   u64      // GPRs 0..63 (mod 128) with pending Cat4 SFU / Cat6 ldl writes (RAW/WAW -> (ss))
+	ss_pend1:   u64      // GPRs 64..127 (mod 128) with pending Cat4 SFU / Cat6 ldl writes
+	ss_war0:    u64      // GPRs 0..63 (mod 128) read by in-flight Cat5/Cat6 ops (WAR -> (ss))
+	ss_war1:    u64      // GPRs 64..127 (mod 128) read by in-flight Cat5/Cat6 ops
+	reg_ready:  [128]u32 // ALU writeback ready cycle per GPR 0..127 (mod 128)
+end
+const assert(sizeof(Ir3Out) == 616)
+
+region text
+
+// ============================================================================
+// Low-Level 64-Bit Instruction Encoders
+// ============================================================================
+
+// push_word(out_p, insn64) -> 1 ok / 0 overflow
+export function push_word(out_p: *Ir3Out, insn: u64): u64
+	local cnt: u64 = out_p.count
+	local cap: u64 = out_p.cap
+	if cnt >= cap then
+		return 0
+	end
+	local ptr: *u64 = out_p.base as *u64
+	local pf: u32 = out_p.pend_flags
+	local w: u64 = insn
+	if pf ~= 0 then
+		out_p.pend_flags = 0
+		local cat: u64 = w >> 61
+		if (pf & IR3_PEND_SS) ~= 0 and cat >= 5 then
+			local nop_w: u64 = 1 << 44
+			if (pf & IR3_PEND_SY) ~= 0 then
+				nop_w = nop_w | (1 << 60)
+			end
+			if (pf & IR3_PEND_JP) ~= 0 then
+				nop_w = nop_w | (1 << 59)
+			end
+			ptr[cnt] = nop_w
+			cnt = cnt + 1
+			out_p.count = cnt
+			out_p.cur_cycle = out_p.cur_cycle + 1
+			if cnt >= cap then
+				return 0
+			end
+		else
+			if (pf & IR3_PEND_SS) ~= 0 then
+				w = w | (1 << 44)
+			end
+			if (pf & IR3_PEND_SY) ~= 0 then
+				w = w | (1 << 60)
+			end
+			if (pf & IR3_PEND_JP) ~= 0 then
+				w = w | (1 << 59)
+			end
+		end
+	end
+	ptr[cnt] = w
+	cnt = cnt + 1
+	out_p.count = cnt
+	out_p.cur_cycle = out_p.cur_cycle + 1
+
+	local prov_addr: u64 = out_p.prov
+	if prov_addr ~= 0 then
+		local sink: *shir.ShaderProvSink = prov_addr as *shir.ShaderProvSink
+		local rc: u64 = sink.rec_cnt
+		if rc < sink.rec_cap and sink.recs ~= 0 then
+			sink.rec_cnt = rc + 1
+			local recs: *shir.ShaderProvRec = sink.recs as *shir.ShaderProvRec
+			local rec: *shir.ShaderProvRec = (&recs[rc]) as *shir.ShaderProvRec
+			rec.byte_off = ((cnt - 1) << 3) as u32
+			rec.byte_len = 8
+			rec.ir_op_idx = out_p.cur_op
+			rec.flags = out_p.cur_flags
+		end
+	end
+	return 1
+end
+
+// reg_push(sink, start_off, end_off, packed_v, hw_reg)
+export function reg_push(sink: *shir.ShaderProvSink, start_off: u32, end_off: u32, packed_v: u32, hw_reg: u32)
+	if (sink as u64) == 0 then
+		return
+	end
+	if sink.regs == 0 then
+		return
+	end
+	local cnt: u64 = sink.reg_cnt
+	if cnt >= sink.reg_cap then
+		return
+	end
+	local regs: *u32 = (sink.regs + (cnt << 4)) as *u32
+	regs[0] = start_off
+	regs[1] = end_off
+	regs[2] = packed_v
+	regs[3] = hw_reg
+	sink.reg_cnt = cnt + 1
+end
+
+export function enc_nop(rpt: u32, sy_bit: u32, ss_bit: u32): u64
+	return (((rpt & 7) as u64) << 40) | (((sy_bit & 1) as u64) << 60) | (((ss_bit & 1) as u64) << 44)
+end
+
+export function enc_end(): u64
+	return (6 as u64) << 55
+end
+
+export function enc_kill(): u64
+	return (5 as u64) << 55
+end
+
+export function enc_jp_nop(): u64
+	return (1 as u64) << 59
+end
+
+export function enc_br(inv1: u32, off_v: u32): u64
+	return ((1 as u64) << 55) | (((inv1 & 1) as u64) << 52) | (off_v as u64)
+end
+
+export function enc_jump(off_v: u32): u64
+	return ((2 as u64) << 55) | (off_v as u64)
+end
+
+export function enc_cov(dst_g: u32, src_g: u32, src_t: u32, dst_t: u32): u64
+	local acc: u64 = (1 as u64) << 61
+	if (dst_t & 7) == IR3_TYPE_F32 then
+		acc = acc | ((1 as u64) << 55)
+	end
+	return acc | (((src_t & 7) as u64) << 50) | (((dst_t & 7) as u64) << 46) | (((dst_g & 0xff) as u64) << 32) | ((src_g & 0xff) as u64)
+end
+
+export function enc_mad_f32(dst_g: u32, s1_g: u32, s2_g: u32, s3_g: u32): u64
+	return ((3 as u64) << 61) | ((7 as u64) << 55)
+		| (((s2_g & 0xff) as u64) << 47)
+		| (((dst_g & 0xff) as u64) << 32)
+		| (((s3_g & 0xffff) as u64) << 16)
+		| ((s1_g & 0xffff) as u64)
+end
+
+export function enc_sel_b32(dst_g: u32, s1_g: u32, s2_g: u32, s3_g: u32): u64
+	return ((3 as u64) << 61) | ((8 as u64) << 55)
+		| (((s2_g & 0xff) as u64) << 47)
+		| (((dst_g & 0xff) as u64) << 32)
+		| (((s3_g & 0xff) as u64) << 16)
+		| ((s1_g & 0xff) as u64)
+end
+
+export function enc_cat4(opc: u32, dst_g: u32, src_m: u32): u64
+	return ((4 as u64) << 61) | ((1 as u64) << 52)
+		| (((opc & 0x3f) as u64) << 53)
+		| (((dst_g & 0xff) as u64) << 32)
+		| ((src_m & 0xffff) as u64)
+end
+
+export function enc_mov_imm(dst_g: u32, imm_v: u32): u64
+	return ((1 as u64) << 61) | ((2 as u64) << 53) | ((3 as u64) << 50) | ((3 as u64) << 46)
+		| (((dst_g & 0xff) as u64) << 32)
+		| (imm_v as u64)
+end
+
+export function enc_mov_const(dst_g: u32, cslot: u32): u64
+	return ((1 as u64) << 61) | ((1 as u64) << 53) | ((3 as u64) << 50) | ((3 as u64) << 46)
+		| (((dst_g & 0xff) as u64) << 32)
+		| ((cslot & 0x7ff) as u64)
+end
+
+export function enc_mov_gpr(dst_g: u32, src_g: u32): u64
+	return ((1 as u64) << 61) | ((3 as u64) << 50) | ((3 as u64) << 46)
+		| (((dst_g & 0xff) as u64) << 32)
+		| ((src_g & 0xff) as u64)
+end
+
+export function enc_cat2(opc: u32, cond_v: u32, dst_g: u32, ms1: u32, ms2: u32): u64
+	return ((2 as u64) << 61) | ((1 as u64) << 52)
+		| (((opc & 0x3f) as u64) << 53)
+		| (((cond_v & 7) as u64) << 48)
+		| (((dst_g & 0xff) as u64) << 32)
+		| (((ms2 & 0xffff) as u64) << 16)
+		| ((ms1 & 0xffff) as u64)
+end
+
+export function enc_stg_u32(base_g: u32, val_g: u32): u64
+	return ((6 as u64) << 61) | ((3 as u64) << 54) | ((3 as u64) << 49) | ((1 as u64) << 40) | ((1 as u64) << 24) | ((3 as u64) << 22)
+		| (((base_g & 0xff) as u64) << 41)
+		| (((val_g & 0xff) as u64) << 1)
+end
+
+export function enc_ldg_u32(dst_g: u32, base_g: u32): u64
+	return ((6 as u64) << 61) | ((3 as u64) << 49) | ((1 as u64) << 24) | ((1 as u64) << 23) | 1
+		| (((dst_g & 0xff) as u64) << 32)
+		| (((base_g & 0xff) as u64) << 14)
+end
+
+export function enc_ldl_u32(dst_g: u32, addr_g: u32): u64
+	return ((6 as u64) << 61) | ((1 as u64) << 54) | ((3 as u64) << 49) | ((1 as u64) << 24) | ((1 as u64) << 23) | 1
+		| (((dst_g & 0xff) as u64) << 32)
+		| (((addr_g & 0xff) as u64) << 14)
+end
+
+export function enc_stl_u32(addr_g: u32, val_g: u32): u64
+	return ((6 as u64) << 61) | ((4 as u64) << 54) | ((3 as u64) << 49) | ((1 as u64) << 40) | ((1 as u64) << 24) | ((1 as u64) << 23)
+		| (((addr_g & 0xff) as u64) << 41)
+		| (((val_g & 0xff) as u64) << 1)
+end
+
+export function enc_fence_glrw(): u64
+	return ((7 as u64) << 61) | ((1 as u64) << 60) | ((1 as u64) << 55) | ((0xf as u64) << 51) | ((1 as u64) << 49)
+end
+
+export function enc_bar_glrw(): u64
+	return ((7 as u64) << 61) | ((1 as u64) << 60) | ((0xf as u64) << 51) | ((1 as u64) << 49)
+end
+
+export function enc_atomic_g_add_u32(dst_g: u32, addr_g: u32, val_g: u32): u64
+	return ((6 as u64) << 61) | ((16 as u64) << 54) | ((1 as u64) << 52) | ((3 as u64) << 49) | 1
+		| (((dst_g & 0xff) as u64) << 32)
+		| (((addr_g & 0xff) as u64) << 14)
+		| (((val_g & 0xff) as u64) << 24)
+end
+
+export function enc_bary_f(dst_g: u32, slot_v: u32, ei_v: u32): u64
+	return ((2 as u64) << 61) | ((57 as u64) << 53) | ((1 as u64) << 52) | 0x2000
+		| (((dst_g & 0xff) as u64) << 32)
+		| (((ei_v & 1) as u64) << 47)
+		| ((slot_v & 0x3f) as u64)
+end
+
+export function enc_sam_f32(dst_g: u32, uv_g: u32, idx_v: u32): u64
+	local idx: u64 = (idx_v & 0xf) as u64
+	return ((5 as u64) << 61) | ((3 as u64) << 54) | ((1 as u64) << 44) | ((0xf as u64) << 40) | 1
+		| (((dst_g & 0xff) as u64) << 32)
+		| (idx << 21)
+		| (idx << 25)
+		| (((uv_g & 0xff) as u64) << 1)
+end
+
+// ============================================================================
+// Scoreboard & Hazard Tracking
+// ============================================================================
+
+export function reg_bit(r: u32): u64
+	if r >= 64 then
+		return 0
+	end
+	return (1 as u64) << (r as u64)
+end
+
+export function sb_mark_alu(out_p: *Ir3Out, dst_g: u32)
+	if dst_g < 192 then
+		local idx: u64 = (dst_g & 0x7f) as u64
+		out_p.reg_ready[idx] = (out_p.cur_cycle + 3) as u32
+	end
+end
+
+export function sb_mark_async(out_p: *Ir3Out, packed_srcs: u32, packed_dst_kind: u32)
+	local kind: u32 = (packed_dst_kind >> 16) & 0xff
+	if kind ~= 0 then
+		local acc_lo: u64 = 0
+		local acc_hi: u64 = 0
+		local sp: u32 = packed_srcs
+		while sp ~= 0 do
+			local b: u32 = sp & 0xff
+			sp = sp >> 8
+			if (b & 0x80) ~= 0 then
+				local r: u32 = b & 0x7f
+				if r < 64 then
+					acc_lo = acc_lo | reg_bit(r)
+				else
+					acc_hi = acc_hi | reg_bit(r - 64)
+				end
+			end
+		end
+		if acc_lo ~= 0 then
+			out_p.ss_war0 = out_p.ss_war0 | acc_lo
+		end
+		if acc_hi ~= 0 then
+			out_p.ss_war1 = out_p.ss_war1 | acc_hi
+		end
+	end
+
+	if kind ~= 2 and (packed_dst_kind & 0x80) ~= 0 then
+		local rcur: u32 = packed_dst_kind & 0x7f
+		local cnt: u32 = (packed_dst_kind >> 8) & 0xff
+		if cnt == 0 then
+			cnt = 1
+		end
+		local acc_lo: u64 = 0
+		local acc_hi: u64 = 0
+		while cnt ~= 0 do
+			local r: u32 = rcur & 0x7f
+			if r < 64 then
+				acc_lo = acc_lo | reg_bit(r)
+			else
+				acc_hi = acc_hi | reg_bit(r - 64)
+			end
+			rcur = rcur + 1
+			cnt = cnt - 1
+		end
+		if kind == 0 or kind == 3 then
+			out_p.ss_pend0 = out_p.ss_pend0 | acc_lo
+			out_p.ss_pend1 = out_p.ss_pend1 | acc_hi
+		else
+			out_p.sy_pend0 = out_p.sy_pend0 | acc_lo
+			out_p.sy_pend1 = out_p.sy_pend1 | acc_hi
+		end
+	end
+end
+
+export function sb_wait(out_p: *Ir3Out, packed_srcs: u32, packed_dst_lat: u32): u64
+	local extra_lat: u32 = (packed_dst_lat >> 16) & 0xff
+
+	// 1. Build 128-bit src_mask
+	local src_m0: u64 = 0
+	local src_m1: u64 = 0
+	local sp: u32 = packed_srcs
+	while sp ~= 0 do
+		local b: u32 = sp & 0xff
+		sp = sp >> 8
+		if (b & 0x80) ~= 0 then
+			local r: u32 = b & 0x7f
+			if r < 64 then
+				src_m0 = src_m0 | reg_bit(r)
+			else
+				src_m1 = src_m1 | reg_bit(r - 64)
+			end
+		end
+	end
+
+	// 2. Build 128-bit dst_mask
+	local dst_m0: u64 = 0
+	local dst_m1: u64 = 0
+	if (packed_dst_lat & 0x80) ~= 0 then
+		local rcur: u32 = packed_dst_lat & 0x7f
+		local cnt: u32 = (packed_dst_lat >> 8) & 0xff
+		if cnt == 0 then
+			cnt = 1
+		end
+		while cnt ~= 0 do
+			local r: u32 = rcur & 0x7f
+			if r < 64 then
+				dst_m0 = dst_m0 | reg_bit(r)
+			else
+				dst_m1 = dst_m1 | reg_bit(r - 64)
+			end
+			rcur = rcur + 1
+			cnt = cnt - 1
+		end
+	end
+
+	// 3. Fold (sy)/(ss) sync onto pend_flags
+	local all_m0: u64 = src_m0 | dst_m0
+	local all_m1: u64 = src_m1 | dst_m1
+	local need_sy: u32 = 0
+	if ((out_p.sy_pend0 & all_m0) | (out_p.sy_pend1 & all_m1)) ~= 0 then
+		need_sy = IR3_PEND_SY
+	end
+	local need_ss: u32 = 0
+	if ((out_p.ss_pend0 & all_m0) | (out_p.ss_pend1 & all_m1) | (out_p.ss_war0 & dst_m0) | (out_p.ss_war1 & dst_m1)) ~= 0 then
+		need_ss = IR3_PEND_SS
+	end
+	if (need_sy | need_ss) ~= 0 then
+		out_p.pend_flags = out_p.pend_flags | need_sy | need_ss
+		if need_sy ~= 0 then
+			out_p.sy_pend0 = 0
+			out_p.sy_pend1 = 0
+			out_p.ss_war0 = 0
+			out_p.ss_war1 = 0
+		end
+		if need_ss ~= 0 then
+			out_p.ss_pend0 = 0
+			out_p.ss_pend1 = 0
+			out_p.ss_war0 = 0
+			out_p.ss_war1 = 0
+		end
+	end
+
+	// 4. Compute minimal ALU RAW gap across source registers
+	local cyc: u32 = out_p.cur_cycle as u32
+	local gap: u32 = 0
+	sp = packed_srcs
+	while sp ~= 0 do
+		local b: u32 = sp & 0xff
+		sp = sp >> 8
+		if (b & 0x80) ~= 0 then
+			local r: u64 = (b & 0x7f) as u64
+			local rdy: u32 = out_p.reg_ready[r]
+			if rdy ~= 0 then
+				local req: u32 = rdy + extra_lat
+				if req > cyc then
+					local d: u32 = req - cyc
+					if d > gap then
+						gap = d
+					end
+				end
+			end
+		end
+	end
+
+	if gap ~= 0 then
+		if gap > 6 then
+			gap = 6
+		end
+		if gap <= 3 and (out_p.pend_flags & IR3_PEND_JP) == 0 and out_p.count ~= 0 then
+			local last_idx: u64 = out_p.count - 1
+			local buf: *u64 = out_p.base as *u64
+			local prev: u64 = buf[last_idx]
+			local pcat: u64 = prev >> 61
+			if pcat == 2 then
+				if (prev & (((3 as u64) << 40) | ((1 as u64) << 43) | ((1 as u64) << 51))) == 0 then
+					if (gap & 1) ~= 0 then
+						prev = prev | ((1 as u64) << 43)
+					end
+					if (gap & 2) ~= 0 then
+						prev = prev | ((1 as u64) << 51)
+					end
+					buf[last_idx] = prev
+					out_p.cur_cycle = out_p.cur_cycle + (gap as u64)
+					return 1
+				end
+			elseif pcat == 3 then
+				if (prev & (((3 as u64) << 40) | ((1 as u64) << 43) | ((1 as u64) << 15))) == 0 then
+					if (gap & 1) ~= 0 then
+						prev = prev | ((1 as u64) << 43)
+					end
+					if (gap & 2) ~= 0 then
+						prev = prev | ((1 as u64) << 15)
+					end
+					buf[last_idx] = prev
+					out_p.cur_cycle = out_p.cur_cycle + (gap as u64)
+					return 1
+				end
+			end
+		end
+		local rpt: u32 = gap - 1
+		if push_word(out_p, enc_nop(rpt, 0, 0)) == 0 then
+			return 0
+		end
+		out_p.cur_cycle = out_p.cur_cycle + (rpt as u64)
+	end
+	return 1
+end
+
+export function sb_flush(out_p: *Ir3Out, min_nop: u32, force_ss: u32): u64
+	local cyc: u32 = out_p.cur_cycle as u32
+	local extra: u32 = 2
+	if force_ss ~= 0 then
+		extra = 0
+	end
+	local max_gap: u32 = 0
+	local i: u64 = 0
+	while i < 128 do
+		local rdy: u32 = out_p.reg_ready[i]
+		if rdy ~= 0 then
+			out_p.reg_ready[i] = 0
+			local req: u32 = rdy + extra
+			if req > cyc then
+				local d: u32 = req - cyc
+				if d > max_gap then
+					max_gap = d
+				end
+			end
+		end
+		i = i + 1
+	end
+	if max_gap < min_nop then
+		max_gap = min_nop
+	end
+	if max_gap > 6 then
+		max_gap = 6
+	end
+
+	if force_ss ~= 0 then
+		local any_async: u64 = out_p.sy_pend0 | out_p.sy_pend1 | out_p.ss_pend0 | out_p.ss_pend1 | out_p.ss_war0 | out_p.ss_war1
+			| ((out_p.pend_flags & (IR3_PEND_SY | IR3_PEND_SS)) as u64)
+		if any_async ~= 0 then
+			if max_gap > 1 then
+				local rpt: u32 = max_gap - 2
+				if push_word(out_p, enc_nop(rpt, 0, 0)) == 0 then
+					return 0
+				end
+				out_p.cur_cycle = out_p.cur_cycle + (rpt as u64)
+			end
+			if push_word(out_p, enc_nop(0, 1, 1)) == 0 then
+				return 0
+			end
+			out_p.sy_pend0 = 0
+			out_p.sy_pend1 = 0
+			out_p.ss_pend0 = 0
+			out_p.ss_pend1 = 0
+			out_p.ss_war0 = 0
+			out_p.ss_war1 = 0
+		elseif max_gap ~= 0 then
+			local rpt: u32 = max_gap - 1
+			if push_word(out_p, enc_nop(rpt, 0, 0)) == 0 then
+				return 0
+			end
+			out_p.cur_cycle = out_p.cur_cycle + (rpt as u64)
+		end
+		return 1
+	end
+
+	local need_sy: u32 = 0
+	if (out_p.sy_pend0 | out_p.sy_pend1) ~= 0 then
+		need_sy = 1
+	end
+	local need_ss: u32 = 0
+	if (out_p.ss_pend0 | out_p.ss_pend1 | out_p.ss_war0 | out_p.ss_war1) ~= 0 then
+		need_ss = 1
+	end
+	if (need_sy | need_ss) ~= 0 then
+		if push_word(out_p, enc_nop(0, need_sy, need_ss)) == 0 then
+			return 0
+		end
+		out_p.sy_pend0 = 0
+		out_p.sy_pend1 = 0
+		out_p.ss_pend0 = 0
+		out_p.ss_pend1 = 0
+		out_p.ss_war0 = 0
+		out_p.ss_war1 = 0
+		if max_gap ~= 0 then
+			max_gap = max_gap - 1
+		end
+	end
+	if max_gap ~= 0 then
+		local rpt: u32 = max_gap - 1
+		if push_word(out_p, enc_nop(rpt, 0, 0)) == 0 then
+			return 0
+		end
+		out_p.cur_cycle = out_p.cur_cycle + (rpt as u64)
+	end
+	return 1
+end
+
+export function emit_addr64(out_p: *Ir3Out, base_cs: u32, off_g: u32, scr0_g: u32): u64
+	if sb_wait(out_p, off_g | 0x80, scr0_g | 0x80) == 0 then
+		return 0
+	end
+	if push_word(out_p, enc_cat2(IR3_OPC_ADD_U, 0, scr0_g, off_g, base_cs | 0x1000)) == 0 then
+		return 0
+	end
+	sb_mark_alu(out_p, scr0_g)
+
+	if sb_wait(out_p, ((off_g | 0x80) << 8) | (scr0_g | 0x80), (scr0_g + 1) | 0x80) == 0 then
+		return 0
+	end
+	if push_word(out_p, enc_cat2(IR3_OPC_CMPS_U, IR3_COND_LT, scr0_g + 1, scr0_g, off_g)) == 0 then
+		return 0
+	end
+	sb_mark_alu(out_p, scr0_g + 1)
+
+	if sb_wait(out_p, (scr0_g + 1) | 0x80, (scr0_g + 1) | 0x80) == 0 then
+		return 0
+	end
+	if push_word(out_p, enc_cat2(IR3_OPC_ADD_U, 0, scr0_g + 1, scr0_g + 1, (base_cs + 1) | 0x1000)) == 0 then
+		return 0
+	end
+	sb_mark_alu(out_p, scr0_g + 1)
+	return 1
+end
+
+// ============================================================================
+// Extended Op Lowerer
+// ============================================================================
+
+export function lower_ext_op(out_p: *Ir3Out, op_p: *const shir.ShaderIrOp, scr0_stage: u32): u64
+	local stage_v: u32 = scr0_stage >> 16
+	local scr0_g: u32 = scr0_stage & 0xffff
+	local op_c: u32 = op_p.op as u32
+	local dst_v: u32 = op_p.dst as u32
+	local src0_v: u32 = op_p.src0 as u32
+	local v0: u32 = out_p.v0_base
+	if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) then
+		return 0
+	end
+	local dg: u32 = dst_v + v0
+	local s0g: u32 = src0_v + v0
+
+	if op_c == (shir.SH_OP_MUL_U32 as u32) then
+		local src1_v: u32 = op_p.src1 as u32
+		if src1_v >= (shir.VREG_MAX as u32) then
+			return 0
+		end
+		local s1g: u32 = src1_v + v0
+		// scr0 = mull.u(a, b)
+		if sb_wait(out_p, ((s1g | 0x80) << 8) | (s0g | 0x80), scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_MULL_U, 0, scr0_g, s0g, s1g)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		// scr1 = shr.b(a, 16)
+		if sb_wait(out_p, s0g | 0x80, (scr0_g + 1) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_SHR_B, 0, scr0_g + 1, s0g, 0x2010)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 1)
+		// scr3 = shr.b(b, 16)
+		if sb_wait(out_p, s1g | 0x80, (scr0_g + 3) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_SHR_B, 0, scr0_g + 3, s1g, 0x2010)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 3)
+		// scr1 = mull.u(scr1, b)
+		if sb_wait(out_p, ((s1g | 0x80) << 8) | ((scr0_g + 1) | 0x80), (scr0_g + 1) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_MULL_U, 0, scr0_g + 1, scr0_g + 1, s1g)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 1)
+		// scr2 = mull.u(a, scr3)
+		if sb_wait(out_p, (((scr0_g + 3) | 0x80) << 8) | (s0g | 0x80), (scr0_g + 2) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_MULL_U, 0, scr0_g + 2, s0g, scr0_g + 3)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 2)
+		// scr2 = add.u(scr1, scr2)
+		if sb_wait(out_p, (((scr0_g + 2) | 0x80) << 8) | ((scr0_g + 1) | 0x80), (scr0_g + 2) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_ADD_U, 0, scr0_g + 2, scr0_g + 1, scr0_g + 2)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 2)
+		// scr2 = shl.b(scr2, 16)
+		if sb_wait(out_p, (scr0_g + 2) | 0x80, (scr0_g + 2) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_SHL_B, 0, scr0_g + 2, scr0_g + 2, 0x2010)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 2)
+		// dst = add.u(scr0, scr2)
+		if sb_wait(out_p, (((scr0_g + 2) | 0x80) << 8) | (scr0_g | 0x80), dg | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_ADD_U, 0, dg, scr0_g, scr0_g + 2)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, dg)
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_FMA as u32) or op_c == (shir.SH_OP_FNMA as u32) then
+		local src1_v: u32 = op_p.src1 as u32
+		local src2_v: u32 = op_p.imm32
+		if src1_v >= (shir.VREG_MAX as u32) or src2_v >= (shir.VREG_MAX as u32) then
+			return 0
+		end
+		local s1g: u32 = src1_v + v0
+		local s2g: u32 = src2_v + v0
+		local psrcs: u32 = ((s2g | 0x80) << 16) | ((s1g | 0x80) << 8) | (s0g | 0x80)
+		if sb_wait(out_p, psrcs, dg | 0x80) == 0 then
+			return 0
+		end
+		local ms1: u32 = s0g
+		if op_c == (shir.SH_OP_FNMA as u32) then
+			ms1 = ms1 | 0x4000
+		end
+		if push_word(out_p, enc_mad_f32(dg, ms1, s1g, s2g)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, dg)
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_SELECT as u32) then
+		local src1_v: u32 = op_p.src1 as u32
+		local src2_v: u32 = op_p.imm32
+		if src1_v >= (shir.VREG_MAX as u32) or src2_v >= (shir.VREG_MAX as u32) then
+			return 0
+		end
+		local s1g: u32 = src1_v + v0
+		local s2g: u32 = src2_v + v0
+		local psrcs: u32 = ((s2g | 0x80) << 16) | ((s1g | 0x80) << 8) | (s0g | 0x80)
+		if sb_wait(out_p, psrcs, dg | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_sel_b32(dg, s1g, s0g, s2g)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, dg)
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_FRCP as u32) or op_c == (shir.SH_OP_FRSQ as u32) or op_c == (shir.SH_OP_FSQRT as u32)
+		or op_c == (shir.SH_OP_FSIN as u32) or op_c == (shir.SH_OP_FCOS as u32)
+		or op_c == (shir.SH_OP_FEXP2 as u32) or op_c == (shir.SH_OP_FLOG2 as u32)
+	then
+		if sb_wait(out_p, s0g | 0x80, (dg | 0x80) | (1 << 8) | (2 << 16)) == 0 then
+			return 0
+		end
+		local c4_opc: u32 = IR3_CAT4_RCP
+		if op_c == (shir.SH_OP_FRSQ as u32) then
+			c4_opc = IR3_CAT4_RSQ
+		elseif op_c == (shir.SH_OP_FSQRT as u32) then
+			c4_opc = IR3_CAT4_SQRT
+		elseif op_c == (shir.SH_OP_FLOG2 as u32) then
+			c4_opc = IR3_CAT4_LOG2
+		elseif op_c == (shir.SH_OP_FEXP2 as u32) then
+			c4_opc = IR3_CAT4_EXP2
+		elseif op_c == (shir.SH_OP_FSIN as u32) then
+			c4_opc = IR3_CAT4_SIN
+		elseif op_c == (shir.SH_OP_FCOS as u32) then
+			c4_opc = IR3_CAT4_COS
+		end
+		if push_word(out_p, enc_cat4(c4_opc, dg, s0g)) == 0 then
+			return 0
+		end
+		sb_mark_async(out_p, 0, (dg | 0x80) | (1 << 8))
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_FFRACT as u32) then
+		if sb_wait(out_p, s0g | 0x80, scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_FLOOR_F, 0, scr0_g, s0g, 0)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		if sb_wait(out_p, ((scr0_g | 0x80) << 8) | (s0g | 0x80), dg | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_ADD_F, 0, dg, s0g, scr0_g | 0x4000)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, dg)
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_LOAD_SHARED_U32 as u32) then
+		local psrc: u32 = s0g | 0x80
+		if sb_wait(out_p, psrc, (dg | 0x80) | (1 << 8) | (2 << 16)) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_ldl_u32(dg, s0g)) == 0 then
+			return 0
+		end
+		sb_mark_async(out_p, psrc, (dg | 0x80) | (1 << 8) | (3 << 16))
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_STORE_SHARED_U32 as u32) then
+		local src1_v: u32 = op_p.src1 as u32
+		if src1_v >= (shir.VREG_MAX as u32) then
+			return 0
+		end
+		local s1g: u32 = src1_v + v0
+		local psrc: u32 = ((s1g | 0x80) << 8) | (s0g | 0x80)
+		if sb_wait(out_p, psrc, 2 << 16) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_stl_u32(s0g, s1g)) == 0 then
+			return 0
+		end
+		sb_mark_async(out_p, psrc, 2 << 16)
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_BARRIER as u32) then
+		if sb_flush(out_p, 0, 0) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_fence_glrw()) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_bar_glrw()) == 0 then
+			return 0
+		end
+		return push_word(out_p, enc_nop(0, 1, 1))
+	end
+
+	if op_c == (shir.SH_OP_SAMPLE_TEX2D as u32) then
+		local src1_v: u32 = op_p.src1 as u32
+		local tex_idx: u32 = op_p.imm32
+		if dst_v >= ((shir.VREG_MAX as u32) - 3) or src1_v >= (shir.VREG_MAX as u32) or tex_idx >= (shir.TEX_MAX as u32) then
+			return 0
+		end
+		local s1g: u32 = src1_v + v0
+		if sb_wait(out_p, s0g | 0x80, scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_mov_gpr(scr0_g, s0g)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		if sb_wait(out_p, s1g | 0x80, (scr0_g + 1) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_mov_gpr(scr0_g + 1, s1g)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 1)
+
+		local psrcs: u32 = (((scr0_g + 1) | 0x80) << 8) | (scr0_g | 0x80)
+		if stage_v ~= (shir.SH_STAGE_FRAGMENT as u32) then
+			if sb_wait(out_p, 0, (scr0_g + 2) | 0x80) == 0 then
+				return 0
+			end
+			if push_word(out_p, enc_mov_imm(scr0_g + 2, 0)) == 0 then
+				return 0
+			end
+			sb_mark_alu(out_p, scr0_g + 2)
+			psrcs = (((scr0_g + 2) | 0x80) << 16) | psrcs
+		end
+		if sb_wait(out_p, psrcs, (dg | 0x80) | (4 << 8) | (2 << 16)) == 0 then
+			return 0
+		end
+		if stage_v ~= (shir.SH_STAGE_FRAGMENT as u32) then
+			local idx64: u64 = (tex_idx & 0xf) as u64
+			local insn: u64 = ((5 as u64) << 61) | ((5 as u64) << 54) | ((1 as u64) << 44) | ((0xf as u64) << 40) | 1
+				| (((dg & 0xff) as u64) << 32)
+				| (idx64 << 21) | (idx64 << 25)
+				| ((((scr0_g + 2) & 0xff) as u64) << 9)
+				| (((scr0_g & 0xff) as u64) << 1)
+			if push_word(out_p, insn) == 0 then
+				return 0
+			end
+		else
+			if push_word(out_p, enc_sam_f32(dg, scr0_g, tex_idx)) == 0 then
+				return 0
+			end
+		end
+		sb_mark_async(out_p, psrcs, (dg | 0x80) | (4 << 8) | (1 << 16))
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_F16_LO_TO_F32 as u32) then
+		if scr0_g >= 96 then
+			return 0
+		end
+		if sb_wait(out_p, s0g | 0x80, scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cov(scr0_g << 1, s0g, IR3_TYPE_U32, IR3_TYPE_U16)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		if sb_wait(out_p, scr0_g | 0x80, dg | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cov(dg, scr0_g << 1, IR3_TYPE_F16, IR3_TYPE_F32)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, dg)
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_F16_HI_TO_F32 as u32) then
+		if scr0_g >= 96 then
+			return 0
+		end
+		if sb_wait(out_p, s0g | 0x80, scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_SHR_B, 0, scr0_g, s0g, 0x2010)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		if sb_wait(out_p, scr0_g | 0x80, scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cov(scr0_g << 1, scr0_g, IR3_TYPE_U32, IR3_TYPE_U16)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		if sb_wait(out_p, scr0_g | 0x80, dg | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cov(dg, scr0_g << 1, IR3_TYPE_F16, IR3_TYPE_F32)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, dg)
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_PACK_F16 as u32) then
+		local src1_v: u32 = op_p.src1 as u32
+		if scr0_g >= 96 or src1_v >= (shir.VREG_MAX as u32) then
+			return 0
+		end
+		local s1g: u32 = src1_v + v0
+		if sb_wait(out_p, s0g | 0x80, scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cov(scr0_g << 1, s0g, IR3_TYPE_F32, IR3_TYPE_F16)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		if sb_wait(out_p, s1g | 0x80, (scr0_g + 1) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cov((scr0_g + 1) << 1, s1g, IR3_TYPE_F32, IR3_TYPE_F16)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 1)
+		if sb_wait(out_p, scr0_g | 0x80, scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cov(scr0_g, scr0_g << 1, IR3_TYPE_U16, IR3_TYPE_U32)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		if sb_wait(out_p, (scr0_g + 1) | 0x80, (scr0_g + 1) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cov(scr0_g + 1, (scr0_g + 1) << 1, IR3_TYPE_U16, IR3_TYPE_U32)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 1)
+		if sb_wait(out_p, (scr0_g + 1) | 0x80, (scr0_g + 1) | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_SHL_B, 0, scr0_g + 1, scr0_g + 1, 0x2010)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g + 1)
+		if sb_wait(out_p, (((scr0_g + 1) | 0x80) << 8) | (scr0_g | 0x80), dg | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_OR_B, 0, dg, scr0_g, scr0_g + 1)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, dg)
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_DDX as u32) or op_c == (shir.SH_OP_DDY as u32) then
+		local dopc: u64 = 0x16
+		if op_c == (shir.SH_OP_DDY as u32) then
+			dopc = 0x17
+		end
+		local psrc: u32 = s0g | 0x80
+		if sb_wait(out_p, psrc, (dg | 0x80) | (1 << 8) | (2 << 16)) == 0 then
+			return 0
+		end
+		local insn: u64 = ((5 as u64) << 61) | (dopc << 54) | ((1 as u64) << 44) | ((1 as u64) << 40) | 1
+			| (((dg & 0xff) as u64) << 32)
+			| (((s0g & 0xff) as u64) << 1)
+		if push_word(out_p, insn) == 0 then
+			return 0
+		end
+		sb_mark_async(out_p, psrc, (dg | 0x80) | (1 << 8) | (1 << 16))
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_CMP as u32) then
+		local src1_v: u32 = op_p.src1 as u32
+		if src1_v >= (shir.VREG_MAX as u32) then
+			return 0
+		end
+		local imm_v: u32 = op_p.imm32
+		local cond_v: u32 = imm_v & 0xff
+		local cmpt: u32 = imm_v >> 8
+		if cond_v >= (shir.SH_CMP_COUNT as u32) or cmpt >= (shir.SH_CMPTYPE_COUNT as u32) then
+			return 0
+		end
+		local cmp_opc: u32 = IR3_OPC_CMPS_U
+		if cmpt == (shir.SH_CMPTYPE_F32 as u32) then
+			cmp_opc = IR3_OPC_CMPS_F
+		elseif cmpt == (shir.SH_CMPTYPE_S32 as u32) then
+			cmp_opc = IR3_OPC_CMPS_S
+		end
+		local s1g: u32 = src1_v + v0
+		if sb_wait(out_p, ((s1g | 0x80) << 8) | (s0g | 0x80), dg | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(cmp_opc, cond_v, dg, s0g, s1g)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, dg)
+		return 1
+	end
+
+	if op_c == (shir.SH_OP_FSIN_TURN as u32) or op_c == (shir.SH_OP_FCOS_TURN as u32) then
+		if sb_wait(out_p, 0, scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_mov_imm(scr0_g, 0x40c90fdb)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		if sb_wait(out_p, ((scr0_g | 0x80) << 8) | (s0g | 0x80), scr0_g | 0x80) == 0 then
+			return 0
+		end
+		if push_word(out_p, enc_cat2(IR3_OPC_MUL_F, 0, scr0_g, s0g, scr0_g)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+		if sb_wait(out_p, scr0_g | 0x80, (dg | 0x80) | (1 << 8) | (2 << 16)) == 0 then
+			return 0
+		end
+		local c4_opc: u32 = IR3_CAT4_SIN
+		if op_c == (shir.SH_OP_FCOS_TURN as u32) then
+			c4_opc = IR3_CAT4_COS
+		end
+		if push_word(out_p, enc_cat4(c4_opc, dg, scr0_g)) == 0 then
+			return 0
+		end
+		sb_mark_async(out_p, 0, (dg | 0x80) | (1 << 8))
+		return 1
+	end
+
+	if op_c >= (shir.SH_OP_FADD_IMM as u32) and op_c <= (shir.SH_OP_FMAAK as u32) then
+		if sb_wait(out_p, 0, scr0_g | 0x80) == 0 then
+			return 0
+		end
+		local imm_v: u32 = op_p.imm32
+		if op_c == (shir.SH_OP_FSUB_IMM as u32) then
+			imm_v = imm_v ^ 0x80000000
+		end
+		if push_word(out_p, enc_mov_imm(scr0_g, imm_v)) == 0 then
+			return 0
+		end
+		sb_mark_alu(out_p, scr0_g)
+
+		if op_c >= (shir.SH_OP_FMAMK as u32) then
+			local src1_v: u32 = op_p.src1 as u32
+			if src1_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local s1g: u32 = src1_v + v0
+			local psrcs: u32 = ((scr0_g | 0x80) << 16) | ((s1g | 0x80) << 8) | (s0g | 0x80)
+			if sb_wait(out_p, psrcs, dg | 0x80) == 0 then
+				return 0
+			end
+			if op_c == (shir.SH_OP_FMAMK as u32) then
+				if push_word(out_p, enc_mad_f32(dg, s0g, scr0_g, s1g)) == 0 then
+					return 0
+				end
+			else
+				if push_word(out_p, enc_mad_f32(dg, s0g, s1g, scr0_g)) == 0 then
+					return 0
+				end
+			end
+			sb_mark_alu(out_p, dg)
+			return 1
+		end
+
+		if sb_wait(out_p, ((scr0_g | 0x80) << 8) | (s0g | 0x80), dg | 0x80) == 0 then
+			return 0
+		end
+		if op_c == (shir.SH_OP_FRSUB_IMM as u32) then
+			if push_word(out_p, enc_cat2(IR3_OPC_ADD_F, 0, dg, scr0_g, s0g | 0x4000)) == 0 then
+				return 0
+			end
+		else
+			local opc: u32 = IR3_OPC_ADD_F
+			if op_c == (shir.SH_OP_FMUL_IMM as u32) then
+				opc = IR3_OPC_MUL_F
+			elseif op_c == (shir.SH_OP_FMIN_IMM as u32) then
+				opc = IR3_OPC_MIN_F
+			elseif op_c == (shir.SH_OP_FMAX_IMM as u32) then
+				opc = IR3_OPC_MAX_F
+			end
+			if push_word(out_p, enc_cat2(opc, 0, dg, s0g, scr0_g)) == 0 then
+				return 0
+			end
+		end
+		sb_mark_alu(out_p, dg)
+		return 1
+	end
+
+	return 0
+end
+
+// ============================================================================
+// Portable ShaderIr -> Native Adreno A7xx `ir3` Compiler
+// ============================================================================
+
+export function lower_with_prov(ir_p: *const shir.ShaderIr, out_u64_buf: *u64, cap_qwords: u64, art_p: *shir.ShaderArtifact, prov_p: *shir.ShaderProvSink): u64
+	local out: Ir3Out
+	out.base = out_u64_buf as u64
+	out.count = 0
+	out.cap = cap_qwords
+	out.prov = prov_p as u64
+	out.cur_op = shir.SHPROV_NONE as u32
+	out.cur_flags = shir.SHPROV_FLG_GENERATED as u32
+	out.cur_cycle = 16
+	out.sy_pend0 = 0
+	out.sy_pend1 = 0
+	out.ss_pend0 = 0
+	out.ss_pend1 = 0
+	out.ss_war0 = 0
+	out.ss_war1 = 0
+	out.pend_flags = 0
+	local zi: u64 = 0
+	while zi < 128 do
+		out.reg_ready[zi] = 0
+		zi = zi + 1
+	end
+
+	local nb_raw: u32 = ir_p.num_bufs
+	local stage: u32 = nb_raw >> 8
+	if stage >= (shir.SH_STAGE_COUNT as u32) then
+		return 0
+	end
+	local num_bufs: u32 = nb_raw & 0xff
+	if num_bufs > (shir.BUF_MAX as u32) then
+		return 0
+	end
+	if stage == (shir.SH_STAGE_VERTEX as u32) then
+		out.v0_base = IR3_REG_V0_BASE_VS
+	else
+		out.v0_base = IR3_REG_V0_BASE
+	end
+
+	local ops: *const shir.ShaderIrOp = ir_p.ops as *const shir.ShaderIrOp
+	local op_cnt: u64 = ir_p.count
+
+	// Pre-scan referenced virtual registers & declarative ops
+	local max_vreg: u32 = 0
+	local mrt_cfg: u32 = 0
+	local si: u64 = 0
+	while si < op_cnt do
+		local sop: *const shir.ShaderIrOp = (&ops[si]) as *const shir.ShaderIrOp
+		local opc: u32 = sop.op as u32
+		if opc == 0 then
+			break
+		end
+		local d: u32 = sop.dst as u32
+		if opc == (shir.SH_OP_FS_OUT as u32) then
+			if stage ~= (shir.SH_STAGE_FRAGMENT as u32) then
+				return 0
+			end
+			if d >= (shir.SH_MRT_MAX as u32) then
+				return 0
+			end
+			local fmt: u32 = sop.src0 as u32
+			if fmt >= (shir.SH_MRT_FMT_COUNT as u32) then
+				return 0
+			end
+			local mbit: u32 = (1 as u32) << d
+			if (mrt_cfg & mbit) ~= 0 then
+				return 0
+			end
+			mrt_cfg = mrt_cfg | mbit | (fmt << (8 + (d << 2)))
+			local vr: u32 = d << 2
+			if fmt ~= (shir.SH_MRT_FMT_R32U as u32) then
+				vr = vr + 3
+			end
+			if vr > max_vreg then
+				max_vreg = vr
+			end
+			si = si + 1
+			continue
+		end
+		if opc == (shir.SH_OP_VS_EXPORT_PRIM_ID as u32) then
+			if stage ~= (shir.SH_STAGE_VERTEX as u32) then
+				return 0
+			end
+			si = si + 1
+			continue
+		end
+		if opc == (shir.SH_OP_DISCARD as u32) then
+			if stage ~= (shir.SH_STAGE_FRAGMENT as u32) then
+				return 0
+			end
+			si = si + 1
+			continue
+		end
+
+		// Check dst vreg
+		local has_dst: bool = true
+		if opc == (shir.SH_OP_STORE_U32 as u32) then
+			has_dst = false
+		elseif opc == (shir.SH_OP_LOAD_SHARED_U32 as u32)
+			or opc == (shir.SH_OP_ATOMIC_ADD_U32 as u32)
+			or opc == (shir.SH_OP_ATOMIC_ADD_F32 as u32)
+			or opc == (shir.SH_OP_ATOMIC_CAS_U32 as u32)
+			or opc == (shir.SH_OP_BARY_F as u32)
+		then
+			has_dst = true
+		elseif opc == (shir.SH_OP_MOV_SYS as u32) then
+			if (sop.src0 as u32) == (shir.SH_SYS_INSTANCE_ID as u32) then
+				if stage ~= (shir.SH_STAGE_VERTEX as u32) then
+					return 0
+				end
+				out.v0_base = 16
+			end
+		elseif opc == (shir.SH_OP_SAMPLE_TEX2D as u32) then
+			d = d + 3
+		elseif opc < (shir.SH_OP_FSIN as u32) and opc >= (shir.SH_OP_IF as u32) then
+			has_dst = false
+		end
+		if has_dst and d > max_vreg then
+			max_vreg = d
+		end
+
+		// Check src0 vreg
+		if opc ~= (shir.SH_OP_END as u32) and opc ~= (shir.SH_OP_MOV_IMM as u32)
+			and opc ~= (shir.SH_OP_MOV_UNIFORM as u32) and opc ~= (shir.SH_OP_MOV_SYS as u32)
+			and opc ~= (shir.SH_OP_LOAD_U32 as u32) and opc ~= (shir.SH_OP_ELSE as u32)
+			and opc ~= (shir.SH_OP_ENDIF as u32) and opc ~= (shir.SH_OP_WHILE_BEGIN as u32)
+			and opc ~= (shir.SH_OP_WHILE_END as u32) and opc ~= (shir.SH_OP_BARRIER as u32)
+			and opc ~= (shir.SH_OP_SHARED_BYTES as u32) and opc ~= (shir.SH_OP_BARY_F as u32)
+		then
+			local s0: u32 = sop.src0 as u32
+			if opc == (shir.SH_OP_PACK_UNORM4X8_F32 as u32) then
+				s0 = s0 + 3
+			end
+			if s0 > max_vreg then
+				max_vreg = s0
+			end
+		end
+
+		// Check src1 vreg
+		local s1: u32 = sop.src1 as u32
+		if opc == (shir.SH_OP_ADD_U32 as u32) or opc == (shir.SH_OP_SUB_U32 as u32)
+			or opc == (shir.SH_OP_MUL_U32 as u32) or opc == (shir.SH_OP_AND_U32 as u32)
+			or opc == (shir.SH_OP_OR_U32 as u32) or opc == (shir.SH_OP_XOR_U32 as u32)
+			or opc == (shir.SH_OP_STORE_U32 as u32) or opc == (shir.SH_OP_LOAD_U32 as u32)
+			or opc == (shir.SH_OP_FADD as u32) or opc == (shir.SH_OP_FSUB as u32)
+			or opc == (shir.SH_OP_FMUL as u32) or opc == (shir.SH_OP_FMIN as u32)
+			or opc == (shir.SH_OP_FMAX as u32) or opc == (shir.SH_OP_FMA as u32)
+			or opc == (shir.SH_OP_IF as u32) or opc == (shir.SH_OP_WHILE_COND as u32)
+			or opc == (shir.SH_OP_STORE_SHARED_U32 as u32) or opc == (shir.SH_OP_ATOMIC_ADD_U32 as u32)
+			or opc == (shir.SH_OP_SAMPLE_TEX2D as u32) or opc >= (shir.SH_OP_SELECT as u32)
+		then
+			if s1 > max_vreg then
+				max_vreg = s1
+			end
+		end
+
+		// Check src2 vreg in imm32
+		if opc == (shir.SH_OP_FMA as u32) or opc == (shir.SH_OP_FNMA as u32) or opc == (shir.SH_OP_SELECT as u32) then
+			if sop.imm32 > max_vreg then
+				max_vreg = sop.imm32
+			end
+		elseif opc == (shir.SH_OP_ATOMIC_CAS_U32 as u32) then
+			local dv: u32 = sop.imm32 & 0xff
+			if dv > max_vreg then
+				max_vreg = dv
+			end
+		end
+		si = si + 1
+	end
+
+	if max_vreg >= (shir.VREG_MAX as u32) then
+		return 0
+	end
+	local v0: u32 = out.v0_base
+	local scr0: u32 = (v0 + max_vreg + 4) & 0xfffffffc
+	local full_regs: u32 = (scr0 + 4) >> 2
+	if full_regs > 48 then
+		return 0
+	end
+
+	local cf_stack: [128]u32 // 32 frames * 4 u32s (16B each = 512B)
+	local cf_depth: u32 = 0
+	local max_cf_depth: u32 = 0
+	local shared_kib: u32 = 0
+	local max_cslot: u32 = 0
+	local saw_bary_ei: u32 = 0
+	local saw_end: u32 = 0
+	local out_u32_base: *u32 = out_u64_buf as *u32
+
+	local oi: u64 = 0
+	while oi < op_cnt do
+		local op_p: *const shir.ShaderIrOp = (&ops[oi]) as *const shir.ShaderIrOp
+		out.cur_op = oi as u32
+		local op_c: u32 = op_p.op as u32
+		local dst_v: u32 = op_p.dst as u32
+		local src0_v: u32 = op_p.src0 as u32
+		local src1_v: u32 = op_p.src1 as u32
+
+		if op_c == (shir.SH_OP_IF as u32) or op_c == (shir.SH_OP_ELSE as u32)
+			or op_c == (shir.SH_OP_ENDIF as u32) or op_c == (shir.SH_OP_WHILE_BEGIN as u32)
+			or op_c == (shir.SH_OP_WHILE_COND as u32) or op_c == (shir.SH_OP_WHILE_END as u32)
+		then
+			out.cur_flags = shir.SHPROV_FLG_CONTROL_FLOW as u32
+		elseif op_c == (shir.SH_OP_BARRIER as u32) then
+			out.cur_flags = shir.SHPROV_FLG_HAZARD_SYNC as u32
+		else
+			out.cur_flags = 0
+		end
+
+		if op_c == (shir.SH_OP_END as u32) then
+			if cf_depth ~= 0 then
+				return 0
+			end
+			if sb_flush(&out, 0, 1) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_end()) == 0 then
+				return 0
+			end
+			saw_end = 1
+			break
+		elseif op_c == (shir.SH_OP_FS_OUT as u32) or op_c == (shir.SH_OP_VS_EXPORT_PRIM_ID as u32) then
+			// declarative only
+		elseif op_c == (shir.SH_OP_DISCARD as u32) then
+			if push_word(&out, enc_cat2(IR3_OPC_CMPS_U, 4, IR3_REG_P0_X, 0, 0)) == 0 then
+				return 0
+			end
+			if sb_flush(&out, 6, 0) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_kill()) == 0 then
+				return 0
+			end
+		elseif op_c == (shir.SH_OP_MOV_IMM as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			if sb_wait(&out, 0, dg | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_mov_imm(dg, op_p.imm32)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_MOV_UNIFORM as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.UNIF_MAX as u32) then
+				return 0
+			end
+			local cslot: u32 = (num_bufs << 1) + src0_v
+			if cslot > max_cslot then
+				max_cslot = cslot
+			end
+			local dg: u32 = dst_v + v0
+			local folded: bool = false
+			if (oi + 1) < op_cnt then
+				local nxt: *const shir.ShaderIrOp = (&ops[oi + 1]) as *const shir.ShaderIrOp
+				if (nxt.dst as u32) == dst_v then
+					local nop: u32 = nxt.op as u32
+					local ns0: u32 = nxt.src0 as u32
+					local ns1: u32 = nxt.src1 as u32
+					if nop == (shir.SH_OP_FMA as u32) then
+						local ns2: u32 = nxt.imm32
+						if ns0 < (shir.VREG_MAX as u32) and ns1 < (shir.VREG_MAX as u32) and ns2 < (shir.VREG_MAX as u32) then
+							if ns0 == dst_v and ns1 ~= dst_v and ns2 ~= dst_v then
+								if sb_wait(&out, (((ns2 + v0) | 0x80) << 8) | ((ns1 + v0) | 0x80), dg | 0x80) == 0 then
+									return 0
+								end
+								if push_word(&out, enc_mad_f32(dg, cslot | 0x1000, ns1 + v0, ns2 + v0)) == 0 then
+									return 0
+								end
+								sb_mark_alu(&out, dg)
+								oi = oi + 1
+								folded = true
+							elseif ns1 == dst_v and ns0 ~= dst_v and ns2 ~= dst_v then
+								if sb_wait(&out, (((ns2 + v0) | 0x80) << 8) | ((ns0 + v0) | 0x80), dg | 0x80) == 0 then
+									return 0
+								end
+								if push_word(&out, enc_mad_f32(dg, cslot | 0x1000, ns0 + v0, ns2 + v0)) == 0 then
+									return 0
+								end
+								sb_mark_alu(&out, dg)
+								oi = oi + 1
+								folded = true
+							elseif ns2 == dst_v and ns0 ~= dst_v and ns1 ~= dst_v then
+								if sb_wait(&out, (((ns1 + v0) | 0x80) << 8) | ((ns0 + v0) | 0x80), dg | 0x80) == 0 then
+									return 0
+								end
+								if push_word(&out, enc_mad_f32(dg, ns0 + v0, ns1 + v0, cslot | 0x1000)) == 0 then
+									return 0
+								end
+								sb_mark_alu(&out, dg)
+								oi = oi + 1
+								folded = true
+							end
+						end
+					elseif ns0 < (shir.VREG_MAX as u32) and ns1 < (shir.VREG_MAX as u32) and ns0 ~= ns1 then
+						local c2_info: u32 = 0xff
+						if nop == (shir.SH_OP_FADD as u32) then
+							c2_info = IR3_OPC_ADD_F
+						elseif nop == (shir.SH_OP_FSUB as u32) then
+							c2_info = IR3_OPC_ADD_F | 0x100
+						elseif nop == (shir.SH_OP_FMUL as u32) then
+							c2_info = IR3_OPC_MUL_F
+						elseif nop == (shir.SH_OP_FMIN as u32) then
+							c2_info = IR3_OPC_MIN_F
+						elseif nop == (shir.SH_OP_FMAX as u32) then
+							c2_info = IR3_OPC_MAX_F
+						elseif nop == (shir.SH_OP_ADD_U32 as u32) then
+							c2_info = IR3_OPC_ADD_U
+						elseif nop == (shir.SH_OP_SUB_U32 as u32) then
+							c2_info = IR3_OPC_SUB_U
+						elseif nop == (shir.SH_OP_AND_U32 as u32) then
+							c2_info = IR3_OPC_AND_B
+						elseif nop == (shir.SH_OP_OR_U32 as u32) then
+							c2_info = IR3_OPC_OR_B
+						elseif nop == (shir.SH_OP_XOR_U32 as u32) then
+							c2_info = IR3_OPC_XOR_B
+						end
+						if c2_info ~= 0xff then
+							local other: u32 = 0xff
+							if ns0 == dst_v then
+								other = ns1
+							elseif ns1 == dst_v then
+								other = ns0
+								c2_info = c2_info | 0x200
+							end
+							if other ~= 0xff then
+								if sb_wait(&out, (other + v0) | 0x80, dg | 0x80) == 0 then
+									return 0
+								end
+								local ms1: u32 = 0
+								local ms2: u32 = 0
+								if (c2_info & 0x200) == 0 then
+									ms1 = cslot | 0x1000
+									ms2 = ns1 + v0
+								else
+									ms1 = ns0 + v0
+									ms2 = cslot | 0x1000
+								end
+								if (c2_info & 0x100) ~= 0 then
+									ms2 = ms2 | 0x4000
+								end
+								if push_word(&out, enc_cat2(c2_info & 0x3f, 0, dg, ms1, ms2)) == 0 then
+									return 0
+								end
+								sb_mark_alu(&out, dg)
+								oi = oi + 1
+								folded = true
+							end
+						end
+					end
+				end
+			end
+			if not folded then
+				if sb_wait(&out, 0, dg | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_mov_const(dg, cslot)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, dg)
+			end
+		elseif op_c == (shir.SH_OP_MOV_SYS as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.SH_SYS_COUNT as u32) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			if src0_v == (shir.SH_SYS_INSTANCE_ID as u32) then
+				if stage ~= (shir.SH_STAGE_VERTEX as u32) then
+					return 0
+				end
+				if sb_wait(&out, 12 | 0x80, dg | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_mov_gpr(dg, 12)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, dg)
+			elseif src0_v == (shir.SH_SYS_PRIM_ID as u32) then
+				if stage ~= (shir.SH_STAGE_FRAGMENT as u32) then
+					return 0
+				end
+				if sb_wait(&out, 2 | 0x80, dg | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_mov_gpr(dg, 2)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, dg)
+			elseif src0_v >= (shir.SH_SYS_IN_POS_X as u32) then
+				local attr_g: u32 = src0_v - (shir.SH_SYS_IN_POS_X as u32)
+				if sb_wait(&out, attr_g | 0x80, dg | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_mov_gpr(dg, attr_g)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, dg)
+			elseif src0_v < (shir.SH_SYS_WG_ID_X as u32) then
+				if sb_wait(&out, src0_v | 0x80, dg | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_mov_gpr(dg, src0_v)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, dg)
+			elseif src0_v < (shir.SH_SYS_GLOBAL_ID_X as u32) then
+				if sb_wait(&out, 0, dg | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_mov_gpr(dg, (src0_v - (shir.SH_SYS_WG_ID_X as u32)) + IR3_REG_WGID_X)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, dg)
+			else
+				local axis: u32 = src0_v - (shir.SH_SYS_GLOBAL_ID_X as u32)
+				local ldim: u32 = ir_p.local_x
+				if axis == 1 then
+					ldim = ir_p.local_y
+				elseif axis == 2 then
+					ldim = ir_p.local_z
+				end
+				if ldim == 1 then
+					if sb_wait(&out, axis | 0x80, dg | 0x80) == 0 then
+						return 0
+					end
+					if push_word(&out, enc_cat2(IR3_OPC_ADD_U, 0, dg, axis + IR3_REG_WGID_X, axis)) == 0 then
+						return 0
+					end
+					sb_mark_alu(&out, dg)
+				else
+					if ldim ~= 0 and (ldim & (ldim - 1)) == 0 then
+						local sh: u32 = 0
+						local tmp_d: u32 = ldim
+						while tmp_d > 1 do
+							tmp_d = tmp_d >> 1
+							sh = sh + 1
+						end
+						if sb_wait(&out, 0, (scr0 + 1) | 0x80) == 0 then
+							return 0
+						end
+						if push_word(&out, enc_cat2(IR3_OPC_SHL_B, 0, scr0 + 1, axis + IR3_REG_WGID_X, sh | 0x2000)) == 0 then
+							return 0
+						end
+						sb_mark_alu(&out, scr0 + 1)
+					else
+						if sb_wait(&out, 0, scr0 | 0x80) == 0 then
+							return 0
+						end
+						if push_word(&out, enc_mov_imm(scr0, ldim)) == 0 then
+							return 0
+						end
+						sb_mark_alu(&out, scr0)
+						if sb_wait(&out, scr0 | 0x80, (scr0 + 1) | 0x80) == 0 then
+							return 0
+						end
+						if push_word(&out, enc_cat2(IR3_OPC_MUL_U24, 0, scr0 + 1, axis + IR3_REG_WGID_X, scr0)) == 0 then
+							return 0
+						end
+						sb_mark_alu(&out, scr0 + 1)
+					end
+					if sb_wait(&out, ((axis | 0x80) << 8) | ((scr0 + 1) | 0x80), dg | 0x80) == 0 then
+						return 0
+					end
+					if push_word(&out, enc_cat2(IR3_OPC_ADD_U, 0, dg, scr0 + 1, axis)) == 0 then
+						return 0
+					end
+					sb_mark_alu(&out, dg)
+				end
+			end
+		elseif op_c == (shir.SH_OP_ADD_U32 as u32) or op_c == (shir.SH_OP_SUB_U32 as u32)
+			or op_c == (shir.SH_OP_AND_U32 as u32) or op_c == (shir.SH_OP_OR_U32 as u32)
+			or op_c == (shir.SH_OP_XOR_U32 as u32) or op_c == (shir.SH_OP_MIN_U32 as u32)
+			or op_c == (shir.SH_OP_MAX_U32 as u32) or op_c == (shir.SH_OP_MIN_S32 as u32)
+			or op_c == (shir.SH_OP_MAX_S32 as u32) or op_c == (shir.SH_OP_FADD as u32)
+			or op_c == (shir.SH_OP_FMUL as u32) or op_c == (shir.SH_OP_FMIN as u32)
+			or op_c == (shir.SH_OP_FMAX as u32) or op_c == (shir.SH_OP_FSUB as u32)
+		then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) or src1_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local s0g: u32 = src0_v + v0
+			local s1g: u32 = src1_v + v0
+			if sb_wait(&out, ((s1g | 0x80) << 8) | (s0g | 0x80), dg | 0x80) == 0 then
+				return 0
+			end
+			local opc: u32 = IR3_OPC_ADD_U
+			local ms2: u32 = s1g
+			if op_c == (shir.SH_OP_SUB_U32 as u32) then
+				opc = IR3_OPC_SUB_U
+			elseif op_c == (shir.SH_OP_AND_U32 as u32) then
+				opc = IR3_OPC_AND_B
+			elseif op_c == (shir.SH_OP_OR_U32 as u32) then
+				opc = IR3_OPC_OR_B
+			elseif op_c == (shir.SH_OP_XOR_U32 as u32) then
+				opc = IR3_OPC_XOR_B
+			elseif op_c == (shir.SH_OP_MIN_U32 as u32) then
+				opc = IR3_OPC_MIN_U
+			elseif op_c == (shir.SH_OP_MAX_U32 as u32) then
+				opc = IR3_OPC_MAX_U
+			elseif op_c == (shir.SH_OP_MIN_S32 as u32) then
+				opc = IR3_OPC_MIN_S
+			elseif op_c == (shir.SH_OP_MAX_S32 as u32) then
+				opc = IR3_OPC_MAX_S
+			elseif op_c == (shir.SH_OP_FADD as u32) then
+				opc = IR3_OPC_ADD_F
+			elseif op_c == (shir.SH_OP_FMUL as u32) then
+				opc = IR3_OPC_MUL_F
+			elseif op_c == (shir.SH_OP_FMIN as u32) then
+				opc = IR3_OPC_MIN_F
+			elseif op_c == (shir.SH_OP_FMAX as u32) then
+				opc = IR3_OPC_MAX_F
+			elseif op_c == (shir.SH_OP_FSUB as u32) then
+				opc = IR3_OPC_ADD_F
+				ms2 = s1g | 0x4000
+			end
+			if push_word(&out, enc_cat2(opc, 0, dg, s0g, ms2)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_SHL_U32_IMM as u32) or op_c == (shir.SH_OP_SHR_U32_IMM as u32) or op_c == (shir.SH_OP_SHR_S32_IMM as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local s0g: u32 = src0_v + v0
+			if sb_wait(&out, s0g | 0x80, dg | 0x80) == 0 then
+				return 0
+			end
+			local opc: u32 = IR3_OPC_SHL_B
+			if op_c == (shir.SH_OP_SHR_U32_IMM as u32) then
+				opc = IR3_OPC_SHR_B
+			elseif op_c == (shir.SH_OP_SHR_S32_IMM as u32) then
+				opc = IR3_OPC_ASHR_B
+			end
+			if push_word(&out, enc_cat2(opc, 0, dg, s0g, (op_p.imm32 & 31) | 0x2000)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_FSAT as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local s0g: u32 = src0_v + v0
+			if sb_wait(&out, s0g | 0x80, dg | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(IR3_OPC_MAX_F, 0, dg, s0g, s0g) | ((1 as u64) << 42)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_BFE_U32 as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local s0g: u32 = src0_v + v0
+			if sb_wait(&out, s0g | 0x80, scr0 | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(IR3_OPC_SHR_B, 0, scr0, s0g, (op_p.imm32 & 31) | 0x2000)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, scr0)
+			local wbits: u32 = (op_p.imm32 >> 8) & 31
+			local mask: u32 = ((1 as u32) << wbits) - 1
+			if push_word(&out, enc_mov_imm(scr0 + 1, mask)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, scr0 + 1)
+			if sb_wait(&out, (((scr0 + 1) | 0x80) << 8) | (scr0 | 0x80), dg | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(IR3_OPC_AND_B, 0, dg, scr0, scr0 + 1)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_UNPACK_UNORM4X8_F32 as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local s0g: u32 = src0_v + v0
+			if sb_wait(&out, s0g | 0x80, scr0 | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(IR3_OPC_SHR_B, 0, scr0, s0g, ((op_p.imm32 & 3) << 3) | 0x2000)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, scr0)
+			if sb_wait(&out, scr0 | 0x80, scr0 | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(IR3_OPC_AND_B, 0, scr0, scr0, 0x20ff)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, scr0)
+			if sb_wait(&out, scr0 | 0x80, scr0 | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cov(scr0, scr0, IR3_TYPE_U32, IR3_TYPE_F32)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, scr0)
+			if push_word(&out, enc_mov_imm(scr0 + 1, 0x3b808081)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, scr0 + 1)
+			if sb_wait(&out, (((scr0 + 1) | 0x80) << 8) | (scr0 | 0x80), dg | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(IR3_OPC_MUL_F, 0, dg, scr0, scr0 + 1)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_PACK_UNORM4X8_F32 as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= ((shir.VREG_MAX as u32) - 3) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local lane: u32 = 0
+			while lane < 4 do
+				local lg: u32 = src0_v + lane + v0
+				if sb_wait(&out, lg | 0x80, scr0 | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_cat2(IR3_OPC_MAX_F, 0, scr0, lg, lg) | ((1 as u64) << 42)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, scr0)
+				if push_word(&out, enc_mov_imm(scr0 + 1, 0x437f0000)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, scr0 + 1)
+				if sb_wait(&out, (((scr0 + 1) | 0x80) << 8) | (scr0 | 0x80), scr0 | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_cat2(IR3_OPC_MUL_F, 0, scr0, scr0, scr0 + 1)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, scr0)
+				if push_word(&out, enc_mov_imm(scr0 + 1, 0x3f000000)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, scr0 + 1)
+				if sb_wait(&out, (((scr0 + 1) | 0x80) << 8) | (scr0 | 0x80), scr0 | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_cat2(IR3_OPC_ADD_F, 0, scr0, scr0, scr0 + 1)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, scr0)
+				if sb_wait(&out, scr0 | 0x80, scr0 | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_cov(scr0, scr0, IR3_TYPE_F32, IR3_TYPE_U32)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, scr0)
+				if lane == 0 then
+					if sb_wait(&out, scr0 | 0x80, (scr0 + 2) | 0x80) == 0 then
+						return 0
+					end
+					if push_word(&out, enc_cov(scr0 + 2, scr0, IR3_TYPE_U32, IR3_TYPE_U32)) == 0 then
+						return 0
+					end
+					sb_mark_alu(&out, scr0 + 2)
+				else
+					if sb_wait(&out, scr0 | 0x80, scr0 | 0x80) == 0 then
+						return 0
+					end
+					if push_word(&out, enc_cat2(IR3_OPC_SHL_B, 0, scr0, scr0, (lane << 3) | 0x2000)) == 0 then
+						return 0
+					end
+					sb_mark_alu(&out, scr0)
+					if sb_wait(&out, ((scr0 | 0x80) << 8) | ((scr0 + 2) | 0x80), (scr0 + 2) | 0x80) == 0 then
+						return 0
+					end
+					if push_word(&out, enc_cat2(IR3_OPC_OR_B, 0, scr0 + 2, scr0 + 2, scr0)) == 0 then
+						return 0
+					end
+					sb_mark_alu(&out, scr0 + 2)
+				end
+				lane = lane + 1
+			end
+			if sb_wait(&out, (scr0 + 2) | 0x80, dg | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cov(dg, scr0 + 2, IR3_TYPE_U32, IR3_TYPE_U32)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_ADD_U32_IMM as u32) or op_c == (shir.SH_OP_AND_U32_IMM as u32) or op_c == (shir.SH_OP_OR_U32_IMM as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local opc: u32 = IR3_OPC_ADD_U
+			if op_c == (shir.SH_OP_AND_U32_IMM as u32) then
+				opc = IR3_OPC_AND_B
+			elseif op_c == (shir.SH_OP_OR_U32_IMM as u32) then
+				opc = IR3_OPC_OR_B
+			end
+			local dg: u32 = dst_v + v0
+			local s0g: u32 = src0_v + v0
+			local imm_v: u32 = op_p.imm32
+			if (imm_v + 1024) > 2047 then
+				if sb_wait(&out, 0, scr0 | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_mov_imm(scr0, imm_v)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, scr0)
+				if sb_wait(&out, ((scr0 | 0x80) << 8) | (s0g | 0x80), dg | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_cat2(opc, 0, dg, s0g, scr0)) == 0 then
+					return 0
+				end
+			else
+				if sb_wait(&out, s0g | 0x80, dg | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_cat2(opc, 0, dg, s0g, (imm_v & 0x7ff) | 0x2000)) == 0 then
+					return 0
+				end
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_STORE_U32 as u32) then
+			if dst_v >= num_bufs or src0_v >= (shir.VREG_MAX as u32) or src1_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			if emit_addr64(&out, dst_v << 1, src0_v + v0, scr0) == 0 then
+				return 0
+			end
+			local val_g: u32 = src1_v + v0
+			local psrcs: u32 = ((val_g | 0x80) << 16) | (((scr0 + 1) | 0x80) << 8) | (scr0 | 0x80)
+			if sb_wait(&out, psrcs, 2 << 16) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_stg_u32(scr0, val_g)) == 0 then
+				return 0
+			end
+			sb_mark_async(&out, psrcs, 2 << 16)
+		elseif op_c == (shir.SH_OP_MOV_REG as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			if dst_v ~= src0_v then
+				local dg: u32 = dst_v + v0
+				local s0g: u32 = src0_v + v0
+				if sb_wait(&out, s0g | 0x80, dg | 0x80) == 0 then
+					return 0
+				end
+				if push_word(&out, enc_mov_gpr(dg, s0g)) == 0 then
+					return 0
+				end
+				sb_mark_alu(&out, dg)
+			end
+		elseif op_c == (shir.SH_OP_LOAD_U32 as u32) then
+			if src0_v >= num_bufs or dst_v >= (shir.VREG_MAX as u32) or src1_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			if emit_addr64(&out, src0_v << 1, src1_v + v0, scr0) == 0 then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local psrcs: u32 = (((scr0 + 1) | 0x80) << 8) | (scr0 | 0x80)
+			if sb_wait(&out, psrcs, (dg | 0x80) | (1 << 8) | (2 << 16)) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_ldg_u32(dg, scr0)) == 0 then
+				return 0
+			end
+			sb_mark_async(&out, psrcs, (dg | 0x80) | (1 << 8) | (1 << 16))
+		elseif op_c == (shir.SH_OP_FNEG as u32) or op_c == (shir.SH_OP_FABS as u32) or op_c == (shir.SH_OP_FFLOOR as u32) then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local s0g: u32 = src0_v + v0
+			if sb_wait(&out, s0g | 0x80, dg | 0x80) == 0 then
+				return 0
+			end
+			local opc: u32 = IR3_OPC_FLOOR_F
+			local ms1: u32 = s0g
+			if op_c == (shir.SH_OP_FNEG as u32) then
+				opc = IR3_OPC_ABSNEG_F
+				ms1 = s0g | 0x4000
+			elseif op_c == (shir.SH_OP_FABS as u32) then
+				opc = IR3_OPC_ABSNEG_F
+				ms1 = s0g | 0x8000
+			end
+			if push_word(&out, enc_cat2(opc, 0, dg, ms1, 0)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_U32_TO_F32 as u32) or op_c == (shir.SH_OP_F32_TO_U32 as u32)
+			or op_c == (shir.SH_OP_S32_TO_F32 as u32) or op_c == (shir.SH_OP_F32_TO_S32 as u32)
+		then
+			if dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local s0g: u32 = src0_v + v0
+			if sb_wait(&out, s0g | 0x80, dg | 0x80) == 0 then
+				return 0
+			end
+			local st: u32 = IR3_TYPE_U32
+			local dt: u32 = IR3_TYPE_F32
+			if op_c == (shir.SH_OP_F32_TO_U32 as u32) then
+				st = IR3_TYPE_F32
+				dt = IR3_TYPE_U32
+			elseif op_c == (shir.SH_OP_S32_TO_F32 as u32) then
+				st = IR3_TYPE_S32
+				dt = IR3_TYPE_F32
+			elseif op_c == (shir.SH_OP_F32_TO_S32 as u32) then
+				st = IR3_TYPE_F32
+				dt = IR3_TYPE_S32
+			end
+			if push_word(&out, enc_cov(dg, s0g, st, dt)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_IF as u32) then
+			if cf_depth >= (shir.SH_CF_MAX_DEPTH as u32) or src0_v >= (shir.VREG_MAX as u32) or src1_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local cond_v: u32 = op_p.imm32 & 0xff
+			local cmpt: u32 = op_p.imm32 >> 8
+			if cond_v >= (shir.SH_CMP_COUNT as u32) or cmpt >= (shir.SH_CMPTYPE_COUNT as u32) then
+				return 0
+			end
+			local cmp_opc: u32 = IR3_OPC_CMPS_U
+			if cmpt == (shir.SH_CMPTYPE_F32 as u32) then
+				cmp_opc = IR3_OPC_CMPS_F
+			elseif cmpt == (shir.SH_CMPTYPE_S32 as u32) then
+				cmp_opc = IR3_OPC_CMPS_S
+			end
+			local s0g: u32 = src0_v + v0
+			local s1g: u32 = src1_v + v0
+			if sb_wait(&out, ((s1g | 0x80) << 8) | (s0g | 0x80), 0) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(cmp_opc, cond_v, IR3_REG_P0_X, s0g, s1g)) == 0 then
+				return 0
+			end
+			if sb_flush(&out, 6, 0) == 0 then
+				return 0
+			end
+			local br_idx: u32 = out.count as u32
+			if push_word(&out, enc_br(1, 0)) == 0 then
+				return 0
+			end
+			local fb: u64 = (cf_depth as u64) << 2
+			cf_stack[fb + 0] = IR3_CF_IF
+			cf_stack[fb + 1] = br_idx
+			cf_stack[fb + 2] = 0
+			cf_depth = cf_depth + 1
+			if cf_depth > max_cf_depth then
+				max_cf_depth = cf_depth
+			end
+		elseif op_c == (shir.SH_OP_ELSE as u32) then
+			if cf_depth == 0 then
+				return 0
+			end
+			local fb: u64 = ((cf_depth - 1) as u64) << 2
+			if cf_stack[fb + 0] ~= IR3_CF_IF then
+				return 0
+			end
+			if sb_flush(&out, 0, 0) == 0 then
+				return 0
+			end
+			local jmp_idx: u32 = out.count as u32
+			if push_word(&out, enc_jump(0)) == 0 then
+				return 0
+			end
+			local else_idx: u32 = out.count as u32
+			out.pend_flags = out.pend_flags | IR3_PEND_JP
+			local br_idx: u32 = cf_stack[fb + 1]
+			out_u32_base[(br_idx as u64) << 1] = else_idx - br_idx
+			cf_stack[fb + 0] = IR3_CF_IF_ELSE
+			cf_stack[fb + 1] = jmp_idx
+		elseif op_c == (shir.SH_OP_ENDIF as u32) then
+			if cf_depth == 0 then
+				return 0
+			end
+			local fb: u64 = ((cf_depth - 1) as u64) << 2
+			if cf_stack[fb + 0] ~= IR3_CF_IF and cf_stack[fb + 0] ~= IR3_CF_IF_ELSE then
+				return 0
+			end
+			if sb_flush(&out, 0, 0) == 0 then
+				return 0
+			end
+			local merge_idx: u32 = out.count as u32
+			out.pend_flags = out.pend_flags | IR3_PEND_JP
+			cf_depth = cf_depth - 1
+			local patch_idx: u32 = cf_stack[fb + 1]
+			out_u32_base[(patch_idx as u64) << 1] = merge_idx - patch_idx
+		elseif op_c == (shir.SH_OP_WHILE_BEGIN as u32) then
+			if cf_depth >= (shir.SH_CF_MAX_DEPTH as u32) then
+				return 0
+			end
+			if sb_flush(&out, 0, 0) == 0 then
+				return 0
+			end
+			local hdr_idx: u32 = out.count as u32
+			out.pend_flags = out.pend_flags | IR3_PEND_JP
+			local fb: u64 = (cf_depth as u64) << 2
+			cf_stack[fb + 0] = IR3_CF_WHILE_HDR
+			cf_stack[fb + 1] = 0
+			cf_stack[fb + 2] = hdr_idx
+			cf_depth = cf_depth + 1
+			if cf_depth > max_cf_depth then
+				max_cf_depth = cf_depth
+			end
+		elseif op_c == (shir.SH_OP_WHILE_COND as u32) then
+			if cf_depth == 0 then
+				return 0
+			end
+			local fb: u64 = ((cf_depth - 1) as u64) << 2
+			if cf_stack[fb + 0] ~= IR3_CF_WHILE_HDR then
+				return 0
+			end
+			if src0_v >= (shir.VREG_MAX as u32) or src1_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			local cond_v: u32 = op_p.imm32 & 0xff
+			local cmpt: u32 = op_p.imm32 >> 8
+			if cond_v >= (shir.SH_CMP_COUNT as u32) or cmpt >= (shir.SH_CMPTYPE_COUNT as u32) then
+				return 0
+			end
+			local cmp_opc: u32 = IR3_OPC_CMPS_U
+			if cmpt == (shir.SH_CMPTYPE_F32 as u32) then
+				cmp_opc = IR3_OPC_CMPS_F
+			elseif cmpt == (shir.SH_CMPTYPE_S32 as u32) then
+				cmp_opc = IR3_OPC_CMPS_S
+			end
+			local s0g: u32 = src0_v + v0
+			local s1g: u32 = src1_v + v0
+			if sb_wait(&out, ((s1g | 0x80) << 8) | (s0g | 0x80), 0) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(cmp_opc, cond_v, IR3_REG_P0_X, s0g, s1g)) == 0 then
+				return 0
+			end
+			if sb_flush(&out, 6, 0) == 0 then
+				return 0
+			end
+			local br_idx: u32 = out.count as u32
+			if push_word(&out, enc_br(1, 0)) == 0 then
+				return 0
+			end
+			cf_stack[fb + 0] = IR3_CF_WHILE_COND
+			cf_stack[fb + 1] = br_idx
+		elseif op_c == (shir.SH_OP_WHILE_END as u32) then
+			if cf_depth == 0 then
+				return 0
+			end
+			local fb: u64 = ((cf_depth - 1) as u64) << 2
+			if cf_stack[fb + 0] ~= IR3_CF_WHILE_COND then
+				return 0
+			end
+			if sb_flush(&out, 0, 0) == 0 then
+				return 0
+			end
+			local hdr_idx: u32 = cf_stack[fb + 2]
+			local back_idx: u32 = out.count as u32
+			if push_word(&out, enc_jump(hdr_idx - back_idx)) == 0 then
+				return 0
+			end
+			local exit_idx: u32 = out.count as u32
+			out.pend_flags = out.pend_flags | IR3_PEND_JP
+			cf_depth = cf_depth - 1
+			local br_idx: u32 = cf_stack[fb + 1]
+			out_u32_base[(br_idx as u64) << 1] = exit_idx - br_idx
+		elseif op_c == (shir.SH_OP_ATOMIC_ADD_U32 as u32) then
+			local buf_id: u32 = op_p.imm32
+			if buf_id >= num_bufs or dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) or src1_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			if emit_addr64(&out, buf_id << 1, src0_v + v0, scr0) == 0 then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local val_g: u32 = src1_v + v0
+			local psrcs: u32 = ((val_g | 0x80) << 16) | (((scr0 + 1) | 0x80) << 8) | (scr0 | 0x80)
+			if sb_wait(&out, psrcs, (dg | 0x80) | (1 << 8) | (2 << 16)) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_atomic_g_add_u32(dg, scr0, val_g)) == 0 then
+				return 0
+			end
+			sb_mark_async(&out, psrcs, (dg | 0x80) | (1 << 8) | (1 << 16))
+		elseif op_c == (shir.SH_OP_ATOMIC_CAS_U32 as u32) then
+			local buf_id: u32 = (op_p.imm32 >> 8) & 0xff
+			local des_v: u32 = op_p.imm32 & 0xff
+			if buf_id >= num_bufs or dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) or src1_v >= (shir.VREG_MAX as u32) or des_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			if emit_addr64(&out, buf_id << 1, src0_v + v0, scr0) == 0 then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			local exp_g: u32 = src1_v + v0
+			local des_g: u32 = des_v + v0
+			if sb_wait(&out, exp_g | 0x80, (scr0 + 2) | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_mov_gpr(scr0 + 2, exp_g)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, scr0 + 2)
+			if sb_wait(&out, des_g | 0x80, (scr0 + 3) | 0x80) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_mov_gpr(scr0 + 3, des_g)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, scr0 + 3)
+			local psrcs: u32 = (((scr0 + 3) | 0x80) << 24) | (((scr0 + 2) | 0x80) << 16) | (((scr0 + 1) | 0x80) << 8) | (scr0 | 0x80)
+			if sb_wait(&out, psrcs, (dg | 0x80) | (1 << 8) | (2 << 16)) == 0 then
+				return 0
+			end
+			local cas_w: u64 = ((6 as u64) << 61) | ((21 as u64) << 54) | ((1 as u64) << 52) | ((3 as u64) << 49) | 1
+				| (((dg & 0xff) as u64) << 32)
+				| (((scr0 & 0xff) as u64) << 14)
+				| ((((scr0 + 2) & 0xff) as u64) << 24)
+			if push_word(&out, cas_w) == 0 then
+				return 0
+			end
+			sb_mark_async(&out, psrcs, (dg | 0x80) | (1 << 8) | (1 << 16))
+		elseif op_c == (shir.SH_OP_ATOMIC_ADD_F32 as u32) then
+			local buf_id: u32 = op_p.imm32
+			if buf_id >= num_bufs or dst_v >= (shir.VREG_MAX as u32) or src0_v >= (shir.VREG_MAX as u32) or src1_v >= (shir.VREG_MAX as u32) then
+				return 0
+			end
+			if (cf_depth + 1) > max_cf_depth then
+				max_cf_depth = cf_depth + 1
+			end
+			if sb_flush(&out, 0, 0) == 0 then
+				return 0
+			end
+			if emit_addr64(&out, buf_id << 1, src0_v + v0, scr0) == 0 then
+				return 0
+			end
+			local psrcs: u32 = (((scr0 + 1) | 0x80) << 8) | (scr0 | 0x80)
+			if sb_wait(&out, psrcs, ((scr0 + 2) | 0x80) | (1 << 8) | (2 << 16)) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_ldg_u32(scr0 + 2, scr0)) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_nop(0, 1, 0)) == 0 then
+				return 0
+			end
+			local loop_hdr: u32 = out.count as u32
+			if push_word(&out, enc_jp_nop()) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(IR3_OPC_ADD_F, 0, scr0 + 3, scr0 + 2, src1_v + v0)) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_nop(5, 0, 0)) == 0 then
+				return 0
+			end
+			local cas_w: u64 = ((6 as u64) << 61) | ((21 as u64) << 54) | ((1 as u64) << 52) | ((3 as u64) << 49) | 1
+				| ((((scr0 + 3) & 0xff) as u64) << 32)
+				| (((scr0 & 0xff) as u64) << 14)
+				| ((((scr0 + 2) & 0xff) as u64) << 24)
+			if push_word(&out, cas_w) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_nop(0, 1, 1)) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_cat2(IR3_OPC_CMPS_U, shir.SH_CMP_NE as u32, IR3_REG_P0_X, scr0 + 3, scr0 + 2)) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_mov_gpr(scr0 + 2, scr0 + 3)) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_nop(5, 0, 0)) == 0 then
+				return 0
+			end
+			local cur_idx: u32 = out.count as u32
+			if push_word(&out, enc_br(0, loop_hdr - cur_idx)) == 0 then
+				return 0
+			end
+			if push_word(&out, enc_jp_nop()) == 0 then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			if push_word(&out, enc_mov_gpr(dg, scr0 + 2)) == 0 then
+				return 0
+			end
+			out.reg_ready[(scr0 & 0x7f) as u64] = 0
+			out.reg_ready[((scr0 + 1) & 0x7f) as u64] = 0
+			sb_mark_alu(&out, dg)
+		elseif op_c == (shir.SH_OP_SHARED_BYTES as u32) then
+			local sb: u32 = op_p.imm32
+			if sb ~= 0 then
+				if (sb & 3) ~= 0 or sb > (shir.SH_MAX_SHARED_BYTES as u32) then
+					return 0
+				end
+				local kib: u32 = (sb + 1023) >> 10
+				if kib > shared_kib then
+					shared_kib = kib
+				end
+			end
+		elseif op_c == (shir.SH_OP_BARY_F as u32) then
+			if saw_bary_ei ~= 0 or dst_v >= (shir.VREG_MAX as u32) or src0_v >= 64 then
+				return 0
+			end
+			local dg: u32 = dst_v + v0
+			if sb_wait(&out, 0x80, dg | 0x80) == 0 then
+				return 0
+			end
+			local ei: u32 = op_p.imm32 & 1
+			if ei ~= 0 then
+				saw_bary_ei = ei
+			end
+			if push_word(&out, enc_bary_f(dg, src0_v, ei)) == 0 then
+				return 0
+			end
+			sb_mark_alu(&out, dg)
+		else
+			if lower_ext_op(&out, op_p, scr0 | (stage << 16)) == 0 then
+				return 0
+			end
+		end
+
+		oi = oi + 1
+	end
+
+	// Reject unclosed structured control flow
+	if cf_depth ~= 0 then
+		return 0
+	end
+	if saw_end == 0 then
+		out.cur_op = shir.SHPROV_NONE as u32
+		out.cur_flags = shir.SHPROV_FLG_GENERATED as u32
+		if sb_flush(&out, 0, 1) == 0 then
+			return 0
+		end
+		if push_word(&out, enc_end()) == 0 then
+			return 0
+		end
+	end
+
+	// Pad with at least 4 trailing NOPs and round up to 16-instruction (128B) alignment
+	out.cur_op = shir.SHPROV_NONE as u32
+	out.cur_flags = (shir.SHPROV_FLG_GENERATED as u32) | (shir.SHPROV_FLG_PADDING as u32)
+	local target_insns: u64 = ((out.count + 4 + IR3_INSTR_ALIGN - 1) >> 4) << 4
+	while out.count < target_insns do
+		if push_word(&out, enc_nop(0, 0, 0)) == 0 then
+			return 0
+		end
+	end
+
+	// Populate portable ShaderArtifact
+	local code_bytes: u64 = target_insns << 3
+	art_p.code_bytes = code_bytes
+	art_p.instr_units = (target_insns >> 4) as u32
+	art_p.full_regs = full_regs
+	art_p.const_vec4s = ((max_cslot + 16) >> 4) << 2
+	art_p.buf_cbase = 0
+	art_p.user_cbase = num_bufs << 1
+	local bstack: u32 = max_cf_depth << 1
+	if bstack > 64 then
+		bstack = 64
+	end
+	local flags: u32 = bstack | (shared_kib << 8)
+	if stage == (shir.SH_STAGE_FRAGMENT as u32) then
+		local mmask: u32 = mrt_cfg & 0xf
+		if mmask ~= 0 then
+			flags = flags | (mmask << 8) | (((mrt_cfg >> 8) & 0xffff) << 12)
+		end
+	end
+	art_p.flags = flags
+
+	// Emit register allocation records if prov sink is active
+	if (prov_p as u64) ~= 0 then
+		local cb32: u32 = code_bytes as u32
+		local rv: u32 = 0
+		while rv <= max_vreg do
+			reg_push(prov_p, 0, cb32, rv | ((shir.SHREG_CLS_IR3_FULL as u32) << 16), rv + v0)
+			rv = rv + 1
+		end
+		local rs: u32 = 0
+		while rs < 4 do
+			reg_push(prov_p, 0, cb32, (shir.SHREG_VREG_NONE as u32) | ((shir.SHREG_CLS_IR3_FULL as u32) << 16) | ((shir.SHREG_FLG_SCRATCH as u32) << 24), scr0 + rs)
+			rs = rs + 1
+		end
+	end
+
+	return 1
+end
+
+export function lower(ir_p: *const shir.ShaderIr, out_u64_buf: *u64, cap_qwords: u64, art_p: *shir.ShaderArtifact): u64
+	return lower_with_prov(ir_p, out_u64_buf, cap_qwords, art_p, 0 as *shir.ShaderProvSink)
+end
+
+end

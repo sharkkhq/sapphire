@@ -1,0 +1,662 @@
+// std/gpu/adreno/ir3_v2.hydro — Layer 1: Unbounded Bindless Adreno A7xx ir3 (ShaderIr2) Lowering Backend
+// Dependencies: Layer 1 (std/gpu/shader_ir.asm). 0 bytes on import, 6-ABI pin-safe.
+
+module_version 1, 0, 0
+
+import "std/gpu/shader_ir.asm" as shir
+
+// ---- Hardware Register IDs & Constants ----
+export const IR3_REG_LOCAL_X: u32 = 0       // r0.x
+export const IR3_REG_V0_BASE: u32 = 4       // r1.x for CS/FS (v0..v31 -> regid 4..35)
+export const IR3_REG_V0_BASE_VS: u32 = 12   // r3.x for VS (disjoint from r0=in_pos, r1=in_col, r2=in_uv)
+export const IR3_REG_SCR0_LO: u32 = 20      // r5.x when max_vreg < 16 (CS/FS)
+export const IR3_REG_SCR0_HI: u32 = 36      // r9.x when max_vreg >= 16 (CS/FS)
+export const IR3_REG_WGID_X: u32 = 192      // r48.x (0xc0 shared high GPR)
+export const IR3_REG_P0_X: u32 = 248        // p0.x (regid 62*4+0, hardware predicate register)
+export const IR3_FULL_REGS_LO: u32 = 6      // per-fiber r0..r5 (excludes r48 shared GPRs)
+export const IR3_FULL_REGS_HI: u32 = 10     // per-fiber r0..r9 (v0..v31 + r9 scratch)
+export const IR3_INSTR_ALIGN: u64 = 16      // A7xx SP_CS_INSTR_SIZE unit = 16 insns (128 bytes)
+
+// ---- ir3 Cat1 Type IDs (src/freedreno/isa/ir3-common.xml) ----
+export const IR3_TYPE_F16: u32 = 0
+export const IR3_TYPE_F32: u32 = 1
+export const IR3_TYPE_U16: u32 = 2
+export const IR3_TYPE_U32: u32 = 3
+export const IR3_TYPE_S32: u32 = 5
+
+// ---- ir3 Cat2 Opcodes (src/freedreno/isa/ir3-cat2.xml) ----
+export const IR3_OPC_ADD_F: u32 = 0
+export const IR3_OPC_MIN_F: u32 = 1
+export const IR3_OPC_MAX_F: u32 = 2
+export const IR3_OPC_MUL_F: u32 = 3
+export const IR3_OPC_CMPS_F: u32 = 5
+export const IR3_OPC_ABSNEG_F: u32 = 6
+export const IR3_OPC_FLOOR_F: u32 = 9
+export const IR3_OPC_ADD_U: u32 = 16
+export const IR3_OPC_SUB_U: u32 = 18
+export const IR3_OPC_CMPS_U: u32 = 20
+export const IR3_OPC_CMPS_S: u32 = 21
+export const IR3_OPC_MIN_U: u32 = 22
+export const IR3_OPC_MIN_S: u32 = 23
+export const IR3_OPC_MAX_U: u32 = 24
+export const IR3_OPC_MAX_S: u32 = 25
+export const IR3_OPC_AND_B: u32 = 28
+export const IR3_OPC_OR_B: u32 = 29
+export const IR3_OPC_XOR_B: u32 = 31
+export const IR3_OPC_MUL_U24: u32 = 48
+export const IR3_OPC_MULL_U: u32 = 50
+export const IR3_OPC_SHL_B: u32 = 54
+export const IR3_OPC_SHR_B: u32 = 55
+export const IR3_OPC_ASHR_B: u32 = 56
+
+// ---- ir3 Cat4 SFU Opcodes (src/freedreno/isa/ir3-cat4.xml) ----
+export const IR3_CAT4_RCP: u32 = 0
+export const IR3_CAT4_RSQ: u32 = 1
+export const IR3_CAT4_LOG2: u32 = 2
+export const IR3_CAT4_EXP2: u32 = 3
+export const IR3_CAT4_SIN: u32 = 4
+export const IR3_CAT4_COS: u32 = 5
+export const IR3_CAT4_SQRT: u32 = 6
+
+export const IR3_COND_LT: u32 = 0
+
+// ---- Structured Control-Flow Frame Kinds ----
+export const IR3_CF_IF: u32 = 1
+export const IR3_CF_IF_ELSE: u32 = 2
+export const IR3_CF_WHILE_HDR: u32 = 3
+export const IR3_CF_WHILE_COND: u32 = 4
+
+// ---- ShaderIr v2 Unbounded Lowering Context (72 bytes, caller-stack owned) ----
+export const HW_AVAIL: u32 = 28 // r1.x..r7.w (28 coalesced physical 32-bit GPRs)
+export const SCR0: u32 = 32     // r8.x..r9.w (8 internal scratch/spill GPRs)
+
+export struct Ir3V2Ctx
+	out_base:     u64 // +0: u64* output machine-code buffer
+	out_cnt:      u64 // +8: emitted 64-bit instruction count
+	out_cap:      u64 // +16: capacity in 64-bit instructions
+	reg_map:      u64 // +24: u32* regalloc_linear_v2 map
+	cf_stack:     u64 // +32: dynamic control-flow stack (16B/entry)
+	cf_sp:        u32 // +40: current CF depth
+	cf_cap:       u32 // +44: max CF entries in scratch
+	max_vreg:     u32 // +48: ir2.max_vreg
+	err:          u32 // +52: sticky overflow/invalid flag
+	stage:        u32 // +56: SH_STAGE_*
+	v0_base:      u32 // +60: 4 (CS/FS) or 12 (VS)
+	local_x:      u32 // +64: workgroup local_x (for per-fiber spill stride)
+	spill_stride: u32 // +68: num_spills * 4 bytes per fiber
+end
+const assert(sizeof(Ir3V2Ctx) == 72)
+
+region text
+
+function _v2_push(ctx: *Ir3V2Ctx, insn: u64)
+	local cnt: u64 = ctx.out_cnt
+	if cnt >= ctx.out_cap then
+		ctx.err = 1
+		return
+	end
+	local dst: *u64 = ctx.out_base as *u64
+	dst[cnt] = insn
+	ctx.out_cnt = cnt + 1
+end
+
+function _v2_mov_imm(ctx: *Ir3V2Ctx, dst_g: u32, imm: u32)
+	local acc: u64 = (1 << 61) | (1 << 50) | ((IR3_TYPE_U32 as u64) << 46) | ((IR3_TYPE_U32 as u64) << 53)
+	acc = acc | (((dst_g & 0xff) as u64) << 32) | (imm as u64)
+	_v2_push(ctx, acc)
+end
+
+function _v2_mov_gpr(ctx: *Ir3V2Ctx, dst_g: u32, src_g: u32)
+	local acc: u64 = (1 << 61) | ((IR3_TYPE_U32 as u64) << 46) | ((IR3_TYPE_U32 as u64) << 53)
+	acc = acc | (((dst_g & 0xff) as u64) << 32) | ((src_g & 0xff) as u64)
+	_v2_push(ctx, acc)
+end
+
+function _v2_cat2(ctx: *Ir3V2Ctx, opc_c: u32, dst_g: u32, srcs: u32)
+	local acc: u64 = (2 << 61) | (1 << 52)
+	acc = acc | (((opc_c & 0x3f) as u64) << 53)
+	acc = acc | ((((opc_c >> 8) & 7) as u64) << 46)
+	acc = acc | (((dst_g & 0xff) as u64) << 32)
+	acc = acc | ((srcs & 0x3fff) as u64)
+	acc = acc | ((((srcs >> 16) & 0x3fff) as u64) << 16)
+	_v2_push(ctx, acc)
+end
+
+// Computes 64-bit VA = c[cslot:cslot+1] + off_g into dst_p:dst_p+1
+function _v2_addr64_const(ctx: *Ir3V2Ctx, cslot: u32, off_g: u32, dst_p: u32)
+	_v2_cat2(ctx, IR3_OPC_ADD_U, dst_p, off_g | ((cslot | 0x1000) << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_cat2(ctx, IR3_OPC_CMPS_U | (IR3_COND_LT << 8), dst_p + 1, dst_p | (off_g << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_cat2(ctx, IR3_OPC_ADD_U, dst_p + 1, (dst_p + 1) | (((cslot + 1) | 0x1000) << 16))
+	_v2_push(ctx, 5 << 8)
+end
+
+// Emits ldg.u32 + (sy)nop
+function _v2_ldg(ctx: *Ir3V2Ctx, dst_g: u32, addr_p: u32)
+	local acc: u64 = (6 << 61) | (3 << 49) | (1 << 24) | (1 << 23) | 1
+	acc = acc | (((dst_g & 0xff) as u64) << 32) | (((addr_p & 0xff) as u64) << 14)
+	_v2_push(ctx, acc)
+	_v2_push(ctx, 1 << 60)
+end
+
+// Emits stg.u32
+function _v2_stg(ctx: *Ir3V2Ctx, base_g: u32, val_g: u32)
+	local acc: u64 = (6 << 61) | (3 << 54) | (3 << 49) | (1 << 40) | (1 << 24) | (3 << 22)
+	acc = acc | (((base_g & 0xff) as u64) << 41) | (((val_g & 0xff) as u64) << 1)
+	_v2_push(ctx, acc)
+end
+
+function _v2_dst_reg(ctx: *const Ir3V2Ctx, vreg: u32, tmp_g: u32): u32
+	if vreg > ctx.max_vreg then
+		return tmp_g
+	end
+	local rmap: *const u32 = ctx.reg_map as *const u32
+	local m: u32 = rmap[vreg as u64]
+	if m == 0xffffffff then
+		return ctx.v0_base
+	end
+	if (m >> 31) ~= 0 then
+		return tmp_g
+	end
+	return m + ctx.v0_base
+end
+
+function _v2_emit_spill_addr(ctx: *Ir3V2Ctx, off_bytes: u32)
+	// Per-fiber scratch offset: (wg_id_x * local_x + local_id_x) * spill_stride + slot*4
+	_v2_mov_imm(ctx, SCR0 + 5, ctx.local_x)
+	_v2_push(ctx, 5 << 8)
+	_v2_cat2(ctx, IR3_OPC_MULL_U, SCR0 + 6, IR3_REG_WGID_X | ((SCR0 + 5) << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_cat2(ctx, IR3_OPC_ADD_U, SCR0 + 6, (SCR0 + 6) | (IR3_REG_LOCAL_X << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_mov_imm(ctx, SCR0 + 5, ctx.spill_stride)
+	_v2_push(ctx, 5 << 8)
+	_v2_cat2(ctx, IR3_OPC_MULL_U, SCR0 + 6, (SCR0 + 6) | ((SCR0 + 5) << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_mov_imm(ctx, SCR0 + 5, off_bytes)
+	_v2_push(ctx, 5 << 8)
+	_v2_cat2(ctx, IR3_OPC_ADD_U, SCR0 + 6, (SCR0 + 6) | ((SCR0 + 5) << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_addr64_const(ctx, 4, SCR0 + 6, SCR0 + 4)
+end
+
+function _v2_load_src(ctx: *Ir3V2Ctx, vreg: u32, tmp_g: u32): u32
+	if vreg > ctx.max_vreg then
+		return tmp_g
+	end
+	local rmap: *const u32 = ctx.reg_map as *const u32
+	local m: u32 = rmap[vreg as u64]
+	if m == 0xffffffff then
+		return ctx.v0_base
+	end
+	if (m >> 31) == 0 then
+		return m + ctx.v0_base
+	end
+	local off_b: u32 = (m & 0x7fffffff) << 2
+	_v2_emit_spill_addr(ctx, off_b)
+	_v2_ldg(ctx, tmp_g, SCR0 + 4)
+	return tmp_g
+end
+
+function _v2_store_dst(ctx: *Ir3V2Ctx, vreg: u32, tmp_g: u32)
+	if vreg > ctx.max_vreg then
+		return
+	end
+	local rmap: *const u32 = ctx.reg_map as *const u32
+	local m: u32 = rmap[vreg as u64]
+	if m == 0xffffffff or (m >> 31) == 0 then
+		return
+	end
+	local off_b: u32 = (m & 0x7fffffff) << 2
+	_v2_emit_spill_addr(ctx, off_b)
+	_v2_stg(ctx, SCR0 + 4, tmp_g)
+end
+
+function _v2_emit_desc_buf_va(ctx: *Ir3V2Ctx, g_off: u32)
+	// Load 64-bit buffer VA from desc_va (SCR0:SCR0+1) -> SCR0+4:SCR0+5, then add g_off -> SCR0:SCR0+1
+	_v2_ldg(ctx, SCR0 + 4, SCR0)
+	_v2_cat2(ctx, IR3_OPC_ADD_U, SCR0, SCR0 | (0x2004 << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_ldg(ctx, SCR0 + 5, SCR0)
+	_v2_cat2(ctx, IR3_OPC_ADD_U, SCR0, (SCR0 + 4) | (g_off << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_cat2(ctx, IR3_OPC_CMPS_U | (IR3_COND_LT << 8), SCR0 + 1, SCR0 | (g_off << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_cat2(ctx, IR3_OPC_ADD_U, SCR0 + 1, (SCR0 + 1) | ((SCR0 + 5) << 16))
+	_v2_push(ctx, 5 << 8)
+end
+
+// Lowers ShaderIrOp2 opcodes 83..90
+// Root constant ABI: c[0:1] = desc_heap_va, c[2:3] = push_const_va, c[4:5] = scratch_va
+function _v2_emit_bindless(ctx: *Ir3V2Ctx, op_p: *const shir.ShaderIrOp2)
+	local op_c: u32 = op_p.op as u32
+	local imm_v: u32 = op_p.imm32
+
+	if op_c == (shir.SH_OP_LOAD_PC_U32 as u32) then
+		local g_dst: u32 = _v2_dst_reg(ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 3)
+		_v2_mov_imm(ctx, SCR0 + 2, imm_v)
+		_v2_push(ctx, 5 << 8)
+		if op_p.src0 ~= 0xffffffff then
+			local g_s0: u32 = _v2_load_src(ctx, op_p.src0, SCR0 + 3)
+			_v2_cat2(ctx, IR3_OPC_ADD_U, SCR0 + 2, (SCR0 + 2) | (g_s0 << 16))
+			_v2_push(ctx, 5 << 8)
+		end
+		_v2_addr64_const(ctx, 2, SCR0 + 2, SCR0)
+		_v2_ldg(ctx, g_dst, SCR0)
+		_v2_store_dst(ctx, op_p.dst, g_dst)
+		return
+	end
+
+	if op_c == (shir.SH_OP_LOAD_BDA_U32 as u32) or op_c == (shir.SH_OP_STORE_BDA_U32 as u32) then
+		local r0: u32 = _v2_load_src(ctx, op_p.src0, SCR0)
+		if r0 ~= SCR0 then
+			_v2_mov_gpr(ctx, SCR0, r0)
+		end
+		local r1: u32 = _v2_load_src(ctx, op_p.src1, SCR0 + 1)
+		if r1 ~= (SCR0 + 1) then
+			_v2_mov_gpr(ctx, SCR0 + 1, r1)
+		end
+		_v2_push(ctx, 5 << 8)
+		if imm_v ~= 0 then
+			_v2_mov_imm(ctx, SCR0 + 2, imm_v)
+			_v2_push(ctx, 5 << 8)
+			_v2_cat2(ctx, IR3_OPC_ADD_U, SCR0, SCR0 | ((SCR0 + 2) << 16))
+			_v2_push(ctx, 5 << 8)
+			_v2_cat2(ctx, IR3_OPC_CMPS_U | (IR3_COND_LT << 8), SCR0 + 2, SCR0 | ((SCR0 + 2) << 16))
+			_v2_push(ctx, 5 << 8)
+			_v2_cat2(ctx, IR3_OPC_ADD_U, SCR0 + 1, (SCR0 + 1) | ((SCR0 + 2) << 16))
+			_v2_push(ctx, 5 << 8)
+		end
+		if op_c == (shir.SH_OP_LOAD_BDA_U32 as u32) then
+			local g_dst: u32 = _v2_dst_reg(ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 3)
+			_v2_ldg(ctx, g_dst, SCR0)
+			_v2_store_dst(ctx, op_p.dst, g_dst)
+		else
+			local g_val: u32 = _v2_load_src(ctx, op_p.dst, SCR0 + 3)
+			_v2_push(ctx, 5 << 8)
+			_v2_stg(ctx, SCR0, g_val)
+		end
+		return
+	end
+
+	if op_c == (shir.SH_OP_SAMPLE_BINDLESS_2D as u32) then
+		local ru: u32 = _v2_load_src(ctx, op_p.src0, SCR0)
+		if ru ~= SCR0 then
+			_v2_mov_gpr(ctx, SCR0, ru)
+		end
+		local rv: u32 = _v2_load_src(ctx, op_p.src1, SCR0 + 1)
+		if rv ~= (SCR0 + 1) then
+			_v2_mov_gpr(ctx, SCR0 + 1, rv)
+		end
+		local g_idx: u32 = _v2_load_src(ctx, imm_v & 0xffff, SCR0 + 2)
+		local g_samp: u32 = _v2_load_src(ctx, imm_v >> 16, SCR0 + 3)
+		_v2_cat2(ctx, IR3_OPC_SHL_B, SCR0 + 3, g_samp | (0x2010 << 16))
+		_v2_push(ctx, 5 << 8)
+		_v2_cat2(ctx, IR3_OPC_OR_B, SCR0 + 2, g_idx | ((SCR0 + 3) << 16))
+		_v2_push(ctx, 5 << 8)
+		local g_dst: u32 = _v2_dst_reg(ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 4)
+		local insn: u64 = (5 << 61) | (3 << 54) | (1 << 48) | (1 << 44) | (0xf << 40) | 1
+		insn = insn | (((g_dst & 0xff) as u64) << 32) | ((((SCR0 + 2) as u64) << 9) | ((SCR0 as u64) << 1))
+		_v2_push(ctx, insn)
+		_v2_push(ctx, 1 << 60)
+		_v2_store_dst(ctx, op_p.dst, g_dst)
+		_v2_store_dst(ctx, op_p.dst + 1, g_dst + 1)
+		_v2_store_dst(ctx, op_p.dst + 2, g_dst + 2)
+		_v2_store_dst(ctx, op_p.dst + 3, g_dst + 3)
+		return
+	end
+
+	// Bindless buffer ops (84..87)
+	local g_idx: u32 = 0
+	local g_off: u32 = 0
+	local g_dst: u32 = 0
+	if op_c == (shir.SH_OP_STORE_BINDLESS_U32 as u32) then
+		g_idx = _v2_load_src(ctx, op_p.dst, SCR0 + 2)
+		g_off = _v2_load_src(ctx, op_p.src0, SCR0 + 3)
+		g_dst = _v2_load_src(ctx, op_p.src1, SCR0 + 7)
+	else
+		g_idx = _v2_load_src(ctx, op_p.src0, SCR0 + 2)
+		g_off = _v2_load_src(ctx, op_p.src1, SCR0 + 3)
+		g_dst = _v2_dst_reg(ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 7)
+	end
+
+	_v2_cat2(ctx, IR3_OPC_SHL_B, SCR0 + 2, g_idx | (0x2004 << 16))
+	_v2_push(ctx, 5 << 8)
+	_v2_addr64_const(ctx, 0, SCR0 + 2, SCR0)
+	_v2_emit_desc_buf_va(ctx, g_off)
+
+	if op_c == (shir.SH_OP_LOAD_BINDLESS_U32 as u32) then
+		_v2_ldg(ctx, g_dst, SCR0)
+	elseif op_c == (shir.SH_OP_STORE_BINDLESS_U32 as u32) then
+		_v2_stg(ctx, SCR0, g_dst)
+	elseif op_c == (shir.SH_OP_ATOMIC_BINDLESS_U32 as u32) then
+		local g_val: u32 = _v2_load_src(ctx, imm_v & 0xffffff, SCR0 + 6)
+		local aop: u32 = imm_v >> 24
+		local opc: u64 = 16
+		if aop == 1 then
+			opc = 17
+		elseif aop == 2 then
+			opc = 21
+		elseif aop == 3 then
+			opc = 20
+		elseif aop == 4 then
+			opc = 19
+		elseif aop == 5 then
+			opc = 18
+		elseif aop == 6 then
+			opc = 23
+		elseif aop == 7 then
+			opc = 15
+		end
+		local insn: u64 = (6 << 61) | (opc << 54) | (1 << 52) | (3 << 49) | 1
+		insn = insn | (((g_dst & 0xff) as u64) << 32) | ((SCR0 as u64) << 14) | (((g_val & 0xff) as u64) << 24)
+		_v2_push(ctx, insn)
+		_v2_push(ctx, 1 << 60)
+	else
+		// SH_OP_ATOMIC_CAS_BINDLESS
+		local re: u32 = _v2_load_src(ctx, imm_v & 0xffff, SCR0 + 6)
+		if re ~= (SCR0 + 6) then
+			_v2_mov_gpr(ctx, SCR0 + 6, re)
+		end
+		local rd: u32 = _v2_load_src(ctx, imm_v >> 16, SCR0 + 7)
+		if rd ~= (SCR0 + 7) then
+			_v2_mov_gpr(ctx, SCR0 + 7, rd)
+		end
+		_v2_push(ctx, 5 << 8)
+		local insn: u64 = (6 << 61) | (22 << 54) | (1 << 52) | (3 << 49) | 1
+		insn = insn | (((g_dst & 0xff) as u64) << 32) | ((SCR0 as u64) << 14) | (((SCR0 + 6) as u64) << 24)
+		_v2_push(ctx, insn)
+		_v2_push(ctx, 1 << 60)
+	end
+
+	if op_c ~= (shir.SH_OP_STORE_BINDLESS_U32 as u32) then
+		_v2_store_dst(ctx, op_p.dst, g_dst)
+	end
+end
+
+// lower_v2(desc) -> code_bytes (>0) or <0 on error
+export function lower_v2(desc: *const shir.ShaderLowerDesc): i64
+	if (desc as u64) == 0 then
+		return -1
+	end
+	local ir2_addr: u64 = desc.ir_ptr
+	local art_addr: u64 = desc.artifact
+	if ir2_addr == 0 or art_addr == 0 then
+		return -1
+	end
+	local ir2: *shir.ShaderIr2 = ir2_addr as *shir.ShaderIr2
+	local art: *shir.ShaderArtifact = art_addr as *shir.ShaderArtifact
+	if ir2.magic ~= (shir.SHIR_V2_MAGIC as u32) then
+		return -1
+	end
+	local op_cnt: u64 = ir2.count
+	local ops_addr: u64 = ir2.ops
+	if op_cnt == 0 or ops_addr == 0 then
+		return -1
+	end
+	local out_buf: u64 = desc.out_buf
+	local out_cap_b: u64 = desc.out_cap
+	if out_buf == 0 then
+		return -1
+	end
+	if out_cap_b < 8 then
+		return -2
+	end
+
+	local ctx: Ir3V2Ctx
+	ctx.out_base = out_buf
+	ctx.out_cnt = 0
+	ctx.out_cap = out_cap_b >> 3
+	ctx.cf_sp = 0
+	ctx.err = 0
+	local max_vr: u32 = ir2.max_vreg
+	ctx.max_vreg = max_vr
+	local stg: u32 = ir2.stage as u32
+	ctx.stage = stg
+	if stg == (shir.SH_STAGE_VERTEX as u32) then
+		ctx.v0_base = IR3_REG_V0_BASE_VS
+	else
+		ctx.v0_base = IR3_REG_V0_BASE
+	end
+	local lx: u32 = ir2.local_x
+	if lx == 0 then
+		lx = 1
+	end
+	ctx.local_x = lx
+
+	// Carve reg_map + intervals + dynamic cf_stack from desc.scratch
+	local n_vregs: u64 = (max_vr as u64) + 1
+	local rmap_bytes: u64 = ((n_vregs << 2) + 7) & (~7 as u64)
+	local iv_bytes: u64 = n_vregs << 3
+	local cf_cap: u32 = ir2.cf_max_depth + 1
+	ctx.cf_cap = cf_cap
+	local cf_bytes: u64 = (cf_cap as u64) << 4
+	local need_scr: u64 = rmap_bytes + iv_bytes + cf_bytes
+	local scr_addr: u64 = desc.scratch
+	if scr_addr == 0 or need_scr > desc.scratch_bytes then
+		return -2
+	end
+	ctx.reg_map = scr_addr
+	ctx.cf_stack = scr_addr + rmap_bytes + iv_bytes
+
+	// Run linear-scan register allocator (hw_avail = 28 scalar GPRs)
+	local used_hw, num_sp = shir.regalloc_linear_v2(ir2 as *const shir.ShaderIr2, HW_AVAIL, scr_addr as *u32, (scr_addr + rmap_bytes) as *u32)
+	local sp_stride: u32 = num_sp << 2
+	ctx.spill_stride = sp_stride
+	ir2.spill_bytes = sp_stride
+
+	local ops: *const shir.ShaderIrOp2 = ops_addr as *const shir.ShaderIrOp2
+	local out_u64: *u64 = out_buf as *u64
+	local oi: u64 = 0
+	while oi < op_cnt do
+		local op_p: *const shir.ShaderIrOp2 = (&ops[oi]) as *const shir.ShaderIrOp2
+		local op_c: u32 = op_p.op as u32
+
+		if op_c >= (shir.SH_OP_LOAD_PC_U32 as u32) and op_c <= (shir.SH_OP_STORE_BDA_U32 as u32) then
+			_v2_emit_bindless(&ctx, op_p)
+		elseif op_c == (shir.SH_OP_END as u32) then
+			_v2_push(&ctx, (1 << 60) | (3 << 52))
+		elseif op_c == (shir.SH_OP_MOV_IMM as u32) then
+			local gd: u32 = _v2_dst_reg(&ctx as *const Ir3V2Ctx, op_p.dst, SCR0)
+			_v2_mov_imm(&ctx, gd, op_p.imm32)
+			_v2_store_dst(&ctx, op_p.dst, gd)
+		elseif op_c == (shir.SH_OP_MOV_REG as u32) then
+			local gs0: u32 = _v2_load_src(&ctx, op_p.src0, SCR0)
+			local gd: u32 = _v2_dst_reg(&ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 1)
+			_v2_mov_gpr(&ctx, gd, gs0)
+			_v2_store_dst(&ctx, op_p.dst, gd)
+		elseif op_c == (shir.SH_OP_MOV_SYS as u32) then
+			local gd: u32 = _v2_dst_reg(&ctx as *const Ir3V2Ctx, op_p.dst, SCR0)
+			local sys_id: u32 = op_p.src0
+			local sreg: u32 = IR3_REG_LOCAL_X
+			if sys_id <= (shir.SH_SYS_LOCAL_ID_Z as u32) then
+				sreg = sys_id + IR3_REG_LOCAL_X
+			elseif sys_id <= (shir.SH_SYS_WG_ID_Z as u32) then
+				sreg = (sys_id - (shir.SH_SYS_WG_ID_X as u32)) + IR3_REG_WGID_X
+			end
+			_v2_mov_gpr(&ctx, gd, sreg)
+			_v2_store_dst(&ctx, op_p.dst, gd)
+		elseif op_c == (shir.SH_OP_ADD_U32 as u32)
+			or op_c == (shir.SH_OP_FADD as u32)
+			or op_c == (shir.SH_OP_FMUL as u32)
+			or op_c == (shir.SH_OP_SUB_U32 as u32)
+			or op_c == (shir.SH_OP_MUL_U32 as u32)
+			or op_c == (shir.SH_OP_AND_U32 as u32)
+			or op_c == (shir.SH_OP_OR_U32 as u32)
+			or op_c == (shir.SH_OP_XOR_U32 as u32)
+		then
+			local gs0: u32 = _v2_load_src(&ctx, op_p.src0, SCR0)
+			local gs1: u32 = _v2_load_src(&ctx, op_p.src1, SCR0 + 1)
+			local gd: u32 = _v2_dst_reg(&ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 2)
+			local opc: u32 = IR3_OPC_ADD_U
+			if op_c == (shir.SH_OP_FADD as u32) then
+				opc = IR3_OPC_ADD_F
+			elseif op_c == (shir.SH_OP_FMUL as u32) then
+				opc = IR3_OPC_MUL_F
+			elseif op_c == (shir.SH_OP_SUB_U32 as u32) then
+				opc = IR3_OPC_SUB_U
+			elseif op_c == (shir.SH_OP_MUL_U32 as u32) then
+				opc = IR3_OPC_MULL_U
+			elseif op_c == (shir.SH_OP_AND_U32 as u32) then
+				opc = IR3_OPC_AND_B
+			elseif op_c == (shir.SH_OP_OR_U32 as u32) then
+				opc = IR3_OPC_OR_B
+			elseif op_c == (shir.SH_OP_XOR_U32 as u32) then
+				opc = IR3_OPC_XOR_B
+			end
+			_v2_cat2(&ctx, opc, gd, gs0 | (gs1 << 16))
+			_v2_store_dst(&ctx, op_p.dst, gd)
+		elseif op_c == (shir.SH_OP_MOV_UNIFORM as u32) then
+			local gd: u32 = _v2_dst_reg(&ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 3)
+			_v2_mov_imm(&ctx, SCR0 + 2, op_p.src0 << 2)
+			_v2_push(&ctx, 5 << 8)
+			_v2_addr64_const(&ctx, 2, SCR0 + 2, SCR0)
+			_v2_ldg(&ctx, gd, SCR0)
+			_v2_store_dst(&ctx, op_p.dst, gd)
+		elseif op_c == (shir.SH_OP_SHL_U32_IMM as u32) or op_c == (shir.SH_OP_SHR_U32_IMM as u32) then
+			local gs0: u32 = _v2_load_src(&ctx, op_p.src0, SCR0)
+			local gd: u32 = _v2_dst_reg(&ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 1)
+			local opc: u32 = IR3_OPC_SHL_B
+			if op_c == (shir.SH_OP_SHR_U32_IMM as u32) then
+				opc = IR3_OPC_SHR_B
+			end
+			_v2_cat2(&ctx, opc, gd, gs0 | (((op_p.imm32 & 31) | 0x2000) << 16))
+			_v2_store_dst(&ctx, op_p.dst, gd)
+		elseif op_c == (shir.SH_OP_ADD_U32_IMM as u32) then
+			local gs0: u32 = _v2_load_src(&ctx, op_p.src0, SCR0)
+			_v2_mov_imm(&ctx, SCR0 + 1, op_p.imm32)
+			_v2_push(&ctx, 5 << 8)
+			local gd: u32 = _v2_dst_reg(&ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 2)
+			_v2_cat2(&ctx, IR3_OPC_ADD_U, gd, gs0 | ((SCR0 + 1) << 16))
+			_v2_store_dst(&ctx, op_p.dst, gd)
+		elseif op_c == (shir.SH_OP_LOAD_U32 as u32) then
+			local gs1: u32 = _v2_load_src(&ctx, op_p.src1, SCR0 + 3)
+			local gd: u32 = _v2_dst_reg(&ctx as *const Ir3V2Ctx, op_p.dst, SCR0 + 7)
+			_v2_mov_imm(&ctx, SCR0 + 2, op_p.src0 << 4)
+			_v2_push(&ctx, 5 << 8)
+			_v2_addr64_const(&ctx, 0, SCR0 + 2, SCR0)
+			_v2_emit_desc_buf_va(&ctx, gs1)
+			_v2_ldg(&ctx, gd, SCR0)
+			_v2_store_dst(&ctx, op_p.dst, gd)
+		elseif op_c == (shir.SH_OP_STORE_U32 as u32) then
+			local gs1: u32 = _v2_load_src(&ctx, op_p.src0, SCR0 + 3)
+			local gd: u32 = _v2_load_src(&ctx, op_p.src1, SCR0 + 7)
+			_v2_mov_imm(&ctx, SCR0 + 2, op_p.dst << 4)
+			_v2_push(&ctx, 5 << 8)
+			_v2_addr64_const(&ctx, 0, SCR0 + 2, SCR0)
+			_v2_emit_desc_buf_va(&ctx, gs1)
+			_v2_stg(&ctx, SCR0, gd)
+		elseif op_c == (shir.SH_OP_SHARED_BYTES as u32) then
+			// metadata only
+		elseif op_c == (shir.SH_OP_IF as u32) then
+			if ctx.cf_sp >= ctx.cf_cap then
+				ctx.err = 1
+			else
+				local gs0: u32 = _v2_load_src(&ctx, op_p.src0, SCR0)
+				local gs1: u32 = _v2_load_src(&ctx, op_p.src1, SCR0 + 1)
+				_v2_cat2(&ctx, IR3_OPC_CMPS_U, IR3_REG_P0_X, gs0 | (gs1 << 16))
+				_v2_push(&ctx, 5 << 8)
+				local cfe: *u32 = (ctx.cf_stack + ((ctx.cf_sp as u64) << 4)) as *u32
+				cfe[0] = IR3_CF_IF
+				cfe[1] = ctx.out_cnt as u32
+				ctx.cf_sp = ctx.cf_sp + 1
+				_v2_push(&ctx, (1 << 52) | (1 << 40))
+			end
+		elseif op_c == (shir.SH_OP_ELSE as u32) then
+			if ctx.cf_sp == 0 then
+				return -3
+			end
+			local cfe: *u32 = (ctx.cf_stack + (((ctx.cf_sp - 1) as u64) << 4)) as *u32
+			local br_idx: u32 = cfe[1]
+			cfe[0] = IR3_CF_IF_ELSE
+			cfe[1] = ctx.out_cnt as u32
+			_v2_push(&ctx, 2 << 52)
+			local rel: u64 = (((ctx.out_cnt as u32) - br_idx) & 0xffff) as u64
+			out_u64[br_idx as u64] = out_u64[br_idx as u64] | rel
+			_v2_push(&ctx, 1 << 59)
+		elseif op_c == (shir.SH_OP_ENDIF as u32) then
+			if ctx.cf_sp == 0 then
+				return -3
+			end
+			ctx.cf_sp = ctx.cf_sp - 1
+			local cfe: *u32 = (ctx.cf_stack + ((ctx.cf_sp as u64) << 4)) as *u32
+			local br_idx: u32 = cfe[1]
+			local rel: u64 = (((ctx.out_cnt as u32) - br_idx) & 0xffff) as u64
+			out_u64[br_idx as u64] = out_u64[br_idx as u64] | rel
+			_v2_push(&ctx, 1 << 59)
+		elseif op_c == (shir.SH_OP_WHILE_BEGIN as u32) then
+			if ctx.cf_sp >= ctx.cf_cap then
+				ctx.err = 1
+			else
+				_v2_push(&ctx, 1 << 59)
+				local cfe: *u32 = (ctx.cf_stack + ((ctx.cf_sp as u64) << 4)) as *u32
+				cfe[0] = IR3_CF_WHILE_HDR
+				cfe[1] = (ctx.out_cnt - 1) as u32
+				ctx.cf_sp = ctx.cf_sp + 1
+			end
+		elseif op_c == (shir.SH_OP_WHILE_COND as u32) then
+			if ctx.cf_sp == 0 then
+				return -3
+			end
+			local gs0: u32 = _v2_load_src(&ctx, op_p.src0, SCR0)
+			local gs1: u32 = _v2_load_src(&ctx, op_p.src1, SCR0 + 1)
+			_v2_cat2(&ctx, IR3_OPC_CMPS_U, IR3_REG_P0_X, gs0 | (gs1 << 16))
+			_v2_push(&ctx, 5 << 8)
+			local cfe: *u32 = (ctx.cf_stack + (((ctx.cf_sp - 1) as u64) << 4)) as *u32
+			cfe[2] = ctx.out_cnt as u32
+			_v2_push(&ctx, (1 << 52) | (1 << 40))
+		elseif op_c == (shir.SH_OP_WHILE_END as u32) then
+			if ctx.cf_sp == 0 then
+				return -3
+			end
+			ctx.cf_sp = ctx.cf_sp - 1
+			local cfe: *u32 = (ctx.cf_stack + ((ctx.cf_sp as u64) << 4)) as *u32
+			local hdr_idx: u32 = cfe[1]
+			local br_idx: u32 = cfe[2]
+			local back_rel: u64 = ((hdr_idx - (ctx.out_cnt as u32)) & 0xffff) as u64
+			_v2_push(&ctx, (2 << 52) | back_rel)
+			local exit_rel: u64 = (((ctx.out_cnt as u32) - br_idx) & 0xffff) as u64
+			out_u64[br_idx as u64] = out_u64[br_idx as u64] | exit_rel
+			_v2_push(&ctx, 1 << 59)
+		elseif op_c == (shir.SH_OP_BARRIER as u32) then
+			_v2_push(&ctx, (7 << 61) | (1 << 60) | (0xf << 51) | (1 << 49))
+		else
+			return -3
+		end
+
+		if ctx.err ~= 0 then
+			return -2
+		end
+		oi = oi + 1
+	end
+
+	// Align to IR3_INSTR_ALIGN (16 insns = 128 bytes)
+	while (ctx.out_cnt & (IR3_INSTR_ALIGN - 1)) ~= 0 do
+		_v2_push(&ctx, 0)
+		if ctx.err ~= 0 then
+			return -2
+		end
+	end
+
+	// Populate ShaderArtifact
+	local code_bytes: u64 = ctx.out_cnt << 3
+	art.code_bytes = code_bytes
+	art.instr_units = (ctx.out_cnt >> 4) as u32
+	art.full_regs = (ctx.v0_base + used_hw + 11) >> 2
+	art.const_vec4s = 4
+	art.buf_cbase = 0
+	art.user_cbase = 2
+	local bstack: u32 = ir2.cf_max_depth << 1
+	if bstack > 64 then
+		bstack = 64
+	end
+	local flags: u32 = bstack | ((ir2.stage as u32) << 8)
+	if num_sp ~= 0 then
+		flags = flags | (1 << 16)
+	end
+	art.flags = flags
+	return code_bytes as i64
+end
+
+end

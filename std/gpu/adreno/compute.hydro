@@ -1,0 +1,240 @@
+// std/gpu/adreno/compute.hydro — Layer 1: Freestanding Adreno A7xx Compute Pipeline Dispatcher
+// Dependencies: Layer 0 (pm4_regs.asm, a7xx_cs_regs.asm), Layer 1 (pm4.asm, shader_ir.asm).
+// Zero OS/kernel dependencies, 0 bytes emitted on import, dual-arch pin-safe.
+
+module_version 1, 0, 0
+
+import "std/gpu/adreno/pm4_regs.asm" as pm4r
+import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
+import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/shader_ir.asm" as shir
+
+// Adreno A7xx hardware register IDs matching std/gpu/adreno/ir3.asm
+export const CS_HW_INVALID_REG: u32 = 0xfc
+export const CS_HW_LOCAL_ID: u32 = 0x00 // r0.x..z
+export const CS_HW_WG_ID: u32 = 0xc0    // r48.x..z (shared high GPRs)
+
+// Caller-supplied compute dispatch descriptor (56 bytes)
+export struct CsDispatchDesc
+	shader_gpu_va:      u64 // 64-byte aligned GPU VA of lowered ir3 machine code
+	consts_ptr:         u64 // CPU pointer to scalar u32 constants (const_upload_vec4s * 4 dwords)
+	artifact_ptr:       u64 // pointer to ShaderArtifact from ir3_lower_shader_ir
+	local_x:            u32
+	local_y:            u32
+	local_z:            u32
+	grid_x:             u32
+	grid_y:             u32
+	grid_z:             u32
+	const_upload_vec4s: u32 // vec4 count to push via CP_LOAD_STATE6_FRAG (0 = skip)
+	_pad0:              u32 // dispatch flags: bit 0 = CS_FLAG_NO_FLUSH, bit 1 = CS_FLAG_L1_ONLY
+end
+const assert(sizeof(CsDispatchDesc) == 56)
+
+export const CS_FLAG_NO_FLUSH: u32 = 1 << 0
+export const CS_FLAG_L1_ONLY: u32 = 1 << 1
+
+region text
+
+// emit_dispatch(stream, desc) -> 1 ok / 0 overflow or invalid (atomic)
+// Emits coalesced A7xx compute state + constant upload + CP_EXEC_CS (+ optional cache flush / WFI).
+export function emit_dispatch(stream: *pm4.Pm4Stream, desc: *const CsDispatchDesc): u64
+	local saved_dw: u64 = stream.dwords
+	local art_addr: u64 = desc.artifact_ptr
+	if art_addr == 0 then
+		return 0
+	end
+	local art: *const shir.ShaderArtifact = art_addr as *const shir.ShaderArtifact
+
+	// Validate shader VA (nonzero, 64B aligned), instr_units (>0), full_regs (<=48),
+	// flags[6:0] = branchstack (<=64), flags[15:8] = shared_kib (<=32)
+	local shader_va: u64 = desc.shader_gpu_va
+	if shader_va == 0 or (shader_va & 0x3f) ~= 0 then
+		return 0
+	end
+	if art.instr_units == 0 then
+		return 0
+	end
+	local full_regs: u32 = art.full_regs
+	if full_regs > 48 then
+		return 0
+	end
+	local aflags: u32 = art.flags
+	local branchstack: u32 = aflags & 0x7f
+	if branchstack > 64 then
+		return 0
+	end
+	local shared_kib: u32 = (aflags >> 8) & 0xff
+	if shared_kib > 32 then
+		return 0
+	end
+	if (aflags >> 16) ~= 0 then
+		return 0
+	end
+
+	// Validate workgroup local dimensions (1..1024 each, product <= 1024) & nonzero grid
+	local lx: u32 = desc.local_x
+	local ly: u32 = desc.local_y
+	local lz: u32 = desc.local_z
+	if lx == 0 or ly == 0 or lz == 0 then
+		return 0
+	end
+	if lx > 1024 or ly > 1024 or lz > 1024 then
+		return 0
+	end
+	local wg_size: u32 = lx * ly * lz
+	if wg_size > 1024 then
+		return 0
+	end
+	local gx: u32 = desc.grid_x
+	local gy: u32 = desc.grid_y
+	local gz: u32 = desc.grid_z
+	if gx == 0 or gy == 0 or gz == 0 then
+		return 0
+	end
+
+	// Validate aligned const_vec4s (<= 256) and const_upload_vec4s <= aligned_const_vec4s
+	local const_v4: u32 = art.const_vec4s
+	if const_v4 > 256 then
+		return 0
+	end
+	local aligned_v4: u32 = ((const_v4 + 3) >> 2) << 2
+	if aligned_v4 > 256 then
+		return 0
+	end
+	local upload_v4: u32 = desc.const_upload_vec4s
+	if upload_v4 > aligned_v4 then
+		return 0
+	end
+	if upload_v4 ~= 0 and desc.consts_ptr == 0 then
+		return 0
+	end
+
+	local regs: [12]u32
+	local ok: u64 = 1
+
+	// 1. CP_THREAD_CONTROL(BR | CONCURRENT_BIN_DISABLE) + CP_SET_MARKER(RM6_COMPUTE)
+	ok = ok & pm4.emit_thread_control(stream, (pm4r.CP_SET_THREAD_BR as u32) | (pm4r.CP_THREAD_CONTROL_0_CONCURRENT_BIN_DISABLE_MASK as u32))
+	ok = ok & pm4.emit_set_marker(stream, pm4r.RM6_COMPUTE as u32)
+
+	// 2. SP_UPDATE_CNTL (CS state only = 0x20), SP_MODE_CNTL, TPL1_MODE_CNTL
+	ok = ok & pm4.emit_pkt4_reg1(stream, csreg.SP_UPDATE_CNTL_OFFSET as u32, csreg.SP_UPDATE_CNTL_CS_STATE_MASK as u32)
+	ok = ok & pm4.emit_pkt4_reg1(stream, csreg.SP_MODE_CNTL_OFFSET as u32, csreg.SP_MODE_CNTL_CONSTANT_DEMOTION_ENABLE_MASK as u32)
+	ok = ok & pm4.emit_pkt4_reg1(stream, csreg.TPL1_MODE_CNTL_OFFSET as u32, 0)
+
+	// 3. SP_CS_CONST_CONFIG (ceil(const_vec4s / 4) | ENABLED)
+	local const_cfg: u32 = ((const_v4 + 3) >> 2) | (csreg.SP_CS_CONST_CONFIG_ENABLED_MASK as u32)
+	ok = ok & pm4.emit_pkt4_reg1(stream, csreg.SP_CS_CONST_CONFIG_OFFSET as u32, const_cfg)
+
+	// Choose optimal A7xx wave size: THREAD64 (0) when wg_size <= 64 or full_regs > 24, else THREAD128 (1)
+	local tsize: u32 = csreg.THREAD128 as u32
+	if wg_size <= 64 or full_regs > 24 then
+		tsize = csreg.THREAD64 as u32
+	end
+
+	// 4. Batched 0xa9b0..0xa9b1: SP_CS_CNTL_0 + SP_CS_CNTL_1
+	regs[0] = (full_regs << (csreg.SP_CS_CNTL_0_FULLREGFOOTPRINT_SHIFT as u32))
+		| (branchstack << (csreg.SP_CS_CNTL_0_BRANCHSTACK_SHIFT as u32))
+		| (tsize << (csreg.SP_CS_CNTL_0_THREADSIZE_SHIFT as u32))
+		| (csreg.SP_CS_CNTL_0_MERGEDREGS_MASK as u32)
+
+	local shared_enc: u32 = 0
+	if shared_kib > 1 then
+		shared_enc = shared_kib - 1
+	end
+	local crm: u32 = (csreg.CONSTLEN_256 as u32) << (csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT as u32)
+	if const_v4 <= 128 then
+		crm = (csreg.CONSTLEN_128 as u32) << (csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT as u32)
+	else
+		if const_v4 <= 192 then
+			crm = (csreg.CONSTLEN_192 as u32) << (csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT as u32)
+		end
+	end
+	regs[1] = crm | shared_enc
+	ok = ok & pm4.emit_pkt4_regs(stream, csreg.SP_CS_CNTL_0_OFFSET as u32, &regs[0] as *const u32, 2)
+
+	// 5. Batched 0xa9b3..0xa9b9 (7 contiguous regs: PC_OFFSET, BASE[0..1], PVT_MEM_PARAM/BASE[0..1]/SIZE)
+	regs[0] = 0
+	regs[1] = shader_va as u32
+	regs[2] = (shader_va >> 32) as u32
+	regs[3] = 0
+	regs[4] = 0
+	regs[5] = 0
+	regs[6] = 0
+	ok = ok & pm4.emit_pkt4_regs(stream, csreg.SP_CS_PROGRAM_COUNTER_OFFSET_OFFSET as u32, &regs[0] as *const u32, 7)
+
+	// 6. Batched 0xa9bb..0xa9be (4 contiguous regs: CS_CONFIG, INSTR_SIZE, PVT_MEM_STACK_OFFSET, HYSTERESIS)
+	regs[0] = csreg.SP_CS_CONFIG_ENABLED_MASK as u32
+	regs[1] = art.instr_units
+	regs[2] = 0
+	regs[3] = 0
+	ok = ok & pm4.emit_pkt4_regs(stream, csreg.SP_CS_CONFIG_OFFSET as u32, &regs[0] as *const u32, 4)
+
+	ok = ok & pm4.emit_pkt4_reg1(stream, csreg.SP_CS_VGS_CNTL_OFFSET as u32, 0)
+
+	// 7. Batched 0xa9c2..0xa9c3 (SP_CS_WIE_CNTL_0..1)
+	regs[0] = (CS_HW_LOCAL_ID << (csreg.SP_CS_WIE_CNTL_0_LOCALIDREGID_SHIFT as u32))
+		| (CS_HW_INVALID_REG << (csreg.SP_CS_WIE_CNTL_0_WGOFFSETCONSTID_SHIFT as u32))
+		| (CS_HW_INVALID_REG << (csreg.SP_CS_WIE_CNTL_0_WGSIZECONSTID_SHIFT as u32))
+		| CS_HW_WG_ID
+	regs[1] = CS_HW_INVALID_REG | (tsize << (csreg.SP_CS_WIE_CNTL_1_THREADSIZE_SHIFT as u32))
+	ok = ok & pm4.emit_pkt4_regs(stream, csreg.SP_CS_WIE_CNTL_0_OFFSET as u32, &regs[0] as *const u32, 2)
+
+	// 8. Upload constants via CP_LOAD_STATE6_FRAG (if const_upload_vec4s > 0)
+	if upload_v4 ~= 0 then
+		ok = ok & pm4.emit_load_state6_consts(stream, 0, desc.consts_ptr as *const u32, upload_v4)
+	end
+
+	// 9. Single 12-register PKT4 burst for 0xa9d4..0xa9df (NDRANGE_0..6, WGE_CNTL, KERNEL_GROUP_X..Z, NDRANGE_7)
+	local nd7: u32 = ((lx - 1) << (csreg.SP_CS_NDRANGE_0_LOCALSIZEX_SHIFT as u32))
+		| ((ly - 1) << (csreg.SP_CS_NDRANGE_0_LOCALSIZEY_SHIFT as u32))
+		| ((lz - 1) << (csreg.SP_CS_NDRANGE_0_LOCALSIZEZ_SHIFT as u32))
+	regs[0] = nd7 | 3
+	regs[1] = lx * gx
+	regs[2] = 0
+	regs[3] = ly * gy
+	regs[4] = 0
+	regs[5] = lz * gz
+	regs[6] = 0
+
+	// tile_height = (local_y % 8 == 0) ? 3 : (local_y % 4 == 0) ? 5 : (local_y % 2 == 0) ? 9 : 17
+	local tile_h: u32 = 17
+	if (ly & 1) == 0 then
+		tile_h = 9
+		if (ly & 3) == 0 then
+			tile_h = 5
+			if (ly & 7) == 0 then
+				tile_h = 3
+			end
+		end
+	end
+	regs[7] = CS_HW_INVALID_REG
+		| (csreg.SP_CS_WGE_CNTL_WORKGROUPRASTORDERZFIRSTEN_MASK as u32)
+		| (4 << (csreg.SP_CS_WGE_CNTL_WGTILEWIDTH_SHIFT as u32))
+		| (tsize << (csreg.SP_CS_WGE_CNTL_THREADSIZE_SHIFT as u32))
+		| (tile_h << (csreg.SP_CS_WGE_CNTL_WGTILEHEIGHT_SHIFT as u32))
+	regs[8] = gx
+	regs[9] = gy
+	regs[10] = gz
+	regs[11] = nd7
+	ok = ok & pm4.emit_pkt4_regs(stream, csreg.SP_CS_NDRANGE_0_OFFSET as u32, &regs[0] as *const u32, 12)
+
+	// 10. CP_EXEC_CS(grid_x, grid_y, grid_z) (+ optional flush unless CS_FLAG_NO_FLUSH)
+	ok = ok & pm4.emit_exec_cs(stream, gx, gy, gz)
+
+	local dflags: u32 = desc._pad0
+	if (dflags & CS_FLAG_NO_FLUSH) == 0 then
+		if (dflags & CS_FLAG_L1_ONLY) == 0 then
+			ok = ok & pm4.emit_event_write7_bare(stream, pm4r.CACHE_FLUSH7 as u32)
+			ok = ok & pm4.emit_wait_mem_writes(stream)
+		end
+		ok = ok & pm4.emit_wait_for_idle(stream)
+	end
+
+	if ok == 0 then
+		stream.dwords = saved_dw
+		return 0
+	end
+	return 1
+end
+
+end
