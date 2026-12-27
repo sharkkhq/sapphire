@@ -1,0 +1,655 @@
+// Canonical Hydro port of std/gpu/amd/mesh.asm.
+module_version 1, 0, 0
+
+import "std/gpu/amd/pm4.asm" as pm4
+import "std/gpu/amd/gfx10_3d_regs.asm" as reg
+
+export struct AmdMeshPipelineDesc
+	shader_gpu_va: u64
+	vgprs: u32
+	max_vertices: u32
+	max_primitives: u32
+end
+const _CONTEXT: u64 = 0xc0016900
+const _SH: u64 = 0xc0017600
+const _UCONFIG: u64 = 0xc0017900
+const _STAGES: u64 = (reg.VGT_SHADER_STAGES_EN_GS_EN_MASK as u64) | (reg.VGT_SHADER_STAGES_EN_PRIMGEN_EN_MASK as u64) | (reg.VGT_SHADER_STAGES_EN_GS_W32_EN_MASK as u64) | (1 << (reg.VGT_SHADER_STAGES_EN_GS_FAST_LAUNCH_SHIFT as u64)) | (2 << (reg.VGT_SHADER_STAGES_EN_MAX_PRIMGRP_IN_WAVE_SHIFT as u64))
+const _PIPELINE: u64 = 3 * 4 + 14 * 3
+const assert(sizeof(AmdMeshPipelineDesc) == 24)
+
+region text, align=16
+inline function _store32(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+inline function _store64(address: u64, value: u64)
+	local p = address as *u64
+	p[0] = value
+end
+function _addr__words(): u64
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[addr.near @t, _words]=]
+	return p
+end
+function _space(stream: u64, count: u64): u64
+	local used: u64 = 0
+	local base: u64 = 0
+	local tmp: u64 = 0
+	local result: u64 = 0
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 29
+		end
+		if flow == 1 then
+			if stream == 0 then
+			flow = 3
+			else
+			flow = 4
+			end
+		end
+		if flow == 2 then
+			return result
+		end
+		if flow == 3 then
+			flow = 0
+		end
+		if flow == 4 then
+			flow = 5
+		end
+		if flow == 5 then
+			base = (((stream + (offsetof(pm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+			flow = 7
+		end
+		if flow == 6 then
+			flow = 5
+		end
+		if flow == 7 then
+			if base == 0 then
+			flow = 8
+			else
+			flow = 9
+			end
+		end
+		if flow == 8 then
+			flow = 0
+		end
+		if flow == 9 then
+			flow = 10
+		end
+		if flow == 10 then
+			used = (((stream + (offsetof(pm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+			tmp = (((stream + (offsetof(pm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+			flow = 12
+		end
+		if flow == 11 then
+			flow = 10
+		end
+		if flow == 12 then
+			if used > tmp then
+			flow = 13
+			else
+			flow = 14
+			end
+		end
+		if flow == 13 then
+			flow = 0
+		end
+		if flow == 14 then
+			flow = 15
+		end
+		if flow == 15 then
+			tmp -= used
+			flow = 17
+		end
+		if flow == 16 then
+			flow = 15
+		end
+		if flow == 17 then
+			if count > tmp then
+			flow = 18
+			else
+			flow = 19
+			end
+		end
+		if flow == 18 then
+			flow = 0
+		end
+		if flow == 19 then
+			flow = 20
+		end
+		if flow == 20 then
+			count += used
+			tmp = count
+			tmp >>= 62
+			flow = 22
+		end
+		if flow == 21 then
+			flow = 20
+		end
+		if flow == 22 then
+			if tmp ~= 0 then
+			flow = 23
+			else
+			flow = 24
+			end
+		end
+		if flow == 23 then
+			flow = 0
+		end
+		if flow == 24 then
+			flow = 25
+		end
+		if flow == 25 then
+			_store64(stream + (offsetof(pm4.AmdPm4Stream, dwords) as u64), (count) as u64)
+			used <<= 2
+			base += used
+			result = base
+			flow = 27
+		end
+		if flow == 26 then
+			flow = 25
+		end
+		if flow == 27 then
+			return result
+		end
+		if flow == 29 then
+			result = 0
+			flow = 30
+		end
+		if flow == 30 then
+			return result
+		end
+		if flow == 31 then
+			flow = 2
+		end
+	end
+end
+
+export function emit_mesh_pipeline(stream: u64, desc: *const AmdMeshPipelineDesc): u64
+	local v_desc: u64 = desc as u64
+	local tmp: u64 = 0
+	local encoding: u64 = 0
+	local result: u64 = 0
+	local saved: u64 = 0
+	local src: u64 = 0
+	local left: u64 = 0
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 40
+		end
+		if flow == 1 then
+			if v_desc == 0 then
+			flow = 3
+			else
+			flow = 4
+			end
+		end
+		if flow == 2 then
+			return result
+		end
+		if flow == 3 then
+			flow = 0
+		end
+		if flow == 4 then
+			flow = 5
+		end
+		if flow == 5 then
+			tmp = (((v_desc + (offsetof(AmdMeshPipelineDesc, shader_gpu_va) as u64)) as *u64)[0] as u64)
+			flow = 7
+		end
+		if flow == 6 then
+			flow = 5
+		end
+		if flow == 7 then
+			if tmp == 0 then
+			flow = 8
+			else
+			flow = 9
+			end
+		end
+		if flow == 8 then
+			flow = 0
+		end
+		if flow == 9 then
+			flow = 10
+		end
+		if flow == 10 then
+			encoding = 0xffff0000000000ff
+			tmp &= encoding
+			flow = 12
+		end
+		if flow == 11 then
+			flow = 10
+		end
+		if flow == 12 then
+			if tmp ~= 0 then
+			flow = 13
+			else
+			flow = 14
+			end
+		end
+		if flow == 13 then
+			flow = 0
+		end
+		if flow == 14 then
+			flow = 15
+		end
+		if flow == 15 then
+			tmp = (((((v_desc + (offsetof(AmdMeshPipelineDesc, vgprs) as u64)) as *u32)[0] as u64)) as u32) as u64
+			tmp -= 1
+			flow = 17
+		end
+		if flow == 16 then
+			flow = 15
+		end
+		if flow == 17 then
+			if (((tmp as u32) as u64)) >= 256 then
+			flow = 18
+			else
+			flow = 19
+			end
+		end
+		if flow == 18 then
+			flow = 0
+		end
+		if flow == 19 then
+			flow = 20
+		end
+		if flow == 20 then
+			tmp = (((((v_desc + (offsetof(AmdMeshPipelineDesc, max_vertices) as u64)) as *u32)[0] as u64)) as u32) as u64
+			tmp -= 1
+			flow = 22
+		end
+		if flow == 21 then
+			flow = 20
+		end
+		if flow == 22 then
+			if (((tmp as u32) as u64)) >= 256 then
+			flow = 23
+			else
+			flow = 24
+			end
+		end
+		if flow == 23 then
+			flow = 0
+		end
+		if flow == 24 then
+			flow = 25
+		end
+		if flow == 25 then
+			tmp = (((((v_desc + (offsetof(AmdMeshPipelineDesc, max_primitives) as u64)) as *u32)[0] as u64)) as u32) as u64
+			tmp -= 1
+			flow = 27
+		end
+		if flow == 26 then
+			flow = 25
+		end
+		if flow == 27 then
+			if (((tmp as u32) as u64)) >= 256 then
+			flow = 28
+			else
+			flow = 29
+			end
+		end
+		if flow == 28 then
+			flow = 0
+		end
+		if flow == 29 then
+			flow = 30
+		end
+		if flow == 30 then
+			saved = v_desc
+			v_desc = _PIPELINE
+			result = _space(stream, v_desc)
+			flow = 32
+		end
+		if flow == 31 then
+			flow = 30
+		end
+		if flow == 32 then
+			if result ~= 0 then
+			flow = 33
+			else
+			flow = 34
+			end
+		end
+		if flow == 33 then
+			src = _addr__words()
+			left = _PIPELINE * 4
+			flow = 36
+		end
+		if flow == 34 then
+			flow = 35
+		end
+		if flow == 35 then
+			return result
+		end
+		if flow == 36 then
+			if left ~= 0 then
+			flow = 37
+			else
+			flow = 38
+			end
+		end
+		if flow == 37 then
+			left -= 8
+			tmp = (((src + left) as *u64)[0] as u64)
+			_store64(result + left, (tmp) as u64)
+			flow = 36
+		end
+		if flow == 38 then
+			tmp = (((saved + (offsetof(AmdMeshPipelineDesc, shader_gpu_va) as u64)) as *u64)[0] as u64)
+			tmp >>= 8
+			_store64(result + 8, (tmp) as u64)
+			tmp = (((((saved + (offsetof(AmdMeshPipelineDesc, vgprs) as u64)) as *u32)[0] as u64)) as u32) as u64
+			tmp -= 1
+			tmp >>= 3
+			encoding = 0x2e0c0000
+			tmp |= (((encoding as u32) as u64))
+			_store32(result + 24, ((((tmp as u32) as u64))) as u32)
+			tmp = (((((saved + (offsetof(AmdMeshPipelineDesc, max_vertices) as u64)) as *u32)[0] as u64)) as u32) as u64
+			_store32(result + 40, ((((tmp as u32) as u64))) as u32)
+			tmp = (((((saved + (offsetof(AmdMeshPipelineDesc, max_primitives) as u64)) as *u32)[0] as u64)) as u32) as u64
+			_store32(result + 52, ((((tmp as u32) as u64))) as u32)
+			result = 1
+			flow = 35
+		end
+		if flow == 40 then
+			result = 0
+			flow = 41
+		end
+		if flow == 41 then
+			return result
+		end
+		if flow == 42 then
+			flow = 2
+		end
+	end
+end
+
+export function emit_mesh_dispatch(stream: u64, meshlets: u64, threads: u64): u64
+	local groups: u64 = meshlets as u64
+	local tmp: u64 = 0
+	local result: u64 = 0
+	local n: u64 = 0
+	local lanes: u64 = 0
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 25
+		end
+		if flow == 1 then
+			if groups == 0 then
+			flow = 3
+			else
+			flow = 4
+			end
+		end
+		if flow == 2 then
+			return result
+		end
+		if flow == 3 then
+			flow = 0
+		end
+		if flow == 4 then
+			flow = 5
+		end
+		if flow == 5 then
+			tmp = groups
+			tmp >>= 32
+			flow = 7
+		end
+		if flow == 6 then
+			flow = 5
+		end
+		if flow == 7 then
+			if tmp ~= 0 then
+			flow = 8
+			else
+			flow = 9
+			end
+		end
+		if flow == 8 then
+			flow = 0
+		end
+		if flow == 9 then
+			flow = 10
+		end
+		if flow == 10 then
+			if threads == 0 then
+			flow = 12
+			else
+			flow = 13
+			end
+		end
+		if flow == 11 then
+			flow = 10
+		end
+		if flow == 12 then
+			flow = 0
+		end
+		if flow == 13 then
+			flow = 14
+		end
+		if flow == 14 then
+			if threads > 256 then
+			flow = 16
+			else
+			flow = 17
+			end
+		end
+		if flow == 15 then
+			flow = 14
+		end
+		if flow == 16 then
+			flow = 0
+		end
+		if flow == 17 then
+			flow = 18
+		end
+		if flow == 18 then
+			n = groups
+			lanes = threads
+			groups = 8
+			result = _space(stream, groups)
+			flow = 20
+		end
+		if flow == 19 then
+			flow = 18
+		end
+		if flow == 20 then
+			if result ~= 0 then
+			flow = 21
+			else
+			flow = 22
+			end
+		end
+		if flow == 21 then
+			tmp = _CONTEXT
+			_store32(result, ((((tmp as u32) as u64))) as u32)
+			tmp = (0x28b38 - 0x28000) >> 2
+			_store32(result + 4, ((((tmp as u32) as u64))) as u32)
+			_store32(result + 8, ((((lanes as u32) as u64))) as u32)
+			tmp = 0xc0002f00
+			_store32(result + 12, ((((tmp as u32) as u64))) as u32)
+			tmp = 1
+			_store32(result + 16, ((((tmp as u32) as u64))) as u32)
+			tmp = 0xc0012d00
+			_store32(result + 20, ((((tmp as u32) as u64))) as u32)
+			_store32(result + 24, ((((n as u32) as u64))) as u32)
+			tmp = 2
+			_store32(result + 28, ((((tmp as u32) as u64))) as u32)
+			result = 1
+			flow = 23
+		end
+		if flow == 22 then
+			flow = 23
+		end
+		if flow == 23 then
+			return result
+		end
+		if flow == 25 then
+			result = 0
+			flow = 26
+		end
+		if flow == 26 then
+			return result
+		end
+		if flow == 27 then
+			flow = 2
+		end
+	end
+end
+
+export function enc_gs_alloc_req(dst: u64, vertices: u64, primitives: u64): u64
+	local tmp: u64 = 0
+	local result: u64 = 0
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 17
+		end
+		if flow == 1 then
+			if dst == 0 then
+			flow = 3
+			else
+			flow = 4
+			end
+		end
+		if flow == 2 then
+			return result
+		end
+		if flow == 3 then
+			flow = 0
+		end
+		if flow == 4 then
+			flow = 5
+		end
+		if flow == 5 then
+			if vertices > 256 then
+			flow = 7
+			else
+			flow = 8
+			end
+		end
+		if flow == 6 then
+			flow = 5
+		end
+		if flow == 7 then
+			flow = 0
+		end
+		if flow == 8 then
+			flow = 9
+		end
+		if flow == 9 then
+			if primitives > 256 then
+			flow = 11
+			else
+			flow = 12
+			end
+		end
+		if flow == 10 then
+			flow = 9
+		end
+		if flow == 11 then
+			flow = 0
+		end
+		if flow == 12 then
+			flow = 13
+		end
+		if flow == 13 then
+			primitives <<= 12
+			primitives |= vertices
+			tmp = 0xbefc03ff
+			_store32(dst, ((((tmp as u32) as u64))) as u32)
+			_store32(dst + 4, ((((primitives as u32) as u64))) as u32)
+			tmp = 0xbf900009
+			_store32(dst + 8, ((((tmp as u32) as u64))) as u32)
+			result = 12
+			flow = 15
+		end
+		if flow == 14 then
+			flow = 13
+		end
+		if flow == 15 then
+			return result
+		end
+		if flow == 17 then
+			result = 0
+			flow = 18
+		end
+		if flow == 18 then
+			return result
+		end
+		if flow == 19 then
+			flow = 2
+		end
+	end
+end
+
+export function enc_exp_prim(source: u64): u64
+	local encoding: u64 = 0
+	local result: u64 = 0
+	if source > 255 then
+		result = 0
+		return result
+	end
+	source <<= 32
+	encoding = 0xf8000941
+	source |= encoding
+	result = source
+	return result
+end
+
+export function enc_exp_pos0(first: u64): u64
+	return _vector(first, 0x03020100f80008cf)
+end
+
+export function enc_exp_param0(first: u64): u64
+	local encoding: u64 = 0
+	encoding = 0x03020100f800020f
+	return _vector(first, encoding)
+end
+
+function _vector(first: u64, encoding: u64): u64
+	local stride: u64 = 0
+	local result: u64 = 0
+	if first > 252 then
+		result = 0
+		return result
+	end
+	stride = 0x0101010100000000
+	first *= stride
+	first += encoding
+	result = first
+	return result
+end
+
+asm [=[
+_words:
+	// The merged ES/GS program starts at PGM_LO_ES, with resources in GS.
+	dword 0xc0027600, (0xb320 - 0xb000) >> 2, 0, 0
+	dword 0xc0027600, (0xb228 - 0xb000) >> 2, 0, 0
+	dword _CONTEXT, (0x287fc - 0x28000) >> 2, 0 // GE_MAX_OUTPUT_PER_SUBGROUP
+	dword _CONTEXT, (0x28b4c - 0x28000) >> 2, 0 // GE_NGG_SUBGRP_CNTL: amplification, THDS=0
+	// SPI_SHADER_IDX_FORMAT enables the packed triangle index export.
+	dword 0xc0026900, (0x28708 - 0x28000) >> 2, reg.SPI_SHADER_1COMP, reg.SPI_SHADER_4COMP
+	dword _SH, (0xb21c - 0xb000) >> 2, 0x3fffff // RSRC3: all CUs, full wave limit
+	dword _SH, (0xb204 - 0xb000) >> 2, 0xffff // RSRC4: no late allocation
+	dword _CONTEXT, (reg.VGT_SHADER_STAGES_EN - 0x28000) >> 2, _STAGES
+	dword _CONTEXT, (0x28a44 - 0x28000) >> 2, 1 | (1 << 11) | (1 << 22) // VGT_GS_ONCHIP_CNTL
+	dword _CONTEXT, (0x28b90 - 0x28000) >> 2, 1 << 2 // VGT_GS_INSTANCE_CNT
+	dword _CONTEXT, (reg.VGT_ESGS_RING_ITEMSIZE - 0x28000) >> 2, 1
+	dword _CONTEXT, (reg.VGT_GS_OUT_PRIM_TYPE - 0x28000) >> 2, 2
+	dword _CONTEXT, (reg.PA_CL_VS_OUT_CNTL - 0x28000) >> 2, 0
+	dword _CONTEXT, (reg.SPI_VS_OUT_CONFIG - 0x28000) >> 2, 0
+	dword _UCONFIG, (reg.GE_PC_ALLOC - 0x30000) >> 2, 0
+	dword _UCONFIG, (reg.GE_CNTL - 0x30000) >> 2, 1 | (1 << reg.GE_CNTL_VERT_GRP_SIZE_SHIFT)
+	dword 0xc0017a00, (1 << 28) | ((reg.VGT_PRIMITIVE_TYPE - 0x30000) >> 2), 1
+	assert $ - _words == _PIPELINE * 4
+
+]=]
+
+end

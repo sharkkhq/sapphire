@@ -1,0 +1,82 @@
+// Canonical Hydro port of std/gpu/amd/rt.asm.
+module_version 1, 0, 0
+
+
+export struct AmdBvhBox32
+	children: [4]u32
+	bounds: [24]f32
+	flags: u32
+	reserved: [3]u32
+end
+export struct AmdBvhTri0
+	vertices: [9]f32
+	reserved: [3]u32
+	triangle_id: u32
+	geometry_id_and_flags: u32
+	reserved2: u32
+	control: u32
+end
+export const TRI0: u64 = 0
+export const BOX32: u64 = 5
+export const INVALID_NODE: u64 = 0xffffffff
+const assert(offsetof(AmdBvhBox32, bounds) == 16)
+const assert(offsetof(AmdBvhBox32, flags) == 112)
+const assert(sizeof(AmdBvhBox32) == 128)
+const assert(offsetof(AmdBvhTri0, triangle_id) == 48)
+const assert(offsetof(AmdBvhTri0, control) == 60)
+const assert(sizeof(AmdBvhTri0) == 64)
+
+region text, align=16
+export function pack_box32(output_: *AmdBvhBox32, children: *const u32, bounds: *const f32)
+	local i: u64 = 0
+	while i < 4 do
+		output_.children[i] = children[i]
+		i += 1
+	end
+	// Preserve NaN payloads in empty child slots.
+	local src = bounds as *const u32
+	local dst = &output_.bounds[0] as *u32
+	i = 0
+	while i < 24 do
+		dst[i] = src[i]
+		i += 1
+	end
+	output_.flags = 0
+	output_.reserved[0] = 0
+	output_.reserved[1] = 0
+	output_.reserved[2] = 0
+end
+
+export function pack_tri0(output_: *AmdBvhTri0, vertices: *const f32, triangle_id: u32, geometry_id_and_flags: u32)
+	local src = vertices as *const u32
+	local dst = &output_.vertices[0] as *u32
+	local i: u64 = 0
+	while i < 9 do
+		dst[i] = src[i]
+		i += 1
+	end
+	output_.reserved[0] = 0
+	output_.reserved[1] = 0
+	output_.reserved[2] = 0
+	output_.triangle_id = triangle_id
+	output_.geometry_id_and_flags = geometry_id_and_flags
+	output_.reserved2 = 0
+	output_.control = 9
+end
+
+export function make_bvh_srsrc(output_: *u32)
+	output_[0] = 0
+	output_[1] = 0x80000000
+	output_[2] = 0xffffffff
+	output_[3] = 0x810003ff
+end
+
+export function enc_bvh64_intersect_ray(destination: u32, address: u32, resource: u32): u64
+	if destination > 252 or address > 244 or resource > 100 or (resource & 3) ~= 0 then
+		return 0
+	end
+	local operands = (resource << 14) | (destination << 8) | address
+	return ((operands as u64) << 32) | 0xf19c9f01
+end
+
+end

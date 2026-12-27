@@ -79,7 +79,7 @@ if_abi linux
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 160
+		stack_max 192
 		stack_net 0
 	end
 
@@ -87,7 +87,7 @@ if_abi linux
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.arg2, abi.t0, abi.t1, flags
-		stack_max 0
+		stack_max 96
 		stack_net 0
 	end
 
@@ -111,7 +111,7 @@ if_abi linux
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 96
+		stack_max 128
 		stack_net 0
 	end
 
@@ -119,7 +119,7 @@ if_abi linux
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 96
+		stack_max 128
 		stack_net 0
 	end
 
@@ -127,7 +127,7 @@ if_abi linux
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 96
+		stack_max 192
 		stack_net 0
 	end
 

@@ -1,0 +1,243 @@
+// Canonical Hydro port of std/gpu/amd/vcn.asm.
+module_version 1, 0, 0
+
+
+export struct Decode
+	operation: u32
+	handle: u32
+	slice_bytes: u32
+end
+export const BEGIN_SESSION: u64 = 0
+export const PICTURE: u64 = 1
+export const END_SESSION: u64 = 2
+export const MESSAGE: u64 = 4096
+export const ENC_FEEDBACK: u64 = 8192
+export const DEC_FEEDBACK: u64 = 12288
+export const SCALING: u64 = 16384
+export const INPUT: u64 = 0x10000
+export const TARGET: u64 = 0x20000
+export const PITCH: u64 = 256
+export const CHROMA: u64 = PITCH * 64
+export const ENC_SESSION: u64 = 0x30000
+export const DEC_SESSION: u64 = 0x50000
+export const RECON: u64 = 0x70000
+export const BITSTREAM: u64 = 0x90000
+export const BITSTREAM_BYTES: u64 = 0x20000
+export const SLICE: u64 = 0xb0000
+export const DPB: u64 = 0x100000
+export const CONTEXT: u64 = 0x200000
+export const WORK_BYTES: u64 = 0x300000
+
+region text
+inline function _store32(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+function _addr__close(): u64
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[addr.near @t, _close]=]
+	return p
+end
+function _addr__create(): u64
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[addr.near @t, _create]=]
+	return p
+end
+function _addr__decode(): u64
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[addr.near @t, _decode]=]
+	return p
+end
+function _addr__destroy(): u64
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[addr.near @t, _destroy]=]
+	return p
+end
+function _addr__idr(): u64
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[addr.near @t, _idr]=]
+	return p
+end
+function _addr__initialize(): u64
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[addr.near @t, _initialize]=]
+	return p
+end
+function _addr__commands(): u64
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[addr.near @t, _commands]=]
+	return p
+end
+inline function _load32(address: u64): u64
+	local p = address as *u32
+	return p[0] as u64
+end
+export function encode(work: *u8, bytes: u64, gpu_va: u64, operation: u32): u32
+	local dst = work as u64
+	local base = gpu_va
+	local op = operation as u64
+	local src: u64 = 0
+	local tmp: u64 = 0
+	if dst == 0 or bytes < WORK_BYTES or base == 0 or (base & 4095) ~= 0 or (base + WORK_BYTES) < base then return 0 end
+	if op == BEGIN_SESSION then src = _addr__initialize()
+	elseif op == PICTURE then src = _addr__idr()
+	elseif op == END_SESSION then src = _addr__close()
+	else return 0 end
+	local count = _load32(src + 32) + 24
+	op = 0
+	while op < count do
+		_store32(dst + op, _load32(src + op) as u32)
+		op += 4
+	end
+	src += count
+	op = _load32(src)
+	while op ~= 0 do
+		op += dst
+		tmp = _load32(op + 4) + base
+		_store32(op + 4, tmp as u32)
+		_store32(op, (tmp >> 32) as u32)
+		src += 4
+		op = _load32(src)
+	end
+	return count as u32
+end
+
+export function decode(work: *u8, bytes: u64, gpu_va: u64, request: *const Decode): u32
+	local dst = work as u64
+	local base = gpu_va
+	local op = request as u64
+	local src: u64 = 0
+	local tmp: u64 = 0
+	if dst == 0 or bytes < WORK_BYTES or base == 0 or (base & 4095) ~= 0 or (base + WORK_BYTES) < base or op == 0 then return 0 end
+	if _load32(op + (offsetof(Decode, handle) as u64)) == 0 then return 0 end
+	tmp = _load32(op + (offsetof(Decode, operation) as u64))
+	if tmp == BEGIN_SESSION then src = _addr__create()
+	elseif tmp == PICTURE then
+		local slice = _load32(op + (offsetof(Decode, slice_bytes) as u64))
+		if slice == 0 or slice > BITSTREAM_BYTES then return 0 end
+		src = _addr__decode()
+	elseif tmp == END_SESSION then src = _addr__destroy()
+	else return 0 end
+	local count = _load32(src + 4)
+	dst += MESSAGE
+	while count ~= 0 do
+		count -= 4
+		_store32(dst + count, _load32(src + count) as u32)
+	end
+	_store32(dst + 16, _load32(op + (offsetof(Decode, handle) as u64)) as u32)
+	tmp = _load32(op + (offsetof(Decode, operation) as u64))
+	count = 48
+	if tmp == PICTURE then
+		tmp = _load32(op + (offsetof(Decode, slice_bytes) as u64))
+		tmp = ((tmp + 127) >> 7) << 7
+		_store32(dst + 72, tmp as u32)
+		count = 192
+	end
+	dst -= MESSAGE
+	src = _addr__commands()
+	op = 0
+	while op < count do
+		_store32(dst, 0x10)
+		tmp = _load32(src) + base
+		_store32(dst + 4, tmp as u32)
+		_store32(dst + 12, (tmp >> 32) as u32)
+		_store32(dst + 8, 0x11)
+		_store32(dst + 16, 0xf)
+		_store32(dst + 20, (_load32(src + 4) << 1) as u32)
+		src += 8
+		dst += 24
+		op += 24
+	end
+	if count == 192 then
+		_store32(dst, 0x26d)
+		_store32(dst + 4, 1)
+		dst += 8
+		op += 8
+		count = 256
+	else count = 64 end
+	while op < count do
+		_store32(dst, 0x29)
+		_store32(dst + 4, 0)
+		dst += 8
+		op += 8
+	end
+	return count as u32
+end
+asm [=[
+_initialize:
+	dword 24, 1, 0x1000f, 0, ENC_SESSION, 0
+	dword 20, 2, _initialize_end - _initialize - 24, 1, 0
+	dword 8, 0x01000001
+	dword 44, 3, 1, 64, 64, 0, 0, 0, 0, 0, 0
+	dword 16, 0x200001, 0, 16
+	dword 44, 0x200002, 0, 0, 0, 1, 1, 100, 11, 0, 0
+	dword 28, 0x200004, 0, 0, 0, 0, 0
+	// One temporal layer, constant QP 20, no rate control.
+	dword 16, 4, 1, 1
+	dword 16, 6, 0, 48
+	dword 28, 9, 0, 0, 0, 0, 0
+	dword 12, 5, 0
+	dword 40, 7, 0, 0, 25, 1, 20000000, 0, 0, 0
+	dword 12, 5, 0
+	dword 40, 8, 20, 0, 51, 0, 1, 0, 1, 0
+	dword 8, 0x01000004, 8, 0x01000005
+_initialize_end:
+	dword 12, 0
+_close:
+	dword 24, 1, 0x1000f, 0, ENC_SESSION, 0
+	dword 20, 2, 28, 3, 0
+	dword 8, 0x01000002
+	dword 12, 0
+_idr:
+	dword 24, 1, 0x1000f, 0, ENC_SESSION, 0
+	dword 20, 2, _idr_end - _idr - 24, 2, 1
+	// Annex B SPS/PPS, then slice instructions: copy, first_mb, copy, QP, copy.
+	dword 32, 10, 2, 13, 1, 0x6764000b, 0xac54c426, 0x40000000
+	dword 24, 10, 3, 8, 1, 0x68ce3c80
+	dword 200, 11, 0x65000000, 0x11040000, 0xe0000000
+	fill 13 * 4, 0
+	dword 1, 8, 0x20000, 0, 1, 21, 0x20001, 0, 1, 3
+	fill 22 * 4, 0
+	dword 52, 15, 2, BITSTREAM_BYTES
+_planes:
+	dword 0, INPUT, 0, INPUT + CHROMA, PITCH, 128, 0, 0xffffffff, 0
+	dword 80, 0x200003, 0, 0, 0, 0, 0, 0, 0, 0xffffffff, 0, 0, 0, 0, 0xffffffff, 0, 0, 0, 0, 1
+	dword 1168, 17
+_reconstructed:
+	dword 0, RECON, 0, PITCH, PITCH, 2, 0, CHROMA, 24576, 40960
+	fill 280 * 4, 0
+	dword 28, 18, 0
+_stream:
+	dword 0, BITSTREAM, BITSTREAM_BYTES, 0
+	dword 28, 21, 0
+_feedback:
+	dword 0, ENC_FEEDBACK, 16, 40
+	dword 20, 16, 0, 0, 0
+	dword 36, 12, 0, 0, 0, 0, 0, 0, 0
+	dword 24, 13, 0, 0, 0, 0
+	dword 8, 0x01000006, 8, 0x01000003
+_idr_end:
+	dword 12, _planes - _idr, _planes - _idr + 8, _reconstructed - _idr, _stream - _idr, _feedback - _idr, 0
+_commands:
+	dword DEC_SESSION, 5, MESSAGE, 0, DPB, 1, TARGET, 2
+	dword DEC_FEEDBACK, 3, SLICE, 0x100, SCALING, 0x204, CONTEXT, 0x206
+_create:
+	dword 40, 56, 1, 0, 1, 0, 1, 40, 16, 0, 7, 0, 64, 64
+_destroy:
+	dword 40, 24, 0, 2, 1, 0
+_decode:
+	dword 40, 0x548, 2, 1, 1, 1, 2, 56, 180, 0, 6, 236, 1116, 0
+	dword 7, 0, 64, 64, 0, CONTEXT - DPB, 24576, 0, 0, WORK_BYTES - CONTEXT, 0x20000
+	fill 14 * 4, 0
+	dword PITCH, 128, 0, 0, 0, 0, 1, 0, 0, 0, 0, CHROMA, CHROMA
+	fill 7 * 4, 0
+	assert $ - _decode == 236
+	// AVC High, frame-only, deblocking, 5-bit frame number and POC.
+	dword 2, 11, 0x85, 8, 0x01000001, 0x020100, 0, 0, 0
+	fill 224, 16
+	fill 53 * 4, 0
+	fill 16, 255
+	fill 628, 0
+	assert $ - _decode == 0x548
+]=]
+end

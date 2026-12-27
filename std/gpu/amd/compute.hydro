@@ -1,0 +1,1069 @@
+// Canonical Hydro port of std/gpu/amd/compute.asm.
+module_version 1, 0, 0
+
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_regs.asm" as ag10r
+import "std/gpu/amd/pm4.asm" as apm4
+
+export struct AmdCsDispatchDesc
+	shader_gpu_va: u64
+	vgprs: u32
+	lds_blocks: u32
+	local_x: u32
+	local_y: u32
+	local_z: u32
+	grid_x: u32
+	grid_y: u32
+	grid_z: u32
+	buf_va: [4]u64
+	uniforms: [8]u32
+end
+export const AMD_CS_FLAG_NO_FLUSH: u64 = 1
+export const AMD_CS_FLAG_L1_ONLY: u64 = 2
+export const AMD_CS_FLAG_WAVE64: u64 = 4
+const assert(sizeof(AmdCsDispatchDesc) == 104)
+const assert(offsetof(AmdCsDispatchDesc, buf_va) == 40)
+const assert(offsetof(AmdCsDispatchDesc, uniforms) == 72)
+
+region text, align=16
+inline function _store32(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+inline function _store64(address: u64, value: u64)
+	local p = address as *u64
+	p[0] = value
+end
+function _pm4_event_write(st: u64, ev: u64, idx: u64, sht: u64): u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 2
+	ptr = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	sht &= 1
+	sht <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_EVENT_WRITE as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	sht |= (((scr as u32) as u64))
+	_store32(ptr, ((((sht as u32) as u64))) as u32)
+	scr = (((((ev as u32) as u64))) as u32) as u64
+	scr &= 0x3f
+	sht = (((((idx as u32) as u64))) as u32) as u64
+	sht &= 0xf
+	sht <<= (apm4r.EVENT_INDEX_SHIFT as u64)
+	scr |= (((sht as u32) as u64))
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+function _pm4_acquire_mem(st: u64, gcr: u64, sht: u64): u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local tmp: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 8
+	ptr = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (((((sht as u32) as u64))) as u32) as u64
+	scr &= 1
+	scr <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	tmp = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (6 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_ACQUIRE_MEM as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	scr |= (((tmp as u32) as u64))
+	_store32(ptr, ((((scr as u32) as u64))) as u32)
+	tmp = ((0) as u32) as u64
+	_store32(ptr + 4, ((((tmp as u32) as u64))) as u32)
+	scr = 0xffffffff
+	_store32(ptr + 8, ((((scr as u32) as u64))) as u32)
+	scr = ((0xff) as u32) as u64
+	_store32(ptr + 12, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 16, ((((tmp as u32) as u64))) as u32)
+	_store32(ptr + 20, ((((tmp as u32) as u64))) as u32)
+	scr = ((0xa) as u32) as u64
+	_store32(ptr + 24, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 28, ((((gcr as u32) as u64))) as u32)
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+function _pm4_set_sh_reg1(st: u64, reg: u64, val: u64, sht: u64): u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	scr = (apm4r.SI_SH_REG_OFFSET as u64)
+	if (((reg as u32) as u64)) < (((scr as u32) as u64)) then
+		res = 0
+		return res
+	end
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr &= 3
+	if (((scr as u32) as u64)) ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 3
+	ptr = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	sht &= 1
+	sht <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_SH_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	sht |= (((scr as u32) as u64))
+	_store32(ptr, ((((sht as u32) as u64))) as u32)
+	sht = (apm4r.SI_SH_REG_OFFSET as u64)
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr -= (((sht as u32) as u64))
+	scr >>= 2
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((val as u32) as u64))) as u32)
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+function _pm4_set_sh_regs(st: u64, reg: u64, vals: u64, cnt: u64, sht: u64): u64
+	local cnt64: u64 = 0
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	if vals == 0 then
+		res = 0
+		return res
+	end
+	cnt64 = (((((cnt as u32) as u64))) as u32) as u64
+	if (((cnt64 as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	dw = 16382
+	if (((cnt64 as u32) as u64)) > (((dw as u32) as u64)) then
+		res = 0
+		return res
+	end
+	dw = (apm4r.SI_SH_REG_OFFSET as u64)
+	if (((reg as u32) as u64)) < (((dw as u32) as u64)) then
+		res = 0
+		return res
+	end
+	dw = (((((reg as u32) as u64))) as u32) as u64
+	dw &= 3
+	if (((dw as u32) as u64)) ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += cnt64
+	ndw += 2
+	cnt = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > cnt then
+		res = 0
+		return res
+	end
+	cnt = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if cnt == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	cnt += dw
+	dw = (apm4r.SI_SH_REG_OFFSET as u64)
+	reg -= (((dw as u32) as u64))
+	reg >>= 2
+	_store32(cnt + 4, ((((reg as u32) as u64))) as u32)
+	reg = (((((cnt64 as u32) as u64))) as u32) as u64
+	reg <<= (apm4r.PM4_COUNT_SHIFT as u64)
+	sht &= 1
+	sht <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	reg |= (((sht as u32) as u64))
+	sht = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_SET_SH_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	reg |= (((sht as u32) as u64))
+	_store32(cnt, ((((reg as u32) as u64))) as u32)
+	cnt += 8
+	dw = 0
+	while (((dw as u32) as u64)) < (((cnt64 as u32) as u64)) do
+		reg = (((((vals + dw * 4) as *u32)[0] as u64)) as u32) as u64
+		_store32(cnt + dw * 4, ((((reg as u32) as u64))) as u32)
+		dw += 1
+	end
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+function _pm4_dispatch_direct(st: u64, gx: u64, gy: u64, gz: u64, init: u64): u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 5
+	ptr = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	dw = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (3 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_DISPATCH_DIRECT as u64) << (apm4r.PM4_OPCODE_SHIFT as u64)) | ((apm4r.PM4_SHADER_TYPE_COMPUTE as u64) << (apm4r.PM4_SHADER_TYPE_SHIFT as u64))
+	_store32(ptr, ((((dw as u32) as u64))) as u32)
+	_store32(ptr + 4, ((((gx as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((gy as u32) as u64))) as u32)
+	_store32(ptr + 12, ((((gz as u32) as u64))) as u32)
+	_store32(ptr + 16, ((((init as u32) as u64))) as u32)
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_barrier(stream: *apm4.AmdPm4Stream): u64
+	local a0: u64 = stream as u64
+	local a1: u64 = 0
+	local a2: u64 = 0
+	local a3: u64 = 0
+	local st: u64 = 0
+	local res: u64 = 0
+	if a0 == 0 then
+		res = 0
+		return res
+	end
+	st = a0
+	a1 = (ag10r.CS_PARTIAL_FLUSH as u64)
+	a2 = (apm4r.EVENT_INDEX_PARTIAL_FLUSH as u64)
+	a3 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+	res = _pm4_event_write(a0, a1, a2, a3)
+	if res == 0 then
+		return res
+	end
+	a0 = st
+	a1 = (apm4r.GCR_GLV_INV as u64) | (apm4r.GCR_GL1_INV as u64) | (apm4r.GCR_GL2_WB as u64) | (apm4r.GCR_GL2_INV as u64)
+	a2 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+	res = _pm4_acquire_mem(a0, a1, a2)
+	return res
+end
+
+export function emit_barrier_l1(stream: *apm4.AmdPm4Stream): u64
+	local a0: u64 = stream as u64
+	local a1: u64 = 0
+	local a2: u64 = 0
+	local a3: u64 = 0
+	local st: u64 = 0
+	local res: u64 = 0
+	if a0 == 0 then
+		res = 0
+		return res
+	end
+	st = a0
+	a1 = (ag10r.CS_PARTIAL_FLUSH as u64)
+	a2 = (apm4r.EVENT_INDEX_PARTIAL_FLUSH as u64)
+	a3 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+	res = _pm4_event_write(a0, a1, a2, a3)
+	if res == 0 then
+		return res
+	end
+	a0 = st
+	a1 = (apm4r.GCR_GLV_INV as u64) | (apm4r.GCR_GL1_INV as u64)
+	a2 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+	res = _pm4_acquire_mem(a0, a1, a2)
+	return res
+end
+
+export function emit_dispatch(stream: *apm4.AmdPm4Stream, desc: *const AmdCsDispatchDesc): u64
+	return emit_dispatch_flags(stream, desc, 0)
+end
+
+export function emit_dispatch_flags(stream: *apm4.AmdPm4Stream, desc: *const AmdCsDispatchDesc, flags: u32): u64
+	local a0: u64 = stream as u64
+	local a1: u64 = desc as u64
+	local a2: u64 = flags as u64
+	local a3: u64 = 0
+	local a4: u64 = 0
+	local st: u64 = 0
+	local saved_dw: u64 = 0
+	local flg: u64 = 0
+	local v_desc: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	local frame_regs: [16]u32
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 152
+		end
+		if flow == 1 then
+			if a0 == 0 then
+			flow = 3
+			else
+			flow = 4
+			end
+		end
+		if flow == 2 then
+			return res
+		end
+		if flow == 3 then
+			res = 0
+			flow = 6
+		end
+		if flow == 4 then
+			flow = 5
+		end
+		if flow == 5 then
+			if a1 == 0 then
+			flow = 8
+			else
+			flow = 9
+			end
+		end
+		if flow == 6 then
+			return res
+		end
+		if flow == 7 then
+			flow = 5
+		end
+		if flow == 8 then
+			res = 0
+			flow = 11
+		end
+		if flow == 9 then
+			flow = 10
+		end
+		if flow == 10 then
+			st = a0
+			v_desc = a1
+			flg = (((((a2 as u32) as u64))) as u32) as u64
+			saved_dw = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+			t0 = (((v_desc + (offsetof(AmdCsDispatchDesc, shader_gpu_va) as u64)) as *u64)[0] as u64)
+			flow = 13
+		end
+		if flow == 11 then
+			return res
+		end
+		if flow == 12 then
+			flow = 10
+		end
+		if flow == 13 then
+			if t0 == 0 then
+			flow = 14
+			else
+			flow = 15
+			end
+		end
+		if flow == 14 then
+			flow = 0
+		end
+		if flow == 15 then
+			flow = 16
+		end
+		if flow == 16 then
+			t0 &= 255
+			flow = 18
+		end
+		if flow == 17 then
+			flow = 16
+		end
+		if flow == 18 then
+			if t0 ~= 0 then
+			flow = 19
+			else
+			flow = 20
+			end
+		end
+		if flow == 19 then
+			flow = 0
+		end
+		if flow == 20 then
+			flow = 21
+		end
+		if flow == 21 then
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, vgprs) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 23
+		end
+		if flow == 22 then
+			flow = 21
+		end
+		if flow == 23 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 24
+			else
+			flow = 25
+			end
+		end
+		if flow == 24 then
+			flow = 0
+		end
+		if flow == 25 then
+			flow = 26
+		end
+		if flow == 26 then
+			if (((t0 as u32) as u64)) > 256 then
+			flow = 28
+			else
+			flow = 29
+			end
+		end
+		if flow == 27 then
+			flow = 26
+		end
+		if flow == 28 then
+			flow = 0
+		end
+		if flow == 29 then
+			flow = 30
+		end
+		if flow == 30 then
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, lds_blocks) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 32
+		end
+		if flow == 31 then
+			flow = 30
+		end
+		if flow == 32 then
+			if (((t0 as u32) as u64)) > 128 then
+			flow = 33
+			else
+			flow = 34
+			end
+		end
+		if flow == 33 then
+			flow = 0
+		end
+		if flow == 34 then
+			flow = 35
+		end
+		if flow == 35 then
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, local_x) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 37
+		end
+		if flow == 36 then
+			flow = 35
+		end
+		if flow == 37 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 38
+			else
+			flow = 39
+			end
+		end
+		if flow == 38 then
+			flow = 0
+		end
+		if flow == 39 then
+			flow = 40
+		end
+		if flow == 40 then
+			t1 = (((((v_desc + (offsetof(AmdCsDispatchDesc, local_y) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 42
+		end
+		if flow == 41 then
+			flow = 40
+		end
+		if flow == 42 then
+			if (((t1 as u32) as u64)) == 0 then
+			flow = 43
+			else
+			flow = 44
+			end
+		end
+		if flow == 43 then
+			flow = 0
+		end
+		if flow == 44 then
+			flow = 45
+		end
+		if flow == 45 then
+			t0 *= t1
+			flow = 47
+		end
+		if flow == 46 then
+			flow = 45
+		end
+		if flow == 47 then
+			if t0 > 1024 then
+			flow = 48
+			else
+			flow = 49
+			end
+		end
+		if flow == 48 then
+			flow = 0
+		end
+		if flow == 49 then
+			flow = 50
+		end
+		if flow == 50 then
+			t1 = (((((v_desc + (offsetof(AmdCsDispatchDesc, local_z) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 52
+		end
+		if flow == 51 then
+			flow = 50
+		end
+		if flow == 52 then
+			if (((t1 as u32) as u64)) == 0 then
+			flow = 53
+			else
+			flow = 54
+			end
+		end
+		if flow == 53 then
+			flow = 0
+		end
+		if flow == 54 then
+			flow = 55
+		end
+		if flow == 55 then
+			t0 *= t1
+			flow = 57
+		end
+		if flow == 56 then
+			flow = 55
+		end
+		if flow == 57 then
+			if t0 > 1024 then
+			flow = 58
+			else
+			flow = 59
+			end
+		end
+		if flow == 58 then
+			flow = 0
+		end
+		if flow == 59 then
+			flow = 60
+		end
+		if flow == 60 then
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, grid_x) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 62
+		end
+		if flow == 61 then
+			flow = 60
+		end
+		if flow == 62 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 63
+			else
+			flow = 64
+			end
+		end
+		if flow == 63 then
+			flow = 0
+		end
+		if flow == 64 then
+			flow = 65
+		end
+		if flow == 65 then
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, grid_y) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 67
+		end
+		if flow == 66 then
+			flow = 65
+		end
+		if flow == 67 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 68
+			else
+			flow = 69
+			end
+		end
+		if flow == 68 then
+			flow = 0
+		end
+		if flow == 69 then
+			flow = 70
+		end
+		if flow == 70 then
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, grid_z) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 72
+		end
+		if flow == 71 then
+			flow = 70
+		end
+		if flow == 72 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 73
+			else
+			flow = 74
+			end
+		end
+		if flow == 73 then
+			flow = 0
+		end
+		if flow == 74 then
+			flow = 75
+		end
+		if flow == 75 then
+			t0 = (((((flg as u32) as u64))) as u32) as u64
+			t0 &= 3
+			flow = 77
+		end
+		if flow == 76 then
+			flow = 75
+		end
+		if flow == 77 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 78
+			else
+			flow = 79
+			end
+		end
+		if flow == 78 then
+			a0 = st
+			a1 = (apm4r.GCR_GLI_INV_ALL as u64) | (apm4r.GCR_GLK_INV as u64) | (apm4r.GCR_GLV_INV as u64) | (apm4r.GCR_GL1_INV as u64) | (apm4r.GCR_GL2_WB as u64) | (apm4r.GCR_GL2_INV as u64)
+			a2 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+			res = _pm4_acquire_mem(a0, a1, a2)
+			flow = 81
+		end
+		if flow == 79 then
+			flow = 80
+		end
+		if flow == 80 then
+			t0 = (((v_desc + (offsetof(AmdCsDispatchDesc, shader_gpu_va) as u64)) as *u64)[0] as u64)
+			t0 >>= 8
+			a2 = (&frame_regs) as u64
+			_store32(a2 + 0, ((((t0 as u32) as u64))) as u32)
+			t0 >>= 32
+			t0 &= 0xff
+			_store32(a2 + 4, ((((t0 as u32) as u64))) as u32)
+			a0 = st
+			a1 = (ag10r.COMPUTE_PGM_LO as u64)
+			a3 = 2
+			a4 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+			res = _pm4_set_sh_regs(a0, a1, a2, a3, a4)
+			flow = 85
+		end
+		if flow == 81 then
+			if res == 0 then
+			flow = 82
+			else
+			flow = 83
+			end
+		end
+		if flow == 82 then
+			flow = 0
+		end
+		if flow == 83 then
+			flow = 80
+		end
+		if flow == 84 then
+			flow = 80
+		end
+		if flow == 85 then
+			if res == 0 then
+			flow = 86
+			else
+			flow = 87
+			end
+		end
+		if flow == 86 then
+			flow = 0
+		end
+		if flow == 87 then
+			flow = 88
+		end
+		if flow == 88 then
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, vgprs) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 = (((((flg as u32) as u64))) as u32) as u64
+			t1 &= AMD_CS_FLAG_WAVE64
+			flow = 90
+		end
+		if flow == 89 then
+			flow = 88
+		end
+		if flow == 90 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 91
+			else
+			flow = 92
+			end
+		end
+		if flow == 91 then
+			t0 += 3
+			t0 >>= 2
+			t0 -= 1
+			flow = 94
+		end
+		if flow == 92 then
+			t0 += 7
+			t0 >>= 3
+			t0 -= 1
+			t0 &= 0x3f
+			flow = 93
+		end
+		if flow == 93 then
+			t1 = (0xc0 << (ag10r.COMPUTE_PGM_RSRC1_FLOAT_MODE_SHIFT as u64)) | (ag10r.COMPUTE_PGM_RSRC1_WGP_MODE_MASK as u64) | (ag10r.COMPUTE_PGM_RSRC1_MEM_ORDERED_MASK as u64) | (ag10r.COMPUTE_PGM_RSRC1_FWD_PROGRESS_MASK as u64)
+			t0 |= (((t1 as u32) as u64))
+			a2 = (&frame_regs) as u64
+			_store32(a2 + 0, ((((t0 as u32) as u64))) as u32)
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, lds_blocks) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 &= 0x1ff
+			t0 <<= (ag10r.COMPUTE_PGM_RSRC2_LDS_SIZE_SHIFT as u64)
+			t1 = (16 << (ag10r.COMPUTE_PGM_RSRC2_USER_SGPR_SHIFT as u64)) | (ag10r.COMPUTE_PGM_RSRC2_TGID_X_EN_MASK as u64) | (ag10r.COMPUTE_PGM_RSRC2_TGID_Y_EN_MASK as u64) | (ag10r.COMPUTE_PGM_RSRC2_TGID_Z_EN_MASK as u64) | (2 << (ag10r.COMPUTE_PGM_RSRC2_TIDIG_COMP_CNT_SHIFT as u64))
+			t0 |= (((t1 as u32) as u64))
+			_store32(a2 + 4, ((((t0 as u32) as u64))) as u32)
+			a0 = st
+			a1 = (ag10r.COMPUTE_PGM_RSRC1 as u64)
+			a3 = 2
+			a4 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+			res = _pm4_set_sh_regs(a0, a1, a2, a3, a4)
+			flow = 97
+		end
+		if flow == 94 then
+			if (((t0 as u32) as u64)) > 63 then
+			flow = 95
+			else
+			flow = 96
+			end
+		end
+		if flow == 95 then
+			t0 = ((63) as u32) as u64
+			flow = 93
+		end
+		if flow == 96 then
+			flow = 93
+		end
+		if flow == 97 then
+			if res == 0 then
+			flow = 98
+			else
+			flow = 99
+			end
+		end
+		if flow == 98 then
+			flow = 0
+		end
+		if flow == 99 then
+			flow = 100
+		end
+		if flow == 100 then
+			a0 = st
+			a1 = (ag10r.COMPUTE_PGM_RSRC3 as u64)
+			a2 = 0
+			a3 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+			res = _pm4_set_sh_reg1(a0, a1, a2, a3)
+			flow = 102
+		end
+		if flow == 101 then
+			flow = 100
+		end
+		if flow == 102 then
+			if res == 0 then
+			flow = 103
+			else
+			flow = 104
+			end
+		end
+		if flow == 103 then
+			flow = 0
+		end
+		if flow == 104 then
+			flow = 105
+		end
+		if flow == 105 then
+			a0 = st
+			a1 = (ag10r.COMPUTE_RESOURCE_LIMITS as u64)
+			a2 = 0
+			a3 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+			res = _pm4_set_sh_reg1(a0, a1, a2, a3)
+			flow = 107
+		end
+		if flow == 106 then
+			flow = 105
+		end
+		if flow == 107 then
+			if res == 0 then
+			flow = 108
+			else
+			flow = 109
+			end
+		end
+		if flow == 108 then
+			flow = 0
+		end
+		if flow == 109 then
+			flow = 110
+		end
+		if flow == 110 then
+			a0 = st
+			a1 = (ag10r.COMPUTE_TMPRING_SIZE as u64)
+			a2 = 0
+			a3 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+			res = _pm4_set_sh_reg1(a0, a1, a2, a3)
+			flow = 112
+		end
+		if flow == 111 then
+			flow = 110
+		end
+		if flow == 112 then
+			if res == 0 then
+			flow = 113
+			else
+			flow = 114
+			end
+		end
+		if flow == 113 then
+			flow = 0
+		end
+		if flow == 114 then
+			flow = 115
+		end
+		if flow == 115 then
+			a2 = (&frame_regs) as u64
+			t0 = ((0) as u32) as u64
+			_store32(a2 + 0, ((((t0 as u32) as u64))) as u32)
+			_store32(a2 + 4, ((((t0 as u32) as u64))) as u32)
+			_store32(a2 + 8, ((((t0 as u32) as u64))) as u32)
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, local_x) as u64)) as *u32)[0] as u64)) as u32) as u64
+			_store32(a2 + 12, ((((t0 as u32) as u64))) as u32)
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, local_y) as u64)) as *u32)[0] as u64)) as u32) as u64
+			_store32(a2 + 16, ((((t0 as u32) as u64))) as u32)
+			t0 = (((((v_desc + (offsetof(AmdCsDispatchDesc, local_z) as u64)) as *u32)[0] as u64)) as u32) as u64
+			_store32(a2 + 20, ((((t0 as u32) as u64))) as u32)
+			a0 = st
+			a1 = (ag10r.COMPUTE_START_X as u64)
+			a3 = 6
+			a4 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+			res = _pm4_set_sh_regs(a0, a1, a2, a3, a4)
+			flow = 117
+		end
+		if flow == 116 then
+			flow = 115
+		end
+		if flow == 117 then
+			if res == 0 then
+			flow = 118
+			else
+			flow = 119
+			end
+		end
+		if flow == 118 then
+			flow = 0
+		end
+		if flow == 119 then
+			flow = 120
+		end
+		if flow == 120 then
+			a0 = st
+			a1 = (ag10r.COMPUTE_USER_DATA_0 as u64)
+			a2 = v_desc
+			a2 += (offsetof(AmdCsDispatchDesc, buf_va) as u64)
+			a3 = 16
+			a4 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+			res = _pm4_set_sh_regs(a0, a1, a2, a3, a4)
+			flow = 122
+		end
+		if flow == 121 then
+			flow = 120
+		end
+		if flow == 122 then
+			if res == 0 then
+			flow = 123
+			else
+			flow = 124
+			end
+		end
+		if flow == 123 then
+			flow = 0
+		end
+		if flow == 124 then
+			flow = 125
+		end
+		if flow == 125 then
+			a0 = st
+			a1 = (((((v_desc + (offsetof(AmdCsDispatchDesc, grid_x) as u64)) as *u32)[0] as u64)) as u32) as u64
+			a2 = (((((v_desc + (offsetof(AmdCsDispatchDesc, grid_y) as u64)) as *u32)[0] as u64)) as u32) as u64
+			a3 = (((((v_desc + (offsetof(AmdCsDispatchDesc, grid_z) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 = (((((flg as u32) as u64))) as u32) as u64
+			t0 &= AMD_CS_FLAG_WAVE64
+			flow = 127
+		end
+		if flow == 126 then
+			flow = 125
+		end
+		if flow == 127 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 128
+			else
+			flow = 129
+			end
+		end
+		if flow == 128 then
+			a4 = (ag10r.COMPUTE_DISPATCH_INITIATOR_COMPUTE_SHADER_EN_MASK as u64) | (ag10r.COMPUTE_DISPATCH_INITIATOR_FORCE_START_AT_000_MASK as u64)
+			flow = 130
+		end
+		if flow == 129 then
+			a4 = (ag10r.COMPUTE_DISPATCH_INITIATOR_COMPUTE_SHADER_EN_MASK as u64) | (ag10r.COMPUTE_DISPATCH_INITIATOR_FORCE_START_AT_000_MASK as u64) | (ag10r.COMPUTE_DISPATCH_INITIATOR_CS_W32_EN_MASK as u64)
+			flow = 130
+		end
+		if flow == 130 then
+			res = _pm4_dispatch_direct(a0, a1, a2, a3, a4)
+			flow = 131
+		end
+		if flow == 131 then
+			if res == 0 then
+			flow = 132
+			else
+			flow = 133
+			end
+		end
+		if flow == 132 then
+			flow = 0
+		end
+		if flow == 133 then
+			flow = 134
+		end
+		if flow == 134 then
+			t0 = (((((flg as u32) as u64))) as u32) as u64
+			t0 &= 1
+			flow = 136
+		end
+		if flow == 135 then
+			flow = 134
+		end
+		if flow == 136 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 137
+			else
+			flow = 138
+			end
+		end
+		if flow == 137 then
+			res = 1
+			flow = 140
+		end
+		if flow == 138 then
+			flow = 139
+		end
+		if flow == 139 then
+			a0 = st
+			t0 = (((((flg as u32) as u64))) as u32) as u64
+			t0 &= 2
+			flow = 142
+		end
+		if flow == 140 then
+			return res
+		end
+		if flow == 141 then
+			flow = 139
+		end
+		if flow == 142 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 143
+			else
+			flow = 144
+			end
+		end
+		if flow == 143 then
+			res = emit_barrier_l1(a0 as *apm4.AmdPm4Stream)
+			flow = 145
+		end
+		if flow == 144 then
+			res = emit_barrier(a0 as *apm4.AmdPm4Stream)
+			flow = 145
+		end
+		if flow == 145 then
+			if res == 0 then
+			flow = 146
+			else
+			flow = 147
+			end
+		end
+		if flow == 146 then
+			flow = 0
+		end
+		if flow == 147 then
+			flow = 148
+		end
+		if flow == 148 then
+			res = 1
+			flow = 150
+		end
+		if flow == 149 then
+			flow = 148
+		end
+		if flow == 150 then
+			return res
+		end
+		if flow == 152 then
+			_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (saved_dw) as u64)
+			res = 0
+			flow = 153
+		end
+		if flow == 153 then
+			return res
+		end
+		if flow == 154 then
+			flow = 2
+		end
+	end
+end
+
+end

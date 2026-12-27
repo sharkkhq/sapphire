@@ -1,0 +1,504 @@
+// Canonical Hydro port of std/gpu/amd/sdma.asm.
+module_version 1, 0, 0
+
+
+export struct AmdSdmaStream
+	base: u64
+	dwords: u64
+	cap: u64
+end
+export struct AmdSdmaCopy2d
+	src_va: u64
+	dst_va: u64
+	src_x: u32
+	src_y: u32
+	src_pitch: u32
+	dst_x: u32
+	dst_y: u32
+	dst_pitch: u32
+	width: u32
+	height: u32
+	element_log2: u32
+	_pad0: u32
+end
+export const OP_NOP: u64 = 0
+export const OP_COPY: u64 = 1
+export const OP_CONST_FILL: u64 = 11
+export const OP_TIMESTAMP: u64 = 13
+export const SUBOP_COPY_LINEAR: u64 = 0
+export const SUBOP_COPY_LINEAR_SUB_WINDOW: u64 = 4
+export const SUBOP_TIMESTAMP_GET_GLOBAL: u64 = 2
+export const FILL_SIZE_32BIT: u64 = 2
+export const COPY_MAX_CHUNK: u64 = 0x00100000
+export const FILL_MAX_CHUNK: u64 = 0x00100000
+export const IB_ALIGN_DWORDS: u64 = 8
+export const HDR_NOP: u64 = OP_NOP
+export const HDR_COPY_LINEAR: u64 = OP_COPY | (SUBOP_COPY_LINEAR << 8)
+export const HDR_CONST_FILL32: u64 = OP_CONST_FILL | (FILL_SIZE_32BIT << 30)
+export const HDR_COPY_2D_BASE: u64 = OP_COPY | (SUBOP_COPY_LINEAR_SUB_WINDOW << 8)
+export const HDR_TIMESTAMP_GLOBAL: u64 = OP_TIMESTAMP | (SUBOP_TIMESTAMP_GET_GLOBAL << 8)
+const assert(sizeof(AmdSdmaStream) == 24)
+const assert(offsetof(AmdSdmaStream, dwords) == 8)
+const assert(offsetof(AmdSdmaStream, cap) == 16)
+const assert(sizeof(AmdSdmaCopy2d) == 56)
+const assert(offsetof(AmdSdmaCopy2d, src_x) == 16)
+const assert(offsetof(AmdSdmaCopy2d, dst_x) == 28)
+const assert(offsetof(AmdSdmaCopy2d, width) == 40)
+const assert(offsetof(AmdSdmaCopy2d, element_log2) == 48)
+
+region text, align=16
+inline function _store32(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+inline function _store64(address: u64, value: u64)
+	local p = address as *u64
+	p[0] = value
+end
+export function init(stream: *AmdSdmaStream, base: *u32, cap_dwords: u64): *AmdSdmaStream
+	local st: u64 = stream as u64
+	local buf: u64 = base as u64
+	local cap: u64 = cap_dwords as u64
+	local t0: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as *AmdSdmaStream)
+	end
+	_store64(st + (offsetof(AmdSdmaStream, base) as u64), (buf) as u64)
+	t0 = 0
+	_store64(st + (offsetof(AmdSdmaStream, dwords) as u64), (t0) as u64)
+	_store64(st + (offsetof(AmdSdmaStream, cap) as u64), (cap) as u64)
+	res = st
+	return (res as *AmdSdmaStream)
+end
+
+export function len_bytes(stream: *const AmdSdmaStream): u64
+	local st: u64 = stream as u64
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	res = (((st + (offsetof(AmdSdmaStream, dwords) as u64)) as *u64)[0] as u64)
+	res <<= 2
+	return res
+end
+
+export function emit_nop(stream: *AmdSdmaStream, count_dwords: u32): i64
+	local st: u64 = stream as u64
+	local cnt: u64 = count_dwords as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local zero: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	ptr = (((st + (offsetof(AmdSdmaStream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return (res as i64)
+	end
+	cnt = (((((cnt as u32) as u64))) as u32) as u64
+	if cnt == 0 then
+		res = 1
+		return (res as i64)
+	end
+	dw = (((st + (offsetof(AmdSdmaStream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += cnt
+	if ndw < dw then
+		res = 0
+		return (res as i64)
+	end
+	zero = (((st + (offsetof(AmdSdmaStream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > zero then
+		res = 0
+		return (res as i64)
+	end
+	dw <<= 2
+	ptr += dw
+	zero = ((HDR_NOP) as u32) as u64
+	while cnt ~= 0 do
+		_store32(ptr, ((((zero as u32) as u64))) as u32)
+		ptr += 4
+		cnt -= 1
+	end
+	_store64(st + (offsetof(AmdSdmaStream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return (res as i64)
+end
+
+export function emit_copy_linear(stream: *AmdSdmaStream, dst_va: u64, src_va: u64, size_bytes: u64): i64
+	local st: u64 = stream as u64
+	local dst: u64 = dst_va as u64
+	local src: u64 = src_va as u64
+	local rem: u64 = size_bytes as u64
+	local saved_dw: u64 = 0
+	local base: u64 = 0
+	local chunk: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	if dst == 0 then
+		res = 0
+		return (res as i64)
+	end
+	if src == 0 then
+		res = 0
+		return (res as i64)
+	end
+	if rem == 0 then
+		res = 0
+		return (res as i64)
+	end
+	base = (((st + (offsetof(AmdSdmaStream, base) as u64)) as *u64)[0] as u64)
+	if base == 0 then
+		res = 0
+		return (res as i64)
+	end
+	saved_dw = (((st + (offsetof(AmdSdmaStream, dwords) as u64)) as *u64)[0] as u64)
+	while rem ~= 0 do
+		t0 = (((st + (offsetof(AmdSdmaStream, dwords) as u64)) as *u64)[0] as u64)
+		t1 = t0
+		t1 += 7
+		chunk = (((st + (offsetof(AmdSdmaStream, cap) as u64)) as *u64)[0] as u64)
+		if t1 > chunk then
+			_store64(st + (offsetof(AmdSdmaStream, dwords) as u64), (saved_dw) as u64)
+			res = 0
+			return (res as i64)
+		end
+		chunk = COPY_MAX_CHUNK
+		if rem <= chunk then
+			chunk = rem
+		end
+		_store64(st + (offsetof(AmdSdmaStream, dwords) as u64), (t1) as u64)
+		t0 <<= 2
+		t0 += base
+		t1 = ((HDR_COPY_LINEAR) as u32) as u64
+		_store32(t0 + 0, ((((t1 as u32) as u64))) as u32)
+		t1 = chunk
+		t1 -= 1
+		_store32(t0 + 4, ((((t1 as u32) as u64))) as u32)
+		t1 = ((0) as u32) as u64
+		_store32(t0 + 8, ((((t1 as u32) as u64))) as u32)
+		_store32(t0 + 12, ((((src as u32) as u64))) as u32)
+		t1 = src
+		t1 >>= 32
+		_store32(t0 + 16, ((((t1 as u32) as u64))) as u32)
+		_store32(t0 + 20, ((((dst as u32) as u64))) as u32)
+		t1 = dst
+		t1 >>= 32
+		_store32(t0 + 24, ((((t1 as u32) as u64))) as u32)
+		src += chunk
+		dst += chunk
+		rem -= chunk
+	end
+	res = 1
+	return (res as i64)
+end
+
+export function emit_fill_u32(stream: *AmdSdmaStream, dst_va: u64, size_bytes: u64, fill_value: u32): i64
+	local st: u64 = stream as u64
+	local dst: u64 = dst_va as u64
+	local rem: u64 = size_bytes as u64
+	local fval: u64 = fill_value as u64
+	local saved_dw: u64 = 0
+	local base: u64 = 0
+	local chunk: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	if dst == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = dst
+	t0 &= 3
+	if t0 ~= 0 then
+		res = 0
+		return (res as i64)
+	end
+	if rem == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = rem
+	t0 &= 3
+	if t0 ~= 0 then
+		res = 0
+		return (res as i64)
+	end
+	base = (((st + (offsetof(AmdSdmaStream, base) as u64)) as *u64)[0] as u64)
+	if base == 0 then
+		res = 0
+		return (res as i64)
+	end
+	saved_dw = (((st + (offsetof(AmdSdmaStream, dwords) as u64)) as *u64)[0] as u64)
+	while rem ~= 0 do
+		t0 = (((st + (offsetof(AmdSdmaStream, dwords) as u64)) as *u64)[0] as u64)
+		t1 = t0
+		t1 += 5
+		chunk = (((st + (offsetof(AmdSdmaStream, cap) as u64)) as *u64)[0] as u64)
+		if t1 > chunk then
+			_store64(st + (offsetof(AmdSdmaStream, dwords) as u64), (saved_dw) as u64)
+			res = 0
+			return (res as i64)
+		end
+		chunk = FILL_MAX_CHUNK
+		if rem <= chunk then
+			chunk = rem
+		end
+		_store64(st + (offsetof(AmdSdmaStream, dwords) as u64), (t1) as u64)
+		t0 <<= 2
+		t0 += base
+		t1 = HDR_CONST_FILL32
+		_store32(t0 + 0, ((((t1 as u32) as u64))) as u32)
+		_store32(t0 + 4, ((((dst as u32) as u64))) as u32)
+		t1 = dst
+		t1 >>= 32
+		_store32(t0 + 8, ((((t1 as u32) as u64))) as u32)
+		_store32(t0 + 12, ((((fval as u32) as u64))) as u32)
+		t1 = chunk
+		t1 -= 1
+		_store32(t0 + 16, ((((t1 as u32) as u64))) as u32)
+		dst += chunk
+		rem -= chunk
+	end
+	res = 1
+	return (res as i64)
+end
+
+export function emit_copy_2d(stream: *AmdSdmaStream, desc: *const AmdSdmaCopy2d): i64
+	local st: u64 = stream as u64
+	local v_desc: u64 = desc as u64
+	local ptr: u64 = 0
+	local ndw: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	local src_p: u64 = 0
+	local dst_p: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	if v_desc == 0 then
+		res = 0
+		return (res as i64)
+	end
+	ptr = (((st + (offsetof(AmdSdmaStream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((v_desc + (offsetof(AmdSdmaCopy2d, src_va) as u64)) as *u64)[0] as u64)
+	if t0 == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((v_desc + (offsetof(AmdSdmaCopy2d, dst_va) as u64)) as *u64)[0] as u64)
+	if t0 == 0 then
+		res = 0
+		return (res as i64)
+	end
+	src_p = (((((v_desc + (offsetof(AmdSdmaCopy2d, src_pitch) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((src_p as u32) as u64)) == 0 then
+		res = 0
+		return (res as i64)
+	end
+	dst_p = (((((v_desc + (offsetof(AmdSdmaCopy2d, dst_pitch) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((dst_p as u32) as u64)) == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t1 = 16384
+	t0 = (((((v_desc + (offsetof(AmdSdmaCopy2d, width) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) == 0 then
+		res = 0
+		return (res as i64)
+	end
+	if (((t0 as u32) as u64)) > (((t1 as u32) as u64)) then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((((v_desc + (offsetof(AmdSdmaCopy2d, height) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) == 0 then
+		res = 0
+		return (res as i64)
+	end
+	if (((t0 as u32) as u64)) > (((t1 as u32) as u64)) then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((((v_desc + (offsetof(AmdSdmaCopy2d, element_log2) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) > 4 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(AmdSdmaStream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = t0
+	ndw += 13
+	t1 = (((st + (offsetof(AmdSdmaStream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > t1 then
+		res = 0
+		return (res as i64)
+	end
+	t0 <<= 2
+	ptr += t0
+	t0 = (((((v_desc + (offsetof(AmdSdmaCopy2d, element_log2) as u64)) as *u32)[0] as u64)) as u32) as u64
+	t0 <<= 29
+	t1 = HDR_COPY_2D_BASE
+	t0 |= (((t1 as u32) as u64))
+	_store32(ptr + 0, ((((t0 as u32) as u64))) as u32)
+	t0 = (((v_desc + (offsetof(AmdSdmaCopy2d, src_va) as u64)) as *u64)[0] as u64)
+	_store32(ptr + 4, ((((t0 as u32) as u64))) as u32)
+	t0 >>= 32
+	_store32(ptr + 8, ((((t0 as u32) as u64))) as u32)
+	t0 = (((((v_desc + (offsetof(AmdSdmaCopy2d, src_y) as u64)) as *u32)[0] as u64)) as u32) as u64
+	t0 <<= 16
+	t1 = (((((v_desc + (offsetof(AmdSdmaCopy2d, src_x) as u64)) as *u32)[0] as u64)) as u32) as u64
+	t1 &= 0x3fff
+	t0 |= (((t1 as u32) as u64))
+	_store32(ptr + 12, ((((t0 as u32) as u64))) as u32)
+	src_p -= 1
+	src_p <<= 13
+	_store32(ptr + 16, ((((src_p as u32) as u64))) as u32)
+	t0 = ((0) as u32) as u64
+	_store32(ptr + 20, ((((t0 as u32) as u64))) as u32)
+	t0 = (((v_desc + (offsetof(AmdSdmaCopy2d, dst_va) as u64)) as *u64)[0] as u64)
+	_store32(ptr + 24, ((((t0 as u32) as u64))) as u32)
+	t0 >>= 32
+	_store32(ptr + 28, ((((t0 as u32) as u64))) as u32)
+	t0 = (((((v_desc + (offsetof(AmdSdmaCopy2d, dst_y) as u64)) as *u32)[0] as u64)) as u32) as u64
+	t0 <<= 16
+	t1 = (((((v_desc + (offsetof(AmdSdmaCopy2d, dst_x) as u64)) as *u32)[0] as u64)) as u32) as u64
+	t1 &= 0x3fff
+	t0 |= (((t1 as u32) as u64))
+	_store32(ptr + 32, ((((t0 as u32) as u64))) as u32)
+	dst_p -= 1
+	dst_p <<= 13
+	_store32(ptr + 36, ((((dst_p as u32) as u64))) as u32)
+	t0 = ((0) as u32) as u64
+	_store32(ptr + 40, ((((t0 as u32) as u64))) as u32)
+	t0 = (((((v_desc + (offsetof(AmdSdmaCopy2d, height) as u64)) as *u32)[0] as u64)) as u32) as u64
+	t0 -= 1
+	t0 <<= 16
+	t1 = (((((v_desc + (offsetof(AmdSdmaCopy2d, width) as u64)) as *u32)[0] as u64)) as u32) as u64
+	t1 -= 1
+	t0 |= (((t1 as u32) as u64))
+	_store32(ptr + 44, ((((t0 as u32) as u64))) as u32)
+	t0 = ((0) as u32) as u64
+	_store32(ptr + 48, ((((t0 as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdSdmaStream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return (res as i64)
+end
+
+export function emit_timestamp(stream: *AmdSdmaStream, dst_va: u64): i64
+	local st: u64 = stream as u64
+	local dst: u64 = dst_va as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	if dst == 0 then
+		res = 0
+		return (res as i64)
+	end
+	scr = dst
+	scr &= 7
+	if scr ~= 0 then
+		res = 0
+		return (res as i64)
+	end
+	ptr = (((st + (offsetof(AmdSdmaStream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return (res as i64)
+	end
+	dw = (((st + (offsetof(AmdSdmaStream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 3
+	scr = (((st + (offsetof(AmdSdmaStream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > scr then
+		res = 0
+		return (res as i64)
+	end
+	dw <<= 2
+	ptr += dw
+	scr = HDR_TIMESTAMP_GLOBAL
+	_store32(ptr + 0, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 4, ((((dst as u32) as u64))) as u32)
+	scr = dst
+	scr >>= 32
+	_store32(ptr + 8, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdSdmaStream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return (res as i64)
+end
+
+export function pad_end(stream: *AmdSdmaStream): i64
+	local st: u64 = stream as u64
+	local rem: u64 = 0
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local zero: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	ptr = (((st + (offsetof(AmdSdmaStream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return (res as i64)
+	end
+	dw = (((st + (offsetof(AmdSdmaStream, dwords) as u64)) as *u64)[0] as u64)
+	rem = dw
+	rem &= 7
+	if rem == 0 then
+		res = 1
+		return (res as i64)
+	end
+	zero = 8
+	zero -= rem
+	rem = zero
+	ndw = dw
+	ndw += rem
+	zero = (((st + (offsetof(AmdSdmaStream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > zero then
+		res = 0
+		return (res as i64)
+	end
+	dw <<= 2
+	ptr += dw
+	zero = ((HDR_NOP) as u32) as u64
+	while rem ~= 0 do
+		_store32(ptr, ((((zero as u32) as u64))) as u32)
+		ptr += 4
+		rem -= 1
+	end
+	_store64(st + (offsetof(AmdSdmaStream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return (res as i64)
+end
+
+end

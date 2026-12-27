@@ -1,0 +1,1332 @@
+// Canonical Hydro port of std/gpu/amd/pm4.asm.
+module_version 1, 0, 0
+
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_regs.asm" as ag10r
+
+export struct AmdPm4Stream
+	base: u64
+	dwords: u64
+	cap: u64
+end
+const assert(sizeof(AmdPm4Stream) == 24)
+const assert(offsetof(AmdPm4Stream, dwords) == 8)
+const assert(offsetof(AmdPm4Stream, cap) == 16)
+
+region text, align=16
+inline function _store32(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+inline function _store64(address: u64, value: u64)
+	local p = address as *u64
+	p[0] = value
+end
+export function init(stream: *AmdPm4Stream, buf: *u32, cap_dwords: u64): *AmdPm4Stream
+	local st: u64 = stream as u64
+	local v_buf: u64 = buf as u64
+	local cap: u64 = cap_dwords as u64
+	local t0: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as *AmdPm4Stream)
+	end
+	if v_buf == 0 then
+		res = 0
+		return (res as *AmdPm4Stream)
+	end
+	_store64(st + (offsetof(AmdPm4Stream, base) as u64), (v_buf) as u64)
+	t0 = 0
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (t0) as u64)
+	_store64(st + (offsetof(AmdPm4Stream, cap) as u64), (cap) as u64)
+	res = st
+	return (res as *AmdPm4Stream)
+end
+
+export function len_bytes(stream: *const AmdPm4Stream): u64
+	local st: u64 = stream as u64
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	res = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	res <<= 2
+	return res
+end
+
+export function pkt3_hdr(op: u32, payload_cnt: u32, shader_type: u32): u64
+	local v_op: u64 = op as u64
+	local pcnt: u64 = payload_cnt as u64
+	local sht: u64 = shader_type as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if (((pcnt as u32) as u64)) == 0 then
+		t0 = 0x3fff
+	else
+		t0 = (((((pcnt as u32) as u64))) as u32) as u64
+		t0 -= 1
+		t1 = 0x3fff
+		t0 &= (((t1 as u32) as u64))
+	end
+	t0 <<= (apm4r.PM4_COUNT_SHIFT as u64)
+	t1 = 3 << (apm4r.PM4_TYPE3_SHIFT as u64)
+	t0 |= (((t1 as u32) as u64))
+	t1 = (((((v_op as u32) as u64))) as u32) as u64
+	t1 &= 0xff
+	t1 <<= (apm4r.PM4_OPCODE_SHIFT as u64)
+	t0 |= (((t1 as u32) as u64))
+	t1 = (((((sht as u32) as u64))) as u32) as u64
+	t1 &= 1
+	t1 <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	t0 |= (((t1 as u32) as u64))
+	res = (((((t0 as u32) as u64))) as u32) as u64
+	return res
+end
+
+export function emit_nop(stream: *AmdPm4Stream, total_dwords: u32): u64
+	local st: u64 = stream as u64
+	local tot: u64 = total_dwords as u64
+	local tot64: u64 = 0
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	tot64 = (((((tot as u32) as u64))) as u32) as u64
+	if (((tot64 as u32) as u64)) == 0 then
+		res = 1
+		return res
+	end
+	t0 = 16384
+	if (((tot64 as u32) as u64)) > (((t0 as u32) as u64)) then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += tot64
+	if ndw < dw then
+		res = 0
+		return res
+	end
+	t0 = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > t0 then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	if (((tot64 as u32) as u64)) == 1 then
+		t0 = (apm4r.PM4_PKT3_NOP_PAD as u64)
+		_store32(ptr, ((((t0 as u32) as u64))) as u32)
+		_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+		res = 1
+		return res
+	end
+	t0 = (((((tot64 as u32) as u64))) as u32) as u64
+	t0 -= 2
+	t0 <<= (apm4r.PM4_COUNT_SHIFT as u64)
+	t1 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_NOP as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	t0 |= (((t1 as u32) as u64))
+	_store32(ptr, ((((t0 as u32) as u64))) as u32)
+	t0 = (((((tot64 as u32) as u64))) as u32) as u64
+	t0 -= 1
+	ptr += 4
+	t1 = ((0) as u32) as u64
+	while (((t0 as u32) as u64)) ~= 0 do
+		_store32(ptr, ((((t1 as u32) as u64))) as u32)
+		ptr += 4
+		t0 -= 1
+	end
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_pad_align(stream: *AmdPm4Stream, align_dwords: u32): u64
+	local st: u64 = stream as u64
+	local algn: u64 = align_dwords as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	t0 = (((((algn as u32) as u64))) as u32) as u64
+	if (((t0 as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	t1 = 16384
+	if (((t0 as u32) as u64)) > (((t1 as u32) as u64)) then
+		res = 0
+		return res
+	end
+	t1 = (((((t0 as u32) as u64))) as u32) as u64
+	t1 -= 1
+	t0 &= (((t1 as u32) as u64))
+	if (((t0 as u32) as u64)) ~= 0 then
+		res = 0
+		return res
+	end
+	t0 = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 &= (((t1 as u32) as u64))
+	if (((t0 as u32) as u64)) == 0 then
+		res = 1
+		return res
+	end
+	t1 = (((((algn as u32) as u64))) as u32) as u64
+	t1 -= (((t0 as u32) as u64))
+	algn = (((((t1 as u32) as u64))) as u32) as u64
+	res = emit_nop((st as *AmdPm4Stream), (algn as u32))
+	return res
+end
+
+export function emit_set_sh_reg1(stream: *AmdPm4Stream, reg_byte_off: u32, val: u32, shader_type: u32): u64
+	local st: u64 = stream as u64
+	local reg: u64 = reg_byte_off as u64
+	local v_val: u64 = val as u64
+	local sht: u64 = shader_type as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	scr = (apm4r.SI_SH_REG_OFFSET as u64)
+	if (((reg as u32) as u64)) < (((scr as u32) as u64)) then
+		res = 0
+		return res
+	end
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr &= 3
+	if (((scr as u32) as u64)) ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 3
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	sht &= 1
+	sht <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_SH_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	sht |= (((scr as u32) as u64))
+	_store32(ptr, ((((sht as u32) as u64))) as u32)
+	sht = (apm4r.SI_SH_REG_OFFSET as u64)
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr -= (((sht as u32) as u64))
+	scr >>= 2
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((v_val as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_set_sh_regs(stream: *AmdPm4Stream, reg_byte_off: u32, vals: *const u32, count: u32, shader_type: u32): u64
+	local st: u64 = stream as u64
+	local reg: u64 = reg_byte_off as u64
+	local v_vals: u64 = vals as u64
+	local cnt: u64 = count as u64
+	local sht: u64 = shader_type as u64
+	local cnt64: u64 = 0
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	if v_vals == 0 then
+		res = 0
+		return res
+	end
+	cnt64 = (((((cnt as u32) as u64))) as u32) as u64
+	if (((cnt64 as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	dw = 16382
+	if (((cnt64 as u32) as u64)) > (((dw as u32) as u64)) then
+		res = 0
+		return res
+	end
+	dw = (apm4r.SI_SH_REG_OFFSET as u64)
+	if (((reg as u32) as u64)) < (((dw as u32) as u64)) then
+		res = 0
+		return res
+	end
+	dw = (((((reg as u32) as u64))) as u32) as u64
+	dw &= 3
+	if (((dw as u32) as u64)) ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += cnt64
+	ndw += 2
+	cnt = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > cnt then
+		res = 0
+		return res
+	end
+	cnt = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if cnt == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	cnt += dw
+	dw = (apm4r.SI_SH_REG_OFFSET as u64)
+	reg -= (((dw as u32) as u64))
+	reg >>= 2
+	_store32(cnt + 4, ((((reg as u32) as u64))) as u32)
+	reg = (((((cnt64 as u32) as u64))) as u32) as u64
+	reg <<= (apm4r.PM4_COUNT_SHIFT as u64)
+	sht &= 1
+	sht <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	reg |= (((sht as u32) as u64))
+	sht = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_SET_SH_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	reg |= (((sht as u32) as u64))
+	_store32(cnt, ((((reg as u32) as u64))) as u32)
+	cnt += 8
+	dw = 0
+	while (((dw as u32) as u64)) < (((cnt64 as u32) as u64)) do
+		reg = (((((v_vals + dw * 4) as *u32)[0] as u64)) as u32) as u64
+		_store32(cnt + dw * 4, ((((reg as u32) as u64))) as u32)
+		dw += 1
+	end
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_set_context_reg1(stream: *AmdPm4Stream, reg_byte_off: u32, val: u32): u64
+	local st: u64 = stream as u64
+	local reg: u64 = reg_byte_off as u64
+	local v_val: u64 = val as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	scr = (apm4r.SI_CONTEXT_REG_OFFSET as u64)
+	if (((reg as u32) as u64)) < (((scr as u32) as u64)) then
+		res = 0
+		return res
+	end
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr &= 3
+	if (((scr as u32) as u64)) ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 3
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr, ((((scr as u32) as u64))) as u32)
+	dw = (apm4r.SI_CONTEXT_REG_OFFSET as u64)
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr -= (((dw as u32) as u64))
+	scr >>= 2
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((v_val as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_set_uconfig_reg1(stream: *AmdPm4Stream, reg_byte_off: u32, val: u32): u64
+	local st: u64 = stream as u64
+	local reg: u64 = reg_byte_off as u64
+	local v_val: u64 = val as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	scr = (apm4r.CIK_UCONFIG_REG_OFFSET as u64)
+	if (((reg as u32) as u64)) < (((scr as u32) as u64)) then
+		res = 0
+		return res
+	end
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr &= 3
+	if (((scr as u32) as u64)) ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 3
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_UCONFIG_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr, ((((scr as u32) as u64))) as u32)
+	dw = (apm4r.CIK_UCONFIG_REG_OFFSET as u64)
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr -= (((dw as u32) as u64))
+	scr >>= 2
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((v_val as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_set_uconfig_reg_idx1(stream: *AmdPm4Stream, reg_byte_off: u32, val: u32, index: u32): u64
+	local st: u64 = stream as u64
+	local reg: u64 = reg_byte_off as u64
+	local v_val: u64 = val as u64
+	local idx: u64 = index as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	scr = (apm4r.CIK_UCONFIG_REG_OFFSET as u64)
+	if (((reg as u32) as u64)) < (((scr as u32) as u64)) then
+		res = 0
+		return res
+	end
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr &= 3
+	if (((scr as u32) as u64)) ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 3
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_UCONFIG_REG_INDEX as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr, ((((scr as u32) as u64))) as u32)
+	dw = (apm4r.CIK_UCONFIG_REG_OFFSET as u64)
+	scr = (((((reg as u32) as u64))) as u32) as u64
+	scr -= (((dw as u32) as u64))
+	scr >>= 2
+	idx &= 0xf
+	idx <<= 28
+	scr |= (((idx as u32) as u64))
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((v_val as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_write_data32(stream: *AmdPm4Stream, gpu_va: u64, val32: u32, shader_type: u32): u64
+	local st: u64 = stream as u64
+	local va: u64 = gpu_va as u64
+	local val: u64 = val32 as u64
+	local sht: u64 = shader_type as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	scr = va
+	scr &= 3
+	if scr ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 5
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	sht &= 1
+	sht <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (3 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_WRITE_DATA as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	sht |= (((scr as u32) as u64))
+	_store32(ptr, ((((sht as u32) as u64))) as u32)
+	scr = ((apm4r.WRITE_DATA_DST_MEM_ASYNC as u64) << (apm4r.WRITE_DATA_DST_SEL_SHIFT as u64)) | (apm4r.WRITE_DATA_WR_CONFIRM as u64) | (apm4r.WRITE_DATA_ENGINE_ME as u64)
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((va as u32) as u64))) as u32)
+	scr = va
+	scr >>= 32
+	_store32(ptr + 12, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 16, ((((val as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_write_data64(stream: *AmdPm4Stream, gpu_va: u64, val64: u64, shader_type: u32): u64
+	local st: u64 = stream as u64
+	local va: u64 = gpu_va as u64
+	local val: u64 = val64 as u64
+	local sht: u64 = shader_type as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	scr = va
+	scr &= 3
+	if scr ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 6
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	sht &= 1
+	sht <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (4 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_WRITE_DATA as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	sht |= (((scr as u32) as u64))
+	_store32(ptr, ((((sht as u32) as u64))) as u32)
+	scr = ((apm4r.WRITE_DATA_DST_MEM_ASYNC as u64) << (apm4r.WRITE_DATA_DST_SEL_SHIFT as u64)) | (apm4r.WRITE_DATA_WR_CONFIRM as u64) | (apm4r.WRITE_DATA_ENGINE_ME as u64)
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((va as u32) as u64))) as u32)
+	scr = va
+	scr >>= 32
+	_store32(ptr + 12, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 16, ((((val as u32) as u64))) as u32)
+	scr = val
+	scr >>= 32
+	_store32(ptr + 20, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_release_mem(stream: *AmdPm4Stream, event_type: u32, data_sel_word: u32, gpu_va: u64, data64: u64, gcr_flags: u32): u64
+	local st: u64 = stream as u64
+	local ev: u64 = event_type as u64
+	local dsel: u64 = data_sel_word as u64
+	local va: u64 = gpu_va as u64
+	local data: u64 = data64 as u64
+	local gcr: u64 = gcr_flags as u64
+	local ptr: u64 = 0
+	local ndw: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	t0 = va
+	t0 &= 7
+	if t0 ~= 0 then
+		res = 0
+		return res
+	end
+	t0 = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = t0
+	ndw += 8
+	t1 = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > t1 then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	t0 <<= 2
+	ptr += t0
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (6 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_RELEASE_MEM as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr, ((((t0 as u32) as u64))) as u32)
+	t0 = (((apm4r.EVENT_INDEX_EOP as u64)) as u32) as u64
+	if (((ev as u32) as u64)) == (ag10r.CS_DONE as u64) then
+		t0 = ((6) as u32) as u64
+		elseif ((ev as u32) as u64) == ag10r.PS_DONE then
+		t0 = ((6) as u32) as u64
+	end
+	t0 <<= (apm4r.EVENT_INDEX_SHIFT as u64)
+	t1 = (((((ev as u32) as u64))) as u32) as u64
+	t1 &= 0x3f
+	t0 |= (((t1 as u32) as u64))
+	t0 |= (((gcr as u32) as u64))
+	_store32(ptr + 4, ((((t0 as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((dsel as u32) as u64))) as u32)
+	_store32(ptr + 12, ((((va as u32) as u64))) as u32)
+	t0 = va
+	t0 >>= 32
+	_store32(ptr + 16, ((((t0 as u32) as u64))) as u32)
+	_store32(ptr + 20, ((((data as u32) as u64))) as u32)
+	t0 = data
+	t0 >>= 32
+	_store32(ptr + 24, ((((t0 as u32) as u64))) as u32)
+	t0 = ((0) as u32) as u64
+	_store32(ptr + 28, ((((t0 as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_acquire_mem(stream: *AmdPm4Stream, gcr_cntl: u32, shader_type: u32): u64
+	local st: u64 = stream as u64
+	local gcr: u64 = gcr_cntl as u64
+	local sht: u64 = shader_type as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local tmp: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 8
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (((((sht as u32) as u64))) as u32) as u64
+	scr &= 1
+	scr <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	tmp = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (6 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_ACQUIRE_MEM as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	scr |= (((tmp as u32) as u64))
+	_store32(ptr, ((((scr as u32) as u64))) as u32)
+	tmp = ((0) as u32) as u64
+	_store32(ptr + 4, ((((tmp as u32) as u64))) as u32)
+	scr = 0xffffffff
+	_store32(ptr + 8, ((((scr as u32) as u64))) as u32)
+	scr = ((0xff) as u32) as u64
+	_store32(ptr + 12, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 16, ((((tmp as u32) as u64))) as u32)
+	_store32(ptr + 20, ((((tmp as u32) as u64))) as u32)
+	scr = ((0xa) as u32) as u64
+	_store32(ptr + 24, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 28, ((((gcr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_event_write(stream: *AmdPm4Stream, event_type: u32, event_index: u32, shader_type: u32): u64
+	local st: u64 = stream as u64
+	local ev: u64 = event_type as u64
+	local idx: u64 = event_index as u64
+	local sht: u64 = shader_type as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 2
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	sht &= 1
+	sht <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_EVENT_WRITE as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	sht |= (((scr as u32) as u64))
+	_store32(ptr, ((((sht as u32) as u64))) as u32)
+	scr = (((((ev as u32) as u64))) as u32) as u64
+	scr &= 0x3f
+	sht = (((((idx as u32) as u64))) as u32) as u64
+	sht &= 0xf
+	sht <<= (apm4r.EVENT_INDEX_SHIFT as u64)
+	scr |= (((sht as u32) as u64))
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_dispatch_direct(stream: *AmdPm4Stream, gx: u32, gy: u32, gz: u32, initiator: u32): u64
+	local st: u64 = stream as u64
+	local v_gx: u64 = gx as u64
+	local v_gy: u64 = gy as u64
+	local v_gz: u64 = gz as u64
+	local init: u64 = initiator as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	if (((v_gx as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	if (((v_gy as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	if (((v_gz as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 5
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	dw = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (3 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_DISPATCH_DIRECT as u64) << (apm4r.PM4_OPCODE_SHIFT as u64)) | ((apm4r.PM4_SHADER_TYPE_COMPUTE as u64) << (apm4r.PM4_SHADER_TYPE_SHIFT as u64))
+	_store32(ptr, ((((dw as u32) as u64))) as u32)
+	_store32(ptr + 4, ((((v_gx as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((v_gy as u32) as u64))) as u32)
+	_store32(ptr + 12, ((((v_gz as u32) as u64))) as u32)
+	_store32(ptr + 16, ((((init as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_context_control(stream: *AmdPm4Stream): u64
+	local st: u64 = stream as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 3
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_CONTEXT_CONTROL as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr, ((((scr as u32) as u64))) as u32)
+	scr = 0x80000000
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_clear_state(stream: *AmdPm4Stream): u64
+	local st: u64 = stream as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 2
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_CLEAR_STATE as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr, ((((scr as u32) as u64))) as u32)
+	scr = ((0) as u32) as u64
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_draw_auto(stream: *AmdPm4Stream, vertex_count: u32, num_instances: u32): u64
+	local st: u64 = stream as u64
+	local vcnt: u64 = vertex_count as u64
+	local ninst: u64 = num_instances as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	if (((vcnt as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	if (((ninst as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 5
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_NUM_INSTANCES as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 0, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 4, ((((ninst as u32) as u64))) as u32)
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_DRAW_INDEX_AUTO as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 8, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 12, ((((vcnt as u32) as u64))) as u32)
+	scr = (((apm4r.DI_SRC_SEL_AUTO_INDEX as u64)) as u32) as u64
+	_store32(ptr + 16, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_draw_index2(stream: *AmdPm4Stream, idx_gpu_va: u64, index_count: u32, vgt_index_type: u32, num_instances: u32): u64
+	local st: u64 = stream as u64
+	local va: u64 = idx_gpu_va as u64
+	local icnt: u64 = index_count as u64
+	local itype: u64 = vgt_index_type as u64
+	local ninst: u64 = num_instances as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	if va == 0 then
+		res = 0
+		return res
+	end
+	if (((icnt as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	if (((ninst as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	if (((itype as u32) as u64)) > (apm4r.VGT_INDEX_8 as u64) then
+		res = 0
+		return res
+	end
+	if (((itype as u32) as u64)) == (apm4r.VGT_INDEX_16 as u64) then
+		dw = va
+		dw &= 1
+		if dw ~= 0 then
+			res = 0
+			return res
+		end
+		elseif ((itype as u32) as u64) == apm4r.VGT_INDEX_32 then
+		dw = va
+		dw &= 3
+		if dw ~= 0 then
+			res = 0
+			return res
+		end
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 10
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	dw = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_NUM_INSTANCES as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 0, ((((dw as u32) as u64))) as u32)
+	_store32(ptr + 4, ((((ninst as u32) as u64))) as u32)
+	dw = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_INDEX_TYPE as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 8, ((((dw as u32) as u64))) as u32)
+	_store32(ptr + 12, ((((itype as u32) as u64))) as u32)
+	dw = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (4 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_DRAW_INDEX_2 as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 16, ((((dw as u32) as u64))) as u32)
+	_store32(ptr + 20, ((((icnt as u32) as u64))) as u32)
+	_store32(ptr + 24, ((((va as u32) as u64))) as u32)
+	dw = va
+	dw >>= 32
+	_store32(ptr + 28, ((((dw as u32) as u64))) as u32)
+	_store32(ptr + 32, ((((icnt as u32) as u64))) as u32)
+	dw = (((apm4r.DI_SRC_SEL_DMA as u64)) as u32) as u64
+	_store32(ptr + 36, ((((dw as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_dma_fill32(stream: *AmdPm4Stream, dst_gpu_va: u64, size_bytes: u64, fill_u32: u32, shader_type: u32): u64
+	local st: u64 = stream as u64
+	local dst: u64 = dst_gpu_va as u64
+	local rem: u64 = size_bytes as u64
+	local fval: u64 = fill_u32 as u64
+	local hdr: u64 = shader_type as u64
+	local chunk: u64 = 0
+	local saved_dw: u64 = 0
+	local base: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	if dst == 0 then
+		res = 0
+		return res
+	end
+	t0 = dst
+	t0 &= 3
+	if t0 ~= 0 then
+		res = 0
+		return res
+	end
+	if rem == 0 then
+		res = 0
+		return res
+	end
+	t0 = rem
+	t0 &= 3
+	if t0 ~= 0 then
+		res = 0
+		return res
+	end
+	saved_dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	base = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if base == 0 then
+		res = 0
+		return res
+	end
+	hdr &= 1
+	hdr <<= (apm4r.PM4_SHADER_TYPE_SHIFT as u64)
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (5 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_DMA_DATA as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	hdr |= (((t0 as u32) as u64))
+	while rem ~= 0 do
+		t0 = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+		t1 = t0
+		t1 += 7
+		chunk = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+		if t1 > chunk then
+			_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (saved_dw) as u64)
+			res = 0
+			return res
+		end
+		chunk = (apm4r.DMA_DATA_MAX_CHUNK as u64)
+		if rem <= chunk then
+			chunk = rem
+		end
+		_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (t1) as u64)
+		t0 <<= 2
+		t0 += base
+		_store32(t0 + 0, ((((hdr as u32) as u64))) as u32)
+		t1 = (apm4r.DMA_DATA_CP_SYNC as u64) | (apm4r.DMA_DATA_SRC_DATA as u64) | (apm4r.DMA_DATA_DST_TC_L2 as u64)
+		_store32(t0 + 4, ((((t1 as u32) as u64))) as u32)
+		_store32(t0 + 8, ((((fval as u32) as u64))) as u32)
+		t1 = ((0) as u32) as u64
+		_store32(t0 + 12, ((((t1 as u32) as u64))) as u32)
+		_store32(t0 + 16, ((((dst as u32) as u64))) as u32)
+		t1 = dst
+		t1 >>= 32
+		_store32(t0 + 20, ((((t1 as u32) as u64))) as u32)
+		_store32(t0 + 24, ((((chunk as u32) as u64))) as u32)
+		dst += chunk
+		rem -= chunk
+	end
+	res = 1
+	return res
+end
+
+export function emit_draw_index2_only(stream: *AmdPm4Stream, idx_gpu_va: u64, index_count: u32): u64
+	local st: u64 = stream as u64
+	local va: u64 = idx_gpu_va as u64
+	local icnt: u64 = index_count as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	if va == 0 then
+		res = 0
+		return res
+	end
+	if (((icnt as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 6
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (4 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_DRAW_INDEX_2 as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 0, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 4, ((((icnt as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((va as u32) as u64))) as u32)
+	scr = va
+	scr >>= 32
+	_store32(ptr + 12, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 16, ((((icnt as u32) as u64))) as u32)
+	scr = (((apm4r.DI_SRC_SEL_DMA as u64)) as u32) as u64
+	_store32(ptr + 20, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_pfp_sync_me(stream: *AmdPm4Stream): u64
+	local st: u64 = stream as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 2
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_PFP_SYNC_ME as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 0, ((((scr as u32) as u64))) as u32)
+	scr = ((0) as u32) as u64
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_index_base(stream: *AmdPm4Stream, idx_gpu_va: u64, max_index_count: u32): u64
+	local st: u64 = stream as u64
+	local va: u64 = idx_gpu_va as u64
+	local mcnt: u64 = max_index_count as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	if va == 0 then
+		res = 0
+		return res
+	end
+	if (((mcnt as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 5
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_INDEX_BASE as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 0, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 4, ((((va as u32) as u64))) as u32)
+	scr = va
+	scr >>= 32
+	_store32(ptr + 8, ((((scr as u32) as u64))) as u32)
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | ((apm4r.PKT3_INDEX_BUFFER_SIZE as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 12, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 16, ((((mcnt as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_set_base(stream: *AmdPm4Stream, indirect_gpu_va: u64): u64
+	local st: u64 = stream as u64
+	local va: u64 = indirect_gpu_va as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	if va == 0 then
+		res = 0
+		return res
+	end
+	scr = va
+	scr &= 3
+	if scr ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 4
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (2 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_BASE as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 0, ((((scr as u32) as u64))) as u32)
+	scr = ((1) as u32) as u64
+	_store32(ptr + 4, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((va as u32) as u64))) as u32)
+	scr = va
+	scr >>= 32
+	_store32(ptr + 12, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+export function emit_draw_index_indirect(stream: *AmdPm4Stream, byte_off: u32, base_vtx_sh_off: u32, start_inst_sh_off: u32): u64
+	local st: u64 = stream as u64
+	local boff: u64 = byte_off as u64
+	local bvtx: u64 = base_vtx_sh_off as u64
+	local sinst: u64 = start_inst_sh_off as u64
+	local dw: u64 = 0
+	local ndw: u64 = 0
+	local ptr: u64 = 0
+	local scr: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return res
+	end
+	scr = (((((boff as u32) as u64))) as u32) as u64
+	scr &= 3
+	if (((scr as u32) as u64)) ~= 0 then
+		res = 0
+		return res
+	end
+	dw = (((st + (offsetof(AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	ndw = dw
+	ndw += 5
+	ptr = (((st + (offsetof(AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	if ndw > ptr then
+		res = 0
+		return res
+	end
+	ptr = (((st + (offsetof(AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	if ptr == 0 then
+		res = 0
+		return res
+	end
+	dw <<= 2
+	ptr += dw
+	scr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (3 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_DRAW_INDEX_INDIRECT as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(ptr + 0, ((((scr as u32) as u64))) as u32)
+	_store32(ptr + 4, ((((boff as u32) as u64))) as u32)
+	_store32(ptr + 8, ((((bvtx as u32) as u64))) as u32)
+	_store32(ptr + 12, ((((sinst as u32) as u64))) as u32)
+	scr = (((apm4r.DI_SRC_SEL_DMA as u64)) as u32) as u64
+	_store32(ptr + 16, ((((scr as u32) as u64))) as u32)
+	_store64(st + (offsetof(AmdPm4Stream, dwords) as u64), (ndw) as u64)
+	res = 1
+	return res
+end
+
+end

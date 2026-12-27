@@ -1,0 +1,415 @@
+// Canonical Hydro port of std/gpu/amd/msaa.asm.
+module_version 1, 0, 0
+
+import "std/gpu/amd/pm4.asm" as pm4
+import "std/gpu/amd/gfx10_3d_regs.asm" as reg
+import "std/gpu/amd/gfx10_regs.asm" as events
+
+export struct ResolveStream
+	commands: pm4.AmdPm4Stream
+	scratch: u64
+	texture_va: u64
+	shader_va: u64
+end
+
+struct _ResolveArgs
+	stream: u64
+	source: u64
+	destination: u64
+	width: u64
+	height: u64
+	pitch: u64
+	samples: u64
+end
+
+const _STATE: u64 = 29
+const _COLOR: u64 = 18
+const _PASS: u64 = _STATE + 7 + 5 + 4
+const _RESOLVE: u64 = 4 + 2 * _PASS + 3 * _COLOR + 28 + 3 + 8
+const _LINEAR: u64 = 16
+const _SET: u64 = 0xc0016900
+const _RGBA: u64 = ((reg.COLOR_8_8_8_8 as u64) << (reg.CB_COLOR0_INFO_FORMAT_SHIFT as u64)) | (reg.CB_COLOR0_INFO_BLEND_CLAMP_MASK as u64) | (reg.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK as u64)
+const _IMAGE: u64 = 1 | (1 << (reg.CB_COLOR0_ATTRIB3_RESOURCE_TYPE_SHIFT as u64)) | (1 << (reg.CB_COLOR0_ATTRIB3_RESOURCE_LEVEL_SHIFT as u64))
+const _RENDER: u64 = _IMAGE | (27 << (reg.CB_COLOR0_ATTRIB3_COLOR_SW_MODE_SHIFT as u64))
+const assert(sizeof(ResolveStream) == 48)
+const assert(sizeof(_ResolveArgs) == 56)
+
+export shader fragment detile
+	texture tex0: texture2d @ 0
+	mrt 0, rgba
+	output out_col: f32x4 @ mrt0
+	local u: f32 = bary(0)
+	local v: f32 = bary_last(1)
+	out_col = sample2d(tex0, u, v)
+end
+
+region text, align=16
+inline function _store32(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+
+inline function _store64(address: u64, value: u64)
+	local p = address as *u64
+	p[0] = value
+end
+
+function _addr__barrier_words(): u64
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[addr.near @t, _barrier_words]=]
+	return p
+end
+
+export function msaa_surface_bytes(width: u64, height: u64, bpp: u64, samples: u64): u64
+	local w: u64 = width - 1
+	local h: u64 = height - 1
+	if w >= 16384 or h >= 16384 then
+		return 0
+	end
+	if (bpp >> 32) ~= 0 then
+		return 0
+	end
+	if samples > 8 then
+		return 0
+	end
+	if ((samples - 1) & samples) ~= 0 then
+		return 0
+	end
+	w = (w >> 7) + 1
+	h = (h >> 7) + 1
+	local bytes: u64 = w * h * bpp * samples
+	return ((bytes + 3) >> 2) << 16
+end
+
+function _space(stream: u64, n: u64, count: u64): u64
+	if stream == 0 or n == 0 or n > 8 then
+		return 0
+	end
+	if ((n - 1) & n) ~= 0 then
+		return 0
+	end
+	local base: u64 = ((stream + (offsetof(pm4.AmdPm4Stream, base) as u64)) as *u64)[0]
+	if base == 0 then
+		return 0
+	end
+	local used: u64 = ((stream + (offsetof(pm4.AmdPm4Stream, dwords) as u64)) as *u64)[0]
+	local cap: u64 = ((stream + (offsetof(pm4.AmdPm4Stream, cap) as u64)) as *u64)[0]
+	if used > cap then
+		return 0
+	end
+	if count > (cap - used) then
+		return 0
+	end
+	local next_used: u64 = count + used
+	if (next_used >> 62) ~= 0 then
+		return 0
+	end
+	_store64(stream + (offsetof(pm4.AmdPm4Stream, dwords) as u64), next_used)
+	return base + (used << 2)
+end
+
+function _state(p: u64, n: u64): u64
+	local lo: u64 = 0
+	local hi: u64 = 0
+	local config: u64 = 0x10
+	match n
+		when 2 then
+			lo = 0xcc44
+			config = 0x108011
+		when 4 then
+			lo = 0x622ae6ae
+			config = 0x20c012
+		when 8 then
+			lo = 0xbd153fd1
+			hi = 0x9773f95b
+			config = 0x30e013
+	end
+	_store32(p, _SET as u32)
+	_store32(p + 12, _SET as u32)
+	_store32(p + 24, _SET as u32)
+	_store32(p + 4, (((reg.PA_SC_AA_CONFIG as u64) - 0x28000) >> 2) as u32)
+	_store32(p + 8, config as u32)
+	_store32(p + 16, (((reg.DB_EQAA as u64) - 0x28000) >> 2) as u32)
+	_store32(p + 20, (0x170000 | (config & 7)) as u32)
+	_store32(p + 28, (((reg.PA_SC_MODE_CNTL_0 as u64) - 0x28000) >> 2) as u32)
+	local mode0: u64 = 2
+	if n > 1 then
+		mode0 = 3
+	end
+	_store32(p + 32, mode0 as u32)
+	_store32(p + 36, 0xc0126900 as u32)
+	_store32(p + 40, ((0x28bf8 - 0x28000) >> 2) as u32)
+	p += 44
+	local i: u64 = 4
+	while i ~= 0 do
+		_store32(p, lo as u32)
+		_store32(p + 4, hi as u32)
+		_store64(p + 8, 0)
+		p += 16
+		i -= 1
+	end
+	_store64(p, 0xffffffffffffffff)
+	return p + 8
+end
+
+export function emit_msaa_state(stream: u64, samples: u64): u64
+	local p: u64 = _space(stream, samples, _STATE)
+	if p == 0 then
+		return 0
+	end
+	local _ = _state(p, samples)
+	return 1
+end
+
+function _color(p: u64, address: u64, dims: u64, n: u64): u64
+	_store32(p, _SET as u32)
+	_store32(p + 12, _SET as u32)
+	_store32(p + 48, _SET as u32)
+	_store32(p + 60, _SET as u32)
+	_store32(p + 24, 0xc0046900 as u32)
+	local slot: u64 = 0
+	if n == 0 then
+		slot = 1
+	end
+	local tmp: u64 = (((reg.CB_COLOR0_BASE_EXT as u64) - 0x28000) >> 2) + slot
+	_store32(p + 16, tmp as u32)
+	tmp += 32
+	_store32(p + 52, tmp as u32)
+	tmp += 8
+	_store32(p + 64, tmp as u32)
+	if slot ~= 0 then
+		slot = 15
+	end
+	tmp = (((reg.CB_COLOR0_BASE as u64) - 0x28000) >> 2) + slot
+	_store32(p + 4, tmp as u32)
+	tmp += 3
+	_store32(p + 28, tmp as u32)
+	address >>= 8
+	_store32(p + 8, address as u32)
+	address >>= 32
+	_store32(p + 20, address as u32)
+	_store32(p + 32, 0)
+	_store32(p + 44, 0)
+	_store32(p + 36, _RGBA as u32)
+	_store32(p + 56, dims as u32)
+	tmp = 0
+	slot = _RENDER
+	if n == _LINEAR then
+		slot = _IMAGE
+	elseif n ~= 0 then
+		tmp = 22
+		local rem: u64 = n
+		while rem > 1 do
+			tmp += 0x9000
+			rem >>= 1
+		end
+	end
+	_store32(p + 40, tmp as u32)
+	_store32(p + 68, slot as u32)
+	return p + 72
+end
+
+export function emit_msaa_color0(stream: u64, address: u64, width: u64, height: u64, samples: u64): u64
+	if address == 0 then
+		return 0
+	end
+	if (address >> 48) ~= 0 or (address << 48) ~= 0 then
+		return 0
+	end
+	local w: u64 = width - 1
+	local h: u64 = height - 1
+	if w >= 16384 or h >= 16384 then
+		return 0
+	end
+	local dims: u64 = (w << 14) | h
+	local p: u64 = _space(stream, samples, _COLOR)
+	if p == 0 then
+		return 0
+	end
+	local _ = _color(p, address, dims, samples)
+	return 1
+end
+
+function _flush(p: u64): u64
+	_store32(p, 0xc0004600 as u32)
+	_store32(p + 8, 0xc0004600 as u32)
+	_store32(p + 4, (0x400 | (events.PS_PARTIAL_FLUSH as u64)) as u32)
+	_store32(p + 12, (events.FLUSH_AND_INV_CB_PIXEL_DATA as u64) as u32)
+	return p + 16
+end
+
+function _barrier(p: u64, fence: u64): u64
+	local src: u64 = _addr__barrier_words()
+	local left: u64 = 112
+	while left ~= 0 do
+		left -= 8
+		local tmp: u64 = ((src + left) as *u64)[0]
+		_store64(p + left, tmp)
+	end
+	fence += 48
+	_store64(p + 8, fence)
+	_store64(p + 32, fence)
+	_store64(p + 60, fence)
+	return p + 112
+end
+
+function _draw(p: u64, mode: u64): u64
+	_store32(p, _SET as u32)
+	_store32(p + 4, (((reg.CB_COLOR_CONTROL as u64) - 0x28000) >> 2) as u32)
+	local control: u64 = (mode << (reg.CB_COLOR_CONTROL_MODE_SHIFT as u64)) | ((reg.ROP3_COPY as u64) << (reg.CB_COLOR_CONTROL_ROP3_SHIFT as u64)) | (reg.CB_COLOR_CONTROL_DISABLE_DUAL_QUAD_MASK as u64)
+	_store32(p + 8, control as u32)
+	_store32(p + 12, 0xc0026900 as u32)
+	_store32(p + 16, (((reg.CB_TARGET_MASK as u64) - 0x28000) >> 2) as u32)
+	_store32(p + 24, 15)
+	local mask: u64 = 15
+	if mode == (reg.CB_RESOLVE as u64) then
+		mask = 255
+	end
+	_store32(p + 20, mask as u32)
+	_store32(p + 28, 0xc0002f00 as u32)
+	_store32(p + 32, 1)
+	_store32(p + 36, 0xc0012d00 as u32)
+	_store32(p + 40, 3)
+	_store32(p + 44, 2)
+	return p + 48
+end
+
+function _emit_msaa_resolve(args: *const _ResolveArgs): u64
+	local stream: u64 = args.stream
+	local source: u64 = args.source
+	local dest: u64 = args.destination
+	local dims: u64 = args.width
+	local h: u64 = args.height
+	local linear: u64 = args.pitch
+	local n: u64 = args.samples
+	if n < 2 or source == 0 or dest == 0 then
+		return 0
+	end
+	if ((source | dest) >> 48) ~= 0 then
+		return 0
+	end
+	if (source << 48) ~= 0 then
+		return 0
+	end
+	if (dest & 255) ~= 0 or (linear & 63) ~= 0 then
+		return 0
+	end
+	if dims == 0 or dims > linear then
+		return 0
+	end
+	h -= 1
+	if h >= 16384 or linear > 16384 then
+		return 0
+	end
+	if stream == 0 then
+		return 0
+	end
+	local scratch: u64 = ((stream + (offsetof(ResolveStream, scratch) as u64)) as *u64)[0]
+	local texture_va: u64 = ((stream + (offsetof(ResolveStream, texture_va) as u64)) as *u64)[0]
+	local shader_va: u64 = ((stream + (offsetof(ResolveStream, shader_va) as u64)) as *u64)[0]
+	if scratch == 0 or texture_va == 0 or shader_va == 0 then
+		return 0
+	end
+	if ((scratch | texture_va | shader_va) >> 48) ~= 0 then
+		return 0
+	end
+	if ((scratch << 48) | (texture_va << 60) | (shader_va << 56)) ~= 0 then
+		return 0
+	end
+	dims = ((dims - 1) << 14) | h
+	linear = ((linear - 1) << 14) | h
+	local p: u64 = _space(stream, n, _RESOLVE)
+	if p == 0 then
+		return 0
+	end
+	p = _flush(p)
+	p = _state(p, n)
+	p = _color(p, source, dims, n)
+	p = _color(p, scratch, dims, 0)
+	p = _draw(p, reg.CB_RESOLVE as u64)
+	p = _flush(p)
+	p = _barrier(p, texture_va)
+	p = _state(p, 1)
+	p = _color(p, dest, linear, _LINEAR)
+	_store32(p, _SET as u32)
+	_store32(p + 4, (((reg.CB_COLOR1_INFO as u64) - 0x28000) >> 2) as u32)
+	_store32(p + 8, 0)
+	_store32(p + 12, 0xc0027600 as u32)
+	_store32(p + 28, 0xc0027600 as u32)
+	_store32(p + 16, (((reg.SPI_SHADER_PGM_LO_PS as u64) - 0xb000) >> 2) as u32)
+	_store64(p + 20, shader_va >> 8)
+	_store32(p + 32, (((reg.SPI_SHADER_USER_DATA_PS_0 as u64) - 0xb000) >> 2) as u32)
+	_store64(p + 36, texture_va)
+	p += 44
+	p = _draw(p, reg.CB_NORMAL as u64)
+	p = _flush(p)
+	return 1
+end
+
+asm [=[
+// hydro: function emit_msaa_resolve(stream: u64, source: u64, destination: u64, width: u64, height: u64, pitch: u64, samples: u64): u64
+if_arch aarch64
+	contract emit_msaa_resolve
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.arg6
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+elseif_abi win64_x64
+	contract emit_msaa_resolve
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract emit_msaa_resolve
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+end
+
+emit_msaa_resolve:
+	if_arch x86
+		mov r10, rsp
+	end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, locals(args: _ResolveArgs), align 16
+			mem64[stack + frame.args + _ResolveArgs.stream] = a0
+			mem64[stack + frame.args + _ResolveArgs.source] = a1
+			mem64[stack + frame.args + _ResolveArgs.destination] = a2
+			mem64[stack + frame.args + _ResolveArgs.width] = a3
+			if_abi win64_x64
+				mov @a1, [r10 + 40]
+				mov @a2, [r10 + 48]
+				mov @a3, [r10 + 56]
+			elseif_arch x86
+				mov @a1, r8
+				mov @a2, r9
+				mov @a3, [r10 + 8]
+			elseif_arch aarch64
+				mov @a1, x4
+				mov @a2, x5
+				mov @a3, x6
+			end
+			mem64[stack + frame.args + _ResolveArgs.height] = a1
+			mem64[stack + frame.args + _ResolveArgs.pitch] = a2
+			mem64[stack + frame.args + _ResolveArgs.samples] = a3
+			addr_stack @a0, frame.args
+			invoke _emit_msaa_resolve
+		end
+		ret
+	end
+
+_barrier_words:
+	dword 0xc0033700, 0x100500, 0, 0, 0
+	dword 0xc0064900, 0x300500 | events.CACHE_FLUSH_AND_INV_TS_EVENT, 1 << 29, 0, 0, 1, 0, 0
+	dword 0xc0053c00, 0x13, 0, 0, 1, 0xffffffff, 10
+	dword 0xc0065800, 0, 0xffffffff, 0xff, 0, 0, 10, 0xc300
+	assert $ - _barrier_words == 28 * 4
+]=]
+end

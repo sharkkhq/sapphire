@@ -1,0 +1,8067 @@
+// Canonical Hydro port of std/gpu/amd/pm4_verify.asm.
+module_version 1, 0, 0
+
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_regs.asm" as ag10r
+import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
+
+export struct Pm4MmuEntry
+	base_va: u64
+	size: u64
+end
+export struct Pm4MmuTable
+	entries: u64
+	count: u32
+	cap: u32
+end
+export struct Pm4VerifyDesc
+	ib_cpu_va: u64
+	ib_gpu_va: u64
+	ib_bytes: u64
+	queue: u32
+	flags: u32
+end
+export struct Pm4VerifyError
+	code: i32
+	dword_idx: u32
+	opcode: u32
+	aux: u32
+	bad_va: u64
+end
+export struct _Pm4Shadow
+	vs_pgm_lo: u32
+	vs_pgm_hi: u32
+	ps_pgm_lo: u32
+	ps_pgm_hi: u32
+	cs_pgm_lo: u32
+	cs_pgm_hi: u32
+	vs_rsrc3: u32
+	ps_rsrc3: u32
+	ps_rsrc2: u32
+	cs_ntx: u32
+	cs_nty: u32
+	cs_ntz: u32
+	cs_tmpring: u32
+	cb_base: [8]u32
+	cb_base_ext: [8]u32
+	cb_info: [8]u32
+	cb_attrib2: [8]u32
+	cb_target_mask: u32
+	cb_shader_mask: u32
+	spi_shader_col_fmt: u32
+	cb_color_ctrl: u32
+	db_z_rd_base: u32
+	db_z_rd_hi: u32
+	db_z_wr_base: u32
+	db_z_wr_hi: u32
+	db_z_info: u32
+	db_depth_ctrl: u32
+	db_depth_size: u32
+	num_instances: u32
+	index_bytes: u32
+	index_mask: u32
+	dirty_cs_pfp: u32
+	indirect_base_va: u64
+	index_base_va: u64
+	vs_ud: [16]u32
+	ps_ud: [12]u32
+	cs_ud: [8]u32
+	cs_indirect_base_va: u64
+	stencil_read: u32
+	stencil_read_hi: u32
+	stencil_write: u32
+	stencil_write_hi: u32
+	db_stencil_info: u32
+end
+export const SW_LINEAR: u64 = 0
+export const SW_64KB_Z: u64 = 1
+export const DB_STENCIL_READ_BASE: u64 = (ag3d.DB_Z_READ_BASE as u64) + 4
+export const DB_STENCIL_WRITE_BASE: u64 = (ag3d.DB_Z_WRITE_BASE as u64) + 4
+export const DB_STENCIL_READ_BASE_HI: u64 = (ag3d.DB_Z_READ_BASE_HI as u64) + 4
+export const DB_STENCIL_WRITE_BASE_HI: u64 = (ag3d.DB_Z_WRITE_BASE_HI as u64) + 4
+export const S8_INFO: u64 = (ag3d.DB_STENCIL_INFO_FORMAT_MASK as u64) | ((apm4r.ADDR_SW_64KB_Z_X as u64) << (ag3d.DB_STENCIL_INFO_SW_MODE_SHIFT as u64)) | (ag3d.DB_STENCIL_INFO_TILE_STENCIL_DISABLE_MASK as u64)
+export const QUEUE_GFX: u64 = 0
+export const QUEUE_COMPUTE: u64 = 1
+export const PM4_MAX_IB_BYTES: u64 = 1048576
+export const PM4_OK: u64 = 0
+export const PM4_ERR_INVALID: i32 = -1
+export const PM4_ERR_FULL: i32 = -2
+export const PM4_ERR_OVERLAP: i32 = -3
+export const PM4_ERR_NOT_FOUND: i32 = -4
+export const PM4_ERR_IB_SIZE: i32 = -5
+export const PM4_ERR_BAD_HEADER: i32 = -6
+export const PM4_ERR_TRUNCATED: i32 = -7
+export const PM4_ERR_BAD_OPCODE: i32 = -8
+export const PM4_ERR_RING_VIOL: i32 = -9
+export const PM4_ERR_BAD_REG: i32 = -10
+export const PM4_ERR_PRIV_BIT: i32 = -11
+export const PM4_ERR_MMU_BOUNDS: i32 = -12
+export const PM4_ERR_ALIGN: i32 = -13
+export const PM4_ERR_HANG_TRAP: i32 = -14
+export const PM4_ERR_STATE: i32 = -15
+export const PM4_ERR_HAZARD: i32 = -16
+const assert(sizeof(Pm4MmuEntry) == 16)
+const assert(sizeof(Pm4MmuTable) == 16)
+const assert(sizeof(Pm4VerifyDesc) == 32)
+const assert(sizeof(Pm4VerifyError) == 24)
+const assert(sizeof(_Pm4Shadow) == 432)
+const assert(offsetof(_Pm4Shadow, vs_ud) == 256)
+const assert(offsetof(_Pm4Shadow, ps_ud) == 320)
+const assert(offsetof(_Pm4Shadow, cs_ud) == 368)
+
+region text, align=16
+inline function _store32(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+inline function _store64(address: u64, value: u64)
+	local p = address as *u64
+	p[0] = value
+end
+export function surface_layout(bpp: u32, sw_mode: u32, width: u32, height: u32): (u64, u64)
+	local v_bpp: u64 = bpp as u64
+	local sw: u64 = sw_mode as u64
+	local w: u64 = width as u64
+	local h: u64 = height as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 46
+		end
+		if flow == 1 then
+			t0 = (((((v_bpp as u32) as u64))) as u32) as u64
+			flow = 3
+		end
+		if flow == 2 then
+			return r0, r1
+		end
+		if flow == 3 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 4
+			else
+			flow = 5
+			end
+		end
+		if flow == 4 then
+			flow = 0
+		end
+		if flow == 5 then
+			flow = 6
+		end
+		if flow == 6 then
+			if (((t0 as u32) as u64)) > 16 then
+			flow = 8
+			else
+			flow = 9
+			end
+		end
+		if flow == 7 then
+			flow = 6
+		end
+		if flow == 8 then
+			flow = 0
+		end
+		if flow == 9 then
+			flow = 10
+		end
+		if flow == 10 then
+			t0 = 16384
+			t1 = (((((w as u32) as u64))) as u32) as u64
+			flow = 12
+		end
+		if flow == 11 then
+			flow = 10
+		end
+		if flow == 12 then
+			if (((t1 as u32) as u64)) == 0 then
+			flow = 13
+			else
+			flow = 14
+			end
+		end
+		if flow == 13 then
+			flow = 0
+		end
+		if flow == 14 then
+			flow = 15
+		end
+		if flow == 15 then
+			if (((t1 as u32) as u64)) > (((t0 as u32) as u64)) then
+			flow = 17
+			else
+			flow = 18
+			end
+		end
+		if flow == 16 then
+			flow = 15
+		end
+		if flow == 17 then
+			flow = 0
+		end
+		if flow == 18 then
+			flow = 19
+		end
+		if flow == 19 then
+			t1 = (((((h as u32) as u64))) as u32) as u64
+			flow = 21
+		end
+		if flow == 20 then
+			flow = 19
+		end
+		if flow == 21 then
+			if (((t1 as u32) as u64)) == 0 then
+			flow = 22
+			else
+			flow = 23
+			end
+		end
+		if flow == 22 then
+			flow = 0
+		end
+		if flow == 23 then
+			flow = 24
+		end
+		if flow == 24 then
+			if (((t1 as u32) as u64)) > (((t0 as u32) as u64)) then
+			flow = 26
+			else
+			flow = 27
+			end
+		end
+		if flow == 25 then
+			flow = 24
+		end
+		if flow == 26 then
+			flow = 0
+		end
+		if flow == 27 then
+			flow = 28
+		end
+		if flow == 28 then
+			t1 = (((((sw as u32) as u64))) as u32) as u64
+			flow = 30
+		end
+		if flow == 29 then
+			flow = 28
+		end
+		if flow == 30 then
+			if (((t1 as u32) as u64)) == SW_64KB_Z then
+			flow = 31
+			else
+			flow = 32
+			end
+		end
+		if flow == 31 then
+			if (((v_bpp as u32) as u64)) == 1 then
+			flow = 34
+			else
+			flow = 35
+			end
+		end
+		if flow == 32 then
+			flow = 33
+		end
+		if flow == 33 then
+			if (((t1 as u32) as u64)) == SW_LINEAR then
+			flow = 41
+			else
+			flow = 42
+			end
+		end
+		if flow == 34 then
+			t0 = (((((w as u32) as u64))) as u32) as u64
+			t0 += 255
+			t0 &= 0xffffffffffffff00
+			t1 = (((((h as u32) as u64))) as u32) as u64
+			t1 += 255
+			t1 &= 0xffffffffffffff00
+			r0 = t0
+			r1 = t0
+			r1 *= t1
+			flow = 37
+		end
+		if flow == 35 then
+			flow = 36
+		end
+		if flow == 36 then
+			t0 = (((((w as u32) as u64))) as u32) as u64
+			t0 += 127
+			t0 &= 0xffffffffffffff80
+			t1 = (((((v_bpp as u32) as u64))) as u32) as u64
+			t0 *= t1
+			t1 = (((((h as u32) as u64))) as u32) as u64
+			t1 += 127
+			t1 &= 0xffffffffffffff80
+			r0 = t0
+			r1 = t0
+			r1 *= t1
+			flow = 39
+		end
+		if flow == 37 then
+			return r0, r1
+		end
+		if flow == 38 then
+			flow = 36
+		end
+		if flow == 39 then
+			return r0, r1
+		end
+		if flow == 40 then
+			flow = 33
+		end
+		if flow == 41 then
+			t0 = (((((w as u32) as u64))) as u32) as u64
+			t1 = (((((v_bpp as u32) as u64))) as u32) as u64
+			t0 *= t1
+			t0 += 255
+			t0 &= 0xffffffffffffff00
+			t1 = (((((h as u32) as u64))) as u32) as u64
+			r0 = t0
+			r1 = t0
+			r1 *= t1
+			flow = 44
+		end
+		if flow == 42 then
+			flow = 46
+		end
+		if flow == 44 then
+			return r0, r1
+		end
+		if flow == 45 then
+			flow = 46
+		end
+		if flow == 46 then
+			r0 = 0
+			r1 = 0
+			flow = 47
+		end
+		if flow == 47 then
+			return r0, r1
+		end
+		if flow == 48 then
+			flow = 2
+		end
+	end
+end
+
+export function mmu_init(mmu: *Pm4MmuTable, entries: *Pm4MmuEntry, cap: u32): i32
+	local v_mmu: u64 = mmu as u64
+	local ents: u64 = entries as u64
+	local v_cap: u64 = cap as u64
+	local t0: u64 = 0
+	local r0: u64 = 0
+	if v_mmu == 0 then
+		r0 = PM4_ERR_INVALID as u64
+		return (r0 as i32)
+	end
+	if (((v_cap as u32) as u64)) ~= 0 then
+		if ents == 0 then
+			r0 = PM4_ERR_INVALID as u64
+			return (r0 as i32)
+		end
+	end
+	_store64(v_mmu + (offsetof(Pm4MmuTable, entries) as u64), (ents) as u64)
+	t0 = 0
+	_store32(v_mmu + (offsetof(Pm4MmuTable, count) as u64), ((((t0 as u32) as u64))) as u32)
+	_store32(v_mmu + (offsetof(Pm4MmuTable, cap) as u64), ((((v_cap as u32) as u64))) as u32)
+	r0 = PM4_OK
+	return (r0 as i32)
+end
+
+export function mmu_map(mmu: *Pm4MmuTable, base_va: u64, size: u64): i32
+	local a0: u64 = mmu as u64
+	local v_mmu: u64 = 0
+	local a1: u64 = base_va as u64
+	local a2: u64 = size as u64
+	local bva: u64 = 0
+	local sz: u64 = 0
+	local end_va: u64 = 0
+	local pos: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local r0: u64 = 0
+	local flow: u64 = 2
+	while true do
+		if flow == 0 then
+			flow = 44
+		end
+		if flow == 1 then
+			flow = 65
+		end
+		if flow == 2 then
+			if a0 == 0 then
+			flow = 4
+			else
+			flow = 5
+			end
+		end
+		if flow == 3 then
+			return (r0 as i32)
+		end
+		if flow == 4 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 7
+		end
+		if flow == 5 then
+			flow = 6
+		end
+		if flow == 6 then
+			if a1 == 0 then
+			flow = 9
+			else
+			flow = 10
+			end
+		end
+		if flow == 7 then
+			return (r0 as i32)
+		end
+		if flow == 8 then
+			flow = 6
+		end
+		if flow == 9 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 12
+		end
+		if flow == 10 then
+			flow = 11
+		end
+		if flow == 11 then
+			if a2 == 0 then
+			flow = 14
+			else
+			flow = 15
+			end
+		end
+		if flow == 12 then
+			return (r0 as i32)
+		end
+		if flow == 13 then
+			flow = 11
+		end
+		if flow == 14 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 17
+		end
+		if flow == 15 then
+			flow = 16
+		end
+		if flow == 16 then
+			v_mmu = a0
+			bva = a1
+			sz = a2
+			end_va = bva
+			end_va += sz
+			flow = 19
+		end
+		if flow == 17 then
+			return (r0 as i32)
+		end
+		if flow == 18 then
+			flow = 16
+		end
+		if flow == 19 then
+			if end_va < bva then
+			flow = 20
+			else
+			flow = 21
+			end
+		end
+		if flow == 20 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 23
+		end
+		if flow == 21 then
+			flow = 22
+		end
+		if flow == 22 then
+			t0 = end_va
+			t0 >>= 48
+			flow = 25
+		end
+		if flow == 23 then
+			return (r0 as i32)
+		end
+		if flow == 24 then
+			flow = 22
+		end
+		if flow == 25 then
+			if t0 ~= 0 then
+			flow = 26
+			else
+			flow = 27
+			end
+		end
+		if flow == 26 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 29
+		end
+		if flow == 27 then
+			flow = 28
+		end
+		if flow == 28 then
+			t0 = (((((v_mmu + (offsetof(Pm4MmuTable, count) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 = (((((v_mmu + (offsetof(Pm4MmuTable, cap) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 31
+		end
+		if flow == 29 then
+			return (r0 as i32)
+		end
+		if flow == 30 then
+			flow = 28
+		end
+		if flow == 31 then
+			if (((t0 as u32) as u64)) >= (((t1 as u32) as u64)) then
+			flow = 32
+			else
+			flow = 33
+			end
+		end
+		if flow == 32 then
+			r0 = PM4_ERR_FULL as u64
+			flow = 35
+		end
+		if flow == 33 then
+			flow = 34
+		end
+		if flow == 34 then
+			a0 = (((v_mmu + (offsetof(Pm4MmuTable, entries) as u64)) as *u64)[0] as u64)
+			flow = 37
+		end
+		if flow == 35 then
+			return (r0 as i32)
+		end
+		if flow == 36 then
+			flow = 34
+		end
+		if flow == 37 then
+			if a0 == 0 then
+			flow = 38
+			else
+			flow = 39
+			end
+		end
+		if flow == 38 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 41
+		end
+		if flow == 39 then
+			flow = 40
+		end
+		if flow == 40 then
+			pos = 0
+			a1 = (((((v_mmu + (offsetof(Pm4MmuTable, count) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 44
+		end
+		if flow == 41 then
+			return (r0 as i32)
+		end
+		if flow == 42 then
+			flow = 40
+		end
+		if flow == 44 then
+			if (((pos as u32) as u64)) < (((a1 as u32) as u64)) then
+			flow = 45
+			else
+			flow = 46
+			end
+		end
+		if flow == 45 then
+			t0 = pos
+			t0 <<= 4
+			t0 += a0
+			t1 = (((t0 + (offsetof(Pm4MmuEntry, base_va) as u64)) as *u64)[0] as u64)
+			flow = 48
+		end
+		if flow == 46 then
+			flow = 47
+		end
+		if flow == 47 then
+			a2 = a1
+			flow = 65
+		end
+		if flow == 48 then
+			if t1 < bva then
+			flow = 49
+			else
+			flow = 50
+			end
+		end
+		if flow == 49 then
+			a2 = (((t0 + (offsetof(Pm4MmuEntry, size) as u64)) as *u64)[0] as u64)
+			t1 += a2
+			flow = 52
+		end
+		if flow == 50 then
+			flow = 51
+		end
+		if flow == 51 then
+			if end_va > t1 then
+			flow = 60
+			else
+			flow = 61
+			end
+		end
+		if flow == 52 then
+			if t1 > bva then
+			flow = 53
+			else
+			flow = 54
+			end
+		end
+		if flow == 53 then
+			r0 = PM4_ERR_OVERLAP as u64
+			flow = 56
+		end
+		if flow == 54 then
+			flow = 55
+		end
+		if flow == 55 then
+			pos += 1
+			flow = 58
+		end
+		if flow == 56 then
+			return (r0 as i32)
+		end
+		if flow == 57 then
+			flow = 55
+		end
+		if flow == 58 then
+			flow = 0
+		end
+		if flow == 59 then
+			flow = 51
+		end
+		if flow == 60 then
+			r0 = PM4_ERR_OVERLAP as u64
+			flow = 62
+		end
+		if flow == 61 then
+			flow = 47
+		end
+		if flow == 62 then
+			return (r0 as i32)
+		end
+		if flow == 63 then
+			flow = 47
+		end
+		if flow == 65 then
+			if (((a2 as u32) as u64)) > (((pos as u32) as u64)) then
+			flow = 66
+			else
+			flow = 67
+			end
+		end
+		if flow == 66 then
+			t0 = a2
+			t0 -= 1
+			t0 <<= 4
+			t0 += a0
+			t1 = (((t0 + (offsetof(Pm4MmuEntry, base_va) as u64)) as *u64)[0] as u64)
+			_store64(t0 + 16 + (offsetof(Pm4MmuEntry, base_va) as u64), (t1) as u64)
+			t1 = (((t0 + (offsetof(Pm4MmuEntry, size) as u64)) as *u64)[0] as u64)
+			_store64(t0 + 16 + (offsetof(Pm4MmuEntry, size) as u64), (t1) as u64)
+			a2 -= 1
+			flow = 69
+		end
+		if flow == 67 then
+			flow = 68
+		end
+		if flow == 68 then
+			t0 = pos
+			t0 <<= 4
+			t0 += a0
+			_store64(t0 + (offsetof(Pm4MmuEntry, base_va) as u64), (bva) as u64)
+			_store64(t0 + (offsetof(Pm4MmuEntry, size) as u64), (sz) as u64)
+			a1 += 1
+			_store32(v_mmu + (offsetof(Pm4MmuTable, count) as u64), ((((a1 as u32) as u64))) as u32)
+			r0 = PM4_OK
+			flow = 71
+		end
+		if flow == 69 then
+			flow = 1
+		end
+		if flow == 70 then
+			flow = 68
+		end
+		if flow == 71 then
+			return (r0 as i32)
+		end
+		if flow == 72 then
+			flow = 3
+		end
+	end
+end
+
+export function mmu_unmap(mmu: *Pm4MmuTable, base_va: u64): i32
+	local a0: u64 = mmu as u64
+	local v_mmu: u64 = 0
+	local a1: u64 = base_va as u64
+	local bva: u64 = 0
+	local ents: u64 = 0
+	local cnt: u64 = 0
+	local idx: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local r0: u64 = 0
+	local flow: u64 = 3
+	while true do
+		if flow == 0 then
+			flow = 22
+		end
+		if flow == 1 then
+			flow = 40
+		end
+		if flow == 2 then
+			flow = 42
+		end
+		if flow == 3 then
+			if a0 == 0 then
+			flow = 5
+			else
+			flow = 6
+			end
+		end
+		if flow == 4 then
+			return (r0 as i32)
+		end
+		if flow == 5 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 8
+		end
+		if flow == 6 then
+			flow = 7
+		end
+		if flow == 7 then
+			v_mmu = a0
+			bva = a1
+			ents = (((v_mmu + (offsetof(Pm4MmuTable, entries) as u64)) as *u64)[0] as u64)
+			cnt = (((((v_mmu + (offsetof(Pm4MmuTable, count) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 10
+		end
+		if flow == 8 then
+			return (r0 as i32)
+		end
+		if flow == 9 then
+			flow = 7
+		end
+		if flow == 10 then
+			if ents == 0 then
+			flow = 11
+			else
+			flow = 12
+			end
+		end
+		if flow == 11 then
+			r0 = PM4_ERR_NOT_FOUND as u64
+			flow = 14
+		end
+		if flow == 12 then
+			flow = 13
+		end
+		if flow == 13 then
+			if (((cnt as u32) as u64)) == 0 then
+			flow = 16
+			else
+			flow = 17
+			end
+		end
+		if flow == 14 then
+			return (r0 as i32)
+		end
+		if flow == 15 then
+			flow = 13
+		end
+		if flow == 16 then
+			r0 = PM4_ERR_NOT_FOUND as u64
+			flow = 19
+		end
+		if flow == 17 then
+			flow = 18
+		end
+		if flow == 18 then
+			a0 = 0
+			a1 = cnt
+			flow = 22
+		end
+		if flow == 19 then
+			return (r0 as i32)
+		end
+		if flow == 20 then
+			flow = 18
+		end
+		if flow == 22 then
+			if (((a0 as u32) as u64)) >= (((a1 as u32) as u64)) then
+			flow = 23
+			else
+			flow = 24
+			end
+		end
+		if flow == 23 then
+			r0 = PM4_ERR_NOT_FOUND as u64
+			flow = 26
+		end
+		if flow == 24 then
+			flow = 25
+		end
+		if flow == 25 then
+			idx = a0
+			idx += a1
+			idx >>= 1
+			t0 = idx
+			t0 <<= 4
+			t0 += ents
+			t1 = (((t0 + (offsetof(Pm4MmuEntry, base_va) as u64)) as *u64)[0] as u64)
+			flow = 28
+		end
+		if flow == 26 then
+			return (r0 as i32)
+		end
+		if flow == 27 then
+			flow = 25
+		end
+		if flow == 28 then
+			if t1 == bva then
+			flow = 29
+			else
+			flow = 30
+			end
+		end
+		if flow == 29 then
+			flow = 1
+		end
+		if flow == 30 then
+			flow = 31
+		end
+		if flow == 31 then
+			if t1 < bva then
+			flow = 33
+			else
+			flow = 34
+			end
+		end
+		if flow == 32 then
+			flow = 31
+		end
+		if flow == 33 then
+			a0 = idx
+			a0 += 1
+			flow = 36
+		end
+		if flow == 34 then
+			flow = 35
+		end
+		if flow == 35 then
+			a1 = idx
+			flow = 38
+		end
+		if flow == 36 then
+			flow = 0
+		end
+		if flow == 37 then
+			flow = 35
+		end
+		if flow == 38 then
+			flow = 0
+		end
+		if flow == 40 then
+			cnt -= 1
+			flow = 42
+		end
+		if flow == 42 then
+			if (((idx as u32) as u64)) < (((cnt as u32) as u64)) then
+			flow = 43
+			else
+			flow = 44
+			end
+		end
+		if flow == 43 then
+			t0 = idx
+			t0 <<= 4
+			t0 += ents
+			t1 = (((t0 + 16 + (offsetof(Pm4MmuEntry, base_va) as u64)) as *u64)[0] as u64)
+			_store64(t0 + (offsetof(Pm4MmuEntry, base_va) as u64), (t1) as u64)
+			t1 = (((t0 + 16 + (offsetof(Pm4MmuEntry, size) as u64)) as *u64)[0] as u64)
+			_store64(t0 + (offsetof(Pm4MmuEntry, size) as u64), (t1) as u64)
+			idx += 1
+			flow = 46
+		end
+		if flow == 44 then
+			flow = 45
+		end
+		if flow == 45 then
+			_store32(v_mmu + (offsetof(Pm4MmuTable, count) as u64), ((((cnt as u32) as u64))) as u32)
+			r0 = PM4_OK
+			flow = 48
+		end
+		if flow == 46 then
+			flow = 2
+		end
+		if flow == 47 then
+			flow = 45
+		end
+		if flow == 48 then
+			return (r0 as i32)
+		end
+		if flow == 49 then
+			flow = 4
+		end
+	end
+end
+
+export function mmu_lookup(mmu: *const Pm4MmuTable, va: u64, byte_len: u64, align_mask: u64): u64
+	local a0: u64 = mmu as u64
+	local a1: u64 = va as u64
+	local a2: u64 = byte_len as u64
+	local a3: u64 = align_mask as u64
+	local ents: u64 = 0
+	local blen: u64 = 0
+	local lo: u64 = 0
+	local hi: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local r0: u64 = 0
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 37
+		end
+		if flow == 1 then
+			if a0 == 0 then
+			flow = 3
+			else
+			flow = 4
+			end
+		end
+		if flow == 2 then
+			return (r0 as u64)
+		end
+		if flow == 3 then
+			r0 = 0
+			flow = 6
+		end
+		if flow == 4 then
+			flow = 5
+		end
+		if flow == 5 then
+			if a1 == 0 then
+			flow = 8
+			else
+			flow = 9
+			end
+		end
+		if flow == 6 then
+			return (r0 as u64)
+		end
+		if flow == 7 then
+			flow = 5
+		end
+		if flow == 8 then
+			r0 = 0
+			flow = 11
+		end
+		if flow == 9 then
+			flow = 10
+		end
+		if flow == 10 then
+			t0 = a1
+			t0 >>= 48
+			flow = 13
+		end
+		if flow == 11 then
+			return (r0 as u64)
+		end
+		if flow == 12 then
+			flow = 10
+		end
+		if flow == 13 then
+			if t0 ~= 0 then
+			flow = 14
+			else
+			flow = 15
+			end
+		end
+		if flow == 14 then
+			r0 = 0
+			flow = 17
+		end
+		if flow == 15 then
+			flow = 16
+		end
+		if flow == 16 then
+			t0 = a1
+			t0 &= a3
+			flow = 19
+		end
+		if flow == 17 then
+			return (r0 as u64)
+		end
+		if flow == 18 then
+			flow = 16
+		end
+		if flow == 19 then
+			if t0 ~= 0 then
+			flow = 20
+			else
+			flow = 21
+			end
+		end
+		if flow == 20 then
+			r0 = 0
+			flow = 23
+		end
+		if flow == 21 then
+			flow = 22
+		end
+		if flow == 22 then
+			ents = (((a0 + (offsetof(Pm4MmuTable, entries) as u64)) as *u64)[0] as u64)
+			hi = (((((a0 + (offsetof(Pm4MmuTable, count) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 25
+		end
+		if flow == 23 then
+			return (r0 as u64)
+		end
+		if flow == 24 then
+			flow = 22
+		end
+		if flow == 25 then
+			if ents == 0 then
+			flow = 26
+			else
+			flow = 27
+			end
+		end
+		if flow == 26 then
+			r0 = 0
+			flow = 29
+		end
+		if flow == 27 then
+			flow = 28
+		end
+		if flow == 28 then
+			if (((hi as u32) as u64)) == 0 then
+			flow = 31
+			else
+			flow = 32
+			end
+		end
+		if flow == 29 then
+			return (r0 as u64)
+		end
+		if flow == 30 then
+			flow = 28
+		end
+		if flow == 31 then
+			r0 = 0
+			flow = 34
+		end
+		if flow == 32 then
+			flow = 33
+		end
+		if flow == 33 then
+			va = a1
+			blen = a2
+			lo = 0
+			flow = 37
+		end
+		if flow == 34 then
+			return (r0 as u64)
+		end
+		if flow == 35 then
+			flow = 33
+		end
+		if flow == 37 then
+			if (((lo as u32) as u64)) < (((hi as u32) as u64)) then
+			flow = 38
+			else
+			flow = 39
+			end
+		end
+		if flow == 38 then
+			t0 = lo
+			t0 += hi
+			t0 >>= 1
+			t1 = t0
+			t1 <<= 4
+			t1 += ents
+			r0 = (((t1 + (offsetof(Pm4MmuEntry, base_va) as u64)) as *u64)[0] as u64)
+			flow = 41
+		end
+		if flow == 39 then
+			flow = 40
+		end
+		if flow == 40 then
+			if (((lo as u32) as u64)) == 0 then
+			flow = 46
+			else
+			flow = 47
+			end
+		end
+		if flow == 41 then
+			if r0 <= va then
+			flow = 42
+			else
+			flow = 43
+			end
+		end
+		if flow == 42 then
+			lo = t0
+			lo += 1
+			flow = 44
+		end
+		if flow == 43 then
+			hi = t0
+			flow = 44
+		end
+		if flow == 44 then
+			flow = 0
+		end
+		if flow == 45 then
+			flow = 40
+		end
+		if flow == 46 then
+			r0 = 0
+			flow = 49
+		end
+		if flow == 47 then
+			flow = 48
+		end
+		if flow == 48 then
+			lo -= 1
+			t0 = lo
+			t0 <<= 4
+			t0 += ents
+			t1 = (((t0 + (offsetof(Pm4MmuEntry, base_va) as u64)) as *u64)[0] as u64)
+			r0 = (((t0 + (offsetof(Pm4MmuEntry, size) as u64)) as *u64)[0] as u64)
+			t0 = va
+			t0 -= t1
+			flow = 51
+		end
+		if flow == 49 then
+			return (r0 as u64)
+		end
+		if flow == 50 then
+			flow = 48
+		end
+		if flow == 51 then
+			if t0 >= r0 then
+			flow = 52
+			else
+			flow = 53
+			end
+		end
+		if flow == 52 then
+			r0 = 0
+			flow = 55
+		end
+		if flow == 53 then
+			flow = 54
+		end
+		if flow == 54 then
+			r0 -= t0
+			flow = 57
+		end
+		if flow == 55 then
+			return (r0 as u64)
+		end
+		if flow == 56 then
+			flow = 54
+		end
+		if flow == 57 then
+			if blen > r0 then
+			flow = 58
+			else
+			flow = 59
+			end
+		end
+		if flow == 58 then
+			r0 = 0
+			flow = 61
+		end
+		if flow == 59 then
+			flow = 60
+		end
+		if flow == 60 then
+			return (r0 as u64)
+		end
+		if flow == 61 then
+			return (r0 as u64)
+		end
+		if flow == 62 then
+			flow = 60
+		end
+		if flow == 63 then
+			flow = 2
+		end
+	end
+end
+
+function _latch_sh_reg(sh: u64, reg: u64, val: u64): u64
+	local idx: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local r0: u64 = 0
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 177
+		end
+		if flow == 1 then
+			t0 = (((((reg as u32) as u64))) as u32) as u64
+			t1 = (ag3d.SPI_SHADER_PGM_LO_VS as u64)
+			flow = 3
+		end
+		if flow == 2 then
+			return r0
+		end
+		if flow == 3 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 4
+			else
+			flow = 5
+			end
+		end
+		if flow == 4 then
+			_store32(sh + (offsetof(_Pm4Shadow, vs_pgm_lo) as u64), ((((val as u32) as u64))) as u32)
+			flow = 7
+		end
+		if flow == 5 then
+			flow = 6
+		end
+		if flow == 6 then
+			t1 = (ag3d.SPI_SHADER_PGM_HI_VS as u64)
+			flow = 9
+		end
+		if flow == 7 then
+			flow = 0
+		end
+		if flow == 8 then
+			flow = 6
+		end
+		if flow == 9 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 10
+			else
+			flow = 11
+			end
+		end
+		if flow == 10 then
+			_store32(sh + (offsetof(_Pm4Shadow, vs_pgm_hi) as u64), ((((val as u32) as u64))) as u32)
+			flow = 13
+		end
+		if flow == 11 then
+			flow = 12
+		end
+		if flow == 12 then
+			t1 = (ag3d.SPI_SHADER_PGM_RSRC1_VS as u64)
+			flow = 15
+		end
+		if flow == 13 then
+			flow = 0
+		end
+		if flow == 14 then
+			flow = 12
+		end
+		if flow == 15 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 16
+			else
+			flow = 17
+			end
+		end
+		if flow == 16 then
+			t1 = (((((val as u32) as u64))) as u32) as u64
+			idx = (ag3d.SPI_SHADER_PGM_RSRC1_VS_PRIV_MASK as u64)
+			t1 &= (((idx as u32) as u64))
+			flow = 19
+		end
+		if flow == 17 then
+			flow = 18
+		end
+		if flow == 18 then
+			t1 = (ag3d.SPI_SHADER_PGM_RSRC2_VS as u64)
+			flow = 26
+		end
+		if flow == 19 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 20
+			else
+			flow = 21
+			end
+		end
+		if flow == 20 then
+			r0 = PM4_ERR_PRIV_BIT as u64
+			flow = 23
+		end
+		if flow == 21 then
+			flow = 22
+		end
+		if flow == 22 then
+			flow = 0
+		end
+		if flow == 23 then
+			return r0
+		end
+		if flow == 24 then
+			flow = 22
+		end
+		if flow == 25 then
+			flow = 18
+		end
+		if flow == 26 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 27
+			else
+			flow = 28
+			end
+		end
+		if flow == 27 then
+			t1 = (((((val as u32) as u64))) as u32) as u64
+			idx = (ag3d.SPI_SHADER_PGM_RSRC2_VS_TRAP_PRESENT_MASK as u64) | (ag3d.SPI_SHADER_PGM_RSRC2_VS_SCRATCH_EN_MASK as u64)
+			t1 &= (((idx as u32) as u64))
+			flow = 30
+		end
+		if flow == 28 then
+			flow = 29
+		end
+		if flow == 29 then
+			t1 = (ag3d.SPI_SHADER_PGM_RSRC3_VS as u64)
+			flow = 37
+		end
+		if flow == 30 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 31
+			else
+			flow = 32
+			end
+		end
+		if flow == 31 then
+			r0 = PM4_ERR_PRIV_BIT as u64
+			flow = 34
+		end
+		if flow == 32 then
+			flow = 33
+		end
+		if flow == 33 then
+			flow = 0
+		end
+		if flow == 34 then
+			return r0
+		end
+		if flow == 35 then
+			flow = 33
+		end
+		if flow == 36 then
+			flow = 29
+		end
+		if flow == 37 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 38
+			else
+			flow = 39
+			end
+		end
+		if flow == 38 then
+			_store32(sh + (offsetof(_Pm4Shadow, vs_rsrc3) as u64), ((((val as u32) as u64))) as u32)
+			flow = 41
+		end
+		if flow == 39 then
+			flow = 40
+		end
+		if flow == 40 then
+			t1 = (ag3d.SPI_SHADER_PGM_LO_PS as u64)
+			flow = 43
+		end
+		if flow == 41 then
+			flow = 0
+		end
+		if flow == 42 then
+			flow = 40
+		end
+		if flow == 43 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 44
+			else
+			flow = 45
+			end
+		end
+		if flow == 44 then
+			_store32(sh + (offsetof(_Pm4Shadow, ps_pgm_lo) as u64), ((((val as u32) as u64))) as u32)
+			flow = 47
+		end
+		if flow == 45 then
+			flow = 46
+		end
+		if flow == 46 then
+			t1 = (ag3d.SPI_SHADER_PGM_HI_PS as u64)
+			flow = 49
+		end
+		if flow == 47 then
+			flow = 0
+		end
+		if flow == 48 then
+			flow = 46
+		end
+		if flow == 49 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 50
+			else
+			flow = 51
+			end
+		end
+		if flow == 50 then
+			_store32(sh + (offsetof(_Pm4Shadow, ps_pgm_hi) as u64), ((((val as u32) as u64))) as u32)
+			flow = 53
+		end
+		if flow == 51 then
+			flow = 52
+		end
+		if flow == 52 then
+			t1 = (ag3d.SPI_SHADER_PGM_RSRC1_PS as u64)
+			flow = 55
+		end
+		if flow == 53 then
+			flow = 0
+		end
+		if flow == 54 then
+			flow = 52
+		end
+		if flow == 55 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 56
+			else
+			flow = 57
+			end
+		end
+		if flow == 56 then
+			t1 = (((((val as u32) as u64))) as u32) as u64
+			idx = (ag3d.SPI_SHADER_PGM_RSRC1_PS_PRIV_MASK as u64)
+			t1 &= (((idx as u32) as u64))
+			flow = 59
+		end
+		if flow == 57 then
+			flow = 58
+		end
+		if flow == 58 then
+			t1 = (ag3d.SPI_SHADER_PGM_RSRC2_PS as u64)
+			flow = 66
+		end
+		if flow == 59 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 60
+			else
+			flow = 61
+			end
+		end
+		if flow == 60 then
+			r0 = PM4_ERR_PRIV_BIT as u64
+			flow = 63
+		end
+		if flow == 61 then
+			flow = 62
+		end
+		if flow == 62 then
+			flow = 0
+		end
+		if flow == 63 then
+			return r0
+		end
+		if flow == 64 then
+			flow = 62
+		end
+		if flow == 65 then
+			flow = 58
+		end
+		if flow == 66 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 67
+			else
+			flow = 68
+			end
+		end
+		if flow == 67 then
+			_store32(sh + (offsetof(_Pm4Shadow, ps_rsrc2) as u64), ((((val as u32) as u64))) as u32)
+			t1 = (((((val as u32) as u64))) as u32) as u64
+			idx = (ag3d.SPI_SHADER_PGM_RSRC2_PS_TRAP_PRESENT_MASK as u64) | (ag3d.SPI_SHADER_PGM_RSRC2_PS_SCRATCH_EN_MASK as u64)
+			t1 &= (((idx as u32) as u64))
+			flow = 70
+		end
+		if flow == 68 then
+			flow = 69
+		end
+		if flow == 69 then
+			t1 = (ag3d.SPI_SHADER_PGM_RSRC3_PS as u64)
+			flow = 77
+		end
+		if flow == 70 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 71
+			else
+			flow = 72
+			end
+		end
+		if flow == 71 then
+			r0 = PM4_ERR_PRIV_BIT as u64
+			flow = 74
+		end
+		if flow == 72 then
+			flow = 73
+		end
+		if flow == 73 then
+			flow = 0
+		end
+		if flow == 74 then
+			return r0
+		end
+		if flow == 75 then
+			flow = 73
+		end
+		if flow == 76 then
+			flow = 69
+		end
+		if flow == 77 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 78
+			else
+			flow = 79
+			end
+		end
+		if flow == 78 then
+			_store32(sh + (offsetof(_Pm4Shadow, ps_rsrc3) as u64), ((((val as u32) as u64))) as u32)
+			flow = 81
+		end
+		if flow == 79 then
+			flow = 80
+		end
+		if flow == 80 then
+			t1 = (ag10r.COMPUTE_PGM_LO as u64)
+			flow = 83
+		end
+		if flow == 81 then
+			flow = 0
+		end
+		if flow == 82 then
+			flow = 80
+		end
+		if flow == 83 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 84
+			else
+			flow = 85
+			end
+		end
+		if flow == 84 then
+			_store32(sh + (offsetof(_Pm4Shadow, cs_pgm_lo) as u64), ((((val as u32) as u64))) as u32)
+			flow = 87
+		end
+		if flow == 85 then
+			flow = 86
+		end
+		if flow == 86 then
+			t1 = (ag10r.COMPUTE_PGM_HI as u64)
+			flow = 89
+		end
+		if flow == 87 then
+			flow = 0
+		end
+		if flow == 88 then
+			flow = 86
+		end
+		if flow == 89 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 90
+			else
+			flow = 91
+			end
+		end
+		if flow == 90 then
+			_store32(sh + (offsetof(_Pm4Shadow, cs_pgm_hi) as u64), ((((val as u32) as u64))) as u32)
+			flow = 93
+		end
+		if flow == 91 then
+			flow = 92
+		end
+		if flow == 92 then
+			t1 = (ag10r.COMPUTE_PGM_RSRC1 as u64)
+			flow = 95
+		end
+		if flow == 93 then
+			flow = 0
+		end
+		if flow == 94 then
+			flow = 92
+		end
+		if flow == 95 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 96
+			else
+			flow = 97
+			end
+		end
+		if flow == 96 then
+			t1 = (((((val as u32) as u64))) as u32) as u64
+			idx = (ag10r.COMPUTE_PGM_RSRC1_PRIV_MASK as u64)
+			t1 &= (((idx as u32) as u64))
+			flow = 99
+		end
+		if flow == 97 then
+			flow = 98
+		end
+		if flow == 98 then
+			t1 = (ag10r.COMPUTE_PGM_RSRC2 as u64)
+			flow = 106
+		end
+		if flow == 99 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 100
+			else
+			flow = 101
+			end
+		end
+		if flow == 100 then
+			r0 = PM4_ERR_PRIV_BIT as u64
+			flow = 103
+		end
+		if flow == 101 then
+			flow = 102
+		end
+		if flow == 102 then
+			flow = 0
+		end
+		if flow == 103 then
+			return r0
+		end
+		if flow == 104 then
+			flow = 102
+		end
+		if flow == 105 then
+			flow = 98
+		end
+		if flow == 106 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 107
+			else
+			flow = 108
+			end
+		end
+		if flow == 107 then
+			t1 = (((((val as u32) as u64))) as u32) as u64
+			t1 &= (ag10r.COMPUTE_PGM_RSRC2_TRAP_PRESENT_MASK as u64)
+			flow = 110
+		end
+		if flow == 108 then
+			flow = 109
+		end
+		if flow == 109 then
+			t1 = (ag10r.COMPUTE_TMPRING_SIZE as u64)
+			flow = 126
+		end
+		if flow == 110 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 111
+			else
+			flow = 112
+			end
+		end
+		if flow == 111 then
+			r0 = PM4_ERR_PRIV_BIT as u64
+			flow = 114
+		end
+		if flow == 112 then
+			flow = 113
+		end
+		if flow == 113 then
+			t1 = (((((val as u32) as u64))) as u32) as u64
+			t1 &= (ag10r.COMPUTE_PGM_RSRC2_SCRATCH_EN_MASK as u64)
+			flow = 116
+		end
+		if flow == 114 then
+			return r0
+		end
+		if flow == 115 then
+			flow = 113
+		end
+		if flow == 116 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 117
+			else
+			flow = 118
+			end
+		end
+		if flow == 117 then
+			idx = (((((sh + (offsetof(_Pm4Shadow, cs_tmpring) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 120
+		end
+		if flow == 118 then
+			flow = 119
+		end
+		if flow == 119 then
+			flow = 0
+		end
+		if flow == 120 then
+			if (((idx as u32) as u64)) == 0 then
+			flow = 121
+			else
+			flow = 122
+			end
+		end
+		if flow == 121 then
+			r0 = PM4_ERR_PRIV_BIT as u64
+			flow = 123
+		end
+		if flow == 122 then
+			flow = 119
+		end
+		if flow == 123 then
+			return r0
+		end
+		if flow == 124 then
+			flow = 119
+		end
+		if flow == 125 then
+			flow = 109
+		end
+		if flow == 126 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 127
+			else
+			flow = 128
+			end
+		end
+		if flow == 127 then
+			_store32(sh + (offsetof(_Pm4Shadow, cs_tmpring) as u64), ((((val as u32) as u64))) as u32)
+			flow = 130
+		end
+		if flow == 128 then
+			flow = 129
+		end
+		if flow == 129 then
+			t1 = (ag10r.COMPUTE_NUM_THREAD_X as u64)
+			flow = 132
+		end
+		if flow == 130 then
+			flow = 0
+		end
+		if flow == 131 then
+			flow = 129
+		end
+		if flow == 132 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 133
+			else
+			flow = 134
+			end
+		end
+		if flow == 133 then
+			_store32(sh + (offsetof(_Pm4Shadow, cs_ntx) as u64), ((((val as u32) as u64))) as u32)
+			flow = 136
+		end
+		if flow == 134 then
+			flow = 135
+		end
+		if flow == 135 then
+			t1 = (ag10r.COMPUTE_NUM_THREAD_Y as u64)
+			flow = 138
+		end
+		if flow == 136 then
+			flow = 0
+		end
+		if flow == 137 then
+			flow = 135
+		end
+		if flow == 138 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 139
+			else
+			flow = 140
+			end
+		end
+		if flow == 139 then
+			_store32(sh + (offsetof(_Pm4Shadow, cs_nty) as u64), ((((val as u32) as u64))) as u32)
+			flow = 142
+		end
+		if flow == 140 then
+			flow = 141
+		end
+		if flow == 141 then
+			t1 = (ag10r.COMPUTE_NUM_THREAD_Z as u64)
+			flow = 144
+		end
+		if flow == 142 then
+			flow = 0
+		end
+		if flow == 143 then
+			flow = 141
+		end
+		if flow == 144 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 145
+			else
+			flow = 146
+			end
+		end
+		if flow == 145 then
+			_store32(sh + (offsetof(_Pm4Shadow, cs_ntz) as u64), ((((val as u32) as u64))) as u32)
+			flow = 148
+		end
+		if flow == 146 then
+			flow = 147
+		end
+		if flow == 147 then
+			t1 = (ag3d.SPI_SHADER_USER_DATA_VS_0 as u64)
+			flow = 150
+		end
+		if flow == 148 then
+			flow = 0
+		end
+		if flow == 149 then
+			flow = 147
+		end
+		if flow == 150 then
+			if (((t0 as u32) as u64)) >= (((t1 as u32) as u64)) then
+			flow = 151
+			else
+			flow = 152
+			end
+		end
+		if flow == 151 then
+			idx = (ag3d.SPI_SHADER_USER_DATA_VS_0 as u64) + 64
+			flow = 154
+		end
+		if flow == 152 then
+			flow = 153
+		end
+		if flow == 153 then
+			t1 = (ag3d.SPI_SHADER_USER_DATA_PS_0 as u64)
+			flow = 159
+		end
+		if flow == 154 then
+			if (((t0 as u32) as u64)) < (((idx as u32) as u64)) then
+			flow = 155
+			else
+			flow = 156
+			end
+		end
+		if flow == 155 then
+			t0 -= (((t1 as u32) as u64))
+			idx = sh
+			idx += (offsetof(_Pm4Shadow, vs_ud) as u64)
+			_store32(idx + t0, ((((val as u32) as u64))) as u32)
+			flow = 157
+		end
+		if flow == 156 then
+			flow = 153
+		end
+		if flow == 157 then
+			flow = 0
+		end
+		if flow == 158 then
+			flow = 153
+		end
+		if flow == 159 then
+			if (((t0 as u32) as u64)) >= (((t1 as u32) as u64)) then
+			flow = 160
+			else
+			flow = 161
+			end
+		end
+		if flow == 160 then
+			idx = (ag3d.SPI_SHADER_USER_DATA_PS_0 as u64) + 48
+			flow = 163
+		end
+		if flow == 161 then
+			flow = 162
+		end
+		if flow == 162 then
+			t1 = (ag10r.COMPUTE_USER_DATA_0 as u64)
+			flow = 168
+		end
+		if flow == 163 then
+			if (((t0 as u32) as u64)) < (((idx as u32) as u64)) then
+			flow = 164
+			else
+			flow = 165
+			end
+		end
+		if flow == 164 then
+			t0 -= (((t1 as u32) as u64))
+			idx = sh
+			idx += (offsetof(_Pm4Shadow, ps_ud) as u64)
+			_store32(idx + t0, ((((val as u32) as u64))) as u32)
+			flow = 166
+		end
+		if flow == 165 then
+			flow = 162
+		end
+		if flow == 166 then
+			flow = 0
+		end
+		if flow == 167 then
+			flow = 162
+		end
+		if flow == 168 then
+			if (((t0 as u32) as u64)) >= (((t1 as u32) as u64)) then
+			flow = 169
+			else
+			flow = 170
+			end
+		end
+		if flow == 169 then
+			idx = (ag10r.COMPUTE_USER_DATA_0 as u64) + 32
+			flow = 172
+		end
+		if flow == 170 then
+			flow = 177
+		end
+		if flow == 172 then
+			if (((t0 as u32) as u64)) < (((idx as u32) as u64)) then
+			flow = 173
+			else
+			flow = 174
+			end
+		end
+		if flow == 173 then
+			t0 -= (((t1 as u32) as u64))
+			idx = sh
+			idx += (offsetof(_Pm4Shadow, cs_ud) as u64)
+			_store32(idx + t0, ((((val as u32) as u64))) as u32)
+			flow = 175
+		end
+		if flow == 174 then
+			flow = 177
+		end
+		if flow == 175 then
+			flow = 0
+		end
+		if flow == 176 then
+			flow = 177
+		end
+		if flow == 177 then
+			r0 = PM4_OK
+			flow = 178
+		end
+		if flow == 178 then
+			return r0
+		end
+		if flow == 179 then
+			flow = 2
+		end
+	end
+end
+
+function _latch_ctx_reg(sh: u64, reg: u64, val: u64): u64
+	local idx: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local r0: u64 = 0
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 131
+		end
+		if flow == 1 then
+			t0 = (((((reg as u32) as u64))) as u32) as u64
+			t1 = (ag3d.CB_COLOR0_BASE as u64)
+			flow = 3
+		end
+		if flow == 2 then
+			return r0
+		end
+		if flow == 3 then
+			if (((t0 as u32) as u64)) >= (((t1 as u32) as u64)) then
+			flow = 4
+			else
+			flow = 5
+			end
+		end
+		if flow == 4 then
+			idx = (ag3d.CB_COLOR0_BASE_EXT as u64)
+			flow = 7
+		end
+		if flow == 5 then
+			flow = 6
+		end
+		if flow == 6 then
+			t1 = (ag3d.CB_COLOR0_BASE_EXT as u64)
+			flow = 17
+		end
+		if flow == 7 then
+			if (((t0 as u32) as u64)) < (((idx as u32) as u64)) then
+			flow = 8
+			else
+			flow = 9
+			end
+		end
+		if flow == 8 then
+			t0 -= (((t1 as u32) as u64))
+			idx = sh
+			flow = 10
+		end
+		if flow == 9 then
+			flow = 6
+		end
+		if flow == 10 then
+			if (((t0 as u32) as u64)) >= 0x3c then
+			flow = 11
+			else
+			flow = 12
+			end
+		end
+		if flow == 11 then
+			t0 -= 0x3c
+			idx += 4
+			flow = 10
+		end
+		if flow == 12 then
+			if t0 == 0 then
+				_store32(idx + (offsetof(_Pm4Shadow, cb_base) as u64), val as u32)
+			elseif t0 == (ag3d.CB_COLOR0_INFO - ag3d.CB_COLOR0_BASE) then
+				_store32(idx + (offsetof(_Pm4Shadow, cb_info) as u64), val as u32)
+			end
+			return PM4_OK
+		end
+		if flow == 17 then
+			if (((t0 as u32) as u64)) >= (((t1 as u32) as u64)) then
+			flow = 18
+			else
+			flow = 19
+			end
+		end
+		if flow == 18 then
+			idx = (ag3d.CB_COLOR0_BASE_EXT as u64) + 32
+			flow = 21
+		end
+		if flow == 19 then
+			flow = 20
+		end
+		if flow == 20 then
+			t1 = (ag3d.CB_COLOR0_ATTRIB2 as u64)
+			flow = 26
+		end
+		if flow == 21 then
+			if (((t0 as u32) as u64)) < (((idx as u32) as u64)) then
+			flow = 22
+			else
+			flow = 23
+			end
+		end
+		if flow == 22 then
+			t0 -= (((t1 as u32) as u64))
+			idx = sh
+			idx += (offsetof(_Pm4Shadow, cb_base_ext) as u64)
+			_store32(idx + t0, ((((val as u32) as u64))) as u32)
+			flow = 24
+		end
+		if flow == 23 then
+			flow = 20
+		end
+		if flow == 24 then
+			flow = 0
+		end
+		if flow == 25 then
+			flow = 20
+		end
+		if flow == 26 then
+			if (((t0 as u32) as u64)) >= (((t1 as u32) as u64)) then
+			flow = 27
+			else
+			flow = 28
+			end
+		end
+		if flow == 27 then
+			idx = (ag3d.CB_COLOR0_ATTRIB2 as u64) + 32
+			flow = 30
+		end
+		if flow == 28 then
+			flow = 29
+		end
+		if flow == 29 then
+			t1 = (ag3d.CB_TARGET_MASK as u64)
+			flow = 35
+		end
+		if flow == 30 then
+			if (((t0 as u32) as u64)) < (((idx as u32) as u64)) then
+			flow = 31
+			else
+			flow = 32
+			end
+		end
+		if flow == 31 then
+			t0 -= (((t1 as u32) as u64))
+			idx = sh
+			idx += (offsetof(_Pm4Shadow, cb_attrib2) as u64)
+			_store32(idx + t0, ((((val as u32) as u64))) as u32)
+			flow = 33
+		end
+		if flow == 32 then
+			flow = 29
+		end
+		if flow == 33 then
+			flow = 0
+		end
+		if flow == 34 then
+			flow = 29
+		end
+		if flow == 35 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 36
+			else
+			flow = 37
+			end
+		end
+		if flow == 36 then
+			_store32(sh + (offsetof(_Pm4Shadow, cb_target_mask) as u64), ((((val as u32) as u64))) as u32)
+			flow = 39
+		end
+		if flow == 37 then
+			flow = 38
+		end
+		if flow == 38 then
+			t1 = (ag3d.CB_SHADER_MASK as u64)
+			flow = 41
+		end
+		if flow == 39 then
+			flow = 0
+		end
+		if flow == 40 then
+			flow = 38
+		end
+		if flow == 41 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 42
+			else
+			flow = 43
+			end
+		end
+		if flow == 42 then
+			_store32(sh + (offsetof(_Pm4Shadow, cb_shader_mask) as u64), ((((val as u32) as u64))) as u32)
+			flow = 45
+		end
+		if flow == 43 then
+			flow = 44
+		end
+		if flow == 44 then
+			t1 = (ag3d.SPI_SHADER_COL_FORMAT as u64)
+			flow = 47
+		end
+		if flow == 45 then
+			flow = 0
+		end
+		if flow == 46 then
+			flow = 44
+		end
+		if flow == 47 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 48
+			else
+			flow = 49
+			end
+		end
+		if flow == 48 then
+			_store32(sh + (offsetof(_Pm4Shadow, spi_shader_col_fmt) as u64), ((((val as u32) as u64))) as u32)
+			flow = 51
+		end
+		if flow == 49 then
+			flow = 50
+		end
+		if flow == 50 then
+			t1 = (ag3d.CB_COLOR_CONTROL as u64)
+			flow = 53
+		end
+		if flow == 51 then
+			flow = 0
+		end
+		if flow == 52 then
+			flow = 50
+		end
+		if flow == 53 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 54
+			else
+			flow = 55
+			end
+		end
+		if flow == 54 then
+			_store32(sh + (offsetof(_Pm4Shadow, cb_color_ctrl) as u64), ((((val as u32) as u64))) as u32)
+			flow = 57
+		end
+		if flow == 55 then
+			flow = 56
+		end
+		if flow == 56 then
+			t1 = (ag3d.DB_Z_READ_BASE as u64)
+			flow = 59
+		end
+		if flow == 57 then
+			flow = 0
+		end
+		if flow == 58 then
+			flow = 56
+		end
+		if flow == 59 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 60
+			else
+			flow = 61
+			end
+		end
+		if flow == 60 then
+			_store32(sh + (offsetof(_Pm4Shadow, db_z_rd_base) as u64), ((((val as u32) as u64))) as u32)
+			flow = 63
+		end
+		if flow == 61 then
+			flow = 62
+		end
+		if flow == 62 then
+			t1 = (ag3d.DB_Z_READ_BASE_HI as u64)
+			flow = 65
+		end
+		if flow == 63 then
+			flow = 0
+		end
+		if flow == 64 then
+			flow = 62
+		end
+		if flow == 65 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 66
+			else
+			flow = 67
+			end
+		end
+		if flow == 66 then
+			_store32(sh + (offsetof(_Pm4Shadow, db_z_rd_hi) as u64), ((((val as u32) as u64))) as u32)
+			flow = 69
+		end
+		if flow == 67 then
+			flow = 68
+		end
+		if flow == 68 then
+			t1 = (ag3d.DB_Z_WRITE_BASE as u64)
+			flow = 71
+		end
+		if flow == 69 then
+			flow = 0
+		end
+		if flow == 70 then
+			flow = 68
+		end
+		if flow == 71 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 72
+			else
+			flow = 73
+			end
+		end
+		if flow == 72 then
+			_store32(sh + (offsetof(_Pm4Shadow, db_z_wr_base) as u64), ((((val as u32) as u64))) as u32)
+			flow = 75
+		end
+		if flow == 73 then
+			flow = 74
+		end
+		if flow == 74 then
+			t1 = (ag3d.DB_Z_WRITE_BASE_HI as u64)
+			flow = 77
+		end
+		if flow == 75 then
+			flow = 0
+		end
+		if flow == 76 then
+			flow = 74
+		end
+		if flow == 77 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 78
+			else
+			flow = 79
+			end
+		end
+		if flow == 78 then
+			_store32(sh + (offsetof(_Pm4Shadow, db_z_wr_hi) as u64), ((((val as u32) as u64))) as u32)
+			flow = 81
+		end
+		if flow == 79 then
+			flow = 80
+		end
+		if flow == 80 then
+			t1 = (ag3d.DB_STENCIL_INFO as u64)
+			flow = 83
+		end
+		if flow == 81 then
+			flow = 0
+		end
+		if flow == 82 then
+			flow = 80
+		end
+		if flow == 83 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 84
+			else
+			flow = 85
+			end
+		end
+		if flow == 84 then
+			_store32(sh + (offsetof(_Pm4Shadow, db_stencil_info) as u64), ((((val as u32) as u64))) as u32)
+			flow = 87
+		end
+		if flow == 85 then
+			flow = 86
+		end
+		if flow == 86 then
+			t1 = DB_STENCIL_READ_BASE
+			flow = 89
+		end
+		if flow == 87 then
+			flow = 0
+		end
+		if flow == 88 then
+			flow = 86
+		end
+		if flow == 89 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 90
+			else
+			flow = 91
+			end
+		end
+		if flow == 90 then
+			_store32(sh + (offsetof(_Pm4Shadow, stencil_read) as u64), ((((val as u32) as u64))) as u32)
+			flow = 93
+		end
+		if flow == 91 then
+			flow = 92
+		end
+		if flow == 92 then
+			t1 = DB_STENCIL_READ_BASE_HI
+			flow = 95
+		end
+		if flow == 93 then
+			flow = 0
+		end
+		if flow == 94 then
+			flow = 92
+		end
+		if flow == 95 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 96
+			else
+			flow = 97
+			end
+		end
+		if flow == 96 then
+			_store32(sh + (offsetof(_Pm4Shadow, stencil_read_hi) as u64), ((((val as u32) as u64))) as u32)
+			flow = 99
+		end
+		if flow == 97 then
+			flow = 98
+		end
+		if flow == 98 then
+			t1 = DB_STENCIL_WRITE_BASE
+			flow = 101
+		end
+		if flow == 99 then
+			flow = 0
+		end
+		if flow == 100 then
+			flow = 98
+		end
+		if flow == 101 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 102
+			else
+			flow = 103
+			end
+		end
+		if flow == 102 then
+			_store32(sh + (offsetof(_Pm4Shadow, stencil_write) as u64), ((((val as u32) as u64))) as u32)
+			flow = 105
+		end
+		if flow == 103 then
+			flow = 104
+		end
+		if flow == 104 then
+			t1 = DB_STENCIL_WRITE_BASE_HI
+			flow = 107
+		end
+		if flow == 105 then
+			flow = 0
+		end
+		if flow == 106 then
+			flow = 104
+		end
+		if flow == 107 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 108
+			else
+			flow = 109
+			end
+		end
+		if flow == 108 then
+			_store32(sh + (offsetof(_Pm4Shadow, stencil_write_hi) as u64), ((((val as u32) as u64))) as u32)
+			flow = 111
+		end
+		if flow == 109 then
+			flow = 110
+		end
+		if flow == 110 then
+			t1 = (ag3d.DB_Z_INFO as u64)
+			flow = 113
+		end
+		if flow == 111 then
+			flow = 0
+		end
+		if flow == 112 then
+			flow = 110
+		end
+		if flow == 113 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 114
+			else
+			flow = 115
+			end
+		end
+		if flow == 114 then
+			_store32(sh + (offsetof(_Pm4Shadow, db_z_info) as u64), ((((val as u32) as u64))) as u32)
+			flow = 117
+		end
+		if flow == 115 then
+			flow = 116
+		end
+		if flow == 116 then
+			t1 = (ag3d.DB_DEPTH_CONTROL as u64)
+			flow = 119
+		end
+		if flow == 117 then
+			flow = 0
+		end
+		if flow == 118 then
+			flow = 116
+		end
+		if flow == 119 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 120
+			else
+			flow = 121
+			end
+		end
+		if flow == 120 then
+			_store32(sh + (offsetof(_Pm4Shadow, db_depth_ctrl) as u64), ((((val as u32) as u64))) as u32)
+			flow = 123
+		end
+		if flow == 121 then
+			flow = 122
+		end
+		if flow == 122 then
+			t1 = (ag3d.DB_DEPTH_SIZE_XY as u64)
+			flow = 125
+		end
+		if flow == 123 then
+			flow = 0
+		end
+		if flow == 124 then
+			flow = 122
+		end
+		if flow == 125 then
+			if (((t0 as u32) as u64)) == (((t1 as u32) as u64)) then
+			flow = 126
+			else
+			flow = 127
+			end
+		end
+		if flow == 126 then
+			_store32(sh + (offsetof(_Pm4Shadow, db_depth_size) as u64), ((((val as u32) as u64))) as u32)
+			flow = 129
+		end
+		if flow == 127 then
+			flow = 131
+		end
+		if flow == 129 then
+			flow = 0
+		end
+		if flow == 130 then
+			flow = 131
+		end
+		if flow == 131 then
+			r0 = PM4_OK
+			flow = 132
+		end
+		if flow == 132 then
+			return r0
+		end
+		if flow == 133 then
+			flow = 2
+		end
+	end
+end
+
+function _check_draw_state(a0: u64, a1: u64, a2: u64, a3: u64): u64
+	local mmu: u64 = 0
+	local v_mmu: u64 = 0
+	local sh: u64 = 0
+	local is_ind: u64 = 0
+	local bva_p: u64 = 0
+	local va: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	local frame_tmp_len: u64 = 0
+	local frame_mrt_i: u32 = 0
+	local frame_tmask: u32 = 0
+	local flow: u64 = 4
+	while true do
+		if flow == 0 then
+			flow = 53
+		end
+		if flow == 1 then
+			flow = 98
+		end
+		if flow == 2 then
+			flow = 207
+		end
+		if flow == 3 then
+			flow = 237
+		end
+		if flow == 4 then
+			v_mmu = a0
+			sh = a1
+			is_ind = (((((a2 as u32) as u64))) as u32) as u64
+			bva_p = a3
+			t0 = 0
+			_store64(bva_p, (t0) as u64)
+			t0 = (((((sh + (offsetof(_Pm4Shadow, num_instances) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 6
+		end
+		if flow == 5 then
+			return (r0 as u64)
+		end
+		if flow == 6 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 7
+			else
+			flow = 8
+			end
+		end
+		if flow == 7 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 10
+		end
+		if flow == 8 then
+			flow = 9
+		end
+		if flow == 9 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, vs_rsrc3) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 = 0xffff
+			t0 &= (((t1 as u32) as u64))
+			flow = 12
+		end
+		if flow == 10 then
+			return (r0 as u64)
+		end
+		if flow == 11 then
+			flow = 9
+		end
+		if flow == 12 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 13
+			else
+			flow = 14
+			end
+		end
+		if flow == 13 then
+			r0 = PM4_ERR_HANG_TRAP as u64
+			flow = 16
+		end
+		if flow == 14 then
+			flow = 15
+		end
+		if flow == 15 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, ps_rsrc3) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 &= (((t1 as u32) as u64))
+			flow = 18
+		end
+		if flow == 16 then
+			return (r0 as u64)
+		end
+		if flow == 17 then
+			flow = 15
+		end
+		if flow == 18 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 19
+			else
+			flow = 20
+			end
+		end
+		if flow == 19 then
+			r0 = PM4_ERR_HANG_TRAP as u64
+			flow = 22
+		end
+		if flow == 20 then
+			flow = 21
+		end
+		if flow == 21 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, vs_pgm_hi) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 24
+		end
+		if flow == 22 then
+			return (r0 as u64)
+		end
+		if flow == 23 then
+			flow = 21
+		end
+		if flow == 24 then
+			if (((t0 as u32) as u64)) > 0xff then
+			flow = 25
+			else
+			flow = 26
+			end
+		end
+		if flow == 25 then
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 28
+		end
+		if flow == 26 then
+			flow = 27
+		end
+		if flow == 27 then
+			va = (((sh + (offsetof(_Pm4Shadow, vs_pgm_lo) as u64)) as *u32)[0] as u64)
+			va <<= 8
+			t1 = t0
+			t1 <<= 40
+			va |= t1
+			a0 = v_mmu
+			a1 = va
+			a2 = 4
+			a3 = 0xff
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 30
+		end
+		if flow == 28 then
+			return (r0 as u64)
+		end
+		if flow == 29 then
+			flow = 27
+		end
+		if flow == 30 then
+			if r0 == 0 then
+			flow = 31
+			else
+			flow = 32
+			end
+		end
+		if flow == 31 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 34
+		end
+		if flow == 32 then
+			flow = 33
+		end
+		if flow == 33 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, ps_pgm_hi) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 36
+		end
+		if flow == 34 then
+			return (r0 as u64)
+		end
+		if flow == 35 then
+			flow = 33
+		end
+		if flow == 36 then
+			if (((t0 as u32) as u64)) > 0xff then
+			flow = 37
+			else
+			flow = 38
+			end
+		end
+		if flow == 37 then
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 40
+		end
+		if flow == 38 then
+			flow = 39
+		end
+		if flow == 39 then
+			va = (((sh + (offsetof(_Pm4Shadow, ps_pgm_lo) as u64)) as *u32)[0] as u64)
+			va <<= 8
+			t1 = t0
+			t1 <<= 40
+			va |= t1
+			a0 = v_mmu
+			a1 = va
+			a2 = 4
+			a3 = 0xff
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 42
+		end
+		if flow == 40 then
+			return (r0 as u64)
+		end
+		if flow == 41 then
+			flow = 39
+		end
+		if flow == 42 then
+			if r0 == 0 then
+			flow = 43
+			else
+			flow = 44
+			end
+		end
+		if flow == 43 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 46
+		end
+		if flow == 44 then
+			flow = 45
+		end
+		if flow == 45 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, cb_color_ctrl) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 >>= 4
+			t0 &= 7
+			flow = 48
+		end
+		if flow == 46 then
+			return (r0 as u64)
+		end
+		if flow == 47 then
+			flow = 45
+		end
+		if flow == 48 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 49
+			else
+			flow = 50
+			end
+		end
+		if flow == 49 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, cb_target_mask) as u64)) as *u32)[0] as u64)) as u32) as u64
+			_store32((&frame_tmask as u64), ((((t0 as u32) as u64))) as u32)
+			t0 = 0
+			_store32((&frame_mrt_i as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 53
+		end
+		if flow == 50 then
+			flow = 51
+		end
+		if flow == 51 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, db_depth_ctrl) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 &= (ag3d.DB_DEPTH_CONTROL_STENCIL_ENABLE_MASK as u64)
+			t1 = (((((sh + (offsetof(_Pm4Shadow, db_stencil_info) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 101
+		end
+		if flow == 53 then
+			t0 = ((((((&frame_mrt_i as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 54
+		end
+		if flow == 54 then
+			if (((t0 as u32) as u64)) < 8 then
+			flow = 55
+			else
+			flow = 56
+			end
+		end
+		if flow == 55 then
+			t1 = ((((((&frame_tmask as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 &= 0xf
+			flow = 57
+		end
+		if flow == 56 then
+			flow = 51
+		end
+		if flow == 57 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 58
+			else
+			flow = 59
+			end
+		end
+		if flow == 58 then
+			a0 = t0
+			a0 <<= 2
+			a1 = sh
+			a1 += (offsetof(_Pm4Shadow, cb_info) as u64)
+			t0 = (((((a1 + a0) as *u32)[0] as u64)) as u32) as u64
+			t1 = (ag3d.CB_COLOR0_INFO_DCC_ENABLE_MASK as u64) | (ag3d.CB_COLOR0_INFO_FAST_CLEAR_MASK as u64)
+			t1 &= (((t0 as u32) as u64))
+			flow = 61
+		end
+		if flow == 59 then
+			flow = 98
+		end
+		if flow == 61 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 62
+			else
+			flow = 63
+			end
+		end
+		if flow == 62 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 65
+		end
+		if flow == 63 then
+			flow = 64
+		end
+		if flow == 64 then
+			t1 = ((((((&frame_mrt_i as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 67
+		end
+		if flow == 65 then
+			return (r0 as u64)
+		end
+		if flow == 66 then
+			flow = 64
+		end
+		if flow == 67 then
+			if (((t1 as u32) as u64)) == 1 then
+			flow = 68
+			else
+			flow = 69
+			end
+		end
+		if flow == 68 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 71
+			else
+			flow = 72
+			end
+		end
+		if flow == 69 then
+			flow = 70
+		end
+		if flow == 70 then
+			a1 = sh
+			a1 += (offsetof(_Pm4Shadow, cb_base_ext) as u64)
+			t1 = (((((a1 + a0) as *u32)[0] as u64)) as u32) as u64
+			flow = 77
+		end
+		if flow == 71 then
+			t1 = (((((sh + (offsetof(_Pm4Shadow, cb_color_ctrl) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 &= (ag3d.CB_COLOR_CONTROL_DISABLE_DUAL_QUAD_MASK as u64)
+			flow = 73
+		end
+		if flow == 72 then
+			flow = 70
+		end
+		if flow == 73 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 74
+			else
+			flow = 75
+			end
+		end
+		if flow == 74 then
+			flow = 1
+		end
+		if flow == 75 then
+			flow = 70
+		end
+		if flow == 76 then
+			flow = 70
+		end
+		if flow == 77 then
+			if (((t1 as u32) as u64)) > 0xff then
+			flow = 78
+			else
+			flow = 79
+			end
+		end
+		if flow == 78 then
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 81
+		end
+		if flow == 79 then
+			flow = 80
+		end
+		if flow == 80 then
+			a1 = sh
+			a1 += (offsetof(_Pm4Shadow, cb_base) as u64)
+			va = (((a1 + a0) as *u32)[0] as u64)
+			va <<= 8
+			t1 <<= 40
+			va |= t1
+			t0 >>= 2
+			t0 &= 0x1f
+			a1 = sh
+			a1 += (offsetof(_Pm4Shadow, cb_attrib2) as u64)
+			t1 = (((((a1 + a0) as *u32)[0] as u64)) as u32) as u64
+			a0 = 4
+			flow = 83
+		end
+		if flow == 81 then
+			return (r0 as u64)
+		end
+		if flow == 82 then
+			flow = 80
+		end
+		if flow == 83 then
+			if t0 == 0xc then
+				a0 = 8
+			elseif t0 == 0xe then
+				a0 = 16
+			elseif t0 == 1 then
+				a0 = 1
+			end
+			flow = 86
+		end
+		if flow == 86 then
+			a1 = SW_LINEAR
+			t0 = (((((t1 as u32) as u64))) as u32) as u64
+			a2 = (((((t0 as u32) as u64))) as u32) as u64
+			a2 >>= 14
+			t1 = 0x3fff
+			a2 &= (((t1 as u32) as u64))
+			a2 += 1
+			a3 = (((((t0 as u32) as u64))) as u32) as u64
+			a3 &= (((t1 as u32) as u64))
+			a3 += 1
+			local r0_value1, r1_value1 = surface_layout(a0 as u32, a1 as u32, a2 as u32, a3 as u32)
+			r0 = r0_value1
+			r1 = r1_value1
+			flow = 87
+		end
+		if flow == 87 then
+			if r1 == 0 then
+			flow = 88
+			else
+			flow = 89
+			end
+		end
+		if flow == 88 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 91
+		end
+		if flow == 89 then
+			flow = 90
+		end
+		if flow == 90 then
+			a2 = r1
+			a0 = v_mmu
+			a1 = va
+			a3 = 0xff
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 93
+		end
+		if flow == 91 then
+			return (r0 as u64)
+		end
+		if flow == 92 then
+			flow = 90
+		end
+		if flow == 93 then
+			if r0 == 0 then
+			flow = 94
+			else
+			flow = 95
+			end
+		end
+		if flow == 94 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 96
+		end
+		if flow == 95 then
+			flow = 98
+		end
+		if flow == 96 then
+			return (r0 as u64)
+		end
+		if flow == 97 then
+			flow = 98
+		end
+		if flow == 98 then
+			t0 = ((((((&frame_tmask as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 >>= 4
+			_store32((&frame_tmask as u64), ((((t0 as u32) as u64))) as u32)
+			t0 = ((((((&frame_mrt_i as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 += 1
+			_store32((&frame_mrt_i as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 99
+		end
+		if flow == 99 then
+			flow = 0
+		end
+		if flow == 100 then
+			flow = 51
+		end
+		if flow == 101 then
+			local shadow = sh as *const _Pm4Shadow
+			local depth_format = shadow.db_z_info & 3
+			if t0 ~= 0 then
+				if t1 ~= S8_INFO or depth_format ~= ag3d.Z_32_FLOAT then
+					return PM4_ERR_STATE as u64
+				end
+			elseif t1 ~= 0 then
+				return PM4_ERR_STATE as u64
+			end
+			t0 = ((shadow.db_depth_ctrl & ag3d.DB_DEPTH_CONTROL_Z_ENABLE_MASK) | depth_format) as u64
+			flow = 117
+		end
+		if flow == 117 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 118
+			else
+			flow = 119
+			end
+		end
+		if flow == 118 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, db_z_info) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 = 0x20000000
+			t0 &= (((t1 as u32) as u64))
+			flow = 121
+		end
+		if flow == 119 then
+			flow = 120
+		end
+		if flow == 120 then
+			va = (((sh + (offsetof(_Pm4Shadow, vs_ud) as u64) + 0) as *u64)[0] as u64)
+			t0 = (((((sh + (offsetof(_Pm4Shadow, vs_ud) as u64) + 8) as *u32)[0] as u64)) as u32) as u64
+			flow = 174
+		end
+		if flow == 121 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 122
+			else
+			flow = 123
+			end
+		end
+		if flow == 122 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 125
+		end
+		if flow == 123 then
+			flow = 124
+		end
+		if flow == 124 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, db_depth_size) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 = 0x3fff
+			a2 = (((((t0 as u32) as u64))) as u32) as u64
+			a2 &= (((t1 as u32) as u64))
+			a2 += 1
+			a3 = (((((t0 as u32) as u64))) as u32) as u64
+			a3 >>= 16
+			a3 &= (((t1 as u32) as u64))
+			a3 += 1
+			a0 = 4
+			a1 = SW_64KB_Z
+			local r0_value2, r1_value2 = surface_layout(a0 as u32, a1 as u32, a2 as u32, a3 as u32)
+			r0 = r0_value2
+			r1 = r1_value2
+			flow = 127
+		end
+		if flow == 125 then
+			return (r0 as u64)
+		end
+		if flow == 126 then
+			flow = 124
+		end
+		if flow == 127 then
+			if r1 == 0 then
+			flow = 128
+			else
+			flow = 129
+			end
+		end
+		if flow == 128 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 131
+		end
+		if flow == 129 then
+			flow = 130
+		end
+		if flow == 130 then
+			_store64((&frame_tmp_len as u64), (r1) as u64)
+			t1 = (((((sh + (offsetof(_Pm4Shadow, db_z_rd_hi) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 133
+		end
+		if flow == 131 then
+			return (r0 as u64)
+		end
+		if flow == 132 then
+			flow = 130
+		end
+		if flow == 133 then
+			if (((t1 as u32) as u64)) > 0xff then
+			flow = 134
+			else
+			flow = 135
+			end
+		end
+		if flow == 134 then
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 137
+		end
+		if flow == 135 then
+			flow = 136
+		end
+		if flow == 136 then
+			va = (((sh + (offsetof(_Pm4Shadow, db_z_rd_base) as u64)) as *u32)[0] as u64)
+			va <<= 8
+			t1 <<= 40
+			va |= t1
+			a0 = v_mmu
+			a1 = va
+			a2 = ((((&frame_tmp_len as u64)) as *u64)[0] as u64)
+			a3 = 0xffff
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 139
+		end
+		if flow == 137 then
+			return (r0 as u64)
+		end
+		if flow == 138 then
+			flow = 136
+		end
+		if flow == 139 then
+			if r0 == 0 then
+			flow = 140
+			else
+			flow = 141
+			end
+		end
+		if flow == 140 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 143
+		end
+		if flow == 141 then
+			flow = 142
+		end
+		if flow == 142 then
+			t1 = (((((sh + (offsetof(_Pm4Shadow, db_z_wr_hi) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 145
+		end
+		if flow == 143 then
+			return (r0 as u64)
+		end
+		if flow == 144 then
+			flow = 142
+		end
+		if flow == 145 then
+			if (((t1 as u32) as u64)) > 0xff then
+			flow = 146
+			else
+			flow = 147
+			end
+		end
+		if flow == 146 then
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 149
+		end
+		if flow == 147 then
+			flow = 148
+		end
+		if flow == 148 then
+			va = (((sh + (offsetof(_Pm4Shadow, db_z_wr_base) as u64)) as *u32)[0] as u64)
+			va <<= 8
+			t1 <<= 40
+			va |= t1
+			a0 = v_mmu
+			a1 = va
+			a2 = ((((&frame_tmp_len as u64)) as *u64)[0] as u64)
+			a3 = 0xffff
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 151
+		end
+		if flow == 149 then
+			return (r0 as u64)
+		end
+		if flow == 150 then
+			flow = 148
+		end
+		if flow == 151 then
+			if r0 == 0 then
+			flow = 152
+			else
+			flow = 153
+			end
+		end
+		if flow == 152 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 155
+		end
+		if flow == 153 then
+			flow = 154
+		end
+		if flow == 154 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, db_stencil_info) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 157
+		end
+		if flow == 155 then
+			return (r0 as u64)
+		end
+		if flow == 156 then
+			flow = 154
+		end
+		if flow == 157 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 158
+			else
+			flow = 159
+			end
+		end
+		if flow == 158 then
+			t0 = ((((&frame_tmp_len as u64)) as *u64)[0] as u64)
+			va += t0
+			t0 = va
+			t0 >>= 8
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			t1 = (((sh + (offsetof(_Pm4Shadow, stencil_read) as u64)) as *u64)[0] as u64)
+			flow = 160
+		end
+		if flow == 159 then
+			flow = 120
+		end
+		if flow == 160 then
+			if t0 == t1 then
+			flow = 161
+			else
+			flow = 162
+			end
+		end
+		if flow == 161 then
+			t1 = (((sh + (offsetof(_Pm4Shadow, stencil_write) as u64)) as *u64)[0] as u64)
+			flow = 163
+		end
+		if flow == 162 then
+			flow = 163
+		end
+		if flow == 163 then
+			if t0 ~= t1 then
+			flow = 164
+			else
+			flow = 165
+			end
+		end
+		if flow == 164 then
+			t1 <<= 8
+			_store64(bva_p, (t1) as u64)
+			flow = 167
+		end
+		if flow == 165 then
+			flow = 166
+		end
+		if flow == 166 then
+			a2 = (((((sh + (offsetof(_Pm4Shadow, db_depth_size) as u64)) as *u32)[0] as u64)) as u32) as u64
+			a3 = (((((a2 as u32) as u64))) as u32) as u64
+			a3 >>= 16
+			t1 = 0x3fff
+			a2 &= (((t1 as u32) as u64))
+			a3 &= (((t1 as u32) as u64))
+			a2 += 1
+			a3 += 1
+			a0 = 1
+			a1 = SW_64KB_Z
+			local r0_value3, r1_value3 = surface_layout(a0 as u32, a1 as u32, a2 as u32, a3 as u32)
+			r0 = r0_value3
+			r1 = r1_value3
+			a2 = r1
+			a0 = v_mmu
+			a1 = va
+			a3 = 0xffff
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 169
+		end
+		if flow == 167 then
+			return (r0 as u64)
+		end
+		if flow == 168 then
+			flow = 166
+		end
+		if flow == 169 then
+			if r0 == 0 then
+			flow = 170
+			else
+			flow = 171
+			end
+		end
+		if flow == 170 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 172
+		end
+		if flow == 171 then
+			flow = 120
+		end
+		if flow == 172 then
+			return (r0 as u64)
+		end
+		if flow == 173 then
+			flow = 120
+		end
+		if flow == 174 then
+			if (((t0 as u32) as u64)) < 16 then
+			flow = 175
+			else
+			flow = 176
+			end
+		end
+		if flow == 175 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 178
+		end
+		if flow == 176 then
+			flow = 177
+		end
+		if flow == 177 then
+			a0 = v_mmu
+			a1 = va
+			a2 = 4
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 180
+		end
+		if flow == 178 then
+			return (r0 as u64)
+		end
+		if flow == 179 then
+			flow = 177
+		end
+		if flow == 180 then
+			if r0 == 0 then
+			flow = 181
+			else
+			flow = 182
+			end
+		end
+		if flow == 181 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 184
+		end
+		if flow == 182 then
+			flow = 183
+		end
+		if flow == 183 then
+			va = (((sh + (offsetof(_Pm4Shadow, vs_ud) as u64) + 16) as *u64)[0] as u64)
+			flow = 186
+		end
+		if flow == 184 then
+			return (r0 as u64)
+		end
+		if flow == 185 then
+			flow = 183
+		end
+		if flow == 186 then
+			if va ~= 0 then
+			flow = 187
+			else
+			flow = 188
+			end
+		end
+		if flow == 187 then
+			a0 = v_mmu
+			a1 = va
+			a2 = 4
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 190
+		end
+		if flow == 188 then
+			flow = 189
+		end
+		if flow == 189 then
+			if (((is_ind as u32) as u64)) == 0 then
+			flow = 195
+			else
+			flow = 196
+			end
+		end
+		if flow == 190 then
+			if r0 == 0 then
+			flow = 191
+			else
+			flow = 192
+			end
+		end
+		if flow == 191 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 193
+		end
+		if flow == 192 then
+			flow = 189
+		end
+		if flow == 193 then
+			return (r0 as u64)
+		end
+		if flow == 194 then
+			flow = 189
+		end
+		if flow == 195 then
+			va = (((sh + (offsetof(_Pm4Shadow, vs_ud) as u64) + 24) as *u64)[0] as u64)
+			flow = 198
+		end
+		if flow == 196 then
+			flow = 197
+		end
+		if flow == 197 then
+			t0 = 32
+			_store64((&frame_tmp_len as u64), (t0) as u64)
+			flow = 207
+		end
+		if flow == 198 then
+			if va ~= 0 then
+			flow = 199
+			else
+			flow = 200
+			end
+		end
+		if flow == 199 then
+			a0 = v_mmu
+			a1 = va
+			a2 = 48
+			a3 = 15
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 201
+		end
+		if flow == 200 then
+			flow = 197
+		end
+		if flow == 201 then
+			if r0 == 0 then
+			flow = 202
+			else
+			flow = 203
+			end
+		end
+		if flow == 202 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 204
+		end
+		if flow == 203 then
+			flow = 197
+		end
+		if flow == 204 then
+			return (r0 as u64)
+		end
+		if flow == 205 then
+			flow = 197
+		end
+		if flow == 207 then
+			t0 = ((((&frame_tmp_len as u64)) as *u64)[0] as u64)
+			flow = 208
+		end
+		if flow == 208 then
+			if t0 < 64 then
+			flow = 209
+			else
+			flow = 210
+			end
+		end
+		if flow == 209 then
+			t1 = sh
+			t1 += (offsetof(_Pm4Shadow, vs_ud) as u64)
+			va = (((t1 + t0) as *u64)[0] as u64)
+			flow = 212
+		end
+		if flow == 210 then
+			flow = 211
+		end
+		if flow == 211 then
+			va = (((sh + (offsetof(_Pm4Shadow, ps_ud) as u64) + 0) as *u64)[0] as u64)
+			flow = 223
+		end
+		if flow == 212 then
+			if va ~= 0 then
+			flow = 213
+			else
+			flow = 214
+			end
+		end
+		if flow == 213 then
+			a0 = v_mmu
+			a1 = va
+			a2 = 4
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 216
+		end
+		if flow == 214 then
+			flow = 215
+		end
+		if flow == 215 then
+			t0 = ((((&frame_tmp_len as u64)) as *u64)[0] as u64)
+			t0 += 8
+			_store64((&frame_tmp_len as u64), (t0) as u64)
+			flow = 221
+		end
+		if flow == 216 then
+			if r0 == 0 then
+			flow = 217
+			else
+			flow = 218
+			end
+		end
+		if flow == 217 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 219
+		end
+		if flow == 218 then
+			flow = 215
+		end
+		if flow == 219 then
+			return (r0 as u64)
+		end
+		if flow == 220 then
+			flow = 215
+		end
+		if flow == 221 then
+			flow = 2
+		end
+		if flow == 222 then
+			flow = 211
+		end
+		if flow == 223 then
+			if va ~= 0 then
+			flow = 224
+			else
+			flow = 225
+			end
+		end
+		if flow == 224 then
+			a0 = v_mmu
+			a1 = va
+			a2 = 48
+			a3 = 15
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 227
+		end
+		if flow == 225 then
+			flow = 226
+		end
+		if flow == 226 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, ps_rsrc2) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 >>= 1
+			t0 &= 0x1f
+			t1 = 24
+			flow = 232
+		end
+		if flow == 227 then
+			if r0 == 0 then
+			flow = 228
+			else
+			flow = 229
+			end
+		end
+		if flow == 228 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 230
+		end
+		if flow == 229 then
+			flow = 226
+		end
+		if flow == 230 then
+			return (r0 as u64)
+		end
+		if flow == 231 then
+			flow = 226
+		end
+		if flow == 232 then
+			if (((t0 as u32) as u64)) > 6 then
+			flow = 233
+			else
+			flow = 234
+			end
+		end
+		if flow == 233 then
+			t1 = 48
+			flow = 235
+		end
+		if flow == 234 then
+			flow = 235
+		end
+		if flow == 235 then
+			is_ind = t1
+			t0 = 8
+			_store64((&frame_tmp_len as u64), (t0) as u64)
+			flow = 237
+		end
+		if flow == 237 then
+			t0 = ((((&frame_tmp_len as u64)) as *u64)[0] as u64)
+			flow = 238
+		end
+		if flow == 238 then
+			if t0 < is_ind then
+			flow = 239
+			else
+			flow = 240
+			end
+		end
+		if flow == 239 then
+			t1 = sh
+			t1 += (offsetof(_Pm4Shadow, ps_ud) as u64)
+			va = (((t1 + t0) as *u64)[0] as u64)
+			flow = 242
+		end
+		if flow == 240 then
+			flow = 241
+		end
+		if flow == 241 then
+			r0 = PM4_OK
+			flow = 253
+		end
+		if flow == 242 then
+			if va ~= 0 then
+			flow = 243
+			else
+			flow = 244
+			end
+		end
+		if flow == 243 then
+			a0 = v_mmu
+			a1 = va
+			a2 = 4
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 246
+		end
+		if flow == 244 then
+			flow = 245
+		end
+		if flow == 245 then
+			t0 = ((((&frame_tmp_len as u64)) as *u64)[0] as u64)
+			t0 += 8
+			_store64((&frame_tmp_len as u64), (t0) as u64)
+			flow = 251
+		end
+		if flow == 246 then
+			if r0 == 0 then
+			flow = 247
+			else
+			flow = 248
+			end
+		end
+		if flow == 247 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 249
+		end
+		if flow == 248 then
+			flow = 245
+		end
+		if flow == 249 then
+			return (r0 as u64)
+		end
+		if flow == 250 then
+			flow = 245
+		end
+		if flow == 251 then
+			flow = 3
+		end
+		if flow == 252 then
+			flow = 241
+		end
+		if flow == 253 then
+			return (r0 as u64)
+		end
+		if flow == 254 then
+			flow = 5
+		end
+	end
+end
+
+function _check_dispatch_state(a0: u64, a1: u64, a2: u64): u64
+	local a3: u64 = 0
+	local v_mmu: u64 = 0
+	local mmu: u64 = 0
+	local sh: u64 = 0
+	local bva_p: u64 = 0
+	local va: u64 = 0
+	local off: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local r0: u64 = 0
+	local flow: u64 = 1
+	while true do
+		if flow == 0 then
+			flow = 40
+		end
+		if flow == 1 then
+			v_mmu = a0
+			sh = a1
+			bva_p = a2
+			t0 = 0
+			_store64(bva_p, (t0) as u64)
+			t1 = 0xffff
+			t0 = (((((sh + (offsetof(_Pm4Shadow, cs_ntx) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 &= (((t1 as u32) as u64))
+			flow = 3
+		end
+		if flow == 2 then
+			return (r0 as u64)
+		end
+		if flow == 3 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 4
+			else
+			flow = 5
+			end
+		end
+		if flow == 4 then
+			r0 = PM4_ERR_HANG_TRAP as u64
+			flow = 7
+		end
+		if flow == 5 then
+			flow = 6
+		end
+		if flow == 6 then
+			off = t0
+			t0 = (((((sh + (offsetof(_Pm4Shadow, cs_nty) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 &= (((t1 as u32) as u64))
+			flow = 9
+		end
+		if flow == 7 then
+			return (r0 as u64)
+		end
+		if flow == 8 then
+			flow = 6
+		end
+		if flow == 9 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 10
+			else
+			flow = 11
+			end
+		end
+		if flow == 10 then
+			r0 = PM4_ERR_HANG_TRAP as u64
+			flow = 13
+		end
+		if flow == 11 then
+			flow = 12
+		end
+		if flow == 12 then
+			off *= t0
+			t0 = (((((sh + (offsetof(_Pm4Shadow, cs_ntz) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 &= (((t1 as u32) as u64))
+			flow = 15
+		end
+		if flow == 13 then
+			return (r0 as u64)
+		end
+		if flow == 14 then
+			flow = 12
+		end
+		if flow == 15 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 16
+			else
+			flow = 17
+			end
+		end
+		if flow == 16 then
+			r0 = PM4_ERR_HANG_TRAP as u64
+			flow = 19
+		end
+		if flow == 17 then
+			flow = 18
+		end
+		if flow == 18 then
+			off *= t0
+			flow = 21
+		end
+		if flow == 19 then
+			return (r0 as u64)
+		end
+		if flow == 20 then
+			flow = 18
+		end
+		if flow == 21 then
+			if off > 1024 then
+			flow = 22
+			else
+			flow = 23
+			end
+		end
+		if flow == 22 then
+			r0 = PM4_ERR_HANG_TRAP as u64
+			flow = 25
+		end
+		if flow == 23 then
+			flow = 24
+		end
+		if flow == 24 then
+			t0 = (((((sh + (offsetof(_Pm4Shadow, cs_pgm_hi) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 27
+		end
+		if flow == 25 then
+			return (r0 as u64)
+		end
+		if flow == 26 then
+			flow = 24
+		end
+		if flow == 27 then
+			if (((t0 as u32) as u64)) > 0xff then
+			flow = 28
+			else
+			flow = 29
+			end
+		end
+		if flow == 28 then
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 31
+		end
+		if flow == 29 then
+			flow = 30
+		end
+		if flow == 30 then
+			va = (((sh + (offsetof(_Pm4Shadow, cs_pgm_lo) as u64)) as *u32)[0] as u64)
+			va <<= 8
+			t1 = t0
+			t1 <<= 40
+			va |= t1
+			a0 = v_mmu
+			a1 = va
+			a2 = 4
+			a3 = 0xff
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 33
+		end
+		if flow == 31 then
+			return (r0 as u64)
+		end
+		if flow == 32 then
+			flow = 30
+		end
+		if flow == 33 then
+			if r0 == 0 then
+			flow = 34
+			else
+			flow = 35
+			end
+		end
+		if flow == 34 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 37
+		end
+		if flow == 35 then
+			flow = 36
+		end
+		if flow == 36 then
+			off = 0
+			flow = 40
+		end
+		if flow == 37 then
+			return (r0 as u64)
+		end
+		if flow == 38 then
+			flow = 36
+		end
+		if flow == 40 then
+			if off < 32 then
+			flow = 41
+			else
+			flow = 42
+			end
+		end
+		if flow == 41 then
+			t0 = sh
+			t0 += (offsetof(_Pm4Shadow, cs_ud) as u64)
+			va = (((t0 + off) as *u64)[0] as u64)
+			flow = 44
+		end
+		if flow == 42 then
+			flow = 43
+		end
+		if flow == 43 then
+			r0 = PM4_OK
+			flow = 55
+		end
+		if flow == 44 then
+			if va ~= 0 then
+			flow = 45
+			else
+			flow = 46
+			end
+		end
+		if flow == 45 then
+			a0 = v_mmu
+			a1 = va
+			a2 = 4
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 48
+		end
+		if flow == 46 then
+			flow = 47
+		end
+		if flow == 47 then
+			off += 8
+			flow = 53
+		end
+		if flow == 48 then
+			if r0 == 0 then
+			flow = 49
+			else
+			flow = 50
+			end
+		end
+		if flow == 49 then
+			_store64(bva_p, (va) as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 51
+		end
+		if flow == 50 then
+			flow = 47
+		end
+		if flow == 51 then
+			return (r0 as u64)
+		end
+		if flow == 52 then
+			flow = 47
+		end
+		if flow == 53 then
+			flow = 0
+		end
+		if flow == 54 then
+			flow = 43
+		end
+		if flow == 55 then
+			return (r0 as u64)
+		end
+		if flow == 56 then
+			flow = 2
+		end
+	end
+end
+
+export function verify_ib(mmu: *const Pm4MmuTable, desc: *const Pm4VerifyDesc, out_err: *Pm4VerifyError): i32
+	local a0: u64 = mmu as u64
+	local v_mmu: u64 = 0
+	local a1: u64 = desc as u64
+	local a2: u64 = out_err as u64
+	local a3: u64 = 0
+	local base: u64 = 0
+	local cur: u64 = 0
+	local total_dw: u64 = 0
+	local queue: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local r0: u64 = 0
+	local frame_sh: _Pm4Shadow
+	local frame_err_p: u64 = 0
+	local frame_pkt_op: u32 = 0
+	local frame_pkt_cnt: u32 = 0
+	local frame_pkt_tot: u32 = 0
+	local frame_reg_cur: u32 = 0
+	local frame_reg_end: u32 = 0
+	local frame_reg_idx: u32 = 0
+	local frame_bad_va: u64 = 0
+	local flow: u64 = 12
+	while true do
+		if flow == 0 then
+			flow = 66
+		end
+		if flow == 1 then
+			flow = 73
+		end
+		if flow == 2 then
+			flow = 150
+		end
+		if flow == 3 then
+			flow = 196
+		end
+		if flow == 4 then
+			flow = 211
+		end
+		if flow == 5 then
+			flow = 551
+		end
+		if flow == 6 then
+			flow = 926
+		end
+		if flow == 7 then
+			flow = 929
+		end
+		if flow == 8 then
+			flow = 935
+		end
+		if flow == 9 then
+			flow = 937
+		end
+		if flow == 10 then
+			flow = 940
+		end
+		if flow == 11 then
+			flow = 942
+		end
+		if flow == 12 then
+			_store64((&frame_err_p as u64), (a2) as u64)
+			flow = 14
+		end
+		if flow == 13 then
+			return (r0 as i32)
+		end
+		if flow == 14 then
+			if a2 ~= 0 then
+			flow = 15
+			else
+			flow = 16
+			end
+		end
+		if flow == 15 then
+			t0 = 0
+			_store64(a2 + 0, (t0) as u64)
+			_store64(a2 + 8, (t0) as u64)
+			_store64(a2 + 16, (t0) as u64)
+			flow = 17
+		end
+		if flow == 16 then
+			flow = 17
+		end
+		if flow == 17 then
+			if a0 == 0 then
+			flow = 18
+			else
+			flow = 19
+			end
+		end
+		if flow == 18 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 21
+		end
+		if flow == 19 then
+			flow = 20
+		end
+		if flow == 20 then
+			if a1 == 0 then
+			flow = 23
+			else
+			flow = 24
+			end
+		end
+		if flow == 21 then
+			flow = 7
+		end
+		if flow == 22 then
+			flow = 20
+		end
+		if flow == 23 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 26
+		end
+		if flow == 24 then
+			flow = 25
+		end
+		if flow == 25 then
+			v_mmu = a0
+			base = (((a1 + (offsetof(Pm4VerifyDesc, ib_cpu_va) as u64)) as *u64)[0] as u64)
+			t0 = (((a1 + (offsetof(Pm4VerifyDesc, ib_bytes) as u64)) as *u64)[0] as u64)
+			queue = (((((a1 + (offsetof(Pm4VerifyDesc, queue) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 28
+		end
+		if flow == 26 then
+			flow = 7
+		end
+		if flow == 27 then
+			flow = 25
+		end
+		if flow == 28 then
+			if base == 0 then
+			flow = 29
+			else
+			flow = 30
+			end
+		end
+		if flow == 29 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 32
+		end
+		if flow == 30 then
+			flow = 31
+		end
+		if flow == 31 then
+			if (((queue as u32) as u64)) > QUEUE_COMPUTE then
+			flow = 34
+			else
+			flow = 35
+			end
+		end
+		if flow == 32 then
+			flow = 7
+		end
+		if flow == 33 then
+			flow = 31
+		end
+		if flow == 34 then
+			r0 = PM4_ERR_INVALID as u64
+			flow = 37
+		end
+		if flow == 35 then
+			flow = 36
+		end
+		if flow == 36 then
+			if t0 == 0 then
+			flow = 39
+			else
+			flow = 40
+			end
+		end
+		if flow == 37 then
+			flow = 7
+		end
+		if flow == 38 then
+			flow = 36
+		end
+		if flow == 39 then
+			r0 = PM4_ERR_IB_SIZE as u64
+			flow = 42
+		end
+		if flow == 40 then
+			flow = 41
+		end
+		if flow == 41 then
+			t1 = t0
+			t1 &= 3
+			flow = 44
+		end
+		if flow == 42 then
+			flow = 7
+		end
+		if flow == 43 then
+			flow = 41
+		end
+		if flow == 44 then
+			if t1 ~= 0 then
+			flow = 45
+			else
+			flow = 46
+			end
+		end
+		if flow == 45 then
+			r0 = PM4_ERR_IB_SIZE as u64
+			flow = 48
+		end
+		if flow == 46 then
+			flow = 47
+		end
+		if flow == 47 then
+			t1 = PM4_MAX_IB_BYTES
+			flow = 50
+		end
+		if flow == 48 then
+			flow = 7
+		end
+		if flow == 49 then
+			flow = 47
+		end
+		if flow == 50 then
+			if t0 > t1 then
+			flow = 51
+			else
+			flow = 52
+			end
+		end
+		if flow == 51 then
+			r0 = PM4_ERR_IB_SIZE as u64
+			flow = 54
+		end
+		if flow == 52 then
+			flow = 53
+		end
+		if flow == 53 then
+			total_dw = t0
+			total_dw >>= 2
+			t1 = (((a1 + (offsetof(Pm4VerifyDesc, ib_gpu_va) as u64)) as *u64)[0] as u64)
+			flow = 56
+		end
+		if flow == 54 then
+			flow = 7
+		end
+		if flow == 55 then
+			flow = 53
+		end
+		if flow == 56 then
+			if t1 ~= 0 then
+			flow = 57
+			else
+			flow = 58
+			end
+		end
+		if flow == 57 then
+			_store64((&frame_bad_va as u64), (t1) as u64)
+			a0 = v_mmu
+			a1 = t1
+			a2 = t0
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 60
+		end
+		if flow == 58 then
+			flow = 59
+		end
+		if flow == 59 then
+			a0 = (&frame_sh) as u64
+			t0 = 0
+			t1 = 0
+			flow = 66
+		end
+		if flow == 60 then
+			if r0 == 0 then
+			flow = 61
+			else
+			flow = 62
+			end
+		end
+		if flow == 61 then
+			cur = 0
+			t0 = 0
+			_store32((&frame_pkt_op as u64), ((((t0 as u32) as u64))) as u32)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			flow = 63
+		end
+		if flow == 62 then
+			flow = 59
+		end
+		if flow == 63 then
+			flow = 10
+		end
+		if flow == 64 then
+			flow = 59
+		end
+		if flow == 66 then
+			if t0 < (sizeof(_Pm4Shadow) as u64) then
+			flow = 67
+			else
+			flow = 68
+			end
+		end
+		if flow == 67 then
+			_store64(a0 + t0, (t1) as u64)
+			t0 += 8
+			flow = 70
+		end
+		if flow == 68 then
+			flow = 69
+		end
+		if flow == 69 then
+			cur = 0
+			flow = 73
+		end
+		if flow == 70 then
+			flow = 0
+		end
+		if flow == 71 then
+			flow = 69
+		end
+		if flow == 73 then
+			if cur >= total_dw then
+			flow = 74
+			else
+			flow = 75
+			end
+		end
+		if flow == 74 then
+			r0 = PM4_OK
+			flow = 77
+		end
+		if flow == 75 then
+			flow = 76
+		end
+		if flow == 76 then
+			t0 = cur
+			t0 <<= 2
+			a0 = (((((base + t0) as *u32)[0] as u64)) as u32) as u64
+			t1 = (((((a0 as u32) as u64))) as u32) as u64
+			t1 >>= 30
+			flow = 79
+		end
+		if flow == 77 then
+			return (r0 as i32)
+		end
+		if flow == 78 then
+			flow = 76
+		end
+		if flow == 79 then
+			if (((t1 as u32) as u64)) ~= 3 then
+			flow = 80
+			else
+			flow = 81
+			end
+		end
+		if flow == 80 then
+			_store32((&frame_pkt_op as u64), ((((a0 as u32) as u64))) as u32)
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 83
+		end
+		if flow == 81 then
+			flow = 82
+		end
+		if flow == 82 then
+			t1 = (((((a0 as u32) as u64))) as u32) as u64
+			t1 &= 0xfc
+			flow = 85
+		end
+		if flow == 83 then
+			flow = 8
+		end
+		if flow == 84 then
+			flow = 82
+		end
+		if flow == 85 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 86
+			else
+			flow = 87
+			end
+		end
+		if flow == 86 then
+			_store32((&frame_pkt_op as u64), ((((a0 as u32) as u64))) as u32)
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 89
+		end
+		if flow == 87 then
+			flow = 88
+		end
+		if flow == 88 then
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 >>= 8
+			t0 &= 0xff
+			_store32((&frame_pkt_op as u64), ((((t0 as u32) as u64))) as u32)
+			t1 = (((((a0 as u32) as u64))) as u32) as u64
+			t1 >>= 16
+			a1 = 0x3fff
+			t1 &= (((a1 as u32) as u64))
+			_store32((&frame_pkt_cnt as u64), ((((t1 as u32) as u64))) as u32)
+			flow = 91
+		end
+		if flow == 89 then
+			flow = 8
+		end
+		if flow == 90 then
+			flow = 88
+		end
+		if flow == 91 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_NOP as u64) then
+			flow = 92
+			else
+			flow = 93
+			end
+		end
+		if flow == 92 then
+			if (((t1 as u32) as u64)) == (((a1 as u32) as u64)) then
+			flow = 95
+			else
+			flow = 96
+			end
+		end
+		if flow == 93 then
+			flow = 94
+		end
+		if flow == 94 then
+			t1 += 2
+			_store32((&frame_pkt_tot as u64), ((((t1 as u32) as u64))) as u32)
+			a1 = cur
+			a1 += t1
+			flow = 99
+		end
+		if flow == 95 then
+			t0 = 1
+			_store32((&frame_pkt_tot as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 97
+		end
+		if flow == 96 then
+			flow = 94
+		end
+		if flow == 97 then
+			flow = 6
+		end
+		if flow == 98 then
+			flow = 94
+		end
+		if flow == 99 then
+			if a1 > total_dw then
+			flow = 100
+			else
+			flow = 101
+			end
+		end
+		if flow == 100 then
+			r0 = PM4_ERR_TRUNCATED as u64
+			flow = 103
+		end
+		if flow == 101 then
+			flow = 102
+		end
+		if flow == 102 then
+			a3 = cur
+			a3 <<= 2
+			a3 += base
+			flow = 105
+		end
+		if flow == 103 then
+			flow = 8
+		end
+		if flow == 104 then
+			flow = 102
+		end
+		if flow == 105 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_NOP as u64) then
+			flow = 106
+			else
+			flow = 107
+			end
+		end
+		if flow == 106 then
+			flow = 6
+		end
+		if flow == 107 then
+			flow = 108
+		end
+		if flow == 108 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_SET_SH_REG as u64) then
+			flow = 110
+			else
+			flow = 111
+			end
+		end
+		if flow == 109 then
+			flow = 108
+		end
+		if flow == 110 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 113
+		end
+		if flow == 111 then
+			flow = 112
+		end
+		if flow == 112 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_SET_CONTEXT_REG as u64) then
+			flow = 164
+			else
+			flow = 165
+			end
+		end
+		if flow == 113 then
+			if (((t1 as u32) as u64)) == 0 then
+			flow = 114
+			else
+			flow = 115
+			end
+		end
+		if flow == 114 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 117
+		end
+		if flow == 115 then
+			flow = 116
+		end
+		if flow == 116 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 >>= 16
+			flow = 119
+		end
+		if flow == 117 then
+			flow = 8
+		end
+		if flow == 118 then
+			flow = 116
+		end
+		if flow == 119 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 120
+			else
+			flow = 121
+			end
+		end
+		if flow == 120 then
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 123
+		end
+		if flow == 121 then
+			flow = 122
+		end
+		if flow == 122 then
+			a0 <<= 2
+			t0 = (apm4r.SI_SH_REG_OFFSET as u64)
+			a0 += (((t0 as u32) as u64))
+			t1 <<= 2
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			a1 += (((t1 as u32) as u64))
+			flow = 125
+		end
+		if flow == 123 then
+			flow = 8
+		end
+		if flow == 124 then
+			flow = 122
+		end
+		if flow == 125 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 126
+			else
+			flow = 127
+			end
+		end
+		if flow == 126 then
+			t0 = 0x0000b800
+			t1 = 0x0000ba00
+			flow = 129
+		end
+		if flow == 127 then
+			t0 = 0x0000b000
+			t1 = 0x0000c000
+			flow = 139
+		end
+		if flow == 128 then
+			_store32((&frame_reg_cur as u64), ((((a0 as u32) as u64))) as u32)
+			_store32((&frame_reg_end as u64), ((((a1 as u32) as u64))) as u32)
+			t0 = 0
+			_store32((&frame_reg_idx as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 150
+		end
+		if flow == 129 then
+			if (((a0 as u32) as u64)) < (((t0 as u32) as u64)) then
+			flow = 130
+			else
+			flow = 131
+			end
+		end
+		if flow == 130 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 133
+		end
+		if flow == 131 then
+			flow = 132
+		end
+		if flow == 132 then
+			if (((a1 as u32) as u64)) > (((t1 as u32) as u64)) then
+			flow = 135
+			else
+			flow = 136
+			end
+		end
+		if flow == 133 then
+			flow = 9
+		end
+		if flow == 134 then
+			flow = 132
+		end
+		if flow == 135 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 137
+		end
+		if flow == 136 then
+			flow = 128
+		end
+		if flow == 137 then
+			flow = 9
+		end
+		if flow == 138 then
+			flow = 128
+		end
+		if flow == 139 then
+			if (((a0 as u32) as u64)) < (((t0 as u32) as u64)) then
+			flow = 140
+			else
+			flow = 141
+			end
+		end
+		if flow == 140 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 143
+		end
+		if flow == 141 then
+			flow = 142
+		end
+		if flow == 142 then
+			if (((a1 as u32) as u64)) > (((t1 as u32) as u64)) then
+			flow = 145
+			else
+			flow = 146
+			end
+		end
+		if flow == 143 then
+			flow = 9
+		end
+		if flow == 144 then
+			flow = 142
+		end
+		if flow == 145 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 147
+		end
+		if flow == 146 then
+			flow = 128
+		end
+		if flow == 147 then
+			flow = 9
+		end
+		if flow == 148 then
+			flow = 128
+		end
+		if flow == 150 then
+			t0 = ((((((&frame_reg_cur as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 = ((((((&frame_reg_end as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 151
+		end
+		if flow == 151 then
+			if (((t0 as u32) as u64)) < (((t1 as u32) as u64)) then
+			flow = 152
+			else
+			flow = 153
+			end
+		end
+		if flow == 152 then
+			a1 = (((((t0 as u32) as u64))) as u32) as u64
+			t1 = ((((((&frame_reg_idx as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 += 2
+			t1 <<= 2
+			a2 = cur
+			a2 <<= 2
+			a2 += base
+			a2 = (((((a2 + t1) as *u32)[0] as u64)) as u32) as u64
+			a0 = (&frame_sh) as u64
+			r0 = _latch_sh_reg(a0, a1, a2)
+			flow = 155
+		end
+		if flow == 153 then
+			flow = 154
+		end
+		if flow == 154 then
+			flow = 6
+		end
+		if flow == 155 then
+			if r0 ~= PM4_OK then
+			flow = 156
+			else
+			flow = 157
+			end
+		end
+		if flow == 156 then
+			a1 = ((((((&frame_reg_cur as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 159
+		end
+		if flow == 157 then
+			flow = 158
+		end
+		if flow == 158 then
+			t0 = ((((((&frame_reg_cur as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 += 4
+			_store32((&frame_reg_cur as u64), ((((t0 as u32) as u64))) as u32)
+			t0 = ((((((&frame_reg_idx as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 += 1
+			_store32((&frame_reg_idx as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 161
+		end
+		if flow == 159 then
+			flow = 9
+		end
+		if flow == 160 then
+			flow = 158
+		end
+		if flow == 161 then
+			flow = 2
+		end
+		if flow == 162 then
+			flow = 154
+		end
+		if flow == 163 then
+			flow = 112
+		end
+		if flow == 164 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 167
+			else
+			flow = 168
+			end
+		end
+		if flow == 165 then
+			flow = 166
+		end
+		if flow == 166 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_SET_UCONFIG_REG as u64) then
+			flow = 204
+			else
+			flow = 205
+			end
+		end
+		if flow == 167 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 170
+		end
+		if flow == 168 then
+			flow = 169
+		end
+		if flow == 169 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 172
+		end
+		if flow == 170 then
+			flow = 8
+		end
+		if flow == 171 then
+			flow = 169
+		end
+		if flow == 172 then
+			if (((t1 as u32) as u64)) == 0 then
+			flow = 173
+			else
+			flow = 174
+			end
+		end
+		if flow == 173 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 176
+		end
+		if flow == 174 then
+			flow = 175
+		end
+		if flow == 175 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 >>= 16
+			flow = 178
+		end
+		if flow == 176 then
+			flow = 8
+		end
+		if flow == 177 then
+			flow = 175
+		end
+		if flow == 178 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 179
+			else
+			flow = 180
+			end
+		end
+		if flow == 179 then
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 182
+		end
+		if flow == 180 then
+			flow = 181
+		end
+		if flow == 181 then
+			a0 <<= 2
+			t0 = (apm4r.SI_CONTEXT_REG_OFFSET as u64)
+			a0 += (((t0 as u32) as u64))
+			t1 <<= 2
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			a1 += (((t1 as u32) as u64))
+			t0 = 0x00028000
+			t1 = 0x00029000
+			flow = 184
+		end
+		if flow == 182 then
+			flow = 8
+		end
+		if flow == 183 then
+			flow = 181
+		end
+		if flow == 184 then
+			if (((a0 as u32) as u64)) < (((t0 as u32) as u64)) then
+			flow = 185
+			else
+			flow = 186
+			end
+		end
+		if flow == 185 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 188
+		end
+		if flow == 186 then
+			flow = 187
+		end
+		if flow == 187 then
+			if (((a1 as u32) as u64)) > (((t1 as u32) as u64)) then
+			flow = 190
+			else
+			flow = 191
+			end
+		end
+		if flow == 188 then
+			flow = 9
+		end
+		if flow == 189 then
+			flow = 187
+		end
+		if flow == 190 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 193
+		end
+		if flow == 191 then
+			flow = 192
+		end
+		if flow == 192 then
+			_store32((&frame_reg_cur as u64), ((((a0 as u32) as u64))) as u32)
+			_store32((&frame_reg_end as u64), ((((a1 as u32) as u64))) as u32)
+			t0 = 0
+			_store32((&frame_reg_idx as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 196
+		end
+		if flow == 193 then
+			flow = 9
+		end
+		if flow == 194 then
+			flow = 192
+		end
+		if flow == 196 then
+			t0 = ((((((&frame_reg_cur as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 = ((((((&frame_reg_end as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 197
+		end
+		if flow == 197 then
+			if (((t0 as u32) as u64)) < (((t1 as u32) as u64)) then
+			flow = 198
+			else
+			flow = 199
+			end
+		end
+		if flow == 198 then
+			a1 = (((((t0 as u32) as u64))) as u32) as u64
+			t1 = ((((((&frame_reg_idx as u64)) as *u32)[0] as u64)) as u32) as u64
+			t1 += 2
+			t1 <<= 2
+			a2 = cur
+			a2 <<= 2
+			a2 += base
+			a2 = (((((a2 + t1) as *u32)[0] as u64)) as u32) as u64
+			a0 = (&frame_sh) as u64
+			r0 = _latch_ctx_reg(a0, a1, a2)
+			t0 = ((((((&frame_reg_cur as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 += 4
+			_store32((&frame_reg_cur as u64), ((((t0 as u32) as u64))) as u32)
+			t0 = ((((((&frame_reg_idx as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 += 1
+			_store32((&frame_reg_idx as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 201
+		end
+		if flow == 199 then
+			flow = 200
+		end
+		if flow == 200 then
+			flow = 6
+		end
+		if flow == 201 then
+			flow = 3
+		end
+		if flow == 202 then
+			flow = 200
+		end
+		if flow == 203 then
+			flow = 166
+		end
+		if flow == 204 then
+			flow = 4
+		end
+		if flow == 205 then
+			flow = 206
+		end
+		if flow == 206 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_SET_UCONFIG_REG_INDEX as u64) then
+			flow = 211
+			else
+			flow = 209
+			end
+		end
+		if flow == 207 then
+			flow = 206
+		end
+		if flow == 209 then
+			flow = 210
+		end
+		if flow == 210 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_CONTEXT_CONTROL as u64) then
+			flow = 250
+			else
+			flow = 251
+			end
+		end
+		if flow == 211 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 212
+			else
+			flow = 213
+			end
+		end
+		if flow == 212 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 215
+		end
+		if flow == 213 then
+			flow = 214
+		end
+		if flow == 214 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 217
+		end
+		if flow == 215 then
+			flow = 8
+		end
+		if flow == 216 then
+			flow = 214
+		end
+		if flow == 217 then
+			if (((t1 as u32) as u64)) == 0 then
+			flow = 218
+			else
+			flow = 219
+			end
+		end
+		if flow == 218 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 221
+		end
+		if flow == 219 then
+			flow = 220
+		end
+		if flow == 220 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			flow = 223
+		end
+		if flow == 221 then
+			flow = 8
+		end
+		if flow == 222 then
+			flow = 220
+		end
+		if flow == 223 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_SET_UCONFIG_REG as u64) then
+			flow = 224
+			else
+			flow = 225
+			end
+		end
+		if flow == 224 then
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 >>= 16
+			flow = 227
+		end
+		if flow == 225 then
+			t0 = 0x0fff0000
+			t0 &= (((a0 as u32) as u64))
+			flow = 232
+		end
+		if flow == 226 then
+			a0 <<= 2
+			t0 = (apm4r.CIK_UCONFIG_REG_OFFSET as u64)
+			a0 += (((t0 as u32) as u64))
+			t1 <<= 2
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			a1 += (((t1 as u32) as u64))
+			t0 = 0x00030900
+			t1 = 0x00031200
+			flow = 238
+		end
+		if flow == 227 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 228
+			else
+			flow = 229
+			end
+		end
+		if flow == 228 then
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 230
+		end
+		if flow == 229 then
+			flow = 226
+		end
+		if flow == 230 then
+			flow = 8
+		end
+		if flow == 231 then
+			flow = 226
+		end
+		if flow == 232 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 233
+			else
+			flow = 234
+			end
+		end
+		if flow == 233 then
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 236
+		end
+		if flow == 234 then
+			flow = 235
+		end
+		if flow == 235 then
+			t0 = 0xffff
+			a0 &= (((t0 as u32) as u64))
+			flow = 226
+		end
+		if flow == 236 then
+			flow = 8
+		end
+		if flow == 237 then
+			flow = 235
+		end
+		if flow == 238 then
+			if (((a0 as u32) as u64)) < (((t0 as u32) as u64)) then
+			flow = 239
+			else
+			flow = 240
+			end
+		end
+		if flow == 239 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 242
+		end
+		if flow == 240 then
+			flow = 241
+		end
+		if flow == 241 then
+			if (((a1 as u32) as u64)) > (((t1 as u32) as u64)) then
+			flow = 244
+			else
+			flow = 245
+			end
+		end
+		if flow == 242 then
+			flow = 9
+		end
+		if flow == 243 then
+			flow = 241
+		end
+		if flow == 244 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_BAD_REG as u64
+			flow = 247
+		end
+		if flow == 245 then
+			flow = 246
+		end
+		if flow == 246 then
+			flow = 6
+		end
+		if flow == 247 then
+			flow = 9
+		end
+		if flow == 248 then
+			flow = 246
+		end
+		if flow == 249 then
+			flow = 210
+		end
+		if flow == 250 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 253
+			else
+			flow = 254
+			end
+		end
+		if flow == 251 then
+			flow = 252
+		end
+		if flow == 252 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_CLEAR_STATE as u64) then
+			flow = 265
+			else
+			flow = 266
+			end
+		end
+		if flow == 253 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 256
+		end
+		if flow == 254 then
+			flow = 255
+		end
+		if flow == 255 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 258
+		end
+		if flow == 256 then
+			flow = 8
+		end
+		if flow == 257 then
+			flow = 255
+		end
+		if flow == 258 then
+			if (((t1 as u32) as u64)) ~= 1 then
+			flow = 259
+			else
+			flow = 260
+			end
+		end
+		if flow == 259 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 262
+		end
+		if flow == 260 then
+			flow = 261
+		end
+		if flow == 261 then
+			flow = 6
+		end
+		if flow == 262 then
+			flow = 8
+		end
+		if flow == 263 then
+			flow = 261
+		end
+		if flow == 264 then
+			flow = 252
+		end
+		if flow == 265 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 268
+			else
+			flow = 269
+			end
+		end
+		if flow == 266 then
+			flow = 267
+		end
+		if flow == 267 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_PFP_SYNC_ME as u64) then
+			flow = 281
+			else
+			flow = 282
+			end
+		end
+		if flow == 268 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 271
+		end
+		if flow == 269 then
+			flow = 270
+		end
+		if flow == 270 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 273
+		end
+		if flow == 271 then
+			flow = 8
+		end
+		if flow == 272 then
+			flow = 270
+		end
+		if flow == 273 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 274
+			else
+			flow = 275
+			end
+		end
+		if flow == 274 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 277
+		end
+		if flow == 275 then
+			flow = 276
+		end
+		if flow == 276 then
+			t0 = 0
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, cb_target_mask) as u64), ((((t0 as u32) as u64))) as u32)
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, cb_shader_mask) as u64), ((((t0 as u32) as u64))) as u32)
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, spi_shader_col_fmt) as u64), ((((t0 as u32) as u64))) as u32)
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, cb_color_ctrl) as u64), ((((t0 as u32) as u64))) as u32)
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, db_depth_ctrl) as u64), ((((t0 as u32) as u64))) as u32)
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, db_z_info) as u64), ((((t0 as u32) as u64))) as u32)
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, db_stencil_info) as u64), ((((t0 as u32) as u64))) as u32)
+			_store64((&frame_sh as u64) + (offsetof(_Pm4Shadow, stencil_read) as u64), (t0) as u64)
+			_store64((&frame_sh as u64) + (offsetof(_Pm4Shadow, stencil_write) as u64), (t0) as u64)
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_bytes) as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 279
+		end
+		if flow == 277 then
+			flow = 8
+		end
+		if flow == 278 then
+			flow = 276
+		end
+		if flow == 279 then
+			flow = 6
+		end
+		if flow == 280 then
+			flow = 267
+		end
+		if flow == 281 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 284
+			else
+			flow = 285
+			end
+		end
+		if flow == 282 then
+			flow = 283
+		end
+		if flow == 283 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_NUM_INSTANCES as u64) then
+			flow = 297
+			else
+			flow = 298
+			end
+		end
+		if flow == 284 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 287
+		end
+		if flow == 285 then
+			flow = 286
+		end
+		if flow == 286 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 289
+		end
+		if flow == 287 then
+			flow = 8
+		end
+		if flow == 288 then
+			flow = 286
+		end
+		if flow == 289 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 290
+			else
+			flow = 291
+			end
+		end
+		if flow == 290 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 293
+		end
+		if flow == 291 then
+			flow = 292
+		end
+		if flow == 292 then
+			t0 = 0
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, dirty_cs_pfp) as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 295
+		end
+		if flow == 293 then
+			flow = 8
+		end
+		if flow == 294 then
+			flow = 292
+		end
+		if flow == 295 then
+			flow = 6
+		end
+		if flow == 296 then
+			flow = 283
+		end
+		if flow == 297 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 300
+			else
+			flow = 301
+			end
+		end
+		if flow == 298 then
+			flow = 299
+		end
+		if flow == 299 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_INDEX_TYPE as u64) then
+			flow = 319
+			else
+			flow = 320
+			end
+		end
+		if flow == 300 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 303
+		end
+		if flow == 301 then
+			flow = 302
+		end
+		if flow == 302 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 305
+		end
+		if flow == 303 then
+			flow = 8
+		end
+		if flow == 304 then
+			flow = 302
+		end
+		if flow == 305 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 306
+			else
+			flow = 307
+			end
+		end
+		if flow == 306 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 309
+		end
+		if flow == 307 then
+			flow = 308
+		end
+		if flow == 308 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			flow = 311
+		end
+		if flow == 309 then
+			flow = 8
+		end
+		if flow == 310 then
+			flow = 308
+		end
+		if flow == 311 then
+			if (((a0 as u32) as u64)) == 0 then
+			flow = 312
+			else
+			flow = 313
+			end
+		end
+		if flow == 312 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 315
+		end
+		if flow == 313 then
+			flow = 314
+		end
+		if flow == 314 then
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, num_instances) as u64), ((((a0 as u32) as u64))) as u32)
+			flow = 317
+		end
+		if flow == 315 then
+			flow = 8
+		end
+		if flow == 316 then
+			flow = 314
+		end
+		if flow == 317 then
+			flow = 6
+		end
+		if flow == 318 then
+			flow = 299
+		end
+		if flow == 319 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 322
+			else
+			flow = 323
+			end
+		end
+		if flow == 320 then
+			flow = 321
+		end
+		if flow == 321 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_SET_BASE as u64) then
+			flow = 345
+			else
+			flow = 346
+			end
+		end
+		if flow == 322 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 325
+		end
+		if flow == 323 then
+			flow = 324
+		end
+		if flow == 324 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 327
+		end
+		if flow == 325 then
+			flow = 8
+		end
+		if flow == 326 then
+			flow = 324
+		end
+		if flow == 327 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 328
+			else
+			flow = 329
+			end
+		end
+		if flow == 328 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 331
+		end
+		if flow == 329 then
+			flow = 330
+		end
+		if flow == 330 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			flow = 333
+		end
+		if flow == 331 then
+			flow = 8
+		end
+		if flow == 332 then
+			flow = 330
+		end
+		if flow == 333 then
+			if (((a0 as u32) as u64)) > (apm4r.VGT_INDEX_8 as u64) then
+			flow = 334
+			else
+			flow = 335
+			end
+		end
+		if flow == 334 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 337
+		end
+		if flow == 335 then
+			flow = 336
+		end
+		if flow == 336 then
+			t0 = 1
+			flow = 339
+		end
+		if flow == 337 then
+			flow = 8
+		end
+		if flow == 338 then
+			flow = 336
+		end
+		if flow == 339 then
+			if a0 == apm4r.VGT_INDEX_16 then
+				t0 = 2
+			elseif a0 == apm4r.VGT_INDEX_32 then
+				t0 = 4
+			end
+			flow = 342
+		end
+		if flow == 342 then
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_bytes) as u64), ((((t0 as u32) as u64))) as u32)
+			t0 -= 1
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_mask) as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 343
+		end
+		if flow == 343 then
+			flow = 6
+		end
+		if flow == 344 then
+			flow = 321
+		end
+		if flow == 345 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 348
+			else
+			flow = 349
+			end
+		end
+		if flow == 346 then
+			flow = 347
+		end
+		if flow == 347 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_INDEX_BASE as u64) then
+			flow = 370
+			else
+			flow = 371
+			end
+		end
+		if flow == 348 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 351
+		end
+		if flow == 349 then
+			flow = 350
+		end
+		if flow == 350 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 353
+		end
+		if flow == 351 then
+			flow = 8
+		end
+		if flow == 352 then
+			flow = 350
+		end
+		if flow == 353 then
+			if (((t1 as u32) as u64)) ~= 2 then
+			flow = 354
+			else
+			flow = 355
+			end
+		end
+		if flow == 354 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 357
+		end
+		if flow == 355 then
+			flow = 356
+		end
+		if flow == 356 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			flow = 359
+		end
+		if flow == 357 then
+			flow = 8
+		end
+		if flow == 358 then
+			flow = 356
+		end
+		if flow == 359 then
+			if (((a0 as u32) as u64)) ~= 1 then
+			flow = 360
+			else
+			flow = 361
+			end
+		end
+		if flow == 360 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 363
+		end
+		if flow == 361 then
+			flow = 362
+		end
+		if flow == 362 then
+			t0 = (((a3 + 8) as *u32)[0] as u64)
+			t1 = (((a3 + 12) as *u32)[0] as u64)
+			t1 <<= 32
+			t0 |= t1
+			a0 = (((((a3 + 0) as *u32)[0] as u64)) as u32) as u64
+			a0 &= 2
+			flow = 365
+		end
+		if flow == 363 then
+			flow = 8
+		end
+		if flow == 364 then
+			flow = 362
+		end
+		if flow == 365 then
+			if (((a0 as u32) as u64)) ~= 0 then
+			flow = 366
+			else
+			flow = 367
+			end
+		end
+		if flow == 366 then
+			_store64((&frame_sh as u64) + (offsetof(_Pm4Shadow, cs_indirect_base_va) as u64), (t0) as u64)
+			flow = 368
+		end
+		if flow == 367 then
+			_store64((&frame_sh as u64) + (offsetof(_Pm4Shadow, indirect_base_va) as u64), (t0) as u64)
+			flow = 368
+		end
+		if flow == 368 then
+			flow = 6
+		end
+		if flow == 369 then
+			flow = 347
+		end
+		if flow == 370 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 373
+			else
+			flow = 374
+			end
+		end
+		if flow == 371 then
+			flow = 372
+		end
+		if flow == 372 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_INDEX_BUFFER_SIZE as u64) then
+			flow = 395
+			else
+			flow = 396
+			end
+		end
+		if flow == 373 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 376
+		end
+		if flow == 374 then
+			flow = 375
+		end
+		if flow == 375 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 378
+		end
+		if flow == 376 then
+			flow = 8
+		end
+		if flow == 377 then
+			flow = 375
+		end
+		if flow == 378 then
+			if (((t1 as u32) as u64)) ~= 1 then
+			flow = 379
+			else
+			flow = 380
+			end
+		end
+		if flow == 379 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 382
+		end
+		if flow == 380 then
+			flow = 381
+		end
+		if flow == 381 then
+			t0 = (((a3 + 4) as *u32)[0] as u64)
+			t1 = (((a3 + 8) as *u32)[0] as u64)
+			t1 <<= 32
+			t0 |= t1
+			_store64((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_base_va) as u64), (t0) as u64)
+			a0 = v_mmu
+			a1 = t0
+			a2 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_bytes) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 384
+		end
+		if flow == 382 then
+			flow = 8
+		end
+		if flow == 383 then
+			flow = 381
+		end
+		if flow == 384 then
+			if a2 == 0 then
+			flow = 385
+			else
+			flow = 386
+			end
+		end
+		if flow == 385 then
+			a2 = 1
+			flow = 387
+		end
+		if flow == 386 then
+			flow = 387
+		end
+		if flow == 387 then
+			a3 = a2
+			a3 -= 1
+			_store64((&frame_bad_va as u64), (t0) as u64)
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 388
+		end
+		if flow == 388 then
+			if r0 == 0 then
+			flow = 389
+			else
+			flow = 390
+			end
+		end
+		if flow == 389 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 392
+		end
+		if flow == 390 then
+			flow = 391
+		end
+		if flow == 391 then
+			flow = 6
+		end
+		if flow == 392 then
+			flow = 10
+		end
+		if flow == 393 then
+			flow = 391
+		end
+		if flow == 394 then
+			flow = 372
+		end
+		if flow == 395 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 398
+			else
+			flow = 399
+			end
+		end
+		if flow == 396 then
+			flow = 397
+		end
+		if flow == 397 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_DRAW_INDEX_AUTO as u64) then
+			flow = 410
+			else
+			flow = 411
+			end
+		end
+		if flow == 398 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 401
+		end
+		if flow == 399 then
+			flow = 400
+		end
+		if flow == 400 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 403
+		end
+		if flow == 401 then
+			flow = 8
+		end
+		if flow == 402 then
+			flow = 400
+		end
+		if flow == 403 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 404
+			else
+			flow = 405
+			end
+		end
+		if flow == 404 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 407
+		end
+		if flow == 405 then
+			flow = 406
+		end
+		if flow == 406 then
+			flow = 6
+		end
+		if flow == 407 then
+			flow = 8
+		end
+		if flow == 408 then
+			flow = 406
+		end
+		if flow == 409 then
+			flow = 397
+		end
+		if flow == 410 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 413
+			else
+			flow = 414
+			end
+		end
+		if flow == 411 then
+			flow = 412
+		end
+		if flow == 412 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_DRAW_INDEX_2 as u64) then
+			flow = 443
+			else
+			flow = 444
+			end
+		end
+		if flow == 413 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 416
+		end
+		if flow == 414 then
+			flow = 415
+		end
+		if flow == 415 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 418
+		end
+		if flow == 416 then
+			flow = 8
+		end
+		if flow == 417 then
+			flow = 415
+		end
+		if flow == 418 then
+			if (((t1 as u32) as u64)) ~= 1 then
+			flow = 419
+			else
+			flow = 420
+			end
+		end
+		if flow == 419 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 422
+		end
+		if flow == 420 then
+			flow = 421
+		end
+		if flow == 421 then
+			t0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			flow = 424
+		end
+		if flow == 422 then
+			flow = 8
+		end
+		if flow == 423 then
+			flow = 421
+		end
+		if flow == 424 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 425
+			else
+			flow = 426
+			end
+		end
+		if flow == 425 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 428
+		end
+		if flow == 426 then
+			flow = 427
+		end
+		if flow == 427 then
+			t0 = (((((a3 + 8) as *u32)[0] as u64)) as u32) as u64
+			flow = 430
+		end
+		if flow == 428 then
+			flow = 8
+		end
+		if flow == 429 then
+			flow = 427
+		end
+		if flow == 430 then
+			if (((t0 as u32) as u64)) ~= (apm4r.DI_SRC_SEL_AUTO_INDEX as u64) then
+			flow = 431
+			else
+			flow = 432
+			end
+		end
+		if flow == 431 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 434
+		end
+		if flow == 432 then
+			flow = 433
+		end
+		if flow == 433 then
+			a0 = v_mmu
+			a1 = (&frame_sh) as u64
+			a2 = 0
+			a3 = (&frame_bad_va) as u64
+			r0 = _check_draw_state(a0, a1, a2, a3)
+			flow = 436
+		end
+		if flow == 434 then
+			flow = 8
+		end
+		if flow == 435 then
+			flow = 433
+		end
+		if flow == 436 then
+			if r0 ~= PM4_OK then
+			flow = 437
+			else
+			flow = 438
+			end
+		end
+		if flow == 437 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			flow = 440
+		end
+		if flow == 438 then
+			flow = 439
+		end
+		if flow == 439 then
+			flow = 6
+		end
+		if flow == 440 then
+			flow = 10
+		end
+		if flow == 441 then
+			flow = 439
+		end
+		if flow == 442 then
+			flow = 412
+		end
+		if flow == 443 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 446
+			else
+			flow = 447
+			end
+		end
+		if flow == 444 then
+			flow = 445
+		end
+		if flow == 445 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_DRAW_INDEX_INDIRECT as u64) then
+			flow = 487
+			else
+			flow = 488
+			end
+		end
+		if flow == 446 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 449
+		end
+		if flow == 447 then
+			flow = 448
+		end
+		if flow == 448 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 451
+		end
+		if flow == 449 then
+			flow = 8
+		end
+		if flow == 450 then
+			flow = 448
+		end
+		if flow == 451 then
+			if (((t1 as u32) as u64)) ~= 4 then
+			flow = 452
+			else
+			flow = 453
+			end
+		end
+		if flow == 452 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 455
+		end
+		if flow == 453 then
+			flow = 454
+		end
+		if flow == 454 then
+			t0 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_bytes) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 457
+		end
+		if flow == 455 then
+			flow = 8
+		end
+		if flow == 456 then
+			flow = 454
+		end
+		if flow == 457 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 458
+			else
+			flow = 459
+			end
+		end
+		if flow == 458 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 461
+		end
+		if flow == 459 then
+			flow = 460
+		end
+		if flow == 460 then
+			t0 = (((((a3 + 16) as *u32)[0] as u64)) as u32) as u64
+			t1 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			flow = 463
+		end
+		if flow == 461 then
+			flow = 8
+		end
+		if flow == 462 then
+			flow = 460
+		end
+		if flow == 463 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 464
+			else
+			flow = 465
+			end
+		end
+		if flow == 464 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 467
+		end
+		if flow == 465 then
+			flow = 466
+		end
+		if flow == 466 then
+			if (((t0 as u32) as u64)) > (((t1 as u32) as u64)) then
+			flow = 469
+			else
+			flow = 470
+			end
+		end
+		if flow == 467 then
+			flow = 8
+		end
+		if flow == 468 then
+			flow = 466
+		end
+		if flow == 469 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 472
+		end
+		if flow == 470 then
+			flow = 471
+		end
+		if flow == 471 then
+			a1 = (((a3 + 8) as *u32)[0] as u64)
+			a2 = (((a3 + 12) as *u32)[0] as u64)
+			a2 <<= 32
+			a1 |= a2
+			_store64((&frame_bad_va as u64), (a1) as u64)
+			a2 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_bytes) as u64)) as *u32)[0] as u64)) as u32) as u64
+			a2 *= t0
+			a3 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_mask) as u64)) as *u32)[0] as u64)) as u32) as u64
+			a0 = v_mmu
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 474
+		end
+		if flow == 472 then
+			flow = 8
+		end
+		if flow == 473 then
+			flow = 471
+		end
+		if flow == 474 then
+			if r0 == 0 then
+			flow = 475
+			else
+			flow = 476
+			end
+		end
+		if flow == 475 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 478
+		end
+		if flow == 476 then
+			flow = 477
+		end
+		if flow == 477 then
+			a0 = v_mmu
+			a1 = (&frame_sh) as u64
+			a2 = 0
+			a3 = (&frame_bad_va) as u64
+			r0 = _check_draw_state(a0, a1, a2, a3)
+			flow = 480
+		end
+		if flow == 478 then
+			flow = 10
+		end
+		if flow == 479 then
+			flow = 477
+		end
+		if flow == 480 then
+			if r0 ~= PM4_OK then
+			flow = 481
+			else
+			flow = 482
+			end
+		end
+		if flow == 481 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			flow = 484
+		end
+		if flow == 482 then
+			flow = 483
+		end
+		if flow == 483 then
+			flow = 6
+		end
+		if flow == 484 then
+			flow = 10
+		end
+		if flow == 485 then
+			flow = 483
+		end
+		if flow == 486 then
+			flow = 445
+		end
+		if flow == 487 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 490
+			else
+			flow = 491
+			end
+		end
+		if flow == 488 then
+			flow = 489
+		end
+		if flow == 489 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_DRAW_INDEX_INDIRECT_MULTI as u64) then
+			flow = 544
+			else
+			flow = 545
+			end
+		end
+		if flow == 490 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 493
+		end
+		if flow == 491 then
+			flow = 492
+		end
+		if flow == 492 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 495
+		end
+		if flow == 493 then
+			flow = 8
+		end
+		if flow == 494 then
+			flow = 492
+		end
+		if flow == 495 then
+			if (((t1 as u32) as u64)) ~= 3 then
+			flow = 496
+			else
+			flow = 497
+			end
+		end
+		if flow == 496 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 499
+		end
+		if flow == 497 then
+			flow = 498
+		end
+		if flow == 498 then
+			t0 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, dirty_cs_pfp) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 501
+		end
+		if flow == 499 then
+			flow = 8
+		end
+		if flow == 500 then
+			flow = 498
+		end
+		if flow == 501 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 502
+			else
+			flow = 503
+			end
+		end
+		if flow == 502 then
+			r0 = PM4_ERR_HAZARD as u64
+			flow = 505
+		end
+		if flow == 503 then
+			flow = 504
+		end
+		if flow == 504 then
+			t0 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_bytes) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 507
+		end
+		if flow == 505 then
+			flow = 8
+		end
+		if flow == 506 then
+			flow = 504
+		end
+		if flow == 507 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 508
+			else
+			flow = 509
+			end
+		end
+		if flow == 508 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 511
+		end
+		if flow == 509 then
+			flow = 510
+		end
+		if flow == 510 then
+			t0 = ((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_base_va) as u64)) as *u64)[0] as u64)
+			flow = 513
+		end
+		if flow == 511 then
+			flow = 8
+		end
+		if flow == 512 then
+			flow = 510
+		end
+		if flow == 513 then
+			if t0 == 0 then
+			flow = 514
+			else
+			flow = 515
+			end
+		end
+		if flow == 514 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 517
+		end
+		if flow == 515 then
+			flow = 516
+		end
+		if flow == 516 then
+			t1 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_mask) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 &= t1
+			flow = 519
+		end
+		if flow == 517 then
+			flow = 8
+		end
+		if flow == 518 then
+			flow = 516
+		end
+		if flow == 519 then
+			if t0 ~= 0 then
+			flow = 520
+			else
+			flow = 521
+			end
+		end
+		if flow == 520 then
+			r0 = PM4_ERR_ALIGN as u64
+			flow = 523
+		end
+		if flow == 521 then
+			flow = 522
+		end
+		if flow == 522 then
+			t1 = ((((&frame_sh as u64) + (offsetof(_Pm4Shadow, indirect_base_va) as u64)) as *u64)[0] as u64)
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 &= 3
+			flow = 525
+		end
+		if flow == 523 then
+			flow = 8
+		end
+		if flow == 524 then
+			flow = 522
+		end
+		if flow == 525 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 526
+			else
+			flow = 527
+			end
+		end
+		if flow == 526 then
+			r0 = PM4_ERR_ALIGN as u64
+			flow = 529
+		end
+		if flow == 527 then
+			flow = 528
+		end
+		if flow == 528 then
+			t1 += a0
+			_store64((&frame_bad_va as u64), (t1) as u64)
+			a0 = v_mmu
+			a1 = t1
+			a2 = 16
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 531
+		end
+		if flow == 529 then
+			flow = 8
+		end
+		if flow == 530 then
+			flow = 528
+		end
+		if flow == 531 then
+			if r0 == 0 then
+			flow = 532
+			else
+			flow = 533
+			end
+		end
+		if flow == 532 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 535
+		end
+		if flow == 533 then
+			flow = 534
+		end
+		if flow == 534 then
+			t0 = 0
+			_store64((&frame_sh as u64) + (offsetof(_Pm4Shadow, vs_ud) as u64) + 24, (t0) as u64)
+			a0 = v_mmu
+			a1 = (&frame_sh) as u64
+			a2 = 1
+			a3 = (&frame_bad_va) as u64
+			r0 = _check_draw_state(a0, a1, a2, a3)
+			flow = 537
+		end
+		if flow == 535 then
+			flow = 10
+		end
+		if flow == 536 then
+			flow = 534
+		end
+		if flow == 537 then
+			if r0 ~= PM4_OK then
+			flow = 538
+			else
+			flow = 539
+			end
+		end
+		if flow == 538 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			flow = 541
+		end
+		if flow == 539 then
+			flow = 540
+		end
+		if flow == 540 then
+			flow = 6
+		end
+		if flow == 541 then
+			flow = 10
+		end
+		if flow == 542 then
+			flow = 540
+		end
+		if flow == 543 then
+			flow = 489
+		end
+		if flow == 544 then
+			flow = 5
+		end
+		if flow == 545 then
+			flow = 546
+		end
+		if flow == 546 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_DRAW_INDIRECT_MULTI as u64) then
+			flow = 551
+			else
+			flow = 549
+			end
+		end
+		if flow == 547 then
+			flow = 546
+		end
+		if flow == 549 then
+			flow = 550
+		end
+		if flow == 550 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_DISPATCH_DIRECT as u64) then
+			flow = 640
+			else
+			flow = 641
+			end
+		end
+		if flow == 551 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 552
+			else
+			flow = 553
+			end
+		end
+		if flow == 552 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 555
+		end
+		if flow == 553 then
+			flow = 554
+		end
+		if flow == 554 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 557
+		end
+		if flow == 555 then
+			flow = 8
+		end
+		if flow == 556 then
+			flow = 554
+		end
+		if flow == 557 then
+			if (((t1 as u32) as u64)) ~= 8 then
+			flow = 558
+			else
+			flow = 559
+			end
+		end
+		if flow == 558 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 561
+		end
+		if flow == 559 then
+			flow = 560
+		end
+		if flow == 560 then
+			t0 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, dirty_cs_pfp) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 563
+		end
+		if flow == 561 then
+			flow = 8
+		end
+		if flow == 562 then
+			flow = 560
+		end
+		if flow == 563 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 564
+			else
+			flow = 565
+			end
+		end
+		if flow == 564 then
+			r0 = PM4_ERR_HAZARD as u64
+			flow = 567
+		end
+		if flow == 565 then
+			flow = 566
+		end
+		if flow == 566 then
+			t0 = ((((((&frame_pkt_op as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 569
+		end
+		if flow == 567 then
+			flow = 8
+		end
+		if flow == 568 then
+			flow = 566
+		end
+		if flow == 569 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_DRAW_INDEX_INDIRECT_MULTI as u64) then
+			flow = 570
+			else
+			flow = 571
+			end
+		end
+		if flow == 570 then
+			t0 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_bytes) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 573
+		end
+		if flow == 571 then
+			flow = 572
+		end
+		if flow == 572 then
+			t1 = ((((&frame_sh as u64) + (offsetof(_Pm4Shadow, indirect_base_va) as u64)) as *u64)[0] as u64)
+			flow = 590
+		end
+		if flow == 573 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 574
+			else
+			flow = 575
+			end
+		end
+		if flow == 574 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 577
+		end
+		if flow == 575 then
+			flow = 576
+		end
+		if flow == 576 then
+			t0 = ((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_base_va) as u64)) as *u64)[0] as u64)
+			flow = 579
+		end
+		if flow == 577 then
+			flow = 8
+		end
+		if flow == 578 then
+			flow = 576
+		end
+		if flow == 579 then
+			if t0 == 0 then
+			flow = 580
+			else
+			flow = 581
+			end
+		end
+		if flow == 580 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 583
+		end
+		if flow == 581 then
+			flow = 582
+		end
+		if flow == 582 then
+			t1 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, index_mask) as u64)) as *u32)[0] as u64)) as u32) as u64
+			t0 &= t1
+			flow = 585
+		end
+		if flow == 583 then
+			flow = 8
+		end
+		if flow == 584 then
+			flow = 582
+		end
+		if flow == 585 then
+			if t0 ~= 0 then
+			flow = 586
+			else
+			flow = 587
+			end
+		end
+		if flow == 586 then
+			r0 = PM4_ERR_ALIGN as u64
+			flow = 588
+		end
+		if flow == 587 then
+			flow = 572
+		end
+		if flow == 588 then
+			flow = 8
+		end
+		if flow == 589 then
+			flow = 572
+		end
+		if flow == 590 then
+			if t1 == 0 then
+			flow = 591
+			else
+			flow = 592
+			end
+		end
+		if flow == 591 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 594
+		end
+		if flow == 592 then
+			flow = 593
+		end
+		if flow == 593 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 &= 3
+			flow = 596
+		end
+		if flow == 594 then
+			flow = 8
+		end
+		if flow == 595 then
+			flow = 593
+		end
+		if flow == 596 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 597
+			else
+			flow = 598
+			end
+		end
+		if flow == 597 then
+			r0 = PM4_ERR_ALIGN as u64
+			flow = 600
+		end
+		if flow == 598 then
+			flow = 599
+		end
+		if flow == 599 then
+			a1 = (((((a3 + 20) as *u32)[0] as u64)) as u32) as u64
+			flow = 602
+		end
+		if flow == 600 then
+			flow = 8
+		end
+		if flow == 601 then
+			flow = 599
+		end
+		if flow == 602 then
+			if (((a1 as u32) as u64)) == 0 then
+			flow = 603
+			else
+			flow = 604
+			end
+		end
+		if flow == 603 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 606
+		end
+		if flow == 604 then
+			flow = 605
+		end
+		if flow == 605 then
+			t0 = (((((a3 + 32) as *u32)[0] as u64)) as u32) as u64
+			a2 = a1
+			a2 *= t0
+			flow = 608
+		end
+		if flow == 606 then
+			flow = 8
+		end
+		if flow == 607 then
+			flow = 605
+		end
+		if flow == 608 then
+			if a2 < 16 then
+			flow = 609
+			else
+			flow = 610
+			end
+		end
+		if flow == 609 then
+			a2 = 16
+			flow = 611
+		end
+		if flow == 610 then
+			flow = 611
+		end
+		if flow == 611 then
+			t1 += a0
+			_store64((&frame_bad_va as u64), (t1) as u64)
+			a0 = v_mmu
+			a1 = t1
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 612
+		end
+		if flow == 612 then
+			if r0 == 0 then
+			flow = 613
+			else
+			flow = 614
+			end
+		end
+		if flow == 613 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 616
+		end
+		if flow == 614 then
+			flow = 615
+		end
+		if flow == 615 then
+			a3 = cur
+			a3 <<= 2
+			a3 += base
+			t0 = (((((a3 + 16) as *u32)[0] as u64)) as u32) as u64
+			t1 = (apm4r.S_2C3_COUNT_INDIRECT_ENABLE as u64)
+			t0 &= (((t1 as u32) as u64))
+			flow = 618
+		end
+		if flow == 616 then
+			flow = 10
+		end
+		if flow == 617 then
+			flow = 615
+		end
+		if flow == 618 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 619
+			else
+			flow = 620
+			end
+		end
+		if flow == 619 then
+			t0 = (((a3 + 24) as *u32)[0] as u64)
+			t1 = (((a3 + 28) as *u32)[0] as u64)
+			t1 <<= 32
+			t0 |= t1
+			_store64((&frame_bad_va as u64), (t0) as u64)
+			t1 = t0
+			t1 &= 3
+			flow = 622
+		end
+		if flow == 620 then
+			flow = 621
+		end
+		if flow == 621 then
+			t0 = 0
+			_store64((&frame_sh as u64) + (offsetof(_Pm4Shadow, vs_ud) as u64) + 24, (t0) as u64)
+			a0 = v_mmu
+			a1 = (&frame_sh) as u64
+			a2 = 1
+			a3 = (&frame_bad_va) as u64
+			r0 = _check_draw_state(a0, a1, a2, a3)
+			flow = 633
+		end
+		if flow == 622 then
+			if t1 ~= 0 then
+			flow = 623
+			else
+			flow = 624
+			end
+		end
+		if flow == 623 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_ALIGN as u64
+			flow = 626
+		end
+		if flow == 624 then
+			flow = 625
+		end
+		if flow == 625 then
+			a0 = v_mmu
+			a1 = t0
+			a2 = 4
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 628
+		end
+		if flow == 626 then
+			flow = 10
+		end
+		if flow == 627 then
+			flow = 625
+		end
+		if flow == 628 then
+			if r0 == 0 then
+			flow = 629
+			else
+			flow = 630
+			end
+		end
+		if flow == 629 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 631
+		end
+		if flow == 630 then
+			flow = 621
+		end
+		if flow == 631 then
+			flow = 10
+		end
+		if flow == 632 then
+			flow = 621
+		end
+		if flow == 633 then
+			if r0 ~= PM4_OK then
+			flow = 634
+			else
+			flow = 635
+			end
+		end
+		if flow == 634 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			flow = 637
+		end
+		if flow == 635 then
+			flow = 636
+		end
+		if flow == 636 then
+			flow = 6
+		end
+		if flow == 637 then
+			flow = 10
+		end
+		if flow == 638 then
+			flow = 636
+		end
+		if flow == 639 then
+			flow = 550
+		end
+		if flow == 640 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 643
+		end
+		if flow == 641 then
+			flow = 642
+		end
+		if flow == 642 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_DISPATCH_INDIRECT as u64) then
+			flow = 683
+			else
+			flow = 684
+			end
+		end
+		if flow == 643 then
+			if (((t1 as u32) as u64)) ~= 3 then
+			flow = 644
+			else
+			flow = 645
+			end
+		end
+		if flow == 644 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 647
+		end
+		if flow == 645 then
+			flow = 646
+		end
+		if flow == 646 then
+			t0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			flow = 649
+		end
+		if flow == 647 then
+			flow = 8
+		end
+		if flow == 648 then
+			flow = 646
+		end
+		if flow == 649 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 650
+			else
+			flow = 651
+			end
+		end
+		if flow == 650 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 653
+		end
+		if flow == 651 then
+			flow = 652
+		end
+		if flow == 652 then
+			t0 = (((((a3 + 8) as *u32)[0] as u64)) as u32) as u64
+			flow = 655
+		end
+		if flow == 653 then
+			flow = 8
+		end
+		if flow == 654 then
+			flow = 652
+		end
+		if flow == 655 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 656
+			else
+			flow = 657
+			end
+		end
+		if flow == 656 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 659
+		end
+		if flow == 657 then
+			flow = 658
+		end
+		if flow == 658 then
+			t0 = (((((a3 + 12) as *u32)[0] as u64)) as u32) as u64
+			flow = 661
+		end
+		if flow == 659 then
+			flow = 8
+		end
+		if flow == 660 then
+			flow = 658
+		end
+		if flow == 661 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 662
+			else
+			flow = 663
+			end
+		end
+		if flow == 662 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 665
+		end
+		if flow == 663 then
+			flow = 664
+		end
+		if flow == 664 then
+			t0 = (((((a3 + 16) as *u32)[0] as u64)) as u32) as u64
+			t0 &= 1
+			flow = 667
+		end
+		if flow == 665 then
+			flow = 8
+		end
+		if flow == 666 then
+			flow = 664
+		end
+		if flow == 667 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 668
+			else
+			flow = 669
+			end
+		end
+		if flow == 668 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 671
+		end
+		if flow == 669 then
+			flow = 670
+		end
+		if flow == 670 then
+			a0 = v_mmu
+			a1 = (&frame_sh) as u64
+			a2 = (&frame_bad_va) as u64
+			r0 = _check_dispatch_state(a0, a1, a2)
+			flow = 673
+		end
+		if flow == 671 then
+			flow = 8
+		end
+		if flow == 672 then
+			flow = 670
+		end
+		if flow == 673 then
+			if r0 ~= PM4_OK then
+			flow = 674
+			else
+			flow = 675
+			end
+		end
+		if flow == 674 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			flow = 677
+		end
+		if flow == 675 then
+			flow = 676
+		end
+		if flow == 676 then
+			if (((queue as u32) as u64)) == QUEUE_GFX then
+			flow = 679
+			else
+			flow = 680
+			end
+		end
+		if flow == 677 then
+			flow = 10
+		end
+		if flow == 678 then
+			flow = 676
+		end
+		if flow == 679 then
+			t0 = 1
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, dirty_cs_pfp) as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 681
+		end
+		if flow == 680 then
+			flow = 681
+		end
+		if flow == 681 then
+			flow = 6
+		end
+		if flow == 682 then
+			flow = 642
+		end
+		if flow == 683 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 686
+			else
+			flow = 687
+			end
+		end
+		if flow == 684 then
+			flow = 685
+		end
+		if flow == 685 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_DMA_DATA as u64) then
+			flow = 757
+			else
+			flow = 758
+			end
+		end
+		if flow == 686 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 689
+		end
+		if flow == 687 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 712
+		end
+		if flow == 688 then
+			a0 = v_mmu
+			a1 = (&frame_sh) as u64
+			a2 = (&frame_bad_va) as u64
+			r0 = _check_dispatch_state(a0, a1, a2)
+			flow = 747
+		end
+		if flow == 689 then
+			if (((t1 as u32) as u64)) ~= 2 then
+			flow = 690
+			else
+			flow = 691
+			end
+		end
+		if flow == 690 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 693
+		end
+		if flow == 691 then
+			flow = 692
+		end
+		if flow == 692 then
+			t0 = (((((a3 + 12) as *u32)[0] as u64)) as u32) as u64
+			t0 &= 1
+			flow = 695
+		end
+		if flow == 693 then
+			flow = 8
+		end
+		if flow == 694 then
+			flow = 692
+		end
+		if flow == 695 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 696
+			else
+			flow = 697
+			end
+		end
+		if flow == 696 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 699
+		end
+		if flow == 697 then
+			flow = 698
+		end
+		if flow == 698 then
+			t0 = (((a3 + 4) as *u32)[0] as u64)
+			t1 = (((a3 + 8) as *u32)[0] as u64)
+			t1 <<= 32
+			t0 |= t1
+			_store64((&frame_bad_va as u64), (t0) as u64)
+			t1 = t0
+			t1 &= 3
+			flow = 701
+		end
+		if flow == 699 then
+			flow = 8
+		end
+		if flow == 700 then
+			flow = 698
+		end
+		if flow == 701 then
+			if t1 ~= 0 then
+			flow = 702
+			else
+			flow = 703
+			end
+		end
+		if flow == 702 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_ALIGN as u64
+			flow = 705
+		end
+		if flow == 703 then
+			flow = 704
+		end
+		if flow == 704 then
+			a0 = v_mmu
+			a1 = t0
+			a2 = 12
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 707
+		end
+		if flow == 705 then
+			flow = 10
+		end
+		if flow == 706 then
+			flow = 704
+		end
+		if flow == 707 then
+			if r0 == 0 then
+			flow = 708
+			else
+			flow = 709
+			end
+		end
+		if flow == 708 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 710
+		end
+		if flow == 709 then
+			flow = 688
+		end
+		if flow == 710 then
+			flow = 10
+		end
+		if flow == 711 then
+			flow = 688
+		end
+		if flow == 712 then
+			if (((t1 as u32) as u64)) ~= 1 then
+			flow = 713
+			else
+			flow = 714
+			end
+		end
+		if flow == 713 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 716
+		end
+		if flow == 714 then
+			flow = 715
+		end
+		if flow == 715 then
+			t0 = ((((((&frame_sh as u64) + (offsetof(_Pm4Shadow, dirty_cs_pfp) as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 718
+		end
+		if flow == 716 then
+			flow = 8
+		end
+		if flow == 717 then
+			flow = 715
+		end
+		if flow == 718 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 719
+			else
+			flow = 720
+			end
+		end
+		if flow == 719 then
+			r0 = PM4_ERR_HAZARD as u64
+			flow = 722
+		end
+		if flow == 720 then
+			flow = 721
+		end
+		if flow == 721 then
+			t0 = (((((a3 + 8) as *u32)[0] as u64)) as u32) as u64
+			t0 &= 1
+			flow = 724
+		end
+		if flow == 722 then
+			flow = 8
+		end
+		if flow == 723 then
+			flow = 721
+		end
+		if flow == 724 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 725
+			else
+			flow = 726
+			end
+		end
+		if flow == 725 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 728
+		end
+		if flow == 726 then
+			flow = 727
+		end
+		if flow == 727 then
+			t1 = ((((&frame_sh as u64) + (offsetof(_Pm4Shadow, cs_indirect_base_va) as u64)) as *u64)[0] as u64)
+			flow = 730
+		end
+		if flow == 728 then
+			flow = 8
+		end
+		if flow == 729 then
+			flow = 727
+		end
+		if flow == 730 then
+			if t1 == 0 then
+			flow = 731
+			else
+			flow = 732
+			end
+		end
+		if flow == 731 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 734
+		end
+		if flow == 732 then
+			flow = 733
+		end
+		if flow == 733 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			t1 += a0
+			_store64((&frame_bad_va as u64), (t1) as u64)
+			t0 = t1
+			t0 &= 3
+			flow = 736
+		end
+		if flow == 734 then
+			flow = 8
+		end
+		if flow == 735 then
+			flow = 733
+		end
+		if flow == 736 then
+			if t0 ~= 0 then
+			flow = 737
+			else
+			flow = 738
+			end
+		end
+		if flow == 737 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_ALIGN as u64
+			flow = 740
+		end
+		if flow == 738 then
+			flow = 739
+		end
+		if flow == 739 then
+			a0 = v_mmu
+			a1 = t1
+			a2 = 12
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 742
+		end
+		if flow == 740 then
+			flow = 10
+		end
+		if flow == 741 then
+			flow = 739
+		end
+		if flow == 742 then
+			if r0 == 0 then
+			flow = 743
+			else
+			flow = 744
+			end
+		end
+		if flow == 743 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 745
+		end
+		if flow == 744 then
+			flow = 688
+		end
+		if flow == 745 then
+			flow = 10
+		end
+		if flow == 746 then
+			flow = 688
+		end
+		if flow == 747 then
+			if r0 ~= PM4_OK then
+			flow = 748
+			else
+			flow = 749
+			end
+		end
+		if flow == 748 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			flow = 751
+		end
+		if flow == 749 then
+			flow = 750
+		end
+		if flow == 750 then
+			if (((queue as u32) as u64)) == QUEUE_GFX then
+			flow = 753
+			else
+			flow = 754
+			end
+		end
+		if flow == 751 then
+			flow = 10
+		end
+		if flow == 752 then
+			flow = 750
+		end
+		if flow == 753 then
+			t0 = 1
+			_store32((&frame_sh as u64) + (offsetof(_Pm4Shadow, dirty_cs_pfp) as u64), ((((t0 as u32) as u64))) as u32)
+			flow = 755
+		end
+		if flow == 754 then
+			flow = 755
+		end
+		if flow == 755 then
+			flow = 6
+		end
+		if flow == 756 then
+			flow = 685
+		end
+		if flow == 757 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 760
+		end
+		if flow == 758 then
+			flow = 759
+		end
+		if flow == 759 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_WRITE_DATA as u64) then
+			flow = 809
+			else
+			flow = 810
+			end
+		end
+		if flow == 760 then
+			if (((t1 as u32) as u64)) ~= 5 then
+			flow = 761
+			else
+			flow = 762
+			end
+		end
+		if flow == 761 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 764
+		end
+		if flow == 762 then
+			flow = 763
+		end
+		if flow == 763 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			flow = 766
+		end
+		if flow == 764 then
+			flow = 8
+		end
+		if flow == 765 then
+			flow = 763
+		end
+		if flow == 766 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 767
+			else
+			flow = 768
+			end
+		end
+		if flow == 767 then
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 &= 1
+			flow = 770
+		end
+		if flow == 768 then
+			flow = 769
+		end
+		if flow == 769 then
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 >>= 29
+			t0 &= 3
+			flow = 775
+		end
+		if flow == 770 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 771
+			else
+			flow = 772
+			end
+		end
+		if flow == 771 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 773
+		end
+		if flow == 772 then
+			flow = 769
+		end
+		if flow == 773 then
+			flow = 8
+		end
+		if flow == 774 then
+			flow = 769
+		end
+		if flow == 775 then
+			if (((t0 as u32) as u64)) == 1 then
+			flow = 776
+			else
+			flow = 777
+			end
+		end
+		if flow == 776 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 779
+		end
+		if flow == 777 then
+			flow = 778
+		end
+		if flow == 778 then
+			t1 = (((((a0 as u32) as u64))) as u32) as u64
+			t1 >>= 20
+			t1 &= 3
+			flow = 781
+		end
+		if flow == 779 then
+			flow = 8
+		end
+		if flow == 780 then
+			flow = 778
+		end
+		if flow == 781 then
+			if (((t1 as u32) as u64)) == 1 then
+			flow = 782
+			else
+			flow = 783
+			end
+		end
+		if flow == 782 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 785
+		end
+		if flow == 783 then
+			flow = 784
+		end
+		if flow == 784 then
+			a1 = (((((a3 + 24) as *u32)[0] as u64)) as u32) as u64
+			t1 = 0x03ffffff
+			a1 &= (((t1 as u32) as u64))
+			flow = 787
+		end
+		if flow == 785 then
+			flow = 8
+		end
+		if flow == 786 then
+			flow = 784
+		end
+		if flow == 787 then
+			if (((a1 as u32) as u64)) == 0 then
+			flow = 788
+			else
+			flow = 789
+			end
+		end
+		if flow == 788 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 791
+		end
+		if flow == 789 then
+			flow = 790
+		end
+		if flow == 790 then
+			_store32((&frame_reg_cur as u64), ((((t0 as u32) as u64))) as u32)
+			_store32((&frame_reg_end as u64), ((((a1 as u32) as u64))) as u32)
+			t0 = (((a3 + 16) as *u32)[0] as u64)
+			t1 = (((a3 + 20) as *u32)[0] as u64)
+			t1 <<= 32
+			t0 |= t1
+			_store64((&frame_bad_va as u64), (t0) as u64)
+			a0 = v_mmu
+			a2 = a1
+			a1 = t0
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 793
+		end
+		if flow == 791 then
+			flow = 8
+		end
+		if flow == 792 then
+			flow = 790
+		end
+		if flow == 793 then
+			if r0 == 0 then
+			flow = 794
+			else
+			flow = 795
+			end
+		end
+		if flow == 794 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 797
+		end
+		if flow == 795 then
+			flow = 796
+		end
+		if flow == 796 then
+			t0 = ((((((&frame_reg_cur as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 799
+		end
+		if flow == 797 then
+			flow = 10
+		end
+		if flow == 798 then
+			flow = 796
+		end
+		if flow == 799 then
+			if (((t0 as u32) as u64)) ~= 2 then
+			flow = 800
+			else
+			flow = 801
+			end
+		end
+		if flow == 800 then
+			a3 = cur
+			a3 <<= 2
+			a3 += base
+			t0 = (((a3 + 8) as *u32)[0] as u64)
+			t1 = (((a3 + 12) as *u32)[0] as u64)
+			t1 <<= 32
+			t0 |= t1
+			_store64((&frame_bad_va as u64), (t0) as u64)
+			a0 = v_mmu
+			a1 = t0
+			a2 = ((((&frame_reg_end as u64)) as *u32)[0] as u64)
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 803
+		end
+		if flow == 801 then
+			flow = 802
+		end
+		if flow == 802 then
+			flow = 6
+		end
+		if flow == 803 then
+			if r0 == 0 then
+			flow = 804
+			else
+			flow = 805
+			end
+		end
+		if flow == 804 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 806
+		end
+		if flow == 805 then
+			flow = 802
+		end
+		if flow == 806 then
+			flow = 10
+		end
+		if flow == 807 then
+			flow = 802
+		end
+		if flow == 808 then
+			flow = 759
+		end
+		if flow == 809 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 812
+		end
+		if flow == 810 then
+			flow = 811
+		end
+		if flow == 811 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_EVENT_WRITE as u64) then
+			flow = 852
+			else
+			flow = 853
+			end
+		end
+		if flow == 812 then
+			if (((t1 as u32) as u64)) < 3 then
+			flow = 813
+			else
+			flow = 814
+			end
+		end
+		if flow == 813 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 816
+		end
+		if flow == 814 then
+			flow = 815
+		end
+		if flow == 815 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 >>= 8
+			t0 &= 0xf
+			flow = 818
+		end
+		if flow == 816 then
+			flow = 8
+		end
+		if flow == 817 then
+			flow = 815
+		end
+		if flow == 818 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 819
+			else
+			flow = 820
+			end
+		end
+		if flow == 819 then
+			r0 = PM4_ERR_PRIV_BIT as u64
+			flow = 822
+		end
+		if flow == 820 then
+			flow = 821
+		end
+		if flow == 821 then
+			if (((t0 as u32) as u64)) ~= 1 then
+			flow = 824
+			else
+			flow = 825
+			end
+		end
+		if flow == 822 then
+			flow = 8
+		end
+		if flow == 823 then
+			flow = 821
+		end
+		if flow == 824 then
+			if (((t0 as u32) as u64)) ~= 2 then
+			flow = 827
+			else
+			flow = 828
+			end
+		end
+		if flow == 825 then
+			flow = 826
+		end
+		if flow == 826 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 833
+			else
+			flow = 834
+			end
+		end
+		if flow == 827 then
+			if (((t0 as u32) as u64)) ~= 5 then
+			flow = 829
+			else
+			flow = 830
+			end
+		end
+		if flow == 828 then
+			flow = 826
+		end
+		if flow == 829 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 831
+		end
+		if flow == 830 then
+			flow = 826
+		end
+		if flow == 831 then
+			flow = 8
+		end
+		if flow == 832 then
+			flow = 826
+		end
+		if flow == 833 then
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			t0 >>= 30
+			flow = 836
+		end
+		if flow == 834 then
+			flow = 835
+		end
+		if flow == 835 then
+			t0 = (((((a0 as u32) as u64))) as u32) as u64
+			a2 = 0x10000
+			t0 &= (((a2 as u32) as u64))
+			flow = 841
+		end
+		if flow == 836 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 837
+			else
+			flow = 838
+			end
+		end
+		if flow == 837 then
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 839
+		end
+		if flow == 838 then
+			flow = 835
+		end
+		if flow == 839 then
+			flow = 8
+		end
+		if flow == 840 then
+			flow = 835
+		end
+		if flow == 841 then
+			if (((t0 as u32) as u64)) ~= 0 then
+			flow = 842
+			else
+			flow = 843
+			end
+		end
+		if flow == 842 then
+			a2 = 4
+			flow = 844
+		end
+		if flow == 843 then
+			a2 = (((((t1 as u32) as u64))) as u32) as u64
+			a2 -= 2
+			a2 <<= 2
+			flow = 844
+		end
+		if flow == 844 then
+			t0 = (((a3 + 8) as *u32)[0] as u64)
+			t1 = (((a3 + 12) as *u32)[0] as u64)
+			t1 <<= 32
+			t0 |= t1
+			_store64((&frame_bad_va as u64), (t0) as u64)
+			a0 = v_mmu
+			a1 = t0
+			a3 = 3
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 845
+		end
+		if flow == 845 then
+			if r0 == 0 then
+			flow = 846
+			else
+			flow = 847
+			end
+		end
+		if flow == 846 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 849
+		end
+		if flow == 847 then
+			flow = 848
+		end
+		if flow == 848 then
+			flow = 6
+		end
+		if flow == 849 then
+			flow = 10
+		end
+		if flow == 850 then
+			flow = 848
+		end
+		if flow == 851 then
+			flow = 811
+		end
+		if flow == 852 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 855
+		end
+		if flow == 853 then
+			flow = 854
+		end
+		if flow == 854 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_RELEASE_MEM as u64) then
+			flow = 870
+			else
+			flow = 871
+			end
+		end
+		if flow == 855 then
+			if (((t1 as u32) as u64)) ~= 0 then
+			flow = 856
+			else
+			flow = 857
+			end
+		end
+		if flow == 856 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 859
+		end
+		if flow == 857 then
+			flow = 858
+		end
+		if flow == 858 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			a0 &= 0x3f
+			flow = 861
+		end
+		if flow == 859 then
+			flow = 8
+		end
+		if flow == 860 then
+			flow = 858
+		end
+		if flow == 861 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 862
+			else
+			flow = 863
+			end
+		end
+		if flow == 862 then
+			if (((a0 as u32) as u64)) ~= (ag10r.CS_PARTIAL_FLUSH as u64) then
+			flow = 865
+			else
+			flow = 866
+			end
+		end
+		if flow == 863 then
+			flow = 864
+		end
+		if flow == 864 then
+			flow = 6
+		end
+		if flow == 865 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 867
+		end
+		if flow == 866 then
+			flow = 864
+		end
+		if flow == 867 then
+			flow = 9
+		end
+		if flow == 868 then
+			flow = 864
+		end
+		if flow == 869 then
+			flow = 854
+		end
+		if flow == 870 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 873
+		end
+		if flow == 871 then
+			flow = 872
+		end
+		if flow == 872 then
+			if (((t0 as u32) as u64)) == (apm4r.PKT3_ACQUIRE_MEM as u64) then
+			flow = 914
+			else
+			flow = 915
+			end
+		end
+		if flow == 873 then
+			if (((t1 as u32) as u64)) ~= 6 then
+			flow = 874
+			else
+			flow = 875
+			end
+		end
+		if flow == 874 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 877
+		end
+		if flow == 875 then
+			flow = 876
+		end
+		if flow == 876 then
+			a0 = (((((a3 + 4) as *u32)[0] as u64)) as u32) as u64
+			a0 &= 0x3f
+			flow = 879
+		end
+		if flow == 877 then
+			flow = 8
+		end
+		if flow == 878 then
+			flow = 876
+		end
+		if flow == 879 then
+			if (((queue as u32) as u64)) == QUEUE_COMPUTE then
+			flow = 880
+			else
+			flow = 881
+			end
+		end
+		if flow == 880 then
+			if (((a0 as u32) as u64)) ~= (ag10r.BOTTOM_OF_PIPE_TS as u64) then
+			flow = 883
+			else
+			flow = 884
+			end
+		end
+		if flow == 881 then
+			flow = 882
+		end
+		if flow == 882 then
+			t0 = (((((a3 + 8) as *u32)[0] as u64)) as u32) as u64
+			t0 >>= 29
+			t0 &= 7
+			flow = 893
+		end
+		if flow == 883 then
+			if (((a0 as u32) as u64)) ~= 0x2f then
+			flow = 885
+			else
+			flow = 886
+			end
+		end
+		if flow == 884 then
+			flow = 882
+		end
+		if flow == 885 then
+			if (((a0 as u32) as u64)) ~= 0x04 then
+			flow = 887
+			else
+			flow = 888
+			end
+		end
+		if flow == 886 then
+			flow = 882
+		end
+		if flow == 887 then
+			if (((a0 as u32) as u64)) ~= (ag10r.CACHE_FLUSH_AND_INV_TS_EVENT as u64) then
+			flow = 889
+			else
+			flow = 890
+			end
+		end
+		if flow == 888 then
+			flow = 882
+		end
+		if flow == 889 then
+			a1 = (((((a0 as u32) as u64))) as u32) as u64
+			r0 = PM4_ERR_RING_VIOL as u64
+			flow = 891
+		end
+		if flow == 890 then
+			flow = 882
+		end
+		if flow == 891 then
+			flow = 9
+		end
+		if flow == 892 then
+			flow = 882
+		end
+		if flow == 893 then
+			if (((t0 as u32) as u64)) == 0 then
+			flow = 894
+			else
+			flow = 895
+			end
+		end
+		if flow == 894 then
+			flow = 6
+		end
+		if flow == 895 then
+			flow = 896
+		end
+		if flow == 896 then
+			if (((t0 as u32) as u64)) > 3 then
+			flow = 898
+			else
+			flow = 899
+			end
+		end
+		if flow == 897 then
+			flow = 896
+		end
+		if flow == 898 then
+			r0 = PM4_ERR_STATE as u64
+			flow = 901
+		end
+		if flow == 899 then
+			flow = 900
+		end
+		if flow == 900 then
+			a2 = 8
+			a3 = 7
+			flow = 903
+		end
+		if flow == 901 then
+			flow = 8
+		end
+		if flow == 902 then
+			flow = 900
+		end
+		if flow == 903 then
+			if (((t0 as u32) as u64)) == 1 then
+			flow = 904
+			else
+			flow = 905
+			end
+		end
+		if flow == 904 then
+			a2 = 4
+			a3 = 3
+			flow = 906
+		end
+		if flow == 905 then
+			flow = 906
+		end
+		if flow == 906 then
+			t0 = cur
+			t0 <<= 2
+			t0 += base
+			a1 = (((t0 + 12) as *u32)[0] as u64)
+			t1 = (((t0 + 16) as *u32)[0] as u64)
+			t1 <<= 32
+			a1 |= t1
+			_store64((&frame_bad_va as u64), (a1) as u64)
+			a0 = v_mmu
+			r0 = mmu_lookup(a0 as *const Pm4MmuTable, a1, a2, a3)
+			flow = 907
+		end
+		if flow == 907 then
+			if r0 == 0 then
+			flow = 908
+			else
+			flow = 909
+			end
+		end
+		if flow == 908 then
+			t1 = ((((&frame_bad_va as u64)) as *u64)[0] as u64)
+			r0 = PM4_ERR_MMU_BOUNDS as u64
+			flow = 911
+		end
+		if flow == 909 then
+			flow = 910
+		end
+		if flow == 910 then
+			flow = 6
+		end
+		if flow == 911 then
+			flow = 10
+		end
+		if flow == 912 then
+			flow = 910
+		end
+		if flow == 913 then
+			flow = 872
+		end
+		if flow == 914 then
+			t1 = ((((((&frame_pkt_cnt as u64)) as *u32)[0] as u64)) as u32) as u64
+			flow = 917
+		end
+		if flow == 915 then
+			flow = 916
+		end
+		if flow == 916 then
+			r0 = PM4_ERR_BAD_OPCODE as u64
+			flow = 924
+		end
+		if flow == 917 then
+			if (((t1 as u32) as u64)) ~= 6 then
+			flow = 918
+			else
+			flow = 919
+			end
+		end
+		if flow == 918 then
+			r0 = PM4_ERR_BAD_HEADER as u64
+			flow = 921
+		end
+		if flow == 919 then
+			flow = 920
+		end
+		if flow == 920 then
+			flow = 6
+		end
+		if flow == 921 then
+			flow = 8
+		end
+		if flow == 922 then
+			flow = 920
+		end
+		if flow == 923 then
+			flow = 916
+		end
+		if flow == 924 then
+			flow = 8
+		end
+		if flow == 926 then
+			t0 = ((((((&frame_pkt_tot as u64)) as *u32)[0] as u64)) as u32) as u64
+			cur += t0
+			flow = 927
+		end
+		if flow == 927 then
+			flow = 1
+		end
+		if flow == 929 then
+			a2 = ((((&frame_err_p as u64)) as *u64)[0] as u64)
+			flow = 930
+		end
+		if flow == 930 then
+			if a2 ~= 0 then
+			flow = 931
+			else
+			flow = 932
+			end
+		end
+		if flow == 931 then
+			_store32(a2 + (offsetof(Pm4VerifyError, code) as u64), ((((r0 as u32) as u64))) as u32)
+			flow = 933
+		end
+		if flow == 932 then
+			flow = 933
+		end
+		if flow == 933 then
+			return (r0 as i32)
+		end
+		if flow == 935 then
+			a1 = 0
+			flow = 937
+		end
+		if flow == 937 then
+			t1 = 0
+			flow = 938
+		end
+		if flow == 938 then
+			flow = 11
+		end
+		if flow == 940 then
+			a1 = 0
+			flow = 942
+		end
+		if flow == 942 then
+			a2 = ((((&frame_err_p as u64)) as *u64)[0] as u64)
+			flow = 943
+		end
+		if flow == 943 then
+			if a2 ~= 0 then
+			flow = 944
+			else
+			flow = 945
+			end
+		end
+		if flow == 944 then
+			_store32(a2 + (offsetof(Pm4VerifyError, code) as u64), ((((r0 as u32) as u64))) as u32)
+			_store32(a2 + (offsetof(Pm4VerifyError, dword_idx) as u64), ((((cur as u32) as u64))) as u32)
+			t0 = ((((((&frame_pkt_op as u64)) as *u32)[0] as u64)) as u32) as u64
+			_store32(a2 + (offsetof(Pm4VerifyError, opcode) as u64), ((((t0 as u32) as u64))) as u32)
+			_store32(a2 + (offsetof(Pm4VerifyError, aux) as u64), ((((a1 as u32) as u64))) as u32)
+			_store64(a2 + (offsetof(Pm4VerifyError, bad_va) as u64), (t1) as u64)
+			flow = 946
+		end
+		if flow == 945 then
+			flow = 946
+		end
+		if flow == 946 then
+			return (r0 as i32)
+		end
+		if flow == 947 then
+			flow = 13
+		end
+	end
+end
+
+end

@@ -1,0 +1,422 @@
+// Canonical Hydro port of std/gpu/amd/vrs.asm.
+module_version 1, 0, 0
+
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
+import "std/gpu/amd/pm4.asm" as apm4
+
+export enum Combiner: u32
+	PASSTHRU = 0
+	OVERRIDE = 1
+	MIN = 2
+	MAX = 3
+	SATURATE = 4
+end
+export const DB_HTILE_DATA_BASE: u64 = 0x28014
+export const DB_HTILE_DATA_BASE_HI: u64 = 0x28018
+export const DB_VRS_OVERRIDE_CNTL: u64 = 0x28064
+export const DB_PRELOAD_CONTROL: u64 = 0x28ab4
+export const DB_HTILE_SURFACE: u64 = 0x28abc
+export const RATE_1: u64 = 0
+export const RATE_2: u64 = 1
+export const DB_VRS_OVERRIDE_COMB_SHIFT: u64 = 0
+export const DB_VRS_OVERRIDE_RATE_X_SHIFT: u64 = 4
+export const DB_VRS_OVERRIDE_RATE_Y_SHIFT: u64 = 6
+export const HTILE_ENCODING_NONE: u64 = 0
+export const HTILE_ENCODING_1BIT: u64 = 1
+export const HTILE_ENCODING_2BIT: u64 = 2
+export const HTILE_VRS_X_SHIFT: u64 = 6
+export const HTILE_VRS_Y_SHIFT: u64 = 10
+export const HTILE_VRS_MASK: u64 = 0x0cc0
+export const HTILE_VRS_BASE_Z1: u64 = 0xfffff33f
+export const VTX_VRS_RATE_X_SHIFT: u64 = 2
+export const VTX_VRS_RATE_Y_SHIFT: u64 = 4
+export const VS_OUT_VRS_FLAGS: u64 = (ag3d.PA_CL_VS_OUT_CNTL_USE_VTX_VRS_RATE_MASK as u64) | (ag3d.PA_CL_VS_OUT_CNTL_VS_OUT_MISC_VEC_ENA_MASK as u64) | (ag3d.PA_CL_VS_OUT_CNTL_VS_OUT_MISC_SIDE_BUS_ENA_MASK as u64)
+export const POS_FORMAT_POS0_ONLY: u64 = (ag3d.SPI_SHADER_4COMP as u64)
+export const POS_FORMAT_POS0_POS1: u64 = (ag3d.SPI_SHADER_4COMP as u64) | ((ag3d.SPI_SHADER_4COMP as u64) << (ag3d.SPI_SHADER_POS_FORMAT_POS1_EXPORT_FORMAT_SHIFT as u64))
+
+region text, align=16
+inline function _store32(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+inline function _store64(address: u64, value: u64)
+	local p = address as *u64
+	p[0] = value
+end
+export function pack_vrs_cntl(vertex_mode: u32, prim_mode: u32, htile_mode: u32, sample_mode: u32): u32
+	local vm: u64 = vertex_mode as u64
+	local pm: u64 = prim_mode as u64
+	local hm: u64 = htile_mode as u64
+	local sm: u64 = sample_mode as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	t0 = (((((vm as u32) as u64))) as u32) as u64
+	t0 &= 7
+	t1 = (((((pm as u32) as u64))) as u32) as u64
+	t1 &= 7
+	t1 <<= (ag3d.PA_CL_VRS_CNTL_PRIMITIVE_RATE_COMBINER_MODE_SHIFT as u64)
+	t0 |= (((t1 as u32) as u64))
+	t1 = (((((hm as u32) as u64))) as u32) as u64
+	t1 &= 7
+	t1 <<= (ag3d.PA_CL_VRS_CNTL_HTILE_RATE_COMBINER_MODE_SHIFT as u64)
+	t0 |= (((t1 as u32) as u64))
+	t1 = (((((sm as u32) as u64))) as u32) as u64
+	t1 &= 7
+	t1 <<= (ag3d.PA_CL_VRS_CNTL_SAMPLE_ITER_COMBINER_MODE_SHIFT as u64)
+	t0 |= (((t1 as u32) as u64))
+	res = (((((t0 as u32) as u64))) as u32) as u64
+	return (res as u32)
+end
+
+export function pack_vrs_override(comb_mode: u32, rate_x: u32, rate_y: u32): u32
+	local cm: u64 = comb_mode as u64
+	local rx: u64 = rate_x as u64
+	local ry: u64 = rate_y as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	t0 = (((((cm as u32) as u64))) as u32) as u64
+	t0 &= 15
+	t1 = (((((rx as u32) as u64))) as u32) as u64
+	t1 &= 3
+	t1 <<= DB_VRS_OVERRIDE_RATE_X_SHIFT
+	t0 |= (((t1 as u32) as u64))
+	t1 = (((((ry as u32) as u64))) as u32) as u64
+	t1 &= 3
+	t1 <<= DB_VRS_OVERRIDE_RATE_Y_SHIFT
+	t0 |= (((t1 as u32) as u64))
+	res = (((((t0 as u32) as u64))) as u32) as u64
+	return (res as u32)
+end
+
+export function pack_vtx_vrs_rate(rate_x: u32, rate_y: u32): u32
+	local rx: u64 = rate_x as u64
+	local ry: u64 = rate_y as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	t0 = (((((rx as u32) as u64))) as u32) as u64
+	t0 &= 3
+	t0 <<= VTX_VRS_RATE_X_SHIFT
+	t1 = (((((ry as u32) as u64))) as u32) as u64
+	t1 &= 3
+	t1 <<= VTX_VRS_RATE_Y_SHIFT
+	t0 |= (((t1 as u32) as u64))
+	res = (((((t0 as u32) as u64))) as u32) as u64
+	return (res as u32)
+end
+
+export function pack_htile_vrs(base_htile_word: u32, rate_x: u32, rate_y: u32): u32
+	local base_w: u64 = base_htile_word as u64
+	local rx: u64 = rate_x as u64
+	local ry: u64 = rate_y as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	t1 = ~HTILE_VRS_MASK
+	t0 = (((((base_w as u32) as u64))) as u32) as u64
+	t0 &= (((t1 as u32) as u64))
+	t1 = (((((rx as u32) as u64))) as u32) as u64
+	t1 &= 3
+	t1 <<= HTILE_VRS_X_SHIFT
+	t0 |= (((t1 as u32) as u64))
+	t1 = (((((ry as u32) as u64))) as u32) as u64
+	t1 &= 3
+	t1 <<= HTILE_VRS_Y_SHIFT
+	t0 |= (((t1 as u32) as u64))
+	res = (((((t0 as u32) as u64))) as u32) as u64
+	return (res as u32)
+end
+
+export function htile_vrs_bytes(width: u32, height: u32): u64
+	local w: u64 = width as u64
+	local h: u64 = height as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if (((w as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	if (((h as u32) as u64)) == 0 then
+		res = 0
+		return res
+	end
+	t0 = 16384
+	if (((w as u32) as u64)) > (((t0 as u32) as u64)) then
+		res = 0
+		return res
+	end
+	if (((h as u32) as u64)) > (((t0 as u32) as u64)) then
+		res = 0
+		return res
+	end
+	t0 = (((((w as u32) as u64))) as u32) as u64
+	t0 += 7
+	t0 >>= 3
+	t0 += 15
+	t1 = ~15
+	t0 &= (((t1 as u32) as u64))
+	t1 = (((((h as u32) as u64))) as u32) as u64
+	t1 += 7
+	t1 >>= 3
+	t0 *= t1
+	t0 <<= 2
+	t1 = 65535
+	t0 += t1
+	t1 = ~65535
+	t0 &= t1
+	res = t0
+	return res
+end
+
+export function emit_vrs_cntl(stream: *apm4.AmdPm4Stream, vrs_cntl: u32): i64
+	local st: u64 = stream as u64
+	local val: u64 = vrs_cntl as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t1 = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	t0 += 3
+	if t0 > t1 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t1 = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	t1 += t0
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(t1 + 0, ((((t0 as u32) as u64))) as u32)
+	t0 = ((ag3d.PA_CL_VRS_CNTL as u64) - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(t1 + 4, ((((t0 as u32) as u64))) as u32)
+	_store32(t1 + 8, ((((val as u32) as u64))) as u32)
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 += 3
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	res = 1
+	return (res as i64)
+end
+
+export function emit_vrs_override(stream: *apm4.AmdPm4Stream, comb_mode: u32, rate_x: u32, rate_y: u32): i64
+	local st: u64 = stream as u64
+	local cm: u64 = comb_mode as u64
+	local rx: u64 = rate_x as u64
+	local ry: u64 = rate_y as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t1 = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	t0 += 3
+	if t0 > t1 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t1 = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	t1 += t0
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(t1 + 0, ((((t0 as u32) as u64))) as u32)
+	t0 = (DB_VRS_OVERRIDE_CNTL - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(t1 + 4, ((((t0 as u32) as u64))) as u32)
+	cm &= 15
+	t0 = (((((rx as u32) as u64))) as u32) as u64
+	t0 &= 3
+	t0 <<= DB_VRS_OVERRIDE_RATE_X_SHIFT
+	cm |= (((t0 as u32) as u64))
+	t0 = (((((ry as u32) as u64))) as u32) as u64
+	t0 &= 3
+	t0 <<= DB_VRS_OVERRIDE_RATE_Y_SHIFT
+	cm |= (((t0 as u32) as u64))
+	_store32(t1 + 8, ((((cm as u32) as u64))) as u32)
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 += 3
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	res = 1
+	return (res as i64)
+end
+
+export function emit_vrs_per_prim_enable(stream: *apm4.AmdPm4Stream, vs_out_cntl_extra: u32, enable_prim_id: u32): i64
+	local st: u64 = stream as u64
+	local extra: u64 = vs_out_cntl_extra as u64
+	local prim_id: u64 = enable_prim_id as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t1 = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	t0 += 9
+	if t0 > t1 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t1 = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	t1 += t0
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(t1 + 0, ((((t0 as u32) as u64))) as u32)
+	t0 = ((ag3d.PA_CL_VS_OUT_CNTL as u64) - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(t1 + 4, ((((t0 as u32) as u64))) as u32)
+	t0 = VS_OUT_VRS_FLAGS
+	t0 |= (((extra as u32) as u64))
+	_store32(t1 + 8, ((((t0 as u32) as u64))) as u32)
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(t1 + 12, ((((t0 as u32) as u64))) as u32)
+	t0 = ((ag3d.SPI_SHADER_POS_FORMAT as u64) - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(t1 + 16, ((((t0 as u32) as u64))) as u32)
+	t0 = POS_FORMAT_POS0_POS1
+	_store32(t1 + 20, ((((t0 as u32) as u64))) as u32)
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(t1 + 24, ((((t0 as u32) as u64))) as u32)
+	t0 = ((ag3d.VGT_PRIMITIVEID_EN as u64) - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(t1 + 28, ((((t0 as u32) as u64))) as u32)
+	t0 = (((((prim_id as u32) as u64))) as u32) as u64
+	t0 &= 1
+	_store32(t1 + 32, ((((t0 as u32) as u64))) as u32)
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 += 9
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	res = 1
+	return (res as i64)
+end
+
+export function emit_vrs_per_prim_disable(stream: *apm4.AmdPm4Stream): i64
+	local st: u64 = stream as u64
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t1 = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	t0 += 9
+	if t0 > t1 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t1 = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	t1 += t0
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(t1 + 0, ((((t0 as u32) as u64))) as u32)
+	t0 = ((ag3d.PA_CL_VS_OUT_CNTL as u64) - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(t1 + 4, ((((t0 as u32) as u64))) as u32)
+	t0 = ((0) as u32) as u64
+	_store32(t1 + 8, ((((t0 as u32) as u64))) as u32)
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(t1 + 12, ((((t0 as u32) as u64))) as u32)
+	t0 = ((ag3d.SPI_SHADER_POS_FORMAT as u64) - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(t1 + 16, ((((t0 as u32) as u64))) as u32)
+	t0 = POS_FORMAT_POS0_ONLY
+	_store32(t1 + 20, ((((t0 as u32) as u64))) as u32)
+	t0 = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(t1 + 24, ((((t0 as u32) as u64))) as u32)
+	t0 = ((ag3d.VGT_PRIMITIVEID_EN as u64) - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(t1 + 28, ((((t0 as u32) as u64))) as u32)
+	t0 = ((0) as u32) as u64
+	_store32(t1 + 32, ((((t0 as u32) as u64))) as u32)
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 += 9
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	res = 1
+	return (res as i64)
+end
+
+export function emit_htile_vrs_enable(stream: *apm4.AmdPm4Stream, htile_gpu_va: u64, htile_surface_extra: u32, z_info_base: u32): i64
+	local st: u64 = stream as u64
+	local h_va: u64 = htile_gpu_va as u64
+	local surf_extra: u64 = htile_surface_extra as u64
+	local z_info: u64 = z_info_base as u64
+	local p: u64 = 0
+	local hdr: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if st == 0 then
+		res = 0
+		return (res as i64)
+	end
+	if h_va == 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = h_va
+	t0 &= 255
+	if t0 ~= 0 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t1 = (((st + (offsetof(apm4.AmdPm4Stream, cap) as u64)) as *u64)[0] as u64)
+	t0 += 15
+	if t0 > t1 then
+		res = 0
+		return (res as i64)
+	end
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	p = (((st + (offsetof(apm4.AmdPm4Stream, base) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	p += t0
+	hdr = (3 << (apm4r.PM4_TYPE3_SHIFT as u64)) | (1 << (apm4r.PM4_COUNT_SHIFT as u64)) | ((apm4r.PKT3_SET_CONTEXT_REG as u64) << (apm4r.PM4_OPCODE_SHIFT as u64))
+	_store32(p + 0, ((((hdr as u32) as u64))) as u32)
+	t0 = (DB_HTILE_DATA_BASE - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(p + 4, ((((t0 as u32) as u64))) as u32)
+	t0 = h_va
+	t0 >>= 8
+	_store32(p + 8, ((((t0 as u32) as u64))) as u32)
+	_store32(p + 12, ((((hdr as u32) as u64))) as u32)
+	t0 = (DB_HTILE_DATA_BASE_HI - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(p + 16, ((((t0 as u32) as u64))) as u32)
+	t0 = h_va
+	t0 >>= 40
+	t0 &= 0xff
+	_store32(p + 20, ((((t0 as u32) as u64))) as u32)
+	_store32(p + 24, ((((hdr as u32) as u64))) as u32)
+	t0 = (DB_HTILE_SURFACE - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(p + 28, ((((t0 as u32) as u64))) as u32)
+	t1 = ~(ag3d.DB_HTILE_SURFACE_VRS_HTILE_ENCODING_MASK as u64)
+	t0 = (((((surf_extra as u32) as u64))) as u32) as u64
+	t0 &= (((t1 as u32) as u64))
+	t1 = HTILE_ENCODING_2BIT << (ag3d.DB_HTILE_SURFACE_VRS_HTILE_ENCODING_SHIFT as u64)
+	t0 |= (((t1 as u32) as u64))
+	_store32(p + 32, ((((t0 as u32) as u64))) as u32)
+	_store32(p + 36, ((((hdr as u32) as u64))) as u32)
+	t0 = (DB_PRELOAD_CONTROL - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(p + 40, ((((t0 as u32) as u64))) as u32)
+	t0 = ((0) as u32) as u64
+	_store32(p + 44, ((((t0 as u32) as u64))) as u32)
+	_store32(p + 48, ((((hdr as u32) as u64))) as u32)
+	t0 = ((ag3d.DB_Z_INFO as u64) - (apm4r.SI_CONTEXT_REG_OFFSET as u64)) >> 2
+	_store32(p + 52, ((((t0 as u32) as u64))) as u32)
+	t0 = (ag3d.DB_Z_INFO_TILE_SURFACE_ENABLE_MASK as u64)
+	t0 |= (((z_info as u32) as u64))
+	_store32(p + 56, ((((t0 as u32) as u64))) as u32)
+	t0 = (((st + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 += 15
+	_store64(st + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	res = 1
+	return (res as i64)
+end
+
+end

@@ -1,0 +1,614 @@
+// Canonical Hydro port of std/gpu/amd/cmd.asm.
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/mem.asm" as gmem
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_regs.asm" as ag10r
+import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/compute.asm" as acs
+
+
+region core, align=16
+inline function _store32(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+inline function _store64(address: u64, value: u64)
+	local p = address as *u64
+	p[0] = value
+end
+export function begin(cmd: *gt.GpuCmdBuf, ib_buf: *const gt.GpuBuffer): i64
+	local cb: u64 = cmd as u64
+	local ib: u64 = ib_buf as u64
+	local sz: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if cb == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if ib == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = (((ib + (offsetof(gt.GpuBuffer, gpu_va) as u64)) as *u64)[0] as u64)
+	t1 = (((ib + (offsetof(gt.GpuBuffer, cpu_va) as u64)) as *u64)[0] as u64)
+	sz = (((ib + (offsetof(gt.GpuBuffer, size) as u64)) as *u64)[0] as u64)
+	if t0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if t1 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	_store64(cb + (offsetof(gt.GpuCmdBuf, ib_gpu_va) as u64), (t0) as u64)
+	_store64(cb + (offsetof(gt.GpuCmdBuf, ib_cpu_va) as u64), (t1) as u64)
+	t0 &= 3
+	if t0 ~= 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t1 &= 3
+	if t1 ~= 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if sz < 64 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	sz &= 0xfffffffffffffffc
+	_store64(cb + (offsetof(gt.GpuCmdBuf, ib_cap_bytes) as u64), (sz) as u64)
+	t0 = 0
+	_store64(cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64), (t0) as u64)
+	_store32(cb + (offsetof(gt.GpuCmdBuf, dispatch_count) as u64), ((((t0 as u32) as u64))) as u32)
+	_store32(cb + (offsetof(gt.GpuCmdBuf, flags) as u64), ((((t0 as u32) as u64))) as u32)
+	_store32(cb + (offsetof(gt.GpuCmdBuf, err) as u64), ((((t0 as u32) as u64))) as u32)
+	res = (gt.GPU_OK as u64)
+	return (res as i64)
+end
+
+export function finish(cmd: *gt.GpuCmdBuf): i64
+	local a0: u64 = cmd as u64
+	local a1: u64 = 0
+	local cb: u64 = 0
+	local t0: u64 = 0
+	local res: u64 = 0
+	local frame_s: apm4.AmdPm4Stream
+	if a0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	cb = a0
+	t0 = (((((cb + (offsetof(gt.GpuCmdBuf, err) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) ~= 0 then
+		res = ((t0 as i32) as i64) as u64
+		return (res as i64)
+	end
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cpu_va) as u64)) as *u64)[0] as u64)
+	_store64((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, base) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cap_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, cap) as u64), (t0) as u64)
+	a0 = (&frame_s) as u64
+	a1 = 8
+	res = apm4.emit_pad_align((a0 as *apm4.AmdPm4Stream), (a1 as u32))
+	if res == 0 then
+		t0 = (((gt.GPU_ERR_OVERFLOW as u64)) as u32) as u64
+		_store32(cb + (offsetof(gt.GpuCmdBuf, err) as u64), ((((t0 as u32) as u64))) as u32)
+		res = (gt.GPU_ERR_OVERFLOW as u64)
+		return (res as i64)
+	end
+	t0 = ((((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	_store64(cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64), (t0) as u64)
+	fence_w()
+	res = (gt.GPU_OK as u64)
+	return (res as i64)
+end
+
+end
+region compute, align=16
+inline function _store32_compute(address: u64, value: u32)
+	local p = address as *u32
+	p[0] = value
+end
+inline function _store64_compute(address: u64, value: u64)
+	local p = address as *u64
+	p[0] = value
+end
+export function pipeline_init(out_: *gt.GpuPipeline, desc: *const gt.GpuShaderDesc, code_buf: *gt.GpuBuffer): i64
+	local a0: u64 = out_ as u64
+	local a1: u64 = desc as u64
+	local a2: u64 = code_buf as u64
+	local a3: u64 = 0
+	local cbuf: u64 = 0
+	local v_out: u64 = 0
+	local v_desc: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local res: u64 = 0
+	if a0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if a1 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if a2 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	v_out = a0
+	v_desc = a1
+	cbuf = a2
+	t0 = (((v_desc + (offsetof(gt.GpuShaderDesc, code_ptr) as u64)) as *u64)[0] as u64)
+	t1 = (((v_desc + (offsetof(gt.GpuShaderDesc, code_bytes) as u64)) as *u64)[0] as u64)
+	if t0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if t1 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = t1
+	t0 &= 255
+	if t0 ~= 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = (((cbuf + (offsetof(gt.GpuBuffer, size) as u64)) as *u64)[0] as u64)
+	if t1 > t0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = (((cbuf + (offsetof(gt.GpuBuffer, gpu_va) as u64)) as *u64)[0] as u64)
+	t0 &= 255
+	if t0 ~= 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = (((((v_desc + (offsetof(gt.GpuShaderDesc, full_regs) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if (((t0 as u32) as u64)) > 256 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = (((((v_desc + (offsetof(gt.GpuShaderDesc, local_x) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = (((((v_desc + (offsetof(gt.GpuShaderDesc, local_y) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = (((((v_desc + (offsetof(gt.GpuShaderDesc, local_z) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	a0 = cbuf
+	a1 = 0
+	a2 = (((v_desc + (offsetof(gt.GpuShaderDesc, code_ptr) as u64)) as *u64)[0] as u64)
+	a3 = (((v_desc + (offsetof(gt.GpuShaderDesc, code_bytes) as u64)) as *u64)[0] as u64)
+	res = gmem.buf_upload(a0 as *gt.GpuBuffer, a1, a2 as *const u8, a3) as u64
+	if res ~= 0 then
+		return (res as i64)
+	end
+	t0 = (((cbuf + 0) as *u64)[0] as u64)
+	_store64_compute(v_out + 0, (t0) as u64)
+	t0 = (((cbuf + 8) as *u64)[0] as u64)
+	_store64_compute(v_out + 8, (t0) as u64)
+	t0 = (((cbuf + 16) as *u64)[0] as u64)
+	_store64_compute(v_out + 16, (t0) as u64)
+	t0 = (((cbuf + 24) as *u64)[0] as u64)
+	_store64_compute(v_out + 24, (t0) as u64)
+	t0 = (((cbuf + 32) as *u64)[0] as u64)
+	_store64_compute(v_out + 32, (t0) as u64)
+	t0 = (((v_desc + 8) as *u64)[0] as u64)
+	_store64_compute(v_out + 40, (t0) as u64)
+	t0 = (((v_desc + 16) as *u64)[0] as u64)
+	_store64_compute(v_out + 48, (t0) as u64)
+	t0 = (((v_desc + 24) as *u64)[0] as u64)
+	_store64_compute(v_out + 56, (t0) as u64)
+	t0 = (((v_desc + 32) as *u64)[0] as u64)
+	_store64_compute(v_out + 64, (t0) as u64)
+	t0 = (((v_desc + 40) as *u64)[0] as u64)
+	_store64_compute(v_out + 72, (t0) as u64)
+	t0 = (((v_desc + 48) as *u64)[0] as u64)
+	_store64_compute(v_out + 80, (t0) as u64)
+	res = (gt.GPU_OK as u64)
+	return (res as i64)
+end
+
+export function pipeline_create(out_: *gt.GpuPipeline, desc: *const gt.GpuShaderDesc, arena: *gt.GpuArena): i64
+	local a0: u64 = out_ as u64
+	local a1: u64 = desc as u64
+	local a2: u64 = arena as u64
+	local a3: u64 = 0
+	local a4: u64 = 0
+	local t0: u64 = 0
+	local res: u64 = 0
+	local frame_cbuf: gt.GpuBuffer
+	local v_out: u64 = 0
+	local v_desc: u64 = 0
+	if a0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if a1 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if a2 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	v_out = a0
+	v_desc = a1
+	a1 = (((v_desc + (offsetof(gt.GpuShaderDesc, code_bytes) as u64)) as *u64)[0] as u64)
+	if a1 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = a1
+	t0 &= 255
+	if t0 ~= 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	a0 = a2
+	a2 = 256
+	a3 = (gt.GPU_MEM_SHADER_CODE as u64)
+	a4 = (&frame_cbuf) as u64
+	res = gmem.arena_alloc(a0 as *gt.GpuArena, a1, a2, a3 as u32, a4 as *gt.GpuBuffer) as u64
+	if res ~= 0 then
+		return (res as i64)
+	end
+	a0 = v_out
+	a1 = v_desc
+	a2 = (&frame_cbuf) as u64
+	res = pipeline_init((a0 as *gt.GpuPipeline), (a1 as *const gt.GpuShaderDesc), (a2 as *gt.GpuBuffer)) as u64
+	return (res as i64)
+end
+
+export function dispatch(cmd: *gt.GpuCmdBuf, disp: *const gt.GpuDispatch): i64
+	local a0: u64 = cmd as u64
+	local a1: u64 = disp as u64
+	local a2: u64 = 0
+	local cb: u64 = 0
+	local pipe: u64 = 0
+	local t0: u64 = 0
+	local res: u64 = 0
+	local frame_s: apm4.AmdPm4Stream
+	local frame_d: acs.AmdCsDispatchDesc
+	local v_disp: u64 = 0
+	if a0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	if a1 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	cb = a0
+	v_disp = a1
+	t0 = (((((cb + (offsetof(gt.GpuCmdBuf, err) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) ~= 0 then
+		res = ((t0 as i32) as i64) as u64
+		return (res as i64)
+	end
+	pipe = (((v_disp + (offsetof(gt.GpuDispatch, pipeline_ptr) as u64)) as *u64)[0] as u64)
+	if pipe == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = (((((v_disp + (offsetof(gt.GpuDispatch, num_uniforms) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) > (gt.GPU_MAX_UNIFORMS as u64) then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cpu_va) as u64)) as *u64)[0] as u64)
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, base) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cap_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, cap) as u64), (t0) as u64)
+	t0 = (((pipe + (offsetof(gt.GpuPipeline, code_buf) as u64) + (offsetof(gt.GpuBuffer, gpu_va) as u64)) as *u64)[0] as u64)
+	_store64_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, shader_gpu_va) as u64), (t0) as u64)
+	t0 = (((((pipe + (offsetof(gt.GpuPipeline, full_regs) as u64)) as *u32)[0] as u64)) as u32) as u64
+	_store32_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, vgprs) as u64), ((((t0 as u32) as u64))) as u32)
+	t0 = (((((pipe + (offsetof(gt.GpuPipeline, const_vec4s) as u64)) as *u32)[0] as u64)) as u32) as u64
+	_store32_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, lds_blocks) as u64), ((((t0 as u32) as u64))) as u32)
+	t0 = (((((pipe + (offsetof(gt.GpuPipeline, local_x) as u64)) as *u32)[0] as u64)) as u32) as u64
+	_store32_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, local_x) as u64), ((((t0 as u32) as u64))) as u32)
+	t0 = (((((pipe + (offsetof(gt.GpuPipeline, local_y) as u64)) as *u32)[0] as u64)) as u32) as u64
+	_store32_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, local_y) as u64), ((((t0 as u32) as u64))) as u32)
+	t0 = (((((pipe + (offsetof(gt.GpuPipeline, local_z) as u64)) as *u32)[0] as u64)) as u32) as u64
+	_store32_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, local_z) as u64), ((((t0 as u32) as u64))) as u32)
+	t0 = (((((v_disp + (offsetof(gt.GpuDispatch, grid_x) as u64)) as *u32)[0] as u64)) as u32) as u64
+	_store32_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, grid_x) as u64), ((((t0 as u32) as u64))) as u32)
+	t0 = (((((v_disp + (offsetof(gt.GpuDispatch, grid_y) as u64)) as *u32)[0] as u64)) as u32) as u64
+	_store32_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, grid_y) as u64), ((((t0 as u32) as u64))) as u32)
+	t0 = (((((v_disp + (offsetof(gt.GpuDispatch, grid_z) as u64)) as *u32)[0] as u64)) as u32) as u64
+	_store32_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, grid_z) as u64), ((((t0 as u32) as u64))) as u32)
+	t0 = (((v_disp + (offsetof(gt.GpuDispatch, buf_va) as u64) + 0) as *u64)[0] as u64)
+	_store64_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, buf_va) as u64) + 0, (t0) as u64)
+	t0 = (((v_disp + (offsetof(gt.GpuDispatch, buf_va) as u64) + 8) as *u64)[0] as u64)
+	_store64_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, buf_va) as u64) + 8, (t0) as u64)
+	t0 = (((v_disp + (offsetof(gt.GpuDispatch, buf_va) as u64) + 16) as *u64)[0] as u64)
+	_store64_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, buf_va) as u64) + 16, (t0) as u64)
+	t0 = (((v_disp + (offsetof(gt.GpuDispatch, buf_va) as u64) + 24) as *u64)[0] as u64)
+	_store64_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, buf_va) as u64) + 24, (t0) as u64)
+	t0 = (((v_disp + (offsetof(gt.GpuDispatch, uniforms) as u64) + 0) as *u64)[0] as u64)
+	_store64_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, uniforms) as u64) + 0, (t0) as u64)
+	t0 = (((v_disp + (offsetof(gt.GpuDispatch, uniforms) as u64) + 8) as *u64)[0] as u64)
+	_store64_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, uniforms) as u64) + 8, (t0) as u64)
+	t0 = (((v_disp + (offsetof(gt.GpuDispatch, uniforms) as u64) + 16) as *u64)[0] as u64)
+	_store64_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, uniforms) as u64) + 16, (t0) as u64)
+	t0 = (((v_disp + (offsetof(gt.GpuDispatch, uniforms) as u64) + 24) as *u64)[0] as u64)
+	_store64_compute((&frame_d as u64) + (offsetof(acs.AmdCsDispatchDesc, uniforms) as u64) + 24, (t0) as u64)
+	a0 = (&frame_s) as u64
+	a1 = (&frame_d) as u64
+	a2 = (((((v_disp + (offsetof(gt.GpuDispatch, flags) as u64)) as *u32)[0] as u64)) as u32) as u64
+	res = acs.emit_dispatch_flags((a0 as *apm4.AmdPm4Stream), (a1 as *const acs.AmdCsDispatchDesc), (a2 as u32)) as u64
+	if res == 0 then
+		t0 = (((gt.GPU_ERR_OVERFLOW as u64)) as u32) as u64
+		_store32_compute(cb + (offsetof(gt.GpuCmdBuf, err) as u64), ((((t0 as u32) as u64))) as u32)
+		res = (gt.GPU_ERR_OVERFLOW as u64)
+		return (res as i64)
+	end
+	t0 = ((((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	_store64_compute(cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64), (t0) as u64)
+	t0 = (((((cb + (offsetof(gt.GpuCmdBuf, dispatch_count) as u64)) as *u32)[0] as u64)) as u32) as u64
+	t0 += 1
+	_store32_compute(cb + (offsetof(gt.GpuCmdBuf, dispatch_count) as u64), ((((t0 as u32) as u64))) as u32)
+	res = (gt.GPU_OK as u64)
+	return (res as i64)
+end
+
+export function barrier(cmd: *gt.GpuCmdBuf, scope_flags: u32): i64
+	local a0: u64 = cmd as u64
+	local a1: u64 = scope_flags as u64
+	local cb: u64 = 0
+	local t0: u64 = 0
+	local res: u64 = 0
+	local frame_s: apm4.AmdPm4Stream
+	if a0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	cb = a0
+	t0 = (((((cb + (offsetof(gt.GpuCmdBuf, err) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) ~= 0 then
+		res = ((t0 as i32) as i64) as u64
+		return (res as i64)
+	end
+	if (((a1 as u32) as u64)) == 0 then
+		res = (gt.GPU_OK as u64)
+		return (res as i64)
+	end
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cpu_va) as u64)) as *u64)[0] as u64)
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, base) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cap_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, cap) as u64), (t0) as u64)
+	a0 = (&frame_s) as u64
+	res = acs.emit_barrier((a0 as *apm4.AmdPm4Stream)) as u64
+	if res == 0 then
+		t0 = (((gt.GPU_ERR_OVERFLOW as u64)) as u32) as u64
+		_store32_compute(cb + (offsetof(gt.GpuCmdBuf, err) as u64), ((((t0 as u32) as u64))) as u32)
+		res = (gt.GPU_ERR_OVERFLOW as u64)
+		return (res as i64)
+	end
+	t0 = ((((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	_store64_compute(cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64), (t0) as u64)
+	res = (gt.GPU_OK as u64)
+	return (res as i64)
+end
+
+export function write32(cmd: *gt.GpuCmdBuf, gpu_va: u64, val32: u32): i64
+	local a0: u64 = cmd as u64
+	local a1: u64 = gpu_va as u64
+	local a2: u64 = val32 as u64
+	local a3: u64 = 0
+	local cb: u64 = 0
+	local t0: u64 = 0
+	local res: u64 = 0
+	local frame_s: apm4.AmdPm4Stream
+	if a0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	cb = a0
+	t0 = (((((cb + (offsetof(gt.GpuCmdBuf, err) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) ~= 0 then
+		res = ((t0 as i32) as i64) as u64
+		return (res as i64)
+	end
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cpu_va) as u64)) as *u64)[0] as u64)
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, base) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cap_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, cap) as u64), (t0) as u64)
+	a0 = (&frame_s) as u64
+	a3 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+	res = apm4.emit_write_data32((a0 as *apm4.AmdPm4Stream), a1, (a2 as u32), (a3 as u32))
+	if res == 0 then
+		t0 = (((gt.GPU_ERR_OVERFLOW as u64)) as u32) as u64
+		_store32_compute(cb + (offsetof(gt.GpuCmdBuf, err) as u64), ((((t0 as u32) as u64))) as u32)
+		res = (gt.GPU_ERR_OVERFLOW as u64)
+		return (res as i64)
+	end
+	t0 = ((((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	_store64_compute(cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64), (t0) as u64)
+	res = (gt.GPU_OK as u64)
+	return (res as i64)
+end
+
+export function write64(cmd: *gt.GpuCmdBuf, gpu_va: u64, val64: u64): i64
+	local a0: u64 = cmd as u64
+	local a1: u64 = gpu_va as u64
+	local a2: u64 = val64 as u64
+	local a3: u64 = 0
+	local cb: u64 = 0
+	local t0: u64 = 0
+	local res: u64 = 0
+	local frame_s: apm4.AmdPm4Stream
+	if a0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	cb = a0
+	t0 = (((((cb + (offsetof(gt.GpuCmdBuf, err) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) ~= 0 then
+		res = ((t0 as i32) as i64) as u64
+		return (res as i64)
+	end
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cpu_va) as u64)) as *u64)[0] as u64)
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, base) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cap_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, cap) as u64), (t0) as u64)
+	a0 = (&frame_s) as u64
+	a3 = (apm4r.PM4_SHADER_TYPE_COMPUTE as u64)
+	res = apm4.emit_write_data64((a0 as *apm4.AmdPm4Stream), a1, a2, (a3 as u32))
+	if res == 0 then
+		t0 = (((gt.GPU_ERR_OVERFLOW as u64)) as u32) as u64
+		_store32_compute(cb + (offsetof(gt.GpuCmdBuf, err) as u64), ((((t0 as u32) as u64))) as u32)
+		res = (gt.GPU_ERR_OVERFLOW as u64)
+		return (res as i64)
+	end
+	t0 = ((((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	_store64_compute(cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64), (t0) as u64)
+	res = (gt.GPU_OK as u64)
+	return (res as i64)
+end
+
+export function timestamp(cmd: *gt.GpuCmdBuf, gpu_va: u64): i64
+	local a0: u64 = cmd as u64
+	local a1: u64 = gpu_va as u64
+	local a2: u64 = 0
+	local a3: u64 = 0
+	local a4: u64 = 0
+	local a5: u64 = 0
+	local cb: u64 = 0
+	local t0: u64 = 0
+	local res: u64 = 0
+	local frame_s: apm4.AmdPm4Stream
+	if a0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	cb = a0
+	t0 = (((((cb + (offsetof(gt.GpuCmdBuf, err) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) ~= 0 then
+		res = ((t0 as i32) as i64) as u64
+		return (res as i64)
+	end
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cpu_va) as u64)) as *u64)[0] as u64)
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, base) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cap_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, cap) as u64), (t0) as u64)
+	a3 = a1
+	a0 = (&frame_s) as u64
+	a1 = (ag10r.BOTTOM_OF_PIPE_TS as u64)
+	a2 = (apm4r.EOP_DATA_SEL_TIMESTAMP as u64) | (apm4r.EOP_DST_SEL_MEM as u64)
+	a4 = 0
+	a5 = (apm4r.RELEASE_MEM_GL2_WB as u64)
+	res = apm4.emit_release_mem((a0 as *apm4.AmdPm4Stream), (a1 as u32), (a2 as u32), a3, a4, (a5 as u32))
+	if res == 0 then
+		t0 = (((gt.GPU_ERR_OVERFLOW as u64)) as u32) as u64
+		_store32_compute(cb + (offsetof(gt.GpuCmdBuf, err) as u64), ((((t0 as u32) as u64))) as u32)
+		res = (gt.GPU_ERR_OVERFLOW as u64)
+		return (res as i64)
+	end
+	t0 = ((((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	_store64_compute(cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64), (t0) as u64)
+	res = (gt.GPU_OK as u64)
+	return (res as i64)
+end
+
+export function marker32(cmd: *gt.GpuCmdBuf, gpu_va: u64, val32: u32): i64
+	local a0: u64 = cmd as u64
+	local a1: u64 = gpu_va as u64
+	local a2: u64 = val32 as u64
+	local a3: u64 = 0
+	local a4: u64 = 0
+	local a5: u64 = 0
+	local cb: u64 = 0
+	local t0: u64 = 0
+	local res: u64 = 0
+	local frame_s: apm4.AmdPm4Stream
+	if a0 == 0 then
+		res = (gt.GPU_ERR_INVALID as u64)
+		return (res as i64)
+	end
+	cb = a0
+	t0 = (((((cb + (offsetof(gt.GpuCmdBuf, err) as u64)) as *u32)[0] as u64)) as u32) as u64
+	if (((t0 as u32) as u64)) ~= 0 then
+		res = ((t0 as i32) as i64) as u64
+		return (res as i64)
+	end
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cpu_va) as u64)) as *u64)[0] as u64)
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, base) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64), (t0) as u64)
+	t0 = (((cb + (offsetof(gt.GpuCmdBuf, ib_cap_bytes) as u64)) as *u64)[0] as u64)
+	t0 >>= 2
+	_store64_compute((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, cap) as u64), (t0) as u64)
+	a3 = a1
+	a4 = (((((a2 as u32) as u64))) as u32) as u64
+	a0 = (&frame_s) as u64
+	a1 = (ag10r.BOTTOM_OF_PIPE_TS as u64)
+	a2 = (apm4r.EOP_DATA_SEL_VALUE_32 as u64) | (apm4r.EOP_DST_SEL_MEM as u64)
+	a5 = (apm4r.RELEASE_MEM_GL2_WB as u64)
+	res = apm4.emit_release_mem((a0 as *apm4.AmdPm4Stream), (a1 as u32), (a2 as u32), a3, a4, (a5 as u32))
+	if res == 0 then
+		t0 = (((gt.GPU_ERR_OVERFLOW as u64)) as u32) as u64
+		_store32_compute(cb + (offsetof(gt.GpuCmdBuf, err) as u64), ((((t0 as u32) as u64))) as u32)
+		res = (gt.GPU_ERR_OVERFLOW as u64)
+		return (res as i64)
+	end
+	t0 = ((((&frame_s as u64) + (offsetof(apm4.AmdPm4Stream, dwords) as u64)) as *u64)[0] as u64)
+	t0 <<= 2
+	_store64_compute(cb + (offsetof(gt.GpuCmdBuf, cursor_bytes) as u64), (t0) as u64)
+	res = (gt.GPU_OK as u64)
+	return (res as i64)
+end
+
+end
