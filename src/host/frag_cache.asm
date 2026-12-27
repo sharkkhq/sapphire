@@ -47,8 +47,10 @@ contract record_fn_event
 end
 
 // Emit observed incremental cache report JSON (to ST_CACHE_REPORT_PATH or stderr).
+// Returns 1 when disabled or successful, 0 when writing the report fails.
 contract emit_cache_report
 	inputs state
+	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
@@ -177,6 +179,11 @@ end
 contract _function
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _aliases
+	inputs abi.arg0, abi.arg1, state
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
@@ -526,15 +533,27 @@ _inline:
 		let h @ abi.s0, n @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(expr: u64), align 16
 			h = a0
-						invoke _node
+			invoke _node
 			n = r0
+			t0 = mem32[n + defs.AstNode.flags]
+			t0 &= defs.NFLG_INLINE
+			if t0 ~= 0 then
+				goto .yes
+			end
+			a0 = h
+			a1 = mem32[n + defs.AstNode.d]
+			if a1 ~= 0 then
+				invoke _sym
+				t0 = mem32[r0 + defs.Sym.flags]
+				movi @a1, defs.SFLG_INLINE
+				t0 &= a1
+				if t0 ~= 0 then
+					goto .yes
+				end
+			end
 			t0 = mem64[state + st.ST_OPT_LEVEL]
 			if t0 <u st.OPT_LVL_SAFE then
-				t0 = mem32[n + defs.AstNode.flags]
-				t0 &= defs.NFLG_INLINE
-				if t0 == 0 then
-					goto .no
-				end
+				goto .no
 			end
 			t0 = mem32[n + defs.AstNode.flags]
 			t0 &= defs.NFLG_NOINLINE
@@ -630,11 +649,26 @@ _function:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
 		let h @ abi.s0, id @ abi.s1, hash @ abi.s2, mode @ abi.s3, n @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(value: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(value: u64, path: u64[2]), align 16
 			h = a0
 			id = a1
 			hash = a2
 			mode = a3
+			// The trailing hash-context word is a caller-local active-function stack.
+			t0 = mem64[hash + blake3.Blake3Ctx.SIZE]
+			mem64[stack + frame.path + 8] = t0
+			while t0 ~= 0 do
+				a0 = mem64[t0]
+				if a0 == id then
+					goto .done
+				end
+				t0 = mem64[t0 + 8]
+			end
+			mem64[stack + frame.path] = id
+			addr_stack @t0, frame.path
+			mem64[hash + blake3.Blake3Ctx.SIZE] = t0
+			a0 = h
+			a1 = id
 			invoke _node
 			n = r0
 			a0 = hash
@@ -693,7 +727,46 @@ _function:
 				a3 = 0
 				invoke _walk
 			end
+			t0 = mem64[stack + frame.path + 8]
+			mem64[hash + blake3.Blake3Ctx.SIZE] = t0
+			.done:
 			r0 = 1
+		end
+		ret
+	end
+
+align 4
+_aliases:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let hash @ abi.s0, entry @ abi.s1, target @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			hash = a1
+			t0 = mem64[state + st.ST_MOD_LEN]
+			if a0 >=u t0 then
+				goto .done
+			end
+			invoke core.mod_ptr
+			entry = mem64[r0 + st.MOD_ALIASES]
+			while entry ~= 0 do
+				a0 = hash
+				a1 = mem64[entry + st.MA_NAME]
+				invoke _text
+				target = mem64[entry + st.MA_TARGET]
+				a0 = hash
+				a1 = target
+				invoke _word
+				t0 = mem64[state + st.ST_MOD_LEN]
+				if target <u t0 then
+					a0 = target
+					invoke core.mod_ptr
+					a1 = mem64[r0 + st.MOD_NORM]
+					a0 = hash
+					invoke _text
+				end
+				entry = mem64[entry + st.MA_NEXT]
+			end
+			.done:
 		end
 		ret
 	end
@@ -751,11 +824,14 @@ _walk:
 			end
 			t0 = mem32[n + defs.AstNode.kind]
 			if t0 == defs.NK_FN_CONTRACT then
-				a0 = h
-				a1 = mem32[n + defs.AstNode.a]
-				a2 = hash
-				a3 = 1
-				invoke _walk
+				if mode == 1 then
+					a0 = h
+					a1 = mem32[n + defs.AstNode.a]
+					a2 = hash
+					a3 = 0
+					invoke _walk
+					goto .done
+				end
 			end
 			if mode == 1 then
 				t0 = mem32[n + defs.AstNode.kind]
@@ -774,10 +850,6 @@ _walk:
 					a2 = hash
 					a3 = 1
 					invoke _walk
-				end
-				t0 = mem32[n + defs.AstNode.kind]
-				if t0 == defs.NK_FN_CONTRACT then
-					goto .done
 				end
 				goto .done
 			end
@@ -1429,11 +1501,15 @@ compute_fn_identities:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
 		let ctx @ abi.s0, fn @ abi.s1, cap @ abi.s2, hydro @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(hash: u8[blake3.Blake3Ctx.SIZE], value: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(hash: u8[blake3.Blake3Ctx.SIZE], active: u64, value: u64), align 16
 			ctx = a0
 			fn = a1
 			cap = a2
 			if ctx == 0 then
+				goto .bad
+			end
+			t0 = mem64[state + st.ST_DEFOGGER_PATH]
+			if t0 ~= 0 then
 				goto .bad
 			end
 			if cap == 0 then
@@ -1462,6 +1538,8 @@ compute_fn_identities:
 			if t0 ~= defs.NK_FUNC_DECL then
 				goto .bad
 			end
+			t0 = 0
+			mem64[stack + frame.active] = t0
 			addr_stack @a0, frame.hash
 			invoke blake3.init
 			addr_stack @a0, frame.hash
@@ -1484,6 +1562,18 @@ compute_fn_identities:
 			addr_stack @a2, frame.hash
 			a3 = 0
 			invoke _function
+			a0 = mem64[ctx + 16]
+			addr_stack @a1, frame.hash
+			invoke _aliases
+			t0 = mem64[state + st.ST_DEFOGGER_PATH]
+			if t0 ~= 0 then
+				a0 = hydro
+				a1 = fn
+				invoke _node
+				a1 = mem32[r0 + defs.AstNode.line]
+				addr_stack @a0, frame.hash
+				invoke _word
+			end
 			a0 = hydro
 			a1 = fn
 			addr_stack @a2, frame.hash
@@ -1737,6 +1827,16 @@ try_load_frag:
 			mem64[r0 + st.LoadedFrag.proof_status] = t0
 			mem64[stack + frame.stride] = t0
 			t0 = mem64[data + 16]
+			movi @t1, 0x00100000
+			if t0 >u t1 then
+				goto .corrupt
+			end
+			t1 = end_p
+			t1 -= cur
+			t1 >>= 4
+			if t0 >u t1 then
+				goto .corrupt
+			end
 			mem64[stack + frame.count] = t0
 			mem64[r0 + st.LoadedFrag.fixup_len] = t0
 			mem64[stack + frame.dest] = t0
@@ -1755,6 +1855,16 @@ try_load_frag:
 			goto .list
 			.fix_done:
 			t0 = mem64[data + 24]
+			movi @t1, 0x00100000
+			if t0 >u t1 then
+				goto .corrupt
+			end
+			t1 = end_p
+			t1 -= cur
+			t1 >>= 4
+			if t0 >u t1 then
+				goto .corrupt
+			end
 			mem64[stack + frame.count] = t0
 			t0 = mem64[stack + frame.loaded]
 			t1 = mem64[data + 24]
@@ -2149,7 +2259,7 @@ emit_cache_report:
 			a0 = mem64[state + st.ST_CACHE_REPORT_PATH]
 			if t0 == 0 then
 				if a0 == 0 then
-					goto .done
+					goto .ok
 				end
 			end
 			mem64[stack + frame.path] = a0
@@ -2348,12 +2458,22 @@ emit_cache_report:
 				a1 = data
 				a2 = pos
 				invoke sys.write_file
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.path]
+					a1 = 0
+					addr.near @a2, _report_error
+					invoke sys.diag_err
+					r0 = 0
+					goto .done
+				end
 			else
 				a0 = 2
 				a1 = data
 				a2 = pos
 				invoke sys.write_fd
 			end
+			.ok:
+			r0 = 1
 			.done:
 		end
 		ret
@@ -2652,6 +2772,7 @@ _override: byte "target_override_added", 0
 _magic_text: byte "FRG2", 0
 
 _report_start: byte "{\"image_hit\":", 0
+_report_error: byte "failed to write cache report", 0
 _r_frag_hits: byte ",\"fragment_hits\":", 0
 _r_frag_misses: byte ",\"fragment_misses\":", 0
 _r_lowered: byte ",\"lowered_fns\":", 0

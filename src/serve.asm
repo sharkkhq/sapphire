@@ -3380,16 +3380,19 @@ _serve_verify_hydro_file:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let req @ abi.s0, hpath @ abi.s1, out @ abi.s2, slen @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(snap: u8[sapphire.ST_SIZE], ti: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, has_err_diag: u64, has_err_file: u64, err_file_buf: u8[256], err_msg_buf: u8[256]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(snap: u8[sapphire.ST_SIZE], ti: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, has_err_diag: u64, has_err_file: u64, err_file_buf: u8[256], err_msg_buf: u8[256], neg_buf: u64, neg_len: u64, neg_cap: u64, neg_old_cap: u64, neg_idx: u64, neg_ptr: u64), align 16
 			req = a0
 			hpath = a1
 			out = a2
 
-			// Zero FixVerifyRes & diagnostic capture flags
+			// Zero FixVerifyRes, diagnostic capture flags, and merged negative-probe buffer
 			t0 = 0
 			t1 = 0
 			mem64[stack + frame.has_err_diag] = t0
 			mem64[stack + frame.has_err_file] = t0
+			mem64[stack + frame.neg_buf] = t0
+			mem64[stack + frame.neg_len] = t0
+			mem64[stack + frame.neg_cap] = t0
 			while t0 <u fix.FixVerifyRes.SIZE do
 				mem64[out + t0] = t1
 				t0 += 8
@@ -3468,6 +3471,9 @@ _serve_verify_hydro_file:
 			mem64[state + sapphire.ST_PROVE_CLAUSES] = t0
 			mem64[state + sapphire.ST_PROVE_CLAUSE_LEN] = t0
 			mem64[state + sapphire.ST_PROVE_CLAUSE_CAP] = t0
+			mem64[state + sapphire.ST_NEG_PROBES] = t0
+			mem64[state + sapphire.ST_NEG_PROBE_LEN] = t0
+			mem64[state + sapphire.ST_NEG_PROBE_CAP] = t0
 			mem64[state + sapphire.ST_PROVE_ANNOTS] = t0
 			mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0
 			mem64[state + sapphire.ST_PROVE_ANNOT_CAP] = t0
@@ -3623,6 +3629,75 @@ _serve_verify_hydro_file:
 			end
 
 			.svhf_cleanup:
+			// Preserve this target's negative probes outside the compilation arena
+			// before storage.release_compilation frees the trial slabs.
+			t0 = 0
+			mem64[stack + frame.neg_idx] = t0
+			.svhf_neg_lp:
+			t0 = mem64[stack + frame.neg_idx]
+			t1 = mem64[state + sapphire.ST_NEG_PROBE_LEN]
+			if t0 >=u t1 then
+				goto .svhf_neg_done
+			end
+			a4 = mem64[state + sapphire.ST_NEG_PROBES]
+			a0 = mem64[a4 + t0 * 8]
+			if a0 == 0 then
+				goto .svhf_neg_next
+			end
+			mem64[stack + frame.neg_ptr] = a0
+			invoke sys.strlen
+			slen = r0
+			a1 = mem64[stack + frame.neg_len]
+			a1 += slen
+			a1 += 1
+			a2 = mem64[stack + frame.neg_cap]
+			if a1 >u a2 then
+				mem64[stack + frame.neg_old_cap] = a2
+				if a2 == 0 then
+					movi @a2, 65536
+				end
+				while a2 <u a1 do
+					a2 <<= 1
+				end
+				mem64[stack + frame.neg_cap] = a2
+				a0 := a2
+				invoke sys.mmap_anon
+				a4 := r0
+				a5 = mem64[stack + frame.neg_buf]
+				mem64[stack + frame.neg_buf] = a4
+				if a5 ~= 0 then
+					a2 = mem64[stack + frame.neg_len]
+					t0 = 0
+					while t0 <u a2 do
+						t1:32 = mem8[a5 + t0]
+						mem8[a4 + t0] = t1:32
+						t0 += 1
+					end
+					a0 = a5
+					a1 = mem64[stack + frame.neg_old_cap]
+					invoke sys.munmap_anon
+				end
+			end
+			a4 = mem64[stack + frame.neg_buf]
+			a5 = mem64[stack + frame.neg_len]
+			a4 += a5
+			a3 = mem64[stack + frame.neg_ptr]
+			t0 = 0
+			while t0 <=u slen do
+				t1:32 = mem8[a3 + t0]
+				mem8[a4 + t0] = t1:32
+				t0 += 1
+			end
+			a5 += slen
+			a5 += 1
+			mem64[stack + frame.neg_len] = a5
+			.svhf_neg_next:
+			t0 = mem64[stack + frame.neg_idx]
+			t0 += 1
+			mem64[stack + frame.neg_idx] = t0
+			goto .svhf_neg_lp
+			.svhf_neg_done:
+
 			invoke storage.release_compilation
 
 			t0 = mem64[stack + frame.ti]
@@ -3659,6 +3734,39 @@ _serve_verify_hydro_file:
 			end
 			t0 = mem64[stack + frame.sv_ommap]
 			mem64[state + sapphire.ST_OUT_MMAP] = t0
+
+			// Re-register merged negative probes from all checked targets into caller State
+			// so frag_cache.capture_dep_blob records target overrides for every target.
+			t0 = 0
+			mem64[state + sapphire.ST_NEG_PROBES] = t0
+			mem64[state + sapphire.ST_NEG_PROBE_LEN] = t0
+			mem64[state + sapphire.ST_NEG_PROBE_CAP] = t0
+			t0 = mem64[stack + frame.neg_buf]
+			if t0 ~= 0 then
+				t0 = 0
+				mem64[stack + frame.neg_idx] = t0
+				.svhf_rereg_lp:
+				t0 = mem64[stack + frame.neg_idx]
+				t1 = mem64[stack + frame.neg_len]
+				if t0 >=u t1 then
+					goto .svhf_rereg_done
+				end
+				a0 = mem64[stack + frame.neg_buf]
+				a0 += t0
+				mem64[stack + frame.neg_ptr] = a0
+				invoke frag_cache.record_neg_probe
+				a0 = mem64[stack + frame.neg_ptr]
+				invoke sys.strlen
+				t0 = mem64[stack + frame.neg_idx]
+				t0 += r0
+				t0 += 1
+				mem64[stack + frame.neg_idx] = t0
+				goto .svhf_rereg_lp
+				.svhf_rereg_done:
+				a0 = mem64[stack + frame.neg_buf]
+				a1 = mem64[stack + frame.neg_cap]
+				invoke sys.munmap_anon
+			end
 
 			// Copy captured diagnostic strings into caller arena (safe after release_compilation)
 			t0 = mem64[stack + frame.has_err_diag]

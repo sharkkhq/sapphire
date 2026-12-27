@@ -469,8 +469,8 @@ def bench_multi_mod_leaf_edit(sapphire, target, jobs, runs, tmpdir):
     peak_rss = 0
     for i in range(runs):
         extra = 1 + (i % 4)
-        delta = 4 + (i % 20)
-        expected = 12 + (5 + 2 * extra + delta) + 7 + 14
+        delta = 10 + i
+        expected = (12 + (5 + 2 * extra + delta) + 7 + 14) & 0xFF
         write_leaf(extra, delta)
         dt, rss = run_timed_cmd(cmd, cwd=ROOT)
         times.append(dt)

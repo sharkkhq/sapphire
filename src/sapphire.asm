@@ -1119,6 +1119,10 @@ host_main:
 				else
 					invoke plan.print_plan_human
 				end
+				invoke _emit_cache_report
+				if r0 == 0 then
+					goto .exit_err
+				end
 				a0 = 0
 				invoke sys.exit
 			end
@@ -1227,12 +1231,11 @@ host_main:
 				a0 = mem64[stack + frame.cfg]
 				invoke verify.run_prove_cmd
 				s_argc = r0
-				t0 = mem64[state + ST_CACHE_FLAGS]
-				t0 &= CACHEF_REPORT
-				t1 = mem64[state + ST_CACHE_REPORT_PATH]
-				t0 |= t1
-				if t0 ~= 0 then
-					invoke frag_cache.emit_cache_report
+				invoke _emit_cache_report
+				if r0 == 0 then
+					if s_argc == 0 then
+						s_argc = 1
+					end
 				end
 				a0 = s_argc
 				invoke sys.exit
@@ -1313,12 +1316,11 @@ host_main:
 					a0 = t0
 					invoke verify.run_prove_cmd
 					s_argc = r0
-					t0 = mem64[state + ST_CACHE_FLAGS]
-					t0 &= CACHEF_REPORT
-					t1 = mem64[state + ST_CACHE_REPORT_PATH]
-					t0 |= t1
-					if t0 ~= 0 then
-						invoke frag_cache.emit_cache_report
+					invoke _emit_cache_report
+					if r0 == 0 then
+						if s_argc == 0 then
+							s_argc = 1
+						end
 					end
 					a0 = s_argc
 					invoke sys.exit
@@ -1356,12 +1358,11 @@ host_main:
 					a2 = in_path
 					invoke _run_check_matrix
 					s_argc = r0
-					t0 = mem64[state + ST_CACHE_FLAGS]
-					t0 &= CACHEF_REPORT
-					t1 = mem64[state + ST_CACHE_REPORT_PATH]
-					t0 |= t1
-					if t0 ~= 0 then
-						invoke frag_cache.emit_cache_report
+					invoke _emit_cache_report
+					if r0 == 0 then
+						if s_argc == 0 then
+							s_argc = 1
+						end
 					end
 					a0 = s_argc
 					invoke sys.exit
@@ -1448,12 +1449,11 @@ host_main:
 				addr.near @a1, msg_mat_nl
 				invoke sys.write_cstr
 			end
-			t0 = mem64[state + ST_CACHE_FLAGS]
-			t0 &= CACHEF_REPORT
-			t1 = mem64[state + ST_CACHE_REPORT_PATH]
-			t0 |= t1
-			if t0 ~= 0 then
-				invoke frag_cache.emit_cache_report
+			invoke _emit_cache_report
+			if r0 == 0 then
+				if s_argc == 0 then
+					s_argc = 1
+				end
 			end
 			a0 = s_argc
 			invoke sys.exit
@@ -1486,6 +1486,11 @@ host_main:
 
 			a0 = out_path
 			invoke linkplan.check_report_path
+			if r0 == 0 then
+				goto .exit_err
+			end
+			a0 = out_path
+			invoke _check_cache_report_path
 			if r0 == 0 then
 				goto .exit_err
 			end
@@ -1540,12 +1545,9 @@ host_main:
 				end
 			end
 
-			t0 = mem64[state + ST_CACHE_FLAGS]
-			t0 &= CACHEF_REPORT
-			t1 = mem64[state + ST_CACHE_REPORT_PATH]
-			t0 |= t1
-			if t0 ~= 0 then
-				invoke frag_cache.emit_cache_report
+			invoke _emit_cache_report
+			if r0 == 0 then
+				goto .exit_err
 			end
 
 			movi @t1, cli.VERB_RUN
@@ -2204,6 +2206,7 @@ msg_json_err_msg:  byte ",\"error_message\":", 0
 msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', 'std-manifest', 'sign', 'verify', 'inspect', 'status', or 'update')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:      byte "error: cannot write output file\n", 0
+msg_cache_report_collide: byte "sapphire: --cache-report must be distinct from output paths\n", 0
 msg_run_nonhost:    byte "error: sapphire run requires a host-target executable\n", 0
 msg_fmt_no_in:      byte "error: missing input file for fmt\n", 0
 str_run_default_out: byte "build/run.out", 0
@@ -2218,6 +2221,99 @@ else
 HOST_ABI_ID = ABI_SYSV_X64
 HOST_ARCH_ID = ARCH_X86
 end
+
+contract _check_cache_report_path
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+// _check_cache_report_path(arg0=out_path) -> ret0 = 1 if distinct, 0 if colliding
+align 4
+_check_cache_report_path:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let report @ abi.s0, cursor @ abi.s1, count @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(outputs: u64[6]), align 16
+			addr_stack @cursor, frame.outputs
+			mem64[cursor] = a0
+			a0 = mem64[state + ST_CACHE_REPORT_PATH]
+			if a0 == 0 then
+				goto .ok
+			end
+			invoke sys.canon_path
+			report := r0
+			t0 = mem64[state + ST_LIST_PATH]
+			mem64[cursor + 8] = t0
+			t0 = mem64[state + ST_MAP_PATH]
+			mem64[cursor + 16] = t0
+			t0 = mem64[state + ST_DEP_PATH]
+			mem64[cursor + 24] = t0
+			t0 = mem64[state + ST_DEFOGGER_PATH]
+			mem64[cursor + 32] = t0
+			t0 = mem64[state + ST_LINK_REPORT_PATH]
+			mem64[cursor + 40] = t0
+			count = 6
+			while count ~= 0 do
+				a0 = mem64[cursor]
+				if a0 ~= 0 then
+					invoke sys.canon_path
+					a0 := r0
+					a1 := report
+					invoke sys.streq
+					if r0 ~= 0 then
+						a0 = 2
+						addr.near @a1, msg_cache_report_collide
+						invoke sys.write_cstr
+						r0 = 0
+						goto .done
+					end
+				end
+				cursor += 8
+				count -= 1
+			end
+		.ok:
+			r0 = 1
+		.done:
+		end
+		ret
+	end
+
+contract _emit_cache_report
+	inputs    state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+// _emit_cache_report() -> ret0 = 1 on success (or disabled), 0 on write error
+align 4
+_emit_cache_report:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, align 16
+			t0 = mem64[state + ST_CACHE_FLAGS]
+			t0 &= CACHEF_REPORT
+			t1 = mem64[state + ST_CACHE_REPORT_PATH]
+			t0 |= t1
+			if t0 == 0 then
+				r0 = 1
+				goto .done
+			end
+			invoke frag_cache.emit_cache_report
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, msg_write_err
+				invoke sys.write_cstr
+				r0 = 0
+				goto .done
+			end
+			r0 = 1
+		.done:
+		end
+		ret
+	end
 
 contract _ensure_parent_dir
 	inputs    abi.arg0, state
