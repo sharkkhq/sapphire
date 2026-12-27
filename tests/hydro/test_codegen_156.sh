@@ -260,4 +260,23 @@ set -e
 
 [ "$rc_x64" -eq 42 ] || { echo "FAIL: x64 exited $rc_x64 (expected 42)" >&2; exit 1; }
 [ "$rc_a64" -eq 42 ] || { echo "FAIL: a64 exited $rc_a64 (expected 42)" >&2; exit 1; }
+cat > "$TMP/annotation.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+export function comment_only(a: u64, b: u64): u64
+	asm [=[
+		// prove: secret abi.arg0, abi.arg1
+	]=]
+	return a ^ b
+end
+end
+EOF
+"$HYDRO" compile --reproducible "$TMP/annotation.hydro" -o "$TMP/annotation.asm"
+grep -q '// prove: secret abi.arg0, abi.arg1' "$TMP/annotation.asm"
+if grep -q 'frame save' "$TMP/annotation.asm"; then
+	echo 'FAIL: comment-only raw annotation forced register spills' >&2
+	exit 1
+fi
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/annotation.asm" >/dev/null
+
 echo "PASS: test_codegen_156 (sysv_x64=$rc_x64, aapcs64=$rc_a64, contracts proven, 0 pow2-imul)"
