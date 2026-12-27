@@ -1,0 +1,426 @@
+// src/host/plan_policy.hydro — Pure Freestanding Build-Plan Policy & Path Helpers
+// Separated from filesystem/process primitives in src/host/plan.asm.
+// Zero OS, syscall, or compiler-state dependencies. Emits 0 bytes on import (region text), 100% pin-safe.
+
+module_version 1, 0, 0
+
+// Input file classification
+export const FILE_UNKNOWN: u64 = 0
+export const FILE_ASM: u64 = 1
+export const FILE_HYDRO: u64 = 2
+export const FILE_TOML: u64 = 3
+export const FILE_STDIN: u64 = 4
+
+// Output formats (mirrors src/state.asm FMT_*)
+export const FMT_RAW: u64 = 0
+export const FMT_OBJECT: u64 = 1
+export const FMT_EXE: u64 = 2
+
+// Optimization levels (mirrors src/state.asm OPT_LVL_*)
+export const OPT_NONE: u64 = 0
+export const OPT_SAFE: u64 = 1
+export const OPT_MAX: u64 = 2
+
+// Check profiles (mirrors src/toml.asm CHK_PROF_*)
+export const CHK_PROF_NONE: u64 = 0
+export const CHK_PROF_FAST: u64 = 1
+export const CHK_PROF_STRICT: u64 = 2
+export const CHK_PROF_STDLIB: u64 = 3
+export const CHK_PROF_VERIFIED: u64 = 4
+
+// Hydro lowering modes (mirrors src/state.asm HYDRO_LOWER_*)
+export const HYDRO_LOWER_DIRECT: u64 = 0
+export const HYDRO_LOWER_LEGACY_TEXT: u64 = 1
+export const HYDRO_LOWER_DIRECT_STRICT: u64 = 2
+
+// Cache status codes (mirrors src/state.asm CSTAT_*)
+export const CSTAT_NONE: u64 = 0
+export const CSTAT_HIT: u64 = 1
+export const CSTAT_MISS_ABSENT: u64 = 2
+export const CSTAT_MISS_INPUT: u64 = 3
+export const CSTAT_MISS_TARGET: u64 = 4
+export const CSTAT_MISS_CORRUPT: u64 = 5
+export const CSTAT_DISABLED: u64 = 6
+export const CSTAT_PARTIAL_RELOC: u64 = 7
+export const CSTAT_FRAG_HIT: u64 = 8
+
+// Policy resolution origins
+export const ORIGIN_BUILTIN: u64 = 0
+export const ORIGIN_PROJECT: u64 = 1
+export const ORIGIN_BIN: u64 = 2
+export const ORIGIN_CLI: u64 = 3
+export const ORIGIN_DEFAULT: u64 = 4
+export const ORIGIN_CONVENTION: u64 = 5
+export const ORIGIN_SOLE_BIN: u64 = 6
+export const ORIGIN_PROJECT_DEFAULT: u64 = 7
+
+region text
+
+function _cstr_len(text: *const u8): u64
+	if text == nil then
+		return 0
+	end
+	local len: u64 = 0
+	while text[len] ~= 0 do
+		len = len + 1
+	end
+	return len
+end
+
+function _copy_bytes(dst: *u8, pos: u64, src: *const u8, len: u64): u64
+	local idx: u64 = 0
+	while idx < len do
+		dst[pos + idx] = src[idx]
+		idx = idx + 1
+	end
+	return pos + len
+end
+
+// ---- Input Extension & Classification ----
+
+// Returns 1 iff `path` is exactly "-".
+export function is_stdin_path(path: *const u8): u64
+	if path == nil then
+		return 0
+	end
+	if (path[0] == 45) and (path[1] == 0) then
+		return 1
+	end
+	return 0
+end
+
+// Returns 1 if NUL-terminated `path` ends with NUL-terminated `ext`.
+export function ends_with_ext(path: *const u8, ext: *const u8): u64
+	if (path == nil) or (ext == nil) then
+		return 0
+	end
+	local plen: u64 = _cstr_len(path)
+	local elen: u64 = _cstr_len(ext)
+	if (elen == 0) or (plen < elen) then
+		return 0
+	end
+	local start: u64 = plen - elen
+	local idx: u64 = 0
+	while idx < elen do
+		if path[start + idx] ~= ext[idx] then
+			return 0
+		end
+		idx = idx + 1
+	end
+	return 1
+end
+
+export function ends_with_asm(path: *const u8): u64
+	return ends_with_ext(path, ".asm")
+end
+
+export function ends_with_hydro(path: *const u8): u64
+	return ends_with_ext(path, ".hydro")
+end
+
+export function ends_with_toml(path: *const u8): u64
+	return ends_with_ext(path, ".toml")
+end
+
+// Classify an input path into FILE_STDIN, FILE_HYDRO, FILE_ASM, FILE_TOML, or FILE_UNKNOWN.
+export function classify_input_path(path: *const u8): u64
+	if path == nil then
+		return FILE_UNKNOWN
+	end
+	if is_stdin_path(path) ~= 0 then
+		return FILE_STDIN
+	end
+	if ends_with_hydro(path) ~= 0 then
+		return FILE_HYDRO
+	end
+	if ends_with_asm(path) ~= 0 then
+		return FILE_ASM
+	end
+	if ends_with_toml(path) ~= 0 then
+		return FILE_TOML
+	end
+	return FILE_UNKNOWN
+end
+
+// ---- Path, Stem & CSV Token Helpers ----
+
+// Return pointer to the basename component after the last '/' (or `path` itself if no '/').
+export function path_basename(path: *const u8): *const u8
+	if path == nil then
+		return nil
+	end
+	local scan: u64 = path as u64
+	local base: u64 = scan
+	local ptr = scan as *const u8
+	local cur: u8 = ptr[0]
+	while cur ~= 0 do
+		if cur == 47 then
+			base = scan + 1
+		end
+		scan = scan + 1
+		ptr = scan as *const u8
+		cur = ptr[0]
+	end
+	return base as *const u8
+end
+
+// Return (stem_ptr, stem_len) stripping the final ".ext" from the basename (preserves leading dotfiles).
+export function path_stem(path: *const u8): (*const u8, u64)
+	local base = path_basename(path)
+	if base == nil then
+		return nil, 0
+	end
+	local blen: u64 = _cstr_len(base)
+	local last_dot: i64 = -1
+	local idx: u64 = 1
+	while idx < blen do
+		if base[idx] == 46 then
+			last_dot = idx as i64
+		end
+		idx = idx + 1
+	end
+	if last_dot > 0 then
+		return base, last_dot as u64
+	end
+	return base, blen
+end
+
+// Length of the first comma-delimited token in `csv` (mirrors src/host/plan.asm _first_csv_token).
+export function first_csv_token_len(csv: *const u8): u64
+	if csv == nil then
+		return 0
+	end
+	local idx: u64 = 0
+	while (csv[idx] ~= 0) and (csv[idx] ~= 44) do
+		idx = idx + 1
+	end
+	return idx
+end
+
+// Format "bin.<name>" into caller-owned buffer `dst` (capacity `dst_cap`).
+// Returns bytes written (excluding NUL), or 0 on nil/overflow.
+export function format_bin_origin(bin_name: *const u8, dst: *u8, dst_cap: u64): u64
+	if (bin_name == nil) or (dst == nil) then
+		return 0
+	end
+	local nlen: u64 = _cstr_len(bin_name)
+	local total: u64 = 4 + nlen
+	if (total + 1) > dst_cap then
+		return 0
+	end
+	local pos: u64 = _copy_bytes(dst, 0, "bin.", 4)
+	pos = _copy_bytes(dst, pos, bin_name, nlen)
+	dst[pos] = 0
+	return pos
+end
+
+// Format "build/<target>/<name>" into caller-owned buffer `dst` (mirrors src/host/plan.asm _make_default_out).
+// Returns bytes written (excluding NUL), or 0 on nil/overflow.
+export function format_default_out(target: *const u8, name: *const u8, dst: *u8, dst_cap: u64): u64
+	if (target == nil) or (name == nil) or (dst == nil) then
+		return 0
+	end
+	local tlen: u64 = _cstr_len(target)
+	local nlen: u64 = _cstr_len(name)
+	local total: u64 = 6 + tlen + 1 + nlen
+	if (total + 1) > dst_cap then
+		return 0
+	end
+	local pos: u64 = _copy_bytes(dst, 0, "build/", 6)
+	pos = _copy_bytes(dst, pos, target, tlen)
+	dst[pos] = 47
+	pos = pos + 1
+	pos = _copy_bytes(dst, pos, name, nlen)
+	dst[pos] = 0
+	return pos
+end
+
+// ---- Canonical Policy Label Lookups ----
+
+export function opt_level_str(lvl: u64): *const u8
+	if lvl == OPT_SAFE then
+		return "safe"
+	elseif lvl == OPT_MAX then
+		return "max"
+	end
+	return "none"
+end
+
+export function emit_fmt_str(fmt: u64): *const u8
+	if fmt == FMT_OBJECT then
+		return "obj"
+	elseif fmt == FMT_EXE then
+		return "exe"
+	end
+	return "bin"
+end
+
+export function default_out_filename(fmt: u64): *const u8
+	if fmt == FMT_OBJECT then
+		return "a.o"
+	elseif fmt == FMT_EXE then
+		return "a.exe"
+	end
+	return "a.bin"
+end
+
+export function check_profile_str(profile: u64): *const u8
+	if profile == CHK_PROF_VERIFIED then
+		return "verified"
+	elseif profile == CHK_PROF_FAST then
+		return "fast"
+	elseif profile == CHK_PROF_STRICT then
+		return "strict"
+	elseif profile == CHK_PROF_STDLIB then
+		return "stdlib"
+	end
+	return nil
+end
+
+export function lowering_mode_str(mode: u64): *const u8
+	if mode == HYDRO_LOWER_DIRECT_STRICT then
+		return "direct_strict"
+	elseif mode == HYDRO_LOWER_LEGACY_TEXT then
+		return "legacy_text"
+	end
+	return "direct"
+end
+
+export function worker_mode_str(jobs: u64): *const u8
+	if jobs == 0 then
+		return "auto"
+	elseif jobs == 1 then
+		return "serial"
+	end
+	return "parallel"
+end
+
+export function cache_status_str(status: u64): *const u8
+	if status == CSTAT_HIT then
+		return "hit"
+	elseif status == CSTAT_MISS_ABSENT then
+		return "miss_absent"
+	elseif status == CSTAT_MISS_INPUT then
+		return "miss_input"
+	elseif status == CSTAT_MISS_TARGET then
+		return "miss_target"
+	elseif status == CSTAT_MISS_CORRUPT then
+		return "miss_corrupt"
+	elseif status == CSTAT_DISABLED then
+		return "disabled"
+	elseif status == CSTAT_PARTIAL_RELOC then
+		return "partial_reloc"
+	elseif status == CSTAT_FRAG_HIT then
+		return "fragment_hit"
+	end
+	return "none"
+end
+
+export function cache_default_reason(status: u64): *const u8
+	if status == CSTAT_DISABLED then
+		return "disabled by --no-cache"
+	elseif status == CSTAT_HIT then
+		return "all inputs matched"
+	elseif status == CSTAT_PARTIAL_RELOC then
+		return "partial relocation reuse"
+	elseif status == CSTAT_FRAG_HIT then
+		return "fragment cache hit"
+	elseif status == CSTAT_MISS_CORRUPT then
+		return "corrupt cache entry"
+	elseif status == CSTAT_MISS_TARGET then
+		return "target changed"
+	elseif status == CSTAT_MISS_INPUT then
+		return "inputs changed"
+	end
+	return "cold cache"
+end
+
+export function origin_str(origin: u64): *const u8
+	if origin == ORIGIN_CLI then
+		return "cli"
+	elseif origin == ORIGIN_PROJECT then
+		return "project"
+	elseif origin == ORIGIN_BIN then
+		return "bin"
+	elseif origin == ORIGIN_DEFAULT then
+		return "default"
+	elseif origin == ORIGIN_CONVENTION then
+		return "convention"
+	elseif origin == ORIGIN_SOLE_BIN then
+		return "sole_bin"
+	elseif origin == ORIGIN_PROJECT_DEFAULT then
+		return "project.default"
+	end
+	return "builtin"
+end
+
+// ---- Deterministic Precedence Resolvers ----
+
+// Prune precedence: cli > bin.<name>.prune (>=0) > project.prune (>0 => val-1) > builtin (1).
+export function resolve_prune_policy(cli_explicit: u64, cli_val: u64, has_bin: u64, bin_prune: i64, proj_prune: u64): (u64, u64)
+	if cli_explicit ~= 0 then
+		return cli_val, ORIGIN_CLI
+	end
+	if (has_bin ~= 0) and (bin_prune >= 0) then
+		return bin_prune as u64, ORIGIN_BIN
+	end
+	if proj_prune > 0 then
+		return proj_prune - 1, ORIGIN_PROJECT
+	end
+	return 1, ORIGIN_BUILTIN
+end
+
+// Sidecar precedence: cli --debug > bin.<name>.sidecar (>=0) > builtin (0).
+export function resolve_sidecar_policy(cli_debug: u64, has_bin: u64, bin_sidecar: i64): (u64, u64)
+	if cli_debug ~= 0 then
+		return 1, ORIGIN_CLI
+	end
+	if (has_bin ~= 0) and (bin_sidecar >= 0) then
+		return bin_sidecar as u64, ORIGIN_BIN
+	end
+	return 0, ORIGIN_BUILTIN
+end
+
+// Opt-level precedence: cli > bin.<name>.opt > project.opt > builtin ("none").
+export function resolve_opt_policy(cli_explicit: u64, cli_lvl: u64, has_bin: u64, bin_opt: *const u8, proj_opt: *const u8): (*const u8, u64)
+	if cli_explicit ~= 0 then
+		return opt_level_str(cli_lvl), ORIGIN_CLI
+	end
+	if (has_bin ~= 0) and (bin_opt ~= nil) then
+		return bin_opt, ORIGIN_BIN
+	end
+	if proj_opt ~= nil then
+		return proj_opt, ORIGIN_PROJECT
+	end
+	return "none", ORIGIN_BUILTIN
+end
+
+// Emit-mode precedence: cli > bin.<name>.emit > builtin ("bin").
+export function resolve_emit_policy(cli_explicit: u64, cli_fmt: u64, has_bin: u64, bin_emit: *const u8): (*const u8, u64)
+	if cli_explicit ~= 0 then
+		return emit_fmt_str(cli_fmt), ORIGIN_CLI
+	end
+	if (has_bin ~= 0) and (bin_emit ~= nil) then
+		return bin_emit, ORIGIN_BIN
+	end
+	return "bin", ORIGIN_BUILTIN
+end
+
+// Target precedence: cli (fallback host_abi) > bin.<name>.targets > project.targets > builtin host_abi.
+export function resolve_target_policy(cli_explicit: u64, cli_abi: *const u8, has_bin: u64, bin_targets: *const u8, proj_targets: *const u8, host_abi: *const u8): (*const u8, u64)
+	if cli_explicit ~= 0 then
+		if cli_abi ~= nil then
+			return cli_abi, ORIGIN_CLI
+		end
+		return host_abi, ORIGIN_CLI
+	end
+	if (has_bin ~= 0) and (bin_targets ~= nil) then
+		return bin_targets, ORIGIN_BIN
+	end
+	if proj_targets ~= nil then
+		return proj_targets, ORIGIN_PROJECT
+	end
+	return host_abi, ORIGIN_BUILTIN
+end
+
+end

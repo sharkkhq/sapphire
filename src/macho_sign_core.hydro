@@ -1,0 +1,520 @@
+// src/macho_sign_core.hydro — Pure Freestanding Mach-O 64-bit Ad-Hoc SHA-256 Code Signature Encoder
+// Encodes deterministic, XNU/AMFI-valid LC_CODE_SIGNATURE (CS_SuperBlob + CS_CodeDirectory v0x20400,
+// flags = CS_ADHOC | CS_LINKER_SIGNED, 4 KiB FIPS 180-4 SHA-256 page hashes) directly on caller buffers.
+// Zero OS, syscall, or compiler-state dependencies. Emits 0 bytes on import (region text), 100% pin-safe.
+
+module_version 1, 0, 0
+
+export const MH_MAGIC_64: u32 = 0xfeedfacf
+export const MH_EXECUTE: u32 = 2
+export const CPU_TYPE_ARM64: u32 = 0x0100000c
+export const LC_SEGMENT_64: u32 = 0x19
+export const LC_CODE_SIG: u32 = 0x1d
+export const LC_MAIN: u32 = 0x80000028
+export const CS_MAGIC_SUPER: u32 = 0xfade0cc0
+export const CS_MAGIC_CODEDIR: u32 = 0xfade0c02
+export const CS_CD_VERSION: u32 = 0x00020400
+export const CS_FLAGS_ADHOC: u32 = 0x00020002
+export const CS_CD_HDR_SIZE: u64 = 88
+
+export struct SignPlan
+	vm_align: u64
+	ncmds: u64
+	szcmds: u64
+	text_foff: u64
+	text_fsz: u64
+	le_off: u64
+	le_foff: u64
+	le_fsz: u64
+	sig_off: u64
+	sig_sz: u64
+	nslots: u64
+	hash_off: u64
+	cd_len: u64
+	sb_len: u64
+	total_len: u64
+	ident_ptr: u64
+	ident_len: u64
+end
+const assert(sizeof(SignPlan) == 136)
+
+region text
+
+asm [=[
+align 4
+_sha256_k:
+	dword 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
+	dword 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
+	dword 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
+	dword 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
+	dword 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
+	dword 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
+	dword 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
+	dword 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]=]
+
+function _rotr32(val: u32, amt: u32): u32
+	return (val >> amt) | (val << (32 - amt))
+end
+
+function _get_be32(src: *const u8): u32
+	local byte0: u32 = src[0] as u32
+	local byte1: u32 = src[1] as u32
+	local byte2: u32 = src[2] as u32
+	local byte3: u32 = src[3] as u32
+	return (byte0 << 24) | (byte1 << 16) | (byte2 << 8) | byte3
+end
+
+function _get_le16(src: *const u8): u16
+	local byte0: u16 = src[0] as u16
+	local byte1: u16 = src[1] as u16
+	return byte0 | (byte1 << 8)
+end
+
+function _get_le32(src: *const u8): u32
+	local byte0: u32 = src[0] as u32
+	local byte1: u32 = src[1] as u32
+	local byte2: u32 = src[2] as u32
+	local byte3: u32 = src[3] as u32
+	return byte0 | (byte1 << 8) | (byte2 << 16) | (byte3 << 24)
+end
+
+function _get_le64(src: *const u8): u64
+	local lo: u64 = _get_le32(src) as u64
+	local hi: u64 = _get_le32((src as u64 + 4) as *const u8) as u64
+	return lo | (hi << 32)
+end
+
+function _put_le32(dst: *u8, val: u32)
+	dst[0] = (val & 0xff) as u8
+	dst[1] = ((val >> 8) & 0xff) as u8
+	dst[2] = ((val >> 16) & 0xff) as u8
+	dst[3] = ((val >> 24) & 0xff) as u8
+end
+
+function _put_le64(dst: *u8, val: u64)
+	_put_le32(dst, (val & 0xffffffff) as u32)
+	_put_le32((dst as u64 + 4) as *u8, ((val >> 32) & 0xffffffff) as u32)
+end
+
+export function put_be32(dst: *u8, val: u32)
+	dst[0] = ((val >> 24) & 0xff) as u8
+	dst[1] = ((val >> 16) & 0xff) as u8
+	dst[2] = ((val >> 8) & 0xff) as u8
+	dst[3] = (val & 0xff) as u8
+end
+
+export function put_be64(dst: *u8, val: u64)
+	dst[0] = ((val >> 56) & 0xff) as u8
+	dst[1] = ((val >> 48) & 0xff) as u8
+	dst[2] = ((val >> 40) & 0xff) as u8
+	dst[3] = ((val >> 32) & 0xff) as u8
+	dst[4] = ((val >> 24) & 0xff) as u8
+	dst[5] = ((val >> 16) & 0xff) as u8
+	dst[6] = ((val >> 8) & 0xff) as u8
+	dst[7] = (val & 0xff) as u8
+end
+
+function _sha256_compress(hv: *u32, blk: *const u8)
+	local kaddr: u64 = 0
+	asm portable (out(p = kaddr @ abi.ret0), clobber()) [=[
+		addr.near @p, _sha256_k
+	]=]
+	local ktbl = kaddr as *const u32
+	local sched: [64]u32
+	local idx: u64 = 0
+	while idx < 16 do
+		sched[idx] = _get_be32((blk as u64 + (idx << 2)) as *const u8)
+		idx = idx + 1
+	end
+	while idx < 64 do
+		local wm15: u32 = sched[idx - 15]
+		local wm2: u32 = sched[idx - 2]
+		local sig0: u32 = _rotr32(wm15, 7) ^ _rotr32(wm15, 18) ^ (wm15 >> 3)
+		local sig1: u32 = _rotr32(wm2, 17) ^ _rotr32(wm2, 19) ^ (wm2 >> 10)
+		sched[idx] = sched[idx - 16] + sig0 + sched[idx - 7] + sig1
+		idx = idx + 1
+	end
+
+	local va: u32 = hv[0]
+	local vb: u32 = hv[1]
+	local vc: u32 = hv[2]
+	local vd: u32 = hv[3]
+	local ve: u32 = hv[4]
+	local vf: u32 = hv[5]
+	local vg: u32 = hv[6]
+	local vh: u32 = hv[7]
+
+	idx = 0
+	while idx < 64 do
+		local big1: u32 = _rotr32(ve, 6) ^ _rotr32(ve, 11) ^ _rotr32(ve, 25)
+		local choice: u32 = (ve & vf) ^ ((~ve) & vg)
+		local tmp1: u32 = vh + big1 + choice + ktbl[idx] + sched[idx]
+		local big0: u32 = _rotr32(va, 2) ^ _rotr32(va, 13) ^ _rotr32(va, 22)
+		local maj: u32 = (va & vb) ^ (va & vc) ^ (vb & vc)
+		local tmp2: u32 = big0 + maj
+
+		vh = vg
+		vg = vf
+		vf = ve
+		ve = vd + tmp1
+		vd = vc
+		vc = vb
+		vb = va
+		va = tmp1 + tmp2
+		idx = idx + 1
+	end
+
+	hv[0] = hv[0] + va
+	hv[1] = hv[1] + vb
+	hv[2] = hv[2] + vc
+	hv[3] = hv[3] + vd
+	hv[4] = hv[4] + ve
+	hv[5] = hv[5] + vf
+	hv[6] = hv[6] + vg
+	hv[7] = hv[7] + vh
+end
+
+// Standalone FIPS 180-4 SHA-256 digest over [data, data + len) -> out32.
+export function sha256_compute(data: *const u8, len: u64, out32: *u8)
+	local hv: [8]u32
+	hv[0] = 0x6a09e667
+	hv[1] = 0xbb67ae85
+	hv[2] = 0x3c6ef372
+	hv[3] = 0xa54ff53a
+	hv[4] = 0x510e527f
+	hv[5] = 0x9b05688c
+	hv[6] = 0x1f83d9ab
+	hv[7] = 0x5be0cd19
+
+	local pos: u64 = 0
+	while (len - pos) >= 64 do
+		_sha256_compress(&hv[0], (data as u64 + pos) as *const u8)
+		pos = pos + 64
+	end
+
+	local tail: [64]u8
+	local idx: u64 = 0
+	while idx < 64 do
+		tail[idx] = 0
+		idx = idx + 1
+	end
+
+	local rem: u64 = len - pos
+	idx = 0
+	while idx < rem do
+		tail[idx] = data[pos + idx]
+		idx = idx + 1
+	end
+	tail[rem] = 0x80
+
+	if rem >= 56 then
+		_sha256_compress(&hv[0], &tail[0])
+		idx = 0
+		while idx < 64 do
+			tail[idx] = 0
+			idx = idx + 1
+		end
+	end
+
+	put_be64(&tail[56], len << 3)
+	_sha256_compress(&hv[0], &tail[0])
+
+	idx = 0
+	while idx < 8 do
+		put_be32((out32 as u64 + (idx << 2)) as *u8, hv[idx])
+		idx = idx + 1
+	end
+end
+
+// Derive basename identifier and NUL-inclusive byte length from out_path (fallback: "sapphire").
+export function derive_ident(out_path: *const u8): (*const u8, u64)
+	local ident: *const u8 = "sapphire"
+	if out_path ~= nil then
+		local scan: u64 = out_path as u64
+		local base: u64 = scan
+		local cur_ptr = scan as *const u8
+		local cur_byte: u8 = cur_ptr[0]
+		while cur_byte ~= 0 do
+			if cur_byte == 47 then
+				base = scan + 1
+			end
+			scan = scan + 1
+			cur_ptr = scan as *const u8
+			cur_byte = cur_ptr[0]
+		end
+		local base_ptr = base as *const u8
+		if base_ptr[0] ~= 0 then
+			ident = base_ptr
+		end
+	end
+	local slen: u64 = 0
+	while ident[slen] ~= 0 do
+		slen = slen + 1
+	end
+	return ident, slen + 1
+end
+
+// Validate Mach-O 64-bit executable header/load commands and compute code-signature layout.
+// Returns 1 on success (plan populated), 0 if invalid, already signed, or missing required segments/headerpad.
+export function plan_sign(buf: *const u8, ulen: u64, out_path: *const u8, plan: *SignPlan): u64
+	if (buf == nil) or (plan == nil) then
+		return 0
+	end
+	if ulen < 64 then
+		return 0
+	end
+
+	local ident_ptr, ident_len = derive_ident(out_path)
+
+	// 1. Validate MH_MAGIC_64 & header geometry
+	if _get_le32(buf) ~= MH_MAGIC_64 then
+		return 0
+	end
+	if _get_le32((buf as u64 + 12) as *const u8) ~= MH_EXECUTE then
+		return 0
+	end
+
+	local vm_align: u64 = 0x1000
+	if _get_le32((buf as u64 + 4) as *const u8) == CPU_TYPE_ARM64 then
+		vm_align = 0x4000
+	end
+
+	local ncmds: u64 = _get_le32((buf as u64 + 16) as *const u8) as u64
+	local szcmds: u64 = _get_le32((buf as u64 + 20) as *const u8) as u64
+	if (szcmds + 48) > ulen then
+		return 0
+	end
+
+	// Verify 16 bytes of zero headerpad immediately after load commands
+	local pad_ptr = (buf as u64 + 32 + szcmds) as *const u8
+	if _get_le64(pad_ptr) ~= 0 then
+		return 0
+	end
+	if _get_le64((pad_ptr as u64 + 8) as *const u8) ~= 0 then
+		return 0
+	end
+
+	// 2. Scan load commands for __TEXT, __LINKEDIT, sections & LC_MAIN (reject LC_CODE_SIG)
+	local found_text: u64 = 0
+	local text_foff: u64 = 0
+	local text_fsz: u64 = 0
+	local le_off: u64 = 0
+	local le_foff: u64 = 0
+	local le_fsz: u64 = 0
+	local min_off: u64 = ulen
+
+	local cur: u64 = 32
+	local cmd_end: u64 = 32 + szcmds
+	local idx: u64 = 0
+	while idx < ncmds do
+		if (cur + 8) > cmd_end then
+			return 0
+		end
+		local cmd_ptr = (buf as u64 + cur) as *const u8
+		local cmd: u32 = _get_le32(cmd_ptr)
+		local cmdsize: u64 = _get_le32((cmd_ptr as u64 + 4) as *const u8) as u64
+		if cmdsize < 8 then
+			return 0
+		end
+		if (cur + cmdsize) > cmd_end then
+			return 0
+		end
+		if cmd == LC_CODE_SIG then
+			return 0
+		end
+		if (cmd == LC_MAIN) and (cmdsize >= 24) then
+			local entryoff: u64 = _get_le64((cmd_ptr as u64 + 8) as *const u8)
+			if (entryoff ~= 0) and (entryoff < min_off) then
+				min_off = entryoff
+			end
+		end
+		if (cmd == LC_SEGMENT_64) and (cmdsize >= 72) then
+			local seg_lo: u64 = _get_le64((cmd_ptr as u64 + 8) as *const u8)
+			// "__TEXT\0\0" = 0x0000545845545f5f
+			if seg_lo == 0x0000545845545f5f then
+				found_text = 1
+				text_foff = _get_le64((cmd_ptr as u64 + 40) as *const u8)
+				text_fsz = _get_le64((cmd_ptr as u64 + 48) as *const u8)
+			elseif seg_lo == 0x44454b4e494c5f5f then
+				// "__LINKED" + "IT" (0x5449) + NUL
+				if (_get_le16((cmd_ptr as u64 + 16) as *const u8) == 0x5449) and (cmd_ptr[18] == 0) then
+					le_off = cur
+					le_foff = _get_le64((cmd_ptr as u64 + 40) as *const u8)
+					le_fsz = _get_le64((cmd_ptr as u64 + 48) as *const u8)
+				end
+			end
+
+			// Scan non-S_ZEROFILL sections for minimum non-zero file offset
+			local nsects: u64 = _get_le32((cmd_ptr as u64 + 64) as *const u8) as u64
+			if (72 + (nsects * 80)) > cmdsize then
+				return 0
+			end
+			local sec_addr: u64 = cmd_ptr as u64 + 72
+			local sidx: u64 = 0
+			while sidx < nsects do
+				local sec_ptr = sec_addr as *const u8
+				local sflags: u32 = _get_le32((sec_addr + 64) as *const u8) & 0xff
+				if sflags ~= 1 then
+					local soff: u64 = _get_le32((sec_addr + 48) as *const u8) as u64
+					if (soff ~= 0) and (soff < min_off) then
+						min_off = soff
+					end
+				end
+				sec_addr = sec_addr + 80
+				sidx = sidx + 1
+			end
+		end
+		cur = cur + cmdsize
+		idx = idx + 1
+	end
+
+	if (found_text == 0) or (le_off == 0) then
+		return 0
+	end
+	if (szcmds + 48) > min_off then
+		return 0
+	end
+	if le_foff > ulen then
+		return 0
+	end
+	if le_fsz > (ulen - le_foff) then
+		return 0
+	end
+
+	// 3. Compute sig_off, nslots (4 KiB pages), hash_off, cd_len, sb_len, sig_sz, total_len
+	local sig_off: u64 = (ulen + 15) & (~(15 as u64))
+	local nslots: u64 = (sig_off + 4095) >> 12
+	local hash_off: u64 = ident_len + CS_CD_HDR_SIZE
+	local cd_len: u64 = hash_off + (nslots << 5)
+	local sb_len: u64 = cd_len + 20
+	local sig_sz: u64 = (sb_len + 15) & (~(15 as u64))
+	local total_len: u64 = sig_off + sig_sz
+	if total_len > 0xffffffff then
+		return 0
+	end
+
+	plan.vm_align = vm_align
+	plan.ncmds = ncmds
+	plan.szcmds = szcmds
+	plan.text_foff = text_foff
+	plan.text_fsz = text_fsz
+	plan.le_off = le_off
+	plan.le_foff = le_foff
+	plan.le_fsz = le_fsz
+	plan.sig_off = sig_off
+	plan.sig_sz = sig_sz
+	plan.nslots = nslots
+	plan.hash_off = hash_off
+	plan.cd_len = cd_len
+	plan.sb_len = sb_len
+	plan.total_len = total_len
+	plan.ident_ptr = ident_ptr as u64
+	plan.ident_len = ident_len
+	return 1
+end
+
+// Patch Mach-O header/segments and write CS_SuperBlob + CS_CodeDirectory + SHA-256 page hashes.
+// Caller must ensure `buf` has at least `plan.total_len` writable bytes. Returns `plan.total_len` or 0.
+export function apply_sign(buf: *u8, orig_len: u64, plan: *const SignPlan): u64
+	if (buf == nil) or (plan == nil) then
+		return 0
+	end
+	local total_len: u64 = plan.total_len
+
+	// 1. Zero-fill [orig_len, total_len)
+	local cur: u64 = orig_len
+	while cur < total_len do
+		buf[cur] = 0
+		cur = cur + 1
+	end
+
+	// 2. Patch Mach-O header, append LC_CODE_SIGNATURE, and grow __LINKEDIT BEFORE hashing page 0
+	local lc_ptr = (buf as u64 + 32 + plan.szcmds) as *u8
+	_put_le32(lc_ptr, LC_CODE_SIG)
+	_put_le32((lc_ptr as u64 + 4) as *u8, 16)
+	_put_le32((lc_ptr as u64 + 8) as *u8, plan.sig_off as u32)
+	_put_le32((lc_ptr as u64 + 12) as *u8, plan.sig_sz as u32)
+
+	_put_le32((buf as u64 + 16) as *u8, (plan.ncmds + 1) as u32)
+	_put_le32((buf as u64 + 20) as *u8, (plan.szcmds + 16) as u32)
+
+	local le_ptr = (buf as u64 + plan.le_off) as *u8
+	local new_le_fsz: u64 = total_len - plan.le_foff
+	_put_le64((le_ptr as u64 + 48) as *u8, new_le_fsz)
+	local align_mask: u64 = plan.vm_align - 1
+	local new_le_vmsz: u64 = (new_le_fsz + align_mask) & (~align_mask)
+	local cur_le_vmsz: u64 = _get_le64((le_ptr as u64 + 32) as *const u8)
+	if new_le_vmsz > cur_le_vmsz then
+		_put_le64((le_ptr as u64 + 32) as *u8, new_le_vmsz)
+	end
+
+	// 3. Emit big-endian CS_SuperBlob (20B) + CS_CodeDirectory v0x20400 (88B)
+	local sb_addr: u64 = buf as u64 + plan.sig_off
+	put_be32(sb_addr as *u8, CS_MAGIC_SUPER)
+	put_be32((sb_addr + 4) as *u8, plan.sb_len as u32)
+	put_be32((sb_addr + 8) as *u8, 1)
+	// +12 type = 0 (already zeroed)
+	put_be32((sb_addr + 16) as *u8, 20)
+
+	local cd_addr: u64 = sb_addr + 20
+	local cd_ptr = cd_addr as *u8
+	put_be32(cd_ptr, CS_MAGIC_CODEDIR)
+	put_be32((cd_addr + 4) as *u8, plan.cd_len as u32)
+	put_be32((cd_addr + 8) as *u8, CS_CD_VERSION)
+	put_be32((cd_addr + 12) as *u8, CS_FLAGS_ADHOC)
+	put_be32((cd_addr + 16) as *u8, plan.hash_off as u32)
+	put_be32((cd_addr + 20) as *u8, CS_CD_HDR_SIZE as u32)
+	// +24 nSpecialSlots = 0 (already zeroed)
+	put_be32((cd_addr + 28) as *u8, plan.nslots as u32)
+	put_be32((cd_addr + 32) as *u8, plan.sig_off as u32)
+
+	cd_ptr[36] = 32 // hashSize = 32
+	cd_ptr[37] = 2  // hashType = SHA-256
+	// +38 platform = 0 (already zeroed)
+	cd_ptr[39] = 12 // pageSize = 12 (4096B)
+	// +40..+63 remain 0
+
+	put_be64((cd_addr + 64) as *u8, plan.text_foff)
+	put_be64((cd_addr + 72) as *u8, plan.text_fsz)
+	put_be64((cd_addr + 80) as *u8, 1) // CS_EXECSEG_MAIN_BINARY
+
+	// Copy NUL-terminated identifier at cd + 88
+	local ident_src = plan.ident_ptr as *const u8
+	local ident_dst = (cd_addr + CS_CD_HDR_SIZE) as *u8
+	local idx: u64 = 0
+	while idx < plan.ident_len do
+		ident_dst[idx] = ident_src[idx]
+		idx = idx + 1
+	end
+
+	// 4. Compute SHA-256 hash of every 4 KiB page in [0, sig_off)
+	local hash_base: u64 = cd_addr + plan.hash_off
+	idx = 0
+	while idx < plan.nslots do
+		local page_off: u64 = idx << 12
+		local page_len: u64 = plan.sig_off - page_off
+		if page_len > 4096 then
+			page_len = 4096
+		end
+		sha256_compute((buf as u64 + page_off) as *const u8, page_len, (hash_base + (idx << 5)) as *u8)
+		idx = idx + 1
+	end
+
+	return total_len
+end
+
+// One-shot pure Mach-O ad-hoc signer for caller-owned buffers with capacity `cap`.
+// Returns new total length on success, or 0 on validation failure or insufficient capacity.
+export function sign_in_place(buf: *u8, ulen: u64, cap: u64, out_path: *const u8): u64
+	local plan: SignPlan
+	if plan_sign(buf as *const u8, ulen, out_path, &plan) == 0 then
+		return 0
+	end
+	if plan.total_len > cap then
+		return 0
+	end
+	return apply_sign(buf, ulen, &plan)
+end
+
+end

@@ -1,0 +1,448 @@
+// src/host/cache_policy.hydro — Pure Freestanding Cache Policy & Validation Helpers
+// Separated from filesystem/process primitives in src/host/cache.asm and src/host/frag_cache.asm.
+// Zero OS, syscall, or compiler-state dependencies. Emits 0 bytes on import (region text), 100% pin-safe.
+
+module_version 1, 0, 0
+
+// Cache envelope magics
+export const MAGIC_IMG: u32 = 0x474d4953
+export const MAGIC_FRAG_V1: u32 = 0x47415246
+export const MAGIC_FRAG_V2: u32 = 0x32475246
+export const MAGIC_PROOF: u32 = 0x52504353
+export const MAGIC_HYDRO: u32 = 0x41534353
+
+// Envelope & fragment layout constants
+export const ENVELOPE_VER_V1: u32 = 1
+export const ENVELOPE_VER_FRAG: u32 = 2
+export const ENVELOPE_HDR_SIZE: u64 = 40
+export const FRAG_HDR_SIZE: u64 = 112
+export const FRAG_MIN_FILE_SIZE: u64 = 152
+export const FRAG_MAX_LIST_COUNT: u64 = 0x00100000
+export const DEP_BLOB_HDR_SIZE: u64 = 16
+export const KEY_CONFIG_SIZE: u64 = 136
+
+// Output formats (mirrors src/state.asm FMT_*)
+export const FMT_RAW: u64 = 0
+export const FMT_OBJECT: u64 = 1
+export const FMT_EXE: u64 = 2
+
+// Cache flags (mirrors src/state.asm CACHEF_*)
+export const CACHEF_DISABLED: u64 = 1
+export const CACHEF_FORCE_ALL_PASSES: u64 = 2
+export const CACHEF_EXPLAIN: u64 = 4
+export const CACHEF_SCHED_REVERSE: u64 = 8
+export const CACHEF_NO_IMG_CACHE: u64 = 16
+export const CACHEF_REPORT: u64 = 32
+
+// Cache status codes (mirrors src/state.asm CSTAT_*)
+export const CSTAT_NONE: u64 = 0
+export const CSTAT_HIT: u64 = 1
+export const CSTAT_MISS_ABSENT: u64 = 2
+export const CSTAT_MISS_INPUT: u64 = 3
+export const CSTAT_MISS_TARGET: u64 = 4
+export const CSTAT_MISS_CORRUPT: u64 = 5
+export const CSTAT_DISABLED: u64 = 6
+export const CSTAT_PARTIAL_RELOC: u64 = 7
+export const CSTAT_FRAG_HIT: u64 = 8
+
+// Per-function incremental action codes (mirrors src/state.asm CFN_ACT_*)
+export const CFN_ACT_REUSED: u64 = 1
+export const CFN_ACT_LOWERED: u64 = 2
+export const CFN_ACT_RELINKED: u64 = 3
+export const CFN_ACT_REPROVED: u64 = 4
+export const CFN_ACT_PROOF_HIT: u64 = 5
+
+export struct EligibilityInput
+	cache_flags: u64
+	out_fmt: u64
+	is_stdin: u64
+	disqualify_mask: u64
+end
+const assert(sizeof(EligibilityInput) == 32)
+
+export struct CacheKeyConfig
+	ver_packed: u64
+	abi: u64
+	arch: u64
+	out_fmt: u64
+	opt_level: u64
+	gc_enabled: u64
+	gpu: u64
+	emit_reg: i64
+	hydro_lower_mode: u64
+end
+const assert(sizeof(CacheKeyConfig) == 72)
+
+export struct FragHeaderView
+	dep_blob_len: u64
+	code_len: u64
+	fixup_len: u64
+	smap_len: u64
+	align_pow2: u64
+	align_fill: u64
+	mod_idx: u64
+	cost_code: u64
+	cost_stack: u64
+	cost_spills: u64
+	cost_calls: u64
+	cost_flags: u64
+	proof_status: u64
+	sym_name_len: u64
+end
+const assert(sizeof(FragHeaderView) == 112)
+
+region text
+
+function _read_le32(src: *const u8): u32
+	local byte0: u32 = src[0] as u32
+	local byte1: u32 = src[1] as u32
+	local byte2: u32 = src[2] as u32
+	local byte3: u32 = src[3] as u32
+	return byte0 | (byte1 << 8) | (byte2 << 16) | (byte3 << 24)
+end
+
+function _read_le64(src: *const u8): u64
+	local lo: u64 = _read_le32(src) as u64
+	local hi: u64 = _read_le32((src as u64 + 4) as *const u8) as u64
+	return lo | (hi << 32)
+end
+
+function _write_le64(dst: *u8, val: u64)
+	dst[0] = (val & 0xff) as u8
+	dst[1] = ((val >> 8) & 0xff) as u8
+	dst[2] = ((val >> 16) & 0xff) as u8
+	dst[3] = ((val >> 24) & 0xff) as u8
+	dst[4] = ((val >> 32) & 0xff) as u8
+	dst[5] = ((val >> 40) & 0xff) as u8
+	dst[6] = ((val >> 48) & 0xff) as u8
+	dst[7] = ((val >> 56) & 0xff) as u8
+end
+
+function _hex_digit(nibble: u8): u8
+	if nibble < 10 then
+		return (48 + (nibble as u32)) as u8
+	end
+	return (87 + (nibble as u32)) as u8
+end
+
+// ---- Hex Encoding & Decoding ----
+
+// Encode `len` bytes into lowercase hex + NUL terminator in `dst` (requires `2 * len + 1` bytes).
+// Returns `2 * len` (0 if src or dst is nil).
+export function hex_encode(src: *const u8, len: u64, dst: *u8): u64
+	if (src == nil) or (dst == nil) then
+		return 0
+	end
+	local idx: u64 = 0
+	while idx < len do
+		local val: u8 = src[idx]
+		local pos: u64 = idx << 1
+		dst[pos] = _hex_digit((val >> 4) & 15)
+		dst[pos + 1] = _hex_digit(val & 15)
+		idx = idx + 1
+	end
+	dst[len << 1] = 0
+	return len << 1
+end
+
+// Encode a 32-byte digest into 64 lowercase hex chars + NUL (requires 65 bytes in `dst`).
+export function hex_encode32(key32: *const u8, dst: *u8): u64
+	return hex_encode(key32, 32, dst)
+end
+
+// Decode a single ASCII hex character to 0..15, or -1 if invalid.
+export function hex_nibble(byte_val: u8): i64
+	if (byte_val >= 48) and (byte_val <= 57) then
+		return (byte_val - 48) as i64
+	end
+	local lower: u8 = byte_val | 32
+	if (lower >= 97) and (lower <= 102) then
+		return (lower - 87) as i64
+	end
+	return -1
+end
+
+// Decode `hex_len` ASCII hex chars into `dst` (capacity `dst_cap`).
+// Returns 1 on success, 0 on odd length, invalid hex char, or insufficient capacity.
+export function hex_decode(src: *const u8, hex_len: u64, dst: *u8, dst_cap: u64): u64
+	if (src == nil) or (dst == nil) then
+		return 0
+	end
+	if (hex_len & 1) ~= 0 then
+		return 0
+	end
+	local out_len: u64 = hex_len >> 1
+	if out_len > dst_cap then
+		return 0
+	end
+	local idx: u64 = 0
+	while idx < out_len do
+		local pos: u64 = idx << 1
+		local hi: i64 = hex_nibble(src[pos])
+		local lo: i64 = hex_nibble(src[pos + 1])
+		if (hi < 0) or (lo < 0) then
+			return 0
+		end
+		dst[idx] = (((hi as u32) << 4) | (lo as u32)) as u8
+		idx = idx + 1
+	end
+	return 1
+end
+
+// ---- Hash & Byte Comparison ----
+
+// Compare two byte slices of length `len`. Returns 1 if identical, 0 otherwise.
+export function bytes_eq(lhs: *const u8, rhs: *const u8, len: u64): u64
+	if (lhs == nil) or (rhs == nil) then
+		if (lhs == nil) and (rhs == nil) and (len == 0) then
+			return 1
+		end
+		return 0
+	end
+	local idx: u64 = 0
+	while idx < len do
+		if lhs[idx] ~= rhs[idx] then
+			return 0
+		end
+		idx = idx + 1
+	end
+	return 1
+end
+
+// Compare two 32-byte digests. Returns 1 if identical, 0 otherwise.
+export function hash_eq32(lhs: *const u8, rhs: *const u8): u64
+	return bytes_eq(lhs, rhs, 32)
+end
+
+// ---- Cache Envelope & Fragment Validation ----
+
+// Validate 40-byte cache envelope magic and version header. Returns 1 if valid, 0 if corrupt.
+export function validate_envelope_header(data: *const u8, len: u64, expected_magic: u32, expected_version: u32): u64
+	if data == nil then
+		return 0
+	end
+	if len < ENVELOPE_HDR_SIZE then
+		return 0
+	end
+	if _read_le32(data) ~= expected_magic then
+		return 0
+	end
+	if _read_le32((data as u64 + 4) as *const u8) ~= expected_version then
+		return 0
+	end
+	return 1
+end
+
+// Validate 40-byte cache envelope header and compare its embedded 32-byte digest against `computed_digest32`.
+export function validate_envelope_digest(data: *const u8, len: u64, expected_magic: u32, expected_version: u32, computed_digest32: *const u8): u64
+	if validate_envelope_header(data, len, expected_magic, expected_version) == 0 then
+		return 0
+	end
+	return hash_eq32((data as u64 + 8) as *const u8, computed_digest32)
+end
+
+// Proof-cache status validation (mirrors src/host/cache.asm proof_lookup/proof_store).
+// Status 2 is uncacheable; valid cached statuses are 0, 1, 3, 4.
+export function is_valid_proof_status(status: u64): u64
+	if (status == 2) or (status > 4) then
+		return 0
+	end
+	return 1
+end
+
+// Fragment proof-status validation (mirrors src/host/frag_cache.asm try_load_frag).
+// Valid stored fragment proof statuses are 0, 1, 3, 4, 5.
+export function is_valid_frag_proof_status(status: u64): u64
+	if (status == 2) or (status > 5) then
+		return 0
+	end
+	return 1
+end
+
+// Normalize proof status before storing a fragment (mirrors src/host/frag_cache.asm store_frag: 2 -> 5).
+export function normalize_frag_proof_status(status: u64): u64
+	if status == 2 then
+		return 5
+	end
+	return status
+end
+
+// Validate dependency + negative-probe blob header (mirrors src/host/frag_cache.asm validate_dep_blob).
+export function validate_dep_blob_header(blob: *const u8, blob_len: u64): u64
+	if (blob == nil) or (blob_len < DEP_BLOB_HDR_SIZE) then
+		return 0
+	end
+	local dep_count: u64 = _read_le64(blob)
+	local neg_count: u64 = _read_le64((blob as u64 + 8) as *const u8)
+	if (dep_count > blob_len) or (neg_count > blob_len) then
+		return 0
+	end
+	return 1
+end
+
+// Validate the 112-byte FRG2 fragment payload header and bounds (post-envelope slice `[data+40 .. end)`).
+// Populates `out_hdr` if non-nil. Returns 1 if structurally valid, 0 if corrupt.
+export function validate_frag_header(payload: *const u8, payload_len: u64, out_hdr: *FragHeaderView): u64
+	if (payload == nil) or (payload_len < FRAG_HDR_SIZE) then
+		return 0
+	end
+	local base: u64 = payload as u64
+	local dep_blob_len: u64 = _read_le64(base as *const u8)
+	local code_len: u64 = _read_le64((base + 8) as *const u8)
+	local fixup_len: u64 = _read_le64((base + 16) as *const u8)
+	local smap_len: u64 = _read_le64((base + 24) as *const u8)
+	local proof_status: u64 = _read_le64((base + 96) as *const u8)
+	local sym_name_len: u64 = _read_le64((base + 104) as *const u8)
+
+	// Validate symbol name slice + NUL terminator immediately following the 112B header
+	local rem: u64 = payload_len - FRAG_HDR_SIZE
+	if (sym_name_len == 0) or (sym_name_len >= rem) then
+		return 0
+	end
+	if payload[FRAG_HDR_SIZE + sym_name_len] ~= 0 then
+		return 0
+	end
+	rem = rem - (sym_name_len + 1)
+
+	// Validate embedded dep blob length and header
+	if (dep_blob_len < DEP_BLOB_HDR_SIZE) or (dep_blob_len > rem) then
+		return 0
+	end
+	local dep_ptr = (base + FRAG_HDR_SIZE + sym_name_len + 1) as *const u8
+	if validate_dep_blob_header(dep_ptr, dep_blob_len) == 0 then
+		return 0
+	end
+	rem = rem - dep_blob_len
+
+	// Validate code payload slice
+	if code_len > rem then
+		return 0
+	end
+	rem = rem - code_len
+
+	// Validate proof status and list counts
+	if is_valid_frag_proof_status(proof_status) == 0 then
+		return 0
+	end
+	if (fixup_len > FRAG_MAX_LIST_COUNT) or (smap_len > FRAG_MAX_LIST_COUNT) then
+		return 0
+	end
+	if (fixup_len > (rem >> 4)) or (smap_len > (rem >> 4)) then
+		return 0
+	end
+
+	if out_hdr ~= nil then
+		out_hdr.dep_blob_len = dep_blob_len
+		out_hdr.code_len = code_len
+		out_hdr.fixup_len = fixup_len
+		out_hdr.smap_len = smap_len
+		out_hdr.align_pow2 = _read_le64((base + 32) as *const u8)
+		out_hdr.align_fill = _read_le64((base + 40) as *const u8)
+		out_hdr.mod_idx = _read_le64((base + 48) as *const u8)
+		out_hdr.cost_code = _read_le64((base + 56) as *const u8)
+		out_hdr.cost_stack = _read_le64((base + 64) as *const u8)
+		out_hdr.cost_spills = _read_le64((base + 72) as *const u8)
+		out_hdr.cost_calls = _read_le64((base + 80) as *const u8)
+		out_hdr.cost_flags = _read_le64((base + 88) as *const u8)
+		out_hdr.proof_status = proof_status
+		out_hdr.sym_name_len = sym_name_len
+	end
+	return 1
+end
+
+// ---- Eligibility & Key Configuration Packing ----
+
+// Returns 1 if whole-image cache lookup is allowed by cache_flags, 0 otherwise.
+export function is_image_cache_enabled(cache_flags: u64): u64
+	if (cache_flags & (CACHEF_DISABLED | CACHEF_NO_IMG_CACHE)) ~= 0 then
+		return 0
+	end
+	return 1
+end
+
+// Pure eligibility decision (mirrors src/host/cache.asm _eligible).
+// Returns CSTAT_NONE (0) if eligible, CSTAT_DISABLED (6) if disabled, or CSTAT_MISS_TARGET (4) if ineligible.
+export function check_image_eligible(inp: *const EligibilityInput): u64
+	if inp == nil then
+		return CSTAT_MISS_TARGET
+	end
+	if (inp.cache_flags & CACHEF_DISABLED) ~= 0 then
+		return CSTAT_DISABLED
+	end
+	if (inp.is_stdin ~= 0) or (inp.out_fmt == FMT_EXE) or (inp.disqualify_mask ~= 0) then
+		return CSTAT_MISS_TARGET
+	end
+	return CSTAT_NONE
+end
+
+// Pack deterministic 136-byte image-cache key preimage (mirrors src/host/cache.asm _key).
+// Returns 136 on success, 0 if any pointer is nil.
+export function pack_key_config(cfg: *const CacheKeyConfig, path_digest32: *const u8, root_digest32: *const u8, out136: *u8): u64
+	if (cfg == nil) or (path_digest32 == nil) or (root_digest32 == nil) or (out136 == nil) then
+		return 0
+	end
+	local base: u64 = out136 as u64
+	_write_le64(base as *u8, cfg.ver_packed)
+	_write_le64((base + 8) as *u8, cfg.abi)
+	_write_le64((base + 16) as *u8, cfg.arch)
+	_write_le64((base + 24) as *u8, cfg.out_fmt)
+	_write_le64((base + 32) as *u8, cfg.opt_level)
+	_write_le64((base + 40) as *u8, cfg.gc_enabled)
+	_write_le64((base + 48) as *u8, cfg.gpu)
+	local emit_reg_u64: u64 = 0
+	if cfg.emit_reg >= 0 then
+		emit_reg_u64 = cfg.emit_reg as u64
+	end
+	_write_le64((base + 56) as *u8, emit_reg_u64)
+	_write_le64((base + 64) as *u8, cfg.hydro_lower_mode)
+
+	local idx: u64 = 0
+	while idx < 32 do
+		out136[idx + 72] = path_digest32[idx]
+		out136[idx + 104] = root_digest32[idx]
+		idx = idx + 1
+	end
+	return KEY_CONFIG_SIZE
+end
+
+// ---- Canonical Status & Action Labels ----
+
+// Human-readable cache status string (mirrors src/host/cache.asm status_cstr).
+export function status_cstr(status: u64): *const u8
+	if status == CSTAT_HIT then
+		return "hit"
+	elseif status == CSTAT_MISS_ABSENT then
+		return "cache file absent"
+	elseif status == CSTAT_MISS_INPUT then
+		return "input dependency missing or changed"
+	elseif status == CSTAT_MISS_TARGET then
+		return "target or sidecar requires a fresh build"
+	elseif status == CSTAT_MISS_CORRUPT then
+		return "corrupt cache: invalid magic, version, checksum or record length"
+	elseif status == CSTAT_DISABLED then
+		return "cache disabled"
+	elseif status == CSTAT_PARTIAL_RELOC then
+		return "partial relocation"
+	elseif status == CSTAT_FRAG_HIT then
+		return "fragment_hit"
+	end
+	return "none"
+end
+
+// Incremental per-function action label (mirrors src/host/frag_cache.asm _action).
+export function action_cstr(action: u64): *const u8
+	if action == CFN_ACT_REUSED then
+		return "reused"
+	elseif action == CFN_ACT_LOWERED then
+		return "lowered"
+	elseif action == CFN_ACT_RELINKED then
+		return "relinked"
+	elseif action == CFN_ACT_REPROVED then
+		return "reproved"
+	elseif action == CFN_ACT_PROOF_HIT then
+		return "proof_hit"
+	end
+	return "unknown"
+end
+
+end
