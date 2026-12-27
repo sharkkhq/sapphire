@@ -1,0 +1,760 @@
+module_version 1, 0, 0
+import "types.asm" as at
+import "std/math/f64_bits.asm" as fb
+
+export enum SpeakerPreset: u32
+	MONO = 0
+	STEREO = 1
+	QUAD = 2
+	SURROUND_5_1 = 3
+	SURROUND_7_1 = 4
+	ATMOS_5_1_2 = 5
+	ATMOS_5_1_4 = 6
+	ATMOS_7_1_4 = 7
+end
+
+export enum SpeakerFlags: u32
+	NONE = 0
+	LFE = 1
+	HEIGHT = 2
+end
+
+export enum SourceFlags: u32
+	NONE = 0
+	SLEEPING = 1
+end
+
+export struct SpeakerDesc
+	x: u32
+	y: u32
+	z: u32
+	flags: u32
+end
+const assert(sizeof(SpeakerDesc) == 16)
+const assert(offsetof(SpeakerDesc, x) == 0)
+const assert(offsetof(SpeakerDesc, y) == 4)
+const assert(offsetof(SpeakerDesc, z) == 8)
+const assert(offsetof(SpeakerDesc, flags) == 12)
+
+export struct SpeakerLayout
+	speakers: *u8
+	count: u32
+	preset: u32
+end
+const assert(sizeof(SpeakerLayout) == 16)
+const assert(offsetof(SpeakerLayout, speakers) == 0)
+const assert(offsetof(SpeakerLayout, count) == 8)
+const assert(offsetof(SpeakerLayout, preset) == 12)
+
+export struct Listener3D
+	pos_x: u32
+	pos_y: u32
+	pos_z: u32
+	vel_x: u32
+	vel_y: u32
+	vel_z: u32
+	fwd_x: u32
+	fwd_y: u32
+	fwd_z: u32
+	up_x: u32
+	up_y: u32
+	up_z: u32
+	right_x: u32
+	right_y: u32
+	right_z: u32
+	speed_of_sound: u32
+	doppler_factor: u32
+	air_absorb_scale: u32
+end
+const assert(sizeof(Listener3D) == 72)
+const assert(offsetof(Listener3D, pos_x) == 0)
+const assert(offsetof(Listener3D, vel_x) == 12)
+const assert(offsetof(Listener3D, fwd_x) == 24)
+const assert(offsetof(Listener3D, up_x) == 36)
+const assert(offsetof(Listener3D, right_x) == 48)
+const assert(offsetof(Listener3D, speed_of_sound) == 60)
+const assert(offsetof(Listener3D, doppler_factor) == 64)
+const assert(offsetof(Listener3D, air_absorb_scale) == 68)
+
+export struct Source3D
+	pos_x: u32
+	pos_y: u32
+	pos_z: u32
+	vel_x: u32
+	vel_y: u32
+	vel_z: u32
+	dir_x: u32
+	dir_y: u32
+	dir_z: u32
+	ref_dist: u32
+	max_dist: u32
+	rolloff: u32
+	inner_cone_cos: u32
+	outer_cone_cos: u32
+	outer_cone_gain: u32
+	spread: u32
+	occlusion: u32
+	obstruction: u32
+	exclusion: u32
+	air_absorption: u32
+	lfe_send: u32
+	wet_base: u32
+	sleep_radius: u32
+	flags: u32
+end
+const assert(sizeof(Source3D) == 96)
+const assert(offsetof(Source3D, pos_x) == 0)
+const assert(offsetof(Source3D, vel_x) == 12)
+const assert(offsetof(Source3D, dir_x) == 24)
+const assert(offsetof(Source3D, ref_dist) == 36)
+const assert(offsetof(Source3D, inner_cone_cos) == 48)
+const assert(offsetof(Source3D, spread) == 60)
+const assert(offsetof(Source3D, occlusion) == 64)
+const assert(offsetof(Source3D, lfe_send) == 80)
+const assert(offsetof(Source3D, flags) == 92)
+
+export struct SpatialResult
+	dir_x: u32
+	dir_y: u32
+	dir_z: u32
+	distance: u32
+	dry_gain: u32
+	wet_gain: u32
+	lfe_gain: u32
+	doppler_pitch: u32
+	lpf_cutoff_hz: u32
+	azimuth_rad: u32
+	elevation_rad: u32
+	audible: u32
+end
+const assert(sizeof(SpatialResult) == 48)
+const assert(offsetof(SpatialResult, dir_x) == 0)
+const assert(offsetof(SpatialResult, distance) == 12)
+const assert(offsetof(SpatialResult, dry_gain) == 16)
+const assert(offsetof(SpatialResult, wet_gain) == 20)
+const assert(offsetof(SpatialResult, lfe_gain) == 24)
+const assert(offsetof(SpatialResult, doppler_pitch) == 28)
+const assert(offsetof(SpatialResult, lpf_cutoff_hz) == 32)
+const assert(offsetof(SpatialResult, azimuth_rad) == 36)
+const assert(offsetof(SpatialResult, elevation_rad) == 40)
+const assert(offsetof(SpatialResult, audible) == 44)
+
+export struct OnePoleLpf
+	alpha_f32: u32
+	z1_f32: u32
+	sample_rate: u32
+	_pad: u32
+end
+const assert(sizeof(OnePoleLpf) == 16)
+const assert(offsetof(OnePoleLpf, alpha_f32) == 0)
+const assert(offsetof(OnePoleLpf, z1_f32) == 4)
+const assert(offsetof(OnePoleLpf, sample_rate) == 8)
+
+export struct BinauralFoa
+	delay_buf: *u8
+	delay_cap: u32
+	itd_samples: u32
+	write_pos: u32
+	sample_rate: u32
+	shadow_alpha: u32
+	rear_alpha: u32
+	down_alpha: u32
+	z_shadow_l: u32
+	z_shadow_r: u32
+	z_rear: u32
+	z_down: u32
+	_pad: u32
+end
+const assert(sizeof(BinauralFoa) == 56)
+const assert(offsetof(BinauralFoa, delay_buf) == 0)
+const assert(offsetof(BinauralFoa, delay_cap) == 8)
+const assert(offsetof(BinauralFoa, itd_samples) == 12)
+const assert(offsetof(BinauralFoa, write_pos) == 16)
+const assert(offsetof(BinauralFoa, sample_rate) == 20)
+const assert(offsetof(BinauralFoa, shadow_alpha) == 24)
+const assert(offsetof(BinauralFoa, rear_alpha) == 28)
+const assert(offsetof(BinauralFoa, down_alpha) == 32)
+const assert(offsetof(BinauralFoa, z_shadow_l) == 36)
+const assert(offsetof(BinauralFoa, z_shadow_r) == 40)
+const assert(offsetof(BinauralFoa, z_rear) == 44)
+const assert(offsetof(BinauralFoa, z_down) == 48)
+
+region rodata, align=16
+	asm [=[
+_preset_counts:
+	dword 1, 2, 4, 6, 8, 8, 10, 12
+
+	// Each speaker entry is 4 dwords: (x, y, z, flags)
+	dword 0x00000000, 0x00000000, 0x3F800000, 0 // FC (0 deg)
+
+	dword 0xBF800000, 0x00000000, 0x00000000, 0 // FL (-90 deg for full equal-power stereo)
+	dword 0x3F800000, 0x00000000, 0x00000000, 0 // FR (+90 deg)
+
+	dword 0xBF3504F3, 0x00000000, 0x3F3504F3, 0 // FL (-45 deg)
+	dword 0x3F3504F3, 0x00000000, 0x3F3504F3, 0 // FR (+45 deg)
+	dword 0xBF3504F3, 0x00000000, 0xBF3504F3, 0 // BL (-135 deg)
+	dword 0x3F3504F3, 0x00000000, 0xBF3504F3, 0 // BR (+135 deg)
+
+	dword 0xBF000000, 0x00000000, 0x3F5DB3D7, 0 // FL (-30 deg)
+	dword 0x3F000000, 0x00000000, 0x3F5DB3D7, 0 // FR (+30 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 0 // FC (0 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 1 // LFE
+	dword 0xBF708FB2, 0x00000000, 0xBEAF1D44, 0 // BL (-110 deg)
+	dword 0x3F708FB2, 0x00000000, 0xBEAF1D44, 0 // BR (+110 deg)
+
+	dword 0xBF000000, 0x00000000, 0x3F5DB3D7, 0 // FL (-30 deg)
+	dword 0x3F000000, 0x00000000, 0x3F5DB3D7, 0 // FR (+30 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 0 // FC (0 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 1 // LFE
+	dword 0xBF000000, 0x00000000, 0xBF5DB3D7, 0 // BL (-150 deg)
+	dword 0x3F000000, 0x00000000, 0xBF5DB3D7, 0 // BR (+150 deg)
+	dword 0xBF800000, 0x00000000, 0x00000000, 0 // SL (-90 deg)
+	dword 0x3F800000, 0x00000000, 0x00000000, 0 // SR (+90 deg)
+
+	dword 0xBF000000, 0x00000000, 0x3F5DB3D7, 0 // FL (-30 deg)
+	dword 0x3F000000, 0x00000000, 0x3F5DB3D7, 0 // FR (+30 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 0 // FC (0 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 1 // LFE
+	dword 0xBF708FB2, 0x00000000, 0xBEAF1D44, 0 // BL (-110 deg)
+	dword 0x3F708FB2, 0x00000000, 0xBEAF1D44, 0 // BR (+110 deg)
+	dword 0xBEB504F3, 0x3F3504F3, 0x3F1CC471, 2 // TFL (-30 deg, +45 deg el)
+	dword 0x3EB504F3, 0x3F3504F3, 0x3F1CC471, 2 // TFR (+30 deg, +45 deg el)
+
+	dword 0xBF000000, 0x00000000, 0x3F5DB3D7, 0 // FL (-30 deg)
+	dword 0x3F000000, 0x00000000, 0x3F5DB3D7, 0 // FR (+30 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 0 // FC (0 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 1 // LFE
+	dword 0xBF708FB2, 0x00000000, 0xBEAF1D44, 0 // BL (-110 deg)
+	dword 0x3F708FB2, 0x00000000, 0xBEAF1D44, 0 // BR (+110 deg)
+	dword 0xBF000000, 0x3F3504F3, 0x3F000000, 2 // TFL (-45 deg, +45 deg el)
+	dword 0x3F000000, 0x3F3504F3, 0x3F000000, 2 // TFR (+45 deg, +45 deg el)
+	dword 0xBF000000, 0x3F3504F3, 0xBF000000, 2 // TBL (-135 deg, +45 deg el)
+	dword 0x3F000000, 0x3F3504F3, 0xBF000000, 2 // TBR (+135 deg, +45 deg el)
+
+	dword 0xBF000000, 0x00000000, 0x3F5DB3D7, 0 // FL (-30 deg)
+	dword 0x3F000000, 0x00000000, 0x3F5DB3D7, 0 // FR (+30 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 0 // FC (0 deg)
+	dword 0x00000000, 0x00000000, 0x3F800000, 1 // LFE
+	dword 0xBF000000, 0x00000000, 0xBF5DB3D7, 0 // BL (-150 deg)
+	dword 0x3F000000, 0x00000000, 0xBF5DB3D7, 0 // BR (+150 deg)
+	dword 0xBF800000, 0x00000000, 0x00000000, 0 // SL (-90 deg)
+	dword 0x3F800000, 0x00000000, 0x00000000, 0 // SR (+90 deg)
+	dword 0xBF000000, 0x3F3504F3, 0x3F000000, 2 // TFL (-45 deg, +45 deg el)
+	dword 0x3F000000, 0x3F3504F3, 0x3F000000, 2 // TFR (+45 deg, +45 deg el)
+	dword 0xBF000000, 0x3F3504F3, 0xBF000000, 2 // TBL (-135 deg, +45 deg el)
+	dword 0x3F000000, 0x3F3504F3, 0xBF000000, 2 // TBR (+135 deg, +45 deg el)
+
+	]=]
+end
+
+struct Direction
+	x: f64
+	y: f64
+	z: f64
+end
+
+region text, align=16
+function _bits(value: f64): u64
+	return (&value as *const u64)[0]
+end
+function _real(bits: u64): f64
+	return (&bits as *const f64)[0]
+end
+function _pack(value: f32): u32
+	return (&value as *const u32)[0]
+end
+function _float(bits: u32): f32
+	if (bits & 0x7fffffff) >= 0x7f800000 then return 0.0 end
+	return (&bits as *const f32)[0]
+end
+function _read(bits: u32): f64
+	return _float(bits) as f64
+end
+function _write(value: f64): u32
+	return _pack(value as f32)
+end
+function _clean(value: f32): f32
+	return _float(_pack(value))
+end
+function _sqrt(value: f64): f64
+	return _real(fb.sqrt(_bits(value)))
+end
+function _max(a: f64, b: f64): f64
+	if a > b then return a end
+	return b
+end
+function _clamp(value: f64, low: f64, high: f64): f64
+	if value > high then return high end
+	return _max(value, low)
+end
+function _unit(bits: u32): f64
+	return _clamp(_read(bits), 0.0, 1.0)
+end
+function _azimuth(x: f64, z: f64): f64
+	return _real(fb.atan2(_bits(x), _bits(z)))
+end
+function _dot(v: *const Direction, x: u32, y: u32, z: u32): f64
+	return v.x * _read(x) + v.y * _read(y) + v.z * _read(z)
+end
+function _length(v: *const Direction): f64
+	return _sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+end
+function _normalize(v: *Direction): f64
+	local length = _length(v)
+	if length >= 0.000000001 then
+		v.x = v.x / length
+		v.y = v.y / length
+		v.z = v.z / length
+	end
+	return length
+end
+function _load(v: *Direction, xyz: *const f32)
+	v.x = _clean(xyz[0]) as f64
+	v.y = _clean(xyz[1]) as f64
+	v.z = _clean(xyz[2]) as f64
+end
+function _cross(out: *Direction, a: *const Direction, b: *const Direction)
+	out.x = a.y * b.z - a.z * b.y
+	out.y = a.z * b.x - a.x * b.z
+	out.z = a.x * b.y - a.y * b.x
+end
+
+export function listener_init(lst: *Listener3D): i32
+	if lst == nil then return at.Status.INVALID end
+	local defaults: Listener3D = { fwd_z = 0xbf800000, up_y = 0x3f800000, right_x = 0x3f800000, speed_of_sound = 0x43ab8000, doppler_factor = 0x3f800000, air_absorb_scale = 0x3f800000, ..0 }
+	lst[0] = defaults
+	return at.Status.OK
+end
+
+export function listener_set_basis(lst: *Listener3D, fwd_xyz: *const f32, up_xyz: *const f32): i32
+	if lst == nil or fwd_xyz == nil or up_xyz == nil then return at.Status.INVALID end
+	local forward: Direction
+	local up: Direction
+	local right: Direction
+	_load(&forward, fwd_xyz)
+	_load(&up, up_xyz)
+	if _normalize(&forward) < 0.000000001 then
+		forward.x = 0.0
+		forward.y = 0.0
+		forward.z = -1.0
+	end
+	_cross(&right, &forward, &up)
+	if _normalize(&right) < 0.000000001 then
+		// Pick a nonparallel axis even when looking straight up or down.
+		if forward.y > -0.999 and forward.y < 0.999 then
+			right.x = -forward.z
+			right.y = 0.0
+			right.z = forward.x
+		else
+			right.x = forward.y
+			right.y = -forward.x
+			right.z = 0.0
+		end
+		_normalize(&right)
+	end
+	_cross(&up, &right, &forward)
+	lst.fwd_x = _write(forward.x)
+	lst.fwd_y = _write(forward.y)
+	lst.fwd_z = _write(forward.z)
+	lst.right_x = _write(right.x)
+	lst.right_y = _write(right.y)
+	lst.right_z = _write(right.z)
+	lst.up_x = _write(up.x)
+	lst.up_y = _write(up.y)
+	lst.up_z = _write(up.z)
+	return at.Status.OK
+end
+
+export function source_init(src: *Source3D): i32
+	if src == nil then return at.Status.INVALID end
+	local defaults: Source3D = { dir_z = 0xbf800000, ref_dist = 0x3f800000, max_dist = 0x42c80000, rolloff = 0x3f800000, inner_cone_cos = 0xbf800000, outer_cone_cos = 0xbf800000, outer_cone_gain = 0x3f800000, wet_base = 0x3e800000, ..0 }
+	src[0] = defaults
+	return at.Status.OK
+end
+
+export function layout_init_preset(layout: *SpeakerLayout, speakers_buf: *SpeakerDesc, cap: u32, preset: u32): i32
+	if layout == nil or speakers_buf == nil or preset > SpeakerPreset.ATMOS_7_1_4 as u32 then return at.Status.INVALID end
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr.near @t, _preset_counts
+	]=]
+	local counts = address as *const u32
+	local count = counts[preset]
+	if count > cap then return at.Status.BUFFER end
+	local speakers = &counts[8] as *const SpeakerDesc
+	local start: u32 = 0
+	local i: u32 = 0
+	while i < preset do
+		start = start + counts[i]
+		i = i + 1
+	end
+	i = 0
+	while i < count do
+		speakers_buf[i] = speakers[start + i]
+		i = i + 1
+	end
+	layout.speakers = speakers_buf as *u8
+	layout.count = count
+	layout.preset = preset
+	return at.Status.OK
+end
+
+function _cone(src: *const Source3D, direction: *const Direction): f64
+	local inner = _read(src.inner_cone_cos)
+	if inner <= -0.999 then return 1.0 end
+	local axis: Direction = { x = _read(src.dir_x), y = _read(src.dir_y), z = _read(src.dir_z) }
+	local length = _length(&axis)
+	if length < 0.000000001 then return 1.0 end
+	local cosine = -_dot(direction, src.dir_x, src.dir_y, src.dir_z) / length
+	if cosine >= inner then return 1.0 end
+	local outer = _read(src.outer_cone_cos)
+	local gain = _unit(src.outer_cone_gain)
+	if cosine <= outer then return gain end
+	return gain + (cosine - outer) / (inner - outer) * (1.0 - gain)
+end
+
+export function compute(lst: *const Listener3D, src: *Source3D, model: u32, out: *SpatialResult): i32
+	if lst == nil or src == nil or out == nil or model > at.AttenuationModel.EXPONENTIAL then return at.Status.INVALID end
+	local direction: Direction = { x = _read(src.pos_x) - _read(lst.pos_x), y = _read(src.pos_y) - _read(lst.pos_y), z = _read(src.pos_z) - _read(lst.pos_z) }
+	local distance = _normalize(&direction)
+	local x: f64 = 0.0
+	local y: f64 = 0.0
+	local z: f64 = 1.0
+	local cone: f64 = 1.0
+	local pitch: f64 = 1.0
+	if distance >= 0.000000001 then
+		x = _dot(&direction, lst.right_x, lst.right_y, lst.right_z)
+		y = _dot(&direction, lst.up_x, lst.up_y, lst.up_z)
+		z = _dot(&direction, lst.fwd_x, lst.fwd_y, lst.fwd_z)
+		cone = _cone(src, &direction)
+		local factor = _read(lst.doppler_factor)
+		if factor >= 0.000000001 then
+			local speed = _max(_read(lst.speed_of_sound), 1.0)
+			local listener = _dot(&direction, lst.vel_x, lst.vel_y, lst.vel_z)
+			local source = _dot(&direction, src.vel_x, src.vel_y, src.vel_z)
+			pitch = _clamp(_max(speed + factor * listener, speed * 0.1) / _max(speed + factor * source, speed * 0.1), 0.25, 4.0)
+		end
+	end
+	local near = _max(_read(src.ref_dist), 0.000000001)
+	local far = _max(_read(src.max_dist), near + 0.000000001)
+	local roll = _max(_read(src.rolloff), 0.0)
+	local d = _clamp(distance, near, far)
+	local gain: f64 = 1.0
+	if model == at.AttenuationModel.INVERSE then gain = near / (near + roll * (d - near))
+	elseif model == at.AttenuationModel.LINEAR then gain = 1.0 - roll * (d - near) / (far - near)
+	elseif model == at.AttenuationModel.EXPONENTIAL then gain = _real(fb.pow(_bits(d / near), _bits(-roll))) end
+	gain = _clamp(gain, 0.0, 1.0)
+	local occ = _unit(src.occlusion)
+	local obs = _unit(src.obstruction)
+	local muffle = _clamp(occ + 0.75 * obs, 0.0, 1.0)
+	local air = _max(_read(src.air_absorption), 0.0) * _max(_read(lst.air_absorb_scale), 0.0) * distance
+	local cutoff = 20000.0 * _real(fb.exp(_bits(-4.605170185988091 * muffle - air)))
+	out.dry_gain = _write(gain * cone * (1.0 - occ) * (1.0 - obs))
+	out.wet_gain = _write(_unit(src.wet_base) * gain * (1.0 - occ) * (1.0 - _unit(src.exclusion)))
+	out.lfe_gain = _write(_unit(src.lfe_send) * gain * (1.0 - 0.5 * occ))
+	out.lpf_cutoff_hz = _write(_clamp(cutoff, 200.0, 20000.0))
+	local radius = _read(src.sleep_radius)
+	if radius < 0.000000001 then radius = far end
+	local sleeping = SourceFlags.SLEEPING as u32
+	if distance <= radius * 1.1 then src.flags = src.flags & ~sleeping
+	elseif distance > radius * 1.2 then src.flags = src.flags | sleeping end
+	out.audible = 1 - (src.flags & sleeping)
+	out.dir_x = _write(x)
+	out.dir_y = _write(y)
+	out.dir_z = _write(z)
+	out.distance = _write(distance)
+	out.doppler_pitch = _write(pitch)
+	out.azimuth_rad = _write(_azimuth(x, z))
+	out.elevation_rad = fb.to_f32(fb.asin(_bits(_clamp(y, -1.0, 1.0))))
+	return at.Status.OK
+end
+
+function _active(speaker: *const SpeakerDesc): bool
+	return (speaker.flags & (SpeakerFlags.LFE as u32)) == 0
+end
+function _height(speaker: *const SpeakerDesc): bool
+	return (speaker.flags & (SpeakerFlags.HEIGHT as u32)) ~= 0
+end
+
+// Locate the two bracketing speakers without assuming a sorted layout.
+function _ring(layout: *const SpeakerLayout, height: bool, angle: f64, gains: *f32)
+	local speakers = layout.speakers as *const SpeakerDesc
+	local clockwise: f64 = 10.0
+	local counter: f64 = 10.0
+	local left: u32 = 0
+	local right: u32 = 0
+	local i: u32 = 0
+	while i < layout.count do
+		local speaker = &speakers[i]
+		if _active(speaker) and _height(speaker) == height then
+			local delta = _azimuth(_read(speaker.x), _read(speaker.z)) - angle
+			local reverse = -delta
+			if delta < 0.0 then delta = delta + 6.283185307179586 end
+			if reverse < 0.0 then reverse = reverse + 6.283185307179586 end
+			if delta < counter then
+				counter = delta
+				right = i
+			end
+			if reverse < clockwise then
+				clockwise = reverse
+				left = i
+			end
+		end
+		i = i + 1
+	end
+	local span = clockwise + counter
+	if left == right or span < 0.000000001 then
+		gains[left] = 1.0
+	else
+		local t = _bits(clockwise / span * 1.5707963267948966)
+		gains[left] = _real(fb.cos(t)) as f32
+		gains[right] = _real(fb.sin(t)) as f32
+	end
+end
+
+export function vbap_gains(layout: *const SpeakerLayout, dir_xyz: *const f32, spread_bits: u32, out_gains: *f32): i32
+	if layout == nil or layout.speakers == nil or layout.count == 0 or dir_xyz == nil or out_gains == nil then return at.Status.INVALID end
+	local speakers = layout.speakers as *const SpeakerDesc
+	local direction: Direction
+	_load(&direction, dir_xyz)
+	local active: u32 = 0
+	local raised: u32 = 0
+	local i: u32 = 0
+	while i < layout.count do
+		out_gains[i] = 0.0
+		if _active(&speakers[i]) then
+			active = active + 1
+			if _height(&speakers[i]) then raised = raised + 1 end
+		end
+		i = i + 1
+	end
+	if active == 0 then return at.Status.OK end
+	local spread = _unit(spread_bits)
+	local horizontal: f64 = 1.0
+	local vertical: f64 = 1.0
+	if _normalize(&direction) < 0.000000001 then
+		spread = 1.0
+	else
+		local angle = _azimuth(direction.x, direction.z)
+		if raised < active then _ring(layout, false, angle, out_gains) end
+		if raised > 0 then _ring(layout, true, angle, out_gains) end
+		if raised == 0 then
+			spread = _clamp(spread + (1.0 - spread) * (direction.y * direction.y), 0.0, 1.0)
+		elseif raised < active then
+			vertical = _clamp(direction.y, 0.0, 1.0)
+			horizontal = _sqrt(1.0 - vertical * vertical)
+		end
+	end
+	local omni: f64 = spread * (1.0 / (active as f64))
+	i = 0
+	while i < layout.count do
+		if _active(&speakers[i]) then
+			local weight = horizontal
+			if _height(&speakers[i]) then weight = vertical end
+			local gain = weight * (out_gains[i] as f64)
+			out_gains[i] = _sqrt((1.0 - spread) * (gain * gain) + omni) as f32
+		end
+		i = i + 1
+	end
+	return at.Status.OK
+end
+
+// AmbiX ACN/SN3D stores W,Y,Z,X in that order.
+export function foa_encode_gains(dir_xyz: *const f32, spread_bits: u32, out_wxyz: *f32): i32
+	if dir_xyz == nil or out_wxyz == nil then return at.Status.INVALID end
+	local v: Direction
+	_load(&v, dir_xyz)
+	local length = _length(&v)
+	out_wxyz[0] = 1.0
+	if length < 0.000000001 then
+		out_wxyz[1] = 0.0
+		out_wxyz[2] = 0.0
+		out_wxyz[3] = 0.0
+		return at.Status.OK
+	end
+	local scale = (1.0 - _unit(spread_bits)) / length
+	out_wxyz[1] = (-v.x * scale) as f32
+	out_wxyz[2] = (v.y * scale) as f32
+	out_wxyz[3] = (v.z * scale) as f32
+	return at.Status.OK
+end
+
+export function foa_rotate_f32(buf_wxyz: *f32, frames: u32, mat3_xyz: *const f32): i32
+	if buf_wxyz == nil or mat3_xyz == nil then return at.Status.INVALID end
+	if frames == 0 then return at.Status.OK end
+	local m: [9]f32
+	local i: usize = 0
+	while i < 9 do
+		m[i] = _clean(mat3_xyz[i])
+		i = i + 1
+	end
+	i = 0
+	while i < (frames as usize) * 4 do
+		local x = _clean(buf_wxyz[i + 3])
+		local y = _clean(buf_wxyz[i + 1])
+		local z = _clean(buf_wxyz[i + 2])
+		buf_wxyz[i + 3] = _clean(m[0] * x + m[1] * y + m[2] * z)
+		buf_wxyz[i + 1] = _clean(m[3] * x + m[4] * y + m[5] * z)
+		buf_wxyz[i + 2] = _clean(m[6] * x + m[7] * y + m[8] * z)
+		i = i + 4
+	end
+	return at.Status.OK
+end
+
+export function foa_decode_layout_f32(src_wxyz: *const f32, dst_out: *f32, frames: u32, layout: *const SpeakerLayout): i32
+	if src_wxyz == nil or dst_out == nil or layout == nil or layout.speakers == nil or layout.count == 0 then return at.Status.INVALID end
+	if frames == 0 then return at.Status.OK end
+	local speakers = layout.speakers as *const SpeakerDesc
+	local count: u32 = 0
+	local c: u32 = 0
+	while c < layout.count do
+		if _active(&speakers[c]) then count = count + 1 end
+		c = c + 1
+	end
+	if count == 0 then
+		local sample: usize = 0
+		while sample < (frames as usize) * (layout.count as usize) do
+			dst_out[sample] = 0.0
+			sample = sample + 1
+		end
+		return at.Status.OK
+	end
+	local scale: f64 = 1.0 / _sqrt(count as f64)
+	local dipole = (scale * 0.5773502691896257) as f32
+	local i: usize = 0
+	local j: usize = 0
+	while i < (frames as usize) * 4 do
+		local w = _clean(src_wxyz[i]) * (scale as f32)
+		local y = _clean(src_wxyz[i + 1])
+		local z = _clean(src_wxyz[i + 2])
+		local x = _clean(src_wxyz[i + 3])
+		c = 0
+		while c < layout.count do
+			local speaker = &speakers[c]
+			local value: f32 = 0.0
+			if _active(speaker) then
+				local projection = -_float(speaker.x) * y + _float(speaker.y) * z + _float(speaker.z) * x
+				value = _clean(w + dipole * projection)
+			end
+			dst_out[j] = value
+			j = j + 1
+			c = c + 1
+		end
+		i = i + 4
+	end
+	return at.Status.OK
+end
+
+function _alpha(cutoff: f64, rate: u32): u32
+	local sr = rate as f64
+	local hz = _clamp(cutoff, 1.0, sr * 0.45)
+	return _write(1.0 - _real(fb.exp(_bits(-6.283185307179586 * hz / sr))))
+end
+function _state(value: f32): u32
+	local bits = _pack(value)
+	local magnitude = bits & 0x7fffffff
+	if magnitude < 0x17800000 or magnitude >= 0x7f800000 then return 0 end
+	return bits
+end
+function _filter(previous: f32, sample: f32, alpha: f32): f32
+	return (1.0 - alpha) * previous + alpha * sample
+end
+
+export function lpf_set_cutoff(lpf: *OnePoleLpf, cutoff_hz_bits: u32): i32
+	if lpf == nil or lpf.sample_rate == 0 then return at.Status.INVALID end
+	lpf.alpha_f32 = _alpha(_read(cutoff_hz_bits), lpf.sample_rate)
+	return at.Status.OK
+end
+export function lpf_init(lpf: *OnePoleLpf, sample_rate: u32, cutoff_hz_bits: u32): i32
+	if lpf == nil or sample_rate == 0 then return at.Status.INVALID end
+	lpf.sample_rate = sample_rate
+	lpf.z1_f32 = 0
+	lpf._pad = 0
+	return lpf_set_cutoff(lpf, cutoff_hz_bits)
+end
+export function lpf_process_f32(lpf: *OnePoleLpf, buf: *f32, samples: u32): i32
+	if lpf == nil or buf == nil then return at.Status.INVALID end
+	if samples == 0 then return at.Status.OK end
+	local alpha = _unit(lpf.alpha_f32) as f32
+	local previous = _float(lpf.z1_f32)
+	local i: u32 = 0
+	while i < samples do
+		previous = _filter(previous, _clean(buf[i]), alpha)
+		buf[i] = previous
+		i = i + 1
+	end
+	lpf.z1_f32 = _state(previous)
+	return at.Status.OK
+end
+
+export function binaural_query_floats(sample_rate: u32): u32
+	if sample_rate == 0 then return 0 end
+	local delay = fb.to_u64(fb.round(_bits((sample_rate as f64) * 0.00065)))
+	return ((delay as u32) + 4) * 2
+end
+
+export function binaural_init(bin: *BinauralFoa, delay_buf: *f32, delay_floats: u32, sample_rate: u32): i32
+	if bin == nil or delay_buf == nil or sample_rate == 0 then return at.Status.INVALID end
+	local needed = binaural_query_floats(sample_rate)
+	if delay_floats < needed then return at.Status.BUFFER end
+	local initial: BinauralFoa = { delay_buf = delay_buf as *u8, delay_cap = delay_floats / 2, itd_samples = needed / 2 - 4, sample_rate = sample_rate, ..0 }
+	bin[0] = initial
+	local i: u32 = 0
+	while i < delay_floats do
+		delay_buf[i] = 0.0
+		i = i + 1
+	end
+	bin.shadow_alpha = _alpha(1800.0, sample_rate)
+	bin.rear_alpha = _alpha(4500.0, sample_rate)
+	bin.down_alpha = _alpha(6000.0, sample_rate)
+	return at.Status.OK
+end
+
+export function binaural_process_foa_f32(bin: *BinauralFoa, src_wxyz: *const f32, dst_stereo: *f32, frames: u32): i32
+	if bin == nil or src_wxyz == nil or dst_stereo == nil or bin.delay_buf == nil or bin.delay_cap == 0 then return at.Status.INVALID end
+	if frames == 0 then return at.Status.OK end
+	local length = bin.delay_cap as usize
+	local ring = bin.delay_buf as *f32
+	local pos = bin.write_pos as usize
+	if pos >= length then pos = 0 end
+	local delay = bin.itd_samples as usize
+	if delay >= length then delay = length - 1 end
+	local shadow = _unit(bin.shadow_alpha) as f32
+	local rear = _unit(bin.rear_alpha) as f32
+	local down = _unit(bin.down_alpha) as f32
+	local to_right = _float(bin.z_shadow_l)
+	local to_left = _float(bin.z_shadow_r)
+	local back = _float(bin.z_rear)
+	local below = _float(bin.z_down)
+	local i: usize = 0
+	while i < frames as usize do
+		local read = pos + length - delay
+		if read >= length then read = read - length end
+		// Pre-scale virtual taps to avoid overflow on full-range f32 input.
+		local w = _clean(src_wxyz[i * 4]) * 0.5
+		local y = _clean(src_wxyz[i * 4 + 1]) * 0.5
+		local z = _clean(src_wxyz[i * 4 + 2]) * 0.5
+		local x = _clean(src_wxyz[i * 4 + 3]) * 0.5
+		local left = w + y
+		local right = w - y
+		ring[pos] = left
+		ring[length + pos] = right
+		back = _filter(back, w - x, rear)
+		below = _filter(below, w - z, down)
+		to_right = _filter(to_right, ring[read], shadow)
+		to_left = _filter(to_left, ring[length + read], shadow)
+		local common: f32 = 0.125 * ((0.5 * (w + x) + 0.5 * (back * 0.75)) + 0.5 * (0.5 * (w + z) + 0.5 * below))
+		dst_stereo[i * 2] = _clean(0.5 * left + 0.5 * (to_left * 0.35 + common))
+		dst_stereo[i * 2 + 1] = _clean(0.5 * right + 0.5 * (to_right * 0.35 + common))
+		pos = pos + 1
+		if pos == length then pos = 0 end
+		i = i + 1
+	end
+	bin.write_pos = pos as u32
+	bin.z_shadow_l = _state(to_right)
+	bin.z_shadow_r = _state(to_left)
+	bin.z_rear = _state(back)
+	bin.z_down = _state(below)
+	return at.Status.OK
+end
+end

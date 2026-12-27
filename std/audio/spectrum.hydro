@@ -1,0 +1,175 @@
+module_version 1, 0, 0
+import "types.asm" as at
+import "std/math/f64_bits.asm" as fb
+
+export const FLAG_NO_HANN: u32 = 1
+export const DEFAULT_MIN_HZ_F32: u32 = 0x42200000
+export const DEFAULT_MAX_HZ_F32: u32 = 0x467A0000
+export const DEFAULT_FLOOR_DB_F32: u32 = 0xC2700000
+
+export struct SpectrumBand
+	center_hz_f32: u32
+	magnitude_f32: u32
+	db_f32: u32
+	level_pct: u32
+end
+const assert(sizeof(SpectrumBand) == 16)
+const assert(offsetof(SpectrumBand, center_hz_f32) == 0)
+const assert(offsetof(SpectrumBand, magnitude_f32) == 4)
+const assert(offsetof(SpectrumBand, db_f32) == 8)
+const assert(offsetof(SpectrumBand, level_pct) == 12)
+
+export struct SpectrumConfig
+	out_bands: *u8
+	prev_levels: *u8
+	sample_rate: u32
+	num_bands: u32
+	min_hz_f32: u32
+	max_hz_f32: u32
+	floor_db_f32: u32
+	smoothing_f32: u32
+	flags: u32
+	_pad0: u32
+end
+const assert(sizeof(SpectrumConfig) == 48)
+const assert(offsetof(SpectrumConfig, out_bands) == 0)
+const assert(offsetof(SpectrumConfig, prev_levels) == 8)
+const assert(offsetof(SpectrumConfig, sample_rate) == 16)
+const assert(offsetof(SpectrumConfig, num_bands) == 20)
+const assert(offsetof(SpectrumConfig, min_hz_f32) == 24)
+const assert(offsetof(SpectrumConfig, max_hz_f32) == 28)
+const assert(offsetof(SpectrumConfig, floor_db_f32) == 32)
+const assert(offsetof(SpectrumConfig, smoothing_f32) == 36)
+const assert(offsetof(SpectrumConfig, flags) == 40)
+
+region text, align=16
+function _bits(x: f64): u64
+	return (&x as *const u64)[0]
+end
+function _real(x: u64): f64
+	return (&x as *const f64)[0]
+end
+function _value(bits: u32, fallback: f64): f64
+	if (bits & 0x7fffffff) >= 0x7f800000 then return fallback end
+	return (&bits as *const f32)[0] as f64
+end
+function _upper(rate: f64): f64
+	if rate * 0.45 > 16000.0 then return 16000.0 end
+	return rate * 0.45
+end
+
+export function config_default(cfg: *SpectrumConfig, out_bands: *SpectrumBand, num_bands: u32, sample_rate: u32): i32
+	if cfg == nil or out_bands == nil or num_bands == 0 or sample_rate == 0 then return at.Status.INVALID end
+	cfg.out_bands = out_bands as *u8
+	cfg.prev_levels = nil
+	cfg.sample_rate = sample_rate
+	cfg.num_bands = num_bands
+	cfg.min_hz_f32 = DEFAULT_MIN_HZ_F32
+	cfg.max_hz_f32 = fb.to_f32(_bits(_upper(sample_rate as f64)))
+	cfg.floor_db_f32 = DEFAULT_FLOOR_DB_F32
+	cfg.smoothing_f32 = 0
+	cfg.flags = 0
+	cfg._pad0 = 0
+	return at.Status.OK
+end
+
+export function band_center_hz(band_idx: u32, num_bands: u32, min_hz_bits: u32, max_hz_bits: u32): u32
+	if num_bands == 0 then return 0 end
+	if num_bands == 1 then return min_hz_bits end
+	local index = band_idx
+	if index >= num_bands then index = num_bands - 1 end
+	local low = fb.from_f32(min_hz_bits)
+	local span = fb.log(fb.div(fb.from_f32(max_hz_bits), low))
+	local fraction = (index as f64) / ((num_bands - 1) as f64)
+	return fb.to_f32(fb.exp(fb.add(fb.log(low), fb.mul(_bits(fraction), span))))
+end
+
+// Both the Hann window and Goertzel filter use second-order recurrences.
+function _magnitude(samples: *const u32, frames: u32, channels: u32, coefficient: f64, hann: bool, cosine: f64): f64
+	local prev = cosine
+	local current: f64 = 1.0
+	local first: f64 = 0.0
+	local second: f64 = 0.0
+	local inv: f64 = 1.0 / (channels as f64)
+	local i: usize = 0
+	local n: u32 = 0
+	while n < frames do
+		local mono: f64 = 0.0
+		local c: u32 = 0
+		while c < channels do
+			mono = mono + _value(samples[i], 0.0)
+			i = i + 1
+			c = c + 1
+		end
+		mono = mono * inv
+		if hann then
+			mono = mono * ((1.0 - current) * 0.5)
+			local following = cosine * 2.0 * current - prev
+			prev = current
+			current = following
+		end
+		local next_sample = mono + coefficient * first - second
+		second = first
+		first = next_sample
+		n = n + 1
+	end
+	local power = first * first + second * second - coefficient * first * second
+	if power <= 0.0 then return 0.0 end
+	local scale: f64 = 2.0
+	if hann then scale = 4.0 end
+	return _real(fb.sqrt(_bits(power))) * (scale / (frames as f64))
+end
+
+export function analyze_bands(samples_f32: *const f32, frame_count: u32, channels: u32, cfg: *const SpectrumConfig): i32
+	if samples_f32 == nil or frame_count == 0 or channels == 0 or cfg == nil or cfg.out_bands == nil or cfg.num_bands == 0 or cfg.sample_rate == 0 then return at.Status.INVALID end
+	local bands = cfg.out_bands as *SpectrumBand
+	local previous = cfg.prev_levels as *u32
+	local rate = cfg.sample_rate as f64
+	local limit = rate * 0.499
+	local low = _value(cfg.min_hz_f32, 40.0)
+	if low <= 0.0 then low = 40.0 end
+	if low < 1.0 then low = 1.0 end
+	if low > limit then low = limit end
+	local high = _value(cfg.max_hz_f32, 0.0)
+	if high <= 0.0 then high = _upper(rate) end
+	if high < low then high = low end
+	if high > limit then high = limit end
+	local floor_db = _value(cfg.floor_db_f32, -60.0)
+	if floor_db >= 0.0 then floor_db = -60.0 end
+	local alpha = _value(cfg.smoothing_f32, 0.0)
+	if alpha < 0.0 then alpha = 0.0 end
+	if alpha > 0.99 then alpha = 0.99 end
+	local hann = (cfg.flags & FLAG_NO_HANN) == 0 and frame_count > 1
+	local cosine: f64 = 0.0
+	local tau: f64 = 6.283185307179586
+	if hann then cosine = _real(fb.cos(_bits(tau / ((frame_count - 1) as f64)))) end
+	local origin = _real(fb.log(_bits(low)))
+	local span = _real(fb.log(_bits(high / low)))
+	local step: f64 = 0.0
+	if cfg.num_bands > 1 then step = 1.0 / ((cfg.num_bands - 1) as f64) end
+	local i: u32 = 0
+	while i < cfg.num_bands do
+		local hz = low
+		if cfg.num_bands > 1 then hz = _real(fb.exp(_bits(origin + (i as f64) * step * span))) end
+		local coefficient = _real(fb.cos(_bits(tau * hz / rate))) * 2.0
+		local mag = _magnitude(samples_f32 as *const u32, frame_count, channels, coefficient, hann, cosine)
+		if previous ~= nil then
+			local last = _value(previous[i], 0.0)
+			if last < 0.0 then last = 0.0 end
+			mag = alpha * last + (1.0 - alpha) * mag
+			previous[i] = fb.to_f32(_bits(mag))
+		end
+		local db = floor_db
+		if mag > 0.000000000001 then db = _real(fb.log(_bits(mag))) * 8.685889638065035 end
+		if db < floor_db then db = floor_db end
+		local level = (db - floor_db) / (-floor_db) * 100.0
+		if level > 100.0 then level = 100.0 end
+		bands[i].center_hz_f32 = fb.to_f32(_bits(hz))
+		bands[i].magnitude_f32 = fb.to_f32(_bits(mag))
+		bands[i].db_f32 = fb.to_f32(_bits(db))
+		bands[i].level_pct = (level + 0.5) as u32
+		i = i + 1
+	end
+	return at.Status.OK
+end
+end

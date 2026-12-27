@@ -1,0 +1,35 @@
+// Single producer, single consumer. Storage and device output must be disjoint.
+module_version 1, 0, 0
+import "types.asm" as at
+import "stream.asm" as stream
+
+region text, align=16
+function _valid(ring: *const at.PcmRing): bool
+	return ring ~= nil and ring.format == at.SampleFormat.F32 and ring.frame_bytes ~= 0 and (ring.channels as u64) * 4 == ring.frame_bytes as u64
+end
+
+export function init(ring: *at.PcmRing, storage: *f32, capacity: u64, format: *const at.AudioFormat): i32
+	if format == nil or format.format ~= at.SampleFormat.F32 or format.sample_rate == 0 or format.channels == 0 or (format.channels as u64) * 4 ~= format.frame_bytes as u64 then return at.Status.INVALID end
+	return stream.pcm_ring_init(ring, storage as *u8, capacity, format)
+end
+
+export function publish(ring: *at.PcmRing, samples: *const f32, frames: u32): u32
+	// Only the consumer can move a cursor before our write, freeing space.
+	if not _valid(ring) or stream.pcm_ring_writable(ring) < frames as u64 then return 0 end
+	return stream.pcm_ring_write(ring, samples as *const u8, frames)
+end
+
+export function consume(ring: *at.PcmRing, destination: *f32, frames: u32): u32
+	if destination == nil or not _valid(ring) then return 0 end
+	local count = (frames as usize) * (ring.channels as usize)
+	if (destination as usize) + count * 4 < destination as usize then return 0 end
+	local read = stream.pcm_ring_read(ring, destination as *u8, frames)
+	local i = (read as usize) * (ring.channels as usize)
+	local words = destination as *u32
+	while i < count do
+		words[i] = 0
+		i = i + 1
+	end
+	return read
+end
+end

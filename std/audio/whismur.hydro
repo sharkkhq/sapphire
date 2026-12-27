@@ -1,0 +1,96 @@
+// Dispatch and join are host barriers. Each worker owns one lane until join.
+module_version 1, 0, 0
+import "types.asm" as at
+import "mixer.asm" as mx
+import "whismur_types.asm" as wt
+import "whismur_commands.asm" as commands
+import "whismur_reduce.asm" as combine
+
+region text, align=16
+export function init(engine: *wt.Engine, lanes: *wt.Lane, count: usize): i32
+	if engine == nil or lanes == nil or count == 0 then return at.Status.INVALID end
+	if count > (0xffffffffffffffff as usize - (lanes as usize)) / sizeof(wt.Lane) then return at.Status.OVERFLOW end
+	local first = lanes[0].mixer as *at.Mixer
+	if first == nil or first.channels == 0 or first.sample_rate == 0 then return at.Status.INVALID end
+	local i: usize = 0
+	while i < count do
+		local worker = lanes[i].mixer as *at.Mixer
+		if worker == nil or lanes[i].output == 0 or worker.channels ~= first.channels or worker.sample_rate ~= first.sample_rate then return at.Status.INVALID end
+		local j: usize = 0
+		while j < i do
+			if lanes[j].mixer == lanes[i].mixer or lanes[j].output == lanes[i].output or (lanes[j].commands ~= 0 and lanes[j].commands == lanes[i].commands) then return at.Status.INVALID end
+			j = j + 1
+		end
+		i = i + 1
+	end
+	engine.lanes = lanes as u64
+	engine.count = count
+	engine.sample_rate = first.sample_rate
+	engine.channels = first.channels
+	engine.frames = 0
+	engine.position = 0
+	return at.Status.OK
+end
+
+export function begin_block(engine: *wt.Engine, frames: u32): i32
+	if engine == nil or frames == 0 then return at.Status.INVALID end
+	if engine.frames ~= 0 then return at.Status.BUSY end
+	local samples = (frames as usize) * (engine.channels as usize)
+	if (samples >> 62) ~= 0 then return at.Status.OVERFLOW end
+	if engine.count == 0 then return at.Status.INVALID end
+	// Preflight every worker before draining commands or advancing voices.
+	local lanes = engine.lanes as *wt.Lane
+	local i: usize = 0
+	while i < engine.count do
+		local worker = lanes[i].mixer as *at.Mixer
+		if lanes[i].capacity < samples or worker.work_floats < ((worker.bus_cap as usize) + 1) * (engine.channels as usize) then return at.Status.BUFFER end
+		lanes[i].rendered = 0
+		i = i + 1
+	end
+	engine.frames = frames as usize
+	return at.Status.OK
+end
+
+export function render_lane(engine: *const wt.Engine, index: usize): i32
+	if engine == nil or index >= engine.count or engine.frames == 0 then return at.Status.INVALID end
+	local lanes = engine.lanes as *wt.Lane
+	local lane = &lanes[index]
+	if lane.rendered ~= 0 then return at.Status.BUSY end
+	local worker = lane.mixer as *at.Mixer
+	if lane.commands ~= 0 then commands.drain(lane.commands as *commands.Queue, worker) end
+	local result = mx.render_f32(worker, lane.output as *f32, engine.frames as u32)
+	if result ~= engine.frames as isize then return result as i32 end
+	lane.rendered = engine.frames
+	return at.Status.OK
+end
+
+export function finish_block(engine: *wt.Engine, output: *f32, samples: usize): i32
+	if engine == nil or output == nil or engine.frames == 0 then return at.Status.INVALID end
+	local needed = engine.frames * (engine.channels as usize)
+	if samples < needed then return at.Status.BUFFER end
+	local lanes = engine.lanes as *wt.Lane
+	local i: usize = 0
+	while i < engine.count do
+		if lanes[i].rendered ~= engine.frames then return at.Status.NEED_MORE end
+		i = i + 1
+	end
+	combine.reduce(lanes, engine.count, output, needed)
+	engine.position = engine.position + (engine.frames as u64)
+	engine.frames = 0
+	return at.Status.OK
+end
+
+export function render(engine: *wt.Engine, output: *f32, samples: usize, frames: u32): i32
+	if engine == nil or output == nil then return at.Status.INVALID end
+	if samples < (frames as usize) * (engine.channels as usize) then return at.Status.BUFFER end
+	local status = begin_block(engine, frames)
+	if status ~= 0 then return status end
+	local i: usize = 0
+	while i < engine.count do
+		status = render_lane(engine, i)
+		if status ~= 0 then return status end
+		i = i + 1
+	end
+	return finish_block(engine, output, samples)
+end
+end

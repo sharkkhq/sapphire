@@ -1,0 +1,629 @@
+module_version 1, 0, 0
+import "types.asm" as at
+import "std/math/f64_bits.asm" as fb
+
+// Keep all 24 lengths under one label so pruning retains both banks.
+region rodata, align=16
+	asm [=[
+_rv_comb_lens:
+	dword 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617
+	dword 1139, 1211, 1300, 1379, 1445, 1514, 1580, 1640
+	dword 556, 441, 341, 225, 579, 464, 364, 248
+	]=]
+end
+
+struct Tap
+	offset: u32
+	length: u32
+	index: u32
+	_pad: u32
+end
+struct Comb
+	tap: Tap
+	filtered: f64
+end
+struct ReverbState
+	combs: [16]Comb
+	allpasses: [8]Tap
+end
+const assert(sizeof(ReverbState) == 512)
+const assert(offsetof(ReverbState, allpasses) == 384)
+
+region text, align=16
+function _bits(x: f64): u64
+	return (&x as *const u64)[0]
+end
+function _real(bits: u64): f64
+	return (&bits as *const f64)[0]
+end
+function _finite(bits: u32): bool
+	return (bits & 0x7fffffff) < 0x7f800000
+end
+function _read(bits: u32): f64
+	if not _finite(bits) then return 0.0 end
+	return (&bits as *const f32)[0] as f64
+end
+function _high(pair: u64): u32
+	return (pair >> 32) as u32
+end
+function _clamp(x: f64, low: f64, high: f64): f64
+	if x < low then return low end
+	if x > high then return high end
+	return x
+end
+function _flush(x: f64): f64
+	local magnitude = _bits(x) & 0x7fffffffffffffff
+	if magnitude < 0x3af357c299a88ea7 or magnitude >= 0x7ff0000000000000 then return 0.0 end
+	return x
+end
+function _pack(x: f64): u32
+	local value = x as f32
+	return (&value as *const u32)[0]
+end
+function _sample(x: f64): u32
+	local limit = _real(0x47efffffe0000000)
+	return _pack(_clamp(_flush(x), -limit, limit))
+end
+function _sqrt(x: f64): f64
+	return _real(fb.sqrt(_bits(x)))
+end
+function _exp(x: f64): f64
+	return _real(fb.exp(_bits(x)))
+end
+function _linear(db: f64): f64
+	return _exp(db * _real(0x3fbd791c5f888823))
+end
+function _db(gain: f64): f64
+	return _real(fb.log(_bits(gain))) * _real(0x40215f2ced384f28)
+end
+
+export function biquad_design(out_coeffs: *at.BiquadCoeffs, desc: *const at.BiquadDesign): i32
+	if out_coeffs == nil or desc == nil or desc.sample_rate == 0 or desc.kind > at.FilterKind.HIGH_SHELF then return at.Status.INVALID end
+	local rate = desc.sample_rate as f64
+	local freq = _read(desc.freq_f32)
+	local q = _read(desc.q_f32)
+	if freq <= 0.0 or freq >= rate * 0.499 or q <= 0.0 or not _finite(desc.gain_db_f32) then return at.Status.INVALID end
+	local angle = _bits(6.283185307179586 * freq / rate)
+	local cosine = _real(fb.cos(angle))
+	local alpha = _real(fb.sin(angle)) / (2.0 * q)
+	local den0: f64 = 1.0 + alpha
+	local den1: f64 = -2.0 * cosine
+	local den2: f64 = 1.0 - alpha
+	local num0: f64 = 1.0
+	local num1 = den1
+	local num2: f64 = 1.0
+	if desc.kind == at.FilterKind.LOWPASS then
+		num1 = 1.0 - cosine
+		num0 = num1 * 0.5
+		num2 = num0
+	elseif desc.kind == at.FilterKind.HIGHPASS then
+		num0 = (1.0 + cosine) * 0.5
+		num1 = -2.0 * num0
+		num2 = num0
+	elseif desc.kind == at.FilterKind.BANDPASS then
+		num0 = alpha
+		num1 = 0.0
+		num2 = -alpha
+	elseif desc.kind == at.FilterKind.ALLPASS then
+		num0 = den2
+		num2 = den0
+	elseif desc.kind >= at.FilterKind.PEAKING then
+		local gain = _exp(_read(desc.gain_db_f32) * _real(0x3fad791c5f888823))
+		if desc.kind == at.FilterKind.PEAKING then
+			num0 = 1.0 + alpha * gain
+			num2 = 1.0 - alpha * gain
+			den0 = 1.0 + alpha / gain
+			den2 = 1.0 - alpha / gain
+		else
+			local sign: f64 = 1.0
+			if desc.kind == at.FilterKind.LOW_SHELF then sign = -1.0 end
+			local plus = gain + 1.0
+			local minus = gain - 1.0
+			local slope = 2.0 * _sqrt(gain) * alpha
+			num0 = gain * (plus + sign * minus * cosine + slope)
+			num1 = -2.0 * gain * (sign * minus + plus * cosine)
+			num2 = gain * (plus + sign * minus * cosine - slope)
+			den0 = plus - sign * minus * cosine + slope
+			den1 = 2.0 * (sign * minus - plus * cosine)
+			den2 = plus - sign * minus * cosine - slope
+		end
+	end
+	local scale: f64 = 1.0 / den0
+	out_coeffs.b0 = _bits(num0 * scale)
+	out_coeffs.b1 = _bits(num1 * scale)
+	out_coeffs.b2 = _bits(num2 * scale)
+	out_coeffs.a1 = _bits(den1 * scale)
+	out_coeffs.a2 = _bits(den2 * scale)
+	return at.Status.OK
+end
+
+export function biquad_reset(states: *at.BiquadState, channels: u32)
+	if states == nil then return end
+	local c: u32 = 0
+	while c < channels do
+		states[c].z1 = 0
+		states[c].z2 = 0
+		c = c + 1
+	end
+end
+
+export function biquad_process_f32(coeffs: *const at.BiquadCoeffs, states: *at.BiquadState, buf: *f32, frames_and_ch: u64): i32
+	local frames = frames_and_ch as u32
+	local channels = _high(frames_and_ch) as usize
+	if coeffs == nil or states == nil or channels == 0 or (frames ~= 0 and buf == nil) then return at.Status.INVALID end
+	if frames == 0 then return at.Status.OK end
+	local samples = buf as *u32
+	local c: usize = 0
+	while c < channels do
+		local z1 = _flush(_real(states[c].z1))
+		local z2 = _flush(_real(states[c].z2))
+		local i = c
+		while i < (frames as usize) * channels do
+			local x = _read(samples[i])
+			local y = _real(coeffs.b0) * x + z1
+			z1 = _flush(_real(coeffs.b1) * x - _real(coeffs.a1) * y + z2)
+			z2 = _flush(_real(coeffs.b2) * x - _real(coeffs.a2) * y)
+			samples[i] = _sample(y)
+			i = i + channels
+		end
+		states[c].z1 = _bits(z1)
+		states[c].z2 = _bits(z2)
+		c = c + 1
+	end
+	return at.Status.OK
+end
+
+function _timing(ms: f64, rate: u32): u32
+	if ms <= 0.0 then return 0 end
+	return _pack(_exp(-1.0 / (ms * 0.001 * (rate as f64))))
+end
+
+export function comp_init(comp: *at.Compressor, sample_rate: u32): i32
+	if comp == nil or sample_rate == 0 then return at.Status.INVALID end
+	local initial: at.Compressor = { sample_rate = sample_rate, threshold_f32 = 0x3e809bcc, ratio_f32 = 0x40800000, makeup_gain_f32 = 0x3f800000, gain_red_f32 = 0x3f800000, ..0 }
+	comp[0] = initial
+	comp.attack_coeff_f32 = _timing(10.0, sample_rate)
+	comp.release_coeff_f32 = _timing(100.0, sample_rate)
+	return at.Status.OK
+end
+
+export function comp_set_curve(comp: *at.Compressor, thresh_ratio: u64, knee_makeup: u64): i32
+	if comp == nil or not _finite(thresh_ratio as u32) or not _finite(_high(thresh_ratio)) or not _finite(knee_makeup as u32) or not _finite(_high(knee_makeup)) then return at.Status.INVALID end
+	comp.threshold_f32 = _pack(_linear(_clamp(_read(thresh_ratio as u32), -120.0, 0.0)))
+	comp.ratio_f32 = _pack(_clamp(_read(_high(thresh_ratio)), 1.0, 100.0))
+	comp.knee_f32 = _pack(_clamp(_read(knee_makeup as u32), 0.0, 60.0))
+	comp.makeup_gain_f32 = _pack(_linear(_clamp(_read(_high(knee_makeup)), -60.0, 60.0)))
+	return at.Status.OK
+end
+
+export function comp_set_timing(comp: *at.Compressor, attack_release_ms: u64, gate_db_and_rms: u64): i32
+	if comp == nil or comp.sample_rate == 0 or not _finite(attack_release_ms as u32) or not _finite(_high(attack_release_ms)) or not _finite(gate_db_and_rms as u32) then return at.Status.INVALID end
+	comp.attack_coeff_f32 = _timing(_read(attack_release_ms as u32), comp.sample_rate)
+	comp.release_coeff_f32 = _timing(_read(_high(attack_release_ms)), comp.sample_rate)
+	local gate = _clamp(_read(gate_db_and_rms as u32), -120.0, 0.0)
+	comp.gate_thresh_f32 = 0
+	if gate > -120.0 then comp.gate_thresh_f32 = _pack(_linear(gate)) end
+	comp.rms_mode = 0
+	if _high(gate_db_and_rms) ~= 0 then comp.rms_mode = 1 end
+	return at.Status.OK
+end
+
+export function comp_process_f32(comp: *at.Compressor, buf: *f32, frames: u32, channels: u32): i32
+	if comp == nil or channels == 0 or (buf == nil and frames ~= 0) then return at.Status.INVALID end
+	if frames == 0 then return at.Status.OK end
+	local samples = buf as *u32
+	local threshold = _db(_real(fb.max(fb.from_f32(comp.threshold_f32), _bits(0.000000000001))))
+	local ratio = _read(comp.ratio_f32)
+	if ratio < 1.0 then ratio = 1.0 end
+	local slope: f64 = 1.0 / ratio - 1.0
+	local knee = _read(comp.knee_f32)
+	local gate = _read(comp.gate_thresh_f32)
+	local env = _flush(_read(comp.env_f32))
+	local reduction: f64 = 1.0
+	local i: usize = 0
+	while i < (frames as usize) * (channels as usize) do
+		local limit = i + (channels as usize)
+		local j = i
+		local detector: f64 = 0.0
+		while j < limit do
+			local x = _read(samples[j] & 0x7fffffff)
+			if comp.rms_mode ~= 0 then detector = detector + x * x
+			elseif x > detector then detector = x end
+			j = j + 1
+		end
+		if comp.rms_mode ~= 0 then detector = _sqrt(detector * (1.0 / (channels as f64))) end
+		local coeff = _read(comp.release_coeff_f32)
+		if detector > env then coeff = _read(comp.attack_coeff_f32) end
+		env = _flush(coeff * env + (1.0 - coeff) * detector)
+		reduction = 1.0
+		if env > 0.000000000001 then
+			local over = _db(env) - threshold
+			if 2.0 * over >= knee then reduction = _linear(over * slope)
+			elseif 2.0 * over > -knee then
+				local delta = over + knee * 0.5
+				reduction = _linear(delta * delta * slope / (2.0 * knee))
+			end
+		end
+		if gate > 0.0 and env < gate then reduction = reduction * ((env / gate) * (env / gate)) end
+		local gain = reduction * _read(comp.makeup_gain_f32)
+		while i < limit do
+			samples[i] = _sample(_read(samples[i]) * gain)
+			i = i + 1
+		end
+	end
+	comp.env_f32 = _sample(env)
+	comp.gain_red_f32 = _sample(reduction)
+	return at.Status.OK
+end
+
+export function delay_init(dl: *at.DelayLine, buf: *f32, cap_samples: u32): i32
+	if dl == nil or buf == nil or cap_samples < 4 then return at.Status.INVALID end
+	local i: u32 = 0
+	while i < cap_samples do
+		buf[i] = 0.0
+		i = i + 1
+	end
+	dl.buf = buf as u64
+	dl.cap_samples = cap_samples
+	dl.write_pos = 0
+	dl.delay_samples_f32 = _pack((cap_samples / 2) as f64)
+	dl.feedback_f32 = _pack(0.3)
+	dl.damping_f32 = _pack(0.2)
+	dl.wet_f32 = _pack(0.5)
+	dl.dry_f32 = _pack(1.0)
+	dl.lp_state_f32 = 0
+	return at.Status.OK
+end
+
+export function delay_set_params(dl: *at.DelayLine, delay_fb: u64, damp_mix: u64): i32
+	if dl == nil or dl.cap_samples < 4 then return at.Status.INVALID end
+	dl.delay_samples_f32 = _pack(_clamp(_read(delay_fb as u32), 1.0, (dl.cap_samples - 2) as f64))
+	dl.feedback_f32 = _pack(_clamp(_read(_high(delay_fb)), -0.99, 0.99))
+	dl.damping_f32 = _pack(_clamp(_read(damp_mix as u32), 0.0, 1.0))
+	local wet = _clamp(_read(_high(damp_mix)), 0.0, 1.0)
+	dl.wet_f32 = _pack(wet)
+	dl.dry_f32 = _pack(1.0 - wet)
+	return at.Status.OK
+end
+
+export function delay_process_f32(dl: *at.DelayLine, buf: *f32, samples: u32): i32
+	if dl == nil or dl.buf == 0 or dl.cap_samples < 4 or (buf == nil and samples ~= 0) then return at.Status.INVALID end
+	if samples == 0 then return at.Status.OK end
+	local ring = dl.buf as *u32
+	local data = buf as *u32
+	local length = dl.cap_samples as usize
+	local pos = dl.write_pos as usize
+	if pos >= length then pos = 0 end
+	local delay = _clamp(_read(dl.delay_samples_f32), 1.0, (length - 2) as f64)
+	local whole = delay as usize
+	local fraction = delay - (whole as f64)
+	local damp = _read(dl.damping_f32)
+	local filtered = _flush(_read(dl.lp_state_f32))
+	local i: u32 = 0
+	while i < samples do
+		local head = pos + length - whole
+		if head >= length then head = head - length end
+		local tail = head
+		if tail == 0 then tail = length end
+		local x = _read(data[i])
+		local a = _read(ring[head])
+		local delayed = a + (_read(ring[tail - 1]) - a) * fraction
+		filtered = _flush(delayed * (1.0 - damp) + filtered * damp)
+		ring[pos] = _sample(x + filtered * _read(dl.feedback_f32))
+		data[i] = _sample(x * _read(dl.dry_f32) + delayed * _read(dl.wet_f32))
+		pos = pos + 1
+		if pos == length then pos = 0 end
+		i = i + 1
+	end
+	dl.write_pos = pos as u32
+	dl.lp_state_f32 = _sample(filtered)
+	return at.Status.OK
+end
+
+function _lengths(): *const u32
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr.near @t, _rv_comb_lens
+	]=]
+	return address as *const u32
+end
+function _length(base: u32, rate: u32): usize
+	local length = ((base as usize) * (rate as usize) + 22050) / 44100
+	if length < 4 then return 4 end
+	return length
+end
+
+export function reverb_query_bytes(sample_rate: u32): usize
+	if sample_rate == 0 then return 0 end
+	local sizes = _lengths()
+	local bytes: usize = sizeof(ReverbState)
+	local i: usize = 0
+	while i < 24 do
+		bytes = bytes + _length(sizes[i], sample_rate) * 4
+		i = i + 1
+	end
+	return ((bytes + 15) / 16) * 16
+end
+
+export function reverb_init(rv: *at.Reverb, mem: *u8, mem_bytes: usize, sample_rate: u32): i32
+	if rv == nil or mem == nil or sample_rate == 0 then return at.Status.INVALID end
+	local needed = reverb_query_bytes(sample_rate)
+	if mem_bytes < needed then return at.Status.BUFFER end
+	local words = mem as *u64
+	local i: usize = 0
+	while i < needed / 8 do
+		words[i] = 0
+		i = i + 1
+	end
+	local state = mem as *ReverbState
+	local sizes = _lengths()
+	local offset: u32 = 0
+	i = 0
+	while i < 24 do
+		local tap: *Tap
+		if i < 16 then tap = &state.combs[i].tap
+		else tap = &state.allpasses[i - 16] end
+		tap.offset = offset
+		tap.length = _length(sizes[i], sample_rate) as u32
+		offset = offset + tap.length
+		i = i + 1
+	end
+	rv.mem = mem as u64
+	rv.mem_bytes = mem_bytes
+	rv.sample_rate = sample_rate
+	rv.room_f32 = _pack(0.7)
+	rv.damp_f32 = _pack(0.3)
+	rv.wet_f32 = _pack(0.33)
+	rv.dry_f32 = _pack(0.67)
+	rv.width_f32 = _pack(1.0)
+	rv.initialized = 1
+	rv._pad = 0
+	return at.Status.OK
+end
+
+export function reverb_set_params(rv: *at.Reverb, room_damp: u64, wet_dry: u64): i32
+	if rv == nil then return at.Status.INVALID end
+	rv.room_f32 = _pack(_clamp(_read(room_damp as u32), 0.0, 1.0))
+	rv.damp_f32 = _pack(_clamp(_read(_high(room_damp)), 0.0, 1.0))
+	rv.wet_f32 = _pack(_clamp(_read(wet_dry as u32), 0.0, 1.0))
+	rv.dry_f32 = _pack(_clamp(_read(_high(wet_dry)), 0.0, 1.0))
+	return at.Status.OK
+end
+
+function _advance(tap: *Tap): usize
+	local slot = (tap.offset as usize) + (tap.index as usize)
+	tap.index = tap.index + 1
+	if tap.index >= tap.length then tap.index = 0 end
+	return slot
+end
+
+function _reverb_channel(state: *ReverbState, side: usize, input: f64, feedback: f64, damp: f64): f64
+	local pool = (state as usize + sizeof(ReverbState)) as *u32
+	local sum: f64 = 0.0
+	local i: usize = 0
+	while i < 8 do
+		local comb = &state.combs[side * 8 + i]
+		local slot = _advance(&comb.tap)
+		local sample = _read(pool[slot])
+		sum = sum + sample
+		comb.filtered = _flush(sample * (1.0 - damp) + _flush(comb.filtered) * damp)
+		pool[slot] = _sample(input + comb.filtered * feedback)
+		i = i + 1
+	end
+	i = 0
+	while i < 4 do
+		local slot = _advance(&state.allpasses[side * 4 + i])
+		local sample = _read(pool[slot])
+		pool[slot] = _sample(sum + sample * 0.5)
+		sum = sample - sum
+		i = i + 1
+	end
+	return sum
+end
+
+export function reverb_process_stereo_f32(rv: *at.Reverb, buf: *f32, frames: u32): i32
+	if rv == nil or rv.initialized == 0 or rv.mem == 0 or (frames ~= 0 and buf == nil) then return at.Status.INVALID end
+	local state = rv.mem as *ReverbState
+	local data = buf as *u32
+	local feedback = _read(rv.room_f32) * 0.28 + 0.7
+	local damp = _read(rv.damp_f32) * 0.4
+	local width = _read(rv.width_f32)
+	local direct = _read(rv.wet_f32) * (width * 0.5 + 0.5)
+	local cross = _read(rv.wet_f32) * ((1.0 - width) * 0.5)
+	local dry = _read(rv.dry_f32)
+	local i: usize = 0
+	while i < (frames as usize) * 2 do
+		local left = _read(data[i])
+		local right = _read(data[i + 1])
+		local mono = (left + right) * 0.015
+		local a = _reverb_channel(state, 0, mono, feedback, damp)
+		local b = _reverb_channel(state, 1, mono, feedback, damp)
+		data[i] = _sample(a * direct + b * cross + left * dry)
+		data[i + 1] = _sample(b * direct + a * cross + right * dry)
+		i = i + 2
+	end
+	return at.Status.OK
+end
+
+export function spatial_compute(params: *const at.SpatialParams, model: u32, out: *at.SpatialOut): i32
+	if params == nil or out == nil or model > at.AttenuationModel.EXPONENTIAL then return at.Status.INVALID end
+	local x = _read(params.src_x) - _read(params.lst_x)
+	local y = _read(params.src_y) - _read(params.lst_y)
+	local z = _read(params.src_z) - _read(params.lst_z)
+	local distance = _sqrt(x * x + y * y + z * z)
+	local near = _read(params.ref_dist)
+	if near < 0.000000001 then near = 0.000000001 end
+	local far = _read(params.max_dist)
+	if far < near + 0.000000001 then far = near + 0.000000001 end
+	local roll = _read(params.rolloff)
+	if roll < 0.0 then roll = 0.0 end
+	local d = _clamp(distance, near, far)
+	local gain: f64 = 1.0
+	if model == at.AttenuationModel.INVERSE then gain = near / (near + roll * (d - near))
+	elseif model == at.AttenuationModel.LINEAR then gain = 1.0 - roll * (d - near) / (far - near)
+	elseif model == at.AttenuationModel.EXPONENTIAL then gain = _real(fb.pow(_bits(d / near), _bits(-roll))) end
+	local fx = _read(params.fwd_x)
+	local fz = _read(params.fwd_z)
+	local length = _sqrt(fx * fx + fz * fz)
+	local pan: f64 = 0.0
+	if distance >= 0.000000001 then
+		pan = x / distance
+		if length >= 0.000000001 then pan = (x * (-fz / length) + z * (fx / length)) / distance end
+	end
+	out.gain_f32 = _pack(_clamp(gain, 0.0, 1.0))
+	out.pan_f32 = _pack(_clamp(pan, -1.0, 1.0))
+	out.doppler_f32 = _pack(1.0)
+	out._pad = 0
+	return at.Status.OK
+end
+
+export function osc_set_freq(osc: *at.Oscillator, freq_bits: u32): i32
+	if osc == nil or osc.sample_rate == 0 or not _finite(freq_bits) then return at.Status.INVALID end
+	local rate = osc.sample_rate as f64
+	osc.inc_f64 = _bits(_clamp(_read(freq_bits), 0.0, rate * 0.499) / rate)
+	return at.Status.OK
+end
+
+export function osc_init(osc: *at.Oscillator, sample_rate: u32, kind: u32, freq_bits: u32): i32
+	if osc == nil or sample_rate == 0 or kind > at.WaveKind.PINK_NOISE then return at.Status.INVALID end
+	local initial: at.Oscillator = { kind = kind, sample_rate = sample_rate, rng_state = 0x12345678, ..0 }
+	osc[0] = initial
+	return osc_set_freq(osc, freq_bits)
+end
+
+function _polyblep(t: f64, delta: f64): f64
+	if delta <= 0.0 then return 0.0 end
+	if t < delta then
+		local u = t / delta
+		return u + u - u * u - 1.0
+	elseif t > 1.0 - delta then
+		local u = (t - 1.0) / delta
+		return u * u + u + u + 1.0
+	end
+	return 0.0
+end
+
+export function osc_generate_f32(osc: *at.Oscillator, dst: *f32, samples: u32): i32
+	if osc == nil or osc.kind > at.WaveKind.PINK_NOISE or (samples ~= 0 and dst == nil) then return at.Status.INVALID end
+	if samples == 0 then return at.Status.OK end
+	local phase = _real(osc.phase_f64)
+	local delta = _real(osc.inc_f64)
+	local rng = osc.rng_state
+	if rng == 0 then rng = 0x12345678 end
+	local slow = _read(osc.pink_state[0])
+	local medium = _read(osc.pink_state[1])
+	local fast = _read(osc.pink_state[2])
+	local i: u32 = 0
+	while i < samples do
+		local value: f64 = 0.0
+		if osc.kind >= at.WaveKind.WHITE_NOISE then
+			rng = rng ^ (rng << 13)
+			rng = rng ^ (rng >> 17)
+			rng = rng ^ (rng << 5)
+			value = ((rng as i32) as f64) / 2147483648.0
+			if osc.kind == at.WaveKind.PINK_NOISE then
+				slow = 0.99765 * slow + value * 0.099046
+				medium = 0.963 * medium + value * 0.2965164
+				fast = 0.57 * fast + value * 1.0526913
+				value = (slow + medium + fast + value * 0.1848) * 0.11
+			end
+		else
+			if osc.kind == at.WaveKind.SINE then value = _real(fb.sin(_bits(6.283185307179586 * phase)))
+			elseif osc.kind == at.WaveKind.TRIANGLE then value = 1.0 - 4.0 * _real(fb.abs(_bits(phase - 0.5)))
+			elseif osc.kind == at.WaveKind.SAW then value = 2.0 * phase - 1.0 - _polyblep(phase, delta)
+			else
+				local other = phase + 0.5
+				value = 1.0
+				if other >= 1.0 then
+					other = other - 1.0
+					value = -1.0
+				end
+				value = value + _polyblep(phase, delta) - _polyblep(other, delta)
+			end
+			phase = phase + delta
+			if phase >= 1.0 then phase = phase - 1.0 end
+		end
+		dst[i] = value as f32
+		i = i + 1
+	end
+	if osc.kind == at.WaveKind.PINK_NOISE then
+		osc.pink_state[0] = _pack(slow)
+		osc.pink_state[1] = _pack(medium)
+		osc.pink_state[2] = _pack(fast)
+	end
+	osc.phase_f64 = _bits(phase)
+	osc.rng_state = rng
+	return at.Status.OK
+end
+
+function _increment(ms: f64, rate: f64, range: f64): u32
+	if ms <= 0.0 then return _pack(1.0) end
+	return _pack(range / (ms * rate))
+end
+
+export function adsr_init(env: *at.Adsr, sample_rate: u32, atk_dec_ms: u64, sus_rel: u64): i32
+	if env == nil or sample_rate == 0 then return at.Status.INVALID end
+	local rate = (sample_rate as f64) * 0.001
+	local sustain = _clamp(_read(sus_rel as u32), 0.0, 1.0)
+	env.sample_rate = sample_rate
+	env.stage = at.AdsrStage.IDLE
+	env.level_f32 = 0
+	env.attack_inc = _increment(_read(atk_dec_ms as u32), rate, 1.0)
+	env.decay_inc = _increment(_read(_high(atk_dec_ms)), rate, 1.0 - sustain)
+	env.sustain_level = _pack(sustain)
+	env.release_inc = _increment(_read(_high(sus_rel)), rate, 1.0)
+	env._pad = 0
+	return at.Status.OK
+end
+
+export function adsr_trigger(env: *at.Adsr)
+	if env ~= nil then env.stage = at.AdsrStage.ATTACK end
+end
+export function adsr_release(env: *at.Adsr)
+	if env ~= nil and env.stage ~= at.AdsrStage.IDLE then env.stage = at.AdsrStage.RELEASE end
+end
+
+export function adsr_process_f32(env: *at.Adsr, buf: *f32, frames: u32, channels: u32): i32
+	if env == nil or (frames ~= 0 and buf ~= nil and channels == 0) then return at.Status.INVALID end
+	if frames == 0 then return at.Status.OK end
+	local level = _read(env.level_f32)
+	local sustain = _read(env.sustain_level)
+	local stage = env.stage
+	local i: u32 = 0
+	while i < frames do
+		if stage == at.AdsrStage.IDLE then level = 0.0
+		elseif stage == at.AdsrStage.ATTACK then
+			level = level + _read(env.attack_inc)
+			if level >= 1.0 then
+				level = 1.0
+				stage = at.AdsrStage.DECAY
+			end
+		elseif stage == at.AdsrStage.DECAY then
+			level = level - _read(env.decay_inc)
+			if level <= sustain then
+				level = sustain
+				stage = at.AdsrStage.SUSTAIN
+			end
+		elseif stage == at.AdsrStage.SUSTAIN then level = sustain
+		elseif stage == at.AdsrStage.RELEASE then
+			level = level - _read(env.release_inc)
+			if level <= 0.0 then
+				level = 0.0
+				stage = at.AdsrStage.IDLE
+			end
+		end
+		if buf ~= nil then
+			local c: usize = 0
+			while c < channels as usize do
+				local index = (i as usize) * (channels as usize) + c
+				buf[index] = ((buf[index] as f64) * level) as f32
+				c = c + 1
+			end
+		end
+		i = i + 1
+	end
+	env.level_f32 = _pack(level)
+	env.stage = stage
+	return at.Status.OK
+end
+end

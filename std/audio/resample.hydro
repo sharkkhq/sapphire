@@ -1,0 +1,234 @@
+module_version 1, 0, 0
+import "types.asm" as at
+import "std/math/f64_bits.asm" as fb
+
+const _FRAME: u64 = 0x100000000
+region text, align=16
+function _bits(x: f64): u64
+	return (&x as *const u64)[0]
+end
+function _real(bits: u64): f64
+	return (&bits as *const f64)[0]
+end
+function _taps(quality: u32, taps: u32): u32
+	if quality == at.ResampleQuality.FAST then return 2 end
+	if quality == at.ResampleQuality.MEDIUM then return 4 end
+	if quality ~= at.ResampleQuality.HIGH or taps > 0x7ffffffe then return 0 end
+	if taps == 0 then return 16 end
+	if taps < 8 then return 8 end
+	return (taps + 1) & 0xfffffffe
+end
+
+export function query_history_floats(channels: u32, quality: u32, taps: u32): usize
+	return (channels as usize) * (_taps(quality, taps) as usize)
+end
+
+export function set_ratio(rs: *at.Resampler, src_rate: u32, dst_rate: u32): i32
+	if rs == nil or src_rate == 0 or dst_rate == 0 then return at.Status.INVALID end
+	rs.src_rate = src_rate
+	rs.dst_rate = dst_rate
+	rs.step_q32 = ((src_rate as u64) * _FRAME + ((dst_rate / 2) as u64)) / (dst_rate as u64)
+	if rs.step_q32 == 0 then rs.step_q32 = 1 end
+	rs.cutoff_f32 = 0x3f800000
+	if dst_rate < src_rate then rs.cutoff_f32 = fb.to_f32(_bits((dst_rate as f64) / (src_rate as f64) * 0.95)) end
+	return at.Status.OK
+end
+
+export function set_ratio_f32(rs: *at.Resampler, ratio_bits: u32): i32
+	if rs == nil or ratio_bits == 0 or ratio_bits > 0x43800000 then return at.Status.INVALID end
+	local ratio = _real(fb.from_f32(ratio_bits))
+	rs.step_q32 = (ratio * 4294967296.0) as u64
+	if rs.step_q32 == 0 then rs.step_q32 = 1 end
+	local cutoff: f64 = 0.95 / ratio
+	if cutoff > 1.0 then cutoff = 1.0 end
+	rs.cutoff_f32 = fb.to_f32(_bits(cutoff))
+	return at.Status.OK
+end
+
+export function init(rs: *at.Resampler, src_rate: u32, dst_rate: u32, channels: u32): i32
+	if channels == 0 or set_ratio(rs, src_rate, dst_rate) ~= 0 then return at.Status.INVALID end
+	rs.history = 0
+	rs.history_cap = 0
+	rs.phase_q32 = 0
+	rs.channels = channels
+	rs.quality = at.ResampleQuality.FAST
+	rs.taps = 2
+	rs.hist_len = 0
+	rs._pad = 0
+	return at.Status.OK
+end
+
+export function latency_frames(rs: *const at.Resampler): u32
+	if rs == nil then return 0 end
+	if rs.quality == at.ResampleQuality.MEDIUM then return 1 end
+	if rs.quality == at.ResampleQuality.HIGH and rs.taps >= 2 then return rs.taps / 2 - 1 end
+	return 0
+end
+
+export function reset(rs: *at.Resampler)
+	if rs == nil then return end
+	rs.phase_q32 = 0
+	rs.hist_len = 0
+	if rs.taps >= 2 then rs.hist_len = rs.taps / 2 - 1 end
+	local history = rs.history as *f32
+	if history == nil then return end
+	local count = (rs.channels as usize) * (rs.taps as usize)
+	if count > rs.history_cap then count = rs.history_cap end
+	local i: usize = 0
+	while i < count do
+		history[i] = 0.0
+		i = i + 1
+	end
+end
+
+export function configure(rs: *at.Resampler, history: *f32, history_cap: usize, quality_and_taps: u64): i32
+	if rs == nil or history == nil or rs.channels == 0 then return at.Status.INVALID end
+	local quality = quality_and_taps as u32
+	local taps = _taps(quality, (quality_and_taps >> 32) as u32)
+	if taps == 0 then return at.Status.INVALID end
+	if history_cap < (taps as usize) * (rs.channels as usize) then return at.Status.BUFFER end
+	rs.history = history as u64
+	rs.history_cap = history_cap
+	rs.quality = quality
+	rs.taps = taps
+	reset(rs)
+	return at.Status.OK
+end
+
+// Reseed the sine and Blackman cosine recurrences every tile to bound drift.
+function _sinc(weights: *f64, start: usize, count: usize, taps: usize, fraction: f64, cutoff: f64, initial: f64): f64
+	local pi: f64 = 3.141592653589793
+	local x = (start as f64) - ((taps / 2 - 1) as f64) - fraction
+	local delta = pi * cutoff
+	local theta = delta * x
+	local turn = pi * 2.0 / (taps as f64)
+	local angle = turn * ((start as f64) + (1.0 - fraction))
+	local sine = _real(fb.sin(_bits(theta)))
+	local next_sine = _real(fb.sin(_bits(theta + delta)))
+	local cosine = _real(fb.cos(_bits(angle)))
+	local next_cosine = _real(fb.cos(_bits(angle + turn)))
+	local sine_step = _real(fb.cos(_bits(delta))) * 2.0
+	local cosine_step = _real(fb.cos(_bits(turn))) * 2.0
+	local total = initial
+	local i: usize = 0
+	while i < count do
+		local sinc: f64 = 1.0
+		if x <= -0.0000001 or x >= 0.0000001 then sinc = sine / theta end
+		local weight = sinc * (0.34 - 0.5 * cosine + 0.16 * (cosine * cosine))
+		weights[i] = weight
+		total = total + weight
+		local following = sine_step * next_sine - sine
+		sine = next_sine
+		next_sine = following
+		following = cosine_step * next_cosine - cosine
+		cosine = next_cosine
+		next_cosine = following
+		x = x + 1.0
+		theta = theta + delta
+		i = i + 1
+	end
+	return total
+end
+
+function _interpolate(rs: *const at.Resampler, dst: *f32, t: f64)
+	local weights: [64]f64
+	local taps = rs.taps as usize
+	local channels = rs.channels as usize
+	local history = rs.history as *const f32
+	local total: f64 = 1.0
+	local cutoff = _real(fb.from_f32(rs.cutoff_f32))
+	if taps == 2 then
+		weights[0] = 1.0 - t
+		weights[1] = t
+	elseif taps == 4 then
+		local square = t * t
+		weights[0] = 0.5 * t * (-1.0 + t * (2.0 - t))
+		weights[1] = 0.5 * (2.0 + square * (3.0 * t - 5.0))
+		weights[2] = 0.5 * t * (1.0 + t * (4.0 - 3.0 * t))
+		weights[3] = 0.5 * square * (t - 1.0)
+	else
+		total = 0.0
+		local start: usize = 0
+		while start < taps do
+			local count = taps - start
+			if count > 64 then count = 64 end
+			total = _sinc(&weights[0], start, count, taps, t, cutoff, total)
+			start = start + count
+		end
+		if total == 0.0 then total = 1.0 end
+	end
+	local base: usize = 0
+	while base < taps do
+		local length = taps - base
+		if length > 64 then length = 64 end
+		if taps > 64 then _sinc(&weights[0], base, length, taps, t, cutoff, 0.0) end
+		local k: usize = 0
+		if taps > 4 then
+			while k < length do
+				weights[k] = weights[k] / total
+				k = k + 1
+			end
+		end
+		local c: usize = 0
+		while c < channels do
+			local sum: f64 = 0.0
+			if base ~= 0 then sum = dst[c] as f64 end
+			k = 0
+			while k < length do
+				sum = sum + (history[(base + k) * channels + c] as f64) * weights[k]
+				k = k + 1
+			end
+			dst[c] = sum as f32
+			c = c + 1
+		end
+		base = base + length
+	end
+end
+
+export function process_f32(rs: *at.Resampler, io: *at.ResampleIO): i32
+	if rs == nil or io == nil then return at.Status.INVALID end
+	io.src_consumed = 0
+	io.dst_written = 0
+	local channels = rs.channels as usize
+	local history = rs.history as *f32
+	if history == nil or channels == 0 or rs.step_q32 == 0 or rs.taps == 0 or _taps(rs.quality, rs.taps) ~= rs.taps then return at.Status.INVALID end
+	local size = channels * (rs.taps as usize)
+	if rs.history_cap < size then return at.Status.BUFFER end
+	local src = io.src as *const f32
+	local dst = io.dst as *f32
+	if (io.src_frames ~= 0 and src == nil) or (io.dst_cap ~= 0 and dst == nil) then return at.Status.INVALID end
+	local phase = rs.phase_q32
+	local consumed: u32 = 0
+	local written: u32 = 0
+	while written < io.dst_cap do
+		if rs.hist_len < rs.taps or phase >= _FRAME then
+			if consumed == io.src_frames then break end
+			local pos: usize = 0
+			if rs.hist_len < rs.taps then
+				pos = (rs.hist_len as usize) * channels
+				rs.hist_len = rs.hist_len + 1
+			else
+				while pos < size - channels do
+					history[pos] = history[pos + channels]
+					pos = pos + 1
+				end
+				phase = phase - _FRAME
+			end
+			local c: usize = 0
+			while c < channels do
+				history[pos + c] = src[(consumed as usize) * channels + c]
+				c = c + 1
+			end
+			consumed = consumed + 1
+		else
+			_interpolate(rs, &dst[(written as usize) * channels], (phase as f64) / 4294967296.0)
+			phase = phase + rs.step_q32
+			written = written + 1
+		end
+	end
+	rs.phase_q32 = phase
+	io.src_consumed = consumed
+	io.dst_written = written
+	return at.Status.OK
+end
+end

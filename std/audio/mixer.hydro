@@ -1,0 +1,715 @@
+module_version 1, 0, 0
+import "types.asm" as at
+import "pcm.asm" as pcm
+
+const _ONE: u32 = 0x3f800000
+const _SOLO_CHILD: u32 = 16
+
+region text, align=16
+function _float(bits: u32): f32
+	return (&bits as *const f32)[0]
+end
+function _bits(value: f32): u32
+	return (&value as *const u32)[0]
+end
+function _finite(bits: u32): bool
+	return (bits & 0x7fffffff) < 0x7f800000
+end
+function _step(current: u32, target: u32, frames: u32): u32
+	if frames == 0 then return 0 end
+	return _bits((_float(target) - _float(current)) / (frames as f32))
+end
+function _work(channels: u32, buses: u32): usize
+	return (channels as usize) * ((buses as usize) + 1)
+end
+
+export function init(mx: *at.Mixer, cfg: *const at.MixerConfig): i32
+	if mx == nil or cfg == nil or cfg.sample_rate == 0 or cfg.channels == 0 or cfg.voice_cap == 0 or cfg.bus_cap == 0 or cfg.voices == 0 or cfg.buses == 0 or cfg.work_buf == 0 then return at.Status.INVALID end
+	if cfg.work_floats < _work(cfg.channels, cfg.bus_cap) then return at.Status.BUFFER end
+	mx.sample_rate = cfg.sample_rate
+	mx.channels = cfg.channels
+	mx.voice_cap = cfg.voice_cap
+	mx.bus_cap = cfg.bus_cap
+	mx.voices = cfg.voices
+	mx.buses = cfg.buses
+	mx.work_buf = cfg.work_buf
+	mx.work_floats = cfg.work_floats
+	mx.master_gain_f32 = _ONE
+	mx.limiter_on = 1
+	mx.dither_on = 0
+	mx.rng_state = 0x12345678
+	mx.total_rendered = 0
+	local voices = mx.voices as *at.Voice
+	local buses = mx.buses as *at.Bus
+	local empty_voice: at.Voice = { generation = 1, ..0 }
+	local empty_bus: at.Bus = { ..0 }
+	local i: u32 = 0
+	while i < mx.voice_cap do
+		voices[i] = empty_voice
+		i = i + 1
+	end
+	i = 0
+	while i < mx.bus_cap do
+		buses[i] = empty_bus
+		i = i + 1
+	end
+	buses[0].flags = at.BusFlags.ACTIVE
+	buses[0].gain_f32 = _ONE
+	buses[0].target_gain_f32 = _ONE
+	return at.Status.OK
+end
+
+export function set_master_gain(mx: *at.Mixer, gain_bits: u32): i32
+	if mx == nil or not _finite(gain_bits) then return at.Status.INVALID end
+	mx.master_gain_f32 = gain_bits
+	return at.Status.OK
+end
+export function set_master_flags(mx: *at.Mixer, limiter_on: u32, dither_on: u32): i32
+	if mx == nil then return at.Status.INVALID end
+	mx.limiter_on = 0
+	mx.dither_on = 0
+	if limiter_on ~= 0 then mx.limiter_on = 1 end
+	if dither_on ~= 0 then mx.dither_on = 1 end
+	return at.Status.OK
+end
+
+function _bus(mx: *at.Mixer, id: u32): *at.Bus
+	if mx == nil or id >= mx.bus_cap then return nil end
+	local buses = mx.buses as *at.Bus
+	if (buses[id].flags & at.BusFlags.ACTIVE) == 0 then return nil end
+	return &buses[id]
+end
+
+export function bus_configure(mx: *at.Mixer, bus_id: u32, parent_bus: u32, gain_bits: u32): i32
+	if mx == nil or bus_id >= mx.bus_cap or not _finite(gain_bits) then return at.Status.INVALID end
+	// Descending bus order is a topological sort, with bus zero as root.
+	if parent_bus >= bus_id and (bus_id ~= 0 or parent_bus ~= 0) then return at.Status.INVALID end
+	local buses = mx.buses as *at.Bus
+	local bus = &buses[bus_id]
+	bus.flags = bus.flags | at.BusFlags.ACTIVE
+	bus.parent_bus = parent_bus
+	bus.gain_f32 = gain_bits
+	bus.target_gain_f32 = gain_bits
+	bus.gain_step_f32 = 0
+	bus.gain_ramp_rem = 0
+	bus.pan_f32 = 0
+	return at.Status.OK
+end
+export function bus_set_gain(mx: *at.Mixer, bus_id: u32, gain_bits: u32, ramp_frames: u32): i32
+	local bus = _bus(mx, bus_id)
+	if bus == nil or not _finite(gain_bits) then return at.Status.INVALID end
+	bus.target_gain_f32 = gain_bits
+	bus.gain_ramp_rem = ramp_frames
+	bus.gain_step_f32 = _step(bus.gain_f32, gain_bits, ramp_frames)
+	if ramp_frames == 0 then bus.gain_f32 = gain_bits end
+	return at.Status.OK
+end
+export function bus_set_flags(mx: *at.Mixer, bus_id: u32, flags: u32): i32
+	local bus = _bus(mx, bus_id)
+	if bus == nil then return at.Status.INVALID end
+	local mask: u32 = at.BusFlags.MUTED | at.BusFlags.SOLO | at.BusFlags.BYPASS_FX
+	bus.flags = (flags & mask) | at.BusFlags.ACTIVE
+	return at.Status.OK
+end
+export function bus_set_effect(mx: *at.Mixer, bus_id: u32, fx_fn: *u8, fx_ctx: *u8): i32
+	local bus = _bus(mx, bus_id)
+	if bus == nil then return at.Status.INVALID end
+	bus.fx_fn = fx_fn as u64
+	bus.fx_ctx = fx_ctx as u64
+	return at.Status.OK
+end
+export function bus_get_meter(mx: *const at.Mixer, bus_id: u32, out_meter: *at.MeterResult): i32
+	if mx == nil or bus_id >= mx.bus_cap or out_meter == nil then return at.Status.INVALID end
+	local buses = mx.buses as *const at.Bus
+	out_meter.peak_f32 = buses[bus_id].peak_f32
+	out_meter.rms_f32 = buses[bus_id].rms_f32
+	out_meter.clipped_samples = 0
+	out_meter._pad = 0
+	return at.Status.OK
+end
+
+function _handle(voice: *const at.Voice, index: u32): u64
+	return ((voice.generation as u64) << 32) | ((index as u64) + 1)
+end
+function _resolve(mx: *const at.Mixer, handle: u64): *at.Voice
+	local slot = handle as u32
+	local generation = (handle >> 32) as u32
+	if mx == nil or slot == 0 or slot > mx.voice_cap or generation == 0 then return nil end
+	local voices = mx.voices as *at.Voice
+	local v = &voices[slot - 1]
+	if v.generation ~= generation or (v.flags & at.VoiceFlags.ACTIVE) == 0 then return nil end
+	return v
+end
+function _deactivate(v: *at.Voice)
+	v.flags = v.flags & ~(at.VoiceFlags.ACTIVE | at.VoiceFlags.FADE_STOP)
+	v.generation = v.generation + 1
+	if v.generation == 0 then v.generation = 1 end
+end
+function _allocate(mx: *at.Mixer, bus: u32, kind: u32): (*at.Voice, u64)
+	if _bus(mx, bus) == nil then return nil, 0 end
+	local voices = mx.voices as *at.Voice
+	local i: u32 = 0
+	while i < mx.voice_cap do
+		local v = &voices[i]
+		if (v.flags & at.VoiceFlags.ACTIVE) == 0 then
+			local initial: at.Voice = { flags = at.VoiceFlags.ACTIVE, generation = v.generation, bus_id = bus, source_kind = kind, src_format = at.SampleFormat.F32, src_rate = mx.sample_rate, gain_f32 = _ONE, target_gain_f32 = _ONE, pitch_f32 = _ONE, ..0 }
+			v[0] = initial
+			if v.generation == 0 then v.generation = 1 end
+			return v, _handle(v, i)
+		end
+		i = i + 1
+	end
+	return nil, 0
+end
+function _play(v: *at.Voice, gain: u32, pan: u32, pitch: u32, loops: i32)
+	v.gain_f32 = 0
+	if _finite(gain) then v.gain_f32 = gain end
+	v.target_gain_f32 = v.gain_f32
+	if _finite(pan) then v.pan_f32 = pan end
+	if pitch > 0 and pitch < 0x7f800000 then v.pitch_f32 = pitch end
+	v.loop_rem = loops
+	if loops ~= 0 then v.flags = v.flags | at.VoiceFlags.LOOPING end
+end
+
+export function play_pcm(mx: *at.Mixer, desc: *const at.PlayPcmDesc): u64
+	if mx == nil or desc == nil or desc.data == 0 or desc.frames == 0 or desc.channels == 0 or desc.sample_rate == 0 or pcm.sample_bytes(desc.format) == 0 then return 0 end
+	local v, handle = _allocate(mx, desc.bus_id, at.VoiceSourceKind.PCM)
+	if v == nil then return 0 end
+	_play(v, desc.gain_f32, desc.pan_f32, desc.pitch_f32, desc.loop_count)
+	v.src_format = desc.format
+	v.src_channels = desc.channels
+	v.src_rate = desc.sample_rate
+	v.src_ptr = desc.data
+	v.src_frames = desc.frames
+	v.loop_end = desc.loop_end
+	if v.loop_end == 0 or v.loop_end > desc.frames then v.loop_end = desc.frames end
+	if desc.loop_start < v.loop_end then v.loop_start = desc.loop_start end
+	v.resampler = desc.resampler
+	return handle
+end
+export function play_stream(mx: *at.Mixer, desc: *const at.PlayStreamDesc): u64
+	if mx == nil or desc == nil or desc.decoder == 0 then return 0 end
+	local decoder = desc.decoder as *at.AudioDecoder
+	local ops = decoder.ops as *const at.DecoderOps
+	if ops == nil or ops.read_f32 == 0 or decoder.info.format.sample_rate == 0 or decoder.info.format.channels == 0 then return 0 end
+	local v, handle = _allocate(mx, desc.bus_id, at.VoiceSourceKind.DECODER)
+	if v == nil then return 0 end
+	_play(v, desc.gain_f32, desc.pan_f32, desc.pitch_f32, desc.loop_count)
+	v.src_channels = decoder.info.format.channels
+	v.src_rate = decoder.info.format.sample_rate
+	v.src_ptr = desc.decoder
+	v.src_frames = decoder.info.total_frames
+	v.resampler = desc.resampler
+	return handle
+end
+export function play_callback(mx: *at.Mixer, cb_fn: *u8, cb_ctx: *u8, bus_and_ch: u64): u64
+	local channels = (bus_and_ch >> 32) as u32
+	if mx == nil or cb_fn == nil then return 0 end
+	if channels == 0 then channels = mx.channels end
+	local v, handle = _allocate(mx, bus_and_ch as u32, at.VoiceSourceKind.CALLBACK)
+	if v == nil then return 0 end
+	v.src_channels = channels
+	v.src_ptr = cb_fn as u64
+	v.src_ctx = cb_ctx as u64
+	return handle
+end
+
+export function voice_stop(mx: *at.Mixer, handle: u64, fade_frames: u32): i32
+	local v = _resolve(mx, handle)
+	if v == nil then return at.Status.INVALID end
+	if fade_frames == 0 then _deactivate(v)
+	else
+		v.target_gain_f32 = 0
+		v.gain_step_f32 = _step(v.gain_f32, 0, fade_frames)
+		v.gain_ramp_rem = fade_frames
+		v.flags = v.flags | at.VoiceFlags.FADE_STOP
+	end
+	return at.Status.OK
+end
+export function voice_pause(mx: *at.Mixer, handle: u64, paused: u32): i32
+	local v = _resolve(mx, handle)
+	if v == nil then return at.Status.INVALID end
+	if paused ~= 0 then v.flags = v.flags | at.VoiceFlags.PAUSED
+	else v.flags = v.flags & ~at.VoiceFlags.PAUSED end
+	return at.Status.OK
+end
+export function voice_set_gain(mx: *at.Mixer, handle: u64, gain_bits: u32, ramp_frames: u32): i32
+	local v = _resolve(mx, handle)
+	if v == nil or not _finite(gain_bits) then return at.Status.INVALID end
+	v.flags = v.flags & ~at.VoiceFlags.FADE_STOP
+	v.target_gain_f32 = gain_bits
+	v.gain_step_f32 = _step(v.gain_f32, gain_bits, ramp_frames)
+	v.gain_ramp_rem = ramp_frames
+	if ramp_frames == 0 then v.gain_f32 = gain_bits end
+	return at.Status.OK
+end
+function _pan(bits: u32): f32
+	local pan = _float(bits)
+	if pan < -1.0 then return -1.0 end
+	if pan > 1.0 then return 1.0 end
+	return pan
+end
+export function voice_set_pan(mx: *at.Mixer, handle: u64, pan_bits: u32, pan_law: u32): i32
+	local v = _resolve(mx, handle)
+	if v == nil or (pan_bits & 0x7fffffff) > 0x7f800000 or pan_law > at.PanLaw.CONSTANT_SUM then return at.Status.INVALID end
+	v.pan_f32 = _bits(_pan(pan_bits))
+	v.pan_law = pan_law
+	return at.Status.OK
+end
+export function voice_set_pitch(mx: *at.Mixer, handle: u64, pitch_bits: u32): i32
+	local v = _resolve(mx, handle)
+	if v == nil or pitch_bits == 0 or pitch_bits >= 0x7f800000 then return at.Status.INVALID end
+	v.pitch_f32 = pitch_bits
+	return at.Status.OK
+end
+export function voice_set_aux(mx: *at.Mixer, handle: u64, aux_bus_id: u32, send_gain_bits: u32): i32
+	local v = _resolve(mx, handle)
+	if v == nil or aux_bus_id >= mx.bus_cap or not _finite(send_gain_bits) then return at.Status.INVALID end
+	v.aux_bus_id = aux_bus_id
+	v.aux_send_f32 = send_gain_bits
+	return at.Status.OK
+end
+export function voice_set_channel_gains(mx: *at.Mixer, handle: u64, gains_ptr: *const f32, flags: u32): i32
+	local v = _resolve(mx, handle)
+	if v == nil or flags ~= 0 then return at.Status.INVALID end
+	v.chan_gains = gains_ptr as u64
+	if gains_ptr == nil then v.flags = v.flags & ~at.VoiceFlags.SPATIAL
+	else v.flags = v.flags | at.VoiceFlags.SPATIAL end
+	return at.Status.OK
+end
+export function voice_set_priority(mx: *at.Mixer, handle: u64, priority: u32): i32
+	local v = _resolve(mx, handle)
+	if v == nil then return at.Status.INVALID end
+	v.priority = priority
+	return at.Status.OK
+end
+export function voice_set_start_delay(mx: *at.Mixer, handle: u64, delay_frames: u32): i32
+	local v = _resolve(mx, handle)
+	if v == nil then return at.Status.INVALID end
+	v.start_delay = delay_frames
+	return at.Status.OK
+end
+export function voice_is_active(mx: *const at.Mixer, handle: u64): u32
+	if _resolve(mx, handle) == nil then return 0 end
+	return 1
+end
+export function active_voice_count(mx: *const at.Mixer): u32
+	if mx == nil then return 0 end
+	local voices = mx.voices as *const at.Voice
+	local count: u32 = 0
+	local i: u32 = 0
+	while i < mx.voice_cap do
+		if (voices[i].flags & at.VoiceFlags.ACTIVE) ~= 0 then count = count + 1 end
+		i = i + 1
+	end
+	return count
+end
+export function find_quietest_voice(mx: *const at.Mixer): u64
+	if mx == nil then return 0 end
+	local voices = mx.voices as *const at.Voice
+	local handle: u64 = 0
+	local best: u64 = 0
+	local i: u32 = 0
+	while i < mx.voice_cap do
+		local v = &voices[i]
+		if (v.flags & at.VoiceFlags.ACTIVE) ~= 0 then
+			local key = ((v.priority as u64) << 32) | ((v.gain_f32 & 0x7fffffff) as u64)
+			if handle == 0 or key < best then
+				best = key
+				handle = _handle(v, i)
+			end
+		end
+		i = i + 1
+	end
+	return handle
+end
+
+function _silence(dst: *f32, samples: usize)
+	local i: usize = 0
+	while i < samples do
+		dst[i] = 0.0
+		i = i + 1
+	end
+end
+function _sample(address: *const u8, format: u32): f32
+	if format == at.SampleFormat.F32 then return (address as *const f32)[0] end
+	if format == at.SampleFormat.I16 then return ((address as *const i16)[0] as f32) / 32768.0 end
+	local value: f32 = 0.0
+	pcm.to_f32(&value, address, 1, format)
+	return value
+end
+function _interpolate(first: *const u8, second: *const u8, format: u32, fraction: f32): f32
+	local a = _sample(first, format)
+	local b = _sample(second, format)
+	return a + (b - a) * fraction
+end
+
+function _pull_pcm(mx: *const at.Mixer, v: *at.Voice, dst: *f32, frames: usize)
+	local channels = mx.channels as usize
+	local source = v.src_ptr as *const u8
+	local inputs = v.src_channels as usize
+	local bytes = pcm.sample_bytes(v.src_format) as usize
+	local stride = inputs * bytes
+	local phase = v.phase_q32
+	local ratio = (v.src_rate as f64) / (mx.sample_rate as f64)
+	local step = (ratio * (_float(v.pitch_f32) as f64) * 4294967296.0) as u64
+	if step == 0 then step = 1 end
+	local i: usize = 0
+	while i < frames do
+		local index = phase >> 32
+		if index >= v.src_frames then
+			_silence(&dst[i * channels], (frames - i) * channels)
+			break
+		end
+		local next_index = index + 1
+		if (v.flags & at.VoiceFlags.LOOPING) ~= 0 then
+			if next_index >= v.loop_end then next_index = v.loop_start end
+		elseif next_index >= v.src_frames then next_index = index end
+		local fraction = ((phase as u32) as f32) / 4294967296.0
+		local first = &source[(index as usize) * stride]
+		local second = &source[(next_index as usize) * stride]
+		local output = &dst[i * channels]
+		local c: usize = 0
+		if inputs == 1 then
+			local value = _interpolate(first, second, v.src_format, fraction)
+			while c < channels do
+				output[c] = value
+				c = c + 1
+			end
+		elseif channels == 1 then
+			local sum: f32 = 0.0
+			while c < inputs do
+				sum = sum + _interpolate(&first[c * bytes], &second[c * bytes], v.src_format, fraction)
+				c = c + 1
+			end
+			output[0] = sum / (inputs as f32)
+		else
+			while c < channels do
+				if c < inputs then output[c] = _interpolate(&first[c * bytes], &second[c * bytes], v.src_format, fraction)
+				else output[c] = 0.0 end
+				c = c + 1
+			end
+		end
+		phase = phase + step
+		if (v.flags & at.VoiceFlags.LOOPING) ~= 0 and (phase >> 32) >= v.loop_end then
+			// A single pitch step can traverse many short loops.
+			local span = (v.loop_end - v.loop_start) << 32
+			local wraps = (phase - (v.loop_start << 32)) / span
+			local used = wraps
+			if v.loop_rem > 0 then
+				if used >= v.loop_rem as u64 then
+					used = v.loop_rem as u64
+					v.flags = v.flags & ~at.VoiceFlags.LOOPING
+				end
+				v.loop_rem = v.loop_rem - (used as i32)
+			end
+			phase = phase - used * span
+		end
+		i = i + 1
+	end
+	v.phase_q32 = phase
+	if (v.flags & at.VoiceFlags.LOOPING) == 0 and (phase >> 32) >= v.src_frames then _deactivate(v) end
+end
+
+function _adapt(data: *f32, frames: usize, inputs: usize, outputs: usize)
+	if inputs == outputs then return end
+	// Expand backwards and contract forwards, using the same scratch storage.
+	local i: usize = 0
+	while i < frames do
+		local index = i
+		if inputs < outputs then index = frames - i - 1 end
+		local src = &data[index * inputs]
+		local dst = &data[index * outputs]
+		local c: usize = 0
+		if outputs == 1 then
+			local sum: f32 = 0.0
+			while c < inputs do
+				sum = sum + src[c]
+				c = c + 1
+			end
+			dst[0] = sum / (inputs as f32)
+		elseif inputs < outputs then
+			c = outputs
+			while c > 0 do
+				c = c - 1
+				if inputs == 1 then dst[c] = src[0]
+				elseif c < inputs then dst[c] = src[c]
+				else dst[c] = 0.0 end
+			end
+		else
+			while c < outputs do
+				dst[c] = src[c]
+				c = c + 1
+			end
+		end
+		i = i + 1
+	end
+end
+function _read_stream(v: *at.Voice, dst: *f32, frames: u32): isize
+	if v.source_kind == at.VoiceSourceKind.DECODER then
+		local decoder = v.src_ptr as *at.AudioDecoder
+		local ops = decoder.ops as *const at.DecoderOps
+		local read = ops.read_f32 as function(u64, *f32, u32): isize
+		return read(decoder.state, dst, frames)
+	end
+	local callback = v.src_ptr as function(u64, *f32, u32, u32): isize
+	return callback(v.src_ctx, dst, frames, v.src_channels)
+end
+function _rewind(v: *at.Voice): bool
+	if v.source_kind ~= at.VoiceSourceKind.DECODER or (v.flags & at.VoiceFlags.LOOPING) == 0 or v.loop_rem == 0 then return false end
+	local decoder = v.src_ptr as *at.AudioDecoder
+	local ops = decoder.ops as *const at.DecoderOps
+	if ops.seek == 0 then return false end
+	local seek = ops.seek as function(u64, u64): i32
+	if seek(decoder.state, 0) ~= at.Status.OK then return false end
+	if v.loop_rem > 0 then
+		v.loop_rem = v.loop_rem - 1
+		if v.loop_rem == 0 then v.flags = v.flags & ~at.VoiceFlags.LOOPING end
+	end
+	return true
+end
+function _pull_stream(mx: *const at.Mixer, v: *at.Voice, dst: *f32, frames: usize)
+	local channels = mx.channels as usize
+	local inputs = v.src_channels as usize
+	local done: usize = 0
+	local retried = false
+	while done < frames do
+		local output = &dst[done * channels]
+		local chunk = frames - done
+		if inputs > channels then chunk = chunk * channels / inputs end
+		if chunk == 0 then break end
+		local got = _read_stream(v, output, chunk as u32)
+		if got <= 0 then
+			if retried or not _rewind(v) then
+				_deactivate(v)
+				break
+			end
+			retried = true
+		else
+			retried = false
+			if got as usize < chunk then chunk = got as usize end
+			_adapt(output, chunk, inputs, channels)
+			done = done + chunk
+		end
+	end
+	if done < frames then _silence(&dst[done * channels], (frames - done) * channels) end
+end
+
+function _quarter_sine(t: f32): f32
+	local x = t * _float(0x3fc90fdb)
+	local square = x * x
+	return x * (1.0 + square * (_float(0xbe2aaaab) + square * (_float(0x3c088889) + square * _float(0xb9500d01))))
+end
+function _pan_gains(v: *const at.Voice): (f32, f32)
+	local pan = _pan(v.pan_f32)
+	if v.pan_law == at.PanLaw.LINEAR then
+		if pan < 0.0 then return 1.0, 1.0 + pan end
+		return 1.0 - pan, 1.0
+	end
+	local t = (pan + 1.0) * 0.5
+	if v.pan_law == at.PanLaw.CONSTANT_SUM then return 1.0 - t, t end
+	return _quarter_sine(1.0 - t), _quarter_sine(t)
+end
+function _mix(mx: *at.Mixer, v: *at.Voice, src: *const f32, frames: usize, delay: usize)
+	local channels = mx.channels as usize
+	local buses = mx.buses as *at.Bus
+	local main = buses[v.bus_id].buf_ptr as *f32
+	local aux: *f32 = nil
+	local send = _float(v.aux_send_f32)
+	if send ~= 0.0 then
+		local target = _bus(mx, v.aux_bus_id)
+		if target ~= nil then aux = target.buf_ptr as *f32 end
+	end
+	local gains = v.chan_gains as *const u32
+	local panned = gains == nil and (channels == 2 or (channels > 2 and v.src_channels == 1))
+	local left: f32 = 0.0
+	local right: f32 = 0.0
+	if panned then
+		local l, r = _pan_gains(v)
+		left = l
+		right = r
+	end
+	local inputs = v.src_channels as usize
+	if inputs > channels then inputs = channels end
+	local gain = _float(v.gain_f32)
+	local i: usize = 0
+	while i < frames do
+		if (v.flags & at.VoiceFlags.MUTED) == 0 then
+			local base = i * channels
+			local mono: f32 = 0.0
+			local c: usize = 0
+			if gains ~= nil then
+				while c < inputs do
+					mono = mono + src[base + c]
+					c = c + 1
+				end
+				mono = mono / (inputs as f32) * gain
+			end
+			c = 0
+			while c < channels do
+				local sample = src[base + c]
+				local value = sample * gain
+				local sent: f32 = 0.0
+				if gains ~= nil then
+					value = 0.0
+					if _finite(gains[c]) then value = mono * _float(gains[c]) end
+					sent = value * send
+				elseif panned then
+					if c >= 2 then break end
+					local scale = left
+					if c == 1 then scale = right end
+					value = value * scale
+					if channels == 2 then sent = sample * (gain * send) * scale
+					else sent = value * send end
+				else sent = value * send end
+				local index = base + delay * channels + c
+				main[index] = main[index] + value
+				if aux ~= nil then aux[index] = aux[index] + sent end
+				c = c + 1
+			end
+		end
+		if v.gain_ramp_rem ~= 0 then
+			v.gain_ramp_rem = v.gain_ramp_rem - 1
+			if v.gain_ramp_rem == 0 then
+				gain = _float(v.target_gain_f32)
+				v.gain_step_f32 = 0
+				if (v.flags & at.VoiceFlags.FADE_STOP) ~= 0 then
+					_deactivate(v)
+					break
+				end
+			else gain = gain + _float(v.gain_step_f32) end
+		end
+		i = i + 1
+	end
+	v.gain_f32 = _bits(gain)
+end
+
+function _process_bus(bus: *at.Bus, frames: usize, channels: usize)
+	local data = bus.buf_ptr as *f32
+	local count = frames * channels
+	if bus.fx_fn ~= 0 and (bus.flags & at.BusFlags.BYPASS_FX) == 0 then
+		local effect = bus.fx_fn as function(u64, *f32, u32, u32)
+		effect(bus.fx_ctx, data, frames as u32, channels as u32)
+	end
+	if bus.gain_ramp_rem == 0 then
+		if bus.gain_f32 ~= _ONE then pcm.scale_f32(data, count, bus.gain_f32) end
+	else
+		local i: usize = 0
+		local gain = _float(bus.gain_f32)
+		while i < count do
+			local limit = i + channels
+			while i < limit do
+				data[i] = data[i] * gain
+				i = i + 1
+			end
+			if bus.gain_ramp_rem ~= 0 then
+				bus.gain_ramp_rem = bus.gain_ramp_rem - 1
+				if bus.gain_ramp_rem == 0 then
+					gain = _float(bus.target_gain_f32)
+					bus.gain_step_f32 = 0
+				else gain = gain + _float(bus.gain_step_f32) end
+			end
+		end
+		bus.gain_f32 = _bits(gain)
+	end
+	local meter: at.MeterResult
+	pcm.meter_f32(data, count, &meter)
+	bus.peak_f32 = meter.peak_f32
+	bus.rms_f32 = meter.rms_f32
+end
+
+function _block(mx: *at.Mixer, dst: *f32, frames: usize)
+	local channels = mx.channels as usize
+	local count = frames * channels
+	local buses = mx.buses as *at.Bus
+	local voices = mx.voices as *at.Voice
+	local work = mx.work_buf as *f32
+	local solo = false
+	local i: u32 = 0
+	while i < mx.bus_cap do
+		local bus = &buses[i]
+		local data = &work[(i as usize) * count]
+		bus.buf_ptr = data as u64
+		bus.flags = bus.flags & ~_SOLO_CHILD
+		if (bus.flags & at.BusFlags.ACTIVE) ~= 0 then
+			if i ~= 0 and (bus.flags & at.BusFlags.SOLO) ~= 0 then solo = true end
+			_silence(data, count)
+		end
+		i = i + 1
+	end
+	local scratch = &work[(mx.bus_cap as usize) * count]
+	i = 0
+	while i < mx.voice_cap do
+		local v = &voices[i]
+		if (v.flags & (at.VoiceFlags.ACTIVE | at.VoiceFlags.PAUSED)) == at.VoiceFlags.ACTIVE then
+			local delay = v.start_delay as usize
+			if delay >= frames then v.start_delay = (delay - frames) as u32
+			else
+				v.start_delay = 0
+				local length = frames - delay
+				if v.source_kind == at.VoiceSourceKind.PCM then _pull_pcm(mx, v, scratch, length)
+				else _pull_stream(mx, v, scratch, length) end
+				_mix(mx, v, scratch, length, delay)
+			end
+		end
+		i = i + 1
+	end
+	i = mx.bus_cap
+	while i ~= 0 do
+		i = i - 1
+		local bus = &buses[i]
+		if (bus.flags & at.BusFlags.ACTIVE) ~= 0 then
+			_process_bus(bus, frames, channels)
+			if i ~= 0 and (bus.flags & at.BusFlags.MUTED) == 0 and (not solo or (bus.flags & (at.BusFlags.SOLO | _SOLO_CHILD)) ~= 0) then
+				local parent = _bus(mx, bus.parent_bus)
+				if parent ~= nil then
+					parent.flags = parent.flags | _SOLO_CHILD
+					pcm.mix_add_f32(parent.buf_ptr as *f32, bus.buf_ptr as *const f32, count, _ONE)
+				end
+			end
+		end
+	end
+	if (buses[0].flags & at.BusFlags.MUTED) ~= 0 then _silence(dst, count)
+	else
+		if mx.master_gain_f32 ~= _ONE then pcm.scale_f32(work, count, mx.master_gain_f32) end
+		if mx.limiter_on ~= 0 then pcm.soft_clip_f32(work, count) end
+		if dst ~= work then
+			local j: usize = 0
+			while j < count do
+				dst[j] = work[j]
+				j = j + 1
+			end
+		end
+	end
+	mx.total_rendered = mx.total_rendered + (frames as u64)
+end
+
+function _render(mx: *at.Mixer, output: *u8, frames: u32, integer: bool): isize
+	if mx == nil or (frames ~= 0 and output == nil) then return at.Status.INVALID end
+	if frames == 0 then return 0 end
+	local capacity = mx.work_floats / _work(mx.channels, mx.bus_cap)
+	if capacity == 0 then return at.Status.BUFFER end
+	local done: usize = 0
+	while done < frames as usize do
+		local length = (frames as usize) - done
+		if length > capacity then length = capacity end
+		local offset = done * (mx.channels as usize)
+		if integer then
+			_block(mx, mx.work_buf as *f32, length)
+			local desc: at.ConvertDesc = { src = mx.work_buf, dst = &output[offset * 2] as u64, samples = length * (mx.channels as usize), src_fmt = at.SampleFormat.F32, dst_fmt = at.SampleFormat.I16, dither = mx.dither_on, rng_state = &mx.rng_state as u64, ..0 }
+			local status = pcm.convert(&desc)
+			if status ~= at.Status.OK then return status as isize end
+		else
+			_block(mx, &output[offset * 4] as *f32, length)
+		end
+		done = done + length
+	end
+	return frames as isize
+end
+export function render_f32(mx: *at.Mixer, dst: *f32, frames: u32): isize
+	return _render(mx, dst as *u8, frames, false)
+end
+export function render_i16(mx: *at.Mixer, dst: *i16, frames: u32): isize
+	return _render(mx, dst as *u8, frames, true)
+end
+end

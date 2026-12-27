@@ -1,0 +1,248 @@
+module_version 1, 0, 0
+import "types.asm" as at
+import "mixer.asm" as mx
+import "../ds/spsc.asm" as spsc
+import "../atomic.asm" as atom
+
+export enum CompletionState: u32
+	PENDING = 0
+	DONE = 1
+end
+
+export enum CommandOp: u32
+	PLAY_PCM = 1
+	PLAY_STREAM = 2
+	PLAY_CALLBACK = 3
+	STOP_VOICE = 4
+	PAUSE_VOICE = 5
+	GAIN_VOICE = 6
+	PAN_VOICE = 7
+	PITCH_VOICE = 8
+	AUX_VOICE = 9
+	CHANNEL_GAINS_VOICE = 10
+	PRIORITY_VOICE = 11
+	DELAY_VOICE = 12
+	CONFIGURE_BUS = 13
+	GAIN_BUS = 14
+	FLAGS_BUS = 15
+	EFFECT_BUS = 16
+	METER_BUS = 17
+	GAIN_MASTER = 18
+	FLAGS_MASTER = 19
+end
+
+export struct Completion
+	state: u32
+	status: i32
+	result: u64
+end
+const assert(sizeof(Completion) == 16)
+const assert(offsetof(Completion, state) == 0)
+const assert(offsetof(Completion, status) == 4)
+const assert(offsetof(Completion, result) == 8)
+
+export struct Command
+	op: u32
+	_pad: u32
+	completion: *u8
+	payload: [80]u8
+end
+const assert(sizeof(Command) == 96)
+const assert(offsetof(Command, op) == 0)
+const assert(offsetof(Command, completion) == 8)
+const assert(offsetof(Command, payload) == 16)
+
+export struct VoiceCommand
+	op: u32
+	_pad: u32
+	handle: u64
+	value0: u64
+	value1: u64
+end
+const assert(sizeof(VoiceCommand) == 32)
+const assert(offsetof(VoiceCommand, op) == 0)
+const assert(offsetof(VoiceCommand, handle) == 8)
+const assert(offsetof(VoiceCommand, value0) == 16)
+const assert(offsetof(VoiceCommand, value1) == 24)
+
+export struct BusCommand
+	op: u32
+	_pad: u32
+	bus_id: u32
+	_pad2: u32
+	value0: u64
+	value1: u64
+end
+const assert(sizeof(BusCommand) == 32)
+const assert(offsetof(BusCommand, op) == 0)
+const assert(offsetof(BusCommand, bus_id) == 8)
+const assert(offsetof(BusCommand, value0) == 16)
+const assert(offsetof(BusCommand, value1) == 24)
+
+export struct PlayCallbackDesc
+	cb_fn: *u8
+	cb_ctx: *u8
+	bus_and_ch: u64
+end
+const assert(sizeof(PlayCallbackDesc) == 24)
+const assert(offsetof(PlayCallbackDesc, cb_fn) == 0)
+const assert(offsetof(PlayCallbackDesc, cb_ctx) == 8)
+const assert(offsetof(PlayCallbackDesc, bus_and_ch) == 16)
+
+// Caller aligns each queue to 64 bytes for the SPSC cursor cache lines.
+export struct Queue
+	ring: spsc.SpscRing
+	max_drain: u32
+	ready: u32
+	_padding: [56]u8
+end
+const assert(sizeof(Queue) == 256)
+const assert(offsetof(Queue, ring) == 0)
+const assert(offsetof(Queue, max_drain) == 192)
+const assert(offsetof(Queue, ready) == 196)
+const assert(sizeof(at.PlayPcmDesc) <= 80)
+const assert(sizeof(at.PlayStreamDesc) <= 80)
+const _QUEUE_READY: u32 = 0x51554555
+
+region text, align=16
+export function init(queue: *Queue, storage: *u8, cap_pow2: usize, max_drain: u32): i32
+	if queue == nil or storage == nil then return at.Status.INVALID end
+	queue.ready = 0
+	if not spsc.init(&queue.ring, storage, cap_pow2, sizeof(Command)) then return at.Status.INVALID end
+	queue.max_drain = max_drain
+	if max_drain == 0 then queue.max_drain = cap_pow2 as u32 end
+	atom.store_release_u32(&queue.ready, _QUEUE_READY)
+	return at.Status.OK
+end
+
+export function completion_reset(comp: *Completion): i32
+	if comp == nil then return at.Status.INVALID end
+	comp.result = 0
+	comp.status = at.Status.BUSY
+	atom.store_release_u32(&comp.state, CompletionState.PENDING as u32)
+	return at.Status.OK
+end
+
+export function completion_ready(comp: *const Completion): bool
+	return comp ~= nil and atom.load_acquire_u32(&comp.state) == CompletionState.DONE as u32
+end
+
+export function completion_status(comp: *const Completion): i32
+	if comp == nil then return at.Status.INVALID end
+	if not completion_ready(comp) then return at.Status.BUSY end
+	return comp.status
+end
+
+export function completion_result(comp: *const Completion): u64
+	if not completion_ready(comp) then return 0 end
+	return comp.result
+end
+
+function _enqueue(queue: *Queue, cmd: *Command, completion: *Completion): i32
+	if queue == nil or completion == nil or atom.load_acquire_u32(&queue.ready) ~= _QUEUE_READY then return at.Status.INVALID end
+	// Only the consumer can free slots. Leave a rejected completion untouched.
+	if spsc.is_full(&queue.ring) then return at.Status.BUSY end
+	completion_reset(completion)
+	cmd.completion = completion as *u8
+	if not spsc.push(&queue.ring, cmd as *const u8) then return at.Status.BUSY end
+	return at.Status.OK
+end
+
+export function submit(queue: *Queue, cmd: *const Command, completion: *Completion): i32
+	if cmd == nil or queue == nil or completion == nil then return at.Status.INVALID end
+	local copy: Command = cmd[0]
+	return _enqueue(queue, &copy, completion)
+end
+
+function _prepare(queue: *Queue, completion: *Completion, op: u32, payload: *const u8, length: usize): i32
+	if payload == nil or queue == nil or completion == nil then return at.Status.INVALID end
+	local cmd: Command = { op = op, ..0 }
+	local i: usize = 0
+	while i < length do
+		cmd.payload[i] = payload[i]
+		i = i + 1
+	end
+	return _enqueue(queue, &cmd, completion)
+end
+
+export function submit_play_pcm(queue: *Queue, desc: *const at.PlayPcmDesc, completion: *Completion): i32
+	return _prepare(queue, completion, CommandOp.PLAY_PCM as u32, desc as *const u8, sizeof(at.PlayPcmDesc))
+end
+
+export function submit_play_stream(queue: *Queue, desc: *const at.PlayStreamDesc, completion: *Completion): i32
+	return _prepare(queue, completion, CommandOp.PLAY_STREAM as u32, desc as *const u8, sizeof(at.PlayStreamDesc))
+end
+
+export function submit_play_callback(queue: *Queue, desc: *const PlayCallbackDesc, completion: *Completion): i32
+	return _prepare(queue, completion, CommandOp.PLAY_CALLBACK as u32, desc as *const u8, sizeof(PlayCallbackDesc))
+end
+
+export function submit_voice(queue: *Queue, cmd: *const VoiceCommand, completion: *Completion): i32
+	if cmd == nil or cmd.op < CommandOp.STOP_VOICE as u32 or cmd.op > CommandOp.DELAY_VOICE as u32 then return at.Status.INVALID end
+	return _prepare(queue, completion, cmd.op, cmd as *const u8, sizeof(VoiceCommand))
+end
+
+export function submit_bus(queue: *Queue, cmd: *const BusCommand, completion: *Completion): i32
+	if cmd == nil or cmd.op < CommandOp.CONFIGURE_BUS as u32 or cmd.op > CommandOp.FLAGS_MASTER as u32 then return at.Status.INVALID end
+	return _prepare(queue, completion, cmd.op, cmd as *const u8, sizeof(BusCommand))
+end
+
+function _execute(worker: *at.Mixer, cmd: *Command): (i32, u64)
+	local payload = &cmd.payload[0]
+	local op = cmd.op as CommandOp
+	if cmd.op >= 1 and cmd.op <= 3 then
+		local handle: u64 = 0
+		if op == CommandOp.PLAY_PCM then
+			handle = mx.play_pcm(worker, payload as *at.PlayPcmDesc)
+		elseif op == CommandOp.PLAY_STREAM then
+			handle = mx.play_stream(worker, payload as *at.PlayStreamDesc)
+		else
+			local cb = payload as *PlayCallbackDesc
+			handle = mx.play_callback(worker, cb.cb_fn, cb.cb_ctx, cb.bus_and_ch)
+		end
+		if handle ~= 0 then return at.Status.OK, handle end
+		if mx.active_voice_count(worker) == worker.voice_cap then return at.Status.BUSY, 0 end
+		return at.Status.INVALID, 0
+	end
+	local voice = payload as *VoiceCommand
+	local bus = payload as *BusCommand
+	local a = voice.value0 as u32
+	local b = voice.value1 as u32
+	match op
+		when CommandOp.STOP_VOICE then return mx.voice_stop(worker, voice.handle, a), 0
+		when CommandOp.PAUSE_VOICE then return mx.voice_pause(worker, voice.handle, a), 0
+		when CommandOp.GAIN_VOICE then return mx.voice_set_gain(worker, voice.handle, a, b), 0
+		when CommandOp.PAN_VOICE then return mx.voice_set_pan(worker, voice.handle, a, b), 0
+		when CommandOp.PITCH_VOICE then return mx.voice_set_pitch(worker, voice.handle, a), 0
+		when CommandOp.AUX_VOICE then return mx.voice_set_aux(worker, voice.handle, a, b), 0
+		when CommandOp.CHANNEL_GAINS_VOICE then return mx.voice_set_channel_gains(worker, voice.handle, voice.value0 as *const f32, b), 0
+		when CommandOp.PRIORITY_VOICE then return mx.voice_set_priority(worker, voice.handle, a), 0
+		when CommandOp.DELAY_VOICE then return mx.voice_set_start_delay(worker, voice.handle, a), 0
+		when CommandOp.CONFIGURE_BUS then return mx.bus_configure(worker, bus.bus_id, a, b), 0
+		when CommandOp.GAIN_BUS then return mx.bus_set_gain(worker, bus.bus_id, a, b), 0
+		when CommandOp.FLAGS_BUS then return mx.bus_set_flags(worker, bus.bus_id, a), 0
+		when CommandOp.EFFECT_BUS then return mx.bus_set_effect(worker, bus.bus_id, bus.value0 as *u8, bus.value1 as *u8), 0
+		when CommandOp.METER_BUS then return mx.bus_get_meter(worker, bus.bus_id, bus.value0 as *at.MeterResult), 0
+		when CommandOp.GAIN_MASTER then return mx.set_master_gain(worker, a), 0
+		when CommandOp.FLAGS_MASTER then return mx.set_master_flags(worker, a, b), 0
+		else return at.Status.UNSUPPORTED, 0
+	end
+end
+
+export function drain(queue: *Queue, mixer: *at.Mixer): usize
+	if queue == nil or mixer == nil or atom.load_acquire_u32(&queue.ready) ~= _QUEUE_READY then return 0 end
+	local done: usize = 0
+	local cmd: Command
+	while done < queue.max_drain as usize and spsc.pop(&queue.ring, &cmd as *u8) do
+		local comp = cmd.completion as *Completion
+		local status, result = _execute(mixer, &cmd)
+		if comp ~= nil then
+			comp.status = status
+			comp.result = result
+			atom.store_release_u32(&comp.state, CompletionState.DONE as u32)
+		end
+		done = done + 1
+	end
+	return done
+end
+end
