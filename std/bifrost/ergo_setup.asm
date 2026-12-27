@@ -895,7 +895,7 @@ contract _hydro_cb_817
 		// @hydro-input kind=asm path=std/gpu/nvidia/sass64.asm ver=1.0.0 blake3=605ea2fab7291bdbe1a9ea448217b1071866204226bd1d1002a095394ef5acf7
 		// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=6dfe1465ee8104be9b0e4b55fc0da2b6e0a36700e18f1f0742854a1c2e8a9512
 		// @hydro-input kind=asm path=std/gpu/types.asm ver=1.0.0 blake3=de0b3f9ddb2ec1e8faf30864f7b68125c79aeb9cdf8a7dfd596ff86923fc03c1
-		// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=50ba46a3c325ec00334088504c32c01f96215b719c602b7b0d3ac81d223360b0
+		// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=5ebf3e124d252cc4d4720239cb16aab8dcfb5dbb46a39b816f16f9dacd260120
 		// @hydro-input kind=asm path=std/math/f16.asm ver=1.0.0 blake3=8709c75fe6a8e271441973fd26ac43b20407763054160d80f60855f4736357c0
 		// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=075415dd388caa00f0dc0f200b48f6faa99294a3422b8007877319cef464099d
 		// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf

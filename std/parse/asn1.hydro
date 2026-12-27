@@ -1,0 +1,213 @@
+// Layer 1: Freestanding strict ASN.1 DER parser (ITU-T X.690).
+// Zero OS dependencies, mutable globals or hidden allocation; import emits 0 bytes.
+module_version 1, 0, 0
+
+export const ASN1_BOOL: u32 = 0x01 // advise:ignore prefix-stutter
+export const ASN1_INT: u32 = 0x02 // advise:ignore prefix-stutter
+export const ASN1_BIT_STR: u32 = 0x03 // advise:ignore prefix-stutter
+asm [=[// Primitive string, null and object identifier tags.]=]
+export const ASN1_OCTET_STR: u32 = 0x04 // advise:ignore prefix-stutter
+export const ASN1_NULL: u32 = 0x05 // advise:ignore prefix-stutter
+export const ASN1_OID: u32 = 0x06 // advise:ignore prefix-stutter
+export const ASN1_UTF8_STR: u32 = 0x0C // advise:ignore prefix-stutter
+export const ASN1_PRINT_STR: u32 = 0x13 // advise:ignore prefix-stutter
+export const ASN1_IA5_STR: u32 = 0x16 // advise:ignore prefix-stutter
+export const ASN1_UTC_TIME: u32 = 0x17 // advise:ignore prefix-stutter
+export const ASN1_GEN_TIME: u32 = 0x18 // advise:ignore prefix-stutter
+export const ASN1_SEQ: u32 = 0x30 // advise:ignore prefix-stutter
+export const ASN1_SET: u32 = 0x31 // advise:ignore prefix-stutter
+export const ASN1_CTX0: u32 = 0xA0 // advise:ignore prefix-stutter
+export const ASN1_CTX3: u32 = 0xA3 // advise:ignore prefix-stutter
+
+export struct Asn1Elem
+	tag: u8
+	constructed: u8
+	_pad: u16
+	hdr_len: u32
+	val_ptr: u64
+	val_len: u64
+	total_len: u64
+end
+const assert(sizeof(Asn1Elem) == 32)
+const assert(offsetof(Asn1Elem, tag) == 0)
+const assert(offsetof(Asn1Elem, constructed) == 1)
+const assert(offsetof(Asn1Elem, _pad) == 2)
+const assert(offsetof(Asn1Elem, hdr_len) == 4)
+const assert(offsetof(Asn1Elem, val_ptr) == 8)
+const assert(offsetof(Asn1Elem, val_len) == 16)
+const assert(offsetof(Asn1Elem, total_len) == 24)
+
+region text, align=16
+
+// Strict TLV decoding. Failures leave out untouched.
+export function next(buf: *const u8, len: usize, out: *Asn1Elem): bool
+	if len < 2 then return false end
+	local tag: u8 = buf[0]
+	if (tag & 0x1F) == 0x1F then return false end
+	local length: u32 = buf[1] as u32
+	local header: u32 = 2
+	local value: u64 = 0
+	if length < 0x80 then
+		value = length as u64
+	else
+		length &= 0x7F
+		if length == 0 or length > 4 then return false end
+		header = length + 2
+		if len < (header as usize) then return false end
+		if buf[2] == 0 then return false end
+		local i: u32 = 2
+		while i < header do
+			value = (value << 8) | (buf[i as usize] as u64)
+			i += 1
+		end
+		if value < 128 then return false end
+	end
+	if value > ((len - (header as usize)) as u64) then return false end
+	out.tag = tag
+	out.constructed = (tag >> 5) & 1
+	out._pad = 0
+	out.hdr_len = header
+	out.val_ptr = (buf as u64) + (header as u64)
+	out.val_len = value
+	out.total_len = (header as u64) + value
+	return true
+end
+
+export function expect_tag(buf: *const u8, len: usize, expected_tag: u32, out: *Asn1Elem): bool
+	if not next(buf, len, out) then return false end
+	return (out.tag as u32) == expected_tag
+end
+
+// Canonical nonnegative DER INTEGER, fitting in u64 (a single leading zero is permitted only when needed).
+export function read_u64(elem: *const Asn1Elem): (u64, bool)
+	if (elem.tag as u32) ~= ASN1_INT then return 0, false end
+	local ptr = elem.val_ptr as *const u8
+	local len: u64 = elem.val_len
+	if len == 0 then return 0, false end
+	local b: u8 = ptr[0]
+	if (b & 0x80) ~= 0 then return 0, false end
+	if len > 1 and b == 0 then
+		if (ptr[1] & 0x80) == 0 then return 0, false end
+		ptr = &ptr[1]
+		len -= 1
+	end
+	if len > 8 then return 0, false end
+	local value: u64 = 0
+	local i: u64 = 0
+	while i < len do
+		value = (value << 8) | (ptr[i] as u64)
+		i += 1
+	end
+	return value, true
+end
+
+// The same canonical check, without a u64 size limit; copy after stripping any single leading zero.
+export function read_uint_bytes(elem: *const Asn1Elem, dst: *u8, dst_cap: usize): (usize, bool)
+	if (elem.tag as u32) ~= ASN1_INT then return 0, false end
+	local ptr = elem.val_ptr as *const u8
+	local len: u64 = elem.val_len
+	if len == 0 then return 0, false end
+	local b: u8 = ptr[0]
+	if (b & 0x80) ~= 0 then return 0, false end
+	if len > 1 and b == 0 then
+		if (ptr[1] & 0x80) == 0 then return 0, false end
+		ptr = &ptr[1]
+		len -= 1
+	end
+	if len > (dst_cap as u64) then return 0, false end
+	local i: u64 = 0
+	while i < len do
+		dst[i] = ptr[i]
+		i += 1
+	end
+	return len as usize, true
+end
+
+export function oid_equal(elem: *const Asn1Elem, oid_der: *const u8, oid_len: usize): bool
+	if (elem.tag as u32) ~= ASN1_OID or elem.val_len ~= (oid_len as u64) then return false end
+	local ptr = elem.val_ptr as *const u8
+	local i: usize = 0
+	while i < oid_len do
+		if ptr[i] ~= oid_der[i] then return false end
+		i += 1
+	end
+	return true
+end
+
+// Internal: parse exactly two ASCII decimal digits, checking the first before reading the second.
+function parse_two_digits(ptr: *const u8): (u32, bool)
+	local a: u8 = ptr[0]
+	if a < 48 or a > 57 then return 0, false end
+	local b: u8 = ptr[1]
+	if b < 48 or b > 57 then return 0, false end
+	return ((a as u32) - 48) * 10 + ((b as u32) - 48), true
+end
+
+// Strict UTCTime (13 bytes) or GeneralizedTime (15 bytes); Unix epoch seconds, including years 0000..9999.
+export function parse_time(elem: *const Asn1Elem, unix_sec_out: *i64): bool
+	local ptr = elem.val_ptr as *const u8
+	local len: u64 = elem.val_len
+	local tag: u32 = elem.tag as u32
+	local year: u32 = 0
+	if tag == ASN1_UTC_TIME then
+		if len ~= 13 then return false end
+		if ptr[12] ~= 90 then return false end
+		local yy, ok = parse_two_digits(ptr)
+		if not ok then return false end
+		if yy >= 50 then year = yy + 1900 else year = yy + 2000 end
+		ptr = &ptr[2]
+	elseif tag == ASN1_GEN_TIME then
+		if len ~= 15 then return false end
+		if ptr[14] ~= 90 then return false end
+		local cc, ok = parse_two_digits(ptr)
+		if not ok then return false end
+		local yy, ok2 = parse_two_digits(&ptr[2])
+		if not ok2 then return false end
+		year = cc * 100 + yy
+		ptr = &ptr[4]
+	else
+		return false
+	end
+	local month, ok_month = parse_two_digits(ptr)
+	if not ok_month then return false end
+	local day, ok_day = parse_two_digits(&ptr[2])
+	if not ok_day then return false end
+	local hour, ok_hour = parse_two_digits(&ptr[4])
+	if not ok_hour then return false end
+	local minute, ok_minute = parse_two_digits(&ptr[6])
+	if not ok_minute then return false end
+	local second, ok_second = parse_two_digits(&ptr[8])
+	if not ok_second then return false end
+	if month < 1 or month > 12 or day < 1 or hour > 23 or minute > 59 or second > 59 then return false end
+
+	local days: u32 = 31
+	if month == 4 or month == 6 or month == 9 or month == 11 then
+		days = 30
+	elseif month == 2 then
+		days = 28
+		if (year & 3) == 0 and ((year % 100) ~= 0 or (year % 400) == 0) then days = 29 end
+	end
+	if day > days then return false end
+
+	// Howard Hinnant's civil-to-days formula, with explicit era for year 0000 Jan/Feb.
+	local y: i64 = year as i64
+	if month <= 2 then y -= 1 end
+	local era: i64 = 0
+	local yoe: i64 = 0
+	if y < 0 then
+		era = -1
+		yoe = 399
+	else
+		era = y / 400
+		yoe = y - era * 400
+	end
+	local mp: i64 = (month as i64) - 3
+	if month <= 2 then mp = (month as i64) + 9 end
+	local doy: i64 = (153 * mp + 2) / 5 + (day as i64) - 1
+	local doe: i64 = yoe * 365 + yoe / 4 - yoe / 100 + doy
+	local civil: i64 = era * 146097 + doe - 719468
+	unix_sec_out.* = civil * 86400 + (hour as i64) * 3600 + (minute as i64) * 60 + (second as i64)
+	return true
+end
+
+end

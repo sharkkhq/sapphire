@@ -78,8 +78,8 @@ emit sl.text
 EOF
 
 # Expected proven counts per target:
-#   core = 85 per target -> 170 across 2 targets
-#   full = 106 per target -> 212 across 2 targets
+#   core = 86 per target -> 172 across 2 targets
+#   full = 107 per target -> 214 across 2 targets
 for fixture in core full; do
     set +e
     OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_${fixture}.asm" 2>&1)
@@ -96,11 +96,11 @@ for fixture in core full; do
         exit 1
     fi
     if [ "$fixture" = "core" ]; then
-        PER_TARGET=85
-        EXPECTED_PROVEN=170
+        PER_TARGET=86
+        EXPECTED_PROVEN=172
     else
-        PER_TARGET=106
-        EXPECTED_PROVEN=212
+        PER_TARGET=107
+        EXPECTED_PROVEN=214
     fi
     ZERO_CNT=$(printf '%s\n' "$OUT" | grep -c "${PER_TARGET} proven, 0 violated, 0 unproven, 0 findings" || true)
     if [ "$ZERO_CNT" -ne 2 ]; then

@@ -147,31 +147,31 @@ end
 contract _grow_nodes
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _grow_args
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _grow_merges
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _grow_dropped
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _grow_scopes
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function find(g: *const EGraph, u: u32): u32
@@ -241,13 +241,13 @@ end
 contract _new_node
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _use_push
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 if_arch x86
@@ -367,19 +367,19 @@ end
 contract _sig_rehash
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _sig_rebuild
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _sig_insert
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 if_arch x86
@@ -461,7 +461,7 @@ end
 contract init
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function destroy(g: *EGraph)
@@ -475,28 +475,28 @@ end
 contract add_leaf
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function add_app(g: *EGraph, op_sym: u32, args: *const u32, arity: u32): u32
 contract add_app
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 if_abi win64_x64
 	contract _merge_core
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 else
 	contract _merge_core
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 end
@@ -504,21 +504,21 @@ end
 contract merge
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function scope_push(g: *EGraph): bool
 contract scope_push
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function scope_pop(g: *EGraph): bool
 contract scope_pop
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function explain(g: *EGraph, u: u32, v: u32, out_reasons: *u32, out_cap: u32): (u32, bool)
@@ -526,14 +526,14 @@ if_abi win64_x64
 	contract explain
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 else
 	contract explain
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 end
@@ -6135,7 +6135,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
+// @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=6b86c48f7818dcaed978b62c5ada0f05992172da003cb3fbc887de4577fd6d69
 // @hydro-input kind=hydro path=std/ds/egraph.hydro ver=1.0.0 blake3=7182261fb72cd41a58e5181dffabcfd9c2fea229228db220574dcb2bcb346e33
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-provenance-end

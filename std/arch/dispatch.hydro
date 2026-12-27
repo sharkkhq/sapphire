@@ -1,0 +1,52 @@
+// std/arch/dispatch.hydro — Layer 1: Static-check-friendly runtime SIMD dispatch helper
+// Dependencies: std/arch/cpu.asm (freestanding; integer GP only; zero SIMD instructions)
+// Regions:
+//   text — pure GP-integer runtime function-pointer selector (unannotated, no requires=)
+//
+// Why this module exists:
+//   `select_fn` and `select_host` select a target function pointer at runtime from a
+//   caller-populated `SimdDispatch` table and return it in `abi.ret0`. Consumers then
+//   call the returned pointer via `invoke_ind`, so zero `cpu-feature-mismatch` findings
+//   and zero `advise:ignore` annotations are needed at any consumer call site.
+
+module_version 1, 0, 0
+
+import "std/arch/cpu.asm" as cpu
+
+export struct SimdDispatch
+	fn_baseline: u64
+	fn_avx2:     u64
+	fn_avx2_fma: u64
+	_pad:        u64
+end
+
+const assert(sizeof(SimdDispatch) == 32)
+
+region text
+	// Priority:
+	//   1. fn_avx2_fma if non-zero AND (feat_mask & (FEAT_AVX2 | FEAT_FMA3)) == (FEAT_AVX2 | FEAT_FMA3)
+	//   2. fn_avx2     if non-zero AND (feat_mask & FEAT_AVX2) != 0
+	//   3. fn_baseline
+	export function select_fn(tbl: *const SimdDispatch, feat_mask: u64): u64
+		stack_max 0
+		spills 0
+		calls none
+		if (feat_mask & 24) == 24 then
+			if tbl.fn_avx2_fma ~= 0 then
+				return tbl.fn_avx2_fma
+			end
+		end
+		if (feat_mask & 8) ~= 0 then
+			if tbl.fn_avx2 ~= 0 then
+				return tbl.fn_avx2
+			end
+		end
+		return tbl.fn_baseline
+	end
+
+	// Probes host features via std/arch/cpu.asm and dispatches through select_fn.
+	export function select_host(tbl: *const SimdDispatch): u64
+		local mask: u64 = cpu.features()
+		return select_fn(tbl, mask)
+	end
+end

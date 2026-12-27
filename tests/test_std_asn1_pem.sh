@@ -152,6 +152,8 @@ out.append(emit_bytes("DER_BAD_NONMIN_LEN", bytes([0x04, 0x81, 0x05, 1, 2, 3, 4,
 out.append(emit_bytes("DER_BAD_LEADZERO_LEN", bytes([0x04, 0x82, 0x00, 0x80]) + b"\x00" * 128))
 out.append(emit_bytes("DER_BAD_LENGT4", bytes([0x04, 0x85, 0x01, 0x00, 0x00, 0x00, 0x00])))
 out.append(emit_bytes("DER_BAD_TRUNC", bytes([0x04, 0x05, 1, 2, 3])))
+out.append(emit_bytes("DER_BAD_4BYTE_TRUNC", bytes([0x04, 0x84, 0x01, 0x00, 0x00, 0x00])))
+out.append(emit_bytes("DER_BAD_4BYTE_SHORT", bytes([0x04, 0x83, 0x01, 0x00, 0x00])))
 
 # 3. Time vectors (verified against Python datetime)
 time_cases = [
@@ -160,11 +162,17 @@ time_cases = [
     ("TIME_LEAP24",  0x17, b"240229120000Z",   (2024, 2, 29, 12, 0, 0)),
     ("TIME_GEN2050", 0x18, b"20500101000000Z", (2050, 1, 1, 0, 0, 0)),
     ("TIME_GEN2100", 0x18, b"21000228235959Z", (2100, 2, 28, 23, 59, 59)),
+    ("TIME_GEN9999", 0x18, b"99991231235959Z", (9999, 12, 31, 23, 59, 59)),
 ]
 for name, tag, raw, dt in time_cases:
     ts = int(datetime(*dt, tzinfo=timezone.utc).timestamp())
     out.append(f"{name}_SEC = {ts}\n")
     out.append(emit_bytes(name, der_tlv(tag, raw)))
+
+# Python datetime starts at year 1; year 0000 is a leap year in the proleptic Gregorian calendar.
+for name, raw, ts in [("TIME_GEN0000", b"00000101000000Z", -62167219200), ("TIME_GEN0000_LEAP", b"00000229000000Z", -62162121600)]:
+    out.append(f"{name}_SEC = {ts}\n")
+    out.append(emit_bytes(name, der_tlv(0x18, raw)))
 
 out.append(emit_bytes("TIME_BAD_NONLEAP23", der_tlv(0x17, b"230229000000Z")))
 out.append(emit_bytes("TIME_BAD_NONLEAP2100", der_tlv(0x18, b"21000229000000Z")))
@@ -917,6 +925,24 @@ _start:
                 invoke fail
             end
 
+            addr.near @a0, DER_BAD_4BYTE_TRUNC
+            a1 = DER_BAD_4BYTE_TRUNC_LEN
+            addr.near @a2, el_tmp
+            invoke asn1.next
+            if rv0 ~= 0 then
+                a0 = 76
+                invoke fail
+            end
+
+            addr.near @a0, DER_BAD_4BYTE_SHORT
+            a1 = DER_BAD_4BYTE_SHORT_LEN
+            addr.near @a2, el_tmp
+            invoke asn1.next
+            if rv0 ~= 0 then
+                a0 = 77
+                invoke fail
+            end
+
             // ----------------------------------------------------------------
             // TEST 4: parse_time (UTCTime & GeneralizedTime + rejections)
             // ----------------------------------------------------------------
@@ -948,6 +974,24 @@ _start:
             a1 = TIME_GEN2100_LEN
             movi @a2, TIME_GEN2100_SEC
             a3 = 84
+            invoke check_time_ok
+
+            addr.near @a0, TIME_GEN0000
+            a1 = TIME_GEN0000_LEN
+            movi @a2, TIME_GEN0000_SEC
+            a3 = 95
+            invoke check_time_ok
+
+            addr.near @a0, TIME_GEN0000_LEAP
+            a1 = TIME_GEN0000_LEAP_LEN
+            movi @a2, TIME_GEN0000_LEAP_SEC
+            a3 = 96
+            invoke check_time_ok
+
+            addr.near @a0, TIME_GEN9999
+            a1 = TIME_GEN9999_LEN
+            movi @a2, TIME_GEN9999_SEC
+            a3 = 97
             invoke check_time_ok
 
             // Time rejections

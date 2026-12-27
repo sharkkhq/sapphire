@@ -1,0 +1,149 @@
+// std/ds/mpmc.hydro — Layer 1: Lock-Free Bounded Vyukov Sequence-Counter MPMC Ring Queue
+// Dependencies: Layer 0 Silicon (std/atomic.asm) — 100% freestanding, zero OS references
+// Portable across all 6 ABIs, explicit caller-owned storage.
+// Regions: text (0 bytes emitted on import; callers emit atom.text and mpmc.text)
+
+module_version 1, 0, 0
+
+import "../atomic.asm" as atom
+
+export struct MpmcSlot
+	seq: u64
+	val: u64
+end
+const assert(sizeof(MpmcSlot) == 16)
+
+export struct MpmcRing
+	enq_pos: u64
+	_pad0:   [56]u8
+	deq_pos: u64
+	_pad1:   [56]u8
+	slots:   *MpmcSlot
+	mask:    u64
+	cap:     u64
+	_pad2:   [40]u8
+end
+const assert(sizeof(MpmcRing) == 192)
+
+region text
+
+export function init(ring: *MpmcRing, slots: *MpmcSlot, cap_pow2: usize): bool
+	if (ring as u64) == 0 or ((ring as u64) & 7) ~= 0 then
+		return false
+	end
+	if (slots as u64) == 0 or ((slots as u64) & 7) ~= 0 then
+		return false
+	end
+	if cap_pow2 < 2 then
+		return false
+	end
+	if (cap_pow2 & (cap_pow2 - 1)) ~= 0 then
+		return false
+	end
+	if (cap_pow2 >> 60) ~= 0 then
+		return false
+	end
+
+	local i: usize = 0
+	while i < cap_pow2 do
+		slots[i].seq = i as u64
+		slots[i].val = 0
+		i = i + 1
+	end
+
+	ring.slots = slots
+	ring.mask = (cap_pow2 - 1) as u64
+	ring.cap = cap_pow2 as u64
+
+	atom.store_release_u64(&ring.enq_pos, 0)
+	atom.store_release_u64(&ring.deq_pos, 0)
+	return true
+end
+
+export function try_push(ring: *MpmcRing, val: u64): bool
+	if (ring as u64) == 0 then
+		return false
+	end
+	local slots: *MpmcSlot = ring.slots
+	local mask: u64 = ring.mask
+	local pos: u64 = atom.load_acquire_u64(&ring.enq_pos)
+
+	while true do
+		local slot: *MpmcSlot = &slots[pos & mask]
+		local seq: u64 = atom.load_acquire_u64(&slot.seq)
+		local diff: i64 = (seq - pos) as i64
+		if diff == 0 then
+			local cur: u64, ok: bool = atom.compare_exchange_u64(&ring.enq_pos, pos, pos + 1)
+			if ok then
+				slot.val = val
+				atom.store_release_u64(&slot.seq, pos + 1)
+				return true
+			end
+			pos = cur
+		elseif diff < 0 then
+			return false
+		else
+			atom.spin_hint()
+			pos = atom.load_acquire_u64(&ring.enq_pos)
+		end
+	end
+	return false
+end
+
+export function try_pop(ring: *MpmcRing): (u64, bool)
+	if (ring as u64) == 0 then
+		return 0, false
+	end
+	local slots: *MpmcSlot = ring.slots
+	local mask: u64 = ring.mask
+	local cap: u64 = ring.cap
+	local pos: u64 = atom.load_acquire_u64(&ring.deq_pos)
+
+	while true do
+		local slot: *MpmcSlot = &slots[pos & mask]
+		local seq: u64 = atom.load_acquire_u64(&slot.seq)
+		local diff: i64 = (seq - (pos + 1)) as i64
+		if diff == 0 then
+			local cur: u64, ok: bool = atom.compare_exchange_u64(&ring.deq_pos, pos, pos + 1)
+			if ok then
+				local val: u64 = slot.val
+				atom.store_release_u64(&slot.seq, pos + cap)
+				return val, true
+			end
+			pos = cur
+		elseif diff < 0 then
+			return 0, false
+		else
+			atom.spin_hint()
+			pos = atom.load_acquire_u64(&ring.deq_pos)
+		end
+	end
+	return 0, false
+end
+
+export function len(ring: *const MpmcRing): usize
+	if (ring as u64) == 0 then
+		return 0
+	end
+	local deq: u64 = atom.load_acquire_u64(&ring.deq_pos)
+	local enq: u64 = atom.load_acquire_u64(&ring.enq_pos)
+	local diff: i64 = (enq - deq) as i64
+	if diff <= 0 then
+		return 0
+	end
+	local n: u64 = diff as u64
+	local cap: u64 = ring.cap
+	if n > cap then
+		return cap as usize
+	end
+	return n as usize
+end
+
+export function capacity(ring: *const MpmcRing): usize
+	if (ring as u64) == 0 then
+		return 0
+	end
+	return ring.cap as usize
+end
+
+end

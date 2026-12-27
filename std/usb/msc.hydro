@@ -1,0 +1,227 @@
+// std/usb/msc.hydro — Layer 1: USB Mass Storage Bulk-Only Transport (BOT) & SCSI Builders/Decoders
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Regions: text
+
+module_version 1, 0, 0
+
+export const CBW_SIGNATURE: u32 = 0x43425355
+export const CSW_SIGNATURE: u32 = 0x53425355
+export const CBW_FLAG_OUT:  u8  = 0x00
+export const CBW_FLAG_IN:   u8  = 0x80
+
+export const CSW_OK:          u8 = 0
+export const CSW_FAILED:      u8 = 1
+export const CSW_PHASE_ERROR: u8 = 2
+
+export const SCSI_TEST_UNIT_READY: u8 = 0x00
+export const SCSI_REQUEST_SENSE:   u8 = 0x03
+export const SCSI_INQUIRY:         u8 = 0x12
+export const SCSI_READ_CAPACITY10: u8 = 0x25
+export const SCSI_READ10:          u8 = 0x28
+export const SCSI_WRITE10:         u8 = 0x2A
+
+export struct BotCbw, packed
+	signature: u32
+	tag:       u32
+	data_len:  u32
+	flags:     u8
+	lun:       u8
+	cb_len:    u8
+	cb:        [16]u8
+end
+const assert(sizeof(BotCbw) == 31)
+
+export struct BotCsw, packed
+	signature:    u32
+	tag:          u32
+	data_residue: u32
+	status:       u8
+end
+const assert(sizeof(BotCsw) == 13)
+
+export struct ScsiInquiryData, packed
+	peripheral:      u8
+	rmb:             u8
+	version:         u8
+	response_format: u8
+	additional_len:  u8
+	flags:           [3]u8
+	vendor:          [8]u8
+	product:         [16]u8
+	revision:        [4]u8
+end
+const assert(sizeof(ScsiInquiryData) == 36)
+
+export struct ScsiSenseData, packed
+	response_code:  u8
+	obsolete:       u8
+	sense_key:      u8
+	info:           [4]u8
+	additional_len: u8
+	cmd_specific:   [4]u8
+	asc:            u8
+	ascq:           u8
+	fruc:           u8
+	key_specific:   [3]u8
+end
+const assert(sizeof(ScsiSenseData) == 18)
+
+export struct ScsiReadCap10, packed
+	last_lba_be:    u32
+	block_bytes_be: u32
+end
+const assert(sizeof(ScsiReadCap10) == 8)
+
+region text
+
+export function cbw_inquiry(dst: *BotCbw, tag: u32, lun: u8)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.signature = CBW_SIGNATURE
+	dst.tag = tag
+	dst.data_len = 36
+	dst.flags = CBW_FLAG_IN
+	dst.lun = lun & 0x0F
+	dst.cb_len = 6
+	local i: u64 = 0
+	while i < 16 do
+		dst.cb[i] = 0
+		i = i + 1
+	end
+	dst.cb[0] = SCSI_INQUIRY
+	dst.cb[4] = 36
+end
+
+export function cbw_test_unit_ready(dst: *BotCbw, tag: u32, lun: u8)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.signature = CBW_SIGNATURE
+	dst.tag = tag
+	dst.data_len = 0
+	dst.flags = CBW_FLAG_OUT
+	dst.lun = lun & 0x0F
+	dst.cb_len = 6
+	local i: u64 = 0
+	while i < 16 do
+		dst.cb[i] = 0
+		i = i + 1
+	end
+end
+
+export function cbw_request_sense(dst: *BotCbw, tag: u32, lun: u8)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.signature = CBW_SIGNATURE
+	dst.tag = tag
+	dst.data_len = 18
+	dst.flags = CBW_FLAG_IN
+	dst.lun = lun & 0x0F
+	dst.cb_len = 6
+	local i: u64 = 0
+	while i < 16 do
+		dst.cb[i] = 0
+		i = i + 1
+	end
+	dst.cb[0] = SCSI_REQUEST_SENSE
+	dst.cb[4] = 18
+end
+
+export function cbw_read_capacity10(dst: *BotCbw, tag: u32, lun: u8)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.signature = CBW_SIGNATURE
+	dst.tag = tag
+	dst.data_len = 8
+	dst.flags = CBW_FLAG_IN
+	dst.lun = lun & 0x0F
+	dst.cb_len = 10
+	local i: u64 = 0
+	while i < 16 do
+		dst.cb[i] = 0
+		i = i + 1
+	end
+	dst.cb[0] = SCSI_READ_CAPACITY10
+end
+
+export function decode_read_capacity10(buf: *const u8): (u64, u32)
+	if (buf as u64) == 0 then
+		return 0, 0
+	end
+	local blk_bytes: u32 = ((buf[4] as u32) << 24) | ((buf[5] as u32) << 16) | ((buf[6] as u32) << 8) | (buf[7] as u32)
+	if blk_bytes == 0 then
+		return 0, 0
+	end
+	local last_lba: u64 = ((buf[0] as u64) << 24) | ((buf[1] as u64) << 16) | ((buf[2] as u64) << 8) | (buf[3] as u64)
+	return last_lba + 1, blk_bytes
+end
+
+export function cbw_read10(dst: *BotCbw, tag: u32, lun: u8, lba: u32, block_count: u16, block_bytes: u32)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.signature = CBW_SIGNATURE
+	dst.tag = tag
+	dst.data_len = ((block_count as u32) & 0xFFFF) * block_bytes
+	dst.flags = CBW_FLAG_IN
+	dst.lun = lun & 0x0F
+	dst.cb_len = 10
+	local i: u64 = 0
+	while i < 16 do
+		dst.cb[i] = 0
+		i = i + 1
+	end
+	dst.cb[0] = SCSI_READ10
+	dst.cb[2] = ((lba >> 24) & 0xFF) as u8
+	dst.cb[3] = ((lba >> 16) & 0xFF) as u8
+	dst.cb[4] = ((lba >> 8) & 0xFF) as u8
+	dst.cb[5] = (lba & 0xFF) as u8
+	dst.cb[7] = ((block_count >> 8) & 0xFF) as u8
+	dst.cb[8] = (block_count & 0xFF) as u8
+end
+
+export function cbw_write10(dst: *BotCbw, tag: u32, lun: u8, lba: u32, block_count: u16, block_bytes: u32)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.signature = CBW_SIGNATURE
+	dst.tag = tag
+	dst.data_len = ((block_count as u32) & 0xFFFF) * block_bytes
+	dst.flags = CBW_FLAG_OUT
+	dst.lun = lun & 0x0F
+	dst.cb_len = 10
+	local i: u64 = 0
+	while i < 16 do
+		dst.cb[i] = 0
+		i = i + 1
+	end
+	dst.cb[0] = SCSI_WRITE10
+	dst.cb[2] = ((lba >> 24) & 0xFF) as u8
+	dst.cb[3] = ((lba >> 16) & 0xFF) as u8
+	dst.cb[4] = ((lba >> 8) & 0xFF) as u8
+	dst.cb[5] = (lba & 0xFF) as u8
+	dst.cb[7] = ((block_count >> 8) & 0xFF) as u8
+	dst.cb[8] = (block_count & 0xFF) as u8
+end
+
+export function csw_validate(buf: *const u8, expected_tag: u32): i32
+	if (buf as u64) == 0 then
+		return -1
+	end
+	local csw: *const BotCsw = buf as *const BotCsw
+	if csw.signature ~= CSW_SIGNATURE then
+		return -1
+	end
+	if csw.tag ~= expected_tag then
+		return -1
+	end
+	if csw.status > CSW_PHASE_ERROR then
+		return -1
+	end
+	return csw.status as i32
+end
+
+end

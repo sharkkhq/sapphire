@@ -1,0 +1,539 @@
+// std/alloc/seg.hydro — Layer 1: Freestanding 32-Bin Segregated Free-List Allocator
+// Dependencies: none (genuinely freestanding, 0 bytes emitted on import)
+// Portable across all 6 canonical ABIs (sysv_x64, aapcs64, darwin_a64, darwin_x64, win64_x64, win64_a64).
+// Regions: text
+//
+// Design:
+//   - Caller-owned SegAlloc struct + optional initial arena (base, size) + optional SegHooks
+//     for dynamic segment acquisition/release via alloc_pages / free_pages callbacks.
+//   - Exact 16-byte user pointer alignment: block headers sit at (addr % 16 == 8), so payload
+//     (blk + 8) is always 16-byte aligned.
+//   - 32 segregated doubly-linked free-list bins with a 32-bit occupancy bitmask:
+//       bins  0..15: exact 16-byte classes (32, 48, 64, ..., 272 bytes)
+//       bins 16..31: power-of-2 classes (288..511, 512..1023, ..., >= 8 MiB)
+//   - Immediate boundary-tag coalescing with both physical neighbors on seg_free.
+//   - In-place shrink (with tail split & forward coalesce) and in-place forward grow in seg_realloc.
+
+module_version 1, 0, 0
+
+export const MIN_BLOCK: u64 = 32
+export const MIN_ARENA: u64 = 64
+export const NUM_BINS: u64 = 32
+
+export const FLAG_USED: u64 = 1
+export const FLAG_PREV_USED: u64 = 2
+
+const SIZE_MASK: u64 = 0xFFFFFFFFFFFFFFF0
+const CLEAR_PREV_USED_MASK: u64 = 0xFFFFFFFFFFFFFFFD
+const MAX_ALLOC_REQ: u64 = 0xFFFFFFFFFFFFFF80
+
+export struct SegHooks
+	ctx:         u64
+	alloc_pages: u64
+	free_pages:  u64
+end
+
+const assert(sizeof(SegHooks) == 24)
+
+export struct SegAlloc
+	bin_mask:    u32
+	_pad0:       u32
+	bytes_used:  u64
+	bytes_total: u64
+	dyn_segs:    u64
+	hook_ctx:    u64
+	alloc_pages: u64
+	free_pages:  u64
+	bins:        [32]u64
+end
+
+const assert(sizeof(SegAlloc) == 312)
+
+struct _SegHdr
+	next_seg: u64
+	raw_base: u64
+	raw_size: u64
+end
+
+const assert(sizeof(_SegHdr) == 24)
+
+type AllocPagesFn = function(*u8, usize): (*u8, usize)
+type FreePagesFn = function(*u8, *u8, usize)
+
+region text
+	// Compute segregated bin index 0..31 for a 16-byte aligned block size >= 32.
+	function _seg_bin_index(sz: u64): u64
+		calls none
+		if sz <= 272 then
+			return (sz - 32) >> 4
+		end
+		local shifted: u64 = sz >> 9
+		if shifted == 0 then
+			return 16
+		end
+		local idx: u64 = (80 as u64) - (clz64(shifted) as u64)
+		if idx > 31 then
+			idx = 31
+		end
+		return idx
+	end
+
+	// Insert free block blk into its size-class bin and write its boundary-tag footer.
+	function _seg_bin_insert(a: *SegAlloc, blk: u64)
+		local bp = blk as *u64
+		local sz: u64 = bp[0] & SIZE_MASK
+
+		// Write boundary-tag footer at blk + sz - 8
+		local fp = (blk + sz - 8) as *u64
+		fp[0] = sz
+
+		local bin: u64 = _seg_bin_index(sz)
+		a.bin_mask = a.bin_mask | (((1 as u64) << bin) as u32)
+
+		// Head-insert into a.bins[bin]
+		local head: u64 = a.bins[bin]
+		bp[1] = head
+		bp[2] = 0
+		if head ~= 0 then
+			local hp = head as *u64
+			hp[2] = blk
+		end
+		a.bins[bin] = blk
+	end
+
+	// Unlink free block blk from its size-class bin.
+	function _seg_bin_unlink(a: *SegAlloc, blk: u64)
+		local bp = blk as *u64
+		local nxt: u64 = bp[1]
+		local prev: u64 = bp[2]
+
+		if prev ~= 0 then
+			local pp = prev as *u64
+			pp[1] = nxt
+		else
+			local sz: u64 = bp[0] & SIZE_MASK
+			local bin: u64 = _seg_bin_index(sz)
+			a.bins[bin] = nxt
+			if nxt == 0 then
+				local bit: u32 = ((1 as u64) << bin) as u32
+				a.bin_mask = a.bin_mask & (~bit)
+			end
+		end
+
+		if nxt ~= 0 then
+			local np = nxt as *u64
+			np[2] = prev
+		end
+
+		bp[1] = 0
+		bp[2] = 0
+	end
+
+	// Register a raw memory region as a segment (is_dyn: 0 = initial arena, 1 = dynamic segment).
+	// Returns true on success, false if region is too small or invalid.
+	function _seg_add_segment(a: *SegAlloc, raw: u64, rsz: u64, is_dyn: u64): bool
+		if ((a as usize) == 0) or (raw == 0) or (rsz < MIN_ARENA) then
+			return false
+		end
+
+		// Check raw + rsz overflow
+		local end_raw: u64 = raw + rsz
+		if end_raw < raw then
+			return false
+		end
+
+		// Align start up to 16, end down to 16
+		local start_p: u64 = raw + 15
+		if start_p < raw then
+			return false
+		end
+		start_p &= SIZE_MASK
+		local end_p: u64 = end_raw & SIZE_MASK
+
+		if end_p <= start_p then
+			return false
+		end
+		local span: u64 = end_p - start_p
+		if span < MIN_ARENA then
+			return false
+		end
+
+		// Write _SegHdr at aligned base start_p
+		local hdr = start_p as *_SegHdr
+		if is_dyn ~= 0 then
+			hdr.next_seg = a.dyn_segs
+			a.dyn_segs = start_p
+		else
+			hdr.next_seg = 0
+		end
+		hdr.raw_base = raw
+		hdr.raw_size = rsz
+
+		// Initial free block at start_p + 24, size = (end_p - start_p) - 32
+		local blk_sz: u64 = span - 32
+		local blk: u64 = start_p + 24
+		local bp = blk as *u64
+		bp[0] = blk_sz | FLAG_PREV_USED
+
+		// Epilogue sentinel at end_p - 8: USED=1, PREV_USED=0
+		local ep = (end_p - 8) as *u64
+		ep[0] = FLAG_USED
+
+		// Account usable bytes
+		a.bytes_total += blk_sz
+
+		// Insert initial free block into its bin
+		_seg_bin_insert(a, blk)
+		return true
+	end
+
+	// Find a free block with block_size >= need. Returns block pointer or 0.
+	function _seg_find_block(a: *SegAlloc, need: u64): u64
+		local bin: u64 = _seg_bin_index(need)
+		local mask: u64 = a.bin_mask as u64
+		local shifted: u64 = mask >> bin
+		if shifted == 0 then
+			return 0
+		end
+
+		// Check exact bin first (bins 0..15 hold exact 16-byte classes -> O(1) immediate hit;
+		// bins 16..31 hold power-of-2 ranges so scan until block_size >= need).
+		if (shifted & 1) ~= 0 then
+			local cur: u64 = a.bins[bin]
+			if bin < 16 then
+				return cur
+			end
+			while cur ~= 0 do
+				local cp = cur as *u64
+				if (cp[0] & SIZE_MASK) >= need then
+					return cur
+				end
+				cur = cp[1]
+			end
+		end
+
+		// Jump directly to lowest strictly larger non-empty bin via ctz64
+		// (every block in a strictly larger bin is guaranteed >= need).
+		local upper: u64 = shifted >> 1
+		if upper ~= 0 then
+			local next_bin: u64 = bin + 1 + (ctz64(upper) as u64)
+			return a.bins[next_bin]
+		end
+		return 0
+	end
+
+	// Initialize a SegAlloc with an optional initial arena (base, size) and optional SegHooks.
+	// Returns true on success; returns false if a == nil, or if neither a valid arena nor alloc_pages hook is provided.
+	export function seg_init(a: *SegAlloc, base: *u8, size: usize, hooks: *const SegHooks): bool
+		if (a as usize) == 0 then
+			return false
+		end
+
+		// Zero entire SegAlloc struct (312 bytes = 39 u64s)
+		local zp = a as *u64
+		local i: u64 = 0
+		while i < 39 do
+			zp[i] = 0
+			i += 1
+		end
+
+		// Copy optional hooks
+		if (hooks as usize) ~= 0 then
+			a.hook_ctx = hooks.ctx
+			a.alloc_pages = hooks.alloc_pages
+			a.free_pages = hooks.free_pages
+		end
+
+		// Add initial arena if provided
+		if (base as usize) ~= 0 then
+			return _seg_add_segment(a, base as u64, size as u64, 0)
+		end
+
+		// No initial arena: valid only if alloc_pages hook is configured
+		return a.alloc_pages ~= 0
+	end
+
+	// Release all dynamically acquired segments via free_pages hook and zero SegAlloc.
+	// The caller's initial arena (if any) is never passed to free_pages.
+	export function seg_destroy(a: *SegAlloc)
+		if (a as usize) == 0 then
+			return
+		end
+
+		local free_addr: u64 = a.free_pages
+		local seg: u64 = a.dyn_segs
+		if free_addr ~= 0 then
+			local free_fn = free_addr as FreePagesFn
+			while seg ~= 0 do
+				local hdr = seg as *_SegHdr
+				local nxt: u64 = hdr.next_seg
+				free_fn(a.hook_ctx as *u8, hdr.raw_base as *u8, hdr.raw_size as usize)
+				seg = nxt
+			end
+		end
+
+		// Zero SegAlloc struct
+		local zp = a as *u64
+		local i: u64 = 0
+		while i < 39 do
+			zp[i] = 0
+			i += 1
+		end
+	end
+
+	// Allocate a 16-byte aligned block of at least size bytes. Returns nil on OOM or size == 0.
+	export function seg_alloc(a: *SegAlloc, size: usize): *u8
+		if ((a as usize) == 0) or (size == 0) then
+			return nil
+		end
+		local sz: u64 = size as u64
+		if sz > MAX_ALLOC_REQ then
+			return nil
+		end
+
+		// need = max(32, align_up_16(sz + 8))
+		local need: u64 = (sz + 23) & SIZE_MASK
+		if need < MIN_BLOCK then
+			need = MIN_BLOCK
+		end
+
+		local blk: u64 = _seg_find_block(a, need)
+
+		// If no suitable block, try dynamic segment growth via alloc_pages hook
+		if blk == 0 then
+			local alloc_addr: u64 = a.alloc_pages
+			if alloc_addr == 0 then
+				return nil
+			end
+			local alloc_fn = alloc_addr as AllocPagesFn
+			local raw_ptr, actual_bytes = alloc_fn(a.hook_ctx as *u8, (need + 64) as usize)
+			local raw: u64 = raw_ptr as u64
+			local rsz: u64 = actual_bytes as u64
+			if raw == 0 then
+				return nil
+			end
+			if rsz < (need + 32) then
+				// Returned segment too small to satisfy request; still register if >= MIN_ARENA
+				if rsz >= MIN_ARENA then
+					local _ = _seg_add_segment(a, raw, rsz, 1)
+				end
+				return nil
+			end
+			if not _seg_add_segment(a, raw, rsz, 1) then
+				return nil
+			end
+			blk = _seg_find_block(a, need)
+			if blk == 0 then
+				return nil
+			end
+		end
+
+		// Unlink chosen block
+		_seg_bin_unlink(a, blk)
+
+		local bp = blk as *u64
+		local bsz: u64 = bp[0] & SIZE_MASK
+		local rem: u64 = bsz - need
+
+		if rem >= MIN_BLOCK then
+			// Split block: allocated prefix [blk, blk + need), free tail [blk + need, blk + bsz)
+			bp[0] = need | FLAG_USED | FLAG_PREV_USED
+
+			local tail: u64 = blk + need
+			local tp = tail as *u64
+			tp[0] = rem | FLAG_PREV_USED
+
+			_seg_bin_insert(a, tail)
+			a.bytes_used += need
+		else
+			// Use entire block
+			bp[0] = bsz | FLAG_USED | FLAG_PREV_USED
+
+			// Set PREV_USED on next block
+			local np = (blk + bsz) as *u64
+			np[0] = np[0] | FLAG_PREV_USED
+
+			a.bytes_used += bsz
+		end
+
+		return (blk + 8) as *u8
+	end
+
+	// Free a previously allocated pointer with immediate bidirectional boundary-tag coalescing.
+	export function seg_free(a: *SegAlloc, ptr: *u8)
+		if ((a as usize) == 0) or ((ptr as usize) == 0) then
+			return
+		end
+
+		local blk: u64 = (ptr as u64) - 8
+		local bp = blk as *u64
+		local hdr: u64 = bp[0]
+
+		// Guard against freeing an already-free block
+		if (hdr & FLAG_USED) == 0 then
+			return
+		end
+
+		local bsz: u64 = hdr & SIZE_MASK
+		a.bytes_used -= bsz
+
+		// Coalesce with next physical block if free
+		local next_blk: u64 = blk + bsz
+		local np = next_blk as *u64
+		local next_hdr: u64 = np[0]
+		if (next_hdr & FLAG_USED) == 0 then
+			bsz += (next_hdr & SIZE_MASK)
+			_seg_bin_unlink(a, next_blk)
+		end
+
+		// Coalesce with previous physical block if free
+		if (hdr & FLAG_PREV_USED) == 0 then
+			local pf = (blk - 8) as *u64
+			local prev_sz: u64 = pf[0]
+			blk -= prev_sz
+			bsz += prev_sz
+			_seg_bin_unlink(a, blk)
+		end
+
+		// Mark coalesced block free (predecessor is guaranteed used)
+		local cbp = blk as *u64
+		cbp[0] = bsz | FLAG_PREV_USED
+
+		// Clear PREV_USED on the block immediately following the coalesced free block
+		local after = (blk + bsz) as *u64
+		after[0] = after[0] & CLEAR_PREV_USED_MASK
+
+		// Insert coalesced free block into bin (also writes footer)
+		_seg_bin_insert(a, blk)
+	end
+
+	// Resize an allocation in-place (shrink with split or forward grow) or relocate preserving payload.
+	export function seg_realloc(a: *SegAlloc, ptr: *u8, new_size: usize): *u8
+		if (a as usize) == 0 then
+			return nil
+		end
+		if (ptr as usize) == 0 then
+			return seg_alloc(a, new_size)
+		end
+		if new_size == 0 then
+			seg_free(a, ptr)
+			return nil
+		end
+		local nsz: u64 = new_size as u64
+		if nsz > MAX_ALLOC_REQ then
+			return nil
+		end
+
+		local blk: u64 = (ptr as u64) - 8
+		local need: u64 = (nsz + 23) & SIZE_MASK
+		if need < MIN_BLOCK then
+			need = MIN_BLOCK
+		end
+
+		local bp = blk as *u64
+		local hdr: u64 = bp[0]
+		local prev_used: u64 = hdr & FLAG_PREV_USED
+		local bsz: u64 = hdr & SIZE_MASK
+
+		// Case 1: Shrink or same size
+		if need <= bsz then
+			local rem: u64 = bsz - need
+			if rem >= MIN_BLOCK then
+				bp[0] = prev_used | need | FLAG_USED
+				a.bytes_used -= rem
+
+				// Build tail free block at blk + need, coalescing forward if next is free
+				local next_blk: u64 = blk + bsz
+				local np = next_blk as *u64
+				local next_hdr: u64 = np[0]
+				if (next_hdr & FLAG_USED) == 0 then
+					rem += (next_hdr & SIZE_MASK)
+					_seg_bin_unlink(a, next_blk)
+				end
+
+				local tail: u64 = blk + need
+				local tp = tail as *u64
+				tp[0] = rem | FLAG_PREV_USED
+
+				// Clear PREV_USED on block after tail
+				local after = (tail + rem) as *u64
+				after[0] = after[0] & CLEAR_PREV_USED_MASK
+
+				_seg_bin_insert(a, tail)
+			end
+			return (blk + 8) as *u8
+		end
+
+		// Case 2: Try in-place forward grow into free next block
+		local next_blk: u64 = blk + bsz
+		local np = next_blk as *u64
+		local next_hdr: u64 = np[0]
+		if (next_hdr & FLAG_USED) == 0 then
+			local combined: u64 = bsz + (next_hdr & SIZE_MASK)
+			if combined >= need then
+				_seg_bin_unlink(a, next_blk)
+				local rem: u64 = combined - need
+				if rem >= MIN_BLOCK then
+					bp[0] = prev_used | need | FLAG_USED
+					a.bytes_used += (need - bsz)
+
+					local tail: u64 = blk + need
+					local tp = tail as *u64
+					tp[0] = rem | FLAG_PREV_USED
+					_seg_bin_insert(a, tail)
+				else
+					bp[0] = prev_used | combined | FLAG_USED
+					a.bytes_used += (combined - bsz)
+
+					local after = (blk + combined) as *u64
+					after[0] = after[0] | FLAG_PREV_USED
+				end
+				return (blk + 8) as *u8
+			end
+		end
+
+		// Case 3: Fallback allocate new block, copy payload, free old block
+		local new_ptr = seg_alloc(a, new_size)
+		if (new_ptr as usize) == 0 then
+			return nil
+		end
+
+		// Copy min(bsz - 8, nsz) bytes from (blk + 8) to new_ptr
+		local copy_len: u64 = bsz - 8
+		if nsz < copy_len then
+			copy_len = nsz
+		end
+		local dst: u64 = new_ptr as u64
+		local src: u64 = blk + 8
+		while copy_len >= 8 do
+			local dp = dst as *u64
+			local sp = src as *const u64
+			dp[0] = sp[0]
+			dst += 8
+			src += 8
+			copy_len -= 8
+		end
+		while copy_len > 0 do
+			local dp8 = dst as *u8
+			local sp8 = src as *const u8
+			dp8[0] = sp8[0]
+			dst += 1
+			src += 1
+			copy_len -= 1
+		end
+
+		seg_free(a, (blk + 8) as *u8)
+		return new_ptr
+	end
+
+	// Return (bytes_used, bytes_total) for the allocator.
+	export function seg_stats(a: *const SegAlloc): (usize, usize)
+		stack_max 0
+		spills 0
+		calls none
+		if (a as usize) == 0 then
+			return 0, 0
+		end
+		return a.bytes_used as usize, a.bytes_total as usize
+	end
+end

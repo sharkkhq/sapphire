@@ -66,14 +66,14 @@ if_abi win64_x64
 	contract _grow_bytes
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 else
 	contract _grow_bytes
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 end
@@ -127,28 +127,28 @@ end
 contract _up_resize
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_copy(a: *seg.SegAlloc, dst: *UPoly, src: *const UPoly): bool
 contract up_copy
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_set_const(a: *seg.SegAlloc, dst: *UPoly, c: *const br.BigRat): bool
 contract up_set_const
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_set_x(a: *seg.SegAlloc, dst: *UPoly): bool
 contract up_set_x
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_neg(a: *seg.SegAlloc, p: *UPoly)
@@ -171,35 +171,35 @@ end
 contract up_scale
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_make_monic(a: *seg.SegAlloc, p: *UPoly): bool
 contract up_make_monic
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_add(a: *seg.SegAlloc, dst: *UPoly, x: *const UPoly, y: *const UPoly): bool
 contract up_add
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_sub(a: *seg.SegAlloc, dst: *UPoly, x: *const UPoly, y: *const UPoly): bool
 contract up_sub
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_mul(a: *seg.SegAlloc, dst: *UPoly, x: *const UPoly, y: *const UPoly): bool
 contract up_mul
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_divmod(a: *seg.SegAlloc, q_out: *UPoly, r_out: *UPoly, x: *const UPoly, y: *const UPoly): bool
@@ -207,14 +207,14 @@ if_abi win64_x64
 	contract up_divmod
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 else
 	contract up_divmod
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 end
@@ -222,42 +222,42 @@ end
 contract up_gcd
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_deriv(a: *seg.SegAlloc, dst: *UPoly, p: *const UPoly): bool
 contract up_deriv
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_sqfree(a: *seg.SegAlloc, dst: *UPoly, p: *const UPoly): bool
 contract up_sqfree
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_eval_rat(a: *seg.SegAlloc, out: *br.BigRat, p: *const UPoly, x: *const br.BigRat): bool
 contract up_eval_rat
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_sign_at_rat(a: *seg.SegAlloc, p: *const UPoly, x: *const br.BigRat): (i32, bool)
 contract up_sign_at_rat
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function up_cauchy_bound(a: *seg.SegAlloc, out: *br.BigRat, p: *const UPoly): bool
 contract up_cauchy_bound
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 if_arch x86
@@ -278,32 +278,32 @@ end
 contract _sturm_push
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _up_scale_pos_monic
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _sturm_build
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _sturm_var_at
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function sturm_count_open(a: *seg.SegAlloc, p: *const UPoly, lo: *const br.BigRat, hi: *const br.BigRat): (u32, bool)
 contract sturm_count_open
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function ra_poly(r: *RealAlg): *UPoly
@@ -438,28 +438,28 @@ end
 contract ra_copy
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function ra_set_rat(a: *seg.SegAlloc, dst: *RealAlg, v: *const br.BigRat): bool
 contract ra_set_rat
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function ra_eval_poly_sign(a: *seg.SegAlloc, q: *const UPoly, alpha: *const RealAlg): (i32, bool)
 contract ra_eval_poly_sign
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function ra_cmp(a: *seg.SegAlloc, x: *const RealAlg, y: *const RealAlg): (i32, bool)
 contract ra_cmp
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function sturm_isolate_roots(a: *seg.SegAlloc, p: *const UPoly, out_ptr: **u8, out_len: *u32, out_cap: *u32): bool
@@ -467,14 +467,14 @@ if_abi win64_x64
 	contract sturm_isolate_roots
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 else
 	contract sturm_isolate_roots
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 end
@@ -482,7 +482,7 @@ end
 contract ra_fmt
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 region text
@@ -11438,10 +11438,10 @@ _hstr_7460:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
-// @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=8269ea5cf1d541160c194fc21649d9390cb484eb10d4c237a9a1afc849f191e7
+// @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=6b86c48f7818dcaed978b62c5ada0f05992172da003cb3fbc887de4577fd6d69
+// @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=833a154e58d5bd7bd87449e0b596ab66295473bba9a2705a2ac92dd8ad815a51
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
-// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=9e328ff20cd67188ce002af112ef1cdb0e2018d089135e4c816d0ce664d0be27
+// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=cff772d45924a96c5c866d26a0c2232bc605d7e77e058f2cb520944ba807c70f
 // @hydro-input kind=hydro path=std/math/poly.hydro ver=1.0.0 blake3=06b2ccbabf10e658bcf03eed98bea05509db1ccd5bf8a32f78094188900eb888
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3

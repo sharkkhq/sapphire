@@ -1,0 +1,167 @@
+// Flatten half-open intervals using caller-owned boundary and output arrays.
+module_version 1, 0, 0
+
+export struct RangeInput
+	start: u64
+	size: u64
+	payload: u64
+	offset: u64
+	priority: i32
+	tag: u32
+end
+const assert(sizeof(RangeInput) == 40)
+
+export struct FlatRange
+	start: u64
+	size: u64
+	payload: u64
+	offset: u64
+	priority: i32
+	tag: u32
+end
+const assert(sizeof(FlatRange) == 40)
+
+export struct FlattenDesc
+	inputs: u64
+	input_count: u64
+	out: u64
+	out_cap: u64
+	scratch: u64
+	scratch_cap: u64
+end
+const assert(sizeof(FlattenDesc) == 48)
+
+region text, align=16
+
+function _sift(points: *u64, start: u64, limit: u64)
+	local root = start
+	local value = points[root]
+	while root < limit / 2 do
+		local child = root * 2 + 1
+		if child + 1 < limit and points[child + 1] > points[child] then child += 1 end
+		if value >= points[child] then break end
+		points[root] = points[child]
+		root = child
+	end
+	points[root] = value
+end
+
+function _sort(points: *u64, count: u64)
+	local i = count / 2
+	while i > 0 do
+		i -= 1
+		_sift(points, i, count)
+	end
+	i = count
+	while i > 1 do
+		i -= 1
+		local top = points[0]
+		points[0] = points[i]
+		points[i] = top
+		_sift(points, 0, i)
+	end
+end
+
+function _segment(desc: *const FlattenDesc, written: u64, start: u64, size: u64): (u64, bool)
+	local inputs = desc.inputs as *const RangeInput
+	local winner = 0 as *const RangeInput
+	local i: u64 = 0
+	while i < desc.input_count do
+		local candidate = &inputs[i]
+		if start >= candidate.start and start - candidate.start < candidate.size then
+			// Later inputs win equal signed priorities.
+			if (winner as usize) == 0 or candidate.priority >= winner.priority then winner = candidate end
+		end
+		i += 1
+	end
+	if (winner as usize) == 0 then return written, true end
+	if desc.out == 0 then return 0, false end
+	local output = desc.out as *FlatRange
+	local offset = winner.offset + (start - winner.start)
+	if written ~= 0 then
+		local prev = &output[written - 1]
+		if prev.payload == winner.payload and prev.priority == winner.priority and prev.tag == winner.tag then
+			if start >= prev.start and start - prev.start == prev.size and offset >= prev.offset and offset - prev.offset == prev.size and size <= ~prev.size then
+				prev.size += size
+				return written, true
+			end
+		end
+	end
+	if written >= desc.out_cap then return 0, false end
+	local dest = &output[written]
+	dest.start = start
+	dest.size = size
+	dest.payload = winner.payload
+	dest.offset = offset
+	dest.priority = winner.priority
+	dest.tag = winner.tag
+	return written + 1, true
+end
+
+export function flatten(desc: *const FlattenDesc): (usize, bool)
+	if (desc as usize) == 0 then return 0, false end
+	if desc.input_count == 0 then return 0, true end
+	if desc.inputs == 0 or desc.scratch == 0 or desc.input_count > desc.scratch_cap / 2 then return 0, false end
+	local inputs = desc.inputs as *const RangeInput
+	local points = desc.scratch as *u64
+	local count: u64 = 0
+	local reaches_top = false
+	local i: u64 = 0
+	while i < desc.input_count do
+		local input = &inputs[i]
+		if input.size ~= 0 then
+			local delta = input.size - 1
+			if delta > ~input.start or delta > ~input.offset then return 0, false end
+			points[count] = input.start
+			count += 1
+			// The exclusive endpoint 2^64 cannot be sorted as a u64.
+			if delta == ~input.start then
+				reaches_top = true
+			else
+				points[count] = input.start + input.size
+				count += 1
+			end
+		end
+		i += 1
+	end
+	_sort(points, count)
+	local written: u64 = 0
+	i = 0
+	while i < count do
+		local start = points[i]
+		i += 1
+		while i < count and points[i] == start do i += 1 end
+		local size = ~start + 1
+		if i < count then size = points[i] - start elseif not reaches_top then break end
+		local next_count, ok = _segment(desc, written, start, size)
+		if not ok then return 0, false end
+		written = next_count
+	end
+	return written as usize, true
+end
+
+// Lower bound on exclusive ends, without forming start + size.
+export function lookup_next(ranges: *const FlatRange, count: usize, addr: u64): i64
+	if (ranges as usize) == 0 then return -1 end
+	local lo: usize = 0
+	local hi = count
+	while lo < hi do
+		local mid = lo + (hi - lo) / 2
+		local start = ranges[mid].start
+		if addr < start or addr - start < ranges[mid].size then hi = mid else lo = mid + 1 end
+	end
+	if lo == count then return -1 end
+	return lo as i64
+end
+
+export function lookup(ranges: *const FlatRange, count: usize, addr: u64): i64
+	local index = lookup_next(ranges, count, addr)
+	if index < 0 or addr < ranges[index as usize].start then return -1 end
+	return index
+end
+
+export function contains(ranges: *const FlatRange, count: usize, addr: u64): bool
+	return lookup(ranges, count, addr) >= 0
+end
+
+end

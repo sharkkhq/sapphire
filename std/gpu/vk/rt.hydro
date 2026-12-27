@@ -1,0 +1,76 @@
+// std/gpu/vk/rt.hydro — Layer 1: Composable Vulkan Runtime Helpers (All 6 ABIs)
+// Zero OS, Win32, or PE dependencies (composes only with std/abi/vulkan.asm).
+// Emits 0 bytes on import. Pin-safe, <= 4 GP args, contract-proven across all 6 ABIs.
+
+module_version 1, 0, 0
+
+import "std/abi/vulkan.asm" as vk
+
+export struct VkImageBarrierDesc
+	image:       u64
+	aspect_mask: u32
+	old_layout:  u32
+	new_layout:  u32
+	src_access:  u32
+	dst_access:  u32
+	_pad0:       u32
+end
+const assert(sizeof(VkImageBarrierDesc) == 32)
+
+region text
+
+export function find_memory_type(mem_props: *const u8, type_bits: u32, req_flags: u32): i32
+	local cnt_ptr: *const u32 = mem_props as *const u32
+	local count: u32 = cnt_ptr[0]
+	local types_base: u64 = (mem_props as u64) + 4
+	local bits: u32 = type_bits
+	local idx: u32 = 0
+	while idx < count do
+		if (bits & 1) ~= 0 then
+			local prop_ptr: *const u32 = (types_base + ((idx as u64) * 8)) as *const u32
+			if (prop_ptr[0] & req_flags) == req_flags then
+				return idx as i32
+			end
+		end
+		bits = bits >> 1
+		idx = idx + 1
+	end
+	return -1
+end
+
+export function fill_image_barrier(out_barrier: *vk.VkImageMemoryBarrier, desc: *const VkImageBarrierDesc)
+	out_barrier.s_type = vk.VK_STYPE_IMAGE_MEMORY_BARRIER as u32
+	out_barrier._pad0 = 0
+	out_barrier.p_next = 0
+	out_barrier.src_access = desc.src_access
+	out_barrier.dst_access = desc.dst_access
+	out_barrier.old_layout = desc.old_layout
+	out_barrier.new_layout = desc.new_layout
+	out_barrier.src_queue_fam = vk.VK_QUEUE_FAMILY_IGNORED as u32
+	out_barrier.dst_queue_fam = vk.VK_QUEUE_FAMILY_IGNORED as u32
+	out_barrier.image = desc.image
+	out_barrier.aspect_mask = desc.aspect_mask
+	out_barrier.base_mip = 0
+	out_barrier.level_count = 1
+	out_barrier.base_layer = 0
+	out_barrier.layer_count = 1
+	out_barrier._pad1 = 0
+end
+
+export function fill_buffer_image_copy(out_copy: *vk.VkBufferImageCopy, width: u32, height: u32)
+	out_copy.buf_offset = 0
+	out_copy.buf_row_len = 0
+	out_copy.buf_img_h = 0
+	out_copy.aspect_mask = vk.VK_IMAGE_ASPECT_COLOR_BIT as u32
+	out_copy.mip_level = 0
+	out_copy.base_layer = 0
+	out_copy.layer_count = 1
+	out_copy.img_off_x = 0
+	out_copy.img_off_y = 0
+	out_copy.img_off_z = 0
+	out_copy.img_ext_w = width
+	out_copy.img_ext_h = height
+	out_copy.img_ext_d = 1
+end
+
+end

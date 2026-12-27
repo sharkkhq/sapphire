@@ -1,0 +1,112 @@
+// std/display/dpcd.hydro — Layer 1: DisplayPort DPCD Constants & AUX/DDC Helpers
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Regions: text
+
+module_version 1, 0, 0
+
+export const DPCD_REV:                     u64 = 0x0000
+export const MAX_LINK_RATE:                u64 = 0x0001
+export const MAX_LANE_COUNT:               u64 = 0x0002
+export const MAX_DOWNSPREAD:               u64 = 0x0003
+export const EDP_CONFIG_CAP:               u64 = 0x000D
+export const DSC_SUPPORT:                  u64 = 0x0060
+export const PSR_CAP:                      u64 = 0x0070
+export const LINK_BW_SET:                  u64 = 0x0100
+export const LANE_COUNT_SET:               u64 = 0x0101
+export const TRAINING_PATTERN_SET:         u64 = 0x0102
+export const PSR_EN_CFG:                   u64 = 0x0170
+export const LANE0_1_STATUS:               u64 = 0x0202
+export const LANE2_3_STATUS:               u64 = 0x0203
+export const LANE_ALIGN_STATUS_UPDATED:    u64 = 0x0204
+export const SINK_STATUS:                  u64 = 0x0205
+export const ADJUST_REQUEST_LANE0_1:       u64 = 0x0206
+export const SET_POWER:                    u64 = 0x0600
+export const EDP_DISPLAY_CTL:              u64 = 0x0720
+export const EDP_BACKLIGHT_MODE_SET:       u64 = 0x0721
+export const EDP_BACKLIGHT_BRIGHTNESS_MSB: u64 = 0x0722
+export const EDP_BACKLIGHT_BRIGHTNESS_LSB: u64 = 0x0723
+export const EXT_CAP_BASE:                 u64 = 0x2200
+
+export const RATE_UHBR10: u8 = 0x01
+export const RATE_RBR:    u8 = 0x06
+export const RATE_HBR:    u8 = 0x0A
+export const RATE_HBR2:   u8 = 0x14
+export const RATE_HBR3:   u8 = 0x1E
+
+export const AUX_I2C_WRITE:    u8 = 0x0
+export const AUX_I2C_READ:     u8 = 0x1
+export const AUX_I2C_MOT:      u8 = 0x4
+export const AUX_NATIVE_WRITE: u8 = 0x8
+export const AUX_NATIVE_READ:  u8 = 0x9
+
+export const AUX_ACK:   u8 = 0x0
+export const AUX_NACK:  u8 = 0x1
+export const AUX_DEFER: u8 = 0x2
+
+export const DDC_EDID_ADDR:    u8 = 0x50
+export const DDC_SEGMENT_ADDR: u8 = 0x30
+
+export const LANE_CR_DONE:         u8 = 0x01
+export const LANE_EQ_DONE:         u8 = 0x02
+export const LANE_SYMBOL_LOCKED:   u8 = 0x04
+export const LANE_EQ_ALL:          u8 = 0x07
+export const INTERLANE_ALIGN_DONE: u8 = 0x01
+
+region text
+
+export function aux_encode_hdr(cmd: u8, addr20: u32, len: u8, out4: *u8): usize
+	if (out4 as u64) == 0 or len > 16 then
+		return 0
+	end
+	local a: u32 = addr20 & 0xFFFFF
+	out4[0] = ((cmd & 0x0F) << 4) | (((a >> 16) & 0x0F) as u8)
+	out4[1] = ((a >> 8) & 0xFF) as u8
+	out4[2] = (a & 0xFF) as u8
+	if len == 0 then
+		return 3
+	end
+	out4[3] = len - 1
+	return 4
+end
+
+export function link_rate_kbps(code: u8): u32
+	if code == RATE_RBR then
+		return 1620000
+	elseif code == RATE_HBR then
+		return 2700000
+	elseif code == RATE_HBR2 then
+		return 5400000
+	elseif code == RATE_HBR3 then
+		return 8100000
+	elseif code == RATE_UHBR10 then
+		return 10000000
+	end
+	return 0
+end
+
+export function cr_done(lane_status_01: u8, lane_status_23: u8, lanes: u8): bool
+	if lanes == 1 then
+		return (lane_status_01 & 0x01) == 0x01
+	elseif lanes == 2 then
+		return (lane_status_01 & 0x11) == 0x11
+	elseif lanes == 4 then
+		return (lane_status_01 & 0x11) == 0x11 and (lane_status_23 & 0x11) == 0x11
+	end
+	return false
+end
+
+export function eq_done(lane_status_01: u8, lane_status_23: u8, align_status: u8, lanes: u8): bool
+	if (align_status & INTERLANE_ALIGN_DONE) == 0 then
+		return false
+	end
+	if lanes == 1 then
+		return (lane_status_01 & 0x07) == 0x07
+	elseif lanes == 2 then
+		return (lane_status_01 & 0x77) == 0x77
+	elseif lanes == 4 then
+		return (lane_status_01 & 0x77) == 0x77 and (lane_status_23 & 0x77) == 0x77
+	end
+	return false
+end
+
+end

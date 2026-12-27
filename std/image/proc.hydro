@@ -1,0 +1,74 @@
+// std/image/proc.hydro — Layer 1: Freestanding Procedural RGBA8 Texture Generators (All 6 ABIs)
+// Dependencies: none (zero OS, zero heap, zero FP/SIMD, 0 bytes emitted on import, pin-safe).
+// Regions: text (0 bytes on import)
+
+module_version 1, 0, 0
+
+export const MAX_DIM: usize = 4096
+
+region text
+
+export function generate_checker(dst_rgba: *u8, width: usize, height: usize, tile_shift: usize, col_a: u32, col_b: u32): bool
+	if (dst_rgba as u64) == 0 or width == 0 or height == 0 or width > MAX_DIM or height > MAX_DIM then
+		return false
+	end
+	local shift: u64 = (tile_shift as u64) & 15
+	local tmask: u64 = (1 as u64) << shift
+	local dst: *u32 = dst_rgba as *u32
+	local idx: usize = 0
+	local y: usize = 0
+	while y < height do
+		local x: usize = 0
+		while x < width do
+			if (((x as u64) ^ (y as u64)) & tmask) ~= 0 then
+				dst[idx] = col_b
+			else
+				dst[idx] = col_a
+			end
+			idx = idx + 1
+			x = x + 1
+		end
+		y = y + 1
+	end
+	return true
+end
+
+export function generate_pbr_tile(dst_rgba: *u8, width: usize, height: usize): bool
+	if (dst_rgba as u64) == 0 or width == 0 or height == 0 or width > MAX_DIM or height > MAX_DIM then
+		return false
+	end
+	local dst: *u32 = dst_rgba as *u32
+	local idx: usize = 0
+	local y: usize = 0
+	while y < height do
+		local x: usize = 0
+		while x < width do
+			local cr: u32 = 0
+			local cg: u32 = 0
+			local cb: u32 = 0
+			if ((x as u64) & 15) == 0 or ((y as u64) & 15) == 0 then
+				cr = 235
+				cg = 185
+				cb = 65
+			else
+				local wave: u32 = (((x + y) as u32) & 15) << 2
+				if ((((x >> 4) ^ (y >> 4)) as u64) & 1) == 0 then
+					cr = wave + 30
+					cg = wave + 165
+					cb = wave + 130
+				else
+					cr = wave + 185
+					cg = wave + 115
+					cb = wave + 45
+				end
+			end
+			dst[idx] = cr | (cg << 8) | (cb << 16) | 0xFF000000
+			idx = idx + 1
+			x = x + 1
+		end
+		y = y + 1
+	end
+	return true
+end
+
+end

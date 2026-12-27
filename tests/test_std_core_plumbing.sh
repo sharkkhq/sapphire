@@ -767,6 +767,21 @@ end
             tail_invoke fail
         end
 
+        // Hex capacity check must reject before touching the short input, even at usize.max.
+        addr.near @a0, hex_raw
+        movi @a1, 0xFFFFFFFFFFFFFFFF
+        a2 = sv0
+        movi @a3, 0xFFFFFFFFFFFFFFFF
+        invoke codec.hex_encode
+        if r1 ~= 0 then
+            a0 = 57
+            tail_invoke fail
+        end
+        if r0 ~= 0 then
+            a0 = 57
+            tail_invoke fail
+        end
+
         // Hex decode (mixed case)
         addr.near @a0, hex_mixed
         a1 = 12
@@ -949,6 +964,21 @@ end
         invoke codec.base64_decode
         if r1 ~= 0 then
             a0 = 73
+            tail_invoke fail
+        end
+
+        // Base64 rejects an empty capacity before touching the short input, even at usize.max.
+        addr.near @a0, b64_p3
+        movi @a1, 0xFFFFFFFFFFFFFFFF
+        a2 = sv1
+        a3 = 0
+        invoke codec.base64_encode
+        if r1 ~= 0 then
+            a0 = 74
+            tail_invoke fail
+        end
+        if r0 ~= 0 then
+            a0 = 74
             tail_invoke fail
         end
 

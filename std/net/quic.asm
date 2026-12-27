@@ -15307,8 +15307,8 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
-// @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
+// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=c262bdf9bdb8820fa87a66fe3a7de21687a896c1ddedfae06534c7d6e198b56b
+// @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=ee98545c6c2a69d811655981ee98fcadc234c14d2dd36bff503edc93e2f15b65
 // @hydro-input kind=asm path=std/crypto/aes_gcm.asm ver=1.0.0 blake3=fc832779a7963d34b83fb0d3e74c44e7128dfa932eb4bb483a5c969d5a5038d8
 // @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=189eaac11e2b5311cb07f70369c8c8ca4a79156fd2aeca273e3759e5c3640ae0
 // @hydro-input kind=asm path=std/crypto/csprng.asm ver=1.0.0 blake3=2bd69faf5d471748463c9c9c9e48206da65a137d872addd4a0c6573202fe5ed9
@@ -15325,5 +15325,5 @@ end
 // @hydro-input kind=hydro path=std/net/quic.hydro ver=1.0.0 blake3=5b98ea88aeab3afcfd2c1a5873295b03a64c476c7c492de0f8237fa1d267cb8a
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
 // @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
-// @hydro-input kind=asm path=std/parse/asn1.asm ver=1.0.0 blake3=863c619c4807d8b323ef86296d73be6ba3ee0cc679eeb311aba059a9138039e2
+// @hydro-input kind=asm path=std/parse/asn1.asm ver=1.0.0 blake3=ebf35d6650d9d281498fbed4a680dd890cf79ff85bfd8329536f5a3e0a73fce7
 // @hydro-provenance-end

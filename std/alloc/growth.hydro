@@ -1,0 +1,90 @@
+// std/alloc/growth.hydro — Layer 1: Checked Capacity Growth Policy
+// Dependencies: none (genuinely freestanding, 0 bytes emitted on import)
+// Regions: text (usable standalone via `emit growth.text`, no sibling regions)
+//
+// Deterministic growth policy:
+//   - element_bytes == 0 is invalid -> 0.
+//   - Any byte-capacity overflow in old * element_bytes or required * element_bytes
+//     is rejected -> 0.
+//   - If required <= old capacity, the existing capacity is returned unchanged.
+//   - Otherwise capacity starts at max(old, 8) and doubles until it covers
+//     required. If a doubling step would overflow element count or byte capacity,
+//     the result falls back to the exact required capacity (already verified to
+//     fit). Initial 8 can likewise fall back to required when element_bytes is
+//     large. The result always satisfies capacity >= required and
+//     capacity * element_bytes <= U64_MAX.
+
+module_version 1, 0, 0
+
+export const MIN_INITIAL_CAPACITY: u64 = 8
+
+region text
+	// Zero means an empty request, invalid stride or overflow.
+	export function required_bytes(count: usize, stride: usize, prefix: usize): usize
+		calls none
+		if stride == 0 then
+			return 0
+		end
+		local max_count: u64 = u64.max / (stride as u64)
+		if (count as u64) > max_count then
+			return 0
+		end
+		local total: u64 = ((count as u64) * (stride as u64)) + (prefix as u64)
+		if total < (prefix as u64) then
+			return 0
+		end
+		return total as usize
+	end
+
+	export function align_up(bytes: usize, alignment: usize): usize
+		stack_max 0
+		spills 0
+		calls none
+		if alignment == 0 then
+			return 0
+		end
+		local align_u64: u64 = alignment as u64
+		local mask: u64 = align_u64 - 1
+		if (align_u64 & mask) ~= 0 then
+			return 0
+		end
+		local b: u64 = bytes as u64
+		local rounded: u64 = b + mask
+		if rounded < b then
+			return 0
+		end
+		return (rounded & (~mask)) as usize
+	end
+
+	export function next_capacity(old: u64, required: u64, element_bytes: u64): u64
+		calls none
+		if element_bytes == 0 then
+			return 0
+		end
+		local max_elems: u64 = u64.max / element_bytes
+		if required > max_elems then
+			return 0
+		end
+		if old > max_elems then
+			return 0
+		end
+		if required <= old then
+			return old
+		end
+		local cap: u64 = old
+		if cap < MIN_INITIAL_CAPACITY then
+			cap = MIN_INITIAL_CAPACITY
+		end
+		while cap < required do
+			local doubled: u64 = cap << 1
+			if doubled < cap then
+				return required
+			end
+			cap = doubled
+		end
+		if cap > max_elems then
+			return required
+		end
+		return cap
+	end
+end

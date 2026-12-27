@@ -1,0 +1,440 @@
+// Caller-backed min-heaps. Output buffers must not overlap heap storage or each other.
+module_version 1, 0, 0
+
+export const NONE: u32 = 0xffffffff
+const EXHAUSTED: u64 = 0xffffffffffffffff
+
+export struct HeapItem
+	key: u64
+	value: u64
+end
+const assert(sizeof(HeapItem) == 16)
+
+export struct MinHeap
+	items: *HeapItem
+	cap: u64
+	len: u64
+end
+const assert(sizeof(MinHeap) == 24)
+
+export struct HeapEntry
+	key: u64
+	id: u32
+	_pad: u32
+end
+const assert(sizeof(HeapEntry) == 16)
+
+export struct IndexedHeap
+	entries: u64
+	pos_map: u64
+	cap: u32
+	len: u32
+	pos_cap: u32
+	_pad: u32
+end
+const assert(sizeof(IndexedHeap) == 32)
+
+export struct StableHeapConfig
+	entries: u64
+	pos_map: u64
+	order: u64
+	cap: u32
+	_pad: u32
+end
+const assert(sizeof(StableHeapConfig) == 32)
+
+export struct StableIndexedHeap
+	entries: u64
+	pos_map: u64
+	cap: u32
+	len: u32
+	pos_cap: u32
+	_pad: u32
+	order: u64
+	next_seq: u64
+end
+const assert(sizeof(StableIndexedHeap) == 48)
+const assert(offsetof(StableIndexedHeap, entries) == offsetof(IndexedHeap, entries))
+const assert(offsetof(StableIndexedHeap, pos_map) == offsetof(IndexedHeap, pos_map))
+const assert(offsetof(StableIndexedHeap, cap) == offsetof(IndexedHeap, cap))
+const assert(offsetof(StableIndexedHeap, len) == offsetof(IndexedHeap, len))
+const assert(offsetof(StableIndexedHeap, pos_cap) == offsetof(IndexedHeap, pos_cap))
+const assert(offsetof(StableIndexedHeap, order) == sizeof(IndexedHeap))
+
+region text, align=16
+
+export function init(h: *MinHeap, items: *HeapItem, cap: usize)
+	h.items = items
+	h.cap = cap as u64
+	h.len = 0
+end
+
+export function len(h: *const MinHeap): usize
+	return h.len as usize
+end
+
+export function is_empty(h: *const MinHeap): bool
+	return h.len == 0
+end
+
+export function push(h: *MinHeap, key: u64, value: u64): bool
+	if (h as usize) == 0 or h.len >= h.cap or (h.items as usize) == 0 then return false end
+	local items = h.items
+	local i = h.len
+	h.len += 1
+	while i > 0 do
+		local parent = (i - 1) / 2
+		if items[parent].key <= key then break end
+		items[i].key = items[parent].key
+		items[i].value = items[parent].value
+		i = parent
+	end
+	items[i].key = key
+	items[i].value = value
+	return true
+end
+
+export function peek(h: *const MinHeap, out_item: *HeapItem): bool
+	if (h as usize) == 0 or h.len == 0 then return false end
+	if (out_item as usize) ~= 0 then
+		out_item.key = h.items[0].key
+		out_item.value = h.items[0].value
+	end
+	return true
+end
+
+export function pop(h: *MinHeap, out_item: *HeapItem): bool
+	return remove_at(h, 0, out_item)
+end
+
+export function remove_at(h: *MinHeap, idx: usize, out_item: *HeapItem): bool
+	local i = idx as u64
+	if (h as usize) == 0 or i >= h.len then return false end
+	local items = h.items
+	if (out_item as usize) ~= 0 then
+		out_item.key = items[i].key
+		out_item.value = items[i].value
+	end
+	local last = h.len - 1
+	h.len = last
+	if i == last then return true end
+	local key = items[last].key
+	local value = items[last].value
+	while i > 0 do
+		local parent = (i - 1) / 2
+		if items[parent].key <= key then break end
+		items[i].key = items[parent].key
+		items[i].value = items[parent].value
+		i = parent
+	end
+	while i < last / 2 do
+		local child = i * 2 + 1
+		if child + 1 < last and items[child + 1].key < items[child].key then child += 1 end
+		if key <= items[child].key then break end
+		items[i].key = items[child].key
+		items[i].value = items[child].value
+		i = child
+	end
+	items[i].key = key
+	items[i].value = value
+	return true
+end
+
+end
+
+region indexed, align=16
+
+export function indexed_init(h: *IndexedHeap, entries: *HeapEntry, cap: u32, pos_map: *u32): bool
+	if (h as usize) == 0 or (entries as usize) == 0 or cap == 0 or cap == NONE then return false end
+	h.entries = entries as u64
+	h.pos_map = pos_map as u64
+	h.cap = cap
+	h.len = 0
+	h.pos_cap = 0
+	if (pos_map as usize) ~= 0 then
+		h.pos_cap = cap
+		local i: u32 = 0
+		while i < cap do
+			pos_map[i] = NONE
+			i += 1
+		end
+	end
+	return true
+end
+
+// Without order, equal keys never swap. Stable ties are per slot, not per ID.
+inline function _less(entries: *const HeapEntry, order: *const u64, left: u32, right: u32): bool
+	if entries[left].key ~= entries[right].key then return entries[left].key < entries[right].key end
+	if (order as usize) == 0 then return false end
+	if order[left] ~= order[right] then return order[left] < order[right] end
+	return entries[left].id < entries[right].id
+end
+
+function _sift(h: *IndexedHeap, index: u32, order: *u64, up: bool)
+	local entries = h.entries as *HeapEntry
+	local positions = h.pos_map as *u32
+	local i = index
+	while true do
+		local other: u32 = 0
+		if up then
+			if i == 0 then break end
+			other = (i - 1) / 2
+			if not _less(entries, order, i, other) then break end
+		else
+			if i >= h.len / 2 then break end
+			other = i * 2 + 1
+			if other + 1 < h.len and _less(entries, order, other + 1, other) then other += 1 end
+			if not _less(entries, order, other, i) then break end
+		end
+		local key = entries[i].key
+		local id = entries[i].id
+		entries[i].key = entries[other].key
+		entries[i].id = entries[other].id
+		entries[other].key = key
+		entries[other].id = id
+		if h.pos_map ~= 0 then
+			positions[entries[i].id] = i
+			positions[id] = other
+		end
+		if (order as usize) ~= 0 then
+			local tie = order[i]
+			order[i] = order[other]
+			order[other] = tie
+		end
+		i = other
+	end
+end
+
+function _lookup(h: *const IndexedHeap, id: u32): u32
+	if (h as usize) == 0 or h.pos_map == 0 or id >= h.pos_cap then return NONE end
+	local positions = h.pos_map as *const u32
+	local entries = h.entries as *const HeapEntry
+	local i = positions[id]
+	if i >= h.len or entries[i].id ~= id then return NONE end
+	return i
+end
+
+function _push(h: *IndexedHeap, key: u64, id: u32, order: *u64, tie: u64): bool
+	if (h as usize) == 0 or h.len >= h.cap then return false end
+	local i = h.len
+	if h.pos_map ~= 0 then
+		local positions = h.pos_map as *u32
+		if id >= h.pos_cap or positions[id] ~= NONE then return false end
+		positions[id] = i
+	end
+	local entries = h.entries as *HeapEntry
+	entries[i].key = key
+	entries[i].id = id
+	if (order as usize) ~= 0 then order[i] = tie end
+	h.len += 1
+	_sift(h, i, order, true)
+	return true
+end
+
+export function indexed_push(h: *IndexedHeap, key: u64, id: u32): bool
+	return _push(h, key, id, 0 as *u64, 0)
+end
+
+export function indexed_peek(h: *const IndexedHeap, out_key: *u64, out_id: *u32): bool
+	if (h as usize) == 0 or h.len == 0 then return false end
+	local entries = h.entries as *const HeapEntry
+	if (out_key as usize) ~= 0 then out_key[0] = entries[0].key end
+	if (out_id as usize) ~= 0 then out_id[0] = entries[0].id end
+	return true
+end
+
+function _erase(h: *IndexedHeap, i: u32, order: *u64)
+	local entries = h.entries as *HeapEntry
+	local positions = h.pos_map as *u32
+	local last = h.len - 1
+	h.len = last
+	if h.pos_map ~= 0 then positions[entries[i].id] = NONE end
+	if i == last then return end
+	entries[i].key = entries[last].key
+	entries[i].id = entries[last].id
+	if h.pos_map ~= 0 then positions[entries[i].id] = i end
+	if (order as usize) ~= 0 then order[i] = order[last] end
+	local up = i > 0 and _less(entries, order, i, (i - 1) / 2)
+	_sift(h, i, order, up)
+end
+
+function _pop(h: *IndexedHeap, out_key: *u64, out_id: *u32, order: *u64): bool
+	if not indexed_peek(h, out_key, out_id) then return false end
+	_erase(h, 0, order)
+	return true
+end
+
+export function indexed_pop(h: *IndexedHeap, out_key: *u64, out_id: *u32): bool
+	return _pop(h, out_key, out_id, 0 as *u64)
+end
+
+function _remove(h: *IndexedHeap, id: u32, order: *u64): (u64, bool)
+	local i = _lookup(h, id)
+	if i == NONE then return 0, false end
+	local entries = h.entries as *const HeapEntry
+	local key = entries[i].key
+	_erase(h, i, order)
+	return key, true
+end
+
+export function indexed_remove(h: *IndexedHeap, id: u32): (u64, bool)
+	local key, ok = _remove(h, id, 0 as *u64)
+	return key, ok
+end
+
+function _change(h: *IndexedHeap, id: u32, key: u64, order: *u64, decrease: bool): bool
+	local i = _lookup(h, id)
+	if i == NONE then return false end
+	local entries = h.entries as *HeapEntry
+	local old = entries[i].key
+	if decrease and key > old then return false end
+	if not decrease and key < old then return false end
+	entries[i].key = key
+	_sift(h, i, order, decrease)
+	return true
+end
+
+export function decrease_key(h: *IndexedHeap, id: u32, new_key: u64): bool
+	return _change(h, id, new_key, 0 as *u64, true)
+end
+
+export function indexed_increase_key(h: *IndexedHeap, id: u32, new_key: u64): bool
+	return _change(h, id, new_key, 0 as *u64, false)
+end
+
+export function indexed_len(h: *const IndexedHeap): u32
+	if (h as usize) == 0 then return 0 end
+	return h.len
+end
+
+export function indexed_clear(h: *IndexedHeap)
+	if (h as usize) == 0 then return end
+	if h.pos_map ~= 0 then
+		local positions = h.pos_map as *u32
+		local entries = h.entries as *const HeapEntry
+		local i: u32 = 0
+		while i < h.len do
+			positions[entries[i].id] = NONE
+			i += 1
+		end
+	end
+	h.len = 0
+end
+
+function _heapify(h: *IndexedHeap, order: *u64): bool
+	if (h as usize) == 0 or h.entries == 0 or h.len > h.cap then return false end
+	local i: u32 = 0
+	if h.pos_map ~= 0 then
+		if h.cap == 0 or h.pos_cap ~= h.cap then return false end
+		// Stage a complete replacement map in reserved words before committing it.
+		local entries = h.entries as *HeapEntry
+		local positions = h.pos_map as *u32
+		while i < h.cap do
+			entries[i]._pad = NONE
+			i += 1
+		end
+		i = 0
+		while i < h.len do
+			local id = entries[i].id
+			if id >= h.cap or entries[id]._pad ~= NONE then return false end
+			entries[id]._pad = i
+			i += 1
+		end
+		i = 0
+		while i < h.cap do
+			positions[i] = entries[i]._pad
+			i += 1
+		end
+	end
+	i = h.len / 2
+	while i > 0 do
+		i -= 1
+		_sift(h, i, order, false)
+	end
+	return true
+end
+
+export function indexed_heapify(h: *IndexedHeap): bool
+	return _heapify(h, 0 as *u64)
+end
+
+end
+
+// Stable callers also emit indexed for the common prefix and sift engine.
+region stable, align=16
+
+export function stable_init(h: *StableIndexedHeap, cfg: *const StableHeapConfig): bool
+	if (cfg as usize) == 0 or cfg.order == 0 then return false end
+	local order = cfg.order
+	if not indexed_init(h as *IndexedHeap, cfg.entries as *HeapEntry, cfg.cap, cfg.pos_map as *u32) then return false end
+	h.order = order
+	h.next_seq = 0
+	return true
+end
+
+export function stable_push_tie(h: *StableIndexedHeap, key: u64, id: u32, tie: u64): bool
+	if (h as usize) == 0 or h.order == 0 then return false end
+	return _push(h as *IndexedHeap, key, id, h.order as *u64, tie)
+end
+
+export function stable_push(h: *StableIndexedHeap, key: u64, id: u32): bool
+	if (h as usize) == 0 or h.next_seq == EXHAUSTED then return false end
+	if not stable_push_tie(h, key, id, h.next_seq) then return false end
+	h.next_seq += 1
+	return true
+end
+
+export function stable_pop(h: *StableIndexedHeap, out_key: *u64, out_id: *u32): bool
+	if (h as usize) == 0 or h.order == 0 then return false end
+	return _pop(h as *IndexedHeap, out_key, out_id, h.order as *u64)
+end
+
+export function stable_peek(h: *const StableIndexedHeap, out_key: *u64, out_id: *u32): bool
+	return indexed_peek(h as *const IndexedHeap, out_key, out_id)
+end
+
+export function stable_decrease_key(h: *StableIndexedHeap, id: u32, new_key: u64): bool
+	if (h as usize) == 0 or h.order == 0 then return false end
+	return _change(h as *IndexedHeap, id, new_key, h.order as *u64, true)
+end
+
+export function stable_increase_key(h: *StableIndexedHeap, id: u32, new_key: u64): bool
+	if (h as usize) == 0 or h.order == 0 then return false end
+	return _change(h as *IndexedHeap, id, new_key, h.order as *u64, false)
+end
+
+export function stable_remove(h: *StableIndexedHeap, id: u32): (u64, bool)
+	if (h as usize) == 0 or h.order == 0 then return 0, false end
+	local key, ok = _remove(h as *IndexedHeap, id, h.order as *u64)
+	return key, ok
+end
+
+export function stable_heapify(h: *StableIndexedHeap): bool
+	if (h as usize) == 0 or h.order == 0 then return false end
+	local order = h.order as *u64
+	if not _heapify(h as *IndexedHeap, order) then return false end
+	local next_seq = h.next_seq
+	local i: u32 = 0
+	while i < h.len do
+		if order[i] == EXHAUSTED then
+			next_seq = EXHAUSTED
+			break
+		end
+		if order[i] >= next_seq then next_seq = order[i] + 1 end
+		i += 1
+	end
+	h.next_seq = next_seq
+	return true
+end
+
+export function stable_clear(h: *StableIndexedHeap)
+	if (h as usize) == 0 then return end
+	h.next_seq = 0
+	indexed_clear(h as *IndexedHeap)
+end
+
+export function stable_len(h: *const StableIndexedHeap): u32
+	return indexed_len(h as *const IndexedHeap)
+end
+
+end

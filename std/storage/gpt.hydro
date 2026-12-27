@@ -1,0 +1,188 @@
+// std/storage/gpt.hydro — Layer 1: Protective MBR & GUID Partition Table (GPT) Parser / Serializer
+// Dependencies: std/hash/crc32.asm (genuinely freestanding, 0 bytes on import, pin-safe)
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/hash/crc32.asm" as crc32
+
+export const SECTOR_SIZE:         u64 = 512
+export const MBR_SIG:             u16 = 0xAA55
+export const MBR_SIG_OFFSET:      u64 = 510
+export const MBR_PART_OFFSET:     u64 = 446
+export const MBR_PART_COUNT:      u64 = 4
+export const MBR_TYPE_PROTECTIVE: u8  = 0xEE
+
+export const SIGNATURE:    u64 = 0x5452415020494645
+export const REVISION_1_0: u32 = 0x00010000
+export const HEADER_SIZE:  u64 = 92
+export const ENTRY_SIZE:   u64 = 128
+export const MIN_ENTRIES:  u64 = 128
+export const MAX_HDR_SIZE: u64 = 512
+
+export struct MbrPartition, packed
+	boot_ind:  u8
+	start_chs: [3]u8
+	part_type: u8
+	end_chs:   [3]u8
+	lba_start: u32
+	lba_count: u32
+end
+const assert(sizeof(MbrPartition) == 16)
+
+export struct Header, packed
+	signature:        u64
+	revision:         u32
+	header_size:      u32
+	header_crc32:     u32
+	reserved:         u32
+	current_lba:      u64
+	backup_lba:       u64
+	first_usable_lba: u64
+	last_usable_lba:  u64
+	disk_guid:        [16]u8
+	entries_lba:      u64
+	num_entries:      u32
+	entry_size:       u32
+	entries_crc32:    u32
+end
+const assert(sizeof(Header) == 92)
+
+export struct Entry
+	type_guid:  [16]u8
+	part_guid:  [16]u8
+	first_lba:  u64
+	last_lba:   u64
+	attributes: u64
+	name_utf16: [36]u16
+end
+const assert(sizeof(Entry) == 128)
+
+region text
+
+export function is_protective_mbr(mbr: *const u8, len: usize): bool
+	if (mbr as u64) == 0 or (len as u64) < SECTOR_SIZE then
+		return false
+	end
+	local sig_ptr: *const u16 = ((mbr as u64) + MBR_SIG_OFFSET) as *const u16
+	if sig_ptr[0] ~= MBR_SIG then
+		return false
+	end
+	local parts: *const MbrPartition = ((mbr as u64) + MBR_PART_OFFSET) as *const MbrPartition
+	local slot: u64 = 0
+	while slot < MBR_PART_COUNT do
+		if parts[slot].part_type == MBR_TYPE_PROTECTIVE and parts[slot].lba_start == 1 then
+			return true
+		end
+		slot = slot + 1
+	end
+	return false
+end
+
+export function build_protective_mbr(mbr: *u8, len: usize, total_sectors: u64): bool
+	if (mbr as u64) == 0 or (len as u64) < SECTOR_SIZE then
+		return false
+	end
+	local i: u64 = 0
+	while i < SECTOR_SIZE do
+		mbr[i] = 0
+		i = i + 1
+	end
+	local part: *MbrPartition = ((mbr as u64) + MBR_PART_OFFSET) as *MbrPartition
+	part.start_chs[1] = 0x02
+	part.part_type = MBR_TYPE_PROTECTIVE
+	part.end_chs[0] = 0xFF
+	part.end_chs[1] = 0xFF
+	part.end_chs[2] = 0xFF
+	part.lba_start = 1
+	if total_sectors > 1 then
+		local rem: u64 = total_sectors - 1
+		if rem < 0xFFFFFFFF then
+			part.lba_count = rem as u32
+		else
+			part.lba_count = 0xFFFFFFFF
+		end
+	else
+		part.lba_count = 0
+	end
+	local sig_ptr: *u16 = ((mbr as u64) + MBR_SIG_OFFSET) as *u16
+	sig_ptr[0] = MBR_SIG
+	return true
+end
+
+export function compute_header_crc32(hdr: *const u8, hdr_size: u32): u32
+	local sz: u64 = hdr_size as u64
+	if (hdr as u64) == 0 or sz < HEADER_SIZE or sz > MAX_HDR_SIZE then
+		return 0
+	end
+	local z: u32 = 0
+	local c: u32 = crc32.update(0, hdr, 16)
+	c = crc32.update(c, (&z) as *const u8, 4)
+	c = crc32.update(c, ((hdr as u64) + 20) as *const u8, (sz - 20) as usize)
+	return c
+end
+
+export function validate_header(hdr: *const u8, hdr_len: usize, entries: *const u8, entries_len: usize): bool
+	if (hdr as u64) == 0 or (hdr_len as u64) < HEADER_SIZE then
+		return false
+	end
+	local h: *const Header = hdr as *const Header
+	if h.signature ~= SIGNATURE then
+		return false
+	end
+	local hsz: u64 = h.header_size as u64
+	if hsz < HEADER_SIZE or hsz > MAX_HDR_SIZE or hsz > (hdr_len as u64) then
+		return false
+	end
+	if compute_header_crc32(hdr, h.header_size) ~= h.header_crc32 then
+		return false
+	end
+	local esz: u64 = h.entry_size as u64
+	local nent: u64 = h.num_entries as u64
+	if esz < ENTRY_SIZE or nent == 0 or esz > 4096 or nent > 16384 then
+		return false
+	end
+	local total: u64 = esz * nent
+	if (entries as u64) ~= 0 then
+		if total > (entries_len as u64) then
+			return false
+		end
+		if crc32.hash(entries, total as usize) ~= h.entries_crc32 then
+			return false
+		end
+	end
+	return true
+end
+
+export function finalize_header(hdr: *u8, hdr_len: usize, entries: *const u8, entries_len: usize): bool
+	if (hdr as u64) == 0 or (hdr_len as u64) < HEADER_SIZE or (entries as u64) == 0 then
+		return false
+	end
+	local h: *Header = hdr as *Header
+	local hsz: u64 = h.header_size as u64
+	if hsz < HEADER_SIZE or hsz > MAX_HDR_SIZE or hsz > (hdr_len as u64) then
+		return false
+	end
+	local esz: u64 = h.entry_size as u64
+	local nent: u64 = h.num_entries as u64
+	if esz < ENTRY_SIZE or nent == 0 or esz > 4096 or nent > 16384 then
+		return false
+	end
+	local total: u64 = esz * nent
+	if total > (entries_len as u64) then
+		return false
+	end
+	h.entries_crc32 = crc32.hash(entries, total as usize)
+	h.header_crc32 = compute_header_crc32(hdr as *const u8, h.header_size)
+	return true
+end
+
+export function entry_is_used(entry: *const Entry): bool
+	if (entry as u64) == 0 then
+		return false
+	end
+	local p: *const u64 = (&entry.type_guid[0]) as *const u64
+	return (p[0] | p[1]) ~= 0
+end
+
+end

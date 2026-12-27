@@ -50,10 +50,12 @@ contract _hydro_cb_55
 					MAX_VP8L_DIM = 16384
 					MAX_CODE_LEN = 15
 					MAX_ALPHABET = 2328
-					_Vp8lTransform__Predictor = 0
-					_Vp8lTransform__Color = 1
-					_Vp8lTransform__SubtractGreen = 2
-					_Vp8lTransform__ColorIndexing = 3
+					enum _Vp8lTransform
+						Predictor = 0
+						Color = 1
+						SubtractGreen = 2
+						ColorIndexing = 3
+					end
 
 					DEC_SCRATCH_BASE = 262144
 					ENC_HASH_SLOTS = 4096
@@ -13561,7 +13563,7 @@ contract _hydro_cb_55
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
-					// @hydro-input kind=asm path=std/image/vp8.asm ver=1.0.0 blake3=e146dcd11574743fd6f16db7f917004a90a5ded9b7bd2c44eabe157aedb6f66d
+					// @hydro-input kind=asm path=std/image/vp8.asm ver=1.0.0 blake3=5296b1c4c054d62a6f4d1ec913942d3a7989c418e2afcffbaf463fb62def008f
 					// @hydro-input kind=hydro path=std/image/webp.hydro ver=1.0.0 blake3=a0687ebefe2f73e977946a337e03b64cb06e7bb90cc9a7334534a3f5eb2113e3
 					// @hydro-input kind=asm path=std/parse/riff.asm ver=1.0.0 blake3=4eaecfe2a8d6ca727a1c1ff44fe47c6113fcb0f85233bce9758280903c560d7e
 					// @hydro-provenance-end

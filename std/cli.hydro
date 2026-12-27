@@ -1,0 +1,345 @@
+// std/cli.hydro — Layer 1: Freestanding Command-Line & Environment Parser
+// Dependencies: none (genuinely freestanding, OS-independent)
+// Regions: text (0 bytes emitted on import)
+
+module_version 1, 0, 0
+
+region text
+
+inline function is_ws(c: u8): bool
+	return c == 32 or c == 9 or c == 10 or c == 13
+end
+
+inline function is_double_dash(s: *const u8): bool
+	return s[0] == 45 and s[1] == 45 and s[2] == 0
+end
+
+export function has_flag(argc: u64, argv: **const u8, flag: *const u8): u64
+	if (argv as u64) == 0 or (flag as u64) == 0 or flag[0] == 0 then
+		return 0
+	end
+	local i: u64 = 1
+	while i < argc do
+		local s: *const u8 = argv[i]
+		if (s as u64) == 0 then
+			break
+		end
+		if is_double_dash(s) then
+			break
+		end
+		local j: u64 = 0
+		while true do
+			local c2: u8 = flag[j]
+			if c2 == 0 then
+				local c1: u8 = s[j]
+				if c1 == 0 or c1 == 61 then
+					return 1
+				end
+				break
+			end
+			if s[j] ~= c2 then
+				break
+			end
+			j = j + 1
+		end
+		i = i + 1
+	end
+	return 0
+end
+
+export function find_flag(argc: u64, argv: **const u8, flag: *const u8): *const u8
+	if (argv as u64) == 0 or (flag as u64) == 0 or flag[0] == 0 then
+		return 0 as *const u8
+	end
+	local i: u64 = 1
+	while i < argc do
+		local s: *const u8 = argv[i]
+		if (s as u64) == 0 then
+			break
+		end
+		if is_double_dash(s) then
+			break
+		end
+		local j: u64 = 0
+		while true do
+			local c2: u8 = flag[j]
+			if c2 == 0 then
+				local c1: u8 = s[j]
+				if c1 == 61 then
+					return ((s as u64) + j + 1) as *const u8
+				end
+				if c1 == 0 then
+					i = i + 1
+					if i < argc then
+						return argv[i]
+					end
+					return 0 as *const u8
+				end
+				break
+			end
+			if s[j] ~= c2 then
+				break
+			end
+			j = j + 1
+		end
+		i = i + 1
+	end
+	return 0 as *const u8
+end
+
+export function positional(argc: u64, argv: **const u8, index: u64): *const u8
+	if (argv as u64) == 0 then
+		return 0 as *const u8
+	end
+	local i: u64 = 1
+	local pos_count: u64 = 0
+	local after_dd: bool = false
+	while i < argc do
+		local s: *const u8 = argv[i]
+		if (s as u64) == 0 then
+			break
+		end
+		if not after_dd then
+			if s[0] == 45 then
+				if s[1] == 45 and s[2] == 0 then
+					after_dd = true
+				end
+				i = i + 1
+				continue
+			end
+		end
+		if pos_count == index then
+			return s
+		end
+		pos_count = pos_count + 1
+		i = i + 1
+	end
+	return 0 as *const u8
+end
+
+inline function skip_token(p: *const u8): *const u8
+	local cur: u64 = p as u64
+	while true do
+		local c: u8 = (cur as *const u8)[0]
+		if c == 0 or is_ws(c) then
+			return cur as *const u8
+		end
+		if c == 34 then
+			cur = cur + 1
+			while true do
+				local q: u8 = (cur as *const u8)[0]
+				if q == 0 then
+					return cur as *const u8
+				end
+				cur = cur + 1
+				if q == 34 then
+					break
+				end
+				if q == 92 then
+					local nxt: u8 = (cur as *const u8)[0]
+					if nxt == 34 or nxt == 92 then
+						cur = cur + 1
+					end
+				end
+			end
+		else
+			cur = cur + 1
+		end
+	end
+	return cur as *const u8
+end
+
+export function cmdline_has_flag(cmdline: *const u8, flag: *const u8): u64
+	if (cmdline as u64) == 0 or (flag as u64) == 0 or flag[0] == 0 then
+		return 0
+	end
+	local cur: u64 = cmdline as u64
+	while true do
+		while true do
+			local c: u8 = (cur as *const u8)[0]
+			if c == 0 or not is_ws(c) then
+				break
+			end
+			cur = cur + 1
+		end
+		local p: *const u8 = cur as *const u8
+		local c1: u8 = p[0]
+		if c1 == 0 then
+			return 0
+		end
+		if c1 == 45 and p[1] == 45 then
+			local c2: u8 = p[2]
+			if c2 == 0 or is_ws(c2) then
+				return 0
+			end
+		end
+		if c1 ~= 34 then
+			local j: u64 = 0
+			while true do
+				local c2: u8 = flag[j]
+				if c2 == 0 then
+					local tc: u8 = p[j]
+					if tc == 0 or is_ws(tc) or tc == 61 then
+						return 1
+					end
+					break
+				end
+				if p[j] ~= c2 then
+					break
+				end
+				j = j + 1
+			end
+		end
+		cur = skip_token(p) as u64
+	end
+	return 0
+end
+
+export function cmdline_find_flag(cmdline: *const u8, flag: *const u8, out_buf: *u8, out_cap: u64): *const u8
+	if out_cap < 2 or (cmdline as u64) == 0 or (flag as u64) == 0 or (out_buf as u64) == 0 or flag[0] == 0 then
+		return 0 as *const u8
+	end
+	local cur: u64 = cmdline as u64
+	local val_ptr: u64 = 0
+	while true do
+		while true do
+			local c: u8 = (cur as *const u8)[0]
+			if c == 0 or not is_ws(c) then
+				break
+			end
+			cur = cur + 1
+		end
+		local p: *const u8 = cur as *const u8
+		local c1: u8 = p[0]
+		if c1 == 0 then
+			return 0 as *const u8
+		end
+		if c1 == 45 and p[1] == 45 then
+			local c2: u8 = p[2]
+			if c2 == 0 or is_ws(c2) then
+				return 0 as *const u8
+			end
+		end
+		local matched: bool = false
+		if c1 ~= 34 then
+			local j: u64 = 0
+			while true do
+				local c2: u8 = flag[j]
+				if c2 == 0 then
+					local tc: u8 = p[j]
+					if tc == 61 then
+						local vp: u64 = cur + j + 1
+						if (vp as *const u8)[0] == 0 then
+							return 0 as *const u8
+						end
+						val_ptr = vp
+						matched = true
+					elseif is_ws(tc) then
+						local vp: u64 = cur + j
+						while true do
+							local wc: u8 = (vp as *const u8)[0]
+							if wc == 0 then
+								return 0 as *const u8
+							end
+							if not is_ws(wc) then
+								break
+							end
+							vp = vp + 1
+						end
+						val_ptr = vp
+						matched = true
+					end
+					break
+				end
+				if p[j] ~= c2 then
+					break
+				end
+				j = j + 1
+			end
+		end
+		if matched then
+			break
+		end
+		cur = skip_token(p) as u64
+	end
+
+	local dst_i: u64 = 0
+	local rem: u64 = out_cap - 1
+	local vc: u8 = (val_ptr as *const u8)[0]
+	if vc == 34 then
+		val_ptr = val_ptr + 1
+		while true do
+			local ch: u8 = (val_ptr as *const u8)[0]
+			if ch == 0 then
+				break
+			end
+			val_ptr = val_ptr + 1
+			if ch == 34 then
+				break
+			end
+			if ch == 92 then
+				local esc: u8 = (val_ptr as *const u8)[0]
+				if esc == 34 or esc == 92 then
+					ch = esc
+					val_ptr = val_ptr + 1
+				end
+			end
+			if rem == 0 then
+				break
+			end
+			out_buf[dst_i] = ch
+			dst_i = dst_i + 1
+			rem = rem - 1
+		end
+	else
+		while true do
+			local ch: u8 = (val_ptr as *const u8)[0]
+			if ch == 0 or is_ws(ch) then
+				break
+			end
+			val_ptr = val_ptr + 1
+			if rem == 0 then
+				break
+			end
+			out_buf[dst_i] = ch
+			dst_i = dst_i + 1
+			rem = rem - 1
+		end
+	end
+	out_buf[dst_i] = 0
+	if dst_i == 0 then
+		return 0 as *const u8
+	end
+	return out_buf as *const u8
+end
+
+export function env_get(envp: **const u8, key: *const u8): *const u8
+	if (envp as u64) == 0 or (key as u64) == 0 or key[0] == 0 then
+		return 0 as *const u8
+	end
+	local idx: u64 = 0
+	while true do
+		local entry: *const u8 = envp[idx]
+		if (entry as u64) == 0 then
+			return 0 as *const u8
+		end
+		local j: u64 = 0
+		while true do
+			local c2: u8 = key[j]
+			if c2 == 0 then
+				if entry[j] == 61 then
+					return ((entry as u64) + j + 1) as *const u8
+				end
+				break
+			end
+			if entry[j] ~= c2 then
+				break
+			end
+			j = j + 1
+		end
+		idx = idx + 1
+	end
+	return 0 as *const u8
+end
+
+end

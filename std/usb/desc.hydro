@@ -1,0 +1,218 @@
+// std/usb/desc.hydro — Layer 1: USB 2.0/3.2 Standard Descriptors & Chain Iterator
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Regions: text
+
+module_version 1, 0, 0
+
+export const REQ_GET_STATUS:        u64 = 0
+export const REQ_CLEAR_FEATURE:     u64 = 1
+export const REQ_SET_FEATURE:       u64 = 3
+export const REQ_SET_ADDRESS:       u64 = 5
+export const REQ_GET_DESCRIPTOR:    u64 = 6
+export const REQ_SET_DESCRIPTOR:    u64 = 7
+export const REQ_GET_CONFIGURATION: u64 = 8
+export const REQ_SET_CONFIGURATION: u64 = 9
+export const REQ_GET_INTERFACE:     u64 = 10
+export const REQ_SET_INTERFACE:     u64 = 11
+export const REQ_SYNCH_FRAME:       u64 = 12
+export const REQ_SET_SEL:           u64 = 48
+export const REQ_SET_ISOCH_DELAY:   u64 = 49
+
+export const DESC_DEVICE:     u64 = 1
+export const DESC_CONFIG:     u64 = 2
+export const DESC_STRING:     u64 = 3
+export const DESC_INTERFACE:  u64 = 4
+export const DESC_ENDPOINT:   u64 = 5
+export const DESC_BOS:        u64 = 15
+export const DESC_DEV_CAP:    u64 = 16
+export const DESC_HID:        u64 = 0x21
+export const DESC_HID_REPORT: u64 = 0x22
+export const DESC_HUB:        u64 = 0x29
+export const DESC_SS_HUB:     u64 = 0x2A
+export const DESC_SS_EP_COMP: u64 = 48
+
+export struct SetupPacket, packed
+	request_type: u8
+	request:      u8
+	value:        u16
+	index:        u16
+	length:       u16
+end
+const assert(sizeof(SetupPacket) == 8)
+
+export struct DeviceDesc, packed
+	length:         u8
+	desc_type:      u8
+	bcd_usb:        u16
+	dev_class:      u8
+	dev_subclass:   u8
+	dev_protocol:   u8
+	max_pkt0:       u8
+	vendor_id:      u16
+	product_id:     u16
+	bcd_device:     u16
+	i_manufacturer: u8
+	i_product:      u8
+	i_serial:       u8
+	num_configs:    u8
+end
+const assert(sizeof(DeviceDesc) == 18)
+
+export struct ConfigDesc, packed
+	length:         u8
+	desc_type:      u8
+	total_length:   u16
+	num_interfaces: u8
+	config_value:   u8
+	i_config:       u8
+	attributes:     u8
+	max_power:      u8
+end
+const assert(sizeof(ConfigDesc) == 9)
+
+export struct InterfaceDesc, packed
+	length:         u8
+	desc_type:      u8
+	iface_num:      u8
+	alt_setting:    u8
+	num_endpoints:  u8
+	iface_class:    u8
+	iface_subclass: u8
+	iface_protocol: u8
+	i_iface:        u8
+end
+const assert(sizeof(InterfaceDesc) == 9)
+
+export struct EndpointDesc, packed
+	length:       u8
+	desc_type:    u8
+	ep_addr:      u8
+	attributes:   u8
+	max_pkt_size: u16
+	interval:     u8
+end
+const assert(sizeof(EndpointDesc) == 7)
+
+export struct SsEpCompDesc, packed
+	length:             u8
+	desc_type:          u8
+	max_burst:          u8
+	attributes:         u8
+	bytes_per_interval: u16
+end
+const assert(sizeof(SsEpCompDesc) == 6)
+
+export struct BosDesc, packed
+	length:       u8
+	desc_type:    u8
+	total_length: u16
+	num_dev_caps: u8
+end
+const assert(sizeof(BosDesc) == 5)
+
+export struct HidDesc, packed
+	length:           u8
+	desc_type:        u8
+	bcd_hid:          u16
+	country_code:     u8
+	num_descriptors:  u8
+	report_desc_type: u8
+	report_desc_len:  u16
+end
+const assert(sizeof(HidDesc) == 9)
+
+export struct DescIter
+	base:   *const u8
+	len:    usize
+	offset: usize
+end
+const assert(sizeof(DescIter) == 24)
+
+region text
+
+export function iter_init(it: *DescIter, buf: *const u8, len: usize): bool
+	if (it as u64) == 0 then
+		return false
+	end
+	if len ~= 0 and (buf as u64) == 0 then
+		return false
+	end
+	it.base = buf
+	it.len = len
+	it.offset = 0
+	return true
+end
+
+export function iter_next(it: *DescIter, out_type: *u8, out_ptr: **const u8, out_len: *u8): i64
+	if (it as u64) == 0 then
+		return -1
+	end
+	local base: u64 = it.base as u64
+	local total_len: usize = it.len
+	local cur_off: usize = it.offset
+	if cur_off == total_len then
+		return 0
+	end
+	if cur_off > total_len or base == 0 then
+		return -1
+	end
+	local rem: usize = total_len - cur_off
+	if rem < 2 then
+		return -1
+	end
+	local p: *const u8 = (base + (cur_off as u64)) as *const u8
+	local dlen: u8 = p[0]
+	if dlen < 2 or (dlen as usize) > rem then
+		return -1
+	end
+	local dtype: u8 = p[1]
+	if (out_type as u64) ~= 0 then
+		out_type[0] = dtype
+	end
+	if (out_ptr as u64) ~= 0 then
+		out_ptr[0] = p
+	end
+	if (out_len as u64) ~= 0 then
+		out_len[0] = dlen
+	end
+	it.offset = cur_off + (dlen as usize)
+	return 1
+end
+
+export function find_next(it: *DescIter, want_type: u8, out_ptr: **const u8, out_len: *u8): bool
+	if (it as u64) == 0 then
+		return false
+	end
+	local want: u8 = want_type & 0xFF
+	local base: u64 = it.base as u64
+	local total_len: usize = it.len
+	local cur_off: usize = it.offset
+	if base == 0 then
+		return false
+	end
+	while cur_off < total_len do
+		local rem: usize = total_len - cur_off
+		if rem < 2 then
+			return false
+		end
+		local p: *const u8 = (base + (cur_off as u64)) as *const u8
+		local dlen: u8 = p[0]
+		if dlen < 2 or (dlen as usize) > rem then
+			return false
+		end
+		cur_off = cur_off + (dlen as usize)
+		it.offset = cur_off
+		if p[1] == want then
+			if (out_ptr as u64) ~= 0 then
+				out_ptr[0] = p
+			end
+			if (out_len as u64) ~= 0 then
+				out_len[0] = dlen
+			end
+			return true
+		end
+	end
+	return false
+end
+
+end

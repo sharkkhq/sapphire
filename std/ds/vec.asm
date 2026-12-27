@@ -132,28 +132,28 @@ end
 contract ensure_capacity
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function push_bytes(v: *Vec, src: *const u8, count: usize): bool
 contract push_bytes
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function push_u32(v: *Vec, val: u32): bool
 contract push_u32
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function push_u64(v: *Vec, val: u64): bool
 contract push_u64
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 // hydro: function pop_u32(v: *Vec): (u32, bool)
@@ -1109,7 +1109,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
+// @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=6b86c48f7818dcaed978b62c5ada0f05992172da003cb3fbc887de4577fd6d69
 // @hydro-input kind=hydro path=std/ds/vec.hydro ver=1.0.0 blake3=48a1b3652710c4919f73f01ae1b599d060aadfa85abe2b691ab43e894ffd75fd
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-provenance-end

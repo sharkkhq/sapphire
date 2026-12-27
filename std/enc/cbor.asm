@@ -13,21 +13,25 @@ ERR_UTF8 = -8
 ERR_TYPE = -9
 ERR_INDEFINITE = -10
 // hydro: enum Major: u8
-Major__Uint = 0
-Major__Bytes = 2
-Major__Array = 4
-Major__Tag = 6
-Major__Nint = 1
-Major__Text = 3
-Major__Map = 5
-Major__Simple = 7
+enum Major
+	Uint = 0
+	Bytes = 2
+	Array = 4
+	Tag = 6
+	Nint = 1
+	Text = 3
+	Map = 5
+	Simple = 7
+end
 // hydro: end
 
 // hydro: enum Simple: u8
-Simple__BoolFalse = 20
-Simple__Null = 22
-Simple__BoolTrue = 21
-Simple__Undefined = 23
+enum Simple
+	BoolFalse = 20
+	Null = 22
+	BoolTrue = 21
+	Undefined = 23
+end
 // hydro: end
 
 _FRAME_INDEF = 1

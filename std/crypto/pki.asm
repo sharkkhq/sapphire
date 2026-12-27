@@ -8133,5 +8133,5 @@ end
 // @hydro-input kind=hydro path=std/crypto/pki.hydro ver=1.0.0 blake3=943449f629167f8dbad050967e5aa9e126eab6483cc770eb05eba5725e46eb09
 // @hydro-input kind=asm path=std/crypto/sha256.asm ver=1.0.0 blake3=17ff063519e802041337db0f886b30dcafce72302980cf62ba8310424d2df5cc
 // @hydro-input kind=asm path=std/crypto/sha512.asm ver=1.0.0 blake3=ec9f3d36363c81b32c1dad2d0c2c39ccc499c73f5401c92bcca1132c20a01897
-// @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
+// @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=687bdc6c545ce08d3c470010aa52f4ab6faad9d21570dc87c5fc548dc8f1a5ce
 // @hydro-provenance-end

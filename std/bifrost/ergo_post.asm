@@ -23,10 +23,12 @@ contract _hydro_cb_199
 		POST_TEX_TBL_STRIDE = 128
 		POST_TEX_TBL_SLOTS = 5
 		// hydro: enum TonemapMode: u32
-		TonemapMode__ACES = 0
-		TonemapMode__AGX = 1
-		TonemapMode__AGX_PUNCHY = 3
-		TonemapMode__KHRONOS_PBR_NEUTRAL = 2
+		enum TonemapMode
+			ACES = 0
+			AGX = 1
+			AGX_PUNCHY = 3
+			KHRONOS_PBR_NEUTRAL = 2
+		end
 		// hydro: end
 
 		struct PostUniforms, layout=c

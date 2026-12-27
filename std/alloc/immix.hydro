@@ -1,0 +1,475 @@
+// std/alloc/immix.hydro — Layer 1: Freestanding 32 KiB Aligned-Block Immix Mark-Region Allocator
+// Dependencies: none (genuinely freestanding, zero OS, zero syscalls, zero hidden allocation)
+// Portable across all 6 canonical ABIs (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
+// Regions: text
+
+module_version 1, 0, 0
+
+export const BLOCK_BYTES: u64 = 32768
+export const BLOCK_MASK: u64 = 32767
+export const LINE_BYTES: u64 = 128
+export const LINE_SHIFT: u64 = 7
+export const LINES_PER_BLOCK: u64 = 256
+export const HEADER_BYTES: u64 = 128
+export const RECYC_LIMIT: u64 = 192
+
+export enum BlockState: u32
+	FREE  = 0
+	RECYC = 1
+	USED  = 2
+	FULL  = 3
+end
+
+export struct ImmixBlock
+	all_next:   *ImmixBlock
+	list_next:  *ImmixBlock
+	mark_lines: [4]u64
+	mark_count: u16
+	scan_line:  u16
+	state:      u32
+	_pad:       u64
+end
+
+const assert(sizeof(ImmixBlock) == 64)
+
+export struct ImmixHeap
+	bump:         u64
+	limit:        u64
+	cur:          *ImmixBlock
+	free_head:    *ImmixBlock
+	recyc_head:   *ImmixBlock
+	used_head:    *ImmixBlock
+	all_head:     *ImmixBlock
+	used_blocks:  u32
+	total_blocks: u32
+end
+
+const assert(sizeof(ImmixHeap) == 64)
+
+region text
+	// Zero-initialize an ImmixHeap.
+	export function init(heap: *ImmixHeap)
+		stack_max 0
+		spills 0
+		calls none
+		if (heap as usize) == 0 then
+			return
+		end
+		heap.bump = 0
+		heap.limit = 0
+		heap.cur = nil
+		heap.free_head = nil
+		heap.recyc_head = nil
+		heap.used_head = nil
+		heap.all_head = nil
+		heap.used_blocks = 0
+		heap.total_blocks = 0
+	end
+
+	// Carve caller-provided memory [raw_ptr, raw_ptr + raw_bytes) into naturally 32 KiB-aligned
+	// ImmixBlocks, linking each onto heap.all_head and heap.free_head. Returns block count added.
+	export function add_chunk(heap: *ImmixHeap, raw_ptr: *u8, raw_bytes: usize): usize
+		calls none
+		if ((heap as usize) == 0) or ((raw_ptr as usize) == 0) then
+			return 0
+		end
+		local rbytes: u64 = raw_bytes as u64
+		if rbytes < BLOCK_BYTES then
+			return 0
+		end
+		local raw: u64 = raw_ptr as u64
+		local end_p: u64 = raw + rbytes
+		if end_p < raw then
+			return 0
+		end
+		local cur_p: u64 = raw + BLOCK_MASK
+		if cur_p < raw then
+			return 0
+		end
+		cur_p &= (~BLOCK_MASK)
+
+		local added: u64 = 0
+		while cur_p < end_p do
+			if (end_p - cur_p) < BLOCK_BYTES then
+				break
+			end
+			local blk = cur_p as *ImmixBlock
+			blk.mark_lines[0] = 0
+			blk.mark_lines[1] = 0
+			blk.mark_lines[2] = 0
+			blk.mark_lines[3] = 0
+			blk.mark_count = 0
+			blk.state = 0
+			blk._pad = 0
+			blk.scan_line = 1
+
+			blk.all_next = heap.all_head
+			heap.all_head = blk
+
+			blk.list_next = heap.free_head
+			heap.free_head = blk
+
+			added += 1
+			cur_p += BLOCK_BYTES
+		end
+
+		heap.total_blocks += added as u32
+		return added as usize
+	end
+
+	// 0-stack fast 16-byte-aligned bump allocator; returns nil if current span exhausted.
+	export function bump_alloc(heap: *ImmixHeap, bytes: usize): *u8
+		stack_max 0
+		spills 0
+		calls none
+		if (heap as usize) == 0 then
+			return nil
+		end
+		local b: u64 = bytes as u64
+		local aligned: u64 = b + 15
+		if aligned < b then
+			return nil
+		end
+		aligned &= (~(15 as u64))
+		if aligned < 16 then
+			aligned = 16
+		end
+
+		local cur: u64 = heap.bump
+		if cur == 0 then
+			return nil
+		end
+		local lim: u64 = heap.limit
+		local next: u64 = cur + aligned
+		if (next < cur) or (next > lim) then
+			return nil
+		end
+
+		heap.bump = next
+		return cur as *u8
+	end
+
+	// O(1) block header lookup: (obj_ptr & ~32767).
+	export function block_of(obj_ptr: *const u8): *ImmixBlock
+		stack_max 0
+		spills 0
+		calls none
+		return ((obj_ptr as u64) & (~BLOCK_MASK)) as *ImmixBlock
+	end
+
+	// Mark all 128 B lines [l0..l1] spanned by [obj_ptr, obj_ptr + size) in block_of(obj_ptr).
+	export function mark_lines(obj_ptr: *const u8, size: usize)
+		calls none
+		if ((obj_ptr as usize) == 0) or (size == 0) then
+			return
+		end
+		local obj: u64 = obj_ptr as u64
+		local off0: u64 = obj & BLOCK_MASK
+		local blk = (obj & (~BLOCK_MASK)) as *ImmixBlock
+		local l: u64 = off0 >> LINE_SHIFT
+
+		local l1: u64 = 255
+		local sz: u64 = size as u64
+		if sz < BLOCK_BYTES then
+			l1 = (off0 + sz - 1) >> LINE_SHIFT
+			if l1 > 255 then
+				l1 = 255
+			end
+		end
+
+		while l <= l1 do
+			local wi: u64 = l >> 6
+			local bit: u64 = (1 as u64) << (l & 63)
+			local w: u64 = blk.mark_lines[wi]
+			if (w & bit) == 0 then
+				blk.mark_lines[wi] = w | bit
+				blk.mark_count += 1
+			end
+			l += 1
+		end
+	end
+
+	// Scan blk.mark_lines from blk.scan_line for the next free span >= min_bytes.
+	// Updates heap.bump, heap.limit, and blk.scan_line. Returns true if found, false otherwise.
+	export function block_next_span(heap: *ImmixHeap, blk: *ImmixBlock, min_bytes: usize): bool
+		calls none
+		if ((heap as usize) == 0) or ((blk as usize) == 0) then
+			return false
+		end
+		local min_b: u64 = min_bytes as u64
+		if min_b > (BLOCK_BYTES - HEADER_BYTES) then
+			return false
+		end
+
+		local l: u64 = blk.scan_line as u64
+		if l < 1 then
+			l = 1
+		end
+
+		while l < LINES_PER_BLOCK do
+			// Phase 1: skip occupied (marked) lines
+			while l < LINES_PER_BLOCK do
+				local w: u64 = blk.mark_lines[l >> 6]
+				local bo: u64 = l & 63
+				if (bo == 0) and (w == u64.max) then
+					l += 64
+					continue
+				end
+				local shifted: u64 = w >> bo
+				if (shifted & 1) == 0 then
+					break
+				end
+				if (bo <= 56) and ((shifted & 0xFF) == 0xFF) then
+					l += 8
+					continue
+				end
+				l += 1
+			end
+
+			if l >= LINES_PER_BLOCK then
+				blk.scan_line = LINES_PER_BLOCK as u16
+				return false
+			end
+
+			// Phase 2: measure contiguous free (unmarked) lines
+			local start_l: u64 = l
+			while l < LINES_PER_BLOCK do
+				local w: u64 = blk.mark_lines[l >> 6]
+				local bo: u64 = l & 63
+				if (bo == 0) and (w == 0) then
+					l += 64
+					continue
+				end
+				local shifted: u64 = w >> bo
+				if (shifted & 1) ~= 0 then
+					break
+				end
+				if (bo <= 56) and ((shifted & 0xFF) == 0) then
+					l += 8
+					continue
+				end
+				l += 1
+			end
+
+			if ((l - start_l) << LINE_SHIFT) >= min_b then
+				local baddr: u64 = blk as u64
+				heap.bump = baddr + (start_l << LINE_SHIFT)
+				heap.limit = baddr + (l << LINE_SHIFT)
+				blk.scan_line = l as u16
+				return true
+			end
+		end
+
+		blk.scan_line = LINES_PER_BLOCK as u16
+		return false
+	end
+
+	// Acquire a block with a free span >= min_bytes from free_head (O(1)) or recyc_head.
+	export function take_block(heap: *ImmixHeap, min_bytes: usize): bool
+		if (heap as usize) == 0 then
+			return false
+		end
+		if (min_bytes as u64) > (BLOCK_BYTES - HEADER_BYTES) then
+			return false
+		end
+
+		// Fast path: pop empty block from free_head
+		local fb = heap.free_head
+		if (fb as usize) ~= 0 then
+			heap.free_head = fb.list_next
+			fb.list_next = nil
+			fb.state = BlockState.USED as u32
+			fb.scan_line = LINES_PER_BLOCK as u16
+			heap.cur = fb
+			local fb_addr: u64 = fb as u64
+			heap.bump = fb_addr + HEADER_BYTES
+			heap.limit = fb_addr + BLOCK_BYTES
+			return true
+		end
+
+		local blk = heap.recyc_head
+		while (blk as usize) ~= 0 do
+			heap.recyc_head = blk.list_next
+			blk.list_next = nil
+			blk.state = BlockState.USED as u32
+
+			if block_next_span(heap, blk, min_bytes) then
+				heap.cur = blk
+				return true
+			end
+
+			// Exhausted recyclable block -> retire to used_head
+			blk.list_next = heap.used_head
+			heap.used_head = blk
+			heap.used_blocks += 1
+			blk = heap.recyc_head
+		end
+
+		heap.cur = nil
+		heap.bump = 0
+		heap.limit = 0
+		return false
+	end
+
+	// Allocate bytes (16-byte aligned) from heap, advancing spans/blocks as needed.
+	// Returns nil when heap needs GC or a new chunk (or if bytes > 32640).
+	export function alloc(heap: *ImmixHeap, bytes: usize): *u8
+		if (heap as usize) == 0 then
+			return nil
+		end
+
+		// Compute 16-byte aligned size (min 16), overflow-safe & <= 32640
+		local b: u64 = bytes as u64
+		local aligned: u64 = b + 15
+		if aligned < b then
+			return nil
+		end
+		aligned &= (~(15 as u64))
+		if aligned < 16 then
+			aligned = 16
+		end
+		if aligned > (BLOCK_BYTES - HEADER_BYTES) then
+			return nil
+		end
+
+		// Fast path: inline bump check
+		local cur: u64 = heap.bump
+		if cur ~= 0 then
+			local next: u64 = cur + aligned
+			if (next >= cur) and (next <= heap.limit) then
+				heap.bump = next
+				return cur as *u8
+			end
+		end
+
+		// Try next span in active block
+		local cur_blk = heap.cur
+		if (cur_blk as usize) ~= 0 then
+			if block_next_span(heap, cur_blk, aligned as usize) then
+				return bump_alloc(heap, aligned as usize)
+			end
+			// Retire exhausted active block to used_head
+			cur_blk.list_next = heap.used_head
+			heap.used_head = cur_blk
+			heap.used_blocks += 1
+			heap.cur = nil
+			heap.bump = 0
+			heap.limit = 0
+		end
+
+		// Acquire a free or recyclable block
+		if take_block(heap, aligned as usize) then
+			return bump_alloc(heap, aligned as usize)
+		end
+
+		return nil
+	end
+
+	// Minor-GC sweep: classify cur U used_head into free_head (LIFO), recyc_head, or full.
+	export function classify_used(heap: *ImmixHeap)
+		calls none
+		if (heap as usize) == 0 then
+			return
+		end
+
+		// Retire active block onto used_head
+		local cur_blk = heap.cur
+		if (cur_blk as usize) ~= 0 then
+			cur_blk.list_next = heap.used_head
+			heap.used_head = cur_blk
+			heap.cur = nil
+		end
+
+		heap.bump = 0
+		heap.limit = 0
+		local ub = heap.used_head
+		heap.used_head = nil
+		heap.used_blocks = 0
+
+		while (ub as usize) ~= 0 do
+			local ubn = ub.list_next
+			local mc: u64 = ub.mark_count as u64
+			if mc == 0 then
+				ub.scan_line = 1
+				ub.state = BlockState.FREE as u32
+				ub.list_next = heap.free_head
+				heap.free_head = ub
+			elseif mc < RECYC_LIMIT then
+				ub.scan_line = 1
+				ub.state = BlockState.RECYC as u32
+				ub.list_next = heap.recyc_head
+				heap.recyc_head = ub
+			else
+				ub.state = BlockState.FULL as u32
+				ub.list_next = nil
+			end
+			ub = ubn
+		end
+	end
+
+	// Major-GC pre-mark: clear mark_lines/mark_count on all_head and reset all worklists.
+	export function reset_all_marks(heap: *ImmixHeap)
+		calls none
+		if (heap as usize) == 0 then
+			return
+		end
+
+		heap.bump = 0
+		heap.limit = 0
+		heap.cur = nil
+		heap.free_head = nil
+		heap.recyc_head = nil
+		heap.used_head = nil
+		heap.used_blocks = 0
+
+		local ib = heap.all_head
+		while (ib as usize) ~= 0 do
+			ib.mark_lines[0] = 0
+			ib.mark_lines[1] = 0
+			ib.mark_lines[2] = 0
+			ib.mark_lines[3] = 0
+			ib.mark_count = 0
+			ib.scan_line = 1
+			ib.state = 0
+			ib.list_next = nil
+			ib = ib.all_next
+		end
+	end
+
+	// Major-GC post-mark: rebuild free_head, recyc_head, and full blocks from all_head.
+	export function rebuild_all(heap: *ImmixHeap)
+		calls none
+		if (heap as usize) == 0 then
+			return
+		end
+
+		heap.bump = 0
+		heap.limit = 0
+		heap.cur = nil
+		heap.free_head = nil
+		heap.recyc_head = nil
+		heap.used_head = nil
+		heap.used_blocks = 0
+
+		local ib = heap.all_head
+		while (ib as usize) ~= 0 do
+			local next_ib = ib.all_next
+			local mc: u64 = ib.mark_count as u64
+			if mc == 0 then
+				ib.scan_line = 1
+				ib.state = BlockState.FREE as u32
+				ib.list_next = heap.free_head
+				heap.free_head = ib
+			elseif mc < RECYC_LIMIT then
+				ib.scan_line = 1
+				ib.state = BlockState.RECYC as u32
+				ib.list_next = heap.recyc_head
+				heap.recyc_head = ib
+			else
+				ib.state = BlockState.FULL as u32
+				ib.list_next = nil
+			end
+			ib = next_ib
+		end
+	end
+end

@@ -1,0 +1,145 @@
+// std/ds/spsc.hydro — Layer 1: Arbitrary-Stride Acquire/Release SPSC Ring Buffer
+// Dependencies: Layer 0 Silicon (std/atomic.asm) — 100% freestanding, zero OS references
+// Portable across all 6 ABIs, explicit caller-owned storage.
+// Regions: text (0 bytes emitted on import)
+//
+// Design:
+//   - Cache-line separated consumer (`head`, line 0), producer (`tail`, line 1),
+//     and immutable metadata (`buf`, `elem_size`, `mask`, `cap`, line 2).
+//   - Monotonic 32-bit `head` and `tail` indices with power-of-two capacity
+//     `2 <= cap <= 0x80000000`; modulo 2^32 subtraction handles wraparound.
+//   - Arbitrary byte stride (`elem_size >= 1`) copied bytewise to handle odd
+//     strides and unaligned caller pointers cleanly.
+
+module_version 1, 0, 1
+
+import "../atomic.asm" as atom
+
+export struct SpscRing
+	head:      u32
+	_pad0:     [60]u8
+	tail:      u32
+	_pad1:     [60]u8
+	buf:       *u8
+	elem_size: u64
+	mask:      u32
+	cap:       u32
+	_pad2:     [40]u8
+end
+const assert(sizeof(SpscRing) == 192)
+
+region text
+
+export function init(ring: *SpscRing, buf: *u8, cap_pow2: usize, elem_size: usize): bool
+	if (ring as u64) == 0 or ((ring as u64) & 63) ~= 0 then
+		return false
+	end
+	if (buf as u64) == 0 then
+		return false
+	end
+	if cap_pow2 < 2 or cap_pow2 > 0x80000000 then
+		return false
+	end
+	if (cap_pow2 & (cap_pow2 - 1)) ~= 0 then
+		return false
+	end
+	if elem_size == 0 then
+		return false
+	end
+	local cap64: u64 = cap_pow2 as u64
+	local esz64: u64 = elem_size as u64
+	if esz64 > (0xFFFFFFFFFFFFFFFF / cap64) then
+		return false
+	end
+	local total: u64 = cap64 * esz64
+	local baddr: u64 = buf as u64
+	if (baddr + total) < baddr then
+		return false
+	end
+
+	ring.buf = buf
+	ring.elem_size = esz64
+	ring.mask = (cap64 - 1) as u32
+	ring.cap = cap64 as u32
+
+	atom.store_release_u32(&ring.head, 0)
+	atom.store_release_u32(&ring.tail, 0)
+	return true
+end
+
+export function push(ring: *SpscRing, src: *const u8): bool
+	if (ring as u64) == 0 or (src as u64) == 0 then
+		return false
+	end
+	local tail: u32 = atom.load_acquire_u32(&ring.tail)
+	local head: u32 = atom.load_acquire_u32(&ring.head)
+	local used: u32 = tail - head
+	if used == ring.cap then
+		return false
+	end
+	local idx: u64 = (tail & ring.mask) as u64
+	local esz: u64 = ring.elem_size
+	local dst: *u8 = ((ring.buf as u64) + idx * esz) as *u8
+	local i: u64 = 0
+	while i < esz do
+		dst[i] = src[i]
+		i = i + 1
+	end
+	atom.store_release_u32(&ring.tail, tail + 1)
+	return true
+end
+
+export function pop(ring: *SpscRing, dst: *u8): bool
+	if (ring as u64) == 0 then
+		return false
+	end
+	local head: u32 = atom.load_acquire_u32(&ring.head)
+	local tail: u32 = atom.load_acquire_u32(&ring.tail)
+	if head == tail then
+		return false
+	end
+	if (dst as u64) ~= 0 then
+		local idx: u64 = (head & ring.mask) as u64
+		local esz: u64 = ring.elem_size
+		local src: *const u8 = ((ring.buf as u64) + idx * esz) as *const u8
+		local i: u64 = 0
+		while i < esz do
+			dst[i] = src[i]
+			i = i + 1
+		end
+	end
+	atom.store_release_u32(&ring.head, head + 1)
+	return true
+end
+
+export function len(ring: *const SpscRing): u32
+	if (ring as u64) == 0 then
+		return 0
+	end
+	local head: u32 = atom.load_acquire_u32(&ring.head)
+	local tail: u32 = atom.load_acquire_u32(&ring.tail)
+	return tail - head
+end
+
+export function capacity(ring: *const SpscRing): u32
+	if (ring as u64) == 0 then
+		return 0
+	end
+	return ring.cap
+end
+
+export function is_empty(ring: *const SpscRing): bool
+	if (ring as u64) == 0 then
+		return true
+	end
+	return len(ring) == 0
+end
+
+export function is_full(ring: *const SpscRing): bool
+	if (ring as u64) == 0 then
+		return false
+	end
+	return len(ring) == ring.cap
+end
+
+end

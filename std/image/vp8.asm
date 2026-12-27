@@ -39,22 +39,26 @@ contract _hydro_cb_49
 					module_version 1, 0, 0
 					import "std/image/types.asm" as it
 					MAX_DIM = 16383
-					_YMode__DC = 0
-					_YMode__V = 1
-					_YMode__H = 2
-					_YMode__TM = 3
-					_YMode__B = 4
+					enum _YMode
+						DC = 0
+						V = 1
+						H = 2
+						TM = 3
+						B = 4
+					end
 
-					_BMode__DC = 0
-					_BMode__TM = 1
-					_BMode__VE = 2
-					_BMode__HE = 3
-					_BMode__LD = 4
-					_BMode__RD = 5
-					_BMode__VR = 6
-					_BMode__VL = 7
-					_BMode__HD = 8
-					_BMode__HU = 9
+					enum _BMode
+						DC = 0
+						TM = 1
+						VE = 2
+						HE = 3
+						LD = 4
+						RD = 5
+						VR = 6
+						VL = 7
+						HD = 8
+						HU = 9
+					end
 
 					IDCT_C1 = 20091
 					IDCT_C2 = 35468

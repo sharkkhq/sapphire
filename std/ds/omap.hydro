@@ -1,0 +1,261 @@
+// Insertion-ordered entries with a separate open-addressed u32 index.
+module_version 1, 0, 0
+
+export const EMPTY: u32 = 0xffffffff
+export const TOMBSTONE: u32 = 0xfffffffe
+const MAX_CAPACITY: u64 = 0x40000000
+
+export struct OMapEntry
+	key: u64
+	val: u64
+	state: u64
+end
+const assert(sizeof(OMapEntry) == 24)
+
+export struct OMapHooks
+	ctx: u64
+	alloc_fn: u64
+	free_fn: u64
+end
+const assert(sizeof(OMapHooks) == 24)
+
+export struct OMap
+	entries: u64
+	index: u64
+	cap: u64
+	len: u64
+	entry_count: u64
+	tombstones: u64
+	hook_ctx: u64
+	alloc_fn: u64
+	free_fn: u64
+end
+const assert(sizeof(OMap) == 72)
+
+type Allocate = function(*u8, usize): *u8
+type Release = function(*u8, *u8, usize)
+
+region text, align=16
+
+export function omap_hash_u64(key: u64): u64 // advise:ignore prefix-stutter
+	local h = (key ^ (key >> 33)) * 0xff51afd7ed558ccd
+	h = (h ^ (h >> 33)) * 0xc4ceb9fe1a85ec53
+	return h ^ (h >> 33)
+end
+
+export function omap_clear(map: *OMap) // advise:ignore prefix-stutter
+	if (map as usize) == 0 then return end
+	map.len = 0
+	map.entry_count = 0
+	map.tombstones = 0
+	if map.index == 0 then return end
+	local index = map.index as *u32
+	local i: u64 = 0
+	while i < map.cap do
+		index[i] = EMPTY
+		i += 1
+	end
+end
+
+export function omap_init(map: *OMap, entries: *OMapEntry, index: *u32, cap_pow2: usize): bool // advise:ignore prefix-stutter
+	if (map as usize) == 0 or (entries as usize) == 0 or (index as usize) == 0 then return false end
+	if cap_pow2 < 2 or (cap_pow2 as u64) > MAX_CAPACITY or (cap_pow2 & (cap_pow2 - 1)) ~= 0 then return false end
+	map.entries = entries as u64
+	map.index = index as u64
+	map.cap = cap_pow2 as u64
+	map.hook_ctx = 0
+	map.alloc_fn = 0
+	map.free_fn = 0
+	omap_clear(map)
+	return true
+end
+
+function _release(map: *const OMap, entries: u64, index: u64, capacity: u64)
+	if map.free_fn == 0 or capacity == 0 then return end
+	local release = map.free_fn as Release
+	local context = map.hook_ctx as *u8
+	if entries ~= 0 then release(context, entries as *u8, (capacity as usize) * sizeof(OMapEntry)) end
+	if index ~= 0 then release(context, index as *u8, (capacity as usize) * 4) end
+end
+
+// Allocate both arrays before publishing either one.
+function _allocate(hooks: *const OMapHooks, capacity: usize): (u64, u64)
+	local allocate = hooks.alloc_fn as Allocate
+	local context = hooks.ctx as *u8
+	local bytes = capacity * sizeof(OMapEntry)
+	local entries = allocate(context, bytes)
+	if (entries as usize) == 0 then return 0, 0 end
+	local index = allocate(context, capacity * 4)
+	if (index as usize) == 0 then
+		if hooks.free_fn ~= 0 then
+			local release = hooks.free_fn as Release
+			release(context, entries, bytes)
+		end
+		return 0, 0
+	end
+	return entries as u64, index as u64
+end
+
+export function omap_init_alloc(map: *OMap, initial_cap: usize, hooks: *const OMapHooks): bool // advise:ignore prefix-stutter
+	if (map as usize) == 0 or (hooks as usize) == 0 or hooks.alloc_fn == 0 then return false end
+	if (initial_cap as u64) > MAX_CAPACITY then return false end
+	local capacity: usize = 8
+	while capacity < initial_cap do capacity *= 2 end
+	local entries, index = _allocate(hooks, capacity)
+	if not omap_init(map, entries as *OMapEntry, index as *u32, capacity) then return false end
+	map.hook_ctx = hooks.ctx
+	map.alloc_fn = hooks.alloc_fn
+	map.free_fn = hooks.free_fn
+	return true
+end
+
+export function omap_destroy(map: *OMap) // advise:ignore prefix-stutter
+	if (map as usize) == 0 then return end
+	_release(map, map.entries, map.index, map.cap)
+	map.entries = 0
+	map.index = 0
+	map.cap = 0
+	map.hook_ctx = 0
+	map.alloc_fn = 0
+	map.free_fn = 0
+	omap_clear(map)
+end
+
+export function omap_len(map: *const OMap): usize // advise:ignore prefix-stutter
+	if (map as usize) == 0 then return 0 end
+	return map.len as usize
+end
+
+// A full index may have tombstones but no EMPTY terminator.
+function _probe(map: *const OMap, key: u64): *u32
+	local entries = map.entries as *const OMapEntry
+	local index = map.index as *u32
+	local mask = map.cap - 1
+	local slot = omap_hash_u64(key) & mask
+	local first = 0 as *u32
+	local remaining = map.cap
+	while remaining ~= 0 do
+		local value = index[slot]
+		if value >= TOMBSTONE then
+			if (first as usize) == 0 then first = &index[slot] end
+			if value == EMPTY then break end
+		elseif entries[value].key == key then
+			return &index[slot]
+		end
+		slot = (slot + 1) & mask
+		remaining -= 1
+	end
+	return first
+end
+
+export function omap_get(map: *const OMap, key: u64): (u64, bool) // advise:ignore prefix-stutter
+	if omap_len(map) == 0 then return 0, false end
+	local slot = _probe(map, key)
+	if (slot as usize) == 0 or slot[0] >= TOMBSTONE then return 0, false end
+	local entries = map.entries as *const OMapEntry
+	return entries[slot[0]].val, true
+end
+
+export function omap_del(map: *OMap, key: u64): bool // advise:ignore prefix-stutter, c-ism-naming
+	if omap_len(map) == 0 then return false end
+	local slot = _probe(map, key)
+	if (slot as usize) == 0 or slot[0] >= TOMBSTONE then return false end
+	local entries = map.entries as *OMapEntry
+	entries[slot[0]].state = 0
+	slot[0] = TOMBSTONE
+	map.len -= 1
+	map.tombstones += 1
+	return true
+end
+
+// In-place compaction is safe because the write cursor never passes the read cursor.
+function _rebuild(map: *OMap, grow: bool): bool
+	local old_entries = map.entries
+	local old_index = map.index
+	local old_capacity = map.cap
+	local count = map.entry_count
+	if grow then
+		if old_capacity >= MAX_CAPACITY then return false end
+		local hooks: OMapHooks
+		hooks.ctx = map.hook_ctx
+		hooks.alloc_fn = map.alloc_fn
+		hooks.free_fn = map.free_fn
+		local new_entries, new_index = _allocate(&hooks, (old_capacity as usize) * 2)
+		if new_entries == 0 then return false end
+		map.entries = new_entries
+		map.index = new_index
+		map.cap = old_capacity * 2
+	end
+	omap_clear(map)
+	local source = old_entries as *const OMapEntry
+	local dest = map.entries as *OMapEntry
+	local index = map.index as *u32
+	local mask = map.cap - 1
+	local i: u64 = 0
+	local written: u64 = 0
+	while i < count do
+		if source[i].state ~= 0 then
+			local key = source[i].key
+			dest[written].key = key
+			dest[written].val = source[i].val
+			dest[written].state = 1
+			local slot = omap_hash_u64(key) & mask
+			while index[slot] ~= EMPTY do slot = (slot + 1) & mask end
+			index[slot] = written as u32
+			written += 1
+		end
+		i += 1
+	end
+	map.len = written
+	map.entry_count = written
+	if grow then _release(map, old_entries, old_index, old_capacity) end
+	return true
+end
+
+export function omap_set(map: *OMap, key: u64, val: u64): bool // advise:ignore prefix-stutter
+	if (map as usize) == 0 or map.cap == 0 then return false end
+	local full = map.entry_count >= map.cap
+	if map.alloc_fn ~= 0 then
+		if full or (map.len + map.tombstones + 1) * 4 > map.cap * 3 then
+			if not _rebuild(map, map.len * 2 >= map.cap) then return false end
+		end
+	elseif full and map.len < map.cap then
+		if not _rebuild(map, false) then return false end
+	end
+	local slot = _probe(map, key)
+	if (slot as usize) == 0 then return false end
+	local entries = map.entries as *OMapEntry
+	if slot[0] < TOMBSTONE then
+		entries[slot[0]].val = val
+		return true
+	end
+	local i = map.entry_count
+	if i >= map.cap then return false end
+	if slot[0] == TOMBSTONE then map.tombstones -= 1 end
+	entries[i].key = key
+	entries[i].val = val
+	entries[i].state = 1
+	slot[0] = i as u32
+	map.entry_count += 1
+	map.len += 1
+	return true
+end
+
+export function omap_iter_next(map: *const OMap, cursor: *usize, out_key: *u64, out_val: *u64): bool // advise:ignore prefix-stutter
+	if (map as usize) == 0 or (cursor as usize) == 0 then return false end
+	local entries = map.entries as *const OMapEntry
+	local i = cursor[0] as u64
+	while i < map.entry_count do
+		if entries[i].state ~= 0 then
+			if (out_key as usize) ~= 0 then out_key[0] = entries[i].key end
+			if (out_val as usize) ~= 0 then out_val[0] = entries[i].val end
+			cursor[0] = (i + 1) as usize
+			return true
+		end
+		i += 1
+	end
+	cursor[0] = i as usize
+	return false
+end
+
+end

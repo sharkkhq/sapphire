@@ -1,0 +1,122 @@
+// std/usb/hub.hydro — Layer 1: USB 2.0/3.2 Hub Class Descriptors, Setup Builders & xHCI Route Strings
+// Dependencies: std/usb/desc.asm (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/usb/desc.asm" as desc
+
+export const DT_HUB:    u16 = 0x29
+export const DT_SS_HUB: u16 = 0x2A
+
+export const RT_HUB_IN:   u8 = 0xA0
+export const RT_PORT_OUT: u8 = 0x23
+export const RT_PORT_IN:  u8 = 0xA3
+
+export const PORT_FEAT_RESET:        u16 = 4
+export const PORT_FEAT_POWER:        u16 = 8
+export const PORT_FEAT_C_CONNECTION: u16 = 16
+export const PORT_FEAT_C_RESET:      u16 = 20
+
+export const PORT_STAT_CONN:       u16 = 1 << 0
+export const PORT_STAT_ENABLE:     u16 = 1 << 1
+export const PORT_STAT_RESET:      u16 = 1 << 4
+export const PORT_STAT_POWER:      u16 = 1 << 8
+export const PORT_STAT_LOW_SPEED:  u16 = 1 << 9
+export const PORT_STAT_HIGH_SPEED: u16 = 1 << 10
+
+export const PORT_CHG_CONN:  u16 = 1 << 0
+export const PORT_CHG_RESET: u16 = 1 << 4
+
+export struct HubDesc, packed
+	length:             u8
+	desc_type:          u8
+	num_ports:          u8
+	characteristics:    u16
+	pwr_on_to_pwr_good: u8
+	hub_contr_current:  u8
+	device_removable:   u8
+	port_pwr_ctrl_mask: u8
+end
+const assert(sizeof(HubDesc) == 9)
+
+export struct HubPortStatus, packed
+	status: u16
+	change: u16
+end
+const assert(sizeof(HubPortStatus) == 4)
+
+region text
+
+export function setup_get_hub_desc(dst: *desc.SetupPacket, is_ss: bool, max_len: u16)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.request_type = RT_HUB_IN
+	dst.request = desc.REQ_GET_DESCRIPTOR as u8
+	if ((is_ss as u64) & 0xFF) ~= 0 then
+		dst.value = DT_SS_HUB << 8
+	else
+		dst.value = DT_HUB << 8
+	end
+	dst.index = 0
+	dst.length = max_len
+end
+
+export function setup_get_port_status(dst: *desc.SetupPacket, port: u16)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.request_type = RT_PORT_IN
+	dst.request = desc.REQ_GET_STATUS as u8
+	dst.value = 0
+	dst.index = port
+	dst.length = 4
+end
+
+export function setup_set_port_feature(dst: *desc.SetupPacket, port: u16, feature: u16)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.request_type = RT_PORT_OUT
+	dst.request = desc.REQ_SET_FEATURE as u8
+	dst.value = feature
+	dst.index = port
+	dst.length = 0
+end
+
+export function setup_clear_port_feature(dst: *desc.SetupPacket, port: u16, feature: u16)
+	if (dst as u64) == 0 then
+		return
+	end
+	dst.request_type = RT_PORT_OUT
+	dst.request = desc.REQ_CLEAR_FEATURE as u8
+	dst.value = feature
+	dst.index = port
+	dst.length = 0
+end
+
+export function route_string_append(parent_route: u32, depth: u8, port_num: u8): u32
+	local route: u32 = parent_route & 0xFFFFF
+	if port_num == 0 then
+		return route
+	end
+	local p: u32 = port_num as u32
+	if p > 15 then
+		p = 15
+	end
+	if depth == 0 then
+		route = (route & 0xFFFF0) | p
+	elseif depth == 1 then
+		route = (route & 0xFFF0F) | (p << 4)
+	elseif depth == 2 then
+		route = (route & 0xFF0FF) | (p << 8)
+	elseif depth == 3 then
+		route = (route & 0xF0FFF) | (p << 12)
+	elseif depth == 4 then
+		route = (route & 0x0FFFF) | (p << 16)
+	end
+	return route & 0xFFFFF
+end
+
+end

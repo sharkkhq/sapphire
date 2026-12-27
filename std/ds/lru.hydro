@@ -1,0 +1,176 @@
+// Fixed-capacity cache: nodes followed by hash bucket heads in caller storage.
+module_version 1, 0, 0
+
+export const NONE: u32 = 0xffffffff
+
+export struct LruNode
+	key: u64
+	val: u64
+	prev: u32
+	next: u32
+	hnext: u32
+	in_use: u32
+end
+const assert(sizeof(LruNode) == 32)
+
+export struct LruCache
+	nodes: u64
+	buckets: u64
+	bucket_mask: u32
+	cap: u32
+	len: u32
+	head: u32
+	tail: u32
+	free_head: u32
+end
+const assert(sizeof(LruCache) == 40)
+
+region text, align=16
+
+export function buffer_size(cap: u32, bucket_cap_pow2: u32): usize
+	if cap == 0 or cap == NONE or bucket_cap_pow2 < 2 then return 0 end
+	if (bucket_cap_pow2 & (bucket_cap_pow2 - 1)) ~= 0 then return 0 end
+	return (cap as usize) * sizeof(LruNode) + (bucket_cap_pow2 as usize) * 4
+end
+
+export function init(cache: *LruCache, buf: *u8, cap: u32, bucket_cap_pow2: u32): bool
+	if (cache as usize) == 0 or (buf as usize) == 0 or ((buf as usize) & 7) ~= 0 then return false end
+	if buffer_size(cap, bucket_cap_pow2) == 0 then return false end
+	cache.nodes = buf as u64
+	cache.buckets = cache.nodes + (cap as u64) * (sizeof(LruNode) as u64)
+	cache.bucket_mask = bucket_cap_pow2 - 1
+	cache.cap = cap
+	clear(cache)
+	return true
+end
+
+export function clear(cache: *LruCache)
+	if (cache as usize) == 0 or cache.nodes == 0 then return end
+	local nodes = cache.nodes as *LruNode
+	local i: u32 = 0
+	while i < cache.cap do
+		nodes[i].prev = NONE
+		nodes[i].next = i + 1
+		if i + 1 == cache.cap then nodes[i].next = NONE end
+		nodes[i].hnext = NONE
+		nodes[i].in_use = 0
+		i += 1
+	end
+	local buckets = cache.buckets as *u32
+	i = 0
+	while i <= cache.bucket_mask do
+		buckets[i] = NONE
+		i += 1
+	end
+	cache.len = 0
+	cache.head = NONE
+	cache.tail = NONE
+	cache.free_head = 0
+end
+
+function _bucket(cache: *const LruCache, key: u64): *u32
+	local z = (key ^ (key >> 30)) * 0xbf58476d1ce4e5b9
+	z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+	local buckets = cache.buckets as *u32
+	return &buckets[((z ^ (z >> 31)) as u32) & cache.bucket_mask]
+end
+
+// Return the incoming link so removal needs no special case for the bucket head.
+function _find(nodes: *LruNode, bucket: *u32, key: u64): *u32
+	local link = bucket
+	while link[0] ~= NONE and nodes[link[0]].key ~= key do
+		link = &nodes[link[0]].hnext
+	end
+	return link
+end
+
+function _unlink(cache: *LruCache, node: *LruNode)
+	local nodes = cache.nodes as *LruNode
+	if node.prev == NONE then cache.head = node.next else nodes[node.prev].next = node.next end
+	if node.next == NONE then cache.tail = node.prev else nodes[node.next].prev = node.prev end
+end
+
+function _front(cache: *LruCache, index: u32)
+	local nodes = cache.nodes as *LruNode
+	nodes[index].prev = NONE
+	nodes[index].next = cache.head
+	if cache.head == NONE then cache.tail = index else nodes[cache.head].prev = index end
+	cache.head = index
+end
+
+export function peek(cache: *const LruCache, key: u64): (u64, bool)
+	if (cache as usize) == 0 then return 0, false end
+	local nodes = cache.nodes as *LruNode
+	local link = _find(nodes, _bucket(cache, key), key)
+	if link[0] == NONE then return 0, false end
+	return nodes[link[0]].val, true
+end
+
+export function get(cache: *LruCache, key: u64): (u64, bool)
+	if (cache as usize) == 0 then return 0, false end
+	local nodes = cache.nodes as *LruNode
+	local link = _find(nodes, _bucket(cache, key), key)
+	local index = link[0]
+	if index == NONE then return 0, false end
+	if index ~= cache.head then
+		_unlink(cache, &nodes[index])
+		_front(cache, index)
+	end
+	return nodes[index].val, true
+end
+
+export function put(cache: *LruCache, key: u64, val: u64): bool
+	if (cache as usize) == 0 then return false end
+	local nodes = cache.nodes as *LruNode
+	local bucket = _bucket(cache, key)
+	local link = _find(nodes, bucket, key)
+	local index = link[0]
+	if index ~= NONE then
+		nodes[index].val = val
+		if index == cache.head then return true end
+		_unlink(cache, &nodes[index])
+	else
+		index = cache.free_head
+		if index ~= NONE then
+			cache.free_head = nodes[index].next
+			cache.len += 1
+		else
+			index = cache.tail
+			local old = nodes[index].key
+			local incoming = _find(nodes, _bucket(cache, old), old)
+			incoming[0] = nodes[index].hnext
+			_unlink(cache, &nodes[index])
+		end
+		nodes[index].key = key
+		nodes[index].val = val
+		nodes[index].in_use = 1
+		nodes[index].hnext = bucket[0]
+		bucket[0] = index
+	end
+	_front(cache, index)
+	return true
+end
+
+export function remove(cache: *LruCache, key: u64): (u64, bool)
+	if (cache as usize) == 0 then return 0, false end
+	local nodes = cache.nodes as *LruNode
+	local link = _find(nodes, _bucket(cache, key), key)
+	local index = link[0]
+	if index == NONE then return 0, false end
+	local node = &nodes[index]
+	link[0] = node.hnext
+	_unlink(cache, node)
+	node.in_use = 0
+	node.hnext = NONE
+	node.next = cache.free_head
+	cache.free_head = index
+	cache.len -= 1
+	return node.val, true
+end
+
+export function len(cache: *const LruCache): u32
+	if (cache as usize) == 0 then return 0 end
+	return cache.len
+end
+
+end

@@ -363,7 +363,7 @@ d = json.loads(sys.argv[1])
 assert d["module"] == "hashmap" and d["symbol"] == "put" and d["region"] == "text", d
 assert d["contract"]["stack_max"] == 0 and d["contract"]["stack_net"] == 0, d
 PY
-J_BOUND="$("$KY" query symbol "$ROOT/std/ds/lru.asm" get --target sysv_x64 --check-unemitted --json)"
+J_BOUND="$("$KY" query symbol "$ROOT/std/ds/bytebuf.asm" push_u64_dec --target sysv_x64 --check-unemitted --json)"
 python3 - "$J_BOUND" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])

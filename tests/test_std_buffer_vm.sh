@@ -255,7 +255,8 @@ _start:
 			movi @a1, 0x8000000000000001
 			a2 = 1
 			invoke growth.next_capacity
-			if r0 ~= a1 then
+			movi @t0, 0x8000000000000001
+			if r0 ~= t0 then
 				a0 = 11
 				invoke fail
 			end

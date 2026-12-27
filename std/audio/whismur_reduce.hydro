@@ -1,0 +1,44 @@
+// std/audio/whismur_reduce.hydro — Layer 1: Deterministic Fixed-Order Lane Reducer
+// Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
+// Dependencies: std/audio/whismur_types.asm (0 bytes on import, zero OS imports, zero hidden allocation).
+// Regions: text (align=16)
+
+module_version 1, 0, 0
+
+import "whismur_types.asm" as wt
+
+const _F32_ABS_MASK: u32 = 0x7FFFFFFF
+const _F32_INF_BITS: u32 = 0x7F800000
+
+region text
+
+export function reduce(lanes: *const wt.Lane, count: usize, dst: *f32, samples: usize)
+	if samples == 0 then
+		return
+	end
+	local s: usize = 0
+	while s < samples do
+		local acc: f32 = 0.0
+		local i: usize = 0
+		while i < count do
+			local src_u32: *const u32 = lanes[i].output as *const u32
+			local bits: u32 = src_u32[s]
+			if (bits & _F32_ABS_MASK) >= _F32_INF_BITS then
+				bits = 0
+			end
+			local sample: f32 = (&bits as *const f32)[0]
+			acc = acc + sample
+			i = i + 1
+		end
+		if acc < -1.0 then
+			acc = -1.0
+		end
+		if acc > 1.0 then
+			acc = 1.0
+		end
+		dst[s] = acc
+		s = s + 1
+	end
+end
+
+end

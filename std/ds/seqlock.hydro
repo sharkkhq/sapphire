@@ -1,0 +1,117 @@
+// std/ds/seqlock.hydro — Layer 1: Seqlock with Strict AArch64 + x86-64 Barriers
+// Dependencies: Layer 0 Silicon (std/atomic.asm) — 100% freestanding, zero OS references
+// Portable across all 6 ABIs, explicit caller-owned storage.
+// Regions: text (0 bytes emitted on import)
+//
+// Design:
+//   - Single 64-byte cache-line isolated monotonic sequence counter (`seq`).
+//     Even = stable, odd = write in progress.
+//   - Strict ARMv8/AArch64 + x86-64 TSO memory ordering:
+//       * `write_begin`: store odd `seq` (release) followed by
+//         `fence_release` (`dmb ish`) so payload writes cannot hoist before it.
+//       * `write_end`: store even `seq` with `stlr` (release) so prior
+//         payload writes are visible before the even counter.
+//       * `read_retry`: `fence_acquire` (`dmb ishld`) BEFORE reloading
+//         `seq` so earlier payload reads cannot sink past the reload.
+
+module_version 1, 0, 0
+
+import "../atomic.asm" as atom
+
+export struct Seqlock
+	seq:  u64
+	_pad: [56]u8
+end
+
+const assert(sizeof(Seqlock) == 64)
+
+region text
+
+export function init(sl: *Seqlock)
+	if (sl as u64) == 0 then
+		return
+	end
+	atom.store_release_u64(&sl.seq, 0)
+end
+
+export function write_begin(sl: *Seqlock)
+	if (sl as u64) == 0 then
+		return
+	end
+	local cur: u64 = atom.load_acquire_u64(&sl.seq)
+	atom.store_release_u64(&sl.seq, cur + 1)
+	atom.fence_release()
+end
+
+export function write_end(sl: *Seqlock)
+	if (sl as u64) == 0 then
+		return
+	end
+	local cur: u64 = atom.load_acquire_u64(&sl.seq)
+	atom.store_release_u64(&sl.seq, cur + 1)
+end
+
+export function read_begin(sl: *const Seqlock): u64
+	if (sl as u64) == 0 then
+		return 0
+	end
+	local seq: u64 = atom.load_acquire_u64(&sl.seq)
+	while (seq & 1) ~= 0 do
+		atom.spin_hint()
+		seq = atom.load_acquire_u64(&sl.seq)
+	end
+	return seq
+end
+
+export function read_retry(sl: *const Seqlock, start_seq: u64): bool
+	if (sl as u64) == 0 then
+		return true
+	end
+	atom.fence_acquire()
+	local cur: u64 = atom.load_acquire_u64(&sl.seq)
+	return cur ~= start_seq
+end
+
+export function write_copy(sl: *Seqlock, dst: *u8, src: *const u8, len: usize)
+	if (sl as u64) == 0 then
+		return
+	end
+	if len ~= 0 then
+		if (dst as u64) == 0 or (src as u64) == 0 then
+			return
+		end
+	end
+	write_begin(sl)
+	local i: usize = 0
+	while i < len do
+		dst[i] = src[i]
+		i = i + 1
+	end
+	write_end(sl)
+end
+
+export function read_copy(sl: *const Seqlock, src: *const u8, dst: *u8, len: usize): bool
+	if (sl as u64) == 0 then
+		return false
+	end
+	if len ~= 0 then
+		if (src as u64) == 0 or (dst as u64) == 0 then
+			return false
+		end
+	end
+	local seq: u64 = atom.load_acquire_u64(&sl.seq)
+	if (seq & 1) ~= 0 then
+		return false
+	end
+	local i: usize = 0
+	while i < len do
+		dst[i] = src[i]
+		i = i + 1
+	end
+	if read_retry(sl, seq) then
+		return false
+	end
+	return true
+end
+
+end
