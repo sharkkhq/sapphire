@@ -1,0 +1,4012 @@
+// std/regex/compile.hydro — Layer 1: Freestanding Non-Recursive Thompson NFA + Reverse NFA + ByteClasses + Prefilter Compiler
+// Dependencies: std/mem.asm, std/scan.asm, std/regex/types.asm (0 bytes emitted on import)
+// Regions: text (GP-only, pin-safe, 6-ABI)
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as mem
+import "std/scan.asm" as scan
+import "std/regex/types.asm" as rt
+
+const _NFA_DANGLE: u64 = 0xFFFFFFFE
+
+struct _ParseFrame
+	alt_start: u32   // +0   start of alternation chain (NFA_NONE if empty)
+	alt_outs: u32   // +4   combined dangling outs of completed branches
+	has_alt: u32   // +8   1 if at least one '|' seen in this frame
+	seq_start: u32   // +12  concatenation sequence start
+	seq_outs: u32   // +16  concatenation sequence dangling outs
+	atom_start: u32   // +20  last atom start
+	atom_outs: u32   // +24  last atom dangling outs
+	atom_has: u32   // +28  1 if quantifiable atom present
+	atom_lo: u32   // +32  nfa_len before last atom (for cloning)
+	atom_hi: u32   // +36  nfa_len after last atom (for cloning)
+	atom_cap_lo: u32   // +40  first capture group inside last atom
+	atom_cap_hi: u32   // +44  one-past-last capture group inside last atom
+	grp_cap_idx: u32   // +48  0 = non-capturing, >=1 = capturing group index
+	saved_flags: u32   // +52  flags to restore on ')'
+	grp_lo: u32   // +56  nfa_len when '(' opened
+	grp_cap_lo: u32   // +60  re.num_caps when '(' opened
+end
+const assert(sizeof(_ParseFrame) == 64)
+
+struct _ParseState
+	re: u64       // +0   *RegexObj
+	pat: u64       // +8   *const u8
+	pat_len: u64       // +16  usize
+	pos: u64       // +24  current byte offset
+	flags: u32       // +32  active RE_FLAG_*
+	err: u32       // +36  ReStatus (0 = OK)
+	stk_ptr: u64       // +40  *_ParseFrame
+	stk_len: u32       // +48  active frame count
+	stk_cap: u32       // +52  allocated frame capacity
+end
+const assert(sizeof(_ParseState) == 56)
+
+type _cb_alloc = function(u64, u64): u64
+
+type _cb_realloc = function(u64, u64, u64, u64): u64
+
+type _cb_free = function(u64, u64, u64)
+
+enum _RangePhase: u32
+	Start = 0
+	Block = 1
+	Merge = 2
+end
+
+enum _ClassPhase: u32
+	Start = 0
+	Item = 1
+	RangeEnd = 2
+	NegatedDashClass = 3
+	DashClass = 4
+	AddRange = 5
+	NegatedClass = 6
+	Shorthand = 7
+	Codepoint = 8
+	EmitBits = 9
+	Multibyte = 10
+	SyntaxError = 11
+	OutOfMemory = 12
+end
+
+enum _PatternPhase: u32
+	Start = 0
+	Token = 1
+	GroupName = 2
+	Flags = 3
+	OpenCapture = 4
+	NegativeEscape = 5
+	PositiveEscape = 6
+	Shorthand = 7
+	Literal = 8
+	Codepoint = 9
+	CasePair = 10
+	SetAtom = 11
+	Quantifier = 12
+	SyntaxError = 13
+	OutOfMemory = 14
+end
+
+enum _ReversePhase: u32
+	CountEdges = 0
+	State = 1
+	LabeledEdge = 2
+	NextState = 3
+end
+
+enum _LiteralPhase: u32
+	Scan = 0
+	Suffix = 1
+	CompareSuffix = 2
+	SelectFilter = 3
+end
+
+region text, align=16
+
+function _re_alloc(address: u64, size: u64): u64
+	local cfg = address as *const rt.RegexConfig
+	if cfg.alloc_fn == 0 then return 0 end
+	local allocate = cfg.alloc_fn as _cb_alloc
+	return allocate(cfg.alloc_ctx, size)
+end
+
+function _re_free(address: u64, data: u64, size: u64)
+	local cfg = address as *const rt.RegexConfig
+	if data == 0 or cfg.free_fn == 0 then return end
+	local release = cfg.free_fn as _cb_free
+	release(cfg.alloc_ctx, data, size)
+end
+
+function _re_realloc(address: u64, data: u64, old_size: u64, size: u64): u64
+	local cfg = address as *const rt.RegexConfig
+	if cfg.realloc_fn ~= 0 then
+		local resize = cfg.realloc_fn as _cb_realloc
+		return resize(cfg.alloc_ctx, data, old_size, size)
+	end
+	local result = _re_alloc(address, size)
+	if result ~= 0 and data ~= 0 then
+		local count = old_size
+		if size < count then count = size end
+		if count ~= 0 then mem.copy(result as *u8, data as *const u8, count as usize) end
+		_re_free(address, data, old_size)
+	end
+	return result
+end
+
+export function config_init(cfg: *rt.RegexConfig, ctx: u64, alloc_fn: u64, free_fn: u64)
+	cfg.alloc_ctx = ctx
+	cfg.alloc_fn = alloc_fn
+	cfg.realloc_fn = 0
+	cfg.free_fn = free_fn
+	cfg.find_byte_fn = scan.find_byte_scalar as u64
+	cfg.find_byte2_fn = scan.find_byte2_scalar as u64
+	cfg.find_byte3_fn = scan.find_byte3_scalar as u64
+	cfg.find_mem_fn = scan.find_mem_scalar as u64
+	cfg.teddy1_fn = scan.teddy_1mask_scalar as u64
+	cfg.teddy2_fn = scan.teddy_2mask_scalar as u64
+end
+
+export function config_set_realloc(cfg: *rt.RegexConfig, realloc_fn: u64)
+	cfg.realloc_fn = realloc_fn
+end
+
+export function config_set_find_bytes(cfg: *rt.RegexConfig, f1: u64, f2: u64, f3: u64)
+	if f1 ~= 0 then cfg.find_byte_fn = f1 end
+	if f2 ~= 0 then cfg.find_byte2_fn = f2 end
+	if f3 ~= 0 then cfg.find_byte3_fn = f3 end
+end
+
+export function config_set_find_multi(cfg: *rt.RegexConfig, fmem: u64, t1: u64, t2: u64)
+	if fmem ~= 0 then cfg.find_mem_fn = fmem end
+	if t1 ~= 0 then cfg.teddy1_fn = t1 end
+	if t2 ~= 0 then cfg.teddy2_fn = t2 end
+end
+
+export function num_captures(re: *const u8): u32
+	if re as u64 == 0 then return 0 end
+	return (re as *const rt.RegexObj).num_caps
+end
+
+function _nfa_reserve(address: u64, extra: u64): u64
+	local re = address as *rt.RegexObj
+	local need = (re.nfa_len as u64) + extra
+	local capacity = re.nfa_cap as u64
+	if need <= capacity then return 1 end
+	if capacity < 32 then capacity = 32 end
+	while capacity < need do capacity <<= 1 end
+	local data = _re_realloc(address, re.nfa_ptr, (re.nfa_cap as u64) << 4, capacity << 4)
+	if data == 0 then return 0 end
+	re.nfa_ptr = data
+	re.nfa_cap = capacity as u32
+	return 1
+end
+
+function _nfa_emit(address: u64, op: u64, aux: u64, target: u64): u64
+	if _nfa_reserve(address, 1) == 0 then return rt.NFA_NONE end
+	local re = address as *rt.RegexObj
+	local states = re.nfa_ptr as *rt.NfaState
+	local id = re.nfa_len
+	re.nfa_len += 1
+	states[id].op = op as u8
+	states[id].pad0 = 0
+	states[id].pad1 = 0
+	states[id].aux = aux as u32
+	states[id].out1 = target as u32
+	states[id].out2 = rt.NFA_NONE as u32
+	return id as u64
+end
+
+function _nfa_emit_split(address: u64, first: u64, second: u64): u64
+	local id = _nfa_emit(address, rt.NfaOp.SPLIT, 0, first)
+	if id ~= rt.NFA_NONE then
+		local states = (address as *rt.RegexObj).nfa_ptr as *rt.NfaState
+		states[id].out2 = second as u32
+	end
+	return id
+end
+
+// A pending edge encodes the state index and one bit selecting its output.
+function _nfa_patch(address: u64, edge: u64, target: u64)
+	local states = (address as *rt.RegexObj).nfa_ptr as *rt.NfaState
+	while edge ~= rt.NFA_NONE do
+		local state = &states[edge >> 1]
+		if (edge & 1) == 0 then
+			edge = state.out1 as u64
+			state.out1 = target as u32
+		else
+			edge = state.out2 as u64
+			state.out2 = target as u32
+		end
+	end
+end
+
+function _nfa_append(address: u64, first: u64, second: u64): u64
+	if first == rt.NFA_NONE then return second end
+	if second == rt.NFA_NONE then return first end
+	local states = (address as *rt.RegexObj).nfa_ptr as *rt.NfaState
+	local edge = first
+	while true do
+		local state = &states[edge >> 1]
+		local link = &state.out1
+		if (edge & 1) ~= 0 then link = &state.out2 end
+		edge = link[0] as u64
+		if edge == rt.NFA_NONE then
+			link[0] = second as u32
+			return first
+		end
+	end
+end
+
+function _nfa_clone(a0: u64, a1: u64, a2: u64, a3: u64): (u64, u64)
+	local re: u64 = 0
+	local fstart: u64 = 0
+	local fouts: u64 = 0
+	local lo: u64 = 0
+	local base_id: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local cnt: u64 = 0
+	local c_outs: u64 = 0
+	local prev_cp: u64 = 0
+	re = a0
+	fstart = a1
+	fouts = a2
+	if fstart == rt.NFA_NONE then
+		return rt.NFA_NONE, rt.NFA_NONE
+	end
+	lo = a3
+	lo &= 0xFFFFFFFF
+	t1 = a3 >> 32
+	t1 -= lo
+	cnt = t1
+	r0 = _nfa_reserve(re, t1)
+	if r0 == 0 then
+		return rt.NFA_NONE, 0
+	end
+	base_id = (re as *rt.RegexObj).nfa_len as u64
+	t1 = base_id + cnt
+	local object1 = re as *rt.RegexObj
+	object1.nfa_len = t1 as u32
+	// Copy states [lo, lo+cnt) -> [base_id, base_id+cnt)
+	a0 = (re as *rt.RegexObj).nfa_ptr
+	t1 = base_id << 4
+	a0 += t1
+	a1 = (re as *rt.RegexObj).nfa_ptr
+	t1 = lo << 4
+	a1 += t1
+	a2 = cnt << 4
+	r0 = mem.copy(a0 as *u8, a1 as *const u8, a2 as usize) as u64
+	// Step 1: mark dangling slots in clone with _NFA_DANGLE
+	a0 = fouts
+	a3 = (re as *rt.RegexObj).nfa_ptr
+	while a0 ~= rt.NFA_NONE do
+		a1 = a0 >> 1
+		a2 = a1 - lo
+		a2 += base_id
+		a2 <<= 4
+		a2 += a3
+		a1 <<= 4
+		a1 += a3
+		t1 = a0 & 1
+		t0 = _NFA_DANGLE
+		if t1 == 0 then
+			a0 = (a1 as *rt.NfaState).out1 as u64
+			local node2 = a2 as *rt.NfaState
+			node2.out1 = t0 as u32
+		else
+			a0 = (a1 as *rt.NfaState).out2 as u64
+			local node3 = a2 as *rt.NfaState
+			node3.out2 = t0 as u32
+		end
+	end
+	// Step 2: remap internal edges in clone
+	a0 = 0
+	a1 = cnt
+	while a0 < a1 do
+		a2 = base_id + a0
+		a2 <<= 4
+		a2 += a3
+		t0 = (a2 as *rt.NfaState).out1 as u64
+		if t0 < _NFA_DANGLE then
+			t0 -= lo
+			t0 += base_id
+			local node4 = a2 as *rt.NfaState
+			node4.out1 = t0 as u32
+		end
+		if ((a2 as *rt.NfaState).op as u64) == rt.NfaOp.SPLIT then
+			t0 = (a2 as *rt.NfaState).out2 as u64
+			if t0 < _NFA_DANGLE then
+				t0 -= lo
+				t0 += base_id
+				local node5 = a2 as *rt.NfaState
+				node5.out2 = t0 as u32
+			end
+		end
+		a0 += 1
+	end
+	// Step 3: rebuild clone dangling patch list
+	t0 = rt.NFA_NONE
+	c_outs = t0
+	prev_cp = t0
+	a0 = fouts
+	while a0 ~= rt.NFA_NONE do
+		a1 = a0 >> 1
+		a2 = a1 - lo
+		a2 += base_id
+		a2 <<= 1
+		t1 = a0 & 1
+		a2 |= t1
+		// Link prev_cp -> a2
+		t0 = prev_cp
+		if t0 == rt.NFA_NONE then
+			c_outs = a2
+		else
+			t1 = t0 >> 1
+			t1 <<= 4
+			t1 += a3
+			t0 &= 1
+			if t0 == 0 then
+				local node6 = t1 as *rt.NfaState
+				node6.out1 = a2 as u32
+			else
+				local node7 = t1 as *rt.NfaState
+				node7.out2 = a2 as u32
+			end
+		end
+		prev_cp = a2
+		// Advance a0 in original
+		a1 <<= 4
+		a1 += a3
+		t1 = a0 & 1
+		if t1 == 0 then
+			a0 = (a1 as *rt.NfaState).out1 as u64
+		else
+			a0 = (a1 as *rt.NfaState).out2 as u64
+		end
+	end
+	t0 = prev_cp
+	t1 = rt.NFA_NONE
+	if t0 ~= t1 then
+		a2 = t0 >> 1
+		a2 <<= 4
+		a2 += a3
+		t0 &= 1
+		if t0 == 0 then
+			local node8 = a2 as *rt.NfaState
+			node8.out1 = t1 as u32
+		else
+			local node9 = a2 as *rt.NfaState
+			node9.out2 = t1 as u32
+		end
+	end
+	r0 = fstart - lo
+	r0 += base_id
+	r1 = c_outs
+	return r0, r1
+end
+
+function _bitset_add(address: u64, bits: u64): u64
+	local re = address as *rt.RegexObj
+	local count = re.bitsets_len as u64
+	local capacity = re.bitsets_cap as u64
+	if count >= capacity then
+		local next = capacity << 1
+		if capacity < 8 then next = 8 end
+		local data = _re_realloc(address, re.bitsets_ptr, capacity << 5, next << 5)
+		if data == 0 then return rt.NFA_NONE end
+		re.bitsets_ptr = data
+		re.bitsets_cap = next as u32
+	end
+	mem.copy((re.bitsets_ptr + (count << 5)) as *u8, bits as *const u8, 32)
+	re.bitsets_len += 1
+	return count
+end
+
+function _bs_set_bit(bits: u64, value: u64)
+	local words = bits as *u64
+	words[(value >> 6) & 3] |= (1 as u64) << (value & 63)
+end
+
+function _bs_set_range(bits: u64, low: u64, high: u64)
+	while low <= high do
+		_bs_set_bit(bits, low)
+		low += 1
+	end
+end
+
+function _bs_add_shorthand(bits: u64, code: u64, flags: u64)
+	local mask: [4]u64
+	mem.zero(&mask as *u8, 32)
+	local data = &mask as u64
+	local latin = (flags & rt.RE_FLAG_LATIN1) ~= 0
+	if code == 100 or code == 68 then // d, D
+		_bs_set_range(data, 48, 57)
+	elseif code == 119 or code == 87 then // w, W
+		_bs_set_range(data, 48, 57)
+		_bs_set_range(data, 65, 90)
+		_bs_set_range(data, 97, 122)
+		_bs_set_bit(data, 95)
+	elseif code == 115 or code == 83 then // s, S
+		_bs_set_range(data, 9, 13)
+		_bs_set_bit(data, 32)
+		if latin then _bs_set_bit(data, 0xA0) end
+	else
+		return
+	end
+	local words = bits as *u64
+	for i in 0 ..< 4 do
+		if code < 97 and (i < 2 or latin) then mask[i] = ~mask[i] end
+		words[i] |= mask[i]
+	end
+end
+
+function _bs_fold_case(bits: u64, flags: u64)
+	// Upper/lower pairs occupy corresponding bits in the two halves of a word.
+	local words = bits as *u64
+	local pairs = (words[1] | (words[1] >> 32)) & 0x07FFFFFE
+	words[1] |= pairs | (pairs << 32)
+	if (flags & rt.RE_FLAG_LATIN1) ~= 0 then
+		// 0xC0..0xDE excluding multiplication sign (0xD7).
+		pairs = (words[3] | (words[3] >> 32)) & 0x7F7FFFFF
+		words[3] |= pairs | (pairs << 32)
+	end
+end
+
+// Emit backwards so every continuation already has its successor.
+function _emit_utf8_cp(re: u64, cp: u64): (u64, u64)
+	local count: u64 = 0
+	local lead: u64 = 0
+	if cp >= 0x10000 then
+		count = 3
+		lead = 0xF0
+	elseif cp >= 0x800 then
+		count = 2
+		lead = 0xE0
+	elseif cp >= 0x80 then
+		count = 1
+		lead = 0xC0
+	end
+	local target: u64 = rt.NFA_NONE
+	local tail = ((re as *rt.RegexObj).nfa_len as u64) << 1
+	while count > 0 do
+		local value = (cp & 63) | 0x80
+		target = _nfa_emit(re, rt.NfaOp.BYTE, value | (value << 8), target)
+		if target == rt.NFA_NONE then return target, 0 end
+		cp >>= 6
+		count -= 1
+	end
+	if lead == 0xF0 then cp &= 7 end
+	lead |= cp
+	local start = _nfa_emit(re, rt.NfaOp.BYTE, lead | (lead << 8), target)
+	if start == rt.NFA_NONE then return start, 0 end
+	return start, tail
+end
+
+function _emit_utf8_any_mb(a0: u64): (u64, u64)
+	local re: u64 = 0
+	local c1: u64 = 0
+	local c2: u64 = 0
+	local c3: u64 = 0
+	local head: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	re = a0
+	// c1 = BYTE(0x80, 0xBF) -> dangling
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xBF80, rt.NFA_NONE)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	c1 = r0
+	// c2 = BYTE(0x80, 0xBF) -> c1
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xBF80, c1)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	c2 = r0
+	// c3 = BYTE(0x80, 0xBF) -> c2
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xBF80, c2)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	c3 = r0
+	// 2-byte: [C2..DF] -> c1
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xDFC2, c1)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	head = r0
+	// 3-byte E0: [E0] -> [A0..BF] -> c1
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xBFA0, c1)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xE0E0, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit_split(re, head, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	head = r0
+	// 3-byte E1..EC: [E1..EC] -> c2
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xECE1, c2)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit_split(re, head, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	head = r0
+	// 3-byte ED: [ED] -> [80..9F] -> c1
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0x9F80, c1)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xEDED, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit_split(re, head, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	head = r0
+	// 3-byte EE..EF: [EE..EF] -> c2
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xEFEE, c2)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit_split(re, head, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	head = r0
+	// 4-byte F0: [F0] -> [90..BF] -> c2
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xBF90, c2)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xF0F0, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit_split(re, head, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	head = r0
+	// 4-byte F1..F3: [F1..F3] -> c3
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xF3F1, c3)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit_split(re, head, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	head = r0
+	// 4-byte F4: [F4] -> [80..8F] -> c2
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0x8F80, c2)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xF4F4, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r0 = _nfa_emit_split(re, head, r0)
+	if r0 == rt.NFA_NONE then
+		r1 = 0
+		return r0, r1
+	end
+	r1 = c1 << 1
+	return r0, r1
+end
+
+function _emit_utf8_range(a0: u64, a1: u64, a2: u64): (u64, u64)
+	local re: u64 = 0
+	local lo: u64 = 0
+	local hi: u64 = 0
+	local rstart: u64 = 0
+	local routs: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local seg_hi: u64 = 0
+	local lead_lo: u64 = 0
+	local lead_hi: u64 = 0
+	local t_lo: u64 = 0
+	local t_hi: u64 = 0
+	local c1: u64 = 0
+	local phase = _RangePhase.Start
+	while true do
+		if phase == _RangePhase.Start then
+			re = a0
+			lo = a1
+			hi = a2
+			if lo == hi then
+				local first17, second17 = _emit_utf8_cp(re, lo)
+				return first17, second17
+			end
+			rstart = rt.NFA_NONE
+			routs = rt.NFA_NONE
+			// Emit 2-byte portion [lo .. min(hi, 0x7FF)]
+			if lo < 0x800 then
+				t1 = hi
+				t0 = 0x7FF
+				if t1 > t0 then
+					t1 = t0
+				end
+				seg_hi = t1
+				// lead_lo = C0|(lo>>6), lead_hi = C0|(seg_hi>>6)
+				t0 = lo >> 6
+				t0 |= 0xC0
+				lead_lo = t0
+				t0 = t1 >> 6
+				t0 |= 0xC0
+				lead_hi = t0
+				t0 = lo & 0x3F
+				t0 |= 0x80
+				t_lo = t0
+				t0 = t1 & 0x3F
+				t0 |= 0x80
+				t_hi = t0
+				if lead_lo == lead_hi then
+					// Single lead byte, trail range [t_lo..t_hi]
+					a2 = t_lo
+					t0 = t_hi << 8
+					a2 |= t0
+					r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, rt.NFA_NONE)
+					if r0 == rt.NFA_NONE then
+						r1 = 0
+						return r0, r1
+					end
+					routs = r0
+					routs <<= 1
+					a2 = lead_lo
+					t0 = a2 << 8
+					a2 |= t0
+					r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, r0)
+					if r0 == rt.NFA_NONE then
+						r1 = 0
+						return r0, r1
+					end
+					rstart = r0
+				else
+					// Prefix: lead_lo -> [t_lo..BF]
+					a2 = t_lo | 0xBF00
+					r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, rt.NFA_NONE)
+					if r0 == rt.NFA_NONE then
+						r1 = 0
+						return r0, r1
+					end
+					routs = r0
+					routs <<= 1
+					a2 = lead_lo
+					t0 = a2 << 8
+					a2 |= t0
+					r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, r0)
+					if r0 == rt.NFA_NONE then
+						r1 = 0
+						return r0, r1
+					end
+					rstart = r0
+					// Middle: [lead_lo+1 .. lead_hi-1] -> [80..BF]
+					t0 = lead_lo + 1
+					if t0 < lead_hi then
+						r0 = _nfa_emit(re, rt.NfaOp.BYTE, 0xBF80, rt.NFA_NONE)
+						if r0 == rt.NFA_NONE then
+							r1 = 0
+							return r0, r1
+						end
+						c1 = r0
+						a2 = lead_lo + 1
+						t1 = lead_hi - 1
+						t1 <<= 8
+						a2 |= t1
+						r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, r0)
+						if r0 == rt.NFA_NONE then
+							r1 = 0
+							return r0, r1
+						end
+						r0 = _nfa_emit_split(re, rstart, r0)
+						if r0 == rt.NFA_NONE then
+							r1 = 0
+							return r0, r1
+						end
+						rstart = r0
+						a2 = c1 << 1
+						routs = _nfa_append(re, routs, a2)
+					end
+					// Suffix: lead_hi -> [80..t_hi]
+					a2 = 0x80
+					t0 = t_hi << 8
+					a2 |= t0
+					r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, rt.NFA_NONE)
+					if r0 == rt.NFA_NONE then
+						r1 = 0
+						return r0, r1
+					end
+					c1 = r0
+					a2 = lead_hi
+					t0 = a2 << 8
+					a2 |= t0
+					r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, r0)
+					if r0 == rt.NFA_NONE then
+						r1 = 0
+						return r0, r1
+					end
+					r0 = _nfa_emit_split(re, rstart, r0)
+					if r0 == rt.NFA_NONE then
+						r1 = 0
+						return r0, r1
+					end
+					rstart = r0
+					a2 = c1 << 1
+					routs = _nfa_append(re, routs, a2)
+				end
+				lo = seg_hi
+				lo += 1
+			end
+			phase = _RangePhase.Block
+			continue
+		end
+		if phase == _RangePhase.Block then
+			// For 3-byte / 4-byte remaining range [lo..hi]: emit coarse-but-exact per-block or per-codepoint
+			// (blocks of 64 share lead+mid bytes, so even large 3/4-byte ranges stay compact!)
+			if lo > hi then
+				return rstart, routs
+			end
+			t0 = lo | 0x3F
+			if t0 <= hi then
+				// Check if lo is aligned to 64 (lo & 0x3F == 0)
+				t1 = lo & 0x3F
+				if t1 == 0 then
+					// Full 64-codepoint block: emit [lo_bytes_prefix] -> BYTE(0x80, 0xBF)
+					local first18, second18 = _emit_utf8_cp(re, lo)
+					r0 = first18
+					r1 = second18
+					if r0 == rt.NFA_NONE then
+						r1 = 0
+						return r0, r1
+					end
+					// Widen last byte (at r1 >> 1) to [0x80..0xBF]
+					t0 = r1 >> 1
+					t0 <<= 4
+					t0 += (re as *rt.RegexObj).nfa_ptr
+					local node1 = t0 as *rt.NfaState
+					node1.aux = 0xBF80 as u32
+					lo += 64
+					phase = _RangePhase.Merge
+					continue
+				end
+			end
+			// Partial tail or unaligned start: emit range within same 64-cp block
+			t0 = lo | 0x3F
+			if t0 > hi then
+				t0 = hi
+			end
+			seg_hi = t0
+			local first20, second20 = _emit_utf8_cp(re, lo)
+			r0 = first20
+			r1 = second20
+			if r0 == rt.NFA_NONE then
+				r1 = 0
+				return r0, r1
+			end
+			t0 = lo & 0x3F
+			t0 |= 0x80
+			t1 = seg_hi & 0x3F
+			t1 |= 0x80
+			t1 <<= 8
+			t0 |= t1
+			t1 = r1 >> 1
+			t1 <<= 4
+			t1 += (re as *rt.RegexObj).nfa_ptr
+			local node2 = t1 as *rt.NfaState
+			node2.aux = t0 as u32
+			lo = seg_hi
+			lo += 1
+			phase = _RangePhase.Merge
+			continue
+		end
+		if phase == _RangePhase.Merge then
+			if rstart == rt.NFA_NONE then
+				rstart = r0
+				routs = r1
+			else
+				c1 = r1
+				r0 = _nfa_emit_split(re, rstart, r0)
+				if r0 == rt.NFA_NONE then
+					r1 = 0
+					return r0, r1
+				end
+				rstart = r0
+				routs = _nfa_append(re, routs, c1)
+			end
+			phase = _RangePhase.Block
+			continue
+		end
+	end
+end
+
+function _parse_utf8_at(address: u64): u64
+	local ps = address as *_ParseState
+	local bytes = ps.pat as *const u8
+	local cp = bytes[ps.pos] as u64
+	ps.pos += 1
+	if (ps.flags & rt.RE_FLAG_LATIN1) ~= 0 or cp < 0x80 then return cp end
+	local remaining = ps.pat_len - ps.pos
+	local count: u64 = 0
+	if cp < 0xE0 then
+		if remaining == 0 or (bytes[ps.pos] & 0xC0) ~= 0x80 then return cp end
+		cp &= 0x1F
+		count = 1
+	elseif cp < 0xF0 then
+		if remaining < 2 then return cp end
+		cp &= 0x0F
+		count = 2
+	else
+		if remaining < 3 then return cp end
+		cp &= 7
+		count = 3
+	end
+	while count ~= 0 do
+		cp = (cp << 6) | ((bytes[ps.pos] as u64) & 63)
+		ps.pos += 1
+		count -= 1
+	end
+	return cp
+end
+
+// Commit the cursor only after the fixed-width or braced escape is complete.
+function _parse_hex(address: u64, width: u64): (u64, u64)
+	local ps = address as *_ParseState
+	local bytes = ps.pat as *const u8
+	local pos = ps.pos
+	local value: u64 = 0
+	local digits: u64 = 0
+	if width == 0 then
+		if pos >= ps.pat_len or bytes[pos] ~= 123 then return 0, 0 end
+		pos += 1
+	end
+	while width == 0 or digits < width do
+		if pos >= ps.pat_len then return 0, 0 end
+		local c = bytes[pos] as u64
+		pos += 1
+		if width == 0 and c == 125 then
+			if digits == 0 or value > 0x10FFFF then return 0, 0 end
+			break
+		end
+		if c >= 48 and c <= 57 then c -= 48
+		elseif c >= 97 and c <= 102 then c -= 87
+		elseif c >= 65 and c <= 70 then c -= 55
+		else return 0, 0 end
+		value = (value << 4) | c
+		digits += 1
+		if width == 0 and digits > 6 then return 0, 0 end
+	end
+	ps.pos = pos
+	return value, 1
+end
+
+function _stk_push(address: u64, group: u64, flags: u64): u64
+	local ps = address as *_ParseState
+	local capacity = ps.stk_cap as u64
+	if ps.stk_len as u64 >= capacity then
+		local count = capacity << 1
+		if capacity < 16 then count = 16 end
+		local data = _re_realloc(ps.re, ps.stk_ptr, capacity << 6, count << 6)
+		if data == 0 then
+			ps.err = rt.RE_ERR_OOM as u32
+			return 0
+		end
+		ps.stk_ptr = data
+		ps.stk_cap = count as u32
+	end
+	local frames = ps.stk_ptr as *_ParseFrame
+	local top = &frames[ps.stk_len]
+	mem.zero(top as *u8, sizeof(_ParseFrame))
+	top.alt_start = rt.NFA_NONE as u32
+	top.alt_outs = rt.NFA_NONE as u32
+	top.seq_start = rt.NFA_NONE as u32
+	top.seq_outs = rt.NFA_NONE as u32
+	top.atom_start = rt.NFA_NONE as u32
+	top.atom_outs = rt.NFA_NONE as u32
+	top.grp_cap_idx = group as u32
+	top.saved_flags = flags as u32
+	local re = ps.re as *const rt.RegexObj
+	top.grp_lo = re.nfa_len
+	top.grp_cap_lo = re.num_caps
+	ps.stk_len += 1
+	return 1
+end
+
+function _frame_flush_atom(address: u64)
+	local ps = address as *_ParseState
+	local frames = ps.stk_ptr as *_ParseFrame
+	local top = &frames[ps.stk_len - 1]
+	if top.atom_has == 0 then return end
+	if top.seq_start == rt.NFA_NONE then
+		top.seq_start = top.atom_start
+		top.seq_outs = top.atom_outs
+	elseif top.atom_start ~= rt.NFA_NONE then
+		_nfa_patch(ps.re, top.seq_outs as u64, top.atom_start as u64)
+		top.seq_outs = top.atom_outs
+	end
+	top.atom_has = 0
+	top.atom_start = rt.NFA_NONE as u32
+	top.atom_outs = rt.NFA_NONE as u32
+end
+
+function _frame_flush_branch(address: u64): u64
+	_frame_flush_atom(address)
+	local ps = address as *_ParseState
+	local frames = ps.stk_ptr as *_ParseFrame
+	local top = &frames[ps.stk_len - 1]
+	if top.has_alt == 0 then
+		top.alt_start = top.seq_start
+		top.alt_outs = top.seq_outs
+		top.has_alt = 1
+	else
+		local split = _nfa_emit_split(ps.re, top.alt_start as u64, top.seq_start as u64)
+		if split == rt.NFA_NONE then
+			ps.err = rt.RE_ERR_OOM as u32
+			return 0
+		end
+		local left = top.alt_outs as u64
+		local right = top.seq_outs as u64
+		if top.alt_start == rt.NFA_NONE then left = split << 1 end
+		if top.seq_start == rt.NFA_NONE then right = (split << 1) | 1 end
+		top.alt_start = split as u32
+		top.alt_outs = _nfa_append(ps.re, left, right) as u32
+	end
+	top.seq_start = rt.NFA_NONE as u32
+	top.seq_outs = rt.NFA_NONE as u32
+	return 1
+end
+
+function _parse_class(a0: u64): (u64, u64)
+	local ps: u64 = 0
+	local re: u64 = 0
+	local neg: u64 = 0
+	local rstart: u64 = 0
+	local routs: u64 = 0
+	local a1: u64 = 0
+	local a2: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local bs: [32]u8
+	local has_prev: u64 = 0
+	local prev_cp: u64 = 0
+	local want_mb: u64 = 0
+	local first: u64 = 0
+	local cur_cp: u64 = 0
+	local phase = _ClassPhase.Start
+	while true do
+		if phase == _ClassPhase.Start then
+			ps = a0
+			re = (ps as *_ParseState).re
+			neg = 0
+			rstart = rt.NFA_NONE
+			routs = rt.NFA_NONE
+			t0 = 0
+			local dest19 = ((&bs as u64)) as *u64
+			dest19[0] = t0
+			local dest20 = ((&bs as u64) + 8) as *u64
+			dest20[0] = t0
+			local dest21 = ((&bs as u64) + 16) as *u64
+			dest21[0] = t0
+			local dest22 = ((&bs as u64) + 24) as *u64
+			dest22[0] = t0
+			has_prev = t0
+			want_mb = t0
+			first = 1
+			// Check leading '^'
+			a0 = (ps as *_ParseState).pos
+			if a0 >= (ps as *_ParseState).pat_len then
+				phase = _ClassPhase.SyntaxError
+				continue
+			end
+			if ((((ps as *_ParseState).pat + a0) as *u8)[0] as u64) == 94 then
+				neg = 1
+				a0 += 1
+				local parser1 = ps as *_ParseState
+				parser1.pos = a0
+			end
+			phase = _ClassPhase.Item
+			continue
+		end
+		if phase == _ClassPhase.Item then
+			a0 = (ps as *_ParseState).pos
+			a1 = (ps as *_ParseState).pat_len
+			if a0 >= a1 then
+				phase = _ClassPhase.SyntaxError
+				continue
+			end
+			a2 = (ps as *_ParseState).pat
+			t0 = ((a2 + a0) as *u8)[0] as u64
+			t1 = first
+			if t0 == 93 then
+				if t1 == 0 then
+					a0 += 1
+					local parser2 = ps as *_ParseState
+					parser2.pos = a0
+					// Case folding if RE_FLAG_I
+					t0 = (ps as *_ParseState).flags as u64
+					t1 = t0 & rt.RE_FLAG_I
+					if t1 ~= 0 then
+						a0 = &bs as u64
+						_bs_fold_case(a0, t0)
+					end
+					// Negation if [^...]
+					if neg ~= 0 then
+						a1 = 0xffffffffffffffff
+						t0 = (((&bs as u64)) as *u64)[0]
+						t0 ^= a1
+						local dest25 = ((&bs as u64)) as *u64
+						dest25[0] = t0
+						t0 = (((&bs as u64) + 8) as *u64)[0]
+						t0 ^= a1
+						local dest26 = ((&bs as u64) + 8) as *u64
+						dest26[0] = t0
+						t1 = (ps as *_ParseState).flags as u64
+						a0 = t1 & rt.RE_FLAG_LATIN1
+						if a0 ~= 0 then
+							t0 = (((&bs as u64) + 16) as *u64)[0]
+							t0 ^= a1
+							local dest27 = ((&bs as u64) + 16) as *u64
+							dest27[0] = t0
+							t0 = (((&bs as u64) + 24) as *u64)[0]
+							t0 ^= a1
+							local dest28 = ((&bs as u64) + 24) as *u64
+							dest28[0] = t0
+						else
+							a0 = t1 & rt.RE_FLAG_NO_UNICODE
+							if a0 == 0 then
+								want_mb = 1
+							end
+						end
+					end
+					// Emit BITSET if any bit in bs[0..3] is non-zero (or if no multibyte branches exist)
+					t0 = (((&bs as u64)) as *u64)[0]
+					t0 |= (((&bs as u64) + 8) as *u64)[0]
+					t0 |= (((&bs as u64) + 16) as *u64)[0]
+					t0 |= (((&bs as u64) + 24) as *u64)[0]
+					a0 = want_mb
+					if t0 ~= 0 then
+						phase = _ClassPhase.EmitBits
+						continue
+					end
+					if rstart == rt.NFA_NONE then
+						if a0 == 0 then
+							phase = _ClassPhase.EmitBits
+							continue
+						end
+					end
+					phase = _ClassPhase.Multibyte
+					continue
+				end
+			end
+			first = 0
+			// Check for range '-' when has_prev == 1 and next char is not ']'
+			if t0 == 45 then
+				if has_prev ~= 0 then
+					t1 = a0 + 1
+					if t1 < a1 then
+						if (((a2 + t1) as *u8)[0] as u64) ~= 93 then
+							// Consume '-' and parse range end
+							a0 += 1
+							local parser3 = ps as *_ParseState
+							parser3.pos = a0
+							// Parse single item (literal or escape) into cur_cp
+							if (((a2 + a0) as *u8)[0] as u64) ~= 92 then
+								cur_cp = _parse_utf8_at(ps)
+								phase = _ClassPhase.AddRange
+								continue
+							end
+							a0 += 1
+							if a0 >= a1 then
+								phase = _ClassPhase.SyntaxError
+								continue
+							end
+							t0 = ((a2 + a0) as *u8)[0] as u64
+							a0 += 1
+							local parser4 = ps as *_ParseState
+							parser4.pos = a0
+							if t0 == 100 then
+								phase = _ClassPhase.DashClass
+								continue
+							end
+							if t0 == 68 then
+								phase = _ClassPhase.NegatedDashClass
+								continue
+							end
+							if t0 == 119 then
+								phase = _ClassPhase.DashClass
+								continue
+							end
+							if t0 == 87 then
+								phase = _ClassPhase.NegatedDashClass
+								continue
+							end
+							if t0 == 115 then
+								phase = _ClassPhase.DashClass
+								continue
+							end
+							if t0 == 83 then
+								phase = _ClassPhase.NegatedDashClass
+								continue
+							end
+							if t0 == 98 then
+								t0 = 8
+								phase = _ClassPhase.RangeEnd
+								continue
+							end
+							if t0 == 116 then
+								t0 = 9
+								phase = _ClassPhase.RangeEnd
+								continue
+							end
+							if t0 == 110 then
+								t0 = 10
+								phase = _ClassPhase.RangeEnd
+								continue
+							end
+							if t0 == 114 then
+								t0 = 13
+								phase = _ClassPhase.RangeEnd
+								continue
+							end
+							if t0 == 102 then
+								t0 = 12
+								phase = _ClassPhase.RangeEnd
+								continue
+							end
+							if t0 == 118 then
+								t0 = 11
+								phase = _ClassPhase.RangeEnd
+								continue
+							end
+							if t0 == 48 then
+								t0 = 0
+								phase = _ClassPhase.RangeEnd
+								continue
+							end
+							if t0 == 120 then
+								local first31, second31 = _parse_hex(ps, 2)
+								r0 = first31
+								if second31 == 0 then
+									phase = _ClassPhase.SyntaxError
+									continue
+								end
+								t0 = r0
+								phase = _ClassPhase.RangeEnd
+								continue
+							end
+							if t0 ~= 117 then
+								phase = _ClassPhase.RangeEnd
+								continue
+							end
+							a0 = (ps as *_ParseState).pos
+							if a0 < (ps as *_ParseState).pat_len then
+								if ((((ps as *_ParseState).pat + a0) as *u8)[0] as u64) == 123 then
+									local first32, second32 = _parse_hex(ps, 0)
+									r0 = first32
+									if second32 == 0 then
+										phase = _ClassPhase.SyntaxError
+										continue
+									end
+									t0 = r0
+									phase = _ClassPhase.RangeEnd
+									continue
+								end
+							end
+							local first33, second33 = _parse_hex(ps, 4)
+							r0 = first33
+							if second33 == 0 then
+								phase = _ClassPhase.SyntaxError
+								continue
+							end
+							t0 = r0
+							phase = _ClassPhase.RangeEnd
+							continue
+						end
+					end
+				end
+			end
+			// Normal item: escape or literal codepoint
+			if t0 ~= 92 then
+				// Plain codepoint
+				t0 = _parse_utf8_at(ps)
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			a0 += 1
+			if a0 >= a1 then
+				phase = _ClassPhase.SyntaxError
+				continue
+			end
+			t0 = ((a2 + a0) as *u8)[0] as u64
+			a0 += 1
+			local parser5 = ps as *_ParseState
+			parser5.pos = a0
+			if t0 == 100 then
+				phase = _ClassPhase.Shorthand
+				continue
+			end
+			if t0 == 68 then
+				phase = _ClassPhase.NegatedClass
+				continue
+			end
+			if t0 == 119 then
+				phase = _ClassPhase.Shorthand
+				continue
+			end
+			if t0 == 87 then
+				phase = _ClassPhase.NegatedClass
+				continue
+			end
+			if t0 == 115 then
+				phase = _ClassPhase.Shorthand
+				continue
+			end
+			if t0 == 83 then
+				phase = _ClassPhase.NegatedClass
+				continue
+			end
+			if t0 == 98 then
+				t0 = 8
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			if t0 == 116 then
+				t0 = 9
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			if t0 == 110 then
+				t0 = 10
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			if t0 == 114 then
+				t0 = 13
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			if t0 == 102 then
+				t0 = 12
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			if t0 == 118 then
+				t0 = 11
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			if t0 == 48 then
+				t0 = 0
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			if t0 == 120 then
+				local first35, second35 = _parse_hex(ps, 2)
+				r0 = first35
+				if second35 == 0 then
+					phase = _ClassPhase.SyntaxError
+					continue
+				end
+				t0 = r0
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			if t0 ~= 117 then
+				phase = _ClassPhase.Codepoint
+				continue
+			end
+			a0 = (ps as *_ParseState).pos
+			if a0 < (ps as *_ParseState).pat_len then
+				if ((((ps as *_ParseState).pat + a0) as *u8)[0] as u64) == 123 then
+					local first36, second36 = _parse_hex(ps, 0)
+					r0 = first36
+					if second36 == 0 then
+						phase = _ClassPhase.SyntaxError
+						continue
+					end
+					t0 = r0
+					phase = _ClassPhase.Codepoint
+					continue
+				end
+			end
+			local first37, second37 = _parse_hex(ps, 4)
+			r0 = first37
+			if second37 == 0 then
+				phase = _ClassPhase.SyntaxError
+				continue
+			end
+			t0 = r0
+			phase = _ClassPhase.Codepoint
+			continue
+		end
+		if phase == _ClassPhase.RangeEnd then
+			cur_cp = t0
+			phase = _ClassPhase.AddRange
+			continue
+		end
+		if phase == _ClassPhase.NegatedDashClass then
+			cur_cp = t0
+			a0 = &bs as u64
+			_bs_set_bit(a0, 45)
+			t0 = cur_cp
+			phase = _ClassPhase.NegatedClass
+			continue
+		end
+		if phase == _ClassPhase.DashClass then
+			cur_cp = t0
+			a0 = &bs as u64
+			_bs_set_bit(a0, 45)
+			t0 = cur_cp
+			phase = _ClassPhase.Shorthand
+			continue
+		end
+		if phase == _ClassPhase.AddRange then
+			t0 = prev_cp
+			t1 = cur_cp
+			if t0 > t1 then
+				phase = _ClassPhase.SyntaxError
+				continue
+			end
+			// Add range [prev_cp..cur_cp]
+			a0 = (ps as *_ParseState).flags as u64
+			a0 &= rt.RE_FLAG_LATIN1
+			if a0 ~= 0 then
+				if t0 <= 255 then
+					if t1 > 255 then
+						t1 = 255
+					end
+					a0 = &bs as u64
+					_bs_set_range(a0, t0, t1)
+				end
+			else
+				if t0 < 0x80 then
+					a2 = t1
+					if a2 > 0x7F then
+						a2 = 0x7F
+					end
+					a0 = &bs as u64
+					_bs_set_range(a0, t0, a2)
+				end
+				t0 = prev_cp
+				t1 = cur_cp
+				if t1 >= 0x80 then
+					if t0 < 0x80 then
+						t0 = 0x80
+					end
+					if neg == 0 then
+						local first38, second38 = _emit_utf8_range(re, t0, t1)
+						r0 = first38
+						r1 = second38
+						t0 = rt.NFA_NONE
+						if r0 == t0 then
+							phase = _ClassPhase.OutOfMemory
+							continue
+						end
+						if rstart == t0 then
+							rstart = r0
+							routs = r1
+						else
+							cur_cp = r1
+							r0 = _nfa_emit_split(re, rstart, r0)
+							if r0 == rt.NFA_NONE then
+								phase = _ClassPhase.OutOfMemory
+								continue
+							end
+							rstart = r0
+							routs = _nfa_append(re, routs, cur_cp)
+						end
+					end
+				end
+			end
+			has_prev = 0
+			phase = _ClassPhase.Item
+			continue
+		end
+		if phase == _ClassPhase.NegatedClass then
+			t1 = (ps as *_ParseState).flags as u64
+			t1 &= 48
+			if t1 == 0 then
+				want_mb = 1
+			end
+			phase = _ClassPhase.Shorthand
+			continue
+		end
+		if phase == _ClassPhase.Shorthand then
+			a0 = &bs as u64
+			_bs_add_shorthand(a0, t0, ((ps as *_ParseState).flags as u64))
+			has_prev = 0
+			phase = _ClassPhase.Item
+			continue
+		end
+		if phase == _ClassPhase.Codepoint then
+			prev_cp = t0
+			has_prev = 1
+			a0 = (ps as *_ParseState).flags as u64
+			a0 &= rt.RE_FLAG_LATIN1
+			if a0 ~= 0 then
+				if t0 <= 255 then
+					a0 = &bs as u64
+					_bs_set_bit(a0, t0)
+				end
+			elseif t0 < 0x80 then
+				a0 = &bs as u64
+				_bs_set_bit(a0, t0)
+			elseif neg == 0 then
+				local first39, second39 = _emit_utf8_cp(re, t0)
+				r0 = first39
+				r1 = second39
+				t0 = rt.NFA_NONE
+				if r0 == t0 then
+					phase = _ClassPhase.OutOfMemory
+					continue
+				end
+				if rstart == t0 then
+					rstart = r0
+					routs = r1
+				else
+					cur_cp = r1
+					r0 = _nfa_emit_split(re, rstart, r0)
+					if r0 == rt.NFA_NONE then
+						phase = _ClassPhase.OutOfMemory
+						continue
+					end
+					rstart = r0
+					routs = _nfa_append(re, routs, cur_cp)
+				end
+			end
+			phase = _ClassPhase.Item
+			continue
+		end
+		if phase == _ClassPhase.EmitBits then
+			a1 = &bs as u64
+			r0 = _bitset_add(re, a1)
+			if r0 == rt.NFA_NONE then
+				phase = _ClassPhase.OutOfMemory
+				continue
+			end
+			r0 = _nfa_emit(re, rt.NfaOp.BITSET, r0, rt.NFA_NONE)
+			t0 = rt.NFA_NONE
+			if r0 == t0 then
+				phase = _ClassPhase.OutOfMemory
+				continue
+			end
+			if rstart == t0 then
+				rstart = r0
+				routs = r0
+				routs <<= 1
+			else
+				cur_cp = r0
+				r0 = _nfa_emit_split(re, r0, rstart)
+				if r0 == rt.NFA_NONE then
+					phase = _ClassPhase.OutOfMemory
+					continue
+				end
+				rstart = r0
+				a1 = cur_cp << 1
+				routs = _nfa_append(re, a1, routs)
+			end
+			phase = _ClassPhase.Multibyte
+			continue
+		end
+		if phase == _ClassPhase.Multibyte then
+			if want_mb == 0 then
+				return rstart, routs
+			end
+			local first40, second40 = _emit_utf8_any_mb(re)
+			r0 = first40
+			r1 = second40
+			t0 = rt.NFA_NONE
+			if r0 ~= t0 then
+				if rstart == t0 then
+					rstart = r0
+					routs = r1
+					return rstart, routs
+				end
+				cur_cp = r1
+				r0 = _nfa_emit_split(re, rstart, r0)
+				if r0 ~= rt.NFA_NONE then
+					rstart = r0
+					routs = _nfa_append(re, routs, cur_cp)
+					return rstart, routs
+				end
+			end
+			phase = _ClassPhase.OutOfMemory
+			continue
+		end
+		if phase == _ClassPhase.SyntaxError then
+			local parser6 = ps as *_ParseState
+			parser6.err = rt.RE_ERR_SYNTAX as u32
+			return rt.NFA_NONE, 0
+		end
+		if phase == _ClassPhase.OutOfMemory then
+			local parser7 = ps as *_ParseState
+			parser7.err = rt.RE_ERR_OOM as u32
+			return rt.NFA_NONE, 0
+		end
+	end
+end
+
+function _finish_quant(top: *_ParseFrame, start: u64, outs: u64): u64
+	top.atom_start = start as u32
+	top.atom_outs = outs as u32
+	top.atom_has = 2
+	return 1
+end
+
+function _apply_quant(a0: u64, a1: u64, a2: u64, a3: u64): u64
+	local ps: u64 = 0
+	local f: u64 = 0
+	local re: u64 = 0
+	local rstart: u64 = 0
+	local routs: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local min_r: u64 = 0
+	local max_r: u64 = 0
+	local lazy: u64 = 0
+	local orig_s: u64 = 0
+	local orig_o: u64 = 0
+	local orig_lh: u64 = 0
+	local cap_aux: u64 = 0
+	local idx: u64 = 0
+	local cs: u64 = 0
+	local co: u64 = 0
+	ps = a0
+	min_r = a1
+	max_r = a2
+	lazy = a3
+	re = (ps as *_ParseState).re
+	t0 = (ps as *_ParseState).stk_len as u64
+	t0 -= 1
+	t0 <<= 6
+	f = (ps as *_ParseState).stk_ptr
+	f += t0
+	if ((f as *_ParseFrame).atom_has as u64) ~= 1 then
+		local parser1 = ps as *_ParseState
+		parser1.err = rt.RE_ERR_SYNTAX as u32
+		return 0
+	end
+	t0 = (f as *_ParseFrame).atom_start as u64
+	if t0 == rt.NFA_NONE then
+		// Quantifier on empty atom is a no-op
+		local top2 = f as *_ParseFrame
+		top2.atom_has = 0 as u32
+		return 1
+	end
+	orig_s = t0
+	orig_o = (f as *_ParseFrame).atom_outs as u64
+	t0 = (f as *_ParseFrame).atom_lo as u64
+	t1 = (f as *_ParseFrame).atom_hi as u64
+	t1 <<= 32
+	t0 |= t1
+	orig_lh = t0
+	// Compute CLEAR_CAPS aux if atom contains captures (0 if none)
+	t0 = (f as *_ParseFrame).atom_cap_lo as u64
+	t1 = (f as *_ParseFrame).atom_cap_hi as u64
+	if t0 < t1 then
+		t0 <<= 1
+		t1 <<= 1
+		t1 <<= 16
+		t0 |= t1
+		cap_aux = t0
+	else
+		cap_aux = 0
+	end
+	rstart = rt.NFA_NONE
+	routs = rt.NFA_NONE
+	// Special case: {0,0} -> empty atom
+	t0 = min_r
+	t1 = max_r
+	if t0 == 0 then
+		if t1 == 0 then
+			t0 = rt.NFA_NONE
+			local top3 = f as *_ParseFrame
+			top3.atom_start = t0 as u32
+			top3.atom_outs = t0 as u32
+			top3.atom_has = 0 as u32
+			return 1
+		end
+	end
+	// Special fast-path: * (0, NFA_NONE)
+	a0 = rt.NFA_NONE
+	if t0 == 0 then
+		if t1 == a0 then
+			a1 = orig_s
+			t0 = cap_aux
+			if t0 ~= 0 then
+				r0 = _nfa_emit(re, rt.NfaOp.CLEAR_CAPS, t0, orig_s)
+				if r0 == rt.NFA_NONE then
+					local parser4 = ps as *_ParseState
+					parser4.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				a1 = r0
+			end
+			if lazy == 0 then
+				r0 = _nfa_emit_split(re, a1, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					local parser5 = ps as *_ParseState
+					parser5.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				rstart = r0
+				routs = r0
+				routs <<= 1
+				routs |= 1
+			else
+				r0 = _nfa_emit_split(re, rt.NFA_NONE, a1)
+				if r0 == rt.NFA_NONE then
+					local parser6 = ps as *_ParseState
+					parser6.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				rstart = r0
+				routs = r0
+				routs <<= 1
+			end
+			_nfa_patch(re, orig_o, rstart)
+			return _finish_quant(f as *_ParseFrame, rstart, routs)
+		end
+	end
+	// Special fast-path: + (1, NFA_NONE)
+	a0 = rt.NFA_NONE
+	if t0 == 1 then
+		if t1 == a0 then
+			a1 = orig_s
+			t0 = cap_aux
+			if t0 ~= 0 then
+				r0 = _nfa_emit(re, rt.NfaOp.CLEAR_CAPS, t0, orig_s)
+				if r0 == rt.NFA_NONE then
+					local parser7 = ps as *_ParseState
+					parser7.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				a1 = r0
+			end
+			if lazy == 0 then
+				r0 = _nfa_emit_split(re, a1, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					local parser8 = ps as *_ParseState
+					parser8.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				cs = r0
+				routs = r0
+				routs <<= 1
+				routs |= 1
+			else
+				r0 = _nfa_emit_split(re, rt.NFA_NONE, a1)
+				if r0 == rt.NFA_NONE then
+					local parser9 = ps as *_ParseState
+					parser9.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				cs = r0
+				routs = r0
+				routs <<= 1
+			end
+			_nfa_patch(re, orig_o, cs)
+			rstart = orig_s
+			return _finish_quant(f as *_ParseFrame, rstart, routs)
+		end
+	end
+	// Special fast-path: ? (0, 1)
+	if t0 == 0 then
+		if t1 == 1 then
+			a1 = orig_s
+			if lazy == 0 then
+				r0 = _nfa_emit_split(re, a1, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					local parser10 = ps as *_ParseState
+					parser10.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				rstart = r0
+				a2 = r0 << 1
+				a2 |= 1
+			else
+				r0 = _nfa_emit_split(re, rt.NFA_NONE, a1)
+				if r0 == rt.NFA_NONE then
+					local parser11 = ps as *_ParseState
+					parser11.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				rstart = r0
+				a2 = r0 << 1
+			end
+			routs = _nfa_append(re, orig_o, a2)
+			return _finish_quant(f as *_ParseFrame, rstart, routs)
+		end
+	end
+	// General case: {m}, {m,}, {m,n}
+	// Emit m mandatory copies (cloning first m-1 times so original stays pristine,
+	// then using clones for everything else; original used as the very last copy!)
+	idx = 0
+	while idx < min_r do
+		// Clone from pristine original
+		local first34, second34 = _nfa_clone(re, orig_s, orig_o, orig_lh)
+		r0 = first34
+		r1 = second34
+		if r0 == rt.NFA_NONE then
+			local parser12 = ps as *_ParseState
+			parser12.err = rt.RE_ERR_OOM as u32
+			return 0
+		end
+		cs = r0
+		co = r1
+		// Prepend CLEAR_CAPS on iterations > 0 if cap_aux ~= 0
+		if idx > 0 then
+			t1 = cap_aux
+			if t1 ~= 0 then
+				r0 = _nfa_emit(re, rt.NfaOp.CLEAR_CAPS, t1, cs)
+				if r0 == rt.NFA_NONE then
+					local parser13 = ps as *_ParseState
+					parser13.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				cs = r0
+			end
+		end
+		if rstart == rt.NFA_NONE then
+			rstart = cs
+			routs = co
+		else
+			_nfa_patch(re, routs, cs)
+			routs = co
+		end
+		t0 = idx + 1
+		idx = t0
+	end
+	if max_r == rt.NFA_NONE then
+		// Unbounded {m,} (with m >= 2): append '*' using the pristine original!
+		a1 = orig_s
+		t0 = cap_aux
+		if t0 ~= 0 then
+			r0 = _nfa_emit(re, rt.NfaOp.CLEAR_CAPS, t0, orig_s)
+			if r0 == rt.NFA_NONE then
+				local parser14 = ps as *_ParseState
+				parser14.err = rt.RE_ERR_OOM as u32
+				return 0
+			end
+			a1 = r0
+		end
+		if lazy == 0 then
+			r0 = _nfa_emit_split(re, a1, rt.NFA_NONE)
+			if r0 == rt.NFA_NONE then
+				local parser15 = ps as *_ParseState
+				parser15.err = rt.RE_ERR_OOM as u32
+				return 0
+			end
+			cs = r0
+			t1 = r0 << 1
+			t1 |= 1
+			co = t1
+		else
+			r0 = _nfa_emit_split(re, rt.NFA_NONE, a1)
+			if r0 == rt.NFA_NONE then
+				local parser16 = ps as *_ParseState
+				parser16.err = rt.RE_ERR_OOM as u32
+				return 0
+			end
+			cs = r0
+			t1 = r0 << 1
+			co = t1
+		end
+		_nfa_patch(re, orig_o, cs)
+		_nfa_patch(re, routs, cs)
+		routs = co
+	else
+		// Bounded {m,n}: emit (n - m) optional copies
+		idx = min_r
+		while idx < max_r do
+			local first40, second40 = _nfa_clone(re, orig_s, orig_o, orig_lh)
+			r0 = first40
+			r1 = second40
+			if r0 == rt.NFA_NONE then
+				local parser17 = ps as *_ParseState
+				parser17.err = rt.RE_ERR_OOM as u32
+				return 0
+			end
+			cs = r0
+			co = r1
+			t1 = cap_aux
+			if t1 ~= 0 then
+				r0 = _nfa_emit(re, rt.NfaOp.CLEAR_CAPS, t1, cs)
+				if r0 == rt.NFA_NONE then
+					local parser18 = ps as *_ParseState
+					parser18.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				cs = r0
+			end
+			if lazy == 0 then
+				r0 = _nfa_emit_split(re, cs, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					local parser19 = ps as *_ParseState
+					parser19.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				cs = r0
+				a2 = r0 << 1
+				a2 |= 1
+			else
+				r0 = _nfa_emit_split(re, rt.NFA_NONE, cs)
+				if r0 == rt.NFA_NONE then
+					local parser20 = ps as *_ParseState
+					parser20.err = rt.RE_ERR_OOM as u32
+					return 0
+				end
+				cs = r0
+				a2 = r0 << 1
+			end
+			co = _nfa_append(re, co, a2)
+			if rstart == rt.NFA_NONE then
+				rstart = cs
+				routs = co
+			else
+				_nfa_patch(re, routs, cs)
+				routs = co
+			end
+			t0 = idx + 1
+			idx = t0
+		end
+	end
+	return _finish_quant(f as *_ParseFrame, rstart, routs)
+end
+
+function _parse_pattern(a0: u64): (u64, u64)
+	local ps: u64 = 0
+	local re: u64 = 0
+	local cc: u64 = 0
+	local rstart: u64 = 0
+	local routs: u64 = 0
+	local a1: u64 = 0
+	local a2: u64 = 0
+	local a3: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local bs: [32]u8
+	local alo: u64 = 0
+	local cap_lo: u64 = 0
+	local qmin: u64 = 0
+	local qmax: u64 = 0
+	local tmp_pos: u64 = 0
+	local flg_add: u64 = 0
+	local flg_sub: u64 = 0
+	local flg_neg: u64 = 0
+	local phase = _PatternPhase.Start
+	while true do
+		if phase == _PatternPhase.Start then
+			ps = a0
+			re = (ps as *_ParseState).re
+			// Push root frame (non-capturing)
+			r0 = _stk_push(ps, 0, ((ps as *_ParseState).flags as u64))
+			if r0 == 0 then
+				return rt.NFA_NONE, 0
+			end
+			phase = _PatternPhase.Token
+			continue
+		end
+		if phase == _PatternPhase.Token then
+			a0 = (ps as *_ParseState).pos
+			a1 = (ps as *_ParseState).pat_len
+			if a0 >= a1 then
+				if ((ps as *_ParseState).stk_len as u64) == 1 then
+					if (((ps as *_ParseState).stk_ptr as *_ParseFrame).has_alt as u64) ~= 0 then
+						r0 = _frame_flush_branch(ps)
+						if r0 == 0 then
+							return rt.NFA_NONE, 0
+						end
+						a2 = (ps as *_ParseState).stk_ptr
+						r0 = (a2 as *_ParseFrame).alt_start as u64
+						r1 = (a2 as *_ParseFrame).alt_outs as u64
+						return r0, r1
+					end
+					_frame_flush_atom(ps)
+					a2 = (ps as *_ParseState).stk_ptr
+					r0 = (a2 as *_ParseFrame).seq_start as u64
+					r1 = (a2 as *_ParseFrame).seq_outs as u64
+					return r0, r1
+				end
+				phase = _PatternPhase.SyntaxError
+				continue
+			end
+			a2 = (ps as *_ParseState).pat
+			cc = ((a2 + a0) as *u8)[0] as u64
+			// Alternation '|'
+			if cc == 124 then
+				a0 += 1
+				local parser1 = ps as *_ParseState
+				parser1.pos = a0
+				r0 = _frame_flush_branch(ps)
+				if r0 == 0 then
+					return rt.NFA_NONE, 0
+				end
+				phase = _PatternPhase.Token
+				continue
+			end
+			// Close group ')'
+			if cc == 41 then
+				a0 += 1
+				local parser2 = ps as *_ParseState
+				parser2.pos = a0
+				t0 = (ps as *_ParseState).stk_len as u64
+				if t0 <= 1 then
+					local parser3 = ps as *_ParseState
+					parser3.err = rt.RE_ERR_SYNTAX as u32
+					return rt.NFA_NONE, 0
+				end
+				t0 -= 1
+				t0 <<= 6
+				a2 = (ps as *_ParseState).stk_ptr
+				a2 += t0
+				if ((a2 as *_ParseFrame).has_alt as u64) ~= 0 then
+					r0 = _frame_flush_branch(ps)
+					if r0 == 0 then
+						return rt.NFA_NONE, 0
+					end
+					t0 = (ps as *_ParseState).stk_len as u64
+					t0 -= 1
+					t0 <<= 6
+					a2 = (ps as *_ParseState).stk_ptr
+					a2 += t0
+					rstart = (a2 as *_ParseFrame).alt_start as u64
+					routs = (a2 as *_ParseFrame).alt_outs as u64
+				else
+					_frame_flush_atom(ps)
+					t0 = (ps as *_ParseState).stk_len as u64
+					t0 -= 1
+					t0 <<= 6
+					a2 = (ps as *_ParseState).stk_ptr
+					a2 += t0
+					rstart = (a2 as *_ParseFrame).seq_start as u64
+					routs = (a2 as *_ParseFrame).seq_outs as u64
+				end
+				// Save group metadata before popping
+				alo = (a2 as *_ParseFrame).grp_lo as u64
+				cap_lo = (a2 as *_ParseFrame).grp_cap_lo as u64
+				local parser4 = ps as *_ParseState
+				parser4.flags = ((a2 as *_ParseFrame).saved_flags as u64) as u32
+				cc = (a2 as *_ParseFrame).grp_cap_idx as u64
+				// Pop frame
+				t0 = (ps as *_ParseState).stk_len as u64
+				t0 -= 1
+				parser4.stk_len = t0 as u32
+				// Wrap in CAP_START / CAP_END if capturing group
+				if cc ~= 0 then
+					a2 = cc << 1
+					a2 += 1
+					r0 = _nfa_emit(re, rt.NfaOp.CAP_END, a2, rt.NFA_NONE)
+					if r0 == rt.NFA_NONE then
+						phase = _PatternPhase.OutOfMemory
+						continue
+					end
+					qmin = r0
+					if rstart == rt.NFA_NONE then
+						a3 = r0
+					else
+						_nfa_patch(re, routs, r0)
+						a3 = rstart
+					end
+					a2 = cc << 1
+					r0 = _nfa_emit(re, rt.NfaOp.CAP_START, a2, a3)
+					if r0 == rt.NFA_NONE then
+						phase = _PatternPhase.OutOfMemory
+						continue
+					end
+					rstart = r0
+					routs = qmin
+					routs <<= 1
+				end
+				phase = _PatternPhase.SetAtom
+				continue
+			end
+			// Open group '('
+			if cc == 40 then
+				a0 += 1
+				local parser5 = ps as *_ParseState
+				parser5.pos = a0
+				_frame_flush_atom(ps)
+				a0 = (ps as *_ParseState).pos
+				a1 = (ps as *_ParseState).pat_len
+				if a0 >= a1 then
+					phase = _PatternPhase.OpenCapture
+					continue
+				end
+				a2 = (ps as *_ParseState).pat
+				if (((a2 + a0) as *u8)[0] as u64) ~= 63 then
+					phase = _PatternPhase.OpenCapture
+					continue
+				end
+				a0 += 1
+				local parser6 = ps as *_ParseState
+				parser6.pos = a0
+				if a0 >= a1 then
+					phase = _PatternPhase.SyntaxError
+					continue
+				end
+				t0 = ((a2 + a0) as *u8)[0] as u64
+				if t0 == 58 then
+					a0 += 1
+					local parser7 = ps as *_ParseState
+					parser7.pos = a0
+					r0 = _stk_push(ps, 0, ((ps as *_ParseState).flags as u64))
+					if r0 == 0 then
+						return rt.NFA_NONE, 0
+					end
+					phase = _PatternPhase.Token
+					continue
+				end
+				if t0 == 60 then
+					a0 += 1
+				else
+					if t0 ~= 80 then
+						// Inline flags (?ims-ims) or (?ims-ims:...)
+						t1 = 0
+						flg_add = t1
+						flg_sub = t1
+						flg_neg = t1
+						phase = _PatternPhase.Flags
+						continue
+					end
+					a0 += 1
+					if a0 >= a1 then
+						phase = _PatternPhase.SyntaxError
+						continue
+					end
+					if (((a2 + a0) as *u8)[0] as u64) ~= 60 then
+						phase = _PatternPhase.SyntaxError
+						continue
+					end
+					a0 += 1
+				end
+				// Skip name until '>'
+				t1 = 0
+				phase = _PatternPhase.GroupName
+				continue
+			end
+			// Quantifiers '*', '+', '?'
+			if cc == 42 then
+				a0 += 1
+				local parser8 = ps as *_ParseState
+				parser8.pos = a0
+				t0 = 0
+				t1 = rt.NFA_NONE
+				phase = _PatternPhase.Quantifier
+				continue
+			end
+			if cc == 43 then
+				a0 += 1
+				local parser9 = ps as *_ParseState
+				parser9.pos = a0
+				t0 = 1
+				t1 = rt.NFA_NONE
+				phase = _PatternPhase.Quantifier
+				continue
+			end
+			if cc == 63 then
+				a0 += 1
+				local parser10 = ps as *_ParseState
+				parser10.pos = a0
+				t0 = 0
+				t1 = 1
+				phase = _PatternPhase.Quantifier
+				continue
+			end
+			// Quantifier '{m}', '{m,}', '{m,n}' (only if followed by digit)
+			if cc == 123 then
+				t0 = a0 + 1
+				if t0 < a1 then
+					t1 = ((a2 + t0) as *u8)[0] as u64
+					if t1 >= 48 then
+						if t1 <= 57 then
+							tmp_pos = a0
+							a0 += 1
+							// Parse min
+							t0 = 0
+							while true do
+								if a0 < a1 then
+									t1 = ((a2 + a0) as *u8)[0] as u64
+									if t1 < 48 then
+										break
+									end
+									if t1 > 57 then
+										break
+									end
+									a3 = t0
+									t0 <<= 3
+									a3 <<= 1
+									t0 += a3
+									t1 -= 48
+									t0 += t1
+									a0 += 1
+									continue
+								end
+								break
+							end
+							qmin = t0
+							if a0 >= a1 then
+								phase = _PatternPhase.SyntaxError
+								continue
+							end
+							t1 = ((a2 + a0) as *u8)[0] as u64
+							if t1 == 125 then
+								a0 += 1
+								local parser11 = ps as *_ParseState
+								parser11.pos = a0
+								t1 = t0
+							else
+								if t1 ~= 44 then
+									phase = _PatternPhase.SyntaxError
+									continue
+								end
+								a0 += 1
+								if a0 >= a1 then
+									phase = _PatternPhase.SyntaxError
+									continue
+								end
+								if (((a2 + a0) as *u8)[0] as u64) == 125 then
+									a0 += 1
+									local parser12 = ps as *_ParseState
+									parser12.pos = a0
+									t0 = qmin
+									t1 = rt.NFA_NONE
+								else
+									// Parse max
+									t0 = 0
+									t1 = 0
+									while true do
+										if a0 < a1 then
+											cc = ((a2 + a0) as *u8)[0] as u64
+											if cc < 48 then
+												break
+											end
+											if cc > 57 then
+												break
+											end
+											a3 = t0
+											t0 <<= 3
+											a3 <<= 1
+											t0 += a3
+											cc -= 48
+											t0 += cc
+											t1 += 1
+											a0 += 1
+											continue
+										end
+										break
+									end
+									if t1 == 0 then
+										phase = _PatternPhase.SyntaxError
+										continue
+									end
+									if a0 >= a1 then
+										phase = _PatternPhase.SyntaxError
+										continue
+									end
+									cc = ((a2 + a0) as *u8)[0] as u64
+									if cc ~= 125 then
+										phase = _PatternPhase.SyntaxError
+										continue
+									end
+									a0 += 1
+									local parser13 = ps as *_ParseState
+									parser13.pos = a0
+									t1 = t0
+									t0 = qmin
+									if t0 > t1 then
+										phase = _PatternPhase.SyntaxError
+										continue
+									end
+								end
+							end
+							phase = _PatternPhase.Quantifier
+							continue
+						end
+					end
+				end
+			end
+			// All remaining tokens produce a new atom: flush previous atom first!
+			_frame_flush_atom(ps)
+			alo = (re as *rt.RegexObj).nfa_len as u64
+			cap_lo = (re as *rt.RegexObj).num_caps as u64
+			a0 = (ps as *_ParseState).pos
+			a1 = (ps as *_ParseState).pat_len
+			a2 = (ps as *_ParseState).pat
+			cc = ((a2 + a0) as *u8)[0] as u64
+			// Anchors '^', '$'
+			if cc == 94 then
+				a0 += 1
+				local parser14 = ps as *_ParseState
+				parser14.pos = a0
+				t0 = (ps as *_ParseState).flags as u64
+				t0 &= rt.RE_FLAG_M
+				if t0 ~= 0 then
+					t1 = (re as *rt.RegexObj).has_look as u64
+					t1 |= 2
+					local object15 = re as *rt.RegexObj
+					object15.has_look = t1 as u32
+					a2 = rt.LookKind.BOL_M
+				else
+					a2 = rt.LookKind.SOI
+				end
+				r0 = _nfa_emit(re, rt.NfaOp.LOOK, a2, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					phase = _PatternPhase.OutOfMemory
+					continue
+				end
+				rstart = r0
+				routs = r0
+				routs <<= 1
+				phase = _PatternPhase.SetAtom
+				continue
+			end
+			if cc == 36 then
+				a0 += 1
+				local parser16 = ps as *_ParseState
+				parser16.pos = a0
+				t0 = (ps as *_ParseState).flags as u64
+				t0 &= rt.RE_FLAG_M
+				if t0 ~= 0 then
+					t1 = (re as *rt.RegexObj).has_look as u64
+					t1 |= 2
+					local object17 = re as *rt.RegexObj
+					object17.has_look = t1 as u32
+					a2 = rt.LookKind.EOL_M
+				else
+					a2 = rt.LookKind.EOI
+				end
+				r0 = _nfa_emit(re, rt.NfaOp.LOOK, a2, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					phase = _PatternPhase.OutOfMemory
+					continue
+				end
+				rstart = r0
+				routs = r0
+				routs <<= 1
+				phase = _PatternPhase.SetAtom
+				continue
+			end
+			// Character class '['
+			if cc == 91 then
+				a0 += 1
+				local parser18 = ps as *_ParseState
+				parser18.pos = a0
+				local first42, second42 = _parse_class(ps)
+				r0 = first42
+				r1 = second42
+				if ((ps as *_ParseState).err as u64) ~= 0 then
+					return rt.NFA_NONE, 0
+				end
+				rstart = r0
+				routs = r1
+				phase = _PatternPhase.SetAtom
+				continue
+			end
+			// Dot '.'
+			if cc == 46 then
+				a0 += 1
+				local parser19 = ps as *_ParseState
+				parser19.pos = a0
+				t0 = 0xffffffffffffffff
+				local dest44 = ((&bs as u64)) as *u64
+				dest44[0] = t0
+				local dest45 = ((&bs as u64) + 8) as *u64
+				dest45[0] = t0
+				t1 = (ps as *_ParseState).flags as u64
+				a0 = t1 & rt.RE_FLAG_S
+				if a0 == 0 then
+					// Exclude '\n' (bit 10) and '\r' (bit 13): ~(1<<10 | 1<<13) = ~0x2400
+					t0 ^= 0x2400
+					local dest46 = ((&bs as u64)) as *u64
+					dest46[0] = t0
+				end
+				a0 = t1 & rt.RE_FLAG_LATIN1
+				if a0 ~= 0 then
+					t0 = 0xffffffffffffffff
+					local dest47 = ((&bs as u64) + 16) as *u64
+					dest47[0] = t0
+					local dest48 = ((&bs as u64) + 24) as *u64
+					dest48[0] = t0
+				else
+					t0 = 0
+					local dest49 = ((&bs as u64) + 16) as *u64
+					dest49[0] = t0
+					local dest50 = ((&bs as u64) + 24) as *u64
+					dest50[0] = t0
+				end
+				a1 = &bs as u64
+				r0 = _bitset_add(re, a1)
+				if r0 == rt.NFA_NONE then
+					phase = _PatternPhase.OutOfMemory
+					continue
+				end
+				r0 = _nfa_emit(re, rt.NfaOp.BITSET, r0, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					phase = _PatternPhase.OutOfMemory
+					continue
+				end
+				rstart = r0
+				routs = r0
+				routs <<= 1
+				t1 = (ps as *_ParseState).flags as u64
+				t1 &= rt.RE_FLAG_LATIN1
+				if t1 == 0 then
+					local first51, second51 = _emit_utf8_any_mb(re)
+					r0 = first51
+					r1 = second51
+					if r0 == rt.NFA_NONE then
+						phase = _PatternPhase.OutOfMemory
+						continue
+					end
+					qmin = r1
+					r0 = _nfa_emit_split(re, rstart, r0)
+					if r0 == rt.NFA_NONE then
+						phase = _PatternPhase.OutOfMemory
+						continue
+					end
+					rstart = r0
+					routs = _nfa_append(re, routs, qmin)
+				end
+				phase = _PatternPhase.SetAtom
+				continue
+			end
+			// Escape '\'
+			if cc ~= 92 then
+				// Plain literal codepoint
+				cc = _parse_utf8_at(ps)
+				phase = _PatternPhase.Literal
+				continue
+			end
+			a0 += 1
+			if a0 >= a1 then
+				phase = _PatternPhase.SyntaxError
+				continue
+			end
+			cc = ((a2 + a0) as *u8)[0] as u64
+			a0 += 1
+			local parser20 = ps as *_ParseState
+			parser20.pos = a0
+			if cc == 98 then
+				t1 = (re as *rt.RegexObj).has_look as u64
+				t1 |= 1
+				local object21 = re as *rt.RegexObj
+				object21.has_look = t1 as u32
+				r0 = _nfa_emit(re, rt.NfaOp.LOOK, rt.LookKind.WB, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					phase = _PatternPhase.OutOfMemory
+					continue
+				end
+				rstart = r0
+				routs = r0
+				routs <<= 1
+				phase = _PatternPhase.SetAtom
+				continue
+			end
+			if cc == 66 then
+				t1 = (re as *rt.RegexObj).has_look as u64
+				t1 |= 1
+				local object22 = re as *rt.RegexObj
+				object22.has_look = t1 as u32
+				r0 = _nfa_emit(re, rt.NfaOp.LOOK, rt.LookKind.NWB, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					phase = _PatternPhase.OutOfMemory
+					continue
+				end
+				rstart = r0
+				routs = r0
+				routs <<= 1
+				phase = _PatternPhase.SetAtom
+				continue
+			end
+			if cc == 100 then
+				phase = _PatternPhase.PositiveEscape
+				continue
+			end
+			if cc == 119 then
+				phase = _PatternPhase.PositiveEscape
+				continue
+			end
+			if cc == 115 then
+				phase = _PatternPhase.PositiveEscape
+				continue
+			end
+			if cc == 68 then
+				phase = _PatternPhase.NegativeEscape
+				continue
+			end
+			if cc == 87 then
+				phase = _PatternPhase.NegativeEscape
+				continue
+			end
+			if cc == 83 then
+				phase = _PatternPhase.NegativeEscape
+				continue
+			end
+			if cc == 116 then
+				cc = 9
+				phase = _PatternPhase.Literal
+				continue
+			end
+			if cc == 110 then
+				cc = 10
+				phase = _PatternPhase.Literal
+				continue
+			end
+			if cc == 114 then
+				cc = 13
+				phase = _PatternPhase.Literal
+				continue
+			end
+			if cc == 102 then
+				cc = 12
+				phase = _PatternPhase.Literal
+				continue
+			end
+			if cc == 118 then
+				cc = 11
+				phase = _PatternPhase.Literal
+				continue
+			end
+			if cc == 48 then
+				cc = 0
+				phase = _PatternPhase.Literal
+				continue
+			end
+			if cc == 120 then
+				local first55, second55 = _parse_hex(ps, 2)
+				r0 = first55
+				if second55 == 0 then
+					phase = _PatternPhase.SyntaxError
+					continue
+				end
+				cc = r0
+				phase = _PatternPhase.Literal
+				continue
+			end
+			if cc ~= 117 then
+				phase = _PatternPhase.Literal
+				continue
+			end
+			a0 = (ps as *_ParseState).pos
+			if a0 < (ps as *_ParseState).pat_len then
+				if ((((ps as *_ParseState).pat + a0) as *u8)[0] as u64) == 123 then
+					local first56, second56 = _parse_hex(ps, 0)
+					r0 = first56
+					if second56 == 0 then
+						phase = _PatternPhase.SyntaxError
+						continue
+					end
+					cc = r0
+					phase = _PatternPhase.Literal
+					continue
+				end
+			end
+			local first57, second57 = _parse_hex(ps, 4)
+			r0 = first57
+			if second57 == 0 then
+				phase = _PatternPhase.SyntaxError
+				continue
+			end
+			cc = r0
+			phase = _PatternPhase.Literal
+			continue
+		end
+		if phase == _PatternPhase.GroupName then
+			if a0 >= a1 then
+				phase = _PatternPhase.SyntaxError
+				continue
+			end
+			cc = ((a2 + a0) as *u8)[0] as u64
+			if cc == 62 then
+				if t1 == 0 then
+					phase = _PatternPhase.SyntaxError
+					continue
+				end
+				a0 += 1
+				local parser23 = ps as *_ParseState
+				parser23.pos = a0
+				phase = _PatternPhase.OpenCapture
+				continue
+			end
+			a0 += 1
+			t1 += 1
+			phase = _PatternPhase.GroupName
+			continue
+		end
+		if phase == _PatternPhase.Flags then
+			if a0 >= a1 then
+				phase = _PatternPhase.SyntaxError
+				continue
+			end
+			t0 = ((a2 + a0) as *u8)[0] as u64
+			if t0 == 41 then
+				a0 += 1
+				local parser24 = ps as *_ParseState
+				parser24.pos = a0
+				t0 = (ps as *_ParseState).flags as u64
+				t0 |= flg_add
+				t1 = flg_sub
+				t1 ^= 0xffffffffffffffff
+				t0 &= t1
+				parser24.flags = t0 as u32
+				phase = _PatternPhase.Token
+				continue
+			end
+			if t0 == 58 then
+				a0 += 1
+				local parser25 = ps as *_ParseState
+				parser25.pos = a0
+				a2 = (ps as *_ParseState).flags as u64
+				t0 = a2 | flg_add
+				t1 = flg_sub
+				t1 ^= 0xffffffffffffffff
+				t0 &= t1
+				parser25.flags = t0 as u32
+				r0 = _stk_push(ps, 0, a2)
+				if r0 == 0 then
+					return rt.NFA_NONE, 0
+				end
+				phase = _PatternPhase.Token
+				continue
+			end
+			if t0 == 45 then
+				flg_neg = 1
+				a0 += 1
+				phase = _PatternPhase.Flags
+				continue
+			end
+			if t0 == 105 then
+				t0 = rt.RE_FLAG_I
+			elseif t0 == 109 then
+				t0 = rt.RE_FLAG_M
+			else
+				if t0 ~= 115 then
+					phase = _PatternPhase.SyntaxError
+					continue
+				end
+				t0 = rt.RE_FLAG_S
+			end
+			if flg_neg == 0 then
+				t1 = flg_add | t0
+				flg_add = t1
+			else
+				t1 = flg_sub | t0
+				flg_sub = t1
+			end
+			a0 += 1
+			phase = _PatternPhase.Flags
+			continue
+		end
+		if phase == _PatternPhase.OpenCapture then
+			r0 = _stk_push(ps, ((re as *rt.RegexObj).num_caps as u64), ((ps as *_ParseState).flags as u64))
+			if r0 == 0 then
+				return rt.NFA_NONE, 0
+			end
+			t0 = (re as *rt.RegexObj).num_caps as u64
+			t0 += 1
+			local object26 = re as *rt.RegexObj
+			object26.num_caps = t0 as u32
+			phase = _PatternPhase.Token
+			continue
+		end
+		if phase == _PatternPhase.NegativeEscape then
+			qmax = 1
+			phase = _PatternPhase.Shorthand
+			continue
+		end
+		if phase == _PatternPhase.PositiveEscape then
+			qmax = 0
+			phase = _PatternPhase.Shorthand
+			continue
+		end
+		if phase == _PatternPhase.Shorthand then
+			t0 = 0
+			local dest64 = ((&bs as u64)) as *u64
+			dest64[0] = t0
+			local dest65 = ((&bs as u64) + 8) as *u64
+			dest65[0] = t0
+			local dest66 = ((&bs as u64) + 16) as *u64
+			dest66[0] = t0
+			local dest67 = ((&bs as u64) + 24) as *u64
+			dest67[0] = t0
+			a0 = &bs as u64
+			_bs_add_shorthand(a0, cc, ((ps as *_ParseState).flags as u64))
+			a1 = &bs as u64
+			r0 = _bitset_add(re, a1)
+			if r0 == rt.NFA_NONE then
+				phase = _PatternPhase.OutOfMemory
+				continue
+			end
+			r0 = _nfa_emit(re, rt.NfaOp.BITSET, r0, rt.NFA_NONE)
+			if r0 == rt.NFA_NONE then
+				phase = _PatternPhase.OutOfMemory
+				continue
+			end
+			rstart = r0
+			routs = r0
+			routs <<= 1
+			if qmax ~= 0 then
+				t1 = (ps as *_ParseState).flags as u64
+				t1 &= 48
+				if t1 == 0 then
+					local first68, second68 = _emit_utf8_any_mb(re)
+					r0 = first68
+					r1 = second68
+					if r0 == rt.NFA_NONE then
+						phase = _PatternPhase.OutOfMemory
+						continue
+					end
+					qmin = r1
+					r0 = _nfa_emit_split(re, rstart, r0)
+					if r0 == rt.NFA_NONE then
+						phase = _PatternPhase.OutOfMemory
+						continue
+					end
+					rstart = r0
+					routs = _nfa_append(re, routs, qmin)
+				end
+			end
+			phase = _PatternPhase.SetAtom
+			continue
+		end
+		if phase == _PatternPhase.Literal then
+			// Check case-insensitive folding
+			t0 = (ps as *_ParseState).flags as u64
+			t1 = t0 & rt.RE_FLAG_I
+			if t1 ~= 0 then
+				// ASCII 'A'..'Z' or 'a'..'z'
+				if cc >= 65 then
+					if cc <= 90 then
+						t1 = cc + 32
+						phase = _PatternPhase.CasePair
+						continue
+					end
+				end
+				if cc >= 97 then
+					if cc <= 122 then
+						t1 = cc - 32
+						phase = _PatternPhase.CasePair
+						continue
+					end
+				end
+				// Latin-1 case fold
+				t0 &= rt.RE_FLAG_LATIN1
+				if t0 ~= 0 then
+					if cc >= 0xC0 then
+						if cc <= 0xDE then
+							if cc ~= 0xD7 then
+								t1 = cc + 32
+								phase = _PatternPhase.CasePair
+								continue
+							end
+						end
+					end
+					if cc >= 0xE0 then
+						if cc <= 0xFE then
+							if cc ~= 0xF7 then
+								t1 = cc - 32
+								phase = _PatternPhase.CasePair
+								continue
+							end
+						end
+					end
+					phase = _PatternPhase.Codepoint
+					continue
+				end
+				phase = _PatternPhase.Codepoint
+				continue
+			end
+			phase = _PatternPhase.Codepoint
+			continue
+		end
+		if phase == _PatternPhase.Codepoint then
+			t0 = (ps as *_ParseState).flags as u64
+			t0 &= rt.RE_FLAG_LATIN1
+			if t0 ~= 0 then
+				if cc > 0xFF then
+					// Codepoint > 0xFF cannot match any Latin-1 byte: emit impossible BYTE(lo=1, hi=0)
+					a2 = 1
+				else
+					a2 = cc
+					t0 = cc << 8
+					a2 |= t0
+				end
+				r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, rt.NFA_NONE)
+				if r0 == rt.NFA_NONE then
+					phase = _PatternPhase.OutOfMemory
+					continue
+				end
+				rstart = r0
+				routs = r0
+				routs <<= 1
+			else
+				local first69, second69 = _emit_utf8_cp(re, cc)
+				r0 = first69
+				r1 = second69
+				if r0 == rt.NFA_NONE then
+					phase = _PatternPhase.OutOfMemory
+					continue
+				end
+				rstart = r0
+				routs = r1
+			end
+			phase = _PatternPhase.SetAtom
+			continue
+		end
+		if phase == _PatternPhase.CasePair then
+			// Emit SPLIT(BYTE(ch), BYTE(t1))
+			qmin = t1
+			a2 = cc
+			t0 = cc << 8
+			a2 |= t0
+			r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, rt.NFA_NONE)
+			if r0 == rt.NFA_NONE then
+				phase = _PatternPhase.OutOfMemory
+				continue
+			end
+			rstart = r0
+			a2 = qmin
+			t0 = a2 << 8
+			a2 |= t0
+			r0 = _nfa_emit(re, rt.NfaOp.BYTE, a2, rt.NFA_NONE)
+			if r0 == rt.NFA_NONE then
+				phase = _PatternPhase.OutOfMemory
+				continue
+			end
+			qmax = r0
+			r0 = _nfa_emit_split(re, rstart, r0)
+			if r0 == rt.NFA_NONE then
+				phase = _PatternPhase.OutOfMemory
+				continue
+			end
+			a1 = rstart << 1
+			rstart = r0
+			a2 = qmax << 1
+			routs = _nfa_append(re, a1, a2)
+			phase = _PatternPhase.SetAtom
+			continue
+		end
+		if phase == _PatternPhase.SetAtom then
+			t0 = (ps as *_ParseState).stk_len as u64
+			t0 -= 1
+			t0 <<= 6
+			a2 = (ps as *_ParseState).stk_ptr
+			a2 += t0
+			local top27 = a2 as *_ParseFrame
+			top27.atom_start = rstart as u32
+			top27.atom_outs = routs as u32
+			top27.atom_has = 1 as u32
+			top27.atom_lo = alo as u32
+			top27.atom_hi = ((re as *rt.RegexObj).nfa_len as u64) as u32
+			top27.atom_cap_lo = cap_lo as u32
+			top27.atom_cap_hi = ((re as *rt.RegexObj).num_caps as u64) as u32
+			phase = _PatternPhase.Token
+			continue
+		end
+		if phase == _PatternPhase.Quantifier then
+			// t0 = min_rep, t1 = max_rep; check optional lazy '?'
+			qmin = t0
+			qmax = t1
+			a0 = (ps as *_ParseState).pos
+			a3 = 0
+			if a0 < (ps as *_ParseState).pat_len then
+				cc = (((ps as *_ParseState).pat + a0) as *u8)[0] as u64
+				if cc == 63 then
+					a0 += 1
+					local parser28 = ps as *_ParseState
+					parser28.pos = a0
+					a3 = 1
+				end
+			end
+			r0 = _apply_quant(ps, qmin, qmax, a3)
+			if r0 == 0 then
+				return rt.NFA_NONE, 0
+			end
+			phase = _PatternPhase.Token
+			continue
+		end
+		if phase == _PatternPhase.SyntaxError then
+			local parser29 = ps as *_ParseState
+			parser29.err = rt.RE_ERR_SYNTAX as u32
+			return rt.NFA_NONE, 0
+		end
+		if phase == _PatternPhase.OutOfMemory then
+			local parser30 = ps as *_ParseState
+			parser30.err = rt.RE_ERR_OOM as u32
+			return rt.NFA_NONE, 0
+		end
+	end
+end
+
+function _build_rev_nfa(a0: u64): u64
+	local re: u64 = 0
+	local n: u64 = 0
+	local tmp: u64 = 0
+	local rev: u64 = 0
+	local nxt_sp: u64 = 0
+	local a1: u64 = 0
+	local a2: u64 = 0
+	local a3: u64 = 0
+	local r0: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local in_deg: u64 = 0
+	local in_off: u64 = 0
+	local in_edges: u64 = 0
+	local tmp_sz: u64 = 0
+	local rev_n: u64 = 0
+	local fwd_s: u64 = 0
+	local u: u64 = 0
+	local deg: u64 = 0
+	local eptr: u64 = 0
+	local phase = _ReversePhase.CountEdges
+	while true do
+		if phase == _ReversePhase.CountEdges then
+			re = a0
+			n = (re as *rt.RegexObj).nfa_len as u64
+			fwd_s = (re as *rt.RegexObj).fwd_start as u64
+			// Single temp buffer: in_deg[n] + in_off[n] + in_edges[2*n] = 4*n u32s = 16*n bytes
+			t0 = n << 4
+			tmp_sz = t0
+			tmp = _re_alloc(re, t0)
+			if tmp == 0 then
+				return 0
+			end
+			in_deg = tmp
+			t0 = n << 2
+			t1 = tmp + t0
+			in_off = t1
+			t1 += t0
+			in_edges = t1
+			// Zero in_deg[0..n)
+			a1 = n << 2
+			r0 = mem.zero(tmp as *u8, a1 as usize) as u64
+			// Pass 1: count incoming edges for each forward state
+			a3 = (re as *rt.RegexObj).nfa_ptr
+			a0 = 0
+			while true do
+				if a0 < n then
+					a1 = a0 << 4
+					a1 += a3
+					t0 = (a1 as *rt.NfaState).op as u64
+					if t0 ~= rt.NfaOp.MATCH then
+						t1 = (a1 as *rt.NfaState).out1 as u64
+						if t1 < n then
+							t1 <<= 2
+							a2 = ((tmp + t1) as *u32)[0] as u64
+							a2 += 1
+							local dest22 = (tmp + t1) as *u32
+							dest22[0] = a2 as u32
+						end
+						if t0 == rt.NfaOp.SPLIT then
+							t1 = (a1 as *rt.NfaState).out2 as u64
+							if t1 < n then
+								t1 <<= 2
+								a2 = ((tmp + t1) as *u32)[0] as u64
+								a2 += 1
+								local dest23 = (tmp + t1) as *u32
+								dest23[0] = a2 as u32
+							end
+						end
+					end
+					a0 += 1
+					continue
+				end
+				// Pass 2: prefix sum in_deg -> in_off, count extra SPLITs needed
+				a0 = 0
+				a1 = 0
+				nxt_sp = 0
+				while true do
+					if a0 < n then
+						t0 = a0 << 2
+						local dest24 = (in_off + t0) as *u32
+						dest24[0] = a1 as u32
+						t1 = ((tmp + t0) as *u32)[0] as u64
+						a1 += t1
+						if a0 ~= fwd_s then
+							a2 = a0 << 4
+							a2 += a3
+							t0 = (a2 as *rt.NfaState).op as u64
+							if t0 == rt.NfaOp.BYTE then
+								if t1 >= 2 then
+									t1 -= 1
+									nxt_sp += t1
+								end
+							elseif t0 == rt.NfaOp.BITSET then
+								if t1 >= 2 then
+									t1 -= 1
+									nxt_sp += t1
+								end
+							elseif t0 == rt.NfaOp.LOOK then
+								if t1 >= 2 then
+									t1 -= 1
+									nxt_sp += t1
+								end
+							elseif t1 >= 3 then
+								t1 -= 2
+								nxt_sp += t1
+							end
+						end
+						a0 += 1
+						continue
+					end
+					t0 = n + nxt_sp
+					rev_n = t0
+					a1 = t0 << 4
+					rev = _re_alloc(re, a1)
+					if rev == 0 then
+						_re_free(re, tmp, tmp_sz)
+						return 0
+					end
+					local object1 = re as *rt.RegexObj
+					object1.rev_ptr = rev
+					object1.rev_len = rev_n as u32
+					// Zero in_deg again to use as write cursors for in_edges
+					a1 = n << 2
+					r0 = mem.zero(tmp as *u8, a1 as usize) as u64
+					// Pass 3: populate in_edges
+					a3 = (re as *rt.RegexObj).nfa_ptr
+					u = 0
+					break
+				end
+				break
+			end
+			while true do
+				a0 = u
+				if a0 >= n then
+					// Pass 4: build reverse NFA states
+					nxt_sp = n
+					u = 0
+					break
+				end
+				a1 = a0 << 4
+				a1 += a3
+				t0 = (a1 as *rt.NfaState).op as u64
+				if t0 == rt.NfaOp.MATCH then
+					local object2 = re as *rt.RegexObj
+					object2.rev_start = a0 as u32
+				else
+					t1 = (a1 as *rt.NfaState).out1 as u64
+					if t1 < n then
+						t1 <<= 2
+						a2 = ((in_off + t1) as *u32)[0] as u64
+						a0 = ((tmp + t1) as *u32)[0] as u64
+						a2 += a0
+						a0 += 1
+						local dest28 = (tmp + t1) as *u32
+						dest28[0] = a0 as u32
+						a2 <<= 2
+						local dest29 = (in_edges + a2) as *u32
+						dest29[0] = u as u32
+					end
+					if t0 == rt.NfaOp.SPLIT then
+						t1 = (a1 as *rt.NfaState).out2 as u64
+						if t1 < n then
+							t1 <<= 2
+							a2 = ((in_off + t1) as *u32)[0] as u64
+							a0 = ((tmp + t1) as *u32)[0] as u64
+							a2 += a0
+							a0 += 1
+							local dest30 = (tmp + t1) as *u32
+							dest30[0] = a0 as u32
+							a2 <<= 2
+							local dest31 = (in_edges + a2) as *u32
+							dest31[0] = u as u32
+						end
+					end
+				end
+				t0 = u + 1
+				u = t0
+			end
+			phase = _ReversePhase.State
+			continue
+		end
+		if phase == _ReversePhase.State then
+			a0 = u
+			if a0 >= n then
+				_re_free(re, tmp, tmp_sz)
+				return 1
+			end
+			a1 = a0 << 4
+			a2 = rev + a1
+			a3 = (re as *rt.RegexObj).nfa_ptr
+			a3 += a1
+			t0 = 0
+			local node3 = a2 as *rt.NfaState
+			node3.pad0 = t0 as u8
+			node3.pad1 = t0 as u16
+			// Check if u == fwd_start -> becomes rev MATCH
+			if a0 == fwd_s then
+				local node4 = a2 as *rt.NfaState
+				node4.op = rt.NfaOp.MATCH as u8
+				node4.aux = 0 as u32
+				t0 = rt.NFA_NONE
+				node4.out1 = t0 as u32
+				node4.out2 = t0 as u32
+			else
+				t1 = a0 << 2
+				deg = ((tmp + t1) as *u32)[0] as u64
+				t1 = ((in_off + t1) as *u32)[0] as u64
+				t1 <<= 2
+				a1 = in_edges + t1
+				eptr = a1
+				t0 = (a3 as *rt.NfaState).op as u64
+				if t0 == rt.NfaOp.BYTE then
+					phase = _ReversePhase.LabeledEdge
+					continue
+				end
+				if t0 == rt.NfaOp.BITSET then
+					phase = _ReversePhase.LabeledEdge
+					continue
+				end
+				if t0 == rt.NfaOp.LOOK then
+					phase = _ReversePhase.LabeledEdge
+					continue
+				end
+				// Epsilon state (CAP_START, CAP_END, CLEAR_CAPS, SPLIT, forward MATCH)
+				local node5 = a2 as *rt.NfaState
+				node5.op = rt.NfaOp.SPLIT as u8
+				node5.aux = 0 as u32
+				t1 = deg
+				if t1 == 0 then
+					t0 = rt.NFA_NONE
+					local node6 = a2 as *rt.NfaState
+					node6.out1 = t0 as u32
+					node6.out2 = t0 as u32
+				elseif t1 == 1 then
+					t0 = ((a1) as *u32)[0] as u64
+					local node7 = a2 as *rt.NfaState
+					node7.out1 = t0 as u32
+					node7.out2 = t0 as u32
+				elseif t1 == 2 then
+					local node8 = a2 as *rt.NfaState
+					node8.out1 = (((a1) as *u32)[0] as u64) as u32
+					node8.out2 = (((a1 + 4) as *u32)[0] as u64) as u32
+				else
+					// deg >= 3: out1 = e[0], out2 = nxt_sp chain for e[1..deg-1]
+					local node9 = a2 as *rt.NfaState
+					node9.out1 = (((a1) as *u32)[0] as u64) as u32
+					node9.out2 = nxt_sp as u32
+					a0 = 1
+					while true do
+						t0 = nxt_sp << 4
+						t0 += rev
+						local node10 = t0 as *rt.NfaState
+						node10.op = rt.NfaOp.SPLIT as u8
+						t1 = 0
+						node10.pad0 = t1 as u8
+						node10.pad1 = t1 as u16
+						node10.aux = t1 as u32
+						a2 = a0 << 2
+						node10.out1 = (((a1 + a2) as *u32)[0] as u64) as u32
+						nxt_sp += 1
+						a0 += 1
+						a2 = deg - 1
+						if a0 == a2 then
+							a2 <<= 2
+							local node11 = t0 as *rt.NfaState
+							node11.out2 = (((a1 + a2) as *u32)[0] as u64) as u32
+							break
+						end
+						local node12 = t0 as *rt.NfaState
+						node12.out2 = nxt_sp as u32
+					end
+				end
+			end
+			phase = _ReversePhase.NextState
+			continue
+		end
+		if phase == _ReversePhase.LabeledEdge then
+			local node13 = a2 as *rt.NfaState
+			node13.op = t0 as u8
+			t1 = (a3 as *rt.NfaState).aux as u64
+			if t0 == rt.NfaOp.LOOK then
+				if t1 == rt.LookKind.SOI then
+					t1 = rt.LookKind.EOI
+				elseif t1 == rt.LookKind.EOI then
+					t1 = rt.LookKind.SOI
+				elseif t1 == rt.LookKind.BOL_M then
+					t1 = rt.LookKind.EOL_M
+				elseif t1 == rt.LookKind.EOL_M then
+					t1 = rt.LookKind.BOL_M
+				end
+			end
+			local node14 = a2 as *rt.NfaState
+			node14.aux = t1 as u32
+			t0 = rt.NFA_NONE
+			node14.out2 = t0 as u32
+			t1 = deg
+			if t1 == 0 then
+				local node15 = a2 as *rt.NfaState
+				node15.out1 = t0 as u32
+			elseif t1 == 1 then
+				local node16 = a2 as *rt.NfaState
+				node16.out1 = (((a1) as *u32)[0] as u64) as u32
+			else
+				local node17 = a2 as *rt.NfaState
+				node17.out1 = nxt_sp as u32
+				a0 = 0
+				while true do
+					t0 = nxt_sp << 4
+					t0 += rev
+					local node18 = t0 as *rt.NfaState
+					node18.op = rt.NfaOp.SPLIT as u8
+					t1 = 0
+					node18.pad0 = t1 as u8
+					node18.pad1 = t1 as u16
+					node18.aux = t1 as u32
+					a2 = a0 << 2
+					node18.out1 = (((a1 + a2) as *u32)[0] as u64) as u32
+					nxt_sp += 1
+					a0 += 1
+					a2 = deg - 1
+					if a0 == a2 then
+						a2 <<= 2
+						local node19 = t0 as *rt.NfaState
+						node19.out2 = (((a1 + a2) as *u32)[0] as u64) as u32
+						break
+					end
+					local node20 = t0 as *rt.NfaState
+					node20.out2 = nxt_sp as u32
+				end
+			end
+			phase = _ReversePhase.NextState
+			continue
+		end
+		if phase == _ReversePhase.NextState then
+			a0 = u + 1
+			u = a0
+			phase = _ReversePhase.State
+			continue
+		end
+	end
+end
+
+function _compute_byte_classes(a0: u64)
+	local re: u64 = 0
+	local n: u64 = 0
+	local idx: u64 = 0
+	local base: u64 = 0
+	local bbase: u64 = 0
+	local a1: u64 = 0
+	local a2: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local bounds: [32]u8
+	re = a0
+	t0 = 0
+	local dest11 = ((&bounds as u64)) as *u64
+	dest11[0] = t0
+	local dest12 = ((&bounds as u64) + 8) as *u64
+	dest12[0] = t0
+	local dest13 = ((&bounds as u64) + 16) as *u64
+	dest13[0] = t0
+	local dest14 = ((&bounds as u64) + 24) as *u64
+	dest14[0] = t0
+	n = (re as *rt.RegexObj).nfa_len as u64
+	base = (re as *rt.RegexObj).nfa_ptr
+	bbase = (re as *rt.RegexObj).bitsets_ptr
+	idx = 0
+	while true do
+		if idx < n then
+			a0 = idx << 4
+			a0 += base
+			t0 = (a0 as *rt.NfaState).op as u64
+			if t0 == rt.NfaOp.BYTE then
+				a1 = (a0 as *rt.NfaState).aux as u64
+				a1 &= 0xFF
+				if a1 > 0 then
+					a1 -= 1
+					a0 = &bounds as u64
+					_bs_set_bit(a0, a1)
+				end
+				a0 = idx << 4
+				a0 += base
+				a1 = (a0 as *rt.NfaState).aux as u64
+				a1 >>= 8
+				a1 &= 0xFF
+				a0 = &bounds as u64
+				_bs_set_bit(a0, a1)
+			elseif t0 == rt.NfaOp.BITSET then
+				a1 = (a0 as *rt.NfaState).aux as u64
+				a1 <<= 5
+				a1 += bbase
+				// Boundary bit b is set iff bit(b) ^ bit(b+1) == 1
+				// Word 0: w0 ^ ((w0 >> 1) | (w1 << 63))
+				a0 = ((a1) as *u64)[0]
+				a2 = ((a1 + 8) as *u64)[0]
+				t0 = a0 >> 1
+				t1 = a2 << 63
+				t0 |= t1
+				t0 ^= a0
+				t1 = (((&bounds as u64)) as *u64)[0]
+				t1 |= t0
+				local dest15 = ((&bounds as u64)) as *u64
+				dest15[0] = t1
+				// Word 1
+				a0 = a2
+				a2 = ((a1 + 16) as *u64)[0]
+				t0 = a0 >> 1
+				t1 = a2 << 63
+				t0 |= t1
+				t0 ^= a0
+				t1 = (((&bounds as u64) + 8) as *u64)[0]
+				t1 |= t0
+				local dest16 = ((&bounds as u64) + 8) as *u64
+				dest16[0] = t1
+				// Word 2
+				a0 = a2
+				a2 = ((a1 + 24) as *u64)[0]
+				t0 = a0 >> 1
+				t1 = a2 << 63
+				t0 |= t1
+				t0 ^= a0
+				t1 = (((&bounds as u64) + 16) as *u64)[0]
+				t1 |= t0
+				local dest17 = ((&bounds as u64) + 16) as *u64
+				dest17[0] = t1
+				// Word 3
+				a0 = a2
+				t0 = a0 >> 1
+				t0 ^= a0
+				t1 = (((&bounds as u64) + 24) as *u64)[0]
+				t1 |= t0
+				local dest18 = ((&bounds as u64) + 24) as *u64
+				dest18[0] = t1
+			end
+			idx += 1
+			continue
+		end
+		// Pre-split for look-assertions
+		idx = (re as *rt.RegexObj).has_look as u64
+		t0 = idx & 1
+		if t0 ~= 0 then
+			// Word chars: '0'-'9', 'A'-'Z', '_', 'a'-'z'
+			a0 = &bounds as u64
+			a1 = 48 - 1
+			_bs_set_bit(a0, a1)
+			a0 = &bounds as u64
+			_bs_set_bit(a0, 57)
+			a0 = &bounds as u64
+			a1 = 65 - 1
+			_bs_set_bit(a0, a1)
+			a0 = &bounds as u64
+			_bs_set_bit(a0, 90)
+			a0 = &bounds as u64
+			a1 = 95 - 1
+			_bs_set_bit(a0, a1)
+			a0 = &bounds as u64
+			_bs_set_bit(a0, 95)
+			a0 = &bounds as u64
+			a1 = 97 - 1
+			_bs_set_bit(a0, a1)
+			a0 = &bounds as u64
+			_bs_set_bit(a0, 122)
+		end
+		t0 = idx & 2
+		if t0 ~= 0 then
+			// '\n' (10) and '\r' (13)
+			a0 = &bounds as u64
+			_bs_set_bit(a0, 9)
+			a0 = &bounds as u64
+			_bs_set_bit(a0, 10)
+			a0 = &bounds as u64
+			_bs_set_bit(a0, 12)
+			a0 = &bounds as u64
+			_bs_set_bit(a0, 13)
+		end
+		// Assign class IDs 0..K-1
+		idx = 0
+		a1 = 0
+		a2 = re
+		a2 += (offsetof(rt.RegexObj, byte_class) as u64)
+		break
+	end
+	while true do
+		if idx < 256 then
+			local dest19 = (a2 + idx) as *u8
+			dest19[0] = a1 as u8
+			if idx < 255 then
+				t0 = idx >> 6
+				t0 <<= 3
+				a0 = &bounds as u64
+				t0 = ((a0 + t0) as *u64)[0]
+				t1 = idx & 63
+				a0 = 1
+				while true do
+					if t1 > 0 then
+						a0 <<= 1
+						t1 -= 1
+						continue
+					end
+					t0 &= a0
+					if t0 ~= 0 then
+						a1 += 1
+					end
+					break
+				end
+			end
+			idx += 1
+			continue
+		end
+		a1 += 1
+		local object1 = re as *rt.RegexObj
+		object1.num_classes = a1 as u32
+		// stride = next_pow2(K + 1) (min 2), stride_shift = log2(stride)
+		a1 += 1
+		t0 = 2
+		t1 = 1
+		while t0 < a1 do
+			t0 <<= 1
+			t1 += 1
+		end
+		local object2 = re as *rt.RegexObj
+		object2.stride = t0 as u32
+		object2.stride_shift = t1 as u32
+		return
+	end
+end
+
+function _extract_prefilter(a0: u64, a1: u64, a2: u64, a3: u64): u64
+	local re: u64 = 0
+	local pat: u64 = 0
+	local plen: u64 = 0
+	local i: u64 = 0
+	local lit_tot: u64 = 0
+	local r0: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local pipes: u64 = 0
+	local cur_len: u64 = 0
+	local min_len: u64 = 0
+	local max_len: u64 = 0
+	local has_meta: u64 = 0
+	local cnt: u64 = 0
+	local off: u64 = 0
+	local max_w: u64 = 0
+	local best_w: u64 = 0
+	local best_sc: u64 = 0
+	local phase = _LiteralPhase.Scan
+	while true do
+		if phase == _LiteralPhase.Scan then
+			re = a0
+			pat = a1
+			plen = a2
+			t0 = a3 & rt.RE_FLAG_I
+			if t0 ~= 0 then
+				return 1
+			end
+			if plen == 0 then
+				return 1
+			end
+			// Pass 1: check for exact literal or exact literal alternation (a|b|c)
+			t0 = 0
+			pipes = t0
+			cur_len = t0
+			max_len = t0
+			has_meta = t0
+			min_len = 0xFFFFFFFF
+			lit_tot = 0
+			i = 0
+			while true do
+				if i >= plen then
+					break
+				end
+				t0 = ((pat + i) as *u8)[0] as u64
+				if t0 == 124 then
+					t1 = cur_len
+					if t1 == 0 then
+						has_meta = 1
+						break
+					end
+					if t1 < min_len then
+						min_len = t1
+					end
+					if t1 > max_len then
+						max_len = t1
+					end
+					t1 = pipes + 1
+					pipes = t1
+					cur_len = 0
+				else
+					if t0 == 92 then
+						has_meta = 1
+						break
+					end
+					if t0 == 46 then
+						has_meta = 1
+						break
+					end
+					if t0 == 42 then
+						has_meta = 1
+						break
+					end
+					if t0 == 43 then
+						has_meta = 1
+						break
+					end
+					if t0 == 63 then
+						has_meta = 1
+						break
+					end
+					if t0 == 40 then
+						has_meta = 1
+						break
+					end
+					if t0 == 41 then
+						has_meta = 1
+						break
+					end
+					if t0 == 91 then
+						has_meta = 1
+						break
+					end
+					if t0 == 93 then
+						has_meta = 1
+						break
+					end
+					if t0 == 123 then
+						has_meta = 1
+						break
+					end
+					if t0 == 125 then
+						has_meta = 1
+						break
+					end
+					if t0 == 94 then
+						has_meta = 1
+						break
+					end
+					if t0 == 36 then
+						has_meta = 1
+						break
+					end
+					t1 = cur_len + 1
+					cur_len = t1
+					lit_tot += 1
+				end
+				i += 1
+			end
+			if has_meta == 0 then
+				t1 = pipes
+				if t1 == 0 then
+					// Case 1: Exact single literal
+					if plen == 1 then
+						local object1 = re as *rt.RegexObj
+						object1.pref_kind = rt.PrefKind.EXACT_BYTE1 as u32
+						object1.pref_byte = (((pat) as *u8)[0] as u64) as u32
+						return 1
+					end
+					r0 = _re_alloc(re, plen)
+					if r0 == 0 then
+						return r0
+					end
+					local object2 = re as *rt.RegexObj
+					object2.lit_arena = r0
+					object2.lit_arena_len = plen as u32
+					object2.lit_arena_cap = plen as u32
+					r0 = mem.copy(r0 as *u8, pat as *const u8, plen as usize) as u64
+					a0 = re
+					a0 += (offsetof(rt.RegexObj, needle) as u64)
+					scan.mem_needle_init(a0 as *scan.MemNeedle, (re as *rt.RegexObj).lit_arena as *const u8, plen as usize)
+					object2.pref_kind = rt.PrefKind.EXACT_MEM as u32
+					return 1
+				end
+				// Case 2: Exact literal alternation (2..32 literals, all len >= 1)
+				a0 = cur_len
+				if a0 > 0 then
+					if t1 <= 31 then
+						if a0 < min_len then
+							min_len = a0
+						end
+						if a0 > max_len then
+							max_len = a0
+						end
+						t1 += 1
+						cnt = t1
+						// Allocate lit_arena and lit_entries
+						r0 = _re_alloc(re, lit_tot)
+						if r0 == 0 then
+							return r0
+						end
+						local object3 = re as *rt.RegexObj
+						object3.lit_arena = r0
+						object3.lit_arena_len = lit_tot as u32
+						object3.lit_arena_cap = lit_tot as u32
+						a1 = cnt << 4
+						r0 = _re_alloc(re, a1)
+						if r0 == 0 then
+							return r0
+						end
+						local object4 = re as *rt.RegexObj
+						object4.lit_entries = r0
+						object4.lit_count = cnt as u32
+						// Populate lit_arena and lit_entries
+						i = 0
+						t0 = 0
+						off = t0
+						pipes = t0
+						while true do
+							if i >= plen then
+								// For 2 <= cnt <= 8, min_len >= 2, max_len <= 65535:
+								// 1) Check Common Suffix (EXACT_SUFFIX_MEM) FIRST
+								// 2) Otherwise Rarity-Windowed 2-Byte Teddy (EXACT_TEDDY with w_off)
+								t1 = min_len
+								a0 = max_len
+								a1 = 65535
+								if cnt <= 8 then
+									if t1 >= 2 then
+										if a0 <= a1 then
+											// 1) Compute longest common suffix length across all cnt literals (cap 32)
+											lit_tot = t1
+											if lit_tot > 32 then
+												lit_tot = 32
+											end
+											a0 = (re as *rt.RegexObj).lit_entries
+											a1 = (a0 as *rt.LitEntry).off as u64
+											a1 += (re as *rt.RegexObj).lit_arena
+											a1 += (a0 as *rt.LitEntry).len as u64
+											off = a1
+											i = 0
+											break
+										end
+									end
+								end
+								// Fallback: 1-byte Teddy (min_len == 1) or >8 literals / >65535 max_len (w_off = 0)
+								a0 = re
+								a0 += (offsetof(rt.RegexObj, teddy) as u64)
+								scan.teddy_init(a0 as *scan.TeddyTable)
+								i = 0
+								t0 = cnt
+								while i < t0 do
+									a0 = i << 4
+									a0 += (re as *rt.RegexObj).lit_entries
+									a1 = (a0 as *rt.LitEntry).bucket as u64
+									t1 = (a0 as *rt.LitEntry).off as u64
+									a3 = (a0 as *rt.LitEntry).len as u64
+									a0 = (re as *rt.RegexObj).lit_arena
+									a0 += t1
+									a2 = ((a0) as *u8)[0] as u64
+									if a3 >= 2 then
+										a3 = ((a0 + 1) as *u8)[0] as u64
+									else
+										a3 = 0
+									end
+									a0 = re
+									a0 += (offsetof(rt.RegexObj, teddy) as u64)
+									scan.teddy_add(a0 as *scan.TeddyTable, a1, a2 as u8, a3 as u8)
+									i += 1
+									t0 = cnt
+								end
+								t0 = min_len
+								if t0 >= 2 then
+									t1 = 1
+									a0 = 65535
+									if t0 > a0 then
+										t0 = a0
+									end
+								else
+									t1 = 0
+									t0 = 1
+								end
+								local object5 = re as *rt.RegexObj
+								object5.pref_use_2mask = t1 as u32
+								object5.pref_byte = t0 as u32
+								object5.pref_kind = rt.PrefKind.EXACT_TEDDY as u32
+								return 1
+							end
+							a0 = i
+							while true do
+								if i < plen then
+									if (((pat + i) as *u8)[0] as u64) == 124 then
+										break
+									end
+									i += 1
+									continue
+								end
+								break
+							end
+							a2 = i - a0
+							cur_len = a2
+							a1 = pat + a0
+							a0 = (re as *rt.RegexObj).lit_arena
+							a0 += off
+							r0 = mem.copy(a0 as *u8, a1 as *const u8, a2 as usize) as u64
+							// Fill LitEntry[idx]
+							t0 = pipes
+							a0 = t0 << 4
+							a0 += (re as *rt.RegexObj).lit_entries
+							local target6 = a0 as *rt.LitEntry
+							target6.off = off as u32
+							target6.len = cur_len as u32
+							a1 = t0 & 7
+							target6.bucket = a1 as u32
+							target6.pad0 = 0 as u32
+							t0 = off + cur_len
+							off = t0
+							t0 = pipes + 1
+							pipes = t0
+							if i < plen then
+								i += 1
+							end
+						end
+						phase = _LiteralPhase.Suffix
+						continue
+					end
+				end
+			end
+			// Pass 2: Case 3 — Exact literal prefix (only if no top-level '|')
+			a0 = 0
+			a1 = 0
+			i = 0
+			while true do
+				if i >= plen then
+					// Measure leading plain literal bytes
+					i = 0
+					while true do
+						if i < plen then
+							t0 = ((pat + i) as *u8)[0] as u64
+							if t0 == 92 then
+								break
+							end
+							if t0 == 46 then
+								break
+							end
+							if t0 == 42 then
+								break
+							end
+							if t0 == 43 then
+								break
+							end
+							if t0 == 63 then
+								break
+							end
+							if t0 == 40 then
+								break
+							end
+							if t0 == 41 then
+								break
+							end
+							if t0 == 91 then
+								break
+							end
+							if t0 == 93 then
+								break
+							end
+							if t0 == 123 then
+								break
+							end
+							if t0 == 125 then
+								break
+							end
+							if t0 == 94 then
+								break
+							end
+							if t0 == 36 then
+								break
+							end
+							if t0 == 124 then
+								break
+							end
+							i += 1
+							continue
+						end
+						break
+					end
+					if i > 0 then
+						if i < plen then
+							t0 = ((pat + i) as *u8)[0] as u64
+							if t0 == 63 then
+								i -= 1
+							elseif t0 == 42 then
+								i -= 1
+							elseif t0 == 123 then
+								t1 = i + 1
+								if t1 < plen then
+									if (((pat + t1) as *u8)[0] as u64) == 48 then
+										i -= 1
+									end
+								end
+							end
+						end
+					end
+					if i == 1 then
+						local object7 = re as *rt.RegexObj
+						object7.pref_kind = rt.PrefKind.PREFIX_BYTE as u32
+						object7.pref_byte = (((pat) as *u8)[0] as u64) as u32
+						return 1
+					end
+					if i >= 2 then
+						r0 = _re_alloc(re, i)
+						if r0 == 0 then
+							return r0
+						end
+						local object8 = re as *rt.RegexObj
+						object8.lit_arena = r0
+						object8.lit_arena_len = i as u32
+						object8.lit_arena_cap = i as u32
+						r0 = mem.copy(r0 as *u8, pat as *const u8, i as usize) as u64
+						a0 = re
+						a0 += (offsetof(rt.RegexObj, needle) as u64)
+						scan.mem_needle_init(a0 as *scan.MemNeedle, (re as *rt.RegexObj).lit_arena as *const u8, i as usize)
+						object8.pref_kind = rt.PrefKind.PREFIX_MEM as u32
+						return 1
+					end
+					return 1
+				end
+				t0 = ((pat + i) as *u8)[0] as u64
+				if t0 == 92 then
+					i += 2
+				else
+					if a1 ~= 0 then
+						if t0 == 93 then
+							a1 = 0
+						end
+					elseif t0 == 91 then
+						a1 = 1
+					elseif t0 == 40 then
+						a0 += 1
+					elseif t0 == 41 then
+						if a0 > 0 then
+							a0 -= 1
+						end
+					elseif t0 == 124 then
+						if a0 == 0 then
+							return 1
+						end
+					end
+					i += 1
+				end
+			end
+		end
+		if phase == _LiteralPhase.Suffix then
+			if i >= lit_tot then
+				phase = _LiteralPhase.SelectFilter
+				continue
+			end
+			a0 = off - i
+			a0 -= 1
+			t0 = ((a0) as *u8)[0] as u64
+			a1 = 1
+			a2 = cnt
+			phase = _LiteralPhase.CompareSuffix
+			continue
+		end
+		if phase == _LiteralPhase.CompareSuffix then
+			if a1 >= a2 then
+				i += 1
+				phase = _LiteralPhase.Suffix
+				continue
+			end
+			a3 = a1 << 4
+			a3 += (re as *rt.RegexObj).lit_entries
+			t1 = (a3 as *rt.LitEntry).off as u64
+			t1 += (a3 as *rt.LitEntry).len as u64
+			a0 = (re as *rt.RegexObj).lit_arena
+			t1 += a0
+			t1 -= i
+			t1 -= 1
+			if (((t1) as *u8)[0] as u64) ~= t0 then
+				phase = _LiteralPhase.SelectFilter
+				continue
+			end
+			a1 += 1
+			phase = _LiteralPhase.CompareSuffix
+			continue
+		end
+		if phase == _LiteralPhase.SelectFilter then
+			// Qualifies if (max_len - min_len) <= 16 AND (suf_len >= 3 || (suf_len == 2 && low-freq byte))
+			t0 = max_len - min_len
+			if t0 <= 16 then
+				a2 = 0
+				if i >= 3 then
+					a2 = 1
+				elseif i == 2 then
+					a0 = off
+					asm portable (out(value = a1 @ abi.ret0), clobber()) [=[
+					addr @value, scan._byte_freq
+					]=]
+					a0 -= 1
+					if (((a1 + (((a0) as *u8)[0] as u64)) as *u8)[0] as u64) < 160 then
+						a2 = 1
+					end
+					a0 -= 1
+					if (((a1 + (((a0) as *u8)[0] as u64)) as *u8)[0] as u64) < 160 then
+						a2 = 1
+					end
+				end
+				if a2 ~= 0 then
+					a0 = re
+					a0 += (offsetof(rt.RegexObj, needle) as u64)
+					a1 = off - i
+					scan.mem_needle_init(a0 as *scan.MemNeedle, a1 as *const u8, i as usize)
+					t0 = max_len << 16
+					t0 |= min_len
+					local object9 = re as *rt.RegexObj
+					object9.pref_byte = t0 as u32
+					object9.pref_use_2mask = 0 as u32
+					object9.pref_kind = rt.PrefKind.EXACT_SUFFIX_MEM as u32
+					return 1
+				end
+			end
+			// 2) Rarity-Windowed 2-Byte Teddy: pick w_off in 0..min(min_len-2, 30) minimizing freq sum
+			t0 = min_len - 2
+			if t0 > 30 then
+				t0 = 30
+			end
+			max_w = t0
+			best_w = 0
+			best_sc = 0xFFFFFFFF
+			i = 0
+			while true do
+				if i > max_w then
+					a0 = re
+					a0 += (offsetof(rt.RegexObj, teddy) as u64)
+					scan.teddy_init(a0 as *scan.TeddyTable)
+					i = 0
+					t0 = cnt
+					while i < t0 do
+						a0 = i << 4
+						a0 += (re as *rt.RegexObj).lit_entries
+						a1 = (a0 as *rt.LitEntry).bucket as u64
+						t1 = (a0 as *rt.LitEntry).off as u64
+						a0 = (re as *rt.RegexObj).lit_arena
+						a0 += t1
+						a0 += best_w
+						a2 = ((a0) as *u8)[0] as u64
+						a3 = ((a0 + 1) as *u8)[0] as u64
+						a0 = re
+						a0 += (offsetof(rt.RegexObj, teddy) as u64)
+						scan.teddy_add(a0 as *scan.TeddyTable, a1, a2 as u8, a3 as u8)
+						i += 1
+						t0 = cnt
+					end
+					t0 = best_w << 16
+					t0 |= min_len
+					local object10 = re as *rt.RegexObj
+					object10.pref_byte = t0 as u32
+					object10.pref_use_2mask = 1 as u32
+					object10.pref_kind = rt.PrefKind.EXACT_TEDDY as u32
+					return 1
+				end
+				lit_tot = 0
+				a1 = 0
+				a2 = cnt
+				asm portable (out(value = a0 @ abi.ret0), clobber()) [=[
+				addr @value, scan._byte_freq
+				]=]
+				while true do
+					if a1 < a2 then
+						a3 = a1 << 4
+						a3 += (re as *rt.RegexObj).lit_entries
+						t0 = (a3 as *rt.LitEntry).off as u64
+						t0 += (re as *rt.RegexObj).lit_arena
+						t0 += i
+						lit_tot += ((a0 + (((t0) as *u8)[0] as u64)) as *u8)[0] as u64
+						lit_tot += ((a0 + (((t0 + 1) as *u8)[0] as u64)) as *u8)[0] as u64
+						a1 += 1
+						continue
+					end
+					if lit_tot < best_sc then
+						best_sc = lit_tot
+						best_w = i
+					end
+					break
+				end
+				i += 1
+			end
+		end
+	end
+end
+
+export function destroy(re: *u8)
+	local address = re as u64
+	if address == 0 then return end
+	local obj = re as *rt.RegexObj
+	_re_free(address, obj.nfa_ptr, (obj.nfa_cap as u64) << 4)
+	_re_free(address, obj.rev_ptr, (obj.rev_len as u64) << 4)
+	_re_free(address, obj.bitsets_ptr, (obj.bitsets_cap as u64) << 5)
+	_re_free(address, obj.lit_entries, (obj.lit_count as u64) << 4)
+	_re_free(address, obj.lit_arena, obj.lit_arena_cap as u64)
+	_re_free(address, address, sizeof(rt.RegexObj) as u64)
+end
+
+function _finish_nfa(address: u64, start: u64, outs: u64): bool
+	local re = address as *rt.RegexObj
+	local accept = _nfa_emit(address, rt.NfaOp.MATCH, 0, rt.NFA_NONE)
+	if accept == rt.NFA_NONE then return false end
+	local close = _nfa_emit(address, rt.NfaOp.CAP_END, 1, accept)
+	if close == rt.NFA_NONE then return false end
+	if start == rt.NFA_NONE then start = close
+	else _nfa_patch(address, outs, close) end
+	local open = _nfa_emit(address, rt.NfaOp.CAP_START, 0, start)
+	if open == rt.NFA_NONE then return false end
+	re.fwd_start = open as u32
+	// Reverse only the anchored graph, before adding the low-priority search loop.
+	if _build_rev_nfa(address) == 0 then return false end
+	local skip = _nfa_emit(address, rt.NfaOp.BYTE, 0xFF00, rt.NFA_NONE)
+	if skip == rt.NFA_NONE then return false end
+	local search = _nfa_emit_split(address, open, skip)
+	if search == rt.NFA_NONE then return false end
+	re.fwd_unanch = search as u32
+	_nfa_patch(address, skip << 1, search)
+	_compute_byte_classes(address)
+	return true
+end
+
+export function compile(cfg: *const rt.RegexConfig, pat: *const u8, pat_len: usize, flags: u32): (*u8, i64)
+	if cfg as u64 == 0 or cfg.alloc_fn == 0 or (pat_len ~= 0 and pat as u64 == 0) then
+		return 0 as *u8, rt.RE_ERR_BAD_ARG
+	end
+	local address = _re_alloc(cfg as u64, sizeof(rt.RegexObj) as u64)
+	if address == 0 then return 0 as *u8, rt.RE_ERR_OOM end
+	local re = address as *rt.RegexObj
+	mem.zero(address as *u8, sizeof(rt.RegexObj))
+	mem.copy(address as *u8, cfg as *const u8, sizeof(rt.RegexConfig))
+	re.flags = flags
+	re.num_caps = 1
+	local ps: _ParseState
+	mem.zero(&ps as *u8, sizeof(_ParseState))
+	ps.re = address
+	ps.pat = pat as u64
+	ps.pat_len = pat_len as u64
+	ps.flags = flags
+	local start, outs = _parse_pattern(&ps as u64)
+	_re_free(address, ps.stk_ptr, (ps.stk_cap as u64) << 6)
+	if ps.err ~= 0 then
+		destroy(address as *u8)
+		return 0 as *u8, ps.err as i64
+	end
+	if not _finish_nfa(address, start, outs) or _extract_prefilter(address, ps.pat, ps.pat_len, flags as u64) == 0 then
+		destroy(address as *u8)
+		return 0 as *u8, rt.RE_ERR_OOM
+	end
+	return address as *u8, rt.RE_OK
+end
+
+end

@@ -1,0 +1,2864 @@
+// std/regex/exec.hydro — Layer 1: Multi-Engine Meta-Regex Execution Engine
+// Engines: SIMD Prefilters + Forward/Reverse Hybrid Lazy DFA + Windowed Sparse-Set PikeVM
+// Dependencies: std/regex/types.asm, std/scan.asm (Layer 0 structs only; 0 bytes emitted on import)
+// Regions:
+//   rodata — 8-byte bit-mask lookup table
+//   text   — GP-only portable 6-ABI, pin-safe execution engine
+
+module_version 1, 0, 0
+
+import "types.asm" as rt
+import "std/scan.asm" as scan
+
+const _EX_DEFAULT_BUDGET: u64 = 262144
+const _EX_MIN_STATES: u64 = 64
+const _EX_MAX_FLUSHES: u64 = 4
+const _EX_DFA_THRASH: u64 = 5
+
+struct _PikeReq
+	inp: u64   // +0  *RegexInput
+	out_slots: u64   // +8  *i64 (nullable when is_match/find fallback)
+	start_pos: u64   // +16 search start byte offset
+	end_limit: u64   // +24 search end byte offset (<= hay_len)
+	anchored: u64   // +32 0 = unanchored, 1 = anchored
+end
+const assert(sizeof(_PikeReq) == 40)
+
+struct _PikeEpsReq
+	dst_ids: u64   // +0  *u32
+	dst_slots: u64   // +8  *i64
+	out_slots: u64   // +16 *i64 (nullable)
+	pos: u64   // +24 current byte position
+	flags_pk: u64   // +32 prev_flags | (next_flags << 8)
+end
+const assert(sizeof(_PikeEpsReq) == 40)
+
+type _cb_alloc = function(u64, u64): u64
+
+type _cb_realloc = function(u64, u64, u64, u64): u64
+
+type _cb_free = function(u64, u64, u64)
+
+type _cb_scan3 = function(u64, u64, u64): (u64, u64)
+
+type _cb_scan4 = function(u64, u64, u64, u64): (u64, u64)
+
+region rodata, align=16
+	asm [=[
+_bit_mask8:
+	byte 1, 2, 4, 8, 16, 32, 64, 128
+]=]
+end
+
+enum _TransitionPhase: u32
+	Start = 0
+	Visit = 1
+	PushTarget = 2
+	Intern = 3
+	Dead = 4
+end
+
+enum _ClosurePhase: u32
+	Start = 0
+	Visit = 1
+	Capture = 2
+	PushTarget = 3
+end
+
+enum _PikePhase: u32
+	Start = 0
+	Advance = 1
+	SingleThread = 2
+	Capture = 3
+	Threads = 4
+	Swap = 5
+end
+
+enum _TestPhase: u32
+	Start = 0
+	Suffix = 1
+	Prefix = 2
+	Forward = 3
+	Pike = 4
+end
+
+enum _FindPhase: u32
+	Start = 0
+	BadArgument = 1
+	Suffix = 2
+	Prefix = 3
+	Forward = 4
+	Pike = 5
+end
+
+region text, align=16
+
+function _ex_alloc(address: u64, size: u64): u64
+	local cfg = address as *const rt.RegexConfig
+	if cfg.alloc_fn == 0 then return 0 end
+	local allocate = cfg.alloc_fn as _cb_alloc
+	return allocate(cfg.alloc_ctx, size)
+end
+
+function _ex_free(address: u64, data: u64, size: u64)
+	local cfg = address as *const rt.RegexConfig
+	if data == 0 or cfg.free_fn == 0 then return end
+	local release = cfg.free_fn as _cb_free
+	release(cfg.alloc_ctx, data, size)
+end
+
+function _ex_realloc(address: u64, data: u64, old_size: u64, size: u64): u64
+	local cfg = address as *const rt.RegexConfig
+	if cfg.realloc_fn ~= 0 then
+		local resize = cfg.realloc_fn as _cb_realloc
+		return resize(cfg.alloc_ctx, data, old_size, size)
+	end
+	local result = _ex_alloc(address, size)
+	if result ~= 0 and data ~= 0 then
+		local count = old_size
+		if size < count then count = size end
+		_ex_copy(result, data, count)
+		_ex_free(address, data, old_size)
+	end
+	return result
+end
+
+function _ex_zero(address: u64, count: u64)
+	local words = address as *u64
+	local bytes = address as *u8
+	for i in 0 ..< (count >> 3) do words[i] = 0 end
+	for i in (count & ~7) ..< count do bytes[i] = 0 end
+end
+
+function _ex_copy(dst: u64, src: u64, count: u64)
+	local words = dst as *u64
+	local bytes = dst as *u8
+	for i in 0 ..< (count >> 3) do words[i] = (src as *const u64)[i] end
+	for i in (count & ~7) ..< count do bytes[i] = (src as *const u8)[i] end
+end
+
+function _ex_is_word(c: u64): u64
+	return ((c >= 48 and c <= 57) or (c >= 65 and c <= 90) or c == 95 or (c >= 97 and c <= 122)) as u64
+end
+
+// Context bits on each side of a boundary: word, line break, input edge.
+function _ex_eval_look(kind: u64, left: u64, right: u64): u64
+	if kind == rt.LookKind.SOI then return ((left & 4) ~= 0) as u64 end
+	if kind == rt.LookKind.EOI then return ((right & 4) ~= 0) as u64 end
+	if kind == rt.LookKind.BOL_M then return ((left & 6) ~= 0) as u64 end
+	if kind == rt.LookKind.EOL_M then return ((right & 6) ~= 0) as u64 end
+	if kind == rt.LookKind.WB then return (left ^ right) & 1 end
+	if kind == rt.LookKind.NWB then return (left ^ right ^ 1) & 1 end
+	return 0
+end
+
+inline function _bit_mask(value: u64): u64
+	local address: u64 = 0
+	asm portable (out(table = address @ abi.ret0), clobber()) [=[
+		addr.near @table, _bit_mask8
+	]=]
+	return (address as *const u8)[value & 7] as u64
+end
+
+function _ex_byte_accepts(address: u64, state: u64, value: u64): u64
+	local node = state as *const rt.NfaState
+	local aux = node.aux as u64
+	if node.op == rt.NfaOp.BYTE then
+		return (value >= (aux & 255) and value <= ((aux >> 8) & 255)) as u64
+	end
+	if node.op == rt.NfaOp.BITSET then
+		local bits = (address as *const rt.RegexObj).bitsets_ptr as *const u8
+		local byte = bits[(aux << 5) + (value >> 3)] as u64
+		return ((byte & _bit_mask(value)) ~= 0) as u64
+	end
+	return 0
+end
+
+function _ex_charge_fuel(address: u64, cost: u64): u64
+	local input = address as *rt.RegexInput
+	if input.fuel == 0 then return 1 end
+	if input.fuel <= cost then
+		input.fuel = 0
+		return 0
+	end
+	input.fuel -= cost
+	return 1
+end
+
+function _ex_next_gen(address: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	local generation = cache.cur_gen + 1
+	if generation == 0 then
+		_ex_zero(cache.vis_gen, (cache.vis_cap as u64) << 2)
+		generation = 1
+	end
+	cache.cur_gen = generation
+	return generation as u64
+end
+
+function _grow_ids(re: u64, data: *u64, capacity: *u32, required: u64): u64
+	local old = capacity[0] as u64
+	if old >= required then return 1 end
+	local count = old
+	if count < 64 then count = 64 end
+	while count < required do count <<= 1 end
+	local result = _ex_realloc(re, data[0], old << 2, count << 2)
+	if result == 0 then return 0 end
+	data[0] = result
+	capacity[0] = count as u32
+	return 1
+end
+
+function _ex_ensure_eps(address: u64, need: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	return _grow_ids(cache.re, &cache.eps_stk, &cache.eps_cap, need)
+end
+
+function _ex_ensure_tmp(address: u64, need: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	return _grow_ids(cache.re, &cache.tmp_ids, &cache.tmp_ids_cap, need)
+end
+
+function _dfa_init(re: u64, address: u64, budget: u64): u64
+	local dfa = address as *rt.LazyDfa
+	_ex_zero(address, sizeof(rt.LazyDfa) as u64)
+	local stride = (re as *rt.RegexObj).stride as u64
+	local count = budget / ((stride << 2) + 48)
+	if count < _EX_MIN_STATES then count = _EX_MIN_STATES end
+	// Premultiplied state offsets must leave the match and acceleration bits free.
+	local limit = rt.DFA_ID_MASK / stride
+	if count > limit then count = limit end
+	local buckets: u64 = 128
+	while buckets < (count << 1) do buckets <<= 1 end
+	local ids = count << 2
+	if ids < 256 then ids = 256 end
+	dfa.max_states = count as u32
+	dfa.hash_cap = buckets as u32
+	dfa.ids_cap = ids as u32
+	dfa.trans = _ex_alloc(re, (count * stride) << 2)
+	if dfa.trans ~= 0 then dfa.meta = _ex_alloc(re, count << 4) end
+	if dfa.meta ~= 0 then dfa.accel = _ex_alloc(re, count << 3) end
+	if dfa.accel ~= 0 then dfa.hash_tbl = _ex_alloc(re, buckets << 2) end
+	if dfa.hash_tbl ~= 0 then dfa.ids_pool = _ex_alloc(re, ids << 2) end
+	if dfa.ids_pool == 0 then
+		_dfa_free(re, address)
+		return 0
+	end
+	_dfa_reset(re, address)
+	return 1
+end
+
+function _dfa_free(re: u64, address: u64)
+	local dfa = address as *rt.LazyDfa
+	local count = dfa.max_states as u64
+	local stride = (re as *rt.RegexObj).stride as u64
+	_ex_free(re, dfa.trans, (count * stride) << 2)
+	_ex_free(re, dfa.meta, count << 4)
+	_ex_free(re, dfa.accel, count << 3)
+	_ex_free(re, dfa.hash_tbl, (dfa.hash_cap as u64) << 2)
+	_ex_free(re, dfa.ids_pool, (dfa.ids_cap as u64) << 2)
+	_ex_zero(address, sizeof(rt.LazyDfa) as u64)
+end
+
+function _dfa_reset(re: u64, address: u64)
+	local dfa = address as *rt.LazyDfa
+	local stride = (re as *rt.RegexObj).stride as u64
+	dfa.state_count = 2
+	dfa.ids_len = 0
+	_ex_zero(dfa.hash_tbl, (dfa.hash_cap as u64) << 2)
+	_ex_zero(&dfa.start_anch as u64, 64)
+	_ex_zero(dfa.meta, 32)
+	_ex_zero(dfa.accel, 16)
+	// Rows zero and one are the absorbing DEAD and UNKNOWN states.
+	_ex_zero(dfa.trans, stride << 2)
+	local transitions = dfa.trans as *u32
+	for i in 0 ..< stride do transitions[stride + i] = stride as u32 end
+end
+
+// Ordered NFA IDs are part of the key: reordering would change branch priority.
+function _dfa_intern(address: u64, table: u64, flags: u64, count: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	local re = cache.re as *const rt.RegexObj
+	local dfa = table as *rt.LazyDfa
+	local ids = cache.tmp_ids as *const u32
+	local slots = dfa.hash_tbl as *u32
+	local meta = dfa.meta as *rt.DfaStateMeta
+	local mask = (dfa.hash_cap as u64) - 1
+	local stride = re.stride as u64
+	flags &= 7
+	local hash: u64 = (5381 * 33) ^ flags
+	for i in 0 ..< count do hash = (hash * 33) ^ (ids[i] as u64) end
+	hash &= 0xFFFFFFFF
+	hash ^= hash >> 16
+	local slot = hash & mask
+	while slots[slot] ~= 0 do
+		local index = slots[slot] as u64
+		local row = &meta[index]
+		if row.hash as u64 == hash and ((row.prev_flags as u64) & 7) == flags and row.ids_len as u64 == count then
+			local pool = dfa.ids_pool as *const u32
+			local offset = row.ids_off as u64
+			local i: u64 = 0
+			while i < count and pool[offset + i] == ids[i] do i += 1 end
+			if i == count then return index * stride end
+		end
+		slot = (slot + 1) & mask
+	end
+	local flushed: u64 = 0
+	if dfa.state_count >= dfa.max_states then
+		dfa.flush_count += 1
+		if dfa.flush_count as u64 > _EX_MAX_FLUSHES then return 0 - _EX_DFA_THRASH end
+		_dfa_reset(cache.re, table)
+		slot = hash & mask
+		// Tell the caller not to install an edge in the now-evicted source row.
+		flushed = (1 as u64) << 62
+	end
+	local offset = dfa.ids_len as u64
+	if _grow_ids(cache.re, &dfa.ids_pool, &dfa.ids_cap, offset + count) == 0 then return 0 - rt.RE_ERR_OOM end
+	_ex_copy(dfa.ids_pool + (offset << 2), cache.tmp_ids, count << 2)
+	local index = dfa.state_count as u64
+	meta[index].ids_off = dfa.ids_len
+	meta[index].ids_len = count as u32
+	meta[index].prev_flags = flags as u32
+	meta[index].hash = hash as u32
+	dfa.ids_len += count as u32
+	local acceleration = dfa.accel as *u64
+	acceleration[index] = 0
+	local state = index * stride
+	local transitions = dfa.trans as *u32
+	for i in 0 ..< stride do transitions[state + i] = re.stride end
+	slots[slot] = dfa.state_count
+	dfa.state_count += 1
+	return state | flushed
+end
+
+function _dfa_get_start(address: u64, table: u64, context: u64, mode: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	local dfa = table as *rt.LazyDfa
+	local re = cache.re as *const rt.RegexObj
+	local starts = &dfa.start_unanch[0]
+	local id = re.fwd_unanch
+	if (mode & 1) ~= 0 then
+		starts = &dfa.start_anch[0]
+		id = re.fwd_start
+	end
+	if (mode & 2) ~= 0 then id = re.rev_start end
+	context &= 7
+	if starts[context] ~= 0 then return starts[context] as u64 end
+	if _ex_ensure_tmp(address, 1) == 0 then return 0 - rt.RE_ERR_OOM end
+	local ids = cache.tmp_ids as *u32
+	ids[0] = id
+	local state = _dfa_intern(address, table, context, 1)
+	if (state as i64) < 0 then return state end
+	state &= rt.DFA_ID_MASK
+	starts[context] = state as u32
+	return state
+end
+
+function _dfa_step(a0: u64, a1: u64, a2: u64, a3: u64): u64
+	local cache: u64 = 0
+	local dfa: u64 = 0
+	local stk_p: u64 = 0
+	local tmp_len: u64 = 0
+	local nfa_ptr: u64 = 0
+	local r0: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local re: u64 = 0
+	local cur_off: u64 = 0
+	local cls: u64 = 0
+	local is_rev: u64 = 0
+	local nfa_len: u64 = 0
+	local pflags: u64 = 0
+	local nflags: u64 = 0
+	local rep_b: u64 = 0
+	local is_eoi: u64 = 0
+	local hit_m: u64 = 0
+	local cgen: u64 = 0
+	local st_ptr: u64 = 0
+	local phase = _TransitionPhase.Start
+	while true do
+		if phase == _TransitionPhase.Start then
+			cache = a0
+			dfa = a1
+			cur_off = a2
+			t0 = a3 & 0xffff
+			cls = t0
+			t1 = a3 >> 16
+			t1 &= 1
+			is_rev = t1
+			t0 = (cache as *rt.RegexCacheObj).re
+			re = t0
+			// Load forward or reverse NFA pointer & len
+			if t1 == 0 then
+				nfa_ptr = (t0 as *rt.RegexObj).nfa_ptr
+				t1 = (t0 as *rt.RegexObj).nfa_len as u64
+			else
+				nfa_ptr = (t0 as *rt.RegexObj).rev_ptr
+				t1 = (t0 as *rt.RegexObj).rev_len as u64
+			end
+			nfa_len = t1
+			// Compute s_idx = cur_off >> stride_shift and load meta[s_idx]
+			a0 = a2
+			t1 = (t0 as *rt.RegexObj).stride_shift as u64
+			while true do
+				if t1 > 0 then
+					a0 >>= 1
+					t1 -= 1
+					continue
+				end
+				a1 = (dfa as *rt.LazyDfa).meta
+				a0 <<= 4
+				a1 += a0
+				t0 = (a1 as *rt.DfaStateMeta).prev_flags as u64
+				t0 &= 7
+				pflags = t0
+				// Compute next_flags & rep_b for cls
+				a2 = re
+				t0 = cls
+				if t0 == ((a2 as *rt.RegexObj).num_classes as u64) then
+					is_eoi = 1
+					nflags = 4
+					rep_b = 0
+				else
+					is_eoi = 0
+					// Find representative byte b in 0..255 with re.byte_class[b] == cls
+					a2 += (offsetof(rt.RegexObj, byte_class) as u64)
+					a3 = 0
+					while true do
+						if a3 < 256 then
+							if (((a2 + a3) as *u8)[0] as u64) == t0 then
+								break
+							end
+							a3 += 1
+							continue
+						end
+						a3 = 0
+						break
+					end
+					rep_b = a3
+					t1 = (re as *rt.RegexObj).has_look as u64
+					t0 = 0
+					a0 = t1 & 1
+					if a0 ~= 0 then
+						t0 = _ex_is_word(a3)
+						t1 = (re as *rt.RegexObj).has_look as u64
+						a3 = rep_b
+					end
+					t1 &= 2
+					if t1 ~= 0 then
+						if a3 == 10 then
+							t0 |= 2
+						elseif a3 == 13 then
+							t0 |= 2
+						end
+					end
+					nflags = t0
+				end
+				break
+			end
+			// Prepare epsilon closure: bump cur_gen, ensure eps_stk and tmp_ids
+			cgen = _ex_next_gen(cache)
+			a1 = nfa_len + 16
+			r0 = _ex_ensure_tmp(cache, a1)
+			if r0 == 0 then
+				r0 = 0 - rt.RE_ERR_OOM
+				return r0
+			end
+			// Reload meta[s_idx] for ids_off, ids_len
+			a2 = cur_off
+			t1 = (re as *rt.RegexObj).stride_shift as u64
+			while true do
+				if t1 > 0 then
+					a2 >>= 1
+					t1 -= 1
+					continue
+				end
+				a1 = (dfa as *rt.LazyDfa).meta
+				a2 <<= 4
+				a1 += a2
+				a1 = (a1 as *rt.DfaStateMeta).ids_len as u64
+				a1 += 32
+				r0 = _ex_ensure_eps(cache, a1)
+				if r0 == 0 then
+					r0 = 0 - rt.RE_ERR_OOM
+					return r0
+				end
+				// Push cur_state's ordered NFA IDs in reverse order onto eps_stk
+				a2 = cur_off
+				t1 = (re as *rt.RegexObj).stride_shift as u64
+				break
+			end
+			while true do
+				if t1 > 0 then
+					a2 >>= 1
+					t1 -= 1
+					continue
+				end
+				a1 = (dfa as *rt.LazyDfa).meta
+				a2 <<= 4
+				a1 += a2
+				t0 = (a1 as *rt.DfaStateMeta).ids_off as u64
+				a3 = (a1 as *rt.DfaStateMeta).ids_len as u64
+				a0 = (dfa as *rt.LazyDfa).ids_pool
+				t0 <<= 2
+				a0 += t0
+				a1 = (cache as *rt.RegexCacheObj).eps_stk
+				stk_p = 0
+				break
+			end
+			while true do
+				if a3 > 0 then
+					a3 -= 1
+					t0 = a3 << 2
+					t1 = ((a0 + t0) as *u32)[0] as u64
+					t0 = stk_p << 2
+					local dest22 = (a1 + t0) as *u32
+					dest22[0] = t1 as u32
+					stk_p += 1
+					continue
+				end
+				tmp_len = 0
+				hit_m = 0
+				break
+			end
+			phase = _TransitionPhase.Visit
+			continue
+		end
+		if phase == _TransitionPhase.Visit then
+			// ---- Explicit-Stack DFS Epsilon Closure ----
+			if stk_p == 0 then
+				phase = _TransitionPhase.Intern
+				continue
+			end
+			stk_p -= 1
+			t0 = stk_p << 2
+			a1 = (((cache as *rt.RegexCacheObj).eps_stk + t0) as *u32)[0] as u64
+			if a1 < nfa_len then
+				// Check vis_gen[nid]
+				a0 = (cache as *rt.RegexCacheObj).vis_gen
+				t0 = a1 << 2
+				a2 = cgen
+				if (((a0 + t0) as *u32)[0] as u64) ~= a2 then
+					local dest23 = (a0 + t0) as *u32
+					dest23[0] = a2 as u32
+					// Load NfaState at nfa_ptr + nid * 16
+					a0 = a1 << 4
+					a0 += nfa_ptr
+					st_ptr = a0
+					t0 = (a0 as *rt.NfaState).op as u64
+					// MATCH
+					if t0 == rt.NfaOp.MATCH then
+						hit_m = 1
+						if is_rev == 0 then
+							phase = _TransitionPhase.Intern
+							continue
+						end
+					else
+						// SPLIT
+						if t0 == rt.NfaOp.SPLIT then
+							a1 = stk_p + 2
+							r0 = _ex_ensure_eps(cache, a1)
+							if r0 == 0 then
+								r0 = 0 - rt.RE_ERR_OOM
+								return r0
+							end
+							a0 = st_ptr
+							a1 = (cache as *rt.RegexCacheObj).eps_stk
+							a3 = rt.NFA_NONE
+							t1 = (a0 as *rt.NfaState).out2 as u64
+							if t1 ~= a3 then
+								t0 = stk_p << 2
+								local dest24 = (a1 + t0) as *u32
+								dest24[0] = t1 as u32
+								stk_p += 1
+							end
+							t1 = (a0 as *rt.NfaState).out1 as u64
+							if t1 ~= a3 then
+								t0 = stk_p << 2
+								local dest25 = (a1 + t0) as *u32
+								dest25[0] = t1 as u32
+								stk_p += 1
+							end
+						else
+							// LOOK (reverse NFA already swaps SOI<->EOI and BOL_M<->EOL_M!)
+							if t0 == rt.NfaOp.LOOK then
+								r0 = _ex_eval_look(((a0 as *rt.NfaState).aux as u64), pflags, nflags)
+								if r0 == 0 then
+									phase = _TransitionPhase.Visit
+									continue
+								end
+								phase = _TransitionPhase.PushTarget
+								continue
+							end
+							// CAP_START, CAP_END, CLEAR_CAPS -> epsilon to out1
+							if t0 >= rt.NfaOp.CAP_START then
+								phase = _TransitionPhase.PushTarget
+								continue
+							end
+							// BYTE or BITSET (op == 0 or 1)
+							if is_eoi == 0 then
+								r0 = _ex_byte_accepts(re, a0, rep_b)
+								if r0 ~= 0 then
+									if ((st_ptr as *rt.NfaState).out1 as u64) ~= rt.NFA_NONE then
+										// Append out1 to tmp_ids
+										a1 = tmp_len + 1
+										r0 = _ex_ensure_tmp(cache, a1)
+										if r0 == 0 then
+											r0 = 0 - rt.RE_ERR_OOM
+											return r0
+										end
+										t0 = tmp_len << 2
+										local dest26 = ((cache as *rt.RegexCacheObj).tmp_ids + t0) as *u32
+										dest26[0] = ((st_ptr as *rt.NfaState).out1 as u64) as u32
+										tmp_len += 1
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			phase = _TransitionPhase.Visit
+			continue
+		end
+		if phase == _TransitionPhase.PushTarget then
+			if ((st_ptr as *rt.NfaState).out1 as u64) ~= rt.NFA_NONE then
+				a1 = stk_p + 1
+				r0 = _ex_ensure_eps(cache, a1)
+				if r0 == 0 then
+					r0 = 0 - rt.RE_ERR_OOM
+					return r0
+				end
+				t0 = stk_p << 2
+				local dest27 = ((cache as *rt.RegexCacheObj).eps_stk + t0) as *u32
+				dest27[0] = ((st_ptr as *rt.NfaState).out1 as u64) as u32
+				stk_p += 1
+			end
+			phase = _TransitionPhase.Visit
+			continue
+		end
+		if phase == _TransitionPhase.Intern then
+			// EOI or empty next state -> DEAD | (hit_match ? DFA_MATCH_BIT : 0)
+			if is_eoi ~= 0 then
+				phase = _TransitionPhase.Dead
+				continue
+			end
+			if tmp_len == 0 then
+				phase = _TransitionPhase.Dead
+				continue
+			end
+			// Deduplicate tmp_ids[0..tmp_len) preserving order (nfa_ptr is dead, reuse for tmp_ids)
+			a2 = _ex_next_gen(cache)
+			nfa_ptr = (cache as *rt.RegexCacheObj).tmp_ids
+			a1 = (cache as *rt.RegexCacheObj).vis_gen
+			a3 = 0
+			stk_p = 0
+			while a3 < tmp_len do
+				t0 = a3 << 2
+				t1 = ((nfa_ptr + t0) as *u32)[0] as u64
+				t0 = t1 << 2
+				if (((a1 + t0) as *u32)[0] as u64) ~= a2 then
+					local dest28 = (a1 + t0) as *u32
+					dest28[0] = a2 as u32
+					t0 = stk_p << 2
+					local dest29 = (nfa_ptr + t0) as *u32
+					dest29[0] = t1 as u32
+					stk_p += 1
+				end
+				a3 += 1
+			end
+			// Intern (nflags, tmp_ids[0..stk_p))
+			r0 = _dfa_intern(cache, dfa, nflags, stk_p)
+			if (r0 as i64) < 0 then
+				return r0
+			end
+			// Check flush bit (bit 62)
+			t1 = 1 << 62
+			t0 = r0 & t1
+			a3 = r0 & rt.DFA_ID_MASK
+			if hit_m ~= 0 then
+				a3 |= rt.DFA_MATCH_BIT
+			end
+			// Only store into dfa.trans[cur_off + cls] if NOT flushed!
+			if t0 == 0 then
+				t0 = cur_off + cls
+				t0 <<= 2
+				local dest30 = ((dfa as *rt.LazyDfa).trans + t0) as *u32
+				dest30[0] = a3 as u32
+				return a3
+			end
+			return a3
+		end
+		if phase == _TransitionPhase.Dead then
+			a3 = 0
+			if hit_m ~= 0 then
+				a3 = rt.DFA_MATCH_BIT
+			end
+			// Cache transition in dfa.trans[cur_off + cls]
+			t0 = cur_off + cls
+			t0 <<= 2
+			local dest31 = ((dfa as *rt.LazyDfa).trans + t0) as *u32
+			dest31[0] = a3 as u32
+			return a3
+		end
+	end
+end
+
+function _dfa_try_accel(address: u64, table: u64, state: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	local re = cache.re as *const rt.RegexObj
+	local dfa = table as *rt.LazyDfa
+	local classes = re.num_classes as u64
+	// Never tag a row if probing its unknown transitions could evict it.
+	if (dfa.state_count as u64) + classes >= dfa.max_states as u64 then return 0 end
+	local generation = dfa.flush_count
+	local transitions = dfa.trans as *u32
+	for k in 0 ..< classes do
+		if transitions[state + k] == re.stride then
+			local next = _dfa_step(address, table, state, k)
+			if (next as i64) < 0 or dfa.flush_count ~= generation then return 0 end
+		end
+	end
+	local entries = dfa.accel as *rt.DfaAccel
+	local entry = &entries[state >> (re.stride_shift as u64)]
+	local exits: [3]u8
+	local count: u64 = 0
+	for value in 0 ..< 256 do
+		local class = re.byte_class[value] as u64
+		if transitions[state + class] as u64 ~= state then
+			if count == 3 then
+				entry.count = 255
+				return 1
+			end
+			exits[count] = value as u8
+			count += 1
+		end
+	end
+	local cfg = cache.re as *const rt.RegexConfig
+	local scanner: u64 = 0
+	if count == 1 then scanner = cfg.find_byte_fn
+	elseif count == 2 then scanner = cfg.find_byte2_fn
+	elseif count == 3 then scanner = cfg.find_byte3_fn end
+	if scanner == 0 then
+		entry.count = 255
+		return 1
+	end
+	entry.count = count as u8
+	entry.b0 = exits[0]
+	entry.b1 = 0
+	entry.b2 = 0
+	if count >= 2 then entry.b1 = exits[1] end
+	if count == 3 then entry.b2 = exits[2] end
+	for k in 0 ..< classes do
+		if transitions[state + k] as u64 == state then
+			transitions[state + k] |= rt.DFA_ACCEL_BIT as u32
+		end
+	end
+	return 1
+end
+
+function _skip_loop(cfg: *const rt.RegexConfig, entry: *const rt.DfaAccel, hay: u64, length: u64): u64
+	if entry.count == 1 then
+		local scan_one = cfg.find_byte_fn as _cb_scan3
+		local offset, ok = scan_one(hay, length, entry.b0 as u64)
+		if ok ~= 0 then return offset end
+	elseif entry.count == 2 then
+		local scan_two = cfg.find_byte2_fn as _cb_scan4
+		local offset, ok = scan_two(hay, length, entry.b0 as u64, entry.b1 as u64)
+		if ok ~= 0 then return offset end
+	else
+		local scan_three = cfg.find_byte3_fn as _cb_scan3
+		local keys = (entry.b0 as u64) | ((entry.b1 as u64) << 8) | ((entry.b2 as u64) << 16)
+		local offset, ok = scan_three(hay, length, keys)
+		if ok ~= 0 then return offset end
+	end
+	return length
+end
+
+function _context(value: u8): u64
+	if value == 10 or value == 13 then return 2 end
+	return _ex_is_word(value as u64)
+end
+
+function _dfa_run_fwd(address: u64, input: u64, output: u64, mode: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	local re = cache.re as *const rt.RegexObj
+	local dfa = &cache.fwd as *rt.LazyDfa
+	local inp = input as *rt.RegexInput
+	local hay = inp.hay as *const u8
+	local pos = inp.start_idx
+	local length = inp.hay_len
+	local context: u64 = 4
+	if pos ~= 0 then context = _context(hay[pos - 1]) end
+	dfa.flush_count = 0
+	local state = _dfa_get_start(address, dfa as u64, context, mode & 1)
+	if (state as i64) < 0 then return state end
+	local transitions = dfa.trans as *const u32
+	local stride = re.stride as u64
+	local metered = inp.fuel ~= 0
+	local matched: u64 = 0
+	local last: u64 = 0
+	while pos < length do
+		if metered and _ex_charge_fuel(input, 1) == 0 then return 0 - rt.RE_ERR_FUEL end
+		local class = re.byte_class[hay[pos]] as u64
+		local next = transitions[state + class] as u64
+		if next == stride then
+			next = _dfa_step(address, dfa as u64, state, class)
+			if (next as i64) < 0 then return next end
+			if not metered and next == state then
+				if _dfa_try_accel(address, dfa as u64, state) ~= 0 then
+					next = transitions[state + class] as u64
+				end
+			end
+		end
+		// Acceptance is delayed by one byte and can coincide with DEAD.
+		if (next & rt.DFA_MATCH_BIT) ~= 0 then
+			matched = 1
+			last = pos
+			if (mode & 2) ~= 0 then break end
+		elseif next == state or (next & rt.DFA_ACCEL_BIT) ~= 0 then
+			local entries = dfa.accel as *rt.DfaAccel
+			local entry = &entries[state >> (re.stride_shift as u64)]
+			if (next & rt.DFA_ACCEL_BIT) ~= 0 then
+				pos += 1
+				if pos < length then
+					local skip = _skip_loop(cache.re as *const rt.RegexConfig, entry, inp.hay + pos, length - pos)
+					if metered and _ex_charge_fuel(input, (skip >> 6) + 1) == 0 then return 0 - rt.RE_ERR_FUEL end
+					pos += skip
+				end
+				continue
+			elseif metered and entry.count == 0 then
+				entry.loops += 1
+				if entry.loops == 4 then _dfa_try_accel(address, dfa as u64, state) end
+			end
+		end
+		state = next & rt.DFA_ID_MASK
+		if state == 0 then break end
+		pos += 1
+	end
+	if pos == length and state ~= 0 then
+		local class = re.num_classes as u64
+		local next = transitions[state + class] as u64
+		if next == stride then
+			next = _dfa_step(address, dfa as u64, state, class)
+			if (next as i64) < 0 then return next end
+		end
+		if (next & rt.DFA_MATCH_BIT) ~= 0 then
+			matched = 1
+			last = length
+		end
+	end
+	if matched ~= 0 and output ~= 0 then
+		local result = output as *u64
+		result[0] = last
+	end
+	return matched
+end
+
+function _dfa_run_rev(address: u64, input: u64, pos: u64, output: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	local re = cache.re as *const rt.RegexObj
+	if re.rev_ptr == 0 then return 0 - _EX_DFA_THRASH end
+	local dfa = &cache.rev as *rt.LazyDfa
+	if dfa.trans == 0 and _dfa_init(cache.re, dfa as u64, cache.dfa_budget) == 0 then
+		return 0 - rt.RE_ERR_OOM
+	end
+	dfa.flush_count = 0
+	local inp = input as *rt.RegexInput
+	local hay = inp.hay as *const u8
+	local context: u64 = 4
+	if pos ~= inp.hay_len then context = _context(hay[pos]) end
+	local state = _dfa_get_start(address, dfa as u64, context, 3)
+	if (state as i64) < 0 then return state end
+	local transitions = dfa.trans as *const u32
+	local matched: u64 = 0
+	local earliest: u64 = 0
+	// The final transition sees the byte before start_idx without consuming it.
+	while true do
+		if pos > inp.start_idx and _ex_charge_fuel(input, 1) == 0 then return 0 - rt.RE_ERR_FUEL end
+		local class = re.num_classes as u64
+		if pos ~= 0 then class = re.byte_class[hay[pos - 1]] as u64 end
+		local next = transitions[state + class] as u64
+		if next == re.stride as u64 then
+			next = _dfa_step(address, dfa as u64, state, class | 0x10000)
+			if (next as i64) < 0 then return next end
+		end
+		if (next & rt.DFA_MATCH_BIT) ~= 0 then
+			matched = 1
+			earliest = pos
+		end
+		state = next & rt.DFA_ID_MASK
+		if state == 0 or pos <= inp.start_idx then break end
+		pos -= 1
+	end
+	if matched ~= 0 and output ~= 0 then
+		local result = output as *u64
+		result[0] = earliest
+	end
+	return matched
+end
+
+// Both slot matrices include a final scratch row for epsilon expansion.
+function _slot_bytes(re: u64, count: u64): u64
+	local groups = (re as *const rt.RegexObj).num_caps as u64
+	if groups == 0 then groups = 1 end
+	return ((count + 1) * groups) << 4
+end
+
+function _release_pike(cache: *rt.RegexCacheObj, count: u64)
+	local bytes = _slot_bytes(cache.re, count)
+	_ex_free(cache.re, cache.pike_cur_ids, count << 2)
+	_ex_free(cache.re, cache.pike_nxt_ids, count << 2)
+	_ex_free(cache.re, cache.pike_cur_slots, bytes)
+	_ex_free(cache.re, cache.pike_nxt_slots, bytes)
+	_ex_free(cache.re, cache.pike_eps_stk, (cache.pike_eps_cap as u64) << 4)
+	cache.pike_cur_ids = 0
+	cache.pike_nxt_ids = 0
+	cache.pike_cur_slots = 0
+	cache.pike_nxt_slots = 0
+	cache.pike_eps_stk = 0
+	cache.pike_eps_cap = 0
+	cache.pike_alloc_n = 0
+end
+
+function _pike_ensure(address: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	if cache.pike_alloc_n ~= 0 then return 1 end
+	local re = cache.re
+	local count = (re as *const rt.RegexObj).nfa_len as u64
+	if count == 0 then count = 1 end
+	local bytes = _slot_bytes(re, count)
+	cache.pike_cur_ids = _ex_alloc(re, count << 2)
+	if cache.pike_cur_ids ~= 0 then cache.pike_nxt_ids = _ex_alloc(re, count << 2) end
+	if cache.pike_nxt_ids ~= 0 then cache.pike_cur_slots = _ex_alloc(re, bytes) end
+	if cache.pike_cur_slots ~= 0 then cache.pike_nxt_slots = _ex_alloc(re, bytes) end
+	if cache.pike_nxt_slots ~= 0 then cache.pike_eps_stk = _ex_alloc(re, 64 * 16) end
+	if cache.pike_eps_stk == 0 then
+		_release_pike(cache, count)
+		return 0
+	end
+	cache.pike_eps_cap = 64
+	cache.pike_alloc_n = count as u32
+	return 1
+end
+
+function _pike_ensure_eps(address: u64, need: u64): u64
+	local cache = address as *rt.RegexCacheObj
+	local old = cache.pike_eps_cap as u64
+	if old >= need then return 1 end
+	local count = old
+	if count < 64 then count = 64 end
+	while count < need do count <<= 1 end
+	local data = _ex_realloc(cache.re, cache.pike_eps_stk, old << 4, count << 4)
+	if data == 0 then return 0 end
+	cache.pike_eps_stk = data
+	cache.pike_eps_cap = count as u32
+	return 1
+end
+
+function _pike_eps(a0: u64, a1: u64, a2: u64, a3: u64): u64
+	local cache: u64 = 0
+	local req: u64 = 0
+	local stk_p: u64 = 0
+	local work: u64 = 0
+	local nslots: u64 = 0
+	local r0: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local re: u64 = 0
+	local nfa_ptr: u64 = 0
+	local nfa_len: u64 = 0
+	local dlen_p: u64 = 0
+	local cgen: u64 = 0
+	local st_ptr: u64 = 0
+	local undo_bit: u64 = 0
+	local slo: u64 = 0
+	local shi: u64 = 0
+	local phase = _ClosurePhase.Start
+	while true do
+		if phase == _ClosurePhase.Start then
+			cache = a0
+			req = a1
+			dlen_p = a3
+			t0 = (cache as *rt.RegexCacheObj).re
+			re = t0
+			nfa_ptr = (t0 as *rt.RegexObj).nfa_ptr
+			nfa_len = (t0 as *rt.RegexObj).nfa_len as u64
+			cgen = (cache as *rt.RegexCacheObj).cur_gen as u64
+			nslots = (t0 as *rt.RegexObj).num_caps as u64
+			nslots <<= 1
+			if nslots < 2 then
+				nslots = 2
+			end
+			// work_slots = pike_cur_slots + (pike_alloc_n * nslots * 8)
+			work = 0
+			a0 = (cache as *rt.RegexCacheObj).pike_alloc_n as u64
+			a1 = nslots
+			while true do
+				if a1 ~= 0 then
+					t1 = a1 & 1
+					if t1 ~= 0 then
+						work += a0
+					end
+					a0 <<= 1
+					a1 >>= 1
+					continue
+				end
+				work <<= 3
+				work += (cache as *rt.RegexCacheObj).pike_cur_slots
+				t0 = 1 << 63
+				undo_bit = t0
+				// Push initial (start_nid, 0) onto pike_eps_stk
+				a0 = (cache as *rt.RegexCacheObj).pike_eps_stk
+				local dest19 = (a0) as *u64
+				dest19[0] = a2
+				local dest20 = (a0 + 8) as *u64
+				dest20[0] = 0
+				stk_p = 1
+				break
+			end
+			phase = _ClosurePhase.Visit
+			continue
+		end
+		if phase == _ClosurePhase.Visit then
+			if stk_p == 0 then
+				return 0
+			end
+			stk_p -= 1
+			a0 = (cache as *rt.RegexCacheObj).pike_eps_stk
+			t0 = stk_p << 4
+			a0 += t0
+			a1 = ((a0) as *u64)[0]
+			a2 = ((a0 + 8) as *u64)[0]
+			// Check undo bit (bit 63)
+			t1 = a1 & undo_bit
+			if t1 ~= 0 then
+				a1 &= 0x7fffffff
+				a1 <<= 3
+				local dest21 = (work + a1) as *u64
+				dest21[0] = a2
+				phase = _ClosurePhase.Visit
+				continue
+			end
+			// Regular NFA state visit
+			if a1 >= nfa_len then
+				phase = _ClosurePhase.Visit
+				continue
+			end
+			a0 = (cache as *rt.RegexCacheObj).vis_gen
+			t0 = a1 << 2
+			a2 = cgen
+			if (((a0 + t0) as *u32)[0] as u64) == a2 then
+				phase = _ClosurePhase.Visit
+				continue
+			end
+			local dest22 = (a0 + t0) as *u32
+			dest22[0] = a2 as u32
+			// Load NfaState
+			a0 = a1 << 4
+			a0 += nfa_ptr
+			st_ptr = a0
+			t0 = (a0 as *rt.NfaState).op as u64
+			// MATCH
+			if t0 == rt.NfaOp.MATCH then
+				a0 = (req as *_PikeEpsReq).out_slots
+				if a0 ~= 0 then
+					a2 = nslots << 3
+					_ex_copy(a0, work, a2)
+					return 1
+				end
+				return 1
+			end
+			// SPLIT
+			if t0 == rt.NfaOp.SPLIT then
+				a1 = stk_p + 2
+				r0 = _pike_ensure_eps(cache, a1)
+				if r0 == 0 then
+					r0 = 0 - rt.RE_ERR_OOM
+					return r0
+				end
+				a0 = st_ptr
+				a1 = (cache as *rt.RegexCacheObj).pike_eps_stk
+				a3 = rt.NFA_NONE
+				t1 = (a0 as *rt.NfaState).out2 as u64
+				if t1 ~= a3 then
+					t0 = stk_p << 4
+					a2 = a1 + t0
+					local dest23 = (a2) as *u64
+					dest23[0] = t1
+					local dest24 = (a2 + 8) as *u64
+					dest24[0] = 0
+					stk_p += 1
+				end
+				t1 = (a0 as *rt.NfaState).out1 as u64
+				if t1 ~= a3 then
+					t0 = stk_p << 4
+					a2 = a1 + t0
+					local dest25 = (a2) as *u64
+					dest25[0] = t1
+					local dest26 = (a2 + 8) as *u64
+					dest26[0] = 0
+					stk_p += 1
+				end
+				phase = _ClosurePhase.Visit
+				continue
+			end
+			// LOOK
+			if t0 == rt.NfaOp.LOOK then
+				t1 = (req as *_PikeEpsReq).flags_pk
+				a1 = t1 & 0xff
+				a2 = t1 >> 8
+				a2 &= 0xff
+				r0 = _ex_eval_look(((a0 as *rt.NfaState).aux as u64), a1, a2)
+				if r0 == 0 then
+					phase = _ClosurePhase.Visit
+					continue
+				end
+			else
+				// CAP_START or CAP_END
+				if t0 == rt.NfaOp.CAP_START then
+					phase = _ClosurePhase.Capture
+					continue
+				end
+				if t0 == rt.NfaOp.CAP_END then
+					phase = _ClosurePhase.Capture
+					continue
+				end
+				// CLEAR_CAPS
+				if t0 ~= rt.NfaOp.CLEAR_CAPS then
+					// BYTE or BITSET -> record thread in dst_ids / dst_slots!
+					a2 = ((dlen_p) as *u64)[0]
+					// dst_ids[dlen] = nid (recompute nid from (st_ptr - nfa_ptr) >> 4)
+					a0 = st_ptr - nfa_ptr
+					a0 >>= 4
+					t0 = a2 << 2
+					local dest27 = ((req as *_PikeEpsReq).dst_ids + t0) as *u32
+					dest27[0] = a0 as u32
+					// Copy work_slots -> dst_slots + dlen * nslots * 8
+					t0 = a2 * nslots
+					t0 <<= 3
+					a0 = (req as *_PikeEpsReq).dst_slots
+					a0 += t0
+					a2 = nslots << 3
+					_ex_copy(a0, work, a2)
+					a3 = dlen_p
+					a2 = ((a3) as *u64)[0]
+					a2 += 1
+					local dest28 = (a3) as *u64
+					dest28[0] = a2
+					phase = _ClosurePhase.Visit
+					continue
+				end
+				a2 = (a0 as *rt.NfaState).aux as u64
+				t0 = a2 & 0xffff
+				t1 = a2 >> 16
+				t1 &= 0xffff
+				if t1 > nslots then
+					t1 = nslots
+				end
+				slo = t0
+				shi = t1
+				if t0 < t1 then
+					a1 = t1 - t0
+					a1 += stk_p
+					a1 += 2
+					r0 = _pike_ensure_eps(cache, a1)
+					if r0 == 0 then
+						r0 = 0 - rt.RE_ERR_OOM
+						return r0
+					end
+					a2 = slo
+					a3 = shi
+					while true do
+						if a2 < a3 then
+							t0 = a2 << 3
+							r0 = ((work + t0) as *u64)[0]
+							t1 = undo_bit | a2
+							a1 = (cache as *rt.RegexCacheObj).pike_eps_stk
+							t0 = stk_p << 4
+							a1 += t0
+							local dest29 = (a1) as *u64
+							dest29[0] = t1
+							local dest30 = (a1 + 8) as *u64
+							dest30[0] = r0
+							stk_p += 1
+							t0 = a2 << 3
+							t1 = 0 - 1
+							local dest31 = (work + t0) as *u64
+							dest31[0] = t1
+							a2 += 1
+							continue
+						end
+						break
+					end
+				end
+			end
+			phase = _ClosurePhase.PushTarget
+			continue
+		end
+		if phase == _ClosurePhase.Capture then
+			a1 = stk_p + 2
+			r0 = _pike_ensure_eps(cache, a1)
+			if r0 == 0 then
+				r0 = 0 - rt.RE_ERR_OOM
+				return r0
+			end
+			a2 = (st_ptr as *rt.NfaState).aux as u64
+			if a2 < nslots then
+				// Push undo entry for work[slot]
+				t0 = a2 << 3
+				a3 = ((work + t0) as *u64)[0]
+				t1 = undo_bit | a2
+				a1 = (cache as *rt.RegexCacheObj).pike_eps_stk
+				t0 = stk_p << 4
+				a1 += t0
+				local dest32 = (a1) as *u64
+				dest32[0] = t1
+				local dest33 = (a1 + 8) as *u64
+				dest33[0] = a3
+				stk_p += 1
+				// Set work[slot] = pos
+				t0 = a2 << 3
+				local dest34 = (work + t0) as *u64
+				dest34[0] = (req as *_PikeEpsReq).pos
+			end
+			phase = _ClosurePhase.PushTarget
+			continue
+		end
+		if phase == _ClosurePhase.PushTarget then
+			if ((st_ptr as *rt.NfaState).out1 as u64) ~= rt.NFA_NONE then
+				a1 = stk_p + 1
+				r0 = _pike_ensure_eps(cache, a1)
+				if r0 == 0 then
+					r0 = 0 - rt.RE_ERR_OOM
+					return r0
+				end
+				a1 = (cache as *rt.RegexCacheObj).pike_eps_stk
+				t0 = stk_p << 4
+				a1 += t0
+				local dest35 = (a1) as *u64
+				dest35[0] = ((st_ptr as *rt.NfaState).out1 as u64)
+				local dest36 = (a1 + 8) as *u64
+				dest36[0] = 0
+				stk_p += 1
+			end
+			phase = _ClosurePhase.Visit
+			continue
+		end
+	end
+end
+
+function _pike_run(a0: u64, a1: u64): u64
+	local cache: u64 = 0
+	local req: u64 = 0
+	local pos: u64 = 0
+	local cur_len: u64 = 0
+	local k: u64 = 0
+	local a2: u64 = 0
+	local a3: u64 = 0
+	local r0: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local re: u64 = 0
+	local inp: u64 = 0
+	local hay: u64 = 0
+	local hlen: u64 = 0
+	local nslots: u64 = 0
+	local work: u64 = 0
+	local cur_ids: u64 = 0
+	local nxt_ids: u64 = 0
+	local cur_sl: u64 = 0
+	local nxt_sl: u64 = 0
+	local nxt_len: u64 = 0
+	local matched: u64 = 0
+	local ch: u64 = 0
+	local cur_out1: u64 = 0
+	local ereq: _PikeEpsReq
+	local phase = _PikePhase.Start
+	while true do
+		if phase == _PikePhase.Start then
+			cache = a0
+			req = a1
+			// Ensure PikeVM buffers allocated
+			r0 = _pike_ensure(cache)
+			if r0 == 0 then
+				r0 = 0 - rt.RE_ERR_OOM
+				return r0
+			end
+			t0 = (cache as *rt.RegexCacheObj).re
+			re = t0
+			t1 = (req as *_PikeReq).inp
+			inp = t1
+			hay = (t1 as *rt.RegexInput).hay
+			hlen = (t1 as *rt.RegexInput).hay_len
+			a0 = (t0 as *rt.RegexObj).num_caps as u64
+			a0 <<= 1
+			if a0 < 2 then
+				a0 = 2
+			end
+			nslots = a0
+			// Compute work_slots = pike_cur_slots + pike_alloc_n * nslots * 8
+			t1 = (cache as *rt.RegexCacheObj).pike_alloc_n as u64
+			a2 = 0
+			a1 = a0
+			while true do
+				if a1 ~= 0 then
+					t0 = a1 & 1
+					if t0 ~= 0 then
+						a2 += t1
+					end
+					t1 <<= 1
+					a1 >>= 1
+					continue
+				end
+				a2 <<= 3
+				a2 += (cache as *rt.RegexCacheObj).pike_cur_slots
+				work = a2
+				// Initialize cur/nxt pointers
+				cur_ids = (cache as *rt.RegexCacheObj).pike_cur_ids
+				nxt_ids = (cache as *rt.RegexCacheObj).pike_nxt_ids
+				cur_sl = (cache as *rt.RegexCacheObj).pike_cur_slots
+				nxt_sl = (cache as *rt.RegexCacheObj).pike_nxt_slots
+				t0 = 0
+				matched = t0
+				nxt_len = t0
+				pos = (req as *_PikeReq).start_pos
+				cur_len = 0
+				// Seed initial thread at start_pos
+				r0 = _ex_next_gen(cache)
+				// Compute prev_flags (in callee-saved k) and next_flags at pos
+				if pos == 0 then
+					k = 4
+				else
+					t0 = pos - 1
+					k = _ex_is_word((((hay + t0) as *u8)[0] as u64))
+					t0 = pos - 1
+					t1 = ((hay + t0) as *u8)[0] as u64
+					if t1 == 10 then
+						k |= 2
+					elseif t1 == 13 then
+						k |= 2
+					end
+				end
+				if pos >= hlen then
+					a3 = 4
+				else
+					a3 = _ex_is_word((((hay + pos) as *u8)[0] as u64))
+					t1 = ((hay + pos) as *u8)[0] as u64
+					if t1 == 10 then
+						a3 |= 2
+					elseif t1 == 13 then
+						a3 |= 2
+					end
+				end
+				a3 <<= 8
+				k |= a3
+				// Fill work_slots with -1
+				a0 = work
+				a1 = nslots
+				t0 = 0 - 1
+				t1 = 0
+				while true do
+					if t1 < a1 then
+						a3 = t1 << 3
+						local dest27 = (a0 + a3) as *u64
+						dest27[0] = t0
+						t1 += 1
+						continue
+					end
+					// Populate ereq for initial seed into cur_ids/cur_sl
+					a1 = &ereq as u64
+					local closure1 = a1 as *_PikeEpsReq
+					closure1.dst_ids = cur_ids
+					closure1.dst_slots = cur_sl
+					closure1.out_slots = (req as *_PikeReq).out_slots
+					closure1.pos = pos
+					closure1.flags_pk = k
+					nxt_len = 0
+					a3 = &nxt_len as u64
+					r0 = _pike_eps(cache, a1, ((re as *rt.RegexObj).fwd_start as u64), a3)
+					if (r0 as i64) < 0 then
+						return r0
+					end
+					if r0 ~= 0 then
+						matched = 1
+					end
+					break
+				end
+				cur_len = nxt_len
+				break
+			end
+			phase = _PikePhase.Advance
+			continue
+		end
+		if phase == _PikePhase.Advance then
+			// ---- PikeVM Main Byte Loop ----
+			if pos >= (req as *_PikeReq).end_limit then
+				return matched
+			end
+			if cur_len == 0 then
+				t0 = (req as *_PikeReq).anchored
+				t0 |= matched
+				if t0 ~= 0 then
+					return matched
+				end
+			end
+			// ---- Fast Path: 1-thread anchored deterministic step (zero slot copies!) ----
+			if cur_len ~= 1 then
+				phase = _PikePhase.Threads
+				continue
+			end
+			if (req as *_PikeReq).anchored == 0 then
+				phase = _PikePhase.Threads
+				continue
+			end
+			if matched ~= 0 then
+				phase = _PikePhase.Threads
+				continue
+			end
+			if (inp as *rt.RegexInput).fuel ~= 0 then
+				phase = _PikePhase.Threads
+				continue
+			end
+			t0 = ((hay + pos) as *u8)[0] as u64
+			ch = t0
+			a2 = ((cur_ids) as *u32)[0] as u64
+			a2 <<= 4
+			a0 = re
+			a2 += (a0 as *rt.RegexObj).nfa_ptr
+			t1 = ((a2) as *u8)[0] as u64
+			if t1 == rt.NfaOp.BYTE then
+				a1 = (a2 as *rt.NfaState).aux as u64
+				a3 = a1 & 0xff
+				if t0 < a3 then
+					return matched
+				end
+				a1 >>= 8
+				a1 &= 0xff
+				if t0 > a1 then
+					return matched
+				end
+			else
+				if t1 ~= rt.NfaOp.BITSET then
+					phase = _PikePhase.Threads
+					continue
+				end
+				a1 = (a2 as *rt.NfaState).aux as u64
+				a1 <<= 5
+				a1 += (a0 as *rt.RegexObj).bitsets_ptr
+				a3 = t0 >> 3
+				a1 = ((a1 + a3) as *u8)[0] as u64
+				a1 &= _bit_mask(t0)
+				if a1 == 0 then
+					return matched
+				end
+			end
+			// Accepted byte in-place! Follow deterministic CAP_START/CAP_END chain
+			pos += 1
+			a2 = (a2 as *rt.NfaState).out1 as u64
+			if a2 == rt.NFA_NONE then
+				return matched
+			end
+			a1 = (re as *rt.RegexObj).nfa_ptr
+			phase = _PikePhase.SingleThread
+			continue
+		end
+		if phase == _PikePhase.SingleThread then
+			t0 = a2 << 4
+			t0 += a1
+			t1 = ((t0) as *u8)[0] as u64
+			if t1 <= rt.NfaOp.BITSET then
+				local dest33 = (cur_ids) as *u32
+				dest33[0] = a2 as u32
+				phase = _PikePhase.Advance
+				continue
+			end
+			if t1 == rt.NfaOp.CAP_START then
+				phase = _PikePhase.Capture
+				continue
+			end
+			if t1 == rt.NfaOp.CAP_END then
+				phase = _PikePhase.Capture
+				continue
+			end
+			// Hit SPLIT / LOOK / CLEAR_CAPS / MATCH -> hand off nid in a2 to _pike_eps
+			cur_out1 = a2
+			t0 = ch
+			t1 = (re as *rt.RegexObj).has_look as u64
+			if t1 == 0 then
+				k = 0
+				if pos >= hlen then
+					k = 0x400
+				end
+			else
+				t1 &= 1
+				if t1 ~= 0 then
+					k = _ex_is_word(t0)
+					t0 = ch
+				else
+					k = 0
+				end
+				if t0 == 10 then
+					k |= 2
+				elseif t0 == 13 then
+					k |= 2
+				end
+				if pos >= hlen then
+					a3 = 4
+				else
+					t1 = (re as *rt.RegexObj).has_look as u64
+					t1 &= 1
+					if t1 ~= 0 then
+						a3 = _ex_is_word((((hay + pos) as *u8)[0] as u64))
+					else
+						a3 = 0
+					end
+					t1 = ((hay + pos) as *u8)[0] as u64
+					if t1 == 10 then
+						a3 |= 2
+					elseif t1 == 13 then
+						a3 |= 2
+					end
+				end
+				a3 <<= 8
+				k |= a3
+			end
+			a1 = &ereq as u64
+			local closure2 = a1 as *_PikeEpsReq
+			closure2.dst_ids = nxt_ids
+			closure2.dst_slots = nxt_sl
+			closure2.out_slots = (req as *_PikeReq).out_slots
+			closure2.pos = pos
+			closure2.flags_pk = k
+			r0 = _ex_next_gen(cache)
+			nxt_len = 0
+			a2 = nslots << 3
+			_ex_copy(work, cur_sl, a2)
+			a1 = &ereq as u64
+			a3 = &nxt_len as u64
+			r0 = _pike_eps(cache, a1, cur_out1, a3)
+			if (r0 as i64) < 0 then
+				return r0
+			end
+			if r0 ~= 0 then
+				matched = 1
+			end
+			phase = _PikePhase.Swap
+			continue
+		end
+		if phase == _PikePhase.Capture then
+			a3 = (t0 as *rt.NfaState).aux as u64
+			if a3 < nslots then
+				a3 <<= 3
+				local dest39 = (cur_sl + a3) as *u64
+				dest39[0] = pos
+			end
+			a2 = (t0 as *rt.NfaState).out1 as u64
+			if a2 == rt.NFA_NONE then
+				return matched
+			end
+			phase = _PikePhase.SingleThread
+			continue
+		end
+		if phase == _PikePhase.Threads then
+			// Fuel check
+			r0 = _ex_charge_fuel(inp, 1)
+			if r0 == 0 then
+				r0 = 0 - rt.RE_ERR_FUEL
+				return r0
+			end
+			// Read hay[pos], advance pos += 1
+			t0 = ((hay + pos) as *u8)[0] as u64
+			ch = t0
+			pos += 1
+			// Compute prev_flags (in callee-saved k) and next_flags at NEW pos
+			// Fast-path when pattern has no word-boundary or multiline look assertions
+			// Note: EOI (0x400 when pos >= hlen) is always needed for '$' (LookKind.EOI)!
+			t1 = (re as *rt.RegexObj).has_look as u64
+			if t1 == 0 then
+				k = 0
+				if pos >= hlen then
+					k = 0x400
+				end
+			else
+				t1 &= 1
+				if t1 ~= 0 then
+					k = _ex_is_word(t0)
+					t0 = ch
+				else
+					k = 0
+				end
+				if t0 == 10 then
+					k |= 2
+				elseif t0 == 13 then
+					k |= 2
+				end
+				if pos >= hlen then
+					a3 = 4
+				else
+					t1 = (re as *rt.RegexObj).has_look as u64
+					t1 &= 1
+					if t1 ~= 0 then
+						a3 = _ex_is_word((((hay + pos) as *u8)[0] as u64))
+					else
+						a3 = 0
+					end
+					t1 = ((hay + pos) as *u8)[0] as u64
+					if t1 == 10 then
+						a3 |= 2
+					elseif t1 == 13 then
+						a3 |= 2
+					end
+				end
+				a3 <<= 8
+				k |= a3
+			end
+			// Setup ereq for nxt_ids / nxt_sl
+			a1 = &ereq as u64
+			local closure3 = a1 as *_PikeEpsReq
+			closure3.dst_ids = nxt_ids
+			closure3.dst_slots = nxt_sl
+			closure3.out_slots = (req as *_PikeReq).out_slots
+			closure3.pos = pos
+			closure3.flags_pk = k
+			// Bump cur_gen, reset nxt_len = 0
+			r0 = _ex_next_gen(cache)
+			nxt_len = 0
+			// Step all active threads k = 0 .. cur_len - 1
+			k = 0
+			while true do
+				if k >= cur_len then
+					// If unanchored and not yet matched, seed a fresh start at pos
+					t0 = (req as *_PikeReq).anchored
+					t0 |= matched
+					if t0 == 0 then
+						a0 = work
+						a1 = nslots
+						t0 = 0 - 1
+						t1 = 0
+						while true do
+							if t1 < a1 then
+								a3 = t1 << 3
+								local dest45 = (a0 + a3) as *u64
+								dest45[0] = t0
+								t1 += 1
+								continue
+							end
+							a1 = &ereq as u64
+							a3 = &nxt_len as u64
+							r0 = _pike_eps(cache, a1, ((re as *rt.RegexObj).fwd_start as u64), a3)
+							if (r0 as i64) < 0 then
+								return r0
+							end
+							if r0 ~= 0 then
+								matched = 1
+							end
+							break
+						end
+					end
+					break
+				end
+				t0 = k << 2
+				a1 = ((cur_ids + t0) as *u32)[0] as u64
+				a1 <<= 4
+				a0 = re
+				a1 += (a0 as *rt.RegexObj).nfa_ptr
+				// Preload out1 before _ex_byte_accepts so we don't recompute st_ptr twice
+				cur_out1 = (a1 as *rt.NfaState).out1 as u64
+				r0 = _ex_byte_accepts(a0, a1, ch)
+				if r0 == 0 then
+					k += 1
+					continue
+				end
+				if cur_out1 == rt.NFA_NONE then
+					k += 1
+					continue
+				end
+				// Copy cur_sl[k * nslots] -> work
+				t0 = k * nslots
+				t0 <<= 3
+				a1 = cur_sl + t0
+				a2 = nslots << 3
+				_ex_copy(work, a1, a2)
+				// Run _pike_eps on saved out1
+				a1 = &ereq as u64
+				a3 = &nxt_len as u64
+				r0 = _pike_eps(cache, a1, cur_out1, a3)
+				if (r0 as i64) < 0 then
+					return r0
+				end
+				if r0 ~= 0 then
+					matched = 1
+					break
+				end
+				k += 1
+			end
+			phase = _PikePhase.Swap
+			continue
+		end
+		if phase == _PikePhase.Swap then
+			// Swap cur_ids <-> nxt_ids and cur_sl <-> nxt_sl
+			t0 = cur_ids
+			cur_ids = nxt_ids
+			nxt_ids = t0
+			t0 = cur_sl
+			cur_sl = nxt_sl
+			nxt_sl = t0
+			cur_len = nxt_len
+			phase = _PikePhase.Advance
+			continue
+		end
+	end
+end
+
+// Verify candidates in pattern order, not bucket order, for leftmost-first ties.
+function _pref_teddy_verify(address: u64, candidate: u64, remaining: u64, mask: u64): u64
+	local re = address as *const rt.RegexObj
+	local entries = re.lit_entries as *const rt.LitEntry
+	local hay = candidate as *const u8
+	for i in 0 ..< re.lit_count do
+		local entry = &entries[i]
+		local length = entry.len as u64
+		if length <= remaining and (mask & _bit_mask(entry.bucket as u64)) ~= 0 then
+			local literal = (re.lit_arena + (entry.off as u64)) as *const u8
+			local j: u64 = 0
+			while j < length and hay[j] == literal[j] do j += 1 end
+			if j == length then return length end
+		end
+	end
+	return 0xffffffffffffffff
+end
+
+export function cache_new(re: *const u8, dfa_budget_bytes: usize): *u8
+	local address = re as u64
+	if address == 0 then return 0 as *u8 end
+	local budget = dfa_budget_bytes as u64
+	if budget == 0 then budget = _EX_DEFAULT_BUDGET end
+	local data = _ex_alloc(address, sizeof(rt.RegexCacheObj) as u64)
+	if data == 0 then return 0 as *u8 end
+	_ex_zero(data, sizeof(rt.RegexCacheObj) as u64)
+	local cache = data as *rt.RegexCacheObj
+	cache.re = address
+	cache.dfa_budget = budget
+	local obj = re as *const rt.RegexObj
+	local count = obj.nfa_len as u64
+	if obj.rev_len as u64 > count then count = obj.rev_len as u64 end
+	if count < 16 then count = 16 end
+	cache.vis_gen = _ex_alloc(address, count << 2)
+	if cache.vis_gen == 0 then
+		cache_free(data as *u8)
+		return 0 as *u8
+	end
+	cache.vis_cap = count as u32
+	_ex_zero(cache.vis_gen, count << 2)
+	local depth = count << 1
+	if depth < 64 then depth = 64 end
+	cache.eps_cap = depth as u32
+	cache.eps_stk = _ex_alloc(address, depth << 2)
+	if cache.eps_stk == 0 then
+		cache_free(data as *u8)
+		return 0 as *u8
+	end
+	if count < 64 then count = 64 end
+	cache.tmp_ids_cap = count as u32
+	cache.tmp_ids = _ex_alloc(address, count << 2)
+	// Reverse DFA and capture storage are allocated only on first use.
+	if cache.tmp_ids == 0 or _dfa_init(address, &cache.fwd as u64, budget) == 0 then
+		cache_free(data as *u8)
+		return 0 as *u8
+	end
+	return data as *u8
+end
+
+export function cache_free(cache: *u8)
+	if cache as u64 == 0 then return end
+	local data = cache as *rt.RegexCacheObj
+	local re = data.re
+	_dfa_free(re, &data.fwd as u64)
+	_dfa_free(re, &data.rev as u64)
+	_ex_free(re, data.vis_gen, (data.vis_cap as u64) << 2)
+	_ex_free(re, data.eps_stk, (data.eps_cap as u64) << 2)
+	_ex_free(re, data.tmp_ids, (data.tmp_ids_cap as u64) << 2)
+	if data.pike_alloc_n ~= 0 then _release_pike(data, data.pike_alloc_n as u64) end
+	_ex_free(re, cache as u64, sizeof(rt.RegexCacheObj) as u64)
+end
+
+export function is_match(re_arg: *const u8, cache_arg: *u8, inp_arg: *rt.RegexInput): i64
+	local re: u64 = 0
+	local cache: u64 = 0
+	local inp: u64 = 0
+	local pos: u64 = 0
+	local hay: u64 = 0
+	local a0: u64 = 0
+	local a1: u64 = 0
+	local a2: u64 = 0
+	local a3: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local hlen: u64 = 0
+	local anch: u64 = 0
+	local pkind: u64 = 0
+	local cand: u64 = 0
+	local bmask: u64 = 0
+	local min_len: u64 = 0
+	local max_len: u64 = 0
+	local suf_len: u64 = 0
+	local win_s: u64 = 0
+	local win_e: u64 = 0
+	local sub_inp: rt.RegexInput
+	local preq: _PikeReq
+	a0 = re_arg as u64
+	a1 = cache_arg as u64
+	a2 = inp_arg as u64
+	local phase = _TestPhase.Start
+	while true do
+		if phase == _TestPhase.Start then
+			if a0 == 0 then
+				return -(rt.RE_ERR_BAD_ARG as i64)
+			end
+			if a1 == 0 then
+				return -(rt.RE_ERR_BAD_ARG as i64)
+			end
+			if a2 == 0 then
+				return -(rt.RE_ERR_BAD_ARG as i64)
+			end
+			if (a2 as *rt.RegexInput).start_idx > (a2 as *rt.RegexInput).hay_len then
+				return -(rt.RE_ERR_BAD_ARG as i64)
+			end
+			re = a0
+			cache = a1
+			inp = a2
+			hay = (inp as *rt.RegexInput).hay
+			hlen = (inp as *rt.RegexInput).hay_len
+			pos = (inp as *rt.RegexInput).start_idx
+			// Check anchored flag
+			t0 = (re as *rt.RegexObj).flags as u64
+			t0 |= (inp as *rt.RegexInput).flags as u64
+			t0 &= rt.RE_FLAG_ANCHORED
+			if t0 ~= 0 then
+				t0 = 1
+			else
+				// SOI-anchored pattern (^ without /m): fwd_start(CAP_START) -> LOOK(SOI)
+				a0 = (re as *rt.RegexObj).nfa_ptr
+				a1 = (re as *rt.RegexObj).fwd_start as u64
+				a1 <<= 4
+				a1 += a0
+				a2 = ((a1) as *u8)[0] as u64
+				if a2 == rt.NfaOp.CAP_START then
+					a1 = (a1 as *rt.NfaState).out1 as u64
+					if a1 ~= rt.NFA_NONE then
+						a1 <<= 4
+						a1 += a0
+						a2 = ((a1) as *u8)[0] as u64
+					else
+						a2 = 255
+					end
+				end
+				if a2 == rt.NfaOp.LOOK then
+					if ((a1 as *rt.NfaState).aux as u64) == rt.LookKind.SOI then
+						if pos ~= 0 then
+							return 0 as i64
+						end
+						t0 = 1
+					end
+				end
+			end
+			anch = t0
+			// ---- Unanchored Prefilter Fast Paths ----
+			if t0 == 0 then
+				t1 = (re as *rt.RegexObj).pref_kind as u64
+				pkind = t1
+				// EXACT_BYTE1
+				if t1 == rt.PrefKind.EXACT_BYTE1 then
+					t0 = (re as *rt.RegexConfig).find_byte_fn
+					if t0 ~= 0 then
+						a0 = hay + pos
+						a1 = hlen - pos
+						local callback27 = t0 as _cb_scan3
+						local first27, second27 = callback27(a0, a1, ((re as *rt.RegexObj).pref_byte as u64))
+						r0 = first27
+						r1 = second27
+						cand = r0
+						bmask = r1
+						if r1 == 0 then
+							t0 = hlen - pos
+						else
+							t0 = r0
+						end
+						t0 >>= 6
+						t0 += 1
+						r0 = _ex_charge_fuel(inp, t0)
+						if r0 == 0 then
+							return -(rt.RE_ERR_FUEL as i64)
+						end
+						return bmask as i64
+					end
+				end
+				// EXACT_MEM
+				if t1 == rt.PrefKind.EXACT_MEM then
+					t0 = (re as *rt.RegexConfig).find_mem_fn
+					if t0 ~= 0 then
+						a0 = hay + pos
+						a1 = hlen - pos
+						a2 = re
+						a2 += (offsetof(rt.RegexObj, needle) as u64)
+						local callback28 = t0 as _cb_scan3
+						local first28, second28 = callback28(a0, a1, a2)
+						r0 = first28
+						r1 = second28
+						cand = r0
+						bmask = r1
+						if r1 == 0 then
+							t0 = hlen - pos
+						else
+							t0 = r0
+						end
+						t0 >>= 6
+						t0 += 1
+						r0 = _ex_charge_fuel(inp, t0)
+						if r0 == 0 then
+							return -(rt.RE_ERR_FUEL as i64)
+						end
+						return bmask as i64
+					end
+				end
+				// EXACT_TEDDY
+				if t1 == rt.PrefKind.EXACT_TEDDY then
+					if ((re as *rt.RegexObj).pref_use_2mask as u64) ~= 0 then
+						t1 = (re as *rt.RegexConfig).teddy2_fn
+					else
+						t1 = (re as *rt.RegexConfig).teddy1_fn
+					end
+					if t1 ~= 0 then
+						t0 = (re as *rt.RegexObj).pref_byte as u64
+						t1 = t0 & 0xFFFF
+						min_len = t1
+						t0 >>= 16
+						max_len = t0
+						while true do
+							t0 = hlen
+							if pos >= t0 then
+								return 0 as i64
+							end
+							t0 -= pos
+							if t0 < min_len then
+								return 0 as i64
+							end
+							a0 = hay + pos
+							t1 = max_len
+							a0 += t1
+							a1 = t0 - t1
+							a2 = re
+							a2 += (offsetof(rt.RegexObj, teddy) as u64)
+							if ((re as *rt.RegexObj).pref_use_2mask as u64) ~= 0 then
+								t1 = (re as *rt.RegexConfig).teddy2_fn
+							else
+								t1 = (re as *rt.RegexConfig).teddy1_fn
+							end
+							local callback29 = t1 as _cb_scan3
+							local first29, second29 = callback29(a0, a1, a2)
+							r0 = first29
+							r1 = second29
+							cand = r0
+							bmask = r1
+							if r1 == 0 then
+								t0 = hlen - pos
+								t0 -= max_len
+							else
+								t0 = r0
+							end
+							t0 >>= 6
+							t0 += 1
+							r0 = _ex_charge_fuel(inp, t0)
+							if r0 == 0 then
+								return -(rt.RE_ERR_FUEL as i64)
+							end
+							a3 = bmask
+							if a3 == 0 then
+								return 0 as i64
+							end
+							pos += cand
+							a1 = hay + pos
+							a2 = hlen - pos
+							r0 = _pref_teddy_verify(re, a1, a2, a3)
+							if (r0 as i64) >= 0 then
+								return 1 as i64
+							end
+							pos += 1
+						end
+					else
+						phase = _TestPhase.Suffix
+						continue
+					end
+				else
+					phase = _TestPhase.Suffix
+					continue
+				end
+			else
+				phase = _TestPhase.Forward
+				continue
+			end
+		end
+		if phase == _TestPhase.Suffix then
+			// EXACT_SUFFIX_MEM
+			if pkind == rt.PrefKind.EXACT_SUFFIX_MEM then
+				if (re as *rt.RegexConfig).find_mem_fn ~= 0 then
+					t0 = (re as *rt.RegexObj).pref_byte as u64
+					t1 = t0 & 0xFFFF
+					min_len = t1
+					t0 >>= 16
+					max_len = t0
+					a0 = re
+					a0 += (offsetof(rt.RegexObj, needle) as u64)
+					suf_len = ((a0 + (offsetof(scan.MemNeedle, len) as u64)) as *u64)[0]
+					while true do
+						t0 = hlen
+						if pos >= t0 then
+							return 0 as i64
+						end
+						t0 -= pos
+						t1 = min_len
+						if t0 < t1 then
+							return 0 as i64
+						end
+						a3 = pos + t1
+						a3 -= suf_len
+						win_s = a3
+						a0 = hay + a3
+						a1 = hlen - a3
+						a2 = re
+						a2 += (offsetof(rt.RegexObj, needle) as u64)
+						local callback30 = (re as *rt.RegexConfig).find_mem_fn as _cb_scan3
+						local first30, second30 = callback30(a0, a1, a2)
+						r0 = first30
+						r1 = second30
+						cand = r0
+						bmask = r1
+						if r1 == 0 then
+							t0 = hlen - win_s
+						else
+							t0 = r0
+						end
+						t0 >>= 6
+						t0 += 1
+						r0 = _ex_charge_fuel(inp, t0)
+						if r0 == 0 then
+							return -(rt.RE_ERR_FUEL as i64)
+						end
+						if bmask == 0 then
+							return 0 as i64
+						end
+						// end_cand = scan_off + off + suf_len
+						t0 = win_s + cand
+						t0 += suf_len
+						// win_end = end_cand - min_len
+						t1 = t0 - min_len
+						win_e = t1
+						// overflow-safe win_start
+						a0 = t0 - pos
+						a1 = max_len
+						if a0 > a1 then
+							t0 -= a1
+						else
+							t0 = pos
+						end
+						win_s = t0
+						while true do
+							t0 = win_s
+							t1 = win_e
+							if t0 > t1 then
+								pos = t1
+								pos += 1
+								break
+							end
+							a1 = hay + t0
+							a2 = hlen - t0
+							r0 = _pref_teddy_verify(re, a1, a2, 0xFF)
+							if (r0 as i64) >= 0 then
+								return 1 as i64
+							end
+							t0 = win_s + 1
+							win_s = t0
+						end
+					end
+				else
+					phase = _TestPhase.Prefix
+					continue
+				end
+			else
+				phase = _TestPhase.Prefix
+				continue
+			end
+		end
+		if phase == _TestPhase.Prefix then
+			// PREFIX_BYTE / PREFIX_MEM / PREFIX_TEDDY -> Anchored Forward Lazy DFA verify
+			t1 = pkind
+			if t1 >= rt.PrefKind.PREFIX_BYTE then
+				if t1 <= rt.PrefKind.PREFIX_TEDDY then
+					// Check that required scanner fn is present
+					if t1 == rt.PrefKind.PREFIX_BYTE then
+						t0 = (re as *rt.RegexConfig).find_byte_fn
+					elseif t1 == rt.PrefKind.PREFIX_MEM then
+						t0 = (re as *rt.RegexConfig).find_mem_fn
+					elseif ((re as *rt.RegexObj).pref_use_2mask as u64) ~= 0 then
+						t0 = (re as *rt.RegexConfig).teddy2_fn
+					else
+						t0 = (re as *rt.RegexConfig).teddy1_fn
+					end
+					if t0 ~= 0 then
+						while true do
+							t0 = hlen
+							if pos >= t0 then
+								return 0 as i64
+							end
+							a0 = hay + pos
+							a1 = t0 - pos
+							t1 = pkind
+							if t1 == rt.PrefKind.PREFIX_BYTE then
+								local callback31 = (re as *rt.RegexConfig).find_byte_fn as _cb_scan3
+								local first31, second31 = callback31(a0, a1, ((re as *rt.RegexObj).pref_byte as u64))
+								r0 = first31
+								r1 = second31
+							elseif t1 == rt.PrefKind.PREFIX_MEM then
+								a2 = re
+								a2 += (offsetof(rt.RegexObj, needle) as u64)
+								local callback32 = (re as *rt.RegexConfig).find_mem_fn as _cb_scan3
+								local first32, second32 = callback32(a0, a1, a2)
+								r0 = first32
+								r1 = second32
+							else
+								a2 = re
+								a2 += (offsetof(rt.RegexObj, teddy) as u64)
+								if ((re as *rt.RegexObj).pref_use_2mask as u64) ~= 0 then
+									t0 = (re as *rt.RegexConfig).teddy2_fn
+								else
+									t0 = (re as *rt.RegexConfig).teddy1_fn
+								end
+								local callback33 = t0 as _cb_scan3
+								local first33, second33 = callback33(a0, a1, a2)
+								r0 = first33
+								r1 = second33
+							end
+							cand = r0
+							bmask = r1
+							if r1 == 0 then
+								t0 = hlen - pos
+							else
+								t0 = r0
+							end
+							t0 >>= 6
+							t0 += 1
+							r0 = _ex_charge_fuel(inp, t0)
+							if r0 == 0 then
+								return -(rt.RE_ERR_FUEL as i64)
+							end
+							if bmask == 0 then
+								return 0 as i64
+							end
+							pos += cand
+							// Verify at pos with Anchored Forward Lazy DFA (is_match_only = 1)
+							a1 = &sub_inp as u64
+							local input1 = a1 as *rt.RegexInput
+							input1.hay = hay
+							input1.hay_len = hlen
+							input1.start_idx = pos
+							input1.flags = rt.RE_FLAG_ANCHORED as u32
+							input1.fuel = (inp as *rt.RegexInput).fuel
+							r0 = _dfa_run_fwd(cache, a1, 0, 3)
+							a1 = &sub_inp as u64
+							local input2 = inp as *rt.RegexInput
+							input2.fuel = (a1 as *rt.RegexInput).fuel
+							if r0 == 1 then
+								return r0 as i64
+							end
+							t0 = 0 - _EX_DFA_THRASH
+							if r0 == t0 then
+								break
+							end
+							if (r0 as i64) < 0 then
+								return r0 as i64
+							end
+							pos += 1
+						end
+						phase = _TestPhase.Pike
+						continue
+					end
+				end
+			end
+			phase = _TestPhase.Forward
+			continue
+		end
+		if phase == _TestPhase.Forward then
+			// ---- General Path: Forward Lazy DFA (is_match_only = 1) ----
+			a3 = anch | 2
+			r0 = _dfa_run_fwd(cache, inp, 0, a3)
+			t0 = 0 - _EX_DFA_THRASH
+			if r0 ~= t0 then
+				return r0 as i64
+			end
+			phase = _TestPhase.Pike
+			continue
+		end
+		if phase == _TestPhase.Pike then
+			// ---- PikeVM Fallback on DFA Thrashing ----
+			a1 = &preq as u64
+			local request3 = a1 as *_PikeReq
+			request3.inp = inp
+			request3.out_slots = 0
+			request3.start_pos = pos
+			request3.end_limit = hlen
+			request3.anchored = anch
+			r0 = _pike_run(cache, a1)
+			return r0 as i64
+		end
+	end
+end
+
+export function find(re_arg: *const u8, cache_arg: *u8, inp_arg: *rt.RegexInput, out_arg: *rt.RegexMatch): i64
+	local re: u64 = 0
+	local cache: u64 = 0
+	local inp: u64 = 0
+	local out: u64 = 0
+	local pos: u64 = 0
+	local a0: u64 = 0
+	local a1: u64 = 0
+	local a2: u64 = 0
+	local a3: u64 = 0
+	local r0: u64 = 0
+	local r1: u64 = 0
+	local t0: u64 = 0
+	local t1: u64 = 0
+	local hay: u64 = 0
+	local hlen: u64 = 0
+	local anch: u64 = 0
+	local pkind: u64 = 0
+	local cand: u64 = 0
+	local bmask: u64 = 0
+	local mend: u64 = 0
+	local mstart: u64 = 0
+	local min_len: u64 = 0
+	local max_len: u64 = 0
+	local suf_len: u64 = 0
+	local win_s: u64 = 0
+	local win_e: u64 = 0
+	local sub_inp: rt.RegexInput
+	local preq: _PikeReq
+	a0 = re_arg as u64
+	a1 = cache_arg as u64
+	a2 = inp_arg as u64
+	a3 = out_arg as u64
+	local phase = _FindPhase.Start
+	while true do
+		if phase == _FindPhase.Start then
+			if a0 == 0 then
+				phase = _FindPhase.BadArgument
+				continue
+			end
+			if a1 == 0 then
+				phase = _FindPhase.BadArgument
+				continue
+			end
+			if a2 == 0 then
+				phase = _FindPhase.BadArgument
+				continue
+			end
+			if a3 == 0 then
+				phase = _FindPhase.BadArgument
+				continue
+			end
+			if (a2 as *rt.RegexInput).start_idx > (a2 as *rt.RegexInput).hay_len then
+				phase = _FindPhase.BadArgument
+				continue
+			end
+			re = a0
+			cache = a1
+			inp = a2
+			out = a3
+			t0 = 0
+			local span1 = out as *rt.RegexMatch
+			span1.start = t0
+			span1.end_off = t0
+			span1.status = t0 as i64
+			hay = (inp as *rt.RegexInput).hay
+			hlen = (inp as *rt.RegexInput).hay_len
+			pos = (inp as *rt.RegexInput).start_idx
+			// Check anchored flag
+			t0 = (re as *rt.RegexObj).flags as u64
+			t0 |= (inp as *rt.RegexInput).flags as u64
+			t0 &= rt.RE_FLAG_ANCHORED
+			if t0 ~= 0 then
+				t0 = 1
+			else
+				// SOI-anchored pattern (^ without /m): fwd_start(CAP_START) -> LOOK(SOI)
+				a0 = (re as *rt.RegexObj).nfa_ptr
+				a1 = (re as *rt.RegexObj).fwd_start as u64
+				a1 <<= 4
+				a1 += a0
+				a2 = ((a1) as *u8)[0] as u64
+				if a2 == rt.NfaOp.CAP_START then
+					a1 = (a1 as *rt.NfaState).out1 as u64
+					if a1 ~= rt.NFA_NONE then
+						a1 <<= 4
+						a1 += a0
+						a2 = ((a1) as *u8)[0] as u64
+					else
+						a2 = 255
+					end
+				end
+				if a2 == rt.NfaOp.LOOK then
+					if ((a1 as *rt.NfaState).aux as u64) == rt.LookKind.SOI then
+						if pos ~= 0 then
+							r0 = 0
+							local span2 = out as *rt.RegexMatch
+							span2.status = r0 as i64
+							return r0 as i64
+						end
+						t0 = 1
+					end
+				end
+			end
+			anch = t0
+			// ---- Unanchored Prefilter Fast Paths ----
+			if t0 == 0 then
+				t1 = (re as *rt.RegexObj).pref_kind as u64
+				pkind = t1
+				// EXACT_BYTE1
+				if t1 == rt.PrefKind.EXACT_BYTE1 then
+					t0 = (re as *rt.RegexConfig).find_byte_fn
+					if t0 ~= 0 then
+						a0 = hay + pos
+						a1 = hlen - pos
+						local callback34 = t0 as _cb_scan3
+						local first34, second34 = callback34(a0, a1, ((re as *rt.RegexObj).pref_byte as u64))
+						r0 = first34
+						r1 = second34
+						cand = r0
+						bmask = r1
+						if r1 == 0 then
+							t0 = hlen - pos
+						else
+							t0 = r0
+						end
+						t0 >>= 6
+						t0 += 1
+						r0 = _ex_charge_fuel(inp, t0)
+						if r0 == 0 then
+							r0 = 0 - rt.RE_ERR_FUEL
+							local span3 = out as *rt.RegexMatch
+							span3.status = r0 as i64
+							return r0 as i64
+						end
+						if bmask == 0 then
+							r0 = 0
+							local span4 = out as *rt.RegexMatch
+							span4.status = r0 as i64
+							return r0 as i64
+						end
+						t0 = cand + pos
+						local span5 = out as *rt.RegexMatch
+						span5.start = t0
+						t0 += 1
+						span5.end_off = t0
+						r0 = 1
+						span5.status = r0 as i64
+						return r0 as i64
+					end
+				end
+				// EXACT_MEM
+				if t1 == rt.PrefKind.EXACT_MEM then
+					t0 = (re as *rt.RegexConfig).find_mem_fn
+					if t0 ~= 0 then
+						a0 = hay + pos
+						a1 = hlen - pos
+						a2 = re
+						a2 += (offsetof(rt.RegexObj, needle) as u64)
+						local callback40 = t0 as _cb_scan3
+						local first40, second40 = callback40(a0, a1, a2)
+						r0 = first40
+						r1 = second40
+						cand = r0
+						bmask = r1
+						if r1 == 0 then
+							t0 = hlen - pos
+						else
+							t0 = r0
+						end
+						t0 >>= 6
+						t0 += 1
+						r0 = _ex_charge_fuel(inp, t0)
+						if r0 == 0 then
+							r0 = 0 - rt.RE_ERR_FUEL
+							local span6 = out as *rt.RegexMatch
+							span6.status = r0 as i64
+							return r0 as i64
+						end
+						if bmask == 0 then
+							r0 = 0
+							local span7 = out as *rt.RegexMatch
+							span7.status = r0 as i64
+							return r0 as i64
+						end
+						t0 = cand + pos
+						local span8 = out as *rt.RegexMatch
+						span8.start = t0
+						a0 = re
+						a0 += (offsetof(rt.RegexObj, needle) as u64)
+						t0 += ((a0 + (offsetof(scan.MemNeedle, len) as u64)) as *u64)[0]
+						span8.end_off = t0
+						r0 = 1
+						span8.status = r0 as i64
+						return r0 as i64
+					end
+				end
+				// EXACT_TEDDY
+				if t1 == rt.PrefKind.EXACT_TEDDY then
+					if ((re as *rt.RegexObj).pref_use_2mask as u64) ~= 0 then
+						t1 = (re as *rt.RegexConfig).teddy2_fn
+					else
+						t1 = (re as *rt.RegexConfig).teddy1_fn
+					end
+					if t1 ~= 0 then
+						t0 = (re as *rt.RegexObj).pref_byte as u64
+						t1 = t0 & 0xFFFF
+						min_len = t1
+						t0 >>= 16
+						max_len = t0
+						while true do
+							t0 = hlen
+							if pos >= t0 then
+								r0 = 0
+								local span9 = out as *rt.RegexMatch
+								span9.status = r0 as i64
+								return r0 as i64
+							end
+							t0 -= pos
+							if t0 < min_len then
+								r0 = 0
+								local span10 = out as *rt.RegexMatch
+								span10.status = r0 as i64
+								return r0 as i64
+							end
+							a0 = hay + pos
+							t1 = max_len
+							a0 += t1
+							a1 = t0 - t1
+							a2 = re
+							a2 += (offsetof(rt.RegexObj, teddy) as u64)
+							if ((re as *rt.RegexObj).pref_use_2mask as u64) ~= 0 then
+								t1 = (re as *rt.RegexConfig).teddy2_fn
+							else
+								t1 = (re as *rt.RegexConfig).teddy1_fn
+							end
+							local callback48 = t1 as _cb_scan3
+							local first48, second48 = callback48(a0, a1, a2)
+							r0 = first48
+							r1 = second48
+							cand = r0
+							bmask = r1
+							if r1 == 0 then
+								t0 = hlen - pos
+								t0 -= max_len
+							else
+								t0 = r0
+							end
+							t0 >>= 6
+							t0 += 1
+							r0 = _ex_charge_fuel(inp, t0)
+							if r0 == 0 then
+								r0 = 0 - rt.RE_ERR_FUEL
+								local span11 = out as *rt.RegexMatch
+								span11.status = r0 as i64
+								return r0 as i64
+							end
+							a3 = bmask
+							if a3 == 0 then
+								r0 = 0
+								local span12 = out as *rt.RegexMatch
+								span12.status = r0 as i64
+								return r0 as i64
+							end
+							pos += cand
+							a1 = hay + pos
+							a2 = hlen - pos
+							r0 = _pref_teddy_verify(re, a1, a2, a3)
+							if (r0 as i64) >= 0 then
+								local span13 = out as *rt.RegexMatch
+								span13.start = pos
+								r0 += pos
+								span13.end_off = r0
+								r0 = 1
+								span13.status = r0 as i64
+								return r0 as i64
+							end
+							pos += 1
+						end
+					else
+						phase = _FindPhase.Suffix
+						continue
+					end
+				else
+					phase = _FindPhase.Suffix
+					continue
+				end
+			else
+				phase = _FindPhase.Forward
+				continue
+			end
+		end
+		if phase == _FindPhase.BadArgument then
+			r0 = 0 - rt.RE_ERR_BAD_ARG
+			if a3 ~= 0 then
+				t0 = 0
+				local span14 = a3 as *rt.RegexMatch
+				span14.start = t0
+				span14.end_off = t0
+				span14.status = r0 as i64
+				return r0 as i64
+			end
+			return r0 as i64
+		end
+		if phase == _FindPhase.Suffix then
+			// EXACT_SUFFIX_MEM
+			if pkind == rt.PrefKind.EXACT_SUFFIX_MEM then
+				if (re as *rt.RegexConfig).find_mem_fn ~= 0 then
+					t0 = (re as *rt.RegexObj).pref_byte as u64
+					t1 = t0 & 0xFFFF
+					min_len = t1
+					t0 >>= 16
+					max_len = t0
+					a0 = re
+					a0 += (offsetof(rt.RegexObj, needle) as u64)
+					suf_len = ((a0 + (offsetof(scan.MemNeedle, len) as u64)) as *u64)[0]
+					while true do
+						t0 = hlen
+						if pos >= t0 then
+							r0 = 0
+							local span15 = out as *rt.RegexMatch
+							span15.status = r0 as i64
+							return r0 as i64
+						end
+						t0 -= pos
+						t1 = min_len
+						if t0 < t1 then
+							r0 = 0
+							local span16 = out as *rt.RegexMatch
+							span16.status = r0 as i64
+							return r0 as i64
+						end
+						a3 = pos + t1
+						a3 -= suf_len
+						win_s = a3
+						a0 = hay + a3
+						a1 = hlen - a3
+						a2 = re
+						a2 += (offsetof(rt.RegexObj, needle) as u64)
+						local callback59 = (re as *rt.RegexConfig).find_mem_fn as _cb_scan3
+						local first59, second59 = callback59(a0, a1, a2)
+						r0 = first59
+						r1 = second59
+						cand = r0
+						bmask = r1
+						if r1 == 0 then
+							t0 = hlen - win_s
+						else
+							t0 = r0
+						end
+						t0 >>= 6
+						t0 += 1
+						r0 = _ex_charge_fuel(inp, t0)
+						if r0 == 0 then
+							r0 = 0 - rt.RE_ERR_FUEL
+							local span17 = out as *rt.RegexMatch
+							span17.status = r0 as i64
+							return r0 as i64
+						end
+						if bmask == 0 then
+							r0 = 0
+							local span18 = out as *rt.RegexMatch
+							span18.status = r0 as i64
+							return r0 as i64
+						end
+						// end_cand = scan_off + off + suf_len
+						t0 = win_s + cand
+						t0 += suf_len
+						// win_end = end_cand - min_len
+						t1 = t0 - min_len
+						win_e = t1
+						// overflow-safe win_start
+						a0 = t0 - pos
+						a1 = max_len
+						if a0 > a1 then
+							t0 -= a1
+						else
+							t0 = pos
+						end
+						win_s = t0
+						while true do
+							t0 = win_s
+							t1 = win_e
+							if t0 > t1 then
+								pos = t1
+								pos += 1
+								break
+							end
+							a1 = hay + t0
+							a2 = hlen - t0
+							r0 = _pref_teddy_verify(re, a1, a2, 0xFF)
+							if (r0 as i64) >= 0 then
+								t0 = win_s
+								local span19 = out as *rt.RegexMatch
+								span19.start = t0
+								r0 += t0
+								span19.end_off = r0
+								r0 = 1
+								span19.status = r0 as i64
+								return r0 as i64
+							end
+							t0 = win_s + 1
+							win_s = t0
+						end
+					end
+				else
+					phase = _FindPhase.Prefix
+					continue
+				end
+			else
+				phase = _FindPhase.Prefix
+				continue
+			end
+		end
+		if phase == _FindPhase.Prefix then
+			// PREFIX_BYTE / PREFIX_MEM / PREFIX_TEDDY -> Anchored Forward Lazy DFA (no Reverse DFA!)
+			t1 = pkind
+			if t1 >= rt.PrefKind.PREFIX_BYTE then
+				if t1 <= rt.PrefKind.PREFIX_TEDDY then
+					if t1 == rt.PrefKind.PREFIX_BYTE then
+						t0 = (re as *rt.RegexConfig).find_byte_fn
+					elseif t1 == rt.PrefKind.PREFIX_MEM then
+						t0 = (re as *rt.RegexConfig).find_mem_fn
+					elseif ((re as *rt.RegexObj).pref_use_2mask as u64) ~= 0 then
+						t0 = (re as *rt.RegexConfig).teddy2_fn
+					else
+						t0 = (re as *rt.RegexConfig).teddy1_fn
+					end
+					if t0 ~= 0 then
+						while true do
+							t0 = hlen
+							if pos >= t0 then
+								r0 = 0
+								local span20 = out as *rt.RegexMatch
+								span20.status = r0 as i64
+								return r0 as i64
+							end
+							a0 = hay + pos
+							a1 = t0 - pos
+							t1 = pkind
+							if t1 == rt.PrefKind.PREFIX_BYTE then
+								local callback66 = (re as *rt.RegexConfig).find_byte_fn as _cb_scan3
+								local first66, second66 = callback66(a0, a1, ((re as *rt.RegexObj).pref_byte as u64))
+								r0 = first66
+								r1 = second66
+							elseif t1 == rt.PrefKind.PREFIX_MEM then
+								a2 = re
+								a2 += (offsetof(rt.RegexObj, needle) as u64)
+								local callback67 = (re as *rt.RegexConfig).find_mem_fn as _cb_scan3
+								local first67, second67 = callback67(a0, a1, a2)
+								r0 = first67
+								r1 = second67
+							else
+								a2 = re
+								a2 += (offsetof(rt.RegexObj, teddy) as u64)
+								if ((re as *rt.RegexObj).pref_use_2mask as u64) ~= 0 then
+									t0 = (re as *rt.RegexConfig).teddy2_fn
+								else
+									t0 = (re as *rt.RegexConfig).teddy1_fn
+								end
+								local callback68 = t0 as _cb_scan3
+								local first68, second68 = callback68(a0, a1, a2)
+								r0 = first68
+								r1 = second68
+							end
+							cand = r0
+							bmask = r1
+							if r1 == 0 then
+								t0 = hlen - pos
+							else
+								t0 = r0
+							end
+							t0 >>= 6
+							t0 += 1
+							r0 = _ex_charge_fuel(inp, t0)
+							if r0 == 0 then
+								r0 = 0 - rt.RE_ERR_FUEL
+								local span21 = out as *rt.RegexMatch
+								span21.status = r0 as i64
+								return r0 as i64
+							end
+							if bmask == 0 then
+								r0 = 0
+								local span22 = out as *rt.RegexMatch
+								span22.status = r0 as i64
+								return r0 as i64
+							end
+							pos += cand
+							// Anchored Forward Lazy DFA from pos
+							a1 = &sub_inp as u64
+							local input23 = a1 as *rt.RegexInput
+							input23.hay = hay
+							input23.hay_len = hlen
+							input23.start_idx = pos
+							input23.flags = rt.RE_FLAG_ANCHORED as u32
+							input23.fuel = (inp as *rt.RegexInput).fuel
+							a2 = &mend as u64
+							r0 = _dfa_run_fwd(cache, a1, a2, 1)
+							a1 = &sub_inp as u64
+							local input24 = inp as *rt.RegexInput
+							input24.fuel = (a1 as *rt.RegexInput).fuel
+							if r0 == 1 then
+								local span25 = out as *rt.RegexMatch
+								span25.start = pos
+								span25.end_off = mend
+								span25.status = r0 as i64
+								return r0 as i64
+							end
+							t0 = 0 - _EX_DFA_THRASH
+							if r0 == t0 then
+								break
+							end
+							if (r0 as i64) < 0 then
+								local span26 = out as *rt.RegexMatch
+								span26.status = r0 as i64
+								return r0 as i64
+							end
+							pos += 1
+						end
+						phase = _FindPhase.Pike
+						continue
+					end
+				end
+			end
+			phase = _FindPhase.Forward
+			continue
+		end
+		if phase == _FindPhase.Forward then
+			// ---- General Path: Forward Lazy DFA (+ Reverse Lazy DFA if unanchored) ----
+			a2 = &mend as u64
+			r0 = _dfa_run_fwd(cache, inp, a2, anch)
+			t0 = 0 - _EX_DFA_THRASH
+			if r0 ~= t0 then
+				if (r0 as i64) <= 0 then
+					local span27 = out as *rt.RegexMatch
+					span27.status = r0 as i64
+					return r0 as i64
+				end
+				// Forward DFA matched at mend!
+				if anch ~= 0 then
+					local span28 = out as *rt.RegexMatch
+					span28.start = pos
+					span28.end_off = mend
+					r0 = 1
+					span28.status = r0 as i64
+					return r0 as i64
+				end
+				t0 = mend
+				if t0 == pos then
+					local span29 = out as *rt.RegexMatch
+					span29.start = pos
+					span29.end_off = pos
+					r0 = 1
+					span29.status = r0 as i64
+					return r0 as i64
+				end
+				// Run Anchored Reverse Lazy DFA over [start_idx .. mend]
+				a3 = &mstart as u64
+				r0 = _dfa_run_rev(cache, inp, t0, a3)
+				t0 = 0 - _EX_DFA_THRASH
+				if r0 ~= t0 then
+					if (r0 as i64) <= 0 then
+						local span30 = out as *rt.RegexMatch
+						span30.status = r0 as i64
+						return r0 as i64
+					end
+					local span31 = out as *rt.RegexMatch
+					span31.start = mstart
+					span31.end_off = mend
+					r0 = 1
+					span31.status = r0 as i64
+					return r0 as i64
+				end
+			end
+			phase = _FindPhase.Pike
+			continue
+		end
+		if phase == _FindPhase.Pike then
+			// ---- PikeVM Fallback ----
+			// Use sub_inp[0..15] as temporary 2-slot out_slots? Better: allocate pike buffers and pass work?
+			// Note: num_caps can be > 1, so we use pike_nxt_slots row pike_alloc_n (unused!) as out_slots!
+			r0 = _pike_ensure(cache)
+			if r0 == 0 then
+				r0 = 0 - rt.RE_ERR_OOM
+				local span32 = out as *rt.RegexMatch
+				span32.status = r0 as i64
+				return r0 as i64
+			end
+			// Compute out_buf = pike_nxt_slots + pike_alloc_n * nslots * 8
+			t0 = (re as *rt.RegexObj).num_caps as u64
+			t0 <<= 1
+			if t0 < 2 then
+				t0 = 2
+			end
+			a2 = (cache as *rt.RegexCacheObj).pike_alloc_n as u64
+			a2 *= t0
+			a2 <<= 3
+			a2 += (cache as *rt.RegexCacheObj).pike_nxt_slots
+			cand = a2
+			a1 = &preq as u64
+			local request33 = a1 as *_PikeReq
+			request33.inp = inp
+			request33.out_slots = a2
+			request33.start_pos = pos
+			request33.end_limit = hlen
+			request33.anchored = anch
+			r0 = _pike_run(cache, a1)
+			if r0 == 1 then
+				a2 = cand
+				t1 = ((a2 + 8) as *u64)[0]
+				local span34 = out as *rt.RegexMatch
+				span34.start = (((a2) as *u64)[0])
+				span34.end_off = t1
+				span34.status = r0 as i64
+				return r0 as i64
+			end
+			local span35 = out as *rt.RegexMatch
+			span35.status = r0 as i64
+			return r0 as i64
+		end
+	end
+end
+
+export function captures(re: *const u8, cache: *u8, inp: *rt.RegexInput, out_slots: *i64): i64
+	if re as u64 == 0 or cache as u64 == 0 or inp as u64 == 0 or out_slots as u64 == 0 then
+		return -rt.RE_ERR_BAD_ARG
+	end
+	if inp.start_idx > inp.hay_len then return -rt.RE_ERR_BAD_ARG end
+	local span: rt.RegexMatch
+	local status = find(re, cache, inp, &span)
+	if status <= 0 then return status end
+	if (re as *const rt.RegexObj).num_caps <= 1 then
+		out_slots[0] = span.start as i64
+		out_slots[1] = span.end_off as i64
+		return 1
+	end
+	// Replay only the winning window, with the start fixed by the reverse DFA.
+	local request: _PikeReq
+	request.inp = inp as u64
+	request.out_slots = out_slots as u64
+	request.start_pos = span.start
+	request.end_limit = span.end_off
+	request.anchored = 1
+	return _pike_run(cache as u64, &request as u64) as i64
+end
+
+end
