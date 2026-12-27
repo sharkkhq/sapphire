@@ -1,0 +1,580 @@
+// Integer-only IEEE-754 formatting. No terminator or writes on failure.
+module_version 1, 0, 0
+
+export const FF_EXP_MASK: u64 = 0x7ff
+export const FF_FRAC_MASK: u64 = 0x000fffffffffffff
+export const FF_IMP_BIT: u64 = 0x0010000000000000
+export const FF_ABS_MASK: u64 = 0x7fffffffffffffff
+export const FF_SIGN_BIT: u64 = 0x8000000000000000
+export const FF_SCI_HI: u64 = 0x430c6bf526340000 // 1e15
+export const FF_SCI_LO: u64 = 0x3eb0c6f7a0b5ed8d // 1e-6
+export const FF_TEN_M: u64 = 0xa000000000000000 // 10 * 2^60
+export const FF_TEN_E: i64 = -60
+export const FF_INV10_M: u64 = 0xcccccccccccccccd // ceil(2^67 / 10)
+export const FF_INV10_E: i64 = -67
+export const FF_PREC_MAX: u32 = 15
+
+region text, align=16
+
+function _ff_mul128_norm(m: u64, exponent: i64, factor: u64, power: i64): (u64, i64)
+	local low, high = mul_wide_u64(m, factor)
+	local e = exponent + power + 64
+	if high < FF_SIGN_BIT then
+		high = (high << 1) | (low >> 63)
+		low = low << 1
+		e = e - 1
+	end
+	high = high + (low >> 63)
+	if high == 0 then return FF_SIGN_BIT, e + 1 end
+	return high, e
+end
+
+function _ff_norm_to_u64_round(m: u64, exponent: i64): u64
+	if exponent < -64 then return 0 end
+	if exponent == -64 then
+		if m > FF_SIGN_BIT then return 1 end
+		return 0
+	end
+	local shift = (-exponent) as u64
+	local whole = m >> shift
+	local remainder = m << (64 - shift)
+	if remainder > FF_SIGN_BIT or (remainder == FF_SIGN_BIT and (whole & 1) ~= 0) then
+		return whole + 1
+	end
+	return whole
+end
+
+// The fixed path rounds the fraction separately. Scientific mode scales
+// the entire mantissa into [1,10) before applying decimal precision.
+function _ff_core(bits: u64, dst: *u8, cap: usize, prec: u32, fixed: bool): (usize, bool)
+	if prec > FF_PREC_MAX then return 0, false end
+	local magnitude = bits & FF_ABS_MASK
+	local raw = magnitude >> 52
+	local m = bits & FF_FRAC_MASK
+	local text: [48]u8
+	local pos: usize = 0
+	if bits >= FF_SIGN_BIT then
+		text[0] = 45
+		pos = 1
+	end
+	if raw == FF_EXP_MASK then
+		if m ~= 0 then
+			if cap < 3 then return 0, false end
+			dst[0] = 110
+			dst[1] = 97
+			dst[2] = 110
+			return 3, true
+		end
+		if cap < pos + 3 then return 0, false end
+		if pos ~= 0 then dst[0] = 45 end
+		dst[pos] = 105
+		dst[pos + 1] = 110
+		dst[pos + 2] = 102
+		return pos + 3, true
+	end
+	local scientific = magnitude >= FF_SCI_HI or (not fixed and magnitude ~= 0 and magnitude < FF_SCI_LO)
+	local e = (raw as i64) - 1086
+	if raw ~= 0 then
+		m = (m | FF_IMP_BIT) << 11
+	elseif m ~= 0 then
+		local shift = clz64(m)
+		m = m << shift
+		e = -1074 - (shift as i64)
+	end
+	local whole: u64 = 0
+	local power: i64 = 0
+	if scientific then
+		while e > FF_TEN_E or (e == FF_TEN_E and m >= FF_TEN_M) do
+			local next, exp = _ff_mul128_norm(m, e, FF_INV10_M, FF_INV10_E)
+			m = next
+			e = exp
+			power = power + 1
+		end
+		while e < -63 do
+			local next, exp = _ff_mul128_norm(m, e, FF_TEN_M, FF_TEN_E)
+			m = next
+			e = exp
+			power = power - 1
+		end
+	elseif e >= -63 then
+		local shift = (-e) as u64
+		whole = m >> shift
+		m = m << (64 - shift)
+		if m ~= 0 then
+			local leading = clz64(m)
+			m = m << leading
+			e = -64 - (leading as i64)
+		end
+	end
+	local fraction: u64 = 0
+	if m ~= 0 then
+		local scale: u64 = 1
+		local i: u32 = 0
+		while i < prec do
+			local next, exp = _ff_mul128_norm(m, e, FF_TEN_M, FF_TEN_E)
+			m = next
+			e = exp
+			scale = scale * 10
+			i = i + 1
+		end
+		fraction = _ff_norm_to_u64_round(m, e)
+		if scientific then
+			if fraction >= scale * 10 then
+				fraction = fraction / 10
+				power = power + 1
+			end
+			local integer, remainder = divmod_u64(fraction, scale)
+			whole = integer
+			fraction = remainder
+		elseif fraction >= scale then
+			fraction = fraction - scale
+			whole = whole + 1
+		end
+	end
+	local start: usize = 48
+	while true do
+		start = start - 1
+		text[start] = (whole % 10 + 48) as u8
+		whole = whole / 10
+		if whole == 0 then break end
+	end
+	while start < 48 do
+		text[pos] = text[start]
+		pos = pos + 1
+		start = start + 1
+	end
+	if prec ~= 0 then
+		text[pos] = 46
+		pos = pos + 1
+		local limit = pos + (prec as usize)
+		local cursor = limit
+		while cursor > pos do
+			cursor = cursor - 1
+			text[cursor] = (fraction % 10 + 48) as u8
+			fraction = fraction / 10
+		end
+		pos = limit
+	end
+	if scientific then
+		text[pos] = 101
+		text[pos + 1] = 43
+		if power < 0 then
+			text[pos + 1] = 45
+			power = -power
+		end
+		pos = pos + 2
+		local absolute = power as u64
+		if absolute >= 100 then
+			text[pos] = (absolute / 100 + 48) as u8
+			pos = pos + 1
+		end
+		text[pos] = (absolute / 10 % 10 + 48) as u8
+		text[pos + 1] = (absolute % 10 + 48) as u8
+		pos = pos + 2
+	end
+	if cap < pos then return 0, false end
+	local index: usize = 0
+	while index < pos do
+		dst[index] = text[index]
+		index = index + 1
+	end
+	return pos, true
+end
+
+export function write_f64(bits: u64, dst: *u8, cap: usize, prec: u32): (usize, bool)
+	local count, ok = _ff_core(bits, dst, cap, prec, false)
+	return count, ok
+end
+
+export function write_f64_fixed(bits: u64, dst: *u8, cap: usize, prec: u32): (usize, bool)
+	local count, ok = _ff_core(bits, dst, cap, prec, true)
+	return count, ok
+end
+
+function _widen(bits: u32): u64
+	local sign = ((bits as u64) >> 31) << 63
+	local raw = ((bits as u64) >> 23) & 255
+	local fraction = (bits as u64) & 0x7fffff
+	if raw == 255 then
+		raw = FF_EXP_MASK
+	elseif raw ~= 0 then
+		raw = raw + 896
+	elseif fraction ~= 0 then
+		local shift = clz64(fraction) - 40
+		raw = 897 - shift
+		fraction = (fraction << shift) & 0x7fffff
+	end
+	return sign | (raw << 52) | (fraction << 29)
+end
+
+export function write_f32(bits: u32, dst: *u8, cap: usize, prec: u32): (usize, bool)
+	local count, ok = _ff_core(_widen(bits), dst, cap, prec, false)
+	return count, ok
+end
+
+// Ryu (Adams, PLDI 2018). Shift the 192-bit product by 1..63 bits.
+// Table reconstruction uses both limbs; interval scaling needs only high.
+function _ff_ryu_mul128_shr(low: u64, high: u64, m: u64, shift: u64): (u64, u64)
+	local bottom, carry = mul_wide_u64(low, m)
+	local middle, top = mul_wide_u64(high, m)
+	middle = middle + carry
+	if middle < carry then top = top + 1 end
+	local lo = (bottom >> shift) | (middle << (64 - shift))
+	local hi = (middle >> shift) | (top << (64 - shift))
+	return lo, hi
+end
+
+// Reconstruct the 125-bit multiplier from the adjacent stride-26 entry
+// and a packed two-bit correction. Inverse powers round the index up.
+function _ff_ryu_pow5_table(index: u64, inverse: bool): (u64, u64)
+	local base: u64 = 0
+	local offsets: u64 = 0
+	local group = index / 26
+	local distance = index - group * 26
+	if inverse then
+		asm portable (out(a = base @ abi.ret0, b = offsets @ abi.ret1), clobber()) [=[
+			addr.near @a, _ff_ryu_inv_base
+			addr.near @b, _ff_ryu_inv_off
+		]=]
+		if distance ~= 0 then
+			group = group + 1
+			distance = 26 - distance
+		end
+	else
+		asm portable (out(a = base @ abi.ret0, b = offsets @ abi.ret1), clobber()) [=[
+			addr.near @a, _ff_ryu_split_base
+			addr.near @b, _ff_ryu_split_off
+		]=]
+	end
+	local table = base as *const u64
+	local low = table[group * 2]
+	local high = table[group * 2 + 1]
+	if distance ~= 0 then
+		local small: u64 = 0
+		asm portable (out(t = small @ abi.ret0), clobber()) [=[
+			addr.near @t, _ff_ryu_pow5_small
+		]=]
+		local factor = (small as *const u64)[distance]
+		local bits = (index * 1217359) >> 19
+		local base_bits = (group * 26 * 1217359) >> 19
+		local shift = bits - base_bits
+		if inverse then shift = base_bits - bits end
+		local lo, hi = _ff_ryu_mul128_shr(low, high, factor, shift)
+		low = lo
+		high = hi
+	end
+	local packed_bits = (offsets as *const u8)[index >> 2] as u64
+	local correction = (packed_bits >> ((index & 3) * 2)) & 3
+	low = low + correction
+	if low < correction then high = high + 1 end
+	return low, high
+end
+
+function _ff_ryu_mult_pow5(value: u64, power: u64): bool
+	local n = value
+	local i: u64 = 0
+	while i < power do
+		if n % 5 ~= 0 then return false end
+		n = n / 5
+		i = i + 1
+	end
+	return true
+end
+
+function _ff_ryu_d2d(m: u64, e: i64, symmetric: bool): (u64, i64)
+	local accept = (m & 1) == 0
+	local center = m << 2
+	local upper = center + 2
+	local lower = center - 1
+	if symmetric then lower = lower - 1 end
+	local q: u64 = 0
+	local index: u64 = 0
+	local shift: u64 = 0
+	local power: i64 = 0
+	if e >= 0 then
+		q = ((e as u64) * 78913) >> 18
+		if e > 3 then q = q - 1 end
+		index = q
+		power = q as i64
+		shift = 61 + ((q * 1217359) >> 19) + q - (e as u64)
+	else
+		local magnitude = (-e) as u64
+		q = (magnitude * 732923) >> 20
+		if magnitude > 1 then q = q - 1 end
+		index = magnitude - q
+		power = (q as i64) + e
+		shift = q + 60 - ((index * 1217359) >> 19)
+	end
+	local low, high = _ff_ryu_pow5_table(index, e >= 0)
+	local _, value = _ff_ryu_mul128_shr(low, high, center, shift)
+	local _, maximum = _ff_ryu_mul128_shr(low, high, upper, shift)
+	local _, minimum = _ff_ryu_mul128_shr(low, high, lower, shift)
+	local exact = false
+	local lower_exact = false
+	if e >= 0 then
+		if q <= 21 then
+			if center % 5 == 0 then
+				exact = _ff_ryu_mult_pow5(center, q)
+			elseif accept then
+				lower_exact = _ff_ryu_mult_pow5(lower, q)
+			elseif _ff_ryu_mult_pow5(upper, q) then
+				maximum = maximum - 1
+			end
+		end
+	elseif q <= 1 then
+		exact = true
+		if accept then
+			lower_exact = symmetric
+		else
+			maximum = maximum - 1
+		end
+	elseif q < 63 then
+		exact = (center & (((1 as u64) << (q - 1)) - 1)) == 0
+	end
+
+	// Remove digits while an admissible decimal remains in the interval.
+	// A closed lower bound can survive even when both quotients coincide.
+	local last: u64 = 0
+	while true do
+		local top = maximum / 10
+		local bottom = minimum / 10
+		local next_exact = lower_exact and minimum == bottom * 10
+		if top <= bottom and not next_exact then break end
+		lower_exact = next_exact
+		maximum = top
+		minimum = bottom
+		exact = exact and last == 0
+		local quotient = value / 10
+		last = value - quotient * 10
+		value = quotient
+		power = power + 1
+	end
+	if exact and last == 5 and (value & 1) == 0 then last = 4 end
+	if last >= 5 or (value == minimum and not lower_exact) then value = value + 1 end
+	while value >= 10 and value % 10 == 0 do
+		value = value / 10
+		power = power + 1
+	end
+	return value, power
+end
+
+// Choose the shorter spelling before writing anything. Fixed wins ties.
+function _ff_fmt_shortest_dec(dst: *u8, cap: usize, sig: u64, power: i64, negative: bool): (usize, bool)
+	local table: u64 = 0
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[
+		addr @t, _ff_digit_pairs
+	]=]
+	local pairs = table as *const u16
+	local digits: [18]u8
+	local start: usize = 18
+	local n = sig
+	while n >= 10 do
+		local q = n / 100
+		start = start - 2
+		local pair = &digits[start] as *u16
+		pair[0] = pairs[n - q * 100]
+		n = q
+	end
+	if n ~= 0 then
+		start = start - 1
+		digits[start] = (n + 48) as u8
+	end
+	local count: usize = 18 - start
+	local k = power + (count as i64) - 1
+	local fixed = count + 1
+	if power >= 0 then
+		fixed = count + (power as usize)
+	elseif k < 0 then
+		fixed = fixed + ((-k) as usize)
+	end
+	local scientific = count + 2
+	if count > 1 then scientific = scientific + 1 end
+	local absolute = k as u64
+	if k < 0 then
+		scientific = scientific + 1
+		absolute = (-k) as u64
+	end
+	if absolute >= 10 then scientific = scientific + 1 end
+	if absolute >= 100 then scientific = scientific + 1 end
+	local length = fixed
+	if scientific < fixed then length = scientific end
+	if negative then length = length + 1 end
+	if cap < length then return 0, false end
+	local pos: usize = 0
+	if negative then
+		dst[0] = 45
+		pos = 1
+	end
+	local point = start + 1
+	if fixed <= scientific then
+		if k < 0 then
+			dst[pos] = 48
+			dst[pos + 1] = 46
+			pos = pos + 2
+			while pos + count < length do
+				dst[pos] = 48
+				pos = pos + 1
+			end
+			point = 18
+		else
+			point = point + (k as usize)
+		end
+	end
+	while start < 18 do
+		if start == point then
+			dst[pos] = 46
+			pos = pos + 1
+		end
+		dst[pos] = digits[start]
+		start = start + 1
+		pos = pos + 1
+	end
+	if fixed <= scientific then
+		while pos < length do
+			dst[pos] = 48
+			pos = pos + 1
+		end
+	else
+		dst[pos] = 101
+		pos = pos + 1
+		if k < 0 then
+			dst[pos] = 45
+			pos = pos + 1
+		end
+		if absolute >= 100 then
+			dst[pos] = (absolute / 100 + 48) as u8
+			pos = pos + 1
+		end
+		if absolute >= 10 then
+			local suffix = &dst[pos] as *u16
+			suffix[0] = pairs[absolute % 100]
+		else
+			dst[pos] = (absolute + 48) as u8
+		end
+	end
+	return length, true
+end
+
+function _shortest(bits: u64, dst: *u8, cap: usize, single: bool): (usize, bool)
+	local width: u64 = 52
+	local mask = FF_EXP_MASK
+	local bias: i64 = 1077
+	if single then
+		width = 23
+		mask = 255
+		bias = 152
+	end
+	local implicit = (1 as u64) << width
+	local fraction = bits & (implicit - 1)
+	local raw = (bits >> width) & mask
+	local negative = (bits >> width) > mask
+	if raw == mask or (raw == 0 and fraction == 0) then
+		local special = bits
+		if single then special = _widen(bits as u32) end
+		local count, ok = _ff_core(special, dst, cap, 0, false)
+		return count, ok
+	end
+	local m = fraction
+	local e = (raw as i64) - bias
+	if raw == 0 then
+		e = e + 1
+	else
+		m = m | implicit
+	end
+	// Bypass interval scaling for exact small binary64 integers.
+	if not single and raw >= 1023 and raw <= 1042 then
+		local shift = 1075 - raw
+		local integer = m >> shift
+		if integer < 1000000 and (integer << shift) == m then
+			local power: i64 = 0
+			while integer % 10 == 0 do
+				integer = integer / 10
+				power = power + 1
+			end
+			local count, ok = _ff_fmt_shortest_dec(dst, cap, integer, power, negative)
+			return count, ok
+		end
+	end
+	local sig, power = _ff_ryu_d2d(m, e, fraction ~= 0 or raw <= 1)
+	local count, ok = _ff_fmt_shortest_dec(dst, cap, sig, power, negative)
+	return count, ok
+end
+
+export function write_f64_shortest(bits: u64, dst: *u8, cap: usize): (usize, bool)
+	local count, ok = _shortest(bits, dst, cap, false)
+	return count, ok
+end
+
+export function write_f32_shortest(bits: u32, dst: *u8, cap: usize): (usize, bool)
+	local count, ok = _shortest(bits as u64, dst, cap, true)
+	return count, ok
+end
+
+asm [=[
+// ---- Compressed Stride-26 Ryū Power-of-5 Lookup Tables (Read-Only in text) ----
+align 8
+_ff_ryu_split_base:
+	qword 0x0000000000000000, 0x1000000000000000
+	qword 0x0000000000000000, 0x14adf4b7320334b9
+	qword 0x0e549208b31adb10, 0x1aba4714957d300d
+	qword 0x6dc6ad264d8f0866, 0x1145b7e285bf98f5
+	qword 0xeb1dbd923d8596ca, 0x1652efdc6018a1fc
+	qword 0xb4c1b80b22ae923c, 0x1cda62055b2d9d83
+	qword 0x5bb28b4e8f7e4c30, 0x12a5568b9f52f416
+	qword 0xf08aed437682d4fb, 0x1819651531f9e78f
+	qword 0xb4ee134ad99bf150, 0x1f25c186a6f04c28
+	qword 0x16499ecb70c25f03, 0x1420eb449c8842e6
+	qword 0x85a56ead360865b0, 0x1a03fde214caf085
+	qword 0x093db1d57999890b, 0x10cfeb353a97dad8
+	qword 0xcf38bb735e3f36ac, 0x15baaf44fa52673e
+_ff_ryu_inv_base:
+	qword 0x0000000000000000, 0x2000000000000000
+	qword 0x52a6c95fc0655033, 0x18c240c4aecb13bb
+	qword 0x7ca8d50071dfc805, 0x1327fc58da0f6ff5
+	qword 0x6520247d3556476d, 0x1da48ce468e7c702
+	qword 0x6139cdd76802e6e8, 0x16ef5b40c2fc7779
+	qword 0xf951a7ff43de8c78, 0x11bebdf578b2f391
+	qword 0x7be8bee8d6e957e7, 0x1b758d848fac54b0
+	qword 0x8bd3f9e999a423e9, 0x153eda614071a3b7
+	qword 0x0848f973cb3ee3cd, 0x10701bd527b4978c
+	qword 0x153285ebb9efbfa1, 0x196fbb9bb44db44d
+	qword 0xadeee7f86c07b695, 0x13ae3591f5b4d936
+	qword 0x4d686a4eaf182221, 0x1e74404f3daada91
+	qword 0x98c0a106e09ebd9e, 0x17900ea4fda7c257
+_ff_ryu_pow5_small:
+	qword 0x0000000000000001, 0x0000000000000005
+	qword 0x0000000000000019, 0x000000000000007d
+	qword 0x0000000000000271, 0x0000000000000c35
+	qword 0x0000000000003d09, 0x000000000001312d
+	qword 0x000000000005f5e1, 0x00000000001dcd65
+	qword 0x00000000009502f9, 0x0000000002e90edd
+	qword 0x000000000e8d4a51, 0x0000000048c27395
+	qword 0x000000016bcc41e9, 0x000000071afd498d
+	qword 0x0000002386f26fc1, 0x000000b1a2bc2ec5
+	qword 0x000003782dace9d9, 0x00001158e460913d
+	qword 0x000056bc75e2d631, 0x0001b1ae4d6e2ef5
+	qword 0x000878678326eac9, 0x002a5a058fc295ed
+	qword 0x00d3c21bcecceda1, 0x0422ca8b0a00a425
+_ff_ryu_split_off:
+	byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+	byte 0x00, 0x00, 0x00, 0x40, 0x95, 0x59, 0x69, 0x59, 0x55, 0x55, 0x54, 0x55, 0x15, 0x55, 0x55, 0x56
+	byte 0x04, 0x05, 0x15, 0x41, 0x10, 0x54, 0x55, 0x40, 0x45, 0x51, 0x55, 0x44, 0x40, 0x45, 0x50, 0x44
+	byte 0x50, 0x55, 0x55, 0x45, 0x00, 0x40, 0x00, 0x40, 0x40, 0x04, 0x44, 0x96, 0x65, 0x55, 0x56, 0x55
+	byte 0x45, 0x40, 0x45, 0x54, 0x51, 0x41, 0x15, 0x40, 0x55, 0x91, 0x55, 0x55, 0x55, 0x55, 0x40, 0x51
+	byte 0x05, 0x01
+	align 8
+_ff_ryu_inv_off:
+	byte 0xa9, 0x9a, 0xa9, 0xa9, 0x9a, 0xaa, 0x5a, 0x59, 0x55, 0x65, 0x59, 0x65, 0x69, 0x59, 0x95, 0x55
+	byte 0x55, 0x55, 0x56, 0x95, 0xaa, 0xaa, 0x6a, 0x96, 0xa9, 0x59, 0x55, 0x55, 0x99, 0x55, 0x56, 0x55
+	byte 0x55, 0x55, 0x55, 0x95, 0x96, 0x55, 0x55, 0x99, 0xa5, 0x99, 0x9a, 0xa5, 0xa9, 0x55, 0xaa, 0xaa
+	byte 0xa9, 0xaa, 0xba, 0xa6, 0x55, 0x95, 0x55, 0x95, 0x56, 0x55, 0x55, 0x56, 0x55, 0x5a, 0x56, 0x55
+	byte 0x66, 0xa9, 0xa6, 0xa6, 0xa9, 0xaa, 0xaa, 0x5a, 0x55
+	align 4
+_ff_digit_pairs:
+	byte "0001020304050607080910111213141516171819"
+	byte "2021222324252627282930313233343536373839"
+	byte "4041424344454647484950515253545556575859"
+	byte "6061626364656667686970717273747576777879"
+	byte "8081828384858687888990919293949596979899"
+]=]
+end

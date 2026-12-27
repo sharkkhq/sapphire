@@ -1,0 +1,437 @@
+// std/enc/bitstream.hydro — Layer 1: Freestanding MSB/LSB Bitstream Reader & Writer
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Portable multi-target (`sysv_x64`, `aapcs64`, `darwin_a64`, `win64_x64`), caller-owned structs.
+
+module_version 1, 0, 0
+
+export struct BitReader
+	src: *const u8
+	byte_len: usize
+	byte_pos: usize
+	bit_buf: u64
+	bit_count: u32
+	eof: u32
+end
+
+const assert(sizeof(BitReader) == 40)
+const assert(offsetof(BitReader, src) == 0)
+const assert(offsetof(BitReader, byte_len) == 8)
+const assert(offsetof(BitReader, byte_pos) == 16)
+const assert(offsetof(BitReader, bit_buf) == 24)
+const assert(offsetof(BitReader, bit_count) == 32)
+const assert(offsetof(BitReader, eof) == 36)
+
+export struct BitWriter
+	dst: *u8
+	byte_cap: usize
+	byte_pos: usize
+	bit_buf: u64
+	bit_count: u32
+	overflow: u32
+end
+
+const assert(sizeof(BitWriter) == 40)
+const assert(offsetof(BitWriter, dst) == 0)
+const assert(offsetof(BitWriter, byte_cap) == 8)
+const assert(offsetof(BitWriter, byte_pos) == 16)
+const assert(offsetof(BitWriter, bit_buf) == 24)
+const assert(offsetof(BitWriter, bit_count) == 32)
+const assert(offsetof(BitWriter, overflow) == 36)
+
+region text, align=16
+
+export function reader_init(br: *BitReader, src: *const u8, byte_len: usize)
+	if br == nil then return end
+	local len: usize = byte_len
+	if src == nil then
+		len = 0
+	end
+	br.src = src
+	br.byte_len = len
+	br.byte_pos = 0
+	br.bit_buf = 0
+	br.bit_count = 0
+	br.eof = 0
+end
+
+export function bits_remaining(br: *const BitReader): u64
+	if br == nil then return 0 end
+	local blen: usize = br.byte_len
+	local bpos: usize = br.byte_pos
+	local cnt: u64 = br.bit_count as u64
+	if bpos >= blen then
+		return cnt
+	end
+	return (((blen - bpos) << 3) as u64) + cnt
+end
+
+export function peek_msb(br: *BitReader, nbits: u32): (u32, bool)
+	if br == nil or nbits == 0 or nbits > 32 then
+		return 0, false
+	end
+	local nb: u64 = nbits as u64
+	local buf: u64 = br.bit_buf
+	local cnt: u64 = br.bit_count as u64
+	local bpos: usize = br.byte_pos
+	local src: *const u8 = br.src
+	if src ~= nil then
+		local blen: usize = br.byte_len
+		while cnt <= 56 do
+			if bpos >= blen then break end
+			buf = (buf << 8) | (src[bpos] as u64)
+			bpos += 1
+			cnt += 8
+		end
+		br.byte_pos = bpos
+		br.bit_buf = buf
+		br.bit_count = cnt as u32
+	end
+	if cnt < nb then
+		return 0, false
+	end
+	local sh: u64 = cnt - nb
+	return (buf >> sh) as u32, true
+end
+
+export function read_msb(br: *BitReader, nbits: u32): (u32, bool)
+	if br == nil or nbits == 0 or nbits > 32 then
+		return 0, false
+	end
+	local nb: u64 = nbits as u64
+	local buf: u64 = br.bit_buf
+	local cnt: u64 = br.bit_count as u64
+	local bpos: usize = br.byte_pos
+	local src: *const u8 = br.src
+	if src ~= nil then
+		local blen: usize = br.byte_len
+		while cnt <= 56 do
+			if bpos >= blen then break end
+			buf = (buf << 8) | (src[bpos] as u64)
+			bpos += 1
+			cnt += 8
+		end
+		br.byte_pos = bpos
+		br.bit_buf = buf
+		br.bit_count = cnt as u32
+	end
+	if cnt < nb then
+		br.eof = 1
+		return 0, false
+	end
+	local rem: u64 = cnt - nb
+	local val: u32 = (buf >> rem) as u32
+	if rem == 0 then
+		buf = 0
+	else
+		local sh: u64 = 64 - rem
+		buf = (buf << sh) >> sh
+	end
+	br.bit_buf = buf
+	br.bit_count = rem as u32
+	return val, true
+end
+
+export function peek_lsb(br: *BitReader, nbits: u32): (u32, bool)
+	if br == nil or nbits == 0 or nbits > 32 then
+		return 0, false
+	end
+	local nb: u64 = nbits as u64
+	local buf: u64 = br.bit_buf
+	local cnt: u64 = br.bit_count as u64
+	local bpos: usize = br.byte_pos
+	local blen: usize = br.byte_len
+	local src: *const u8 = br.src
+	if src ~= nil then
+		while cnt <= 56 do
+			if bpos >= blen then break end
+			local b: u64 = src[bpos] as u64
+			bpos += 1
+			buf = buf | (b << cnt)
+			cnt += 8
+		end
+		br.byte_pos = bpos
+		br.bit_buf = buf
+		br.bit_count = cnt as u32
+	end
+	if cnt < nb then
+		return 0, false
+	end
+	local mask: u64 = ((1 as u64) << nb) - 1
+	return (buf & mask) as u32, true
+end
+
+export function read_lsb(br: *BitReader, nbits: u32): (u32, bool)
+	if br == nil or nbits == 0 or nbits > 32 then
+		return 0, false
+	end
+	local nb: u64 = nbits as u64
+	local buf: u64 = br.bit_buf
+	local cnt: u64 = br.bit_count as u64
+	local bpos: usize = br.byte_pos
+	local blen: usize = br.byte_len
+	local src: *const u8 = br.src
+	if src ~= nil then
+		while cnt <= 56 do
+			if bpos >= blen then break end
+			local b: u64 = src[bpos] as u64
+			bpos += 1
+			buf = buf | (b << cnt)
+			cnt += 8
+		end
+		br.byte_pos = bpos
+		br.bit_buf = buf
+		br.bit_count = cnt as u32
+	end
+	if cnt < nb then
+		br.eof = 1
+		return 0, false
+	end
+	local mask: u64 = ((1 as u64) << nb) - 1
+	local val: u32 = (buf & mask) as u32
+	buf = buf >> nb
+	cnt -= nb
+	br.bit_buf = buf
+	br.bit_count = cnt as u32
+	return val, true
+end
+
+export function skip_msb(br: *BitReader, nbits: u32): bool
+	if br == nil then return false end
+	if nbits == 0 then return true end
+	local nb: u64 = nbits as u64
+	local buf: u64 = br.bit_buf
+	local cnt: u64 = br.bit_count as u64
+	local bpos: usize = br.byte_pos
+	local blen: usize = br.byte_len
+	local rem: u64 = cnt
+	if bpos < blen then
+		rem = (((blen - bpos) << 3) as u64) + cnt
+	end
+	if nb > rem then
+		br.eof = 1
+		return false
+	end
+	local src: *const u8 = br.src
+	while nb > 0 do
+		if nb <= cnt then
+			cnt -= nb
+			if cnt == 0 then
+				buf = 0
+			else
+				local sh: u64 = 64 - cnt
+				buf = (buf << sh) >> sh
+			end
+			nb = 0
+		else
+			nb -= cnt
+			buf = 0
+			cnt = 0
+			bpos += (nb >> 3) as usize
+			nb = nb & 7
+			if nb > 0 then
+				buf = src[bpos] as u64
+				bpos += 1
+				cnt = 8
+			end
+		end
+	end
+	br.byte_pos = bpos
+	br.bit_buf = buf
+	br.bit_count = cnt as u32
+	return true
+end
+
+export function skip_lsb(br: *BitReader, nbits: u32): bool
+	if br == nil then return false end
+	if nbits == 0 then return true end
+	local nb: u64 = nbits as u64
+	local buf: u64 = br.bit_buf
+	local cnt: u64 = br.bit_count as u64
+	local bpos: usize = br.byte_pos
+	local blen: usize = br.byte_len
+	local rem: u64 = cnt
+	if bpos < blen then
+		rem = (((blen - bpos) << 3) as u64) + cnt
+	end
+	if nb > rem then
+		br.eof = 1
+		return false
+	end
+	local src: *const u8 = br.src
+	while nb > 0 do
+		if nb <= cnt then
+			cnt -= nb
+			if cnt == 0 then
+				buf = 0
+			else
+				buf = buf >> nb
+			end
+			nb = 0
+		else
+			nb -= cnt
+			buf = 0
+			cnt = 0
+			bpos += (nb >> 3) as usize
+			nb = nb & 7
+			if nb > 0 then
+				buf = src[bpos] as u64
+				bpos += 1
+				cnt = 8
+			end
+		end
+	end
+	br.byte_pos = bpos
+	br.bit_buf = buf
+	br.bit_count = cnt as u32
+	return true
+end
+
+export function align_byte(br: *BitReader)
+	if br == nil then return end
+	local whole: usize = (br.bit_count as usize) >> 3
+	local bpos: usize = br.byte_pos
+	if whole <= bpos then
+		bpos -= whole
+	else
+		bpos = 0
+	end
+	br.byte_pos = bpos
+	br.bit_buf = 0
+	br.bit_count = 0
+end
+
+export function writer_init(bw: *BitWriter, dst: *u8, byte_cap: usize)
+	if bw == nil then return end
+	local cap: usize = byte_cap
+	if dst == nil then
+		cap = 0
+	end
+	bw.dst = dst
+	bw.byte_cap = cap
+	bw.byte_pos = 0
+	bw.bit_buf = 0
+	bw.bit_count = 0
+	bw.overflow = 0
+end
+
+export function write_msb(bw: *BitWriter, val: u32, nbits: u32): bool
+	if bw == nil or nbits == 0 or nbits > 32 then
+		return false
+	end
+	if bw.overflow ~= 0 then
+		return false
+	end
+	local nb: u64 = nbits as u64
+	local mask: u64 = ((1 as u64) << nb) - 1
+	local v: u64 = (val as u64) & mask
+	local buf: u64 = (bw.bit_buf << nb) | v
+	local cnt: u64 = (bw.bit_count as u64) + nb
+	local bpos: usize = bw.byte_pos
+	local bcap: usize = bw.byte_cap
+	local dst: *u8 = bw.dst
+
+	while cnt >= 8 do
+		if dst == nil or bpos >= bcap then
+			bw.overflow = 1
+			return false
+		end
+		cnt -= 8
+		dst[bpos] = (buf >> cnt) as u8
+		bpos += 1
+	end
+
+	if cnt == 0 then
+		buf = 0
+	else
+		local rem_mask: u64 = ((1 as u64) << cnt) - 1
+		buf = buf & rem_mask
+	end
+	bw.byte_pos = bpos
+	bw.bit_buf = buf
+	bw.bit_count = cnt as u32
+	return true
+end
+
+export function flush_msb(bw: *BitWriter): usize
+	if bw == nil or bw.overflow ~= 0 then
+		return 0
+	end
+	local bpos: usize = bw.byte_pos
+	local cnt: u64 = bw.bit_count as u64
+	if cnt > 0 then
+		local dst: *u8 = bw.dst
+		if dst == nil or bpos >= bw.byte_cap then
+			bw.overflow = 1
+			return 0
+		end
+		dst[bpos] = (bw.bit_buf << (8 - cnt)) as u8
+		bpos += 1
+		bw.byte_pos = bpos
+		bw.bit_buf = 0
+		bw.bit_count = 0
+	end
+	return bpos
+end
+
+export function write_lsb(bw: *BitWriter, val: u32, nbits: u32): bool
+	if bw == nil or nbits == 0 or nbits > 32 then
+		return false
+	end
+	if bw.overflow ~= 0 then
+		return false
+	end
+	local nb: u64 = nbits as u64
+	local mask: u64 = ((1 as u64) << nb) - 1
+	local v: u64 = (val as u64) & mask
+	local cnt: u64 = bw.bit_count as u64
+	local buf: u64 = bw.bit_buf | (v << cnt)
+	cnt += nb
+	local bpos: usize = bw.byte_pos
+	local bcap: usize = bw.byte_cap
+	local dst: *u8 = bw.dst
+
+	while cnt >= 8 do
+		if dst == nil or bpos >= bcap then
+			bw.overflow = 1
+			return false
+		end
+		dst[bpos] = buf as u8
+		bpos += 1
+		buf = buf >> 8
+		cnt -= 8
+	end
+
+	bw.byte_pos = bpos
+	bw.bit_buf = buf
+	bw.bit_count = cnt as u32
+	return true
+end
+
+export function flush_lsb(bw: *BitWriter): usize
+	if bw == nil or bw.overflow ~= 0 then
+		return 0
+	end
+	local bpos: usize = bw.byte_pos
+	if bw.bit_count > 0 then
+		local dst: *u8 = bw.dst
+		if dst == nil or bpos >= bw.byte_cap then
+			bw.overflow = 1
+			return 0
+		end
+		dst[bpos] = bw.bit_buf as u8
+		bpos += 1
+		bw.byte_pos = bpos
+		bw.bit_buf = 0
+		bw.bit_count = 0
+	end
+	return bpos
+end
+
+export function writer_bytes(bw: *const BitWriter): usize
+	if bw == nil or bw.overflow ~= 0 then
+		return 0
+	end
+	return bw.byte_pos
+end
+
+end

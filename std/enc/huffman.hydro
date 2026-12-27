@@ -1,0 +1,250 @@
+// std/enc/huffman.hydro — Layer 1: Freestanding Canonical Huffman Codec (MSB & LSB/DEFLATE)
+// Dependencies: std/enc/bitstream.asm ONLY (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Portable multi-target (`sysv_x64`, `aapcs64`, `darwin_a64`, `win64_x64`), caller-owned HuffTable.
+
+module_version 1, 0, 0
+
+import "std/enc/bitstream.asm" as bs
+
+export const MAX_BITS: u32 = 15
+export const MAX_SYMS: u32 = 288
+
+export struct HuffTable
+	num_syms: u32
+	max_len: u32
+	counts: [17]u16
+	offsets: [17]u16
+	first_code: [17]u32
+	enc_code: [288]u32
+	dec_sym: [288]u16
+	enc_len: [288]u8
+end
+
+const assert(sizeof(HuffTable) == 2160)
+const assert(offsetof(HuffTable, num_syms) == 0)
+const assert(offsetof(HuffTable, max_len) == 4)
+const assert(offsetof(HuffTable, counts) == 8)
+const assert(offsetof(HuffTable, offsets) == 42)
+const assert(offsetof(HuffTable, first_code) == 76)
+const assert(offsetof(HuffTable, enc_code) == 144)
+const assert(offsetof(HuffTable, dec_sym) == 1296)
+const assert(offsetof(HuffTable, enc_len) == 1872)
+
+region text, align=16
+
+export function build_canonical(code_lens: *const u8, num_syms: u32, out_tbl: *HuffTable): bool
+	if code_lens == nil or out_tbl == nil or num_syms == 0 or num_syms > MAX_SYMS then
+		return false
+	end
+
+	// Zero out HuffTable (2160 bytes = 270 * 8)
+	local p64 = out_tbl as *u64
+	local z: usize = 0
+	while z < 270 do
+		p64[z] = 0
+		z += 1
+	end
+
+	// Pass 1: validate lengths <= MAX_BITS, count lengths, track max_len
+	local max_l: u32 = 0
+	local idx: u32 = 0
+	while idx < num_syms do
+		local clen: u8 = code_lens[idx as usize]
+		if (clen as u32) > MAX_BITS then
+			return false
+		end
+		out_tbl.enc_len[idx as usize] = clen
+		if clen > 0 then
+			out_tbl.counts[clen as usize] = out_tbl.counts[clen as usize] + 1
+			if (clen as u32) > max_l then
+				max_l = clen as u32
+			end
+		end
+		idx += 1
+	end
+
+	if max_l == 0 then
+		return false
+	end
+
+	// Pass 2: Kraft inequality check & compute first_code / offsets
+	local next_off: [17]u16
+	local left: u64 = 1
+	local code: u32 = 0
+	local off: u16 = 0
+	idx = 1
+	while idx <= MAX_BITS do
+		left = left << 1
+		local cnt: u16 = out_tbl.counts[idx as usize]
+		if (cnt as u64) > left then
+			return false
+		end
+		left -= cnt as u64
+		next_off[idx as usize] = off
+		out_tbl.offsets[idx as usize] = off
+		off += cnt
+		out_tbl.first_code[idx as usize] = code
+		code = (code + (cnt as u32)) << 1
+		idx += 1
+	end
+
+	// Pass 3: populate dec_sym and enc_code in ascending (len, sym) order
+	idx = 0
+	while idx < num_syms do
+		local clen: u8 = out_tbl.enc_len[idx as usize]
+		if clen > 0 then
+			local slot: u16 = next_off[clen as usize]
+			next_off[clen as usize] = slot + 1
+			out_tbl.dec_sym[slot as usize] = idx as u16
+			local base_off: u16 = out_tbl.offsets[clen as usize]
+			local fc: u32 = out_tbl.first_code[clen as usize]
+			out_tbl.enc_code[idx as usize] = fc + ((slot - base_off) as u32)
+		end
+		idx += 1
+	end
+
+	out_tbl.num_syms = num_syms
+	out_tbl.max_len = max_l
+	return true
+end
+
+export function decode_symbol_msb(tbl: *const HuffTable, br: *bs.BitReader): (u32, bool)
+	if tbl == nil or br == nil then
+		return 0, false
+	end
+	local max_l: u32 = tbl.max_len
+	if max_l == 0 or max_l > MAX_BITS then
+		return 0, false
+	end
+	local len: u32 = 1
+	local code: u32 = 0
+	while len <= max_l do
+		local bit, ok = bs.read_msb(br, 1)
+		if not ok then
+			return 0, false
+		end
+		code = (code << 1) | bit
+		local c: u32 = tbl.counts[len as usize] as u32
+		local fc: u32 = tbl.first_code[len as usize]
+		if code >= fc then
+			local delta: u32 = code - fc
+			if delta < c then
+				local pos: u32 = (tbl.offsets[len as usize] as u32) + delta
+				return tbl.dec_sym[pos as usize] as u32, true
+			end
+		end
+		len += 1
+	end
+	return 0, false
+end
+
+export function decode_symbol_lsb(tbl: *const HuffTable, br: *bs.BitReader): (u32, bool)
+	if tbl == nil or br == nil then
+		return 0, false
+	end
+	local max_l: u32 = tbl.max_len
+	if max_l == 0 or max_l > MAX_BITS then
+		return 0, false
+	end
+	local len: u32 = 1
+	local code: u32 = 0
+	while len <= max_l do
+		local bit, ok = bs.read_lsb(br, 1)
+		if not ok then
+			return 0, false
+		end
+		code = (code << 1) | bit
+		local c: u32 = tbl.counts[len as usize] as u32
+		local fc: u32 = tbl.first_code[len as usize]
+		if code >= fc then
+			local delta: u32 = code - fc
+			if delta < c then
+				local pos: u32 = (tbl.offsets[len as usize] as u32) + delta
+				return tbl.dec_sym[pos as usize] as u32, true
+			end
+		end
+		len += 1
+	end
+	return 0, false
+end
+
+export function encode_symbol_msb(tbl: *const HuffTable, bw: *bs.BitWriter, sym: u32): bool
+	if tbl == nil or bw == nil then
+		return false
+	end
+	if sym >= tbl.num_syms then
+		return false
+	end
+	local clen: u32 = tbl.enc_len[sym as usize] as u32
+	if clen == 0 then
+		return false
+	end
+	local code: u32 = tbl.enc_code[sym as usize]
+	return bs.write_msb(bw, code, clen)
+end
+
+export function encode_symbol_lsb(tbl: *const HuffTable, bw: *bs.BitWriter, sym: u32): bool
+	if tbl == nil or bw == nil then
+		return false
+	end
+	if sym >= tbl.num_syms then
+		return false
+	end
+	local clen: u32 = tbl.enc_len[sym as usize] as u32
+	if clen == 0 then
+		return false
+	end
+	local code: u32 = tbl.enc_code[sym as usize]
+	// Bit-reverse code across clen bits for DEFLATE/LSB-first emission
+	local rev: u32 = 0
+	local rem: u32 = clen
+	while rem > 0 do
+		rev = (rev << 1) | (code & 1)
+		code = code >> 1
+		rem -= 1
+	end
+	return bs.write_lsb(bw, rev, clen)
+end
+
+export function compress_bytes(tbl: *const HuffTable, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): isize
+	if tbl == nil then return -1 end
+	if src_len == 0 then return 0 end
+	if src == nil or dst == nil or dst_cap == 0 then return -1 end
+
+	local bw: bs.BitWriter
+	bs.writer_init(&bw, dst, dst_cap)
+	local idx: usize = 0
+	while idx < src_len do
+		if not encode_symbol_msb(tbl, &bw, src[idx] as u32) then
+			return -1
+		end
+		idx += 1
+	end
+	local out_bytes: usize = bs.flush_msb(&bw)
+	if bw.overflow ~= 0 then
+		return -1
+	end
+	return out_bytes as isize
+end
+
+export function decompress_bytes(tbl: *const HuffTable, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, sym_count: usize): isize
+	if tbl == nil then return -1 end
+	if sym_count > dst_cap then return -1 end
+	if sym_count == 0 then return 0 end
+	if src == nil or dst == nil then return -1 end
+
+	local br: bs.BitReader
+	bs.reader_init(&br, src, src_len)
+	local idx: usize = 0
+	while idx < sym_count do
+		local sym, ok = decode_symbol_msb(tbl, &br)
+		if not ok or sym > 255 then
+			return -1
+		end
+		dst[idx] = sym as u8
+		idx += 1
+	end
+	return sym_count as isize
+end
+
+end

@@ -1,0 +1,770 @@
+// std/enc/rans.hydro — Layer 1: Freestanding 32-bit Byte-Aligned rANS Entropy Codec
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Portable 6-ABI (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`).
+// Canonical Fabian Giesen / Jarek Duda formulation:
+//   PROB_BITS = 12 (SCALE = 4096), BYTE_L = 1 << 23 (byte renormalization).
+//   Division-free reciprocal multiplication in the hot encode loop; O(1) 4096-slot decode table.
+//   Supports 1-way, 4-way, and 8-way interleaved lanes.
+
+module_version 1, 0, 0
+
+export const PROB_BITS: u32 = 12
+export const SCALE: u32 = 4096
+export const SCALE_MASK: u32 = 4095
+export const BYTE_L: u32 = 8388608
+export const MAX_SYMS: u32 = 256
+
+export struct RansNorm
+	freqs: [256]u16
+end
+
+const assert(sizeof(RansNorm) == 512)
+const assert(offsetof(RansNorm, freqs) == 0)
+
+export struct RansEncTable
+	start: [256]u16
+	freq: [256]u16
+	rcp_freq: [256]u32
+	rcp_shift: [256]u8
+	bias: [256]u32
+	cmpl_freq: [256]u16
+end
+
+const assert(sizeof(RansEncTable) == 3840)
+const assert(offsetof(RansEncTable, start) == 0)
+const assert(offsetof(RansEncTable, freq) == 512)
+const assert(offsetof(RansEncTable, rcp_freq) == 1024)
+const assert(offsetof(RansEncTable, rcp_shift) == 2048)
+const assert(offsetof(RansEncTable, bias) == 2304)
+const assert(offsetof(RansEncTable, cmpl_freq) == 3328)
+
+export struct RansDecTable
+	sym: [4096]u8
+	freq: [256]u16
+	start: [256]u16
+end
+
+const assert(sizeof(RansDecTable) == 5120)
+const assert(offsetof(RansDecTable, sym) == 0)
+const assert(offsetof(RansDecTable, freq) == 4096)
+const assert(offsetof(RansDecTable, start) == 4608)
+
+export struct RansDecTableFast
+	lut: [4096]u32
+end
+
+const assert(sizeof(RansDecTableFast) == 16384)
+const assert(offsetof(RansDecTableFast, lut) == 0)
+
+export struct RansParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	table: *const u8
+end
+
+const assert(sizeof(RansParams) == 40)
+const assert(offsetof(RansParams, src) == 0)
+const assert(offsetof(RansParams, src_len) == 8)
+const assert(offsetof(RansParams, dst) == 16)
+const assert(offsetof(RansParams, dst_cap) == 24)
+const assert(offsetof(RansParams, table) == 32)
+
+export struct RansDecParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	out_len: usize
+	table: *const u8
+end
+
+const assert(sizeof(RansDecParams) == 40)
+const assert(offsetof(RansDecParams, src) == 0)
+const assert(offsetof(RansDecParams, src_len) == 8)
+const assert(offsetof(RansDecParams, dst) == 16)
+const assert(offsetof(RansDecParams, out_len) == 24)
+const assert(offsetof(RansDecParams, table) == 32)
+
+region text, align=16
+
+export function normalize_freqs(counts: *const u32, num_syms: u32, out_norm: *RansNorm): bool
+	if counts == nil or out_norm == nil or num_syms == 0 or num_syms > MAX_SYMS then
+		return false
+	end
+
+	// Zero out_norm (512 bytes = 64 * 8)
+	local p64 = out_norm as *u64
+	local z: usize = 0
+	while z < 64 do
+		p64[z] = 0
+		z += 1
+	end
+
+	local total: u64 = 0
+	local best_i: u32 = 0
+	local best_v: u32 = 0
+	local idx: u32 = 0
+	while idx < num_syms do
+		local c: u32 = counts[idx as usize]
+		total += c as u64
+		if c > best_v then
+			best_v = c
+			best_i = idx
+		end
+		idx += 1
+	end
+
+	if total == 0 then return false end
+
+	// Initial scaling: f = max(1, (count * 4096) / total) for count > 0
+	local nsum: u32 = 0
+	idx = 0
+	while idx < num_syms do
+		local c: u32 = counts[idx as usize]
+		if c > 0 then
+			local q: u32 = (((c as u64) << 12) / total) as u32
+			if q == 0 then q = 1 end
+			out_norm.freqs[idx as usize] = q as u16
+			nsum += q
+		end
+		idx += 1
+	end
+
+	// Adjust sum to exact SCALE (4096)
+	if nsum < SCALE then
+		out_norm.freqs[best_i as usize] = out_norm.freqs[best_i as usize] + ((SCALE - nsum) as u16)
+	else
+		while nsum > SCALE do
+			best_i = 0
+			local best_f: u16 = 0
+			idx = 0
+			while idx < num_syms do
+				local f: u16 = out_norm.freqs[idx as usize]
+				if f > 1 and f > best_f then
+					best_f = f
+					best_i = idx
+				end
+				idx += 1
+			end
+			out_norm.freqs[best_i as usize] = out_norm.freqs[best_i as usize] - 1
+			nsum -= 1
+		end
+	end
+
+	return true
+end
+
+export function build_enc_table(norm: *const RansNorm, out_enc: *RansEncTable): bool
+	if norm == nil or out_enc == nil then
+		return false
+	end
+
+	local cum: u32 = 0
+	local idx: u32 = 0
+	while idx < MAX_SYMS do
+		cum += norm.freqs[idx as usize] as u32
+		idx += 1
+	end
+	if cum ~= SCALE then return false end
+
+	// Zero output table (3840 bytes = 480 * 8)
+	local p64 = out_enc as *u64
+	local z: usize = 0
+	while z < 480 do
+		p64[z] = 0
+		z += 1
+	end
+
+	cum = 0
+	idx = 0
+	while idx < MAX_SYMS do
+		local freq: u32 = norm.freqs[idx as usize] as u32
+		out_enc.start[idx as usize] = cum as u16
+		out_enc.freq[idx as usize] = freq as u16
+		if freq > 0 then
+			out_enc.cmpl_freq[idx as usize] = (SCALE - freq) as u16
+			if freq == 1 then
+				out_enc.rcp_freq[idx as usize] = 0xFFFFFFFF
+				out_enc.rcp_shift[idx as usize] = 0
+				out_enc.bias[idx as usize] = cum + SCALE_MASK
+			else
+				local sh: u64 = 0
+				local pow2: u32 = 1
+				while freq > pow2 do
+					pow2 = pow2 << 1
+					sh += 1
+				end
+				out_enc.rcp_shift[idx as usize] = (sh - 1) as u8
+				local num: u64 = ((1 as u64) << (sh + 31)) + (freq as u64) - 1
+				out_enc.rcp_freq[idx as usize] = (num / (freq as u64)) as u32
+				out_enc.bias[idx as usize] = cum
+			end
+			cum += freq
+		end
+		idx += 1
+	end
+	return true
+end
+
+export function build_dec_table(norm: *const RansNorm, out_dec: *RansDecTable): bool
+	if norm == nil or out_dec == nil then
+		return false
+	end
+
+	local cum: u32 = 0
+	local idx: u32 = 0
+	while idx < MAX_SYMS do
+		cum += norm.freqs[idx as usize] as u32
+		idx += 1
+	end
+	if cum ~= SCALE then return false end
+
+	cum = 0
+	idx = 0
+	while idx < MAX_SYMS do
+		local freq: u32 = norm.freqs[idx as usize] as u32
+		out_dec.freq[idx as usize] = freq as u16
+		out_dec.start[idx as usize] = cum as u16
+		local end_pos: u32 = cum + freq
+		while cum < end_pos do
+			out_dec.sym[cum as usize] = idx as u8
+			cum += 1
+		end
+		idx += 1
+	end
+	return true
+end
+
+// Builds 16 KiB single-load u32[4096] decode LUT:
+//   entry = ((freq - 1) << 20) | ((slot - start[sym]) << 8) | sym
+export function build_dec_table_fast(norm: *const RansNorm, out_dec: *RansDecTableFast): bool
+	if norm == nil or out_dec == nil then
+		return false
+	end
+
+	local cum: u32 = 0
+	local idx: u32 = 0
+	while idx < MAX_SYMS do
+		cum += norm.freqs[idx as usize] as u32
+		idx += 1
+	end
+	if cum ~= SCALE then return false end
+
+	cum = 0
+	idx = 0
+	while idx < MAX_SYMS do
+		local freq: u32 = norm.freqs[idx as usize] as u32
+		if freq > 0 then
+			local entry: u32 = ((freq - 1) << 20) | idx
+			local end_pos: u32 = cum + freq
+			while cum < end_pos do
+				out_dec.lut[cum as usize] = entry
+				entry += 256
+				cum += 1
+			end
+		end
+		idx += 1
+	end
+	return true
+end
+
+// Internal N-way rANS encoder (n_lanes in {1, 4, 8}).
+function _encode_nway(p: *const RansParams, n_lanes: usize): (usize, bool)
+	if p == nil then return 0, false end
+	local tbl = p.table as *const RansEncTable
+	local src_len: usize = p.src_len
+	local src: *const u8 = p.src
+	local dst: *u8 = p.dst
+	local dcap: usize = p.dst_cap
+
+	if tbl == nil then return 0, false end
+	if src_len == 0 then return 0, true end
+	if src == nil or dst == nil or dcap < (n_lanes * 4) then
+		return 0, false
+	end
+
+	local states: [8]u32
+	local l: usize = 0
+	while l < n_lanes do
+		states[l] = BYTE_L
+		l += 1
+	end
+
+	local lane_mask: usize = n_lanes - 1
+	local out_pos: usize = dcap
+	local idx: usize = src_len
+	while idx > 0 do
+		idx -= 1
+		local sym: usize = src[idx] as usize
+		local freq: u32 = tbl.freq[sym] as u32
+		if freq == 0 then return 0, false end
+
+		local lane: usize = idx & lane_mask
+		local state: u32 = states[lane]
+		local x_max: u32 = freq << 19
+		while state >= x_max do
+			if out_pos == 0 then return 0, false end
+			out_pos -= 1
+			dst[out_pos] = state as u8
+			state = state >> 8
+		end
+
+		// Division-free step:
+		// q = ((u64)state * rcp_freq[sym]) >> (32 + rcp_shift[sym])
+		// state = state + bias[sym] + q * cmpl_freq[sym]
+		local prod: u64 = (state as u64) * (tbl.rcp_freq[sym] as u64)
+		local q: u64 = (prod >> 32) >> (tbl.rcp_shift[sym] as u64)
+		state = state + tbl.bias[sym] + ((q * (tbl.cmpl_freq[sym] as u64)) as u32)
+		states[lane] = state
+	end
+
+	// Flush final N states in reverse lane order (4 bytes LE each)
+	if out_pos < (n_lanes * 4) then return 0, false end
+	l = n_lanes
+	while l > 0 do
+		l -= 1
+		local st: u32 = states[l]
+		out_pos -= 4
+		dst[out_pos] = st as u8
+		dst[out_pos + 1] = (st >> 8) as u8
+		dst[out_pos + 2] = (st >> 16) as u8
+		dst[out_pos + 3] = (st >> 24) as u8
+	end
+
+	// Shift [out_pos .. dcap) down to [0 .. out_len)
+	local out_len: usize = dcap - out_pos
+	if out_pos > 0 then
+		local i: usize = 0
+		local n8: usize = out_len & (~7 as usize)
+		while i < n8 do
+			local src64 = (&dst[out_pos + i]) as *const u64
+			local dst64 = (&dst[i]) as *u64
+			dst64[0] = src64[0]
+			i += 8
+		end
+		while i < out_len do
+			dst[i] = dst[out_pos + i]
+			i += 1
+		end
+	end
+	return out_len, true
+end
+
+// Internal N-way rANS decoder (n_lanes in {1, 4, 8}).
+function _decode_nway(p: *const RansDecParams, n_lanes: usize): bool
+	if p == nil then return false end
+	local tbl = p.table as *const RansDecTable
+	local src: *const u8 = p.src
+	local slen: usize = p.src_len
+	local dst: *u8 = p.dst
+	local out_len: usize = p.out_len
+
+	if tbl == nil then return false end
+	if out_len == 0 then return slen == 0 end
+	if src == nil or dst == nil or slen < (n_lanes * 4) then
+		return false
+	end
+
+	local states: [8]u32
+	local l: usize = 0
+	while l < n_lanes do
+		local off: usize = l * 4
+		local st: u32 = (src[off] as u32)
+			| ((src[off + 1] as u32) << 8)
+			| ((src[off + 2] as u32) << 16)
+			| ((src[off + 3] as u32) << 24)
+		if st < BYTE_L then return false end
+		states[l] = st
+		l += 1
+	end
+
+	local lane_mask: usize = n_lanes - 1
+	local in_pos: usize = n_lanes * 4
+	local idx: usize = 0
+	while idx < out_len do
+		local lane: usize = idx & lane_mask
+		local state: u32 = states[lane]
+		local slot: u32 = state & SCALE_MASK
+		local sym: u8 = tbl.sym[slot as usize]
+		dst[idx] = sym
+		state = (tbl.freq[sym as usize] as u32) * (state >> PROB_BITS) + slot - (tbl.start[sym as usize] as u32)
+		while state < BYTE_L do
+			if in_pos >= slen then return false end
+			state = (state << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		states[lane] = state
+		idx += 1
+	end
+
+	if in_pos ~= slen then return false end
+	l = 0
+	while l < n_lanes do
+		if states[l] ~= BYTE_L then return false end
+		l += 1
+	end
+	return true
+end
+
+export function encode_1way(p: *const RansParams): (usize, bool)
+	local n, ok = _encode_nway(p, 1)
+	return n, ok
+end
+
+export function encode_4way(p: *const RansParams): (usize, bool)
+	local n, ok = _encode_nway(p, 4)
+	return n, ok
+end
+
+export function encode_8way(p: *const RansParams): (usize, bool)
+	local n, ok = _encode_nway(p, 8)
+	return n, ok
+end
+
+export function decode_1way(p: *const RansDecParams): bool
+	return _decode_nway(p, 1)
+end
+
+// Unrolled 4-way rANS decoder (standard RansDecTable).
+export function decode_4way(p: *const RansDecParams): bool
+	if p == nil then return false end
+	local tbl = p.table as *const RansDecTable
+	local src: *const u8 = p.src
+	local slen: usize = p.src_len
+	local dst: *u8 = p.dst
+	local out_len: usize = p.out_len
+
+	if tbl == nil then return false end
+	if out_len == 0 then return slen == 0 end
+	if src == nil or dst == nil or slen < 16 then return false end
+
+	local in_safe: usize = 0
+	if slen >= 24 then in_safe = slen - 8 end
+	local out_end4: usize = out_len & (~3 as usize)
+
+	local s0: u32 = (src[0] as u32) | ((src[1] as u32) << 8) | ((src[2] as u32) << 16) | ((src[3] as u32) << 24)
+	local s1: u32 = (src[4] as u32) | ((src[5] as u32) << 8) | ((src[6] as u32) << 16) | ((src[7] as u32) << 24)
+	local s2: u32 = (src[8] as u32) | ((src[9] as u32) << 8) | ((src[10] as u32) << 16) | ((src[11] as u32) << 24)
+	local s3: u32 = (src[12] as u32) | ((src[13] as u32) << 8) | ((src[14] as u32) << 16) | ((src[15] as u32) << 24)
+	if s0 < BYTE_L or s1 < BYTE_L or s2 < BYTE_L or s3 < BYTE_L then
+		return false
+	end
+
+	local in_pos: usize = 16
+	local dpos: usize = 0
+	while dpos < out_end4 and in_pos <= in_safe do
+		// Lane 0
+		local sl0: u32 = s0 & SCALE_MASK
+		local b0: u8 = tbl.sym[sl0 as usize]
+		s0 = (tbl.freq[b0 as usize] as u32) * (s0 >> PROB_BITS) + sl0 - (tbl.start[b0 as usize] as u32)
+		while s0 < BYTE_L do
+			s0 = (s0 << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		// Lane 1
+		local sl1: u32 = s1 & SCALE_MASK
+		local b1: u8 = tbl.sym[sl1 as usize]
+		s1 = (tbl.freq[b1 as usize] as u32) * (s1 >> PROB_BITS) + sl1 - (tbl.start[b1 as usize] as u32)
+		while s1 < BYTE_L do
+			s1 = (s1 << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		// Lane 2
+		local sl2: u32 = s2 & SCALE_MASK
+		local b2: u8 = tbl.sym[sl2 as usize]
+		s2 = (tbl.freq[b2 as usize] as u32) * (s2 >> PROB_BITS) + sl2 - (tbl.start[b2 as usize] as u32)
+		while s2 < BYTE_L do
+			s2 = (s2 << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		// Lane 3
+		local sl3: u32 = s3 & SCALE_MASK
+		local b3: u8 = tbl.sym[sl3 as usize]
+		s3 = (tbl.freq[b3 as usize] as u32) * (s3 >> PROB_BITS) + sl3 - (tbl.start[b3 as usize] as u32)
+		while s3 < BYTE_L do
+			s3 = (s3 << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+
+		local pack: u32 = (b0 as u32) | ((b1 as u32) << 8) | ((b2 as u32) << 16) | ((b3 as u32) << 24)
+		local dst32 = (&dst[dpos]) as *u32
+		dst32[0] = pack
+		dpos += 4
+	end
+
+	// Checked scalar tail
+	local states: [4]u32
+	states[0] = s0
+	states[1] = s1
+	states[2] = s2
+	states[3] = s3
+	local lane: usize = 0
+	while dpos < out_len do
+		local st: u32 = states[lane & 3]
+		local sl: u32 = st & SCALE_MASK
+		local sym: u8 = tbl.sym[sl as usize]
+		dst[dpos] = sym
+		dpos += 1
+		st = (tbl.freq[sym as usize] as u32) * (st >> PROB_BITS) + sl - (tbl.start[sym as usize] as u32)
+		while st < BYTE_L do
+			if in_pos >= slen then return false end
+			st = (st << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		states[lane & 3] = st
+		lane += 1
+	end
+
+	if in_pos ~= slen then return false end
+	return states[0] == BYTE_L and states[1] == BYTE_L and states[2] == BYTE_L and states[3] == BYTE_L
+end
+
+// Unrolled 8-way rANS decoder (standard RansDecTable).
+export function decode_8way(p: *const RansDecParams): bool
+	if p == nil then return false end
+	local tbl = p.table as *const RansDecTable
+	local src: *const u8 = p.src
+	local slen: usize = p.src_len
+	local dst: *u8 = p.dst
+	local out_len: usize = p.out_len
+
+	if tbl == nil then return false end
+	if out_len == 0 then return slen == 0 end
+	if src == nil or dst == nil or slen < 32 then return false end
+
+	local in_safe: usize = 0
+	if slen >= 48 then in_safe = slen - 16 end
+	local out_end8: usize = out_len & (~7 as usize)
+
+	local states: [8]u32
+	local l: usize = 0
+	while l < 8 do
+		local off: usize = l * 4
+		local st: u32 = (src[off] as u32)
+			| ((src[off + 1] as u32) << 8)
+			| ((src[off + 2] as u32) << 16)
+			| ((src[off + 3] as u32) << 24)
+		if st < BYTE_L then return false end
+		states[l] = st
+		l += 1
+	end
+
+	local in_pos: usize = 32
+	local dpos: usize = 0
+	while dpos < out_end8 and in_pos <= in_safe do
+		local pack: u64 = 0
+		l = 0
+		while l < 8 do
+			local st: u32 = states[l]
+			local sl: u32 = st & SCALE_MASK
+			local sym: u8 = tbl.sym[sl as usize]
+			pack = (pack >> 8) | ((sym as u64) << 56)
+			st = (tbl.freq[sym as usize] as u32) * (st >> PROB_BITS) + sl - (tbl.start[sym as usize] as u32)
+			while st < BYTE_L do
+				st = (st << 8) | (src[in_pos] as u32)
+				in_pos += 1
+			end
+			states[l] = st
+			l += 1
+		end
+		local dst64 = (&dst[dpos]) as *u64
+		dst64[0] = pack
+		dpos += 8
+	end
+
+	// Checked scalar tail
+	local lane: usize = 0
+	while dpos < out_len do
+		local st: u32 = states[lane & 7]
+		local sl: u32 = st & SCALE_MASK
+		local sym: u8 = tbl.sym[sl as usize]
+		dst[dpos] = sym
+		dpos += 1
+		st = (tbl.freq[sym as usize] as u32) * (st >> PROB_BITS) + sl - (tbl.start[sym as usize] as u32)
+		while st < BYTE_L do
+			if in_pos >= slen then return false end
+			st = (st << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		states[lane & 7] = st
+		lane += 1
+	end
+
+	if in_pos ~= slen then return false end
+	l = 0
+	while l < 8 do
+		if states[l] ~= BYTE_L then return false end
+		l += 1
+	end
+	return true
+end
+
+// Unrolled 4-way rANS decoder using 16 KiB single-load RansDecTableFast.
+export function decode_4way_fast(p: *const RansDecParams): bool
+	if p == nil then return false end
+	local tbl = p.table as *const RansDecTableFast
+	local src: *const u8 = p.src
+	local slen: usize = p.src_len
+	local dst: *u8 = p.dst
+	local out_len: usize = p.out_len
+
+	if tbl == nil then return false end
+	if out_len == 0 then return slen == 0 end
+	if src == nil or dst == nil or slen < 16 then return false end
+
+	local in_safe: usize = 0
+	if slen >= 24 then in_safe = slen - 8 end
+	local out_end4: usize = out_len & (~3 as usize)
+
+	local s0: u32 = (src[0] as u32) | ((src[1] as u32) << 8) | ((src[2] as u32) << 16) | ((src[3] as u32) << 24)
+	local s1: u32 = (src[4] as u32) | ((src[5] as u32) << 8) | ((src[6] as u32) << 16) | ((src[7] as u32) << 24)
+	local s2: u32 = (src[8] as u32) | ((src[9] as u32) << 8) | ((src[10] as u32) << 16) | ((src[11] as u32) << 24)
+	local s3: u32 = (src[12] as u32) | ((src[13] as u32) << 8) | ((src[14] as u32) << 16) | ((src[15] as u32) << 24)
+	if s0 < BYTE_L or s1 < BYTE_L or s2 < BYTE_L or s3 < BYTE_L then
+		return false
+	end
+
+	local in_pos: usize = 16
+	local dpos: usize = 0
+	while dpos < out_end4 and in_pos <= in_safe do
+		// Lane 0
+		local e0: u32 = tbl.lut[(s0 & SCALE_MASK) as usize]
+		s0 = (s0 >> PROB_BITS) * ((e0 >> 20) + 1) + ((e0 >> 8) & SCALE_MASK)
+		while s0 < BYTE_L do
+			s0 = (s0 << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		// Lane 1
+		local e1: u32 = tbl.lut[(s1 & SCALE_MASK) as usize]
+		s1 = (s1 >> PROB_BITS) * ((e1 >> 20) + 1) + ((e1 >> 8) & SCALE_MASK)
+		while s1 < BYTE_L do
+			s1 = (s1 << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		// Lane 2
+		local e2: u32 = tbl.lut[(s2 & SCALE_MASK) as usize]
+		s2 = (s2 >> PROB_BITS) * ((e2 >> 20) + 1) + ((e2 >> 8) & SCALE_MASK)
+		while s2 < BYTE_L do
+			s2 = (s2 << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		// Lane 3
+		local e3: u32 = tbl.lut[(s3 & SCALE_MASK) as usize]
+		s3 = (s3 >> PROB_BITS) * ((e3 >> 20) + 1) + ((e3 >> 8) & SCALE_MASK)
+		while s3 < BYTE_L do
+			s3 = (s3 << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+
+		local pack: u32 = (e0 & 0xFF) | ((e1 & 0xFF) << 8) | ((e2 & 0xFF) << 16) | ((e3 & 0xFF) << 24)
+		local dst32 = (&dst[dpos]) as *u32
+		dst32[0] = pack
+		dpos += 4
+	end
+
+	// Checked scalar tail
+	local states: [4]u32
+	states[0] = s0
+	states[1] = s1
+	states[2] = s2
+	states[3] = s3
+	local lane: usize = 0
+	while dpos < out_len do
+		local st: u32 = states[lane & 3]
+		local e: u32 = tbl.lut[(st & SCALE_MASK) as usize]
+		dst[dpos] = e as u8
+		dpos += 1
+		st = (st >> PROB_BITS) * ((e >> 20) + 1) + ((e >> 8) & SCALE_MASK)
+		while st < BYTE_L do
+			if in_pos >= slen then return false end
+			st = (st << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		states[lane & 3] = st
+		lane += 1
+	end
+
+	if in_pos ~= slen then return false end
+	return states[0] == BYTE_L and states[1] == BYTE_L and states[2] == BYTE_L and states[3] == BYTE_L
+end
+
+// Unrolled 8-way rANS decoder using 16 KiB single-load RansDecTableFast.
+export function decode_8way_fast(p: *const RansDecParams): bool
+	if p == nil then return false end
+	local tbl = p.table as *const RansDecTableFast
+	local src: *const u8 = p.src
+	local slen: usize = p.src_len
+	local dst: *u8 = p.dst
+	local out_len: usize = p.out_len
+
+	if tbl == nil then return false end
+	if out_len == 0 then return slen == 0 end
+	if src == nil or dst == nil or slen < 32 then return false end
+
+	local in_safe: usize = 0
+	if slen >= 48 then in_safe = slen - 16 end
+	local out_end8: usize = out_len & (~7 as usize)
+
+	local states: [8]u32
+	local l: usize = 0
+	while l < 8 do
+		local off: usize = l * 4
+		local st: u32 = (src[off] as u32)
+			| ((src[off + 1] as u32) << 8)
+			| ((src[off + 2] as u32) << 16)
+			| ((src[off + 3] as u32) << 24)
+		if st < BYTE_L then return false end
+		states[l] = st
+		l += 1
+	end
+
+	local in_pos: usize = 32
+	local dpos: usize = 0
+	while dpos < out_end8 and in_pos <= in_safe do
+		local pack: u64 = 0
+		l = 0
+		while l < 8 do
+			local st: u32 = states[l]
+			local e: u32 = tbl.lut[(st & SCALE_MASK) as usize]
+			pack = (pack >> 8) | (((e & 0xFF) as u64) << 56)
+			st = (st >> PROB_BITS) * ((e >> 20) + 1) + ((e >> 8) & SCALE_MASK)
+			while st < BYTE_L do
+				st = (st << 8) | (src[in_pos] as u32)
+				in_pos += 1
+			end
+			states[l] = st
+			l += 1
+		end
+		local dst64 = (&dst[dpos]) as *u64
+		dst64[0] = pack
+		dpos += 8
+	end
+
+	// Checked scalar tail
+	local lane: usize = 0
+	while dpos < out_len do
+		local st: u32 = states[lane & 7]
+		local e: u32 = tbl.lut[(st & SCALE_MASK) as usize]
+		dst[dpos] = e as u8
+		dpos += 1
+		st = (st >> PROB_BITS) * ((e >> 20) + 1) + ((e >> 8) & SCALE_MASK)
+		while st < BYTE_L do
+			if in_pos >= slen then return false end
+			st = (st << 8) | (src[in_pos] as u32)
+			in_pos += 1
+		end
+		states[lane & 7] = st
+		lane += 1
+	end
+
+	if in_pos ~= slen then return false end
+	l = 0
+	while l < 8 do
+		if states[l] ~= BYTE_L then return false end
+		l += 1
+	end
+	return true
+end
+
+end

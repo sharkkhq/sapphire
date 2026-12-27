@@ -1,0 +1,266 @@
+// Layer 1: Freestanding algorithms and caller-owned data structures.
+module_version 1, 0, 0
+
+export struct RingBuf
+	buf: u64
+	mask: u32
+	head: u32
+	tail: u32
+	_pad0: u32
+	_pad1: u64
+end
+const assert(sizeof(RingBuf) == 32)
+
+export struct SlotBitmap
+	used: u64
+	cap: u32
+	_pad: u32
+end
+const assert(sizeof(SlotBitmap) == 16)
+
+// The legacy raw-architecture module exposed an empty text region; ABI targets use Hydro below.
+asm [=[
+if_abi none
+region text, align=16
+end
+else
+]=]
+region text, align=16
+
+export function ring_init(rb: *RingBuf, buf: *u8, cap_elems: u32): bool
+	if (rb as usize) == 0 or (buf as usize) == 0 then return false end
+	if cap_elems < 2 or cap_elems > 0x80000000 or (cap_elems & (cap_elems - 1)) ~= 0 then return false end
+	rb.buf = buf as u64
+	rb.mask = cap_elems - 1
+	rb.head = 0
+	rb.tail = 0
+	rb._pad0 = 0
+	rb._pad1 = 0
+	return true
+end
+
+export function ring_count(rb: *const RingBuf): u32
+	local tail = atomic_load_acq_u32(&rb.tail)
+	local head = atomic_load_acq_u32(&rb.head)
+	return tail - head
+end
+
+export function ring_push_u32(rb: *RingBuf, val: u32): bool
+	local tail = rb.tail
+	local head = atomic_load_acq_u32(&rb.head)
+	local mask = rb.mask
+	if tail - head > mask then return false end
+	local data = rb.buf as *u32
+	data[tail & mask] = val
+	atomic_store_rel_u32(&rb.tail, tail + 1)
+	return true
+end
+
+export function ring_pop_u32(rb: *RingBuf, out: *u32): bool
+	local head = rb.head
+	local tail = atomic_load_acq_u32(&rb.tail)
+	if head == tail then return false end
+	local data = rb.buf as *u32
+	local val = data[head & rb.mask]
+	if (out as usize) ~= 0 then out[0] = val end
+	atomic_store_rel_u32(&rb.head, head + 1)
+	return true
+end
+
+export function ring_push_u64(rb: *RingBuf, val: u64): bool
+	local tail = rb.tail
+	local head = atomic_load_acq_u32(&rb.head)
+	local mask = rb.mask
+	if tail - head > mask then return false end
+	local data = rb.buf as *u64
+	data[tail & mask] = val
+	atomic_store_rel_u32(&rb.tail, tail + 1)
+	return true
+end
+
+export function ring_pop_u64(rb: *RingBuf, out: *u64): bool
+	local head = rb.head
+	local tail = atomic_load_acq_u32(&rb.tail)
+	if head == tail then return false end
+	local data = rb.buf as *u64
+	local val = data[head & rb.mask]
+	if (out as usize) ~= 0 then out[0] = val end
+	atomic_store_rel_u32(&rb.head, head + 1)
+	return true
+end
+
+export function slotmap_init(sm: *SlotBitmap, cap: u32): bool
+	if (sm as usize) == 0 or cap == 0 or cap > 64 then return false end
+	sm.used = 0
+	sm.cap = cap
+	sm._pad = 0
+	return true
+end
+
+export function slotmap_alloc(sm: *SlotBitmap): i64
+	local used = sm.used
+	local free = ~used
+	if free == 0 then return -1 end
+	local idx = ctz64(free)
+	if idx >= (sm.cap as u64) then return -1 end
+	sm.used = used | ((1 as u64) << idx)
+	return idx as i64
+end
+
+export function slotmap_free(sm: *SlotBitmap, slot: u32): bool
+	if slot >= sm.cap then return false end
+	local mask = (1 as u64) << (slot as u64)
+	local used = sm.used
+	if (used & mask) == 0 then return false end
+	sm.used = used ^ mask
+	return true
+end
+
+export function slotmap_is_used(sm: *const SlotBitmap, slot: u32): bool
+	if slot >= sm.cap then return false end
+	return ((sm.used >> (slot as u64)) & 1) ~= 0
+end
+
+export function heapsort_u32(arr: *u32, len: usize)
+	if len < 2 then return end
+	local start = len >> 1
+	local endi = len
+	while true do
+		local root: usize = 0
+		local val: u32 = 0
+		if start ~= 0 then
+			start -= 1
+			root = start
+			val = arr[root]
+		else
+			endi -= 1
+			val = arr[endi]
+			arr[endi] = arr[0]
+		end
+		while true do
+			local child = root * 2 + 1
+			if child >= endi then break end
+			local cval = arr[child]
+			local right = child + 1
+			if right < endi and arr[right] > cval then
+				child = right
+				cval = arr[right]
+			end
+			if val >= cval then break end
+			arr[root] = cval
+			root = child
+		end
+		arr[root] = val
+		if endi <= 1 then return end
+	end
+end
+
+export function heapsort_u64(arr: *u64, len: usize)
+	if len < 2 then return end
+	local start = len >> 1
+	local endi = len
+	while true do
+		local root: usize = 0
+		local val: u64 = 0
+		if start ~= 0 then
+			start -= 1
+			root = start
+			val = arr[root]
+		else
+			endi -= 1
+			val = arr[endi]
+			arr[endi] = arr[0]
+		end
+		while true do
+			local child = root * 2 + 1
+			if child >= endi then break end
+			local cval = arr[child]
+			local right = child + 1
+			if right < endi and arr[right] > cval then
+				child = right
+				cval = arr[right]
+			end
+			if val >= cval then break end
+			arr[root] = cval
+			root = child
+		end
+		arr[root] = val
+		if endi <= 1 then return end
+	end
+end
+
+export function bsearch_u32(arr: *const u32, len: usize, key: u32): i64
+	local lo: usize = 0
+	local hi = len
+	while lo < hi do
+		local mid = lo + ((hi - lo) >> 1)
+		local val = arr[mid]
+		if val == key then return mid as i64 end
+		if val < key then lo = mid + 1 else hi = mid end
+	end
+	return -1
+end
+
+export function bsearch_u64(arr: *const u64, len: usize, key: u64): i64
+	local lo: usize = 0
+	local hi = len
+	while lo < hi do
+		local mid = lo + ((hi - lo) >> 1)
+		local val = arr[mid]
+		if val == key then return mid as i64 end
+		if val < key then lo = mid + 1 else hi = mid end
+	end
+	return -1
+end
+
+export function fnv1a_64(data: *const u8, len: usize): u64
+	local hash: u64 = 0xcbf29ce484222325
+	local i: usize = 0
+	while i < len do
+		hash = (hash ^ (data[i] as u64)) * 0x100000001b3
+		i += 1
+	end
+	return hash
+end
+
+export function xorshift32(state: *u32): u32
+	local x = state[0]
+	x ^= x << 13
+	x ^= x >> 17
+	x ^= x << 5
+	state[0] = x
+	return x
+end
+
+export function splitmix64(state: *u64): u64
+	local z = state[0] + 0x9e3779b97f4a7c15
+	state[0] = z
+	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+	z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+	return z ^ (z >> 31)
+end
+
+export function pcg32(state_ptr: *u64, inc: u64): u32
+	local old = state_ptr[0]
+	state_ptr[0] = old * 6364136223846793005 + (inc | 1)
+	local value = (((old >> 18) ^ old) >> 27) as u32
+	local rot = (old >> 59) as u32
+	if rot == 0 then return value end
+	return (value >> rot) | (value << ((0 - rot) & 31))
+end
+
+export function u32_to_unit_f64(u: u32): u64
+	if u == 0 then return 0 end
+	local exp: u64 = 1022 - (clz32(u) as u64)
+	local mantissa = ((u as u64) << (clz32(u) as u64)) & 0x7fffffff
+	return (exp << 52) | (mantissa << 21)
+end
+
+export function pcg32_next_f64(state_ptr: *u64, inc: u64): u64
+	return u32_to_unit_f64(pcg32(state_ptr, inc))
+end
+
+end
+asm [=[
+end
+]=]

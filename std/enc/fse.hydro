@@ -1,0 +1,553 @@
+// std/enc/fse.hydro — Layer 1: Freestanding tANS / FSE (Finite State Entropy) Codec
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Portable 6-ABI (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`).
+// RFC 8878-style general-purpose byte FSE codec:
+//   Parameterized table_log in 5..12 (32..4096 states, up to 256 symbols).
+//   Self-framing wire format:
+//     - Empty input (src_len == 0) encodes to 0 bytes.
+//     - Non-empty input encodes to LEB128(src_len) followed by an RFC 8878-style
+//       LSB-first bitstream terminated with a mandatory sentinel '1' bit.
+//   Decoder validates header bounds, sentinel bit, and exact bit consumption.
+
+module_version 1, 0, 0
+
+export const MIN_TABLE_LOG: u32 = 5
+export const MAX_TABLE_LOG: u32 = 12
+export const MAX_TABLE_SIZE: u32 = 4096
+export const MAX_SYMS: u32 = 256
+
+export struct FseNorm
+	norm: [256]i16
+	max_sym: u32
+	table_log: u32
+end
+
+const assert(sizeof(FseNorm) == 520)
+const assert(offsetof(FseNorm, norm) == 0)
+const assert(offsetof(FseNorm, max_sym) == 512)
+const assert(offsetof(FseNorm, table_log) == 516)
+
+export struct FseDTable
+	table_log: u32
+	max_sym: u32
+	entries: [4096]u32
+end
+
+const assert(sizeof(FseDTable) == 16392)
+const assert(offsetof(FseDTable, table_log) == 0)
+const assert(offsetof(FseDTable, max_sym) == 4)
+const assert(offsetof(FseDTable, entries) == 8)
+
+export struct FseCTable
+	table_log: u32
+	max_sym: u32
+	delta_nb_bits: [256]u32
+	delta_find_state: [256]i32
+	state_table: [4096]u16
+end
+
+const assert(sizeof(FseCTable) == 10248)
+const assert(offsetof(FseCTable, table_log) == 0)
+const assert(offsetof(FseCTable, max_sym) == 4)
+const assert(offsetof(FseCTable, delta_nb_bits) == 8)
+const assert(offsetof(FseCTable, delta_find_state) == 1032)
+const assert(offsetof(FseCTable, state_table) == 2056)
+
+export struct FseParams
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	table: *const u8
+end
+
+const assert(sizeof(FseParams) == 40)
+const assert(offsetof(FseParams, src) == 0)
+const assert(offsetof(FseParams, src_len) == 8)
+const assert(offsetof(FseParams, dst) == 16)
+const assert(offsetof(FseParams, dst_cap) == 24)
+const assert(offsetof(FseParams, table) == 32)
+
+region text, align=16
+
+export function normalize_counts(counts: *const u32, max_sym: u32, table_log: u32, out_norm: *FseNorm): bool
+	if counts == nil or out_norm == nil or max_sym >= MAX_SYMS then
+		return false
+	end
+	if table_log < MIN_TABLE_LOG or table_log > MAX_TABLE_LOG then
+		return false
+	end
+
+	local tsize: u64 = (1 as u64) << (table_log as u64)
+
+	// Zero out_norm (520 bytes = 65 * 8)
+	local p64 = out_norm as *u64
+	local z: usize = 0
+	while z < 65 do
+		p64[z] = 0
+		z += 1
+	end
+
+	// Compute total count, nonzero symbol count, and max-count symbol
+	local total: u64 = 0
+	local nz: u64 = 0
+	local best_i: u32 = 0
+	local best_v: u32 = 0
+	local idx: u32 = 0
+	while idx <= max_sym do
+		local c: u32 = counts[idx as usize]
+		if c > 0 then
+			total += c as u64
+			nz += 1
+			if c > best_v then
+				best_v = c
+				best_i = idx
+			end
+		end
+		idx += 1
+	end
+
+	if total == 0 or nz > tsize then
+		return false
+	end
+
+	// Initial scaling: norm[s] = -1 if (count * tsize) / total == 0 else quotient
+	local nsum: u64 = 0
+	idx = 0
+	while idx <= max_sym do
+		local c: u32 = counts[idx as usize]
+		if c > 0 then
+			local q: u64 = ((c as u64) << (table_log as u64)) / total
+			if q == 0 then
+				out_norm.norm[idx as usize] = -1
+				nsum += 1
+			else
+				out_norm.norm[idx as usize] = q as i16
+				nsum += q
+			end
+		end
+		idx += 1
+	end
+
+	// Adjust sum to exact table_size
+	if nsum < tsize then
+		local cur: i16 = out_norm.norm[best_i as usize]
+		local add: i16 = (tsize - nsum) as i16
+		if cur == -1 then
+			cur = 1
+		end
+		out_norm.norm[best_i as usize] = cur + add
+	else
+		while nsum > tsize do
+			best_i = 0
+			local best_n: i16 = 0
+			idx = 0
+			while idx <= max_sym do
+				local n: i16 = out_norm.norm[idx as usize]
+				if n > 1 and n > best_n then
+					best_n = n
+					best_i = idx
+				end
+				idx += 1
+			end
+			out_norm.norm[best_i as usize] = out_norm.norm[best_i as usize] - 1
+			nsum -= 1
+		end
+	end
+
+	out_norm.max_sym = max_sym
+	out_norm.table_log = table_log
+	return true
+end
+
+export function build_dtable(norm: *const FseNorm, out_dt: *FseDTable): bool
+	if norm == nil or out_dt == nil then
+		return false
+	end
+	local maxs: u32 = norm.max_sym
+	local tlog: u32 = norm.table_log
+	if maxs >= MAX_SYMS or tlog < MIN_TABLE_LOG or tlog > MAX_TABLE_LOG then
+		return false
+	end
+
+	local tsize: u32 = (1 as u32) << tlog
+	local tmask: u32 = tsize - 1
+	local sym_next: [256]u16
+	local idx: u32 = 0
+	while idx < 256 do
+		sym_next[idx as usize] = 0
+		idx += 1
+	end
+
+	// Pass 1: validate norm, sum == tsize, place -1 symbols at high end of dt.entries
+	local hi_thr: u32 = tsize - 1
+	local total: u32 = 0
+	idx = 0
+	while idx <= maxs do
+		local n: i16 = norm.norm[idx as usize]
+		if n == -1 then
+			total += 1
+			if total > tsize then return false end
+			out_dt.entries[hi_thr as usize] = idx
+			hi_thr -= 1
+			sym_next[idx as usize] = 1
+		elseif n > 0 then
+			local nu: u32 = n as u32
+			if nu > tsize then return false end
+			total += nu
+			if total > tsize then return false end
+			sym_next[idx as usize] = nu as u16
+		elseif n < -1 then
+			return false
+		end
+		idx += 1
+	end
+	if total ~= tsize then return false end
+
+	// Pass 2: spread positive-norm symbols with step = (tsize >> 1) + (tsize >> 3) + 3
+	local step: u32 = (tsize >> 1) + (tsize >> 3) + 3
+	local pos: u32 = 0
+	idx = 0
+	while idx <= maxs do
+		local n: i16 = norm.norm[idx as usize]
+		if n > 0 then
+			local rem: u32 = n as u32
+			while rem > 0 do
+				out_dt.entries[pos as usize] = idx
+				pos = (pos + step) & tmask
+				while pos > hi_thr do
+					pos = (pos + step) & tmask
+				end
+				rem -= 1
+			end
+		end
+		idx += 1
+	end
+	if pos ~= 0 then return false end
+
+	// Pass 3: compute (new_state_base << 16) | (nb_bits << 8) | sym
+	idx = 0
+	while idx < tsize do
+		local sym: u32 = out_dt.entries[idx as usize]
+		local next_st: u32 = sym_next[sym as usize] as u32
+		sym_next[sym as usize] = (next_st + 1) as u16
+
+		// hb = floor(log2(next_st))
+		local hb: u32 = 0
+		local t: u32 = next_st >> 1
+		while t > 0 do
+			hb += 1
+			t = t >> 1
+		end
+		local nb_bits: u32 = tlog - hb
+		local new_state_base: u32 = (next_st << nb_bits) - tsize
+		out_dt.entries[idx as usize] = (new_state_base << 16) | (nb_bits << 8) | sym
+		idx += 1
+	end
+
+	out_dt.table_log = tlog
+	out_dt.max_sym = maxs
+	return true
+end
+
+export function build_ctable(norm: *const FseNorm, out_ct: *FseCTable): bool
+	if norm == nil or out_ct == nil then
+		return false
+	end
+	local maxs: u32 = norm.max_sym
+	local tlog: u32 = norm.table_log
+	if maxs >= MAX_SYMS or tlog < MIN_TABLE_LOG or tlog > MAX_TABLE_LOG then
+		return false
+	end
+
+	local tsize: u32 = (1 as u32) << tlog
+	local tmask: u32 = tsize - 1
+	local cumul: [256]u16
+	local pos_sym: [256]u16
+
+	// Pass 1: validate norm, build cumul[] & pos_sym[], place -1 symbols
+	local hi_thr: u32 = tsize - 1
+	local total: u32 = 0
+	local idx: u32 = 0
+	while idx <= maxs do
+		cumul[idx as usize] = total as u16
+		pos_sym[idx as usize] = total as u16
+		local n: i16 = norm.norm[idx as usize]
+		if n == -1 then
+			total += 1
+			if total > tsize then return false end
+			local p: u16 = pos_sym[idx as usize]
+			pos_sym[idx as usize] = p + 1
+			out_ct.state_table[p as usize] = (tsize + hi_thr) as u16
+			hi_thr -= 1
+		elseif n > 0 then
+			local nu: u32 = n as u32
+			if nu > tsize then return false end
+			total += nu
+			if total > tsize then return false end
+		elseif n < -1 then
+			return false
+		end
+		idx += 1
+	end
+	if total ~= tsize then return false end
+
+	// Pass 2: spread positive-norm symbols directly into state_table[pos_sym[s]++]
+	local step: u32 = (tsize >> 1) + (tsize >> 3) + 3
+	local pos: u32 = 0
+	idx = 0
+	while idx <= maxs do
+		local n: i16 = norm.norm[idx as usize]
+		if n > 0 then
+			local rem: u32 = n as u32
+			while rem > 0 do
+				local p: u16 = pos_sym[idx as usize]
+				pos_sym[idx as usize] = p + 1
+				out_ct.state_table[p as usize] = (tsize + pos) as u16
+				pos = (pos + step) & tmask
+				while pos > hi_thr do
+					pos = (pos + step) & tmask
+				end
+				rem -= 1
+			end
+		end
+		idx += 1
+	end
+	if pos ~= 0 then return false end
+
+	// Pass 3: in-place Shell sort each symbol's state_table slice in ascending order
+	idx = 0
+	while idx <= maxs do
+		local start: usize = cumul[idx as usize] as usize
+		local sl_cnt: usize = (pos_sym[idx as usize] as usize) - start
+		if sl_cnt > 1 then
+			local gap: usize = sl_cnt >> 1
+			while gap > 0 do
+				local i: usize = gap
+				while i < sl_cnt do
+					local val: u16 = out_ct.state_table[start + i]
+					local j: usize = i
+					while j >= gap do
+						local prev: u16 = out_ct.state_table[start + j - gap]
+						if prev <= val then break end
+						out_ct.state_table[start + j] = prev
+						j -= gap
+					end
+					out_ct.state_table[start + j] = val
+					i += 1
+				end
+				gap = gap >> 1
+			end
+		end
+		idx += 1
+	end
+
+	// Pass 4: compute delta_nb_bits[s] and delta_find_state[s] for 0..255
+	idx = 0
+	while idx < MAX_SYMS do
+		local n: i16 = 0
+		if idx <= maxs then
+			n = norm.norm[idx as usize]
+		end
+		if n == 0 then
+			out_ct.delta_nb_bits[idx as usize] = 0xFFFFFFFF
+			out_ct.delta_find_state[idx as usize] = 0
+		elseif n == -1 or n == 1 then
+			out_ct.delta_nb_bits[idx as usize] = (tlog << 16) - tsize
+			out_ct.delta_find_state[idx as usize] = (cumul[idx as usize] as i32) - 1
+		else
+			local nu: u32 = n as u32
+			local hb: u32 = 0
+			local t: u32 = (nu - 1) >> 1
+			while t > 0 do
+				hb += 1
+				t = t >> 1
+			end
+			local max_bits_out: u32 = tlog - hb
+			local min_state_plus: u32 = nu << max_bits_out
+			out_ct.delta_nb_bits[idx as usize] = (max_bits_out << 16) - min_state_plus
+			out_ct.delta_find_state[idx as usize] = (cumul[idx as usize] as i32) - (nu as i32)
+		end
+		idx += 1
+	end
+
+	out_ct.table_log = tlog
+	out_ct.max_sym = maxs
+	return true
+end
+
+export function encode(p: *const FseParams): (usize, bool)
+	if p == nil then return 0, false end
+	local ct = p.table as *const FseCTable
+	local src_len: usize = p.src_len
+	local src: *const u8 = p.src
+	local dst: *u8 = p.dst
+	local dcap: usize = p.dst_cap
+
+	if ct == nil then return 0, false end
+	if src_len == 0 then return 0, true end
+	local tlog: u32 = ct.table_log
+	if src == nil or dst == nil or tlog < MIN_TABLE_LOG or tlog > MAX_TABLE_LOG then
+		return 0, false
+	end
+
+	local tsize: u32 = (1 as u32) << tlog
+
+	// 1. Write LEB128(src_len) header
+	local opos: usize = 0
+	local rem_len: u64 = src_len as u64
+	while rem_len > 0 do
+		if opos >= dcap then return 0, false end
+		local b: u8 = (rem_len & 0x7F) as u8
+		rem_len = rem_len >> 7
+		if rem_len > 0 then b = b | 0x80 end
+		dst[opos] = b
+		opos += 1
+	end
+
+	// 2. Initialize state from last symbol src[src_len - 1]
+	local idx: usize = src_len - 1
+	local sym: usize = src[idx] as usize
+	local dnb: u32 = ct.delta_nb_bits[sym]
+	if dnb == 0xFFFFFFFF then return 0, false end
+	local nb0: u32 = (tsize + dnb) >> 16
+	local st_idx0: u32 = (tsize >> nb0) + (ct.delta_find_state[sym] as u32)
+	local state: u32 = ct.state_table[st_idx0 as usize] as u32
+
+	local bbuf: u64 = 0
+	local bcnt: u64 = 0
+
+	// 3. Encode src[src_len - 2] down to src[0]
+	while idx > 0 do
+		idx -= 1
+		sym = src[idx] as usize
+		dnb = ct.delta_nb_bits[sym]
+		if dnb == 0xFFFFFFFF then return 0, false end
+		local nb: u32 = (state + dnb) >> 16
+		if nb > 0 then
+			local mask: u64 = ((1 as u64) << (nb as u64)) - 1
+			bbuf = bbuf | (((state as u64) & mask) << bcnt)
+			bcnt += nb as u64
+			while bcnt >= 8 do
+				if opos >= dcap then return 0, false end
+				dst[opos] = bbuf as u8
+				opos += 1
+				bbuf = bbuf >> 8
+				bcnt -= 8
+			end
+		end
+		local st_idx: u32 = (state >> nb) + (ct.delta_find_state[sym] as u32)
+		state = ct.state_table[st_idx as usize] as u32
+	end
+
+	// 4. Write final state (state - table_size, table_log bits) + sentinel '1' bit
+	local final_bits: u64 = ((state - tsize) as u64) | ((1 as u64) << (tlog as u64))
+	bbuf = bbuf | (final_bits << bcnt)
+	bcnt += (tlog + 1) as u64
+
+	while bcnt >= 8 do
+		if opos >= dcap then return 0, false end
+		dst[opos] = bbuf as u8
+		opos += 1
+		bbuf = bbuf >> 8
+		bcnt -= 8
+	end
+	if bcnt > 0 then
+		if opos >= dcap then return 0, false end
+		dst[opos] = bbuf as u8
+		opos += 1
+	end
+	return opos, true
+end
+
+export function decode(p: *const FseParams): (usize, bool)
+	if p == nil then return 0, false end
+	local dt = p.table as *const FseDTable
+	local src: *const u8 = p.src
+	local slen: usize = p.src_len
+	local dst: *u8 = p.dst
+	local dcap: usize = p.dst_cap
+
+	if dt == nil then return 0, false end
+	if slen == 0 then return 0, true end
+	local tlog: u32 = dt.table_log
+	if src == nil or dst == nil or tlog < MIN_TABLE_LOG or tlog > MAX_TABLE_LOG then
+		return 0, false
+	end
+
+	// 1. Decode LEB128(orig_len) header
+	local hdr_len: usize = 0
+	local orig_len: u64 = 0
+	local sh: u64 = 0
+	while hdr_len < slen do
+		local b: u8 = src[hdr_len]
+		hdr_len += 1
+		if sh > 63 then return 0, false end
+		if sh == 63 and b > 1 then return 0, false end
+		orig_len = orig_len | (((b & 0x7F) as u64) << sh)
+		if (b & 0x80) == 0 then break end
+		sh += 7
+		if hdr_len >= slen then return 0, false end
+	end
+
+	if orig_len == 0 or orig_len > (dcap as u64) or hdr_len >= slen then
+		return 0, false
+	end
+
+	// 2. Initialize backward bit reader from last byte & find sentinel '1' bit
+	local bpos: usize = slen - 1
+	local last_b: u8 = src[bpos]
+	if last_b == 0 then return 0, false end
+
+	local bcnt: u64 = 0
+	local t: u8 = last_b >> 1
+	while t > 0 do
+		bcnt += 1
+		t = t >> 1
+	end
+	local bbuf: u64 = (last_b as u64) & (((1 as u64) << bcnt) - 1)
+
+	// 3. Read initial state (table_log bits)
+	local nb_init: u64 = tlog as u64
+	while bcnt < nb_init do
+		if bpos <= hdr_len then return 0, false end
+		bpos -= 1
+		bbuf = (bbuf << 8) | (src[bpos] as u64)
+		bcnt += 8
+	end
+	bcnt -= nb_init
+	local state: u32 = ((bbuf >> bcnt) & (((1 as u64) << nb_init) - 1)) as u32
+
+	// 4. Decode orig_len - 1 symbols with state transitions
+	local idx: usize = 0
+	local limit: usize = (orig_len - 1) as usize
+	while idx < limit do
+		local entry: u32 = dt.entries[state as usize]
+		dst[idx] = (entry & 0xFF) as u8
+		local nb: u64 = ((entry >> 8) & 0xFF) as u64
+		state = entry >> 16
+		if nb > 0 then
+			while bcnt < nb do
+				if bpos <= hdr_len then return 0, false end
+				bpos -= 1
+				bbuf = (bbuf << 8) | (src[bpos] as u64)
+				bcnt += 8
+			end
+			bcnt -= nb
+			local add_bits: u32 = ((bbuf >> bcnt) & (((1 as u64) << nb) - 1)) as u32
+			state += add_bits
+		end
+		idx += 1
+	end
+
+	// 5. Emit final symbol at idx == orig_len - 1 (no bits read)
+	dst[idx] = (dt.entries[state as usize] & 0xFF) as u8
+
+	// 6. Verify exact bitstream consumption (bpos == hdr_len && bcnt == 0)
+	if bpos ~= hdr_len or bcnt ~= 0 then
+		return 0, false
+	end
+	return orig_len as usize, true
+end
+
+end

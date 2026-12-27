@@ -1,0 +1,582 @@
+// std/enc/transforms.hydro — Layer 1: Freestanding Reversible Compression Pre-Transforms
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Portable multi-target (`sysv_x64`, `aapcs64`, `darwin_a64`, `win64_x64`).
+// Includes: MTF, Delta, Shuffle, BCJ (x86 & AArch64), and O(n log n) BWT forward/inverse.
+
+module_version 1, 0, 0
+
+export struct BwtInvParams
+	src: *const u8
+	len: usize
+	primary_idx: usize
+	dst: *u8
+	scratch: *u8
+end
+
+const assert(sizeof(BwtInvParams) == 40)
+const assert(offsetof(BwtInvParams, src) == 0)
+const assert(offsetof(BwtInvParams, len) == 8)
+const assert(offsetof(BwtInvParams, primary_idx) == 16)
+const assert(offsetof(BwtInvParams, dst) == 24)
+const assert(offsetof(BwtInvParams, scratch) == 32)
+
+region text, align=16
+
+export function mtf_encode(src: *const u8, len: usize, dst: *u8)
+	if len == 0 or src == nil or dst == nil then return end
+	local tbl: [256]u8
+	local pos: usize = 0
+	while pos < 256 do
+		tbl[pos] = pos as u8
+		pos += 1
+	end
+
+	local i: usize = 0
+	while i < len do
+		local sym: u8 = src[i]
+		pos = 0
+		while pos < 256 do
+			if tbl[pos] == sym then break end
+			pos += 1
+		end
+		local k: usize = pos
+		while k > 0 do
+			tbl[k] = tbl[k - 1]
+			k -= 1
+		end
+		tbl[0] = sym
+		dst[i] = pos as u8
+		i += 1
+	end
+end
+
+export function mtf_decode(src: *const u8, len: usize, dst: *u8)
+	if len == 0 or src == nil or dst == nil then return end
+	local tbl: [256]u8
+	local pos: usize = 0
+	while pos < 256 do
+		tbl[pos] = pos as u8
+		pos += 1
+	end
+
+	local i: usize = 0
+	while i < len do
+		pos = src[i] as usize
+		local sym: u8 = tbl[pos]
+		local k: usize = pos
+		while k > 0 do
+			tbl[k] = tbl[k - 1]
+			k -= 1
+		end
+		tbl[0] = sym
+		dst[i] = sym
+		i += 1
+	end
+end
+
+export function delta_encode(src: *const u8, len: usize, dst: *u8, stride: usize)
+	if len == 0 or stride == 0 or src == nil or dst == nil then return end
+	// Backwards pass for i >= stride (safe in-place when src == dst)
+	if len > stride then
+		local i: usize = len
+		while i > stride do
+			i -= 1
+			dst[i] = src[i] - src[i - stride]
+		end
+	end
+	local head: usize = stride
+	if len < head then head = len end
+	local i: usize = 0
+	while i < head do
+		dst[i] = src[i]
+		i += 1
+	end
+end
+
+export function delta_decode(src: *const u8, len: usize, dst: *u8, stride: usize)
+	if len == 0 or stride == 0 or src == nil or dst == nil then return end
+	local head: usize = stride
+	if len < head then head = len end
+	local i: usize = 0
+	while i < head do
+		dst[i] = src[i]
+		i += 1
+	end
+	while i < len do
+		dst[i] = src[i] + dst[i - stride]
+		i += 1
+	end
+end
+
+export function shuffle_encode(src: *const u8, len: usize, dst: *u8, elem_size: usize)
+	if len == 0 or src == nil or dst == nil then return end
+	if elem_size <= 1 or elem_size > len then
+		local j: usize = 0
+		while j < len do
+			dst[j] = src[j]
+			j += 1
+		end
+		return
+	end
+
+	local nel: usize = len / elem_size
+	local j: usize = 0
+	local soff: usize = 0
+	while j < nel do
+		local k: usize = 0
+		local doff: usize = j
+		while k < elem_size do
+			dst[doff] = src[soff + k]
+			doff += nel
+			k += 1
+		end
+		soff += elem_size
+		j += 1
+	end
+	while soff < len do
+		dst[soff] = src[soff]
+		soff += 1
+	end
+end
+
+export function shuffle_decode(src: *const u8, len: usize, dst: *u8, elem_size: usize)
+	if len == 0 or src == nil or dst == nil then return end
+	if elem_size <= 1 or elem_size > len then
+		local j: usize = 0
+		while j < len do
+			dst[j] = src[j]
+			j += 1
+		end
+		return
+	end
+
+	local nel: usize = len / elem_size
+	local j: usize = 0
+	local doff: usize = 0
+	while j < nel do
+		local k: usize = 0
+		local soff: usize = j
+		while k < elem_size do
+			dst[doff + k] = src[soff]
+			soff += nel
+			k += 1
+		end
+		doff += elem_size
+		j += 1
+	end
+	while doff < len do
+		dst[doff] = src[doff]
+		doff += 1
+	end
+end
+
+// Exact XZ/7z x86 E8/E9 BCJ filter (is_enc = true for encode, false for decode).
+// 100% bijective on arbitrary byte sequences.
+function _bcj_x86_code(buf: *u8, len: usize, start_ip: u32, is_enc: bool)
+	if buf == nil or len < 5 then return end
+	local limit: usize = len - 4
+	local ip: u64 = start_ip as u64
+	local has_prev: bool = false
+	local pmask: u64 = 0
+	local ppos: usize = 0
+	local pos: usize = 0
+
+	while pos < limit do
+		local op: u8 = buf[pos]
+		if op ~= 0xE8 and op ~= 0xE9 then
+			pos += 1
+			continue
+		end
+
+		if not has_prev then
+			pmask = 0
+		else
+			local diff: usize = pos - ppos
+			if diff > 3 then
+				pmask = 0
+			else
+				pmask = (pmask << ((diff - 1) as u64)) & 7
+				if pmask ~= 0 then
+					// allowed_status[8] = {1,1,1,0,1,0,0,0}: disallowed for 3,5,6,7
+					// bit_number[8]     = {0,1,2,2,3,3,3,3}
+					if pmask == 3 or pmask >= 5 then
+						ppos = pos
+						pmask = (pmask << 1) | 1
+						pos += 1
+						continue
+					end
+					local bnum: usize = 3
+					if pmask == 1 then
+						bnum = 1
+					elseif pmask <= 3 then
+						bnum = 2
+					end
+					local chk: u8 = buf[pos + 4 - bnum]
+					if chk == 0 or chk == 0xFF then
+						ppos = pos
+						pmask = (pmask << 1) | 1
+						pos += 1
+						continue
+					end
+				end
+			end
+		end
+
+		ppos = pos
+		has_prev = true
+
+		local msb: u8 = buf[pos + 4]
+		if msb ~= 0 and msb ~= 0xFF then
+			pmask = (pmask << 1) | 1
+			pos += 1
+			continue
+		end
+
+		// Load 32-bit LE operand at buf[pos+1..pos+4]
+		local src: u64 = (buf[pos + 1] as u64)
+			| ((buf[pos + 2] as u64) << 8)
+			| ((buf[pos + 3] as u64) << 16)
+			| ((buf[pos + 4] as u64) << 24)
+
+		local bit_num: u64 = 3
+		if pmask == 0 then
+			bit_num = 0
+		elseif pmask == 1 then
+			bit_num = 1
+		elseif pmask <= 3 then
+			bit_num = 2
+		end
+
+		local dest: u64 = 0
+		while true do
+			local off: u64 = ip + (pos as u64) + 5
+			if is_enc then
+				dest = (src + off) & 0xFFFFFFFF
+			else
+				dest = (src - off) & 0xFFFFFFFF
+			end
+
+			if pmask == 0 then break end
+
+			local idx_bits: u64 = bit_num << 3
+			local bchk: u64 = (dest >> (24 - idx_bits)) & 0xFF
+			if bchk ~= 0 and bchk ~= 0xFF then break end
+
+			local xor_mask: u64 = ((1 as u64) << (32 - idx_bits)) - 1
+			src = dest ^ xor_mask
+		end
+
+		// Store low 24 bits of dest and sign-extended bit 24 in byte 4
+		local sign_byte: u8 = 0
+		if ((dest >> 24) & 1) ~= 0 then
+			sign_byte = 0xFF
+		end
+		buf[pos + 1] = dest as u8
+		buf[pos + 2] = (dest >> 8) as u8
+		buf[pos + 3] = (dest >> 16) as u8
+		buf[pos + 4] = sign_byte
+
+		pos += 5
+		pmask = 0
+	end
+end
+
+export function bcj_x86_encode(buf: *u8, len: usize, start_ip: u32)
+	_bcj_x86_code(buf, len, start_ip, true)
+end
+
+export function bcj_x86_decode(buf: *u8, len: usize, start_ip: u32)
+	_bcj_x86_code(buf, len, start_ip, false)
+end
+
+// Exact XZ ARM64 BL (0x94000000) & ADRP (0x90000000) BCJ filter.
+// 100% bijective on arbitrary byte sequences.
+function _bcj_a64_code(buf: *u8, len: usize, start_pc: u32, is_enc: bool)
+	if buf == nil or len < 4 then return end
+	local limit: usize = (len >> 2) << 2
+	local pc: u64 = start_pc as u64
+	local i: usize = 0
+
+	while i < limit do
+		local instr: u32 = (buf[i] as u32)
+			| ((buf[i + 1] as u32) << 8)
+			| ((buf[i + 2] as u32) << 16)
+			| ((buf[i + 3] as u32) << 24)
+
+		// Check BL: (instr >> 26) == 0x25 (0x94000000 >> 26)
+		if (instr >> 26) == 0x25 then
+			local delta: u32 = ((pc + (i as u64)) >> 2) as u32
+			local val: u32 = instr
+			if is_enc then
+				val += delta
+			else
+				val -= delta
+			end
+			val = (val & 0x03FFFFFF) | 0x94000000
+			buf[i] = val as u8
+			buf[i + 1] = (val >> 8) as u8
+			buf[i + 2] = (val >> 16) as u8
+			buf[i + 3] = (val >> 24) as u8
+		elseif ((instr >> 24) & 0x9F) == 0x90 then
+			// ADRP: extract 21-bit signed page offset
+			local val: u32 = ((instr >> 29) & 3) | ((instr >> 3) & 0x001FFFFC)
+			// Check range: ((val + 0x00020000) & 0x001C0000) == 0
+			if (((val + 0x00020000) >> 18) & 7) == 0 then
+				local delta: u32 = ((pc + (i as u64)) >> 12) as u32
+				if is_enc then
+					val += delta
+				else
+					val -= delta
+				end
+				// Mask to 18 bits and sign-extend bit 17 to bits 20..18
+				val = val & 0x0003FFFF
+				if ((val >> 17) & 1) ~= 0 then
+					val = val | 0x001C0000
+				end
+				// Repack into instr: keep bits 31, 28:24, 4:0
+				local out: u32 = (instr & 0x9F00001F)
+					| ((val & 3) << 29)
+					| ((val & 0x001FFFFC) << 3)
+				buf[i] = out as u8
+				buf[i + 1] = (out >> 8) as u8
+				buf[i + 2] = (out >> 16) as u8
+				buf[i + 3] = (out >> 24) as u8
+			end
+		end
+
+		i += 4
+	end
+end
+
+export function bcj_a64_encode(buf: *u8, len: usize, start_pc: u32)
+	_bcj_a64_code(buf, len, start_pc, true)
+end
+
+export function bcj_a64_decode(buf: *u8, len: usize, start_pc: u32)
+	_bcj_a64_code(buf, len, start_pc, false)
+end
+
+// Exact scratch bytes needed for bwt_forward and bwt_inverse: len * 20 + 1024
+export function bwt_scratch_size(len: usize): usize
+	if (len >> 32) ~= 0 then return 0 end
+	return len * 20 + 1024
+end
+
+// O(n log n) worst-case prefix-doubling BWT forward transform.
+// Scratch layout (all u32, size = 20*n + 1024):
+//   sa:     [0 .. 4*n)
+//   rk:     [4*n .. 8*n)
+//   tmp_sa: [8*n .. 12*n)
+//   tmp_rk: [12*n .. 16*n)
+//   cnt:    [16*n .. 20*n + 1024)
+export function bwt_forward(src: *const u8, len: usize, dst: *u8, scratch: *u8): (usize, bool)
+	if len == 0 then return 0, true end
+	if src == nil or dst == nil or scratch == nil then return 0, false end
+	if len == 1 then
+		dst[0] = src[0]
+		return 0, true
+	end
+	if (len >> 32) ~= 0 then return 0, false end
+
+	local n: usize = len
+	local sa = scratch as *u32
+	local rk = (&scratch[n * 4]) as *u32
+	local tsa = (&scratch[n * 8]) as *u32
+	local trk = (&scratch[n * 12]) as *u32
+	local cnt = (&scratch[n * 16]) as *u32
+
+	// Initial k=0 counting sort over 256 byte alphabet
+	local i: usize = 0
+	while i < 256 do
+		cnt[i] = 0
+		i += 1
+	end
+	i = 0
+	while i < n do
+		local b: usize = src[i] as usize
+		cnt[b] = cnt[b] + 1
+		i += 1
+	end
+	i = 1
+	while i < 256 do
+		cnt[i] = cnt[i] + cnt[i - 1]
+		i += 1
+	end
+	i = n
+	while i > 0 do
+		i -= 1
+		local b: usize = src[i] as usize
+		local pos: u32 = cnt[b] - 1
+		cnt[b] = pos
+		sa[pos as usize] = i as u32
+	end
+
+	// Initial equivalence classes
+	rk[sa[0] as usize] = 0
+	local classes: usize = 1
+	i = 1
+	while i < n do
+		local cur: usize = sa[i] as usize
+		local prev: usize = sa[i - 1] as usize
+		if src[cur] ~= src[prev] then
+			classes += 1
+		end
+		rk[cur] = (classes - 1) as u32
+		i += 1
+	end
+
+	// Doubling loop: h = 1, 2, 4, ... < n
+	local h: usize = 1
+	while h < n do
+		if classes >= n then break end
+
+		// Step A: tmp_sa[i] = (sa[i] + n - h) % n
+		i = 0
+		while i < n do
+			local p: usize = sa[i] as usize
+			if p >= h then
+				p -= h
+			else
+				p = p + n - h
+			end
+			tsa[i] = p as u32
+			i += 1
+		end
+
+		// Step B: counting sort tmp_sa by rk[p] (0..classes-1)
+		i = 0
+		while i < classes do
+			cnt[i] = 0
+			i += 1
+		end
+		i = 0
+		while i < n do
+			local r: usize = rk[tsa[i] as usize] as usize
+			cnt[r] = cnt[r] + 1
+			i += 1
+		end
+		i = 1
+		while i < classes do
+			cnt[i] = cnt[i] + cnt[i - 1]
+			i += 1
+		end
+		i = n
+		while i > 0 do
+			i -= 1
+			local p: usize = tsa[i] as usize
+			local r: usize = rk[p] as usize
+			local pos: u32 = cnt[r] - 1
+			cnt[r] = pos
+			sa[pos as usize] = p as u32
+		end
+
+		// Step C: compute new ranks in trk
+		trk[sa[0] as usize] = 0
+		classes = 1
+		i = 1
+		while i < n do
+			local cur: usize = sa[i] as usize
+			local prev: usize = sa[i - 1] as usize
+			if rk[cur] ~= rk[prev] then
+				classes += 1
+			else
+				local cur2: usize = cur + h
+				if cur2 >= n then cur2 -= n end
+				local prev2: usize = prev + h
+				if prev2 >= n then prev2 -= n end
+				if rk[cur2] ~= rk[prev2] then
+					classes += 1
+				end
+			end
+			trk[cur] = (classes - 1) as u32
+			i += 1
+		end
+
+		// Swap rk <-> trk pointers (O(1))
+		local tmp_rk = rk
+		rk = trk
+		trk = tmp_rk
+		h = h << 1
+	end
+
+	// Emit BWT output dst[i] = src[(sa[i] + n - 1) % n] and record primary_idx
+	local pidx: usize = 0
+	i = 0
+	while i < n do
+		local s: usize = sa[i] as usize
+		if s == 0 then
+			pidx = i
+			s = n - 1
+		else
+			s -= 1
+		end
+		dst[i] = src[s]
+		i += 1
+	end
+
+	return pidx, true
+end
+
+// O(n) LF-mapping BWT inverse transform.
+// Scratch layout: cnt[256] at [0..1024), lf[n] at [1024..1024 + 4*n).
+export function bwt_inverse(params: *const BwtInvParams): bool
+	if params == nil then return false end
+	local src: *const u8 = params.src
+	local n: usize = params.len
+	local idx: usize = params.primary_idx
+	local dst: *u8 = params.dst
+	local scratch: *u8 = params.scratch
+
+	if n == 0 then return true end
+	if (n >> 32) ~= 0 then return false end
+	if src == nil or dst == nil or scratch == nil then return false end
+	if idx >= n then return false end
+	if n == 1 then
+		dst[0] = src[0]
+		return true
+	end
+
+	local cnt = scratch as *u32
+	local lf = (&scratch[1024]) as *u32
+
+	local i: usize = 0
+	while i < 256 do
+		cnt[i] = 0
+		i += 1
+	end
+	i = 0
+	while i < n do
+		local b: usize = src[i] as usize
+		cnt[b] = cnt[b] + 1
+		i += 1
+	end
+
+	local sum: u32 = 0
+	i = 0
+	while i < 256 do
+		local c: u32 = cnt[i]
+		cnt[i] = sum
+		sum += c
+		i += 1
+	end
+
+	i = 0
+	while i < n do
+		local b: usize = src[i] as usize
+		local pos: u32 = cnt[b]
+		cnt[b] = pos + 1
+		lf[i] = pos
+		i += 1
+	end
+
+	i = n
+	while i > 0 do
+		i -= 1
+		dst[i] = src[idx]
+		idx = lf[idx] as usize
+	end
+
+	return true
+end
+
+end

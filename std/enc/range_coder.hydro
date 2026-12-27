@@ -1,0 +1,403 @@
+// std/enc/range_coder.hydro — Layer 1: Freestanding LZMA-Compatible 32-Bit Range Coder
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Portable multi-target (`sysv_x64`, `aapcs64`, `darwin_a64`, `win64_x64`).
+// Supports binary adaptive (11-bit prob, shift=5), direct equiprobable, and multi-symbol coding.
+
+module_version 1, 0, 0
+
+export const TOP_VALUE: u32 = 0x01000000
+export const BIT_MODEL_TOTAL: u32 = 2048
+export const MOVE_BITS: u32 = 5
+
+export struct RangeEnc
+	dst: *u8
+	dst_cap: usize
+	dst_pos: usize
+	low: u64
+	range: u32
+	cache_size: u64
+	cache: u8
+	err: u8
+	_pad: [6]u8
+end
+
+const assert(sizeof(RangeEnc) == 56)
+const assert(offsetof(RangeEnc, dst) == 0)
+const assert(offsetof(RangeEnc, dst_cap) == 8)
+const assert(offsetof(RangeEnc, dst_pos) == 16)
+const assert(offsetof(RangeEnc, low) == 24)
+const assert(offsetof(RangeEnc, range) == 32)
+const assert(offsetof(RangeEnc, cache_size) == 40)
+const assert(offsetof(RangeEnc, cache) == 48)
+const assert(offsetof(RangeEnc, err) == 49)
+
+export struct RangeDec
+	src: *const u8
+	src_len: usize
+	src_pos: usize
+	range: u32
+	code: u32
+	err: u32
+	_pad: u32
+end
+
+const assert(sizeof(RangeDec) == 40)
+const assert(offsetof(RangeDec, src) == 0)
+const assert(offsetof(RangeDec, src_len) == 8)
+const assert(offsetof(RangeDec, src_pos) == 16)
+const assert(offsetof(RangeDec, range) == 24)
+const assert(offsetof(RangeDec, code) == 28)
+const assert(offsetof(RangeDec, err) == 32)
+
+region text, align=16
+
+// Carry-propagating LZMA ShiftLow. Returns true on ok, false on dst overflow.
+function _enc_shift_low(enc: *RangeEnc): bool
+	local low: u64 = enc.low
+	local low_hi: u64 = low >> 32
+	local low_lo: u64 = low & 0xFFFFFFFF
+
+	if low_hi ~= 0 or (low_lo >> 24) < 0xFF then
+		local temp: u64 = enc.cache as u64
+		local csz: u64 = enc.cache_size
+		local dst: *u8 = enc.dst
+		local dpos: usize = enc.dst_pos
+		local dcap: usize = enc.dst_cap
+		local ok: bool = true
+		while csz > 0 do
+			if dst == nil or dpos >= dcap then
+				enc.err = 1
+				ok = false
+				break
+			end
+			dst[dpos] = (temp + low_hi) as u8
+			dpos += 1
+			temp = 0xFF
+			csz -= 1
+		end
+		enc.dst_pos = dpos
+		enc.cache_size = csz
+		if not ok then
+			return false
+		end
+		enc.cache = (low_lo >> 24) as u8
+	end
+
+	enc.cache_size = enc.cache_size + 1
+	enc.low = (low_lo & 0x00FFFFFF) << 8
+	return true
+end
+
+// Normalize RangeDec until range >= TOP_VALUE. Returns true on ok, false on EOF.
+function _dec_normalize(dec: *RangeDec): bool
+	local rng: u32 = dec.range
+	local code: u32 = dec.code
+	local pos: usize = dec.src_pos
+	local slen: usize = dec.src_len
+	local src: *const u8 = dec.src
+
+	while rng < TOP_VALUE do
+		if pos >= slen then
+			dec.err = 1
+			return false
+		end
+		code = (code << 8) | (src[pos] as u32)
+		rng = rng << 8
+		pos += 1
+	end
+
+	dec.range = rng
+	dec.code = code
+	dec.src_pos = pos
+	return true
+end
+
+export function enc_init(enc: *RangeEnc, dst: *u8, dst_cap: usize)
+	if enc == nil then return end
+	local cap: usize = dst_cap
+	if dst == nil then
+		cap = 0
+	end
+	enc.dst = dst
+	enc.dst_cap = cap
+	enc.dst_pos = 0
+	enc.low = 0
+	enc.range = 0xFFFFFFFF
+	enc.cache_size = 1
+	enc.cache = 0
+	enc.err = 0
+end
+
+export function enc_bit(enc: *RangeEnc, prob: *u16, bit: u32): bool
+	if enc == nil or prob == nil or enc.err ~= 0 then
+		return false
+	end
+	local p: u32 = prob[0] as u32
+	if p == 0 or p >= BIT_MODEL_TOTAL then
+		enc.err = 1
+		return false
+	end
+
+	local rng: u32 = enc.range
+	local bound: u32 = (rng >> 11) * p
+	if (bit & 1) == 0 then
+		rng = bound
+		p += (BIT_MODEL_TOTAL - p) >> MOVE_BITS
+		prob[0] = p as u16
+	else
+		enc.low = enc.low + (bound as u64)
+		rng -= bound
+		p -= p >> MOVE_BITS
+		prob[0] = p as u16
+	end
+
+	while (rng >> 24) == 0 do
+		rng = rng << 8
+		enc.range = rng
+		if not _enc_shift_low(enc) then
+			return false
+		end
+	end
+	enc.range = rng
+	return true
+end
+
+export function enc_direct(enc: *RangeEnc, val: u32, nbits: u32): bool
+	if enc == nil or enc.err ~= 0 then
+		return false
+	end
+	if nbits == 0 then return true end
+	if nbits > 32 then return false end
+
+	local rng: u32 = enc.range
+	local i: u32 = nbits
+	while i > 0 do
+		i -= 1
+		rng = rng >> 1
+		if ((val >> i) & 1) ~= 0 then
+			enc.low = enc.low + (rng as u64)
+		end
+		if (rng >> 24) == 0 then
+			rng = rng << 8
+			enc.range = rng
+			if not _enc_shift_low(enc) then
+				return false
+			end
+		end
+	end
+	enc.range = rng
+	return true
+end
+
+export function enc_cum(enc: *RangeEnc, cum_low: u32, freq: u32, total: u32): bool
+	if enc == nil or enc.err ~= 0 then
+		return false
+	end
+	if total == 0 or total > TOP_VALUE or freq == 0 or cum_low >= total then
+		return false
+	end
+	if freq > (total - cum_low) then
+		return false
+	end
+
+	local r: u64 = (enc.range as u64) / (total as u64)
+	if r == 0 then
+		enc.err = 1
+		return false
+	end
+
+	enc.low = enc.low + r * (cum_low as u64)
+	local rng: u32 = (r * (freq as u64)) as u32
+	while (rng >> 24) == 0 do
+		rng = rng << 8
+		enc.range = rng
+		if not _enc_shift_low(enc) then
+			return false
+		end
+	end
+	enc.range = rng
+	return true
+end
+
+export function enc_finish(enc: *RangeEnc): (usize, bool)
+	if enc == nil or enc.err ~= 0 then
+		return 0, false
+	end
+	local i: u32 = 0
+	while i < 5 do
+		if not _enc_shift_low(enc) then
+			return 0, false
+		end
+		i += 1
+	end
+	return enc.dst_pos, true
+end
+
+export function dec_init(dec: *RangeDec, src: *const u8, src_len: usize): bool
+	if dec == nil then return false end
+	dec.src = src
+	dec.src_len = src_len
+	dec.src_pos = 0
+	dec.code = 0
+	dec.err = 0
+	dec.range = 0xFFFFFFFF
+
+	if src == nil or src_len < 5 or src[0] ~= 0 then
+		dec.err = 1
+		return false
+	end
+
+	local code: u32 = 0
+	local i: usize = 1
+	while i < 5 do
+		code = (code << 8) | (src[i] as u32)
+		i += 1
+	end
+	dec.code = code
+	dec.src_pos = 5
+	return true
+end
+
+export function dec_init_raw(dec: *RangeDec, src: *const u8, src_len: usize): bool
+	if dec == nil then return false end
+	dec.src = src
+	dec.src_len = src_len
+	dec.src_pos = 0
+	dec.code = 0
+	dec.err = 0
+	dec.range = 0xFFFFFFFF
+
+	if src == nil or src_len < 4 then
+		dec.err = 1
+		return false
+	end
+
+	local code: u32 = 0
+	local i: usize = 0
+	while i < 4 do
+		code = (code << 8) | (src[i] as u32)
+		i += 1
+	end
+	dec.code = code
+	dec.src_pos = 4
+	return true
+end
+
+export function dec_bit(dec: *RangeDec, prob: *u16): (u32, bool)
+	if dec == nil or prob == nil or dec.err ~= 0 then
+		return 0, false
+	end
+	local p: u32 = prob[0] as u32
+	if p == 0 or p >= BIT_MODEL_TOTAL then
+		dec.err = 1
+		return 0, false
+	end
+
+	local rng: u32 = dec.range
+	local code: u32 = dec.code
+	local bound: u32 = (rng >> 11) * p
+	local bit: u32 = 0
+
+	if code < bound then
+		dec.range = bound
+		p += (BIT_MODEL_TOTAL - p) >> MOVE_BITS
+		prob[0] = p as u16
+		bit = 0
+	else
+		dec.range = rng - bound
+		dec.code = code - bound
+		p -= p >> MOVE_BITS
+		prob[0] = p as u16
+		bit = 1
+	end
+
+	if not _dec_normalize(dec) then
+		return 0, false
+	end
+	return bit, true
+end
+
+export function dec_direct(dec: *RangeDec, nbits: u32): (u32, bool)
+	if dec == nil or dec.err ~= 0 then
+		return 0, false
+	end
+	if nbits == 0 then return 0, true end
+	if nbits > 32 then return 0, false end
+
+	local i: u32 = nbits
+	local acc: u32 = 0
+	local rng: u32 = dec.range
+	local code: u32 = dec.code
+	local pos: usize = dec.src_pos
+	local slen: usize = dec.src_len
+	local src: *const u8 = dec.src
+
+	while i > 0 do
+		i -= 1
+		rng = rng >> 1
+		acc = acc << 1
+		if code >= rng then
+			code -= rng
+			acc = acc | 1
+		end
+		if (rng >> 24) == 0 then
+			if pos >= slen then
+				dec.err = 1
+				return 0, false
+			end
+			code = (code << 8) | (src[pos] as u32)
+			rng = rng << 8
+			pos += 1
+		end
+	end
+
+	dec.range = rng
+	dec.code = code
+	dec.src_pos = pos
+	return acc, true
+end
+
+export function dec_get_freq(dec: *RangeDec, total: u32): (u32, bool)
+	if dec == nil or dec.err ~= 0 then
+		return 0, false
+	end
+	if total == 0 or total > TOP_VALUE then
+		return 0, false
+	end
+
+	local r: u64 = (dec.range as u64) / (total as u64)
+	if r == 0 then
+		dec.err = 1
+		return 0, false
+	end
+	local f: u64 = (dec.code as u64) / r
+	if f >= (total as u64) then
+		dec.err = 1
+		return 0, false
+	end
+	return f as u32, true
+end
+
+export function dec_update(dec: *RangeDec, cum_low: u32, freq: u32, total: u32): bool
+	if dec == nil or dec.err ~= 0 then
+		return false
+	end
+	if total == 0 or total > TOP_VALUE or freq == 0 or cum_low >= total then
+		return false
+	end
+	if freq > (total - cum_low) then
+		return false
+	end
+
+	local r: u64 = (dec.range as u64) / (total as u64)
+	if r == 0 then
+		dec.err = 1
+		return false
+	end
+
+	dec.code = dec.code - ((r * (cum_low as u64)) as u32)
+	dec.range = (r * (freq as u64)) as u32
+	return _dec_normalize(dec)
+end
+
+end

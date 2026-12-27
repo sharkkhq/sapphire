@@ -1,0 +1,646 @@
+// Layer 1: Freestanding memory operations; import emits 0 bytes.
+module_version 1, 0, 0
+
+// Retain the original raw-architecture implementations and contracts for `--target x86|aarch64`.
+asm [=[
+if_abi none
+	if_arch aarch64
+		contract copy
+			inputs    x0, x1, x2
+			outputs   x0
+			clobbers  x1..x5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract move
+			inputs    x0, x1, x2
+			outputs   x0
+			clobbers  x1..x5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract set
+			inputs    x0, x1, x2
+			outputs   x0
+			clobbers  x1..x5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract zero
+			inputs    x0, x1
+			outputs   x0
+			clobbers  x1..x4, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract cmp
+			inputs    x0, x1, x2
+			outputs   x0
+			clobbers  x1..x4, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract eq
+			inputs    x0, x1, x2
+			outputs   x0
+			clobbers  x1..x4, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract ct_eq
+			inputs    x0, x1, x2
+			outputs   x0
+			clobbers  x1..x5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract secure_zero
+			inputs    x0, x1
+			outputs   none
+			clobbers  x0, x1
+			stack_max 0
+			stack_net 0
+		end
+	elseif_arch x86_64
+		contract copy
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract move
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract set
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdi, r8
+			stack_max 0
+			stack_net 0
+		end
+		contract zero
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, rdi, r8, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract cmp
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract eq
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract ct_eq
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, r8, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract secure_zero
+			inputs    rdi, rsi
+			outputs   none
+			clobbers  rdi, rsi, flags
+			stack_max 0
+			stack_net 0
+		end
+	end
+region text
+	if_arch aarch64
+		align 4
+		copy:
+			mov x3, x0
+			mov x4, x0
+		.w8:
+			cmp x2, 8
+			b.lo .b1
+			ldr x5, [x1], 8
+			str x5, [x4], 8
+			sub x2, x2, 8
+			b .w8
+		.b1:
+			cbz x2, .done
+			ldrb w5, [x1], 1
+			strb w5, [x4], 1
+			sub x2, x2, 1
+			b .b1
+		.done:
+			mov x0, x3
+			ret
+
+		move:
+			mov x3, x0
+			cmp x0, x1
+			b.eq .done
+			cbz x2, .done
+			cmp x0, x1
+			b.ls .fwd
+			sub x4, x0, x1
+			cmp x4, x2
+			b.hs .fwd
+			add x4, x0, x2
+			add x1, x1, x2
+		.bw8:
+			cmp x2, 8
+			b.lo .bw1
+			sub x1, x1, 8
+			sub x4, x4, 8
+			ldr x5, [x1]
+			str x5, [x4]
+			sub x2, x2, 8
+			b .bw8
+		.bw1:
+			cbz x2, .done
+			sub x1, x1, 1
+			sub x4, x4, 1
+			ldrb w5, [x1]
+			strb w5, [x4]
+			sub x2, x2, 1
+			b .bw1
+		.fwd:
+			mov x4, x0
+		.fw8:
+			cmp x2, 8
+			b.lo .fw1
+			ldr x5, [x1], 8
+			str x5, [x4], 8
+			sub x2, x2, 8
+			b .fw8
+		.fw1:
+			cbz x2, .done
+			ldrb w5, [x1], 1
+			strb w5, [x4], 1
+			sub x2, x2, 1
+			b .fw1
+		.done:
+			mov x0, x3
+			ret
+
+		set:
+			mov x3, x0
+			mov x4, x0
+			and x1, x1, 0xff
+			orr x5, x1, x1, lsl 8
+			orr x5, x5, x5, lsl 16
+			orr x5, x5, x5, lsl 32
+		.w8:
+			cmp x2, 8
+			b.lo .b1
+			str x5, [x4], 8
+			sub x2, x2, 8
+			b .w8
+		.b1:
+			cbz x2, .done
+			strb w1, [x4], 1
+			sub x2, x2, 1
+			b .b1
+		.done:
+			mov x0, x3
+			ret
+
+		zero:
+			mov x3, x0
+			mov x4, x0
+		.w8:
+			cmp x1, 8
+			b.lo .b1
+			str xzr, [x4], 8
+			sub x1, x1, 8
+			b .w8
+		.b1:
+			cbz x1, .done
+			strb wzr, [x4], 1
+			sub x1, x1, 1
+			b .b1
+		.done:
+			mov x0, x3
+			ret
+
+		cmp:
+		.lp:
+			cbz x2, .same
+			ldrb w3, [x0], 1
+			ldrb w4, [x1], 1
+			cmp w3, w4
+			b.ne .diff
+			sub x2, x2, 1
+			b .lp
+		.diff:
+			sub x0, x3, x4
+			ret
+		.same:
+			mov x0, 0
+			ret
+
+		eq:
+		.w8:
+			cmp x2, 8
+			b.lo .b1
+			ldr x3, [x0], 8
+			ldr x4, [x1], 8
+			cmp x3, x4
+			b.ne .no
+			sub x2, x2, 8
+			b .w8
+		.b1:
+			cbz x2, .yes
+			ldrb w3, [x0], 1
+			ldrb w4, [x1], 1
+			cmp w3, w4
+			b.ne .no
+			sub x2, x2, 1
+			b .b1
+		.yes:
+			mov x0, 1
+			ret
+		.no:
+			mov x0, 0
+			ret
+
+		ct_eq:
+			mov w5, 0
+		.lp:
+			cbz x2, .done
+			ldrb w3, [x0], 1
+			ldrb w4, [x1], 1
+			eor w3, w3, w4
+			orr w5, w5, w3
+			sub x2, x2, 1
+			b .lp
+		.done:
+			mov w3, 0
+			mov w4, 0
+			cmp w5, 0
+			cset x0, eq
+			mov w5, 0
+			cmp w0, 0
+			ret
+
+		secure_zero:
+		.lp:
+			cbz x1, .done
+			strb wzr, [x0], 1
+			sub x1, x1, 1
+			b .lp
+		.done:
+			ret
+
+		elseif_arch x86_64
+		copy:
+			mov rax, rdi
+			cmp rdx, 64
+			ja .mid_or_lg
+			cmp rdx, 8
+			jb .lt8
+			cmp rdx, 16
+			jbe .le16
+		.w16:
+			mov rcx, qword [rsi]
+			mov qword [rdi], rcx
+			mov rcx, qword [rsi + 8]
+			mov qword [rdi + 8], rcx
+			add rsi, 16
+			add rdi, 16
+			sub rdx, 16
+			cmp rdx, 16
+			ja .w16
+			cmp rdx, 8
+			jae .le16
+			mov rcx, qword [rsi + rdx - 8]
+			mov qword [rdi + rdx - 8], rcx
+			ret
+		.le16:
+			mov rcx, qword [rsi]
+			mov qword [rdi], rcx
+			mov rcx, qword [rsi + rdx - 8]
+			mov qword [rdi + rdx - 8], rcx
+			ret
+		.lt8:
+			cmp rdx, 4
+			jb .lt4
+			mov ecx, dword [rsi]
+			mov dword [rdi], ecx
+			mov ecx, dword [rsi + rdx - 4]
+			mov dword [rdi + rdx - 4], ecx
+			ret
+		.lt4:
+			test rdx, rdx
+			jz .done
+			movzx ecx, byte [rsi]
+			mov byte [rdi], cl
+			cmp rdx, 2
+			jb .done
+			movzx ecx, word [rsi + rdx - 2]
+			mov word [rdi + rdx - 2], cx
+		.done:
+			ret
+		.mid_or_lg:
+			cmp rdx, 65536
+			ja .lg32
+			mov rcx, rdx
+			rep movsb
+			ret
+		.lg32:
+			cmp rdx, 32
+			jb .lg_tail
+			mov rcx, qword [rsi]
+			mov qword [rdi], rcx
+			mov rcx, qword [rsi + 8]
+			mov qword [rdi + 8], rcx
+			mov rcx, qword [rsi + 16]
+			mov qword [rdi + 16], rcx
+			mov rcx, qword [rsi + 24]
+			mov qword [rdi + 24], rcx
+			add rsi, 32
+			add rdi, 32
+			sub rdx, 32
+			jmp .lg32
+		.lg_tail:
+			mov rcx, rdx
+			rep movsb
+			ret
+
+		move:
+			mov rax, rdi
+			cmp rdi, rsi
+			je .done
+			test rdx, rdx
+			jz .done
+			cmp rdi, rsi
+			jbe .fwd
+			mov rcx, rdi
+			sub rcx, rsi
+			cmp rcx, rdx
+			jae .fwd
+			add rdi, rdx
+			add rsi, rdx
+		.bw8:
+			cmp rdx, 8
+			jb .bw1
+			sub rsi, 8
+			sub rdi, 8
+			mov rcx, qword [rsi]
+			mov qword [rdi], rcx
+			sub rdx, 8
+			jmp .bw8
+		.bw1:
+			test rdx, rdx
+			jz .done
+			sub rsi, 1
+			sub rdi, 1
+			mov cl, byte [rsi]
+			mov byte [rdi], cl
+			sub rdx, 1
+			jmp .bw1
+		.fwd:
+			mov rcx, rdx
+			rep movsb
+		.done:
+			ret
+
+		set:
+			mov r8, rdi
+			mov eax, esi
+			mov rcx, rdx
+			rep stosb
+			mov rax, r8
+			ret
+
+		zero:
+			mov r8, rdi
+			xor eax, eax
+			mov rcx, rsi
+			rep stosb
+			mov rax, r8
+			ret
+
+		cmp:
+		.lp:
+			test rdx, rdx
+			jz .same
+			movzx eax, byte [rdi]
+			movzx ecx, byte [rsi]
+			cmp eax, ecx
+			jne .diff
+			add rdi, 1
+			add rsi, 1
+			sub rdx, 1
+			jmp .lp
+		.diff:
+			sub rax, rcx
+			ret
+		.same:
+			xor eax, eax
+			ret
+
+		eq:
+		.w8:
+			cmp rdx, 8
+			jb .b1
+			mov rax, qword [rdi]
+			mov rcx, qword [rsi]
+			cmp rax, rcx
+			jne .no
+			add rdi, 8
+			add rsi, 8
+			sub rdx, 8
+			jmp .w8
+		.b1:
+			test rdx, rdx
+			jz .yes
+			movzx eax, byte [rdi]
+			movzx ecx, byte [rsi]
+			cmp eax, ecx
+			jne .no
+			add rdi, 1
+			add rsi, 1
+			sub rdx, 1
+			jmp .b1
+		.yes:
+			mov eax, 1
+			ret
+		.no:
+			xor eax, eax
+			ret
+
+		ct_eq:
+			xor r8d, r8d
+		.lp:
+			test rdx, rdx
+			jz .done
+			movzx eax, byte [rdi]
+			movzx ecx, byte [rsi]
+			xor eax, ecx
+			or r8d, eax
+			add rdi, 1
+			add rsi, 1
+			sub rdx, 1
+			jmp .lp
+		.done:
+			xor ecx, ecx
+			xor eax, eax
+			test r8d, r8d
+			sete al
+			xor r8d, r8d
+			ret
+
+		secure_zero:
+		.lp:
+			test rsi, rsi
+			jz .done
+			mov byte [rdi], 0
+			add rdi, 1
+			sub rsi, 1
+			jmp .lp
+		.done:
+			ret
+		else
+			assert 0
+	end
+end
+else
+]=]
+
+region text
+
+// Non-overlapping copy; use move when the ranges may overlap.
+export function copy(dst: *u8, src: *const u8, len: usize): *u8
+	local i: usize = 0
+	while len - i >= 8 do
+		local d = (dst as usize + i) as *u64
+		local s = (src as usize + i) as *const u64
+		d[0] = s[0]
+		i += 8
+	end
+	while i < len do
+		dst[i] = src[i]
+		i += 1
+	end
+	return dst
+end
+
+export function move(dst: *u8, src: *const u8, len: usize): *u8
+	local d = dst as usize
+	local s = src as usize
+	if d == s or len == 0 then return dst end
+	if d > s and d - s < len then
+		local i = len
+		while i >= 8 do
+			i -= 8
+			local out = (d + i) as *u64
+			local input = (s + i) as *const u64
+			out[0] = input[0]
+		end
+		while i > 0 do
+			i -= 1
+			dst[i] = src[i]
+		end
+	else
+		local i: usize = 0
+		while len - i >= 8 do
+			local out = (d + i) as *u64
+			local input = (s + i) as *const u64
+			out[0] = input[0]
+			i += 8
+		end
+		while i < len do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+	return dst
+end
+
+export function set(dst: *u8, val: u8, len: usize): *u8
+	local i: usize = 0
+	local word = (val as u64) * 0x0101010101010101
+	while len - i >= 8 do
+		local out = (dst as usize + i) as *u64
+		out[0] = word
+		i += 8
+	end
+	while i < len do
+		dst[i] = val
+		i += 1
+	end
+	return dst
+end
+
+export function zero(dst: *u8, len: usize): *u8
+	local i: usize = 0
+	while len - i >= 8 do
+		local out = (dst as usize + i) as *u64
+		out[0] = 0
+		i += 8
+	end
+	while i < len do
+		dst[i] = 0
+		i += 1
+	end
+	return dst
+end
+
+export function cmp(a: *const u8, b: *const u8, len: usize): i64
+	local i: usize = 0
+	while i < len do
+		local av = a[i] as i64
+		local bv = b[i] as i64
+		if av ~= bv then return av - bv end
+		i += 1
+	end
+	return 0
+end
+
+export function eq(a: *const u8, b: *const u8, len: usize): bool
+	local i: usize = 0
+	while len - i >= 8 do
+		local aa = (a as usize + i) as *const u64
+		local bb = (b as usize + i) as *const u64
+		if aa[0] ~= bb[0] then return false end
+		i += 8
+	end
+	while i < len do
+		if a[i] ~= b[i] then return false end
+		i += 1
+	end
+	return true
+end
+
+// The accumulator is updated for every byte, without data-dependent early exits.
+export function ct_eq(a: *const u8, b: *const u8, len: usize): bool
+	local acc: u8 = 0
+	local i: usize = 0
+	while i < len do
+		acc |= a[i] ^ b[i]
+		i += 1
+	end
+	return acc == 0
+end
+
+// Keep a separate, explicit byte store loop for secure erasure.
+export function secure_zero(dst: *u8, len: usize)
+	local i: usize = 0
+	while i < len do
+		dst[i] = 0
+		i += 1
+	end
+end
+
+end
+asm [=[
+end
+]=]
