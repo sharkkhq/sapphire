@@ -233,6 +233,9 @@ assemble_file:
 				mem64[state + sapphire.ST_SYM_HT_CNT] = t0
 				mem64[state + sapphire.ST_LOC_HT_CNT] = t0
 				// A serve or fix trial may inherit pointers into a discarded arena.
+				mem64[state + sapphire.ST_NEG_PROBES] = t0
+				mem64[state + sapphire.ST_NEG_PROBE_LEN] = t0
+				mem64[state + sapphire.ST_NEG_PROBE_CAP] = t0
 				mem64[state + sapphire.ST_FRAG_CAPS] = t0
 				mem64[state + sapphire.ST_FRAG_CAP_LEN] = t0
 				mem64[state + sapphire.ST_FRAG_CAP_CAP] = t0
@@ -2073,6 +2076,10 @@ _emit_fragment:
 						mem64[r0 + t0] = t1
 						t0 += 8
 					end
+					t0 = sapphire.STMT_INSN
+					mem32[r0 + sapphire.SN_KIND] = t0:32
+					t0 = 64
+					mem16[r0 + sapphire.SN_BITS] = t0:32
 					t0 = mem64[entry + st.FragSrcMap.file]
 					mem64[r0 + sapphire.SN_FILE] = t0
 					t0 = mem64[entry + st.FragSrcMap.line]
