@@ -444,6 +444,7 @@ end
 
 export function x448_shared_secret(out56: *u8, priv56: *const u8, peer56: *const u8): bool
 	local k: U448; local x1: U448; local x2: U448; local z2: U448; local x3: U448; local z3: U448; local a: U448; local aa: U448; local b: U448; local bb: U448; local e: U448; local c: U448; local d: U448; local da: U448; local cb: U448
+	defer ct.memzero(&k as *u8, sizeof(U448))
 		_u448_copy(&k, priv56 as *const U448); local kb = &k as *u8; kb[0] &= 252; kb[55] |= 128
 		_u448_mont_mul(&x1, peer56 as *const U448, table__c448_p_r2() as *const U448, table__c448_p()); _u448_copy(&x2, table__c448_p_r() as *const U448); _u448_zero(&z2); _u448_copy(&x3, &x1); _u448_copy(&z3, table__c448_p_r() as *const U448)
 		local swap: u64 = 0; local i: usize = 448
@@ -463,12 +464,17 @@ end
 
 export function ed448_pubkey(pub57: *u8, seed57: *const u8)
 	local h: [114]u8; local b: Ed448Point; local r: Ed448Point
+	defer ct.memzero(&h[0], 114)
 		sha3.shake256(seed57, 57, &h[0], 114); h[0] &= 252; h[55] |= 128; _ed_load_base(&b); _ed_mul(&r, &h[0] as *const U448, &b); _ed_encode(pub57, &r)
 end
 
 export function ed448_sign(p: *const Ed448SignParams): bool
 	if p.ctx_len > 255 then return false end
 		local h: [114]u8; local tmp: [114]u8; local r: U448; local k: U448; local s: U448; local b: Ed448Point; local q: Ed448Point; local st: sha3.Sha3State
+		defer ct.memzero(&h[0], 114)
+		defer ct.memzero(&tmp[0], 114)
+		defer ct.memzero(&r as *u8, sizeof(U448))
+		defer ct.memzero(&k as *u8, sizeof(U448))
 		sha3.shake256(p.seed57 as *const u8, 57, &h[0], 114); h[0] &= 252; h[55] |= 128
 		_dom4_init(&st, p.ctx as *const u8, p.ctx_len as usize); sha3.absorb(&st, &h[57], 57); if p.msg_len ~= 0 then sha3.absorb(&st, p.msg as *const u8, p.msg_len as usize) end; sha3.finish(&st, &tmp[0], 114); _sc_reduce114(&r, &tmp[0])
 		_ed_load_base(&b); _ed_mul(&q, &r, &b); local sig = p.sig114 as *u8; _ed_encode(sig, &q)

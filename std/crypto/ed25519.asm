@@ -306,6 +306,21 @@ else
 		stack_net 0
 	end
 end
+if_arch x86
+	contract _zero_bytes
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _zero_bytes
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
 // hydro: function pubkey(pub32: *u8, seed32: *const u8)
 if_arch x86
 	contract pubkey
@@ -1971,11 +1986,38 @@ _fe_eq:
 		ret
 	end
 
-// @hydro-local pubkey pub32 *u8 ed25519.hydro 241 1 0 0 8 7
-// @hydro-local pubkey seed32 const*u8 ed25519.hydro 241 1 1 0 8 7
-// @hydro-local pubkey h [64]u8 ed25519.hydro 242 0 0 16 64 2
-// @hydro-local pubkey a GeExt ed25519.hydro 242 0 0 80 160 2
+// @hydro-local _zero_bytes dst *u8 ed25519.hydro 241 2 0 0 8 7
+// @hydro-local _zero_bytes len usize ed25519.hydro 241 2 1 0 8 7
+// @hydro-local _zero_bytes i usize ed25519.hydro 242 2 3 0 8 6
 // @loc ed25519.hydro:241
+align 4
+_zero_bytes:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		// @loc ed25519.hydro:242
+		r_s8 = 0
+		// @loc ed25519.hydro:243
+		.L50:
+		if r_s8 >=u r_s6 then
+			goto .L51
+		end
+		t0 = 0
+		mem8[r_s5 + r_s8] = t0
+		r_s8 += 1
+		goto .L50
+		.L51:
+		.L49:
+		ret
+	end
+
+// @hydro-local pubkey pub32 *u8 ed25519.hydro 246 1 0 0 8 7
+// @hydro-local pubkey seed32 const*u8 ed25519.hydro 246 1 1 0 8 7
+// @hydro-local pubkey h [64]u8 ed25519.hydro 247 0 0 32 64 2
+// @hydro-local pubkey a GeExt ed25519.hydro 247 0 0 96 160 2
+// @loc ed25519.hydro:246
 align 4
 pubkey:
 	do
@@ -1983,11 +2025,11 @@ pubkey:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, l2: u8[64], l3: u8[160]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l2: u8[64], l3: u8[160]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc ed25519.hydro:242
-			// @loc ed25519.hydro:243
+			// @loc ed25519.hydro:247
+			// @loc ed25519.hydro:249
 			a0 := r_s1
 			a1 = 32
 			addr_stack @t0, frame.l2
@@ -2030,7 +2072,7 @@ pubkey:
 			t0 |= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc ed25519.hydro:244
+			// @loc ed25519.hydro:250
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -2050,20 +2092,29 @@ pubkey:
 			addr_stack @t0, frame.l3
 			a1 := t0
 			invoke ge_tobytes
-			.L49:
+			// @loc ed25519.hydro:248
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			.L52:
 		end
 		ret
 	end
 
-// @hydro-local sign params const*SignParams ed25519.hydro 247 1 0 0 8 7
-// @hydro-local sign h [64]u8 ed25519.hydro 248 0 0 16 64 2
-// @hydro-local sign hash [64]u8 ed25519.hydro 248 0 0 80 64 2
-// @hydro-local sign r [32]u8 ed25519.hydro 248 0 0 144 32 2
-// @hydro-local sign k [32]u8 ed25519.hydro 248 0 0 176 32 2
-// @hydro-local sign a GeExt ed25519.hydro 248 0 0 208 160 2
-// @hydro-local sign ctx s512.Sha512Ctx ed25519.hydro 248 0 0 368 216 2
-// @hydro-local sign sig *u8 ed25519.hydro 249 1 1 0 8 6
-// @loc ed25519.hydro:247
+// @hydro-local sign params const*SignParams ed25519.hydro 253 1 0 0 8 7
+// @hydro-local sign h [64]u8 ed25519.hydro 254 0 0 32 64 2
+// @hydro-local sign hash [64]u8 ed25519.hydro 254 0 0 96 64 2
+// @hydro-local sign r [32]u8 ed25519.hydro 254 0 0 160 32 2
+// @hydro-local sign k [32]u8 ed25519.hydro 254 0 0 192 32 2
+// @hydro-local sign a GeExt ed25519.hydro 254 0 0 224 160 2
+// @hydro-local sign ctx s512.Sha512Ctx ed25519.hydro 254 0 0 384 216 2
+// @hydro-local sign sig *u8 ed25519.hydro 259 1 1 0 8 6
+// @loc ed25519.hydro:253
 align 4
 sign:
 	do
@@ -2071,13 +2122,13 @@ sign:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, l1: u8[64], l2: u8[64], l3: u8[32], l4: u8[32], l5: u8[160], l6: u8[216]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l1: u8[64], l2: u8[64], l3: u8[32], l4: u8[32], l5: u8[160], l6: u8[216]), align 16
 			r_s0 := a0
-			// @loc ed25519.hydro:248
-			// @loc ed25519.hydro:249
+			// @loc ed25519.hydro:254
+			// @loc ed25519.hydro:259
 			t0 = mem64[r_s0]
 			r_s1 := t0
-			// @loc ed25519.hydro:250
+			// @loc ed25519.hydro:260
 			t0 = mem64[r_s0 + 24]
 			a0 := t0
 			a1 = 32
@@ -2121,7 +2172,7 @@ sign:
 			t0 |= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc ed25519.hydro:251
+			// @loc ed25519.hydro:261
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke s512.init
@@ -2164,7 +2215,7 @@ sign:
 			t0 += t1
 			a1 := t0
 			invoke sc_reduce
-			// @loc ed25519.hydro:252
+			// @loc ed25519.hydro:262
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -2184,7 +2235,7 @@ sign:
 			addr_stack @t0, frame.l5
 			a1 := t0
 			invoke ge_tobytes
-			// @loc ed25519.hydro:253
+			// @loc ed25519.hydro:263
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke s512.init
@@ -2228,7 +2279,7 @@ sign:
 			t0 += t1
 			a1 := t0
 			invoke sc_reduce
-			// @loc ed25519.hydro:254
+			// @loc ed25519.hydro:264
 			t0 = 32
 			t1 := r_s1
 			t0 += t1
@@ -2252,23 +2303,59 @@ sign:
 			t0 += t1
 			a3 := t0
 			invoke sc_muladd
-			.L50:
+			// @loc ed25519.hydro:258
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc ed25519.hydro:257
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc ed25519.hydro:256
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			// @loc ed25519.hydro:255
+			addr_stack @t0, frame.l1
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			.L53:
 		end
 		ret
 	end
 
-// @hydro-local verify sig64 const*u8 ed25519.hydro 257 1 0 0 8 7
-// @hydro-local verify msg const*u8 ed25519.hydro 257 1 2 0 8 7
-// @hydro-local verify msg_len usize ed25519.hydro 257 1 3 0 8 7
-// @hydro-local verify pub32 const*u8 ed25519.hydro 257 1 1 0 8 7
-// @hydro-local verify h [64]u8 ed25519.hydro 258 0 0 16 64 2
-// @hydro-local verify k [32]u8 ed25519.hydro 258 0 0 80 32 2
-// @hydro-local verify enc [32]u8 ed25519.hydro 258 0 0 112 32 2
-// @hydro-local verify a GeExt ed25519.hydro 258 0 0 144 160 2
-// @hydro-local verify b GeExt ed25519.hydro 258 0 0 304 160 2
-// @hydro-local verify c GeExt ed25519.hydro 258 0 0 464 160 2
-// @hydro-local verify ctx s512.Sha512Ctx ed25519.hydro 258 0 0 624 216 2
-// @loc ed25519.hydro:257
+// @hydro-local verify sig64 const*u8 ed25519.hydro 267 1 0 0 8 7
+// @hydro-local verify msg const*u8 ed25519.hydro 267 1 2 0 8 7
+// @hydro-local verify msg_len usize ed25519.hydro 267 1 3 0 8 7
+// @hydro-local verify pub32 const*u8 ed25519.hydro 267 1 1 0 8 7
+// @hydro-local verify h [64]u8 ed25519.hydro 268 0 0 16 64 2
+// @hydro-local verify k [32]u8 ed25519.hydro 268 0 0 80 32 2
+// @hydro-local verify enc [32]u8 ed25519.hydro 268 0 0 112 32 2
+// @hydro-local verify a GeExt ed25519.hydro 268 0 0 144 160 2
+// @hydro-local verify b GeExt ed25519.hydro 268 0 0 304 160 2
+// @hydro-local verify c GeExt ed25519.hydro 268 0 0 464 160 2
+// @hydro-local verify ctx s512.Sha512Ctx ed25519.hydro 268 0 0 624 216 2
+// @loc ed25519.hydro:267
 align 4
 verify:
 	do
@@ -2281,8 +2368,8 @@ verify:
 			r_s2 := a1
 			r_s3 := a2
 			r_s1 := a3
-			// @loc ed25519.hydro:258
-			// @loc ed25519.hydro:259
+			// @loc ed25519.hydro:268
+			// @loc ed25519.hydro:269
 			t0 = 32
 			t1 := r_s0
 			t0 += t1
@@ -2290,36 +2377,36 @@ verify:
 			invoke sc_is_canonical
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L52
+				goto .L55
 			end
 			r0 = 0
-			goto .L51
-			.L52:
-			// @loc ed25519.hydro:260
+			goto .L54
+			.L55:
+			// @loc ed25519.hydro:270
 			addr_stack @t0, frame.l7
 			a0 := t0
 			a1 := r_s1
 			invoke ge_frombytes
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L53
+				goto .L56
 			end
 			r0 = 0
-			goto .L51
-			.L53:
-			// @loc ed25519.hydro:261
+			goto .L54
+			.L56:
+			// @loc ed25519.hydro:271
 			addr_stack @t0, frame.l8
 			a0 := t0
 			a1 := r_s0
 			invoke ge_frombytes
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L54
+				goto .L57
 			end
 			r0 = 0
-			goto .L51
-			.L54:
-			// @loc ed25519.hydro:262
+			goto .L54
+			.L57:
+			// @loc ed25519.hydro:272
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke s512.init
@@ -2360,7 +2447,7 @@ verify:
 			t0 += t1
 			a1 := t0
 			invoke sc_reduce
-			// @loc ed25519.hydro:263
+			// @loc ed25519.hydro:273
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 32
@@ -2406,7 +2493,7 @@ verify:
 			addr_stack @t0, frame.l8
 			a1 := t0
 			invoke ge_tobytes
-			// @loc ed25519.hydro:264
+			// @loc ed25519.hydro:274
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2416,7 +2503,7 @@ verify:
 			a1 := r_s0
 			a2 = 32
 			invoke _eq
-			.L51:
+			.L54:
 		end
 		ret
 	end
@@ -2425,7 +2512,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/crypto/ed25519.hydro ver=1.0.0 blake3=66ff9ce0e42f13196b61f4eefdd431232fd1008f3cabbb4d0d017e728438127e
+// @hydro-input kind=hydro path=std/crypto/ed25519.hydro ver=1.0.0 blake3=2ed2278749632d6b5459e4e5c127809606e4a45cc0d29979bfc050f67f58a3a4
 // @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=98ea4f7085ee14dc30f49caee46a840d85bbb7e9e0e3fab829c3f725fa3e8834
 // @hydro-input kind=asm path=std/crypto/sha512.asm ver=1.0.0 blake3=118d83bd94d0e4e79cf291b9351d65e2d18276de9b95235cf7cf866a70e87928
 // @hydro-provenance-end

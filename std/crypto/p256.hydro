@@ -628,6 +628,7 @@ end
 
 export function pubkey(pub65: *u8, priv32: *const u8): bool
 	local d: U256; local x: U256; local y: U256; local g: P256Point; local r: P256Point
+	defer u256_zero(&d)
 		u256_from_be(&d, priv32)
 		if not (u256_cmp_lt(&d, table_p256_n() as *const U256) and not u256_is_zero(&d)) then return false end
 		p256_load_gen(&g); point_mul(&r, &d, &g)
@@ -638,6 +639,7 @@ end
 
 export function shared_secret(shared32: *u8, priv32: *const u8, peer_pub65: *const u8): bool
 	local d: U256; local x: U256; local y: U256; local q: P256Point; local r: P256Point
+	defer u256_zero(&d)
 		u256_from_be(&d, priv32)
 		if not (u256_cmp_lt(&d, table_p256_n() as *const U256) and not u256_is_zero(&d)) then return false end
 		if not point_decode(&q, peer_pub65) then return false end
@@ -648,6 +650,8 @@ end
 
 export function sign_k(sig64: *u8, hash32: *const u8, priv32: *const u8, k32: *const u8): bool
 	local d: U256; local k: U256; local z: U256; local r: U256; local s: U256; local t: U256; local x: U256; local y: U256; local g: P256Point; local q: P256Point
+	defer u256_zero(&d)
+	defer u256_zero(&k)
 		u256_from_be(&d, priv32); u256_from_be(&k, k32); u256_from_be(&z, hash32)
 		if not (u256_cmp_lt(&d, table_p256_n() as *const U256) and not u256_is_zero(&d)) or not (u256_cmp_lt(&k, table_p256_n() as *const U256) and not u256_is_zero(&k)) then return false end
 		u256_reduce_once(&z, &z, table_p256_n() as *const U256)

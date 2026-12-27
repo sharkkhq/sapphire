@@ -4377,6 +4377,7 @@
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [
+        "std/crypto/ct.asm",
         "std/crypto/sha3.asm"
       ],
       "disposition": "hydro_canonical",
@@ -5523,6 +5524,7 @@
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [
+        "std/crypto/ct.asm",
         "std/crypto/sha256.asm"
       ],
       "disposition": "hydro_canonical",

@@ -3390,8 +3390,6 @@ decaps:
 			goto .L94
 			.L100:
 			// @loc mlkem.hydro:742
-			r_s1 = 0
-			// @loc mlkem.hydro:743
 			a0 := r_s3
 			t0 = 5632
 			t1 := r_s0
@@ -3400,11 +3398,8 @@ decaps:
 			a2 = mem64[stack + frame.l2]
 			invoke ct.eq
 			t0 := r0
-			if t0 ~= 0 then
-				// @loc mlkem.hydro:744
-				r_s1 = 1
-			end
-			// @loc mlkem.hydro:747
+			r_s1 := t0
+			// @loc mlkem.hydro:744
 			a0 = mem64[stack + frame.l5]
 			t0 = 7840
 			t1 := r_s0
@@ -3412,7 +3407,7 @@ decaps:
 			a1 := t0
 			a2 = 32
 			invoke _memcpy
-			// @loc mlkem.hydro:748
+			// @loc mlkem.hydro:745
 			a0 = mem64[stack + frame.l5]
 			t0 = 7776
 			t1 := r_s0
@@ -3421,11 +3416,11 @@ decaps:
 			a2 = 32
 			a3 := r_s1
 			invoke ct.cmov
-			// @loc mlkem.hydro:750
+			// @loc mlkem.hydro:747
 			a0 := r_s0
 			a1 = 8192
 			invoke ct.memzero
-			// @loc mlkem.hydro:751
+			// @loc mlkem.hydro:748
 			r0 = 1
 			.L94:
 		end
@@ -3437,6 +3432,6 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/crypto/ct.asm ver=1.0.0 blake3=2f87d1d146aebbb8710e0c3747edd39f56fac4bc0e3d8671d142dacb7c345d65
-// @hydro-input kind=hydro path=std/crypto/mlkem.hydro ver=1.0.0 blake3=5c3f0bd31b1196d3773bd245391f820c17929cce119ab7fa9b45ae20623168c3
+// @hydro-input kind=hydro path=std/crypto/mlkem.hydro ver=1.0.0 blake3=2a2a3cb07cd7a88b861f7d49c7cfbb62c268b6ab9c40b2aa256720a0dc91b1f0
 // @hydro-input kind=asm path=std/crypto/sha3.asm ver=1.0.0 blake3=7e17a432bacd479f7494aa4ae9fcc973de6352100be30a25b7f77ac7761b8eef
 // @hydro-provenance-end

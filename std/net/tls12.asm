@@ -14530,15 +14530,15 @@ end
 // @hydro-input kind=asm path=std/crypto/aes_gcm.asm ver=1.0.0 blake3=81fafe7c4a630fcf8054f1a97977221b7907288a2c844e834b61d7576c04460b
 // @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=4f5b5d9a1edd1babe89b303016e97e08911596df7610937d1aedd75fa1261ba4
 // @hydro-input kind=asm path=std/crypto/csprng.asm ver=1.0.0 blake3=98da279e82e30a55578c5eae78a3be7b5daf0ae3877708098fd68daf3d36c9f2
-// @hydro-input kind=asm path=std/crypto/ed25519.asm ver=1.0.0 blake3=cd65fc27348a982734e74faf7556c1ed27bcf6c840bcf2e4520755be35fc9899
+// @hydro-input kind=asm path=std/crypto/ed25519.asm ver=1.0.0 blake3=d4d666ed0078d6c4c63f7a5c96a6f3393b38a5d19ac3f3d6638d09aa427cfd27
 // @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=98ea4f7085ee14dc30f49caee46a840d85bbb7e9e0e3fab829c3f725fa3e8834
-// @hydro-input kind=asm path=std/crypto/p256.asm ver=1.0.0 blake3=50e121dc6e12a499361764a4f79699c625437644289b1caa44e2572c15834b9c
-// @hydro-input kind=asm path=std/crypto/p384.asm ver=1.0.0 blake3=78a06b611740b3ab6fcc99d00b8f44617eee66c069168e7fd442c5fe8dfe2315
+// @hydro-input kind=asm path=std/crypto/p256.asm ver=1.0.0 blake3=b18de1de21709cf4df2badc3f415daa3b8ad90b7f7d693dc4c943737ec7f1043
+// @hydro-input kind=asm path=std/crypto/p384.asm ver=1.0.0 blake3=faa1d3d060070f87a476d5c15879af7a430f5417bfa9456fc0f007e4d02d2960
 // @hydro-input kind=asm path=std/crypto/rsa_verify.asm ver=1.0.0 blake3=6b52a920b2f82ee102b162bc0f834d90954e535e519bb77f85d324a0911e05ab
 // @hydro-input kind=asm path=std/crypto/sha256.asm ver=1.0.0 blake3=94ad3451b0ee34fe5e3de889bd85f57d496ee880d33fef94e0c7daeba0d89262
 // @hydro-input kind=asm path=std/crypto/sha512.asm ver=1.0.0 blake3=118d83bd94d0e4e79cf291b9351d65e2d18276de9b95235cf7cf866a70e87928
 // @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=90188ec9bf3756d9bdc3ce4554f43c38eee52333acf2e35b651d9c63dbcc366d
-// @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=692551e693de33f1f8c3b0e34f895a08ed717d28ac82ea8c338e7c23e1c770d4
+// @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=7429df9a4447184dfd932b5d50004d7656c4278595171de84293e44abd684019
 // @hydro-input kind=hydro path=std/net/tls12.hydro ver=1.0.0 blake3=59cebf4b7a01ef144577cc29ee64f6ff8fbfafc239a512eec2c4a90b9fa0dcac
 // @hydro-input kind=asm path=std/parse/asn1.asm ver=1.0.0 blake3=ebf35d6650d9d281498fbed4a680dd890cf79ff85bfd8329536f5a3e0a73fce7
 // @hydro-provenance-end

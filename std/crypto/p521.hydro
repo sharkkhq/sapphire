@@ -479,6 +479,7 @@ end
 
 export function pubkey(pub133: *u8, priv66: *const u8): bool
 	local d: U521; local x: U521; local y: U521; local g: P521Point; local r: P521Point
+	defer _u521_zero(&d)
 		_u521_from_be(&d, priv66)
 		if not (_u521_cmp_lt(&d, table__p521_n() as *const U521) and not _u521_is_zero(&d)) then return false end
 		_point_load_gen(&g); _point_mul(&r, &d, &g)
@@ -489,6 +490,7 @@ end
 
 export function shared_secret(shared66: *u8, priv66: *const u8, peer_pub133: *const u8): bool
 	local d: U521; local x: U521; local y: U521; local q: P521Point; local r: P521Point
+	defer _u521_zero(&d)
 		_u521_from_be(&d, priv66)
 		if not (_u521_cmp_lt(&d, table__p521_n() as *const U521) and not _u521_is_zero(&d)) then return false end
 		if not _point_decode(&q, peer_pub133) then return false end
@@ -499,6 +501,8 @@ end
 
 export function sign_k(sig132: *u8, hash66: *const u8, priv66: *const u8, k66: *const u8): bool
 	local d: U521; local k: U521; local z: U521; local r: U521; local s: U521; local t: U521; local x: U521; local y: U521; local g: P521Point; local q: P521Point
+	defer _u521_zero(&d)
+	defer _u521_zero(&k)
 		_u521_from_be(&d, priv66); _u521_from_be(&k, k66); _u521_from_be(&z, hash66)
 		if not (_u521_cmp_lt(&d, table__p521_n() as *const U521) and not _u521_is_zero(&d)) or not (_u521_cmp_lt(&k, table__p521_n() as *const U521) and not _u521_is_zero(&k)) then return false end
 		_u521_reduce_once(&z, &z, table__p521_n() as *const U521)

@@ -739,10 +739,7 @@ export function decaps(p: *const MlkemParams): bool
 	end
 
 	// 5. Constant-time comparison c == c' and selection between K' and K_bar
-	local eq_ok: u64 = 0
-	if ct.eq(ct_in, &scr[_SCR_CT_PRIME], ct_sz) then
-		eq_ok = 1
-	end
+	local eq_ok: u64 = ct.eq(ct_in, &scr[_SCR_CT_PRIME], ct_sz) as u64
 
 	_memcpy(ss, &scr[_SCR_KBAR], 32)
 	ct.cmov(ss, &scr[_SCR_KR], 32, eq_ok)

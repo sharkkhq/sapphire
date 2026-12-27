@@ -2,6 +2,7 @@
 
 module_version 1, 0, 0
 import "std/crypto/sha3.asm" as sha3
+import "std/crypto/ct.asm" as ct
 X448_KEY_SIZE = 56
 ED448_SEED_SIZE = 57
 ED448_PUBKEY_SIZE = 57
@@ -4092,25 +4093,25 @@ _dom4_init:
 // @hydro-local x448_shared_secret out56 *u8 curve448.hydro 445 1 3 0 8 7
 // @hydro-local x448_shared_secret priv56 const*u8 curve448.hydro 445 1 0 0 8 7
 // @hydro-local x448_shared_secret peer56 const*u8 curve448.hydro 445 1 1 0 8 7
-// @hydro-local x448_shared_secret k U448 curve448.hydro 446 0 0 24 56 2
-// @hydro-local x448_shared_secret x1 U448 curve448.hydro 446 0 0 80 56 2
-// @hydro-local x448_shared_secret x2 U448 curve448.hydro 446 0 0 136 56 2
-// @hydro-local x448_shared_secret z2 U448 curve448.hydro 446 0 0 192 56 2
-// @hydro-local x448_shared_secret x3 U448 curve448.hydro 446 0 0 248 56 2
-// @hydro-local x448_shared_secret z3 U448 curve448.hydro 446 0 0 304 56 2
-// @hydro-local x448_shared_secret a U448 curve448.hydro 446 0 0 360 56 2
-// @hydro-local x448_shared_secret aa U448 curve448.hydro 446 0 0 416 56 2
-// @hydro-local x448_shared_secret b U448 curve448.hydro 446 0 0 472 56 2
-// @hydro-local x448_shared_secret bb U448 curve448.hydro 446 0 0 528 56 2
-// @hydro-local x448_shared_secret e U448 curve448.hydro 446 0 0 584 56 2
-// @hydro-local x448_shared_secret c U448 curve448.hydro 446 0 0 640 56 2
-// @hydro-local x448_shared_secret d U448 curve448.hydro 446 0 0 696 56 2
-// @hydro-local x448_shared_secret da U448 curve448.hydro 446 0 0 752 56 2
-// @hydro-local x448_shared_secret cb U448 curve448.hydro 446 0 0 808 56 2
-// @hydro-local x448_shared_secret kb *u8 curve448.hydro 447 1 0 0 8 6
-// @hydro-local x448_shared_secret swap u64 curve448.hydro 449 1 2 0 8 6
-// @hydro-local x448_shared_secret i usize curve448.hydro 449 1 0 0 8 6
-// @hydro-local x448_shared_secret bit u64 curve448.hydro 451 1 1 0 8 6
+// @hydro-local x448_shared_secret k U448 curve448.hydro 446 0 0 40 56 2
+// @hydro-local x448_shared_secret x1 U448 curve448.hydro 446 0 0 96 56 2
+// @hydro-local x448_shared_secret x2 U448 curve448.hydro 446 0 0 152 56 2
+// @hydro-local x448_shared_secret z2 U448 curve448.hydro 446 0 0 208 56 2
+// @hydro-local x448_shared_secret x3 U448 curve448.hydro 446 0 0 264 56 2
+// @hydro-local x448_shared_secret z3 U448 curve448.hydro 446 0 0 320 56 2
+// @hydro-local x448_shared_secret a U448 curve448.hydro 446 0 0 376 56 2
+// @hydro-local x448_shared_secret aa U448 curve448.hydro 446 0 0 432 56 2
+// @hydro-local x448_shared_secret b U448 curve448.hydro 446 0 0 488 56 2
+// @hydro-local x448_shared_secret bb U448 curve448.hydro 446 0 0 544 56 2
+// @hydro-local x448_shared_secret e U448 curve448.hydro 446 0 0 600 56 2
+// @hydro-local x448_shared_secret c U448 curve448.hydro 446 0 0 656 56 2
+// @hydro-local x448_shared_secret d U448 curve448.hydro 446 0 0 712 56 2
+// @hydro-local x448_shared_secret da U448 curve448.hydro 446 0 0 768 56 2
+// @hydro-local x448_shared_secret cb U448 curve448.hydro 446 0 0 824 56 2
+// @hydro-local x448_shared_secret kb *u8 curve448.hydro 448 1 0 0 8 6
+// @hydro-local x448_shared_secret swap u64 curve448.hydro 450 1 2 0 8 6
+// @hydro-local x448_shared_secret i usize curve448.hydro 450 1 0 0 8 6
+// @hydro-local x448_shared_secret bit u64 curve448.hydro 452 1 1 0 8 6
 // @loc curve448.hydro:445
 align 4
 x448_shared_secret:
@@ -4119,12 +4120,12 @@ x448_shared_secret:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, l3: u8[56], l4: u8[56], l5: u8[56], l6: u8[56], l7: u8[56], l8: u8[56], l9: u8[56], l10: u8[56], l11: u8[56], l12: u8[56], l13: u8[56], l14: u8[56], l15: u8[56], l16: u8[56], l17: u8[56]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l3: u8[56], l4: u8[56], l5: u8[56], l6: u8[56], l7: u8[56], l8: u8[56], l9: u8[56], l10: u8[56], l11: u8[56], l12: u8[56], l13: u8[56], l14: u8[56], l15: u8[56], l16: u8[56], l17: u8[56]), align 16
 			r_s3 := a0
 			r_s0 := a1
 			r_s1 := a2
 			// @loc curve448.hydro:446
-			// @loc curve448.hydro:447
+			// @loc curve448.hydro:448
 			addr_stack @t0, frame.l3
 			a0 := t0
 			t0 := r_s0
@@ -4140,7 +4141,7 @@ x448_shared_secret:
 			t1 = 128
 			t0 |= t1
 			mem8[r_s0 + 55] = t0
-			// @loc curve448.hydro:448
+			// @loc curve448.hydro:449
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -4177,15 +4178,15 @@ x448_shared_secret:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke _u448_copy
-			// @loc curve448.hydro:449
+			// @loc curve448.hydro:450
 			r_s2 = 0
 			r_s0 = 448
-			// @loc curve448.hydro:450
+			// @loc curve448.hydro:451
 			.L80:
 			if r_s0 <=u 0 then
 				goto .L81
 			end
-			// @loc curve448.hydro:451
+			// @loc curve448.hydro:452
 			r_s0 -= 1
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
@@ -4225,7 +4226,7 @@ x448_shared_secret:
 			a2 := t0
 			invoke _u448_cswap
 			r_s2 := r_s1
-			// @loc curve448.hydro:452
+			// @loc curve448.hydro:453
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -4291,7 +4292,7 @@ x448_shared_secret:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u448_mod_sub
-			// @loc curve448.hydro:453
+			// @loc curve448.hydro:454
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -4344,7 +4345,7 @@ x448_shared_secret:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u448_mont_mul
-			// @loc curve448.hydro:454
+			// @loc curve448.hydro:455
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l16
@@ -4410,7 +4411,7 @@ x448_shared_secret:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u448_mont_mul
-			// @loc curve448.hydro:455
+			// @loc curve448.hydro:456
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l10
@@ -4466,7 +4467,7 @@ x448_shared_secret:
 			invoke _u448_mont_mul
 			goto .L80
 			.L81:
-			// @loc curve448.hydro:457
+			// @loc curve448.hydro:458
 			addr_stack @t0, frame.l5
 			a0 := t0
 			addr_stack @t0, frame.l7
@@ -4538,16 +4539,28 @@ x448_shared_secret:
 				movzx @t0:32, r10b
 			end
 			r0 := t0
+			mem64[stack + frame.dr0] = r0
+			// @loc curve448.hydro:447
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 56
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
+			goto .L79
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 56
+			invoke ct.memzero
 			.L79:
 		end
 		ret
 	end
 
-// @hydro-local x448_pubkey pub56 *u8 curve448.hydro 460 1 1 0 8 7
-// @hydro-local x448_pubkey priv56 const*u8 curve448.hydro 460 1 2 0 8 7
-// @hydro-local x448_pubkey base [56]u8 curve448.hydro 461 0 0 8 56 2
-// @hydro-local x448_pubkey i usize curve448.hydro 461 1 0 0 8 6
-// @loc curve448.hydro:460
+// @hydro-local x448_pubkey pub56 *u8 curve448.hydro 461 1 1 0 8 7
+// @hydro-local x448_pubkey priv56 const*u8 curve448.hydro 461 1 2 0 8 7
+// @hydro-local x448_pubkey base [56]u8 curve448.hydro 462 0 0 8 56 2
+// @hydro-local x448_pubkey i usize curve448.hydro 462 1 0 0 8 6
+// @loc curve448.hydro:461
 align 4
 x448_pubkey:
 	do
@@ -4558,7 +4571,7 @@ x448_pubkey:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l2: u8[56]), align 16
 			r_s1 := a0
 			r_s2 := a1
-			// @loc curve448.hydro:461
+			// @loc curve448.hydro:462
 			r_s0 = 0
 			.L83:
 			if r_s0 >=u 56 then
@@ -4592,12 +4605,12 @@ x448_pubkey:
 		ret
 	end
 
-// @hydro-local ed448_pubkey pub57 *u8 curve448.hydro 464 1 0 0 8 7
-// @hydro-local ed448_pubkey seed57 const*u8 curve448.hydro 464 1 1 0 8 7
-// @hydro-local ed448_pubkey h [114]u8 curve448.hydro 465 0 0 8 114 2
-// @hydro-local ed448_pubkey b Ed448Point curve448.hydro 465 0 0 128 168 2
-// @hydro-local ed448_pubkey r Ed448Point curve448.hydro 465 0 0 296 168 2
-// @loc curve448.hydro:464
+// @hydro-local ed448_pubkey pub57 *u8 curve448.hydro 465 1 0 0 8 7
+// @hydro-local ed448_pubkey seed57 const*u8 curve448.hydro 465 1 1 0 8 7
+// @hydro-local ed448_pubkey h [114]u8 curve448.hydro 466 0 0 24 114 2
+// @hydro-local ed448_pubkey b Ed448Point curve448.hydro 466 0 0 144 168 2
+// @hydro-local ed448_pubkey r Ed448Point curve448.hydro 466 0 0 312 168 2
+// @loc curve448.hydro:465
 align 4
 ed448_pubkey:
 	do
@@ -4605,11 +4618,11 @@ ed448_pubkey:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[120], l3: u8[168], l4: u8[168]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, dr0: u64, dr1: u64, l2: u8[120], l3: u8[168], l4: u8[168]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc curve448.hydro:465
 			// @loc curve448.hydro:466
+			// @loc curve448.hydro:468
 			a0 := r_s1
 			a1 = 57
 			addr_stack @t0, frame.l2
@@ -4660,22 +4673,31 @@ ed448_pubkey:
 			addr_stack @t0, frame.l4
 			a1 := t0
 			invoke _ed_encode
+			// @loc curve448.hydro:467
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 114
+			invoke ct.memzero
 			.L85:
 		end
 		ret
 	end
 
-// @hydro-local ed448_sign p const*Ed448SignParams curve448.hydro 469 1 0 0 8 7
-// @hydro-local ed448_sign h [114]u8 curve448.hydro 471 0 0 24 114 2
-// @hydro-local ed448_sign tmp [114]u8 curve448.hydro 471 0 0 144 114 2
-// @hydro-local ed448_sign r U448 curve448.hydro 471 0 0 264 56 2
-// @hydro-local ed448_sign k U448 curve448.hydro 471 0 0 320 56 2
-// @hydro-local ed448_sign s U448 curve448.hydro 471 0 0 376 56 2
-// @hydro-local ed448_sign b Ed448Point curve448.hydro 471 0 0 432 168 2
-// @hydro-local ed448_sign q Ed448Point curve448.hydro 471 0 0 600 168 2
-// @hydro-local ed448_sign st sha3.Sha3State curve448.hydro 471 0 0 768 216 2
-// @hydro-local ed448_sign sig *u8 curve448.hydro 474 1 1 0 8 6
-// @loc curve448.hydro:469
+// @hydro-local ed448_sign p const*Ed448SignParams curve448.hydro 471 1 0 0 8 7
+// @hydro-local ed448_sign h [114]u8 curve448.hydro 473 0 0 40 114 2
+// @hydro-local ed448_sign tmp [114]u8 curve448.hydro 473 0 0 160 114 2
+// @hydro-local ed448_sign r U448 curve448.hydro 473 0 0 280 56 2
+// @hydro-local ed448_sign k U448 curve448.hydro 473 0 0 336 56 2
+// @hydro-local ed448_sign s U448 curve448.hydro 473 0 0 392 56 2
+// @hydro-local ed448_sign b Ed448Point curve448.hydro 473 0 0 448 168 2
+// @hydro-local ed448_sign q Ed448Point curve448.hydro 473 0 0 616 168 2
+// @hydro-local ed448_sign st sha3.Sha3State curve448.hydro 473 0 0 784 216 2
+// @hydro-local ed448_sign sig *u8 curve448.hydro 480 1 1 0 8 6
+// @loc curve448.hydro:471
 align 4
 ed448_sign:
 	do
@@ -4683,16 +4705,16 @@ ed448_sign:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, l1: u8[120], l2: u8[120], l3: u8[56], l4: u8[56], l5: u8[56], l6: u8[168], l7: u8[168], l8: u8[216]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l1: u8[120], l2: u8[120], l3: u8[56], l4: u8[56], l5: u8[56], l6: u8[168], l7: u8[168], l8: u8[216]), align 16
 			r_s0 := a0
-			// @loc curve448.hydro:470
+			// @loc curve448.hydro:472
 			t0 = mem64[r_s0 + 48]
 			if t0 >u 255 then
 				r0 = 0
 				goto .L86
 			end
-			// @loc curve448.hydro:471
-			// @loc curve448.hydro:472
+			// @loc curve448.hydro:473
+			// @loc curve448.hydro:478
 			t0 = mem64[r_s0 + 24]
 			a0 := t0
 			a1 = 57
@@ -4726,7 +4748,7 @@ ed448_sign:
 			t0 |= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc curve448.hydro:473
+			// @loc curve448.hydro:479
 			addr_stack @t0, frame.l8
 			a0 := t0
 			t0 = mem64[r_s0 + 40]
@@ -4773,7 +4795,7 @@ ed448_sign:
 			t0 += t1
 			a1 := t0
 			invoke _sc_reduce114
-			// @loc curve448.hydro:474
+			// @loc curve448.hydro:480
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke _ed_load_base
@@ -4790,7 +4812,7 @@ ed448_sign:
 			addr_stack @t0, frame.l7
 			a1 := t0
 			invoke _ed_encode
-			// @loc curve448.hydro:475
+			// @loc curve448.hydro:481
 			addr_stack @t0, frame.l8
 			a0 := t0
 			t0 = mem64[r_s0 + 40]
@@ -4838,7 +4860,7 @@ ed448_sign:
 			t0 += t1
 			a1 := t0
 			invoke _sc_reduce114
-			// @loc curve448.hydro:476
+			// @loc curve448.hydro:482
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -4893,25 +4915,84 @@ ed448_sign:
 			t0 = 0
 			mem8[r_s1 + 113] = t0
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc curve448.hydro:477
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 56
+			invoke ct.memzero
+			// @loc curve448.hydro:476
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 56
+			invoke ct.memzero
+			// @loc curve448.hydro:475
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 114
+			invoke ct.memzero
+			// @loc curve448.hydro:474
+			addr_stack @t0, frame.l1
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 114
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
+			goto .L86
+			// @loc curve448.hydro:477
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 56
+			invoke ct.memzero
+			// @loc curve448.hydro:476
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 56
+			invoke ct.memzero
+			// @loc curve448.hydro:475
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 114
+			invoke ct.memzero
+			// @loc curve448.hydro:474
+			addr_stack @t0, frame.l1
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 114
+			invoke ct.memzero
 			.L86:
 		end
 		ret
 	end
 
-// @hydro-local ed448_verify_ctx p const*Ed448VerifyParams curve448.hydro 479 1 0 0 8 7
-// @hydro-local ed448_verify_ctx a Ed448Point curve448.hydro 481 0 0 24 168 2
-// @hydro-local ed448_verify_ctx r Ed448Point curve448.hydro 481 0 0 192 168 2
-// @hydro-local ed448_verify_ctx lhs Ed448Point curve448.hydro 481 0 0 360 168 2
-// @hydro-local ed448_verify_ctx rhs Ed448Point curve448.hydro 481 0 0 528 168 2
-// @hydro-local ed448_verify_ctx b Ed448Point curve448.hydro 481 0 0 696 168 2
-// @hydro-local ed448_verify_ctx s U448 curve448.hydro 481 0 0 864 56 2
-// @hydro-local ed448_verify_ctx k U448 curve448.hydro 481 0 0 920 56 2
-// @hydro-local ed448_verify_ctx tmp [114]u8 curve448.hydro 481 0 0 976 114 2
-// @hydro-local ed448_verify_ctx st sha3.Sha3State curve448.hydro 481 0 0 1096 216 2
-// @hydro-local ed448_verify_ctx x U448 curve448.hydro 481 0 0 1312 56 2
-// @hydro-local ed448_verify_ctx y U448 curve448.hydro 481 0 0 1368 56 2
-// @hydro-local ed448_verify_ctx sig const*u8 curve448.hydro 482 1 1 0 8 6
-// @loc curve448.hydro:479
+// @hydro-local ed448_verify_ctx p const*Ed448VerifyParams curve448.hydro 485 1 0 0 8 7
+// @hydro-local ed448_verify_ctx a Ed448Point curve448.hydro 487 0 0 24 168 2
+// @hydro-local ed448_verify_ctx r Ed448Point curve448.hydro 487 0 0 192 168 2
+// @hydro-local ed448_verify_ctx lhs Ed448Point curve448.hydro 487 0 0 360 168 2
+// @hydro-local ed448_verify_ctx rhs Ed448Point curve448.hydro 487 0 0 528 168 2
+// @hydro-local ed448_verify_ctx b Ed448Point curve448.hydro 487 0 0 696 168 2
+// @hydro-local ed448_verify_ctx s U448 curve448.hydro 487 0 0 864 56 2
+// @hydro-local ed448_verify_ctx k U448 curve448.hydro 487 0 0 920 56 2
+// @hydro-local ed448_verify_ctx tmp [114]u8 curve448.hydro 487 0 0 976 114 2
+// @hydro-local ed448_verify_ctx st sha3.Sha3State curve448.hydro 487 0 0 1096 216 2
+// @hydro-local ed448_verify_ctx x U448 curve448.hydro 487 0 0 1312 56 2
+// @hydro-local ed448_verify_ctx y U448 curve448.hydro 487 0 0 1368 56 2
+// @hydro-local ed448_verify_ctx sig const*u8 curve448.hydro 488 1 1 0 8 6
+// @loc curve448.hydro:485
 align 4
 ed448_verify_ctx:
 	do
@@ -4921,17 +5002,17 @@ ed448_verify_ctx:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, l1: u8[168], l2: u8[168], l3: u8[168], l4: u8[168], l5: u8[168], l6: u8[56], l7: u8[56], l8: u8[120], l9: u8[216], l10: u8[56], l11: u8[56]), align 16
 			r_s0 := a0
-			// @loc curve448.hydro:480
+			// @loc curve448.hydro:486
 			t0 = mem64[r_s0 + 40]
 			if t0 >u 255 then
 				r0 = 0
 				goto .L87
 			end
-			// @loc curve448.hydro:481
-			// @loc curve448.hydro:482
+			// @loc curve448.hydro:487
+			// @loc curve448.hydro:488
 			t0 = mem64[r_s0]
 			r_s1 := t0
-			// @loc curve448.hydro:483
+			// @loc curve448.hydro:489
 			addr_stack @t0, frame.l1
 			a0 := t0
 			t0 = mem64[r_s0 + 24]
@@ -4953,7 +5034,7 @@ ed448_verify_ctx:
 			r0 = 0
 			goto .L87
 			.L88:
-			// @loc curve448.hydro:484
+			// @loc curve448.hydro:490
 			t0 = mem8[r_s1 + 113]
 			if t0 ~= 0 then
 				r0 = 0
@@ -4980,7 +5061,7 @@ ed448_verify_ctx:
 			r0 = 0
 			goto .L87
 			.L90:
-			// @loc curve448.hydro:485
+			// @loc curve448.hydro:491
 			addr_stack @t0, frame.l9
 			a0 := t0
 			t0 = mem64[r_s0 + 32]
@@ -5028,7 +5109,7 @@ ed448_verify_ctx:
 			t0 += t1
 			a1 := t0
 			invoke _sc_reduce114
-			// @loc curve448.hydro:486
+			// @loc curve448.hydro:492
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke _ed_load_base
@@ -5053,7 +5134,7 @@ ed448_verify_ctx:
 			addr_stack @t0, frame.l4
 			a2 := t0
 			invoke _ed_add
-			// @loc curve448.hydro:487
+			// @loc curve448.hydro:493
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -5094,7 +5175,7 @@ ed448_verify_ctx:
 			r0 = 0
 			goto .L87
 			.L91:
-			// @loc curve448.hydro:488
+			// @loc curve448.hydro:494
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -5135,12 +5216,12 @@ ed448_verify_ctx:
 		ret
 	end
 
-// @hydro-local ed448_verify sig114 const*u8 curve448.hydro 491 1 0 0 8 7
-// @hydro-local ed448_verify msg const*u8 curve448.hydro 491 1 1 0 8 7
-// @hydro-local ed448_verify msg_len usize curve448.hydro 491 1 2 0 8 7
-// @hydro-local ed448_verify pub57 const*u8 curve448.hydro 491 1 3 0 8 7
-// @hydro-local ed448_verify p Ed448VerifyParams curve448.hydro 492 0 0 8 48 2
-// @loc curve448.hydro:491
+// @hydro-local ed448_verify sig114 const*u8 curve448.hydro 497 1 0 0 8 7
+// @hydro-local ed448_verify msg const*u8 curve448.hydro 497 1 1 0 8 7
+// @hydro-local ed448_verify msg_len usize curve448.hydro 497 1 2 0 8 7
+// @hydro-local ed448_verify pub57 const*u8 curve448.hydro 497 1 3 0 8 7
+// @hydro-local ed448_verify p Ed448VerifyParams curve448.hydro 498 0 0 8 48 2
+// @loc curve448.hydro:497
 align 4
 ed448_verify:
 	do
@@ -5153,7 +5234,7 @@ ed448_verify:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc curve448.hydro:492
+			// @loc curve448.hydro:498
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -5199,6 +5280,6 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/crypto/ct.asm ver=1.0.0 blake3=2f87d1d146aebbb8710e0c3747edd39f56fac4bc0e3d8671d142dacb7c345d65
-// @hydro-input kind=hydro path=std/crypto/curve448.hydro ver=1.0.0 blake3=d6a5807736ba85b55e1c9b982f37a09fb49b7896117391057e4808f52f71dc65
+// @hydro-input kind=hydro path=std/crypto/curve448.hydro ver=1.0.0 blake3=c85f919e5f868d89f652d5de724b5f5c09b6ec3bcc1267c4934c38e1deb58b6f
 // @hydro-input kind=asm path=std/crypto/sha3.asm ver=1.0.0 blake3=7e17a432bacd479f7494aa4ae9fcc973de6352100be30a25b7f77ac7761b8eef
 // @hydro-provenance-end

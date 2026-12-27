@@ -4402,11 +4402,11 @@ _point_decode:
 
 // @hydro-local pubkey pub133 *u8 p521.hydro 480 1 0 0 8 7
 // @hydro-local pubkey priv66 const*u8 p521.hydro 480 1 1 0 8 7
-// @hydro-local pubkey d U521 p521.hydro 481 0 0 8 72 2
-// @hydro-local pubkey x U521 p521.hydro 481 0 0 80 72 2
-// @hydro-local pubkey y U521 p521.hydro 481 0 0 152 72 2
-// @hydro-local pubkey g P521Point p521.hydro 481 0 0 224 216 2
-// @hydro-local pubkey r P521Point p521.hydro 481 0 0 440 216 2
+// @hydro-local pubkey d U521 p521.hydro 481 0 0 24 72 2
+// @hydro-local pubkey x U521 p521.hydro 481 0 0 96 72 2
+// @hydro-local pubkey y U521 p521.hydro 481 0 0 168 72 2
+// @hydro-local pubkey g P521Point p521.hydro 481 0 0 240 216 2
+// @hydro-local pubkey r P521Point p521.hydro 481 0 0 456 216 2
 // @loc p521.hydro:480
 align 4
 pubkey:
@@ -4415,16 +4415,16 @@ pubkey:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[72], l3: u8[72], l4: u8[72], l5: u8[216], l6: u8[216]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, dr0: u64, dr1: u64, l2: u8[72], l3: u8[72], l4: u8[72], l5: u8[216], l6: u8[216]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc p521.hydro:481
-			// @loc p521.hydro:482
+			// @loc p521.hydro:483
 			addr_stack @t0, frame.l2
 			a0 := t0
 			a1 := r_s1
 			invoke _u521_from_be
-			// @loc p521.hydro:483
+			// @loc p521.hydro:484
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			invoke table__p521_n
@@ -4445,9 +4445,15 @@ pubkey:
 			end
 			.L84:
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:482
+			addr_stack @t0, frame.l2
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
 			goto .L82
 			.L83:
-			// @loc p521.hydro:484
+			// @loc p521.hydro:485
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke _point_load_gen
@@ -4458,7 +4464,7 @@ pubkey:
 			addr_stack @t0, frame.l5
 			a2 := t0
 			invoke _point_mul
-			// @loc p521.hydro:485
+			// @loc p521.hydro:486
 			addr_stack @t0, frame.l3
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -4471,9 +4477,15 @@ pubkey:
 				goto .L85
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:482
+			addr_stack @t0, frame.l2
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
 			goto .L82
 			.L85:
-			// @loc p521.hydro:486
+			// @loc p521.hydro:487
 			t0 = 4
 			mem8[r_s0] = t0
 			t0 = 1
@@ -4490,22 +4502,32 @@ pubkey:
 			addr_stack @t0, frame.l4
 			a1 := t0
 			invoke _u521_to_be
-			// @loc p521.hydro:487
+			// @loc p521.hydro:488
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:482
+			addr_stack @t0, frame.l2
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
+			goto .L82
+			addr_stack @t0, frame.l2
+			a0 := t0
+			invoke _u521_zero
 			.L82:
 		end
 		ret
 	end
 
-// @hydro-local shared_secret shared66 *u8 p521.hydro 490 1 0 0 8 7
-// @hydro-local shared_secret priv66 const*u8 p521.hydro 490 1 1 0 8 7
-// @hydro-local shared_secret peer_pub133 const*u8 p521.hydro 490 1 2 0 8 7
-// @hydro-local shared_secret d U521 p521.hydro 491 0 0 8 72 2
-// @hydro-local shared_secret x U521 p521.hydro 491 0 0 80 72 2
-// @hydro-local shared_secret y U521 p521.hydro 491 0 0 152 72 2
-// @hydro-local shared_secret q P521Point p521.hydro 491 0 0 224 216 2
-// @hydro-local shared_secret r P521Point p521.hydro 491 0 0 440 216 2
-// @loc p521.hydro:490
+// @hydro-local shared_secret shared66 *u8 p521.hydro 491 1 0 0 8 7
+// @hydro-local shared_secret priv66 const*u8 p521.hydro 491 1 1 0 8 7
+// @hydro-local shared_secret peer_pub133 const*u8 p521.hydro 491 1 2 0 8 7
+// @hydro-local shared_secret d U521 p521.hydro 492 0 0 24 72 2
+// @hydro-local shared_secret x U521 p521.hydro 492 0 0 96 72 2
+// @hydro-local shared_secret y U521 p521.hydro 492 0 0 168 72 2
+// @hydro-local shared_secret q P521Point p521.hydro 492 0 0 240 216 2
+// @hydro-local shared_secret r P521Point p521.hydro 492 0 0 456 216 2
+// @loc p521.hydro:491
 align 4
 shared_secret:
 	do
@@ -4513,17 +4535,17 @@ shared_secret:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u8[72], l4: u8[72], l5: u8[72], l6: u8[216], l7: u8[216]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, dr0: u64, dr1: u64, l3: u8[72], l4: u8[72], l5: u8[72], l6: u8[216], l7: u8[216]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc p521.hydro:491
 			// @loc p521.hydro:492
+			// @loc p521.hydro:494
 			addr_stack @t0, frame.l3
 			a0 := t0
 			a1 := r_s1
 			invoke _u521_from_be
-			// @loc p521.hydro:493
+			// @loc p521.hydro:495
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			invoke table__p521_n
@@ -4544,9 +4566,15 @@ shared_secret:
 			end
 			.L88:
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:493
+			addr_stack @t0, frame.l3
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
 			goto .L86
 			.L87:
-			// @loc p521.hydro:494
+			// @loc p521.hydro:496
 			addr_stack @t0, frame.l6
 			a0 := t0
 			a1 := r_s2
@@ -4556,9 +4584,15 @@ shared_secret:
 				goto .L89
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:493
+			addr_stack @t0, frame.l3
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
 			goto .L86
 			.L89:
-			// @loc p521.hydro:495
+			// @loc p521.hydro:497
 			addr_stack @t0, frame.l7
 			a0 := t0
 			addr_stack @t0, frame.l3
@@ -4566,7 +4600,7 @@ shared_secret:
 			addr_stack @t0, frame.l6
 			a2 := t0
 			invoke _point_mul
-			// @loc p521.hydro:496
+			// @loc p521.hydro:498
 			addr_stack @t0, frame.l4
 			a0 := t0
 			addr_stack @t0, frame.l5
@@ -4579,34 +4613,50 @@ shared_secret:
 				goto .L90
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:493
+			addr_stack @t0, frame.l3
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
 			goto .L86
 			.L90:
-			// @loc p521.hydro:497
+			// @loc p521.hydro:499
 			a0 := r_s0
 			addr_stack @t0, frame.l4
 			a1 := t0
 			invoke _u521_to_be
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:493
+			addr_stack @t0, frame.l3
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
+			goto .L86
+			addr_stack @t0, frame.l3
+			a0 := t0
+			invoke _u521_zero
 			.L86:
 		end
 		ret
 	end
 
-// @hydro-local sign_k sig132 *u8 p521.hydro 500 1 0 0 8 7
-// @hydro-local sign_k hash66 const*u8 p521.hydro 500 1 1 0 8 7
-// @hydro-local sign_k priv66 const*u8 p521.hydro 500 1 2 0 8 7
-// @hydro-local sign_k k66 const*u8 p521.hydro 500 1 3 0 8 7
-// @hydro-local sign_k d U521 p521.hydro 501 0 0 24 72 2
-// @hydro-local sign_k k U521 p521.hydro 501 0 0 96 72 2
-// @hydro-local sign_k z U521 p521.hydro 501 0 0 168 72 2
-// @hydro-local sign_k r U521 p521.hydro 501 0 0 240 72 2
-// @hydro-local sign_k s U521 p521.hydro 501 0 0 312 72 2
-// @hydro-local sign_k t U521 p521.hydro 501 0 0 384 72 2
-// @hydro-local sign_k x U521 p521.hydro 501 0 0 456 72 2
-// @hydro-local sign_k y U521 p521.hydro 501 0 0 528 72 2
-// @hydro-local sign_k g P521Point p521.hydro 501 0 0 600 216 2
-// @hydro-local sign_k q P521Point p521.hydro 501 0 0 816 216 2
-// @loc p521.hydro:500
+// @hydro-local sign_k sig132 *u8 p521.hydro 502 1 0 0 8 7
+// @hydro-local sign_k hash66 const*u8 p521.hydro 502 1 1 0 8 7
+// @hydro-local sign_k priv66 const*u8 p521.hydro 502 1 2 0 8 7
+// @hydro-local sign_k k66 const*u8 p521.hydro 502 1 3 0 8 7
+// @hydro-local sign_k d U521 p521.hydro 503 0 0 40 72 2
+// @hydro-local sign_k k U521 p521.hydro 503 0 0 112 72 2
+// @hydro-local sign_k z U521 p521.hydro 503 0 0 184 72 2
+// @hydro-local sign_k r U521 p521.hydro 503 0 0 256 72 2
+// @hydro-local sign_k s U521 p521.hydro 503 0 0 328 72 2
+// @hydro-local sign_k t U521 p521.hydro 503 0 0 400 72 2
+// @hydro-local sign_k x U521 p521.hydro 503 0 0 472 72 2
+// @hydro-local sign_k y U521 p521.hydro 503 0 0 544 72 2
+// @hydro-local sign_k g P521Point p521.hydro 503 0 0 616 216 2
+// @hydro-local sign_k q P521Point p521.hydro 503 0 0 832 216 2
+// @loc p521.hydro:502
 align 4
 sign_k:
 	do
@@ -4614,13 +4664,13 @@ sign_k:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, l4: u8[72], l5: u8[72], l6: u8[72], l7: u8[72], l8: u8[72], l9: u8[72], l10: u8[72], l11: u8[72], l12: u8[216], l13: u8[216]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l4: u8[72], l5: u8[72], l6: u8[72], l7: u8[72], l8: u8[72], l9: u8[72], l10: u8[72], l11: u8[72], l12: u8[216], l13: u8[216]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc p521.hydro:501
-			// @loc p521.hydro:502
+			// @loc p521.hydro:503
+			// @loc p521.hydro:506
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s2
@@ -4633,7 +4683,7 @@ sign_k:
 			a0 := t0
 			a1 := r_s1
 			invoke _u521_from_be
-			// @loc p521.hydro:503
+			// @loc p521.hydro:507
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			invoke table__p521_n
@@ -4673,9 +4723,19 @@ sign_k:
 			.L94:
 			.L93:
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:505
+			addr_stack @t0, frame.l5
+			a0 := t0
+			invoke _u521_zero
+			// @loc p521.hydro:504
+			addr_stack @t0, frame.l4
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
 			goto .L91
 			.L92:
-			// @loc p521.hydro:504
+			// @loc p521.hydro:508
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -4686,7 +4746,7 @@ sign_k:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _u521_reduce_once
-			// @loc p521.hydro:505
+			// @loc p521.hydro:509
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke _point_load_gen
@@ -4697,7 +4757,7 @@ sign_k:
 			addr_stack @t0, frame.l12
 			a2 := t0
 			invoke _point_mul
-			// @loc p521.hydro:506
+			// @loc p521.hydro:510
 			addr_stack @t0, frame.l10
 			a0 := t0
 			addr_stack @t0, frame.l11
@@ -4710,9 +4770,19 @@ sign_k:
 				goto .L95
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:505
+			addr_stack @t0, frame.l5
+			a0 := t0
+			invoke _u521_zero
+			// @loc p521.hydro:504
+			addr_stack @t0, frame.l4
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
 			goto .L91
 			.L95:
-			// @loc p521.hydro:507
+			// @loc p521.hydro:511
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l10
@@ -4723,16 +4793,26 @@ sign_k:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _u521_reduce_once
-			// @loc p521.hydro:508
+			// @loc p521.hydro:512
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke _u521_is_zero
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 0
+				mem64[stack + frame.dr0] = r0
+				// @loc p521.hydro:505
+				addr_stack @t0, frame.l5
+				a0 := t0
+				invoke _u521_zero
+				// @loc p521.hydro:504
+				addr_stack @t0, frame.l4
+				a0 := t0
+				invoke _u521_zero
+				r0 = mem64[stack + frame.dr0]
 				goto .L91
 			end
-			// @loc p521.hydro:509
+			// @loc p521.hydro:513
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -4789,7 +4869,7 @@ sign_k:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u521_mont_mul
-			// @loc p521.hydro:510
+			// @loc p521.hydro:514
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -4857,16 +4937,26 @@ sign_k:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u521_mont_mul
-			// @loc p521.hydro:511
+			// @loc p521.hydro:515
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke _u521_is_zero
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 0
+				mem64[stack + frame.dr0] = r0
+				// @loc p521.hydro:505
+				addr_stack @t0, frame.l5
+				a0 := t0
+				invoke _u521_zero
+				// @loc p521.hydro:504
+				addr_stack @t0, frame.l4
+				a0 := t0
+				invoke _u521_zero
+				r0 = mem64[stack + frame.dr0]
 				goto .L91
 			end
-			// @loc p521.hydro:512
+			// @loc p521.hydro:516
 			a0 := r_s0
 			addr_stack @t0, frame.l7
 			a1 := t0
@@ -4879,27 +4969,46 @@ sign_k:
 			a1 := t0
 			invoke _u521_to_be
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc p521.hydro:505
+			addr_stack @t0, frame.l5
+			a0 := t0
+			invoke _u521_zero
+			// @loc p521.hydro:504
+			addr_stack @t0, frame.l4
+			a0 := t0
+			invoke _u521_zero
+			r0 = mem64[stack + frame.dr0]
+			goto .L91
+			// @loc p521.hydro:505
+			addr_stack @t0, frame.l5
+			a0 := t0
+			invoke _u521_zero
+			// @loc p521.hydro:504
+			addr_stack @t0, frame.l4
+			a0 := t0
+			invoke _u521_zero
 			.L91:
 		end
 		ret
 	end
 
-// @hydro-local verify pub133 const*u8 p521.hydro 515 1 1 0 8 7
-// @hydro-local verify hash66 const*u8 p521.hydro 515 1 2 0 8 7
-// @hydro-local verify sig132 const*u8 p521.hydro 515 1 0 0 8 7
-// @hydro-local verify r U521 p521.hydro 516 0 0 24 72 2
-// @hydro-local verify s U521 p521.hydro 516 0 0 96 72 2
-// @hydro-local verify z U521 p521.hydro 516 0 0 168 72 2
-// @hydro-local verify w U521 p521.hydro 516 0 0 240 72 2
-// @hydro-local verify u1 U521 p521.hydro 516 0 0 312 72 2
-// @hydro-local verify u2 U521 p521.hydro 516 0 0 384 72 2
-// @hydro-local verify x U521 p521.hydro 516 0 0 456 72 2
-// @hydro-local verify y U521 p521.hydro 516 0 0 528 72 2
-// @hydro-local verify q P521Point p521.hydro 516 0 0 600 216 2
-// @hydro-local verify g P521Point p521.hydro 516 0 0 816 216 2
-// @hydro-local verify a P521Point p521.hydro 516 0 0 1032 216 2
-// @hydro-local verify b P521Point p521.hydro 516 0 0 1248 216 2
-// @loc p521.hydro:515
+// @hydro-local verify pub133 const*u8 p521.hydro 519 1 1 0 8 7
+// @hydro-local verify hash66 const*u8 p521.hydro 519 1 2 0 8 7
+// @hydro-local verify sig132 const*u8 p521.hydro 519 1 0 0 8 7
+// @hydro-local verify r U521 p521.hydro 520 0 0 24 72 2
+// @hydro-local verify s U521 p521.hydro 520 0 0 96 72 2
+// @hydro-local verify z U521 p521.hydro 520 0 0 168 72 2
+// @hydro-local verify w U521 p521.hydro 520 0 0 240 72 2
+// @hydro-local verify u1 U521 p521.hydro 520 0 0 312 72 2
+// @hydro-local verify u2 U521 p521.hydro 520 0 0 384 72 2
+// @hydro-local verify x U521 p521.hydro 520 0 0 456 72 2
+// @hydro-local verify y U521 p521.hydro 520 0 0 528 72 2
+// @hydro-local verify q P521Point p521.hydro 520 0 0 600 216 2
+// @hydro-local verify g P521Point p521.hydro 520 0 0 816 216 2
+// @hydro-local verify a P521Point p521.hydro 520 0 0 1032 216 2
+// @hydro-local verify b P521Point p521.hydro 520 0 0 1248 216 2
+// @loc p521.hydro:519
 align 4
 verify:
 	do
@@ -4911,8 +5020,8 @@ verify:
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc p521.hydro:516
-			// @loc p521.hydro:517
+			// @loc p521.hydro:520
+			// @loc p521.hydro:521
 			addr_stack @t0, frame.l11
 			a0 := t0
 			a1 := r_s1
@@ -4924,7 +5033,7 @@ verify:
 			r0 = 0
 			goto .L96
 			.L97:
-			// @loc p521.hydro:518
+			// @loc p521.hydro:522
 			addr_stack @t0, frame.l3
 			a0 := t0
 			a1 := r_s0
@@ -4940,7 +5049,7 @@ verify:
 			a0 := t0
 			a1 := r_s2
 			invoke _u521_from_be
-			// @loc p521.hydro:519
+			// @loc p521.hydro:523
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			invoke table__p521_n
@@ -4982,7 +5091,7 @@ verify:
 			r0 = 0
 			goto .L96
 			.L98:
-			// @loc p521.hydro:520
+			// @loc p521.hydro:524
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -5021,7 +5130,7 @@ verify:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u521_mont_pow
-			// @loc p521.hydro:521
+			// @loc p521.hydro:525
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -5063,7 +5172,7 @@ verify:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u521_mont_mul
-			// @loc p521.hydro:522
+			// @loc p521.hydro:526
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -5105,7 +5214,7 @@ verify:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u521_mont_mul
-			// @loc p521.hydro:523
+			// @loc p521.hydro:527
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke _point_load_gen
@@ -5130,7 +5239,7 @@ verify:
 			addr_stack @t0, frame.l14
 			a2 := t0
 			invoke _point_add
-			// @loc p521.hydro:524
+			// @loc p521.hydro:528
 			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l10
@@ -5145,7 +5254,7 @@ verify:
 			r0 = 0
 			goto .L96
 			.L101:
-			// @loc p521.hydro:525
+			// @loc p521.hydro:529
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -5156,7 +5265,7 @@ verify:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _u521_reduce_once
-			// @loc p521.hydro:526
+			// @loc p521.hydro:530
 			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l3
@@ -5167,7 +5276,7 @@ verify:
 				r0 = 1
 				goto .L96
 			end
-			// @loc p521.hydro:527
+			// @loc p521.hydro:531
 			r0 = 0
 			.L96:
 		end
@@ -5178,5 +5287,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/crypto/p521.hydro ver=1.0.0 blake3=f16a7ba35314819611af0574f770ebce020c21567e4046636cffa77ce6f1c97e
+// @hydro-input kind=hydro path=std/crypto/p521.hydro ver=1.0.0 blake3=a526d8ac04dc54be4416a1103a8f96df1e1361acc73b3afefd070c1d169e735b
 // @hydro-provenance-end

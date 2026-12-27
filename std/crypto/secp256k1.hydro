@@ -510,6 +510,7 @@ end
 
 export function pubkey(pub65: *u8, priv32: *const u8): bool
 	local d: U256; local x: U256; local y: U256; local g: SecpPoint; local r: SecpPoint
+	defer ct.memzero(&d as *u8, sizeof(U256))
 		_u256_from_be(&d, priv32)
 		if not (_u256_cmp_lt(&d, table__secp_n() as *const U256) and not _u256_is_zero(&d)) then return false end
 		_point_load_gen(&g); _point_mul(&r, &d, &g)
@@ -520,6 +521,7 @@ end
 
 export function shared_secret(shared32: *u8, priv32: *const u8, peer_pub: *const u8, peer_len: usize): bool
 	local d: U256; local x: U256; local y: U256; local q: SecpPoint; local r: SecpPoint
+	defer ct.memzero(&d as *u8, sizeof(U256))
 		_u256_from_be(&d, priv32)
 		if not (_u256_cmp_lt(&d, table__secp_n() as *const U256) and not _u256_is_zero(&d)) then return false end
 		if not _point_decode(&q, peer_pub, peer_len) then return false end
@@ -530,6 +532,8 @@ end
 
 export function sign_k(sig64: *u8, hash32: *const u8, priv32: *const u8, k32: *const u8): bool
 	local d: U256; local k: U256; local z: U256; local r: U256; local s: U256; local t: U256; local x: U256; local y: U256; local g: SecpPoint; local q: SecpPoint
+	defer ct.memzero(&d as *u8, sizeof(U256))
+	defer ct.memzero(&k as *u8, sizeof(U256))
 		_u256_from_be(&d, priv32); _u256_from_be(&k, k32); _u256_from_be(&z, hash32)
 		if not (_u256_cmp_lt(&d, table__secp_n() as *const U256) and not _u256_is_zero(&d)) or not (_u256_cmp_lt(&k, table__secp_n() as *const U256) and not _u256_is_zero(&k)) then return false end
 		_u256_reduce_once(&z, &z, table__secp_n() as *const U256)
@@ -569,6 +573,7 @@ end
 
 export function pubkey_compressed(pub33: *u8, priv32: *const u8): bool
 	local d: U256; local x: U256; local y: U256; local g: SecpPoint; local r: SecpPoint
+	defer ct.memzero(&d as *u8, sizeof(U256))
 		_u256_from_be(&d, priv32); if _u256_is_zero(&d) or not _u256_cmp_lt(&d, table__secp_n() as *const U256) then return false end
 		_point_load_gen(&g); _point_mul(&r, &d, &g); if not _point_to_affine(&x, &y, &r) then return false end
 		pub33[0] = 2 | ((y.v[0] & 1) as u8); _u256_to_be(&pub33[1], &x); return true
@@ -576,6 +581,7 @@ end
 
 export function schnorr_pubkey(xonly32: *u8, priv32: *const u8): bool
 	local d: U256; local x: U256; local y: U256; local g: SecpPoint; local r: SecpPoint
+	defer ct.memzero(&d as *u8, sizeof(U256))
 		_u256_from_be(&d, priv32); if _u256_is_zero(&d) or not _u256_cmp_lt(&d, table__secp_n() as *const U256) then return false end
 		_point_load_gen(&g); _point_mul(&r, &d, &g); if not _point_to_affine(&x, &y, &r) then return false end
 		_u256_to_be(xonly32, &x); return true
@@ -588,12 +594,15 @@ end
 export function schnorr_sign(p: *const SchnorrSignParams): bool
 	if p.aux32 == 0 then return false end
 		local d: U256; local k: U256; local e: U256; local r: U256; local s: U256; local x: U256; local y: U256; local g: SecpPoint; local q: SecpPoint; local st: s256.Sha256Ctx; local aux: [32]u8; local hash: [32]u8; local t: [32]u8
+		defer ct.memzero(&d as *u8, sizeof(U256))
+		defer ct.memzero(&k as *u8, sizeof(U256))
+		defer ct.memzero(&aux[0], 32)
 		_u256_from_be(&d, p.priv32 as *const u8); if _u256_is_zero(&d) or not _u256_cmp_lt(&d, table__secp_n() as *const U256) then return false end
 		_point_load_gen(&g); _point_mul(&q, &d, &g); if not _point_to_affine(&x, &y, &q) then return false end
-		local odd = (y.v[0] & 1) as u64; local neg: U256; _u256_mod_neg(&neg, &d, table__secp_n() as *const U256); _u256_cswap(&d, &neg, odd)
+		local odd = (y.v[0] & 1) as u64; local neg: U256; defer ct.memzero(&neg as *u8, sizeof(U256)); _u256_mod_neg(&neg, &d, table__secp_n() as *const U256); _u256_cswap(&d, &neg, odd)
 		_tagged_hash_init(&st, table__bip340_tag_aux() as *const u8); s256.update(&st, p.aux32 as *const u8, 32); _u256_to_be(&aux[0], &d); s256.finish(&st, &hash[0]); local i: usize = 0; while i < 32 do aux[i] ^= hash[i]; i += 1 end
 		_tagged_hash_init(&st, table__bip340_tag_nonce() as *const u8); s256.update(&st, &aux[0], 32); _u256_to_be(&t[0], &x); s256.update(&st, &t[0], 32); s256.update(&st, p.msg as *const u8, p.msg_len as usize); s256.finish(&st, &hash[0]); _u256_from_be(&k, &hash[0]); _u256_reduce_once(&k, &k, table__secp_n() as *const U256); if _u256_is_zero(&k) then return false end
-		_point_mul(&q, &k, &g); if not _point_to_affine(&r, &y, &q) then return false end; local kneg: U256; _u256_mod_neg(&kneg, &k, table__secp_n() as *const U256); _u256_cswap(&k, &kneg, y.v[0] & 1)
+		_point_mul(&q, &k, &g); if not _point_to_affine(&r, &y, &q) then return false end; local kneg: U256; defer ct.memzero(&kneg as *u8, sizeof(U256)); _u256_mod_neg(&kneg, &k, table__secp_n() as *const U256); _u256_cswap(&k, &kneg, y.v[0] & 1)
 		_tagged_hash_init(&st, table__bip340_tag_challenge() as *const u8); _u256_to_be(&t[0], &r); s256.update(&st, &t[0], 32); _u256_to_be(&t[0], &x); s256.update(&st, &t[0], 32); s256.update(&st, p.msg as *const u8, p.msg_len as usize); s256.finish(&st, &hash[0]); _u256_from_be(&e, &hash[0]); _u256_reduce_once(&e, &e, table__secp_n() as *const U256)
 		_u256_mont_mul(&e, &e, table__secp_n_r2() as *const U256, table__secp_n()); _u256_mont_mul(&s, &e, &d, table__secp_n()); _u256_mod_add(&s, &s, &k, table__secp_n() as *const U256); _u256_to_be(p.sig64 as *u8, &r); _u256_to_be(&(p.sig64 as *u8)[32], &s); return true
 end

@@ -783,21 +783,77 @@ encrypt_be:
 			goto .L17
 			.L18:
 			// @loc xtea.hydro:92
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 2
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc xtea.hydro:93
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc xtea.hydro:94
 			r0 = 1
 			.L14:
 		end
 		ret
 	end
 
-// @hydro-local decrypt_be key16 const*u8 xtea.hydro 95 1 3 0 8 7
-// @hydro-local decrypt_be buf *u8 xtea.hydro 95 1 1 0 8 7
-// @hydro-local decrypt_be len usize xtea.hydro 95 1 2 0 8 7
-// @hydro-local decrypt_be rounds u32 xtea.hydro 95 1 4 0 4 7
-// @hydro-local decrypt_be key4 [4]u32 xtea.hydro 100 0 0 32 16 2
-// @hydro-local decrypt_be blk [2]u32 xtea.hydro 101 0 0 24 8 2
-// @hydro-local decrypt_be i usize xtea.hydro 102 1 0 0 8 6
-// @hydro-local decrypt_be off usize xtea.hydro 107 1 0 0 8 6
-// @loc xtea.hydro:95
+// @hydro-local decrypt_be key16 const*u8 xtea.hydro 97 1 3 0 8 7
+// @hydro-local decrypt_be buf *u8 xtea.hydro 97 1 1 0 8 7
+// @hydro-local decrypt_be len usize xtea.hydro 97 1 2 0 8 7
+// @hydro-local decrypt_be rounds u32 xtea.hydro 97 1 4 0 4 7
+// @hydro-local decrypt_be key4 [4]u32 xtea.hydro 102 0 0 32 16 2
+// @hydro-local decrypt_be blk [2]u32 xtea.hydro 103 0 0 24 8 2
+// @hydro-local decrypt_be i usize xtea.hydro 104 1 0 0 8 6
+// @hydro-local decrypt_be off usize xtea.hydro 109 1 0 0 8 6
+// @loc xtea.hydro:97
 align 4
 decrypt_be:
 	do
@@ -810,40 +866,40 @@ decrypt_be:
 			r_s1 := a1
 			r_s2 := a2
 			r_s4:32 := a3:32
-			// @loc xtea.hydro:96
+			// @loc xtea.hydro:98
 			t0 = 0
 			if r_s3 == t0 then
 				r0 = 0
 				goto .L21
 			end
-			// @loc xtea.hydro:97
+			// @loc xtea.hydro:99
 			t0 := r_s2
 			t0 &= 7
 			if t0 ~= 0 then
 				r0 = 0
 				goto .L21
 			end
-			// @loc xtea.hydro:98
+			// @loc xtea.hydro:100
 			if r_s2 == 0 then
 				r0 = 1
 				goto .L21
 			end
-			// @loc xtea.hydro:99
+			// @loc xtea.hydro:101
 			t0 = 0
 			if r_s1 == t0 then
 				r0 = 0
 				goto .L21
 			end
-			// @loc xtea.hydro:100
-			// @loc xtea.hydro:101
 			// @loc xtea.hydro:102
-			r_s0 = 0
 			// @loc xtea.hydro:103
+			// @loc xtea.hydro:104
+			r_s0 = 0
+			// @loc xtea.hydro:105
 			.L22:
 			if r_s0 >=u 4 then
 				goto .L23
 			end
-			// @loc xtea.hydro:104
+			// @loc xtea.hydro:106
 			t0 := r_s0
 			t0 <<= 2
 			t1 := r_s3
@@ -873,18 +929,18 @@ decrypt_be:
 			t0:32 |= t1:32
 			addr_stack @t1, frame.l4
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc xtea.hydro:105
+			// @loc xtea.hydro:107
 			r_s0 += 1
 			goto .L22
 			.L23:
-			// @loc xtea.hydro:107
+			// @loc xtea.hydro:109
 			r_s0 = 0
-			// @loc xtea.hydro:108
+			// @loc xtea.hydro:110
 			.L24:
 			if r_s0 >=u r_s2 then
 				goto .L25
 			end
-			// @loc xtea.hydro:109
+			// @loc xtea.hydro:111
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -920,7 +976,7 @@ decrypt_be:
 			t0:32 |= t1:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc xtea.hydro:110
+			// @loc xtea.hydro:112
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -957,7 +1013,7 @@ decrypt_be:
 			t0:32 |= t1:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc xtea.hydro:111
+			// @loc xtea.hydro:113
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -974,7 +1030,7 @@ decrypt_be:
 			a1 := t0
 			a2 := r_s4
 			invoke decrypt_block
-			// @loc xtea.hydro:112
+			// @loc xtea.hydro:114
 			t0 := r_s0
 			t1 := r_s1
 			t0 += t1
@@ -1013,7 +1069,7 @@ decrypt_be:
 			t0 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L26:
-			// @loc xtea.hydro:113
+			// @loc xtea.hydro:115
 			t0 := r_s0
 			t0 += 4
 			t1 := r_s1
@@ -1053,26 +1109,82 @@ decrypt_be:
 			t0 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L27:
-			// @loc xtea.hydro:114
+			// @loc xtea.hydro:116
 			r_s0 += 8
 			goto .L24
 			.L25:
-			// @loc xtea.hydro:116
+			// @loc xtea.hydro:118
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 2
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc xtea.hydro:119
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc xtea.hydro:120
 			r0 = 1
 			.L21:
 		end
 		ret
 	end
 
-// @hydro-local encrypt_le key16 const*u8 xtea.hydro 119 1 3 0 8 7
-// @hydro-local encrypt_le buf *u8 xtea.hydro 119 1 1 0 8 7
-// @hydro-local encrypt_le len usize xtea.hydro 119 1 2 0 8 7
-// @hydro-local encrypt_le rounds u32 xtea.hydro 119 1 4 0 4 7
-// @hydro-local encrypt_le key4 [4]u32 xtea.hydro 124 0 0 32 16 2
-// @hydro-local encrypt_le blk [2]u32 xtea.hydro 125 0 0 24 8 2
-// @hydro-local encrypt_le i usize xtea.hydro 126 1 0 0 8 6
-// @hydro-local encrypt_le off usize xtea.hydro 131 1 0 0 8 6
-// @loc xtea.hydro:119
+// @hydro-local encrypt_le key16 const*u8 xtea.hydro 123 1 3 0 8 7
+// @hydro-local encrypt_le buf *u8 xtea.hydro 123 1 1 0 8 7
+// @hydro-local encrypt_le len usize xtea.hydro 123 1 2 0 8 7
+// @hydro-local encrypt_le rounds u32 xtea.hydro 123 1 4 0 4 7
+// @hydro-local encrypt_le key4 [4]u32 xtea.hydro 128 0 0 32 16 2
+// @hydro-local encrypt_le blk [2]u32 xtea.hydro 129 0 0 24 8 2
+// @hydro-local encrypt_le i usize xtea.hydro 130 1 0 0 8 6
+// @hydro-local encrypt_le off usize xtea.hydro 135 1 0 0 8 6
+// @loc xtea.hydro:123
 align 4
 encrypt_le:
 	do
@@ -1085,40 +1197,40 @@ encrypt_le:
 			r_s1 := a1
 			r_s2 := a2
 			r_s4:32 := a3:32
-			// @loc xtea.hydro:120
+			// @loc xtea.hydro:124
 			t0 = 0
 			if r_s3 == t0 then
 				r0 = 0
 				goto .L28
 			end
-			// @loc xtea.hydro:121
+			// @loc xtea.hydro:125
 			t0 := r_s2
 			t0 &= 7
 			if t0 ~= 0 then
 				r0 = 0
 				goto .L28
 			end
-			// @loc xtea.hydro:122
+			// @loc xtea.hydro:126
 			if r_s2 == 0 then
 				r0 = 1
 				goto .L28
 			end
-			// @loc xtea.hydro:123
+			// @loc xtea.hydro:127
 			t0 = 0
 			if r_s1 == t0 then
 				r0 = 0
 				goto .L28
 			end
-			// @loc xtea.hydro:124
-			// @loc xtea.hydro:125
-			// @loc xtea.hydro:126
+			// @loc xtea.hydro:128
+			// @loc xtea.hydro:129
+			// @loc xtea.hydro:130
 			r_s0 = 0
-			// @loc xtea.hydro:127
+			// @loc xtea.hydro:131
 			.L29:
 			if r_s0 >=u 4 then
 				goto .L30
 			end
-			// @loc xtea.hydro:128
+			// @loc xtea.hydro:132
 			t0 := r_s0
 			t0 <<= 2
 			t1 := r_s3
@@ -1148,18 +1260,18 @@ encrypt_le:
 			t0:32 |= t1:32
 			addr_stack @t1, frame.l4
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc xtea.hydro:129
+			// @loc xtea.hydro:133
 			r_s0 += 1
 			goto .L29
 			.L30:
-			// @loc xtea.hydro:131
+			// @loc xtea.hydro:135
 			r_s0 = 0
-			// @loc xtea.hydro:132
+			// @loc xtea.hydro:136
 			.L31:
 			if r_s0 >=u r_s2 then
 				goto .L32
 			end
-			// @loc xtea.hydro:133
+			// @loc xtea.hydro:137
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1195,7 +1307,7 @@ encrypt_le:
 			t0:32 |= t1:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc xtea.hydro:134
+			// @loc xtea.hydro:138
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -1232,7 +1344,7 @@ encrypt_le:
 			t0:32 |= t1:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc xtea.hydro:135
+			// @loc xtea.hydro:139
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1249,7 +1361,7 @@ encrypt_le:
 			a1 := t0
 			a2 := r_s4
 			invoke encrypt_block
-			// @loc xtea.hydro:136
+			// @loc xtea.hydro:140
 			t0 := r_s0
 			t1 := r_s1
 			t0 += t1
@@ -1288,7 +1400,7 @@ encrypt_le:
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L33:
-			// @loc xtea.hydro:137
+			// @loc xtea.hydro:141
 			t0 := r_s0
 			t0 += 4
 			t1 := r_s1
@@ -1328,26 +1440,82 @@ encrypt_le:
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L34:
-			// @loc xtea.hydro:138
+			// @loc xtea.hydro:142
 			r_s0 += 8
 			goto .L31
 			.L32:
-			// @loc xtea.hydro:140
+			// @loc xtea.hydro:144
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 2
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc xtea.hydro:145
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc xtea.hydro:146
 			r0 = 1
 			.L28:
 		end
 		ret
 	end
 
-// @hydro-local decrypt_le key16 const*u8 xtea.hydro 143 1 3 0 8 7
-// @hydro-local decrypt_le buf *u8 xtea.hydro 143 1 1 0 8 7
-// @hydro-local decrypt_le len usize xtea.hydro 143 1 2 0 8 7
-// @hydro-local decrypt_le rounds u32 xtea.hydro 143 1 4 0 4 7
-// @hydro-local decrypt_le key4 [4]u32 xtea.hydro 148 0 0 32 16 2
-// @hydro-local decrypt_le blk [2]u32 xtea.hydro 149 0 0 24 8 2
-// @hydro-local decrypt_le i usize xtea.hydro 150 1 0 0 8 6
-// @hydro-local decrypt_le off usize xtea.hydro 155 1 0 0 8 6
-// @loc xtea.hydro:143
+// @hydro-local decrypt_le key16 const*u8 xtea.hydro 149 1 3 0 8 7
+// @hydro-local decrypt_le buf *u8 xtea.hydro 149 1 1 0 8 7
+// @hydro-local decrypt_le len usize xtea.hydro 149 1 2 0 8 7
+// @hydro-local decrypt_le rounds u32 xtea.hydro 149 1 4 0 4 7
+// @hydro-local decrypt_le key4 [4]u32 xtea.hydro 154 0 0 32 16 2
+// @hydro-local decrypt_le blk [2]u32 xtea.hydro 155 0 0 24 8 2
+// @hydro-local decrypt_le i usize xtea.hydro 156 1 0 0 8 6
+// @hydro-local decrypt_le off usize xtea.hydro 161 1 0 0 8 6
+// @loc xtea.hydro:149
 align 4
 decrypt_le:
 	do
@@ -1360,40 +1528,40 @@ decrypt_le:
 			r_s1 := a1
 			r_s2 := a2
 			r_s4:32 := a3:32
-			// @loc xtea.hydro:144
+			// @loc xtea.hydro:150
 			t0 = 0
 			if r_s3 == t0 then
 				r0 = 0
 				goto .L35
 			end
-			// @loc xtea.hydro:145
+			// @loc xtea.hydro:151
 			t0 := r_s2
 			t0 &= 7
 			if t0 ~= 0 then
 				r0 = 0
 				goto .L35
 			end
-			// @loc xtea.hydro:146
+			// @loc xtea.hydro:152
 			if r_s2 == 0 then
 				r0 = 1
 				goto .L35
 			end
-			// @loc xtea.hydro:147
+			// @loc xtea.hydro:153
 			t0 = 0
 			if r_s1 == t0 then
 				r0 = 0
 				goto .L35
 			end
-			// @loc xtea.hydro:148
-			// @loc xtea.hydro:149
-			// @loc xtea.hydro:150
+			// @loc xtea.hydro:154
+			// @loc xtea.hydro:155
+			// @loc xtea.hydro:156
 			r_s0 = 0
-			// @loc xtea.hydro:151
+			// @loc xtea.hydro:157
 			.L36:
 			if r_s0 >=u 4 then
 				goto .L37
 			end
-			// @loc xtea.hydro:152
+			// @loc xtea.hydro:158
 			t0 := r_s0
 			t0 <<= 2
 			t1 := r_s3
@@ -1423,18 +1591,18 @@ decrypt_le:
 			t0:32 |= t1:32
 			addr_stack @t1, frame.l4
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc xtea.hydro:153
+			// @loc xtea.hydro:159
 			r_s0 += 1
 			goto .L36
 			.L37:
-			// @loc xtea.hydro:155
+			// @loc xtea.hydro:161
 			r_s0 = 0
-			// @loc xtea.hydro:156
+			// @loc xtea.hydro:162
 			.L38:
 			if r_s0 >=u r_s2 then
 				goto .L39
 			end
-			// @loc xtea.hydro:157
+			// @loc xtea.hydro:163
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1470,7 +1638,7 @@ decrypt_le:
 			t0:32 |= t1:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc xtea.hydro:158
+			// @loc xtea.hydro:164
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -1507,7 +1675,7 @@ decrypt_le:
 			t0:32 |= t1:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc xtea.hydro:159
+			// @loc xtea.hydro:165
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1524,7 +1692,7 @@ decrypt_le:
 			a1 := t0
 			a2 := r_s4
 			invoke decrypt_block
-			// @loc xtea.hydro:160
+			// @loc xtea.hydro:166
 			t0 := r_s0
 			t1 := r_s1
 			t0 += t1
@@ -1563,7 +1731,7 @@ decrypt_le:
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L40:
-			// @loc xtea.hydro:161
+			// @loc xtea.hydro:167
 			t0 := r_s0
 			t0 += 4
 			t1 := r_s1
@@ -1603,11 +1771,67 @@ decrypt_le:
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L41:
-			// @loc xtea.hydro:162
+			// @loc xtea.hydro:168
 			r_s0 += 8
 			goto .L38
 			.L39:
-			// @loc xtea.hydro:164
+			// @loc xtea.hydro:170
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 2
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc xtea.hydro:171
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc xtea.hydro:172
 			r0 = 1
 			.L35:
 		end
@@ -1618,5 +1842,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/crypto/xtea.hydro ver=1.0.0 blake3=392304e032d12b1cd3b57839ca429f52cb3fd11f78f0733790b1d159ff02c98b
+// @hydro-input kind=hydro path=std/crypto/xtea.hydro ver=1.0.0 blake3=3e309736eff20ac026e5fbb42bf7a2149d4a42a1a849e9609ca9a76e245f0422
 // @hydro-provenance-end

@@ -627,6 +627,7 @@ end
 
 export function pubkey(priv48: *const u8, pub97_out: *u8): u64
 	local d: U384; local x: U384; local y: U384; local g: P384Point; local r: P384Point
+	defer u384_zero(&d)
 		u384_from_be(&d, priv48)
 		if not (u384_cmp_lt(&d, table_p384_n() as *const U384) and not u384_is_zero(&d)) then return 0 end
 		p384_load_gen(&g); point_mul(&r, &d, &g)
@@ -637,6 +638,8 @@ end
 
 export function sign_k(priv48: *const u8, hash48: *const u8, k48: *const u8, sig96_out: *u8): u64
 	local d: U384; local k: U384; local z: U384; local r: U384; local s: U384; local t: U384; local x: U384; local y: U384; local g: P384Point; local q: P384Point
+	defer u384_zero(&d)
+	defer u384_zero(&k)
 		u384_from_be(&d, priv48); u384_from_be(&k, k48); u384_from_be(&z, hash48)
 		if not (u384_cmp_lt(&d, table_p384_n() as *const U384) and not u384_is_zero(&d)) or not (u384_cmp_lt(&k, table_p384_n() as *const U384) and not u384_is_zero(&k)) then return 0 end
 		u384_reduce_once(&z, &z, table_p384_n() as *const U384)

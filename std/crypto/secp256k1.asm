@@ -2,6 +2,7 @@
 
 module_version 1, 0, 0
 import "std/crypto/sha256.asm" as s256
+import "std/crypto/ct.asm" as ct
 SECP_SCALAR_SIZE = 32
 SECP_PUBKEY_UNCOMP_SIZE = 65
 SECP_PUBKEY_COMP_SIZE = 33
@@ -4353,11 +4354,11 @@ _point_decode:
 
 // @hydro-local pubkey pub65 *u8 secp256k1.hydro 511 1 0 0 8 7
 // @hydro-local pubkey priv32 const*u8 secp256k1.hydro 511 1 1 0 8 7
-// @hydro-local pubkey d U256 secp256k1.hydro 512 0 0 8 32 2
-// @hydro-local pubkey x U256 secp256k1.hydro 512 0 0 40 32 2
-// @hydro-local pubkey y U256 secp256k1.hydro 512 0 0 72 32 2
-// @hydro-local pubkey g SecpPoint secp256k1.hydro 512 0 0 104 96 2
-// @hydro-local pubkey r SecpPoint secp256k1.hydro 512 0 0 200 96 2
+// @hydro-local pubkey d U256 secp256k1.hydro 512 0 0 24 32 2
+// @hydro-local pubkey x U256 secp256k1.hydro 512 0 0 56 32 2
+// @hydro-local pubkey y U256 secp256k1.hydro 512 0 0 88 32 2
+// @hydro-local pubkey g SecpPoint secp256k1.hydro 512 0 0 120 96 2
+// @hydro-local pubkey r SecpPoint secp256k1.hydro 512 0 0 216 96 2
 // @loc secp256k1.hydro:511
 align 4
 pubkey:
@@ -4366,16 +4367,16 @@ pubkey:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[32], l3: u8[32], l4: u8[32], l5: u8[96], l6: u8[96]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, dr0: u64, dr1: u64, l2: u8[32], l3: u8[32], l4: u8[32], l5: u8[96], l6: u8[96]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc secp256k1.hydro:512
-			// @loc secp256k1.hydro:513
+			// @loc secp256k1.hydro:514
 			addr_stack @t0, frame.l2
 			a0 := t0
 			a1 := r_s1
 			invoke _u256_from_be
-			// @loc secp256k1.hydro:514
+			// @loc secp256k1.hydro:515
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			invoke table__secp_n
@@ -4396,9 +4397,16 @@ pubkey:
 			end
 			.L91:
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:513
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L89
 			.L90:
-			// @loc secp256k1.hydro:515
+			// @loc secp256k1.hydro:516
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke _point_load_gen
@@ -4409,7 +4417,7 @@ pubkey:
 			addr_stack @t0, frame.l5
 			a2 := t0
 			invoke _point_mul
-			// @loc secp256k1.hydro:516
+			// @loc secp256k1.hydro:517
 			addr_stack @t0, frame.l3
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -4422,9 +4430,16 @@ pubkey:
 				goto .L92
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:513
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L89
 			.L92:
-			// @loc secp256k1.hydro:517
+			// @loc secp256k1.hydro:518
 			t0 = 4
 			mem8[r_s0] = t0
 			t0 = 1
@@ -4441,23 +4456,35 @@ pubkey:
 			addr_stack @t0, frame.l4
 			a1 := t0
 			invoke _u256_to_be
-			// @loc secp256k1.hydro:518
+			// @loc secp256k1.hydro:519
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:513
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
+			goto .L89
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
 			.L89:
 		end
 		ret
 	end
 
-// @hydro-local shared_secret shared32 *u8 secp256k1.hydro 521 1 0 0 8 7
-// @hydro-local shared_secret priv32 const*u8 secp256k1.hydro 521 1 1 0 8 7
-// @hydro-local shared_secret peer_pub const*u8 secp256k1.hydro 521 1 2 0 8 7
-// @hydro-local shared_secret peer_len usize secp256k1.hydro 521 1 3 0 8 7
-// @hydro-local shared_secret d U256 secp256k1.hydro 522 0 0 8 32 2
-// @hydro-local shared_secret x U256 secp256k1.hydro 522 0 0 40 32 2
-// @hydro-local shared_secret y U256 secp256k1.hydro 522 0 0 72 32 2
-// @hydro-local shared_secret q SecpPoint secp256k1.hydro 522 0 0 104 96 2
-// @hydro-local shared_secret r SecpPoint secp256k1.hydro 522 0 0 200 96 2
-// @loc secp256k1.hydro:521
+// @hydro-local shared_secret shared32 *u8 secp256k1.hydro 522 1 0 0 8 7
+// @hydro-local shared_secret priv32 const*u8 secp256k1.hydro 522 1 1 0 8 7
+// @hydro-local shared_secret peer_pub const*u8 secp256k1.hydro 522 1 2 0 8 7
+// @hydro-local shared_secret peer_len usize secp256k1.hydro 522 1 3 0 8 7
+// @hydro-local shared_secret d U256 secp256k1.hydro 523 0 0 24 32 2
+// @hydro-local shared_secret x U256 secp256k1.hydro 523 0 0 56 32 2
+// @hydro-local shared_secret y U256 secp256k1.hydro 523 0 0 88 32 2
+// @hydro-local shared_secret q SecpPoint secp256k1.hydro 523 0 0 120 96 2
+// @hydro-local shared_secret r SecpPoint secp256k1.hydro 523 0 0 216 96 2
+// @loc secp256k1.hydro:522
 align 4
 shared_secret:
 	do
@@ -4465,18 +4492,18 @@ shared_secret:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[96], l8: u8[96]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, dr0: u64, dr1: u64, l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[96], l8: u8[96]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc secp256k1.hydro:522
 			// @loc secp256k1.hydro:523
+			// @loc secp256k1.hydro:525
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s1
 			invoke _u256_from_be
-			// @loc secp256k1.hydro:524
+			// @loc secp256k1.hydro:526
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			invoke table__secp_n
@@ -4497,9 +4524,16 @@ shared_secret:
 			end
 			.L95:
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:524
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L93
 			.L94:
-			// @loc secp256k1.hydro:525
+			// @loc secp256k1.hydro:527
 			addr_stack @t0, frame.l7
 			a0 := t0
 			a1 := r_s2
@@ -4510,9 +4544,16 @@ shared_secret:
 				goto .L96
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:524
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L93
 			.L96:
-			// @loc secp256k1.hydro:526
+			// @loc secp256k1.hydro:528
 			addr_stack @t0, frame.l8
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -4520,7 +4561,7 @@ shared_secret:
 			addr_stack @t0, frame.l7
 			a2 := t0
 			invoke _point_mul
-			// @loc secp256k1.hydro:527
+			// @loc secp256k1.hydro:529
 			addr_stack @t0, frame.l5
 			a0 := t0
 			addr_stack @t0, frame.l6
@@ -4533,34 +4574,53 @@ shared_secret:
 				goto .L97
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:524
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L93
 			.L97:
-			// @loc secp256k1.hydro:528
+			// @loc secp256k1.hydro:530
 			a0 := r_s0
 			addr_stack @t0, frame.l5
 			a1 := t0
 			invoke _u256_to_be
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:524
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
+			goto .L93
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
 			.L93:
 		end
 		ret
 	end
 
-// @hydro-local sign_k sig64 *u8 secp256k1.hydro 531 1 0 0 8 7
-// @hydro-local sign_k hash32 const*u8 secp256k1.hydro 531 1 1 0 8 7
-// @hydro-local sign_k priv32 const*u8 secp256k1.hydro 531 1 2 0 8 7
-// @hydro-local sign_k k32 const*u8 secp256k1.hydro 531 1 3 0 8 7
-// @hydro-local sign_k d U256 secp256k1.hydro 532 0 0 24 32 2
-// @hydro-local sign_k k U256 secp256k1.hydro 532 0 0 56 32 2
-// @hydro-local sign_k z U256 secp256k1.hydro 532 0 0 88 32 2
-// @hydro-local sign_k r U256 secp256k1.hydro 532 0 0 120 32 2
-// @hydro-local sign_k s U256 secp256k1.hydro 532 0 0 152 32 2
-// @hydro-local sign_k t U256 secp256k1.hydro 532 0 0 184 32 2
-// @hydro-local sign_k x U256 secp256k1.hydro 532 0 0 216 32 2
-// @hydro-local sign_k y U256 secp256k1.hydro 532 0 0 248 32 2
-// @hydro-local sign_k g SecpPoint secp256k1.hydro 532 0 0 280 96 2
-// @hydro-local sign_k q SecpPoint secp256k1.hydro 532 0 0 376 96 2
-// @loc secp256k1.hydro:531
+// @hydro-local sign_k sig64 *u8 secp256k1.hydro 533 1 0 0 8 7
+// @hydro-local sign_k hash32 const*u8 secp256k1.hydro 533 1 1 0 8 7
+// @hydro-local sign_k priv32 const*u8 secp256k1.hydro 533 1 2 0 8 7
+// @hydro-local sign_k k32 const*u8 secp256k1.hydro 533 1 3 0 8 7
+// @hydro-local sign_k d U256 secp256k1.hydro 534 0 0 40 32 2
+// @hydro-local sign_k k U256 secp256k1.hydro 534 0 0 72 32 2
+// @hydro-local sign_k z U256 secp256k1.hydro 534 0 0 104 32 2
+// @hydro-local sign_k r U256 secp256k1.hydro 534 0 0 136 32 2
+// @hydro-local sign_k s U256 secp256k1.hydro 534 0 0 168 32 2
+// @hydro-local sign_k t U256 secp256k1.hydro 534 0 0 200 32 2
+// @hydro-local sign_k x U256 secp256k1.hydro 534 0 0 232 32 2
+// @hydro-local sign_k y U256 secp256k1.hydro 534 0 0 264 32 2
+// @hydro-local sign_k g SecpPoint secp256k1.hydro 534 0 0 296 96 2
+// @hydro-local sign_k q SecpPoint secp256k1.hydro 534 0 0 392 96 2
+// @loc secp256k1.hydro:533
 align 4
 sign_k:
 	do
@@ -4568,13 +4628,13 @@ sign_k:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[32], l8: u8[32], l9: u8[32], l10: u8[32], l11: u8[32], l12: u8[96], l13: u8[96]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[32], l8: u8[32], l9: u8[32], l10: u8[32], l11: u8[32], l12: u8[96], l13: u8[96]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc secp256k1.hydro:532
-			// @loc secp256k1.hydro:533
+			// @loc secp256k1.hydro:534
+			// @loc secp256k1.hydro:537
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s2
@@ -4587,7 +4647,7 @@ sign_k:
 			a0 := t0
 			a1 := r_s1
 			invoke _u256_from_be
-			// @loc secp256k1.hydro:534
+			// @loc secp256k1.hydro:538
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			invoke table__secp_n
@@ -4627,9 +4687,21 @@ sign_k:
 			.L101:
 			.L100:
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:536
+			addr_stack @t0, frame.l5
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:535
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L98
 			.L99:
-			// @loc secp256k1.hydro:535
+			// @loc secp256k1.hydro:539
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -4640,7 +4712,7 @@ sign_k:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _u256_reduce_once
-			// @loc secp256k1.hydro:536
+			// @loc secp256k1.hydro:540
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke _point_load_gen
@@ -4651,7 +4723,7 @@ sign_k:
 			addr_stack @t0, frame.l12
 			a2 := t0
 			invoke _point_mul
-			// @loc secp256k1.hydro:537
+			// @loc secp256k1.hydro:541
 			addr_stack @t0, frame.l10
 			a0 := t0
 			addr_stack @t0, frame.l11
@@ -4664,9 +4736,21 @@ sign_k:
 				goto .L102
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:536
+			addr_stack @t0, frame.l5
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:535
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L98
 			.L102:
-			// @loc secp256k1.hydro:538
+			// @loc secp256k1.hydro:542
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l10
@@ -4677,16 +4761,28 @@ sign_k:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _u256_reduce_once
-			// @loc secp256k1.hydro:539
+			// @loc secp256k1.hydro:543
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke _u256_is_zero
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 0
+				mem64[stack + frame.dr0] = r0
+				// @loc secp256k1.hydro:536
+				addr_stack @t0, frame.l5
+				a0 := t0
+				a1 = 32
+				invoke ct.memzero
+				// @loc secp256k1.hydro:535
+				addr_stack @t0, frame.l4
+				a0 := t0
+				a1 = 32
+				invoke ct.memzero
+				r0 = mem64[stack + frame.dr0]
 				goto .L98
 			end
-			// @loc secp256k1.hydro:540
+			// @loc secp256k1.hydro:544
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -4743,7 +4839,7 @@ sign_k:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u256_mont_mul
-			// @loc secp256k1.hydro:541
+			// @loc secp256k1.hydro:545
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -4811,16 +4907,28 @@ sign_k:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u256_mont_mul
-			// @loc secp256k1.hydro:542
+			// @loc secp256k1.hydro:546
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke _u256_is_zero
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 0
+				mem64[stack + frame.dr0] = r0
+				// @loc secp256k1.hydro:536
+				addr_stack @t0, frame.l5
+				a0 := t0
+				a1 = 32
+				invoke ct.memzero
+				// @loc secp256k1.hydro:535
+				addr_stack @t0, frame.l4
+				a0 := t0
+				a1 = 32
+				invoke ct.memzero
+				r0 = mem64[stack + frame.dr0]
 				goto .L98
 			end
-			// @loc secp256k1.hydro:543
+			// @loc secp256k1.hydro:547
 			a0 := r_s0
 			addr_stack @t0, frame.l7
 			a1 := t0
@@ -4833,28 +4941,51 @@ sign_k:
 			a1 := t0
 			invoke _u256_to_be
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:536
+			addr_stack @t0, frame.l5
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:535
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
+			goto .L98
+			// @loc secp256k1.hydro:536
+			addr_stack @t0, frame.l5
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:535
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
 			.L98:
 		end
 		ret
 	end
 
-// @hydro-local verify pub const*u8 secp256k1.hydro 546 1 1 0 8 7
-// @hydro-local verify pub_len usize secp256k1.hydro 546 1 2 0 8 7
-// @hydro-local verify hash32 const*u8 secp256k1.hydro 546 1 3 0 8 7
-// @hydro-local verify sig64 const*u8 secp256k1.hydro 546 1 0 0 8 7
-// @hydro-local verify r U256 secp256k1.hydro 547 0 0 24 32 2
-// @hydro-local verify s U256 secp256k1.hydro 547 0 0 56 32 2
-// @hydro-local verify z U256 secp256k1.hydro 547 0 0 88 32 2
-// @hydro-local verify w U256 secp256k1.hydro 547 0 0 120 32 2
-// @hydro-local verify u1 U256 secp256k1.hydro 547 0 0 152 32 2
-// @hydro-local verify u2 U256 secp256k1.hydro 547 0 0 184 32 2
-// @hydro-local verify x U256 secp256k1.hydro 547 0 0 216 32 2
-// @hydro-local verify y U256 secp256k1.hydro 547 0 0 248 32 2
-// @hydro-local verify q SecpPoint secp256k1.hydro 547 0 0 280 96 2
-// @hydro-local verify g SecpPoint secp256k1.hydro 547 0 0 376 96 2
-// @hydro-local verify a SecpPoint secp256k1.hydro 547 0 0 472 96 2
-// @hydro-local verify b SecpPoint secp256k1.hydro 547 0 0 568 96 2
-// @loc secp256k1.hydro:546
+// @hydro-local verify pub const*u8 secp256k1.hydro 550 1 1 0 8 7
+// @hydro-local verify pub_len usize secp256k1.hydro 550 1 2 0 8 7
+// @hydro-local verify hash32 const*u8 secp256k1.hydro 550 1 3 0 8 7
+// @hydro-local verify sig64 const*u8 secp256k1.hydro 550 1 0 0 8 7
+// @hydro-local verify r U256 secp256k1.hydro 551 0 0 24 32 2
+// @hydro-local verify s U256 secp256k1.hydro 551 0 0 56 32 2
+// @hydro-local verify z U256 secp256k1.hydro 551 0 0 88 32 2
+// @hydro-local verify w U256 secp256k1.hydro 551 0 0 120 32 2
+// @hydro-local verify u1 U256 secp256k1.hydro 551 0 0 152 32 2
+// @hydro-local verify u2 U256 secp256k1.hydro 551 0 0 184 32 2
+// @hydro-local verify x U256 secp256k1.hydro 551 0 0 216 32 2
+// @hydro-local verify y U256 secp256k1.hydro 551 0 0 248 32 2
+// @hydro-local verify q SecpPoint secp256k1.hydro 551 0 0 280 96 2
+// @hydro-local verify g SecpPoint secp256k1.hydro 551 0 0 376 96 2
+// @hydro-local verify a SecpPoint secp256k1.hydro 551 0 0 472 96 2
+// @hydro-local verify b SecpPoint secp256k1.hydro 551 0 0 568 96 2
+// @loc secp256k1.hydro:550
 align 4
 verify:
 	do
@@ -4867,8 +4998,8 @@ verify:
 			r_s2 := a1
 			r_s3 := a2
 			r_s0 := a3
-			// @loc secp256k1.hydro:547
-			// @loc secp256k1.hydro:548
+			// @loc secp256k1.hydro:551
+			// @loc secp256k1.hydro:552
 			addr_stack @t0, frame.l12
 			a0 := t0
 			a1 := r_s1
@@ -4881,7 +5012,7 @@ verify:
 			r0 = 0
 			goto .L103
 			.L104:
-			// @loc secp256k1.hydro:549
+			// @loc secp256k1.hydro:553
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s0
@@ -4897,7 +5028,7 @@ verify:
 			a0 := t0
 			a1 := r_s3
 			invoke _u256_from_be
-			// @loc secp256k1.hydro:550
+			// @loc secp256k1.hydro:554
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			invoke table__secp_n
@@ -4939,7 +5070,7 @@ verify:
 			r0 = 0
 			goto .L103
 			.L105:
-			// @loc secp256k1.hydro:551
+			// @loc secp256k1.hydro:555
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -4978,7 +5109,7 @@ verify:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u256_mont_pow
-			// @loc secp256k1.hydro:552
+			// @loc secp256k1.hydro:556
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -5020,7 +5151,7 @@ verify:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u256_mont_mul
-			// @loc secp256k1.hydro:553
+			// @loc secp256k1.hydro:557
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -5062,7 +5193,7 @@ verify:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u256_mont_mul
-			// @loc secp256k1.hydro:554
+			// @loc secp256k1.hydro:558
 			addr_stack @t0, frame.l13
 			a0 := t0
 			invoke _point_load_gen
@@ -5087,7 +5218,7 @@ verify:
 			addr_stack @t0, frame.l15
 			a2 := t0
 			invoke _point_add
-			// @loc secp256k1.hydro:555
+			// @loc secp256k1.hydro:559
 			addr_stack @t0, frame.l10
 			a0 := t0
 			addr_stack @t0, frame.l11
@@ -5102,7 +5233,7 @@ verify:
 			r0 = 0
 			goto .L103
 			.L108:
-			// @loc secp256k1.hydro:556
+			// @loc secp256k1.hydro:560
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l10
@@ -5113,7 +5244,7 @@ verify:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _u256_reduce_once
-			// @loc secp256k1.hydro:557
+			// @loc secp256k1.hydro:561
 			addr_stack @t0, frame.l10
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -5124,21 +5255,21 @@ verify:
 				r0 = 1
 				goto .L103
 			end
-			// @loc secp256k1.hydro:558
+			// @loc secp256k1.hydro:562
 			r0 = 0
 			.L103:
 		end
 		ret
 	end
 
-// @hydro-local _lift_x out *SecpPoint secp256k1.hydro 561 1 0 0 8 7
-// @hydro-local _lift_x x_be32 const*u8 secp256k1.hydro 561 1 1 0 8 7
-// @hydro-local _lift_x x U256 secp256k1.hydro 562 0 0 24 32 2
-// @hydro-local _lift_x rhs U256 secp256k1.hydro 562 0 0 56 32 2
-// @hydro-local _lift_x y U256 secp256k1.hydro 562 0 0 88 32 2
-// @hydro-local _lift_x chk U256 secp256k1.hydro 562 0 0 120 32 2
-// @hydro-local _lift_x neg U256 secp256k1.hydro 566 0 0 152 32 2
-// @loc secp256k1.hydro:561
+// @hydro-local _lift_x out *SecpPoint secp256k1.hydro 565 1 0 0 8 7
+// @hydro-local _lift_x x_be32 const*u8 secp256k1.hydro 565 1 1 0 8 7
+// @hydro-local _lift_x x U256 secp256k1.hydro 566 0 0 24 32 2
+// @hydro-local _lift_x rhs U256 secp256k1.hydro 566 0 0 56 32 2
+// @hydro-local _lift_x y U256 secp256k1.hydro 566 0 0 88 32 2
+// @hydro-local _lift_x chk U256 secp256k1.hydro 566 0 0 120 32 2
+// @hydro-local _lift_x neg U256 secp256k1.hydro 570 0 0 152 32 2
+// @loc secp256k1.hydro:565
 align 4
 _lift_x:
 	do
@@ -5149,8 +5280,8 @@ _lift_x:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, l2: u8[32], l3: u8[32], l4: u8[32], l5: u8[32], l6: u8[32]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc secp256k1.hydro:562
-			// @loc secp256k1.hydro:563
+			// @loc secp256k1.hydro:566
+			// @loc secp256k1.hydro:567
 			addr_stack @t0, frame.l2
 			a0 := t0
 			a1 := r_s1
@@ -5169,7 +5300,7 @@ _lift_x:
 			r0 = 0
 			goto .L109
 			.L110:
-			// @loc secp256k1.hydro:564
+			// @loc secp256k1.hydro:568
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -5224,7 +5355,7 @@ _lift_x:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke _u256_mod_add
-			// @loc secp256k1.hydro:565
+			// @loc secp256k1.hydro:569
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -5264,7 +5395,7 @@ _lift_x:
 			r0 = 0
 			goto .L109
 			.L111:
-			// @loc secp256k1.hydro:566
+			// @loc secp256k1.hydro:570
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -5298,7 +5429,7 @@ _lift_x:
 			t0 &= 1
 			a2 := t0
 			invoke _u256_cswap
-			// @loc secp256k1.hydro:567
+			// @loc secp256k1.hydro:571
 			t0 := r_s0
 			t0 += 32
 			a0 := t0
@@ -5319,14 +5450,14 @@ _lift_x:
 		ret
 	end
 
-// @hydro-local pubkey_compressed pub33 *u8 secp256k1.hydro 570 1 0 0 8 7
-// @hydro-local pubkey_compressed priv32 const*u8 secp256k1.hydro 570 1 1 0 8 7
-// @hydro-local pubkey_compressed d U256 secp256k1.hydro 571 0 0 8 32 2
-// @hydro-local pubkey_compressed x U256 secp256k1.hydro 571 0 0 40 32 2
-// @hydro-local pubkey_compressed y U256 secp256k1.hydro 571 0 0 72 32 2
-// @hydro-local pubkey_compressed g SecpPoint secp256k1.hydro 571 0 0 104 96 2
-// @hydro-local pubkey_compressed r SecpPoint secp256k1.hydro 571 0 0 200 96 2
-// @loc secp256k1.hydro:570
+// @hydro-local pubkey_compressed pub33 *u8 secp256k1.hydro 574 1 0 0 8 7
+// @hydro-local pubkey_compressed priv32 const*u8 secp256k1.hydro 574 1 1 0 8 7
+// @hydro-local pubkey_compressed d U256 secp256k1.hydro 575 0 0 24 32 2
+// @hydro-local pubkey_compressed x U256 secp256k1.hydro 575 0 0 56 32 2
+// @hydro-local pubkey_compressed y U256 secp256k1.hydro 575 0 0 88 32 2
+// @hydro-local pubkey_compressed g SecpPoint secp256k1.hydro 575 0 0 120 96 2
+// @hydro-local pubkey_compressed r SecpPoint secp256k1.hydro 575 0 0 216 96 2
+// @loc secp256k1.hydro:574
 align 4
 pubkey_compressed:
 	do
@@ -5334,11 +5465,11 @@ pubkey_compressed:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[32], l3: u8[32], l4: u8[32], l5: u8[96], l6: u8[96]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, dr0: u64, dr1: u64, l2: u8[32], l3: u8[32], l4: u8[32], l5: u8[96], l6: u8[96]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc secp256k1.hydro:571
-			// @loc secp256k1.hydro:572
+			// @loc secp256k1.hydro:575
+			// @loc secp256k1.hydro:577
 			addr_stack @t0, frame.l2
 			a0 := t0
 			a1 := r_s1
@@ -5363,9 +5494,16 @@ pubkey_compressed:
 			end
 			.L114:
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:576
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L112
 			.L113:
-			// @loc secp256k1.hydro:573
+			// @loc secp256k1.hydro:578
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke _point_load_gen
@@ -5388,9 +5526,16 @@ pubkey_compressed:
 				goto .L115
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:576
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L112
 			.L115:
-			// @loc secp256k1.hydro:574
+			// @loc secp256k1.hydro:579
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0]
 			t0 &= 1
@@ -5406,19 +5551,31 @@ pubkey_compressed:
 			a1 := t0
 			invoke _u256_to_be
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:576
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
+			goto .L112
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
 			.L112:
 		end
 		ret
 	end
 
-// @hydro-local schnorr_pubkey xonly32 *u8 secp256k1.hydro 577 1 0 0 8 7
-// @hydro-local schnorr_pubkey priv32 const*u8 secp256k1.hydro 577 1 1 0 8 7
-// @hydro-local schnorr_pubkey d U256 secp256k1.hydro 578 0 0 8 32 2
-// @hydro-local schnorr_pubkey x U256 secp256k1.hydro 578 0 0 40 32 2
-// @hydro-local schnorr_pubkey y U256 secp256k1.hydro 578 0 0 72 32 2
-// @hydro-local schnorr_pubkey g SecpPoint secp256k1.hydro 578 0 0 104 96 2
-// @hydro-local schnorr_pubkey r SecpPoint secp256k1.hydro 578 0 0 200 96 2
-// @loc secp256k1.hydro:577
+// @hydro-local schnorr_pubkey xonly32 *u8 secp256k1.hydro 582 1 0 0 8 7
+// @hydro-local schnorr_pubkey priv32 const*u8 secp256k1.hydro 582 1 1 0 8 7
+// @hydro-local schnorr_pubkey d U256 secp256k1.hydro 583 0 0 24 32 2
+// @hydro-local schnorr_pubkey x U256 secp256k1.hydro 583 0 0 56 32 2
+// @hydro-local schnorr_pubkey y U256 secp256k1.hydro 583 0 0 88 32 2
+// @hydro-local schnorr_pubkey g SecpPoint secp256k1.hydro 583 0 0 120 96 2
+// @hydro-local schnorr_pubkey r SecpPoint secp256k1.hydro 583 0 0 216 96 2
+// @loc secp256k1.hydro:582
 align 4
 schnorr_pubkey:
 	do
@@ -5426,11 +5583,11 @@ schnorr_pubkey:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[32], l3: u8[32], l4: u8[32], l5: u8[96], l6: u8[96]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, dr0: u64, dr1: u64, l2: u8[32], l3: u8[32], l4: u8[32], l5: u8[96], l6: u8[96]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc secp256k1.hydro:578
-			// @loc secp256k1.hydro:579
+			// @loc secp256k1.hydro:583
+			// @loc secp256k1.hydro:585
 			addr_stack @t0, frame.l2
 			a0 := t0
 			a1 := r_s1
@@ -5455,9 +5612,16 @@ schnorr_pubkey:
 			end
 			.L118:
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:584
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L116
 			.L117:
-			// @loc secp256k1.hydro:580
+			// @loc secp256k1.hydro:586
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke _point_load_gen
@@ -5480,22 +5644,41 @@ schnorr_pubkey:
 				goto .L119
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:584
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L116
 			.L119:
-			// @loc secp256k1.hydro:581
+			// @loc secp256k1.hydro:587
 			a0 := r_s0
 			addr_stack @t0, frame.l3
 			a1 := t0
 			invoke _u256_to_be
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:584
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
+			goto .L116
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
 			.L116:
 		end
 		ret
 	end
 
-// @hydro-local _tagged_hash_init ctx *s256.Sha256Ctx secp256k1.hydro 584 1 0 0 8 7
-// @hydro-local _tagged_hash_init tag_hash32 const*u8 secp256k1.hydro 584 1 1 0 8 7
-// @loc secp256k1.hydro:584
+// @hydro-local _tagged_hash_init ctx *s256.Sha256Ctx secp256k1.hydro 590 1 0 0 8 7
+// @hydro-local _tagged_hash_init tag_hash32 const*u8 secp256k1.hydro 590 1 1 0 8 7
+// @loc secp256k1.hydro:590
 align 4
 _tagged_hash_init:
 	do
@@ -5506,7 +5689,7 @@ _tagged_hash_init:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc secp256k1.hydro:585
+			// @loc secp256k1.hydro:591
 			a0 := r_s0
 			invoke s256.init
 			a0 := r_s0
@@ -5522,25 +5705,25 @@ _tagged_hash_init:
 		ret
 	end
 
-// @hydro-local schnorr_sign p const*SchnorrSignParams secp256k1.hydro 588 1 1 0 8 7
-// @hydro-local schnorr_sign d U256 secp256k1.hydro 590 0 0 24 32 2
-// @hydro-local schnorr_sign k U256 secp256k1.hydro 590 0 0 56 32 2
-// @hydro-local schnorr_sign e U256 secp256k1.hydro 590 0 0 88 32 2
-// @hydro-local schnorr_sign r U256 secp256k1.hydro 590 0 0 120 32 2
-// @hydro-local schnorr_sign s U256 secp256k1.hydro 590 0 0 152 32 2
-// @hydro-local schnorr_sign x U256 secp256k1.hydro 590 0 0 184 32 2
-// @hydro-local schnorr_sign y U256 secp256k1.hydro 590 0 0 216 32 2
-// @hydro-local schnorr_sign g SecpPoint secp256k1.hydro 590 0 0 248 96 2
-// @hydro-local schnorr_sign q SecpPoint secp256k1.hydro 590 0 0 344 96 2
-// @hydro-local schnorr_sign st s256.Sha256Ctx secp256k1.hydro 590 0 0 440 112 2
-// @hydro-local schnorr_sign aux [32]u8 secp256k1.hydro 590 0 0 552 32 2
-// @hydro-local schnorr_sign hash [32]u8 secp256k1.hydro 590 0 0 584 32 2
-// @hydro-local schnorr_sign t [32]u8 secp256k1.hydro 590 0 0 616 32 2
-// @hydro-local schnorr_sign odd u64 secp256k1.hydro 593 1 0 0 8 6
-// @hydro-local schnorr_sign neg U256 secp256k1.hydro 593 0 0 648 32 2
-// @hydro-local schnorr_sign i usize secp256k1.hydro 594 1 0 0 8 6
-// @hydro-local schnorr_sign kneg U256 secp256k1.hydro 596 0 0 680 32 2
-// @loc secp256k1.hydro:588
+// @hydro-local schnorr_sign p const*SchnorrSignParams secp256k1.hydro 594 1 1 0 8 7
+// @hydro-local schnorr_sign d U256 secp256k1.hydro 596 0 0 40 32 2
+// @hydro-local schnorr_sign k U256 secp256k1.hydro 596 0 0 72 32 2
+// @hydro-local schnorr_sign e U256 secp256k1.hydro 596 0 0 104 32 2
+// @hydro-local schnorr_sign r U256 secp256k1.hydro 596 0 0 136 32 2
+// @hydro-local schnorr_sign s U256 secp256k1.hydro 596 0 0 168 32 2
+// @hydro-local schnorr_sign x U256 secp256k1.hydro 596 0 0 200 32 2
+// @hydro-local schnorr_sign y U256 secp256k1.hydro 596 0 0 232 32 2
+// @hydro-local schnorr_sign g SecpPoint secp256k1.hydro 596 0 0 264 96 2
+// @hydro-local schnorr_sign q SecpPoint secp256k1.hydro 596 0 0 360 96 2
+// @hydro-local schnorr_sign st s256.Sha256Ctx secp256k1.hydro 596 0 0 456 112 2
+// @hydro-local schnorr_sign aux [32]u8 secp256k1.hydro 596 0 0 568 32 2
+// @hydro-local schnorr_sign hash [32]u8 secp256k1.hydro 596 0 0 600 32 2
+// @hydro-local schnorr_sign t [32]u8 secp256k1.hydro 596 0 0 632 32 2
+// @hydro-local schnorr_sign odd u64 secp256k1.hydro 602 1 0 0 8 6
+// @hydro-local schnorr_sign neg U256 secp256k1.hydro 602 0 0 664 32 2
+// @hydro-local schnorr_sign i usize secp256k1.hydro 603 1 0 0 8 6
+// @hydro-local schnorr_sign kneg U256 secp256k1.hydro 605 0 0 696 32 2
+// @loc secp256k1.hydro:594
 align 4
 schnorr_sign:
 	do
@@ -5548,16 +5731,16 @@ schnorr_sign:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, l1: u8[32], l2: u8[32], l3: u8[32], l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[32], l8: u8[96], l9: u8[96], l10: u8[112], l11: u8[32], l12: u8[32], l13: u8[32], l15: u8[32], l17: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l1: u8[32], l2: u8[32], l3: u8[32], l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[32], l8: u8[96], l9: u8[96], l10: u8[112], l11: u8[32], l12: u8[32], l13: u8[32], l15: u8[32], l17: u8[32]), align 16
 			r_s1 := a0
-			// @loc secp256k1.hydro:589
+			// @loc secp256k1.hydro:595
 			t0 = mem64[r_s1 + 32]
 			if t0 == 0 then
 				r0 = 0
 				goto .L121
 			end
-			// @loc secp256k1.hydro:590
-			// @loc secp256k1.hydro:591
+			// @loc secp256k1.hydro:596
+			// @loc secp256k1.hydro:600
 			addr_stack @t0, frame.l1
 			a0 := t0
 			t0 = mem64[r_s1 + 24]
@@ -5583,9 +5766,30 @@ schnorr_sign:
 			end
 			.L123:
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:599
+			addr_stack @t0, frame.l11
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:598
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:597
+			addr_stack @t0, frame.l1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L121
 			.L122:
-			// @loc secp256k1.hydro:592
+			// @loc secp256k1.hydro:601
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke _point_load_gen
@@ -5608,9 +5812,30 @@ schnorr_sign:
 				goto .L124
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:599
+			addr_stack @t0, frame.l11
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:598
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:597
+			addr_stack @t0, frame.l1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L121
 			.L124:
-			// @loc secp256k1.hydro:593
+			// @loc secp256k1.hydro:602
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0]
 			t0 &= 1
@@ -5631,7 +5856,7 @@ schnorr_sign:
 			a1 := t0
 			a2 := r_s0
 			invoke _u256_cswap
-			// @loc secp256k1.hydro:594
+			// @loc secp256k1.hydro:603
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			invoke table__bip340_tag_aux
@@ -5686,7 +5911,7 @@ schnorr_sign:
 			r_s0 += 1
 			goto .L125
 			.L126:
-			// @loc secp256k1.hydro:595
+			// @loc secp256k1.hydro:604
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			invoke table__bip340_tag_nonce
@@ -5764,9 +5989,35 @@ schnorr_sign:
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 0
+				mem64[stack + frame.dr0] = r0
+				// @loc secp256k1.hydro:602
+				addr_stack @t0, frame.l15
+				a0 := t0
+				a1 = 32
+				invoke ct.memzero
+				// @loc secp256k1.hydro:599
+				addr_stack @t0, frame.l11
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a0 := t0
+				a1 = 32
+				invoke ct.memzero
+				// @loc secp256k1.hydro:598
+				addr_stack @t0, frame.l2
+				a0 := t0
+				a1 = 32
+				invoke ct.memzero
+				// @loc secp256k1.hydro:597
+				addr_stack @t0, frame.l1
+				a0 := t0
+				a1 = 32
+				invoke ct.memzero
+				r0 = mem64[stack + frame.dr0]
 				goto .L121
 			end
-			// @loc secp256k1.hydro:596
+			// @loc secp256k1.hydro:605
 			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l2
@@ -5786,8 +6037,35 @@ schnorr_sign:
 				goto .L127
 			end
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:602
+			addr_stack @t0, frame.l15
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:599
+			addr_stack @t0, frame.l11
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:598
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:597
+			addr_stack @t0, frame.l1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
 			goto .L121
 			.L127:
+			// @loc secp256k1.hydro:605
 			addr_stack @t0, frame.l17
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -5807,7 +6085,7 @@ schnorr_sign:
 			t0 &= 1
 			a2 := t0
 			invoke _u256_cswap
-			// @loc secp256k1.hydro:597
+			// @loc secp256k1.hydro:606
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			invoke table__bip340_tag_challenge
@@ -5888,7 +6166,7 @@ schnorr_sign:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _u256_reduce_once
-			// @loc secp256k1.hydro:598
+			// @loc secp256k1.hydro:607
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -5944,27 +6222,88 @@ schnorr_sign:
 			a1 := t0
 			invoke _u256_to_be
 			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc secp256k1.hydro:605
+			addr_stack @t0, frame.l17
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:602
+			addr_stack @t0, frame.l15
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:599
+			addr_stack @t0, frame.l11
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:598
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:597
+			addr_stack @t0, frame.l1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			r0 = mem64[stack + frame.dr0]
+			goto .L121
+			// @loc secp256k1.hydro:605
+			addr_stack @t0, frame.l17
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:602
+			addr_stack @t0, frame.l15
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:599
+			addr_stack @t0, frame.l11
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:598
+			addr_stack @t0, frame.l2
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
+			// @loc secp256k1.hydro:597
+			addr_stack @t0, frame.l1
+			a0 := t0
+			a1 = 32
+			invoke ct.memzero
 			.L121:
 		end
 		ret
 	end
 
-// @hydro-local schnorr_verify xonly32 const*u8 secp256k1.hydro 601 1 1 0 8 7
-// @hydro-local schnorr_verify msg const*u8 secp256k1.hydro 601 1 2 0 8 7
-// @hydro-local schnorr_verify msg_len usize secp256k1.hydro 601 1 3 0 8 7
-// @hydro-local schnorr_verify sig64 const*u8 secp256k1.hydro 601 1 0 0 8 7
-// @hydro-local schnorr_verify q SecpPoint secp256k1.hydro 602 0 0 16 96 2
-// @hydro-local schnorr_verify g SecpPoint secp256k1.hydro 602 0 0 112 96 2
-// @hydro-local schnorr_verify a SecpPoint secp256k1.hydro 602 0 0 208 96 2
-// @hydro-local schnorr_verify b SecpPoint secp256k1.hydro 602 0 0 304 96 2
-// @hydro-local schnorr_verify r U256 secp256k1.hydro 602 0 0 400 32 2
-// @hydro-local schnorr_verify s U256 secp256k1.hydro 602 0 0 432 32 2
-// @hydro-local schnorr_verify e U256 secp256k1.hydro 602 0 0 464 32 2
-// @hydro-local schnorr_verify x U256 secp256k1.hydro 602 0 0 496 32 2
-// @hydro-local schnorr_verify y U256 secp256k1.hydro 602 0 0 528 32 2
-// @hydro-local schnorr_verify hash [32]u8 secp256k1.hydro 602 0 0 560 32 2
-// @hydro-local schnorr_verify st s256.Sha256Ctx secp256k1.hydro 602 0 0 592 112 2
-// @loc secp256k1.hydro:601
+// @hydro-local schnorr_verify xonly32 const*u8 secp256k1.hydro 610 1 1 0 8 7
+// @hydro-local schnorr_verify msg const*u8 secp256k1.hydro 610 1 2 0 8 7
+// @hydro-local schnorr_verify msg_len usize secp256k1.hydro 610 1 3 0 8 7
+// @hydro-local schnorr_verify sig64 const*u8 secp256k1.hydro 610 1 0 0 8 7
+// @hydro-local schnorr_verify q SecpPoint secp256k1.hydro 611 0 0 16 96 2
+// @hydro-local schnorr_verify g SecpPoint secp256k1.hydro 611 0 0 112 96 2
+// @hydro-local schnorr_verify a SecpPoint secp256k1.hydro 611 0 0 208 96 2
+// @hydro-local schnorr_verify b SecpPoint secp256k1.hydro 611 0 0 304 96 2
+// @hydro-local schnorr_verify r U256 secp256k1.hydro 611 0 0 400 32 2
+// @hydro-local schnorr_verify s U256 secp256k1.hydro 611 0 0 432 32 2
+// @hydro-local schnorr_verify e U256 secp256k1.hydro 611 0 0 464 32 2
+// @hydro-local schnorr_verify x U256 secp256k1.hydro 611 0 0 496 32 2
+// @hydro-local schnorr_verify y U256 secp256k1.hydro 611 0 0 528 32 2
+// @hydro-local schnorr_verify hash [32]u8 secp256k1.hydro 611 0 0 560 32 2
+// @hydro-local schnorr_verify st s256.Sha256Ctx secp256k1.hydro 611 0 0 592 112 2
+// @loc secp256k1.hydro:610
 align 4
 schnorr_verify:
 	do
@@ -5977,8 +6316,8 @@ schnorr_verify:
 			r_s2 := a1
 			r_s3 := a2
 			r_s0 := a3
-			// @loc secp256k1.hydro:602
-			// @loc secp256k1.hydro:603
+			// @loc secp256k1.hydro:611
+			// @loc secp256k1.hydro:612
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s1
@@ -6027,7 +6366,7 @@ schnorr_verify:
 			r0 = 0
 			goto .L128
 			.L130:
-			// @loc secp256k1.hydro:604
+			// @loc secp256k1.hydro:613
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			invoke table__bip340_tag_challenge
@@ -6078,7 +6417,7 @@ schnorr_verify:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _u256_reduce_once
-			// @loc secp256k1.hydro:605
+			// @loc secp256k1.hydro:614
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke _point_load_gen
@@ -6129,7 +6468,7 @@ schnorr_verify:
 			r0 = 0
 			goto .L128
 			.L132:
-			// @loc secp256k1.hydro:606
+			// @loc secp256k1.hydro:615
 			addr_stack @t0, frame.l12
 			t0 = mem64[t0]
 			t0 &= 1
@@ -6152,6 +6491,6 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/crypto/ct.asm ver=1.0.0 blake3=2f87d1d146aebbb8710e0c3747edd39f56fac4bc0e3d8671d142dacb7c345d65
-// @hydro-input kind=hydro path=std/crypto/secp256k1.hydro ver=1.0.0 blake3=480e500a029a41a4696f5f032fa32a7f86c18f3e8d53d71af03b25da0f8f6646
+// @hydro-input kind=hydro path=std/crypto/secp256k1.hydro ver=1.0.0 blake3=77dde2c2fd68e04bd8ae8c1c32be71a6e2e8c535e183c157c6fa2dd33dec482c
 // @hydro-input kind=asm path=std/crypto/sha256.asm ver=1.0.0 blake3=94ad3451b0ee34fe5e3de889bd85f57d496ee880d33fef94e0c7daeba0d89262
 // @hydro-provenance-end

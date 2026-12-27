@@ -89,6 +89,8 @@ export function encrypt_be(key16: *const u8, buf: *u8, len: usize, rounds: u32):
 		_store_u32_be(&buf[off + 4], blk[1])
 		off += 8
 	end
+	const for z in 0 ..< 4 do key4[z] = 0 end
+	blk[0] = 0; blk[1] = 0
 	return true
 end
 
@@ -113,6 +115,8 @@ export function decrypt_be(key16: *const u8, buf: *u8, len: usize, rounds: u32):
 		_store_u32_be(&buf[off + 4], blk[1])
 		off += 8
 	end
+	const for z in 0 ..< 4 do key4[z] = 0 end
+	blk[0] = 0; blk[1] = 0
 	return true
 end
 
@@ -137,6 +141,8 @@ export function encrypt_le(key16: *const u8, buf: *u8, len: usize, rounds: u32):
 		_store_u32_le(&buf[off + 4], blk[1])
 		off += 8
 	end
+	const for z in 0 ..< 4 do key4[z] = 0 end
+	blk[0] = 0; blk[1] = 0
 	return true
 end
 
@@ -161,6 +167,8 @@ export function decrypt_le(key16: *const u8, buf: *u8, len: usize, rounds: u32):
 		_store_u32_le(&buf[off + 4], blk[1])
 		off += 8
 	end
+	const for z in 0 ..< 4 do key4[z] = 0 end
+	blk[0] = 0; blk[1] = 0
 	return true
 end
 

@@ -238,14 +238,24 @@ function _fe_eq(a: *const fe.Fe25519, b: *const fe.Fe25519): bool
 	return _eq(&aa[0], &bb[0], 32)
 end
 
+noinline function _zero_bytes(dst: *u8, len: usize)
+	local i: usize = 0
+	while i < len do dst[i] = 0; i += 1 end
+end
+
 export function pubkey(pub32: *u8, seed32: *const u8)
 	local h: [64]u8; local a: GeExt
+	defer _zero_bytes(&h[0], 64)
 	s512.hash(seed32, 32, &h[0]); h[0] &= 248; h[31] &= 63; h[31] |= 64
 	ge_scalarmult(&a, &h[0], _table(3) as *const GeExt); ge_tobytes(pub32, &a)
 end
 
 export function sign(params: *const SignParams)
 	local h: [64]u8; local hash: [64]u8; local r: [32]u8; local k: [32]u8; local a: GeExt; local ctx: s512.Sha512Ctx
+	defer _zero_bytes(&h[0], 64)
+	defer _zero_bytes(&hash[0], 64)
+	defer _zero_bytes(&r[0], 32)
+	defer _zero_bytes(&k[0], 32)
 	local sig = params.sig as *u8
 	s512.hash(params.seed as *const u8, 32, &h[0]); h[0] &= 248; h[31] &= 63; h[31] |= 64
 	s512.init(&ctx); s512.update(&ctx, &h[32], 32); s512.update(&ctx, params.msg as *const u8, params.msg_len as usize); s512.finish(&ctx, &hash[0]); sc_reduce(&r[0], &hash[0])
