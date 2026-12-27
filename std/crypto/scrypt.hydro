@@ -1,0 +1,195 @@
+module_version 1, 0, 0
+
+import "std/crypto/pbkdf2.asm" as pbkdf2
+
+export struct ScryptParams
+	password: u64
+	password_len: u64
+	salt: u64
+	salt_len: u64
+	n_cost: u64
+	r: u32
+	p: u32
+	out: u64
+	out_len: u64
+	work: u64
+	work_len: u64
+end
+const assert(sizeof(ScryptParams) == 80)
+const assert(offsetof(ScryptParams, password) == 0)
+const assert(offsetof(ScryptParams, password_len) == 8)
+const assert(offsetof(ScryptParams, salt) == 16)
+const assert(offsetof(ScryptParams, salt_len) == 24)
+const assert(offsetof(ScryptParams, n_cost) == 32)
+const assert(offsetof(ScryptParams, r) == 40)
+const assert(offsetof(ScryptParams, p) == 44)
+const assert(offsetof(ScryptParams, out) == 48)
+const assert(offsetof(ScryptParams, out_len) == 56)
+const assert(offsetof(ScryptParams, work) == 64)
+const assert(offsetof(ScryptParams, work_len) == 72)
+
+region rodata, align=16
+asm [=[
+
+_salsa_qr_idx:
+	// 4 column quarter-rounds + 4 row quarter-rounds: (i0, i1, i2, i3)
+	byte 0, 4, 8, 12
+	byte 5, 9, 13, 1
+	byte 10, 14, 2, 6
+	byte 15, 3, 7, 11
+	byte 0, 1, 2, 3
+	byte 5, 6, 7, 4
+	byte 10, 11, 8, 9
+	byte 15, 12, 13, 14
+	assert $ - _salsa_qr_idx == 32
+
+]=]
+end
+
+region text, align=16
+
+export function work_size(n_cost: u64, r: u32, p: u32): u64
+	if n_cost < 2 or (n_cost & (n_cost - 1)) ~= 0 or r == 0 or p == 0 then return 0 end
+	// RFC 7914 bounds r*p; the largest power-of-two N leaves room for p+2.
+	if (r as u64) * (p as u64) >= 0x40000000 then return 0 end
+	local blocks = n_cost + (p as u64) + 2
+	local max_blocks = ((0xffffffffffffffff as u64) - 64) / 128
+	if blocks > max_blocks / (r as u64) then return 0 end
+	return blocks * (r as u64) * 128 + 64
+end
+
+function _salsa20_8(block: *u32)
+	local schedule: usize = 0
+	asm portable (out(t = schedule @ abi.ret0), clobber()) [=[
+		addr @t, _salsa_qr_idx
+	]=]
+	local order = schedule as *const u8
+	local z: [16]u32
+	local i: usize = 0
+	while i < 16 do
+		z[i] = block[i]
+		i += 1
+	end
+	i = 0
+	while i < 128 do
+		local j = i & 31
+		local a = order[j] as usize
+		local b = order[j + 1] as usize
+		local c = order[j + 2] as usize
+		local d = order[j + 3] as usize
+		local t = z[a] + z[d]
+		z[b] = z[b] ^ ((t << 7) | (t >> 25))
+		t = z[b] + z[a]
+		z[c] = z[c] ^ ((t << 9) | (t >> 23))
+		t = z[c] + z[b]
+		z[d] = z[d] ^ ((t << 13) | (t >> 19))
+		t = z[d] + z[c]
+		z[a] = z[a] ^ ((t << 18) | (t >> 14))
+		i += 4
+	end
+	i = 0
+	while i < 16 do
+		block[i] = block[i] + z[i]
+		z[i] = 0
+		i += 1
+	end
+end
+
+function _blockmix(x: *const u64, y: *u64, r: usize, t: *u64)
+	local j: usize = 0
+	while j < 8 do
+		t[j] = x[r * 16 - 8 + j]
+		j += 1
+	end
+	local i: usize = 0
+	while i < 2 * r do
+		j = 0
+		while j < 8 do
+			t[j] = t[j] ^ x[i * 8 + j]
+			j += 1
+		end
+		_salsa20_8(t as *u32)
+		local offset = ((i >> 1) + (i & 1) * r) * 8
+		j = 0
+		while j < 8 do
+			y[offset + j] = t[j]
+			j += 1
+		end
+		i += 1
+	end
+end
+
+export function derive(params: *const ScryptParams): bool
+	if params == 0 as *const ScryptParams then return false end
+	if params.out == 0 or params.out_len == 0 or params.work == 0 then return false end
+	local size = work_size(params.n_cost, params.r, params.p)
+	if size == 0 or params.work_len < size then return false end
+	local n = params.n_cost as usize
+	local r = params.r as usize
+	local words = r * 16
+	local count = params.p as usize
+	local blocks = params.work as *u64
+	local v = &blocks[count * words]
+	local x = &v[n * words]
+	local y = &x[words]
+	local t = &y[words]
+	local k: pbkdf2.Pbkdf2Params
+	k.password = params.password
+	k.password_len = params.password_len
+	k.salt = params.salt
+	k.salt_len = params.salt_len
+	k.iterations = 1
+	k.out = params.work
+	k.out_len = (count * words * 8) as u64
+	if not pbkdf2.derive_sha256(&k) then return false end
+	local lane: usize = 0
+	while lane < count do
+		local base = &blocks[lane * words]
+		local j: usize = 0
+		while j < words do
+			x[j] = base[j]
+			j += 1
+		end
+		// ROMix first saves N states, then mixes N indexed states back in.
+		local i: usize = 0
+		while i < 2 * n do
+			j = 0
+			if i < n then
+				while j < words do
+					v[i * words + j] = x[j]
+					j += 1
+				end
+			else
+				local offset = ((x[words - 8] as usize) & (n - 1)) * words
+				while j < words do
+					x[j] = x[j] ^ v[offset + j]
+					j += 1
+				end
+			end
+			_blockmix(x, y, r, t)
+			local swap = x
+			x = y
+			y = swap
+			i += 1
+		end
+		j = 0
+		while j < words do
+			base[j] = x[j]
+			j += 1
+		end
+		lane += 1
+	end
+	k.salt = params.work
+	k.salt_len = k.out_len
+	k.out = params.out
+	k.out_len = params.out_len
+	local ok = pbkdf2.derive_sha256(&k)
+	local i: usize = 0
+	while i < (size as usize) / 8 do
+		blocks[i] = 0
+		i += 1
+	end
+	return ok
+end
+
+end

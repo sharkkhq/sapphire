@@ -1,0 +1,1049 @@
+module_version 1, 0, 0
+
+import "std/crypto/ct.asm" as ct
+export const BLOCK_SIZE: usize = 16
+export const KEY128_SIZE: usize = 16
+export const KEY192_SIZE: usize = 24
+export const KEY256_SIZE: usize = 32
+
+export struct AesKey
+	enc_rk: [60]u32
+	dec_rk: [60]u32
+	rounds: u32
+	_pad: u32
+end
+const assert(sizeof(AesKey) == 488)
+const assert(offsetof(AesKey, enc_rk) == 0)
+const assert(offsetof(AesKey, dec_rk) == 240)
+const assert(offsetof(AesKey, rounds) == 480)
+const assert(offsetof(AesKey, _pad) == 484)
+
+export struct AesModeParams
+	key: u64
+	iv: u64
+	src: u64
+	dst: u64
+	len: u64
+end
+const assert(sizeof(AesModeParams) == 40)
+const assert(offsetof(AesModeParams, key) == 0)
+const assert(offsetof(AesModeParams, iv) == 8)
+const assert(offsetof(AesModeParams, src) == 16)
+const assert(offsetof(AesModeParams, dst) == 24)
+const assert(offsetof(AesModeParams, len) == 32)
+
+export struct AesXtsParams
+	key1: u64
+	key2: u64
+	tweak16: u64
+	src: u64
+	dst: u64
+	len: u64
+end
+const assert(sizeof(AesXtsParams) == 48)
+const assert(offsetof(AesXtsParams, key1) == 0)
+const assert(offsetof(AesXtsParams, key2) == 8)
+const assert(offsetof(AesXtsParams, tweak16) == 16)
+const assert(offsetof(AesXtsParams, src) == 24)
+const assert(offsetof(AesXtsParams, dst) == 32)
+const assert(offsetof(AesXtsParams, len) == 40)
+
+export struct AesAeadParams
+	key: u64
+	nonce: u64
+	nonce_len: u64
+	aad: u64
+	aad_len: u64
+	src: u64
+	dst: u64
+	len: u64
+	tag: u64
+	tag_len: u64
+end
+const assert(sizeof(AesAeadParams) == 80)
+const assert(offsetof(AesAeadParams, key) == 0)
+const assert(offsetof(AesAeadParams, nonce) == 8)
+const assert(offsetof(AesAeadParams, nonce_len) == 16)
+const assert(offsetof(AesAeadParams, aad) == 24)
+const assert(offsetof(AesAeadParams, aad_len) == 32)
+const assert(offsetof(AesAeadParams, src) == 40)
+const assert(offsetof(AesAeadParams, dst) == 48)
+const assert(offsetof(AesAeadParams, len) == 56)
+const assert(offsetof(AesAeadParams, tag) == 64)
+const assert(offsetof(AesAeadParams, tag_len) == 72)
+
+region rodata, align=16
+asm [=[
+
+_aes_rcon:
+	byte 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36
+	assert $ - _aes_rcon == 10
+
+_aes_kw_aiv:
+	byte 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6
+	assert $ - _aes_kw_aiv == 8
+
+]=]
+end
+
+region text, align=16
+
+// Normal-basis inversion on sixteen byte lanes, without secret-indexed tables.
+function _bp_gf16_mul(pa: *const u16, pb: *const u16, po: *u16)
+	local a0: u16 = pa[3] ^ pa[1]
+	local a1: u16 = pa[2] ^ pa[0]
+	local b0: u16 = pb[3] ^ pb[1]
+	local b1: u16 = pb[2] ^ pb[0]
+	local t: u16 = (a0 ^ a1) & (b0 ^ b1)
+	local p1: u16 = (a0 & b0) ^ t
+	local p0: u16 = (a1 & b1) ^ t
+	local tw1: u16 = p0
+	local tw0: u16 = p1 ^ p0
+
+	t = (pa[3] ^ pa[2]) & (pb[3] ^ pb[2])
+	po[3] = (pa[3] & pb[3]) ^ t ^ tw1
+	po[2] = (pa[2] & pb[2]) ^ t ^ tw0
+
+	t = (pa[1] ^ pa[0]) & (pb[1] ^ pb[0])
+	po[1] = (pa[1] & pb[1]) ^ t ^ tw1
+	po[0] = (pa[0] & pb[0]) ^ t ^ tw0
+end
+
+function _bp_gf256_inv(pl: *u16, orig: *const u16)
+	local prod: [4]u16
+	local d: [4]u16
+	_bp_gf16_mul(&orig[4], &orig[0], &prod[0])
+
+	local s0: u16 = orig[4] ^ orig[0]
+	local s1: u16 = orig[5] ^ orig[1]
+	local s2: u16 = orig[6] ^ orig[2]
+	local s3: u16 = orig[7] ^ orig[3]
+	prod[0] ^= s0
+	prod[1] ^= s1 ^ s0
+	prod[2] ^= s3 ^ s1
+	prod[3] ^= s2 ^ s0
+
+	local p3: u16 = prod[3]
+	local p2: u16 = prod[2]
+	local p1: u16 = prod[1]
+	local p0: u16 = prod[0]
+	local tw1: u16 = p3 ^ p1
+	local tw0: u16 = (p2 ^ p0) ^ tw1
+	local t: u16 = (p3 ^ p2) & (p1 ^ p0)
+	local hl1: u16 = (p3 & p1) ^ t
+	local hl0: u16 = (p2 & p0) ^ t
+	local d1: u16 = hl0 ^ tw0
+	local d0: u16 = hl1 ^ tw1
+
+	t = (d1 ^ d0) & (p1 ^ p0)
+	d[3] = (d1 & p1) ^ t
+	d[2] = (d0 & p0) ^ t
+
+	t = (d1 ^ d0) & (p3 ^ p2)
+	d[1] = (d1 & p3) ^ t
+	d[0] = (d0 & p2) ^ t
+
+	_bp_gf16_mul(&d[0], &orig[0], &pl[4])
+	_bp_gf16_mul(&d[0], &orig[4], &pl[0])
+
+	local i: usize = 0
+	while i < 4 do prod[i] = 0; d[i] = 0; i += 1 end
+end
+
+function _aes_sub_bytes(state: *u8)
+	local p: [8]u16
+	local q: [8]u16
+	local i: usize = 0
+	while i < 8 do
+		p[i] = 0
+		i += 1
+	end
+	i = 16
+	while i > 0 do
+		i -= 1
+		local value = state[i] as u16
+		const for bit in 0 ..< 8 do
+			p[bit] = (p[bit] << 1) | ((value >> bit) & 1)
+		end
+	end
+	q[0] = p[0] ^ p[5] ^ p[6] ^ p[7]
+	q[1] = p[0] ^ p[1] ^ p[5] ^ p[6]
+	q[2] = p[0] ^ p[4] ^ p[5] ^ p[6]
+	q[3] = p[0] ^ p[1] ^ p[2] ^ p[5] ^ p[6] ^ p[7]
+	q[4] = p[0] ^ p[1] ^ p[2] ^ p[3] ^ p[6]
+	q[5] = p[0] ^ p[5] ^ p[6]
+	q[6] = p[0]
+	q[7] = p[0] ^ p[1] ^ p[3] ^ p[4] ^ p[7]
+	_bp_gf256_inv(&p[0], &q[0])
+	q[0] = p[0] ^ p[2] ^ p[5] ^ 0xffff
+	q[1] = p[0] ^ p[1] ^ p[5] ^ 0xffff
+	q[2] = p[1] ^ p[2] ^ p[4] ^ p[6] ^ p[7]
+	q[3] = p[0] ^ p[1] ^ p[2] ^ p[3] ^ p[7]
+	q[4] = p[1] ^ p[3] ^ p[7]
+	q[5] = p[2] ^ p[4] ^ 0xffff
+	q[6] = p[3] ^ p[7] ^ 0xffff
+	q[7] = p[1] ^ p[7]
+	i = 0
+	while i < 16 do
+		local value: u16 = 0
+		const for bit in 0 ..< 8 do
+			value |= ((q[bit] >> (i as u16)) & 1) << bit
+		end
+		state[i] = value as u8
+		i += 1
+	end
+	i = 0
+	while i < 8 do
+		p[i] = 0
+		q[i] = 0
+		i += 1
+	end
+end
+
+function _aes_inv_sub_bytes(state: *u8)
+	local p: [8]u16
+	local q: [8]u16
+	local i: usize = 0
+	while i < 8 do
+		p[i] = 0
+		i += 1
+	end
+	i = 16
+	while i > 0 do
+		i -= 1
+		local value = state[i] as u16
+		const for bit in 0 ..< 8 do
+			p[bit] = (p[bit] << 1) | ((value >> bit) & 1)
+		end
+	end
+	q[0] = p[0] ^ p[1] ^ p[3] ^ p[6] ^ 0xffff
+	q[1] = p[4] ^ p[6] ^ 0xffff
+	q[2] = p[0] ^ p[1] ^ p[4] ^ p[6] ^ 0xffff
+	q[3] = p[4] ^ p[7]
+	q[4] = p[0] ^ p[1] ^ p[4] ^ p[5] ^ p[6]
+	q[5] = p[0] ^ p[3] ^ p[4] ^ 0xffff
+	q[6] = p[2] ^ p[5] ^ p[7] ^ 0xffff
+	q[7] = p[4] ^ p[6] ^ p[7] ^ 0xffff
+	_bp_gf256_inv(&p[0], &q[0])
+	q[0] = p[6]
+	q[1] = p[1] ^ p[5]
+	q[2] = p[0] ^ p[1] ^ p[3] ^ p[5]
+	q[3] = p[0] ^ p[1] ^ p[2] ^ p[5] ^ p[6] ^ p[7]
+	q[4] = p[2] ^ p[5]
+	q[5] = p[1] ^ p[2] ^ p[3] ^ p[4] ^ p[6] ^ p[7]
+	q[6] = p[1] ^ p[2] ^ p[3] ^ p[4] ^ p[5] ^ p[7]
+	q[7] = p[0] ^ p[5]
+	i = 0
+	while i < 16 do
+		local value: u16 = 0
+		const for bit in 0 ..< 8 do
+			value |= ((q[bit] >> (i as u16)) & 1) << bit
+		end
+		state[i] = value as u8
+		i += 1
+	end
+	i = 0
+	while i < 8 do
+		p[i] = 0
+		q[i] = 0
+		i += 1
+	end
+end
+
+function _aes_sub_word(word: u32): u32
+	local block: [4]u32
+	block[0] = word
+	block[1] = 0
+	block[2] = 0
+	block[3] = 0
+	_aes_sub_bytes(&block[0] as *u8)
+	local result = block[0]
+	local i: usize = 0
+	while i < 4 do
+		block[i] = 0
+		i += 1
+	end
+	return result
+end
+
+// Packed xtime with independent reductions in each byte.
+function _xtime(x: u32): u32
+	return ((x & 0x7f7f7f7f) << 1) ^ (((x >> 7) & 0x01010101) * 0x1b)
+end
+
+function _mix(w: u32): u32
+	local pair = w ^ ((w << 8) | (w >> 24))
+	return w ^ pair ^ ((pair << 16) | (pair >> 16)) ^ _xtime(pair)
+end
+
+function _aes_inv_mix_col(w: u32): u32
+	local opposite = w ^ ((w << 16) | (w >> 16))
+	return _mix(w ^ _xtime(_xtime(opposite)))
+end
+
+function _aes_init_common(k: *AesKey, key: *const u8, nk: usize)
+	local rounds = nk + 6
+	k.rounds = rounds as u32
+	local address: usize = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr @t, _aes_rcon
+	]=]
+	local rcon = address as *const u8
+	local words = key as *const u32
+	local i: usize = 0
+	while i < nk do
+		k.enc_rk[i] = bswap32(words[i])
+		i += 1
+	end
+	while i < 4 * (rounds + 1) do
+		local w = k.enc_rk[i - 1]
+		if i % nk == 0 then
+			w = _aes_sub_word((w << 8) | (w >> 24)) ^ ((rcon[i / nk - 1] as u32) << 24)
+		elseif nk == 8 and i % nk == 4 then
+			w = _aes_sub_word(w)
+		end
+		k.enc_rk[i] = k.enc_rk[i - nk] ^ w
+		i += 1
+	end
+	k._pad = 0
+	i = 0
+	while i < 4 * (rounds + 1) do
+		local r = i / 4
+		local w = k.enc_rk[(rounds - r) * 4 + i % 4]
+		if r > 0 and r < rounds then w = _aes_inv_mix_col(w) end
+		k.dec_rk[i] = w
+		i += 1
+	end
+end
+
+export function init_128(k: *AesKey, key16: *const u8)
+	_aes_init_common(k, key16, 4)
+end
+
+export function init_192(k: *AesKey, key24: *const u8)
+	_aes_init_common(k, key24, 6)
+end
+
+export function init_256(k: *AesKey, key32: *const u8)
+	_aes_init_common(k, key32, 8)
+end
+
+export function encrypt_block(k: *const AesKey, in16: *const u8, out16: *u8)
+	local src = in16 as *const u32
+	local dst = out16 as *u32
+	local state: [4]u32
+	local shifted: [16]u8
+	local bytes = &state[0] as *u8
+	local col: usize = 0
+	while col < 4 do
+		state[col] = src[col] ^ bswap32(k.enc_rk[col])
+		col += 1
+	end
+	local r: usize = 1
+	while r <= (k.rounds as usize) do
+		_aes_sub_bytes(bytes)
+		local j: usize = 0
+		while j < 16 do
+			shifted[j] = bytes[(j * 5) & 15]
+			j += 1
+		end
+		local columns = &shifted[0] as *u32
+		col = 0
+		while col < 4 do
+			local w = bswap32(columns[col])
+			if r < (k.rounds as usize) then w = _mix(w) end
+			state[col] = bswap32(w ^ k.enc_rk[4 * r + col])
+			col += 1
+		end
+		r += 1
+	end
+	col = 0
+	while col < 4 do
+		dst[col] = state[col]
+		state[col] = 0
+		col += 1
+	end
+	local i: usize = 0
+	while i < 16 do
+		shifted[i] = 0
+		i += 1
+	end
+end
+
+export function decrypt_block(k: *const AesKey, in16: *const u8, out16: *u8)
+	local src = in16 as *const u32
+	local dst = out16 as *u32
+	local state: [4]u32
+	local shifted: [16]u8
+	local bytes = &state[0] as *u8
+	local col: usize = 0
+	while col < 4 do
+		state[col] = src[col] ^ bswap32(k.dec_rk[col])
+		col += 1
+	end
+	local r: usize = 1
+	while r <= (k.rounds as usize) do
+		_aes_inv_sub_bytes(bytes)
+		local j: usize = 0
+		while j < 16 do
+			shifted[j] = bytes[(j * 13) & 15]
+			j += 1
+		end
+		local columns = &shifted[0] as *u32
+		col = 0
+		while col < 4 do
+			local w = bswap32(columns[col])
+			if r < (k.rounds as usize) then w = _aes_inv_mix_col(w) end
+			state[col] = bswap32(w ^ k.dec_rk[4 * r + col])
+			col += 1
+		end
+		r += 1
+	end
+	col = 0
+	while col < 4 do
+		dst[col] = state[col]
+		state[col] = 0
+		col += 1
+	end
+	local i: usize = 0
+	while i < 16 do
+		shifted[i] = 0
+		i += 1
+	end
+end
+
+function _aes_valid_key(k: *const AesKey): bool
+	if k == 0 as *const AesKey then return false end
+	return k.rounds == 10 or k.rounds == 12 or k.rounds == 14
+end
+
+function _aes_copy(dst: *u8, src: *const u8, len: usize)
+	local i: usize = 0
+	while i < len do
+		dst[i] = src[i]
+		i += 1
+	end
+end
+
+function _aes_xor16(dst: *u8, a: *const u8, b: *const u8)
+	local i: usize = 0
+	while i < 16 do
+		dst[i] = a[i] ^ b[i]
+		i += 1
+	end
+end
+
+const ECB: u32 = 0
+const CBC: u32 = 1
+const CTR: u32 = 2
+const CFB: u32 = 3
+const OFB: u32 = 4
+
+function _mode(p: *const AesModeParams, mode: u32, decrypt: bool): bool
+	if p == 0 as *const AesModeParams then return false end
+	local k = p.key as *const AesKey
+	if not _aes_valid_key(k) then return false end
+	if mode ~= ECB and p.iv == 0 then return false end
+	if mode <= CBC and (p.len & 15) ~= 0 then return false end
+	if p.len == 0 then return true end
+	if p.src == 0 or p.dst == 0 then return false end
+	local src = p.src as *const u8
+	local dst = p.dst as *u8
+	local chain: [16]u8
+	local block: [16]u8
+	local iv = &chain[0]
+	local tmp = &block[0]
+	if mode ~= ECB then _aes_copy(iv, p.iv as *const u8, 16) end
+	local pos: usize = 0
+	local len = p.len as usize
+	while pos < len do
+		local n = len - pos
+		if n > 16 then n = 16 end
+		if mode == ECB then
+			if decrypt then decrypt_block(k, &src[pos], &dst[pos]) else encrypt_block(k, &src[pos], &dst[pos]) end
+		elseif mode == CBC then
+			if decrypt then
+				_aes_copy(tmp, &src[pos], 16)
+				decrypt_block(k, tmp, &dst[pos])
+				_aes_xor16(&dst[pos], &dst[pos], iv)
+				_aes_copy(iv, tmp, 16)
+			else
+				_aes_xor16(tmp, &src[pos], iv)
+				encrypt_block(k, tmp, iv)
+				_aes_copy(&dst[pos], iv, 16)
+			end
+		else
+			encrypt_block(k, iv, tmp)
+			if mode == CTR then
+				local carry: u16 = 1
+				local j: usize = 16
+				while j > 0 do
+					j -= 1
+					carry += iv[j] as u16
+					iv[j] = carry as u8
+					carry >>= 8
+				end
+			elseif mode == OFB then
+				_aes_copy(iv, tmp, 16)
+			end
+			local i: usize = 0
+			while i < n do
+				local value = src[pos + i]
+				dst[pos + i] = value ^ tmp[i]
+				if mode == CFB then
+					if decrypt then iv[i] = value else iv[i] = dst[pos + i] end
+				end
+				i += 1
+			end
+		end
+		pos += n
+	end
+	if mode ~= ECB then _aes_copy(p.iv as *u8, iv, 16) end
+	ct.memzero(iv, 16)
+	ct.memzero(tmp, 16)
+	return true
+end
+
+export function ecb_encrypt(p: *const AesModeParams): bool
+	return _mode(p, ECB, false)
+end
+
+export function ecb_decrypt(p: *const AesModeParams): bool
+	return _mode(p, ECB, true)
+end
+
+export function cbc_encrypt(p: *const AesModeParams): bool
+	return _mode(p, CBC, false)
+end
+
+export function cbc_decrypt(p: *const AesModeParams): bool
+	return _mode(p, CBC, true)
+end
+
+export function ctr_xor(p: *const AesModeParams): bool
+	return _mode(p, CTR, false)
+end
+
+export function cfb128_encrypt(p: *const AesModeParams): bool
+	return _mode(p, CFB, false)
+end
+
+export function cfb128_decrypt(p: *const AesModeParams): bool
+	return _mode(p, CFB, true)
+end
+
+export function ofb_xor(p: *const AesModeParams): bool
+	return _mode(p, OFB, false)
+end
+
+// XTS uses little-endian polynomial order; CMAC and OCB use big-endian.
+function _double(block: *u8, little: bool)
+	local carry: u8 = 0
+	local i: usize = 0
+	while i < 16 do
+		local j = 15 - i
+		if little then j = i end
+		local value = block[j]
+		block[j] = (value << 1) | carry
+		carry = value >> 7
+		i += 1
+	end
+	local reduction = ((0 as u8) - carry) & 0x87
+	if little then block[0] ^= reduction else block[15] ^= reduction end
+end
+
+function _xts_block(k: *const AesKey, block: *u8, tweak: *const u8, decrypt: bool)
+	_aes_xor16(block, block, tweak)
+	if decrypt then decrypt_block(k, block, block) else encrypt_block(k, block, block) end
+	_aes_xor16(block, block, tweak)
+end
+
+function _xts(p: *const AesXtsParams, decrypt: bool): bool
+	if p == 0 as *const AesXtsParams then return false end
+	local k = p.key1 as *const AesKey
+	local second = p.key2 as *const AesKey
+	if not _aes_valid_key(k) or not _aes_valid_key(second) then return false end
+	if p.tweak16 == 0 or p.src == 0 or p.dst == 0 or p.len < 16 then return false end
+	local src = p.src as *const u8
+	local dst = p.dst as *u8
+	local tweak: [16]u8
+	local next: [16]u8
+	local block: [16]u8
+	encrypt_block(second, p.tweak16 as *const u8, &tweak[0])
+	local pos: usize = 0
+	local len = p.len as usize
+	while len - pos >= 32 do
+		_aes_copy(&dst[pos], &src[pos], 16)
+		_xts_block(k, &dst[pos], &tweak[0], decrypt)
+		_double(&tweak[0], true)
+		pos += 16
+	end
+	local tail = len - pos - 16
+	_aes_copy(&block[0], &src[pos], 16)
+	_aes_copy(&next[0], &tweak[0], 16)
+	if tail ~= 0 then _double(&next[0], true) end
+	if decrypt then _xts_block(k, &block[0], &next[0], true) else _xts_block(k, &block[0], &tweak[0], false) end
+	if tail ~= 0 then
+		// Swap the stolen bytes before overwriting an in-place final block.
+		local i: usize = 0
+		while i < tail do
+			local value = src[pos + 16 + i]
+			dst[pos + 16 + i] = block[i]
+			block[i] = value
+			i += 1
+		end
+		if decrypt then _xts_block(k, &block[0], &tweak[0], true) else _xts_block(k, &block[0], &next[0], false) end
+	end
+	_aes_copy(&dst[pos], &block[0], 16)
+	ct.memzero(&block[0], 16)
+	ct.memzero(&next[0], 16)
+	ct.memzero(&tweak[0], 16)
+	return true
+end
+
+export function xts_encrypt(p: *const AesXtsParams): bool
+	return _xts(p, false)
+end
+
+export function xts_decrypt(p: *const AesXtsParams): bool
+	return _xts(p, true)
+end
+
+export function cmac(k: *const AesKey, msg: *const u8, len: usize, tag16: *u8)
+	local subkey: [16]u8
+	local acc: [16]u8
+	ct.memzero(&acc[0], 16)
+	encrypt_block(k, &acc[0], &subkey[0])
+	_double(&subkey[0], false)
+	local pos: usize = 0
+	while len - pos > 16 do
+		_aes_xor16(&acc[0], &acc[0], &msg[pos])
+		encrypt_block(k, &acc[0], &acc[0])
+		pos += 16
+	end
+	if len - pos < 16 then
+		_double(&subkey[0], false)
+		acc[len - pos] ^= 0x80
+	end
+	local i: usize = 0
+	while pos < len do
+		acc[i] ^= msg[pos]
+		i += 1
+		pos += 1
+	end
+	_aes_xor16(&acc[0], &acc[0], &subkey[0])
+	encrypt_block(k, &acc[0], tag16)
+	ct.memzero(&acc[0], 16)
+	ct.memzero(&subkey[0], 16)
+end
+
+export function kw_wrap(k: *const AesKey, src: *const u8, len: usize, dst: *u8): (usize, bool)
+	if not _aes_valid_key(k) or src == 0 as *const u8 or dst == 0 as *u8 then return 0, false end
+	if len < 16 or (len & 7) ~= 0 or len > 0xfffffffffffffff7 then return 0, false end
+	local i = len
+	while i > 0 do
+		i -= 1
+		dst[i + 8] = src[i]
+	end
+	local pair: [2]u64
+	local block = &pair[0] as *u8
+	local words = dst as *u64
+	pair[0] = 0xa6a6a6a6a6a6a6a6
+	local n = len / 8
+	local t: usize = 0
+	while t < 6 * n do
+		i = t % n + 1
+		pair[1] = words[i]
+		encrypt_block(k, block, block)
+		t += 1
+		pair[0] ^= bswap64(t as u64)
+		words[i] = pair[1]
+	end
+	words[0] = pair[0]
+	ct.memzero(block, 16)
+	return len + 8, true
+end
+
+export function kw_unwrap(k: *const AesKey, src: *const u8, len: usize, dst: *u8): (usize, bool)
+	if not _aes_valid_key(k) or src == 0 as *const u8 or dst == 0 as *u8 then return 0, false end
+	if len < 24 or (len & 7) ~= 0 then return 0, false end
+	local pair: [2]u64
+	local block = &pair[0] as *u8
+	local words = dst as *u64
+	_aes_copy(block, src, 8)
+	_aes_copy(dst, &src[8], len - 8)
+	local n = len / 8 - 1
+	local t = 6 * n
+	while t > 0 do
+		local i = (t - 1) % n
+		pair[0] ^= bswap64(t as u64)
+		pair[1] = words[i]
+		decrypt_block(k, block, block)
+		words[i] = pair[1]
+		t -= 1
+	end
+	local address: usize = 0
+	asm portable (out(a = address @ abi.ret0), clobber()) [=[
+		addr @a, _aes_kw_aiv
+	]=]
+	local ok = ct.eq(block, address as *const u8, 8)
+	ct.memzero(block, 16)
+	if not ok then
+		ct.memzero(dst, len - 8)
+		return 0, false
+	end
+	return len - 8, true
+end
+
+function _valid_aead(p: *const AesAeadParams): bool
+	if p == 0 as *const AesAeadParams then return false end
+	if not _aes_valid_key(p.key as *const AesKey) then return false end
+	if p.nonce == 0 or p.tag == 0 or p.tag_len == 0 or p.tag_len > 16 then return false end
+	if p.len ~= 0 and (p.src == 0 or p.dst == 0) then return false end
+	return p.aad_len == 0 or p.aad ~= 0
+end
+
+function _finish_tag(p: *const AesAeadParams, tag: *u8, opening: bool): bool
+	local ok = true
+	if opening then
+		ok = ct.eq(tag, p.tag as *const u8, p.tag_len as usize)
+		if not ok then ct.memzero(p.dst as *u8, p.len as usize) end
+	else
+		_aes_copy(p.tag as *u8, tag, p.tag_len as usize)
+	end
+	ct.memzero(tag, 16)
+	return ok
+end
+
+// CCM increments the low L bytes in network order. GCM-SIV increments
+// the first four bytes in little-endian order, leaving the high bit set.
+function _aead_ctr(p: *const AesAeadParams, k: *const AesKey, initial: *const u8, siv: bool)
+	local counter: [16]u8
+	local stream: [16]u8
+	local src = p.src as *const u8
+	local dst = p.dst as *u8
+	_aes_copy(&counter[0], initial, 16)
+	if siv then counter[15] |= 0x80 end
+	local low = &counter[0] as *u32
+	local pos: u64 = 0
+	while pos < p.len do
+		if not siv then
+			local carry: u16 = 1
+			local j: u64 = 16
+			while j > p.nonce_len + 1 do
+				j -= 1
+				carry += counter[j] as u16
+				counter[j] = carry as u8
+				carry >>= 8
+			end
+		end
+		encrypt_block(k, &counter[0], &stream[0])
+		if siv then low[0] += 1 end
+		local i: usize = 0
+		while pos < p.len and i < 16 do
+			dst[pos] = src[pos] ^ stream[i]
+			pos += 1
+			i += 1
+		end
+	end
+	ct.memzero(&counter[0], 16)
+	ct.memzero(&stream[0], 16)
+end
+
+// RFC 3610: absorb the optional AAD length prefix and pad each field separately.
+function _ccm_mac_field(k: *const AesKey, acc: *u8, data: *const u8, len: u64, aad: bool)
+	if len == 0 then return end
+	local i: usize = 0
+	if aad then
+		local n: usize = 2
+		if len >= 0xff00 then
+			acc[0] ^= 0xff
+			if len < 0x100000000 then
+				acc[1] ^= 0xfe
+				n = 4
+			else
+				acc[1] ^= 0xff
+				n = 8
+			end
+			i = 2
+		end
+		while n > 0 do
+			n -= 1
+			acc[i] ^= (len >> ((n * 8) as u64)) as u8
+			i += 1
+		end
+	end
+	local pos: u64 = 0
+	while pos < len do
+		acc[i] ^= data[pos]
+		i += 1
+		pos += 1
+		if i == 16 or pos == len then
+			encrypt_block(k, acc, acc)
+			i = 0
+		end
+	end
+end
+
+function _ccm(p: *const AesAeadParams, opening: bool): bool
+	if not _valid_aead(p) then return false end
+	if p.nonce_len < 7 or p.nonce_len > 13 or p.tag_len < 4 or (p.tag_len & 1) ~= 0 then return false end
+	local width = (15 as u64) - p.nonce_len
+	if width < 8 and (p.len >> (width * 8)) ~= 0 then return false end
+	local k = p.key as *const AesKey
+	local counter: [16]u8
+	local tag: [16]u8
+	ct.memzero(&counter[0], 16)
+	counter[0] = (width - 1) as u8
+	_aes_copy(&counter[1], p.nonce as *const u8, p.nonce_len as usize)
+	local plaintext = p.src as *const u8
+	if opening then
+		_aead_ctr(p, k, &counter[0], false)
+		plaintext = p.dst as *const u8
+	end
+	_aes_copy(&tag[0], &counter[0], 16)
+	tag[0] |= ((p.tag_len - 2) << 2) as u8
+	if p.aad_len > 0 then tag[0] |= 64 end
+	local i: u64 = 0
+	while i < width do
+		tag[15 - (i as usize)] = (p.len >> (i * 8)) as u8
+		i += 1
+	end
+	encrypt_block(k, &tag[0], &tag[0])
+	_ccm_mac_field(k, &tag[0], p.aad as *const u8, p.aad_len, true)
+	_ccm_mac_field(k, &tag[0], plaintext, p.len, false)
+	if not opening then _aead_ctr(p, k, &counter[0], false) end
+	encrypt_block(k, &counter[0], &counter[0])
+	_aes_xor16(&tag[0], &tag[0], &counter[0])
+	ct.memzero(&counter[0], 16)
+	return _finish_tag(p, &tag[0], opening)
+end
+
+export function ccm_seal(p: *const AesAeadParams): bool
+	return _ccm(p, false)
+end
+
+export function ccm_open(p: *const AesAeadParams): bool
+	return _ccm(p, true)
+end
+
+// RFC 8452 POLYVAL dot product, Montgomery reduction in little-endian order.
+function _aes_polyval_update(acc: *u64, h: *const u64, data: *const u8, len: u64)
+	local bytes = acc as *u8
+	local pos: u64 = 0
+	while pos < len do
+		local i: usize = 0
+		while i < 16 and pos < len do
+			bytes[i] ^= data[pos]
+			i += 1
+			pos += 1
+		end
+		local lo: u64 = 0
+		local hi: u64 = 0
+		i = 0
+		while i < 2 do
+			local bits = acc[i]
+			local j: usize = 0
+			while j < 64 do
+				local mask = (0 as u64) - (bits & 1)
+				lo ^= h[0] & mask
+				hi ^= h[1] & mask
+				local reduce = (0 as u64) - (lo & 1)
+				lo = (lo >> 1) | (hi << 63)
+				hi = (hi >> 1) ^ (reduce & 0xe100000000000000)
+				bits >>= 1
+				j += 1
+			end
+			i += 1
+		end
+		acc[0] = lo
+		acc[1] = hi
+	end
+end
+
+function _gcm_siv(p: *const AesAeadParams, opening: bool): bool
+	if not _valid_aead(p) then return false end
+	local master = p.key as *const AesKey
+	if master.rounds == 12 or p.nonce_len ~= 12 or p.tag_len ~= 16 then return false end
+	local nonce = p.nonce as *const u8
+	local derived: [6]u64
+	local input: [4]u32
+	local block: [2]u64
+	local k: AesKey
+	local nk: usize = 4
+	if master.rounds == 14 then nk = 8 end
+	_aes_copy(&input[1] as *u8, nonce, 12)
+	local i: usize = 0
+	while i < 2 + nk / 2 do
+		input[0] = i as u32
+		encrypt_block(master, &input[0] as *u8, &block[0] as *u8)
+		derived[i] = block[0]
+		i += 1
+	end
+	_aes_init_common(&k, &derived[2] as *u8, nk)
+	local plaintext = p.src as *const u8
+	if opening then
+		_aead_ctr(p, &k, p.tag as *const u8, true)
+		plaintext = p.dst as *const u8
+	end
+	local acc: [2]u64
+	local tag = &acc[0] as *u8
+	ct.memzero(tag, 16)
+	_aes_polyval_update(&acc[0], &derived[0], p.aad as *const u8, p.aad_len)
+	_aes_polyval_update(&acc[0], &derived[0], plaintext, p.len)
+	block[0] = p.aad_len << 3
+	block[1] = p.len << 3
+	_aes_polyval_update(&acc[0], &derived[0], &block[0] as *u8, 16)
+	i = 0
+	while i < 12 do
+		tag[i] ^= nonce[i]
+		i += 1
+	end
+	tag[15] &= 0x7f
+	encrypt_block(&k, tag, tag)
+	if not opening then _aead_ctr(p, &k, tag, true) end
+	ct.memzero(&k as *u8, sizeof(AesKey))
+	ct.memzero(&derived[0] as *u8, 48)
+	ct.memzero(&block[0] as *u8, 16)
+	return _finish_tag(p, tag, opening)
+end
+
+export function gcm_siv_seal(p: *const AesAeadParams): bool
+	return _gcm_siv(p, false)
+end
+
+export function gcm_siv_open(p: *const AesAeadParams): bool
+	return _gcm_siv(p, true)
+end
+
+// RFC 7253: take 128 bits of Stretch starting at the low six nonce bits.
+function _aes_ocb3_init_offset(k: *const AesKey, p: *const AesAeadParams, offset: *u8)
+	local stretch: [24]u8
+	ct.memzero(&stretch[0], 16)
+	stretch[0] = (p.tag_len << 4) as u8
+	stretch[15 - (p.nonce_len as usize)] |= 1
+	_aes_copy(&stretch[16 - (p.nonce_len as usize)], p.nonce as *const u8, p.nonce_len as usize)
+	local bottom = stretch[15] & 63
+	stretch[15] &= 0xc0
+	encrypt_block(k, &stretch[0], &stretch[0])
+	local i: usize = 0
+	while i < 8 do
+		stretch[16 + i] = stretch[i] ^ stretch[i + 1]
+		i += 1
+	end
+	local shift = (bottom & 7) as u16
+	i = 0
+	while i < 16 do
+		local j = i + ((bottom >> 3) as usize)
+		local pair = ((stretch[j] as u16) << 8) | (stretch[j + 1] as u16)
+		offset[i] = (pair >> (8 - shift)) as u8
+		i += 1
+	end
+	ct.memzero(&stretch[0], 24)
+end
+
+function _ocb_advance(offset: *u8, first: *const u8, index: usize)
+	local delta: [16]u8
+	_aes_copy(&delta[0], first, 16)
+	local n = index
+	while (n & 1) == 0 do
+		_double(&delta[0], false)
+		n >>= 1
+	end
+	_aes_xor16(offset, offset, &delta[0])
+	ct.memzero(&delta[0], 16)
+end
+
+function _ocb3(p: *const AesAeadParams, opening: bool): bool
+	if not _valid_aead(p) then return false end
+	if p.nonce_len == 0 or p.nonce_len > 15 then return false end
+	local k = p.key as *const AesKey
+	local star: [16]u8
+	local dollar: [16]u8
+	local first: [16]u8
+	local offset: [16]u8
+	local sum: [16]u8
+	local tag: [16]u8
+	local block: [16]u8
+	local tmp = &block[0]
+	local delta = &offset[0]
+	ct.memzero(&star[0], 16)
+	encrypt_block(k, &star[0], &star[0])
+	_aes_copy(&dollar[0], &star[0], 16)
+	_double(&dollar[0], false)
+	_aes_copy(&first[0], &dollar[0], 16)
+	_double(&first[0], false)
+
+	// HASH(K, A) uses an independent offset starting at zero.
+	ct.memzero(&tag[0], 16)
+	ct.memzero(delta, 16)
+	local aad = p.aad as *const u8
+	local pos: usize = 0
+	local len = p.aad_len as usize
+	while len - pos >= 16 do
+		_ocb_advance(delta, &first[0], pos / 16 + 1)
+		_aes_xor16(tmp, &aad[pos], delta)
+		encrypt_block(k, tmp, tmp)
+		_aes_xor16(&tag[0], &tag[0], tmp)
+		pos += 16
+	end
+	if pos < len then
+		_aes_xor16(delta, delta, &star[0])
+		ct.memzero(tmp, 16)
+		_aes_copy(tmp, &aad[pos], len - pos)
+		tmp[len - pos] = 0x80
+		_aes_xor16(tmp, tmp, delta)
+		encrypt_block(k, tmp, tmp)
+		_aes_xor16(&tag[0], &tag[0], tmp)
+	end
+	_aes_ocb3_init_offset(k, p, delta)
+	ct.memzero(&sum[0], 16)
+	local src = p.src as *const u8
+	local dst = p.dst as *u8
+	pos = 0
+	len = p.len as usize
+	while len - pos >= 16 do
+		_ocb_advance(delta, &first[0], pos / 16 + 1)
+		if not opening then _aes_xor16(&sum[0], &sum[0], &src[pos]) end
+		_aes_xor16(tmp, &src[pos], delta)
+		if opening then decrypt_block(k, tmp, tmp) else encrypt_block(k, tmp, tmp) end
+		_aes_xor16(&dst[pos], tmp, delta)
+		if opening then _aes_xor16(&sum[0], &sum[0], &dst[pos]) end
+		pos += 16
+	end
+	if pos < len then
+		_aes_xor16(delta, delta, &star[0])
+		encrypt_block(k, delta, tmp)
+		local i: usize = 0
+		while pos < len do
+			local value = src[pos]
+			dst[pos] = value ^ tmp[i]
+			if opening then value = dst[pos] end
+			sum[i] ^= value
+			i += 1
+			pos += 1
+		end
+		sum[i] ^= 0x80
+	end
+	_aes_xor16(tmp, &sum[0], delta)
+	_aes_xor16(tmp, tmp, &dollar[0])
+	encrypt_block(k, tmp, tmp)
+	_aes_xor16(&tag[0], &tag[0], tmp)
+	ct.memzero(tmp, 16)
+	ct.memzero(delta, 16)
+	ct.memzero(&sum[0], 16)
+	ct.memzero(&star[0], 16)
+	ct.memzero(&dollar[0], 16)
+	ct.memzero(&first[0], 16)
+	return _finish_tag(p, &tag[0], opening)
+end
+
+export function ocb3_seal(p: *const AesAeadParams): bool
+	return _ocb3(p, false)
+end
+
+export function ocb3_open(p: *const AesAeadParams): bool
+	return _ocb3(p, true)
+end
+
+end

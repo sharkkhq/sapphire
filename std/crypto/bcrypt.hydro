@@ -1,0 +1,206 @@
+module_version 1, 0, 0
+
+import "std/crypto/legacy/blowfish.asm" as blowfish
+import "std/crypto/ct.asm" as ct
+export const MIN_COST: usize = 4
+export const MAX_COST: usize = 31
+export const SALT_SIZE: usize = 16
+export const RAW_HASH_SIZE: usize = 24
+export const MCF_HASH_BYTES: usize = 23
+export const MCF_SIZE: usize = 60
+export const MAX_PASSWORD_SIZE: usize = 72
+
+export struct BcryptParams
+	password: *u8
+	password_len: usize
+	salt16: *u8
+	cost: u32
+	_pad: u32
+	out60: *u8
+end
+const assert(sizeof(BcryptParams) == 40)
+const assert(offsetof(BcryptParams, password) == 0)
+const assert(offsetof(BcryptParams, password_len) == 8)
+const assert(offsetof(BcryptParams, salt16) == 16)
+const assert(offsetof(BcryptParams, cost) == 24)
+const assert(offsetof(BcryptParams, _pad) == 28)
+const assert(offsetof(BcryptParams, out60) == 32)
+
+region rodata, align=16
+asm [=[
+
+_magic:
+	byte "OrpheanBeholderScryDoubt"
+	assert $ - _magic == 24
+
+_b64_enc:
+	byte "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	assert $ - _b64_enc == 64
+
+_b64_dec:
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x01
+	byte 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10
+	byte 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a
+	byte 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+	assert $ - _b64_dec == 256
+
+]=]
+end
+
+region text, align=16
+
+export function b64_encode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if len == 0 then return 0, true end
+	if src == 0 as *const u8 or dst == 0 as *u8 then return 0, false end
+	if len > (dst_cap / 4) * 3 + ((dst_cap % 4) * 3) / 4 then return 0, false end
+	local address: usize = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr @t, _b64_enc
+	]=]
+	local alphabet = address as *const u8
+	local pending: u32 = 0
+	local bits: u32 = 0
+	local i: usize = 0
+	local pos: usize = 0
+	while i < len do
+		pending = (pending << 8) | (src[i] as u32)
+		bits += 8
+		while bits >= 6 do
+			bits -= 6
+			dst[pos] = alphabet[((pending >> bits) & 63) as usize]
+			pos += 1
+		end
+		i += 1
+	end
+	if bits ~= 0 then
+		dst[pos] = alphabet[((pending << (6 - bits)) & 63) as usize]
+		pos += 1
+	end
+	return pos, true
+end
+
+export function b64_decode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if len == 0 then return 0, true end
+	if src == 0 as *const u8 or dst == 0 as *u8 or (len & 3) == 1 then return 0, false end
+	if (len / 4) * 3 + ((len % 4) * 3) / 4 > dst_cap then return 0, false end
+	local address: usize = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr @t, _b64_dec
+	]=]
+	local values = address as *const u8
+	local pending: u32 = 0
+	local bits: u32 = 0
+	local i: usize = 0
+	local pos: usize = 0
+	while i < len do
+		local value = values[src[i] as usize]
+		if value >= 64 then return 0, false end
+		pending = (pending << 6) | (value as u32)
+		bits += 6
+		if bits >= 8 then
+			bits -= 8
+			dst[pos] = (pending >> bits) as u8
+			pos += 1
+		end
+		i += 1
+	end
+	return pos, true
+end
+
+export function hash_raw(p: *const BcryptParams, out24: *u8): bool
+	if p == 0 as *const BcryptParams or out24 == 0 as *u8 then return false end
+	local state: blowfish.BlowfishKey
+	local bf = &state
+	if p.cost < 4 or p.cost > 31 or p.salt16 == 0 as *u8 then return false end
+	if p.password_len ~= 0 and p.password == 0 as *u8 then return false end
+	local key: [72]u8
+	local n: usize = 0
+	while n < p.password_len and n < 72 do
+		key[n] = p.password[n]
+		n += 1
+	end
+	if n < 72 then
+		key[n] = 0
+		n += 1
+	end
+	blowfish.eks_init(bf, &key[0], n, p.salt16)
+	local rounds = (1 as u64) << (p.cost as u64)
+	while rounds ~= 0 do
+		blowfish.eks_expand_key(bf, &key[0], n)
+		blowfish.eks_expand_key(bf, p.salt16, 16)
+		rounds -= 1
+	end
+	local address: usize = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr @t, _magic
+	]=]
+	local magic = address as *const u8
+	local i: usize = 0
+	while i < 24 do
+		out24[i] = magic[i]
+		i += 1
+	end
+	i = 0
+	while i < 64 do
+		blowfish.encrypt_block(bf, out24, out24)
+		blowfish.encrypt_block(bf, &out24[8], &out24[8])
+		blowfish.encrypt_block(bf, &out24[16], &out24[16])
+		i += 1
+	end
+	ct.memzero(&key[0], 72)
+	ct.memzero(bf as *u8, sizeof(blowfish.BlowfishKey))
+	return true
+end
+
+export function hash_mcf(p: *const BcryptParams): bool
+	if p == 0 as *const BcryptParams then return false end
+	local dst = p.out60
+	if dst == 0 as *u8 then return false end
+	local raw: [24]u8
+	if not hash_raw(p, &raw[0]) then return false end
+	dst[0] = 36
+	dst[1] = 50
+	dst[2] = 98
+	dst[3] = 36
+	dst[4] = (48 + p.cost / 10) as u8
+	dst[5] = (48 + p.cost % 10) as u8
+	dst[6] = 36
+	local a, salt_ok = b64_encode(p.salt16, 16, &dst[7], 22)
+	local b, hash_ok = b64_encode(&raw[0], 23, &dst[29], 31)
+	ct.memzero(&raw[0], 24)
+	return salt_ok and hash_ok and a == 22 and b == 31
+end
+
+export function verify_mcf(password: *const u8, password_len: usize, mcf60: *const u8, mcf_len: usize): bool
+	if mcf_len ~= 60 or mcf60 == 0 as *const u8 then return false end
+	if mcf60[0] ~= 36 or mcf60[1] ~= 50 or mcf60[3] ~= 36 or mcf60[6] ~= 36 then return false end
+	if mcf60[2] ~= 97 and mcf60[2] ~= 98 and mcf60[2] ~= 121 then return false end
+	if mcf60[4] < 48 or mcf60[4] > 57 or mcf60[5] < 48 or mcf60[5] > 57 then return false end
+	local salt: [16]u8
+	local encoded: [60]u8
+	local p: BcryptParams
+	p.password = password as *u8
+	p.password_len = password_len
+	p.cost = ((mcf60[4] as u32) - 48) * 10 + (mcf60[5] as u32) - 48
+	p.salt16 = &salt[0]
+	p.out60 = &encoded[0]
+	local n, valid = b64_decode(&mcf60[7], 22, &salt[0], 16)
+	local ok = valid and n == 16 and hash_mcf(&p) and ct.eq(&encoded[29], &mcf60[29], 31)
+	ct.memzero(&salt[0], 16)
+	ct.memzero(&encoded[0], 60)
+	return ok
+end
+
+end

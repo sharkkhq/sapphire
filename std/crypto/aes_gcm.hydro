@@ -1,0 +1,434 @@
+module_version 1, 0, 0
+
+export const AES128_KEY_SIZE: usize = 16
+export const AES256_KEY_SIZE: usize = 32
+export const AES_BLOCK_SIZE: usize = 16
+export const NONCE_SIZE: usize = 12
+export const TAG_SIZE: usize = 16
+
+export struct AesGcmParams
+	key: u64
+	nonce: u64
+	aad: u64
+	aad_len: u64
+	src: u64
+	dst: u64
+	len: u64
+	tag: u64
+end
+const assert(sizeof(AesGcmParams) == 64)
+const assert(offsetof(AesGcmParams, key) == 0)
+const assert(offsetof(AesGcmParams, nonce) == 8)
+const assert(offsetof(AesGcmParams, aad) == 16)
+const assert(offsetof(AesGcmParams, aad_len) == 24)
+const assert(offsetof(AesGcmParams, src) == 32)
+const assert(offsetof(AesGcmParams, dst) == 40)
+const assert(offsetof(AesGcmParams, len) == 48)
+const assert(offsetof(AesGcmParams, tag) == 56)
+
+export struct AesCtx
+	rk: [60]u32
+	rounds: u64
+end
+const assert(sizeof(AesCtx) == 248)
+const assert(offsetof(AesCtx, rk) == 0)
+const assert(offsetof(AesCtx, rounds) == 240)
+
+region rodata, align=16
+asm [=[
+
+aes_rcon:
+	byte 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36
+	assert $ - aes_rcon == 10
+
+]=]
+end
+
+region text, align=16
+
+// Normal-basis inversion on sixteen byte lanes, without secret-indexed tables.
+function _bp_gf16_mul(pa: *const u16, pb: *const u16, po: *u16)
+	local a0: u16 = pa[3] ^ pa[1]
+	local a1: u16 = pa[2] ^ pa[0]
+	local b0: u16 = pb[3] ^ pb[1]
+	local b1: u16 = pb[2] ^ pb[0]
+	local t: u16 = (a0 ^ a1) & (b0 ^ b1)
+	local p1: u16 = (a0 & b0) ^ t
+	local p0: u16 = (a1 & b1) ^ t
+	local tw1: u16 = p0
+	local tw0: u16 = p1 ^ p0
+
+	t = (pa[3] ^ pa[2]) & (pb[3] ^ pb[2])
+	po[3] = (pa[3] & pb[3]) ^ t ^ tw1
+	po[2] = (pa[2] & pb[2]) ^ t ^ tw0
+
+	t = (pa[1] ^ pa[0]) & (pb[1] ^ pb[0])
+	po[1] = (pa[1] & pb[1]) ^ t ^ tw1
+	po[0] = (pa[0] & pb[0]) ^ t ^ tw0
+end
+
+function _bp_gf256_inv(pl: *u16, orig: *const u16)
+	local prod: [4]u16
+	local d: [4]u16
+	_bp_gf16_mul(&orig[4], &orig[0], &prod[0])
+
+	local s0: u16 = orig[4] ^ orig[0]
+	local s1: u16 = orig[5] ^ orig[1]
+	local s2: u16 = orig[6] ^ orig[2]
+	local s3: u16 = orig[7] ^ orig[3]
+	prod[0] ^= s0
+	prod[1] ^= s1 ^ s0
+	prod[2] ^= s3 ^ s1
+	prod[3] ^= s2 ^ s0
+
+	local p3: u16 = prod[3]
+	local p2: u16 = prod[2]
+	local p1: u16 = prod[1]
+	local p0: u16 = prod[0]
+	local tw1: u16 = p3 ^ p1
+	local tw0: u16 = (p2 ^ p0) ^ tw1
+	local t: u16 = (p3 ^ p2) & (p1 ^ p0)
+	local hl1: u16 = (p3 & p1) ^ t
+	local hl0: u16 = (p2 & p0) ^ t
+	local d1: u16 = hl0 ^ tw0
+	local d0: u16 = hl1 ^ tw1
+
+	t = (d1 ^ d0) & (p1 ^ p0)
+	d[3] = (d1 & p1) ^ t
+	d[2] = (d0 & p0) ^ t
+
+	t = (d1 ^ d0) & (p3 ^ p2)
+	d[1] = (d1 & p3) ^ t
+	d[0] = (d0 & p2) ^ t
+
+	_bp_gf16_mul(&d[0], &orig[0], &pl[4])
+	_bp_gf16_mul(&d[0], &orig[4], &pl[0])
+
+	local i: usize = 0
+	while i < 4 do prod[i] = 0; d[i] = 0; i += 1 end
+end
+
+function _aes_sub_bytes(state: *u8)
+	local p: [8]u16
+	local q: [8]u16
+	local i: usize = 0
+	while i < 8 do
+		p[i] = 0
+		i += 1
+	end
+	i = 16
+	while i > 0 do
+		i -= 1
+		local value = state[i] as u16
+		const for bit in 0 ..< 8 do
+			p[bit] = (p[bit] << 1) | ((value >> bit) & 1)
+		end
+	end
+	q[0] = p[0] ^ p[5] ^ p[6] ^ p[7]
+	q[1] = p[0] ^ p[1] ^ p[5] ^ p[6]
+	q[2] = p[0] ^ p[4] ^ p[5] ^ p[6]
+	q[3] = p[0] ^ p[1] ^ p[2] ^ p[5] ^ p[6] ^ p[7]
+	q[4] = p[0] ^ p[1] ^ p[2] ^ p[3] ^ p[6]
+	q[5] = p[0] ^ p[5] ^ p[6]
+	q[6] = p[0]
+	q[7] = p[0] ^ p[1] ^ p[3] ^ p[4] ^ p[7]
+	_bp_gf256_inv(&p[0], &q[0])
+	q[0] = p[0] ^ p[2] ^ p[5] ^ 0xffff
+	q[1] = p[0] ^ p[1] ^ p[5] ^ 0xffff
+	q[2] = p[1] ^ p[2] ^ p[4] ^ p[6] ^ p[7]
+	q[3] = p[0] ^ p[1] ^ p[2] ^ p[3] ^ p[7]
+	q[4] = p[1] ^ p[3] ^ p[7]
+	q[5] = p[2] ^ p[4] ^ 0xffff
+	q[6] = p[3] ^ p[7] ^ 0xffff
+	q[7] = p[1] ^ p[7]
+	i = 0
+	while i < 16 do
+		local value: u16 = 0
+		const for bit in 0 ..< 8 do
+			value |= ((q[bit] >> (i as u16)) & 1) << bit
+		end
+		state[i] = value as u8
+		i += 1
+	end
+	i = 0
+	while i < 8 do
+		p[i] = 0
+		q[i] = 0
+		i += 1
+	end
+end
+
+function aes_sub_word(word: u32): u32
+	local block: [4]u32
+	block[0] = word
+	block[1] = 0
+	block[2] = 0
+	block[3] = 0
+	_aes_sub_bytes(&block[0] as *u8)
+	local result = block[0]
+	local i: usize = 0
+	while i < 4 do
+		block[i] = 0
+		i += 1
+	end
+	return result
+end
+
+// Packed xtime with independent reductions in each byte.
+function _xtime(x: u32): u32
+	return ((x & 0x7f7f7f7f) << 1) ^ (((x >> 7) & 0x01010101) * 0x1b)
+end
+
+function _mix(w: u32): u32
+	local pair = w ^ ((w << 8) | (w >> 24))
+	return w ^ pair ^ ((pair << 16) | (pair >> 16)) ^ _xtime(pair)
+end
+
+function _aes_init_common(k: *AesCtx, key: *const u8, nk: usize)
+	local rounds = nk + 6
+	k.rounds = rounds as u64
+	local address: usize = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr @t, aes_rcon
+	]=]
+	local rcon = address as *const u8
+	local words = key as *const u32
+	local i: usize = 0
+	while i < nk do
+		k.rk[i] = bswap32(words[i])
+		i += 1
+	end
+	while i < 4 * (rounds + 1) do
+		local w = k.rk[i - 1]
+		if i % nk == 0 then
+			w = aes_sub_word((w << 8) | (w >> 24)) ^ ((rcon[i / nk - 1] as u32) << 24)
+		elseif nk == 8 and i % nk == 4 then
+			w = aes_sub_word(w)
+		end
+		k.rk[i] = k.rk[i - nk] ^ w
+		i += 1
+	end
+end
+
+export function init_128(ctx: *AesCtx, key16: *const u8)
+	_aes_init_common(ctx, key16, 4)
+end
+
+export function init_256(ctx: *AesCtx, key32: *const u8)
+	_aes_init_common(ctx, key32, 8)
+end
+
+export function encrypt_block(ctx: *const AesCtx, in16: *const u8, out16: *u8)
+	local src = in16 as *const u32
+	local dst = out16 as *u32
+	local state: [4]u32
+	local shifted: [16]u8
+	local bytes = &state[0] as *u8
+	local col: usize = 0
+	while col < 4 do
+		state[col] = src[col] ^ bswap32(ctx.rk[col])
+		col += 1
+	end
+	local r: usize = 1
+	while r <= (ctx.rounds as usize) do
+		_aes_sub_bytes(bytes)
+		local j: usize = 0
+		while j < 16 do
+			shifted[j] = bytes[(j * 5) & 15]
+			j += 1
+		end
+		local columns = &shifted[0] as *u32
+		col = 0
+		while col < 4 do
+			local w = bswap32(columns[col])
+			if r < (ctx.rounds as usize) then w = _mix(w) end
+			state[col] = bswap32(w ^ ctx.rk[4 * r + col])
+			col += 1
+		end
+		r += 1
+	end
+	col = 0
+	while col < 4 do
+		dst[col] = state[col]
+		state[col] = 0
+		col += 1
+	end
+	local i: usize = 0
+	while i < 16 do
+		shifted[i] = 0
+		i += 1
+	end
+end
+
+function _clear(data: *u8, len: u64)
+	local i: u64 = 0
+	while i < len do
+		data[i] = 0
+		i += 1
+	end
+end
+
+export function ghash_mul(x16: *u8, h16: *const u8)
+	local x = x16 as *u64
+	local h = h16 as *const u64
+	local hi = bswap64(h[0])
+	local lo = bswap64(h[1])
+	local upper: u64 = 0
+	local lower: u64 = 0
+	local i: usize = 0
+	while i < 2 do
+		local bits = bswap64(x[i])
+		local j: usize = 0
+		while j < 64 do
+			local mask = (0 as u64) - (bits >> 63)
+			upper ^= hi & mask
+			lower ^= lo & mask
+			local reduce = (0 as u64) - (lo & 1)
+			lo = (lo >> 1) | (hi << 63)
+			hi = (hi >> 1) ^ (reduce & 0xe100000000000000)
+			bits <<= 1
+			j += 1
+		end
+		i += 1
+	end
+	x[0] = bswap64(upper)
+	x[1] = bswap64(lower)
+end
+
+function gcm_ghash_update(x: *u8, h: *const u8, data: *const u8, len: u64)
+	local pos: u64 = 0
+	while pos < len do
+		local i: usize = 0
+		while i < 16 and pos < len do
+			x[i] ^= data[pos]
+			i += 1
+			pos += 1
+		end
+		ghash_mul(x, h)
+	end
+end
+
+function gcm_gctr(k: *const AesCtx, initial: *const u8, p: *const AesGcmParams)
+	local counter: [16]u8
+	local stream: [16]u8
+	local low = &counter[12] as *u32
+	local src = p.src as *const u8
+	local dst = p.dst as *u8
+	local i: usize = 0
+	while i < 16 do
+		counter[i] = initial[i]
+		i += 1
+	end
+	local pos: u64 = 0
+	while pos < p.len do
+		encrypt_block(k, &counter[0], &stream[0])
+		low[0] = bswap32(bswap32(low[0]) + 1)
+		i = 0
+		while i < 16 and pos < p.len do
+			dst[pos] = src[pos] ^ stream[i]
+			i += 1
+			pos += 1
+		end
+	end
+	_clear(&counter[0], 16)
+	_clear(&stream[0], 16)
+end
+
+function gcm_compute_tag(k: *const AesCtx, p: *const AesGcmParams, ciphertext: *const u8, tag: *u8)
+	local h: [16]u8
+	local x: [16]u8
+	local lens: [2]u64
+	_clear(&x[0], 16)
+	encrypt_block(k, &x[0], &h[0])
+	gcm_ghash_update(&x[0], &h[0], p.aad as *const u8, p.aad_len)
+	gcm_ghash_update(&x[0], &h[0], ciphertext, p.len)
+	lens[0] = bswap64(p.aad_len << 3)
+	lens[1] = bswap64(p.len << 3)
+	gcm_ghash_update(&x[0], &h[0], &lens[0] as *u8, 16)
+	local nonce = p.nonce as *const u8
+	local i: usize = 0
+	while i < 12 do
+		h[i] = nonce[i]
+		i += 1
+	end
+	_clear(&h[12], 3)
+	h[15] = 1
+	encrypt_block(k, &h[0], &h[0])
+	i = 0
+	while i < 16 do
+		tag[i] = x[i] ^ h[i]
+		i += 1
+	end
+	_clear(&h[0], 16)
+	_clear(&x[0], 16)
+end
+
+function _crypt(k: *const AesCtx, p: *const AesGcmParams)
+	local initial: [16]u8
+	local nonce = p.nonce as *const u8
+	local i: usize = 0
+	while i < 12 do
+		initial[i] = nonce[i]
+		i += 1
+	end
+	_clear(&initial[12], 3)
+	initial[15] = 2
+	gcm_gctr(k, &initial[0], p)
+	_clear(&initial[0], 16)
+end
+
+function gcm_seal_ctx(k: *const AesCtx, p: *const AesGcmParams): bool
+	_crypt(k, p)
+	gcm_compute_tag(k, p, p.dst as *const u8, p.tag as *u8)
+	return true
+end
+
+function gcm_open_ctx(k: *const AesCtx, p: *const AesGcmParams): bool
+	local expected: [16]u8
+	local tag = p.tag as *const u8
+	gcm_compute_tag(k, p, p.src as *const u8, &expected[0])
+	local diff: u8 = 0
+	local i: usize = 0
+	while i < 16 do
+		diff |= expected[i] ^ tag[i]
+		i += 1
+	end
+	_clear(&expected[0], 16)
+	if diff ~= 0 then
+		_clear(p.dst as *u8, p.len)
+		return false
+	end
+	_crypt(k, p)
+	return true
+end
+
+function _gcm(p: *const AesGcmParams, nk: usize, opening: bool): bool
+	if p == 0 as *const AesGcmParams then return false end
+	if p.key == 0 or p.nonce == 0 or p.tag == 0 then return false end
+	if p.aad_len ~= 0 and p.aad == 0 then return false end
+	if p.len ~= 0 and (p.src == 0 or p.dst == 0) then return false end
+	local k: AesCtx
+	_aes_init_common(&k, p.key as *const u8, nk)
+	local ok: bool = false
+	if opening then ok = gcm_open_ctx(&k, p) else ok = gcm_seal_ctx(&k, p) end
+	_clear(&k as *u8, sizeof(AesCtx) as u64)
+	return ok
+end
+
+export function seal_128(params: *const AesGcmParams): bool
+	return _gcm(params, 4, false)
+end
+
+export function open_128(params: *const AesGcmParams): bool
+	return _gcm(params, 4, true)
+end
+
+export function seal_256(params: *const AesGcmParams): bool
+	return _gcm(params, 8, false)
+end
+
+export function open_256(params: *const AesGcmParams): bool
+	return _gcm(params, 8, true)
+end
+
+end

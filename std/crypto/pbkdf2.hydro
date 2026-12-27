@@ -1,0 +1,231 @@
+module_version 1, 0, 0
+
+import "std/crypto/sha256.asm" as sha256
+import "std/crypto/sha512.asm" as sha512
+
+export struct Pbkdf2Params
+	password: u64
+	password_len: u64
+	salt: u64
+	salt_len: u64
+	iterations: u32
+	_pad: u32
+	out: u64
+	out_len: u64
+end
+const assert(sizeof(Pbkdf2Params) == 56)
+const assert(offsetof(Pbkdf2Params, password) == 0)
+const assert(offsetof(Pbkdf2Params, password_len) == 8)
+const assert(offsetof(Pbkdf2Params, salt) == 16)
+const assert(offsetof(Pbkdf2Params, salt_len) == 24)
+const assert(offsetof(Pbkdf2Params, iterations) == 32)
+const assert(offsetof(Pbkdf2Params, out) == 40)
+const assert(offsetof(Pbkdf2Params, out_len) == 48)
+
+region text, align=16
+
+export function derive_sha256(p: *const Pbkdf2Params): bool
+	if p == 0 as *const Pbkdf2Params then return false end
+	if p.iterations == 0 or p.out == 0 or p.out_len == 0 or p.out_len > (0xffffffff as u64) * 32 then return false end
+	if (p.password == 0 and p.password_len ~= 0) or (p.salt == 0 and p.salt_len ~= 0) then return false end
+	local key: [64]u8
+	local password = p.password as *const u8
+	local i: usize = 0
+	while i < 64 do
+		key[i] = 0
+		i += 1
+	end
+	if p.password_len > 64 then
+		sha256.hash(password, p.password_len as usize, &key[0])
+	else
+		i = 0
+		while i < (p.password_len as usize) do
+			key[i] = password[i]
+			i += 1
+		end
+	end
+
+	// Cache the two HMAC prefix states across all blocks and iterations.
+	local inner: sha256.Sha256Ctx
+	local outer: sha256.Sha256Ctx
+	local state: sha256.Sha256Ctx
+	i = 0
+	while i < 64 do
+		key[i] = key[i] ^ 0x36
+		i += 1
+	end
+	sha256.init(&inner)
+	sha256.update(&inner, &key[0], 64)
+	i = 0
+	while i < 64 do
+		key[i] = key[i] ^ 0x6a
+		i += 1
+	end
+	sha256.init(&outer)
+	sha256.update(&outer, &key[0], 64)
+	local u: [32]u8
+	local total: [32]u8
+	local dst = p.out as *u8
+	local pos: usize = 0
+	local words = &state as *u64
+	local ipad = &inner as *u64
+	local opad = &outer as *u64
+	while pos < (p.out_len as usize) do
+		local index = bswap32(((pos / 32) + 1) as u32)
+		local step: u32 = 0
+		while step < p.iterations do
+			i = 0
+			while i < sizeof(sha256.Sha256Ctx) / 8 do
+				words[i] = ipad[i]
+				i += 1
+			end
+			if step == 0 then
+				sha256.update(&state, p.salt as *const u8, p.salt_len as usize)
+				sha256.update(&state, &index as *u8, 4)
+			else
+				sha256.update(&state, &u[0], 32)
+			end
+			sha256.finish(&state, &u[0])
+			i = 0
+			while i < sizeof(sha256.Sha256Ctx) / 8 do
+				words[i] = opad[i]
+				i += 1
+			end
+			sha256.update(&state, &u[0], 32)
+			sha256.finish(&state, &u[0])
+			i = 0
+			while i < 32 do
+				if step == 0 then total[i] = 0 end
+				total[i] = total[i] ^ u[i]
+				i += 1
+			end
+			step += 1
+		end
+		i = 0
+		while i < 32 and pos < (p.out_len as usize) do
+			dst[pos] = total[i]
+			pos += 1
+			i += 1
+		end
+	end
+	i = 0
+	while i < sizeof(sha256.Sha256Ctx) / 8 do
+		words[i] = 0
+		ipad[i] = 0
+		opad[i] = 0
+		i += 1
+	end
+	i = 0
+	while i < 32 do
+		key[i] = 0
+		key[i + 32] = 0
+		u[i] = 0
+		total[i] = 0
+		i += 1
+	end
+	return true
+end
+
+export function derive_sha512(p: *const Pbkdf2Params): bool
+	if p == 0 as *const Pbkdf2Params then return false end
+	if p.iterations == 0 or p.out == 0 or p.out_len == 0 or p.out_len > (0xffffffff as u64) * 64 then return false end
+	if (p.password == 0 and p.password_len ~= 0) or (p.salt == 0 and p.salt_len ~= 0) then return false end
+	local key: [128]u8
+	local password = p.password as *const u8
+	local i: usize = 0
+	while i < 128 do
+		key[i] = 0
+		i += 1
+	end
+	if p.password_len > 128 then
+		sha512.hash(password, p.password_len as usize, &key[0])
+	else
+		i = 0
+		while i < (p.password_len as usize) do
+			key[i] = password[i]
+			i += 1
+		end
+	end
+
+	// Cache the two HMAC prefix states across all blocks and iterations.
+	local inner: sha512.Sha512Ctx
+	local outer: sha512.Sha512Ctx
+	local state: sha512.Sha512Ctx
+	i = 0
+	while i < 128 do
+		key[i] = key[i] ^ 0x36
+		i += 1
+	end
+	sha512.init(&inner)
+	sha512.update(&inner, &key[0], 128)
+	i = 0
+	while i < 128 do
+		key[i] = key[i] ^ 0x6a
+		i += 1
+	end
+	sha512.init(&outer)
+	sha512.update(&outer, &key[0], 128)
+	local u: [64]u8
+	local total: [64]u8
+	local dst = p.out as *u8
+	local pos: usize = 0
+	local words = &state as *u64
+	local ipad = &inner as *u64
+	local opad = &outer as *u64
+	while pos < (p.out_len as usize) do
+		local index = bswap32(((pos / 64) + 1) as u32)
+		local step: u32 = 0
+		while step < p.iterations do
+			i = 0
+			while i < sizeof(sha512.Sha512Ctx) / 8 do
+				words[i] = ipad[i]
+				i += 1
+			end
+			if step == 0 then
+				sha512.update(&state, p.salt as *const u8, p.salt_len as usize)
+				sha512.update(&state, &index as *u8, 4)
+			else
+				sha512.update(&state, &u[0], 64)
+			end
+			sha512.finish(&state, &u[0])
+			i = 0
+			while i < sizeof(sha512.Sha512Ctx) / 8 do
+				words[i] = opad[i]
+				i += 1
+			end
+			sha512.update(&state, &u[0], 64)
+			sha512.finish(&state, &u[0])
+			i = 0
+			while i < 64 do
+				if step == 0 then total[i] = 0 end
+				total[i] = total[i] ^ u[i]
+				i += 1
+			end
+			step += 1
+		end
+		i = 0
+		while i < 64 and pos < (p.out_len as usize) do
+			dst[pos] = total[i]
+			pos += 1
+			i += 1
+		end
+	end
+	i = 0
+	while i < sizeof(sha512.Sha512Ctx) / 8 do
+		words[i] = 0
+		ipad[i] = 0
+		opad[i] = 0
+		i += 1
+	end
+	i = 0
+	while i < 64 do
+		key[i] = 0
+		key[i + 64] = 0
+		u[i] = 0
+		total[i] = 0
+		i += 1
+	end
+	return true
+end
+
+end

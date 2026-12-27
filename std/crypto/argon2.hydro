@@ -1,0 +1,521 @@
+module_version 1, 0, 0
+
+import "std/crypto/blake2b.asm" as b2b
+export const ARGON2_D: usize = 0
+export const ARGON2_I: usize = 1
+export const ARGON2_ID: usize = 2
+export const ARGON2_VERSION: usize = 0x13
+export const ARGON2_BLOCK_B: usize = 1024
+
+export struct Argon2Params
+	pwd: u64
+	pwd_len: u32
+	salt_len: u32
+	salt: u64
+	secret: u64
+	secret_len: u32
+	ad_len: u32
+	ad: u64
+	out: u64
+	out_len: u32
+	t_cost: u32
+	m_cost: u32
+	lanes: u32
+	type: u32
+	pad0: u32
+end
+const assert(sizeof(Argon2Params) == 80)
+
+type Compress = function(*u64, *const u64, *const u64, bool)
+
+region text, align=16
+
+// BlaMka adds twice the product of the low 32-bit halves, modulo 2^64.
+function _argon2_gb(a: *u64, b: *u64, c: *u64, d: *u64)
+	local x = a[0]
+	local y = b[0]
+	local z = c[0]
+	local w = d[0]
+	x += y + 2 * (x & 0xffffffff) * (y & 0xffffffff)
+	w ^= x
+	w = (w >> 32) | (w << 32)
+	z += w + 2 * (z & 0xffffffff) * (w & 0xffffffff)
+	y ^= z
+	y = (y >> 24) | (y << 40)
+	x += y + 2 * (x & 0xffffffff) * (y & 0xffffffff)
+	w ^= x
+	w = (w >> 16) | (w << 48)
+	z += w + 2 * (z & 0xffffffff) * (w & 0xffffffff)
+	y ^= z
+	y = (y >> 63) | (y << 1)
+	a[0] = x
+	b[0] = y
+	c[0] = z
+	d[0] = w
+end
+
+// P operates on eight pairs, contiguous for rows and 128 bytes apart for columns.
+function _argon2_p(base: *u64, stride: usize)
+	local a = base
+	local b = &base[stride]
+	local c = &base[2 * stride]
+	local d = &base[3 * stride]
+	local e = &base[4 * stride]
+	local f = &base[5 * stride]
+	local g = &base[6 * stride]
+	local h = &base[7 * stride]
+	_argon2_gb(a, c, e, g)
+	_argon2_gb(&a[1], &c[1], &e[1], &g[1])
+	_argon2_gb(b, d, f, h)
+	_argon2_gb(&b[1], &d[1], &f[1], &h[1])
+	_argon2_gb(a, &c[1], f, &h[1])
+	_argon2_gb(&a[1], d, &f[1], g)
+	_argon2_gb(b, &d[1], e, &g[1])
+	_argon2_gb(&b[1], c, &e[1], h)
+end
+
+function _argon2_compress(dst: *u64, x: *const u64, y: *const u64, accumulate: bool)
+	local z: [128]u64
+	local i: usize = 0
+	while i < 128 do
+		z[i] = x[i] ^ y[i]
+		i += 1
+	end
+	i = 0
+	while i < 8 do
+		_argon2_p(&z[i * 16], 2)
+		i += 1
+	end
+	i = 0
+	while i < 8 do
+		_argon2_p(&z[i * 2], 16)
+		i += 1
+	end
+	i = 0
+	while i < 128 do
+		local value = z[i] ^ x[i] ^ y[i]
+		if accumulate then value ^= dst[i] end
+		dst[i] = value
+		z[i] = 0
+		i += 1
+	end
+end
+
+// H' emits 32-byte prefixes until the last digest fits in one BLAKE2b call.
+function _argon2_hprime(out: *u8, len: usize, input: *const u8, input_len: usize): bool
+	local state: b2b.Blake2bCtx
+	local size = len as u32
+	local first = len
+	if first > 64 then first = 64 end
+	if not b2b.init(&state, first, nil, 0) then return false end
+	b2b.update(&state, &size as *u8, 4)
+	b2b.update(&state, input, input_len)
+	if len <= 64 then
+		b2b.finish(&state, out)
+		return true
+	end
+	local digest: [64]u8
+	b2b.finish(&state, &digest[0])
+	local pos: usize = 0
+	while len - pos > 64 do
+		local i: usize = 0
+		while i < 32 do
+			out[pos + i] = digest[i]
+			i += 1
+		end
+		pos += 32
+		if len - pos > 64 then
+			if not b2b.hash(&digest[0], 64, &digest[0], 64) then return false end
+		end
+	end
+	return b2b.hash(&digest[0], 64, &out[pos], len - pos)
+end
+
+function _field(state: *b2b.Blake2bCtx, data: u64, len: u32)
+	local size = len
+	b2b.update(state, &size as *u8, 4)
+	b2b.update(state, data as *const u8, len as usize)
+end
+
+function _initial(p: *const Argon2Params, memory: *u64, lane_len: usize): bool
+	local state: b2b.Blake2bCtx
+	local seed: [18]u32
+	if not b2b.init(&state, 64, nil, 0) then return false end
+	seed[0] = p.lanes
+	seed[1] = p.out_len
+	seed[2] = p.m_cost
+	seed[3] = p.t_cost
+	seed[4] = ARGON2_VERSION as u32
+	seed[5] = p.type
+	b2b.update(&state, &seed[0] as *u8, 24)
+	_field(&state, p.pwd, p.pwd_len)
+	_field(&state, p.salt, p.salt_len)
+	_field(&state, p.secret, p.secret_len)
+	_field(&state, p.ad, p.ad_len)
+	b2b.finish(&state, &seed[0] as *u8)
+	local lane: usize = 0
+	while lane < (p.lanes as usize) do
+		seed[17] = lane as u32
+		local i: usize = 0
+		while i < 2 do
+			seed[16] = i as u32
+			local dst = &memory[(lane * lane_len + i) * 128]
+			if not _argon2_hprime(dst as *u8, 1024, &seed[0] as *u8, 72) then return false end
+			i += 1
+		end
+		lane += 1
+	end
+	return true
+end
+
+function _hash(p: *const Argon2Params, work: *u8, bytes: usize, compress: Compress): bool
+	if p == nil or work == nil then return false end
+	if p.out == 0 or p.out_len < 4 or p.type > 2 or p.t_cost == 0 or p.lanes == 0 then return false end
+	if (p.pwd == 0 and p.pwd_len ~= 0) or (p.salt == 0 and p.salt_len ~= 0) then return false end
+	if (p.secret == 0 and p.secret_len ~= 0) or (p.ad == 0 and p.ad_len ~= 0) then return false end
+	local lanes = p.lanes as usize
+	local segment = (p.m_cost as usize) / (4 * lanes)
+	local lane_len = 4 * segment
+	local blocks = lane_len * lanes
+	if segment < 2 or bytes < blocks * 1024 then return false end
+	local memory = work as *u64
+	if not _initial(p, memory, lane_len) then return false end
+	local zero: [128]u64
+	local input: [128]u64
+	local addresses: [128]u64
+	local i: usize = 0
+	while i < 128 do
+		zero[i] = 0
+		input[i] = 0
+		i += 1
+	end
+	input[3] = blocks as u64
+	input[4] = p.t_cost as u64
+	input[5] = p.type as u64
+	local pass: usize = 0
+	while pass < (p.t_cost as usize) do
+		local slice: usize = 0
+		while slice < 4 do
+			local independent = p.type == 1 or (p.type == 2 and pass == 0 and slice < 2)
+			local start: usize = 0
+			if pass == 0 and slice == 0 then start = 2 end
+			local lane: usize = 0
+			while lane < lanes do
+				input[0] = pass as u64
+				input[1] = lane as u64
+				input[2] = slice as u64
+				input[6] = 0
+				i = start
+				while i < segment do
+					local offset = slice * segment + i
+					local prev = (offset + lane_len - 1) % lane_len
+					local previous = &memory[(lane * lane_len + prev) * 128]
+					local random: u64 = 0
+					if independent then
+						if i == start or (i & 127) == 0 then
+							input[6] += 1
+							compress(&addresses[0], &zero[0], &input[0], false)
+							compress(&addresses[0], &zero[0], &addresses[0], false)
+						end
+						random = addresses[i & 127]
+					else
+						random = previous[0]
+					end
+					// RFC 9106 3.4.2: exclude the preceding block and unfinished slices.
+					local other = ((random >> 32) as usize) % lanes
+					if pass == 0 and slice == 0 then other = lane end
+					local area = slice * segment
+					local origin: usize = 0
+					if pass ~= 0 then
+						area = lane_len - segment
+						origin = (slice + 1) * segment
+					end
+					if other == lane then area += i end
+					if other == lane or i == 0 then area -= 1 end
+					local j = random & 0xffffffff
+					local square = (j * j) >> 32
+					local distance = ((area as u64) * square) >> 32
+					local index = (origin + area - 1 - (distance as usize)) % lane_len
+					local reference = &memory[(other * lane_len + index) * 128]
+					local current = &memory[(lane * lane_len + offset) * 128]
+					compress(current, previous, reference, pass ~= 0)
+					i += 1
+				end
+				lane += 1
+			end
+			slice += 1
+		end
+		pass += 1
+	end
+	local lane: usize = 1
+	while lane <= lanes do
+		local last = &memory[(lane * lane_len - 1) * 128]
+		i = 0
+		while i < 128 do
+			zero[i] ^= last[i]
+			i += 1
+		end
+		lane += 1
+	end
+	return _argon2_hprime(p.out as *u8, p.out_len as usize, &zero[0] as *u8, 1024)
+end
+
+export function hash(params: *const Argon2Params, work_mem: *u8, work_bytes: usize): bool
+	return _hash(params, work_mem, work_bytes, _argon2_compress)
+end
+end
+
+asm [=[
+if_arch x86_64
+
+	contract __argon2_p_avx2
+		inputs    ymm0, ymm1, ymm2, ymm3, ymm12, ymm13, ymm14
+		outputs   ymm0, ymm1, ymm2, ymm3
+		clobbers  ymm0..ymm5
+		stack_max 0
+		stack_net 0
+	end
+
+	contract __argon2_compress_avx2
+		inputs    rdi, rsi, rdx, rcx
+		outputs   none
+		clobbers  rax, rcx, r8..r10, ymm0..ymm5, ymm12..ymm14, flags
+		stack_max 2144
+		stack_net 0
+	end
+
+	if_abi win64_x64
+		contract _compress_native
+			inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs none
+			clobbers abi.volatile, flags
+			stack_net 0
+		end
+	else
+		alias _compress_native = __argon2_compress_avx2
+	end
+	contract hash_avx2
+		inputs rdi, rsi, rdx
+		outputs rax
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+]=]
+region text_avx2, align=32, requires=avx2
+asm [=[
+	align 32
+	a2_shuf_r32:
+		byte 4,5,6,7,0,1,2,3, 12,13,14,15,8,9,10,11, 4,5,6,7,0,1,2,3, 12,13,14,15,8,9,10,11
+	a2_shuf_r24:
+		byte 3,4,5,6,7,0,1,2, 11,12,13,14,15,8,9,10, 3,4,5,6,7,0,1,2, 11,12,13,14,15,8,9,10
+	a2_shuf_r16:
+		byte 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9, 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9
+
+		// __argon2_p_avx2(ymm0..ymm3 = 4x4 u64 matrix, ymm12..ymm14 = ror32/24/16 masks) -> ymm0..ymm3
+		align 16
+	__argon2_p_avx2:
+		// Column G_B step: (0,4,8,12), (1,5,9,13), (2,6,10,14), (3,7,11,15)
+		vpmuludq ymm4, ymm0, ymm1
+		vpaddq ymm4, ymm4, ymm4
+		vpaddq ymm0, ymm0, ymm1
+		vpaddq ymm0, ymm0, ymm4
+		vpxor ymm3, ymm3, ymm0
+		vpshufb ymm3, ymm3, ymm12
+
+		vpmuludq ymm4, ymm2, ymm3
+		vpaddq ymm4, ymm4, ymm4
+		vpaddq ymm2, ymm2, ymm3
+		vpaddq ymm2, ymm2, ymm4
+		vpxor ymm1, ymm1, ymm2
+		vpshufb ymm1, ymm1, ymm13
+
+		vpmuludq ymm4, ymm0, ymm1
+		vpaddq ymm4, ymm4, ymm4
+		vpaddq ymm0, ymm0, ymm1
+		vpaddq ymm0, ymm0, ymm4
+		vpxor ymm3, ymm3, ymm0
+		vpshufb ymm3, ymm3, ymm14
+
+		vpmuludq ymm4, ymm2, ymm3
+		vpaddq ymm4, ymm4, ymm4
+		vpaddq ymm2, ymm2, ymm3
+		vpaddq ymm2, ymm2, ymm4
+		vpxor ymm1, ymm1, ymm2
+		vpaddq ymm5, ymm1, ymm1
+		vpsrlq ymm1, ymm1, 63
+		vpxor ymm1, ymm1, ymm5
+
+		// Diagonalize rows 1..3
+		vpermq ymm1, ymm1, 0x39
+		vpermq ymm2, ymm2, 0x4e
+		vpermq ymm3, ymm3, 0x93
+
+		// Diagonal G_B step: (0,5,10,15), (1,6,11,12), (2,7,8,13), (3,4,9,14)
+		vpmuludq ymm4, ymm0, ymm1
+		vpaddq ymm4, ymm4, ymm4
+		vpaddq ymm0, ymm0, ymm1
+		vpaddq ymm0, ymm0, ymm4
+		vpxor ymm3, ymm3, ymm0
+		vpshufb ymm3, ymm3, ymm12
+
+		vpmuludq ymm4, ymm2, ymm3
+		vpaddq ymm4, ymm4, ymm4
+		vpaddq ymm2, ymm2, ymm3
+		vpaddq ymm2, ymm2, ymm4
+		vpxor ymm1, ymm1, ymm2
+		vpshufb ymm1, ymm1, ymm13
+
+		vpmuludq ymm4, ymm0, ymm1
+		vpaddq ymm4, ymm4, ymm4
+		vpaddq ymm0, ymm0, ymm1
+		vpaddq ymm0, ymm0, ymm4
+		vpxor ymm3, ymm3, ymm0
+		vpshufb ymm3, ymm3, ymm14
+
+		vpmuludq ymm4, ymm2, ymm3
+		vpaddq ymm4, ymm4, ymm4
+		vpaddq ymm2, ymm2, ymm3
+		vpaddq ymm2, ymm2, ymm4
+		vpxor ymm1, ymm1, ymm2
+		vpaddq ymm5, ymm1, ymm1
+		vpsrlq ymm1, ymm1, 63
+		vpxor ymm1, ymm1, ymm5
+
+		// Undiagonalize rows 1..3
+		vpermq ymm1, ymm1, 0x93
+		vpermq ymm2, ymm2, 0x4e
+		vpermq ymm3, ymm3, 0x39
+		ret
+
+		// __argon2_compress_avx2(rdi=dst, rsi=x_blk, rdx=y_blk, ecx=xor_into_dst)
+		align 16
+	__argon2_compress_avx2:
+		frame locals(r_blk: u64[128], z_blk: u64[128]), align 16
+			lea r8, [rsp + frame.r_blk]
+			lea r9, [rsp + frame.z_blk]
+
+			// 1. R = X ^ Y, Z = R (1024B = 32 x 32B AVX2)
+			xor eax, eax
+		.xr:
+			vmovdqu ymm0, ymmword [rsi + rax]
+			vpxor ymm0, ymm0, ymmword [rdx + rax]
+			vmovdqu ymmword [r8 + rax], ymm0
+			vmovdqu ymmword [r9 + rax], ymm0
+			add eax, 32
+			cmp eax, 1024
+			jb .xr
+
+			vmovdqa ymm12, ymmword [rel a2_shuf_r32]
+			vmovdqa ymm13, ymmword [rel a2_shuf_r24]
+			vmovdqa ymm14, ymmword [rel a2_shuf_r16]
+
+			// 2. Apply P to all 8 rows (contiguous 128B each!)
+			xor eax, eax
+		.row_lp:
+			lea r10, [r9 + rax]
+			vmovdqu ymm0, ymmword [r10 + 0]
+			vmovdqu ymm1, ymmword [r10 + 32]
+			vmovdqu ymm2, ymmword [r10 + 64]
+			vmovdqu ymm3, ymmword [r10 + 96]
+			call __argon2_p_avx2
+			vmovdqu ymmword [r10 + 0], ymm0
+			vmovdqu ymmword [r10 + 32], ymm1
+			vmovdqu ymmword [r10 + 64], ymm2
+			vmovdqu ymmword [r10 + 96], ymm3
+			add eax, 128
+			cmp eax, 1024
+			jb .row_lp
+
+			// 3. Apply P to all 8 columns (8 pairs at stride 128B -> 8x 16B xmm loads!)
+			xor eax, eax
+		.col_lp:
+			lea r10, [r9 + rax]
+			vmovdqu xmm0, oword [r10 + 0]
+			vinserti128 ymm0, ymm0, oword [r10 + 128], 1
+			vmovdqu xmm1, oword [r10 + 256]
+			vinserti128 ymm1, ymm1, oword [r10 + 384], 1
+			vmovdqu xmm2, oword [r10 + 512]
+			vinserti128 ymm2, ymm2, oword [r10 + 640], 1
+			vmovdqu xmm3, oword [r10 + 768]
+			vinserti128 ymm3, ymm3, oword [r10 + 896], 1
+			call __argon2_p_avx2
+			vmovdqu oword [r10 + 0], xmm0
+			vextracti128 oword [r10 + 128], ymm0, 1
+			vmovdqu oword [r10 + 256], xmm1
+			vextracti128 oword [r10 + 384], ymm1, 1
+			vmovdqu oword [r10 + 512], xmm2
+			vextracti128 oword [r10 + 640], ymm2, 1
+			vmovdqu oword [r10 + 768], xmm3
+			vextracti128 oword [r10 + 896], ymm3, 1
+			add eax, 16
+			cmp eax, 128
+			jb .col_lp
+
+			// 4. dst = (xor_flag ? dst : 0) ^ Z ^ R (32B AVX2)
+			xor eax, eax
+			test ecx, ecx
+			jnz .out_xor
+		.out_st:
+			vmovdqu ymm0, ymmword [r9 + rax]
+			vpxor ymm0, ymm0, ymmword [r8 + rax]
+			vmovdqu ymmword [rdi + rax], ymm0
+			add eax, 32
+			cmp eax, 1024
+			jb .out_st
+			jmp .done
+		.out_xor:
+			vmovdqu ymm0, ymmword [r9 + rax]
+			vpxor ymm0, ymm0, ymmword [r8 + rax]
+			vpxor ymm0, ymm0, ymmword [rdi + rax]
+			vmovdqu ymmword [rdi + rax], ymm0
+			add eax, 32
+			cmp eax, 1024
+			jb .out_xor
+		.done:
+			vzeroupper
+		end
+		ret
+
+	// Keep the original fixed SysV entry registers on all x86-64 targets.
+	hash_avx2:
+		if_abi win64_x64
+			mov r8, rdx
+			mov rdx, rsi
+			mov rcx, rdi
+		end
+		jmp _hash_avx2
+
+	if_abi win64_x64
+	_compress_native:
+		push rdi
+		push rsi
+		sub rsp, 56
+		vmovdqu oword [rsp], xmm12
+		vmovdqu oword [rsp + 16], xmm13
+		vmovdqu oword [rsp + 32], xmm14
+		mov rdi, rcx
+		mov rsi, rdx
+		mov rdx, r8
+		mov rcx, r9
+		call __argon2_compress_avx2
+		vmovdqu xmm12, oword [rsp]
+		vmovdqu xmm13, oword [rsp + 16]
+		vmovdqu xmm14, oword [rsp + 32]
+		add rsp, 56
+		pop rsi
+		pop rdi
+		ret
+	end
+]=]
+
+function _compress_avx2(dst: *u64, x: *const u64, y: *const u64, accumulate: bool)
+	asm portable (in(output = dst @ abi.arg0, left = x @ abi.arg1, right = y @ abi.arg2, add_old = accumulate @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		invoke _compress_native
+	]=]
+end
+
+function _hash_avx2(params: *const Argon2Params, work_mem: *u8, work_bytes: usize): bool
+	return _hash(params, work_mem, work_bytes, _compress_avx2)
+end
+end
+asm [=[end]=]
