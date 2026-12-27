@@ -1,0 +1,1616 @@
+// std/hash/xxhash.hydro — Layer 1: Complete Official xxHash Family (XXH32, XXH64, XXH3-64, XXH3-128)
+module_version 1, 0, 0
+
+import "std/arch/dispatch.asm" as disp
+
+export const XXH_PRIME32_1: u32 = 0x9E3779B1
+export const XXH_PRIME32_2: u32 = 0x85EBCA77
+export const XXH_PRIME32_3: u32 = 0xC2B2AE3D
+export const XXH_PRIME32_4: u32 = 0x27D4EB2F
+export const XXH_PRIME32_5: u32 = 0x165667B1
+export const XXH_PRIME64_1: u64 = 0x9E3779B185EBCA87
+export const XXH_PRIME64_2: u64 = 0xC2B2AE3D27D4EB4F
+export const XXH_PRIME64_3: u64 = 0x165667B19E3779F9
+export const XXH_PRIME64_4: u64 = 0x85EBCA77C2B2AE63
+export const XXH_PRIME64_5: u64 = 0x27D4EB2F165667C5
+export const XXH_PRIME_MX1: u64 = 0x165667919E3779F9
+export const XXH_PRIME_MX2: u64 = 0x9FB21C651E98DF25
+
+export struct Xxh32State
+	total_len: u32
+	large_len: u32
+	acc1: u32
+	acc2: u32
+	acc3: u32
+	acc4: u32
+	buf: [16]u8
+	buf_len: u32
+	_pad: u32
+end
+const assert(sizeof(Xxh32State) == 48)
+
+export struct Xxh64State
+	total_len: u64
+	acc1: u64
+	acc2: u64
+	acc3: u64
+	acc4: u64
+	buf: [32]u8
+	buf_len: u32
+	_pad: u32
+end
+const assert(sizeof(Xxh64State) == 80)
+
+// The long-input kernels share register and stack contracts with the SIMD entries.
+extern "asm" function _xxh3_hash_long_loop(acc: *u64, src: *const u8, len: usize, secret: *const u8) = "_xxh3_hash_long_loop"
+extern "asm" function _xxh3_merge_accs(acc: *const u64, secret: *const u8, start: u64): u64 = "_xxh3_merge_accs"
+extern "asm" function _xxh3_init_custom_secret(dst: *u8, seed: u64) = "_xxh3_init_custom_secret"
+
+asm [=[
+contract _xxh3_acc_512
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract _xxh3_scramble_acc
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _xxh3_merge_accs
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract _xxh3_hash_long_loop
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 224
+	stack_net 0
+end
+
+contract _xxh3_init_custom_secret
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+]=]
+
+region rodata, align=16
+asm [=[
+_xxh3_ksecret:
+	byte 0xb8, 0xfe, 0x6c, 0x39, 0x23, 0xa4, 0x4b, 0xbe, 0x7c, 0x01, 0x81, 0x2c, 0xf7, 0x21, 0xad, 0x1c
+	byte 0xde, 0xd4, 0x6d, 0xe9, 0x83, 0x90, 0x97, 0xdb, 0x72, 0x40, 0xa4, 0xa4, 0xb7, 0xb3, 0x67, 0x1f
+	byte 0xcb, 0x79, 0xe6, 0x4e, 0xcc, 0xc0, 0xe5, 0x78, 0x82, 0x5a, 0xd0, 0x7d, 0xcc, 0xff, 0x72, 0x21
+	byte 0xb8, 0x08, 0x46, 0x74, 0xf7, 0x43, 0x24, 0x8e, 0xe0, 0x35, 0x90, 0xe6, 0x81, 0x3a, 0x26, 0x4c
+	byte 0x3c, 0x28, 0x52, 0xbb, 0x91, 0xc3, 0x00, 0xcb, 0x88, 0xd0, 0x65, 0x8b, 0x1b, 0x53, 0x2e, 0xa3
+	byte 0x71, 0x64, 0x48, 0x97, 0xa2, 0x0d, 0xf9, 0x4e, 0x38, 0x19, 0xef, 0x46, 0xa9, 0xde, 0xac, 0xd8
+	byte 0xa8, 0xfa, 0x76, 0x3f, 0xe3, 0x9c, 0x34, 0x3f, 0xf9, 0xdc, 0xbb, 0xc7, 0xc7, 0x0b, 0x4f, 0x1d
+	byte 0x8a, 0x51, 0xe0, 0x4b, 0xcd, 0xb4, 0x59, 0x31, 0xc8, 0x9f, 0x7e, 0xc9, 0xd9, 0x78, 0x73, 0x64
+	byte 0xea, 0xc5, 0xac, 0x83, 0x34, 0xd3, 0xeb, 0xc3, 0xc5, 0x81, 0xa0, 0xff, 0xfa, 0x13, 0x63, 0xeb
+	byte 0x17, 0x0d, 0xdd, 0x51, 0xb7, 0xf0, 0xda, 0x49, 0xd3, 0x16, 0x55, 0x26, 0x29, 0xd4, 0x68, 0x9e
+	byte 0x2b, 0x16, 0xbe, 0x58, 0x7d, 0x47, 0xa1, 0xfc, 0x8f, 0xf8, 0xb8, 0xd1, 0x7a, 0xd0, 0x31, 0xce
+	byte 0x45, 0xcb, 0x3a, 0x8f, 0x95, 0x16, 0x04, 0x28, 0xaf, 0xd7, 0xfb, 0xca, 0xbb, 0x4b, 0x40, 0x7e
+
+_xxh3_init_acc:
+	qword 0x00000000C2B2AE3D
+	qword 0x9E3779B185EBCA87
+	qword 0xC2B2AE3D27D4EB4F
+	qword 0x165667B19E3779F9
+	qword 0x85EBCA77C2B2AE63
+	qword 0x0000000085EBCA77
+	qword 0x27D4EB2F165667C5
+	qword 0x000000009E3779B1
+]=]
+end
+
+region text, align=16
+
+export function xxh32_init(st: *Xxh32State, seed: u32)
+	st.total_len = 0
+	st.large_len = 0
+	st.acc1 = seed + XXH_PRIME32_1 + XXH_PRIME32_2
+	st.acc2 = seed + XXH_PRIME32_2
+	st.acc3 = seed
+	st.acc4 = seed - XXH_PRIME32_1
+	st.buf_len = 0
+	st._pad = 0
+end
+
+export function xxh32_update(st: *Xxh32State, src: *const u8, len: usize)
+	st.total_len += len as u32
+	if len >= 16 or st.total_len >= 16 then st.large_len = 1 end
+	local used = st.buf_len as usize
+	local pos: usize = 0
+	while pos < len do
+		local words = &src[pos] as *const u32
+		if used ~= 0 or len - pos < 16 then
+			while used < 16 and pos < len do
+				st.buf[used] = src[pos]
+				used += 1
+				pos += 1
+			end
+			if used < 16 then break end
+			words = &st.buf[0] as *const u32
+			used = 0
+		else
+			pos += 16
+		end
+		local a = st.acc1 + words[0] * XXH_PRIME32_2
+		local b = st.acc2 + words[1] * XXH_PRIME32_2
+		local c = st.acc3 + words[2] * XXH_PRIME32_2
+		local d = st.acc4 + words[3] * XXH_PRIME32_2
+		st.acc1 = ((a << 13) | (a >> 19)) * XXH_PRIME32_1
+		st.acc2 = ((b << 13) | (b >> 19)) * XXH_PRIME32_1
+		st.acc3 = ((c << 13) | (c >> 19)) * XXH_PRIME32_1
+		st.acc4 = ((d << 13) | (d >> 19)) * XXH_PRIME32_1
+	end
+	st.buf_len = used as u32
+end
+
+function _xxh32_finalize(h: u32, src: *const u8, len: usize): u32
+	local pos: usize = 0
+	while len - pos >= 4 do
+		h += (&src[pos] as *const u32)[0] * XXH_PRIME32_3
+		h = ((h << 17) | (h >> 15)) * XXH_PRIME32_4
+		pos += 4
+	end
+	while pos < len do
+		h += (src[pos] as u32) * XXH_PRIME32_5
+		h = ((h << 11) | (h >> 21)) * XXH_PRIME32_1
+		pos += 1
+	end
+	h = (h ^ (h >> 15)) * XXH_PRIME32_2
+	h = (h ^ (h >> 13)) * XXH_PRIME32_3
+	return h ^ (h >> 16)
+end
+
+export function xxh32_finish(st: *const Xxh32State): u32
+	local h = st.acc3 + XXH_PRIME32_5
+	if st.large_len ~= 0 then
+		h = (st.acc1 << 1) | (st.acc1 >> 31)
+		h += (st.acc2 << 7) | (st.acc2 >> 25)
+		h += (st.acc3 << 12) | (st.acc3 >> 20)
+		h += (st.acc4 << 18) | (st.acc4 >> 14)
+	end
+	return _xxh32_finalize(h + st.total_len, &st.buf[0], st.buf_len as usize)
+end
+
+export function xxh32(src: *const u8, len: usize, seed: u32): u32
+	if len < 16 then return _xxh32_finalize(seed + XXH_PRIME32_5 + (len as u32), src, len) end
+	local state: Xxh32State
+	xxh32_init(&state, seed)
+	xxh32_update(&state, src, len)
+	return xxh32_finish(&state)
+end
+
+export function xxh64_init(st: *Xxh64State, seed: u64)
+	st.total_len = 0
+	st.acc1 = seed + XXH_PRIME64_1 + XXH_PRIME64_2
+	st.acc2 = seed + XXH_PRIME64_2
+	st.acc3 = seed
+	st.acc4 = seed - XXH_PRIME64_1
+	st.buf_len = 0
+	st._pad = 0
+end
+
+export function xxh64_update(st: *Xxh64State, src: *const u8, len: usize)
+	st.total_len += len as u64
+	local used = st.buf_len as usize
+	local pos: usize = 0
+	while pos < len do
+		local words = &src[pos] as *const u64
+		if used ~= 0 or len - pos < 32 then
+			while used < 32 and pos < len do
+				st.buf[used] = src[pos]
+				used += 1
+				pos += 1
+			end
+			if used < 32 then break end
+			words = &st.buf[0] as *const u64
+			used = 0
+		else
+			pos += 32
+		end
+		local a = st.acc1 + words[0] * XXH_PRIME64_2
+		local b = st.acc2 + words[1] * XXH_PRIME64_2
+		local c = st.acc3 + words[2] * XXH_PRIME64_2
+		local d = st.acc4 + words[3] * XXH_PRIME64_2
+		st.acc1 = ((a << 31) | (a >> 33)) * XXH_PRIME64_1
+		st.acc2 = ((b << 31) | (b >> 33)) * XXH_PRIME64_1
+		st.acc3 = ((c << 31) | (c >> 33)) * XXH_PRIME64_1
+		st.acc4 = ((d << 31) | (d >> 33)) * XXH_PRIME64_1
+	end
+	st.buf_len = used as u32
+end
+
+function _xxh64_avalanche(h: u64): u64
+	h = (h ^ (h >> 33)) * XXH_PRIME64_2
+	h = (h ^ (h >> 29)) * XXH_PRIME64_3
+	return h ^ (h >> 32)
+end
+
+function _xxh64_merge_round(h: u64, value: u64): u64
+	value *= XXH_PRIME64_2
+	h ^= ((value << 31) | (value >> 33)) * XXH_PRIME64_1
+	return h * XXH_PRIME64_1 + XXH_PRIME64_4
+end
+
+function _xxh64_finalize(h: u64, src: *const u8, len: usize): u64
+	local pos: usize = 0
+	while len - pos >= 8 do
+		local word = (&src[pos] as *const u64)[0] * XXH_PRIME64_2
+		h ^= ((word << 31) | (word >> 33)) * XXH_PRIME64_1
+		h = ((h << 27) | (h >> 37)) * XXH_PRIME64_1 + XXH_PRIME64_4
+		pos += 8
+	end
+	if len - pos >= 4 then
+		h ^= ((&src[pos] as *const u32)[0] as u64) * XXH_PRIME64_1
+		h = ((h << 23) | (h >> 41)) * XXH_PRIME64_2 + XXH_PRIME64_3
+		pos += 4
+	end
+	while pos < len do
+		h ^= (src[pos] as u64) * XXH_PRIME64_5
+		h = ((h << 11) | (h >> 53)) * XXH_PRIME64_1
+		pos += 1
+	end
+	return _xxh64_avalanche(h)
+end
+
+export function xxh64_finish(st: *const Xxh64State): u64
+	local h = st.acc3 + XXH_PRIME64_5
+	if st.total_len >= 32 then
+		h = (st.acc1 << 1) | (st.acc1 >> 63)
+		h += (st.acc2 << 7) | (st.acc2 >> 57)
+		h += (st.acc3 << 12) | (st.acc3 >> 52)
+		h += (st.acc4 << 18) | (st.acc4 >> 46)
+		h = _xxh64_merge_round(h, st.acc1)
+		h = _xxh64_merge_round(h, st.acc2)
+		h = _xxh64_merge_round(h, st.acc3)
+		h = _xxh64_merge_round(h, st.acc4)
+	end
+	return _xxh64_finalize(h + st.total_len, &st.buf[0], st.buf_len as usize)
+end
+
+export function xxh64(src: *const u8, len: usize, seed: u64): u64
+	if len < 32 then return _xxh64_finalize(seed + XXH_PRIME64_5 + (len as u64), src, len) end
+	local state: Xxh64State
+	xxh64_init(&state, seed)
+	xxh64_update(&state, src, len)
+	return xxh64_finish(&state)
+end
+
+function _mul128(a: u64, b: u64): (u64, u64)
+	local low: u64
+	local high: u64
+	asm portable (in(left = a @ abi.t0, right = b @ abi.t1), out(lo = low @ abi.ret0, hi = high @ abi.ret1), clobber(flags)) [=[
+		if_arch aarch64
+			mul @lo, @left, @right
+			umulh @hi, @left, @right
+		elseif_arch x86_64
+			mov @lo, @left
+			mul @right
+		end
+	]=]
+	return low, high
+end
+
+function _mul128_fold64(a: u64, b: u64): u64
+	local low, high = _mul128(a, b)
+	return low ^ high
+end
+
+function _xxh3_avalanche(h: u64): u64
+	h = (h ^ (h >> 37)) * XXH_PRIME_MX1
+	return h ^ (h >> 32)
+end
+
+function _xxh3_rrmxmx(h: u64, n: u64): u64
+	h ^= ((h << 49) | (h >> 15)) ^ ((h << 24) | (h >> 40))
+	h *= XXH_PRIME_MX2
+	h ^= (h >> 35) + n
+	h *= XXH_PRIME_MX2
+	return h ^ (h >> 28)
+end
+
+function _xxh3_mix16b(src: *const u8, secret: *const u8, seed: u64): u64
+	local words = src as *const u64
+	local keys = secret as *const u64
+	return _mul128_fold64(words[0] ^ (keys[0] + seed), words[1] ^ (keys[1] - seed))
+end
+
+struct MixKey
+	secret: *const u8
+	seed: u64
+end
+
+function _xxh3_mix32b(acc: *u64, first: *const u8, second: *const u8, key: *const MixKey)
+	local a = first as *const u64
+	local b = second as *const u64
+	acc[0] += _xxh3_mix16b(first, key.secret, key.seed)
+	acc[0] ^= b[0] + b[1]
+	acc[1] += _xxh3_mix16b(second, &key.secret[16], key.seed)
+	acc[1] ^= a[0] + a[1]
+end
+
+export function xxh3_64_seed(src: *const u8, len: usize, seed: u64): u64
+	local secret: *const u8
+	asm portable (out(t = secret @ abi.ret0), clobber()) [=[
+		addr @t, _xxh3_ksecret
+	]=]
+	local keys = secret as *const u64
+	local n = len as u64
+	if len == 0 then return _xxh64_avalanche(seed ^ keys[7] ^ keys[8]) end
+	if len < 4 then
+		local packed = ((src[0] as u64) << 16) | ((src[len >> 1] as u64) << 24) | (src[len - 1] as u64) | (n << 8)
+		local small = secret as *const u32
+		return _xxh64_avalanche(packed ^ (((small[0] ^ small[1]) as u64) + seed))
+	elseif len <= 8 then
+		seed ^= (bswap32(seed as u32) as u64) << 32
+		local a = (src as *const u32)[0] as u64
+		local b = (&src[len - 4] as *const u32)[0] as u64
+		return _xxh3_rrmxmx(((a << 32) | b) ^ ((keys[1] ^ keys[2]) - seed), n)
+	elseif len <= 16 then
+		local a = (src as *const u64)[0] ^ ((keys[3] ^ keys[4]) + seed)
+		local b = (&src[len - 8] as *const u64)[0] ^ ((keys[5] ^ keys[6]) - seed)
+		return _xxh3_avalanche(n + bswap64(a) + b + _mul128_fold64(a, b))
+	end
+	local h = n * XXH_PRIME64_1
+	if len <= 128 then
+		for i in 0 ..< (len + 31) / 32 do
+			h += _xxh3_mix16b(&src[i * 16], &secret[i * 32], seed)
+			h += _xxh3_mix16b(&src[len - 16 - i * 16], &secret[i * 32 + 16], seed)
+		end
+	elseif len <= 240 then
+		for i in 0 ..< 8 do h += _xxh3_mix16b(&src[i * 16], &secret[i * 16], seed) end
+		h = _xxh3_avalanche(h)
+		for i in 8 ..< len / 16 do h += _xxh3_mix16b(&src[i * 16], &secret[(i - 8) * 16 + 3], seed) end
+		h += _xxh3_mix16b(&src[len - 16], &secret[119], seed)
+	else
+		local custom: [192]u8
+		if seed ~= 0 then
+			_xxh3_init_custom_secret(&custom[0], seed)
+			secret = &custom[0]
+		end
+		local acc: [8]u64
+		_xxh3_hash_long_loop(&acc[0], src, len, secret)
+		return _xxh3_merge_accs(&acc[0], &secret[11], h)
+	end
+	return _xxh3_avalanche(h)
+end
+
+export function xxh3_64(src: *const u8, len: usize): u64
+	return xxh3_64_seed(src, len, 0)
+end
+
+export function xxh3_128_seed(src: *const u8, len: usize, seed: u64, out16: *u8)
+	local secret: *const u8
+	asm portable (out(t = secret @ abi.ret0), clobber()) [=[
+		addr @t, _xxh3_ksecret
+	]=]
+	local keys = secret as *const u64
+	local n = len as u64
+	local result = out16 as *u64
+	if len == 0 then
+		result[0] = _xxh64_avalanche(seed ^ keys[8] ^ keys[9])
+		result[1] = _xxh64_avalanche(seed ^ keys[10] ^ keys[11])
+	elseif len < 4 then
+		local packed = ((src[0] as u32) << 16) | ((src[len >> 1] as u32) << 24) | (src[len - 1] as u32) | ((len as u32) << 8)
+		local reverse = bswap32(packed)
+		local high = (reverse << 13) | (reverse >> 19)
+		local small = secret as *const u32
+		result[0] = _xxh64_avalanche((packed as u64) ^ (((small[0] ^ small[1]) as u64) + seed))
+		result[1] = _xxh64_avalanche((high as u64) ^ (((small[2] ^ small[3]) as u64) - seed))
+	elseif len <= 8 then
+		seed ^= (bswap32(seed as u32) as u64) << 32
+		local a = (src as *const u32)[0] as u64
+		local b = (&src[len - 4] as *const u32)[0] as u64
+		local keyed = (a | (b << 32)) ^ ((keys[2] ^ keys[3]) + seed)
+		local low, high = _mul128(keyed, XXH_PRIME64_1 + (n << 2))
+		high += low << 1
+		low ^= high >> 3
+		low = (low ^ (low >> 35)) * XXH_PRIME_MX2
+		result[0] = low ^ (low >> 28)
+		result[1] = _xxh3_avalanche(high)
+	elseif len <= 16 then
+		local a = (src as *const u64)[0]
+		local b = (&src[len - 8] as *const u64)[0]
+		local low, high = _mul128(a ^ b ^ ((keys[4] ^ keys[5]) - seed), XXH_PRIME64_1)
+		low += (n - 1) << 54
+		b ^= (keys[6] ^ keys[7]) + seed
+		high += b + (b & 0xffffffff) * ((XXH_PRIME32_2 as u64) - 1)
+		local x, y = _mul128(low ^ bswap64(high), XXH_PRIME64_2)
+		result[0] = _xxh3_avalanche(x)
+		result[1] = _xxh3_avalanche(y + high * XXH_PRIME64_2)
+	elseif len <= 240 then
+		local acc: [2]u64
+		acc[0] = n * XXH_PRIME64_1
+		acc[1] = 0
+		local key: MixKey
+		key.seed = seed
+		if len <= 128 then
+			local i = (len - 1) / 32
+			while true do
+				key.secret = &secret[i * 32]
+				_xxh3_mix32b(&acc[0], &src[i * 16], &src[len - 16 - i * 16], &key)
+				if i == 0 then break end
+				i -= 1
+			end
+		else
+			for i in 0 ..< 4 do
+				key.secret = &secret[i * 32]
+				_xxh3_mix32b(&acc[0], &src[i * 32], &src[i * 32 + 16], &key)
+			end
+			acc[0] = _xxh3_avalanche(acc[0])
+			acc[1] = _xxh3_avalanche(acc[1])
+			for i in 4 ..< len / 32 do
+				key.secret = &secret[(i - 4) * 32 + 3]
+				_xxh3_mix32b(&acc[0], &src[i * 32], &src[i * 32 + 16], &key)
+			end
+			key.secret = &secret[103]
+			key.seed = 0 - seed
+			_xxh3_mix32b(&acc[0], &src[len - 16], &src[len - 32], &key)
+		end
+		result[0] = _xxh3_avalanche(acc[0] + acc[1])
+		result[1] = 0 - _xxh3_avalanche(acc[0] * XXH_PRIME64_1 + acc[1] * XXH_PRIME64_4 + (n - seed) * XXH_PRIME64_2)
+	else
+		local custom: [192]u8
+		if seed ~= 0 then
+			_xxh3_init_custom_secret(&custom[0], seed)
+			secret = &custom[0]
+		end
+		local acc: [8]u64
+		_xxh3_hash_long_loop(&acc[0], src, len, secret)
+		result[0] = _xxh3_merge_accs(&acc[0], &secret[11], n * XXH_PRIME64_1)
+		result[1] = _xxh3_merge_accs(&acc[0], &secret[117], ~(n * XXH_PRIME64_2))
+	end
+end
+
+export function xxh3_128(src: *const u8, len: usize, out16: *u8)
+	xxh3_128_seed(src, len, 0, out16)
+end
+
+asm [=[
+// _xxh3_acc_512(arg0=acc_ptr, arg1=stripe, arg2=sec)
+_xxh3_acc_512:
+	do
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let acc_p @ abi.s0, stripe @ abi.s1, sec @ abi.s2
+			let t0 @ abi.t0, t1 @ abi.t1
+
+			acc_p = a0
+			stripe = a1
+			sec = a2
+
+			// Pair 0 (lanes 0, 1)
+			a0 = mem64[stripe]
+			a1 = mem64[stripe + 8]
+			t0 = mem64[sec]
+			t1 = mem64[sec + 8]
+			t0 ~= a0
+			t1 ~= a1
+			a2:32 = t0:32
+			t0 >>= 32
+			a2 *= t0
+			a3 = mem64[acc_p]
+			a3 += a1
+			a3 += a2
+			mem64[acc_p] = a3
+			a2:32 = t1:32
+			t1 >>= 32
+			a2 *= t1
+			a3 = mem64[acc_p + 8]
+			a3 += a0
+			a3 += a2
+			mem64[acc_p + 8] = a3
+
+			// Pair 1 (lanes 2, 3)
+			a0 = mem64[stripe + 16]
+			a1 = mem64[stripe + 24]
+			t0 = mem64[sec + 16]
+			t1 = mem64[sec + 24]
+			t0 ~= a0
+			t1 ~= a1
+			a2:32 = t0:32
+			t0 >>= 32
+			a2 *= t0
+			a3 = mem64[acc_p + 16]
+			a3 += a1
+			a3 += a2
+			mem64[acc_p + 16] = a3
+			a2:32 = t1:32
+			t1 >>= 32
+			a2 *= t1
+			a3 = mem64[acc_p + 24]
+			a3 += a0
+			a3 += a2
+			mem64[acc_p + 24] = a3
+
+			// Pair 2 (lanes 4, 5)
+			a0 = mem64[stripe + 32]
+			a1 = mem64[stripe + 40]
+			t0 = mem64[sec + 32]
+			t1 = mem64[sec + 40]
+			t0 ~= a0
+			t1 ~= a1
+			a2:32 = t0:32
+			t0 >>= 32
+			a2 *= t0
+			a3 = mem64[acc_p + 32]
+			a3 += a1
+			a3 += a2
+			mem64[acc_p + 32] = a3
+			a2:32 = t1:32
+			t1 >>= 32
+			a2 *= t1
+			a3 = mem64[acc_p + 40]
+			a3 += a0
+			a3 += a2
+			mem64[acc_p + 40] = a3
+
+			// Pair 3 (lanes 6, 7)
+			a0 = mem64[stripe + 48]
+			a1 = mem64[stripe + 56]
+			t0 = mem64[sec + 48]
+			t1 = mem64[sec + 56]
+			t0 ~= a0
+			t1 ~= a1
+			a2:32 = t0:32
+			t0 >>= 32
+			a2 *= t0
+			a3 = mem64[acc_p + 48]
+			a3 += a1
+			a3 += a2
+			mem64[acc_p + 48] = a3
+			a2:32 = t1:32
+			t1 >>= 32
+			a2 *= t1
+			a3 = mem64[acc_p + 56]
+			a3 += a0
+			a3 += a2
+			mem64[acc_p + 56] = a3
+		end
+		ret
+	end
+
+// _xxh3_scramble_acc(arg0=acc_ptr, arg1=sec)
+_xxh3_scramble_acc:
+	do
+		let acc_p @ abi.arg0, sec @ abi.arg1
+		let idx @ abi.arg2, p_c @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		idx = 0
+		movi @p_c, XXH_PRIME32_1
+		while idx <u 8 do
+			t0 = mem64[acc_p + idx * 8]
+			t1 = t0
+			t1 >>= 47
+			t0 ~= t1
+			t1 = mem64[sec + idx * 8]
+			t0 ~= t1
+			t0 *= p_c
+			mem64[acc_p + idx * 8] = t0
+			idx += 1
+		end
+		ret
+	end
+
+// _xxh3_merge_accs(arg0=acc_ptr, arg1=sec, arg2=start) -> ret0=u64
+_xxh3_merge_accs:
+	do
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let acc_p @ abi.s0, sec @ abi.s1, res @ abi.s2, idx @ abi.s3
+			let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0, hi @ abi.ret1
+
+			acc_p = a0
+			sec = a1
+			res = a2
+			idx = 0
+			while idx <u 4 do
+				t1 = idx
+				t1 <<= 4
+				t0 = mem64[acc_p + t1]
+				a0 = mem64[sec + t1]
+				a0 ~= t0
+
+				t1 += 8
+				t0 = mem64[acc_p + t1]
+				a1 = mem64[sec + t1]
+				a1 ~= t0
+
+				t0 := a0
+				t1 := a1
+				if_arch aarch64
+					mul @rv, @t0, @t1
+					umulh @hi, @t0, @t1
+				elseif_arch x86
+					mov rax, @t0
+					mul @t1
+				end
+				rv ~= hi
+				res += rv
+				idx += 1
+			end
+			a0 = res
+			invoke _xxh3_avalanche
+		end
+		ret
+	end
+
+// _xxh3_init_custom_secret(arg0=dst192, arg1=seed)
+_xxh3_init_custom_secret:
+	do
+		let dst @ abi.arg0, seed @ abi.arg1
+		let ksec @ abi.arg2, off @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		addr @ksec, _xxh3_ksecret
+		off = 0
+		while off <u 192 do
+			t0 = mem64[ksec + off]
+			t0 += seed
+			mem64[dst + off] = t0
+			off += 8
+			t1 = mem64[ksec + off]
+			t1 -= seed
+			mem64[dst + off] = t1
+			off += 8
+		end
+		ret
+	end
+
+// _xxh3_hash_long_loop(arg0=acc_ptr, arg1=src, arg2=len, arg3=sec192)
+_xxh3_hash_long_loop:
+	do
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(orig_src: u64, orig_len: u64, orig_sec: u64), align 16
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let acc_p @ abi.s0, cur_src @ abi.s1, cur_sec @ abi.s2, s_cnt @ abi.s3, nb_blk @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1
+
+			acc_p = a0
+			cur_src = a1
+			mem64[stack + frame.orig_src] = a1
+			mem64[stack + frame.orig_len] = a2
+			cur_sec = a3
+			mem64[stack + frame.orig_sec] = a3
+
+			// Initialize acc[0..7] from _xxh3_init_acc
+			addr @t0, _xxh3_init_acc
+			t1 = mem64[t0]
+			mem64[acc_p] = t1
+			t1 = mem64[t0 + 8]
+			mem64[acc_p + 8] = t1
+			t1 = mem64[t0 + 16]
+			mem64[acc_p + 16] = t1
+			t1 = mem64[t0 + 24]
+			mem64[acc_p + 24] = t1
+			t1 = mem64[t0 + 32]
+			mem64[acc_p + 32] = t1
+			t1 = mem64[t0 + 40]
+			mem64[acc_p + 40] = t1
+			t1 = mem64[t0 + 48]
+			mem64[acc_p + 48] = t1
+			t1 = mem64[t0 + 56]
+			mem64[acc_p + 56] = t1
+
+			nb_blk = a2
+			nb_blk -= 1
+			nb_blk >>= 10
+
+			while nb_blk >u 0 do
+				s_cnt = 16
+				while s_cnt >u 0 do
+					// Pair 0 (lanes 0, 1)
+					a0 = mem64[cur_src]
+					a1 = mem64[cur_src + 8]
+					t0 = mem64[cur_sec]
+					t1 = mem64[cur_sec + 8]
+					t0 ~= a0
+					t1 ~= a1
+					a2:32 = t0:32
+					t0 >>= 32
+					a2 *= t0
+					a3 = mem64[acc_p]
+					a3 += a1
+					a3 += a2
+					mem64[acc_p] = a3
+					a2:32 = t1:32
+					t1 >>= 32
+					a2 *= t1
+					a3 = mem64[acc_p + 8]
+					a3 += a0
+					a3 += a2
+					mem64[acc_p + 8] = a3
+
+					// Pair 1 (lanes 2, 3)
+					a0 = mem64[cur_src + 16]
+					a1 = mem64[cur_src + 24]
+					t0 = mem64[cur_sec + 16]
+					t1 = mem64[cur_sec + 24]
+					t0 ~= a0
+					t1 ~= a1
+					a2:32 = t0:32
+					t0 >>= 32
+					a2 *= t0
+					a3 = mem64[acc_p + 16]
+					a3 += a1
+					a3 += a2
+					mem64[acc_p + 16] = a3
+					a2:32 = t1:32
+					t1 >>= 32
+					a2 *= t1
+					a3 = mem64[acc_p + 24]
+					a3 += a0
+					a3 += a2
+					mem64[acc_p + 24] = a3
+
+					// Pair 2 (lanes 4, 5)
+					a0 = mem64[cur_src + 32]
+					a1 = mem64[cur_src + 40]
+					t0 = mem64[cur_sec + 32]
+					t1 = mem64[cur_sec + 40]
+					t0 ~= a0
+					t1 ~= a1
+					a2:32 = t0:32
+					t0 >>= 32
+					a2 *= t0
+					a3 = mem64[acc_p + 32]
+					a3 += a1
+					a3 += a2
+					mem64[acc_p + 32] = a3
+					a2:32 = t1:32
+					t1 >>= 32
+					a2 *= t1
+					a3 = mem64[acc_p + 40]
+					a3 += a0
+					a3 += a2
+					mem64[acc_p + 40] = a3
+
+					// Pair 3 (lanes 6, 7)
+					a0 = mem64[cur_src + 48]
+					a1 = mem64[cur_src + 56]
+					t0 = mem64[cur_sec + 48]
+					t1 = mem64[cur_sec + 56]
+					t0 ~= a0
+					t1 ~= a1
+					a2:32 = t0:32
+					t0 >>= 32
+					a2 *= t0
+					a3 = mem64[acc_p + 48]
+					a3 += a1
+					a3 += a2
+					mem64[acc_p + 48] = a3
+					a2:32 = t1:32
+					t1 >>= 32
+					a2 *= t1
+					a3 = mem64[acc_p + 56]
+					a3 += a0
+					a3 += a2
+					mem64[acc_p + 56] = a3
+
+					cur_src += 64
+					cur_sec += 8
+					s_cnt -= 1
+				end
+
+				// cur_sec is now sec + 128
+				a0 = acc_p
+				a1 = cur_sec
+				invoke _xxh3_scramble_acc
+				cur_sec -= 128
+				nb_blk -= 1
+			end
+
+			s_cnt = mem64[stack + frame.orig_len]
+			s_cnt -= 1
+			s_cnt &= 1023
+			s_cnt >>= 6
+			while s_cnt >u 0 do
+				a0 = acc_p
+				a1 = cur_src
+				a2 = cur_sec
+				invoke _xxh3_acc_512
+				cur_src += 64
+				cur_sec += 8
+				s_cnt -= 1
+			end
+
+			a0 = acc_p
+			t0 = mem64[stack + frame.orig_src]
+			t1 = mem64[stack + frame.orig_len]
+			t0 += t1
+			t0 -= 64
+			a1 = t0
+			t0 = mem64[stack + frame.orig_sec]
+			t0 += 121
+			a2 = t0
+			invoke _xxh3_acc_512
+		end
+		ret
+	end
+]=]
+end
+
+asm [=[
+// ============================================================================
+// Opt-In x86-64 AVX2 Acceleration (requires=avx2, uses only ymm0..ymm5)
+// ============================================================================
+
+if_arch x86_64
+	contract _xxh3_hash_long_loop_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, ymm0..ymm5, flags
+		stack_max 16
+		stack_net 0
+	end
+
+	contract xxh3_64_avx2
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, ymm0..ymm5, flags
+		stack_max 640
+		stack_net 0
+	end
+
+	contract xxh3_64_seed_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, ymm0..ymm5, flags
+		stack_max 640
+		stack_net 0
+	end
+
+	contract xxh3_128_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile_gp, ymm0..ymm5, flags
+		stack_max 640
+		stack_net 0
+	end
+
+	region text_avx2, align=32, requires=avx2, allow_simd
+
+	// _xxh3_hash_long_loop_avx2(arg0=acc_ptr, arg1=src, arg2=len, arg3=sec192)
+	// Uses only ymm0..ymm5 (caller-saved on both sysv_x64 and win64_x64).
+	_xxh3_hash_long_loop_avx2:
+		push rbx
+		if_abi win64_x64
+			mov r10, rcx
+			mov rbx, rdx
+			mov rdx, r8
+			mov r8, rbx
+		else
+			mov r10, rdi
+			mov rbx, rsi
+			mov r9, rcx
+			mov r8, rbx
+		end
+
+		lea rax, [rel _xxh3_init_acc]
+		vmovdqu ymm0, ymmword [rax]
+		vmovdqu ymm1, ymmword [rax + 32]
+
+		lea rcx, [rdx - 1]
+		shr rcx, 10
+		test rcx, rcx
+		jz .avx2_tail_stripes
+
+	.avx2_block_lp:
+		mov r11, r9
+		mov eax, 16
+	.avx2_stripe_lp:
+		vmovdqu ymm2, ymmword [r8]
+		vpxor ymm3, ymm2, ymmword [r11]
+		vpshufd ymm5, ymm2, 0x4E
+		vpsrlq ymm4, ymm3, 32
+		vpmuludq ymm4, ymm3, ymm4
+		vpaddq ymm0, ymm0, ymm5
+		vpaddq ymm0, ymm0, ymm4
+
+		vmovdqu ymm2, ymmword [r8 + 32]
+		vpxor ymm3, ymm2, ymmword [r11 + 32]
+		vpshufd ymm5, ymm2, 0x4E
+		vpsrlq ymm4, ymm3, 32
+		vpmuludq ymm4, ymm3, ymm4
+		vpaddq ymm1, ymm1, ymm5
+		vpaddq ymm1, ymm1, ymm4
+
+		add r8, 64
+		add r11, 8
+		dec eax
+		jnz .avx2_stripe_lp
+
+		// r11 == sec + 128; AVX2 scrambleAcc
+		mov eax, XXH_PRIME32_1
+		vmovd xmm5, eax
+		vpbroadcastd ymm5, xmm5
+
+		vpsrlq ymm2, ymm0, 47
+		vpxor ymm0, ymm0, ymm2
+		vpxor ymm0, ymm0, ymmword [r11]
+		vpsrlq ymm2, ymm0, 32
+		vpmuludq ymm0, ymm0, ymm5
+		vpmuludq ymm2, ymm2, ymm5
+		vpsllq ymm2, ymm2, 32
+		vpaddq ymm0, ymm0, ymm2
+
+		vpsrlq ymm2, ymm1, 47
+		vpxor ymm1, ymm1, ymm2
+		vpxor ymm1, ymm1, ymmword [r11 + 32]
+		vpsrlq ymm2, ymm1, 32
+		vpmuludq ymm1, ymm1, ymm5
+		vpmuludq ymm2, ymm2, ymm5
+		vpsllq ymm2, ymm2, 32
+		vpaddq ymm1, ymm1, ymm2
+
+		dec rcx
+		jnz .avx2_block_lp
+
+	.avx2_tail_stripes:
+		lea rcx, [rdx - 1]
+		and rcx, 1023
+		shr rcx, 6
+		test rcx, rcx
+		jz .avx2_last_stripe
+		mov r11, r9
+	.avx2_tail_lp:
+		vmovdqu ymm2, ymmword [r8]
+		vpxor ymm3, ymm2, ymmword [r11]
+		vpshufd ymm5, ymm2, 0x4E
+		vpsrlq ymm4, ymm3, 32
+		vpmuludq ymm4, ymm3, ymm4
+		vpaddq ymm0, ymm0, ymm5
+		vpaddq ymm0, ymm0, ymm4
+
+		vmovdqu ymm2, ymmword [r8 + 32]
+		vpxor ymm3, ymm2, ymmword [r11 + 32]
+		vpshufd ymm5, ymm2, 0x4E
+		vpsrlq ymm4, ymm3, 32
+		vpmuludq ymm4, ymm3, ymm4
+		vpaddq ymm1, ymm1, ymm5
+		vpaddq ymm1, ymm1, ymm4
+
+		add r8, 64
+		add r11, 8
+		dec rcx
+		jnz .avx2_tail_lp
+
+	.avx2_last_stripe:
+		lea r8, [rbx + rdx - 64]
+		lea r11, [r9 + 121]
+
+		vmovdqu ymm2, ymmword [r8]
+		vpxor ymm3, ymm2, ymmword [r11]
+		vpshufd ymm5, ymm2, 0x4E
+		vpsrlq ymm4, ymm3, 32
+		vpmuludq ymm4, ymm3, ymm4
+		vpaddq ymm0, ymm0, ymm5
+		vpaddq ymm0, ymm0, ymm4
+
+		vmovdqu ymm2, ymmword [r8 + 32]
+		vpxor ymm3, ymm2, ymmword [r11 + 32]
+		vpshufd ymm5, ymm2, 0x4E
+		vpsrlq ymm4, ymm3, 32
+		vpmuludq ymm4, ymm3, ymm4
+		vpaddq ymm1, ymm1, ymm5
+		vpaddq ymm1, ymm1, ymm4
+
+		vmovdqu ymmword [r10], ymm0
+		vmovdqu ymmword [r10 + 32], ymm1
+		vzeroupper
+		pop rbx
+		ret
+
+		// xxh3_64_avx2(arg0=src, arg1=len) -> ret0=u64
+	xxh3_64_avx2:
+		do
+			let a2 @ abi.arg2
+			a2 = 0
+			tail_invoke xxh3_64_seed_avx2
+		end
+
+	// xxh3_64_seed_avx2(arg0=src, arg1=len, arg2=seed) -> ret0=u64
+	xxh3_64_seed_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if a1 <=u 240 then
+				tail_invoke xxh3_64_seed
+			end
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u64[8], csec: u8[192]), align 16
+				let src @ abi.s0, len @ abi.s1, seed @ abi.s2, sec @ abi.s3
+				let t0 @ abi.t0, t1 @ abi.t1
+
+				src = a0
+				len = a1
+				seed = a2
+				addr @sec, _xxh3_ksecret
+				if seed ~= 0 then
+					addr_stack @t0, frame.csec
+					a0 = t0
+					a1 = seed
+					invoke _xxh3_init_custom_secret
+					addr_stack @sec, frame.csec
+				end
+				addr_stack @t0, frame.acc
+				a0 = t0
+				a1 = src
+				a2 = len
+				a3 = sec
+				invoke _xxh3_hash_long_loop_avx2
+
+				addr_stack @t0, frame.acc
+				a0 = t0
+				t1 = sec
+				t1 += 11
+				a1 = t1
+				movi @t0, XXH_PRIME64_1
+				t1 = len
+				t1 *= t0
+				a2 = t1
+				invoke _xxh3_merge_accs
+			end
+			ret
+		end
+
+	// xxh3_128_avx2(arg0=src, arg1=len, arg2=out16)
+	xxh3_128_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if a1 <=u 240 then
+				tail_invoke xxh3_128
+			end
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u64[8]), align 16
+				let src @ abi.s0, len @ abi.s1, out_p @ abi.s2, sec @ abi.s3
+				let t0 @ abi.t0, t1 @ abi.t1, rv0 @ abi.ret0
+
+				src = a0
+				len = a1
+				out_p = a2
+				addr @sec, _xxh3_ksecret
+				addr_stack @t0, frame.acc
+				a0 = t0
+				a1 = src
+				a2 = len
+				a3 = sec
+				invoke _xxh3_hash_long_loop_avx2
+
+				addr_stack @t0, frame.acc
+				a0 = t0
+				t1 = sec
+				t1 += 11
+				a1 = t1
+				movi @t0, XXH_PRIME64_1
+				t1 = len
+				t1 *= t0
+				a2 = t1
+				invoke _xxh3_merge_accs
+				mem64[out_p] = rv0
+
+				addr_stack @t0, frame.acc
+				a0 = t0
+				t1 = sec
+				t1 += 117
+				a1 = t1
+				movi @t0, XXH_PRIME64_2
+				t1 = len
+				t1 *= t0
+				t1 = ~t1
+				a2 = t1
+				invoke _xxh3_merge_accs
+				mem64[out_p + 8] = rv0
+			end
+			ret
+		end
+	end
+end
+
+// ============================================================================
+// Opt-In AArch64 ASIMD NEON Acceleration (requires=asimd, uses v0..v7, v16..v21)
+// ============================================================================
+
+if_arch aarch64
+	contract _xxh3_hash_long_loop_asimd
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract xxh3_64_asimd
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+		stack_max 640
+		stack_net 0
+	end
+
+	contract xxh3_64_seed_asimd
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+		stack_max 640
+		stack_net 0
+	end
+
+	contract xxh3_128_asimd
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+		stack_max 640
+		stack_net 0
+	end
+
+	region text_asimd, align=16, requires=asimd, allow_simd
+
+	// _xxh3_hash_long_loop_asimd(x0=acc_ptr, x1=src, x2=len, x3=sec192)
+	// Uses only caller-saved v0..v7 and v16..v21 (never touches d8..d15).
+	_xxh3_hash_long_loop_asimd:
+		adr x9, _xxh3_init_acc
+		ldr q0, [x9]
+		ldr q1, [x9, #16]
+		ldr q2, [x9, #32]
+		ldr q3, [x9, #48]
+
+		movz w9, #0x79b1
+		movk w9, #0x9e37, lsl #16
+		dup v7.2s, w9
+
+		mov x4, x1
+		sub x6, x2, #1
+		lsr x6, x6, #10
+		cbz x6, .asimd_tail_stripes
+
+	.asimd_block_lp:
+		mov x5, x3
+		mov x7, #16
+	.asimd_stripe_lp:
+		ldr q16, [x4]
+		ldr q17, [x5]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v0.2d, v0.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v0.2d, v20.2s, v21.2s
+
+		ldr q16, [x4, #16]
+		ldr q17, [x5, #16]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v1.2d, v1.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v1.2d, v20.2s, v21.2s
+
+		ldr q16, [x4, #32]
+		ldr q17, [x5, #32]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v2.2d, v2.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v2.2d, v20.2s, v21.2s
+
+		ldr q16, [x4, #48]
+		ldr q17, [x5, #48]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v3.2d, v3.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v3.2d, v20.2s, v21.2s
+
+		add x4, x4, #64
+		add x5, x5, #8
+		subs x7, x7, #1
+		b.ne .asimd_stripe_lp
+
+		// x5 == sec + 128; NEON scrambleAcc
+		ushr v16.2d, v0.2d, #47
+		eor v0.16b, v0.16b, v16.16b
+		ldr q17, [x5]
+		eor v0.16b, v0.16b, v17.16b
+		xtn v18.2s, v0.2d
+		shrn v19.2s, v0.2d, #32
+		umull v0.2d, v18.2s, v7.2s
+		umull v19.2d, v19.2s, v7.2s
+		shl v19.2d, v19.2d, #32
+		add v0.2d, v0.2d, v19.2d
+
+		ushr v16.2d, v1.2d, #47
+		eor v1.16b, v1.16b, v16.16b
+		ldr q17, [x5, #16]
+		eor v1.16b, v1.16b, v17.16b
+		xtn v18.2s, v1.2d
+		shrn v19.2s, v1.2d, #32
+		umull v1.2d, v18.2s, v7.2s
+		umull v19.2d, v19.2s, v7.2s
+		shl v19.2d, v19.2d, #32
+		add v1.2d, v1.2d, v19.2d
+
+		ushr v16.2d, v2.2d, #47
+		eor v2.16b, v2.16b, v16.16b
+		ldr q17, [x5, #32]
+		eor v2.16b, v2.16b, v17.16b
+		xtn v18.2s, v2.2d
+		shrn v19.2s, v2.2d, #32
+		umull v2.2d, v18.2s, v7.2s
+		umull v19.2d, v19.2s, v7.2s
+		shl v19.2d, v19.2d, #32
+		add v2.2d, v2.2d, v19.2d
+
+		ushr v16.2d, v3.2d, #47
+		eor v3.16b, v3.16b, v16.16b
+		ldr q17, [x5, #48]
+		eor v3.16b, v3.16b, v17.16b
+		xtn v18.2s, v3.2d
+		shrn v19.2s, v3.2d, #32
+		umull v3.2d, v18.2s, v7.2s
+		umull v19.2d, v19.2s, v7.2s
+		shl v19.2d, v19.2d, #32
+		add v3.2d, v3.2d, v19.2d
+
+		subs x6, x6, #1
+		b.ne .asimd_block_lp
+
+	.asimd_tail_stripes:
+		sub x6, x2, #1
+		and x6, x6, #1023
+		lsr x6, x6, #6
+		cbz x6, .asimd_last_stripe
+		mov x5, x3
+	.asimd_tail_lp:
+		ldr q16, [x4]
+		ldr q17, [x5]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v0.2d, v0.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v0.2d, v20.2s, v21.2s
+
+		ldr q16, [x4, #16]
+		ldr q17, [x5, #16]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v1.2d, v1.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v1.2d, v20.2s, v21.2s
+
+		ldr q16, [x4, #32]
+		ldr q17, [x5, #32]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v2.2d, v2.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v2.2d, v20.2s, v21.2s
+
+		ldr q16, [x4, #48]
+		ldr q17, [x5, #48]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v3.2d, v3.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v3.2d, v20.2s, v21.2s
+
+		add x4, x4, #64
+		add x5, x5, #8
+		subs x6, x6, #1
+		b.ne .asimd_tail_lp
+
+	.asimd_last_stripe:
+		add x4, x1, x2
+		sub x4, x4, #64
+		add x5, x3, #121
+
+		ldr q16, [x4]
+		ldr q17, [x5]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v0.2d, v0.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v0.2d, v20.2s, v21.2s
+
+		ldr q16, [x4, #16]
+		ldr q17, [x5, #16]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v1.2d, v1.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v1.2d, v20.2s, v21.2s
+
+		ldr q16, [x4, #32]
+		ldr q17, [x5, #32]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v2.2d, v2.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v2.2d, v20.2s, v21.2s
+
+		ldr q16, [x4, #48]
+		ldr q17, [x5, #48]
+		eor v18.16b, v16.16b, v17.16b
+		ext v19.16b, v16.16b, v16.16b, #8
+		add v3.2d, v3.2d, v19.2d
+		xtn v20.2s, v18.2d
+		shrn v21.2s, v18.2d, #32
+		umlal v3.2d, v20.2s, v21.2s
+
+		str q0, [x0]
+		str q1, [x0, #16]
+		str q2, [x0, #32]
+		str q3, [x0, #48]
+		ret
+
+		// xxh3_64_asimd(arg0=src, arg1=len) -> ret0=u64
+	xxh3_64_asimd:
+		do
+			let a2 @ abi.arg2
+			a2 = 0
+			tail_invoke xxh3_64_seed_asimd
+		end
+
+	// xxh3_64_seed_asimd(arg0=src, arg1=len, arg2=seed) -> ret0=u64
+	xxh3_64_seed_asimd:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if a1 <=u 240 then
+				tail_invoke xxh3_64_seed
+			end
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u64[8], csec: u8[192]), align 16
+				let src @ abi.s0, len @ abi.s1, seed @ abi.s2, sec @ abi.s3
+				let t0 @ abi.t0, t1 @ abi.t1
+
+				src = a0
+				len = a1
+				seed = a2
+				addr @sec, _xxh3_ksecret
+				if seed ~= 0 then
+					addr_stack @t0, frame.csec
+					a0 = t0
+					a1 = seed
+					invoke _xxh3_init_custom_secret
+					addr_stack @sec, frame.csec
+				end
+				addr_stack @t0, frame.acc
+				a0 = t0
+				a1 = src
+				a2 = len
+				a3 = sec
+				invoke _xxh3_hash_long_loop_asimd
+
+				addr_stack @t0, frame.acc
+				a0 = t0
+				t1 = sec
+				t1 += 11
+				a1 = t1
+				movi @t0, XXH_PRIME64_1
+				t1 = len
+				t1 *= t0
+				a2 = t1
+				invoke _xxh3_merge_accs
+			end
+			ret
+		end
+
+	// xxh3_128_asimd(arg0=src, arg1=len, arg2=out16)
+	xxh3_128_asimd:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if a1 <=u 240 then
+				tail_invoke xxh3_128
+			end
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(acc: u64[8]), align 16
+				let src @ abi.s0, len @ abi.s1, out_p @ abi.s2, sec @ abi.s3
+				let t0 @ abi.t0, t1 @ abi.t1, rv0 @ abi.ret0
+
+				src = a0
+				len = a1
+				out_p = a2
+				addr @sec, _xxh3_ksecret
+				addr_stack @t0, frame.acc
+				a0 = t0
+				a1 = src
+				a2 = len
+				a3 = sec
+				invoke _xxh3_hash_long_loop_asimd
+
+				addr_stack @t0, frame.acc
+				a0 = t0
+				t1 = sec
+				t1 += 11
+				a1 = t1
+				movi @t0, XXH_PRIME64_1
+				t1 = len
+				t1 *= t0
+				a2 = t1
+				invoke _xxh3_merge_accs
+				mem64[out_p] = rv0
+
+				addr_stack @t0, frame.acc
+				a0 = t0
+				t1 = sec
+				t1 += 117
+				a1 = t1
+				movi @t0, XXH_PRIME64_2
+				t1 = len
+				t1 *= t0
+				t1 = ~t1
+				a2 = t1
+				invoke _xxh3_merge_accs
+				mem64[out_p + 8] = rv0
+			end
+			ret
+		end
+	end
+end
+
+// ============================================================================
+// Runtime SIMD Auto-Dispatch (opt-in region text_dispatch via std/simd/dispatch)
+// ============================================================================
+
+if_arch x86_64
+	contract _cb_xxh3_64
+		callback
+			inputs    abi.arg0, abi.arg1
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, ymm0..ymm5, flags
+			stack_max 640
+			stack_net 0
+		end
+
+		contract _cb_xxh3_128
+			callback
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				clobbers  abi.volatile_gp, ymm0..ymm5, flags
+				stack_max 640
+				stack_net 0
+			end
+
+			// hydro: function xxh3_64_auto(src: *const u8, len: usize): u64
+			contract xxh3_64_auto
+				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, ymm0..ymm5, flags
+				stack_max 704
+				stack_net 0
+			end
+
+			// hydro: function xxh3_128_auto(src: *const u8, len: usize, out16: *u8)
+			contract xxh3_128_auto
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				clobbers  abi.volatile_gp, ymm0..ymm5, flags
+				stack_max 704
+				stack_net 0
+			end
+		elseif_arch aarch64
+			contract _cb_xxh3_64
+				callback
+					inputs    abi.arg0, abi.arg1
+					outputs   abi.ret0
+					clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+					stack_max 640
+					stack_net 0
+				end
+
+				contract _cb_xxh3_128
+					callback
+						inputs    abi.arg0, abi.arg1, abi.arg2
+						clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+						stack_max 640
+						stack_net 0
+					end
+
+					// hydro: function xxh3_64_auto(src: *const u8, len: usize): u64
+					contract xxh3_64_auto
+						inputs    abi.arg0, abi.arg1
+						outputs   abi.ret0
+						clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+						stack_max 704
+						stack_net 0
+					end
+
+					// hydro: function xxh3_128_auto(src: *const u8, len: usize, out16: *u8)
+					contract xxh3_128_auto
+						inputs    abi.arg0, abi.arg1, abi.arg2
+						clobbers  abi.volatile_gp, v0..v7, v16..v21, flags
+						stack_max 704
+						stack_net 0
+					end
+				end
+
+				region text_dispatch, align=16
+				align 8
+				_xxh3_64_dispatch_tbl:
+					if_arch aarch64
+						qword xxh3_64_asimd
+					else
+						qword xxh3_64
+					end
+					if_arch x86_64
+						qword xxh3_64_avx2
+					else
+						qword 0
+					end
+					qword 0
+					qword 0
+
+					align 8
+				_xxh3_128_dispatch_tbl:
+					if_arch aarch64
+						qword xxh3_128_asimd
+					else
+						qword xxh3_128
+					end
+					if_arch x86_64
+						qword xxh3_128_avx2
+					else
+						qword 0
+					end
+					qword 0
+					qword 0
+
+					align 4
+					// xxh3_64_auto(arg0=src, arg1=len) -> ret0=u64
+				xxh3_64_auto:
+					do
+						let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+						let src @ abi.s0, len @ abi.s1, fn_ptr @ abi.t0
+						frame save abi.lr, abi.s0, abi.s1, align 16
+							src := a0
+							len := a1
+							addr @a0, _xxh3_64_dispatch_tbl
+							invoke disp.select_host
+							fn_ptr := r0
+							a0 := src
+							a1 := len
+							invoke_ind @fn_ptr // advise:contract _cb_xxh3_64
+						end
+						ret
+					end
+
+				align 4
+				// xxh3_128_auto(arg0=src, arg1=len, arg2=out16)
+				xxh3_128_auto:
+					do
+						let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+						let src @ abi.s0, len @ abi.s1, out_p @ abi.s2, fn_ptr @ abi.t0
+						frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+							src := a0
+							len := a1
+							out_p := a2
+							addr @a0, _xxh3_128_dispatch_tbl
+							invoke disp.select_host
+							fn_ptr := r0
+							a0 := src
+							a1 := len
+							a2 := out_p
+							invoke_ind @fn_ptr // advise:contract _cb_xxh3_128
+						end
+						ret
+					end
+				end
+]=]

@@ -1,0 +1,267 @@
+// std/hash/classic.hydro — Layer 1: Historical Non-Cryptographic Hashes
+// Includes: DJB2, DJB2-XOR, SDBM, System V ELF, Jenkins OAT, Jenkins lookup3 (hashlittle),
+//           MurmurHash2 (32-bit), MurmurHash64A (64-bit)
+// Dependencies: none (genuinely freestanding, zero global mutable state)
+// Regions: text
+
+module_version 1, 0, 0
+
+export const DJB2_INIT: u32 = 5381
+export const SDBM_MULT: u32 = 65599
+export const LOOKUP3_INIT: u32 = 0xdeadbeef
+export const MURMUR2_32_M: u32 = 0x5bd1e995
+export const MURMUR2_64_M: u64 = 0xc6a4a7935bd1e995
+
+region text, align=16
+export function djb2(src: *const u8, len: usize): u32
+	local h: u32 = DJB2_INIT
+	local i: usize = 0
+	while i < len do
+		h = h + (h << 5) + (src[i] as u32)
+		i += 1
+	end
+	return h
+end
+
+export function djb2_xor(src: *const u8, len: usize): u32
+	local h: u32 = DJB2_INIT
+	local i: usize = 0
+	while i < len do
+		h = (h + (h << 5)) ^ (src[i] as u32)
+		i += 1
+	end
+	return h
+end
+
+export function sdbm(src: *const u8, len: usize): u32
+	local h: u32 = 0
+	local i: usize = 0
+	while i < len do
+		h = h * SDBM_MULT + (src[i] as u32)
+		i += 1
+	end
+	return h
+end
+
+export function elf(src: *const u8, len: usize): u32
+	local h: u32 = 0
+	local i: usize = 0
+	while i < len do
+		h = (h << 4) + (src[i] as u32)
+		local hi: u32 = h & 0xf0000000
+		if hi ~= 0 then
+			h ^= hi >> 24
+		end
+		h &= ~hi
+		i += 1
+	end
+	return h
+end
+
+export function jenkins_oat(src: *const u8, len: usize): u32
+	local h: u32 = 0
+	local i: usize = 0
+	while i < len do
+		h += src[i] as u32
+		h += h << 10
+		h ^= h >> 6
+		i += 1
+	end
+	h += h << 3
+	h ^= h >> 11
+	h += h << 15
+	return h
+end
+
+export function lookup3(src: *const u8, len: usize, initval: u32): u32
+	local ha: u32 = LOOKUP3_INIT + (len as u32) + initval
+	local hb: u32 = ha
+	local hc: u32 = ha
+	local pos: usize = 0
+	local rem: usize = len
+
+	while rem > 12 do
+		local p32 = ((src as usize) + pos) as *const u32
+		ha += p32[0]
+		hb += p32[1]
+		hc += p32[2]
+
+		// mix(ha, hb, hc)
+		ha -= hc
+		ha ^= (hc << 4) | (hc >> 28)
+		hc += hb
+
+		hb -= ha
+		hb ^= (ha << 6) | (ha >> 26)
+		ha += hc
+
+		hc -= hb
+		hc ^= (hb << 8) | (hb >> 24)
+		hb += ha
+
+		ha -= hc
+		ha ^= (hc << 16) | (hc >> 16)
+		hc += hb
+
+		hb -= ha
+		hb ^= (ha << 19) | (ha >> 13)
+		ha += hc
+
+		hc -= hb
+		hc ^= (hb << 4) | (hb >> 28)
+		hb += ha
+
+		pos += 12
+		rem -= 12
+	end
+
+	if rem ~= 0 then
+		// Fold remaining 1..12 bytes into ha, hb, hc in LE order
+		if rem >= 4 then
+			local p0 = ((src as usize) + pos) as *const u32
+			ha += p0[0]
+		else
+			local w: u32 = src[pos] as u32
+			if rem >= 2 then
+				w |= (src[pos + 1] as u32) << 8
+			end
+			if rem == 3 then
+				w |= (src[pos + 2] as u32) << 16
+			end
+			ha += w
+		end
+
+		if rem >= 8 then
+			local p1 = ((src as usize) + pos + 4) as *const u32
+			hb += p1[0]
+		elseif rem > 4 then
+			local w: u32 = src[pos + 4] as u32
+			if rem >= 6 then
+				w |= (src[pos + 5] as u32) << 8
+			end
+			if rem == 7 then
+				w |= (src[pos + 6] as u32) << 16
+			end
+			hb += w
+		end
+
+		if rem == 12 then
+			local p2 = ((src as usize) + pos + 8) as *const u32
+			hc += p2[0]
+		elseif rem > 8 then
+			local w: u32 = src[pos + 8] as u32
+			if rem >= 10 then
+				w |= (src[pos + 9] as u32) << 8
+			end
+			if rem == 11 then
+				w |= (src[pos + 10] as u32) << 16
+			end
+			hc += w
+		end
+
+		// final(ha, hb, hc)
+		hc ^= hb
+		hc -= (hb << 14) | (hb >> 18)
+
+		ha ^= hc
+		ha -= (hc << 11) | (hc >> 21)
+
+		hb ^= ha
+		hb -= (ha << 25) | (ha >> 7)
+
+		hc ^= hb
+		hc -= (hb << 16) | (hb >> 16)
+
+		ha ^= hc
+		ha -= (hc << 4) | (hc >> 28)
+
+		hb ^= ha
+		hb -= (ha << 14) | (ha >> 18)
+
+		hc ^= hb
+		hc -= (hb << 24) | (hb >> 8)
+	end
+
+	return hc
+end
+
+export function murmur2_32(src: *const u8, len: usize, seed: u32): u32
+	local h: u32 = seed ^ (len as u32)
+	local pos: usize = 0
+	local rem: usize = len
+
+	while rem >= 4 do
+		local p32 = ((src as usize) + pos) as *const u32
+		local kv: u32 = p32[0]
+		kv *= MURMUR2_32_M
+		kv ^= kv >> 24
+		kv *= MURMUR2_32_M
+		h *= MURMUR2_32_M
+		h ^= kv
+		pos += 4
+		rem -= 4
+	end
+
+	if rem ~= 0 then
+		if rem == 3 then
+			h ^= (src[pos + 2] as u32) << 16
+		end
+		if rem >= 2 then
+			h ^= (src[pos + 1] as u32) << 8
+		end
+		h ^= src[pos] as u32
+		h *= MURMUR2_32_M
+	end
+
+	h ^= h >> 13
+	h *= MURMUR2_32_M
+	h ^= h >> 15
+	return h
+end
+
+export function murmur2_64a(src: *const u8, len: usize, seed: u64): u64
+	local h: u64 = seed ^ ((len as u64) * MURMUR2_64_M)
+	local pos: usize = 0
+	local rem: usize = len
+
+	while rem >= 8 do
+		local p64 = ((src as usize) + pos) as *const u64
+		local kv: u64 = p64[0]
+		kv *= MURMUR2_64_M
+		kv ^= kv >> 47
+		kv *= MURMUR2_64_M
+		h ^= kv
+		h *= MURMUR2_64_M
+		pos += 8
+		rem -= 8
+	end
+
+	if rem ~= 0 then
+		if rem == 7 then
+			h ^= (src[pos + 6] as u64) << 48
+		end
+		if rem >= 6 then
+			h ^= (src[pos + 5] as u64) << 40
+		end
+		if rem >= 5 then
+			h ^= (src[pos + 4] as u64) << 32
+		end
+		if rem >= 4 then
+			h ^= (src[pos + 3] as u64) << 24
+		end
+		if rem >= 3 then
+			h ^= (src[pos + 2] as u64) << 16
+		end
+		if rem >= 2 then
+			h ^= (src[pos + 1] as u64) << 8
+		end
+		h ^= src[pos] as u64
+		h *= MURMUR2_64_M
+	end
+
+	h ^= h >> 47
+	h *= MURMUR2_64_M
+	h ^= h >> 47
+	return h
+end
+end

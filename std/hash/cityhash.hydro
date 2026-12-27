@@ -1,0 +1,332 @@
+// std/hash/cityhash.hydro — Layer 1: Google CityHash v1.1 (CityHash32, CityHash64, CityHash128)
+module_version 1, 0, 0
+
+export const CITY_K0: u64 = 0xC3A5C85C97CB3127
+export const CITY_K1: u64 = 0xB492B66FBE98F273
+export const CITY_K2: u64 = 0x9AE16A3B2F90404F
+export const CITY_KMUL: u64 = 0x9DDFEA08EB382D69
+export const CITY_C1: u32 = 0xCC9E2D51
+export const CITY_C2: u32 = 0x1B873593
+export const CITY_M3_N: u32 = 0xE6546B64
+export const CITY_FMIX1: u32 = 0x85EBCA6B
+export const CITY_FMIX2: u32 = 0xC2B2AE35
+
+region text, align=16
+
+function _fmix32(h: u32): u32
+	h = (h ^ (h >> 16)) * CITY_FMIX1
+	h = (h ^ (h >> 13)) * CITY_FMIX2
+	return h ^ (h >> 16)
+end
+
+function _mur32(a: u32, h: u32): u32
+	a *= CITY_C1
+	h ^= ((a >> 17) | (a << 15)) * CITY_C2
+	return ((h >> 19) | (h << 13)) * 5 + CITY_M3_N
+end
+
+export function city32(src: *const u8, len: usize): u32
+	local h = len as u32
+	local words = src as *const u32
+	if len <= 4 then
+		local b: u32 = 0
+		local c: u32 = 9
+		for i in 0 ..< len do
+			// CityHash32 treats these bytes as signed.
+			b = b * CITY_C1 + ((src[i] as i8) as u32)
+			c ^= b
+		end
+		return _fmix32(_mur32(b, _mur32(h, c)))
+	end
+	local last = (&src[len - 4] as *const u32)[0]
+	if len <= 12 then
+		local d = h * 5
+		h = _mur32(h + words[0], d)
+		h = _mur32(d + last, h)
+		return _fmix32(_mur32(9 + words[(len >> 3) & 1], h))
+	end
+	local tail = &src[len - 8] as *const u32
+	if len <= 24 then
+		local middle = &src[(len >> 1) - 4] as *const u32
+		h = _mur32(middle[0], h)
+		h = _mur32(words[1], h)
+		h = _mur32(tail[0], h)
+		h = _mur32(middle[1], h)
+		h = _mur32(words[0], h)
+		return _fmix32(_mur32(last, h))
+	end
+	local end_words = &src[len - 20] as *const u32
+	local g = CITY_C1 * h
+	local f = g
+	h = _mur32(end_words[1], _mur32(last, h))
+	g = _mur32(end_words[2], _mur32(tail[0], g))
+	local extra = end_words[0] * CITY_C1
+	f += ((extra >> 17) | (extra << 15)) * CITY_C2
+	f = ((f >> 19) | (f << 13)) * 5 + CITY_M3_N
+	local pos: usize = 0
+	while len - pos > 20 do
+		local block = &src[pos] as *const u32
+		local a = block[0] * CITY_C1
+		local b = block[2] * CITY_C1
+		local c = block[3] * CITY_C1
+		a = ((a >> 17) | (a << 15)) * CITY_C2
+		b = ((b >> 17) | (b << 15)) * CITY_C2
+		c = ((c >> 17) | (c << 15)) * CITY_C2
+		h ^= a
+		h = ((h >> 18) | (h << 14)) * 5 + CITY_M3_N
+		f += block[1]
+		f = ((f >> 19) | (f << 13)) * CITY_C1
+		g += b
+		g = ((g >> 18) | (g << 14)) * 5 + CITY_M3_N
+		h ^= c + block[1]
+		h = ((h >> 19) | (h << 13)) * 5 + CITY_M3_N
+		local next = bswap32(g ^ block[4]) * 5
+		g = bswap32(h + block[4] * 5)
+		h = f + a
+		f = next
+		pos += 20
+	end
+	g = ((g >> 11) | (g << 21)) * CITY_C1
+	g = ((g >> 17) | (g << 15)) * CITY_C1
+	f = ((f >> 11) | (f << 21)) * CITY_C1
+	f = ((f >> 17) | (f << 15)) * CITY_C1
+	h += g
+	h = ((h >> 19) | (h << 13)) * 5 + CITY_M3_N
+	h = ((h >> 17) | (h << 15)) * CITY_C1 + f
+	h = ((h >> 19) | (h << 13)) * 5 + CITY_M3_N
+	return ((h >> 17) | (h << 15)) * CITY_C1
+end
+
+function _hash_len16_mul(u: u64, v: u64, factor: u64): u64
+	local a = (u ^ v) * factor
+	a ^= a >> 47
+	local b = (v ^ a) * factor
+	return (b ^ (b >> 47)) * factor
+end
+
+function _hash_len16(u: u64, v: u64): u64
+	return _hash_len16_mul(u, v, CITY_KMUL)
+end
+
+function _hash_len0to16(src: *const u8, len: usize): u64
+	local n = len as u64
+	local factor = CITY_K2 + n * 2
+	if len >= 8 then
+		local a = (src as *const u64)[0] + CITY_K2
+		local b = (&src[len - 8] as *const u64)[0]
+		local c = ((b >> 37) | (b << 27)) * factor + a
+		local d = (((a >> 25) | (a << 39)) + b) * factor
+		return _hash_len16_mul(c, d, factor)
+	elseif len >= 4 then
+		local a = (src as *const u32)[0] as u64
+		local b = (&src[len - 4] as *const u32)[0] as u64
+		return _hash_len16_mul(n + (a << 3), b, factor)
+	elseif len > 0 then
+		local y = (src[0] as u64) + ((src[len >> 1] as u64) << 8)
+		local z = n + ((src[len - 1] as u64) << 2)
+		local h = (y * CITY_K2) ^ (z * CITY_K0)
+		return (h ^ (h >> 47)) * CITY_K2
+	end
+	return CITY_K2
+end
+
+function _hash_len17to32(src: *const u8, len: usize): u64
+	local factor = CITY_K2 + (len as u64) * 2
+	local words = src as *const u64
+	local tail = &src[len - 16] as *const u64
+	local a = words[0] * CITY_K1
+	local b = words[1]
+	local c = tail[1] * factor
+	local d = tail[0] * CITY_K2
+	local x = a + b
+	local y = b + CITY_K2
+	local u = ((x >> 43) | (x << 21)) + ((c >> 30) | (c << 34)) + d
+	return _hash_len16_mul(u, a + ((y >> 18) | (y << 46)) + c, factor)
+end
+
+function _hash_len33to64(src: *const u8, len: usize): u64
+	local factor = CITY_K2 + (len as u64) * 2
+	local words = src as *const u64
+	local tail = &src[len - 32] as *const u64
+	local a = words[0] * CITY_K2 + tail[3]
+	local b = words[1]
+	local c = tail[1]
+	local d = tail[0]
+	local f = words[3] * 9
+	local e = words[2] * CITY_K2 + f
+	local h = tail[2] * factor
+	local u = ((a >> 43) | (a << 21)) + (((b >> 30) | (b << 34)) + c) * 9
+	local v = (a ^ d) + f + 1
+	local w = bswap64((u + v) * factor) + h
+	local x = ((e >> 42) | (e << 22)) + c
+	local y = (bswap64((v + w) * factor) + tail[3]) * factor
+	local z = e + c
+	a = bswap64((x + z) * factor + y) + b
+	b = (z + a) * factor + d + h
+	return (b ^ (b >> 47)) * factor + x
+end
+
+function _weak_hash32(words: *const u64, a: u64, b: u64): (u64, u64)
+	a += words[0]
+	b += a + words[3]
+	b = (b >> 21) | (b << 43)
+	local c = a
+	a += words[1] + words[2]
+	b += (a >> 44) | (a << 20)
+	return a + words[3], b + c
+end
+
+export function city64(src: *const u8, len: usize): u64
+	if len <= 16 then return _hash_len0to16(src, len) end
+	if len <= 32 then return _hash_len17to32(src, len) end
+	if len <= 64 then return _hash_len33to64(src, len) end
+	local tail = &src[len - 64] as *const u64
+	local x = tail[3]
+	local y = tail[6] + tail[1]
+	local z = _hash_len16(tail[2] + (len as u64), tail[5])
+	local vl, vh = _weak_hash32(tail, len as u64, z)
+	local wl, wh = _weak_hash32(&tail[4], y + CITY_K1, x)
+	x = x * CITY_K1 + (src as *const u64)[0]
+	local pos: usize = 0
+	while len - pos > 64 do
+		local words = &src[pos] as *const u64
+		x += y + vl + words[1]
+		y += vh + words[6]
+		z += wl
+		x = (((x >> 37) | (x << 27)) * CITY_K1) ^ wh
+		y = ((y >> 42) | (y << 22)) * CITY_K1 + vl + words[5]
+		z = ((z >> 33) | (z << 31)) * CITY_K1
+		local left, right = _weak_hash32(words, vh * CITY_K1, x + wl)
+		local low, high = _weak_hash32(&words[4], z + wh, y + words[2])
+		vl = left
+		vh = right
+		wl = low
+		wh = high
+		local swap = x
+		x = z
+		z = swap
+		pos += 64
+	end
+	local a = _hash_len16(vl, wl) + (y ^ (y >> 47)) * CITY_K1 + z
+	return _hash_len16(a, _hash_len16(vh, wh) + x)
+end
+
+export function city64_seed(src: *const u8, len: usize, seed: u64): u64
+	return _hash_len16(city64(src, len) - CITY_K2, seed)
+end
+
+function _city_murmur(src: *const u8, len: usize, seed: *const u64, result: *u64)
+	local a = seed[0]
+	local b = seed[1]
+	local c: u64 = 0
+	local d: u64 = 0
+	if len <= 16 then
+		a *= CITY_K1
+		a = (a ^ (a >> 47)) * CITY_K1
+		c = b * CITY_K1 + _hash_len0to16(src, len)
+		d = a + c
+		if len >= 8 then d = a + (src as *const u64)[0] end
+		d ^= d >> 47
+	else
+		local tail = &src[len - 16] as *const u64
+		c = _hash_len16(tail[1] + CITY_K1, a)
+		d = _hash_len16(b + (len as u64), c + tail[0])
+		a += d
+		local pos: usize = 0
+		while len - pos > 16 do
+			local words = &src[pos] as *const u64
+			local x = words[0] * CITY_K1
+			local y = words[1] * CITY_K1
+			a ^= (x ^ (x >> 47)) * CITY_K1
+			a *= CITY_K1
+			b ^= a
+			c ^= (y ^ (y >> 47)) * CITY_K1
+			c *= CITY_K1
+			d ^= c
+			pos += 16
+		end
+	end
+	a = _hash_len16(a, c)
+	b = _hash_len16(d, b)
+	result[0] = a ^ b
+	result[1] = _hash_len16(b, a)
+end
+
+function _city128_with_seed(src: *const u8, len: usize, seed: *const u64, result: *u64)
+	if len < 128 then
+		_city_murmur(src, len, seed, result)
+		return
+	end
+	local words = src as *const u64
+	local x = seed[0]
+	local y = seed[1]
+	local z = (len as u64) * CITY_K1
+	local vl = y ^ CITY_K1
+	vl = ((vl >> 49) | (vl << 15)) * CITY_K1 + words[0]
+	local vh = ((vl >> 42) | (vl << 22)) * CITY_K1 + words[1]
+	local wl = y + z
+	wl = ((wl >> 35) | (wl << 29)) * CITY_K1 + x
+	local wh = x + words[11]
+	wh = ((wh >> 53) | (wh << 11)) * CITY_K1
+	local pos: usize = 0
+	local limit = len - (len & 127)
+	while pos < limit do
+		local block = &src[pos] as *const u64
+		x += y + vl + block[1]
+		y += vh + block[6]
+		z += wl
+		x = (((x >> 37) | (x << 27)) * CITY_K1) ^ wh
+		y = ((y >> 42) | (y << 22)) * CITY_K1 + vl + block[5]
+		z = ((z >> 33) | (z << 31)) * CITY_K1
+		local left, right = _weak_hash32(block, vh * CITY_K1, x + wl)
+		local low, high = _weak_hash32(&block[4], z + wh, y + block[2])
+		vl = left
+		vh = right
+		wl = low
+		wh = high
+		local swap = x
+		x = z
+		z = swap
+		pos += 64
+	end
+	local sum = vl + z
+	x += ((sum >> 49) | (sum << 15)) * CITY_K0
+	y = y * CITY_K0 + ((wh >> 37) | (wh << 27))
+	z = z * CITY_K0 + ((wl >> 27) | (wl << 37))
+	wl *= 9
+	vl *= CITY_K0
+	// The final partial stripe overlaps the last complete block.
+	local back = len
+	while back > pos do
+		back -= 32
+		local tail = &src[back] as *const u64
+		y += x
+		y = ((y >> 42) | (y << 22)) * CITY_K0 + vh
+		wl += tail[2]
+		x = x * CITY_K0 + wl
+		z += wh + tail[0]
+		wh += vl
+		local low, high = _weak_hash32(tail, vl + z, vh)
+		vl = low * CITY_K0
+		vh = high
+	end
+	x = _hash_len16(x, vl)
+	y = _hash_len16(y + z, wl)
+	result[0] = _hash_len16(x + vh, wh) + y
+	result[1] = _hash_len16(x + wh, y + vh)
+end
+
+export function city128(src: *const u8, len: usize, out16: *u8)
+	local seed: [2]u64
+	if len >= 16 then
+		local words = src as *const u64
+		seed[0] = words[0]
+		seed[1] = words[1] + CITY_K0
+		_city128_with_seed(&src[16], len - 16, &seed[0], out16 as *u64)
+	else
+		seed[0] = CITY_K0
+		seed[1] = CITY_K1
+		_city128_with_seed(src, len, &seed[0], out16 as *u64)
+	end
+end
+end

@@ -1,0 +1,224 @@
+// std/hash/fuzzy.hydro — Layer 1: Locality-Sensitive & Fuzzy Hashes (SimHash, MinHash, CTPH/ssdeep)
+module_version 1, 0, 0
+
+export const SIMHASH_BITS: u32 = 64
+export const CTPH_MAX_LEN: u32 = 64
+export const CTPH_MIN_BS: u32 = 3
+export const CTPH_FNV_PRIME: u32 = 0x01000193
+export const CTPH_FNV_INIT: u32 = 0x28021967
+export const SM64_GAMMA: u64 = 0x9E3779B97F4A7C15
+export const SM64_MUL1: u64 = 0xBF58476D1CE4E5B9
+export const SM64_MUL2: u64 = 0x94D049BB133111EB
+export const SWAR_M1: u64 = 0x5555555555555555
+export const SWAR_M2: u64 = 0x3333333333333333
+export const SWAR_M4: u64 = 0x0F0F0F0F0F0F0F0F
+export const SWAR_H01: u64 = 0x0101010101010101
+
+region rodata, align=16
+asm [=[
+_b64_table:
+	byte 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50
+	byte 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66
+	byte 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
+	byte 0x77, 0x78, 0x79, 0x7a, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2b, 0x2f
+]=]
+end
+
+struct Signature
+	block: usize
+	first: *const u8
+	first_len: usize
+	second: *const u8
+	second_len: usize
+end
+
+region text, align=16
+
+export function simhash64(tokens: *const u64, count: usize): u64
+	local votes: [SIMHASH_BITS]usize
+	for bit in 0 ..< SIMHASH_BITS do votes[bit] = 0 end
+	for i in 0 ..< count do
+		local token = tokens[i]
+		for bit in 0 ..< SIMHASH_BITS do
+			votes[bit] += (token & 1) as usize
+			token >>= 1
+		end
+	end
+	local result: u64 = 0
+	for bit in 0 ..< SIMHASH_BITS do
+		if votes[bit] > count / 2 then result |= (1 as u64) << (bit as u64) end
+	end
+	return result
+end
+
+export function hamming64(a: u64, b: u64): u32
+	// SWAR keeps the scalar region independent of CPU feature detection.
+	local x = a ^ b
+	x -= (x >> 1) & SWAR_M1
+	x = (x & SWAR_M2) + ((x >> 2) & SWAR_M2)
+	x = (x + (x >> 4)) & SWAR_M4
+	return ((x * SWAR_H01) >> 56) as u32
+end
+
+export function minhash_init(sig: *u64, k: usize)
+	for i in 0 ..< k do sig[i] = 0xffffffffffffffff end
+end
+
+export function minhash_update(sig: *u64, k: usize, item_hash: u64)
+	local salt: u64 = 0
+	for i in 0 ..< k do
+		salt += SM64_GAMMA
+		local x = item_hash ^ salt
+		x = (x ^ (x >> 30)) * SM64_MUL1
+		x = (x ^ (x >> 27)) * SM64_MUL2
+		x ^= x >> 31
+		if x < sig[i] then sig[i] = x end
+	end
+end
+
+export function minhash_similarity(a: *const u64, b: *const u64, k: usize): u32
+	if k == 0 then return 0 end
+	local equal: usize = 0
+	for i in 0 ..< k do
+		if a[i] == b[i] then equal += 1 end
+	end
+	return (equal * 10000 / k) as u32
+end
+
+export function ctph_hash(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local alphabet: *const u8
+	asm portable (out(t = alphabet @ abi.ret0), clobber()) [=[
+		addr @t, _b64_table
+	]=]
+	local block = CTPH_MIN_BS as usize
+	// Compare with ceil(len / 64) without overflowing block * 64.
+	local minimum = len / 64 + ((len % 64 + 63) / 64)
+	while block < minimum do block *= 2 end
+	local first: [64]u8
+	local second: [32]u8
+	local n: usize = 0
+	local m: usize = 0
+	while true do
+		n = 0
+		m = 0
+		local window: [7]u8
+		for i in 0 ..< 7 do window[i] = 0 end
+		local slot: usize = 0
+		local x: u32 = 0
+		local y: u32 = 0
+		local z: u32 = 0
+		local h = CTPH_FNV_INIT
+		local g = CTPH_FNV_INIT
+		for i in 0 ..< len do
+			local byte = src[i] as u32
+			h = (h * CTPH_FNV_PRIME) ^ byte
+			g = (g * CTPH_FNV_PRIME) ^ byte
+			y = y - x + byte * 7
+			x = x + byte - (window[slot] as u32)
+			window[slot] = byte as u8
+			slot += 1
+			if slot == 7 then slot = 0 end
+			z = (z << 5) ^ byte
+			local roll = (x + y + z) as usize
+			if roll % block == block - 1 then
+				if n < 63 then
+					first[n] = alphabet[h & 63]
+					n += 1
+				end
+				h = CTPH_FNV_INIT
+				if roll % (block * 2) == block * 2 - 1 then
+					if m < 31 then
+						second[m] = alphabet[g & 63]
+						m += 1
+					end
+					g = CTPH_FNV_INIT
+				end
+			end
+		end
+		if len > 0 then
+			first[n] = alphabet[h & 63]
+			second[m] = alphabet[g & 63]
+			n += 1
+			m += 1
+		end
+		if block == (CTPH_MIN_BS as usize) or n >= 32 then break end
+		block >>= 1
+	end
+	local digits: [20]u8
+	local width: usize = 0
+	while block > 0 do
+		digits[width] = (48 + block % 10) as u8
+		width += 1
+		block /= 10
+	end
+	local size = width + n + m + 2
+	if size > dst_cap then return 0, false end
+	for i in 0 ..< width do dst[i] = digits[width - i - 1] end
+	dst[width] = 58
+	for i in 0 ..< n do dst[width + 1 + i] = first[i] end
+	dst[width + 1 + n] = 58
+	for i in 0 ..< m do dst[width + 2 + n + i] = second[i] end
+	return size, true
+end
+
+function _ctph_parse(sig: *const u8, len: usize, result: *Signature): bool
+	local block: usize = 0
+	local pos: usize = 0
+	while pos < len and sig[pos] ~= 58 do
+		if sig[pos] < 48 or sig[pos] > 57 then return false end
+		block = block * 10 + (sig[pos] as usize) - 48
+		pos += 1
+	end
+	if block == 0 or pos == len then return false end
+	local start = pos + 1
+	pos = start
+	while pos < len and sig[pos] ~= 58 do pos += 1 end
+	if pos == len then return false end
+	if pos - start > (CTPH_MAX_LEN as usize) or len - pos - 1 > (CTPH_MAX_LEN as usize) then return false end
+	result.block = block
+	result.first = &sig[start]
+	result.first_len = pos - start
+	result.second = &sig[pos + 1]
+	result.second_len = len - pos - 1
+	return true
+end
+
+function _ctph_score(a: *const u8, n: usize, b: *const u8, m: usize): u32
+	local longest = n
+	if m > n then longest = m end
+	if longest == 0 then return 100 end
+	// One edit-distance row; diagonal holds the overwritten previous cell.
+	local row: [65]usize
+	for j in 0 ..< m + 1 do row[j] = j end
+	for i in 0 ..< n do
+		local diagonal = row[0]
+		row[0] = i + 1
+		for j in 0 ..< m do
+			local cost = diagonal
+			if a[i] ~= b[j] then cost += 1 end
+			diagonal = row[j + 1]
+			if diagonal + 1 < cost then cost = diagonal + 1 end
+			if row[j] + 1 < cost then cost = row[j] + 1 end
+			row[j + 1] = cost
+		end
+	end
+	return ((longest - row[m]) * 100 / longest) as u32
+end
+
+export function ctph_compare(sig_a: *const u8, len_a: usize, sig_b: *const u8, len_b: usize): u32
+	local a: Signature
+	local b: Signature
+	if not _ctph_parse(sig_a, len_a, &a) or not _ctph_parse(sig_b, len_b, &b) then return 0 end
+	if a.block == b.block then
+		local first = _ctph_score(a.first, a.first_len, b.first, b.first_len)
+		local second = _ctph_score(a.second, a.second_len, b.second, b.second_len)
+		if first > second then return first end
+		return second
+	elseif a.block == b.block * 2 then
+		return _ctph_score(a.first, a.first_len, b.second, b.second_len)
+	elseif b.block == a.block * 2 then
+		return _ctph_score(a.second, a.second_len, b.first, b.first_len)
+	end
+	return 0
+end
+end

@@ -1,0 +1,490 @@
+// std/hash/crc.hydro — Layer 1: Parameterized CRC-8/16/32/64 Engine & Standard Presets
+// Dependencies: none (genuinely freestanding, zero global mutable state)
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+export struct CrcSpec
+	poly: u64
+	init: u64
+	xor_out: u64
+	width: u8
+	ref_in: u8
+	ref_out: u8
+	_pad: [5]u8
+end
+const assert(sizeof(CrcSpec) == 32)
+
+export struct CrcState
+	spec: CrcSpec
+	table: [256]u64
+end
+const assert(sizeof(CrcState) == 2080)
+
+region rodata, align=8
+	asm [=[
+_spec_crc8_smbus:
+	qword 0x07, 0x00, 0x00
+	byte 8, 0, 0, 0, 0, 0, 0, 0
+
+_spec_crc8_maxim:
+	qword 0x31, 0x00, 0x00
+	byte 8, 1, 1, 0, 0, 0, 0, 0
+
+_spec_crc16_ccitt:
+	qword 0x1021, 0x0000, 0x0000
+	byte 16, 0, 0, 0, 0, 0, 0, 0
+
+_spec_crc16_ibm:
+	qword 0x8005, 0x0000, 0x0000
+	byte 16, 1, 1, 0, 0, 0, 0, 0
+
+_spec_crc16_modbus:
+	qword 0x8005, 0xffff, 0x0000
+	byte 16, 1, 1, 0, 0, 0, 0, 0
+
+_spec_crc16_kermit:
+	qword 0x1021, 0x0000, 0x0000
+	byte 16, 1, 1, 0, 0, 0, 0, 0
+
+_spec_crc32_ieee:
+	qword 0x04c11db7, 0xffffffff, 0xffffffff
+	byte 32, 1, 1, 0, 0, 0, 0, 0
+
+_spec_crc32_bzip2:
+	qword 0x04c11db7, 0xffffffff, 0xffffffff
+	byte 32, 0, 0, 0, 0, 0, 0, 0
+
+_spec_crc32_mpeg2:
+	qword 0x04c11db7, 0xffffffff, 0x00000000
+	byte 32, 0, 0, 0, 0, 0, 0, 0
+
+_spec_crc32_posix:
+	qword 0x04c11db7, 0x00000000, 0xffffffff
+	byte 32, 0, 0, 0, 0, 0, 0, 0
+
+_spec_crc32c:
+	qword 0x1edc6f41, 0xffffffff, 0xffffffff
+	byte 32, 1, 1, 0, 0, 0, 0, 0
+
+_spec_crc64_ecma:
+	qword 0x42f0e1eba9ea3693, 0x0000000000000000, 0x0000000000000000
+	byte 64, 0, 0, 0, 0, 0, 0, 0
+
+_spec_crc64_iso:
+	qword 0x000000000000001b, 0xffffffffffffffff, 0xffffffffffffffff
+	byte 64, 1, 1, 0, 0, 0, 0, 0
+
+_spec_crc64_xz:
+	qword 0x42f0e1eba9ea3693, 0xffffffffffffffff, 0xffffffffffffffff
+	byte 64, 1, 1, 0, 0, 0, 0, 0
+
+_spec_crc64_nvme:
+	qword 0xad93d23594c93659, 0xffffffffffffffff, 0xffffffffffffffff
+	byte 64, 1, 1, 0, 0, 0, 0, 0
+]=]
+end
+
+region text, align=16
+// Internal barrel-shift helpers (shift count in 0..63)
+noinline function _shl(val: u64, sh: u64): u64
+	local rv: u64 = val
+	if (sh & 1) ~= 0 then
+		rv <<= 1
+	end
+	if (sh & 2) ~= 0 then
+		rv <<= 2
+	end
+	if (sh & 4) ~= 0 then
+		rv <<= 4
+	end
+	if (sh & 8) ~= 0 then
+		rv <<= 8
+	end
+	if (sh & 16) ~= 0 then
+		rv <<= 16
+	end
+	if (sh & 32) ~= 0 then
+		rv <<= 32
+	end
+	return rv
+end
+
+noinline function _shr(val: u64, sh: u64): u64
+	local rv: u64 = val
+	if (sh & 1) ~= 0 then
+		rv >>= 1
+	end
+	if (sh & 2) ~= 0 then
+		rv >>= 2
+	end
+	if (sh & 4) ~= 0 then
+		rv >>= 4
+	end
+	if (sh & 8) ~= 0 then
+		rv >>= 8
+	end
+	if (sh & 16) ~= 0 then
+		rv >>= 16
+	end
+	if (sh & 32) ~= 0 then
+		rv >>= 32
+	end
+	return rv
+end
+
+export function init(st: *CrcState, spec: *const CrcSpec)
+	st.spec.poly = spec.poly
+	st.spec.init = spec.init
+	st.spec.xor_out = spec.xor_out
+	st.spec.width = spec.width
+	st.spec.ref_in = spec.ref_in
+	st.spec.ref_out = spec.ref_out
+
+	local width: u64 = spec.width as u64
+	if width == 0 or width > 64 then
+		return
+	end
+
+	local poly: u64 = spec.poly
+	if spec.ref_in ~= 0 then
+		// Reflected (LSB-first): reflect low `width` bits of poly
+		local rpoly: u64 = 0
+		local cnt: u64 = width
+		while cnt > 0 do
+			rpoly = (rpoly << 1) | (poly & 1)
+			poly >>= 1
+			cnt -= 1
+		end
+		poly = rpoly
+
+		local idx: usize = 0
+		while idx < 256 do
+			local cur: u64 = idx as u64
+			local bit: u64 = 8
+			while bit > 0 do
+				local lsb: u64 = cur & 1
+				cur >>= 1
+				if lsb ~= 0 then
+					cur ^= poly
+				end
+				bit -= 1
+			end
+			st.table[idx] = cur
+			idx += 1
+		end
+	else
+		// Normal (MSB-first): store left-aligned at bit 63 (poly_top = poly << (64 - width))
+		poly = _shl(poly, 64 - width)
+
+		local idx: usize = 0
+		while idx < 256 do
+			local cur: u64 = (idx as u64) << 56
+			local bit: u64 = 8
+			while bit > 0 do
+				local msb: u64 = cur >> 63
+				cur <<= 1
+				if msb ~= 0 then
+					cur ^= poly
+				end
+				bit -= 1
+			end
+			st.table[idx] = cur
+			idx += 1
+		end
+	end
+end
+
+export function update(st: *const CrcState, crc: u64, src: *const u8, len: usize): u64
+	local width: u64 = st.spec.width as u64
+	if width == 0 or width > 64 then
+		return 0
+	end
+
+	local c: u64 = crc
+	local i: usize = 0
+	if st.spec.ref_in ~= 0 then
+		while i < len do
+			local idx: usize = (((src[i] as u64) ^ c) & 0xff) as usize
+			c = (c >> 8) ^ st.table[idx]
+			i += 1
+		end
+	else
+		// Left-align crc at bit 63: crc_top = crc << (64 - width)
+		local sh: u64 = 64 - width
+		c = _shl(c, sh)
+		while i < len do
+			local idx: usize = ((c >> 56) ^ (src[i] as u64)) as usize
+			c = (c << 8) ^ st.table[idx]
+			i += 1
+		end
+		// Right-align back to width bits
+		c = _shr(c, sh)
+	end
+	return c
+end
+
+export function finish(st: *const CrcState, crc: u64): u64
+	local width: u64 = st.spec.width as u64
+	if width == 0 or width > 64 then
+		return 0
+	end
+
+	local ref_in: u8 = 0
+	if st.spec.ref_in ~= 0 then
+		ref_in = 1
+	end
+	local ref_out: u8 = 0
+	if st.spec.ref_out ~= 0 then
+		ref_out = 1
+	end
+
+	local c: u64 = crc
+	if ref_in ~= ref_out then
+		local res: u64 = 0
+		local cnt: u64 = width
+		while cnt > 0 do
+			res = (res << 1) | (c & 1)
+			c >>= 1
+			cnt -= 1
+		end
+		c = res
+	end
+
+	c ^= st.spec.xor_out
+	local mask: u64 = _shr(0xffffffffffffffff, 64 - width)
+	return c & mask
+end
+
+export function hash(st: *const CrcState, src: *const u8, len: usize): u64
+	local width: u64 = st.spec.width as u64
+	if width == 0 or width > 64 then
+		return 0
+	end
+
+	local init_v: u64 = st.spec.init
+	local start_crc: u64 = 0
+	if st.spec.ref_in ~= 0 then
+		local cnt: u64 = width
+		while cnt > 0 do
+			start_crc = (start_crc << 1) | (init_v & 1)
+			init_v >>= 1
+			cnt -= 1
+		end
+	else
+		local mask: u64 = _shr(0xffffffffffffffff, 64 - width)
+		start_crc = init_v & mask
+	end
+
+	local c: u64 = update(st, start_crc, src, len)
+	return finish(st, c)
+end
+
+export function compute(spec: *const CrcSpec, src: *const u8, len: usize): u64
+	local width: u64 = spec.width as u64
+	if width == 0 or width > 64 then
+		return 0
+	end
+
+	local poly: u64 = spec.poly
+	local crc: u64 = spec.init
+	local i: usize = 0
+
+	if spec.ref_in ~= 0 then
+		local rpoly: u64 = 0
+		local cnt: u64 = width
+		while cnt > 0 do
+			rpoly = (rpoly << 1) | (poly & 1)
+			poly >>= 1
+			cnt -= 1
+		end
+		poly = rpoly
+
+		local rcrc: u64 = 0
+		cnt = width
+		while cnt > 0 do
+			rcrc = (rcrc << 1) | (crc & 1)
+			crc >>= 1
+			cnt -= 1
+		end
+		crc = rcrc
+
+		while i < len do
+			crc ^= src[i] as u64
+			local bit: u64 = 8
+			while bit > 0 do
+				local lsb: u64 = crc & 1
+				crc >>= 1
+				if lsb ~= 0 then
+					crc ^= poly
+				end
+				bit -= 1
+			end
+			i += 1
+		end
+	else
+		local sh: u64 = 64 - width
+		poly = _shl(poly, sh)
+		crc = _shl(crc, sh)
+
+		while i < len do
+			crc ^= (src[i] as u64) << 56
+			local bit: u64 = 8
+			while bit > 0 do
+				local msb: u64 = crc >> 63
+				crc <<= 1
+				if msb ~= 0 then
+					crc ^= poly
+				end
+				bit -= 1
+			end
+			i += 1
+		end
+
+		crc = _shr(crc, sh)
+	end
+
+	local ref_in: u8 = 0
+	if spec.ref_in ~= 0 then
+		ref_in = 1
+	end
+	local ref_out: u8 = 0
+	if spec.ref_out ~= 0 then
+		ref_out = 1
+	end
+	if ref_in ~= ref_out then
+		local res: u64 = 0
+		local cnt: u64 = width
+		while cnt > 0 do
+			res = (res << 1) | (crc & 1)
+			crc >>= 1
+			cnt -= 1
+		end
+		crc = res
+	end
+
+	crc ^= spec.xor_out
+	local mask: u64 = _shr(0xffffffffffffffff, 64 - width)
+	return crc & mask
+end
+
+export function crc8_smbus(src: *const u8, len: usize): u8
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc8_smbus
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u8
+end
+
+export function crc8_maxim(src: *const u8, len: usize): u8
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc8_maxim
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u8
+end
+
+export function crc16_ccitt(src: *const u8, len: usize): u16
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc16_ccitt
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u16
+end
+
+export function crc16_ibm(src: *const u8, len: usize): u16
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc16_ibm
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u16
+end
+
+export function crc16_modbus(src: *const u8, len: usize): u16
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc16_modbus
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u16
+end
+
+export function crc16_kermit(src: *const u8, len: usize): u16
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc16_kermit
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u16
+end
+
+export function crc32_ieee(src: *const u8, len: usize): u32
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc32_ieee
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u32
+end
+
+export function crc32_bzip2(src: *const u8, len: usize): u32
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc32_bzip2
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u32
+end
+
+export function crc32_mpeg2(src: *const u8, len: usize): u32
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc32_mpeg2
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u32
+end
+
+export function crc32_posix(src: *const u8, len: usize): u32
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc32_posix
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u32
+end
+
+export function crc32c(src: *const u8, len: usize): u32
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc32c
+	]=]
+	return compute(sp as *const CrcSpec, src, len) as u32
+end
+
+export function crc64_ecma(src: *const u8, len: usize): u64
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc64_ecma
+	]=]
+	return compute(sp as *const CrcSpec, src, len)
+end
+
+export function crc64_iso(src: *const u8, len: usize): u64
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc64_iso
+	]=]
+	return compute(sp as *const CrcSpec, src, len)
+end
+
+export function crc64_xz(src: *const u8, len: usize): u64
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc64_xz
+	]=]
+	return compute(sp as *const CrcSpec, src, len)
+end
+
+export function crc64_nvme(src: *const u8, len: usize): u64
+	local sp: u64 = 0
+	asm portable (out(p = sp @ abi.ret0), clobber()) [=[
+		addr @p, _spec_crc64_nvme
+	]=]
+	return compute(sp as *const CrcSpec, src, len)
+end
+end

@@ -1,0 +1,78 @@
+// std/hash/wyhash.hydro — Layer 1: wyhash v4 Final (Wang Yi Exact Specification)
+module_version 1, 0, 0
+
+export const WYP0: u64 = 0xa0761d6478bd642f
+export const WYP1: u64 = 0xe7037ed1a0b428db
+export const WYP2: u64 = 0x8ebc6af09c88c6e3
+export const WYP3: u64 = 0x589965cc75374cc3
+export const WY64_C0: u64 = 0x2d358dccaa6c78a5
+export const WY64_C1: u64 = 0x8bb84b93962eacc9
+
+region text, align=16
+
+function _wymum(a: u64, b: u64): (u64, u64)
+	local low: u64
+	local high: u64
+	asm portable (in(left = a @ abi.t0, right = b @ abi.t1), out(lo = low @ abi.ret0, hi = high @ abi.ret1), clobber(flags)) [=[
+		if_arch aarch64
+			mul @lo, @left, @right
+			umulh @hi, @left, @right
+		elseif_arch x86_64
+			mov @lo, @left
+			mul @right
+		end
+	]=]
+	return low, high
+end
+
+function _wymix(a: u64, b: u64): u64
+	local low, high = _wymum(a, b)
+	return low ^ high
+end
+
+export function hash(src: *const u8, len: usize, seed: u64): u64
+	local state = seed ^ _wymix(seed ^ WYP0, WYP1)
+	local a: u64 = 0
+	local b: u64 = 0
+	if len <= 16 then
+		if len >= 4 then
+			local offset = (len >> 3) << 2
+			a = ((src as *const u32)[0] as u64) << 32
+			a |= (&src[offset] as *const u32)[0] as u64
+			b = ((&src[len - 4] as *const u32)[0] as u64) << 32
+			b |= (&src[len - 4 - offset] as *const u32)[0] as u64
+		elseif len ~= 0 then
+			a = ((src[0] as u64) << 16) | ((src[len >> 1] as u64) << 8) | (src[len - 1] as u64)
+		end
+	else
+		local pos: usize = 0
+		if len > 48 then
+			local second = state
+			local third = state
+			while len - pos > 48 do
+				local words = &src[pos] as *const u64
+				state = _wymix(words[0] ^ WYP1, words[1] ^ state)
+				second = _wymix(words[2] ^ WYP2, words[3] ^ second)
+				third = _wymix(words[4] ^ WYP3, words[5] ^ third)
+				pos += 48
+			end
+			state ^= second ^ third
+		end
+		while len - pos > 16 do
+			local words = &src[pos] as *const u64
+			state = _wymix(words[0] ^ WYP1, words[1] ^ state)
+			pos += 16
+		end
+		local tail = &src[len - 16] as *const u64
+		a = tail[0]
+		b = tail[1]
+	end
+	local low, high = _wymum(a ^ WYP1, b ^ state)
+	return _wymix(low ^ WYP0 ^ (len as u64), high ^ WYP1)
+end
+
+export function hash_u64(val: u64, seed: u64): u64
+	local low, high = _wymum(val ^ WY64_C0, seed ^ WY64_C1)
+	return _wymix(low ^ WY64_C0, high ^ WY64_C1)
+end
+end

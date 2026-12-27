@@ -1,0 +1,146 @@
+// std/hash/spooky.hydro — Layer 1: Bob Jenkins SpookyHash V2 (Hash32, Hash64, Hash128)
+module_version 1, 0, 0
+
+export const SC_CONST: u64 = 0xDEADBEEFDEADBEEF
+
+region rodata, align=16
+asm [=[
+_short_mix_rots:
+	byte 50, 52, 30, 41, 54, 48, 38, 37, 62, 34, 5, 36
+_short_end_rots:
+	byte 15, 52, 26, 51, 28, 9, 47, 54, 32, 25, 63
+_mix_rots:
+	byte 11, 32, 43, 31, 17, 28, 39, 57, 55, 54, 22, 46
+_end_rots:
+	byte 44, 15, 34, 21, 38, 33, 10, 13, 38, 53, 42, 54
+]=]
+end
+
+region text, align=16
+
+inline function _rotl64(value: u64, shift: u64): u64
+	return (value << shift) | (value >> (64 - shift))
+end
+
+function _short_mix(state: *u64)
+	local rotations: *const u8
+	asm portable (out(t = rotations @ abi.ret0), clobber()) [=[
+		addr @t, _short_mix_rots
+	]=]
+	for i in 0 ..< 12 do
+		local lane = (i + 2) & 3
+		state[lane] = _rotl64(state[lane], rotations[i] as u64) + state[(i + 3) & 3]
+		state[i & 3] ^= state[lane]
+	end
+end
+
+function _short_end(state: *u64)
+	local rotations: *const u8
+	asm portable (out(t = rotations @ abi.ret0), clobber()) [=[
+		addr @t, _short_end_rots
+	]=]
+	for i in 0 ..< 11 do
+		local lane = (i + 2) & 3
+		local next = (i + 3) & 3
+		state[next] ^= state[lane]
+		state[lane] = _rotl64(state[lane], rotations[i] as u64)
+		state[next] += state[lane]
+	end
+end
+
+function _spooky_mix(words: *const u64, state: *u64)
+	local rotations: *const u8
+	asm portable (out(t = rotations @ abi.ret0), clobber()) [=[
+		addr @t, _mix_rots
+	]=]
+	for i in 0 ..< 12 do
+		local previous = (i + 11) % 12
+		state[i] += words[i]
+		state[(i + 2) % 12] ^= state[(i + 10) % 12]
+		state[previous] ^= state[i]
+		state[previous] += state[(i + 1) % 12]
+		state[i] = _rotl64(state[i], rotations[i] as u64)
+	end
+end
+
+function _spooky_end_partial(state: *u64)
+	local rotations: *const u8
+	asm portable (out(t = rotations @ abi.ret0), clobber()) [=[
+		addr @t, _end_rots
+	]=]
+	for i in 0 ..< 12 do
+		local previous = (i + 11) % 12
+		local next = (i + 1) % 12
+		state[previous] += state[next]
+		state[(i + 2) % 12] ^= state[previous]
+		state[next] = _rotl64(state[next], rotations[i] as u64)
+	end
+end
+
+export function hash128(src: *const u8, len: usize, seed1_lo_hi: *u64, out16: *u8)
+	local state: [12]u64
+	local tail: [12]u64
+	local bytes = &tail[0] as *u8
+	local pos: usize = 0
+	if len < 192 then
+		state[0] = SC_CONST
+		state[1] = SC_CONST
+		state[2] = seed1_lo_hi[0]
+		state[3] = seed1_lo_hi[1]
+		while len - pos >= 16 do
+			local words = &src[pos] as *const u64
+			state[0] += words[0]
+			state[1] += words[1]
+			_short_mix(&state[0])
+			pos += 16
+			if len - pos >= 16 then
+				state[2] += words[2]
+				state[3] += words[3]
+				pos += 16
+			end
+		end
+		state[1] += (len as u64) << 56
+		if pos == len then
+			state[0] += SC_CONST
+			state[1] += SC_CONST
+		else
+			tail[0] = 0
+			tail[1] = 0
+			for i in 0 ..< len - pos do bytes[i] = src[pos + i] end
+			state[0] += tail[0]
+			state[1] += tail[1]
+		end
+		_short_end(&state[0])
+	else
+		for i in 0 ..< 4 do
+			state[i * 3] = seed1_lo_hi[0]
+			state[i * 3 + 1] = seed1_lo_hi[1]
+			state[i * 3 + 2] = SC_CONST
+		end
+		while len - pos >= 96 do
+			_spooky_mix(&src[pos] as *const u64, &state[0])
+			pos += 96
+		end
+		for i in 0 ..< 12 do tail[i] = 0 end
+		for i in 0 ..< len - pos do bytes[i] = src[pos + i] end
+		bytes[95] = (len - pos) as u8
+		for i in 0 ..< 12 do state[i] += tail[i] end
+		for round in 0 ..< 3 do _spooky_end_partial(&state[0]) end
+	end
+	local result = out16 as *u64
+	result[0] = state[0]
+	result[1] = state[1]
+end
+
+export function hash64(src: *const u8, len: usize, seed: u64): u64
+	local pair: [2]u64
+	pair[0] = seed
+	pair[1] = seed
+	hash128(src, len, &pair[0], &pair[0] as *u8)
+	return pair[0]
+end
+
+export function hash32(src: *const u8, len: usize, seed: u32): u32
+	return hash64(src, len, seed as u64) as u32
+end
+end

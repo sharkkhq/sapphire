@@ -1,0 +1,102 @@
+// std/hash/fnv.hydro — Layer 1: FNV-1 & FNV-1a Non-Cryptographic Hashes (32, 64, 128-bit)
+// Dependencies: none (genuinely freestanding, zero global mutable state)
+// Regions: text
+
+module_version 1, 0, 0
+
+export const FNV32_OFFSET: u32 = 0x811c9dc5
+export const FNV32_PRIME: u32 = 0x01000193
+
+export const FNV64_OFFSET: u64 = 0xcbf29ce484222325
+export const FNV64_PRIME: u64 = 0x00000100000001b3
+
+export const FNV128_OFFSET_LO: u64 = 0x62b821756295c58d
+export const FNV128_OFFSET_HI: u64 = 0x6c62272e07bb0142
+export const FNV128_PRIME_LO: u64 = 0x000000000000013b
+
+region text, align=16
+export function fnv1_32_update(hash: u32, src: *const u8, len: usize): u32
+	local h: u32 = hash
+	local i: usize = 0
+	while i < len do
+		h = (h * FNV32_PRIME) ^ (src[i] as u32)
+		i += 1
+	end
+	return h
+end
+
+export function fnv1_32(src: *const u8, len: usize): u32
+	return fnv1_32_update(FNV32_OFFSET, src, len)
+end
+
+export function fnv1a_32_update(hash: u32, src: *const u8, len: usize): u32
+	local h: u32 = hash
+	local i: usize = 0
+	while i < len do
+		h = (h ^ (src[i] as u32)) * FNV32_PRIME
+		i += 1
+	end
+	return h
+end
+
+export function fnv1a_32(src: *const u8, len: usize): u32
+	return fnv1a_32_update(FNV32_OFFSET, src, len)
+end
+
+export function fnv1_64_update(hash: u64, src: *const u8, len: usize): u64
+	local h: u64 = hash
+	local i: usize = 0
+	while i < len do
+		h = (h * FNV64_PRIME) ^ (src[i] as u64)
+		i += 1
+	end
+	return h
+end
+
+export function fnv1_64(src: *const u8, len: usize): u64
+	return fnv1_64_update(FNV64_OFFSET, src, len)
+end
+
+export function fnv1a_64_update(hash: u64, src: *const u8, len: usize): u64
+	local h: u64 = hash
+	local i: usize = 0
+	while i < len do
+		h = (h ^ (src[i] as u64)) * FNV64_PRIME
+		i += 1
+	end
+	return h
+end
+
+export function fnv1a_64(src: *const u8, len: usize): u64
+	return fnv1a_64_update(FNV64_OFFSET, src, len)
+end
+
+export function fnv1a_128_update(lo_hi: *u64, src: *const u8, len: usize)
+	local lo: u64 = lo_hi[0]
+	local hi: u64 = lo_hi[1]
+	local i: usize = 0
+	while i < len do
+		lo ^= src[i] as u64
+
+		// Multiply 128-bit (hi, lo) by FNV-128 prime (2^88 + 0x13b) mod 2^128:
+		//   carry = high64(lo * 0x13b) via exact 32x9 decomposition
+		//   new_lo = lo * 0x13b
+		//   new_hi = carry + hi * 0x13b + (lo << 24)
+		local p0: u64 = ((lo & 0xffffffff) * FNV128_PRIME_LO) >> 32
+		local p1: u64 = ((lo >> 32) * FNV128_PRIME_LO + p0) >> 32
+
+		hi = hi * FNV128_PRIME_LO + p1 + (lo << 24)
+		lo = lo * FNV128_PRIME_LO
+
+		i += 1
+	end
+	lo_hi[0] = lo
+	lo_hi[1] = hi
+end
+
+export function fnv1a_128(src: *const u8, len: usize, out_lo_hi: *u64)
+	out_lo_hi[0] = FNV128_OFFSET_LO
+	out_lo_hi[1] = FNV128_OFFSET_HI
+	fnv1a_128_update(out_lo_hi, src, len)
+end
+end
