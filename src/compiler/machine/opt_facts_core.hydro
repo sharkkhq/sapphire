@@ -1,0 +1,164 @@
+// Scan a half-open statement range before symbol resolution.
+module_version 1, 0, 0
+
+import "src/state.asm" as st
+
+// The encoder include units are not importable. Only expose the fields read here.
+const XOP_REG: u8 = 1
+const XOP_MEM: u8 = 2
+const XR_GP64: u64 = 5
+const AOP_MEM: u16 = 3
+
+struct X86Insn
+	mnemonic: u64
+	file: u64
+	line: u64
+	prefixes: u32
+	operand_count: u8
+end
+const assert(sizeof(X86Insn) == 32)
+
+struct X86Op
+	line: u64
+	base_class: u64
+	size_hint: u8
+	register_class: i8
+	kind: u8
+	branch_hint: u8
+	register_number: u8
+	index_class: u8
+	index_number: u8
+	scale: u8
+	base_number: u64
+	displacement: u64
+end
+const assert(sizeof(X86Op) == 40)
+
+struct A64Insn
+	mnemonic: u64
+	file: u64
+	line: u64
+	operand_count: u64
+end
+const assert(sizeof(A64Insn) == 32)
+
+struct A64Op
+	kind: u16
+	arrangement: u16
+	index: u8
+	modifier: u8
+	value: u16
+	line: u64
+	argument: u64
+	expression: u64
+	amount: u64
+end
+const assert(sizeof(A64Op) == 40)
+
+export const OPTF_HAS_SUGAR: u64 = st.OPTF_HAS_SUGAR
+export const OPTF_HAS_CALLS: u64 = st.OPTF_HAS_CALLS
+export const OPTF_HAS_BRANCHES: u64 = st.OPTF_HAS_BRANCHES
+export const OPTF_HAS_HIGH_REGS: u64 = st.OPTF_HAS_HIGH_REGS
+export const OPTF_HAS_LOOPS: u64 = st.OPTF_HAS_LOOPS
+export const OPTF_HAS_STACK_MEM: u64 = st.OPTF_HAS_STACK_MEM
+export const COMMON_FACTS: u64 = OPTF_HAS_SUGAR | OPTF_HAS_CALLS | OPTF_HAS_BRANCHES | OPTF_HAS_LOOPS | OPTF_HAS_STACK_MEM
+
+region text, align=16
+
+function _arm_facts(address: u64, facts: u64, seen_label: u64): u64
+	local result = facts
+	local ins = address as *const A64Insn
+	if (result & OPTF_HAS_STACK_MEM) == 0 then
+		local operands = (address + sizeof(A64Insn) as u64) as *const A64Op
+		local i: u64 = 0
+		while i < ins.operand_count do
+			local operand = &operands[i]
+			if operand.kind == AOP_MEM and (operand.argument == 31 or operand.argument == 29) then
+				result |= OPTF_HAS_STACK_MEM
+				break
+			end
+			i += 1
+		end
+	end
+	local name = ins.mnemonic as *const u8
+	local initial = name[0] | 32
+	if initial == 'b' then
+		if name[1] == 0 or name[1] == '.' then return result | OPTF_HAS_BRANCHES | seen_label end
+		if (name[1] | 32) == 'l' then return result | OPTF_HAS_CALLS end
+	elseif initial == 'c' or initial == 't' then
+		if (name[1] | 32) == 'b' then return result | OPTF_HAS_BRANCHES | seen_label end
+	end
+	return result
+end
+
+function _x86_facts(address: u64, facts: u64, seen_label: u64): u64
+	local result = facts
+	local ins = address as *const X86Insn
+	local mask = OPTF_HAS_HIGH_REGS | OPTF_HAS_STACK_MEM
+	if (result & mask) ~= mask then
+		local operands = (address + sizeof(X86Insn) as u64) as *const X86Op
+		local i: u64 = 0
+		while i < ins.operand_count as u64 do
+			local operand = &operands[i]
+			if operand.kind == XOP_REG then
+				if operand.register_number >= 8 then result |= OPTF_HAS_HIGH_REGS end
+			elseif operand.kind == XOP_MEM then
+				local base = operand.base_number
+				if operand.base_class == XR_GP64 and (base == 4 or base == 5) then result |= OPTF_HAS_STACK_MEM end
+				if (base | operand.index_number as u64) >= 8 then result |= OPTF_HAS_HIGH_REGS end
+			end
+			i += 1
+		end
+	end
+	local name = ins.mnemonic as *const u8
+	local initial = name[0] | 32
+	if initial == 'c' then
+		if (name[1] | 32) == 'a' and (name[2] | 32) == 'l' and (name[3] | 32) == 'l' and name[4] == 0 then
+			result |= OPTF_HAS_CALLS
+		end
+	elseif initial == 'j' or (initial == 'l' and (name[1] | 32) == 'o') then
+		result |= OPTF_HAS_BRANCHES | seen_label
+	end
+	return result
+end
+
+// Cross-compilers must pass the stream ISA, not the compiler host ISA.
+export function analyze_stream_facts_for_arch(statements: *const st.Stmt, first: u64, limit: u64, arch: u64): u64
+	local facts: u64 = 0
+	local seen_label: u64 = 0
+	local saturated = COMMON_FACTS | OPTF_HAS_HIGH_REGS
+	if arch == st.ARCH_AARCH64 then saturated = COMMON_FACTS end
+	local i = first
+	while i < limit do
+		local stmt = &statements[i]
+		if stmt.kind == st.STMT_LABEL as u32 then
+			seen_label = OPTF_HAS_LOOPS
+		elseif stmt.kind == st.STMT_INSN as u32 then
+			if stmt.bits == 64 and (stmt.sugar == 1 or stmt.sugar == 2) then facts |= OPTF_HAS_SUGAR end
+			if stmt.arg1 ~= 0 then
+				if arch == st.ARCH_AARCH64 then
+					facts = _arm_facts(stmt.arg1, facts, seen_label)
+				else
+					facts = _x86_facts(stmt.arg1, facts, seen_label)
+				end
+			end
+			if facts == saturated then break end
+		end
+		i += 1
+	end
+	return facts
+end
+
+export function analyze_stream_facts(statements: *const st.Stmt, first: u64, limit: u64): u64
+	local arch: u64 = 0
+	asm portable (out(isa = arch @ abi.ret0), clobber()) [=[
+		if_arch aarch64
+			movi @isa, 1
+		else
+			movi @isa, 0
+		end
+	]=]
+	return analyze_stream_facts_for_arch(statements, first, limit, arch)
+end
+
+end

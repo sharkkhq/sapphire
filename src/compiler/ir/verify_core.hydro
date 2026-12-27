@@ -1,0 +1,279 @@
+// Typed function verification. The caller supplies two u64s per block.
+module_version 1, 0, 0
+
+import "src/compiler/ir/builder.hydro" as ir
+import "std/ir/semir.asm" as semir
+
+region text, align=16
+
+export function verify_err_msg(code: u64): *const u8
+	if code == ir.IrVerifyErrCode.OK as u64 then return "ok" end
+	if code == ir.IrVerifyErrCode.NO_ENTRY as u64 then return "invalid entry block" end
+	if code == ir.IrVerifyErrCode.BAD_SUCC as u64 then return "invalid successor" end
+	if code == ir.IrVerifyErrCode.BAD_PRED as u64 then return "predecessor count mismatch" end
+	if code == ir.IrVerifyErrCode.UNDEF_VAL as u64 then return "undefined value" end
+	if code == ir.IrVerifyErrCode.BAD_DEF as u64 then return "invalid definition or instruction range" end
+	if code == ir.IrVerifyErrCode.TYPE_MISMATCH as u64 then return "incompatible value types" end
+	if code == ir.IrVerifyErrCode.BAD_WIDTH as u64 then return "invalid width" end
+	if code == ir.IrVerifyErrCode.NO_EXIT as u64 then return "no reachable exit or dead-end block" end
+	if code == ir.IrVerifyErrCode.BAD_ORIGIN as u64 then return "invalid source origin" end
+	if code == ir.IrVerifyErrCode.PIN_CLOBBER as u64 then return "reserved pinned register" end
+	if code == ir.IrVerifyErrCode.BAD_BLOCK_ARG as u64 then return "invalid block argument" end
+	if code == ir.IrVerifyErrCode.BAD_MEM_ORDER as u64 then return "invalid memory ordering" end
+	if code == ir.IrVerifyErrCode.EMPTY_FUNC as u64 then return "empty function" end
+	return "unknown verification error"
+end
+
+export function stage_name(stage: u64): *const u8
+	if stage == 1 then return "ir-verify" end
+	if stage == 2 then return "ir-regalloc" end
+	return 0 as *const u8
+end
+
+export function type_width(width: u64): u64
+	if width >= 8 and width <= 256 and (width & (width - 1)) == 0 then return 1 end
+	return 0
+end
+
+export function value_lookup(func: *const ir.IrFunc, id: i64, block: u64, index: u64, visited: *const u64): u64
+	if id < 0 or id as u64 >= func.val_len as u64 or func.vals == 0 then return 0 end
+	local values = func.vals as *const ir.IrVal
+	local value = &values[id as u64]
+	if value.def_block == -1 then
+		if (value.flags & ir.IRVF_PARAM) ~= 0 then return 1 end
+		return 0
+	end
+	if value.def_block < 0 or value.def_block as u32 >= func.block_len then return 0 end
+	local source = value.def_block as u64
+	if visited[source] == 0 or value.def_inst < 0 then return 0 end
+	local definition = value.def_inst as u64
+	if source == block and definition > index and (value.flags & ir.IRVF_MUTABLE) == 0 then return 0 end
+	local blocks = func.blocks as *const ir.IrBlock
+	local owner = &blocks[source]
+	if definition - owner.first_inst as u64 >= owner.inst_count as u64 then return 0 end
+	return 1
+end
+
+function _error(func: *const ir.IrFunc, err: *ir.IrVerifyError, code: ir.IrVerifyErrCode, origin: u32): u64
+	err.code = code as u32
+	err.stage = 1
+	err.msg = verify_err_msg(code as u64) as u64
+	if func as u64 ~= 0 and origin < func.origin_len and func.origins ~= 0 then
+		local origins = func.origins as *const ir.IrOrigin
+		err.file = origins[origin].file
+		err.line = origins[origin].line as u32
+	end
+	return 0
+end
+
+function _has_exit(func: *const ir.IrFunc, block: *const ir.IrBlock): bool
+	if (block.flags & (ir.IRBF_EXIT | ir.IRBF_TRAP_EXIT)) ~= 0 then return true end
+	local instructions = func.insts as *const ir.IrInst
+	local i = block.first_inst
+	while i < block.first_inst + block.inst_count do
+		local flow = instructions[i].cf_kind
+		if flow == semir.CfKind.RET as u8 or flow == semir.CfKind.TRAP as u8 then return true end
+		i += 1
+	end
+	return false
+end
+
+function _verify_graph(func: *const ir.IrFunc, counts: *u64, err: *ir.IrVerifyError): ir.IrVerifyErrCode
+	local blocks = func.blocks as *const ir.IrBlock
+	local count = func.block_len as u64
+	local i: u64 = 0
+	while i < count do
+		counts[i] = 0
+		i += 1
+	end
+	i = 0
+	while i < count do
+		err.block_id = i as i32
+		local block = &blocks[i]
+		if block.first_inst as u64 + block.inst_count as u64 > func.inst_len as u64 then return ir.IrVerifyErrCode.BAD_DEF end
+		local successors = &block.succ0
+		local side: u64 = 0
+		while side < 2 do
+			local next_id = successors[side]
+			if next_id ~= -1 then
+				if next_id < 0 or next_id as u64 >= count then return ir.IrVerifyErrCode.BAD_SUCC end
+				if side == 0 or next_id ~= block.succ0 then counts[next_id as u64] += 1 end
+			end
+			side += 1
+		end
+		i += 1
+	end
+	i = 0
+	while i < count do
+		if counts[i] ~= blocks[i].pred_count as u64 then
+			err.block_id = i as i32
+			return ir.IrVerifyErrCode.BAD_PRED
+		end
+		counts[i] = 0
+		i += 1
+	end
+
+	// Reuse predecessor counts for reachability; mark before enqueueing.
+	local queue = &counts[count]
+	local head: u64 = 0
+	local tail: u64 = 1
+	local found = false
+	counts[0] = 1
+	queue[0] = 0
+	while head < tail do
+		local block = &blocks[queue[head]]
+		head += 1
+		if (block.flags & (ir.IRBF_EXIT | ir.IRBF_TRAP_EXIT)) ~= 0 then found = true end
+		local successors = &block.succ0
+		local side: u64 = 0
+		while side < 2 do
+			local next_id = successors[side]
+			if next_id ~= -1 then
+				if (block.flags & ir.IRBF_LOOP_HEADER) ~= 0 then found = true end
+				if counts[next_id as u64] == 0 then
+					counts[next_id as u64] = 1
+					queue[tail] = next_id as u64
+					tail += 1
+				end
+			end
+			side += 1
+		end
+	end
+	if not found then return ir.IrVerifyErrCode.NO_EXIT end
+	i = 0
+	while i < count do
+		err.block_id = i as i32
+		local block = &blocks[i]
+		if block.succ0 == -1 and block.succ1 == -1 and not _has_exit(func, block) then return ir.IrVerifyErrCode.NO_EXIT end
+		i += 1
+	end
+	return ir.IrVerifyErrCode.OK
+end
+
+function _verify_inst(func: *const ir.IrFunc, inst: *const ir.IrInst, visited: *const u64, err: *ir.IrVerifyError): ir.IrVerifyErrCode
+	if func.origin_len ~= 0 and inst.origin_idx >= func.origin_len then return ir.IrVerifyErrCode.BAD_ORIGIN end
+	if inst.width ~= 0 or (inst.mem_flags as u32 & (ir.IR_MEM_READ | ir.IR_MEM_WRITE)) ~= 0 then
+		if type_width(inst.width as u64) == 0 then return ir.IrVerifyErrCode.BAD_WIDTH end
+	end
+	if ((inst.flags as u32 >> ir.IRIF_MEM_ORDER_SH) & 7) > ir.IrMemOrder.SEQ_CST as u32 then return ir.IrVerifyErrCode.BAD_MEM_ORDER end
+	local values = func.vals as *const ir.IrVal
+	local ids = &inst.dst
+	local roles = &inst.fixed_dst
+	local slot: u64 = 0
+	while slot < 4 do
+		local id = ids[slot]
+		// Only dst, src0 and src1 have corresponding fixed roles.
+		local pinned = slot < 3 and roles[slot] == semir.RegRole.S5 as u8
+		if id == -1 then
+			if pinned then return ir.IrVerifyErrCode.PIN_CLOBBER end
+		else
+			if id < 0 or id as u32 >= func.val_len then return ir.IrVerifyErrCode.UNDEF_VAL end
+			err.val_id = id
+			local value = &values[id as u64]
+			if pinned and (value.flags & ir.IRVF_PINNED) == 0 then return ir.IrVerifyErrCode.PIN_CLOBBER end
+			if slot == 0 then
+				if (value.flags & ir.IRVF_MUTABLE) == 0 and value.def_block >= 0 then
+					if value.def_block ~= err.block_id or value.def_inst ~= err.inst_idx then return ir.IrVerifyErrCode.BAD_DEF end
+				end
+			elseif value_lookup(func, id as i64, err.block_id as u32 as u64, err.inst_idx as u32 as u64, visited) == 0 then
+				return ir.IrVerifyErrCode.UNDEF_VAL
+			end
+			err.val_id = -1
+		end
+		slot += 1
+	end
+	return ir.IrVerifyErrCode.OK
+end
+
+function _verify_argument(func: *const ir.IrFunc, arg: *const ir.IrBlockArg, visited: *const u64, err: *ir.IrVerifyError): ir.IrVerifyErrCode
+	if func.origin_len ~= 0 and arg.origin_idx >= func.origin_len then return ir.IrVerifyErrCode.BAD_ORIGIN end
+	if arg.block_id >= func.block_len then return ir.IrVerifyErrCode.BAD_BLOCK_ARG end
+	err.block_id = arg.block_id as i32
+	if arg.pred_block >= func.block_len then return ir.IrVerifyErrCode.BAD_BLOCK_ARG end
+	local blocks = func.blocks as *const ir.IrBlock
+	local pred = &blocks[arg.pred_block]
+	if pred.succ0 as u32 ~= arg.block_id and pred.succ1 as u32 ~= arg.block_id then return ir.IrVerifyErrCode.BAD_BLOCK_ARG end
+	local last = pred.first_inst as u64
+	if pred.inst_count ~= 0 then last += pred.inst_count as u64 - 1 end
+	if value_lookup(func, arg.arg_val as i64, arg.pred_block as u64, last, visited) == 0 then return ir.IrVerifyErrCode.BAD_BLOCK_ARG end
+	if arg.param_val < 0 or arg.param_val as u32 >= func.val_len then return ir.IrVerifyErrCode.BAD_BLOCK_ARG end
+	local values = func.vals as *const ir.IrVal
+	local param = &values[arg.param_val as u64]
+	local source = &values[arg.arg_val as u64]
+	if param.reg_class ~= source.reg_class or param.width ~= source.width then return ir.IrVerifyErrCode.TYPE_MISMATCH end
+	return ir.IrVerifyErrCode.OK
+end
+
+// Scratch may be reused without clearing. A null diagnostic discards details.
+export function verify_func(func: *ir.IrFunc, scratch: *u64, err_out: *ir.IrVerifyError): u64
+	local discarded: ir.IrVerifyError
+	local err = err_out
+	if err as u64 == 0 then err = &discarded end
+	err.code = 0
+	err.stage = 0
+	err.block_id = -1
+	err.inst_idx = -1
+	err.val_id = -1
+	err.line = 0
+	err.file = 0
+	err.msg = 0
+	err.extra = 0
+	local none: u32 = 0xffffffff
+	if func as u64 == 0 or func.block_len == 0 then return _error(func, err, ir.IrVerifyErrCode.EMPTY_FUNC, none) end
+	if func.blocks == 0 then return _error(func, err, ir.IrVerifyErrCode.NO_ENTRY, none) end
+	if func.inst_len ~= 0 and func.insts == 0 then return _error(func, err, ir.IrVerifyErrCode.BAD_DEF, none) end
+	if func.val_len ~= 0 and func.vals == 0 then return _error(func, err, ir.IrVerifyErrCode.UNDEF_VAL, none) end
+	if func.barg_len ~= 0 and func.block_args == 0 then return _error(func, err, ir.IrVerifyErrCode.BAD_BLOCK_ARG, none) end
+	if func.origin_len ~= 0 and func.origins == 0 then return _error(func, err, ir.IrVerifyErrCode.BAD_ORIGIN, none) end
+	local blocks = func.blocks as *const ir.IrBlock
+	if (blocks[0].flags & ir.IRBF_ENTRY) == 0 then return _error(func, err, ir.IrVerifyErrCode.NO_ENTRY, none) end
+	if scratch as u64 == 0 then return _error(func, err, ir.IrVerifyErrCode.EMPTY_FUNC, none) end
+	local code = _verify_graph(func, scratch, err)
+	if code ~= ir.IrVerifyErrCode.OK then return _error(func, err, code, none) end
+
+	local values = func.vals as *const ir.IrVal
+	local i: u32 = 0
+	while i < func.val_len do
+		local value = &values[i]
+		err.val_id = i as i32
+		local origin = value.origin_idx
+		if func.origin_len ~= 0 and origin >= func.origin_len then return _error(func, err, ir.IrVerifyErrCode.BAD_ORIGIN, origin) end
+		if type_width(value.width as u64) == 0 then return _error(func, err, ir.IrVerifyErrCode.BAD_WIDTH, origin) end
+		if value.fixed_role == semir.RegRole.S5 as u8 and (value.flags & ir.IRVF_PINNED) == 0 then
+			return _error(func, err, ir.IrVerifyErrCode.PIN_CLOBBER, origin)
+		end
+		if value.def_block ~= -1 and (value.def_block < 0 or value.def_block as u32 >= func.block_len) then
+			return _error(func, err, ir.IrVerifyErrCode.BAD_DEF, origin)
+		end
+		i += 1
+	end
+	err.val_id = -1
+	local instructions = func.insts as *const ir.IrInst
+	i = 0
+	while i < func.block_len do
+		local block = &blocks[i]
+		err.block_id = i as i32
+		local index = block.first_inst
+		while index < block.first_inst + block.inst_count do
+			err.inst_idx = index as i32
+			local inst = &instructions[index]
+			code = _verify_inst(func, inst, scratch, err)
+			if code ~= ir.IrVerifyErrCode.OK then return _error(func, err, code, inst.origin_idx) end
+			index += 1
+		end
+		i += 1
+	end
+	err.inst_idx = -1
+	local arguments = func.block_args as *const ir.IrBlockArg
+	i = 0
+	while i < func.barg_len do
+		local arg = &arguments[i]
+		code = _verify_argument(func, arg, scratch, err)
+		if code ~= ir.IrVerifyErrCode.OK then return _error(func, err, code, arg.origin_idx) end
+		i += 1
+	end
+	func.flags |= ir.IRFF_VERIFIED
+	return 1
+end
+
+end
