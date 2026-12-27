@@ -588,8 +588,25 @@ struct State
 	emit_vapor_path:   u64
 	solver_budget:     u64
 	solver_id:         u64
+	cache_lowered_fns: u64
+	cache_encoded_fns: u64
+	cache_relinked_fns: u64
+	cache_img_hit:     u64
+	cache_frag_hits:   u64
+	cache_frag_misses: u64
+	cache_fn_log:      u64
+	cache_fn_log_len:  u64
+	cache_fn_log_cap:  u64
+	neg_probes:        u64
+	neg_probe_len:     u64
+	neg_probe_cap:     u64
+	frag_caps:         u64
+	frag_cap_len:      u64
+	frag_cap_cap:      u64
+	par_fn_workers:    u64
+	cache_report_path: u64
 end
-assert State.SIZE == 2072
+assert State.SIZE == 2208
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -861,6 +878,23 @@ ST_CROSS_CHECK       = State.cross_check_solver
 ST_EMIT_VAPOR        = State.emit_vapor_path
 ST_SOLVER_BUDGET     = State.solver_budget
 ST_SOLVER_ID         = State.solver_id
+ST_CACHE_LOWERED_FNS = State.cache_lowered_fns
+ST_CACHE_ENCODED_FNS = State.cache_encoded_fns
+ST_CACHE_RELINKED_FNS = State.cache_relinked_fns
+ST_CACHE_IMG_HIT     = State.cache_img_hit
+ST_CACHE_FRAG_HITS   = State.cache_frag_hits
+ST_CACHE_FRAG_MISSES = State.cache_frag_misses
+ST_CACHE_FN_LOG      = State.cache_fn_log
+ST_CACHE_FN_LOG_LEN  = State.cache_fn_log_len
+ST_CACHE_FN_LOG_CAP  = State.cache_fn_log_cap
+ST_NEG_PROBES        = State.neg_probes
+ST_NEG_PROBE_LEN     = State.neg_probe_len
+ST_NEG_PROBE_CAP     = State.neg_probe_cap
+ST_FRAG_CAPS         = State.frag_caps
+ST_FRAG_CAP_LEN      = State.frag_cap_len
+ST_FRAG_CAP_CAP      = State.frag_cap_cap
+ST_PAR_FN_WORKERS    = State.par_fn_workers
+ST_CACHE_REPORT_PATH = State.cache_report_path
 ST_SIZE            = State.SIZE
 
 // Source origin kinds (ST_CUR_SRC_ORIGIN)
@@ -878,6 +912,8 @@ CACHEF_DISABLED         = 1
 CACHEF_FORCE_ALL_PASSES = 2
 CACHEF_EXPLAIN          = 4
 CACHEF_SCHED_REVERSE    = 8
+CACHEF_NO_IMG_CACHE     = 16
+CACHEF_REPORT           = 32
 
 // Optimizer stream facts (ST_OPT_FACTS)
 OPTF_HAS_SUGAR     = 1
@@ -905,6 +941,92 @@ CSTAT_MISS_TARGET   = 4
 CSTAT_MISS_CORRUPT  = 5
 CSTAT_DISABLED      = 6
 CSTAT_PARTIAL_RELOC = 7
+CSTAT_FRAG_HIT      = 8
+
+// Relocatable function fragment fixup kinds (FragFixup.kind)
+FIX_NONE         = 0
+FIX_X64_REL32    = 1
+FIX_X64_RIP32    = 2
+FIX_X64_ABS64    = 3
+FIX_A64_BL26     = 4
+FIX_A64_B26      = 5
+FIX_A64_COND19   = 6
+FIX_A64_ADRP21   = 7
+FIX_A64_ADD_LO12 = 8
+FIX_A64_ADR21    = 9
+FIX_A64_LDR19    = 10
+FIX_DATA_ABS64   = 11
+
+// Incremental per-function event actions (CacheFnEvent.action)
+CFN_ACT_REUSED    = 1
+CFN_ACT_LOWERED   = 2
+CFN_ACT_RELINKED  = 3
+CFN_ACT_REPROVED  = 4
+CFN_ACT_PROOF_HIT = 5
+
+struct FragFixup, layout=c
+	off:      u32
+	kind:     u16
+	flags:    u16
+	addend:   i64
+	sym_mod:  u64
+	sym_name: u64
+end
+assert FragFixup.SIZE == 32
+
+struct FragSrcMap, layout=c
+	rel_start: u32
+	rel_end:   u32
+	line:      u64
+	file:      u64
+end
+assert FragSrcMap.SIZE == 24
+
+struct LoadedFrag, layout=c
+	code_ptr:     u64
+	code_len:     u64
+	fixups:       u64
+	fixup_len:    u64
+	smaps:        u64
+	smap_len:     u64
+	align_pow2:   u64
+	align_fill:   u64
+	sym_name:     u64
+	mod_idx:      u64
+	cost_code:    u64
+	cost_stack:   u64
+	cost_spills:  u64
+	cost_calls:   u64
+	cost_flags:   u64
+	proof_status: u64
+end
+assert LoadedFrag.SIZE == 128
+
+struct FragCapture, layout=c
+	sym_name:   u64
+	mod_idx:    u64
+	fn_sym_idx: u64
+	start_stmt: u64
+	end_stmt:   u64
+	plan_idx:   u64
+	align_pow2: u64
+	align_fill: u64
+	cacheable:  u64
+	reason:     u64
+	iface_hash: u8[32]
+	impl_hash:  u8[32]
+	proof_hash: u8[32]
+	frag_key:   u8[32]
+end
+assert FragCapture.SIZE == 208
+
+struct CacheFnEvent, layout=c
+	sym_name: u64
+	mod_idx:  u64
+	action:   u64
+	reason:   u64
+end
+assert CacheFnEvent.SIZE == 32
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
 MAM_FILE       = 0
@@ -1473,8 +1595,9 @@ enum StmtKind
 	RESERVE
 	INSN
 	EMIT_REG
+	FRAG
 end
-assert StmtKind.COUNT == 9
+assert StmtKind.COUNT == 10
 
 STMT_LABEL    = StmtKind.LABEL
 STMT_ANCHOR   = StmtKind.ANCHOR
@@ -1485,6 +1608,7 @@ STMT_PADTO    = StmtKind.PADTO
 STMT_RESERVE  = StmtKind.RESERVE
 STMT_INSN     = StmtKind.INSN
 STMT_EMIT_REG = StmtKind.EMIT_REG
+STMT_FRAG     = StmtKind.FRAG
 
 struct Stmt
 	kind:     u32

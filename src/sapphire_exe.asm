@@ -111,6 +111,9 @@ include once "compiler/ir/direct_shader.asm" as direct_shader
 include once "compiler/ir/direct_expr.asm" as direct_expr
 include once "compiler/ir/direct_stmt.asm" as direct_stmt
 include once "compiler/ir/direct_lower.asm" as direct_lower
+include once "host/cache.asm" as cache
+include once "host/frag_cache.asm" as frag_cache
+include once "compiler/machine/parallel.asm" as parallel
 align 4
 include once "lexer.asm"
 align 4
