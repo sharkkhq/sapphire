@@ -348,4 +348,66 @@ assert r["target"] and r["calls"] == 0 and r["syscalls"] == 0 and r["allocations
 PY
 echo "  PASS: sapphire inspect cost (human + JSON) verified!"
 
+echo "=== 5. Offline Embedded Unown, Plan Explainability, --emit-vapor & CLI vs serve Parity ==="
+# 5a. Plan explainability (solver_backend + solver_id)
+"$KY" inspect plan --json "$TMP/pos.asm" > "$TMP/plan.json"
+python3 - "$TMP/plan.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d.get("solver_backend") in ("embedded", "external", "none"), d
+assert "solver_id" in d, d
+PY
+SAPPHIRE_SOLVER=/usr/bin/unown "$KY" inspect plan --json "$TMP/pos.asm" > "$TMP/plan_ext.json"
+python3 - "$TMP/plan_ext.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["solver_backend"] == "external" and d["solver_id"] == "/usr/bin/unown", d
+PY
+echo "  PASS: inspect plan reports solver_backend & solver_id!"
+
+# 5b. Offline embedded Unown (--no-cache, PATH=/usr/bin:/bin)
+env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="/usr/bin:/bin" \
+	"$KY" prove --no-cache --target sysv_x64 --check-mem --json "$TMP/pos.asm" > "$TMP/pos_offline.json"
+python3 - "$TMP/pos_offline.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["ok"] is True and d["summary"]["proven"] == 5 and d["summary"]["violated"] == 0, d
+PY
+
+# 5c. --emit-vapor concrete witness & provenance on buggy_add
+if env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="/usr/bin:/bin" \
+	"$KY" prove --no-cache --target sysv_x64 --emit-vapor "$TMP/ovf.vapor" --json "$TMP/neg_ovf.asm" > "$TMP/neg_ovf.json" 2>&1; then
+	echo "FAIL: neg_ovf should be VIOLATED offline"
+	exit 1
+fi
+python3 - "$TMP/neg_ovf.json" "$TMP/ovf.vapor" <<'PY'
+import json, os, sys
+d = json.load(open(sys.argv[1]))
+assert d["ok"] is False and d["summary"]["violated"] == 1, d
+r = d["routines"][0]
+assert r["status"] == "violated" and (r.get("witness") or r.get("counterexample")), r
+assert os.path.isfile(sys.argv[2]) and os.path.getsize(sys.argv[2]) > 0, "missing vapor file"
+PY
+echo "  PASS: offline embedded Unown & --emit-vapor verified!"
+
+# 5d. CLI vs serve verification parity (including warm state isolation across consecutive requests)
+printf '%s\n%s\n%s\n%s\n' \
+	"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"check\",\"params\":{\"file\":\"$TMP/pos.asm\",\"target\":\"sysv_x64\",\"prove\":true,\"check_mem\":true}}" \
+	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"prove\",\"params\":{\"file\":\"$TMP/neg_ovf.asm\",\"target\":\"sysv_x64\"}}" \
+	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"prove\",\"params\":{\"file\":\"$TMP/pos.asm\",\"target\":\"sysv_x64\",\"check_mem\":true}}" \
+	'{"jsonrpc":"2.0","id":4,"method":"shutdown","params":{}}' \
+	| "$KY" serve --no-cache > "$TMP/serve_prove.jsonl"
+python3 - "$TMP/pos_offline.json" "$TMP/neg_ovf.json" "$TMP/serve_prove.jsonl" <<'PY'
+import json, sys
+cli_pos = json.load(open(sys.argv[1]))
+cli_neg = json.load(open(sys.argv[2]))
+resps = [json.loads(line) for line in open(sys.argv[3]) if line.strip()]
+by_id = {r["id"]: r["result"] for r in resps if "result" in r}
+assert by_id[1]["ok"] == cli_pos["ok"] and by_id[1]["summary"] == cli_pos["summary"], (by_id[1], cli_pos)
+assert by_id[2]["ok"] == cli_neg["ok"] and by_id[2]["summary"] == cli_neg["summary"], (by_id[2], cli_neg)
+assert by_id[3]["ok"] == cli_pos["ok"] and by_id[3]["summary"] == cli_pos["summary"], (by_id[3], cli_pos)
+assert by_id[4] == {"shutdown": True}, by_id[4]
+PY
+echo "  PASS: CLI vs serve verification parity & warm isolation verified!"
+
 echo "ALL PROVE CORE TESTS PASSED"

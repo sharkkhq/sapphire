@@ -251,4 +251,44 @@ fi
 grep -q 'invalid function contract' "$TMP/bad_pred.out"
 echo "  PASS: non-bool loop invariant rejected by Hydro sema"
 
+echo "=== 7. Offline Embedded Unown (no external unown/z3 on PATH, --no-cache) & --emit-vapor ==="
+# Create an isolated PATH with no unown or z3 binaries
+NO_SOLVER_BIN="$TMP/no_solver_bin"
+mkdir -p "$NO_SOLVER_BIN"
+for cmd in sh bash cat grep sed mktemp rm chmod; do
+	p="$(command -v "$cmd" 2>/dev/null || true)"
+	if [ -n "$p" ]; then ln -sf "$p" "$NO_SOLVER_BIN/$cmd"; fi
+done
+
+# 7a. Prove nontrivial writer.put_byte (< capacity) completely offline with --no-cache
+env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$NO_SOLVER_BIN:/usr/bin:/bin" \
+	"$SAP" prove --no-cache --target sysv_x64 --check-mem --json "$TMP/writer_ok_drv.asm" > "$TMP/writer_offline_ok.json"
+python3 - "$TMP/writer_offline_ok.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["ok"] is True and d["summary"]["proven"] == 1 and d["summary"]["violated"] == 0, d
+PY
+echo "  PASS: writer.put_byte (< capacity) PROVEN offline with --no-cache and no external solver"
+
+# 7b. Mutated writer.put_byte (<= capacity) produces concrete counterexample + --emit-vapor provenance
+if env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$NO_SOLVER_BIN:/usr/bin:/bin" \
+	"$SAP" prove --no-cache --target sysv_x64 --check-mem --emit-vapor "$TMP/writer_bug.vapor" --json \
+	"$TMP/writer_bug_drv.asm" > "$TMP/writer_offline_bug.json" 2>&1; then
+	echo "FAIL: mutated writer.put_byte (<= capacity) should be VIOLATED offline!"
+	exit 1
+fi
+python3 - "$TMP/writer_offline_bug.json" "$TMP/writer_bug.vapor" <<'PY'
+import json, os, sys
+d = json.load(open(sys.argv[1]))
+assert d["ok"] is False and d["summary"]["violated"] == 1, d
+r = d["routines"][0]
+assert r["status"] == "violated", r
+assert r.get("witness") or r.get("counterexample"), f"missing concrete witness: {r}"
+vapor_path = sys.argv[2]
+assert os.path.isfile(vapor_path) and os.path.getsize(vapor_path) > 0, f"missing --emit-vapor output: {vapor_path}"
+vtxt = open(vapor_path).read()
+assert "put_byte" in vtxt or "witness" in vtxt or "fail_offset" in vtxt or "fail_insn" in vtxt, vtxt
+PY
+echo "  PASS: mutated writer.put_byte (<= capacity) caught offline with concrete witness & --emit-vapor provenance"
+
 echo "=== ALL MILESTONE 4 HYDRO VERIFICATION TESTS PASSED ==="

@@ -274,4 +274,22 @@ fi
 grep -q '\[UNPROVEN\] unsup_insn' "$TMP/trans_unsup.out"
 echo "  PASS: Source-to-machine translation validation (--trans-val & --profile verified) verified!"
 
+echo "=== 7. CLI vs serve --trans-val & --profile verified Parity ==="
+"$KY" prove --no-cache --profile verified --target sysv_x64 --json "$TMP/trans_ok.asm" > "$TMP/cli_ver.json"
+printf '%s\n%s\n%s\n' \
+	"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"check\",\"params\":{\"file\":\"$TMP/trans_ok.asm\",\"target\":\"sysv_x64\",\"profile\":\"verified\"}}" \
+	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"check\",\"params\":{\"file\":\"$TMP/trans_ok.asm\",\"target\":\"sysv_x64\",\"trans_val\":true}}" \
+	'{"jsonrpc":"2.0","id":3,"method":"shutdown","params":{}}' \
+	| "$KY" serve --no-cache > "$TMP/serve_ver.jsonl"
+python3 - "$TMP/cli_ver.json" "$TMP/serve_ver.jsonl" <<'PY'
+import json, sys
+cli_v = json.load(open(sys.argv[1]))
+resps = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
+by_id = {r["id"]: r["result"] for r in resps if "result" in r}
+assert cli_v["ok"] is True and by_id[1]["ok"] is True, (cli_v, by_id[1])
+assert by_id[2]["ok"] is True and by_id[2].get("mode") == "trans-val", by_id[2]
+assert by_id[3] == {"shutdown": True}, by_id[3]
+PY
+echo "  PASS: serve --profile verified and --trans-val parity verified!"
+
 echo "ALL EQUIVALENCE & TRANSLATION VALIDATION TESTS PASSED"

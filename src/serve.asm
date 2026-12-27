@@ -119,6 +119,35 @@ contract _js_parse_bool
 	stack_net 0
 end
 
+contract _js_parse_u64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg3, abi.arg4, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _serve_join_csv
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _serve_u64_to_cstr
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _op_prove
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _js_parse_str_arr
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
@@ -820,6 +849,153 @@ _js_parse_bool:
 			ret
 		end
 		r0 = defv
+		ret
+	end
+
+align 4
+// _js_parse_u64(arg0=val_start, arg1=val_end) -> ret0=val, ret1=ok(0/1)
+_js_parse_u64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, p @ abi.arg3, endp @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		assert_distinct r0, r1
+		p = a0
+		endp = a1
+		if p == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if p >=u endp then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		// Optional surrounding quotes
+		t0:32 = mem8[p]
+		if t0:32 == '"' then
+			p += 1
+			if p >=u endp then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+		end
+		r0 = 0
+		r1 = 0
+		.jpu_lp:
+		if p >=u endp then
+			ret
+		end
+		t0:32 = mem8[p]
+		if t0:32 == '"' then
+			ret
+		end
+		if t0:32 <u '0' then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if t0:32 >u '9' then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		t0 -= '0'
+		t1 = r0
+		r0 <<= 3
+		t1 <<= 1
+		r0 += t1
+		r0 += t0
+		r1 = 1
+		p += 1
+		goto .jpu_lp
+	end
+
+align 4
+// _serve_join_csv(arg0=cstr* arr, arg1=count) -> ret0=comma-joined cstr (or 0)
+_serve_join_csv:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let arr @ abi.s0, cnt @ abi.s1, tot @ abi.s2, idx @ abi.s3, dst @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(outp: u64), align 16
+			arr = a0
+			cnt = a1
+			if arr == 0 then
+				r0 = 0
+				goto .sjc_ret
+			end
+			if cnt == 0 then
+				r0 = 0
+				goto .sjc_ret
+			end
+			if cnt == 1 then
+				r0 = mem64[arr]
+				goto .sjc_ret
+			end
+			tot = 0
+			idx = 0
+			while idx <u cnt do
+				a0 = mem64[arr + idx * 8]
+				invoke sys.strlen
+				tot += r0
+				if idx >u 0 then
+					tot += 1
+				end
+				idx += 1
+			end
+			a0 = tot
+			a0 += 1
+			invoke sys.alloc
+			mem64[stack + frame.outp] = r0
+			dst = r0
+			idx = 0
+			while idx <u cnt do
+				if idx >u 0 then
+					t0 = ','
+					mem8[dst] = t0:32
+					dst += 1
+				end
+				t1 = mem64[arr + idx * 8]
+				.sjc_cp:
+				t0:32 = mem8[t1]
+				if t0:32 ~= 0 then
+					mem8[dst] = t0:32
+					dst += 1
+					t1 += 1
+					goto .sjc_cp
+				end
+				idx += 1
+			end
+			t0 = 0
+			mem8[dst] = t0:32
+			r0 = mem64[stack + frame.outp]
+			.sjc_ret:
+		end
+		ret
+	end
+
+align 4
+// _serve_u64_to_cstr(arg0=val) -> ret0=decimal cstr
+_serve_u64_to_cstr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let v @ abi.s0, sv_len @ abi.s1, sv_out @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			v = a0
+			sv_len = mem64[state + sapphire.ST_OUT_LEN]
+			a0 = v
+			invoke sys.out_dec
+			t0 = mem64[state + sapphire.ST_OUT_LEN]
+			t1 = t0
+			t1 -= sv_len
+			sv_out = mem64[state + sapphire.ST_OUT_BUF]
+			a0 = sv_out
+			a0 += sv_len
+			a1 = t1
+			invoke sys.strndup
+			mem64[state + sapphire.ST_OUT_LEN] = sv_len
+		end
 		ret
 	end
 
@@ -3698,6 +3874,520 @@ _serve_diag_store:
 	end
 
 align 4
+// _op_prove(arg0=ServeCtx*, arg1=ps, arg2=pe) -> ret0=code, ret1=err_cstr
+// Executes the exact CLI `sapphire prove --json` pipeline in an isolated child process,
+// honoring embedded Unown by default, profile/trans_val/solver/cross_check/solver_budget/emit_vapor.
+_op_prove:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ps @ abi.s0, pe @ abi.s1, ac @ abi.s2, fpath @ abi.s3, src_p @ abi.s4
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_l: u64, def_tgt: u64, tgts_csv: u64, only_csv: u64, is_ver: u64, spa: u8[sys.SPA_SIZE], argv: u64[48], obuf: u64, olen: u64), align 16
+			ps = a1
+			pe = a2
+			ac = 0
+			fpath = 0
+			src_p = 0
+			t0 = 0
+			mem64[stack + frame.src_l] = t0
+			mem64[stack + frame.tgts_csv] = t0
+			mem64[stack + frame.only_csv] = t0
+			mem64[stack + frame.is_ver] = t0
+			mem64[stack + frame.obuf] = t0
+			mem64[stack + frame.olen] = t0
+
+			// Resolve self executable path
+			invoke sys.readlink_exe
+			if r0 == 0 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_provefail
+				goto .opv_ret
+			end
+			addr_stack @t0, frame.argv
+			mem64[t0] = r0
+			ac = 1
+			addr.near @t1, srv_m_prove
+			mem64[t0 + ac * 8] = t1
+			ac += 1
+			addr.near @t1, srv_arg_json
+			mem64[t0 + ac * 8] = t1
+			ac += 1
+
+			// Parse optional targets / target (validate every target!)
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_targets
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			if r1 == 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_target
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
+				if r0 ~= 0 then
+					mem64[stack + frame.def_tgt] = r0
+					addr_stack @r0, frame.def_tgt
+					r1 = 1
+				end
+			end
+			if r1 >u 0 then
+				mem64[stack + frame.tgts_csv] = r0
+				mem64[stack + frame.only_csv] = r1
+				a0 := r0
+				a1 := r1
+				invoke _serve_validate_targets
+				if r0 == 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_badtgt
+					goto .opv_ret
+				end
+				a0 = mem64[stack + frame.tgts_csv]
+				a1 = mem64[stack + frame.only_csv]
+				invoke _serve_join_csv
+				if r0 ~= 0 then
+					addr_stack @t0, frame.argv
+					addr.near @t1, srv_arg_target
+					mem64[t0 + ac * 8] = t1
+					ac += 1
+					mem64[t0 + ac * 8] = r0
+					ac += 1
+				end
+			end
+
+			// Parse optional only (array or string)
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_only
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			if r1 >u 0 then
+				a0 := r0
+				a1 := r1
+				invoke _serve_join_csv
+			else
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_only
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
+			end
+			if r0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_only
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+				mem64[t0 + ac * 8] = r0
+				ac += 1
+			end
+
+			// Parse optional profile
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_profile
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 ~= 0 then
+				a0 := r0
+				addr.near @a1, srv_v_verified
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 1
+					mem64[stack + frame.is_ver] = t0
+					addr_stack @t0, frame.argv
+					addr.near @t1, srv_arg_profile
+					mem64[t0 + ac * 8] = t1
+					ac += 1
+					addr.near @t1, srv_v_verified
+					mem64[t0 + ac * 8] = t1
+					ac += 1
+				end
+			end
+
+			// Parse optional trans_val
+			t0 = mem64[stack + frame.is_ver]
+			if t0 == 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_trans_val
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				a2 = 0
+				invoke _js_parse_bool
+				if r0 ~= 0 then
+					addr_stack @t0, frame.argv
+					addr.near @t1, srv_arg_trans_val
+					mem64[t0 + ac * 8] = t1
+					ac += 1
+				end
+			end
+
+			// Parse boolean verification flags
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_chk_mem
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_chk_mem
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_chk_arith
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_chk_arith
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_chk_ct
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_chk_ct
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_cu
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_cu
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_stdpin
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_stdpin
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+			end
+
+			// Solver override (param > ST_TOOLS_UNOWN > embedded default; fallback to find_solver only if embedded disabled)
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_solver
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 == 0 then
+				r0 = mem64[state + sapphire.ST_TOOLS_UNOWN]
+			end
+			if r0 == 0 then
+				invoke unown_solver.is_available
+				if r0 == 0 then
+					a0 = 0
+					invoke sys.find_solver
+				else
+					r0 = 0
+				end
+			end
+			if r0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_solver
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+				mem64[t0 + ac * 8] = r0
+				ac += 1
+			end
+
+			// Cross-check solver (param > ST_CROSS_CHECK)
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_xcheck
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 == 0 then
+				r0 = mem64[state + sapphire.ST_CROSS_CHECK]
+			end
+			if r0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_xcheck
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+				mem64[t0 + ac * 8] = r0
+				ac += 1
+			end
+
+			// Emit VAPOR witness path (param > ST_EMIT_VAPOR)
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_emit_vapor
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 == 0 then
+				r0 = mem64[state + sapphire.ST_EMIT_VAPOR]
+			end
+			if r0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_vapor
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+				mem64[t0 + ac * 8] = r0
+				ac += 1
+			end
+
+			// Solver budget (param > ST_SOLVER_BUDGET)
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_sbudget
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_u64
+			if r1 == 0 then
+				r0 = mem64[state + sapphire.ST_SOLVER_BUDGET]
+			end
+			if r0 ~= 0 then
+				a0 := r0
+				invoke _serve_u64_to_cstr
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_sbudget
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+				mem64[t0 + ac * 8] = r0
+				ac += 1
+			end
+
+			// Propagate serve cache/std settings
+			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+			t0 &= sapphire.CACHEF_DISABLED
+			if t0 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @t1, srv_arg_nocache
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+			end
+			t1 = mem64[state + sapphire.ST_CACHE_DIR]
+			if t1 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @a0, srv_arg_cachedir
+				mem64[t0 + ac * 8] = a0
+				ac += 1
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+			end
+			t1 = mem64[state + sapphire.ST_STD_DIR]
+			if t1 ~= 0 then
+				addr_stack @t0, frame.argv
+				addr.near @a0, srv_arg_std
+				mem64[t0 + ac * 8] = a0
+				ac += 1
+				mem64[t0 + ac * 8] = t1
+				ac += 1
+			end
+
+			// Parse file and optional source
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_file
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			fpath = r0
+
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_source
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			src_p = r0
+			mem64[stack + frame.src_l] = r1
+
+			if src_p ~= 0 then
+				if fpath ~= 0 then
+					a0 = fpath
+					addr.near @a1, fix.fix_s_dash
+					invoke sys.streq
+					if r0 == 0 then
+						a0 = fpath
+						invoke fix._dirname_of
+						if r0 ~= 0 then
+							addr_stack @t0, frame.argv
+							addr.near @t1, srv_arg_basedir
+							mem64[t0 + ac * 8] = t1
+							ac += 1
+							mem64[t0 + ac * 8] = r0
+							ac += 1
+						end
+					end
+				end
+				addr.near @fpath, fix.fix_s_dash
+			else
+				if fpath == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .opv_ret
+				end
+			end
+
+			addr_stack @t0, frame.argv
+			mem64[t0 + ac * 8] = fpath
+			ac += 1
+			t1 = 0
+			mem64[t0 + ac * 8] = t1
+
+			// Execute child via sys.spawn_pipe
+			addr_stack @a0, frame.spa
+			t1 = mem64[t0]
+			mem64[a0 + sys.SPA_EXE] = t1
+			mem64[a0 + sys.SPA_ARGV] = t0
+			mem64[a0 + sys.SPA_IN_BUF] = src_p
+			t1 = mem64[stack + frame.src_l]
+			mem64[a0 + sys.SPA_IN_LEN] = t1
+			addr_stack @t1, frame.obuf
+			mem64[a0 + sys.SPA_OUT_BUF] = t1
+			addr_stack @t1, frame.olen
+			mem64[a0 + sys.SPA_OUT_LEN] = t1
+			movi @t1, 60000
+			mem64[a0 + sys.SPA_TIMEOUT] = t1
+			invoke sys.spawn_pipe
+			if r0 <s 0 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_provefail
+				goto .opv_ret
+			end
+
+			// Trim trailing newlines/CR from captured JSON
+			src_p = mem64[stack + frame.obuf]
+			ac = mem64[stack + frame.olen]
+			while ac >u 0 do
+				t0 = ac
+				t0 -= 1
+				t1:32 = mem8[src_p + t0]
+				if t1:32 == 10 then
+					ac -= 1
+				elseif t1:32 == 13 then
+					ac -= 1
+				else
+					break
+				end
+			end
+			if ac == 0 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_provefail
+				goto .opv_ret
+			end
+
+			// Check if multi-line NDJSON (specifically `}\n{` between multiple target objects) -> wrap in JSON array
+			t0 = 0
+			fpath = 0
+			while t0 <u ac do
+				t1:32 = mem8[src_p + t0]
+				if t1:32 == 10 then
+					a0 = t0
+					a0 += 1
+					if a0 <u ac then
+						a1:32 = mem8[src_p + a0]
+						if a1:32 == '{' then
+							fpath = 1
+							break
+						end
+					end
+				end
+				t0 += 1
+			end
+
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			if fpath == 0 then
+				// Single JSON object: strip embedded newlines cleanly
+				fpath = 0
+				while fpath <u ac do
+					t1:32 = mem8[src_p + fpath]
+					if t1:32 ~= 10 then
+						if t1:32 ~= 13 then
+							a0 = t1
+							invoke sys.out_push_byte
+						end
+					end
+					fpath += 1
+				end
+			else
+				a0 = '['
+				invoke sys.out_push_byte
+				fpath = 0
+				while fpath <u ac do
+					t1:32 = mem8[src_p + fpath]
+					if t1:32 == 10 then
+						a0 = fpath
+						a0 += 1
+						if a0 <u ac then
+							a1:32 = mem8[src_p + a0]
+							if a1:32 == '{' then
+								a0 = ','
+								invoke sys.out_push_byte
+							end
+						end
+					elseif t1:32 ~= 13 then
+						a0 = t1
+						invoke sys.out_push_byte
+					end
+					fpath += 1
+				end
+				a0 = ']'
+				invoke sys.out_push_byte
+			end
+
+			r0 = 0
+			r1 = 0
+			.opv_ret:
+		end
+		ret
+	end
+
+align 4
 // _op_check(arg0=ServeCtx*, arg1=ps, arg2=pe) -> ret0=code, ret1=err_cstr
 // Supports single `file` (+ optional `source`) OR batch `files: string[]`, across 1..N `targets: string[]`.
 _op_check:
@@ -3710,6 +4400,57 @@ _op_check:
 			mem64[stack + frame.sctx] = a0
 			ps = a1
 			pe = a2
+
+			// Route prove / trans_val / profile=="verified" through the formal verification engine
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_prove
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				a0 = mem64[stack + frame.sctx]
+				a1 = ps
+				a2 = pe
+				invoke _op_prove
+				goto .oc_ret
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_trans_val
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			a2 = 0
+			invoke _js_parse_bool
+			if r0 ~= 0 then
+				a0 = mem64[stack + frame.sctx]
+				a1 = ps
+				a2 = pe
+				invoke _op_prove
+				goto .oc_ret
+			end
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_profile
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 ~= 0 then
+				a0 := r0
+				addr.near @a1, srv_v_verified
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.sctx]
+					a1 = ps
+					a2 = pe
+					invoke _op_prove
+					goto .oc_ret
+				end
+			end
 
 			// Parse targets (validate every target!)
 			a0 = ps
@@ -5420,6 +6161,28 @@ _serve_exec_tool:
 				goto .set_ret
 			end
 
+			// 3b. sapphire_prove / prove
+			a0 = nm
+			addr.near @a1, srv_t_prove
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = sctx
+				a1 = ps
+				a2 = pe
+				invoke _op_prove
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_prove
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = sctx
+				a1 = ps
+				a2 = pe
+				invoke _op_prove
+				goto .set_ret
+			end
+
 			// 4. sapphire_fix / fix
 			a0 = nm
 			addr.near @a1, srv_t_fix
@@ -6363,7 +7126,7 @@ srv_rpc_end1:    byte "}\n", 0
 srv_rpc_end2:    byte "}}\n", 0
 
 srv_r_pong:      byte "{\"pong\":true}", 0
-srv_r_init:      byte "{\"server\":\"sapphire\",\"version\":\"0.29.0\",\"methods\":[\"ping\",\"initialize\",\"shutdown\",\"api.search\",\"api.outline\",\"query.abi\",\"query.ident\",\"query.symbol\",\"query.state\",\"query.scope\",\"check\",\"fix\",\"project.open\",\"project.apply\",\"scaffold\",\"tools/list\",\"tools/call\"]}", 0
+srv_r_init:      byte "{\"server\":\"sapphire\",\"version\":\"0.29.0\",\"methods\":[\"ping\",\"initialize\",\"shutdown\",\"api.search\",\"api.outline\",\"query.abi\",\"query.ident\",\"query.symbol\",\"query.state\",\"query.scope\",\"check\",\"prove\",\"fix\",\"project.open\",\"project.apply\",\"scaffold\",\"plan\",\"tools/list\",\"tools/call\"]}", 0
 srv_r_shut:      byte "{\"shutdown\":true}", 0
 
 srv_s_lbrace:    byte "{", 0
@@ -6408,8 +7171,40 @@ srv_t_popen:     byte "sapphire_project_open", 0
 srv_t_papply:    byte "sapphire_project_apply", 0
 srv_t_scaff:     byte "sapphire_scaffold", 0
 srv_t_plan:      byte "sapphire_plan", 0
+srv_t_prove:     byte "sapphire_prove", 0
+srv_m_prove:     byte "prove", 0
 srv_k_bin:       byte "bin", 0
+srv_k_prove:     byte "prove", 0
+srv_k_trans_val: byte "trans_val", 0
+srv_k_profile:   byte "profile", 0
+srv_k_solver:    byte "solver", 0
+srv_k_xcheck:    byte "cross_check", 0
+srv_k_sbudget:   byte "solver_budget", 0
+srv_k_emit_vapor: byte "emit_vapor", 0
+srv_k_chk_mem:   byte "check_mem", 0
+srv_k_chk_arith: byte "check_arith", 0
+srv_k_chk_ct:    byte "check_ct", 0
+srv_v_verified:  byte "verified", 0
+srv_arg_json:    byte "--json", 0
+srv_arg_target:  byte "--target", 0
+srv_arg_only:    byte "--only", 0
+srv_arg_profile: byte "--profile", 0
+srv_arg_trans_val: byte "--trans-val", 0
+srv_arg_chk_mem: byte "--check-mem", 0
+srv_arg_chk_arith: byte "--check-arith", 0
+srv_arg_chk_ct:  byte "--check-ct", 0
+srv_arg_cu:      byte "--check-unemitted", 0
+srv_arg_stdpin:  byte "--std-pin", 0
+srv_arg_solver:  byte "--solver", 0
+srv_arg_xcheck:  byte "--cross-check", 0
+srv_arg_vapor:   byte "--emit-vapor", 0
+srv_arg_sbudget: byte "--solver-budget", 0
+srv_arg_nocache: byte "--no-cache", 0
+srv_arg_cachedir: byte "--cache-dir", 0
+srv_arg_std:     byte "-S", 0
+srv_arg_basedir: byte "--base-dir", 0
 srv_e_planfail:  byte "plan resolution failed", 0
+srv_e_provefail: byte "formal verification failed", 0
 
 srv_j_srchs:     byte "\"searches\":[", 0
 srv_j_outls:     byte "\"outlines\":[", 0
@@ -6430,7 +7225,8 @@ srv_mcp_tools_list:
 	byte "{\"tools\":["
 	byte "{\"name\":\"sapphire_api\",\"description\":\"Search warm std/ API index (query/queries) and/or outline .asm files (file/files). Returns compact JSON.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"queries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"filter\":{\"type\":\"string\"}}}},"
 	byte "{\"name\":\"sapphire_query\",\"description\":\"Query ABI register maps (abi), identifier legality (ident), symbol metadata (symbol), line register state (state), or legal identifiers in scope (scope).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"abi\",\"ident\",\"symbol\",\"state\",\"scope\"]},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"target\":{\"type\":\"string\"},\"names\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"name\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"line\":{\"type\":[\"integer\",\"string\"]},\"prefix\":{\"type\":\"string\"}},\"required\":[\"kind\"]}},"
-	byte "{\"name\":\"sapphire_check\",\"description\":\"Check .asm or .hydro files or inline assembly across one or more target ABIs.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"source\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
+	byte "{\"name\":\"sapphire_check\",\"description\":\"Check .asm or .hydro files or inline assembly across one or more target ABIs (supports formal verification via prove/trans_val/profile=verified).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"source\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"profile\":{\"type\":\"string\",\"enum\":[\"fast\",\"strict\",\"stdlib\",\"verified\"]},\"prove\":{\"type\":\"boolean\"},\"trans_val\":{\"type\":\"boolean\"},\"solver\":{\"type\":\"string\"},\"cross_check\":{\"type\":\"string\"},\"solver_budget\":{\"type\":\"integer\"},\"emit_vapor\":{\"type\":\"string\"},\"check_mem\":{\"type\":\"boolean\"},\"check_arith\":{\"type\":\"boolean\"},\"check_ct\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
+	byte "{\"name\":\"sapphire_prove\",\"description\":\"Run formal SMT verification (using embedded Unown by default) with CLI --json parity.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"profile\":{\"type\":\"string\",\"enum\":[\"fast\",\"strict\",\"stdlib\",\"verified\"]},\"trans_val\":{\"type\":\"boolean\"},\"solver\":{\"type\":\"string\"},\"cross_check\":{\"type\":\"string\"},\"solver_budget\":{\"type\":\"integer\"},\"emit_vapor\":{\"type\":\"string\"},\"check_mem\":{\"type\":\"boolean\"},\"check_arith\":{\"type\":\"boolean\"},\"check_ct\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"}}}},"
 	byte "{\"name\":\"sapphire_fix\",\"description\":\"Proof-gated transactional repair for .asm files (zero auto-weakening, idempotent, multi-ABI).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"write\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
 	byte "{\"name\":\"sapphire_project_open\",\"description\":\"Open a lossless editable routine/struct projection lens with BLAKE3 hashes, byte spans, and callees.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"}},\"required\":[\"file\",\"symbol\"]}},"
 	byte "{\"name\":\"sapphire_project_apply\",\"description\":\"Optimistic-locked, proof-gated splice of an edited routine/struct projection back into its canonical .asm file.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"expected_file_hash\":{\"type\":\"string\"},\"view\":{\"type\":\"string\"},\"contract\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"auto_fix\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"require_proof\":{\"type\":\"boolean\"},\"write\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}},\"required\":[\"file\",\"symbol\"]}},"

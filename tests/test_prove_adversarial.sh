@@ -339,4 +339,85 @@ fi
 grep -q '\[UNPROVEN\] need_solver' "$TMP/adv10_fail.out"
 echo "  PASS: Adv 10 blocked (missing/crashing solver fails closed as UNPROVEN)!"
 
-echo "ALL 10 ADVERSARIAL SOUNDNESS REGRESSION TESTS PASSED"
+echo "=== Adv 11. Cross-Check Disagreement MUST Fail Closed (Never Pick Whichever Passes) ==="
+cat > "$TMP/disagree_solver.sh" <<'EOF'
+#!/usr/bin/env bash
+# Synthetic mock solver that always claims SAT (disagreeing with UNSAT proofs)
+while IFS= read -r line; do
+	case "$line" in
+		*"(check-sat)"*) echo "sat" ;;
+		*"(get-model)"*) echo "(model)" ;;
+		*"(exit)"*) exit 0 ;;
+	esac
+done
+EOF
+chmod +x "$TMP/disagree_solver.sh"
+if "$KY" prove --no-cache --target sysv_x64 --cross-check "$TMP/disagree_solver.sh" "$TMP/adv10.asm" > "$TMP/adv11_dis.out" 2>&1; then
+	echo "FAIL: Adv 11 cross-check disagreement must fail closed (never pick whichever passes)!"
+	cat "$TMP/adv11_dis.out"
+	exit 1
+fi
+grep -qE '\[UNPROVEN\]|disagree' "$TMP/adv11_dis.out"
+echo "  PASS: Adv 11a blocked (synthetic disagreeing cross-check solver rejected)!"
+
+# If an independent external solver (unown or z3) is installed, verify agreeing cross-check passes
+EXT_SOLVER="$(command -v unown 2>/dev/null || command -v z3 2>/dev/null || true)"
+if [ -n "$EXT_SOLVER" ]; then
+	"$KY" prove --no-cache --target sysv_x64 --cross-check "$EXT_SOLVER" "$TMP/adv10.asm" > "$TMP/adv11_ok.out"
+	grep -q '\[PROVEN  \] need_solver' "$TMP/adv11_ok.out"
+	echo "  PASS: Adv 11b agreeing cross-check with $EXT_SOLVER succeeded!"
+fi
+
+echo "=== Adv 12. Resource Exhaustion (--solver-budget 1) MUST Fail Closed as UNPROVEN ==="
+cat > "$TMP/adv12_hard.asm" <<'EOF'
+org 0x400000
+contract mul_comm
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+	ensures   abi.ret0 == (old(abi.arg0) * old(abi.arg1))
+end
+mul_comm:
+	do
+		let a @ abi.arg0, b @ abi.arg1, t0 @ abi.t0, r @ abi.ret0
+		r := b
+		r *= a
+		t0 := a
+		t0 ^= b
+		t0 ^= b
+		if t0 ~= a then
+			r = 0
+		end
+		ret
+	end
+EOF
+if "$KY" prove --no-cache --target sysv_x64 --solver-budget 1 "$TMP/adv12_hard.asm" > "$TMP/adv12.out" 2>&1; then
+	echo "FAIL: Adv 12 --solver-budget 1 should exhaust budget and report UNPROVEN"
+	cat "$TMP/adv12.out"
+	exit 1
+fi
+grep -q '\[UNPROVEN\] mul_comm' "$TMP/adv12.out"
+if SAPPHIRE_SOLVER_BUDGET=1 "$KY" prove --no-cache --target sysv_x64 "$TMP/adv12_hard.asm" > "$TMP/adv12_env.out" 2>&1; then
+	echo "FAIL: Adv 12 SAPPHIRE_SOLVER_BUDGET=1 should exhaust budget and report UNPROVEN"
+	cat "$TMP/adv12_env.out"
+	exit 1
+fi
+grep -q '\[UNPROVEN\] mul_comm' "$TMP/adv12_env.out"
+echo "  PASS: Adv 12 blocked (--solver-budget 1 / SAPPHIRE_SOLVER_BUDGET=1 fail closed as UNPROVEN)!"
+
+echo "=== Adv 13. Non-Circular Offline Bootstrap (-D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1) ==="
+"$KY" build -D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1 src/sapphire.asm -o "$TMP/sapphire-noverify"
+chmod +x "$TMP/sapphire-noverify"
+env -u SAPPHIRE_SOLVER "$TMP/sapphire-noverify" inspect plan --json "$TMP/adv10.asm" > "$TMP/noverify_plan.json"
+python3 - "$TMP/noverify_plan.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["solver_backend"] == "none" and d["solver_id"] is None, d
+PY
+"$TMP/sapphire-noverify" build "$TMP/adv10.asm" -o "$TMP/adv10.bin"
+test -s "$TMP/adv10.bin"
+echo "  PASS: Adv 13 non-circular offline bootstrap (sapphire-noverify) verified!"
+
+echo "ALL 13 ADVERSARIAL SOUNDNESS REGRESSION TESTS PASSED"

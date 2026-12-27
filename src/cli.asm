@@ -157,6 +157,9 @@ OPT_CACHE_DIR        = 98
 OPT_JOBS             = 99
 OPT_NO_LEGACY_HYDRO_TEXT = 100
 OPT_LEGACY_HYDRO_TEXT = 101
+OPT_CROSS_CHECK      = 102
+OPT_EMIT_VAPOR       = 103
+OPT_SOLVER_BUDGET    = 104
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -849,6 +852,89 @@ capture_solver_env:
 						mem64[state + sapphire.ST_LOWER_STATS_FLAGS] = t1
 					end
 				end
+				a0 += 8
+				goto .cse_next
+			end
+			goto .cse_try7
+		end
+		a2:32 = mem8[a1]
+		if t1:32 ~= a2:32 then
+			goto .cse_try7
+		end
+		t0 += 1
+		a1 += 1
+		goto .cse_k6
+
+		.cse_try7:
+		a1 = mem64[a0]
+		addr.near @t0, cross_check_env_key
+		.cse_k7:
+		t1:32 = mem8[t0]
+		if t1:32 == 0 then
+			a2:32 = mem8[a1]
+			if a2:32 == '=' then
+				a1 += 1
+				a2:32 = mem8[a1]
+				if a2:32 ~= 0 then
+					t1 = mem64[state + sapphire.ST_CROSS_CHECK]
+					if t1 == 0 then
+						mem64[state + sapphire.ST_CROSS_CHECK] = a1
+					end
+				end
+				a0 += 8
+				goto .cse_next
+			end
+			goto .cse_try8
+		end
+		a2:32 = mem8[a1]
+		if t1:32 ~= a2:32 then
+			goto .cse_try8
+		end
+		t0 += 1
+		a1 += 1
+		goto .cse_k7
+
+		.cse_try8:
+		a1 = mem64[a0]
+		addr.near @t0, solver_budget_env_key
+		.cse_k8:
+		t1:32 = mem8[t0]
+		if t1:32 == 0 then
+			a2:32 = mem8[a1]
+			if a2:32 == '=' then
+				a1 += 1
+				a2:32 = mem8[a1]
+				if a2:32 >=u '0' then
+					if a2:32 <=u '9' then
+						t0 = 0
+						.cse_bud_lp:
+						a2:32 = mem8[a1]
+						if a2:32 == 0 then
+							if t0 ~= 0 then
+								t1 = mem64[state + sapphire.ST_SOLVER_BUDGET]
+								if t1 == 0 then
+									mem64[state + sapphire.ST_SOLVER_BUDGET] = t0
+								end
+							end
+							goto .cse_bud_done
+						end
+						if a2:32 <u '0' then
+							goto .cse_bud_done
+						end
+						if a2:32 >u '9' then
+							goto .cse_bud_done
+						end
+						a2 -= '0'
+						t1 = t0
+						t0 <<= 3
+						t1 <<= 1
+						t0 += t1
+						t0 += a2
+						a1 += 1
+						goto .cse_bud_lp
+					end
+				end
+				.cse_bud_done:
 			end
 			a0 += 8
 			goto .cse_next
@@ -860,7 +946,7 @@ capture_solver_env:
 		end
 		t0 += 1
 		a1 += 1
-		goto .cse_k6
+		goto .cse_k8
 	end
 solver_env_key: byte "SAPPHIRE_SOLVER", 0
 cache_dir_env_key: byte "SAPPHIRE_CACHE_DIR", 0
@@ -868,6 +954,8 @@ sched_rev_env_key: byte "SAPPHIRE_SCHED_REVERSE", 0
 no_legacy_hydro_env_key: byte "SAPPHIRE_NO_LEGACY_HYDRO_TEXT", 0
 legacy_hydro_env_key: byte "SAPPHIRE_LEGACY_HYDRO_TEXT", 0
 lower_stats_env_key: byte "SAPPHIRE_LOWER_STATS", 0
+cross_check_env_key: byte "SAPPHIRE_CROSS_CHECK", 0
+solver_budget_env_key: byte "SAPPHIRE_SOLVER_BUDGET", 0
 
 align 4
 // apply_profile(arg0=prof_id: 1=fast, 2=strict, 3=stdlib, 4=verified)
@@ -2591,6 +2679,29 @@ apply_extra_val_opt:
 				when OPT_SOLVER then
 					mem64[cfg + CFG_SOLVER] = val
 					r0 = PARSE_OK
+				when OPT_CROSS_CHECK then
+					mem64[state + sapphire.ST_CROSS_CHECK] = val
+					r0 = PARSE_OK
+				when OPT_EMIT_VAPOR then
+					mem64[state + sapphire.ST_EMIT_VAPOR] = val
+					r0 = PARSE_OK
+				when OPT_SOLVER_BUDGET then
+					a0 = val
+					invoke sys.parse_u64
+					if r1 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					elseif r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_opt
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					else
+						mem64[state + sapphire.ST_SOLVER_BUDGET] = r0
+						r0 = PARSE_OK
+					end
 				when OPT_TIMEOUT then
 					a0 = val
 					invoke sys.parse_u64
@@ -3397,6 +3508,9 @@ str_o_check_ct:     byte "--check-ct", 0
 str_o_bmc:          byte "--bmc", 0
 str_o_emit_smt:     byte "--emit-smt", 0
 str_o_solver:       byte "--solver", 0
+str_o_cross_check:  byte "--cross-check", 0
+str_o_emit_vapor:   byte "--emit-vapor", 0
+str_o_solver_budget: byte "--solver-budget", 0
 str_o_timeout:      byte "--timeout", 0
 str_o_header:       byte "--header", 0
 str_o_def:          byte "--def", 0
@@ -3479,11 +3593,11 @@ help_run:
 	byte "Build and run the program. Everything after -- goes to the program unchanged.\n", 0
 help_check:
 	byte "Examples:\n  sapphire check src/main.asm\n  sapphire check --profile strict --only add src/main.asm\n\n"
-	byte "Usage: sapphire check [--profile fast|strict|stdlib|verified] [--contracts] [--prove] [--trans-val] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text] [--json] <file|->\n"
+	byte "Usage: sapphire check [--profile fast|strict|stdlib|verified] [--contracts] [--prove] [--trans-val] [--cross-check PATH] [--emit-vapor FILE] [--solver-budget N] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text] [--json] <file|->\n"
 	byte "Check contracts, lint and formatting. --prove also requests formal verification.\n", 0
 help_prove:
 	byte "Examples:\n  sapphire prove writer.put_byte\n  sapphire prove src/main.asm add --json\n\n"
-	byte "Usage: sapphire prove [file] [symbol] [--only SYMBOL] [-t ABI] [--trans-val] [--no-cache] [--cache-dir DIR] [-j N] [--json]\n"
+	byte "Usage: sapphire prove [file] [symbol] [--only SYMBOL] [-t ABI] [--trans-val] [--solver PATH] [--cross-check PATH] [--emit-vapor FILE] [--solver-budget N] [--no-cache] [--cache-dir DIR] [-j N] [--json]\n"
 	byte "Select proofs by positional symbol or --only. No matching proofs is an error.\n", 0
 help_fmt:
 	byte "Examples:\n  sapphire fmt --diff src/main.asm\n  sapphire fmt --write src/main.asm\n\n"
@@ -3798,6 +3912,9 @@ opt_tbl:
 	qword OPT_BMC,              0,   str_o_bmc - opt_tbl,        OF_VAL,          VERB_PROVE | VERB_CHECK
 	qword OPT_EMIT_SMT,         0,   str_o_emit_smt - opt_tbl,   OF_VAL,          VERB_PROVE | VERB_CHECK
 	qword OPT_SOLVER,           0,   str_o_solver - opt_tbl,     OF_VAL,          VERB_PROVE | VERB_CHECK
+	qword OPT_CROSS_CHECK,      0,   str_o_cross_check - opt_tbl, OF_VAL,         VERB_PROVE | VERB_CHECK
+	qword OPT_EMIT_VAPOR,       0,   str_o_emit_vapor - opt_tbl, OF_VAL,          VERB_PROVE | VERB_CHECK
+	qword OPT_SOLVER_BUDGET,    0,   str_o_solver_budget - opt_tbl, OF_VAL,       VERB_PROVE | VERB_CHECK
 	qword OPT_TIMEOUT,          0,   str_o_timeout - opt_tbl,    OF_VAL,          VERB_PROVE | VERB_CHECK
 	qword OPT_HEADER,           0,   str_o_header - opt_tbl,     OF_VAL,          VERB_EXPORT
 	qword OPT_DEF,              0,   str_o_def - opt_tbl,        OF_VAL,          VERB_EXPORT

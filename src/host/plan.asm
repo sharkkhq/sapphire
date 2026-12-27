@@ -38,8 +38,10 @@ struct BuildPlan
 	gen_parse_entries: u64
 	handwritten_parse_entries: u64
 	direct_hydro_mods: u64
+	solver_backend:   u64
+	solver_id:        u64
 end
-assert BuildPlan.SIZE == 280
+assert BuildPlan.SIZE == 296
 
 BP_ENTRY            = BuildPlan.entry
 BP_ENTRY_ORIGIN     = BuildPlan.entry_origin
@@ -76,6 +78,8 @@ BP_GEN_ASM_BYTES    = BuildPlan.gen_asm_bytes
 BP_GEN_PARSE_ENTRIES = BuildPlan.gen_parse_entries
 BP_HANDWRITTEN_PARSE_ENTRIES = BuildPlan.handwritten_parse_entries
 BP_DIRECT_HYDRO_MODS = BuildPlan.direct_hydro_mods
+BP_SOLVER_BACKEND   = BuildPlan.solver_backend
+BP_SOLVER_ID        = BuildPlan.solver_id
 BP_SIZE             = BuildPlan.SIZE
 
 // ============================================================================
@@ -996,6 +1000,30 @@ resolve_build_plan:
 			end
 			mem64[pl + BP_WORKER_MODE] = t1
 
+			// 9. Solver backend & identity explainability
+			t0 = mem64[cfg + cli.CFG_SOLVER]
+			if t0 == 0 then
+				t0 = mem64[state + sapphire.ST_TOOLS_UNOWN]
+			end
+			if t0 ~= 0 then
+				addr.near @t1, _pl_sb_external
+				mem64[pl + BP_SOLVER_BACKEND] = t1
+				mem64[pl + BP_SOLVER_ID] = t0
+			else
+				invoke unown_solver.is_available
+				if r0 ~= 0 then
+					addr.near @t1, _pl_sb_embedded
+					mem64[pl + BP_SOLVER_BACKEND] = t1
+					invoke unown_solver.identity
+					mem64[pl + BP_SOLVER_ID] = r0
+				else
+					addr.near @t1, _pl_sb_none
+					mem64[pl + BP_SOLVER_BACKEND] = t1
+					t0 = 0
+					mem64[pl + BP_SOLVER_ID] = t0
+				end
+			end
+
 			r0 = 0
 			.rpl_ret:
 		end
@@ -1568,6 +1596,31 @@ print_plan_human:
 			a0 = fd
 			addr.near @a1, _pl_nl
 			invoke sys.write_cstr
+
+			// solver_backend: <embedded|external|none>
+			a0 = fd
+			addr.near @a1, _pl_h_sback
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_SOLVER_BACKEND]
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_nl
+			invoke sys.write_cstr
+
+			// solver_id:      <id|none>
+			a0 = fd
+			addr.near @a1, _pl_h_sid
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_SOLVER_ID]
+			if a1 == 0 then
+				addr.near @a1, _pl_sb_none
+			end
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_nl
+			invoke sys.write_cstr
 		end
 		ret
 	end
@@ -1857,6 +1910,18 @@ print_plan_json:
 			a0 = fd
 			a1 = mem64[pl + BP_DIRECT_HYDRO_MODS]
 			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_sb
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_SOLVER_BACKEND]
+			invoke _write_json_str
+			a0 = fd
+			addr.near @a1, _pl_j_k_sid
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_SOLVER_ID]
+			invoke _write_json_str
 			a0 = fd
 			addr.near @a1, _pl_j_end
 			invoke sys.write_cstr
@@ -2736,6 +2801,30 @@ append_plan_json:
 			a3 = mem64[pl + BP_DIRECT_HYDRO_MODS]
 			invoke _buf_append_u64
 			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_sb
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_SOLVER_BACKEND]
+			invoke _buf_append_json_str
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_sid
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_SOLVER_ID]
+			invoke _buf_append_json_str
+			pos = r0
 
 			a0 = buf
 			a1 = pos
@@ -2924,3 +3013,10 @@ _pl_j_k_gab:        byte ",\"gen_asm_bytes\":", 0
 _pl_j_k_gpe:        byte ",\"gen_parse_entries\":", 0
 _pl_j_k_hpe:        byte ",\"handwritten_parse_entries\":", 0
 _pl_j_k_dhm:        byte ",\"direct_hydro_mods\":", 0
+_pl_sb_embedded:    byte "embedded", 0
+_pl_sb_external:    byte "external", 0
+_pl_sb_none:        byte "none", 0
+_pl_h_sback:        byte "solver_backend: ", 0
+_pl_h_sid:          byte "solver_id:      ", 0
+_pl_j_k_sb:         byte ",\"solver_backend\":", 0
+_pl_j_k_sid:        byte ",\"solver_id\":", 0
