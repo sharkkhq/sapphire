@@ -3,7 +3,9 @@
 // declarations, types, contracts, data, shaders, and functions directly into
 // Sapphire's ST_* tables with atomic rollback on error.
 
-// Atomic rollback snapshot of Sapphire compilation state (136 bytes)
+include once "src/state.asm" as st
+
+// Atomic rollback snapshot of Sapphire compilation state
 struct DirectRollbackSnap, layout=c
 	mod_len:         u64
 	mod_iface_len:   u64
@@ -22,8 +24,16 @@ struct DirectRollbackSnap, layout=c
 	mod_aliases_saved: u64
 	reserved:        u64
 	plan_len:        u64
+	frag_len: u64
+	log_len: u64
+	hits: u64
+	misses: u64
+	lowered: u64
+	encoded: u64
+	rebuilt: u64
+	reused: u64
 end
-assert DirectRollbackSnap.SIZE == 136
+assert DirectRollbackSnap.SIZE == 200
 
 struct DirectString, layout=c
 	next: u64
@@ -222,6 +232,47 @@ _live_peaks:
 _slot_op: byte "local", 0
 _temp_op: byte "expression", 0
 
+contract _new_plan
+	inputs state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_new_plan:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0, other @ abi.t1
+		let cost @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			cost = mem64[state + sapphire.ST_IR_PLAN_LEN]
+			tmp = mem64[state + sapphire.ST_IR_PLAN_CAP]
+			if cost >=u tmp then
+				a0 = mem64[state + sapphire.ST_IR_PLANS]
+				a1 = cost
+				a2 = ir_builder.IrPlannedCost.SIZE
+				a3 = cost
+				a3 += 1
+				invoke _grow_arena_array
+				mem64[state + sapphire.ST_IR_PLANS] = r0
+				mem64[state + sapphire.ST_IR_PLAN_CAP] = r1
+			end
+			tmp = cost
+			tmp += 1
+			mem64[state + sapphire.ST_IR_PLAN_LEN] = tmp
+			tmp = ir_builder.IrPlannedCost.SIZE
+			cost *= tmp
+			r0 = mem64[state + sapphire.ST_IR_PLANS]
+			r0 += cost
+			tmp = 0
+			other = 0
+			while tmp <u ir_builder.IrPlannedCost.SIZE do
+				mem64[r0 + tmp] = other
+				tmp += 8
+			end
+		end
+		ret
+	end
+
 contract record_plan
 	inputs abi.arg0, abi.arg1, state
 	outputs none
@@ -287,32 +338,8 @@ record_plan:
 					mem32[plan + ir_builder.IrRegPlan.spill_reason] = tmp
 				end
 			end
-			cost = mem64[state + sapphire.ST_IR_PLAN_LEN]
-			tmp = mem64[state + sapphire.ST_IR_PLAN_CAP]
-			if cost >=u tmp then
-				a0 = mem64[state + sapphire.ST_IR_PLANS]
-				a1 = cost
-				a2 = ir_builder.IrPlannedCost.SIZE
-				a3 = cost
-				a3 += 1
-				invoke _grow_arena_array
-				mem64[state + sapphire.ST_IR_PLANS] = r0
-				mem64[state + sapphire.ST_IR_PLAN_CAP] = r1
-			end
-			tmp = cost
-			tmp += 1
-			mem64[state + sapphire.ST_IR_PLAN_LEN] = tmp
-			tmp = ir_builder.IrPlannedCost.SIZE
-			cost *= tmp
-			tmp = mem64[state + sapphire.ST_IR_PLANS]
-			cost += tmp
-			// A rolled-back record may be reused by the next import.
-			tmp = 0
-			other = 0
-			while tmp <u ir_builder.IrPlannedCost.SIZE do
-				mem64[cost + tmp] = other
-				tmp += 8
-			end
+			invoke _new_plan
+			cost = r0
 			mem64[cost + ir_builder.IrPlannedCost.sym_name] = name
 			tmp = mem64[graph + ir_builder.IrFunc.mod_idx]
 			mem64[cost + ir_builder.IrPlannedCost.mod_idx] = tmp
@@ -408,6 +435,22 @@ take_snapshot:
 		mem64[snap + DirectRollbackSnap.frame_len] = t0
 		t0 = mem64[state + sapphire.ST_IR_PLAN_LEN]
 		mem64[snap + DirectRollbackSnap.plan_len] = t0
+		t0 = mem64[state + sapphire.ST_FRAG_CAP_LEN]
+		mem64[snap + DirectRollbackSnap.frag_len] = t0
+		t0 = mem64[state + sapphire.ST_CACHE_FN_LOG_LEN]
+		mem64[snap + DirectRollbackSnap.log_len] = t0
+		t0 = mem64[state + sapphire.ST_CACHE_FRAG_HITS]
+		mem64[snap + DirectRollbackSnap.hits] = t0
+		t0 = mem64[state + sapphire.ST_CACHE_FRAG_MISSES]
+		mem64[snap + DirectRollbackSnap.misses] = t0
+		t0 = mem64[state + sapphire.ST_CACHE_LOWERED_FNS]
+		mem64[snap + DirectRollbackSnap.lowered] = t0
+		t0 = mem64[state + sapphire.ST_CACHE_ENCODED_FNS]
+		mem64[snap + DirectRollbackSnap.encoded] = t0
+		t0 = mem64[state + sapphire.ST_CACHE_REBUILT_FNS]
+		mem64[snap + DirectRollbackSnap.rebuilt] = t0
+		t0 = mem64[state + sapphire.ST_CACHE_REUSED_FNS]
+		mem64[snap + DirectRollbackSnap.reused] = t0
 		t0 = mem64[state + sapphire.ST_SHADER_LEN]
 		mem64[snap + DirectRollbackSnap.shader_len] = t0
 		t0 = mem64[state + sapphire.ST_ERR_COUNT]
@@ -459,6 +502,22 @@ rollback_snapshot:
 			mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.plan_len]
 			mem64[state + sapphire.ST_IR_PLAN_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.frag_len]
+			mem64[state + sapphire.ST_FRAG_CAP_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.log_len]
+			mem64[state + sapphire.ST_CACHE_FN_LOG_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.hits]
+			mem64[state + sapphire.ST_CACHE_FRAG_HITS] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.misses]
+			mem64[state + sapphire.ST_CACHE_FRAG_MISSES] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.lowered]
+			mem64[state + sapphire.ST_CACHE_LOWERED_FNS] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.encoded]
+			mem64[state + sapphire.ST_CACHE_ENCODED_FNS] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.rebuilt]
+			mem64[state + sapphire.ST_CACHE_REBUILT_FNS] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.reused]
+			mem64[state + sapphire.ST_CACHE_REUSED_FNS] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.frame_len]
 			mem64[state + sapphire.ST_FRAMES_LEN] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.shader_len]
@@ -1431,6 +1490,580 @@ parse_handwritten_asm_slice:
 		ret
 	end
 
+_clean: byte "clean_fragment", 0
+_uncached: byte "not_cacheable", 0
+_disabled: byte "cache_disabled", 0
+
+contract _estimate_fn_work
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_estimate_fn_work:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let context @ abi.s0, work @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			context = a0
+			invoke hydro_node
+			a1 = mem32[r0 + defs.AstNode.c]
+			a0 = context
+			invoke hydro_node
+			a1 = mem32[r0 + defs.AstNode.a]
+			work = 1
+			while a1 ~= 0 do
+				a0 = context
+				invoke hydro_node
+				work += 1
+				a1 = mem32[r0 + defs.AstNode.next]
+			end
+			r0 = work
+		end
+		ret
+	end
+
+contract _fragment_edges
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_fragment_edges:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, t0 @ abi.t0
+		let context @ abi.s0, line @ abi.s1, entry @ abi.s2, left @ abi.s3, data @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			context = a1
+			line = a2
+			entry = mem64[a0 + st.LoadedFrag.fixups]
+			left = mem64[a0 + st.LoadedFrag.fixup_len]
+			while left ~= 0 do
+				a0 = sapphire.DI_SIZE
+				invoke sys.alloc
+				data = r0
+				t0 = 0
+				mem64[data + sapphire.DI_KIND] = t0
+				mem64[data + sapphire.DI_LINE] = line
+				a0 = sapphire.EXPR_SYM
+				a1 = line
+				a2 = mem64[context + DirectCtx.src_path]
+				invoke expr.make_node
+				t0 = mem64[entry + st.FragFixup.sym_name]
+				mem64[r0 + sapphire.EX_B] = t0
+				mem64[data + sapphire.DI_PTR] = r0
+				a0 = sapphire.STMT_DATA
+				a1 = mem64[context + DirectCtx.src_path]
+				a2 = line
+				a3 = mem64[entry + st.FragFixup.sym_mod]
+				a4 = mem64[context + DirectCtx.scope_id]
+				a5 = 64
+				invoke core.add_stmt
+				t0 = 0
+				mem64[r0 + sapphire.SN_ARG1] = t0
+				mem64[r0 + sapphire.SN_ARG2] = data
+				t0 = 1
+				mem64[r0 + sapphire.SN_ARG3] = t0
+				entry += st.FragFixup.SIZE
+				left -= 1
+			end
+		end
+		ret
+	end
+
+contract _reuse
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_reuse:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let context @ abi.s0, line @ abi.s1, frag @ abi.s2, name @ abi.s3, scope @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(label_args: u64[7], errors: u64), align 16
+			context = a0
+			line = a1
+			frag = a2
+			name = a3
+			scope = mem64[context + DirectCtx.ext_ctx]
+			scope = mem64[scope + ext.EC_SCOPE_PTR]
+			t0 = mem64[frag + st.LoadedFrag.align_pow2]
+			if t0 >u 1 then
+				a0 = sapphire.STMT_ALIGN
+				a1 = mem64[context + DirectCtx.src_path]
+				a2 = line
+				a3 = mem64[context + DirectCtx.mod_idx]
+				a4 = mem64[scope]
+				a5 = 64
+				invoke core.add_stmt
+				t0 = mem64[frag + st.LoadedFrag.align_pow2]
+				mem64[r0 + sapphire.SN_ARG1] = t0
+				t0 = mem64[frag + st.LoadedFrag.align_fill]
+				mem64[r0 + sapphire.SN_ARG2] = t0
+			end
+			t0 = mem64[state + sapphire.ST_ERR_COUNT]
+			mem64[stack + frame.errors] = t0
+			addr_stack @a0, frame.label_args
+			mem64[a0 + core.DULA_NAME] = name
+			t0 = 0
+			mem64[a0 + core.DULA_IS_LOCAL] = t0
+			t0 = mem64[context + DirectCtx.mod_idx]
+			mem64[a0 + core.DULA_MOD] = t0
+			mem64[a0 + core.DULA_SCOPE_PTR] = scope
+			t0 = 64
+			mem64[a0 + core.DULA_BITS] = t0
+			t0 = mem64[context + DirectCtx.src_path]
+			mem64[a0 + core.DULA_FILE] = t0
+			mem64[a0 + core.DULA_LINE] = line
+			invoke core.define_user_label
+			t0 = mem64[state + sapphire.ST_ERR_COUNT]
+			t1 = mem64[stack + frame.errors]
+			if t0 ~= t1 then
+				r0 = 0
+				goto .done
+			end
+			a0 = sapphire.STMT_FRAG
+			a1 = mem64[context + DirectCtx.src_path]
+			a2 = line
+			a3 = mem64[context + DirectCtx.mod_idx]
+			a4 = mem64[scope]
+			mem64[context + DirectCtx.scope_id] = a4
+			a5 = 64
+			invoke core.add_stmt
+			mem64[r0 + sapphire.SN_ARG1] = frag
+			t0 = mem64[frag + st.LoadedFrag.code_len]
+			mem64[r0 + sapphire.SN_SIZE_B] = t0
+			// Expose symbolic edges to the existing region planner and chunk GC.
+			// Zero-width data is reference-only and does not enter the image.
+			a0 = frag
+			a1 = context
+			a2 = line
+			invoke _fragment_edges
+			invoke _new_plan
+			mem64[r0 + ir_builder.IrPlannedCost.sym_name] = name
+			t0 = mem64[context + DirectCtx.mod_idx]
+			mem64[r0 + ir_builder.IrPlannedCost.mod_idx] = t0
+			t0 = mem64[frag + st.LoadedFrag.cost_stack]
+			mem64[r0 + ir_builder.IrPlannedCost.planned_stack] = t0
+			t0 = mem64[frag + st.LoadedFrag.cost_spills]
+			mem64[r0 + ir_builder.IrPlannedCost.planned_spills] = t0
+			t0 = mem64[frag + st.LoadedFrag.cost_calls]
+			mem64[r0 + ir_builder.IrPlannedCost.planned_calls] = t0
+			t0 = mem64[frag + st.LoadedFrag.cost_flags]
+			mem16[r0 + ir_builder.IrPlannedCost.flags] = t0:32
+			t0 >>= 16
+			mem64[r0 + ir_builder.IrPlannedCost.planned_saves] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_FRAG_HITS]
+			t0 += 1
+			mem64[state + sapphire.ST_CACHE_FRAG_HITS] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_REUSED_FNS]
+			t0 += 1
+			mem64[state + sapphire.ST_CACHE_REUSED_FNS] = t0
+			a0 = name
+			a1 = mem64[context + DirectCtx.mod_idx]
+			a2 = sapphire.CFN_ACT_REUSED
+			addr.near @a3, _clean
+			invoke frag_cache.record_fn_event
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+contract _lower_or_reuse
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_lower_or_reuse:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let context @ abi.s0, index @ abi.s1, capture @ abi.s2, node @ abi.s3, slot @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(value: st.FragCapture, body: direct_expr.Function, pool: u64), align 16
+			context = a0
+			index = a1
+			invoke hydro_node
+			node = r0
+			addr_stack @capture, frame.value
+			t0 = 0
+			t1 = 0
+			while t0 <u st.FragCapture.SIZE do
+				mem64[capture + t0] = t1
+				t0 += 8
+			end
+			a0 = context
+			a1 = mem32[node + defs.AstNode.d]
+			mem64[context + DirectCtx.cur_fn_sym] = a1
+			invoke hydro_sym
+			a1 = r0
+			addr_stack @a0, frame.body
+			t0 = mem64[context + DirectCtx.hydro_state]
+			mem64[a0 + direct_expr.Function.hydro] = t0
+			invoke direct_expr.function_name
+			mem64[capture + st.FragCapture.sym_name] = r0
+			t0 = mem64[context + DirectCtx.mod_idx]
+			mem64[capture + st.FragCapture.mod_idx] = t0
+			t0 = 1
+			mem64[capture + st.FragCapture.align_pow2] = t0
+			addr.near @t0, _uncached
+			mem64[capture + st.FragCapture.reason] = t0
+			a0 = context
+			a1 = index
+			a2 = capture
+			invoke frag_cache.compute_fn_identities
+			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+			t0 &= sapphire.CACHEF_DISABLED
+			if t0 ~= 0 then
+				addr.near @t0, _disabled
+				mem64[capture + st.FragCapture.reason] = t0
+				goto .skip
+			end
+			if r0 == 0 then
+				goto .skip
+			end
+			// CFG analysis, machine inlining and object output need the operand graph.
+			t0 = mem64[state + sapphire.ST_COLLECT_ADV]
+			t1 = mem64[state + sapphire.ST_SHOW_EXPAND]
+			t0 |= t1
+			t1 = mem64[state + sapphire.ST_LIST_PATH]
+			t0 |= t1
+			if t0 ~= 0 then
+				goto .skip
+			end
+			t0 = mem64[state + sapphire.ST_OPT_LEVEL]
+			if t0 >=u sapphire.OPT_LVL_MAX then
+				goto .skip
+			end
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 == sapphire.FMT_OBJECT then
+				goto .skip
+			end
+			t0 = 1
+			mem64[capture + st.FragCapture.cacheable] = t0
+			a0 = capture
+			invoke frag_cache.try_load_frag
+			if r0 ~= 0 then
+				a2 = r0
+				a0 = context
+				a1 = mem32[node + defs.AstNode.line]
+				a3 = mem64[capture + st.FragCapture.sym_name]
+				invoke _reuse
+				goto .done
+			end
+			goto .miss
+			.skip:
+			t0 = 0
+			mem64[capture + st.FragCapture.cacheable] = t0
+			.miss:
+			t0 = mem64[state + sapphire.ST_CACHE_FRAG_MISSES]
+			t0 += 1
+			mem64[state + sapphire.ST_CACHE_FRAG_MISSES] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_LOWERED_FNS]
+			t0 += 1
+			mem64[state + sapphire.ST_CACHE_LOWERED_FNS] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_ENCODED_FNS]
+			t0 += 1
+			mem64[state + sapphire.ST_CACHE_ENCODED_FNS] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_REBUILT_FNS]
+			t0 += 1
+			mem64[state + sapphire.ST_CACHE_REBUILT_FNS] = t0
+			a0 = mem64[capture + st.FragCapture.sym_name]
+			a1 = mem64[capture + st.FragCapture.mod_idx]
+			a2 = sapphire.CFN_ACT_LOWERED
+			a3 = mem64[capture + st.FragCapture.reason]
+			invoke frag_cache.record_fn_event
+			invoke core.cur_stmt_count
+			mem64[capture + st.FragCapture.start_stmt] = r0
+			t0 = mem64[state + sapphire.ST_IR_PLAN_LEN]
+			mem64[capture + st.FragCapture.plan_idx] = t0
+			t0 = mem64[context + DirectCtx.str_pool_id]
+			mem64[stack + frame.pool] = t0
+			a0 = context
+			a1 = index
+			invoke direct_stmt.lower_func
+			if r0 == 0 then
+				goto .done
+			end
+			invoke core.cur_stmt_count
+			mem64[capture + st.FragCapture.end_stmt] = r0
+			t0 = mem64[context + DirectCtx.scope_id]
+			mem64[capture + st.FragCapture.fn_sym_idx] = t0
+			// A loaded body cannot recreate separately emitted string literals.
+			t0 = mem64[context + DirectCtx.str_pool_id]
+			t1 = mem64[stack + frame.pool]
+			if t0 ~= t1 then
+				t0 = 0
+				mem64[capture + st.FragCapture.cacheable] = t0
+			end
+			slot = mem64[state + sapphire.ST_FRAG_CAP_LEN]
+			t0 = mem64[state + sapphire.ST_FRAG_CAP_CAP]
+			if slot >=u t0 then
+				a0 = mem64[state + sapphire.ST_FRAG_CAPS]
+				a1 = slot
+				a2 = st.FragCapture.SIZE
+				a3 = slot
+				a3 += 1
+				invoke _grow_arena_array
+				mem64[state + sapphire.ST_FRAG_CAPS] = r0
+				mem64[state + sapphire.ST_FRAG_CAP_CAP] = r1
+			end
+			a0 = mem64[capture + st.FragCapture.start_stmt]
+			invoke core.cur_stmt_ptr
+			node = r0
+			a0 = context
+			a1 = index
+			invoke _estimate_fn_work
+			mem64[node + sapphire.SN_ARG3] = r0
+			t0 = slot
+			t0 += 1
+			mem64[node + sapphire.SN_ARG2] = t0
+			mem64[state + sapphire.ST_FRAG_CAP_LEN] = t0
+			t0 = st.FragCapture.SIZE
+			slot *= t0
+			t0 = mem64[state + sapphire.ST_FRAG_CAPS]
+			slot += t0
+			t0 = 0
+			while t0 <u st.FragCapture.SIZE do
+				t1 = mem64[capture + t0]
+				mem64[slot + t0] = t1
+				t0 += 8
+			end
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// Region indices are not image indices. Match the surviving entry label after
+// region expansion and relaxation, then pass only immutable spans to workers.
+struct FnSpan, layout=c
+	capture: ptr
+	first: ptr
+	limit: ptr
+	length: u64
+	bytes: ptr
+	fragment: ptr
+end
+
+contract _encode_fn
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_encode_fn:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let item @ abi.s0, limit @ abi.s1, span @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			span = FnSpan.SIZE
+			span *= a0
+			span += a1
+			item = mem64[span + FnSpan.first]
+			limit = mem64[span + FnSpan.limit]
+			while item <u limit do
+				t0 = mem32[item + sapphire.SN_KIND]
+				if t0 == sapphire.STMT_INSN then
+					t0 = mem64[item + sapphire.SN_FRAME_ID]
+					mem64[state + sapphire.ST_EVAL_FRAME] = t0
+					t0 = mem64[item + sapphire.SN_SRC_REG]
+					mem64[state + sapphire.ST_EVAL_REGION] = t0
+					a0 = item
+					t0 = mem64[state + sapphire.ST_ARCH]
+					if t0 == sapphire.ARCH_AARCH64 then
+						invoke a64_enc.encode_stmt
+					else
+						a1 = 1
+						invoke x86_enc.encode_stmt
+					end
+				elseif t0 ~= sapphire.STMT_LABEL then
+					if t0 ~= sapphire.STMT_ANCHOR then
+						goto .serial
+					end
+				end
+				item += sapphire.SN_SIZE
+			end
+			t0 = mem64[state + sapphire.ST_OUT_LEN]
+			t1 = mem64[span + FnSpan.length]
+			if t0 ~= t1 then
+				goto .serial
+			end
+			r0 = mem64[state + sapphire.ST_ERR_COUNT]
+			goto .done
+			.serial:
+			r0 = -1
+			.done:
+		end
+		ret
+	end
+
+contract schedule_functions
+	inputs state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+schedule_functions:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let spans @ abi.s0, count @ abi.s1, item @ abi.s2, cursor @ abi.s3, weights @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(jobs: u64[5], quiet: u64, last: ptr, errors: u64), align 16
+			spans = 0
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 == 0 then
+				goto .done
+			end
+			count = mem64[state + sapphire.ST_FRAG_CAP_LEN]
+			if count == 0 then
+				goto .done
+			end
+			t0 = mem64[state + sapphire.ST_OPT_LEVEL]
+			if t0 >=u sapphire.OPT_LVL_MAX then
+				goto .done
+			end
+			a0 = FnSpan.SIZE
+			a0 *= count
+			a0 += FnSpan.SIZE
+			invoke sys.alloc
+			spans = r0
+			cursor = r0
+			a0 = count
+			a0 <<= 5
+			invoke sys.alloc
+			weights = r0
+			count <<= 3
+			r0 += count
+			addr_stack @a3, frame.jobs
+			mem64[a3 + parallel.Jobs.codes] = r0
+			r0 += count
+			mem64[a3 + parallel.Jobs.buffers] = r0
+			r0 += count
+			mem64[a3 + parallel.Jobs.lengths] = r0
+			count = 0
+			item = mem64[state + sapphire.ST_STMTS]
+			a5 = mem64[state + sapphire.ST_STMT_LEN]
+			t0 = sapphire.SN_SIZE
+			a5 *= t0
+			a5 += item
+			while item <u a5 do
+				t0 = mem32[item + sapphire.SN_KIND]
+				if t0 ~= sapphire.STMT_LABEL then
+					goto .next
+				end
+				a0 = mem64[item + sapphire.SN_ARG2]
+				a0 -= 1
+				t0 = mem64[state + sapphire.ST_FRAG_CAP_LEN]
+				if a0 >=u t0 then
+					goto .next
+				end
+				if count >=u t0 then
+					break
+				end
+				t0 = st.FragCapture.SIZE
+				a0 *= t0
+				t0 = mem64[state + sapphire.ST_FRAG_CAPS]
+				a0 += t0
+				t0 = mem64[a0 + st.FragCapture.fn_sym_idx]
+				t1 = mem64[item + sapphire.SN_ARG1]
+				if t0 ~= t1 then
+					goto .next
+				end
+				a1 = mem64[a0 + st.FragCapture.end_stmt]
+				t0 = mem64[a0 + st.FragCapture.start_stmt]
+				a1 -= t0
+				t0 = mem64[item + sapphire.SN_ARG3]
+				t0 += a1
+				mem64[weights + count * 8] = t0
+				t0 = sapphire.SN_SIZE
+				a1 *= t0
+				a1 += item
+				if a1 >u a5 then
+					goto .next
+				end
+				mem64[cursor + FnSpan.capture] = a0
+				mem64[cursor + FnSpan.first] = item
+				mem64[cursor + FnSpan.limit] = a1
+				a2 = a1
+				a2 -= sapphire.SN_SIZE
+				t0 = mem64[a2 + sapphire.SN_OFFSET]
+				t1 = mem64[a2 + sapphire.SN_SIZE_B]
+				t0 += t1
+				t1 = mem64[item + sapphire.SN_OFFSET]
+				t0 -= t1
+				mem64[cursor + FnSpan.length] = t0
+				t0 = 0
+				mem64[cursor + FnSpan.bytes] = t0
+				mem64[cursor + FnSpan.fragment] = t0
+				cursor += FnSpan.SIZE
+				count += 1
+				item = a1
+				continue
+				.next:
+				item += sapphire.SN_SIZE
+			end
+			t0 = 0
+			mem64[cursor + FnSpan.first] = t0
+			if count <u 2 then
+				goto .done
+			end
+			a1 = mem64[state + sapphire.ST_JOBS]
+			if a1 <=u 1 then
+				goto .done
+			end
+			// Failed jobs are re-emitted by the parent at their source position.
+			// This also covers synchronous execution after pipe/fork failure.
+			t0 = mem64[state + sapphire.ST_ERR_COUNT]
+			mem64[stack + frame.errors] = t0
+			t0 = mem64[state + sapphire.ST_DIAG_QUIET]
+			mem64[stack + frame.quiet] = t0
+			t0 = mem64[state + sapphire.ST_LAST_ERR_MSG]
+			mem64[stack + frame.last] = t0
+			t0 = 1
+			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+			addr_stack @a3, frame.jobs
+			addr.near @t0, _encode_fn
+			mem64[a3 + parallel.Jobs.worker] = t0
+			mem64[a3 + parallel.Jobs.context] = spans
+			a0 = count
+			a2 = mem64[state + sapphire.ST_CACHE_FLAGS]
+			a4 = weights
+			a5 = 0
+			invoke parallel.run_jobs_weighted
+			t0 = mem64[stack + frame.quiet]
+			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+			t0 = mem64[stack + frame.last]
+			mem64[state + sapphire.ST_LAST_ERR_MSG] = t0
+			t0 = mem64[stack + frame.errors]
+			mem64[state + sapphire.ST_ERR_COUNT] = t0
+			t0 = 0
+			mem64[state + sapphire.ST_EVAL_FRAME] = t0
+			cursor = spans
+			item = 0
+			a0 = mem64[stack + frame.jobs + parallel.Jobs.codes]
+			a1 = mem64[stack + frame.jobs + parallel.Jobs.buffers]
+			while item <u count do
+				t0 = mem64[a0 + item * 8]
+				if t0 == 0 then
+					t0 = mem64[a1 + item * 8]
+					mem64[cursor + FnSpan.bytes] = t0
+				end
+				item += 1
+				cursor += FnSpan.SIZE
+			end
+			.done:
+			r0 = spans
+		end
+		ret
+	end
+
 contract lower_declarations
 	inputs abi.arg0, state
 	outputs abi.ret0
@@ -1633,7 +2266,7 @@ lower_declarations:
 				if t0 ~= 0 then
 					a0 = ctx
 					a1 = mem64[stack + frame.current]
-					invoke direct_stmt.lower_func
+					invoke _lower_or_reuse
 					if r0 == 0 then
 						goto .bad
 					end

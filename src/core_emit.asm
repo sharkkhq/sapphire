@@ -1,5 +1,7 @@
 // Sapphire Assembler Core — Layout, Branch Relaxation, Emission, --map, --list & --expand
 
+include once "src/state.asm" as st
+
 // ============================================================================
 // Parameter Records (>6-arg routines)
 // ============================================================================
@@ -175,7 +177,7 @@ assemble_file:
 		assert_distinct a1, a3
 		assert_distinct a2, a3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, had_lbl_sz_dep: u64, seen_nb: u64, off_bef: u64, d_width: u64, d_items: u64, d_cnt: u64, d_lo: u64, d_hi: u64, x86_cache: u64, rel_list: u64, rel_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, had_lbl_sz_dep: u64, seen_nb: u64, off_bef: u64, d_width: u64, d_items: u64, d_cnt: u64, d_lo: u64, d_hi: u64, x86_cache: u64, rel_list: u64, rel_len: u64, spans: ptr, cursor: ptr, body: ptr, body_end: ptr), align 16
 			p0 = a0                     // root_path
 
 			// Allocate core tables
@@ -230,6 +232,23 @@ assemble_file:
 				t0 = 0
 				mem64[state + sapphire.ST_SYM_HT_CNT] = t0
 				mem64[state + sapphire.ST_LOC_HT_CNT] = t0
+				// A serve or fix trial may inherit pointers into a discarded arena.
+				mem64[state + sapphire.ST_FRAG_CAPS] = t0
+				mem64[state + sapphire.ST_FRAG_CAP_LEN] = t0
+				mem64[state + sapphire.ST_FRAG_CAP_CAP] = t0
+				mem64[state + sapphire.ST_CACHE_FN_LOG] = t0
+				mem64[state + sapphire.ST_CACHE_FN_LOG_LEN] = t0
+				mem64[state + sapphire.ST_CACHE_FN_LOG_CAP] = t0
+				mem64[state + sapphire.ST_CACHE_FRAG_HITS] = t0
+				mem64[state + sapphire.ST_CACHE_FRAG_MISSES] = t0
+				mem64[state + sapphire.ST_CACHE_REUSED_FNS] = t0
+				mem64[state + sapphire.ST_CACHE_REBUILT_FNS] = t0
+				mem64[state + sapphire.ST_CACHE_LOWERED_FNS] = t0
+				mem64[state + sapphire.ST_CACHE_ENCODED_FNS] = t0
+				mem64[state + sapphire.ST_CACHE_RELINKED_FNS] = t0
+				mem64[state + sapphire.ST_CACHE_PROOF_HITS] = t0
+				mem64[state + sapphire.ST_CACHE_REPROVED] = t0
+				mem64[state + sapphire.ST_PAR_FN_WORKERS] = t0
 			end
 			t0 = -1
 			mem64[state + sapphire.ST_ACT_REG] = t0
@@ -479,6 +498,11 @@ assemble_file:
 			t0:32 = mem32[p3 + sapphire.SN_KIND]
 			p4 = 0                      // sz
 			if t0 ~= sapphire.STMT_INSN then
+				if t0 == sapphire.STMT_FRAG then
+					t0 = mem64[p3 + sapphire.SN_ARG1]
+					p4 = mem64[t0 + st.LoadedFrag.code_len]
+					goto .l_sz_done
+				end
 				if t0 == sapphire.STMT_LABEL then
 					goto .l_label
 				end
@@ -812,6 +836,10 @@ assemble_file:
 			mem64[state + sapphire.ST_ALLOW_UNRES] = t0
 			mem64[state + sapphire.ST_OUT_LEN] = t0
 			mem64[stack + frame.seen_nb] = t0
+			mem64[stack + frame.body] = t0
+			invoke direct_lower.schedule_functions
+			mem64[stack + frame.spans] = r0
+			mem64[stack + frame.cursor] = r0
 			p1 = 0
 			p2 = mem64[state + sapphire.ST_STMT_LEN]
 			p3 = mem64[state + sapphire.ST_STMTS]
@@ -858,7 +886,22 @@ assemble_file:
 
 			t0:32 = mem32[p3 + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
+				if t0 == sapphire.STMT_FRAG then
+					goto .em_frag
+				end
 				if t0 == 0 then
+					t0 = mem64[stack + frame.cursor]
+					if t0 ~= 0 then
+						t1 = mem64[t0 + direct_lower.FnSpan.first]
+						if t1 == p3 then
+							t1 = mem64[t0 + direct_lower.FnSpan.bytes]
+							mem64[stack + frame.body] = t1
+							t1 = mem64[t0 + direct_lower.FnSpan.limit]
+							mem64[stack + frame.body_end] = t1
+							t0 += direct_lower.FnSpan.SIZE
+							mem64[stack + frame.cursor] = t0
+						end
+					end
 					goto .em_nx
 				end
 				if t0 == sapphire.STMT_ANCHOR then
@@ -880,7 +923,21 @@ assemble_file:
 					goto .em_nx
 				end
 			end
-			// STMT_INSN
+			// Commit worker bytes at the original statements for exact provenance.
+			a0 = mem64[stack + frame.body]
+			if a0 ~= 0 then
+				t0 = mem64[stack + frame.body_end]
+				if p3 <u t0 then
+					a1 = mem64[p3 + sapphire.SN_SIZE_B]
+					t0 = a0
+					t0 += a1
+					mem64[stack + frame.body] = t0
+					invoke sys.out_bytes
+					goto .em_nx
+				end
+				t0 = 0
+				mem64[stack + frame.body] = t0
+			end
 			t0 = mem64[state + sapphire.ST_ARCH]
 			if t0 == sapphire.ARCH_AARCH64 then
 				a0 = p3
@@ -903,7 +960,20 @@ assemble_file:
 			invoke x86_enc.encode_stmt
 			goto .em_nx
 
+			.em_frag:
+			a0 = p3
+			a1 = p1
+			invoke _emit_fragment
+			if r0 == 0 then
+				goto .fail
+			end
+			goto .em_advance
+
 			.em_data:
+			t0 = mem64[p3 + sapphire.SN_ARG1]
+			if t0 == 0 then
+				goto .em_nx // Reference-only fragment dependency.
+			end
 			t0 = mem64[p3 + sapphire.SN_MOD]
 			mem64[state + sapphire.ST_CUR_MOD] = t0
 			t0 = mem64[p3 + sapphire.SN_SCOPE]
@@ -1033,6 +1103,7 @@ assemble_file:
 			a1 = mem64[stack + frame.off_bef]
 			a2 = mem64[state + sapphire.ST_OUT_LEN]
 			invoke debug_info.record_raw_stmt
+			.em_advance:
 			t0 = 0
 			mem64[state + sapphire.ST_EVAL_FRAME] = t0
 			p1 += 1
@@ -1134,6 +1205,8 @@ assemble_file:
 			invoke core_decl.validate_asserts
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			if t0 == 0 then
+				a0 = mem64[stack + frame.spans]
+				invoke _capture_all
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
 				if t0 == sapphire.FMT_EXE then
 					invoke exe_emit.finalize_image
@@ -1142,6 +1215,8 @@ assemble_file:
 			r0 = 0
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			if t0 == 0 then
+				a0 = mem64[stack + frame.spans]
+				invoke _publish_all
 				r0 = 1
 			end
 			goto .ret
@@ -1159,6 +1234,875 @@ assemble_file:
 .m_after_nobits: byte "cannot emit bytes after a 'nobits' region in flat-binary output", 0
 
 .m_exe_width: byte "EXE1 requires a 64-bit target; use --emit obj for i386", 0
+
+// ---- Relocatable function fragments ----
+// SM_ADDR already includes ST_ORG. Only the patch site's file offset needs
+// conversion to a virtual PC. All signed fields must round-trip before writing.
+contract _patch
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_patch:
+	do
+		let site @ abi.arg0, kind @ abi.arg1, value @ abi.arg2, pc @ abi.arg3, bits32 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		if kind == sapphire.FIX_X64_ABS64 then
+			goto .absolute
+		elseif kind == sapphire.FIX_DATA_ABS64 then
+			.absolute:
+			mem64[site] = value
+			goto .ok
+		elseif kind == sapphire.FIX_X64_REL32 then
+			goto .rel32
+		elseif kind == sapphire.FIX_X64_RIP32 then
+			.rel32:
+			value -= pc
+			value -= 4
+			tmp = value
+			tmp <<= 32
+			tmp >>>= 32
+			if value ~= tmp then
+				goto .bad
+			end
+			mem32[site] = value:32
+			goto .ok
+		end
+		bits32 = mem32[site]
+		if kind == sapphire.FIX_A64_ADD_LO12 then
+			value &= 4095
+			value <<= 10
+			movi @tmp, 0xffc003ff
+			goto .merge
+		elseif kind == sapphire.FIX_A64_ADRP21 then
+			value >>= 12
+			pc >>= 12
+			goto .adr
+		elseif kind == sapphire.FIX_A64_ADR21 then
+			.adr:
+			value -= pc
+			tmp = value
+			tmp <<= 43
+			tmp >>>= 43
+			if tmp ~= value then
+				goto .bad
+			end
+			other = value
+			other &= 3
+			other <<= 29
+			movi @tmp, 0x1ffffc
+			value &= tmp
+			value <<= 3
+			value |= other
+			movi @tmp, 0x9f00001f
+			goto .merge
+		end
+		value -= pc
+		tmp = value
+		tmp &= 3
+		if tmp ~= 0 then
+			goto .bad
+		end
+		value >>>= 2
+		tmp = value
+		if kind == sapphire.FIX_A64_BL26 then
+			goto .branch
+		elseif kind == sapphire.FIX_A64_B26 then
+			.branch:
+			tmp <<= 38
+			tmp >>>= 38
+			if tmp ~= value then
+				goto .bad
+			end
+			movi @tmp, 0x03ffffff
+			value &= tmp
+			movi @tmp, 0xfc000000
+		elseif kind == sapphire.FIX_A64_COND19 then
+			goto .imm19
+		elseif kind == sapphire.FIX_A64_LDR19 then
+			.imm19:
+			tmp <<= 45
+			tmp >>>= 45
+			if tmp ~= value then
+				goto .bad
+			end
+			movi @tmp, 0x7ffff
+			value &= tmp
+			value <<= 5
+			movi @tmp, 0xff00001f
+		else
+			goto .bad
+		end
+		.merge:
+		bits32 &= tmp
+		bits32 |= value
+		mem32[site] = bits32:32
+		.ok:
+		r0 = 1
+		ret
+		.bad:
+		r0 = 0
+		ret
+	end
+
+// Classify only fields whose position and width are fixed by the encoding.
+// Return the kind and the byte offset within the instruction.
+contract _field
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_field:
+	do
+		let code @ abi.arg0, size @ abi.arg1, memory @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0, mask @ abi.t1, insn @ abi.arg3, selector @ abi.arg4
+		tmp = mem64[state + sapphire.ST_ARCH]
+		if tmp ~= sapphire.ARCH_AARCH64 then
+			if size <u 5 then
+				goto .bad
+			end
+			tmp = mem8[code]
+			if memory ~= 0 then
+				if size <u 6 then
+					goto .bad
+				end
+				tmp = code
+				tmp += size
+				tmp = mem8[tmp - 5]
+				mask = 0xc7
+				tmp &= mask
+				if tmp ~= 5 then
+					goto .bad
+				end
+				size -= 4
+				r1 := size
+				r0 = sapphire.FIX_X64_RIP32
+				ret
+			end
+			if size == 5 then
+				if tmp ~= 0xe8 then
+					if tmp ~= 0xe9 then
+						goto .bad
+					end
+				end
+			elseif size == 6 then
+				if tmp ~= 15 then
+					goto .bad
+				end
+				tmp = mem8[code + 1]
+				tmp &= 0xf0
+				if tmp ~= 0x80 then
+					goto .bad
+				end
+			elseif size == 10 then
+				tmp &= 0xfe
+				if tmp ~= 0x48 then
+					goto .bad
+				end
+				tmp = mem8[code + 1]
+				tmp &= 0xf8
+				if tmp ~= 0xb8 then
+					goto .bad
+				end
+				r1 = 2
+				r0 = sapphire.FIX_X64_ABS64
+				ret
+			else
+				goto .bad
+			end
+			size -= 4
+			r1 := size
+			r0 = sapphire.FIX_X64_REL32
+			ret
+		end
+		if size ~= 4 then
+			goto .bad
+		end
+		insn = mem32[code]
+		r1 = 0
+		tmp = insn
+		tmp >>= 26
+		if tmp == 37 then
+			r0 = sapphire.FIX_A64_BL26
+			ret
+		elseif tmp == 5 then
+			r0 = sapphire.FIX_A64_B26
+			ret
+		end
+		tmp = insn
+		tmp >>= 24
+		if tmp == 0x54 then
+			goto .cond
+		end
+		mask = tmp
+		mask &= 0x7e
+		if mask == 0x34 then
+			.cond:
+			r0 = sapphire.FIX_A64_COND19
+			ret
+		end
+		mask = tmp
+		selector = 0x9f
+		mask &= selector
+		if mask == 0x90 then
+			r0 = sapphire.FIX_A64_ADRP21
+			ret
+		elseif mask == 0x10 then
+			r0 = sapphire.FIX_A64_ADR21
+			ret
+		end
+		mask = tmp
+		selector = 0x3b
+		mask &= selector
+		if mask == 0x18 then
+			r0 = sapphire.FIX_A64_LDR19
+			ret
+		end
+		insn >>= 22
+		insn &= 0x1ff
+		if insn == 0x44 then
+			r0 = sapphire.FIX_A64_ADD_LO12
+			ret
+		end
+		.bad:
+		r0 = 0
+		r1 = 0
+		ret
+	end
+
+contract _capture_expr
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_capture_expr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let frag @ abi.s0, offset @ abi.s1, width @ abi.s2, mode @ abi.s3, sym @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(kind: u64, scratch: u64, original: u64), align 16
+			frag = a1
+			offset = a2
+			width = a3
+			mode = a4
+			if a0 == 0 then
+				goto .ok
+			end
+			t0 = mem32[a0 + sapphire.EX_KIND]
+			if t0 == sapphire.EXPR_INT then
+				goto .ok
+			elseif t0 == sapphire.EXPR_DOLLAR then
+				goto .bad
+			end
+			invoke expr.eval
+			if a3 == 0 then
+				goto .bad
+			end
+			a0 = mem64[state + sapphire.ST_EV_RSYM]
+			if a0 <s 0 then
+				a2 &= sapphire.EVF_LABEL_DEP
+				if a2 ~= 0 then
+					goto .bad
+				end
+				goto .ok
+			end
+			invoke core.sym_ptr
+			sym = r0
+			t0 = mem64[sym + sapphire.SM_KIND]
+			if t0 == sapphire.SYM_PRIVATE_LABEL then
+				// Only internal PC-relative branches survive a change of base.
+				if mode ~= 0 then
+					goto .bad
+				end
+				t0 = mem64[sym + sapphire.SM_ADDR]
+				t1 = mem64[state + sapphire.ST_ORG]
+				t0 -= t1
+				t1 = mem64[frag + st.LoadedFrag.code_ptr]
+				a0 = mem64[state + sapphire.ST_OUT_BUF]
+				t1 -= a0
+				t0 -= t1
+				t1 = mem64[frag + st.LoadedFrag.code_len]
+				if t0 >=u t1 then
+					goto .bad
+				end
+				if width == 2 then
+					goto .ok
+				end
+			elseif t0 ~= sapphire.SYM_LABEL then
+				goto .bad
+			end
+			if mode == 2 then
+				if width ~= 8 then
+					goto .bad
+				end
+				r0 = sapphire.FIX_DATA_ABS64
+			else
+				a0 = mem64[frag + st.LoadedFrag.code_ptr]
+				a0 += offset
+				a1 = width
+				a2 = mode
+				invoke _field
+				if r0 == 0 then
+					goto .bad
+				end
+				offset += r1
+			end
+			t0 = mem64[sym + sapphire.SM_KIND]
+			if t0 == sapphire.SYM_PRIVATE_LABEL then
+				if r0 == sapphire.FIX_X64_REL32 then
+					goto .ok
+				elseif r0 == sapphire.FIX_A64_B26 then
+					goto .ok
+				elseif r0 == sapphire.FIX_A64_COND19 then
+					goto .ok
+				end
+				goto .bad
+			end
+			// Reject accidental opcode matches and unsupported addend semantics.
+			mem64[stack + frame.kind] = r0
+			a1 = r0
+			t0 = mem64[frag + st.LoadedFrag.code_ptr]
+			t0 += offset
+			a3 = t0
+			t1 = mem64[state + sapphire.ST_OUT_BUF]
+			a3 -= t1
+			t1 = mem64[state + sapphire.ST_ORG]
+			a3 += t1
+			if a1 == sapphire.FIX_X64_ABS64 then
+				t1 = mem64[t0]
+			elseif a1 == sapphire.FIX_DATA_ABS64 then
+				t1 = mem64[t0]
+			else
+				t1 = mem32[t0]
+			end
+			mem64[stack + frame.original] = t1
+			mem64[stack + frame.scratch] = t1
+			addr_stack @a0, frame.scratch
+			a2 = mem64[sym + sapphire.SM_ADDR]
+			t0 = mem64[state + sapphire.ST_EV_RADD]
+			a2 += t0
+			invoke _patch
+			if r0 == 0 then
+				goto .bad
+			end
+			t0 = mem64[stack + frame.scratch]
+			t1 = mem64[stack + frame.original]
+			if t0 ~= t1 then
+				goto .bad
+			end
+			a0 = mem64[frag + st.LoadedFrag.fixups]
+			a1 = mem64[frag + st.LoadedFrag.fixup_len]
+			t0 = a1
+			t0 <<= 5
+			a0 += t0
+			mem32[a0 + st.FragFixup.off] = offset:32
+			t0 = mem64[stack + frame.kind]
+			mem32[a0 + st.FragFixup.kind] = t0:32
+			t0 = mem64[state + sapphire.ST_EV_RADD]
+			mem64[a0 + st.FragFixup.addend] = t0
+			t0 = mem64[sym + sapphire.SM_NAME]
+			mem64[a0 + st.FragFixup.sym_name] = t0
+			t0 = mem64[sym + sapphire.SM_MOD]
+			mem64[a0 + st.FragFixup.sym_mod] = t0
+			a1 += 1
+			mem64[frag + st.LoadedFrag.fixup_len] = a1
+			.ok:
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+contract _capture_stmt
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_capture_stmt:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let stmt @ abi.s0, frag @ abi.s1, offset @ abi.s2, op @ abi.s3, left @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(before: u64), align 16
+			stmt = a0
+			frag = a1
+			offset = a2
+			t0 = mem64[stmt + sapphire.SN_MOD]
+			mem64[state + sapphire.ST_CUR_MOD] = t0
+			t0 = mem64[stmt + sapphire.SN_SCOPE]
+			mem64[state + sapphire.ST_CUR_SCOPE] = t0
+			t0 = mem64[stmt + sapphire.SN_FRAME_ID]
+			mem64[state + sapphire.ST_EVAL_FRAME] = t0
+			t0 = mem64[stmt + sapphire.SN_SRC_REG]
+			mem64[state + sapphire.ST_EVAL_REGION] = t0
+			t0 = mem64[stmt + sapphire.SN_OFFSET]
+			t1 = mem64[state + sapphire.ST_ORG]
+			t0 += t1
+			mem64[state + sapphire.ST_CUR_DOLLAR] = t0
+			t0 = mem32[stmt + sapphire.SN_KIND]
+			if t0 == sapphire.STMT_DATA then
+				op = mem64[stmt + sapphire.SN_ARG2]
+				left = mem64[stmt + sapphire.SN_ARG3]
+				while left ~= 0 do
+					t0 = mem64[op + sapphire.DI_KIND]
+					if t0 == 0 then
+						a0 = mem64[op + sapphire.DI_PTR]
+						a1 = frag
+						a2 = offset
+						a3 = mem64[stmt + sapphire.SN_ARG1]
+						a4 = 2
+						invoke _capture_expr
+						if r0 == 0 then
+							goto .done
+						end
+						t0 = mem64[stmt + sapphire.SN_ARG1]
+					else
+						t0 = mem64[op + sapphire.DI_LEN]
+					end
+					offset += t0
+					op += sapphire.DI_SIZE
+					left -= 1
+				end
+				goto .ok
+			elseif t0 ~= sapphire.STMT_INSN then
+				goto .bad
+			end
+			t0 = mem64[frag + st.LoadedFrag.fixup_len]
+			mem64[stack + frame.before] = t0
+			op = mem64[stmt + sapphire.SN_ARG1]
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				left = mem64[op + a64_enc.AI_NOPS]
+				op += a64_enc.AI_OPS
+			else
+				left = mem8[op + x86_enc.XI_NOPS]
+				op += x86_enc.XI_OPS
+			end
+			while left ~= 0 do
+				left -= 1
+				a4 = 0
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 == sapphire.ARCH_AARCH64 then
+					t0 = mem16[op + a64_enc.AO_KIND]
+					a0 = mem64[op + a64_enc.AO_E]
+					op += a64_enc.AO_SIZE
+					if t0 == a64_enc.AOP_MEM then
+						t0 = mem16[op - a64_enc.AO_SIZE + a64_enc.AO_A]
+						if t0 >u a64_enc.AMEM_POST then
+							continue
+						end
+						a4 = 1
+					elseif t0 ~= a64_enc.AOP_IMM then
+						continue
+					end
+				else
+					t0 = mem8[op + x86_enc.XO_KIND]
+					if t0 == x86_enc.XOP_IMM then
+						a0 = mem64[op + x86_enc.XO_BASE_CLS]
+					elseif t0 == x86_enc.XOP_MEM then
+						a0 = mem64[op + x86_enc.XO_DISP]
+						a4 = 1
+					elseif t0 == x86_enc.XOP_FAR_PTR then
+						goto .bad
+					else
+						op += x86_enc.XO_SIZE
+						continue
+					end
+					op += x86_enc.XO_SIZE
+				end
+				if a0 == 0 then
+					continue
+				end
+				t0 = mem32[a0 + sapphire.EX_KIND]
+				if t0 == sapphire.EXPR_INT then
+					continue
+				end
+				t0 = mem64[stack + frame.before]
+				t1 = mem64[frag + st.LoadedFrag.fixup_len]
+				if t0 ~= t1 then
+					goto .bad
+				end
+				a1 = frag
+				a2 = offset
+				a3 = mem64[stmt + sapphire.SN_SIZE_B]
+				invoke _capture_expr
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			.ok:
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+contract _capture_one
+	inputs abi.arg0, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_capture_one:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let span @ abi.s0, capture @ abi.s1, frag @ abi.s2, item @ abi.s3, limit @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(start: u64, maps: u64), align 16
+			span = a0
+			capture = mem64[span + direct_lower.FnSpan.capture]
+			t0 = mem64[capture + st.FragCapture.cacheable]
+			if t0 == 0 then
+				goto .done
+			end
+			item = mem64[span + direct_lower.FnSpan.first]
+			limit = mem64[span + direct_lower.FnSpan.limit]
+			t0 = mem64[item + sapphire.SN_OFFSET]
+			mem64[stack + frame.start] = t0
+			t1 = mem64[state + sapphire.ST_OUT_LEN]
+			if t0 >u t1 then
+				goto .bad
+			end
+			t1 -= t0
+			t0 = mem64[span + direct_lower.FnSpan.length]
+			if t0 >u t1 then
+				goto .bad
+			end
+			t0 >>= 32
+			if t0 ~= 0 then
+				goto .bad
+			end
+			a0 = st.LoadedFrag.SIZE
+			invoke sys.alloc
+			frag = r0
+			t0 = 0
+			mem64[frag + st.LoadedFrag.fixup_len] = t0
+			mem64[frag + st.LoadedFrag.smap_len] = t0
+			t0 = verify.PST_EXCLUDED
+			mem64[frag + st.LoadedFrag.proof_status] = t0
+			t0 = mem64[stack + frame.start]
+			t1 = mem64[state + sapphire.ST_OUT_BUF]
+			t0 += t1
+			mem64[frag + st.LoadedFrag.code_ptr] = t0
+			t0 = mem64[span + direct_lower.FnSpan.length]
+			mem64[frag + st.LoadedFrag.code_len] = t0
+			mem64[frag + st.LoadedFrag.cost_code] = t0
+			t0 = mem64[capture + st.FragCapture.sym_name]
+			mem64[frag + st.LoadedFrag.sym_name] = t0
+			t0 = mem64[capture + st.FragCapture.mod_idx]
+			mem64[frag + st.LoadedFrag.mod_idx] = t0
+			t0 = mem64[capture + st.FragCapture.align_pow2]
+			mem64[frag + st.LoadedFrag.align_pow2] = t0
+			t0 = mem64[capture + st.FragCapture.align_fill]
+			mem64[frag + st.LoadedFrag.align_fill] = t0
+			a0 = mem64[capture + st.FragCapture.plan_idx]
+			t0 = mem64[state + sapphire.ST_IR_PLAN_LEN]
+			if a0 >=u t0 then
+				goto .bad
+			end
+			t0 = ir_builder.IrPlannedCost.SIZE
+			a0 *= t0
+			t0 = mem64[state + sapphire.ST_IR_PLANS]
+			a0 += t0
+			t0 = mem64[a0 + ir_builder.IrPlannedCost.planned_stack]
+			mem64[frag + st.LoadedFrag.cost_stack] = t0
+			t0 = mem64[a0 + ir_builder.IrPlannedCost.planned_spills]
+			mem64[frag + st.LoadedFrag.cost_spills] = t0
+			t0 = mem64[a0 + ir_builder.IrPlannedCost.planned_calls]
+			mem64[frag + st.LoadedFrag.cost_calls] = t0
+			t0 = mem64[a0 + ir_builder.IrPlannedCost.planned_saves]
+			t0 <<= 16
+			t1 = mem16[a0 + ir_builder.IrPlannedCost.flags]
+			t0 |= t1
+			mem64[frag + st.LoadedFrag.cost_flags] = t0
+			a0 = 0
+			a1 = 0
+			while item <u limit do
+				t0 = mem32[item + sapphire.SN_KIND]
+				if t0 == sapphire.STMT_DATA then
+					t1 = mem64[item + sapphire.SN_ARG3]
+					a0 += t1
+				elseif t0 == sapphire.STMT_INSN then
+					a0 += 1
+				elseif t0 ~= sapphire.STMT_LABEL then
+					if t0 ~= sapphire.STMT_ANCHOR then
+						goto .bad
+					end
+				end
+				a1 += 1
+				item += sapphire.SN_SIZE
+			end
+			mem64[stack + frame.maps] = a1
+			a0 <<= 5
+			invoke sys.alloc
+			mem64[frag + st.LoadedFrag.fixups] = r0
+			a0 = mem64[stack + frame.maps]
+			t0 = st.FragSrcMap.SIZE
+			a0 *= t0
+			invoke sys.alloc
+			mem64[frag + st.LoadedFrag.smaps] = r0
+			item = mem64[span + direct_lower.FnSpan.first]
+			while item <u limit do
+				t0 = mem64[item + sapphire.SN_SIZE_B]
+				if t0 ~= 0 then
+					a2 = mem64[item + sapphire.SN_OFFSET]
+					t1 = mem64[stack + frame.start]
+					a2 -= t1
+					a0 = mem64[frag + st.LoadedFrag.smap_len]
+					a1 = st.FragSrcMap.SIZE
+					a1 *= a0
+					a0 += 1
+					mem64[frag + st.LoadedFrag.smap_len] = a0
+					t1 = mem64[frag + st.LoadedFrag.smaps]
+					a1 += t1
+					mem32[a1 + st.FragSrcMap.rel_start] = a2:32
+					t0 += a2
+					mem32[a1 + st.FragSrcMap.rel_end] = t0:32
+					t0 = mem64[item + sapphire.SN_FILE]
+					mem64[a1 + st.FragSrcMap.file] = t0
+					t0 = mem64[item + sapphire.SN_LINE]
+					mem64[a1 + st.FragSrcMap.line] = t0
+					a0 = item
+					a1 = frag
+					invoke _capture_stmt
+					if r0 == 0 then
+						goto .bad
+					end
+				end
+				item += sapphire.SN_SIZE
+			end
+			mem64[span + direct_lower.FnSpan.fragment] = frag
+			goto .done
+			.bad:
+			t0 = 0
+			mem64[capture + st.FragCapture.cacheable] = t0
+			.done:
+		end
+		ret
+	end
+
+contract _capture_all
+	inputs abi.arg0, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_capture_all:
+	do
+		let a0 @ abi.arg0, span @ abi.s0, format @ abi.s1, t0 @ abi.t0
+		if a0 == 0 then
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			span = a0
+			// Raw evaluation drops relocation provenance. Re-evaluate symbolic
+			// operands with EXE semantics only after the actual bytes are final.
+			format = mem64[state + sapphire.ST_OUT_FMT]
+			t0 = sapphire.FMT_EXE
+			mem64[state + sapphire.ST_OUT_FMT] = t0
+			.loop:
+			t0 = mem64[span + direct_lower.FnSpan.first]
+			if t0 ~= 0 then
+				a0 = span
+				invoke _capture_one
+				span += direct_lower.FnSpan.SIZE
+				goto .loop
+			end
+			mem64[state + sapphire.ST_OUT_FMT] = format
+			t0 = 0
+			mem64[state + sapphire.ST_EVAL_FRAME] = t0
+		end
+		ret
+	end
+
+contract _publish_all
+	inputs abi.arg0, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_publish_all:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, span @ abi.s0, t0 @ abi.t0
+		frame save abi.lr, abi.s0, align 16
+			span = a0
+			while span ~= 0 do
+				t0 = mem64[span + direct_lower.FnSpan.first]
+				if t0 == 0 then
+					break
+				end
+				a1 = mem64[span + direct_lower.FnSpan.fragment]
+				if a1 ~= 0 then
+					a0 = mem64[span + direct_lower.FnSpan.capture]
+					invoke frag_cache.store_frag
+				end
+				span += direct_lower.FnSpan.SIZE
+			end
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 == 0 then
+				goto .done
+			end
+			t0 = mem64[state + sapphire.ST_CACHE_IMG_HIT]
+			if t0 == 0 then
+				t0 = mem64[state + sapphire.ST_CACHE_FRAG_HITS]
+				if t0 ~= 0 then
+					t0 = sapphire.CSTAT_FRAG_HIT
+					mem64[state + sapphire.ST_CACHE_STATUS] = t0
+				end
+			end
+			.done:
+		end
+		ret
+	end
+
+_frag_error: byte "invalid, unresolved or out-of-range function fragment relocation", 0
+_frag_link: byte "symbolic_fixups", 0
+contract _emit_fragment
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_emit_fragment:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let stmt @ abi.s0, frag @ abi.s1, start @ abi.s2, entry @ abi.s3, left @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(index: u64), align 16
+			stmt = a0
+			mem64[stack + frame.index] = a1
+			frag = mem64[stmt + sapphire.SN_ARG1]
+			start = mem64[state + sapphire.ST_OUT_LEN]
+			a0 = mem64[frag + st.LoadedFrag.code_ptr]
+			a1 = mem64[frag + st.LoadedFrag.code_len]
+			invoke sys.out_bytes
+			entry = mem64[frag + st.LoadedFrag.fixups]
+			left = mem64[frag + st.LoadedFrag.fixup_len]
+			while left ~= 0 do
+				a0 = mem64[entry + st.FragFixup.sym_mod]
+				t0 = mem64[state + sapphire.ST_MOD_LEN]
+				if a0 >=u t0 then
+					goto .bad
+				end
+				a1 = mem64[entry + st.FragFixup.sym_name]
+				invoke core.find_ordinary_sym
+				if r0 <s 0 then
+					goto .bad
+				end
+				a0 := r0
+				invoke core.sym_ptr
+				t0 = mem64[r0 + sapphire.SM_ADDR_DEF]
+				if t0 == 0 then
+					goto .bad
+				end
+				a2 = mem64[r0 + sapphire.SM_ADDR]
+				t0 = mem64[entry + st.FragFixup.addend]
+				a2 += t0
+				a1 = mem16[entry + st.FragFixup.kind]
+				t0 = mem32[entry + st.FragFixup.off]
+				t1 = t0
+				t1 += 4
+				if a1 == sapphire.FIX_DATA_ABS64 then
+					t1 += 4
+				elseif a1 == sapphire.FIX_X64_ABS64 then
+					t1 += 4
+				end
+				a3 = mem64[frag + st.LoadedFrag.code_len]
+				if t1 >u a3 then
+					goto .bad
+				end
+				t0 += start
+				a3 = mem64[state + sapphire.ST_ORG]
+				a3 += t0
+				a0 = mem64[state + sapphire.ST_OUT_BUF]
+				a0 += t0
+				invoke _patch
+				if r0 == 0 then
+					goto .bad
+				end
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 == sapphire.FMT_EXE then
+					t0 = mem16[entry + st.FragFixup.kind]
+					if t0 ~= sapphire.FIX_DATA_ABS64 then
+						if t0 ~= sapphire.FIX_X64_ABS64 then
+							goto .next
+						end
+					end
+					a0 = mem32[entry + st.FragFixup.off]
+					a0 += start
+					a1 = 8
+					a2 = mem64[stack + frame.index]
+					a3 = stmt
+					invoke exe_emit.record_pic_reloc
+				end
+				.next:
+				entry += st.FragFixup.SIZE
+				left -= 1
+			end
+			t0 = mem64[frag + st.LoadedFrag.fixup_len]
+			if t0 ~= 0 then
+				t0 = mem64[state + sapphire.ST_CACHE_RELINKED_FNS]
+				t0 += 1
+				mem64[state + sapphire.ST_CACHE_RELINKED_FNS] = t0
+				a0 = mem64[frag + st.LoadedFrag.sym_name]
+				a1 = mem64[stmt + sapphire.SN_MOD]
+				a2 = sapphire.CFN_ACT_RELINKED
+				addr.near @a3, _frag_link
+				invoke frag_cache.record_fn_event
+			end
+			t0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
+			if t0 ~= 0 then
+				entry = mem64[frag + st.LoadedFrag.smaps]
+				left = mem64[frag + st.LoadedFrag.smap_len]
+				while left ~= 0 do
+					// Debug ranges retain the statement pointer until serialization.
+					a0 = sapphire.SN_SIZE
+					invoke sys.alloc
+					t0 = 0
+					while t0 <u sapphire.SN_SIZE do
+						t1 = mem64[stmt + t0]
+						mem64[r0 + t0] = t1
+						t0 += 8
+					end
+					t0 = mem64[entry + st.FragSrcMap.file]
+					mem64[r0 + sapphire.SN_FILE] = t0
+					t0 = mem64[entry + st.FragSrcMap.line]
+					mem64[r0 + sapphire.SN_LINE] = t0
+					a1 = mem32[entry + st.FragSrcMap.rel_start]
+					a2 = mem32[entry + st.FragSrcMap.rel_end]
+					t0 = a2
+					t0 -= a1
+					mem64[r0 + sapphire.SN_SIZE_B] = t0
+					a1 += start
+					a2 += start
+					mem64[r0 + sapphire.SN_OFFSET] = a1
+					a0 := r0
+					invoke debug_info.record_raw_stmt
+					entry += st.FragSrcMap.SIZE
+					left -= 1
+				end
+			end
+			r0 = 1
+			goto .done
+			.bad:
+			a0 = mem64[stmt + sapphire.SN_FILE]
+			a1 = mem64[stmt + sapphire.SN_LINE]
+			addr.near @a2, _frag_error
+			invoke sys.diag_err
+			r0 = 0
+			.done:
+		end
+		ret
+	end
 
 // ---- Relocatable Object Layout & Emission (--emit obj) ----
 align 4
@@ -3017,6 +3961,9 @@ write_map_file:
 			invoke core.stmt_ptr
 			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			t1 = mem64[r0 + sapphire.SN_SIZE_B]
+			if t0 == sapphire.STMT_FRAG then
+				t0 = sapphire.STMT_INSN
+			end
 			if t0 == sapphire.STMT_INSN then
 				a1 = mem64[stack + frame.c_code]
 				a1 += t1
