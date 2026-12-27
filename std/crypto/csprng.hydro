@@ -1,0 +1,303 @@
+// std/crypto/csprng.hydro — Layer 1: Dual-Arch Freestanding CSPRNG + Hardware TRNG Seeder
+// Dependencies: Layer 1 only (chacha20_poly1305.asm, sha256.asm).
+// Zero OS dependencies, zero syscalls, zero libc, zero heap, zero hidden mutable globals.
+// Emits 0 bytes on import. Pin-safe, 6-ABI portable.
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/sha256.asm" as sha
+
+export const CSPRNG_KEY_SIZE: usize = 32
+export const CSPRNG_NONCE_SIZE: usize = 12
+export const CSPRNG_STATE_SIZE: usize = 48
+
+export struct Csprng
+	key: [32]u8
+	nonce: [12]u8
+	_pad: u32
+end
+const assert(sizeof(Csprng) == 48)
+const assert(offsetof(Csprng, key) == 0)
+const assert(offsetof(Csprng, nonce) == 32)
+const assert(offsetof(Csprng, _pad) == 44)
+
+region text, align=16
+
+export function init(rng: *Csprng, seed32: *const u8)
+	local s64: *const u64 = seed32 as *const u64
+	local k64: *u64 = (&rng.key[0]) as *u64
+	k64[0] = s64[0]
+	k64[1] = s64[1]
+	k64[2] = s64[2]
+	k64[3] = s64[3]
+	local n64: *u64 = (&rng.nonce[0]) as *u64
+	n64[0] = 0
+	n64[1] = 0
+end
+
+export function reseed(rng: *Csprng, entropy: *const u8, len: usize)
+	local ctx: sha.Sha256Ctx
+	local dom: [24]u8
+	// "SAPPHIRE-CSPRNG-RESEED" (22 bytes)
+	dom[0] = 0x53; dom[1] = 0x41; dom[2] = 0x50; dom[3] = 0x50
+	dom[4] = 0x48; dom[5] = 0x49; dom[6] = 0x52; dom[7] = 0x45
+	dom[8] = 0x2d; dom[9] = 0x43; dom[10] = 0x53; dom[11] = 0x50
+	dom[12] = 0x52; dom[13] = 0x4e; dom[14] = 0x47; dom[15] = 0x2d
+	dom[16] = 0x52; dom[17] = 0x45; dom[18] = 0x53; dom[19] = 0x45
+	dom[20] = 0x45; dom[21] = 0x44
+
+	sha.init(&ctx)
+	sha.update(&ctx, &dom[0], 22)
+	sha.update(&ctx, &rng.key[0], 32)
+	if len ~= 0 then
+		sha.update(&ctx, entropy, len)
+	end
+	sha.finish(&ctx, &rng.key[0])
+
+	local ctx64: *u64 = (&ctx) as *u64
+	local i: usize = 0
+	while i < 14 do
+		ctx64[i] = 0
+		i += 1
+	end
+end
+
+export function fill_bytes(rng: *Csprng, dst: *u8, len: usize)
+	local blk: [64]u8
+	local new_key: [32]u8
+
+	cc.block(&rng.key[0], 0, &rng.nonce[0], &blk[0])
+
+	local blk64: *u64 = (&blk[0]) as *u64
+	local nk64: *u64 = (&new_key[0]) as *u64
+	nk64[0] = blk64[0]
+	nk64[1] = blk64[1]
+	nk64[2] = blk64[2]
+	nk64[3] = blk64[3]
+
+	local rem: usize = len
+	local off: usize = 0
+	if rem ~= 0 then
+		local chunk: usize = rem
+		if chunk > 32 then chunk = 32 end
+		local i: usize = 0
+		while i < chunk do
+			dst[i] = blk[32 + i]
+			i += 1
+		end
+		off += chunk
+		rem -= chunk
+	end
+
+	local ctr: u32 = 1
+	while rem ~= 0 do
+		cc.block(&rng.key[0], ctr, &rng.nonce[0], &blk[0])
+		ctr += 1
+		local chunk: usize = rem
+		if chunk > 64 then chunk = 64 end
+		local i: usize = 0
+		while i < chunk do
+			dst[off + i] = blk[i]
+			i += 1
+		end
+		off += chunk
+		rem -= chunk
+	end
+
+	local k64: *u64 = (&rng.key[0]) as *u64
+	k64[0] = nk64[0]
+	k64[1] = nk64[1]
+	k64[2] = nk64[2]
+	k64[3] = nk64[3]
+
+	local i: usize = 0
+	while i < 8 do blk64[i] = 0; i += 1 end
+	i = 0
+	while i < 4 do nk64[i] = 0; i += 1 end
+end
+
+export function u64(rng: *Csprng): u64
+	local tmp: u64 = 0
+	fill_bytes(rng, (&tmp) as *u8, 8)
+	local out_v: u64 = tmp
+	tmp = 0
+	return out_v
+end
+
+export function u64_range(rng: *Csprng, bound: u64): u64
+	if bound <= 1 then return 0 end
+	local r: u64 = u64(rng)
+	local hi: u64 = 0
+	local lo: u64 = 0
+	asm portable (in(a = r @ abi.arg0, b = bound @ abi.arg1), out(out_lo = lo @ abi.ret0, out_hi = hi @ abi.ret1), clobber(abi.volatile_gp, flags)) [=[
+		if_arch aarch64
+			mul   x9, @a, @b
+			umulh x10, @a, @b
+			mov   @out_lo, x9
+			mov   @out_hi, x10
+		elseif_arch x86
+			mov rax, @a
+			mov r10, @b
+			xor edx, edx
+			mul r10
+			mov r10, rax
+			mov r11, rdx
+			mov @out_lo, r10
+			mov @out_hi, r11
+		end
+	]=]
+	if lo < bound then
+		local thresh: u64 = (0 - bound) % bound
+		while lo < thresh do
+			r = u64(rng)
+			asm portable (in(a = r @ abi.arg0, b = bound @ abi.arg1), out(out_lo = lo @ abi.ret0, out_hi = hi @ abi.ret1), clobber(abi.volatile_gp, flags)) [=[
+				if_arch aarch64
+					mul   x9, @a, @b
+					umulh x10, @a, @b
+					mov   @out_lo, x9
+					mov   @out_hi, x10
+				elseif_arch x86
+					mov rax, @a
+					mov r10, @b
+					xor edx, edx
+					mul r10
+					mov r10, rax
+					mov r11, rdx
+					mov @out_lo, r10
+					mov @out_hi, r11
+				end
+			]=]
+		end
+	end
+	return hi
+end
+
+function hw_caps(): u64
+	local caps: u64 = 0
+	asm portable (out(rv = caps @ abi.ret0), clobber(abi.volatile_gp, flags)) [=[
+		if_arch aarch64
+			mrs @rv, s3_0_c0_c6_0
+			lsr @rv, @rv, 60
+			cmp @rv, 0
+			cset @rv, ne
+		elseif_arch x86
+			push rbx
+			xor r11d, r11d
+			xor eax, eax
+			cpuid
+			mov r10d, eax
+			cmp r10d, 1
+			jb .x86_caps_done
+			mov eax, 1
+			xor ecx, ecx
+			cpuid
+			test ecx, 0x40000000
+			jz .x86_chk_leaf7
+			or r11d, 1
+			.x86_chk_leaf7:
+			cmp r10d, 7
+			jb .x86_caps_done
+			mov eax, 7
+			xor ecx, ecx
+			cpuid
+			test ebx, 0x00040000
+			jz .x86_caps_done
+			or r11d, 2
+			.x86_caps_done:
+			mov @rv, r11
+			pop rbx
+		end
+	]=]
+	return caps
+end
+
+export function has_hw_rng(): bool
+	return hw_caps() ~= 0
+end
+
+export function hw_entropy(dst: *u8, len: usize): bool
+	local caps: u64 = hw_caps()
+	if caps == 0 then return false end
+	local rem: usize = len
+	local off: usize = 0
+	while rem ~= 0 do
+		local w: u64 = 0
+		local ok: u64 = 0
+		asm portable (in(c = caps @ abi.arg0), out(wout = w @ abi.ret0, got = ok @ abi.ret1), clobber(abi.volatile_gp, flags)) [=[
+			if_arch aarch64
+				mov x9, 64
+				.a64_rndrrs_lp:
+				mrs @wout, s3_3_c2_c4_1
+				b.ne .hw_got_word
+				sub x9, x9, 1
+				cbnz x9, .a64_rndrrs_lp
+				mov x9, 16
+				.a64_rndr_lp:
+				mrs @wout, s3_3_c2_c4_0
+				b.ne .hw_got_word
+				sub x9, x9, 1
+				cbnz x9, .a64_rndr_lp
+				mov @got, 0
+				b .hw_done
+				.hw_got_word:
+				mov @got, 1
+				.hw_done:
+			elseif_arch x86
+				mov r10, @c
+				test r10d, 2
+				jz .x86_try_rdrand
+				mov r11d, 64
+				.x86_rdseed_lp:
+				rdseed @wout
+				jc .hw_got_word
+				sub r11d, 1
+				jnz .x86_rdseed_lp
+				.x86_try_rdrand:
+				test r10d, 1
+				jz .hw_fail
+				mov r11d, 16
+				.x86_rdrand_lp:
+				rdrand @wout
+				jc .hw_got_word
+				sub r11d, 1
+				jnz .x86_rdrand_lp
+				.hw_fail:
+				xor @got, @got
+				jmp .hw_done
+				.hw_got_word:
+				mov @got, 1
+				.hw_done:
+			end
+		]=]
+		if ok == 0 then return false end
+		if rem >= 8 then
+			local d64: *u64 = (&dst[off]) as *u64
+			d64[0] = w
+			off += 8
+			rem -= 8
+		else
+			while rem ~= 0 do
+				dst[off] = w as u8
+				w >>= 8
+				off += 1
+				rem -= 1
+			end
+		end
+	end
+	return true
+end
+
+export function init_hw(rng: *Csprng): bool
+	local seed: [32]u8
+	local ok: bool = hw_entropy(&seed[0], 32)
+	if ok then
+		init(rng, &seed[0])
+	end
+	local s64: *u64 = (&seed[0]) as *u64
+	s64[0] = 0; s64[1] = 0; s64[2] = 0; s64[3] = 0
+	return ok
+end
+
+end

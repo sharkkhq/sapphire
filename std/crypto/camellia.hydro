@@ -1,0 +1,301 @@
+// std/crypto/camellia.hydro — Layer 1: RFC 3713 Camellia Block Cipher (128/192/256-bit keys)
+// Constant-time: zero secret-dependent branches, single-pass batched 8-way 32-u64 scan
+// over _cam_s1 (identical cache-line touches), O(1) _rol128, and zeroed stack locals on return.
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+export const BLOCK_SIZE: usize = 16
+export const KEY_SIZE_128: usize = 16
+export const KEY_SIZE_192: usize = 24
+export const KEY_SIZE_256: usize = 32
+
+export struct CamelliaKey
+	rounds: u32
+	pad0: u32
+	kw: [4]u64
+	rk: [24]u64
+	ke: [6]u64
+end
+const assert(sizeof(CamelliaKey) == 280)
+const assert(offsetof(CamelliaKey, rounds) == 0)
+const assert(offsetof(CamelliaKey, kw) == 8)
+const assert(offsetof(CamelliaKey, rk) == 40)
+const assert(offsetof(CamelliaKey, ke) == 232)
+
+region rodata, align=16
+asm [=[
+_cam_s1:
+	byte 0x70, 0x82, 0x2c, 0xec, 0xb3, 0x27, 0xc0, 0xe5, 0xe4, 0x85, 0x57, 0x35, 0xea, 0x0c, 0xae, 0x41
+	byte 0x23, 0xef, 0x6b, 0x93, 0x45, 0x19, 0xa5, 0x21, 0xed, 0x0e, 0x4f, 0x4e, 0x1d, 0x65, 0x92, 0xbd
+	byte 0x86, 0xb8, 0xaf, 0x8f, 0x7c, 0xeb, 0x1f, 0xce, 0x3e, 0x30, 0xdc, 0x5f, 0x5e, 0xc5, 0x0b, 0x1a
+	byte 0xa6, 0xe1, 0x39, 0xca, 0xd5, 0x47, 0x5d, 0x3d, 0xd9, 0x01, 0x5a, 0xd6, 0x51, 0x56, 0x6c, 0x4d
+	byte 0x8b, 0x0d, 0x9a, 0x66, 0xfb, 0xcc, 0xb0, 0x2d, 0x74, 0x12, 0x2b, 0x20, 0xf0, 0xb1, 0x84, 0x99
+	byte 0xdf, 0x4c, 0xcb, 0xc2, 0x34, 0x7e, 0x76, 0x05, 0x6d, 0xb7, 0xa9, 0x31, 0xd1, 0x17, 0x04, 0xd7
+	byte 0x14, 0x58, 0x3a, 0x61, 0xde, 0x1b, 0x11, 0x1c, 0x32, 0x0f, 0x9c, 0x16, 0x53, 0x18, 0xf2, 0x22
+	byte 0xfe, 0x44, 0xcf, 0xb2, 0xc3, 0xb5, 0x7a, 0x91, 0x24, 0x08, 0xe8, 0xa8, 0x60, 0xfc, 0x69, 0x50
+	byte 0xaa, 0xd0, 0xa0, 0x7d, 0xa1, 0x89, 0x62, 0x97, 0x54, 0x5b, 0x1e, 0x95, 0xe0, 0xff, 0x64, 0xd2
+	byte 0x10, 0xc4, 0x00, 0x48, 0xa3, 0xf7, 0x75, 0xdb, 0x8a, 0x03, 0xe6, 0xda, 0x09, 0x3f, 0xdd, 0x94
+	byte 0x87, 0x5c, 0x83, 0x02, 0xcd, 0x4a, 0x90, 0x33, 0x73, 0x67, 0xf6, 0xf3, 0x9d, 0x7f, 0xbf, 0xe2
+	byte 0x52, 0x9b, 0xd8, 0x26, 0xc8, 0x37, 0xc6, 0x3b, 0x81, 0x96, 0x6f, 0x4b, 0x13, 0xbe, 0x63, 0x2e
+	byte 0xe9, 0x79, 0xa7, 0x8c, 0x9f, 0x6e, 0xbc, 0x8e, 0x29, 0xf5, 0xf9, 0xb6, 0x2f, 0xfd, 0xb4, 0x59
+	byte 0x78, 0x98, 0x06, 0x6a, 0xe7, 0x46, 0x71, 0xba, 0xd4, 0x25, 0xab, 0x42, 0x88, 0xa2, 0x8d, 0xfa
+	byte 0x72, 0x07, 0xb9, 0x55, 0xf8, 0xee, 0xac, 0x0a, 0x36, 0x49, 0x2a, 0x68, 0x3c, 0x38, 0xf1, 0xa4
+	byte 0x40, 0x28, 0xd3, 0x7b, 0xbb, 0xc9, 0x43, 0xc1, 0x15, 0xe3, 0xad, 0xf4, 0x77, 0xc7, 0x80, 0x9e
+]=]
+end
+
+region text, align=16
+
+function _load_be64(p: *const u8): u64
+	local acc: u64 = 0
+	local i: usize = 0
+	while i < 8 do
+		acc = (acc << 8) | (p[i] as u64)
+		i += 1
+	end
+	return acc
+end
+
+function _store_be64(p: *u8, val: u64)
+	local v: u64 = val
+	local i: usize = 8
+	while i > 0 do
+		i -= 1
+		p[i] = v as u8
+		v >>= 8
+	end
+end
+
+function _rol128(hi_in: u64, lo_in: u64, n_in: u64): (u64, u64)
+	local hi: u64 = hi_in
+	local lo: u64 = lo_in
+	local n: u64 = n_in & 127
+	if n >= 64 then
+		local t: u64 = hi
+		hi = lo
+		lo = t
+		n -= 64
+	end
+	if n ~= 0 then
+		local nh: u64 = (hi << n) | (lo >> (64 - n))
+		local nl: u64 = (lo << n) | (hi >> (64 - n))
+		hi = nh
+		lo = nl
+	end
+	return hi, lo
+end
+
+function _cam_f(x_in: u64, k_in: u64): u64
+	local sb_addr: u64 = 0
+	asm portable (out(a = sb_addr @ abi.ret0), clobber()) [=[
+		addr @a, _cam_s1
+	]=]
+	local sb: *const u64 = sb_addr as *const u64
+
+	local x: u64 = x_in ^ k_in
+	local idx: [8]u8
+	local tb: [8]u8
+	idx[0] = (x >> 56) as u8
+	idx[1] = (x >> 48) as u8
+	idx[2] = (x >> 40) as u8
+	local b3: u8 = (x >> 32) as u8
+	idx[3] = (b3 << 1) | (b3 >> 7)
+	idx[4] = (x >> 24) as u8
+	idx[5] = (x >> 16) as u8
+	local b6: u8 = (x >> 8) as u8
+	idx[6] = (b6 << 1) | (b6 >> 7)
+	idx[7] = x as u8
+
+	local j: usize = 0
+	while j < 8 do tb[j] = 0; j += 1 end
+
+	local w: u64 = 0
+	while w < 32 do
+		local wval: u64 = sb[w as usize]
+		j = 0
+		while j < 8 do
+			local u: u64 = idx[j] as u64
+			local d: u64 = (u >> 3) ^ w
+			local eq_mask: u64 = ((d | (0 - d)) >> 63) - 1
+			local v: u64 = wval
+			local m2: u64 = 0 - ((u >> 2) & 1)
+			v ^= ((v >> 32) ^ v) & m2
+			local m1: u64 = 0 - ((u >> 1) & 1)
+			v ^= ((v >> 16) ^ v) & m1
+			local m0: u64 = 0 - (u & 1)
+			v ^= ((v >> 8) ^ v) & m0
+			tb[j] |= ((v & 0xff) & eq_mask) as u8
+			j += 1
+		end
+		w += 1
+	end
+
+	local t1: u64 = tb[0] as u64
+	local t2: u64 = (((tb[1] << 1) | (tb[1] >> 7)) as u8) as u64
+	local t3: u64 = (((tb[2] >> 1) | (tb[2] << 7)) as u8) as u64
+	local t4: u64 = tb[3] as u64
+	local t5: u64 = (((tb[4] << 1) | (tb[4] >> 7)) as u8) as u64
+	local t6: u64 = (((tb[5] >> 1) | (tb[5] << 7)) as u8) as u64
+	local t7: u64 = tb[6] as u64
+	local t8: u64 = tb[7] as u64
+
+	local y1: u64 = t1 ^ t3 ^ t4 ^ t6 ^ t7 ^ t8
+	local y2: u64 = t1 ^ t2 ^ t4 ^ t5 ^ t7 ^ t8
+	local y3: u64 = t1 ^ t2 ^ t3 ^ t5 ^ t6 ^ t8
+	local y4: u64 = t2 ^ t3 ^ t4 ^ t5 ^ t6 ^ t7
+	local y5: u64 = t1 ^ t2 ^ t6 ^ t7 ^ t8
+	local y6: u64 = t2 ^ t3 ^ t5 ^ t7 ^ t8
+	local y7: u64 = t3 ^ t4 ^ t5 ^ t6 ^ t8
+	local y8: u64 = t1 ^ t4 ^ t5 ^ t6 ^ t7
+
+	j = 0
+	while j < 8 do idx[j] = 0; tb[j] = 0; j += 1 end
+
+	return (y1 << 56) | (y2 << 48) | (y3 << 40) | (y4 << 32) | (y5 << 24) | (y6 << 16) | (y7 << 8) | y8
+end
+
+function _cam_fl(x: u64, kl: u64): u64
+	local xl: u32 = (x >> 32) as u32
+	local xr: u32 = x as u32
+	local t: u32 = xl & ((kl >> 32) as u32)
+	xr ^= (t << 1) | (t >> 31)
+	xl ^= xr | (kl as u32)
+	return ((xl as u64) << 32) | (xr as u64)
+end
+
+function _cam_flinv(y: u64, kr: u64): u64
+	local yl: u32 = (y >> 32) as u32
+	local yr: u32 = y as u32
+	yl ^= yr | (kr as u32)
+	local t: u32 = yl & ((kr >> 32) as u32)
+	yr ^= (t << 1) | (t >> 31)
+	return ((yl as u64) << 32) | (yr as u64)
+end
+
+export function init(k: *CamelliaKey, key: *const u8, key_len: usize): bool
+	if k == 0 as *CamelliaKey or key == 0 as *const u8 then return false end
+	if key_len ~= 16 and key_len ~= 24 and key_len ~= 32 then return false end
+
+	local kl_hi: u64 = _load_be64(&key[0])
+	local kl_lo: u64 = _load_be64(&key[8])
+	local kr_hi: u64 = 0
+	local kr_lo: u64 = 0
+	if key_len ~= 16 then
+		kr_hi = _load_be64(&key[16])
+		if key_len == 24 then
+			kr_lo = ~kr_hi
+		else
+			kr_lo = _load_be64(&key[24])
+		end
+	end
+
+	local d1: u64 = kl_hi ^ kr_hi
+	local d2: u64 = kl_lo ^ kr_lo
+	d2 ^= _cam_f(d1, 0xa09e667f3bcc908b)
+	d1 ^= _cam_f(d2, 0xb67ae8584caa73b2)
+	d1 ^= kl_hi
+	d2 ^= kl_lo
+	d2 ^= _cam_f(d1, 0xc6ef372fe94f82be)
+	d1 ^= _cam_f(d2, 0x54ff53a5f1d36f1c)
+	local ka_hi: u64 = d1
+	local ka_lo: u64 = d2
+
+	k.pad0 = 0
+	if key_len == 16 then
+		k.rounds = 18
+		k.kw[0] = kl_hi
+		k.kw[1] = kl_lo
+		local kw2, kw3 = _rol128(ka_hi, ka_lo, 111); k.kw[2] = kw2; k.kw[3] = kw3
+		k.rk[0] = ka_hi; k.rk[1] = ka_lo
+		local r2, r3 = _rol128(kl_hi, kl_lo, 15); k.rk[2] = r2; k.rk[3] = r3
+		local r4, r5 = _rol128(ka_hi, ka_lo, 15); k.rk[4] = r4; k.rk[5] = r5
+		local e0, e1 = _rol128(ka_hi, ka_lo, 30); k.ke[0] = e0; k.ke[1] = e1
+		local r6, r7 = _rol128(kl_hi, kl_lo, 45); k.rk[6] = r6; k.rk[7] = r7
+		local r8, _ = _rol128(ka_hi, ka_lo, 45); k.rk[8] = r8
+		local _, r9 = _rol128(kl_hi, kl_lo, 60); k.rk[9] = r9
+		local r10, r11 = _rol128(ka_hi, ka_lo, 60); k.rk[10] = r10; k.rk[11] = r11
+		local e2, e3 = _rol128(kl_hi, kl_lo, 77); k.ke[2] = e2; k.ke[3] = e3
+		local r12, r13 = _rol128(kl_hi, kl_lo, 94); k.rk[12] = r12; k.rk[13] = r13
+		local r14, r15 = _rol128(ka_hi, ka_lo, 94); k.rk[14] = r14; k.rk[15] = r15
+		local r16, r17 = _rol128(kl_hi, kl_lo, 111); k.rk[16] = r16; k.rk[17] = r17
+	else
+		k.rounds = 24
+		d1 = ka_hi ^ kr_hi
+		d2 = ka_lo ^ kr_lo
+		d2 ^= _cam_f(d1, 0x10e527fade682d1d)
+		d1 ^= _cam_f(d2, 0xb05688c2b3e6c1fd)
+		local kb_hi: u64 = d1
+		local kb_lo: u64 = d2
+
+		k.kw[0] = kl_hi
+		k.kw[1] = kl_lo
+		local kw2, kw3 = _rol128(kb_hi, kb_lo, 111); k.kw[2] = kw2; k.kw[3] = kw3
+		k.rk[0] = kb_hi; k.rk[1] = kb_lo
+		local r2, r3 = _rol128(kr_hi, kr_lo, 15); k.rk[2] = r2; k.rk[3] = r3
+		local r4, r5 = _rol128(ka_hi, ka_lo, 15); k.rk[4] = r4; k.rk[5] = r5
+		local e0, e1 = _rol128(kr_hi, kr_lo, 30); k.ke[0] = e0; k.ke[1] = e1
+		local r6, r7 = _rol128(kb_hi, kb_lo, 30); k.rk[6] = r6; k.rk[7] = r7
+		local r8, r9 = _rol128(kl_hi, kl_lo, 45); k.rk[8] = r8; k.rk[9] = r9
+		local r10, r11 = _rol128(ka_hi, ka_lo, 45); k.rk[10] = r10; k.rk[11] = r11
+		local e2, e3 = _rol128(kl_hi, kl_lo, 60); k.ke[2] = e2; k.ke[3] = e3
+		local r12, r13 = _rol128(kr_hi, kr_lo, 60); k.rk[12] = r12; k.rk[13] = r13
+		local r14, r15 = _rol128(kb_hi, kb_lo, 60); k.rk[14] = r14; k.rk[15] = r15
+		local r16, r17 = _rol128(kl_hi, kl_lo, 77); k.rk[16] = r16; k.rk[17] = r17
+		local e4, e5 = _rol128(ka_hi, ka_lo, 77); k.ke[4] = e4; k.ke[5] = e5
+		local r18, r19 = _rol128(kr_hi, kr_lo, 94); k.rk[18] = r18; k.rk[19] = r19
+		local r20, r21 = _rol128(ka_hi, ka_lo, 94); k.rk[20] = r20; k.rk[21] = r21
+		local r22, r23 = _rol128(kl_hi, kl_lo, 111); k.rk[22] = r22; k.rk[23] = r23
+	end
+	return true
+end
+
+export function encrypt_block(k: *const CamelliaKey, in16: *const u8, out16: *u8)
+	local d1: u64 = _load_be64(&in16[0]) ^ k.kw[0]
+	local d2: u64 = _load_be64(&in16[8]) ^ k.kw[1]
+	local ngrp: usize = 4
+	if k.rounds == 18 then ngrp = 3 end
+	local grp: usize = 0
+	while grp < ngrp do
+		local base: usize = grp * 6
+		d2 ^= _cam_f(d1, k.rk[base])
+		d1 ^= _cam_f(d2, k.rk[base + 1])
+		d2 ^= _cam_f(d1, k.rk[base + 2])
+		d1 ^= _cam_f(d2, k.rk[base + 3])
+		d2 ^= _cam_f(d1, k.rk[base + 4])
+		d1 ^= _cam_f(d2, k.rk[base + 5])
+		if grp + 1 < ngrp then
+			d1 = _cam_fl(d1, k.ke[grp * 2])
+			d2 = _cam_flinv(d2, k.ke[grp * 2 + 1])
+		end
+		grp += 1
+	end
+	_store_be64(&out16[0], d2 ^ k.kw[2])
+	_store_be64(&out16[8], d1 ^ k.kw[3])
+end
+
+export function decrypt_block(k: *const CamelliaKey, in16: *const u8, out16: *u8)
+	local d1: u64 = _load_be64(&in16[0]) ^ k.kw[2]
+	local d2: u64 = _load_be64(&in16[8]) ^ k.kw[3]
+	local grp: usize = 4
+	if k.rounds == 18 then grp = 3 end
+	while grp > 0 do
+		grp -= 1
+		local base: usize = grp * 6
+		d2 ^= _cam_f(d1, k.rk[base + 5])
+		d1 ^= _cam_f(d2, k.rk[base + 4])
+		d2 ^= _cam_f(d1, k.rk[base + 3])
+		d1 ^= _cam_f(d2, k.rk[base + 2])
+		d2 ^= _cam_f(d1, k.rk[base + 1])
+		d1 ^= _cam_f(d2, k.rk[base])
+		if grp > 0 then
+			d1 = _cam_fl(d1, k.ke[(grp - 1) * 2 + 1])
+			d2 = _cam_flinv(d2, k.ke[(grp - 1) * 2])
+		end
+	end
+	_store_be64(&out16[0], d2 ^ k.kw[0])
+	_store_be64(&out16[8], d1 ^ k.kw[1])
+end
+
+end

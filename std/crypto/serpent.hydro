@@ -1,0 +1,258 @@
+// std/crypto/serpent.hydro — Layer 1: Bitsliced Serpent Block Cipher (128/192/256-bit keys)
+// Constant-time bitsliced S-boxes with ZERO table lookups and ZERO rodata.
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Regions: text
+
+module_version 1, 0, 0
+
+export const BLOCK_SIZE: usize = 16
+export const KEY_SIZE_128: usize = 16
+export const KEY_SIZE_192: usize = 24
+export const KEY_SIZE_256: usize = 32
+
+export struct SerpentKey
+	rk: [132]u32
+end
+const assert(sizeof(SerpentKey) == 528)
+const assert(offsetof(SerpentKey, rk) == 0)
+
+region text, align=16
+
+function _sbox_fwd(st: *u32, idx: u32)
+	local r0: u32 = st[0]
+	local r1: u32 = st[1]
+	local r2: u32 = st[2]
+	local r3: u32 = st[3]
+	local r4: u32 = 0
+	if idx == 0 then
+		r3 ^= r0; r4 = r1; r1 &= r3; r4 ^= r2; r1 ^= r0
+		r0 |= r3; r0 ^= r4; r4 ^= r3; r3 ^= r2; r2 |= r1
+		r2 ^= r4; r4 = ~r4; r4 |= r1; r1 ^= r3; r1 ^= r4
+		r3 |= r0; r1 ^= r3; r4 ^= r3
+		st[0] = r1; st[1] = r4; st[2] = r2; st[3] = r0
+	elseif idx == 1 then
+		r0 = ~r0; r2 = ~r2; r4 = r0; r0 &= r1; r2 ^= r0
+		r0 |= r3; r3 ^= r2; r1 ^= r0; r0 ^= r4; r4 |= r1
+		r1 ^= r3; r2 |= r0; r2 &= r4; r0 ^= r1; r1 &= r2
+		r1 ^= r0; r0 &= r2; r0 ^= r4
+		st[0] = r2; st[1] = r0; st[2] = r3; st[3] = r1
+	elseif idx == 2 then
+		r4 = r0; r0 &= r2; r0 ^= r3; r2 ^= r1; r2 ^= r0
+		r3 |= r4; r3 ^= r1; r4 ^= r2; r1 = r3; r3 |= r4
+		r3 ^= r0; r0 &= r1; r4 ^= r0; r1 ^= r3; r1 ^= r4
+		r4 = ~r4
+		st[0] = r2; st[1] = r3; st[2] = r1; st[3] = r4
+	elseif idx == 3 then
+		r4 = r0; r0 |= r3; r3 ^= r1; r1 &= r4; r4 ^= r2
+		r2 ^= r3; r3 &= r0; r4 |= r1; r3 ^= r4; r0 ^= r1
+		r4 &= r0; r1 ^= r3; r4 ^= r2; r1 |= r0; r1 ^= r2
+		r0 ^= r3; r2 = r1; r1 |= r3; r1 ^= r0
+		st[0] = r1; st[1] = r2; st[2] = r3; st[3] = r4
+	elseif idx == 4 then
+		r1 ^= r3; r3 = ~r3; r2 ^= r3; r3 ^= r0; r4 = r1
+		r1 &= r3; r1 ^= r2; r4 ^= r3; r0 ^= r4; r2 &= r4
+		r2 ^= r0; r0 &= r1; r3 ^= r0; r4 |= r1; r4 ^= r0
+		r0 |= r3; r0 ^= r2; r2 &= r3; r0 = ~r0; r4 ^= r2
+		st[0] = r1; st[1] = r4; st[2] = r0; st[3] = r3
+	elseif idx == 5 then
+		r0 ^= r1; r1 ^= r3; r3 = ~r3; r4 = r1; r1 &= r0
+		r2 ^= r3; r1 ^= r2; r2 |= r4; r4 ^= r3; r3 &= r1
+		r3 ^= r0; r4 ^= r1; r4 ^= r2; r2 ^= r0; r0 &= r3
+		r2 = ~r2; r0 ^= r4; r4 |= r3; r2 ^= r4
+		st[0] = r1; st[1] = r3; st[2] = r0; st[3] = r2
+	elseif idx == 6 then
+		r2 = ~r2; r4 = r3; r3 &= r0; r0 ^= r4; r3 ^= r2
+		r2 |= r4; r1 ^= r3; r2 ^= r0; r0 |= r1; r2 ^= r1
+		r4 ^= r0; r0 |= r3; r0 ^= r2; r4 ^= r3; r4 ^= r0
+		r3 = ~r3; r2 &= r4; r2 ^= r3
+		st[0] = r0; st[1] = r1; st[2] = r4; st[3] = r2
+	else
+		r4 = r1; r1 |= r2; r1 ^= r3; r4 ^= r2; r2 ^= r1
+		r3 |= r4; r3 &= r0; r4 ^= r2; r3 ^= r1; r1 |= r4
+		r1 ^= r0; r0 |= r4; r0 ^= r2; r1 ^= r4; r2 ^= r1
+		r1 &= r0; r1 ^= r4; r2 = ~r2; r2 |= r0; r4 ^= r2
+		st[0] = r4; st[1] = r3; st[2] = r1; st[3] = r0
+	end
+end
+
+function _sbox_inv(st: *u32, idx: u32)
+	local r0: u32 = st[0]
+	local r1: u32 = st[1]
+	local r2: u32 = st[2]
+	local r3: u32 = st[3]
+	local r4: u32 = 0
+	if idx == 0 then
+		r2 = ~r2; r4 = r1; r1 |= r0; r4 = ~r4; r1 ^= r2
+		r2 |= r4; r1 ^= r3; r0 ^= r4; r2 ^= r0; r0 &= r3
+		r4 ^= r0; r0 |= r1; r0 ^= r2; r3 ^= r4; r2 ^= r1
+		r3 ^= r0; r3 ^= r1; r2 &= r3; r4 ^= r2
+		st[0] = r0; st[1] = r4; st[2] = r1; st[3] = r3
+	elseif idx == 1 then
+		r4 = r1; r1 ^= r3; r3 &= r1; r4 ^= r2; r3 ^= r0
+		r0 |= r1; r2 ^= r3; r0 ^= r4; r0 |= r2; r1 ^= r3
+		r0 ^= r1; r1 |= r3; r1 ^= r0; r4 = ~r4; r4 ^= r1
+		r1 |= r0; r1 ^= r0; r1 |= r4; r3 ^= r1
+		st[0] = r4; st[1] = r0; st[2] = r3; st[3] = r2
+	elseif idx == 2 then
+		r2 ^= r3; r3 ^= r0; r4 = r3; r3 &= r2; r3 ^= r1
+		r1 |= r2; r1 ^= r4; r4 &= r3; r2 ^= r3; r4 &= r0
+		r4 ^= r2; r2 &= r1; r2 |= r0; r3 = ~r3; r2 ^= r3
+		r0 ^= r3; r0 &= r1; r3 ^= r4; r3 ^= r0
+		st[0] = r1; st[1] = r4; st[2] = r2; st[3] = r3
+	elseif idx == 3 then
+		r4 = r2; r2 ^= r1; r0 ^= r2; r4 &= r2; r4 ^= r0
+		r0 &= r1; r1 ^= r3; r3 |= r4; r2 ^= r3; r0 ^= r3
+		r1 ^= r4; r3 &= r2; r3 ^= r1; r1 ^= r0; r1 |= r2
+		r0 ^= r3; r1 ^= r4; r0 ^= r1
+		st[0] = r2; st[1] = r1; st[2] = r3; st[3] = r0
+	elseif idx == 4 then
+		r4 = r2; r2 &= r3; r2 ^= r1; r1 |= r3; r1 &= r0
+		r4 ^= r2; r4 ^= r1; r1 &= r2; r0 = ~r0; r3 ^= r4
+		r1 ^= r3; r3 &= r0; r3 ^= r2; r0 ^= r1; r2 &= r0
+		r3 ^= r0; r2 ^= r4; r2 |= r3; r3 ^= r0; r2 ^= r1
+		st[0] = r0; st[1] = r3; st[2] = r2; st[3] = r4
+	elseif idx == 5 then
+		r1 = ~r1; r4 = r3; r2 ^= r1; r3 |= r0; r3 ^= r2
+		r2 |= r1; r2 &= r0; r4 ^= r3; r2 ^= r4; r4 |= r0
+		r4 ^= r1; r1 &= r2; r1 ^= r3; r4 ^= r2; r3 &= r4
+		r4 ^= r1; r3 ^= r4; r4 = ~r4; r3 ^= r0
+		st[0] = r1; st[1] = r4; st[2] = r3; st[3] = r2
+	elseif idx == 6 then
+		r0 ^= r2; r4 = r2; r2 &= r0; r4 ^= r3; r2 = ~r2
+		r3 ^= r1; r2 ^= r3; r4 |= r0; r0 ^= r2; r3 ^= r4
+		r4 ^= r1; r1 &= r3; r1 ^= r0; r0 ^= r3; r0 |= r2
+		r3 ^= r1; r4 ^= r0
+		st[0] = r1; st[1] = r2; st[2] = r4; st[3] = r3
+	else
+		r4 = r2; r2 ^= r0; r0 &= r3; r4 |= r3; r2 = ~r2
+		r3 ^= r1; r1 |= r0; r0 ^= r2; r2 &= r4; r3 &= r4
+		r1 ^= r2; r2 ^= r0; r0 |= r2; r4 ^= r1; r0 ^= r3
+		r3 ^= r4; r4 |= r0; r3 ^= r2; r4 ^= r2
+		st[0] = r3; st[1] = r0; st[2] = r1; st[3] = r4
+	end
+end
+
+export function init(k: *SerpentKey, key: *const u8, key_len: usize): bool
+	if k == 0 as *SerpentKey or key == 0 as *const u8 then return false end
+	if key_len ~= 16 and key_len ~= 24 and key_len ~= 32 then return false end
+	local pre: [140]u32
+	local preb: *u8 = (&pre[0]) as *u8
+	local i: usize = 0
+	while i < 32 do
+		if i < key_len then preb[i] = key[i] else preb[i] = 0 end
+		i += 1
+	end
+	if key_len < 32 then
+		preb[key_len] = 1
+	end
+	i = 0
+	while i < 132 do
+		local t: u32 = pre[i] ^ pre[i + 3] ^ pre[i + 5] ^ pre[i + 7] ^ 0x9e3779b9 ^ (i as u32)
+		pre[i + 8] = (t << 11) | (t >> 21)
+		i += 1
+	end
+	i = 0
+	while i < 33 do
+		local base: usize = i * 4
+		k.rk[base] = pre[8 + base]
+		k.rk[base + 1] = pre[8 + base + 1]
+		k.rk[base + 2] = pre[8 + base + 2]
+		k.rk[base + 3] = pre[8 + base + 3]
+		_sbox_fwd(&k.rk[base], (35 - (i as u32)) & 7)
+		i += 1
+	end
+	i = 0
+	while i < 140 do
+		pre[i] = 0
+		i += 1
+	end
+	return true
+end
+
+export function encrypt_block(k: *const SerpentKey, in16: *const u8, out16: *u8)
+	local st: [4]u32
+	local in32: *const u32 = in16 as *const u32
+	st[0] = in32[0]
+	st[1] = in32[1]
+	st[2] = in32[2]
+	st[3] = in32[3]
+	local rnd: usize = 0
+	while rnd < 31 do
+		local base: usize = rnd * 4
+		st[0] ^= k.rk[base]
+		st[1] ^= k.rk[base + 1]
+		st[2] ^= k.rk[base + 2]
+		st[3] ^= k.rk[base + 3]
+		_sbox_fwd(&st[0], (rnd as u32) & 7)
+		local r0: u32 = (st[0] << 13) | (st[0] >> 19)
+		local r2: u32 = (st[2] << 3) | (st[2] >> 29)
+		local r1: u32 = st[1] ^ r0 ^ r2
+		local r3: u32 = st[3] ^ r2 ^ (r0 << 3)
+		r1 = (r1 << 1) | (r1 >> 31)
+		r3 = (r3 << 7) | (r3 >> 25)
+		r0 ^= r1 ^ r3
+		r2 ^= r3 ^ (r1 << 7)
+		st[0] = (r0 << 5) | (r0 >> 27)
+		st[1] = r1
+		st[2] = (r2 << 22) | (r2 >> 10)
+		st[3] = r3
+		rnd += 1
+	end
+	st[0] ^= k.rk[124]
+	st[1] ^= k.rk[125]
+	st[2] ^= k.rk[126]
+	st[3] ^= k.rk[127]
+	_sbox_fwd(&st[0], 7)
+	local out32: *u32 = out16 as *u32
+	out32[0] = st[0] ^ k.rk[128]
+	out32[1] = st[1] ^ k.rk[129]
+	out32[2] = st[2] ^ k.rk[130]
+	out32[3] = st[3] ^ k.rk[131]
+	st[0] = 0; st[1] = 0; st[2] = 0; st[3] = 0
+end
+
+export function decrypt_block(k: *const SerpentKey, in16: *const u8, out16: *u8)
+	local st: [4]u32
+	local in32: *const u32 = in16 as *const u32
+	st[0] = in32[0] ^ k.rk[128]
+	st[1] = in32[1] ^ k.rk[129]
+	st[2] = in32[2] ^ k.rk[130]
+	st[3] = in32[3] ^ k.rk[131]
+	_sbox_inv(&st[0], 7)
+	st[0] ^= k.rk[124]
+	st[1] ^= k.rk[125]
+	st[2] ^= k.rk[126]
+	st[3] ^= k.rk[127]
+	local rnd: usize = 31
+	while rnd > 0 do
+		rnd -= 1
+		local r2: u32 = (st[2] >> 22) | (st[2] << 10)
+		local r0: u32 = (st[0] >> 5) | (st[0] << 27)
+		local r1: u32 = st[1]
+		local r3: u32 = st[3]
+		r2 ^= r3 ^ (r1 << 7)
+		r0 ^= r1 ^ r3
+		r3 = (r3 >> 7) | (r3 << 25)
+		r1 = (r1 >> 1) | (r1 << 31)
+		r3 ^= r2 ^ (r0 << 3)
+		r1 ^= r0 ^ r2
+		st[0] = (r0 >> 13) | (r0 << 19)
+		st[1] = r1
+		st[2] = (r2 >> 3) | (r2 << 29)
+		st[3] = r3
+		_sbox_inv(&st[0], (rnd as u32) & 7)
+		local base: usize = rnd * 4
+		st[0] ^= k.rk[base]
+		st[1] ^= k.rk[base + 1]
+		st[2] ^= k.rk[base + 2]
+		st[3] ^= k.rk[base + 3]
+	end
+	local out32: *u32 = out16 as *u32
+	out32[0] = st[0]
+	out32[1] = st[1]
+	out32[2] = st[2]
+	out32[3] = st[3]
+	st[0] = 0; st[1] = 0; st[2] = 0; st[3] = 0
+end
+
+end

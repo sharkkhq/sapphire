@@ -1,0 +1,299 @@
+// std/crypto/otp.hydro — Layer 1: RFC 4226 HOTP & RFC 6238 TOTP (SHA-1, SHA-256, SHA-512)
+// Dependencies: std/crypto/sha256.asm, std/crypto/sha512.asm (plus built-in minimal SHA-1)
+// Zero OS, zero syscalls, zero heap, 0 bytes on import, --no-simd, pin-safe.
+// Portable across sysv_x64, aapcs64, darwin_a64, win64_x64, darwin_x64, win64_a64.
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+import "std/crypto/sha256.asm" as sha256
+import "std/crypto/sha512.asm" as sha512
+
+export struct OtpParams
+	key: u64
+	key_len: u64
+	counter_or_time: u64
+	period: u32
+	digits: u32
+end
+const assert(sizeof(OtpParams) == 32)
+const assert(offsetof(OtpParams, key) == 0)
+const assert(offsetof(OtpParams, key_len) == 8)
+const assert(offsetof(OtpParams, counter_or_time) == 16)
+const assert(offsetof(OtpParams, period) == 24)
+const assert(offsetof(OtpParams, digits) == 28)
+
+region rodata, align=16
+asm [=[
+_sha1_iv:
+	dword 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0
+	assert $ - _sha1_iv == 20
+
+_sha1_k:
+	dword 0x5A827999, 0x6ED9EBA1, 0x8F1BBCDC, 0xCA62C1D6
+	assert $ - _sha1_k == 16
+
+_pow10:
+	qword 1000000, 10000000, 100000000
+	assert $ - _pow10 == 24
+]=]
+end
+
+region text, align=16
+
+function _validate_otp(p: *const OtpParams): bool
+	if p == 0 as *const OtpParams then return false end
+	if p.key == 0 and p.key_len ~= 0 then return false end
+	if p.digits < 6 or p.digits > 8 then return false end
+	return true
+end
+
+function _truncate_otp(digest: *const u8, hlen: usize, digits: u32): i64
+	local off: usize = (digest[hlen - 1] & 0x0f) as usize
+	local code: u64 = (((digest[off] & 0x7f) as u64) << 24)
+		| ((digest[off + 1] as u64) << 16)
+		| ((digest[off + 2] as u64) << 8)
+		| (digest[off + 3] as u64)
+	local p10_addr: u64 = 0
+	asm portable (out(a = p10_addr @ abi.ret0), clobber()) [=[
+		addr @a, _pow10
+	]=]
+	local pow10: *const u64 = p10_addr as *const u64
+	local mod_v: u64 = pow10[(digits - 6) as usize]
+	return (code % mod_v) as i64
+end
+
+function _sha1_compress(st: *u32, blk: *const u8)
+	local w: [80]u32
+	local i: usize = 0
+	while i < 16 do
+		local o: usize = i * 4
+		w[i] = ((blk[o] as u32) << 24) | ((blk[o + 1] as u32) << 16) | ((blk[o + 2] as u32) << 8) | (blk[o + 3] as u32)
+		i += 1
+	end
+	i = 16
+	while i < 80 do
+		local t: u32 = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]
+		w[i] = (t << 1) | (t >> 31)
+		i += 1
+	end
+
+	local k_addr: u64 = 0
+	asm portable (out(a = k_addr @ abi.ret0), clobber()) [=[
+		addr @a, _sha1_k
+	]=]
+	local kv: *const u32 = k_addr as *const u32
+
+	local a: u32 = st[0]
+	local b: u32 = st[1]
+	local c: u32 = st[2]
+	local d: u32 = st[3]
+	local e: u32 = st[4]
+
+	i = 0
+	while i < 80 do
+		local f: u32 = 0
+		local k: u32 = 0
+		if i < 20 then
+			f = (b & c) | ((~b) & d)
+			k = kv[0]
+		elseif i < 40 then
+			f = b ^ c ^ d
+			k = kv[1]
+		elseif i < 60 then
+			f = (b & c) | (b & d) | (c & d)
+			k = kv[2]
+		else
+			f = b ^ c ^ d
+			k = kv[3]
+		end
+		local temp: u32 = ((a << 5) | (a >> 27)) + f + e + k + w[i]
+		e = d
+		d = c
+		c = (b << 30) | (b >> 2)
+		b = a
+		a = temp
+		i += 1
+	end
+
+	st[0] += a
+	st[1] += b
+	st[2] += c
+	st[3] += d
+	st[4] += e
+end
+
+function _sha1_hash(data: *const u8, len: usize, out20: *u8)
+	local iv_addr: u64 = 0
+	asm portable (out(a = iv_addr @ abi.ret0), clobber()) [=[
+		addr @a, _sha1_iv
+	]=]
+	local iv: *const u32 = iv_addr as *const u32
+
+	local st: [5]u32
+	local blk: [64]u8
+	local i: usize = 0
+	while i < 5 do st[i] = iv[i]; i += 1 end
+
+	local off: usize = 0
+	local rem: usize = len
+	while rem >= 64 do
+		_sha1_compress(&st[0], &data[off])
+		off += 64
+		rem -= 64
+	end
+
+	i = 0
+	while i < rem do blk[i] = data[off + i]; i += 1 end
+	blk[i] = 0x80
+	i += 1
+	if i > 56 then
+		while i < 64 do blk[i] = 0; i += 1 end
+		_sha1_compress(&st[0], &blk[0])
+		i = 0
+	end
+	while i < 56 do blk[i] = 0; i += 1 end
+
+	local bits: u64 = (len as u64) << 3
+	local b: usize = 8
+	while b > 0 do
+		b -= 1
+		blk[56 + b] = bits as u8
+		bits >>= 8
+	end
+	_sha1_compress(&st[0], &blk[0])
+
+	i = 0
+	while i < 5 do
+		local v: u32 = st[i]
+		out20[i * 4] = (v >> 24) as u8
+		out20[i * 4 + 1] = (v >> 16) as u8
+		out20[i * 4 + 2] = (v >> 8) as u8
+		out20[i * 4 + 3] = v as u8
+		i += 1
+	end
+end
+
+export function hotp_sha1(p: *const OtpParams): i64
+	if not _validate_otp(p) then return -1 end
+	local kblk: [64]u8
+	local inner_msg: [72]u8
+	local outer_msg: [84]u8
+	local digest: [20]u8
+
+	local i: usize = 0
+	while i < 64 do kblk[i] = 0; i += 1 end
+
+	local key: *const u8 = p.key as *const u8
+	local klen: usize = p.key_len as usize
+	if klen > 64 then
+		_sha1_hash(key, klen, &kblk[0])
+	else
+		i = 0
+		while i < klen do kblk[i] = key[i]; i += 1 end
+	end
+
+	i = 0
+	while i < 64 do
+		inner_msg[i] = kblk[i] ^ 0x36
+		outer_msg[i] = kblk[i] ^ 0x5c
+		i += 1
+	end
+
+	local ctr: u64 = p.counter_or_time
+	local b: usize = 8
+	while b > 0 do
+		b -= 1
+		inner_msg[64 + b] = ctr as u8
+		ctr >>= 8
+	end
+
+	_sha1_hash(&inner_msg[0], 72, &outer_msg[64])
+	_sha1_hash(&outer_msg[0], 84, &digest[0])
+
+	local res: i64 = _truncate_otp(&digest[0], 20, p.digits)
+	i = 0
+	while i < 64 do kblk[i] = 0; i += 1 end
+	return res
+end
+
+export function hotp_sha256(p: *const OtpParams): i64
+	if not _validate_otp(p) then return -1 end
+	local hp: sha256.HmacParams
+	local ctr8: [8]u8
+	local digest: [32]u8
+
+	local ctr: u64 = p.counter_or_time
+	local b: usize = 8
+	while b > 0 do
+		b -= 1
+		ctr8[b] = ctr as u8
+		ctr >>= 8
+	end
+
+	hp.key = p.key
+	hp.key_len = p.key_len
+	hp.msg = (&ctr8[0]) as u64
+	hp.msg_len = 8
+	hp.out = (&digest[0]) as u64
+	sha256.hmac(&hp)
+	return _truncate_otp(&digest[0], 32, p.digits)
+end
+
+export function hotp_sha512(p: *const OtpParams): i64
+	if not _validate_otp(p) then return -1 end
+	local hp: sha512.HmacParams
+	local ctr8: [8]u8
+	local digest: [64]u8
+
+	local ctr: u64 = p.counter_or_time
+	local b: usize = 8
+	while b > 0 do
+		b -= 1
+		ctr8[b] = ctr as u8
+		ctr >>= 8
+	end
+
+	hp.key = p.key
+	hp.key_len = p.key_len
+	hp.msg = (&ctr8[0]) as u64
+	hp.msg_len = 8
+	hp.out = (&digest[0]) as u64
+	sha512.hmac(&hp)
+	return _truncate_otp(&digest[0], 64, p.digits)
+end
+
+export function totp_sha1(p: *const OtpParams): i64
+	if p == 0 as *const OtpParams or p.period == 0 then return -1 end
+	local hp: OtpParams
+	hp.key = p.key
+	hp.key_len = p.key_len
+	hp.counter_or_time = p.counter_or_time / (p.period as u64)
+	hp.period = p.period
+	hp.digits = p.digits
+	return hotp_sha1(&hp)
+end
+
+export function totp_sha256(p: *const OtpParams): i64
+	if p == 0 as *const OtpParams or p.period == 0 then return -1 end
+	local hp: OtpParams
+	hp.key = p.key
+	hp.key_len = p.key_len
+	hp.counter_or_time = p.counter_or_time / (p.period as u64)
+	hp.period = p.period
+	hp.digits = p.digits
+	return hotp_sha256(&hp)
+end
+
+export function totp_sha512(p: *const OtpParams): i64
+	if p == 0 as *const OtpParams or p.period == 0 then return -1 end
+	local hp: OtpParams
+	hp.key = p.key
+	hp.key_len = p.key_len
+	hp.counter_or_time = p.counter_or_time / (p.period as u64)
+	hp.period = p.period
+	hp.digits = p.digits
+	return hotp_sha512(&hp)
+end
+
+end

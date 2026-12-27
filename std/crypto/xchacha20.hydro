@@ -1,0 +1,290 @@
+// std/crypto/xchacha20.hydro — Layer 1: XChaCha20-Poly1305 AEAD & ChaCha8/12/20
+// Draft-IRTF-CFRG-XChaCha (HChaCha20, XChaCha20, XChaCha20-Poly1305) + variable-round ChaCha.
+// Dependencies: std/crypto/chacha20_poly1305.asm, std/crypto/ct.asm (zero OS, 0 bytes on import, pin-safe)
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/ct.asm" as ct
+
+export const KEY_SIZE: usize = 32
+export const NONCE_SIZE: usize = 24
+export const TAG_SIZE: usize = 16
+export const BLOCK_SIZE: usize = 64
+
+export struct XChaChaParams
+	key: u64
+	nonce: u64
+	aad: u64
+	aad_len: u64
+	src: u64
+	dst: u64
+	len: u64
+	tag: u64
+end
+const assert(sizeof(XChaChaParams) == 64)
+const assert(offsetof(XChaChaParams, key) == 0)
+const assert(offsetof(XChaChaParams, nonce) == 8)
+const assert(offsetof(XChaChaParams, aad) == 16)
+const assert(offsetof(XChaChaParams, aad_len) == 24)
+const assert(offsetof(XChaChaParams, src) == 32)
+const assert(offsetof(XChaChaParams, dst) == 40)
+const assert(offsetof(XChaChaParams, len) == 48)
+const assert(offsetof(XChaChaParams, tag) == 56)
+
+export struct XChaChaStreamParams
+	key: u64
+	nonce: u64
+	src: u64
+	dst: u64
+	len: u64
+	counter: u32
+	pad0: u32
+end
+const assert(sizeof(XChaChaStreamParams) == 48)
+const assert(offsetof(XChaChaStreamParams, key) == 0)
+const assert(offsetof(XChaChaStreamParams, nonce) == 8)
+const assert(offsetof(XChaChaStreamParams, src) == 16)
+const assert(offsetof(XChaChaStreamParams, dst) == 24)
+const assert(offsetof(XChaChaStreamParams, len) == 32)
+const assert(offsetof(XChaChaStreamParams, counter) == 40)
+const assert(offsetof(XChaChaStreamParams, pad0) == 44)
+
+export struct ChaChaRoundsParams
+	key: u64
+	nonce: u64
+	src: u64
+	dst: u64
+	len: u64
+	counter: u32
+	rounds: u32
+end
+const assert(sizeof(ChaChaRoundsParams) == 48)
+const assert(offsetof(ChaChaRoundsParams, key) == 0)
+const assert(offsetof(ChaChaRoundsParams, nonce) == 8)
+const assert(offsetof(ChaChaRoundsParams, src) == 16)
+const assert(offsetof(ChaChaRoundsParams, dst) == 24)
+const assert(offsetof(ChaChaRoundsParams, len) == 32)
+const assert(offsetof(ChaChaRoundsParams, counter) == 40)
+const assert(offsetof(ChaChaRoundsParams, rounds) == 44)
+
+region text, align=16
+
+function _chacha_double_rounds(st: *u32, double_rounds: u64)
+	local cnt: u64 = double_rounds
+	while cnt ~= 0 do
+		cc.chacha20_qround(st, 0x30201000)
+		cc.chacha20_qround(st, 0x34241404)
+		cc.chacha20_qround(st, 0x38281808)
+		cc.chacha20_qround(st, 0x3c2c1c0c)
+		cc.chacha20_qround(st, 0x3c281400)
+		cc.chacha20_qround(st, 0x302c1804)
+		cc.chacha20_qround(st, 0x34201c08)
+		cc.chacha20_qround(st, 0x3824100c)
+		cnt -= 1
+	end
+end
+
+export function hchacha20(key32: *const u8, nonce16: *const u8, out32: *u8)
+	local st: [16]u32
+	local k32: *const u32 = key32 as *const u32
+	local n32: *const u32 = nonce16 as *const u32
+
+	st[0] = 0x61707865
+	st[1] = 0x3320646e
+	st[2] = 0x79622d32
+	st[3] = 0x6b206574
+	local i: usize = 0
+	while i < 8 do
+		st[4 + i] = k32[i]
+		i += 1
+	end
+	st[12] = n32[0]
+	st[13] = n32[1]
+	st[14] = n32[2]
+	st[15] = n32[3]
+
+	_chacha_double_rounds(&st[0], 10)
+
+	local o32: *u32 = out32 as *u32
+	o32[0] = st[0]; o32[1] = st[1]; o32[2] = st[2]; o32[3] = st[3]
+	o32[4] = st[12]; o32[5] = st[13]; o32[6] = st[14]; o32[7] = st[15]
+
+	ct.memzero((&st[0]) as *u8, 64)
+end
+
+export function stream_xor_rounds(p: *const ChaChaRoundsParams)
+	if p == 0 as *const ChaChaRoundsParams then return end
+	local init_st: [16]u32
+	local work_st: [16]u32
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local rem: usize = p.len as usize
+	local ctr: u32 = p.counter
+	local r: u32 = p.rounds
+	if r == 0 then r = 20 end
+	local dr: u64 = (r >> 1) as u64
+	if dr == 0 then dr = 1 end
+
+	local k32: *const u32 = p.key as *const u32
+	local n32: *const u32 = p.nonce as *const u32
+	init_st[0] = 0x61707865
+	init_st[1] = 0x3320646e
+	init_st[2] = 0x79622d32
+	init_st[3] = 0x6b206574
+	local i: usize = 0
+	while i < 8 do
+		init_st[4 + i] = k32[i]
+		i += 1
+	end
+	init_st[13] = n32[0]
+	init_st[14] = n32[1]
+	init_st[15] = n32[2]
+
+	local off: usize = 0
+	while rem ~= 0 do
+		init_st[12] = ctr
+		i = 0
+		while i < 16 do
+			work_st[i] = init_st[i]
+			i += 1
+		end
+		_chacha_double_rounds(&work_st[0], dr)
+		i = 0
+		while i < 16 do
+			work_st[i] += init_st[i]
+			i += 1
+		end
+		local chunk: usize = rem
+		if chunk > 64 then chunk = 64 end
+		local wb: *const u8 = (&work_st[0]) as *const u8
+		i = 0
+		while i < chunk do
+			dst[off + i] = src[off + i] ^ wb[i]
+			i += 1
+		end
+		off += chunk
+		rem -= chunk
+		ctr += 1
+	end
+
+	ct.memzero((&init_st[0]) as *u8, 64)
+	ct.memzero((&work_st[0]) as *u8, 64)
+end
+
+export function stream_xor(p: *const XChaChaStreamParams)
+	if p == 0 as *const XChaChaStreamParams then return end
+	local subkey: [32]u8
+	local nonce12: [12]u8
+	local sxp: cc.StreamXorParams
+
+	hchacha20(p.key as *const u8, p.nonce as *const u8, &subkey[0])
+
+	local n12_32: *u32 = (&nonce12[0]) as *u32
+	local n_in: *const u8 = p.nonce as *const u8
+	local n_tail: *const u32 = (&n_in[16]) as *const u32
+	n12_32[0] = 0
+	n12_32[1] = n_tail[0]
+	n12_32[2] = n_tail[1]
+
+	sxp.key = (&subkey[0]) as u64
+	sxp.nonce = (&nonce12[0]) as u64
+	sxp.src = p.src
+	sxp.dst = p.dst
+	sxp.len = p.len
+	sxp.counter = p.counter
+	sxp.pad0 = 0
+	cc.stream_xor(&sxp)
+
+	ct.memzero(&subkey[0], 32)
+end
+
+export function seal(p: *const XChaChaParams): bool
+	if p == 0 as *const XChaChaParams then return false end
+	if p.key == 0 or p.nonce == 0 or p.tag == 0 then return false end
+	if p.aad_len ~= 0 and p.aad == 0 then return false end
+	if p.len ~= 0 and (p.src == 0 or p.dst == 0) then return false end
+
+	local subkey: [32]u8
+	local nonce12: [12]u8
+	local ap: cc.AeadParams
+
+	hchacha20(p.key as *const u8, p.nonce as *const u8, &subkey[0])
+
+	local n12_32: *u32 = (&nonce12[0]) as *u32
+	local n_in: *const u8 = p.nonce as *const u8
+	local n_tail: *const u32 = (&n_in[16]) as *const u32
+	n12_32[0] = 0
+	n12_32[1] = n_tail[0]
+	n12_32[2] = n_tail[1]
+
+	ap.key = (&subkey[0]) as u64
+	ap.nonce = (&nonce12[0]) as u64
+	ap.aad = p.aad
+	ap.aad_len = p.aad_len
+	ap.src = p.src
+	ap.dst = p.dst
+	ap.len = p.len
+	ap.tag = p.tag
+	local ok: bool = cc.seal(&ap)
+
+	ct.memzero(&subkey[0], 32)
+	return ok
+end
+
+export function open(p: *const XChaChaParams): bool
+	if p == 0 as *const XChaChaParams then return false end
+	if p.key == 0 or p.nonce == 0 or p.tag == 0 then return false end
+	if p.aad_len ~= 0 and p.aad == 0 then return false end
+	if p.len ~= 0 and (p.src == 0 or p.dst == 0) then return false end
+
+	local subkey: [32]u8
+	local nonce12: [12]u8
+	local otk: [64]u8
+	local pst: cc.Poly1305State
+	local lens: [2]u64
+	local calc_tag: [16]u8
+	local sxp: cc.StreamXorParams
+
+	hchacha20(p.key as *const u8, p.nonce as *const u8, &subkey[0])
+
+	local n12_32: *u32 = (&nonce12[0]) as *u32
+	local n_in: *const u8 = p.nonce as *const u8
+	local n_tail: *const u32 = (&n_in[16]) as *const u32
+	n12_32[0] = 0
+	n12_32[1] = n_tail[0]
+	n12_32[2] = n_tail[1]
+
+	cc.block(&subkey[0], 0, &nonce12[0], &otk[0])
+
+	cc.poly1305_init(&pst, &otk[0])
+	cc.poly1305_update_padded(&pst, p.aad as *const u8, p.aad_len as usize)
+	cc.poly1305_update_padded(&pst, p.src as *const u8, p.len as usize)
+	lens[0] = p.aad_len
+	lens[1] = p.len
+	cc.poly1305_update_padded(&pst, (&lens[0]) as *const u8, 16)
+	cc.poly1305_finish(&pst, &calc_tag[0])
+
+	ct.memzero(&otk[0], 64)
+
+	local ok: bool = ct.eq(p.tag as *const u8, &calc_tag[0], 16)
+	if not ok then
+		ct.memzero(p.dst as *u8, p.len as usize)
+	else
+		sxp.key = (&subkey[0]) as u64
+		sxp.nonce = (&nonce12[0]) as u64
+		sxp.src = p.src
+		sxp.dst = p.dst
+		sxp.len = p.len
+		sxp.counter = 1
+		sxp.pad0 = 0
+		cc.stream_xor(&sxp)
+	end
+
+	ct.memzero(&subkey[0], 32)
+	ct.memzero(&calc_tag[0], 16)
+	return ok
+end
+
+end

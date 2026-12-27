@@ -1,0 +1,296 @@
+// std/crypto/ascon.hydro — Layer 1: NIST SP 800-232 Final Ascon-AEAD128, Ascon-Hash256 & Ascon-XOF128
+// Specification: NIST SP 800-232 Final (August 2025) — little-endian byte order & final IVs:
+//   Ascon-AEAD128 IV = 0x00001000808c0001 (v=1, a=12, b=8, tag=128b, rate=16B)
+//   Ascon-Hash256 IV = 0x0000080100cc0002 (v=2, a=12, b=12, out=256b, rate=8B)
+//   Ascon-XOF128  IV = 0x0000080000cc0003 (v=3, a=12, b=12, out=var, rate=8B)
+// Dependencies: std/crypto/ct.asm (constant-time tag verification & state/plaintext zeroing)
+// Zero OS, zero libc, zero heap allocation. Emits 0 bytes on import.
+// Portable multi-target, --no-simd, pin-safe.
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/crypto/ct.asm" as ct
+
+export const KEY_SIZE: usize = 16
+export const NONCE_SIZE: usize = 16
+export const TAG_SIZE: usize = 16
+export const AEAD_RATE: usize = 16
+export const HASH_RATE: usize = 8
+export const HASH256_SIZE: usize = 32
+
+const IV_AEAD128: u64 = 0x00001000808c0001
+const IV_HASH256: u64 = 0x0000080100cc0002
+const IV_XOF128: u64 = 0x0000080000cc0003
+const DOMAIN_SEP: u64 = 0x8000000000000000
+
+export struct AsconAeadParams
+	key: u64
+	nonce: u64
+	aad: u64
+	aad_len: u64
+	src: u64
+	dst: u64
+	len: u64
+	tag: u64
+end
+const assert(sizeof(AsconAeadParams) == 64)
+const assert(offsetof(AsconAeadParams, key) == 0)
+const assert(offsetof(AsconAeadParams, nonce) == 8)
+const assert(offsetof(AsconAeadParams, aad) == 16)
+const assert(offsetof(AsconAeadParams, aad_len) == 24)
+const assert(offsetof(AsconAeadParams, src) == 32)
+const assert(offsetof(AsconAeadParams, dst) == 40)
+const assert(offsetof(AsconAeadParams, len) == 48)
+const assert(offsetof(AsconAeadParams, tag) == 56)
+
+region text, align=16
+
+function _permute(st: *u64, start_round: u64)
+	local s0: u64 = st[0]
+	local s1: u64 = st[1]
+	local s2: u64 = st[2]
+	local s3: u64 = st[3]
+	local s4: u64 = st[4]
+	local r: u64 = start_round
+	while r < 12 do
+		s2 ^= ((15 - r) << 4) | r
+		s0 ^= s4
+		s4 ^= s3
+		s2 ^= s1
+		local t0: u64 = (~s0) & s1
+		local t1: u64 = (~s1) & s2
+		local t2: u64 = (~s2) & s3
+		local t3: u64 = (~s3) & s4
+		local t4: u64 = (~s4) & s0
+		s0 ^= t1
+		s1 ^= t2
+		s2 ^= t3
+		s3 ^= t4
+		s4 ^= t0
+		s1 ^= s0
+		s0 ^= s4
+		s3 ^= s2
+		s2 = ~s2
+		s0 ^= ((s0 >> 19) | (s0 << 45)) ^ ((s0 >> 28) | (s0 << 36))
+		s1 ^= ((s1 >> 61) | (s1 << 3)) ^ ((s1 >> 39) | (s1 << 25))
+		s2 ^= ((s2 >> 1) | (s2 << 63)) ^ ((s2 >> 6) | (s2 << 58))
+		s3 ^= ((s3 >> 10) | (s3 << 54)) ^ ((s3 >> 17) | (s3 << 47))
+		s4 ^= ((s4 >> 7) | (s4 << 57)) ^ ((s4 >> 41) | (s4 << 23))
+		r += 1
+	end
+	st[0] = s0
+	st[1] = s1
+	st[2] = s2
+	st[3] = s3
+	st[4] = s4
+end
+
+function _aead_init_aad(st: *u64, p: *const AsconAeadParams)
+	local key64: *const u64 = p.key as *const u64
+	local nonce64: *const u64 = p.nonce as *const u64
+	local k0: u64 = key64[0]
+	local k1: u64 = key64[1]
+	st[0] = IV_AEAD128
+	st[1] = k0
+	st[2] = k1
+	st[3] = nonce64[0]
+	st[4] = nonce64[1]
+	_permute(st, 0)
+	st[3] ^= k0
+	st[4] ^= k1
+
+	local rem: usize = p.aad_len as usize
+	if rem ~= 0 then
+		local aad: *const u8 = p.aad as *const u8
+		local off: usize = 0
+		while rem >= AEAD_RATE do
+			local blk: *const u64 = (&aad[off]) as *const u64
+			st[0] ^= blk[0]
+			st[1] ^= blk[1]
+			_permute(st, 4)
+			off += AEAD_RATE
+			rem -= AEAD_RATE
+		end
+		local stb: *u8 = st as *u8
+		local i: usize = 0
+		while i < rem do
+			stb[i] ^= aad[off + i]
+			i += 1
+		end
+		stb[rem] ^= 0x01
+		_permute(st, 4)
+	end
+	st[4] ^= DOMAIN_SEP
+end
+
+export function aead128_seal(p: *const AsconAeadParams): bool
+	if p == 0 as *const AsconAeadParams then return false end
+	if p.key == 0 or p.nonce == 0 or p.tag == 0 then return false end
+	if p.aad_len ~= 0 and p.aad == 0 then return false end
+	if p.len ~= 0 and (p.src == 0 or p.dst == 0) then return false end
+	local st: [5]u64
+	_aead_init_aad(&st[0], p)
+
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local rem: usize = p.len as usize
+	local off: usize = 0
+	while rem >= AEAD_RATE do
+		local s64: *const u64 = (&src[off]) as *const u64
+		local d64: *u64 = (&dst[off]) as *u64
+		local c0: u64 = st[0] ^ s64[0]
+		local c1: u64 = st[1] ^ s64[1]
+		st[0] = c0
+		st[1] = c1
+		d64[0] = c0
+		d64[1] = c1
+		_permute(&st[0], 4)
+		off += AEAD_RATE
+		rem -= AEAD_RATE
+	end
+
+	local stb: *u8 = (&st[0]) as *u8
+	local i: usize = 0
+	while i < rem do
+		local b: u8 = stb[i] ^ src[off + i]
+		stb[i] = b
+		dst[off + i] = b
+		i += 1
+	end
+	stb[rem] ^= 0x01
+
+	local key64: *const u64 = p.key as *const u64
+	local k0: u64 = key64[0]
+	local k1: u64 = key64[1]
+	st[2] ^= k0
+	st[3] ^= k1
+	_permute(&st[0], 0)
+
+	local tag64: *u64 = p.tag as *u64
+	tag64[0] = st[3] ^ k0
+	tag64[1] = st[4] ^ k1
+
+	ct.memzero((&st[0]) as *u8, 40)
+	return true
+end
+
+export function aead128_open(p: *const AsconAeadParams): bool
+	if p == 0 as *const AsconAeadParams then return false end
+	if p.key == 0 or p.nonce == 0 or p.tag == 0 then return false end
+	if p.aad_len ~= 0 and p.aad == 0 then return false end
+	if p.len ~= 0 and (p.src == 0 or p.dst == 0) then return false end
+	local st: [5]u64
+	local ctag: [16]u8
+	_aead_init_aad(&st[0], p)
+
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local rem: usize = p.len as usize
+	local off: usize = 0
+	while rem >= AEAD_RATE do
+		local s64: *const u64 = (&src[off]) as *const u64
+		local d64: *u64 = (&dst[off]) as *u64
+		local c0: u64 = s64[0]
+		local c1: u64 = s64[1]
+		d64[0] = st[0] ^ c0
+		d64[1] = st[1] ^ c1
+		st[0] = c0
+		st[1] = c1
+		_permute(&st[0], 4)
+		off += AEAD_RATE
+		rem -= AEAD_RATE
+	end
+
+	local stb: *u8 = (&st[0]) as *u8
+	local i: usize = 0
+	while i < rem do
+		local c: u8 = src[off + i]
+		dst[off + i] = stb[i] ^ c
+		stb[i] = c
+		i += 1
+	end
+	stb[rem] ^= 0x01
+
+	local key64: *const u64 = p.key as *const u64
+	local k0: u64 = key64[0]
+	local k1: u64 = key64[1]
+	st[2] ^= k0
+	st[3] ^= k1
+	_permute(&st[0], 0)
+
+	local ctag64: *u64 = (&ctag[0]) as *u64
+	ctag64[0] = st[3] ^ k0
+	ctag64[1] = st[4] ^ k1
+
+	local ok: bool = ct.eq(&ctag[0], p.tag as *const u8, TAG_SIZE)
+	ct.memzero((&st[0]) as *u8, 40)
+	ct.memzero(&ctag[0], TAG_SIZE)
+	if not ok then
+		ct.memzero(p.dst as *u8, p.len as usize)
+		return false
+	end
+	return true
+end
+
+function _sponge_hash(data: *const u8, len: usize, out: *u8, out_len: usize, iv: u64)
+	if out == 0 as *u8 then return end
+	local st: [5]u64
+	st[0] = iv
+	st[1] = 0
+	st[2] = 0
+	st[3] = 0
+	st[4] = 0
+	_permute(&st[0], 0)
+
+	local rem: usize = 0
+	if data ~= 0 as *const u8 then
+		rem = len
+		local off: usize = 0
+		while rem >= HASH_RATE do
+			local d64: *const u64 = (&data[off]) as *const u64
+			st[0] ^= d64[0]
+			_permute(&st[0], 0)
+			off += HASH_RATE
+			rem -= HASH_RATE
+		end
+		local stb: *u8 = (&st[0]) as *u8
+		local i: usize = 0
+		while i < rem do
+			stb[i] ^= data[off + i]
+			i += 1
+		end
+	end
+
+	local stb2: *u8 = (&st[0]) as *u8
+	stb2[rem] ^= 0x01
+	_permute(&st[0], 0)
+
+	local orem: usize = out_len
+	local ooff: usize = 0
+	while orem >= HASH_RATE do
+		local o64: *u64 = (&out[ooff]) as *u64
+		o64[0] = st[0]
+		ooff += HASH_RATE
+		orem -= HASH_RATE
+		if orem ~= 0 then
+			_permute(&st[0], 0)
+		end
+	end
+	local j: usize = 0
+	while j < orem do
+		out[ooff + j] = stb2[j]
+		j += 1
+	end
+	ct.memzero((&st[0]) as *u8, 40)
+end
+
+export function hash256(data: *const u8, len: usize, out32: *u8)
+	_sponge_hash(data, len, out32, HASH256_SIZE, IV_HASH256)
+end
+
+export function xof128(data: *const u8, len: usize, out: *u8, out_len: usize)
+	_sponge_hash(data, len, out, out_len, IV_XOF128)
+end
+
+end

@@ -1,0 +1,236 @@
+// std/crypto/sm4.hydro — Layer 1: ISO/IEC 18033-3 / GB/T 32907 SM4 Block Cipher (128-bit key & block)
+// Constant-time bitsliced Boyar-Peralta / Canright GF(((2^2)^2)^2) S-box (zero S-box tables).
+// Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
+// Emits 0 bytes on import. Pin-safe, 6-ABI portable (`<= 4` register args).
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+export const KEY_SIZE: usize = 16
+export const BLOCK_SIZE: usize = 16
+
+export struct Sm4Key
+	rk: [32]u32
+end
+const assert(sizeof(Sm4Key) == 128)
+const assert(offsetof(Sm4Key, rk) == 0)
+
+region rodata, align=16
+asm [=[
+_fk:
+	dword 0xa3b1bac6, 0x56aa3350, 0x677d9197, 0xb27022dc
+
+_ck:
+	dword 0x00070e15, 0x1c232a31, 0x383f464d, 0x545b6269
+	dword 0x70777e85, 0x8c939aa1, 0xa8afb6bd, 0xc4cbd2d9
+	dword 0xe0e7eef5, 0xfc030a11, 0x181f262d, 0x343b4249
+	dword 0x50575e65, 0x6c737a81, 0x888f969d, 0xa4abb2b9
+	dword 0xc0c7ced5, 0xdce3eaf1, 0xf8ff060d, 0x141b2229
+	dword 0x30373e45, 0x4c535a61, 0x686f767d, 0x848b9299
+	dword 0xa0a7aeb5, 0xbcc3cad1, 0xd8dfe6ed, 0xf4fb0209
+	dword 0x10171e25, 0x2c333a41, 0x484f565d, 0x646b7279
+]=]
+end
+
+region text, align=16
+
+inline function _load_be32(src: *const u8): u32
+	return ((src[0] as u32) << 24) | ((src[1] as u32) << 16) | ((src[2] as u32) << 8) | (src[3] as u32)
+end
+
+inline function _store_be32(dst: *u8, val: u32)
+	dst[0] = (val >> 24) as u8
+	dst[1] = (val >> 16) as u8
+	dst[2] = (val >> 8) as u8
+	dst[3] = val as u8
+end
+
+inline function _rol32(x: u32, n: u32): u32
+	return (x << n) | (x >> (32 - n))
+end
+
+function _bp_gf16_mul(pa: *const u64, pb: *const u64, po: *u64)
+	local a0: u64 = pa[3] ^ pa[1]
+	local a1: u64 = pa[2] ^ pa[0]
+	local b0: u64 = pb[3] ^ pb[1]
+	local b1: u64 = pb[2] ^ pb[0]
+	local t: u64 = (a0 ^ a1) & (b0 ^ b1)
+	local p1: u64 = (a0 & b0) ^ t
+	local p0: u64 = (a1 & b1) ^ t
+	local tw1: u64 = p0
+	local tw0: u64 = p1 ^ p0
+
+	t = (pa[3] ^ pa[2]) & (pb[3] ^ pb[2])
+	po[3] = (pa[3] & pb[3]) ^ t ^ tw1
+	po[2] = (pa[2] & pb[2]) ^ t ^ tw0
+
+	t = (pa[1] ^ pa[0]) & (pb[1] ^ pb[0])
+	po[1] = (pa[1] & pb[1]) ^ t ^ tw1
+	po[0] = (pa[0] & pb[0]) ^ t ^ tw0
+end
+
+function _bp_gf256_inv(pl: *u64)
+	local orig: [8]u64
+	local prod: [4]u64
+	local d: [4]u64
+	local i: usize = 0
+	while i < 8 do
+		orig[i] = pl[i]
+		i += 1
+	end
+
+	_bp_gf16_mul(&orig[4], &orig[0], &prod[0])
+
+	local s0: u64 = orig[4] ^ orig[0]
+	local s1: u64 = orig[5] ^ orig[1]
+	local s2: u64 = orig[6] ^ orig[2]
+	local s3: u64 = orig[7] ^ orig[3]
+	prod[0] ^= s0
+	prod[1] ^= s1 ^ s0
+	prod[2] ^= s3 ^ s1
+	prod[3] ^= s2 ^ s0
+
+	local p3: u64 = prod[3]
+	local p2: u64 = prod[2]
+	local p1: u64 = prod[1]
+	local p0: u64 = prod[0]
+	local tw1: u64 = p3 ^ p1
+	local tw0: u64 = (p2 ^ p0) ^ tw1
+	local t: u64 = (p3 ^ p2) & (p1 ^ p0)
+	local hl1: u64 = (p3 & p1) ^ t
+	local hl0: u64 = (p2 & p0) ^ t
+	local d1: u64 = hl0 ^ tw0
+	local d0: u64 = hl1 ^ tw1
+
+	t = (d1 ^ d0) & (p1 ^ p0)
+	d[3] = (d1 & p1) ^ t
+	d[2] = (d0 & p0) ^ t
+
+	t = (d1 ^ d0) & (p3 ^ p2)
+	d[1] = (d1 & p3) ^ t
+	d[0] = (d0 & p2) ^ t
+
+	_bp_gf16_mul(&d[0], &orig[0], &pl[4])
+	_bp_gf16_mul(&d[0], &orig[4], &pl[0])
+
+	i = 0
+	while i < 8 do orig[i] = 0; i += 1 end
+	i = 0
+	while i < 4 do prod[i] = 0; d[i] = 0; i += 1 end
+end
+
+function _tau(w: u32): u32
+	local p: [8]u64
+	local q: [8]u64
+	local i: usize = 0
+	while i < 8 do p[i] = 0; i += 1 end
+
+	local cur: u32 = w
+	i = 0
+	while i < 4 do
+		local b: u64 = (cur >> 24) as u64
+		cur <<= 8
+		local bit: usize = 0
+		while bit < 8 do
+			p[bit] = (p[bit] << 1) | ((b >> (bit as u64)) & 1)
+			bit += 1
+		end
+		i += 1
+	end
+
+	local msk: u64 = 0xf
+	q[0] = p[0] ^ p[2] ^ p[4] ^ p[7] ^ msk
+	q[1] = p[3] ^ p[5] ^ p[7] ^ msk
+	q[2] = p[1] ^ p[3] ^ p[7]
+	q[3] = p[2] ^ p[3] ^ p[4] ^ p[5] ^ msk
+	q[4] = p[1] ^ p[2] ^ p[6]
+	q[5] = p[2] ^ p[6]
+	q[6] = p[0] ^ p[2] ^ p[3] ^ p[4] ^ p[6] ^ p[7]
+	q[7] = p[0] ^ p[1] ^ p[3] ^ p[5]
+
+	_bp_gf256_inv(&q[0])
+
+	p[0] = q[3] ^ q[4] ^ q[7] ^ msk
+	p[1] = q[0] ^ q[1] ^ q[2] ^ q[3] ^ q[4] ^ q[5] ^ q[7] ^ msk
+	p[2] = q[0] ^ q[1] ^ q[3] ^ q[5]
+	p[3] = q[2]
+	p[4] = q[3] ^ q[4] ^ q[5] ^ q[7] ^ msk
+	p[5] = q[0] ^ q[1] ^ q[3] ^ q[7]
+	p[6] = q[0] ^ q[1] ^ q[2] ^ q[3] ^ q[4] ^ q[5] ^ q[6] ^ msk
+	p[7] = q[1] ^ msk
+
+	local out_w: u32 = 0
+	i = 0
+	while i < 4 do
+		local b: u32 = 0
+		local bit: usize = 8
+		while bit > 0 do
+			bit -= 1
+			b = (b << 1) | ((p[bit] & 1) as u32)
+			p[bit] >>= 1
+		end
+		out_w = (out_w >> 8) | (b << 24)
+		i += 1
+	end
+
+	i = 0
+	while i < 8 do p[i] = 0; q[i] = 0; i += 1 end
+	return out_w
+end
+
+export function init(k: *Sm4Key, key16: *const u8)
+	local fk_addr: u64 = 0
+	local ck_addr: u64 = 0
+	asm portable (out(a = fk_addr @ abi.ret0), clobber()) [=[
+		addr @a, _fk
+	]=]
+	asm portable (out(a = ck_addr @ abi.ret0), clobber()) [=[
+		addr @a, _ck
+	]=]
+	local fk: *const u32 = fk_addr as *const u32
+	local ck: *const u32 = ck_addr as *const u32
+
+	local k0: u32 = _load_be32(&key16[0]) ^ fk[0]
+	local k1: u32 = _load_be32(&key16[4]) ^ fk[1]
+	local k2: u32 = _load_be32(&key16[8]) ^ fk[2]
+	local k3: u32 = _load_be32(&key16[12]) ^ fk[3]
+
+	local i: usize = 0
+	while i < 32 do
+		local b: u32 = _tau(k1 ^ k2 ^ k3 ^ ck[i])
+		local nw: u32 = k0 ^ b ^ _rol32(b, 13) ^ _rol32(b, 23)
+		k.rk[i] = nw
+		k0 = k1; k1 = k2; k2 = k3; k3 = nw
+		i += 1
+	end
+end
+
+function _crypt_dir(k: *const Sm4Key, in16: *const u8, out16: *u8, dec: u64)
+	local w0: u32 = _load_be32(&in16[0])
+	local w1: u32 = _load_be32(&in16[4])
+	local w2: u32 = _load_be32(&in16[8])
+	local w3: u32 = _load_be32(&in16[12])
+	local i: usize = 0
+	while i < 32 do
+		local rk_idx: usize = i
+		if dec ~= 0 then rk_idx = 31 - i end
+		local b: u32 = _tau(w1 ^ w2 ^ w3 ^ k.rk[rk_idx])
+		local nw: u32 = w0 ^ b ^ _rol32(b, 2) ^ _rol32(b, 10) ^ _rol32(b, 18) ^ _rol32(b, 24)
+		w0 = w1; w1 = w2; w2 = w3; w3 = nw
+		i += 1
+	end
+	_store_be32(&out16[0], w3)
+	_store_be32(&out16[4], w2)
+	_store_be32(&out16[8], w1)
+	_store_be32(&out16[12], w0)
+end
+
+export function encrypt_block(k: *const Sm4Key, in16: *const u8, out16: *u8)
+	_crypt_dir(k, in16, out16, 0)
+end
+
+export function decrypt_block(k: *const Sm4Key, in16: *const u8, out16: *u8)
+	_crypt_dir(k, in16, out16, 1)
+end
+
+end

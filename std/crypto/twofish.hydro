@@ -1,0 +1,281 @@
+// std/crypto/twofish.hydro — Layer 1: Schneier Twofish Block Cipher (128/192/256-bit keys)
+// Constant-time: zero secret-dependent branches, zero secret-indexed memory lookups,
+// register-only nibble-packed q0/q1 permutations, and zeroed stack locals on return.
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+export const BLOCK_SIZE: usize = 16
+export const KEY_SIZE_128: usize = 16
+export const KEY_SIZE_192: usize = 24
+export const KEY_SIZE_256: usize = 32
+
+export struct TwofishKey
+	k_words: u32
+	pad0: u32
+	rk: [40]u32
+	s_vec: [4]u32
+end
+const assert(sizeof(TwofishKey) == 184)
+const assert(offsetof(TwofishKey, k_words) == 0)
+const assert(offsetof(TwofishKey, rk) == 8)
+const assert(offsetof(TwofishKey, s_vec) == 168)
+
+region rodata, align=16
+asm [=[
+_tf_rs:
+	byte 0x01, 0xa4, 0x55, 0x87, 0x5a, 0x58, 0xdb, 0x9e
+	byte 0xa4, 0x56, 0x82, 0xf3, 0x1e, 0xc6, 0x68, 0xe5
+	byte 0x02, 0xa1, 0xfc, 0xc1, 0x47, 0xae, 0x3d, 0x19
+	byte 0xa4, 0x55, 0x87, 0x5a, 0x58, 0xdb, 0x9e, 0x03
+
+_tf_mds:
+	byte 0x01, 0xef, 0x5b, 0x5b
+	byte 0x5b, 0xef, 0xef, 0x01
+	byte 0xef, 0x5b, 0x01, 0xef
+	byte 0xef, 0x01, 0xef, 0x5b
+]=]
+end
+
+region text, align=16
+
+function _gf_mul(a_in: u8, b_in: u8, poly_low8: u8): u8
+	local a: u64 = a_in as u64
+	local b: u64 = b_in as u64
+	local poly: u64 = poly_low8 as u64
+	local acc: u64 = 0
+	local cnt: usize = 0
+	while cnt < 8 do
+		local m: u64 = 0 - (b & 1)
+		acc ^= a & m
+		local hi: u64 = 0 - ((a >> 7) & 1)
+		a = ((a << 1) & 0xff) ^ (poly & hi)
+		b >>= 1
+		cnt += 1
+	end
+	return acc as u8
+end
+
+function _q_perm(x_in: u8, sel: u64): u8
+	local a: u64 = ((x_in as u64) >> 4) & 0xf
+	local b: u64 = (x_in as u64) & 0xf
+
+	// Round 1
+	local nb: u64 = (a ^ ((b >> 1) | (b << 3)) ^ (a << 3)) & 0xf
+	a ^= b
+	b = nb
+
+	// T0
+	local tbl: u64 = 0x5ca04913e67fdb82
+	if sel == 0 then tbl = 0x4ace95b023f6d718 end
+	local m: u64 = 0 - ((a >> 3) & 1); tbl ^= ((tbl >> 32) ^ tbl) & m
+	m = 0 - ((a >> 2) & 1); tbl ^= ((tbl >> 16) ^ tbl) & m
+	m = 0 - ((a >> 1) & 1); tbl ^= ((tbl >> 8) ^ tbl) & m
+	m = 0 - (a & 1); tbl ^= ((tbl >> 4) ^ tbl) & m
+	a = tbl & 0xf
+
+	// T1
+	tbl = 0x809f5ad673c4b2e1
+	if sel == 0 then tbl = 0xd9076a4f53218bce end
+	m = 0 - ((b >> 3) & 1); tbl ^= ((tbl >> 32) ^ tbl) & m
+	m = 0 - ((b >> 2) & 1); tbl ^= ((tbl >> 16) ^ tbl) & m
+	m = 0 - ((b >> 1) & 1); tbl ^= ((tbl >> 8) ^ tbl) & m
+	m = 0 - (b & 1); tbl ^= ((tbl >> 4) ^ tbl) & m
+	b = tbl & 0xf
+
+	// Round 2
+	nb = (a ^ ((b >> 1) | (b << 3)) ^ (a << 3)) & 0xf
+	a ^= b
+	b = nb
+
+	// T2
+	tbl = 0xf3b28de0a96157c4
+	if sel == 0 then tbl = 0x17423f8c09d6e5ab end
+	m = 0 - ((a >> 3) & 1); tbl ^= ((tbl >> 32) ^ tbl) & m
+	m = 0 - ((a >> 2) & 1); tbl ^= ((tbl >> 16) ^ tbl) & m
+	m = 0 - ((a >> 1) & 1); tbl ^= ((tbl >> 8) ^ tbl) & m
+	m = 0 - (a & 1); tbl ^= ((tbl >> 4) ^ tbl) & m
+	a = tbl & 0xf
+
+	// T3
+	tbl = 0xa802f746ed3c159b
+	if sel == 0 then tbl = 0xac5803b9e6214f7d end
+	m = 0 - ((b >> 3) & 1); tbl ^= ((tbl >> 32) ^ tbl) & m
+	m = 0 - ((b >> 2) & 1); tbl ^= ((tbl >> 16) ^ tbl) & m
+	m = 0 - ((b >> 1) & 1); tbl ^= ((tbl >> 8) ^ tbl) & m
+	m = 0 - (b & 1); tbl ^= ((tbl >> 4) ^ tbl) & m
+	b = tbl & 0xf
+
+	return ((b << 4) | a) as u8
+end
+
+function _h_func(x: u32, l_in: *const u32, k_words: u64): u32
+	local lb: *const u8 = l_in as *const u8
+	local y0: u8 = x as u8
+	local y1: u8 = (x >> 8) as u8
+	local y2: u8 = (x >> 16) as u8
+	local y3: u8 = (x >> 24) as u8
+
+	if k_words == 4 then
+		y0 = _q_perm(y0, 1) ^ lb[12]
+		y1 = _q_perm(y1, 0) ^ lb[13]
+		y2 = _q_perm(y2, 0) ^ lb[14]
+		y3 = _q_perm(y3, 1) ^ lb[15]
+	end
+	if k_words >= 3 then
+		y0 = _q_perm(y0, 1) ^ lb[8]
+		y1 = _q_perm(y1, 1) ^ lb[9]
+		y2 = _q_perm(y2, 0) ^ lb[10]
+		y3 = _q_perm(y3, 0) ^ lb[11]
+	end
+
+	local yb: [4]u8
+	yb[0] = _q_perm(_q_perm(_q_perm(y0, 0) ^ lb[4], 0) ^ lb[0], 1)
+	yb[1] = _q_perm(_q_perm(_q_perm(y1, 1) ^ lb[5], 0) ^ lb[1], 0)
+	yb[2] = _q_perm(_q_perm(_q_perm(y2, 0) ^ lb[6], 1) ^ lb[2], 1)
+	yb[3] = _q_perm(_q_perm(_q_perm(y3, 1) ^ lb[7], 1) ^ lb[3], 0)
+
+	local mds_addr: u64 = 0
+	asm portable (out(a = mds_addr @ abi.ret0), clobber()) [=[
+		addr @a, _tf_mds
+	]=]
+	local mds: *const u8 = mds_addr as *const u8
+
+	local acc: u32 = 0
+	local col: usize = 0
+	while col < 4 do
+		local yv: u8 = yb[col]
+		local row: usize = 0
+		while row < 4 do
+			local prod: u32 = _gf_mul(mds[row * 4 + col], yv, 0x69) as u32
+			acc ^= prod << ((row as u32) * 8)
+			row += 1
+		end
+		col += 1
+	end
+	yb[0] = 0; yb[1] = 0; yb[2] = 0; yb[3] = 0
+	return acc
+end
+
+export function init(k: *TwofishKey, key: *const u8, key_len: usize): bool
+	if k == 0 as *TwofishKey or key == 0 as *const u8 then return false end
+	if key_len ~= 16 and key_len ~= 24 and key_len ~= 32 then return false end
+
+	local kw: usize = key_len >> 3
+	k.k_words = kw as u32
+	k.pad0 = 0
+	local i: usize = 0
+	while i < 4 do k.s_vec[i] = 0; i += 1 end
+
+	local me: [4]u32
+	local mo: [4]u32
+	i = 0
+	while i < 4 do me[i] = 0; mo[i] = 0; i += 1 end
+
+	local key32: *const u32 = key as *const u32
+	i = 0
+	while i < kw do
+		me[i] = key32[i * 2]
+		mo[i] = key32[i * 2 + 1]
+		i += 1
+	end
+
+	local rs_addr: u64 = 0
+	asm portable (out(a = rs_addr @ abi.ret0), clobber()) [=[
+		addr @a, _tf_rs
+	]=]
+	local rs: *const u8 = rs_addr as *const u8
+	local sb: *u8 = (&k.s_vec[0]) as *u8
+
+	i = 0
+	while i < kw do
+		local row: usize = 0
+		while row < 4 do
+			local acc: u8 = 0
+			local col: usize = 0
+			while col < 8 do
+				acc ^= _gf_mul(rs[row * 8 + col], key[i * 8 + col], 0x4d)
+				col += 1
+			end
+			sb[(kw - 1 - i) * 4 + row] = acc
+			row += 1
+		end
+		i += 1
+	end
+
+	i = 0
+	while i < 20 do
+		local a: u32 = _h_func(((i * 2) as u32) * 0x01010101, &me[0], kw as u64)
+		local bv: u32 = _h_func(((i * 2 + 1) as u32) * 0x01010101, &mo[0], kw as u64)
+		local b: u32 = (bv << 8) | (bv >> 24)
+		k.rk[i * 2] = a + b
+		local s: u32 = a + (b << 1)
+		k.rk[i * 2 + 1] = (s << 9) | (s >> 23)
+		i += 1
+	end
+
+	i = 0
+	while i < 4 do me[i] = 0; mo[i] = 0; i += 1 end
+	return true
+end
+
+export function encrypt_block(k: *const TwofishKey, in16: *const u8, out16: *u8)
+	local in32: *const u32 = in16 as *const u32
+	local r0: u32 = in32[0] ^ k.rk[0]
+	local r1: u32 = in32[1] ^ k.rk[1]
+	local r2: u32 = in32[2] ^ k.rk[2]
+	local r3: u32 = in32[3] ^ k.rk[3]
+	local kw: u64 = k.k_words as u64
+
+	local rnd: usize = 0
+	while rnd < 16 do
+		local t0: u32 = _h_func(r0, &k.s_vec[0], kw)
+		local t1: u32 = _h_func((r1 << 8) | (r1 >> 24), &k.s_vec[0], kw)
+		local f0: u32 = t0 + t1 + k.rk[2 * rnd + 8]
+		local f1: u32 = t0 + (t1 << 1) + k.rk[2 * rnd + 9]
+		local x2: u32 = r2 ^ f0
+		r2 = (x2 >> 1) | (x2 << 31)
+		r3 = ((r3 << 1) | (r3 >> 31)) ^ f1
+		local tmp0: u32 = r0; r0 = r2; r2 = tmp0
+		local tmp1: u32 = r1; r1 = r3; r3 = tmp1
+		rnd += 1
+	end
+
+	local out32: *u32 = out16 as *u32
+	out32[0] = r2 ^ k.rk[4]
+	out32[1] = r3 ^ k.rk[5]
+	out32[2] = r0 ^ k.rk[6]
+	out32[3] = r1 ^ k.rk[7]
+end
+
+export function decrypt_block(k: *const TwofishKey, in16: *const u8, out16: *u8)
+	local in32: *const u32 = in16 as *const u32
+	local r0: u32 = in32[0] ^ k.rk[4]
+	local r1: u32 = in32[1] ^ k.rk[5]
+	local r2: u32 = in32[2] ^ k.rk[6]
+	local r3: u32 = in32[3] ^ k.rk[7]
+	local kw: u64 = k.k_words as u64
+
+	local rnd: usize = 16
+	while rnd > 0 do
+		rnd -= 1
+		local t0: u32 = _h_func(r0, &k.s_vec[0], kw)
+		local t1: u32 = _h_func((r1 << 8) | (r1 >> 24), &k.s_vec[0], kw)
+		local f0: u32 = t0 + t1 + k.rk[2 * rnd + 8]
+		local f1: u32 = t0 + (t1 << 1) + k.rk[2 * rnd + 9]
+		r2 = ((r2 << 1) | (r2 >> 31)) ^ f0
+		local x3: u32 = r3 ^ f1
+		r3 = (x3 >> 1) | (x3 << 31)
+		local tmp0: u32 = r0; r0 = r2; r2 = tmp0
+		local tmp1: u32 = r1; r1 = r3; r3 = tmp1
+	end
+
+	local out32: *u32 = out16 as *u32
+	out32[0] = r2 ^ k.rk[0]
+	out32[1] = r3 ^ k.rk[1]
+	out32[2] = r0 ^ k.rk[2]
+	out32[3] = r1 ^ k.rk[3]
+end
+
+end

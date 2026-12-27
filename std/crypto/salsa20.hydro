@@ -1,0 +1,308 @@
+// std/crypto/salsa20.hydro — Layer 1: Salsa20 / HSalsa20 / XSalsa20 & NaCl secretbox
+// Dependencies: std/crypto/chacha20_poly1305.asm, std/crypto/ct.asm (zero OS, 0 bytes on import, pin-safe)
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/ct.asm" as ct
+
+export const KEY_SIZE: usize = 32
+export const NONCE_SIZE: usize = 8
+export const XNONCE_SIZE: usize = 24
+export const TAG_SIZE: usize = 16
+export const BLOCK_SIZE: usize = 64
+
+export struct SalsaStreamParams
+	key: u64
+	nonce: u64
+	src: u64
+	dst: u64
+	len: u64
+	counter: u64
+end
+const assert(sizeof(SalsaStreamParams) == 48)
+const assert(offsetof(SalsaStreamParams, key) == 0)
+const assert(offsetof(SalsaStreamParams, nonce) == 8)
+const assert(offsetof(SalsaStreamParams, src) == 16)
+const assert(offsetof(SalsaStreamParams, dst) == 24)
+const assert(offsetof(SalsaStreamParams, len) == 32)
+const assert(offsetof(SalsaStreamParams, counter) == 40)
+
+export struct SecretboxParams
+	key: u64
+	nonce: u64
+	src: u64
+	dst: u64
+	len: u64
+	tag: u64
+end
+const assert(sizeof(SecretboxParams) == 48)
+const assert(offsetof(SecretboxParams, key) == 0)
+const assert(offsetof(SecretboxParams, nonce) == 8)
+const assert(offsetof(SecretboxParams, src) == 16)
+const assert(offsetof(SecretboxParams, dst) == 24)
+const assert(offsetof(SecretboxParams, len) == 32)
+const assert(offsetof(SecretboxParams, tag) == 40)
+
+region text, align=16
+
+function _salsa_qround(st: *u32, packed: u64)
+	local ia: usize = ((packed & 0xff) >> 2) as usize
+	local ib: usize = (((packed >> 8) & 0xff) >> 2) as usize
+	local ic: usize = (((packed >> 16) & 0xff) >> 2) as usize
+	local id: usize = (((packed >> 24) & 0xff) >> 2) as usize
+
+	local a: u32 = st[ia]
+	local b: u32 = st[ib]
+	local c: u32 = st[ic]
+	local d: u32 = st[id]
+
+	local t: u32 = a + d; b ^= (t << 7) | (t >> 25)
+	t = b + a; c ^= (t << 9) | (t >> 23)
+	t = c + b; d ^= (t << 13) | (t >> 19)
+	t = d + c; a ^= (t << 18) | (t >> 14)
+
+	st[ia] = a
+	st[ib] = b
+	st[ic] = c
+	st[id] = d
+end
+
+function _salsa_double_rounds(st: *u32, double_rounds: u64)
+	local cnt: u64 = double_rounds
+	while cnt ~= 0 do
+		// Column rounds: (0,4,8,12), (5,9,13,1), (10,14,2,6), (15,3,7,11)
+		_salsa_qround(st, 0x30201000)
+		_salsa_qround(st, 0x04342414)
+		_salsa_qround(st, 0x18083828)
+		_salsa_qround(st, 0x2c1c0c3c)
+		// Row rounds: (0,1,2,3), (5,6,7,4), (10,11,8,9), (15,12,13,14)
+		_salsa_qround(st, 0x0c080400)
+		_salsa_qround(st, 0x101c1814)
+		_salsa_qround(st, 0x24202c28)
+		_salsa_qround(st, 0x3834303c)
+		cnt -= 1
+	end
+end
+
+export function core(in64: *const u8, out64: *u8, rounds: u32)
+	local st: [16]u32
+	local in32: *const u32 = in64 as *const u32
+	local i: usize = 0
+	while i < 16 do
+		st[i] = in32[i]
+		i += 1
+	end
+
+	local r: u32 = rounds
+	if r == 0 then r = 20 end
+	local dr: u64 = (r >> 1) as u64
+	if dr == 0 then dr = 1 end
+	_salsa_double_rounds(&st[0], dr)
+
+	local out32: *u32 = out64 as *u32
+	i = 0
+	while i < 16 do
+		out32[i] = st[i] + in32[i]
+		i += 1
+	end
+	ct.memzero((&st[0]) as *u8, 64)
+end
+
+export function hsalsa20(key32: *const u8, nonce16: *const u8, out32: *u8)
+	local st: [16]u32
+	local k32: *const u32 = key32 as *const u32
+	local n32: *const u32 = nonce16 as *const u32
+
+	st[0] = 0x61707865
+	st[5] = 0x3320646e
+	st[10] = 0x79622d32
+	st[15] = 0x6b206574
+	st[1] = k32[0]; st[2] = k32[1]; st[3] = k32[2]; st[4] = k32[3]
+	st[11] = k32[4]; st[12] = k32[5]; st[13] = k32[6]; st[14] = k32[7]
+	st[6] = n32[0]; st[7] = n32[1]; st[8] = n32[2]; st[9] = n32[3]
+
+	_salsa_double_rounds(&st[0], 10)
+
+	local o32: *u32 = out32 as *u32
+	o32[0] = st[0]; o32[1] = st[5]; o32[2] = st[10]; o32[3] = st[15]
+	o32[4] = st[6]; o32[5] = st[7]; o32[6] = st[8]; o32[7] = st[9]
+
+	ct.memzero((&st[0]) as *u8, 64)
+end
+
+export function stream_xor(p: *const SalsaStreamParams)
+	if p == 0 as *const SalsaStreamParams then return end
+	local blk: [16]u32
+	local ks: [64]u8
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local rem: usize = p.len as usize
+	local ctr: u64 = p.counter
+
+	local k32: *const u32 = p.key as *const u32
+	local n32: *const u32 = p.nonce as *const u32
+	blk[0] = 0x61707865
+	blk[5] = 0x3320646e
+	blk[10] = 0x79622d32
+	blk[15] = 0x6b206574
+	blk[1] = k32[0]; blk[2] = k32[1]; blk[3] = k32[2]; blk[4] = k32[3]
+	blk[11] = k32[4]; blk[12] = k32[5]; blk[13] = k32[6]; blk[14] = k32[7]
+	blk[6] = n32[0]; blk[7] = n32[1]
+
+	local off: usize = 0
+	while rem ~= 0 do
+		blk[8] = ctr as u32
+		blk[9] = (ctr >> 32) as u32
+		core((&blk[0]) as *const u8, &ks[0], 20)
+		local chunk: usize = rem
+		if chunk > 64 then chunk = 64 end
+		local i: usize = 0
+		while i < chunk do
+			dst[off + i] = src[off + i] ^ ks[i]
+			i += 1
+		end
+		off += chunk
+		rem -= chunk
+		ctr += 1
+	end
+
+	ct.memzero((&blk[0]) as *u8, 64)
+	ct.memzero(&ks[0], 64)
+end
+
+export function xsalsa20_xor(p: *const SalsaStreamParams)
+	if p == 0 as *const SalsaStreamParams then return end
+	local subkey: [32]u8
+	local sp: SalsaStreamParams
+
+	hsalsa20(p.key as *const u8, p.nonce as *const u8, &subkey[0])
+
+	sp.key = (&subkey[0]) as u64
+	sp.nonce = p.nonce + 16
+	sp.src = p.src
+	sp.dst = p.dst
+	sp.len = p.len
+	sp.counter = p.counter
+	stream_xor(&sp)
+
+	ct.memzero(&subkey[0], 32)
+end
+
+export function secretbox_seal(p: *const SecretboxParams): bool
+	if p == 0 as *const SecretboxParams then return false end
+	if p.key == 0 or p.nonce == 0 or p.tag == 0 then return false end
+	if p.len ~= 0 and (p.src == 0 or p.dst == 0) then return false end
+
+	local subkey: [32]u8
+	local blk0: [16]u32
+	local ks0: [64]u8
+	local sp: SalsaStreamParams
+	local len: usize = p.len as usize
+
+	hsalsa20(p.key as *const u8, p.nonce as *const u8, &subkey[0])
+
+	local sk32: *const u32 = (&subkey[0]) as *const u32
+	local n_in: *const u8 = p.nonce as *const u8
+	local n32: *const u32 = (&n_in[16]) as *const u32
+	blk0[0] = 0x61707865
+	blk0[5] = 0x3320646e
+	blk0[10] = 0x79622d32
+	blk0[15] = 0x6b206574
+	blk0[1] = sk32[0]; blk0[2] = sk32[1]; blk0[3] = sk32[2]; blk0[4] = sk32[3]
+	blk0[11] = sk32[4]; blk0[12] = sk32[5]; blk0[13] = sk32[6]; blk0[14] = sk32[7]
+	blk0[6] = n32[0]; blk0[7] = n32[1]
+	blk0[8] = 0; blk0[9] = 0
+
+	core((&blk0[0]) as *const u8, &ks0[0], 20)
+
+	local first: usize = len
+	if first > 32 then first = 32 end
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local i: usize = 0
+	while i < first do
+		dst[i] = src[i] ^ ks0[32 + i]
+		i += 1
+	end
+
+	if len > 32 then
+		sp.key = (&subkey[0]) as u64
+		sp.nonce = p.nonce + 16
+		sp.src = p.src + 32
+		sp.dst = p.dst + 32
+		sp.len = (len - 32) as u64
+		sp.counter = 1
+		stream_xor(&sp)
+	end
+
+	cc.mac(&ks0[0], dst as *const u8, len, p.tag as *u8)
+
+	ct.memzero(&subkey[0], 32)
+	ct.memzero((&blk0[0]) as *u8, 64)
+	ct.memzero(&ks0[0], 64)
+	return true
+end
+
+export function secretbox_open(p: *const SecretboxParams): bool
+	if p == 0 as *const SecretboxParams then return false end
+	if p.key == 0 or p.nonce == 0 or p.tag == 0 then return false end
+	if p.len ~= 0 and (p.src == 0 or p.dst == 0) then return false end
+
+	local subkey: [32]u8
+	local blk0: [16]u32
+	local ks0: [64]u8
+	local calc_tag: [16]u8
+	local sp: SalsaStreamParams
+	local len: usize = p.len as usize
+
+	hsalsa20(p.key as *const u8, p.nonce as *const u8, &subkey[0])
+
+	local sk32: *const u32 = (&subkey[0]) as *const u32
+	local n_in: *const u8 = p.nonce as *const u8
+	local n32: *const u32 = (&n_in[16]) as *const u32
+	blk0[0] = 0x61707865
+	blk0[5] = 0x3320646e
+	blk0[10] = 0x79622d32
+	blk0[15] = 0x6b206574
+	blk0[1] = sk32[0]; blk0[2] = sk32[1]; blk0[3] = sk32[2]; blk0[4] = sk32[3]
+	blk0[11] = sk32[4]; blk0[12] = sk32[5]; blk0[13] = sk32[6]; blk0[14] = sk32[7]
+	blk0[6] = n32[0]; blk0[7] = n32[1]
+	blk0[8] = 0; blk0[9] = 0
+
+	core((&blk0[0]) as *const u8, &ks0[0], 20)
+
+	cc.mac(&ks0[0], p.src as *const u8, len, &calc_tag[0])
+	local ok: bool = ct.eq(p.tag as *const u8, &calc_tag[0], 16)
+	if not ok then
+		ct.memzero(p.dst as *u8, len)
+	else
+		local first: usize = len
+		if first > 32 then first = 32 end
+		local src: *const u8 = p.src as *const u8
+		local dst: *u8 = p.dst as *u8
+		local i: usize = 0
+		while i < first do
+			dst[i] = src[i] ^ ks0[32 + i]
+			i += 1
+		end
+		if len > 32 then
+			sp.key = (&subkey[0]) as u64
+			sp.nonce = p.nonce + 16
+			sp.src = p.src + 32
+			sp.dst = p.dst + 32
+			sp.len = (len - 32) as u64
+			sp.counter = 1
+			stream_xor(&sp)
+		end
+	end
+
+	ct.memzero(&subkey[0], 32)
+	ct.memzero((&blk0[0]) as *u8, 64)
+	ct.memzero(&ks0[0], 64)
+	ct.memzero(&calc_tag[0], 16)
+	return ok
+end
+
+end
