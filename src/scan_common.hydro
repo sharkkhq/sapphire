@@ -37,7 +37,7 @@ end
 
 export function tolower_char(c: u64): u64
 	if (c as u32 >= 65) and (c as u32 <= 90) then
-		return c + 32
+		return (c as u32 + 32) as u64
 	end
 	return c
 end
