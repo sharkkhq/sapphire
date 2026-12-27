@@ -6,7 +6,7 @@ ref_aapcs64 tests/difftest/fixtures/wp11/ref_a64.asm
 arg path cstr
 arg out outbuf
 aux st struct
-pin_state st
+pin_state st 2208
 compare ret0
 compare mem out[0:32]
 case missing_file path="/nonexistent/wp11_missing.asm" out=zero(32) st=zero(16),u64(1),zero(560),u64(1),zero(408) expect ret0=0

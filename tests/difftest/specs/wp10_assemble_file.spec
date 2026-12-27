@@ -6,7 +6,7 @@ ref_aapcs64 tests/difftest/fixtures/wp10/ref_a64.asm
 arg root_path cstr
 aux out outbuf
 aux st struct
-pin_state st
+pin_state st 2072
 compare ret0
 compare mem out[0:16]
 compare mem st[32:40]

@@ -9,7 +9,7 @@ arg bits u64
 arg src cstr
 arg out outbuf
 aux st struct
-pin_state st
+pin_state st 2208
 compare ret0
 compare mem out[0:512]
 case not_mech arch=1 out_fmt=0 bits=64 src="add x0, x1, x2" out=zero(512) st=zero(1024) expect ret0=0

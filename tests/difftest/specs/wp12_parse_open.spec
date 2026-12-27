@@ -10,7 +10,7 @@ arg is_port u64
 arg src cstr
 arg out outbuf
 aux st struct
-pin_state st
+pin_state st 2208
 compare ret0
 compare mem out[0:512]
 case a64_range arch=1 abi=0 bits=64 is_port=0 src="save x19..x21, d8, locals(a: u64, b: u8[16]), outargs 16, align 16" out=zero(512) st=zero(1024) expect ret0=1

@@ -18,10 +18,15 @@ lex_dump:
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let toks @ abi.s0, ntoks @ abi.s1, dst @ abi.s2, i @ abi.s3, out @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			// The dump destination is not a compiler output buffer. Keep compact
+			// diagnostics from recording full-State error metadata while lexing.
+			out = mem64[state + sapphire.ST_OUT_BUF]
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_BUF] = t0
 			invoke lexer.lex_source
+			mem64[state + sapphire.ST_OUT_BUF] = out
 			toks = r0
 			ntoks = r1
-			out = mem64[state + 24]
 			i = 0
 			dst = out
 			while i <u ntoks do

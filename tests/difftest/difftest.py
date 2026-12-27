@@ -9,6 +9,9 @@ outputs, and hand-written + generated test vectors. Generates freestanding
   - SP preservation checking (with recovery so results still flush)
   - Canonical little-endian binary result serialization flushed per vector
 
+`pin_state <buffer> [bytes]` optionally zero-extends each initializer to the
+specified size and checks it against the fixture's sapphire.ST_SIZE at assembly.
+
 Runs sysv_x64 (NATIVE on x86_64) and aapcs64 (EMULATED via qemu-aarch64 on
 x86_64), diffs every vector's outputs, checks ABI invariants and optional
 expected values, and supports "reference" mode (aapcs64 runs original src/
@@ -120,6 +123,7 @@ class Spec:
     ref_consts: List[str] = field(default_factory=list)
     preambles: List[str] = field(default_factory=list)
     pin_state: str = ""
+    state_size: int = 0
     args: List[ParamDecl] = field(default_factory=list)
     auxs: List[ParamDecl] = field(default_factory=list)
     compares: List[CompareItem] = field(default_factory=list)
@@ -436,6 +440,10 @@ def parse_spec(path: Path) -> Spec:
                 spec.preambles.append(" ".join(tokens[1:]))
             elif cmd == "pin_state":
                 spec.pin_state = tokens[1]
+                if len(tokens) > 2:
+                    spec.state_size = parse_int(tokens[2])
+                    if len(tokens) != 3 or not 0 < spec.state_size <= GUARD_PAGE_SIZE:
+                        raise ValueError("expected pin_state <buffer> [state bytes]")
             elif cmd == "arg":
                 name, kind = tokens[1], tokens[2]
                 if kind not in ("u64", "cstr", "buf", "outbuf", "struct"):
@@ -523,6 +531,13 @@ def parse_spec(path: Path) -> Spec:
         raise ValueError(f"{path}: missing 'source'")
     if not spec.vectors:
         raise ValueError(f"{path}: no test vectors declared")
+    # Preserve each initializer's offsets and keep the guard immediately after State.
+    if spec.state_size:
+        for vec in spec.vectors:
+            state = vec.buf_inits[spec.pin_state]
+            if len(state.data) > spec.state_size:
+                raise ValueError(f"{path}: {vec.name} initializer exceeds pinned state size")
+            state.data = state.data.ljust(spec.state_size, b"\x00")
     return spec
 
 
@@ -1289,6 +1304,8 @@ def build_and_run(
     stage_dir.mkdir(parents=True, exist_ok=True)
     if re.search(r'(?m)^\s*(?:import|include(?:\s+once)?)\s+"[^"]*_env\.asm"\s+as\s+sapphire\b', impl_text):
         impl_text = impl_text.rstrip("\n") + "\n\nemit sapphire.abi_registry\n"
+    if spec.state_size:
+        impl_text += f"\nassert sapphire.ST_SIZE == {spec.state_size}\n"
     (stage_dir / "target_impl.asm").write_text(impl_text, encoding="utf-8")
     target_mod = "target_impl"
     if spec.source.startswith("src/"):
