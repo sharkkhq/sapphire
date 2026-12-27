@@ -1,0 +1,857 @@
+// std/gpu/intel/cmd.hydro — Layer 1: Freestanding Intel Gen8..Xe3 MI Batch-Buffer Builder
+// Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/intel/mi_regs.asm).
+// Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
+// All packet emitters check capacity atomically before writing (never emit partial packets).
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/intel/mi_regs.asm" as mi
+
+// Caller-owned MI batch-buffer stream state (24 bytes)
+export struct BatchStream
+	base: u64 // +0  pointer to caller u32[] command buffer
+	dwords: u64 // +8  dwords written so far
+	cap: u64 // +16 capacity in dwords
+end
+const assert(sizeof(BatchStream) == 24)
+const assert(offsetof(BatchStream, dwords) == 8)
+const assert(offsetof(BatchStream, cap) == 16)
+
+// Descriptor for Gen8..Xe3 STATE_BASE_ADDRESS (40 bytes)
+export struct StateBaseAddressDesc
+	general_va: u64 // +0  General State Base Address (4KB aligned)
+	surface_va: u64 // +8  Surface State Base Address (4KB aligned)
+	dynamic_va: u64 // +16 Dynamic State Base Address (4KB aligned)
+	instruction_va: u64 // +24 Instruction Base Address (4KB aligned)
+	indirect_va: u64 // +32 Indirect Object Base Address (4KB aligned)
+end
+const assert(sizeof(StateBaseAddressDesc) == 40)
+
+// Descriptor for Gen12.5/Xe2/Xe3 COMPUTE_WALKER packet (80 bytes; offsets 0..63 ABI-stable)
+export struct ComputeWalkerDesc
+	kernel_offset: u64 // +0  instruction offset from Instruction Base Address
+	indirect_data_va: u64 // +8  indirect payload GPU VA (or offset)
+	indirect_data_len: u32 // +16 indirect payload bytes (64B aligned)
+	binding_table_off: u32 // +20 binding table offset from Surface State Base
+	local_x: u32 // +24 workgroup local size X
+	local_y: u32 // +28 workgroup local size Y
+	local_z: u32 // +32 workgroup local size Z
+	grid_x: u32 // +36 workgroup grid dimension X
+	grid_y: u32 // +40 workgroup grid dimension Y
+	grid_z: u32 // +44 workgroup grid dimension Z
+	simd_size: u32 // +48 mi.WALKER_SIMD8 / SIMD16 / SIMD32
+	slm_bytes: u32 // +52 shared local memory size in bytes
+	threads_per_tg: u32 // +56 thread count per threadgroup 1..64
+	flags: u32 // +60 optional walker flags
+	arg_va: u64 // +64 64-bit inline argument block GPU VA (sets Emit Inline Parameter)
+	uses_barrier: u32 // +72 non-zero if shader uses workgroup barriers
+	reg_count: u32 // +76 GRF count per thread for Xe3 VRT (0 -> default 128)
+end
+const assert(sizeof(ComputeWalkerDesc) == 80)
+const assert(offsetof(ComputeWalkerDesc, grid_x) == 36)
+const assert(offsetof(ComputeWalkerDesc, simd_size) == 48)
+const assert(offsetof(ComputeWalkerDesc, arg_va) == 64)
+
+// Descriptor for Gen8/Gen9/Gen12.0 15-dword GPGPU_WALKER packet (48 bytes)
+export struct GpgpuWalkerDesc
+	indirect_va: u64 // +0  indirect payload offset from Indirect Object Base (64B aligned)
+	idd_offset: u32 // +8  interface descriptor index (bits [5:0])
+	indirect_len: u32 // +12 indirect payload length in bytes (bits [16:0])
+	simd_size: u32 // +16 mi.WALKER_SIMD8 / SIMD16 / SIMD32 (bits [31:30])
+	grid_x: u32 // +20 workgroup grid dimension X
+	grid_y: u32 // +24 workgroup grid dimension Y
+	grid_z: u32 // +28 workgroup grid dimension Z
+	threads_per_tg: u32 // +32 thread count per threadgroup 1..64
+	right_mask: u32 // +36 right execution mask (0 -> 0xffffffff)
+	bottom_mask: u32 // +40 bottom execution mask (0 -> 0xffffffff)
+	_pad0: u32 // +44
+end
+const assert(sizeof(GpgpuWalkerDesc) == 48)
+
+region text, align=16
+
+export function init(stream: *BatchStream, buf: *u32, cap_dwords: u64): i64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (buf as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if cap_dwords == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	stream.base = buf as u64
+	stream.dwords = 0
+	stream.cap = cap_dwords
+	return gt.GPU_OK as i64
+end
+
+export function len_bytes(stream: *const BatchStream): u64
+	if (stream as u64) == 0 then
+		return 0
+	end
+	return stream.dwords << 2
+end
+
+export function emit_dword(stream: *BatchStream, word: u32): i64
+	local cursor: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = stream.dwords
+	if cursor >= stream.cap then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	local target = (stream.base + cursor * 4) as *u32
+	target[0] = word
+	stream.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_noop(stream: *BatchStream, count: u64): i64
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local capacity: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = stream.dwords
+	if count > (stream.cap - cursor) then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = stream.base
+	capacity = mi.MI_NOOP_HDR
+	while count > 0 do
+		local data = base as *u32
+		data[cursor] = capacity as u32
+		cursor += 1
+		count -= 1
+	end
+	stream.dwords = cursor
+	return gt.GPU_OK as i64
+end
+
+export function emit_bb_end(stream: *BatchStream): i64
+	local cursor: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = stream.dwords
+	if cursor >= stream.cap then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	local target = (stream.base + cursor * 4) as *u32
+	target[0] = mi.MI_BB_END_HDR as u32
+	stream.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_bb_start(stream: *BatchStream, target_va: u64, flags: u32): i64
+	local va: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	va = target_va
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = stream.dwords
+	if (stream.cap - cursor) < 3 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = stream.base
+	local data = base as *u32
+	data[cursor] = (mi.MI_BB_START_HDR | ((flags as u64) & 0x0040ff00)) as u32
+	cursor += 1
+	va &= 0xfffffffffffffffc
+	data[cursor] = va as u32
+	cursor += 1
+	data[cursor] = (va >> 32) as u32
+	stream.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_store_data_imm(stream: *BatchStream, dst_va: u64, val_lo: u32, val_hi: u32, is_64bit: u32): i64
+	local va: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	va = dst_va
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	va &= 0xfffffffffffffffc
+	cursor = stream.dwords
+	base = stream.cap - cursor
+	if (is_64bit as u64) ~= 0 then
+		if base < 5 then
+			return gt.GPU_ERR_OVERFLOW as i64
+		end
+		base = stream.base
+		local data = base as *u32
+		data[cursor] = mi.MI_STORE_DATA_IMM_HDR64 as u32
+		cursor += 1
+		data[cursor] = va as u32
+		cursor += 1
+		data[cursor] = (va >> 32) as u32
+		cursor += 1
+		data[cursor] = val_lo
+		cursor += 1
+		data[cursor] = val_hi
+		cursor += 1
+	else
+		if base < 4 then
+			return gt.GPU_ERR_OVERFLOW as i64
+		end
+		base = stream.base
+		local data2 = base as *u32
+		data2[cursor] = mi.MI_STORE_DATA_IMM_HDR32 as u32
+		cursor += 1
+		data2[cursor] = va as u32
+		cursor += 1
+		data2[cursor] = (va >> 32) as u32
+		cursor += 1
+		data2[cursor] = val_lo
+		cursor += 1
+	end
+	stream.dwords = cursor
+	return gt.GPU_OK as i64
+end
+
+export function emit_semaphore_wait_gen(stream: *BatchStream, addr_va: u64, value: u32, compare_op: u32, gen: u32): i64
+	local va: u64 = 0
+	local cmp_op: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	va = addr_va
+	cmp_op = compare_op as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	va &= 0xfffffffffffffffc
+	cmp_op = (cmp_op & 7) << 12
+	cursor = stream.dwords
+	base = stream.cap - cursor
+	if ((gen as u64) & 0xffffffff) >= mi.IntelGen.XE2 then
+		if base < 5 then
+			return gt.GPU_ERR_OVERFLOW as i64
+		end
+		base = stream.base
+		local data = base as *u32
+		data[cursor] = (mi.MI_SEMAPHORE_WAIT_HDR_XE2 | cmp_op) as u32
+		cursor += 1
+		data[cursor] = value
+		cursor += 1
+		data[cursor] = va as u32
+		cursor += 1
+		data[cursor] = (va >> 32) as u32
+		cursor += 1
+		data[cursor] = 0 as u32
+		cursor += 1
+	else
+		if base < 4 then
+			return gt.GPU_ERR_OVERFLOW as i64
+		end
+		base = stream.base
+		local data2 = base as *u32
+		data2[cursor] = (mi.MI_SEMAPHORE_WAIT_HDR_GEN9 | cmp_op) as u32
+		cursor += 1
+		data2[cursor] = value
+		cursor += 1
+		data2[cursor] = va as u32
+		cursor += 1
+		data2[cursor] = (va >> 32) as u32
+		cursor += 1
+	end
+	stream.dwords = cursor
+	return gt.GPU_OK as i64
+end
+
+export function emit_semaphore_wait(stream: *BatchStream, addr_va: u64, value: u32, compare_op: u32): i64
+	return emit_semaphore_wait_gen(stream as *BatchStream, addr_va, value as u32, compare_op as u32, mi.IntelGen.XE2 as u32)
+end
+
+export function emit_pipe_control_gen(stream: *BatchStream, flags: u32, post_sync_va: u64, imm_lo: u32, imm_hi: u32, gen: u32): i64
+	local flg: u64 = 0
+	local va: u64 = 0
+	local generation: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	flg = flags as u64
+	va = post_sync_va
+	generation = gen as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	value = 0xffffffff
+	flg &= value
+	generation &= value
+	va &= 0xfffffffffffffffc
+	bits = stream.dwords
+	if (stream.cap - bits) < 6 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	bits = mi.CMD_PIPE_CONTROL_HDR
+	if (flg & mi.PC_DC_FLUSH_ENABLE) ~= 0 then
+		if generation >= mi.IntelGen.GEN12 then
+			bits |= mi.PC_DW0_HDC_FLUSH
+		end
+		if generation >= mi.IntelGen.GEN125 then
+			bits |= mi.PC_DW0_UNTYPED_FLUSH
+		end
+	end
+	if generation >= mi.IntelGen.XE2 then
+		flg &= 0xffffffdf
+	end
+	if (0x20000c1c & flg) ~= 0 then
+		flg |= mi.PC_CS_STALL
+	end
+	value = stream.dwords
+	value <<= 2
+	generation = stream.base + value
+	local data = generation as *u32
+	data[0] = bits as u32
+	data[1] = flg as u32
+	data[2] = va as u32
+	data[3] = (va >> 32) as u32
+	data[4] = imm_lo
+	data[5] = imm_hi
+	stream.dwords = (value >> 2) + 6
+	return gt.GPU_OK as i64
+end
+
+export function emit_pipe_control(stream: *BatchStream, flags: u32, post_sync_va: u64, imm_lo: u32, imm_hi: u32): i64
+	return emit_pipe_control_gen(stream as *BatchStream, flags as u32, post_sync_va, imm_lo as u32, imm_hi as u32, mi.IntelGen.GEN12 as u32)
+end
+
+export function emit_state_base_address_gen(stream: *BatchStream, desc: *const StateBaseAddressDesc, gen: u32, mocs: u32): i64
+	local generation: u64 = 0
+	local mocsValue: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local mocs_lo: u64 = 0
+	local total_dw: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	generation = gen as u64
+	mocsValue = mocs as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (desc as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	generation &= 0xffffffff
+	mocsValue &= 0x3f
+	if generation < mi.IntelGen.GEN9 then
+		total_dw = 16
+		bits = mi.CMD_STATE_BASE_ADDRESS_GEN8
+	elseif generation < mi.IntelGen.GEN11 then
+		total_dw = 19
+		bits = mi.CMD_STATE_BASE_ADDRESS_GEN9
+	else
+		total_dw = 22
+		bits = mi.CMD_STATE_BASE_ADDRESS_HDR
+	end
+	cursor = stream.dwords
+	if (stream.cap - cursor) < total_dw then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = stream.base
+	local data = base as *u32
+	data[cursor] = bits as u32
+	cursor += 1
+	mocs_lo = (mocsValue << 5) | mi.SBA_MODIFY_ENABLE
+	value = desc.general_va
+	data[cursor] = ((value & 0xfffffffffffff000) | mocs_lo) as u32
+	cursor += 1
+	data[cursor] = (value >> 32) as u32
+	cursor += 1
+	data[cursor] = (mocsValue << 17) as u32
+	cursor += 1
+	value = desc.surface_va
+	data[cursor] = ((value & 0xfffffffffffff000) | mocs_lo) as u32
+	cursor += 1
+	data[cursor] = (value >> 32) as u32
+	cursor += 1
+	value = desc.dynamic_va
+	data[cursor] = ((value & 0xfffffffffffff000) | mocs_lo) as u32
+	cursor += 1
+	data[cursor] = (value >> 32) as u32
+	cursor += 1
+	value = desc.indirect_va
+	data[cursor] = ((value & 0xfffffffffffff000) | mocs_lo) as u32
+	cursor += 1
+	data[cursor] = (value >> 32) as u32
+	cursor += 1
+	value = desc.instruction_va
+	data[cursor] = ((value & 0xfffffffffffff000) | mocs_lo) as u32
+	cursor += 1
+	data[cursor] = (value >> 32) as u32
+	cursor += 1
+	bits = 0xfffff001
+	data[cursor] = bits as u32
+	cursor += 1
+	data[cursor] = bits as u32
+	cursor += 1
+	data[cursor] = bits as u32
+	cursor += 1
+	data[cursor] = bits as u32
+	cursor += 1
+	if total_dw >= 19 then
+		bits = 0
+		local data2 = base as *u32
+		data2[cursor] = bits as u32
+		cursor += 1
+		data2[cursor] = bits as u32
+		cursor += 1
+		data2[cursor] = bits as u32
+		cursor += 1
+	end
+	if total_dw >= 22 then
+		bits = 0
+		local data3 = base as *u32
+		data3[cursor] = bits as u32
+		cursor += 1
+		data3[cursor] = bits as u32
+		cursor += 1
+		data3[cursor] = bits as u32
+		cursor += 1
+	end
+	stream.dwords = cursor
+	return gt.GPU_OK as i64
+end
+
+export function emit_state_base_address(stream: *BatchStream, general_va: u64, surface_va: u64, dynamic_va: u64, instruction_va: u64, indirect_va: u64): i64
+	local slot_desc: StateBaseAddressDesc
+	slot_desc.general_va = general_va
+	slot_desc.surface_va = surface_va
+	slot_desc.dynamic_va = dynamic_va
+	slot_desc.instruction_va = instruction_va
+	slot_desc.indirect_va = indirect_va
+	return emit_state_base_address_gen(stream as *BatchStream, (&slot_desc as u64) as *const StateBaseAddressDesc, mi.IntelGen.GEN125 as u32, mi.MOCS_DG2_WB as u32)
+end
+
+export function emit_compute_walker_gen(stream: *BatchStream, desc: *const ComputeWalkerDesc, gen: u32): i64
+	local generation: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local total_dw: u64 = 0
+	local idd_off: u64 = 0
+	local lanes_s: u64 = 0
+	local index: u64 = 0
+	local value: u64 = 0
+	local aux: u64 = 0
+	local bits: u64 = 0
+	local valueBits: u64 = 0
+	generation = gen as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (desc as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	generation &= 0xffffffff
+	if generation >= mi.IntelGen.XE2 then
+		total_dw = 40
+		idd_off = 19
+	else
+		total_dw = 39
+		idd_off = 18
+	end
+	cursor = stream.dwords
+	if (stream.cap - cursor) < total_dw then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = stream.base + (cursor << 2)
+	index = 0
+	value = 0
+	while index < total_dw do
+		local data = base as *u32
+		data[index] = value as u32
+		index += 1
+	end
+	if generation >= mi.IntelGen.XE2 then
+		value = mi.CMD_COMPUTE_WALKER_XE2_HDR
+	else
+		value = mi.CMD_COMPUTE_WALKER_HDR
+	end
+	local data2 = base as *u32
+	data2[0] = value as u32
+	value = (desc.indirect_data_len as u64) & 0x1ffff
+	data2[2] = value as u32
+	value = ((((desc as u64) + (offsetof(ComputeWalkerDesc, indirect_data_va) as u64)) as *u32)[0] as u64) & 0xffffffffffffffc0
+	data2[3] = value as u32
+	value = ((desc.simd_size as u64) >> 30) & 3
+	aux = value
+	if generation >= mi.IntelGen.XE2 then
+		if value == 0 then
+			value = 1
+			aux = 0x101
+		end
+	end
+	bits = ((value << 30) | (value << 17)) | (mi.WALKER_GENERATE_LOCAL_ID | mi.WALKER_EMIT_LOCAL_XYZ)
+	if desc.arg_va ~= 0 then
+		bits |= mi.WALKER_EMIT_INLINE
+	end
+	local data3 = base as *u32
+	data3[4] = bits as u32
+	value = desc.local_x as u64
+	bits = desc.local_y as u64
+	valueBits = desc.local_z as u64
+	index = (value | bits) | valueBits
+	if value == 0 then
+		value = 1
+	end
+	if bits == 0 then
+		bits = 1
+	end
+	if valueBits == 0 then
+		valueBits = 1
+	end
+	lanes_s = (value * bits) * valueBits
+	local data4 = base as *u32
+	data4[6] = ((((value - 1) & 0x3ff) | (((bits - 1) & 0x3ff) << 10)) | (((valueBits - 1) & 0x3ff) << 20)) as u32
+	if index == 0 then
+		value = 0xffffffff
+	else
+		valueBits = aux & 3
+		if valueBits == 0 then
+			bits = 7
+			value = 0xff
+		elseif valueBits == 1 then
+			bits = 15
+			value = 0xffff
+		else
+			bits = 31
+			value = 0xffffffff
+		end
+		valueBits = lanes_s & bits
+		if valueBits ~= 0 then
+			value = 1
+			while valueBits > 0 do
+				value <<= 1
+				valueBits -= 1
+			end
+			value -= 1
+		end
+	end
+	local data5 = base as *u32
+	data5[5] = value as u32
+	value = desc.grid_x as u64
+	data5[7] = value as u32
+	value = desc.grid_y as u64
+	data5[8] = value as u32
+	value = desc.grid_z as u64
+	data5[9] = value as u32
+	value = ((((desc as u64) + (offsetof(ComputeWalkerDesc, kernel_offset) as u64)) as *u32)[0] as u64) & 0xffffffffffffffc0
+	data5[idd_off] = value as u32
+	if generation >= mi.IntelGen.XE3 then
+		value = desc.reg_count as u64
+		if value == 0 then
+			bits = 3
+		else
+			bits = ((value + 31) >> 5) - 1
+			if bits > 31 then
+				bits = 31
+			end
+		end
+		local data6 = base as *u32
+		data6[(idd_off + 2)] = (bits << 26) as u32
+	end
+	value = (desc.binding_table_off as u64) & 0x1fffe0
+	local data7 = base as *u32
+	data7[(idd_off + 4)] = value as u32
+	if (aux >> 8) ~= 0 then
+		value = (lanes_s + 15) >> 4
+		if value == 0 then
+			value = 1
+		end
+	else
+		value = desc.threads_per_tg as u64
+	end
+	value &= 0x3ff
+	bits = desc.slm_bytes as u64
+	if bits == 0 then
+		valueBits = 0
+	else
+		bits = (bits - 1) >> 10
+		if bits == 0 then
+			valueBits = 1
+		elseif bits <= 1 then
+			valueBits = 2
+		elseif bits <= 3 then
+			valueBits = 3
+		elseif bits <= 7 then
+			valueBits = 4
+		elseif bits <= 15 then
+			valueBits = 5
+		elseif bits <= 31 then
+			valueBits = 6
+		elseif bits <= 63 then
+			valueBits = 7
+		elseif generation >= mi.IntelGen.XE2 then
+			if bits <= 95 then
+				valueBits = 10
+			else
+				valueBits = 11
+			end
+		else
+			valueBits = 7
+		end
+	end
+	value |= (valueBits << 16)
+	if (desc.uses_barrier as u64) ~= 0 then
+		if generation < mi.IntelGen.XE2 then
+			valueBits = (1 << 21) | (1 << 28)
+		else
+			valueBits = 1 << 28
+		end
+		value |= valueBits
+	end
+	local data8 = base as *u32
+	data8[(idd_off + 5)] = value as u32
+	bits = desc.arg_va
+	if bits ~= 0 then
+		index = idd_off + 13
+		local data9 = base as *u32
+		data9[index] = bits as u32
+		data9[(index + 1)] = (bits >> 32) as u32
+	end
+	stream.dwords = cursor + total_dw
+	return gt.GPU_OK as i64
+end
+
+export function emit_compute_walker(stream: *BatchStream, desc: *const ComputeWalkerDesc): i64
+	return emit_compute_walker_gen(stream as *BatchStream, desc as *const ComputeWalkerDesc, mi.IntelGen.GEN125 as u32)
+end
+
+export function emit_media_vfe_state(stream: *BatchStream, max_threads: u32, urb_entries: u32, curbe_alloc_size: u32, scratch_va: u64): i64
+	local urb_ent: u64 = 0
+	local curbe_sz: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local capacity: u64 = 0
+	urb_ent = urb_entries as u64
+	curbe_sz = curbe_alloc_size as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = stream.dwords
+	if (stream.cap - cursor) < 9 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = stream.base
+	local data = base as *u32
+	data[cursor] = mi.CMD_MEDIA_VFE_STATE_HDR as u32
+	cursor += 1
+	data[cursor] = (scratch_va & 0xfffffffffffffc00) as u32
+	cursor += 1
+	data[cursor] = ((scratch_va >> 32) & 0xffff) as u32
+	cursor += 1
+	urb_ent &= 0xff
+	data[cursor] = ((((max_threads as u64) & 0xffff) << 16) | (urb_ent << 8)) as u32
+	cursor += 1
+	data[cursor] = 0 as u32
+	cursor += 1
+	curbe_sz &= 0xffff
+	if urb_ent ~= 0 then
+		curbe_sz |= (2 << 16)
+	end
+	local data2 = base as *u32
+	data2[cursor] = curbe_sz as u32
+	cursor += 1
+	capacity = 0
+	data2[cursor] = capacity as u32
+	cursor += 1
+	data2[cursor] = capacity as u32
+	cursor += 1
+	data2[cursor] = capacity as u32
+	stream.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_media_curbe_load(stream: *BatchStream, curbe_len: u32, curbe_start_off: u32): i64
+	local base: u64 = 0
+	local cursor: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = stream.dwords
+	if (stream.cap - cursor) < 4 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = stream.base
+	local data = base as *u32
+	data[cursor] = mi.CMD_MEDIA_CURBE_LOAD_HDR as u32
+	cursor += 1
+	data[cursor] = 0 as u32
+	cursor += 1
+	data[cursor] = ((curbe_len as u64) & 0x1ffff) as u32
+	cursor += 1
+	data[cursor] = ((curbe_start_off as u64) & 0xffffffffffffffc0) as u32
+	stream.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_media_id_load(stream: *BatchStream, id_len: u32, id_start_off: u32): i64
+	local base: u64 = 0
+	local cursor: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = stream.dwords
+	if (stream.cap - cursor) < 4 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = stream.base
+	local data = base as *u32
+	data[cursor] = mi.CMD_MEDIA_ID_LOAD_HDR as u32
+	cursor += 1
+	data[cursor] = 0 as u32
+	cursor += 1
+	data[cursor] = ((id_len as u64) & 0x1ffff) as u32
+	cursor += 1
+	data[cursor] = ((id_start_off as u64) & 0xffffffffffffffc0) as u32
+	stream.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_media_state_flush(stream: *BatchStream): i64
+	local base: u64 = 0
+	local cursor: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = stream.dwords
+	if (stream.cap - cursor) < 2 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = stream.base
+	local data = base as *u32
+	data[cursor] = mi.CMD_MEDIA_STATE_FLUSH_HDR as u32
+	cursor += 1
+	data[cursor] = 0 as u32
+	stream.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_gpgpu_walker(stream: *BatchStream, desc: *const GpgpuWalkerDesc): i64
+	local base: u64 = 0
+	local value: u64 = 0
+	local part: u64 = 0
+	local cursor: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (desc as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = stream.dwords
+	if (stream.cap - cursor) < 15 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = stream.base
+	local data = base as *u32
+	data[cursor] = mi.CMD_GPGPU_WALKER_HDR as u32
+	cursor += 1
+	value = (desc.idd_offset as u64) & 0x3f
+	data[cursor] = value as u32
+	cursor += 1
+	value = (desc.indirect_len as u64) & 0x1ffff
+	data[cursor] = value as u32
+	cursor += 1
+	value = ((((desc as u64) + (offsetof(GpgpuWalkerDesc, indirect_va) as u64)) as *u32)[0] as u64) & 0xffffffffffffffc0
+	data[cursor] = value as u32
+	cursor += 1
+	value = (desc.simd_size as u64) & 0xc0000000
+	part = desc.threads_per_tg as u64
+	if part > 0 then
+		part -= 1
+	end
+	local data2 = base as *u32
+	data2[cursor] = (value | (part & 0x3f)) as u32
+	cursor += 1
+	value = 0
+	data2[cursor] = value as u32
+	cursor += 1
+	data2[cursor] = value as u32
+	cursor += 1
+	value = desc.grid_x as u64
+	data2[cursor] = value as u32
+	cursor += 1
+	value = 0
+	data2[cursor] = value as u32
+	cursor += 1
+	data2[cursor] = value as u32
+	cursor += 1
+	value = desc.grid_y as u64
+	data2[cursor] = value as u32
+	cursor += 1
+	data2[cursor] = 0 as u32
+	cursor += 1
+	value = desc.grid_z as u64
+	data2[cursor] = value as u32
+	cursor += 1
+	value = desc.right_mask as u64
+	if value == 0 then
+		value = 0xffffffff
+	end
+	local data3 = base as *u32
+	data3[cursor] = value as u32
+	cursor += 1
+	value = desc.bottom_mask as u64
+	if value == 0 then
+		value = 0xffffffff
+	end
+	local data4 = base as *u32
+	data4[cursor] = value as u32
+	stream.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_state_compute_mode(stream: *BatchStream, gen: u32): i64
+	local generation: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local capacity: u64 = 0
+	generation = gen as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	generation &= 0xffffffff
+	cursor = stream.dwords
+	base = stream.cap - cursor
+	if generation >= mi.IntelGen.XE2 then
+		if base < 3 then
+			return gt.GPU_ERR_OVERFLOW as i64
+		end
+		base = stream.base
+		local data = base as *u32
+		data[cursor] = mi.CMD_STATE_COMPUTE_MODE_XE2 as u32
+		cursor += 1
+		if generation >= mi.IntelGen.XE3 then
+			capacity = (1 << 26) | (1 << 10)
+		else
+			capacity = 0
+		end
+		local data2 = base as *u32
+		data2[cursor] = capacity as u32
+		cursor += 1
+		data2[cursor] = 0 as u32
+		cursor += 1
+	else
+		if base < 2 then
+			return gt.GPU_ERR_OVERFLOW as i64
+		end
+		base = stream.base
+		local data3 = base as *u32
+		data3[cursor] = mi.CMD_STATE_COMPUTE_MODE_XE as u32
+		cursor += 1
+		data3[cursor] = 0 as u32
+		cursor += 1
+	end
+	stream.dwords = cursor
+	return gt.GPU_OK as i64
+end
+
+end

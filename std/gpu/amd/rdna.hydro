@@ -1,0 +1,3634 @@
+// std/gpu/amd/rdna.hydro — Layer 1: AMD RDNA 2 (GFX10.3 / gfx1030) & RDNA 3 (GFX11 / gfx1100) Wave32 ISA Lowering Backend
+// Dependencies: Layer 1 (std/gpu/shader_ir.asm). Zero OS/kernel dependencies, 0 bytes on import.
+
+// Lowers backend-agnostic compute/vertex/fragment ShaderIr into native 32/64-bit AMD RDNA 2/3 Wave32 machine code:
+// - v0..v2             : hardware id.x/y/z (TIDIG_COMP_CNT = 2)
+// - v4..v19 (or v4..v35): portable virtual registers v0..v15 (or v0..v31 when high vregs used)
+// - v20..v23 (or v36..v39): internal scratch VGPRs (64-bit global VA pair + temp)
+// - Compute SGPRs      : s[0:7] = buf0..3 (or s[6:7] = tex_table when sample2d used, max 3 bufs),
+// s[8:15] = u0..u7 (USER_SGPR = 16), s[16:18] = wg_id.x/y/z
+// - Vertex SGPRs       : s[0:1] = vb_va, s2 = vb_stride, s[4:5] = vs_unif_va, s[6:7] = tex_table,
+// s[8:15] = buf0..3 (USER_SGPR = 16), s[56:63]/s[64:67] = T#/S#
+// - Fragment SGPRs     : s[0:1] = tex_table, s[2:3] = buf0, s[4:5] = fs_unif_va;
+// num_bufs <= 1: USER_SGPR = 6, s6 = prim_mask, s7 = exec_save, s[8:19] = T#/S#;
+// num_bufs >= 2: USER_SGPR = 12, s[6:11] = buf1..3, s12 = prim_mask, s13 = exec_save, s[56:67] = T#/S#
+// - s20..s51           : 32-deep Wave32 exec_lo control-flow save stack (zero memory spills)
+// - s52                : dedicated FS WQM exec_lo scratch around global stores/atomics
+
+// All instruction encodings are verified bit-for-bit against `llvm-mc -triple=amdgcn-amd-amdhsa -mcpu=gfx1030` and `-mcpu=gfx1100`.
+// All routines are contract-verified by sapphire advise --contracts on both aapcs64 and sysv_x64.
+
+module_version 1, 0, 0
+
+import "std/gpu/shader_ir.asm" as shir
+
+// ---- Target Generations ----
+export const RDNA_GEN_2: u64 = 10 // GFX10.3 / gfx1030 (RDNA 2)
+export const RDNA_GEN_3: u64 = 11 // GFX11   / gfx1100 (RDNA 3)
+export const RDNA_GEN_FLG_WAVE64: u64 = 0x100 // optional flag bit in gen arg4 for RDNA2 Wave64 compute
+export const RDNA_OUT_FLG_WAVE64: u64 = 1 // bit 0 of RdnaOut.flags: RDNA2 Wave64 compute mode
+
+// ---- Hardware Register & Code Layout Constants (GFX10.3 / GFX11 Wave32) ----
+export const RDNA_V0_BASE: u64 = 4 // portable v0..v95 -> hardware v4..v99
+export const RDNA_SCR0_LO: u64 = 20 // v20..v23 when max_vreg < 16 (total 24 VGPRs)
+export const RDNA_SCR0_HI: u64 = 36 // v36..v39 when max_vreg < 32 (total 40 VGPRs)
+export const RDNA_SCR0_64: u64 = 68 // v68..v71 when max_vreg < 64 (total 72 VGPRs)
+export const RDNA_SCR0_96: u64 = 100 // v100..v103 when max_vreg < 96 (total 104 VGPRs)
+export const RDNA_SCR0_128: u64 = 132 // v132..v135 when max_vreg < 128 (total 136 VGPRs, Wave32 = 8 waves/SIMD)
+export const RDNA_VGPRS_LO: u64 = 24
+export const RDNA_VGPRS_HI: u64 = 40
+export const RDNA_SGPR_UNIF0: u64 = 8 // s8..s15 = u0..u7 (fixed 8-slot inline compute user-SGPR ABI)
+export const RDNA_SGPR_WGID_X: u64 = 16 // s16..s18 = wg_id.x/y/z
+export const RDNA_SGPR_CF0: u64 = 20 // s20..s51 = 32-deep exec_lo save stack
+export const RDNA_SGPR_WQM_TMP: u64 = 52 // s52 = FS WQM exec_lo save around side-effecting global stores/atomics
+export const RDNA_SGPR_VCC_LO: u64 = 0x6a
+export const RDNA_SGPR_VCC_HI: u64 = 0x6b
+export const RDNA_SGPR_EXEC_LO: u64 = 0x7e
+export const RDNA_SRC_INV_2PI: u64 = 0xf8 // inline hardware f32 constant 1/(2*pi)
+export const RDNA_SRC_LIT32: u64 = 0xff
+export const RDNA_SRC_INT0: u64 = 0x80 // inline integer 0..64 -> 0x80..0xc0
+export const RDNA_CODE_ALIGN_DW: u64 = 64 // 64 dwords = 256 bytes code alignment
+
+// ---- Fixed SOPP / SOPK / SOP1 Encodings (GFX10.3 vs GFX11) ----
+export const RDNA_S_NOP_0: u64 = 0xbf800000
+export const RDNA_S_ENDPGM: u64 = 0xbf810000
+export const RDNA3_S_ENDPGM: u64 = 0xbfb00000
+export const RDNA_S_BRANCH_BASE: u64 = 0xbf820000
+export const RDNA3_S_BRANCH_BASE: u64 = 0xbfa00000
+export const RDNA_S_CB_EXECZ_BASE: u64 = 0xbf880000
+export const RDNA3_S_CB_EXECZ_BASE: u64 = 0xbfa50000
+export const RDNA_S_BARRIER: u64 = 0xbf8a0000
+export const RDNA3_S_BARRIER: u64 = 0xbfbd0000
+export const RDNA_S_WAITCNT_ALL: u64 = 0xbf8c0070 // s_waitcnt vmcnt(0) lgkmcnt(0)
+export const RDNA3_S_WAITCNT_ALL: u64 = 0xbf890007
+export const RDNA_S_WAITCNT_VM0: u64 = 0xbf8c3f70 // s_waitcnt vmcnt(0)
+export const RDNA3_S_WAITCNT_VM0: u64 = 0xbf8903f7
+export const RDNA_S_WAITCNT_LGKM0: u64 = 0xbf8cc07f // s_waitcnt lgkmcnt(0)
+export const RDNA3_S_WAITCNT_LGKM0: u64 = 0xbf89fc07
+export const RDNA_S_WAITCNT_VSCNT0: u64 = 0xbbfd0000 // s_waitcnt_vscnt null, 0
+export const RDNA3_S_WAITCNT_VSCNT0: u64 = 0xbc7c0000
+export const RDNA_S_AND_SAVEEXEC_WQM_7: u64 = 0xbeb43c07 // s_and_saveexec_b32 s52, s7  (GFX10.3)
+export const RDNA_S_AND_SAVEEXEC_WQM_13: u64 = 0xbeb43c0d // s_and_saveexec_b32 s52, s13 (GFX10.3)
+export const RDNA3_S_AND_SAVEEXEC_WQM_7: u64 = 0xbeb42007 // s_and_saveexec_b32 s52, s7  (GFX11)
+export const RDNA3_S_AND_SAVEEXEC_WQM_13: u64 = 0xbeb4200d // s_and_saveexec_b32 s52, s13 (GFX11)
+export const RDNA_S_RESTORE_EXEC_WQM: u64 = 0xbefe0334 // s_mov_b32 exec_lo, s52      (GFX10.3)
+export const RDNA3_S_RESTORE_EXEC_WQM: u64 = 0xbefe0034 // s_mov_b32 exec_lo, s52      (GFX11)
+
+// ---- VOP1 Opcodes (bits 16:9, identical on GFX10.3 & GFX11) ----
+export const RDNA_VOP1_MOV_B32: u64 = 0x01
+export const _VOP1_READFIRSTLANE_B32: u64 = 0x02
+export const RDNA_VOP1_CVT_F32_I32: u64 = 0x05
+export const RDNA_VOP1_CVT_F32_U32: u64 = 0x06
+export const RDNA_VOP1_CVT_U32_F32: u64 = 0x07
+export const RDNA_VOP1_CVT_I32_F32: u64 = 0x08
+export const RDNA_VOP1_CVT_F32_F16: u64 = 0x0b
+export const RDNA_VOP1_CVT_F32_UBYTE0: u64 = 0x11
+export const RDNA_VOP1_CVT_F32_UBYTE1: u64 = 0x12
+export const RDNA_VOP1_CVT_F32_UBYTE2: u64 = 0x13
+export const RDNA_VOP1_CVT_F32_UBYTE3: u64 = 0x14
+export const RDNA_VOP1_FRACT_F32: u64 = 0x20
+export const RDNA_VOP1_FLOOR_F32: u64 = 0x24
+export const RDNA_VOP1_EXP_F32: u64 = 0x25
+export const RDNA_VOP1_LOG_F32: u64 = 0x27
+export const RDNA_VOP1_RCP_F32: u64 = 0x2a
+export const RDNA_VOP1_RSQ_F32: u64 = 0x2e
+export const RDNA_VOP1_SQRT_F32: u64 = 0x33
+export const RDNA_VOP1_SIN_F32: u64 = 0x35
+export const RDNA_VOP1_COS_F32: u64 = 0x36
+
+// ---- VOP2 Opcodes (bits 30:25) ----
+export const RDNA_VOP2_CNDMASK_B32: u64 = 0x01
+export const RDNA_VOP2_ADD_F32: u64 = 0x03
+export const RDNA_VOP2_SUB_F32: u64 = 0x04
+export const RDNA_VOP2_SUBREV_F32: u64 = 0x05 // vD = vsrc1 - src0 (for fsub_imm: vA - imm32!)
+export const RDNA_VOP2_FMAMK_F32: u64 = 0x2c // vD = src0 * lit32 + vsrc1 (identical GFX10 & GFX11!)
+export const RDNA_VOP2_FMAAK_F32: u64 = 0x2d // vD = src0 * vsrc1 + lit32 (identical GFX10 & GFX11!)
+export const RDNA_VOP2_MUL_F32: u64 = 0x08
+export const RDNA_VOP2_MIN_F32: u64 = 0x0f
+export const RDNA_VOP2_MAX_F32: u64 = 0x10
+export const RDNA_VOP2_MIN_I32: u64 = 0x11
+export const RDNA_VOP2_MAX_I32: u64 = 0x12
+export const RDNA_VOP2_MIN_U32: u64 = 0x13
+export const RDNA_VOP2_MAX_U32: u64 = 0x14
+export const RDNA_VOP2_LSHRREV_B32: u64 = 0x16
+export const RDNA3_VOP2_LSHRREV_B32: u64 = 0x19
+export const RDNA_VOP2_ASHRREV_I32: u64 = 0x18
+export const RDNA3_VOP2_ASHRREV_I32: u64 = 0x1a
+export const RDNA_VOP2_LSHLREV_B32: u64 = 0x1a
+export const RDNA3_VOP2_LSHLREV_B32: u64 = 0x18
+export const RDNA_VOP2_AND_B32: u64 = 0x1b
+export const RDNA_VOP2_OR_B32: u64 = 0x1c
+export const RDNA_VOP2_XOR_B32: u64 = 0x1d
+export const RDNA_VOP2_ADD_NC_U32: u64 = 0x25
+export const RDNA_VOP2_SUB_NC_U32: u64 = 0x26
+export const RDNA_VOP2_CVT_PKRTZ_F16: u64 = 0x2f
+
+// ---- VOP3 Opcodes (bits 25:16) ----
+export const RDNA_VOP3_MAX_F32: u64 = 0x110 // v_max_f32_e64 (with clamp bit for fsat)
+export const RDNA_VOP3_BFE_U32: u64 = 0x148 // v_bfe_u32 (GFX10.3)
+export const RDNA3_VOP3_BFE_U32: u64 = 0x210 // v_bfe_u32 (GFX11)
+export const RDNA_VOP3_FMA_F32: u64 = 0x14b // v_fma_f32
+export const RDNA3_VOP3_FMA_F32: u64 = 0x213
+export const RDNA_VOP3_MUL_LO_U32: u64 = 0x169 // v_mul_lo_u32
+export const RDNA3_VOP3_MUL_LO_U32: u64 = 0x32c
+export const RDNA_VOP3_LSHL_ADD_U32: u64 = 0x346 // v_lshl_add_u32 (full-rate shift-add for pow2 dim)
+export const RDNA3_VOP3_LSHL_ADD_U32: u64 = 0x246
+export const RDNA_VOP3_BCNT_U32_B32: u64 = 0x364
+export const RDNA_VOP3_MBCNT_LO_U32_B32: u64 = 0x365
+export const RDNA_VOP3_MBCNT_HI_U32_B32: u64 = 0x366
+export const RDNA_S_BCNT1_I32_B64_VCC: u64 = 0xbeea106a // s_bcnt1_i32_b64 vcc_lo, vcc (GFX10.3 Wave64)
+
+export const _VOPC_NE_U32_ZERO: u64 = 0x7d8a0080 // v_cmp_ne_u32_e32 vcc_lo, 0, vN (N << 9)
+export const _DS_BPERMUTE_B32: u64 = 0xdacc0000 // ds_bpermute_b32 vdst, vaddr, vdata
+
+// ---- Structured Control-Flow Frame Kinds ----
+export const RDNA_CF_IF: u64 = 1
+export const RDNA_CF_IF_ELSE: u64 = 2
+export const RDNA_CF_WHILE_HDR: u64 = 3
+export const RDNA_CF_WHILE_COND: u64 = 4
+
+// ---- Internal u32 Output Stream (48 bytes) ----
+export struct RdnaOut
+	base: u64
+	count: u64
+	cap: u64
+	gen: u32 // RDNA_GEN_2 10 or RDNA_GEN_3 11
+	flags: u32 // RDNA_OUT_FLG_* (bit0 = RDNA_OUT_FLG_WAVE64)
+	prov: u64 // optional shir.ShaderProvSink* (0 if none)
+	cur_op: u32 // current ShaderIrOp index or SHPROV_NONE
+	cur_flags: u32 // current SHPROV_FLG_*
+end
+const assert(sizeof(RdnaOut) == 48)
+
+const assert(offsetof(RdnaOut, base) == 0)
+const assert(offsetof(RdnaOut, count) == 8)
+const assert(offsetof(RdnaOut, cap) == 16)
+const assert(offsetof(RdnaOut, gen) == 24)
+const assert(offsetof(RdnaOut, flags) == 28)
+
+// ---- Internal Deferred VMEM/LGKM Scoreboard (32 bytes, indexed by portable vreg 0..127) ----
+export struct RdnaSb
+	vm_lo: u64
+	vm_hi: u64
+	lgkm_lo: u64
+	lgkm_hi: u64
+end
+const assert(sizeof(RdnaSb) == 32)
+
+struct Lowering
+	sb: RdnaSb
+	cf_kind: [32]u8
+	cf_idx: [32]u32
+	cf_hdr: [32]u32
+	lds_bytes: u64
+	ir_ptr: u64
+	stage: u64
+	vs_params: u64
+	num_bufs: u64
+	cf_depth: u64
+	max_cf_depth: u64
+	saw_end: u64
+	saw_vstore: u64
+	mrt_cfg: u64
+	mrt_fmts: u64
+	vs_voff_valid: u64
+	unif_base: u64
+	unif_cap: u64
+	unif_min: u64
+	unif_mask: u64
+end
+
+region text, align=4
+
+function _wave(words: u64, pair: u64, temp: u64, kind: u64): u64
+	local lo: u64 = 0
+	local hi: u64 = 0
+	lo = ((words + 8) as *u64)[0]
+	hi = ((words + 16) as *u64)[0]
+	lo += 18
+	if kind >= 18 then
+		lo += 3
+		if kind == 20 then
+			lo += 6
+		elseif kind == 23 then
+			lo += 6
+		end
+	elseif kind >= 12 then
+		lo += 3
+		if kind == 12 then
+			lo += 1
+		elseif kind == 15 then
+			lo += 1
+		elseif kind == 14 then
+			lo += 2
+		elseif kind == 17 then
+			lo += 2
+		end
+	elseif kind >= 6 then
+		if kind < 9 then
+			lo += 1
+		end
+	end
+	if kind == 5 then
+		lo += 2
+	elseif kind == 8 then
+		lo += 2
+	elseif kind == 11 then
+		lo += 2
+	end
+	if lo > hi then
+		return 0
+	end
+	hi = ((words + 8) as *u64)[0]
+	local data = words as *u64
+	data[1] = lo
+	words = ((words as *u64)[0]) + (hi << 2)
+	if kind >= 18 then
+		local data2 = words as *u32
+		data2[0] = 0xbeea03ff as u32
+		if kind < 21 then
+			hi = 0x7f800000
+			lo = 0x1e00006a
+		else
+			hi = 0xff800000
+			lo = 0x2000006a
+		end
+		local data3 = words as *u32
+		data3[1] = hi as u32
+		data3[2] = ((lo | (((pair & 255) << 9) & 0xffffffff)) | (((temp & 0xffffffff) << 17) & 0xffffffff)) as u32
+		words += 12
+		pair = (((pair >> 8) << 8) & 0xffffffff) | temp
+	elseif kind >= 12 then
+		lo = (((pair & 255) << 9) & 0xffffffff) | 0x3a0000ff
+		if kind < 15 then
+			hi = 0x7fffffff
+		else
+			hi = 0x80000000
+		end
+		local data4 = words as *u32
+		data4[1] = hi as u32
+		data4[0] = (lo | (((temp & 0xffffffff) << 17) & 0xffffffff)) as u32
+		words += 4
+		if kind >= 12 then
+			words += 4
+		end
+		pair = (((pair >> 8) << 8) & 0xffffffff) | temp
+	elseif kind >= 6 then
+		if kind < 9 then
+			local data5 = words as *u32
+			data5[0] = (((pair & 255) | 0x7e006f00) | (((temp & 0xffffffff) << 17) & 0xffffffff)) as u32
+			words += 4
+			if kind >= 12 then
+				words += 4
+			end
+			pair = (((pair >> 8) << 8) & 0xffffffff) | temp
+		end
+	end
+	local data6 = words as *u32
+	data6[0] = 0xbe933dc1 as u32
+	data6[1] = (0xd5010000 | temp) as u32
+	lo = ((pair & 255) << 9) & 0xffffffff
+	if kind >= 18 then
+		hi = 0x004e006a
+	else
+		hi = 0x004e0080
+	end
+	local data7 = words as *u32
+	data7[2] = (lo | hi) as u32
+	lo = (((((temp & 0xffffffff) << 8) & 0xffffffff) | temp) << 9) & 0xffffffff
+	if kind >= 21 then
+		hi = 0x200000fa
+	elseif kind >= 18 then
+		hi = 0x1e0000fa
+	elseif kind >= 6 then
+		hi = 0x280000fa
+	elseif kind >= 3 then
+		hi = 0x060000fa
+	else
+		hi = 0x4a0000fa
+	end
+	lo |= hi
+	local data8 = words as *u32
+	data8[3] = lo as u32
+	data8[5] = lo as u32
+	data8[7] = lo as u32
+	data8[9] = lo as u32
+	if kind >= 18 then
+		hi = 0xff011100
+	else
+		hi = 0xff091100
+	end
+	hi |= temp
+	local data9 = words as *u32
+	data9[4] = hi as u32
+	hi = (hi + 256) & 0xffffffff
+	data9[6] = hi as u32
+	hi = (hi + 512) & 0xffffffff
+	data9[8] = hi as u32
+	data9[10] = ((hi + 1024) & 0xffffffff) as u32
+	data9[11] = 0xd760006a as u32
+	hi = 0x02011f00 | temp
+	data9[12] = hi as u32
+	if kind % 3 == 0 then
+		local data10 = words as *u32
+		data10[13] = 0xbefe0313 as u32
+		data10[14] = 0xd7600013 as u32
+		data10[15] = (hi | 0x2000) as u32
+		if kind >= 18 then
+			pair >>= 8
+			if kind == 18 then
+				lo = 0xd50f0000
+			else
+				lo = 0xd5100000
+			end
+			local data11 = words as *u32
+			data11[16] = (lo | pair) as u32
+			data11[17] = 0x0200266a as u32
+			return 0x1df9 & 0xffffffff
+		elseif kind >= 12 then
+			local data12 = words as *u32
+			data12[16] = (0xd5140000 | temp) as u32
+			data12[17] = 0x0200266a as u32
+			words += 4
+			hi = 0x1efd
+			if kind < 15 then
+				lo = 0x7fffffff
+			else
+				lo = 0x80000000
+			end
+			local data13 = words as *u32
+			data13[18] = lo as u32
+			kind = hi & 0xffffffff
+			data13[17] = (((((temp & 0xffffffff) << 9) & 0xffffffff) | 0x3a0000ff) | (((pair >> 8) << 17) & 0xffffffff)) as u32
+			return kind & 0xffffffff
+		end
+		if kind == 6 then
+			local data14 = words as *u32
+			data14[16] = 0x84ea136a as u32
+			data14[17] = (0x7e006e6a | (((pair >> 8) << 17) & 0xffffffff)) as u32
+			return 0x12fc & 0xffffffff
+		end
+		if kind ~= 0 then
+			pair >>= 8
+			if kind == 3 then
+				lo = 0xd5030000
+			else
+				lo = 0xd5140000
+			end
+			local data15 = words as *u32
+			data15[16] = (lo | pair) as u32
+			data15[17] = 0x0200266a as u32
+			return 0x77e & 0xffffffff
+		end
+		local data16 = words as *u32
+		data16[16] = 0x806a136a as u32
+		lo = 0x7e00026a
+		kind = 0x97e
+	else
+		if kind >= 5 and kind % 3 == 2 then
+			local data17 = words as *u32
+			data17[13] = ((((temp & 0xffffffff) << 17) & 0xffffffff) | 0x7e0002fa) as u32
+			hi = ((words + 16) as *u32)[0] as u64
+			data17[14] = hi as u32
+			if kind >= 18 then
+				local data18 = words as *u32
+				data18[15] = 0xbefe03ff as u32
+				data18[16] = 0x10001 as u32
+				lo = ((((words + 52) as *u32)[0] as u64) + 5) & 0xffffffff
+				data18[17] = lo as u32
+				lo = ((words - 8) as *u32)[0] as u64
+				data18[18] = lo as u32
+				lo = ((words + 12) as *u32)[0] as u64
+				words += 16
+			else
+				lo = ((words + 12) as *u32)[0] as u64
+			end
+			words += 8
+		end
+		local data19 = words as *u32
+		data19[13] = 0x877eff13 as u32
+		data19[14] = 0xffff0000 as u32
+		data19[15] = ((lo - 0x90) & 0xffffffff) as u32
+		data19[16] = 0xbefe0313 as u32
+		if kind >= 18 then
+			lo = 0x7e000300 | temp
+			if kind == 20 then
+				kind = 0x11ff9
+			elseif kind == 23 then
+				kind = 0x11ff9
+			else
+				kind = 0x23f9
+			end
+			local data20 = words as *u32
+			data20[17] = (lo | (((pair >> 8) << 17) & 0xffffffff)) as u32
+			return kind & 0xffffffff
+		elseif kind >= 12 then
+			hi = 0x19fd
+			if kind == 14 then
+				hi = 0x33fd
+			elseif kind == 17 then
+				hi = 0x33fd
+			end
+			if kind < 15 then
+				lo = 0x7fffffff
+			else
+				lo = 0x80000000
+			end
+			local data21 = words as *u32
+			data21[18] = lo as u32
+			kind = hi & 0xffffffff
+			data21[17] = (((((temp & 0xffffffff) << 9) & 0xffffffff) | 0x3a0000ff) | (((pair >> 8) << 17) & 0xffffffff)) as u32
+			return kind & 0xffffffff
+		end
+		if kind == 2 then
+			lo = 0x4c000100 | (((pair & 255) << 9) & 0xffffffff)
+		else
+			lo = 0x7e000300
+		end
+		lo |= temp
+		if kind == 7 then
+			lo = 0x7e006f00 | temp
+			kind = 0x11fc
+		elseif kind == 8 then
+			lo = 0x7e006f00 | temp
+			kind = 0x23fc
+		elseif kind == 11 then
+			kind = 0x11fe
+		elseif kind == 5 then
+			kind = 0x11fe
+		else
+			kind = 0x8fe
+		end
+	end
+	local data22 = words as *u32
+	data22[17] = (lo | (((pair >> 8) << 17) & 0xffffffff)) as u32
+	return kind & 0xffffffff
+end
+
+// Paired instructions need separate records, but never publish half a pair.
+function _record(out: *RdnaOut, offset: u64, width: u64, count: u64)
+	if out.prov == 0 then return end
+	local sink = out.prov as *shir.ShaderProvSink
+	if sink.recs == 0 or sink.rec_cnt >= sink.rec_cap or count > sink.rec_cap - sink.rec_cnt then return end
+	local records = sink.recs as *shir.ShaderProvRec
+	local i: u64 = 0
+	while i < count do
+		local record = &records[sink.rec_cnt + i]
+		record.byte_off = (offset + i * width) as u32
+		record.byte_len = width as u32
+		record.ir_op_idx = out.cur_op
+		record.flags = out.cur_flags
+		i += 1
+	end
+	sink.rec_cnt += count
+end
+
+export function push_word(output: u64, word: u64): u64
+	local out = output as *RdnaOut
+	local index = out.count
+	if index >= out.cap then return 0 end
+	local words = out.base as *u32
+	words[index] = word as u32
+	out.count = index + 1
+	_record(out, index << 2, 4, 1)
+	return 1
+end
+
+function _write_two(out: *RdnaOut, low: u64, high: u64, paired: bool): u64
+	local index = out.count
+	if index >= out.cap or out.cap - index < 2 then return 0 end
+	local words = out.base as *u32
+	words[index] = low as u32
+	words[index + 1] = high as u32
+	out.count = index + 2
+	if paired then
+		_record(out, index << 2, 4, 2)
+	else
+		_record(out, index << 2, 8, 1)
+	end
+	return 1
+end
+
+export function push2(output: u64, lo: u64, hi: u64): u64
+	return _write_two(output as *RdnaOut, lo, hi, false)
+end
+
+export function push_pair(output: u64, insn0: u64, insn1: u64): u64
+	return _write_two(output as *RdnaOut, insn0, insn1, true)
+end
+
+export function reg_push(sink: u64, start_off: u64, end_off: u64, packed_v: u64, hw_reg: u64)
+	if sink == 0 then return end
+	local provenance = sink as *shir.ShaderProvSink
+	if provenance.regs == 0 or provenance.reg_cnt >= provenance.reg_cap then return end
+	local registers = provenance.regs as *shir.ShaderRegRec
+	local record = &registers[provenance.reg_cnt]
+	record.start_off = start_off as u32
+	record.end_off = end_off as u32
+	record.vreg = packed_v as u16
+	record.hw_class = (packed_v >> 16) as u8
+	record.flags = (packed_v >> 24) as u8
+	record.hw_reg = hw_reg as u32
+	provenance.reg_cnt += 1
+end
+
+export function enc_vop1(op: u64, vdst: u64, src0: u64): u64
+	return 0x7e000000 | ((vdst & 0xff) << 17) | ((op & 0xff) << 9) | (src0 & 0x1ff)
+end
+
+export function enc_vop2(op: u64, vdst: u64, src0: u64, vsrc1: u64): u64
+	return ((op & 0x3f) << 25) | ((vdst & 0xff) << 17) | ((vsrc1 & 0xff) << 9) | (src0 & 0x1ff)
+end
+
+export function enc_vop3(op10: u64, vdst: u64, sdst: u64, src0: u64, src1: u64, src2: u64): (u64, u64)
+	local low: u64 = 0xd4000000 | ((op10 & 0x3ff) << 16) | ((sdst & 0x7f) << 8) | (vdst & 0xff)
+	local high: u64 = ((src2 & 0x1ff) << 18) | ((src1 & 0x1ff) << 9) | (src0 & 0x1ff)
+	return low, high
+end
+
+export function enc_vcmp(cmp_op: u64, cmptype: u64, va: u64, vb: u64, generation: u64): u64
+	local base_op: u64 = 0
+	local sub_op: u64 = 0
+	match cmp_op
+	when 0 then
+		sub_op = 1
+	when shir.SH_CMP_LE then
+		sub_op = 3
+	when shir.SH_CMP_GT then
+		sub_op = 4
+	when shir.SH_CMP_GE then
+		sub_op = 6
+	when shir.SH_CMP_EQ then
+		sub_op = 2
+	else
+		sub_op = 5
+		if cmptype == shir.SH_CMPTYPE_F32 then
+			sub_op = 13
+		end
+	end
+	if generation == RDNA_GEN_3 then
+		match cmptype
+		when shir.SH_CMPTYPE_U32 then
+			base_op = 0x48
+		when shir.SH_CMPTYPE_F32 then
+			base_op = 0x10
+		else
+			base_op = 0x40
+		end
+	else
+		match cmptype
+		when shir.SH_CMPTYPE_U32 then
+			base_op = 0xc0
+		when shir.SH_CMPTYPE_F32 then
+			base_op = 0x00
+		else
+			base_op = 0x80
+		end
+	end
+	return ((((((sub_op | base_op) << 17) & 0xffffffff) & 0xffffffff) | ((vb & 0xff) << 9)) | ((va & 0xff) | 0x100)) | 0x7c000000
+end
+
+export function inline_imm(imm: u64): u64
+	local part: u64 = 0
+	if imm <= 64 then
+		return (((imm & 0xffffffff) + RDNA_SRC_INT0) & 0xffffffff)
+	end
+	part = (-(imm & 0xffffffff)) & 0xffffffff
+	if part >= 1 then
+		if part <= 16 then
+			return (((part & 0xffffffff) + 192) & 0xffffffff)
+		end
+	end
+	if imm == 0x3f000000 then
+		return 240
+	end
+	if imm == 0xbf000000 then
+		return 241
+	end
+	if imm == 0x3f800000 then
+		return 242
+	end
+	if imm == 0xbf800000 then
+		return 243
+	end
+	if imm == 0x40000000 then
+		return 244
+	end
+	if imm == 0xc0000000 then
+		return 245
+	end
+	if imm == 0x40800000 then
+		return 246
+	end
+	if imm == 0xc0800000 then
+		return 247
+	end
+	if imm == 0x3e22f983 then
+		return RDNA_SRC_INV_2PI
+	end
+	return RDNA_SRC_LIT32
+end
+
+export function emit_mov_imm(output: u64, destination: u64, immediate: u64): u64
+	local source = inline_imm(immediate & 0xffffffff)
+	local instruction = enc_vop1(RDNA_VOP1_MOV_B32, destination, source)
+	if source == RDNA_SRC_LIT32 then return push2(output, instruction, immediate) end
+	return push_word(output, instruction)
+end
+
+export function _buf_sgpr_pair(stage: u64, buffer: u64): u64
+	if buffer >= shir.BUF_MAX then return 0xffffffff end
+	match stage
+	when shir.SH_STAGE_COMPUTE then return buffer
+	when shir.SH_STAGE_VERTEX then return buffer + 4
+	when shir.SH_STAGE_FRAGMENT then
+		if buffer == 0 then return 1 end
+		return buffer + 2
+	else return 0xffffffff
+	end
+end
+
+export function _emit_fs_wqm_mask(output: u64, nbuf: u64): u64
+	local generation: u64 = 0
+	generation = (output as *RdnaOut).gen as u64
+	if nbuf > 1 then
+		if generation == RDNA_GEN_3 then
+			nbuf = RDNA3_S_AND_SAVEEXEC_WQM_13
+		else
+			nbuf = RDNA_S_AND_SAVEEXEC_WQM_13
+		end
+	else
+		if generation == RDNA_GEN_3 then
+			nbuf = RDNA3_S_AND_SAVEEXEC_WQM_7
+		else
+			nbuf = RDNA_S_AND_SAVEEXEC_WQM_7
+		end
+	end
+	return push_word(output, nbuf)
+end
+
+export function _emit_fs_wqm_restore(output: u64): u64
+	local word: u64 = 0
+	if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+		word = RDNA3_S_RESTORE_EXEC_WQM
+	else
+		word = RDNA_S_RESTORE_EXEC_WQM
+	end
+	return push_word(output, word)
+end
+
+export function _sb_set_bit(scoreboard: u64, offset: u64, vr: u64)
+	if vr >= shir.VREG_MAX then return end
+	local pending = (scoreboard + offset) as *u64
+	local mask: u64 = 1
+	pending[vr >> 6] |= mask << (vr & 63)
+end
+
+export function _sb_hit_vreg(scoreboard: u64, vr: u64): u64
+	if vr >= shir.VREG_MAX then return 0 end
+	local vm = scoreboard as *u64
+	local lgkm = (scoreboard + (offsetof(RdnaSb, lgkm_lo) as u64)) as *u64
+	local mask: u64 = 1
+	mask <<= vr & 63
+	local waits: u64 = 0
+	if (vm[vr >> 6] & mask) ~= 0 then waits |= 1 end
+	if (lgkm[vr >> 6] & mask) ~= 0 then waits |= 2 end
+	return waits
+end
+
+export function _sb_flush(output: u64, scoreboard: u64, req: u64): u64
+	local do_vm: u64 = 0
+	local do_lgkm: u64 = 0
+	local generation: u64 = 0
+	local bits: u64 = 0
+	do_vm = 0
+	if (req & 1) ~= 0 then
+		bits = (scoreboard as *RdnaSb).vm_lo
+		if (bits | (scoreboard as *RdnaSb).vm_hi) ~= 0 then
+			do_vm = 1
+			bits = 0
+			local rdnaSbPtr = scoreboard as *RdnaSb
+			rdnaSbPtr.vm_lo = bits
+			rdnaSbPtr.vm_hi = bits
+		end
+	end
+	do_lgkm = 0
+	if (req & 2) ~= 0 then
+		bits = (scoreboard as *RdnaSb).lgkm_lo
+		if (bits | (scoreboard as *RdnaSb).lgkm_hi) ~= 0 then
+			do_lgkm = 1
+			bits = 0
+			local rdnaSbPtr2 = scoreboard as *RdnaSb
+			rdnaSbPtr2.lgkm_lo = bits
+			rdnaSbPtr2.lgkm_hi = bits
+		end
+	end
+	if do_vm == 0 then
+		if do_lgkm == 0 then
+			return 1
+		end
+	end
+	generation = (output as *RdnaOut).gen as u64
+	if do_vm ~= 0 then
+		if do_lgkm ~= 0 then
+			if generation == RDNA_GEN_3 then
+				scoreboard = RDNA3_S_WAITCNT_ALL
+			else
+				scoreboard = RDNA_S_WAITCNT_ALL
+			end
+		else
+			if generation == RDNA_GEN_3 then
+				scoreboard = RDNA3_S_WAITCNT_VM0
+			else
+				scoreboard = RDNA_S_WAITCNT_VM0
+			end
+		end
+	else
+		if generation == RDNA_GEN_3 then
+			scoreboard = RDNA3_S_WAITCNT_LGKM0
+		else
+			scoreboard = RDNA_S_WAITCNT_LGKM0
+		end
+	end
+	return push_word(output, scoreboard)
+end
+
+export function _sb_pre_op(operand: u64, first: u64, left: u64, right: u64): u64
+	local bits: u64 = 0
+	local need: u64 = 0
+	need = 0
+	bits = (left as *shir.ShaderIrOp).op as u64
+	match bits
+	when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
+		return 1
+	when shir.SH_OP_BARRIER then
+		bits = 0
+		local rdnaSbPtr = first as *RdnaSb
+		rdnaSbPtr.vm_lo = bits
+		rdnaSbPtr.vm_hi = bits
+		rdnaSbPtr.lgkm_lo = bits
+		rdnaSbPtr.lgkm_hi = bits
+		return 1
+	when shir.SH_OP_END then
+		if right == shir.SH_STAGE_COMPUTE then
+			bits = 0
+			local rdnaSbPtr2 = first as *RdnaSb
+			rdnaSbPtr2.vm_lo = bits
+			rdnaSbPtr2.vm_hi = bits
+			rdnaSbPtr2.lgkm_lo = bits
+			rdnaSbPtr2.lgkm_hi = bits
+			return 1
+		end
+		need = 3
+	when shir.SH_OP_STORE_U32, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_CAS_U32, shir.SH_OP_IMAGE2D_STORE, shir.SH_OP_IMAGE2D_ATOMIC_ADD, shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END then
+		need = 3
+	when shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_SYS, shir.SH_OP_BARY_F then
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).dst as u64))
+	when shir.SH_OP_LOAD_U32 then
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src1 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).dst as u64))
+	when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ, shir.SH_OP_IMAGE2D_LOAD then
+		if bits >= shir.SH_OP_SAMPLE_C_TEX2D then
+			if bits <= shir.SH_OP_GATHER_C_TEX2D_LZ then
+				need |= _sb_hit_vreg(first, (((left as *shir.ShaderIrOp).imm32 as u64) >> 8))
+			end
+		end
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src0 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src1 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).dst as u64))
+		need |= _sb_hit_vreg(first, ((((left as *shir.ShaderIrOp).dst as u64) + 1) & 0xffffffff))
+		need |= _sb_hit_vreg(first, ((((left as *shir.ShaderIrOp).dst as u64) + 2) & 0xffffffff))
+		need |= _sb_hit_vreg(first, ((((left as *shir.ShaderIrOp).dst as u64) + 3) & 0xffffffff))
+	when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SELECT then
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).imm32 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src1 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src0 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).dst as u64))
+	when shir.SH_OP_PACK_UNORM4X8_F32 then
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src0 as u64))
+		need |= _sb_hit_vreg(first, ((((left as *shir.ShaderIrOp).src0 as u64) + 1) & 0xffffffff))
+		need |= _sb_hit_vreg(first, ((((left as *shir.ShaderIrOp).src0 as u64) + 2) & 0xffffffff))
+		need |= _sb_hit_vreg(first, ((((left as *shir.ShaderIrOp).src0 as u64) + 3) & 0xffffffff))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).dst as u64))
+	when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_SUBGROUP_SHUFFLE then
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src1 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src0 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).dst as u64))
+	when shir.SH_OP_MOV_REG, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FSAT, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_LOAD_SHARED_U32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_DDX, shir.SH_OP_DDY, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32 then
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src0 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).dst as u64))
+	when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT, shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD, shir.SH_OP_SUBGROUP_FADD, shir.SH_OP_SUBGROUP_INCLUSIVE_FADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_FADD, shir.SH_OP_SUBGROUP_UMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_UMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_SMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_SMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_FMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_FMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_FMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).src0 as u64))
+		need |= _sb_hit_vreg(first, ((left as *shir.ShaderIrOp).dst as u64))
+	else
+		return 1
+	end
+	if need == 0 then
+		return 1
+	end
+	return _sb_flush(operand, first, (need & 0xffffffff))
+end
+
+export function patch_branch(output: u64, br_idx: u64, tgt_idx: u64): u64
+	local delta = (tgt_idx - br_idx - 1) as i64
+	if delta < -32768 or delta > 32767 then return 0 end
+	local words = (output as *RdnaOut).base as *u32
+	words[br_idx] = (words[br_idx] & 0xffff0000) | ((delta as u32) & 0xffff)
+	return 1
+end
+
+export function lower(ir: u64, output: u64, capacity: u64, artifact: u64): u64
+	return lower_with_prov(ir, output, capacity, artifact, RDNA_GEN_2, 0)
+end
+
+export function lower_rdna3(ir: u64, output: u64, capacity: u64, artifact: u64): u64
+	return lower_with_prov(ir, output, capacity, artifact, RDNA_GEN_3, 0)
+end
+
+export function lower_wave64(ir: u64, output: u64, capacity: u64, artifact: u64): u64
+	return lower_with_prov(ir, output, capacity, artifact, (RDNA_GEN_2 | RDNA_GEN_FLG_WAVE64), 0)
+end
+
+export function lower_gen(ir: u64, output: u64, capacity: u64, artifact: u64, generation: u64): u64
+	return lower_with_prov(ir, output, capacity, artifact, generation, 0)
+end
+
+function _finish_stage(lowering: *Lowering, output: u64, scratch: u64, operation: *const shir.ShaderIrOp): u64
+	local first: u64 = operation.dst as u64
+	local left: u64 = operation.src0 as u64
+	local right: u64 = operation.src1 as u64
+	local extra: u64 = operation.imm32 as u64
+	local literal: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	local saved: u64 = 0
+	local tmp0: u64 = 0
+	local tmp2: u64 = 0
+	if lowering.cf_depth ~= 0 then
+		return 0
+	end
+	bits = lowering.stage
+	if bits == shir.SH_STAGE_VERTEX then
+		if ((output as *RdnaOut).gen as u64) ~= RDNA_GEN_3 then
+			if push2(output, 0xf800020f, 0x0f0e0d0c) == 0 then
+				return 0
+			end
+			if lowering.vs_params >= 2 then
+				if push2(output, 0xf800021f, 0x13121110) == 0 then
+					return 0
+				end
+				if lowering.vs_params >= 3 then
+					if push2(output, 0xf800022f, 0x17161514) == 0 then
+						return 0
+					end
+					if lowering.vs_params >= 4 then
+						if push2(output, 0xf800023f, 0x1b1a1918) == 0 then
+							return 0
+						end
+					end
+				end
+			end
+			if (lowering.mrt_cfg & 0x01000000) ~= 0 then
+				if push2(output, 0xf8000241, 0x00000002) == 0 then
+					return 0
+				end
+			end
+		end
+		if push2(output, 0xf80008cf, 0x0b0a0908) == 0 then
+			return 0
+		end
+	else
+		if bits == shir.SH_STAGE_FRAGMENT then
+			value = (output as *RdnaOut).gen as u64
+			if lowering.num_bufs > 1 then
+				if value == RDNA_GEN_3 then
+					first = 0x8b7e0d7e
+				else
+					first = 0x877e0d7e
+				end
+			else
+				if value == RDNA_GEN_3 then
+					first = 0x8b7e077e
+				else
+					first = 0x877e077e
+				end
+			end
+			if push_word(output, first) == 0 then
+				return 0
+			end
+			literal = lowering.mrt_cfg & 0xff
+			if literal == 0 then
+				if push_pair(output, 0x5e080b04, 0x5e0a0f06) == 0 then
+					return 0
+				end
+				if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+					first = 0xf8000803
+				else
+					first = 0xf8001c0f
+				end
+				if push2(output, first, 0x00000504) == 0 then
+					return 0
+				end
+			else
+				bits = 0
+				if (literal & 2) ~= 0 then
+					bits = 1
+				end
+				if (literal & 4) ~= 0 then
+					bits = 2
+				end
+				if (literal & 8) ~= 0 then
+					bits = 3
+				end
+				if (literal & 16) ~= 0 then
+					bits = 4
+				end
+				if (literal & 32) ~= 0 then
+					bits = 5
+				end
+				if (literal & 64) ~= 0 then
+					bits = 6
+				end
+				if (literal & 128) ~= 0 then
+					bits = 7
+				end
+				tmp0 = bits
+				saved = 0
+				while saved < shir.SH_MRT_MAX_EXT do
+					bits = lowering.mrt_cfg
+					match saved
+					when 1 then
+						value = 2
+					when 2 then
+						value = 4
+					when 3 then
+						value = 8
+					when 4 then
+						value = 16
+					when 5 then
+						value = 32
+					when 6 then
+						value = 64
+					when 7 then
+						value = 128
+					else
+						value = 1
+					end
+					if (value & bits) ~= 0 then
+						right = lowering.mrt_fmts
+						match saved
+						when 1 then
+							right >>= 4
+						when 2 then
+							right >>= 8
+						when 3 then
+							right >>= 12
+						when 4 then
+							right >>= 16
+						when 5 then
+							right >>= 20
+						when 6 then
+							right >>= 24
+						when 7 then
+							right >>= 28
+						end
+						right &= 0xf
+						extra = ((((saved & 0xffffffff) << 2) & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+						tmp2 = extra
+						if right == shir.SH_MRT_FMT_RGBA_F16 then
+							if push_pair(output, (((0x5e000100 | (((extra & 0xffffffff) << 17) & 0xffffffff)) | (((((extra & 0xffffffff) + 1) & 0xffffffff) << 9) & 0xffffffff)) | extra), (((0x5e000100 | (((((extra & 0xffffffff) + 1) & 0xffffffff) << 17) & 0xffffffff)) | (((((extra & 0xffffffff) + 3) & 0xffffffff) << 9) & 0xffffffff)) | (((extra & 0xffffffff) + 2) & 0xffffffff))) == 0 then
+								return 0
+							end
+							extra = tmp2
+							if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+								first = 0xf8000003
+							else
+								first = 0xf800140f
+							end
+							left = (extra & 0xffffffff) | (((((extra & 0xffffffff) + 1) & 0xffffffff) << 8) & 0xffffffff)
+						elseif right == shir.SH_MRT_FMT_R32U then
+							if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+								first = 0xf8000001
+							else
+								first = 0xf8001001
+							end
+							left = extra & 0xffffffff
+						else
+							if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+								first = 0xf800000f
+							else
+								first = 0xf800100f
+							end
+							left = (((extra & 0xffffffff) | (((((extra & 0xffffffff) + 1) & 0xffffffff) << 8) & 0xffffffff)) | (((((extra & 0xffffffff) + 2) & 0xffffffff) << 16) & 0xffffffff)) | (((((extra & 0xffffffff) + 3) & 0xffffffff) << 24) & 0xffffffff)
+						end
+						first |= (((saved & 0xffffffff) << 4) & 0xffffffff)
+						if saved == tmp0 then
+							first |= 0x800
+						end
+						if push2(output, first, left) == 0 then
+							return 0
+						end
+					end
+					saved = (saved + 1) & 0xffffffff
+				end
+			end
+		else
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				first = RDNA3_S_WAITCNT_ALL
+				left = RDNA3_S_WAITCNT_VSCNT0
+			else
+				first = RDNA_S_WAITCNT_ALL
+				left = RDNA_S_WAITCNT_VSCNT0
+			end
+			if push_pair(output, first, left) == 0 then
+				return 0
+			end
+		end
+	end
+	if lowering.stage ~= shir.SH_STAGE_COMPUTE then
+		if lowering.saw_vstore ~= 0 then
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				first = RDNA3_S_WAITCNT_VSCNT0
+			else
+				first = RDNA_S_WAITCNT_VSCNT0
+			end
+			if push_word(output, first) == 0 then
+				return 0
+			end
+		end
+	end
+	if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+		first = RDNA3_S_ENDPGM
+	else
+		first = RDNA_S_ENDPGM
+	end
+	if push_word(output, first) == 0 then
+		return 0
+	end
+	lowering.saw_end = 1
+	return 1
+end
+
+function _move(lowering: *Lowering, output: u64, scratch: u64, operation: *const shir.ShaderIrOp): u64
+	local operand: u64 = operation.op as u64
+	local first: u64 = operation.dst as u64
+	local left: u64 = operation.src0 as u64
+	local right: u64 = operation.src1 as u64
+	local extra: u64 = operation.imm32 as u64
+	local literal: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	local saved: u64 = 0
+	local tmp0: u64 = 0
+	local tmp1: u64 = 0
+	match operand
+	when shir.SH_OP_MOV_IMM then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if emit_mov_imm(output, ((first + RDNA_V0_BASE) & 0xffffffff), (extra & 0xffffffff)) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_MOV_UNIFORM then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if lowering.stage == 0 then
+			if left >= 8 then
+				return 0
+			end
+			first = (enc_vop1(RDNA_VOP1_MOV_B32, ((first + RDNA_V0_BASE) & 0xffffffff), ((left + RDNA_SGPR_UNIF0) & 0xffffffff)) & 0xffffffff)
+			if push_word(output, first) == 0 then
+				return 0
+			end
+			return 1
+		end
+		if left >= shir.UNIF_MAX then
+			return 0
+		end
+		bits = lowering.unif_mask
+		if bits ~= 0 then
+			value = lowering.unif_min
+			if left >= value then
+				saved = ((left & 0xffffffff) - value) & 0xffffffff
+				if saved < lowering.unif_cap then
+					if (saved & 16) ~= 0 then
+						bits >>= 16
+					end
+					if (saved & 8) ~= 0 then
+						bits >>= 8
+					end
+					if (saved & 4) ~= 0 then
+						bits >>= 4
+					end
+					if (saved & 2) ~= 0 then
+						bits >>= 2
+					end
+					if (saved & 1) ~= 0 then
+						bits >>= 1
+					end
+					if (bits & 1) ~= 0 then
+						first = (enc_vop1(RDNA_VOP1_MOV_B32, ((first + RDNA_V0_BASE) & 0xffffffff), ((lowering.unif_base + saved) & 0xffffffff)) & 0xffffffff)
+						if push_word(output, first) == 0 then
+							return 0
+						end
+						return 1
+					end
+				end
+			end
+		end
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		left = (left << 2) & 0xffffffff
+		first = 0xf40004c2
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			bits = 0xf8000000
+		else
+			bits = 0xfa000000
+		end
+		if push2(output, first, (left | bits)) == 0 then
+			return 0
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = RDNA3_S_WAITCNT_LGKM0
+		else
+			first = RDNA_S_WAITCNT_LGKM0
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		bits = 0
+		lowering.sb.lgkm_lo = bits
+		lowering.sb.lgkm_hi = bits
+		first = (enc_vop1(RDNA_VOP1_MOV_B32, (saved & 0xffffffff), 19) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_MOV_SYS then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		tmp1 = first
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		bits = lowering.stage
+		if bits == shir.SH_STAGE_VERTEX then
+			if left == shir.SH_SYS_INSTANCE_ID then
+				first = (enc_vop1(RDNA_VOP1_MOV_B32, (saved & 0xffffffff), 0x103) & 0xffffffff)
+				if push_word(output, first) == 0 then
+					return 0
+				end
+				return 1
+			end
+			if left < shir.SH_SYS_IN_POS_X then
+				return 0
+			end
+			if left >= shir.SH_SYS_INSTANCE_ID then
+				return 0
+			end
+			tmp0 = ((((left - shir.SH_SYS_IN_POS_X) & 0xffffffff) << 2) & 0xffffffff)
+			if lowering.vs_voff_valid == 0 then
+				if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+					operand = RDNA3_VOP3_MUL_LO_U32
+				else
+					operand = RDNA_VOP3_MUL_LO_U32
+				end
+				local low1, high1 = enc_vop3(operand, (scratch & 0xffffffff), 0, 2, 0x100, RDNA_SRC_INT0)
+				if push2(output, low1, high1) == 0 then
+					return 0
+				end
+				lowering.vs_voff_valid = 1
+			end
+			bits = tmp0
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				first = 0xdc520000
+			else
+				first = 0xdc308000
+			end
+			if push2(output, (first | bits), ((((saved & 0xffffffff) << 24) & 0xffffffff) | scratch)) == 0 then
+				return 0
+			end
+			_sb_set_bit((&lowering.sb as u64), 0, tmp1)
+			return 1
+		end
+		if bits == shir.SH_STAGE_FRAGMENT then
+			if left ~= shir.SH_SYS_PRIM_ID then
+				return 0
+			end
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				if push_pair(output, (0xce001000 | saved), 0xbf89fff0) == 0 then
+					return 0
+				end
+			else
+				if push_word(output, (0xc8021002 | ((saved << 18) & 0xffffffff))) == 0 then
+					return 0
+				end
+			end
+			return 1
+		end
+		if bits ~= 0 then
+			return 0
+		end
+		if left >= shir.SH_SYS_COMPUTE_COUNT then
+			return 0
+		end
+		if left < shir.SH_SYS_WG_ID_X then
+			first = (enc_vop1(RDNA_VOP1_MOV_B32, (saved & 0xffffffff), (left | 0x100)) & 0xffffffff)
+			if push_word(output, first) == 0 then
+				return 0
+			end
+			return 1
+		end
+		if left < shir.SH_SYS_GLOBAL_ID_X then
+			first = (enc_vop1(RDNA_VOP1_MOV_B32, (saved & 0xffffffff), ((((left - shir.SH_SYS_WG_ID_X) & 0xffffffff) + RDNA_SGPR_WGID_X) & 0xffffffff)) & 0xffffffff)
+			if push_word(output, first) == 0 then
+				return 0
+			end
+			return 1
+		end
+		left = (left - shir.SH_SYS_GLOBAL_ID_X) & 0xffffffff
+		tmp0 = left
+		bits = lowering.ir_ptr
+		if left == 0 then
+			left = (bits as *shir.ShaderIr).local_x as u64
+		else
+			if left == 1 then
+				left = (bits as *shir.ShaderIr).local_y as u64
+			else
+				left = (bits as *shir.ShaderIr).local_z as u64
+			end
+		end
+		if left == 1 then
+			right = tmp0
+			first = (enc_vop2(RDNA_VOP2_ADD_NC_U32, (saved & 0xffffffff), (((right & 0xffffffff) + RDNA_SGPR_WGID_X) & 0xffffffff), right) & 0xffffffff)
+			if push_word(output, first) == 0 then
+				return 0
+			end
+			return 1
+		end
+		if left ~= 0 then
+			if ((((left & 0xffffffff) - 1) & 0xffffffff) & left) == 0 then
+				extra = 0
+				bits = left & 0xffffffff
+				while bits > 1 do
+					bits >>= 1
+					extra = (extra + 1) & 0xffffffff
+				end
+				extra = (extra + RDNA_SRC_INT0) & 0xffffffff
+				if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+					operand = RDNA3_VOP3_LSHL_ADD_U32
+				else
+					operand = RDNA_VOP3_LSHL_ADD_U32
+				end
+				literal = tmp0
+				right = ((literal & 0xffffffff) + RDNA_SGPR_WGID_X) & 0xffffffff
+				local low2, high2 = enc_vop3(operand, (saved & 0xffffffff), 0, right, extra, (literal | 0x100))
+				if push2(output, low2, high2) == 0 then
+					return 0
+				end
+				return 1
+			end
+		end
+		if emit_mov_imm(output, (((scratch & 0xffffffff) + 2) & 0xffffffff), left) == 0 then
+			return 0
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			operand = RDNA3_VOP3_MUL_LO_U32
+		else
+			operand = RDNA_VOP3_MUL_LO_U32
+		end
+		local low3, high3 = enc_vop3(operand, (saved & 0xffffffff), 0, ((tmp0 + RDNA_SGPR_WGID_X) & 0xffffffff), ((((scratch & 0xffffffff) + 2) & 0xffffffff) | 0x100), RDNA_SRC_INT0)
+		if push2(output, low3, high3) == 0 then
+			return 0
+		end
+		first = (enc_vop2(RDNA_VOP2_ADD_NC_U32, (saved & 0xffffffff), (tmp0 | 0x100), (saved & 0xffffffff)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_MOV_REG then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		first = (enc_vop1(RDNA_VOP1_MOV_B32, ((first + RDNA_V0_BASE) & 0xffffffff), (((left + RDNA_V0_BASE) & 0xffffffff) | 0x100)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	else
+		return 0
+	end
+end
+
+function _arithmetic(lowering: *Lowering, output: u64, scratch: u64, operation: *const shir.ShaderIrOp): u64
+	local operand: u64 = operation.op as u64
+	local first: u64 = operation.dst as u64
+	local left: u64 = operation.src0 as u64
+	local right: u64 = operation.src1 as u64
+	local extra: u64 = operation.imm32 as u64
+	local literal: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	local result: u64 = 0
+	local saved: u64 = 0
+	local tmp0: u64 = 0
+	local tmp1: u64 = 0
+	local tmp2: u64 = 0
+	match operand
+	when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_PACK_F16 then
+		match operand
+		when shir.SH_OP_ADD_U32 then
+			bits = RDNA_VOP2_ADD_NC_U32
+		when shir.SH_OP_SUB_U32 then
+			bits = RDNA_VOP2_SUB_NC_U32
+		when shir.SH_OP_AND_U32 then
+			bits = RDNA_VOP2_AND_B32
+		when shir.SH_OP_OR_U32 then
+			bits = RDNA_VOP2_OR_B32
+		when shir.SH_OP_XOR_U32 then
+			bits = RDNA_VOP2_XOR_B32
+		when shir.SH_OP_FADD then
+			bits = RDNA_VOP2_ADD_F32
+		when shir.SH_OP_FSUB then
+			bits = RDNA_VOP2_SUB_F32
+		when shir.SH_OP_FMUL then
+			bits = RDNA_VOP2_MUL_F32
+		when shir.SH_OP_FMIN then
+			bits = RDNA_VOP2_MIN_F32
+		when shir.SH_OP_FMAX then
+			bits = RDNA_VOP2_MAX_F32
+		when shir.SH_OP_MIN_U32 then
+			bits = RDNA_VOP2_MIN_U32
+		when shir.SH_OP_MAX_U32 then
+			bits = RDNA_VOP2_MAX_U32
+		when shir.SH_OP_MIN_S32 then
+			bits = RDNA_VOP2_MIN_I32
+		when shir.SH_OP_MAX_S32 then
+			bits = RDNA_VOP2_MAX_I32
+		when shir.SH_OP_PACK_F16 then
+			bits = RDNA_VOP2_CVT_PKRTZ_F16
+		end
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		first = (enc_vop2((bits & 0xffffffff), ((first + RDNA_V0_BASE) & 0xffffffff), (((left + RDNA_V0_BASE) & 0xffffffff) | 0x100), ((right + RDNA_V0_BASE) & 0xffffffff)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_MUL_U32 then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			operand = RDNA3_VOP3_MUL_LO_U32
+		else
+			operand = RDNA_VOP3_MUL_LO_U32
+		end
+		extra = (((right & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) | 0x100
+		right = (((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) | 0x100
+		local low1, high1 = enc_vop3(operand, ((first + RDNA_V0_BASE) & 0xffffffff), 0, right, extra, RDNA_SRC_INT0)
+		if push2(output, low1, high1) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8 then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		if extra >= shir.VREG_MAX then
+			return 0
+		end
+		saved = operand & 0xffffffff
+		value = (output as *RdnaOut).gen as u64
+		if saved >= shir.SH_OP_DOT4_I8 then
+			if value ~= RDNA_GEN_2 then
+				return 0
+			end
+			operand = 0
+		elseif value == RDNA_GEN_3 then
+			operand = RDNA3_VOP3_FMA_F32
+		else
+			operand = RDNA_VOP3_FMA_F32
+		end
+		literal = (((extra & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) | 0x100
+		extra = (((right & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) | 0x100
+		right = (((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) | 0x100
+		local low2, high2 = enc_vop3(operand, ((first + RDNA_V0_BASE) & 0xffffffff), 0, right, extra, literal)
+		result = low2
+		left = high2 & 0xffffffff
+		if saved >= shir.SH_OP_DOT4_I8 then
+			result &= 0xff
+			if saved == shir.SH_OP_DOT4_I8 then
+				bits = 0xcc164000
+			else
+				bits = 0xcc174000
+			end
+			result |= bits
+			left |= 0x18000000
+		elseif saved == shir.SH_OP_FNMA then
+			left |= 0x20000000
+		end
+		if push2(output, (result & 0xffffffff), left) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_SHL_U32_IMM then
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			operand = RDNA3_VOP2_LSHLREV_B32
+		else
+			operand = RDNA_VOP2_LSHLREV_B32
+		end
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		right = ((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		first = (enc_vop2(operand, ((first + RDNA_V0_BASE) & 0xffffffff), (((extra & 31) + RDNA_SRC_INT0) & 0xffffffff), right) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_SHR_U32_IMM then
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			operand = RDNA3_VOP2_LSHRREV_B32
+		else
+			operand = RDNA_VOP2_LSHRREV_B32
+		end
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		right = ((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		first = (enc_vop2(operand, ((first + RDNA_V0_BASE) & 0xffffffff), (((extra & 31) + RDNA_SRC_INT0) & 0xffffffff), right) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_SHR_S32_IMM then
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			operand = RDNA3_VOP2_ASHRREV_I32
+		else
+			operand = RDNA_VOP2_ASHRREV_I32
+		end
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		right = ((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		first = (enc_vop2(operand, ((first + RDNA_V0_BASE) & 0xffffffff), (((extra & 31) + RDNA_SRC_INT0) & 0xffffffff), right) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_BFE_U32 then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			operand = RDNA3_VOP3_BFE_U32
+		else
+			operand = RDNA_VOP3_BFE_U32
+		end
+		right = (((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) | 0x100
+		literal = ((((extra & 0xffffffff) >> 8) & 31) + RDNA_SRC_INT0) & 0xffffffff
+		local low3, high3 = enc_vop3(operand, ((first + RDNA_V0_BASE) & 0xffffffff), 0, right, (((extra & 31) + RDNA_SRC_INT0) & 0xffffffff), literal)
+		if push2(output, low3, high3) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_UNPACK_UNORM4X8_F32 then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		first = (enc_vop1((((extra & 3) + RDNA_VOP1_CVT_F32_UBYTE0) & 0xffffffff), (saved & 0xffffffff), (((left + RDNA_V0_BASE) & 0xffffffff) | 0x100)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		first = (enc_vop2(RDNA_VOP2_MUL_F32, (saved & 0xffffffff), RDNA_SRC_LIT32, (saved & 0xffffffff)) & 0xffffffff)
+		if push2(output, first, 0x3b808081) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_PACK_UNORM4X8_F32 then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX - 3 then
+			return 0
+		end
+		tmp0 = ((first + RDNA_V0_BASE) & 0xffffffff)
+		tmp1 = ((left + RDNA_V0_BASE) & 0xffffffff)
+		saved = 0
+		while saved < 4 do
+			right = ((tmp1 + saved) & 0xffffffff) | 0x100
+			local low4, high4 = enc_vop3(RDNA_VOP3_MAX_F32, (scratch & 0xffffffff), 0, right, (right & 0xffffffff), RDNA_SRC_INT0)
+			if push2(output, (low4 | 0x8000), high4) == 0 then
+				return 0
+			end
+			first = (enc_vop2(RDNA_VOP2_MUL_F32, (scratch & 0xffffffff), RDNA_SRC_LIT32, (scratch & 0xffffffff)) & 0xffffffff)
+			if push2(output, first, 0x437f0000) == 0 then
+				return 0
+			end
+			first = (enc_vop2(RDNA_VOP2_ADD_F32, (scratch & 0xffffffff), 0xf0, (scratch & 0xffffffff)) & 0xffffffff)
+			if push_word(output, first) == 0 then
+				return 0
+			end
+			first = (enc_vop1(RDNA_VOP1_CVT_U32_F32, (scratch & 0xffffffff), ((scratch & 0xffffffff) | 0x100)) & 0xffffffff)
+			if push_word(output, first) == 0 then
+				return 0
+			end
+			if saved == 0 then
+				first = (enc_vop1(RDNA_VOP1_MOV_B32, (((scratch & 0xffffffff) + 1) & 0xffffffff), ((scratch & 0xffffffff) | 0x100)) & 0xffffffff)
+				if push_word(output, first) == 0 then
+					return 0
+				end
+			else
+				if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+					operand = RDNA3_VOP2_LSHLREV_B32
+				else
+					operand = RDNA_VOP2_LSHLREV_B32
+				end
+				first = (enc_vop2(operand, (scratch & 0xffffffff), (((((saved & 0xffffffff) << 3) & 0xffffffff) + RDNA_SRC_INT0) & 0xffffffff), (scratch & 0xffffffff)) & 0xffffffff)
+				if push_word(output, first) == 0 then
+					return 0
+				end
+				first = (enc_vop2(RDNA_VOP2_OR_B32, (((scratch & 0xffffffff) + 1) & 0xffffffff), ((scratch & 0xffffffff) | 0x100), (((scratch & 0xffffffff) + 1) & 0xffffffff)) & 0xffffffff)
+				if push_word(output, first) == 0 then
+					return 0
+				end
+			end
+			saved = (saved + 1) & 0xffffffff
+		end
+		first = (enc_vop1(RDNA_VOP1_MOV_B32, tmp0, ((((scratch & 0xffffffff) + 1) & 0xffffffff) | 0x100)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_FSAT then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		right = (((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) | 0x100
+		local low5, high5 = enc_vop3(RDNA_VOP3_MAX_F32, ((first + RDNA_V0_BASE) & 0xffffffff), 0, right, (right & 0xffffffff), RDNA_SRC_INT0)
+		if push2(output, (low5 | 0x8000), high5) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FNEG, shir.SH_OP_FABS then
+		match operand
+		when shir.SH_OP_ADD_U32_IMM then
+			bits = RDNA_VOP2_ADD_NC_U32
+		when shir.SH_OP_AND_U32_IMM then
+			bits = RDNA_VOP2_AND_B32
+		when shir.SH_OP_OR_U32_IMM then
+			bits = RDNA_VOP2_OR_B32
+		when shir.SH_OP_FADD_IMM then
+			bits = RDNA_VOP2_ADD_F32
+		when shir.SH_OP_FSUB_IMM then
+			bits = RDNA_VOP2_SUBREV_F32
+		when shir.SH_OP_FMUL_IMM then
+			bits = RDNA_VOP2_MUL_F32
+		when shir.SH_OP_FMIN_IMM then
+			bits = RDNA_VOP2_MIN_F32
+		when shir.SH_OP_FMAX_IMM then
+			bits = RDNA_VOP2_MAX_F32
+		when shir.SH_OP_FRSUB_IMM then
+			bits = RDNA_VOP2_SUB_F32
+		when shir.SH_OP_FNEG then
+			bits = RDNA_VOP2_XOR_B32
+			extra = 0x80000000
+		when shir.SH_OP_FABS then
+			bits = RDNA_VOP2_AND_B32
+			extra = 0x7fffffff
+		end
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		tmp2 = left
+		saved = extra & 0xffffffff
+		left = inline_imm((extra & 0xffffffff)) & 0xffffffff
+		operand = bits
+		first = (first + RDNA_V0_BASE) & 0xffffffff
+		right = (tmp2 + RDNA_V0_BASE) & 0xffffffff
+		if left == RDNA_SRC_LIT32 then
+			first = enc_vop2(operand, first, left, right)
+			result = push2(output, first, (saved & 0xffffffff))
+		else
+			first = enc_vop2(operand, first, left, right)
+			result = push_word(output, first)
+		end
+		if result == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_FMAMK, shir.SH_OP_FMAAK then
+		match operand
+		when shir.SH_OP_FMAMK then
+			bits = RDNA_VOP2_FMAMK_F32
+		when shir.SH_OP_FMAAK then
+			bits = RDNA_VOP2_FMAAK_F32
+		end
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		first = (enc_vop2((bits & 0xffffffff), ((first + RDNA_V0_BASE) & 0xffffffff), (((left + RDNA_V0_BASE) & 0xffffffff) | 0x100), ((right + RDNA_V0_BASE) & 0xffffffff)) & 0xffffffff)
+		if push2(output, first, (extra & 0xffffffff)) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_FFRACT, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_F16_LO_TO_F32 then
+		match operand
+		when shir.SH_OP_FRCP then
+			bits = RDNA_VOP1_RCP_F32
+		when shir.SH_OP_FRSQ then
+			bits = RDNA_VOP1_RSQ_F32
+		when shir.SH_OP_FSQRT then
+			bits = RDNA_VOP1_SQRT_F32
+		when shir.SH_OP_FFLOOR then
+			bits = RDNA_VOP1_FLOOR_F32
+		when shir.SH_OP_FFRACT then
+			bits = RDNA_VOP1_FRACT_F32
+		when shir.SH_OP_FEXP2 then
+			bits = RDNA_VOP1_EXP_F32
+		when shir.SH_OP_FLOG2 then
+			bits = RDNA_VOP1_LOG_F32
+		when shir.SH_OP_FSIN_TURN then
+			bits = RDNA_VOP1_SIN_F32
+		when shir.SH_OP_FCOS_TURN then
+			bits = RDNA_VOP1_COS_F32
+		when shir.SH_OP_U32_TO_F32 then
+			bits = RDNA_VOP1_CVT_F32_U32
+		when shir.SH_OP_F32_TO_U32 then
+			bits = RDNA_VOP1_CVT_U32_F32
+		when shir.SH_OP_S32_TO_F32 then
+			bits = RDNA_VOP1_CVT_F32_I32
+		when shir.SH_OP_F32_TO_S32 then
+			bits = RDNA_VOP1_CVT_I32_F32
+		when shir.SH_OP_F16_LO_TO_F32 then
+			bits = RDNA_VOP1_CVT_F32_F16
+		end
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		first = (enc_vop1((bits & 0xffffffff), ((first + RDNA_V0_BASE) & 0xffffffff), (((left + RDNA_V0_BASE) & 0xffffffff) | 0x100)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_F16_HI_TO_F32 then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			operand = RDNA3_VOP2_LSHRREV_B32
+		else
+			operand = RDNA_VOP2_LSHRREV_B32
+		end
+		right = ((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		first = (enc_vop2(operand, (scratch & 0xffffffff), (RDNA_SRC_INT0 + 16), right) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		first = (enc_vop1(RDNA_VOP1_CVT_F32_F16, (saved & 0xffffffff), ((scratch & 0xffffffff) | 0x100)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_FSIN, shir.SH_OP_FCOS then
+		match operand
+		when shir.SH_OP_FSIN then
+			bits = RDNA_VOP1_SIN_F32
+		when shir.SH_OP_FCOS then
+			bits = RDNA_VOP1_COS_F32
+		end
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		tmp0 = bits
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		right = ((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		first = (enc_vop2(RDNA_VOP2_MUL_F32, (scratch & 0xffffffff), RDNA_SRC_INV_2PI, right) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		first = (enc_vop1(RDNA_VOP1_FRACT_F32, (scratch & 0xffffffff), ((scratch & 0xffffffff) | 0x100)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		first = (enc_vop1(tmp0, (saved & 0xffffffff), ((scratch & 0xffffffff) | 0x100)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_SELECT then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		if extra >= shir.VREG_MAX then
+			return 0
+		end
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		tmp0 = ((right + RDNA_V0_BASE) & 0xffffffff)
+		tmp1 = extra
+		bits = ((((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) << 9) & 0xffffffff
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = 0x7c9a0080
+		else
+			first = 0x7d8a0080
+		end
+		if push_word(output, (first | bits)) == 0 then
+			return 0
+		end
+		first = (enc_vop2(RDNA_VOP2_CNDMASK_B32, (saved & 0xffffffff), (((tmp1 + RDNA_V0_BASE) & 0xffffffff) | 0x100), tmp0) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	else
+		return 0
+	end
+end
+
+function _memory(lowering: *Lowering, output: u64, scratch: u64, operation: *const shir.ShaderIrOp): u64
+	local operand: u64 = operation.op as u64
+	local first: u64 = operation.dst as u64
+	local left: u64 = operation.src0 as u64
+	local right: u64 = operation.src1 as u64
+	local extra: u64 = operation.imm32 as u64
+	local bits: u64 = 0
+	local value: u64 = 0
+	local result: u64 = 0
+	local saved: u64 = 0
+	local tmp0: u64 = 0
+	local tmp1: u64 = 0
+	local tmp2: u64 = 0
+	local tmp3: u64 = 0
+	match operand
+	when shir.SH_OP_STORE_U32 then
+		if first >= lowering.num_bufs then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		tmp0 = ((left + RDNA_V0_BASE) & 0xffffffff)
+		saved = ((right & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		result = _buf_sgpr_pair(lowering.stage, first)
+		if result >= 8 then
+			return 0
+		end
+		tmp1 = ((result << 1) & 0xffffffff)
+		lowering.saw_vstore = 1
+		if lowering.stage == shir.SH_STAGE_FRAGMENT then
+			if _emit_fs_wqm_mask(output, lowering.num_bufs) == 0 then
+				return 0
+			end
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = 0xdc6a0000
+		else
+			first = 0xdc708000
+		end
+		if push2(output, first, ((((tmp1 << 16) & 0xffffffff) | ((saved << 8) & 0xffffffff)) | tmp0)) == 0 then
+			return 0
+		end
+		if lowering.stage == shir.SH_STAGE_FRAGMENT then
+			if _emit_fs_wqm_restore(output) == 0 then
+				return 0
+			end
+		end
+		return 1
+	when shir.SH_OP_LOAD_U32 then
+		value = lowering.num_bufs
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= value then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		tmp0 = first
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		tmp1 = ((right + RDNA_V0_BASE) & 0xffffffff)
+		result = _buf_sgpr_pair(lowering.stage, (left & 0xffffffff))
+		if result >= 8 then
+			return 0
+		end
+		left = ((result & 0xffffffff) << 17) & 0xffffffff
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = 0xdc520000
+		else
+			first = 0xdc308000
+		end
+		if push2(output, first, ((left | ((saved << 24) & 0xffffffff)) | tmp1)) == 0 then
+			return 0
+		end
+		_sb_set_bit((&lowering.sb as u64), 0, tmp0)
+		return 1
+	when shir.SH_OP_ATOMIC_ADD_U32 then
+		value = lowering.num_bufs
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		if extra >= value then
+			return 0
+		end
+		tmp2 = first
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		tmp0 = ((left + RDNA_V0_BASE) & 0xffffffff)
+		tmp1 = ((right + RDNA_V0_BASE) & 0xffffffff)
+		result = _buf_sgpr_pair(lowering.stage, (extra & 0xffffffff))
+		if result >= 8 then
+			return 0
+		end
+		tmp3 = ((result << 1) & 0xffffffff)
+		lowering.saw_vstore = 1
+		if lowering.stage == shir.SH_STAGE_FRAGMENT then
+			if _emit_fs_wqm_mask(output, lowering.num_bufs) == 0 then
+				return 0
+			end
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = 0xdcd64000
+		else
+			first = 0xdcc98000
+		end
+		if push2(output, first, (((((tmp3 << 16) & 0xffffffff) | ((saved << 24) & 0xffffffff)) | ((tmp1 << 8) & 0xffffffff)) | tmp0)) == 0 then
+			return 0
+		end
+		if lowering.stage == shir.SH_STAGE_FRAGMENT then
+			if _emit_fs_wqm_restore(output) == 0 then
+				return 0
+			end
+		end
+		_sb_set_bit((&lowering.sb as u64), 0, tmp2)
+		return 1
+	when shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
+		return 1
+	when shir.SH_OP_ATOMIC_CAS_U32 then
+		bits = extra & 0xff
+		value = ((extra & 0xffffffff) >> 8) & 0xff
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		if bits >= shir.VREG_MAX then
+			return 0
+		end
+		if value >= lowering.num_bufs then
+			return 0
+		end
+		tmp3 = first
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		tmp2 = ((left + RDNA_V0_BASE) & 0xffffffff)
+		tmp1 = ((right + RDNA_V0_BASE) & 0xffffffff)
+		tmp0 = value
+		first = (enc_vop1(RDNA_VOP1_MOV_B32, (((scratch & 0xffffffff) + 2) & 0xffffffff), ((((bits & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) | 0x100)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		first = (enc_vop1(RDNA_VOP1_MOV_B32, (((scratch & 0xffffffff) + 3) & 0xffffffff), (tmp1 | 0x100)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		result = _buf_sgpr_pair(lowering.stage, tmp0)
+		if result >= 8 then
+			return 0
+		end
+		tmp0 = ((result << 1) & 0xffffffff)
+		lowering.saw_vstore = 1
+		if lowering.stage == shir.SH_STAGE_FRAGMENT then
+			if _emit_fs_wqm_mask(output, lowering.num_bufs) == 0 then
+				return 0
+			end
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = 0xdcd24000
+		else
+			first = 0xdcc58000
+		end
+		if push2(output, first, (((((tmp0 << 16) & 0xffffffff) | ((saved << 24) & 0xffffffff)) | (((((scratch & 0xffffffff) + 2) & 0xffffffff) << 8) & 0xffffffff)) | tmp2)) == 0 then
+			return 0
+		end
+		if lowering.stage == shir.SH_STAGE_FRAGMENT then
+			if _emit_fs_wqm_restore(output) == 0 then
+				return 0
+			end
+		end
+		_sb_set_bit((&lowering.sb as u64), 0, tmp3)
+		return 1
+	when shir.SH_OP_ATOMIC_ADD_F32 then
+		value = lowering.num_bufs
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		if extra >= value then
+			return 0
+		end
+		tmp3 = first
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		tmp0 = ((right + RDNA_V0_BASE) & 0xffffffff)
+		tmp1 = ((left + RDNA_V0_BASE) & 0xffffffff)
+		result = _buf_sgpr_pair(lowering.stage, (extra & 0xffffffff))
+		if result >= 8 then
+			return 0
+		end
+		tmp2 = ((result << 1) & 0xffffffff)
+		lowering.saw_vstore = 1
+		if lowering.stage == shir.SH_STAGE_FRAGMENT then
+			if _emit_fs_wqm_mask(output, lowering.num_bufs) == 0 then
+				return 0
+			end
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			if push2(output, 0xdd5a4000, (((((tmp2 << 16) & 0xffffffff) | ((saved << 24) & 0xffffffff)) | ((tmp0 << 8) & 0xffffffff)) | tmp1)) == 0 then
+				return 0
+			end
+			if lowering.stage == shir.SH_STAGE_FRAGMENT then
+				if _emit_fs_wqm_restore(output) == 0 then
+					return 0
+				end
+			end
+			_sb_set_bit((&lowering.sb as u64), 0, tmp3)
+			return 1
+		end
+		if push2(output, 0xdc308000, ((((tmp2 << 16) & 0xffffffff) | (((((scratch & 0xffffffff) + 3) & 0xffffffff) << 24) & 0xffffffff)) | tmp1)) == 0 then
+			return 0
+		end
+		first = RDNA_S_WAITCNT_VM0
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			left = 0xbed4047e
+		else
+			left = 0xbe93037e
+		end
+		if push_pair(output, first, left) == 0 then
+			return 0
+		end
+		tmp3 = (output as *RdnaOut).count
+		first = (enc_vop2(RDNA_VOP2_ADD_F32, (((scratch & 0xffffffff) + 2) & 0xffffffff), ((((scratch & 0xffffffff) + 3) & 0xffffffff) | 0x100), tmp0) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		bits = ((scratch & 0xffffffff) + 2) & 0xffffffff
+		value = ((bits & 0xffffffff) << 24) & 0xffffffff
+		left = (((tmp2 << 16) & 0xffffffff) | value) | ((bits << 8) & 0xffffffff)
+		if push2(output, 0xdcc58000, (left | tmp1)) == 0 then
+			return 0
+		end
+		if push_pair(output, RDNA_S_WAITCNT_VM0, ((0x7d840100 | (((((scratch & 0xffffffff) + 3) & 0xffffffff) << 9) & 0xffffffff)) | (((scratch & 0xffffffff) + 2) & 0xffffffff))) == 0 then
+			return 0
+		end
+		first = (enc_vop1(RDNA_VOP1_MOV_B32, (((scratch & 0xffffffff) + 3) & 0xffffffff), ((((scratch & 0xffffffff) + 2) & 0xffffffff) | 0x100)) & 0xffffffff)
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			left = 0x8afe6a7e
+		else
+			left = 0x8a7e6a7e
+		end
+		if push_pair(output, first, left) == 0 then
+			return 0
+		end
+		tmp1 = (output as *RdnaOut).count
+		if push_word(output, 0xbf890000) == 0 then
+			return 0
+		end
+		if patch_branch(output, tmp1, tmp3) == 0 then
+			return 0
+		end
+		left = (enc_vop1(RDNA_VOP1_MOV_B32, (saved & 0xffffffff), ((((scratch & 0xffffffff) + 3) & 0xffffffff) | 0x100)) & 0xffffffff)
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			first = 0xbefe0454
+		else
+			first = 0xbefe0313
+		end
+		if push_pair(output, first, left) == 0 then
+			return 0
+		end
+		if lowering.stage == shir.SH_STAGE_FRAGMENT then
+			if _emit_fs_wqm_restore(output) == 0 then
+				return 0
+			end
+		end
+		return 1
+	when shir.SH_OP_LOAD_SHARED_U32 then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		tmp0 = first
+		left = ((left + RDNA_V0_BASE) & 0xffffffff) | ((((first + RDNA_V0_BASE) & 0xffffffff) << 24) & 0xffffffff)
+		if push2(output, 0xd8d80000, left) == 0 then
+			return 0
+		end
+		_sb_set_bit((&lowering.sb as u64), (offsetof(RdnaSb, lgkm_lo) as u64), tmp0)
+		return 1
+	when shir.SH_OP_STORE_SHARED_U32 then
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		if push2(output, 0xd8340000, (((left + RDNA_V0_BASE) & 0xffffffff) | ((((right + RDNA_V0_BASE) & 0xffffffff) << 8) & 0xffffffff))) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_BARRIER then
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = RDNA3_S_WAITCNT_ALL
+			left = RDNA3_S_WAITCNT_VSCNT0
+		else
+			first = RDNA_S_WAITCNT_ALL
+			left = RDNA_S_WAITCNT_VSCNT0
+		end
+		if push_pair(output, first, left) == 0 then
+			return 0
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = RDNA3_S_BARRIER
+		else
+			first = RDNA_S_BARRIER
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_SHARED_BYTES then
+		if extra < 4 then
+			return 0
+		end
+		if extra > shir.SH_MAX_SHARED_BYTES then
+			return 0
+		end
+		lowering.lds_bytes = extra & 0xffffffff
+		return 1
+	else
+		return 0
+	end
+end
+
+function _control(lowering: *Lowering, output: u64, scratch: u64, operation: *const shir.ShaderIrOp): u64
+	local operand: u64 = operation.op as u64
+	local first: u64 = operation.dst as u64
+	local left: u64 = operation.src0 as u64
+	local right: u64 = operation.src1 as u64
+	local extra: u64 = operation.imm32 as u64
+	local bits: u64 = 0
+	local saved: u64 = 0
+	local tmp0: u64 = 0
+	match operand
+	when shir.SH_OP_IF then
+		saved = lowering.cf_depth
+		if saved >= shir.SH_CF_MAX_DEPTH then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		operand = extra & 0xff
+		first = ((extra & 0xffffffff) >> 8) & 0xff
+		if operand >= shir.SH_CMP_COUNT then
+			return 0
+		end
+		if first >= shir.SH_CMPTYPE_COUNT then
+			return 0
+		end
+		first = (enc_vcmp(operand, first, ((left + RDNA_V0_BASE) & 0xffffffff), ((right + RDNA_V0_BASE) & 0xffffffff), ((output as *RdnaOut).gen as u64)) & 0xffffffff)
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			left = ((((((saved & 0xffffffff) << 1) & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff) << 16) & 0xffffffff
+			bits = 0xbe80246a
+		else
+			left = ((((saved & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff) << 16) & 0xffffffff
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				bits = 0xbe80206a
+			else
+				bits = 0xbe803c6a
+			end
+		end
+		if push_pair(output, first, (left | bits)) == 0 then
+			return 0
+		end
+		bits = (output as *RdnaOut).count
+		local target = ((&lowering.cf_kind[0] as u64) + saved) as *u8
+		target[0] = RDNA_CF_IF as u8
+		local target2 = ((&lowering.cf_idx[0] as u64) + saved * 4) as *u32
+		target2[0] = bits as u32
+		saved = (saved + 1) & 0xffffffff
+		lowering.cf_depth = saved
+		if saved > lowering.max_cf_depth then
+			lowering.max_cf_depth = saved
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = RDNA3_S_CB_EXECZ_BASE
+		else
+			first = RDNA_S_CB_EXECZ_BASE
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_ELSE then
+		saved = lowering.cf_depth
+		if saved == 0 then
+			return 0
+		end
+		saved = (saved - 1) & 0xffffffff
+		if ((((&lowering.cf_kind[0] as u64) + saved) as *u8)[0] as u64) ~= RDNA_CF_IF then
+			return 0
+		end
+		first = (((&lowering.cf_idx[0] as u64) + saved * 4) as *u32)[0] as u64
+		if patch_branch(output, first, (output as *RdnaOut).count) == 0 then
+			return 0
+		end
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			first = ((((saved & 0xffffffff) << 1) & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff
+			bits = 0x8afe7e00
+		else
+			first = ((saved & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				bits = 0x917e7e00
+			else
+				bits = 0x8a7e7e00
+			end
+		end
+		if push_word(output, (first | bits)) == 0 then
+			return 0
+		end
+		bits = (output as *RdnaOut).count
+		local target3 = ((&lowering.cf_kind[0] as u64) + saved) as *u8
+		target3[0] = RDNA_CF_IF_ELSE as u8
+		local target4 = ((&lowering.cf_idx[0] as u64) + saved * 4) as *u32
+		target4[0] = bits as u32
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = RDNA3_S_CB_EXECZ_BASE
+		else
+			first = RDNA_S_CB_EXECZ_BASE
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_ENDIF then
+		saved = lowering.cf_depth
+		if saved == 0 then
+			return 0
+		end
+		saved = (saved - 1) & 0xffffffff
+		lowering.cf_depth = saved
+		bits = (((&lowering.cf_kind[0] as u64) + saved) as *u8)[0] as u64
+		if bits ~= RDNA_CF_IF then
+			if bits ~= RDNA_CF_IF_ELSE then
+				return 0
+			end
+		end
+		first = (((&lowering.cf_idx[0] as u64) + saved * 4) as *u32)[0] as u64
+		if patch_branch(output, first, (output as *RdnaOut).count) == 0 then
+			return 0
+		end
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			first = ((((((saved & 0xffffffff) << 1) & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff) << 8) & 0xffffffff
+			bits = 0x88fe007e
+		else
+			first = ((((saved & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff) << 8) & 0xffffffff
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				bits = 0x8c7e007e
+			else
+				bits = 0x887e007e
+			end
+		end
+		if push_word(output, (first | bits)) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_WHILE_BEGIN then
+		saved = lowering.cf_depth
+		if saved >= shir.SH_CF_MAX_DEPTH then
+			return 0
+		end
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			first = ((((((saved & 0xffffffff) << 1) & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff) << 16) & 0xffffffff
+			bits = 0xbe80047e
+		else
+			first = ((((saved & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff) << 16) & 0xffffffff
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				bits = 0xbe80007e
+			else
+				bits = 0xbe80037e
+			end
+		end
+		if push_word(output, (first | bits)) == 0 then
+			return 0
+		end
+		bits = (output as *RdnaOut).count
+		local target5 = ((&lowering.cf_kind[0] as u64) + saved) as *u8
+		target5[0] = RDNA_CF_WHILE_HDR as u8
+		local target6 = ((&lowering.cf_hdr[0] as u64) + saved * 4) as *u32
+		target6[0] = bits as u32
+		saved = (saved + 1) & 0xffffffff
+		lowering.cf_depth = saved
+		if saved > lowering.max_cf_depth then
+			lowering.max_cf_depth = saved
+		end
+		return 1
+	when shir.SH_OP_WHILE_COND then
+		saved = lowering.cf_depth
+		if saved == 0 then
+			return 0
+		end
+		saved = (saved - 1) & 0xffffffff
+		if ((((&lowering.cf_kind[0] as u64) + saved) as *u8)[0] as u64) ~= RDNA_CF_WHILE_HDR then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		operand = extra & 0xff
+		first = ((extra & 0xffffffff) >> 8) & 0xff
+		if operand >= shir.SH_CMP_COUNT then
+			return 0
+		end
+		if first >= shir.SH_CMPTYPE_COUNT then
+			return 0
+		end
+		first = (enc_vcmp(operand, first, ((left + RDNA_V0_BASE) & 0xffffffff), ((right + RDNA_V0_BASE) & 0xffffffff), ((output as *RdnaOut).gen as u64)) & 0xffffffff)
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			left = 0x87fe6a7e
+		else
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				left = 0x8b7e6a7e
+			else
+				left = 0x877e6a7e
+			end
+		end
+		if push_pair(output, first, left) == 0 then
+			return 0
+		end
+		bits = (output as *RdnaOut).count
+		local target7 = ((&lowering.cf_kind[0] as u64) + saved) as *u8
+		target7[0] = RDNA_CF_WHILE_COND as u8
+		local target8 = ((&lowering.cf_idx[0] as u64) + saved * 4) as *u32
+		target8[0] = bits as u32
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = RDNA3_S_CB_EXECZ_BASE
+		else
+			first = RDNA_S_CB_EXECZ_BASE
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_WHILE_END then
+		saved = lowering.cf_depth
+		if saved == 0 then
+			return 0
+		end
+		saved = (saved - 1) & 0xffffffff
+		lowering.cf_depth = saved
+		if ((((&lowering.cf_kind[0] as u64) + saved) as *u8)[0] as u64) ~= RDNA_CF_WHILE_COND then
+			return 0
+		end
+		tmp0 = (output as *RdnaOut).count
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = RDNA3_S_BRANCH_BASE
+		else
+			first = RDNA_S_BRANCH_BASE
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		if patch_branch(output, tmp0, ((((&lowering.cf_hdr[0] as u64) + saved * 4) as *u32)[0] as u64)) == 0 then
+			return 0
+		end
+		first = (((&lowering.cf_idx[0] as u64) + saved * 4) as *u32)[0] as u64
+		if patch_branch(output, first, (output as *RdnaOut).count) == 0 then
+			return 0
+		end
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			first = ((((saved & 0xffffffff) << 1) & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff
+			bits = 0xbefe0400
+		else
+			first = ((saved & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff
+			if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+				bits = 0xbefe0000
+			else
+				bits = 0xbefe0300
+			end
+		end
+		if push_word(output, (first | bits)) == 0 then
+			return 0
+		end
+		return 1
+	else
+		return 0
+	end
+end
+
+function _fragment(lowering: *Lowering, output: u64, scratch: u64, operation: *const shir.ShaderIrOp): u64
+	local operand: u64 = operation.op as u64
+	local first: u64 = operation.dst as u64
+	local left: u64 = operation.src0 as u64
+	local right: u64 = operation.src1 as u64
+	local extra: u64 = operation.imm32 as u64
+	local literal: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	local saved: u64 = 0
+	local tmp0: u64 = 0
+	local tmp1: u64 = 0
+	local tmp2: u64 = 0
+	local tmp3: u64 = 0
+	match operand
+	when shir.SH_OP_BARY_F then
+		if lowering.stage ~= shir.SH_STAGE_FRAGMENT then
+			return 0
+		end
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= 16 then
+			return 0
+		end
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			if push_word(output, ((0xce000000 | ((left << 8) & 0xffffffff)) | scratch)) == 0 then
+				return 0
+			end
+			bits = (scratch & 0xffffffff) | 0x100
+			left = (bits & 0xffffffff) | ((0x100 << 9) & 0xffffffff)
+			if push2(output, (0xcd000000 | saved), (left | ((bits << 18) & 0xffffffff))) == 0 then
+				return 0
+			end
+			if push2(output, (0xcd010000 | saved), ((((scratch & 0xffffffff) | 0x100) | ((0x101 << 9) & 0xffffffff)) | ((((saved & 0xffffffff) | 0x100) << 18) & 0xffffffff))) == 0 then
+				return 0
+			end
+			return 1
+		end
+		saved = ((saved << 18) & 0xffffffff) | ((left << 8) & 0xffffffff)
+		if push_pair(output, (0xc8000000 | saved), (0xc8010001 | saved)) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		value = lowering.stage
+		if operand ~= shir.SH_OP_SAMPLE_TEX2D then
+			if ((output as *RdnaOut).gen as u64) ~= RDNA_GEN_2 then
+				return 0
+			end
+		end
+		bits = 0xf0800f08
+		match operand
+		when shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ then
+			right = (extra & 0xffffffff) >> 4
+			if right > 3 then
+				return 0
+			end
+			bits = (256 << right) & 0xffffffff
+			bits |= 0xf1000008
+			extra &= 15
+		when shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+			if ((extra & 0xffffffff) >> 8) >= shir.VREG_MAX then
+				return 0
+			end
+			extra &= 255
+			if operand >= shir.SH_OP_GATHER_C_TEX2D then
+				bits = 0xf1200108
+			else
+				bits = 0xf0a00f08
+			end
+		end
+		if value ~= shir.SH_STAGE_FRAGMENT then
+			bits |= 0x001c0000
+		else
+			match operand
+			when shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D_LZ then
+				bits |= 0x001c0000
+			end
+		end
+		tmp2 = bits
+		if value == 0 then
+			if lowering.num_bufs > 3 then
+				return 0
+			end
+		end
+		if first >= shir.VREG_MAX - 3 then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if extra >= 16 then
+			return 0
+		end
+		saved = ((((extra & 0xffffffff) << 5) & 0xffffffff) + (((extra & 0xffffffff) << 4) & 0xffffffff)) & 0xffffffff
+		bits = 3
+		literal = 1
+		if value == shir.SH_STAGE_FRAGMENT then
+			bits = 0
+			if lowering.num_bufs <= 1 then
+				literal = 0
+			end
+		end
+		tmp0 = bits
+		tmp1 = literal
+		if literal ~= 0 then
+			first = 0xf40c0e00
+		else
+			first = 0xf40c0200
+		end
+		first |= bits
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			left = 0xf8000000
+		else
+			left = 0xfa000000
+		end
+		if push2(output, first, (left | saved)) == 0 then
+			return 0
+		end
+		saved = (saved + 32) & 0xffffffff
+		bits = tmp0
+		if tmp1 ~= 0 then
+			first = 0xf4081000
+		else
+			first = 0xf4080400
+		end
+		first |= bits
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			left = 0xf8000000
+		else
+			left = 0xfa000000
+		end
+		if push2(output, first, (left | saved)) == 0 then
+			return 0
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = RDNA3_S_WAITCNT_LGKM0
+		else
+			first = RDNA_S_WAITCNT_LGKM0
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		bits = 0
+		lowering.sb.lgkm_lo = bits
+		lowering.sb.lgkm_hi = bits
+		literal = operation as u64
+		saved = 0
+		if ((literal as *shir.ShaderIrOp).op as u64) >= shir.SH_OP_SAMPLE_C_TEX2D then
+			if push_word(output, ((0x7e000300 | (((scratch & 0xffffffff) << 17) & 0xffffffff)) | (((((literal as *shir.ShaderIrOp).imm32 as u64) >> 8) + RDNA_V0_BASE) & 0xffffffff))) == 0 then
+				return 0
+			end
+			literal = operation as u64
+			saved = 1
+		end
+		first = (0x7e000300 | (((((scratch & 0xffffffff) + saved) & 0xffffffff) << 17) & 0xffffffff)) | ((((literal as *shir.ShaderIrOp).src0 as u64) + RDNA_V0_BASE) & 0xffffffff)
+		if push_pair(output, first, ((0x7e000300 | (((((((scratch & 0xffffffff) + saved) & 0xffffffff) + 1) & 0xffffffff) << 17) & 0xffffffff)) | ((((literal as *shir.ShaderIrOp).src1 as u64) + RDNA_V0_BASE) & 0xffffffff))) == 0 then
+			return 0
+		end
+		bits = operation.dst as u64
+		saved = bits & 0xffffffff
+		bits = (((bits + RDNA_V0_BASE) & 0xffffffff) << 8) & 0xffffffff
+		right = lowering.stage
+		literal = tmp1
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			if right ~= shir.SH_STAGE_FRAGMENT then
+				first = 0xf07c0f04
+			else
+				first = 0xf06c0f04
+			end
+			if literal ~= 0 then
+				left = 0x400e0000
+			else
+				left = 0x10020000
+			end
+		else
+			first = tmp2
+			if literal ~= 0 then
+				left = 0x020e0000
+			else
+				left = 0x00820000
+			end
+		end
+		if push2(output, first, ((left | bits) | scratch)) == 0 then
+			return 0
+		end
+		_sb_set_bit((&lowering.sb as u64), 0, (saved & 0xffffffff))
+		_sb_set_bit((&lowering.sb as u64), 0, (((saved & 0xffffffff) + 1) & 0xffffffff))
+		_sb_set_bit((&lowering.sb as u64), 0, (((saved & 0xffffffff) + 2) & 0xffffffff))
+		_sb_set_bit((&lowering.sb as u64), 0, (((saved & 0xffffffff) + 3) & 0xffffffff))
+		return 1
+	when shir.SH_OP_IMAGE2D_LOAD, shir.SH_OP_IMAGE2D_STORE, shir.SH_OP_IMAGE2D_ATOMIC_ADD then
+		if ((output as *RdnaOut).gen as u64) ~= RDNA_GEN_2 then
+			return 0
+		end
+		value = lowering.stage
+		if value == shir.SH_STAGE_VERTEX then
+			return 0
+		end
+		if value == shir.SH_STAGE_COMPUTE then
+			if lowering.num_bufs > 3 then
+				return 0
+			end
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		tmp2 = operand
+		if operand == shir.SH_OP_IMAGE2D_ATOMIC_ADD then
+			if first >= shir.VREG_MAX then
+				return 0
+			end
+			bits = (extra & 0xffffffff) >> 8
+			if bits >= shir.VREG_MAX then
+				return 0
+			end
+			tmp3 = bits
+			extra &= 255
+		else
+			if first >= shir.VREG_MAX - 3 then
+				return 0
+			end
+		end
+		if extra >= 16 then
+			return 0
+		end
+		saved = ((((extra & 0xffffffff) << 5) & 0xffffffff) + (((extra & 0xffffffff) << 4) & 0xffffffff)) & 0xffffffff
+		bits = 3
+		literal = 1
+		if value == shir.SH_STAGE_FRAGMENT then
+			bits = 0
+			if lowering.num_bufs <= 1 then
+				literal = 0
+			end
+		end
+		tmp1 = literal
+		if literal ~= 0 then
+			first = 0xf40c0e00
+		else
+			first = 0xf40c0200
+		end
+		if push2(output, (first | bits), (0xfa000000 | saved)) == 0 then
+			return 0
+		end
+		if push_word(output, RDNA_S_WAITCNT_LGKM0) == 0 then
+			return 0
+		end
+		bits = 0
+		lowering.sb.lgkm_lo = bits
+		lowering.sb.lgkm_hi = bits
+		literal = operation as u64
+		first = (0x7e000300 | (((scratch & 0xffffffff) << 17) & 0xffffffff)) | ((((literal as *shir.ShaderIrOp).src0 as u64) + RDNA_V0_BASE) & 0xffffffff)
+		if push_pair(output, first, ((0x7e000300 | (((((scratch & 0xffffffff) + 1) & 0xffffffff) << 17) & 0xffffffff)) | ((((literal as *shir.ShaderIrOp).src1 as u64) + RDNA_V0_BASE) & 0xffffffff))) == 0 then
+			return 0
+		end
+		saved = ((operation.dst as u64) + RDNA_V0_BASE) & 0xffffffff
+		bits = tmp2
+		if bits == shir.SH_OP_IMAGE2D_LOAD then
+			first = 0xf0001f08
+			if tmp1 ~= 0 then
+				left = 0x000e0000
+			else
+				left = 0x00020000
+			end
+			if push2(output, first, ((left | (((saved & 0xffffffff) << 8) & 0xffffffff)) | scratch)) == 0 then
+				return 0
+			end
+			if push_word(output, RDNA_S_WAITCNT_VM0) == 0 then
+				return 0
+			end
+			bits = 0
+			lowering.sb.vm_lo = bits
+			lowering.sb.vm_hi = bits
+		elseif bits == shir.SH_OP_IMAGE2D_STORE then
+			lowering.saw_vstore = 1
+			if lowering.stage == shir.SH_STAGE_FRAGMENT then
+				if _emit_fs_wqm_mask(output, lowering.num_bufs) == 0 then
+					return 0
+				end
+			end
+			first = 0xf0201f08
+			if tmp1 ~= 0 then
+				left = 0x000e0000
+			else
+				left = 0x00020000
+			end
+			if push2(output, first, ((left | (((saved & 0xffffffff) << 8) & 0xffffffff)) | scratch)) == 0 then
+				return 0
+			end
+			if lowering.stage == shir.SH_STAGE_FRAGMENT then
+				if _emit_fs_wqm_restore(output) == 0 then
+					return 0
+				end
+			end
+		else
+			lowering.saw_vstore = 1
+			bits = (tmp3 + RDNA_V0_BASE) & 0xffffffff
+			if bits ~= saved then
+				if push_word(output, ((0x7e000300 | (((saved & 0xffffffff) << 17) & 0xffffffff)) | bits)) == 0 then
+					return 0
+				end
+			end
+			if lowering.stage == shir.SH_STAGE_FRAGMENT then
+				if _emit_fs_wqm_mask(output, lowering.num_bufs) == 0 then
+					return 0
+				end
+			end
+			first = 0xf0443108
+			if tmp1 ~= 0 then
+				left = 0x000e0000
+			else
+				left = 0x00020000
+			end
+			if push2(output, first, ((left | (((saved & 0xffffffff) << 8) & 0xffffffff)) | scratch)) == 0 then
+				return 0
+			end
+			if lowering.stage == shir.SH_STAGE_FRAGMENT then
+				if _emit_fs_wqm_restore(output) == 0 then
+					return 0
+				end
+			end
+			if push_word(output, RDNA_S_WAITCNT_VM0) == 0 then
+				return 0
+			end
+			bits = 0
+			lowering.sb.vm_lo = bits
+			lowering.sb.vm_hi = bits
+		end
+		return 1
+	when shir.SH_OP_DDX, shir.SH_OP_DDY then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		value = lowering.stage
+		if value == shir.SH_STAGE_FRAGMENT then
+			if operand == shir.SH_OP_DDX then
+				bits = 0xd8d480a0
+				saved = 0xd8d480f5
+			else
+				bits = 0xd8d48044
+				saved = 0xd8d480ee
+			end
+		else
+			if value ~= shir.SH_STAGE_COMPUTE then
+				return 0
+			end
+			if operand == shir.SH_OP_DDX then
+				bits = 0xd8d4001e
+				saved = 0xd8d4003e
+			else
+				bits = 0xd8d40017
+				saved = 0xd8d40117
+			end
+		end
+		tmp1 = ((first + RDNA_V0_BASE) & 0xffffffff)
+		left = (left + RDNA_V0_BASE) & 0xffffffff
+		tmp0 = left
+		if push2(output, (bits & 0xffffffff), (left | (((scratch & 0xffffffff) << 24) & 0xffffffff))) == 0 then
+			return 0
+		end
+		if push2(output, (saved & 0xffffffff), ((((((scratch & 0xffffffff) + 1) & 0xffffffff) << 24) & 0xffffffff) | tmp0)) == 0 then
+			return 0
+		end
+		if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+			first = RDNA3_S_WAITCNT_LGKM0
+		else
+			first = RDNA_S_WAITCNT_LGKM0
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		bits = 0
+		lowering.sb.lgkm_lo = bits
+		lowering.sb.lgkm_hi = bits
+		first = (enc_vop2(RDNA_VOP2_SUB_F32, tmp1, ((((scratch & 0xffffffff) + 1) & 0xffffffff) | 0x100), (scratch & 0xffffffff)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_CMP then
+		if first >= shir.VREG_MAX then
+			return 0
+		end
+		if left >= shir.VREG_MAX then
+			return 0
+		end
+		if right >= shir.VREG_MAX then
+			return 0
+		end
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		operand = extra & 0xff
+		first = (extra & 0xffffffff) >> 8
+		if operand >= shir.SH_CMP_COUNT then
+			return 0
+		end
+		if first >= shir.SH_CMPTYPE_COUNT then
+			return 0
+		end
+		first = (enc_vcmp(operand, first, ((left + RDNA_V0_BASE) & 0xffffffff), ((right + RDNA_V0_BASE) & 0xffffffff), ((output as *RdnaOut).gen as u64)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		if push2(output, (0xd5010000 | saved), 0x01a90280) == 0 then
+			return 0
+		end
+		return 1
+	when shir.SH_OP_DISCARD then
+		if lowering.stage ~= shir.SH_STAGE_FRAGMENT then
+			return 0
+		end
+		value = (output as *RdnaOut).gen as u64
+		if lowering.num_bufs > 1 then
+			if value == RDNA_GEN_3 then
+				first = 0x910d7e0d
+			else
+				first = 0x8a0d7e0d
+			end
+		else
+			if value == RDNA_GEN_3 then
+				first = 0x91077e07
+			else
+				first = 0x8a077e07
+			end
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		return 1
+	else
+		return 0
+	end
+end
+
+function _subgroup(lowering: *Lowering, output: u64, scratch: u64, operation: *const shir.ShaderIrOp): u64
+	local operand: u64 = operation.op as u64
+	local first: u64 = operation.dst as u64
+	local left: u64 = operation.src0 as u64
+	local right: u64 = operation.src1 as u64
+	local extra: u64 = operation.imm32 as u64
+	local literal: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	local result: u64 = 0
+	local saved: u64 = 0
+	local tmp0: u64 = 0
+	local tmp1: u64 = 0
+	match operand
+	when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
+		tmp0 = operand
+		saved = ((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff
+		left = (left + RDNA_V0_BASE) & 0xffffffff
+		if operand == shir.SH_OP_SUBGROUP_BROADCAST_FIRST then
+			first = enc_vop1(_VOP1_READFIRSTLANE_B32, RDNA_SGPR_VCC_LO, (left | 0x100))
+		else
+			first = _VOPC_NE_U32_ZERO | ((left << 9) & 0xffffffff)
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		bits = tmp0
+		value = ((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64
+		if bits == shir.SH_OP_SUBGROUP_COUNT then
+			if value ~= 0 then
+				if push_word(output, RDNA_S_BCNT1_I32_B64_VCC) == 0 then
+					return 0
+				end
+				first = (enc_vop1(RDNA_VOP1_MOV_B32, (saved & 0xffffffff), RDNA_SGPR_VCC_LO) & 0xffffffff)
+				if push_word(output, first) == 0 then
+					return 0
+				end
+				return 1
+			end
+			operand = RDNA_VOP3_BCNT_U32_B32
+		elseif bits == shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
+			operand = RDNA_VOP3_MBCNT_LO_U32_B32
+		else
+			first = (enc_vop1(RDNA_VOP1_MOV_B32, (saved & 0xffffffff), RDNA_SGPR_VCC_LO) & 0xffffffff)
+			if push_word(output, first) == 0 then
+				return 0
+			end
+			return 1
+		end
+		local low1, high1 = enc_vop3(operand, (saved & 0xffffffff), 0, RDNA_SGPR_VCC_LO, RDNA_SRC_INT0, RDNA_SRC_INT0)
+		if push2(output, low1, high1) == 0 then
+			return 0
+		end
+		if tmp0 == shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
+			if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+				local low2, high2 = enc_vop3(RDNA_VOP3_MBCNT_HI_U32_B32, (saved & 0xffffffff), 0, RDNA_SGPR_VCC_HI, ((saved & 0xffffffff) | 0x100), RDNA_SRC_INT0)
+				if push2(output, low2, high2) == 0 then
+					return 0
+				end
+			end
+		end
+		return 1
+	when shir.SH_OP_SUBGROUP_SHUFFLE then
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			tmp0 = (((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff)
+			tmp1 = (((left & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff)
+			first = (enc_vop2(RDNA_VOP2_AND_B32, (scratch & 0xffffffff), (RDNA_SRC_INT0 + 63), ((right + RDNA_V0_BASE) & 0xffffffff)) & 0xffffffff)
+			if push_pair(output, first, ((tmp1 | (((((scratch & 0xffffffff) + 1) & 0xffffffff) << 17) & 0xffffffff)) | 0x7e000300)) == 0 then
+				return 0
+			end
+			if push_pair(output, 0xbed6047e, (0x7eb40500 | scratch)) == 0 then
+				return 0
+			end
+			if push2(output, 0xd760005b, (0x0200b500 | (((scratch & 0xffffffff) + 1) & 0xffffffff))) == 0 then
+				return 0
+			end
+			if push_pair(output, (0x7d84005a | (((scratch & 0xffffffff) << 9) & 0xffffffff)), 0xbed8246a) == 0 then
+				return 0
+			end
+			if push_pair(output, (0x7e00025b | ((tmp0 << 17) & 0xffffffff)), 0x89fe587e) == 0 then
+				return 0
+			end
+			if push_pair(output, 0xbf89fff8, 0xbefe0456) == 0 then
+				return 0
+			end
+			return 1
+		end
+		saved = ((((((first & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff) << 24) & 0xffffffff) | ((((left + RDNA_V0_BASE) & 0xffffffff) << 8) & 0xffffffff)) | scratch
+		first = (enc_vop2(RDNA_VOP2_LSHLREV_B32, (scratch & 0xffffffff), (RDNA_SRC_INT0 + 2), ((right + RDNA_V0_BASE) & 0xffffffff)) & 0xffffffff)
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		if push2(output, _DS_BPERMUTE_B32, (saved & 0xffffffff)) == 0 then
+			return 0
+		end
+		if push_word(output, RDNA_S_WAITCNT_LGKM0) == 0 then
+			return 0
+		end
+		bits = 0
+		lowering.sb.lgkm_lo = bits
+		lowering.sb.lgkm_hi = bits
+		return 1
+	when shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD, shir.SH_OP_SUBGROUP_FADD, shir.SH_OP_SUBGROUP_INCLUSIVE_FADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_FADD, shir.SH_OP_SUBGROUP_UMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_UMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_SMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_SMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_FMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_FMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_FMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			return 0
+		end
+		right = ((operand & 0xffffffff) - shir.SH_OP_SUBGROUP_ADD) & 0xffffffff
+		first = ((((first + RDNA_V0_BASE) & 0xffffffff) << 8) & 0xffffffff) | ((left + RDNA_V0_BASE) & 0xffffffff)
+		saved = (output as *RdnaOut).count << 2
+		result = _wave(output, first, (scratch & 0xffffffff), right)
+		if result == 0 then
+			return 0
+		end
+		// _wave returns one width bit per instruction followed by a stop bit.
+		local out = output as *RdnaOut
+		if out.prov == 0 then return 1 end
+		local sink = out.prov as *shir.ShaderProvSink
+		while result > 1 and sink.rec_cnt < sink.rec_cap do
+			local width = ((result & 1) + 1) << 2
+			_record(out, saved, width, 1)
+			saved += width
+			result >>= 1
+		end
+		return 1
+
+	else
+		return 0
+	end
+end
+
+export function lower_with_prov(ir: u64, code: u64, capacity: u64, artifact: u64, generation: u64, provenance: u64): u64
+	local lowering: Lowering
+	local out: RdnaOut
+	local bits: u64 = 0
+	local value: u64 = 0
+	local output: u64 = 0
+	local operations: u64 = 0
+	local scratch: u64 = 0
+	local index: u64 = 0
+	local saved: u64 = 0
+	local op_cnt: u64 = 0
+	local slot_max_vreg: u64 = 0
+	local tmp0: u64 = 0
+	local operand: u64 = 0
+	local first: u64 = 0
+	local left: u64 = 0
+	local right: u64 = 0
+	local extra: u64 = 0
+	local literal: u64 = 0
+	if ir == 0 then
+		return 0
+	end
+	if code == 0 then
+		return 0
+	end
+	if capacity == 0 then
+		return 0
+	end
+	if artifact == 0 then
+		return 0
+	end
+	output = &out as u64
+	lowering.ir_ptr = ir
+	bits = generation & 0xff
+	local rdnaOutPtr = output as *RdnaOut
+	rdnaOutPtr.gen = bits as u32
+	value = (generation & 0xffffffff) & RDNA_GEN_FLG_WAVE64
+	if value ~= 0 then
+		if bits ~= RDNA_GEN_2 then
+			return 0
+		end
+		value = RDNA_OUT_FLG_WAVE64
+	end
+	local rdnaOutPtr2 = output as *RdnaOut
+	rdnaOutPtr2.flags = value as u32
+	rdnaOutPtr2.prov = provenance
+	rdnaOutPtr2.cur_op = shir.SHPROV_NONE as u32
+	rdnaOutPtr2.cur_flags = shir.SHPROV_FLG_GENERATED as u32
+	bits = (ir as *shir.ShaderIr).num_bufs as u64
+	value = ((bits & 0xffffffff) >> 8) & 0xff
+	if value >= shir.SH_STAGE_COUNT then
+		return 0
+	end
+	lowering.stage = value
+	if value ~= shir.SH_STAGE_COMPUTE then
+		if (((output as *RdnaOut).flags as u64) & RDNA_OUT_FLG_WAVE64) ~= 0 then
+			return 0
+		end
+	end
+	lowering.vs_params = 1
+	bits &= 0xff
+	if bits > shir.BUF_MAX then
+		return 0
+	end
+	lowering.num_bufs = bits
+	operations = (ir as *shir.ShaderIr).ops
+	value = (ir as *shir.ShaderIr).count
+	if operations == 0 then
+		return 0
+	end
+	if value == 0 then
+		return 0
+	end
+	op_cnt = value
+	local rdnaOutPtr3 = output as *RdnaOut
+	rdnaOutPtr3.base = code
+	bits = 0
+	rdnaOutPtr3.count = bits
+	rdnaOutPtr3.cap = capacity
+	lowering.lds_bytes = bits
+	lowering.mrt_cfg = bits
+	lowering.mrt_fmts = bits
+	scratch = 0
+	index = 0
+	operand = value
+	while index < operand do
+		first = (index << 3) + operations
+		left = (first as *shir.ShaderIrOp).op as u64
+		right = (first as *shir.ShaderIrOp).dst as u64
+		extra = (first as *shir.ShaderIrOp).src0 as u64
+		literal = (first as *shir.ShaderIrOp).src1 as u64
+		match left
+		when 0, shir.SH_OP_BARRIER, shir.SH_OP_DISCARD, shir.SH_OP_SHARED_BYTES, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_END then
+			index += 1
+			continue
+		when shir.SH_OP_FS_OUT then
+			if lowering.stage ~= shir.SH_STAGE_FRAGMENT then
+				return 0
+			end
+			if right >= shir.SH_MRT_MAX_EXT then
+				return 0
+			end
+			if extra >= shir.SH_MRT_FMT_COUNT then
+				return 0
+			end
+			match right
+			when 1 then
+				bits = 2
+			when 2 then
+				bits = 4
+			when 3 then
+				bits = 8
+			when 4 then
+				bits = 16
+			when 5 then
+				bits = 32
+			when 6 then
+				bits = 64
+			when 7 then
+				bits = 128
+			else
+				bits = 1
+			end
+			value = lowering.mrt_cfg
+			if ((value & 0xffffffff) & bits) ~= 0 then
+				return 0
+			end
+			lowering.mrt_cfg = value | bits
+			literal = extra & 0xffffffff
+			match right
+			when 1 then
+				literal = (literal << 4) & 0xffffffff
+			when 2 then
+				literal = (literal << 8) & 0xffffffff
+			when 3 then
+				literal = (literal << 12) & 0xffffffff
+			when 4 then
+				literal = (literal << 16) & 0xffffffff
+			when 5 then
+				literal = (literal << 20) & 0xffffffff
+			when 6 then
+				literal = (literal << 24) & 0xffffffff
+			when 7 then
+				literal = (literal << 28) & 0xffffffff
+			end
+			lowering.mrt_fmts = lowering.mrt_fmts | literal
+			bits = ((right & 0xffffffff) << 2) & 0xffffffff
+			if extra ~= shir.SH_MRT_FMT_R32U then
+				bits = (bits + 3) & 0xffffffff
+			end
+			if bits > scratch then
+				scratch = bits & 0xffffffff
+			end
+			index += 1
+			continue
+		when shir.SH_OP_VS_EXPORT_PRIM_ID then
+			if lowering.stage ~= shir.SH_STAGE_VERTEX then
+				return 0
+			end
+			lowering.mrt_cfg = lowering.mrt_cfg | 0x01000000
+			lowering.vs_params = 5
+			index += 1
+			continue
+		when shir.SH_OP_STORE_U32, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_IF, shir.SH_OP_WHILE_COND then
+		else
+			bits = right & 0xffffffff
+			match left
+			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ, shir.SH_OP_IMAGE2D_LOAD, shir.SH_OP_IMAGE2D_STORE then
+				bits = (bits + 3) & 0xffffffff
+			end
+			if bits > scratch then
+				scratch = bits & 0xffffffff
+			end
+			if lowering.stage == shir.SH_STAGE_VERTEX then
+				if right < 24 then
+					if bits >= 12 then
+						if bits >= 20 then
+							bits = 4
+						elseif bits >= 16 then
+							bits = 3
+						else
+							bits = 2
+						end
+						if bits > lowering.vs_params then
+							lowering.vs_params = bits
+						end
+					end
+				end
+			end
+		end
+		match left
+		when shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_SYS, shir.SH_OP_BARY_F then
+			index += 1
+			continue
+		when shir.SH_OP_LOAD_U32 then
+			if literal > scratch then
+				scratch = literal & 0xffffffff
+			end
+			index += 1
+			continue
+		end
+		if extra > scratch then
+			scratch = extra & 0xffffffff
+		end
+		match left
+		when shir.SH_OP_PACK_UNORM4X8_F32 then
+			bits = ((extra & 0xffffffff) + 3) & 0xffffffff
+			if bits > scratch then
+				scratch = bits & 0xffffffff
+			end
+			index += 1
+			continue
+		when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SELECT then
+			if literal > scratch then
+				scratch = literal & 0xffffffff
+			end
+			bits = (first as *shir.ShaderIrOp).imm32 as u64
+			if bits > scratch then
+				scratch = bits & 0xffffffff
+			end
+			index += 1
+			continue
+		when shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ, shir.SH_OP_IMAGE2D_ATOMIC_ADD then
+			if literal > scratch then
+				scratch = literal & 0xffffffff
+			end
+			bits = ((first as *shir.ShaderIrOp).imm32 as u64) >> 8
+			if bits >= shir.VREG_MAX then
+				return 0
+			end
+			if bits > scratch then
+				scratch = bits & 0xffffffff
+			end
+			index += 1
+			continue
+		when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_STORE_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_IF, shir.SH_OP_WHILE_COND, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_IMAGE2D_LOAD, shir.SH_OP_IMAGE2D_STORE, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 then
+			if literal > scratch then
+				scratch = literal & 0xffffffff
+			end
+			index += 1
+			continue
+		when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_SHUFFLE, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT, shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD, shir.SH_OP_SUBGROUP_FADD, shir.SH_OP_SUBGROUP_INCLUSIVE_FADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_FADD, shir.SH_OP_SUBGROUP_UMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_UMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_SMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_SMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_FMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_FMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_FMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+			if ((output as *RdnaOut).gen as u64) ~= RDNA_GEN_2 then
+				return 0
+			end
+			if right >= shir.VREG_MAX then
+				return 0
+			end
+			if extra >= shir.VREG_MAX then
+				return 0
+			end
+			if lowering.stage ~= shir.SH_STAGE_COMPUTE then
+				return 0
+			end
+			if left == shir.SH_OP_SUBGROUP_SHUFFLE then
+				if literal >= shir.VREG_MAX then
+					return 0
+				end
+				if literal > scratch then
+					scratch = literal & 0xffffffff
+				end
+				index += 1
+				continue
+			end
+			index += 1
+			continue
+		when shir.SH_OP_ATOMIC_CAS_U32 then
+			if literal > scratch then
+				scratch = literal & 0xffffffff
+			end
+			bits = ((first as *shir.ShaderIrOp).imm32 as u64) & 0xff
+			if bits > scratch then
+				scratch = bits & 0xffffffff
+			end
+			index += 1
+			continue
+		else
+			index += 1
+			continue
+		end
+		index += 1
+	end
+	slot_max_vreg = scratch
+	if scratch < 16 then
+		scratch = RDNA_SCR0_LO
+	else
+		if scratch < 32 then
+			scratch = RDNA_SCR0_HI
+		else
+			scratch = ((((scratch + 16) & 0xffffffff) & ~7) - 4) & 0xffffffff
+		end
+	end
+	index = 0
+	bits = 0
+	lowering.cf_depth = bits
+	lowering.max_cf_depth = bits
+	lowering.saw_end = bits
+	lowering.saw_vstore = bits
+	lowering.vs_voff_valid = bits
+	lowering.unif_base = bits
+	lowering.unif_cap = bits
+	lowering.unif_min = bits
+	lowering.unif_mask = bits
+	lowering.sb.vm_lo = bits
+	lowering.sb.vm_hi = bits
+	lowering.sb.lgkm_lo = bits
+	lowering.sb.lgkm_hi = bits
+	if lowering.stage == shir.SH_STAGE_FRAGMENT then
+		value = (output as *RdnaOut).gen as u64
+		if lowering.num_bufs > 1 then
+			if value == RDNA_GEN_3 then
+				first = 0xbefd000c
+			else
+				first = 0xbefc030c
+			end
+		else
+			if value == RDNA_GEN_3 then
+				first = 0xbefd0006
+			else
+				first = 0xbefc0306
+			end
+		end
+		if push_word(output, first) == 0 then
+			return 0
+		end
+		value = (output as *RdnaOut).gen as u64
+		if lowering.num_bufs > 1 then
+			if value == RDNA_GEN_3 then
+				first = 0xbe8d007e
+				left = 0xbefe1c7e
+			else
+				first = 0xbe8d037e
+				left = 0xbefe097e
+			end
+		else
+			if value == RDNA_GEN_3 then
+				first = 0xbe87007e
+				left = 0xbefe1c7e
+			else
+				first = 0xbe87037e
+				left = 0xbefe097e
+			end
+		end
+		if push_pair(output, first, left) == 0 then
+			return 0
+		end
+	end
+	if lowering.stage ~= 0 then
+		operand = op_cnt
+		index = 0
+		saved = 0
+		bits = 0
+		right = shir.UNIF_MAX
+		while index < operand do
+			first = (index << 3) + operations
+			match ((first as *shir.ShaderIrOp).op as u64)
+			when shir.SH_OP_IF, shir.SH_OP_WHILE_BEGIN then
+				saved = (saved + 1) & 0xffffffff
+				if saved > bits then
+					bits = saved & 0xffffffff
+				end
+			when shir.SH_OP_ENDIF, shir.SH_OP_WHILE_END then
+				if saved ~= 0 then
+					saved = (saved - 1) & 0xffffffff
+				end
+			when shir.SH_OP_MOV_UNIFORM then
+				if saved == 0 then
+					extra = (first as *shir.ShaderIrOp).src0 as u64
+					if extra < right then
+						right = extra & 0xffffffff
+					end
+				end
+			end
+			index += 1
+		end
+		if right < shir.UNIF_MAX then
+			if bits <= 4 then
+				extra = 24
+			else
+				extra = (((bits & 0xffffffff) + 23) & 0xffffffff) & ~3
+			end
+			if extra < 52 then
+				literal = (52 - extra) & 0xffffffff
+				lowering.unif_base = extra
+				lowering.unif_cap = literal
+				lowering.unif_min = right
+				index = 0
+				saved = 0
+				bits = 0
+				while index < operand do
+					first = (index << 3) + operations
+					match ((first as *shir.ShaderIrOp).op as u64)
+					when shir.SH_OP_IF, shir.SH_OP_WHILE_BEGIN then
+						saved = (saved + 1) & 0xffffffff
+					when shir.SH_OP_ENDIF, shir.SH_OP_WHILE_END then
+						if saved ~= 0 then
+							saved = (saved - 1) & 0xffffffff
+						end
+					when shir.SH_OP_MOV_UNIFORM then
+						if saved == 0 then
+							extra = (first as *shir.ShaderIrOp).src0 as u64
+							if extra < shir.UNIF_MAX then
+								extra = (extra - right) & 0xffffffff
+								if extra < literal then
+									value = 1
+									if (extra & 16) ~= 0 then
+										value = (value << 16) & 0xffffffff
+									end
+									if (extra & 8) ~= 0 then
+										value = (value << 8) & 0xffffffff
+									end
+									if (extra & 4) ~= 0 then
+										value = (value << 4) & 0xffffffff
+									end
+									if (extra & 2) ~= 0 then
+										value = (value << 2) & 0xffffffff
+									end
+									if (extra & 1) ~= 0 then
+										value = (value << 1) & 0xffffffff
+									end
+									bits |= value
+								end
+							end
+						end
+					end
+					index += 1
+				end
+				if bits ~= 0 then
+					lowering.unif_mask = bits
+					index = 0
+					saved = bits & 0xffffffff
+					while saved ~= 0 do
+						if (saved & 1) == 0 then
+							saved >>= 1
+							index += 1
+							continue
+						end
+						right = (lowering.unif_base + index) & 0xffffffff
+						extra = 0
+						literal = 1
+						if (right & 3) == 0 then
+							if (saved & 0xff) == 0xff then
+								extra = 3
+								literal = 8
+							else
+								if (saved & 0x0f) == 0x0f then
+									extra = 2
+									literal = 4
+								else
+									if (saved & 0x03) == 0x03 then
+										extra = 1
+										literal = 2
+									end
+								end
+							end
+						else
+							if (right & 1) == 0 then
+								if (saved & 0x03) == 0x03 then
+									extra = 1
+									literal = 2
+								end
+							end
+						end
+						first = (0xf4000002 | ((extra << 18) & 0xffffffff)) | ((right << 6) & 0xffffffff)
+						left = (((lowering.unif_min + index) & 0xffffffff) << 2) & 0xffffffff
+						if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+							bits = 0xf8000000
+						else
+							bits = 0xfa000000
+						end
+						tmp0 = literal
+						if push2(output, first, (left | bits)) == 0 then
+							return 0
+						end
+						match tmp0
+						when 8 then
+							saved >>= 8
+							index += 8
+						when 4 then
+							saved >>= 4
+							index += 4
+						when 2 then
+							saved >>= 2
+							index += 2
+						else
+							saved >>= 1
+							index += 1
+						end
+					end
+					if ((output as *RdnaOut).gen as u64) == RDNA_GEN_3 then
+						first = RDNA3_S_WAITCNT_LGKM0
+					else
+						first = RDNA_S_WAITCNT_LGKM0
+					end
+					if push_word(output, first) == 0 then
+						return 0
+					end
+				end
+			end
+		end
+		index = 0
+	end
+	while index < op_cnt do
+		value = (index << 3) + operations
+		operand = (value as *shir.ShaderIrOp).op as u64
+		local rdnaOutPtr4 = output as *RdnaOut
+		rdnaOutPtr4.cur_op = index as u32
+		match operand
+		when shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END then
+			bits = shir.SHPROV_FLG_CONTROL_FLOW
+		when shir.SH_OP_BARRIER then
+			bits = shir.SHPROV_FLG_HAZARD_SYNC
+		else
+			bits = 0
+		end
+		local rdnaOutPtr5 = output as *RdnaOut
+		rdnaOutPtr5.cur_flags = bits as u32
+		bits = lowering.sb.vm_lo
+		bits |= lowering.sb.vm_hi
+		bits |= lowering.sb.lgkm_lo
+		if (bits | lowering.sb.lgkm_hi) ~= 0 then
+			if _sb_pre_op(output, (&lowering.sb as u64), value, lowering.stage) == 0 then
+				return 0
+			end
+			value = (index << 3) + operations
+		end
+		operand = (value as *shir.ShaderIrOp).op as u64
+		bits = lowering.vs_voff_valid
+		if bits ~= 0 then
+			match operand
+			when shir.SH_OP_MOV_SYS, shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_REG, shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_PACK_F16, shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32, shir.SH_OP_FSAT, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_FFRACT, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_SELECT, shir.SH_OP_CMP, shir.SH_OP_VS_EXPORT_PRIM_ID then
+			else
+				bits = 0
+				lowering.vs_voff_valid = bits
+			end
+		end
+		match operand
+		when shir.SH_OP_END then
+			if _finish_stage(&lowering, output, scratch, value as *const shir.ShaderIrOp) == 0 then
+				return 0
+			end
+		when shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_SYS, shir.SH_OP_MOV_REG then
+			if _move(&lowering, output, scratch, value as *const shir.ShaderIrOp) == 0 then
+				return 0
+			end
+		when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_PACK_F16, shir.SH_OP_MUL_U32, shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32, shir.SH_OP_PACK_UNORM4X8_F32, shir.SH_OP_FSAT, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_FFRACT, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_SELECT then
+			if _arithmetic(&lowering, output, scratch, value as *const shir.ShaderIrOp) == 0 then
+				return 0
+			end
+		when shir.SH_OP_STORE_U32, shir.SH_OP_LOAD_U32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID, shir.SH_OP_ATOMIC_CAS_U32, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_LOAD_SHARED_U32, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_BARRIER, shir.SH_OP_SHARED_BYTES then
+			if _memory(&lowering, output, scratch, value as *const shir.ShaderIrOp) == 0 then
+				return 0
+			end
+		when shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END then
+			if _control(&lowering, output, scratch, value as *const shir.ShaderIrOp) == 0 then
+				return 0
+			end
+		when shir.SH_OP_BARY_F, shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ, shir.SH_OP_IMAGE2D_LOAD, shir.SH_OP_IMAGE2D_STORE, shir.SH_OP_IMAGE2D_ATOMIC_ADD, shir.SH_OP_DDX, shir.SH_OP_DDY, shir.SH_OP_CMP, shir.SH_OP_DISCARD then
+			if _fragment(&lowering, output, scratch, value as *const shir.ShaderIrOp) == 0 then
+				return 0
+			end
+		when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT, shir.SH_OP_SUBGROUP_SHUFFLE, shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD, shir.SH_OP_SUBGROUP_FADD, shir.SH_OP_SUBGROUP_INCLUSIVE_FADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_FADD, shir.SH_OP_SUBGROUP_UMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_UMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_SMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_SMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_FMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_FMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_FMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+			if _subgroup(&lowering, output, scratch, value as *const shir.ShaderIrOp) == 0 then
+				return 0
+			end
+		else
+			return 0
+		end
+		index += 1
+	end
+	if lowering.cf_depth ~= 0 then
+		return 0
+	end
+	if lowering.saw_end == 0 then
+		return 0
+	end
+	local rdnaOutPtr6 = output as *RdnaOut
+	rdnaOutPtr6.cur_op = shir.SHPROV_NONE as u32
+	rdnaOutPtr6.cur_flags = (shir.SHPROV_FLG_GENERATED | shir.SHPROV_FLG_PADDING) as u32
+	while true do
+		if ((output as *RdnaOut).count & (RDNA_CODE_ALIGN_DW - 1)) == 0 then
+			break
+		end
+		if push_word(output, RDNA_S_NOP_0) == 0 then
+			return 0
+		end
+	end
+	operations = artifact
+	bits = (output as *RdnaOut).count
+	local shaderArtifactPtr = operations as *shir.ShaderArtifact
+	shaderArtifactPtr.code_bytes = bits << 2
+	shaderArtifactPtr.instr_units = bits as u32
+	shaderArtifactPtr.full_regs = (((scratch & 0xffffffff) + 4) & 0xffffffff) as u32
+	if lowering.stage == shir.SH_STAGE_VERTEX then
+		value = lowering.vs_params
+	else
+		value = lowering.lds_bytes
+		if value ~= 0 then
+			value = (value + 511) >> 9
+		end
+	end
+	local shaderArtifactPtr2 = operations as *shir.ShaderArtifact
+	shaderArtifactPtr2.const_vec4s = value as u32
+	shaderArtifactPtr2.buf_cbase = 0 as u32
+	shaderArtifactPtr2.user_cbase = RDNA_SGPR_UNIF0 as u32
+	bits = lowering.max_cf_depth
+	if lowering.stage == shir.SH_STAGE_FRAGMENT then
+		operand = lowering.mrt_cfg & 0xff
+		if operand ~= 0 then
+			bits = ((bits | ((operand & 0xf) << 8)) | ((((operand & 0xffffffff) >> 4) << 28) & 0xffffffff)) | (((lowering.mrt_fmts & 0xffff) << 12) & 0xffffffff)
+		end
+	end
+	local shaderArtifactPtr3 = operations as *shir.ShaderArtifact
+	shaderArtifactPtr3.flags = bits as u32
+	output = (output as *RdnaOut).prov
+	if output == 0 then
+		return 1
+	end
+	operations = (operations as *shir.ShaderArtifact).code_bytes
+	index = slot_max_vreg
+	saved = 0
+	while saved <= index do
+		reg_push(output, 0, (operations & 0xffffffff), (saved & 0xffffffff), (((saved & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff))
+		saved = (saved + 1) & 0xffffffff
+	end
+	saved = 0
+	while saved < 4 do
+		reg_push(output, 0, (operations & 0xffffffff), (shir.SHREG_VREG_NONE | (shir.SHREG_CLS_VGPR << 16) | (shir.SHREG_FLG_SCRATCH << 24)), (((scratch & 0xffffffff) + saved) & 0xffffffff))
+		saved = (saved + 1) & 0xffffffff
+	end
+	index = lowering.max_cf_depth
+	saved = 0
+	while true do
+		if saved >= index then
+			return 1
+		end
+		reg_push(output, 0, (operations & 0xffffffff), (shir.SHREG_VREG_NONE | (shir.SHREG_CLS_SGPR << 16) | (shir.SHREG_FLG_CF_SAVE << 24)), (((saved & 0xffffffff) + RDNA_SGPR_CF0) & 0xffffffff))
+		saved = (saved + 1) & 0xffffffff
+	end
+	return 1
+end
+
+end

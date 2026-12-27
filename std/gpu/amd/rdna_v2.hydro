@@ -1,0 +1,1394 @@
+// std/gpu/amd/rdna_v2.hydro — Layer 1: Unbounded Bindless AMD RDNA 2/3 (ShaderIr2) Lowering Backend
+// Dependencies: Layer 1 (std/gpu/shader_ir.asm). 0 bytes on import, 6-ABI pin-safe.
+
+module_version 1, 0, 0
+
+import "std/gpu/shader_ir.asm" as shir
+
+// ---- Target Generations ----
+export const RDNA_GEN_2: u64 = 10 // GFX10.3 / gfx1030 (RDNA 2)
+export const RDNA_GEN_3: u64 = 11 // GFX11   / gfx1100 (RDNA 3)
+
+// ---- Hardware Register & Code Layout Constants (GFX10.3 / GFX11 Wave32) ----
+export const RDNA_V0_BASE: u64 = 4 // portable v0..v95 -> hardware v4..v99
+export const RDNA_SCR0_LO: u64 = 20 // v20..v23 when max_vreg < 16 (total 24 VGPRs)
+export const RDNA_SCR0_HI: u64 = 36 // v36..v39 when max_vreg < 32 (total 40 VGPRs)
+export const RDNA_SCR0_64: u64 = 68 // v68..v71 when max_vreg < 64 (total 72 VGPRs)
+export const RDNA_SCR0_96: u64 = 100 // v100..v103 when max_vreg < 96 (total 104 VGPRs)
+export const RDNA_SCR0_128: u64 = 132 // v132..v135 when max_vreg < 128 (total 136 VGPRs, Wave32 = 8 waves/SIMD)
+export const RDNA_VGPRS_LO: u64 = 24
+export const RDNA_VGPRS_HI: u64 = 40
+export const RDNA_SGPR_UNIF0: u64 = 8 // s8..s15 = u0..u7 (fixed 8-slot inline compute user-SGPR ABI)
+export const RDNA_SGPR_WGID_X: u64 = 16 // s16..s18 = wg_id.x/y/z
+export const RDNA_SGPR_CF0: u64 = 20 // s20..s51 = 32-deep exec_lo save stack
+export const RDNA_SGPR_WQM_TMP: u64 = 52 // s52 = FS WQM exec_lo save around side-effecting global stores/atomics
+export const RDNA_SGPR_VCC_LO: u64 = 0x6a
+export const RDNA_SGPR_EXEC_LO: u64 = 0x7e
+export const RDNA_SRC_INV_2PI: u64 = 0xf8 // inline hardware f32 constant 1/(2*pi)
+export const RDNA_SRC_LIT32: u64 = 0xff
+export const RDNA_SRC_INT0: u64 = 0x80 // inline integer 0..64 -> 0x80..0xc0
+export const RDNA_CODE_ALIGN_DW: u64 = 64 // 64 dwords = 256 bytes code alignment
+
+// ---- Fixed SOPP / SOPK / SOP1 Encodings (GFX10.3 vs GFX11) ----
+export const RDNA_S_NOP_0: u64 = 0xbf800000
+export const RDNA_S_ENDPGM: u64 = 0xbf810000
+export const RDNA3_S_ENDPGM: u64 = 0xbfb00000
+export const RDNA_S_BRANCH_BASE: u64 = 0xbf820000
+export const RDNA3_S_BRANCH_BASE: u64 = 0xbfa00000
+export const RDNA_S_CB_EXECZ_BASE: u64 = 0xbf880000
+export const RDNA3_S_CB_EXECZ_BASE: u64 = 0xbfa50000
+export const RDNA_S_BARRIER: u64 = 0xbf8a0000
+export const RDNA3_S_BARRIER: u64 = 0xbfbd0000
+export const RDNA_S_WAITCNT_ALL: u64 = 0xbf8c0070 // s_waitcnt vmcnt(0) lgkmcnt(0)
+export const RDNA3_S_WAITCNT_ALL: u64 = 0xbf890007
+export const RDNA_S_WAITCNT_VM0: u64 = 0xbf8c3f70 // s_waitcnt vmcnt(0)
+export const RDNA3_S_WAITCNT_VM0: u64 = 0xbf8903f7
+export const RDNA_S_WAITCNT_LGKM0: u64 = 0xbf8cc07f // s_waitcnt lgkmcnt(0)
+export const RDNA3_S_WAITCNT_LGKM0: u64 = 0xbf89fc07
+export const RDNA_S_WAITCNT_VSCNT0: u64 = 0xbbfd0000 // s_waitcnt_vscnt null, 0
+export const RDNA3_S_WAITCNT_VSCNT0: u64 = 0xbc7c0000
+export const RDNA_S_AND_SAVEEXEC_WQM_7: u64 = 0xbeb43c07 // s_and_saveexec_b32 s52, s7  (GFX10.3)
+export const RDNA_S_AND_SAVEEXEC_WQM_13: u64 = 0xbeb43c0d // s_and_saveexec_b32 s52, s13 (GFX10.3)
+export const RDNA3_S_AND_SAVEEXEC_WQM_7: u64 = 0xbeb42007 // s_and_saveexec_b32 s52, s7  (GFX11)
+export const RDNA3_S_AND_SAVEEXEC_WQM_13: u64 = 0xbeb4200d // s_and_saveexec_b32 s52, s13 (GFX11)
+export const RDNA_S_RESTORE_EXEC_WQM: u64 = 0xbefe0334 // s_mov_b32 exec_lo, s52      (GFX10.3)
+export const RDNA3_S_RESTORE_EXEC_WQM: u64 = 0xbefe0034 // s_mov_b32 exec_lo, s52      (GFX11)
+
+// ---- VOP1 Opcodes (bits 16:9, identical on GFX10.3 & GFX11) ----
+export const RDNA_VOP1_MOV_B32: u64 = 0x01
+export const RDNA_VOP1_CVT_F32_I32: u64 = 0x05
+export const RDNA_VOP1_CVT_F32_U32: u64 = 0x06
+export const RDNA_VOP1_CVT_U32_F32: u64 = 0x07
+export const RDNA_VOP1_CVT_I32_F32: u64 = 0x08
+export const RDNA_VOP1_CVT_F32_F16: u64 = 0x0b
+export const RDNA_VOP1_CVT_F32_UBYTE0: u64 = 0x11
+export const RDNA_VOP1_CVT_F32_UBYTE1: u64 = 0x12
+export const RDNA_VOP1_CVT_F32_UBYTE2: u64 = 0x13
+export const RDNA_VOP1_CVT_F32_UBYTE3: u64 = 0x14
+export const RDNA_VOP1_FRACT_F32: u64 = 0x20
+export const RDNA_VOP1_FLOOR_F32: u64 = 0x24
+export const RDNA_VOP1_EXP_F32: u64 = 0x25
+export const RDNA_VOP1_LOG_F32: u64 = 0x27
+export const RDNA_VOP1_RCP_F32: u64 = 0x2a
+export const RDNA_VOP1_RSQ_F32: u64 = 0x2e
+export const RDNA_VOP1_SQRT_F32: u64 = 0x33
+export const RDNA_VOP1_SIN_F32: u64 = 0x35
+export const RDNA_VOP1_COS_F32: u64 = 0x36
+
+// ---- VOP2 Opcodes (bits 30:25) ----
+export const RDNA_VOP2_CNDMASK_B32: u64 = 0x01
+export const RDNA_VOP2_ADD_F32: u64 = 0x03
+export const RDNA_VOP2_SUB_F32: u64 = 0x04
+export const RDNA_VOP2_SUBREV_F32: u64 = 0x05 // vD = vsrc1 - src0 (for fsub_imm: vA - imm32!)
+export const RDNA_VOP2_FMAMK_F32: u64 = 0x2c // vD = src0 * lit32 + vsrc1 (identical GFX10 & GFX11!)
+export const RDNA_VOP2_FMAAK_F32: u64 = 0x2d // vD = src0 * vsrc1 + lit32 (identical GFX10 & GFX11!)
+export const RDNA_VOP2_MUL_F32: u64 = 0x08
+export const RDNA_VOP2_MIN_F32: u64 = 0x0f
+export const RDNA_VOP2_MAX_F32: u64 = 0x10
+export const RDNA_VOP2_MIN_I32: u64 = 0x11
+export const RDNA_VOP2_MAX_I32: u64 = 0x12
+export const RDNA_VOP2_MIN_U32: u64 = 0x13
+export const RDNA_VOP2_MAX_U32: u64 = 0x14
+export const RDNA_VOP2_LSHRREV_B32: u64 = 0x16
+export const RDNA3_VOP2_LSHRREV_B32: u64 = 0x19
+export const RDNA_VOP2_ASHRREV_I32: u64 = 0x18
+export const RDNA3_VOP2_ASHRREV_I32: u64 = 0x1a
+export const RDNA_VOP2_LSHLREV_B32: u64 = 0x1a
+export const RDNA3_VOP2_LSHLREV_B32: u64 = 0x18
+export const RDNA_VOP2_AND_B32: u64 = 0x1b
+export const RDNA_VOP2_OR_B32: u64 = 0x1c
+export const RDNA_VOP2_XOR_B32: u64 = 0x1d
+export const RDNA_VOP2_ADD_NC_U32: u64 = 0x25
+export const RDNA_VOP2_SUB_NC_U32: u64 = 0x26
+export const RDNA_VOP2_CVT_PKRTZ_F16: u64 = 0x2f
+
+// ---- VOP3 Opcodes (bits 25:16) ----
+export const RDNA_VOP3_MAX_F32: u64 = 0x110 // v_max_f32_e64 (with clamp bit for fsat)
+export const RDNA_VOP3_BFE_U32: u64 = 0x148 // v_bfe_u32 (GFX10.3)
+export const RDNA3_VOP3_BFE_U32: u64 = 0x210 // v_bfe_u32 (GFX11)
+export const RDNA_VOP3_FMA_F32: u64 = 0x14b // v_fma_f32
+export const RDNA3_VOP3_FMA_F32: u64 = 0x213
+export const RDNA_VOP3_MUL_LO_U32: u64 = 0x169 // v_mul_lo_u32
+export const RDNA3_VOP3_MUL_LO_U32: u64 = 0x32c
+export const RDNA_VOP3_LSHL_ADD_U32: u64 = 0x346 // v_lshl_add_u32 (full-rate shift-add for pow2 dim)
+export const RDNA3_VOP3_LSHL_ADD_U32: u64 = 0x246
+
+// ---- Structured Control-Flow Frame Kinds ----
+export const RDNA_CF_IF: u64 = 1
+export const RDNA_CF_IF_ELSE: u64 = 2
+export const RDNA_CF_WHILE_HDR: u64 = 3
+export const RDNA_CF_WHILE_COND: u64 = 4
+
+export const _VOPC_NE_U32_ZERO: u64 = 0x7d8a0080 // v_cmp_ne_u32_e32 vcc_lo, 0, vN (N << 9)
+export const _READFIRSTLANE_VCC: u64 = 0x7ed40500 // v_readfirstlane_b32 vcc_lo, vN
+export const _DS_BPERMUTE_B32: u64 = 0xdacc0000
+export const _VOP3_BCNT_U32_B32: u64 = 0xd7640000 // v_bcnt_u32_b32 vD, vcc_lo, 0 (lo | D)
+export const _VOP3_MBCNT_LO_U32_B32: u64 = 0xd7650000 // v_mbcnt_lo_u32_b32 vD, vcc_lo, 0 (lo | D)
+export const _VOP3_SRC_VCC_ZERO: u64 = 0x0201006a // VOP3 hi: src0=vcc_lo, src1=0, src2=0
+
+// ---- ShaderIr v2 Unbounded Lowering Context (64 bytes, caller-stack owned) ----
+export const HW_AVAIL: u64 = 240 // v4..v243 (240 coalesced physical VGPRs)
+export const SCR0: u64 = 244 // v244..v252 (9 internal scratch/spill VGPRs)
+
+export struct RdnaV2Ctx
+	out_base: u64 // +0: u32* output machine-code buffer
+	out_cnt: u64 // +8: emitted dword count
+	out_cap: u64 // +16: capacity in dwords
+	reg_map: u64 // +24: u32* regalloc_linear_v2 map
+	cf_stack: u64 // +32: dynamic control-flow stack (16B/entry)
+	cf_sp: u32 // +40: current CF depth
+	cf_cap: u32 // +44: max CF entries in scratch
+	max_vreg: u32 // +48: ir2.max_vreg
+	err: u32 // +52: sticky overflow/invalid flag
+	stage: u32 // +56: SH_STAGE_*
+	local_x: u32 // +60: workgroup x
+end
+const assert(sizeof(RdnaV2Ctx) == 64)
+
+const assert(offsetof(RdnaV2Ctx, out_base) == 0)
+const assert(offsetof(RdnaV2Ctx, out_cnt) == 8)
+const assert(offsetof(RdnaV2Ctx, out_cap) == 16)
+
+region text, align=4
+
+function _wave(words: u64, pair: u64, temp: u64, kind: u64): u64
+	local lo: u64 = 0
+	local hi: u64 = 0
+	lo = ((words + 8) as *u64)[0]
+	hi = ((words + 16) as *u64)[0]
+	lo += 18
+	if kind >= 18 then
+		lo += 3
+		if kind == 20 then
+			lo += 6
+		elseif kind == 23 then
+			lo += 6
+		end
+	elseif kind >= 12 then
+		lo += 3
+		if kind == 12 then
+			lo += 1
+		elseif kind == 15 then
+			lo += 1
+		elseif kind == 14 then
+			lo += 2
+		elseif kind == 17 then
+			lo += 2
+		end
+	elseif kind >= 6 then
+		if kind < 9 then
+			lo += 1
+		end
+	end
+	if kind == 5 then
+		lo += 2
+	elseif kind == 8 then
+		lo += 2
+	elseif kind == 11 then
+		lo += 2
+	end
+	if lo > hi then
+		return 0
+	end
+	hi = ((words + 8) as *u64)[0]
+	local data = words as *u64
+	data[1] = lo
+	words = ((words as *u64)[0]) + (hi << 2)
+	if kind >= 18 then
+		local data2 = words as *u32
+		data2[0] = 0xbeea03ff as u32
+		if kind < 21 then
+			hi = 0x7f800000
+			lo = 0x1e00006a
+		else
+			hi = 0xff800000
+			lo = 0x2000006a
+		end
+		local data3 = words as *u32
+		data3[1] = hi as u32
+		data3[2] = ((lo | (((pair & 255) << 9) & 0xffffffff)) | (((temp & 0xffffffff) << 17) & 0xffffffff)) as u32
+		words += 12
+		pair = (((pair >> 8) << 8) & 0xffffffff) | temp
+	elseif kind >= 12 then
+		lo = (((pair & 255) << 9) & 0xffffffff) | 0x3a0000ff
+		if kind < 15 then
+			hi = 0x7fffffff
+		else
+			hi = 0x80000000
+		end
+		local data4 = words as *u32
+		data4[1] = hi as u32
+		data4[0] = (lo | (((temp & 0xffffffff) << 17) & 0xffffffff)) as u32
+		words += 4
+		if kind >= 12 then
+			words += 4
+		end
+		pair = (((pair >> 8) << 8) & 0xffffffff) | temp
+	elseif kind >= 6 then
+		if kind < 9 then
+			local data5 = words as *u32
+			data5[0] = (((pair & 255) | 0x7e006f00) | (((temp & 0xffffffff) << 17) & 0xffffffff)) as u32
+			words += 4
+			if kind >= 12 then
+				words += 4
+			end
+			pair = (((pair >> 8) << 8) & 0xffffffff) | temp
+		end
+	end
+	local data6 = words as *u32
+	data6[0] = 0xbe933dc1 as u32
+	data6[1] = (0xd5010000 | temp) as u32
+	lo = ((pair & 255) << 9) & 0xffffffff
+	if kind >= 18 then
+		hi = 0x004e006a
+	else
+		hi = 0x004e0080
+	end
+	local data7 = words as *u32
+	data7[2] = (lo | hi) as u32
+	lo = (((((temp & 0xffffffff) << 8) & 0xffffffff) | temp) << 9) & 0xffffffff
+	if kind >= 21 then
+		hi = 0x200000fa
+	elseif kind >= 18 then
+		hi = 0x1e0000fa
+	elseif kind >= 6 then
+		hi = 0x280000fa
+	elseif kind >= 3 then
+		hi = 0x060000fa
+	else
+		hi = 0x4a0000fa
+	end
+	lo |= hi
+	local data8 = words as *u32
+	data8[3] = lo as u32
+	data8[5] = lo as u32
+	data8[7] = lo as u32
+	data8[9] = lo as u32
+	if kind >= 18 then
+		hi = 0xff011100
+	else
+		hi = 0xff091100
+	end
+	hi |= temp
+	local data9 = words as *u32
+	data9[4] = hi as u32
+	hi = (hi + 256) & 0xffffffff
+	data9[6] = hi as u32
+	hi = (hi + 512) & 0xffffffff
+	data9[8] = hi as u32
+	data9[10] = ((hi + 1024) & 0xffffffff) as u32
+	data9[11] = 0xd760006a as u32
+	hi = 0x02011f00 | temp
+	data9[12] = hi as u32
+	if kind % 3 == 0 then
+		local data10 = words as *u32
+		data10[13] = 0xbefe0313 as u32
+		data10[14] = 0xd7600013 as u32
+		data10[15] = (hi | 0x2000) as u32
+		if kind >= 18 then
+			pair >>= 8
+			if kind == 18 then
+				lo = 0xd50f0000
+			else
+				lo = 0xd5100000
+			end
+			local data11 = words as *u32
+			data11[16] = (lo | pair) as u32
+			data11[17] = 0x0200266a as u32
+			return 0x1df9 & 0xffffffff
+		elseif kind >= 12 then
+			local data12 = words as *u32
+			data12[16] = (0xd5140000 | temp) as u32
+			data12[17] = 0x0200266a as u32
+			words += 4
+			hi = 0x1efd
+			if kind < 15 then
+				lo = 0x7fffffff
+			else
+				lo = 0x80000000
+			end
+			local data13 = words as *u32
+			data13[18] = lo as u32
+			kind = hi & 0xffffffff
+			data13[17] = (((((temp & 0xffffffff) << 9) & 0xffffffff) | 0x3a0000ff) | (((pair >> 8) << 17) & 0xffffffff)) as u32
+			return kind & 0xffffffff
+		end
+		if kind == 6 then
+			local data14 = words as *u32
+			data14[16] = 0x84ea136a as u32
+			data14[17] = (0x7e006e6a | (((pair >> 8) << 17) & 0xffffffff)) as u32
+			return 0x12fc & 0xffffffff
+		end
+		if kind ~= 0 then
+			pair >>= 8
+			if kind == 3 then
+				lo = 0xd5030000
+			else
+				lo = 0xd5140000
+			end
+			local data15 = words as *u32
+			data15[16] = (lo | pair) as u32
+			data15[17] = 0x0200266a as u32
+			return 0x77e & 0xffffffff
+		end
+		local data16 = words as *u32
+		data16[16] = 0x806a136a as u32
+		lo = 0x7e00026a
+		kind = 0x97e
+	else
+		if kind >= 5 and kind % 3 == 2 then
+			local data17 = words as *u32
+			data17[13] = ((((temp & 0xffffffff) << 17) & 0xffffffff) | 0x7e0002fa) as u32
+			hi = ((words + 16) as *u32)[0] as u64
+			data17[14] = hi as u32
+			if kind >= 18 then
+				local data18 = words as *u32
+				data18[15] = 0xbefe03ff as u32
+				data18[16] = 0x10001 as u32
+				lo = ((((words + 52) as *u32)[0] as u64) + 5) & 0xffffffff
+				data18[17] = lo as u32
+				lo = ((words - 8) as *u32)[0] as u64
+				data18[18] = lo as u32
+				lo = ((words + 12) as *u32)[0] as u64
+				words += 16
+			else
+				lo = ((words + 12) as *u32)[0] as u64
+			end
+			words += 8
+		end
+		local data19 = words as *u32
+		data19[13] = 0x877eff13 as u32
+		data19[14] = 0xffff0000 as u32
+		data19[15] = ((lo - 0x90) & 0xffffffff) as u32
+		data19[16] = 0xbefe0313 as u32
+		if kind >= 18 then
+			lo = 0x7e000300 | temp
+			if kind == 20 then
+				kind = 0x11ff9
+			elseif kind == 23 then
+				kind = 0x11ff9
+			else
+				kind = 0x23f9
+			end
+			local data20 = words as *u32
+			data20[17] = (lo | (((pair >> 8) << 17) & 0xffffffff)) as u32
+			return kind & 0xffffffff
+		elseif kind >= 12 then
+			hi = 0x19fd
+			if kind == 14 then
+				hi = 0x33fd
+			elseif kind == 17 then
+				hi = 0x33fd
+			end
+			if kind < 15 then
+				lo = 0x7fffffff
+			else
+				lo = 0x80000000
+			end
+			local data21 = words as *u32
+			data21[18] = lo as u32
+			kind = hi & 0xffffffff
+			data21[17] = (((((temp & 0xffffffff) << 9) & 0xffffffff) | 0x3a0000ff) | (((pair >> 8) << 17) & 0xffffffff)) as u32
+			return kind & 0xffffffff
+		end
+		if kind == 2 then
+			lo = 0x4c000100 | (((pair & 255) << 9) & 0xffffffff)
+		else
+			lo = 0x7e000300
+		end
+		lo |= temp
+		if kind == 7 then
+			lo = 0x7e006f00 | temp
+			kind = 0x11fc
+		elseif kind == 8 then
+			lo = 0x7e006f00 | temp
+			kind = 0x23fc
+		elseif kind == 11 then
+			kind = 0x11fe
+		elseif kind == 5 then
+			kind = 0x11fe
+		else
+			kind = 0x8fe
+		end
+	end
+	local data22 = words as *u32
+	data22[17] = (lo | (((pair >> 8) << 17) & 0xffffffff)) as u32
+	return kind & 0xffffffff
+end
+
+export function _v2_push(encoder: u64, word: u64)
+	local out = encoder as *RdnaV2Ctx
+	if out.out_cnt >= out.out_cap then
+		out.err = 1
+		return
+	end
+	local words = out.out_base as *u32
+	words[out.out_cnt] = word as u32
+	out.out_cnt += 1
+end
+
+export function _v2_push2(encoder: u64, dw0: u64, dw1: u64)
+	local out = encoder as *RdnaV2Ctx
+	if out.out_cnt >= out.out_cap or out.out_cap - out.out_cnt < 2 then
+		out.err = 1
+		return
+	end
+	local words = out.out_base as *u32
+	words[out.out_cnt] = dw0 as u32
+	words[out.out_cnt + 1] = dw1 as u32
+	out.out_cnt += 2
+end
+
+export function _v2_mov_imm(encoder: u64, vdst: u64, imm: u64)
+	_v2_push2(encoder, ((vdst & 0xff) << 17) | 0x7e0002ff, imm)
+end
+
+export function _v2_vop1(encoder: u64, op_v: u64, vdst: u64, src0: u64)
+	_v2_push(encoder, 0x7e000000 | ((vdst & 0xff) << 17) | ((op_v & 0xff) << 9) | (src0 & 0x1ff))
+end
+
+export function _v2_vop2(encoder: u64, op_v: u64, vdst: u64, packed: u64)
+	local src1 = (packed >> 16) & 0xff
+	_v2_push(encoder, ((op_v & 0x3f) << 25) | ((vdst & 0xff) << 17) | (src1 << 9) | (packed & 0x1ff))
+end
+
+export function _v2_dst_reg(encoder: u64, vreg: u64, tmp_v: u64): u64
+	local bits: u64 = 0
+	if vreg > ((encoder as *RdnaV2Ctx).max_vreg as u64) then
+		return tmp_v & 0xffffffff
+	end
+	bits = (((encoder as *RdnaV2Ctx).reg_map + ((vreg & 0xffffffff) << 2)) as *u32)[0] as u64
+	if (((bits & 0xffffffff) + 1) & 0xffffffff) == 0 then
+		return RDNA_V0_BASE
+	end
+	if ((bits & 0xffffffff) >> 31) ~= 0 then
+		return tmp_v & 0xffffffff
+	end
+	return (((bits & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff)
+end
+
+export function _v2_load_src(operand: u64, first: u64, left: u64): u64
+	local bits: u64 = 0
+	local tmp_s: u64 = 0
+	local off_s: u64 = 0
+	if first > ((operand as *RdnaV2Ctx).max_vreg as u64) then
+		return left & 0xffffffff
+	end
+	bits = (((operand as *RdnaV2Ctx).reg_map + ((first & 0xffffffff) << 2)) as *u32)[0] as u64
+	if (((bits & 0xffffffff) + 1) & 0xffffffff) == 0 then
+		return RDNA_V0_BASE
+	end
+	if ((bits & 0xffffffff) >> 31) == 0 then
+		return (((bits & 0xffffffff) + RDNA_V0_BASE) & 0xffffffff)
+	end
+	tmp_s = left & 0xffffffff
+	off_s = ((bits & 0x7fffffff) << 2) & 0xffffffff
+	if off_s <= 0xfff then
+		_v2_push2(operand, (0xdc304000 | off_s), ((((tmp_s & 0xffffffff) << 24) & 0xffffffff) | 0x007f0000))
+	else
+		_v2_mov_imm(operand, (SCR0 + 9), (off_s & 0xffffffff))
+		_v2_push2(operand, 0xdc304000, ((((tmp_s & 0xffffffff) << 24) & 0xffffffff) | (0x007d0000 | (SCR0 + 9))))
+	end
+	_v2_push(operand, RDNA_S_WAITCNT_VM0)
+	return tmp_s & 0xffffffff
+end
+
+export function _v2_store_dst(operand: u64, first: u64, left: u64)
+	local bits: u64 = 0
+	local tmp_s: u64 = 0
+	local off_s: u64 = 0
+	if first > ((operand as *RdnaV2Ctx).max_vreg as u64) then
+		return
+	end
+	bits = (((operand as *RdnaV2Ctx).reg_map + ((first & 0xffffffff) << 2)) as *u32)[0] as u64
+	if (((bits & 0xffffffff) + 1) & 0xffffffff) == 0 then
+		return
+	end
+	if ((bits & 0xffffffff) >> 31) == 0 then
+		return
+	end
+	tmp_s = left & 0xffffffff
+	off_s = ((bits & 0x7fffffff) << 2) & 0xffffffff
+	if off_s <= 0xfff then
+		_v2_push2(operand, (0xdc704000 | off_s), ((((tmp_s & 0xffffffff) << 8) & 0xffffffff) | 0x007f0000))
+	else
+		_v2_mov_imm(operand, (SCR0 + 9), (off_s & 0xffffffff))
+		_v2_push2(operand, 0xdc704000, ((((tmp_s & 0xffffffff) << 8) & 0xffffffff) | (0x007d0000 | (SCR0 + 9))))
+	end
+end
+
+export function _v2_emit_bindless(operand: u64, first: u64)
+	local operation: u64 = 0
+	local v_idx: u64 = 0
+	local v_off: u64 = 0
+	local v_dst: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	local result: u64 = 0
+	local wf_hdr: u64 = 0
+	local is_nu: u64 = 0
+	local pv0: u64 = 0
+	local op_c: u64 = 0
+	local imm_v: u64 = 0
+	operation = first
+	bits = (operation as *shir.ShaderIrOp2).op as u64
+	op_c = bits
+	is_nu = ((operation as *shir.ShaderIrOp2).flags as u64) & shir.SH_FLG_NONUNIFORM
+	imm_v = (operation as *shir.ShaderIrOp2).imm32 as u64
+	if bits == shir.SH_OP_LOAD_PC_U32 then
+		v_dst = (_v2_dst_reg(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 3)) & 0xffffffff)
+		bits = (operation as *shir.ShaderIrOp2).src0 as u64
+		if (((bits & 0xffffffff) + 1) & 0xffffffff) == 0 then
+			_v2_push2(operand, 0xf4000201, ((imm_v & 0xfffff) | 0xfa000000))
+		else
+			first = (_v2_load_src(operand, (bits & 0xffffffff), SCR0) & 0xffffffff) & 0xff
+			_v2_push(operand, (first | 0x7e080500))
+			_v2_push2(operand, 0x8005ff04, imm_v)
+			_v2_push2(operand, 0xf4000201, 0x0a000000)
+		end
+		_v2_push(operand, RDNA_S_WAITCNT_LGKM0)
+		_v2_vop1(operand, RDNA_VOP1_MOV_B32, (v_dst & 0xffffffff), 8)
+		_v2_store_dst(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (v_dst & 0xffffffff))
+		return
+	end
+	if bits == shir.SH_OP_LOAD_BDA_U32 then
+		result = _v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0)
+		if result ~= SCR0 then
+			_v2_vop1(operand, RDNA_VOP1_MOV_B32, SCR0, ((result & 0xffffffff) | 0x100))
+		end
+		result = _v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1))
+		if result ~= SCR0 + 1 then
+			_v2_vop1(operand, RDNA_VOP1_MOV_B32, (SCR0 + 1), ((result & 0xffffffff) | 0x100))
+		end
+		v_dst = (_v2_dst_reg(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+		bits = imm_v
+		if bits > 0xfff then
+			_v2_mov_imm(operand, (SCR0 + 6), (bits & 0xffffffff))
+			_v2_push2(operand, 0xd70f6af4, 0x0203e9fa)
+			_v2_push(operand, 0x51ebea80)
+			bits = 0
+		end
+		first = 0xdc308000 | bits
+		_v2_push2(operand, first, ((((v_dst & 0xffffffff) << 24) & 0xffffffff) | (0x007d0000 | SCR0)))
+		_v2_push(operand, RDNA_S_WAITCNT_VM0)
+		_v2_store_dst(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (v_dst & 0xffffffff))
+		return
+	end
+	if bits == shir.SH_OP_STORE_BDA_U32 then
+		result = _v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0)
+		if result ~= SCR0 then
+			_v2_vop1(operand, RDNA_VOP1_MOV_B32, SCR0, ((result & 0xffffffff) | 0x100))
+		end
+		result = _v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1))
+		if result ~= SCR0 + 1 then
+			_v2_vop1(operand, RDNA_VOP1_MOV_B32, (SCR0 + 1), ((result & 0xffffffff) | 0x100))
+		end
+		v_dst = (_v2_load_src(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+		bits = imm_v
+		if bits > 0xfff then
+			_v2_mov_imm(operand, (SCR0 + 6), (bits & 0xffffffff))
+			_v2_push2(operand, 0xd70f6af4, 0x0203e9fa)
+			_v2_push(operand, 0x51ebea80)
+			bits = 0
+		end
+		first = 0xdc708000 | bits
+		_v2_push2(operand, first, ((((v_dst & 0xffffffff) << 8) & 0xffffffff) | (0x007d0000 | SCR0)))
+		return
+	end
+	value = 0
+	if bits == shir.SH_OP_SAMPLE_BINDLESS_2D then
+		value = 1
+	elseif bits >= shir.SH_OP_GATHER_BINDLESS_2D then
+		if bits <= shir.SH_OP_GATHER_C_BINDLESS_2D then
+			value = 1
+		end
+	end
+	if value ~= 0 then
+		if bits < shir.SH_OP_SAMPLE_C_BINDLESS_2D then
+			result = _v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0)
+			if result ~= SCR0 then
+				_v2_vop1(operand, RDNA_VOP1_MOV_B32, SCR0, ((result & 0xffffffff) | 0x100))
+			end
+			result = _v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1))
+			if result ~= SCR0 + 1 then
+				_v2_vop1(operand, RDNA_VOP1_MOV_B32, (SCR0 + 1), ((result & 0xffffffff) | 0x100))
+			end
+			v_idx = (_v2_load_src(operand, (imm_v & 0xffff), (SCR0 + 2)) & 0xffffffff)
+			v_off = (_v2_load_src(operand, (imm_v >> 16), (SCR0 + 3)) & 0xffffffff)
+			v_dst = (_v2_dst_reg(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 4)) & 0xffffffff)
+		else
+			result = _v2_load_src(operand, (((operation as *shir.ShaderIrOp2).flags as u64) >> 4), SCR0)
+			if result ~= SCR0 then
+				_v2_vop1(operand, RDNA_VOP1_MOV_B32, SCR0, ((result & 0xffffffff) | 0x100))
+			end
+			result = _v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src0 as u64), (SCR0 + 1))
+			if result ~= SCR0 + 1 then
+				_v2_vop1(operand, RDNA_VOP1_MOV_B32, (SCR0 + 1), ((result & 0xffffffff) | 0x100))
+			end
+			result = _v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 2))
+			if result ~= SCR0 + 2 then
+				_v2_vop1(operand, RDNA_VOP1_MOV_B32, (SCR0 + 2), ((result & 0xffffffff) | 0x100))
+			end
+			v_idx = (_v2_load_src(operand, (imm_v & 0xffff), (SCR0 + 3)) & 0xffffffff)
+			v_off = (_v2_load_src(operand, (imm_v >> 16), (SCR0 + 4)) & 0xffffffff)
+			v_dst = (_v2_dst_reg(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 5)) & 0xffffffff)
+		end
+		if is_nu ~= 0 then
+			_v2_push(operand, 0xbe87037e)
+			wf_hdr = (operand as *RdnaV2Ctx).out_cnt
+		end
+		_v2_push2(operand, ((v_idx & 0xff) | 0x7e080500), ((v_off & 0xff) | 0x7e180500))
+		if is_nu ~= 0 then
+			_v2_push2(operand, (((v_idx & 0xff) << 9) | 0x7d840004), 0xbe8d036a)
+			_v2_push2(operand, (((v_off & 0xff) << 9) | 0x7d84000c), 0x876a0d6a)
+			_v2_push(operand, 0xbe863c6a)
+		end
+		_v2_push(operand, 0x8f058504)
+		_v2_push2(operand, 0xf40c0e00, 0x0a000000)
+		_v2_push(operand, 0x8f05840c)
+		_v2_push2(operand, 0x8005ff05, 0x10000)
+		_v2_push2(operand, 0xf4081000, 0x0a000000)
+		_v2_push(operand, RDNA_S_WAITCNT_LGKM0)
+		bits = op_c
+		if bits == shir.SH_OP_SAMPLE_BINDLESS_2D then
+			first = 0xf09c0f08
+		elseif bits == shir.SH_OP_GATHER_BINDLESS_2D then
+			value = (((operation as *shir.ShaderIrOp2).flags as u64) >> 1) & 3
+			if value == 0 then
+				first = 0xf11c0108
+			elseif value == 1 then
+				first = 0xf11c0208
+			elseif value == 2 then
+				first = 0xf11c0408
+			else
+				first = 0xf11c0808
+			end
+		elseif bits == shir.SH_OP_SAMPLE_C_BINDLESS_2D then
+			first = 0xf0bc0f08
+		else
+			first = 0xf13c0108
+		end
+		_v2_push2(operand, first, (((v_dst & 0xff) << 8) | (0x020e0000 | SCR0)))
+		_v2_push(operand, RDNA_S_WAITCNT_VM0)
+		if is_nu ~= 0 then
+			_v2_push(operand, 0x897e067e)
+			_v2_push2(operand, (0xbf890000 | (((wf_hdr - ((operand as *RdnaV2Ctx).out_cnt + 1)) & 0xffffffff) & 0xffff)), 0xbefe0307)
+		end
+		_v2_store_dst(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (v_dst & 0xffffffff))
+		_v2_store_dst(operand, ((((operation as *shir.ShaderIrOp2).dst as u64) + 1) & 0xffffffff), (((v_dst & 0xffffffff) + 1) & 0xffffffff))
+		_v2_store_dst(operand, ((((operation as *shir.ShaderIrOp2).dst as u64) + 2) & 0xffffffff), (((v_dst & 0xffffffff) + 2) & 0xffffffff))
+		_v2_store_dst(operand, ((((operation as *shir.ShaderIrOp2).dst as u64) + 3) & 0xffffffff), (((v_dst & 0xffffffff) + 3) & 0xffffffff))
+		return
+	end
+	if bits == shir.SH_OP_STORE_BINDLESS_U32 then
+		v_idx = (_v2_load_src(operand, ((operation as *shir.ShaderIrOp2).dst as u64), SCR0) & 0xffffffff)
+		v_off = (_v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src0 as u64), (SCR0 + 1)) & 0xffffffff)
+		v_dst = (_v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 2)) & 0xffffffff)
+	else
+		v_idx = (_v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+		v_off = (_v2_load_src(operand, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+		v_dst = (_v2_dst_reg(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+		bits = op_c
+		if bits == shir.SH_OP_ATOMIC_BINDLESS_U32 then
+			pv0 = _v2_load_src(operand, (imm_v & 0xffffff), (SCR0 + 3))
+		elseif bits == shir.SH_OP_ATOMIC_CAS_BINDLESS then
+			result = _v2_load_src(operand, (imm_v >> 16), (SCR0 + 4))
+			if result ~= SCR0 + 4 then
+				_v2_vop1(operand, RDNA_VOP1_MOV_B32, (SCR0 + 4), ((result & 0xffffffff) | 0x100))
+			end
+			result = _v2_load_src(operand, (imm_v & 0xffff), (SCR0 + 5))
+			if result ~= SCR0 + 5 then
+				_v2_vop1(operand, RDNA_VOP1_MOV_B32, (SCR0 + 5), ((result & 0xffffffff) | 0x100))
+			end
+		end
+	end
+	if is_nu ~= 0 then
+		_v2_push(operand, 0xbe87037e)
+		wf_hdr = (operand as *RdnaV2Ctx).out_cnt
+	end
+	_v2_push(operand, ((v_idx & 0xff) | 0x7e080500))
+	if is_nu ~= 0 then
+		_v2_push2(operand, (((v_idx & 0xff) << 9) | 0x7d840004), 0xbe863c6a)
+	end
+	_v2_push(operand, 0x8f058404)
+	_v2_push2(operand, 0xf4080200, 0x0a000000)
+	_v2_push(operand, RDNA_S_WAITCNT_LGKM0)
+	bits = op_c
+	if bits == shir.SH_OP_LOAD_BINDLESS_U32 then
+		_v2_push2(operand, 0xdc308000, (((((v_dst & 0xffffffff) << 24) & 0xffffffff) | 0x00080000) | (v_off & 0xff)))
+		_v2_push(operand, RDNA_S_WAITCNT_VM0)
+	elseif bits == shir.SH_OP_STORE_BINDLESS_U32 then
+		_v2_push2(operand, 0xdc708000, ((((v_dst & 0xff) << 8) | 0x00080000) | (v_off & 0xff)))
+	elseif bits == shir.SH_OP_ATOMIC_BINDLESS_U32 then
+		value = imm_v >> 24
+		first = 0xdcc98000
+		if value == 1 then
+			first = 0xdccd8000
+		elseif value == 2 then
+			first = 0xdcd98000
+		elseif value == 3 then
+			first = 0xdce18000
+		elseif value == 4 then
+			first = 0xdce58000
+		elseif value == 5 then
+			first = 0xdce98000
+		elseif value == 6 then
+			first = 0xdced8000
+		elseif value == 7 then
+			first = 0xdcc18000
+		end
+		_v2_push2(operand, first, ((((((v_dst & 0xffffffff) << 24) & 0xffffffff) | 0x00080000) | ((pv0 & 0xff) << 8)) | (v_off & 0xff)))
+		_v2_push(operand, RDNA_S_WAITCNT_VM0)
+	else
+		_v2_push2(operand, 0xdcc58000, (((((v_dst & 0xffffffff) << 24) & 0xffffffff) | (0x00080000 | ((SCR0 + 4) << 8))) | (v_off & 0xff)))
+		_v2_push(operand, RDNA_S_WAITCNT_VM0)
+	end
+	if is_nu ~= 0 then
+		_v2_push(operand, 0x897e067e)
+		_v2_push2(operand, (0xbf890000 | (((wf_hdr - ((operand as *RdnaV2Ctx).out_cnt + 1)) & 0xffffffff) & 0xffff)), 0xbefe0307)
+	end
+	if op_c ~= shir.SH_OP_STORE_BINDLESS_U32 then
+		_v2_store_dst(operand, ((operation as *shir.ShaderIrOp2).dst as u64), (v_dst & 0xffffffff))
+	end
+end
+
+export function lower_v2(desc: *const shir.ShaderLowerDesc): i64
+	local state: RdnaV2Ctx
+	local operand: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	local result: u64 = 0
+	local first: u64 = 0
+	local left: u64 = 0
+	local right: u64 = 0
+	local encoder: u64 = 0
+	local operation: u64 = 0
+	local saved: u64 = 0
+	local vs1: u64 = 0
+	local vd: u64 = 0
+	local ir2_p: u64 = 0
+	local art_p: u64 = 0
+	local used_hw: u64 = 0
+	local num_sp: u64 = 0
+	local op_idx: u64 = 0
+	local op_cnt: u64 = 0
+	local ops_base: u64 = 0
+	operand = desc as u64
+	if operand == 0 then
+		return -1
+	end
+	bits = (operand as *shir.ShaderLowerDesc).ir_ptr
+	ir2_p = bits
+	value = (operand as *shir.ShaderLowerDesc).artifact
+	art_p = value
+	if bits == 0 then
+		return -1
+	end
+	if value == 0 then
+		return -1
+	end
+	if ((bits as *shir.ShaderIr2).magic as u64) ~= shir.SHIR_V2_MAGIC then
+		return -1
+	end
+	first = (bits as *shir.ShaderIr2).count
+	left = (bits as *shir.ShaderIr2).ops
+	if first == 0 then
+		return -1
+	end
+	if left == 0 then
+		return -1
+	end
+	op_cnt = first
+	ops_base = left
+	first = (operand as *shir.ShaderLowerDesc).out_buf
+	left = (operand as *shir.ShaderLowerDesc).out_cap
+	if first == 0 then
+		return -1
+	end
+	if left < 4 then
+		return -2
+	end
+	encoder = &state as u64
+	local rdnaV2CtxPtr = encoder as *RdnaV2Ctx
+	rdnaV2CtxPtr.out_base = first
+	right = 0
+	rdnaV2CtxPtr.out_cnt = right
+	rdnaV2CtxPtr.out_cap = left >> 2
+	rdnaV2CtxPtr.cf_sp = right as u32
+	rdnaV2CtxPtr.err = right as u32
+	first = (bits as *shir.ShaderIr2).max_vreg as u64
+	rdnaV2CtxPtr.max_vreg = first as u32
+	left = (bits as *shir.ShaderIr2).stage as u64
+	rdnaV2CtxPtr.stage = left as u32
+	left = (bits as *shir.ShaderIr2).local_x as u64
+	rdnaV2CtxPtr.local_x = left as u32
+	left = (first & 0xffffffff) + 1
+	right = ((left << 2) + 7) & 0xfffffffffffffff8
+	saved = left << 3
+	vs1 = ((bits as *shir.ShaderIr2).cf_max_depth as u64) + 1
+	rdnaV2CtxPtr.cf_cap = vs1 as u32
+	first = (right + saved) + (vs1 << 4)
+	left = (operand as *shir.ShaderLowerDesc).scratch
+	if left == 0 then
+		return -2
+	end
+	if first > (operand as *shir.ShaderLowerDesc).scratch_bytes then
+		return -2
+	end
+	local rdnaV2CtxPtr2 = encoder as *RdnaV2Ctx
+	rdnaV2CtxPtr2.reg_map = left
+	rdnaV2CtxPtr2.cf_stack = (saved + right) + left
+	local used, spilled = shir.regalloc_linear_v2(bits as *const shir.ShaderIr2, HW_AVAIL as u32, left as *u32, (right + left) as *u32)
+	used_hw = used as u64
+	bits = (spilled as u64) & 0xffffffff
+	num_sp = bits
+	local shaderIr2Ptr = ir2_p as *shir.ShaderIr2
+	shaderIr2Ptr.spill_bytes = ((bits << 2) & 0xffffffff) as u32
+	op_idx = 0
+	while true do
+		bits = op_idx
+		if bits >= op_cnt then
+			break
+		end
+		operation = ops_base + ((bits << 4) + (bits << 2))
+		bits = (operation as *shir.ShaderIrOp2).op as u64
+		if bits >= shir.SH_OP_LOAD_PC_U32 then
+			if bits <= shir.SH_OP_STORE_BDA_U32 then
+				_v2_emit_bindless(encoder, operation)
+				if ((encoder as *RdnaV2Ctx).err as u64) ~= 0 then
+					return -2
+				end
+				bits = op_idx + 1
+				op_idx = bits
+				if bits >= op_cnt then
+					break
+				end
+				continue
+			end
+		end
+		if bits >= shir.SH_OP_GATHER_BINDLESS_2D then
+			if bits <= shir.SH_OP_GATHER_C_BINDLESS_2D then
+				_v2_emit_bindless(encoder, operation)
+				if ((encoder as *RdnaV2Ctx).err as u64) ~= 0 then
+					return -2
+				end
+				bits = op_idx + 1
+				op_idx = bits
+				if bits >= op_cnt then
+					break
+				end
+				continue
+			end
+		end
+		if bits == shir.SH_OP_END then
+			_v2_push(encoder, RDNA_S_ENDPGM)
+		elseif bits == shir.SH_OP_MOV_IMM then
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), SCR0) & 0xffffffff)
+			_v2_mov_imm(encoder, (vd & 0xffffffff), ((operation as *shir.ShaderIrOp2).imm32 as u64))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_MOV_REG then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_vop1(encoder, RDNA_VOP1_MOV_B32, (vd & 0xffffffff), ((saved & 0xffffffff) | 0x100))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_MOV_UNIFORM then
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), SCR0) & 0xffffffff)
+			_v2_push2(encoder, 0xf4000201, ((((((operation as *shir.ShaderIrOp2).src0 as u64) << 2) & 0xffffffff) & 0xfffff) | 0xfa000000))
+			_v2_push(encoder, RDNA_S_WAITCNT_LGKM0)
+			_v2_vop1(encoder, RDNA_VOP1_MOV_B32, (vd & 0xffffffff), 8)
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_MOV_SYS then
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), SCR0) & 0xffffffff)
+			right = (operation as *shir.ShaderIrOp2).src0 as u64
+			if right <= shir.SH_SYS_LOCAL_ID_Z then
+				_v2_vop1(encoder, RDNA_VOP1_MOV_B32, (vd & 0xffffffff), (right | 0x100))
+			elseif right <= shir.SH_SYS_WG_ID_Z then
+				_v2_vop1(encoder, RDNA_VOP1_MOV_B32, (vd & 0xffffffff), ((((right - shir.SH_SYS_WG_ID_X) & 0xffffffff) + RDNA_SGPR_WGID_X) & 0xffffffff))
+			elseif right <= shir.SH_SYS_GLOBAL_ID_Z then
+				saved = ((right & 0xffffffff) - shir.SH_SYS_GLOBAL_ID_X) & 0xffffffff
+				value = ir2_p
+				if saved == 0 then
+					left = (value as *shir.ShaderIr2).local_x as u64
+				elseif saved == 1 then
+					left = (value as *shir.ShaderIr2).local_y as u64
+				else
+					left = (value as *shir.ShaderIr2).local_z as u64
+				end
+				_v2_mov_imm(encoder, (SCR0 + 1), left)
+				_v2_push2(encoder, (0xd5690000 | vd), ((((saved & 0xffffffff) + RDNA_SGPR_WGID_X) & 0xffffffff) | ((0x100 | (SCR0 + 1)) << 9)))
+				_v2_vop2(encoder, RDNA_VOP2_ADD_NC_U32, (vd & 0xffffffff), ((((vd & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			else
+				_v2_vop1(encoder, RDNA_VOP1_MOV_B32, (vd & 0xffffffff), 0x100)
+			end
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_ADD_U32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_ADD_NC_U32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_MUL_U32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_push2(encoder, (0xd5690000 | vd), (((((vs1 & 0xffffffff) | 0x100) << 9) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_AND_U32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_AND_B32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_OR_U32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_OR_B32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_XOR_U32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_XOR_B32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_SHL_U32_IMM then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_LSHLREV_B32, (vd & 0xffffffff), ((((saved & 0xffffffff) << 16) & 0xffffffff) | (((((operation as *shir.ShaderIrOp2).imm32 as u64) & 31) + RDNA_SRC_INT0) & 0xffffffff)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_SHR_U32_IMM then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_LSHRREV_B32, (vd & 0xffffffff), ((((saved & 0xffffffff) << 16) & 0xffffffff) | (((((operation as *shir.ShaderIrOp2).imm32 as u64) & 31) + RDNA_SRC_INT0) & 0xffffffff)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_SHR_S32_IMM then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_ASHRREV_I32, (vd & 0xffffffff), ((((saved & 0xffffffff) << 16) & 0xffffffff) | (((((operation as *shir.ShaderIrOp2).imm32 as u64) & 31) + RDNA_SRC_INT0) & 0xffffffff)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_AND_U32_IMM then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_mov_imm(encoder, (SCR0 + 2), ((operation as *shir.ShaderIrOp2).imm32 as u64))
+			_v2_vop2(encoder, RDNA_VOP2_AND_B32, (vd & 0xffffffff), ((((SCR0 + 2) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_OR_U32_IMM then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_mov_imm(encoder, (SCR0 + 2), ((operation as *shir.ShaderIrOp2).imm32 as u64))
+			_v2_vop2(encoder, RDNA_VOP2_OR_B32, (vd & 0xffffffff), ((((SCR0 + 2) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_LOAD_U32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_push2(encoder, 0xf4080200, ((((((operation as *shir.ShaderIrOp2).src0 as u64) << 4) & 0xffffffff) & 0xfffff) | 0xfa000000))
+			_v2_push(encoder, RDNA_S_WAITCNT_LGKM0)
+			_v2_push2(encoder, 0xdc308000, (((((vd & 0xffffffff) << 24) & 0xffffffff) | 0x00080000) | saved))
+			_v2_push(encoder, RDNA_S_WAITCNT_VM0)
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_STORE_U32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_push2(encoder, 0xf4080200, ((((((operation as *shir.ShaderIrOp2).dst as u64) << 4) & 0xffffffff) & 0xfffff) | 0xfa000000))
+			_v2_push(encoder, RDNA_S_WAITCNT_LGKM0)
+			_v2_push2(encoder, 0xdc708000, (((((vs1 & 0xffffffff) << 8) & 0xffffffff) | 0x00080000) | saved))
+		elseif bits == shir.SH_OP_FSUB then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_SUB_F32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_FMIN then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_MIN_F32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_FMAX then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_MAX_F32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_DOT4_I8 or bits == shir.SH_OP_DOT4_U8 or bits == shir.SH_OP_FMA then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).imm32 as u64), (SCR0 + 2)) & 0xffffffff)
+			result = _v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 3))
+			left = (((vd & 0xffffffff) | 0x100) << 18) & 0xffffffff
+			bits = (operation as *shir.ShaderIrOp2).op as u64
+			if bits == shir.SH_OP_FMA then
+				first = 0xd54b0000
+			else
+				if bits == shir.SH_OP_DOT4_I8 then
+					first = 0xcc164000
+				else
+					first = 0xcc174000
+				end
+				left |= 0x18000000
+			end
+			_v2_push2(encoder, (first | result), ((left | ((((vs1 & 0xffffffff) | 0x100) << 9) & 0xffffffff)) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (result & 0xffffffff))
+		elseif bits == shir.SH_OP_FRCP then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_vop1(encoder, RDNA_VOP1_RCP_F32, (vd & 0xffffffff), ((saved & 0xffffffff) | 0x100))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_FSQRT then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_vop1(encoder, RDNA_VOP1_SQRT_F32, (vd & 0xffffffff), ((saved & 0xffffffff) | 0x100))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_U32_TO_F32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_vop1(encoder, RDNA_VOP1_CVT_F32_U32, (vd & 0xffffffff), ((saved & 0xffffffff) | 0x100))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_F32_TO_U32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_vop1(encoder, RDNA_VOP1_CVT_U32_F32, (vd & 0xffffffff), ((saved & 0xffffffff) | 0x100))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_SHARED_BYTES then
+		elseif bits == shir.SH_OP_FADD then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_ADD_F32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_FMUL then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_MUL_F32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_BARRIER then
+			_v2_push2(encoder, RDNA_S_WAITCNT_ALL, RDNA_S_BARRIER)
+		elseif bits == shir.SH_OP_IF then
+			bits = (encoder as *RdnaV2Ctx).cf_sp as u64
+			if bits >= ((encoder as *RdnaV2Ctx).cf_cap as u64) then
+				local rdnaV2CtxPtr3 = encoder as *RdnaV2Ctx
+				rdnaV2CtxPtr3.err = 1 as u32
+				if ((encoder as *RdnaV2Ctx).err as u64) ~= 0 then
+					return -2
+				end
+				bits = op_idx + 1
+				op_idx = bits
+				if bits >= op_cnt then
+					break
+				end
+				continue
+			end
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			bits = (operation as *shir.ShaderIrOp2).imm32 as u64
+			value = (bits & 0xffffffff) >> 8
+			bits &= 7
+			first = 0x7d800000
+			if value == shir.SH_CMPTYPE_F32 then
+				first = 0x7c000000
+			elseif value == shir.SH_CMPTYPE_S32 then
+				first = 0x7d000000
+			end
+			if bits == shir.SH_CMP_LT then
+				bits = 1
+			elseif bits == shir.SH_CMP_LE then
+				bits = 3
+			elseif bits == shir.SH_CMP_GT then
+				bits = 4
+			elseif bits == shir.SH_CMP_GE then
+				bits = 6
+			elseif bits == shir.SH_CMP_EQ then
+				bits = 2
+			else
+				bits = 5
+			end
+			first |= ((bits << 17) & 0xffffffff)
+			_v2_push2(encoder, ((first | ((vs1 & 0xff) << 9)) | ((saved & 0xff) | 0x100)), (((((((((encoder as *RdnaV2Ctx).cf_sp as u64) & 0xffffffff) & 31) + RDNA_SGPR_CF0) & 0xffffffff) << 16) & 0xffffffff) | 0xbe803c6a))
+			bits = (encoder as *RdnaV2Ctx).out_cnt
+			value = (encoder as *RdnaV2Ctx).cf_sp as u64
+			left = (value << 4) + (encoder as *RdnaV2Ctx).cf_stack
+			local data = left as *u32
+			data[0] = RDNA_CF_IF as u32
+			data[1] = bits as u32
+			data[2] = (((value & 31) + RDNA_SGPR_CF0) & 0xffffffff) as u32
+			local rdnaV2CtxPtr4 = encoder as *RdnaV2Ctx
+			rdnaV2CtxPtr4.cf_sp = ((value + 1) & 0xffffffff) as u32
+			_v2_push(encoder, RDNA_S_CB_EXECZ_BASE)
+		elseif bits == shir.SH_OP_ELSE then
+			value = (encoder as *RdnaV2Ctx).cf_sp as u64
+			if value == 0 then
+				return -3
+			end
+			left = (((value - 1) & 0xffffffff) << 4) + (encoder as *RdnaV2Ctx).cf_stack
+			saved = ((left + 4) as *u32)[0] as u64
+			_v2_push(encoder, (((((left + 8) as *u32)[0] as u64) & 0xffffffff) | 0x8a7e7e00))
+			right = ((((((encoder as *RdnaV2Ctx).out_cnt - 1) & 0xffffffff) - saved) & 0xffffffff) - 1) & 0xffffffff
+			if ((right & 0xffffffff) >> 15) ~= 0 then
+				local rdnaV2CtxPtr5 = encoder as *RdnaV2Ctx
+				rdnaV2CtxPtr5.err = 1 as u32
+				if ((encoder as *RdnaV2Ctx).err as u64) ~= 0 then
+					return -2
+				end
+				bits = op_idx + 1
+				op_idx = bits
+				if bits >= op_cnt then
+					break
+				end
+				continue
+			end
+			bits = (encoder as *RdnaV2Ctx).out_base + (saved << 2)
+			first = (((bits as *u32)[0] as u64) & 0xffff0000) | right
+			local data2 = bits as *u32
+			data2[0] = first as u32
+			left = ((((encoder as *RdnaV2Ctx).cf_sp as u64) - 1) & 0xffffffff) << 4
+			left += (encoder as *RdnaV2Ctx).cf_stack
+			bits = (encoder as *RdnaV2Ctx).out_cnt
+			local data3 = left as *u32
+			data3[1] = bits as u32
+			data3[0] = RDNA_CF_IF_ELSE as u32
+			_v2_push(encoder, RDNA_S_CB_EXECZ_BASE)
+		elseif bits == shir.SH_OP_ENDIF then
+			value = (encoder as *RdnaV2Ctx).cf_sp as u64
+			if value == 0 then
+				return -3
+			end
+			value = (value - 1) & 0xffffffff
+			local rdnaV2CtxPtr6 = encoder as *RdnaV2Ctx
+			rdnaV2CtxPtr6.cf_sp = value as u32
+			left = (value << 4) + (encoder as *RdnaV2Ctx).cf_stack
+			first = ((left + 4) as *u32)[0] as u64
+			vs1 = ((left + 8) as *u32)[0] as u64
+			right = ((((((encoder as *RdnaV2Ctx).out_cnt) & 0xffffffff) - first) & 0xffffffff) - 1) & 0xffffffff
+			if ((right & 0xffffffff) >> 15) ~= 0 then
+				local rdnaV2CtxPtr7 = encoder as *RdnaV2Ctx
+				rdnaV2CtxPtr7.err = 1 as u32
+				if ((encoder as *RdnaV2Ctx).err as u64) ~= 0 then
+					return -2
+				end
+				bits = op_idx + 1
+				op_idx = bits
+				if bits >= op_cnt then
+					break
+				end
+				continue
+			end
+			bits = (encoder as *RdnaV2Ctx).out_base + (first << 2)
+			left = (((bits as *u32)[0] as u64) & 0xffff0000) | right
+			local data4 = bits as *u32
+			data4[0] = left as u32
+			_v2_push(encoder, ((vs1 & 0xffffffff) | 0xbefe0300))
+		elseif bits == shir.SH_OP_WHILE_BEGIN then
+			bits = (encoder as *RdnaV2Ctx).cf_sp as u64
+			if bits >= ((encoder as *RdnaV2Ctx).cf_cap as u64) then
+				local rdnaV2CtxPtr8 = encoder as *RdnaV2Ctx
+				rdnaV2CtxPtr8.err = 1 as u32
+				if ((encoder as *RdnaV2Ctx).err as u64) ~= 0 then
+					return -2
+				end
+				bits = op_idx + 1
+				op_idx = bits
+				if bits >= op_cnt then
+					break
+				end
+				continue
+			end
+			first = ((bits & 31) + RDNA_SGPR_CF0) & 0xffffffff
+			vs1 = first & 0xffffffff
+			_v2_push(encoder, (((first << 16) & 0xffffffff) | 0xbe80037e))
+			bits = (encoder as *RdnaV2Ctx).out_cnt
+			value = (encoder as *RdnaV2Ctx).cf_sp as u64
+			left = (value << 4) + (encoder as *RdnaV2Ctx).cf_stack
+			local data5 = left as *u32
+			data5[0] = RDNA_CF_WHILE_HDR as u32
+			data5[1] = bits as u32
+			data5[2] = vs1 as u32
+			local rdnaV2CtxPtr9 = encoder as *RdnaV2Ctx
+			rdnaV2CtxPtr9.cf_sp = ((value + 1) & 0xffffffff) as u32
+		elseif bits == shir.SH_OP_WHILE_COND then
+			if ((encoder as *RdnaV2Ctx).cf_sp as u64) == 0 then
+				return -3
+			end
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			bits = (operation as *shir.ShaderIrOp2).imm32 as u64
+			value = (bits & 0xffffffff) >> 8
+			bits &= 7
+			first = 0x7d800000
+			if value == shir.SH_CMPTYPE_F32 then
+				first = 0x7c000000
+			elseif value == shir.SH_CMPTYPE_S32 then
+				first = 0x7d000000
+			end
+			if bits == shir.SH_CMP_LT then
+				bits = 1
+			elseif bits == shir.SH_CMP_LE then
+				bits = 3
+			elseif bits == shir.SH_CMP_GT then
+				bits = 4
+			elseif bits == shir.SH_CMP_GE then
+				bits = 6
+			elseif bits == shir.SH_CMP_EQ then
+				bits = 2
+			else
+				bits = 5
+			end
+			first |= ((bits << 17) & 0xffffffff)
+			_v2_push2(encoder, ((first | ((vs1 & 0xff) << 9)) | ((saved & 0xff) | 0x100)), 0x877e6a7e)
+			bits = (encoder as *RdnaV2Ctx).out_cnt
+			left = ((((encoder as *RdnaV2Ctx).cf_sp as u64) - 1) & 0xffffffff) << 4
+			local target11 = ((left + (encoder as *RdnaV2Ctx).cf_stack) + 12) as *u32
+			target11[0] = bits as u32
+			_v2_push(encoder, RDNA_S_CB_EXECZ_BASE)
+		elseif bits == shir.SH_OP_WHILE_END then
+			value = (encoder as *RdnaV2Ctx).cf_sp as u64
+			if value == 0 then
+				return -3
+			end
+			value = (value - 1) & 0xffffffff
+			local rdnaV2CtxPtr10 = encoder as *RdnaV2Ctx
+			rdnaV2CtxPtr10.cf_sp = value as u32
+			left = (value << 4) + (encoder as *RdnaV2Ctx).cf_stack
+			saved = ((left + 4) as *u32)[0] as u64
+			vs1 = ((left + 8) as *u32)[0] as u64
+			vd = ((left + 12) as *u32)[0] as u64
+			_v2_push(encoder, (((((saved & 0xffffffff) - ((encoder as *RdnaV2Ctx).out_cnt + 1)) & 0xffffffff) & 0xffff) | RDNA_S_BRANCH_BASE))
+			right = ((((((encoder as *RdnaV2Ctx).out_cnt) & 0xffffffff) - vd) & 0xffffffff) - 1) & 0xffffffff
+			if ((right & 0xffffffff) >> 15) ~= 0 then
+				local rdnaV2CtxPtr11 = encoder as *RdnaV2Ctx
+				rdnaV2CtxPtr11.err = 1 as u32
+				if ((encoder as *RdnaV2Ctx).err as u64) ~= 0 then
+					return -2
+				end
+				bits = op_idx + 1
+				op_idx = bits
+				if bits >= op_cnt then
+					break
+				end
+				continue
+			end
+			bits = (encoder as *RdnaV2Ctx).out_base + (vd << 2)
+			left = (((bits as *u32)[0] as u64) & 0xffff0000) | right
+			local data6 = bits as *u32
+			data6[0] = left as u32
+			_v2_push(encoder, ((vs1 & 0xffffffff) | 0xbefe0300))
+		elseif bits == shir.SH_OP_SUB_U32 then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vs1 = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (SCR0 + 1)) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 2)) & 0xffffffff)
+			_v2_vop2(encoder, RDNA_VOP2_SUB_NC_U32, (vd & 0xffffffff), ((((vs1 & 0xffffffff) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits == shir.SH_OP_ADD_U32_IMM then
+			saved = (_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src0 as u64), SCR0) & 0xffffffff)
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (SCR0 + 1)) & 0xffffffff)
+			_v2_mov_imm(encoder, (SCR0 + 2), ((operation as *shir.ShaderIrOp2).imm32 as u64))
+			_v2_vop2(encoder, RDNA_VOP2_ADD_NC_U32, (vd & 0xffffffff), ((((SCR0 + 2) << 16) & 0xffffffff) | (saved | 0x100)))
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		elseif bits >= shir.SH_OP_SUBGROUP_BALLOT then
+			if bits > shir.SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
+				return -3
+			end
+			if ((encoder as *RdnaV2Ctx).stage as u64) ~= shir.SH_STAGE_COMPUTE then
+				return -3
+			end
+			value = (encoder as *RdnaV2Ctx).max_vreg as u64
+			first = (operation as *shir.ShaderIrOp2).src0 as u64
+			left = (operation as *shir.ShaderIrOp2).dst as u64
+			if first > value then
+				return -1
+			end
+			if left > value then
+				return -1
+			end
+			if bits == shir.SH_OP_SUBGROUP_SHUFFLE then
+				if ((operation as *shir.ShaderIrOp2).src1 as u64) > value then
+					return -1
+				end
+			end
+			vs1 = (used_hw + RDNA_V0_BASE) & 0xffffffff
+			saved = (_v2_load_src(encoder, first, (vs1 & 0xffffffff)) & 0xffffffff)
+			vs1 = (vs1 + 1) & 0xffffffff
+			vd = (_v2_dst_reg(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vs1 & 0xffffffff)) & 0xffffffff)
+			bits = (operation as *shir.ShaderIrOp2).op as u64
+			if bits >= shir.SH_OP_SUBGROUP_ADD then
+				if _wave(encoder, ((((vd & 0xffffffff) << 8) & 0xffffffff) | saved), (((vs1 & 0xffffffff) + 1) & 0xffffffff), (((bits & 0xffffffff) - shir.SH_OP_SUBGROUP_ADD) & 0xffffffff)) == 0 then
+					return -2
+				end
+				_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+			end
+			if bits == shir.SH_OP_SUBGROUP_SHUFFLE then
+				vs1 = (vs1 + 1) & 0xffffffff
+				right = (((((_v2_load_src(encoder, ((operation as *shir.ShaderIrOp2).src1 as u64), (vs1 & 0xffffffff)) & 0xffffffff) << 16) & 0xffffffff) + (RDNA_SRC_INT0 + 2)) & 0xffffffff)
+				_v2_vop2(encoder, RDNA_VOP2_LSHLREV_B32, (vs1 & 0xffffffff), right)
+				saved = (saved << 8) & 0xffffffff
+				_v2_push2(encoder, _DS_BPERMUTE_B32, (((((vd & 0xffffffff) << 24) & 0xffffffff) | saved) | vs1))
+				_v2_push(encoder, RDNA_S_WAITCNT_LGKM0)
+				_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+			end
+			if bits == shir.SH_OP_SUBGROUP_BROADCAST_FIRST then
+				first = _READFIRSTLANE_VCC
+			else
+				saved = (saved << 9) & 0xffffffff
+				first = _VOPC_NE_U32_ZERO
+			end
+			_v2_push(encoder, (first | saved))
+			bits = (operation as *shir.ShaderIrOp2).op as u64
+			if bits == shir.SH_OP_SUBGROUP_COUNT then
+				_v2_push2(encoder, (_VOP3_BCNT_U32_B32 | vd), _VOP3_SRC_VCC_ZERO)
+			elseif bits == shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
+				_v2_push2(encoder, (_VOP3_MBCNT_LO_U32_B32 | vd), _VOP3_SRC_VCC_ZERO)
+			else
+				_v2_vop1(encoder, RDNA_VOP1_MOV_B32, (vd & 0xffffffff), RDNA_SGPR_VCC_LO)
+			end
+			_v2_store_dst(encoder, ((operation as *shir.ShaderIrOp2).dst as u64), (vd & 0xffffffff))
+		else
+			return -3
+		end
+		if ((encoder as *RdnaV2Ctx).err as u64) ~= 0 then
+			return -2
+		end
+		bits = op_idx + 1
+		op_idx = bits
+		if bits >= op_cnt then
+			break
+		end
+	end
+	while true do
+		if (((encoder as *RdnaV2Ctx).out_cnt) & (RDNA_CODE_ALIGN_DW - 1)) == 0 then
+			break
+		end
+		_v2_push(encoder, RDNA_S_NOP_0)
+		if ((encoder as *RdnaV2Ctx).err as u64) ~= 0 then
+			return -2
+		end
+		if 0 ~= 0 then
+			break
+		end
+	end
+	operand = art_p
+	bits = (encoder as *RdnaV2Ctx).out_cnt
+	value = bits << 2
+	local shaderArtifactPtr = operand as *shir.ShaderArtifact
+	shaderArtifactPtr.code_bytes = value
+	shaderArtifactPtr.instr_units = bits as u32
+	shaderArtifactPtr.full_regs = 256 as u32
+	left = ir2_p
+	first = (left as *shir.ShaderIr2).shared_bytes as u64
+	if first ~= 0 then
+		first = ((first + 511) & 0xffffffff) >> 9
+	end
+	local shaderArtifactPtr2 = operand as *shir.ShaderArtifact
+	shaderArtifactPtr2.const_vec4s = first as u32
+	shaderArtifactPtr2.buf_cbase = 0 as u32
+	shaderArtifactPtr2.user_cbase = 2 as u32
+	first = ((left as *shir.ShaderIr2).cf_max_depth as u64) & 0x7f
+	first |= ((((left as *shir.ShaderIr2).stage as u64) << 8) & 0xffffffff)
+	if num_sp ~= 0 then
+		first |= (1 << 16)
+	end
+	local shaderArtifactPtr3 = operand as *shir.ShaderArtifact
+	shaderArtifactPtr3.flags = first as u32
+	return value as i64
+end
+
+end

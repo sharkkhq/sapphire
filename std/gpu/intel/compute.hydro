@@ -1,0 +1,428 @@
+// std/gpu/intel/compute.hydro — Layer 1: Freestanding Intel Gen8..Xe3 Compute Dispatch & State Builder
+// Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/intel/mi_regs.asm), Layer 1 (std/gpu/intel/cmd.asm).
+// Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/intel/mi_regs.asm" as mi
+import "std/gpu/intel/cmd.asm" as icmd
+
+export const SURFACE_STATE_STRIDE: u64 = 64
+export const BINDING_TABLE_ALIGN: u64 = 32
+export const IDD_FLAG_BARRIER: u64 = 1 << 16
+export const IDD_REG_COUNT_SHIFT: u64 = 20
+
+region text, align=16
+
+export function mocs_for_gen(gen: u32): u32
+	local generation: u64 = 0
+	local result: u64 = 0
+	generation = (gen as u64) & 0xffffffff
+	if generation < mi.IntelGen.GEN9 then
+		result = 0x3c
+	elseif generation < mi.IntelGen.GEN12 then
+		result = mi.MOCS_GEN9_WB
+	elseif generation < mi.IntelGen.GEN125 then
+		result = mi.MOCS_GEN12_WB
+	elseif generation == mi.IntelGen.GEN127 then
+		result = mi.MOCS_MTL_WB
+	elseif generation < mi.IntelGen.XE2 then
+		result = mi.MOCS_DG2_WB
+	else
+		result = mi.MOCS_XE2_WB
+	end
+	return result as u32
+end
+
+export function pat_for_gen(gen: u32): u32
+	local generation: u64 = 0
+	local result: u64 = 0
+	generation = (gen as u64) & 0xffffffff
+	if generation < mi.IntelGen.GEN125 then
+		result = mi.PAT_GEN12_COH
+	elseif generation == mi.IntelGen.GEN127 then
+		result = mi.PAT_MTL_COH
+	elseif generation < mi.IntelGen.XE2 then
+		result = mi.PAT_DG2_COH
+	else
+		result = mi.PAT_XE2_COH
+	end
+	return result as u32
+end
+
+export function slm_enum_for_gen(slm_bytes: u32, gen: u32): u32
+	local slm: u64 = 0
+	local generation: u64 = 0
+	local bits: u64 = 0
+	local result: u64 = 0
+	bits = 0xffffffff
+	slm = (slm_bytes as u64) & bits
+	generation = (gen as u64) & bits
+	if slm == 0 then
+		return 0 as u32
+	end
+	slm = (slm - 1) >> 10
+	if generation < mi.IntelGen.GEN9 then
+		if slm <= 3 then
+			result = 1
+		elseif slm <= 7 then
+			result = 2
+		elseif slm <= 15 then
+			result = 4
+		elseif slm <= 31 then
+			result = 8
+		else
+			result = 16
+		end
+		return result as u32
+	end
+	if slm == 0 then
+		result = 1
+	elseif slm <= 1 then
+		result = 2
+	elseif slm <= 3 then
+		result = 3
+	elseif slm <= 7 then
+		result = 4
+	elseif slm <= 15 then
+		result = 5
+	elseif slm <= 31 then
+		result = 6
+	elseif slm <= 63 then
+		result = 7
+	elseif generation >= mi.IntelGen.XE2 then
+		if slm <= 95 then
+			result = 10
+		else
+			result = 11
+		end
+	else
+		result = 7
+	end
+	return result as u32
+end
+
+export function write_surface_state(out_state: *u8, gpu_va: u64, size_bytes: u32, mocs: u32): i64
+	local size: u64 = 0
+	local index: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	size = size_bytes as u64
+	if (out_state as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	size &= 0xffffffff
+	if size == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	index = 0
+	bits = 0
+	while index < 16 do
+		local target = ((out_state as u64) + index * 4) as *u32
+		target[0] = bits as u32
+		index += 1
+	end
+	local renderSurfaceStatePtr = (out_state as u64) as *mi.RenderSurfaceState
+	renderSurfaceStatePtr.dw0 = (mi.SURF_TYPE_BUFFER | mi.SURF_FMT_RAW) as u32
+	renderSurfaceStatePtr.dw1 = (((mocs as u64) & 0x3f) << 25) as u32
+	value = size - 1
+	renderSurfaceStatePtr.dw2 = ((value & 0x7f) | (((value >> 7) & 0x3fff) << 16)) as u32
+	renderSurfaceStatePtr.dw3 = (((value >> 21) & 0x7ff) << 21) as u32
+	renderSurfaceStatePtr.dw8 = gpu_va as u32
+	renderSurfaceStatePtr.dw9 = (gpu_va >> 32) as u32
+	return gt.GPU_OK as i64
+end
+
+export function write_binding_table(out_table: *u32, base_surface_off: u32, count: u32): i64
+	local base_off: u64 = 0
+	local countValue: u64 = 0
+	local index: u64 = 0
+	local bits: u64 = 0
+	base_off = base_surface_off as u64
+	countValue = count as u64
+	if (out_table as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	bits = 0xffffffff
+	base_off &= bits
+	countValue &= bits
+	if (base_off & 63) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	index = 0
+	bits = base_off
+	while index < countValue do
+		local target = ((out_table as u64) + index * 4) as *u32
+		target[0] = bits as u32
+		bits += SURFACE_STATE_STRIDE
+		index += 1
+	end
+	return gt.GPU_OK as i64
+end
+
+export function write_interface_descriptor_gen(out_desc: *u8, kernel_off: u64, binding_table_off: u32, threads_per_tg: u32, slm_bytes: u32, gen_and_flags: u32): i64
+	local p_bt: u64 = 0
+	local p_thr: u64 = 0
+	local p_slm: u64 = 0
+	local p_gf: u64 = 0
+	local out: u64 = 0
+	local kern: u64 = 0
+	local bt: u64 = 0
+	local thr: u64 = 0
+	local gf: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	local result: u64 = 0
+	p_bt = binding_table_off as u64
+	p_thr = threads_per_tg as u64
+	p_slm = slm_bytes as u64
+	p_gf = gen_and_flags as u64
+	if (out_desc as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	bits = 0xffffffff
+	p_bt &= bits
+	p_thr &= bits
+	p_slm &= bits
+	p_gf &= bits
+	if (kernel_off & 63) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (p_bt & 31) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	out = out_desc as u64
+	kern = kernel_off
+	bt = p_bt
+	thr = p_thr
+	gf = p_gf
+	result = slm_enum_for_gen(p_slm as u32, (gf & 0xffff) as u32) as u64
+	value = gf & 0xffff
+	if value <= mi.IntelGen.GEN12 then
+		local interfaceDescriptorPtr = out as *mi.InterfaceDescriptor
+		interfaceDescriptorPtr.kernel_start_lo = (kern & 0xffffffffffffffc0) as u32
+		interfaceDescriptorPtr.kernel_start_hi = ((kern >> 32) & 0xffff) as u32
+		bits = 0
+		interfaceDescriptorPtr.dw2 = bits as u32
+		interfaceDescriptorPtr.sampler_state_ptr = bits as u32
+		interfaceDescriptorPtr.binding_table_ptr = (bt & 0xffe0) as u32
+		interfaceDescriptorPtr.dw5 = (1 << 16) as u32
+		bits = (thr & 0x3ff) | ((result & 0x1f) << 16)
+		if (gf & IDD_FLAG_BARRIER) ~= 0 then
+			bits |= (1 << 21)
+		end
+		local interfaceDescriptorPtr2 = out as *mi.InterfaceDescriptor
+		interfaceDescriptorPtr2.dw6 = bits as u32
+		interfaceDescriptorPtr2.dw7 = 9 as u32
+	else
+		local interfaceDescriptorPtr3 = out as *mi.InterfaceDescriptor
+		interfaceDescriptorPtr3.kernel_start_lo = (kern & 0xffffffffffffffc0) as u32
+		interfaceDescriptorPtr3.kernel_start_hi = 0 as u32
+		if value >= mi.IntelGen.XE3 then
+			p_bt = (gf >> IDD_REG_COUNT_SHIFT) & 0xfff
+			if p_bt == 0 then
+				bits = 3
+			else
+				bits = ((p_bt + 31) >> 5) - 1
+				if bits > 31 then
+					bits = 31
+				end
+			end
+			bits <<= 26
+		else
+			bits = 0
+		end
+		local interfaceDescriptorPtr4 = out as *mi.InterfaceDescriptor
+		interfaceDescriptorPtr4.dw2 = bits as u32
+		interfaceDescriptorPtr4.sampler_state_ptr = 0 as u32
+		interfaceDescriptorPtr4.binding_table_ptr = (bt & 0x1fffe0) as u32
+		bits = (thr & 0x3ff) | ((result & 0x1f) << 16)
+		if (gf & IDD_FLAG_BARRIER) ~= 0 then
+			if value < mi.IntelGen.XE2 then
+				p_bt = (1 << 21) | (1 << 28)
+			else
+				p_bt = 1 << 28
+			end
+			bits |= p_bt
+		end
+		local interfaceDescriptorPtr5 = out as *mi.InterfaceDescriptor
+		interfaceDescriptorPtr5.dw5 = bits as u32
+		bits = 0
+		interfaceDescriptorPtr5.dw6 = bits as u32
+		interfaceDescriptorPtr5.dw7 = bits as u32
+	end
+	return gt.GPU_OK as i64
+end
+
+export function write_interface_descriptor(out_desc: *u8, kernel_off: u64, binding_table_off: u32, threads_per_tg: u32, slm_bytes: u32): i64
+	return write_interface_descriptor_gen(out_desc as *u8, kernel_off, binding_table_off as u32, threads_per_tg as u32, slm_bytes as u32, mi.IntelGen.GEN125 as u32)
+end
+
+export function emit_pipeline_select(stream: *u8): i64
+	return icmd.emit_dword(stream as *icmd.BatchStream, mi.CMD_PIPELINE_SELECT_GPGPU as u32)
+end
+
+export function emit_cfe_state(stream: *u8, max_threads: u32, scratch_bytes: u32): i64
+	local max_thr: u64 = 0
+	local scratch: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local capacity: u64 = 0
+	max_thr = max_threads as u64
+	scratch = scratch_bytes as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	capacity = 0xffffffff
+	max_thr &= capacity
+	scratch &= capacity
+	cursor = ((stream as u64) as *icmd.BatchStream).dwords
+	if ((((stream as u64) as *icmd.BatchStream).cap) - cursor) < 6 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = ((stream as u64) as *icmd.BatchStream).base
+	local data = base as *u32
+	data[cursor] = mi.CMD_CFE_STATE_HDR as u32
+	cursor += 1
+	data[cursor] = (scratch & 0xfffffffffffffc00) as u32
+	cursor += 1
+	data[cursor] = 0 as u32
+	cursor += 1
+	data[cursor] = ((max_thr & 0xffff) << 16) as u32
+	cursor += 1
+	capacity = 0
+	data[cursor] = capacity as u32
+	cursor += 1
+	data[cursor] = capacity as u32
+	local batchStreamPtr = (stream as u64) as *icmd.BatchStream
+	batchStreamPtr.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_dispatch_gen(stream: *u8, desc: *const u8, emit_flush: u32, gen: u32): i64
+	local p_st: u64 = 0
+	local p_desc: u64 = 0
+	local batch: u64 = 0
+	local descValue: u64 = 0
+	local flg: u64 = 0
+	local generation: u64 = 0
+	local saved_dw: u64 = 0
+	local result: u64 = 0
+	p_st = stream as u64
+	p_desc = desc as u64
+	if p_st == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if p_desc == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	batch = p_st
+	descValue = p_desc
+	flg = emit_flush as u64
+	generation = (gen as u64) & 0xffffffff
+	saved_dw = (batch as *icmd.BatchStream).dwords
+	if generation < mi.IntelGen.XE2 then
+		p_st = batch
+		if generation < mi.IntelGen.GEN9 then
+			p_desc = mi.CMD_PIPELINE_SELECT_GPGPU_GEN8
+		else
+			p_desc = mi.CMD_PIPELINE_SELECT_GPGPU
+		end
+		result = icmd.emit_dword(p_st as *icmd.BatchStream, p_desc as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr = batch as *icmd.BatchStream
+			batchStreamPtr.dwords = saved_dw
+			return result as i64
+		end
+	end
+	if generation >= mi.IntelGen.GEN125 then
+		result = icmd.emit_state_compute_mode(batch as *icmd.BatchStream, generation as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr2 = batch as *icmd.BatchStream
+			batchStreamPtr2.dwords = saved_dw
+			return result as i64
+		end
+		result = emit_cfe_state(batch as *u8, 64 as u32, 0 as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr3 = batch as *icmd.BatchStream
+			batchStreamPtr3.dwords = saved_dw
+			return result as i64
+		end
+		result = icmd.emit_compute_walker_gen(batch as *icmd.BatchStream, descValue as *const icmd.ComputeWalkerDesc, generation as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr4 = batch as *icmd.BatchStream
+			batchStreamPtr4.dwords = saved_dw
+			return result as i64
+		end
+	else
+		result = icmd.emit_media_vfe_state(batch as *icmd.BatchStream, 64 as u32, 1 as u32, 10 as u32, 0) as u64
+		if result ~= 0 then
+			local batchStreamPtr5 = batch as *icmd.BatchStream
+			batchStreamPtr5.dwords = saved_dw
+			return result as i64
+		end
+		result = icmd.emit_media_state_flush(batch as *icmd.BatchStream) as u64
+		if result ~= 0 then
+			local batchStreamPtr6 = batch as *icmd.BatchStream
+			batchStreamPtr6.dwords = saved_dw
+			return result as i64
+		end
+	end
+	if flg ~= 0 then
+		result = icmd.emit_pipe_control_gen(batch as *icmd.BatchStream, mi.PC_COMPUTE_FLUSH_FLAGS as u32, 0, 0 as u32, 0 as u32, generation as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr7 = batch as *icmd.BatchStream
+			batchStreamPtr7.dwords = saved_dw
+			return result as i64
+		end
+	end
+	return gt.GPU_OK as i64
+end
+
+export function emit_dispatch(stream: *u8, desc: *const u8, emit_flush: u32): i64
+	local batch: u64 = 0
+	local descValue: u64 = 0
+	local flg: u64 = 0
+	local saved_dw: u64 = 0
+	local result: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (desc as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	batch = stream as u64
+	descValue = desc as u64
+	flg = emit_flush as u64
+	saved_dw = (batch as *icmd.BatchStream).dwords
+	result = emit_pipeline_select(stream) as u64
+	if result ~= 0 then
+		local batchStreamPtr = batch as *icmd.BatchStream
+		batchStreamPtr.dwords = saved_dw
+		return result as i64
+	end
+	result = emit_cfe_state(batch as *u8, 64 as u32, 0 as u32) as u64
+	if result ~= 0 then
+		local batchStreamPtr2 = batch as *icmd.BatchStream
+		batchStreamPtr2.dwords = saved_dw
+		return result as i64
+	end
+	result = icmd.emit_compute_walker(batch as *icmd.BatchStream, descValue as *const icmd.ComputeWalkerDesc) as u64
+	if result ~= 0 then
+		local batchStreamPtr3 = batch as *icmd.BatchStream
+		batchStreamPtr3.dwords = saved_dw
+		return result as i64
+	end
+	if flg ~= 0 then
+		result = icmd.emit_pipe_control(batch as *icmd.BatchStream, mi.PC_COMPUTE_FLUSH_FLAGS as u32, 0, 0 as u32, 0 as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr4 = batch as *icmd.BatchStream
+			batchStreamPtr4.dwords = saved_dw
+			return result as i64
+		end
+	end
+	return gt.GPU_OK as i64
+end
+
+end

@@ -1,0 +1,824 @@
+// std/gpu/intel/gfx.hydro — Layer 1: Freestanding Intel Gen8..Xe3 3D Pipeline State & 3DPRIMITIVE Emitter
+// Dependencies: Layer 0 (std/gpu/types.asm, std/gpu/intel/mi_regs.asm), Layer 1 (std/gpu/intel/cmd.asm).
+// Strictly freestanding: 0 OS imports, 0 syscalls, 0 bytes emitted on import, dual-arch pin-safe.
+
+module_version 1, 0, 0
+
+import "std/gpu/types.asm" as gt
+import "std/gpu/intel/mi_regs.asm" as mi
+import "std/gpu/intel/cmd.asm" as icmd
+
+// Vertex buffer binding descriptor (24 bytes)
+export struct VertexBufferDesc
+	gpu_va: u64 // +0  vertex buffer GPU virtual address
+	size_bytes: u32 // +8  vertex buffer size in bytes
+	stride: u32 // +12 bytes per vertex pitch
+	slot: u32 // +16 vertex buffer slot index 0..31
+	_pad0: u32 // +20
+end
+const assert(sizeof(VertexBufferDesc) == 24)
+
+// 3DPRIMITIVE draw descriptor (32 bytes)
+export struct DrawDesc
+	topology: u32 // +0  mi.PrimTopology.* (e.g. TRILIST = 4)
+	vertex_count: u32 // +4  vertices (or indices) per instance
+	instance_count: u32 // +8  instance count (>= 1)
+	start_vertex: u32 // +12 starting vertex / index location
+	start_instance: u32 // +16 starting instance location
+	indexed: u32 // +20 0 = sequential, 1 = random indexed
+	base_vertex: i32 // +24 signed base vertex offset
+	_pad0: u32 // +28
+end
+const assert(sizeof(DrawDesc) == 32)
+
+region text, align=16
+
+export function emit_pipeline_3d(stream: *u8): i64
+	return icmd.emit_dword(stream as *icmd.BatchStream, mi.CMD_PIPELINE_SELECT_3D as u32)
+end
+
+export function emit_viewport_pointers(stream: *u8, cc_offset: u32, sf_clip_offset: u32): i64
+	local cc_off: u64 = 0
+	local sf_off: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local capacity: u64 = 0
+	cc_off = cc_offset as u64
+	sf_off = sf_clip_offset as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	capacity = 0xffffffff
+	cc_off &= capacity
+	sf_off &= capacity
+	if (cc_off & 31) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (sf_off & 63) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = ((stream as u64) as *icmd.BatchStream).dwords
+	if ((((stream as u64) as *icmd.BatchStream).cap) - cursor) < 4 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = ((stream as u64) as *icmd.BatchStream).base
+	local data = base as *u32
+	data[cursor] = mi.CMD_3DSTATE_VP_CC as u32
+	cursor += 1
+	data[cursor] = cc_off as u32
+	cursor += 1
+	data[cursor] = mi.CMD_3DSTATE_VP_SF_CLIP as u32
+	cursor += 1
+	data[cursor] = sf_off as u32
+	local batchStreamPtr = (stream as u64) as *icmd.BatchStream
+	batchStreamPtr.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_vertex_buffer(stream: *u8, vb: *const VertexBufferDesc): i64
+	local base: u64 = 0
+	local value: u64 = 0
+	local cursor: u64 = 0
+	local capacity: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (vb as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = ((stream as u64) as *icmd.BatchStream).dwords
+	if ((((stream as u64) as *icmd.BatchStream).cap) - cursor) < 5 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = ((stream as u64) as *icmd.BatchStream).base
+	local data = base as *u32
+	data[cursor] = mi.CMD_3DSTATE_VERTEX_BUFFERS as u32
+	cursor += 1
+	capacity = (((vb.slot as u64) & 0x3f) << 26) | mi.VB_ADDR_MODIFY_ENABLE
+	capacity |= ((vb.stride as u64) & 0xfff)
+	data[cursor] = capacity as u32
+	cursor += 1
+	value = (((vb as u64) + (offsetof(VertexBufferDesc, gpu_va) as u64)) as *u32)[0] as u64
+	data[cursor] = value as u32
+	cursor += 1
+	value = (((vb as u64) + (offsetof(VertexBufferDesc, gpu_va) as u64) + 4) as *u32)[0] as u64
+	data[cursor] = value as u32
+	cursor += 1
+	value = vb.size_bytes as u64
+	data[cursor] = value as u32
+	local batchStreamPtr = (stream as u64) as *icmd.BatchStream
+	batchStreamPtr.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_index_buffer(stream: *u8, idx_gpu_va: u64, size_bytes: u32, idx_type: u32): i64
+	local size: u64 = 0
+	local itype: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local capacity: u64 = 0
+	size = size_bytes as u64
+	itype = idx_type as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if idx_gpu_va == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	capacity = 0xffffffff
+	size &= capacity
+	itype &= capacity
+	if itype == gt.GPU_IDX_U8 then
+		return gt.GPU_ERR_UNSUPPORTED as i64
+	end
+	if itype ~= gt.GPU_IDX_U16 then
+		if itype ~= gt.GPU_IDX_U32 then
+			return gt.GPU_ERR_INVALID as i64
+		end
+	end
+	cursor = ((stream as u64) as *icmd.BatchStream).dwords
+	if ((((stream as u64) as *icmd.BatchStream).cap) - cursor) < 5 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = ((stream as u64) as *icmd.BatchStream).base
+	local data = base as *u32
+	data[cursor] = mi.CMD_3DSTATE_INDEX_BUFFER as u32
+	cursor += 1
+	capacity = mi.IDX_FMT_U16
+	if itype == gt.GPU_IDX_U32 then
+		capacity = mi.IDX_FMT_U32
+	end
+	local data2 = base as *u32
+	data2[cursor] = capacity as u32
+	cursor += 1
+	data2[cursor] = idx_gpu_va as u32
+	cursor += 1
+	data2[cursor] = (idx_gpu_va >> 32) as u32
+	cursor += 1
+	data2[cursor] = size as u32
+	local batchStreamPtr = (stream as u64) as *icmd.BatchStream
+	batchStreamPtr.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_shader_state_gen(stream: *u8, vs_offset: u64, ps_offset: u64, cull_mode: u32, gen: u32): i64
+	local cull: u64 = 0
+	local generation: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local index: u64 = 0
+	local bits: u64 = 0
+	cull = cull_mode as u64
+	generation = gen as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	bits = 0xffffffff
+	cull &= bits
+	generation &= bits
+	if (vs_offset & 63) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (ps_offset & 63) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = ((stream as u64) as *icmd.BatchStream).dwords
+	if ((((stream as u64) as *icmd.BatchStream).cap) - cursor) < 30 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = ((stream as u64) as *icmd.BatchStream).base + (cursor << 2)
+	index = 0
+	bits = 0
+	while index < 30 do
+		local data = base as *u32
+		data[index] = bits as u32
+		index += 1
+	end
+	local data2 = base as *u32
+	data2[0] = mi.CMD_3DSTATE_VS as u32
+	data2[1] = vs_offset as u32
+	data2[2] = (vs_offset >> 32) as u32
+	if generation >= mi.IntelGen.XE3 then
+		local data3 = base as *u32
+		data3[3] = 3 as u32
+	end
+	local data4 = base as *u32
+	data4[7] = 1 as u32
+	data4[9] = mi.CMD_3DSTATE_RASTER as u32
+	index = mi.RASTER_CULL_NONE
+	if cull == gt.GPU_CULL_BACK then
+		index = mi.RASTER_CULL_BACK
+	elseif cull == gt.GPU_CULL_FRONT then
+		index = mi.RASTER_CULL_FRONT
+	end
+	local data5 = base as *u32
+	data5[10] = index as u32
+	data5[14] = mi.CMD_3DSTATE_WM as u32
+	data5[16] = mi.CMD_3DSTATE_PS as u32
+	if generation >= mi.IntelGen.XE2 then
+		local data6 = base as *u32
+		data6[17] = (ps_offset | 1) as u32
+	else
+		local data7 = base as *u32
+		data7[17] = ps_offset as u32
+	end
+	local data8 = base as *u32
+	data8[18] = (ps_offset >> 32) as u32
+	if generation >= mi.IntelGen.XE3 then
+		local data9 = base as *u32
+		data9[19] = 3 as u32
+	end
+	if generation < mi.IntelGen.XE2 then
+		local data10 = base as *u32
+		data10[22] = 1 as u32
+	end
+	local data11 = base as *u32
+	data11[28] = mi.CMD_3DSTATE_PS_EXTRA as u32
+	data11[29] = (1 << 31) as u32
+	local batchStreamPtr = (stream as u64) as *icmd.BatchStream
+	batchStreamPtr.dwords = cursor + 30
+	return gt.GPU_OK as i64
+end
+
+export function emit_shader_state(stream: *u8, vs_offset: u64, ps_offset: u64, cull_mode: u32): i64
+	local cull: u64 = 0
+	local base: u64 = 0
+	local index: u64 = 0
+	local cursor: u64 = 0
+	local capacity: u64 = 0
+	cull = cull_mode as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cull &= 0xffffffff
+	if (vs_offset & 63) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (ps_offset & 63) ~= 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = ((stream as u64) as *icmd.BatchStream).dwords
+	if ((((stream as u64) as *icmd.BatchStream).cap) - cursor) < 28 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = ((stream as u64) as *icmd.BatchStream).base + (cursor << 2)
+	index = 0
+	capacity = 0
+	while index < 28 do
+		local data = base as *u32
+		data[index] = capacity as u32
+		index += 1
+	end
+	local data2 = base as *u32
+	data2[0] = mi.CMD_3DSTATE_VS as u32
+	data2[1] = vs_offset as u32
+	data2[2] = (vs_offset >> 32) as u32
+	data2[7] = 1 as u32
+	data2[9] = mi.CMD_3DSTATE_RASTER as u32
+	index = mi.RASTER_CULL_NONE
+	if cull == gt.GPU_CULL_BACK then
+		index = mi.RASTER_CULL_BACK
+	elseif cull == gt.GPU_CULL_FRONT then
+		index = mi.RASTER_CULL_FRONT
+	end
+	local data3 = base as *u32
+	data3[10] = index as u32
+	data3[14] = mi.CMD_3DSTATE_WM as u32
+	data3[16] = mi.CMD_3DSTATE_PS as u32
+	data3[17] = ps_offset as u32
+	data3[18] = (ps_offset >> 32) as u32
+	data3[22] = 1 as u32
+	local batchStreamPtr = (stream as u64) as *icmd.BatchStream
+	batchStreamPtr.dwords = cursor + 28
+	return gt.GPU_OK as i64
+end
+
+export function emit_primitive(stream: *u8, draw: *const DrawDesc): i64
+	local base: u64 = 0
+	local value: u64 = 0
+	local cursor: u64 = 0
+	local capacity: u64 = 0
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (draw as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	cursor = ((stream as u64) as *icmd.BatchStream).dwords
+	if ((((stream as u64) as *icmd.BatchStream).cap) - cursor) < 7 then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = ((stream as u64) as *icmd.BatchStream).base
+	local data = base as *u32
+	data[cursor] = mi.CMD_3DPRIMITIVE_HDR as u32
+	cursor += 1
+	capacity = (draw.topology as u64) & 0x3f
+	if (draw.indexed as u64) ~= 0 then
+		capacity |= mi.PRIM_ACCESS_RANDOM
+	end
+	local data2 = base as *u32
+	data2[cursor] = capacity as u32
+	cursor += 1
+	value = draw.vertex_count as u64
+	data2[cursor] = value as u32
+	cursor += 1
+	value = draw.start_vertex as u64
+	data2[cursor] = value as u32
+	cursor += 1
+	value = draw.instance_count as u64
+	if value == 0 then
+		value = 1
+	end
+	local data3 = base as *u32
+	data3[cursor] = value as u32
+	cursor += 1
+	value = draw.start_instance as u64
+	data3[cursor] = value as u32
+	cursor += 1
+	value = draw.base_vertex as u64
+	data3[cursor] = value as u32
+	local batchStreamPtr = (stream as u64) as *icmd.BatchStream
+	batchStreamPtr.dwords = cursor + 1
+	return gt.GPU_OK as i64
+end
+
+export function emit_depth_buffer_gen(stream: *u8, depth_gpu_va: u64, width: u32, height: u32, gen: u32, mocs: u32): i64
+	local w: u64 = 0
+	local h: u64 = 0
+	local generation: u64 = 0
+	local mocsValue: u64 = 0
+	local base: u64 = 0
+	local cursor: u64 = 0
+	local total_dw: u64 = 0
+	local bits: u64 = 0
+	local value: u64 = 0
+	w = width as u64
+	h = height as u64
+	generation = gen as u64
+	mocsValue = mocs as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if depth_gpu_va == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	bits = 0xffffffff
+	w &= bits
+	h &= bits
+	generation &= bits
+	mocsValue &= 0x3f
+	if w == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if h == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if generation == mi.IntelGen.GEN125 then
+		total_dw = 10
+	elseif generation == mi.IntelGen.GEN127 then
+		total_dw = 10
+	else
+		total_dw = 8
+	end
+	cursor = ((stream as u64) as *icmd.BatchStream).dwords
+	if (((stream as u64) as *icmd.BatchStream).cap - cursor) < total_dw then
+		return gt.GPU_ERR_OVERFLOW as i64
+	end
+	base = ((stream as u64) as *icmd.BatchStream).base
+	if total_dw == 10 then
+		bits = mi.CMD_3DSTATE_DEPTH_BUFFER_XE
+	else
+		bits = mi.CMD_3DSTATE_DEPTH_BUFFER
+	end
+	local data = base as *u32
+	data[cursor] = bits as u32
+	cursor += 1
+	bits = w << 2
+	if generation >= mi.IntelGen.GEN125 then
+		bits = (bits + 127) & 0xffffffffffffff80
+	end
+	bits = (bits - 1) & 0x3ffff
+	if generation < mi.IntelGen.GEN12 then
+		value = (1 << 29) | (1 << 28) | (1 << 18)
+	else
+		value = (1 << 29) | (1 << 28) | mi.DEPTH_FMT_D32_FLOAT
+	end
+	local data2 = base as *u32
+	data2[cursor] = (bits | value) as u32
+	cursor += 1
+	data2[cursor] = depth_gpu_va as u32
+	cursor += 1
+	data2[cursor] = (depth_gpu_va >> 32) as u32
+	cursor += 1
+	bits = (w - 1) & 0x3fff
+	value = (h - 1) & 0x3fff
+	if generation < mi.IntelGen.GEN12 then
+		bits <<= 4
+		value <<= 18
+	else
+		bits <<= 1
+		value <<= 17
+	end
+	local data3 = base as *u32
+	data3[cursor] = (bits | value) as u32
+	cursor += 1
+	data3[cursor] = (mocsValue << 1) as u32
+	cursor += 1
+	if generation >= mi.IntelGen.GEN125 then
+		bits = mi.DEPTH_TILE4
+	else
+		bits = 0
+	end
+	local data4 = base as *u32
+	data4[cursor] = bits as u32
+	cursor += 1
+	bits = 0
+	data4[cursor] = bits as u32
+	cursor += 1
+	if total_dw == 10 then
+		local data5 = base as *u32
+		data5[cursor] = bits as u32
+		cursor += 1
+		data5[cursor] = bits as u32
+		cursor += 1
+	end
+	local batchStreamPtr = (stream as u64) as *icmd.BatchStream
+	batchStreamPtr.dwords = cursor
+	return gt.GPU_OK as i64
+end
+
+export function emit_depth_buffer(stream: *u8, depth_gpu_va: u64, width: u32, height: u32): i64
+	return emit_depth_buffer_gen(stream as *u8, depth_gpu_va, width as u32, height as u32, mi.IntelGen.GEN12 as u32, mi.MOCS_GEN12_WB as u32)
+end
+
+export function write_rt_surface_state(out_surf: *mi.RenderSurfaceState, pass: *const u8): i64
+	local fmt: u64 = 0
+	local value: u64 = 0
+	local bits: u64 = 0
+	local valueBits: u64 = 0
+	if (out_surf as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if (pass as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	bits = ((pass as u64) as *gt.GpuRenderPass).color_swap as u64
+	if bits == gt.GPU_COLOR_RGBA8 then
+		fmt = mi.SURF_FMT_R8G8B8A8_UNORM
+	elseif bits == gt.GPU_COLOR_BGRA8 then
+		fmt = mi.SURF_FMT_B8G8R8A8_UNORM
+	elseif bits == gt.GPU_COLOR_RGBA16F then
+		fmt = 0x040 << 18
+	elseif bits == gt.GPU_COLOR_R32_UINT then
+		fmt = 0x0d7 << 18
+	else
+		return gt.GPU_ERR_INVALID as i64
+	end
+	valueBits = ((pass as u64) as *gt.GpuRenderPass).color_gpu_va
+	if valueBits == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	bits = 0
+	value = 0
+	while bits < 16 do
+		local target = ((out_surf as u64) + bits * 4) as *u32
+		target[0] = value as u32
+		bits += 1
+	end
+	local renderSurfaceStatePtr = out_surf
+	renderSurfaceStatePtr.dw0 = ((mi.SURF_TYPE_2D | mi.SURF_VALIGN_4 | mi.SURF_HALIGN_4) | fmt) as u32
+	renderSurfaceStatePtr.dw1 = (mi.MOCS_GEN12_WB << 25) as u32
+	bits = ((pass as u64) as *gt.GpuRenderPass).width as u64
+	if bits == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	value = ((pass as u64) as *gt.GpuRenderPass).height as u64
+	if value == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	local renderSurfaceStatePtr2 = out_surf
+	renderSurfaceStatePtr2.dw2 = ((((value - 1) & 0x3fff) << 16) | ((bits - 1) & 0x3fff)) as u32
+	value = ((pass as u64) as *gt.GpuRenderPass).color_pitch as u64
+	if value == 0 then
+		value = ((pass as u64) as *gt.GpuRenderPass).width as u64
+		if (((pass as u64) as *gt.GpuRenderPass).color_swap as u64) == gt.GPU_COLOR_RGBA16F then
+			value <<= 3
+		else
+			value <<= 2
+		end
+	end
+	local renderSurfaceStatePtr3 = out_surf
+	renderSurfaceStatePtr3.dw3 = ((value - 1) & 0x3ffff) as u32
+	renderSurfaceStatePtr3.dw7 = mi.SURF_SCS_RGBA as u32
+	renderSurfaceStatePtr3.dw8 = valueBits as u32
+	renderSurfaceStatePtr3.dw9 = (valueBits >> 32) as u32
+	return gt.GPU_OK as i64
+end
+
+export function emit_render_pass_gen(stream: *u8, pass: *const u8, gen: u32): i64
+	local slot_vb: VertexBufferDesc
+	local slot_draw: DrawDesc
+	local p_st: u64 = 0
+	local p_pass: u64 = 0
+	local left: u64 = 0
+	local right: u64 = 0
+	local extra: u64 = 0
+	local literal: u64 = 0
+	local batch: u64 = 0
+	local passValue: u64 = 0
+	local generation: u64 = 0
+	local saved_dw: u64 = 0
+	local bits: u64 = 0
+	local result: u64 = 0
+	p_st = stream as u64
+	p_pass = pass as u64
+	left = gen as u64
+	if p_st == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if p_pass == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	batch = p_st
+	passValue = p_pass
+	generation = left & 0xffffffff
+	saved_dw = (batch as *icmd.BatchStream).dwords
+	bits = (passValue as *gt.GpuRenderPass).color_swap as u64
+	if bits == gt.GPU_COLOR_NONE then
+		if (passValue as *gt.GpuRenderPass).depth_gpu_va == 0 then
+			local batchStreamPtr = batch as *icmd.BatchStream
+			batchStreamPtr.dwords = saved_dw
+			return gt.GPU_ERR_INVALID as i64
+		end
+	elseif bits > gt.GPU_COLOR_R32_UINT then
+		local batchStreamPtr2 = batch as *icmd.BatchStream
+		batchStreamPtr2.dwords = saved_dw
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if generation < mi.IntelGen.XE2 then
+		p_st = batch
+		if generation < mi.IntelGen.GEN9 then
+			p_pass = mi.CMD_PIPELINE_SELECT_3D_GEN8
+		else
+			p_pass = mi.CMD_PIPELINE_SELECT_3D
+		end
+		result = icmd.emit_dword(p_st as *icmd.BatchStream, p_pass as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr3 = batch as *icmd.BatchStream
+			batchStreamPtr3.dwords = saved_dw
+			return result as i64
+		end
+	end
+	p_pass = (passValue as *gt.GpuRenderPass).depth_gpu_va
+	if p_pass ~= 0 then
+		p_st = batch
+		left = (passValue as *gt.GpuRenderPass).width as u64
+		right = (passValue as *gt.GpuRenderPass).height as u64
+		extra = generation
+		if generation < mi.IntelGen.GEN9 then
+			literal = 0x3c
+		elseif generation < mi.IntelGen.GEN12 then
+			literal = mi.MOCS_GEN9_WB
+		elseif generation < mi.IntelGen.GEN125 then
+			literal = mi.MOCS_GEN12_WB
+		elseif generation == mi.IntelGen.GEN127 then
+			literal = mi.MOCS_MTL_WB
+		elseif generation < mi.IntelGen.XE2 then
+			literal = mi.MOCS_DG2_WB
+		else
+			literal = mi.MOCS_XE2_WB
+		end
+		result = emit_depth_buffer_gen(p_st as *u8, p_pass, left as u32, right as u32, extra as u32, literal as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr4 = batch as *icmd.BatchStream
+			batchStreamPtr4.dwords = saved_dw
+			return result as i64
+		end
+	end
+	p_pass = (passValue as *gt.GpuRenderPass).vs_gpu_va
+	left = (passValue as *gt.GpuRenderPass).fs_gpu_va
+	result = emit_shader_state_gen(batch as *u8, p_pass, left, (passValue as *gt.GpuRenderPass).cull_mode, generation as u32) as u64
+	if result ~= 0 then
+		local batchStreamPtr5 = batch as *icmd.BatchStream
+		batchStreamPtr5.dwords = saved_dw
+		return result as i64
+	end
+	result = emit_viewport_pointers(batch as *u8, 0 as u32, 0 as u32) as u64
+	if result ~= 0 then
+		local batchStreamPtr6 = batch as *icmd.BatchStream
+		batchStreamPtr6.dwords = saved_dw
+		return result as i64
+	end
+	bits = (passValue as *gt.GpuRenderPass).vb_gpu_va
+	if bits ~= 0 then
+		slot_vb.gpu_va = bits
+		slot_vb.stride = (passValue as *gt.GpuRenderPass).vb_stride
+		bits = (passValue as *gt.GpuRenderPass).vertex_count as u64
+		slot_vb.size_bytes = (bits * ((passValue as *gt.GpuRenderPass).vb_stride as u64)) as u32
+		bits = 0
+		slot_vb.slot = bits as u32
+		slot_vb._pad0 = bits as u32
+		result = emit_vertex_buffer(batch as *u8, (&slot_vb as u64) as *const VertexBufferDesc) as u64
+		if result ~= 0 then
+			local batchStreamPtr7 = batch as *icmd.BatchStream
+			batchStreamPtr7.dwords = saved_dw
+			return result as i64
+		end
+	end
+	bits = (passValue as *gt.GpuRenderPass).idx_type as u64
+	if bits ~= gt.GPU_IDX_NONE then
+		p_pass = (passValue as *gt.GpuRenderPass).idx_gpu_va
+		if p_pass == 0 then
+			local batchStreamPtr8 = batch as *icmd.BatchStream
+			batchStreamPtr8.dwords = saved_dw
+			return gt.GPU_ERR_INVALID as i64
+		end
+		left = (passValue as *gt.GpuRenderPass).vertex_count as u64
+		if bits == gt.GPU_IDX_U16 then
+			left <<= 1
+		elseif bits == gt.GPU_IDX_U32 then
+			left <<= 2
+		elseif bits == gt.GPU_IDX_U8 then
+			local batchStreamPtr9 = batch as *icmd.BatchStream
+			batchStreamPtr9.dwords = saved_dw
+			return gt.GPU_ERR_UNSUPPORTED as i64
+		else
+			local batchStreamPtr10 = batch as *icmd.BatchStream
+			batchStreamPtr10.dwords = saved_dw
+			return gt.GPU_ERR_INVALID as i64
+		end
+		result = emit_index_buffer(batch as *u8, p_pass, left as u32, bits as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr11 = batch as *icmd.BatchStream
+			batchStreamPtr11.dwords = saved_dw
+			return result as i64
+		end
+	end
+	if (((passValue as *gt.GpuRenderPass).pass_flags as u64) & gt.GPU_PASS_STATE_ONLY) == 0 then
+		slot_draw.topology = mi.PrimTopology.TRILIST as u32
+		slot_draw.vertex_count = (passValue as *gt.GpuRenderPass).vertex_count
+		slot_draw.instance_count = 1 as u32
+		bits = 0
+		slot_draw.start_vertex = bits as u32
+		slot_draw.start_instance = bits as u32
+		slot_draw.base_vertex = bits as i32
+		slot_draw._pad0 = bits as u32
+		if ((passValue as *gt.GpuRenderPass).idx_type as u64) ~= gt.GPU_IDX_NONE then
+			bits = 1
+		else
+			bits = 0
+		end
+		slot_draw.indexed = bits as u32
+		result = emit_primitive(batch as *u8, (&slot_draw as u64) as *const DrawDesc) as u64
+		if result ~= 0 then
+			local batchStreamPtr12 = batch as *icmd.BatchStream
+			batchStreamPtr12.dwords = saved_dw
+			return result as i64
+		end
+	end
+	if (((passValue as *gt.GpuRenderPass).pass_flags as u64) & gt.GPU_PASS_NO_FLUSH) == 0 then
+		result = icmd.emit_pipe_control_gen(batch as *icmd.BatchStream, mi.PC_GFX_FLUSH_FLAGS as u32, 0, 0 as u32, 0 as u32, generation as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr13 = batch as *icmd.BatchStream
+			batchStreamPtr13.dwords = saved_dw
+			return result as i64
+		end
+	end
+	return gt.GPU_OK as i64
+end
+
+export function emit_render_pass(stream: *u8, pass: *const u8): i64
+	local slot_vb: VertexBufferDesc
+	local slot_draw: DrawDesc
+	local p_pass: u64 = 0
+	local left: u64 = 0
+	local batch: u64 = 0
+	local passValue: u64 = 0
+	local saved_dw: u64 = 0
+	local bits: u64 = 0
+	local result: u64 = 0
+	p_pass = pass as u64
+	if (stream as u64) == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	if p_pass == 0 then
+		return gt.GPU_ERR_INVALID as i64
+	end
+	batch = stream as u64
+	passValue = p_pass
+	saved_dw = (batch as *icmd.BatchStream).dwords
+	bits = (passValue as *gt.GpuRenderPass).color_swap as u64
+	if bits == gt.GPU_COLOR_NONE then
+		if (passValue as *gt.GpuRenderPass).depth_gpu_va == 0 then
+			local batchStreamPtr = batch as *icmd.BatchStream
+			batchStreamPtr.dwords = saved_dw
+			return gt.GPU_ERR_INVALID as i64
+		end
+	elseif bits > gt.GPU_COLOR_R32_UINT then
+		local batchStreamPtr2 = batch as *icmd.BatchStream
+		batchStreamPtr2.dwords = saved_dw
+		return gt.GPU_ERR_INVALID as i64
+	end
+	result = emit_pipeline_3d(stream) as u64
+	if result ~= 0 then
+		local batchStreamPtr3 = batch as *icmd.BatchStream
+		batchStreamPtr3.dwords = saved_dw
+		return result as i64
+	end
+	p_pass = (passValue as *gt.GpuRenderPass).depth_gpu_va
+	if p_pass ~= 0 then
+		left = (passValue as *gt.GpuRenderPass).width as u64
+		result = emit_depth_buffer(batch as *u8, p_pass, left as u32, (passValue as *gt.GpuRenderPass).height) as u64
+		if result ~= 0 then
+			local batchStreamPtr4 = batch as *icmd.BatchStream
+			batchStreamPtr4.dwords = saved_dw
+			return result as i64
+		end
+	end
+	p_pass = (passValue as *gt.GpuRenderPass).vs_gpu_va
+	left = (passValue as *gt.GpuRenderPass).fs_gpu_va
+	result = emit_shader_state(batch as *u8, p_pass, left, (passValue as *gt.GpuRenderPass).cull_mode) as u64
+	if result ~= 0 then
+		local batchStreamPtr5 = batch as *icmd.BatchStream
+		batchStreamPtr5.dwords = saved_dw
+		return result as i64
+	end
+	bits = (passValue as *gt.GpuRenderPass).vb_gpu_va
+	if bits ~= 0 then
+		slot_vb.gpu_va = bits
+		slot_vb.stride = (passValue as *gt.GpuRenderPass).vb_stride
+		bits = (passValue as *gt.GpuRenderPass).vertex_count as u64
+		slot_vb.size_bytes = (bits * ((passValue as *gt.GpuRenderPass).vb_stride as u64)) as u32
+		bits = 0
+		slot_vb.slot = bits as u32
+		slot_vb._pad0 = bits as u32
+		result = emit_vertex_buffer(batch as *u8, (&slot_vb as u64) as *const VertexBufferDesc) as u64
+		if result ~= 0 then
+			local batchStreamPtr6 = batch as *icmd.BatchStream
+			batchStreamPtr6.dwords = saved_dw
+			return result as i64
+		end
+	end
+	bits = (passValue as *gt.GpuRenderPass).idx_type as u64
+	if bits ~= gt.GPU_IDX_NONE then
+		p_pass = (passValue as *gt.GpuRenderPass).idx_gpu_va
+		if p_pass == 0 then
+			local batchStreamPtr7 = batch as *icmd.BatchStream
+			batchStreamPtr7.dwords = saved_dw
+			return gt.GPU_ERR_INVALID as i64
+		end
+		left = (passValue as *gt.GpuRenderPass).vertex_count as u64
+		if bits == gt.GPU_IDX_U16 then
+			left <<= 1
+		elseif bits == gt.GPU_IDX_U32 then
+			left <<= 2
+		elseif bits == gt.GPU_IDX_U8 then
+			local batchStreamPtr8 = batch as *icmd.BatchStream
+			batchStreamPtr8.dwords = saved_dw
+			return gt.GPU_ERR_UNSUPPORTED as i64
+		else
+			local batchStreamPtr9 = batch as *icmd.BatchStream
+			batchStreamPtr9.dwords = saved_dw
+			return gt.GPU_ERR_INVALID as i64
+		end
+		result = emit_index_buffer(batch as *u8, p_pass, left as u32, bits as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr10 = batch as *icmd.BatchStream
+			batchStreamPtr10.dwords = saved_dw
+			return result as i64
+		end
+	end
+	if (((passValue as *gt.GpuRenderPass).pass_flags as u64) & gt.GPU_PASS_STATE_ONLY) == 0 then
+		slot_draw.topology = mi.PrimTopology.TRILIST as u32
+		slot_draw.vertex_count = (passValue as *gt.GpuRenderPass).vertex_count
+		slot_draw.instance_count = 1 as u32
+		bits = 0
+		slot_draw.start_vertex = bits as u32
+		slot_draw.start_instance = bits as u32
+		slot_draw.base_vertex = bits as i32
+		slot_draw._pad0 = bits as u32
+		if ((passValue as *gt.GpuRenderPass).idx_type as u64) ~= gt.GPU_IDX_NONE then
+			bits = 1
+		else
+			bits = 0
+		end
+		slot_draw.indexed = bits as u32
+		result = emit_primitive(batch as *u8, (&slot_draw as u64) as *const DrawDesc) as u64
+		if result ~= 0 then
+			local batchStreamPtr11 = batch as *icmd.BatchStream
+			batchStreamPtr11.dwords = saved_dw
+			return result as i64
+		end
+	end
+	if (((passValue as *gt.GpuRenderPass).pass_flags as u64) & gt.GPU_PASS_NO_FLUSH) == 0 then
+		result = icmd.emit_pipe_control(batch as *icmd.BatchStream, mi.PC_GFX_FLUSH_FLAGS as u32, 0, 0 as u32, 0 as u32) as u64
+		if result ~= 0 then
+			local batchStreamPtr12 = batch as *icmd.BatchStream
+			batchStreamPtr12.dwords = saved_dw
+			return result as i64
+		end
+	end
+	return gt.GPU_OK as i64
+end
+
+end
