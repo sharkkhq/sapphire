@@ -1,0 +1,2241 @@
+// Freestanding bounded scans. Lengths count elements, not bytes, for u16.
+module_version 1, 0, 0
+
+export struct MemNeedle
+	ptr: u64
+	len: u64
+	rare1_off: u32
+	rare2_off: u32
+end
+const assert(sizeof(MemNeedle) == 24)
+const assert(offsetof(MemNeedle, ptr) == 0)
+const assert(offsetof(MemNeedle, len) == 8)
+const assert(offsetof(MemNeedle, rare1_off) == 16)
+const assert(offsetof(MemNeedle, rare2_off) == 20)
+
+export struct TeddyTable
+	lo0: [16]u8
+	hi0: [16]u8
+	lo1: [16]u8
+	hi1: [16]u8
+end
+const assert(sizeof(TeddyTable) == 64)
+const assert(offsetof(TeddyTable, lo0) == 0)
+const assert(offsetof(TeddyTable, hi0) == 16)
+const assert(offsetof(TeddyTable, lo1) == 32)
+const assert(offsetof(TeddyTable, hi1) == 48)
+
+region rodata, align=16
+	asm [=[
+// Byte frequency ranks (lower is rarer), followed by classifier constants.
+_byte_freq:
+	// 0x00..0x0F
+	byte 55, 52, 51, 50, 49, 48, 47, 46, 45, 103, 242, 66, 67, 229, 44, 43
+	// 0x10..0x1F
+	byte 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27
+	// 0x20..0x2F (' ' .. '/')
+	byte 255, 81, 180, 120, 82, 83, 95, 155, 175, 176, 130, 110, 215, 200, 225, 165
+	// 0x30..0x3F ('0' .. '?')
+	byte 195, 190, 178, 170, 162, 160, 158, 154, 156, 152, 172, 168, 145, 185, 146, 90
+	// 0x40..0x4F ('@' .. 'O')
+	byte 78, 140, 115, 138, 128, 148, 118, 112, 122, 135, 70, 88, 126, 124, 132, 130
+	// 0x50..0x5F ('P' .. '_')
+	byte 125, 65, 134, 142, 144, 108, 86, 106, 75, 92, 62, 140, 116, 141, 72, 198
+	// 0x60..0x6F ('`' .. 'o')
+	byte 74, 245, 182, 218, 222, 252, 196, 192, 228, 240, 105, 150, 224, 208, 241, 244
+	// 0x70..0x7F ('p' .. DEL)
+	byte 205, 98, 238, 239, 248, 214, 164, 186, 129, 194, 102, 150, 112, 151, 80, 26
+	// 0x80..0xFF (non-ASCII / UTF-8 continuation & lead bytes: rarer than ASCII text)
+	byte 60, 58, 57, 56, 54, 53, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40
+	byte 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24
+	byte 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10
+	byte 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5
+	byte 18, 17, 45, 50, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11
+	byte 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1
+	byte 30, 28, 35, 25, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9
+	byte 22, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1, 1, 1, 1
+
+_mask_0f_16:
+	byte 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f
+	byte 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f, 0x0f
+_jstr_qt_16:
+	byte 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22
+	byte 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22
+_jstr_bs_16:
+	byte 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c
+	byte 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c, 0x5c
+_jstr_ctl_16:
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+_ws_20_16:
+	byte 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20
+	byte 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20
+_ws_09_16:
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+_ws_0a_16:
+	byte 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a
+	byte 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a
+_ws_0d_16:
+_ws_0d_32:
+	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
+	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
+	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
+	byte 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d, 0x0d
+_jstr16_ctl_16:
+_jstr16_ctl_32:
+	byte 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00
+	byte 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00
+	byte 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00
+	byte 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00, 0x1f, 0x00
+_jstr16_qt_16:
+_jstr16_qt_32:
+	byte 0x22, 0x00, 0x22, 0x00, 0x22, 0x00, 0x22, 0x00
+	byte 0x22, 0x00, 0x22, 0x00, 0x22, 0x00, 0x22, 0x00
+	byte 0x22, 0x00, 0x22, 0x00, 0x22, 0x00, 0x22, 0x00
+	byte 0x22, 0x00, 0x22, 0x00, 0x22, 0x00, 0x22, 0x00
+_jstr16_bs_16:
+_jstr16_bs_32:
+	byte 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00
+	byte 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00
+	byte 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00
+	byte 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00, 0x5c, 0x00
+_jstr16_smask_16:
+_jstr16_smask_32:
+	byte 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8
+	byte 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8
+	byte 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8
+	byte 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8, 0x00, 0xf8
+_jstr16_surr_16:
+_jstr16_surr_32:
+	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
+	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
+	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
+	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
+_bare_key_lut:
+	// 0x00..0x1F
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	// 0x20..0x2F ('-' = 0x2D)
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0
+	// 0x30..0x3F ('0'..'9')
+	byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0
+	// 0x40..0x4F ('A'..'O')
+	byte 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	// 0x50..0x5F ('P'..'Z', '_' = 0x5F)
+	byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1
+	// 0x60..0x6F ('a'..'o')
+	byte 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	// 0x70..0x7F ('p'..'z')
+	byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0
+	// 0x80..0xFF
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+_ws_09_32:
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+_bk_1f_16:
+_bk_1f_32:
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+_bk_50_16:
+_bk_50_32:
+	byte 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50
+	byte 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50
+	byte 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50
+	byte 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50
+_bk_9a_16:
+_bk_9a_32:
+	byte 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a
+	byte 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a
+	byte 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a
+	byte 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a
+_bk_8a_16:
+_bk_8a_32:
+	byte 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a
+	byte 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a
+	byte 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a
+	byte 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a
+_bk_2d_16:
+_bk_2d_32:
+	byte 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d
+	byte 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d
+	byte 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d
+	byte 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d
+_bk_5f_16:
+_bk_5f_32:
+	byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+	byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+	byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+	byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+_tstr_7f_16:
+_tstr_7f_32:
+	byte 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f
+	byte 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f
+	byte 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f
+	byte 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f
+_lstr_27_16:
+_lstr_27_32:
+	byte 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27
+	byte 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27
+	byte 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27
+	byte 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27
+]=]
+end
+
+region _escape, align=16
+inline function _hex(n: u8): u8
+	if n < 10 then return n + 48 end
+	return n + 87
+end
+
+// Never write a partial escape when the remaining space is too short.
+function _write_byte(dst: *u8, space: usize, c: u8): usize
+	if c >= 32 and c ~= 34 and c ~= 92 and c ~= 127 then
+		if space == 0 then return 0 end
+		dst[0] = c
+		return 1
+	end
+	local escape: u8 = 0
+	if c == 34 or c == 92 then escape = c
+	elseif c == 8 then escape = 98
+	elseif c == 9 then escape = 116
+	elseif c == 10 then escape = 110
+	elseif c == 12 then escape = 102
+	elseif c == 13 then escape = 114 end
+	if escape ~= 0 then
+		if space < 2 then return 0 end
+		dst[0] = 92
+		dst[1] = escape
+		return 2
+	end
+	if space < 6 then return 0 end
+	dst[0] = 92
+	dst[1] = 117
+	dst[2] = 48
+	dst[3] = 48
+	dst[4] = _hex(c >> 4)
+	dst[5] = _hex(c & 15)
+	return 6
+end
+end
+
+region text, align=16
+asm [=[emit_once _escape]=]
+
+export function mem_needle_init(out: *MemNeedle, ptr: *const u8, len: usize)
+	out.ptr = ptr as u64
+	out.len = len as u64
+	local first: usize = 0
+	local second: usize = 0
+	if len > 1 then
+		local address: u64 = 0
+		asm portable (out(t = address @ abi.ret0), clobber()) [=[
+			addr.near @t, _byte_freq
+		]=]
+		local rank = address as *const u8
+		// Seed with both endpoints; ties keep the earlier choice.
+		second = len - 1
+		if rank[ptr[second]] < rank[ptr[first]] then
+			first = second
+			second = 0
+		end
+		local i: usize = 1
+		while i < len - 1 do
+			local r = rank[ptr[i]]
+			if r < rank[ptr[first]] then
+				second = first
+				first = i
+			elseif r < rank[ptr[second]] and ptr[i] ~= ptr[first] then
+				second = i
+			end
+			i += 1
+		end
+	end
+	out.rare1_off = first as u32
+	out.rare2_off = second as u32
+end
+
+export function teddy_init(tbl: *TeddyTable)
+	local words = tbl as *u64
+	for i in 0 ..< 8 do words[i] = 0 end
+end
+
+export function teddy_add(tbl: *TeddyTable, bucket: u64, b0: u8, b1: u8)
+	local bit = ((1 as u64) << (bucket & 7)) as u8
+	tbl.lo0[b0 & 15] |= bit
+	tbl.hi0[b0 >> 4] |= bit
+	tbl.lo1[b1 & 15] |= bit
+	tbl.hi1[b1 >> 4] |= bit
+end
+
+export function find_byte_scalar(ptr: *const u8, len: usize, b0: u8): (usize, bool)
+	for i in 0 ..< len do
+		if ptr[i] == b0 then return i, true end
+	end
+	return 0, false
+end
+
+export function find_byte2_scalar(ptr: *const u8, len: usize, b0: u8, b1: u8): (usize, bool)
+	for i in 0 ..< len do
+		local c = ptr[i]
+		if c == b0 or c == b1 then return i, true end
+	end
+	return 0, false
+end
+
+export function find_byte3_scalar(ptr: *const u8, len: usize, packed_b012: u32): (usize, bool)
+	local first = packed_b012 as u8
+	local second = (packed_b012 >> 8) as u8
+	local third = (packed_b012 >> 16) as u8
+	for i in 0 ..< len do
+		local c = ptr[i]
+		if c == first or c == second or c == third then return i, true end
+	end
+	return 0, false
+end
+
+export function find_mem_scalar(hay: *const u8, hay_len: usize, nd: *const MemNeedle): (usize, bool)
+	local n = nd.len as usize
+	if n == 0 then return 0, true end
+	if hay_len < n then return 0, false end
+	local needle = nd.ptr as *const u8
+	local a = nd.rare1_off as usize
+	local b = nd.rare2_off as usize
+	local first = needle[a]
+	local second = needle[b]
+	for i in 0 ..< hay_len - n + 1 do
+		if hay[i + a] == first and hay[i + b] == second then
+			local j: usize = 0
+			while j < n and hay[i + j] == needle[j] do j += 1 end
+			if j == n then return i, true end
+		end
+	end
+	return 0, false
+end
+
+export function find_mem_raw_scalar(hay: *const u8, hay_len: usize, needle: *const u8, needle_len: usize): (usize, bool)
+	if needle_len == 0 then return 0, true end
+	if hay_len < needle_len then return 0, false end
+	if needle_len == 1 then
+		local pos, found = find_byte_scalar(hay, hay_len, needle[0])
+		return pos, found
+	end
+	local nd: MemNeedle
+	nd.ptr = needle as u64
+	nd.len = needle_len as u64
+	nd.rare1_off = 0
+	nd.rare2_off = (needle_len - 1) as u32
+	local index, ok = find_mem_scalar(hay, hay_len, &nd)
+	return index, ok
+end
+
+export function teddy_1mask_scalar(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	for i in 0 ..< hay_len do
+		local c = hay[i]
+		local mask = tbl.lo0[c & 15] & tbl.hi0[c >> 4]
+		if mask ~= 0 then return i, mask as u64 end
+	end
+	return 0, 0
+end
+
+export function teddy_2mask_scalar(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	if hay_len < 2 then return 0, 0 end
+	for i in 0 ..< hay_len - 1 do
+		local c = hay[i]
+		local mask = tbl.lo0[c & 15] & tbl.hi0[c >> 4]
+		if mask ~= 0 then
+			local d = hay[i + 1]
+			mask &= tbl.lo1[d & 15] & tbl.hi1[d >> 4]
+			if mask ~= 0 then return i, mask as u64 end
+		end
+	end
+	return 0, 0
+end
+
+export function is_ascii_scalar(ptr: *const u8, len: usize): bool
+	local i: usize = 0
+	while len - i >= 8 do
+		if ((&ptr[i] as *const u64)[0] & 0x8080808080808080) ~= 0 then return false end
+		i += 8
+	end
+	while i < len do
+		if ptr[i] >= 128 then return false end
+		i += 1
+	end
+	return true
+end
+
+export function scan_ident_ascii(ptr: *const u8, len: usize): usize
+	for i in 0 ..< len do
+		local c = ptr[i]
+		local lower = c | 32
+		if (lower < 97 or lower > 122) and (c < 48 or c > 57) and c ~= 95 and c ~= 36 then return i end
+	end
+	return len
+end
+
+export function scan_json_str(ptr: *const u8, len: usize): usize
+	for i in 0 ..< len do
+		local c = ptr[i]
+		if c < 32 or c == 34 or c == 92 then return i end
+	end
+	return len
+end
+
+export function scan_json_escape_scalar(ptr: *const u8, len: usize): usize
+	return scan_json_str(ptr, len)
+end
+
+export function skip_json_ws(ptr: *const u8, len: usize): usize
+	for i in 0 ..< len do
+		local c = ptr[i]
+		if c ~= 32 and c ~= 9 and c ~= 10 and c ~= 13 then return i end
+	end
+	return len
+end
+
+export function scan_json_str_u16(ptr: *const u16, len: usize): usize
+	for i in 0 ..< len do
+		local c = ptr[i]
+		if c < 32 or c == 34 or c == 92 or (c >> 11) == 27 then return i end
+	end
+	return len
+end
+
+export function scan_bare_key(ptr: *const u8, len: usize): usize
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr.near @t, _bare_key_lut
+	]=]
+	local valid = address as *const u8
+	for i in 0 ..< len do
+		if valid[ptr[i]] == 0 then return i end
+	end
+	return len
+end
+
+export function scan_toml_str(ptr: *const u8, len: usize): usize
+	for i in 0 ..< len do
+		local c = ptr[i]
+		if c < 32 or c == 34 or c == 92 or c == 127 then return i end
+	end
+	return len
+end
+
+export function scan_lit_str(ptr: *const u8, len: usize): usize
+	for i in 0 ..< len do
+		local c = ptr[i]
+		if (c < 32 and c ~= 9) or c == 39 or c == 127 then return i end
+	end
+	return len
+end
+
+export function copy_escape_quoted(dst: *u8, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if (src as usize) == 0 or (dst as usize) == 0 or dst_cap < src_len then return 0, false end
+	local written: usize = 0
+	for i in 0 ..< src_len do
+		local count = _write_byte(&dst[written], dst_cap - written, src[i])
+		if count == 0 then return 0, false end
+		written += count
+	end
+	return written, true
+end
+end
+
+// Hydro emits conservative abi.volatile contracts for vector code. Give
+// assembly callers the narrower vector sets they rely on. Sapphire proves
+// both these bounds and the generated contracts against the same bodies.
+asm [=[
+if_arch aarch64
+	contract find_byte
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v6, flags
+		stack_net 0
+	end
+	contract find_byte2
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract find_byte3
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract find_mem
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract find_mem_raw
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract is_ascii
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract _scan_json_str_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v6, flags
+		stack_net 0
+	end
+	contract scan_json_str_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v6, flags
+		stack_net 0
+	end
+	contract scan_json_escape_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v6, flags
+		stack_net 0
+	end
+	contract _skip_json_ws_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v6, flags
+		stack_net 0
+	end
+	contract skip_json_ws_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v6, flags
+		stack_net 0
+	end
+	contract _scan_json_str_u16_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract scan_json_str_u16_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract _scan_bare_key_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v7, v16..v17, flags
+		stack_net 0
+	end
+	contract scan_bare_key_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v7, v16..v17, flags
+		stack_net 0
+	end
+	contract _scan_toml_str_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract scan_toml_str_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract _scan_lit_str_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract scan_lit_str_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract copy_escape_quoted_simd
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract _buckets16
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs none
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract _teddy_1mask16
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract _teddy_2mask16
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract teddy_1mask
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+	contract teddy_2mask
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, v0..v7, flags
+		stack_net 0
+	end
+else
+	contract find_byte
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract find_byte2
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract find_byte3
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract find_mem
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract find_mem_raw
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract is_ascii
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract _scan_json_str_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract scan_json_str_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract scan_json_escape_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract _skip_json_ws_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract skip_json_ws_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract _scan_json_str_u16_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract scan_json_str_u16_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract _scan_bare_key_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract scan_bare_key_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract _scan_toml_str_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract scan_toml_str_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract _scan_lit_str_mask16
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract scan_lit_str_simd
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract copy_escape_quoted_simd
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract find_byte_avx2
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract find_byte2_avx2
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract find_byte3_avx2
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract find_mem_avx2
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract find_mem_raw_avx2
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract is_ascii_avx2
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract _scan_json_str_mask32
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract scan_json_str_avx2
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract scan_json_escape_avx2
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract _skip_json_ws_mask32
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract skip_json_ws_avx2
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract _scan_json_str_u16_mask32
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract scan_json_str_u16_avx2
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract _scan_bare_key_mask32
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract scan_bare_key_avx2
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract _scan_toml_str_mask32
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract scan_toml_str_avx2
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract _scan_lit_str_mask32
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract scan_lit_str_avx2
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract copy_escape_quoted_avx2
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract _buckets32
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs none
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract teddy_1mask_avx2
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract teddy_2mask_avx2
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, ymm0..ymm5, flags
+		stack_net 0
+	end
+	contract _buckets16
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs none
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract _teddy_1mask16
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract _teddy_2mask16
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract teddy_1mask_sse41
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+	contract teddy_2mask_sse41
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, xmm0..xmm5, flags
+		stack_net 0
+	end
+end
+]=]
+
+// Hydro byte vectors have no lane comparisons. Bind just the packed
+// predicates, leaving mask extraction, candidate order and bounds in Hydro.
+region _simd128, allow_simd, align=16
+asm [=[emit_once _escape]=]
+
+export function find_byte(ptr: *const u8, len: usize, b0: u8): (usize, bool)
+	local keys: [1]u8x16
+	keys[0] = u8x16(b0)
+	local i: usize = 0
+	while len - i >= 16 do
+		local hits: u8x16
+		asm portable (in(data = &ptr[i] @ abi.arg0, values = &keys[0] @ abi.arg1, result = &hits @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch aarch64
+				ldr q3, [@data]
+				ldr q0, [@values]
+				cmeq v0.16b, v3.16b, v0.16b
+				str q0, [@result]
+			elseif_arch x86
+				movdqu xmm3, oword [@data]
+				movdqu xmm0, oword [@values]
+				pcmpeqb xmm0, xmm3
+				movdqu oword [@result], xmm0
+			end
+		]=]
+		local mask = movemask(hits)
+		if mask ~= 0 then return i + (ctz32(mask) as usize), true end
+		i += 16
+	end
+	while i < len do
+		if ptr[i] == b0 then return i, true end
+		i += 1
+	end
+	return 0, false
+end
+
+export function find_byte2(ptr: *const u8, len: usize, b0: u8, b1: u8): (usize, bool)
+	local keys: [2]u8x16
+	keys[0] = u8x16(b0)
+	keys[1] = u8x16(b1)
+	local i: usize = 0
+	while len - i >= 16 do
+		local hits: u8x16
+		asm portable (in(data = &ptr[i] @ abi.arg0, values = &keys[0] @ abi.arg1, result = &hits @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch aarch64
+				ldr q3, [@data]
+				ldr q0, [@values]
+				cmeq v0.16b, v3.16b, v0.16b
+				ldr q1, [@values, 16]
+				cmeq v1.16b, v3.16b, v1.16b
+				orr v0.16b, v0.16b, v1.16b
+				str q0, [@result]
+			elseif_arch x86
+				movdqu xmm3, oword [@data]
+				movdqu xmm0, oword [@values]
+				pcmpeqb xmm0, xmm3
+				movdqu xmm1, oword [@values + 16]
+				pcmpeqb xmm1, xmm3
+				por xmm0, xmm1
+				movdqu oword [@result], xmm0
+			end
+		]=]
+		local mask = movemask(hits)
+		if mask ~= 0 then return i + (ctz32(mask) as usize), true end
+		i += 16
+	end
+	while i < len do
+		local c = ptr[i]
+		if c == b0 or c == b1 then return i, true end
+		i += 1
+	end
+	return 0, false
+end
+
+export function find_byte3(ptr: *const u8, len: usize, packed_b012: u32): (usize, bool)
+	local first = packed_b012 as u8
+	local second = (packed_b012 >> 8) as u8
+	local third = (packed_b012 >> 16) as u8
+	local keys: [3]u8x16
+	keys[0] = u8x16(first)
+	keys[1] = u8x16(second)
+	keys[2] = u8x16(third)
+	local i: usize = 0
+	while len - i >= 16 do
+		local hits: u8x16
+		asm portable (in(data = &ptr[i] @ abi.arg0, values = &keys[0] @ abi.arg1, result = &hits @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch aarch64
+				ldr q3, [@data]
+				ldr q0, [@values]
+				cmeq v0.16b, v3.16b, v0.16b
+				ldr q1, [@values, 16]
+				cmeq v1.16b, v3.16b, v1.16b
+				orr v0.16b, v0.16b, v1.16b
+				ldr q2, [@values, 32]
+				cmeq v2.16b, v3.16b, v2.16b
+				orr v0.16b, v0.16b, v2.16b
+				str q0, [@result]
+			elseif_arch x86
+				movdqu xmm3, oword [@data]
+				movdqu xmm0, oword [@values]
+				pcmpeqb xmm0, xmm3
+				movdqu xmm1, oword [@values + 16]
+				pcmpeqb xmm1, xmm3
+				por xmm0, xmm1
+				movdqu xmm2, oword [@values + 32]
+				pcmpeqb xmm2, xmm3
+				por xmm0, xmm2
+				movdqu oword [@result], xmm0
+			end
+		]=]
+		local mask = movemask(hits)
+		if mask ~= 0 then return i + (ctz32(mask) as usize), true end
+		i += 16
+	end
+	while i < len do
+		local c = ptr[i]
+		if c == first or c == second or c == third then return i, true end
+		i += 1
+	end
+	return 0, false
+end
+
+export function find_mem(hay: *const u8, hay_len: usize, nd: *const MemNeedle): (usize, bool)
+	local n = nd.len as usize
+	if n == 0 then return 0, true end
+	if hay_len < n then return 0, false end
+	local needle = nd.ptr as *const u8
+	local a = nd.rare1_off as usize
+	local b = nd.rare2_off as usize
+	local first = needle[a]
+	local second = needle[b]
+	local keys: [2]u8x16
+	keys[0] = u8x16(first)
+	keys[1] = u8x16(second)
+	local starts = hay_len - n + 1
+	local i: usize = 0
+	while starts - i >= 16 do
+		local hits: u8x16
+		asm portable (in(left = &hay[i + a] @ abi.arg0, right = &hay[i + b] @ abi.arg1, values = &keys[0] @ abi.arg2, result = &hits @ abi.arg3), clobber(abi.volatile, flags)) [=[
+			if_arch aarch64
+				ldr q3, [@left]
+				ldr q0, [@values]
+				cmeq v0.16b, v3.16b, v0.16b
+				ldr q3, [@right]
+				ldr q1, [@values, 16]
+				cmeq v1.16b, v3.16b, v1.16b
+				and v0.16b, v0.16b, v1.16b
+				str q0, [@result]
+			elseif_arch x86
+				movdqu xmm3, oword [@left]
+				movdqu xmm0, oword [@values]
+				pcmpeqb xmm0, xmm3
+				movdqu xmm3, oword [@right]
+				movdqu xmm1, oword [@values + 16]
+				pcmpeqb xmm1, xmm3
+				pand xmm0, xmm1
+				movdqu oword [@result], xmm0
+			end
+		]=]
+		local mask = movemask(hits)
+		while mask ~= 0 do
+			local pos = i + (ctz32(mask) as usize)
+			local j: usize = 0
+			while j < n and hay[pos + j] == needle[j] do j += 1 end
+			if j == n then return pos, true end
+			mask = clear_lowest_bit32(mask)
+		end
+		i += 16
+	end
+	while i < starts do
+		if hay[i + a] == first and hay[i + b] == second then
+			local j: usize = 0
+			while j < n and hay[i + j] == needle[j] do j += 1 end
+			if j == n then return i, true end
+		end
+		i += 1
+	end
+	return 0, false
+end
+
+export function find_mem_raw(hay: *const u8, hay_len: usize, needle: *const u8, needle_len: usize): (usize, bool)
+	if needle_len == 0 then return 0, true end
+	if hay_len < needle_len then return 0, false end
+	if needle_len == 1 then
+		local pos, found = find_byte(hay, hay_len, needle[0])
+		return pos, found
+	end
+	local nd: MemNeedle
+	nd.ptr = needle as u64
+	nd.len = needle_len as u64
+	nd.rare1_off = 0
+	nd.rare2_off = (needle_len - 1) as u32
+	local index, ok = find_mem(hay, hay_len, &nd)
+	return index, ok
+end
+
+export function is_ascii(ptr: *const u8, len: usize): bool
+	local i: usize = 0
+	while len - i >= 16 do
+		if movemask((&ptr[i] as *const u8x16)[0]) ~= 0 then return false end
+		i += 16
+	end
+	while i < len do
+		if ptr[i] >= 128 then return false end
+		i += 1
+	end
+	return true
+end
+
+function _scan_json_str_mask16(p: *const u8): u32
+	local hits: u8x16
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			mov w2, 0x22
+			dup v0.16b, w2
+			mov w2, 0x5c
+			dup v1.16b, w2
+			mov w2, 0x20
+			dup v2.16b, w2
+			ldr q3, [@data]
+			cmeq v4.16b, v3.16b, v0.16b
+			cmeq v5.16b, v3.16b, v1.16b
+			cmhi v6.16b, v2.16b, v3.16b
+			orr v4.16b, v4.16b, v5.16b
+			orr v4.16b, v4.16b, v6.16b
+			str q4, [@result]
+		elseif_arch x86
+			movdqa xmm0, oword [rip + _jstr_qt_16]
+			movdqa xmm1, oword [rip + _jstr_bs_16]
+			movdqa xmm2, oword [rip + _jstr_ctl_16]
+			movdqu xmm3, oword [@data]
+			movdqa xmm4, xmm3
+			pminub xmm4, xmm2
+			pcmpeqb xmm4, xmm3
+			movdqa xmm5, xmm3
+			pcmpeqb xmm5, xmm0
+			pcmpeqb xmm3, xmm1
+			por xmm4, xmm5
+			por xmm4, xmm3
+			movdqu oword [@result], xmm4
+		end
+	]=]
+	return movemask(hits)
+end
+
+export function scan_json_str_simd(ptr: *const u8, len: usize): usize
+	local i: usize = 0
+	while len - i >= 16 do
+		local mask = _scan_json_str_mask16(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 16
+	end
+	while i < len do
+		local c = ptr[i]
+		if c < 32 or c == 34 or c == 92 then return i end
+		i += 1
+	end
+	return len
+end
+
+export function scan_json_escape_simd(ptr: *const u8, len: usize): usize
+	return scan_json_str_simd(ptr, len)
+end
+
+function _skip_json_ws_mask16(p: *const u8): u32
+	local hits: u8x16
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			mov w2, 0x20
+			dup v0.16b, w2
+			mov w2, 0x09
+			dup v1.16b, w2
+			mov w2, 0x0a
+			dup v2.16b, w2
+			mov w2, 0x0d
+			dup v3.16b, w2
+			ldr q4, [@data]
+			cmeq v5.16b, v4.16b, v0.16b
+			cmeq v6.16b, v4.16b, v1.16b
+			orr v5.16b, v5.16b, v6.16b
+			cmeq v6.16b, v4.16b, v2.16b
+			orr v5.16b, v5.16b, v6.16b
+			cmeq v6.16b, v4.16b, v3.16b
+			orr v5.16b, v5.16b, v6.16b
+			str q5, [@result]
+		elseif_arch x86
+			movdqa xmm0, oword [rip + _ws_20_16]
+			movdqa xmm1, oword [rip + _ws_09_16]
+			movdqa xmm2, oword [rip + _ws_0a_16]
+			movdqu xmm3, oword [@data]
+			movdqa xmm4, xmm3
+			pcmpeqb xmm4, xmm0
+			movdqa xmm5, xmm3
+			pcmpeqb xmm5, xmm1
+			por xmm4, xmm5
+			movdqa xmm5, xmm3
+			pcmpeqb xmm5, xmm2
+			por xmm4, xmm5
+			pcmpeqb xmm3, oword [rip + _ws_0d_16]
+			por xmm4, xmm3
+			movdqu oword [@result], xmm4
+		end
+	]=]
+	return movemask(hits) ^ 0xffff
+end
+
+export function skip_json_ws_simd(ptr: *const u8, len: usize): usize
+	local i: usize = 0
+	while len - i >= 16 do
+		local mask = _skip_json_ws_mask16(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 16
+	end
+	while i < len do
+		local c = ptr[i]
+		if c ~= 32 and c ~= 9 and c ~= 10 and c ~= 13 then return i end
+		i += 1
+	end
+	return len
+end
+
+function _scan_json_str_u16_mask16(p: *const u16): u32
+	local hits: u8x16
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			mov w2, 0x22
+			dup v0.8h, w2
+			mov w2, 0x5c
+			dup v1.8h, w2
+			mov w2, 0x20
+			dup v2.8h, w2
+			mov w2, 0x1b
+			dup v7.8h, w2
+			ldr q3, [@data]
+			cmeq v4.8h, v3.8h, v0.8h
+			cmeq v5.8h, v3.8h, v1.8h
+			cmhi v6.8h, v2.8h, v3.8h
+			orr v4.16b, v4.16b, v5.16b
+			orr v4.16b, v4.16b, v6.16b
+			ushr v5.8h, v3.8h, 11
+			cmeq v5.8h, v5.8h, v7.8h
+			orr v4.16b, v4.16b, v5.16b
+			str q4, [@result]
+		elseif_arch x86
+			pxor xmm0, xmm0
+			movdqa xmm1, oword [rip + _jstr16_ctl_16]
+			movdqa xmm2, oword [rip + _jstr16_smask_16]
+			movdqu xmm3, oword [@data]
+			movdqa xmm4, xmm3
+			psubusw xmm4, xmm1
+			pcmpeqw xmm4, xmm0
+			movdqa xmm5, xmm3
+			pcmpeqw xmm5, oword [rip + _jstr16_qt_16]
+			por xmm4, xmm5
+			movdqa xmm5, xmm3
+			pcmpeqw xmm5, oword [rip + _jstr16_bs_16]
+			por xmm4, xmm5
+			pand xmm3, xmm2
+			pcmpeqw xmm3, oword [rip + _jstr16_surr_16]
+			por xmm4, xmm3
+			movdqu oword [@result], xmm4
+		end
+	]=]
+	return movemask(hits)
+end
+
+export function scan_json_str_u16_simd(ptr: *const u16, len: usize): usize
+	local i: usize = 0
+	while len - i >= 8 do
+		local mask = _scan_json_str_u16_mask16(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize >> 1) end
+		i += 8
+	end
+	while i < len do
+		local c = ptr[i]
+		if c < 32 or c == 34 or c == 92 or (c >> 11) == 27 then return i end
+		i += 1
+	end
+	return len
+end
+
+function _scan_bare_key_mask16(p: *const u8): u32
+	local hits: u8x16
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			mov w2, 0x20
+			dup v0.16b, w2
+			mov w2, 0x61
+			dup v1.16b, w2
+			mov w2, 25
+			dup v2.16b, w2
+			mov w2, 0x30
+			dup v3.16b, w2
+			mov w2, 9
+			dup v4.16b, w2
+			mov w2, 0x2d
+			dup v5.16b, w2
+			mov w2, 0x5f
+			dup v6.16b, w2
+			ldr q7, [@data]
+			orr v16.16b, v7.16b, v0.16b
+			sub v16.16b, v16.16b, v1.16b
+			cmhs v16.16b, v2.16b, v16.16b
+			sub v17.16b, v7.16b, v3.16b
+			cmhs v17.16b, v4.16b, v17.16b
+			orr v16.16b, v16.16b, v17.16b
+			cmeq v17.16b, v7.16b, v5.16b
+			orr v16.16b, v16.16b, v17.16b
+			cmeq v17.16b, v7.16b, v6.16b
+			orr v16.16b, v16.16b, v17.16b
+			str q16, [@result]
+		elseif_arch x86
+			movdqa xmm1, oword [rip + _bk_9a_16]
+			movdqa xmm2, oword [rip + _bk_8a_16]
+			movdqu xmm3, oword [@data]
+			movdqa xmm4, xmm3
+			por xmm4, oword [rip + _ws_20_16]
+			paddb xmm4, oword [rip + _bk_1f_16]
+			movdqa xmm5, xmm1
+			pcmpgtb xmm5, xmm4
+			movdqa xmm4, xmm3
+			paddb xmm4, oword [rip + _bk_50_16]
+			movdqa xmm0, xmm2
+			pcmpgtb xmm0, xmm4
+			por xmm5, xmm0
+			movdqa xmm4, xmm3
+			pcmpeqb xmm4, oword [rip + _bk_2d_16]
+			por xmm5, xmm4
+			pcmpeqb xmm3, oword [rip + _bk_5f_16]
+			por xmm5, xmm3
+			movdqu oword [@result], xmm5
+		end
+	]=]
+	return movemask(hits) ^ 0xffff
+end
+
+export function scan_bare_key_simd(ptr: *const u8, len: usize): usize
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr.near @t, _bare_key_lut
+	]=]
+	local valid = address as *const u8
+	local i: usize = 0
+	while len - i >= 16 do
+		local mask = _scan_bare_key_mask16(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 16
+	end
+	while i < len do
+		if valid[ptr[i]] == 0 then return i end
+		i += 1
+	end
+	return len
+end
+
+function _scan_toml_str_mask16(p: *const u8): u32
+	local hits: u8x16
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			mov w2, 0x22
+			dup v0.16b, w2
+			mov w2, 0x5c
+			dup v1.16b, w2
+			mov w2, 0x20
+			dup v2.16b, w2
+			mov w2, 0x7f
+			dup v7.16b, w2
+			ldr q3, [@data]
+			cmeq v4.16b, v3.16b, v0.16b
+			cmeq v5.16b, v3.16b, v1.16b
+			cmhi v6.16b, v2.16b, v3.16b
+			orr v4.16b, v4.16b, v5.16b
+			orr v4.16b, v4.16b, v6.16b
+			cmeq v5.16b, v3.16b, v7.16b
+			orr v4.16b, v4.16b, v5.16b
+			str q4, [@result]
+		elseif_arch x86
+			movdqa xmm0, oword [rip + _jstr_qt_16]
+			movdqa xmm1, oword [rip + _jstr_bs_16]
+			movdqa xmm2, oword [rip + _jstr_ctl_16]
+			movdqu xmm3, oword [@data]
+			movdqa xmm4, xmm3
+			pminub xmm4, xmm2
+			pcmpeqb xmm4, xmm3
+			movdqa xmm5, xmm3
+			pcmpeqb xmm5, xmm0
+			por xmm4, xmm5
+			movdqa xmm5, xmm3
+			pcmpeqb xmm5, xmm1
+			por xmm4, xmm5
+			pcmpeqb xmm3, oword [rip + _tstr_7f_16]
+			por xmm4, xmm3
+			movdqu oword [@result], xmm4
+		end
+	]=]
+	return movemask(hits)
+end
+
+export function scan_toml_str_simd(ptr: *const u8, len: usize): usize
+	local i: usize = 0
+	while len - i >= 16 do
+		local mask = _scan_toml_str_mask16(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 16
+	end
+	while i < len do
+		local c = ptr[i]
+		if c < 32 or c == 34 or c == 92 or c == 127 then return i end
+		i += 1
+	end
+	return len
+end
+
+function _scan_lit_str_mask16(p: *const u8): u32
+	local hits: u8x16
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			mov w2, 0x27
+			dup v0.16b, w2
+			mov w2, 0x7f
+			dup v1.16b, w2
+			mov w2, 0x20
+			dup v2.16b, w2
+			mov w2, 0x09
+			dup v7.16b, w2
+			ldr q3, [@data]
+			cmhi v4.16b, v2.16b, v3.16b
+			cmeq v5.16b, v3.16b, v7.16b
+			bic v4.16b, v4.16b, v5.16b
+			cmeq v5.16b, v3.16b, v0.16b
+			orr v4.16b, v4.16b, v5.16b
+			cmeq v6.16b, v3.16b, v1.16b
+			orr v4.16b, v4.16b, v6.16b
+			str q4, [@result]
+		elseif_arch x86
+			movdqa xmm0, oword [rip + _lstr_27_16]
+			movdqa xmm1, oword [rip + _tstr_7f_16]
+			movdqa xmm2, oword [rip + _jstr_ctl_16]
+			movdqu xmm3, oword [@data]
+			movdqa xmm4, xmm3
+			pminub xmm4, xmm2
+			pcmpeqb xmm4, xmm3
+			movdqa xmm5, xmm3
+			pcmpeqb xmm5, oword [rip + _ws_09_16]
+			pandn xmm5, xmm4
+			movdqa xmm4, xmm3
+			pcmpeqb xmm4, xmm0
+			por xmm5, xmm4
+			pcmpeqb xmm3, xmm1
+			por xmm5, xmm3
+			movdqu oword [@result], xmm5
+		end
+	]=]
+	return movemask(hits)
+end
+
+export function scan_lit_str_simd(ptr: *const u8, len: usize): usize
+	local i: usize = 0
+	while len - i >= 16 do
+		local mask = _scan_lit_str_mask16(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 16
+	end
+	while i < len do
+		local c = ptr[i]
+		if (c < 32 and c ~= 9) or c == 39 or c == 127 then return i end
+		i += 1
+	end
+	return len
+end
+
+export function copy_escape_quoted_simd(dst: *u8, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool)
+	if src_len == 0 then return 0, true end
+	if (src as usize) == 0 or (dst as usize) == 0 or dst_cap < src_len then return 0, false end
+	local written: usize = 0
+	local i: usize = 0
+	while i < src_len do
+		if src_len - i >= 16 and dst_cap - written >= 16 then
+			local mask = _scan_toml_str_mask16(&src[i])
+			if mask == 0 then
+				local block = &dst[written] as *u8x16
+				block[0] = (&src[i] as *const u8x16)[0]
+				written += 16
+				i += 16
+				continue
+			end
+			local stop = i + (ctz32(mask) as usize)
+			while i < stop do
+				dst[written] = src[i]
+				written += 1
+				i += 1
+			end
+		end
+		local count = _write_byte(&dst[written], dst_cap - written, src[i])
+		if count == 0 then return 0, false end
+		written += count
+		i += 1
+	end
+	return written, true
+end
+end
+
+// Portable blocks require both native arms even inside this x86-only region.
+asm [=[if_arch x86]=]
+region text_avx2, requires=avx2, align=16
+asm [=[emit_once _escape]=]
+
+function _clear_upper()
+	asm portable (clobber()) [=[
+		if_arch x86
+			vzeroupper
+		elseif_arch aarch64
+		end
+	]=]
+end
+
+export function find_byte_avx2(ptr: *const u8, len: usize, b0: u8): (usize, bool)
+	defer _clear_upper()
+	local keys: [1]u8x32
+	keys[0] = u8x32(b0)
+	local i: usize = 0
+	while len - i >= 32 do
+		local hits: u8x32
+		asm portable (in(data = &ptr[i] @ abi.arg0, values = &keys[0] @ abi.arg1, result = &hits @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch x86
+				vmovdqu ymm3, yword [@data]
+				vpcmpeqb ymm0, ymm3, yword [@values]
+				vmovdqu yword [@result], ymm0
+			elseif_arch aarch64
+			end
+		]=]
+		local mask = movemask(hits)
+		if mask ~= 0 then return i + (ctz32(mask) as usize), true end
+		i += 32
+	end
+	while i < len do
+		if ptr[i] == b0 then return i, true end
+		i += 1
+	end
+	return 0, false
+end
+
+export function find_byte2_avx2(ptr: *const u8, len: usize, b0: u8, b1: u8): (usize, bool)
+	defer _clear_upper()
+	local keys: [2]u8x32
+	keys[0] = u8x32(b0)
+	keys[1] = u8x32(b1)
+	local i: usize = 0
+	while len - i >= 32 do
+		local hits: u8x32
+		asm portable (in(data = &ptr[i] @ abi.arg0, values = &keys[0] @ abi.arg1, result = &hits @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch x86
+				vmovdqu ymm3, yword [@data]
+				vpcmpeqb ymm0, ymm3, yword [@values]
+				vpcmpeqb ymm1, ymm3, yword [@values + 32]
+				vpor ymm0, ymm0, ymm1
+				vmovdqu yword [@result], ymm0
+			elseif_arch aarch64
+			end
+		]=]
+		local mask = movemask(hits)
+		if mask ~= 0 then return i + (ctz32(mask) as usize), true end
+		i += 32
+	end
+	while i < len do
+		local c = ptr[i]
+		if c == b0 or c == b1 then return i, true end
+		i += 1
+	end
+	return 0, false
+end
+
+export function find_byte3_avx2(ptr: *const u8, len: usize, packed_b012: u32): (usize, bool)
+	defer _clear_upper()
+	local first = packed_b012 as u8
+	local second = (packed_b012 >> 8) as u8
+	local third = (packed_b012 >> 16) as u8
+	local keys: [3]u8x32
+	keys[0] = u8x32(first)
+	keys[1] = u8x32(second)
+	keys[2] = u8x32(third)
+	local i: usize = 0
+	while len - i >= 32 do
+		local hits: u8x32
+		asm portable (in(data = &ptr[i] @ abi.arg0, values = &keys[0] @ abi.arg1, result = &hits @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch x86
+				vmovdqu ymm3, yword [@data]
+				vpcmpeqb ymm0, ymm3, yword [@values]
+				vpcmpeqb ymm1, ymm3, yword [@values + 32]
+				vpor ymm0, ymm0, ymm1
+				vpcmpeqb ymm2, ymm3, yword [@values + 64]
+				vpor ymm0, ymm0, ymm2
+				vmovdqu yword [@result], ymm0
+			elseif_arch aarch64
+			end
+		]=]
+		local mask = movemask(hits)
+		if mask ~= 0 then return i + (ctz32(mask) as usize), true end
+		i += 32
+	end
+	while i < len do
+		local c = ptr[i]
+		if c == first or c == second or c == third then return i, true end
+		i += 1
+	end
+	return 0, false
+end
+
+export function find_mem_avx2(hay: *const u8, hay_len: usize, nd: *const MemNeedle): (usize, bool)
+	defer _clear_upper()
+	local n = nd.len as usize
+	if n == 0 then return 0, true end
+	if hay_len < n then return 0, false end
+	local needle = nd.ptr as *const u8
+	local a = nd.rare1_off as usize
+	local b = nd.rare2_off as usize
+	local first = needle[a]
+	local second = needle[b]
+	local keys: [2]u8x32
+	keys[0] = u8x32(first)
+	keys[1] = u8x32(second)
+	local starts = hay_len - n + 1
+	local i: usize = 0
+	while starts - i >= 32 do
+		local hits: u8x32
+		asm portable (in(left = &hay[i + a] @ abi.arg0, right = &hay[i + b] @ abi.arg1, values = &keys[0] @ abi.arg2, result = &hits @ abi.arg3), clobber(abi.volatile, flags)) [=[
+			if_arch x86
+				vmovdqu ymm3, yword [@left]
+				vpcmpeqb ymm0, ymm3, yword [@values]
+				vmovdqu ymm3, yword [@right]
+				vpcmpeqb ymm1, ymm3, yword [@values + 32]
+				vpand ymm0, ymm0, ymm1
+				vmovdqu yword [@result], ymm0
+			elseif_arch aarch64
+			end
+		]=]
+		local mask = movemask(hits)
+		while mask ~= 0 do
+			local pos = i + (ctz32(mask) as usize)
+			local j: usize = 0
+			while j < n and hay[pos + j] == needle[j] do j += 1 end
+			if j == n then return pos, true end
+			mask = clear_lowest_bit32(mask)
+		end
+		i += 32
+	end
+	while i < starts do
+		if hay[i + a] == first and hay[i + b] == second then
+			local j: usize = 0
+			while j < n and hay[i + j] == needle[j] do j += 1 end
+			if j == n then return i, true end
+		end
+		i += 1
+	end
+	return 0, false
+end
+
+export function find_mem_raw_avx2(hay: *const u8, hay_len: usize, needle: *const u8, needle_len: usize): (usize, bool)
+	if needle_len == 0 then return 0, true end
+	if hay_len < needle_len then return 0, false end
+	if needle_len == 1 then
+		local pos, found = find_byte_avx2(hay, hay_len, needle[0])
+		return pos, found
+	end
+	local nd: MemNeedle
+	nd.ptr = needle as u64
+	nd.len = needle_len as u64
+	nd.rare1_off = 0
+	nd.rare2_off = (needle_len - 1) as u32
+	local index, ok = find_mem_avx2(hay, hay_len, &nd)
+	return index, ok
+end
+
+export function is_ascii_avx2(ptr: *const u8, len: usize): bool
+	defer _clear_upper()
+	local i: usize = 0
+	while len - i >= 32 do
+		if movemask((&ptr[i] as *const u8x32)[0]) ~= 0 then return false end
+		i += 32
+	end
+	while i < len do
+		if ptr[i] >= 128 then return false end
+		i += 1
+	end
+	return true
+end
+
+function _scan_json_str_mask32(p: *const u8): u32
+	local hits: u8x32
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch x86
+			vbroadcasti128 ymm0, oword [rip + _jstr_qt_16]
+			vbroadcasti128 ymm1, oword [rip + _jstr_bs_16]
+			vbroadcasti128 ymm2, oword [rip + _jstr_ctl_16]
+			vmovdqu ymm3, yword [@data]
+			vpminub ymm4, ymm3, ymm2
+			vpcmpeqb ymm4, ymm4, ymm3
+			vpcmpeqb ymm5, ymm3, ymm0
+			vpcmpeqb ymm3, ymm3, ymm1
+			vpor ymm4, ymm4, ymm5
+			vpor ymm4, ymm4, ymm3
+			vmovdqu yword [@result], ymm4
+		elseif_arch aarch64
+		end
+	]=]
+	return movemask(hits)
+end
+
+export function scan_json_str_avx2(ptr: *const u8, len: usize): usize
+	defer _clear_upper()
+	local i: usize = 0
+	while len - i >= 32 do
+		local mask = _scan_json_str_mask32(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 32
+	end
+	while i < len do
+		local c = ptr[i]
+		if c < 32 or c == 34 or c == 92 then return i end
+		i += 1
+	end
+	return len
+end
+
+export function scan_json_escape_avx2(ptr: *const u8, len: usize): usize
+	return scan_json_str_avx2(ptr, len)
+end
+
+function _skip_json_ws_mask32(p: *const u8): u32
+	local hits: u8x32
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch x86
+			vbroadcasti128 ymm0, oword [rip + _ws_20_16]
+			vbroadcasti128 ymm1, oword [rip + _ws_09_16]
+			vbroadcasti128 ymm2, oword [rip + _ws_0a_16]
+			vmovdqu ymm3, yword [@data]
+			vpcmpeqb ymm4, ymm3, ymm0
+			vpcmpeqb ymm5, ymm3, ymm1
+			vpor ymm4, ymm4, ymm5
+			vpcmpeqb ymm5, ymm3, ymm2
+			vpor ymm4, ymm4, ymm5
+			vpcmpeqb ymm5, ymm3, yword [rip + _ws_0d_32]
+			vpor ymm4, ymm4, ymm5
+			vmovdqu yword [@result], ymm4
+		elseif_arch aarch64
+		end
+	]=]
+	return movemask(hits) ^ 0xffffffff
+end
+
+export function skip_json_ws_avx2(ptr: *const u8, len: usize): usize
+	defer _clear_upper()
+	local i: usize = 0
+	while len - i >= 32 do
+		local mask = _skip_json_ws_mask32(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 32
+	end
+	while i < len do
+		local c = ptr[i]
+		if c ~= 32 and c ~= 9 and c ~= 10 and c ~= 13 then return i end
+		i += 1
+	end
+	return len
+end
+
+function _scan_json_str_u16_mask32(p: *const u16): u32
+	local hits: u8x32
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch x86
+			vpxor ymm0, ymm0, ymm0
+			vbroadcasti128 ymm1, oword [rip + _jstr16_ctl_16]
+			vbroadcasti128 ymm2, oword [rip + _jstr16_smask_16]
+			vmovdqu ymm3, yword [@data]
+			vpsubusw ymm4, ymm3, ymm1
+			vpcmpeqw ymm4, ymm4, ymm0
+			vpcmpeqw ymm5, ymm3, yword [rip + _jstr16_qt_32]
+			vpor ymm4, ymm4, ymm5
+			vpcmpeqw ymm5, ymm3, yword [rip + _jstr16_bs_32]
+			vpor ymm4, ymm4, ymm5
+			vpand ymm3, ymm3, ymm2
+			vpcmpeqw ymm3, ymm3, yword [rip + _jstr16_surr_32]
+			vpor ymm4, ymm4, ymm3
+			vmovdqu yword [@result], ymm4
+		elseif_arch aarch64
+		end
+	]=]
+	return movemask(hits)
+end
+
+export function scan_json_str_u16_avx2(ptr: *const u16, len: usize): usize
+	defer _clear_upper()
+	local i: usize = 0
+	while len - i >= 16 do
+		local mask = _scan_json_str_u16_mask32(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize >> 1) end
+		i += 16
+	end
+	while i < len do
+		local c = ptr[i]
+		if c < 32 or c == 34 or c == 92 or (c >> 11) == 27 then return i end
+		i += 1
+	end
+	return len
+end
+
+function _scan_bare_key_mask32(p: *const u8): u32
+	local hits: u8x32
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch x86
+			vbroadcasti128 ymm0, oword [rip + _bk_9a_16]
+			vbroadcasti128 ymm1, oword [rip + _bk_8a_16]
+			vbroadcasti128 ymm2, oword [rip + _ws_20_16]
+			vmovdqu ymm3, yword [@data]
+			vpor ymm4, ymm3, ymm2
+			vpaddb ymm4, ymm4, yword [rip + _bk_1f_32]
+			vpcmpgtb ymm4, ymm0, ymm4
+			vpaddb ymm5, ymm3, yword [rip + _bk_50_32]
+			vpcmpgtb ymm5, ymm1, ymm5
+			vpor ymm4, ymm4, ymm5
+			vpcmpeqb ymm5, ymm3, yword [rip + _bk_2d_32]
+			vpor ymm4, ymm4, ymm5
+			vpcmpeqb ymm5, ymm3, yword [rip + _bk_5f_32]
+			vpor ymm4, ymm4, ymm5
+			vmovdqu yword [@result], ymm4
+		elseif_arch aarch64
+		end
+	]=]
+	return movemask(hits) ^ 0xffffffff
+end
+
+export function scan_bare_key_avx2(ptr: *const u8, len: usize): usize
+	defer _clear_upper()
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr.near @t, _bare_key_lut
+	]=]
+	local valid = address as *const u8
+	local i: usize = 0
+	while len - i >= 32 do
+		local mask = _scan_bare_key_mask32(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 32
+	end
+	while i < len do
+		if valid[ptr[i]] == 0 then return i end
+		i += 1
+	end
+	return len
+end
+
+function _scan_toml_str_mask32(p: *const u8): u32
+	local hits: u8x32
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch x86
+			vbroadcasti128 ymm0, oword [rip + _jstr_qt_16]
+			vbroadcasti128 ymm1, oword [rip + _jstr_bs_16]
+			vbroadcasti128 ymm2, oword [rip + _jstr_ctl_16]
+			vmovdqu ymm3, yword [@data]
+			vpminub ymm4, ymm3, ymm2
+			vpcmpeqb ymm4, ymm4, ymm3
+			vpcmpeqb ymm5, ymm3, ymm0
+			vpor ymm4, ymm4, ymm5
+			vpcmpeqb ymm5, ymm3, ymm1
+			vpor ymm4, ymm4, ymm5
+			vpcmpeqb ymm5, ymm3, yword [rip + _tstr_7f_32]
+			vpor ymm4, ymm4, ymm5
+			vmovdqu yword [@result], ymm4
+		elseif_arch aarch64
+		end
+	]=]
+	return movemask(hits)
+end
+
+export function scan_toml_str_avx2(ptr: *const u8, len: usize): usize
+	defer _clear_upper()
+	local i: usize = 0
+	while len - i >= 32 do
+		local mask = _scan_toml_str_mask32(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 32
+	end
+	while i < len do
+		local c = ptr[i]
+		if c < 32 or c == 34 or c == 92 or c == 127 then return i end
+		i += 1
+	end
+	return len
+end
+
+function _scan_lit_str_mask32(p: *const u8): u32
+	local hits: u8x32
+	asm portable (in(data = p @ abi.arg0, result = &hits @ abi.arg1), clobber(abi.volatile, flags)) [=[
+		if_arch x86
+			vbroadcasti128 ymm0, oword [rip + _lstr_27_16]
+			vbroadcasti128 ymm1, oword [rip + _tstr_7f_16]
+			vbroadcasti128 ymm2, oword [rip + _jstr_ctl_16]
+			vmovdqu ymm3, yword [@data]
+			vpminub ymm4, ymm3, ymm2
+			vpcmpeqb ymm4, ymm4, ymm3
+			vpcmpeqb ymm5, ymm3, yword [rip + _ws_09_32]
+			vpandn ymm4, ymm5, ymm4
+			vpcmpeqb ymm5, ymm3, ymm0
+			vpor ymm4, ymm4, ymm5
+			vpcmpeqb ymm5, ymm3, ymm1
+			vpor ymm4, ymm4, ymm5
+			vmovdqu yword [@result], ymm4
+		elseif_arch aarch64
+		end
+	]=]
+	return movemask(hits)
+end
+
+export function scan_lit_str_avx2(ptr: *const u8, len: usize): usize
+	defer _clear_upper()
+	local i: usize = 0
+	while len - i >= 32 do
+		local mask = _scan_lit_str_mask32(&ptr[i])
+		if mask ~= 0 then return i + (ctz32(mask) as usize) end
+		i += 32
+	end
+	while i < len do
+		local c = ptr[i]
+		if (c < 32 and c ~= 9) or c == 39 or c == 127 then return i end
+		i += 1
+	end
+	return len
+end
+
+export function copy_escape_quoted_avx2(dst: *u8, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool)
+	defer _clear_upper()
+	if src_len == 0 then return 0, true end
+	if (src as usize) == 0 or (dst as usize) == 0 or dst_cap < src_len then return 0, false end
+	local written: usize = 0
+	local i: usize = 0
+	while i < src_len do
+		if src_len - i >= 32 and dst_cap - written >= 32 then
+			local mask = _scan_toml_str_mask32(&src[i])
+			if mask == 0 then
+				local block = &dst[written] as *u8x32
+				block[0] = (&src[i] as *const u8x32)[0]
+				written += 32
+				i += 32
+				continue
+			end
+			local stop = i + (ctz32(mask) as usize)
+			while i < stop do
+				dst[written] = src[i]
+				written += 1
+				i += 1
+			end
+		end
+		local count = _write_byte(&dst[written], dst_cap - written, src[i])
+		if count == 0 then return 0, false end
+		written += count
+		i += 1
+	end
+	return written, true
+end
+
+// Split each byte into independent shuffle indices. In particular, bit 7
+// of an input byte must not trigger pshufb's zeroing mode.
+function _buckets32(data: *const u8, tables: *const u8x16, buckets: *u8x32)
+	local lo: u8x32
+	local hi: u8x32
+	asm portable (in(p = data @ abi.arg0, low = &lo @ abi.arg1, high = &hi @ abi.arg2), clobber(abi.volatile, flags)) [=[
+		if_arch x86
+			vmovdqu ymm0, yword [@p]
+			vbroadcasti128 ymm2, oword [rip + _mask_0f_16]
+			vpsrlw ymm1, ymm0, 4
+			vpand ymm0, ymm0, ymm2
+			vpand ymm1, ymm1, ymm2
+			vmovdqu yword [@low], ymm0
+			vmovdqu yword [@high], ymm1
+		elseif_arch aarch64
+		end
+	]=]
+	local lower = shuffle(u8x32(tables[0], tables[0]), lo)
+	local upper = shuffle(u8x32(tables[1], tables[1]), hi)
+	asm portable (in(a = &lower @ abi.arg0, b = &upper @ abi.arg1, dst = buckets @ abi.arg2), clobber(abi.volatile, flags)) [=[
+		if_arch x86
+			vmovdqu ymm0, yword [@a]
+			vpand ymm0, ymm0, yword [@b]
+			vmovdqu yword [@dst], ymm0
+		elseif_arch aarch64
+		end
+	]=]
+end
+
+export function teddy_1mask_avx2(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	defer _clear_upper()
+	local tables = tbl as *const u8x16
+	local i: usize = 0
+	while hay_len - i >= 32 do
+		local first: u8x32
+		_buckets32(&hay[i], tables, &first)
+		local empty: u8x32
+		asm portable (in(a = &first @ abi.arg0, result = &empty @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch x86
+				vmovdqu ymm0, yword [@a]
+				vpxor ymm1, ymm1, ymm1
+				vpcmpeqb ymm0, ymm0, ymm1
+				vmovdqu yword [@result], ymm0
+			elseif_arch aarch64
+			end
+		]=]
+		local hits = movemask(empty) ^ 0xffffffff
+		if hits ~= 0 then
+			local lane = ctz32(hits) as usize
+			local bits = (&first as *u8)[lane]
+			return i + lane, bits as u64
+		end
+		i += 32
+	end
+	while i < hay_len do
+		local c = hay[i]
+		local mask = tbl.lo0[c & 15] & tbl.hi0[c >> 4]
+		if mask ~= 0 then return i, mask as u64 end
+		i += 1
+	end
+	return 0, 0
+end
+
+export function teddy_2mask_avx2(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	defer _clear_upper()
+	if hay_len < 2 then return 0, 0 end
+	hay_len -= 1
+	local tables = tbl as *const u8x16
+	local i: usize = 0
+	while hay_len - i >= 32 do
+		local first: u8x32
+		_buckets32(&hay[i], tables, &first)
+		local second: u8x32
+		_buckets32(&hay[i + 1], &tables[2], &second)
+		local empty: u8x32
+		asm portable (in(a = &first @ abi.arg0, b = &second @ abi.arg1, result = &empty @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch x86
+				vmovdqu ymm0, yword [@a]
+				vpand ymm0, ymm0, yword [@b]
+				vpxor ymm1, ymm1, ymm1
+				vpcmpeqb ymm0, ymm0, ymm1
+				vmovdqu yword [@result], ymm0
+			elseif_arch aarch64
+			end
+		]=]
+		local hits = movemask(empty) ^ 0xffffffff
+		if hits ~= 0 then
+			local lane = ctz32(hits) as usize
+			local bits = (&first as *u8)[lane]
+			bits &= (&second as *u8)[lane]
+			return i + lane, bits as u64
+		end
+		i += 32
+	end
+	while i < hay_len do
+		local c = hay[i]
+		local mask = tbl.lo0[c & 15] & tbl.hi0[c >> 4]
+		local d = hay[i + 1]
+		mask &= tbl.lo1[d & 15] & tbl.hi1[d >> 4]
+		if mask ~= 0 then return i, mask as u64 end
+		i += 1
+	end
+	return 0, 0
+end
+end
+asm [=[end]=]
+
+region _teddy128, allow_simd, align=16
+
+// Split each byte into independent shuffle indices. In particular, bit 7
+// of an input byte must not trigger pshufb's zeroing mode.
+function _buckets16(data: *const u8, tables: *const u8x16, buckets: *u8x16)
+	local lo: u8x16
+	local hi: u8x16
+	asm portable (in(p = data @ abi.arg0, low = &lo @ abi.arg1, high = &hi @ abi.arg2), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			ldr q0, [@p]
+			ushr v1.16b, v0.16b, 4
+			shl v0.16b, v0.16b, 4
+			ushr v0.16b, v0.16b, 4
+			str q0, [@low]
+			str q1, [@high]
+		elseif_arch x86
+			movdqu xmm0, oword [@p]
+			movdqa xmm1, xmm0
+			psrlw xmm1, 4
+			pand xmm0, oword [rip + _mask_0f_16]
+			pand xmm1, oword [rip + _mask_0f_16]
+			movdqu oword [@low], xmm0
+			movdqu oword [@high], xmm1
+		end
+	]=]
+	local lower = shuffle(tables[0], lo)
+	local upper = shuffle(tables[1], hi)
+	asm portable (in(a = &lower @ abi.arg0, b = &upper @ abi.arg1, dst = buckets @ abi.arg2), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			ldr q0, [@a]
+			ldr q1, [@b]
+			and v0.16b, v0.16b, v1.16b
+			str q0, [@dst]
+		elseif_arch x86
+			movdqu xmm0, oword [@a]
+			movdqu xmm1, oword [@b]
+			pand xmm0, xmm1
+			movdqu oword [@dst], xmm0
+		end
+	]=]
+end
+
+function _teddy_1mask16(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	local tables = tbl as *const u8x16
+	local i: usize = 0
+	while hay_len - i >= 16 do
+		local first: u8x16
+		_buckets16(&hay[i], tables, &first)
+		local empty: u8x16
+		asm portable (in(a = &first @ abi.arg0, result = &empty @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch aarch64
+				ldr q0, [@a]
+				eor v1.16b, v1.16b, v1.16b
+				cmeq v0.16b, v0.16b, v1.16b
+				str q0, [@result]
+			elseif_arch x86
+				movdqu xmm0, oword [@a]
+				pxor xmm1, xmm1
+				pcmpeqb xmm0, xmm1
+				movdqu oword [@result], xmm0
+			end
+		]=]
+		local hits = movemask(empty) ^ 0xffff
+		if hits ~= 0 then
+			local lane = ctz32(hits) as usize
+			local bits = (&first as *u8)[lane]
+			return i + lane, bits as u64
+		end
+		i += 16
+	end
+	while i < hay_len do
+		local c = hay[i]
+		local mask = tbl.lo0[c & 15] & tbl.hi0[c >> 4]
+		if mask ~= 0 then return i, mask as u64 end
+		i += 1
+	end
+	return 0, 0
+end
+
+function _teddy_2mask16(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	if hay_len < 2 then return 0, 0 end
+	hay_len -= 1
+	local tables = tbl as *const u8x16
+	local i: usize = 0
+	while hay_len - i >= 16 do
+		local first: u8x16
+		_buckets16(&hay[i], tables, &first)
+		local second: u8x16
+		_buckets16(&hay[i + 1], &tables[2], &second)
+		local empty: u8x16
+		asm portable (in(a = &first @ abi.arg0, b = &second @ abi.arg1, result = &empty @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			if_arch aarch64
+				ldr q0, [@a]
+				ldr q1, [@b]
+				and v0.16b, v0.16b, v1.16b
+				eor v1.16b, v1.16b, v1.16b
+				cmeq v0.16b, v0.16b, v1.16b
+				str q0, [@result]
+			elseif_arch x86
+				movdqu xmm0, oword [@a]
+				movdqu xmm1, oword [@b]
+				pand xmm0, xmm1
+				pxor xmm1, xmm1
+				pcmpeqb xmm0, xmm1
+				movdqu oword [@result], xmm0
+			end
+		]=]
+		local hits = movemask(empty) ^ 0xffff
+		if hits ~= 0 then
+			local lane = ctz32(hits) as usize
+			local bits = (&first as *u8)[lane]
+			bits &= (&second as *u8)[lane]
+			return i + lane, bits as u64
+		end
+		i += 16
+	end
+	while i < hay_len do
+		local c = hay[i]
+		local mask = tbl.lo0[c & 15] & tbl.hi0[c >> 4]
+		local d = hay[i + 1]
+		mask &= tbl.lo1[d & 15] & tbl.hi1[d >> 4]
+		if mask ~= 0 then return i, mask as u64 end
+		i += 1
+	end
+	return 0, 0
+end
+end
+
+asm [=[if_arch aarch64]=]
+region _neon, align=16
+
+export function teddy_1mask(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	local pos, bits = _teddy_1mask16(hay, hay_len, tbl)
+	return pos, bits
+end
+
+export function teddy_2mask(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	local pos, bits = _teddy_2mask16(hay, hay_len, tbl)
+	return pos, bits
+end
+end
+asm [=[else]=]
+region text_sse41, requires=sse41, align=16
+asm [=[emit _teddy128]=]
+
+export function teddy_1mask_sse41(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	local pos, bits = _teddy_1mask16(hay, hay_len, tbl)
+	return pos, bits
+end
+
+export function teddy_2mask_sse41(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
+	local pos, bits = _teddy_2mask16(hay, hay_len, tbl)
+	return pos, bits
+end
+end
+asm [=[end]=]
+
+// The same bounded 128-bit loops serve SSE2 and ASIMD. Only the latter
+// has byte table lookups at baseline; x86 opts in separately with SSE4.1.
+asm [=[
+if_arch aarch64
+	region text_simd, requires=asimd, align=16
+		emit _simd128
+		emit _teddy128
+		emit _neon
+	end
+else
+	region text_simd, requires=sse2, align=16
+		emit _simd128
+	end
+end
+]=]
