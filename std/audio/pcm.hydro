@@ -1,0 +1,445 @@
+module_version 1, 0, 0
+import "types.asm" as at
+
+const _F32_ZERO: u64 = 0x00000000
+const _F32_HALF: u64 = 0x3F000000
+const _F32_INV_SQRT2: u64 = 0x3F3504F3
+const _F32_ONE: u64 = 0x3F800000
+const _F32_NEG_ONE: u64 = 0xBF800000
+const _F32_ONE_HALF: u64 = 0x3FC00000
+const _F32_FOUR_27: u64 = 0x3E17B426
+const _F32_128: u64 = 0x43000000
+const _F32_INV_128: u64 = 0x3C000000
+const _F32_32768: u64 = 0x47000000
+const _F32_INV_32768: u64 = 0x38000000
+const _F32_8388608: u64 = 0x4B000000
+const _F32_INV_8388608: u64 = 0x34000000
+const _F32_INV_2P32: u64 = 0x2F800000
+const _F32_ABS_MASK: u64 = 0x7FFFFFFF
+const _F32_SIGN_BIT: u64 = 0x80000000
+const _F32_INF_BITS: u64 = 0x7F800000
+const _F64_2P31: u64 = 0x41E0000000000000
+const _F64_INV_2P31: u64 = 0x3E00000000000000
+const _RNG_DEFAULT_SEED: u64 = 0x12345678
+
+region text
+function _u16(p: *const u8, big: bool): u32
+	if big then return ((p[0] as u32) << 8) | p[1] as u32 end
+	return (p[0] as u32) | ((p[1] as u32) << 8)
+end
+function _u24(p: *const u8, big: bool): u32
+	if big then return ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32 end
+	return (p[0] as u32) | ((p[1] as u32) << 8) | ((p[2] as u32) << 16)
+end
+function _u32(p: *const u8, big: bool): u32
+	if big then return bswap32((p as *const u32)[0]) end
+	return (p as *const u32)[0]
+end
+function _put16(p: *u8, v: u32, big: bool)
+	if big then p[0] = (v >> 8) as u8; p[1] = v as u8 else p[0] = v as u8; p[1] = (v >> 8) as u8 end
+end
+function _put24(p: *u8, v: u32, big: bool)
+	if big then p[0] = (v >> 16) as u8; p[1] = (v >> 8) as u8; p[2] = v as u8 else p[0] = v as u8; p[1] = (v >> 8) as u8; p[2] = (v >> 16) as u8 end
+end
+function _put32(p: *u8, v: u32, big: bool)
+	if big then v = bswap32(v) end
+	(p as *u32)[0] = v
+end
+function _float(bits: u32): f32
+	return (&bits as *const f32)[0]
+end
+function _bits(value: f32): u32
+	return (&value as *const u32)[0]
+end
+function _real(bits: u64): f64
+	return (&bits as *const f64)[0]
+end
+function _bits64(value: f64): u64
+	return (&value as *const u64)[0]
+end
+function _finite(bits: u32): bool
+	return (bits & 0x7fffffff) <= 0x7f800000
+end
+function _clamp(x: f32, low: f32, high: f32): f32
+	if x < low then return low end
+	if x > high then return high end
+	return x
+end
+function _sign16(x: u32): i32
+	if (x & 0x8000) ~= 0 then return (x | 0xffff0000) as i32 end
+	return x as i32
+end
+function _sign24(x: u32): i32
+	if (x & 0x800000) ~= 0 then return (x | 0xff000000) as i32 end
+	return x as i32
+end
+function _round(x: f64): i64
+	if x >= 0.0 then return (x + 0.5) as i64 end
+	return (x - 0.5) as i64
+end
+function _copy(dst: *u8, src: *const u8, size: usize)
+	if dst == src then return end
+	if (dst as usize) > (src as usize) and (dst as usize) - (src as usize) < size then
+		local i = size
+		while i > 0 do i -= 1; dst[i] = src[i] end
+	else
+		local i: usize = 0
+		while i < size do dst[i] = src[i]; i += 1 end
+	end
+end
+
+export function sample_bytes(fmt: u32): u32
+	if fmt == at.SampleFormat.U8 or fmt == at.SampleFormat.MULAW or fmt == at.SampleFormat.ALAW then return 1 end
+	if fmt == at.SampleFormat.I16 or fmt == at.SampleFormat.I16_BE then return 2 end
+	if fmt == at.SampleFormat.I24 or fmt == at.SampleFormat.I24_BE then return 3 end
+	if fmt == at.SampleFormat.I32 or fmt == at.SampleFormat.I32_BE or fmt == at.SampleFormat.F32 or fmt == at.SampleFormat.F32_BE then return 4 end
+	if fmt == at.SampleFormat.F64 or fmt == at.SampleFormat.F64_BE then return 8 end
+	return 0
+end
+export function format_init(out_fmt: *at.AudioFormat, sample_rate: u32, channels: u32, sample_fmt: u32): i32
+	if out_fmt == nil or sample_rate == 0 or channels == 0 then return at.Status.INVALID end
+	local size = sample_bytes(sample_fmt)
+	if size == 0 then return at.Status.INVALID end
+	if (channels as u64) * (size as u64) > 0xffffffff then return at.Status.INVALID end
+	out_fmt.sample_rate = sample_rate
+	out_fmt.channels = channels
+	out_fmt.format = sample_fmt
+	out_fmt.frame_bytes = channels * size
+	out_fmt._pad = 0
+	local mask: u32 = 0
+	if channels == 1 then mask = at.ChannelMask.MONO elseif channels == 2 then mask = at.ChannelMask.STEREO elseif channels == 4 then mask = at.ChannelMask.QUAD elseif channels == 6 then mask = at.ChannelMask.SURROUND_5_1 elseif channels == 8 then mask = at.ChannelMask.SURROUND_7_1 elseif channels == 10 then mask = at.ChannelMask.ATMOS_5_1_4 elseif channels == 12 then mask = at.ChannelMask.ATMOS_7_1_4 end
+	out_fmt.channel_mask = mask
+	return at.Status.OK
+end
+function _ulaw_to_i16(u: u32): i32
+	local v = (u & 255) ^ 255
+	local exponent = (v >> 4) & 7
+	local magnitude = (((v & 15) << 3) + 132) << exponent
+	magnitude -= 132
+	if (v & 128) ~= 0 then return (0 - magnitude) as i32 end
+	return magnitude as i32
+end
+function _i16_to_ulaw(s: i32): u32
+	local sign: u32 = 0
+	local v = s
+	if v < 0 then sign = 128; v = 0 - v end
+	if v > 32635 then v = 32635 end
+	v += 132
+	local exponent: u32 = 0
+	while v >= 256 do v >>= 1; exponent += 1 end
+	local result = sign | (exponent << 4) | ((v >> 3) as u32 & 15)
+	return result ^ 255
+end
+function _alaw_to_i16(a: u32): i32
+	local v = (a & 255) ^ 85
+	local exponent = (v >> 4) & 7
+	local magnitude = (v & 15) << 4
+	if exponent == 0 then magnitude += 8 else magnitude += 264; magnitude <<= exponent - 1 end
+	if (v & 128) ~= 0 then return magnitude as i32 end
+	return (0 - magnitude) as i32
+end
+function _i16_to_alaw(s: i32): u32
+	local sign: u32 = 0
+	local v = s
+	if v >= 0 then sign = 128 else v = 0 - v end
+	if v > 32635 then v = 32635 end
+	local exponent: u32 = 0
+	local magnitude: u32 = 0
+	if v < 256 then magnitude = v as u32 >> 4 else
+		magnitude = v as u32
+		exponent = 1
+		while magnitude >= 512 do magnitude >>= 1; exponent += 1 end
+		magnitude = (magnitude >> 4) & 15
+	end
+	return (sign | (exponent << 4) | magnitude) ^ 85
+end
+
+export function to_f32(dst: *f32, src: *const u8, samples: usize, src_fmt: u32): i32
+	if src_fmt == at.SampleFormat.UNKNOWN then return at.Status.INVALID end
+	local size = sample_bytes(src_fmt)
+	if size == 0 then return at.Status.UNSUPPORTED end
+	if samples == 0 then return at.Status.OK end
+	if dst == nil or src == nil then return at.Status.INVALID end
+	local i: usize = 0
+	while i < samples do
+		local p = &src[i * (size as usize)]
+		local value: f32 = 0.0
+		if src_fmt == at.SampleFormat.U8 then value = ((p[0] as i32) - 128) as f32 / 128.0
+		elseif src_fmt == at.SampleFormat.I16 then value = ((p as *const i16)[0] as f32) / 32768.0
+		elseif src_fmt == at.SampleFormat.I16_BE then value = _sign16(_u16(p, true)) as f32 / 32768.0
+		elseif src_fmt == at.SampleFormat.I24 then value = _sign24(_u24(p, false)) as f32 / 8388608.0
+		elseif src_fmt == at.SampleFormat.I24_BE then value = _sign24(_u24(p, true)) as f32 / 8388608.0
+		elseif src_fmt == at.SampleFormat.I32 then value = ((p as *const i32)[0] as f64 / 2147483648.0) as f32
+		elseif src_fmt == at.SampleFormat.I32_BE then value = (_u32(p, true) as i32 as f64 / 2147483648.0) as f32
+		elseif src_fmt == at.SampleFormat.F32 then value = (p as *const f32)[0]
+		elseif src_fmt == at.SampleFormat.F32_BE then value = _float(_u32(p, true))
+		elseif src_fmt == at.SampleFormat.F64 then value = (p as *const f64)[0] as f32
+		elseif src_fmt == at.SampleFormat.F64_BE then value = _real(bswap64((p as *const u64)[0])) as f32
+		elseif src_fmt == at.SampleFormat.MULAW then value = _ulaw_to_i16(p[0] as u32) as f32 / 32768.0
+		elseif src_fmt == at.SampleFormat.ALAW then value = _alaw_to_i16(p[0] as u32) as f32 / 32768.0 end
+		local bits = _bits(value)
+		if (bits & 0x7fffffff) > 0x7f800000 then bits = 0 end
+		dst[i] = _float(bits)
+		i += 1
+	end
+	return at.Status.OK
+end
+
+export function from_f32(dst: *u8, src: *const f32, samples: usize, dst_fmt: u32): i32
+	if dst_fmt == at.SampleFormat.UNKNOWN then return at.Status.INVALID end
+	local size = sample_bytes(dst_fmt)
+	if size == 0 then return at.Status.UNSUPPORTED end
+	if samples == 0 then return at.Status.OK end
+	if dst == nil or src == nil then return at.Status.INVALID end
+	local i: usize = 0
+	while i < samples do
+		local p = &dst[i * (size as usize)]
+		local value = src[i]
+		local bits = _bits(value)
+		if (bits & 0x7fffffff) > 0x7f800000 then value = 0.0 end
+		if dst_fmt == at.SampleFormat.U8 then p[0] = (_round(_clamp(value, -1.0, 1.0) as f64 * 128.0 + 128.0) as u32) as u8
+		elseif dst_fmt == at.SampleFormat.I16 or dst_fmt == at.SampleFormat.I16_BE then
+			local v = _round(_clamp(value, -1.0, 1.0) as f64 * 32768.0)
+			if v > 32767 then v = 32767 elseif v < -32768 then v = -32768 end
+			_put16(p, v as u32, dst_fmt == at.SampleFormat.I16_BE)
+		elseif dst_fmt == at.SampleFormat.I24 or dst_fmt == at.SampleFormat.I24_BE then
+			local v = _round(_clamp(value, -1.0, 1.0) as f64 * 8388608.0)
+			if v > 8388607 then v = 8388607 elseif v < -8388608 then v = -8388608 end
+			_put24(p, v as u32, dst_fmt == at.SampleFormat.I24_BE)
+		elseif dst_fmt == at.SampleFormat.I32 or dst_fmt == at.SampleFormat.I32_BE then
+			local v = _round(_clamp(value, -1.0, 1.0) as f64 * 2147483648.0)
+			if v > 2147483647 then v = 2147483647 elseif v < -2147483648 then v = -2147483648 end
+			_put32(p, v as u32, dst_fmt == at.SampleFormat.I32_BE)
+		elseif dst_fmt == at.SampleFormat.F32 then (p as *f32)[0] = value
+		elseif dst_fmt == at.SampleFormat.F32_BE then _put32(p, _bits(value), true)
+		elseif dst_fmt == at.SampleFormat.F64 then (p as *f64)[0] = value as f64
+		elseif dst_fmt == at.SampleFormat.F64_BE then (p as *u64)[0] = bswap64(_bits64(value as f64))
+		elseif dst_fmt == at.SampleFormat.MULAW then local v = _round(_clamp(value, -1.0, 1.0) as f64 * 32768.0); p[0] = _i16_to_ulaw(v as i32) as u8
+		elseif dst_fmt == at.SampleFormat.ALAW then local v = _round(_clamp(value, -1.0, 1.0) as f64 * 32768.0); p[0] = _i16_to_alaw(v as i32) as u8 end
+		i += 1
+	end
+	return at.Status.OK
+end
+
+export function convert(desc: *const at.ConvertDesc): i32
+	if desc == nil then return at.Status.INVALID end
+	if desc.src_fmt == at.SampleFormat.UNKNOWN or desc.dst_fmt == at.SampleFormat.UNKNOWN then return at.Status.INVALID end
+	local src_size = sample_bytes(desc.src_fmt)
+	local dst_size = sample_bytes(desc.dst_fmt)
+	if src_size == 0 or dst_size == 0 then return at.Status.UNSUPPORTED end
+	if desc.samples == 0 then return at.Status.OK end
+	if desc.src == 0 or desc.dst == 0 then return at.Status.INVALID end
+	local src = desc.src as *const u8
+	local dst = desc.dst as *u8
+	if desc.src_fmt == desc.dst_fmt and desc.dither == 0 then _copy(dst, src, desc.samples * (src_size as usize)); return at.Status.OK end
+	local stage: [64]f32
+	local pos: usize = 0
+	local backwards = (dst as usize) > (src as usize) and (dst as usize) < (src as usize) + desc.samples * (src_size as usize)
+	if backwards and (dst as usize) ~= (src as usize) and dst_size < src_size then return at.Status.INVALID end
+	if (dst as usize) == (src as usize) and dst_size > src_size then backwards = true end
+	local rng = desc.rng_state as *u32
+	local seed: u32 = 0x12345678
+	if rng ~= nil then seed = rng[0] end
+	if seed == 0 then seed = 0x12345678 end
+	while pos < desc.samples do
+		local count = desc.samples - pos
+		if count > 64 then count = 64 end
+		local index = pos
+		if backwards then index = desc.samples - pos - count end
+		local status = to_f32(&stage[0], &src[index * (src_size as usize)], count, desc.src_fmt)
+		if status ~= at.Status.OK then return status end
+		if desc.dither ~= 0 then
+			local i: usize = 0
+			while i < count do
+				seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5
+				local first = seed
+				seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5
+				local delta = ((first as i64) - (seed as i64)) as f64 / 4294967296.0
+				if desc.dst_fmt == at.SampleFormat.U8 then delta /= 128.0 elseif desc.dst_fmt == at.SampleFormat.I16 or desc.dst_fmt == at.SampleFormat.I16_BE then delta /= 32768.0 elseif desc.dst_fmt == at.SampleFormat.I24 or desc.dst_fmt == at.SampleFormat.I24_BE then delta /= 8388608.0 else delta = 0.0 end
+				stage[i] = stage[i] + (delta as f32)
+				i += 1
+			end
+		end
+		status = from_f32(&dst[index * (dst_size as usize)], &stage[0], count, desc.dst_fmt)
+		if status ~= at.Status.OK then return status end
+		pos += count
+	end
+	if rng ~= nil then rng[0] = seed end
+	return at.Status.OK
+end
+
+export function interleave_f32(dst: *f32, planar_ptrs: *const *const f32, frames: u32, channels: u32): i32
+	if dst == nil or planar_ptrs == nil or channels == 0 then return at.Status.INVALID end
+	local f: usize = 0
+	while f < frames as usize do
+		local c: usize = 0
+		while c < channels as usize do
+			local plane = planar_ptrs[c]
+			if plane == nil then return at.Status.INVALID end
+			dst[f * (channels as usize) + c] = plane[f]
+			c += 1
+		end
+		f += 1
+	end
+	return at.Status.OK
+end
+export function deinterleave_f32(planar_ptrs: *const *f32, src: *const f32, frames: u32, channels: u32): i32
+	if src == nil or planar_ptrs == nil or channels == 0 then return at.Status.INVALID end
+	local f: usize = 0
+	while f < frames as usize do
+		local c: usize = 0
+		while c < channels as usize do
+			local plane = planar_ptrs[c]
+			if plane == nil then return at.Status.INVALID end
+			plane[f] = src[f * (channels as usize) + c]
+			c += 1
+		end
+		f += 1
+	end
+	return at.Status.OK
+end
+export function matrix_mix_f32(desc: *const at.MatrixDesc): i32
+	if desc == nil or desc.in_ch == 0 or desc.out_ch == 0 then return at.Status.INVALID end
+	if desc.frames == 0 then return at.Status.OK end
+	if desc.src == 0 or desc.dst == 0 or desc.matrix == 0 then return at.Status.INVALID end
+	if desc.src == desc.dst then return at.Status.INVALID end
+	local src_bytes = (desc.frames as usize) * (desc.in_ch as usize) * 4
+	local dst_bytes = (desc.frames as usize) * (desc.out_ch as usize) * 4
+	if desc.src < desc.dst + (dst_bytes as u64) and desc.dst < desc.src + (src_bytes as u64) then return at.Status.INVALID end
+	local src = desc.src as *const f32
+	local dst = desc.dst as *f32
+	local matrix = desc.matrix as *const f32
+	local f: usize = 0
+	while f < desc.frames as usize do
+		local out: usize = 0
+		while out < desc.out_ch as usize do
+			local sum: f32 = 0.0
+			local input: usize = 0
+			while input < desc.in_ch as usize do
+				sum = sum + src[f * (desc.in_ch as usize) + input] * matrix[out * (desc.in_ch as usize) + input]
+				input += 1
+			end
+			dst[f * (desc.out_ch as usize) + out] = sum
+			out += 1
+		end
+		f += 1
+	end
+	return at.Status.OK
+end
+export function build_channel_matrix(dst_matrix: *f32, in_ch: u32, out_ch: u32): i32
+	if dst_matrix == nil or in_ch == 0 or out_ch == 0 then return at.Status.INVALID end
+	local i: usize = 0
+	while i < (in_ch as usize) * (out_ch as usize) do dst_matrix[i] = 0.0; i += 1 end
+	if in_ch == out_ch then
+		i = 0; while i < in_ch as usize do dst_matrix[i * (in_ch as usize) + i] = 1.0; i += 1 end
+	elseif in_ch == 1 then
+		i = 0; while i < out_ch as usize do dst_matrix[i] = 1.0; i += 1 end
+	elseif out_ch == 1 then
+		i = 0; while i < in_ch as usize do dst_matrix[i] = 1.0 / (in_ch as f32); i += 1 end
+	elseif out_ch == 2 and in_ch == 6 then
+		dst_matrix[0] = 1.0; dst_matrix[2] = _float(0x3f3504f3); dst_matrix[4] = _float(0x3f3504f3); dst_matrix[7] = 1.0; dst_matrix[8] = _float(0x3f3504f3); dst_matrix[11] = _float(0x3f3504f3)
+	elseif out_ch == 2 and in_ch == 8 then
+		dst_matrix[0] = 1.0; dst_matrix[2] = _float(0x3f3504f3); dst_matrix[4] = _float(0x3f3504f3); dst_matrix[6] = _float(0x3f3504f3); dst_matrix[9] = 1.0; dst_matrix[10] = _float(0x3f3504f3); dst_matrix[13] = _float(0x3f3504f3); dst_matrix[15] = _float(0x3f3504f3)
+	else
+		local count = in_ch
+		if out_ch < count then count = out_ch end
+		i = 0; while i < count as usize do dst_matrix[i * (in_ch as usize) + i] = 1.0; i += 1 end
+	end
+	return at.Status.OK
+end
+export function meter_f32(src: *const f32, samples: usize, out: *at.MeterResult): i32
+	if out == nil then return at.Status.INVALID end
+	if samples == 0 then out.peak_f32 = 0; out.rms_f32 = 0; out.clipped_samples = 0; out._pad = 0; return at.Status.OK end
+	if src == nil then return at.Status.INVALID end
+	local peak: u32 = 0
+	local clipped: u32 = 0
+	local sum: f64 = 0.0
+	local i: usize = 0
+	while i < samples do
+		local bits = _bits(src[i]); local magnitude = bits & 0x7fffffff
+		if magnitude >= 0x7f800000 then clipped += 1; if magnitude == 0x7f800000 then if magnitude > peak then peak = magnitude end; sum = sum + _float(magnitude) as f64 end
+		else if magnitude > peak then peak = magnitude end; if magnitude >= 0x3f800000 then clipped += 1 end; local v = src[i] as f64; sum = sum + v * v end
+		i += 1
+	end
+	out.peak_f32 = peak
+	out.rms_f32 = _bits(_real(fb_sqrt(_bits64(sum / (samples as f64)))) as f32)
+	out.clipped_samples = clipped
+	out._pad = 0
+	return at.Status.OK
+end
+function fb_sqrt(bits: u64): u64
+	local x = _real(bits)
+	if x <= 0.0 then return bits end
+	if (bits & 0x7fffffffffffffff) >= 0x7ff0000000000000 then return bits end
+	local estimate = _real((bits >> 1) + 0x1ff8000000000000)
+	local n: u32 = 0
+	while n < 8 do estimate = (estimate + x / estimate) * 0.5; n += 1 end
+	return _bits64(estimate)
+end
+export function mix_add_f32(dst: *f32, src: *const f32, samples: usize, gain_bits: u32)
+	if dst == nil or src == nil then return end
+	local gain = _float(gain_bits)
+	local i: usize = 0
+	while i < samples do dst[i] = dst[i] + src[i] * gain; i += 1 end
+end
+export function scale_f32(buf: *f32, samples: usize, gain_bits: u32)
+	if buf == nil then return end
+	local gain = _float(gain_bits)
+	local i: usize = 0
+	while i < samples do buf[i] = buf[i] * gain; i += 1 end
+end
+export function hard_clip_f32(buf: *f32, samples: usize, limit_bits: u32)
+	if buf == nil then return end
+	local limit = _float(limit_bits)
+	local i: usize = 0
+	while i < samples do buf[i] = _clamp(buf[i], -limit, limit); i += 1 end
+end
+export function soft_clip_f32(buf: *f32, samples: usize)
+	if buf == nil then return end
+	local i: usize = 0
+	while i < samples do
+		local x = buf[i]
+		if x >= 1.5 then x = 1.0 elseif x <= -1.5 then x = -1.0 else x = x - (4.0 / 27.0) * x * x * x end
+		buf[i] = x; i += 1
+	end
+end
+export function fade_f32(buf: *f32, frames: u32, channels: u32, gains_packed: u64)
+	if buf == nil or channels == 0 or frames == 0 then return end
+	local start = _float(gains_packed as u32)
+	local finish = _float((gains_packed >> 32) as u32)
+	local step: f32 = 0.0
+	if frames > 1 then step = (finish - start) / ((frames - 1) as f32) end
+	local f: usize = 0
+	while f < frames as usize do
+		local gain = start + (f as f32) * step
+		local c: usize = 0
+		while c < channels as usize do local i = f * (channels as usize) + c; buf[i] = buf[i] * gain; c += 1 end
+		f += 1
+	end
+end
+export function remove_dc_f32(buf: *f32, frames: u32, channels: u32)
+	if buf == nil or channels == 0 or frames == 0 then return end
+	local c: usize = 0
+	while c < channels as usize do
+		local sum: f64 = 0.0
+		local f: usize = 0
+		while f < frames as usize do sum = sum + buf[f * (channels as usize) + c] as f64; f += 1 end
+		local mean = (sum / (frames as f64)) as f32
+		f = 0
+		while f < frames as usize do local i = f * (channels as usize) + c; buf[i] = buf[i] - mean; f += 1 end
+		c += 1
+	end
+end
+export function fill_silence(dst: *u8, samples: usize, fmt: u32): i32
+	if fmt == at.SampleFormat.UNKNOWN then return at.Status.INVALID end
+	local size = sample_bytes(fmt)
+	if size == 0 then return at.Status.UNSUPPORTED end
+	if samples == 0 then return at.Status.OK end
+	if dst == nil then return at.Status.INVALID end
+	local value: u8 = 0
+	if fmt == at.SampleFormat.U8 then value = 128 elseif fmt == at.SampleFormat.MULAW then value = 255 elseif fmt == at.SampleFormat.ALAW then value = 213 end
+	local i: usize = 0
+	while i < samples * (size as usize) do dst[i] = value; i += 1 end
+	return at.Status.OK
+end
+end

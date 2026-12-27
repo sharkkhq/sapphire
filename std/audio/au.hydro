@@ -1,0 +1,3246 @@
+module_version 1, 0, 0
+import "std/audio/types.asm" as at
+import "std/audio/stream.asm" as astream
+import "std/audio/pcm.asm" as pcm
+const _AU_MAGIC: u64 = 0x2E736E64
+const _AU_HEADER_MIN: u64 = 24
+const _AU_UNKNOWN_SIZE: u64 = 0xFFFFFFFF
+const _AU_SCRATCH_DEF: u64 = 4096
+const _AU_ENC_MULAW: u64 = 1
+const _AU_ENC_S8: u64 = 2
+const _AU_ENC_I16: u64 = 3
+const _AU_ENC_I24: u64 = 4
+const _AU_ENC_I32: u64 = 5
+const _AU_ENC_F32: u64 = 6
+const _AU_ENC_F64: u64 = 7
+const _AU_ENC_ALAW: u64 = 27
+export struct AuDecoder
+	src: *u8
+	scratch: *u8
+	scratch_len: usize
+	info: at.StreamInfo
+	data_off: u64
+	data_size: u64
+	cur_frame: u64
+	unknown_len: u32
+	is_s8: u32
+	opened: u32
+	_pad: u32
+end
+const assert(sizeof(AuDecoder) == 128)
+export struct AuEncoder
+	sink: *u8
+	scratch: *u8
+	scratch_len: usize
+	cfg: at.EncoderConfig
+	header_off: u64
+	data_bytes: u64
+	frames_written: u64
+	au_enc: u32
+	wire_fmt: u32
+	opened: u32
+	finished: u32
+end
+const assert(sizeof(AuEncoder) == 104)
+region text
+function _read_be32(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	v_abi_t0 = (((v_abi_arg0) as *u8)[0] as u64)
+	v_abi_t0 <<= 24
+	v_abi_t1 = (((v_abi_arg0 + 1) as *u8)[0] as u64)
+	v_abi_t1 <<= 16
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 2) as *u8)[0] as u64)
+	v_abi_t1 <<= 8
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 3) as *u8)[0] as u64)
+	v_abi_t0 |= v_abi_t1
+	v_abi_ret0 = v_abi_t0
+	return v_abi_ret0 as u64
+	// align 16
+	return v_abi_ret0 as u64
+end
+function _write_be32(p0: u64, p1: u64)
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 24
+	local store_1 = (v_abi_arg0) as *u8
+	store_1[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 16
+	local store_2 = (v_abi_arg0 + 1) as *u8
+	store_2[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 8
+	local store_3 = (v_abi_arg0 + 2) as *u8
+	store_3[0] = v_abi_t0 as u8
+	local store_4 = (v_abi_arg0 + 3) as *u8
+	store_4[0] = v_abi_arg1 as u8
+	return
+	// align 16
+end
+function _udiv64(p0: u64, p1: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	v_abi_ret0 = v_abi_arg0 / v_abi_arg1
+	return v_abi_ret0 as u64
+	// align 16
+	return v_abi_ret0 as u64
+end
+function _read_frames(p0: u64, p1: u64, p2: u64, p3: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = p3 as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_desc: [48]u8
+	local f_fbytes: u64
+	local f_cap_frames: u64
+	local f_want_bytes: u64
+	local f_got_bytes: u64
+	local f_got_frames: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(AuDecoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 6 then
+		if (v_abi_arg2 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_arg1 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_s3 = 0
+		v_abi_s4 = ((v_abi_arg3) & 0xffffffff)
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 14 then
+		if (v_abi_t0 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 93
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		f_fbytes = v_abi_t0
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(AuDecoder, unknown_len) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 18 then
+		if (v_abi_t1 == 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, total_frames) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(AuDecoder, cur_frame) as u64)) as *u64)[0] as u64)
+	end
+	if state == 23 then
+		if (v_abi_arg1 >= v_abi_arg0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = 0
+		state = 93
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_arg0 -= v_abi_arg1
+	end
+	if state == 25 then
+		if (v_abi_s2 > v_abi_arg0) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_s2 = v_abi_arg0
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(AuDecoder, scratch_len) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = ((((&f_fbytes as u64)) as *u64)[0] as u64)
+		v_abi_ret0 = _udiv64(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 22 then
+		if (v_abi_ret0 == 0) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 93
+		continue
+	end
+	if state == 35 then
+		state = 32
+		continue
+	end
+	if state == 34 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		f_cap_frames = v_abi_ret0
+		state = 36
+		continue
+	end
+	if state == 36 then
+		if (v_abi_s2 > 0) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_t0 = ((((&f_cap_frames as u64)) as *u64)[0] as u64)
+	end
+	if state == 37 then
+		if (v_abi_s2 < v_abi_t0) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		v_abi_t0 = v_abi_s2
+		state = 39
+		continue
+	end
+	if state == 41 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		v_abi_t1 = ((((&f_fbytes as u64)) as *u64)[0] as u64)
+		v_abi_t0 *= v_abi_t1
+		f_want_bytes = v_abi_t0
+		v_abi_t1 = 0
+		f_got_bytes = v_abi_t1
+		state = 42
+		continue
+	end
+	if state == 42 then
+		if (v_abi_t1 < v_abi_t0) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(AuDecoder, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(AuDecoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 += v_abi_t1
+		v_abi_arg2 = v_abi_t0
+		v_abi_arg2 -= v_abi_t1
+		v_abi_ret0 = astream.source_read(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as *u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 43 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 46 else state = 47 end
+		continue
+	end
+	if state == 46 then
+		if (v_abi_s3 > 0) then state = 49 else state = 50 end
+		continue
+	end
+	if state == 49 then
+		v_abi_ret0 = v_abi_s3
+		state = 48
+		continue
+	end
+	if state == 50 then
+		state = 48
+		continue
+	end
+	if state == 48 then
+		state = 93
+		continue
+	end
+	if state == 51 then
+		state = 45
+		continue
+	end
+	if state == 47 then
+		state = 45
+		continue
+	end
+	if state == 45 then
+		if (v_abi_ret0 == 0) then state = 53 else state = 54 end
+		continue
+	end
+	if state == 53 then
+		state = 44
+		continue
+	end
+	if state == 55 then
+		state = 52
+		continue
+	end
+	if state == 54 then
+		state = 52
+		continue
+	end
+	if state == 52 then
+		v_abi_t1 = ((((&f_got_bytes as u64)) as *u64)[0] as u64)
+		v_abi_t1 += v_abi_ret0
+		v_abi_t0 = ((((&f_want_bytes as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		if (v_abi_t1 > v_abi_t0) then state = 57 else state = 58 end
+		continue
+	end
+	if state == 57 then
+		v_abi_t1 = v_abi_t0
+		state = 56
+		continue
+	end
+	if state == 58 then
+		state = 56
+		continue
+	end
+	if state == 56 then
+		f_got_bytes = v_abi_t1
+		state = 42
+		continue
+	end
+	if state == 44 then
+		v_abi_arg0 = ((((&f_got_bytes as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = ((((&f_fbytes as u64)) as *u64)[0] as u64)
+		v_abi_ret0 = _udiv64(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 44 then
+		if (v_abi_ret0 == 0) then state = 60 else state = 61 end
+		continue
+	end
+	if state == 60 then
+		state = 38
+		continue
+	end
+	if state == 62 then
+		state = 59
+		continue
+	end
+	if state == 61 then
+		state = 59
+		continue
+	end
+	if state == 59 then
+		f_got_frames = v_abi_ret0
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t0 *= v_abi_ret0
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(AuDecoder, is_s8) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 59 then
+		if (v_abi_t1 ~= 0) then state = 64 else state = 65 end
+		continue
+	end
+	if state == 64 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(AuDecoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_t0
+		state = 66
+		continue
+	end
+	if state == 66 then
+		if (v_abi_arg1 > 0) then state = 67 else state = 68 end
+		continue
+	end
+	if state == 67 then
+		v_abi_t1 = (((v_abi_arg0) as *u8)[0] as u64)
+		v_abi_t1 ^= 0x80
+		local store_1 = (v_abi_arg0) as *u8
+		store_1[0] = v_abi_t1 as u8
+		v_abi_arg0 += 1
+		v_abi_arg1 -= 1
+		state = 66
+		continue
+	end
+	if state == 68 then
+		state = 63
+		continue
+	end
+	if state == 65 then
+		state = 63
+		continue
+	end
+	if state == 63 then
+		if (v_abi_s4 == 0) then state = 70 else state = 71 end
+		continue
+	end
+	if state == 70 then
+		v_abi_arg0 = v_abi_s1
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(AuDecoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_arg2 = v_abi_t0
+		v_abi_arg3 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, format) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_ret0 = pcm.to_f32(v_abi_arg0 as *f32, v_abi_arg1 as *const u8, v_abi_arg2 as usize, v_abi_arg3 as u32) as u64
+	end
+	if state == 70 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 73 else state = 74 end
+		continue
+	end
+	if state == 73 then
+		if (v_abi_s3 > 0) then state = 76 else state = 77 end
+		continue
+	end
+	if state == 76 then
+		v_abi_ret0 = v_abi_s3
+		state = 75
+		continue
+	end
+	if state == 77 then
+		state = 75
+		continue
+	end
+	if state == 75 then
+		state = 93
+		continue
+	end
+	if state == 78 then
+		state = 72
+		continue
+	end
+	if state == 74 then
+		state = 72
+		continue
+	end
+	if state == 72 then
+		v_abi_t0 = ((((&f_got_frames as u64)) as *u64)[0] as u64)
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 *= v_abi_t0
+		v_abi_t1 <<= 2
+		v_abi_s1 += v_abi_t1
+		state = 69
+		continue
+	end
+	if state == 71 then
+		v_abi_arg0 = (&f_desc as u64)
+		v_abi_t1 = (((v_abi_s0 + (offsetof(AuDecoder, scratch) as u64)) as *u64)[0] as u64)
+		local store_2 = (v_abi_arg0 + (offsetof(at.ConvertDesc, src) as u64)) as *u64
+		store_2[0] = v_abi_t1 as u64
+		local store_3 = (v_abi_arg0 + (offsetof(at.ConvertDesc, dst) as u64)) as *u64
+		store_3[0] = v_abi_s1 as u64
+		local store_4 = (v_abi_arg0 + (offsetof(at.ConvertDesc, samples) as u64)) as *u64
+		store_4[0] = v_abi_t0 as u64
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, format) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		local store_5 = (v_abi_arg0 + (offsetof(at.ConvertDesc, src_fmt) as u64)) as *u32
+		store_5[0] = v_abi_t1 as u32
+		v_abi_t1 = at.SampleFormat.I16
+		local store_6 = (v_abi_arg0 + (offsetof(at.ConvertDesc, dst_fmt) as u64)) as *u32
+		store_6[0] = v_abi_t1 as u32
+		v_abi_t1 = 0
+		local store_7 = (v_abi_arg0 + (offsetof(at.ConvertDesc, dither) as u64)) as *u32
+		store_7[0] = v_abi_t1 as u32
+		local store_8 = (v_abi_arg0 + (offsetof(at.ConvertDesc, _pad) as u64)) as *u32
+		store_8[0] = v_abi_t1 as u32
+		local store_9 = (v_abi_arg0 + (offsetof(at.ConvertDesc, rng_state) as u64)) as *u64
+		store_9[0] = v_abi_t1 as u64
+		v_abi_ret0 = pcm.convert(v_abi_arg0 as *const at.ConvertDesc) as u64
+	end
+	if state == 71 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 82 else state = 83 end
+		continue
+	end
+	if state == 82 then
+		if (v_abi_s3 > 0) then state = 85 else state = 86 end
+		continue
+	end
+	if state == 85 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 85 then
+		state = 84
+		continue
+	end
+	if state == 86 then
+		state = 84
+		continue
+	end
+	if state == 84 then
+		state = 93
+		continue
+	end
+	if state == 87 then
+		state = 81
+		continue
+	end
+	if state == 83 then
+		state = 81
+		continue
+	end
+	if state == 81 then
+		v_abi_t0 = ((((&f_got_frames as u64)) as *u64)[0] as u64)
+	end
+	if state == 81 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 81 then
+		v_abi_t1 *= v_abi_t0
+	end
+	if state == 81 then
+		v_abi_t1 <<= 1
+	end
+	if state == 81 then
+		v_abi_s1 += v_abi_t1
+	end
+	if state == 81 then
+		state = 69
+		continue
+	end
+	if state == 88 then
+		state = 69
+		continue
+	end
+	if state == 69 then
+		v_abi_t0 = ((((&f_got_frames as u64)) as *u64)[0] as u64)
+	end
+	if state == 69 then
+		v_abi_s3 += v_abi_t0
+	end
+	if state == 69 then
+		v_abi_s2 -= v_abi_t0
+	end
+	if state == 69 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(AuDecoder, cur_frame) as u64)) as *u64)[0] as u64)
+	end
+	if state == 69 then
+		v_abi_t1 += v_abi_t0
+	end
+	if state == 69 then
+		local store_10 = (v_abi_s0 + (offsetof(AuDecoder, cur_frame) as u64)) as *u64
+		store_10[0] = v_abi_t1 as u64
+	end
+	if state == 69 then
+		v_abi_t0 = ((((&f_got_bytes as u64)) as *u64)[0] as u64)
+	end
+	if state == 69 then
+		v_abi_t1 = ((((&f_want_bytes as u64)) as *u64)[0] as u64)
+	end
+	if state == 69 then
+		if (v_abi_t0 < v_abi_t1) then state = 90 else state = 91 end
+		continue
+	end
+	if state == 90 then
+		state = 38
+		continue
+	end
+	if state == 92 then
+		state = 89
+		continue
+	end
+	if state == 91 then
+		state = 89
+		continue
+	end
+	if state == 89 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 38 then
+		state = 93
+		continue
+	end
+	if state == 93 then
+		break
+	end
+	if state == 93 then
+		return v_abi_ret0 as u64
+	end
+	if state == 94 then
+		break
+	end
+	if state == 94 then
+		// align 16
+	end
+	if state == 94 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+	end
+function _enc_write_frames(p0: u64, p1: u64, p2: u64, p3: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = p3 as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_desc: [48]u8
+	local f_fbytes: u64
+	local f_cap_frames: u64
+	local f_chunk: u64
+	local f_out_bytes: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(AuEncoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(AuEncoder, finished) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 6 then
+		if (v_abi_t0 ~= 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 10 then
+		if (v_abi_arg2 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_arg1 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_s3 = 0
+		v_abi_s4 = ((v_abi_arg3) & 0xffffffff)
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(AuEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 18 then
+		if (v_abi_t0 == 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 69
+		continue
+	end
+	if state == 25 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		f_fbytes = v_abi_t0
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(AuEncoder, scratch_len) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_t0
+		v_abi_ret0 = _udiv64(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 22 then
+		if (v_abi_ret0 == 0) then state = 27 else state = 28 end
+		continue
+	end
+	if state == 27 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 69
+		continue
+	end
+	if state == 29 then
+		state = 26
+		continue
+	end
+	if state == 28 then
+		state = 26
+		continue
+	end
+	if state == 26 then
+		f_cap_frames = v_abi_ret0
+		state = 30
+		continue
+	end
+	if state == 30 then
+		if (v_abi_s2 > 0) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_t0 = ((((&f_cap_frames as u64)) as *u64)[0] as u64)
+	end
+	if state == 31 then
+		if (v_abi_s2 < v_abi_t0) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		v_abi_t0 = v_abi_s2
+		state = 33
+		continue
+	end
+	if state == 35 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		f_chunk = v_abi_t0
+		v_abi_t1 = ((((&f_fbytes as u64)) as *u64)[0] as u64)
+		v_abi_t1 *= v_abi_t0
+		f_out_bytes = v_abi_t1
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(AuEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 *= v_abi_t0
+	end
+	if state == 33 then
+		if (v_abi_s4 == 0) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(AuEncoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_s1
+		v_abi_arg2 = v_abi_t1
+		v_abi_arg3 = (((((v_abi_s0 + (offsetof(AuEncoder, wire_fmt) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_ret0 = pcm.from_f32(v_abi_arg0 as *u8, v_abi_arg1 as *const f32, v_abi_arg2 as usize, v_abi_arg3 as u32) as u64
+	end
+	if state == 37 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		if (v_abi_s3 > 0) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		v_abi_ret0 = v_abi_s3
+		state = 42
+		continue
+	end
+	if state == 44 then
+		state = 42
+		continue
+	end
+	if state == 42 then
+		state = 69
+		continue
+	end
+	if state == 45 then
+		state = 39
+		continue
+	end
+	if state == 41 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		v_abi_arg0 = (&f_desc as u64)
+		local store_1 = (v_abi_arg0 + (offsetof(at.ConvertDesc, src) as u64)) as *u64
+		store_1[0] = v_abi_s1 as u64
+		v_abi_t0 = (((v_abi_s0 + (offsetof(AuEncoder, scratch) as u64)) as *u64)[0] as u64)
+		local store_2 = (v_abi_arg0 + (offsetof(at.ConvertDesc, dst) as u64)) as *u64
+		store_2[0] = v_abi_t0 as u64
+		local store_3 = (v_abi_arg0 + (offsetof(at.ConvertDesc, samples) as u64)) as *u64
+		store_3[0] = v_abi_t1 as u64
+		v_abi_t0 = at.SampleFormat.I16
+		local store_4 = (v_abi_arg0 + (offsetof(at.ConvertDesc, src_fmt) as u64)) as *u32
+		store_4[0] = v_abi_t0 as u32
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(AuEncoder, wire_fmt) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		local store_5 = (v_abi_arg0 + (offsetof(at.ConvertDesc, dst_fmt) as u64)) as *u32
+		store_5[0] = v_abi_t0 as u32
+		v_abi_t0 = 0
+		local store_6 = (v_abi_arg0 + (offsetof(at.ConvertDesc, dither) as u64)) as *u32
+		store_6[0] = v_abi_t0 as u32
+		local store_7 = (v_abi_arg0 + (offsetof(at.ConvertDesc, _pad) as u64)) as *u32
+		store_7[0] = v_abi_t0 as u32
+		local store_8 = (v_abi_arg0 + (offsetof(at.ConvertDesc, rng_state) as u64)) as *u64
+		store_8[0] = v_abi_t0 as u64
+		v_abi_ret0 = pcm.convert(v_abi_arg0 as *const at.ConvertDesc) as u64
+	end
+	if state == 38 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 49 else state = 50 end
+		continue
+	end
+	if state == 49 then
+		if (v_abi_s3 > 0) then state = 52 else state = 53 end
+		continue
+	end
+	if state == 52 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 52 then
+		state = 51
+		continue
+	end
+	if state == 53 then
+		state = 51
+		continue
+	end
+	if state == 51 then
+		state = 69
+		continue
+	end
+	if state == 54 then
+		state = 48
+		continue
+	end
+	if state == 50 then
+		state = 48
+		continue
+	end
+	if state == 48 then
+		state = 36
+		continue
+	end
+	if state == 55 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(AuEncoder, sink) as u64)) as *u64)[0] as u64)
+	end
+	if state == 36 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(AuEncoder, scratch) as u64)) as *u64)[0] as u64)
+	end
+	if state == 36 then
+		v_abi_arg2 = ((((&f_out_bytes as u64)) as *u64)[0] as u64)
+	end
+	if state == 36 then
+		v_abi_ret0 = astream.sink_write_all(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as *const u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 36 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 57 else state = 58 end
+		continue
+	end
+	if state == 57 then
+		if (v_abi_s3 > 0) then state = 60 else state = 61 end
+		continue
+	end
+	if state == 60 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 60 then
+		state = 59
+		continue
+	end
+	if state == 61 then
+		state = 59
+		continue
+	end
+	if state == 59 then
+		state = 69
+		continue
+	end
+	if state == 62 then
+		state = 56
+		continue
+	end
+	if state == 58 then
+		state = 56
+		continue
+	end
+	if state == 56 then
+		v_abi_t0 = ((((&f_chunk as u64)) as *u64)[0] as u64)
+	end
+	if state == 56 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(AuEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 56 then
+		v_abi_t1 *= v_abi_t0
+	end
+	if state == 56 then
+		if (v_abi_s4 == 0) then state = 64 else state = 65 end
+		continue
+	end
+	if state == 64 then
+		v_abi_t1 <<= 2
+	end
+	if state == 64 then
+		state = 63
+		continue
+	end
+	if state == 65 then
+		v_abi_t1 <<= 1
+	end
+	if state == 65 then
+		state = 63
+		continue
+	end
+	if state == 68 then
+		state = 63
+		continue
+	end
+	if state == 63 then
+		v_abi_s1 += v_abi_t1
+	end
+	if state == 63 then
+		v_abi_s3 += v_abi_t0
+	end
+	if state == 63 then
+		v_abi_s2 -= v_abi_t0
+	end
+	if state == 63 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(AuEncoder, frames_written) as u64)) as *u64)[0] as u64)
+	end
+	if state == 63 then
+		v_abi_t1 += v_abi_t0
+	end
+	if state == 63 then
+		local store_9 = (v_abi_s0 + (offsetof(AuEncoder, frames_written) as u64)) as *u64
+		store_9[0] = v_abi_t1 as u64
+	end
+	if state == 63 then
+		v_abi_t0 = ((((&f_out_bytes as u64)) as *u64)[0] as u64)
+	end
+	if state == 63 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(AuEncoder, data_bytes) as u64)) as *u64)[0] as u64)
+	end
+	if state == 63 then
+		v_abi_t1 += v_abi_t0
+	end
+	if state == 63 then
+		local store_10 = (v_abi_s0 + (offsetof(AuEncoder, data_bytes) as u64)) as *u64
+		store_10[0] = v_abi_t1 as u64
+	end
+	if state == 63 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 32 then
+		state = 69
+		continue
+	end
+	if state == 69 then
+		break
+	end
+	if state == 69 then
+		return v_abi_ret0 as u64
+	end
+	if state == 70 then
+		break
+	end
+	if state == 70 then
+		// align 16
+	end
+	if state == 70 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+end
+export function probe(head: *const u8, len: usize): u32
+	local v_abi_arg0: u64 = head as u64
+	local v_abi_arg1: u64 = len as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if (v_abi_arg1 < _AU_HEADER_MIN) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_t0 = (((v_abi_arg0) as *u8)[0] as u64)
+	v_abi_t0 <<= 24
+	v_abi_t1 = (((v_abi_arg0 + 1) as *u8)[0] as u64)
+	v_abi_t1 <<= 16
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 2) as *u8)[0] as u64)
+	v_abi_t1 <<= 8
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 3) as *u8)[0] as u64)
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = _AU_MAGIC
+	if (v_abi_t0 ~= v_abi_t1) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_t0 = (((v_abi_arg0 + 4) as *u8)[0] as u64)
+	v_abi_t0 <<= 24
+	v_abi_t1 = (((v_abi_arg0 + 5) as *u8)[0] as u64)
+	v_abi_t1 <<= 16
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 6) as *u8)[0] as u64)
+	v_abi_t1 <<= 8
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 7) as *u8)[0] as u64)
+	v_abi_t0 |= v_abi_t1
+	if (v_abi_t0 < _AU_HEADER_MIN) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_ret0 = 95
+	return v_abi_ret0 as u32
+	// align 16
+	return v_abi_ret0 as u32
+end
+export function query_scratch(info: *const at.StreamInfo): usize
+	local v_abi_arg0: u64 = info as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	v_abi_t0 = _AU_SCRATCH_DEF
+	if (v_abi_arg0 ~= 0) then
+		v_abi_ret0 = (((((v_abi_arg0 + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		if (v_abi_ret0 > v_abi_t0) then
+			return v_abi_ret0 as usize
+		end
+	end
+	v_abi_ret0 = v_abi_t0
+	return v_abi_ret0 as usize
+	// align 16
+	return v_abi_ret0 as usize
+	end
+export function open(dec: *AuDecoder, src: *at.ByteSource, scratch: *const at.ScratchSlice, out_info: *at.StreamInfo): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = scratch as u64
+	local v_abi_arg3: u64 = out_info as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_hdr: [24]u8
+	local f_base_off: u64
+	local f_data_offset: u64
+	local f_data_size: u64
+	local f_enc_id: u64
+	local f_srate: u64
+	local f_chans: u64
+	local f_wire_fmt: u64
+	local f_is_s8: u64
+	local f_is_lossless: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = 0
+		local store_1 = (v_abi_arg0 + (offsetof(AuDecoder, opened) as u64)) as *u32
+		store_1[0] = v_abi_t0 as u32
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg2 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg3
+		v_abi_s3 = (((v_abi_arg2 + (offsetof(at.ScratchSlice, buf) as u64)) as *u64)[0] as u64)
+		v_abi_s4 = (((v_abi_arg2 + (offsetof(at.ScratchSlice, len) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_s3 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 103
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_s4 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 103
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_t0 = 0
+		f_base_off = v_abi_t0
+		v_abi_t1 = (((v_abi_s1 + (offsetof(at.ByteSource, tell) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		if (v_abi_t1 ~= 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_arg0 = v_abi_s1
+		v_abi_ret0 = astream.source_tell(v_abi_arg0 as *at.ByteSource) as u64
+	end
+	if state == 23 then
+		if ((v_abi_ret0 as i64) >= (0 as i64)) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		f_base_off = v_abi_ret0
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		v_abi_arg0 = v_abi_s1
+		v_abi_arg1 = (&f_hdr as u64)
+		v_abi_arg2 = _AU_HEADER_MIN
+		v_abi_ret0 = astream.source_read_exact(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as *u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 22 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		state = 103
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_arg0 = (&f_hdr as u64)
+		v_abi_ret0 = _read_be32(v_abi_arg0) as u64
+		v_abi_t0 = _AU_MAGIC
+	end
+	if state == 28 then
+		if (v_abi_ret0 ~= v_abi_t0) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 103
+		continue
+	end
+	if state == 35 then
+		state = 32
+		continue
+	end
+	if state == 34 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		v_abi_arg0 = (&f_hdr as u64)
+		v_abi_arg0 += 4
+		v_abi_ret0 = _read_be32(v_abi_arg0) as u64
+	end
+	if state == 32 then
+		if (v_abi_ret0 < _AU_HEADER_MIN) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 103
+		continue
+	end
+	if state == 39 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		f_data_offset = v_abi_ret0
+		v_abi_arg0 = (&f_hdr as u64)
+		v_abi_arg0 += 8
+		v_abi_ret0 = _read_be32(v_abi_arg0) as u64
+		f_data_size = v_abi_ret0
+		v_abi_arg0 = (&f_hdr as u64)
+		v_abi_arg0 += 12
+		v_abi_ret0 = _read_be32(v_abi_arg0) as u64
+		f_enc_id = v_abi_ret0
+		v_abi_arg0 = (&f_hdr as u64)
+		v_abi_arg0 += 16
+		v_abi_ret0 = _read_be32(v_abi_arg0) as u64
+	end
+	if state == 36 then
+		if (v_abi_ret0 == 0) then state = 41 else state = 42 end
+		continue
+	end
+	if state == 41 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 103
+		continue
+	end
+	if state == 43 then
+		state = 40
+		continue
+	end
+	if state == 42 then
+		state = 40
+		continue
+	end
+	if state == 40 then
+		f_srate = v_abi_ret0
+		v_abi_arg0 = (&f_hdr as u64)
+		v_abi_arg0 += 20
+		v_abi_ret0 = _read_be32(v_abi_arg0) as u64
+	end
+	if state == 40 then
+		if (v_abi_ret0 == 0) then state = 45 else state = 46 end
+		continue
+	end
+	if state == 45 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 103
+		continue
+	end
+	if state == 47 then
+		state = 44
+		continue
+	end
+	if state == 46 then
+		state = 44
+		continue
+	end
+	if state == 44 then
+		f_chans = v_abi_ret0
+		v_abi_t0 = ((((&f_enc_id as u64)) as *u64)[0] as u64)
+		v_abi_t1 = 0
+		f_is_s8 = v_abi_t1
+		f_is_lossless = v_abi_t1
+	end
+	if state == 44 then
+		if v_abi_t0 == _AU_ENC_MULAW then state = 49 else state = 50 end
+		continue
+	end
+	if state == 49 then
+		v_abi_t1 = at.SampleFormat.MULAW
+		f_wire_fmt = v_abi_t1
+		state = 48
+		continue
+	end
+	if state == 50 then
+		if v_abi_t0 == _AU_ENC_S8 then state = 51 else state = 52 end
+		continue
+	end
+	if state == 51 then
+		v_abi_t1 = at.SampleFormat.U8
+		f_wire_fmt = v_abi_t1
+		v_abi_t1 = 1
+		f_is_s8 = v_abi_t1
+		f_is_lossless = v_abi_t1
+		state = 48
+		continue
+	end
+	if state == 52 then
+		if v_abi_t0 == _AU_ENC_I16 then state = 53 else state = 54 end
+		continue
+	end
+	if state == 53 then
+		v_abi_t1 = at.SampleFormat.I16_BE
+		f_wire_fmt = v_abi_t1
+		v_abi_t1 = 1
+		f_is_lossless = v_abi_t1
+		state = 48
+		continue
+	end
+	if state == 54 then
+		if v_abi_t0 == _AU_ENC_I24 then state = 55 else state = 56 end
+		continue
+	end
+	if state == 55 then
+		v_abi_t1 = at.SampleFormat.I24_BE
+		f_wire_fmt = v_abi_t1
+		v_abi_t1 = 1
+		f_is_lossless = v_abi_t1
+		state = 48
+		continue
+	end
+	if state == 56 then
+		if v_abi_t0 == _AU_ENC_I32 then state = 57 else state = 58 end
+		continue
+	end
+	if state == 57 then
+		v_abi_t1 = at.SampleFormat.I32_BE
+		f_wire_fmt = v_abi_t1
+		v_abi_t1 = 1
+		f_is_lossless = v_abi_t1
+		state = 48
+		continue
+	end
+	if state == 58 then
+		if v_abi_t0 == _AU_ENC_F32 then state = 59 else state = 60 end
+		continue
+	end
+	if state == 59 then
+		v_abi_t1 = at.SampleFormat.F32_BE
+		f_wire_fmt = v_abi_t1
+		v_abi_t1 = 1
+		f_is_lossless = v_abi_t1
+		state = 48
+		continue
+	end
+	if state == 60 then
+		if v_abi_t0 == _AU_ENC_F64 then state = 61 else state = 62 end
+		continue
+	end
+	if state == 61 then
+		v_abi_t1 = at.SampleFormat.F64_BE
+		f_wire_fmt = v_abi_t1
+		v_abi_t1 = 1
+		f_is_lossless = v_abi_t1
+		state = 48
+		continue
+	end
+	if state == 62 then
+		if v_abi_t0 == _AU_ENC_ALAW then state = 63 else state = 64 end
+		continue
+	end
+	if state == 63 then
+		v_abi_t1 = at.SampleFormat.ALAW
+		f_wire_fmt = v_abi_t1
+		state = 48
+		continue
+	end
+	if state == 64 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		state = 103
+		continue
+	end
+	if state == 65 then
+		state = 48
+		continue
+	end
+	if state == 66 then
+		state = 48
+		continue
+	end
+	if state == 48 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg0 += (offsetof(AuDecoder, info) as u64)
+		v_abi_arg1 = ((((&f_srate as u64)) as *u64)[0] as u64)
+		v_abi_arg2 = ((((&f_chans as u64)) as *u64)[0] as u64)
+		v_abi_arg3 = ((((&f_wire_fmt as u64)) as *u64)[0] as u64)
+		v_abi_ret0 = pcm.format_init(v_abi_arg0 as *at.AudioFormat, v_abi_arg1 as u32, v_abi_arg2 as u32, v_abi_arg3 as u32) as u64
+	end
+	if state == 48 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 68 else state = 69 end
+		continue
+	end
+	if state == 68 then
+		v_abi_ret0 = at.Status.OVERFLOW
+		state = 103
+		continue
+	end
+	if state == 70 then
+		state = 67
+		continue
+	end
+	if state == 69 then
+		state = 67
+		continue
+	end
+	if state == 67 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 67 then
+		if (v_abi_s4 < v_abi_t0) then state = 72 else state = 73 end
+		continue
+	end
+	if state == 72 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 103
+		continue
+	end
+	if state == 74 then
+		state = 71
+		continue
+	end
+	if state == 73 then
+		state = 71
+		continue
+	end
+	if state == 71 then
+		v_abi_t0 = ((((&f_data_offset as u64)) as *u64)[0] as u64)
+	end
+	if state == 71 then
+		if (v_abi_t0 > _AU_HEADER_MIN) then state = 76 else state = 77 end
+		continue
+	end
+	if state == 76 then
+		v_abi_arg0 = v_abi_s1
+		v_abi_arg1 = v_abi_t0
+		v_abi_arg1 -= _AU_HEADER_MIN
+		v_abi_ret0 = astream.source_skip(v_abi_arg0 as *at.ByteSource, v_abi_arg1) as u64
+	end
+	if state == 76 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 79 else state = 80 end
+		continue
+	end
+	if state == 79 then
+		state = 103
+		continue
+	end
+	if state == 81 then
+		state = 78
+		continue
+	end
+	if state == 80 then
+		state = 78
+		continue
+	end
+	if state == 78 then
+		state = 75
+		continue
+	end
+	if state == 77 then
+		state = 75
+		continue
+	end
+	if state == 75 then
+		v_abi_t0 = at.CodecId.AU
+		local store_2 = (v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, codec) as u64)) as *u32
+		store_2[0] = v_abi_t0 as u32
+		v_abi_t0 = at.StreamFlags.BIG_ENDIAN
+		v_abi_t1 = (((v_abi_s1 + (offsetof(at.ByteSource, seek) as u64)) as *u64)[0] as u64)
+	end
+	if state == 75 then
+		if (v_abi_t1 ~= 0) then state = 83 else state = 84 end
+		continue
+	end
+	if state == 83 then
+		v_abi_t0 |= at.StreamFlags.SEEKABLE
+		state = 82
+		continue
+	end
+	if state == 84 then
+		state = 82
+		continue
+	end
+	if state == 82 then
+		v_abi_t1 = ((((&f_is_lossless as u64)) as *u64)[0] as u64)
+	end
+	if state == 82 then
+		if (v_abi_t1 ~= 0) then state = 86 else state = 87 end
+		continue
+	end
+	if state == 86 then
+		v_abi_t0 |= at.StreamFlags.LOSSLESS
+		state = 85
+		continue
+	end
+	if state == 87 then
+		state = 85
+		continue
+	end
+	if state == 85 then
+		v_abi_arg0 = ((((&f_data_size as u64)) as *u64)[0] as u64)
+		v_abi_t1 = _AU_UNKNOWN_SIZE
+		if (v_abi_arg0 == v_abi_t1) then state = 89 else state = 90 end
+		continue
+	end
+	if state == 89 then
+		v_abi_t0 |= at.StreamFlags.LIVE
+	end
+	if state == 89 then
+		local store_3 = (v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, flags) as u64)) as *u32
+		store_3[0] = v_abi_t0 as u32
+	end
+	if state == 89 then
+		v_abi_t1 = 0
+	end
+	if state == 89 then
+		local store_4 = (v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, total_frames) as u64)) as *u64
+		store_4[0] = v_abi_t1 as u64
+	end
+	if state == 89 then
+		local store_5 = (v_abi_s0 + (offsetof(AuDecoder, data_size) as u64)) as *u64
+		store_5[0] = v_abi_t1 as u64
+	end
+	if state == 89 then
+		v_abi_t1 = 1
+	end
+	if state == 89 then
+		local store_6 = (v_abi_s0 + (offsetof(AuDecoder, unknown_len) as u64)) as *u32
+		store_6[0] = v_abi_t1 as u32
+	end
+	if state == 89 then
+		state = 88
+		continue
+	end
+	if state == 90 then
+		local store_7 = (v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, flags) as u64)) as *u32
+		store_7[0] = v_abi_t0 as u32
+	end
+	if state == 90 then
+		local store_8 = (v_abi_s0 + (offsetof(AuDecoder, data_size) as u64)) as *u64
+		store_8[0] = v_abi_arg0 as u64
+	end
+	if state == 90 then
+		v_abi_t1 = 0
+	end
+	if state == 90 then
+		local store_9 = (v_abi_s0 + (offsetof(AuDecoder, unknown_len) as u64)) as *u32
+		store_9[0] = v_abi_t1 as u32
+	end
+	if state == 90 then
+		v_abi_arg1 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 90 then
+		v_abi_ret0 = _udiv64(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 90 then
+		local store_10 = (v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, total_frames) as u64)) as *u64
+		store_10[0] = v_abi_ret0 as u64
+	end
+	if state == 90 then
+		state = 88
+		continue
+	end
+	if state == 93 then
+		state = 88
+		continue
+	end
+	if state == 88 then
+		v_abi_t0 = 0
+	end
+	if state == 88 then
+		local store_11 = (v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, loop_start) as u64)) as *u64
+		store_11[0] = v_abi_t0 as u64
+	end
+	if state == 88 then
+		local store_12 = (v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, loop_end) as u64)) as *u64
+		store_12[0] = v_abi_t0 as u64
+	end
+	if state == 88 then
+		local store_13 = (v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, pre_skip) as u64)) as *u32
+		store_13[0] = v_abi_t0 as u32
+	end
+	if state == 88 then
+		v_abi_t0 = ((((&f_srate as u64)) as *u64)[0] as u64)
+	end
+	if state == 88 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 88 then
+		v_abi_t0 *= v_abi_t1
+	end
+	if state == 88 then
+		v_abi_t0 <<= 3
+	end
+	if state == 88 then
+		v_abi_t1 = v_abi_t0
+	end
+	if state == 88 then
+		v_abi_t1 >>= 32
+	end
+	if state == 88 then
+		if (v_abi_t1 ~= 0) then state = 95 else state = 96 end
+		continue
+	end
+	if state == 95 then
+		v_abi_t0 = 0xFFFFFFFF
+	end
+	if state == 95 then
+		state = 94
+		continue
+	end
+	if state == 96 then
+		state = 94
+		continue
+	end
+	if state == 94 then
+		local store_14 = (v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, bitrate_bps) as u64)) as *u32
+		store_14[0] = v_abi_t0 as u32
+	end
+	if state == 94 then
+		local store_15 = (v_abi_s0 + (offsetof(AuDecoder, src) as u64)) as *u64
+		store_15[0] = v_abi_s1 as u64
+	end
+	if state == 94 then
+		local store_16 = (v_abi_s0 + (offsetof(AuDecoder, scratch) as u64)) as *u64
+		store_16[0] = v_abi_s3 as u64
+	end
+	if state == 94 then
+		local store_17 = (v_abi_s0 + (offsetof(AuDecoder, scratch_len) as u64)) as *u64
+		store_17[0] = v_abi_s4 as u64
+	end
+	if state == 94 then
+		v_abi_t0 = ((((&f_base_off as u64)) as *u64)[0] as u64)
+	end
+	if state == 94 then
+		v_abi_t1 = ((((&f_data_offset as u64)) as *u64)[0] as u64)
+	end
+	if state == 94 then
+		v_abi_t0 += v_abi_t1
+	end
+	if state == 94 then
+		local store_18 = (v_abi_s0 + (offsetof(AuDecoder, data_off) as u64)) as *u64
+		store_18[0] = v_abi_t0 as u64
+	end
+	if state == 94 then
+		v_abi_t0 = 0
+	end
+	if state == 94 then
+		local store_19 = (v_abi_s0 + (offsetof(AuDecoder, cur_frame) as u64)) as *u64
+		store_19[0] = v_abi_t0 as u64
+	end
+	if state == 94 then
+		v_abi_t0 = ((((&f_is_s8 as u64)) as *u64)[0] as u64)
+	end
+	if state == 94 then
+		local store_20 = (v_abi_s0 + (offsetof(AuDecoder, is_s8) as u64)) as *u32
+		store_20[0] = v_abi_t0 as u32
+	end
+	if state == 94 then
+		v_abi_t0 = 1
+	end
+	if state == 94 then
+		local store_21 = (v_abi_s0 + (offsetof(AuDecoder, opened) as u64)) as *u32
+		store_21[0] = v_abi_t0 as u32
+	end
+	if state == 94 then
+		v_abi_t0 = 0
+	end
+	if state == 94 then
+		local store_22 = (v_abi_s0 + (offsetof(AuDecoder, _pad) as u64)) as *u32
+		store_22[0] = v_abi_t0 as u32
+	end
+	if state == 94 then
+		if (v_abi_s2 ~= 0) then state = 98 else state = 99 end
+		continue
+	end
+	if state == 98 then
+		v_abi_t0 = 0
+	end
+	if state == 98 then
+		state = 100
+		continue
+	end
+	if state == 100 then
+		if (v_abi_t0 < sizeof(at.StreamInfo) as u64) then state = 101 else state = 102 end
+		continue
+	end
+	if state == 101 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 101 then
+		v_abi_arg0 += (offsetof(AuDecoder, info) as u64)
+	end
+	if state == 101 then
+		v_abi_arg0 += v_abi_t0
+	end
+	if state == 101 then
+		v_abi_t1 = (((v_abi_arg0) as *u64)[0] as u64)
+	end
+	if state == 101 then
+		v_abi_arg1 = v_abi_s2
+	end
+	if state == 101 then
+		v_abi_arg1 += v_abi_t0
+	end
+	if state == 101 then
+		local store_23 = (v_abi_arg1) as *u64
+		store_23[0] = v_abi_t1 as u64
+	end
+	if state == 101 then
+		v_abi_t0 += 8
+	end
+	if state == 101 then
+		state = 100
+		continue
+	end
+	if state == 102 then
+		state = 97
+		continue
+	end
+	if state == 99 then
+		state = 97
+		continue
+	end
+	if state == 97 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 97 then
+		state = 103
+		continue
+	end
+	if state == 103 then
+		break
+	end
+	if state == 103 then
+		return v_abi_ret0 as i32
+	end
+	if state == 104 then
+		break
+	end
+	if state == 104 then
+		// align 16
+	end
+	if state == 104 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function read_f32(dec: *AuDecoder, dst: *f32, max_frames: u32): isize
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = dst as u64
+	local v_abi_arg2: u64 = max_frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	v_abi_arg3 = 0
+	v_abi_ret0 = _read_frames(v_abi_arg0, v_abi_arg1, v_abi_arg2, v_abi_arg3) as u64
+	return v_abi_ret0 as isize
+	// align 16
+	return v_abi_ret0 as isize
+end
+export function read_i16(dec: *AuDecoder, dst: *i16, max_frames: u32): isize
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = dst as u64
+	local v_abi_arg2: u64 = max_frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	v_abi_arg3 = 1
+	v_abi_ret0 = _read_frames(v_abi_arg0, v_abi_arg1, v_abi_arg2, v_abi_arg3) as u64
+	return v_abi_ret0 as isize
+	// align 16
+	return v_abi_ret0 as isize
+	end
+export function seek(dec: *AuDecoder, frame_idx: u64): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = frame_idx as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(AuDecoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(AuDecoder, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.ByteSource, seek) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t1 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_t1 = (((((v_abi_arg0 + (offsetof(AuDecoder, unknown_len) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 14 then
+		if (v_abi_t1 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_t1 = (((v_abi_arg0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, total_frames) as u64)) as *u64)[0] as u64)
+		if (v_abi_arg1 > v_abi_t1) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = at.Status.SEEK
+	end
+	if state == 22 then
+		return v_abi_ret0 as i32
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_s0 = v_abi_arg0
+	end
+	if state == 18 then
+		v_abi_s1 = v_abi_arg1
+	end
+	if state == 18 then
+		v_abi_t0 = v_abi_s1
+	end
+	if state == 18 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(AuDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 18 then
+		// mul @lo, @t0, @t1
+	end
+	if state == 18 then
+		// umulh @hi, @t0, @t1
+	end
+	if state == 18 then
+		break
+	end
+	if state == 18 then
+		if (v_abi_ret1 ~= 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.SEEK
+	end
+	if state == 26 then
+		state = 41
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(AuDecoder, data_off) as u64)) as *u64)[0] as u64)
+	end
+	if state == 25 then
+		v_abi_ret0 += v_abi_t0
+	end
+	if state == 25 then
+		if (v_abi_ret0 < v_abi_t0) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = at.Status.SEEK
+	end
+	if state == 30 then
+		state = 41
+		continue
+	end
+	if state == 32 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		v_abi_ret0 = at.Status.SEEK
+	end
+	if state == 34 then
+		state = 41
+		continue
+	end
+	if state == 36 then
+		state = 33
+		continue
+	end
+	if state == 35 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		v_abi_arg1 = v_abi_ret0
+	end
+	if state == 33 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(AuDecoder, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 33 then
+		v_abi_arg2 = at.SeekWhence.SET
+	end
+	if state == 33 then
+		v_abi_ret0 = astream.source_seek(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as i64, v_abi_arg2 as u32) as u64
+	end
+	if state == 33 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 38 else state = 39 end
+		continue
+	end
+	if state == 38 then
+		state = 41
+		continue
+	end
+	if state == 40 then
+		state = 37
+		continue
+	end
+	if state == 39 then
+		state = 37
+		continue
+	end
+	if state == 37 then
+		local store_1 = (v_abi_s0 + (offsetof(AuDecoder, cur_frame) as u64)) as *u64
+		store_1[0] = v_abi_s1 as u64
+	end
+	if state == 37 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 37 then
+		state = 41
+		continue
+	end
+	if state == 41 then
+		break
+	end
+	if state == 41 then
+		return v_abi_ret0 as i32
+	end
+	if state == 42 then
+		break
+	end
+	if state == 42 then
+		// align 16
+	end
+	if state == 42 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function reset(dec: *AuDecoder): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	v_abi_arg1 = 0
+	v_abi_ret0 = seek(v_abi_arg0 as *AuDecoder, v_abi_arg1) as u64
+	return v_abi_ret0 as i32
+	// align 16
+	return v_abi_ret0 as i32
+end
+export function fill_decoder_ops(out_ops: *at.DecoderOps)
+	local v_abi_arg0: u64 = out_ops as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		return
+	end
+	v_abi_t0 = at.CodecId.AU
+	local store_1 = (v_abi_arg0 + (offsetof(at.DecoderOps, codec_id) as u64)) as *u32
+	store_1[0] = v_abi_t0 as u32
+	v_abi_t0 = 0
+	local store_2 = (v_abi_arg0 + (offsetof(at.DecoderOps, _pad) as u64)) as *u32
+	store_2[0] = v_abi_t0 as u32
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, probe
+	]=]
+	local store_3 = (v_abi_arg0 + (offsetof(at.DecoderOps, probe) as u64)) as *u64
+	store_3[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, query_scratch
+	]=]
+	local store_4 = (v_abi_arg0 + (offsetof(at.DecoderOps, query_scratch) as u64)) as *u64
+	store_4[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, open
+	]=]
+	local store_5 = (v_abi_arg0 + (offsetof(at.DecoderOps, open) as u64)) as *u64
+	store_5[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, read_f32
+	]=]
+	local store_6 = (v_abi_arg0 + (offsetof(at.DecoderOps, read_f32) as u64)) as *u64
+	store_6[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, read_i16
+	]=]
+	local store_7 = (v_abi_arg0 + (offsetof(at.DecoderOps, read_i16) as u64)) as *u64
+	store_7[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, seek
+	]=]
+	local store_8 = (v_abi_arg0 + (offsetof(at.DecoderOps, seek) as u64)) as *u64
+	store_8[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, reset
+	]=]
+	local store_9 = (v_abi_arg0 + (offsetof(at.DecoderOps, reset) as u64)) as *u64
+	store_9[0] = v_abi_t0 as u64
+	return
+	// align 16
+end
+export function enc_query_scratch(cfg: *const at.EncoderConfig): usize
+	local v_abi_arg0: u64 = cfg as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	v_abi_t0 = _AU_SCRATCH_DEF
+	if (v_abi_arg0 ~= 0) then
+		v_abi_ret0 = (((((v_abi_arg0 + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		if (v_abi_ret0 > v_abi_t0) then
+			return v_abi_ret0 as usize
+		end
+	end
+	v_abi_ret0 = v_abi_t0
+	return v_abi_ret0 as usize
+	// align 16
+	return v_abi_ret0 as usize
+	end
+export function enc_open(enc: *AuEncoder, sink: *at.ByteSink, cfg: *const at.EncoderConfig, scratch: *const at.ScratchSlice): i32
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_arg1: u64 = sink as u64
+	local v_abi_arg2: u64 = cfg as u64
+	local v_abi_arg3: u64 = scratch as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_hdr: [24]u8
+	local f_srate: u64
+	local f_chans: u64
+	local f_au_enc: u64
+	local f_wire_fmt: u64
+	local f_hdr_off: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = 0
+		local store_1 = (v_abi_arg0 + (offsetof(AuEncoder, opened) as u64)) as *u32
+		store_1[0] = v_abi_t0 as u32
+		local store_2 = (v_abi_arg0 + (offsetof(AuEncoder, finished) as u64)) as *u32
+		store_2[0] = v_abi_t0 as u32
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg2 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_arg3 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_s3 = (((v_abi_arg3 + (offsetof(at.ScratchSlice, buf) as u64)) as *u64)[0] as u64)
+		v_abi_s4 = (((v_abi_arg3 + (offsetof(at.ScratchSlice, len) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		if (v_abi_s3 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 72
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_s4 == 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 72
+		continue
+	end
+	if state == 25 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		v_abi_t0 = (((((v_abi_s2 + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, sample_rate) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 22 then
+		if (v_abi_t0 == 0) then state = 27 else state = 28 end
+		continue
+	end
+	if state == 27 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 72
+		continue
+	end
+	if state == 29 then
+		state = 26
+		continue
+	end
+	if state == 28 then
+		state = 26
+		continue
+	end
+	if state == 26 then
+		f_srate = v_abi_t0
+		v_abi_t0 = (((((v_abi_s2 + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 26 then
+		if (v_abi_t0 == 0) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 72
+		continue
+	end
+	if state == 33 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		f_chans = v_abi_t0
+		v_abi_t0 = (((((v_abi_s2 + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, format) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 30 then
+		if v_abi_t0 == at.SampleFormat.I16 or v_abi_t0 == at.SampleFormat.I16_BE then state = 35 else state = 36 end
+		continue
+	end
+	if state == 35 then
+		v_abi_t1 = _AU_ENC_I16
+		f_au_enc = v_abi_t1
+		v_abi_t1 = at.SampleFormat.I16_BE
+		f_wire_fmt = v_abi_t1
+		state = 34
+		continue
+	end
+	if state == 36 then
+		if v_abi_t0 == at.SampleFormat.I24 or v_abi_t0 == at.SampleFormat.I24_BE then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_t1 = _AU_ENC_I24
+		f_au_enc = v_abi_t1
+		v_abi_t1 = at.SampleFormat.I24_BE
+		f_wire_fmt = v_abi_t1
+		state = 34
+		continue
+	end
+	if state == 38 then
+		if v_abi_t0 == at.SampleFormat.I32 or v_abi_t0 == at.SampleFormat.I32_BE then state = 39 else state = 40 end
+		continue
+	end
+	if state == 39 then
+		v_abi_t1 = _AU_ENC_I32
+		f_au_enc = v_abi_t1
+		v_abi_t1 = at.SampleFormat.I32_BE
+		f_wire_fmt = v_abi_t1
+		state = 34
+		continue
+	end
+	if state == 40 then
+		if v_abi_t0 == at.SampleFormat.F32 or v_abi_t0 == at.SampleFormat.F32_BE then state = 41 else state = 42 end
+		continue
+	end
+	if state == 41 then
+		v_abi_t1 = _AU_ENC_F32
+		f_au_enc = v_abi_t1
+		v_abi_t1 = at.SampleFormat.F32_BE
+		f_wire_fmt = v_abi_t1
+		state = 34
+		continue
+	end
+	if state == 42 then
+		if v_abi_t0 == at.SampleFormat.F64 or v_abi_t0 == at.SampleFormat.F64_BE then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		v_abi_t1 = _AU_ENC_F64
+		f_au_enc = v_abi_t1
+		v_abi_t1 = at.SampleFormat.F64_BE
+		f_wire_fmt = v_abi_t1
+		state = 34
+		continue
+	end
+	if state == 44 then
+		if v_abi_t0 == at.SampleFormat.MULAW then state = 45 else state = 46 end
+		continue
+	end
+	if state == 45 then
+		v_abi_t1 = _AU_ENC_MULAW
+		f_au_enc = v_abi_t1
+		v_abi_t1 = at.SampleFormat.MULAW
+		f_wire_fmt = v_abi_t1
+		state = 34
+		continue
+	end
+	if state == 46 then
+		if v_abi_t0 == at.SampleFormat.ALAW then state = 47 else state = 48 end
+		continue
+	end
+	if state == 47 then
+		v_abi_t1 = _AU_ENC_ALAW
+		f_au_enc = v_abi_t1
+		v_abi_t1 = at.SampleFormat.ALAW
+		f_wire_fmt = v_abi_t1
+		state = 34
+		continue
+	end
+	if state == 48 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		state = 72
+		continue
+	end
+	if state == 49 then
+		state = 34
+		continue
+	end
+	if state == 50 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		v_abi_t0 = 0
+		state = 51
+		continue
+	end
+	if state == 51 then
+		if (v_abi_t0 < sizeof(at.EncoderConfig) as u64) then state = 52 else state = 53 end
+		continue
+	end
+	if state == 52 then
+		v_abi_arg0 = v_abi_s2
+		v_abi_arg0 += v_abi_t0
+		v_abi_t1 = (((v_abi_arg0) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_s0
+		v_abi_arg1 += (offsetof(AuEncoder, cfg) as u64)
+		v_abi_arg1 += v_abi_t0
+		local store_3 = (v_abi_arg1) as *u64
+		store_3[0] = v_abi_t1 as u64
+		v_abi_t0 += 8
+		state = 51
+		continue
+	end
+	if state == 53 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg0 += (offsetof(AuEncoder, cfg) as u64)
+		v_abi_arg1 = ((((&f_srate as u64)) as *u64)[0] as u64)
+		v_abi_arg2 = ((((&f_chans as u64)) as *u64)[0] as u64)
+		v_abi_arg3 = ((((&f_wire_fmt as u64)) as *u64)[0] as u64)
+		v_abi_ret0 = pcm.format_init(v_abi_arg0 as *at.AudioFormat, v_abi_arg1 as u32, v_abi_arg2 as u32, v_abi_arg3 as u32) as u64
+	end
+	if state == 53 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 55 else state = 56 end
+		continue
+	end
+	if state == 55 then
+		v_abi_ret0 = at.Status.OVERFLOW
+		state = 72
+		continue
+	end
+	if state == 57 then
+		state = 54
+		continue
+	end
+	if state == 56 then
+		state = 54
+		continue
+	end
+	if state == 54 then
+		v_abi_t0 = at.CodecId.AU
+		local store_4 = (v_abi_s0 + (offsetof(AuEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, codec) as u64)) as *u32
+		store_4[0] = v_abi_t0 as u32
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(AuEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		if (v_abi_s4 < v_abi_t0) then state = 59 else state = 60 end
+		continue
+	end
+	if state == 59 then
+		v_abi_ret0 = at.Status.BUFFER
+	end
+	if state == 59 then
+		state = 72
+		continue
+	end
+	if state == 61 then
+		state = 58
+		continue
+	end
+	if state == 60 then
+		state = 58
+		continue
+	end
+	if state == 58 then
+		v_abi_t0 = 0
+	end
+	if state == 58 then
+		f_hdr_off = v_abi_t0
+	end
+	if state == 58 then
+		v_abi_t1 = (((v_abi_s1 + (offsetof(at.ByteSink, tell) as u64)) as *u64)[0] as u64)
+	end
+	if state == 58 then
+		if (v_abi_t1 ~= 0) then state = 63 else state = 64 end
+		continue
+	end
+	if state == 63 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 63 then
+		v_abi_ret0 = astream.sink_tell(v_abi_arg0 as *at.ByteSink) as u64
+	end
+	if state == 63 then
+		if ((v_abi_ret0 as i64) >= (0 as i64)) then state = 66 else state = 67 end
+		continue
+	end
+	if state == 66 then
+		f_hdr_off = v_abi_ret0
+	end
+	if state == 66 then
+		state = 65
+		continue
+	end
+	if state == 67 then
+		state = 65
+		continue
+	end
+	if state == 65 then
+		state = 62
+		continue
+	end
+	if state == 64 then
+		state = 62
+		continue
+	end
+	if state == 62 then
+		v_abi_arg0 = (&f_hdr as u64)
+	end
+	if state == 62 then
+		v_abi_arg1 = _AU_MAGIC
+	end
+	if state == 62 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 62 then
+		v_abi_arg0 = (&f_hdr as u64)
+	end
+	if state == 62 then
+		v_abi_arg0 += 4
+	end
+	if state == 62 then
+		v_abi_arg1 = _AU_HEADER_MIN
+	end
+	if state == 62 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 62 then
+		v_abi_arg0 = (&f_hdr as u64)
+	end
+	if state == 62 then
+		v_abi_arg0 += 8
+	end
+	if state == 62 then
+		v_abi_arg1 = _AU_UNKNOWN_SIZE
+	end
+	if state == 62 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 62 then
+		v_abi_arg0 = (&f_hdr as u64)
+	end
+	if state == 62 then
+		v_abi_arg0 += 12
+	end
+	if state == 62 then
+		v_abi_arg1 = ((((&f_au_enc as u64)) as *u64)[0] as u64)
+	end
+	if state == 62 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 62 then
+		v_abi_arg0 = (&f_hdr as u64)
+	end
+	if state == 62 then
+		v_abi_arg0 += 16
+	end
+	if state == 62 then
+		v_abi_arg1 = ((((&f_srate as u64)) as *u64)[0] as u64)
+	end
+	if state == 62 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 62 then
+		v_abi_arg0 = (&f_hdr as u64)
+	end
+	if state == 62 then
+		v_abi_arg0 += 20
+	end
+	if state == 62 then
+		v_abi_arg1 = ((((&f_chans as u64)) as *u64)[0] as u64)
+	end
+	if state == 62 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 62 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 62 then
+		v_abi_arg1 = (&f_hdr as u64)
+	end
+	if state == 62 then
+		v_abi_arg2 = _AU_HEADER_MIN
+	end
+	if state == 62 then
+		v_abi_ret0 = astream.sink_write_all(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as *const u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 62 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 69 else state = 70 end
+		continue
+	end
+	if state == 69 then
+		state = 72
+		continue
+	end
+	if state == 71 then
+		state = 68
+		continue
+	end
+	if state == 70 then
+		state = 68
+		continue
+	end
+	if state == 68 then
+		local store_5 = (v_abi_s0 + (offsetof(AuEncoder, sink) as u64)) as *u64
+		store_5[0] = v_abi_s1 as u64
+	end
+	if state == 68 then
+		local store_6 = (v_abi_s0 + (offsetof(AuEncoder, scratch) as u64)) as *u64
+		store_6[0] = v_abi_s3 as u64
+	end
+	if state == 68 then
+		local store_7 = (v_abi_s0 + (offsetof(AuEncoder, scratch_len) as u64)) as *u64
+		store_7[0] = v_abi_s4 as u64
+	end
+	if state == 68 then
+		v_abi_t0 = ((((&f_hdr_off as u64)) as *u64)[0] as u64)
+	end
+	if state == 68 then
+		local store_8 = (v_abi_s0 + (offsetof(AuEncoder, header_off) as u64)) as *u64
+		store_8[0] = v_abi_t0 as u64
+	end
+	if state == 68 then
+		v_abi_t0 = 0
+	end
+	if state == 68 then
+		local store_9 = (v_abi_s0 + (offsetof(AuEncoder, data_bytes) as u64)) as *u64
+		store_9[0] = v_abi_t0 as u64
+	end
+	if state == 68 then
+		local store_10 = (v_abi_s0 + (offsetof(AuEncoder, frames_written) as u64)) as *u64
+		store_10[0] = v_abi_t0 as u64
+	end
+	if state == 68 then
+		v_abi_t0 = ((((&f_au_enc as u64)) as *u64)[0] as u64)
+	end
+	if state == 68 then
+		local store_11 = (v_abi_s0 + (offsetof(AuEncoder, au_enc) as u64)) as *u32
+		store_11[0] = v_abi_t0 as u32
+	end
+	if state == 68 then
+		v_abi_t0 = ((((&f_wire_fmt as u64)) as *u64)[0] as u64)
+	end
+	if state == 68 then
+		local store_12 = (v_abi_s0 + (offsetof(AuEncoder, wire_fmt) as u64)) as *u32
+		store_12[0] = v_abi_t0 as u32
+	end
+	if state == 68 then
+		v_abi_t0 = 1
+	end
+	if state == 68 then
+		local store_13 = (v_abi_s0 + (offsetof(AuEncoder, opened) as u64)) as *u32
+		store_13[0] = v_abi_t0 as u32
+	end
+	if state == 68 then
+		v_abi_t0 = 0
+	end
+	if state == 68 then
+		local store_14 = (v_abi_s0 + (offsetof(AuEncoder, finished) as u64)) as *u32
+		store_14[0] = v_abi_t0 as u32
+	end
+	if state == 68 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 68 then
+		state = 72
+		continue
+	end
+	if state == 72 then
+		break
+	end
+	if state == 72 then
+		return v_abi_ret0 as i32
+	end
+	if state == 73 then
+		break
+	end
+	if state == 73 then
+		// align 16
+	end
+	if state == 73 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function enc_write_f32(enc: *AuEncoder, src: *const f32, frames: u32): isize
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	v_abi_arg3 = 0
+	v_abi_ret0 = _enc_write_frames(v_abi_arg0, v_abi_arg1, v_abi_arg2, v_abi_arg3) as u64
+	return v_abi_ret0 as isize
+	// align 16
+	return v_abi_ret0 as isize
+end
+export function enc_write_i16(enc: *AuEncoder, src: *const i16, frames: u32): isize
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	v_abi_arg3 = 1
+	v_abi_ret0 = _enc_write_frames(v_abi_arg0, v_abi_arg1, v_abi_arg2, v_abi_arg3) as u64
+	return v_abi_ret0 as isize
+	// align 16
+	return v_abi_ret0 as isize
+	end
+export function enc_finish(enc: *AuEncoder): i32
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local f_patch_buf: [8]u8
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(AuEncoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(AuEncoder, finished) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 6 then
+		if (v_abi_t0 ~= 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.OK
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = (((v_abi_s0 + (offsetof(AuEncoder, sink) as u64)) as *u64)[0] as u64)
+		v_abi_t0 = 1
+		local store_1 = (v_abi_s0 + (offsetof(AuEncoder, finished) as u64)) as *u32
+		store_1[0] = v_abi_t0 as u32
+		v_abi_t0 = (((v_abi_s1 + (offsetof(at.ByteSink, seek) as u64)) as *u64)[0] as u64)
+		if (v_abi_t0 ~= 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(AuEncoder, data_bytes) as u64)) as *u64)[0] as u64)
+	end
+	if state == 15 then
+		v_abi_t1 = _AU_UNKNOWN_SIZE
+	end
+	if state == 15 then
+		if (v_abi_arg1 > v_abi_t1) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		v_abi_arg1 = v_abi_t1
+	end
+	if state == 18 then
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		v_abi_arg0 = (&f_patch_buf as u64)
+	end
+	if state == 17 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 17 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 17 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(AuEncoder, header_off) as u64)) as *u64)[0] as u64)
+	end
+	if state == 17 then
+		v_abi_arg1 += 8
+	end
+	if state == 17 then
+		v_abi_arg2 = at.SeekWhence.SET
+	end
+	if state == 17 then
+		v_abi_ret0 = astream.sink_seek(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as i64, v_abi_arg2 as u32) as u64
+	end
+	if state == 17 then
+		if ((v_abi_ret0 as i64) >= (0 as i64)) then state = 21 else state = 22 end
+		continue
+	end
+	if state == 21 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 21 then
+		v_abi_arg1 = (&f_patch_buf as u64)
+	end
+	if state == 21 then
+		v_abi_arg2 = 4
+	end
+	if state == 21 then
+		v_abi_ret0 = astream.sink_write_all(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as *const u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 21 then
+		if (v_abi_ret0 ~= at.Status.OK) then state = 24 else state = 25 end
+		continue
+	end
+	if state == 24 then
+		state = 34
+		continue
+	end
+	if state == 26 then
+		state = 23
+		continue
+	end
+	if state == 25 then
+		state = 23
+		continue
+	end
+	if state == 23 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 23 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(AuEncoder, header_off) as u64)) as *u64)[0] as u64)
+	end
+	if state == 23 then
+		v_abi_arg1 += _AU_HEADER_MIN
+	end
+	if state == 23 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(AuEncoder, data_bytes) as u64)) as *u64)[0] as u64)
+	end
+	if state == 23 then
+		v_abi_arg1 += v_abi_t0
+	end
+	if state == 23 then
+		v_abi_arg2 = at.SeekWhence.SET
+	end
+	if state == 23 then
+		v_abi_ret0 = astream.sink_seek(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as i64, v_abi_arg2 as u32) as u64
+	end
+	if state == 23 then
+		state = 20
+		continue
+	end
+	if state == 22 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_t0 = (((v_abi_s1 + (offsetof(at.ByteSink, flush) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		if (v_abi_t0 ~= 0) then state = 28 else state = 29 end
+		continue
+	end
+	if state == 28 then
+		v_abi_arg0 = (((v_abi_s1 + (offsetof(at.ByteSink, ctx) as u64)) as *u64)[0] as u64)
+	end
+	if state == 28 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract astream.cb_io_1
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 28 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		state = 34
+		continue
+	end
+	if state == 33 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		state = 27
+		continue
+	end
+	if state == 29 then
+		state = 27
+		continue
+	end
+	if state == 27 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 27 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		break
+	end
+	if state == 34 then
+		return v_abi_ret0 as i32
+	end
+	if state == 35 then
+		break
+	end
+	if state == 35 then
+		// align 16
+	end
+	if state == 35 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function fill_encoder_ops(out_ops: *at.EncoderOps)
+	local v_abi_arg0: u64 = out_ops as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		return
+	end
+	v_abi_t0 = at.CodecId.AU
+	local store_1 = (v_abi_arg0 + (offsetof(at.EncoderOps, codec_id) as u64)) as *u32
+	store_1[0] = v_abi_t0 as u32
+	v_abi_t0 = 0
+	local store_2 = (v_abi_arg0 + (offsetof(at.EncoderOps, _pad) as u64)) as *u32
+	store_2[0] = v_abi_t0 as u32
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_query_scratch
+	]=]
+	local store_3 = (v_abi_arg0 + (offsetof(at.EncoderOps, query_scratch) as u64)) as *u64
+	store_3[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_open
+	]=]
+	local store_4 = (v_abi_arg0 + (offsetof(at.EncoderOps, open) as u64)) as *u64
+	store_4[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_write_f32
+	]=]
+	local store_5 = (v_abi_arg0 + (offsetof(at.EncoderOps, write_f32) as u64)) as *u64
+	store_5[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_write_i16
+	]=]
+	local store_6 = (v_abi_arg0 + (offsetof(at.EncoderOps, write_i16) as u64)) as *u64
+	store_6[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_finish
+	]=]
+	local store_7 = (v_abi_arg0 + (offsetof(at.EncoderOps, finish) as u64)) as *u64
+	store_7[0] = v_abi_t0 as u64
+	return
+end
+	end

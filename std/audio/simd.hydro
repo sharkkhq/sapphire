@@ -1,0 +1,699 @@
+module_version 1, 0, 0
+import "types.asm" as at
+
+asm [=[
+if_arch aarch64
+	region text, requires=asimd
+	end
+elseif_arch x86_64
+	region text, requires=sse2
+	end
+end
+]=]
+region text
+function _float(bits: u32): f32
+	return (&bits as *const f32)[0]
+end
+function _bits(value: f32): u32
+	return (&value as *const u32)[0]
+end
+function _abs(value: f32): f32
+	local bits = _bits(value) & 0x7fffffff
+	return _float(bits)
+end
+function _clamp(value: f32, low: f32, high: f32): f32
+	if value < low then return low end
+	if value > high then return high end
+	return value
+end
+function _round(value: f32): i32
+	local integer = value as i32
+	local fraction = value - (integer as f32)
+	if fraction > 0.5 then return integer + 1 end
+	if fraction < -0.5 then return integer - 1 end
+	if fraction == 0.5 and (integer & 1) ~= 0 then return integer + 1 end
+	if fraction == -0.5 and (integer & 1) ~= 0 then return integer - 1 end
+	return integer
+end
+
+export function mix_add_f32(dst: *f32, src: *const f32, samples: usize, gain_bits: u32)
+	local gain = _float(gain_bits)
+	local i: usize = 0
+	while samples - i >= 4 do
+		local d = &dst[i] as *f32x4
+		local s = &src[i] as *const f32x4
+		local g = f32x4(gain, gain, gain, gain)
+		d[0] = d[0] + s[0] * g
+		i += 4
+	end
+	while i < samples do dst[i] = dst[i] + src[i] * gain; i += 1 end
+end
+export function mix_stereo_pan_f32(dst: *f32, src_mono: *const f32, frames: usize, gains_lr: u64)
+	local left = _float(gains_lr as u32)
+	local right = _float((gains_lr >> 32) as u32)
+	local i: usize = 0
+	while frames - i >= 2 do
+		local d = &dst[i * 2] as *f32x4
+		local s = &src_mono[i] as *const f32x2
+		local gain = f32x4(left, right, left, right)
+		local a = s[0].x
+		local b = s[0].y
+		local v = f32x4(a, a, b, b)
+		d[0] = d[0] + v * gain
+		i += 2
+	end
+	while i < frames do local v = src_mono[i]; dst[i * 2] = dst[i * 2] + v * left; dst[i * 2 + 1] = dst[i * 2 + 1] + v * right; i += 1 end
+end
+export function mix_ramp_f32(dst: *f32, src: *const f32, samples: usize, start_step_packed: u64)
+	local start = _float(start_step_packed as u32)
+	local step = _float((start_step_packed >> 32) as u32)
+	local i: usize = 0
+	while samples - i >= 4 do
+		local d = &dst[i] as *f32x4
+		local s = &src[i] as *const f32x4
+		local g = f32x4(start + (i as f32) * step, start + ((i + 1) as f32) * step, start + ((i + 2) as f32) * step, start + ((i + 3) as f32) * step)
+		d[0] = d[0] + s[0] * g
+		i += 4
+	end
+	while i < samples do dst[i] = dst[i] + src[i] * (start + (i as f32) * step); i += 1 end
+end
+export function i16_to_f32(dst: *f32, src: *const i16, samples: usize)
+	local i: usize = 0
+	while i < samples do dst[i] = (src[i] as f32) / 32768.0; i += 1 end
+end
+export function f32_to_i16(dst: *i16, src: *const f32, samples: usize)
+	local i: usize = 0
+	while i < samples do
+		local value = src[i]
+		if (_bits(value) & 0x7fffffff) > 0x7f800000 then value = 0.0 end
+		local v = _round(_clamp(value, -1.0, 1.0) * 32768.0)
+		if v > 32767 then v = 32767 elseif v < -32768 then v = -32768 end
+		dst[i] = v as i16
+		i += 1
+	end
+end
+export function fir_dot_f32(a: *const f32, b: *const f32, taps: usize): u32
+	local i: usize = 0
+	local sum: f32 = 0.0
+	while taps - i >= 4 do
+		local x = &a[i] as *const f32x4
+		local y = &b[i] as *const f32x4
+		local p = x[0] * y[0]
+		sum = sum + p.x + p.y + p.z + p.w
+		i += 4
+	end
+	while i < taps do sum = sum + a[i] * b[i]; i += 1 end
+	return _bits(sum)
+end
+export function peak_sumsq_f32(src: *const f32, samples: usize, out_peak_bits: *u32, out_sumsq_f64_bits: *u64)
+	local peak: f32 = 0.0
+	local sum: f64 = 0.0
+	local i: usize = 0
+	while i < samples do
+		local v = src[i]
+		if (_bits(v) & 0x7fffffff) > 0x7f800000 then v = 0.0 end
+		local a = _abs(v)
+		if a > peak then peak = a end
+		local d = v as f64
+		sum = sum + d * d
+		i += 1
+	end
+	if out_peak_bits ~= nil then out_peak_bits[0] = _bits(peak) end
+	if out_sumsq_f64_bits ~= nil then out_sumsq_f64_bits[0] = (&sum as *const u64)[0] end
+end
+export function mix_chan_gains_f32(dst: *f32, src_mono: *const f32, gains: *const f32, frames_and_ch: u64)
+	if dst == nil or src_mono == nil or gains == nil then return end
+	local frames = frames_and_ch as u32
+	local channels = (frames_and_ch >> 32) as u32
+	local i: usize = 0
+	while i < frames as usize do
+		local c: usize = 0
+		while c < channels as usize do
+			local j = i * (channels as usize) + c
+			dst[j] = dst[j] + src_mono[i] * gains[c]
+			c += 1
+		end
+		i += 1
+	end
+end
+end
+
+asm [=[
+if_arch x86_64
+]=]
+asm [=[
+	// hydro: function mix_add_f32_avx2(dst: *f32, src: *const f32, samples: usize, gain_bits: u32)
+	contract mix_add_f32_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers  abi.arg0, abi.arg1, abi.arg2, ymm0..ymm4, flags
+		stack_max 0
+		stack_net 0
+	end
+]=]
+asm [=[
+	// hydro: function mix_stereo_pan_f32_avx2(dst: *f32, src_mono: *const f32, frames: usize, gains_lr: u64)
+	contract mix_stereo_pan_f32_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers  abi.arg0, abi.arg1, abi.arg2, ymm0..ymm5, flags
+		stack_max 0
+		stack_net 0
+	end
+]=]
+asm [=[
+	// hydro: function mix_ramp_f32_avx2(dst: *f32, src: *const f32, samples: usize, start_step_packed: u64)
+	contract mix_ramp_f32_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, r10, ymm0..ymm5, flags
+		stack_max 0
+		stack_net 0
+	end
+]=]
+asm [=[
+	// hydro: function i16_to_f32_avx2(dst: *f32, src: *const i16, samples: usize)
+	contract i16_to_f32_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, ymm0..ymm1, flags
+		stack_max 0
+		stack_net 0
+	end
+]=]
+asm [=[
+	// hydro: function f32_to_i16_avx2(dst: *i16, src: *const f32, samples: usize)
+	contract f32_to_i16_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, ymm0..ymm4, flags
+		stack_max 0
+		stack_net 0
+	end
+]=]
+asm [=[
+	// hydro: function fir_dot_f32_avx2(a: *const f32, b: *const f32, taps: usize): u32
+	contract fir_dot_f32_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, rax, ymm0..ymm4, flags
+		stack_max 0
+		stack_net 0
+	end
+]=]
+asm [=[
+	// hydro: function peak_sumsq_f32_avx2(src: *const f32, samples: usize, out_peak_bits: *u32, out_sumsq_f64_bits: *u64)
+	contract peak_sumsq_f32_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers  abi.arg0, abi.arg1, ymm0..ymm5, flags
+		stack_max 0
+		stack_net 0
+	end
+]=]
+asm [=[
+	// hydro: function mix_chan_gains_f32_avx2(dst: *f32, src_mono: *const f32, gains: *const f32, frames_and_ch: u64)
+	contract mix_chan_gains_f32_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers  abi.arg0, abi.arg1, abi.arg3, rax, r10, r11, ymm0..ymm4, flags
+		stack_max 0
+		stack_net 0
+	end
+]=]
+region text_avx2, requires=avx2+fma3
+asm [=[
+	mix_add_f32_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if_arch x86_64
+				vmovd xmm0, @a3:32
+				vbroadcastss ymm0, xmm0
+				.v16:
+				cmp @a2, 16
+				jb .v8
+				vmovups ymm1, ymmword [@a0]
+				vmovups ymm2, ymmword [@a0 + 32]
+				vmovups ymm3, ymmword [@a1]
+				vmovups ymm4, ymmword [@a1 + 32]
+				vfmadd231ps ymm1, ymm3, ymm0
+				vfmadd231ps ymm2, ymm4, ymm0
+				vmovups ymmword [@a0], ymm1
+				vmovups ymmword [@a0 + 32], ymm2
+				add @a0, 64
+				add @a1, 64
+				sub @a2, 16
+				jmp .v16
+				.v8:
+				cmp @a2, 8
+				jb .s1
+				vmovups ymm1, ymmword [@a0]
+				vmovups ymm3, ymmword [@a1]
+				vfmadd231ps ymm1, ymm3, ymm0
+				vmovups ymmword [@a0], ymm1
+				add @a0, 32
+				add @a1, 32
+				sub @a2, 8
+				.s1:
+				test @a2, @a2
+				jz .done
+				vmovss xmm1, dword [@a0]
+				vmovss xmm3, dword [@a1]
+				vfmadd231ss xmm1, xmm3, xmm0
+				vmovss dword [@a0], xmm1
+				add @a0, 4
+				add @a1, 4
+				sub @a2, 1
+				jmp .s1
+				.done:
+				vzeroupper
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
+
+	// 2. mix_stereo_pan_f32_avx2(dst, src_mono, frames, gains_lr)
+]=]
+asm [=[
+	mix_stereo_pan_f32_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if_arch x86_64
+				vmovq xmm0, @a3
+				vpshufd xmm1, xmm0, 0x55
+				vpshufd xmm2, xmm0, 0x44
+				vinsertf128 ymm2, ymm2, xmm2, 1
+				.v4:
+				cmp @a2, 4
+				jb .s1
+				vmovups xmm3, oword [@a1]
+				vunpcklps xmm4, xmm3, xmm3
+				vunpckhps xmm5, xmm3, xmm3
+				vinsertf128 ymm4, ymm4, xmm5, 1
+				vmovups ymm5, ymmword [@a0]
+				vfmadd231ps ymm5, ymm4, ymm2
+				vmovups ymmword [@a0], ymm5
+				add @a0, 32
+				add @a1, 16
+				sub @a2, 4
+				jmp .v4
+				.s1:
+				test @a2, @a2
+				jz .done
+				vmovss xmm3, dword [@a1]
+				vmovss xmm4, dword [@a0]
+				vmovss xmm5, dword [@a0 + 4]
+				vfmadd231ss xmm4, xmm3, xmm0
+				vfmadd231ss xmm5, xmm3, xmm1
+				vmovss dword [@a0], xmm4
+				vmovss dword [@a0 + 4], xmm5
+				add @a0, 8
+				add @a1, 4
+				sub @a2, 1
+				jmp .s1
+				.done:
+				vzeroupper
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
+
+	// 3. mix_ramp_f32_avx2(dst, src, samples, start_step_packed)
+]=]
+asm [=[
+	mix_ramp_f32_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if_arch x86_64
+				test @a2, @a2
+				jz .done
+				vmovq xmm0, @a3
+				vpshufd xmm1, xmm0, 0x55
+				vbroadcastss ymm0, xmm0
+				vbroadcastss ymm1, xmm1
+				mov rax, 0x0000000100000000
+				vmovq xmm2, rax
+				mov r10, 0x0000000300000002
+				vmovq xmm4, r10
+				vmovlhps xmm2, xmm2, xmm4
+				mov eax, 4
+				vmovd xmm4, eax
+				vpshufd xmm4, xmm4, 0
+				vpaddd xmm4, xmm2, xmm4
+				vinserti128 ymm2, ymm2, xmm4, 1
+				vcvtdq2ps ymm2, ymm2
+				mov eax, 0x41000000
+				vmovd xmm3, eax
+				vbroadcastss ymm3, xmm3
+				.v8:
+				cmp @a2, 8
+				jb .s1_prep
+				vmovaps ymm4, ymm0
+				vfmadd231ps ymm4, ymm2, ymm1
+				vmovups ymm5, ymmword [@a0]
+				vfmadd231ps ymm5, ymm4, ymmword [@a1]
+				vmovups ymmword [@a0], ymm5
+				vaddps ymm2, ymm2, ymm3
+				add @a0, 32
+				add @a1, 32
+				sub @a2, 8
+				jmp .v8
+				.s1_prep:
+				test @a2, @a2
+				jz .done
+				mov eax, 0x3f800000
+				vmovd xmm3, eax
+				.s1:
+				vmovaps xmm4, xmm0
+				vfmadd231ss xmm4, xmm2, xmm1
+				vmovss xmm5, dword [@a0]
+				vfmadd231ss xmm5, xmm4, dword [@a1]
+				vmovss dword [@a0], xmm5
+				vaddss xmm2, xmm2, xmm3
+				add @a0, 4
+				add @a1, 4
+				sub @a2, 1
+				jnz .s1
+				.done:
+				vzeroupper
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
+
+	// 4. i16_to_f32_avx2(dst, src, samples)
+]=]
+asm [=[
+	i16_to_f32_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			if_arch x86_64
+				mov eax, 0x38000000
+				vmovd xmm0, eax
+				vbroadcastss ymm0, xmm0
+				.v8:
+				cmp @a2, 8
+				jb .s1
+				vpmovsxwd ymm1, oword [@a1]
+				vcvtdq2ps ymm1, ymm1
+				vmulps ymm1, ymm1, ymm0
+				vmovups ymmword [@a0], ymm1
+				add @a0, 32
+				add @a1, 16
+				sub @a2, 8
+				jmp .v8
+				.s1:
+				test @a2, @a2
+				jz .done
+				movsx eax, word [@a1]
+				vcvtsi2ss xmm1, xmm1, eax
+				vmulss xmm1, xmm1, xmm0
+				vmovss dword [@a0], xmm1
+				add @a0, 4
+				add @a1, 2
+				sub @a2, 1
+				jmp .s1
+				.done:
+				vzeroupper
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
+
+	// 5. f32_to_i16_avx2(dst, src, samples)
+]=]
+asm [=[
+	f32_to_i16_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			if_arch x86_64
+				mov eax, 0xbf800000
+				vmovd xmm0, eax
+				vbroadcastss ymm0, xmm0
+				mov eax, 0x3f800000
+				vmovd xmm1, eax
+				vbroadcastss ymm1, xmm1
+				mov eax, 0x47000000
+				vmovd xmm2, eax
+				vbroadcastss ymm2, xmm2
+				.v8:
+				cmp @a2, 8
+				jb .s1
+				vmovups ymm3, ymmword [@a1]
+				vcmpps ymm4, ymm3, ymm3, 0
+				vandps ymm3, ymm3, ymm4
+				vmaxps ymm3, ymm3, ymm0
+				vminps ymm3, ymm3, ymm1
+				vmulps ymm3, ymm3, ymm2
+				vcvtps2dq ymm3, ymm3
+				vextracti128 xmm4, ymm3, 1
+				vpackssdw xmm3, xmm3, xmm4
+				vmovdqu oword [@a0], xmm3
+				add @a0, 16
+				add @a1, 32
+				sub @a2, 8
+				jmp .v8
+				.s1:
+				test @a2, @a2
+				jz .done
+				vmovss xmm3, dword [@a1]
+				vcmpss xmm4, xmm3, xmm3, 0
+				vandps xmm3, xmm3, xmm4
+				vmaxss xmm3, xmm3, xmm0
+				vminss xmm3, xmm3, xmm1
+				vmulss xmm3, xmm3, xmm2
+				vcvtss2si eax, xmm3
+				cmp eax, 32767
+				jle .s1_store
+				mov eax, 32767
+				.s1_store:
+				mov word [@a0], ax
+				add @a0, 2
+				add @a1, 4
+				sub @a2, 1
+				jmp .s1
+				.done:
+				vzeroupper
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
+
+	// 6. fir_dot_f32_avx2(a, b, taps) -> u32 (IEEE-754 f32 bits)
+]=]
+asm [=[
+	fir_dot_f32_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			if_arch x86_64
+				vxorps ymm0, ymm0, ymm0
+				vxorps ymm1, ymm1, ymm1
+				vxorps ymm2, ymm2, ymm2
+				vxorps ymm3, ymm3, ymm3
+				.v32:
+				cmp @a2, 32
+				jb .combine
+				vmovups ymm4, ymmword [@a0]
+				vfmadd231ps ymm0, ymm4, ymmword [@a1]
+				vmovups ymm4, ymmword [@a0 + 32]
+				vfmadd231ps ymm1, ymm4, ymmword [@a1 + 32]
+				vmovups ymm4, ymmword [@a0 + 64]
+				vfmadd231ps ymm2, ymm4, ymmword [@a1 + 64]
+				vmovups ymm4, ymmword [@a0 + 96]
+				vfmadd231ps ymm3, ymm4, ymmword [@a1 + 96]
+				add @a0, 128
+				add @a1, 128
+				sub @a2, 32
+				jmp .v32
+				.combine:
+				vaddps ymm0, ymm0, ymm1
+				vaddps ymm2, ymm2, ymm3
+				vaddps ymm0, ymm0, ymm2
+				.v8:
+				cmp @a2, 8
+				jb .reduce
+				vmovups ymm4, ymmword [@a0]
+				vfmadd231ps ymm0, ymm4, ymmword [@a1]
+				add @a0, 32
+				add @a1, 32
+				sub @a2, 8
+				jmp .v8
+				.reduce:
+				vextractf128 xmm4, ymm0, 1
+				vaddps xmm0, xmm0, xmm4
+				vpshufd xmm4, xmm0, 0x4E
+				vaddps xmm0, xmm0, xmm4
+				vpshufd xmm4, xmm0, 0x01
+				vaddss xmm0, xmm0, xmm4
+				.s1:
+				test @a2, @a2
+				jz .done
+				vmovss xmm4, dword [@a0]
+				vfmadd231ss xmm0, xmm4, dword [@a1]
+				add @a0, 4
+				add @a1, 4
+				sub @a2, 1
+				jmp .s1
+				.done:
+				vmovd eax, xmm0
+				vzeroupper
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
+
+	// 7. peak_sumsq_f32_avx2(src, samples, out_peak_bits, out_sumsq_f64_bits)
+]=]
+asm [=[
+	peak_sumsq_f32_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if_arch x86_64
+				vxorps ymm0, ymm0, ymm0
+				vxorpd ymm1, ymm1, ymm1
+				vxorpd ymm2, ymm2, ymm2
+				test @a1, @a1
+				jz .store
+				vpcmpeqd ymm3, ymm3, ymm3
+				vpsrld ymm3, ymm3, 1
+				.v8:
+				cmp @a1, 8
+				jb .reduce
+				vmovups ymm4, ymmword [@a0]
+				vcmpps ymm5, ymm4, ymm4, 0
+				vandps ymm4, ymm4, ymm5
+				vandps ymm5, ymm4, ymm3
+				vmaxps ymm0, ymm0, ymm5
+				vcvtps2pd ymm5, xmm4
+				vfmadd231pd ymm1, ymm5, ymm5
+				vextractf128 xmm4, ymm4, 1
+				vcvtps2pd ymm5, xmm4
+				vfmadd231pd ymm2, ymm5, ymm5
+				add @a0, 32
+				sub @a1, 8
+				jmp .v8
+				.reduce:
+				vextractf128 xmm4, ymm0, 1
+				vmaxps xmm0, xmm0, xmm4
+				vpshufd xmm4, xmm0, 0x4E
+				vmaxps xmm0, xmm0, xmm4
+				vpshufd xmm4, xmm0, 0x01
+				vmaxss xmm0, xmm0, xmm4
+				vaddpd ymm1, ymm1, ymm2
+				vextractf128 xmm4, ymm1, 1
+				vaddpd xmm1, xmm1, xmm4
+				vpshufd xmm4, xmm1, 0x4E
+				vaddsd xmm1, xmm1, xmm4
+				.s1:
+				test @a1, @a1
+				jz .store
+				vmovss xmm4, dword [@a0]
+				vcmpss xmm5, xmm4, xmm4, 0
+				vandps xmm4, xmm4, xmm5
+				vandps xmm5, xmm4, xmm3
+				vmaxss xmm0, xmm0, xmm5
+				vcvtss2sd xmm5, xmm5, xmm4
+				vfmadd231sd xmm1, xmm5, xmm5
+				add @a0, 4
+				sub @a1, 1
+				jmp .s1
+				.store:
+				test @a2, @a2
+				jz .no_peak
+				vmovss dword [@a2], xmm0
+				.no_peak:
+				test @a3, @a3
+				jz .done
+				vmovsd qword [@a3], xmm1
+				.done:
+				vzeroupper
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
+
+	// 8. mix_chan_gains_f32_avx2(dst, src_mono, gains, frames_and_ch)
+]=]
+asm [=[
+	mix_chan_gains_f32_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if_arch x86_64
+				test @a0, @a0
+				jz .done
+				test @a1, @a1
+				jz .done
+				test @a2, @a2
+				jz .done
+				mov rax, @a3
+				shr rax, 32
+				jz .done
+				mov @a3:32, @a3:32
+				test @a3, @a3
+				jz .done
+				.frame_loop:
+				vbroadcastss ymm0, dword [@a1]
+				add @a1, 4
+				mov r10, @a2
+				mov r11, rax
+				.v16:
+				cmp r11, 16
+				jb .v8
+				vmovups ymm1, ymmword [@a0]
+				vmovups ymm2, ymmword [@a0 + 32]
+				vmovups ymm3, ymmword [r10]
+				vmovups ymm4, ymmword [r10 + 32]
+				vfmadd231ps ymm1, ymm3, ymm0
+				vfmadd231ps ymm2, ymm4, ymm0
+				vmovups ymmword [@a0], ymm1
+				vmovups ymmword [@a0 + 32], ymm2
+				add @a0, 64
+				add r10, 64
+				sub r11, 16
+				jmp .v16
+				.v8:
+				cmp r11, 8
+				jb .v4
+				vmovups ymm1, ymmword [@a0]
+				vmovups ymm3, ymmword [r10]
+				vfmadd231ps ymm1, ymm3, ymm0
+				vmovups ymmword [@a0], ymm1
+				add @a0, 32
+				add r10, 32
+				sub r11, 8
+				.v4:
+				cmp r11, 4
+				jb .s1
+				vmovups xmm1, oword [@a0]
+				vmovups xmm3, oword [r10]
+				vfmadd231ps xmm1, xmm3, xmm0
+				vmovups oword [@a0], xmm1
+				add @a0, 16
+				add r10, 16
+				sub r11, 4
+				.s1:
+				test r11, r11
+				jz .next_frame
+				vmovss xmm1, dword [@a0]
+				vmovss xmm3, dword [r10]
+				vfmadd231ss xmm1, xmm3, xmm0
+				vmovss dword [@a0], xmm1
+				add @a0, 4
+				add r10, 4
+				sub r11, 1
+				jmp .s1
+				.next_frame:
+				sub @a3, 1
+				jnz .frame_loop
+				.done:
+				vzeroupper
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
+]=]
+end
+asm [=[
+end
+]=]

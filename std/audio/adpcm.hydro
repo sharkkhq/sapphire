@@ -1,0 +1,2314 @@
+module_version 1, 0, 0
+import "std/audio/types.asm" as at
+const _PCM_MIN: i64 = -32768
+const _PCM_MAX: u64 = 32767
+const _ULAW_BIAS: u64 = 0x84
+const _ULAW_CLIP: u64 = 32635
+const _IMA_STEP_MAX: u64 = 88
+const _MS_DELTA_MIN: u64 = 16
+const _MS_DELTA_MAX: u64 = 0x001FFFFF
+const _MS_COEFF_COUNT: u64 = 7
+export struct ImaState
+	predictor: i32
+	step_index: i32
+end
+const assert(sizeof(ImaState) == 8)
+export struct ImaBlockDesc
+	src: *u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	channels: u32
+	block_align: u32
+	states: *u8
+end
+const assert(sizeof(ImaBlockDesc) == 48)
+export struct MsBlockDesc
+	src: *u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	channels: u32
+	_pad: u32
+end
+const assert(sizeof(MsBlockDesc) == 40)
+struct _MsChanState
+	samp1: i32
+	samp2: i32
+	delta: i32
+	coeff1: i32
+	coeff2: i32
+	_pad: i32
+end
+const assert(sizeof(_MsChanState) == 24)
+region rodata, align=16
+asm [=[
+
+// ITU-T G.711 u-law -> signed 16-bit PCM LUT (256 entries)
+_ulaw_table:
+	word 0x8284, 0x8684, 0x8a84, 0x8e84, 0x9284, 0x9684, 0x9a84, 0x9e84
+	word 0xa284, 0xa684, 0xaa84, 0xae84, 0xb284, 0xb684, 0xba84, 0xbe84
+	word 0xc184, 0xc384, 0xc584, 0xc784, 0xc984, 0xcb84, 0xcd84, 0xcf84
+	word 0xd184, 0xd384, 0xd584, 0xd784, 0xd984, 0xdb84, 0xdd84, 0xdf84
+	word 0xe104, 0xe204, 0xe304, 0xe404, 0xe504, 0xe604, 0xe704, 0xe804
+	word 0xe904, 0xea04, 0xeb04, 0xec04, 0xed04, 0xee04, 0xef04, 0xf004
+	word 0xf0c4, 0xf144, 0xf1c4, 0xf244, 0xf2c4, 0xf344, 0xf3c4, 0xf444
+	word 0xf4c4, 0xf544, 0xf5c4, 0xf644, 0xf6c4, 0xf744, 0xf7c4, 0xf844
+	word 0xf8a4, 0xf8e4, 0xf924, 0xf964, 0xf9a4, 0xf9e4, 0xfa24, 0xfa64
+	word 0xfaa4, 0xfae4, 0xfb24, 0xfb64, 0xfba4, 0xfbe4, 0xfc24, 0xfc64
+	word 0xfc94, 0xfcb4, 0xfcd4, 0xfcf4, 0xfd14, 0xfd34, 0xfd54, 0xfd74
+	word 0xfd94, 0xfdb4, 0xfdd4, 0xfdf4, 0xfe14, 0xfe34, 0xfe54, 0xfe74
+	word 0xfe8c, 0xfe9c, 0xfeac, 0xfebc, 0xfecc, 0xfedc, 0xfeec, 0xfefc
+	word 0xff0c, 0xff1c, 0xff2c, 0xff3c, 0xff4c, 0xff5c, 0xff6c, 0xff7c
+	word 0xff88, 0xff90, 0xff98, 0xffa0, 0xffa8, 0xffb0, 0xffb8, 0xffc0
+	word 0xffc8, 0xffd0, 0xffd8, 0xffe0, 0xffe8, 0xfff0, 0xfff8, 0x0000
+	word 0x7d7c, 0x797c, 0x757c, 0x717c, 0x6d7c, 0x697c, 0x657c, 0x617c
+	word 0x5d7c, 0x597c, 0x557c, 0x517c, 0x4d7c, 0x497c, 0x457c, 0x417c
+	word 0x3e7c, 0x3c7c, 0x3a7c, 0x387c, 0x367c, 0x347c, 0x327c, 0x307c
+	word 0x2e7c, 0x2c7c, 0x2a7c, 0x287c, 0x267c, 0x247c, 0x227c, 0x207c
+	word 0x1efc, 0x1dfc, 0x1cfc, 0x1bfc, 0x1afc, 0x19fc, 0x18fc, 0x17fc
+	word 0x16fc, 0x15fc, 0x14fc, 0x13fc, 0x12fc, 0x11fc, 0x10fc, 0x0ffc
+	word 0x0f3c, 0x0ebc, 0x0e3c, 0x0dbc, 0x0d3c, 0x0cbc, 0x0c3c, 0x0bbc
+	word 0x0b3c, 0x0abc, 0x0a3c, 0x09bc, 0x093c, 0x08bc, 0x083c, 0x07bc
+	word 0x075c, 0x071c, 0x06dc, 0x069c, 0x065c, 0x061c, 0x05dc, 0x059c
+	word 0x055c, 0x051c, 0x04dc, 0x049c, 0x045c, 0x041c, 0x03dc, 0x039c
+	word 0x036c, 0x034c, 0x032c, 0x030c, 0x02ec, 0x02cc, 0x02ac, 0x028c
+	word 0x026c, 0x024c, 0x022c, 0x020c, 0x01ec, 0x01cc, 0x01ac, 0x018c
+	word 0x0174, 0x0164, 0x0154, 0x0144, 0x0134, 0x0124, 0x0114, 0x0104
+	word 0x00f4, 0x00e4, 0x00d4, 0x00c4, 0x00b4, 0x00a4, 0x0094, 0x0084
+	word 0x0078, 0x0070, 0x0068, 0x0060, 0x0058, 0x0050, 0x0048, 0x0040
+	word 0x0038, 0x0030, 0x0028, 0x0020, 0x0018, 0x0010, 0x0008, 0x0000
+
+	// ITU-T G.711 A-law -> signed 16-bit PCM LUT (256 entries)
+_alaw_table:
+	word 0xea80, 0xeb80, 0xe880, 0xe980, 0xee80, 0xef80, 0xec80, 0xed80
+	word 0xe280, 0xe380, 0xe080, 0xe180, 0xe680, 0xe780, 0xe480, 0xe580
+	word 0xf540, 0xf5c0, 0xf440, 0xf4c0, 0xf740, 0xf7c0, 0xf640, 0xf6c0
+	word 0xf140, 0xf1c0, 0xf040, 0xf0c0, 0xf340, 0xf3c0, 0xf240, 0xf2c0
+	word 0xaa00, 0xae00, 0xa200, 0xa600, 0xba00, 0xbe00, 0xb200, 0xb600
+	word 0x8a00, 0x8e00, 0x8200, 0x8600, 0x9a00, 0x9e00, 0x9200, 0x9600
+	word 0xd500, 0xd700, 0xd100, 0xd300, 0xdd00, 0xdf00, 0xd900, 0xdb00
+	word 0xc500, 0xc700, 0xc100, 0xc300, 0xcd00, 0xcf00, 0xc900, 0xcb00
+	word 0xfea8, 0xfeb8, 0xfe88, 0xfe98, 0xfee8, 0xfef8, 0xfec8, 0xfed8
+	word 0xfe28, 0xfe38, 0xfe08, 0xfe18, 0xfe68, 0xfe78, 0xfe48, 0xfe58
+	word 0xffa8, 0xffb8, 0xff88, 0xff98, 0xffe8, 0xfff8, 0xffc8, 0xffd8
+	word 0xff28, 0xff38, 0xff08, 0xff18, 0xff68, 0xff78, 0xff48, 0xff58
+	word 0xfaa0, 0xfae0, 0xfa20, 0xfa60, 0xfba0, 0xfbe0, 0xfb20, 0xfb60
+	word 0xf8a0, 0xf8e0, 0xf820, 0xf860, 0xf9a0, 0xf9e0, 0xf920, 0xf960
+	word 0xfd50, 0xfd70, 0xfd10, 0xfd30, 0xfdd0, 0xfdf0, 0xfd90, 0xfdb0
+	word 0xfc50, 0xfc70, 0xfc10, 0xfc30, 0xfcd0, 0xfcf0, 0xfc90, 0xfcb0
+	word 0x1580, 0x1480, 0x1780, 0x1680, 0x1180, 0x1080, 0x1380, 0x1280
+	word 0x1d80, 0x1c80, 0x1f80, 0x1e80, 0x1980, 0x1880, 0x1b80, 0x1a80
+	word 0x0ac0, 0x0a40, 0x0bc0, 0x0b40, 0x08c0, 0x0840, 0x09c0, 0x0940
+	word 0x0ec0, 0x0e40, 0x0fc0, 0x0f40, 0x0cc0, 0x0c40, 0x0dc0, 0x0d40
+	word 0x5600, 0x5200, 0x5e00, 0x5a00, 0x4600, 0x4200, 0x4e00, 0x4a00
+	word 0x7600, 0x7200, 0x7e00, 0x7a00, 0x6600, 0x6200, 0x6e00, 0x6a00
+	word 0x2b00, 0x2900, 0x2f00, 0x2d00, 0x2300, 0x2100, 0x2700, 0x2500
+	word 0x3b00, 0x3900, 0x3f00, 0x3d00, 0x3300, 0x3100, 0x3700, 0x3500
+	word 0x0158, 0x0148, 0x0178, 0x0168, 0x0118, 0x0108, 0x0138, 0x0128
+	word 0x01d8, 0x01c8, 0x01f8, 0x01e8, 0x0198, 0x0188, 0x01b8, 0x01a8
+	word 0x0058, 0x0048, 0x0078, 0x0068, 0x0018, 0x0008, 0x0038, 0x0028
+	word 0x00d8, 0x00c8, 0x00f8, 0x00e8, 0x0098, 0x0088, 0x00b8, 0x00a8
+	word 0x0560, 0x0520, 0x05e0, 0x05a0, 0x0460, 0x0420, 0x04e0, 0x04a0
+	word 0x0760, 0x0720, 0x07e0, 0x07a0, 0x0660, 0x0620, 0x06e0, 0x06a0
+	word 0x02b0, 0x0290, 0x02f0, 0x02d0, 0x0230, 0x0210, 0x0270, 0x0250
+	word 0x03b0, 0x0390, 0x03f0, 0x03d0, 0x0330, 0x0310, 0x0370, 0x0350
+
+	// IMA/DVI ADPCM 89-entry step size table
+_ima_step_table:
+	word 7, 8, 9, 10, 11, 12, 13, 14
+	word 16, 17, 19, 21, 23, 25, 28, 31
+	word 34, 37, 41, 45, 50, 55, 60, 66
+	word 73, 80, 88, 97, 107, 118, 130, 143
+	word 157, 173, 190, 209, 230, 253, 279, 307
+	word 337, 371, 408, 449, 494, 544, 598, 658
+	word 724, 796, 876, 963, 1060, 1166, 1282, 1411
+	word 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024
+	word 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484
+	word 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899
+	word 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794
+	word 32767
+
+	// IMA/DVI ADPCM 16-entry step index delta table (signed bytes)
+_ima_index_table:
+	byte 0xFF, 0xFF, 0xFF, 0xFF, 2, 4, 6, 8
+	byte 0xFF, 0xFF, 0xFF, 0xFF, 2, 4, 6, 8
+
+	// Microsoft ADPCM 16-entry AdaptationTable
+_ms_adapt_table:
+	word 230, 230, 230, 230, 307, 409, 512, 614
+	word 768, 614, 512, 409, 307, 230, 230, 230
+
+	// Microsoft ADPCM 7-entry AdaptCoeff1 table (signed i16)
+_ms_coeff1_table:
+	word 256, 512, 0, 192, 240, 460, 392
+
+	// Microsoft ADPCM 7-entry AdaptCoeff2 table (signed i16)
+_ms_coeff2_table:
+	word 0, 0xFF00, 0, 64, 0, 0xFF30, 0xFF18
+]=]
+end
+region text
+export function ulaw_to_i16(u: u32): i32
+	local v_abi_arg0: u64 = u as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	v_abi_t1 = v_abi_arg0
+	v_abi_t1 &= 0xFF
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _ulaw_table
+	]=]
+	v_abi_ret0 = (((v_abi_t0 + v_abi_t1 * 2) as *u16)[0] as u64)
+	v_abi_ret0 = ((v_abi_ret0) as i16 as u64)
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+end
+export function i16_to_ulaw(s: i32): u32
+	local v_abi_arg0: u64 = s as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	v_abi_t0 = ((v_abi_arg0) as i32 as u64)
+	v_abi_t1 = 0
+	if ((v_abi_t0 as i64) < (0 as i64)) then
+		v_abi_t1 = 0x80
+		v_abi_arg2 = 0
+		v_abi_arg2 -= v_abi_t0
+		v_abi_t0 = v_abi_arg2
+	end
+	v_abi_arg2 = _ULAW_CLIP
+	if ((v_abi_t0 as i64) > (v_abi_arg2 as i64)) then
+		v_abi_t0 = v_abi_arg2
+	end
+	v_abi_t0 += _ULAW_BIAS
+	v_abi_t0 >>= 3
+	v_abi_arg1 = 0
+	while (v_abi_t0 >= 0x20) do
+		v_abi_t0 >>= 1
+		v_abi_arg1 += 1
+	end
+	v_abi_t0 &= 0x0F
+	v_abi_arg1 <<= 4
+	v_abi_ret0 = v_abi_t1
+	v_abi_ret0 |= v_abi_arg1
+	v_abi_ret0 |= v_abi_t0
+	v_abi_ret0 ^= 0xFF
+	v_abi_ret0 &= 0xFF
+	return v_abi_ret0 as u32
+	return v_abi_ret0 as u32
+end
+export function alaw_to_i16(a: u32): i32
+	local v_abi_arg0: u64 = a as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	v_abi_t1 = v_abi_arg0
+	v_abi_t1 &= 0xFF
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _alaw_table
+	]=]
+	v_abi_ret0 = (((v_abi_t0 + v_abi_t1 * 2) as *u16)[0] as u64)
+	v_abi_ret0 = ((v_abi_ret0) as i16 as u64)
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+end
+export function i16_to_alaw(s: i32): u32
+	local v_abi_arg0: u64 = s as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	v_abi_t0 = ((v_abi_arg0) as i32 as u64)
+	if ((v_abi_t0 as i64) >= (0 as i64)) then
+		v_abi_t1 = 0x80
+	else
+		v_abi_t1 = 0
+		v_abi_arg2 = 0
+		v_abi_arg2 -= v_abi_t0
+		v_abi_arg2 -= 1
+		v_abi_t0 = v_abi_arg2
+	end
+	v_abi_arg2 = _PCM_MAX
+	if ((v_abi_t0 as i64) > (v_abi_arg2 as i64)) then
+		v_abi_t0 = v_abi_arg2
+	end
+	if (v_abi_t0 < 256) then
+		v_abi_arg1 = 0
+		v_abi_t0 >>= 4
+	else
+		v_abi_t0 >>= 4
+		v_abi_arg1 = 1
+		while (v_abi_t0 >= 0x20) do
+			v_abi_t0 >>= 1
+			v_abi_arg1 += 1
+		end
+		v_abi_t0 &= 0x0F
+	end
+	v_abi_arg1 <<= 4
+	v_abi_ret0 = v_abi_t1
+	v_abi_ret0 |= v_abi_arg1
+	v_abi_ret0 |= v_abi_t0
+	v_abi_arg2 = 0x55
+	v_abi_ret0 ^= v_abi_arg2
+	v_abi_ret0 &= 0xFF
+	return v_abi_ret0 as u32
+	return v_abi_ret0 as u32
+end
+export function ulaw_decode(src: *const u8, dst: *i16, count: usize)
+	if src == nil or dst == nil then return end
+	local i: usize = 0
+	while i < count do dst[i] = ulaw_to_i16(src[i] as u32) as i16; i += 1 end
+end
+export function ulaw_encode(src: *const i16, dst: *u8, count: usize)
+	if src == nil or dst == nil then return end
+	local i: usize = 0
+	while i < count do dst[i] = i16_to_ulaw(src[i] as i32) as u8; i += 1 end
+end
+export function alaw_decode(src: *const u8, dst: *i16, count: usize)
+	if src == nil or dst == nil then return end
+	local i: usize = 0
+	while i < count do dst[i] = alaw_to_i16(src[i] as u32) as i16; i += 1 end
+end
+export function alaw_encode(src: *const i16, dst: *u8, count: usize)
+	if src == nil or dst == nil then return end
+	local i: usize = 0
+	while i < count do dst[i] = i16_to_alaw(src[i] as i32) as u8; i += 1 end
+end
+export function ima_state_init(st: *ImaState, predictor: i32, step_index: i32)
+	local v_abi_arg0: u64 = st as u64
+	local v_abi_arg1: u64 = predictor as u64
+	local v_abi_arg2: u64 = step_index as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 ~= 0) then
+		v_abi_arg1 = ((v_abi_arg1) as i32 as u64)
+		v_abi_t0 = (_PCM_MIN as u64)
+		if ((v_abi_arg1 as i64) < (v_abi_t0 as i64)) then
+			v_abi_arg1 = v_abi_t0
+		end
+		v_abi_t0 = _PCM_MAX
+		if ((v_abi_arg1 as i64) > (v_abi_t0 as i64)) then
+			v_abi_arg1 = v_abi_t0
+		end
+		v_abi_arg2 = ((v_abi_arg2) as i32 as u64)
+		if ((v_abi_arg2 as i64) < (0 as i64)) then
+			v_abi_arg2 = 0
+		end
+		if ((v_abi_arg2 as i64) > (_IMA_STEP_MAX as i64)) then
+			v_abi_arg2 = _IMA_STEP_MAX
+		end
+		local store_1 = (v_abi_arg0 + (offsetof(ImaState, predictor) as u64)) as *u32
+		store_1[0] = v_abi_arg1 as u32
+		local store_2 = (v_abi_arg0 + (offsetof(ImaState, step_index) as u64)) as *u32
+		store_2[0] = v_abi_arg2 as u32
+	end
+	return
+end
+export function ima_decode_nibble(st: *ImaState, nibble: u32): i32
+	local v_abi_arg0: u64 = st as u64
+	local v_abi_arg1: u64 = nibble as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as i32
+	end
+	v_abi_arg0 = v_abi_arg0
+	v_abi_arg3 = v_abi_arg1
+	v_abi_arg3 &= 0x0F
+	v_abi_t1 = (((v_abi_arg0 + (offsetof(ImaState, step_index) as u64)) as *u32)[0] as u64)
+	v_abi_t1 = ((v_abi_t1) as i32 as u64)
+	if ((v_abi_t1 as i64) < (0 as i64)) then
+		v_abi_t1 = 0
+	end
+	if ((v_abi_t1 as i64) > (_IMA_STEP_MAX as i64)) then
+		v_abi_t1 = _IMA_STEP_MAX
+	end
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _ima_step_table
+	]=]
+	v_abi_t0 = (((v_abi_t0 + v_abi_t1 * 2) as *u16)[0] as u64)
+	asm portable (out(p = v_abi_ret0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _ima_index_table
+	]=]
+	v_abi_ret0 = (((v_abi_ret0 + v_abi_arg3) as *u8)[0] as u64)
+	v_abi_ret0 = ((v_abi_ret0) as i8 as u64)
+	v_abi_t1 += v_abi_ret0
+	if ((v_abi_t1 as i64) < (0 as i64)) then
+		v_abi_t1 = 0
+	end
+	if ((v_abi_t1 as i64) > (_IMA_STEP_MAX as i64)) then
+		v_abi_t1 = _IMA_STEP_MAX
+	end
+	local store_1 = (v_abi_arg0 + (offsetof(ImaState, step_index) as u64)) as *u32
+	store_1[0] = v_abi_t1 as u32
+	v_abi_t1 = v_abi_t0
+	v_abi_t1 >>= 3
+	v_abi_ret0 = v_abi_arg3
+	v_abi_ret0 &= 4
+	if (v_abi_ret0 ~= 0) then
+		v_abi_t1 += v_abi_t0
+	end
+	v_abi_ret0 = v_abi_arg3
+	v_abi_ret0 &= 2
+	if (v_abi_ret0 ~= 0) then
+		v_abi_ret0 = v_abi_t0
+		v_abi_ret0 >>= 1
+		v_abi_t1 += v_abi_ret0
+	end
+	v_abi_ret0 = v_abi_arg3
+	v_abi_ret0 &= 1
+	if (v_abi_ret0 ~= 0) then
+		v_abi_ret0 = v_abi_t0
+		v_abi_ret0 >>= 2
+		v_abi_t1 += v_abi_ret0
+	end
+	v_abi_ret0 = (((v_abi_arg0 + (offsetof(ImaState, predictor) as u64)) as *u32)[0] as u64)
+	v_abi_ret0 = ((v_abi_ret0) as i32 as u64)
+	v_abi_t0 = v_abi_arg3
+	v_abi_t0 &= 8
+	if (v_abi_t0 ~= 0) then
+		v_abi_ret0 -= v_abi_t1
+	else
+		v_abi_ret0 += v_abi_t1
+	end
+	v_abi_t0 = (_PCM_MIN as u64)
+	if ((v_abi_ret0 as i64) < (v_abi_t0 as i64)) then
+		v_abi_ret0 = v_abi_t0
+	end
+	v_abi_t0 = _PCM_MAX
+	if ((v_abi_ret0 as i64) > (v_abi_t0 as i64)) then
+		v_abi_ret0 = v_abi_t0
+	end
+	local store_2 = (v_abi_arg0 + (offsetof(ImaState, predictor) as u64)) as *u32
+	store_2[0] = v_abi_ret0 as u32
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+end
+export function ima_encode_sample(st: *ImaState, sample: i32): u32
+	local v_abi_arg0: u64 = st as u64
+	local v_abi_arg1: u64 = sample as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_arg0 = v_abi_arg0
+	v_abi_t1 = ((v_abi_arg1) as i32 as u64)
+	v_abi_t0 = (_PCM_MIN as u64)
+	if ((v_abi_t1 as i64) < (v_abi_t0 as i64)) then
+		v_abi_t1 = v_abi_t0
+	end
+	v_abi_t0 = _PCM_MAX
+	if ((v_abi_t1 as i64) > (v_abi_t0 as i64)) then
+		v_abi_t1 = v_abi_t0
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(ImaState, predictor) as u64)) as *u32)[0] as u64)
+	v_abi_t0 = ((v_abi_t0) as i32 as u64)
+	v_abi_t1 -= v_abi_t0
+	v_abi_arg3 = 0
+	if ((v_abi_t1 as i64) < (0 as i64)) then
+		v_abi_arg3 = 8
+		v_abi_t0 = 0
+		v_abi_t0 -= v_abi_t1
+		v_abi_t1 = v_abi_t0
+	end
+	v_abi_ret0 = (((v_abi_arg0 + (offsetof(ImaState, step_index) as u64)) as *u32)[0] as u64)
+	v_abi_ret0 = ((v_abi_ret0) as i32 as u64)
+	if ((v_abi_ret0 as i64) < (0 as i64)) then
+		v_abi_ret0 = 0
+	end
+	if ((v_abi_ret0 as i64) > (_IMA_STEP_MAX as i64)) then
+		v_abi_ret0 = _IMA_STEP_MAX
+	end
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _ima_step_table
+	]=]
+	v_abi_t0 = (((v_abi_t0 + v_abi_ret0 * 2) as *u16)[0] as u64)
+	local store_1 = (v_abi_arg0 + (offsetof(ImaState, step_index) as u64)) as *u32
+	store_1[0] = v_abi_ret0 as u32
+	v_abi_ret0 = v_abi_t0
+	v_abi_ret0 >>= 3
+	if ((v_abi_t1 as i64) >= (v_abi_t0 as i64)) then
+		v_abi_arg3 |= 4
+		v_abi_t1 -= v_abi_t0
+		v_abi_ret0 += v_abi_t0
+	end
+	v_abi_t0 >>= 1
+	if ((v_abi_t1 as i64) >= (v_abi_t0 as i64)) then
+		v_abi_arg3 |= 2
+		v_abi_t1 -= v_abi_t0
+		v_abi_ret0 += v_abi_t0
+	end
+	v_abi_t0 >>= 1
+	if ((v_abi_t1 as i64) >= (v_abi_t0 as i64)) then
+		v_abi_arg3 |= 1
+		v_abi_ret0 += v_abi_t0
+	end
+	v_abi_t1 = (((v_abi_arg0 + (offsetof(ImaState, predictor) as u64)) as *u32)[0] as u64)
+	v_abi_t1 = ((v_abi_t1) as i32 as u64)
+	v_abi_t0 = v_abi_arg3
+	v_abi_t0 &= 8
+	if (v_abi_t0 ~= 0) then
+		v_abi_t1 -= v_abi_ret0
+	else
+		v_abi_t1 += v_abi_ret0
+	end
+	v_abi_t0 = (_PCM_MIN as u64)
+	if ((v_abi_t1 as i64) < (v_abi_t0 as i64)) then
+		v_abi_t1 = v_abi_t0
+	end
+	v_abi_t0 = _PCM_MAX
+	if ((v_abi_t1 as i64) > (v_abi_t0 as i64)) then
+		v_abi_t1 = v_abi_t0
+	end
+	local store_2 = (v_abi_arg0 + (offsetof(ImaState, predictor) as u64)) as *u32
+	store_2[0] = v_abi_t1 as u32
+	v_abi_t1 = (((v_abi_arg0 + (offsetof(ImaState, step_index) as u64)) as *u32)[0] as u64)
+	v_abi_t1 = ((v_abi_t1) as i32 as u64)
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _ima_index_table
+	]=]
+	v_abi_t0 = (((v_abi_t0 + v_abi_arg3) as *u8)[0] as u64)
+	v_abi_t0 = ((v_abi_t0) as i8 as u64)
+	v_abi_t1 += v_abi_t0
+	if ((v_abi_t1 as i64) < (0 as i64)) then
+		v_abi_t1 = 0
+	end
+	if ((v_abi_t1 as i64) > (_IMA_STEP_MAX as i64)) then
+		v_abi_t1 = _IMA_STEP_MAX
+	end
+	local store_3 = (v_abi_arg0 + (offsetof(ImaState, step_index) as u64)) as *u32
+	store_3[0] = v_abi_t1 as u32
+	v_abi_ret0 = v_abi_arg3
+	return v_abi_ret0 as u32
+	return v_abi_ret0 as u32
+end
+export function ima_decode_block(desc: *const ImaBlockDesc): isize
+	local v_abi_arg0: u64 = desc as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_local_states: [64]u8
+	local f_nchan: u64
+	local f_chunk_bytes: u64
+	local f_src_p: u64
+	local f_src_len: u64
+	local f_dst_p: u64
+	local f_dst_cap: u64
+	local f_b_idx: u64
+	local f_cur_byte: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+	end
+	if state == 0 then
+		if (v_abi_s0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 66
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(ImaBlockDesc, src) as u64)) as *u64)[0] as u64)
+		v_abi_t1 = (((v_abi_s0 + (offsetof(ImaBlockDesc, dst) as u64)) as *u64)[0] as u64)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 66
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_t1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 66
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		f_src_p = v_abi_t0
+		f_dst_p = v_abi_t1
+		v_abi_t0 = (((v_abi_s0 + (offsetof(ImaBlockDesc, src_len) as u64)) as *u64)[0] as u64)
+		v_abi_t1 = (((v_abi_s0 + (offsetof(ImaBlockDesc, dst_cap) as u64)) as *u64)[0] as u64)
+		f_src_len = v_abi_t0
+		f_dst_cap = v_abi_t1
+		v_abi_t0 = (((v_abi_s0 + (offsetof(ImaBlockDesc, channels) as u64)) as *u32)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 66
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		f_nchan = v_abi_t0
+		v_abi_s1 = (((v_abi_s0 + (offsetof(ImaBlockDesc, states) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		if (v_abi_s1 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		if (v_abi_t0 > 8) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 66
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_s1 = (&f_local_states as u64)
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_t0 <<= 2
+		f_chunk_bytes = v_abi_t0
+		v_abi_t1 = ((((&f_src_len as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		if (v_abi_t1 < v_abi_t0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 66
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_t1 = ((((&f_dst_cap as u64)) as *u64)[0] as u64)
+	end
+	if state == 25 then
+		if (v_abi_t1 == 0) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 66
+		continue
+	end
+	if state == 32 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		v_abi_s4 = 0
+		v_abi_arg2 = ((((&f_nchan as u64)) as *u64)[0] as u64)
+		v_abi_arg3 = ((((&f_src_p as u64)) as *u64)[0] as u64)
+		state = 33
+		continue
+	end
+	if state == 33 then
+		if (v_abi_s4 < v_abi_arg2) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		v_abi_t0 = v_abi_s4
+		v_abi_t0 <<= 2
+		v_abi_t0 += v_abi_arg3
+		v_abi_arg0 = (((v_abi_t0) as *u16)[0] as u64)
+		v_abi_arg0 = ((v_abi_arg0) as i16 as u64)
+		v_abi_arg1 = (((v_abi_t0 + 2) as *u8)[0] as u64)
+	end
+	if state == 34 then
+		if (v_abi_arg1 > _IMA_STEP_MAX) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 66
+		continue
+	end
+	if state == 39 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		v_abi_t1 = v_abi_s4
+		v_abi_t1 <<= 3
+		v_abi_t1 += v_abi_s1
+		local store_1 = (v_abi_t1 + (offsetof(ImaState, predictor) as u64)) as *u32
+		store_1[0] = v_abi_arg0 as u32
+		local store_2 = (v_abi_t1 + (offsetof(ImaState, step_index) as u64)) as *u32
+		store_2[0] = v_abi_arg1 as u32
+		v_abi_t0 = ((((&f_dst_p as u64)) as *u64)[0] as u64)
+		local store_3 = (v_abi_t0 + v_abi_s4 * 2) as *u16
+		store_3[0] = v_abi_arg0 as u16
+		v_abi_s4 += 1
+		state = 33
+		continue
+	end
+	if state == 35 then
+		v_abi_s2 = ((((&f_chunk_bytes as u64)) as *u64)[0] as u64)
+		v_abi_s3 = 1
+		state = 40
+		continue
+	end
+	if state == 40 then
+		v_abi_t1 = ((((&f_src_len as u64)) as *u64)[0] as u64)
+		v_abi_t1 -= v_abi_s2
+		v_abi_t0 = ((((&f_chunk_bytes as u64)) as *u64)[0] as u64)
+	end
+	if state == 40 then
+		if (v_abi_t1 < v_abi_t0) then state = 42 else state = 43 end
+		continue
+	end
+	if state == 42 then
+		if (v_abi_t1 ~= 0) then state = 45 else state = 46 end
+		continue
+	end
+	if state == 45 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 44
+		continue
+	end
+	if state == 46 then
+		v_abi_ret0 = v_abi_s3
+		state = 44
+		continue
+	end
+	if state == 49 then
+		state = 44
+		continue
+	end
+	if state == 44 then
+		state = 66
+		continue
+	end
+	if state == 50 then
+		state = 41
+		continue
+	end
+	if state == 43 then
+		state = 41
+		continue
+	end
+	if state == 41 then
+		v_abi_t0 = v_abi_s3
+		v_abi_t0 += 8
+		v_abi_t1 = ((((&f_dst_cap as u64)) as *u64)[0] as u64)
+	end
+	if state == 41 then
+		if (v_abi_t0 > v_abi_t1) then state = 52 else state = 53 end
+		continue
+	end
+	if state == 52 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 66
+		continue
+	end
+	if state == 54 then
+		state = 51
+		continue
+	end
+	if state == 53 then
+		state = 51
+		continue
+	end
+	if state == 51 then
+		v_abi_s4 = 0
+		state = 55
+		continue
+	end
+	if state == 55 then
+		v_abi_t0 = ((((&f_nchan as u64)) as *u64)[0] as u64)
+		if (v_abi_s4 >= v_abi_t0) then state = 57 else state = 58 end
+		continue
+	end
+	if state == 57 then
+		v_abi_t0 = ((((&f_chunk_bytes as u64)) as *u64)[0] as u64)
+	end
+	if state == 57 then
+		v_abi_s2 += v_abi_t0
+	end
+	if state == 57 then
+		v_abi_s3 += 8
+	end
+	if state == 57 then
+		state = 40
+		continue
+	end
+	if state == 59 then
+		state = 56
+		continue
+	end
+	if state == 58 then
+		state = 56
+		continue
+	end
+	if state == 56 then
+		v_abi_t0 = 0
+	end
+	if state == 56 then
+		f_b_idx = v_abi_t0
+	end
+	if state == 56 then
+		state = 60
+		continue
+	end
+	if state == 60 then
+		v_abi_t0 = ((((&f_b_idx as u64)) as *u64)[0] as u64)
+	end
+	if state == 60 then
+		if (v_abi_t0 >= 4) then state = 62 else state = 63 end
+		continue
+	end
+	if state == 62 then
+		v_abi_s4 += 1
+	end
+	if state == 62 then
+		state = 55
+		continue
+	end
+	if state == 64 then
+		state = 61
+		continue
+	end
+	if state == 63 then
+		state = 61
+		continue
+	end
+	if state == 61 then
+		v_abi_t1 = v_abi_s4
+	end
+	if state == 61 then
+		v_abi_t1 <<= 2
+	end
+	if state == 61 then
+		v_abi_t1 += v_abi_s2
+	end
+	if state == 61 then
+		v_abi_t1 += v_abi_t0
+	end
+	if state == 61 then
+		v_abi_arg2 = ((((&f_src_p as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		v_abi_t1 = (((v_abi_arg2 + v_abi_t1) as *u8)[0] as u64)
+	end
+	if state == 61 then
+		f_cur_byte = v_abi_t1
+	end
+	if state == 61 then
+		v_abi_arg0 = v_abi_s4
+	end
+	if state == 61 then
+		v_abi_arg0 <<= 3
+	end
+	if state == 61 then
+		v_abi_arg0 += v_abi_s1
+	end
+	if state == 61 then
+		v_abi_arg1 = v_abi_t1
+	end
+	if state == 61 then
+		v_abi_arg1 &= 0x0F
+	end
+	if state == 61 then
+		v_abi_ret0 = ima_decode_nibble(v_abi_arg0 as *ImaState, v_abi_arg1 as u32) as u64
+	end
+	if state == 61 then
+		v_abi_t0 = ((((&f_b_idx as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		v_abi_t0 <<= 1
+	end
+	if state == 61 then
+		v_abi_t0 += v_abi_s3
+	end
+	if state == 61 then
+		v_abi_t1 = ((((&f_nchan as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		v_abi_t0 *= v_abi_t1
+	end
+	if state == 61 then
+		v_abi_t0 += v_abi_s4
+	end
+	if state == 61 then
+		v_abi_t1 = ((((&f_dst_p as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		local store_4 = (v_abi_t1 + v_abi_t0 * 2) as *u16
+		store_4[0] = v_abi_ret0 as u16
+	end
+	if state == 61 then
+		v_abi_arg0 = v_abi_s4
+	end
+	if state == 61 then
+		v_abi_arg0 <<= 3
+	end
+	if state == 61 then
+		v_abi_arg0 += v_abi_s1
+	end
+	if state == 61 then
+		v_abi_arg1 = ((((&f_cur_byte as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		v_abi_arg1 >>= 4
+	end
+	if state == 61 then
+		v_abi_ret0 = ima_decode_nibble(v_abi_arg0 as *ImaState, v_abi_arg1 as u32) as u64
+	end
+	if state == 61 then
+		v_abi_t0 = ((((&f_b_idx as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		v_abi_t0 <<= 1
+	end
+	if state == 61 then
+		v_abi_t0 += v_abi_s3
+	end
+	if state == 61 then
+		v_abi_t0 += 1
+	end
+	if state == 61 then
+		v_abi_t1 = ((((&f_nchan as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		v_abi_t0 *= v_abi_t1
+	end
+	if state == 61 then
+		v_abi_t0 += v_abi_s4
+	end
+	if state == 61 then
+		v_abi_t1 = ((((&f_dst_p as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		local store_5 = (v_abi_t1 + v_abi_t0 * 2) as *u16
+		store_5[0] = v_abi_ret0 as u16
+	end
+	if state == 61 then
+		v_abi_t0 = ((((&f_b_idx as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		v_abi_t0 += 1
+	end
+	if state == 61 then
+		f_b_idx = v_abi_t0
+	end
+	if state == 61 then
+		state = 60
+		continue
+	end
+	if state == 65 then
+		state = 66
+		continue
+	end
+	if state == 66 then
+		break
+	end
+	if state == 66 then
+		return v_abi_ret0 as isize
+	end
+	if state == 67 then
+		break
+	end
+	if state == 67 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+	end
+export function ima_encode_block(desc: *const ImaBlockDesc): isize
+	local v_abi_arg0: u64 = desc as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_local_states: [64]u8
+	local f_nchan: u64
+	local f_chunk_bytes: u64
+	local f_src_p: u64
+	local f_src_frames: u64
+	local f_dst_p: u64
+	local f_target_bytes: u64
+	local f_use_local: u64
+	local f_b_idx: u64
+	local f_lo_nib: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+	end
+	if state == 0 then
+		if (v_abi_s0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 103
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(ImaBlockDesc, src) as u64)) as *u64)[0] as u64)
+		v_abi_t1 = (((v_abi_s0 + (offsetof(ImaBlockDesc, dst) as u64)) as *u64)[0] as u64)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 103
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_t1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 103
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		f_src_p = v_abi_t0
+		f_dst_p = v_abi_t1
+		v_abi_t0 = (((v_abi_s0 + (offsetof(ImaBlockDesc, src_len) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 103
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		f_src_frames = v_abi_t0
+		v_abi_t0 = (((v_abi_s0 + (offsetof(ImaBlockDesc, channels) as u64)) as *u32)[0] as u64)
+	end
+	if state == 14 then
+		if (v_abi_t0 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 103
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		f_nchan = v_abi_t0
+		v_abi_s1 = (((v_abi_s0 + (offsetof(ImaBlockDesc, states) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		if (v_abi_s1 == 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		if (v_abi_t0 > 8) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 103
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_s1 = (&f_local_states as u64)
+		v_abi_t1 = 1
+		state = 22
+		continue
+	end
+	if state == 24 then
+		v_abi_t1 = 0
+		state = 22
+		continue
+	end
+	if state == 31 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		f_use_local = v_abi_t1
+		v_abi_t0 <<= 2
+		f_chunk_bytes = v_abi_t0
+		v_abi_arg2 = (((v_abi_s0 + (offsetof(ImaBlockDesc, block_align) as u64)) as *u32)[0] as u64)
+		v_abi_arg3 = (((v_abi_s0 + (offsetof(ImaBlockDesc, dst_cap) as u64)) as *u64)[0] as u64)
+	end
+	if state == 22 then
+		if (v_abi_arg2 ~= 0) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		if (v_abi_arg2 < v_abi_t0) then state = 36 else state = 37 end
+		continue
+	end
+	if state == 36 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 103
+		continue
+	end
+	if state == 38 then
+		state = 35
+		continue
+	end
+	if state == 37 then
+		state = 35
+		continue
+	end
+	if state == 35 then
+		v_abi_arg1 = v_abi_arg2
+		state = 39
+		continue
+	end
+	if state == 39 then
+		if (v_abi_arg1 >= v_abi_t0) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		v_abi_arg1 -= v_abi_t0
+		state = 39
+		continue
+	end
+	if state == 41 then
+		if (v_abi_arg1 ~= 0) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 103
+		continue
+	end
+	if state == 45 then
+		state = 42
+		continue
+	end
+	if state == 44 then
+		state = 42
+		continue
+	end
+	if state == 42 then
+		if (v_abi_arg3 < v_abi_arg2) then state = 47 else state = 48 end
+		continue
+	end
+	if state == 47 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 103
+		continue
+	end
+	if state == 49 then
+		state = 46
+		continue
+	end
+	if state == 48 then
+		state = 46
+		continue
+	end
+	if state == 46 then
+		f_target_bytes = v_abi_arg2
+		state = 32
+		continue
+	end
+	if state == 34 then
+		v_abi_t1 = ((((&f_src_frames as u64)) as *u64)[0] as u64)
+		v_abi_t1 -= 1
+		v_abi_arg1 = v_abi_t1
+		v_abi_arg1 >>= 3
+		v_abi_t1 &= 7
+	end
+	if state == 34 then
+		if (v_abi_t1 ~= 0) then state = 53 else state = 54 end
+		continue
+	end
+	if state == 53 then
+		v_abi_arg1 += 1
+		state = 52
+		continue
+	end
+	if state == 54 then
+		state = 52
+		continue
+	end
+	if state == 52 then
+		v_abi_arg1 += 1
+		v_abi_arg1 *= v_abi_t0
+	end
+	if state == 52 then
+		if (v_abi_arg3 < v_abi_arg1) then state = 56 else state = 57 end
+		continue
+	end
+	if state == 56 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 103
+		continue
+	end
+	if state == 58 then
+		state = 55
+		continue
+	end
+	if state == 57 then
+		state = 55
+		continue
+	end
+	if state == 55 then
+		f_target_bytes = v_abi_arg1
+		state = 32
+		continue
+	end
+	if state == 59 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		v_abi_s4 = 0
+		v_abi_arg2 = ((((&f_nchan as u64)) as *u64)[0] as u64)
+		state = 60
+		continue
+	end
+	if state == 60 then
+		if (v_abi_s4 < v_abi_arg2) then state = 61 else state = 62 end
+		continue
+	end
+	if state == 61 then
+		v_abi_t0 = ((((&f_src_p as u64)) as *u64)[0] as u64)
+		v_abi_arg0 = (((v_abi_t0 + v_abi_s4 * 2) as *u16)[0] as u64)
+		v_abi_arg0 = ((v_abi_arg0) as i16 as u64)
+		v_abi_t1 = v_abi_s4
+		v_abi_t1 <<= 3
+		v_abi_t1 += v_abi_s1
+		local store_1 = (v_abi_t1 + (offsetof(ImaState, predictor) as u64)) as *u32
+		store_1[0] = v_abi_arg0 as u32
+		v_abi_arg3 = ((((&f_use_local as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		if (v_abi_arg3 ~= 0) then state = 64 else state = 65 end
+		continue
+	end
+	if state == 64 then
+		v_abi_arg1 = 0
+		state = 63
+		continue
+	end
+	if state == 65 then
+		v_abi_arg1 = (((v_abi_t1 + (offsetof(ImaState, step_index) as u64)) as *u32)[0] as u64)
+		v_abi_arg1 = ((v_abi_arg1) as i32 as u64)
+	end
+	if state == 65 then
+		if ((v_abi_arg1 as i64) < (0 as i64)) then state = 69 else state = 70 end
+		continue
+	end
+	if state == 69 then
+		v_abi_arg1 = 0
+		state = 68
+		continue
+	end
+	if state == 70 then
+		state = 68
+		continue
+	end
+	if state == 68 then
+		if ((v_abi_arg1 as i64) > (_IMA_STEP_MAX as i64)) then state = 72 else state = 73 end
+		continue
+	end
+	if state == 72 then
+		v_abi_arg1 = _IMA_STEP_MAX
+		state = 71
+		continue
+	end
+	if state == 73 then
+		state = 71
+		continue
+	end
+	if state == 71 then
+		state = 63
+		continue
+	end
+	if state == 74 then
+		state = 63
+		continue
+	end
+	if state == 63 then
+		local store_2 = (v_abi_t1 + (offsetof(ImaState, step_index) as u64)) as *u32
+		store_2[0] = v_abi_arg1 as u32
+		v_abi_t0 = ((((&f_dst_p as u64)) as *u64)[0] as u64)
+		v_abi_t1 = v_abi_s4
+		v_abi_t1 <<= 2
+		v_abi_t0 += v_abi_t1
+		local store_3 = (v_abi_t0) as *u16
+		store_3[0] = v_abi_arg0 as u16
+		local store_4 = (v_abi_t0 + 2) as *u8
+		store_4[0] = v_abi_arg1 as u8
+		v_abi_arg3 = 0
+		local store_5 = (v_abi_t0 + 3) as *u8
+		store_5[0] = v_abi_arg3 as u8
+		v_abi_s4 += 1
+		state = 60
+		continue
+	end
+	if state == 62 then
+		v_abi_s2 = ((((&f_chunk_bytes as u64)) as *u64)[0] as u64)
+		v_abi_s3 = 1
+		state = 75
+		continue
+	end
+	if state == 75 then
+		v_abi_t0 = ((((&f_chunk_bytes as u64)) as *u64)[0] as u64)
+		v_abi_t0 += v_abi_s2
+		v_abi_t1 = ((((&f_target_bytes as u64)) as *u64)[0] as u64)
+	end
+	if state == 75 then
+		if (v_abi_t0 > v_abi_t1) then state = 77 else state = 78 end
+		continue
+	end
+	if state == 77 then
+		v_abi_ret0 = v_abi_s2
+		state = 103
+		continue
+	end
+	if state == 79 then
+		state = 76
+		continue
+	end
+	if state == 78 then
+		state = 76
+		continue
+	end
+	if state == 76 then
+		v_abi_s4 = 0
+		state = 80
+		continue
+	end
+	if state == 80 then
+		v_abi_t0 = ((((&f_nchan as u64)) as *u64)[0] as u64)
+	end
+	if state == 80 then
+		if (v_abi_s4 >= v_abi_t0) then state = 82 else state = 83 end
+		continue
+	end
+	if state == 82 then
+		v_abi_t0 = ((((&f_chunk_bytes as u64)) as *u64)[0] as u64)
+		v_abi_s2 += v_abi_t0
+		v_abi_s3 += 8
+		state = 75
+		continue
+	end
+	if state == 84 then
+		state = 81
+		continue
+	end
+	if state == 83 then
+		state = 81
+		continue
+	end
+	if state == 81 then
+		v_abi_t0 = 0
+		f_b_idx = v_abi_t0
+		state = 85
+		continue
+	end
+	if state == 85 then
+		v_abi_t0 = ((((&f_b_idx as u64)) as *u64)[0] as u64)
+	end
+	if state == 85 then
+		if (v_abi_t0 >= 4) then state = 87 else state = 88 end
+		continue
+	end
+	if state == 87 then
+		v_abi_s4 += 1
+		state = 80
+		continue
+	end
+	if state == 89 then
+		state = 86
+		continue
+	end
+	if state == 88 then
+		state = 86
+		continue
+	end
+	if state == 86 then
+		v_abi_t0 <<= 1
+		v_abi_t0 += v_abi_s3
+		v_abi_t1 = ((((&f_src_frames as u64)) as *u64)[0] as u64)
+		if (v_abi_t0 < v_abi_t1) then state = 91 else state = 92 end
+		continue
+	end
+	if state == 91 then
+		v_abi_t1 = ((((&f_nchan as u64)) as *u64)[0] as u64)
+	end
+	if state == 91 then
+		v_abi_t0 *= v_abi_t1
+	end
+	if state == 91 then
+		v_abi_t0 += v_abi_s4
+	end
+	if state == 91 then
+		v_abi_t1 = ((((&f_src_p as u64)) as *u64)[0] as u64)
+	end
+	if state == 91 then
+		v_abi_arg1 = (((v_abi_t1 + v_abi_t0 * 2) as *u16)[0] as u64)
+	end
+	if state == 91 then
+		v_abi_arg1 = ((v_abi_arg1) as i16 as u64)
+	end
+	if state == 91 then
+		state = 90
+		continue
+	end
+	if state == 92 then
+		v_abi_arg1 = 0
+	end
+	if state == 92 then
+		state = 90
+		continue
+	end
+	if state == 95 then
+		state = 90
+		continue
+	end
+	if state == 90 then
+		v_abi_arg0 = v_abi_s4
+	end
+	if state == 90 then
+		v_abi_arg0 <<= 3
+	end
+	if state == 90 then
+		v_abi_arg0 += v_abi_s1
+	end
+	if state == 90 then
+		v_abi_ret0 = ima_encode_sample(v_abi_arg0 as *ImaState, v_abi_arg1 as i32) as u64
+	end
+	if state == 90 then
+		f_lo_nib = v_abi_ret0
+	end
+	if state == 90 then
+		v_abi_t0 = ((((&f_b_idx as u64)) as *u64)[0] as u64)
+	end
+	if state == 90 then
+		v_abi_t0 <<= 1
+	end
+	if state == 90 then
+		v_abi_t0 += v_abi_s3
+	end
+	if state == 90 then
+		v_abi_t0 += 1
+	end
+	if state == 90 then
+		v_abi_t1 = ((((&f_src_frames as u64)) as *u64)[0] as u64)
+	end
+	if state == 90 then
+		if (v_abi_t0 < v_abi_t1) then state = 97 else state = 98 end
+		continue
+	end
+	if state == 97 then
+		v_abi_t1 = ((((&f_nchan as u64)) as *u64)[0] as u64)
+	end
+	if state == 97 then
+		v_abi_t0 *= v_abi_t1
+	end
+	if state == 97 then
+		v_abi_t0 += v_abi_s4
+	end
+	if state == 97 then
+		v_abi_t1 = ((((&f_src_p as u64)) as *u64)[0] as u64)
+	end
+	if state == 97 then
+		v_abi_arg1 = (((v_abi_t1 + v_abi_t0 * 2) as *u16)[0] as u64)
+	end
+	if state == 97 then
+		v_abi_arg1 = ((v_abi_arg1) as i16 as u64)
+	end
+	if state == 97 then
+		state = 96
+		continue
+	end
+	if state == 98 then
+		v_abi_arg1 = 0
+	end
+	if state == 98 then
+		state = 96
+		continue
+	end
+	if state == 101 then
+		state = 96
+		continue
+	end
+	if state == 96 then
+		v_abi_arg0 = v_abi_s4
+	end
+	if state == 96 then
+		v_abi_arg0 <<= 3
+	end
+	if state == 96 then
+		v_abi_arg0 += v_abi_s1
+	end
+	if state == 96 then
+		v_abi_ret0 = ima_encode_sample(v_abi_arg0 as *ImaState, v_abi_arg1 as i32) as u64
+	end
+	if state == 96 then
+		v_abi_ret0 <<= 4
+	end
+	if state == 96 then
+		v_abi_t0 = ((((&f_lo_nib as u64)) as *u64)[0] as u64)
+	end
+	if state == 96 then
+		v_abi_ret0 |= v_abi_t0
+	end
+	if state == 96 then
+		v_abi_t0 = v_abi_s4
+	end
+	if state == 96 then
+		v_abi_t0 <<= 2
+	end
+	if state == 96 then
+		v_abi_t0 += v_abi_s2
+	end
+	if state == 96 then
+		v_abi_t1 = ((((&f_b_idx as u64)) as *u64)[0] as u64)
+	end
+	if state == 96 then
+		v_abi_t0 += v_abi_t1
+	end
+	if state == 96 then
+		v_abi_arg2 = ((((&f_dst_p as u64)) as *u64)[0] as u64)
+	end
+	if state == 96 then
+		local store_6 = (v_abi_arg2 + v_abi_t0) as *u8
+		store_6[0] = v_abi_ret0 as u8
+	end
+	if state == 96 then
+		v_abi_t1 += 1
+	end
+	if state == 96 then
+		f_b_idx = v_abi_t1
+	end
+	if state == 96 then
+		state = 85
+		continue
+	end
+	if state == 102 then
+		state = 103
+		continue
+	end
+	if state == 103 then
+		break
+	end
+	if state == 103 then
+		return v_abi_ret0 as isize
+	end
+	if state == 104 then
+		break
+	end
+	if state == 104 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+	end
+export function ms_decode_block(desc: *const MsBlockDesc): isize
+	local v_abi_arg0: u64 = desc as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_ch0: _MsChanState
+	local f_ch1: _MsChanState
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 65
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_s0 = (((v_abi_arg0 + (offsetof(MsBlockDesc, src) as u64)) as *u64)[0] as u64)
+		v_abi_s1 = (((v_abi_arg0 + (offsetof(MsBlockDesc, dst) as u64)) as *u64)[0] as u64)
+	end
+	if state == 2 then
+		if (v_abi_s0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 65
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_s1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 65
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s2 = (((v_abi_arg0 + (offsetof(MsBlockDesc, src_len) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = (((v_abi_arg0 + (offsetof(MsBlockDesc, dst_cap) as u64)) as *u64)[0] as u64)
+		v_abi_arg2 = (((v_abi_arg0 + (offsetof(MsBlockDesc, channels) as u64)) as *u32)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_arg2 == 1) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		if (v_abi_s2 < 7) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 65
+		continue
+	end
+	if state == 20 then
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		v_abi_s2 -= 7
+		v_abi_s3 = v_abi_s2
+		v_abi_s3 <<= 1
+		v_abi_s3 += 2
+	end
+	if state == 17 then
+		if (v_abi_s3 > v_abi_arg1) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 65
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_t0 = (((v_abi_s0) as *u8)[0] as u64)
+	end
+	if state == 21 then
+		if (v_abi_t0 >= _MS_COEFF_COUNT) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 65
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		asm portable (out(p = v_abi_t1 @ abi.ret0), clobber()) [=[
+			addr.near @p, _ms_coeff1_table
+		]=]
+		v_abi_t1 = (((v_abi_t1 + v_abi_t0 * 2) as *u16)[0] as u64)
+		v_abi_t1 = ((v_abi_t1) as i16 as u64)
+		local store_1 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, coeff1) as u64)) as *u32
+		store_1[0] = v_abi_t1 as u32
+		asm portable (out(p = v_abi_t1 @ abi.ret0), clobber()) [=[
+			addr.near @p, _ms_coeff2_table
+		]=]
+		v_abi_t1 = (((v_abi_t1 + v_abi_t0 * 2) as *u16)[0] as u64)
+		v_abi_t1 = ((v_abi_t1) as i16 as u64)
+		local store_2 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, coeff2) as u64)) as *u32
+		store_2[0] = v_abi_t1 as u32
+		v_abi_t0 = (((v_abi_s0 + 1) as *u16)[0] as u64)
+		v_abi_t0 = ((v_abi_t0) as i16 as u64)
+	end
+	if state == 25 then
+		if ((v_abi_t0 as i64) < (_MS_DELTA_MIN as i64)) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_t0 = _MS_DELTA_MIN
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		local store_3 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, delta) as u64)) as *u32
+		store_3[0] = v_abi_t0 as u32
+		v_abi_t0 = (((v_abi_s0 + 3) as *u16)[0] as u64)
+		v_abi_t0 = ((v_abi_t0) as i16 as u64)
+		local store_4 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, samp1) as u64)) as *u32
+		store_4[0] = v_abi_t0 as u32
+		v_abi_t1 = (((v_abi_s0 + 5) as *u16)[0] as u64)
+		v_abi_t1 = ((v_abi_t1) as i16 as u64)
+		local store_5 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, samp2) as u64)) as *u32
+		store_5[0] = v_abi_t1 as u32
+		local store_6 = (v_abi_s1) as *u16
+		store_6[0] = v_abi_t1 as u16
+		local store_7 = (v_abi_s1 + 2) as *u16
+		store_7[0] = v_abi_t0 as u16
+		v_abi_s0 += 7
+		v_abi_s1 += 4
+		state = 32
+		continue
+	end
+	if state == 32 then
+		if (v_abi_s2 ~= 0) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		v_abi_s4 = (((v_abi_s0) as *u8)[0] as u64)
+		v_abi_s0 += 1
+		v_abi_arg0 = (&f_ch0 as u64)
+		v_abi_arg1 = v_abi_s4
+		v_abi_arg1 >>= 4
+		v_abi_ret0 = _ms_decode_nibble(v_abi_arg0, v_abi_arg1) as u64
+		local store_8 = (v_abi_s1) as *u16
+		store_8[0] = v_abi_ret0 as u16
+		v_abi_arg0 = (&f_ch0 as u64)
+		v_abi_arg1 = v_abi_s4
+		v_abi_arg1 &= 0x0F
+		v_abi_ret0 = _ms_decode_nibble(v_abi_arg0, v_abi_arg1) as u64
+		local store_9 = (v_abi_s1 + 2) as *u16
+		store_9[0] = v_abi_ret0 as u16
+		v_abi_s1 += 4
+		v_abi_s2 -= 1
+		state = 32
+		continue
+	end
+	if state == 34 then
+		v_abi_ret0 = v_abi_s3
+		state = 65
+		continue
+	end
+	if state == 35 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_arg2 == 2) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		if (v_abi_s2 < 14) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 65
+		continue
+	end
+	if state == 42 then
+		state = 39
+		continue
+	end
+	if state == 41 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		v_abi_s2 -= 14
+		v_abi_s3 = v_abi_s2
+		v_abi_s3 += 2
+	end
+	if state == 39 then
+		if (v_abi_s3 > v_abi_arg1) then state = 44 else state = 45 end
+		continue
+	end
+	if state == 44 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 65
+		continue
+	end
+	if state == 46 then
+		state = 43
+		continue
+	end
+	if state == 45 then
+		state = 43
+		continue
+	end
+	if state == 43 then
+		v_abi_t0 = (((v_abi_s0) as *u8)[0] as u64)
+	end
+	if state == 43 then
+		if (v_abi_t0 >= _MS_COEFF_COUNT) then state = 48 else state = 49 end
+		continue
+	end
+	if state == 48 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 65
+		continue
+	end
+	if state == 50 then
+		state = 47
+		continue
+	end
+	if state == 49 then
+		state = 47
+		continue
+	end
+	if state == 47 then
+		asm portable (out(p = v_abi_t1 @ abi.ret0), clobber()) [=[
+			addr.near @p, _ms_coeff1_table
+		]=]
+		v_abi_t1 = (((v_abi_t1 + v_abi_t0 * 2) as *u16)[0] as u64)
+		v_abi_t1 = ((v_abi_t1) as i16 as u64)
+		local store_10 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, coeff1) as u64)) as *u32
+		store_10[0] = v_abi_t1 as u32
+		asm portable (out(p = v_abi_t1 @ abi.ret0), clobber()) [=[
+			addr.near @p, _ms_coeff2_table
+		]=]
+		v_abi_t1 = (((v_abi_t1 + v_abi_t0 * 2) as *u16)[0] as u64)
+		v_abi_t1 = ((v_abi_t1) as i16 as u64)
+		local store_11 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, coeff2) as u64)) as *u32
+		store_11[0] = v_abi_t1 as u32
+		v_abi_t0 = (((v_abi_s0 + 1) as *u8)[0] as u64)
+		if (v_abi_t0 >= _MS_COEFF_COUNT) then state = 52 else state = 53 end
+		continue
+	end
+	if state == 52 then
+		v_abi_ret0 = at.Status.CORRUPT
+	end
+	if state == 52 then
+		state = 65
+		continue
+	end
+	if state == 54 then
+		state = 51
+		continue
+	end
+	if state == 53 then
+		state = 51
+		continue
+	end
+	if state == 51 then
+		asm portable (out(p = v_abi_t1 @ abi.ret0), clobber()) [=[
+			addr.near @p, _ms_coeff1_table
+		]=]
+	end
+	if state == 51 then
+		v_abi_t1 = (((v_abi_t1 + v_abi_t0 * 2) as *u16)[0] as u64)
+	end
+	if state == 51 then
+		v_abi_t1 = ((v_abi_t1) as i16 as u64)
+	end
+	if state == 51 then
+		local store_12 = ((&f_ch1 as u64)+ (offsetof(_MsChanState, coeff1) as u64)) as *u32
+		store_12[0] = v_abi_t1 as u32
+	end
+	if state == 51 then
+		asm portable (out(p = v_abi_t1 @ abi.ret0), clobber()) [=[
+			addr.near @p, _ms_coeff2_table
+		]=]
+	end
+	if state == 51 then
+		v_abi_t1 = (((v_abi_t1 + v_abi_t0 * 2) as *u16)[0] as u64)
+	end
+	if state == 51 then
+		v_abi_t1 = ((v_abi_t1) as i16 as u64)
+	end
+	if state == 51 then
+		local store_13 = ((&f_ch1 as u64)+ (offsetof(_MsChanState, coeff2) as u64)) as *u32
+		store_13[0] = v_abi_t1 as u32
+	end
+	if state == 51 then
+		v_abi_t0 = (((v_abi_s0 + 2) as *u16)[0] as u64)
+	end
+	if state == 51 then
+		v_abi_t0 = ((v_abi_t0) as i16 as u64)
+	end
+	if state == 51 then
+		if ((v_abi_t0 as i64) < (_MS_DELTA_MIN as i64)) then state = 56 else state = 57 end
+		continue
+	end
+	if state == 56 then
+		v_abi_t0 = _MS_DELTA_MIN
+	end
+	if state == 56 then
+		state = 55
+		continue
+	end
+	if state == 57 then
+		state = 55
+		continue
+	end
+	if state == 55 then
+		local store_14 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, delta) as u64)) as *u32
+		store_14[0] = v_abi_t0 as u32
+	end
+	if state == 55 then
+		v_abi_t0 = (((v_abi_s0 + 4) as *u16)[0] as u64)
+	end
+	if state == 55 then
+		v_abi_t0 = ((v_abi_t0) as i16 as u64)
+	end
+	if state == 55 then
+		if ((v_abi_t0 as i64) < (_MS_DELTA_MIN as i64)) then state = 59 else state = 60 end
+		continue
+	end
+	if state == 59 then
+		v_abi_t0 = _MS_DELTA_MIN
+	end
+	if state == 59 then
+		state = 58
+		continue
+	end
+	if state == 60 then
+		state = 58
+		continue
+	end
+	if state == 58 then
+		local store_15 = ((&f_ch1 as u64)+ (offsetof(_MsChanState, delta) as u64)) as *u32
+		store_15[0] = v_abi_t0 as u32
+	end
+	if state == 58 then
+		v_abi_t0 = (((v_abi_s0 + 6) as *u16)[0] as u64)
+	end
+	if state == 58 then
+		v_abi_t0 = ((v_abi_t0) as i16 as u64)
+	end
+	if state == 58 then
+		local store_16 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, samp1) as u64)) as *u32
+		store_16[0] = v_abi_t0 as u32
+	end
+	if state == 58 then
+		v_abi_t1 = (((v_abi_s0 + 8) as *u16)[0] as u64)
+	end
+	if state == 58 then
+		v_abi_t1 = ((v_abi_t1) as i16 as u64)
+	end
+	if state == 58 then
+		local store_17 = ((&f_ch1 as u64)+ (offsetof(_MsChanState, samp1) as u64)) as *u32
+		store_17[0] = v_abi_t1 as u32
+	end
+	if state == 58 then
+		local store_18 = (v_abi_s1 + 4) as *u16
+		store_18[0] = v_abi_t0 as u16
+	end
+	if state == 58 then
+		local store_19 = (v_abi_s1 + 6) as *u16
+		store_19[0] = v_abi_t1 as u16
+	end
+	if state == 58 then
+		v_abi_t0 = (((v_abi_s0 + 10) as *u16)[0] as u64)
+	end
+	if state == 58 then
+		v_abi_t0 = ((v_abi_t0) as i16 as u64)
+	end
+	if state == 58 then
+		local store_20 = ((&f_ch0 as u64)+ (offsetof(_MsChanState, samp2) as u64)) as *u32
+		store_20[0] = v_abi_t0 as u32
+	end
+	if state == 58 then
+		v_abi_t1 = (((v_abi_s0 + 12) as *u16)[0] as u64)
+	end
+	if state == 58 then
+		v_abi_t1 = ((v_abi_t1) as i16 as u64)
+	end
+	if state == 58 then
+		local store_21 = ((&f_ch1 as u64)+ (offsetof(_MsChanState, samp2) as u64)) as *u32
+		store_21[0] = v_abi_t1 as u32
+	end
+	if state == 58 then
+		local store_22 = (v_abi_s1) as *u16
+		store_22[0] = v_abi_t0 as u16
+	end
+	if state == 58 then
+		local store_23 = (v_abi_s1 + 2) as *u16
+		store_23[0] = v_abi_t1 as u16
+	end
+	if state == 58 then
+		v_abi_s0 += 14
+	end
+	if state == 58 then
+		v_abi_s1 += 8
+	end
+	if state == 58 then
+		state = 61
+		continue
+	end
+	if state == 61 then
+		if (v_abi_s2 ~= 0) then state = 62 else state = 63 end
+		continue
+	end
+	if state == 62 then
+		v_abi_s4 = (((v_abi_s0) as *u8)[0] as u64)
+	end
+	if state == 62 then
+		v_abi_s0 += 1
+	end
+	if state == 62 then
+		v_abi_arg0 = (&f_ch0 as u64)
+	end
+	if state == 62 then
+		v_abi_arg1 = v_abi_s4
+	end
+	if state == 62 then
+		v_abi_arg1 >>= 4
+	end
+	if state == 62 then
+		v_abi_ret0 = _ms_decode_nibble(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 62 then
+		local store_24 = (v_abi_s1) as *u16
+		store_24[0] = v_abi_ret0 as u16
+	end
+	if state == 62 then
+		v_abi_arg0 = (&f_ch1 as u64)
+	end
+	if state == 62 then
+		v_abi_arg1 = v_abi_s4
+	end
+	if state == 62 then
+		v_abi_arg1 &= 0x0F
+	end
+	if state == 62 then
+		v_abi_ret0 = _ms_decode_nibble(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 62 then
+		local store_25 = (v_abi_s1 + 2) as *u16
+		store_25[0] = v_abi_ret0 as u16
+	end
+	if state == 62 then
+		v_abi_s1 += 4
+	end
+	if state == 62 then
+		v_abi_s2 -= 1
+	end
+	if state == 62 then
+		state = 61
+		continue
+	end
+	if state == 63 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 63 then
+		state = 65
+		continue
+	end
+	if state == 64 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 36 then
+		state = 65
+		continue
+	end
+	if state == 65 then
+		break
+	end
+	if state == 65 then
+		return v_abi_ret0 as isize
+	end
+	if state == 66 then
+		break
+	end
+	if state == 66 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+end
+function _ms_decode_nibble(p0: u64, p1: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	v_abi_arg2 = v_abi_arg0
+	v_abi_arg3 = v_abi_arg1
+	v_abi_arg3 &= 0x0F
+	v_abi_ret0 = (((v_abi_arg2 + (offsetof(_MsChanState, samp1) as u64)) as *u32)[0] as u64)
+	v_abi_ret0 = ((v_abi_ret0) as i32 as u64)
+	v_abi_t0 = (((v_abi_arg2 + (offsetof(_MsChanState, coeff1) as u64)) as *u32)[0] as u64)
+	v_abi_t0 = ((v_abi_t0) as i32 as u64)
+	v_abi_ret0 *= v_abi_t0
+	v_abi_t0 = (((v_abi_arg2 + (offsetof(_MsChanState, samp2) as u64)) as *u32)[0] as u64)
+	v_abi_t0 = ((v_abi_t0) as i32 as u64)
+	v_abi_t1 = (((v_abi_arg2 + (offsetof(_MsChanState, coeff2) as u64)) as *u32)[0] as u64)
+	v_abi_t1 = ((v_abi_t1) as i32 as u64)
+	v_abi_t0 *= v_abi_t1
+	v_abi_ret0 += v_abi_t0
+	if ((v_abi_ret0 as i64) < (0 as i64)) then
+		v_abi_ret0 += 255
+	end
+	v_abi_ret0 = ((v_abi_ret0 as i64) >> 8) as u64
+	v_abi_t0 = v_abi_arg3
+	if (v_abi_t0 >= 8) then
+		v_abi_t0 -= 16
+	end
+	v_abi_t1 = (((v_abi_arg2 + (offsetof(_MsChanState, delta) as u64)) as *u32)[0] as u64)
+	v_abi_t1 = ((v_abi_t1) as i32 as u64)
+	v_abi_t0 *= v_abi_t1
+	v_abi_ret0 += v_abi_t0
+	v_abi_t0 = (_PCM_MIN as u64)
+	if ((v_abi_ret0 as i64) < (v_abi_t0 as i64)) then
+		v_abi_ret0 = v_abi_t0
+	end
+	v_abi_t0 = _PCM_MAX
+	if ((v_abi_ret0 as i64) > (v_abi_t0 as i64)) then
+		v_abi_ret0 = v_abi_t0
+	end
+	v_abi_t0 = (((v_abi_arg2 + (offsetof(_MsChanState, samp1) as u64)) as *u32)[0] as u64)
+	local store_1 = (v_abi_arg2 + (offsetof(_MsChanState, samp2) as u64)) as *u32
+	store_1[0] = v_abi_t0 as u32
+	local store_2 = (v_abi_arg2 + (offsetof(_MsChanState, samp1) as u64)) as *u32
+	store_2[0] = v_abi_ret0 as u32
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _ms_adapt_table
+	]=]
+	v_abi_t0 = (((v_abi_t0 + v_abi_arg3 * 2) as *u16)[0] as u64)
+	v_abi_t0 *= v_abi_t1
+	v_abi_t0 = ((v_abi_t0 as i64) >> 8) as u64
+	if ((v_abi_t0 as i64) < (_MS_DELTA_MIN as i64)) then
+		v_abi_t0 = _MS_DELTA_MIN
+	end
+	v_abi_t1 = _MS_DELTA_MAX
+	if ((v_abi_t0 as i64) > (v_abi_t1 as i64)) then
+		v_abi_t0 = v_abi_t1
+	end
+	local store_3 = (v_abi_arg2 + (offsetof(_MsChanState, delta) as u64)) as *u32
+	store_3[0] = v_abi_t0 as u32
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+	end

@@ -1,0 +1,4176 @@
+module_version 1, 0, 0
+import "std/audio/types.asm" as at
+import "std/audio/pcm.asm" as pcm
+import "std/audio/stream.asm" as astream
+import "std/audio/mixer.asm" as mx
+const _MAGIC_RIFF: u64 = 0x46464952
+const _MAGIC_RF64: u64 = 0x34364652
+const _MAGIC_WAVE: u64 = 0x45564157
+const _MAGIC_FORM: u64 = 0x4D524F46
+const _MAGIC_AIFF: u64 = 0x46464941
+const _MAGIC_AIFC: u64 = 0x43464941
+const _MAGIC_SND: u64 = 0x646E732E
+const _MAGIC_FLAC: u64 = 0x43614C66
+const _MAGIC_QOAF: u64 = 0x66616F71
+const _MAGIC_OGGS: u64 = 0x5367674F
+const _MAGIC_VORB: u64 = 0x62726F76
+const _MAGIC_IS: u64 = 0x7369
+const _MAGIC_OPUS: u64 = 0x7375704F
+const _MAGIC_HEAD: u64 = 0x64616548
+const _MAGIC_OFLC: u64 = 0x43414C46
+export struct OpenDesc
+	src: *u8
+	reg: *u8
+	ops_override: *u8
+	state_buf: *u8
+	scratch: at.ScratchSlice
+end
+const assert(sizeof(OpenDesc) == 48)
+export struct EncodeOpenDesc
+	sink: *u8
+	reg: *u8
+	ops_override: *u8
+	state_buf: *u8
+	cfg: *u8
+	scratch: at.ScratchSlice
+end
+const assert(sizeof(EncodeOpenDesc) == 56)
+asm [=[
+alias sample_bytes         = pcm.sample_bytes
+alias format_init          = pcm.format_init
+alias convert              = pcm.convert
+alias meter_f32            = pcm.meter_f32
+alias build_channel_matrix = pcm.build_channel_matrix
+alias matrix_mix_f32       = pcm.matrix_mix_f32
+alias fill_silence         = pcm.fill_silence
+alias mem_source_init    = astream.mem_source_init
+alias mem_sink_init      = astream.mem_sink_init
+alias byte_ring_init     = astream.byte_ring_init
+alias byte_ring_push     = astream.byte_ring_push
+alias byte_ring_finish   = astream.byte_ring_finish
+alias pcm_ring_init      = astream.pcm_ring_init
+alias pcm_ring_write     = astream.pcm_ring_write
+alias pcm_ring_read      = astream.pcm_ring_read
+alias pcm_ring_available = astream.pcm_ring_available
+alias pcm_ring_writable  = astream.pcm_ring_writable
+alias mixer_init         = mx.init
+alias set_master_gain    = mx.set_master_gain
+alias set_master_flags   = mx.set_master_flags
+alias bus_configure      = mx.bus_configure
+alias bus_set_gain       = mx.bus_set_gain
+alias bus_set_flags      = mx.bus_set_flags
+alias bus_set_effect     = mx.bus_set_effect
+alias bus_get_meter      = mx.bus_get_meter
+alias play_pcm           = mx.play_pcm
+alias play_stream        = mx.play_stream
+alias play_callback      = mx.play_callback
+alias voice_stop         = mx.voice_stop
+alias voice_pause        = mx.voice_pause
+alias voice_set_gain     = mx.voice_set_gain
+alias voice_set_pan      = mx.voice_set_pan
+alias voice_set_pitch    = mx.voice_set_pitch
+alias voice_set_aux           = mx.voice_set_aux
+alias voice_set_channel_gains = mx.voice_set_channel_gains
+alias voice_set_priority      = mx.voice_set_priority
+alias voice_set_start_delay   = mx.voice_set_start_delay
+alias voice_is_active         = mx.voice_is_active
+alias active_voice_count = mx.active_voice_count
+alias render_f32         = mx.render_f32
+alias render_i16         = mx.render_i16
+]=]
+asm [=[
+contract _cb_probe
+	callback
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+]=]
+asm [=[
+contract _cb_open4
+	callback
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+]=]
+asm [=[
+contract _cb_io3
+	callback
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+]=]
+asm [=[
+contract _cb_seek
+	callback
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+]=]
+asm [=[
+contract _cb_status1
+	callback
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+]=]
+region text
+export function registry_init_decoders(reg: *at.CodecRegistry, slots: *u64, cap: u32): i32
+	local v_abi_arg0: u64 = reg as u64
+	local v_abi_arg1: u64 = slots as u64
+	local v_abi_arg2: u64 = cap as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg2 ~= 0) then
+		if (v_abi_arg1 == 0) then
+			v_abi_ret0 = at.Status.INVALID
+			return v_abi_ret0 as i32
+		end
+	end
+	local store_1 = (v_abi_arg0 + (offsetof(at.CodecRegistry, decoders) as u64)) as *u64
+	store_1[0] = v_abi_arg1 as u64
+	v_abi_t0 = ((0) & 0xffffffff)
+	local store_2 = (v_abi_arg0 + (offsetof(at.CodecRegistry, dec_count) as u64)) as *u32
+	store_2[0] = v_abi_t0 as u32
+	local store_3 = (v_abi_arg0 + (offsetof(at.CodecRegistry, dec_cap) as u64)) as *u32
+	store_3[0] = v_abi_arg2 as u32
+	v_abi_ret0 = at.Status.OK
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+end
+export function registry_init_encoders(reg: *at.CodecRegistry, slots: *u64, cap: u32): i32
+	local v_abi_arg0: u64 = reg as u64
+	local v_abi_arg1: u64 = slots as u64
+	local v_abi_arg2: u64 = cap as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg2 ~= 0) then
+		if (v_abi_arg1 == 0) then
+			v_abi_ret0 = at.Status.INVALID
+			return v_abi_ret0 as i32
+		end
+	end
+	local store_1 = (v_abi_arg0 + (offsetof(at.CodecRegistry, encoders) as u64)) as *u64
+	store_1[0] = v_abi_arg1 as u64
+	v_abi_t0 = ((0) & 0xffffffff)
+	local store_2 = (v_abi_arg0 + (offsetof(at.CodecRegistry, enc_count) as u64)) as *u32
+	store_2[0] = v_abi_t0 as u32
+	local store_3 = (v_abi_arg0 + (offsetof(at.CodecRegistry, enc_cap) as u64)) as *u32
+	store_3[0] = v_abi_arg2 as u32
+	v_abi_ret0 = at.Status.OK
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+end
+export function register_decoder(reg: *at.CodecRegistry, ops: *const at.DecoderOps): i32
+	local v_abi_arg0: u64 = reg as u64
+	local v_abi_arg1: u64 = ops as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_arg1 + (offsetof(at.DecoderOps, codec_id) as u64)) as *u32)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_arg2 = (((v_abi_arg0 + (offsetof(at.CodecRegistry, decoders) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_arg2 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.CodecRegistry, dec_count) as u64)) as *u32)[0] as u64)
+		v_abi_arg3 = 0
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_arg3 < v_abi_t0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_t1 = (((v_abi_arg2 + v_abi_arg3 * 8) as *u64)[0] as u64)
+	end
+	if state == 19 then
+		if (v_abi_t1 == v_abi_arg1) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = at.Status.OK
+		state = 36
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		if (v_abi_t1 ~= 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_t1 = (((v_abi_t1 + (offsetof(at.DecoderOps, codec_id) as u64)) as *u32)[0] as u64)
+		v_abi_ret0 = (((v_abi_arg1 + (offsetof(at.DecoderOps, codec_id) as u64)) as *u32)[0] as u64)
+		if (v_abi_t1 == v_abi_ret0) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		local store_1 = (v_abi_arg2 + v_abi_arg3 * 8) as *u64
+		store_1[0] = v_abi_arg1 as u64
+	end
+	if state == 29 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 29 then
+		state = 36
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_arg3 += ((1) & 0xffffffff)
+	end
+	if state == 25 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(at.CodecRegistry, dec_cap) as u64)) as *u32)[0] as u64)
+	end
+	if state == 20 then
+		if (v_abi_t0 >= v_abi_t1) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		v_abi_ret0 = at.Status.OVERFLOW
+	end
+	if state == 33 then
+		state = 36
+		continue
+	end
+	if state == 35 then
+		state = 32
+		continue
+	end
+	if state == 34 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		v_abi_t1 = v_abi_t0
+	end
+	if state == 32 then
+		v_abi_t1 <<= 3
+	end
+	if state == 32 then
+		local store_2 = (v_abi_arg2 + v_abi_t1) as *u64
+		store_2[0] = v_abi_arg1 as u64
+	end
+	if state == 32 then
+		v_abi_t0 += ((1) & 0xffffffff)
+	end
+	if state == 32 then
+		local store_3 = (v_abi_s0 + (offsetof(at.CodecRegistry, dec_count) as u64)) as *u32
+		store_3[0] = v_abi_t0 as u32
+	end
+	if state == 32 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 32 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		break
+	end
+	if state == 36 then
+		return v_abi_ret0 as i32
+	end
+	if state == 37 then
+		break
+	end
+	if state == 37 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+	end
+export function register_encoder(reg: *at.CodecRegistry, ops: *const at.EncoderOps): i32
+	local v_abi_arg0: u64 = reg as u64
+	local v_abi_arg1: u64 = ops as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_arg1 + (offsetof(at.EncoderOps, codec_id) as u64)) as *u32)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_arg2 = (((v_abi_arg0 + (offsetof(at.CodecRegistry, encoders) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_arg2 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.CodecRegistry, enc_count) as u64)) as *u32)[0] as u64)
+		v_abi_arg3 = 0
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_arg3 < v_abi_t0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_t1 = (((v_abi_arg2 + v_abi_arg3 * 8) as *u64)[0] as u64)
+		if (v_abi_t1 == v_abi_arg1) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 22 then
+		state = 36
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		if (v_abi_t1 ~= 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_t1 = (((v_abi_t1 + (offsetof(at.EncoderOps, codec_id) as u64)) as *u32)[0] as u64)
+	end
+	if state == 26 then
+		v_abi_ret0 = (((v_abi_arg1 + (offsetof(at.EncoderOps, codec_id) as u64)) as *u32)[0] as u64)
+	end
+	if state == 26 then
+		if (v_abi_t1 == v_abi_ret0) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		local store_1 = (v_abi_arg2 + v_abi_arg3 * 8) as *u64
+		store_1[0] = v_abi_arg1 as u64
+	end
+	if state == 29 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 29 then
+		state = 36
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_arg3 += ((1) & 0xffffffff)
+	end
+	if state == 25 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(at.CodecRegistry, enc_cap) as u64)) as *u32)[0] as u64)
+	end
+	if state == 20 then
+		if (v_abi_t0 >= v_abi_t1) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		v_abi_ret0 = at.Status.OVERFLOW
+	end
+	if state == 33 then
+		state = 36
+		continue
+	end
+	if state == 35 then
+		state = 32
+		continue
+	end
+	if state == 34 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		v_abi_t1 = v_abi_t0
+	end
+	if state == 32 then
+		v_abi_t1 <<= 3
+	end
+	if state == 32 then
+		local store_2 = (v_abi_arg2 + v_abi_t1) as *u64
+		store_2[0] = v_abi_arg1 as u64
+	end
+	if state == 32 then
+		v_abi_t0 += ((1) & 0xffffffff)
+	end
+	if state == 32 then
+		local store_3 = (v_abi_s0 + (offsetof(at.CodecRegistry, enc_count) as u64)) as *u32
+		store_3[0] = v_abi_t0 as u32
+	end
+	if state == 32 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 32 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		break
+	end
+	if state == 36 then
+		return v_abi_ret0 as i32
+	end
+	if state == 37 then
+		break
+	end
+	if state == 37 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function find_decoder(reg: *const at.CodecRegistry, codec_id: u32): *const at.DecoderOps
+	local v_abi_arg0: u64 = reg as u64
+	local v_abi_arg1: u64 = codec_id as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as *const at.DecoderOps
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as *const at.DecoderOps
+	end
+	v_abi_arg2 = (((v_abi_arg0 + (offsetof(at.CodecRegistry, decoders) as u64)) as *u64)[0] as u64)
+	v_abi_arg3 = (((v_abi_arg0 + (offsetof(at.CodecRegistry, dec_count) as u64)) as *u32)[0] as u64)
+	if (v_abi_arg2 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as *const at.DecoderOps
+	end
+	v_abi_t0 = 0
+	while (v_abi_t0 < v_abi_arg3) do
+		v_abi_t1 = (((v_abi_arg2 + v_abi_t0 * 8) as *u64)[0] as u64)
+		if (v_abi_t1 ~= 0) then
+			v_abi_ret0 = (((((v_abi_t1 + (offsetof(at.DecoderOps, codec_id) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+			if (v_abi_ret0 == v_abi_arg1) then
+				v_abi_ret0 = v_abi_t1
+				return v_abi_ret0 as *const at.DecoderOps
+			end
+		end
+		v_abi_t0 += 1
+	end
+	v_abi_ret0 = 0
+	return v_abi_ret0 as *const at.DecoderOps
+	return v_abi_ret0 as *const at.DecoderOps
+end
+export function find_encoder(reg: *const at.CodecRegistry, codec_id: u32): *const at.EncoderOps
+	local v_abi_arg0: u64 = reg as u64
+	local v_abi_arg1: u64 = codec_id as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as *const at.EncoderOps
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as *const at.EncoderOps
+	end
+	v_abi_arg2 = (((v_abi_arg0 + (offsetof(at.CodecRegistry, encoders) as u64)) as *u64)[0] as u64)
+	v_abi_arg3 = (((v_abi_arg0 + (offsetof(at.CodecRegistry, enc_count) as u64)) as *u32)[0] as u64)
+	if (v_abi_arg2 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as *const at.EncoderOps
+	end
+	v_abi_t0 = 0
+	while (v_abi_t0 < v_abi_arg3) do
+		v_abi_t1 = (((v_abi_arg2 + v_abi_t0 * 8) as *u64)[0] as u64)
+		if (v_abi_t1 ~= 0) then
+			v_abi_ret0 = (((((v_abi_t1 + (offsetof(at.EncoderOps, codec_id) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+			if (v_abi_ret0 == v_abi_arg1) then
+				v_abi_ret0 = v_abi_t1
+				return v_abi_ret0 as *const at.EncoderOps
+			end
+		end
+		v_abi_t0 += 1
+	end
+	v_abi_ret0 = 0
+	return v_abi_ret0 as *const at.EncoderOps
+	return v_abi_ret0 as *const at.EncoderOps
+	end
+export function probe_bytes(head: *const u8, len: usize): u32
+	local v_abi_arg0: u64 = head as u64
+	local v_abi_arg1: u64 = len as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.CodecId.UNKNOWN
+		return v_abi_ret0 as u32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 < 2) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.CodecId.UNKNOWN
+		return v_abi_ret0 as u32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg1 >= 4) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_t0 = (((((v_abi_arg0) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_arg2 = _MAGIC_RIFF
+	end
+	if state == 11 then
+		if (v_abi_t0 == v_abi_arg2) then state = 14 else state = 15 end
+		continue
+	end
+	if state == 14 then
+		state = 20
+		continue
+	end
+	if state == 16 then
+		state = 13
+		continue
+	end
+	if state == 15 then
+		state = 13
+		continue
+	end
+	if state == 13 then
+		v_abi_arg2 = _MAGIC_RF64
+	end
+	if state == 13 then
+		if (v_abi_t0 == v_abi_arg2) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		if (v_abi_arg1 >= 12) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_t1 = (((((v_abi_arg0 + 8) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_arg2 = _MAGIC_WAVE
+	end
+	if state == 22 then
+		if (v_abi_t1 == v_abi_arg2) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		v_abi_ret0 = at.CodecId.WAV
+		return v_abi_ret0 as u32
+	end
+	if state == 27 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		v_abi_arg2 = _MAGIC_FORM
+	end
+	if state == 17 then
+		if (v_abi_t0 == v_abi_arg2) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		if (v_abi_arg1 >= 12) then state = 32 else state = 33 end
+		continue
+	end
+	if state == 32 then
+		v_abi_t1 = (((((v_abi_arg0 + 8) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_arg2 = _MAGIC_AIFF
+	end
+	if state == 32 then
+		if (v_abi_t1 == v_abi_arg2) then state = 35 else state = 36 end
+		continue
+	end
+	if state == 35 then
+		v_abi_ret0 = at.CodecId.AIFF
+		return v_abi_ret0 as u32
+	end
+	if state == 37 then
+		state = 34
+		continue
+	end
+	if state == 36 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		v_abi_arg2 = _MAGIC_AIFC
+	end
+	if state == 34 then
+		if (v_abi_t1 == v_abi_arg2) then state = 39 else state = 40 end
+		continue
+	end
+	if state == 39 then
+		v_abi_ret0 = at.CodecId.AIFF
+		return v_abi_ret0 as u32
+	end
+	if state == 41 then
+		state = 38
+		continue
+	end
+	if state == 40 then
+		state = 38
+		continue
+	end
+	if state == 38 then
+		state = 31
+		continue
+	end
+	if state == 33 then
+		state = 31
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_arg2 = _MAGIC_SND
+	end
+	if state == 28 then
+		if (v_abi_t0 == v_abi_arg2) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		v_abi_ret0 = at.CodecId.AU
+		return v_abi_ret0 as u32
+	end
+	if state == 45 then
+		state = 42
+		continue
+	end
+	if state == 44 then
+		state = 42
+		continue
+	end
+	if state == 42 then
+		v_abi_arg2 = _MAGIC_FLAC
+	end
+	if state == 42 then
+		if (v_abi_t0 == v_abi_arg2) then state = 47 else state = 48 end
+		continue
+	end
+	if state == 47 then
+		v_abi_ret0 = at.CodecId.FLAC
+		return v_abi_ret0 as u32
+	end
+	if state == 49 then
+		state = 46
+		continue
+	end
+	if state == 48 then
+		state = 46
+		continue
+	end
+	if state == 46 then
+		v_abi_arg2 = _MAGIC_QOAF
+	end
+	if state == 46 then
+		if (v_abi_t0 == v_abi_arg2) then state = 51 else state = 52 end
+		continue
+	end
+	if state == 51 then
+		v_abi_ret0 = at.CodecId.QOA
+		return v_abi_ret0 as u32
+	end
+	if state == 53 then
+		state = 50
+		continue
+	end
+	if state == 52 then
+		state = 50
+		continue
+	end
+	if state == 50 then
+		v_abi_arg2 = _MAGIC_OGGS
+	end
+	if state == 50 then
+		if (v_abi_t0 == v_abi_arg2) then state = 55 else state = 56 end
+		continue
+	end
+	if state == 55 then
+		if (v_abi_arg1 >= 28) then state = 58 else state = 59 end
+		continue
+	end
+	if state == 58 then
+		v_abi_t1 = (((v_abi_arg0 + 26) as *u8)[0] as u64)
+		v_abi_t1 += 27
+	end
+	if state == 58 then
+		if (v_abi_t1 < v_abi_arg1) then state = 61 else state = 62 end
+		continue
+	end
+	if state == 61 then
+		v_abi_arg2 = v_abi_arg0
+		v_abi_arg2 += v_abi_t1
+		v_abi_arg3 = v_abi_arg1
+		v_abi_arg3 -= v_abi_t1
+	end
+	if state == 61 then
+		if (v_abi_arg3 >= 7) then state = 64 else state = 65 end
+		continue
+	end
+	if state == 64 then
+		v_abi_t0 = (((v_abi_arg2) as *u8)[0] as u64)
+	end
+	if state == 64 then
+		if (v_abi_t0 == 1) then state = 67 else state = 68 end
+		continue
+	end
+	if state == 67 then
+		v_abi_t0 = (((((v_abi_arg2 + 1) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = _MAGIC_VORB
+	end
+	if state == 67 then
+		if (v_abi_t0 == v_abi_t1) then state = 70 else state = 71 end
+		continue
+	end
+	if state == 70 then
+		v_abi_t0 = (((v_abi_arg2 + 5) as *u16)[0] as u64)
+		v_abi_t1 = _MAGIC_IS
+	end
+	if state == 70 then
+		if (v_abi_t0 == v_abi_t1) then state = 73 else state = 74 end
+		continue
+	end
+	if state == 73 then
+		v_abi_ret0 = at.CodecId.OGG_VORBIS
+		return v_abi_ret0 as u32
+	end
+	if state == 75 then
+		state = 72
+		continue
+	end
+	if state == 74 then
+		state = 72
+		continue
+	end
+	if state == 72 then
+		state = 69
+		continue
+	end
+	if state == 71 then
+		state = 69
+		continue
+	end
+	if state == 69 then
+		state = 66
+		continue
+	end
+	if state == 68 then
+		state = 66
+		continue
+	end
+	if state == 66 then
+		state = 63
+		continue
+	end
+	if state == 65 then
+		state = 63
+		continue
+	end
+	if state == 63 then
+		if (v_abi_arg3 >= 8) then state = 77 else state = 78 end
+		continue
+	end
+	if state == 77 then
+		v_abi_t0 = (((((v_abi_arg2) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = _MAGIC_OPUS
+	end
+	if state == 77 then
+		if (v_abi_t0 == v_abi_t1) then state = 80 else state = 81 end
+		continue
+	end
+	if state == 80 then
+		v_abi_t0 = (((((v_abi_arg2 + 4) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = _MAGIC_HEAD
+	end
+	if state == 80 then
+		if (v_abi_t0 == v_abi_t1) then state = 83 else state = 84 end
+		continue
+	end
+	if state == 83 then
+		v_abi_ret0 = at.CodecId.OGG_OPUS
+		return v_abi_ret0 as u32
+	end
+	if state == 85 then
+		state = 82
+		continue
+	end
+	if state == 84 then
+		state = 82
+		continue
+	end
+	if state == 82 then
+		state = 79
+		continue
+	end
+	if state == 81 then
+		state = 79
+		continue
+	end
+	if state == 79 then
+		state = 76
+		continue
+	end
+	if state == 78 then
+		state = 76
+		continue
+	end
+	if state == 76 then
+		if (v_abi_arg3 >= 5) then state = 87 else state = 88 end
+		continue
+	end
+	if state == 87 then
+		v_abi_t0 = (((v_abi_arg2) as *u8)[0] as u64)
+	end
+	if state == 87 then
+		if (v_abi_t0 == 0x7F) then state = 90 else state = 91 end
+		continue
+	end
+	if state == 90 then
+		v_abi_t0 = (((((v_abi_arg2 + 1) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = _MAGIC_OFLC
+	end
+	if state == 90 then
+		if (v_abi_t0 == v_abi_t1) then state = 93 else state = 94 end
+		continue
+	end
+	if state == 93 then
+		v_abi_ret0 = at.CodecId.OGG_FLAC
+		return v_abi_ret0 as u32
+	end
+	if state == 95 then
+		state = 92
+		continue
+	end
+	if state == 94 then
+		state = 92
+		continue
+	end
+	if state == 92 then
+		state = 89
+		continue
+	end
+	if state == 91 then
+		state = 89
+		continue
+	end
+	if state == 89 then
+		state = 86
+		continue
+	end
+	if state == 88 then
+		state = 86
+		continue
+	end
+	if state == 86 then
+		state = 60
+		continue
+	end
+	if state == 62 then
+		state = 60
+		continue
+	end
+	if state == 60 then
+		state = 57
+		continue
+	end
+	if state == 59 then
+		state = 57
+		continue
+	end
+	if state == 57 then
+		state = 54
+		continue
+	end
+	if state == 56 then
+		state = 54
+		continue
+	end
+	if state == 54 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_arg1 >= 3) then state = 97 else state = 98 end
+		continue
+	end
+	if state == 97 then
+		v_abi_t0 = (((v_abi_arg0) as *u8)[0] as u64)
+	end
+	if state == 97 then
+		if (v_abi_t0 == 0x49) then state = 100 else state = 101 end
+		continue
+	end
+	if state == 100 then
+		v_abi_t1 = (((v_abi_arg0 + 1) as *u8)[0] as u64)
+	end
+	if state == 100 then
+		if (v_abi_t1 == 0x44) then state = 103 else state = 104 end
+		continue
+	end
+	if state == 103 then
+		v_abi_t1 = (((v_abi_arg0 + 2) as *u8)[0] as u64)
+	end
+	if state == 103 then
+		if (v_abi_t1 == 0x33) then state = 106 else state = 107 end
+		continue
+	end
+	if state == 106 then
+		v_abi_ret0 = at.CodecId.MP3
+		return v_abi_ret0 as u32
+	end
+	if state == 108 then
+		state = 105
+		continue
+	end
+	if state == 107 then
+		state = 105
+		continue
+	end
+	if state == 105 then
+		state = 102
+		continue
+	end
+	if state == 104 then
+		state = 102
+		continue
+	end
+	if state == 102 then
+		state = 99
+		continue
+	end
+	if state == 101 then
+		state = 99
+		continue
+	end
+	if state == 99 then
+		state = 96
+		continue
+	end
+	if state == 98 then
+		state = 96
+		continue
+	end
+	if state == 96 then
+		v_abi_t0 = (((v_abi_arg0) as *u8)[0] as u64)
+	end
+	if state == 96 then
+		if (v_abi_t0 == 0xFF) then state = 110 else state = 111 end
+		continue
+	end
+	if state == 110 then
+		v_abi_t1 = (((v_abi_arg0 + 1) as *u8)[0] as u64)
+		v_abi_arg2 = v_abi_t1
+		v_abi_arg2 &= 0xE0
+		if (v_abi_arg2 == 0xE0) then state = 113 else state = 114 end
+		continue
+	end
+	if state == 113 then
+		v_abi_t1 &= 0x06
+	end
+	if state == 113 then
+		if (v_abi_t1 == 0x02) then state = 116 else state = 117 end
+		continue
+	end
+	if state == 116 then
+		v_abi_ret0 = at.CodecId.MP3
+	end
+	if state == 116 then
+		return v_abi_ret0 as u32
+	end
+	if state == 118 then
+		state = 115
+		continue
+	end
+	if state == 117 then
+		state = 115
+		continue
+	end
+	if state == 115 then
+		state = 112
+		continue
+	end
+	if state == 114 then
+		state = 112
+		continue
+	end
+	if state == 112 then
+		state = 109
+		continue
+	end
+	if state == 111 then
+		state = 109
+		continue
+	end
+	if state == 109 then
+		v_abi_ret0 = at.CodecId.UNKNOWN
+	end
+	if state == 109 then
+		return v_abi_ret0 as u32
+	end
+	if state == 119 then
+		break
+	end
+	if state == 119 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u32
+	end
+export function probe_registry(reg: *const at.CodecRegistry, head: *const u8, len: usize): *const at.DecoderOps
+	local v_abi_arg0: u64 = reg as u64
+	local v_abi_arg1: u64 = head as u64
+	local v_abi_arg2: u64 = len as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_head_p: u64
+	local f_len_v: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = 0
+		state = 34
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = 0
+		state = 34
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg2 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = 0
+		state = 34
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s0 = (((v_abi_arg0 + (offsetof(at.CodecRegistry, decoders) as u64)) as *u64)[0] as u64)
+		v_abi_s2 = (((v_abi_arg0 + (offsetof(at.CodecRegistry, dec_count) as u64)) as *u32)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_s0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = 0
+		state = 34
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_s2 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = 0
+		state = 34
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		f_head_p = v_abi_arg1
+		f_len_v = v_abi_arg2
+		v_abi_s3 = 0
+		v_abi_s4 = 0
+		v_abi_s1 = 0
+		state = 22
+		continue
+	end
+	if state == 22 then
+		if (v_abi_s1 < v_abi_s2) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_t0 = (((v_abi_s0 + v_abi_s1 * 8) as *u64)[0] as u64)
+	end
+	if state == 23 then
+		if (v_abi_t0 ~= 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_t0 = (((v_abi_t0 + (offsetof(at.DecoderOps, probe) as u64)) as *u64)[0] as u64)
+	end
+	if state == 26 then
+		if (v_abi_t0 ~= 0) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		v_abi_arg0 = ((((&f_head_p as u64)) as *u64)[0] as u64)
+	end
+	if state == 29 then
+		v_abi_arg1 = ((((&f_len_v as u64)) as *u64)[0] as u64)
+	end
+	if state == 29 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_probe
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 29 then
+		if (v_abi_ret0 > v_abi_s4) then state = 32 else state = 33 end
+		continue
+	end
+	if state == 32 then
+		v_abi_s4 = ((v_abi_ret0) & 0xffffffff)
+	end
+	if state == 32 then
+		v_abi_s3 = (((v_abi_s0 + v_abi_s1 * 8) as *u64)[0] as u64)
+	end
+	if state == 32 then
+		state = 31
+		continue
+	end
+	if state == 33 then
+		state = 31
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_s1 += 1
+	end
+	if state == 25 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 24 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		break
+	end
+	if state == 34 then
+		return v_abi_ret0 as *const at.DecoderOps
+	end
+	if state == 35 then
+		break
+	end
+	if state == 35 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as *const at.DecoderOps
+	end
+export function open(dec: *at.AudioDecoder, desc: *const OpenDesc): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_s0: u64 = dec as u64
+	local v_abi_arg1: u64 = desc as u64
+	local v_abi_s1: u64 = desc as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_hdr: [64]u8
+	local f_pos: u64
+	local f_got: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 62
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 62
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_t0 = 0
+		v_abi_t1 = 0
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_t0 < sizeof(at.AudioDecoder) as u64) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		local store_1 = (v_abi_s0 + v_abi_t0) as *u64
+		store_1[0] = v_abi_t1 as u64
+		v_abi_t0 += 8
+		state = 10
+		continue
+	end
+	if state == 12 then
+		v_abi_s2 = (((v_abi_s1 + (offsetof(OpenDesc, src) as u64)) as *u64)[0] as u64)
+		v_abi_s4 = (((v_abi_s1 + (offsetof(OpenDesc, state_buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 12 then
+		if (v_abi_s2 == 0) then state = 14 else state = 15 end
+		continue
+	end
+	if state == 14 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 62
+		continue
+	end
+	if state == 16 then
+		state = 13
+		continue
+	end
+	if state == 15 then
+		state = 13
+		continue
+	end
+	if state == 13 then
+		if (v_abi_s4 == 0) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 62
+		continue
+	end
+	if state == 20 then
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		v_abi_s3 = (((v_abi_s1 + (offsetof(OpenDesc, ops_override) as u64)) as *u64)[0] as u64)
+	end
+	if state == 17 then
+		if (v_abi_s3 ~= 0) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		state = 53
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_t0 = (((v_abi_s1 + (offsetof(OpenDesc, reg) as u64)) as *u64)[0] as u64)
+	end
+	if state == 21 then
+		if (v_abi_t0 == 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 62
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_t0 = (((v_abi_s2 + (offsetof(at.ByteSource, seek) as u64)) as *u64)[0] as u64)
+	end
+	if state == 25 then
+		if (v_abi_t0 == 0) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = at.Status.SEEK
+		state = 62
+		continue
+	end
+	if state == 32 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		v_abi_arg0 = v_abi_s2
+		v_abi_ret0 = astream.source_tell(v_abi_arg0 as *at.ByteSource) as u64
+	end
+	if state == 29 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		v_abi_ret0 = at.Status.SEEK
+		state = 62
+		continue
+	end
+	if state == 36 then
+		state = 33
+		continue
+	end
+	if state == 35 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		f_pos = v_abi_ret0
+		v_abi_arg0 = v_abi_s2
+		v_abi_arg1 = (&f_hdr as u64)
+		v_abi_arg2 = 64
+		v_abi_ret0 = astream.source_read(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as *u8, v_abi_arg2 as usize) as u64
+		f_got = v_abi_ret0
+		v_abi_arg0 = v_abi_s2
+		v_abi_arg1 = ((((&f_pos as u64)) as *u64)[0] as u64)
+		v_abi_arg2 = at.SeekWhence.SET
+		v_abi_ret0 = astream.source_seek(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as i64, v_abi_arg2 as u32) as u64
+	end
+	if state == 33 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 38 else state = 39 end
+		continue
+	end
+	if state == 38 then
+		v_abi_ret0 = at.Status.SEEK
+		state = 62
+		continue
+	end
+	if state == 40 then
+		state = 37
+		continue
+	end
+	if state == 39 then
+		state = 37
+		continue
+	end
+	if state == 37 then
+		v_abi_t0 = ((((&f_got as u64)) as *u64)[0] as u64)
+		if ((v_abi_t0 as i64) < (0 as i64)) then state = 42 else state = 43 end
+		continue
+	end
+	if state == 42 then
+		v_abi_ret0 = v_abi_t0
+	end
+	if state == 42 then
+		state = 62
+		continue
+	end
+	if state == 44 then
+		state = 41
+		continue
+	end
+	if state == 43 then
+		state = 41
+		continue
+	end
+	if state == 41 then
+		if (v_abi_t0 == 0) then state = 46 else state = 47 end
+		continue
+	end
+	if state == 46 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 46 then
+		state = 62
+		continue
+	end
+	if state == 48 then
+		state = 45
+		continue
+	end
+	if state == 47 then
+		state = 45
+		continue
+	end
+	if state == 45 then
+		v_abi_arg0 = (((v_abi_s1 + (offsetof(OpenDesc, reg) as u64)) as *u64)[0] as u64)
+	end
+	if state == 45 then
+		v_abi_arg1 = (&f_hdr as u64)
+	end
+	if state == 45 then
+		v_abi_arg2 = v_abi_t0
+	end
+	if state == 45 then
+		v_abi_ret0 = probe_registry(v_abi_arg0 as *const at.CodecRegistry, v_abi_arg1 as *const u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 45 then
+		if (v_abi_ret0 == 0) then state = 50 else state = 51 end
+		continue
+	end
+	if state == 50 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 50 then
+		state = 62
+		continue
+	end
+	if state == 52 then
+		state = 49
+		continue
+	end
+	if state == 51 then
+		state = 49
+		continue
+	end
+	if state == 49 then
+		v_abi_s3 = v_abi_ret0
+	end
+	if state == 49 then
+		state = 53
+		continue
+	end
+	if state == 53 then
+		v_abi_t0 = (((v_abi_s3 + (offsetof(at.DecoderOps, open) as u64)) as *u64)[0] as u64)
+	end
+	if state == 53 then
+		if (v_abi_t0 == 0) then state = 55 else state = 56 end
+		continue
+	end
+	if state == 55 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 55 then
+		state = 62
+		continue
+	end
+	if state == 57 then
+		state = 54
+		continue
+	end
+	if state == 56 then
+		state = 54
+		continue
+	end
+	if state == 54 then
+		v_abi_arg0 = v_abi_s4
+	end
+	if state == 54 then
+		v_abi_arg1 = v_abi_s2
+	end
+	if state == 54 then
+		v_abi_arg2 = v_abi_s1
+	end
+	if state == 54 then
+		v_abi_arg2 += (offsetof(OpenDesc, scratch) as u64)
+	end
+	if state == 54 then
+		v_abi_arg3 = v_abi_s0
+	end
+	if state == 54 then
+		v_abi_arg3 += (offsetof(at.AudioDecoder, info) as u64)
+	end
+	if state == 54 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2, ia3 = v_abi_arg3 @ abi.arg3), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_open4
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 54 then
+		if (v_abi_ret0 ~= 0) then state = 59 else state = 60 end
+		continue
+	end
+	if state == 59 then
+		v_abi_ret0 = ((v_abi_ret0) as i32 as u64)
+	end
+	if state == 59 then
+		state = 62
+		continue
+	end
+	if state == 61 then
+		state = 58
+		continue
+	end
+	if state == 60 then
+		state = 58
+		continue
+	end
+	if state == 58 then
+		local store_2 = (v_abi_s0 + (offsetof(at.AudioDecoder, ops) as u64)) as *u64
+		store_2[0] = v_abi_s3 as u64
+	end
+	if state == 58 then
+		local store_3 = (v_abi_s0 + (offsetof(at.AudioDecoder, state) as u64)) as *u64
+		store_3[0] = v_abi_s4 as u64
+	end
+	if state == 58 then
+		local store_4 = (v_abi_s0 + (offsetof(at.AudioDecoder, src) as u64)) as *u64
+		store_4[0] = v_abi_s2 as u64
+	end
+	if state == 58 then
+		v_abi_t0 = ((1) & 0xffffffff)
+	end
+	if state == 58 then
+		local store_5 = (v_abi_s0 + (offsetof(at.AudioDecoder, flags) as u64)) as *u32
+		store_5[0] = v_abi_t0 as u32
+	end
+	if state == 58 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 58 then
+		state = 62
+		continue
+	end
+	if state == 62 then
+		break
+	end
+	if state == 62 then
+		return v_abi_ret0 as i32
+	end
+	if state == 63 then
+		break
+	end
+	if state == 63 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function info(dec: *const at.AudioDecoder, out_info: *at.StreamInfo): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = out_info as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.AudioDecoder, ops) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	v_abi_arg0 += (offsetof(at.AudioDecoder, info) as u64)
+	v_abi_t0 = 0
+	while (v_abi_t0 < sizeof(at.StreamInfo) as u64) do
+		v_abi_t1 = (((v_abi_arg0 + v_abi_t0) as *u64)[0] as u64)
+		local store_1 = (v_abi_arg1 + v_abi_t0) as *u64
+		store_1[0] = v_abi_t1 as u64
+		v_abi_t0 += 8
+	end
+	v_abi_ret0 = at.Status.OK
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+	end
+export function read_f32(dec: *at.AudioDecoder, dst: *f32, max_frames: u32): isize
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = dst as u64
+	local v_abi_arg2: u64 = max_frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 22
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 7 then
+		state = 22
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.AudioDecoder, ops) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 11 then
+		state = 22
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_t0 + (offsetof(at.DecoderOps, read_f32) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 15 then
+		state = 22
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_arg2 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = 0
+	end
+	if state == 19 then
+		state = 22
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.AudioDecoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 18 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 18 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		break
+	end
+	if state == 22 then
+		return v_abi_ret0 as isize
+	end
+	if state == 23 then
+		break
+	end
+	if state == 23 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+	end
+export function read_i16(dec: *at.AudioDecoder, dst: *i16, max_frames: u32): isize
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_s0: u64 = dec as u64
+	local v_abi_arg1: u64 = dst as u64
+	local v_abi_s1: u64 = dst as u64
+	local v_abi_arg2: u64 = max_frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_stage: [1024]u8
+	local f_fn_f32: u64
+	local f_ch: u64
+	local f_want: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 74
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 74
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.AudioDecoder, ops) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 74
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_arg2 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = 0
+	end
+	if state == 15 then
+		state = 74
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.DecoderOps, read_i16) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		if (v_abi_t1 ~= 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.AudioDecoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 19 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 19 then
+		asm portable (in(fn = v_abi_t1 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 19 then
+		state = 74
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.DecoderOps, read_f32) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		if (v_abi_t1 == 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		state = 74
+		continue
+	end
+	if state == 25 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = ((v_abi_arg2) & 0xffffffff)
+		f_fn_f32 = v_abi_t1
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.AudioDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)
+	end
+	if state == 22 then
+		if (v_abi_t0 == 0) then state = 27 else state = 28 end
+		continue
+	end
+	if state == 27 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 74
+		continue
+	end
+	if state == 29 then
+		state = 26
+		continue
+	end
+	if state == 28 then
+		state = 26
+		continue
+	end
+	if state == 26 then
+		if (v_abi_t0 > 256) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 74
+		continue
+	end
+	if state == 33 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		f_ch = v_abi_t0
+	end
+	if state == 30 then
+		if (v_abi_t0 == 1) then state = 35 else state = 36 end
+		continue
+	end
+	if state == 35 then
+		v_abi_s4 = 256
+		state = 34
+		continue
+	end
+	if state == 36 then
+		if (v_abi_t0 == 2) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		v_abi_s4 = 128
+		state = 39
+		continue
+	end
+	if state == 41 then
+		v_abi_s4 = 0
+		v_abi_t1 = 256
+		state = 44
+		continue
+	end
+	if state == 44 then
+		if (v_abi_t1 >= v_abi_t0) then state = 45 else state = 46 end
+		continue
+	end
+	if state == 45 then
+		v_abi_t1 -= v_abi_t0
+		v_abi_s4 += 1
+		state = 44
+		continue
+	end
+	if state == 46 then
+		state = 39
+		continue
+	end
+	if state == 47 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		state = 34
+		continue
+	end
+	if state == 48 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		v_abi_s3 = 0
+		state = 49
+		continue
+	end
+	if state == 49 then
+		if (v_abi_s2 > 0) then state = 50 else state = 51 end
+		continue
+	end
+	if state == 50 then
+		v_abi_arg2 = v_abi_s2
+	end
+	if state == 50 then
+		if (v_abi_arg2 > v_abi_s4) then state = 53 else state = 54 end
+		continue
+	end
+	if state == 53 then
+		v_abi_arg2 = v_abi_s4
+	end
+	if state == 53 then
+		state = 52
+		continue
+	end
+	if state == 54 then
+		state = 52
+		continue
+	end
+	if state == 52 then
+		f_want = v_abi_arg2
+	end
+	if state == 52 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.AudioDecoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		v_abi_arg1 = (&f_stage as u64)
+	end
+	if state == 52 then
+		v_abi_t0 = ((((&f_fn_f32 as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 52 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 56 else state = 57 end
+		continue
+	end
+	if state == 56 then
+		if (v_abi_s3 > 0) then state = 59 else state = 60 end
+		continue
+	end
+	if state == 59 then
+		state = 73
+		continue
+	end
+	if state == 61 then
+		state = 58
+		continue
+	end
+	if state == 60 then
+		state = 58
+		continue
+	end
+	if state == 58 then
+		state = 74
+		continue
+	end
+	if state == 62 then
+		state = 55
+		continue
+	end
+	if state == 57 then
+		state = 55
+		continue
+	end
+	if state == 55 then
+		if (v_abi_ret0 == 0) then state = 64 else state = 65 end
+		continue
+	end
+	if state == 64 then
+		state = 73
+		continue
+	end
+	if state == 66 then
+		state = 63
+		continue
+	end
+	if state == 65 then
+		state = 63
+		continue
+	end
+	if state == 63 then
+		v_abi_t1 = ((((&f_want as u64)) as *u64)[0] as u64)
+		if (v_abi_ret0 > v_abi_t1) then state = 68 else state = 69 end
+		continue
+	end
+	if state == 68 then
+		v_abi_ret0 = v_abi_t1
+	end
+	if state == 68 then
+		state = 67
+		continue
+	end
+	if state == 69 then
+		state = 67
+		continue
+	end
+	if state == 67 then
+		v_abi_t0 = ((((&f_ch as u64)) as *u64)[0] as u64)
+	end
+	if state == 67 then
+		v_abi_t1 = v_abi_ret0
+	end
+	if state == 67 then
+		v_abi_t1 *= v_abi_t0
+	end
+	if state == 67 then
+		v_abi_s3 += v_abi_ret0
+	end
+	if state == 67 then
+		v_abi_s2 -= v_abi_ret0
+	end
+	if state == 67 then
+		v_abi_t0 = ((((&f_want as u64)) as *u64)[0] as u64)
+	end
+	if state == 67 then
+		if (v_abi_ret0 < v_abi_t0) then state = 71 else state = 72 end
+		continue
+	end
+	if state == 71 then
+		v_abi_s2 = 0
+	end
+	if state == 71 then
+		state = 70
+		continue
+	end
+	if state == 72 then
+		state = 70
+		continue
+	end
+	if state == 70 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 70 then
+		v_abi_arg1 = (&f_stage as u64)
+	end
+	if state == 70 then
+		v_abi_arg2 = v_abi_t1
+	end
+	if state == 70 then
+		v_abi_arg3 = at.SampleFormat.I16
+	end
+	if state == 70 then
+		v_abi_t1 <<= 1
+	end
+	if state == 70 then
+		v_abi_s1 += v_abi_t1
+	end
+	if state == 70 then
+		v_abi_ret0 = pcm.from_f32(v_abi_arg0 as *u8, v_abi_arg1 as *const f32, v_abi_arg2 as usize, v_abi_arg3 as u32) as u64
+	end
+	if state == 70 then
+		state = 49
+		continue
+	end
+	if state == 51 then
+		state = 73
+		continue
+	end
+	if state == 73 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 73 then
+		state = 74
+		continue
+	end
+	if state == 74 then
+		break
+	end
+	if state == 74 then
+		return v_abi_ret0 as isize
+	end
+	if state == 75 then
+		break
+	end
+	if state == 75 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+	end
+export function seek(dec: *at.AudioDecoder, frame_idx: u64): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = frame_idx as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 3 then
+		state = 14
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.AudioDecoder, ops) as u64)) as *u64)[0] as u64)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 7 then
+		state = 14
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_t0 + (offsetof(at.DecoderOps, seek) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 11 then
+		state = 14
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.AudioDecoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_seek
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 10 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		break
+	end
+	if state == 14 then
+		return v_abi_ret0 as i32
+	end
+	if state == 15 then
+		break
+	end
+	if state == 15 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function reset(dec: *at.AudioDecoder): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 3 then
+		state = 14
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.AudioDecoder, ops) as u64)) as *u64)[0] as u64)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 7 then
+		state = 14
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_t0 + (offsetof(at.DecoderOps, reset) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 11 then
+		state = 14
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.AudioDecoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_status1
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 10 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		break
+	end
+	if state == 14 then
+		return v_abi_ret0 as i32
+	end
+	if state == 15 then
+		break
+	end
+	if state == 15 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function encode_open(enc: *at.AudioEncoder, desc: *const EncodeOpenDesc): i32
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_s0: u64 = enc as u64
+	local v_abi_arg1: u64 = desc as u64
+	local v_abi_s1: u64 = desc as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 47
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 47
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_t0 = 0
+		v_abi_t1 = 0
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_t0 < sizeof(at.AudioEncoder) as u64) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		local store_1 = (v_abi_s0 + v_abi_t0) as *u64
+		store_1[0] = v_abi_t1 as u64
+		v_abi_t0 += 8
+		state = 10
+		continue
+	end
+	if state == 12 then
+		v_abi_s2 = (((v_abi_s1 + (offsetof(EncodeOpenDesc, sink) as u64)) as *u64)[0] as u64)
+		v_abi_s4 = (((v_abi_s1 + (offsetof(EncodeOpenDesc, cfg) as u64)) as *u64)[0] as u64)
+		v_abi_t0 = (((v_abi_s1 + (offsetof(EncodeOpenDesc, state_buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 12 then
+		if (v_abi_s2 == 0) then state = 14 else state = 15 end
+		continue
+	end
+	if state == 14 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 47
+		continue
+	end
+	if state == 16 then
+		state = 13
+		continue
+	end
+	if state == 15 then
+		state = 13
+		continue
+	end
+	if state == 13 then
+		if (v_abi_s4 == 0) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 47
+		continue
+	end
+	if state == 20 then
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		if (v_abi_t0 == 0) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 47
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_s3 = (((v_abi_s1 + (offsetof(EncodeOpenDesc, ops_override) as u64)) as *u64)[0] as u64)
+	end
+	if state == 21 then
+		if (v_abi_s3 == 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_arg0 = (((v_abi_s1 + (offsetof(EncodeOpenDesc, reg) as u64)) as *u64)[0] as u64)
+	end
+	if state == 26 then
+		if (v_abi_arg0 == 0) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 47
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_arg1 = (((((v_abi_s4 + (offsetof(at.EncoderConfig, codec) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_ret0 = find_encoder(v_abi_arg0 as *const at.CodecRegistry, v_abi_arg1 as u32) as u64
+		if (v_abi_ret0 == 0) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 33 then
+		state = 47
+		continue
+	end
+	if state == 35 then
+		state = 32
+		continue
+	end
+	if state == 34 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		v_abi_s3 = v_abi_ret0
+	end
+	if state == 32 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_t0 = (((v_abi_s3 + (offsetof(at.EncoderOps, open) as u64)) as *u64)[0] as u64)
+	end
+	if state == 25 then
+		if (v_abi_t0 == 0) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 37 then
+		state = 47
+		continue
+	end
+	if state == 39 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		v_abi_arg0 = (((v_abi_s1 + (offsetof(EncodeOpenDesc, state_buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 36 then
+		v_abi_arg1 = v_abi_s2
+	end
+	if state == 36 then
+		v_abi_arg2 = v_abi_s4
+	end
+	if state == 36 then
+		v_abi_arg3 = v_abi_s1
+	end
+	if state == 36 then
+		v_abi_arg3 += (offsetof(EncodeOpenDesc, scratch) as u64)
+	end
+	if state == 36 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2, ia3 = v_abi_arg3 @ abi.arg3), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_open4
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 36 then
+		if (v_abi_ret0 ~= 0) then state = 41 else state = 42 end
+		continue
+	end
+	if state == 41 then
+		v_abi_ret0 = ((v_abi_ret0) as i32 as u64)
+	end
+	if state == 41 then
+		state = 47
+		continue
+	end
+	if state == 43 then
+		state = 40
+		continue
+	end
+	if state == 42 then
+		state = 40
+		continue
+	end
+	if state == 40 then
+		local store_2 = (v_abi_s0 + (offsetof(at.AudioEncoder, ops) as u64)) as *u64
+		store_2[0] = v_abi_s3 as u64
+	end
+	if state == 40 then
+		v_abi_t0 = (((v_abi_s1 + (offsetof(EncodeOpenDesc, state_buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 40 then
+		local store_3 = (v_abi_s0 + (offsetof(at.AudioEncoder, state) as u64)) as *u64
+		store_3[0] = v_abi_t0 as u64
+	end
+	if state == 40 then
+		local store_4 = (v_abi_s0 + (offsetof(at.AudioEncoder, sink) as u64)) as *u64
+		store_4[0] = v_abi_s2 as u64
+	end
+	if state == 40 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 40 then
+		v_abi_arg0 += (offsetof(at.AudioEncoder, cfg) as u64)
+	end
+	if state == 40 then
+		v_abi_t0 = 0
+	end
+	if state == 40 then
+		state = 44
+		continue
+	end
+	if state == 44 then
+		if (v_abi_t0 < sizeof(at.EncoderConfig) as u64) then state = 45 else state = 46 end
+		continue
+	end
+	if state == 45 then
+		v_abi_t1 = (((((v_abi_s4 + v_abi_t0) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 45 then
+		local store_5 = (v_abi_arg0 + v_abi_t0) as *u32
+		store_5[0] = v_abi_t1 as u32
+	end
+	if state == 45 then
+		v_abi_t0 += 4
+	end
+	if state == 45 then
+		state = 44
+		continue
+	end
+	if state == 46 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 46 then
+		state = 47
+		continue
+	end
+	if state == 47 then
+		break
+	end
+	if state == 47 then
+		return v_abi_ret0 as i32
+	end
+	if state == 48 then
+		break
+	end
+	if state == 48 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+	end
+export function encode_f32(enc: *at.AudioEncoder, src: *const f32, frames: u32): isize
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_s0: u64 = enc as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_s1: u64 = src as u64
+	local v_abi_arg2: u64 = frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_stage: [512]u8
+	local f_fn_i16: u64
+	local f_ch: u64
+	local f_want: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.AudioEncoder, ops) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_arg2 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = 0
+	end
+	if state == 15 then
+		state = 75
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.EncoderOps, write_f32) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		if (v_abi_t1 ~= 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.AudioEncoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 19 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 19 then
+		asm portable (in(fn = v_abi_t1 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 19 then
+		state = 75
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.EncoderOps, write_i16) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		if (v_abi_t1 == 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		state = 75
+		continue
+	end
+	if state == 25 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = ((v_abi_arg2) & 0xffffffff)
+		f_fn_i16 = v_abi_t1
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.AudioEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)
+	end
+	if state == 22 then
+		if (v_abi_t0 == 0) then state = 27 else state = 28 end
+		continue
+	end
+	if state == 27 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 29 then
+		state = 26
+		continue
+	end
+	if state == 28 then
+		state = 26
+		continue
+	end
+	if state == 26 then
+		if (v_abi_t0 > 256) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 33 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		f_ch = v_abi_t0
+	end
+	if state == 30 then
+		if (v_abi_t0 == 1) then state = 35 else state = 36 end
+		continue
+	end
+	if state == 35 then
+		v_abi_s4 = 256
+		state = 34
+		continue
+	end
+	if state == 36 then
+		if (v_abi_t0 == 2) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		v_abi_s4 = 128
+		state = 39
+		continue
+	end
+	if state == 41 then
+		v_abi_s4 = 0
+		v_abi_t1 = 256
+		state = 44
+		continue
+	end
+	if state == 44 then
+		if (v_abi_t1 >= v_abi_t0) then state = 45 else state = 46 end
+		continue
+	end
+	if state == 45 then
+		v_abi_t1 -= v_abi_t0
+		v_abi_s4 += 1
+		state = 44
+		continue
+	end
+	if state == 46 then
+		state = 39
+		continue
+	end
+	if state == 47 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		state = 34
+		continue
+	end
+	if state == 48 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		v_abi_s3 = 0
+		state = 49
+		continue
+	end
+	if state == 49 then
+		if (v_abi_s2 > 0) then state = 50 else state = 51 end
+		continue
+	end
+	if state == 50 then
+		v_abi_t1 = v_abi_s2
+	end
+	if state == 50 then
+		if (v_abi_t1 > v_abi_s4) then state = 53 else state = 54 end
+		continue
+	end
+	if state == 53 then
+		v_abi_t1 = v_abi_s4
+	end
+	if state == 53 then
+		state = 52
+		continue
+	end
+	if state == 54 then
+		state = 52
+		continue
+	end
+	if state == 52 then
+		f_want = v_abi_t1
+	end
+	if state == 52 then
+		v_abi_t0 = ((((&f_ch as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		v_abi_arg2 = v_abi_t1
+	end
+	if state == 52 then
+		v_abi_arg2 *= v_abi_t0
+	end
+	if state == 52 then
+		v_abi_arg0 = (&f_stage as u64)
+	end
+	if state == 52 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 52 then
+		v_abi_arg3 = at.SampleFormat.I16
+	end
+	if state == 52 then
+		v_abi_ret0 = pcm.from_f32(v_abi_arg0 as *u8, v_abi_arg1 as *const f32, v_abi_arg2 as usize, v_abi_arg3 as u32) as u64
+	end
+	if state == 52 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.AudioEncoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		v_abi_arg1 = (&f_stage as u64)
+	end
+	if state == 52 then
+		v_abi_arg2 = ((((&f_want as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		v_abi_t0 = ((((&f_fn_i16 as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 52 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 56 else state = 57 end
+		continue
+	end
+	if state == 56 then
+		if (v_abi_s3 > 0) then state = 59 else state = 60 end
+		continue
+	end
+	if state == 59 then
+		state = 74
+		continue
+	end
+	if state == 61 then
+		state = 58
+		continue
+	end
+	if state == 60 then
+		state = 58
+		continue
+	end
+	if state == 58 then
+		state = 75
+		continue
+	end
+	if state == 62 then
+		state = 55
+		continue
+	end
+	if state == 57 then
+		state = 55
+		continue
+	end
+	if state == 55 then
+		if (v_abi_ret0 == 0) then state = 64 else state = 65 end
+		continue
+	end
+	if state == 64 then
+		state = 74
+		continue
+	end
+	if state == 66 then
+		state = 63
+		continue
+	end
+	if state == 65 then
+		state = 63
+		continue
+	end
+	if state == 63 then
+		v_abi_t1 = ((((&f_want as u64)) as *u64)[0] as u64)
+		if (v_abi_ret0 > v_abi_t1) then state = 68 else state = 69 end
+		continue
+	end
+	if state == 68 then
+		v_abi_ret0 = v_abi_t1
+	end
+	if state == 68 then
+		state = 67
+		continue
+	end
+	if state == 69 then
+		state = 67
+		continue
+	end
+	if state == 67 then
+		v_abi_s3 += v_abi_ret0
+	end
+	if state == 67 then
+		v_abi_s2 -= v_abi_ret0
+	end
+	if state == 67 then
+		v_abi_t0 = ((((&f_ch as u64)) as *u64)[0] as u64)
+	end
+	if state == 67 then
+		v_abi_t1 = v_abi_ret0
+	end
+	if state == 67 then
+		v_abi_t1 *= v_abi_t0
+	end
+	if state == 67 then
+		v_abi_t1 <<= 2
+	end
+	if state == 67 then
+		v_abi_s1 += v_abi_t1
+	end
+	if state == 67 then
+		v_abi_t0 = ((((&f_want as u64)) as *u64)[0] as u64)
+	end
+	if state == 67 then
+		if (v_abi_ret0 < v_abi_t0) then state = 71 else state = 72 end
+		continue
+	end
+	if state == 71 then
+		state = 74
+		continue
+	end
+	if state == 73 then
+		state = 70
+		continue
+	end
+	if state == 72 then
+		state = 70
+		continue
+	end
+	if state == 70 then
+		state = 49
+		continue
+	end
+	if state == 51 then
+		state = 74
+		continue
+	end
+	if state == 74 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 74 then
+		state = 75
+		continue
+	end
+	if state == 75 then
+		break
+	end
+	if state == 75 then
+		return v_abi_ret0 as isize
+	end
+	if state == 76 then
+		break
+	end
+	if state == 76 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+	end
+export function encode_i16(enc: *at.AudioEncoder, src: *const i16, frames: u32): isize
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_s0: u64 = enc as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_s1: u64 = src as u64
+	local v_abi_arg2: u64 = frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_stage: [1024]u8
+	local f_fn_f32: u64
+	local f_ch: u64
+	local f_want: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.AudioEncoder, ops) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_arg2 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = 0
+	end
+	if state == 15 then
+		state = 75
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.EncoderOps, write_i16) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		if (v_abi_t1 ~= 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.AudioEncoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 19 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 19 then
+		asm portable (in(fn = v_abi_t1 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 19 then
+		state = 75
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.EncoderOps, write_f32) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		if (v_abi_t1 == 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		state = 75
+		continue
+	end
+	if state == 25 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = ((v_abi_arg2) & 0xffffffff)
+		f_fn_f32 = v_abi_t1
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.AudioEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)
+	end
+	if state == 22 then
+		if (v_abi_t0 == 0) then state = 27 else state = 28 end
+		continue
+	end
+	if state == 27 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 29 then
+		state = 26
+		continue
+	end
+	if state == 28 then
+		state = 26
+		continue
+	end
+	if state == 26 then
+		if (v_abi_t0 > 256) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 75
+		continue
+	end
+	if state == 33 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		f_ch = v_abi_t0
+	end
+	if state == 30 then
+		if (v_abi_t0 == 1) then state = 35 else state = 36 end
+		continue
+	end
+	if state == 35 then
+		v_abi_s4 = 256
+		state = 34
+		continue
+	end
+	if state == 36 then
+		if (v_abi_t0 == 2) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		v_abi_s4 = 128
+		state = 39
+		continue
+	end
+	if state == 41 then
+		v_abi_s4 = 0
+		v_abi_t1 = 256
+		state = 44
+		continue
+	end
+	if state == 44 then
+		if (v_abi_t1 >= v_abi_t0) then state = 45 else state = 46 end
+		continue
+	end
+	if state == 45 then
+		v_abi_t1 -= v_abi_t0
+		v_abi_s4 += 1
+		state = 44
+		continue
+	end
+	if state == 46 then
+		state = 39
+		continue
+	end
+	if state == 47 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		state = 34
+		continue
+	end
+	if state == 48 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		v_abi_s3 = 0
+		state = 49
+		continue
+	end
+	if state == 49 then
+		if (v_abi_s2 > 0) then state = 50 else state = 51 end
+		continue
+	end
+	if state == 50 then
+		v_abi_t1 = v_abi_s2
+	end
+	if state == 50 then
+		if (v_abi_t1 > v_abi_s4) then state = 53 else state = 54 end
+		continue
+	end
+	if state == 53 then
+		v_abi_t1 = v_abi_s4
+	end
+	if state == 53 then
+		state = 52
+		continue
+	end
+	if state == 54 then
+		state = 52
+		continue
+	end
+	if state == 52 then
+		f_want = v_abi_t1
+	end
+	if state == 52 then
+		v_abi_t0 = ((((&f_ch as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		v_abi_arg2 = v_abi_t1
+	end
+	if state == 52 then
+		v_abi_arg2 *= v_abi_t0
+	end
+	if state == 52 then
+		v_abi_arg0 = (&f_stage as u64)
+	end
+	if state == 52 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 52 then
+		v_abi_arg3 = at.SampleFormat.I16
+	end
+	if state == 52 then
+		v_abi_ret0 = pcm.to_f32(v_abi_arg0 as *f32, v_abi_arg1 as *const u8, v_abi_arg2 as usize, v_abi_arg3 as u32) as u64
+	end
+	if state == 52 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.AudioEncoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		v_abi_arg1 = (&f_stage as u64)
+	end
+	if state == 52 then
+		v_abi_arg2 = ((((&f_want as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		v_abi_t0 = ((((&f_fn_f32 as u64)) as *u64)[0] as u64)
+	end
+	if state == 52 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 52 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 56 else state = 57 end
+		continue
+	end
+	if state == 56 then
+		if (v_abi_s3 > 0) then state = 59 else state = 60 end
+		continue
+	end
+	if state == 59 then
+		state = 74
+		continue
+	end
+	if state == 61 then
+		state = 58
+		continue
+	end
+	if state == 60 then
+		state = 58
+		continue
+	end
+	if state == 58 then
+		state = 75
+		continue
+	end
+	if state == 62 then
+		state = 55
+		continue
+	end
+	if state == 57 then
+		state = 55
+		continue
+	end
+	if state == 55 then
+		if (v_abi_ret0 == 0) then state = 64 else state = 65 end
+		continue
+	end
+	if state == 64 then
+		state = 74
+		continue
+	end
+	if state == 66 then
+		state = 63
+		continue
+	end
+	if state == 65 then
+		state = 63
+		continue
+	end
+	if state == 63 then
+		v_abi_t1 = ((((&f_want as u64)) as *u64)[0] as u64)
+	end
+	if state == 63 then
+		if (v_abi_ret0 > v_abi_t1) then state = 68 else state = 69 end
+		continue
+	end
+	if state == 68 then
+		v_abi_ret0 = v_abi_t1
+	end
+	if state == 68 then
+		state = 67
+		continue
+	end
+	if state == 69 then
+		state = 67
+		continue
+	end
+	if state == 67 then
+		v_abi_s3 += v_abi_ret0
+	end
+	if state == 67 then
+		v_abi_s2 -= v_abi_ret0
+	end
+	if state == 67 then
+		v_abi_t0 = ((((&f_ch as u64)) as *u64)[0] as u64)
+	end
+	if state == 67 then
+		v_abi_t1 = v_abi_ret0
+	end
+	if state == 67 then
+		v_abi_t1 *= v_abi_t0
+	end
+	if state == 67 then
+		v_abi_t1 <<= 1
+	end
+	if state == 67 then
+		v_abi_s1 += v_abi_t1
+	end
+	if state == 67 then
+		v_abi_t0 = ((((&f_want as u64)) as *u64)[0] as u64)
+	end
+	if state == 67 then
+		if (v_abi_ret0 < v_abi_t0) then state = 71 else state = 72 end
+		continue
+	end
+	if state == 71 then
+		state = 74
+		continue
+	end
+	if state == 73 then
+		state = 70
+		continue
+	end
+	if state == 72 then
+		state = 70
+		continue
+	end
+	if state == 70 then
+		state = 49
+		continue
+	end
+	if state == 51 then
+		state = 74
+		continue
+	end
+	if state == 74 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 74 then
+		state = 75
+		continue
+	end
+	if state == 75 then
+		break
+	end
+	if state == 75 then
+		return v_abi_ret0 as isize
+	end
+	if state == 76 then
+		break
+	end
+	if state == 76 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+end
+export function encode_finish(enc: *at.AudioEncoder): i32
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 3 then
+		state = 14
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.AudioEncoder, ops) as u64)) as *u64)[0] as u64)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 7 then
+		state = 14
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_t0 + (offsetof(at.EncoderOps, finish) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 11 then
+		state = 14
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.AudioEncoder, state) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_status1
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 10 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		break
+	end
+	if state == 14 then
+		return v_abi_ret0 as i32
+	end
+	if state == 15 then
+		break
+	end
+	if state == 15 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+	end

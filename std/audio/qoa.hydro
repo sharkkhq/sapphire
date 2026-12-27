@@ -1,0 +1,4594 @@
+module_version 1, 0, 0
+import "std/audio/types.asm" as at
+import "std/audio/stream.asm" as astream
+import "std/audio/pcm.asm" as pcm
+const _QOA_MAGIC: u64 = 0x716F6166
+const _QOA_SLICE_LEN: u64 = 20
+const _QOA_SLICES_PER_FRAME: u64 = 256
+const _QOA_FRAME_LEN: u64 = 5120
+const _QOA_LMS_LEN: u64 = 4
+const _QOA_MIN_FILESIZE: u64 = 16
+const _QOA_DEC_PER_CH: u64 = 12320
+const _QOA_ENC_PER_CH: u64 = 12336
+const _QOA_SCRATCH_PAD: u64 = 64
+export struct QoaDecoder
+	src: *u8
+	scratch: *u8
+	scratch_len: usize
+	info: at.StreamInfo
+	first_frame_off: u64
+	cur_frame: u64
+	frame_pos: u32
+	frame_len: u32
+	first_fsize: u32
+	first_fsamples: u32
+	opened: u32
+	_pad: u32
+end
+const assert(sizeof(QoaDecoder) == 128)
+export struct QoaEncoder
+	sink: *u8
+	scratch: *u8
+	scratch_len: usize
+	cfg: at.EncoderConfig
+	header_off: u64
+	total_frames: u64
+	buf_frames: u32
+	opened: u32
+	finished: u32
+	_pad: u32
+end
+const assert(sizeof(QoaEncoder) == 96)
+region rodata, align=16
+asm [=[
+
+// qoa_dequant_tab[16][8]: 128 x i16 (256 bytes)
+_qoa_dequant_tab:
+	word 1, -1, 3, -3, 5, -5, 7, -7
+	word 5, -5, 18, -18, 32, -32, 49, -49
+	word 16, -16, 53, -53, 95, -95, 147, -147
+	word 34, -34, 113, -113, 203, -203, 315, -315
+	word 63, -63, 210, -210, 378, -378, 588, -588
+	word 104, -104, 345, -345, 621, -621, 966, -966
+	word 158, -158, 528, -528, 950, -950, 1477, -1477
+	word 228, -228, 760, -760, 1368, -1368, 2128, -2128
+	word 316, -316, 1053, -1053, 1895, -1895, 2947, -2947
+	word 422, -422, 1405, -1405, 2529, -2529, 3934, -3934
+	word 548, -548, 1828, -1828, 3290, -3290, 5117, -5117
+	word 696, -696, 2320, -2320, 4176, -4176, 6496, -6496
+	word 868, -868, 2893, -2893, 5207, -5207, 8099, -8099
+	word 1064, -1064, 3548, -3548, 6386, -6386, 9933, -9933
+	word 1286, -1286, 4288, -4288, 7718, -7718, 12005, -12005
+	word 1536, -1536, 5120, -5120, 9216, -9216, 14336, -14336
+
+	// qoa_reciprocal_tab[16]: 16 x u32 (64 bytes)
+_qoa_reciprocal_tab:
+	dword 65536, 9363, 3121, 1457, 781, 475, 311, 216
+	dword 156, 117, 90, 71, 57, 47, 39, 32
+
+	// qoa_quant_tab[17]: 17 x u8 (padded to 32 bytes)
+_qoa_quant_tab:
+	byte 7, 7, 7, 5, 5, 3, 3, 1, 0, 0, 2, 2, 4, 4, 6, 6
+	byte 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+
+]=]
+end
+region text
+function _read_be32(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	v_abi_t0 = (((v_abi_arg0) as *u8)[0] as u64)
+	v_abi_t0 <<= 24
+	v_abi_t1 = (((v_abi_arg0 + 1) as *u8)[0] as u64)
+	v_abi_t1 <<= 16
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 2) as *u8)[0] as u64)
+	v_abi_t1 <<= 8
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 3) as *u8)[0] as u64)
+	v_abi_t0 |= v_abi_t1
+	v_abi_ret0 = v_abi_t0
+	return v_abi_ret0 as u64
+	// align 16
+	return v_abi_ret0 as u64
+end
+function _write_be32(p0: u64, p1: u64)
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 24
+	local store_1 = (v_abi_arg0) as *u8
+	store_1[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 16
+	local store_2 = (v_abi_arg0 + 1) as *u8
+	store_2[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 8
+	local store_3 = (v_abi_arg0 + 2) as *u8
+	store_3[0] = v_abi_t0 as u8
+	local store_4 = (v_abi_arg0 + 3) as *u8
+	store_4[0] = v_abi_arg1 as u8
+	return
+	// align 16
+end
+function _read_be64(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	v_abi_t0 = (((v_abi_arg0) as *u8)[0] as u64)
+	v_abi_t0 <<= 56
+	v_abi_t1 = (((v_abi_arg0 + 1) as *u8)[0] as u64)
+	v_abi_t1 <<= 48
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 2) as *u8)[0] as u64)
+	v_abi_t1 <<= 40
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 3) as *u8)[0] as u64)
+	v_abi_t1 <<= 32
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 4) as *u8)[0] as u64)
+	v_abi_t1 <<= 24
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 5) as *u8)[0] as u64)
+	v_abi_t1 <<= 16
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 6) as *u8)[0] as u64)
+	v_abi_t1 <<= 8
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 7) as *u8)[0] as u64)
+	v_abi_t0 |= v_abi_t1
+	v_abi_ret0 = v_abi_t0
+	return v_abi_ret0 as u64
+	// align 16
+	return v_abi_ret0 as u64
+end
+function _write_be64(p0: u64, p1: u64)
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 56
+	local store_1 = (v_abi_arg0) as *u8
+	store_1[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 48
+	local store_2 = (v_abi_arg0 + 1) as *u8
+	store_2[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 40
+	local store_3 = (v_abi_arg0 + 2) as *u8
+	store_3[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 32
+	local store_4 = (v_abi_arg0 + 3) as *u8
+	store_4[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 24
+	local store_5 = (v_abi_arg0 + 4) as *u8
+	store_5[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 16
+	local store_6 = (v_abi_arg0 + 5) as *u8
+	store_6[0] = v_abi_t0 as u8
+	v_abi_t0 = v_abi_arg1
+	v_abi_t0 >>= 8
+	local store_7 = (v_abi_arg0 + 6) as *u8
+	store_7[0] = v_abi_t0 as u8
+	local store_8 = (v_abi_arg0 + 7) as *u8
+	store_8[0] = v_abi_arg1 as u8
+	return
+	// align 16
+end
+function _udiv64(p0: u64, p1: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	v_abi_ret0 = v_abi_arg0 / v_abi_arg1
+	return v_abi_ret0 as u64
+	// align 16
+	return v_abi_ret0 as u64
+end
+function _copy_bytes(p0: u64, p1: u64, p2: u64)
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg2 == 0) then
+		return
+	end
+	v_abi_t0 = 0
+	while (v_abi_arg2 >= 8) do
+		v_abi_t1 = (((v_abi_arg1 + v_abi_t0) as *u64)[0] as u64)
+		local store_1 = (v_abi_arg0 + v_abi_t0) as *u64
+		store_1[0] = v_abi_t1 as u64
+		v_abi_t0 += 8
+		v_abi_arg2 -= 8
+	end
+	while (v_abi_arg2 > 0) do
+		v_abi_t1 = (((v_abi_arg1 + v_abi_t0) as *u8)[0] as u64)
+		local store_2 = (v_abi_arg0 + v_abi_t0) as *u8
+		store_2[0] = v_abi_t1 as u8
+		v_abi_t0 += 1
+		v_abi_arg2 -= 1
+	end
+	return
+	// align 16
+end
+function _decode_frame_body(p0: u64, p1: u64, p2: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_wire_lms: [16]u8
+	local f_lms_base: u64
+	local f_pcm_base: u64
+	local f_raw_base: u64
+	local f_deq_base: u64
+	local f_raw_p: u64
+	local f_sidx: u64
+	local f_slen: u64
+	local f_chan: u64
+	local f_fsize_v: u64
+	local f_stride: u64
+	local f_lms_c: u64
+	local f_deq_row: u64
+	local f_si_rem: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s2 = ((v_abi_arg1) & 0xffffffff)
+		v_abi_t0 = ((v_abi_arg2) & 0xffffffff)
+		f_fsize_v = v_abi_t0
+		v_abi_s1 = (((((v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaDecoder, scratch) as u64)) as *u64)[0] as u64)
+		f_lms_base = v_abi_t0
+		v_abi_t1 = v_abi_s1
+		v_abi_t1 <<= 5
+		v_abi_t0 += v_abi_t1
+		f_pcm_base = v_abi_t0
+		v_abi_t1 = 10240
+		v_abi_t1 *= v_abi_s1
+		v_abi_t0 += v_abi_t1
+		f_raw_base = v_abi_t0
+		asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+			addr.near @p, _qoa_dequant_tab
+		]=]
+		f_deq_base = v_abi_t0
+		v_abi_t0 = v_abi_s1
+		v_abi_t0 <<= 1
+		f_stride = v_abi_t0
+		v_abi_t0 = 0
+		f_chan = v_abi_t0
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_t0 < v_abi_s1) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaDecoder, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = (&f_wire_lms as u64)
+		v_abi_arg2 = 16
+		v_abi_ret0 = astream.source_read_exact(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as *u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 3 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 6 else state = 7 end
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = at.Status.EOF
+	end
+	if state == 6 then
+		if (v_abi_ret0 == v_abi_t0) then state = 9 else state = 10 end
+		continue
+	end
+	if state == 9 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 8
+		continue
+	end
+	if state == 10 then
+		state = 8
+		continue
+	end
+	if state == 8 then
+		state = 75
+		continue
+	end
+	if state == 11 then
+		state = 5
+		continue
+	end
+	if state == 7 then
+		state = 5
+		continue
+	end
+	if state == 5 then
+		v_abi_t0 = ((((&f_chan as u64)) as *u64)[0] as u64)
+		v_abi_t0 <<= 5
+		v_abi_s4 = ((((&f_lms_base as u64)) as *u64)[0] as u64)
+		v_abi_s4 += v_abi_t0
+		v_abi_arg0 = (&f_wire_lms as u64)
+		v_abi_arg1 = 0
+		state = 12
+		continue
+	end
+	if state == 12 then
+		if (v_abi_arg1 < 8) then state = 13 else state = 14 end
+		continue
+	end
+	if state == 13 then
+		v_abi_t0 = (((v_abi_arg0) as *u8)[0] as u64)
+		v_abi_t0 <<= 8
+		v_abi_t1 = (((v_abi_arg0 + 1) as *u8)[0] as u64)
+		v_abi_t0 |= v_abi_t1
+		v_abi_t0 = ((v_abi_t0) as i16 as u64)
+		local store_1 = (v_abi_s4) as *u32
+		store_1[0] = v_abi_t0 as u32
+		v_abi_arg0 += 2
+		v_abi_s4 += 4
+		v_abi_arg1 += 1
+		state = 12
+		continue
+	end
+	if state == 14 then
+		v_abi_t0 = ((((&f_chan as u64)) as *u64)[0] as u64)
+		v_abi_t0 += 1
+		f_chan = v_abi_t0
+		state = 2
+		continue
+	end
+	if state == 4 then
+		v_abi_t0 = v_abi_s1
+		v_abi_t0 <<= 4
+		v_abi_t0 += 8
+		v_abi_t1 = ((((&f_fsize_v as u64)) as *u64)[0] as u64)
+	end
+	if state == 4 then
+		if (v_abi_t1 < v_abi_t0) then state = 16 else state = 17 end
+		continue
+	end
+	if state == 16 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 75
+		continue
+	end
+	if state == 18 then
+		state = 15
+		continue
+	end
+	if state == 17 then
+		state = 15
+		continue
+	end
+	if state == 15 then
+		v_abi_t1 -= v_abi_t0
+		v_abi_arg2 = v_abi_t1
+		v_abi_t0 = v_abi_s1
+		v_abi_t0 <<= 11
+	end
+	if state == 15 then
+		if (v_abi_arg2 > v_abi_t0) then state = 20 else state = 21 end
+		continue
+	end
+	if state == 20 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 75
+		continue
+	end
+	if state == 22 then
+		state = 19
+		continue
+	end
+	if state == 21 then
+		state = 19
+		continue
+	end
+	if state == 19 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaDecoder, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = ((((&f_raw_base as u64)) as *u64)[0] as u64)
+		v_abi_ret0 = astream.source_read_exact(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as *u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 19 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 24 else state = 25 end
+		continue
+	end
+	if state == 24 then
+		v_abi_t0 = at.Status.EOF
+	end
+	if state == 24 then
+		if (v_abi_ret0 == v_abi_t0) then state = 27 else state = 28 end
+		continue
+	end
+	if state == 27 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 26
+		continue
+	end
+	if state == 28 then
+		state = 26
+		continue
+	end
+	if state == 26 then
+		state = 75
+		continue
+	end
+	if state == 29 then
+		state = 23
+		continue
+	end
+	if state == 25 then
+		state = 23
+		continue
+	end
+	if state == 23 then
+		v_abi_t0 = ((((&f_raw_base as u64)) as *u64)[0] as u64)
+		f_raw_p = v_abi_t0
+		v_abi_t0 = 0
+		f_sidx = v_abi_t0
+		state = 30
+		continue
+	end
+	if state == 30 then
+		if (v_abi_t0 < v_abi_s2) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_t1 = v_abi_s2
+		v_abi_t1 -= v_abi_t0
+	end
+	if state == 31 then
+		if (v_abi_t1 > _QOA_SLICE_LEN) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		v_abi_t1 = _QOA_SLICE_LEN
+		state = 33
+		continue
+	end
+	if state == 35 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		f_slen = v_abi_t1
+		v_abi_t0 = 0
+		f_chan = v_abi_t0
+		state = 36
+		continue
+	end
+	if state == 36 then
+		if (v_abi_t0 < v_abi_s1) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_arg0 = ((((&f_raw_p as u64)) as *u64)[0] as u64)
+		v_abi_ret0 = _read_be64(v_abi_arg0) as u64
+		v_abi_s3 = v_abi_ret0
+		v_abi_arg0 = ((((&f_raw_p as u64)) as *u64)[0] as u64)
+		v_abi_arg0 += 8
+		f_raw_p = v_abi_arg0
+		v_abi_t0 = v_abi_s3
+		v_abi_t0 >>= 60
+		v_abi_t0 &= 15
+		v_abi_s3 <<= 4
+		v_abi_t0 <<= 4
+		v_abi_t1 = ((((&f_deq_base as u64)) as *u64)[0] as u64)
+		v_abi_t0 += v_abi_t1
+		f_deq_row = v_abi_t0
+		v_abi_t0 = ((((&f_chan as u64)) as *u64)[0] as u64)
+		v_abi_t1 = v_abi_t0
+		v_abi_t1 <<= 5
+		v_abi_arg0 = ((((&f_lms_base as u64)) as *u64)[0] as u64)
+		v_abi_t1 += v_abi_arg0
+		f_lms_c = v_abi_t1
+		v_abi_t1 = ((((&f_sidx as u64)) as *u64)[0] as u64)
+		v_abi_t1 *= v_abi_s1
+		v_abi_t1 += v_abi_t0
+		v_abi_t1 <<= 1
+		v_abi_s4 = ((((&f_pcm_base as u64)) as *u64)[0] as u64)
+		v_abi_s4 += v_abi_t1
+		v_abi_t0 = ((((&f_slen as u64)) as *u64)[0] as u64)
+		f_si_rem = v_abi_t0
+		state = 39
+		continue
+	end
+	if state == 39 then
+		if (v_abi_t0 > 0) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		v_abi_arg3 = ((((&f_lms_c as u64)) as *u64)[0] as u64)
+		v_abi_arg2 = (((v_abi_arg3) as *i32)[0] as u64)
+		v_abi_t1 = (((v_abi_arg3 + 16) as *i32)[0] as u64)
+		v_abi_arg2 *= v_abi_t1
+		v_abi_arg0 = (((v_abi_arg3 + 4) as *i32)[0] as u64)
+		v_abi_t1 = (((v_abi_arg3 + 20) as *i32)[0] as u64)
+		v_abi_arg0 *= v_abi_t1
+		v_abi_arg2 += v_abi_arg0
+		v_abi_arg0 = (((v_abi_arg3 + 8) as *i32)[0] as u64)
+		v_abi_t1 = (((v_abi_arg3 + 24) as *i32)[0] as u64)
+		v_abi_arg0 *= v_abi_t1
+		v_abi_arg2 += v_abi_arg0
+		v_abi_arg0 = (((v_abi_arg3 + 12) as *i32)[0] as u64)
+		v_abi_t1 = (((v_abi_arg3 + 28) as *i32)[0] as u64)
+		v_abi_arg0 *= v_abi_t1
+		v_abi_arg2 += v_abi_arg0
+		v_abi_arg2 = ((v_abi_arg2 as i64) >> 13) as u64
+		v_abi_arg0 = v_abi_s3
+		v_abi_arg0 >>= 61
+		v_abi_arg0 &= 7
+		v_abi_s3 <<= 3
+		v_abi_arg0 <<= 1
+		v_abi_t1 = ((((&f_deq_row as u64)) as *u64)[0] as u64)
+		v_abi_arg0 += v_abi_t1
+		v_abi_arg1 = (((v_abi_arg0) as *i16)[0] as u64)
+		v_abi_arg2 += v_abi_arg1
+		v_abi_t1 = 32767
+	end
+	if state == 40 then
+		if ((v_abi_arg2 as i64) > (v_abi_t1 as i64)) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		v_abi_arg2 = v_abi_t1
+		state = 42
+		continue
+	end
+	if state == 44 then
+		v_abi_t1 = (-32768 as u64)
+	end
+	if state == 44 then
+		if ((v_abi_arg2 as i64) < (v_abi_t1 as i64)) then state = 48 else state = 49 end
+		continue
+	end
+	if state == 48 then
+		v_abi_arg2 = v_abi_t1
+		state = 47
+		continue
+	end
+	if state == 49 then
+		state = 47
+		continue
+	end
+	if state == 47 then
+		state = 42
+		continue
+	end
+	if state == 50 then
+		state = 42
+		continue
+	end
+	if state == 42 then
+		local store_2 = (v_abi_s4) as *u16
+		store_2[0] = v_abi_arg2 as u16
+		v_abi_t1 = ((((&f_stride as u64)) as *u64)[0] as u64)
+		v_abi_s4 += v_abi_t1
+		v_abi_arg1 = ((v_abi_arg1 as i64) >> 4) as u64
+		v_abi_t0 = (((v_abi_arg3) as *i32)[0] as u64)
+		v_abi_t1 = (((v_abi_arg3 + 16) as *i32)[0] as u64)
+	end
+	if state == 42 then
+		if ((v_abi_t0 as i64) < (0 as i64)) then state = 52 else state = 53 end
+		continue
+	end
+	if state == 52 then
+		v_abi_t1 -= v_abi_arg1
+		state = 51
+		continue
+	end
+	if state == 53 then
+		v_abi_t1 += v_abi_arg1
+		state = 51
+		continue
+	end
+	if state == 56 then
+		state = 51
+		continue
+	end
+	if state == 51 then
+		local store_3 = (v_abi_arg3 + 16) as *u32
+		store_3[0] = v_abi_t1 as u32
+		v_abi_t0 = (((v_abi_arg3 + 4) as *i32)[0] as u64)
+		v_abi_t1 = (((v_abi_arg3 + 20) as *i32)[0] as u64)
+	end
+	if state == 51 then
+		if ((v_abi_t0 as i64) < (0 as i64)) then state = 58 else state = 59 end
+		continue
+	end
+	if state == 58 then
+		v_abi_t1 -= v_abi_arg1
+		state = 57
+		continue
+	end
+	if state == 59 then
+		v_abi_t1 += v_abi_arg1
+		state = 57
+		continue
+	end
+	if state == 62 then
+		state = 57
+		continue
+	end
+	if state == 57 then
+		local store_4 = (v_abi_arg3 + 20) as *u32
+		store_4[0] = v_abi_t1 as u32
+		local store_5 = (v_abi_arg3) as *u32
+		store_5[0] = v_abi_t0 as u32
+		v_abi_t0 = (((v_abi_arg3 + 8) as *i32)[0] as u64)
+		v_abi_t1 = (((v_abi_arg3 + 24) as *i32)[0] as u64)
+		if ((v_abi_t0 as i64) < (0 as i64)) then state = 64 else state = 65 end
+		continue
+	end
+	if state == 64 then
+		v_abi_t1 -= v_abi_arg1
+	end
+	if state == 64 then
+		state = 63
+		continue
+	end
+	if state == 65 then
+		v_abi_t1 += v_abi_arg1
+	end
+	if state == 65 then
+		state = 63
+		continue
+	end
+	if state == 68 then
+		state = 63
+		continue
+	end
+	if state == 63 then
+		local store_6 = (v_abi_arg3 + 24) as *u32
+		store_6[0] = v_abi_t1 as u32
+	end
+	if state == 63 then
+		local store_7 = (v_abi_arg3 + 4) as *u32
+		store_7[0] = v_abi_t0 as u32
+	end
+	if state == 63 then
+		v_abi_t0 = (((v_abi_arg3 + 12) as *i32)[0] as u64)
+	end
+	if state == 63 then
+		v_abi_t1 = (((v_abi_arg3 + 28) as *i32)[0] as u64)
+	end
+	if state == 63 then
+		if ((v_abi_t0 as i64) < (0 as i64)) then state = 70 else state = 71 end
+		continue
+	end
+	if state == 70 then
+		v_abi_t1 -= v_abi_arg1
+	end
+	if state == 70 then
+		state = 69
+		continue
+	end
+	if state == 71 then
+		v_abi_t1 += v_abi_arg1
+	end
+	if state == 71 then
+		state = 69
+		continue
+	end
+	if state == 74 then
+		state = 69
+		continue
+	end
+	if state == 69 then
+		local store_8 = (v_abi_arg3 + 28) as *u32
+		store_8[0] = v_abi_t1 as u32
+	end
+	if state == 69 then
+		local store_9 = (v_abi_arg3 + 8) as *u32
+		store_9[0] = v_abi_t0 as u32
+	end
+	if state == 69 then
+		local store_10 = (v_abi_arg3 + 12) as *u32
+		store_10[0] = v_abi_arg2 as u32
+	end
+	if state == 69 then
+		v_abi_t0 = ((((&f_si_rem as u64)) as *u64)[0] as u64)
+	end
+	if state == 69 then
+		v_abi_t0 -= 1
+	end
+	if state == 69 then
+		f_si_rem = v_abi_t0
+	end
+	if state == 69 then
+		state = 39
+		continue
+	end
+	if state == 41 then
+		v_abi_t0 = ((((&f_chan as u64)) as *u64)[0] as u64)
+	end
+	if state == 41 then
+		v_abi_t0 += 1
+	end
+	if state == 41 then
+		f_chan = v_abi_t0
+	end
+	if state == 41 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		v_abi_t0 = ((((&f_sidx as u64)) as *u64)[0] as u64)
+	end
+	if state == 38 then
+		v_abi_t1 = ((((&f_slen as u64)) as *u64)[0] as u64)
+	end
+	if state == 38 then
+		v_abi_t0 += v_abi_t1
+	end
+	if state == 38 then
+		f_sidx = v_abi_t0
+	end
+	if state == 38 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 32 then
+		state = 75
+		continue
+	end
+	if state == 75 then
+		break
+	end
+	if state == 75 then
+		return v_abi_ret0 as u64
+	end
+	if state == 76 then
+		break
+	end
+	if state == 76 then
+		// align 16
+	end
+	if state == 76 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+	end
+function _decode_next_frame(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local f_fhdr: [8]u8
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, total_frames) as u64)) as *u64)[0] as u64)
+	end
+	if state == 0 then
+		if (v_abi_t0 ~= 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(QoaDecoder, cur_frame) as u64)) as *u64)[0] as u64)
+	end
+	if state == 3 then
+		if (v_abi_t1 >= v_abi_t0) then state = 6 else state = 7 end
+		continue
+	end
+	if state == 6 then
+		v_abi_ret0 = 0
+		state = 46
+		continue
+	end
+	if state == 8 then
+		state = 5
+		continue
+	end
+	if state == 7 then
+		state = 5
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaDecoder, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = (&f_fhdr as u64)
+		v_abi_arg2 = 8
+		v_abi_ret0 = astream.source_read_exact(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as *u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 2 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 10 else state = 11 end
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = at.Status.EOF
+	end
+	if state == 10 then
+		if (v_abi_ret0 == v_abi_t0) then state = 13 else state = 14 end
+		continue
+	end
+	if state == 13 then
+		v_abi_ret0 = 0
+		state = 12
+		continue
+	end
+	if state == 14 then
+		state = 12
+		continue
+	end
+	if state == 12 then
+		state = 46
+		continue
+	end
+	if state == 15 then
+		state = 9
+		continue
+	end
+	if state == 11 then
+		state = 9
+		continue
+	end
+	if state == 9 then
+		v_abi_arg0 = (&f_fhdr as u64)
+		v_abi_ret0 = _read_be64(v_abi_arg0) as u64
+		v_abi_s1 = v_abi_ret0
+		v_abi_s1 >>= 56
+		v_abi_s1 &= 0xFF
+		v_abi_t0 = v_abi_ret0
+		v_abi_t0 >>= 32
+		v_abi_t0 &= 0xFFFFFF
+		v_abi_s2 = v_abi_ret0
+		v_abi_s2 >>= 16
+		v_abi_s2 &= 0xFFFF
+		v_abi_s3 = v_abi_ret0
+		v_abi_s3 &= 0xFFFF
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 9 then
+		if (v_abi_s1 ~= v_abi_t1) then state = 17 else state = 18 end
+		continue
+	end
+	if state == 17 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 46
+		continue
+	end
+	if state == 19 then
+		state = 16
+		continue
+	end
+	if state == 18 then
+		state = 16
+		continue
+	end
+	if state == 16 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, sample_rate) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 16 then
+		if (v_abi_t0 ~= v_abi_t1) then state = 21 else state = 22 end
+		continue
+	end
+	if state == 21 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 46
+		continue
+	end
+	if state == 23 then
+		state = 20
+		continue
+	end
+	if state == 22 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		if (v_abi_s2 == 0) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 46
+		continue
+	end
+	if state == 27 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		v_abi_t0 = _QOA_FRAME_LEN
+	end
+	if state == 24 then
+		if (v_abi_s2 > v_abi_t0) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 46
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_arg0 = v_abi_s2
+		v_abi_arg0 += 19
+		v_abi_arg1 = 20
+		v_abi_ret0 = _udiv64(v_abi_arg0, v_abi_arg1) as u64
+		v_abi_ret0 *= v_abi_s1
+		v_abi_ret0 <<= 3
+		v_abi_t0 = v_abi_s1
+		v_abi_t0 <<= 4
+		v_abi_ret0 += v_abi_t0
+		v_abi_ret0 += 8
+	end
+	if state == 28 then
+		if (v_abi_s3 ~= v_abi_ret0) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 46
+		continue
+	end
+	if state == 35 then
+		state = 32
+		continue
+	end
+	if state == 34 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg1 = v_abi_s2
+		v_abi_arg2 = v_abi_s3
+		v_abi_ret0 = _decode_frame_body(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		state = 46
+		continue
+	end
+	if state == 39 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, total_frames) as u64)) as *u64)[0] as u64)
+	end
+	if state == 36 then
+		if (v_abi_t0 ~= 0) then state = 41 else state = 42 end
+		continue
+	end
+	if state == 41 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(QoaDecoder, cur_frame) as u64)) as *u64)[0] as u64)
+	end
+	if state == 41 then
+		v_abi_t0 -= v_abi_t1
+	end
+	if state == 41 then
+		if (v_abi_s2 > v_abi_t0) then state = 44 else state = 45 end
+		continue
+	end
+	if state == 44 then
+		v_abi_s2 = v_abi_t0
+	end
+	if state == 44 then
+		state = 43
+		continue
+	end
+	if state == 45 then
+		state = 43
+		continue
+	end
+	if state == 43 then
+		state = 40
+		continue
+	end
+	if state == 42 then
+		state = 40
+		continue
+	end
+	if state == 40 then
+		v_abi_t0 = 0
+	end
+	if state == 40 then
+		local store_1 = (v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32
+		store_1[0] = v_abi_t0 as u32
+	end
+	if state == 40 then
+		local store_2 = (v_abi_s0 + (offsetof(QoaDecoder, frame_len) as u64)) as *u32
+		store_2[0] = v_abi_s2 as u32
+	end
+	if state == 40 then
+		v_abi_ret0 = 1
+	end
+	if state == 40 then
+		state = 46
+		continue
+	end
+	if state == 46 then
+		break
+	end
+	if state == 46 then
+		return v_abi_ret0 as u64
+	end
+	if state == 47 then
+		break
+	end
+	if state == 47 then
+		// align 16
+	end
+	if state == 47 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+end
+function _enc_slice(p0: u64, p1: u64, p2: u64, p3: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = p3 as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_best_lms: [32]u8
+	local f_cur_lms: [32]u8
+	local f_best_rank: u64
+	local f_best_slice: u64
+	local f_best_sf: u64
+	local f_lms_ptr: u64
+	local f_pcm_base: u64
+	local f_prev_sf_ptr: u64
+	local f_prev_sf: u64
+	local f_deq_base: u64
+	local f_quant_base: u64
+	local f_recip_base: u64
+	local f_slen: u64
+	local f_sfi: u64
+	local f_cur_sf: u64
+	local f_recip: u64
+	local f_deq_row: u64
+	local f_si_rem: u64
+	v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	v_abi_s3 = v_abi_t0
+	v_abi_s3 <<= 1
+	v_abi_arg1 = ((v_abi_arg1) & 0xffffffff)
+	v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	v_abi_arg3 = ((v_abi_arg3) & 0xffffffff)
+	f_slen = v_abi_arg3
+	v_abi_s2 = (((v_abi_arg0 + (offsetof(QoaEncoder, scratch) as u64)) as *u64)[0] as u64)
+	v_abi_t1 = v_abi_arg1
+	v_abi_t1 <<= 5
+	v_abi_t1 += v_abi_s2
+	f_lms_ptr = v_abi_t1
+	v_abi_t1 = v_abi_t0
+	v_abi_t1 <<= 5
+	v_abi_t1 += v_abi_s2
+	v_abi_arg2 *= v_abi_t0
+	v_abi_arg2 += v_abi_arg1
+	v_abi_arg2 <<= 1
+	v_abi_t1 += v_abi_arg2
+	f_pcm_base = v_abi_t1
+	v_abi_t1 = _QOA_DEC_PER_CH
+	v_abi_t1 *= v_abi_t0
+	v_abi_t1 += v_abi_s2
+	v_abi_t1 += v_abi_arg1
+	f_prev_sf_ptr = v_abi_t1
+	v_abi_t0 = (((v_abi_t1) as *u8)[0] as u64)
+	f_prev_sf = v_abi_t0
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _qoa_dequant_tab
+	]=]
+	f_deq_base = v_abi_t0
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _qoa_quant_tab
+	]=]
+	f_quant_base = v_abi_t0
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _qoa_reciprocal_tab
+	]=]
+	f_recip_base = v_abi_t0
+	v_abi_t0 = (-1 as u64)
+	f_best_rank = v_abi_t0
+	v_abi_t0 = 0
+	f_best_slice = v_abi_t0
+	f_best_sf = v_abi_t0
+	v_abi_s4 = (&f_cur_lms as u64)
+	v_abi_t0 = 0
+	f_sfi = v_abi_t0
+	while (v_abi_t0 < 16) do
+		v_abi_t1 = ((((&f_prev_sf as u64)) as *u64)[0] as u64)
+		v_abi_t1 += v_abi_t0
+		v_abi_t1 &= 15
+		f_cur_sf = v_abi_t1
+		v_abi_arg0 = v_abi_t1
+		v_abi_arg0 <<= 2
+		v_abi_arg1 = ((((&f_recip_base as u64)) as *u64)[0] as u64)
+		v_abi_arg0 += v_abi_arg1
+		v_abi_arg0 = (((((v_abi_arg0) as *u32)[0] as u64)) & 0xffffffff)
+		f_recip = v_abi_arg0
+		v_abi_arg0 = v_abi_t1
+		v_abi_arg0 <<= 4
+		v_abi_arg1 = ((((&f_deq_base as u64)) as *u64)[0] as u64)
+		v_abi_arg0 += v_abi_arg1
+		f_deq_row = v_abi_arg0
+		v_abi_arg0 = ((((&f_lms_ptr as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = (((v_abi_arg0) as *u64)[0] as u64)
+		local store_1 = (v_abi_s4) as *u64
+		store_1[0] = v_abi_arg1 as u64
+		v_abi_arg1 = (((v_abi_arg0 + 8) as *u64)[0] as u64)
+		local store_2 = (v_abi_s4 + 8) as *u64
+		store_2[0] = v_abi_arg1 as u64
+		v_abi_arg1 = (((v_abi_arg0 + 16) as *u64)[0] as u64)
+		local store_3 = (v_abi_s4 + 16) as *u64
+		store_3[0] = v_abi_arg1 as u64
+		v_abi_arg1 = (((v_abi_arg0 + 24) as *u64)[0] as u64)
+		local store_4 = (v_abi_s4 + 24) as *u64
+		store_4[0] = v_abi_arg1 as u64
+		v_abi_s0 = 0
+		v_abi_s1 = v_abi_t1
+		v_abi_s2 = ((((&f_pcm_base as u64)) as *u64)[0] as u64)
+		v_abi_t0 = ((((&f_slen as u64)) as *u64)[0] as u64)
+		f_si_rem = v_abi_t0
+		while (v_abi_t0 > 0) do
+			v_abi_arg2 = (((v_abi_s4) as *i32)[0] as u64)
+			v_abi_t1 = (((v_abi_s4 + 16) as *i32)[0] as u64)
+			v_abi_arg2 *= v_abi_t1
+			v_abi_arg0 = (((v_abi_s4 + 4) as *i32)[0] as u64)
+			v_abi_t1 = (((v_abi_s4 + 20) as *i32)[0] as u64)
+			v_abi_arg0 *= v_abi_t1
+			v_abi_arg2 += v_abi_arg0
+			v_abi_arg0 = (((v_abi_s4 + 8) as *i32)[0] as u64)
+			v_abi_t1 = (((v_abi_s4 + 24) as *i32)[0] as u64)
+			v_abi_arg0 *= v_abi_t1
+			v_abi_arg2 += v_abi_arg0
+			v_abi_arg0 = (((v_abi_s4 + 12) as *i32)[0] as u64)
+			v_abi_t1 = (((v_abi_s4 + 28) as *i32)[0] as u64)
+			v_abi_arg0 *= v_abi_t1
+			v_abi_arg2 += v_abi_arg0
+			v_abi_arg2 = ((v_abi_arg2 as i64) >> 13) as u64
+			v_abi_arg3 = (((v_abi_s2) as *i16)[0] as u64)
+			v_abi_s2 += v_abi_s3
+			v_abi_arg0 = v_abi_arg3
+			v_abi_arg0 -= v_abi_arg2
+			v_abi_t1 = ((((&f_recip as u64)) as *u64)[0] as u64)
+			v_abi_t1 *= v_abi_arg0
+			v_abi_t0 = 32768
+			v_abi_t1 += v_abi_t0
+			v_abi_t1 = ((v_abi_t1 as i64) >> 16) as u64
+			v_abi_t0 = v_abi_t1
+			if ((v_abi_arg0 as i64) > (0 as i64)) then
+				v_abi_t0 += 1
+			elseif ((v_abi_arg0 as i64) < (0 as i64)) then
+				v_abi_t0 -= 1
+			end
+			if ((v_abi_t1 as i64) > (0 as i64)) then
+				v_abi_t0 -= 1
+			elseif ((v_abi_t1 as i64) < (0 as i64)) then
+				v_abi_t0 += 1
+			end
+			v_abi_t1 = (-8 as u64)
+			if ((v_abi_t0 as i64) < (v_abi_t1 as i64)) then
+				v_abi_t0 = v_abi_t1
+			elseif ((v_abi_t0 as i64) > (8 as i64)) then
+				v_abi_t0 = 8
+			end
+			v_abi_t0 += 8
+			v_abi_t1 = ((((&f_quant_base as u64)) as *u64)[0] as u64)
+			v_abi_t0 += v_abi_t1
+			v_abi_arg0 = (((v_abi_t0) as *u8)[0] as u64)
+			v_abi_s1 <<= 3
+			v_abi_s1 |= v_abi_arg0
+			v_abi_arg0 <<= 1
+			v_abi_t1 = ((((&f_deq_row as u64)) as *u64)[0] as u64)
+			v_abi_arg0 += v_abi_t1
+			v_abi_arg1 = (((v_abi_arg0) as *i16)[0] as u64)
+			v_abi_arg2 += v_abi_arg1
+			v_abi_t1 = 32767
+			if ((v_abi_arg2 as i64) > (v_abi_t1 as i64)) then
+				v_abi_arg2 = v_abi_t1
+			else
+				v_abi_t1 = (-32768 as u64)
+				if ((v_abi_arg2 as i64) < (v_abi_t1 as i64)) then
+					v_abi_arg2 = v_abi_t1
+				end
+			end
+			v_abi_t0 = (((v_abi_s4 + 16) as *i32)[0] as u64)
+			v_abi_t0 *= v_abi_t0
+			v_abi_t1 = (((v_abi_s4 + 20) as *i32)[0] as u64)
+			v_abi_t1 *= v_abi_t1
+			v_abi_t0 += v_abi_t1
+			v_abi_t1 = (((v_abi_s4 + 24) as *i32)[0] as u64)
+			v_abi_t1 *= v_abi_t1
+			v_abi_t0 += v_abi_t1
+			v_abi_t1 = (((v_abi_s4 + 28) as *i32)[0] as u64)
+			v_abi_t1 *= v_abi_t1
+			v_abi_t0 += v_abi_t1
+			v_abi_t0 = ((v_abi_t0 as i64) >> 18) as u64
+			v_abi_t0 -= 0x8FF
+			if ((v_abi_t0 as i64) < (0 as i64)) then
+				v_abi_t0 = 0
+			end
+			v_abi_t0 *= v_abi_t0
+			v_abi_arg3 -= v_abi_arg2
+			v_abi_arg3 *= v_abi_arg3
+			v_abi_s0 += v_abi_arg3
+			v_abi_s0 += v_abi_t0
+			v_abi_t1 = ((((&f_best_rank as u64)) as *u64)[0] as u64)
+			if (v_abi_s0 > v_abi_t1) then
+				break
+			end
+			v_abi_arg1 = ((v_abi_arg1 as i64) >> 4) as u64
+			v_abi_t0 = (((v_abi_s4) as *i32)[0] as u64)
+			v_abi_t1 = (((v_abi_s4 + 16) as *i32)[0] as u64)
+			if ((v_abi_t0 as i64) < (0 as i64)) then
+				v_abi_t1 -= v_abi_arg1
+			else
+				v_abi_t1 += v_abi_arg1
+			end
+			local store_5 = (v_abi_s4 + 16) as *u32
+			store_5[0] = v_abi_t1 as u32
+			v_abi_t0 = (((v_abi_s4 + 4) as *i32)[0] as u64)
+			v_abi_t1 = (((v_abi_s4 + 20) as *i32)[0] as u64)
+			if ((v_abi_t0 as i64) < (0 as i64)) then
+				v_abi_t1 -= v_abi_arg1
+			else
+				v_abi_t1 += v_abi_arg1
+			end
+			local store_6 = (v_abi_s4 + 20) as *u32
+			store_6[0] = v_abi_t1 as u32
+			local store_7 = (v_abi_s4) as *u32
+			store_7[0] = v_abi_t0 as u32
+			v_abi_t0 = (((v_abi_s4 + 8) as *i32)[0] as u64)
+			v_abi_t1 = (((v_abi_s4 + 24) as *i32)[0] as u64)
+			if ((v_abi_t0 as i64) < (0 as i64)) then
+				v_abi_t1 -= v_abi_arg1
+			else
+				v_abi_t1 += v_abi_arg1
+			end
+			local store_8 = (v_abi_s4 + 24) as *u32
+			store_8[0] = v_abi_t1 as u32
+			local store_9 = (v_abi_s4 + 4) as *u32
+			store_9[0] = v_abi_t0 as u32
+			v_abi_t0 = (((v_abi_s4 + 12) as *i32)[0] as u64)
+			v_abi_t1 = (((v_abi_s4 + 28) as *i32)[0] as u64)
+			if ((v_abi_t0 as i64) < (0 as i64)) then
+				v_abi_t1 -= v_abi_arg1
+			else
+				v_abi_t1 += v_abi_arg1
+			end
+			local store_10 = (v_abi_s4 + 28) as *u32
+			store_10[0] = v_abi_t1 as u32
+			local store_11 = (v_abi_s4 + 8) as *u32
+			store_11[0] = v_abi_t0 as u32
+			local store_12 = (v_abi_s4 + 12) as *u32
+			store_12[0] = v_abi_arg2 as u32
+			v_abi_t0 = ((((&f_si_rem as u64)) as *u64)[0] as u64)
+			v_abi_t0 -= 1
+			f_si_rem = v_abi_t0
+		end
+		v_abi_t1 = ((((&f_best_rank as u64)) as *u64)[0] as u64)
+		if (v_abi_s0 < v_abi_t1) then
+			f_best_rank = v_abi_s0
+			f_best_slice = v_abi_s1
+			v_abi_t0 = ((((&f_cur_sf as u64)) as *u64)[0] as u64)
+			f_best_sf = v_abi_t0
+			v_abi_arg0 = (&f_best_lms as u64)
+			v_abi_arg1 = (((v_abi_s4) as *u64)[0] as u64)
+			local store_13 = (v_abi_arg0) as *u64
+			store_13[0] = v_abi_arg1 as u64
+			v_abi_arg1 = (((v_abi_s4 + 8) as *u64)[0] as u64)
+			local store_14 = (v_abi_arg0 + 8) as *u64
+			store_14[0] = v_abi_arg1 as u64
+			v_abi_arg1 = (((v_abi_s4 + 16) as *u64)[0] as u64)
+			local store_15 = (v_abi_arg0 + 16) as *u64
+			store_15[0] = v_abi_arg1 as u64
+			v_abi_arg1 = (((v_abi_s4 + 24) as *u64)[0] as u64)
+			local store_16 = (v_abi_arg0 + 24) as *u64
+			store_16[0] = v_abi_arg1 as u64
+		end
+		v_abi_t0 = ((((&f_sfi as u64)) as *u64)[0] as u64)
+		v_abi_t0 += 1
+		f_sfi = v_abi_t0
+	end
+	v_abi_arg0 = ((((&f_lms_ptr as u64)) as *u64)[0] as u64)
+	v_abi_arg1 = (&f_best_lms as u64)
+	v_abi_t0 = (((v_abi_arg1) as *u64)[0] as u64)
+	local store_17 = (v_abi_arg0) as *u64
+	store_17[0] = v_abi_t0 as u64
+	v_abi_t0 = (((v_abi_arg1 + 8) as *u64)[0] as u64)
+	local store_18 = (v_abi_arg0 + 8) as *u64
+	store_18[0] = v_abi_t0 as u64
+	v_abi_t0 = (((v_abi_arg1 + 16) as *u64)[0] as u64)
+	local store_19 = (v_abi_arg0 + 16) as *u64
+	store_19[0] = v_abi_t0 as u64
+	v_abi_t0 = (((v_abi_arg1 + 24) as *u64)[0] as u64)
+	local store_20 = (v_abi_arg0 + 24) as *u64
+	store_20[0] = v_abi_t0 as u64
+	v_abi_arg0 = ((((&f_prev_sf_ptr as u64)) as *u64)[0] as u64)
+	v_abi_t0 = ((((&f_best_sf as u64)) as *u64)[0] as u64)
+	local store_21 = (v_abi_arg0) as *u8
+	store_21[0] = v_abi_t0 as u8
+	v_abi_ret0 = ((((&f_best_slice as u64)) as *u64)[0] as u64)
+	v_abi_t0 = _QOA_SLICE_LEN
+	v_abi_t1 = ((((&f_slen as u64)) as *u64)[0] as u64)
+	v_abi_t0 -= v_abi_t1
+	while (v_abi_t0 > 0) do
+		v_abi_ret0 <<= 3
+		v_abi_t0 -= 1
+	end
+	return v_abi_ret0 as u64
+	// align 16
+	return v_abi_ret0 as u64
+	end
+function _enc_flush_frame(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_fhdr: [8]u8
+	local f_wire_lms: [16]u8
+	local f_raw_base: u64
+	local f_slice_bytes: u64
+	local f_slen: u64
+	local f_chan: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s2 = (((((v_abi_s0 + (offsetof(QoaEncoder, buf_frames) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 0 then
+		if (v_abi_s2 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.OK
+		state = 37
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_s1 = (((((v_abi_s0 + (offsetof(QoaEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_arg0 = v_abi_s2
+		v_abi_arg0 += 19
+		v_abi_arg1 = 20
+		v_abi_ret0 = _udiv64(v_abi_arg0, v_abi_arg1) as u64
+		v_abi_ret0 *= v_abi_s1
+		v_abi_ret0 <<= 3
+		f_slice_bytes = v_abi_ret0
+		v_abi_t0 = v_abi_s1
+		v_abi_t0 <<= 4
+		v_abi_t0 += 8
+		v_abi_t0 += v_abi_ret0
+		v_abi_t1 = 65535
+	end
+	if state == 2 then
+		if (v_abi_t0 > v_abi_t1) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.OVERFLOW
+		state = 37
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_arg1 = v_abi_s1
+		v_abi_arg1 <<= 56
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(QoaEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, sample_rate) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 <<= 32
+		v_abi_arg1 |= v_abi_t1
+		v_abi_t1 = v_abi_s2
+		v_abi_t1 <<= 16
+		v_abi_arg1 |= v_abi_t1
+		v_abi_arg1 |= v_abi_t0
+		v_abi_arg0 = (&f_fhdr as u64)
+		_write_be64(v_abi_arg0, v_abi_arg1)
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaEncoder, sink) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = (&f_fhdr as u64)
+		v_abi_arg2 = 8
+		v_abi_ret0 = astream.sink_write_all(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as *const u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 6 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		state = 37
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = 0
+		f_chan = v_abi_t0
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_t0 < v_abi_s1) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_t1 = v_abi_t0
+		v_abi_t1 <<= 5
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaEncoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_t1 += v_abi_arg0
+		v_abi_arg0 = (&f_wire_lms as u64)
+		v_abi_arg1 = 0
+		state = 17
+		continue
+	end
+	if state == 17 then
+		if (v_abi_arg1 < 8) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		v_abi_arg2 = (((v_abi_t1) as *i32)[0] as u64)
+		v_abi_arg3 = v_abi_arg2
+		v_abi_arg3 >>= 8
+		local store_1 = (v_abi_arg0) as *u8
+		store_1[0] = v_abi_arg3 as u8
+		local store_2 = (v_abi_arg0 + 1) as *u8
+		store_2[0] = v_abi_arg2 as u8
+		v_abi_t1 += 4
+		v_abi_arg0 += 2
+		v_abi_arg1 += 1
+		state = 17
+		continue
+	end
+	if state == 19 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaEncoder, sink) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = (&f_wire_lms as u64)
+		v_abi_arg2 = 16
+		v_abi_ret0 = astream.sink_write_all(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as *const u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 19 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 21 else state = 22 end
+		continue
+	end
+	if state == 21 then
+		state = 37
+		continue
+	end
+	if state == 23 then
+		state = 20
+		continue
+	end
+	if state == 22 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		v_abi_t0 = ((((&f_chan as u64)) as *u64)[0] as u64)
+		v_abi_t0 += 1
+		f_chan = v_abi_t0
+		state = 14
+		continue
+	end
+	if state == 16 then
+		v_abi_s3 = 10272
+		v_abi_s3 *= v_abi_s1
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaEncoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_s3 += v_abi_t0
+		f_raw_base = v_abi_s3
+		v_abi_s4 = 0
+		state = 24
+		continue
+	end
+	if state == 24 then
+		if (v_abi_s4 < v_abi_s2) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		v_abi_t0 = v_abi_s2
+	end
+	if state == 25 then
+		v_abi_t0 -= v_abi_s4
+	end
+	if state == 25 then
+		if (v_abi_t0 > _QOA_SLICE_LEN) then state = 28 else state = 29 end
+		continue
+	end
+	if state == 28 then
+		v_abi_t0 = _QOA_SLICE_LEN
+	end
+	if state == 28 then
+		state = 27
+		continue
+	end
+	if state == 29 then
+		state = 27
+		continue
+	end
+	if state == 27 then
+		f_slen = v_abi_t0
+	end
+	if state == 27 then
+		v_abi_t0 = 0
+	end
+	if state == 27 then
+		f_chan = v_abi_t0
+	end
+	if state == 27 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		if (v_abi_t0 < v_abi_s1) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 31 then
+		v_abi_arg1 = v_abi_t0
+	end
+	if state == 31 then
+		v_abi_arg2 = v_abi_s4
+	end
+	if state == 31 then
+		v_abi_arg3 = ((((&f_slen as u64)) as *u64)[0] as u64)
+	end
+	if state == 31 then
+		v_abi_ret0 = _enc_slice(v_abi_arg0, v_abi_arg1, v_abi_arg2, v_abi_arg3) as u64
+	end
+	if state == 31 then
+		v_abi_arg1 = v_abi_ret0
+	end
+	if state == 31 then
+		v_abi_arg0 = v_abi_s3
+	end
+	if state == 31 then
+		_write_be64(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 31 then
+		v_abi_s3 += 8
+	end
+	if state == 31 then
+		v_abi_t0 = ((((&f_chan as u64)) as *u64)[0] as u64)
+	end
+	if state == 31 then
+		v_abi_t0 += 1
+	end
+	if state == 31 then
+		f_chan = v_abi_t0
+	end
+	if state == 31 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		v_abi_t0 = ((((&f_slen as u64)) as *u64)[0] as u64)
+	end
+	if state == 32 then
+		v_abi_s4 += v_abi_t0
+	end
+	if state == 32 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaEncoder, sink) as u64)) as *u64)[0] as u64)
+	end
+	if state == 26 then
+		v_abi_arg1 = ((((&f_raw_base as u64)) as *u64)[0] as u64)
+	end
+	if state == 26 then
+		v_abi_arg2 = ((((&f_slice_bytes as u64)) as *u64)[0] as u64)
+	end
+	if state == 26 then
+		v_abi_ret0 = astream.sink_write_all(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as *const u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 26 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		state = 37
+		continue
+	end
+	if state == 36 then
+		state = 33
+		continue
+	end
+	if state == 35 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaEncoder, total_frames) as u64)) as *u64)[0] as u64)
+	end
+	if state == 33 then
+		v_abi_t0 += v_abi_s2
+	end
+	if state == 33 then
+		local store_3 = (v_abi_s0 + (offsetof(QoaEncoder, total_frames) as u64)) as *u64
+		store_3[0] = v_abi_t0 as u64
+	end
+	if state == 33 then
+		v_abi_t0 = 0
+	end
+	if state == 33 then
+		local store_4 = (v_abi_s0 + (offsetof(QoaEncoder, buf_frames) as u64)) as *u32
+		store_4[0] = v_abi_t0 as u32
+	end
+	if state == 33 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 33 then
+		state = 37
+		continue
+	end
+	if state == 37 then
+		break
+	end
+	if state == 37 then
+		return v_abi_ret0 as u64
+	end
+	if state == 38 then
+		break
+	end
+	if state == 38 then
+		// align 16
+	end
+	if state == 38 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+end
+export function probe(head: *const u8, len: usize): u32
+	local v_abi_arg0: u64 = head as u64
+	local v_abi_arg1: u64 = len as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if (v_abi_arg1 < _QOA_MIN_FILESIZE) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_t0 = (((v_abi_arg0) as *u8)[0] as u64)
+	v_abi_t0 <<= 24
+	v_abi_t1 = (((v_abi_arg0 + 1) as *u8)[0] as u64)
+	v_abi_t1 <<= 16
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 2) as *u8)[0] as u64)
+	v_abi_t1 <<= 8
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 3) as *u8)[0] as u64)
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = _QOA_MAGIC
+	if (v_abi_t0 ~= v_abi_t1) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_t0 = (((v_abi_arg0 + 8) as *u8)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_t0 = (((v_abi_arg0 + 9) as *u8)[0] as u64)
+	v_abi_t0 <<= 16
+	v_abi_t1 = (((v_abi_arg0 + 10) as *u8)[0] as u64)
+	v_abi_t1 <<= 8
+	v_abi_t0 |= v_abi_t1
+	v_abi_t1 = (((v_abi_arg0 + 11) as *u8)[0] as u64)
+	v_abi_t0 |= v_abi_t1
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_t0 = (((v_abi_arg0 + 12) as *u8)[0] as u64)
+	v_abi_t0 <<= 8
+	v_abi_t1 = (((v_abi_arg0 + 13) as *u8)[0] as u64)
+	v_abi_t0 |= v_abi_t1
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_t1 = _QOA_FRAME_LEN
+	if (v_abi_t0 > v_abi_t1) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	v_abi_ret0 = 95
+	return v_abi_ret0 as u32
+	// align 16
+	return v_abi_ret0 as u32
+end
+export function query_scratch(info: *const at.StreamInfo): usize
+	local v_abi_arg0: u64 = info as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	v_abi_t0 = 2
+	if (v_abi_arg0 ~= 0) then
+		v_abi_ret0 = (((((v_abi_arg0 + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		if (v_abi_ret0 ~= 0) then
+			v_abi_t0 = v_abi_ret0
+		end
+	end
+	v_abi_ret0 = _QOA_DEC_PER_CH
+	v_abi_ret0 *= v_abi_t0
+	v_abi_ret0 += _QOA_SCRATCH_PAD
+	return v_abi_ret0 as usize
+	// align 16
+	return v_abi_ret0 as usize
+	end
+export function open(dec: *QoaDecoder, src: *at.ByteSource, scratch: *const at.ScratchSlice, out_info: *at.StreamInfo): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = scratch as u64
+	local v_abi_arg3: u64 = out_info as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_hdr: [16]u8
+	local f_scratch_buf: u64
+	local f_scratch_len: u64
+	local f_out_info: u64
+	local f_total_samples: u64
+	local f_first_off: u64
+	local f_fsize_v: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg2 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_arg2 + (offsetof(at.ScratchSlice, buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_t0 = (((v_abi_arg2 + (offsetof(at.ScratchSlice, buf) as u64)) as *u64)[0] as u64)
+		f_scratch_buf = v_abi_t0
+		v_abi_t0 = (((v_abi_arg2 + (offsetof(at.ScratchSlice, len) as u64)) as *u64)[0] as u64)
+		f_scratch_len = v_abi_t0
+		f_out_info = v_abi_arg3
+		v_abi_t0 = 0
+		v_abi_t1 = 0
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_t1 < sizeof(QoaDecoder) as u64) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		local store_1 = (v_abi_s0 + v_abi_t1) as *u64
+		store_1[0] = v_abi_t0 as u64
+		v_abi_t1 += 8
+		state = 18
+		continue
+	end
+	if state == 20 then
+		v_abi_arg0 = v_abi_s1
+		v_abi_ret0 = astream.source_tell(v_abi_arg0 as *at.ByteSource) as u64
+	end
+	if state == 20 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = 0
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_ret0 += 8
+		f_first_off = v_abi_ret0
+		v_abi_arg0 = v_abi_s1
+		v_abi_arg1 = (&f_hdr as u64)
+		v_abi_arg2 = 16
+		v_abi_ret0 = astream.source_read_exact(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as *u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 21 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		v_abi_t0 = at.Status.EOF
+	end
+	if state == 25 then
+		if (v_abi_ret0 == v_abi_t0) then state = 28 else state = 29 end
+		continue
+	end
+	if state == 28 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 27
+		continue
+	end
+	if state == 29 then
+		state = 27
+		continue
+	end
+	if state == 27 then
+		state = 76
+		continue
+	end
+	if state == 30 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		v_abi_arg0 = (&f_hdr as u64)
+		v_abi_ret0 = _read_be32(v_abi_arg0) as u64
+		v_abi_t0 = _QOA_MAGIC
+	end
+	if state == 24 then
+		if (v_abi_ret0 ~= v_abi_t0) then state = 32 else state = 33 end
+		continue
+	end
+	if state == 32 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 76
+		continue
+	end
+	if state == 34 then
+		state = 31
+		continue
+	end
+	if state == 33 then
+		state = 31
+		continue
+	end
+	if state == 31 then
+		v_abi_arg0 = (&f_hdr as u64)
+		v_abi_arg0 += 4
+		v_abi_ret0 = _read_be32(v_abi_arg0) as u64
+		f_total_samples = v_abi_ret0
+		v_abi_arg0 = (&f_hdr as u64)
+		v_abi_arg0 += 8
+		v_abi_ret0 = _read_be64(v_abi_arg0) as u64
+		v_abi_s2 = v_abi_ret0
+		v_abi_s2 >>= 56
+		v_abi_s2 &= 0xFF
+		v_abi_s3 = v_abi_ret0
+		v_abi_s3 >>= 32
+		v_abi_s3 &= 0xFFFFFF
+		v_abi_s4 = v_abi_ret0
+		v_abi_s4 >>= 16
+		v_abi_s4 &= 0xFFFF
+		v_abi_t0 = v_abi_ret0
+		v_abi_t0 &= 0xFFFF
+		f_fsize_v = v_abi_t0
+	end
+	if state == 31 then
+		if (v_abi_s2 == 0) then state = 36 else state = 37 end
+		continue
+	end
+	if state == 36 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 76
+		continue
+	end
+	if state == 38 then
+		state = 35
+		continue
+	end
+	if state == 37 then
+		state = 35
+		continue
+	end
+	if state == 35 then
+		if (v_abi_s3 == 0) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 76
+		continue
+	end
+	if state == 42 then
+		state = 39
+		continue
+	end
+	if state == 41 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		if (v_abi_s4 == 0) then state = 44 else state = 45 end
+		continue
+	end
+	if state == 44 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 76
+		continue
+	end
+	if state == 46 then
+		state = 43
+		continue
+	end
+	if state == 45 then
+		state = 43
+		continue
+	end
+	if state == 43 then
+		v_abi_t0 = _QOA_FRAME_LEN
+	end
+	if state == 43 then
+		if (v_abi_s4 > v_abi_t0) then state = 48 else state = 49 end
+		continue
+	end
+	if state == 48 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 76
+		continue
+	end
+	if state == 50 then
+		state = 47
+		continue
+	end
+	if state == 49 then
+		state = 47
+		continue
+	end
+	if state == 47 then
+		v_abi_arg0 = v_abi_s4
+		v_abi_arg0 += 19
+		v_abi_arg1 = 20
+		v_abi_ret0 = _udiv64(v_abi_arg0, v_abi_arg1) as u64
+		v_abi_ret0 *= v_abi_s2
+		v_abi_ret0 <<= 3
+		v_abi_t0 = v_abi_s2
+		v_abi_t0 <<= 4
+		v_abi_ret0 += v_abi_t0
+		v_abi_ret0 += 8
+		v_abi_t1 = ((((&f_fsize_v as u64)) as *u64)[0] as u64)
+	end
+	if state == 47 then
+		if (v_abi_t1 ~= v_abi_ret0) then state = 52 else state = 53 end
+		continue
+	end
+	if state == 52 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 76
+		continue
+	end
+	if state == 54 then
+		state = 51
+		continue
+	end
+	if state == 53 then
+		state = 51
+		continue
+	end
+	if state == 51 then
+		v_abi_t0 = _QOA_DEC_PER_CH
+		v_abi_t0 *= v_abi_s2
+		v_abi_t0 += _QOA_SCRATCH_PAD
+		v_abi_t1 = ((((&f_scratch_len as u64)) as *u64)[0] as u64)
+	end
+	if state == 51 then
+		if (v_abi_t1 < v_abi_t0) then state = 56 else state = 57 end
+		continue
+	end
+	if state == 56 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 76
+		continue
+	end
+	if state == 58 then
+		state = 55
+		continue
+	end
+	if state == 57 then
+		state = 55
+		continue
+	end
+	if state == 55 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg0 += (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64)
+		v_abi_arg1 = v_abi_s3
+		v_abi_arg2 = v_abi_s2
+		v_abi_arg3 = at.SampleFormat.I16
+		v_abi_ret0 = pcm.format_init(v_abi_arg0 as *at.AudioFormat, v_abi_arg1 as u32, v_abi_arg2 as u32, v_abi_arg3 as u32) as u64
+	end
+	if state == 55 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 60 else state = 61 end
+		continue
+	end
+	if state == 60 then
+		state = 76
+		continue
+	end
+	if state == 62 then
+		state = 59
+		continue
+	end
+	if state == 61 then
+		state = 59
+		continue
+	end
+	if state == 59 then
+		v_abi_t0 = at.CodecId.QOA
+		local store_2 = (v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, codec) as u64)) as *u32
+		store_2[0] = v_abi_t0 as u32
+		v_abi_t0 = 0
+		v_abi_t1 = (((v_abi_s1 + (offsetof(at.ByteSource, seek) as u64)) as *u64)[0] as u64)
+	end
+	if state == 59 then
+		if (v_abi_t1 ~= 0) then state = 64 else state = 65 end
+		continue
+	end
+	if state == 64 then
+		v_abi_t1 = ((((&f_total_samples as u64)) as *u64)[0] as u64)
+	end
+	if state == 64 then
+		if (v_abi_t1 ~= 0) then state = 67 else state = 68 end
+		continue
+	end
+	if state == 67 then
+		v_abi_t0 = at.StreamFlags.SEEKABLE
+		state = 66
+		continue
+	end
+	if state == 68 then
+		state = 66
+		continue
+	end
+	if state == 66 then
+		state = 63
+		continue
+	end
+	if state == 65 then
+		state = 63
+		continue
+	end
+	if state == 63 then
+		local store_3 = (v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, flags) as u64)) as *u32
+		store_3[0] = v_abi_t0 as u32
+		v_abi_t0 = ((((&f_total_samples as u64)) as *u64)[0] as u64)
+		local store_4 = (v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, total_frames) as u64)) as *u64
+		store_4[0] = v_abi_t0 as u64
+		v_abi_arg0 = ((((&f_fsize_v as u64)) as *u64)[0] as u64)
+		v_abi_arg0 <<= 3
+		v_abi_arg0 *= v_abi_s3
+		v_abi_arg1 = v_abi_s4
+		v_abi_ret0 = _udiv64(v_abi_arg0, v_abi_arg1) as u64
+		local store_5 = (v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, bitrate_bps) as u64)) as *u32
+		store_5[0] = v_abi_ret0 as u32
+		local store_6 = (v_abi_s0 + (offsetof(QoaDecoder, src) as u64)) as *u64
+		store_6[0] = v_abi_s1 as u64
+		v_abi_t0 = ((((&f_scratch_buf as u64)) as *u64)[0] as u64)
+		local store_7 = (v_abi_s0 + (offsetof(QoaDecoder, scratch) as u64)) as *u64
+		store_7[0] = v_abi_t0 as u64
+		v_abi_t0 = ((((&f_scratch_len as u64)) as *u64)[0] as u64)
+		local store_8 = (v_abi_s0 + (offsetof(QoaDecoder, scratch_len) as u64)) as *u64
+		store_8[0] = v_abi_t0 as u64
+		v_abi_t0 = ((((&f_first_off as u64)) as *u64)[0] as u64)
+		local store_9 = (v_abi_s0 + (offsetof(QoaDecoder, first_frame_off) as u64)) as *u64
+		store_9[0] = v_abi_t0 as u64
+		v_abi_t0 = ((((&f_fsize_v as u64)) as *u64)[0] as u64)
+		local store_10 = (v_abi_s0 + (offsetof(QoaDecoder, first_fsize) as u64)) as *u32
+		store_10[0] = v_abi_t0 as u32
+		local store_11 = (v_abi_s0 + (offsetof(QoaDecoder, first_fsamples) as u64)) as *u32
+		store_11[0] = v_abi_s4 as u32
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg1 = v_abi_s4
+		v_abi_arg2 = ((((&f_fsize_v as u64)) as *u64)[0] as u64)
+		v_abi_ret0 = _decode_frame_body(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 70 else state = 71 end
+		continue
+	end
+	if state == 70 then
+		state = 76
+		continue
+	end
+	if state == 72 then
+		state = 69
+		continue
+	end
+	if state == 71 then
+		state = 69
+		continue
+	end
+	if state == 69 then
+		v_abi_t0 = 0
+	end
+	if state == 69 then
+		local store_12 = (v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32
+		store_12[0] = v_abi_t0 as u32
+	end
+	if state == 69 then
+		local store_13 = (v_abi_s0 + (offsetof(QoaDecoder, frame_len) as u64)) as *u32
+		store_13[0] = v_abi_s4 as u32
+	end
+	if state == 69 then
+		v_abi_t0 = 1
+	end
+	if state == 69 then
+		local store_14 = (v_abi_s0 + (offsetof(QoaDecoder, opened) as u64)) as *u32
+		store_14[0] = v_abi_t0 as u32
+	end
+	if state == 69 then
+		v_abi_arg0 = ((((&f_out_info as u64)) as *u64)[0] as u64)
+	end
+	if state == 69 then
+		if (v_abi_arg0 ~= 0) then state = 74 else state = 75 end
+		continue
+	end
+	if state == 74 then
+		v_abi_arg1 = v_abi_s0
+	end
+	if state == 74 then
+		v_abi_arg1 += (offsetof(QoaDecoder, info) as u64)
+	end
+	if state == 74 then
+		v_abi_arg2 = sizeof(at.StreamInfo) as u64
+	end
+	if state == 74 then
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	end
+	if state == 74 then
+		state = 73
+		continue
+	end
+	if state == 75 then
+		state = 73
+		continue
+	end
+	if state == 73 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 73 then
+		state = 76
+		continue
+	end
+	if state == 76 then
+		break
+	end
+	if state == 76 then
+		return v_abi_ret0 as i32
+	end
+	if state == 77 then
+		break
+	end
+	if state == 77 then
+		// align 16
+	end
+	if state == 77 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+	end
+export function read_i16(dec: *QoaDecoder, dst: *i16, max_frames: u32): isize
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = dst as u64
+	local v_abi_arg2: u64 = max_frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_pcm_base: u64
+	local f_take_v: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaDecoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 6 then
+		if (v_abi_arg2 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as isize
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_arg1 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_s3 = 0
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_s4 = v_abi_t0
+		v_abi_s4 <<= 1
+		v_abi_t1 = v_abi_t0
+		v_abi_t1 <<= 5
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaDecoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_t1 += v_abi_arg0
+		f_pcm_base = v_abi_t1
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_s2 > 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_len) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 19 then
+		if (v_abi_t0 >= v_abi_t1) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_ret0 = _decode_next_frame(v_abi_arg0) as u64
+	end
+	if state == 22 then
+		if (v_abi_ret0 == 0) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		state = 20
+		continue
+	end
+	if state == 27 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		if (v_abi_s3 > 0) then state = 32 else state = 33 end
+		continue
+	end
+	if state == 32 then
+		state = 20
+		continue
+	end
+	if state == 34 then
+		state = 31
+		continue
+	end
+	if state == 33 then
+		state = 31
+		continue
+	end
+	if state == 31 then
+		state = 39
+		continue
+	end
+	if state == 35 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 28 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_len) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 28 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_t1 -= v_abi_t0
+	end
+	if state == 21 then
+		if (v_abi_t1 > v_abi_s2) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_t1 = v_abi_s2
+	end
+	if state == 37 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		f_take_v = v_abi_t1
+	end
+	if state == 36 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 36 then
+		v_abi_arg1 = v_abi_t0
+	end
+	if state == 36 then
+		v_abi_arg1 *= v_abi_s4
+	end
+	if state == 36 then
+		v_abi_arg2 = ((((&f_pcm_base as u64)) as *u64)[0] as u64)
+	end
+	if state == 36 then
+		v_abi_arg1 += v_abi_arg2
+	end
+	if state == 36 then
+		v_abi_arg2 = v_abi_t1
+	end
+	if state == 36 then
+		v_abi_arg2 *= v_abi_s4
+	end
+	if state == 36 then
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	end
+	if state == 36 then
+		v_abi_t1 = ((((&f_take_v as u64)) as *u64)[0] as u64)
+	end
+	if state == 36 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 36 then
+		v_abi_t0 += v_abi_t1
+	end
+	if state == 36 then
+		local store_1 = (v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32
+		store_1[0] = v_abi_t0 as u32
+	end
+	if state == 36 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaDecoder, cur_frame) as u64)) as *u64)[0] as u64)
+	end
+	if state == 36 then
+		v_abi_t0 += v_abi_t1
+	end
+	if state == 36 then
+		local store_2 = (v_abi_s0 + (offsetof(QoaDecoder, cur_frame) as u64)) as *u64
+		store_2[0] = v_abi_t0 as u64
+	end
+	if state == 36 then
+		v_abi_t0 = v_abi_t1
+	end
+	if state == 36 then
+		v_abi_t0 *= v_abi_s4
+	end
+	if state == 36 then
+		v_abi_s1 += v_abi_t0
+	end
+	if state == 36 then
+		v_abi_s3 += v_abi_t1
+	end
+	if state == 36 then
+		v_abi_s2 -= v_abi_t1
+	end
+	if state == 36 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 20 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		break
+	end
+	if state == 39 then
+		return v_abi_ret0 as isize
+	end
+	if state == 40 then
+		break
+	end
+	if state == 40 then
+		// align 16
+	end
+	if state == 40 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+	end
+export function read_f32(dec: *QoaDecoder, dst: *f32, max_frames: u32): isize
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = dst as u64
+	local v_abi_arg2: u64 = max_frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_pcm_base: u64
+	local f_take_v: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaDecoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 6 then
+		if (v_abi_arg2 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as isize
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_arg1 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_s3 = 0
+		v_abi_s4 = (((((v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = v_abi_s4
+		v_abi_t1 <<= 5
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaDecoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_t1 += v_abi_t0
+		f_pcm_base = v_abi_t1
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_s2 > 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_len) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 19 then
+		if (v_abi_t0 >= v_abi_t1) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_ret0 = _decode_next_frame(v_abi_arg0) as u64
+	end
+	if state == 22 then
+		if (v_abi_ret0 == 0) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		state = 20
+		continue
+	end
+	if state == 27 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		if (v_abi_s3 > 0) then state = 32 else state = 33 end
+		continue
+	end
+	if state == 32 then
+		state = 20
+		continue
+	end
+	if state == 34 then
+		state = 31
+		continue
+	end
+	if state == 33 then
+		state = 31
+		continue
+	end
+	if state == 31 then
+		state = 47
+		continue
+	end
+	if state == 35 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_len) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_t1 -= v_abi_t0
+	end
+	if state == 21 then
+		if (v_abi_t1 > v_abi_s2) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_t1 = v_abi_s2
+		state = 36
+		continue
+	end
+	if state == 38 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		f_take_v = v_abi_t1
+		v_abi_arg0 = v_abi_s1
+		v_abi_arg1 = v_abi_t0
+		v_abi_arg1 *= v_abi_s4
+		v_abi_arg1 <<= 1
+		v_abi_arg2 = ((((&f_pcm_base as u64)) as *u64)[0] as u64)
+		v_abi_arg1 += v_abi_arg2
+		v_abi_arg2 = v_abi_t1
+		v_abi_arg2 *= v_abi_s4
+		v_abi_arg3 = at.SampleFormat.I16
+		v_abi_ret0 = pcm.to_f32(v_abi_arg0 as *f32, v_abi_arg1 as *const u8, v_abi_arg2 as usize, v_abi_arg3 as u32) as u64
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		if (v_abi_s3 > 0) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		state = 20
+		continue
+	end
+	if state == 45 then
+		state = 42
+		continue
+	end
+	if state == 44 then
+		state = 42
+		continue
+	end
+	if state == 42 then
+		state = 47
+		continue
+	end
+	if state == 46 then
+		state = 39
+		continue
+	end
+	if state == 41 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		v_abi_t1 = ((((&f_take_v as u64)) as *u64)[0] as u64)
+	end
+	if state == 39 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 39 then
+		v_abi_t0 += v_abi_t1
+	end
+	if state == 39 then
+		local store_1 = (v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32
+		store_1[0] = v_abi_t0 as u32
+	end
+	if state == 39 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaDecoder, cur_frame) as u64)) as *u64)[0] as u64)
+	end
+	if state == 39 then
+		v_abi_t0 += v_abi_t1
+	end
+	if state == 39 then
+		local store_2 = (v_abi_s0 + (offsetof(QoaDecoder, cur_frame) as u64)) as *u64
+		store_2[0] = v_abi_t0 as u64
+	end
+	if state == 39 then
+		v_abi_t0 = v_abi_t1
+	end
+	if state == 39 then
+		v_abi_t0 *= v_abi_s4
+	end
+	if state == 39 then
+		v_abi_t0 <<= 2
+	end
+	if state == 39 then
+		v_abi_s1 += v_abi_t0
+	end
+	if state == 39 then
+		v_abi_s3 += v_abi_t1
+	end
+	if state == 39 then
+		v_abi_s2 -= v_abi_t1
+	end
+	if state == 39 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 20 then
+		state = 47
+		continue
+	end
+	if state == 47 then
+		break
+	end
+	if state == 47 then
+		return v_abi_ret0 as isize
+	end
+	if state == 48 then
+		break
+	end
+	if state == 48 then
+		// align 16
+	end
+	if state == 48 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+	end
+export function seek(dec: *QoaDecoder, frame_idx: u64): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = frame_idx as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaDecoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(QoaDecoder, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.ByteSource, seek) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t1 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, total_frames) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		if (v_abi_t0 ~= 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		if (v_abi_s1 > v_abi_t0) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = at.Status.SEEK
+		state = 44
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		if (v_abi_s1 == v_abi_t0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		local store_1 = (v_abi_s0 + (offsetof(QoaDecoder, cur_frame) as u64)) as *u64
+		store_1[0] = v_abi_s1 as u64
+	end
+	if state == 26 then
+		v_abi_t1 = 0
+	end
+	if state == 26 then
+		local store_2 = (v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32
+		store_2[0] = v_abi_t1 as u32
+	end
+	if state == 26 then
+		local store_3 = (v_abi_s0 + (offsetof(QoaDecoder, frame_len) as u64)) as *u32
+		store_3[0] = v_abi_t1 as u32
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 26 then
+		state = 44
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 18 then
+		v_abi_arg1 = _QOA_FRAME_LEN
+	end
+	if state == 18 then
+		v_abi_ret0 = _udiv64(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 18 then
+		v_abi_s2 = v_abi_ret0
+	end
+	if state == 18 then
+		v_abi_t0 = _QOA_FRAME_LEN
+	end
+	if state == 18 then
+		v_abi_t0 *= v_abi_s2
+	end
+	if state == 18 then
+		v_abi_s3 = v_abi_s1
+	end
+	if state == 18 then
+		v_abi_s3 -= v_abi_t0
+	end
+	if state == 18 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaDecoder, info) as u64) + (offsetof(at.StreamInfo, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 18 then
+		v_abi_t1 = 2064
+	end
+	if state == 18 then
+		v_abi_t0 *= v_abi_t1
+	end
+	if state == 18 then
+		v_abi_t0 += 8
+	end
+	if state == 18 then
+		v_abi_t1 = v_abi_s2
+	end
+	if state == 18 then
+		v_abi_t1 *= v_abi_t0
+	end
+	if state == 18 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaDecoder, first_frame_off) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		v_abi_t1 += v_abi_t0
+	end
+	if state == 18 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaDecoder, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		v_abi_arg1 = v_abi_t1
+	end
+	if state == 18 then
+		v_abi_arg2 = at.SeekWhence.SET
+	end
+	if state == 18 then
+		v_abi_ret0 = astream.source_seek(v_abi_arg0 as *at.ByteSource, v_abi_arg1 as i64, v_abi_arg2 as u32) as u64
+	end
+	if state == 18 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = at.Status.SEEK
+	end
+	if state == 30 then
+		state = 44
+		continue
+	end
+	if state == 32 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		v_abi_t0 = _QOA_FRAME_LEN
+	end
+	if state == 29 then
+		v_abi_t0 *= v_abi_s2
+	end
+	if state == 29 then
+		local store_4 = (v_abi_s0 + (offsetof(QoaDecoder, cur_frame) as u64)) as *u64
+		store_4[0] = v_abi_t0 as u64
+	end
+	if state == 29 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 29 then
+		v_abi_ret0 = _decode_next_frame(v_abi_arg0) as u64
+	end
+	if state == 29 then
+		if ((v_abi_ret0 as i64) <= (0 as i64)) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		if (v_abi_ret0 == 0) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_ret0 = at.Status.SEEK
+	end
+	if state == 37 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		state = 44
+		continue
+	end
+	if state == 39 then
+		state = 33
+		continue
+	end
+	if state == 35 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaDecoder, frame_len) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 33 then
+		if (v_abi_s3 >= v_abi_t0) then state = 41 else state = 42 end
+		continue
+	end
+	if state == 41 then
+		v_abi_ret0 = at.Status.SEEK
+	end
+	if state == 41 then
+		state = 44
+		continue
+	end
+	if state == 43 then
+		state = 40
+		continue
+	end
+	if state == 42 then
+		state = 40
+		continue
+	end
+	if state == 40 then
+		local store_5 = (v_abi_s0 + (offsetof(QoaDecoder, frame_pos) as u64)) as *u32
+		store_5[0] = v_abi_s3 as u32
+	end
+	if state == 40 then
+		local store_6 = (v_abi_s0 + (offsetof(QoaDecoder, cur_frame) as u64)) as *u64
+		store_6[0] = v_abi_s1 as u64
+	end
+	if state == 40 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 40 then
+		state = 44
+		continue
+	end
+	if state == 44 then
+		break
+	end
+	if state == 44 then
+		return v_abi_ret0 as i32
+	end
+	if state == 45 then
+		break
+	end
+	if state == 45 then
+		// align 16
+	end
+	if state == 45 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function reset(dec: *QoaDecoder): i32
+	local v_abi_arg0: u64 = dec as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	v_abi_arg1 = 0
+	v_abi_ret0 = seek(v_abi_arg0 as *QoaDecoder, v_abi_arg1) as u64
+	return v_abi_ret0 as i32
+	// align 16
+	return v_abi_ret0 as i32
+end
+export function fill_decoder_ops(out_ops: *at.DecoderOps)
+	local v_abi_arg0: u64 = out_ops as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		return
+	end
+	v_abi_t0 = at.CodecId.QOA
+	local store_1 = (v_abi_arg0 + (offsetof(at.DecoderOps, codec_id) as u64)) as *u32
+	store_1[0] = v_abi_t0 as u32
+	v_abi_t0 = 0
+	local store_2 = (v_abi_arg0 + (offsetof(at.DecoderOps, _pad) as u64)) as *u32
+	store_2[0] = v_abi_t0 as u32
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, probe
+	]=]
+	local store_3 = (v_abi_arg0 + (offsetof(at.DecoderOps, probe) as u64)) as *u64
+	store_3[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, query_scratch
+	]=]
+	local store_4 = (v_abi_arg0 + (offsetof(at.DecoderOps, query_scratch) as u64)) as *u64
+	store_4[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, open
+	]=]
+	local store_5 = (v_abi_arg0 + (offsetof(at.DecoderOps, open) as u64)) as *u64
+	store_5[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, read_f32
+	]=]
+	local store_6 = (v_abi_arg0 + (offsetof(at.DecoderOps, read_f32) as u64)) as *u64
+	store_6[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, read_i16
+	]=]
+	local store_7 = (v_abi_arg0 + (offsetof(at.DecoderOps, read_i16) as u64)) as *u64
+	store_7[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, seek
+	]=]
+	local store_8 = (v_abi_arg0 + (offsetof(at.DecoderOps, seek) as u64)) as *u64
+	store_8[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, reset
+	]=]
+	local store_9 = (v_abi_arg0 + (offsetof(at.DecoderOps, reset) as u64)) as *u64
+	store_9[0] = v_abi_t0 as u64
+	return
+	// align 16
+end
+export function enc_query_scratch(cfg: *const at.EncoderConfig): usize
+	local v_abi_arg0: u64 = cfg as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	v_abi_t0 = 2
+	if (v_abi_arg0 ~= 0) then
+		v_abi_ret0 = (((((v_abi_arg0 + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		if (v_abi_ret0 ~= 0) then
+			v_abi_t0 = v_abi_ret0
+		end
+	end
+	v_abi_ret0 = _QOA_ENC_PER_CH
+	v_abi_ret0 *= v_abi_t0
+	v_abi_ret0 += _QOA_SCRATCH_PAD
+	return v_abi_ret0 as usize
+	// align 16
+	return v_abi_ret0 as usize
+	end
+export function enc_open(enc: *QoaEncoder, sink: *at.ByteSink, cfg: *const at.EncoderConfig, scratch: *const at.ScratchSlice): i32
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_arg1: u64 = sink as u64
+	local v_abi_arg2: u64 = cfg as u64
+	local v_abi_arg3: u64 = scratch as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_hdr: [8]u8
+	local f_scratch_len: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg2 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_arg3 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_t0 = (((v_abi_arg3 + (offsetof(at.ScratchSlice, buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		if (v_abi_t0 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_s4 = (((v_abi_arg3 + (offsetof(at.ScratchSlice, buf) as u64)) as *u64)[0] as u64)
+		v_abi_t0 = (((v_abi_arg3 + (offsetof(at.ScratchSlice, len) as u64)) as *u64)[0] as u64)
+		f_scratch_len = v_abi_t0
+		v_abi_s3 = (((((v_abi_s2 + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 18 then
+		if (v_abi_s3 == 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 58
+		continue
+	end
+	if state == 25 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		if (v_abi_s3 > 255) then state = 27 else state = 28 end
+		continue
+	end
+	if state == 27 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		state = 58
+		continue
+	end
+	if state == 29 then
+		state = 26
+		continue
+	end
+	if state == 28 then
+		state = 26
+		continue
+	end
+	if state == 26 then
+		v_abi_t0 = (((((v_abi_s2 + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, sample_rate) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 26 then
+		if (v_abi_t0 == 0) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 58
+		continue
+	end
+	if state == 33 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		v_abi_t1 = 0xFFFFFF
+	end
+	if state == 30 then
+		if (v_abi_t0 > v_abi_t1) then state = 35 else state = 36 end
+		continue
+	end
+	if state == 35 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		state = 58
+		continue
+	end
+	if state == 37 then
+		state = 34
+		continue
+	end
+	if state == 36 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		v_abi_t0 = _QOA_ENC_PER_CH
+		v_abi_t0 *= v_abi_s3
+		v_abi_t0 += _QOA_SCRATCH_PAD
+		v_abi_t1 = ((((&f_scratch_len as u64)) as *u64)[0] as u64)
+	end
+	if state == 34 then
+		if (v_abi_t1 < v_abi_t0) then state = 39 else state = 40 end
+		continue
+	end
+	if state == 39 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 58
+		continue
+	end
+	if state == 41 then
+		state = 38
+		continue
+	end
+	if state == 40 then
+		state = 38
+		continue
+	end
+	if state == 38 then
+		v_abi_t0 = 0
+		v_abi_t1 = 0
+		state = 42
+		continue
+	end
+	if state == 42 then
+		if (v_abi_t1 < sizeof(QoaEncoder) as u64) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		local store_1 = (v_abi_s0 + v_abi_t1) as *u64
+		store_1[0] = v_abi_t0 as u64
+		v_abi_t1 += 8
+		state = 42
+		continue
+	end
+	if state == 44 then
+		v_abi_arg0 = v_abi_s1
+		v_abi_ret0 = astream.sink_tell(v_abi_arg0 as *at.ByteSink) as u64
+	end
+	if state == 44 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 46 else state = 47 end
+		continue
+	end
+	if state == 46 then
+		v_abi_ret0 = 0
+		state = 45
+		continue
+	end
+	if state == 47 then
+		state = 45
+		continue
+	end
+	if state == 45 then
+		local store_2 = (v_abi_s0 + (offsetof(QoaEncoder, header_off) as u64)) as *u64
+		store_2[0] = v_abi_ret0 as u64
+		local store_3 = (v_abi_s0 + (offsetof(QoaEncoder, sink) as u64)) as *u64
+		store_3[0] = v_abi_s1 as u64
+		local store_4 = (v_abi_s0 + (offsetof(QoaEncoder, scratch) as u64)) as *u64
+		store_4[0] = v_abi_s4 as u64
+		v_abi_t0 = ((((&f_scratch_len as u64)) as *u64)[0] as u64)
+		local store_5 = (v_abi_s0 + (offsetof(QoaEncoder, scratch_len) as u64)) as *u64
+		store_5[0] = v_abi_t0 as u64
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg0 += (offsetof(QoaEncoder, cfg) as u64)
+		v_abi_arg1 = v_abi_s2
+		v_abi_arg2 = sizeof(at.EncoderConfig) as u64
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+		v_abi_arg0 = v_abi_s4
+		v_abi_arg1 = 0
+		state = 48
+		continue
+	end
+	if state == 48 then
+		if (v_abi_arg1 < v_abi_s3) then state = 49 else state = 50 end
+		continue
+	end
+	if state == 49 then
+		v_abi_t0 = 0
+		local store_6 = (v_abi_arg0) as *u64
+		store_6[0] = v_abi_t0 as u64
+		local store_7 = (v_abi_arg0 + 8) as *u64
+		store_7[0] = v_abi_t0 as u64
+		local store_8 = (v_abi_arg0 + 16) as *u64
+		store_8[0] = v_abi_t0 as u64
+		v_abi_t0 = (-8192 as u64)
+		local store_9 = (v_abi_arg0 + 24) as *u32
+		store_9[0] = v_abi_t0 as u32
+		v_abi_t0 = 16384
+		local store_10 = (v_abi_arg0 + 28) as *u32
+		store_10[0] = v_abi_t0 as u32
+		v_abi_arg0 += 32
+		v_abi_arg1 += 1
+		state = 48
+		continue
+	end
+	if state == 50 then
+		v_abi_arg0 = _QOA_DEC_PER_CH
+		v_abi_arg0 *= v_abi_s3
+		v_abi_arg0 += v_abi_s4
+		v_abi_arg1 = 0
+		v_abi_t0 = 0
+		state = 51
+		continue
+	end
+	if state == 51 then
+		if (v_abi_arg1 < v_abi_s3) then state = 52 else state = 53 end
+		continue
+	end
+	if state == 52 then
+		local store_11 = (v_abi_arg0 + v_abi_arg1) as *u8
+		store_11[0] = v_abi_t0 as u8
+	end
+	if state == 52 then
+		v_abi_arg1 += 1
+	end
+	if state == 52 then
+		state = 51
+		continue
+	end
+	if state == 53 then
+		v_abi_arg0 = (&f_hdr as u64)
+	end
+	if state == 53 then
+		v_abi_arg1 = _QOA_MAGIC
+	end
+	if state == 53 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 53 then
+		v_abi_arg0 = (&f_hdr as u64)
+	end
+	if state == 53 then
+		v_abi_arg0 += 4
+	end
+	if state == 53 then
+		v_abi_arg1 = 0
+	end
+	if state == 53 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 53 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 53 then
+		v_abi_arg1 = (&f_hdr as u64)
+	end
+	if state == 53 then
+		v_abi_arg2 = 8
+	end
+	if state == 53 then
+		v_abi_ret0 = astream.sink_write_all(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as *const u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 53 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 55 else state = 56 end
+		continue
+	end
+	if state == 55 then
+		state = 58
+		continue
+	end
+	if state == 57 then
+		state = 54
+		continue
+	end
+	if state == 56 then
+		state = 54
+		continue
+	end
+	if state == 54 then
+		v_abi_t0 = 1
+	end
+	if state == 54 then
+		local store_12 = (v_abi_s0 + (offsetof(QoaEncoder, opened) as u64)) as *u32
+		store_12[0] = v_abi_t0 as u32
+	end
+	if state == 54 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 54 then
+		state = 58
+		continue
+	end
+	if state == 58 then
+		break
+	end
+	if state == 58 then
+		return v_abi_ret0 as i32
+	end
+	if state == 59 then
+		break
+	end
+	if state == 59 then
+		// align 16
+	end
+	if state == 59 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+	end
+export function enc_write_i16(enc: *QoaEncoder, src: *const i16, frames: u32): isize
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_pcm_base: u64
+	local f_take_v: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaEncoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaEncoder, finished) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 6 then
+		if (v_abi_t0 ~= 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 10 then
+		if (v_abi_arg2 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as isize
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_arg1 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_s3 = 0
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_s4 = v_abi_t0
+		v_abi_s4 <<= 1
+		v_abi_t1 = v_abi_t0
+		v_abi_t1 <<= 5
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaEncoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_t1 += v_abi_arg0
+		f_pcm_base = v_abi_t1
+		state = 22
+		continue
+	end
+	if state == 22 then
+		if (v_abi_s2 > 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaEncoder, buf_frames) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = _QOA_FRAME_LEN
+		v_abi_t1 -= v_abi_t0
+	end
+	if state == 23 then
+		if (v_abi_t1 > v_abi_s2) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_t1 = v_abi_s2
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		f_take_v = v_abi_t1
+		v_abi_arg0 = v_abi_t0
+		v_abi_arg0 *= v_abi_s4
+		v_abi_arg1 = ((((&f_pcm_base as u64)) as *u64)[0] as u64)
+		v_abi_arg0 += v_abi_arg1
+		v_abi_arg1 = v_abi_s1
+		v_abi_arg2 = v_abi_t1
+		v_abi_arg2 *= v_abi_s4
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+		v_abi_t1 = ((((&f_take_v as u64)) as *u64)[0] as u64)
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaEncoder, buf_frames) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t0 += v_abi_t1
+		local store_1 = (v_abi_s0 + (offsetof(QoaEncoder, buf_frames) as u64)) as *u32
+		store_1[0] = v_abi_t0 as u32
+		v_abi_arg0 = v_abi_t1
+		v_abi_arg0 *= v_abi_s4
+		v_abi_s1 += v_abi_arg0
+		v_abi_s3 += v_abi_t1
+		v_abi_s2 -= v_abi_t1
+		v_abi_t1 = _QOA_FRAME_LEN
+		if (v_abi_t0 == v_abi_t1) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 29 then
+		v_abi_ret0 = _enc_flush_frame(v_abi_arg0) as u64
+	end
+	if state == 29 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 32 else state = 33 end
+		continue
+	end
+	if state == 32 then
+		state = 35
+		continue
+	end
+	if state == 34 then
+		state = 31
+		continue
+	end
+	if state == 33 then
+		state = 31
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 24 then
+		state = 35
+		continue
+	end
+	if state == 35 then
+		break
+	end
+	if state == 35 then
+		return v_abi_ret0 as isize
+	end
+	if state == 36 then
+		break
+	end
+	if state == 36 then
+		// align 16
+	end
+	if state == 36 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+	end
+export function enc_write_f32(enc: *QoaEncoder, src: *const f32, frames: u32): isize
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_pcm_base: u64
+	local f_take_v: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaEncoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaEncoder, finished) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 6 then
+		if (v_abi_t0 ~= 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 10 then
+		if (v_abi_arg2 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as isize
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_arg1 == 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_s3 = 0
+		v_abi_s4 = (((((v_abi_s0 + (offsetof(QoaEncoder, cfg) as u64) + (offsetof(at.EncoderConfig, format) as u64) + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = v_abi_s4
+		v_abi_t1 <<= 5
+		v_abi_t0 = (((v_abi_s0 + (offsetof(QoaEncoder, scratch) as u64)) as *u64)[0] as u64)
+		v_abi_t1 += v_abi_t0
+		f_pcm_base = v_abi_t1
+		state = 22
+		continue
+	end
+	if state == 22 then
+		if (v_abi_s2 > 0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaEncoder, buf_frames) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t1 = _QOA_FRAME_LEN
+		v_abi_t1 -= v_abi_t0
+	end
+	if state == 23 then
+		if (v_abi_t1 > v_abi_s2) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_t1 = v_abi_s2
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		f_take_v = v_abi_t1
+		v_abi_arg0 = v_abi_t0
+		v_abi_arg0 *= v_abi_s4
+		v_abi_arg0 <<= 1
+		v_abi_arg1 = ((((&f_pcm_base as u64)) as *u64)[0] as u64)
+		v_abi_arg0 += v_abi_arg1
+		v_abi_arg1 = v_abi_s1
+		v_abi_arg2 = v_abi_t1
+		v_abi_arg2 *= v_abi_s4
+		v_abi_arg3 = at.SampleFormat.I16
+		v_abi_ret0 = pcm.from_f32(v_abi_arg0 as *u8, v_abi_arg1 as *const f32, v_abi_arg2 as usize, v_abi_arg3 as u32) as u64
+	end
+	if state == 25 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		state = 39
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_t1 = ((((&f_take_v as u64)) as *u64)[0] as u64)
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaEncoder, buf_frames) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		v_abi_t0 += v_abi_t1
+		local store_1 = (v_abi_s0 + (offsetof(QoaEncoder, buf_frames) as u64)) as *u32
+		store_1[0] = v_abi_t0 as u32
+		v_abi_arg0 = v_abi_t1
+		v_abi_arg0 *= v_abi_s4
+		v_abi_arg0 <<= 2
+		v_abi_s1 += v_abi_arg0
+		v_abi_s3 += v_abi_t1
+		v_abi_s2 -= v_abi_t1
+		v_abi_t1 = _QOA_FRAME_LEN
+		if (v_abi_t0 == v_abi_t1) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 33 then
+		v_abi_ret0 = _enc_flush_frame(v_abi_arg0) as u64
+	end
+	if state == 33 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 36 else state = 37 end
+		continue
+	end
+	if state == 36 then
+		state = 39
+		continue
+	end
+	if state == 38 then
+		state = 35
+		continue
+	end
+	if state == 37 then
+		state = 35
+		continue
+	end
+	if state == 35 then
+		state = 32
+		continue
+	end
+	if state == 34 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		v_abi_ret0 = v_abi_s3
+	end
+	if state == 24 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		break
+	end
+	if state == 39 then
+		return v_abi_ret0 as isize
+	end
+	if state == 40 then
+		break
+	end
+	if state == 40 then
+		// align 16
+	end
+	if state == 40 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as isize
+	end
+export function enc_finish(enc: *QoaEncoder): i32
+	local v_abi_arg0: u64 = enc as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local f_buf4: [4]u8
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaEncoder, opened) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((((v_abi_arg0 + (offsetof(QoaEncoder, finished) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 6 then
+		if (v_abi_t0 ~= 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.OK
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_t0 = (((((v_abi_s0 + (offsetof(QoaEncoder, buf_frames) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 10 then
+		if (v_abi_t0 ~= 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_ret0 = _enc_flush_frame(v_abi_arg0) as u64
+	end
+	if state == 15 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		state = 33
+		continue
+	end
+	if state == 20 then
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaEncoder, sink) as u64)) as *u64)[0] as u64)
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSink, seek) as u64)) as *u64)[0] as u64)
+		if (v_abi_t0 ~= 0) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = astream.sink_tell(v_abi_arg0 as *at.ByteSink) as u64
+	end
+	if state == 22 then
+		v_abi_s1 = v_abi_ret0
+	end
+	if state == 22 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaEncoder, sink) as u64)) as *u64)[0] as u64)
+	end
+	if state == 22 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(QoaEncoder, header_off) as u64)) as *u64)[0] as u64)
+	end
+	if state == 22 then
+		v_abi_arg1 += 4
+	end
+	if state == 22 then
+		v_abi_arg2 = at.SeekWhence.SET
+	end
+	if state == 22 then
+		v_abi_ret0 = astream.sink_seek(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as i64, v_abi_arg2 as u32) as u64
+	end
+	if state == 22 then
+		if ((v_abi_ret0 as i64) >= (0 as i64)) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(QoaEncoder, total_frames) as u64)) as *u64)[0] as u64)
+	end
+	if state == 25 then
+		v_abi_t0 = v_abi_arg1
+	end
+	if state == 25 then
+		v_abi_t0 >>= 32
+	end
+	if state == 25 then
+		if (v_abi_t0 ~= 0) then state = 28 else state = 29 end
+		continue
+	end
+	if state == 28 then
+		v_abi_arg1 = 0
+	end
+	if state == 28 then
+		state = 27
+		continue
+	end
+	if state == 29 then
+		state = 27
+		continue
+	end
+	if state == 27 then
+		v_abi_arg0 = (&f_buf4 as u64)
+	end
+	if state == 27 then
+		_write_be32(v_abi_arg0, v_abi_arg1)
+	end
+	if state == 27 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaEncoder, sink) as u64)) as *u64)[0] as u64)
+	end
+	if state == 27 then
+		v_abi_arg1 = (&f_buf4 as u64)
+	end
+	if state == 27 then
+		v_abi_arg2 = 4
+	end
+	if state == 27 then
+		v_abi_ret0 = astream.sink_write_all(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as *const u8, v_abi_arg2 as usize) as u64
+	end
+	if state == 27 then
+		if ((v_abi_s1 as i64) >= (0 as i64)) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(QoaEncoder, sink) as u64)) as *u64)[0] as u64)
+	end
+	if state == 31 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 31 then
+		v_abi_arg2 = at.SeekWhence.SET
+	end
+	if state == 31 then
+		v_abi_ret0 = astream.sink_seek(v_abi_arg0 as *at.ByteSink, v_abi_arg1 as i64, v_abi_arg2 as u32) as u64
+	end
+	if state == 31 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_t0 = 1
+	end
+	if state == 21 then
+		local store_1 = (v_abi_s0 + (offsetof(QoaEncoder, finished) as u64)) as *u32
+		store_1[0] = v_abi_t0 as u32
+	end
+	if state == 21 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 21 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		break
+	end
+	if state == 33 then
+		return v_abi_ret0 as i32
+	end
+	if state == 34 then
+		break
+	end
+	if state == 34 then
+		// align 16
+	end
+	if state == 34 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function fill_encoder_ops(out_ops: *at.EncoderOps)
+	local v_abi_arg0: u64 = out_ops as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		return
+	end
+	v_abi_t0 = at.CodecId.QOA
+	local store_1 = (v_abi_arg0 + (offsetof(at.EncoderOps, codec_id) as u64)) as *u32
+	store_1[0] = v_abi_t0 as u32
+	v_abi_t0 = 0
+	local store_2 = (v_abi_arg0 + (offsetof(at.EncoderOps, _pad) as u64)) as *u32
+	store_2[0] = v_abi_t0 as u32
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_query_scratch
+	]=]
+	local store_3 = (v_abi_arg0 + (offsetof(at.EncoderOps, query_scratch) as u64)) as *u64
+	store_3[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_open
+	]=]
+	local store_4 = (v_abi_arg0 + (offsetof(at.EncoderOps, open) as u64)) as *u64
+	store_4[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_write_f32
+	]=]
+	local store_5 = (v_abi_arg0 + (offsetof(at.EncoderOps, write_f32) as u64)) as *u64
+	store_5[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_write_i16
+	]=]
+	local store_6 = (v_abi_arg0 + (offsetof(at.EncoderOps, write_i16) as u64)) as *u64
+	store_6[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, enc_finish
+	]=]
+	local store_7 = (v_abi_arg0 + (offsetof(at.EncoderOps, finish) as u64)) as *u64
+	store_7[0] = v_abi_t0 as u64
+	return
+end
+	end

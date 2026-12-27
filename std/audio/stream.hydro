@@ -1,0 +1,2988 @@
+module_version 1, 0, 0
+import "types.asm" as at
+import "std/atomic.asm" as atom
+asm [=[
+contract cb_io_1
+	callback
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+]=]
+asm [=[
+contract cb_io_3
+	callback
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+]=]
+region text
+function _copy_bytes(p0: u64, p1: u64, p2: u64)
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg2 == 0) then
+		return
+	end
+	v_abi_t0 = 0
+	while (v_abi_arg2 >= 8) do
+		v_abi_t1 = (((v_abi_arg1 + v_abi_t0) as *u64)[0] as u64)
+		local store_1 = (v_abi_arg0 + v_abi_t0) as *u64
+		store_1[0] = v_abi_t1 as u64
+		v_abi_t0 += 8
+		v_abi_arg2 -= 8
+	end
+	while (v_abi_arg2 > 0) do
+		v_abi_t1 = (((v_abi_arg1 + v_abi_t0) as *u8)[0] as u64)
+		local store_2 = (v_abi_arg0 + v_abi_t0) as *u8
+		store_2[0] = v_abi_t1 as u8
+		v_abi_t0 += 1
+		v_abi_arg2 -= 1
+	end
+	return
+end
+function _mem_source_read(p0: u64, p1: u64, p2: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if (v_abi_arg2 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.MemSource, pos) as u64)) as *u64)[0] as u64)
+	v_abi_t1 = (((v_abi_arg0 + (offsetof(at.MemSource, len) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 >= v_abi_t1) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	v_abi_t1 -= v_abi_t0
+	if (v_abi_arg2 > v_abi_t1) then
+		v_abi_arg2 = v_abi_t1
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_s1 = v_abi_t0
+	v_abi_s2 = v_abi_arg2
+	v_abi_t1 = (((v_abi_s0 + (offsetof(at.MemSource, data) as u64)) as *u64)[0] as u64)
+	v_abi_t1 += v_abi_s1
+	v_abi_arg0 = v_abi_arg1
+	v_abi_arg1 = v_abi_t1
+	v_abi_arg2 = v_abi_s2
+	_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	v_abi_s1 += v_abi_s2
+	local store_1 = (v_abi_s0 + (offsetof(at.MemSource, pos) as u64)) as *u64
+	store_1[0] = v_abi_s1 as u64
+	v_abi_ret0 = v_abi_s2
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+function _mem_source_seek(p0: u64, p1: u64, p2: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_t1 = (((v_abi_arg0 + (offsetof(at.MemSource, len) as u64)) as *u64)[0] as u64)
+	if (v_abi_arg2 == at.SeekWhence.SET) then
+		v_abi_t0 = 0
+	else
+		if (v_abi_arg2 == at.SeekWhence.CUR) then
+			v_abi_t0 = (((v_abi_arg0 + (offsetof(at.MemSource, pos) as u64)) as *u64)[0] as u64)
+		else
+			if (v_abi_arg2 == at.SeekWhence.END) then
+				v_abi_t0 = v_abi_t1
+			else
+				v_abi_ret0 = at.Status.SEEK
+				return v_abi_ret0 as u64
+			end
+		end
+	end
+	if ((v_abi_arg1 as i64) >= (0 as i64)) then
+		v_abi_arg1 += v_abi_t0
+		if (v_abi_arg1 < v_abi_t0) then
+			v_abi_ret0 = at.Status.SEEK
+			return v_abi_ret0 as u64
+		end
+		if (v_abi_arg1 > v_abi_t1) then
+			v_abi_ret0 = at.Status.SEEK
+			return v_abi_ret0 as u64
+		end
+		v_abi_t0 = v_abi_arg1
+	else
+		v_abi_arg2 = 0
+		v_abi_arg2 -= v_abi_arg1
+		if (v_abi_arg2 > v_abi_t0) then
+			v_abi_ret0 = at.Status.SEEK
+			return v_abi_ret0 as u64
+		end
+		v_abi_t0 -= v_abi_arg2
+		if (v_abi_t0 > v_abi_t1) then
+			v_abi_ret0 = at.Status.SEEK
+			return v_abi_ret0 as u64
+		end
+	end
+	local store_1 = (v_abi_arg0 + (offsetof(at.MemSource, pos) as u64)) as *u64
+	store_1[0] = v_abi_t0 as u64
+	v_abi_ret0 = v_abi_t0
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+function _mem_source_tell(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_ret0 = (((v_abi_arg0 + (offsetof(at.MemSource, pos) as u64)) as *u64)[0] as u64)
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+function _mem_source_size(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_ret0 = (((v_abi_arg0 + (offsetof(at.MemSource, len) as u64)) as *u64)[0] as u64)
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+function _mem_sink_write(p0: u64, p1: u64, p2: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if (v_abi_arg2 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.MemSink, pos) as u64)) as *u64)[0] as u64)
+	v_abi_t1 = (((v_abi_arg0 + (offsetof(at.MemSink, cap) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 > v_abi_t1) then
+		v_abi_ret0 = at.Status.BUFFER
+		return v_abi_ret0 as u64
+	end
+	v_abi_t1 -= v_abi_t0
+	if (v_abi_arg2 > v_abi_t1) then
+		v_abi_ret0 = at.Status.BUFFER
+		return v_abi_ret0 as u64
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_s1 = v_abi_t0
+	v_abi_s2 = v_abi_arg2
+	v_abi_t1 = (((v_abi_s0 + (offsetof(at.MemSink, data) as u64)) as *u64)[0] as u64)
+	v_abi_t1 += v_abi_s1
+	v_abi_arg0 = v_abi_t1
+	v_abi_arg2 = v_abi_s2
+	_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	v_abi_s1 += v_abi_s2
+	local store_1 = (v_abi_s0 + (offsetof(at.MemSink, pos) as u64)) as *u64
+	store_1[0] = v_abi_s1 as u64
+	v_abi_t0 = (((v_abi_s0 + (offsetof(at.MemSink, written) as u64)) as *u64)[0] as u64)
+	if (v_abi_s1 > v_abi_t0) then
+		local store_2 = (v_abi_s0 + (offsetof(at.MemSink, written) as u64)) as *u64
+		store_2[0] = v_abi_s1 as u64
+	end
+	v_abi_ret0 = v_abi_s2
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+function _mem_sink_seek(p0: u64, p1: u64, p2: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_t1 = (((v_abi_arg0 + (offsetof(at.MemSink, cap) as u64)) as *u64)[0] as u64)
+	if (v_abi_arg2 == at.SeekWhence.SET) then
+		v_abi_t0 = 0
+	else
+		if (v_abi_arg2 == at.SeekWhence.CUR) then
+			v_abi_t0 = (((v_abi_arg0 + (offsetof(at.MemSink, pos) as u64)) as *u64)[0] as u64)
+		else
+			if (v_abi_arg2 == at.SeekWhence.END) then
+				v_abi_t0 = (((v_abi_arg0 + (offsetof(at.MemSink, written) as u64)) as *u64)[0] as u64)
+			else
+				v_abi_ret0 = at.Status.SEEK
+				return v_abi_ret0 as u64
+			end
+		end
+	end
+	if ((v_abi_arg1 as i64) >= (0 as i64)) then
+		v_abi_arg1 += v_abi_t0
+		if (v_abi_arg1 < v_abi_t0) then
+			v_abi_ret0 = at.Status.SEEK
+			return v_abi_ret0 as u64
+		end
+		if (v_abi_arg1 > v_abi_t1) then
+			v_abi_ret0 = at.Status.SEEK
+			return v_abi_ret0 as u64
+		end
+		v_abi_t0 = v_abi_arg1
+	else
+		v_abi_arg2 = 0
+		v_abi_arg2 -= v_abi_arg1
+		if (v_abi_arg2 > v_abi_t0) then
+			v_abi_ret0 = at.Status.SEEK
+			return v_abi_ret0 as u64
+		end
+		v_abi_t0 -= v_abi_arg2
+		if (v_abi_t0 > v_abi_t1) then
+			v_abi_ret0 = at.Status.SEEK
+			return v_abi_ret0 as u64
+		end
+	end
+	local store_1 = (v_abi_arg0 + (offsetof(at.MemSink, pos) as u64)) as *u64
+	store_1[0] = v_abi_t0 as u64
+	v_abi_ret0 = v_abi_t0
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+function _mem_sink_tell(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_ret0 = (((v_abi_arg0 + (offsetof(at.MemSink, pos) as u64)) as *u64)[0] as u64)
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+function _mem_sink_flush(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_ret0 = at.Status.OK
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+function _byte_ring_read(p0: u64, p1: u64, p2: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if (v_abi_arg2 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteRing, count) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_t1 = (((((v_abi_arg0 + (offsetof(at.ByteRing, eof) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+		if (v_abi_t1 ~= 0) then
+			v_abi_ret0 = 0
+		else
+			v_abi_ret0 = at.Status.NEED_MORE
+		end
+		return v_abi_ret0 as u64
+	end
+	if (v_abi_arg2 > v_abi_t0) then
+		v_abi_arg2 = v_abi_t0
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_s1 = v_abi_arg1
+	v_abi_s2 = v_abi_arg2
+	v_abi_s4 = (((v_abi_s0 + (offsetof(at.ByteRing, read_pos) as u64)) as *u64)[0] as u64)
+	v_abi_t0 = (((v_abi_s0 + (offsetof(at.ByteRing, cap) as u64)) as *u64)[0] as u64)
+	v_abi_s3 = v_abi_t0
+	v_abi_s3 -= v_abi_s4
+	if (v_abi_s3 > v_abi_s2) then
+		v_abi_s3 = v_abi_s2
+	end
+	v_abi_arg0 = v_abi_s1
+	v_abi_arg1 = (((v_abi_s0 + (offsetof(at.ByteRing, buf) as u64)) as *u64)[0] as u64)
+	v_abi_arg1 += v_abi_s4
+	v_abi_arg2 = v_abi_s3
+	_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	v_abi_t1 = v_abi_s2
+	v_abi_t1 -= v_abi_s3
+	if (v_abi_t1 > 0) then
+		v_abi_arg0 = v_abi_s1
+		v_abi_arg0 += v_abi_s3
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(at.ByteRing, buf) as u64)) as *u64)[0] as u64)
+		v_abi_arg2 = v_abi_t1
+		v_abi_s4 = v_abi_t1
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	else
+		v_abi_s4 += v_abi_s3
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.ByteRing, cap) as u64)) as *u64)[0] as u64)
+		if (v_abi_s4 == v_abi_t0) then
+			v_abi_s4 = 0
+		end
+	end
+	local store_1 = (v_abi_s0 + (offsetof(at.ByteRing, read_pos) as u64)) as *u64
+	store_1[0] = v_abi_s4 as u64
+	v_abi_t0 = (((v_abi_s0 + (offsetof(at.ByteRing, count) as u64)) as *u64)[0] as u64)
+	v_abi_t0 -= v_abi_s2
+	local store_2 = (v_abi_s0 + (offsetof(at.ByteRing, count) as u64)) as *u64
+	store_2[0] = v_abi_t0 as u64
+	v_abi_t1 = (((v_abi_s0 + (offsetof(at.ByteRing, total_read) as u64)) as *u64)[0] as u64)
+	v_abi_t1 += v_abi_s2
+	local store_3 = (v_abi_s0 + (offsetof(at.ByteRing, total_read) as u64)) as *u64
+	store_3[0] = v_abi_t1 as u64
+	v_abi_ret0 = v_abi_s2
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+function _byte_ring_tell(p0: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_ret0 = (((v_abi_arg0 + (offsetof(at.ByteRing, total_read) as u64)) as *u64)[0] as u64)
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+export function mem_source_init(ms: *at.MemSource, src: *at.ByteSource, data: *const u8, len: usize): i32
+	local v_abi_arg0: u64 = ms as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = data as u64
+	local v_abi_arg3: u64 = len as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg3 ~= 0) then
+		if (v_abi_arg2 == 0) then
+			v_abi_ret0 = at.Status.INVALID
+			return v_abi_ret0 as i32
+		end
+	end
+	local store_1 = (v_abi_arg0 + (offsetof(at.MemSource, data) as u64)) as *u64
+	store_1[0] = v_abi_arg2 as u64
+	local store_2 = (v_abi_arg0 + (offsetof(at.MemSource, len) as u64)) as *u64
+	store_2[0] = v_abi_arg3 as u64
+	v_abi_t0 = 0
+	local store_3 = (v_abi_arg0 + (offsetof(at.MemSource, pos) as u64)) as *u64
+	store_3[0] = v_abi_t0 as u64
+	local store_4 = (v_abi_arg0 + 24) as *u64
+	store_4[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _mem_source_read
+	]=]
+	local store_5 = (v_abi_arg1 + (offsetof(at.ByteSource, read) as u64)) as *u64
+	store_5[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _mem_source_seek
+	]=]
+	local store_6 = (v_abi_arg1 + (offsetof(at.ByteSource, seek) as u64)) as *u64
+	store_6[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _mem_source_tell
+	]=]
+	local store_7 = (v_abi_arg1 + (offsetof(at.ByteSource, tell) as u64)) as *u64
+	store_7[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _mem_source_size
+	]=]
+	local store_8 = (v_abi_arg1 + (offsetof(at.ByteSource, size) as u64)) as *u64
+	store_8[0] = v_abi_t0 as u64
+	local store_9 = (v_abi_arg1 + (offsetof(at.ByteSource, ctx) as u64)) as *u64
+	store_9[0] = v_abi_arg0 as u64
+	v_abi_ret0 = at.Status.OK
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+end
+export function mem_sink_init(ms: *at.MemSink, sink: *at.ByteSink, data: *u8, cap: usize): i32
+	local v_abi_arg0: u64 = ms as u64
+	local v_abi_arg1: u64 = sink as u64
+	local v_abi_arg2: u64 = data as u64
+	local v_abi_arg3: u64 = cap as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg3 ~= 0) then
+		if (v_abi_arg2 == 0) then
+			v_abi_ret0 = at.Status.INVALID
+			return v_abi_ret0 as i32
+		end
+	end
+	local store_1 = (v_abi_arg0 + (offsetof(at.MemSink, data) as u64)) as *u64
+	store_1[0] = v_abi_arg2 as u64
+	local store_2 = (v_abi_arg0 + (offsetof(at.MemSink, cap) as u64)) as *u64
+	store_2[0] = v_abi_arg3 as u64
+	v_abi_t0 = 0
+	local store_3 = (v_abi_arg0 + (offsetof(at.MemSink, pos) as u64)) as *u64
+	store_3[0] = v_abi_t0 as u64
+	local store_4 = (v_abi_arg0 + (offsetof(at.MemSink, written) as u64)) as *u64
+	store_4[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _mem_sink_write
+	]=]
+	local store_5 = (v_abi_arg1 + (offsetof(at.ByteSink, write) as u64)) as *u64
+	store_5[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _mem_sink_seek
+	]=]
+	local store_6 = (v_abi_arg1 + (offsetof(at.ByteSink, seek) as u64)) as *u64
+	store_6[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _mem_sink_tell
+	]=]
+	local store_7 = (v_abi_arg1 + (offsetof(at.ByteSink, tell) as u64)) as *u64
+	store_7[0] = v_abi_t0 as u64
+	asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+		addr.near @p, _mem_sink_flush
+	]=]
+	local store_8 = (v_abi_arg1 + (offsetof(at.ByteSink, flush) as u64)) as *u64
+	store_8[0] = v_abi_t0 as u64
+	local store_9 = (v_abi_arg1 + (offsetof(at.ByteSink, ctx) as u64)) as *u64
+	store_9[0] = v_abi_arg0 as u64
+	v_abi_ret0 = at.Status.OK
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+end
+export function byte_ring_init(br: *at.ByteRing, src: *at.ByteSource, buf: *u8, cap: usize): i32
+	local v_abi_arg0: u64 = br as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = buf as u64
+	local v_abi_arg3: u64 = cap as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg2 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg3 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	local store_1 = (v_abi_arg0 + (offsetof(at.ByteRing, buf) as u64)) as *u64
+	store_1[0] = v_abi_arg2 as u64
+	local store_2 = (v_abi_arg0 + (offsetof(at.ByteRing, cap) as u64)) as *u64
+	store_2[0] = v_abi_arg3 as u64
+	v_abi_t0 = 0
+	local store_3 = (v_abi_arg0 + (offsetof(at.ByteRing, read_pos) as u64)) as *u64
+	store_3[0] = v_abi_t0 as u64
+	local store_4 = (v_abi_arg0 + (offsetof(at.ByteRing, write_pos) as u64)) as *u64
+	store_4[0] = v_abi_t0 as u64
+	local store_5 = (v_abi_arg0 + (offsetof(at.ByteRing, count) as u64)) as *u64
+	store_5[0] = v_abi_t0 as u64
+	local store_6 = (v_abi_arg0 + (offsetof(at.ByteRing, total_read) as u64)) as *u64
+	store_6[0] = v_abi_t0 as u64
+	local store_7 = (v_abi_arg0 + (offsetof(at.ByteRing, eof) as u64)) as *u64
+	store_7[0] = v_abi_t0 as u64
+	if (v_abi_arg1 ~= 0) then
+		asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+			addr.near @p, _byte_ring_read
+		]=]
+		local store_8 = (v_abi_arg1 + (offsetof(at.ByteSource, read) as u64)) as *u64
+		store_8[0] = v_abi_t0 as u64
+		v_abi_t0 = 0
+		local store_9 = (v_abi_arg1 + (offsetof(at.ByteSource, seek) as u64)) as *u64
+		store_9[0] = v_abi_t0 as u64
+		asm portable (out(p = v_abi_t0 @ abi.ret0), clobber()) [=[
+			addr.near @p, _byte_ring_tell
+		]=]
+		local store_10 = (v_abi_arg1 + (offsetof(at.ByteSource, tell) as u64)) as *u64
+		store_10[0] = v_abi_t0 as u64
+		v_abi_t0 = 0
+		local store_11 = (v_abi_arg1 + (offsetof(at.ByteSource, size) as u64)) as *u64
+		store_11[0] = v_abi_t0 as u64
+		local store_12 = (v_abi_arg1 + (offsetof(at.ByteSource, ctx) as u64)) as *u64
+		store_12[0] = v_abi_arg0 as u64
+	end
+	v_abi_ret0 = at.Status.OK
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+end
+export function byte_ring_push(br: *at.ByteRing, data: *const u8, len: usize): isize
+	local v_abi_arg0: u64 = br as u64
+	local v_abi_arg1: u64 = data as u64
+	local v_abi_arg2: u64 = len as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if (v_abi_arg2 ~= 0) then
+		if (v_abi_arg1 == 0) then
+			v_abi_ret0 = at.Status.INVALID
+			return v_abi_ret0 as isize
+		end
+	end
+	v_abi_t0 = (((((v_abi_arg0 + (offsetof(at.ByteRing, eof) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	if (v_abi_t0 ~= 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	if (v_abi_arg2 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as isize
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteRing, cap) as u64)) as *u64)[0] as u64)
+	v_abi_t1 = (((v_abi_arg0 + (offsetof(at.ByteRing, count) as u64)) as *u64)[0] as u64)
+	if (v_abi_t1 >= v_abi_t0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as isize
+	end
+	v_abi_t0 -= v_abi_t1
+	if (v_abi_arg2 > v_abi_t0) then
+		v_abi_arg2 = v_abi_t0
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_s1 = v_abi_arg1
+	v_abi_s2 = v_abi_arg2
+	v_abi_s4 = (((v_abi_s0 + (offsetof(at.ByteRing, write_pos) as u64)) as *u64)[0] as u64)
+	v_abi_t0 = (((v_abi_s0 + (offsetof(at.ByteRing, cap) as u64)) as *u64)[0] as u64)
+	v_abi_s3 = v_abi_t0
+	v_abi_s3 -= v_abi_s4
+	if (v_abi_s3 > v_abi_s2) then
+		v_abi_s3 = v_abi_s2
+	end
+	v_abi_arg0 = (((v_abi_s0 + (offsetof(at.ByteRing, buf) as u64)) as *u64)[0] as u64)
+	v_abi_arg0 += v_abi_s4
+	v_abi_arg1 = v_abi_s1
+	v_abi_arg2 = v_abi_s3
+	_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	v_abi_t1 = v_abi_s2
+	v_abi_t1 -= v_abi_s3
+	if (v_abi_t1 > 0) then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.ByteRing, buf) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_s1
+		v_abi_arg1 += v_abi_s3
+		v_abi_arg2 = v_abi_t1
+		v_abi_s4 = v_abi_t1
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	else
+		v_abi_s4 += v_abi_s3
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.ByteRing, cap) as u64)) as *u64)[0] as u64)
+		if (v_abi_s4 == v_abi_t0) then
+			v_abi_s4 = 0
+		end
+	end
+	local store_1 = (v_abi_s0 + (offsetof(at.ByteRing, write_pos) as u64)) as *u64
+	store_1[0] = v_abi_s4 as u64
+	v_abi_t0 = (((v_abi_s0 + (offsetof(at.ByteRing, count) as u64)) as *u64)[0] as u64)
+	v_abi_t0 += v_abi_s2
+	local store_2 = (v_abi_s0 + (offsetof(at.ByteRing, count) as u64)) as *u64
+	store_2[0] = v_abi_t0 as u64
+	v_abi_ret0 = v_abi_s2
+	return v_abi_ret0 as isize
+	return v_abi_ret0 as isize
+end
+export function byte_ring_finish(br: *at.ByteRing)
+	local v_abi_arg0: u64 = br as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		return
+	end
+	v_abi_t0 = ((1) & 0xffffffff)
+	local store_1 = (v_abi_arg0 + (offsetof(at.ByteRing, eof) as u64)) as *u32
+	store_1[0] = v_abi_t0 as u32
+	return
+end
+export function byte_ring_available(br: *const at.ByteRing): usize
+	local v_abi_arg0: u64 = br as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as usize
+	end
+	v_abi_ret0 = (((v_abi_arg0 + (offsetof(at.ByteRing, count) as u64)) as *u64)[0] as u64)
+	return v_abi_ret0 as usize
+	return v_abi_ret0 as usize
+end
+export function byte_ring_space(br: *const at.ByteRing): usize
+	local v_abi_arg0: u64 = br as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as usize
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteRing, count) as u64)) as *u64)[0] as u64)
+	v_abi_ret0 = (((v_abi_arg0 + (offsetof(at.ByteRing, cap) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 >= v_abi_ret0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as usize
+	end
+	v_abi_ret0 -= v_abi_t0
+	return v_abi_ret0 as usize
+	return v_abi_ret0 as usize
+end
+export function byte_ring_reset(br: *at.ByteRing)
+	local v_abi_arg0: u64 = br as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		return
+	end
+	v_abi_t0 = 0
+	local store_1 = (v_abi_arg0 + (offsetof(at.ByteRing, read_pos) as u64)) as *u64
+	store_1[0] = v_abi_t0 as u64
+	local store_2 = (v_abi_arg0 + (offsetof(at.ByteRing, write_pos) as u64)) as *u64
+	store_2[0] = v_abi_t0 as u64
+	local store_3 = (v_abi_arg0 + (offsetof(at.ByteRing, count) as u64)) as *u64
+	store_3[0] = v_abi_t0 as u64
+	local store_4 = (v_abi_arg0 + (offsetof(at.ByteRing, total_read) as u64)) as *u64
+	store_4[0] = v_abi_t0 as u64
+	local store_5 = (v_abi_arg0 + (offsetof(at.ByteRing, eof) as u64)) as *u64
+	store_5[0] = v_abi_t0 as u64
+	return
+end
+export function source_read(src: *at.ByteSource, dst: *u8, len: usize): isize
+	local v_abi_arg0: u64 = src as u64
+	local v_abi_arg1: u64 = dst as u64
+	local v_abi_arg2: u64 = len as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as isize
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSource, read) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as isize
+	end
+	v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+		if_arch aarch64
+			stp x30, xzr, [sp, #-16]!
+		elseif_arch x86_64
+			nop
+		end
+		invoke_ind @fn // advise:contract cb_io_3
+		if_arch aarch64
+			ldp x30, xzr, [sp], #16
+		elseif_arch x86_64
+			nop
+		end
+	]=]
+	return v_abi_ret0 as isize
+	return v_abi_ret0 as isize
+end
+export function source_read_exact(src: *at.ByteSource, dst: *u8, len: usize): i32
+	local v_abi_arg0: u64 = src as u64
+	local v_abi_arg1: u64 = dst as u64
+	local v_abi_arg2: u64 = len as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 3 then
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg2 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 7 then
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 11 then
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSource, read) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 15 then
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+	end
+	if state == 14 then
+		v_abi_s1 = v_abi_arg1
+	end
+	if state == 14 then
+		v_abi_s2 = v_abi_arg2
+	end
+	if state == 14 then
+		v_abi_s3 = v_abi_t0
+	end
+	if state == 14 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_s2 > 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	end
+	if state == 19 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 19 then
+		v_abi_arg2 = v_abi_s2
+	end
+	if state == 19 then
+		v_abi_t0 = v_abi_s3
+	end
+	if state == 19 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract cb_io_3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 19 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		state = 32
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		if (v_abi_ret0 == 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.EOF
+	end
+	if state == 26 then
+		state = 32
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		if (v_abi_ret0 > v_abi_s2) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = v_abi_s2
+	end
+	if state == 30 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		v_abi_s1 += v_abi_ret0
+	end
+	if state == 29 then
+		v_abi_s2 -= v_abi_ret0
+	end
+	if state == 29 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 20 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		break
+	end
+	if state == 32 then
+		return v_abi_ret0 as i32
+	end
+	if state == 33 then
+		break
+	end
+	if state == 33 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function source_skip(src: *at.ByteSource, nbytes: u64): i32
+	local v_abi_arg0: u64 = src as u64
+	local v_abi_arg1: u64 = nbytes as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local f_scratch: [64]u8
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 3 then
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 7 then
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_s0 = v_abi_arg0
+	end
+	if state == 6 then
+		v_abi_s1 = v_abi_arg1
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.ByteSource, seek) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 ~= 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		if ((v_abi_s1 as i64) >= (0 as i64)) then state = 14 else state = 15 end
+		continue
+	end
+	if state == 14 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 14 then
+		v_abi_arg2 = at.SeekWhence.CUR
+	end
+	if state == 14 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract cb_io_3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 14 then
+		if ((v_abi_ret0 as i64) >= (0 as i64)) then state = 17 else state = 18 end
+		continue
+	end
+	if state == 17 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 17 then
+		state = 45
+		continue
+	end
+	if state == 19 then
+		state = 16
+		continue
+	end
+	if state == 18 then
+		state = 16
+		continue
+	end
+	if state == 16 then
+		v_abi_t1 = at.Status.UNSUPPORTED
+	end
+	if state == 16 then
+		if (v_abi_ret0 ~= v_abi_t1) then state = 21 else state = 22 end
+		continue
+	end
+	if state == 21 then
+		state = 45
+		continue
+	end
+	if state == 23 then
+		state = 20
+		continue
+	end
+	if state == 22 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		state = 13
+		continue
+	end
+	if state == 15 then
+		state = 13
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s2 = (((v_abi_s0 + (offsetof(at.ByteSource, read) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_s2 == 0) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 25 then
+		state = 45
+		continue
+	end
+	if state == 27 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		v_abi_s3 = (&f_scratch as u64)
+	end
+	if state == 24 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		if (v_abi_s1 > 0) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		v_abi_t1 = v_abi_s1
+	end
+	if state == 29 then
+		if (v_abi_t1 > 64) then state = 32 else state = 33 end
+		continue
+	end
+	if state == 32 then
+		v_abi_t1 = 64
+	end
+	if state == 32 then
+		state = 31
+		continue
+	end
+	if state == 33 then
+		state = 31
+		continue
+	end
+	if state == 31 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	end
+	if state == 31 then
+		v_abi_arg1 = v_abi_s3
+	end
+	if state == 31 then
+		v_abi_arg2 = v_abi_t1
+	end
+	if state == 31 then
+		v_abi_t0 = v_abi_s2
+	end
+	if state == 31 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract cb_io_3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 31 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 35 else state = 36 end
+		continue
+	end
+	if state == 35 then
+		state = 45
+		continue
+	end
+	if state == 37 then
+		state = 34
+		continue
+	end
+	if state == 36 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		if (v_abi_ret0 == 0) then state = 39 else state = 40 end
+		continue
+	end
+	if state == 39 then
+		v_abi_ret0 = at.Status.EOF
+	end
+	if state == 39 then
+		state = 45
+		continue
+	end
+	if state == 41 then
+		state = 38
+		continue
+	end
+	if state == 40 then
+		state = 38
+		continue
+	end
+	if state == 38 then
+		if (v_abi_ret0 > v_abi_s1) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		v_abi_ret0 = v_abi_s1
+	end
+	if state == 43 then
+		state = 42
+		continue
+	end
+	if state == 44 then
+		state = 42
+		continue
+	end
+	if state == 42 then
+		v_abi_s1 -= v_abi_ret0
+	end
+	if state == 42 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 30 then
+		state = 45
+		continue
+	end
+	if state == 45 then
+		break
+	end
+	if state == 45 then
+		return v_abi_ret0 as i32
+	end
+	if state == 46 then
+		break
+	end
+	if state == 46 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function source_seek(src: *at.ByteSource, offset: i64, whence: u32): i64
+	local v_abi_arg0: u64 = src as u64
+	local v_abi_arg1: u64 = offset as u64
+	local v_abi_arg2: u64 = whence as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i64
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSource, seek) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i64
+	end
+	v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+		if_arch aarch64
+			stp x30, xzr, [sp, #-16]!
+		elseif_arch x86_64
+			nop
+		end
+		invoke_ind @fn // advise:contract cb_io_3
+		if_arch aarch64
+			ldp x30, xzr, [sp], #16
+		elseif_arch x86_64
+			nop
+		end
+	]=]
+	return v_abi_ret0 as i64
+	return v_abi_ret0 as i64
+end
+export function source_tell(src: *at.ByteSource): i64
+	local v_abi_arg0: u64 = src as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i64
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSource, tell) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i64
+	end
+	v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+		if_arch aarch64
+			stp x30, xzr, [sp, #-16]!
+		elseif_arch x86_64
+			nop
+		end
+		invoke_ind @fn // advise:contract cb_io_1
+		if_arch aarch64
+			ldp x30, xzr, [sp], #16
+		elseif_arch x86_64
+			nop
+		end
+	]=]
+	return v_abi_ret0 as i64
+	return v_abi_ret0 as i64
+end
+export function source_size(src: *at.ByteSource): i64
+	local v_abi_arg0: u64 = src as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i64
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSource, size) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i64
+	end
+	v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+		if_arch aarch64
+			stp x30, xzr, [sp, #-16]!
+		elseif_arch x86_64
+			nop
+		end
+		invoke_ind @fn // advise:contract cb_io_1
+		if_arch aarch64
+			ldp x30, xzr, [sp], #16
+		elseif_arch x86_64
+			nop
+		end
+	]=]
+	return v_abi_ret0 as i64
+	return v_abi_ret0 as i64
+end
+export function sink_write_all(sink: *at.ByteSink, data: *const u8, len: usize): i32
+	local v_abi_arg0: u64 = sink as u64
+	local v_abi_arg1: u64 = data as u64
+	local v_abi_arg2: u64 = len as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 3 then
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg2 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 7 then
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 11 then
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSink, write) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 15 then
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+	end
+	if state == 14 then
+		v_abi_s1 = v_abi_arg1
+	end
+	if state == 14 then
+		v_abi_s2 = v_abi_arg2
+	end
+	if state == 14 then
+		v_abi_s3 = v_abi_t0
+	end
+	if state == 14 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_s2 > 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.ByteSink, ctx) as u64)) as *u64)[0] as u64)
+	end
+	if state == 19 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 19 then
+		v_abi_arg2 = v_abi_s2
+	end
+	if state == 19 then
+		v_abi_t0 = v_abi_s3
+	end
+	if state == 19 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract cb_io_3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 19 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		state = 32
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		if (v_abi_ret0 == 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.IO
+	end
+	if state == 26 then
+		state = 32
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		if (v_abi_ret0 > v_abi_s2) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = v_abi_s2
+	end
+	if state == 30 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		v_abi_s1 += v_abi_ret0
+	end
+	if state == 29 then
+		v_abi_s2 -= v_abi_ret0
+	end
+	if state == 29 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 20 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		break
+	end
+	if state == 32 then
+		return v_abi_ret0 as i32
+	end
+	if state == 33 then
+		break
+	end
+	if state == 33 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function sink_seek(sink: *at.ByteSink, offset: i64, whence: u32): i64
+	local v_abi_arg0: u64 = sink as u64
+	local v_abi_arg1: u64 = offset as u64
+	local v_abi_arg2: u64 = whence as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i64
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSink, seek) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i64
+	end
+	v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.ByteSink, ctx) as u64)) as *u64)[0] as u64)
+	asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+		if_arch aarch64
+			stp x30, xzr, [sp, #-16]!
+		elseif_arch x86_64
+			nop
+		end
+		invoke_ind @fn // advise:contract cb_io_3
+		if_arch aarch64
+			ldp x30, xzr, [sp], #16
+		elseif_arch x86_64
+			nop
+		end
+	]=]
+	return v_abi_ret0 as i64
+	return v_abi_ret0 as i64
+end
+export function sink_tell(sink: *at.ByteSink): i64
+	local v_abi_arg0: u64 = sink as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i64
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSink, tell) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i64
+	end
+	v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.ByteSink, ctx) as u64)) as *u64)[0] as u64)
+	asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+		if_arch aarch64
+			stp x30, xzr, [sp, #-16]!
+		elseif_arch x86_64
+			nop
+		end
+		invoke_ind @fn // advise:contract cb_io_1
+		if_arch aarch64
+			ldp x30, xzr, [sp], #16
+		elseif_arch x86_64
+			nop
+		end
+	]=]
+	return v_abi_ret0 as i64
+	return v_abi_ret0 as i64
+end
+export function pcm_ring_init(ring: *at.PcmRing, buf: *u8, cap_frames_pow2: u64, fmt: *const at.AudioFormat): i32
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = buf as u64
+	local v_abi_arg2: u64 = cap_frames_pow2 as u64
+	local v_abi_arg3: u64 = fmt as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg3 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg2 < 2) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	v_abi_t0 = v_abi_arg2
+	v_abi_t0 -= 1
+	v_abi_t0 &= v_abi_arg2
+	if (v_abi_t0 ~= 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	v_abi_t1 = (((((v_abi_arg3 + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	if (v_abi_t1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_s1 = v_abi_arg1
+	v_abi_s2 = v_abi_arg2
+	v_abi_s3 = v_abi_arg3
+	v_abi_t0 = v_abi_s2
+	v_abi_t1 = (((((v_abi_s3 + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	// mul @lo, @tmp0, @tmp1
+	// umulh @hi, @tmp0, @tmp1
+	if (v_abi_ret1 ~= 0) then
+		v_abi_ret0 = at.Status.OVERFLOW
+	else
+		v_abi_t0 = v_abi_s1
+		v_abi_t0 += v_abi_ret0
+		if (v_abi_t0 < v_abi_s1) then
+			v_abi_ret0 = at.Status.OVERFLOW
+		else
+			local store_1 = (v_abi_s0 + (offsetof(at.PcmRing, buf) as u64)) as *u64
+			store_1[0] = v_abi_s1 as u64
+			local store_2 = (v_abi_s0 + (offsetof(at.PcmRing, cap_frames) as u64)) as *u64
+			store_2[0] = v_abi_s2 as u64
+			v_abi_t0 = v_abi_s2
+			v_abi_t0 -= 1
+			local store_3 = (v_abi_s0 + (offsetof(at.PcmRing, mask) as u64)) as *u64
+			store_3[0] = v_abi_t0 as u64
+			v_abi_t0 = (((((v_abi_s3 + (offsetof(at.AudioFormat, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+			local store_4 = (v_abi_s0 + (offsetof(at.PcmRing, frame_bytes) as u64)) as *u32
+			store_4[0] = v_abi_t0 as u32
+			v_abi_t0 = (((((v_abi_s3 + (offsetof(at.AudioFormat, channels) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+			local store_5 = (v_abi_s0 + (offsetof(at.PcmRing, channels) as u64)) as *u32
+			store_5[0] = v_abi_t0 as u32
+			v_abi_t0 = (((((v_abi_s3 + (offsetof(at.AudioFormat, sample_rate) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+			local store_6 = (v_abi_s0 + (offsetof(at.PcmRing, sample_rate) as u64)) as *u32
+			store_6[0] = v_abi_t0 as u32
+			v_abi_t0 = (((((v_abi_s3 + (offsetof(at.AudioFormat, format) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+			local store_7 = (v_abi_s0 + (offsetof(at.PcmRing, format) as u64)) as *u32
+			store_7[0] = v_abi_t0 as u32
+			v_abi_t0 = 0
+			local store_8 = (v_abi_s0 + (offsetof(at.PcmRing, underruns) as u64)) as *u64
+			store_8[0] = v_abi_t0 as u64
+			local store_9 = (v_abi_s0 + (offsetof(at.PcmRing, overruns) as u64)) as *u64
+			store_9[0] = v_abi_t0 as u64
+			v_abi_arg0 = v_abi_s0
+			v_abi_arg1 = 0
+			atom.store_release_u64(v_abi_arg0 as *u64, v_abi_arg1)
+			v_abi_arg0 = v_abi_s0
+			v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+			v_abi_arg1 = 0
+			atom.store_release_u64(v_abi_arg0 as *u64, v_abi_arg1)
+			v_abi_ret0 = at.Status.OK
+		end
+	end
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+	end
+export function pcm_ring_available(ring: *const at.PcmRing): u64
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_arg0 = v_abi_s0
+	v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+	v_abi_s1 = v_abi_ret0
+	v_abi_arg0 = v_abi_s0
+	v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+	v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+	v_abi_ret0 -= v_abi_s1
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+export function pcm_ring_writable(ring: *const at.PcmRing): u64
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u64
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_ret0 = pcm_ring_available(v_abi_arg0 as *const at.PcmRing) as u64
+	v_abi_t0 = (((v_abi_s0 + (offsetof(at.PcmRing, cap_frames) as u64)) as *u64)[0] as u64)
+	if (v_abi_ret0 >= v_abi_t0) then
+		v_abi_ret0 = 0
+	else
+		v_abi_t0 -= v_abi_ret0
+		v_abi_ret0 = v_abi_t0
+	end
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+end
+export function pcm_ring_write(ring: *at.PcmRing, src: *const u8, frames: u32): u32
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_arg2 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s3 = v_abi_arg2
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+		v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+		v_abi_s2 = v_abi_ret0
+		v_abi_arg0 = v_abi_s0
+		v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+		v_abi_t0 = v_abi_s2
+		v_abi_t0 -= v_abi_ret0
+		v_abi_t1 = (((v_abi_s0 + (offsetof(at.PcmRing, cap_frames) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 >= v_abi_t1) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_t1 = 0
+		state = 14
+		continue
+	end
+	if state == 16 then
+		v_abi_t1 -= v_abi_t0
+		state = 14
+		continue
+	end
+	if state == 19 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_t1 < v_abi_s3) then state = 21 else state = 22 end
+		continue
+	end
+	if state == 21 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.PcmRing, overruns) as u64)) as *u64)[0] as u64)
+		v_abi_t0 += 1
+		local store_1 = (v_abi_s0 + (offsetof(at.PcmRing, overruns) as u64)) as *u64
+		store_1[0] = v_abi_t0 as u64
+		v_abi_s3 = v_abi_t1
+		state = 20
+		continue
+	end
+	if state == 22 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		if (v_abi_s3 == 0) then state = 24 else state = 25 end
+		continue
+	end
+	if state == 24 then
+		v_abi_ret0 = 0
+		state = 33
+		continue
+	end
+	if state == 26 then
+		state = 23
+		continue
+	end
+	if state == 25 then
+		state = 23
+		continue
+	end
+	if state == 23 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.PcmRing, mask) as u64)) as *u64)[0] as u64)
+		v_abi_t0 &= v_abi_s2
+		v_abi_t1 = (((v_abi_s0 + (offsetof(at.PcmRing, cap_frames) as u64)) as *u64)[0] as u64)
+		v_abi_s4 = v_abi_t1
+		v_abi_s4 -= v_abi_t0
+		if (v_abi_s4 > v_abi_s3) then state = 28 else state = 29 end
+		continue
+	end
+	if state == 28 then
+		v_abi_s4 = v_abi_s3
+	end
+	if state == 28 then
+		state = 27
+		continue
+	end
+	if state == 29 then
+		state = 27
+		continue
+	end
+	if state == 27 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(at.PcmRing, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 27 then
+		v_abi_t0 *= v_abi_t1
+	end
+	if state == 27 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.PcmRing, buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 27 then
+		v_abi_arg0 += v_abi_t0
+	end
+	if state == 27 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 27 then
+		v_abi_arg2 = v_abi_s4
+	end
+	if state == 27 then
+		v_abi_arg2 *= v_abi_t1
+	end
+	if state == 27 then
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	end
+	if state == 27 then
+		v_abi_t0 = v_abi_s3
+	end
+	if state == 27 then
+		v_abi_t0 -= v_abi_s4
+	end
+	if state == 27 then
+		if (v_abi_t0 > 0) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(at.PcmRing, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 31 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.PcmRing, buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 31 then
+		v_abi_arg1 = v_abi_s4
+	end
+	if state == 31 then
+		v_abi_arg1 *= v_abi_t1
+	end
+	if state == 31 then
+		v_abi_arg1 += v_abi_s1
+	end
+	if state == 31 then
+		v_abi_arg2 = v_abi_t0
+	end
+	if state == 31 then
+		v_abi_arg2 *= v_abi_t1
+	end
+	if state == 31 then
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	end
+	if state == 31 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 30 then
+		v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+	end
+	if state == 30 then
+		v_abi_arg1 = v_abi_s2
+	end
+	if state == 30 then
+		v_abi_arg1 += v_abi_s3
+	end
+	if state == 30 then
+		atom.store_release_u64(v_abi_arg0 as *u64, v_abi_arg1)
+	end
+	if state == 30 then
+		v_abi_ret0 = ((v_abi_s3) & 0xffffffff)
+	end
+	if state == 30 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		break
+	end
+	if state == 33 then
+		return v_abi_ret0 as u32
+	end
+	if state == 34 then
+		break
+	end
+	if state == 34 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u32
+	end
+export function pcm_ring_read(ring: *at.PcmRing, dst: *u8, max_frames: u32): u32
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = dst as u64
+	local v_abi_arg2: u64 = max_frames as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_arg2 = ((v_abi_arg2) & 0xffffffff)
+	end
+	if state == 2 then
+		if (v_abi_arg2 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s3 = v_abi_arg2
+		v_abi_arg0 = v_abi_s0
+		v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+		v_abi_s2 = v_abi_ret0
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+		v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+		v_abi_t1 = v_abi_ret0
+		v_abi_t1 -= v_abi_s2
+	end
+	if state == 10 then
+		if (v_abi_t1 < v_abi_s3) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.PcmRing, underruns) as u64)) as *u64)[0] as u64)
+		v_abi_t0 += 1
+		local store_1 = (v_abi_s0 + (offsetof(at.PcmRing, underruns) as u64)) as *u64
+		store_1[0] = v_abi_t0 as u64
+		v_abi_s3 = v_abi_t1
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_s3 == 0) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		v_abi_ret0 = 0
+		state = 27
+		continue
+	end
+	if state == 20 then
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.PcmRing, mask) as u64)) as *u64)[0] as u64)
+		v_abi_t0 &= v_abi_s2
+		v_abi_t1 = (((v_abi_s0 + (offsetof(at.PcmRing, cap_frames) as u64)) as *u64)[0] as u64)
+		v_abi_s4 = v_abi_t1
+		v_abi_s4 -= v_abi_t0
+		if (v_abi_s4 > v_abi_s3) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_s4 = v_abi_s3
+	end
+	if state == 22 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(at.PcmRing, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 21 then
+		v_abi_t0 *= v_abi_t1
+	end
+	if state == 21 then
+		v_abi_arg0 = v_abi_s1
+	end
+	if state == 21 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(at.PcmRing, buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 21 then
+		v_abi_arg1 += v_abi_t0
+	end
+	if state == 21 then
+		v_abi_arg2 = v_abi_s4
+	end
+	if state == 21 then
+		v_abi_arg2 *= v_abi_t1
+	end
+	if state == 21 then
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	end
+	if state == 21 then
+		v_abi_t0 = v_abi_s3
+	end
+	if state == 21 then
+		v_abi_t0 -= v_abi_s4
+	end
+	if state == 21 then
+		if (v_abi_t0 > 0) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		v_abi_t1 = (((((v_abi_s0 + (offsetof(at.PcmRing, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 25 then
+		v_abi_arg0 = v_abi_s4
+	end
+	if state == 25 then
+		v_abi_arg0 *= v_abi_t1
+	end
+	if state == 25 then
+		v_abi_arg0 += v_abi_s1
+	end
+	if state == 25 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(at.PcmRing, buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 25 then
+		v_abi_arg2 = v_abi_t0
+	end
+	if state == 25 then
+		v_abi_arg2 *= v_abi_t1
+	end
+	if state == 25 then
+		_copy_bytes(v_abi_arg0, v_abi_arg1, v_abi_arg2)
+	end
+	if state == 25 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 24 then
+		v_abi_arg1 = v_abi_s2
+	end
+	if state == 24 then
+		v_abi_arg1 += v_abi_s3
+	end
+	if state == 24 then
+		atom.store_release_u64(v_abi_arg0 as *u64, v_abi_arg1)
+	end
+	if state == 24 then
+		v_abi_ret0 = ((v_abi_s3) & 0xffffffff)
+	end
+	if state == 24 then
+		state = 27
+		continue
+	end
+	if state == 27 then
+		break
+	end
+	if state == 27 then
+		return v_abi_ret0 as u32
+	end
+	if state == 28 then
+		break
+	end
+	if state == 28 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u32
+	end
+export function pcm_ring_acquire_write(ring: *at.PcmRing, max_frames: u32, out_span: *at.RingSpan): u32
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = max_frames as u64
+	local v_abi_arg2: u64 = out_span as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg2 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = 0
+		local store_1 = (v_abi_arg2 + (offsetof(at.RingSpan, ptr0) as u64)) as *u64
+		store_1[0] = v_abi_t0 as u64
+		local store_2 = (v_abi_arg2 + (offsetof(at.RingSpan, ptr1) as u64)) as *u64
+		store_2[0] = v_abi_t0 as u64
+		local store_3 = (v_abi_arg2 + (offsetof(at.RingSpan, frames0) as u64)) as *u64
+		store_3[0] = v_abi_t0 as u64
+	end
+	if state == 2 then
+		if (v_abi_arg0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_arg1 = ((v_abi_arg1) & 0xffffffff)
+	end
+	if state == 6 then
+		if (v_abi_arg1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+		v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+		v_abi_s3 = v_abi_ret0
+		v_abi_arg0 = v_abi_s0
+		v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+		v_abi_t0 = v_abi_s3
+		v_abi_t0 -= v_abi_ret0
+		v_abi_t1 = (((v_abi_s0 + (offsetof(at.PcmRing, cap_frames) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 >= v_abi_t1) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = 0
+		state = 31
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_t1 -= v_abi_t0
+	end
+	if state == 14 then
+		if (v_abi_s1 > v_abi_t1) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_s1 = v_abi_t1
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_s1 == 0) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = 0
+	end
+	if state == 22 then
+		state = 31
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.PcmRing, mask) as u64)) as *u64)[0] as u64)
+	end
+	if state == 21 then
+		v_abi_t0 &= v_abi_s3
+	end
+	if state == 21 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(at.PcmRing, cap_frames) as u64)) as *u64)[0] as u64)
+	end
+	if state == 21 then
+		v_abi_t1 -= v_abi_t0
+	end
+	if state == 21 then
+		if (v_abi_t1 > v_abi_s1) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_t1 = v_abi_s1
+	end
+	if state == 26 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_arg1 = (((((v_abi_s0 + (offsetof(at.PcmRing, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 25 then
+		v_abi_t0 *= v_abi_arg1
+	end
+	if state == 25 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.PcmRing, buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 25 then
+		v_abi_t0 += v_abi_arg0
+	end
+	if state == 25 then
+		local store_4 = (v_abi_s2 + (offsetof(at.RingSpan, ptr0) as u64)) as *u64
+		store_4[0] = v_abi_t0 as u64
+	end
+	if state == 25 then
+		local store_5 = (v_abi_s2 + (offsetof(at.RingSpan, frames0) as u64)) as *u32
+		store_5[0] = v_abi_t1 as u32
+	end
+	if state == 25 then
+		v_abi_t0 = v_abi_s1
+	end
+	if state == 25 then
+		v_abi_t0 -= v_abi_t1
+	end
+	if state == 25 then
+		if (v_abi_t0 > 0) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		local store_6 = (v_abi_s2 + (offsetof(at.RingSpan, ptr1) as u64)) as *u64
+		store_6[0] = v_abi_arg0 as u64
+	end
+	if state == 29 then
+		local store_7 = (v_abi_s2 + (offsetof(at.RingSpan, frames1) as u64)) as *u32
+		store_7[0] = v_abi_t0 as u32
+	end
+	if state == 29 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_ret0 = ((v_abi_s1) & 0xffffffff)
+	end
+	if state == 28 then
+		state = 31
+		continue
+	end
+	if state == 31 then
+		break
+	end
+	if state == 31 then
+		return v_abi_ret0 as u32
+	end
+	if state == 32 then
+		break
+	end
+	if state == 32 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u32
+end
+export function pcm_ring_commit_write(ring: *at.PcmRing, frames: u32)
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = frames as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	if (v_abi_arg0 == 0) then
+		return
+	end
+	v_abi_arg1 = ((v_abi_arg1) & 0xffffffff)
+	if (v_abi_arg1 == 0) then
+		return
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_s1 = v_abi_arg1
+	v_abi_arg0 = v_abi_s0
+	v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+	v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+	v_abi_s2 = v_abi_ret0
+	v_abi_arg0 = v_abi_s0
+	v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+	v_abi_t0 = v_abi_s2
+	v_abi_t0 -= v_abi_ret0
+	v_abi_arg0 = (((v_abi_s0 + (offsetof(at.PcmRing, cap_frames) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 >= v_abi_arg0) then
+		v_abi_s1 = 0
+	else
+		v_abi_arg0 -= v_abi_t0
+		if (v_abi_s1 > v_abi_arg0) then
+			v_abi_s1 = v_abi_arg0
+		end
+	end
+	if (v_abi_s1 > 0) then
+		v_abi_arg1 = v_abi_s2
+		v_abi_arg1 += v_abi_s1
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+		atom.store_release_u64(v_abi_arg0 as *u64, v_abi_arg1)
+	end
+	return
+	end
+export function pcm_ring_acquire_read(ring: *at.PcmRing, max_frames: u32, out_span: *at.RingSpan): u32
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = max_frames as u64
+	local v_abi_arg2: u64 = out_span as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg2 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = 0
+		local store_1 = (v_abi_arg2 + (offsetof(at.RingSpan, ptr0) as u64)) as *u64
+		store_1[0] = v_abi_t0 as u64
+		local store_2 = (v_abi_arg2 + (offsetof(at.RingSpan, ptr1) as u64)) as *u64
+		store_2[0] = v_abi_t0 as u64
+		local store_3 = (v_abi_arg2 + (offsetof(at.RingSpan, frames0) as u64)) as *u64
+		store_3[0] = v_abi_t0 as u64
+	end
+	if state == 2 then
+		if (v_abi_arg0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = 0
+		return v_abi_ret0 as u32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_arg1 = ((v_abi_arg1) & 0xffffffff)
+		if (v_abi_arg1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = 0
+	end
+	if state == 11 then
+		return v_abi_ret0 as u32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s0 = v_abi_arg0
+	end
+	if state == 10 then
+		v_abi_s1 = v_abi_arg1
+	end
+	if state == 10 then
+		v_abi_s2 = v_abi_arg2
+	end
+	if state == 10 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 10 then
+		v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+	end
+	if state == 10 then
+		v_abi_s3 = v_abi_ret0
+	end
+	if state == 10 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 10 then
+		v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+	end
+	if state == 10 then
+		v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+	end
+	if state == 10 then
+		v_abi_t1 = v_abi_ret0
+	end
+	if state == 10 then
+		v_abi_t1 -= v_abi_s3
+	end
+	if state == 10 then
+		if (v_abi_s1 > v_abi_t1) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_s1 = v_abi_t1
+	end
+	if state == 15 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_s1 == 0) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		v_abi_ret0 = 0
+	end
+	if state == 18 then
+		state = 27
+		continue
+	end
+	if state == 20 then
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(at.PcmRing, mask) as u64)) as *u64)[0] as u64)
+	end
+	if state == 17 then
+		v_abi_t0 &= v_abi_s3
+	end
+	if state == 17 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(at.PcmRing, cap_frames) as u64)) as *u64)[0] as u64)
+	end
+	if state == 17 then
+		v_abi_t1 -= v_abi_t0
+	end
+	if state == 17 then
+		if (v_abi_t1 > v_abi_s1) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_t1 = v_abi_s1
+	end
+	if state == 22 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		v_abi_arg1 = (((((v_abi_s0 + (offsetof(at.PcmRing, frame_bytes) as u64)) as *u32)[0] as u64)) & 0xffffffff)
+	end
+	if state == 21 then
+		v_abi_t0 *= v_abi_arg1
+	end
+	if state == 21 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.PcmRing, buf) as u64)) as *u64)[0] as u64)
+	end
+	if state == 21 then
+		v_abi_t0 += v_abi_arg0
+	end
+	if state == 21 then
+		local store_4 = (v_abi_s2 + (offsetof(at.RingSpan, ptr0) as u64)) as *u64
+		store_4[0] = v_abi_t0 as u64
+	end
+	if state == 21 then
+		local store_5 = (v_abi_s2 + (offsetof(at.RingSpan, frames0) as u64)) as *u32
+		store_5[0] = v_abi_t1 as u32
+	end
+	if state == 21 then
+		v_abi_t0 = v_abi_s1
+	end
+	if state == 21 then
+		v_abi_t0 -= v_abi_t1
+	end
+	if state == 21 then
+		if (v_abi_t0 > 0) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		local store_6 = (v_abi_s2 + (offsetof(at.RingSpan, ptr1) as u64)) as *u64
+		store_6[0] = v_abi_arg0 as u64
+	end
+	if state == 25 then
+		local store_7 = (v_abi_s2 + (offsetof(at.RingSpan, frames1) as u64)) as *u32
+		store_7[0] = v_abi_t0 as u32
+	end
+	if state == 25 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		v_abi_ret0 = ((v_abi_s1) & 0xffffffff)
+	end
+	if state == 24 then
+		state = 27
+		continue
+	end
+	if state == 27 then
+		break
+	end
+	if state == 27 then
+		return v_abi_ret0 as u32
+	end
+	if state == 28 then
+		break
+	end
+	if state == 28 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u32
+end
+export function pcm_ring_commit_read(ring: *at.PcmRing, frames: u32)
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = frames as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	if (v_abi_arg0 == 0) then
+		return
+	end
+	v_abi_arg1 = ((v_abi_arg1) & 0xffffffff)
+	if (v_abi_arg1 == 0) then
+		return
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_s1 = v_abi_arg1
+	v_abi_arg0 = v_abi_s0
+	v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+	v_abi_s2 = v_abi_ret0
+	v_abi_arg0 = v_abi_s0
+	v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+	v_abi_ret0 = atom.load_acquire_u64(v_abi_arg0 as *const u64) as u64
+	v_abi_t0 = v_abi_ret0
+	v_abi_t0 -= v_abi_s2
+	if (v_abi_s1 > v_abi_t0) then
+		v_abi_s1 = v_abi_t0
+	end
+	if (v_abi_s1 > 0) then
+		v_abi_arg1 = v_abi_s2
+		v_abi_arg1 += v_abi_s1
+		v_abi_arg0 = v_abi_s0
+		atom.store_release_u64(v_abi_arg0 as *u64, v_abi_arg1)
+	end
+	return
+end
+export function pcm_ring_reset(ring: *at.PcmRing)
+	local v_abi_arg0: u64 = ring as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		return
+	end
+	v_abi_s0 = v_abi_arg0
+	v_abi_t0 = 0
+	local store_1 = (v_abi_s0 + (offsetof(at.PcmRing, underruns) as u64)) as *u64
+	store_1[0] = v_abi_t0 as u64
+	local store_2 = (v_abi_s0 + (offsetof(at.PcmRing, overruns) as u64)) as *u64
+	store_2[0] = v_abi_t0 as u64
+	v_abi_arg0 = v_abi_s0
+	v_abi_arg1 = 0
+	atom.store_release_u64(v_abi_arg0 as *u64, v_abi_arg1)
+	v_abi_arg0 = v_abi_s0
+	v_abi_arg0 += (offsetof(at.PcmRing, write_idx) as u64)
+	v_abi_arg1 = 0
+	atom.store_release_u64(v_abi_arg0 as *u64, v_abi_arg1)
+	return
+end
+	end

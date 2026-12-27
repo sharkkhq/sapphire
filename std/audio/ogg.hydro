@@ -1,0 +1,4139 @@
+module_version 1, 0, 0
+import "std/audio/types.asm" as at
+export const FLAG_CONTINUED: u64 = 0x01
+export const FLAG_BOS: u64 = 0x02
+export const FLAG_EOS: u64 = 0x04
+export const FLAG_FLUSH: u64 = 0x10
+export const PKT_OK: u64 = 1
+export const PKT_EOF: u64 = 0
+export const PKT_ERR: i64 = -1
+const _OGG_MAGIC: u64 = 0x5367674F
+const _OGG_HDR_MIN: u64 = 27
+const _OGG_PAGE_MIN_CAP: u64 = 282
+const _OGG_MAX_SEGMENTS: u64 = 255
+export struct PageInfo
+	version: u8
+	header_type: u8
+	num_segments: u8
+	_pad: u8
+	serial: u32
+	seq_no: u32
+	crc: u32
+	granule_pos: i64
+	header_len: u32
+	body_len: u32
+	page_len: u32
+	_pad2: u32
+end
+const assert(sizeof(PageInfo) == 40)
+export struct StreamState
+	src: *u8
+	src_len: usize
+	page_pos: usize
+	body_pos: usize
+	page_end: usize
+	granule_pos: i64
+	serial: u32
+	seq_no: u32
+	header_type: u8
+	num_segments: u8
+	seg_idx: u8
+	has_page: u8
+	bos_seen: u8
+	eos_seen: u8
+	has_serial: u8
+	_pad: u8
+end
+const assert(sizeof(StreamState) == 64)
+export struct SourceStream
+	src: *u8
+	page_buf: *u8
+	page_cap: usize
+	page_file_off: u64
+	next_file_off: u64
+	granule_pos: i64
+	body_pos: u32
+	page_len: u32
+	serial: u32
+	seq_no: u32
+	header_type: u8
+	num_segments: u8
+	seg_idx: u8
+	has_page: u8
+	bos_seen: u8
+	eos_seen: u8
+	has_serial: u8
+	_pad0: u8
+	stream_start: u64
+	stream_end: u64
+	_pad1: u64
+end
+const assert(sizeof(SourceStream) == 96)
+export struct OggMuxer
+	sink: *u8
+	page_buf: *u8
+	page_cap: usize
+	serial: u32
+	seq_no: u32
+	seg_count: u32
+	body_len: u32
+	last_granule: i64
+end
+const assert(sizeof(OggMuxer) == 48)
+export struct OggPacketDesc
+	data: *u8
+	len: usize
+	granule_pos: i64
+	flags: u32
+	_pad: u32
+end
+const assert(sizeof(OggPacketDesc) == 32)
+asm [=[
+contract _cb_io_1
+	callback
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+]=]
+asm [=[
+contract _cb_io_3
+	callback
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+]=]
+region rodata, align=16
+asm [=[
+_ogg_crc_table:
+	dword 0x00000000, 0x04c11db7, 0x09823b6e, 0x0d4326d9, 0x130476dc, 0x17c56b6b, 0x1a864db2, 0x1e475005
+	dword 0x2608edb8, 0x22c9f00f, 0x2f8ad6d6, 0x2b4bcb61, 0x350c9b64, 0x31cd86d3, 0x3c8ea00a, 0x384fbdbd
+	dword 0x4c11db70, 0x48d0c6c7, 0x4593e01e, 0x4152fda9, 0x5f15adac, 0x5bd4b01b, 0x569796c2, 0x52568b75
+	dword 0x6a1936c8, 0x6ed82b7f, 0x639b0da6, 0x675a1011, 0x791d4014, 0x7ddc5da3, 0x709f7b7a, 0x745e66cd
+	dword 0x9823b6e0, 0x9ce2ab57, 0x91a18d8e, 0x95609039, 0x8b27c03c, 0x8fe6dd8b, 0x82a5fb52, 0x8664e6e5
+	dword 0xbe2b5b58, 0xbaea46ef, 0xb7a96036, 0xb3687d81, 0xad2f2d84, 0xa9ee3033, 0xa4ad16ea, 0xa06c0b5d
+	dword 0xd4326d90, 0xd0f37027, 0xddb056fe, 0xd9714b49, 0xc7361b4c, 0xc3f706fb, 0xceb42022, 0xca753d95
+	dword 0xf23a8028, 0xf6fb9d9f, 0xfbb8bb46, 0xff79a6f1, 0xe13ef6f4, 0xe5ffeb43, 0xe8bccd9a, 0xec7dd02d
+	dword 0x34867077, 0x30476dc0, 0x3d044b19, 0x39c556ae, 0x278206ab, 0x23431b1c, 0x2e003dc5, 0x2ac12072
+	dword 0x128e9dcf, 0x164f8078, 0x1b0ca6a1, 0x1fcdbb16, 0x018aeb13, 0x054bf6a4, 0x0808d07d, 0x0cc9cdca
+	dword 0x7897ab07, 0x7c56b6b0, 0x71159069, 0x75d48dde, 0x6b93dddb, 0x6f52c06c, 0x6211e6b5, 0x66d0fb02
+	dword 0x5e9f46bf, 0x5a5e5b08, 0x571d7dd1, 0x53dc6066, 0x4d9b3063, 0x495a2dd4, 0x44190b0d, 0x40d816ba
+	dword 0xaca5c697, 0xa864db20, 0xa527fdf9, 0xa1e6e04e, 0xbfa1b04b, 0xbb60adfc, 0xb6238b25, 0xb2e29692
+	dword 0x8aad2b2f, 0x8e6c3698, 0x832f1041, 0x87ee0df6, 0x99a95df3, 0x9d684044, 0x902b669d, 0x94ea7b2a
+	dword 0xe0b41de7, 0xe4750050, 0xe9362689, 0xedf73b3e, 0xf3b06b3b, 0xf771768c, 0xfa325055, 0xfef34de2
+	dword 0xc6bcf05f, 0xc27dede8, 0xcf3ecb31, 0xcbffd686, 0xd5b88683, 0xd1799b34, 0xdc3abded, 0xd8fba05a
+	dword 0x690ce0ee, 0x6dcdfd59, 0x608edb80, 0x644fc637, 0x7a089632, 0x7ec98b85, 0x738aad5c, 0x774bb0eb
+	dword 0x4f040d56, 0x4bc510e1, 0x46863638, 0x42472b8f, 0x5c007b8a, 0x58c1663d, 0x558240e4, 0x51435d53
+	dword 0x251d3b9e, 0x21dc2629, 0x2c9f00f0, 0x285e1d47, 0x36194d42, 0x32d850f5, 0x3f9b762c, 0x3b5a6b9b
+	dword 0x0315d626, 0x07d4cb91, 0x0a97ed48, 0x0e56f0ff, 0x1011a0fa, 0x14d0bd4d, 0x19939b94, 0x1d528623
+	dword 0xf12f560e, 0xf5ee4bb9, 0xf8ad6d60, 0xfc6c70d7, 0xe22b20d2, 0xe6ea3d65, 0xeba91bbc, 0xef68060b
+	dword 0xd727bbb6, 0xd3e6a601, 0xdea580d8, 0xda649d6f, 0xc423cd6a, 0xc0e2d0dd, 0xcda1f604, 0xc960ebb3
+	dword 0xbd3e8d7e, 0xb9ff90c9, 0xb4bcb610, 0xb07daba7, 0xae3afba2, 0xaafbe615, 0xa7b8c0cc, 0xa379dd7b
+	dword 0x9b3660c6, 0x9ff77d71, 0x92b45ba8, 0x9675461f, 0x8832161a, 0x8cf30bad, 0x81b02d74, 0x857130c3
+	dword 0x5d8a9099, 0x594b8d2e, 0x5408abf7, 0x50c9b640, 0x4e8ee645, 0x4a4ffbf2, 0x470cdd2b, 0x43cdc09c
+	dword 0x7b827d21, 0x7f436096, 0x7200464f, 0x76c15bf8, 0x68860bfd, 0x6c47164a, 0x61043093, 0x65c52d24
+	dword 0x119b4be9, 0x155a565e, 0x18197087, 0x1cd86d30, 0x029f3d35, 0x065e2082, 0x0b1d065b, 0x0fdc1bec
+	dword 0x3793a651, 0x3352bbe6, 0x3e119d3f, 0x3ad08088, 0x2497d08d, 0x2056cd3a, 0x2d15ebe3, 0x29d4f654
+	dword 0xc5a92679, 0xc1683bce, 0xcc2b1d17, 0xc8ea00a0, 0xd6ad50a5, 0xd26c4d12, 0xdf2f6bcb, 0xdbee767c
+	dword 0xe3a1cbc1, 0xe760d676, 0xea23f0af, 0xeee2ed18, 0xf0a5bd1d, 0xf464a0aa, 0xf9278673, 0xfde69bc4
+	dword 0x89b8fd09, 0x8d79e0be, 0x803ac667, 0x84fbdbd0, 0x9abc8bd5, 0x9e7d9662, 0x933eb0bb, 0x97ffad0c
+	dword 0xafb010b1, 0xab710d06, 0xa6322bdf, 0xa2f33668, 0xbcb4666d, 0xb8757bda, 0xb5365d03, 0xb1f740b4
+
+_ogg_zero4:
+	dword 0
+]=]
+end
+region text
+export function crc32(data: *const u8, len: usize): u32
+	return _crc32_update(0, data as u64, len as u64) as u32
+end
+export function verify_page(page: *const u8, page_len: usize): bool
+	local v_abi_arg0: u64 = page as u64
+	local v_abi_arg1: u64 = page_len as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	v_abi_arg2 = 0
+	v_abi_ret0 = parse_page(v_abi_arg0 as *const u8, v_abi_arg1 as usize, v_abi_arg2 as *PageInfo) as u64
+	return v_abi_ret0 as bool
+	return v_abi_ret0 as bool
+end
+export function parse_page(buf: *const u8, len: usize, out_page: *PageInfo): bool
+	local v_abi_arg0: u64 = buf as u64
+	local v_abi_arg1: u64 = len as u64
+	local v_abi_arg2: u64 = out_page as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+	end
+	if state == 0 then
+		if (v_abi_s0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		state = 37
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_s1 < _OGG_HDR_MIN) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		state = 37
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_s0) as *u32)[0] as u64)
+		v_abi_t1 = _OGG_MAGIC
+	end
+	if state == 6 then
+		if (v_abi_t0 ~= v_abi_t1) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		state = 37
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_s0 + 4) as *u8)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 ~= 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		state = 37
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_t0 = (((v_abi_s0 + 26) as *u8)[0] as u64)
+		v_abi_s3 = v_abi_t0
+		v_abi_s3 += _OGG_HDR_MIN
+	end
+	if state == 14 then
+		if (v_abi_s3 > v_abi_s1) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		state = 37
+		continue
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_arg2 = 0
+		v_abi_arg1 = 0
+		state = 22
+		continue
+	end
+	if state == 22 then
+		if (v_abi_arg1 < v_abi_t0) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		v_abi_arg0 = _OGG_HDR_MIN
+		v_abi_arg0 += v_abi_arg1
+		v_abi_t1 = (((v_abi_s0 + v_abi_arg0) as *u8)[0] as u64)
+		v_abi_arg2 += v_abi_t1
+		v_abi_arg1 += 1
+		state = 22
+		continue
+	end
+	if state == 24 then
+		v_abi_s4 = v_abi_s3
+		v_abi_s4 += v_abi_arg2
+		if (v_abi_s4 > v_abi_s1) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		state = 37
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		v_abi_arg0 = 0
+	end
+	if state == 25 then
+		v_abi_arg1 = v_abi_s0
+	end
+	if state == 25 then
+		v_abi_arg2 = 22
+	end
+	if state == 25 then
+		v_abi_ret0 = _crc32_update(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 25 then
+		v_abi_arg0 = v_abi_ret0
+	end
+	if state == 25 then
+		asm portable (out(p = v_abi_arg1 @ abi.ret0), clobber()) [=[
+			addr.near @p, _ogg_zero4
+		]=]
+	end
+	if state == 25 then
+		v_abi_arg2 = 4
+	end
+	if state == 25 then
+		v_abi_ret0 = _crc32_update(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 25 then
+		v_abi_arg0 = v_abi_ret0
+	end
+	if state == 25 then
+		v_abi_arg1 = v_abi_s0
+	end
+	if state == 25 then
+		v_abi_arg1 += 26
+	end
+	if state == 25 then
+		v_abi_arg2 = v_abi_s4
+	end
+	if state == 25 then
+		v_abi_arg2 -= 26
+	end
+	if state == 25 then
+		v_abi_ret0 = _crc32_update(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 25 then
+		v_abi_t0 = (((v_abi_s0 + 22) as *u32)[0] as u64)
+	end
+	if state == 25 then
+		if (v_abi_ret0 ~= v_abi_t0) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		state = 37
+		continue
+	end
+	if state == 32 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		if (v_abi_s2 ~= 0) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		v_abi_t1 = 0
+	end
+	if state == 34 then
+		local store_1 = (v_abi_s2 + (offsetof(PageInfo, version) as u64)) as *u8
+		store_1[0] = v_abi_t1 as u8
+	end
+	if state == 34 then
+		v_abi_t1 = (((v_abi_s0 + 5) as *u8)[0] as u64)
+	end
+	if state == 34 then
+		local store_2 = (v_abi_s2 + (offsetof(PageInfo, header_type) as u64)) as *u8
+		store_2[0] = v_abi_t1 as u8
+	end
+	if state == 34 then
+		v_abi_t1 = (((v_abi_s0 + 26) as *u8)[0] as u64)
+	end
+	if state == 34 then
+		local store_3 = (v_abi_s2 + (offsetof(PageInfo, num_segments) as u64)) as *u8
+		store_3[0] = v_abi_t1 as u8
+	end
+	if state == 34 then
+		v_abi_t1 = 0
+	end
+	if state == 34 then
+		local store_4 = (v_abi_s2 + (offsetof(PageInfo, _pad) as u64)) as *u8
+		store_4[0] = v_abi_t1 as u8
+	end
+	if state == 34 then
+		v_abi_t1 = (((v_abi_s0 + 14) as *u32)[0] as u64)
+	end
+	if state == 34 then
+		local store_5 = (v_abi_s2 + (offsetof(PageInfo, serial) as u64)) as *u32
+		store_5[0] = v_abi_t1 as u32
+	end
+	if state == 34 then
+		v_abi_t1 = (((v_abi_s0 + 18) as *u32)[0] as u64)
+	end
+	if state == 34 then
+		local store_6 = (v_abi_s2 + (offsetof(PageInfo, seq_no) as u64)) as *u32
+		store_6[0] = v_abi_t1 as u32
+	end
+	if state == 34 then
+		local store_7 = (v_abi_s2 + (offsetof(PageInfo, crc) as u64)) as *u32
+		store_7[0] = v_abi_t0 as u32
+	end
+	if state == 34 then
+		v_abi_t1 = (((v_abi_s0 + 6) as *u64)[0] as u64)
+	end
+	if state == 34 then
+		local store_8 = (v_abi_s2 + (offsetof(PageInfo, granule_pos) as u64)) as *u64
+		store_8[0] = v_abi_t1 as u64
+	end
+	if state == 34 then
+		local store_9 = (v_abi_s2 + (offsetof(PageInfo, header_len) as u64)) as *u32
+		store_9[0] = v_abi_s3 as u32
+	end
+	if state == 34 then
+		v_abi_t1 = v_abi_s4
+	end
+	if state == 34 then
+		v_abi_t1 -= v_abi_s3
+	end
+	if state == 34 then
+		local store_10 = (v_abi_s2 + (offsetof(PageInfo, body_len) as u64)) as *u32
+		store_10[0] = v_abi_t1 as u32
+	end
+	if state == 34 then
+		local store_11 = (v_abi_s2 + (offsetof(PageInfo, page_len) as u64)) as *u32
+		store_11[0] = v_abi_s4 as u32
+	end
+	if state == 34 then
+		v_abi_t1 = 0
+	end
+	if state == 34 then
+		local store_12 = (v_abi_s2 + (offsetof(PageInfo, _pad2) as u64)) as *u32
+		store_12[0] = v_abi_t1 as u32
+	end
+	if state == 34 then
+		state = 33
+		continue
+	end
+	if state == 35 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		v_abi_ret0 = 1
+	end
+	if state == 33 then
+		state = 38
+		continue
+	end
+	if state == 36 then
+		state = 37
+		continue
+	end
+	if state == 37 then
+		v_abi_ret0 = 0
+	end
+	if state == 37 then
+		state = 38
+		continue
+	end
+	if state == 38 then
+		break
+	end
+	if state == 38 then
+		return v_abi_ret0 as bool
+	end
+	if state == 39 then
+		break
+	end
+	if state == 39 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as bool
+end
+export function stream_init(st: *StreamState, src: *const u8, src_len: usize)
+	local v_abi_arg0: u64 = st as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = src_len as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 ~= 0) then
+		v_abi_t0 = 0
+		local store_1 = (v_abi_arg0 + (offsetof(StreamState, src) as u64)) as *u64
+		store_1[0] = v_abi_arg1 as u64
+		local store_2 = (v_abi_arg0 + (offsetof(StreamState, src_len) as u64)) as *u64
+		store_2[0] = v_abi_arg2 as u64
+		local store_3 = (v_abi_arg0 + (offsetof(StreamState, page_pos) as u64)) as *u64
+		store_3[0] = v_abi_t0 as u64
+		local store_4 = (v_abi_arg0 + (offsetof(StreamState, body_pos) as u64)) as *u64
+		store_4[0] = v_abi_t0 as u64
+		local store_5 = (v_abi_arg0 + (offsetof(StreamState, page_end) as u64)) as *u64
+		store_5[0] = v_abi_t0 as u64
+		local store_6 = (v_abi_arg0 + (offsetof(StreamState, granule_pos) as u64)) as *u64
+		store_6[0] = v_abi_t0 as u64
+		local store_7 = (v_abi_arg0 + (offsetof(StreamState, serial) as u64)) as *u64
+		store_7[0] = v_abi_t0 as u64
+		local store_8 = (v_abi_arg0 + (offsetof(StreamState, header_type) as u64)) as *u64
+		store_8[0] = v_abi_t0 as u64
+	end
+	return
+	end
+export function next_packet(st: *StreamState, out_pkt: *u8, out_cap: usize, out_len: *usize): i32
+	local v_abi_arg0: u64 = st as u64
+	local v_abi_arg1: u64 = out_pkt as u64
+	local v_abi_arg2: u64 = out_cap as u64
+	local v_abi_arg3: u64 = out_len as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_pinfo: PageInfo
+	local f_out_len_p: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		f_out_len_p = v_abi_arg3
+		v_abi_s3 = 0
+		v_abi_s4 = 0
+		v_abi_ret0 = (PKT_ERR as u64)
+	end
+	if state == 0 then
+		if (v_abi_s0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		state = 76
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg3 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		state = 76
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = 0
+		local store_1 = (v_abi_arg3) as *u64
+		store_1[0] = v_abi_t0 as u64
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(StreamState, has_page) as u64)) as *u8)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 ~= 0) then state = 12 else state = 13 end
+		continue
+	end
+	if state == 12 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(StreamState, seg_idx) as u64)) as *u8)[0] as u64)
+		v_abi_t1 = (((v_abi_s0 + (offsetof(StreamState, num_segments) as u64)) as *u8)[0] as u64)
+	end
+	if state == 12 then
+		if (v_abi_t0 < v_abi_t1) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		state = 56
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		state = 11
+		continue
+	end
+	if state == 13 then
+		state = 11
+		continue
+	end
+	if state == 11 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(StreamState, page_end) as u64)) as *u64)[0] as u64)
+		v_abi_arg2 = (((v_abi_s0 + (offsetof(StreamState, src_len) as u64)) as *u64)[0] as u64)
+	end
+	if state == 11 then
+		if (v_abi_arg1 >= v_abi_arg2) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		if (v_abi_s4 ~= 0) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = (PKT_ERR as u64)
+		state = 21
+		continue
+	end
+	if state == 23 then
+		v_abi_ret0 = PKT_EOF
+		state = 21
+		continue
+	end
+	if state == 26 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		state = 76
+		continue
+	end
+	if state == 27 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(StreamState, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		if (v_abi_arg0 == 0) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		v_abi_ret0 = (PKT_ERR as u64)
+		state = 76
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_arg0 += v_abi_arg1
+		v_abi_arg2 -= v_abi_arg1
+		v_abi_arg2 = (&f_pinfo as u64)
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(StreamState, src_len) as u64)) as *u64)[0] as u64)
+		v_abi_t0 = (((v_abi_s0 + (offsetof(StreamState, page_end) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 -= v_abi_t0
+		v_abi_ret0 = parse_page(v_abi_arg0 as *const u8, v_abi_arg1 as usize, v_abi_arg2 as *PageInfo) as u64
+	end
+	if state == 28 then
+		if (v_abi_ret0 == 0) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		v_abi_ret0 = (PKT_ERR as u64)
+		state = 76
+		continue
+	end
+	if state == 35 then
+		state = 32
+		continue
+	end
+	if state == 34 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(StreamState, page_end) as u64)) as *u64)[0] as u64)
+		local store_2 = (v_abi_s0 + (offsetof(StreamState, page_pos) as u64)) as *u64
+		store_2[0] = v_abi_t0 as u64
+		v_abi_t1 = ((((&f_pinfo as u64) + (offsetof(PageInfo, page_len) as u64)) as *u32)[0] as u64)
+		v_abi_t1 += v_abi_t0
+		local store_3 = (v_abi_s0 + (offsetof(StreamState, page_end) as u64)) as *u64
+		store_3[0] = v_abi_t1 as u64
+		v_abi_t0 = (((v_abi_s0 + (offsetof(StreamState, has_serial) as u64)) as *u8)[0] as u64)
+		v_abi_t1 = ((((&f_pinfo as u64) + (offsetof(PageInfo, serial) as u64)) as *u32)[0] as u64)
+	end
+	if state == 32 then
+		if (v_abi_t0 == 0) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		local store_4 = (v_abi_s0 + (offsetof(StreamState, serial) as u64)) as *u32
+		store_4[0] = v_abi_t1 as u32
+		v_abi_t0 = 1
+		local store_5 = (v_abi_s0 + (offsetof(StreamState, has_serial) as u64)) as *u8
+		store_5[0] = v_abi_t0 as u8
+		state = 36
+		continue
+	end
+	if state == 38 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(StreamState, serial) as u64)) as *u32)[0] as u64)
+	end
+	if state == 38 then
+		if (v_abi_t0 ~= v_abi_t1) then state = 42 else state = 43 end
+		continue
+	end
+	if state == 42 then
+		v_abi_t0 = 0
+		local store_6 = (v_abi_s0 + (offsetof(StreamState, has_page) as u64)) as *u8
+		store_6[0] = v_abi_t0 as u8
+		state = 10
+		continue
+	end
+	if state == 44 then
+		state = 41
+		continue
+	end
+	if state == 43 then
+		state = 41
+		continue
+	end
+	if state == 41 then
+		state = 36
+		continue
+	end
+	if state == 45 then
+		state = 36
+		continue
+	end
+	if state == 36 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(StreamState, page_pos) as u64)) as *u64)[0] as u64)
+		v_abi_t1 = ((((&f_pinfo as u64) + (offsetof(PageInfo, header_len) as u64)) as *u32)[0] as u64)
+		v_abi_t0 += v_abi_t1
+		local store_7 = (v_abi_s0 + (offsetof(StreamState, body_pos) as u64)) as *u64
+		store_7[0] = v_abi_t0 as u64
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, granule_pos) as u64)) as *u64)[0] as u64)
+		local store_8 = (v_abi_s0 + (offsetof(StreamState, granule_pos) as u64)) as *u64
+		store_8[0] = v_abi_t0 as u64
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, seq_no) as u64)) as *u32)[0] as u64)
+		local store_9 = (v_abi_s0 + (offsetof(StreamState, seq_no) as u64)) as *u32
+		store_9[0] = v_abi_t0 as u32
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, header_type) as u64)) as *u8)[0] as u64)
+		local store_10 = (v_abi_s0 + (offsetof(StreamState, header_type) as u64)) as *u8
+		store_10[0] = v_abi_t0 as u8
+		v_abi_t1 = v_abi_t0
+		v_abi_t1 &= FLAG_BOS
+	end
+	if state == 36 then
+		if (v_abi_t1 ~= 0) then state = 47 else state = 48 end
+		continue
+	end
+	if state == 47 then
+		v_abi_t1 = 1
+		local store_11 = (v_abi_s0 + (offsetof(StreamState, bos_seen) as u64)) as *u8
+		store_11[0] = v_abi_t1 as u8
+		state = 46
+		continue
+	end
+	if state == 48 then
+		state = 46
+		continue
+	end
+	if state == 46 then
+		v_abi_t1 = v_abi_t0
+		v_abi_t1 &= FLAG_EOS
+		if (v_abi_t1 ~= 0) then state = 50 else state = 51 end
+		continue
+	end
+	if state == 50 then
+		v_abi_t1 = 1
+	end
+	if state == 50 then
+		local store_12 = (v_abi_s0 + (offsetof(StreamState, eos_seen) as u64)) as *u8
+		store_12[0] = v_abi_t1 as u8
+	end
+	if state == 50 then
+		state = 49
+		continue
+	end
+	if state == 51 then
+		state = 49
+		continue
+	end
+	if state == 49 then
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, num_segments) as u64)) as *u8)[0] as u64)
+	end
+	if state == 49 then
+		local store_13 = (v_abi_s0 + (offsetof(StreamState, num_segments) as u64)) as *u8
+		store_13[0] = v_abi_t0 as u8
+	end
+	if state == 49 then
+		v_abi_t1 = 0
+	end
+	if state == 49 then
+		local store_14 = (v_abi_s0 + (offsetof(StreamState, seg_idx) as u64)) as *u8
+		store_14[0] = v_abi_t1 as u8
+	end
+	if state == 49 then
+		v_abi_t1 = 1
+	end
+	if state == 49 then
+		local store_15 = (v_abi_s0 + (offsetof(StreamState, has_page) as u64)) as *u8
+		store_15[0] = v_abi_t1 as u8
+	end
+	if state == 49 then
+		if (v_abi_t0 == 0) then state = 53 else state = 54 end
+		continue
+	end
+	if state == 53 then
+		state = 10
+		continue
+	end
+	if state == 55 then
+		state = 52
+		continue
+	end
+	if state == 54 then
+		state = 52
+		continue
+	end
+	if state == 52 then
+		state = 56
+		continue
+	end
+	if state == 56 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(StreamState, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 56 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(StreamState, page_pos) as u64)) as *u64)[0] as u64)
+	end
+	if state == 56 then
+		v_abi_t0 += v_abi_t1
+	end
+	if state == 56 then
+		v_abi_t0 += _OGG_HDR_MIN
+	end
+	if state == 56 then
+		v_abi_t1 = (((v_abi_s0 + (offsetof(StreamState, seg_idx) as u64)) as *u8)[0] as u64)
+	end
+	if state == 56 then
+		v_abi_arg2 = (((v_abi_t0 + v_abi_t1) as *u8)[0] as u64)
+	end
+	if state == 56 then
+		v_abi_t1 += 1
+	end
+	if state == 56 then
+		local store_16 = (v_abi_s0 + (offsetof(StreamState, seg_idx) as u64)) as *u8
+		store_16[0] = v_abi_t1 as u8
+	end
+	if state == 56 then
+		v_abi_t0 = v_abi_s3
+	end
+	if state == 56 then
+		v_abi_t0 += v_abi_arg2
+	end
+	if state == 56 then
+		if (v_abi_t0 > v_abi_s2) then state = 58 else state = 59 end
+		continue
+	end
+	if state == 58 then
+		v_abi_ret0 = (PKT_ERR as u64)
+	end
+	if state == 58 then
+		state = 76
+		continue
+	end
+	if state == 60 then
+		state = 57
+		continue
+	end
+	if state == 59 then
+		state = 57
+		continue
+	end
+	if state == 57 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(StreamState, body_pos) as u64)) as *u64)[0] as u64)
+	end
+	if state == 57 then
+		if (v_abi_arg2 ~= 0) then state = 62 else state = 63 end
+		continue
+	end
+	if state == 62 then
+		if (v_abi_s1 == 0) then state = 65 else state = 66 end
+		continue
+	end
+	if state == 65 then
+		v_abi_ret0 = (PKT_ERR as u64)
+	end
+	if state == 65 then
+		state = 76
+		continue
+	end
+	if state == 67 then
+		state = 64
+		continue
+	end
+	if state == 66 then
+		state = 64
+		continue
+	end
+	if state == 64 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(StreamState, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 64 then
+		v_abi_arg1 += v_abi_arg0
+	end
+	if state == 64 then
+		v_abi_arg3 = v_abi_s1
+	end
+	if state == 64 then
+		v_abi_arg3 += v_abi_s3
+	end
+	if state == 64 then
+		v_abi_t0 = v_abi_arg2
+	end
+	if state == 64 then
+		state = 68
+		continue
+	end
+	if state == 68 then
+		v_abi_t1 = (((v_abi_arg1) as *u8)[0] as u64)
+	end
+	if state == 68 then
+		local store_17 = (v_abi_arg3) as *u8
+		store_17[0] = v_abi_t1 as u8
+	end
+	if state == 68 then
+		v_abi_arg1 += 1
+	end
+	if state == 68 then
+		v_abi_arg3 += 1
+	end
+	if state == 68 then
+		v_abi_t0 -= 1
+	end
+	if state == 68 then
+		state = 69
+		continue
+	end
+	if state == 69 then
+		if (v_abi_t0 == 0) then state = 70 else state = 68 end
+		continue
+	end
+	if state == 70 then
+		state = 61
+		continue
+	end
+	if state == 63 then
+		state = 61
+		continue
+	end
+	if state == 61 then
+		v_abi_arg0 += v_abi_arg2
+	end
+	if state == 61 then
+		local store_18 = (v_abi_s0 + (offsetof(StreamState, body_pos) as u64)) as *u64
+		store_18[0] = v_abi_arg0 as u64
+	end
+	if state == 61 then
+		v_abi_s3 += v_abi_arg2
+	end
+	if state == 61 then
+		v_abi_s4 = 1
+	end
+	if state == 61 then
+		if (v_abi_arg2 < 255) then state = 72 else state = 73 end
+		continue
+	end
+	if state == 72 then
+		v_abi_t0 = ((((&f_out_len_p as u64)) as *u64)[0] as u64)
+	end
+	if state == 72 then
+		local store_19 = (v_abi_t0) as *u64
+		store_19[0] = v_abi_s3 as u64
+	end
+	if state == 72 then
+		v_abi_ret0 = PKT_OK
+	end
+	if state == 72 then
+		state = 76
+		continue
+	end
+	if state == 74 then
+		state = 71
+		continue
+	end
+	if state == 73 then
+		state = 71
+		continue
+	end
+	if state == 71 then
+		state = 10
+		continue
+	end
+	if state == 75 then
+		state = 76
+		continue
+	end
+	if state == 76 then
+		break
+	end
+	if state == 76 then
+		return v_abi_ret0 as i32
+	end
+	if state == 77 then
+		break
+	end
+	if state == 77 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function source_init(st: *SourceStream, src: *at.ByteSource, page_buf: *u8, page_cap: usize): i32
+	local v_abi_arg0: u64 = st as u64
+	local v_abi_arg1: u64 = src as u64
+	local v_abi_arg2: u64 = page_buf as u64
+	local v_abi_arg3: u64 = page_cap as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg2 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg3 < _OGG_PAGE_MIN_CAP) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	v_abi_t0 = (((v_abi_arg1 + (offsetof(at.ByteSource, read) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	v_abi_t0 = 0
+	local store_1 = (v_abi_arg0 + 0) as *u64
+	store_1[0] = v_abi_t0 as u64
+	local store_2 = (v_abi_arg0 + 8) as *u64
+	store_2[0] = v_abi_t0 as u64
+	local store_3 = (v_abi_arg0 + 16) as *u64
+	store_3[0] = v_abi_t0 as u64
+	local store_4 = (v_abi_arg0 + 24) as *u64
+	store_4[0] = v_abi_t0 as u64
+	local store_5 = (v_abi_arg0 + 32) as *u64
+	store_5[0] = v_abi_t0 as u64
+	local store_6 = (v_abi_arg0 + 40) as *u64
+	store_6[0] = v_abi_t0 as u64
+	local store_7 = (v_abi_arg0 + 48) as *u64
+	store_7[0] = v_abi_t0 as u64
+	local store_8 = (v_abi_arg0 + 56) as *u64
+	store_8[0] = v_abi_t0 as u64
+	local store_9 = (v_abi_arg0 + 64) as *u64
+	store_9[0] = v_abi_t0 as u64
+	local store_10 = (v_abi_arg0 + 72) as *u64
+	store_10[0] = v_abi_t0 as u64
+	local store_11 = (v_abi_arg0 + 80) as *u64
+	store_11[0] = v_abi_t0 as u64
+	local store_12 = (v_abi_arg0 + 88) as *u64
+	store_12[0] = v_abi_t0 as u64
+	local store_13 = (v_abi_arg0 + (offsetof(SourceStream, src) as u64)) as *u64
+	store_13[0] = v_abi_arg1 as u64
+	local store_14 = (v_abi_arg0 + (offsetof(SourceStream, page_buf) as u64)) as *u64
+	store_14[0] = v_abi_arg2 as u64
+	local store_15 = (v_abi_arg0 + (offsetof(SourceStream, page_cap) as u64)) as *u64
+	store_15[0] = v_abi_arg3 as u64
+	v_abi_s0 = v_abi_arg0
+	v_abi_s1 = v_abi_arg1
+	v_abi_t1 = (((v_abi_s1 + (offsetof(at.ByteSource, tell) as u64)) as *u64)[0] as u64)
+	if (v_abi_t1 ~= 0) then
+		v_abi_arg0 = (((v_abi_s1 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+		asm portable (in(fn = v_abi_t1 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io_1
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+		if ((v_abi_ret0 as i64) >= (0 as i64)) then
+			local store_16 = (v_abi_s0 + (offsetof(SourceStream, stream_start) as u64)) as *u64
+			store_16[0] = v_abi_ret0 as u64
+			local store_17 = (v_abi_s0 + (offsetof(SourceStream, page_file_off) as u64)) as *u64
+			store_17[0] = v_abi_ret0 as u64
+			local store_18 = (v_abi_s0 + (offsetof(SourceStream, next_file_off) as u64)) as *u64
+			store_18[0] = v_abi_ret0 as u64
+		end
+	end
+	v_abi_t1 = (((v_abi_s1 + (offsetof(at.ByteSource, size) as u64)) as *u64)[0] as u64)
+	if (v_abi_t1 ~= 0) then
+		v_abi_arg0 = (((v_abi_s1 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+		asm portable (in(fn = v_abi_t1 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io_1
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+		if ((v_abi_ret0 as i64) > (0 as i64)) then
+			local store_19 = (v_abi_s0 + (offsetof(SourceStream, stream_end) as u64)) as *u64
+			store_19[0] = v_abi_ret0 as u64
+		end
+	end
+	v_abi_ret0 = at.Status.OK
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+	end
+export function source_next_packet(st: *SourceStream, out_pkt: *u8, out_cap: usize, out_len: *usize): i32
+	local v_abi_arg0: u64 = st as u64
+	local v_abi_arg1: u64 = out_pkt as u64
+	local v_abi_arg2: u64 = out_cap as u64
+	local v_abi_arg3: u64 = out_len as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_pinfo: PageInfo
+	local f_out_len_p: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		f_out_len_p = v_abi_arg3
+		v_abi_s3 = 0
+		v_abi_s4 = 0
+		v_abi_ret0 = (PKT_ERR as u64)
+	end
+	if state == 0 then
+		if (v_abi_s0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		state = 72
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg3 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		state = 72
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = 0
+		local store_1 = (v_abi_arg3) as *u64
+		store_1[0] = v_abi_t0 as u64
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, has_page) as u64)) as *u8)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 ~= 0) then state = 12 else state = 13 end
+		continue
+	end
+	if state == 12 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, seg_idx) as u64)) as *u8)[0] as u64)
+		v_abi_t1 = (((v_abi_s0 + (offsetof(SourceStream, num_segments) as u64)) as *u8)[0] as u64)
+	end
+	if state == 12 then
+		if (v_abi_t0 < v_abi_t1) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		state = 52
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		state = 11
+		continue
+	end
+	if state == 13 then
+		state = 11
+		continue
+	end
+	if state == 11 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg1 = (&f_pinfo as u64)
+		v_abi_ret0 = _read_next_page(v_abi_arg0, v_abi_arg1) as u64
+		v_abi_t0 = at.Status.EOF
+	end
+	if state == 11 then
+		if (v_abi_ret0 == v_abi_t0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		if (v_abi_s4 ~= 0) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = (PKT_ERR as u64)
+		state = 21
+		continue
+	end
+	if state == 23 then
+		v_abi_ret0 = PKT_EOF
+		state = 21
+		continue
+	end
+	if state == 26 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		state = 72
+		continue
+	end
+	if state == 27 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_ret0 ~= 0) then state = 29 else state = 30 end
+		continue
+	end
+	if state == 29 then
+		v_abi_ret0 = (PKT_ERR as u64)
+		state = 72
+		continue
+	end
+	if state == 31 then
+		state = 28
+		continue
+	end
+	if state == 30 then
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, has_serial) as u64)) as *u8)[0] as u64)
+		v_abi_t1 = ((((&f_pinfo as u64) + (offsetof(PageInfo, serial) as u64)) as *u32)[0] as u64)
+	end
+	if state == 28 then
+		if (v_abi_t0 == 0) then state = 33 else state = 34 end
+		continue
+	end
+	if state == 33 then
+		local store_2 = (v_abi_s0 + (offsetof(SourceStream, serial) as u64)) as *u32
+		store_2[0] = v_abi_t1 as u32
+		v_abi_t0 = 1
+		local store_3 = (v_abi_s0 + (offsetof(SourceStream, has_serial) as u64)) as *u8
+		store_3[0] = v_abi_t0 as u8
+		state = 32
+		continue
+	end
+	if state == 34 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, serial) as u64)) as *u32)[0] as u64)
+	end
+	if state == 34 then
+		if (v_abi_t0 ~= v_abi_t1) then state = 38 else state = 39 end
+		continue
+	end
+	if state == 38 then
+		v_abi_t0 = 0
+		local store_4 = (v_abi_s0 + (offsetof(SourceStream, has_page) as u64)) as *u8
+		store_4[0] = v_abi_t0 as u8
+		state = 10
+		continue
+	end
+	if state == 40 then
+		state = 37
+		continue
+	end
+	if state == 39 then
+		state = 37
+		continue
+	end
+	if state == 37 then
+		state = 32
+		continue
+	end
+	if state == 41 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, header_len) as u64)) as *u32)[0] as u64)
+		local store_5 = (v_abi_s0 + (offsetof(SourceStream, body_pos) as u64)) as *u32
+		store_5[0] = v_abi_t0 as u32
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, page_len) as u64)) as *u32)[0] as u64)
+		local store_6 = (v_abi_s0 + (offsetof(SourceStream, page_len) as u64)) as *u32
+		store_6[0] = v_abi_t0 as u32
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, granule_pos) as u64)) as *u64)[0] as u64)
+		local store_7 = (v_abi_s0 + (offsetof(SourceStream, granule_pos) as u64)) as *u64
+		store_7[0] = v_abi_t0 as u64
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, seq_no) as u64)) as *u32)[0] as u64)
+		local store_8 = (v_abi_s0 + (offsetof(SourceStream, seq_no) as u64)) as *u32
+		store_8[0] = v_abi_t0 as u32
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, header_type) as u64)) as *u8)[0] as u64)
+		local store_9 = (v_abi_s0 + (offsetof(SourceStream, header_type) as u64)) as *u8
+		store_9[0] = v_abi_t0 as u8
+		v_abi_t1 = v_abi_t0
+		v_abi_t1 &= FLAG_BOS
+	end
+	if state == 32 then
+		if (v_abi_t1 ~= 0) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		v_abi_t1 = 1
+		local store_10 = (v_abi_s0 + (offsetof(SourceStream, bos_seen) as u64)) as *u8
+		store_10[0] = v_abi_t1 as u8
+		state = 42
+		continue
+	end
+	if state == 44 then
+		state = 42
+		continue
+	end
+	if state == 42 then
+		v_abi_t1 = v_abi_t0
+		v_abi_t1 &= FLAG_EOS
+	end
+	if state == 42 then
+		if (v_abi_t1 ~= 0) then state = 46 else state = 47 end
+		continue
+	end
+	if state == 46 then
+		v_abi_t1 = 1
+		local store_11 = (v_abi_s0 + (offsetof(SourceStream, eos_seen) as u64)) as *u8
+		store_11[0] = v_abi_t1 as u8
+		state = 45
+		continue
+	end
+	if state == 47 then
+		state = 45
+		continue
+	end
+	if state == 45 then
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, num_segments) as u64)) as *u8)[0] as u64)
+		local store_12 = (v_abi_s0 + (offsetof(SourceStream, num_segments) as u64)) as *u8
+		store_12[0] = v_abi_t0 as u8
+		v_abi_t1 = 0
+		local store_13 = (v_abi_s0 + (offsetof(SourceStream, seg_idx) as u64)) as *u8
+		store_13[0] = v_abi_t1 as u8
+		v_abi_t1 = 1
+		local store_14 = (v_abi_s0 + (offsetof(SourceStream, has_page) as u64)) as *u8
+		store_14[0] = v_abi_t1 as u8
+	end
+	if state == 45 then
+		if (v_abi_t0 == 0) then state = 49 else state = 50 end
+		continue
+	end
+	if state == 49 then
+		state = 10
+		continue
+	end
+	if state == 51 then
+		state = 48
+		continue
+	end
+	if state == 50 then
+		state = 48
+		continue
+	end
+	if state == 48 then
+		state = 52
+		continue
+	end
+	if state == 52 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, page_buf) as u64)) as *u64)[0] as u64)
+		v_abi_t0 += _OGG_HDR_MIN
+		v_abi_t1 = (((v_abi_s0 + (offsetof(SourceStream, seg_idx) as u64)) as *u8)[0] as u64)
+		v_abi_arg2 = (((v_abi_t0 + v_abi_t1) as *u8)[0] as u64)
+		v_abi_t1 += 1
+		local store_15 = (v_abi_s0 + (offsetof(SourceStream, seg_idx) as u64)) as *u8
+		store_15[0] = v_abi_t1 as u8
+		v_abi_t0 = v_abi_s3
+		v_abi_t0 += v_abi_arg2
+	end
+	if state == 52 then
+		if (v_abi_t0 > v_abi_s2) then state = 54 else state = 55 end
+		continue
+	end
+	if state == 54 then
+		v_abi_ret0 = (PKT_ERR as u64)
+		state = 72
+		continue
+	end
+	if state == 56 then
+		state = 53
+		continue
+	end
+	if state == 55 then
+		state = 53
+		continue
+	end
+	if state == 53 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(SourceStream, body_pos) as u64)) as *u32)[0] as u64)
+	end
+	if state == 53 then
+		if (v_abi_arg2 ~= 0) then state = 58 else state = 59 end
+		continue
+	end
+	if state == 58 then
+		if (v_abi_s1 == 0) then state = 61 else state = 62 end
+		continue
+	end
+	if state == 61 then
+		v_abi_ret0 = (PKT_ERR as u64)
+		state = 72
+		continue
+	end
+	if state == 63 then
+		state = 60
+		continue
+	end
+	if state == 62 then
+		state = 60
+		continue
+	end
+	if state == 60 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(SourceStream, page_buf) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 += v_abi_arg0
+		v_abi_arg3 = v_abi_s1
+		v_abi_arg3 += v_abi_s3
+		v_abi_t0 = v_abi_arg2
+		state = 64
+		continue
+	end
+	if state == 64 then
+		v_abi_t1 = (((v_abi_arg1) as *u8)[0] as u64)
+		local store_16 = (v_abi_arg3) as *u8
+		store_16[0] = v_abi_t1 as u8
+		v_abi_arg1 += 1
+		v_abi_arg3 += 1
+		v_abi_t0 -= 1
+		state = 65
+		continue
+	end
+	if state == 65 then
+		if (v_abi_t0 == 0) then state = 66 else state = 64 end
+		continue
+	end
+	if state == 66 then
+		state = 57
+		continue
+	end
+	if state == 59 then
+		state = 57
+		continue
+	end
+	if state == 57 then
+		v_abi_arg0 += v_abi_arg2
+	end
+	if state == 57 then
+		local store_17 = (v_abi_s0 + (offsetof(SourceStream, body_pos) as u64)) as *u32
+		store_17[0] = v_abi_arg0 as u32
+	end
+	if state == 57 then
+		v_abi_s3 += v_abi_arg2
+	end
+	if state == 57 then
+		v_abi_s4 = 1
+	end
+	if state == 57 then
+		if (v_abi_arg2 < 255) then state = 68 else state = 69 end
+		continue
+	end
+	if state == 68 then
+		v_abi_t0 = ((((&f_out_len_p as u64)) as *u64)[0] as u64)
+	end
+	if state == 68 then
+		local store_18 = (v_abi_t0) as *u64
+		store_18[0] = v_abi_s3 as u64
+	end
+	if state == 68 then
+		v_abi_ret0 = PKT_OK
+	end
+	if state == 68 then
+		state = 72
+		continue
+	end
+	if state == 70 then
+		state = 67
+		continue
+	end
+	if state == 69 then
+		state = 67
+		continue
+	end
+	if state == 67 then
+		state = 10
+		continue
+	end
+	if state == 71 then
+		state = 72
+		continue
+	end
+	if state == 72 then
+		break
+	end
+	if state == 72 then
+		return v_abi_ret0 as i32
+	end
+	if state == 73 then
+		break
+	end
+	if state == 73 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+	end
+export function source_seek_granule(st: *SourceStream, target_granule: i64): i32
+	local v_abi_arg0: u64 = st as u64
+	local v_abi_arg1: u64 = target_granule as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_pinfo: PageInfo
+	local f_mid: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 2 then
+		if (v_abi_t0 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.ByteSource, seek) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i32
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(SourceStream, stream_end) as u64)) as *u64)[0] as u64)
+		v_abi_t1 = (((v_abi_arg0 + (offsetof(SourceStream, stream_start) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i32
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		if (v_abi_t0 <= v_abi_t1) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as i32
+	end
+	if state == 21 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s4 = (((v_abi_s0 + (offsetof(SourceStream, stream_start) as u64)) as *u64)[0] as u64)
+	end
+	if state == 18 then
+		if ((v_abi_s1 as i64) <= (0 as i64)) then state = 23 else state = 24 end
+		continue
+	end
+	if state == 23 then
+		state = 51
+		continue
+	end
+	if state == 25 then
+		state = 22
+		continue
+	end
+	if state == 24 then
+		state = 22
+		continue
+	end
+	if state == 22 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, has_serial) as u64)) as *u8)[0] as u64)
+	end
+	if state == 22 then
+		if (v_abi_t0 == 0) then state = 27 else state = 28 end
+		continue
+	end
+	if state == 27 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_s4
+		v_abi_ret0 = _src_seek_set(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 27 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = at.Status.SEEK
+		state = 56
+		continue
+	end
+	if state == 32 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		local store_1 = (v_abi_s0 + (offsetof(SourceStream, next_file_off) as u64)) as *u64
+		store_1[0] = v_abi_s4 as u64
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg1 = (&f_pinfo as u64)
+		v_abi_ret0 = _read_next_page(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 29 then
+		if (v_abi_ret0 == 0) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		v_abi_t1 = ((((&f_pinfo as u64) + (offsetof(PageInfo, serial) as u64)) as *u32)[0] as u64)
+		local store_2 = (v_abi_s0 + (offsetof(SourceStream, serial) as u64)) as *u32
+		store_2[0] = v_abi_t1 as u32
+		v_abi_t0 = 1
+		local store_3 = (v_abi_s0 + (offsetof(SourceStream, has_serial) as u64)) as *u8
+		store_3[0] = v_abi_t0 as u8
+		state = 33
+		continue
+	end
+	if state == 35 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		state = 26
+		continue
+	end
+	if state == 28 then
+		state = 26
+		continue
+	end
+	if state == 26 then
+		v_abi_s2 = v_abi_s4
+		v_abi_s3 = (((v_abi_s0 + (offsetof(SourceStream, stream_end) as u64)) as *u64)[0] as u64)
+		state = 36
+		continue
+	end
+	if state == 36 then
+		if (v_abi_s2 < v_abi_s3) then state = 37 else state = 38 end
+		continue
+	end
+	if state == 37 then
+		v_abi_t0 = v_abi_s3
+	end
+	if state == 37 then
+		v_abi_t0 -= v_abi_s2
+	end
+	if state == 37 then
+		v_abi_t0 >>= 1
+	end
+	if state == 37 then
+		v_abi_t0 += v_abi_s2
+	end
+	if state == 37 then
+		f_mid = v_abi_t0
+	end
+	if state == 37 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 37 then
+		v_abi_arg1 = v_abi_t0
+	end
+	if state == 37 then
+		v_abi_arg2 = v_abi_s3
+	end
+	if state == 37 then
+		v_abi_arg3 = (&f_pinfo as u64)
+	end
+	if state == 37 then
+		v_abi_ret0 = _find_page_from(v_abi_arg0, v_abi_arg1, v_abi_arg2, v_abi_arg3) as u64
+	end
+	if state == 37 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 40 else state = 41 end
+		continue
+	end
+	if state == 40 then
+		v_abi_s3 = ((((&f_mid as u64)) as *u64)[0] as u64)
+	end
+	if state == 40 then
+		state = 39
+		continue
+	end
+	if state == 41 then
+		v_abi_t1 = ((((&f_pinfo as u64) + (offsetof(PageInfo, granule_pos) as u64)) as *u64)[0] as u64)
+	end
+	if state == 41 then
+		if ((v_abi_t1 as i64) <= (v_abi_s1 as i64)) then state = 45 else state = 46 end
+		continue
+	end
+	if state == 45 then
+		v_abi_s4 = v_abi_ret0
+	end
+	if state == 45 then
+		v_abi_t0 = ((((&f_pinfo as u64) + (offsetof(PageInfo, page_len) as u64)) as *u32)[0] as u64)
+	end
+	if state == 45 then
+		v_abi_s2 = v_abi_ret0
+	end
+	if state == 45 then
+		v_abi_s2 += v_abi_t0
+	end
+	if state == 45 then
+		state = 44
+		continue
+	end
+	if state == 46 then
+		v_abi_s3 = ((((&f_mid as u64)) as *u64)[0] as u64)
+	end
+	if state == 46 then
+		state = 44
+		continue
+	end
+	if state == 49 then
+		state = 44
+		continue
+	end
+	if state == 44 then
+		state = 39
+		continue
+	end
+	if state == 50 then
+		state = 39
+		continue
+	end
+	if state == 39 then
+		state = 36
+		continue
+	end
+	if state == 38 then
+		state = 51
+		continue
+	end
+	if state == 51 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 51 then
+		v_abi_arg1 = v_abi_s4
+	end
+	if state == 51 then
+		v_abi_ret0 = _src_seek_set(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 51 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 53 else state = 54 end
+		continue
+	end
+	if state == 53 then
+		v_abi_ret0 = at.Status.SEEK
+	end
+	if state == 53 then
+		state = 56
+		continue
+	end
+	if state == 55 then
+		state = 52
+		continue
+	end
+	if state == 54 then
+		state = 52
+		continue
+	end
+	if state == 52 then
+		v_abi_t0 = 0
+	end
+	if state == 52 then
+		local store_4 = (v_abi_s0 + (offsetof(SourceStream, has_page) as u64)) as *u8
+		store_4[0] = v_abi_t0 as u8
+	end
+	if state == 52 then
+		local store_5 = (v_abi_s0 + (offsetof(SourceStream, eos_seen) as u64)) as *u8
+		store_5[0] = v_abi_t0 as u8
+	end
+	if state == 52 then
+		local store_6 = (v_abi_s0 + (offsetof(SourceStream, seg_idx) as u64)) as *u8
+		store_6[0] = v_abi_t0 as u8
+	end
+	if state == 52 then
+		local store_7 = (v_abi_s0 + (offsetof(SourceStream, num_segments) as u64)) as *u8
+		store_7[0] = v_abi_t0 as u8
+	end
+	if state == 52 then
+		local store_8 = (v_abi_s0 + (offsetof(SourceStream, page_file_off) as u64)) as *u64
+		store_8[0] = v_abi_s4 as u64
+	end
+	if state == 52 then
+		local store_9 = (v_abi_s0 + (offsetof(SourceStream, next_file_off) as u64)) as *u64
+		store_9[0] = v_abi_s4 as u64
+	end
+	if state == 52 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 52 then
+		state = 56
+		continue
+	end
+	if state == 56 then
+		break
+	end
+	if state == 56 then
+		return v_abi_ret0 as i32
+	end
+	if state == 57 then
+		break
+	end
+	if state == 57 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function mux_init(mx: *OggMuxer, sink: *at.ByteSink, page_buf: *u8, page_cap: usize): i32
+	local v_abi_arg0: u64 = mx as u64
+	local v_abi_arg1: u64 = sink as u64
+	local v_abi_arg2: u64 = page_buf as u64
+	local v_abi_arg3: u64 = page_cap as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg1 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg2 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if (v_abi_arg3 < _OGG_PAGE_MIN_CAP) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	v_abi_t0 = (((v_abi_arg1 + (offsetof(at.ByteSink, write) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	local store_1 = (v_abi_arg0 + (offsetof(OggMuxer, sink) as u64)) as *u64
+	store_1[0] = v_abi_arg1 as u64
+	local store_2 = (v_abi_arg0 + (offsetof(OggMuxer, page_buf) as u64)) as *u64
+	store_2[0] = v_abi_arg2 as u64
+	local store_3 = (v_abi_arg0 + (offsetof(OggMuxer, page_cap) as u64)) as *u64
+	store_3[0] = v_abi_arg3 as u64
+	v_abi_t0 = 1
+	local store_4 = (v_abi_arg0 + (offsetof(OggMuxer, serial) as u64)) as *u32
+	store_4[0] = v_abi_t0 as u32
+	v_abi_t0 = 0
+	local store_5 = (v_abi_arg0 + (offsetof(OggMuxer, seq_no) as u64)) as *u32
+	store_5[0] = v_abi_t0 as u32
+	local store_6 = (v_abi_arg0 + (offsetof(OggMuxer, seg_count) as u64)) as *u32
+	store_6[0] = v_abi_t0 as u32
+	local store_7 = (v_abi_arg0 + (offsetof(OggMuxer, body_len) as u64)) as *u32
+	store_7[0] = v_abi_t0 as u32
+	local store_8 = (v_abi_arg0 + (offsetof(OggMuxer, last_granule) as u64)) as *u64
+	store_8[0] = v_abi_t0 as u64
+	v_abi_ret0 = at.Status.OK
+	return v_abi_ret0 as i32
+	return v_abi_ret0 as i32
+end
+export function mux_set_serial(mx: *OggMuxer, serial: u32)
+	local v_abi_arg0: u64 = mx as u64
+	local v_abi_arg1: u64 = serial as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	if (v_abi_arg0 ~= 0) then
+		local store_1 = (v_abi_arg0 + (offsetof(OggMuxer, serial) as u64)) as *u32
+		store_1[0] = v_abi_arg1 as u32
+	end
+	return
+	end
+export function mux_write_packet(mx: *OggMuxer, pkt_desc: *const OggPacketDesc): i32
+	local v_abi_arg0: u64 = mx as u64
+	local v_abi_arg1: u64 = pkt_desc as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_hdr_type: u64
+	local f_has_comp: u64
+	local f_started: u64
+	local f_is_final: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		v_abi_t0 = (((v_abi_arg1 + (offsetof(OggPacketDesc, len) as u64)) as *u64)[0] as u64)
+	end
+	if state == 6 then
+		if (v_abi_t0 ~= 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_t1 = (((v_abi_arg1 + (offsetof(OggPacketDesc, data) as u64)) as *u64)[0] as u64)
+	end
+	if state == 11 then
+		if (v_abi_t1 == 0) then state = 14 else state = 15 end
+		continue
+	end
+	if state == 14 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	if state == 16 then
+		state = 13
+		continue
+	end
+	if state == 15 then
+		state = 13
+		continue
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s4 = v_abi_arg1
+		v_abi_s1 = (((v_abi_s4 + (offsetof(OggPacketDesc, data) as u64)) as *u64)[0] as u64)
+		v_abi_s2 = (((v_abi_s4 + (offsetof(OggPacketDesc, len) as u64)) as *u64)[0] as u64)
+		v_abi_s3 = (((v_abi_s0 + (offsetof(OggMuxer, page_cap) as u64)) as *u64)[0] as u64)
+		v_abi_s3 -= _OGG_PAGE_MIN_CAP
+		v_abi_t0 = (((v_abi_s4 + (offsetof(OggPacketDesc, flags) as u64)) as *u32)[0] as u64)
+		v_abi_t1 = v_abi_t0
+		v_abi_t1 &= FLAG_BOS
+	end
+	if state == 10 then
+		if (v_abi_t1 ~= 0) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(OggMuxer, seg_count) as u64)) as *u32)[0] as u64)
+	end
+	if state == 18 then
+		if (v_abi_t0 ~= 0) then state = 21 else state = 22 end
+		continue
+	end
+	if state == 21 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg1 = 0
+		v_abi_arg2 = (((v_abi_s0 + (offsetof(OggMuxer, last_granule) as u64)) as *u64)[0] as u64)
+		v_abi_ret0 = _mux_emit_page(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 21 then
+		if (v_abi_ret0 ~= 0) then state = 24 else state = 25 end
+		continue
+	end
+	if state == 24 then
+		state = 88
+		continue
+	end
+	if state == 26 then
+		state = 23
+		continue
+	end
+	if state == 25 then
+		state = 23
+		continue
+	end
+	if state == 23 then
+		state = 20
+		continue
+	end
+	if state == 22 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		v_abi_t0 = FLAG_BOS
+		state = 17
+		continue
+	end
+	if state == 19 then
+		v_abi_t0 = 0
+		state = 17
+		continue
+	end
+	if state == 29 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		f_hdr_type = v_abi_t0
+		v_abi_t0 = (((v_abi_s0 + (offsetof(OggMuxer, seg_count) as u64)) as *u32)[0] as u64)
+	end
+	if state == 17 then
+		if (v_abi_t0 ~= 0) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_t1 = 1
+		state = 30
+		continue
+	end
+	if state == 32 then
+		v_abi_t1 = 0
+		state = 30
+		continue
+	end
+	if state == 35 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		f_has_comp = v_abi_t1
+		v_abi_t0 = 0
+		f_started = v_abi_t0
+		state = 36
+		continue
+	end
+	if state == 36 then
+		if (v_abi_s2 >= 255) then state = 38 else state = 39 end
+		continue
+	end
+	if state == 38 then
+		v_abi_arg3 = 255
+		v_abi_t0 = 0
+		state = 37
+		continue
+	end
+	if state == 39 then
+		v_abi_arg3 = v_abi_s2
+		v_abi_t0 = 1
+		state = 37
+		continue
+	end
+	if state == 42 then
+		state = 37
+		continue
+	end
+	if state == 37 then
+		f_is_final = v_abi_t0
+	end
+	if state == 37 then
+		if (v_abi_arg3 > v_abi_s3) then state = 44 else state = 45 end
+		continue
+	end
+	if state == 44 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 88
+		continue
+	end
+	if state == 46 then
+		state = 43
+		continue
+	end
+	if state == 45 then
+		state = 43
+		continue
+	end
+	if state == 43 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(OggMuxer, seg_count) as u64)) as *u32)[0] as u64)
+		v_abi_t1 = (((v_abi_s0 + (offsetof(OggMuxer, body_len) as u64)) as *u32)[0] as u64)
+		v_abi_t1 += v_abi_arg3
+	end
+	if state == 43 then
+		if (v_abi_t0 >= _OGG_MAX_SEGMENTS) then state = 48 else state = 49 end
+		continue
+	end
+	if state == 48 then
+		state = 54
+		continue
+	end
+	if state == 50 then
+		state = 47
+		continue
+	end
+	if state == 49 then
+		state = 47
+		continue
+	end
+	if state == 47 then
+		if (v_abi_t1 > v_abi_s3) then state = 52 else state = 53 end
+		continue
+	end
+	if state == 52 then
+		state = 54
+		continue
+	end
+	if state == 54 then
+		v_abi_t0 = ((((&f_has_comp as u64)) as *u64)[0] as u64)
+	end
+	if state == 54 then
+		if (v_abi_t0 ~= 0) then state = 56 else state = 57 end
+		continue
+	end
+	if state == 56 then
+		v_abi_arg2 = (((v_abi_s0 + (offsetof(OggMuxer, last_granule) as u64)) as *u64)[0] as u64)
+		state = 55
+		continue
+	end
+	if state == 57 then
+		v_abi_arg2 = (-1 as u64)
+		state = 55
+		continue
+	end
+	if state == 60 then
+		state = 55
+		continue
+	end
+	if state == 55 then
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg1 = ((((&f_hdr_type as u64)) as *u64)[0] as u64)
+		v_abi_ret0 = _mux_emit_page(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 55 then
+		if (v_abi_ret0 ~= 0) then state = 62 else state = 63 end
+		continue
+	end
+	if state == 62 then
+		state = 88
+		continue
+	end
+	if state == 64 then
+		state = 61
+		continue
+	end
+	if state == 63 then
+		state = 61
+		continue
+	end
+	if state == 61 then
+		v_abi_t0 = 0
+		f_has_comp = v_abi_t0
+		v_abi_t1 = ((((&f_started as u64)) as *u64)[0] as u64)
+	end
+	if state == 61 then
+		if (v_abi_t1 ~= 0) then state = 66 else state = 67 end
+		continue
+	end
+	if state == 66 then
+		v_abi_t0 = FLAG_CONTINUED
+		state = 65
+		continue
+	end
+	if state == 67 then
+		state = 65
+		continue
+	end
+	if state == 65 then
+		f_hdr_type = v_abi_t0
+	end
+	if state == 65 then
+		if (v_abi_s2 >= 255) then state = 69 else state = 70 end
+		continue
+	end
+	if state == 69 then
+		v_abi_arg3 = 255
+		state = 68
+		continue
+	end
+	if state == 70 then
+		v_abi_arg3 = v_abi_s2
+		state = 68
+		continue
+	end
+	if state == 73 then
+		state = 68
+		continue
+	end
+	if state == 68 then
+		state = 51
+		continue
+	end
+	if state == 53 then
+		state = 51
+		continue
+	end
+	if state == 51 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(OggMuxer, seg_count) as u64)) as *u32)[0] as u64)
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(OggMuxer, page_buf) as u64)) as *u64)[0] as u64)
+		v_abi_t1 = v_abi_arg0
+		v_abi_t1 += _OGG_HDR_MIN
+		local store_1 = (v_abi_t1 + v_abi_t0) as *u8
+		store_1[0] = v_abi_arg3 as u8
+		v_abi_t0 += 1
+		local store_2 = (v_abi_s0 + (offsetof(OggMuxer, seg_count) as u64)) as *u32
+		store_2[0] = v_abi_t0 as u32
+		v_abi_t0 = (((v_abi_s0 + (offsetof(OggMuxer, body_len) as u64)) as *u32)[0] as u64)
+		if (v_abi_arg3 ~= 0) then state = 75 else state = 76 end
+		continue
+	end
+	if state == 75 then
+		v_abi_arg1 = v_abi_arg0
+	end
+	if state == 75 then
+		v_abi_arg1 += _OGG_PAGE_MIN_CAP
+	end
+	if state == 75 then
+		v_abi_arg1 += v_abi_t0
+	end
+	if state == 75 then
+		v_abi_arg2 = v_abi_arg3
+	end
+	if state == 75 then
+		state = 77
+		continue
+	end
+	if state == 77 then
+		v_abi_t1 = (((v_abi_s1) as *u8)[0] as u64)
+	end
+	if state == 77 then
+		local store_3 = (v_abi_arg1) as *u8
+		store_3[0] = v_abi_t1 as u8
+	end
+	if state == 77 then
+		v_abi_s1 += 1
+	end
+	if state == 77 then
+		v_abi_arg1 += 1
+	end
+	if state == 77 then
+		v_abi_arg2 -= 1
+	end
+	if state == 77 then
+		state = 78
+		continue
+	end
+	if state == 78 then
+		if (v_abi_arg2 == 0) then state = 79 else state = 77 end
+		continue
+	end
+	if state == 79 then
+		v_abi_t0 += v_abi_arg3
+	end
+	if state == 79 then
+		local store_4 = (v_abi_s0 + (offsetof(OggMuxer, body_len) as u64)) as *u32
+		store_4[0] = v_abi_t0 as u32
+	end
+	if state == 79 then
+		v_abi_s2 -= v_abi_arg3
+	end
+	if state == 79 then
+		state = 74
+		continue
+	end
+	if state == 76 then
+		state = 74
+		continue
+	end
+	if state == 74 then
+		v_abi_t0 = 1
+	end
+	if state == 74 then
+		f_started = v_abi_t0
+	end
+	if state == 74 then
+		v_abi_t0 = ((((&f_is_final as u64)) as *u64)[0] as u64)
+	end
+	if state == 74 then
+		if (v_abi_t0 == 0) then state = 81 else state = 82 end
+		continue
+	end
+	if state == 81 then
+		state = 36
+		continue
+	end
+	if state == 83 then
+		state = 80
+		continue
+	end
+	if state == 82 then
+		state = 80
+		continue
+	end
+	if state == 80 then
+		v_abi_t0 = (((v_abi_s4 + (offsetof(OggPacketDesc, granule_pos) as u64)) as *u64)[0] as u64)
+	end
+	if state == 80 then
+		local store_5 = (v_abi_s0 + (offsetof(OggMuxer, last_granule) as u64)) as *u64
+		store_5[0] = v_abi_t0 as u64
+	end
+	if state == 80 then
+		v_abi_t1 = (((v_abi_s4 + (offsetof(OggPacketDesc, flags) as u64)) as *u32)[0] as u64)
+	end
+	if state == 80 then
+		v_abi_arg1 = ((((&f_hdr_type as u64)) as *u64)[0] as u64)
+	end
+	if state == 80 then
+		v_abi_arg2 = v_abi_t1
+	end
+	if state == 80 then
+		v_abi_arg2 &= FLAG_EOS
+	end
+	if state == 80 then
+		v_abi_arg1 |= v_abi_arg2
+	end
+	if state == 80 then
+		v_abi_t1 &= FLAG_FLUSH
+	end
+	if state == 80 then
+		v_abi_t1 |= v_abi_arg1
+	end
+	if state == 80 then
+		if (v_abi_t1 ~= 0) then state = 85 else state = 86 end
+		continue
+	end
+	if state == 85 then
+		v_abi_arg0 = v_abi_s0
+	end
+	if state == 85 then
+		v_abi_arg2 = v_abi_t0
+	end
+	if state == 85 then
+		v_abi_ret0 = _mux_emit_page(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 85 then
+		state = 88
+		continue
+	end
+	if state == 87 then
+		state = 84
+		continue
+	end
+	if state == 86 then
+		state = 84
+		continue
+	end
+	if state == 84 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 84 then
+		state = 88
+		continue
+	end
+	if state == 88 then
+		break
+	end
+	if state == 88 then
+		return v_abi_ret0 as i32
+	end
+	if state == 89 then
+		break
+	end
+	if state == 89 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as i32
+end
+export function mux_flush(mx: *OggMuxer): i32
+	local v_abi_arg0: u64 = mx as u64
+	local v_abi_arg1: u64 = 0
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as i32
+	end
+	v_abi_arg1 = 0
+	v_abi_arg2 = (((v_abi_arg0 + (offsetof(OggMuxer, last_granule) as u64)) as *u64)[0] as u64)
+	v_abi_ret0 = _mux_emit_page(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	return v_abi_ret0 as i32
+	// contract _cb_io_1
+	// callback
+	// inputs    abi.arg0
+	// outputs   abi.ret0
+	// clobbers  abi.volatile_gp, flags
+	// stack_net 0
+	// contract _cb_io_3
+	// callback
+	// inputs    abi.arg0, abi.arg1, abi.arg2
+	// outputs   abi.ret0
+	// clobbers  abi.volatile_gp, flags
+	// stack_net 0
+	return v_abi_ret0 as i32
+end
+function _crc32_update(p0: u64, p1: u64, p2: u64): u64
+	local crc = p0 as u32
+	local data = p1 as *const u8
+	local length = p2 as usize
+	if length == 0 or data == nil then return crc as u64 end
+	local table_address: u64 = 0
+	asm portable (out(p = table_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _ogg_crc_table
+	]=]
+	local table = table_address as *const u32
+	local i: usize = 0
+	while i < length do
+		local index = ((crc >> 24) ^ (data[i] as u32)) & 255
+		crc = (crc << 8) ^ table[index as usize]
+		i += 1
+	end
+	return crc as u64
+end
+function _src_read_exact(p0: u64, p1: u64, p2: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg2 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.OK
+		return v_abi_ret0 as u64
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSource, read) as u64)) as *u64)[0] as u64)
+		if (v_abi_t0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 15 then
+		return v_abi_ret0 as u64
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+	end
+	if state == 14 then
+		v_abi_s1 = v_abi_arg1
+	end
+	if state == 14 then
+		v_abi_s2 = v_abi_arg2
+	end
+	if state == 14 then
+		v_abi_s3 = v_abi_t0
+	end
+	if state == 14 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_s2 > 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	end
+	if state == 19 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 19 then
+		v_abi_arg2 = v_abi_s2
+	end
+	if state == 19 then
+		v_abi_t0 = v_abi_s3
+	end
+	if state == 19 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io_3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 19 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		state = 32
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		if (v_abi_ret0 == 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.EOF
+	end
+	if state == 26 then
+		state = 32
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		if (v_abi_ret0 > v_abi_s2) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = v_abi_s2
+	end
+	if state == 30 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		v_abi_s1 += v_abi_ret0
+	end
+	if state == 29 then
+		v_abi_s2 -= v_abi_ret0
+	end
+	if state == 29 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 20 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		break
+	end
+	if state == 32 then
+		return v_abi_ret0 as u64
+	end
+	if state == 33 then
+		break
+	end
+	if state == 33 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+	end
+function _sink_write_all(p0: u64, p1: u64, p2: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		if (v_abi_arg0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_arg2 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 7 then
+		return v_abi_ret0 as u64
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		if (v_abi_arg1 == 0) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_ret0 = at.Status.INVALID
+	end
+	if state == 11 then
+		return v_abi_ret0 as u64
+	end
+	if state == 13 then
+		state = 10
+		continue
+	end
+	if state == 12 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSink, write) as u64)) as *u64)[0] as u64)
+	end
+	if state == 10 then
+		if (v_abi_t0 == 0) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 15 then
+		return v_abi_ret0 as u64
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_s0 = v_abi_arg0
+	end
+	if state == 14 then
+		v_abi_s1 = v_abi_arg1
+	end
+	if state == 14 then
+		v_abi_s2 = v_abi_arg2
+	end
+	if state == 14 then
+		v_abi_s3 = v_abi_t0
+	end
+	if state == 14 then
+		state = 18
+		continue
+	end
+	if state == 18 then
+		if (v_abi_s2 > 0) then state = 19 else state = 20 end
+		continue
+	end
+	if state == 19 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(at.ByteSink, ctx) as u64)) as *u64)[0] as u64)
+	end
+	if state == 19 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 19 then
+		v_abi_arg2 = v_abi_s2
+	end
+	if state == 19 then
+		v_abi_t0 = v_abi_s3
+	end
+	if state == 19 then
+		asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io_3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 19 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 22 else state = 23 end
+		continue
+	end
+	if state == 22 then
+		state = 32
+		continue
+	end
+	if state == 24 then
+		state = 21
+		continue
+	end
+	if state == 23 then
+		state = 21
+		continue
+	end
+	if state == 21 then
+		if (v_abi_ret0 == 0) then state = 26 else state = 27 end
+		continue
+	end
+	if state == 26 then
+		v_abi_ret0 = at.Status.IO
+	end
+	if state == 26 then
+		state = 32
+		continue
+	end
+	if state == 28 then
+		state = 25
+		continue
+	end
+	if state == 27 then
+		state = 25
+		continue
+	end
+	if state == 25 then
+		if (v_abi_ret0 > v_abi_s2) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		v_abi_ret0 = v_abi_s2
+	end
+	if state == 30 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		v_abi_s1 += v_abi_ret0
+	end
+	if state == 29 then
+		v_abi_s2 -= v_abi_ret0
+	end
+	if state == 29 then
+		state = 18
+		continue
+	end
+	if state == 20 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 20 then
+		state = 32
+		continue
+	end
+	if state == 32 then
+		break
+	end
+	if state == 32 then
+		return v_abi_ret0 as u64
+	end
+	if state == 33 then
+		break
+	end
+	if state == 33 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+end
+function _src_seek_set(p0: u64, p1: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	if (v_abi_arg0 == 0) then
+		v_abi_ret0 = at.Status.INVALID
+		return v_abi_ret0 as u64
+	end
+	v_abi_t0 = (((v_abi_arg0 + (offsetof(at.ByteSource, seek) as u64)) as *u64)[0] as u64)
+	if (v_abi_t0 == 0) then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+		return v_abi_ret0 as u64
+	end
+	v_abi_arg0 = (((v_abi_arg0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	v_abi_arg2 = at.SeekWhence.SET
+	asm portable (in(fn = v_abi_t0 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+		if_arch aarch64
+			stp x30, xzr, [sp, #-16]!
+		elseif_arch x86_64
+			nop
+		end
+		invoke_ind @fn // advise:contract _cb_io_3
+		if_arch aarch64
+			ldp x30, xzr, [sp], #16
+		elseif_arch x86_64
+			nop
+		end
+	]=]
+	return v_abi_ret0 as u64
+	return v_abi_ret0 as u64
+	end
+function _read_next_page(p0: u64, p1: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = 0
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = (((v_abi_s0 + (offsetof(SourceStream, page_buf) as u64)) as *u64)[0] as u64)
+		v_abi_s3 = 0
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 0 then
+		if (v_abi_t0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.INVALID
+		state = 73
+		continue
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.ByteSource, read) as u64)) as *u64)[0] as u64)
+		if (v_abi_t1 == 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_ret0 = at.Status.UNSUPPORTED
+	end
+	if state == 7 then
+		state = 73
+		continue
+	end
+	if state == 9 then
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		state = 10
+		continue
+	end
+	if state == 10 then
+		if (v_abi_s3 < _OGG_HDR_MIN) then state = 11 else state = 12 end
+		continue
+	end
+	if state == 11 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+	end
+	if state == 11 then
+		v_abi_arg0 = (((v_abi_t0 + (offsetof(at.ByteSource, ctx) as u64)) as *u64)[0] as u64)
+	end
+	if state == 11 then
+		v_abi_arg1 = v_abi_s2
+	end
+	if state == 11 then
+		v_abi_arg1 += v_abi_s3
+	end
+	if state == 11 then
+		v_abi_arg2 = _OGG_HDR_MIN
+	end
+	if state == 11 then
+		v_abi_arg2 -= v_abi_s3
+	end
+	if state == 11 then
+		v_abi_t1 = (((v_abi_t0 + (offsetof(at.ByteSource, read) as u64)) as *u64)[0] as u64)
+	end
+	if state == 11 then
+		asm portable (in(fn = v_abi_t1 @ abi.t0, ia0 = v_abi_arg0 @ abi.arg0, ia1 = v_abi_arg1 @ abi.arg1, ia2 = v_abi_arg2 @ abi.arg2), out(r = v_abi_ret0 @ abi.ret0), clobber(abi.volatile_gp, abi.lr, flags)) [=[
+			if_arch aarch64
+				stp x30, xzr, [sp, #-16]!
+			elseif_arch x86_64
+				nop
+			end
+			invoke_ind @fn // advise:contract _cb_io_3
+			if_arch aarch64
+				ldp x30, xzr, [sp], #16
+			elseif_arch x86_64
+				nop
+			end
+		]=]
+	end
+	if state == 11 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 14 else state = 15 end
+		continue
+	end
+	if state == 14 then
+		state = 73
+		continue
+	end
+	if state == 16 then
+		state = 13
+		continue
+	end
+	if state == 15 then
+		state = 13
+		continue
+	end
+	if state == 13 then
+		if (v_abi_ret0 == 0) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		if (v_abi_s3 == 0) then state = 21 else state = 22 end
+		continue
+	end
+	if state == 21 then
+		v_abi_ret0 = at.Status.EOF
+		state = 20
+		continue
+	end
+	if state == 22 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 20
+		continue
+	end
+	if state == 25 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		state = 73
+		continue
+	end
+	if state == 26 then
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		v_abi_t0 = _OGG_HDR_MIN
+		v_abi_t0 -= v_abi_s3
+	end
+	if state == 17 then
+		if (v_abi_ret0 > v_abi_t0) then state = 28 else state = 29 end
+		continue
+	end
+	if state == 28 then
+		v_abi_ret0 = v_abi_t0
+		state = 27
+		continue
+	end
+	if state == 29 then
+		state = 27
+		continue
+	end
+	if state == 27 then
+		v_abi_s3 += v_abi_ret0
+		state = 10
+		continue
+	end
+	if state == 12 then
+		v_abi_t0 = (((v_abi_s2) as *u32)[0] as u64)
+		v_abi_t1 = _OGG_MAGIC
+	end
+	if state == 12 then
+		if (v_abi_t0 ~= v_abi_t1) then state = 31 else state = 32 end
+		continue
+	end
+	if state == 31 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 73
+		continue
+	end
+	if state == 33 then
+		state = 30
+		continue
+	end
+	if state == 32 then
+		state = 30
+		continue
+	end
+	if state == 30 then
+		v_abi_t0 = (((v_abi_s2 + 4) as *u8)[0] as u64)
+	end
+	if state == 30 then
+		if (v_abi_t0 ~= 0) then state = 35 else state = 36 end
+		continue
+	end
+	if state == 35 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 73
+		continue
+	end
+	if state == 37 then
+		state = 34
+		continue
+	end
+	if state == 36 then
+		state = 34
+		continue
+	end
+	if state == 34 then
+		v_abi_s3 = (((v_abi_s2 + 26) as *u8)[0] as u64)
+		v_abi_s4 = _OGG_HDR_MIN
+		v_abi_s4 += v_abi_s3
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, page_cap) as u64)) as *u64)[0] as u64)
+	end
+	if state == 34 then
+		if (v_abi_s4 > v_abi_t0) then state = 39 else state = 40 end
+		continue
+	end
+	if state == 39 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 73
+		continue
+	end
+	if state == 41 then
+		state = 38
+		continue
+	end
+	if state == 40 then
+		state = 38
+		continue
+	end
+	if state == 38 then
+		if (v_abi_s3 ~= 0) then state = 43 else state = 44 end
+		continue
+	end
+	if state == 43 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_s2
+		v_abi_arg1 += _OGG_HDR_MIN
+		v_abi_arg2 = v_abi_s3
+		v_abi_ret0 = _src_read_exact(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 43 then
+		if (v_abi_ret0 ~= 0) then state = 46 else state = 47 end
+		continue
+	end
+	if state == 46 then
+		v_abi_t0 = at.Status.EOF
+	end
+	if state == 46 then
+		if (v_abi_ret0 == v_abi_t0) then state = 49 else state = 50 end
+		continue
+	end
+	if state == 49 then
+		v_abi_ret0 = at.Status.CORRUPT
+		state = 48
+		continue
+	end
+	if state == 50 then
+		state = 48
+		continue
+	end
+	if state == 48 then
+		state = 73
+		continue
+	end
+	if state == 51 then
+		state = 45
+		continue
+	end
+	if state == 47 then
+		state = 45
+		continue
+	end
+	if state == 45 then
+		state = 42
+		continue
+	end
+	if state == 44 then
+		state = 42
+		continue
+	end
+	if state == 42 then
+		v_abi_arg2 = 0
+		v_abi_arg1 = 0
+		state = 52
+		continue
+	end
+	if state == 52 then
+		if (v_abi_arg1 < v_abi_s3) then state = 53 else state = 54 end
+		continue
+	end
+	if state == 53 then
+		v_abi_t0 = _OGG_HDR_MIN
+		v_abi_t0 += v_abi_arg1
+		v_abi_t1 = (((v_abi_s2 + v_abi_t0) as *u8)[0] as u64)
+		v_abi_arg2 += v_abi_t1
+		v_abi_arg1 += 1
+		state = 52
+		continue
+	end
+	if state == 54 then
+		v_abi_s3 = v_abi_s4
+		v_abi_s4 += v_abi_arg2
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, page_cap) as u64)) as *u64)[0] as u64)
+	end
+	if state == 54 then
+		if (v_abi_s4 > v_abi_t0) then state = 56 else state = 57 end
+		continue
+	end
+	if state == 56 then
+		v_abi_ret0 = at.Status.BUFFER
+		state = 73
+		continue
+	end
+	if state == 58 then
+		state = 55
+		continue
+	end
+	if state == 57 then
+		state = 55
+		continue
+	end
+	if state == 55 then
+		if (v_abi_arg2 ~= 0) then state = 60 else state = 61 end
+		continue
+	end
+	if state == 60 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_s2
+		v_abi_arg1 += v_abi_s3
+		v_abi_ret0 = _src_read_exact(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 60 then
+		if (v_abi_ret0 ~= 0) then state = 63 else state = 64 end
+		continue
+	end
+	if state == 63 then
+		v_abi_t0 = at.Status.EOF
+		if (v_abi_ret0 == v_abi_t0) then state = 66 else state = 67 end
+		continue
+	end
+	if state == 66 then
+		v_abi_ret0 = at.Status.CORRUPT
+	end
+	if state == 66 then
+		state = 65
+		continue
+	end
+	if state == 67 then
+		state = 65
+		continue
+	end
+	if state == 65 then
+		state = 73
+		continue
+	end
+	if state == 68 then
+		state = 62
+		continue
+	end
+	if state == 64 then
+		state = 62
+		continue
+	end
+	if state == 62 then
+		state = 59
+		continue
+	end
+	if state == 61 then
+		state = 59
+		continue
+	end
+	if state == 59 then
+		v_abi_arg0 = v_abi_s2
+	end
+	if state == 59 then
+		v_abi_arg1 = v_abi_s4
+	end
+	if state == 59 then
+		v_abi_arg2 = v_abi_s1
+	end
+	if state == 59 then
+		v_abi_ret0 = parse_page(v_abi_arg0 as *const u8, v_abi_arg1 as usize, v_abi_arg2 as *PageInfo) as u64
+	end
+	if state == 59 then
+		if (v_abi_ret0 == 0) then state = 70 else state = 71 end
+		continue
+	end
+	if state == 70 then
+		v_abi_ret0 = at.Status.CORRUPT
+	end
+	if state == 70 then
+		state = 73
+		continue
+	end
+	if state == 72 then
+		state = 69
+		continue
+	end
+	if state == 71 then
+		state = 69
+		continue
+	end
+	if state == 69 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, next_file_off) as u64)) as *u64)[0] as u64)
+	end
+	if state == 69 then
+		local store_1 = (v_abi_s0 + (offsetof(SourceStream, page_file_off) as u64)) as *u64
+		store_1[0] = v_abi_t0 as u64
+	end
+	if state == 69 then
+		v_abi_t0 += v_abi_s4
+	end
+	if state == 69 then
+		local store_2 = (v_abi_s0 + (offsetof(SourceStream, next_file_off) as u64)) as *u64
+		store_2[0] = v_abi_t0 as u64
+	end
+	if state == 69 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 69 then
+		state = 73
+		continue
+	end
+	if state == 73 then
+		break
+	end
+	if state == 73 then
+		return v_abi_ret0 as u64
+	end
+	if state == 74 then
+		break
+	end
+	if state == 74 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+	end
+function _find_page_from(p0: u64, p1: u64, p2: u64, p3: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = p3 as u64
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local v_abi_s4: u64 = 0
+	local f_idx: u64
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = v_abi_arg1
+		v_abi_s2 = v_abi_arg2
+		v_abi_s3 = v_abi_arg3
+		state = 2
+		continue
+	end
+	if state == 2 then
+		if (v_abi_s1 >= v_abi_s2) then state = 4 else state = 5 end
+		continue
+	end
+	if state == 4 then
+		v_abi_ret0 = (-1 as u64)
+		state = 67
+		continue
+	end
+	if state == 6 then
+		state = 3
+		continue
+	end
+	if state == 5 then
+		state = 3
+		continue
+	end
+	if state == 3 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, stream_end) as u64)) as *u64)[0] as u64)
+		v_abi_t1 = v_abi_s1
+		v_abi_t1 += _OGG_HDR_MIN
+	end
+	if state == 3 then
+		if (v_abi_t1 > v_abi_t0) then state = 8 else state = 9 end
+		continue
+	end
+	if state == 8 then
+		v_abi_ret0 = (-1 as u64)
+		state = 67
+		continue
+	end
+	if state == 10 then
+		state = 7
+		continue
+	end
+	if state == 9 then
+		state = 7
+		continue
+	end
+	if state == 7 then
+		v_abi_s4 = v_abi_t0
+		v_abi_s4 -= v_abi_s1
+		v_abi_t1 = (((v_abi_s0 + (offsetof(SourceStream, page_cap) as u64)) as *u64)[0] as u64)
+	end
+	if state == 7 then
+		if (v_abi_s4 > v_abi_t1) then state = 12 else state = 13 end
+		continue
+	end
+	if state == 12 then
+		v_abi_s4 = v_abi_t1
+		state = 11
+		continue
+	end
+	if state == 13 then
+		state = 11
+		continue
+	end
+	if state == 11 then
+		v_abi_t1 = v_abi_s2
+		v_abi_t1 -= v_abi_s1
+		v_abi_t1 += 4
+	end
+	if state == 11 then
+		if (v_abi_t1 >= 4) then state = 15 else state = 16 end
+		continue
+	end
+	if state == 15 then
+		if (v_abi_s4 > v_abi_t1) then state = 18 else state = 19 end
+		continue
+	end
+	if state == 18 then
+		v_abi_s4 = v_abi_t1
+		state = 17
+		continue
+	end
+	if state == 19 then
+		state = 17
+		continue
+	end
+	if state == 17 then
+		state = 14
+		continue
+	end
+	if state == 16 then
+		state = 14
+		continue
+	end
+	if state == 14 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_s1
+		v_abi_ret0 = _src_seek_set(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 14 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 21 else state = 22 end
+		continue
+	end
+	if state == 21 then
+		v_abi_ret0 = (-1 as u64)
+		state = 67
+		continue
+	end
+	if state == 23 then
+		state = 20
+		continue
+	end
+	if state == 22 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(SourceStream, page_buf) as u64)) as *u64)[0] as u64)
+		v_abi_arg2 = v_abi_s4
+		v_abi_ret0 = _src_read_exact(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 20 then
+		if (v_abi_ret0 ~= 0) then state = 25 else state = 26 end
+		continue
+	end
+	if state == 25 then
+		v_abi_ret0 = (-1 as u64)
+		state = 67
+		continue
+	end
+	if state == 27 then
+		state = 24
+		continue
+	end
+	if state == 26 then
+		state = 24
+		continue
+	end
+	if state == 24 then
+		v_abi_t0 = 0
+		f_idx = v_abi_t0
+		state = 28
+		continue
+	end
+	if state == 28 then
+		v_abi_arg0 = ((((&f_idx as u64)) as *u64)[0] as u64)
+		v_abi_t0 = v_abi_arg0
+		v_abi_t0 += 4
+	end
+	if state == 28 then
+		if (v_abi_t0 > v_abi_s4) then state = 30 else state = 31 end
+		continue
+	end
+	if state == 30 then
+		state = 61
+		continue
+	end
+	if state == 32 then
+		state = 29
+		continue
+	end
+	if state == 31 then
+		state = 29
+		continue
+	end
+	if state == 29 then
+		v_abi_t0 = v_abi_s1
+		v_abi_t0 += v_abi_arg0
+	end
+	if state == 29 then
+		if (v_abi_t0 >= v_abi_s2) then state = 34 else state = 35 end
+		continue
+	end
+	if state == 34 then
+		state = 61
+		continue
+	end
+	if state == 36 then
+		state = 33
+		continue
+	end
+	if state == 35 then
+		state = 33
+		continue
+	end
+	if state == 33 then
+		v_abi_arg1 = (((v_abi_s0 + (offsetof(SourceStream, page_buf) as u64)) as *u64)[0] as u64)
+		v_abi_t0 = (((v_abi_arg1 + v_abi_arg0) as *u32)[0] as u64)
+		v_abi_t1 = _OGG_MAGIC
+	end
+	if state == 33 then
+		if (v_abi_t0 == v_abi_t1) then state = 38 else state = 39 end
+		continue
+	end
+	if state == 38 then
+		v_abi_s1 += v_abi_arg0
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(SourceStream, src) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_s1
+		v_abi_ret0 = _src_seek_set(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 38 then
+		if ((v_abi_ret0 as i64) < (0 as i64)) then state = 41 else state = 42 end
+		continue
+	end
+	if state == 41 then
+		v_abi_ret0 = (-1 as u64)
+		state = 67
+		continue
+	end
+	if state == 43 then
+		state = 40
+		continue
+	end
+	if state == 42 then
+		state = 40
+		continue
+	end
+	if state == 40 then
+		local store_1 = (v_abi_s0 + (offsetof(SourceStream, next_file_off) as u64)) as *u64
+		store_1[0] = v_abi_s1 as u64
+		v_abi_arg0 = v_abi_s0
+		v_abi_arg1 = v_abi_s3
+		v_abi_ret0 = _read_next_page(v_abi_arg0, v_abi_arg1) as u64
+	end
+	if state == 40 then
+		if (v_abi_ret0 == 0) then state = 45 else state = 46 end
+		continue
+	end
+	if state == 45 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, has_serial) as u64)) as *u8)[0] as u64)
+	end
+	if state == 45 then
+		if (v_abi_t0 ~= 0) then state = 48 else state = 49 end
+		continue
+	end
+	if state == 48 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(SourceStream, serial) as u64)) as *u32)[0] as u64)
+		v_abi_t1 = (((v_abi_s3 + (offsetof(PageInfo, serial) as u64)) as *u32)[0] as u64)
+	end
+	if state == 48 then
+		if (v_abi_t0 ~= v_abi_t1) then state = 51 else state = 52 end
+		continue
+	end
+	if state == 51 then
+		v_abi_s1 = (((v_abi_s0 + (offsetof(SourceStream, next_file_off) as u64)) as *u64)[0] as u64)
+		state = 2
+		continue
+	end
+	if state == 53 then
+		state = 50
+		continue
+	end
+	if state == 52 then
+		state = 50
+		continue
+	end
+	if state == 50 then
+		state = 47
+		continue
+	end
+	if state == 49 then
+		state = 47
+		continue
+	end
+	if state == 47 then
+		v_abi_t0 = (((v_abi_s3 + (offsetof(PageInfo, granule_pos) as u64)) as *u64)[0] as u64)
+		if ((v_abi_t0 as i64) >= (0 as i64)) then state = 55 else state = 56 end
+		continue
+	end
+	if state == 55 then
+		v_abi_ret0 = v_abi_s1
+	end
+	if state == 55 then
+		state = 67
+		continue
+	end
+	if state == 57 then
+		state = 54
+		continue
+	end
+	if state == 56 then
+		state = 54
+		continue
+	end
+	if state == 54 then
+		v_abi_s1 = (((v_abi_s0 + (offsetof(SourceStream, next_file_off) as u64)) as *u64)[0] as u64)
+	end
+	if state == 54 then
+		state = 2
+		continue
+	end
+	if state == 58 then
+		state = 44
+		continue
+	end
+	if state == 46 then
+		state = 44
+		continue
+	end
+	if state == 44 then
+		v_abi_s1 += 1
+	end
+	if state == 44 then
+		state = 2
+		continue
+	end
+	if state == 59 then
+		state = 37
+		continue
+	end
+	if state == 39 then
+		state = 37
+		continue
+	end
+	if state == 37 then
+		v_abi_arg0 += 1
+	end
+	if state == 37 then
+		f_idx = v_abi_arg0
+	end
+	if state == 37 then
+		state = 28
+		continue
+	end
+	if state == 60 then
+		state = 61
+		continue
+	end
+	if state == 61 then
+		if (v_abi_s4 <= 3) then state = 63 else state = 64 end
+		continue
+	end
+	if state == 63 then
+		v_abi_ret0 = (-1 as u64)
+	end
+	if state == 63 then
+		state = 67
+		continue
+	end
+	if state == 65 then
+		state = 62
+		continue
+	end
+	if state == 64 then
+		state = 62
+		continue
+	end
+	if state == 62 then
+		v_abi_t0 = v_abi_s4
+	end
+	if state == 62 then
+		v_abi_t0 -= 3
+	end
+	if state == 62 then
+		v_abi_s1 += v_abi_t0
+	end
+	if state == 62 then
+		state = 2
+		continue
+	end
+	if state == 66 then
+		state = 67
+		continue
+	end
+	if state == 67 then
+		break
+	end
+	if state == 67 then
+		return v_abi_ret0 as u64
+	end
+	if state == 68 then
+		break
+	end
+	if state == 68 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+	end
+function _mux_emit_page(p0: u64, p1: u64, p2: u64): u64
+	local v_abi_arg0: u64 = p0 as u64
+	local v_abi_arg1: u64 = p1 as u64
+	local v_abi_arg2: u64 = p2 as u64
+	local v_abi_arg3: u64 = 0
+	local v_abi_arg4: u64 = 0
+	local v_abi_ret0: u64 = 0
+	local v_abi_ret1: u64 = 0
+	local v_abi_t0: u64 = 0
+	local v_abi_t1: u64 = 0
+	local v_abi_s0: u64 = 0
+	local v_abi_s1: u64 = 0
+	local v_abi_s2: u64 = 0
+	local v_abi_s3: u64 = 0
+	local state: u32 = 0
+	while true do
+	if state == 0 then
+		v_abi_t0 = (((v_abi_arg0 + (offsetof(OggMuxer, seg_count) as u64)) as *u32)[0] as u64)
+	end
+	if state == 0 then
+		if (v_abi_t0 == 0) then state = 3 else state = 4 end
+		continue
+	end
+	if state == 3 then
+		v_abi_ret0 = at.Status.OK
+		return v_abi_ret0 as u64
+	end
+	if state == 5 then
+		state = 2
+		continue
+	end
+	if state == 4 then
+		state = 2
+		continue
+	end
+	if state == 2 then
+		v_abi_s0 = v_abi_arg0
+		v_abi_s1 = (((v_abi_s0 + (offsetof(OggMuxer, page_buf) as u64)) as *u64)[0] as u64)
+		v_abi_s2 = (((v_abi_s0 + (offsetof(OggMuxer, seg_count) as u64)) as *u32)[0] as u64)
+		v_abi_s3 = (((v_abi_s0 + (offsetof(OggMuxer, body_len) as u64)) as *u32)[0] as u64)
+		v_abi_t0 = _OGG_MAGIC
+		local store_1 = (v_abi_s1 + 0) as *u32
+		store_1[0] = v_abi_t0 as u32
+		v_abi_t0 = 0
+		local store_2 = (v_abi_s1 + 4) as *u8
+		store_2[0] = v_abi_t0 as u8
+		local store_3 = (v_abi_s1 + 5) as *u8
+		store_3[0] = v_abi_arg1 as u8
+		local store_4 = (v_abi_s1 + 6) as *u64
+		store_4[0] = v_abi_arg2 as u64
+		v_abi_t0 = (((v_abi_s0 + (offsetof(OggMuxer, serial) as u64)) as *u32)[0] as u64)
+		local store_5 = (v_abi_s1 + 14) as *u32
+		store_5[0] = v_abi_t0 as u32
+		v_abi_t0 = (((v_abi_s0 + (offsetof(OggMuxer, seq_no) as u64)) as *u32)[0] as u64)
+		local store_6 = (v_abi_s1 + 18) as *u32
+		store_6[0] = v_abi_t0 as u32
+		v_abi_t0 = 0
+		local store_7 = (v_abi_s1 + 22) as *u32
+		store_7[0] = v_abi_t0 as u32
+		local store_8 = (v_abi_s1 + 26) as *u8
+		store_8[0] = v_abi_s2 as u8
+		v_abi_s2 += _OGG_HDR_MIN
+		v_abi_arg0 = 0
+		v_abi_arg1 = v_abi_s1
+		v_abi_arg2 = v_abi_s2
+		v_abi_ret0 = _crc32_update(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 2 then
+		if (v_abi_s3 ~= 0) then state = 7 else state = 8 end
+		continue
+	end
+	if state == 7 then
+		v_abi_arg0 = v_abi_ret0
+		v_abi_arg1 = v_abi_s1
+		v_abi_arg1 += _OGG_PAGE_MIN_CAP
+		v_abi_arg2 = v_abi_s3
+		v_abi_ret0 = _crc32_update(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+		state = 6
+		continue
+	end
+	if state == 8 then
+		state = 6
+		continue
+	end
+	if state == 6 then
+		local store_9 = (v_abi_s1 + 22) as *u32
+		store_9[0] = v_abi_ret0 as u32
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(OggMuxer, sink) as u64)) as *u64)[0] as u64)
+		v_abi_arg1 = v_abi_s1
+		v_abi_arg2 = v_abi_s2
+		v_abi_ret0 = _sink_write_all(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+		if (v_abi_ret0 ~= 0) then state = 10 else state = 11 end
+		continue
+	end
+	if state == 10 then
+		state = 20
+		continue
+	end
+	if state == 12 then
+		state = 9
+		continue
+	end
+	if state == 11 then
+		state = 9
+		continue
+	end
+	if state == 9 then
+		if (v_abi_s3 ~= 0) then state = 14 else state = 15 end
+		continue
+	end
+	if state == 14 then
+		v_abi_arg0 = (((v_abi_s0 + (offsetof(OggMuxer, sink) as u64)) as *u64)[0] as u64)
+	end
+	if state == 14 then
+		v_abi_arg1 = v_abi_s1
+	end
+	if state == 14 then
+		v_abi_arg1 += _OGG_PAGE_MIN_CAP
+	end
+	if state == 14 then
+		v_abi_arg2 = v_abi_s3
+	end
+	if state == 14 then
+		v_abi_ret0 = _sink_write_all(v_abi_arg0, v_abi_arg1, v_abi_arg2) as u64
+	end
+	if state == 14 then
+		if (v_abi_ret0 ~= 0) then state = 17 else state = 18 end
+		continue
+	end
+	if state == 17 then
+		state = 20
+		continue
+	end
+	if state == 19 then
+		state = 16
+		continue
+	end
+	if state == 18 then
+		state = 16
+		continue
+	end
+	if state == 16 then
+		state = 13
+		continue
+	end
+	if state == 15 then
+		state = 13
+		continue
+	end
+	if state == 13 then
+		v_abi_t0 = (((v_abi_s0 + (offsetof(OggMuxer, seq_no) as u64)) as *u32)[0] as u64)
+	end
+	if state == 13 then
+		v_abi_t0 += 1
+	end
+	if state == 13 then
+		local store_10 = (v_abi_s0 + (offsetof(OggMuxer, seq_no) as u64)) as *u32
+		store_10[0] = v_abi_t0 as u32
+	end
+	if state == 13 then
+		v_abi_t0 = 0
+	end
+	if state == 13 then
+		local store_11 = (v_abi_s0 + (offsetof(OggMuxer, seg_count) as u64)) as *u32
+		store_11[0] = v_abi_t0 as u32
+	end
+	if state == 13 then
+		local store_12 = (v_abi_s0 + (offsetof(OggMuxer, body_len) as u64)) as *u32
+		store_12[0] = v_abi_t0 as u32
+	end
+	if state == 13 then
+		v_abi_ret0 = at.Status.OK
+	end
+	if state == 13 then
+		state = 20
+		continue
+	end
+	if state == 20 then
+		break
+	end
+	if state == 20 then
+		return v_abi_ret0 as u64
+	end
+	if state == 21 then
+		break
+	end
+	if state == 21 then
+		break
+	end
+	if state == 1 then
+		break
+	end
+	end
+	return v_abi_ret0 as u64
+end
+	end

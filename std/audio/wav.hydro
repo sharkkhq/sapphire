@@ -1,0 +1,126 @@
+module_version 1, 0, 0
+
+export const WAV_FMT_PCM: u32 = 1
+export const WAV_FMT_IEEE_FLOAT: u32 = 3
+
+export struct WavInfo
+	audio_fmt: u16
+	channels: u16
+	bits_per_sample: u16
+	_pad: u16
+	sample_rate: u32
+	num_frames: u32
+	data_off: u64
+	data_len: u64
+end
+const assert(sizeof(WavInfo) == 32)
+const assert(offsetof(WavInfo, data_off) == 16)
+const assert(offsetof(WavInfo, data_len) == 24)
+
+region text
+function _udiv64(num: u64, den: u64): u64
+	return num / den
+end
+function _le32(p: *const u8): u32
+	return (p[0] as u32) | ((p[1] as u32) << 8) | ((p[2] as u32) << 16) | ((p[3] as u32) << 24)
+end
+function _le16(p: *const u8): u32
+	return (p[0] as u32) | ((p[1] as u32) << 8)
+end
+function _put32(p: *u8, v: u32)
+	p[0] = v as u8
+	p[1] = (v >> 8) as u8
+	p[2] = (v >> 16) as u8
+	p[3] = (v >> 24) as u8
+end
+function _put16(p: *u8, v: u32)
+	p[0] = v as u8
+	p[1] = (v >> 8) as u8
+end
+
+export function parse(src: *const u8, src_len: usize, out: *WavInfo): bool
+	if src == nil or out == nil or src_len < 12 then return false end
+	if _le32(src) ~= 0x46464952 or _le32(&src[8]) ~= 0x45564157 then return false end
+	local riff = _le32(&src[4]) as usize
+	if riff < 4 or riff + 8 > src_len then return false end
+	local end_pos = riff + 8
+	local pos: usize = 12
+	local flags: u32 = 0
+	local format: u32 = 0
+	local channels: u32 = 0
+	local bits: u32 = 0
+	local rate: u32 = 0
+	local alignment: u32 = 0
+	local offset: usize = 0
+	local length: usize = 0
+	while end_pos - pos >= 8 do
+		local tag = _le32(&src[pos])
+		local size = _le32(&src[pos + 4]) as usize
+		pos += 8
+		if size > end_pos - pos then return false end
+		if tag == 0x20746d66 then
+			if size < 16 then return false end
+			format = _le16(&src[pos])
+			if format ~= WAV_FMT_PCM and format ~= WAV_FMT_IEEE_FLOAT then return false end
+			channels = _le16(&src[pos + 2])
+			if channels == 0 or channels > 8 then return false end
+			rate = _le32(&src[pos + 4])
+			if rate == 0 then return false end
+			bits = _le16(&src[pos + 14])
+			if bits ~= 8 and bits ~= 16 and bits ~= 24 and bits ~= 32 then return false end
+			alignment = channels * (bits / 8)
+			if _le16(&src[pos + 12]) ~= alignment then return false end
+			flags |= 1
+		elseif tag == 0x61746164 and (flags & 2) == 0 then
+			offset = pos
+			length = size
+			flags |= 2
+		end
+		pos += size
+		if (size & 1) ~= 0 and pos < end_pos then pos += 1 end
+	end
+	if flags ~= 3 then return false end
+	out.audio_fmt = format as u16
+	out.channels = channels as u16
+	out.bits_per_sample = bits as u16
+	out._pad = 0
+	out.sample_rate = rate
+	out.num_frames = _udiv64(length as u64, alignment as u64) as u32
+	out.data_off = offset as u64
+	out.data_len = length as u64
+	return true
+end
+
+export function write_header(dst: *u8, dst_cap: usize, sample_rate: u32, channels: u32, bits_per_sample: u32, num_frames: u32): (usize, bool)
+	if dst == nil or dst_cap < 44 or sample_rate == 0 or channels == 0 or channels > 8 then return 0, false end
+	if bits_per_sample ~= 8 and bits_per_sample ~= 16 and bits_per_sample ~= 24 and bits_per_sample ~= 32 then return 0, false end
+	local alignment = channels * (bits_per_sample / 8)
+	local size = (num_frames as u64) * (alignment as u64)
+	local rate = (sample_rate as u64) * (alignment as u64)
+	if rate > 0xffffffff or size + 36 > 0xffffffff then return 0, false end
+	_put32(dst, 0x46464952)
+	_put32(&dst[4], (size + 36) as u32)
+	_put32(&dst[8], 0x45564157)
+	_put32(&dst[12], 0x20746d66)
+	_put32(&dst[16], 16)
+	_put16(&dst[20], WAV_FMT_PCM)
+	_put16(&dst[22], channels)
+	_put32(&dst[24], sample_rate)
+	_put32(&dst[28], rate as u32)
+	_put16(&dst[32], alignment)
+	_put16(&dst[34], bits_per_sample)
+	_put32(&dst[36], 0x61746164)
+	_put32(&dst[40], size as u32)
+	return 44, true
+end
+
+export function mix_pcm_i16(dst: *i16, src: *const i16, num_samples: usize, gain_q15: i32)
+	local i: usize = 0
+	while i < num_samples do
+		local v = (dst[i] as i64) + ((src[i] as i64) * (gain_q15 as i64) >> 15)
+		if v > 32767 then v = 32767 elseif v < -32768 then v = -32768 end
+		dst[i] = v as i16
+		i += 1
+	end
+end
+end
