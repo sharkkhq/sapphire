@@ -1,0 +1,130 @@
+// std/crypto/sha2_ext.hydro — Layer 1: FIPS 180-4 SHA-224, SHA-512/224 & SHA-512/256
+module_version 1, 0, 0
+
+import "std/crypto/sha256.asm" as sha256
+import "std/crypto/sha512.asm" as sha512
+
+export const DIGEST_SIZE_224: usize = 28
+export const DIGEST_SIZE_512_224: usize = 28
+export const DIGEST_SIZE_512_256: usize = 32
+
+region rodata, align=16
+asm [=[
+_iv_224:
+	dword 0xc1059ed8, 0x367cd507, 0x3070dd17, 0xf70e5939
+	dword 0xffc00b31, 0x68581511, 0x64f98fa7, 0xbefa4fa4
+	assert $ - _iv_224 == 32
+
+_iv_512_224:
+	qword 0x8c3d37c819544da2, 0x73e1996689dcd4d6, 0x1dfab7ae32ff9c82, 0x679dd514582f9fcf
+	qword 0x0f6d2b697bd44da8, 0x77e36f7304c48942, 0x3f9d85a86a1d36c8, 0x1112e6ad91d692a1
+	assert $ - _iv_512_224 == 64
+
+_iv_512_256:
+	qword 0x22312194fc2bf72c, 0x9f555fa3c84c64c2, 0x2393b86b6f53b151, 0x963877195940eabd
+	qword 0x96283ee2a88effe3, 0xbe5e1e2553863992, 0x2b0199fc2c85b8aa, 0x0eb72ddc81c52ca2
+	assert $ - _iv_512_256 == 64
+]=]
+end
+
+region text, align=16
+
+export function init_224(ctx: *sha256.Sha256Ctx)
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _iv_224
+	]=]
+	local iv = iv_address as *const u32
+	local i: usize = 0
+	while i < 8 do
+		ctx.state[i] = iv[i]
+		i += 1
+	end
+	ctx.buf_len = 0
+	ctx.total = 0
+	ctx.pad0 = 0
+end
+
+export function finish_224(ctx: *sha256.Sha256Ctx, out: *u8)
+	local digest: [32]u8
+	sha256.finish(ctx, &digest[0])
+	local i: usize = 0
+	while i < DIGEST_SIZE_224 do
+		out[i] = digest[i]
+		i += 1
+	end
+end
+
+export function hash_224(data: *const u8, len: usize, out: *u8)
+	local ctx: sha256.Sha256Ctx
+	init_224(&ctx)
+	sha256.update(&ctx, data, len)
+	finish_224(&ctx, out)
+end
+
+export function init_512_224(ctx: *sha512.Sha512Ctx)
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _iv_512_224
+	]=]
+	local iv = iv_address as *const u64
+	local i: usize = 0
+	while i < 8 do
+		ctx.state[i] = iv[i]
+		i += 1
+	end
+	ctx.buf_len = 0
+	ctx.count_lo = 0
+	ctx.count_hi = 0
+end
+
+export function finish_512_224(ctx: *sha512.Sha512Ctx, out: *u8)
+	local digest: [64]u8
+	sha512.finish(ctx, &digest[0])
+	local i: usize = 0
+	while i < DIGEST_SIZE_512_224 do
+		out[i] = digest[i]
+		i += 1
+	end
+end
+
+export function hash_512_224(data: *const u8, len: usize, out: *u8)
+	local ctx: sha512.Sha512Ctx
+	init_512_224(&ctx)
+	sha512.update(&ctx, data, len)
+	finish_512_224(&ctx, out)
+end
+
+export function init_512_256(ctx: *sha512.Sha512Ctx)
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _iv_512_256
+	]=]
+	local iv = iv_address as *const u64
+	local i: usize = 0
+	while i < 8 do
+		ctx.state[i] = iv[i]
+		i += 1
+	end
+	ctx.buf_len = 0
+	ctx.count_lo = 0
+	ctx.count_hi = 0
+end
+
+export function finish_512_256(ctx: *sha512.Sha512Ctx, out: *u8)
+	local digest: [64]u8
+	sha512.finish(ctx, &digest[0])
+	local i: usize = 0
+	while i < DIGEST_SIZE_512_256 do
+		out[i] = digest[i]
+		i += 1
+	end
+end
+
+export function hash_512_256(data: *const u8, len: usize, out: *u8)
+	local ctx: sha512.Sha512Ctx
+	init_512_256(&ctx)
+	sha512.update(&ctx, data, len)
+	finish_512_256(&ctx, out)
+end
+end

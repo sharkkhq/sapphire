@@ -1,0 +1,178 @@
+// std/crypto/sm3.hydro — Layer 1: Portable ISO/IEC 10118-3 / GB/T 32905 SM3 Cryptographic Hash
+module_version 1, 0, 0
+
+export const DIGEST_SIZE: usize = 32
+export const BLOCK_SIZE: usize = 64
+
+export struct Sm3State
+	state: [8]u32 // +0..31   V0..V7
+	total: u64 // +32..39  total message bytes hashed
+	buf_len: u32 // +40..43  buffered bytes (0..63)
+	pad0: u32 // +44..47
+	buf: [64]u8 // +48..111 partial 64-byte block
+end
+const assert(sizeof(Sm3State) == 112)
+const assert(offsetof(Sm3State, state) == 0)
+const assert(offsetof(Sm3State, total) == 32)
+const assert(offsetof(Sm3State, buf_len) == 40)
+const assert(offsetof(Sm3State, buf) == 48)
+
+region text, align=16
+asm [=[
+align 16
+_sm3_iv:
+	dword 0x7380166f, 0x4914b2b9, 0x172442d7, 0xda8a0600
+	dword 0xa96f30bc, 0x163138aa, 0xe38dee4d, 0xb0fb0e4e
+
+	align 16
+_sm3_tconst:
+	dword 0x79cc4519            // +0  T_j for 0 <= j <= 15
+	dword 0x9d8a7a87            // +4  rol32(0x7a879d8a, 16) for j == 16
+]=]
+
+export function init(ctx: *Sm3State)
+	if ctx == nil then return end
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _sm3_iv
+	]=]
+	local iv = iv_address as *const u32
+	local i: usize = 0
+	while i < 8 do
+		ctx.state[i] = iv[i]
+		i += 1
+	end
+	ctx.total = 0
+	ctx.pad0 = 0
+	ctx.buf_len = 0
+end
+
+function _compress(state: *u32, block: *const u8)
+	local k_address: u64 = 0
+	asm portable (out(p = k_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _sm3_tconst
+	]=]
+	local k = k_address as *const u32
+	local words = block as *const u32
+	local schedule: [68]u32
+	local i: usize = 0
+	while i < 16 do
+		schedule[i] = bswap32(words[i])
+		i += 1
+	end
+	while i < 68 do
+		local v = schedule[i - 3]
+		local x = schedule[i - 16] ^ schedule[i - 9] ^ ((v << 15) | (v >> 17))
+		local y = schedule[i - 13]
+		local p = x ^ ((x << 15) | (x >> 17)) ^ ((x << 23) | (x >> 9))
+		schedule[i] = p ^ ((y << 7) | (y >> 25)) ^ schedule[i - 6]
+		i += 1
+	end
+	local a = state[0]
+	local b = state[1]
+	local c = state[2]
+	local d = state[3]
+	local e = state[4]
+	local f = state[5]
+	local g = state[6]
+	local h = state[7]
+	local constant = k[0]
+	i = 0
+	while i < 64 do
+		if i == 16 then constant = k[1] end
+		local rotated = (a << 12) | (a >> 20)
+		local sum = rotated + e + constant
+		local ss1 = (sum << 7) | (sum >> 25)
+		local ff = a ^ b ^ c
+		local gg = e ^ f ^ g
+		if i >= 16 then
+			ff = (a & b) | (c & (a | b))
+			gg = g ^ (e & (f ^ g))
+		end
+		local next_a = ff + d + (ss1 ^ rotated) + (schedule[i] ^ schedule[i + 4])
+		local next_e = gg + h + ss1 + schedule[i]
+		d = c
+		c = (b << 9) | (b >> 23)
+		b = a
+		a = next_a
+		h = g
+		g = (f << 19) | (f >> 13)
+		f = e
+		e = next_e ^ ((next_e << 9) | (next_e >> 23)) ^ ((next_e << 17) | (next_e >> 15))
+		constant = (constant << 1) | (constant >> 31)
+		i += 1
+	end
+	state[0] ^= a
+	state[1] ^= b
+	state[2] ^= c
+	state[3] ^= d
+	state[4] ^= e
+	state[5] ^= f
+	state[6] ^= g
+	state[7] ^= h
+end
+
+export function update(ctx: *Sm3State, data: *const u8, len: usize)
+	if len == 0 or ctx == nil or data == nil then return end
+	ctx.total += len as u64
+	local used = ctx.buf_len as usize
+	local pos: usize = 0
+	if used ~= 0 then
+		while used < BLOCK_SIZE and pos < len do
+			ctx.buf[used] = data[pos]
+			used += 1
+			pos += 1
+		end
+		if used == BLOCK_SIZE then
+			_compress(&ctx.state[0], &ctx.buf[0])
+			used = 0
+		end
+	end
+	while len - pos >= BLOCK_SIZE do
+		_compress(&ctx.state[0], &data[pos])
+		pos += BLOCK_SIZE
+	end
+	while pos < len do
+		ctx.buf[used] = data[pos]
+		used += 1
+		pos += 1
+	end
+	ctx.buf_len = used as u32
+end
+
+export function finish(ctx: *Sm3State, out: *u8)
+	if ctx == nil or out == nil then return end
+	local i = ctx.buf_len as usize
+	ctx.buf[i] = 0x80
+	i += 1
+	if i > 56 then
+		while i < BLOCK_SIZE do
+			ctx.buf[i] = 0
+			i += 1
+		end
+		_compress(&ctx.state[0], &ctx.buf[0])
+		i = 0
+	end
+	while i < 56 do
+		ctx.buf[i] = 0
+		i += 1
+	end
+	local length = &ctx.buf[56] as *u64
+	length[0] = bswap64(ctx.total << 3)
+	_compress(&ctx.state[0], &ctx.buf[0])
+	local result = out as *u32
+	i = 0
+	while i < 8 do
+		result[i] = bswap32(ctx.state[i])
+		i += 1
+	end
+end
+
+export function hash(data: *const u8, len: usize, out: *u8)
+	if out == nil then return end
+	local ctx: Sm3State
+	init(&ctx)
+	update(&ctx, data, len)
+	finish(&ctx, out)
+end
+end

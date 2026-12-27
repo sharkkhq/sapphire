@@ -1,0 +1,545 @@
+// std/crypto/blake2b.hydro — Layer 1: Dual-Arch RFC 7693 BLAKE2b Cryptographic Hash & Keyed MAC
+module_version 1, 0, 0
+
+export const BLOCK_SIZE: usize = 128
+export const MAX_DIGEST_SIZE: usize = 64
+
+export struct Blake2bCtx
+	h: [8]u64 // +0..63    chaining state
+	t0: u64 // +64..71   low 64-bit byte counter
+	t1: u64 // +72..79   high 64-bit byte counter
+	buf_len: u32 // +80..83   buffered bytes (0..128)
+	out_len: u32 // +84..87   output digest length (1..64)
+	buf: [128]u8 // +88..215  128-byte input block buffer
+end
+const assert(sizeof(Blake2bCtx) == 216)
+
+export struct MacParams
+	key: u64 // +0   *const u8
+	key_len: u64 // +8   usize
+	data: u64 // +16  *const u8
+	len: u64 // +24  usize
+	out: u64 // +32  *u8
+	out_len: u64 // +40  usize
+end
+const assert(sizeof(MacParams) == 48)
+const assert(offsetof(MacParams, key) == 0)
+const assert(offsetof(MacParams, key_len) == 8)
+const assert(offsetof(MacParams, data) == 16)
+const assert(offsetof(MacParams, len) == 24)
+const assert(offsetof(MacParams, out) == 32)
+const assert(offsetof(MacParams, out_len) == 40)
+
+region text, align=16
+asm [=[
+align 16
+b2b_iv:
+	qword 0x6a09e667f3bcc908, 0xbb67ae8584caa73b
+	qword 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1
+	qword 0x510e527fade682d1, 0x9b05688c2b3e6c1f
+	qword 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179
+
+	align 16
+b2b_sigma:
+	byte  0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15
+	byte 14, 10,  4,  8,  9, 15, 13,  6,  1, 12,  0,  2, 11,  7,  5,  3
+	byte 11,  8, 12,  0,  5,  2, 15, 13, 10, 14,  3,  6,  7,  1,  9,  4
+	byte  7,  9,  3,  1, 13, 12, 11, 14,  2,  6,  5, 10,  4,  0, 15,  8
+	byte  9,  0,  5,  7,  2,  4, 10, 15, 14,  1, 11, 12,  6,  8,  3, 13
+	byte  2, 12,  6, 10,  0, 11,  8,  3,  4, 13,  7,  5, 15, 14,  1,  9
+	byte 12,  5,  1, 15, 14, 13,  4, 10,  0,  7,  6,  3,  9,  2,  8, 11
+	byte 13, 11,  7, 14, 12,  1,  3,  9,  5,  0, 15,  4,  8,  6,  2, 10
+	byte  6, 15, 14,  9, 11,  3,  0,  8, 12,  2, 13,  7,  1,  4, 10,  5
+	byte 10,  2,  8,  4,  7,  6,  1,  5, 15, 11,  9, 14,  3, 12, 13,  0
+
+	align 16
+b2b_g_idx:
+	byte 0, 4, 8, 12,  1, 5, 9, 13,  2, 6, 10, 14,  3, 7, 11, 15
+	byte 0, 5, 10, 15, 1, 6, 11, 12, 2, 7, 8, 13,   3, 4, 9, 14
+]=]
+
+function _blake2b_g(v: *u64, indices: u32, x: u64, y: u64)
+	local ia = (indices & 255) as usize
+	local ib = ((indices >> 8) & 255) as usize
+	local ic = ((indices >> 16) & 255) as usize
+	local id = (indices >> 24) as usize
+	local a = v[ia]
+	local b = v[ib]
+	local c = v[ic]
+	local d = v[id]
+	a = a + b + x
+	d ^= a
+	d = ((d >> 32) | (d << 32))
+	c += d
+	b ^= c
+	b = ((b >> 24) | (b << 40))
+	a = a + b + y
+	d ^= a
+	d = ((d >> 16) | (d << 48))
+	c += d
+	b ^= c
+	b = ((b >> 63) | (b << 1))
+	v[ia] = a
+	v[ib] = b
+	v[ic] = c
+	v[id] = d
+end
+
+export function compress(ctx: *Blake2bCtx, block: *const u8, last: usize)
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, b2b_iv
+	]=]
+	local iv = iv_address as *const u64
+	local schedule_address: u64 = 0
+	asm portable (out(p = schedule_address @ abi.ret0), clobber()) [=[
+		addr.near @p, b2b_sigma
+	]=]
+	local schedule = schedule_address as *const u8
+	local groups_address: u64 = 0
+	asm portable (out(p = groups_address @ abi.ret0), clobber()) [=[
+		addr.near @p, b2b_g_idx
+	]=]
+	local groups = groups_address as *const u32
+	local words = block as *const u64
+	local v: [16]u64
+	local i: usize = 0
+	while i < 8 do
+		v[i] = ctx.h[i]
+		v[i + 8] = iv[i]
+		i += 1
+	end
+	v[12] ^= ctx.t0
+	v[13] ^= ctx.t1
+	if last ~= 0 then v[14] = ~v[14] end
+	local round: usize = 0
+	while round < 12 do
+		local offset = round * 16
+		if round >= 10 then offset -= 160 end
+		i = 0
+		while i < 8 do
+			local x = words[schedule[offset] as usize]
+			local y = words[schedule[offset + 1] as usize]
+			_blake2b_g(&v[0], groups[i], x, y)
+			offset += 2
+			i += 1
+		end
+		round += 1
+	end
+	i = 0
+	while i < 8 do
+		ctx.h[i] ^= v[i] ^ v[i + 8]
+		i += 1
+	end
+end
+
+export function init(ctx: *Blake2bCtx, out_len: usize, key: *const u8, key_len: usize): bool
+	if ctx == nil or out_len == 0 or out_len > MAX_DIGEST_SIZE then return false end
+	if key_len > MAX_DIGEST_SIZE or (key_len ~= 0 and key == nil) then return false end
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, b2b_iv
+	]=]
+	local iv = iv_address as *const u64
+	local i: usize = 0
+	while i < 8 do
+		ctx.h[i] = iv[i]
+		i += 1
+	end
+	ctx.h[0] ^= 0x01010000 | ((key_len as u64) << 8) | (out_len as u64)
+	ctx.t0 = 0
+	ctx.t1 = 0
+	ctx.out_len = out_len as u32
+	ctx.buf_len = 0
+	if key_len ~= 0 then
+		i = 0
+		while i < key_len do
+			ctx.buf[i] = key[i]
+			i += 1
+		end
+		while i < BLOCK_SIZE do
+			ctx.buf[i] = 0
+			i += 1
+		end
+		ctx.buf_len = BLOCK_SIZE as u32
+	end
+	return true
+end
+
+// Keep the last block pending, including an exact block or the padded key.
+export function update(ctx: *Blake2bCtx, data: *const u8, len: usize)
+	if ctx == nil or data == nil or len == 0 then return end
+	local used = ctx.buf_len as usize
+	local pos: usize = 0
+	if used ~= 0 then
+		while used < BLOCK_SIZE and pos < len do
+			ctx.buf[used] = data[pos]
+			used += 1
+			pos += 1
+		end
+		if pos < len then
+			ctx.t0 += 128
+			if ctx.t0 < 128 then ctx.t1 += 1 end
+			compress(ctx, &ctx.buf[0], 0)
+			used = 0
+		end
+	end
+	while len - pos > BLOCK_SIZE do
+		ctx.t0 += 128
+		if ctx.t0 < 128 then ctx.t1 += 1 end
+		compress(ctx, &data[pos], 0)
+		pos += BLOCK_SIZE
+	end
+	while pos < len do
+		ctx.buf[used] = data[pos]
+		used += 1
+		pos += 1
+	end
+	ctx.buf_len = used as u32
+end
+
+export function finish(ctx: *Blake2bCtx, out: *u8)
+	if ctx == nil or out == nil then return end
+	local used = ctx.buf_len as u64
+	ctx.t0 += used
+	if ctx.t0 < used then ctx.t1 += 1 end
+	local i = used as usize
+	while i < BLOCK_SIZE do
+		ctx.buf[i] = 0
+		i += 1
+	end
+	compress(ctx, &ctx.buf[0], 1)
+	local digest = &ctx.h[0] as *u8
+	i = 0
+	while i < (ctx.out_len as usize) do
+		out[i] = digest[i]
+		i += 1
+	end
+end
+
+export function hash(data: *const u8, len: usize, out: *u8, out_len: usize): bool
+	local ctx: Blake2bCtx
+	if out == nil or not init(&ctx, out_len, nil, 0) then return false end
+	update(&ctx, data, len)
+	finish(&ctx, out)
+	return true
+end
+
+export function mac(params: *const MacParams): bool
+	if params == nil or params.out == 0 then return false end
+	local ctx: Blake2bCtx
+	if not init(&ctx, params.out_len as usize, params.key as *const u8, params.key_len as usize) then return false end
+	update(&ctx, params.data as *const u8, params.len as usize)
+	finish(&ctx, params.out as *u8)
+	return true
+end
+end
+
+asm [=[
+if_arch x86_64
+
+	contract compress_avx2
+		inputs    rdi, rsi, rdx
+		outputs   none
+		clobbers  rax, rcx, r8..r11, ymm0..ymm14, flags
+		stack_max 0
+		stack_net 0
+	end
+	contract update_avx2
+		inputs rdi, rsi, rdx
+		outputs none
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+	contract finish_avx2
+		inputs rdi, rsi
+		outputs none
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+	contract hash_avx2
+		inputs rdi, rsi, rdx, rcx
+		outputs rax
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+	if_abi win64_x64
+		contract _compress_avx2_native
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs none
+			clobbers abi.volatile, flags
+			stack_net 0
+		end
+	else
+		alias _compress_avx2_native = compress_avx2
+	end
+]=]
+region text_avx2, align=32, requires=avx2
+asm [=[
+align 32
+	b2b_shuf_r32:
+		byte 4,5,6,7,0,1,2,3, 12,13,14,15,8,9,10,11, 4,5,6,7,0,1,2,3, 12,13,14,15,8,9,10,11
+	b2b_shuf_r24:
+		byte 3,4,5,6,7,0,1,2, 11,12,13,14,15,8,9,10, 3,4,5,6,7,0,1,2, 11,12,13,14,15,8,9,10
+	b2b_shuf_r16:
+		byte 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9, 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9
+
+		// compress_avx2(rdi=Blake2bCtx*, rsi=const u8[128]* block, edx=is_last)
+		align 16
+	compress_avx2:
+		vmovdqu ymm0, ymmword [rdi + 0]         // row0 = h[0..3]
+		vmovdqu ymm1, ymmword [rdi + 32]        // row1 = h[4..7]
+		vmovdqu ymm2, ymmword [rel b2b_iv + 0]  // row2 = IV[0..3]
+		vmovdqu ymm3, ymmword [rel b2b_iv + 32] // row3 = IV[4..7]
+
+		// XOR [t0, t1, (is_last ? ~0 : 0), 0] into row3 (ymm3)
+		vmovdqu xmm4, oword [rdi + Blake2bCtx.t0]
+		xor eax, eax
+		test edx, edx
+		jz .no_last
+		mov rax, -1
+	.no_last:
+		vmovq xmm5, rax
+		vinserti128 ymm4, ymm4, xmm5, 1
+		vpxor ymm3, ymm3, ymm4
+
+		vmovdqa ymm12, ymmword [rel b2b_shuf_r32]
+		vmovdqa ymm13, ymmword [rel b2b_shuf_r24]
+		vmovdqa ymm14, ymmword [rel b2b_shuf_r16]
+
+		// Preload message block m[0..15] in L1; loop 12 rounds
+		xor ecx, ecx                            // round = 0..11
+		lea r10, [rel b2b_sigma]
+	.rnd_lp:
+		mov eax, ecx
+		cmp eax, 10
+		jb .s_ok
+		sub eax, 10
+	.s_ok:
+		shl eax, 4
+		lea r11, [r10 + rax]                    // &sigma[r%10][0]
+
+		// ---- Column step: gather mx = [m[s0], m[s2], m[s4], m[s6]], my = [m[s1], m[s3], m[s5], m[s7]] ----
+		movzx eax, byte [r11 + 0]
+		vmovq xmm4, qword [rsi + rax * 8]
+		movzx eax, byte [r11 + 2]
+		vpinsrq xmm4, xmm4, qword [rsi + rax * 8], 1
+		movzx eax, byte [r11 + 4]
+		vmovq xmm6, qword [rsi + rax * 8]
+		movzx eax, byte [r11 + 6]
+		vpinsrq xmm6, xmm6, qword [rsi + rax * 8], 1
+		vinserti128 ymm4, ymm4, xmm6, 1         // ymm4 = mx
+
+		movzx eax, byte [r11 + 1]
+		vmovq xmm5, qword [rsi + rax * 8]
+		movzx eax, byte [r11 + 3]
+		vpinsrq xmm5, xmm5, qword [rsi + rax * 8], 1
+		movzx eax, byte [r11 + 5]
+		vmovq xmm7, qword [rsi + rax * 8]
+		movzx eax, byte [r11 + 7]
+		vpinsrq xmm7, xmm7, qword [rsi + rax * 8], 1
+		vinserti128 ymm5, ymm5, xmm7, 1         // ymm5 = my
+
+		// G_vec(ymm0, ymm1, ymm2, ymm3, ymm4, ymm5)
+		vpaddq ymm0, ymm0, ymm1
+		vpaddq ymm0, ymm0, ymm4
+		vpxor ymm3, ymm3, ymm0
+		vpshufb ymm3, ymm3, ymm12               // ror 32
+		vpaddq ymm2, ymm2, ymm3
+		vpxor ymm1, ymm1, ymm2
+		vpshufb ymm1, ymm1, ymm13               // ror 24
+		vpaddq ymm0, ymm0, ymm1
+		vpaddq ymm0, ymm0, ymm5
+		vpxor ymm3, ymm3, ymm0
+		vpshufb ymm3, ymm3, ymm14               // ror 16
+		vpaddq ymm2, ymm2, ymm3
+		vpxor ymm1, ymm1, ymm2
+		vpaddq ymm6, ymm1, ymm1
+		vpsrlq ymm1, ymm1, 63
+		vpxor ymm1, ymm1, ymm6                  // ror 63
+
+		// Diagonalize rows 1, 2, 3
+		vpermq ymm1, ymm1, 0x39                 // [5, 6, 7, 4]
+		vpermq ymm2, ymm2, 0x4e                 // [10, 11, 8, 9]
+		vpermq ymm3, ymm3, 0x93                 // [15, 12, 13, 14]
+
+		// ---- Diagonal step: gather mx = [m[s8], m[s10], m[s12], m[s14]], my = [m[s9], m[s11], m[s13], m[s15]] ----
+		movzx eax, byte [r11 + 8]
+		vmovq xmm4, qword [rsi + rax * 8]
+		movzx eax, byte [r11 + 10]
+		vpinsrq xmm4, xmm4, qword [rsi + rax * 8], 1
+		movzx eax, byte [r11 + 12]
+		vmovq xmm6, qword [rsi + rax * 8]
+		movzx eax, byte [r11 + 14]
+		vpinsrq xmm6, xmm6, qword [rsi + rax * 8], 1
+		vinserti128 ymm4, ymm4, xmm6, 1
+
+		movzx eax, byte [r11 + 9]
+		vmovq xmm5, qword [rsi + rax * 8]
+		movzx eax, byte [r11 + 11]
+		vpinsrq xmm5, xmm5, qword [rsi + rax * 8], 1
+		movzx eax, byte [r11 + 13]
+		vmovq xmm7, qword [rsi + rax * 8]
+		movzx eax, byte [r11 + 15]
+		vpinsrq xmm7, xmm7, qword [rsi + rax * 8], 1
+		vinserti128 ymm5, ymm5, xmm7, 1
+
+		vpaddq ymm0, ymm0, ymm1
+		vpaddq ymm0, ymm0, ymm4
+		vpxor ymm3, ymm3, ymm0
+		vpshufb ymm3, ymm3, ymm12
+		vpaddq ymm2, ymm2, ymm3
+		vpxor ymm1, ymm1, ymm2
+		vpshufb ymm1, ymm1, ymm13
+		vpaddq ymm0, ymm0, ymm1
+		vpaddq ymm0, ymm0, ymm5
+		vpxor ymm3, ymm3, ymm0
+		vpshufb ymm3, ymm3, ymm14
+		vpaddq ymm2, ymm2, ymm3
+		vpxor ymm1, ymm1, ymm2
+		vpaddq ymm6, ymm1, ymm1
+		vpsrlq ymm1, ymm1, 63
+		vpxor ymm1, ymm1, ymm6
+
+		// Undiagonalize rows 1, 2, 3
+		vpermq ymm1, ymm1, 0x93
+		vpermq ymm2, ymm2, 0x4e
+		vpermq ymm3, ymm3, 0x39
+
+		add ecx, 1
+		cmp ecx, 12
+		jb .rnd_lp
+
+		// h[0..3] ^= v[0..3] ^ v[8..11], h[4..7] ^= v[4..7] ^ v[12..15]
+		vpxor ymm0, ymm0, ymm2
+		vpxor ymm1, ymm1, ymm3
+		vpxor ymm0, ymm0, ymmword [rdi + 0]
+		vpxor ymm1, ymm1, ymmword [rdi + 32]
+		vmovdqu ymmword [rdi + 0], ymm0
+		vmovdqu ymmword [rdi + 32], ymm1
+		vzeroupper
+		ret
+
+	// AVX2 entry points take SysV registers even on Win64.
+	update_avx2:
+		if_abi win64_x64
+			mov r8, rdx
+			mov rdx, rsi
+			mov rcx, rdi
+		end
+		jmp _update_avx2
+	finish_avx2:
+		if_abi win64_x64
+			mov rdx, rsi
+			mov rcx, rdi
+		end
+		jmp _finish_avx2
+	hash_avx2:
+		if_abi win64_x64
+			mov r9, rcx
+			mov r8, rdx
+			mov rdx, rsi
+			mov rcx, rdi
+		end
+		jmp _hash_avx2
+
+	// Preserve the Win64 nonvolatile registers around the SysV kernel.
+	if_abi win64_x64
+	_compress_avx2_native:
+		push rdi
+		push rsi
+		sub rsp, 152
+		movdqu oword [rsp + 0], xmm6
+		movdqu oword [rsp + 16], xmm7
+		movdqu oword [rsp + 32], xmm8
+		movdqu oword [rsp + 48], xmm9
+		movdqu oword [rsp + 64], xmm10
+		movdqu oword [rsp + 80], xmm11
+		movdqu oword [rsp + 96], xmm12
+		movdqu oword [rsp + 112], xmm13
+		movdqu oword [rsp + 128], xmm14
+		mov rdi, rcx
+		mov rsi, rdx
+		mov rdx, r8
+		call compress_avx2
+		movdqu xmm6, oword [rsp + 0]
+		movdqu xmm7, oword [rsp + 16]
+		movdqu xmm8, oword [rsp + 32]
+		movdqu xmm9, oword [rsp + 48]
+		movdqu xmm10, oword [rsp + 64]
+		movdqu xmm11, oword [rsp + 80]
+		movdqu xmm12, oword [rsp + 96]
+		movdqu xmm13, oword [rsp + 112]
+		movdqu xmm14, oword [rsp + 128]
+		add rsp, 152
+		pop rsi
+		pop rdi
+		ret
+	end
+]=]
+
+function _update_avx2(ctx: *Blake2bCtx, data: *const u8, len: usize)
+	if ctx == nil or data == nil or len == 0 then return end
+	local used = ctx.buf_len as usize
+	local pos: usize = 0
+	if used ~= 0 then
+		while used < BLOCK_SIZE and pos < len do
+			ctx.buf[used] = data[pos]
+			used += 1
+			pos += 1
+		end
+		if pos < len then
+			ctx.t0 += 128
+			if ctx.t0 < 128 then ctx.t1 += 1 end
+			asm portable (in(c = ctx @ abi.arg0, p = &ctx.buf[0] @ abi.arg1, last = 0 @ abi.arg2), clobber(abi.volatile, flags)) [=[
+				invoke _compress_avx2_native
+			]=]
+			used = 0
+		end
+	end
+	while len - pos > BLOCK_SIZE do
+		ctx.t0 += 128
+		if ctx.t0 < 128 then ctx.t1 += 1 end
+		asm portable (in(c = ctx @ abi.arg0, p = &data[pos] @ abi.arg1, last = 0 @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			invoke _compress_avx2_native
+		]=]
+		pos += BLOCK_SIZE
+	end
+	while pos < len do
+		ctx.buf[used] = data[pos]
+		used += 1
+		pos += 1
+	end
+	ctx.buf_len = used as u32
+end
+
+function _finish_avx2(ctx: *Blake2bCtx, out: *u8)
+	if ctx == nil or out == nil then return end
+	local used = ctx.buf_len as u64
+	ctx.t0 += used
+	if ctx.t0 < used then ctx.t1 += 1 end
+	local i = used as usize
+	while i < BLOCK_SIZE do
+		ctx.buf[i] = 0
+		i += 1
+	end
+	asm portable (in(c = ctx @ abi.arg0, p = &ctx.buf[0] @ abi.arg1, last = 1 @ abi.arg2), clobber(abi.volatile, flags)) [=[
+		invoke _compress_avx2_native
+	]=]
+	local digest = &ctx.h[0] as *u8
+	i = 0
+	while i < (ctx.out_len as usize) do
+		out[i] = digest[i]
+		i += 1
+	end
+end
+
+function _hash_avx2(data: *const u8, len: usize, out: *u8, out_len: usize): bool
+	local ctx: Blake2bCtx
+	if out == nil or not init(&ctx, out_len, nil, 0) then return false end
+	_update_avx2(&ctx, data, len)
+	_finish_avx2(&ctx, out)
+	return true
+end
+end
+asm [=[end]=]

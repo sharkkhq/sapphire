@@ -1,0 +1,650 @@
+// std/crypto/sha256.hydro — Layer 1: Dual-Arch FIPS 180-4 SHA-256, RFC 4231 HMAC-SHA256 & RFC 5869 HKDF-SHA256
+module_version 1, 0, 0
+
+export const DIGEST_SIZE: usize = 32
+export const BLOCK_SIZE: usize = 64
+
+export struct Sha256Ctx
+	state: [8]u32 // +0..31   h0..h7
+	total: u64 // +32..39  total message bytes hashed
+	buf_len: u32 // +40..43  buffered bytes (0..63)
+	pad0: u32 // +44..47
+	buf: [64]u8 // +48..111 partial 64-byte block
+end
+const assert(sizeof(Sha256Ctx) == 112)
+
+export struct HmacParams
+	key: u64 // +0   *const u8
+	key_len: u64 // +8   usize
+	msg: u64 // +16  *const u8
+	msg_len: u64 // +24  usize
+	out: u64 // +32  *u8
+end
+const assert(sizeof(HmacParams) == 40)
+const assert(offsetof(HmacParams, key) == 0)
+const assert(offsetof(HmacParams, key_len) == 8)
+const assert(offsetof(HmacParams, msg) == 16)
+const assert(offsetof(HmacParams, msg_len) == 24)
+const assert(offsetof(HmacParams, out) == 32)
+
+export struct HkdfExtractParams
+	salt: u64 // +0   *const u8
+	salt_len: u64 // +8   usize
+	ikm: u64 // +16  *const u8
+	ikm_len: u64 // +24  usize
+	prk_out: u64 // +32  *u8
+end
+const assert(sizeof(HkdfExtractParams) == 40)
+const assert(offsetof(HkdfExtractParams, salt) == 0)
+const assert(offsetof(HkdfExtractParams, salt_len) == 8)
+const assert(offsetof(HkdfExtractParams, ikm) == 16)
+const assert(offsetof(HkdfExtractParams, ikm_len) == 24)
+const assert(offsetof(HkdfExtractParams, prk_out) == 32)
+
+export struct HkdfExpandParams
+	prk: u64 // +0   *const u8
+	info: u64 // +8   *const u8
+	info_len: u64 // +16  usize
+	okm_out: u64 // +24  *u8
+	okm_len: u64 // +32  usize
+end
+const assert(sizeof(HkdfExpandParams) == 40)
+const assert(offsetof(HkdfExpandParams, prk) == 0)
+const assert(offsetof(HkdfExpandParams, info) == 8)
+const assert(offsetof(HkdfExpandParams, info_len) == 16)
+const assert(offsetof(HkdfExpandParams, okm_out) == 24)
+const assert(offsetof(HkdfExpandParams, okm_len) == 32)
+
+region text, align=16
+asm [=[
+align 16
+_iv:
+	dword 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
+	dword 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+
+	align 16
+_k:
+	dword 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
+	dword 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
+	dword 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
+	dword 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
+	dword 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
+	dword 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
+	dword 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
+	dword 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]=]
+
+export function init(ctx: *Sha256Ctx)
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _iv
+	]=]
+	local iv = iv_address as *const u32
+	local i: usize = 0
+	while i < 8 do
+		ctx.state[i] = iv[i]
+		i += 1
+	end
+	ctx.total = 0
+	ctx.pad0 = 0
+	ctx.buf_len = 0
+end
+
+export function compress(state: *u32, block: *const u8)
+	local k_address: u64 = 0
+	asm portable (out(p = k_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _k
+	]=]
+	local k = k_address as *const u32
+	local words = block as *const u32
+	local schedule: [64]u32
+	local i: usize = 0
+	while i < 16 do
+		schedule[i] = bswap32(words[i])
+		i += 1
+	end
+	while i < 64 do
+		local x = schedule[i - 15]
+		local y = schedule[i - 2]
+		local small0 = ((x >> 7) | (x << 25)) ^ ((x >> 18) | (x << 14)) ^ (x >> 3)
+		local small1 = ((y >> 17) | (y << 15)) ^ ((y >> 19) | (y << 13)) ^ (y >> 10)
+		schedule[i] = schedule[i - 16] + small0 + schedule[i - 7] + small1
+		i += 1
+	end
+	local a = state[0]
+	local b = state[1]
+	local c = state[2]
+	local d = state[3]
+	local e = state[4]
+	local f = state[5]
+	local g = state[6]
+	local h = state[7]
+	i = 0
+	while i < 64 do
+		local big1 = ((e >> 6) | (e << 26)) ^ ((e >> 11) | (e << 21)) ^ ((e >> 25) | (e << 7))
+		local first = h + big1 + (g ^ (e & (f ^ g))) + k[i] + schedule[i]
+		local big0 = ((a >> 2) | (a << 30)) ^ ((a >> 13) | (a << 19)) ^ ((a >> 22) | (a << 10))
+		local second = big0 + ((a & b) | (c & (a | b)))
+		h = g
+		g = f
+		f = e
+		e = d + first
+		d = c
+		c = b
+		b = a
+		a = first + second
+		i += 1
+	end
+	state[0] += a
+	state[1] += b
+	state[2] += c
+	state[3] += d
+	state[4] += e
+	state[5] += f
+	state[6] += g
+	state[7] += h
+end
+
+export function update(ctx: *Sha256Ctx, data: *const u8, len: usize)
+	if len == 0 then return end
+	ctx.total += len as u64
+	local used = ctx.buf_len as usize
+	local pos: usize = 0
+	if used ~= 0 then
+		while used < BLOCK_SIZE and pos < len do
+			ctx.buf[used] = data[pos]
+			used += 1
+			pos += 1
+		end
+		if used == BLOCK_SIZE then
+			compress(&ctx.state[0], &ctx.buf[0])
+			used = 0
+		end
+	end
+	while len - pos >= BLOCK_SIZE do
+		compress(&ctx.state[0], &data[pos])
+		pos += BLOCK_SIZE
+	end
+	while pos < len do
+		ctx.buf[used] = data[pos]
+		used += 1
+		pos += 1
+	end
+	ctx.buf_len = used as u32
+end
+
+export function finish(ctx: *Sha256Ctx, out: *u8)
+	local i = ctx.buf_len as usize
+	ctx.buf[i] = 0x80
+	i += 1
+	if i > 56 then
+		while i < BLOCK_SIZE do
+			ctx.buf[i] = 0
+			i += 1
+		end
+		compress(&ctx.state[0], &ctx.buf[0])
+		i = 0
+	end
+	while i < 56 do
+		ctx.buf[i] = 0
+		i += 1
+	end
+	local length = &ctx.buf[56] as *u64
+	length[0] = bswap64(ctx.total << 3)
+	compress(&ctx.state[0], &ctx.buf[0])
+	local result = out as *u32
+	i = 0
+	while i < 8 do
+		result[i] = bswap32(ctx.state[i])
+		i += 1
+	end
+end
+
+export function hash(data: *const u8, len: usize, out: *u8)
+	local ctx: Sha256Ctx
+	init(&ctx)
+	update(&ctx, data, len)
+	finish(&ctx, out)
+end
+
+function _clear(p: *u8, len: usize)
+	local i: usize = 0
+	while i < len do
+		p[i] = 0
+		i += 1
+	end
+end
+
+// For expansion, stream T(i-1), info and the counter without concatenating them.
+function _hmac(params: *const HmacParams, previous: *const u8, counter: u8)
+	local pad: [64]u8
+	local inner: [32]u8
+	local ctx: Sha256Ctx
+	local key = params.key as *const u8
+	local size = params.key_len as usize
+	_clear(&pad[0], BLOCK_SIZE)
+	local i: usize = 0
+	if size > BLOCK_SIZE then
+		hash(key, size, &pad[0])
+	else
+		while i < size do
+			pad[i] = key[i]
+			i += 1
+		end
+	end
+	i = 0
+	while i < BLOCK_SIZE do
+		pad[i] ^= 0x36
+		i += 1
+	end
+	init(&ctx)
+	update(&ctx, &pad[0], BLOCK_SIZE)
+	if counter > 1 then update(&ctx, previous, DIGEST_SIZE) end
+	update(&ctx, params.msg as *const u8, params.msg_len as usize)
+	if counter ~= 0 then
+		local suffix = counter
+		update(&ctx, &suffix, 1)
+	end
+	finish(&ctx, &inner[0])
+	i = 0
+	while i < BLOCK_SIZE do
+		pad[i] ^= 0x6a
+		i += 1
+	end
+	init(&ctx)
+	update(&ctx, &pad[0], BLOCK_SIZE)
+	update(&ctx, &inner[0], DIGEST_SIZE)
+	finish(&ctx, params.out as *u8)
+	_clear(&pad[0], BLOCK_SIZE)
+	_clear(&inner[0], DIGEST_SIZE)
+	_clear(&ctx as *u8, sizeof(Sha256Ctx))
+end
+
+export function hmac(params: *const HmacParams)
+	if params ~= nil then _hmac(params, nil, 0) end
+end
+
+export function hkdf_extract(params: *const HkdfExtractParams)
+	if params == nil then return end
+	local p: HmacParams
+	p.key = params.salt
+	p.key_len = params.salt_len
+	if p.key == 0 then p.key_len = 0 end
+	p.msg = params.ikm
+	p.msg_len = params.ikm_len
+	p.out = params.prk_out
+	hmac(&p)
+end
+
+export function hkdf_expand(params: *const HkdfExpandParams): bool
+	if params == nil then return false end
+	if params.okm_len > 8160 then return false end
+	local p: HmacParams
+	local block: [32]u8
+	p.key = params.prk
+	p.key_len = 32
+	p.msg = params.info
+	p.msg_len = params.info_len
+	p.out = &block[0] as u64
+	local out = params.okm_out as *u8
+	local len = params.okm_len as usize
+	local pos: usize = 0
+	local counter: u8 = 1
+	while pos < len do
+		_hmac(&p, &block[0], counter)
+		local i: usize = 0
+		while i < DIGEST_SIZE and pos < len do
+			out[pos] = block[i]
+			i += 1
+			pos += 1
+		end
+		counter += 1
+	end
+	_clear(&block[0], DIGEST_SIZE)
+	return true
+end
+end
+
+asm [=[
+if_arch x86_64
+
+	contract compress_blocks_shani
+		inputs    rdi, rsi, rdx
+		outputs   none
+		clobbers  rsi, rdx, r8, xmm0..xmm11, flags
+		stack_max 0
+		stack_net 0
+	end
+	contract update_shani
+		inputs rdi, rsi, rdx
+		outputs none
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+	contract hash_shani
+		inputs rdi, rsi, rdx
+		outputs none
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+	if_abi win64_x64
+		contract _compress_blocks_shani_native
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs none
+			clobbers abi.volatile, flags
+			stack_net 0
+		end
+	else
+		alias _compress_blocks_shani_native = compress_blocks_shani
+	end
+]=]
+region text_shani, align=16, requires=sse41+shani
+asm [=[
+align 16
+	_bswap_mask:
+		byte 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12
+
+		// compress_blocks_shani(rdi=Sha256Ctx*, rsi=const u8* blocks, rdx=num_blocks)
+		align 16
+	compress_blocks_shani:
+		test rdx, rdx
+		jz .done
+		lea r8, [rel _k]
+		movdqa xmm11, oword [rel _bswap_mask]
+
+		// Load h[0..7] -> STATE0 (xmm5 = {f,e,b,a}), STATE1 (xmm6 = {h,g,d,c})
+		movdqu xmm5, oword [rdi]
+		movdqu xmm6, oword [rdi + 16]
+		pshufd xmm5, xmm5, 0xb1
+		pshufd xmm6, xmm6, 0x1b
+		movdqa xmm7, xmm5
+		palignr xmm5, xmm6, 8
+		pblendw xmm6, xmm7, 0xf0
+
+	.blk_lp:
+		movdqa xmm9, xmm5               // ABEF_SAVE
+		movdqa xmm10, xmm6              // CDGH_SAVE
+
+		// Rounds 0..3
+		movdqu xmm1, oword [rsi + 0]
+		pshufb xmm1, xmm11
+		movdqa xmm0, xmm1
+		paddd xmm0, oword [r8 + 0]
+		sha256rnds2 xmm6, xmm5
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+
+		// Rounds 4..7
+		movdqu xmm2, oword [rsi + 16]
+		pshufb xmm2, xmm11
+		movdqa xmm0, xmm2
+		paddd xmm0, oword [r8 + 16]
+		sha256rnds2 xmm6, xmm5
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm1, xmm2
+
+		// Rounds 8..11
+		movdqu xmm3, oword [rsi + 32]
+		pshufb xmm3, xmm11
+		movdqa xmm0, xmm3
+		paddd xmm0, oword [r8 + 32]
+		sha256rnds2 xmm6, xmm5
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm2, xmm3
+
+		// Rounds 12..15
+		movdqu xmm4, oword [rsi + 48]
+		pshufb xmm4, xmm11
+		movdqa xmm0, xmm4
+		paddd xmm0, oword [r8 + 48]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm4
+		palignr xmm8, xmm3, 4
+		paddd xmm1, xmm8
+		sha256msg2 xmm1, xmm4
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm3, xmm4
+
+		// Rounds 16..19
+		movdqa xmm0, xmm1
+		paddd xmm0, oword [r8 + 64]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm1
+		palignr xmm8, xmm4, 4
+		paddd xmm2, xmm8
+		sha256msg2 xmm2, xmm1
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm4, xmm1
+
+		// Rounds 20..23
+		movdqa xmm0, xmm2
+		paddd xmm0, oword [r8 + 80]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm2
+		palignr xmm8, xmm1, 4
+		paddd xmm3, xmm8
+		sha256msg2 xmm3, xmm2
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm1, xmm2
+
+		// Rounds 24..27
+		movdqa xmm0, xmm3
+		paddd xmm0, oword [r8 + 96]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm3
+		palignr xmm8, xmm2, 4
+		paddd xmm4, xmm8
+		sha256msg2 xmm4, xmm3
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm2, xmm3
+
+		// Rounds 28..31
+		movdqa xmm0, xmm4
+		paddd xmm0, oword [r8 + 112]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm4
+		palignr xmm8, xmm3, 4
+		paddd xmm1, xmm8
+		sha256msg2 xmm1, xmm4
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm3, xmm4
+
+		// Rounds 32..35
+		movdqa xmm0, xmm1
+		paddd xmm0, oword [r8 + 128]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm1
+		palignr xmm8, xmm4, 4
+		paddd xmm2, xmm8
+		sha256msg2 xmm2, xmm1
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm4, xmm1
+
+		// Rounds 36..39
+		movdqa xmm0, xmm2
+		paddd xmm0, oword [r8 + 144]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm2
+		palignr xmm8, xmm1, 4
+		paddd xmm3, xmm8
+		sha256msg2 xmm3, xmm2
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm1, xmm2
+
+		// Rounds 40..43
+		movdqa xmm0, xmm3
+		paddd xmm0, oword [r8 + 160]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm3
+		palignr xmm8, xmm2, 4
+		paddd xmm4, xmm8
+		sha256msg2 xmm4, xmm3
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm2, xmm3
+
+		// Rounds 44..47
+		movdqa xmm0, xmm4
+		paddd xmm0, oword [r8 + 176]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm4
+		palignr xmm8, xmm3, 4
+		paddd xmm1, xmm8
+		sha256msg2 xmm1, xmm4
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm3, xmm4
+
+		// Rounds 48..51
+		movdqa xmm0, xmm1
+		paddd xmm0, oword [r8 + 192]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm1
+		palignr xmm8, xmm4, 4
+		paddd xmm2, xmm8
+		sha256msg2 xmm2, xmm1
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+		sha256msg1 xmm4, xmm1
+
+		// Rounds 52..55
+		movdqa xmm0, xmm2
+		paddd xmm0, oword [r8 + 208]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm2
+		palignr xmm8, xmm1, 4
+		paddd xmm3, xmm8
+		sha256msg2 xmm3, xmm2
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+
+		// Rounds 56..59
+		movdqa xmm0, xmm3
+		paddd xmm0, oword [r8 + 224]
+		sha256rnds2 xmm6, xmm5
+		movdqa xmm8, xmm3
+		palignr xmm8, xmm2, 4
+		paddd xmm4, xmm8
+		sha256msg2 xmm4, xmm3
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+
+		// Rounds 60..63
+		movdqa xmm0, xmm4
+		paddd xmm0, oword [r8 + 240]
+		sha256rnds2 xmm6, xmm5
+		pshufd xmm0, xmm0, 0x0e
+		sha256rnds2 xmm5, xmm6
+
+		paddd xmm5, xmm9
+		paddd xmm6, xmm10
+		add rsi, 64
+		sub rdx, 1
+		jnz .blk_lp
+
+		// Un-shuffle back to h[0..7] = {a,b,c,d}, {e,f,g,h}
+		pshufd xmm5, xmm5, 0x1b
+		pshufd xmm6, xmm6, 0xb1
+		movdqa xmm7, xmm5
+		pblendw xmm5, xmm6, 0xf0
+		palignr xmm6, xmm7, 8
+		movdqu oword [rdi], xmm5
+		movdqu oword [rdi + 16], xmm6
+	.done:
+		ret
+
+	// SHA-NI entry points take SysV registers even on Win64.
+	update_shani:
+		if_abi win64_x64
+			mov r8, rdx
+			mov rdx, rsi
+			mov rcx, rdi
+		end
+		jmp _update_shani
+	hash_shani:
+		if_abi win64_x64
+			mov r8, rdx
+			mov rdx, rsi
+			mov rcx, rdi
+		end
+		jmp _hash_shani
+
+	// Preserve the Win64 nonvolatile registers around the SysV kernel.
+	if_abi win64_x64
+	_compress_blocks_shani_native:
+		push rdi
+		push rsi
+		sub rsp, 104
+		movdqu oword [rsp + 0], xmm6
+		movdqu oword [rsp + 16], xmm7
+		movdqu oword [rsp + 32], xmm8
+		movdqu oword [rsp + 48], xmm9
+		movdqu oword [rsp + 64], xmm10
+		movdqu oword [rsp + 80], xmm11
+		mov rdi, rcx
+		mov rsi, rdx
+		mov rdx, r8
+		call compress_blocks_shani
+		movdqu xmm6, oword [rsp + 0]
+		movdqu xmm7, oword [rsp + 16]
+		movdqu xmm8, oword [rsp + 32]
+		movdqu xmm9, oword [rsp + 48]
+		movdqu xmm10, oword [rsp + 64]
+		movdqu xmm11, oword [rsp + 80]
+		add rsp, 104
+		pop rsi
+		pop rdi
+		ret
+	end
+]=]
+
+function _update_shani(ctx: *Sha256Ctx, data: *const u8, len: usize)
+	if len == 0 then return end
+	ctx.total += len as u64
+	local used = ctx.buf_len as usize
+	local pos: usize = 0
+	if used ~= 0 then
+		while used < BLOCK_SIZE and pos < len do
+			ctx.buf[used] = data[pos]
+			used += 1
+			pos += 1
+		end
+		if used == BLOCK_SIZE then
+			asm portable (in(c = ctx @ abi.arg0, p = &ctx.buf[0] @ abi.arg1, blocks = 1 @ abi.arg2), clobber(abi.volatile, flags)) [=[
+				invoke _compress_blocks_shani_native
+			]=]
+			used = 0
+		end
+	end
+	local count = (len - pos) >> 6
+	if count ~= 0 then
+		asm portable (in(c = ctx @ abi.arg0, p = &data[pos] @ abi.arg1, blocks = count @ abi.arg2), clobber(abi.volatile, flags)) [=[
+			invoke _compress_blocks_shani_native
+		]=]
+		pos += count << 6
+	end
+	while pos < len do
+		ctx.buf[used] = data[pos]
+		used += 1
+		pos += 1
+	end
+	ctx.buf_len = used as u32
+end
+
+function _hash_shani(data: *const u8, len: usize, out: *u8)
+	local ctx: Sha256Ctx
+	init(&ctx)
+	_update_shani(&ctx, data, len)
+	finish(&ctx, out)
+end
+end
+asm [=[end]=]

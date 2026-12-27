@@ -1,0 +1,383 @@
+// std/crypto/sha512.hydro — Layer 1: Dual-Arch FIPS 180-4 SHA-512, SHA-384, RFC 4231 HMAC-SHA512 & RFC 5869 HKDF-SHA512
+module_version 1, 0, 0
+
+export const DIGEST_SIZE: usize = 64
+export const BLOCK_SIZE: usize = 128
+export const DIGEST_SIZE_384: usize = 48
+
+export struct Sha512Ctx
+	state: [8]u64 // +0..63    h0..h7 chaining state
+	count_lo: u64 // +64..71   low 64 bits of total message byte count
+	count_hi: u64 // +72..79   high 64 bits of total message byte count
+	buf: [128]u8 // +80..207  partial 128-byte block buffer
+	buf_len: u64 // +208..215 buffered bytes (0..127)
+end
+const assert(sizeof(Sha512Ctx) == 216)
+const assert(offsetof(Sha512Ctx, state) == 0)
+const assert(offsetof(Sha512Ctx, count_lo) == 64)
+const assert(offsetof(Sha512Ctx, count_hi) == 72)
+const assert(offsetof(Sha512Ctx, buf) == 80)
+const assert(offsetof(Sha512Ctx, buf_len) == 208)
+
+export struct HmacParams
+	key: u64 // +0   *const u8
+	key_len: u64 // +8   usize
+	msg: u64 // +16  *const u8
+	msg_len: u64 // +24  usize
+	out: u64 // +32  *u8
+end
+const assert(sizeof(HmacParams) == 40)
+const assert(offsetof(HmacParams, key) == 0)
+const assert(offsetof(HmacParams, key_len) == 8)
+const assert(offsetof(HmacParams, msg) == 16)
+const assert(offsetof(HmacParams, msg_len) == 24)
+const assert(offsetof(HmacParams, out) == 32)
+
+export struct HkdfExtractParams
+	salt: u64 // +0   *const u8
+	salt_len: u64 // +8   usize
+	ikm: u64 // +16  *const u8
+	ikm_len: u64 // +24  usize
+	prk_out: u64 // +32  *u8
+end
+const assert(sizeof(HkdfExtractParams) == 40)
+const assert(offsetof(HkdfExtractParams, salt) == 0)
+const assert(offsetof(HkdfExtractParams, salt_len) == 8)
+const assert(offsetof(HkdfExtractParams, ikm) == 16)
+const assert(offsetof(HkdfExtractParams, ikm_len) == 24)
+const assert(offsetof(HkdfExtractParams, prk_out) == 32)
+
+export struct HkdfExpandParams
+	prk: u64 // +0   *const u8
+	info: u64 // +8   *const u8
+	info_len: u64 // +16  usize
+	okm_out: u64 // +24  *u8
+	okm_len: u64 // +32  usize
+end
+const assert(sizeof(HkdfExpandParams) == 40)
+const assert(offsetof(HkdfExpandParams, prk) == 0)
+const assert(offsetof(HkdfExpandParams, info) == 8)
+const assert(offsetof(HkdfExpandParams, info_len) == 16)
+const assert(offsetof(HkdfExpandParams, okm_out) == 24)
+const assert(offsetof(HkdfExpandParams, okm_len) == 32)
+
+region rodata, align=16
+asm [=[
+_iv:
+	qword 0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1
+	qword 0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179
+	assert $ - _iv == 64
+
+sha384_iv:
+	qword 0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939
+	qword 0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4
+	assert $ - sha384_iv == 64
+
+_k:
+	qword 0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc
+	qword 0x3956c25bf348b538, 0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118
+	qword 0xd807aa98a3030242, 0x12835b0145706fbe, 0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2
+	qword 0x72be5d74f27b896f, 0x80deb1fe3b1696b1, 0x9bdc06a725c71235, 0xc19bf174cf692694
+	qword 0xe49b69c19ef14ad2, 0xefbe4786384f25e3, 0x0fc19dc68b8cd5b5, 0x240ca1cc77ac9c65
+	qword 0x2de92c6f592b0275, 0x4a7484aa6ea6e483, 0x5cb0a9dcbd41fbd4, 0x76f988da831153b5
+	qword 0x983e5152ee66dfab, 0xa831c66d2db43210, 0xb00327c898fb213f, 0xbf597fc7beef0ee4
+	qword 0xc6e00bf33da88fc2, 0xd5a79147930aa725, 0x06ca6351e003826f, 0x142929670a0e6e70
+	qword 0x27b70a8546d22ffc, 0x2e1b21385c26c926, 0x4d2c6dfc5ac42aed, 0x53380d139d95b3df
+	qword 0x650a73548baf63de, 0x766a0abb3c77b2a8, 0x81c2c92e47edaee6, 0x92722c851482353b
+	qword 0xa2bfe8a14cf10364, 0xa81a664bbc423001, 0xc24b8b70d0f89791, 0xc76c51a30654be30
+	qword 0xd192e819d6ef5218, 0xd69906245565a910, 0xf40e35855771202a, 0x106aa07032bbd1b8
+	qword 0x19a4c116b8d2d0c8, 0x1e376c085141ab53, 0x2748774cdf8eeb99, 0x34b0bcb5e19b48a8
+	qword 0x391c0cb3c5c95a63, 0x4ed8aa4ae3418acb, 0x5b9cca4f7763e373, 0x682e6ff3d6b2b8a3
+	qword 0x748f82ee5defb2fc, 0x78a5636f43172f60, 0x84c87814a1f0ab72, 0x8cc702081a6439ec
+	qword 0x90befffa23631e28, 0xa4506cebde82bde9, 0xbef9a3f7b2c67915, 0xc67178f2e372532b
+	qword 0xca273eceea26619c, 0xd186b8c721c0c207, 0xeada7dd6cde0eb1e, 0xf57d4f7fee6ed178
+	qword 0x06f067aa72176fba, 0x0a637dc5a2c898a6, 0x113f9804bef90dae, 0x1b710b35131c471b
+	qword 0x28db77f523047d84, 0x32caab7b40c72493, 0x3c9ebe0a15c9bebc, 0x431d67c49c100d4c
+	qword 0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817
+	assert $ - _k == 640
+]=]
+end
+
+region text, align=16
+
+export function init(ctx: *Sha512Ctx)
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _iv
+	]=]
+	local iv = iv_address as *const u64
+	local i: usize = 0
+	while i < 8 do
+		ctx.state[i] = iv[i]
+		i += 1
+	end
+	ctx.count_lo = 0
+	ctx.count_hi = 0
+	ctx.buf_len = 0
+end
+
+export function compress(state: *u64, block: *const u8)
+	local k_address: u64 = 0
+	asm portable (out(p = k_address @ abi.ret0), clobber()) [=[
+		addr.near @p, _k
+	]=]
+	local k = k_address as *const u64
+	local words = block as *const u64
+	local schedule: [80]u64
+	local i: usize = 0
+	while i < 16 do
+		schedule[i] = bswap64(words[i])
+		i += 1
+	end
+	while i < 80 do
+		local x = schedule[i - 15]
+		local y = schedule[i - 2]
+		local small0 = ((x >> 1) | (x << 63)) ^ ((x >> 8) | (x << 56)) ^ (x >> 7)
+		local small1 = ((y >> 19) | (y << 45)) ^ ((y >> 61) | (y << 3)) ^ (y >> 6)
+		schedule[i] = schedule[i - 16] + small0 + schedule[i - 7] + small1
+		i += 1
+	end
+	local a = state[0]
+	local b = state[1]
+	local c = state[2]
+	local d = state[3]
+	local e = state[4]
+	local f = state[5]
+	local g = state[6]
+	local h = state[7]
+	i = 0
+	while i < 80 do
+		local big1 = ((e >> 14) | (e << 50)) ^ ((e >> 18) | (e << 46)) ^ ((e >> 41) | (e << 23))
+		local first = h + big1 + (g ^ (e & (f ^ g))) + k[i] + schedule[i]
+		local big0 = ((a >> 28) | (a << 36)) ^ ((a >> 34) | (a << 30)) ^ ((a >> 39) | (a << 25))
+		local second = big0 + ((a & b) | (c & (a | b)))
+		h = g
+		g = f
+		f = e
+		e = d + first
+		d = c
+		c = b
+		b = a
+		a = first + second
+		i += 1
+	end
+	state[0] += a
+	state[1] += b
+	state[2] += c
+	state[3] += d
+	state[4] += e
+	state[5] += f
+	state[6] += g
+	state[7] += h
+	i = 0
+	while i < 80 do
+		schedule[i] = 0
+		i += 1
+	end
+end
+
+export function update(ctx: *Sha512Ctx, data: *const u8, len: usize)
+	if len == 0 then return end
+	ctx.count_lo += len as u64
+	if ctx.count_lo < (len as u64) then ctx.count_hi += 1 end
+	local used = ctx.buf_len as usize
+	local pos: usize = 0
+	if used ~= 0 then
+		while used < BLOCK_SIZE and pos < len do
+			ctx.buf[used] = data[pos]
+			used += 1
+			pos += 1
+		end
+		if used == BLOCK_SIZE then
+			compress(&ctx.state[0], &ctx.buf[0])
+			used = 0
+		end
+	end
+	while len - pos >= BLOCK_SIZE do
+		compress(&ctx.state[0], &data[pos])
+		pos += BLOCK_SIZE
+	end
+	while pos < len do
+		ctx.buf[used] = data[pos]
+		used += 1
+		pos += 1
+	end
+	ctx.buf_len = used as u64
+end
+
+export function finish(ctx: *Sha512Ctx, out: *u8)
+	local i = ctx.buf_len as usize
+	ctx.buf[i] = 0x80
+	i += 1
+	if i > 112 then
+		while i < BLOCK_SIZE do
+			ctx.buf[i] = 0
+			i += 1
+		end
+		compress(&ctx.state[0], &ctx.buf[0])
+		i = 0
+	end
+	while i < 112 do
+		ctx.buf[i] = 0
+		i += 1
+	end
+	local length = &ctx.buf[112] as *u64
+	length[0] = bswap64((ctx.count_hi << 3) | (ctx.count_lo >> 61))
+	length[1] = bswap64(ctx.count_lo << 3)
+	compress(&ctx.state[0], &ctx.buf[0])
+	local result = out as *u64
+	i = 0
+	while i < 8 do
+		result[i] = bswap64(ctx.state[i])
+		i += 1
+	end
+	_clear(&ctx.buf[0], BLOCK_SIZE)
+	ctx.buf_len = 0
+end
+
+export function hash(data: *const u8, len: usize, out: *u8)
+	local ctx: Sha512Ctx
+	init(&ctx)
+	update(&ctx, data, len)
+	finish(&ctx, out)
+	_clear(&ctx as *u8, sizeof(Sha512Ctx))
+end
+
+export function init_384(ctx: *Sha512Ctx)
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, sha384_iv
+	]=]
+	local iv = iv_address as *const u64
+	local i: usize = 0
+	while i < 8 do
+		ctx.state[i] = iv[i]
+		i += 1
+	end
+	ctx.count_lo = 0
+	ctx.count_hi = 0
+	ctx.buf_len = 0
+end
+
+export function update_384(ctx: *Sha512Ctx, data: *const u8, len: usize)
+	update(ctx, data, len)
+end
+
+export function finish_384(ctx: *Sha512Ctx, out: *u8)
+	local digest: [64]u8
+	finish(ctx, &digest[0])
+	local i: usize = 0
+	while i < DIGEST_SIZE_384 do
+		out[i] = digest[i]
+		i += 1
+	end
+	_clear(&digest[0], DIGEST_SIZE)
+end
+
+export function hash_384(data: *const u8, len: usize, out: *u8)
+	local ctx: Sha512Ctx
+	init_384(&ctx)
+	update(&ctx, data, len)
+	finish_384(&ctx, out)
+	_clear(&ctx as *u8, sizeof(Sha512Ctx))
+end
+
+noinline function _clear(p: *u8, len: usize)
+	local words = p as *u64
+	local i: usize = 0
+	while i < (len >> 3) do
+		words[i] = 0
+		i += 1
+	end
+end
+
+// For expansion, stream T(i-1), info and the counter without concatenating them.
+function _hmac(params: *const HmacParams, previous: *const u8, counter: u8)
+	local pad: [128]u8
+	local inner: [64]u8
+	local ctx: Sha512Ctx
+	local key = params.key as *const u8
+	local size = params.key_len as usize
+	_clear(&pad[0], BLOCK_SIZE)
+	local i: usize = 0
+	if size > BLOCK_SIZE then
+		hash(key, size, &pad[0])
+	else
+		while i < size do
+			pad[i] = key[i]
+			i += 1
+		end
+	end
+	i = 0
+	while i < BLOCK_SIZE do
+		pad[i] ^= 0x36
+		i += 1
+	end
+	init(&ctx)
+	update(&ctx, &pad[0], BLOCK_SIZE)
+	if counter > 1 then update(&ctx, previous, DIGEST_SIZE) end
+	update(&ctx, params.msg as *const u8, params.msg_len as usize)
+	if counter ~= 0 then
+		local suffix = counter
+		update(&ctx, &suffix, 1)
+		suffix = 0
+	end
+	finish(&ctx, &inner[0])
+	i = 0
+	while i < BLOCK_SIZE do
+		pad[i] ^= 0x6a
+		i += 1
+	end
+	init(&ctx)
+	update(&ctx, &pad[0], BLOCK_SIZE)
+	update(&ctx, &inner[0], DIGEST_SIZE)
+	finish(&ctx, params.out as *u8)
+	_clear(&pad[0], BLOCK_SIZE)
+	_clear(&inner[0], DIGEST_SIZE)
+	_clear(&ctx as *u8, sizeof(Sha512Ctx))
+end
+
+export function hmac(params: *const HmacParams)
+	if params ~= nil then _hmac(params, nil, 0) end
+end
+
+export function hkdf_extract(params: *const HkdfExtractParams)
+	if params == nil then return end
+	local p: HmacParams
+	p.key = params.salt
+	p.key_len = params.salt_len
+	if p.key == 0 then p.key_len = 0 end
+	p.msg = params.ikm
+	p.msg_len = params.ikm_len
+	p.out = params.prk_out
+	hmac(&p)
+end
+
+export function hkdf_expand(params: *const HkdfExpandParams): bool
+	if params == nil then return false end
+	if params.okm_len > 16320 then return false end
+	local p: HmacParams
+	local block: [64]u8
+	p.key = params.prk
+	p.key_len = 64
+	p.msg = params.info
+	p.msg_len = params.info_len
+	p.out = &block[0] as u64
+	local out = params.okm_out as *u8
+	local len = params.okm_len as usize
+	local pos: usize = 0
+	local counter: u8 = 1
+	while pos < len do
+		_hmac(&p, &block[0], counter)
+		local i: usize = 0
+		while i < DIGEST_SIZE and pos < len do
+			out[pos] = block[i]
+			i += 1
+			pos += 1
+		end
+		counter += 1
+	end
+	_clear(&block[0], DIGEST_SIZE)
+	return true
+end
+end
