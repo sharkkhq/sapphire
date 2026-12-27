@@ -2247,6 +2247,7 @@ parse_sig_type:
                 a1 = mem64[stack + frame.fnc]
                 a2 = mem64[stack + frame.fnr]
                 a3 := s_line
+                a4 = 0
                 invoke sema.intern_fn_type
                 r1 := s_p
                 goto .ret
@@ -8857,6 +8858,11 @@ scan_asm_structs:
             addr.near @a2, s_enum_kw
             invoke hsys.streq_cstr
             if r0 ~= 0 then
+                // Inside `// hydro: enum <Name>: <T>`: skip the `enum <Name>` header line cleanly
+                t0 = mem64[stack + frame.in_enum]
+                if t0 == 1 then
+                    goto .line_loop
+                end
                 // Must be followed by whitespace and identifier, with no trailing tokens
                 if s_p >=u s_lend then
                     goto .line_loop
@@ -9081,14 +9087,17 @@ scan_asm_structs:
             invoke parse_asm_int128
             if r1 ~= 0 then
                 mem64[stack + frame.ftid] = r0  // save parsed constant lo value
-                // If inside `// hydro: enum <Name>: <T>`, register `<Name>__<Variant>` as SYMK_ENUM_VAR
+                // If inside `// hydro: enum <Name>: <T>`, register `<Name>__<Variant>` or `<Variant>` as SYMK_ENUM_VAR
                 t0 = mem64[stack + frame.in_enum]
                 if t0 == 1 then
+                    a2 = mem64[stack + frame.wstart]
+                    a3 = mem64[stack + frame.wlen]
+                    t0 = 1
+                    mem64[stack + frame.fsym] = t0  // 1 = native scoped variant (skip flat ctbl), 0 = legacy Name__Variant
                     t0 = mem64[stack + frame.en_nlen]
-                    t1 = mem64[stack + frame.wlen]
                     a0 := t0
                     a0 += 2
-                    if t1 >u a0 then
+                    if a3 >u a0 then
                         a0 = mem64[stack + frame.wstart]
                         a1 := t0
                         a2 = mem64[stack + frame.en_nptr]
@@ -9107,34 +9116,46 @@ scan_asm_structs:
                                     a3 = mem64[stack + frame.wlen]
                                     a3 -= t1
                                     a3 -= 2
-                                    a0 = defs.SYMK_ENUM_VAR
-                                    movi @a1, INTEROP_SCOPE_CLOSED
-                                    a4 = mem64[stack + frame.line]
-                                    invoke sema.alloc_sym
-                                    mem64[stack + frame.fsym] = r0
-                                    if r0 ~= 0 then
-                                        a0 := r0
-                                        invoke sema.sym_ptr
-                                        t0 = mem64[stack + frame.en_tid]
-                                        mem32[r0 + defs.Sym.type_id] = t0:32
-                                        t0 = mem64[stack + frame.ftid]
-                                        mem64[r0 + defs.Sym.val] = t0
-                                        t0 = mem64[stack + frame.en_vhead]
-                                        if t0 == 0 then
-                                            t1 = mem64[stack + frame.fsym]
-                                            mem64[stack + frame.en_vhead] = t1
-                                            mem64[stack + frame.en_vtail] = t1
-                                        else
-                                            a0 = mem64[stack + frame.en_vtail]
-                                            invoke sema.sym_ptr
-                                            t1 = mem64[stack + frame.fsym]
-                                            mem32[r0 + defs.Sym.next_field] = t1:32
-                                            mem64[stack + frame.en_vtail] = t1
-                                        end
-                                    end
+                                    t0 = 0
+                                    mem64[stack + frame.fsym] = t0
+                                    goto .en_reg_var
                                 end
                             end
                         end
+                        a2 = mem64[stack + frame.wstart]
+                        a3 = mem64[stack + frame.wlen]
+                    end
+                .en_reg_var:
+                    t0 = mem64[stack + frame.fsym]
+                    mem64[stack + frame.en_cnt] = t0
+                    a0 = defs.SYMK_ENUM_VAR
+                    movi @a1, INTEROP_SCOPE_CLOSED
+                    a4 = mem64[stack + frame.line]
+                    invoke sema.alloc_sym
+                    mem64[stack + frame.fsym] = r0
+                    if r0 ~= 0 then
+                        a0 := r0
+                        invoke sema.sym_ptr
+                        t0 = mem64[stack + frame.en_tid]
+                        mem32[r0 + defs.Sym.type_id] = t0:32
+                        t0 = mem64[stack + frame.ftid]
+                        mem64[r0 + defs.Sym.val] = t0
+                        t0 = mem64[stack + frame.en_vhead]
+                        if t0 == 0 then
+                            t1 = mem64[stack + frame.fsym]
+                            mem64[stack + frame.en_vhead] = t1
+                            mem64[stack + frame.en_vtail] = t1
+                        else
+                            a0 = mem64[stack + frame.en_vtail]
+                            invoke sema.sym_ptr
+                            t1 = mem64[stack + frame.fsym]
+                            mem32[r0 + defs.Sym.next_field] = t1:32
+                            mem64[stack + frame.en_vtail] = t1
+                        end
+                    end
+                    t0 = mem64[stack + frame.en_cnt]
+                    if t0 ~= 0 then
+                        goto .line_loop
                     end
                 end
                 // Insert full 128-bit (lo, hi) into growable hashed constant table (returns 1 iff newly inserted)

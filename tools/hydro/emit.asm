@@ -2474,17 +2474,23 @@ emit_cb_one:
             if a0 == defs.TY_ID_VOID then
                 addr.near @a0, s_none_nl
             else
-                invoke emit_slots.repr_type
-                a1 = mem32[r0 + defs.TypeDesc.kind]
-                a2 = mem32[r0 + defs.TypeDesc.size]
-                if a1 == defs.TY_VEC then
-                    if a2 >u 8 then
-                        addr.near @a0, s_ret01_nl
+                a1 = mem64[s_td + defs.TypeDesc.name_ptr]
+                a1:32 = mem32[a1 + 24]
+                if a1 ~= 0 then
+                    addr.near @a0, s_ret01_nl
+                else
+                    invoke emit_slots.repr_type
+                    a1 = mem32[r0 + defs.TypeDesc.kind]
+                    a2 = mem32[r0 + defs.TypeDesc.size]
+                    if a1 == defs.TY_VEC then
+                        if a2 >u 8 then
+                            addr.near @a0, s_ret01_nl
+                        else
+                            addr.near @a0, s_ret0_nl
+                        end
                     else
                         addr.near @a0, s_ret0_nl
                     end
-                else
-                    addr.near @a0, s_ret0_nl
                 end
             end
             invoke hsys.out_cstr
@@ -2685,6 +2691,7 @@ s_clobbers_a64_pfx:   byte "\tclobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags",
 s_hydro_fn_pfx:   byte "// hydro: function ", 0
 s_hydro_cmt:      byte " // hydro: ", 0
 s_hydro_enum_pfx: byte "// hydro: enum ", 0
+s_enum_pfx:       byte "enum ", 0
 s_hydro_union_pfx: byte "// hydro: union ", 0
 s_hydro_ufld_pfx: byte "// hydro:     ", 0
 s_hydro_end_nl:   byte "// hydro: end", 10, 0

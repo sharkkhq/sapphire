@@ -244,7 +244,7 @@ contract intern_array_type
     stack_net 0
 end
 contract intern_fn_type
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_max 1536
@@ -1392,6 +1392,11 @@ clone_ast:
                 a0:32 = mem32[s_src + defs.AstNode.b]
                 invoke clone_ast
                 mem32[s_dst + defs.AstNode.b] = r0:32
+                a0:32 = mem32[s_src + defs.AstNode.c]
+                if a0 ~= 0 then
+                    invoke clone_ast
+                    mem32[s_dst + defs.AstNode.c] = r0:32
+                end
                 goto .done
             end
 
@@ -2325,17 +2330,18 @@ intern_array_type:
 		ret
 	end
 
-// intern_fn_type(params_ptr: arg0, param_cnt: arg1, ret_tid: arg2, line: arg3) -> tid: ret0
+// intern_fn_type(params_ptr: arg0, param_cnt: arg1, ret_tid: arg2, line: arg3, ret2_tid: arg4) -> tid: ret0
 intern_fn_type:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_pptr @ abi.s0, s_pcnt @ abi.s1, s_ret @ abi.s2, s_ht @ abi.s3, s_mask @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, copy: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, copy: u64, ret2: u64), align 16
 			s_pptr := a0
 			s_pcnt := a1
 			s_ret := a2
 			mem64[stack + frame.line] = a3
+			mem64[stack + frame.ret2] = a4
 			s_ht = mem64[state + defs.State.type_ht_ptr]
 			if s_ht ~= 0 then
 				a0 = defs.TY_FN
@@ -2358,23 +2364,27 @@ intern_fn_type:
 				if t0 == defs.TY_FN then
 					t1:32 = mem32[r0 + defs.TypeDesc.elem]
 					if t1 == s_ret then
-						t1:32 = mem32[r0 + defs.TypeDesc.count]
-						if t1 == s_pcnt then
-							a1 = mem64[r0 + defs.TypeDesc.name_ptr]
-							a2 = 0
-							a3 = 1
-							while a2 <u s_pcnt do
-								t0:32 = mem32[a1 + a2 * 4]
-								t1:32 = mem32[s_pptr + a2 * 4]
-								if t0 ~= t1 then
-									a3 = 0
-									break
+						a1 = mem64[r0 + defs.TypeDesc.name_ptr]
+						t1:32 = mem32[a1 + 24]
+						t0 = mem64[stack + frame.ret2]
+						if t1 == t0 then
+							t1:32 = mem32[r0 + defs.TypeDesc.count]
+							if t1 == s_pcnt then
+								a2 = 0
+								a3 = 1
+								while a2 <u s_pcnt do
+									t0:32 = mem32[a1 + a2 * 4]
+									t1:32 = mem32[s_pptr + a2 * 4]
+									if t0 ~= t1 then
+										a3 = 0
+										break
+									end
+									a2 += 1
 								end
-								a2 += 1
-							end
-							if a3 ~= 0 then
-								r0 := a4
-								goto .ret
+								if a3 ~= 0 then
+									r0 := a4
+									goto .ret
+								end
 							end
 						end
 					end
@@ -2384,7 +2394,7 @@ intern_fn_type:
 				goto .probe_lp
 			.probe_miss:
 			end
-			a0 = 24
+			a0 = 28
 			invoke hsys.alloc
 			mem64[stack + frame.copy] = r0
 			if r0 ~= 0 then
@@ -2394,6 +2404,8 @@ intern_fn_type:
 					mem32[r0 + a2 * 4] = t0:32
 					a2 += 1
 				end
+				t0 = mem64[stack + frame.ret2]
+				mem32[r0 + 24] = t0:32
 			end
 			a0 = defs.TY_FN
 			a1 = 8
@@ -2421,22 +2433,16 @@ intern_fn_type:
 // fn_sym_to_type(fn_sym_id: arg0, line: arg1) -> tid: ret0
 fn_sym_to_type:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_sym @ abi.s0, s_line @ abi.s1, s_cur @ abi.s2, s_cnt @ abi.s3, s_ret @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptids: u32[6], nxt: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptids: u32[6], nxt: u64, ret2: u64), align 16
 			s_line := a1
 			invoke sym_ptr
 			s_sym := r0
 			s_ret:32 = mem32[s_sym + defs.Sym.type_id]
 			t0:32 = mem32[s_sym + defs.Sym.ret2_type_id]
-			if t0 ~= 0 then
-				a0 := s_line
-				addr.near @a1, m_fnptr_ret2
-				invoke hsys.diag_err
-				r0 = defs.TY_ID_ERROR
-				goto .ret
-			end
+			mem64[stack + frame.ret2] = t0
 			s_cnt = 0
 			a0:32 = mem32[s_sym + defs.Sym.node_id]
 			if a0 == 0 then
@@ -2490,6 +2496,7 @@ fn_sym_to_type:
 			a1 := s_cnt
 			a2 := s_ret
 			a3 := s_line
+			a4 = mem64[stack + frame.ret2]
 			invoke intern_fn_type
 		.ret:
 		end
@@ -4119,10 +4126,10 @@ resolve_distinct:
 // resolve_type(ty_node_id: arg0) -> tid: ret0
 resolve_type:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_nid @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_line @ abi.s3, s_res @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fnp: u32[6], fnc: u64, fnr: u64, fncur: u64, saved_ns: u64, asym: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fnp: u32[6], fnc: u64, fnr: u64, fnr2: u64, fncur: u64, saved_ns: u64, asym: u64), align 16
             s_nid := a0
             if s_nid == 0 then
                 r0 = defs.TY_ID_VOID
@@ -4212,6 +4219,35 @@ resolve_type:
                     t0 = defs.TY_ID_VOID
                     mem64[stack + frame.fnr] = t0
                 end
+                t0 = 0
+                mem64[stack + frame.fnr2] = t0
+                a0:32 = mem32[s_np + defs.AstNode.c]
+                if a0 ~= 0 then
+                    invoke resolve_type
+                    mem64[stack + frame.fnr2] = r0
+                    if r0 ~= 0 then
+                        if r0 ~= defs.TY_ID_ERROR then
+                            a0 := r0
+                            invoke type_ptr
+                            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+                            if t0 == defs.TY_STRUCT then
+                                a0 := s_line
+                                addr.near @a1, m_agg_sig
+                                invoke hsys.diag_err
+                            elseif t0 == defs.TY_ARRAY then
+                                a0 := s_line
+                                addr.near @a1, m_agg_sig
+                                invoke hsys.diag_err
+                            end
+                            t1 = mem64[stack + frame.fnr2]
+                            if t1 == defs.TY_ID_U8X32 then
+                                a0 := s_line
+                                addr.near @a1, m_byte_vec_ret
+                                invoke hsys.diag_err
+                            end
+                        end
+                    end
+                end
                 a1 = mem64[stack + frame.fnc]
                 if a1 >u 6 then
                     s_res = defs.TY_ID_ERROR
@@ -4220,6 +4256,7 @@ resolve_type:
                 addr_stack @a0, frame.fnp
                 a2 = mem64[stack + frame.fnr]
                 a3 := s_line
+                a4 = mem64[stack + frame.fnr2]
                 invoke intern_fn_type
                 s_res := r0
                 goto .store
@@ -7880,6 +7917,16 @@ check_expr:
                     a0 = mem64[stack + frame.tmp1]
                     invoke type_ptr
                     s_res:32 = mem32[r0 + defs.TypeDesc.elem]
+                    t1 = mem64[r0 + defs.TypeDesc.name_ptr]
+                    t1:32 = mem32[t1 + 24]
+                    if t1 ~= 0 then
+                        t0 = mem64[stack + frame.allow_r2]
+                        if t0 == 0 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_ignore_ret2
+                            invoke hsys.diag_err
+                        end
+                    end
                     goto .store
                 end
 
@@ -8984,6 +9031,21 @@ check_stmt:
                     elseif t0 == defs.INTR_DIVMOD_I64 then
                         t1 = defs.TY_ID_I64
                         mem64[stack + frame.tmp2] = t1
+                    else
+                        t0:32 = mem32[t1 + defs.AstNode.flags]
+                        movi @a0, defs.NFLG_INDIRECT_CALL
+                        t0 &= a0
+                        if t0 ~= 0 then
+                            a0:32 = mem32[t1 + defs.AstNode.a]
+                            invoke parser.node_ptr
+                            a0:32 = mem32[r0 + defs.AstNode.type_id]
+                            if a0 ~= 0 then
+                                invoke type_ptr
+                                t0 = mem64[r0 + defs.TypeDesc.name_ptr]
+                                t0:32 = mem32[t0 + 24]
+                                mem64[stack + frame.tmp2] = t0
+                            end
+                        end
                     end
                 end
                 t0 = mem64[stack + frame.tmp2]

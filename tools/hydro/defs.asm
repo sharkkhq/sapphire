@@ -449,6 +449,8 @@ NFLG_NOINLINE       = 4194304 // explicit `noinline function` modifier (never in
 NFLG_PAREN          = 8388608 // expression root was explicitly parenthesized
 NFLG_DISTINCT       = 16777216 // `type Name = distinct T` nominal type
 NFLG_BOUND_PROVEN   = 33554432 // span index proven in-bounds by sema
+NFLG_KEEP_PREFIX    = 67108864 // exported function keeps a legacy module prefix
+NFLG_KEEP_C_NAME    = 134217728 // exported function keeps a legacy C spelling
 
 // ---- Region Attribute Flags (stored in NK_REGION_DECL.op) ----
 REG_ATTR_ALLOC      = 1

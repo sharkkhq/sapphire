@@ -2965,8 +2965,24 @@ hydro_type:
                 if a0 ~= defs.TY_ID_VOID then
                     addr.near @a0, codegen.s_colon_sp
                     invoke hsys.out_cstr
-                    a0 = mem32[s_td + defs.TypeDesc.elem]
-                    invoke hydro_type
+                    a0 = mem64[s_td + defs.TypeDesc.name_ptr]
+                    a0:32 = mem32[a0 + 24]
+                    if a0 ~= 0 then
+                        a0 = 40 // '('
+                        invoke hsys.out_ch
+                        a0 = mem32[s_td + defs.TypeDesc.elem]
+                        invoke hydro_type
+                        addr.near @a0, codegen.s_comma_sp
+                        invoke hsys.out_cstr
+                        a0 = mem64[s_td + defs.TypeDesc.name_ptr]
+                        a0:32 = mem32[a0 + 24]
+                        invoke hydro_type
+                        a0 = 41 // ')'
+                        invoke hsys.out_ch
+                    else
+                        a0 = mem32[s_td + defs.TypeDesc.elem]
+                        invoke hydro_type
+                    end
                 end
             elseif s_kind == defs.TY_STRUCT then
                 goto .named_ty
@@ -3105,8 +3121,24 @@ hydro_type_nospace:
                 if a0 ~= defs.TY_ID_VOID then
                     a0 = 58 // ':'
                     invoke hsys.out_ch
-                    a0 = mem32[s_td + defs.TypeDesc.elem]
-                    invoke hydro_type_nospace
+                    a0 = mem64[s_td + defs.TypeDesc.name_ptr]
+                    a0:32 = mem32[a0 + 24]
+                    if a0 ~= 0 then
+                        a0 = 40 // '('
+                        invoke hsys.out_ch
+                        a0 = mem32[s_td + defs.TypeDesc.elem]
+                        invoke hydro_type_nospace
+                        a0 = 44 // ','
+                        invoke hsys.out_ch
+                        a0 = mem64[s_td + defs.TypeDesc.name_ptr]
+                        a0:32 = mem32[a0 + 24]
+                        invoke hydro_type_nospace
+                        a0 = 41 // ')'
+                        invoke hsys.out_ch
+                    else
+                        a0 = mem32[s_td + defs.TypeDesc.elem]
+                        invoke hydro_type_nospace
+                    end
                 end
             else
                 a0 := s_tid

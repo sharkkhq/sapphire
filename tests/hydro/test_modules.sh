@@ -723,7 +723,8 @@ grep -q '^struct ui__Button, layout=c$' "$TMP/m4/ns_app.asm"
 grep -q '^struct vec__Button, layout=c$' "$TMP/m4/ns_app.asm"
 grep -q '^[[:space:]]*contract ui__push_button$' "$TMP/m4/ns_app.asm"
 grep -q '^[[:space:]]*contract ui__Button__move$' "$TMP/m4/ns_app.asm"
-grep -q '^ui__State__Hover = 1$' "$TMP/m4/ns_app.asm"
+grep -q '^enum ui__State$' "$TMP/m4/ns_app.asm"
+grep -q '^[[:space:]]*Hover = 1$' "$TMP/m4/ns_app.asm"
 
 cat > "$TMP/m4/harness.asm" << 'EOF'
 import "std/abi/elf64.asm" as elf

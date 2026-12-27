@@ -354,6 +354,9 @@ s_r_vol_gp:   byte "volatile_gp", 0
 
 m_node_oom:   byte "AST node pool exhausted", 0
 m_depth:      byte "maximum parse recursion depth exceeded", 0
+keep_prefix: byte "// advise:ignore prefix-stutter", 0
+keep_c_name: byte "// advise:ignore c-ism-naming", 0
+keep_both: byte "// advise:ignore prefix-stutter, c-ism-naming", 0
 m_exp_ident:  byte "expected identifier", 0
 m_exp_type:   byte "expected type", 0
 m_exp_expr:   byte "expected expression", 0
@@ -905,7 +908,7 @@ type_expr:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_line @ abi.s0, s_flags @ abi.s1, s_a @ abi.s2, s_b @ abi.s3, s_nid @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptr: u64, len: u64, phead: u64, ptail: u64, pcnt: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptr: u64, len: u64, phead: u64, ptail: u64, pcnt: u64, ret2_n: u64), align 16
             invoke peek_line
             s_line := r0
             a0 := s_line
@@ -978,11 +981,28 @@ type_expr:
                     invoke hsys.diag_err
                 end
                 s_b = 0
+                t0 = 0
+                mem64[stack + frame.ret2_n] = t0
                 invoke peek_kind
                 if r0 == defs.TK_COLON then
                     invoke advance
-                    invoke type_expr
-                    s_b := r0
+                    invoke peek_kind
+                    if r0 == defs.TK_LPAREN then
+                        invoke advance
+                        invoke type_expr
+                        s_b := r0
+                        a0 = defs.TK_COMMA
+                        addr.near @a1, m_exp_comma
+                        invoke expect
+                        invoke type_expr
+                        mem64[stack + frame.ret2_n] = r0
+                        a0 = defs.TK_RPAREN
+                        addr.near @a1, m_exp_rparen
+                        invoke expect
+                    else
+                        invoke type_expr
+                        s_b := r0
+                    end
                 end
                 a0 = defs.NK_TY_FN
                 a1 := s_line
@@ -994,6 +1014,8 @@ type_expr:
                     t0 = mem64[stack + frame.phead]
                     mem32[r0 + defs.AstNode.a] = t0:32
                     mem32[r0 + defs.AstNode.b] = s_b:32
+                    t0 = mem64[stack + frame.ret2_n]
+                    mem32[r0 + defs.AstNode.c] = t0:32
                     t0 = mem64[stack + frame.pcnt]
                     mem64[r0 + defs.AstNode.val] = t0
                 end
@@ -3572,6 +3594,93 @@ _omit_body:
 
 // ---- Top-Level Declaration Parsers ----
 
+// Only accept naming exceptions immediately after the declaration's final token.
+contract _name_exceptions
+	inputs state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_name_exceptions:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let cur @ abi.t0, limit @ abi.t1, ch_v @ abi.arg3
+		let start @ abi.s0, length @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			cur = mem64[state + defs.State.tok_pos]
+			if cur == 0 then
+				goto .none
+			end
+			cur -= 1
+			cur <<= 6
+			limit = mem64[state + defs.State.toks]
+			cur += limit
+			start = mem64[cur + defs.Token.ptr]
+			ch_v = mem32[cur + defs.Token.len]
+			start += ch_v
+			limit = mem64[state + defs.State.src_ptr]
+			if start <u limit then
+				goto .none
+			end
+			ch_v = mem64[state + defs.State.src_len]
+			limit += ch_v
+			while start <u limit do
+				ch_v = mem8[start]
+				if ch_v == '/' then
+					break
+				end
+				if ch_v ~= ' ' then
+					if ch_v ~= 9 then
+						goto .none
+					end
+				end
+				start += 1
+			end
+			cur = start
+			while cur <u limit do
+				ch_v = mem8[cur]
+				if ch_v == 10 then
+					break
+				end
+				if ch_v == 13 then
+					break
+				end
+				cur += 1
+			end
+			length = cur
+			length -= start
+			a0 = start
+			a1 = length
+			addr.near @a2, keep_prefix
+			invoke hsys.streq_cstr
+			if r0 ~= 0 then
+				movi @r0, defs.NFLG_KEEP_PREFIX
+				goto .done
+			end
+			a0 = start
+			a1 = length
+			addr.near @a2, keep_c_name
+			invoke hsys.streq_cstr
+			if r0 ~= 0 then
+				movi @r0, defs.NFLG_KEEP_C_NAME
+				goto .done
+			end
+			a0 = start
+			a1 = length
+			addr.near @a2, keep_both
+			invoke hsys.streq_cstr
+			if r0 ~= 0 then
+				movi @r0, defs.NFLG_KEEP_PREFIX | defs.NFLG_KEEP_C_NAME
+				goto .done
+			end
+		.none:
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
 // func_decl(flags: arg0, line: arg1) -> func_id: ret0
 func_decl:
     do
@@ -3759,6 +3868,12 @@ func_decl:
                     invoke expect
                 end
             else
+                t0 := s_flags
+                t0 &= defs.NFLG_EXPORT
+                if t0 ~= 0 then
+                    invoke _name_exceptions
+                    s_flags |= r0
+                end
                 t0 = mem64[state + defs.State.node_cnt]
                 mem64[stack + frame.saved_nc] = t0
                 t0 = mem64[state + defs.State.tok_pos]
@@ -5302,6 +5417,8 @@ top_decl:
                 a0 = 1
                 invoke expr
                 s_b := r0
+                invoke _name_exceptions
+                s_c := r0
                 a0 = defs.NK_CONST_DECL
                 a1 := s_line
                 invoke alloc_node
@@ -5311,6 +5428,7 @@ top_decl:
                     invoke node_ptr
                     mem32[r0 + defs.AstNode.a] = s_a:32
                     mem32[r0 + defs.AstNode.b] = s_b:32
+                    mem32[r0 + defs.AstNode.flags] = s_c:32
                     t0 = mem64[stack + frame.ptr]
                     mem64[r0 + defs.AstNode.ptr] = t0
                     t0 = mem64[stack + frame.len]

@@ -52,6 +52,8 @@ struct Pair
     b: u64
 end
 
+export const LINT_CLEAN_LEGACY: u32 = 7 // advise:ignore prefix-stutter
+
 enum Mode: u32
     A = 0
     B = 1
@@ -59,6 +61,11 @@ enum Mode: u32
 end
 
 region text
+const LINT_CLEAN_REGION: u32 = 8 // advise:ignore prefix-stutter
+export function lint_clean_del(): u64 // advise:ignore prefix-stutter, c-ism-naming
+	return 1
+end
+
 function gp_add(x: u64, y: u64): u64
     return x + y + (math.clz_u64(x) as u64)
 end
@@ -142,6 +149,8 @@ grep -q '^// @hydro-input kind=asm path=std/tui/vt\.asm ' "$TMP/lint_clean.asm"
 grep -q 'clobbers  abi\.volatile_gp, flags' "$TMP/lint_clean.asm"
 grep -q 'clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags' "$TMP/lint_clean.asm"
 grep -q 'clobbers  abi\.volatile, flags' "$TMP/lint_clean.asm"
+grep -q '^LINT_CLEAN_LEGACY = 7 // advise:ignore prefix-stutter$' "$TMP/lint_clean.asm"
+grep -q '^LINT_CLEAN_REGION = 8 // advise:ignore prefix-stutter$' "$TMP/lint_clean.asm"
 if grep -q '^    ' "$TMP/lint_clean.asm"; then
     echo "FAIL: emitted .asm still contains 4-space indented lines"
     exit 1

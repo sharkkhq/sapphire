@@ -1996,8 +1996,30 @@ emit_body:
             invoke hsys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
             invoke emit_expr.sym_name
-            addr.near @a0, codegen.s_colon_nl
-            invoke hsys.out_cstr
+            tmp = mem32[s_np + defs.AstNode.flags]
+            tmp &= defs.NFLG_KEEP_PREFIX | defs.NFLG_KEEP_C_NAME
+            if tmp == 0 then
+                addr.near @a0, codegen.s_colon_nl
+                invoke hsys.out_cstr
+            else
+                a0 = ':'
+                invoke hsys.out_ch
+                a0 = ' '
+                invoke hsys.out_ch
+                tmp = mem32[s_np + defs.AstNode.flags]
+                tmp &= defs.NFLG_KEEP_PREFIX
+                tmp2 = mem32[s_np + defs.AstNode.flags]
+                tmp2 &= defs.NFLG_KEEP_C_NAME
+                if tmp2 == 0 then
+                    addr.near @a0, parser.keep_prefix
+                elseif tmp == 0 then
+                    addr.near @a0, parser.keep_c_name
+                else
+                    addr.near @a0, parser.keep_both
+                end
+                invoke hsys.out_cstr
+                invoke hsys.out_nl
+            end
 
             // do portable + register aliases
             addr.near @a0, codegen.s_fn_hdr_pfx
@@ -3045,15 +3067,19 @@ enum_decl:
                 invoke hsys.out_nl
             end
 
+            addr.near @a0, codegen.s_enum_pfx
+            invoke hsys.out_cstr
+            a0 = mem32[s_np + defs.AstNode.d]
+            invoke emit_expr.sym_name
+            invoke hsys.out_nl
+
             s_cur = mem32[s_np + defs.AstNode.b]
             while s_cur ~= 0 do
                 a0 := s_cur
                 invoke parser.node_ptr
                 s_vp := r0
-                a0 = mem32[s_np + defs.AstNode.d]
-                invoke emit_expr.sym_name
-                addr.near @a0, codegen.s_dunder
-                invoke hsys.out_cstr
+                a0 = 9 // '\t'
+                invoke hsys.out_ch
                 a0 = mem64[s_vp + defs.AstNode.ptr]
                 a1 = mem64[s_vp + defs.AstNode.len]
                 invoke hsys.out_bytes
@@ -3068,6 +3094,8 @@ enum_decl:
                 invoke hsys.out_nl
                 s_cur = mem32[s_vp + defs.AstNode.next]
             end
+            addr.near @a0, codegen.s_end_nl_col0
+            invoke hsys.out_cstr
             a0 = mem32[s_np + defs.AstNode.flags]
             a0 &= defs.NFLG_EXPORT
             if a0 ~= 0 then
@@ -3078,6 +3106,46 @@ enum_decl:
         end
         ret
     end
+
+// Emit optional naming exceptions and terminate a constant declaration.
+contract const_name_nl
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 400
+	stack_net 0
+end
+const_name_nl:
+	do
+		let a0 @ abi.arg0, name_flags @ abi.s0
+		let prefix @ abi.t0, spelling @ abi.t1
+		frame save abi.lr, abi.s0, align 16
+			name_flags = a0
+			prefix = name_flags
+			prefix &= defs.NFLG_KEEP_PREFIX
+			spelling = name_flags
+			spelling &= defs.NFLG_KEEP_C_NAME
+			if prefix ~= 0 then
+				a0 = ' '
+				invoke hsys.out_ch
+				spelling = name_flags
+				spelling &= defs.NFLG_KEEP_C_NAME
+				if spelling == 0 then
+					addr.near @a0, parser.keep_prefix
+				else
+					addr.near @a0, parser.keep_both
+				end
+				invoke hsys.out_cstr
+			elseif spelling ~= 0 then
+				a0 = ' '
+				invoke hsys.out_ch
+				addr.near @a0, parser.keep_c_name
+				invoke hsys.out_cstr
+			end
+			invoke hsys.out_nl
+		end
+		ret
+	end
 
 contract region_p1
     inputs    abi.arg0, state
@@ -3118,7 +3186,8 @@ region_p1:
                     else
                         invoke hsys.out_u64
                     end
-                    invoke hsys.out_nl
+                    a0 = mem32[s_np + defs.AstNode.flags]
+                    invoke const_name_nl
                 elseif kind == defs.NK_ENUM_DECL then
                     a0 := s_cur
                     invoke enum_decl
@@ -4144,7 +4213,8 @@ top_list:
                     else
                         invoke hsys.out_u64
                     end
-                    invoke hsys.out_nl
+                    a0 = mem32[s_np + defs.AstNode.flags]
+                    invoke const_name_nl
                 elseif kind == defs.NK_ENUM_DECL then
                     a0 := s_cur
                     invoke enum_decl
