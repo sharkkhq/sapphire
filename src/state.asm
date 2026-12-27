@@ -1,5 +1,5 @@
 // src/state.asm — 0-byte Layer-0 Compiler Constants, Enums, Structs & State Layout
-// Single source of truth shared by src/sapphire.asm (Linux/Darwin) and src/os_ruby.asm (Ruby EXE1).
+// Single source of truth for both platform roots, through src/state_aliases.asm and src/driver.asm.
 
 // ---- Toolchain Version Constants (matches root version.toml) ----
 SAPPHIRE_VER_MAJOR = 0
@@ -327,7 +327,8 @@ PM_ST_NEW     = 0
 PM_ST_LOADING = 1
 PM_ST_LOADED  = 2
 
-// ---- Global State Struct (pointed to by x28) ----
+// ---- Global State Struct (pinned by the platform spine) ----
+// Preserve this declaration order: ST_* and the sub-domain views are binary ABI.
 struct State
 	arena_cur:   u64
 	arena_end:   u64
@@ -609,6 +610,227 @@ end
 assert State.SIZE == 2208
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
+
+// ---- State Sub-Domains (offset views, not copies) ----
+// State is a single pinned allocation. These structs project selected, discontiguous
+// fields at their original State-relative offsets; the gaps are explicit and never
+// accessed by a view. Use them with a State* (not a separate allocation). Fields
+// outside a view remain in State; append new fields to State and extend a view only
+// when needed. The aliases below preserve the historical flat ST_* ABI.
+//
+// ModuleInputView: module source/identity and import configuration; source records
+// are immutable after ingestion, while their table lengths/indexes are mutable.
+// FnWorkspaceView: per-function parsing/evaluation, contracts and IR workspaces;
+// reset or replace these between functions, never treat them as module inputs.
+// HostServiceView: output/diagnostics, process configuration and capability-backed
+// services. The freestanding compiler core never calls host primitives directly.
+
+struct ModuleInputView
+	_gap0: u8[80]
+	mods: u64
+	mod_len: u64
+	mod_cap: u64
+	_gap3: u8[88]
+	cur_file: u64
+	cur_mod: u64
+	_gap5: u8[80]
+	inc_dirs: u64
+	inc_len: u64
+	_gap7: u8[376]
+	inc_logical: u64
+	_gap8: u8[488]
+	embed_src: u64
+	incbins: u64
+	incbin_len: u64
+	incbin_cap: u64
+	_gap12: u8[560]
+	cur_pkg_manifest: u64
+	cur_import_line: u64
+	_gap14: u8[152]
+	mod_ifaces: u64
+	mod_iface_len: u64
+	mod_iface_cap: u64
+	_gap17: u8[32]
+	direct_hydro_mods: u64
+	cur_src_origin: u64
+end
+assert ModuleInputView.mods == State.mods
+assert ModuleInputView.mod_len == State.mod_len
+assert ModuleInputView.mod_cap == State.mod_cap
+assert ModuleInputView.cur_file == State.cur_file
+assert ModuleInputView.cur_mod == State.cur_mod
+assert ModuleInputView.inc_dirs == State.inc_dirs
+assert ModuleInputView.inc_len == State.inc_len
+assert ModuleInputView.inc_logical == State.inc_logical
+assert ModuleInputView.embed_src == State.embed_src
+assert ModuleInputView.incbins == State.incbins
+assert ModuleInputView.incbin_len == State.incbin_len
+assert ModuleInputView.incbin_cap == State.incbin_cap
+assert ModuleInputView.cur_pkg_manifest == State.cur_pkg_manifest
+assert ModuleInputView.cur_import_line == State.cur_import_line
+assert ModuleInputView.mod_ifaces == State.mod_ifaces
+assert ModuleInputView.mod_iface_len == State.mod_iface_len
+assert ModuleInputView.mod_iface_cap == State.mod_iface_cap
+assert ModuleInputView.direct_hydro_mods == State.direct_hydro_mods
+assert ModuleInputView.cur_src_origin == State.cur_src_origin
+
+struct FnWorkspaceView
+	_gap0: u8[208]
+	cur_scope: u64
+	cur_dollar: u64
+	_gap2: u8[144]
+	dollar_inv: u64
+	_gap3: u8[32]
+	act_frame: u64
+	eval_frame: u64
+	next_frame: u64
+	frame_consts: u64
+	frame_const_len: u64
+	frame_const_cap: u64
+	_gap9: u8[32]
+	ev_rsym: u64
+	ev_rreg: u64
+	ev_radd: u64
+	ev_rop: u64
+	cur_stmt_off: u64
+	contracts: u64
+	contract_len: u64
+	_gap16: u8[400]
+	pins: u64
+	pin_len: u64
+	_gap18: u8[48]
+	eval_gen: u64
+	_gap19: u8[64]
+	al_clobs: u64
+	al_clob_len: u64
+	_gap21: u8[184]
+	contract_cap: u64
+	_gap22: u8[8]
+	contract_steps: u64
+	_gap23: u8[712]
+	ir_plans: u64
+	ir_plan_len: u64
+	ir_plan_cap: u64
+	_gap26: u8[104]
+	neg_probes: u64
+	neg_probe_len: u64
+	neg_probe_cap: u64
+	frag_caps: u64
+	frag_cap_len: u64
+	frag_cap_cap: u64
+	par_fn_workers: u64
+end
+assert FnWorkspaceView.cur_scope == State.cur_scope
+assert FnWorkspaceView.cur_dollar == State.cur_dollar
+assert FnWorkspaceView.dollar_inv == State.dollar_inv
+assert FnWorkspaceView.act_frame == State.act_frame
+assert FnWorkspaceView.eval_frame == State.eval_frame
+assert FnWorkspaceView.next_frame == State.next_frame
+assert FnWorkspaceView.frame_consts == State.frame_consts
+assert FnWorkspaceView.frame_const_len == State.frame_const_len
+assert FnWorkspaceView.frame_const_cap == State.frame_const_cap
+assert FnWorkspaceView.ev_rsym == State.ev_rsym
+assert FnWorkspaceView.ev_rreg == State.ev_rreg
+assert FnWorkspaceView.ev_radd == State.ev_radd
+assert FnWorkspaceView.ev_rop == State.ev_rop
+assert FnWorkspaceView.cur_stmt_off == State.cur_stmt_off
+assert FnWorkspaceView.contracts == State.contracts
+assert FnWorkspaceView.contract_len == State.contract_len
+assert FnWorkspaceView.pins == State.pins
+assert FnWorkspaceView.pin_len == State.pin_len
+assert FnWorkspaceView.eval_gen == State.eval_gen
+assert FnWorkspaceView.al_clobs == State.al_clobs
+assert FnWorkspaceView.al_clob_len == State.al_clob_len
+assert FnWorkspaceView.contract_cap == State.contract_cap
+assert FnWorkspaceView.contract_steps == State.contract_steps
+assert FnWorkspaceView.ir_plans == State.ir_plans
+assert FnWorkspaceView.ir_plan_len == State.ir_plan_len
+assert FnWorkspaceView.ir_plan_cap == State.ir_plan_cap
+assert FnWorkspaceView.neg_probes == State.neg_probes
+assert FnWorkspaceView.neg_probe_len == State.neg_probe_len
+assert FnWorkspaceView.neg_probe_cap == State.neg_probe_cap
+assert FnWorkspaceView.frag_caps == State.frag_caps
+assert FnWorkspaceView.frag_cap_len == State.frag_cap_len
+assert FnWorkspaceView.frag_cap_cap == State.frag_cap_cap
+assert FnWorkspaceView.par_fn_workers == State.par_fn_workers
+
+struct HostServiceView
+	_gap0: u8[48]
+	err_count: u64
+	out_buf: u64
+	out_len: u64
+	out_cap: u64
+	_gap4: u8[104]
+	tmp_buf: u64
+	_gap5: u8[200]
+	map_path: u64
+	list_path: u64
+	_gap7: u8[184]
+	diag_quiet: u64
+	_gap8: u8[312]
+	dep_path: u64
+	dep_list: u64
+	dep_len: u64
+	dep_cap: u64
+	_gap12: u8[72]
+	proj_root: u64
+	config_path: u64
+	std_dir: u64
+	_gap15: u8[64]
+	out_mmap: u64
+	cwd_cache: u64
+	_gap17: u8[256]
+	stdin_buf: u64
+	stdin_len: u64
+	_gap19: u8[24]
+	base_dir: u64
+	_gap20: u8[24]
+	last_err_file: u64
+	last_err_line: u64
+	last_err_msg: u64
+	_gap23: u8[376]
+	cache_dir: u64
+	cache_flags: u64
+	jobs: u64
+	_gap26: u8[168]
+	cross_check_solver: u64
+	emit_vapor_path: u64
+	solver_budget: u64
+	solver_id: u64
+	_gap30: u8[128]
+	cache_report_path: u64
+end
+assert HostServiceView.err_count == State.err_count
+assert HostServiceView.out_buf == State.out_buf
+assert HostServiceView.out_len == State.out_len
+assert HostServiceView.out_cap == State.out_cap
+assert HostServiceView.tmp_buf == State.tmp_buf
+assert HostServiceView.map_path == State.map_path
+assert HostServiceView.list_path == State.list_path
+assert HostServiceView.diag_quiet == State.diag_quiet
+assert HostServiceView.dep_path == State.dep_path
+assert HostServiceView.dep_list == State.dep_list
+assert HostServiceView.dep_len == State.dep_len
+assert HostServiceView.dep_cap == State.dep_cap
+assert HostServiceView.proj_root == State.proj_root
+assert HostServiceView.config_path == State.config_path
+assert HostServiceView.std_dir == State.std_dir
+assert HostServiceView.out_mmap == State.out_mmap
+assert HostServiceView.cwd_cache == State.cwd_cache
+assert HostServiceView.stdin_buf == State.stdin_buf
+assert HostServiceView.stdin_len == State.stdin_len
+assert HostServiceView.base_dir == State.base_dir
+assert HostServiceView.last_err_file == State.last_err_file
+assert HostServiceView.last_err_line == State.last_err_line
+assert HostServiceView.last_err_msg == State.last_err_msg
+assert HostServiceView.cache_dir == State.cache_dir
+assert HostServiceView.cache_flags == State.cache_flags
+assert HostServiceView.jobs == State.jobs
+assert HostServiceView.cross_check_solver == State.cross_check_solver
+assert HostServiceView.emit_vapor_path == State.emit_vapor_path
+assert HostServiceView.solver_budget == State.solver_budget
+assert HostServiceView.solver_id == State.solver_id
+assert HostServiceView.cache_report_path == State.cache_report_path
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0

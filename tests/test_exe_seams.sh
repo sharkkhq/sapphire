@@ -3,7 +3,8 @@
 #   - src/sapphire_exe.asm and tools/hydro/hydro_exe.asm build with --emit exe
 #     and pass --contracts --failures-only on both sysv_x64 and aapcs64.
 #   - Shared portable helpers are centralized (no hand-mirrored duplicates)
-#     between sys.asm / os_ruby.asm via sys_common.asm.
+#     between sys.asm / os_ruby.asm via sys_common.asm, and both compiler roots
+#     compose the same state, driver, and freestanding compiler core.
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
@@ -59,17 +60,51 @@ if ! grep -q 'mov @rem, rdx' tools/hydro/sys_common.asm; then
 	echo "FAIL: tools/hydro/sys_common.asm missing Win64-safe explicit div remainder capture"
 	exit 1
 fi
-for seam in src/sapphire.asm src/os_ruby.asm; do
-	if ! grep -q 'include once "abi_profiles.asm"' "$seam" || grep -qE '^(abi_name_tbl|abi_canon_tbl|lookup_abi_tag):' "$seam"; then
-		echo "FAIL: $seam must use the shared ABI registry"
+for root in src/sapphire.asm src/sapphire_exe.asm; do
+	if [ "$(wc -l < "$root")" -gt 200 ]; then
+		echo "FAIL: $root must remain a thin platform composition root (at most 200 lines)"
 		exit 1
 	fi
-	if ! grep -q 'include once "state.asm"' "$seam"; then
-		echo "FAIL: $seam does not include once \"state.asm\""
-		exit 1
-	fi
+	for shared in compiler_core.asm state.asm; do
+		if ! grep -q "include once \"$shared\"" "$root"; then
+			echo "FAIL: $root does not include once \"$shared\""
+			exit 1
+		fi
+	done
+	for dup in '^struct State\b' '^host_main:' '^parse_arch_arg:' '^lookup_gpu_tag:' '^finalize_gpu_opt:' '^gpu_name_tbl:' '^gpu_canon_tbl:' '^format_json_asm_err:' '^emit_json_asm_err:' '^ST_[A-Z0-9_]+[[:space:]]*='; do
+		if grep -qE "$dup" "$root"; then
+			echo "FAIL: $root duplicates shared state/driver definition matching $dup"
+			exit 1
+		fi
+	done
+done
+for seam in src/os_ruby.asm src/driver.asm src/compiler_core.asm src/state_aliases.asm; do
 	if grep -qE '^struct State\b' "$seam"; then
 		echo "FAIL: $seam duplicates struct State (must live only in src/state.asm)"
+		exit 1
+	fi
+done
+if ! grep -q 'include once "state.asm"' src/os_ruby.asm || ! grep -q 'include once "state.asm"' src/driver.asm || ! grep -q 'include once "state_aliases.asm"' src/compiler_core.asm; then
+	echo "FAIL: compiler composition must share state.asm"
+	exit 1
+fi
+if grep -qE '^ST_[A-Z0-9_]+[[:space:]]*=' src/os_ruby.asm || ! grep -q 'import "std/gpu/shader_ir.asm"' src/state_aliases.asm || ! grep -q 'emit shir.text' src/compiler_core.asm; then
+	echo "FAIL: compiler state aliases/imports and emitted regions must be shared"
+	exit 1
+fi
+if ! grep -q 'include once "abi_profiles.asm"' src/driver.asm || grep -qE '^(abi_name_tbl|abi_canon_tbl|lookup_abi_tag):' src/driver.asm src/os_ruby.asm; then
+	echo "FAIL: driver must use the shared ABI registry"
+	exit 1
+fi
+for helper in host_main parse_arch_arg lookup_gpu_tag finalize_gpu_opt gpu_name_tbl gpu_canon_tbl format_json_asm_err emit_json_asm_err; do
+	if ! grep -qE "^${helper}:" src/driver.asm || grep -qE "^${helper}:" src/os_ruby.asm; then
+		echo "FAIL: $helper must be defined only by src/driver.asm"
+		exit 1
+	fi
+done
+for view in ModuleInputView FnWorkspaceView HostServiceView; do
+	if ! grep -q "^struct $view$" src/state.asm || ! grep -q "^assert $view\." src/state.asm; then
+		echo "FAIL: src/state.asm must define and assert $view offsets"
 		exit 1
 	fi
 done
@@ -85,5 +120,5 @@ for seam in src/sys.asm src/os_ruby.asm; do
 		fi
 	done
 done
-echo "PASS: structural seams verified (sys_common.asm shared, no mirrored helpers)."
+echo "PASS: structural seams verified (state, driver and compiler core shared; no mirrored helpers)."
 echo "PASS: all EXE seam checks passed."
