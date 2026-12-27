@@ -16,10 +16,10 @@ test -x "$SAP" || { echo "error: $SAP not found or not executable (run 'make' fi
 STAGE="$(mktemp -d "${TMPDIR:-${RUNNER_TEMP:-/tmp}}/update_bootstrap.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
-echo "=== 1. Cross-building all 3 host golden seeds from src/sapphire.asm ==="
-"$SAP" build --target sysv_x64 src/sapphire.asm -o "$STAGE/sapphire-sysv_x64"
-"$SAP" build --target aapcs64 src/sapphire.asm -o "$STAGE/sapphire-aapcs64"
-"$SAP" build --target darwin_a64 --sign-macho src/sapphire.asm -o "$STAGE/sapphire-darwin_a64"
+echo "=== 1. Cross-building all 3 host golden seeds from src/sapphire.asm (--no-cache) ==="
+"$SAP" build --no-cache --target sysv_x64 src/sapphire.asm -o "$STAGE/sapphire-sysv_x64"
+"$SAP" build --no-cache --target aapcs64 src/sapphire.asm -o "$STAGE/sapphire-aapcs64"
+"$SAP" build --no-cache --target darwin_a64 --sign-macho src/sapphire.asm -o "$STAGE/sapphire-darwin_a64"
 chmod +x "$STAGE"/sapphire-*
 
 echo "=== 2. Verifying binary headers & signatures on all 3 goldens ==="
@@ -56,21 +56,32 @@ if [ -z "$HOST_ABI" ]; then
 	esac
 fi
 
-mkdir -p "$STAGE/chk"
-"$STAGE/sapphire-${HOST_ABI}" build --target sysv_x64 src/sapphire.asm -o "$STAGE/chk/sapphire-sysv_x64"
-"$STAGE/sapphire-${HOST_ABI}" build --target aapcs64 src/sapphire.asm -o "$STAGE/chk/sapphire-aapcs64"
-"$STAGE/sapphire-${HOST_ABI}" build --target darwin_a64 --sign-macho src/sapphire.asm -o "$STAGE/chk/sapphire-darwin_a64"
+mkdir -p "$STAGE/chk" "$STAGE/chk3"
+"$STAGE/sapphire-${HOST_ABI}" build --no-cache --target sysv_x64 src/sapphire.asm -o "$STAGE/chk/sapphire-sysv_x64"
+"$STAGE/sapphire-${HOST_ABI}" build --no-cache --target aapcs64 src/sapphire.asm -o "$STAGE/chk/sapphire-aapcs64"
+"$STAGE/sapphire-${HOST_ABI}" build --no-cache --target darwin_a64 --sign-macho src/sapphire.asm -o "$STAGE/chk/sapphire-darwin_a64"
 cmp "$STAGE/sapphire-sysv_x64"   "$STAGE/chk/sapphire-sysv_x64"
 cmp "$STAGE/sapphire-aapcs64"    "$STAGE/chk/sapphire-aapcs64"
 cmp "$STAGE/sapphire-darwin_a64" "$STAGE/chk/sapphire-darwin_a64"
-echo "  PASS: new ${HOST_ABI} golden reproduces all 3 goldens byte-for-byte!"
+chmod +x "$STAGE/chk/sapphire-${HOST_ABI}"
+"$STAGE/chk/sapphire-${HOST_ABI}" build --no-cache --target sysv_x64 src/sapphire.asm -o "$STAGE/chk3/sapphire-sysv_x64"
+"$STAGE/chk/sapphire-${HOST_ABI}" build --no-cache --target aapcs64 src/sapphire.asm -o "$STAGE/chk3/sapphire-aapcs64"
+"$STAGE/chk/sapphire-${HOST_ABI}" build --no-cache --target darwin_a64 --sign-macho src/sapphire.asm -o "$STAGE/chk3/sapphire-darwin_a64"
+cmp "$STAGE/chk/sapphire-sysv_x64"   "$STAGE/chk3/sapphire-sysv_x64"
+cmp "$STAGE/chk/sapphire-aapcs64"    "$STAGE/chk3/sapphire-aapcs64"
+cmp "$STAGE/chk/sapphire-darwin_a64" "$STAGE/chk3/sapphire-darwin_a64"
+echo "  PASS: new ${HOST_ABI} golden reproduces all 3 goldens byte-for-byte across Stage-1 == Stage-2 == Stage-3 (--no-cache)!"
 
 if [ "$HOST_ABI" = "sysv_x64" ] && command -v qemu-aarch64 >/dev/null 2>&1; then
 	mkdir -p "$STAGE/chk_a64"
-	qemu-aarch64 "$STAGE/sapphire-aapcs64" build --target aapcs64 src/sapphire.asm -o "$STAGE/chk_a64/sapphire-aapcs64"
+	qemu-aarch64 "$STAGE/sapphire-aapcs64" build --no-cache --target aapcs64 src/sapphire.asm -o "$STAGE/chk_a64/sapphire-aapcs64"
+	qemu-aarch64 "$STAGE/sapphire-aapcs64" build --no-cache --target sysv_x64 src/sapphire.asm -o "$STAGE/chk_a64/sapphire-sysv_x64"
 	cmp "$STAGE/sapphire-aapcs64" "$STAGE/chk_a64/sapphire-aapcs64"
-	echo "  PASS: new aapcs64 golden self-hosts byte-identically under qemu-aarch64!"
+	cmp "$STAGE/sapphire-sysv_x64" "$STAGE/chk_a64/sapphire-sysv_x64"
+	echo "  PASS: new aapcs64 golden self-hosts & cross-builds sysv_x64 byte-identically under qemu-aarch64!"
 fi
+
+SAPPHIRE="$STAGE/sapphire-${HOST_ABI}" bash "$ROOT/tests/test_exe_seams.sh"
 
 echo "=== 4. Promoting verified goldens into bootstrap/ ==="
 mkdir -p "$ROOT/bootstrap"
