@@ -770,8 +770,12 @@ _walk:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
 		let h @ abi.s0, id @ abi.s1, hash @ abi.s2, mode @ abi.s3, n @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(field: u64), align 16
-						.start:
+			.start:
 			if a1 == 0 then
+				goto .done
+			end
+			t0 = mem64[a0 + defs.State.node_cnt]
+			if a1 >=u t0 then
 				goto .done
 			end
 			h = a0
@@ -845,6 +849,51 @@ _walk:
 					invoke _walk
 				end
 				goto .done
+			end
+			t0 = mem32[n + defs.AstNode.kind]
+			if t0 == defs.NK_FLOAT_LIT then
+				a0 = hash
+				a1 = mem32[n + defs.AstNode.a]
+				invoke _word
+				goto .next
+			elseif t0 == defs.NK_SHADER_META then
+				a0 = hash
+				a1 = mem32[n + defs.AstNode.a]
+				invoke _word
+				a0 = hash
+				a1 = mem32[n + defs.AstNode.b]
+				invoke _word
+				a0 = hash
+				a1 = mem32[n + defs.AstNode.c]
+				invoke _word
+				a0 = hash
+				a1 = mem32[n + defs.AstNode.d]
+				invoke _word
+				goto .next
+			elseif t0 == defs.NK_INT_LIT then
+				goto .next
+			elseif t0 == defs.NK_BOOL_LIT then
+				goto .next
+			elseif t0 == defs.NK_NIL_LIT then
+				goto .next
+			elseif t0 == defs.NK_STR_LIT then
+				goto .next
+			elseif t0 == defs.NK_IDENT then
+				goto .next
+			elseif t0 == defs.NK_ENUM_DOT then
+				goto .next
+			elseif t0 == defs.NK_TY_NAME then
+				goto .next
+			elseif t0 == defs.NK_RAW_ASM then
+				goto .next
+			elseif t0 == defs.NK_MOD_VERSION then
+				goto .next
+			elseif t0 == defs.NK_REGION_ALIGN then
+				goto .next
+			elseif t0 == defs.NK_BREAK then
+				goto .next
+			elseif t0 == defs.NK_CONTINUE then
+				goto .next
 			end
 			a0 = h
 			a1 = mem32[n + defs.AstNode.a]

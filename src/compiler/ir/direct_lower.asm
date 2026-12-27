@@ -754,6 +754,7 @@ lower_hydro_module:
 			addr_stack @a0, frame.snap
 			invoke take_snapshot
 			t0 = -1
+			mem64[state + sapphire.ST_ACT_REG] = t0
 			mem64[stack + frame.mid] = t0
 			mem64[stack + frame.snap + DirectRollbackSnap.reserved] = t0
 			if caller ~= 0 then
@@ -988,6 +989,8 @@ lower_hydro_module:
 		.done:
 			mem64[stack + frame.err] = r0
 			mem64[stack + frame.saved] = r1
+			t0 = mem64[stack + frame.snap + DirectRollbackSnap.act_reg]
+			mem64[state + sapphire.ST_ACT_REG] = t0
 			if workspace ~= 0 then
 				a0 = workspace
 				invoke hsys.workspace_destroy
@@ -2289,6 +2292,17 @@ lower_declarations:
 					goto .bad
 				end
 			elseif kind == defs.NK_FUNC_DECL then
+				t0 = mem32[node + defs.AstNode.c]
+				if t0 == 0 then
+					t0 = mem32[node + defs.AstNode.flags]
+					t0 &= defs.NFLG_EXTERN_ASM
+					if t0 == 0 then
+						a0 = ctx
+						a1 = node
+						invoke lower_contract
+					end
+					goto .next
+				end
 				t0 = mem64[state + sapphire.ST_ACT_REG]
 				if t0 <s 0 then
 					a0 = ctx
@@ -2306,14 +2320,11 @@ lower_declarations:
 				a0 = ctx
 				a1 = node
 				invoke lower_contract
-				t0 = mem32[node + defs.AstNode.c]
-				if t0 ~= 0 then
-					a0 = ctx
-					a1 = mem64[stack + frame.current]
-					invoke _lower_or_reuse
-					if r0 == 0 then
-						goto .bad
-					end
+				a0 = ctx
+				a1 = mem64[stack + frame.current]
+				invoke _lower_or_reuse
+				if r0 == 0 then
+					goto .bad
 				end
 			elseif kind == defs.NK_SHADER_DECL then
 				a0 = ctx
@@ -2342,9 +2353,18 @@ lower_declarations:
 				a0 := r0
 				invoke core.reg_ptr
 				t0 = mem32[node + defs.AstNode.op]
-				mem64[r0 + sapphire.RG_ATTRS] = t0
-				t0 = 1
-				mem64[r0 + sapphire.RG_HAS_ATTRS] = t0
+				if t0 ~= 0 then
+					t1 = mem64[r0 + sapphire.RG_HAS_ATTRS]
+					if t1 == 0 then
+						mem64[r0 + sapphire.RG_ATTRS] = t0
+						t1 = 1
+						mem64[r0 + sapphire.RG_HAS_ATTRS] = t1
+					else
+						t1 = mem64[r0 + sapphire.RG_ATTRS]
+						t1 |= t0
+						mem64[r0 + sapphire.RG_ATTRS] = t1
+					end
+				end
 				t0 = mem64[ctx + DirectCtx.root_node]
 				mem64[stack + frame.args] = t0
 				t0 = mem64[stack + frame.current]
