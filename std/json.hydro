@@ -1,0 +1,130 @@
+// std/json.hydro — Layer 1: Full Freestanding RFC 8259 JSON Public Facade (Dual-Arch / 6-ABI)
+// Dependencies: std/json/{types,parse,output,simd}.asm. Zero OS, zero heap, zero recursion.
+// Emits 0 bytes on import, pin-safe (preserves x18/x28/r15).
+
+module_version 1, 0, 0
+
+import "json/parse.asm" as jparse
+import "json/output.asm" as jout
+import "json/simd.asm" as jsimd
+
+export from "json/types.asm" {
+	JSON_NULL,
+	JSON_BOOL,
+	JSON_NUMBER,
+	JSON_STRING,
+	JSON_ARRAY,
+	JSON_OBJECT,
+	JSON_FLAG_KEY,
+	JSON_FLAG_ESCAPED,
+	JSON_MAX_DEPTH,
+	JsonToken,
+	JsonDoc,
+	JsonWriter
+}
+
+export from "json/parse.asm" {
+	array_begin,
+	array_get,
+	array_step,
+	as_bool,
+	as_f32,
+	as_f32_array,
+	as_f32_bits,
+	as_f64,
+	as_f64_bits,
+	as_i64,
+	as_u32,
+	first_child,
+	next,
+	object_begin,
+	object_get,
+	object_key,
+	object_step,
+	parse,
+	read_bool,
+	read_f32,
+	read_f32_array,
+	read_f32_bits,
+	read_f64,
+	read_f64_bits,
+	read_i64,
+	read_u32,
+	scan_hex4,
+	scan_number,
+	scan_string,
+	skip_value,
+	string_equals_cstr,
+	token_equals,
+	unescape,
+	unescape_span,
+	validate,
+	writer_bool,
+	writer_i64,
+	writer_init,
+	writer_null,
+	writer_raw,
+	writer_string,
+	writer_u64
+}
+
+export from "json/output.asm" {
+	writer_f32_bits,
+	writer_f64_bits,
+	writer_array_begin,
+	writer_array_end,
+	writer_key,
+	writer_object_begin,
+	writer_object_end,
+	writer_set_indent
+}
+
+export from "json/simd.asm" {
+	json_index_structural,
+	json_index_structural_simd,
+	validate_simd,
+	writer_string_simd
+}
+
+asm [=[
+if_arch x86_64
+	// hydro: function json_index_structural_avx2(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
+	alias json_index_structural_avx2 = jsimd.json_index_structural_avx2 // advise:ignore prefix-stutter
+	// hydro: function validate_avx2(src: *const u8, len: usize): bool
+	alias validate_avx2 = jsimd.validate_avx2
+	// hydro: function writer_string_avx2(w: *JsonWriter, ptr: *const u8, len: usize): bool
+	alias writer_string_avx2 = jsimd.writer_string_avx2
+end
+
+region text, align=16
+	emit jparse.text
+end
+
+if_arch aarch64
+	region text_fp, requires=asimd, align=16
+		emit jparse.text_fp
+	end
+elseif_arch x86_64
+	region text_fp, align=16
+		emit jparse.text_fp
+	end
+end
+
+region text_fmt, align=16
+	emit jout.text_fmt
+end
+
+region text_writer, align=16
+	emit jout.text_writer
+end
+
+region text_simd, align=16
+	emit jsimd.text_simd
+end
+
+if_arch x86_64
+	region text_avx2, requires=avx2, align=16
+		emit jsimd.text_avx2
+	end
+end
+]=]

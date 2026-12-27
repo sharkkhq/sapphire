@@ -1,0 +1,1357 @@
+// std/json/simd.hydro — Layer 1: JSON SIMD & AVX2 fast-path scanners, writer, and validator
+// Dependencies: std/json/types.asm, std/scan.asm, std/mem.asm
+// Zero OS, zero heap, zero rodata. Emits 0 bytes on import, pin-safe on all 6 ABIs.
+
+module_version 1, 0, 0
+
+import "types.asm" as jt
+import "std/scan.asm" as jscan
+import "std/mem.asm" as jmem
+
+// ============================================================================
+// Region `text_simd` — Scalar + 128-bit SIMD (SSE2 / NEON) Stage-1 Indexer,
+// Fast String Writer & RFC 8259 Validator
+// ============================================================================
+
+region text_simd, allow_simd, align=16
+
+// Scalar Stage-1 structural indexer (portable 6-ABI reference).
+// Returns count (>= 0), -1 on overflow/invalid args, -2 on unclosed string.
+export function json_index_structural(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
+	if len == 0 then
+		return 0
+	end
+	if (src as usize) == 0 then
+		return -1
+	end
+	if (len as u64) > 0xffffffff then
+		return -1
+	end
+	if (out_idx as usize) == 0 and out_cap > 0 then
+		return -1
+	end
+
+	local cnt: usize = 0
+	local in_str: bool = false
+	local esc: bool = false
+	local prev_sc: bool = false
+	local idx: usize = 0
+
+	while idx < len do
+		local c: u8 = src[idx]
+		local was_esc: bool = esc
+		esc = (c == 92) and (not was_esc) // '\\'
+		local is_qt: bool = (c == 34) and (not was_esc) // '"'
+
+		if in_str then
+			if is_qt then
+				in_str = false
+			end
+			prev_sc = false
+			idx += 1
+			continue
+		end
+
+		if is_qt then
+			in_str = true
+			prev_sc = false
+			if cnt >= out_cap then
+				return -1
+			end
+			out_idx[cnt] = idx as u32
+			cnt += 1
+			idx += 1
+			continue
+		end
+
+		local lo: u8 = c | 0x20
+		if lo == 0x7b or lo == 0x7d or c == 58 or c == 44 then // { [ } ] : ,
+			prev_sc = false
+			if cnt >= out_cap then
+				return -1
+			end
+			out_idx[cnt] = idx as u32
+			cnt += 1
+			idx += 1
+			continue
+		end
+
+		if c == 0x20 or c == 0x09 or c == 0x0a or c == 0x0d then
+			prev_sc = false
+			idx += 1
+			continue
+		end
+
+		if not prev_sc then
+			if cnt >= out_cap then
+				return -1
+			end
+			out_idx[cnt] = idx as u32
+			cnt += 1
+			prev_sc = true
+		end
+		idx += 1
+	end
+
+	if in_str then
+		return -2
+	end
+	return cnt as i64
+end
+
+// 128-bit SIMD (SSE2 / NEON) 64-byte Stage-1 structural indexer.
+// Returns count (>= 0), -1 on overflow/invalid args, -2 on unclosed string.
+export function json_index_structural_simd(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
+	if len == 0 then
+		return 0
+	end
+	if (src as usize) == 0 then
+		return -1
+	end
+	if (len as u64) > 0xffffffff then
+		return -1
+	end
+	if (out_idx as usize) == 0 and out_cap > 0 then
+		return -1
+	end
+
+	local k: [10]u8x16
+	k[0] = u8x16(0x5c) // '\\'
+	k[1] = u8x16(0x22) // '"'
+	k[2] = u8x16(0x20) // ' ' (also | 0x20 mask)
+	k[3] = u8x16(0x09) // '\t'
+	k[4] = u8x16(0x0a) // '\n'
+	k[5] = u8x16(0x0d) // '\r'
+	k[6] = u8x16(0x7b) // '{'
+	k[7] = u8x16(0x7d) // '}'
+	k[8] = u8x16(0x3a) // ':'
+	k[9] = u8x16(0x2c) // ','
+
+	local pad: [64]u8
+	local masks: [4]u8x16
+	local base: usize = 0
+	local cnt: usize = 0
+	local prev_esc: u64 = 0
+	local prev_str: u64 = 0
+	local prev_sc: u64 = 0
+
+	while base < len do
+		local rem: usize = len - base
+		local blk: *const u8 = &src[base]
+		if rem < 64 then
+			local j: usize = 0
+			while j < rem do
+				pad[j] = src[base + j]
+				j += 1
+			end
+			while j < 64 do
+				pad[j] = 0x20
+				j += 1
+			end
+			blk = &pad[0]
+		end
+
+		local bs: u64 = 0
+		local qt: u64 = 0
+		local ws: u64 = 0
+		local op: u64 = 0
+		local c: usize = 0
+		while c < 64 do
+			asm portable (in(data = &blk[c] @ abi.arg0, consts = &k[0] @ abi.arg1, out = &masks[0] @ abi.arg2), clobber(abi.volatile, flags)) [=[
+				if_arch aarch64
+					ldr q0, [@data]
+					// bs ('\\')
+					ldr q1, [@consts, 0]
+					cmeq v2.16b, v0.16b, v1.16b
+					str q2, [@out, 0]
+					// qt ('"')
+					ldr q1, [@consts, 16]
+					cmeq v2.16b, v0.16b, v1.16b
+					str q2, [@out, 16]
+					// ws (' ', '\t', '\n', '\r')
+					ldr q3, [@consts, 32]
+					cmeq v2.16b, v0.16b, v3.16b
+					ldr q1, [@consts, 48]
+					cmeq v1.16b, v0.16b, v1.16b
+					orr v2.16b, v2.16b, v1.16b
+					ldr q1, [@consts, 64]
+					cmeq v1.16b, v0.16b, v1.16b
+					orr v2.16b, v2.16b, v1.16b
+					ldr q1, [@consts, 80]
+					cmeq v1.16b, v0.16b, v1.16b
+					orr v2.16b, v2.16b, v1.16b
+					str q2, [@out, 32]
+					// op ({ } [ ] : ,)
+					orr v3.16b, v0.16b, v3.16b
+					ldr q1, [@consts, 96]
+					cmeq v2.16b, v3.16b, v1.16b
+					ldr q1, [@consts, 112]
+					cmeq v1.16b, v3.16b, v1.16b
+					orr v2.16b, v2.16b, v1.16b
+					ldr q1, [@consts, 128]
+					cmeq v1.16b, v0.16b, v1.16b
+					orr v2.16b, v2.16b, v1.16b
+					ldr q1, [@consts, 144]
+					cmeq v1.16b, v0.16b, v1.16b
+					orr v2.16b, v2.16b, v1.16b
+					str q2, [@out, 48]
+				elseif_arch x86
+					movdqu xmm0, oword [@data]
+					// bs ('\\')
+					movdqa xmm1, xmm0
+					movdqu xmm4, oword [@consts + 0]
+					pcmpeqb xmm1, xmm4
+					movdqu oword [@out + 0], xmm1
+					// qt ('"')
+					movdqa xmm1, xmm0
+					movdqu xmm4, oword [@consts + 16]
+					pcmpeqb xmm1, xmm4
+					movdqu oword [@out + 16], xmm1
+					// ws (' ', '\t', '\n', '\r')
+					movdqu xmm3, oword [@consts + 32]
+					movdqa xmm1, xmm0
+					pcmpeqb xmm1, xmm3
+					movdqa xmm2, xmm0
+					movdqu xmm4, oword [@consts + 48]
+					pcmpeqb xmm2, xmm4
+					por xmm1, xmm2
+					movdqa xmm2, xmm0
+					movdqu xmm4, oword [@consts + 64]
+					pcmpeqb xmm2, xmm4
+					por xmm1, xmm2
+					movdqa xmm2, xmm0
+					movdqu xmm4, oword [@consts + 80]
+					pcmpeqb xmm2, xmm4
+					por xmm1, xmm2
+					movdqu oword [@out + 32], xmm1
+					// op ({ } [ ] : ,)
+					por xmm3, xmm0
+					movdqa xmm1, xmm3
+					movdqu xmm4, oword [@consts + 96]
+					pcmpeqb xmm1, xmm4
+					movdqu xmm4, oword [@consts + 112]
+					pcmpeqb xmm3, xmm4
+					por xmm1, xmm3
+					movdqa xmm2, xmm0
+					movdqu xmm4, oword [@consts + 128]
+					pcmpeqb xmm2, xmm4
+					por xmm1, xmm2
+					movdqu xmm4, oword [@consts + 144]
+					pcmpeqb xmm0, xmm4
+					por xmm1, xmm0
+					movdqu oword [@out + 48], xmm1
+				end
+			]=]
+			bs |= (movemask(masks[0]) as u64) << (c as u64)
+			qt |= (movemask(masks[1]) as u64) << (c as u64)
+			ws |= (movemask(masks[2]) as u64) << (c as u64)
+			op |= (movemask(masks[3]) as u64) << (c as u64)
+			c += 16
+		end
+
+		// ---- 64-bit Stage-1 Reducer ----
+		// Odd-backslash-run carry across 64-byte blocks
+		local pe: u64 = bs & (~prev_esc)
+		local starts: u64 = pe & (~(pe << 1))
+		local even_starts: u64 = starts & 0x5555555555555555
+		local odd_starts: u64 = starts & 0xaaaaaaaaaaaaaaaa
+		local even_end: u64 = pe + even_starts
+		local even_esc: u64 = (even_end ^ pe) & 0xaaaaaaaaaaaaaaaa
+		local odd_end: u64 = pe + odd_starts
+		local next_prev_esc: u64 = 0
+		if odd_end < pe then
+			next_prev_esc = 1
+		end
+		local odd_esc: u64 = (odd_end ^ pe) & 0x5555555555555555
+		local escaped: u64 = even_esc | odd_esc | prev_esc
+		prev_esc = next_prev_esc
+
+		// Unescaped quotes & prefix-XOR string mask
+		local unesc_qt: u64 = qt & (~escaped)
+		local m: u64 = unesc_qt
+		m ^= m << 1
+		m ^= m << 2
+		m ^= m << 4
+		m ^= m << 8
+		m ^= m << 16
+		m ^= m << 32
+		local in_str: u64 = m ^ prev_str
+		prev_str = ((in_str as i64) >> 63) as u64
+
+		// Structural token mask
+		local op_or_ws: u64 = ws | op
+		local scalars: u64 = ~(op_or_ws | in_str | unesc_qt)
+		local prev_scalars_shifted: u64 = (scalars << 1) | prev_sc
+		prev_sc = scalars >> 63
+		local prim_starts: u64 = scalars & (~prev_scalars_shifted)
+		local structurals: u64 = prim_starts | (op & (~in_str)) | (unesc_qt & in_str)
+
+		while structurals ~= 0 do
+			if cnt >= out_cap then
+				return -1
+			end
+			local bit: u64 = ctz64(structurals) as u64
+			out_idx[cnt] = ((base as u64) + bit) as u32
+			cnt += 1
+			structurals = clear_lowest_bit64(structurals)
+		end
+
+		base += 64
+	end
+
+	if prev_str ~= 0 then
+		return -2
+	end
+	return cnt as i64
+end
+
+// ---- Portable 6-ABI Helpers for SIMD Writer & Validator ----
+
+// Strictly validates one multi-byte UTF-8 sequence starting at *cur (>= 0x80) per RFC 8259 §8.1.
+function _jval_utf8_step(cur: *const u8, stop: *const u8): *const u8
+	local b0: u8 = cur[0]
+	if b0 < 0xc2 then
+		return 0 as *const u8
+	end
+	local rem: usize = (stop as usize) - (cur as usize)
+	if b0 < 0xe0 then
+		if rem < 2 then
+			return 0 as *const u8
+		end
+		if (cur[1] & 0xc0) ~= 0x80 then
+			return 0 as *const u8
+		end
+		return ((cur as usize) + 2) as *const u8
+	end
+	if b0 < 0xf0 then
+		if rem < 3 then
+			return 0 as *const u8
+		end
+		local b1: u8 = cur[1]
+		if (cur[2] & 0xc0) ~= 0x80 then
+			return 0 as *const u8
+		end
+		if b0 == 0xe0 then
+			if b1 < 0xa0 or b1 > 0xbf then
+				return 0 as *const u8
+			end
+		elseif b0 == 0xed then
+			if b1 < 0x80 or b1 > 0x9f then
+				return 0 as *const u8
+			end
+		else
+			if (b1 & 0xc0) ~= 0x80 then
+				return 0 as *const u8
+			end
+		end
+		return ((cur as usize) + 3) as *const u8
+	end
+	if b0 > 0xf4 then
+		return 0 as *const u8
+	end
+	if rem < 4 then
+		return 0 as *const u8
+	end
+	if (cur[2] & 0xc0) ~= 0x80 or (cur[3] & 0xc0) ~= 0x80 then
+		return 0 as *const u8
+	end
+	local b1: u8 = cur[1]
+	if b0 == 0xf0 then
+		if b1 < 0x90 or b1 > 0xbf then
+			return 0 as *const u8
+		end
+	elseif b0 == 0xf4 then
+		if b1 < 0x80 or b1 > 0x8f then
+			return 0 as *const u8
+		end
+	else
+		if (b1 & 0xc0) ~= 0x80 then
+			return 0 as *const u8
+		end
+	end
+	return ((cur as usize) + 4) as *const u8
+end
+
+// Strict RFC 8259 §6 number scanner (self-contained for text_simd / text_avx2).
+function _jval_scan_number(cur: *const u8, stop: *const u8): *const u8
+	local p: usize = cur as usize
+	local lim: usize = stop as usize
+	if p >= lim then
+		return 0 as *const u8
+	end
+	local c: u8 = (p as *const u8)[0]
+	if c == 45 then // '-'
+		p += 1
+		if p >= lim then
+			return 0 as *const u8
+		end
+		c = (p as *const u8)[0]
+	end
+	if c == 48 then // '0'
+		p += 1
+		if p >= lim then
+			return p as *const u8
+		end
+		c = (p as *const u8)[0]
+		if c >= 48 and c <= 57 then
+			return 0 as *const u8
+		end
+	else
+		if c < 49 or c > 57 then // '1'..'9'
+			return 0 as *const u8
+		end
+		p += 1
+		while p < lim do
+			c = (p as *const u8)[0]
+			if c < 48 or c > 57 then
+				break
+			end
+			p += 1
+		end
+	end
+	if p < lim and (p as *const u8)[0] == 46 then // '.'
+		p += 1
+		if p >= lim then
+			return 0 as *const u8
+		end
+		c = (p as *const u8)[0]
+		if c < 48 or c > 57 then
+			return 0 as *const u8
+		end
+		p += 1
+		while p < lim do
+			c = (p as *const u8)[0]
+			if c < 48 or c > 57 then
+				break
+			end
+			p += 1
+		end
+	end
+	if p < lim and ((p as *const u8)[0] | 0x20) == 101 then // 'e'/'E'
+		p += 1
+		if p >= lim then
+			return 0 as *const u8
+		end
+		c = (p as *const u8)[0]
+		if c == 43 or c == 45 then // '+' / '-'
+			p += 1
+		end
+		if p >= lim then
+			return 0 as *const u8
+		end
+		c = (p as *const u8)[0]
+		if c < 48 or c > 57 then
+			return 0 as *const u8
+		end
+		p += 1
+		while p < lim do
+			c = (p as *const u8)[0]
+			if c < 48 or c > 57 then
+				break
+			end
+			p += 1
+		end
+	end
+	return p as *const u8
+end
+
+// SIMD string validator using jscan.scan_json_str_simd + 8-byte SWAR high-bit check.
+function _jval_scan_string_simd(cur_p: *const u8, stop: *const u8): *const u8
+	local cur: usize = cur_p as usize
+	local lim: usize = stop as usize
+	if cur >= lim or (cur as *const u8)[0] ~= 34 then
+		return 0 as *const u8
+	end
+	cur += 1
+	while cur < lim do
+		local run: usize = jscan.scan_json_str_simd(cur as *const u8, lim - cur)
+		local p: usize = cur
+		local run_end: usize = cur + run
+		local non_ascii: bool = false
+		while (run_end - p) >= 8 do
+			local word: u64 = (p as *const u64)[0]
+			if (word & 0x8080808080808080) ~= 0 then
+				non_ascii = true
+				break
+			end
+			p += 8
+		end
+		if not non_ascii then
+			while p < run_end do
+				if (p as *const u8)[0] >= 0x80 then
+					non_ascii = true
+					break
+				end
+				p += 1
+			end
+		end
+		if non_ascii then
+			while p < run_end do
+				if (p as *const u8)[0] < 0x80 then
+					p += 1
+				else
+					local nxt: *const u8 = _jval_utf8_step(p as *const u8, run_end as *const u8)
+					if (nxt as usize) == 0 then
+						return 0 as *const u8
+					end
+					p = nxt as usize
+				end
+			end
+		end
+		cur = run_end
+		if cur >= lim then
+			return 0 as *const u8
+		end
+		local c: u8 = (cur as *const u8)[0]
+		if c == 34 then // '"'
+			return (cur + 1) as *const u8
+		end
+		if c < 0x20 then
+			return 0 as *const u8
+		end
+		// Escape sequence after '\\'
+		cur += 1
+		if cur >= lim then
+			return 0 as *const u8
+		end
+		local e: u8 = (cur as *const u8)[0]
+		cur += 1
+		if e == 34 or e == 92 or e == 47 or e == 98 or e == 102 or e == 110 or e == 114 or e == 116 then
+			continue
+		end
+		if e ~= 117 then // 'u'
+			return 0 as *const u8
+		end
+		if (lim - cur) < 4 then
+			return 0 as *const u8
+		end
+		local k: usize = 0
+		while k < 4 do
+			local hc: u8 = (cur as *const u8)[k]
+			if hc < 48 or hc > 57 then
+				local lh: u8 = hc | 0x20
+				if lh < 97 or lh > 102 then
+					return 0 as *const u8
+				end
+			end
+			k += 1
+		end
+		cur += 4
+	end
+	return 0 as *const u8
+end
+
+// SIMD-accelerated atomic JSON string serializer using scan_json_str_simd + mem.copy.
+export function writer_string_simd(w: *jt.JsonWriter, ptr: *const u8, len: usize): bool
+	if (w as usize) == 0 or w.err ~= 0 then
+		return false
+	end
+	if len > 0 and (ptr as usize) == 0 then
+		w.err = 1
+		return false
+	end
+	local saved_len: u64 = w.len
+	local cap: u64 = w.cap
+	local buf_addr: u64 = w.buf
+	if buf_addr == 0 or saved_len > cap then
+		w.err = 1
+		return false
+	end
+	local buf = buf_addr as *u8
+	local cur: u64 = saved_len
+
+	// Structural comma/indent prefix when depth > 0 and after_key == 0
+	local pad: u32 = w.pad0
+	local depth: u64 = (pad & 0x3f) as u64
+	if depth ~= 0 and (pad & 0x80) == 0 then
+		if (pad & 0x40) ~= 0 then
+			if cur >= cap then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			buf[cur as usize] = 44 // ','
+			cur += 1
+		end
+		local indent: u64 = ((pad >> 8) & 0xf) as u64
+		if indent ~= 0 then
+			if cur >= cap then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			buf[cur as usize] = 10 // '\n'
+			cur += 1
+			local spaces: u64 = indent * depth
+			while spaces > 0 do
+				if cur >= cap then
+					w.len = saved_len
+					w.err = 1
+					return false
+				end
+				buf[cur as usize] = 32 // ' '
+				cur += 1
+				spaces -= 1
+			end
+		end
+	end
+
+	// Opening '"'
+	if cur >= cap then
+		w.len = saved_len
+		w.err = 1
+		return false
+	end
+	buf[cur as usize] = 34
+	cur += 1
+
+	local off: usize = 0
+	while off < len do
+		local run: usize = jscan.scan_json_str_simd(&ptr[off], len - off)
+		if run > 0 then
+			local run64: u64 = run as u64
+			if run64 > (cap - cur) then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			local _ = jmem.copy(&buf[cur as usize], &ptr[off], run)
+			cur += run64
+			off += run
+		end
+		if off >= len then
+			break
+		end
+		local c: u8 = ptr[off]
+		off += 1
+		local esc: u8 = 0
+		if c == 34 then
+			esc = 34 // '"'
+		elseif c == 92 then
+			esc = 92 // '\\'
+		elseif c == 8 then
+			esc = 98 // 'b'
+		elseif c == 12 then
+			esc = 102 // 'f'
+		elseif c == 10 then
+			esc = 110 // 'n'
+		elseif c == 13 then
+			esc = 114 // 'r'
+		elseif c == 9 then
+			esc = 116 // 't'
+		end
+		if esc ~= 0 then
+			if (cap - cur) < 2 then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			buf[cur as usize] = 92
+			buf[(cur + 1) as usize] = esc
+			cur += 2
+		else
+			if (cap - cur) < 6 then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			local dst = &buf[cur as usize]
+			dst[0] = 92  // '\\'
+			dst[1] = 117 // 'u'
+			dst[2] = 48  // '0'
+			dst[3] = 48  // '0'
+			local hi: u8 = c >> 4
+			local lo: u8 = c & 15
+			if hi < 10 then dst[4] = 48 + hi else dst[4] = 87 + hi end
+			if lo < 10 then dst[5] = 48 + lo else dst[5] = 87 + lo end
+			cur += 6
+		end
+	end
+
+	// Closing '"'
+	if cur >= cap then
+		w.len = saved_len
+		w.err = 1
+		return false
+	end
+	buf[cur as usize] = 34
+	cur += 1
+	w.len = cur
+	if depth ~= 0 then
+		w.pad0 = (pad & 0xffffff7f) | 0x40
+	end
+	return true
+end
+
+// Fast SIMD RFC 8259 validator using skip_json_ws_simd + _jval_scan_string_simd.
+export function validate_simd(src: *const u8, len: usize): bool
+	if (src as usize) == 0 or len == 0 then
+		return false
+	end
+	local stk: [64]u8
+	local cur: usize = src as usize
+	local lim: usize = cur + len
+	local depth: usize = 0
+	// state: 0 = expect_val, 1 = expect_key, 2 = after_val
+	local state: u32 = 0
+
+	while true do
+		if state == 0 then
+			cur += jscan.skip_json_ws_simd(cur as *const u8, lim - cur)
+			if cur >= lim then
+				return false
+			end
+			local c: u8 = (cur as *const u8)[0]
+			if c == 123 then // '{'
+				if depth >= (jt.JSON_MAX_DEPTH as usize) then
+					return false
+				end
+				stk[depth] = 1
+				depth += 1
+				cur += 1
+				cur += jscan.skip_json_ws_simd(cur as *const u8, lim - cur)
+				if cur >= lim then
+					return false
+				end
+				if (cur as *const u8)[0] == 125 then // '}'
+					cur += 1
+					depth -= 1
+					state = 2
+				else
+					state = 1
+				end
+			elseif c == 91 then // '['
+				if depth >= (jt.JSON_MAX_DEPTH as usize) then
+					return false
+				end
+				stk[depth] = 0
+				depth += 1
+				cur += 1
+				cur += jscan.skip_json_ws_simd(cur as *const u8, lim - cur)
+				if cur >= lim then
+					return false
+				end
+				if (cur as *const u8)[0] == 93 then // ']'
+					cur += 1
+					depth -= 1
+					state = 2
+				else
+					state = 0
+				end
+			elseif c == 34 then // '"'
+				local nxt: *const u8 = _jval_scan_string_simd(cur as *const u8, lim as *const u8)
+				if (nxt as usize) == 0 then
+					return false
+				end
+				cur = nxt as usize
+				state = 2
+			elseif c == 116 then // 't' (true)
+				if (lim - cur) < 4 then return false end
+				local p = cur as *const u8
+				if p[1] ~= 114 or p[2] ~= 117 or p[3] ~= 101 then return false end
+				cur += 4
+				state = 2
+			elseif c == 102 then // 'f' (false)
+				if (lim - cur) < 5 then return false end
+				local p = cur as *const u8
+				if p[1] ~= 97 or p[2] ~= 108 or p[3] ~= 115 or p[4] ~= 101 then return false end
+				cur += 5
+				state = 2
+			elseif c == 110 then // 'n' (null)
+				if (lim - cur) < 4 then return false end
+				local p = cur as *const u8
+				if p[1] ~= 117 or p[2] ~= 108 or p[3] ~= 108 then return false end
+				cur += 4
+				state = 2
+			else
+				local nxt: *const u8 = _jval_scan_number(cur as *const u8, lim as *const u8)
+				if (nxt as usize) == 0 then
+					return false
+				end
+				cur = nxt as usize
+				state = 2
+			end
+		elseif state == 1 then
+			local nxt: *const u8 = _jval_scan_string_simd(cur as *const u8, lim as *const u8)
+			if (nxt as usize) == 0 then
+				return false
+			end
+			cur = nxt as usize
+			cur += jscan.skip_json_ws_simd(cur as *const u8, lim - cur)
+			if cur >= lim or (cur as *const u8)[0] ~= 58 then // ':'
+				return false
+			end
+			cur += 1
+			state = 0
+		else
+			if depth == 0 then
+				cur += jscan.skip_json_ws_simd(cur as *const u8, lim - cur)
+				return cur == lim
+			end
+			cur += jscan.skip_json_ws_simd(cur as *const u8, lim - cur)
+			if cur >= lim then
+				return false
+			end
+			local c: u8 = (cur as *const u8)[0]
+			if stk[depth - 1] == 0 then
+				if c == 44 then // ','
+					cur += 1
+					state = 0
+				elseif c == 93 then // ']'
+					cur += 1
+					depth -= 1
+					state = 2
+				else
+					return false
+				end
+			else
+				if c == 44 then // ','
+					cur += 1
+					cur += jscan.skip_json_ws_simd(cur as *const u8, lim - cur)
+					state = 1
+				elseif c == 125 then // '}'
+					cur += 1
+					depth -= 1
+					state = 2
+				else
+					return false
+				end
+			end
+		end
+	end
+	return false
+end
+
+end
+
+// ============================================================================
+// Region `text_avx2` (x86-64 only) — 256-bit AVX2 Stage-1 Indexer,
+// Fast String Writer & RFC 8259 Validator
+// ============================================================================
+
+asm [=[if_arch x86_64]=]
+region text_avx2, requires=avx2, align=16
+
+function _clear_upper()
+	asm portable (clobber()) [=[
+		if_arch x86
+			vzeroupper
+		elseif_arch aarch64
+		end
+	]=]
+end
+
+// AVX2 64-byte Stage-1 structural indexer (2x32B) with vzeroupper on every exit.
+export function json_index_structural_avx2(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
+	if len == 0 then
+		return 0
+	end
+	if (src as usize) == 0 then
+		return -1
+	end
+	if (len as u64) > 0xffffffff then
+		return -1
+	end
+	if (out_idx as usize) == 0 and out_cap > 0 then
+		return -1
+	end
+
+	defer _clear_upper()
+
+	local k: [10]u8x32
+	k[0] = u8x32(0x5c) // '\\'
+	k[1] = u8x32(0x22) // '"'
+	k[2] = u8x32(0x20) // ' ' (also | 0x20 mask)
+	k[3] = u8x32(0x09) // '\t'
+	k[4] = u8x32(0x0a) // '\n'
+	k[5] = u8x32(0x0d) // '\r'
+	k[6] = u8x32(0x7b) // '{'
+	k[7] = u8x32(0x7d) // '}'
+	k[8] = u8x32(0x3a) // ':'
+	k[9] = u8x32(0x2c) // ','
+
+	local pad: [64]u8
+	local masks: [4]u8x32
+	local base: usize = 0
+	local cnt: usize = 0
+	local prev_esc: u64 = 0
+	local prev_str: u64 = 0
+	local prev_sc: u64 = 0
+
+	while base < len do
+		local rem: usize = len - base
+		local blk: *const u8 = &src[base]
+		if rem < 64 then
+			local j: usize = 0
+			while j < rem do
+				pad[j] = src[base + j]
+				j += 1
+			end
+			while j < 64 do
+				pad[j] = 0x20
+				j += 1
+			end
+			blk = &pad[0]
+		end
+
+		local bs: u64 = 0
+		local qt: u64 = 0
+		local ws: u64 = 0
+		local op: u64 = 0
+		local c: usize = 0
+		while c < 64 do
+			asm portable (in(data = &blk[c] @ abi.arg0, consts = &k[0] @ abi.arg1, out = &masks[0] @ abi.arg2), clobber(abi.volatile, flags)) [=[
+				if_arch x86
+					vmovdqu ymm0, yword [@data]
+					// bs ('\\')
+					vpcmpeqb ymm1, ymm0, yword [@consts + 0]
+					vmovdqu yword [@out + 0], ymm1
+					// qt ('"')
+					vpcmpeqb ymm1, ymm0, yword [@consts + 32]
+					vmovdqu yword [@out + 32], ymm1
+					// ws (' ', '\t', '\n', '\r')
+					vpcmpeqb ymm1, ymm0, yword [@consts + 64]
+					vpcmpeqb ymm2, ymm0, yword [@consts + 96]
+					vpor ymm1, ymm1, ymm2
+					vpcmpeqb ymm2, ymm0, yword [@consts + 128]
+					vpor ymm1, ymm1, ymm2
+					vpcmpeqb ymm2, ymm0, yword [@consts + 160]
+					vpor ymm1, ymm1, ymm2
+					vmovdqu yword [@out + 64], ymm1
+					// op ({ } [ ] : ,)
+					vpor ymm3, ymm0, yword [@consts + 64]
+					vpcmpeqb ymm1, ymm3, yword [@consts + 192]
+					vpcmpeqb ymm2, ymm3, yword [@consts + 224]
+					vpor ymm1, ymm1, ymm2
+					vpcmpeqb ymm2, ymm0, yword [@consts + 256]
+					vpor ymm1, ymm1, ymm2
+					vpcmpeqb ymm2, ymm0, yword [@consts + 288]
+					vpor ymm1, ymm1, ymm2
+					vmovdqu yword [@out + 96], ymm1
+				elseif_arch aarch64
+				end
+			]=]
+			bs |= (movemask(masks[0]) as u64) << (c as u64)
+			qt |= (movemask(masks[1]) as u64) << (c as u64)
+			ws |= (movemask(masks[2]) as u64) << (c as u64)
+			op |= (movemask(masks[3]) as u64) << (c as u64)
+			c += 32
+		end
+
+		// ---- 64-bit Stage-1 Reducer ----
+		local pe: u64 = bs & (~prev_esc)
+		local starts: u64 = pe & (~(pe << 1))
+		local even_starts: u64 = starts & 0x5555555555555555
+		local odd_starts: u64 = starts & 0xaaaaaaaaaaaaaaaa
+		local even_end: u64 = pe + even_starts
+		local even_esc: u64 = (even_end ^ pe) & 0xaaaaaaaaaaaaaaaa
+		local odd_end: u64 = pe + odd_starts
+		local next_prev_esc: u64 = 0
+		if odd_end < pe then
+			next_prev_esc = 1
+		end
+		local odd_esc: u64 = (odd_end ^ pe) & 0x5555555555555555
+		local escaped: u64 = even_esc | odd_esc | prev_esc
+		prev_esc = next_prev_esc
+
+		local unesc_qt: u64 = qt & (~escaped)
+		local m: u64 = unesc_qt
+		m ^= m << 1
+		m ^= m << 2
+		m ^= m << 4
+		m ^= m << 8
+		m ^= m << 16
+		m ^= m << 32
+		local in_str: u64 = m ^ prev_str
+		prev_str = ((in_str as i64) >> 63) as u64
+
+		local op_or_ws: u64 = ws | op
+		local scalars: u64 = ~(op_or_ws | in_str | unesc_qt)
+		local prev_scalars_shifted: u64 = (scalars << 1) | prev_sc
+		prev_sc = scalars >> 63
+		local prim_starts: u64 = scalars & (~prev_scalars_shifted)
+		local structurals: u64 = prim_starts | (op & (~in_str)) | (unesc_qt & in_str)
+
+		while structurals ~= 0 do
+			if cnt >= out_cap then
+				return -1
+			end
+			local bit: u64 = ctz64(structurals) as u64
+			out_idx[cnt] = ((base as u64) + bit) as u32
+			cnt += 1
+			structurals = clear_lowest_bit64(structurals)
+		end
+
+		base += 64
+	end
+
+	if prev_str ~= 0 then
+		return -2
+	end
+	return cnt as i64
+end
+
+// AVX2 string validator using jscan.scan_json_str_avx2 + 8-byte SWAR high-bit check.
+function _jval_scan_string_avx2(cur_p: *const u8, stop: *const u8): *const u8
+	local cur: usize = cur_p as usize
+	local lim: usize = stop as usize
+	if cur >= lim or (cur as *const u8)[0] ~= 34 then
+		return 0 as *const u8
+	end
+	cur += 1
+	while cur < lim do
+		local run: usize = jscan.scan_json_str_avx2(cur as *const u8, lim - cur)
+		local p: usize = cur
+		local run_end: usize = cur + run
+		local non_ascii: bool = false
+		while (run_end - p) >= 8 do
+			local word: u64 = (p as *const u64)[0]
+			if (word & 0x8080808080808080) ~= 0 then
+				non_ascii = true
+				break
+			end
+			p += 8
+		end
+		if not non_ascii then
+			while p < run_end do
+				if (p as *const u8)[0] >= 0x80 then
+					non_ascii = true
+					break
+				end
+				p += 1
+			end
+		end
+		if non_ascii then
+			while p < run_end do
+				if (p as *const u8)[0] < 0x80 then
+					p += 1
+				else
+					local nxt: *const u8 = _jval_utf8_step(p as *const u8, run_end as *const u8)
+					if (nxt as usize) == 0 then
+						return 0 as *const u8
+					end
+					p = nxt as usize
+				end
+			end
+		end
+		cur = run_end
+		if cur >= lim then
+			return 0 as *const u8
+		end
+		local c: u8 = (cur as *const u8)[0]
+		if c == 34 then // '"'
+			return (cur + 1) as *const u8
+		end
+		if c < 0x20 then
+			return 0 as *const u8
+		end
+		cur += 1
+		if cur >= lim then
+			return 0 as *const u8
+		end
+		local e: u8 = (cur as *const u8)[0]
+		cur += 1
+		if e == 34 or e == 92 or e == 47 or e == 98 or e == 102 or e == 110 or e == 114 or e == 116 then
+			continue
+		end
+		if e ~= 117 then // 'u'
+			return 0 as *const u8
+		end
+		if (lim - cur) < 4 then
+			return 0 as *const u8
+		end
+		local k: usize = 0
+		while k < 4 do
+			local hc: u8 = (cur as *const u8)[k]
+			if hc < 48 or hc > 57 then
+				local lh: u8 = hc | 0x20
+				if lh < 97 or lh > 102 then
+					return 0 as *const u8
+				end
+			end
+			k += 1
+		end
+		cur += 4
+	end
+	return 0 as *const u8
+end
+
+// AVX2-accelerated atomic JSON string serializer using scan_json_str_avx2 + mem.copy.
+export function writer_string_avx2(w: *jt.JsonWriter, ptr: *const u8, len: usize): bool
+	if (w as usize) == 0 or w.err ~= 0 then
+		return false
+	end
+	if len > 0 and (ptr as usize) == 0 then
+		w.err = 1
+		return false
+	end
+	local saved_len: u64 = w.len
+	local cap: u64 = w.cap
+	local buf_addr: u64 = w.buf
+	if buf_addr == 0 or saved_len > cap then
+		w.err = 1
+		return false
+	end
+	local buf = buf_addr as *u8
+	local cur: u64 = saved_len
+
+	local pad: u32 = w.pad0
+	local depth: u64 = (pad & 0x3f) as u64
+	if depth ~= 0 and (pad & 0x80) == 0 then
+		if (pad & 0x40) ~= 0 then
+			if cur >= cap then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			buf[cur as usize] = 44 // ','
+			cur += 1
+		end
+		local indent: u64 = ((pad >> 8) & 0xf) as u64
+		if indent ~= 0 then
+			if cur >= cap then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			buf[cur as usize] = 10 // '\n'
+			cur += 1
+			local spaces: u64 = indent * depth
+			while spaces > 0 do
+				if cur >= cap then
+					w.len = saved_len
+					w.err = 1
+					return false
+				end
+				buf[cur as usize] = 32 // ' '
+				cur += 1
+				spaces -= 1
+			end
+		end
+	end
+
+	if cur >= cap then
+		w.len = saved_len
+		w.err = 1
+		return false
+	end
+	buf[cur as usize] = 34
+	cur += 1
+
+	local off: usize = 0
+	while off < len do
+		local run: usize = jscan.scan_json_str_avx2(&ptr[off], len - off)
+		if run > 0 then
+			local run64: u64 = run as u64
+			if run64 > (cap - cur) then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			local _ = jmem.copy(&buf[cur as usize], &ptr[off], run)
+			cur += run64
+			off += run
+		end
+		if off >= len then
+			break
+		end
+		local c: u8 = ptr[off]
+		off += 1
+		local esc: u8 = 0
+		if c == 34 then
+			esc = 34 // '"'
+		elseif c == 92 then
+			esc = 92 // '\\'
+		elseif c == 8 then
+			esc = 98 // 'b'
+		elseif c == 12 then
+			esc = 102 // 'f'
+		elseif c == 10 then
+			esc = 110 // 'n'
+		elseif c == 13 then
+			esc = 114 // 'r'
+		elseif c == 9 then
+			esc = 116 // 't'
+		end
+		if esc ~= 0 then
+			if (cap - cur) < 2 then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			buf[cur as usize] = 92
+			buf[(cur + 1) as usize] = esc
+			cur += 2
+		else
+			if (cap - cur) < 6 then
+				w.len = saved_len
+				w.err = 1
+				return false
+			end
+			local dst = &buf[cur as usize]
+			dst[0] = 92  // '\\'
+			dst[1] = 117 // 'u'
+			dst[2] = 48  // '0'
+			dst[3] = 48  // '0'
+			local hi: u8 = c >> 4
+			local lo: u8 = c & 15
+			if hi < 10 then dst[4] = 48 + hi else dst[4] = 87 + hi end
+			if lo < 10 then dst[5] = 48 + lo else dst[5] = 87 + lo end
+			cur += 6
+		end
+	end
+
+	if cur >= cap then
+		w.len = saved_len
+		w.err = 1
+		return false
+	end
+	buf[cur as usize] = 34
+	cur += 1
+	w.len = cur
+	if depth ~= 0 then
+		w.pad0 = (pad & 0xffffff7f) | 0x40
+	end
+	return true
+end
+
+// Fast AVX2 RFC 8259 validator using skip_json_ws_avx2 + _jval_scan_string_avx2.
+export function validate_avx2(src: *const u8, len: usize): bool
+	if (src as usize) == 0 or len == 0 then
+		return false
+	end
+	local stk: [64]u8
+	local cur: usize = src as usize
+	local lim: usize = cur + len
+	local depth: usize = 0
+	local state: u32 = 0
+
+	while true do
+		if state == 0 then
+			cur += jscan.skip_json_ws_avx2(cur as *const u8, lim - cur)
+			if cur >= lim then
+				return false
+			end
+			local c: u8 = (cur as *const u8)[0]
+			if c == 123 then // '{'
+				if depth >= (jt.JSON_MAX_DEPTH as usize) then
+					return false
+				end
+				stk[depth] = 1
+				depth += 1
+				cur += 1
+				cur += jscan.skip_json_ws_avx2(cur as *const u8, lim - cur)
+				if cur >= lim then
+					return false
+				end
+				if (cur as *const u8)[0] == 125 then // '}'
+					cur += 1
+					depth -= 1
+					state = 2
+				else
+					state = 1
+				end
+			elseif c == 91 then // '['
+				if depth >= (jt.JSON_MAX_DEPTH as usize) then
+					return false
+				end
+				stk[depth] = 0
+				depth += 1
+				cur += 1
+				cur += jscan.skip_json_ws_avx2(cur as *const u8, lim - cur)
+				if cur >= lim then
+					return false
+				end
+				if (cur as *const u8)[0] == 93 then // ']'
+					cur += 1
+					depth -= 1
+					state = 2
+				else
+					state = 0
+				end
+			elseif c == 34 then // '"'
+				local nxt: *const u8 = _jval_scan_string_avx2(cur as *const u8, lim as *const u8)
+				if (nxt as usize) == 0 then
+					return false
+				end
+				cur = nxt as usize
+				state = 2
+			elseif c == 116 then // 't' (true)
+				if (lim - cur) < 4 then return false end
+				local p = cur as *const u8
+				if p[1] ~= 114 or p[2] ~= 117 or p[3] ~= 101 then return false end
+				cur += 4
+				state = 2
+			elseif c == 102 then // 'f' (false)
+				if (lim - cur) < 5 then return false end
+				local p = cur as *const u8
+				if p[1] ~= 97 or p[2] ~= 108 or p[3] ~= 115 or p[4] ~= 101 then return false end
+				cur += 5
+				state = 2
+			elseif c == 110 then // 'n' (null)
+				if (lim - cur) < 4 then return false end
+				local p = cur as *const u8
+				if p[1] ~= 117 or p[2] ~= 108 or p[3] ~= 108 then return false end
+				cur += 4
+				state = 2
+			else
+				local nxt: *const u8 = _jval_scan_number(cur as *const u8, lim as *const u8)
+				if (nxt as usize) == 0 then
+					return false
+				end
+				cur = nxt as usize
+				state = 2
+			end
+		elseif state == 1 then
+			local nxt: *const u8 = _jval_scan_string_avx2(cur as *const u8, lim as *const u8)
+			if (nxt as usize) == 0 then
+				return false
+			end
+			cur = nxt as usize
+			cur += jscan.skip_json_ws_avx2(cur as *const u8, lim - cur)
+			if cur >= lim or (cur as *const u8)[0] ~= 58 then // ':'
+				return false
+			end
+			cur += 1
+			state = 0
+		else
+			if depth == 0 then
+				cur += jscan.skip_json_ws_avx2(cur as *const u8, lim - cur)
+				return cur == lim
+			end
+			cur += jscan.skip_json_ws_avx2(cur as *const u8, lim - cur)
+			if cur >= lim then
+				return false
+			end
+			local c: u8 = (cur as *const u8)[0]
+			if stk[depth - 1] == 0 then
+				if c == 44 then // ','
+					cur += 1
+					state = 0
+				elseif c == 93 then // ']'
+					cur += 1
+					depth -= 1
+					state = 2
+				else
+					return false
+				end
+			else
+				if c == 44 then // ','
+					cur += 1
+					cur += jscan.skip_json_ws_avx2(cur as *const u8, lim - cur)
+					state = 1
+				elseif c == 125 then // '}'
+					cur += 1
+					depth -= 1
+					state = 2
+				else
+					return false
+				end
+			end
+		end
+	end
+	return false
+end
+
+end
+asm [=[end]=]
