@@ -10220,6 +10220,10 @@ load_hydro_import:
 					a1 := s_mod
 					a2 := s_line
 					invoke collect_hydro_exports
+					a0 = mem64[stack + frame.sub_head]
+					a1 := s_mod
+					a2 := s_line
+					invoke collect_hydro_raw_asm
 				end
 			end
 
@@ -10326,12 +10330,138 @@ load_asm_sub_import:
 			a3 := s_sub
 			invoke add_sub_import
 
-			// Load sub-imported .asm through unified canonical module cache (reads disk only on cache miss!)
+			// Dispatch sub-import by resolved extension (.hydro vs .asm) through canonical module cache
+			a1 = mem64[stack + frame.rlen]
+			if a1 >=u 6 then
+				a0 = mem64[stack + frame.rpath]
+				a0 += a1
+				a0 -= 6
+				a1 = 6
+				addr.near @a2, s_hydro_ext
+				invoke hsys.streq_cstr
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.rpath]
+					a1 = mem64[stack + frame.rlen]
+					a2 := s_sub
+					a3 := s_line
+					invoke load_hydro_import
+					goto .ret
+				end
+			end
 			a0 = mem64[stack + frame.rpath]
 			a1 = mem64[stack + frame.rlen]
 			a2 := s_sub
 			a3 := s_line
 			invoke load_asm_import
+		.ret:
+		end
+		ret
+	end
+
+// collect_hydro_raw_asm(head: arg0, mod_sym: arg1, import_line: arg2)
+// Exposes `// hydro: function ...` annotations inside raw `asm [=[ ... ]=]` blocks of imported .hydro modules.
+contract collect_hydro_raw_asm
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+collect_hydro_raw_asm:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0, s_mod @ abi.s1, s_line @ abi.s2, s_np @ abi.s3, s_idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scan_out: u8[64], alias_head: u64), align 16
+			s_cur := a0
+			s_mod := a1
+			s_line := a2
+		.loop:
+			if s_cur == 0 then
+				goto .ret
+			end
+			a0 := s_cur
+			invoke parser.node_ptr
+			s_np := r0
+			t0:32 = mem32[s_np + defs.AstNode.kind]
+			if t0 == defs.NK_REGION_DECL then
+				a0:32 = mem32[s_np + defs.AstNode.a]
+				a1 := s_mod
+				a2 := s_line
+				invoke collect_hydro_raw_asm
+			elseif t0 == defs.NK_NAMESPACE then
+				a0:32 = mem32[s_np + defs.AstNode.a]
+				a1 := s_mod
+				a2 := s_line
+				invoke collect_hydro_raw_asm
+			elseif t0 == defs.NK_CONST_IF then
+				t1 = mem64[s_np + defs.AstNode.val]
+				if t1 == 1 then
+					a0:32 = mem32[s_np + defs.AstNode.b]
+					a1 := s_mod
+					a2 := s_line
+					invoke collect_hydro_raw_asm
+				elseif t1 == 2 then
+					a0:32 = mem32[s_np + defs.AstNode.c]
+					a1 := s_mod
+					a2 := s_line
+					invoke collect_hydro_raw_asm
+				end
+			elseif t0 == defs.NK_RAW_ASM then
+				addr_stack @t1, frame.scan_out
+				t0 = 0
+				mem64[t1 + 0] = t0
+				mem64[t1 + 8] = t0
+				mem64[t1 + 16] = t0
+				mem64[t1 + 24] = t0
+				mem64[t1 + 32] = t0
+				mem64[t1 + 40] = t0
+				mem64[t1 + 48] = t0
+				mem64[t1 + 56] = t0
+				a0 = mem64[s_np + defs.AstNode.ptr]
+				a1 = mem64[s_np + defs.AstNode.len]
+				a1 += a0
+				a2 := s_mod
+				a3 := s_line
+				addr_stack @a4, frame.scan_out
+				invoke scan_asm_structs
+				mem64[stack + frame.alias_head] = r0
+				addr_stack @t1, frame.scan_out
+				t0 = mem64[t1 + ScanOut.hlines_cnt]
+				if t0 ~= 0 then
+					s_idx = 0
+				.hlp:
+					addr_stack @t1, frame.scan_out
+					a0 = mem64[t1 + ScanOut.hlines_cnt]
+					if s_idx >=u a0 then
+						goto .hdone
+					end
+					a1 = mem64[t1 + ScanOut.hlines_ptr]
+					t1 := s_idx
+					t1 <<= 5
+					t1 += a1
+					s_idx += 1
+					a0 = mem64[t1]
+					a1 = mem64[t1 + 8]
+					a2 := s_mod
+					a3 = mem64[t1 + 16]
+					a4 = 0
+					invoke parse_hydro_line
+					goto .hlp
+				.hdone:
+					addr_stack @t1, frame.scan_out
+					a0 = mem64[t1 + ScanOut.cspans_ptr]
+					a1 = mem64[t1 + ScanOut.cspans_cnt]
+					a2 := s_mod
+					invoke apply_contract_spans
+					a0 = mem64[stack + frame.alias_head]
+					if a0 ~= 0 then
+						a1 := s_mod
+						invoke resolve_asm_aliases
+					end
+				end
+			end
+			s_cur:32 = mem32[s_np + defs.AstNode.next]
+			goto .loop
 		.ret:
 		end
 		ret
@@ -11384,9 +11514,10 @@ load_import:
 			invoke resolve_import_path
 			if r0 == 0 then
 				if r1 == 0 then
-					a0 := s_line
-					addr.near @a1, m_import_open
-					invoke hsys.diag_err
+					a0 = mem64[stack + frame.path_ptr]
+					a1 = mem64[stack + frame.path_len]
+					a2 := s_line
+					invoke _diag_missing_asm_or_open
 				end
 				goto .ret
 			end
@@ -11425,9 +11556,10 @@ load_import:
 			a3 := s_line
 			invoke load_asm_import
 			if r0 == 0 then
-				a0 := s_line
-				addr.near @a1, m_import_open
-				invoke hsys.diag_err
+				a0 = mem64[stack + frame.path_ptr]
+				a1 = mem64[stack + frame.path_len]
+				a2 := s_line
+				invoke _diag_missing_asm_or_open
 				goto .ret
 			end
 
@@ -11471,6 +11603,115 @@ load_import:
 			if t0 ~= 0 then
 				invoke interop_pkg.pop_imp_frame
 			end
+		end
+		ret
+	end
+
+m_miss_asm_1: byte "cannot read '", 0
+m_miss_asm_2: byte "'; canonical Hydro source '", 0
+m_miss_asm_3: byte "' exists", 0
+s_asm_ext_4:  byte ".asm", 0
+
+// _diag_missing_asm_or_open(path_ptr: arg0, path_len: arg1, line: arg2)
+// Diagnostic-only probe: when an .asm import is missing, check whether the .hydro sibling exists
+// through the same resolver and emit a located diagnostic (never redirects).
+contract _diag_missing_asm_or_open
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_diag_missing_asm_or_open:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let s_ptr @ abi.s0, s_len @ abi.s1, s_line @ abi.s2, s_hbuf @ abi.s3, s_ec @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, epos: u64, ebuf: u8[768]), align 16
+			s_ptr := a0
+			s_len := a1
+			s_line := a2
+			if s_len <u 4 then
+				goto .fallback
+			end
+			a0 := s_ptr
+			a0 += s_len
+			a0 -= 4
+			a1 = 4
+			addr.near @a2, s_asm_ext_4
+			invoke hsys.streq_cstr
+			if r0 == 0 then
+				goto .fallback
+			end
+			a0 := s_len
+			a0 += 3
+			invoke hsys.alloc
+			if r0 == 0 then
+				goto .fallback
+			end
+			s_hbuf := r0
+			a0 := s_hbuf
+			a1 := s_ptr
+			a2 := s_len
+			a2 -= 4
+			invoke copy_bytes
+			a0 := r0
+			addr.near @a1, s_hydro_ext
+			a2 = 7
+			invoke copy_bytes
+			s_ec = mem64[state + defs.State.err_cnt]
+			a0 := s_hbuf
+			a1 := s_len
+			a1 += 2
+			a2 := s_line
+			invoke resolve_import_path
+			if r0 ~= 0 then
+				mem64[stack + frame.rpath] = r0
+				mem64[stack + frame.rlen] = r1
+				addr_stack @a0, frame.ebuf
+				a1 = 0
+				a2 = 760
+				addr.near @a3, m_miss_asm_1
+				invoke buf_app_cstr
+				mem64[stack + frame.epos] = r0
+				addr_stack @a0, frame.ebuf
+				a1 = mem64[stack + frame.epos]
+				a2 = 760
+				a3 := s_ptr
+				a4 := s_len
+				invoke buf_app_slice
+				mem64[stack + frame.epos] = r0
+				addr_stack @a0, frame.ebuf
+				a1 = mem64[stack + frame.epos]
+				a2 = 760
+				addr.near @a3, m_miss_asm_2
+				invoke buf_app_cstr
+				mem64[stack + frame.epos] = r0
+				addr_stack @a0, frame.ebuf
+				a1 = mem64[stack + frame.epos]
+				a2 = 760
+				a3 = mem64[stack + frame.rpath]
+				a4 = mem64[stack + frame.rlen]
+				invoke buf_app_slice
+				mem64[stack + frame.epos] = r0
+				addr_stack @a0, frame.ebuf
+				a1 = mem64[stack + frame.epos]
+				a2 = 760
+				addr.near @a3, m_miss_asm_3
+				invoke buf_app_cstr
+				a0 := s_line
+				addr_stack @a1, frame.ebuf
+				invoke hsys.diag_err
+				goto .ret
+			end
+			t0 = mem64[state + defs.State.err_cnt]
+			if t0 ~= s_ec then
+				goto .ret
+			end
+		.fallback:
+			a0 := s_line
+			addr.near @a1, m_import_open
+			invoke hsys.diag_err
+		.ret:
 		end
 		ret
 	end
