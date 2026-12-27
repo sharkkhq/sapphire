@@ -1,0 +1,460 @@
+// std/tui/vt.hydro — Layer 1: Freestanding Dual-Arch Streaming VT500 / xterm-256color / Truecolor Parser
+// Dependencies: none (100% freestanding, zero OS, zero heap, 0 bytes emitted on import)
+// Portable dual-arch (`aapcs64`, `sysv_x64`), Paul Williams VT500 state machine + RFC 3629 UTF-8.
+// Regions: text (0 bytes emitted on import)
+//
+// Streaming pull API:
+//   while len > 0:
+//       n = next(p, data, len, ev)
+//       data += n; len -= n
+//       if ev.kind == VT_EV_NONE: break // chunk fully consumed
+//       dispatch(ev)
+//
+// Invariants:
+//   - 100% chunk-boundary invariant: feeding 1 byte at a time emits the exact same sequence
+//     of VtEvent structs (and identical final VtParser state) as feeding bulk buffers.
+//   - `next` may return consumed == 0 with ev.kind == VT_EV_PRINT (U+FFFD) when an
+//     incomplete UTF-8 sequence in GROUND is interrupted by a non-continuation byte; the
+//     next call is guaranteed to consume that byte.
+//   - Never returns (consumed == 0 && ev.kind == VT_EV_NONE) when len > 0.
+//   - UTF-8 mode by default: bytes 0x80..0xFF in GROUND decode as RFC 3629 UTF-8 (never 8-bit C1).
+
+module_version 1, 0, 0
+
+// ---- Parser State Constants ----
+
+export const VT_ST_GROUND: u8 = 0
+export const VT_ST_ESCAPE: u8 = 1
+export const VT_ST_ESC_INTER: u8 = 2
+export const VT_ST_CSI_ENTRY: u8 = 3
+export const VT_ST_CSI_PARAM: u8 = 4
+export const VT_ST_CSI_INTER: u8 = 5
+export const VT_ST_CSI_IGNORE: u8 = 6
+export const VT_ST_OSC_STRING: u8 = 7
+export const VT_ST_OSC_ESC: u8 = 8
+export const VT_ST_STR_IGNORE: u8 = 9
+export const VT_ST_STR_ESC: u8 = 10
+
+// ---- Event Kind Constants ----
+
+export const VT_EV_NONE: u8 = 0
+export const VT_EV_PRINT: u8 = 1 // cp_or_len = Unicode scalar value
+export const VT_EV_EXECUTE: u8 = 2 // final_byte = C0 control byte
+export const VT_EV_ESC: u8 = 3 // inter, inter_cnt, final_byte
+export const VT_EV_CSI: u8 = 4 // priv, inter, inter_cnt, final_byte, nparams, params[], sub_mask, omit_mask
+export const VT_EV_OSC: u8 = 5 // osc_ptr = &p.osc_buf[0], cp_or_len = osc_len, flags & VT_FLAG_OSC_TRUNC
+
+// ---- Event Flag Bits ----
+
+export const VT_FLAG_OSC_TRUNC: u8 = 1
+export const VT_FLAG_PARAM_OVF: u8 = 2
+export const VT_FLAG_INTER_OVF: u8 = 4
+
+// ---- Limits ----
+
+export const VT_MAX_PARAMS: u8 = 16
+export const VT_OSC_CAP: u32 = 256
+
+// ---- SGR Op Kinds (sgr_next) ----
+
+export const VT_SGR_NONE: u32 = 0
+export const VT_SGR_ATTR: u32 = 1 // code = standard SGR code (0..107)
+export const VT_SGR_FG_256: u32 = 2 // val = palette index (0..255)
+export const VT_SGR_BG_256: u32 = 3 // val = palette index (0..255)
+export const VT_SGR_UL_256: u32 = 4 // val = palette index (0..255)
+export const VT_SGR_FG_RGB: u32 = 5 // val = 0x00RRGGBB
+export const VT_SGR_BG_RGB: u32 = 6 // val = 0x00RRGGBB
+export const VT_SGR_UL_RGB: u32 = 7 // val = 0x00RRGGBB
+export const VT_SGR_UL_STYLE: u32 = 8 // val = underline style (0=off, 1=single, 2=double, 3=curly, 4=dotted, 5=dashed)
+export const VT_SGR_SKIP: u32 = 9 // unrecognized/malformed color sequence cleanly skipped
+
+export struct VtSgrOp
+	kind: u32 // +0  VT_SGR_*
+	code: u32 // +4  raw SGR major parameter code
+	val: u32 // +8  256-color index, 0x00RRGGBB, or underline style
+	_pad: u32 // +12
+end
+
+const assert(sizeof(VtSgrOp) == 16)
+const assert(alignof(VtSgrOp) == 4)
+const assert(offsetof(VtSgrOp, kind) == 0)
+const assert(offsetof(VtSgrOp, code) == 4)
+const assert(offsetof(VtSgrOp, val) == 8)
+
+// ---- Caller-Owned Structs ----
+
+// Decoded event (64 bytes, align 8)
+export struct VtEvent
+	kind: u8 // +0  VT_EV_*
+	flags: u8 // +1  VT_FLAG_*
+	final_byte: u8 // +2  C0 / ESC final / CSI final
+	priv: u8 // +3  CSI private prefix (0, '?', '>', '<', '=')
+	inter: u8 // +4  first intermediate byte ('(', ')', ' ', '#', ...)
+	inter_cnt: u8 // +5  intermediate count (0..2)
+	nparams: u8 // +6  CSI parameter count (0..16)
+	_pad0: u8 // +7
+	cp_or_len: u32 // +8  PRINT codepoint / OSC payload length
+	sub_mask: u32 // +12 CSI: bit i == 1 iff params[i] was preceded by ':'
+	osc_ptr: u64 // +16 OSC payload pointer (aliases p.osc_buf until next next)
+	params: [16]u16 // +24..55 CSI params (saturated at 65535)
+	omit_mask: u16 // +56 CSI: bit i == 1 iff params[i] had zero explicit digits
+	_pad1: u16 // +58
+	_pad2: u32 // +60
+end
+
+const assert(sizeof(VtEvent) == 64)
+const assert(alignof(VtEvent) == 8)
+const assert(offsetof(VtEvent, kind) == 0)
+const assert(offsetof(VtEvent, flags) == 1)
+const assert(offsetof(VtEvent, final_byte) == 2)
+const assert(offsetof(VtEvent, priv) == 3)
+const assert(offsetof(VtEvent, inter) == 4)
+const assert(offsetof(VtEvent, inter_cnt) == 5)
+const assert(offsetof(VtEvent, nparams) == 6)
+const assert(offsetof(VtEvent, cp_or_len) == 8)
+const assert(offsetof(VtEvent, sub_mask) == 12)
+const assert(offsetof(VtEvent, osc_ptr) == 16)
+const assert(offsetof(VtEvent, params) == 24)
+const assert(offsetof(VtEvent, omit_mask) == 56)
+
+// Streaming parser state (320 bytes, align 4, pointer-free)
+export struct VtParser
+	state: u8 // +0  VT_ST_*
+	priv: u8 // +1  CSI private prefix
+	inter: u8 // +2  first intermediate byte
+	inter_cnt: u8 // +3  intermediate count
+	nparams: u8 // +4  committed CSI params count (0..16)
+	in_param: u8 // +5  1 once any digit / ';' / ':' seen in CSI
+	cur_has_dig: u8 // +6  1 once a digit seen for current CSI param
+	cur_is_sub: u8 // +7  1 if current CSI param was preceded by ':'
+	utf8_rem: u8 // +8  remaining UTF-8 continuation bytes (0..3)
+	utf8_min: u8 // +9  valid min bound for next UTF-8 continuation byte
+	utf8_max: u8 // +10 valid max bound for next UTF-8 continuation byte
+	osc_trunc: u8 // +11 1 if OSC payload exceeded VT_OSC_CAP
+	cur_param: u16 // +12 saturating accumulator for current CSI param
+	osc_len: u16 // +14 bytes buffered in osc_buf (0..VT_OSC_CAP)
+	utf8_cp: u32 // +16 partial Unicode scalar value
+	sub_mask: u32 // +20 accumulated CSI sub_mask
+	sub_bit: u32 // +24 running bit (starts at 1, shifts <<= 1 per param)
+	omit_mask: u16 // +28 accumulated CSI omit_mask
+	csi_flags: u8 // +30 VT_FLAG_PARAM_OVF / VT_FLAG_INTER_OVF
+	_pad: u8 // +31
+	params: [16]u16 // +32..63
+	osc_buf: [256]u8 // +64..319
+end
+
+const assert(sizeof(VtParser) == 320)
+const assert(alignof(VtParser) == 4)
+const assert(offsetof(VtParser, state) == 0)
+const assert(offsetof(VtParser, priv) == 1)
+const assert(offsetof(VtParser, inter) == 2)
+const assert(offsetof(VtParser, inter_cnt) == 3)
+const assert(offsetof(VtParser, nparams) == 4)
+const assert(offsetof(VtParser, in_param) == 5)
+const assert(offsetof(VtParser, cur_has_dig) == 6)
+const assert(offsetof(VtParser, cur_is_sub) == 7)
+const assert(offsetof(VtParser, utf8_rem) == 8)
+const assert(offsetof(VtParser, utf8_min) == 9)
+const assert(offsetof(VtParser, utf8_max) == 10)
+const assert(offsetof(VtParser, osc_trunc) == 11)
+const assert(offsetof(VtParser, cur_param) == 12)
+const assert(offsetof(VtParser, osc_len) == 14)
+const assert(offsetof(VtParser, utf8_cp) == 16)
+const assert(offsetof(VtParser, sub_mask) == 20)
+const assert(offsetof(VtParser, sub_bit) == 24)
+const assert(offsetof(VtParser, omit_mask) == 28)
+const assert(offsetof(VtParser, csi_flags) == 30)
+const assert(offsetof(VtParser, params) == 32)
+const assert(offsetof(VtParser, osc_buf) == 64)
+
+region text, align=16
+
+asm [=[
+align 2
+_vt_dec_special_tbl:
+	word 0x00a0, 0x25c6, 0x2592, 0x2409, 0x240c, 0x240d, 0x240a, 0x00b0
+	word 0x00b1, 0x2424, 0x240b, 0x2518, 0x2510, 0x250c, 0x2514, 0x253c
+	word 0x23ba, 0x23bb, 0x2500, 0x23bc, 0x23bd, 0x251c, 0x2524, 0x2534
+	word 0x252c, 0x2502, 0x2264, 0x2265, 0x03c0, 0x2260, 0x00a3, 0x00b7
+	align 4
+]=]
+
+export function dec_special_char(cp: u32): u32
+	if cp < 0x5f or cp > 0x7e then return cp end
+	local table: *const u16 = nil
+	asm portable (out(base = table @ abi.ret0), clobber()) [=[
+		addr.near @base, _vt_dec_special_tbl
+	]=]
+	return table[cp - 0x5f] as u32
+end
+
+export function reset(p: *VtParser)
+	if p ~= nil then p.* = { ..0 } end
+end
+
+export function init(p: *VtParser)
+	reset(p)
+end
+
+function _begin_csi(p: *VtParser)
+	p.state = VT_ST_CSI_ENTRY
+	p.priv = 0
+	p.nparams = 0
+	p.in_param = 0
+	p.cur_has_dig = 0
+	p.cur_is_sub = 0
+	p.cur_param = 0
+	p.sub_mask = 0
+	p.sub_bit = 1
+	p.omit_mask = 0
+	p.csi_flags = 0
+	for i in 0 ..< VT_MAX_PARAMS do p.params[i] = 0 end
+end
+
+function _commit(p: *VtParser): bool
+	if p.nparams >= VT_MAX_PARAMS then return false end
+	p.params[p.nparams] = p.cur_param
+	if p.cur_is_sub ~= 0 then p.sub_mask = p.sub_mask | p.sub_bit end
+	if p.cur_has_dig == 0 then p.omit_mask = p.omit_mask | (p.sub_bit as u16) end
+	p.nparams += 1
+	return true
+end
+
+function _csi(p: *VtParser, b: u8, ev: *VtEvent)
+	if p.state == VT_ST_CSI_IGNORE then
+		if b >= 64 and b < 127 then p.state = VT_ST_GROUND end
+	elseif b >= 128 then
+		p.state = VT_ST_CSI_IGNORE
+	elseif b < 48 then
+		if p.inter_cnt == 2 then
+			p.state = VT_ST_CSI_IGNORE
+		else
+			if p.inter_cnt == 0 then p.inter = b end
+			p.inter_cnt += 1
+			p.state = VT_ST_CSI_INTER
+		end
+	elseif b >= 64 then
+		p.state = VT_ST_GROUND
+		if p.in_param ~= 0 and not _commit(p) then return end
+		ev.kind = VT_EV_CSI
+		ev.final_byte = b
+		ev.priv = p.priv
+		ev.inter = p.inter
+		ev.inter_cnt = p.inter_cnt
+		ev.nparams = p.nparams
+		ev.sub_mask = p.sub_mask
+		ev.omit_mask = p.omit_mask
+		ev.params = p.params
+	elseif p.state == VT_ST_CSI_INTER then
+		p.state = VT_ST_CSI_IGNORE
+	elseif b < 58 then
+		local value = (p.cur_param as u32) * 10 + (b as u32) - 48
+		if value > 65535 then value = 65535 end
+		p.cur_param = value as u16
+		p.cur_has_dig = 1
+		p.in_param = 1
+		p.state = VT_ST_CSI_PARAM
+	elseif b == 58 or b == 59 then
+		if not _commit(p) then
+			p.state = VT_ST_CSI_IGNORE
+			return
+		end
+		p.sub_bit = p.sub_bit << 1
+		p.cur_param = 0
+		p.cur_has_dig = 0
+		p.cur_is_sub = 0
+		if b == 58 then p.cur_is_sub = 1 end
+		p.in_param = 1
+		p.state = VT_ST_CSI_PARAM
+	elseif p.state == VT_ST_CSI_ENTRY then
+		p.priv = b
+		p.state = VT_ST_CSI_PARAM
+	else
+		p.state = VT_ST_CSI_IGNORE
+	end
+end
+
+function _escape(p: *VtParser, b: u8, ev: *VtEvent)
+	if b >= 128 then return end
+	if b < 48 then
+		if p.inter_cnt == 0 then p.inter = b end
+		if p.inter_cnt < 3 then p.inter_cnt += 1 end
+		p.state = VT_ST_ESC_INTER
+		return
+	end
+	if p.state == VT_ST_ESCAPE then
+		match b
+			when 91 then
+				_begin_csi(p)
+				return
+			when 93 then
+				p.state = VT_ST_OSC_STRING
+				p.osc_len = 0
+				p.osc_trunc = 0
+				return
+			when 80, 88, 94, 95 then
+				p.state = VT_ST_STR_IGNORE
+				return
+		end
+	end
+	p.state = VT_ST_GROUND
+	if p.inter_cnt > 2 then return end
+	ev.kind = VT_EV_ESC
+	ev.final_byte = b
+	ev.inter = p.inter
+	ev.inter_cnt = p.inter_cnt
+end
+
+function _lead(p: *VtParser, b: u8, ev: *VtEvent)
+	if b < 128 then
+		ev.kind = VT_EV_PRINT
+		ev.cp_or_len = b as u32
+	elseif b < 0xc2 or b > 0xf4 then
+		ev.kind = VT_EV_PRINT
+		ev.cp_or_len = 0xfffd
+	else
+		p.utf8_min = 0x80
+		p.utf8_max = 0xbf
+		if b < 0xe0 then
+			p.utf8_rem = 1
+			p.utf8_cp = (b & 31) as u32
+		elseif b < 0xf0 then
+			p.utf8_rem = 2
+			p.utf8_cp = (b & 15) as u32
+			if b == 0xe0 then p.utf8_min = 0xa0 end
+			if b == 0xed then p.utf8_max = 0x9f end
+		else
+			p.utf8_rem = 3
+			p.utf8_cp = (b & 7) as u32
+			if b == 0xf0 then p.utf8_min = 0x90 end
+			if b == 0xf4 then p.utf8_max = 0x8f end
+		end
+	end
+end
+
+export function next(p: *VtParser, data: *const u8, len: usize, ev: *VtEvent): usize
+	if ev == nil then return 0 end
+	ev.* = { ..0 }
+	if p == nil or data == nil then return 0 end
+	local i: usize = 0
+	while i < len and ev.kind == VT_EV_NONE do
+		local b = data[i]
+		if p.state == VT_ST_GROUND and p.utf8_rem ~= 0 then
+			if b < p.utf8_min or b > p.utf8_max then
+				p.utf8_rem = 0
+				ev.kind = VT_EV_PRINT
+				ev.cp_or_len = 0xfffd
+				return i
+			end
+			p.utf8_cp = (p.utf8_cp << 6) | ((b & 63) as u32)
+			p.utf8_rem -= 1
+			p.utf8_min = 0x80
+			p.utf8_max = 0xbf
+			if p.utf8_rem == 0 then
+				ev.kind = VT_EV_PRINT
+				ev.cp_or_len = p.utf8_cp
+			end
+			i += 1
+			continue
+		end
+		i += 1
+		if b == 24 or b == 26 then
+			p.state = VT_ST_GROUND
+			continue
+		end
+		if p.state == VT_ST_OSC_ESC or p.state == VT_ST_STR_ESC then
+			if b == 92 then
+				p.state = VT_ST_GROUND
+				continue
+			end
+			p.state = VT_ST_ESCAPE
+			p.inter = 0
+			p.inter_cnt = 0
+		end
+		if p.state == VT_ST_OSC_STRING then
+			if b == 7 or b == 27 then
+				p.state = VT_ST_GROUND
+				if b == 27 then p.state = VT_ST_OSC_ESC end
+				ev.kind = VT_EV_OSC
+				ev.flags = p.osc_trunc
+				ev.cp_or_len = p.osc_len as u32
+				ev.osc_ptr = &p.osc_buf[0] as u64
+			elseif b >= 32 and b ~= 127 then
+				if (p.osc_len as u32) < VT_OSC_CAP then
+					p.osc_buf[p.osc_len] = b
+					p.osc_len += 1
+				else
+					p.osc_trunc = VT_FLAG_OSC_TRUNC
+				end
+			end
+		elseif p.state == VT_ST_STR_IGNORE then
+			if b == 27 then p.state = VT_ST_STR_ESC end
+		elseif b == 27 then
+			p.state = VT_ST_ESCAPE
+			p.inter = 0
+			p.inter_cnt = 0
+		elseif b == 0 or b == 127 then
+			continue
+		elseif b < 32 then
+			ev.kind = VT_EV_EXECUTE
+			ev.final_byte = b
+		elseif p.state == VT_ST_GROUND then
+			_lead(p, b, ev)
+		elseif p.state == VT_ST_ESCAPE or p.state == VT_ST_ESC_INTER then
+			_escape(p, b, ev)
+		else
+			_csi(p, b, ev)
+		end
+	end
+	return i
+end
+
+function _channel(n: u16): u32
+	if n > 255 then return 255 end
+	return n as u32
+end
+
+export function sgr_next(ev: *const VtEvent, cursor: u32, out: *VtSgrOp): (u32, bool)
+	if ev == nil or out == nil then return 0, false end
+	out.* = { ..0 }
+	if ev.kind ~= VT_EV_CSI or ev.final_byte ~= 109 or ev.priv ~= 0 or ev.inter_cnt ~= 0 then return 0, false end
+	local n = ev.nparams as u32
+	if n == 0 and cursor == 0 then
+		out.kind = VT_SGR_ATTR
+		return 1, true
+	end
+	if cursor >= n or ev.nparams > VT_MAX_PARAMS then return 0, false end
+	local code = ev.params[cursor] as u32
+	out.code = code
+	local j = cursor + 1
+	while j < n and ((ev.sub_mask >> j) & 1) ~= 0 do j += 1 end
+	local subs = j - cursor - 1
+	if code == 4 and subs > 0 then
+		out.kind = VT_SGR_UL_STYLE
+		out.val = ev.params[cursor + 1] as u32
+		if (((ev.omit_mask as u32) >> (cursor + 1)) & 1) ~= 0 then out.val = 1 end
+	elseif code == 38 or code == 48 or code == 58 then
+		out.kind = VT_SGR_SKIP
+		local base = (code - 38) / 10
+		local mask = ev.sub_mask >> (cursor + 1)
+		local start = cursor + 2
+		if start >= n then return j, true end
+		local mode = ev.params[cursor + 1]
+		if mode == 5 and (subs >= 2 or (mask & 3) == 0) then
+			out.kind = VT_SGR_FG_256 + base
+			out.val = _channel(ev.params[start])
+			if subs == 0 then j = start + 1 end
+		elseif mode == 2 and start + 2 < n and (subs >= 4 or (mask & 15) == 0) then
+			// ITU T.416 permits a color-space slot before the RGB triplet.
+			if subs >= 5 then start += 1 end
+			out.kind = VT_SGR_FG_RGB + base
+			out.val = (_channel(ev.params[start]) << 16) | (_channel(ev.params[start + 1]) << 8) | _channel(ev.params[start + 2])
+			if subs == 0 then j = start + 3 end
+		end
+	else
+		out.kind = VT_SGR_ATTR
+	end
+	return j, true
+end
+
+end

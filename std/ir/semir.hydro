@@ -1,0 +1,650 @@
+// std/ir/semir.hydro — Shared Semantic IR, Normalized Register Roles, SSA Folding & Cross-Arch Equivalence
+// Layer 1 freestanding, 0-byte import, 6-ABI pin-safe (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
+// Shared canonical machine-effect layer between Sapphire, Defogger, static analyzers, and decompilers.
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+// Architecture & ABI Identifiers
+
+// Expose these IDs as scalar constants to Hydro as well as enum members.
+export const ARCH_I386: u32 = 7
+export const ABI_WIN32: u32 = 7
+
+export enum ArchId: u32
+	NONE       = 0
+	X86_64     = 1
+	AARCH64    = 2
+	ADRENO_IR3 = 3
+	AMD_RDNA2  = 4
+	AMD_RDNA3  = 5
+	SPIRV      = 6
+	X86_32     = ARCH_I386
+end
+
+export enum AbiId: u32
+	NONE       = 0
+	SYSV_X64   = 1
+	WIN64_X64  = 2
+	DARWIN_X64 = 3
+	AAPCS64    = 4
+	WIN64_A64  = 5
+	DARWIN_A64 = 6
+	WIN32_X86  = ABI_WIN32
+	SYSV_X86   = 8
+end
+
+// Canonical Normalized Register Roles (Arch-Independent ABI Semantics)
+
+export enum RegRole: u32
+	NONE     = 0
+	ARG0     = 1
+	ARG1     = 2
+	ARG2     = 3
+	ARG3     = 4
+	ARG4     = 5
+	ARG5     = 6
+	RET0     = 7
+	RET1     = 8
+	SP       = 9
+	FP       = 10
+	LR       = 11
+	FLAGS    = 12
+	S0       = 13
+	S1       = 14
+	S2       = 15
+	S3       = 16
+	S4       = 17
+	S5       = 18
+	T0       = 19
+	T1       = 20
+	T2       = 21
+	T3       = 22
+	T4       = 23
+	T5       = 24
+	T6       = 25
+	T7       = 26
+	ZERO     = 27
+	RAW_BASE = 32
+end
+
+// Control-Flow & Condition Classes
+
+export enum CfKind: u32
+	NONE     = 0
+	JMP      = 1
+	JCC      = 2
+	CALL     = 3
+	CALL_IND = 4
+	JMP_IND  = 5
+	RET      = 6
+	TRAP     = 7
+	SYSCALL  = 8
+end
+
+export enum CondKind: u32
+	NONE     = 0
+	EQ       = 1
+	NE       = 2
+	ULT      = 3
+	ULE      = 4
+	UGT      = 5
+	UGE      = 6
+	SLT      = 7
+	SLE      = 8
+	SGT      = 9
+	SGE      = 10
+	OVERFLOW = 11
+	NO_OVERFLOW = 12
+	SIGN     = 13
+	NO_SIGN  = 14
+	PARITY   = 15
+	NO_PARITY = 16
+end
+
+// DecInsn.mem_rw bit flags
+export const MEM_READ: u32 = 1
+export const MEM_WRITE: u32 = 2
+export const MEM_STACK_REL: u32 = 4
+export const MEM_PC_REL: u32 = 8
+export const MEM_POST_IDX: u32 = 16
+export const MEM_ABS: u32 = 32
+
+// DecInsn.gpu_flags bit flags
+export const GPUF_SY: u32 = 1
+export const GPUF_SS: u32 = 2
+export const GPUF_JP: u32 = 4
+export const GPUF_SAT: u32 = 8
+export const GPUF_END: u32 = 16
+export const GPUF_WAIT_VM: u32 = 32
+export const GPUF_WAIT_LGKM: u32 = 64
+export const GPUF_NEEDS_SY: u32 = 128
+
+// Semantic IR Opcodes (Canonical Typed Machine Effects)
+
+export enum IrOp: u32
+	NOP         = 0
+	CONST       = 1
+	MOV         = 2
+	ADD         = 3
+	SUB         = 4
+	MUL         = 5
+	UDIV        = 6
+	SDIV        = 7
+	UREM        = 8
+	SREM        = 9
+	NEG         = 10
+	AND         = 11
+	OR          = 12
+	XOR         = 13
+	NOT         = 14
+	SHL         = 15
+	SHR         = 16
+	SAR         = 17
+	ROL         = 18
+	ROR         = 19
+	ZEXT        = 20
+	SEXT        = 21
+	TRUNC       = 22
+	EQ          = 23
+	NE          = 24
+	ULT         = 25
+	ULE         = 26
+	SLT         = 27
+	SLE         = 28
+	SELECT      = 29
+	LOAD        = 30
+	STORE       = 31
+	ADDR_STACK  = 32
+	ADDR_GLOBAL = 33
+	CALL        = 34
+	CALL_IND    = 35
+	BR          = 36
+	CBR         = 37
+	RET         = 38
+	TRAP        = 39
+	SYSCALL     = 40
+	PHI         = 41
+	ARG         = 42
+	WAIT        = 43
+	BARRIER     = 44
+	TEX         = 45
+	ATOMIC      = 46
+	UNKNOWN     = 47
+	UNSUPPORTED = 48
+end
+
+// IrInsn.flags bit flags
+export const IRF_DEAD: u16 = 1
+export const IRF_VOLATILE: u16 = 2
+export const IRF_SIGNED: u16 = 4
+export const IRF_SYNTH: u16 = 8
+export const IRF_GPU_SY: u16 = 16
+export const IRF_GPU_SS: u16 = 32
+
+// Diagnostic Confidence Tiers & Equivalence Verdicts
+
+export enum ConfTier: u32
+	PROVEN    = 1
+	OBSERVED  = 2
+	SUSPECTED = 3
+end
+
+export enum EquivStatus: u32
+	EXACT        = 0
+	NORMALIZED   = 1
+	DIVERGENT    = 2
+	INCONCLUSIVE = 3
+end
+
+// Core Cache-Aligned Data Structures
+
+// Unified decoded instruction (64 bytes = 1 cache line)
+export struct DecInsn
+	va: u64 // +0  virtual address
+	target: u64 // +8  resolved branch/call/PC-rel target VA (0 if none)
+	imm: u64 // +16 immediate / displacement
+	reads_mask: u64 // +24 bitmask of read GP/canonical regs
+	writes_mask: u64 // +32 bitmask of written GP/canonical regs
+	len: u8 // +40 byte length (1..15 x86, 4 a64, 8 ir3, 4/8 rdna)
+	arch: u8 // +41 ArchId
+	cf: u8 // +42 CfKind
+	mem_rw: u8 // +43 MEM_* bitmask
+	cond: u8 // +44 CondKind
+	width: u8 // +45 operand width in bytes (1, 2, 4, 8, 16)
+	gpu_flags: u8 // +46 GPUF_* bitmask
+	op_kind: u8 // +47 IrOp hint
+	rd: i16 // +48 dst reg (-1 none)
+	rn: i16 // +50 src0 reg (-1 none)
+	rm: i16 // +52 src1 reg (-1 none)
+	ra: i16 // +54 src2/aux reg (-1 none)
+	raw0: u32 // +56 raw encoding bytes 0..3
+	raw1: u32 // +60 raw encoding bytes 4..7
+end
+
+const assert(sizeof(DecInsn) == 64)
+
+// Compact Semantic IR instruction (48 bytes)
+export struct IrInsn
+	va: u64 // +0  originating machine VA
+	imm: u64 // +8  immediate, global VA, stack offset, or GPU wait mask
+	op: u16 // +16 IrOp
+	width: u16 // +18 bit width (8, 16, 32, 64, 128)
+	flags: u16 // +20 IRF_*
+	block: u16 // +22 owning basic block index
+	dst: i32 // +24 dst SSA value / reg id (-1 none)
+	src0: i32 // +28 operand 0 (-1 none)
+	src1: i32 // +32 operand 1 (-1 none)
+	src2: i32 // +36 operand 2 (-1 none)
+	aux0: u32 // +40 target block / true block / phi pred0
+	aux1: u32 // +44 false block / arg count / phi pred1
+end
+
+const assert(sizeof(IrInsn) == 48)
+
+// Cross-architecture semantic equivalence report (64 bytes)
+export struct EquivReport
+	status: u64 // +0  EquivStatus
+	hash_a: u64 // +8  canonical semantic DAG hash of A
+	hash_b: u64 // +16 canonical semantic DAG hash of B
+	matched_ops: u64 // +24 count of normalized live ops matched before divergence
+	total_a: u64 // +32 normalized live ops in A
+	total_b: u64 // +40 normalized live ops in B
+	div_va_a: u64 // +48 originating VA of divergence in A (0 if equivalent)
+	div_va_b: u64 // +56 originating VA of divergence in B (0 if equivalent)
+end
+
+const assert(sizeof(EquivReport) == 64)
+
+// Portable Contracts (6-ABI Pin-Safe, <= 4 GP Args for win64_x64)
+
+region rodata, align=8
+asm [=[
+// x86-64 physical GP index (0=rax,1=rcx,2=rdx,3=rbx,4=rsp,5=rbp,6=rsi,7=rdi,8..15=r8..r15)
+// Mapped to RegRole for SysV/Darwin x86-64
+_x64_sysv_roles:
+	byte RegRole.RET0, RegRole.ARG3, RegRole.ARG2, RegRole.S0
+	byte RegRole.SP,   RegRole.FP,   RegRole.ARG1, RegRole.ARG0
+	byte RegRole.ARG4, RegRole.ARG5, RegRole.T0,   RegRole.T1
+	byte RegRole.S1,   RegRole.S2,   RegRole.S3,   RegRole.S4
+
+	// Mapped to RegRole for Win64 x86-64
+_x64_win64_roles:
+	byte RegRole.RET0, RegRole.ARG0, RegRole.ARG1, RegRole.S0
+	byte RegRole.SP,   RegRole.FP,   RegRole.S1,   RegRole.S2
+	byte RegRole.ARG2, RegRole.ARG3, RegRole.T0,   RegRole.T1
+	byte RegRole.S3,   RegRole.S4,   RegRole.S5,   RegRole.T2
+
+	// i386 C arguments are stack-resident. ECX/EDX reads are not evidence of
+	// incoming arguments. EBP can be used as the frame pointer.
+_i386_roles:
+	byte RegRole.RET0, RegRole.T0, RegRole.RET1, RegRole.S0
+	byte RegRole.SP, RegRole.FP, RegRole.S3, RegRole.S2
+
+	// AArch64 physical GP index (0..31: x0..x30, 31=sp/xzr)
+_a64_roles:
+	byte RegRole.ARG0, RegRole.ARG1, RegRole.ARG2, RegRole.ARG3
+	byte RegRole.ARG4, RegRole.ARG5, RegRole.T0,   RegRole.T1
+	byte RegRole.T2,   RegRole.T3,   RegRole.T4,   RegRole.T5
+	byte RegRole.T6,   RegRole.T7,   RegRole.RAW_BASE + 14, RegRole.RAW_BASE + 15
+	byte RegRole.RAW_BASE + 16, RegRole.RAW_BASE + 17, RegRole.RAW_BASE + 18, RegRole.S0
+	byte RegRole.S1,   RegRole.S2,   RegRole.S3,   RegRole.S4
+	byte RegRole.S5,   RegRole.RAW_BASE + 25, RegRole.RAW_BASE + 26, RegRole.RAW_BASE + 27
+	byte RegRole.RAW_BASE + 28, RegRole.FP,   RegRole.LR,   RegRole.SP
+]=]
+end
+
+struct Facts
+	aliases: [64]i32
+	widths: [64]u16
+	values: [64]u64
+end
+
+region text, align=16
+
+export function reg_to_role(arch: u64, abi: u64, raw_reg: u64): u64
+	local roles: *const u8 = nil
+	if arch == (ArchId.X86_64 as u64) and raw_reg < 16 then
+		if abi == (AbiId.WIN64_X64 as u64) then
+			asm portable (out(table = roles @ abi.ret0), clobber()) [=[
+				addr @table, _x64_win64_roles
+			]=]
+		else
+			asm portable (out(table = roles @ abi.ret0), clobber()) [=[
+				addr @table, _x64_sysv_roles
+			]=]
+		end
+	elseif arch == (ArchId.X86_32 as u64) and raw_reg < 8 then
+		asm portable (out(table = roles @ abi.ret0), clobber()) [=[
+			addr @table, _i386_roles
+		]=]
+	elseif arch == (ArchId.AARCH64 as u64) and raw_reg < 32 then
+		asm portable (out(table = roles @ abi.ret0), clobber()) [=[
+			addr @table, _a64_roles
+		]=]
+	else
+		return (RegRole.RAW_BASE as u64) + raw_reg
+	end
+	return roles[raw_reg] as u64
+end
+
+export function is_callee_saved(arch: u64, abi: u64, raw_reg: u64): u64
+	if arch == (ArchId.AARCH64 as u64) then
+		if raw_reg >= 19 and raw_reg <= 29 then return 1 end
+		return 0
+	end
+	local mask: u64 = 0
+	if arch == (ArchId.X86_64 as u64) and raw_reg < 16 then
+		mask = 0xf028
+		if abi == (AbiId.WIN64_X64 as u64) then mask = 0xf0e8 end
+	elseif arch == (ArchId.X86_32 as u64) and raw_reg < 8 then
+		mask = 0xe8
+	end
+	return (mask >> raw_reg) & 1
+end
+
+export function op_has_side_effects(op: u64): u64
+	if op == (IrOp.STORE as u64) or (op >= (IrOp.CALL as u64) and op <= (IrOp.SYSCALL as u64)) or op >= (IrOp.WAIT as u64) then return 1 end
+	return 0
+end
+
+export function op_is_commutative(op: u64): u64
+	if op == (IrOp.ADD as u64) or op == (IrOp.MUL as u64) or op == (IrOp.AND as u64) or op == (IrOp.OR as u64) or op == (IrOp.XOR as u64) or op == (IrOp.EQ as u64) or op == (IrOp.NE as u64) then return 1 end
+	return 0
+end
+
+function _tracked(reg: i32): bool
+	return reg > 0 and reg < 64
+end
+
+function _scalar(width: u16): bool
+	return width == 8 or width == 16 or width == 32 or width == 64
+end
+
+function _mask(width: u16): u64
+	if width == 64 then return 0xffffffffffffffff end
+	return ((1 as u64) << (width as u64)) - 1
+end
+
+function _constant(insn: *IrInsn, value: u64)
+	insn.op = IrOp.CONST as u16
+	insn.imm = value
+	insn.src0 = -1
+	insn.src1 = -1
+	insn.src2 = -1
+end
+
+function _sort(insn: *IrInsn)
+	if insn.src1 >= 0 and insn.src0 > insn.src1 and op_is_commutative(insn.op as u64) ~= 0 then
+		local first = insn.src0
+		insn.src0 = insn.src1
+		insn.src1 = first
+	end
+end
+
+function _identity(insn: *IrInsn)
+	local op = insn.op as IrOp
+	if insn.imm == 0 and (op == IrOp.MUL or op == IrOp.AND) then
+		_constant(insn, 0)
+		return
+	end
+	if insn.src0 < 0 then return end
+	local zero = op == IrOp.ADD or op == IrOp.SUB or op == IrOp.OR or op == IrOp.XOR or op == IrOp.SHL or op == IrOp.SHR or op == IrOp.SAR
+	if (zero and insn.imm == 0) or (op == IrOp.MUL and insn.imm == 1) then
+		insn.op = IrOp.MOV as u16
+		insn.imm = 0
+		insn.src1 = -1
+		insn.src2 = -1
+	end
+end
+
+function _simplify(insn: *IrInsn)
+	local op = insn.op as IrOp
+	if op == IrOp.NOP then
+		insn.flags = insn.flags | IRF_DEAD
+	elseif (op == IrOp.XOR or op == IrOp.SUB) and insn.src0 >= 0 and insn.src0 == insn.src1 then
+		_constant(insn, 0)
+	elseif insn.src1 < 0 and (op ~= IrOp.AND or insn.dst >= 0) then
+		_identity(insn)
+	else
+		_sort(insn)
+	end
+	// Narrow moves also zero-extend, even if both registers coincide.
+	if insn.op == (IrOp.MOV as u16) and insn.width == 64 and insn.dst == insn.src0 then insn.flags = insn.flags | IRF_DEAD end
+end
+
+function _reset(facts: *Facts)
+	for i in 0 ..< 64 do
+		facts.aliases[i] = i as i32
+		facts.widths[i] = 0
+	end
+end
+
+function _forget(facts: *Facts, dst: i32)
+	if not _tracked(dst) then return end
+	for i in 1 ..< 64 do
+		if facts.aliases[i] == dst then facts.aliases[i] = i as i32 end
+	end
+	facts.aliases[dst] = dst
+	facts.widths[dst] = 0
+end
+
+function _fold(insn: *IrInsn, facts: *const Facts)
+	local op = insn.op as IrOp
+	local width = insn.width
+	local mask = _mask(width)
+	if op == IrOp.CONST then
+		insn.imm = insn.imm & mask
+		return
+	end
+	local left = insn.src0
+	local right = insn.src1
+	local known = _tracked(left) and facts.widths[left] >= width
+	local a: u64 = 0
+	if known then a = facts.values[left] & mask end
+	if op == IrOp.MOV then
+		if known then _constant(insn, a)
+		elseif width == 64 and left == insn.dst then insn.flags = insn.flags | IRF_DEAD end
+		return
+	elseif op == IrOp.NEG or op == IrOp.NOT then
+		if known then
+			if op == IrOp.NEG then a = 0 - a else a = ~a end
+			_constant(insn, a & mask)
+		end
+		return
+	end
+	if op ~= IrOp.ADD and op ~= IrOp.SUB and op ~= IrOp.MUL and op ~= IrOp.AND and op ~= IrOp.OR and op ~= IrOp.XOR and op ~= IrOp.SHL and op ~= IrOp.SHR and op ~= IrOp.SAR then return end
+	if left < 0 then return end
+	local b: u64 = 0
+	if right < 0 then
+		b = insn.imm & mask
+		insn.imm = b
+	elseif _tracked(right) and facts.widths[right] >= width then
+		b = facts.values[right] & mask
+	elseif known and op_is_commutative(insn.op as u64) ~= 0 then
+		insn.src0 = right
+		insn.src1 = -1
+		insn.imm = a
+		_identity(insn)
+		return
+	else
+		return
+	end
+	if not known then
+		if right >= 0 then insn.src1 = -1 end
+		insn.imm = b
+		_identity(insn)
+		return
+	end
+	if op == IrOp.ADD then a += b
+	elseif op == IrOp.SUB then a -= b
+	elseif op == IrOp.MUL then a *= b
+	elseif op == IrOp.AND then a = a & b
+	elseif op == IrOp.OR then a = a | b
+	elseif op == IrOp.XOR then a = a ^ b
+	elseif b >= (width as u64) then return
+	elseif op == IrOp.SHL then a = a << b
+	elseif op == IrOp.SHR then a = a >> b
+	else
+		local sign = (1 as u64) << ((width as u64) - 1)
+		local signed = ((a ^ sign) - sign) as i64
+		a = (signed >> (b as i64)) as u64
+	end
+	_constant(insn, a & mask)
+end
+
+function _propagate(insns: *IrInsn, count: u64)
+	local facts: Facts
+	local block: i32 = -1
+	for i in 0 ..< count do
+		local insn = &insns[i]
+		if (insn.flags & IRF_DEAD) ~= 0 then continue end
+		if block ~= (insn.block as i32) then
+			_reset(&facts)
+			block = insn.block as i32
+		end
+		local dst = insn.dst
+		if (insn.flags & IRF_VOLATILE) ~= 0 then
+			_forget(&facts, dst)
+			continue
+		end
+		if insn.op >= (IrOp.CALL as u16) and insn.op ~= (IrOp.ARG as u16) then
+			_reset(&facts)
+			continue
+		end
+		if _tracked(insn.src0) then insn.src0 = facts.aliases[insn.src0] end
+		if _tracked(insn.src1) then insn.src1 = facts.aliases[insn.src1] end
+		if _tracked(insn.src2) then insn.src2 = facts.aliases[insn.src2] end
+		_sort(insn)
+		if _scalar(insn.width) then _fold(insn, &facts) end
+		if insn.op == (IrOp.MOV as u16) and insn.width == 64 and insn.src0 == dst then insn.flags = insn.flags | IRF_DEAD end
+		if not _tracked(dst) or (insn.flags & IRF_DEAD) ~= 0 then continue end
+		_forget(&facts, dst)
+		if insn.op == (IrOp.MOV as u16) and _tracked(insn.src0) then
+			facts.aliases[dst] = insn.src0
+		elseif insn.op == (IrOp.CONST as u16) and _scalar(insn.width) then
+			facts.widths[dst] = insn.width
+			facts.values[dst] = insn.imm
+		end
+	end
+end
+
+function _bit(reg: i32): u64
+	if not _tracked(reg) then return 0 end
+	return (1 as u64) << (reg as u64)
+end
+
+export function normalize_ir(insns: *IrInsn, count: u64): u64
+	if insns == nil or count == 0 then return 0 end
+	for i in 0 ..< count do
+		if (insns[i].flags & (IRF_DEAD | IRF_VOLATILE)) == 0 then _simplify(&insns[i]) end
+	end
+	_propagate(insns, count)
+	// Coalesce a final temporary into the ABI return register before liveness.
+	for i in 1 ..< count - 1 do
+		local move = &insns[i]
+		if move.op ~= (IrOp.MOV as u16) or move.dst ~= (RegRole.RET0 as i32) or move.src0 <= 0 or move.src0 == move.dst then continue end
+		local prev = &insns[i - 1]
+		if ((prev.flags | move.flags) & (IRF_DEAD | IRF_VOLATILE)) == 0 and prev.dst == move.src0 and insns[i + 1].op == (IrOp.RET as u16) then
+			prev.dst = move.dst
+			move.flags = move.flags | IRF_DEAD
+		end
+	end
+	local live = _bit(RegRole.RET0 as i32) | _bit(RegRole.RET1 as i32) | _bit(RegRole.SP as i32)
+	local remaining: u64 = 0
+	local pos = count
+	while pos ~= 0 do
+		pos -= 1
+		local insn = &insns[pos]
+		if (insn.flags & IRF_DEAD) ~= 0 then continue end
+		local op = insn.op as IrOp
+		if op_has_side_effects(insn.op as u64) == 0 and (insn.flags & IRF_VOLATILE) == 0 then
+			local bit = _bit(insn.dst)
+			if bit ~= 0 and (live & bit) == 0 then
+				insn.flags = insn.flags | IRF_DEAD
+				continue
+			end
+			live = live & (~bit)
+		elseif op == IrOp.CALL or op == IrOp.CALL_IND then
+			live = live | 0x7e | _bit(RegRole.SP as i32)
+		elseif op == IrOp.CBR then
+			live = live | _bit(RegRole.FLAGS as i32)
+		end
+		live = live | _bit(insn.src0) | _bit(insn.src1) | _bit(insn.src2)
+		remaining += 1
+	end
+	return remaining
+end
+
+const PRIME: u64 = 0x100000001b3
+
+export function semantic_hash(insns: *const IrInsn, count: u64): u64
+	local hash: u64 = 0xcbf29ce484222325
+	for i in 0 ..< count do
+		local insn = &insns[i]
+		if (insn.flags & IRF_DEAD) ~= 0 then continue end
+		hash = (hash ^ (insn.op as u64)) * PRIME
+		hash = (hash ^ (insn.width as u64)) * PRIME
+		hash = (hash ^ (insn.dst as u32 as u64)) * PRIME
+		hash = (hash ^ (insn.src0 as u32 as u64)) * PRIME
+		hash = (hash ^ (insn.src1 as u32 as u64)) * PRIME
+		hash = (hash ^ (insn.src2 as u32 as u64)) * PRIME
+		hash = (hash ^ insn.imm) * PRIME
+	end
+	return hash
+end
+
+function _summary(insns: *const IrInsn, count: u64): (u64, bool)
+	local live: u64 = 0
+	local unknown = false
+	for i in 0 ..< count do
+		if (insns[i].flags & IRF_DEAD) ~= 0 then continue end
+		live += 1
+		if insns[i].op == (IrOp.UNKNOWN as u16) then unknown = true end
+	end
+	return live, unknown
+end
+
+export function compare_ir_detail(insns_a: *const IrInsn, insns_b: *const IrInsn, counts_packed: u64, out_rep: *EquivReport): u64
+	local na = counts_packed & 0xffffffff
+	local nb = counts_packed >> 32
+	out_rep.hash_a = semantic_hash(insns_a, na)
+	out_rep.hash_b = semantic_hash(insns_b, nb)
+	local total_a, unknown_a = _summary(insns_a, na)
+	local total_b, unknown_b = _summary(insns_b, nb)
+	out_rep.total_a = total_a
+	out_rep.total_b = total_b
+	out_rep.div_va_a = 0
+	out_rep.div_va_b = 0
+	out_rep.matched_ops = 0
+	local i: u64 = 0
+	local j: u64 = 0
+	while true do
+		while i < na and (insns_a[i].flags & IRF_DEAD) ~= 0 do i += 1 end
+		while j < nb and (insns_b[j].flags & IRF_DEAD) ~= 0 do j += 1 end
+		if i == na or j == nb then break end
+		local a = &insns_a[i]
+		local b = &insns_b[j]
+		if a.op ~= b.op or a.width ~= b.width or a.dst ~= b.dst or a.src0 ~= b.src0 or a.src1 ~= b.src1 or a.src2 ~= b.src2 or a.imm ~= b.imm then break end
+		out_rep.matched_ops += 1
+		i += 1
+		j += 1
+	end
+	if i < na or j < nb then
+		if i < na then out_rep.div_va_a = insns_a[i].va end
+		if j < nb then out_rep.div_va_b = insns_b[j].va end
+		out_rep.status = EquivStatus.DIVERGENT as u64
+	elseif unknown_a or unknown_b then
+		out_rep.status = EquivStatus.INCONCLUSIVE as u64
+	else
+		out_rep.status = EquivStatus.NORMALIZED as u64
+	end
+	return out_rep.status
+end
+
+export function compare_ir(insns_a: *const IrInsn, cnt_a: u64, insns_b: *const IrInsn, cnt_b: u64): u64
+	local report: EquivReport
+	return compare_ir_detail(insns_a, insns_b, (cnt_b << 32) | (cnt_a & 0xffffffff), &report)
+end
+
+end

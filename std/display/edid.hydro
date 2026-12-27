@@ -1,0 +1,483 @@
+// std/display/edid.hydro — Layer 1: VESA EDID 1.4 / CEA-861 / DisplayID 2.0 Parser & CVT-RB Calculator
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+// Mode Flags (EdidMode.flags)
+export const MODE_FLAG_INTERLACED: u32 = 0x0001
+export const MODE_FLAG_HSYNC_POS: u32 = 0x0002
+export const MODE_FLAG_VSYNC_POS: u32 = 0x0004
+export const MODE_FLAG_PREFERRED: u32 = 0x0008
+
+// Mode Source Tags (bits 4..7 of EdidMode.flags)
+export const MODE_SRC_DTD: u32 = 0x0010
+export const MODE_SRC_ESTABLISHED: u32 = 0x0020
+export const MODE_SRC_STANDARD: u32 = 0x0030
+export const MODE_SRC_CEA_VIC: u32 = 0x0040
+export const MODE_SRC_DISPLAYID: u32 = 0x0050
+export const MODE_SRC_CVT_RB: u32 = 0x0060
+export const MODE_SRC_MASK: u32 = 0x00F0
+
+// EDID Extension Block Tags
+export const EXT_CEA_861: u8 = 0x02
+export const EXT_DISPLAYID: u8 = 0x70
+
+// CEA-861.3 HDR Static Metadata EOTF Bits
+export const HDR_EOTF_SDR: u8 = 0x01
+export const HDR_EOTF_HDR: u8 = 0x02
+export const HDR_EOTF_PQ: u8 = 0x04
+export const HDR_EOTF_HLG: u8 = 0x08
+
+export struct EdidMode
+	width: u16
+	height: u16
+	refresh_mhz: u32
+	pixel_clock_khz: u32
+	h_total: u16
+	v_total: u16
+	h_sync_start: u16
+	h_sync_end: u16
+	v_sync_start: u16
+	v_sync_end: u16
+	flags: u32
+end
+
+const assert(sizeof(EdidMode) == 28)
+
+export struct EdidInfo
+	valid: u8
+	version_major: u8
+	version_minor: u8
+	bpc: u8
+	mfg_id: [4]u8
+	product_code: u16
+	width_mm: u16
+	height_mm: u16
+	width_cm: u8
+	height_cm: u8
+	serial_num: u32
+	is_digital: u8
+	ext_count: u8
+	has_hdr_static: u8
+	hdr_eotf_mask: u8
+	max_cll: u8
+	max_fall: u8
+	colorimetry_mask: u16
+	name: [14]u8
+	serial_str: [14]u8
+	pref_mode: EdidMode
+	mode_count: u32
+end
+
+const assert(sizeof(EdidInfo) == 88)
+
+// Internal Contracts
+
+region rodata, align=8
+asm [=[
+	// VESA Established Timings (17 entries * 8B: width, height, hz, byte_off, bit_mask, 0)
+_est_timings:
+	word 720, 400
+	byte 70, 0, 0x80, 0
+	word 720, 400
+	byte 88, 0, 0x40, 0
+	word 640, 480
+	byte 60, 0, 0x20, 0
+	word 640, 480
+	byte 67, 0, 0x10, 0
+	word 640, 480
+	byte 72, 0, 0x08, 0
+	word 640, 480
+	byte 75, 0, 0x04, 0
+	word 800, 600
+	byte 56, 0, 0x02, 0
+	word 800, 600
+	byte 60, 0, 0x01, 0
+	word 800, 600
+	byte 72, 1, 0x80, 0
+	word 800, 600
+	byte 75, 1, 0x40, 0
+	word 832, 624
+	byte 75, 1, 0x20, 0
+	word 1024, 768
+	byte 87, 1, 0x10, 0
+	word 1024, 768
+	byte 60, 1, 0x08, 0
+	word 1024, 768
+	byte 70, 1, 0x04, 0
+	word 1024, 768
+	byte 75, 1, 0x02, 0
+	word 1280, 1024
+	byte 75, 1, 0x01, 0
+	word 1152, 870
+	byte 75, 2, 0x80, 0
+	word 0, 0
+	byte 0, 0, 0, 0
+
+	// CEA-861 Standard VIC Table (8B entries: width, height, vic, hz, 0, 0)
+_cea_vic_table:
+	word 640, 480
+	byte 1, 60, 0, 0
+	word 720, 480
+	byte 2, 60, 0, 0
+	word 720, 480
+	byte 3, 60, 0, 0
+	word 1280, 720
+	byte 4, 60, 0, 0
+	word 1920, 1080
+	byte 16, 60, 0, 0
+	word 720, 576
+	byte 17, 50, 0, 0
+	word 720, 576
+	byte 18, 50, 0, 0
+	word 1280, 720
+	byte 19, 50, 0, 0
+	word 1920, 1080
+	byte 31, 50, 0, 0
+	word 1920, 1080
+	byte 32, 24, 0, 0
+	word 1920, 1080
+	byte 33, 25, 0, 0
+	word 1920, 1080
+	byte 34, 30, 0, 0
+	word 1920, 1080
+	byte 63, 120, 0, 0
+	word 3840, 2160
+	byte 93, 24, 0, 0
+	word 3840, 2160
+	byte 94, 25, 0, 0
+	word 3840, 2160
+	byte 95, 30, 0, 0
+	word 3840, 2160
+	byte 96, 50, 0, 0
+	word 3840, 2160
+	byte 97, 60, 0, 0
+	word 4096, 2160
+	byte 98, 24, 0, 0
+	word 4096, 2160
+	byte 100, 30, 0, 0
+	word 4096, 2160
+	byte 101, 50, 0, 0
+	word 4096, 2160
+	byte 102, 60, 0, 0
+	word 3840, 2160
+	byte 117, 100, 0, 0
+	word 3840, 2160
+	byte 118, 120, 0, 0
+	word 0, 0
+	byte 0, 0, 0, 0
+
+	// DisplayID 2.0 Type VIII Common DMT Timing Codes (8B entries: width, height, code, hz, 0, 0)
+_dmt_table:
+	word 640, 480
+	byte 0x04, 60, 0, 0
+	word 800, 600
+	byte 0x09, 60, 0, 0
+	word 1024, 768
+	byte 0x10, 60, 0, 0
+	word 1280, 1024
+	byte 0x23, 60, 0, 0
+	word 1920, 1080
+	byte 0x52, 60, 0, 0
+	word 1280, 720
+	byte 0x55, 60, 0, 0
+	word 0, 0
+	byte 0, 0, 0, 0
+]=]
+end
+
+struct Timing
+	width: u16
+	height: u16
+	code: u8
+	rate: u8
+	mask: u8
+	_pad: u8
+end
+
+struct Modes
+	data: *EdidMode
+	count: usize
+	limit: usize
+end
+
+region text, align=16
+
+export function verify_block(block128: *const u8): bool
+	if block128 == nil then return false end
+	local sum: u32 = 0
+	for i in 0 ..< 128 do sum += block128[i] as u32 end
+	return (sum & 255) == 0
+end
+
+function _refresh(m: *EdidMode)
+	local pixels = (m.h_total as u64) * (m.v_total as u64)
+	m.refresh_mhz = ((m.pixel_clock_khz as u64) * 1000000 / pixels) as u32
+end
+
+export function cvt_rb(width: u32, height: u32, refresh_hz: u32, out_mode: *EdidMode): bool
+	if out_mode == nil or width < 64 or width > 16384 or height < 64 or height > 16384 or refresh_hz == 0 or refresh_hz > 1000 then return false end
+	// CVT-RB v2: allow 460 us of blanking, at least 15 scan lines.
+	local period = (1000000000 / refresh_hz - 460000) / height
+	local blank = (460000 + period - 1) / period
+	if blank < 15 then blank = 15 end
+	local vertical = height + blank
+	local horizontal = width + 80
+	if vertical > 65535 then return false end
+	out_mode.width = width as u16
+	out_mode.height = height as u16
+	out_mode.h_total = horizontal as u16
+	out_mode.v_total = vertical as u16
+	out_mode.h_sync_start = (width + 8) as u16
+	out_mode.h_sync_end = (width + 40) as u16
+	out_mode.v_sync_start = (vertical - 14) as u16
+	out_mode.v_sync_end = (vertical - 6) as u16
+	out_mode.flags = MODE_SRC_CVT_RB | MODE_FLAG_HSYNC_POS
+	out_mode.pixel_clock_khz = (((horizontal as u64) * (vertical as u64) * (refresh_hz as u64) + 500) / 1000) as u32
+	_refresh(out_mode)
+	return true
+end
+
+function _append(modes: *Modes, mode: *const EdidMode)
+	if modes.data == nil or modes.count >= modes.limit then return end
+	modes.data[modes.count] = mode.*
+	modes.count += 1
+end
+
+function _generated(modes: *Modes, w: u32, h: u32, rate: u32, source: u32)
+	local m: EdidMode
+	if cvt_rb(w, h, rate, &m) then
+		m.flags = (m.flags & 15) | source
+		_append(modes, &m)
+	end
+end
+
+function _lookup(modes: *Modes, table: *const Timing, code: u8, source: u32)
+	local i: usize = 0
+	while table[i].width ~= 0 do
+		if table[i].code == code then
+			_generated(modes, table[i].width as u32, table[i].height as u32, table[i].rate as u32, source)
+			return
+		end
+		i += 1
+	end
+end
+
+function _text(dst: *u8, src: *const u8)
+	local used: usize = 0
+	for i in 0 ..< 13 do
+		if src[i] == 0 or src[i] == 10 then break end
+		dst[i] = src[i]
+		if src[i] ~= 32 then used = (i as usize) + 1 end
+	end
+	dst[used] = 0
+end
+
+function _high(low: u8, pair: u8): u16
+	return (low as u16) | (((pair & 0xf0) as u16) << 4)
+end
+
+function _low(low: u8, pair: u8): u16
+	return (low as u16) | (((pair & 15) as u16) << 8)
+end
+
+function _dtd(d: *const u8, m: *EdidMode): bool
+	m.pixel_clock_khz = ((d as *const u16)[0] as u32) * 10
+	m.width = _high(d[2], d[4])
+	m.height = _high(d[5], d[7])
+	m.h_total = m.width + _low(d[3], d[4])
+	m.v_total = m.height + _low(d[6], d[7])
+	if m.pixel_clock_khz == 0 or m.h_total == 0 or m.v_total == 0 then return false end
+	local extra = d[11] as u16
+	m.h_sync_start = m.width + (d[8] as u16) + ((extra & 0xc0) << 2)
+	m.h_sync_end = m.h_sync_start + (d[9] as u16) + ((extra & 0x30) << 4)
+	m.v_sync_start = m.height + ((d[10] >> 4) as u16) + ((extra & 12) << 2)
+	m.v_sync_end = m.v_sync_start + ((d[10] & 15) as u16) + ((extra & 3) << 4)
+	m.flags = MODE_SRC_DTD
+	if (d[17] & 128) ~= 0 then m.flags = m.flags | MODE_FLAG_INTERLACED end
+	if (d[17] & 24) == 24 then m.flags = m.flags | ((d[17] & 6) as u32) end
+	_refresh(m)
+	return true
+end
+
+function _base_modes(b: *const u8, info: *EdidInfo, modes: *Modes)
+	local m: EdidMode
+	for i in 0 ..< 4 do
+		local d = &b[i * 18 + 54]
+		if (d as *const u16)[0] ~= 0 then
+			if _dtd(d, &m) then
+				if info.pref_mode.pixel_clock_khz == 0 then
+					m.flags = m.flags | MODE_FLAG_PREFERRED
+					info.pref_mode = m
+					local w = _high(d[12], d[14])
+					local h = _low(d[13], d[14])
+					if w ~= 0 and h ~= 0 then
+						info.width_mm = w
+						info.height_mm = h
+					end
+				end
+				_append(modes, &m)
+			end
+		elseif d[2] == 0 then
+			if d[3] == 0xfc then _text(&info.name[0], &d[5]) end
+			if d[3] == 0xff then _text(&info.serial_str[0], &d[5]) end
+		end
+	end
+	local established: *const Timing = nil
+	asm portable (out(table = established @ abi.ret0), clobber()) [=[
+		addr @table, _est_timings
+	]=]
+	local i: usize = 0
+	while established[i].width ~= 0 do
+		local t = &established[i]
+		if (b[t.rate + 35] & t.mask) ~= 0 then
+			_generated(modes, t.width as u32, t.height as u32, t.code as u32, MODE_SRC_ESTABLISHED)
+		end
+		i += 1
+	end
+	for k in 0 ..< 8 do
+		local a = b[k * 2 + 38]
+		local second = b[k * 2 + 39]
+		if a == 0 or (a == 1 and second == 1) then continue end
+		local width = ((a as u32) + 31) * 8
+		local height = width * 9 / 16
+		match second >> 6
+			when 0 then height = width * 10 / 16
+			when 1 then height = width * 3 / 4
+			when 2 then height = width * 4 / 5
+		end
+		_generated(modes, width, height, ((second & 63) as u32) + 60, MODE_SRC_STANDARD)
+	end
+end
+
+function _cea(b: *const u8, info: *EdidInfo, modes: *Modes)
+	local stop = b[2] as usize
+	if stop < 4 or stop > 127 then return end
+	local vic: *const Timing = nil
+	asm portable (out(table = vic @ abi.ret0), clobber()) [=[
+		addr @table, _cea_vic_table
+	]=]
+	local pos: usize = 4
+	while pos < stop do
+		local tag = b[pos] >> 5
+		local size = (b[pos] & 31) as usize
+		pos += 1
+		if size > stop - pos then break end
+		local d = &b[pos]
+		if tag == 2 then
+			for i in 0 ..< size do
+				local code = d[i]
+				local source = MODE_SRC_CEA_VIC
+				if code >= 129 and code <= 192 then
+					code -= 128
+					source = source | MODE_FLAG_PREFERRED
+				end
+				_lookup(modes, vic, code, source)
+			end
+		elseif tag == 7 and size >= 3 then
+			if d[0] == 5 then
+				info.colorimetry_mask = (&d[1] as *const u16)[0]
+			elseif d[0] == 6 then
+				info.has_hdr_static = 1
+				info.hdr_eotf_mask = d[1]
+				if size >= 4 then info.max_cll = d[3] end
+				if size >= 5 then info.max_fall = d[4] end
+			end
+		end
+		pos += size
+	end
+	pos = stop
+	while pos <= 109 do
+		local m: EdidMode
+		if (&b[pos] as *const u16)[0] == 0 then break end
+		if _dtd(&b[pos], &m) then _append(modes, &m) end
+		pos += 18
+	end
+end
+
+function _type_vii(d: *const u8, modes: *Modes)
+	local words = d as *const u16
+	local m: EdidMode
+	m.pixel_clock_khz = ((d as *const u32)[0] & 0xffffff) + 1
+	m.width = words[2] + 1
+	m.h_total = m.width + words[3] + 1
+	m.h_sync_start = m.width + (words[4] & 0x7fff) + 1
+	m.h_sync_end = m.h_sync_start + words[5] + 1
+	m.height = words[6] + 1
+	m.v_total = m.height + words[7] + 1
+	m.v_sync_start = m.height + (words[8] & 0x7fff) + 1
+	m.v_sync_end = m.v_sync_start + words[9] + 1
+	m.flags = MODE_SRC_DISPLAYID
+	if (d[3] & 128) ~= 0 then m.flags = m.flags | MODE_FLAG_PREFERRED end
+	if (d[3] & 16) ~= 0 then m.flags = m.flags | MODE_FLAG_INTERLACED end
+	if (d[9] & 128) ~= 0 then m.flags = m.flags | MODE_FLAG_HSYNC_POS end
+	if (d[17] & 128) ~= 0 then m.flags = m.flags | MODE_FLAG_VSYNC_POS end
+	_refresh(&m)
+	_append(modes, &m)
+end
+
+function _display_id(b: *const u8, modes: *Modes)
+	local stop = (b[2] as usize) + 5
+	if stop > 126 then return end
+	local sum: u32 = 0
+	for i in 1 ..< stop + 1 do sum += b[i] as u32 end
+	if (sum & 255) ~= 0 then return end
+	local dmt: *const Timing = nil
+	asm portable (out(table = dmt @ abi.ret0), clobber()) [=[
+		addr @table, _dmt_table
+	]=]
+	local pos: usize = 5
+	while pos + 3 <= stop do
+		local tag = b[pos]
+		local limit = pos + 3 + (b[pos + 2] as usize)
+		if limit > stop then break end
+		pos += 3
+		if tag == 0x22 then
+			while pos + 20 <= limit do
+				_type_vii(&b[pos], modes)
+				pos += 20
+			end
+		elseif tag == 0x23 then
+			for i in pos ..< limit do _lookup(modes, dmt, b[i], MODE_SRC_DISPLAYID) end
+		end
+		pos = limit
+	end
+end
+
+export function parse(buf: *const u8, len: usize, out_info: *EdidInfo, out_modes: *EdidMode, max_modes: usize): bool
+	if buf == nil or len < 128 or out_info == nil then return false end
+	out_info.* = { ..0 }
+	if (buf as *const u64)[0] ~= 0x00ffffffffffff00 or not verify_block(buf) then return false end
+	out_info.version_major = buf[18]
+	out_info.version_minor = buf[19]
+	local id = ((buf[8] as u16) << 8) | (buf[9] as u16)
+	out_info.mfg_id[0] = (((id >> 10) & 31) + 64) as u8
+	out_info.mfg_id[1] = (((id >> 5) & 31) + 64) as u8
+	out_info.mfg_id[2] = ((id & 31) + 64) as u8
+	out_info.product_code = (&buf[10] as *const u16)[0]
+	out_info.serial_num = (&buf[12] as *const u32)[0]
+	out_info.is_digital = buf[20] >> 7
+	local depth = (buf[20] >> 4) & 7
+	if out_info.is_digital ~= 0 and buf[19] >= 4 and depth > 0 and depth < 7 then out_info.bpc = 4 + depth * 2 end
+	out_info.width_cm = buf[21]
+	out_info.height_cm = buf[22]
+	out_info.width_mm = (buf[21] as u16) * 10
+	out_info.height_mm = (buf[22] as u16) * 10
+	out_info.ext_count = buf[126]
+	local modes: Modes = { data = out_modes, limit = max_modes, ..0 }
+	_base_modes(buf, out_info, &modes)
+	local blocks = len / 128
+	for i in 1 ..< (buf[126] as usize) + 1 do
+		if i >= blocks then break end
+		local b = &buf[i * 128]
+		if not verify_block(b) then continue end
+		if b[0] == EXT_CEA_861 then _cea(b, out_info, &modes)
+		elseif b[0] == EXT_DISPLAYID then _display_id(b, &modes) end
+	end
+	out_info.mode_count = modes.count as u32
+	out_info.valid = 1
+	return true
+end
+
+end

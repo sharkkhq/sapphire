@@ -69,12 +69,12 @@ EOF
 
 check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt "$TMP/check_all.asm" 2>&1)
 echo "$check_out"
-# Contracts: mem (7) + edid (7) + dpcd (4) + intel (17) = 35
-if [ "$(printf '%s\n' "$check_out" | grep -c '36 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
-	echo "FAIL: expected '36 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
+# Include the generated Hydro helper contracts in the combined proof.
+if [ "$(printf '%s\n' "$check_out" | grep -c '^# check summary: 50 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
+	echo "FAIL: expected '50 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
 	exit 1
 fi
-echo "PASS: 35/35 contracts PROVEN (105/105 across 3 targets) with 0 violated, 0 unproven, 0 findings!"
+echo "PASS: 50/50 contracts PROVEN (150/150 across 3 targets) with 0 violated, 0 unproven, 0 findings!"
 
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing std/display/intel.asm ==="

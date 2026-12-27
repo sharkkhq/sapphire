@@ -82,12 +82,12 @@ EOF
 
 check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt "$TMP/check_all.asm" 2>&1)
 echo "$check_out"
-# Contracts: edid (3 public + 4 internal = 7) + dpcd (4) + desc (3) + xhci (4) + hid (4) = 22
-if [ "$(printf '%s\n' "$check_out" | grep -c '22 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
-	echo "FAIL: expected '22 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
+# Contracts: edid (15) + dpcd (4) + desc (3) + xhci (4) + hid (5) = 31
+if [ "$(printf '%s\n' "$check_out" | grep -c '^# check summary: 31 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
+	echo "FAIL: expected '31 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
 	exit 1
 fi
-echo "PASS: 22/22 contracts PROVEN (66/66 across 3 targets) with 0 violated, 0 unproven, 0 findings!"
+echo "PASS: 31/31 contracts PROVEN (93/93 across 3 targets) with 0 violated, 0 unproven, 0 findings!"
 
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 5 Modules ==="

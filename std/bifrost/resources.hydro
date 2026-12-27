@@ -1,0 +1,159 @@
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+
+region text, align=16
+
+asm [=[
+// Indexed by Format. Check each row position so enum edits cannot silently change the mapping.
+align 4
+_formats:
+	assert $ - _formats == bt.Format.NONE * bt.FormatInfo.SIZE
+	byte 1, 1, 0, 0
+	dword 0
+	assert $ - _formats == bt.Format.RGBA8 * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.BGRA8 * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.RGBA16F * bt.FormatInfo.SIZE
+	byte 1, 1, 8, 0
+	dword 0
+	assert $ - _formats == bt.Format.RGBA32F * bt.FormatInfo.SIZE
+	byte 1, 1, 16, 0
+	dword 0
+	assert $ - _formats == bt.Format.R32U * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.D32F * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.R8 * bt.FormatInfo.SIZE
+	byte 1, 1, 1, 0
+	dword 0
+	assert $ - _formats == bt.Format.R32F * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.RG16F * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.RGBA8_SRGB * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 1
+	dword 0
+	assert $ - _formats == bt.Format.RGBA8_SNORM * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.BC1 * bt.FormatInfo.SIZE
+	byte 4, 4, 8, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC1_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 8, 1
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC3 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC3_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 1
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC4 * bt.FormatInfo.SIZE
+	byte 4, 4, 8, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC5 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC6H_UF16 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC7 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC7_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 1
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.ASTC_4X4 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.ASTC
+	assert $ - _formats == bt.Format.ASTC_4X4_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 1
+	dword bt.CapFlags.ASTC
+	assert $ - _formats == bt.Format.BC2 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC2_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 1
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC4_SNORM * bt.FormatInfo.SIZE
+	byte 4, 4, 8, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC5_SNORM * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC6H_SF16 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+
+	assert $ - _formats == bt.Format.RGB10A2 * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.R11G11B10F * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.FORMAT_COUNT * bt.FormatInfo.SIZE
+]=]
+
+export function format_info(fmt: u32): *const bt.FormatInfo
+	if fmt == 0 or fmt >= bt.FORMAT_COUNT then return nil end
+	local formats: *const bt.FormatInfo = nil
+	asm portable (out(base = formats @ abi.ret0), clobber()) [=[
+		addr.near @base, _formats
+	]=]
+	return &formats[fmt]
+end
+
+export function _copy(dst: *u8, src: *const u8, len: usize)
+	local target = dst as *u64
+	local source = src as *const u64
+	for i in 0 ..< len / 8 do target[i] = source[i] end
+	for i in (len / 8) * 8 ..< len do dst[i] = src[i] end
+end
+
+export function bind_programs(out: *bt.Program, stages: *const bt.Program, count: u32): i32
+	if count == 0 then return 0 end
+	if out == nil or stages == nil then return -1 end
+	for i in 0 ..< count do
+		out[i] = stages[i]
+		// Static code pointers are relative to the source field, not the program base.
+		out[i].code_ptr = (&stages[i].code_ptr as u64) + stages[i].code_ptr
+	end
+	return 0
+end
+
+export function linear_mip_total_bytes(fmt: u32, width: u32, height: u32, layout: u64): u64
+	local info = format_info(fmt)
+	if info == nil then return 0 end
+	local levels = layout >> 32
+	local alignment = layout & 0xffffffff
+	if levels == 0 then levels = 1 end
+	if alignment == 0 then alignment = 16 end
+	local w = width as u64
+	local h = height as u64
+	local total: u64 = 0
+	while levels > 0 do
+		local cols = w
+		local rows = h
+		if info.block_width == 4 then
+			cols = (w + 3) >> 2
+			rows = (h + 3) >> 2
+		end
+		local pitch = (cols * (info.bytes_per_block as u64) + alignment - 1) & (0 - alignment)
+		if w <= 1 and h <= 1 then return total + pitch * rows * levels end
+		total += pitch * rows
+		if w > 1 then w = w >> 1 end
+		if h > 1 then h = h >> 1 end
+		levels -= 1
+	end
+	return total
+end
+
+end

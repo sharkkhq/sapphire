@@ -1,0 +1,221 @@
+// std/storage/zip.hydro — Layer 1: ZIP Archive Container Codec (Local Header / CD / EOCD)
+// Dependencies: none (genuinely freestanding, 0 bytes on import, pin-safe)
+// Composes cleanly with std/hash/crc32.asm and std/compress/deflate.asm.
+// Regions: text
+
+module_version 1, 0, 0
+
+export const SIG_LOCAL: u32 = 0x04034b50
+export const SIG_CD: u32 = 0x02014b50
+export const SIG_EOCD: u32 = 0x06054b50
+export const METHOD_STORE: usize = 0
+export const METHOD_DEFLATE: usize = 8
+
+export const LOCAL_HDR_SIZE: usize = 30
+export const CD_HDR_SIZE: usize = 46
+export const EOCD_SIZE: usize = 22
+export const MAX_EOCD_SCAN: usize = 65557
+
+const _ZIP_VER_20: u16 = 20
+
+export struct ZipEocd
+	cd_off: u32
+	cd_size: u32
+	total_entries: u16
+	disk_entries: u16
+	comment_len: u16
+	_pad: u16
+	eocd_off: u64
+end
+
+const assert(sizeof(ZipEocd) == 24)
+const assert(offsetof(ZipEocd, cd_off) == 0)
+const assert(offsetof(ZipEocd, cd_size) == 4)
+const assert(offsetof(ZipEocd, total_entries) == 8)
+const assert(offsetof(ZipEocd, disk_entries) == 10)
+const assert(offsetof(ZipEocd, comment_len) == 12)
+const assert(offsetof(ZipEocd, eocd_off) == 16)
+
+export struct ZipEntry
+	name_ptr: *const u8
+	name_len: u64
+	data_ptr: *const u8
+	comp_size: u64
+	uncomp_size: u64
+	local_hdr_off: u64
+	next_cd_off: u64
+	crc32: u32
+	method: u16
+	flags: u16
+	dos_time: u16
+	dos_date: u16
+	_pad: u32
+end
+
+const assert(sizeof(ZipEntry) == 72)
+const assert(offsetof(ZipEntry, name_ptr) == 0)
+const assert(offsetof(ZipEntry, name_len) == 8)
+const assert(offsetof(ZipEntry, data_ptr) == 16)
+const assert(offsetof(ZipEntry, comp_size) == 24)
+const assert(offsetof(ZipEntry, uncomp_size) == 32)
+const assert(offsetof(ZipEntry, local_hdr_off) == 40)
+const assert(offsetof(ZipEntry, next_cd_off) == 48)
+const assert(offsetof(ZipEntry, crc32) == 56)
+const assert(offsetof(ZipEntry, method) == 60)
+const assert(offsetof(ZipEntry, flags) == 62)
+const assert(offsetof(ZipEntry, dos_time) == 64)
+const assert(offsetof(ZipEntry, dos_date) == 66)
+
+struct FileFields, packed
+	version: u16
+	flags: u16
+	method: u16
+	time: u16
+	date: u16
+	checksum: u32
+	compressed: u32
+	original: u32
+	name_len: u16
+	extra_len: u16
+end
+
+struct Directory, packed
+	signature: u32
+	creator: u16
+	file: FileFields
+	comment_len: u16
+	disk: u16
+	internal: u16
+	external: u32
+	offset: u32
+end
+
+struct Trailer, packed
+	signature: u32
+	disk: u32
+	entries: u16
+	total: u16
+	size: u32
+	offset: u32
+	comment_len: u16
+end
+
+const assert(sizeof(FileFields) + 4 == LOCAL_HDR_SIZE)
+const assert(sizeof(Directory) == CD_HDR_SIZE)
+const assert(sizeof(Trailer) == EOCD_SIZE)
+
+region text, align=16
+
+export function find_eocd(buf: *const u8, len: usize, out: *ZipEocd): bool
+	if buf == nil or out == nil or len < EOCD_SIZE then return false end
+	local pos = len - EOCD_SIZE
+	while len - pos <= MAX_EOCD_SCAN do
+		local t = &buf[pos] as *const Trailer
+		if t.signature == SIG_EOCD and (t.comment_len as usize) == len - pos - EOCD_SIZE and t.disk == 0 and t.entries == t.total and (t.offset as usize) + (t.size as usize) <= pos then
+			out.cd_off = t.offset
+			out.cd_size = t.size
+			out.total_entries = t.total
+			out.disk_entries = t.entries
+			out.comment_len = t.comment_len
+			out._pad = 0
+			out.eocd_off = pos as u64
+			return true
+		end
+		if pos == 0 then break end
+		pos -= 1
+	end
+	return false
+end
+
+export function next_cd_entry(buf: *const u8, len: usize, cd_off: usize, out: *ZipEntry): bool
+	if buf == nil or out == nil or cd_off > len or len - cd_off < CD_HDR_SIZE then return false end
+	local d = &buf[cd_off] as *const Directory
+	if d.signature ~= SIG_CD then return false end
+	local size = CD_HDR_SIZE + (d.file.name_len as usize) + (d.file.extra_len as usize) + (d.comment_len as usize)
+	if size > len - cd_off then return false end
+	local offset = d.offset as usize
+	if offset > len or len - offset < LOCAL_HDR_SIZE then return false end
+	if (&buf[offset] as *const u32)[0] ~= SIG_LOCAL then return false end
+	local file = &buf[offset + 4] as *const FileFields
+	local start = offset + LOCAL_HDR_SIZE + (file.name_len as usize) + (file.extra_len as usize)
+	if start > len or (d.file.compressed as usize) > len - start then return false end
+	out.name_ptr = &buf[cd_off + CD_HDR_SIZE]
+	out.name_len = d.file.name_len as u64
+	out.next_cd_off = (cd_off + size) as u64
+	out.local_hdr_off = offset as u64
+	out.data_ptr = &buf[start]
+	out.comp_size = d.file.compressed as u64
+	out.uncomp_size = d.file.original as u64
+	out.crc32 = d.file.checksum
+	out.method = d.file.method
+	out.flags = d.file.flags
+	out.dos_time = d.file.time
+	out.dos_date = d.file.date
+	out._pad = 0
+	return true
+end
+
+function _header(dst: *u8, space: usize, entry: *const ZipEntry, directory: bool): usize
+	if dst == nil or entry == nil then return 0 end
+	if entry.name_len > 65535 or (entry.name_len ~= 0 and entry.name_ptr == nil) then return 0 end
+	if entry.comp_size > 0xffffffff or entry.uncomp_size > 0xffffffff then return 0 end
+	local size = LOCAL_HDR_SIZE
+	if directory then
+		if entry.local_hdr_off > 0xffffffff then return 0 end
+		size = CD_HDR_SIZE
+	end
+	local total = size + (entry.name_len as usize)
+	if space < total then return 0 end
+	local file = &dst[4] as *FileFields
+	if directory then
+		local d = dst as *Directory
+		d.signature = SIG_CD
+		d.creator = _ZIP_VER_20
+		d.comment_len = 0
+		d.disk = 0
+		d.internal = 0
+		d.external = 0
+		d.offset = entry.local_hdr_off as u32
+		file = &d.file
+	else
+		local signature = dst as *u32
+		signature[0] = SIG_LOCAL
+	end
+	file.version = _ZIP_VER_20
+	file.flags = entry.flags
+	file.method = entry.method
+	file.time = entry.dos_time
+	file.date = entry.dos_date
+	file.checksum = entry.crc32
+	file.compressed = entry.comp_size as u32
+	file.original = entry.uncomp_size as u32
+	file.name_len = entry.name_len as u16
+	file.extra_len = 0
+	for i in 0 ..< (entry.name_len as usize) do dst[size + i] = entry.name_ptr[i] end
+	return total
+end
+
+export function write_local_header(dst: *u8, dst_cap: usize, entry: *const ZipEntry): (usize, bool)
+	local n = _header(dst, dst_cap, entry, false)
+	return n, n ~= 0
+end
+
+export function write_cd_header(dst: *u8, dst_cap: usize, entry: *const ZipEntry): (usize, bool)
+	local n = _header(dst, dst_cap, entry, true)
+	return n, n ~= 0
+end
+
+export function write_eocd(dst: *u8, dst_cap: usize, eocd: *const ZipEocd): (usize, bool)
+	if dst == nil or eocd == nil or dst_cap < EOCD_SIZE or eocd.disk_entries ~= eocd.total_entries then return 0, false end
+	local t = dst as *Trailer
+	t.signature = SIG_EOCD
+	t.disk = 0
+	t.entries = eocd.total_entries
+	t.total = eocd.total_entries
+	t.size = eocd.cd_size
+	t.offset = eocd.cd_off
+	t.comment_len = 0
+	return EOCD_SIZE, true
+end
+
+end

@@ -1,0 +1,579 @@
+// std/display/intel.hydro — Layer 1: Freestanding Intel Gen9–Xe3 Display Engine Core
+// Covers Gen9 (Skylake–Comet/Broxton/Apollo/Gemini/Amber Lake), Gen11 (Ice/Elkhart/Jasper Lake),
+// Gen12 (Tiger/Rocket/Alder/Raptor Lake, DG1), Xe (Arc Alchemist/Meteor/Arrow Lake),
+// Xe2 (Lunar Lake, Arc Battlemage), and Xe3 (Panther Lake/Wildcat Lake/Nova Lake-U).
+// Note: GOP Universal Plane display floor is Gen9 Skylake (0x19xx); Gen8 Broadwell
+// (0x16xx) uses legacy byte stride (DSPASTRIDE) rather than 64B Universal Plane stride (<< 6).
+// Implements zero-modeset UEFI GOP pipe/plane discovery (Pipes A–C on Gen9/11, A–D on Gen12+),
+// atomic VBlank page-flip, PCH GMBUS I2C EDID read, DisplayPort AUX I2C-over-AUX EDID read
+// (with DEFER retry), and DPCD native read, feeding `std/display/edid.asm` & `std/display/dpcd.asm`.
+// Dependencies: std/abi/pci.asm, std/mem.asm, std/display/edid.asm, std/display/dpcd.asm
+// Regions: text (0 bytes on import, zero hidden globals, --no-simd, pin-safe)
+
+module_version 1, 0, 0
+
+import "std/abi/pci.asm" as pci
+import "std/mem.asm" as mem
+import "std/display/edid.asm" as edid
+import "std/display/dpcd.asm" as dpcd
+
+// Status / Error Codes
+export const OK: i64 = 0
+export const ERR_INVALID: i64 = -1
+export const ERR_RANGE: i64 = -2
+export const ERR_NOT_FOUND: i64 = -3
+export const ERR_IO: i64 = -4
+export const ERR_TIMEOUT: i64 = -5
+export const ERR_BUSY: i64 = -6
+
+// PCI Identification & Display Generations
+export const PCI_VENDOR_ID: u32 = 0x8086
+
+export const GEN_UNKNOWN: u32 = 0 // advise:ignore enum-opportunity
+export const GEN_9: u32 = 1 // Skylake, Kaby Lake, Coffee/Comet Lake, Broxton/Apollo/Gemini/Amber Lake
+export const GEN_11: u32 = 2 // Ice Lake, Elkhart Lake, Jasper Lake
+export const GEN_12: u32 = 3 // Tiger Lake, Rocket Lake, Alder Lake, Raptor Lake, DG1
+export const GEN_XE: u32 = 4 // Arc Alchemist, Meteor Lake, Arrow Lake
+export const GEN_XE2: u32 = 5 // Lunar Lake (LNL), Arc Battlemage (BMG)
+export const GEN_XE3: u32 = 6 // Panther Lake (PTL), Wildcat Lake (WCL), Nova Lake-U (NVL-U)
+
+// Display MMIO Register Offsets (within BAR0 GTTMMADR first 2 MiB)
+export const GTTMMADR_MAP_BYTES: u32 = 0x00200000
+
+// Pipe & Primary Plane 1 Registers (Pipes A=0, B=1, C=2, D=3; stride 0x1000)
+// Gen9/Gen11 expose 3 pipes (A..C); Gen12+ (Gen12/Xe/Xe2/Xe3) expose 4 pipes (A..D).
+export const PIPE_COUNT_GEN9: u32 = 3
+export const PIPE_COUNT: u32 = 4
+export const PIPE_STRIDE: u32 = 0x1000
+
+export const REG_PIPESRC_BASE: u32 = 0x6001c // (h_active - 1) << 16 | (v_active - 1)
+export const REG_PIPECONF_BASE: u32 = 0x70008 // bit 31 = PIPECONF_ENABLE
+export const REG_PIPE_FRMCOUNT_BASE: u32 = 0x70040 // PIPE_FRMCOUNT_G4X VBlank frame counter
+export const REG_PLANE_CTL_BASE: u32 = 0x70180 // Universal Primary Plane 1 control
+export const REG_PLANE_STRIDE_BASE: u32 = 0x70188 // Primary Plane 1 stride (64B chunks when linear)
+export const REG_PLANE_SURF_BASE: u32 = 0x7019c // Primary Plane 1 GGTT surface address (arms flip)
+export const REG_PLANE_SURFLIVE_BASE: u32 = 0x701ac // Primary Plane 1 live latched GGTT surface address
+
+export const PIPECONF_ENABLE: u32 = 0x80000000 // bit 31
+export const PIPECONF_STATE: u32 = 0x40000000 // bit 30
+export const PLANE_CTL_ENABLE: u32 = 0x80000000 // bit 31
+export const PLANE_SURF_ADDR_MASK: u32 = 0xfffff000 // 4 KiB-aligned 32-bit GGTT surface address
+
+// PCH GMBUS I2C Registers (0xC5100..0xC5120)
+export const REG_GMBUS0: u32 = 0xc5100 // Clock / Pin Pair Select
+export const REG_GMBUS1: u32 = 0xc5104 // Command / Status
+export const REG_GMBUS2: u32 = 0xc5108 // Status
+export const REG_GMBUS3: u32 = 0xc510c // Data Buffer (4 bytes LE)
+export const REG_GMBUS4: u32 = 0xc5110 // Interrupt Mask
+export const REG_GMBUS5: u32 = 0xc5120 // 2-Byte Index
+
+export const GMBUS_PIN_MASK: u32 = 0x1f
+export const GMBUS_SW_CLR_INT: u32 = 0x80000000 // bit 31
+export const GMBUS_SW_RDY: u32 = 0x40000000 // bit 30
+export const GMBUS_CYCLE_WAIT: u32 = 0x02000000 // bit 25 (1 << 25)
+export const GMBUS_CYCLE_INDEX: u32 = 0x04000000 // bit 26 (2 << 25)
+export const GMBUS_CYCLE_STOP: u32 = 0x08000000 // bit 27 (4 << 25)
+export const GMBUS_SLAVE_READ: u32 = 0x00000001 // bit 0
+
+export const GMBUS_HW_WAIT_PHASE: u32 = 0x00004000 // bit 14
+export const GMBUS_HW_RDY: u32 = 0x00000800 // bit 11
+export const GMBUS_SATOER: u32 = 0x00000400 // bit 10 (NAK / Slave Address Timeout Error)
+export const GMBUS_ACTIVE: u32 = 0x00000200 // bit 9
+
+// DisplayPort AUX Channel Registers (DDI A..E: 0x64010 + port * 0x100)
+export const REG_DP_AUX_CTL_BASE: u32 = 0x64010
+export const REG_DP_AUX_DATA1_BASE: u32 = 0x64014
+export const DP_AUX_PORT_STRIDE: u32 = 0x100
+export const DP_AUX_MAX_PORTS: u32 = 5
+
+export const DP_AUX_CTL_SEND_BUSY: u32 = 0x80000000 // bit 31
+export const DP_AUX_CTL_DONE: u32 = 0x40000000 // bit 30 (W1C)
+export const DP_AUX_CTL_TIMEOUT_ERR: u32 = 0x10000000 // bit 28 (W1C)
+export const DP_AUX_CTL_TIMEOUT_MAX: u32 = 0x0c000000 // bits 27:26 = 3 (max timeout)
+export const DP_AUX_CTL_RX_ERR: u32 = 0x02000000 // bit 25 (W1C)
+export const DP_AUX_CTL_MSG_SZ_SHIFT: u32 = 20
+export const DP_AUX_CTL_MSG_SZ_MASK: u32 = 0x01f00000 // bits 24:20
+export const DP_AUX_CTL_PRECHARGE: u32 = 0x00050020 // 5*2us precharge + 32 sync pulses
+export const DP_AUX_CTL_W1C_MASK: u32 = DP_AUX_CTL_DONE | DP_AUX_CTL_TIMEOUT_ERR | DP_AUX_CTL_RX_ERR
+
+// EDID Source Tags
+export const EDID_SRC_NONE: u32 = 0 // advise:ignore enum-opportunity
+export const EDID_SRC_DP_AUX: u32 = 1
+export const EDID_SRC_GMBUS: u32 = 2
+
+// Bounded Polling & Retry Limits (0% busy-spin; sleep between polls)
+export const FLIP_MAX_POLLS: u32 = 64
+export const FLIP_POLL_NS: u32 = 1000000 // 1 ms
+export const GMBUS_MAX_POLLS: u32 = 200
+export const GMBUS_POLL_NS: u32 = 250000 // 250 us
+export const DP_AUX_MAX_POLLS: u32 = 100
+export const DP_AUX_POLL_NS: u32 = 100000 // 100 us
+export const DP_AUX_MAX_RETRIES: u32 = 8
+export const DP_AUX_DEFER_NS: u32 = 400000 // 400 us
+
+// Platform MMIO / Sleep Callback Vtable & Caller-Owned Controller State
+
+export struct IntelOps
+	read32: u64 // +0x00 (io_ctx, reg_off) -> u32
+	write32: u64 // +0x08 (io_ctx, reg_off, val32)
+	sleep_ns: u64 // +0x10 (io_ctx, delta_ns)
+	barrier: u64 // +0x18 (io_ctx)
+end
+
+const assert(sizeof(IntelOps) == 32)
+
+export struct IntelState
+	ops: u64 // +0x00 const IntelOps*
+	io_ctx: u64 // +0x08 opaque context passed to all callbacks
+	vendor_id: u16 // +0x10 PCI vendor ID (0x8086)
+	device_id: u16 // +0x12 PCI device ID
+	gen: u32 // +0x14 GEN_*
+	active_pipe: u32 // +0x18 0=Pipe A, 1=Pipe B, 2=Pipe C, 3=Pipe D (Gen12+)
+	pipe_active: u32 // +0x1C 1 if active GOP pipe discovered
+	width: u32 // +0x20 active pipe width (pixels)
+	height: u32 // +0x24 active pipe height (pixels)
+	plane_ctl: u32 // +0x28 raw PLANE_CTL
+	plane_stride: u32 // +0x2C raw PLANE_STRIDE
+	stride_bytes: u32 // +0x30 decoded linear byte stride
+	surf_addr: u32 // +0x34 live 4 KiB-aligned GGTT surface address
+	frame_count: u32 // +0x38 last observed PIPE_FRMCOUNT_G4X
+	flip_count: u32 // +0x3C total completed atomic VBlank page flips
+	edid_source: u32 // +0x40 EDID_SRC_*
+	edid_port: u32 // +0x44 DP port (0..4) or GMBUS pin pair
+	edid_len: u32 // +0x48 valid raw EDID bytes (0, 128, or 256)
+	has_edid: u32 // +0x4C 1 if edid_info parsed validly
+	has_dpcd: u32 // +0x50 1 if dpcd_raw populated
+	dpcd_link_kbps: u32 // +0x54 decoded DPCD max link rate in kbps
+	aux_defer_count: u32 // +0x58 total DP AUX DEFER retries observed
+	_pad_5c: u32 // +0x5C
+	dpcd_raw: [16]u8 // +0x60 DPCD 0x0000..0x000F
+	edid_info: [88]u8 // +0x70 parsed 88-byte edid.EdidInfo
+	edid_raw: [256]u8 // +0xC8 raw EDID bytes (Block 0 + optional Ext 1)
+end
+const assert(sizeof(edid.EdidInfo) == 88)
+const assert(offsetof(IntelState, edid_info) == 0x70)
+const assert(offsetof(IntelState, edid_raw) == 0xc8)
+const assert(sizeof(IntelState) == 456)
+
+// IntelOps uses GP-only callbacks. Hydro function pointers permit SIMD
+// clobbers, so keep the four indirect branch contracts at the ABI boundary.
+extern "asm" function _read32(io: u64, reg: u32, address: u64): u32
+extern "asm" function _write32(io: u64, reg: u32, value: u32, address: u64)
+extern "asm" function _delay(io: u64, ns: u64, address: u64)
+extern "asm" function _barrier(io: u64, address: u64)
+
+asm [=[
+contract cb_read32
+	callback
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+contract cb_write32
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+contract cb_sleep
+	callback
+	inputs abi.arg0, abi.arg1
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+contract cb_barrier
+	callback
+	inputs abi.arg0
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+contract _read32
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _write32
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _delay
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _barrier
+	inputs abi.arg0, abi.arg1
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+]=]
+
+region text, align=16
+
+asm [=[
+_read32:
+	do
+		let fn @ abi.arg2
+		frame save abi.lr, align 16
+			invoke_ind @fn // advise:contract cb_read32
+		end
+		ret
+	end
+_write32:
+	do
+		let fn @ abi.arg3
+		frame save abi.lr, align 16
+			invoke_ind @fn // advise:contract cb_write32
+		end
+		ret
+	end
+_delay:
+	do
+		let fn @ abi.arg2
+		frame save abi.lr, align 16
+			invoke_ind @fn // advise:contract cb_sleep
+		end
+		ret
+	end
+_barrier:
+	do
+		let fn @ abi.arg1
+		frame save abi.lr, align 16
+			invoke_ind @fn // advise:contract cb_barrier
+		end
+		ret
+	end
+]=]
+
+function _valid(state: *IntelState): bool
+	if state == nil or state.ops == 0 then return false end
+	local ops = state.ops as *const IntelOps
+	return ops.read32 ~= 0 and ops.write32 ~= 0
+end
+
+function _read(state: *IntelState, reg: u32): u32
+	local ops = state.ops as *const IntelOps
+	return _read32(state.io_ctx, reg, ops.read32)
+end
+
+function _write(state: *IntelState, reg: u32, value: u32)
+	local ops = state.ops as *const IntelOps
+	_write32(state.io_ctx, reg, value, ops.write32)
+end
+
+function _sleep(state: *IntelState, ns: u32)
+	local ops = state.ops as *const IntelOps
+	if ops.sleep_ns ~= 0 then
+		_delay(state.io_ctx, ns as u64, ops.sleep_ns)
+	end
+end
+
+export function classify_device(vendor_id: u16, device_id: u16): u32
+	if (vendor_id as u32) ~= PCI_VENDOR_ID then return GEN_UNKNOWN end
+	local id = device_id as u32
+	if id == 0x0a84 or id == 0x1a84 or id == 0x1a85 or id == 0x87c0 or id == 0x87ca then return GEN_9 end
+	if id >= 0x4905 and id <= 0x4909 then return GEN_12 end
+	if id == 0xb640 then return GEN_XE end
+	if (id >= 0xb080 and id <= 0xb0b0) or (id >= 0xfd80 and id <= 0xfd81) or (id >= 0xd740 and id <= 0xd745) then return GEN_XE3 end
+	if (id >> 4) == 0x5a8 or (id >> 4) == 0x318 then return GEN_9 end
+	match id >> 8
+		when 0x19, 0x59, 0x3e, 0x9b then return GEN_9
+		when 0x8a, 0x45, 0x4e then return GEN_11
+		when 0x9a, 0x4c, 0x46, 0xa7 then return GEN_12
+		when 0x56, 0x7d then return GEN_XE
+		when 0x64, 0xe2 then return GEN_XE2
+	end
+	return GEN_UNKNOWN
+end
+
+export function is_supported_device(vendor_id: u16, device_id: u16, class_code: u8): bool
+	return class_code == (pci.CLASS_DISPLAY as u8) and classify_device(vendor_id, device_id) ~= GEN_UNKNOWN
+end
+
+function _pipes(state: *IntelState): u32
+	if state.gen >= GEN_12 then return PIPE_COUNT end
+	return PIPE_COUNT_GEN9
+end
+
+export function discover_gop_pipe(state: *IntelState): i64
+	if not _valid(state) then return ERR_INVALID end
+	state.pipe_active = 0
+	for pipe in 0 ..< _pipes(state) do
+		local offset = pipe * PIPE_STRIDE
+		local config = _read(state, REG_PIPECONF_BASE + offset)
+		if config == 0xffffffff or (config & PIPECONF_ENABLE) == 0 then continue end
+		local source = _read(state, REG_PIPESRC_BASE + offset)
+		local width = ((source >> 16) & 0x1fff) + 1
+		local height = (source & 0x1fff) + 1
+		if width < 64 or height < 64 then continue end
+		local plane = _read(state, REG_PLANE_CTL_BASE + offset)
+		if state.pipe_active ~= 0 and (plane & PLANE_CTL_ENABLE) == 0 then continue end
+		state.active_pipe = pipe
+		state.pipe_active = 1
+		state.width = width
+		state.height = height
+		state.plane_ctl = plane
+		state.plane_stride = _read(state, REG_PLANE_STRIDE_BASE + offset)
+		state.stride_bytes = (state.plane_stride & 0x7ff) << 6
+		local surface = _read(state, REG_PLANE_SURFLIVE_BASE + offset) & PLANE_SURF_ADDR_MASK
+		if surface == 0 then surface = _read(state, REG_PLANE_SURF_BASE + offset) & PLANE_SURF_ADDR_MASK end
+		state.surf_addr = surface
+		state.frame_count = _read(state, REG_PIPE_FRMCOUNT_BASE + offset)
+		if (plane & PLANE_CTL_ENABLE) ~= 0 then return OK end
+	end
+	if state.pipe_active ~= 0 then return OK end
+	return ERR_NOT_FOUND
+end
+
+export function flip_surface(state: *IntelState, ggtt_surf_addr: u64): i64
+	if not _valid(state) or state.pipe_active == 0 or state.active_pipe >= _pipes(state) then return ERR_INVALID end
+	if ggtt_surf_addr > 0xffffffff then return ERR_RANGE end
+	local target = (ggtt_surf_addr as u32) & PLANE_SURF_ADDR_MASK
+	local offset = state.active_pipe * PIPE_STRIDE
+	local previous = state.surf_addr
+	local before = _read(state, REG_PIPE_FRMCOUNT_BASE + offset)
+	local ops = state.ops as *const IntelOps
+	if ops.barrier ~= 0 then
+		_barrier(state.io_ctx, ops.barrier)
+	end
+	_write(state, REG_PLANE_SURF_BASE + offset, target)
+	for i in 0 ..< FLIP_MAX_POLLS do
+		local live = _read(state, REG_PLANE_SURFLIVE_BASE + offset) & PLANE_SURF_ADDR_MASK
+		local current = _read(state, REG_PIPE_FRMCOUNT_BASE + offset)
+		if live == target and (target ~= previous or current ~= before) then
+			state.surf_addr = target
+			state.frame_count = current
+			state.flip_count += 1
+			return OK
+		end
+		_sleep(state, FLIP_POLL_NS)
+	end
+	return ERR_TIMEOUT
+end
+
+function _gmbus_reset(state: *IntelState)
+	_write(state, REG_GMBUS1, GMBUS_SW_CLR_INT)
+	_write(state, REG_GMBUS1, 0)
+	_write(state, REG_GMBUS0, 0)
+end
+
+function _gmbus_block(state: *IntelState, pair: u32, offset: u32, dst: *u8): i64
+	local pins = pair & GMBUS_PIN_MASK
+	if pins == 0 then return ERR_INVALID end
+	_write(state, REG_GMBUS4, 0)
+	_write(state, REG_GMBUS5, 0)
+	_write(state, REG_GMBUS0, pins)
+	local command = GMBUS_SW_RDY | GMBUS_CYCLE_INDEX | GMBUS_CYCLE_WAIT | GMBUS_SLAVE_READ
+	_write(state, REG_GMBUS1, command | (128 << 16) | (offset << 8) | ((dpcd.DDC_EDID_ADDR as u32) << 1))
+	local words = dst as *u32
+	for i in 0 ..< 32 do
+		local polls = GMBUS_MAX_POLLS
+		while true do
+			local status = _read(state, REG_GMBUS2)
+			if (status & GMBUS_SATOER) ~= 0 then
+				_gmbus_reset(state)
+				return ERR_IO
+			end
+			if (status & GMBUS_HW_RDY) ~= 0 then break end
+			if polls == 0 then
+				_gmbus_reset(state)
+				return ERR_TIMEOUT
+			end
+			polls -= 1
+			_sleep(state, GMBUS_POLL_NS)
+		end
+		words[i] = _read(state, REG_GMBUS3)
+	end
+	_write(state, REG_GMBUS1, GMBUS_SW_RDY | GMBUS_CYCLE_STOP)
+	for i in 0 ..< 32 do
+		if (_read(state, REG_GMBUS2) & GMBUS_ACTIVE) == 0 then break end
+		if i < 31 then _sleep(state, GMBUS_POLL_NS) end
+	end
+	_write(state, REG_GMBUS0, 0)
+	return OK
+end
+
+function _idle(state: *IntelState, control: u32): u32
+	local polls = DP_AUX_MAX_POLLS
+	while polls > 0 do
+		local status = _read(state, control)
+		if (status & DP_AUX_CTL_SEND_BUSY) == 0 then return status end
+		_sleep(state, DP_AUX_POLL_NS)
+		polls -= 1
+	end
+	return _read(state, control)
+end
+
+export function dp_aux_xfer(state: *IntelState, port: u32, cmd_addr: u32, data: *u8, len: usize, is_read: bool): (usize, i64)
+	if not _valid(state) or port >= DP_AUX_MAX_PORTS then return 0, ERR_INVALID end
+	if len > 16 then return 0, ERR_RANGE end
+	if len ~= 0 and data == nil then return 0, ERR_INVALID end
+	local control = REG_DP_AUX_CTL_BASE + port * DP_AUX_PORT_STRIDE
+	local command = ((cmd_addr >> 20) & 15) as u8
+	local tx: [5]u32
+	local rx: [5]u32
+	for i in 0 ..< 5 do tx[i] = 0 end
+	local request = &tx[0] as *u8
+	local reply = &rx[0] as *u8
+	local size = dpcd.aux_encode_hdr(command, cmd_addr & 0xfffff, len as u8, request)
+	if size == 0 then return 0, ERR_INVALID end
+	if not is_read and len ~= 0 then
+		mem.copy(&request[size], data, len)
+		size += len
+	end
+	local start = DP_AUX_CTL_SEND_BUSY | DP_AUX_CTL_W1C_MASK | DP_AUX_CTL_TIMEOUT_MAX | DP_AUX_CTL_PRECHARGE | ((size as u32) << DP_AUX_CTL_MSG_SZ_SHIFT)
+	for attempt in 0 ..< DP_AUX_MAX_RETRIES do
+		if (_idle(state, control) & DP_AUX_CTL_SEND_BUSY) ~= 0 then return 0, ERR_BUSY end
+		for i in 0 ..< (size + 3) / 4 do
+			_write(state, control + 4 + (i as u32) * 4, bswap32(tx[i]))
+		end
+		_write(state, control, start)
+		local status = _idle(state, control)
+		if (status & DP_AUX_CTL_SEND_BUSY) ~= 0 then return 0, ERR_TIMEOUT end
+		_write(state, control, status & DP_AUX_CTL_W1C_MASK)
+		if (status & (DP_AUX_CTL_TIMEOUT_ERR | DP_AUX_CTL_RX_ERR)) ~= 0 then
+			_sleep(state, DP_AUX_DEFER_NS)
+			continue
+		end
+		local received = (status & DP_AUX_CTL_MSG_SZ_MASK) >> DP_AUX_CTL_MSG_SZ_SHIFT
+		if received == 0 or received > 20 then return 0, ERR_IO end
+		for i in 0 ..< (received + 3) / 4 do
+			rx[i] = bswap32(_read(state, control + 4 + i * 4))
+		end
+		local ack = (reply[0] >> 4) & 3
+		if (command & 8) == 0 and ack == (dpcd.AUX_ACK as u8) then ack = reply[0] >> 6 end
+		if ack == (dpcd.AUX_DEFER as u8) then
+			state.aux_defer_count += 1
+			_sleep(state, DP_AUX_DEFER_NS)
+			continue
+		end
+		if ack ~= (dpcd.AUX_ACK as u8) then return 0, ERR_IO end
+		if not is_read then return len, OK end
+		local payload = (received as usize) - 1
+		if payload > len then payload = len end
+		if payload ~= 0 then mem.copy(data, &reply[1], payload) end
+		return payload, OK
+	end
+	return 0, ERR_TIMEOUT
+end
+
+function _aux_block(state: *IntelState, port: u32, offset: u32, dst: *u8): i64
+	local address = dpcd.DDC_EDID_ADDR as u32
+	local read = ((dpcd.AUX_I2C_READ as u32) << 20) | address
+	local mot = (dpcd.AUX_I2C_MOT as u32) << 20
+	local index = offset as u8
+	local _, status = dp_aux_xfer(state, port, mot | address, &index, 1, false)
+	if status ~= OK then
+		local _, _ = dp_aux_xfer(state, port, address, nil, 0, false)
+		return status
+	end
+	local pos: usize = 0
+	while pos < 128 do
+		local chunk = 128 - pos
+		if chunk > 16 then chunk = 16 end
+		local n, result = dp_aux_xfer(state, port, read | mot, &dst[pos], chunk, true)
+		if result ~= OK then
+			local _, _ = dp_aux_xfer(state, port, read, nil, 0, true)
+			return result
+		end
+		if n == 0 then return ERR_IO end
+		pos += n
+	end
+	local _, _ = dp_aux_xfer(state, port, read, nil, 0, true)
+	return OK
+end
+
+function _edid(state: *IntelState, port: u32, dst: *u8, space: usize, aux: bool): (usize, i64)
+	if not _valid(state) or dst == nil or (aux and port >= DP_AUX_MAX_PORTS) then return 0, ERR_INVALID end
+	if space < 128 then return 0, ERR_RANGE end
+	local offset: u32 = 0
+	while offset < 256 do
+		local block = &dst[offset]
+		local status: i64 = 0
+		if aux then status = _aux_block(state, port, offset, block)
+		else status = _gmbus_block(state, port, offset, block) end
+		if status == OK and not edid.verify_block(block) then status = ERR_IO end
+		if status ~= OK then
+			if offset == 0 then return 0, status end
+			break
+		end
+		offset += 128
+		if dst[126] == 0 or space < 256 then break end
+	end
+	return offset as usize, OK
+end
+
+export function gmbus_read_edid(state: *IntelState, pin_pair: u32, out_edid: *u8, max_len: usize): (usize, i64)
+	local n, status = _edid(state, pin_pair, out_edid, max_len, false)
+	return n, status
+end
+
+export function dp_aux_read_edid(state: *IntelState, port: u32, out_edid: *u8, max_len: usize): (usize, i64)
+	local n, status = _edid(state, port, out_edid, max_len, true)
+	return n, status
+end
+
+export function dp_aux_read_dpcd(state: *IntelState, port: u32, out_dpcd: *u8): i64
+	if out_dpcd == nil then return ERR_INVALID end
+	local n, status = dp_aux_xfer(state, port, (dpcd.AUX_NATIVE_READ as u32) << 20, out_dpcd, 16, true)
+	if status ~= OK then return status end
+	if n < 16 then return ERR_IO end
+	mem.copy(&state.dpcd_raw[0], out_dpcd, 16)
+	state.dpcd_link_kbps = dpcd.link_rate_kbps(out_dpcd[dpcd.MAX_LINK_RATE])
+	state.has_dpcd = 1
+	return OK
+end
+
+export function probe_edid(state: *IntelState): i64
+	if not _valid(state) then return ERR_INVALID end
+	state.has_edid = 0
+	state.edid_len = 0
+	state.edid_source = EDID_SRC_NONE
+	state.has_dpcd = 0
+	local raw = &state.edid_raw[0]
+	local info = &state.edid_info[0] as *edid.EdidInfo
+	local caps: [16]u8
+	// Try DP ports first, then PCH pin pairs in GOP preference order.
+	local pins: [6]u8
+	pins[0] = 5
+	pins[1] = 4
+	pins[2] = 6
+	pins[3] = 1
+	pins[4] = 2
+	pins[5] = 3
+	for i in 0 ..< DP_AUX_MAX_PORTS + 6 do
+		local port = i
+		local source = EDID_SRC_DP_AUX
+		if i < DP_AUX_MAX_PORTS then
+			dp_aux_read_dpcd(state, port, &caps[0])
+		else
+			state.has_dpcd = 0
+			port = pins[i - DP_AUX_MAX_PORTS] as u32
+			source = EDID_SRC_GMBUS
+		end
+		local n, status = _edid(state, port, raw, 256, source == EDID_SRC_DP_AUX)
+		if status == OK and edid.parse(raw, n, info, nil, 0) then
+			state.edid_source = source
+			state.edid_port = port
+			state.edid_len = n as u32
+			state.has_edid = 1
+			return OK
+		end
+	end
+	return ERR_NOT_FOUND
+end
+
+end

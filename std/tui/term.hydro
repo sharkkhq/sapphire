@@ -1,0 +1,360 @@
+// std/tui/term.hydro — Layer 1: dual-arch double-buffered TUI engine
+// Dependencies: std/tui/ansi.asm ONLY (genuinely freestanding; 0 bytes emitted on import)
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/tui/ansi.asm" as ansi
+
+// ---- Attribute & Error Constants ----
+export const TERM_ATTR_FG_RGB: u32 = 1
+export const TERM_ATTR_BG_RGB: u32 = 2
+export const TERM_ATTR_BOLD: u32 = 4
+
+export const TERM_EINVAL: isize = -22
+export const TERM_ENOSPC: isize = -28
+
+// ---- Key Event Kinds ----
+export const KEY_NONE: u32 = 0
+export const KEY_CHAR: u32 = 1
+export const KEY_UP: u32 = 2
+export const KEY_DOWN: u32 = 3
+export const KEY_LEFT: u32 = 4
+export const KEY_RIGHT: u32 = 5
+export const KEY_HOME: u32 = 6
+export const KEY_END: u32 = 7
+export const KEY_PGUP: u32 = 8
+export const KEY_PGDN: u32 = 9
+export const KEY_DEL: u32 = 10
+export const KEY_ENTER: u32 = 11
+export const KEY_ESC: u32 = 12
+export const KEY_BS: u32 = 13
+export const KEY_TAB: u32 = 14
+export const KEY_CTRL: u32 = 15
+
+// ---- Struct Definitions ----
+export struct TermCell
+	ch: u32
+	fg_rgb: u32
+	bg_rgb: u32
+	attrs: u32
+end
+
+const assert(sizeof(TermCell) == 16)
+const assert(offsetof(TermCell, ch) == 0)
+const assert(offsetof(TermCell, fg_rgb) == 4)
+const assert(offsetof(TermCell, bg_rgb) == 8)
+const assert(offsetof(TermCell, attrs) == 12)
+
+export struct TermGrid
+	front: u64
+	back: u64
+	width: u32
+	height: u32
+	full_redraw: u32
+	_pad: u32
+end
+
+const assert(sizeof(TermGrid) == 32)
+const assert(offsetof(TermGrid, front) == 0)
+const assert(offsetof(TermGrid, back) == 8)
+const assert(offsetof(TermGrid, width) == 16)
+const assert(offsetof(TermGrid, height) == 20)
+const assert(offsetof(TermGrid, full_redraw) == 24)
+const assert(offsetof(TermGrid, _pad) == 28)
+
+export struct KeyEvent
+	kind: u32
+	code: u32
+	consumed: u32
+	_pad: u32
+end
+
+const assert(sizeof(KeyEvent) == 16)
+const assert(offsetof(KeyEvent, kind) == 0)
+const assert(offsetof(KeyEvent, code) == 4)
+const assert(offsetof(KeyEvent, consumed) == 8)
+const assert(offsetof(KeyEvent, _pad) == 12)
+
+// The two legacy C entry points receive 7/8 arguments. Only the ABI bridge
+// touches incoming native registers/stack slots; Hydro uses a tail-argument pack.
+asm [=[
+if_abi win64_x64
+	contract set_cell
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_net 0
+	end
+	contract draw_string
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_net 0
+	end
+else
+	contract set_cell
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_net 0
+	end
+	contract draw_string
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		clobbers abi.volatile_gp, abi.lr, flags
+		stack_net 0
+	end
+end
+]=]
+
+region text, align=16
+
+export function init(g: *TermGrid, front: *TermCell, back: *TermCell, w: u32, h: u32): bool
+	if g == nil or front == nil or back == nil or w == 0 or h == 0 or w > 9999 or h > 9999 then return false end
+	g.* = { front = front as u64, back = back as u64, width = w, height = h, full_redraw = 1, ..0 }
+	for i in 0 ..< w * h do
+		front[i] = { ch = 32, ..0 }
+		back[i] = { ch = 32, ..0 }
+	end
+	return true
+end
+
+export function clear(g: *TermGrid, ch: u32, fg_rgb: u32, bg_rgb: u32, attrs: u32)
+	if g == nil or g.back == 0 then return end
+	local cells = g.back as *TermCell
+	for i in 0 ..< (g.width as usize) * (g.height as usize) do
+		cells[i] = { ch = ch, fg_rgb = fg_rgb, bg_rgb = bg_rgb, attrs = attrs }
+	end
+end
+
+noinline function _set_cell(g: *TermGrid, col: u32, row: u32, ch: u32, fg: u32, bg: u32, attrs: u32)
+	if g == nil or g.back == 0 or row >= g.height or col >= g.width then return end
+	local cells = g.back as *TermCell
+	cells[row * g.width + col] = { ch = ch, fg_rgb = fg, bg_rgb = bg, attrs = attrs }
+end
+
+noinline function _draw_string(g: *TermGrid, col: u32, row: u32, s: *const u8, len: usize, fg: u32, bg: u32, attrs: u32)
+	if g == nil or g.back == 0 or row >= g.height or col >= g.width or s == nil then return end
+	local cells = g.back as *TermCell
+	local start = (row * g.width + col) as usize
+	local count = (g.width - col) as usize
+	if count > len then count = len end
+	for i in 0 ..< count do
+		cells[start + i] = { ch = s[i] as u32, fg_rgb = fg, bg_rgb = bg, attrs = attrs }
+	end
+end
+
+asm [=[
+set_cell:
+	if_abi win64_x64
+		do
+			if_arch x86
+				lea r10, [rsp + 48]
+				mov r11, [rsp + 40]
+			else
+			end
+			frame save abi.lr, outargs 48, align 16
+				if_arch x86
+					mov [rsp + 32], r11
+					mov [rsp + 40], r10
+				else
+				end
+				invoke _set_cell
+			end
+			ret
+		end
+	else
+		do
+			let args @ abi.arg5, extra @ abi.t0
+			if_arch x86
+				mov @extra:32, dword [rsp + 8]
+			else
+				mov @extra:32, w6
+			end
+			frame save abi.lr, locals(pack: u64[2]), align 16
+				mem64[stack + frame.pack] = args
+				mem64[stack + frame.pack + 8] = extra
+				addr_stack @args, frame.pack
+				invoke _set_cell
+			end
+			ret
+		end
+	end
+
+draw_string:
+	if_abi win64_x64
+		do
+			if_arch x86
+				lea r10, [rsp + 48]
+				mov r11, [rsp + 40]
+			else
+			end
+			frame save abi.lr, outargs 48, align 16
+				if_arch x86
+					mov [rsp + 32], r11
+					mov [rsp + 40], r10
+				else
+				end
+				invoke _draw_string
+			end
+			ret
+		end
+	else
+		do
+			let args @ abi.arg5, bg @ abi.t0, attrs @ abi.t1
+			if_arch x86
+				mov @bg:32, dword [rsp + 8]
+				mov @attrs:32, dword [rsp + 16]
+			else
+				mov @bg:32, w6
+				mov @attrs:32, w7
+			end
+			frame save abi.lr, locals(pack: u64[3]), align 16
+				mem64[stack + frame.pack] = args
+				mem64[stack + frame.pack + 8] = bg
+				mem64[stack + frame.pack + 16] = attrs
+				addr_stack @args, frame.pack
+				invoke _draw_string
+			end
+			ret
+		end
+	end
+]=]
+
+function _style(out: *u8, space: usize, cell: *const TermCell): isize
+	local n: usize = 0
+	if (cell.attrs & TERM_ATTR_BOLD) ~= 0 then
+		if space < 4 then return TERM_ENOSPC end
+		local bold = out as *u32
+		bold[0] = 0x6d315b1b
+		n = 4
+	end
+	if (cell.attrs & TERM_ATTR_FG_RGB) ~= 0 then
+		local rgb = cell.fg_rgb
+		local written = ansi.fg_rgb(&out[n], space - n, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255)
+		if written < 0 then return written end
+		n += written as usize
+	end
+	if (cell.attrs & TERM_ATTR_BG_RGB) ~= 0 then
+		local rgb = cell.bg_rgb
+		local written = ansi.bg_rgb(&out[n], space - n, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255)
+		if written < 0 then return written end
+		n += written as usize
+	end
+	return n as isize
+end
+
+export function render_diff(g: *TermGrid, out: *u8, cap: usize): isize
+	if g == nil or out == nil or g.front == 0 or g.back == 0 or g.width == 0 or g.height == 0 then return TERM_EINVAL end
+	local front = g.front as *TermCell
+	local back = g.back as *const TermCell
+	local previous: *const TermCell = nil
+	local used: usize = 0
+	for row in 0 ..< g.height do
+		local contiguous = false
+		for col in 0 ..< g.width do
+			local i = row * g.width + col
+			local cell = &back[i]
+			local old = &front[i]
+			if g.full_redraw == 0 and old.ch == cell.ch and old.fg_rgb == cell.fg_rgb and old.bg_rgb == cell.bg_rgb and old.attrs == cell.attrs then
+				contiguous = false
+				continue
+			end
+			if not contiguous then
+				local moved = ansi.cursor_to(&out[used], cap - used, row + 1, col + 1)
+				if moved < 0 then return moved end
+				used += moved as usize
+			end
+			local change = previous == nil
+			if previous ~= nil then
+				change = previous.attrs ~= cell.attrs or ((cell.attrs & TERM_ATTR_FG_RGB) ~= 0 and previous.fg_rgb ~= cell.fg_rgb) or ((cell.attrs & TERM_ATTR_BG_RGB) ~= 0 and previous.bg_rgb ~= cell.bg_rgb)
+			end
+			if change then
+				if previous ~= nil then
+					local reset = ansi.reset_style(&out[used], cap - used)
+					if reset < 0 then return reset end
+					used += reset as usize
+				end
+				local styled = _style(&out[used], cap - used, cell)
+				if styled < 0 then return styled end
+				used += styled as usize
+			end
+			if used == cap then return TERM_ENOSPC end
+			local glyph = cell.ch
+			if glyph < 32 or glyph > 126 then glyph = 32 end
+			out[used] = glyph as u8
+			used += 1
+			old.* = cell.*
+			previous = cell
+			contiguous = true
+		end
+	end
+	if previous ~= nil and previous.attrs ~= 0 then
+		local reset = ansi.reset_style(&out[used], cap - used)
+		if reset < 0 then return reset end
+		used += reset as usize
+	end
+	g.full_redraw = 0
+	return used as isize
+end
+
+export function parse_key(buf: *const u8, len: usize, ev: *KeyEvent): bool
+	if ev == nil then return false end
+	ev.* = { ..0 }
+	if buf == nil or len == 0 then return false end
+	local code = buf[0] as u32
+	local kind = KEY_NONE
+	local used: u32 = 1
+	if code == 27 then
+		if len >= 3 and buf[1] == 91 then
+			used = 3
+			match buf[2]
+				when 65 then kind = KEY_UP
+				when 66 then kind = KEY_DOWN
+				when 67 then kind = KEY_RIGHT
+				when 68 then kind = KEY_LEFT
+				when 72 then kind = KEY_HOME
+				when 70 then kind = KEY_END
+				else
+					if len >= 4 and buf[3] == 126 then
+						used = 4
+						match buf[2]
+							when 51 then kind = KEY_DEL
+							when 53 then kind = KEY_PGUP
+							when 54 then kind = KEY_PGDN
+							when 49, 55 then kind = KEY_HOME
+							when 52, 56 then kind = KEY_END
+						end
+					end
+			end
+		end
+		if kind == KEY_NONE then
+			kind = KEY_ESC
+			used = 1
+		else
+			code = 0
+		end
+	elseif code == 13 or code == 10 then kind = KEY_ENTER
+	elseif code == 9 then kind = KEY_TAB
+	elseif code == 127 or code == 8 then kind = KEY_BS
+	elseif code >= 1 and code <= 26 then
+		kind = KEY_CTRL
+		code += 96
+	elseif code >= 32 and code <= 126 then kind = KEY_CHAR
+	else return false end
+	ev.kind = kind
+	ev.code = code
+	ev.consumed = used
+	return true
+end
+
+export function rgb_to_256(rgb: u32): u32
+	local r = (rgb >> 16) & 255
+	local g = (rgb >> 8) & 255
+	local b = rgb & 255
+	if r == g and g == b then
+		if r < 8 then return 16 end
+		if r > 248 then return 231 end
+		return 232 + ((r - 8) * 24 * 67937 >> 24)
+	end
+	return 16 + 36 * (r / 51) + 6 * (g / 51) + b / 51
+end
+
+end

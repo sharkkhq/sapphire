@@ -1,0 +1,312 @@
+// std/usb/hid.hydro — Layer 1: USB HID 1.11 Report Descriptor Parser, Boot Structs & Evdev Map
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+// Note: Per-(report_id, kind) bit_offset starts at 0 for each report's payload (excluding
+// the leading report_id byte when report_id != 0, matching Linux hid-core convention).
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+// Field Kinds (Main Item Types)
+export const KIND_INPUT: u8 = 0
+export const KIND_OUTPUT: u8 = 1
+export const KIND_FEATURE: u8 = 2
+
+// Main Item Data Flags (USB HID 1.11 Section 6.2.2.5)
+export const FLAG_CONSTANT: u32 = 0x001
+export const FLAG_VARIABLE: u32 = 0x002
+export const FLAG_RELATIVE: u32 = 0x004
+export const FLAG_WRAP: u32 = 0x008
+export const FLAG_NONLINEAR: u32 = 0x010
+export const FLAG_NO_PREFERRED: u32 = 0x020
+export const FLAG_NULL_STATE: u32 = 0x040
+export const FLAG_VOLATILE: u32 = 0x080
+export const FLAG_BUFFERED_BYTES: u32 = 0x100
+
+// Common HID Usage Pages
+export const PAGE_GENERIC_DESKTOP: u32 = 0x01
+export const PAGE_KEYBOARD: u32 = 0x07
+export const PAGE_LED: u32 = 0x08
+export const PAGE_BUTTON: u32 = 0x09
+export const PAGE_CONSUMER: u32 = 0x0C
+export const PAGE_DIGITIZER: u32 = 0x0D
+
+// Boot Protocol Wire Reports
+export struct BootKeyboardReport
+	modifiers: u8
+	reserved: u8
+	keys: [6]u8
+end
+
+const assert(sizeof(BootKeyboardReport) == 8)
+
+export struct BootMouseReport
+	buttons: u8
+	dx: i8
+	dy: i8
+	wheel: i8
+end
+
+const assert(sizeof(BootMouseReport) == 4)
+
+// Parsed HID Report Field
+export struct HidField
+	report_id: u8
+	kind: u8
+	_pad: u16
+	flags: u32
+	usage_page: u16
+	_pad2: u16
+	usage_min: u32
+	usage_max: u32
+	bit_offset: u32
+	bit_size: u32
+	report_count: u32
+	logical_min: i32
+	logical_max: i32
+	physical_min: i32
+	physical_max: i32
+end
+
+const assert(sizeof(HidField) == 48)
+
+// Internal Global State Snapshot (40 bytes)
+export struct _GlobalState
+	usage_page: u32
+	logical_min: i32
+	logical_max: i32
+	physical_min: i32
+	physical_max: i32
+	report_size: u32
+	report_id: u32
+	report_count: u32
+	_pad0: u32
+	_pad1: u32
+end
+
+const assert(sizeof(_GlobalState) == 40)
+
+// Internal Per-(ReportID, Kind) Bit-Offset Entry (8 bytes)
+export struct _OffsetEntry
+	key: u32
+	bit_off: u32
+end
+
+const assert(sizeof(_OffsetEntry) == 8)
+
+const _MAX_PUSH_DEPTH: u32 = 8
+const _MAX_OFFSET_KEYS: u32 = 32
+
+region rodata, align=8
+asm [=[
+// USB HID Usage Page 0x07 (0x00..0xE7) -> Linux input-event-codes.h KEY_* table (232 * u16)
+_evdev_table:
+	// 0x00..0x07: Reserved(0..3), A(30), B(48), C(46), D(32)
+	word 0, 0, 0, 0, 30, 48, 46, 32
+	// 0x08..0x0F: E(18), F(33), G(34), H(35), I(23), J(36), K(37), L(38)
+	word 18, 33, 34, 35, 23, 36, 37, 38
+	// 0x10..0x17: M(50), N(49), O(24), P(25), Q(16), R(19), S(31), T(20)
+	word 50, 49, 24, 25, 16, 19, 31, 20
+	// 0x18..0x1F: U(22), V(47), W(17), X(45), Y(21), Z(44), 1(2), 2(3)
+	word 22, 47, 17, 45, 21, 44, 2, 3
+	// 0x20..0x27: 3(4), 4(5), 5(6), 6(7), 7(8), 8(9), 9(10), 0(11)
+	word 4, 5, 6, 7, 8, 9, 10, 11
+	// 0x28..0x2F: Enter(28), Esc(1), Bksp(14), Tab(15), Space(57), -(12), =(13), [(26)
+	word 28, 1, 14, 15, 57, 12, 13, 26
+	// 0x30..0x37: ](27), \(43), #(43), ;(39), '(40), `(41), ,(51), .(52)
+	word 27, 43, 43, 39, 40, 41, 51, 52
+	// 0x38..0x3F: /(53), Caps(58), F1(59), F2(60), F3(61), F4(62), F5(63), F6(64)
+	word 53, 58, 59, 60, 61, 62, 63, 64
+	// 0x40..0x47: F7(65), F8(66), F9(67), F10(68), F11(87), F12(88), SysRq(99), Scroll(70)
+	word 65, 66, 67, 68, 87, 88, 99, 70
+	// 0x48..0x4F: Pause(119), Ins(110), Home(102), PgUp(104), Del(111), End(107), PgDn(109), Right(106)
+	word 119, 110, 102, 104, 111, 107, 109, 106
+	// 0x50..0x57: Left(105), Down(108), Up(103), NumLock(69), KP/(98), KP*(55), KP-(74), KP+(78)
+	word 105, 108, 103, 69, 98, 55, 74, 78
+	// 0x58..0x5F: KPEnter(96), KP1(79), KP2(80), KP3(81), KP4(75), KP5(76), KP6(77), KP7(71)
+	word 96, 79, 80, 81, 75, 76, 77, 71
+	// 0x60..0x67: KP8(72), KP9(73), KP0(82), KP.(83), 102nd(86), Compose(127), Power(116), KP=(117)
+	word 72, 73, 82, 83, 86, 127, 116, 117
+	// 0x68..0xDF: Unmapped / extended keys (120 entries = 15 rows of 8)
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	word 0, 0, 0, 0, 0, 0, 0, 0
+	// 0xE0..0xE7: LCtrl(29), LShift(42), LAlt(56), LMeta(125), RCtrl(97), RShift(54), RAlt(100), RMeta(126)
+	word 29, 42, 56, 125, 97, 54, 100, 126
+]=]
+end
+
+region text, align=16
+
+export function usage_to_evdev(hid_usage: u8): u16
+	if hid_usage > 0xe7 then return 0 end
+	local table: *const u16 = nil
+	asm portable (out(base = table @ abi.ret0), clobber()) [=[
+		addr @base, _evdev_table
+	]=]
+	return table[hid_usage]
+end
+
+export function extract_field_u64(report: *const u8, report_len: usize, bit_off: u32, bit_size: u32): u64
+	if report == nil or bit_size == 0 or bit_size > 64 then return 0 end
+	local first = bit_off as usize
+	local last = first + (bit_size as usize) - 1
+	if (last >> 3) >= report_len then return 0 end
+	local value = (report[first >> 3] as u64) >> ((first & 7) as u64)
+	local shift = 8 - (first & 7)
+	for i in (first >> 3) + 1 ..< (last >> 3) + 1 do
+		value = value | ((report[i] as u64) << (shift as u64))
+		shift += 8
+	end
+	if bit_size == 64 then return value end
+	return value & (((1 as u64) << (bit_size as u64)) - 1)
+end
+
+export function extract_field_i64(report: *const u8, report_len: usize, bit_off: u32, bit_size: u32): i64
+	if bit_size == 0 or bit_size > 64 then return 0 end
+	local value = extract_field_u64(report, report_len, bit_off, bit_size)
+	local sign = (1 as u64) << ((bit_size - 1) as u64)
+	return ((value ^ sign) - sign) as i64
+end
+
+struct Usages
+	first: u32
+	last: u32
+	minimum: u32
+	maximum: u32
+	listed: bool
+	range: bool
+end
+
+function _field(dst: *HidField, state: *const _GlobalState, usage: *const Usages, kind: u8, flags: u32, offset: u32)
+	dst.report_id = state.report_id as u8
+	dst.kind = kind
+	dst._pad = 0
+	dst.flags = flags
+	dst.usage_page = state.usage_page as u16
+	dst._pad2 = 0
+	if usage.range then
+		dst.usage_min = usage.minimum
+		dst.usage_max = usage.maximum
+	else
+		dst.usage_min = usage.first
+		dst.usage_max = usage.last
+	end
+	dst.bit_offset = offset
+	dst.bit_size = state.report_size
+	dst.report_count = state.report_count
+	dst.logical_min = state.logical_min
+	dst.logical_max = state.logical_max
+	dst.physical_min = state.physical_min
+	dst.physical_max = state.physical_max
+end
+
+export function parse_report_desc(desc: *const u8, len: usize, out_fields: *HidField, max_fields: usize, out_count: *usize): bool
+	if desc == nil and len ~= 0 then return false end
+	local state: _GlobalState = { ..0 }
+	local saved: [_MAX_PUSH_DEPTH]_GlobalState
+	local offsets: [_MAX_OFFSET_KEYS]_OffsetEntry
+	local usage: Usages = { ..0 }
+	local keys: u32 = 0
+	local depth: u32 = 0
+	local pos: usize = 0
+	local count: usize = 0
+	while pos < len do
+		local prefix = desc[pos]
+		pos += 1
+		if prefix == 0xfe then
+			if len - pos < 2 then return false end
+			local skip = (desc[pos] as usize) + 2
+			if skip > len - pos then return false end
+			pos += skip
+			continue
+		end
+		local size = (prefix & 3) as usize
+		if size == 3 then size = 4 end
+		if size > len - pos then return false end
+		local value: u32 = 0
+		local signed: i32 = 0
+		if size == 1 then
+			value = desc[pos] as u32
+			signed = value as i8 as i32
+		elseif size == 2 then
+			value = (&desc[pos] as *const u16)[0] as u32
+			signed = value as i16 as i32
+		elseif size == 4 then
+			value = (&desc[pos] as *const u32)[0]
+			signed = value as i32
+		end
+		pos += size
+		local tag = prefix >> 4
+		local group = (prefix >> 2) & 3
+		if group == 1 then
+			match tag
+				when 0 then state.usage_page = value
+				when 1 then state.logical_min = signed
+				when 2 then state.logical_max = signed
+				when 3 then state.physical_min = signed
+				when 4 then state.physical_max = signed
+				when 7 then state.report_size = value
+				when 8 then state.report_id = value
+				when 9 then state.report_count = value
+				when 10 then
+					if depth == _MAX_PUSH_DEPTH then return false end
+					saved[depth] = state
+					depth += 1
+				when 11 then
+					if depth == 0 then return false end
+					depth -= 1
+					state = saved[depth]
+			end
+		elseif group == 2 then
+			match tag
+				when 0 then
+					if not usage.listed then usage.first = value end
+					usage.listed = true
+					usage.last = value
+				when 1 then
+					usage.range = true
+					usage.minimum = value
+				when 2 then
+					usage.range = true
+					usage.maximum = value
+			end
+		elseif group == 0 then
+			if tag == 8 or tag == 9 or tag == 11 then
+				local kind = KIND_INPUT
+				if tag == 9 then kind = KIND_OUTPUT elseif tag == 11 then kind = KIND_FEATURE end
+				local key = (state.report_id << 2) | (kind as u32)
+				local i: u32 = 0
+				while i < keys and offsets[i].key ~= key do i += 1 end
+				if i == keys then
+					if keys == _MAX_OFFSET_KEYS then return false end
+					offsets[i].key = key
+					offsets[i].bit_off = 0
+					keys += 1
+				end
+				if out_fields ~= nil and count < max_fields then
+					_field(&out_fields[count], &state, &usage, kind, value, offsets[i].bit_off)
+					count += 1
+				end
+				offsets[i].bit_off += state.report_size * state.report_count
+			end
+			usage = { ..0 }
+		end
+	end
+	if depth ~= 0 then return false end
+	if out_count ~= nil then out_count[0] = count end
+	return true
+end
+
+end

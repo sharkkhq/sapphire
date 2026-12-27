@@ -1,0 +1,107 @@
+// std/tui/ansi.hydro — Layer 1: dual-arch ANSI/VT100 escape formatter
+// Dependencies: none (genuinely freestanding; 0 bytes emitted on import)
+// Regions: text
+
+module_version 1, 0, 0
+
+// ---- Error Constants (matching -EINVAL / -ENOSPC) ----
+export const EINVAL: isize = -22
+export const ENOSPC: isize = -28
+
+region text, align=16
+
+function _digits(value: u32): usize
+	if value >= 1000 then return 4 end
+	if value >= 100 then return 3 end
+	if value >= 10 then return 2 end
+	return 1
+end
+
+function _decimal(dst: *u8, value: u32, digits: usize)
+	local i = digits
+	local n = value
+	while i > 0 do
+		i -= 1
+		dst[i] = (48 + n % 10) as u8
+		n = n / 10
+	end
+end
+
+export function cursor_to(dst: *u8, cap: usize, row: u32, col: u32): isize
+	if dst == nil or row == 0 or row > 9999 or col == 0 or col > 9999 then return EINVAL end
+	local rows = _digits(row)
+	local cols = _digits(col)
+	local n = rows + cols + 4
+	if cap < n then return ENOSPC end
+	dst[0] = 27
+	dst[1] = 91
+	_decimal(&dst[2], row, rows)
+	dst[2 + rows] = 59
+	_decimal(&dst[3 + rows], col, cols)
+	dst[n - 1] = 72
+	return n as isize
+end
+
+function _fixed(dst: *u8, cap: usize, sequence: u64, len: usize): isize
+	if dst == nil then return EINVAL end
+	if cap < len then return ENOSPC end
+	local bytes = sequence
+	for i in 0 ..< len do
+		dst[i] = bytes as u8
+		bytes = bytes >> 8
+	end
+	return len as isize
+end
+
+export function clear_screen(dst: *u8, cap: usize): isize
+	return _fixed(dst, cap, 0x485b1b4a325b1b, 7)
+end
+
+export function clear_line(dst: *u8, cap: usize): isize
+	return _fixed(dst, cap, 0x4b325b1b, 4)
+end
+
+export function reset_style(dst: *u8, cap: usize): isize
+	return _fixed(dst, cap, 0x6d305b1b, 4)
+end
+
+export function hide_cursor(dst: *u8, cap: usize): isize
+	return _fixed(dst, cap, 0x6c35323f5b1b, 6)
+end
+
+export function show_cursor(dst: *u8, cap: usize): isize
+	return _fixed(dst, cap, 0x6835323f5b1b, 6)
+end
+
+function _rgb(dst: *u8, cap: usize, r: u32, g: u32, b: u32, code: u8): isize
+	if dst == nil or r > 255 or g > 255 or b > 255 then return EINVAL end
+	local red = _digits(r)
+	local green = _digits(g)
+	local blue = _digits(b)
+	local n = red + green + blue + 10
+	if cap < n then return ENOSPC end
+	dst[0] = 27
+	dst[1] = 91
+	dst[2] = code
+	dst[3] = 56
+	dst[4] = 59
+	dst[5] = 50
+	dst[6] = 59
+	_decimal(&dst[7], r, red)
+	dst[7 + red] = 59
+	_decimal(&dst[8 + red], g, green)
+	dst[8 + red + green] = 59
+	_decimal(&dst[9 + red + green], b, blue)
+	dst[n - 1] = 109
+	return n as isize
+end
+
+export function fg_rgb(dst: *u8, cap: usize, r: u32, g: u32, b: u32): isize
+	return _rgb(dst, cap, r, g, b, 51)
+end
+
+export function bg_rgb(dst: *u8, cap: usize, r: u32, g: u32, b: u32): isize
+	return _rgb(dst, cap, r, g, b, 52)
+end
+
+end
