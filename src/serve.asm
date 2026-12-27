@@ -902,6 +902,19 @@ _js_parse_u64:
 			ret
 		end
 		t0 -= '0'
+		movi @t1, 0x1999999999999999
+		if r0 >u t1 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if r0 == t1 then
+			if t0 >u 5 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+		end
 		t1 = r0
 		r0 <<= 3
 		t1 <<= 1
@@ -3883,7 +3896,7 @@ _op_prove:
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ps @ abi.s0, pe @ abi.s1, ac @ abi.s2, fpath @ abi.s3, src_p @ abi.s4
 		assert_distinct r0, r1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_l: u64, def_tgt: u64, tgts_csv: u64, only_csv: u64, is_ver: u64, spa: u8[sys.SPA_SIZE], argv: u64[48], obuf: u64, olen: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_l: u64, def_tgt: u64, tgts_csv: u64, only_csv: u64, is_ver: u64, farr: u64, fcnt: u64, fidx: u64, base_ac: u64, spa: u8[sys.SPA_SIZE], argv: u64[48], obuf: u64, olen: u64), align 16
 			ps = a1
 			pe = a2
 			ac = 0
@@ -4015,7 +4028,7 @@ _op_prove:
 				end
 			end
 
-			// Parse optional trans_val
+			// Parse optional trans_val (when both prove:true and trans_val:true, forward check --prove --trans-val)
 			t0 = mem64[stack + frame.is_ver]
 			if t0 == 0 then
 				a0 = ps
@@ -4027,6 +4040,22 @@ _op_prove:
 				a2 = 0
 				invoke _js_parse_bool
 				if r0 ~= 0 then
+					a0 = ps
+					a1 = pe
+					addr.near @a2, srv_k_prove
+					invoke _js_find_key
+					a0 := r0
+					a1 := r1
+					a2 = 0
+					invoke _js_parse_bool
+					if r0 ~= 0 then
+						addr_stack @t0, frame.argv
+						addr.near @t1, srv_m_check
+						mem64[t0 + 8] = t1
+						addr.near @t1, srv_arg_prove
+						mem64[t0 + ac * 8] = t1
+						ac += 1
+					end
 					addr_stack @t0, frame.argv
 					addr.near @t1, srv_arg_trans_val
 					mem64[t0 + ac * 8] = t1
@@ -4175,15 +4204,32 @@ _op_prove:
 				ac += 1
 			end
 
-			// Solver budget (param > ST_SOLVER_BUDGET)
+			// Solver budget (param > ST_SOLVER_BUDGET); reject <=0, non-integer, or overflow when present
 			a0 = ps
 			a1 = pe
 			addr.near @a2, srv_k_sbudget
 			invoke _js_find_key
-			a0 := r0
-			a1 := r1
-			invoke _js_parse_u64
-			if r1 == 0 then
+			if r0 ~= 0 then
+				t0:32 = mem8[r0]
+				if t0:32 == '"' then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .opv_ret
+				end
+				a0 := r0
+				a1 := r1
+				invoke _js_parse_u64
+				if r1 == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .opv_ret
+				end
+				if r0 == 0 then
+					movi @r0, -32602
+					addr.near @r1, srv_e_badpar
+					goto .opv_ret
+				end
+			else
 				r0 = mem64[state + sapphire.ST_SOLVER_BUDGET]
 			end
 			if r0 ~= 0 then
@@ -4223,6 +4269,153 @@ _op_prove:
 				ac += 1
 				mem64[t0 + ac * 8] = t1
 				ac += 1
+			end
+
+			// Batch `files: [...]` support: run each file in isolation and return {"files":[...]}
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_files
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_parse_str_arr
+			if r1 >u 0 then
+				mem64[stack + frame.farr] = r0
+				mem64[stack + frame.fcnt] = r1
+				mem64[stack + frame.base_ac] = ac
+				t0 = 0
+				mem64[state + sapphire.ST_OUT_LEN] = t0
+				addr.near @a0, srv_j_files_obj
+				invoke sys.out_cstr
+				t0 = 0
+				mem64[stack + frame.fidx] = t0
+				.opv_flp:
+				t0 = mem64[stack + frame.fidx]
+				t1 = mem64[stack + frame.fcnt]
+				if t0 >=u t1 then
+					goto .opv_fdone
+				end
+				if t0 >u 0 then
+					a0 = ','
+					invoke sys.out_push_byte
+				end
+				a1 = mem64[stack + frame.farr]
+				fpath = mem64[a1 + t0 * 8]
+				ac = mem64[stack + frame.base_ac]
+				addr_stack @t0, frame.argv
+				mem64[t0 + ac * 8] = fpath
+				ac += 1
+				t1 = 0
+				mem64[t0 + ac * 8] = t1
+
+				addr_stack @a0, frame.spa
+				t1 = mem64[t0]
+				mem64[a0 + sys.SPA_EXE] = t1
+				mem64[a0 + sys.SPA_ARGV] = t0
+				t1 = 0
+				mem64[a0 + sys.SPA_IN_BUF] = t1
+				mem64[a0 + sys.SPA_IN_LEN] = t1
+				mem64[stack + frame.obuf] = t1
+				mem64[stack + frame.olen] = t1
+				addr_stack @t1, frame.obuf
+				mem64[a0 + sys.SPA_OUT_BUF] = t1
+				addr_stack @t1, frame.olen
+				mem64[a0 + sys.SPA_OUT_LEN] = t1
+				movi @t1, 60000
+				mem64[a0 + sys.SPA_TIMEOUT] = t1
+				invoke sys.spawn_pipe
+				if r0 <s 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_provefail
+					goto .opv_ret
+				end
+
+				src_p = mem64[stack + frame.obuf]
+				ac = mem64[stack + frame.olen]
+				while ac >u 0 do
+					t0 = ac
+					t0 -= 1
+					t1:32 = mem8[src_p + t0]
+					if t1:32 == 10 then
+						ac -= 1
+					elseif t1:32 == 13 then
+						ac -= 1
+					else
+						break
+					end
+				end
+				if ac == 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_provefail
+					goto .opv_ret
+				end
+
+				t0 = 0
+				fpath = 0
+				while t0 <u ac do
+					t1:32 = mem8[src_p + t0]
+					if t1:32 == 10 then
+						a0 = t0
+						a0 += 1
+						if a0 <u ac then
+							a1:32 = mem8[src_p + a0]
+							if a1:32 == '{' then
+								fpath = 1
+								break
+							end
+						end
+					end
+					t0 += 1
+				end
+				if fpath == 0 then
+					fpath = 0
+					while fpath <u ac do
+						t1:32 = mem8[src_p + fpath]
+						if t1:32 ~= 10 then
+							if t1:32 ~= 13 then
+								a0 = t1
+								invoke sys.out_push_byte
+							end
+						end
+						fpath += 1
+					end
+				else
+					a0 = '['
+					invoke sys.out_push_byte
+					fpath = 0
+					while fpath <u ac do
+						t1:32 = mem8[src_p + fpath]
+						if t1:32 == 10 then
+							a0 = fpath
+							a0 += 1
+							if a0 <u ac then
+								a1:32 = mem8[src_p + a0]
+								if a1:32 == '{' then
+									a0 = ','
+									invoke sys.out_push_byte
+								end
+							end
+						elseif t1:32 ~= 13 then
+							a0 = t1
+							invoke sys.out_push_byte
+						end
+						fpath += 1
+					end
+					a0 = ']'
+					invoke sys.out_push_byte
+				end
+
+				t0 = mem64[stack + frame.fidx]
+				t0 += 1
+				mem64[stack + frame.fidx] = t0
+				goto .opv_flp
+
+				.opv_fdone:
+				addr.near @a0, srv_s_arr_cls
+				invoke sys.out_cstr
+				r0 = 0
+				r1 = 0
+				goto .opv_ret
 			end
 
 			// Parse file and optional source
@@ -7189,6 +7382,7 @@ srv_arg_json:    byte "--json", 0
 srv_arg_target:  byte "--target", 0
 srv_arg_only:    byte "--only", 0
 srv_arg_profile: byte "--profile", 0
+srv_arg_prove:   byte "--prove", 0
 srv_arg_trans_val: byte "--trans-val", 0
 srv_arg_chk_mem: byte "--check-mem", 0
 srv_arg_chk_arith: byte "--check-arith", 0
@@ -7209,6 +7403,7 @@ srv_e_provefail: byte "formal verification failed", 0
 srv_j_srchs:     byte "\"searches\":[", 0
 srv_j_outls:     byte "\"outlines\":[", 0
 srv_j_files:     byte ",\"files\":[", 0
+srv_j_files_obj: byte "{\"files\":[", 0
 srv_j_c_ok:      byte ",\"ok\":", 0
 srv_j_err_o:     byte "{\"ok\":false,\"error\":", 0
 srv_j_err_rd:    byte ",\"error\":\"cannot read file\"}", 0
@@ -7226,7 +7421,7 @@ srv_mcp_tools_list:
 	byte "{\"name\":\"sapphire_api\",\"description\":\"Search warm std/ API index (query/queries) and/or outline .asm files (file/files). Returns compact JSON.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"queries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"filter\":{\"type\":\"string\"}}}},"
 	byte "{\"name\":\"sapphire_query\",\"description\":\"Query ABI register maps (abi), identifier legality (ident), symbol metadata (symbol), line register state (state), or legal identifiers in scope (scope).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"abi\",\"ident\",\"symbol\",\"state\",\"scope\"]},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"target\":{\"type\":\"string\"},\"names\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"name\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"line\":{\"type\":[\"integer\",\"string\"]},\"prefix\":{\"type\":\"string\"}},\"required\":[\"kind\"]}},"
 	byte "{\"name\":\"sapphire_check\",\"description\":\"Check .asm or .hydro files or inline assembly across one or more target ABIs (supports formal verification via prove/trans_val/profile=verified).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"source\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"profile\":{\"type\":\"string\",\"enum\":[\"fast\",\"strict\",\"stdlib\",\"verified\"]},\"prove\":{\"type\":\"boolean\"},\"trans_val\":{\"type\":\"boolean\"},\"solver\":{\"type\":\"string\"},\"cross_check\":{\"type\":\"string\"},\"solver_budget\":{\"type\":\"integer\"},\"emit_vapor\":{\"type\":\"string\"},\"check_mem\":{\"type\":\"boolean\"},\"check_arith\":{\"type\":\"boolean\"},\"check_ct\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
-	byte "{\"name\":\"sapphire_prove\",\"description\":\"Run formal SMT verification (using embedded Unown by default) with CLI --json parity.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"profile\":{\"type\":\"string\",\"enum\":[\"fast\",\"strict\",\"stdlib\",\"verified\"]},\"trans_val\":{\"type\":\"boolean\"},\"solver\":{\"type\":\"string\"},\"cross_check\":{\"type\":\"string\"},\"solver_budget\":{\"type\":\"integer\"},\"emit_vapor\":{\"type\":\"string\"},\"check_mem\":{\"type\":\"boolean\"},\"check_arith\":{\"type\":\"boolean\"},\"check_ct\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"}}}},"
+	byte "{\"name\":\"sapphire_prove\",\"description\":\"Run formal SMT verification (using embedded Unown by default) with CLI --json parity.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"source\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"profile\":{\"type\":\"string\",\"enum\":[\"fast\",\"strict\",\"stdlib\",\"verified\"]},\"trans_val\":{\"type\":\"boolean\"},\"solver\":{\"type\":\"string\"},\"cross_check\":{\"type\":\"string\"},\"solver_budget\":{\"type\":\"integer\"},\"emit_vapor\":{\"type\":\"string\"},\"check_mem\":{\"type\":\"boolean\"},\"check_arith\":{\"type\":\"boolean\"},\"check_ct\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"}}}},"
 	byte "{\"name\":\"sapphire_fix\",\"description\":\"Proof-gated transactional repair for .asm files (zero auto-weakening, idempotent, multi-ABI).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"write\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
 	byte "{\"name\":\"sapphire_project_open\",\"description\":\"Open a lossless editable routine/struct projection lens with BLAKE3 hashes, byte spans, and callees.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"}},\"required\":[\"file\",\"symbol\"]}},"
 	byte "{\"name\":\"sapphire_project_apply\",\"description\":\"Optimistic-locked, proof-gated splice of an edited routine/struct projection back into its canonical .asm file.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"expected_file_hash\":{\"type\":\"string\"},\"view\":{\"type\":\"string\"},\"contract\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"auto_fix\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"require_proof\":{\"type\":\"boolean\"},\"write\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}},\"required\":[\"file\",\"symbol\"]}},"

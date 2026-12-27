@@ -251,27 +251,24 @@ fi
 grep -q 'invalid function contract' "$TMP/bad_pred.out"
 echo "  PASS: non-bool loop invariant rejected by Hydro sema"
 
-echo "=== 7. Offline Embedded Unown (no external unown/z3 on PATH, --no-cache) & --emit-vapor ==="
-# Create an isolated PATH with no unown or z3 binaries
-NO_SOLVER_BIN="$TMP/no_solver_bin"
-mkdir -p "$NO_SOLVER_BIN"
-for cmd in sh bash cat grep sed mktemp rm chmod; do
-	p="$(command -v "$cmd" 2>/dev/null || true)"
-	if [ -n "$p" ]; then ln -sf "$p" "$NO_SOLVER_BIN/$cmd"; fi
-done
+echo "=== 7. Offline Embedded Unown (empty PATH, --no-cache) & --emit-vapor ==="
+# Create a completely empty PATH so no external unown or z3 on /usr/bin can ever leak
+EMPTY_BIN="$TMP/empty_bin"
+mkdir -p "$EMPTY_BIN"
 
 # 7a. Prove nontrivial writer.put_byte (< capacity) completely offline with --no-cache
-env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$NO_SOLVER_BIN:/usr/bin:/bin" \
+env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$EMPTY_BIN" \
 	"$SAP" prove --no-cache --target sysv_x64 --check-mem --json "$TMP/writer_ok_drv.asm" > "$TMP/writer_offline_ok.json"
 python3 - "$TMP/writer_offline_ok.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 assert d["ok"] is True and d["summary"]["proven"] == 1 and d["summary"]["violated"] == 0, d
+assert d["routines"][0]["solver"] == "unown-embedded (de40a0d3)", d
 PY
-echo "  PASS: writer.put_byte (< capacity) PROVEN offline with --no-cache and no external solver"
+echo "  PASS: writer.put_byte (< capacity) PROVEN offline with --no-cache and empty PATH (unown-embedded)"
 
-# 7b. Mutated writer.put_byte (<= capacity) produces concrete counterexample + --emit-vapor provenance
-if env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$NO_SOLVER_BIN:/usr/bin:/bin" \
+# 7b. Mutated writer.put_byte (<= capacity) produces concrete counterexample + replayable --emit-vapor JSON
+if env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$EMPTY_BIN" \
 	"$SAP" prove --no-cache --target sysv_x64 --check-mem --emit-vapor "$TMP/writer_bug.vapor" --json \
 	"$TMP/writer_bug_drv.asm" > "$TMP/writer_offline_bug.json" 2>&1; then
 	echo "FAIL: mutated writer.put_byte (<= capacity) should be VIOLATED offline!"
@@ -283,12 +280,22 @@ d = json.load(open(sys.argv[1]))
 assert d["ok"] is False and d["summary"]["violated"] == 1, d
 r = d["routines"][0]
 assert r["status"] == "violated", r
-assert r.get("witness") or r.get("counterexample"), f"missing concrete witness: {r}"
+assert r["solver"] == "unown-embedded (de40a0d3)", r
+assert r.get("witness") and r.get("inputs"), f"missing concrete witness/inputs: {r}"
 vapor_path = sys.argv[2]
 assert os.path.isfile(vapor_path) and os.path.getsize(vapor_path) > 0, f"missing --emit-vapor output: {vapor_path}"
-vtxt = open(vapor_path).read()
-assert "put_byte" in vtxt or "witness" in vtxt or "fail_offset" in vtxt or "fail_insn" in vtxt, vtxt
+v = json.load(open(vapor_path))
+assert "put_byte" in v.get("symbol", ""), v
+assert v.get("target") == "sysv_x64", v
+assert v.get("solver") == "unown-embedded (de40a0d3)", v
+assert isinstance(v.get("fail_offset"), int) and v["fail_offset"] >= 0, v
+assert isinstance(v.get("fail_insn"), str) and len(v["fail_insn"]) > 0, v
+assert isinstance(v.get("inputs"), dict) and len(v["inputs"]) > 0, v
+# Every witness register value must parse as a concrete 64-bit unsigned integer
+for k, val in v["inputs"].items():
+    n = int(val, 0)
+    assert 0 <= n < (1 << 64), (k, val)
 PY
-echo "  PASS: mutated writer.put_byte (<= capacity) caught offline with concrete witness & --emit-vapor provenance"
+echo "  PASS: mutated writer.put_byte (<= capacity) caught offline with concrete witness & replayable --emit-vapor JSON"
 
 echo "=== ALL MILESTONE 4 HYDRO VERIFICATION TESTS PASSED ==="

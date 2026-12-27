@@ -295,13 +295,17 @@ cat "$TMP/calls_bad.out"
 grep -q 'callee requires precondition violated at callsite' "$TMP/calls_bad.out"
 echo "  PASS: Callsite precondition violation caught with concrete counterexample!"
 
-echo "=== 5. Offline Embedded Unown Loop & Call Proofs (PATH=/usr/bin:/bin, --no-cache) ==="
-env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="/usr/bin:/bin" \
+echo "=== 5. Offline Embedded Unown Loop & Call Proofs (empty PATH, --no-cache) ==="
+EMPTY_BIN="$TMP/empty_bin"
+mkdir -p "$EMPTY_BIN"
+env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$EMPTY_BIN" \
 	"$KY" prove --no-cache --target sysv_x64 --check-mem "$TMP/loops.asm" > "$TMP/loops_off.out"
 grep -q '# prove summary: 2 proven, 0 violated, 0 unproven, 0 bounded' "$TMP/loops_off.out"
-env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="/usr/bin:/bin" \
+grep -q 'unown-embedded (de40a0d3)' "$TMP/loops_off.out"
+env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$EMPTY_BIN" \
 	"$KY" prove --no-cache --target sysv_x64 "$TMP/calls.asm" > "$TMP/calls_off.out"
 grep -q '# prove summary: 2 proven, 0 violated, 0 unproven, 0 bounded' "$TMP/calls_off.out"
-echo "  PASS: Offline embedded Unown loop & call proofs verified!"
+grep -q 'unown-embedded (de40a0d3)' "$TMP/calls_off.out"
+echo "  PASS: Offline embedded Unown loop & call proofs verified (empty PATH, unown-embedded)!"
 
 echo "ALL MILESTONE 4 LOOP & CALL PROOF TESTS PASSED"

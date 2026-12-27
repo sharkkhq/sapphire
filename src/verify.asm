@@ -10,6 +10,9 @@ PST_BOUNDED_OK = 3
 PST_TRUSTED    = 4
 PST_EXCLUDED   = 5
 
+// Internal matrix framing; does not opt ordinary --prove into verified-only checks.
+PROVEF_MATRIX = 64
+
 VCK_ENSURES   = 1
 VCK_ASSERT    = 2
 VCK_MEM_RD    = 3
@@ -7017,7 +7020,7 @@ _pc_prove_target:
 			mem64[state + sapphire.ST_ONLY_LEN] = t0
 			if r0 == 0 then
 				t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
-				t0 &= sapphire.PROVEF_PROFILE_VERIFIED
+				t0 &= PROVEF_MATRIX
 				if t0 ~= 0 then
 					t0 = mem64[cfg + cli.CFG_FLAGS]
 					t0 &= cli.CFGF_JSON
@@ -7698,7 +7701,7 @@ _pc_prove_target:
 				a0 = mem64[pctx + ProveCtx.n_trusted]
 				invoke sys.out_dec
 				t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
-				t0 &= sapphire.PROVEF_PROFILE_VERIFIED
+				t0 &= PROVEF_MATRIX
 				if t0 ~= 0 then
 					addr.near @a0, .pt_rb
 					invoke sys.out_cstr
@@ -7910,9 +7913,18 @@ run_prove_cmd:
 						t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
 					end
 				end
-				t1 = t0
-				t1 &= sapphire.PROVEF_PROFILE_VERIFIED
+				// check routes both --prove and --trans-val through CFGF_PROVE.
+				t1 = mem64[cfg + cli.CFG_VERB]
+				if t1 == cli.VERB_CHECK then
+					t1 = cli.CFGF_PROVE
+					rc = mem64[cfg + cli.CFG_FLAGS]
+					t1 &= rc
+				else
+					t1 = t0
+					t1 &= sapphire.PROVEF_PROFILE_VERIFIED
+				end
 				if t1 ~= 0 then
+					t0 |= PROVEF_MATRIX
 					// Isolate the first matrix, retaining stdin and the original target scope.
 					rc = t0
 					ti = mem64[cfg + cli.CFG_FLAGS]
@@ -7950,9 +7962,6 @@ run_prove_cmd:
 						addr.near @a1, .rpc_translation
 						invoke sys.write_cstr
 					end
-					if rc ~= 0 then
-						goto .rpc_verdict
-					end
 					invoke storage.release_compilation
 					a0 = mem64[stack + frame.snap]
 					t0 = mem64[state + sapphire.ST_OUT_MMAP]
@@ -7968,11 +7977,14 @@ run_prove_cmd:
 					end
 				else
 					ti = 0
+					rc = 0
 				end
 				a0 = cfg
 				invoke verify_equiv.run_trans_val_cmd
-				rc = r0
-				.rpc_verdict:
+				rc |= r0
+				t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
+				t0 &= ~PROVEF_MATRIX
+				mem64[cfg + cli.CFG_PROVE_FLAGS] = t0
 				if ti ~= 0 then
 					a0 = 1
 					addr.near @a1, .rpc_fail
@@ -8100,7 +8112,7 @@ prove_targets:
 				invoke sys.write_cstr
 			elseif ti ~= 0 then
 				t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
-				t0 &= sapphire.PROVEF_PROFILE_VERIFIED
+				t0 &= PROVEF_MATRIX
 				if t0 ~= 0 then
 					a0 = 1
 					addr.near @a1, .rpc_comma

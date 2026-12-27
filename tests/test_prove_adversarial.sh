@@ -357,11 +357,16 @@ if "$KY" prove --no-cache --target sysv_x64 --cross-check "$TMP/disagree_solver.
 	cat "$TMP/adv11_dis.out"
 	exit 1
 fi
-grep -qE '\[UNPROVEN\]|disagree' "$TMP/adv11_dis.out"
-echo "  PASS: Adv 11a blocked (synthetic disagreeing cross-check solver rejected)!"
+grep -qi 'disagree' "$TMP/adv11_dis.out"
+echo "  PASS: Adv 11a blocked (synthetic disagreeing cross-check solver rejected with explicit disagreement)!"
 
-# If an independent external solver (unown or z3) is installed, verify agreeing cross-check passes
-EXT_SOLVER="$(command -v unown 2>/dev/null || command -v z3 2>/dev/null || true)"
+# If an independent external solver (~/Sharkk/unown/build/unown, unown, or z3) is installed, verify agreeing cross-check passes
+EXT_SOLVER=""
+if [ -x "$HOME/Sharkk/unown/build/unown" ]; then
+	EXT_SOLVER="$HOME/Sharkk/unown/build/unown"
+else
+	EXT_SOLVER="$(command -v unown 2>/dev/null || command -v z3 2>/dev/null || true)"
+fi
 if [ -n "$EXT_SOLVER" ]; then
 	"$KY" prove --no-cache --target sysv_x64 --cross-check "$EXT_SOLVER" "$TMP/adv10.asm" > "$TMP/adv11_ok.out"
 	grep -q '\[PROVEN  \] need_solver' "$TMP/adv11_ok.out"
@@ -405,7 +410,21 @@ if SAPPHIRE_SOLVER_BUDGET=1 "$KY" prove --no-cache --target sysv_x64 "$TMP/adv12
 	exit 1
 fi
 grep -q '\[UNPROVEN\] mul_comm' "$TMP/adv12_env.out"
-echo "  PASS: Adv 12 blocked (--solver-budget 1 / SAPPHIRE_SOLVER_BUDGET=1 fail closed as UNPROVEN)!"
+for bad_bud in 0 -1 18446744073709551617; do
+	set +e
+	"$KY" prove --no-cache --target sysv_x64 --solver-budget "$bad_bud" "$TMP/adv10.asm" > "$TMP/adv12_bad.out" 2>&1
+	rc_bud=$?
+	set -e
+	if [ "$rc_bud" -ne 2 ]; then
+		echo "FAIL: Adv 12 --solver-budget $bad_bud should exit 2 (got $rc_bud)"
+		cat "$TMP/adv12_bad.out"
+		exit 1
+	fi
+done
+# Overflowing SAPPHIRE_SOLVER_BUDGET must be ignored cleanly (not wrap to 1 and exhaust budget!)
+SAPPHIRE_SOLVER_BUDGET=18446744073709551617 "$KY" prove --no-cache --target sysv_x64 "$TMP/adv12_hard.asm" > "$TMP/adv12_ovf_env.out"
+grep -q '\[PROVEN  \] mul_comm' "$TMP/adv12_ovf_env.out"
+echo "  PASS: Adv 12 blocked (--solver-budget 1, invalid/overflowing budgets rejected with exit 2, overflowing env rejected cleanly)!"
 
 echo "=== Adv 13. Non-Circular Offline Bootstrap (-D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1) ==="
 "$KY" build --target "${HOST_ABI:-sysv_x64}" -D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1 src/sapphire.asm -o "$TMP/sapphire-noverify"

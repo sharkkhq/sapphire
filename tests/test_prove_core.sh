@@ -349,7 +349,7 @@ PY
 echo "  PASS: sapphire inspect cost (human + JSON) verified!"
 
 echo "=== 5. Offline Embedded Unown, Plan Explainability, --emit-vapor & CLI vs serve Parity ==="
-# 5a. Plan explainability (solver_backend + solver_id)
+# 5a. Plan explainability (solver_backend + solver_id, including CLI --solver)
 "$KY" inspect plan --json "$TMP/pos.asm" > "$TMP/plan.json"
 python3 - "$TMP/plan.json" <<'PY'
 import json, sys
@@ -363,19 +363,28 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 assert d["solver_backend"] == "external" and d["solver_id"] == "/usr/bin/unown", d
 PY
-echo "  PASS: inspect plan reports solver_backend & solver_id!"
+"$KY" inspect plan --solver /bin/false --json "$TMP/pos.asm" > "$TMP/plan_cli_solver.json"
+python3 - "$TMP/plan_cli_solver.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["solver_backend"] == "external" and d["solver_id"] == "/bin/false", d
+PY
+echo "  PASS: inspect plan reports solver_backend & solver_id (env & --solver)!"
 
-# 5b. Offline embedded Unown (--no-cache, PATH=/usr/bin:/bin)
-env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="/usr/bin:/bin" \
+# 5b. True offline embedded Unown (--no-cache, empty PATH)
+EMPTY_BIN="$TMP/empty_bin"
+mkdir -p "$EMPTY_BIN"
+env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$EMPTY_BIN" \
 	"$KY" prove --no-cache --target sysv_x64 --check-mem --json "$TMP/pos.asm" > "$TMP/pos_offline.json"
 python3 - "$TMP/pos_offline.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 assert d["ok"] is True and d["summary"]["proven"] == 5 and d["summary"]["violated"] == 0, d
+assert all(r["solver"] == "unown-embedded (de40a0d3)" for r in d["routines"]), d
 PY
 
-# 5c. --emit-vapor concrete witness & provenance on buggy_add
-if env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="/usr/bin:/bin" \
+# 5c. --emit-vapor concrete witness, provenance & replay verification on buggy_add
+if env -u SAPPHIRE_SOLVER -u SAPPHIRE_CROSS_CHECK PATH="$EMPTY_BIN" \
 	"$KY" prove --no-cache --target sysv_x64 --emit-vapor "$TMP/ovf.vapor" --json "$TMP/neg_ovf.asm" > "$TMP/neg_ovf.json" 2>&1; then
 	echo "FAIL: neg_ovf should be VIOLATED offline"
 	exit 1
@@ -385,29 +394,74 @@ import json, os, sys
 d = json.load(open(sys.argv[1]))
 assert d["ok"] is False and d["summary"]["violated"] == 1, d
 r = d["routines"][0]
-assert r["status"] == "violated" and (r.get("witness") or r.get("counterexample")), r
+assert r["status"] == "violated" and r["solver"] == "unown-embedded (de40a0d3)", r
+assert r.get("witness") and r.get("inputs"), r
 assert os.path.isfile(sys.argv[2]) and os.path.getsize(sys.argv[2]) > 0, "missing vapor file"
+v = json.load(open(sys.argv[2]))
+assert v.get("symbol") == "buggy_add", v
+assert v.get("target") == "sysv_x64", v
+assert v.get("solver") == "unown-embedded (de40a0d3)", v
+assert isinstance(v.get("fail_offset"), int) and v["fail_offset"] >= 0, v
+assert isinstance(v.get("fail_insn"), str) and len(v["fail_insn"]) > 0, v
+assert isinstance(v.get("inputs"), dict) and len(v["inputs"]) > 0, v
+# Replay witness on buggy_add(a=rdi/r7, b=rsi/r6): must trigger unsigned wraparound (a + b) mod 2^64 < a
+a = int(v["inputs"].get("r7", "0"), 0)
+b = int(v["inputs"].get("r6", "0"), 0)
+res = (a + b) & ((1 << 64) - 1)
+assert res < a, f"witness failed to trigger wraparound boundary violation: a={hex(a)} b={hex(b)} res={hex(res)}"
 PY
-echo "  PASS: offline embedded Unown & --emit-vapor verified!"
+echo "  PASS: offline embedded Unown & replayable --emit-vapor witness verified!"
 
-# 5d. CLI vs serve verification parity (including warm state isolation across consecutive requests)
-printf '%s\n%s\n%s\n%s\n' \
+# 5d. check --prove --trans-val on violated contract must fail (exit 1, VIOLATED)
+set +e
+"$KY" check --prove --trans-val --target sysv_x64 "$TMP/neg_ovf.asm" > "$TMP/chk_ptv.out" 2>&1
+rc_ptv=$?
+set -e
+if [ "$rc_ptv" -ne 1 ]; then
+	echo "FAIL: check --prove --trans-val on violated contract should exit 1 (got $rc_ptv)"
+	cat "$TMP/chk_ptv.out"
+	exit 1
+fi
+grep -q '\[VIOLATED\] buggy_add' "$TMP/chk_ptv.out"
+echo "  PASS: check --prove --trans-val rejects violated contract (exit 1, VIOLATED)!"
+
+# 5e. CLI vs serve verification parity, batch files, strict solver_budget & prove+trans_val
+printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
 	"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"check\",\"params\":{\"file\":\"$TMP/pos.asm\",\"target\":\"sysv_x64\",\"prove\":true,\"check_mem\":true}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"prove\",\"params\":{\"file\":\"$TMP/neg_ovf.asm\",\"target\":\"sysv_x64\"}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"prove\",\"params\":{\"file\":\"$TMP/pos.asm\",\"target\":\"sysv_x64\",\"check_mem\":true}}" \
-	'{"jsonrpc":"2.0","id":4,"method":"shutdown","params":{}}' \
+	"{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"prove\",\"params\":{\"file\":\"$TMP/pos.asm\",\"target\":\"sysv_x64\",\"solver_budget\":0}}" \
+	"{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"prove\",\"params\":{\"file\":\"$TMP/pos.asm\",\"target\":\"sysv_x64\",\"solver_budget\":-1}}" \
+	"{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"prove\",\"params\":{\"file\":\"$TMP/pos.asm\",\"target\":\"sysv_x64\",\"solver_budget\":18446744073709551617}}" \
+	"{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"check\",\"params\":{\"files\":[\"$TMP/pos.asm\",\"$TMP/neg_ovf.asm\"],\"target\":\"sysv_x64\",\"prove\":true,\"check_mem\":true}}" \
+	"{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"check\",\"params\":{\"file\":\"$TMP/neg_ovf.asm\",\"target\":\"sysv_x64\",\"prove\":true,\"trans_val\":true}}" \
+	'{"jsonrpc":"2.0","id":9,"method":"shutdown","params":{}}' \
 	| "$KY" serve --no-cache > "$TMP/serve_prove.jsonl"
 python3 - "$TMP/pos_offline.json" "$TMP/neg_ovf.json" "$TMP/serve_prove.jsonl" <<'PY'
 import json, sys
 cli_pos = json.load(open(sys.argv[1]))
 cli_neg = json.load(open(sys.argv[2]))
 resps = [json.loads(line) for line in open(sys.argv[3]) if line.strip()]
-by_id = {r["id"]: r["result"] for r in resps if "result" in r}
-assert by_id[1]["ok"] == cli_pos["ok"] and by_id[1]["summary"] == cli_pos["summary"], (by_id[1], cli_pos)
-assert by_id[2]["ok"] == cli_neg["ok"] and by_id[2]["summary"] == cli_neg["summary"], (by_id[2], cli_neg)
-assert by_id[3]["ok"] == cli_pos["ok"] and by_id[3]["summary"] == cli_pos["summary"], (by_id[3], cli_pos)
-assert by_id[4] == {"shutdown": True}, by_id[4]
+by_id = {r["id"]: r for r in resps}
+assert by_id[1]["result"]["ok"] == cli_pos["ok"] and by_id[1]["result"]["summary"] == cli_pos["summary"], by_id[1]
+assert by_id[2]["result"]["ok"] == cli_neg["ok"] and by_id[2]["result"]["summary"] == cli_neg["summary"], by_id[2]
+assert by_id[3]["result"]["ok"] == cli_pos["ok"] and by_id[3]["result"]["summary"] == cli_pos["summary"], by_id[3]
+# Strict RPC solver_budget rejection (-32602)
+for bad_id in (4, 5, 6):
+    assert "error" in by_id[bad_id] and by_id[bad_id]["error"]["code"] == -32602, by_id[bad_id]
+# Batch files with prove: true
+b = by_id[7]["result"]
+assert "files" in b and len(b["files"]) == 2, b
+assert b["files"][0]["ok"] is True and b["files"][0]["summary"]["proven"] == 5, b["files"][0]
+assert b["files"][1]["ok"] is False and b["files"][1]["summary"]["violated"] == 1, b["files"][1]
+# prove: true + trans_val: true forwards both --prove and --trans-val
+ptv = by_id[8]["result"]
+if isinstance(ptv, list):
+    assert any(x.get("ok") is False for x in ptv), ptv
+else:
+    assert ptv.get("ok") is False, ptv
+assert by_id[9]["result"] == {"shutdown": True}, by_id[9]
 PY
-echo "  PASS: CLI vs serve verification parity & warm isolation verified!"
+echo "  PASS: CLI vs serve verification parity, batch files, strict solver_budget & prove+trans_val verified!"
 
 echo "ALL PROVE CORE TESTS PASSED"

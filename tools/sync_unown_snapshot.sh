@@ -39,7 +39,69 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
 	else
 		shasum -a 256 -c SHA256SUMS
 	fi
-	echo "unown snapshot checksums OK"
+	python3 - "$ROOT/src/compiler/verify/unown_solver.asm" <<'PY'
+import difflib
+from pathlib import Path
+import re
+import sys
+import tomllib
+
+solver = Path(sys.argv[1])
+text = solver.read_text()
+pin = tomllib.loads(Path('UPSTREAM.toml').read_text())
+short = pin['upstream']['short_commit']
+identities = re.findall(r'^\s*byte "unown-embedded \(([^)]*)\)", 0$', text, re.M)
+if identities != [short]:
+    sys.exit(f'{solver}: expected pinned short_commit {short!r}, found {identities!r}')
+
+# Reproduce EXE1 flattening from the snapshot, never from the embedded bodies.
+# Imports and region wrappers disappear; module-local symbols get unique prefixes.
+def flatten(path, prefix):
+    source = path.read_text()
+    imports = re.findall(r'^import ".*" as (\w+)$', source, re.M)
+    source = re.sub(r'^(?:module_version |import |region ).*\n|^end\n(?=\nregion |\n?// @hydro-provenance)',
+                    '', source, flags=re.M)
+    names = re.findall(r'^(?:struct |\talias )?(\w+)(?=[:,]| =)', source, re.M)
+    local = re.compile(r'(?<!\.)\b(?:' + '|'.join(names) + r')\b')
+    qualified = re.compile(r'\b(' + '|'.join(imports) + r')\.(\w+)')
+    def qualify(match):
+        module, symbol = match.groups()
+        if module == 'abi' and symbol[0].islower():
+            return match[0]  # Sapphire ABI registers
+        if module == 'smem':
+            module = 'mem'
+        return f'unown_{module}_{symbol}'
+
+    lines = []
+    for line in source.splitlines(keepends=True):
+        if line.startswith('//'):
+            line = re.sub(r'\babi\.([A-Z]\w*)', r'unown_abi_\1', line)
+        else:
+            line = qualified.sub(qualify, line)
+            line = local.sub(rf'unown_{prefix}_\g<0>', line)
+        lines.append(line)
+    return ''.join(lines)
+
+prefixes = ['hsh', 'bn', 'ast', 'sat', 'drat', 'fpe', 'mchk', 'bvb', 'tarr']
+modules = pin['modules']['l1_hydro']
+expected = []
+for module, prefix in zip(modules, prefixes, strict=True):
+    path = Path(module).with_suffix('.asm')
+    expected.append(f'// Pinned third_party/unown/{path} (region contents; nested imports/regions are forbidden in EXE1 includes).\n')
+    expected.append(flatten(path, prefix) + '\n')
+begin = '// Begin pinned Unown L1 modules\n'
+end = '// End pinned Unown L1 modules\n'
+if text.count(begin) != 1 or text.count(end) != 1 or text.index(begin) >= text.index(end):
+    sys.exit(f'{solver}: missing, repeated or misordered Unown L1 boundaries')
+actual = text[text.index(begin) + len(begin):text.index(end)]
+expected = ''.join(expected).removesuffix('\n')
+if actual != expected:
+    print(f'{solver}: embedded Unown modules differ from third_party/unown:', file=sys.stderr)
+    sys.stderr.writelines(difflib.unified_diff(expected.splitlines(True), actual.splitlines(True),
+                                             'pinned modules', str(solver), n=2))
+    sys.exit(1)
+PY
+	echo "unown snapshot checksums, identity and embedded modules OK"
 	exit 0
 fi
 

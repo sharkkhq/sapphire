@@ -302,6 +302,13 @@ contract apply_profile
 	stack_max 0
 	stack_net 0
 end
+contract _parse_pos_u64_strict
+	inputs    abi.arg0
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
 contract parse_target_first
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -925,6 +932,15 @@ capture_solver_env:
 							goto .cse_bud_done
 						end
 						a2 -= '0'
+						movi @t1, 0x1999999999999999
+						if t0 >u t1 then
+							goto .cse_bud_done
+						end
+						if t0 == t1 then
+							if a2 >u 5 then
+								goto .cse_bud_done
+							end
+						end
 						t1 = t0
 						t0 <<= 3
 						t1 <<= 1
@@ -956,6 +972,71 @@ legacy_hydro_env_key: byte "SAPPHIRE_LEGACY_HYDRO_TEXT", 0
 lower_stats_env_key: byte "SAPPHIRE_LOWER_STATS", 0
 cross_check_env_key: byte "SAPPHIRE_CROSS_CHECK", 0
 solver_budget_env_key: byte "SAPPHIRE_SOLVER_BUDGET", 0
+
+align 4
+// _parse_pos_u64_strict(arg0=cstr) -> ret0=val(>0), ret1=ok(1/0)
+// Strict decimal u64 parser: rejects empty, non-digits, 0, and > UINT64_MAX.
+_parse_pos_u64_strict:
+	do
+		let s @ abi.arg0, c @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		assert_distinct r0, r1
+		assert_distinct s, r1
+		if s == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		c:32 = mem8[s]
+		if c:32 == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		t0 = 0
+		.ppu_lp:
+		c:32 = mem8[s]
+		if c:32 == 0 then
+			if t0 == 0 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+			r0 = t0
+			r1 = 1
+			ret
+		end
+		if c:32 <u '0' then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if c:32 >u '9' then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		c -= '0'
+		movi @t1, 0x1999999999999999
+		if t0 >u t1 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if t0 == t1 then
+			if c >u 5 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+		end
+		t1 = t0
+		t0 <<= 3
+		t1 <<= 1
+		t0 += t1
+		t0 += c
+		s += 1
+		goto .ppu_lp
+	end
 
 align 4
 // apply_profile(arg0=prof_id: 1=fast, 2=strict, 3=stdlib, 4=verified)
@@ -2687,13 +2768,8 @@ apply_extra_val_opt:
 					r0 = PARSE_OK
 				when OPT_SOLVER_BUDGET then
 					a0 = val
-					invoke sys.parse_u64
+					invoke _parse_pos_u64_strict
 					if r1 == 0 then
-						a0 = 2
-						addr.near @a1, msg_bad_opt
-						invoke sys.write_cstr
-						r0 = PARSE_ERR
-					elseif r0 == 0 then
 						a0 = 2
 						addr.near @a1, msg_bad_opt
 						invoke sys.write_cstr
@@ -3911,7 +3987,7 @@ opt_tbl:
 	qword OPT_CHECK_CT,         0,   str_o_check_ct - opt_tbl,   0,               VERB_PROVE | VERB_CHECK
 	qword OPT_BMC,              0,   str_o_bmc - opt_tbl,        OF_VAL,          VERB_PROVE | VERB_CHECK
 	qword OPT_EMIT_SMT,         0,   str_o_emit_smt - opt_tbl,   OF_VAL,          VERB_PROVE | VERB_CHECK
-	qword OPT_SOLVER,           0,   str_o_solver - opt_tbl,     OF_VAL,          VERB_PROVE | VERB_CHECK
+	qword OPT_SOLVER,           0,   str_o_solver - opt_tbl,     OF_VAL,          VERB_PROVE | VERB_CHECK | VERB_PLAN
 	qword OPT_CROSS_CHECK,      0,   str_o_cross_check - opt_tbl, OF_VAL,         VERB_PROVE | VERB_CHECK
 	qword OPT_EMIT_VAPOR,       0,   str_o_emit_vapor - opt_tbl, OF_VAL,          VERB_PROVE | VERB_CHECK
 	qword OPT_SOLVER_BUDGET,    0,   str_o_solver_budget - opt_tbl, OF_VAL,       VERB_PROVE | VERB_CHECK
