@@ -108,6 +108,21 @@ end'''
     assert inspect(path, '--filter', 'compute').splitlines()[1:] == ['export shader compute shade, local=(1, 1, 1) (:27)']
     assert not path.with_suffix('.asm').exists()
 
+    def serve(*requests, options=()):
+        data = ''.join(json.dumps(dict(jsonrpc='2.0', id=i, method=method, params=params)) + '\n'
+                       for i, (method, params) in enumerate(requests, 1))
+        output = subprocess.check_output([sys.argv[1], 'serve', *options], input=data, text=True)
+        return [json.loads(line)['result'] for line in output.splitlines()]
+
+    projection = dict(file=str(path), symbol='scale')
+    original = path.read_bytes()
+    outline, opened, applied = serve(
+        ('api.outline', dict(file=str(path))), ('project.open', projection),
+        ('project.apply', dict(**projection, body='nop', write=True)))
+    assert outline['items'] == records
+    assert opened['hydro'] == records[6]['hydro']
+    assert not applied['ok'] and 'Hydro' in applied['error'] and path.read_bytes() == original
+
     for source in ['', '// export function commented()\n']:
         path.write_text(source)
         assert items(path) == []

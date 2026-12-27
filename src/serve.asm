@@ -1272,7 +1272,7 @@ _serve_emit_mcp_result:
 
 align 4
 // _proj_find_item(arg0=ApiList*, arg1=sym_cstr) -> ret0=ApiItem* or 0
-// Prefers ApiKind.CONTRACT, then STRUCT/ENUM/BITFIELD with exact name prefix match.
+// Prefer exact declaration names, then match assembly aggregate headers.
 _proj_find_item:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1281,7 +1281,7 @@ _proj_find_item:
 			lst = a0
 			sym = a1
 			cnt = mem64[lst + api.ApiList.len]
-			// Pass 1: exact contract name match
+			// Pass 1: exact contract or Hydro declaration name match
 			idx = 0
 			while idx <u cnt do
 				it = idx
@@ -1290,6 +1290,10 @@ _proj_find_item:
 				it += t0
 				t0 = mem64[it + api.ApiItem.kind]
 				if t0 == api.ApiKind.CONTRACT then
+					goto .pfi_exact
+				end
+				if t0 >=u api.ApiKind.FUNCTION then
+					.pfi_exact:
 					a0 = mem64[it + api.ApiItem.name]
 					a1 = sym
 					invoke sys.streq
@@ -1515,6 +1519,7 @@ _proj_open_emit:
 			mem64[a2 + api.ApiList.ver] = t0
 			a0 = src
 			a1 = slen
+			a3 = fpath
 			invoke api._scan_source
 
 			addr_stack @a0, frame.lst
@@ -1733,16 +1738,10 @@ _proj_open_emit:
 			a0 = '}'
 			invoke sys.out_push_byte
 
-			a0 = mem64[it + api.ApiItem.extra]
-			if a0 ~= 0 then
-				t0 = mem64[it + api.ApiItem.kind]
-				if t0 == api.ApiKind.CONTRACT then
-					addr.near @a0, srv_pj_hydro
-					invoke sys.out_cstr
-					a0 = mem64[it + api.ApiItem.extra]
-					invoke sys.out_json_cstr
-				end
-			end
+			a0 = mem64[it + api.ApiItem.kind]
+			a1 = mem64[it + api.ApiItem.extra]
+			a2 = 1
+			invoke api._emit_signature
 
 			t0 = mem64[it + api.ApiItem.body_line]
 			if t0 ~= 0 then
@@ -1919,6 +1918,14 @@ _proj_apply_emit:
 			mem64[stack + frame.gate_ok] = t0
 
 			a0 = mem64[req + ProjApplyReq.file_path]
+			invoke hydro_bridge.ends_with_hydro
+			if r0 ~= 0 then
+				addr.near @a0, srv_pa_hydro
+				invoke sys.out_cstr
+				r0 = 1
+				goto .pae_ret
+			end
+			a0 = mem64[req + ProjApplyReq.file_path]
 			invoke sys.read_file
 			if r0 == 0 then
 				addr.near @a0, srv_pa_ef
@@ -1960,6 +1967,7 @@ _proj_apply_emit:
 			mem64[a2 + api.ApiList.ver] = t0
 			a0 = src
 			a1 = slen
+			a3 = mem64[req + ProjApplyReq.file_path]
 			invoke api._scan_source
 
 			addr_stack @a0, frame.lst
@@ -2522,29 +2530,9 @@ _serve_api_search:
 				addr.near @a0, api.api_j_kind_c
 				invoke sys.out_cstr
 				t0 = mem64[stack + frame.rkind]
-				match t0
-					when api.ApiKind.REGION then
-						addr.near @a0, api.api_j_k_reg
-					when api.ApiKind.EXPORT then
-						addr.near @a0, api.api_j_k_exp
-					when api.ApiKind.ALIAS then
-						addr.near @a0, api.api_j_k_als
-					when api.ApiKind.STRUCT then
-						addr.near @a0, api.api_j_k_str
-					when api.ApiKind.ENUM then
-						addr.near @a0, api.api_j_k_enm
-					when api.ApiKind.IMPORT then
-						addr.near @a0, api.api_j_k_imp
-					when api.ApiKind.PIN then
-						addr.near @a0, api.api_j_k_pin
-					when api.ApiKind.BITFIELD then
-						addr.near @a0, api.api_j_k_bf
-					when api.ApiKind.SHADER then
-						addr.near @a0, api.api_j_k_shd
-					else
-						addr.near @a0, api.api_j_k_ct
-				end
-				invoke sys.out_cstr
+				a0 = t0
+				a1 = 1
+				invoke api._emit_kind
 				addr.near @a0, api.api_j_name
 				invoke sys.out_cstr
 				a0 = mem64[stack + frame.rname]
@@ -2553,16 +2541,10 @@ _serve_api_search:
 				invoke sys.out_cstr
 				a0 = mem64[stack + frame.rline]
 				invoke sys.out_dec
-				t0 = mem64[stack + frame.rkind]
-				if t0 == api.ApiKind.CONTRACT then
-					a0 = mem64[stack + frame.rextra]
-					if a0 ~= 0 then
-						addr.near @a0, api.api_j_hydro
-						invoke sys.out_cstr
-						a0 = mem64[stack + frame.rextra]
-						invoke sys.out_json_cstr
-					end
-				end
+				a0 = mem64[stack + frame.rkind]
+				a1 = mem64[stack + frame.rextra]
+				a2 = 1
+				invoke api._emit_signature
 				a0 = '}'
 				invoke sys.out_push_byte
 			end
@@ -2593,7 +2575,7 @@ _op_api:
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let sctx @ abi.s0, ps @ abi.s1, pe @ abi.s2, idx @ abi.s3, cnt @ abi.s4
 		assert_distinct r0, r1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(q_one: u64, q_arr: u64, q_cnt: u64, f_one: u64, f_arr: u64, f_cnt: u64, flt: u64, obuf: u64, olen: u64, ocap: u64, tmp_p: u64, tmp_l: u64, lst: u8[api.ApiList.SIZE]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(q_one: u64, q_arr: u64, q_cnt: u64, f_one: u64, f_arr: u64, f_cnt: u64, flt: u64, obuf: u64, olen: u64, ocap: u64, tmp_p: u64, tmp_l: u64, resolved: u64, lst: u8[api.ApiList.SIZE]), align 16
 			sctx = a0
 			ps = a1
 			pe = a2
@@ -2684,6 +2666,7 @@ _op_api:
 					end
 					a0 = mem64[stack + frame.f_one]
 					invoke api._resolve_api_path
+					mem64[stack + frame.resolved] = r0
 					a0 := r0
 					invoke sys.read_file
 					if r0 == 0 then
@@ -2701,6 +2684,7 @@ _op_api:
 					mem64[a2 + api.ApiList.ver] = t0
 					a0 = mem64[stack + frame.tmp_p]
 					a1 = mem64[stack + frame.tmp_l]
+					a3 = mem64[stack + frame.resolved]
 					invoke api._scan_source
 					a0 = mem64[stack + frame.f_one]
 					addr_stack @a1, frame.lst
@@ -2835,6 +2819,7 @@ _op_api:
 					t1 = mem64[stack + frame.f_arr]
 					a0 = mem64[t1 + idx * 8]
 					invoke api._resolve_api_path
+					mem64[stack + frame.resolved] = r0
 					a0 := r0
 					invoke sys.read_file
 					if r0 == 0 then
@@ -2858,6 +2843,7 @@ _op_api:
 						mem64[a2 + api.ApiList.ver] = t0
 						a0 = mem64[stack + frame.tmp_p]
 						a1 = mem64[stack + frame.tmp_l]
+						a3 = mem64[stack + frame.resolved]
 						invoke api._scan_source
 						t1 = mem64[stack + frame.f_arr]
 						a0 = mem64[t1 + idx * 8]
@@ -7680,7 +7666,6 @@ srv_pj_bs:       byte ",\"body_span\":{\"start\":", 0
 srv_pj_end:      byte ",\"end\":", 0
 srv_pj_line:     byte ",\"line\":", 0
 srv_pj_hash:     byte ",\"hash\":", 0
-srv_pj_hydro:    byte ",\"hydro\":", 0
 srv_pj_ct:       byte ",\"contract\":", 0
 srv_pj_bd:       byte ",\"body\":", 0
 srv_pj_cal:      byte ",\"callees\":[", 0
@@ -7693,6 +7678,7 @@ srv_pa_ok:       byte "{\"ok\":", 0
 srv_pa_chg:      byte ",\"changed\":", 0
 srv_pa_fh:       byte ",\"file_hash\":", 0
 srv_pa_fix:      byte ",\"fix\":", 0
+srv_pa_hydro: byte "{\"ok\":false,\"error\":\"project.apply does not support Hydro edits\"}", 0
 srv_pa_ef:       byte "{\"ok\":false,\"error\":\"cannot read file\"}", 0
 srv_pa_esym:     byte "{\"ok\":false,\"error\":\"symbol not found\"}", 0
 srv_pa_stale:    byte "{\"ok\":false,\"error\":\"stale file hash: file modified concurrently\",\"current_hash\":", 0

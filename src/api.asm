@@ -2,7 +2,7 @@
 // Portable across sysv_x64, aapcs64, and darwin_a64; 100% contract-verified, zero artificial caps.
 
 // ============================================================================
-// Item Record Layout (96 bytes, dynamically grown array)
+// Item Record Layout (128 bytes, dynamically grown array)
 // ============================================================================
 
 enum ApiKind
@@ -127,12 +127,6 @@ contract _item_matches_filter
 end
 
 contract _scan_source
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
-end
-
-contract _scan_lines
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers abi.volatile_gp, flags
 	stack_net 0
@@ -158,6 +152,122 @@ contract _hydro_depth
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
+
+contract _emit_kind
+	inputs abi.arg0, abi.arg1, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_emit_kind:
+	do
+		let a0 @ abi.arg0, as_json @ abi.arg1, t0 @ abi.t0
+		t0 = a0
+		if as_json ~= 0 then
+			match t0
+				when ApiKind.REGION then
+					addr.near @a0, api_j_k_reg
+				when ApiKind.EXPORT then
+					addr.near @a0, api_j_k_exp
+				when ApiKind.ALIAS then
+					addr.near @a0, api_j_k_als
+				when ApiKind.STRUCT then
+					addr.near @a0, api_j_k_str
+				when ApiKind.ENUM then
+					addr.near @a0, api_j_k_enm
+				when ApiKind.IMPORT then
+					addr.near @a0, api_j_k_imp
+				when ApiKind.PIN then
+					addr.near @a0, api_j_k_pin
+				when ApiKind.BITFIELD then
+					addr.near @a0, api_j_k_bf
+				when ApiKind.SHADER then
+					addr.near @a0, api_j_k_shd
+				when ApiKind.FUNCTION then
+					addr.near @a0, api_j_k_function
+				when ApiKind.UNION then
+					addr.near @a0, api_j_k_union
+				when ApiKind.TYPE then
+					addr.near @a0, api_j_k_type
+				when ApiKind.CONST then
+					addr.near @a0, api_j_k_const
+				else
+					addr.near @a0, api_j_k_ct
+			end
+		else
+			match t0
+				when ApiKind.REGION then
+					addr.near @a0, api_t_region
+				when ApiKind.EXPORT then
+					addr.near @a0, api_t_export
+				when ApiKind.ALIAS then
+					addr.near @a0, api_t_alias
+				when ApiKind.STRUCT then
+					addr.near @a0, api_t_struct
+				when ApiKind.ENUM then
+					addr.near @a0, api_t_enum
+				when ApiKind.IMPORT then
+					addr.near @a0, api_t_import
+				when ApiKind.PIN then
+					addr.near @a0, api_t_pin
+				when ApiKind.BITFIELD then
+					addr.near @a0, api_t_bitfield
+				when ApiKind.SHADER then
+					addr.near @a0, api_t_shader
+				when ApiKind.FUNCTION then
+					addr.near @a0, api_t_function
+				when ApiKind.UNION then
+					addr.near @a0, api_t_union
+				when ApiKind.TYPE then
+					addr.near @a0, api_t_type
+				when ApiKind.CONST then
+					addr.near @a0, api_t_const
+				else
+					addr.near @a0, api_t_contract
+			end
+		end
+		tail_invoke sys.out_cstr
+	end
+
+// KAPI v1 stores signatures and aggregate fields in the same extra slot.
+contract _emit_signature
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_emit_signature:
+	do
+		let a0 @ abi.arg0, extra @ abi.arg1, as_json @ abi.arg2, signature @ abi.s0
+		if extra == 0 then
+			ret
+		end
+		if a0 ~= ApiKind.CONTRACT then
+			if a0 <u ApiKind.SHADER then
+				ret
+			end
+			if a0 == ApiKind.UNION then
+				ret
+			end
+		end
+		frame save abi.lr, abi.s0, align 16
+			signature = extra
+			if as_json ~= 0 then
+				addr.near @a0, api_j_hydro
+				invoke sys.out_cstr
+				a0 = signature
+				invoke sys.out_json_cstr
+			else
+				addr.near @a0, api_t_hydro
+				invoke sys.out_cstr
+				a0 = signature
+				invoke sys.out_cstr
+				a0 = ']'
+				invoke sys.out_push_byte
+			end
+		end
+		ret
+	end
 
 contract _emit_api_json
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
@@ -533,77 +643,19 @@ align 4
 // _resolve_api_path(arg0=in_path) -> ret0=resolved_path_cstr
 _resolve_api_path:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let in_p @ abi.s0, std_d @ abi.s1, slash @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			in_p = a0
-			// Standalone '-' (stdin) or existing local path: use directly
-			t0:32 = mem8[in_p]
-			if t0:32 == '-' then
-				t0:32 = mem8[in_p + 1]
-				if t0:32 == 0 then
-					r0 := in_p
-					goto .rap_ret
-				end
-			end
-			a0 = in_p
-			invoke sys.file_exists
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, path @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			path = a0
+			addr.near @a0, api_s_root
+			a1 = path
+			invoke core_decl.match_ns_prefix
 			if r0 ~= 0 then
-				r0 := in_p
-				goto .rap_ret
+				a0 := r0
+				a1 := r1
+				invoke sys.path_join
+			else
+				r0 = path
 			end
-			// Try std/<rest> via discovered ST_STD_DIR
-			t0:32 = mem8[in_p]
-			if t0:32 == 's' then
-				t0:32 = mem8[in_p + 1]
-				if t0:32 == 't' then
-					t0:32 = mem8[in_p + 2]
-					if t0:32 == 'd' then
-						t0:32 = mem8[in_p + 3]
-						if t0:32 == '/' then
-							std_d = mem64[state + sapphire.ST_STD_DIR]
-							if std_d ~= 0 then
-								a0 = std_d
-								addr.near @a1, api_s_slash
-								a2 = in_p
-								a2 += 4
-								invoke _join_cstr
-								goto .rap_ret
-							end
-						end
-					end
-				end
-			end
-			// Try <pkg>/<rest> via sapphire.toml [packages]
-			slash = 0
-			t0 = 0
-			while in_p == in_p do
-				t1:32 = mem8[in_p + t0]
-				if t1:32 == 0 then
-					break
-				end
-				if t1:32 == '/' then
-					slash = t0
-					break
-				end
-				t0 += 1
-			end
-			if slash ~= 0 then
-				a0 = in_p
-				a1 = slash
-				invoke toml.find_pkg
-				if r0 ~= 0 then
-					a0 := r0
-					addr.near @a1, api_s_slash
-					a2 = in_p
-					a2 += slash
-					a2 += 1
-					invoke _join_cstr
-					goto .rap_ret
-				end
-			end
-			r0 := in_p
-			.rap_ret:
 		end
 		ret
 	end
@@ -850,28 +902,22 @@ _hydro_depth:
 	end
 
 align 4
-// The server and std index always supply assembly sources.
+// arg3 is the resolved source path, not the requested package alias.
 _scan_source:
-	do
-		let hydro_mode @ abi.arg3
-		hydro_mode = 0
-		tail_invoke _scan_lines
-	end
-
-align 4
-_scan_lines:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let cur @ abi.s0, endp @ abi.s1, lst @ abi.s2, lno @ abi.s3, mode @ abi.s4
 		// mode: 0=top, 1=contract, 2=fields, 3=enum, 4=Hydro body, 5=signature, 6=attributes
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hydro_mode: u64, signature: u64, parens: u64, src_base: u64, lstart: u64, lend: u64, active_it: u64, pend_hydro: u64, pend_hoff: u64, p_raw: u64, p_end: u64, body_it: u64, body_depth: u64, body_saw_do: u64), align 16
-			mem64[stack + frame.hydro_mode] = a3
 			mem64[stack + frame.src_base] = a0
 			cur = a0
 			endp = a0
 			endp += a1
 			lst = a2
+			a0 = a3
+			invoke hydro_bridge.ends_with_hydro
+			mem64[stack + frame.hydro_mode] = r0
 			lno = 0
 			mode = 0
 			t0 = 0
@@ -2024,37 +2070,9 @@ _emit_api_json:
 				addr.near @a0, api_j_kind
 				invoke sys.out_cstr
 				t0 = mem64[it + ApiItem.kind]
-				match t0
-					when ApiKind.REGION then
-						addr.near @a0, api_j_k_reg
-					when ApiKind.EXPORT then
-						addr.near @a0, api_j_k_exp
-					when ApiKind.ALIAS then
-						addr.near @a0, api_j_k_als
-					when ApiKind.STRUCT then
-						addr.near @a0, api_j_k_str
-					when ApiKind.ENUM then
-						addr.near @a0, api_j_k_enm
-					when ApiKind.IMPORT then
-						addr.near @a0, api_j_k_imp
-					when ApiKind.PIN then
-						addr.near @a0, api_j_k_pin
-					when ApiKind.BITFIELD then
-						addr.near @a0, api_j_k_bf
-					when ApiKind.SHADER then
-						addr.near @a0, api_j_k_shd
-					when ApiKind.FUNCTION then
-						addr.near @a0, api_j_k_function
-					when ApiKind.UNION then
-						addr.near @a0, api_j_k_union
-					when ApiKind.TYPE then
-						addr.near @a0, api_j_k_type
-					when ApiKind.CONST then
-						addr.near @a0, api_j_k_const
-					else
-						addr.near @a0, api_j_k_ct
-				end
-				invoke sys.out_cstr
+				a0 = t0
+				a1 = 1
+				invoke _emit_kind
 				addr.near @a0, api_j_name
 				invoke sys.out_cstr
 				a0 = mem64[it + ApiItem.name]
@@ -2518,29 +2536,9 @@ _run_std_search:
 												addr.near @a0, api_j_kind_c
 												invoke sys.out_cstr
 												t0 = mem64[stack + frame.lstart]
-												match t0
-													when ApiKind.REGION then
-														addr.near @a0, api_j_k_reg
-													when ApiKind.EXPORT then
-														addr.near @a0, api_j_k_exp
-													when ApiKind.ALIAS then
-														addr.near @a0, api_j_k_als
-													when ApiKind.STRUCT then
-														addr.near @a0, api_j_k_str
-													when ApiKind.ENUM then
-														addr.near @a0, api_j_k_enm
-													when ApiKind.IMPORT then
-														addr.near @a0, api_j_k_imp
-													when ApiKind.PIN then
-														addr.near @a0, api_j_k_pin
-													when ApiKind.BITFIELD then
-														addr.near @a0, api_j_k_bf
-													when ApiKind.SHADER then
-														addr.near @a0, api_j_k_shd
-													else
-														addr.near @a0, api_j_k_ct
-												end
-												invoke sys.out_cstr
+												a0 = t0
+												a1 = 1
+												invoke _emit_kind
 												addr.near @a0, api_j_name
 												invoke sys.out_cstr
 												a0 = mem64[stack + frame.mptr]
@@ -2549,16 +2547,10 @@ _run_std_search:
 												invoke sys.out_cstr
 												a0 = mem64[stack + frame.lend]
 												invoke sys.out_dec
-												t0 = mem64[stack + frame.lstart]
-												if t0 == ApiKind.CONTRACT then
-													a0 = mem64[stack + frame.mlen]
-													if a0 ~= 0 then
-														addr.near @a0, api_j_hydro
-														invoke sys.out_cstr
-														a0 = mem64[stack + frame.mlen]
-														invoke sys.out_json_cstr
-													end
-												end
+												a0 = mem64[stack + frame.lstart]
+												a1 = mem64[stack + frame.mlen]
+												a2 = 1
+												invoke _emit_signature
 												a0 = '}'
 												invoke sys.out_push_byte
 											else
@@ -2571,43 +2563,15 @@ _run_std_search:
 												a0 = ' '
 												invoke sys.out_push_byte
 												t0 = mem64[stack + frame.lstart]
-												match t0
-													when ApiKind.REGION then
-														addr.near @a0, api_t_region
-													when ApiKind.EXPORT then
-														addr.near @a0, api_t_export
-													when ApiKind.ALIAS then
-														addr.near @a0, api_t_alias
-													when ApiKind.STRUCT then
-														addr.near @a0, api_t_struct
-													when ApiKind.ENUM then
-														addr.near @a0, api_t_enum
-													when ApiKind.IMPORT then
-														addr.near @a0, api_t_import
-													when ApiKind.PIN then
-														addr.near @a0, api_t_pin
-													when ApiKind.BITFIELD then
-														addr.near @a0, api_t_bitfield
-													when ApiKind.SHADER then
-														addr.near @a0, api_t_shader
-													else
-														addr.near @a0, api_t_contract
-												end
-												invoke sys.out_cstr
+												a0 = t0
+												a1 = 0
+												invoke _emit_kind
 												a0 = mem64[stack + frame.mptr]
 												invoke sys.out_cstr
-												t0 = mem64[stack + frame.lstart]
-												if t0 == ApiKind.CONTRACT then
-													a0 = mem64[stack + frame.mlen]
-													if a0 ~= 0 then
-														addr.near @a0, api_t_hydro
-														invoke sys.out_cstr
-														a0 = mem64[stack + frame.mlen]
-														invoke sys.out_cstr
-														a0 = ']'
-														invoke sys.out_push_byte
-													end
-												end
+												a0 = mem64[stack + frame.lstart]
+												a1 = mem64[stack + frame.mlen]
+												a2 = 0
+												invoke _emit_signature
 												a0 = 10
 												invoke sys.out_push_byte
 											end
@@ -2741,6 +2705,7 @@ _run_std_search:
 				mem64[a2 + ApiList.ver] = t0
 				a0 = mem64[stack + frame.mptr]
 				a1 = mem64[stack + frame.mlen]
+				a3 = cur_path
 				invoke _scan_source
 
 				addr_stack @t0, frame.lst
@@ -2788,29 +2753,9 @@ _run_std_search:
 					invoke sys.out_cstr
 					a1 = mem64[stack + frame.it]
 					t0 = mem64[a1 + ApiItem.kind]
-					match t0
-						when ApiKind.REGION then
-							addr.near @a0, api_j_k_reg
-						when ApiKind.EXPORT then
-							addr.near @a0, api_j_k_exp
-						when ApiKind.ALIAS then
-							addr.near @a0, api_j_k_als
-						when ApiKind.STRUCT then
-							addr.near @a0, api_j_k_str
-						when ApiKind.ENUM then
-							addr.near @a0, api_j_k_enm
-						when ApiKind.IMPORT then
-							addr.near @a0, api_j_k_imp
-						when ApiKind.PIN then
-							addr.near @a0, api_j_k_pin
-						when ApiKind.BITFIELD then
-							addr.near @a0, api_j_k_bf
-						when ApiKind.SHADER then
-							addr.near @a0, api_j_k_shd
-						else
-							addr.near @a0, api_j_k_ct
-					end
-					invoke sys.out_cstr
+					a0 = t0
+					a1 = 1
+					invoke _emit_kind
 					addr.near @a0, api_j_name
 					invoke sys.out_cstr
 					a1 = mem64[stack + frame.it]
@@ -2822,17 +2767,10 @@ _run_std_search:
 					a0 = mem64[a1 + ApiItem.line]
 					invoke sys.out_dec
 					a1 = mem64[stack + frame.it]
-					t0 = mem64[a1 + ApiItem.kind]
-					if t0 == ApiKind.CONTRACT then
-						a0 = mem64[a1 + ApiItem.extra]
-						if a0 ~= 0 then
-							addr.near @a0, api_j_hydro
-							invoke sys.out_cstr
-							a1 = mem64[stack + frame.it]
-							a0 = mem64[a1 + ApiItem.extra]
-							invoke sys.out_json_cstr
-						end
-					end
+					a0 = mem64[a1 + ApiItem.kind]
+					a1 = mem64[a1 + ApiItem.extra]
+					a2 = 1
+					invoke _emit_signature
 					a0 = '}'
 					invoke sys.out_push_byte
 				else
@@ -2848,46 +2786,17 @@ _run_std_search:
 					invoke sys.out_push_byte
 					a1 = mem64[stack + frame.it]
 					t0 = mem64[a1 + ApiItem.kind]
-					match t0
-						when ApiKind.REGION then
-							addr.near @a0, api_t_region
-						when ApiKind.EXPORT then
-							addr.near @a0, api_t_export
-						when ApiKind.ALIAS then
-							addr.near @a0, api_t_alias
-						when ApiKind.STRUCT then
-							addr.near @a0, api_t_struct
-						when ApiKind.ENUM then
-							addr.near @a0, api_t_enum
-						when ApiKind.IMPORT then
-							addr.near @a0, api_t_import
-						when ApiKind.PIN then
-							addr.near @a0, api_t_pin
-						when ApiKind.BITFIELD then
-							addr.near @a0, api_t_bitfield
-						when ApiKind.SHADER then
-							addr.near @a0, api_t_shader
-						else
-							addr.near @a0, api_t_contract
-					end
-					invoke sys.out_cstr
+					a0 = t0
+					a1 = 0
+					invoke _emit_kind
 					a1 = mem64[stack + frame.it]
 					a0 = mem64[a1 + ApiItem.name]
 					invoke sys.out_cstr
 					a1 = mem64[stack + frame.it]
-					t0 = mem64[a1 + ApiItem.kind]
-					if t0 == ApiKind.CONTRACT then
-						a0 = mem64[a1 + ApiItem.extra]
-						if a0 ~= 0 then
-							addr.near @a0, api_t_hydro
-							invoke sys.out_cstr
-							a1 = mem64[stack + frame.it]
-							a0 = mem64[a1 + ApiItem.extra]
-							invoke sys.out_cstr
-							a0 = ']'
-							invoke sys.out_push_byte
-						end
-					end
+					a0 = mem64[a1 + ApiItem.kind]
+					a1 = mem64[a1 + ApiItem.extra]
+					a2 = 0
+					invoke _emit_signature
 					a0 = 10
 					invoke sys.out_push_byte
 				end
@@ -3103,13 +3012,11 @@ run_api_cmd:
 
 			mem64[stack + frame.src_p] = r0
 			mem64[stack + frame.src_l] = r1
-			a0 = res_p
-			invoke hydro_bridge.ends_with_hydro
-			a3 := r0
+			a3 = res_p
 			addr_stack @a2, frame.lst
 			a0 = mem64[stack + frame.src_p]
 			a1 = mem64[stack + frame.src_l]
-			invoke _scan_lines
+			invoke _scan_source
 
 			.rac_emit:
 			a0 = in_p
@@ -3278,6 +3185,7 @@ write_std_api_index:
 				mem64[a2 + ApiList.ver] = t0
 				a0 = mem64[stack + frame.mptr]
 				a1 = mem64[stack + frame.mlen]
+				a3 = cur_path
 				invoke _scan_source
 
 				addr_stack @t0, frame.lst
@@ -3448,6 +3356,7 @@ api_kw_fragment: byte "fragment", 0
 api_kw_calls: byte "calls", 0
 api_kw_spills: byte "spills", 0
 api_kw_for: byte "for", 0
+api_s_root: byte "-", 0
 api_s_space: byte " ", 0
 api_s_slash:     byte "/", 0
 api_s_nl:        byte "\n", 0
@@ -3496,6 +3405,8 @@ api_t_pin:       byte "pin ", 0
 api_t_bitfield:  byte "bitfield ", 0
 api_t_shader:    byte "shader ", 0
 api_t_function: byte "function ", 0
+api_t_const: byte "const ", 0
+api_t_type: byte "type ", 0
 api_t_union: byte "union ", 0
 api_t_struct:    byte "struct ", 0
 api_t_enum:      byte "enum ", 0
