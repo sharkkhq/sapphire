@@ -6,8 +6,11 @@
 pin state @ sysv_x64:r15, aapcs64:x28
 export _start
 include once "state.asm" as st
+// Order the main RX region before imported Hydro text so its literals in RO
+// remain in ADR range after EXE1 groups regions by segment.
+region text, exec, align=16
+end
 include once "state_aliases.asm" as sapphire
-
 
 region text, exec, align=16
 _start:

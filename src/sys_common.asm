@@ -1,18 +1,33 @@
 // src/sys_common.asm — Pure OS-independent portable runtime helpers
 // Shared by src/sys.asm (Linux/Darwin POSIX seam) and src/os_ruby.asm (Ruby capability seam).
 
+include once "src/scan_common.hydro" as scan_common
+align 4
+emit scan_common.text
+
+// String callers keep live registers outside the narrow sys ABI across scans.
 contract strlen
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg1, abi.arg2, flags
-	stack_max 0
+	stack_net 0
+end
+contract _scan_strlen
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract streq
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-	stack_max 0
+	stack_net 0
+end
+contract _scan_streq
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract tolower_char
@@ -27,7 +42,12 @@ contract strcaseeq
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-	stack_max 0
+	stack_net 0
+end
+contract _scan_strcaseeq
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract is_ident_start
@@ -49,22 +69,19 @@ end
 contract is_valid_ident
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.arg0, flags
-	stack_max 48
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract parse_u64
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract i128_fits_signed
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg3, abi.arg4, abi.arg5, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 	requires  abi.arg2 >=u 1 && abi.arg2 <=u 64
 	ensures   abi.ret0 == if((old(abi.arg1) == 0 && old(abi.arg0) <=u ((1 << (old(abi.arg2) - 1)) - 1)) || (old(abi.arg1) == -1 && old(abi.arg0) >=u (0 - (1 << (old(abi.arg2) - 1)))), 1, 0)
@@ -72,8 +89,7 @@ end
 contract i128_fits_unsigned
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg3, abi.arg4, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 	requires  abi.arg2 >=u 1 && abi.arg2 <=u 64
 	ensures   abi.ret0 == if(old(abi.arg1) == 0 && (old(abi.arg2) == 64 || old(abi.arg0) <=u ((1 << old(abi.arg2)) - 1)), 1, 0)
@@ -107,15 +123,19 @@ end
 contract parse_i64
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
-	stack_max 48
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract strcmp
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-	stack_max 0
+	stack_net 0
+end
+contract _scan_strcmp
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract parse_u16_dec_slice
@@ -128,8 +148,7 @@ end
 contract semver_caret_matches
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
-	clobbers  abi.t0, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 	ensures   (old(abi.arg3) >u 0) ==> (abi.ret0 == if(old(abi.arg0) == old(abi.arg3) && (old(abi.arg1) >u old(abi.arg4) || (old(abi.arg1) == old(abi.arg4) && old(abi.arg2) >=u old(abi.arg5))), 1, 0))
 	ensures   (old(abi.arg3) == 0 && old(abi.arg4) >u 0) ==> (abi.ret0 == if(old(abi.arg0) == 0 && old(abi.arg1) == old(abi.arg4) && old(abi.arg2) >=u old(abi.arg5), 1, 0))
@@ -152,8 +171,7 @@ end
 contract solver_proc_init
 	inputs    abi.arg0
 	outputs   none
-	clobbers  abi.t0, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 	requires  no_uadd_ovf(abi.arg0, SP_SIZE)
 	writes    abi.arg0, SP_SIZE
@@ -205,20 +223,24 @@ SPA_SIZE     = SpawnPipeArgs.SIZE
 align 4
 // strlen(arg0=s) -> ret0=len
 strlen:
-	do
-		let start @ abi.arg0, cursor @ abi.arg1, byte_val @ abi.arg2
-		let result @ abi.ret0
-		cursor = start
-		byte_val = mem8[cursor]
-		if byte_val ~= 0 then
-			repeat
-				cursor += 1
-				byte_val = mem8[cursor]
-			until byte_val == 0
+	if_arch aarch64
+		frame save x3..x17, x30, align 16
+			do
+				invoke _scan_strlen
+			end
 		end
-		cursor -= start
-		result = cursor
-		ret
+	else
+		frame save rdi, rcx, r8..r11, align 16
+			do
+				invoke _scan_strlen
+			end
+		end
+	end
+	ret
+
+_scan_strlen:
+	do
+		tail_invoke scan_common.strlen
 	end
 
 hex_digits: byte "0123456789abcdef"
@@ -227,67 +249,24 @@ align 4
 // streq(arg0=a, arg1=b) -> ret0=1 if equal, 0 otherwise
 // Guard-page safe: never reads past NUL terminator.
 streq:
+	if_arch aarch64
+		frame save x4..x17, x30, align 16
+			do
+				invoke _scan_streq
+			end
+		end
+	else
+		frame save r8..r11, align 16
+			do
+				invoke _scan_streq
+			end
+		end
+	end
+	ret
+
+_scan_streq:
 	do
-		let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
-		let result @ abi.ret0
-		if a == b then
-			result = 1
-			ret
-		end
-		ca = mem8[a]
-		cb = mem8[b]
-		if ca:32 ~= cb:32 then
-			result = 0
-			ret
-		end
-		if ca:32 == 0 then
-			result = 1
-			ret
-		end
-		.lp:
-		ca = mem8[a + 1]
-		cb = mem8[b + 1]
-		if ca:32 ~= cb:32 then
-			result = 0
-			ret
-		end
-		if ca:32 == 0 then
-			result = 1
-			ret
-		end
-		ca = mem8[a + 2]
-		cb = mem8[b + 2]
-		if ca:32 ~= cb:32 then
-			result = 0
-			ret
-		end
-		if ca:32 == 0 then
-			result = 1
-			ret
-		end
-		ca = mem8[a + 3]
-		cb = mem8[b + 3]
-		if ca:32 ~= cb:32 then
-			result = 0
-			ret
-		end
-		if ca:32 == 0 then
-			result = 1
-			ret
-		end
-		ca = mem8[a + 4]
-		cb = mem8[b + 4]
-		if ca:32 ~= cb:32 then
-			result = 0
-			ret
-		end
-		if ca:32 == 0 then
-			result = 1
-			ret
-		end
-		a += 4
-		b += 4
-		goto .lp
+		tail_invoke scan_common.streq
 	end
 
 // tolower_char(arg0=c) -> ret0=c
@@ -306,71 +285,24 @@ tolower_char:
 // strcaseeq(arg0=a, arg1=b) -> ret0=1 if ASCII case-insensitive equal, 0 otherwise
 // Guard-page safe: never reads past NUL terminator.
 strcaseeq:
+	if_arch aarch64
+		frame save x4..x17, x30, align 16
+			do
+				invoke _scan_strcaseeq
+			end
+		end
+	else
+		frame save r8..r11, align 16
+			do
+				invoke _scan_strcaseeq
+			end
+		end
+	end
+	ret
+
+_scan_strcaseeq:
 	do
-		let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
-		let res @ abi.ret0
-		if a == b then
-			res = 1
-			ret
-		end
-		ca = mem8[a]
-		cb = mem8[b]
-		if ca:32 ~= cb:32 then
-			cb:32 ~= ca:32
-			if cb:32 ~= 0x20 then
-				res = 0
-				ret
-			end
-			cb:32 |= ca:32
-			cb:32 -= 'a'
-			if cb:32 >=u 26 then
-				res = 0
-				ret
-			end
-		elseif ca:32 == 0 then
-			res = 1
-			ret
-		end
-		.lp:
-		ca = mem8[a + 1]
-		cb = mem8[b + 1]
-		if ca:32 ~= cb:32 then
-			cb:32 ~= ca:32
-			if cb:32 ~= 0x20 then
-				res = 0
-				ret
-			end
-			cb:32 |= ca:32
-			cb:32 -= 'a'
-			if cb:32 >=u 26 then
-				res = 0
-				ret
-			end
-		elseif ca:32 == 0 then
-			res = 1
-			ret
-		end
-		ca = mem8[a + 2]
-		cb = mem8[b + 2]
-		if ca:32 ~= cb:32 then
-			cb:32 ~= ca:32
-			if cb:32 ~= 0x20 then
-				res = 0
-				ret
-			end
-			cb:32 |= ca:32
-			cb:32 -= 'a'
-			if cb:32 >=u 26 then
-				res = 0
-				ret
-			end
-		elseif ca:32 == 0 then
-			res = 1
-			ret
-		end
-		a += 2
-		b += 2
-		goto .lp
+		tail_invoke scan_common.strcaseeq
 	end
 
 // is_ident_start(arg0=c) -> ret0=1/0
@@ -420,102 +352,13 @@ is_ident_char:
 // is_valid_ident(arg0=s) -> ret0=1/0
 is_valid_ident:
 	do
-		let a0 @ abi.arg0, res @ abi.ret0, p @ abi.s0
-		frame save abi.lr, abi.s0, align 16
-			p = a0
-			a0 = mem8[p]
-			invoke is_ident_start
-			if res ~= 0 then
-				repeat
-					p += 1
-					a0 = mem8[p]
-					if a0 == 0 then
-						res = 1
-						break
-					end
-					invoke is_ident_char
-				until res == 0
-			end
-		end
-		ret
+		tail_invoke scan_common.is_valid_ident
 	end
 
 // parse_u64(arg0=cstr) -> ret0=val, ret1=ok(1/0)
 parse_u64:
 	do
-		let s @ abi.arg0, next_c @ abi.arg1
-		let val @ abi.arg3, c @ abi.arg4, ten @ abi.arg5
-		let res0 @ abi.ret0, res1 @ abi.ret1
-		assert_distinct val, res0
-		assert_distinct val, res1
-		val = 0
-		c = mem8[s]
-		if c:32 == 0 then
-			res0 = 0
-			res1 = 0
-			ret
-		end
-		if c:32 == '0' then
-			next_c = mem8[s + 1]
-			next_c:32 |= 32
-			if next_c:32 == 'x' then
-				s += 2
-				c = mem8[s]
-				if c:32 == 0 then
-					res0 = 0
-					res1 = 0
-					ret
-				end
-				while c:32 ~= 0 do
-					if c:32 >=s '0' then
-						if c:32 <=s '9' then
-							c:32 -= '0'
-						else
-							c:32 |= 32
-							if c:32 <s 'a' then
-								res0 = 0
-								res1 = 0
-								ret
-							end
-							if c:32 >s 'f' then
-								res0 = 0
-								res1 = 0
-								ret
-							end
-							c:32 -= 'a'
-							c:32 += 10
-						end
-					else
-						res0 = 0
-						res1 = 0
-						ret
-					end
-					val <<= 4
-					val |= c
-					s += 1
-					c = mem8[s]
-				end
-				res0 = val
-				res1 = 1
-				ret
-			end
-		end
-		ten = 10
-		while c:32 ~= 0 do
-			c:32 -= '0'
-			if c:32 >u 9 then
-				res0 = 0
-				res1 = 0
-				ret
-			end
-			val *= ten
-			val += c
-			s += 1
-			c = mem8[s]
-		end
-		res0 = val
-		res1 = 1
-		ret
+		tail_invoke scan_common.parse_u64
 	end
 
 // ---- 128-bit Exact Arithmetic Helpers ----
@@ -524,90 +367,13 @@ parse_u64:
 // i128_fits_signed(arg0=lo, arg1=hi, arg2=nbits [1..64]) -> ret0=1/0
 i128_fits_signed:
 	do
-		let lo @ abi.arg0, hi @ abi.arg1, nbits @ abi.arg2
-		let sh @ abi.arg3, pow2 @ abi.arg4, bound @ abi.arg5
-		let res @ abi.ret0
-		if nbits == 64 then
-			if hi == 0 then
-				if lo >=s 0 then
-					res = 1
-				else
-					res = 0
-				end
-				ret
-			end
-			bound = -1
-			if hi == bound then
-				if lo <s 0 then
-					res = 1
-				else
-					res = 0
-				end
-				ret
-			end
-			res = 0
-			ret
-		end
-		sh = nbits
-		sh -= 1
-		pow2 = 1
-		if_arch aarch64
-			lsl @pow2, @pow2, @sh
-		elseif_arch x86
-			shl @pow2, cl
-		end
-		if hi == 0 then
-			bound = pow2
-			bound -= 1
-			if lo <=u bound then
-				res = 1
-			else
-				res = 0
-			end
-			ret
-		end
-		bound = -1
-		if hi == bound then
-			bound = pow2
-			bound = -bound
-			if lo >=u bound then
-				res = 1
-			else
-				res = 0
-			end
-			ret
-		end
-		res = 0
-		ret
+		tail_invoke scan_common.i128_fits_signed
 	end
 
 // i128_fits_unsigned(arg0=lo, arg1=hi, arg2=nbits [1..64]) -> ret0=1/0
 i128_fits_unsigned:
 	do
-		let lo @ abi.arg0, hi @ abi.arg1, nbits @ abi.arg2
-		let sh @ abi.arg3, mask @ abi.arg4, res @ abi.ret0
-		if hi ~= 0 then
-			res = 0
-			ret
-		end
-		if nbits == 64 then
-			res = 1
-			ret
-		end
-		sh = nbits
-		mask = 1
-		if_arch aarch64
-			lsl @mask, @mask, @sh
-		elseif_arch x86
-			shl @mask, cl
-		end
-		mask -= 1
-		if lo <=u mask then
-			res = 1
-		else
-			res = 0
-		end
-		ret
+		tail_invoke scan_common.i128_fits_unsigned
 	end
 
 // i128_fits_data_width(arg0=lo, arg1=hi, arg2=nbits [8,16,32,64]) -> ret0=1/0
@@ -714,60 +480,30 @@ i128_cmp:
 // parse_i64(arg0=str) -> ret0=val, ret1=ok(1/0); handles optional leading '-' and 0x/dec
 parse_i64:
 	do
-		let s @ abi.arg0, c @ abi.arg1
-		let val @ abi.ret0, ok @ abi.ret1
-		let is_neg @ abi.s0
-		frame save abi.lr, abi.s0, align 16
-			is_neg = 0
-			c = mem8[s]
-			if c:32 == 0 then
-				val = 0
-				ok = 0
-			else
-				if c:32 == '-' then
-					is_neg = 1
-					s += 1
-				end
-				invoke parse_u64
-				if ok == 0 then
-					val = 0
-					ok = 0
-				else
-					if is_neg ~= 0 then
-						val = -val
-					end
-					ok = 1
-				end
-			end
-		end
-		ret
+		tail_invoke scan_common.parse_i64
 	end
 
 // strcmp(arg0=a, arg1=b) -> ret0 = -1 (a < b), 0 (a == b), 1 (a > b)
 align 4
 strcmp:
+	if_arch aarch64
+		frame save x4..x17, x30, align 16
+			do
+				invoke _scan_strcmp
+			end
+		end
+	else
+		frame save r8..r11, align 16
+			do
+				invoke _scan_strcmp
+			end
+		end
+	end
+	ret
+
+_scan_strcmp:
 	do
-		let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3, res @ abi.ret0
-		repeat
-			ca = mem8[a]
-			cb = mem8[b]
-			if ca:32 ~= cb:32 then
-				if ca:32 <u cb:32 then
-					res = -1
-				else
-					res = 1
-				end
-				ret
-			end
-			if ca:32 == 0 then
-				res = 0
-				ret
-			end
-			a += 1
-			b += 1
-		until ca:32 == 0
-		res = 0
-		ret
+		tail_invoke scan_common.strcmp
 	end
 
 // parse_u16_dec_slice(arg0=ptr, arg1=len) -> ret0=val, ret1=ok(1/0)
@@ -821,52 +557,7 @@ parse_u16_dec_slice:
 align 4
 semver_caret_matches:
 	do
-		let mmaj @ abi.arg0, mmin @ abi.arg1, mpat @ abi.arg2
-		let rmaj @ abi.arg3, rmin @ abi.arg4, rpat @ abi.arg5
-		let r0 @ abi.ret0, t0 @ abi.t0
-		t0 := mmaj
-		if rmaj >u 0 then
-			if t0 ~= rmaj then
-				r0 = 0
-				ret
-			end
-			if mmin >u rmin then
-				r0 = 1
-				ret
-			end
-			if mmin == rmin then
-				if mpat >=u rpat then
-					r0 = 1
-					ret
-				end
-			end
-			r0 = 0
-			ret
-		end
-		if rmin >u 0 then
-			if t0 ~= 0 then
-				r0 = 0
-				ret
-			end
-			if mmin == rmin then
-				if mpat >=u rpat then
-					r0 = 1
-					ret
-				end
-			end
-			r0 = 0
-			ret
-		end
-		if t0 == 0 then
-			if mmin == 0 then
-				if mpat == rpat then
-					r0 = 1
-					ret
-				end
-			end
-		end
-		r0 = 0
-		ret
+		tail_invoke scan_common.semver_caret_matches
 	end
 
 // buf_append_cstr(arg0=buf, arg1=pos, arg2=cap, arg3=cstr) -> ret0=new_pos
@@ -979,15 +670,6 @@ buf_append_u64:
 // solver_proc_init(arg0=SolverProc*)
 solver_proc_init:
 	do
-		let p @ abi.arg0, t0 @ abi.t0
-		t0 = -1
-		mem64[p + SP_PID] = t0
-		mem64[p + SP_IN_WR] = t0
-		mem64[p + SP_OUT_RD] = t0
-		t0 = 0
-		mem64[p + SP_EXE] = t0
-		mem64[p + SP_OBUF] = t0
-		mem64[p + SP_OCAP] = t0
-		ret
+		tail_invoke scan_common.solver_proc_init
 	end
 

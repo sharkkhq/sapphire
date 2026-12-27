@@ -1051,30 +1051,7 @@ _dl_module: byte "could not register hydro module", 0
 _dl_host: byte "std/host_exe.asm", 0
 _dl_host_alias: byte "host", 0
 
-contract equal_bytes
-	inputs abi.arg0, abi.arg1, abi.arg2
-	outputs abi.ret0
-	clobbers abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
-	stack_net 0
-end
-align 4
-equal_bytes:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		while a2 ~= 0 do
-			t0 = mem8[a0]
-			t1 = mem8[a1]
-			if t0 ~= t1 then
-				r0 = 0
-				ret
-			end
-			a0 += 1
-			a1 += 1
-			a2 -= 1
-		end
-		r0 = 1
-		ret
-	end
+alias equal_bytes = mod_iface.equal_bytes
 
 contract copy_bytes
 	inputs abi.arg0, abi.arg1, state

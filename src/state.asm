@@ -29,7 +29,7 @@ OBJ_ELF = 1
 OBJ_COFF = 2
 OBJ_MACHO = 3
 
-// One record per target in abi_profiles.asm. Strings and role maps are
+// One record per target in abi_profiles.hydro. Strings and role maps are
 // relative to the record, so this table also works in a PIC EXE1 compiler.
 struct AbiProfile
 	name: u64

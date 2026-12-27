@@ -92,7 +92,7 @@ if grep -qE '^ST_[A-Z0-9_]+[[:space:]]*=' src/os_ruby.asm || ! grep -q 'import "
 	echo "FAIL: compiler state aliases/imports and emitted regions must be shared"
 	exit 1
 fi
-if ! grep -q 'include once "abi_profiles.asm"' src/driver.asm || grep -qE '^(abi_name_tbl|abi_canon_tbl|lookup_abi_tag):' src/driver.asm src/os_ruby.asm; then
+if ! grep -Fq 'import "src/abi_profiles.hydro" as profiles' src/state_aliases.asm || ! grep -Fq 'include once "src/abi_profiles.hydro" as profiles' src/driver.asm || grep -qE '^(abi_name_tbl|abi_canon_tbl|lookup_abi_tag):' src/driver.asm src/os_ruby.asm; then
 	echo "FAIL: driver must use the shared ABI registry"
 	exit 1
 fi

@@ -1,6 +1,7 @@
 // Contracted portable stubs & constants for advise.* dependencies of src/advise_contracts.asm
 
-include once "src/compiler/ir/builder.asm" as ir_builder
+import "src/compiler/ir/builder.hydro" as ir_builder
+include once "src/compiler/ir/builder.hydro" as ir_builder
 
 CS_VISITED  = 0
 CS_SDEPTH   = 8

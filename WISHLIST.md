@@ -44,7 +44,7 @@ For every defect, record what Sapphire could reject statically, what VAPOR could
 
 ## 2. Direct lowering
 
-**Starting point:** `src/compiler/ir/builder.asm` can construct statements and cost facts. Its existence does not show that a Hydro function reaches the encoder without being printed and parsed again.
+**Starting point:** `src/compiler/ir/builder.hydro` can construct statements and cost facts. Its existence does not show that a Hydro function reaches the encoder without being printed and parsed again.
 
 - [x] Define one module interface for types, layouts, constants, exports, calling conventions, clobbers, effects and contracts. Resolve names to stable identities; retain source spans through instantiation and emission. Derive interoperability metadata from declarations rather than scanning generated comments. (`feefa46f`, `7dc4ee48`)
 - [x] Start with `std/ds/writer.hydro:put_byte`. Lower typed values, branches and stores into function-local blocks, then build machine statements directly in the correct active region. Roll back statements, labels, fixups and diagnostics consistently on failure. (`feefa46f`, `52559ce1`)

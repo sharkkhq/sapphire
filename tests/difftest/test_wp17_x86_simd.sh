@@ -40,7 +40,9 @@ for abi in aapcs64 sysv_x64; do
         exit 1
     fi
     "$SEED" advise --no-lint --no-fmt --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp17_contracts.asm" > "$TMP/adv_${abi}_seed.txt"
-    diff -u <(grep '^\[' "$TMP/adv_${abi}_seed.txt") <(grep '^\[' "$TMP/adv_${abi}.txt")
+    PYTHONPATH="$SCRIPT_DIR" python3 -c 'import sys, run_wp_contracts as wp; sys.stdout.write(wp.seed_contracts(sys.stdin.read()))' \
+        < "$TMP/adv_${abi}_seed.txt" > "$TMP/adv_${abi}_expected.txt"
+    diff -u <(grep '^\[' "$TMP/adv_${abi}_expected.txt") <(grep '^\[' "$TMP/adv_${abi}.txt")
     if grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_${abi}.txt"; then
         echo "FAIL: WP17 contracts ($abi) had VIOLATED/UNPROVEN:"
         grep -E '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_${abi}.txt"

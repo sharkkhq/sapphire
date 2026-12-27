@@ -1,12 +1,64 @@
 // Freestanding compiler driver. Host-specific operations go through sys/platform.
 include once "state.asm" as st
-include once "abi_profiles.asm" as profiles
-include once "host/manifest.asm" as manifest
-alias abi_profile = profiles.get
-alias lookup_abi_tag = profiles.lookup
+
+include once "src/abi_profiles.hydro" as profiles
+emit profiles.rodata
+align 4
+emit profiles.text
+
+// Preserve the registry ABI used by assembly callers with live volatile registers.
+contract abi_profile
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg2, flags
+	stack_net 0
+end
+align 4
+abi_profile:
+	if_arch aarch64
+		frame save x1, x3..x17, x30, align 16
+			do
+				invoke profiles.get
+			end
+		end
+	else
+		frame save rsi, rcx, r8..r11, align 16
+			do
+				invoke profiles.get
+			end
+		end
+	end
+	ret
+
+contract _profile_lookup
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+	stack_net 0
+end
+align 4
+_profile_lookup:
+	if_arch aarch64
+		frame save x4..x17, x30, align 16
+			do
+				invoke profiles.lookup
+			end
+		end
+	else
+		frame save r8..r11, align 16
+			do
+				invoke profiles.lookup
+			end
+		end
+	end
+	ret
+
+alias lookup_abi_tag = _profile_lookup
 alias abi_matches = profiles.matches
 alias abi_mask = profiles.mask
 alias portable_profiles = profiles.portable
+
+include once "host/manifest.asm" as manifest
 alias run_version = manifest.run_version
 alias run_std_manifest = manifest.run_std_manifest
 alias classify_std_layer = manifest.classify_std_layer

@@ -23,7 +23,7 @@ CLI `--target` accepts **strictly canonical names** (no CLI aliases):
 | `x86` | `none` (arch: `x86`) | `x86` (16/32/64-bit) | raw (`ABI_NONE`) | `0` |
 | `aarch64` | `none` (arch: `aarch64`) | `aarch64` | raw (`ABI_NONE`) | `0` |
 
-- Each concrete target selects the architecture, instruction mode, data model and object format. `sapphire inspect abi --json` reports the available profiles. The native and EXE1 compilers share [the ABI registry](../src/abi_profiles.asm).
+- Each concrete target selects the architecture, instruction mode, data model and object format. `sapphire inspect abi --json` reports the available profiles. The native and EXE1 compilers share [the ABI registry](../src/abi_profiles.hydro).
 - `if_abi` and `elseif_abi` accept the family predicates above. `windows` covers all Windows profiles; `win64` selects only the 64-bit ones. `if_arch x86` covers all x86 modes. Use `x86_32` or `x86_64` for mode-specific instructions.
 - `--map` includes `abi:        <canonical>` whenever an ABI profile is active.
 

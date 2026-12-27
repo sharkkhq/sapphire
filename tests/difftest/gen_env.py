@@ -214,32 +214,25 @@ def render_env(root: Path, env_path: Path) -> str:
         out.append("")
         out.extend(trailing)
 
-    # Shared ABI profile registry from src/abi_profiles.asm. Inline it inside the
-    # environment (renaming module-qualified constants to the environment's own
-    # unqualified constants) so both import-style and include-style env fixtures
-    # expose the same aliases as src/sapphire.asm without duplicating tables.
+    # Keep registry emission opt-in for compact environment fixtures.
     has_custom_lookup = any(
         re.match(r"\s*(?:contract\s+lookup_abi_tag\b|lookup_abi_tag\s*:)", line)
         for line in trailing
     )
-    prof_src = (root / "src" / "abi_profiles.asm").read_text(encoding="utf-8")
-    prof_src = prof_src.replace("sapphire.", "").replace("sys.strcaseeq", "abi_strcaseeq")
-    sc_src = (root / "tests" / "difftest" / "fixtures" / "sys_strcaseeq.asm").read_text(encoding="utf-8")
-    sc_src = sc_src.replace("contract strcaseeq", "contract abi_strcaseeq").replace("\nstrcaseeq:", "\nabi_strcaseeq:")
+    driver = (root / "src" / "driver.asm").read_text(encoding="utf-8")
+    registry = driver[driver.index('include once "src/abi_profiles.hydro"'):driver.index('alias lookup_abi_tag')]
     out.extend([
-        "",
-        "// ---- Shared ABI profile registry (src/abi_profiles.asm) ----",
-        "region abi_registry",
-        sc_src.rstrip("\n"),
-        prof_src.rstrip("\n"),
-        "end",
-        "alias abi_profile = get",
-        "alias abi_matches = matches",
-        "alias abi_mask = mask",
-        "alias portable_profiles = portable",
+        '',
+        'import "src/abi_profiles.hydro" as profiles',
+        'region abi_registry',
+        registry,
+        'end',
+        'alias abi_matches = profiles.matches',
+        'alias abi_mask = profiles.mask',
+        'alias portable_profiles = profiles.portable',
     ])
     if not has_custom_lookup:
-        out.append("alias lookup_abi_tag = lookup")
+        out.append("alias lookup_abi_tag = _profile_lookup")
 
     out.append("")
     return "\n".join(out)

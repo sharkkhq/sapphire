@@ -234,26 +234,15 @@ export function buf_append_cstr(buffer: *u8, pos: u64, capacity: u64, text: *con
 end
 
 export function buf_append_u64(buffer: *u8, pos: u64, capacity: u64, value: u64): u64
-	local started: u64 = 0
-	local place: u64 = 10000
-	while place >= 10 do
-		local digit: u64 = 0
-		while value >= place do
-			value = value - place
-			digit = digit + 1
-		end
-		if digit ~= 0 then started = 1 end
-		if started ~= 0 then
-			if pos < capacity then
-				buffer[pos] = (digit + 48) as u8
-				pos = pos + 1
-			end
-		end
-		place = place / 10
+	local place: u64 = 1
+	while place <= value / 10 do
+		place = place * 10
 	end
-	if pos < capacity then
-		buffer[pos] = (value + 48) as u8
+	while place ~= 0 and pos < capacity do
+		buffer[pos] = (value / place + 48) as u8
 		pos = pos + 1
+		value = value % place
+		place = place / 10
 	end
 	buffer[pos] = 0
 	return pos

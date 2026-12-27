@@ -61,8 +61,14 @@ import "std/compress/lz4.asm" as lz4
 include once "std/compress/lz4.asm" as lz4
 import "std/ir/semir.asm" as semir
 include once "std/ir/semir.asm" as semir
-import "src/compiler/ir/builder.asm" as ir_builder
-include once "src/compiler/ir/builder.asm" as ir_builder
+import "src/compiler/ir/builder.hydro" as ir_builder
+include once "src/compiler/ir/builder.hydro" as ir_builder
+import "src/abi_profiles.hydro" as profiles
+import "src/scan_common.hydro" as scan_common
+import "src/macho_sign_core.hydro" as macho_sign_core
+import "src/compiler/ir/mod_iface_core.hydro" as mod_iface_core
+import "src/compiler/ir/verify_core.hydro" as verify_core
+import "src/compiler/machine/opt_facts_core.hydro" as opt_facts_core
 import "src/ieee.hydro" as ieee
 include once "src/ieee.hydro" as ieee
 alias State = st.State

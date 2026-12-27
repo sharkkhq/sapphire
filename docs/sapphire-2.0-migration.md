@@ -62,10 +62,10 @@ Measured via `python3 tools/bench_milestone5.py --runs 3` (full CLI invocation i
 | `glyf_clean` | cold / `--no-cache` | 40.494 | 42.505 | < 25.0* | 34,720 | 188,416 |
 | `compiler_self_build` | cold / `--no-cache` | 143.576 | 144.004 | < 100.0* | 142,884 | 1,441,384 |
 
-\* Cold clean targets (`glyf_clean < 25 ms`, `compiler_self_build < 100 ms`) await retiring the temporary `hydro` subprocess bridge in favor of direct in-process `src/compiler/ir/builder.asm` lowering.
+\* Cold clean targets (`glyf_clean < 25 ms`, `compiler_self_build < 100 ms`) await retiring the temporary `hydro` subprocess bridge in favor of direct in-process `src/compiler/ir/builder.hydro` lowering.
 
 ## 6. Retiring Legacy Adapters & Removal Criteria
 
 1. **Co-located `.hydro`/`.asm` companions (`make sync-hydro-std` / `make check-hydro-std`):** Retain while downstream consumers import `std/**/*.asm` directly. Remove checked-in generated companions only after every consumer imports `.hydro` directly and clean offline checkouts build without companion `.asm` files.
-2. **Temporary Hydro subprocess bridge (`src/host/hydro_bridge.asm`):** Retain until the in-process Hydro frontend lowers directly into `src/compiler/ir/builder.asm` with full 6-ABI test parity (`make test-hydro`, `tests/test_milestone6_migration.sh`, `make check`).
+2. **Temporary Hydro subprocess bridge (`src/host/hydro_bridge.asm`):** Retain until the in-process Hydro frontend lowers directly into `src/compiler/ir/builder.hydro` with full 6-ABI test parity (`make test-hydro`, `tests/test_milestone6_migration.sh`, `make check`).
 3. **Legacy CLI aliases (`--help-all`):** Keep thin dispatch aliases in `src/cli.asm` for backwards compatibility with scripts (`advise`, `prove`, `api`, `scaffold`, `std-manifest`) until a major deprecation window closes.
