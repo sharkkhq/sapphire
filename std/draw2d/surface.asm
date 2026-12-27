@@ -512,21 +512,35 @@ end
 region text, align=16
 
 // hydro: function draw_line_segment(surf: *blit.BlitSurface, x0_q4: i32, y0_q4: i32, x1_q4: i32, y1_q4: i32, thickness_q4: i32, argb: u32)
-contract draw_line_segment
-	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi win64_x64
+	contract draw_line_segment
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract draw_line_segment
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract draw_line_segment
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
 draw_line_segment:
 	if_arch x86_64
 		if_abi win64_x64
-			mov r10, [rsp + 40]
-			mov r11, [rsp + 48]
-			mov rax, [rsp + 56]
+			mov r10d, dword [rsp + 40]
+			mov r11d, dword [rsp + 48]
+			mov eax, dword [rsp + 56]
 		else
-			mov r10, r8
-			mov r11, r9
-			mov eax, [rsp + 8]
+			mov r10d, r8d
+			mov r11d, r9d
+			mov eax, dword [rsp + 8]
 		end
 		shl r11, 32
 		or r10, r11
@@ -540,30 +554,54 @@ draw_line_segment:
 			jmp _line_segment
 		end
 	else
-		mov x9, x4
+		mov w9, w4
 		lsl x10, x5, 32
 		orr x4, x9, x10
-		mov x5, x6
+		mov w5, w6
 		b _line_segment
 	end
 
-	// @hydro-local _line_segment surf *blit.BlitSurface surface.hydro 198 1 4 0 8 7
-	// @hydro-local _line_segment x0 i32 surface.hydro 198 0 0 24 4 3
-	// @hydro-local _line_segment y0 i32 surface.hydro 198 0 0 32 4 3
-	// @hydro-local _line_segment x1 i32 surface.hydro 198 1 1 0 4 7
-	// @hydro-local _line_segment packed u64 surface.hydro 198 1 0 0 8 7
-	// @hydro-local _line_segment argb u32 surface.hydro 198 0 0 40 4 3
-	// @hydro-local _line_segment y1 i32 surface.hydro 200 1 2 0 4 6
-	// @hydro-local _line_segment thickness i32 surface.hydro 200 1 0 0 4 6
-	// @hydro-local _line_segment dx i64 surface.hydro 202 0 0 48 8 2
-	// @hydro-local _line_segment dy i64 surface.hydro 202 0 0 56 8 2
-	// @hydro-local _line_segment steps i64 surface.hydro 203 1 1 0 8 6
-	// @hydro-local _line_segment sy i64 surface.hydro 203 1 0 0 8 6
-	// @hydro-local _line_segment i i64 surface.hydro 206 1 0 0 8 4
-	// @hydro-local _line_segment x i64 surface.hydro 207 1 2 0 8 6
-	// @hydro-local _line_segment y i64 surface.hydro 207 1 3 0 8 6
-	// @hydro-local _line_segment p *u32 surface.hydro 208 1 2 0 8 6
-	// @loc surface.hydro:198
+	// @hydro-local _line_segment surf *blit.BlitSurface surface.hydro 212 0 0 32 8 3
+	// @hydro-local _line_segment x0 i32 surface.hydro 212 1 1 0 4 7
+	// @hydro-local _line_segment y0 i32 surface.hydro 212 1 2 0 4 7
+	// @hydro-local _line_segment x1 i32 surface.hydro 212 1 3 0 4 7
+	// @hydro-local _line_segment packed u64 surface.hydro 212 1 0 0 8 7
+	// @hydro-local _line_segment argb u32 surface.hydro 212 0 0 40 4 3
+	// @hydro-local _line_segment y1 i32 surface.hydro 214 1 4 0 4 6
+	// @hydro-local _line_segment th i64 surface.hydro 215 1 0 0 8 6
+	// @hydro-local _line_segment ax5 i64 surface.hydro 217 0 0 48 8 2
+	// @hydro-local _line_segment ay5 i64 surface.hydro 218 0 0 56 8 2
+	// @hydro-local _line_segment bx5 i64 surface.hydro 219 1 2 0 8 6
+	// @hydro-local _line_segment by5 i64 surface.hydro 220 0 0 64 8 2
+	// @hydro-local _line_segment dx i64 surface.hydro 221 1 3 0 8 6
+	// @hydro-local _line_segment dy i64 surface.hydro 222 1 4 0 8 6
+	// @hydro-local _line_segment len2 i64 surface.hydro 223 0 0 72 8 2
+	// @hydro-local _line_segment r2 u64 surface.hydro 224 0 0 80 8 2
+	// @hydro-local _line_segment r2_len2 u64 surface.hydro 225 0 0 88 8 2
+	// @hydro-local _line_segment min_x i64 surface.hydro 227 0 0 96 8 2
+	// @hydro-local _line_segment cx0 i64 surface.hydro 228 1 1 0 8 6
+	// @hydro-local _line_segment max_x i64 surface.hydro 232 0 0 104 8 2
+	// @hydro-local _line_segment cx1 i64 surface.hydro 233 1 1 0 8 6
+	// @hydro-local _line_segment sw i64 surface.hydro 234 1 2 0 8 6
+	// @hydro-local _line_segment min_y i64 surface.hydro 239 0 0 112 8 2
+	// @hydro-local _line_segment cy0 i64 surface.hydro 240 1 1 0 8 6
+	// @hydro-local _line_segment max_y i64 surface.hydro 244 0 0 120 8 2
+	// @hydro-local _line_segment cy1 i64 surface.hydro 245 1 0 0 8 6
+	// @hydro-local _line_segment sh i64 surface.hydro 246 1 1 0 8 6
+	// @hydro-local _line_segment py i64 surface.hydro 251 0 0 128 8 0
+	// @hydro-local _line_segment px i64 surface.hydro 252 0 0 136 8 0
+	// @hydro-local _line_segment hits u32 surface.hydro 253 1 0 0 4 6
+	// @hydro-local _line_segment sy i64 surface.hydro 254 0 0 144 8 0
+	// @hydro-local _line_segment apy i64 surface.hydro 255 1 1 0 8 6
+	// @hydro-local _line_segment sx i64 surface.hydro 256 0 0 152 8 0
+	// @hydro-local _line_segment apx i64 surface.hydro 257 1 2 0 8 6
+	// @hydro-local _line_segment dot i64 surface.hydro 261 0 0 160 8 2
+	// @hydro-local _line_segment bpx i64 surface.hydro 265 0 0 168 8 2
+	// @hydro-local _line_segment bpy i64 surface.hydro 266 0 0 176 8 2
+	// @hydro-local _line_segment cross i64 surface.hydro 269 1 2 0 8 6
+	// @hydro-local _line_segment cov u32 surface.hydro 276 1 1 0 4 6
+	// @hydro-local _line_segment p *u32 surface.hydro 277 1 0 0 8 6
+	// @loc surface.hydro:212
 	align 4
 _line_segment:
 	do
@@ -581,228 +619,445 @@ _line_segment:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l5: u64, l8: u64, l9: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l5: u64, l8: u64, l9: u64, l11: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l22: u64, l24: u64, l27: u64, l28: u64, l30: u64, l32: u64, l34: u64, l35: u64, l36: u64), align 16
 			r_s0 := t0
 			t0 := t1
 			t0:32 := t0:32
 			mem64[stack + frame.l5] = t0
-			r_s4 := a0
-			t0 := a1
-			t0 = sext32(t0)
-			mem64[stack + frame.l1] = t0
-			t0 := a2
-			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
-			r_s1 := a3
+			mem64[stack + frame.l0] = a0
+			r_s1 := a1
 			r_s1 = sext32(r_s1)
-			// @loc surface.hydro:199
-			if r_s4 == 0 then
+			r_s2 := a2
+			r_s2 = sext32(r_s2)
+			r_s3 := a3
+			r_s3 = sext32(r_s3)
+			// @loc surface.hydro:213
+			t0 = mem64[stack + frame.l0]
+			if t0 == 0 then
 				goto .L2
 			end
-			t0 = mem64[r_s4]
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0]
 			if t0 ~= 0 then
 				goto .L1
 			end
 			.L2:
 			goto .L0
 			.L1:
-			// @loc surface.hydro:200
+			// @loc surface.hydro:214
 			t0 := r_s0
 			t0 = sext32(t0)
-			r_s2 := t0
+			r_s4 := t0
+			// @loc surface.hydro:215
 			t0 := r_s0
 			t0 >>= 32
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc surface.hydro:201
+			// @loc surface.hydro:216
 			if r_s0 <=s 0 then
 				goto .L0
 			end
-			// @loc surface.hydro:202
+			// @loc surface.hydro:217
 			t0 := r_s1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l1]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 -= t1
+			t0 <<= 1
 			mem64[stack + frame.l8] = t0
+			// @loc surface.hydro:218
 			t0 := r_s2
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l2]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 -= t1
+			t0 <<= 1
 			mem64[stack + frame.l9] = t0
-			// @loc surface.hydro:203
-			t0 = 0
+			// @loc surface.hydro:219
+			t0 := r_s3
+			t0 <<= 1
+			r_s2 := t0
+			// @loc surface.hydro:220
+			t0 := r_s4
+			t0 <<= 1
+			mem64[stack + frame.l11] = t0
+			// @loc surface.hydro:221
+			t0 := r_s2
 			t1 = mem64[stack + frame.l8]
 			t0 -= t1
+			r_s3 := t0
+			// @loc surface.hydro:222
+			t0 = mem64[stack + frame.l11]
+			t1 = mem64[stack + frame.l9]
+			t0 -= t1
+			r_s4 := t0
+			// @loc surface.hydro:223
+			t0 := r_s3
+			t0 *= r_s3
 			mem64[stack + frame.e0] = t0
+			t0 := r_s4
+			t0 *= r_s4
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.l14] = t0
+			// @loc surface.hydro:224
+			t0 := r_s0
+			t0 *= r_s0
+			mem64[stack + frame.l15] = t0
+			// @loc surface.hydro:225
+			t0 = mem64[stack + frame.l14]
+			t1 := t0
+			t0 = mem64[stack + frame.l15]
+			t0 *= t1
+			mem64[stack + frame.l16] = t0
+			// @loc surface.hydro:227
 			t0 = mem64[stack + frame.l8]
-			t1 = mem64[stack + frame.e0]
-			if t0 >s t1 then
+			if t0 <s r_s2 then
 				t0 = mem64[stack + frame.l8]
 				goto .L3
 			end
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s2
 			.L3:
+			t0 -= r_s0
+			t0 >>>= 5
+			mem64[stack + frame.l17] = t0
+			// @loc surface.hydro:228
+			t0 = mem64[stack + frame.l0]
+			t0 = smem32[t0 + 24]
 			r_s1 := t0
-			t0 = 0
-			t1 = mem64[stack + frame.l9]
-			t0 -= t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l9]
-			t1 = mem64[stack + frame.e0]
-			if t0 >s t1 then
-				t0 = mem64[stack + frame.l9]
+			// @loc surface.hydro:229
+			if r_s1 <s 0 then
+				r_s1 = 0
+			end
+			// @loc surface.hydro:230
+			t0 = mem64[stack + frame.l17]
+			if r_s1 >s t0 then
+				t0 := r_s1
+				mem64[stack + frame.l17] = t0
+			end
+			// @loc surface.hydro:232
+			t0 = mem64[stack + frame.l8]
+			if t0 >s r_s2 then
+				t0 = mem64[stack + frame.l8]
 				goto .L4
 			end
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s2
 			.L4:
-			r_s0 := t0
-			// @loc surface.hydro:204
-			if r_s0 >s r_s1 then
-				r_s1 := r_s0
-			end
-			// @loc surface.hydro:205
-			if r_s1 == 0 then
-				r_s1 = 1
-			end
-			// @loc surface.hydro:206
-			t0 = 0
-			r_s0 := t0
-			t0 := r_s1
+			t0 += r_s0
+			t0 += 31
+			t0 >>>= 5
 			t0 += 1
-			mem64[stack + frame.e0] = t0
-			.L5:
-			t1 = mem64[stack + frame.e0]
-			if r_s0 >=s t1 then
-				goto .L7
-			end
-			// @loc surface.hydro:207
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.l8]
-			t0 *= r_s0
-			t1 := r_s1
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					cmp @t1, -1
-					je .L8
-					mov rax, @t0
-					cqo
-					idiv @t1
-					mov @t0, rax
-					jmp .L9
-					.L8:
-					neg @t0
-					.L9:
-				elseif_arch aarch64
-					sdiv @t0, @t0, @t1
-				end
-			end
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 >>>= 4
+			mem64[stack + frame.l19] = t0
+			// @loc surface.hydro:233
+			t0 = mem64[stack + frame.l0]
+			t0 = smem32[t0 + 32]
+			r_s1 := t0
+			// @loc surface.hydro:234
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 8]
 			r_s2 := t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e1] = t0
+			// @loc surface.hydro:235
+			if r_s1 >s r_s2 then
+				r_s1 := r_s2
+			end
+			// @loc surface.hydro:236
+			t0 = mem64[stack + frame.l19]
+			if r_s1 <s t0 then
+				t0 := r_s1
+				mem64[stack + frame.l19] = t0
+			end
+			// @loc surface.hydro:237
+			t0 = mem64[stack + frame.l17]
+			t1 = mem64[stack + frame.l19]
+			if t0 >=s t1 then
+				goto .L0
+			end
+			// @loc surface.hydro:239
 			t0 = mem64[stack + frame.l9]
-			t0 *= r_s0
-			t1 := r_s1
-			if t1 == 0 then
-				t0 = 0
-			else
-				if_arch x86
-					cmp @t1, -1
-					je .L10
-					mov rax, @t0
-					cqo
-					idiv @t1
-					mov @t0, rax
-					jmp .L11
-					.L10:
-					neg @t0
-					.L11:
-				elseif_arch aarch64
-					sdiv @t0, @t0, @t1
-				end
+			t1 = mem64[stack + frame.l11]
+			if t0 <s t1 then
+				t0 = mem64[stack + frame.l9]
+				goto .L5
 			end
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 >>>= 4
-			r_s3 := t0
-			// @loc surface.hydro:208
-			t0 = smem32[r_s4 + 24]
-			if r_s2 <s t0 then
-				goto .L12
+			t0 = mem64[stack + frame.l11]
+			.L5:
+			t0 -= r_s0
+			t0 >>>= 5
+			mem64[stack + frame.l22] = t0
+			// @loc surface.hydro:240
+			t0 = mem64[stack + frame.l0]
+			t0 = smem32[t0 + 28]
+			r_s1 := t0
+			// @loc surface.hydro:241
+			if r_s1 <s 0 then
+				r_s1 = 0
 			end
-			t0 = smem32[r_s4 + 28]
-			if r_s3 <s t0 then
-				goto .L12
+			// @loc surface.hydro:242
+			t0 = mem64[stack + frame.l22]
+			if r_s1 >s t0 then
+				t0 := r_s1
+				mem64[stack + frame.l22] = t0
 			end
-			t0 = smem32[r_s4 + 32]
-			if r_s2 >=s t0 then
-				goto .L12
+			// @loc surface.hydro:244
+			t0 = mem64[stack + frame.l9]
+			t1 = mem64[stack + frame.l11]
+			if t0 >s t1 then
+				t0 = mem64[stack + frame.l9]
+				goto .L6
 			end
-			t0 = smem32[r_s4 + 36]
-			if r_s3 >=s t0 then
-				goto .L12
+			t0 = mem64[stack + frame.l11]
+			.L6:
+			t0 += r_s0
+			t0 += 31
+			t0 >>>= 5
+			t0 += 1
+			mem64[stack + frame.l24] = t0
+			// @loc surface.hydro:245
+			t0 = mem64[stack + frame.l0]
+			t0 = smem32[t0 + 36]
+			r_s0 := t0
+			// @loc surface.hydro:246
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 12]
+			r_s1 := t0
+			// @loc surface.hydro:247
+			if r_s0 >s r_s1 then
+				r_s0 := r_s1
 			end
-			t0 = mem32[r_s4 + 8]
-			if r_s2 >=s t0 then
-				goto .L12
+			// @loc surface.hydro:248
+			t0 = mem64[stack + frame.l24]
+			if r_s0 <s t0 then
+				t0 := r_s0
+				mem64[stack + frame.l24] = t0
 			end
-			t0 = mem32[r_s4 + 12]
-			if r_s3 >=s t0 then
-				goto .L12
+			// @loc surface.hydro:249
+			t0 = mem64[stack + frame.l22]
+			t1 = mem64[stack + frame.l24]
+			if t0 >=s t1 then
+				goto .L0
 			end
-			t0 = mem64[r_s4]
+			// @loc surface.hydro:251
+			t0 = mem64[stack + frame.l22]
+			mem64[stack + frame.l27] = t0
+			t0 = mem64[stack + frame.l24]
+			mem64[stack + frame.e0] = t0
+			.L7:
+			t1 = mem64[stack + frame.e0]
+			t0 = mem64[stack + frame.l27]
+			if t0 >=s t1 then
+				goto .L9
+			end
+			// @loc surface.hydro:252
+			t0 = mem64[stack + frame.l17]
+			mem64[stack + frame.l28] = t0
+			t0 = mem64[stack + frame.l19]
 			mem64[stack + frame.e1] = t0
-			t0 := r_s3
+			.L10:
+			t1 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.l28]
+			if t0 >=s t1 then
+				goto .L12
+			end
+			// @loc surface.hydro:253
+			r_s0 = 0
+			// @loc surface.hydro:254
+			t0 = 0
+			mem64[stack + frame.l30] = t0
+			.L13:
+			t0 = mem64[stack + frame.l30]
+			if t0 >=s 4 then
+				goto .L15
+			end
+			// @loc surface.hydro:255
+			t0 = mem64[stack + frame.l27]
+			t0 <<= 5
 			mem64[stack + frame.e2] = t0
-			t0 = mem32[r_s4 + 16]
+			t0 = mem64[stack + frame.l30]
+			t0 <<= 3
 			t1 := t0
 			t0 = mem64[stack + frame.e2]
-			t0 *= t1
-			t0 <<= 2
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
-			t0 := r_s2
-			t0 <<= 2
+			t0 += 4
+			t1 = mem64[stack + frame.l9]
+			t0 -= t1
+			r_s1 := t0
+			// @loc surface.hydro:256
+			t0 = 0
+			mem64[stack + frame.l32] = t0
+			.L16:
+			t0 = mem64[stack + frame.l32]
+			if t0 >=s 4 then
+				goto .L18
+			end
+			// @loc surface.hydro:257
+			t0 = mem64[stack + frame.l28]
+			t0 <<= 5
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l32]
+			t0 <<= 3
 			t1 := t0
-			t0 = mem64[stack + frame.e1]
+			t0 = mem64[stack + frame.e2]
 			t0 += t1
+			t0 += 4
+			t1 = mem64[stack + frame.l8]
+			t0 -= t1
 			r_s2 := t0
-			t0 = mem32[r_s2]
-			mem64[stack + frame.e1] = t0
-			a0 = mem64[stack + frame.l5]
-			invoke blit.premul_px
-			t0:32 := r0:32
-			a1 := t0
-			a0 = mem64[stack + frame.e1]
-			invoke blit.blend_over
-			t0:32 := r0:32
-			mem32[r_s2] = t0
+			// @loc surface.hydro:258
+			t0 = mem64[stack + frame.l14]
+			if t0 == 0 then
+				// @loc surface.hydro:259
+				t0 := r_s2
+				t0 *= r_s2
+				mem64[stack + frame.e2] = t0
+				t0 := r_s1
+				t0 *= r_s1
+				t1 := t0
+				t0 = mem64[stack + frame.e2]
+				t0 += t1
+				t1 = mem64[stack + frame.l15]
+				if t0 <=u t1 then
+					r_s0:32 += 1
+				end
+			else
+				// @loc surface.hydro:261
+				t0 := r_s2
+				t0 *= r_s3
+				mem64[stack + frame.e2] = t0
+				t0 := r_s1
+				t0 *= r_s4
+				t1 := t0
+				t0 = mem64[stack + frame.e2]
+				t0 += t1
+				mem64[stack + frame.l34] = t0
+				// @loc surface.hydro:262
+				if t0 <=s 0 then
+					// @loc surface.hydro:263
+					t0 := r_s2
+					t0 *= r_s2
+					mem64[stack + frame.e2] = t0
+					t0 := r_s1
+					t0 *= r_s1
+					t1 := t0
+					t0 = mem64[stack + frame.e2]
+					t0 += t1
+					t1 = mem64[stack + frame.l15]
+					if t0 <=u t1 then
+						r_s0:32 += 1
+					end
+				else
+					// @loc surface.hydro:264
+					t0 = mem64[stack + frame.l34]
+					t1 = mem64[stack + frame.l14]
+					if t0 >=s t1 then
+						// @loc surface.hydro:265
+						t0 := r_s2
+						t0 -= r_s3
+						mem64[stack + frame.l35] = t0
+						// @loc surface.hydro:266
+						t0 := r_s1
+						t0 -= r_s4
+						mem64[stack + frame.l36] = t0
+						// @loc surface.hydro:267
+						t0 = mem64[stack + frame.l35]
+						t1 := t0
+						t0 *= t1
+						mem64[stack + frame.e2] = t0
+						t0 = mem64[stack + frame.l36]
+						t1 := t0
+						t0 *= t1
+						t1 := t0
+						t0 = mem64[stack + frame.e2]
+						t0 += t1
+						t1 = mem64[stack + frame.l15]
+						if t0 <=u t1 then
+							r_s0:32 += 1
+						end
+					else
+						// @loc surface.hydro:269
+						t0 := r_s2
+						t0 *= r_s4
+						mem64[stack + frame.e2] = t0
+						t0 := r_s1
+						t0 *= r_s3
+						t1 := t0
+						t0 = mem64[stack + frame.e2]
+						t0 -= t1
+						r_s2 := t0
+						// @loc surface.hydro:270
+						t0 := r_s2
+						t0 *= r_s2
+						t1 = mem64[stack + frame.l16]
+						if t0 <=u t1 then
+							r_s0:32 += 1
+						end
+					end
+				end
+			end
+			.L17:
+			t0 = mem64[stack + frame.l32]
+			t0 += 1
+			mem64[stack + frame.l32] = t0
+			goto .L16
+			.L18:
+			.L14:
+			t0 = mem64[stack + frame.l30]
+			t0 += 1
+			mem64[stack + frame.l30] = t0
+			goto .L13
+			.L15:
+			// @loc surface.hydro:275
+			if r_s0 ~= 0 then
+				// @loc surface.hydro:276
+				t0 := r_s0
+				t1 = 255
+				t0:32 *= t1:32
+				t0:32 += 8
+				t0 >>= 4
+				r_s1 := t0
+				// @loc surface.hydro:277
+				t0 = mem64[stack + frame.l0]
+				t0 = mem64[t0]
+				mem64[stack + frame.e2] = t0
+				t0 = mem64[stack + frame.l27]
+				mem64[stack + frame.e3] = t0
+				t0 = mem64[stack + frame.l0]
+				t0 = mem32[t0 + 16]
+				t1 := t0
+				t0 = mem64[stack + frame.e3]
+				t0 *= t1
+				t0 <<= 2
+				t1 := t0
+				t0 = mem64[stack + frame.e2]
+				t0 += t1
+				mem64[stack + frame.e2] = t0
+				t0 = mem64[stack + frame.l28]
+				t0 <<= 2
+				t1 := t0
+				t0 = mem64[stack + frame.e2]
+				t0 += t1
+				r_s0 := t0
+				// @loc surface.hydro:278
+				t0 = mem32[r_s0]
+				a0 := t0
+				a1 = mem64[stack + frame.l5]
+				a2 := r_s1
+				invoke color.blend_linear_over
+				t0:32 := r0:32
+				mem32[r_s0] = t0
+			end
+			.L11:
+			t0 = mem64[stack + frame.l28]
+			t0 += 1
+			mem64[stack + frame.l28] = t0
+			goto .L10
 			.L12:
-			.L6:
-			r_s0 += 1
-			goto .L5
-			.L7:
+			.L8:
+			t0 = mem64[stack + frame.l27]
+			t0 += 1
+			mem64[stack + frame.l27] = t0
+			goto .L7
+			.L9:
 			.L0:
 		end
 		ret
 	end
 
-// @hydro-local _min a i64 surface.hydro 211 2 0 0 8 7
-// @hydro-local _min b i64 surface.hydro 211 2 1 0 8 7
-// @loc surface.hydro:211
+// @hydro-local _min a i64 surface.hydro 283 2 0 0 8 7
+// @hydro-local _min b i64 surface.hydro 283 2 1 0 8 7
+// @loc surface.hydro:283
 align 4
 _min:
 	do
@@ -810,20 +1065,20 @@ _min:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc surface.hydro:212
+		// @loc surface.hydro:284
 		if r_s5 <s r_s6 then
 			r0 := r_s5
-			goto .L13
+			goto .L19
 		end
-		// @loc surface.hydro:213
+		// @loc surface.hydro:285
 		r0 := r_s6
-		.L13:
+		.L19:
 		ret
 	end
 
-// @hydro-local _max a i64 surface.hydro 215 2 0 0 8 7
-// @hydro-local _max b i64 surface.hydro 215 2 1 0 8 7
-// @loc surface.hydro:215
+// @hydro-local _max a i64 surface.hydro 287 2 0 0 8 7
+// @hydro-local _max b i64 surface.hydro 287 2 1 0 8 7
+// @loc surface.hydro:287
 align 4
 _max:
 	do
@@ -831,19 +1086,19 @@ _max:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc surface.hydro:216
+		// @loc surface.hydro:288
 		if r_s5 >s r_s6 then
 			r0 := r_s5
-			goto .L14
+			goto .L20
 		end
-		// @loc surface.hydro:217
+		// @loc surface.hydro:289
 		r0 := r_s6
-		.L14:
+		.L20:
 		ret
 	end
 
-// @hydro-local _sqrt n u64 surface.hydro 219 1 0 0 8 7
-// @loc surface.hydro:219
+// @hydro-local _sqrt n u64 surface.hydro 291 1 0 0 8 7
+// @loc surface.hydro:291
 align 4
 _sqrt:
 	do
@@ -853,23 +1108,23 @@ _sqrt:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc surface.hydro:220
+			// @loc surface.hydro:292
 			if r_s0 == 0 then
 				r0 = 0
-				goto .L15
+				goto .L21
 			end
-			// @loc surface.hydro:221
+			// @loc surface.hydro:293
 			a0 := r_s0
 			invoke math.isqrt_64
-			.L15:
+			.L21:
 		end
 		ret
 	end
 
-// @hydro-local _pixel s const*blit.BlitSurface surface.hydro 223 2 0 0 8 7
-// @hydro-local _pixel x i64 surface.hydro 223 2 1 0 8 7
-// @hydro-local _pixel y i64 surface.hydro 223 2 2 0 8 7
-// @loc surface.hydro:223
+// @hydro-local _pixel s const*blit.BlitSurface surface.hydro 295 2 0 0 8 7
+// @hydro-local _pixel x i64 surface.hydro 295 2 1 0 8 7
+// @hydro-local _pixel y i64 surface.hydro 295 2 2 0 8 7
+// @loc surface.hydro:295
 align 4
 _pixel:
 	do
@@ -878,7 +1133,7 @@ _pixel:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e1: u64), align 16
-			// @loc surface.hydro:224
+			// @loc surface.hydro:296
 			t0 = mem64[r_s5]
 			r_s8 := t0
 			t0 := r_s7
@@ -898,13 +1153,13 @@ _pixel:
 			t0 := r_s8
 			t0 += t1
 			r0 := t0
-			.L16:
+			.L22:
 		end
 		ret
 	end
 
-// @hydro-local _valid s const*blit.BlitSurface surface.hydro 226 2 0 0 8 7
-// @loc surface.hydro:226
+// @hydro-local _valid s const*blit.BlitSurface surface.hydro 298 2 0 0 8 7
+// @loc surface.hydro:298
 align 4
 _valid:
 	do
@@ -912,7 +1167,7 @@ _valid:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc surface.hydro:227
+		// @loc surface.hydro:299
 		t0 := r_s5
 		t1 = 0
 		if_arch aarch64
@@ -924,7 +1179,7 @@ _valid:
 			movzx @t0:32, r10b
 		end
 		if t0 == 0 then
-			goto .L18
+			goto .L24
 		end
 		t0 = mem64[r_s5]
 		t1 = 0
@@ -936,16 +1191,16 @@ _valid:
 			setne r10b
 			movzx @t0:32, r10b
 		end
-		.L18:
+		.L24:
 		r0 := t0
-		.L17:
+		.L23:
 		ret
 	end
 
-// @hydro-local _inside s const*blit.BlitSurface surface.hydro 229 2 0 0 8 7
-// @hydro-local _inside x i64 surface.hydro 229 2 1 0 8 7
-// @hydro-local _inside y i64 surface.hydro 229 2 2 0 8 7
-// @loc surface.hydro:229
+// @hydro-local _inside s const*blit.BlitSurface surface.hydro 301 2 0 0 8 7
+// @hydro-local _inside x i64 surface.hydro 301 2 1 0 8 7
+// @hydro-local _inside y i64 surface.hydro 301 2 2 0 8 7
+// @loc surface.hydro:301
 align 4
 _inside:
 	do
@@ -953,7 +1208,7 @@ _inside:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		// @loc surface.hydro:230
+		// @loc surface.hydro:302
 		t0 = smem32[r_s5 + 24]
 		t1 := t0
 		t0 := r_s6
@@ -966,7 +1221,7 @@ _inside:
 			movzx @t0:32, r10b
 		end
 		if t0 == 0 then
-			goto .L24
+			goto .L30
 		end
 		t0 = smem32[r_s5 + 28]
 		t1 := t0
@@ -979,9 +1234,9 @@ _inside:
 			setge r10b
 			movzx @t0:32, r10b
 		end
-		.L24:
+		.L30:
 		if t0 == 0 then
-			goto .L23
+			goto .L29
 		end
 		t0 = smem32[r_s5 + 32]
 		t1 := t0
@@ -994,9 +1249,9 @@ _inside:
 			setl r10b
 			movzx @t0:32, r10b
 		end
-		.L23:
+		.L29:
 		if t0 == 0 then
-			goto .L22
+			goto .L28
 		end
 		t0 = smem32[r_s5 + 36]
 		t1 := t0
@@ -1009,9 +1264,9 @@ _inside:
 			setl r10b
 			movzx @t0:32, r10b
 		end
-		.L22:
+		.L28:
 		if t0 == 0 then
-			goto .L21
+			goto .L27
 		end
 		t0 = mem32[r_s5 + 8]
 		t1 := t0
@@ -1024,9 +1279,9 @@ _inside:
 			setl r10b
 			movzx @t0:32, r10b
 		end
-		.L21:
+		.L27:
 		if t0 == 0 then
-			goto .L20
+			goto .L26
 		end
 		t0 = mem32[r_s5 + 12]
 		t1 := t0
@@ -1039,24 +1294,24 @@ _inside:
 			setl r10b
 			movzx @t0:32, r10b
 		end
-		.L20:
+		.L26:
 		r0 := t0
-		.L19:
+		.L25:
 		ret
 	end
 
-// @hydro-local _radius x i64 surface.hydro 232 1 4 0 8 7
-// @hydro-local _radius y i64 surface.hydro 232 1 2 0 8 7
-// @hydro-local _radius w i64 surface.hydro 232 1 3 0 8 7
-// @hydro-local _radius h i64 surface.hydro 232 1 1 0 8 7
-// @hydro-local _radius tl i64 surface.hydro 232 1 0 0 8 7
-// @hydro-local _radius tr i64 surface.hydro 232 0 0 16 8 3
-// @hydro-local _radius br i64 surface.hydro 232 0 0 24 8 3
-// @hydro-local _radius bl i64 surface.hydro 232 0 0 32 8 3
-// @hydro-local _radius r i64 surface.hydro 233 1 0 0 8 6
-// @hydro-local _radius dx i64 surface.hydro 238 1 3 0 8 6
-// @hydro-local _radius dy i64 surface.hydro 238 1 1 0 8 6
-// @loc surface.hydro:232
+// @hydro-local _radius x i64 surface.hydro 304 1 4 0 8 7
+// @hydro-local _radius y i64 surface.hydro 304 1 2 0 8 7
+// @hydro-local _radius w i64 surface.hydro 304 1 3 0 8 7
+// @hydro-local _radius h i64 surface.hydro 304 1 1 0 8 7
+// @hydro-local _radius tl i64 surface.hydro 304 1 0 0 8 7
+// @hydro-local _radius tr i64 surface.hydro 304 0 0 16 8 3
+// @hydro-local _radius br i64 surface.hydro 304 0 0 24 8 3
+// @hydro-local _radius bl i64 surface.hydro 304 0 0 32 8 3
+// @hydro-local _radius r i64 surface.hydro 305 1 0 0 8 6
+// @hydro-local _radius dx i64 surface.hydro 310 1 3 0 8 6
+// @hydro-local _radius dy i64 surface.hydro 310 1 1 0 8 6
+// @loc surface.hydro:304
 align 4
 _radius:
 	do
@@ -1086,8 +1341,8 @@ _radius:
 			r_s2 := a1
 			r_s3 := a2
 			r_s1 := a3
-			// @loc surface.hydro:233
-			// @loc surface.hydro:234
+			// @loc surface.hydro:305
+			// @loc surface.hydro:306
 			t0 := r_s3
 			t1 = 0
 			if t0 <s 0 then
@@ -1162,12 +1417,12 @@ _radius:
 					r_s0 = mem64[stack + frame.l7]
 				end
 			end
-			// @loc surface.hydro:235
+			// @loc surface.hydro:307
 			if r_s0 <=s 0 then
 				r0 = 0
-				goto .L25
+				goto .L31
 			end
-			// @loc surface.hydro:236
+			// @loc surface.hydro:308
 			t0 := r_s3
 			t1 = 0
 			if t0 <s 0 then
@@ -1213,7 +1468,7 @@ _radius:
 				end
 				r_s0 := t0
 			end
-			// @loc surface.hydro:237
+			// @loc surface.hydro:309
 			t0 := r_s1
 			t1 = 0
 			if t0 <s 0 then
@@ -1259,7 +1514,7 @@ _radius:
 				end
 				r_s0 := t0
 			end
-			// @loc surface.hydro:238
+			// @loc surface.hydro:310
 			t0 := r_s0
 			t0 -= r_s4
 			mem64[stack + frame.e0] = t0
@@ -1273,19 +1528,19 @@ _radius:
 			t1 = mem64[stack + frame.e1]
 			if t0 >s t1 then
 				t0 = mem64[stack + frame.e0]
-				goto .L26
+				goto .L32
 			end
 			t0 = mem64[stack + frame.e1]
-			.L26:
+			.L32:
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			if t0 >s t1 then
 				t0 = 0
-				goto .L27
+				goto .L33
 			end
 			t0 = mem64[stack + frame.e0]
-			.L27:
+			.L33:
 			r_s3 := t0
 			t0 := r_s0
 			t0 -= r_s2
@@ -1300,21 +1555,21 @@ _radius:
 			t1 = mem64[stack + frame.e1]
 			if t0 >s t1 then
 				t0 = mem64[stack + frame.e0]
-				goto .L28
+				goto .L34
 			end
 			t0 = mem64[stack + frame.e1]
-			.L28:
+			.L34:
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			if t0 >s t1 then
 				t0 = 0
-				goto .L29
+				goto .L35
 			end
 			t0 = mem64[stack + frame.e0]
-			.L29:
+			.L35:
 			r_s1 := t0
-			// @loc surface.hydro:239
+			// @loc surface.hydro:311
 			t0 := r_s3
 			t0 *= r_s3
 			mem64[stack + frame.e0] = t0
@@ -1326,32 +1581,32 @@ _radius:
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 0
-				goto .L30
+				goto .L36
 			end
 			a0 = mem64[stack + frame.e0]
 			invoke math.isqrt_64
 			t0 := r0
-			.L30:
+			.L36:
 			t0 -= r_s0
 			r0 := t0
-			.L25:
+			.L31:
 		end
 		ret
 	end
 
-// @hydro-local _corner_hits16 lx i64 surface.hydro 241 1 4 0 8 7
-// @hydro-local _corner_hits16 ly i64 surface.hydro 241 0 0 8 8 3
-// @hydro-local _corner_hits16 radius i64 surface.hydro 241 2 2 0 8 7
-// @hydro-local _corner_hits16 inner i64 surface.hydro 241 1 0 0 8 7
-// @hydro-local _corner_hits16 outer i64 surface.hydro 242 1 1 0 8 6
-// @hydro-local _corner_hits16 inside i64 surface.hydro 242 1 2 0 8 6
-// @hydro-local _corner_hits16 r i64 surface.hydro 242 2 3 0 8 6
-// @hydro-local _corner_hits16 y i64 surface.hydro 243 1 3 0 8 4
-// @hydro-local _corner_hits16 x i64 surface.hydro 243 2 2 0 8 4
-// @hydro-local _corner_hits16 dx i64 surface.hydro 244 2 1 0 8 6
-// @hydro-local _corner_hits16 dy i64 surface.hydro 244 2 0 0 8 6
-// @hydro-local _corner_hits16 d i64 surface.hydro 244 2 1 0 8 6
-// @loc surface.hydro:241
+// @hydro-local _corner_hits16 lx i64 surface.hydro 313 1 4 0 8 7
+// @hydro-local _corner_hits16 ly i64 surface.hydro 313 0 0 8 8 3
+// @hydro-local _corner_hits16 radius i64 surface.hydro 313 2 2 0 8 7
+// @hydro-local _corner_hits16 inner i64 surface.hydro 313 1 0 0 8 7
+// @hydro-local _corner_hits16 outer i64 surface.hydro 314 1 1 0 8 6
+// @hydro-local _corner_hits16 inside i64 surface.hydro 314 1 2 0 8 6
+// @hydro-local _corner_hits16 r i64 surface.hydro 314 2 3 0 8 6
+// @hydro-local _corner_hits16 y i64 surface.hydro 315 1 3 0 8 4
+// @hydro-local _corner_hits16 x i64 surface.hydro 315 2 2 0 8 4
+// @hydro-local _corner_hits16 dx i64 surface.hydro 316 2 1 0 8 6
+// @hydro-local _corner_hits16 dy i64 surface.hydro 316 2 0 0 8 6
+// @hydro-local _corner_hits16 d i64 surface.hydro 316 2 1 0 8 6
+// @loc surface.hydro:313
 align 4
 _corner_hits16:
 	do
@@ -1363,26 +1618,26 @@ _corner_hits16:
 			r_s4 := a0
 			mem64[stack + frame.l1] = a1
 			r_s0 := a3
-			// @loc surface.hydro:242
+			// @loc surface.hydro:314
 			r_s1 = 0
 			r_s2 = 0
 			t0 := r_s7
 			t0 <<= 3
 			r_s8 := t0
-			// @loc surface.hydro:243
+			// @loc surface.hydro:315
 			t0 = 0
 			r_s3 := t0
-			.L32:
+			.L38:
 			if r_s3 >=s 4 then
-				goto .L34
+				goto .L40
 			end
 			t0 = 0
 			r_s7 := t0
-			.L35:
+			.L41:
 			if r_s7 >=s 4 then
-				goto .L37
+				goto .L43
 			end
-			// @loc surface.hydro:244
+			// @loc surface.hydro:316
 			t0 := r_s4
 			t0 <<= 3
 			t0 += 1
@@ -1418,45 +1673,45 @@ _corner_hits16:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s6 := t0
-			// @loc surface.hydro:245
+			// @loc surface.hydro:317
 			t0 := r_s8
 			t0 *= r_s8
 			if r_s6 <=s t0 then
 				r_s1 += 1
 			end
-			// @loc surface.hydro:246
+			// @loc surface.hydro:318
 			if r_s0 <=s 0 then
-				goto .L38
+				goto .L44
 			end
 			t0 := r_s0
 			t0 *= r_s0
 			t0 <<= 6
 			if r_s6 >s t0 then
-				goto .L38
+				goto .L44
 			end
 			r_s2 += 1
-			.L38:
-			.L36:
+			.L44:
+			.L42:
 			r_s7 += 1
-			goto .L35
-			.L37:
-			.L33:
+			goto .L41
+			.L43:
+			.L39:
 			r_s3 += 1
-			goto .L32
-			.L34:
-			// @loc surface.hydro:248
+			goto .L38
+			.L40:
+			// @loc surface.hydro:320
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			r0 = mem64[stack + frame.e0]
 			r1 := t0
-			.L31:
+			.L37:
 		end
 		ret
 	end
 
-// @hydro-local _coverage d i64 surface.hydro 250 2 0 0 8 7
-// @loc surface.hydro:250
+// @hydro-local _coverage d i64 surface.hydro 322 2 0 0 8 7
+// @loc surface.hydro:322
 align 4
 _coverage:
 	do
@@ -1464,18 +1719,18 @@ _coverage:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc surface.hydro:251
+		// @loc surface.hydro:323
 		movi @t0, 18446744073709551608
 		if r_s5 <=s t0 then
 			r0 = 255
-			goto .L39
+			goto .L45
 		end
-		// @loc surface.hydro:252
+		// @loc surface.hydro:324
 		if r_s5 >=s 8 then
 			r0 = 0
-			goto .L39
+			goto .L45
 		end
-		// @loc surface.hydro:253
+		// @loc surface.hydro:325
 		t0 = 8
 		t0 -= r_s5
 		t1 = 255
@@ -1484,23 +1739,23 @@ _coverage:
 		t0 >>>= 4
 		t0:32 := t0:32
 		r0 := t0
-		.L39:
+		.L45:
 		ret
 	end
 
-// @hydro-local draw_bordered_box_ex surf *blit.BlitSurface surface.hydro 255 0 0 40 8 3
-// @hydro-local draw_bordered_box_ex spec const*CornerBoxSpec surface.hydro 255 1 0 0 8 7
-// @hydro-local draw_bordered_box_ex y i64 surface.hydro 257 1 2 0 8 4
-// @hydro-local draw_bordered_box_ex x i64 surface.hydro 258 1 1 0 8 4
-// @hydro-local draw_bordered_box_ex xx i64 surface.hydro 260 1 3 0 8 6
-// @hydro-local draw_bordered_box_ex yy i64 surface.hydro 260 1 4 0 8 6
-// @hydro-local draw_bordered_box_ex d i64 surface.hydro 261 1 4 0 8 6
-// @hydro-local draw_bordered_box_ex c u32 surface.hydro 262 0 0 48 4 2
-// @hydro-local draw_bordered_box_ex t u32 surface.hydro 264 1 3 0 4 6
-// @hydro-local draw_bordered_box_ex col u32 surface.hydro 266 1 3 0 4 6
-// @hydro-local draw_bordered_box_ex bw i64 surface.hydro 267 0 0 56 8 2
-// @hydro-local draw_bordered_box_ex p *u32 surface.hydro 269 1 4 0 8 6
-// @loc surface.hydro:255
+// @hydro-local draw_bordered_box_ex surf *blit.BlitSurface surface.hydro 327 0 0 40 8 3
+// @hydro-local draw_bordered_box_ex spec const*CornerBoxSpec surface.hydro 327 1 0 0 8 7
+// @hydro-local draw_bordered_box_ex y i64 surface.hydro 329 1 2 0 8 4
+// @hydro-local draw_bordered_box_ex x i64 surface.hydro 330 1 1 0 8 4
+// @hydro-local draw_bordered_box_ex xx i64 surface.hydro 332 1 3 0 8 6
+// @hydro-local draw_bordered_box_ex yy i64 surface.hydro 332 1 4 0 8 6
+// @hydro-local draw_bordered_box_ex d i64 surface.hydro 333 1 4 0 8 6
+// @hydro-local draw_bordered_box_ex c u32 surface.hydro 334 0 0 48 4 2
+// @hydro-local draw_bordered_box_ex t u32 surface.hydro 336 1 3 0 4 6
+// @hydro-local draw_bordered_box_ex col u32 surface.hydro 338 1 3 0 4 6
+// @hydro-local draw_bordered_box_ex bw i64 surface.hydro 339 0 0 56 8 2
+// @hydro-local draw_bordered_box_ex p *u32 surface.hydro 341 1 4 0 8 6
+// @loc surface.hydro:327
 align 4
 draw_bordered_box_ex:
 	do
@@ -1511,31 +1766,31 @@ draw_bordered_box_ex:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l7: u64, l10: u64, xargs: u64[3]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			r_s0 := a1
-			// @loc surface.hydro:256
+			// @loc surface.hydro:328
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L42
+				goto .L48
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			if t0 == 0 then
-				goto .L42
+				goto .L48
 			end
 			if r_s0 == 0 then
-				goto .L42
+				goto .L48
 			end
 			t0 = smem32[r_s0 + 8]
 			if t0 <=s 0 then
-				goto .L42
+				goto .L48
 			end
 			t0 = smem32[r_s0 + 12]
 			if t0 >s 0 then
-				goto .L41
+				goto .L47
 			end
-			.L42:
-			goto .L40
-			.L41:
-			// @loc surface.hydro:257
+			.L48:
+			goto .L46
+			.L47:
+			// @loc surface.hydro:329
 			t0 = smem32[r_s0 + 4]
 			r_s2 := t0
 			t0 = smem32[r_s0 + 4]
@@ -1545,12 +1800,12 @@ draw_bordered_box_ex:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			.L43:
+			.L49:
 			t1 = mem64[stack + frame.e0]
 			if r_s2 >=s t1 then
-				goto .L45
+				goto .L51
 			end
-			// @loc surface.hydro:258
+			// @loc surface.hydro:330
 			t0 = smem32[r_s0]
 			r_s1 := t0
 			t0 = smem32[r_s0]
@@ -1560,46 +1815,46 @@ draw_bordered_box_ex:
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			mem64[stack + frame.e1] = t0
-			.L46:
+			.L52:
 			t1 = mem64[stack + frame.e1]
 			if r_s1 >=s t1 then
-				goto .L48
+				goto .L54
 			end
-			// @loc surface.hydro:259
+			// @loc surface.hydro:331
 			t0 = mem64[stack + frame.l0]
 			t0 = smem32[t0 + 24]
 			if r_s1 <s t0 then
-				goto .L50
+				goto .L56
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = smem32[t0 + 28]
 			if r_s2 <s t0 then
-				goto .L50
+				goto .L56
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = smem32[t0 + 32]
 			if r_s1 >=s t0 then
-				goto .L50
+				goto .L56
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = smem32[t0 + 36]
 			if r_s2 >=s t0 then
-				goto .L50
+				goto .L56
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
 			if r_s1 >=s t0 then
-				goto .L50
+				goto .L56
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 12]
 			if r_s2 <s t0 then
-				goto .L49
+				goto .L55
 			end
-			.L50:
-			goto .L47
-			.L49:
-			// @loc surface.hydro:260
+			.L56:
+			goto .L53
+			.L55:
+			// @loc surface.hydro:332
 			t0 = smem32[r_s0]
 			t1 := t0
 			t0 := r_s1
@@ -1614,7 +1869,7 @@ draw_bordered_box_ex:
 			t0 <<= 4
 			t0 += 8
 			r_s4 := t0
-			// @loc surface.hydro:261
+			// @loc surface.hydro:333
 			a0 := r_s3
 			a1 := r_s4
 			t0 = smem32[r_s0 + 8]
@@ -1655,15 +1910,15 @@ draw_bordered_box_ex:
 			invoke _radius
 			t0 := r0
 			r_s4 := t0
-			// @loc surface.hydro:262
+			// @loc surface.hydro:334
 			movi @t0, 18446744073709551608
 			if r_s4 <=s t0 then
 				t0 = 255
-				goto .L51
+				goto .L57
 			end
 			if r_s4 >=s 8 then
 				t0 = 0
-				goto .L51
+				goto .L57
 			end
 			t0 = 8
 			t0 -= r_s4
@@ -1672,15 +1927,15 @@ draw_bordered_box_ex:
 			t0 += 8
 			t0 >>>= 4
 			t0:32 := t0:32
-			.L51:
+			.L57:
 			mem64[stack + frame.l7] = t0
-			// @loc surface.hydro:263
+			// @loc surface.hydro:335
 			if t0 == 0 then
-				goto .L47
+				goto .L53
 			end
-			// @loc surface.hydro:264
+			// @loc surface.hydro:336
 			r_s3 = 0
-			// @loc surface.hydro:265
+			// @loc surface.hydro:337
 			t0 = smem32[r_s0 + 12]
 			if t0 >s 1 then
 				t0 = smem32[r_s0 + 4]
@@ -1709,7 +1964,7 @@ draw_bordered_box_ex:
 				t0:32 := t0:32
 				r_s3 := t0
 			end
-			// @loc surface.hydro:266
+			// @loc surface.hydro:338
 			t0 = mem32[r_s0 + 32]
 			a0 := t0
 			t0 = mem32[r_s0 + 36]
@@ -1721,24 +1976,24 @@ draw_bordered_box_ex:
 			invoke color.lerp_linear_rgb
 			t0:32 := r0:32
 			r_s3 := t0
-			// @loc surface.hydro:267
+			// @loc surface.hydro:339
 			t0 = mem32[r_s0 + 44]
 			t0 <<= 4
 			mem64[stack + frame.l10] = t0
-			// @loc surface.hydro:268
+			// @loc surface.hydro:340
 			if t0 <=s 0 then
-				goto .L52
+				goto .L58
 			end
 			t0 = 0
 			t1 = mem64[stack + frame.l10]
 			t0 -= t1
 			if r_s4 <=s t0 then
-				goto .L52
+				goto .L58
 			end
 			t0 = mem32[r_s0 + 40]
 			r_s3 := t0
-			.L52:
-			// @loc surface.hydro:269
+			.L58:
+			// @loc surface.hydro:341
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			mem64[stack + frame.e2] = t0
@@ -1781,24 +2036,24 @@ draw_bordered_box_ex:
 			invoke blit.blend_over
 			t0:32 := r0:32
 			mem32[r_s4] = t0
-			.L47:
+			.L53:
 			r_s1 += 1
-			goto .L46
-			.L48:
-			.L44:
+			goto .L52
+			.L54:
+			.L50:
 			r_s2 += 1
-			goto .L43
-			.L45:
-			.L40:
+			goto .L49
+			.L51:
+			.L46:
 		end
 		ret
 	end
 
-// @hydro-local _box surf *blit.BlitSurface surface.hydro 273 1 1 0 8 7
-// @hydro-local _box spec const*RoundedBoxSpec surface.hydro 273 1 0 0 8 7
-// @hydro-local _box border bool surface.hydro 273 1 2 0 1 7
-// @hydro-local _box e CornerBoxSpec surface.hydro 275 0 0 8 56 2
-// @loc surface.hydro:273
+// @hydro-local _box surf *blit.BlitSurface surface.hydro 345 1 1 0 8 7
+// @hydro-local _box spec const*RoundedBoxSpec surface.hydro 345 1 0 0 8 7
+// @hydro-local _box border bool surface.hydro 345 1 2 0 1 7
+// @hydro-local _box e CornerBoxSpec surface.hydro 347 0 0 8 56 2
+// @loc surface.hydro:345
 align 4
 _box:
 	do
@@ -1810,11 +2065,11 @@ _box:
 			r_s1 := a0
 			r_s0 := a1
 			r_s2 := a2
-			// @loc surface.hydro:274
+			// @loc surface.hydro:346
 			if r_s0 == 0 then
-				goto .L53
+				goto .L59
 			end
-			// @loc surface.hydro:275
+			// @loc surface.hydro:347
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = smem32[r_s0]
@@ -1872,7 +2127,7 @@ _box:
 			t1 = mem64[stack + frame.e0]
 			t1 += 52
 			mem32[t1] = t0
-			// @loc surface.hydro:276
+			// @loc surface.hydro:348
 			if r_s2 ~= 0 then
 				addr_stack @t0, frame.l3
 				t0 += 40
@@ -1885,20 +2140,20 @@ _box:
 				t0 = 1
 				mem32[t1] = t0
 			end
-			// @loc surface.hydro:277
+			// @loc surface.hydro:349
 			a0 := r_s1
 			addr_stack @t0, frame.l3
 			a1 := t0
 			invoke draw_bordered_box_ex
-			.L53:
+			.L59:
 		end
 		ret
 	end
 
-// @hydro-local _draw_box_impl surf *blit.BlitSurface surface.hydro 279 1 0 0 8 7
-// @hydro-local _draw_box_impl spec const*RoundedBoxSpec surface.hydro 279 1 1 0 8 7
-// @hydro-local _draw_box_impl mode u32 surface.hydro 279 1 2 0 4 7
-// @loc surface.hydro:279
+// @hydro-local _draw_box_impl surf *blit.BlitSurface surface.hydro 351 1 0 0 8 7
+// @hydro-local _draw_box_impl spec const*RoundedBoxSpec surface.hydro 351 1 1 0 8 7
+// @hydro-local _draw_box_impl mode u32 surface.hydro 351 1 2 0 4 7
+// @loc surface.hydro:351
 align 4
 _draw_box_impl:
 	do
@@ -1910,7 +2165,7 @@ _draw_box_impl:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2:32 := a2:32
-			// @loc surface.hydro:280
+			// @loc surface.hydro:352
 			a0 := r_s0
 			a1 := r_s1
 			t0 := r_s2
@@ -1925,14 +2180,14 @@ _draw_box_impl:
 			end
 			a2 := t0
 			invoke _box
-			.L54:
+			.L60:
 		end
 		ret
 	end
 
-// @hydro-local draw_rounded_box surf *blit.BlitSurface surface.hydro 282 1 0 0 8 7
-// @hydro-local draw_rounded_box spec const*RoundedBoxSpec surface.hydro 282 1 1 0 8 7
-// @loc surface.hydro:282
+// @hydro-local draw_rounded_box surf *blit.BlitSurface surface.hydro 354 1 0 0 8 7
+// @hydro-local draw_rounded_box spec const*RoundedBoxSpec surface.hydro 354 1 1 0 8 7
+// @loc surface.hydro:354
 align 4
 draw_rounded_box:
 	do
@@ -1943,19 +2198,19 @@ draw_rounded_box:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc surface.hydro:283
+			// @loc surface.hydro:355
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 0
 			invoke _box
-			.L55:
+			.L61:
 		end
 		ret
 	end
 
-// @hydro-local draw_bordered_box surf *blit.BlitSurface surface.hydro 285 1 0 0 8 7
-// @hydro-local draw_bordered_box spec const*RoundedBoxSpec surface.hydro 285 1 1 0 8 7
-// @loc surface.hydro:285
+// @hydro-local draw_bordered_box surf *blit.BlitSurface surface.hydro 357 1 0 0 8 7
+// @hydro-local draw_bordered_box spec const*RoundedBoxSpec surface.hydro 357 1 1 0 8 7
+// @loc surface.hydro:357
 align 4
 draw_bordered_box:
 	do
@@ -1966,38 +2221,38 @@ draw_bordered_box:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc surface.hydro:286
+			// @loc surface.hydro:358
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 1
 			invoke _box
-			.L56:
+			.L62:
 		end
 		ret
 	end
 
-// @hydro-local blit_retina surf *blit.BlitSurface surface.hydro 288 0 0 48 8 3
-// @hydro-local blit_retina spec const*RetinaBlitSpec surface.hydro 288 1 0 0 8 7
-// @hydro-local blit_retina y i64 surface.hydro 290 0 0 56 8 0
-// @hydro-local blit_retina x i64 surface.hydro 291 1 2 0 8 4
-// @hydro-local blit_retina d i64 surface.hydro 293 1 1 0 8 6
-// @hydro-local blit_retina sx i64 surface.hydro 295 1 1 0 8 6
-// @hydro-local blit_retina sy i64 surface.hydro 296 1 3 0 8 6
-// @hydro-local blit_retina src const*u32 surface.hydro 297 1 3 0 8 6
-// @hydro-local blit_retina v u32 surface.hydro 298 1 3 0 4 6
-// @hydro-local blit_retina p *u32 surface.hydro 298 0 0 64 8 2
-// @hydro-local blit_retina u i64 surface.hydro 300 1 1 0 8 6
-// @hydro-local blit_retina vv i64 surface.hydro 301 1 4 0 8 6
-// @hydro-local blit_retina xx i64 surface.hydro 306 0 0 72 8 2
-// @hydro-local blit_retina yy i64 surface.hydro 306 0 0 80 8 2
-// @hydro-local blit_retina xn i64 surface.hydro 306 0 0 88 8 2
-// @hydro-local blit_retina yn i64 surface.hydro 306 0 0 96 8 2
-// @hydro-local blit_retina r0 const*u32 surface.hydro 307 0 0 104 8 2
-// @hydro-local blit_retina r1 const*u32 surface.hydro 307 0 0 112 8 2
-// @hydro-local blit_retina top u32 surface.hydro 308 0 0 120 4 2
-// @hydro-local blit_retina bottom u32 surface.hydro 308 1 1 0 4 6
-// @hydro-local blit_retina alpha u32 surface.hydro 311 1 1 0 4 6
-// @loc surface.hydro:288
+// @hydro-local blit_retina surf *blit.BlitSurface surface.hydro 360 0 0 48 8 3
+// @hydro-local blit_retina spec const*RetinaBlitSpec surface.hydro 360 1 0 0 8 7
+// @hydro-local blit_retina y i64 surface.hydro 362 0 0 56 8 0
+// @hydro-local blit_retina x i64 surface.hydro 363 1 2 0 8 4
+// @hydro-local blit_retina d i64 surface.hydro 365 1 1 0 8 6
+// @hydro-local blit_retina sx i64 surface.hydro 367 1 1 0 8 6
+// @hydro-local blit_retina sy i64 surface.hydro 368 1 3 0 8 6
+// @hydro-local blit_retina src const*u32 surface.hydro 369 1 3 0 8 6
+// @hydro-local blit_retina v u32 surface.hydro 370 1 3 0 4 6
+// @hydro-local blit_retina p *u32 surface.hydro 370 0 0 64 8 2
+// @hydro-local blit_retina u i64 surface.hydro 372 1 1 0 8 6
+// @hydro-local blit_retina vv i64 surface.hydro 373 1 4 0 8 6
+// @hydro-local blit_retina xx i64 surface.hydro 378 0 0 72 8 2
+// @hydro-local blit_retina yy i64 surface.hydro 378 0 0 80 8 2
+// @hydro-local blit_retina xn i64 surface.hydro 378 0 0 88 8 2
+// @hydro-local blit_retina yn i64 surface.hydro 378 0 0 96 8 2
+// @hydro-local blit_retina r0 const*u32 surface.hydro 379 0 0 104 8 2
+// @hydro-local blit_retina r1 const*u32 surface.hydro 379 0 0 112 8 2
+// @hydro-local blit_retina top u32 surface.hydro 380 0 0 120 4 2
+// @hydro-local blit_retina bottom u32 surface.hydro 380 1 1 0 4 6
+// @hydro-local blit_retina alpha u32 surface.hydro 383 1 1 0 4 6
+// @loc surface.hydro:360
 align 4
 blit_retina:
 	do
@@ -2008,43 +2263,43 @@ blit_retina:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l0: u64, l2: u64, l9: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, xargs: u64[3]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			r_s0 := a1
-			// @loc surface.hydro:289
+			// @loc surface.hydro:361
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L59
+				goto .L65
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			if t0 == 0 then
-				goto .L59
+				goto .L65
 			end
 			if r_s0 == 0 then
-				goto .L59
+				goto .L65
 			end
 			t0 = mem64[r_s0]
 			if t0 == 0 then
-				goto .L59
+				goto .L65
 			end
 			t0 = mem32[r_s0 + 8]
 			if t0 == 0 then
-				goto .L59
+				goto .L65
 			end
 			t0 = mem32[r_s0 + 12]
 			if t0 == 0 then
-				goto .L59
+				goto .L65
 			end
 			t0 = smem32[r_s0 + 28]
 			if t0 <=s 0 then
-				goto .L59
+				goto .L65
 			end
 			t0 = smem32[r_s0 + 32]
 			if t0 >s 0 then
-				goto .L58
+				goto .L64
 			end
-			.L59:
-			goto .L57
-			.L58:
-			// @loc surface.hydro:290
+			.L65:
+			goto .L63
+			.L64:
+			// @loc surface.hydro:362
 			t0 = smem32[r_s0 + 24]
 			mem64[stack + frame.l2] = t0
 			t0 = smem32[r_s0 + 24]
@@ -2054,13 +2309,13 @@ blit_retina:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			.L60:
+			.L66:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l2]
 			if t0 >=s t1 then
-				goto .L62
+				goto .L68
 			end
-			// @loc surface.hydro:291
+			// @loc surface.hydro:363
 			t0 = smem32[r_s0 + 20]
 			r_s2 := t0
 			t0 = smem32[r_s0 + 20]
@@ -2070,52 +2325,52 @@ blit_retina:
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			mem64[stack + frame.e1] = t0
-			.L63:
+			.L69:
 			t1 = mem64[stack + frame.e1]
 			if r_s2 >=s t1 then
-				goto .L65
+				goto .L71
 			end
-			// @loc surface.hydro:292
+			// @loc surface.hydro:364
 			t0 = mem64[stack + frame.l0]
 			t0 = smem32[t0 + 24]
 			if r_s2 <s t0 then
-				goto .L67
+				goto .L73
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = smem32[t0 + 28]
 			t1 := t0
 			t0 = mem64[stack + frame.l2]
 			if t0 <s t1 then
-				goto .L67
+				goto .L73
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = smem32[t0 + 32]
 			if r_s2 >=s t0 then
-				goto .L67
+				goto .L73
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = smem32[t0 + 36]
 			t1 := t0
 			t0 = mem64[stack + frame.l2]
 			if t0 >=s t1 then
-				goto .L67
+				goto .L73
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
 			if r_s2 >=s t0 then
-				goto .L67
+				goto .L73
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 12]
 			t1 := t0
 			t0 = mem64[stack + frame.l2]
 			if t0 <s t1 then
-				goto .L66
+				goto .L72
 			end
-			.L67:
-			goto .L64
-			.L66:
-			// @loc surface.hydro:293
+			.L73:
+			goto .L70
+			.L72:
+			// @loc surface.hydro:365
 			t0 = smem32[r_s0 + 20]
 			t1 := t0
 			t0 := r_s2
@@ -2168,11 +2423,11 @@ blit_retina:
 			invoke _radius
 			t0 := r0
 			r_s1 := t0
-			// @loc surface.hydro:294
+			// @loc surface.hydro:366
 			if r_s1 >s 0 then
-				goto .L64
+				goto .L70
 			end
-			// @loc surface.hydro:295
+			// @loc surface.hydro:367
 			t0 = smem32[r_s0 + 20]
 			t1 := t0
 			t0 := r_s2
@@ -2199,7 +2454,7 @@ blit_retina:
 				end
 			end
 			r_s1 := t0
-			// @loc surface.hydro:296
+			// @loc surface.hydro:368
 			t0 = smem32[r_s0 + 24]
 			t1 := t0
 			t0 = mem64[stack + frame.l2]
@@ -2226,7 +2481,7 @@ blit_retina:
 				end
 			end
 			r_s3 := t0
-			// @loc surface.hydro:297
+			// @loc surface.hydro:369
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e2] = t0
 			t0 := r_s3
@@ -2240,7 +2495,7 @@ blit_retina:
 			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			r_s3 := t0
-			// @loc surface.hydro:298
+			// @loc surface.hydro:370
 			t0 = mem32[r_s3 + r_s1 * 4]
 			r_s3 := t0
 			t0 = mem64[stack + frame.l0]
@@ -2264,12 +2519,12 @@ blit_retina:
 			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			mem64[stack + frame.l9] = t0
-			// @loc surface.hydro:299
+			// @loc surface.hydro:371
 			t0 = mem32[r_s0 + 40]
 			t1 = 2
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				// @loc surface.hydro:300
+				// @loc surface.hydro:372
 				t0 = smem32[r_s0 + 20]
 				t1 := t0
 				t0 := r_s2
@@ -2302,7 +2557,7 @@ blit_retina:
 				t1 = 32768
 				t0 -= t1
 				r_s1 := t0
-				// @loc surface.hydro:301
+				// @loc surface.hydro:373
 				t0 = smem32[r_s0 + 24]
 				t1 := t0
 				t0 = mem64[stack + frame.l2]
@@ -2335,15 +2590,15 @@ blit_retina:
 				t1 = 32768
 				t0 -= t1
 				r_s4 := t0
-				// @loc surface.hydro:302
+				// @loc surface.hydro:374
 				if r_s1 <s 0 then
 					r_s1 = 0
 				end
-				// @loc surface.hydro:303
+				// @loc surface.hydro:375
 				if r_s4 <s 0 then
 					r_s4 = 0
 				end
-				// @loc surface.hydro:304
+				// @loc surface.hydro:376
 				t0 = mem32[r_s0 + 8]
 				t0 -= 1
 				t0 <<= 16
@@ -2353,7 +2608,7 @@ blit_retina:
 					t0 <<= 16
 					r_s1 := t0
 				end
-				// @loc surface.hydro:305
+				// @loc surface.hydro:377
 				t0 = mem32[r_s0 + 12]
 				t0 -= 1
 				t0 <<= 16
@@ -2363,7 +2618,7 @@ blit_retina:
 					t0 <<= 16
 					r_s4 := t0
 				end
-				// @loc surface.hydro:306
+				// @loc surface.hydro:378
 				t0 := r_s1
 				t0 >>>= 16
 				mem64[stack + frame.l12] = t0
@@ -2380,10 +2635,10 @@ blit_retina:
 				t1 = mem64[stack + frame.e3]
 				if t0 <s t1 then
 					t0 = mem64[stack + frame.e2]
-					goto .L68
+					goto .L74
 				end
 				t0 = mem64[stack + frame.e3]
-				.L68:
+				.L74:
 				mem64[stack + frame.l14] = t0
 				t0 = mem64[stack + frame.l13]
 				t0 += 1
@@ -2395,12 +2650,12 @@ blit_retina:
 				t1 = mem64[stack + frame.e3]
 				if t0 <s t1 then
 					t0 = mem64[stack + frame.e2]
-					goto .L69
+					goto .L75
 				end
 				t0 = mem64[stack + frame.e3]
-				.L69:
+				.L75:
 				mem64[stack + frame.l15] = t0
-				// @loc surface.hydro:307
+				// @loc surface.hydro:379
 				t0 = mem64[r_s0]
 				mem64[stack + frame.e2] = t0
 				t0 = mem64[stack + frame.l13]
@@ -2427,7 +2682,7 @@ blit_retina:
 				t0 = mem64[stack + frame.e2]
 				t0 += t1
 				mem64[stack + frame.l17] = t0
-				// @loc surface.hydro:308
+				// @loc surface.hydro:380
 				t0 = mem64[stack + frame.l12]
 				t1 = mem64[stack + frame.l16]
 				t0 = mem32[t1 + t0 * 4]
@@ -2464,7 +2719,7 @@ blit_retina:
 				invoke blit.lerp_rgb
 				t0:32 := r0:32
 				r_s1 := t0
-				// @loc surface.hydro:309
+				// @loc surface.hydro:381
 				t0 = mem64[stack + frame.l18]
 				mem64[stack + frame.e2] = t0
 				t0 := r_s1
@@ -2480,9 +2735,9 @@ blit_retina:
 				t0:32 := r0:32
 				r_s3 := t0
 			end
-			// @loc surface.hydro:311
+			// @loc surface.hydro:383
 			r_s1 = 255
-			// @loc surface.hydro:312
+			// @loc surface.hydro:384
 			t0 = mem32[r_s0 + 40]
 			t1 = 4
 			t0:32 &= t1:32
@@ -2492,11 +2747,11 @@ blit_retina:
 				t0:32 &= 255
 				r_s1 := t0
 			end
-			// @loc surface.hydro:313
+			// @loc surface.hydro:385
 			if r_s1 == 0 then
-				goto .L64
+				goto .L70
 			end
-			// @loc surface.hydro:314
+			// @loc surface.hydro:386
 			t0 = mem32[r_s0 + 40]
 			t0:32 &= 1
 			if t0 ~= 0 then
@@ -2516,7 +2771,7 @@ blit_retina:
 				t1 = mem64[stack + frame.e2]
 				mem32[t1] = t0
 			else
-				// @loc surface.hydro:315
+				// @loc surface.hydro:387
 				t0 = mem64[stack + frame.l9]
 				mem64[stack + frame.e2] = t0
 				t0 = mem64[stack + frame.l9]
@@ -2543,31 +2798,31 @@ blit_retina:
 				t1 = mem64[stack + frame.e2]
 				mem32[t1] = t0
 			end
-			.L64:
+			.L70:
 			r_s2 += 1
-			goto .L63
-			.L65:
-			.L61:
+			goto .L69
+			.L71:
+			.L67:
 			t0 = mem64[stack + frame.l2]
 			t0 += 1
 			mem64[stack + frame.l2] = t0
-			goto .L60
-			.L62:
-			.L57:
+			goto .L66
+			.L68:
+			.L63:
 		end
 		ret
 	end
 
-// @hydro-local crossfade_xrgb_rect dst *blit.BlitSurface surface.hydro 319 1 4 0 8 7
-// @hydro-local crossfade_xrgb_rect spec const*CrossfadeRectSpec surface.hydro 319 1 1 0 8 7
-// @hydro-local crossfade_xrgb_rect y i32 surface.hydro 321 0 0 32 4 0
-// @hydro-local crossfade_xrgb_rect yy i64 surface.hydro 322 1 2 0 8 6
-// @hydro-local crossfade_xrgb_rect prev const*u32 surface.hydro 324 0 0 40 8 2
-// @hydro-local crossfade_xrgb_rect next const*u32 surface.hydro 325 0 0 48 8 2
-// @hydro-local crossfade_xrgb_rect x i32 surface.hydro 326 1 3 0 4 4
-// @hydro-local crossfade_xrgb_rect xx i64 surface.hydro 327 1 0 0 8 6
-// @hydro-local crossfade_xrgb_rect p *u32 surface.hydro 328 0 0 56 8 2
-// @loc surface.hydro:319
+// @hydro-local crossfade_xrgb_rect dst *blit.BlitSurface surface.hydro 391 1 4 0 8 7
+// @hydro-local crossfade_xrgb_rect spec const*CrossfadeRectSpec surface.hydro 391 1 1 0 8 7
+// @hydro-local crossfade_xrgb_rect y i32 surface.hydro 393 0 0 32 4 0
+// @hydro-local crossfade_xrgb_rect yy i64 surface.hydro 394 1 2 0 8 6
+// @hydro-local crossfade_xrgb_rect prev const*u32 surface.hydro 396 0 0 40 8 2
+// @hydro-local crossfade_xrgb_rect next const*u32 surface.hydro 397 0 0 48 8 2
+// @hydro-local crossfade_xrgb_rect x i32 surface.hydro 398 1 3 0 4 4
+// @hydro-local crossfade_xrgb_rect xx i64 surface.hydro 399 1 0 0 8 6
+// @hydro-local crossfade_xrgb_rect p *u32 surface.hydro 400 0 0 56 8 2
+// @loc surface.hydro:391
 align 4
 crossfade_xrgb_rect:
 	do
@@ -2578,40 +2833,40 @@ crossfade_xrgb_rect:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l2: u64, l4: u64, l5: u64, l8: u64), align 16
 			r_s4 := a0
 			r_s1 := a1
-			// @loc surface.hydro:320
+			// @loc surface.hydro:392
 			if r_s4 == 0 then
-				goto .L72
+				goto .L78
 			end
 			t0 = mem64[r_s4]
 			if t0 == 0 then
-				goto .L72
+				goto .L78
 			end
 			if r_s1 == 0 then
-				goto .L72
+				goto .L78
 			end
 			t0 = mem64[r_s1]
 			if t0 == 0 then
-				goto .L72
+				goto .L78
 			end
 			t0 = mem64[r_s1 + 8]
 			if t0 ~= 0 then
-				goto .L71
+				goto .L77
 			end
-			.L72:
-			goto .L70
-			.L71:
-			// @loc surface.hydro:321
+			.L78:
+			goto .L76
+			.L77:
+			// @loc surface.hydro:393
 			t0 = 0
 			mem64[stack + frame.l2] = t0
 			t0 = smem32[r_s1 + 32]
 			mem64[stack + frame.e0] = t0
-			.L73:
+			.L79:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l2]
 			if t0 >=s t1 then
-				goto .L75
+				goto .L81
 			end
-			// @loc surface.hydro:322
+			// @loc surface.hydro:394
 			t0 = smem32[r_s1 + 24]
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l2]
@@ -2619,18 +2874,18 @@ crossfade_xrgb_rect:
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			r_s2 := t0
-			// @loc surface.hydro:323
+			// @loc surface.hydro:395
 			if r_s2 <s 0 then
-				goto .L77
+				goto .L83
 			end
 			t0 = mem32[r_s4 + 12]
 			if r_s2 <s t0 then
-				goto .L76
+				goto .L82
 			end
-			.L77:
-			goto .L74
-			.L76:
-			// @loc surface.hydro:324
+			.L83:
+			goto .L80
+			.L82:
+			// @loc surface.hydro:396
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e1] = t0
 			t0 := r_s2
@@ -2644,7 +2899,7 @@ crossfade_xrgb_rect:
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			mem64[stack + frame.l4] = t0
-			// @loc surface.hydro:325
+			// @loc surface.hydro:397
 			t0 = mem64[r_s1 + 8]
 			mem64[stack + frame.e1] = t0
 			t0 := r_s2
@@ -2658,17 +2913,17 @@ crossfade_xrgb_rect:
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			mem64[stack + frame.l5] = t0
-			// @loc surface.hydro:326
+			// @loc surface.hydro:398
 			t0 = 0
 			r_s3 := t0
 			t0 = smem32[r_s1 + 28]
 			mem64[stack + frame.e1] = t0
-			.L78:
+			.L84:
 			t1 = mem64[stack + frame.e1]
 			if r_s3 >=s t1 then
-				goto .L80
+				goto .L86
 			end
-			// @loc surface.hydro:327
+			// @loc surface.hydro:399
 			t0 = smem32[r_s1 + 20]
 			mem64[stack + frame.e2] = t0
 			t0 := r_s3
@@ -2676,30 +2931,30 @@ crossfade_xrgb_rect:
 			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			r_s0 := t0
-			// @loc surface.hydro:328
+			// @loc surface.hydro:400
 			t0 = smem32[r_s4 + 24]
 			if r_s0 <s t0 then
-				goto .L81
+				goto .L87
 			end
 			t0 = smem32[r_s4 + 28]
 			if r_s2 <s t0 then
-				goto .L81
+				goto .L87
 			end
 			t0 = smem32[r_s4 + 32]
 			if r_s0 >=s t0 then
-				goto .L81
+				goto .L87
 			end
 			t0 = smem32[r_s4 + 36]
 			if r_s2 >=s t0 then
-				goto .L81
+				goto .L87
 			end
 			t0 = mem32[r_s4 + 8]
 			if r_s0 >=s t0 then
-				goto .L81
+				goto .L87
 			end
 			t0 = mem32[r_s4 + 12]
 			if r_s2 >=s t0 then
-				goto .L81
+				goto .L87
 			end
 			t0 = mem64[r_s4]
 			mem64[stack + frame.e2] = t0
@@ -2739,29 +2994,29 @@ crossfade_xrgb_rect:
 			t0:32 |= t1:32
 			t1 = mem64[stack + frame.e2]
 			mem32[t1] = t0
-			.L81:
-			.L79:
+			.L87:
+			.L85:
 			r_s3 += 1
 			r_s3 = sext32(r_s3)
-			goto .L78
+			goto .L84
+			.L86:
 			.L80:
-			.L74:
 			t0 = mem64[stack + frame.l2]
 			t0 += 1
 			t0 = sext32(t0)
 			mem64[stack + frame.l2] = t0
-			goto .L73
-			.L75:
-			.L70:
+			goto .L79
+			.L81:
+			.L76:
 		end
 		ret
 	end
 
-// @hydro-local _corner spec const*CornerClipSpec surface.hydro 332 1 0 0 8 7
-// @hydro-local _corner x i64 surface.hydro 332 1 1 0 8 7
-// @hydro-local _corner y i64 surface.hydro 332 1 2 0 8 7
-// @hydro-local _corner r i64 surface.hydro 334 1 0 0 8 6
-// @loc surface.hydro:332
+// @hydro-local _corner spec const*CornerClipSpec surface.hydro 404 1 0 0 8 7
+// @hydro-local _corner x i64 surface.hydro 404 1 1 0 8 7
+// @hydro-local _corner y i64 surface.hydro 404 1 2 0 8 7
+// @hydro-local _corner r i64 surface.hydro 406 1 0 0 8 6
+// @loc surface.hydro:404
 align 4
 _corner:
 	do
@@ -2773,12 +3028,12 @@ _corner:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc surface.hydro:333
+			// @loc surface.hydro:405
 			if r_s0 == 0 then
 				r0 = 0
-				goto .L82
+				goto .L88
 			end
-			// @loc surface.hydro:334
+			// @loc surface.hydro:406
 			t0 := r_s1
 			t0 <<= 4
 			t0 += 8
@@ -2825,7 +3080,7 @@ _corner:
 			invoke _radius
 			t0 := r0
 			r_s0 := t0
-			// @loc surface.hydro:335
+			// @loc surface.hydro:407
 			t0 := r_s0
 			t1 = 0
 			if_arch aarch64
@@ -2837,16 +3092,16 @@ _corner:
 				movzx @t0:32, r10b
 			end
 			r0 := t0
-			.L82:
+			.L88:
 		end
 		ret
 	end
 
-// @hydro-local corner_clip_bytes spec const*CornerClipSpec surface.hydro 337 1 2 0 8 7
-// @hydro-local corner_clip_bytes n u64 surface.hydro 339 1 1 0 8 6
-// @hydro-local corner_clip_bytes y i32 surface.hydro 340 1 3 0 4 4
-// @hydro-local corner_clip_bytes x i32 surface.hydro 340 1 0 0 4 4
-// @loc surface.hydro:337
+// @hydro-local corner_clip_bytes spec const*CornerClipSpec surface.hydro 409 1 2 0 8 7
+// @hydro-local corner_clip_bytes n u64 surface.hydro 411 1 1 0 8 6
+// @hydro-local corner_clip_bytes y i32 surface.hydro 412 1 3 0 4 4
+// @hydro-local corner_clip_bytes x i32 surface.hydro 412 1 0 0 4 4
+// @loc surface.hydro:409
 align 4
 corner_clip_bytes:
 	do
@@ -2856,42 +3111,42 @@ corner_clip_bytes:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64), align 16
 			r_s2 := a0
-			// @loc surface.hydro:338
+			// @loc surface.hydro:410
 			if r_s2 == 0 then
-				goto .L85
+				goto .L91
 			end
 			t0 = smem32[r_s2 + 8]
 			if t0 <=s 0 then
-				goto .L85
+				goto .L91
 			end
 			t0 = smem32[r_s2 + 12]
 			if t0 >s 0 then
-				goto .L84
+				goto .L90
 			end
-			.L85:
+			.L91:
 			r0 = 0
-			goto .L83
-			.L84:
-			// @loc surface.hydro:339
+			goto .L89
+			.L90:
+			// @loc surface.hydro:411
 			r_s1 = 0
-			// @loc surface.hydro:340
+			// @loc surface.hydro:412
 			t0 = 0
 			r_s3 := t0
 			t0 = smem32[r_s2 + 12]
 			mem64[stack + frame.e0] = t0
-			.L86:
+			.L92:
 			t1 = mem64[stack + frame.e0]
 			if r_s3 >=s t1 then
-				goto .L88
+				goto .L94
 			end
 			t0 = 0
 			r_s0 := t0
 			t0 = smem32[r_s2 + 8]
 			mem64[stack + frame.e1] = t0
-			.L89:
+			.L95:
 			t1 = mem64[stack + frame.e1]
 			if r_s0 >=s t1 then
-				goto .L91
+				goto .L97
 			end
 			a0 := r_s2
 			t0 := r_s0
@@ -2903,34 +3158,34 @@ corner_clip_bytes:
 			if t0 ~= 0 then
 				r_s1 += 4
 			end
-			.L90:
+			.L96:
 			r_s0 += 1
 			r_s0 = sext32(r_s0)
-			goto .L89
-			.L91:
-			.L87:
+			goto .L95
+			.L97:
+			.L93:
 			r_s3 += 1
 			r_s3 = sext32(r_s3)
-			goto .L86
-			.L88:
-			// @loc surface.hydro:341
+			goto .L92
+			.L94:
+			// @loc surface.hydro:413
 			r0 := r_s1
-			.L83:
+			.L89:
 		end
 		ret
 	end
 
-// @hydro-local _clip surf const*blit.BlitSurface surface.hydro 343 0 0 32 8 3
-// @hydro-local _clip spec const*CornerClipSpec surface.hydro 343 1 4 0 8 7
-// @hydro-local _clip save bool surface.hydro 343 0 0 40 1 3
-// @hydro-local _clip b *u32 surface.hydro 345 0 0 48 8 2
-// @hydro-local _clip n usize surface.hydro 345 1 0 0 8 6
-// @hydro-local _clip y i32 surface.hydro 346 0 0 56 4 0
-// @hydro-local _clip x i32 surface.hydro 346 1 1 0 4 4
-// @hydro-local _clip xx i64 surface.hydro 348 1 2 0 8 6
-// @hydro-local _clip yy i64 surface.hydro 348 1 3 0 8 6
-// @hydro-local _clip p *u32 surface.hydro 349 1 2 0 8 6
-// @loc surface.hydro:343
+// @hydro-local _clip surf const*blit.BlitSurface surface.hydro 415 0 0 32 8 3
+// @hydro-local _clip spec const*CornerClipSpec surface.hydro 415 1 4 0 8 7
+// @hydro-local _clip save bool surface.hydro 415 0 0 40 1 3
+// @hydro-local _clip b *u32 surface.hydro 417 0 0 48 8 2
+// @hydro-local _clip n usize surface.hydro 417 1 0 0 8 6
+// @hydro-local _clip y i32 surface.hydro 418 0 0 56 4 0
+// @hydro-local _clip x i32 surface.hydro 418 1 1 0 4 4
+// @hydro-local _clip xx i64 surface.hydro 420 1 2 0 8 6
+// @hydro-local _clip yy i64 surface.hydro 420 1 3 0 8 6
+// @hydro-local _clip p *u32 surface.hydro 421 1 2 0 8 6
+// @loc surface.hydro:415
 align 4
 _clip:
 	do
@@ -2942,51 +3197,51 @@ _clip:
 			mem64[stack + frame.l0] = a0
 			r_s4 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc surface.hydro:344
+			// @loc surface.hydro:416
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L94
+				goto .L100
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			if t0 == 0 then
-				goto .L94
+				goto .L100
 			end
 			if r_s4 == 0 then
-				goto .L94
+				goto .L100
 			end
 			t0 = mem64[r_s4 + 32]
 			if t0 ~= 0 then
-				goto .L93
+				goto .L99
 			end
-			.L94:
-			goto .L92
-			.L93:
-			// @loc surface.hydro:345
+			.L100:
+			goto .L98
+			.L99:
+			// @loc surface.hydro:417
 			t0 = mem64[r_s4 + 32]
 			mem64[stack + frame.l3] = t0
 			r_s0 = 0
-			// @loc surface.hydro:346
+			// @loc surface.hydro:418
 			t0 = 0
 			mem64[stack + frame.l5] = t0
 			t0 = smem32[r_s4 + 12]
 			mem64[stack + frame.e0] = t0
-			.L95:
+			.L101:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l5]
 			if t0 >=s t1 then
-				goto .L97
+				goto .L103
 			end
 			t0 = 0
 			r_s1 := t0
 			t0 = smem32[r_s4 + 8]
 			mem64[stack + frame.e1] = t0
-			.L98:
+			.L104:
 			t1 = mem64[stack + frame.e1]
 			if r_s1 >=s t1 then
-				goto .L100
+				goto .L106
 			end
-			// @loc surface.hydro:347
+			// @loc surface.hydro:419
 			a0 := r_s4
 			t0 := r_s1
 			a1 := t0
@@ -2995,11 +3250,11 @@ _clip:
 			invoke _corner
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L101
+				goto .L107
 			end
-			goto .L99
-			.L101:
-			// @loc surface.hydro:348
+			goto .L105
+			.L107:
+			// @loc surface.hydro:420
 			t0 = smem32[r_s4]
 			mem64[stack + frame.e2] = t0
 			t0 := r_s1
@@ -3014,22 +3269,22 @@ _clip:
 			t0 = mem64[stack + frame.e2]
 			t0 += t1
 			r_s3 := t0
-			// @loc surface.hydro:349
+			// @loc surface.hydro:421
 			if r_s2 <s 0 then
-				goto .L102
+				goto .L108
 			end
 			if r_s3 <s 0 then
-				goto .L102
+				goto .L108
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
 			if r_s2 >=s t0 then
-				goto .L102
+				goto .L108
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 12]
 			if r_s3 >=s t0 then
-				goto .L102
+				goto .L108
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
@@ -3062,29 +3317,29 @@ _clip:
 				t0 = mem32[t1 + r_s0 * 4]
 				mem32[r_s2] = t0
 			end
-			.L102:
-			// @loc surface.hydro:350
+			.L108:
+			// @loc surface.hydro:422
 			r_s0 += 1
-			.L99:
+			.L105:
 			r_s1 += 1
 			r_s1 = sext32(r_s1)
-			goto .L98
-			.L100:
-			.L96:
+			goto .L104
+			.L106:
+			.L102:
 			t0 = mem64[stack + frame.l5]
 			t0 += 1
 			t0 = sext32(t0)
 			mem64[stack + frame.l5] = t0
-			goto .L95
-			.L97:
-			.L92:
+			goto .L101
+			.L103:
+			.L98:
 		end
 		ret
 	end
 
-// @hydro-local corner_clip_save surf const*blit.BlitSurface surface.hydro 353 1 0 0 8 7
-// @hydro-local corner_clip_save spec const*CornerClipSpec surface.hydro 353 1 1 0 8 7
-// @loc surface.hydro:353
+// @hydro-local corner_clip_save surf const*blit.BlitSurface surface.hydro 425 1 0 0 8 7
+// @hydro-local corner_clip_save spec const*CornerClipSpec surface.hydro 425 1 1 0 8 7
+// @loc surface.hydro:425
 align 4
 corner_clip_save:
 	do
@@ -3095,19 +3350,19 @@ corner_clip_save:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc surface.hydro:354
+			// @loc surface.hydro:426
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 1
 			invoke _clip
-			.L103:
+			.L109:
 		end
 		ret
 	end
 
-// @hydro-local corner_clip_restore surf *blit.BlitSurface surface.hydro 356 1 0 0 8 7
-// @hydro-local corner_clip_restore spec const*CornerClipSpec surface.hydro 356 1 1 0 8 7
-// @loc surface.hydro:356
+// @hydro-local corner_clip_restore surf *blit.BlitSurface surface.hydro 428 1 0 0 8 7
+// @hydro-local corner_clip_restore spec const*CornerClipSpec surface.hydro 428 1 1 0 8 7
+// @loc surface.hydro:428
 align 4
 corner_clip_restore:
 	do
@@ -3118,12 +3373,12 @@ corner_clip_restore:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc surface.hydro:357
+			// @loc surface.hydro:429
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 0
 			invoke _clip
-			.L104:
+			.L110:
 		end
 		ret
 	end
@@ -3134,6 +3389,6 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=ee9b5381a7d94478ee5ae0e2caeb456b48e6204980fbe25acce1a80a7829e241
 // @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=70b58eee6252c486fb3edc1c0c0974f6e6dbe269930d7d01a5cba4a25ea76162
-// @hydro-input kind=hydro path=std/draw2d/surface.hydro ver=1.0.0 blake3=15c22ba2faacbeda91d4ebfd1d8f9ce33fb760f0d0d0682766e3505693ee526e
+// @hydro-input kind=hydro path=std/draw2d/surface.hydro ver=1.0.0 blake3=c9badf80d6a72d4e3a232f7b8c2ede3bab2fe73fb219676f0bddaaf648a8e0b3
 // @hydro-input kind=asm path=std/math/fixed.asm ver=1.0.0 blake3=d37b66cd6af2d8131aba50b8617af28cd18175eeb6467a71f95e33f9ae1f2f41
 // @hydro-provenance-end

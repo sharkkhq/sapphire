@@ -38,7 +38,7 @@ for tgt in aapcs64 sysv_x64; do
     fi
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
-echo "PASS: Layer 1 freestanding check passed (39 arch contracts, 31 hydro signatures, 0 OS deps, 0 globals)"
+echo "PASS: Layer 1 freestanding check passed ($CONTRACT_CNT arch contracts, 31 hydro signatures, 0 OS deps, 0 globals)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_math_ops.asm" <<'EOF'

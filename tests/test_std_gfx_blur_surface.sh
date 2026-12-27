@@ -221,9 +221,16 @@ end
 export function hash_fb_into(a: *GfxArena, slot: u64): u64
 	local h: u64 = fnv1a_u32(&a.fb[0], 4096)
 	a.hashes[slot] = h
-	// Verify diagonal midpoint (32, 32) was drawn (non-white)
+	// Verify diagonal midpoint (32, 32) and 3px stroke neighbors (32, 31) & (31, 32) were drawn,
+	// while off-line pixel (32, 28) stays white.
 	if a.fb[32 * 64 + 32] == 0xFFFFFFFF then
 		return 70
+	end
+	if a.fb[31 * 64 + 32] == 0xFFFFFFFF or a.fb[32 * 64 + 31] == 0xFFFFFFFF then
+		return 71
+	end
+	if a.fb[28 * 64 + 32] ~= 0xFFFFFFFF then
+		return 72
 	end
 	return 0
 end

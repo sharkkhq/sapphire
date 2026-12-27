@@ -695,7 +695,7 @@ end
 // @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=403950abee6be6202ec21e62f363aa3682ac8e9fb756ace2a4ff7e0d856e0875
 // @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
 // @hydro-input kind=hydro path=std/audio/whismur.hydro ver=1.0.0 blake3=573525229ace17b4896ac06663d8c11b434ea68aa069c0ef49b24d2c4d16db28
-// @hydro-input kind=asm path=std/audio/whismur_commands.asm ver=1.0.0 blake3=3a1840a8db72816f3357398b0301a139cf5468c75ed9238d449c8197ecfdd182
+// @hydro-input kind=asm path=std/audio/whismur_commands.asm ver=1.0.0 blake3=21546f4335a1732646ae253097f6a0491474b4e3e96c336ad9ef95eb6652f635
 // @hydro-input kind=asm path=std/audio/whismur_reduce.asm ver=1.0.0 blake3=bd839d7c327a38b9a2a920ef8c6a47f7660e75fcc489eaceb511bdaadd86e85b
 // @hydro-input kind=asm path=std/audio/whismur_types.asm ver=1.0.0 blake3=70a7f8bafa3de45d94b8d5a23f255761396835c89f346c8895af1865375c164f
 // @hydro-input kind=asm path=std/ds/spsc.asm ver=1.0.1 blake3=3e4423a1d1f8aafe5569a8ea486341b8ea6c86012f48e9121bb89c08db01c652

@@ -3,8 +3,8 @@
 module_version 1, 0, 0
 import "types.asm" as at
 import "mixer.asm" as mx
-import "../ds/spsc.asm" as spsc
-import "../atomic.asm" as atom
+import "std/ds/spsc.asm" as spsc
+import "std/atomic.asm" as atom
 // hydro: enum CompletionState: u32
 enum CompletionState
 	PENDING = 0
@@ -1524,6 +1524,6 @@ end
 // @hydro-input kind=asm path=std/audio/mixer.asm ver=1.0.0 blake3=2003f8f7bf90477881747136c2da1c5ed8a2bd53c87f5ec61ce1372799c6cc3f
 // @hydro-input kind=asm path=std/audio/pcm.asm ver=1.0.0 blake3=403950abee6be6202ec21e62f363aa3682ac8e9fb756ace2a4ff7e0d856e0875
 // @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
-// @hydro-input kind=hydro path=std/audio/whismur_commands.hydro ver=1.0.0 blake3=6d3914affdcd666e673d38154336bb31d5209efe468a2bd8706be7929305c1f6
+// @hydro-input kind=hydro path=std/audio/whismur_commands.hydro ver=1.0.0 blake3=877abdb1faebd9e95ec937e0912cb160653fee5fb49bfdcbdf190263dc923980
 // @hydro-input kind=asm path=std/ds/spsc.asm ver=1.0.1 blake3=3e4423a1d1f8aafe5569a8ea486341b8ea6c86012f48e9121bb89c08db01c652
 // @hydro-provenance-end

@@ -25,7 +25,7 @@ contract _hydro_cb_140
 			module_version 1, 0, 0
 			import "types.asm" as at
 			import "ogg.asm" as ogg
-			import "../enc/bitstream.asm" as bs
+			import "std/enc/bitstream.asm" as bs
 			import "std/math/f64_bits.asm" as fb
 			OK = 0
 			ERR_INVALID = -1
@@ -11291,7 +11291,7 @@ contract _hydro_cb_140
 			// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 			// @hydro-input kind=asm path=std/audio/ogg.asm ver=1.0.0 blake3=c0e78cc5c8abf9e5f51b17247f9fb8985060edf0a21a56250d05c19c7c5f2e2f
 			// @hydro-input kind=asm path=std/audio/types.asm ver=1.0.0 blake3=63c4c231811038f1a7ff740e34db9ae10d49228f085dd6f0ff95567574055b78
-			// @hydro-input kind=hydro path=std/audio/vorbis.hydro ver=1.0.0 blake3=636d36e51aa74cf36e9f99cf7af0a700e026576d2484b2cde4201565e1c007d7
+			// @hydro-input kind=hydro path=std/audio/vorbis.hydro ver=1.0.0 blake3=46699660c97d7135e6a65d7ca6f56d6a8a9b0e2a966fc601a01a8c259a7152ad
 			// @hydro-input kind=asm path=std/enc/bitstream.asm ver=1.0.0 blake3=e89670cfa275d9a564a85afe159622f9c9629572816a3d9940d73119b21d92c3
 			// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=da378c901849c7c3b10a82b38eb5e2aaab9c2cb2be394e0450c1c3187e2bee92
 			// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=ed2ef6d7f2c4ca8f3522c3ac95a5adf98be2b2022c6de6b2536f862f0a223a08
