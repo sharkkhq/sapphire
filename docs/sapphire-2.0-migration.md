@@ -64,8 +64,22 @@ Measured via `python3 tools/bench_milestone5.py --runs 3` (full CLI invocation i
 
 \* Cold clean targets (`glyf_clean < 25 ms`, `compiler_self_build < 100 ms`) await retiring the temporary `hydro` subprocess bridge in favor of direct in-process `src/compiler/ir/builder.hydro` lowering.
 
-## 6. Retiring Legacy Adapters & Removal Criteria
+## 6. Retired Adapters & Replacements
 
-1. **Co-located `.hydro`/`.asm` companions (`make sync-hydro-std` / `make check-hydro-std`):** Retain while downstream consumers import `std/**/*.asm` directly. Remove checked-in generated companions only after every consumer imports `.hydro` directly and clean offline checkouts build without companion `.asm` files.
-2. **Temporary Hydro subprocess bridge (`src/host/hydro_bridge.asm`):** Retain until the in-process Hydro frontend lowers directly into `src/compiler/ir/builder.hydro` with full 6-ABI test parity (`make test-hydro`, `tests/test_milestone6_migration.sh`, `make check`).
-3. **Legacy CLI aliases (`--help-all`):** Keep thin dispatch aliases in `src/cli.asm` for backwards compatibility with scripts (`advise`, `prove`, `api`, `scaffold`, `std-manifest`) until a major deprecation window closes.
+| Retired / Legacy Surface | Replacement in Sapphire 2.0 | Notes |
+|---|---|---|
+| Generated `std/**/*.asm` companion imports | Canonical `std/**/*.hydro` imports | Only generated companions (see `docs/milestone8-inventory.json`) move to `.hydro`; handwritten `.asm` modules (e.g. `std/host_exe.asm`, `std/os/fs.asm`, `std/os/vm.asm`) remain `.asm`. |
+| `[tools].hydro` in `sapphire.toml` and external `hydro compile` build steps | Removed (integrated in-process Hydro frontend) | `sapphire build`, `sapphire check`, and `sapphire inspect api` lower `.hydro` roots and imports directly in-process with zero external `hydro` binary required. |
+| External solver overrides (`SAPPHIRE_Z3` / ad-hoc solver env) | Embedded Unown verifier (default) | Use explicit `--solver <PATH>` (or `SAPPHIRE_SOLVER`), `--solver-budget <N>` (`SAPPHIRE_SOLVER_BUDGET`), or `--cross-check <PATH>` when invoking an external SMT solver; missing/crashing/timed-out solvers fail closed. |
+| `make sync-hydro-std` / `make check-hydro-std` | `./sapphire std-manifest --write` / `--check` and `python3 tools/m8_inventory.py --check` | Manifest freshness and provenance inventory checks replace generated `.asm` companion syncing. |
+| `--legacy-hydro-text`, `--no-legacy-hydro-text`, `SAPPHIRE_LEGACY_HYDRO_TEXT` | Direct in-process Hydro lowering (sole path) | Legacy text-generation + re-parse oracle flags are retired once direct IR lowering is universal. |
+
+### Retained Public CLI Aliases (`--help-all`)
+
+The following thin dispatch aliases in `src/cli.asm` remain supported for script compatibility until the major deprecation window closes:
+
+- `advise` -> `sapphire check`
+- `prove` -> `sapphire check --prove`
+- `api` -> `sapphire inspect api`
+- `scaffold` -> `sapphire new`
+- `std-manifest` -> `sapphire std-manifest --write|--check`
