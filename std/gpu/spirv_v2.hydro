@@ -1,0 +1,2963 @@
+// std/gpu/spirv_v2.hydro — Layer 1: Unbounded Bindless SPIR-V 1.5 (ShaderIr2) Lowering Backend
+// Dependencies: Layer 0 (std/gpu/spirv_spec.asm), Layer 1 (std/gpu/shader_ir.asm). 0 bytes on import, 6-ABI pin-safe.
+
+module_version 1, 0, 0
+
+import "std/gpu/spirv_spec.asm" as spv
+import "std/gpu/shader_ir.asm" as shir
+
+// Additional SPIR-V 1.0 constants (complementing std/gpu/spirv_spec.asm)
+export const SPV_CAP_GEOMETRY: u32 = 2
+export const SPV_CAP_COMPUTE_DERIV_QUADS: u32 = 5288 // SPV_KHR_compute_shader_derivatives: ComputeDerivativeGroupQuadsKHR
+export const SPV_CAP_COMPUTE_DERIV_LINEAR: u32 = 5350 // SPV_KHR_compute_shader_derivatives: ComputeDerivativeGroupLinearKHR
+export const SPV_MODE_LOCAL_SIZE: u32 = 17
+export const SPV_MODE_DERIV_GROUP_QUADS: u32 = 5289 // SPV_KHR_compute_shader_derivatives: DerivativeGroupQuadsKHR
+export const SPV_MODE_DERIV_GROUP_LINEAR: u32 = 5290 // SPV_KHR_compute_shader_derivatives: DerivativeGroupLinearKHR
+export const SPV_DEC_BUFFER_BLOCK: u32 = 3
+export const SPV_DEC_ARRAY_STRIDE: u32 = 6
+export const SPV_DEC_FLAT: u32 = 14
+export const SPV_DEC_BINDING: u32 = 33
+export const SPV_DEC_DESC_SET: u32 = 34
+export const SPV_BUILTIN_PRIMITIVE_ID: u32 = 7
+export const SPV_BUILTIN_WG_ID: u32 = 26
+export const SPV_BUILTIN_LOCAL_ID: u32 = 27
+export const SPV_BUILTIN_GLOBAL_ID: u32 = 28
+export const SPV_BUILTIN_INSTANCE_INDEX: u32 = 43
+
+// SPIR-V 1.5 (Vulkan 1.2) Bindless & BDA constants
+export const SPV_VERSION_1_5: u32 = 0x00010500
+export const SPV_CAP_INT64: u32 = 11
+export const SPV_CAP_SHADER_NON_UNIFORM: u32 = 5301
+export const SPV_CAP_RUNTIME_DESC_ARRAY: u32 = 5302
+export const SPV_CAP_SSBO_ARR_DYN_IDX: u32 = 5304
+export const SPV_CAP_SAMPIMG_ARR_DYN_IDX: u32 = 5305
+export const SPV_CAP_PHYS_STORAGE_BUF_ADDR: u32 = 5347
+export const SPV_ADDR_PHYS_STORAGE_BUF64: u32 = 5348
+export const SPV_SC_STORAGE_BUFFER: u32 = 12
+export const SPV_SC_PHYS_STORAGE_BUF: u32 = 5349
+export const SPV_DEC_NON_UNIFORM: u32 = 5300
+export const SPV_MEM_ALIGNED: u32 = 2
+
+export const OP_TYPE_SAMPLER: u32 = 26
+export const OP_SAMPLED_IMAGE: u32 = 86
+export const OP_UCONVERT: u32 = 113
+export const OP_CONVERT_U_TO_PTR: u32 = 120
+export const OP_ATOMIC_EXCHANGE: u32 = 229
+export const OP_ATOMIC_ISUB: u32 = 235
+export const OP_ATOMIC_SMIN: u32 = 236
+export const OP_ATOMIC_UMIN: u32 = 237
+export const OP_ATOMIC_SMAX: u32 = 238
+export const OP_ATOMIC_UMAX: u32 = 239
+export const OP_ATOMIC_AND: u32 = 240
+export const OP_ATOMIC_OR: u32 = 241
+export const OP_ATOMIC_XOR: u32 = 242
+
+// Opt-in flags for lower_ext(ext_flags)
+export const SPV_COMPUTE_DERIV_NONE: u32 = 0 // default: core SPIR-V 1.0 (compute DDX/DDY rejected)
+export const SPV_COMPUTE_DERIV_QUADS: u32 = 1 // SPV_KHR_compute_shader_derivatives (DerivativeGroupQuadsKHR)
+export const SPV_COMPUTE_DERIV_LINEAR: u32 = 2 // SPV_KHR_compute_shader_derivatives (DerivativeGroupLinearKHR)
+export const OPT_PUSH_CONST_256: u32 = 4 // bit 2: opt-in 256-byte PushConstant for uses_unif > 32 (default: UBO at Set 0 Binding 20)
+export const SPV_UBO_BINDING: u32 = 20 // DescriptorSet 0, Binding 20 (after buf0..3=0..3 and tex0..15=4..19)
+
+export const OP_EXTENSION: u32 = 10
+export const OP_TYPE_BOOL: u32 = 20
+export const OP_TYPE_IMAGE: u32 = 25
+export const OP_TYPE_SAMPLED_IMAGE: u32 = 27
+export const OP_TYPE_ARRAY: u32 = 28
+export const OP_TYPE_RUNTIME_ARRAY: u32 = 29
+export const OP_IMAGE_SAMPLE_IMPL_LOD: u32 = 87
+export const OP_IMAGE_SAMPLE_EXPL_LOD: u32 = 88
+export const OP_CONVERT_F_TO_U: u32 = 109
+export const OP_CONVERT_F_TO_S: u32 = 110
+export const OP_CONVERT_S_TO_F: u32 = 111
+export const OP_CONVERT_U_TO_F: u32 = 112
+export const OP_BITCAST: u32 = 124
+export const OP_FNEGATE: u32 = 127
+export const OP_IADD: u32 = 128
+export const OP_ISUB: u32 = 130
+export const OP_IMUL: u32 = 132
+export const OP_FDIV: u32 = 136
+export const OP_SELECT: u32 = 169
+export const OP_IEQUAL: u32 = 170
+export const OP_INOT_EQUAL: u32 = 171
+export const OP_UGREATER_THAN: u32 = 172
+export const OP_SGREATER_THAN: u32 = 173
+export const OP_UGREATER_THAN_EQUAL: u32 = 174
+export const OP_SGREATER_THAN_EQUAL: u32 = 175
+export const OP_ULESS_THAN: u32 = 176
+export const OP_SLESS_THAN: u32 = 177
+export const OP_ULESS_THAN_EQUAL: u32 = 178
+export const OP_SLESS_THAN_EQUAL: u32 = 179
+export const OP_FORD_EQUAL: u32 = 180
+export const OP_FUNORD_NOT_EQUAL: u32 = 183
+export const OP_FORD_LESS_THAN: u32 = 184
+export const OP_FORD_GREATER_THAN: u32 = 186
+export const OP_FORD_LESS_THAN_EQ: u32 = 188
+export const OP_FORD_GREATER_THAN_EQ: u32 = 190
+export const OP_SHIFT_RIGHT_LOGICAL: u32 = 194
+export const OP_SHIFT_LEFT_LOGICAL: u32 = 196
+export const OP_SHIFT_RIGHT_ARITHMETIC: u32 = 195
+export const OP_BITWISE_OR: u32 = 197
+export const OP_BITWISE_XOR: u32 = 198
+export const OP_BITWISE_AND: u32 = 199
+export const OP_BITFIELD_UEXTRACT: u32 = 203
+export const OP_DPDX: u32 = 207
+export const OP_DPDY: u32 = 208
+export const OP_CONTROL_BARRIER: u32 = 224
+export const OP_ATOMIC_LOAD: u32 = 227
+export const OP_ATOMIC_CMP_XCHG: u32 = 230
+export const OP_ATOMIC_IADD: u32 = 234
+export const OP_LOOP_MERGE: u32 = 246
+export const OP_SELECTION_MERGE: u32 = 247
+export const OP_BRANCH: u32 = 249
+export const OP_BRANCH_CONDITIONAL: u32 = 250
+
+export const SPV_SC_WORKGROUP: u32 = 4
+export const SPV_SEM_ACQREL_WG: u32 = 0x148 // AcquireRelease(8) | UniformMemory(0x40) | WorkgroupMemory(0x100)
+
+export const GLSL_FABS: u32 = 4
+export const GLSL_FLOOR: u32 = 8
+export const GLSL_FRACT: u32 = 10
+export const GLSL_SIN: u32 = 13
+export const GLSL_COS: u32 = 14
+export const GLSL_EXP2: u32 = 29
+export const GLSL_LOG2: u32 = 30
+export const GLSL_SQRT: u32 = 31
+export const GLSL_INV_SQRT: u32 = 32
+export const GLSL_FMIN: u32 = 37
+export const GLSL_UMIN: u32 = 38
+export const GLSL_SMIN: u32 = 39
+export const GLSL_UMAX: u32 = 41
+export const GLSL_SMAX: u32 = 42
+export const GLSL_FCLAMP: u32 = 43
+export const GLSL_FMA: u32 = 50
+export const GLSL_PACK_UNORM4X8: u32 = 54
+export const GLSL_PACK_HALF2X16: u32 = 58
+export const GLSL_UNPACK_HALF2X16: u32 = 62
+
+// Fixed SSA IDs (1..32) — Pass-0 deduplicated u32 constants start at 33
+export const ID_EXT_GLSL: u32 = 1
+export const ID_T_VOID: u32 = 2
+export const ID_T_FN: u32 = 3
+export const ID_T_BOOL: u32 = 4
+export const ID_T_U32: u32 = 5
+export const ID_T_S32: u32 = 6
+export const ID_T_F32: u32 = 7
+export const ID_T_UVEC3: u32 = 8
+export const ID_PTR_IN_UV3: u32 = 9
+export const ID_PTR_FN_U32: u32 = 10
+export const ID_T_RTARR: u32 = 11
+export const ID_T_SSBO_BLK: u32 = 12
+export const ID_PTR_UNI_BLK: u32 = 13
+export const ID_PTR_UNI_U32: u32 = 14
+export const ID_T_U32_16: u32 = 15
+export const ID_T_PC_BLK: u32 = 16
+export const ID_PTR_PC_BLK: u32 = 17
+export const ID_PTR_PC_U32: u32 = 18
+export const ID_C_UNIF_LEN: u32 = 19 // PushConstant >16: OpConstant u32 (32 or 64); mutually exclusive with ID_T_UVEC4
+export const ID_T_UVEC4: u32 = 19 // (UBO >32 default: OpTypeVector %u32 4 for std140 uvec4[16])
+export const ID_C_16: u32 = 20
+export const ID_C_0: u32 = 21
+export const ID_C_2: u32 = 22
+export const ID_C_31: u32 = 23
+export const ID_C_F1: u32 = 24
+export const ID_V_LOCAL_ID: u32 = 25
+export const ID_V_WG_ID: u32 = 26
+export const ID_V_GLOBAL_ID: u32 = 27
+export const ID_V_PC: u32 = 28
+export const ID_V_BUF0: u32 = 29 // buf0..buf3 = 29..32
+export const ID_T_SH_ARR: u32 = 33 // (OpTypeArray %u32 %c_sh_words when shared_bytes > 0)
+export const ID_PTR_WG_ARR: u32 = 34 // OpTypePointer Workgroup %ID_T_SH_ARR
+export const ID_PTR_WG_U32: u32 = 35 // OpTypePointer Workgroup %u32
+export const ID_V_SHARED: u32 = 36 // OpVariable %ID_PTR_WG_ARR Workgroup
+// Track 5: Graphics (Vertex & Fragment) fixed SSA IDs (emitted only when stage != 0)
+export const ID_T_FVEC4: u32 = 37
+export const ID_T_FVEC2: u32 = 38
+export const ID_T_GL_PERV: u32 = 39
+export const ID_PTR_OUT_GLP: u32 = 40
+export const ID_PTR_OUT_FV4: u32 = 41
+export const ID_PTR_IN_FV4: u32 = 42
+export const ID_T_IMG2D: u32 = 43
+export const ID_T_SAMPIMG: u32 = 44
+export const ID_PTR_UC_SIMG: u32 = 45
+export const ID_V_GL_PERV: u32 = 46
+export const ID_V_IN_POS: u32 = 47 // VS input Location 0
+export const ID_V_IN_COL: u32 = 48 // VS input Location 1
+export const ID_V_IN_UV: u32 = 49 // VS input Location 2
+export const ID_V_OUT0: u32 = 50 // VS Output Location 0 / FS Output Location 0
+export const ID_V_OUT1: u32 = 51 // VS Output Location 1
+export const ID_V_OUT2: u32 = 52 // VS Output Location 2
+export const ID_V_VAR0: u32 = 53 // FS Input Location 0
+export const ID_V_VAR1: u32 = 54 // FS Input Location 1
+export const ID_V_VAR2: u32 = 55 // FS Input Location 2
+export const ID_V_TEX0: u32 = 56 // UniformConstant Sampler2D Set 0 Binding 4..7 (56..59)
+// FS-only reused IDs (VS-only IDs 39,40,46,47 are never emitted in FS -> preserves ID_CONST_BASE=60!)
+export const ID_PTR_IN_U32: u32 = 39 // FS OpTypePointer Input %u32 (for BuiltIn PrimitiveId)
+export const ID_PTR_OUT_U32: u32 = 40 // FS OpTypePointer Output %u32 (for R32U MRTs)
+export const ID_V_PRIM_ID: u32 = 46 // FS Input BuiltIn PrimitiveId u32
+export const ID_V_OUT3: u32 = 47 // FS Output Location 3 (MRT3)
+// VS-only reused IDs (FS-only IDs 53,54 are never emitted in VS -> preserves ID_CONST_BASE=60!)
+export const ID_VS_PTR_IN_U32: u32 = 53 // VS OpTypePointer Input %u32 (for BuiltIn InstanceIndex)
+export const ID_V_INSTANCE_ID: u32 = 54 // VS Input BuiltIn InstanceIndex u32
+export const ID_CONST_BASE: u32 = 60
+
+// Internal CF stack entry (32 bytes): kind(0=if,1=while), has_else, L0..L4
+export struct SpvCfEntry
+	kind: u32
+	has_else: u32
+	l_a: u32 // IF: l_then;  WHILE: l_hdr
+	l_b: u32 // IF: l_else;  WHILE: l_cond
+	l_c: u32 // IF: l_merge; WHILE: l_body
+	l_d: u32 // IF: word idx of OpBranchConditional false-target; WHILE: l_cont
+	l_e: u32 // WHILE: l_exit
+	_pad0: u32
+end
+
+
+// Fixed SSA IDs for v2 Bindless & BDA (60..79; v2 Pass-0 constants start at 80)
+export const V2_ID_T_HEAP_BUFS: u32 = 60
+export const V2_ID_PTR_SB_HBUFS: u32 = 61
+export const V2_ID_PTR_SB_U32: u32 = 62
+export const V2_ID_V_HEAP_BUFS: u32 = 63
+export const V2_ID_T_HEAP_TEXS: u32 = 64
+export const V2_ID_PTR_UC_HTEXS: u32 = 65
+export const V2_ID_PTR_UC_IMG2D: u32 = 66
+export const V2_ID_V_HEAP_TEXS: u32 = 67
+export const V2_ID_T_SAMPLER: u32 = 68
+export const V2_ID_T_HEAP_SAMPS: u32 = 69
+export const V2_ID_PTR_UC_HSAMPS: u32 = 70
+export const V2_ID_PTR_UC_SAMP: u32 = 71
+export const V2_ID_V_HEAP_SAMPS: u32 = 72
+export const V2_ID_T_U64: u32 = 73
+export const V2_ID_T_BDA_BLK: u32 = 74
+export const V2_ID_PTR_PSB_BLK: u32 = 75
+export const V2_ID_PTR_PSB_U32: u32 = 76
+export const V2_ID_C_U64_32: u32 = 77
+export const V2_ID_V_UNIF_SSBO: u32 = 78
+export const V2_ID_CONST_BASE: u32 = 80
+
+// V2 flags in SpvCtx2.flags
+export const V2_FLG_BINDLESS: u32 = 1
+export const V2_FLG_BDA: u32 = 2
+export const V2_FLG_PC: u32 = 4
+export const V2_FLG_F16: u32 = 8
+export const V2_FLG_PACK4X8: u32 = 16
+export const V2_FLG_PRIM_ID: u32 = 32
+export const V2_FLG_ATOM_F32: u32 = 64
+
+// Internal v2 lowering state on stack (160 bytes, zero fixed caps)
+export struct SpvCtx2
+	out_buf: u64
+	out_words: u64
+	out_cap: u64
+	const_off: u64
+	cf_stack: u64
+	cf_cap: u32
+	cf_depth: u32
+	max_cf: u32
+	num_consts: u32
+	max_vreg: u32
+	num_bufs: u32
+	num_unifs: u32
+	num_texs: u32
+	num_mrts: u32
+	stage: u32
+	flags: u32
+	pc_words: u32
+	shared_w: u32
+	gfx_in: u32
+	gfx_out: u32
+	buf_var_base: u32
+	tex_var_base: u32
+	mrt_var_base: u32
+	nonunif_base: u32
+	nonunif_cnt: u32
+	nonunif_cur: u32
+	main_id: u32
+	entry_lbl: u32
+	vreg_base: u32
+	next_id: u32
+	cas_tmp_id: u32
+	err: u32
+	_pad0: u32
+	mrt_fmts: u64
+end
+
+const assert(sizeof(SpvCfEntry) == 32)
+const assert(sizeof(SpvCtx2) == 160)
+
+asm [=[
+if_abi none
+else
+]=]
+region text, align=4
+
+export function _v2_write_word(state: *SpvCtx2, word: u32)
+	if state.err ~= 0 then
+		return
+	end
+	if state.out_words >= state.out_cap then
+		state.err = 1
+		return
+	end
+	local words = state.out_buf as *u32
+	words[state.out_words] = word
+	state.out_words = state.out_words + 1
+end
+
+export function _v2_hdr(state: *SpvCtx2, opcode: u32, count: u32)
+	_v2_write_word(state, (count << 16) | opcode)
+end
+
+export function _v2_new_id(state: *SpvCtx2): u32
+	local id = state.next_id
+	state.next_id = id + 1
+	return id
+end
+
+export function _v2_new_id_nu(state: *SpvCtx2, nonuniform: u32): u32
+	if nonuniform == 0 then
+		return _v2_new_id(state)
+	end
+	local id = state.nonunif_cur
+	state.nonunif_cur = id + 1
+	return id
+end
+
+// Pass zero grows pairs backwards from the end of the output buffer. After
+// the preamble, look up the same IDs in the emitted OpConstant records.
+export function _v2_intern_const(state: *SpvCtx2, value: u32, type_id: u32): u32
+	if state.err ~= 0 then
+		return 0
+	end
+	if type_id == ID_T_U32 then
+		match value
+			when 0 then
+				return ID_C_0
+			when 2 then
+				return ID_C_2
+			when 16 then
+				return ID_C_16
+			when 31 then
+				return ID_C_31
+		end
+	elseif value == 0x3f800000 then
+		return ID_C_F1
+	end
+	local words = state.out_buf as *u32
+	local i: u32 = 0
+	if state.const_off ~= 0 then
+		local pos = state.const_off
+		while i < state.num_consts do
+			if words[pos + 1] == type_id and words[pos + 3] == value then
+				return V2_ID_CONST_BASE + i
+			end
+			pos = pos + 4
+			i = i + 1
+		end
+		state.err = 1
+		return 0
+	end
+	local tail = state.out_cap
+	while i < state.num_consts do
+		tail = tail - 2
+		if words[tail] == value and words[tail + 1] == type_id then
+			return V2_ID_CONST_BASE + i
+		end
+		i = i + 1
+	end
+	if ((i as u64) + 1) * 4 + 32 > state.out_cap then
+		state.err = 1
+		return 0
+	end
+	words[tail - 2] = value
+	words[tail - 1] = type_id
+	state.num_consts = i + 1
+	return V2_ID_CONST_BASE + i
+end
+
+export function _v2_load_vreg(state: *SpvCtx2, index: u32): u32
+	return _v2_load_vreg_nu(state, index, 0)
+end
+
+export function _v2_load_vreg_nu(state: *SpvCtx2, index: u32, nonuniform: u32): u32
+	if index > state.max_vreg then
+		state.err = 1
+		return _v2_new_id_nu(state, nonuniform)
+	end
+	local id = _v2_new_id_nu(state, nonuniform)
+	_v2_hdr(state, spv.OP_LOAD, 4)
+	_v2_write_word(state, ID_T_U32)
+	_v2_write_word(state, id)
+	_v2_write_word(state, state.vreg_base + index)
+	return id
+end
+
+export function _v2_store_vreg(state: *SpvCtx2, index: u32, value: u32)
+	if index > state.max_vreg then
+		state.err = 1
+		return
+	end
+	_v2_hdr(state, spv.OP_STORE, 3)
+	_v2_write_word(state, state.vreg_base + index)
+	_v2_write_word(state, value)
+end
+
+export function _v2_bitcast(state: *SpvCtx2, type_id: u32, source: u32): u32
+	local id = _v2_new_id(state)
+	_v2_hdr(state, OP_BITCAST, 4)
+	_v2_write_word(state, type_id)
+	_v2_write_word(state, id)
+	_v2_write_word(state, source)
+	return id
+end
+
+export function _v2_emit_binop(state: *SpvCtx2, operation: u32, left: u32, right: u32): u32
+	local opcode = operation & 0xffff
+	local type_id = operation >> 16
+	local id = _v2_new_id(state)
+	_v2_hdr(state, opcode, 5)
+	_v2_write_word(state, type_id)
+	_v2_write_word(state, id)
+	_v2_write_word(state, left)
+	_v2_write_word(state, right)
+	return id
+end
+
+export function _v2_emit_glsl1(state: *SpvCtx2, opcode: u32, source: u32): u32
+	local id = _v2_new_id(state)
+	_v2_hdr(state, spv.OP_EXT_INST, 6)
+	_v2_write_word(state, ID_T_F32)
+	_v2_write_word(state, id)
+	_v2_write_word(state, ID_EXT_GLSL)
+	_v2_write_word(state, opcode)
+	_v2_write_word(state, source)
+	return id
+end
+
+export function _v2_emit_glsl2(state: *SpvCtx2, opcode: u32, left: u32, right: u32): u32
+	local id = _v2_new_id(state)
+	_v2_hdr(state, spv.OP_EXT_INST, 7)
+	_v2_write_word(state, ID_T_F32)
+	_v2_write_word(state, id)
+	_v2_write_word(state, ID_EXT_GLSL)
+	_v2_write_word(state, opcode)
+	_v2_write_word(state, left)
+	_v2_write_word(state, right)
+	return id
+end
+
+export function _v2_emit_cmp(state: *SpvCtx2, first: u32, second: u32, comparison: u32): u32
+	local predicate = comparison & 0xff
+	local kind = comparison >> 8
+	if predicate >= shir.SH_CMP_COUNT or kind >= shir.SH_CMPTYPE_COUNT then
+		state.err = 1
+		return 0
+	end
+	local left = _v2_load_vreg(state, first)
+	local right = _v2_load_vreg(state, second)
+	local opcode: u32 = 0
+	if kind == shir.SH_CMPTYPE_F32 then
+		left = _v2_bitcast(state, ID_T_F32, left)
+		right = _v2_bitcast(state, ID_T_F32, right)
+		match predicate
+			when shir.SH_CMP_LT then
+				opcode = OP_FORD_LESS_THAN
+			when shir.SH_CMP_LE then
+				opcode = OP_FORD_LESS_THAN_EQ
+			when shir.SH_CMP_GT then
+				opcode = OP_FORD_GREATER_THAN
+			when shir.SH_CMP_GE then
+				opcode = OP_FORD_GREATER_THAN_EQ
+			when shir.SH_CMP_EQ then
+				opcode = OP_FORD_EQUAL
+			when shir.SH_CMP_NE then
+				opcode = OP_FUNORD_NOT_EQUAL
+		end
+	elseif kind == shir.SH_CMPTYPE_S32 then
+		match predicate
+			when shir.SH_CMP_LT then
+				opcode = OP_SLESS_THAN
+			when shir.SH_CMP_LE then
+				opcode = OP_SLESS_THAN_EQUAL
+			when shir.SH_CMP_GT then
+				opcode = OP_SGREATER_THAN
+			when shir.SH_CMP_GE then
+				opcode = OP_SGREATER_THAN_EQUAL
+			when shir.SH_CMP_EQ then
+				opcode = OP_IEQUAL
+			when shir.SH_CMP_NE then
+				opcode = OP_INOT_EQUAL
+		end
+	else
+		match predicate
+			when shir.SH_CMP_LT then
+				opcode = OP_ULESS_THAN
+			when shir.SH_CMP_LE then
+				opcode = OP_ULESS_THAN_EQUAL
+			when shir.SH_CMP_GT then
+				opcode = OP_UGREATER_THAN
+			when shir.SH_CMP_GE then
+				opcode = OP_UGREATER_THAN_EQUAL
+			when shir.SH_CMP_EQ then
+				opcode = OP_IEQUAL
+			when shir.SH_CMP_NE then
+				opcode = OP_INOT_EQUAL
+		end
+	end
+	return _v2_emit_binop(state, opcode | (ID_T_BOOL << 16), left, right)
+end
+
+export function _v2_pack_store_vec4(state: *SpvCtx2, first: u32, destination: u32)
+	local components: [4]u32
+	local i: u32 = 0
+	while i < 4 do
+		components[i] = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, first + i))
+		i = i + 1
+	end
+	local id = _v2_new_id(state)
+	_v2_hdr(state, spv.OP_COMPOSITE_CONSTRUCT, 7)
+	_v2_write_word(state, ID_T_FVEC4)
+	_v2_write_word(state, id)
+	i = 0
+	while i < 4 do
+		_v2_write_word(state, components[i])
+		i = i + 1
+	end
+	_v2_hdr(state, spv.OP_STORE, 3)
+	_v2_write_word(state, destination)
+	_v2_write_word(state, id)
+end
+
+export function _v2_pass0(state: *SpvCtx2, ir: *const shir.ShaderIr2): u64
+	local op_count: u64
+	local max_vreg: u32
+	local index: u64
+	local saw_end: u32
+	local operand: u32
+	local argument: u32
+	local op_flags: u32
+	local left: u32
+	local mask: u32
+	local immediate: u32
+	local value: u32
+
+	local operations = ir.ops as *const shir.ShaderIrOp2
+	op_count = ir.count
+	max_vreg = state.max_vreg
+	index = 0
+	saw_end = 0
+	while index < op_count do
+		local current = &operations[index]
+		operand = current.op as u32
+		op_flags = current.flags as u32
+		argument = current.dst
+		left = current.src0
+		immediate = current.imm32
+		if operand >= shir.SH_OP_COUNT then
+			return 0
+		end
+		match operand
+			when shir.SH_OP_END, shir.SH_OP_STORE_U32, shir.SH_OP_FS_OUT, shir.SH_OP_SHARED_BYTES, shir.SH_OP_BARRIER, shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_VS_EXPORT_PRIM_ID then
+			else
+				if (argument + 1) ~= 0 then
+					mask = argument
+					if operand == shir.SH_OP_SAMPLE_TEX2D then
+						mask = mask + 3
+					elseif operand == shir.SH_OP_SAMPLE_BINDLESS_2D then
+						mask = mask + 3
+					end
+					if mask > max_vreg then
+						max_vreg = mask
+					end
+				end
+		end
+		if operand > shir.SH_OP_MOV_SYS then
+			match operand
+				when shir.SH_OP_LOAD_U32, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_END, shir.SH_OP_BARRIER, shir.SH_OP_SHARED_BYTES, shir.SH_OP_BARY_F, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
+				else
+					if (left + 1) ~= 0 then
+						mask = left
+						if operand == shir.SH_OP_PACK_UNORM4X8_F32 then
+							mask = mask + 3
+						end
+						if mask > max_vreg then
+							max_vreg = mask
+						end
+					end
+			end
+		end
+		index = index + 1
+		match operand
+			when shir.SH_OP_END then
+				saw_end = 1
+				break
+			when shir.SH_OP_MOV_IMM, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM then
+				if _v2_intern_const(state, immediate, ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM then
+				if _v2_intern_const(state, (immediate & 31), ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK then
+				if _v2_intern_const(state, immediate, ID_T_F32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_MOV_UNIFORM then
+				if _v2_intern_const(state, left, ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_MOV_SYS then
+				value = state.stage
+				if value == shir.SH_STAGE_FRAGMENT then
+					if left == shir.SH_SYS_PRIM_ID then
+						state.flags = state.flags | V2_FLG_PRIM_ID
+					end
+				elseif value == shir.SH_STAGE_VERTEX then
+					if left == shir.SH_SYS_INSTANCE_ID then
+						state.gfx_in = state.gfx_in | 8
+					elseif left >= shir.SH_SYS_IN_POS_X then
+						if left < shir.SH_SYS_INSTANCE_ID then
+							left = (left - shir.SH_SYS_IN_POS_X) >> 2
+							value = 1
+							if left == 1 then
+								value = 2
+							elseif left == 2 then
+								value = 4
+							end
+							state.gfx_in = state.gfx_in | value
+						end
+					end
+				end
+			when shir.SH_OP_BARRIER then
+				if _v2_intern_const(state, SPV_SEM_ACQREL_WG, ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_CAS_U32 then
+				if _v2_intern_const(state, 1, ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_ATOMIC_ADD_F32 then
+				state.flags = state.flags | V2_FLG_ATOM_F32
+				if _v2_intern_const(state, 1, ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_SHARED_BYTES then
+				value = (immediate + 3) >> 2
+				if value > state.shared_w then
+					state.shared_w = value
+				end
+			when shir.SH_OP_BARY_F then
+				value = (left >> 2) + 1
+				if value > state.gfx_in then
+					state.gfx_in = value
+				end
+			when shir.SH_OP_SAMPLE_TEX2D then
+				if state.stage ~= shir.SH_STAGE_FRAGMENT then
+					if _v2_intern_const(state, 0, ID_T_F32) == 0 then
+						return 0
+					end
+				end
+			when shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_PACK_F16 then
+				state.flags = state.flags | V2_FLG_F16
+			when shir.SH_OP_PACK_UNORM4X8_F32 then
+				state.flags = state.flags | V2_FLG_PACK4X8
+			when shir.SH_OP_FSAT then
+				if _v2_intern_const(state, 0, ID_T_F32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN then
+				if _v2_intern_const(state, 0x40c90fdb, ID_T_F32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_CMP then
+				if _v2_intern_const(state, 1, ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_BFE_U32 then
+				if _v2_intern_const(state, (immediate & 31), ID_T_U32) == 0 then
+					return 0
+				end
+				if _v2_intern_const(state, ((immediate >> 8) & 31), ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_UNPACK_UNORM4X8_F32 then
+				if _v2_intern_const(state, ((immediate & 3) << 3), ID_T_U32) == 0 then
+					return 0
+				end
+				if _v2_intern_const(state, 8, ID_T_U32) == 0 then
+					return 0
+				end
+				if _v2_intern_const(state, 0x3b808081, ID_T_F32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_LOAD_PC_U32 then
+				state.flags = state.flags | V2_FLG_PC
+				value = immediate >> 2
+				mask = value + 1
+				if mask > state.pc_words then
+					state.pc_words = mask
+				end
+				if _v2_intern_const(state, value, ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_LOAD_BINDLESS_U32, shir.SH_OP_STORE_BINDLESS_U32 then
+				state.flags = state.flags | V2_FLG_BINDLESS
+				if (op_flags & shir.SH_FLG_NONUNIFORM) ~= 0 then
+					state.nonunif_cnt = state.nonunif_cnt + 2
+				end
+			when shir.SH_OP_ATOMIC_BINDLESS_U32, shir.SH_OP_ATOMIC_CAS_BINDLESS then
+				state.flags = state.flags | V2_FLG_BINDLESS
+				if (op_flags & shir.SH_FLG_NONUNIFORM) ~= 0 then
+					state.nonunif_cnt = state.nonunif_cnt + 2
+				end
+				if _v2_intern_const(state, 1, ID_T_U32) == 0 then
+					return 0
+				end
+			when shir.SH_OP_SAMPLE_BINDLESS_2D then
+				state.flags = state.flags | V2_FLG_BINDLESS
+				if (op_flags & shir.SH_FLG_NONUNIFORM) ~= 0 then
+					state.nonunif_cnt = state.nonunif_cnt + 7
+				end
+				if state.stage ~= shir.SH_STAGE_FRAGMENT then
+					if _v2_intern_const(state, 0, ID_T_F32) == 0 then
+						return 0
+					end
+				end
+			when shir.SH_OP_LOAD_BDA_U32, shir.SH_OP_STORE_BDA_U32 then
+				state.flags = state.flags | (V2_FLG_BINDLESS | V2_FLG_BDA)
+				value = immediate
+				if value ~= 0 then
+					if _v2_intern_const(state, value, ID_T_U32) == 0 then
+						return 0
+					end
+				end
+		end
+	end
+	if saw_end == 0 then
+		return 0
+	end
+	operand = state.shared_w
+	if operand ~= 0 then
+		if _v2_intern_const(state, operand, ID_T_U32) == 0 then
+			return 0
+		end
+	end
+	value = state.stage
+	if value == shir.SH_STAGE_VERTEX then
+		if max_vreg < 19 then
+			max_vreg = 19
+		end
+	elseif value == shir.SH_STAGE_FRAGMENT then
+		if max_vreg < 3 then
+			max_vreg = 3
+		end
+	end
+	state.max_vreg = max_vreg
+	return 1
+end
+
+export function _v2_emit_preamble(state: *SpvCtx2, ir: *const shir.ShaderIr2)
+	local value: u32
+	local flags: u32
+	local buffers: u32
+	local operand: u32
+	local argument: u32
+	local position: u32
+	local mask: u32
+	local item: u32
+	local limit: u32
+	local buffer_base: u32
+
+	flags = state.flags
+	buffers = state.num_bufs
+
+	// 1. SPIR-V Header (1.5 if bindless/BDA else 1.0)
+	_v2_write_word(state, spv.SPV_MAGIC)
+	if (flags & (V2_FLG_BINDLESS | V2_FLG_BDA)) ~= 0 then
+		operand = SPV_VERSION_1_5
+	else
+		operand = spv.SPV_VERSION_1_0
+	end
+	_v2_write_word(state, operand)
+	_v2_write_word(state, spv.SPV_GEN_SAPPHIRE)
+	_v2_write_word(state, 0)
+	_v2_write_word(state, 0)
+
+	// 2. Capabilities & Extensions
+	_v2_hdr(state, spv.OP_CAPABILITY, 2)
+	_v2_write_word(state, spv.SPV_CAP_SHADER)
+	if (flags & V2_FLG_PRIM_ID) ~= 0 then
+		_v2_hdr(state, spv.OP_CAPABILITY, 2)
+		_v2_write_word(state, SPV_CAP_GEOMETRY)
+	end
+	if (flags & V2_FLG_BINDLESS) ~= 0 then
+		// OpCapability ShaderNonUniform (5301)
+		_v2_hdr(state, spv.OP_CAPABILITY, 2)
+		_v2_write_word(state, SPV_CAP_SHADER_NON_UNIFORM)
+
+		// OpCapability RuntimeDescriptorArray (5302)
+		_v2_hdr(state, spv.OP_CAPABILITY, 2)
+		_v2_write_word(state, SPV_CAP_RUNTIME_DESC_ARRAY)
+
+		// OpCapability StorageBufferArrayDynamicIndexing (5304)
+		_v2_hdr(state, spv.OP_CAPABILITY, 2)
+		_v2_write_word(state, SPV_CAP_SSBO_ARR_DYN_IDX)
+
+		// OpCapability SampledImageArrayDynamicIndexing (5305)
+		_v2_hdr(state, spv.OP_CAPABILITY, 2)
+		_v2_write_word(state, SPV_CAP_SAMPIMG_ARR_DYN_IDX)
+	end
+	if (flags & V2_FLG_BDA) ~= 0 then
+		// OpCapability Int64 (11)
+		_v2_hdr(state, spv.OP_CAPABILITY, 2)
+		_v2_write_word(state, SPV_CAP_INT64)
+
+		// OpCapability PhysicalStorageBufferAddresses (5347)
+		_v2_hdr(state, spv.OP_CAPABILITY, 2)
+		_v2_write_word(state, SPV_CAP_PHYS_STORAGE_BUF_ADDR)
+	end
+	if (flags & V2_FLG_BINDLESS) ~= 0 then
+		// OpExtension "SPV_EXT_descriptor_indexing" (8 words)
+		_v2_hdr(state, OP_EXTENSION, 8)
+		_v2_write_word(state, 0x5f565053)
+		_v2_write_word(state, 0x5f545845)
+		_v2_write_word(state, 0x63736564)
+		_v2_write_word(state, 0x74706972)
+		_v2_write_word(state, 0x695f726f)
+		_v2_write_word(state, 0x7865646e)
+		_v2_write_word(state, 0x00676e69)
+	end
+
+	// 3. OpExtInstImport "GLSL.std.450"
+	_v2_hdr(state, spv.OP_EXT_INST_IMPORT, 6)
+	_v2_write_word(state, ID_EXT_GLSL)
+	_v2_write_word(state, 0x4c534c47)
+	_v2_write_word(state, 0x6474732e)
+	_v2_write_word(state, 0x3035342e)
+	_v2_write_word(state, 0)
+
+	// 4. OpMemoryModel
+	_v2_hdr(state, spv.OP_MEMORY_MODEL, 3)
+	if (flags & V2_FLG_BDA) ~= 0 then
+		operand = SPV_ADDR_PHYS_STORAGE_BUF64
+	else
+		operand = spv.SPV_ADDR_LOGICAL
+	end
+	_v2_write_word(state, operand)
+	_v2_write_word(state, spv.SPV_MEM_GLSL450)
+
+	// 5. OpEntryPoint & 6. OpExecutionMode
+
+	// Count extra SPIR-V 1.5 global interface vars when bindless active
+	position = 0
+	value = flags
+	if (value & V2_FLG_BINDLESS) ~= 0 then
+		position = position + 3
+		if (value & V2_FLG_PC) ~= 0 then
+			position = position + 1
+		end
+		if state.shared_w ~= 0 then
+			position = position + 1
+		end
+		position = (position + buffers) + state.num_texs
+		if state.num_unifs ~= 0 then
+			position = position + 1
+		end
+	end
+	item = state.stage
+	if item == shir.SH_STAGE_COMPUTE then
+		_v2_hdr(state, spv.OP_ENTRY_POINT, (8 + position))
+		_v2_write_word(state, spv.SPV_EXEC_GLCOMP)
+		_v2_write_word(state, state.main_id)
+		_v2_write_word(state, 0x6e69616d)
+		_v2_write_word(state, 0)
+		_v2_write_word(state, ID_V_LOCAL_ID)
+		_v2_write_word(state, ID_V_WG_ID)
+		_v2_write_word(state, ID_V_GLOBAL_ID)
+	elseif item == shir.SH_STAGE_VERTEX then
+		limit = state.gfx_in
+		argument = 6 + position
+		if (limit & 1) ~= 0 then
+			argument = argument + 1
+		end
+		if (limit & 2) ~= 0 then
+			argument = argument + 1
+		end
+		if (limit & 4) ~= 0 then
+			argument = argument + 1
+		end
+		if (limit & 8) ~= 0 then
+			argument = argument + 1
+		end
+		_v2_hdr(state, spv.OP_ENTRY_POINT, argument)
+		_v2_write_word(state, spv.SPV_EXEC_VERTEX)
+		_v2_write_word(state, state.main_id)
+		_v2_write_word(state, 0x6e69616d)
+		_v2_write_word(state, 0)
+		_v2_write_word(state, ID_V_GL_PERV)
+		if (limit & 1) ~= 0 then
+			_v2_write_word(state, ID_V_IN_POS)
+		end
+		if (limit & 2) ~= 0 then
+			_v2_write_word(state, ID_V_IN_COL)
+		end
+		if (limit & 4) ~= 0 then
+			_v2_write_word(state, ID_V_IN_UV)
+		end
+		if (limit & 8) ~= 0 then
+			_v2_write_word(state, ID_V_INSTANCE_ID)
+		end
+	else
+		// Fragment
+		limit = state.num_mrts
+		if limit == 0 then
+			limit = 1
+		end
+		argument = ((5 + limit) + position) + state.gfx_in
+		if (flags & V2_FLG_PRIM_ID) ~= 0 then
+			argument = argument + 1
+		end
+		_v2_hdr(state, spv.OP_ENTRY_POINT, argument)
+		_v2_write_word(state, spv.SPV_EXEC_FRAGMENT)
+		_v2_write_word(state, state.main_id)
+		_v2_write_word(state, 0x6e69616d)
+		_v2_write_word(state, 0)
+		item = 0
+		while item < limit do
+			_v2_write_word(state, state.mrt_var_base + item)
+			item = item + 1
+		end
+		limit = state.gfx_in
+		item = 0
+		while item < limit do
+			_v2_write_word(state, ID_V_VAR0 + item)
+			item = item + 1
+		end
+		if (flags & V2_FLG_PRIM_ID) ~= 0 then
+			_v2_write_word(state, ID_V_PRIM_ID)
+		end
+	end
+
+	// Append SPIR-V 1.5 global interface vars to OpEntryPoint when bindless active
+	if position ~= 0 then
+		_v2_write_word(state, V2_ID_V_HEAP_BUFS)
+		_v2_write_word(state, V2_ID_V_HEAP_TEXS)
+		_v2_write_word(state, V2_ID_V_HEAP_SAMPS)
+		if (flags & V2_FLG_PC) ~= 0 then
+			_v2_write_word(state, ID_V_PC)
+		end
+		if state.shared_w ~= 0 then
+			_v2_write_word(state, ID_V_SHARED)
+		end
+		item = 0
+		while item < buffers do
+			_v2_write_word(state, state.buf_var_base + item)
+			item = item + 1
+		end
+		limit = state.num_texs
+		item = 0
+		while item < limit do
+			_v2_write_word(state, state.tex_var_base + item)
+			item = item + 1
+		end
+		if state.num_unifs ~= 0 then
+			_v2_write_word(state, V2_ID_V_UNIF_SSBO)
+		end
+	end
+
+	// OpExecutionMode
+	item = state.stage
+	if item == shir.SH_STAGE_COMPUTE then
+		_v2_hdr(state, spv.OP_EXECUTION_MODE, 6)
+		_v2_write_word(state, state.main_id)
+		_v2_write_word(state, SPV_MODE_LOCAL_SIZE)
+		_v2_write_word(state, ir.local_x)
+		_v2_write_word(state, ir.local_y)
+		_v2_write_word(state, ir.local_z)
+	elseif item == shir.SH_STAGE_FRAGMENT then
+		_v2_hdr(state, spv.OP_EXECUTION_MODE, 3)
+		_v2_write_word(state, state.main_id)
+		_v2_write_word(state, spv.SPV_MODE_ORIGIN_UPPER_LEFT)
+	end
+
+	// 7. Annotations (OpDecorate / OpMemberDecorate)
+	item = state.stage
+	if item == shir.SH_STAGE_COMPUTE then
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, ID_V_LOCAL_ID)
+		_v2_write_word(state, spv.SPV_DEC_BUILTIN)
+		_v2_write_word(state, SPV_BUILTIN_LOCAL_ID)
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, ID_V_WG_ID)
+		_v2_write_word(state, spv.SPV_DEC_BUILTIN)
+		_v2_write_word(state, SPV_BUILTIN_WG_ID)
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, ID_V_GLOBAL_ID)
+		_v2_write_word(state, spv.SPV_DEC_BUILTIN)
+		_v2_write_word(state, SPV_BUILTIN_GLOBAL_ID)
+	elseif item == shir.SH_STAGE_VERTEX then
+		_v2_hdr(state, spv.OP_DECORATE, 3)
+		_v2_write_word(state, ID_T_GL_PERV)
+		_v2_write_word(state, spv.SPV_DEC_BLOCK)
+		_v2_hdr(state, spv.OP_MEMBER_DECORATE, 5)
+		_v2_write_word(state, ID_T_GL_PERV)
+		_v2_write_word(state, 0)
+		_v2_write_word(state, spv.SPV_DEC_BUILTIN)
+		_v2_write_word(state, spv.SPV_BUILTIN_POSITION)
+		limit = state.gfx_in
+		position = 0
+		while position < 3 do
+			if (limit & 1) ~= 0 then
+				_v2_hdr(state, spv.OP_DECORATE, 4)
+				_v2_write_word(state, ID_V_IN_POS + position)
+				_v2_write_word(state, spv.SPV_DEC_LOCATION)
+				_v2_write_word(state, position)
+			end
+			limit = limit >> 1
+			position = position + 1
+		end
+		if (state.gfx_in & 8) ~= 0 then
+			_v2_hdr(state, spv.OP_DECORATE, 4)
+			_v2_write_word(state, ID_V_INSTANCE_ID)
+			_v2_write_word(state, spv.SPV_DEC_BUILTIN)
+			_v2_write_word(state, SPV_BUILTIN_INSTANCE_INDEX)
+		end
+	else
+		// Fragment MRT Locations (unbounded!)
+		limit = state.num_mrts
+		if limit == 0 then
+			limit = 1
+		end
+		position = 0
+		while position < limit do
+			_v2_hdr(state, spv.OP_DECORATE, 4)
+			_v2_write_word(state, state.mrt_var_base + position)
+			_v2_write_word(state, spv.SPV_DEC_LOCATION)
+			_v2_write_word(state, position)
+			position = position + 1
+		end
+		limit = state.gfx_in
+		position = 0
+		while position < limit do
+			_v2_hdr(state, spv.OP_DECORATE, 4)
+			_v2_write_word(state, ID_V_VAR0 + position)
+			_v2_write_word(state, spv.SPV_DEC_LOCATION)
+			_v2_write_word(state, position)
+			position = position + 1
+		end
+		if (flags & V2_FLG_PRIM_ID) ~= 0 then
+			_v2_hdr(state, spv.OP_DECORATE, 4)
+			_v2_write_word(state, ID_V_PRIM_ID)
+			_v2_write_word(state, spv.SPV_DEC_BUILTIN)
+			_v2_write_word(state, SPV_BUILTIN_PRIMITIVE_ID)
+			_v2_hdr(state, spv.OP_DECORATE, 3)
+			_v2_write_word(state, ID_V_PRIM_ID)
+			_v2_write_word(state, SPV_DEC_FLAT)
+		end
+	end
+
+	// NonUniform decorations for all divergent bindless SSA IDs
+	limit = state.nonunif_cnt
+	position = 0
+	while position < limit do
+		_v2_hdr(state, spv.OP_DECORATE, 3)
+		_v2_write_word(state, state.nonunif_base + position)
+		_v2_write_word(state, SPV_DEC_NON_UNIFORM)
+		position = position + 1
+	end
+
+	// SSBO block & ArrayStride decorations (needed if bindless or num_bufs > 0 or num_unifs > 0)
+	if (((flags & V2_FLG_BINDLESS) | buffers) | state.num_unifs) ~= 0 then
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, ID_T_RTARR)
+		_v2_write_word(state, SPV_DEC_ARRAY_STRIDE)
+		_v2_write_word(state, 4)
+		_v2_hdr(state, spv.OP_DECORATE, 3)
+		_v2_write_word(state, ID_T_SSBO_BLK)
+		if (flags & V2_FLG_BINDLESS) ~= 0 then
+			operand = spv.SPV_DEC_BLOCK
+		else
+			operand = SPV_DEC_BUFFER_BLOCK
+		end
+		_v2_write_word(state, operand)
+		_v2_hdr(state, spv.OP_MEMBER_DECORATE, 5)
+		_v2_write_word(state, ID_T_SSBO_BLK)
+		_v2_write_word(state, 0)
+		_v2_write_word(state, spv.SPV_DEC_OFFSET)
+		_v2_write_word(state, 0)
+	end
+
+	// Bindless heap Set 0 Binding 0/1/2 decorations
+	buffer_base = 0
+	if (flags & V2_FLG_BINDLESS) ~= 0 then
+		// Binding 0: Storage buffer heap
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, V2_ID_V_HEAP_BUFS)
+		_v2_write_word(state, SPV_DEC_DESC_SET)
+		_v2_write_word(state, 0)
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, V2_ID_V_HEAP_BUFS)
+		_v2_write_word(state, SPV_DEC_BINDING)
+		_v2_write_word(state, 0)
+
+		// Binding 1: Texture2D heap
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, V2_ID_V_HEAP_TEXS)
+		_v2_write_word(state, SPV_DEC_DESC_SET)
+		_v2_write_word(state, 0)
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, V2_ID_V_HEAP_TEXS)
+		_v2_write_word(state, SPV_DEC_BINDING)
+		_v2_write_word(state, 1)
+
+		// Binding 2: Sampler heap
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, V2_ID_V_HEAP_SAMPS)
+		_v2_write_word(state, SPV_DEC_DESC_SET)
+		_v2_write_word(state, 0)
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, V2_ID_V_HEAP_SAMPS)
+		_v2_write_word(state, SPV_DEC_BINDING)
+		_v2_write_word(state, 2)
+		buffer_base = 3
+	end
+
+	// Bound storage buffer decorations (unbounded!)
+	item = 0
+	while item < buffers do
+		limit = state.buf_var_base + item
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, limit)
+		_v2_write_word(state, SPV_DEC_DESC_SET)
+		_v2_write_word(state, 0)
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, limit)
+		_v2_write_word(state, SPV_DEC_BINDING)
+		_v2_write_word(state, buffer_base + item)
+		item = item + 1
+	end
+	buffer_base = buffer_base + buffers
+
+	// Bound texture decorations (unbounded!)
+	position = state.num_texs
+	item = 0
+	while item < position do
+		limit = state.tex_var_base + item
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, limit)
+		_v2_write_word(state, SPV_DEC_DESC_SET)
+		_v2_write_word(state, 0)
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, limit)
+		_v2_write_word(state, SPV_DEC_BINDING)
+		_v2_write_word(state, buffer_base + item)
+		item = item + 1
+	end
+	buffer_base = buffer_base + position
+
+	// Unbounded uniform buffer decorations (if num_unifs > 0)
+	if state.num_unifs ~= 0 then
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, V2_ID_V_UNIF_SSBO)
+		_v2_write_word(state, SPV_DEC_DESC_SET)
+		_v2_write_word(state, 0)
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, V2_ID_V_UNIF_SSBO)
+		_v2_write_word(state, SPV_DEC_BINDING)
+		_v2_write_word(state, buffer_base)
+	end
+
+	// PushConstant block decorations (if V2_FLG_PC)
+	if (flags & V2_FLG_PC) ~= 0 then
+		_v2_hdr(state, spv.OP_DECORATE, 4)
+		_v2_write_word(state, ID_T_U32_16)
+		_v2_write_word(state, SPV_DEC_ARRAY_STRIDE)
+		_v2_write_word(state, 4)
+		_v2_hdr(state, spv.OP_DECORATE, 3)
+		_v2_write_word(state, ID_T_PC_BLK)
+		_v2_write_word(state, spv.SPV_DEC_BLOCK)
+		_v2_hdr(state, spv.OP_MEMBER_DECORATE, 5)
+		_v2_write_word(state, ID_T_PC_BLK)
+		_v2_write_word(state, 0)
+		_v2_write_word(state, spv.SPV_DEC_OFFSET)
+		_v2_write_word(state, 0)
+	end
+
+	// BDA block decorations (if V2_FLG_BDA)
+	if (flags & V2_FLG_BDA) ~= 0 then
+		_v2_hdr(state, spv.OP_DECORATE, 3)
+		_v2_write_word(state, V2_ID_T_BDA_BLK)
+		_v2_write_word(state, spv.SPV_DEC_BLOCK)
+		_v2_hdr(state, spv.OP_MEMBER_DECORATE, 5)
+		_v2_write_word(state, V2_ID_T_BDA_BLK)
+		_v2_write_word(state, 0)
+		_v2_write_word(state, spv.SPV_DEC_OFFSET)
+		_v2_write_word(state, 0)
+	end
+
+	// 8. Types, Constants & Global Variables
+	_v2_hdr(state, spv.OP_TYPE_VOID, 2)
+	_v2_write_word(state, ID_T_VOID)
+	_v2_hdr(state, spv.OP_TYPE_FUNCTION, 3)
+	_v2_write_word(state, ID_T_FN)
+	_v2_write_word(state, ID_T_VOID)
+	_v2_hdr(state, OP_TYPE_BOOL, 2)
+	_v2_write_word(state, ID_T_BOOL)
+	_v2_hdr(state, spv.OP_TYPE_INT, 4)
+	_v2_write_word(state, ID_T_U32)
+	_v2_write_word(state, 32)
+	_v2_write_word(state, 0)
+	_v2_hdr(state, spv.OP_TYPE_INT, 4)
+	_v2_write_word(state, ID_T_S32)
+	_v2_write_word(state, 32)
+	_v2_write_word(state, 1)
+	_v2_hdr(state, spv.OP_TYPE_FLOAT, 3)
+	_v2_write_word(state, ID_T_F32)
+	_v2_write_word(state, 32)
+	_v2_hdr(state, spv.OP_TYPE_VECTOR, 4)
+	_v2_write_word(state, ID_T_UVEC3)
+	_v2_write_word(state, ID_T_U32)
+	_v2_write_word(state, 3)
+	_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+	_v2_write_word(state, ID_PTR_IN_UV3)
+	_v2_write_word(state, spv.SPV_SC_INPUT)
+	_v2_write_word(state, ID_T_UVEC3)
+	_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+	_v2_write_word(state, ID_PTR_FN_U32)
+	_v2_write_word(state, spv.SPV_SC_FUNCTION)
+	_v2_write_word(state, ID_T_U32)
+
+	// Built-in constants %20=16, %21=0, %22=2, %23=31, %24=1.0f
+	_v2_hdr(state, spv.OP_CONSTANT, 4)
+	_v2_write_word(state, ID_T_U32)
+	_v2_write_word(state, ID_C_16)
+	_v2_write_word(state, 16)
+	_v2_hdr(state, spv.OP_CONSTANT, 4)
+	_v2_write_word(state, ID_T_U32)
+	_v2_write_word(state, ID_C_0)
+	_v2_write_word(state, 0)
+	_v2_hdr(state, spv.OP_CONSTANT, 4)
+	_v2_write_word(state, ID_T_U32)
+	_v2_write_word(state, ID_C_2)
+	_v2_write_word(state, 2)
+	_v2_hdr(state, spv.OP_CONSTANT, 4)
+	_v2_write_word(state, ID_T_U32)
+	_v2_write_word(state, ID_C_31)
+	_v2_write_word(state, 31)
+	_v2_hdr(state, spv.OP_CONSTANT, 4)
+	_v2_write_word(state, ID_T_F32)
+	_v2_write_word(state, ID_C_F1)
+	_v2_write_word(state, 0x3f800000)
+
+	// SSBO types (if bindless or num_bufs > 0 or num_unifs > 0)
+	if (((flags & V2_FLG_BINDLESS) | buffers) | state.num_unifs) ~= 0 then
+		_v2_hdr(state, OP_TYPE_RUNTIME_ARRAY, 3)
+		_v2_write_word(state, ID_T_RTARR)
+		_v2_write_word(state, ID_T_U32)
+		_v2_hdr(state, spv.OP_TYPE_STRUCT, 3)
+		_v2_write_word(state, ID_T_SSBO_BLK)
+		_v2_write_word(state, ID_T_RTARR)
+		limit = spv.SPV_SC_UNIFORM
+		if (flags & V2_FLG_BINDLESS) ~= 0 then
+			limit = SPV_SC_STORAGE_BUFFER
+		end
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, ID_PTR_UNI_BLK)
+		_v2_write_word(state, limit)
+		_v2_write_word(state, ID_T_SSBO_BLK)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, ID_PTR_UNI_U32)
+		_v2_write_word(state, limit)
+		_v2_write_word(state, ID_T_U32)
+	end
+
+	// PushConstant types (if V2_FLG_PC)
+	if (flags & V2_FLG_PC) ~= 0 then
+		item = state.pc_words
+		if item < 16 then
+			item = 16
+		end
+		_v2_hdr(state, spv.OP_CONSTANT, 4)
+		_v2_write_word(state, ID_T_U32)
+		_v2_write_word(state, ID_C_UNIF_LEN)
+		_v2_write_word(state, item)
+		_v2_hdr(state, OP_TYPE_ARRAY, 4)
+		_v2_write_word(state, ID_T_U32_16)
+		_v2_write_word(state, ID_T_U32)
+		_v2_write_word(state, ID_C_UNIF_LEN)
+		_v2_hdr(state, spv.OP_TYPE_STRUCT, 3)
+		_v2_write_word(state, ID_T_PC_BLK)
+		_v2_write_word(state, ID_T_U32_16)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, ID_PTR_PC_BLK)
+		_v2_write_word(state, spv.SPV_SC_PUSH_CONSTANT)
+		_v2_write_word(state, ID_T_PC_BLK)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, ID_PTR_PC_U32)
+		_v2_write_word(state, spv.SPV_SC_PUSH_CONSTANT)
+		_v2_write_word(state, ID_T_U32)
+	end
+
+	// Vec4 / Vec2 / Image / Sampler types
+	if (((flags & (V2_FLG_BINDLESS | V2_FLG_PACK4X8)) | state.stage) | state.num_texs) ~= 0 then
+		_v2_hdr(state, spv.OP_TYPE_VECTOR, 4)
+		_v2_write_word(state, ID_T_FVEC4)
+		_v2_write_word(state, ID_T_F32)
+		_v2_write_word(state, 4)
+	end
+	if ((flags & (V2_FLG_BINDLESS | V2_FLG_F16)) | state.num_texs) ~= 0 then
+		_v2_hdr(state, spv.OP_TYPE_VECTOR, 4)
+		_v2_write_word(state, ID_T_FVEC2)
+		_v2_write_word(state, ID_T_F32)
+		_v2_write_word(state, 2)
+	end
+	if ((flags & V2_FLG_BINDLESS) | state.num_texs) ~= 0 then
+		_v2_hdr(state, OP_TYPE_IMAGE, 9)
+		_v2_write_word(state, ID_T_IMG2D)
+		_v2_write_word(state, ID_T_F32)
+		_v2_write_word(state, 1)
+		_v2_write_word(state, 0)
+		_v2_write_word(state, 0)
+		_v2_write_word(state, 0)
+		_v2_write_word(state, 1)
+		_v2_write_word(state, 0)
+		_v2_hdr(state, OP_TYPE_SAMPLED_IMAGE, 3)
+		_v2_write_word(state, ID_T_SAMPIMG)
+		_v2_write_word(state, ID_T_IMG2D)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, ID_PTR_UC_SIMG)
+		_v2_write_word(state, spv.SPV_SC_UNIFORM_CONSTANT)
+		_v2_write_word(state, ID_T_SAMPIMG)
+	end
+
+	// Bindless RuntimeArray Heap types (if V2_FLG_BINDLESS)
+	if (flags & V2_FLG_BINDLESS) ~= 0 then
+		// StorageBuffer heap
+		_v2_hdr(state, OP_TYPE_RUNTIME_ARRAY, 3)
+		_v2_write_word(state, V2_ID_T_HEAP_BUFS)
+		_v2_write_word(state, ID_T_SSBO_BLK)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, V2_ID_PTR_SB_HBUFS)
+		_v2_write_word(state, SPV_SC_STORAGE_BUFFER)
+		_v2_write_word(state, V2_ID_T_HEAP_BUFS)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, V2_ID_PTR_SB_U32)
+		_v2_write_word(state, SPV_SC_STORAGE_BUFFER)
+		_v2_write_word(state, ID_T_U32)
+
+		// Texture2D heap
+		_v2_hdr(state, OP_TYPE_RUNTIME_ARRAY, 3)
+		_v2_write_word(state, V2_ID_T_HEAP_TEXS)
+		_v2_write_word(state, ID_T_IMG2D)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, V2_ID_PTR_UC_HTEXS)
+		_v2_write_word(state, spv.SPV_SC_UNIFORM_CONSTANT)
+		_v2_write_word(state, V2_ID_T_HEAP_TEXS)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, V2_ID_PTR_UC_IMG2D)
+		_v2_write_word(state, spv.SPV_SC_UNIFORM_CONSTANT)
+		_v2_write_word(state, ID_T_IMG2D)
+
+		// Sampler heap
+		_v2_hdr(state, OP_TYPE_SAMPLER, 2)
+		_v2_write_word(state, V2_ID_T_SAMPLER)
+		_v2_hdr(state, OP_TYPE_RUNTIME_ARRAY, 3)
+		_v2_write_word(state, V2_ID_T_HEAP_SAMPS)
+		_v2_write_word(state, V2_ID_T_SAMPLER)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, V2_ID_PTR_UC_HSAMPS)
+		_v2_write_word(state, spv.SPV_SC_UNIFORM_CONSTANT)
+		_v2_write_word(state, V2_ID_T_HEAP_SAMPS)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, V2_ID_PTR_UC_SAMP)
+		_v2_write_word(state, spv.SPV_SC_UNIFORM_CONSTANT)
+		_v2_write_word(state, V2_ID_T_SAMPLER)
+	end
+
+	// BDA types & u64 constant 32 (if V2_FLG_BDA)
+	if (flags & V2_FLG_BDA) ~= 0 then
+		_v2_hdr(state, spv.OP_TYPE_INT, 4)
+		_v2_write_word(state, V2_ID_T_U64)
+		_v2_write_word(state, 64)
+		_v2_write_word(state, 0)
+		_v2_hdr(state, spv.OP_TYPE_STRUCT, 3)
+		_v2_write_word(state, V2_ID_T_BDA_BLK)
+		_v2_write_word(state, ID_T_U32)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, V2_ID_PTR_PSB_BLK)
+		_v2_write_word(state, SPV_SC_PHYS_STORAGE_BUF)
+		_v2_write_word(state, V2_ID_T_BDA_BLK)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, V2_ID_PTR_PSB_U32)
+		_v2_write_word(state, SPV_SC_PHYS_STORAGE_BUF)
+		_v2_write_word(state, ID_T_U32)
+		_v2_hdr(state, spv.OP_CONSTANT, 5)
+		_v2_write_word(state, V2_ID_T_U64)
+		_v2_write_word(state, V2_ID_C_U64_32)
+		_v2_write_word(state, 32)
+		_v2_write_word(state, 0)
+	end
+
+	// Graphics pointer types (if stage != COMPUTE)
+	item = state.stage
+	if item ~= shir.SH_STAGE_COMPUTE then
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, ID_PTR_OUT_FV4)
+		_v2_write_word(state, spv.SPV_SC_OUTPUT)
+		_v2_write_word(state, ID_T_FVEC4)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, ID_PTR_IN_FV4)
+		_v2_write_word(state, spv.SPV_SC_INPUT)
+		_v2_write_word(state, ID_T_FVEC4)
+		if item == shir.SH_STAGE_VERTEX then
+			_v2_hdr(state, spv.OP_TYPE_STRUCT, 3)
+			_v2_write_word(state, ID_T_GL_PERV)
+			_v2_write_word(state, ID_T_FVEC4)
+			_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+			_v2_write_word(state, ID_PTR_OUT_GLP)
+			_v2_write_word(state, spv.SPV_SC_OUTPUT)
+			_v2_write_word(state, ID_T_GL_PERV)
+			if (state.gfx_in & 8) ~= 0 then
+				_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+				_v2_write_word(state, ID_VS_PTR_IN_U32)
+				_v2_write_word(state, spv.SPV_SC_INPUT)
+				_v2_write_word(state, ID_T_U32)
+			end
+		else
+			// Fragment optional Input u32 (PrimID) + Output u32 (R32U MRT)
+			_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+			_v2_write_word(state, ID_PTR_OUT_U32)
+			_v2_write_word(state, spv.SPV_SC_OUTPUT)
+			_v2_write_word(state, ID_T_U32)
+			if (flags & V2_FLG_PRIM_ID) ~= 0 then
+				_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+				_v2_write_word(state, ID_PTR_IN_U32)
+				_v2_write_word(state, spv.SPV_SC_INPUT)
+				_v2_write_word(state, ID_T_U32)
+			end
+		end
+	end
+
+	// Reverse the tail pairs before expanding them forward into OpConstant
+	// instructions. The reserved function words keep unread pairs out of reach.
+	local count = state.num_consts as u64
+	if count == 0 then
+		state.const_off = 1
+	elseif state.err == 0 then
+		if state.out_words + count * 4 + 16 > state.out_cap then
+			state.err = 1
+			return
+		end
+		local words = state.out_buf as *u32
+		local first = state.out_cap - count * 2
+		local last = state.out_cap - 2
+		while first < last do
+			local literal = words[first]
+			local type_id = words[first + 1]
+			words[first] = words[last]
+			words[first + 1] = words[last + 1]
+			words[last] = literal
+			words[last + 1] = type_id
+			first = first + 2
+			last = last - 2
+		end
+		state.const_off = state.out_words
+		first = state.out_cap - count * 2
+		item = 0
+		while item < state.num_consts do
+			_v2_hdr(state, spv.OP_CONSTANT, 4)
+			_v2_write_word(state, words[first + 1])
+			_v2_write_word(state, V2_ID_CONST_BASE + item)
+			_v2_write_word(state, words[first])
+			first = first + 2
+			item = item + 1
+		end
+	end
+
+	// Workgroup shared memory (if shared_w > 0)
+	value = state.shared_w
+	if value ~= 0 then
+		limit = _v2_intern_const(state, value, ID_T_U32)
+		_v2_hdr(state, OP_TYPE_ARRAY, 4)
+		_v2_write_word(state, ID_T_SH_ARR)
+		_v2_write_word(state, ID_T_U32)
+		_v2_write_word(state, limit)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, ID_PTR_WG_ARR)
+		_v2_write_word(state, SPV_SC_WORKGROUP)
+		_v2_write_word(state, ID_T_SH_ARR)
+		_v2_hdr(state, spv.OP_TYPE_POINTER, 4)
+		_v2_write_word(state, ID_PTR_WG_U32)
+		_v2_write_word(state, SPV_SC_WORKGROUP)
+		_v2_write_word(state, ID_T_U32)
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_WG_ARR)
+		_v2_write_word(state, ID_V_SHARED)
+		_v2_write_word(state, SPV_SC_WORKGROUP)
+	end
+
+	// Stage global interface OpVariables
+	item = state.stage
+	if item == shir.SH_STAGE_COMPUTE then
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_IN_UV3)
+		_v2_write_word(state, ID_V_LOCAL_ID)
+		_v2_write_word(state, spv.SPV_SC_INPUT)
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_IN_UV3)
+		_v2_write_word(state, ID_V_WG_ID)
+		_v2_write_word(state, spv.SPV_SC_INPUT)
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_IN_UV3)
+		_v2_write_word(state, ID_V_GLOBAL_ID)
+		_v2_write_word(state, spv.SPV_SC_INPUT)
+	elseif item == shir.SH_STAGE_VERTEX then
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_OUT_GLP)
+		_v2_write_word(state, ID_V_GL_PERV)
+		_v2_write_word(state, spv.SPV_SC_OUTPUT)
+		limit = state.gfx_in
+		position = 0
+		while position < 3 do
+			if (limit & 1) ~= 0 then
+				_v2_hdr(state, spv.OP_VARIABLE, 4)
+				_v2_write_word(state, ID_PTR_IN_FV4)
+				_v2_write_word(state, ID_V_IN_POS + position)
+				_v2_write_word(state, spv.SPV_SC_INPUT)
+			end
+			limit = limit >> 1
+			position = position + 1
+		end
+		if (state.gfx_in & 8) ~= 0 then
+			_v2_hdr(state, spv.OP_VARIABLE, 4)
+			_v2_write_word(state, ID_VS_PTR_IN_U32)
+			_v2_write_word(state, ID_V_INSTANCE_ID)
+			_v2_write_word(state, spv.SPV_SC_INPUT)
+		end
+	else
+		// Fragment MRT OpVariables (unbounded!)
+		limit = state.num_mrts
+		if limit == 0 then
+			limit = 1
+		end
+		position = 0
+		while position < limit do
+			local format = shir.SH_MRT_FMT_RGBA_F16 as u32
+			if position < 16 then
+				format = ((state.mrt_fmts >> ((position as u64) * 4)) as u32) & 0xf
+			end
+			item = ID_PTR_OUT_FV4
+			if format == shir.SH_MRT_FMT_R32U then
+				item = ID_PTR_OUT_U32
+			end
+			_v2_hdr(state, spv.OP_VARIABLE, 4)
+			_v2_write_word(state, item)
+			_v2_write_word(state, state.mrt_var_base + position)
+			_v2_write_word(state, spv.SPV_SC_OUTPUT)
+			position = position + 1
+		end
+		limit = state.gfx_in
+		position = 0
+		while position < limit do
+			_v2_hdr(state, spv.OP_VARIABLE, 4)
+			_v2_write_word(state, ID_PTR_IN_FV4)
+			_v2_write_word(state, ID_V_VAR0 + position)
+			_v2_write_word(state, spv.SPV_SC_INPUT)
+			position = position + 1
+		end
+		if (flags & V2_FLG_PRIM_ID) ~= 0 then
+			_v2_hdr(state, spv.OP_VARIABLE, 4)
+			_v2_write_word(state, ID_PTR_IN_U32)
+			_v2_write_word(state, ID_V_PRIM_ID)
+			_v2_write_word(state, spv.SPV_SC_INPUT)
+		end
+	end
+
+	// Bindless Heap OpVariables (Set 0 Binding 0/1/2)
+	if (flags & V2_FLG_BINDLESS) ~= 0 then
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, V2_ID_PTR_SB_HBUFS)
+		_v2_write_word(state, V2_ID_V_HEAP_BUFS)
+		_v2_write_word(state, SPV_SC_STORAGE_BUFFER)
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, V2_ID_PTR_UC_HTEXS)
+		_v2_write_word(state, V2_ID_V_HEAP_TEXS)
+		_v2_write_word(state, spv.SPV_SC_UNIFORM_CONSTANT)
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, V2_ID_PTR_UC_HSAMPS)
+		_v2_write_word(state, V2_ID_V_HEAP_SAMPS)
+		_v2_write_word(state, spv.SPV_SC_UNIFORM_CONSTANT)
+	end
+
+	// PushConstant OpVariable
+	if (flags & V2_FLG_PC) ~= 0 then
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_PC_BLK)
+		_v2_write_word(state, ID_V_PC)
+		_v2_write_word(state, spv.SPV_SC_PUSH_CONSTANT)
+	end
+
+	// Bound storage buffer OpVariables (unbounded)
+	limit = spv.SPV_SC_UNIFORM
+	if (flags & V2_FLG_BINDLESS) ~= 0 then
+		limit = SPV_SC_STORAGE_BUFFER
+	end
+	item = 0
+	while item < buffers do
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_UNI_BLK)
+		_v2_write_word(state, state.buf_var_base + item)
+		_v2_write_word(state, limit)
+		item = item + 1
+	end
+
+	// Bound texture OpVariables (unbounded)
+	position = state.num_texs
+	item = 0
+	while item < position do
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_UC_SIMG)
+		_v2_write_word(state, state.tex_var_base + item)
+		_v2_write_word(state, spv.SPV_SC_UNIFORM_CONSTANT)
+		item = item + 1
+	end
+
+	// Unbounded uniform SSBO OpVariable (if num_unifs > 0)
+	if state.num_unifs ~= 0 then
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_UNI_BLK)
+		_v2_write_word(state, V2_ID_V_UNIF_SSBO)
+		_v2_write_word(state, limit)
+	end
+end
+
+export function lower_v2(desc: *const shir.ShaderLowerDesc): i64
+	local context: SpvCtx2 = { ..0 }
+	local state = &context
+	local control: [shir.SH_CF_MAX_DEPTH]SpvCfEntry
+	local mask: u32
+	local dst: u32
+	local op_count: u64
+	local value: u32
+	local result: u32
+	local operand: u32
+	local src0: u32
+	local cursor: u32
+	local index: u64
+	local op_flags: u32
+	local src1: u32
+	local immediate: u32
+	local id0: u32
+	local id1: u32
+	local id2: u32
+	local id3: u32
+	local id4: u32
+
+	if (desc as u64) == 0 then
+		return -1
+	end
+	if desc.ir_ptr == 0 or desc.out_buf == 0 then
+		return -1
+	end
+	state.out_buf = desc.out_buf
+	state.out_cap = desc.out_cap / 4
+	if state.out_cap < 64 then
+		return -2
+	end
+	local ir = desc.ir_ptr as *const shir.ShaderIr2
+	if ir.magic ~= shir.SHIR_V2_MAGIC or (ir.stage as u32) >= shir.SH_STAGE_COUNT then
+		return -1
+	end
+	if ir.ops == 0 or ir.count == 0 then
+		return -1
+	end
+	local operations = ir.ops as *const shir.ShaderIrOp2
+	op_count = ir.count
+	local artifact = desc.artifact as *shir.ShaderArtifact
+	state.stage = ir.stage as u32
+	state.max_vreg = ir.max_vreg
+	state.num_bufs = ir.num_bufs
+	state.num_unifs = ir.num_unifs
+	state.num_texs = ir.num_texs
+	state.num_mrts = ir.num_mrts
+	state.mrt_fmts = ir.mrt_fmts
+	state.shared_w = (ir.shared_bytes + 3) >> 2
+	value = (ir.push_const_bytes + 3) >> 2
+	state.pc_words = value
+	mask = 0
+	if value ~= 0 then
+		mask = mask | V2_FLG_PC
+	end
+	if ((ir.flags as u32) & shir.SHIR_FLG_BINDLESS) ~= 0 then
+		mask = mask | V2_FLG_BINDLESS
+	end
+	state.flags = mask
+
+	// Deeper control flow uses caller storage, not a fixed depth limit.
+	if ir.cf_max_depth <= shir.SH_CF_MAX_DEPTH then
+		state.cf_stack = &control[0] as u64
+		state.cf_cap = shir.SH_CF_MAX_DEPTH
+	else
+		local available = desc.scratch_bytes / (sizeof(SpvCfEntry) as u64)
+		if desc.scratch == 0 or available < (ir.cf_max_depth as u64) then
+			return -2
+		end
+		state.cf_stack = desc.scratch
+		state.cf_cap = available as u32
+	end
+	if _v2_pass0(state, ir) == 0 then
+		return -1
+	end
+
+	// Reserve contiguous variable and NonUniform ID ranges before the entry point.
+	value = state.num_consts + V2_ID_CONST_BASE
+	state.buf_var_base = value
+	value = value + state.num_bufs
+	state.tex_var_base = value
+	value = value + state.num_texs
+	state.mrt_var_base = value
+	if state.stage == shir.SH_STAGE_FRAGMENT then
+		mask = state.num_mrts
+		if mask == 0 then
+			mask = 1
+		end
+		value = value + mask
+	end
+	state.nonunif_base = value
+	state.nonunif_cur = value
+	value = value + state.nonunif_cnt
+	state.main_id = value
+	value = value + 1
+	state.entry_lbl = value
+	value = value + 1
+	state.vreg_base = value
+	state.next_id = (value + state.max_vreg) + 1
+	_v2_emit_preamble(state, ir)
+	_v2_hdr(state, spv.OP_FUNCTION, 5)
+	_v2_write_word(state, ID_T_VOID)
+	_v2_write_word(state, state.main_id)
+	_v2_write_word(state, spv.SPV_FC_NONE)
+	_v2_write_word(state, ID_T_FN)
+	_v2_hdr(state, spv.OP_LABEL, 2)
+	_v2_write_word(state, state.entry_lbl)
+	dst = state.max_vreg
+	src0 = state.vreg_base
+	cursor = 0
+	while cursor <= dst do
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_FN_U32)
+		_v2_write_word(state, src0 + cursor)
+		_v2_write_word(state, spv.SPV_SC_FUNCTION)
+		cursor = cursor + 1
+	end
+	if (state.flags & V2_FLG_ATOM_F32) ~= 0 then
+		state.cas_tmp_id = _v2_new_id(state)
+		_v2_hdr(state, spv.OP_VARIABLE, 4)
+		_v2_write_word(state, ID_PTR_FN_U32)
+		_v2_write_word(state, state.cas_tmp_id)
+		_v2_write_word(state, spv.SPV_SC_FUNCTION)
+	end
+	cursor = 0
+	while cursor <= dst do
+		_v2_store_vreg(state, cursor, ID_C_0)
+		cursor = cursor + 1
+	end
+	local entries = state.cf_stack as *SpvCfEntry
+	index = 0
+	while true do
+		if state.err ~= 0 then
+			return -2
+		end
+		if index >= op_count then
+			return -1
+		end
+		local current = &operations[index]
+		operand = current.op as u32
+		dst = current.dst
+		src0 = current.src0
+		op_flags = current.flags as u32
+		src1 = current.src1
+		immediate = current.imm32
+		index = index + 1
+		match operand
+			when shir.SH_OP_END then
+				break
+			when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
+				continue
+			when shir.SH_OP_DISCARD then
+				_v2_hdr(state, spv.OP_KILL, 1)
+				src1 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, src1)
+			when shir.SH_OP_MOV_IMM then
+				_v2_store_vreg(state, dst, _v2_intern_const(state, immediate, ID_T_U32))
+			when shir.SH_OP_MOV_REG then
+				_v2_store_vreg(state, dst, _v2_load_vreg(state, src0))
+			when shir.SH_OP_MOV_UNIFORM then
+				id0 = _v2_intern_const(state, src0, ID_T_U32)
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 6)
+				_v2_write_word(state, ID_PTR_UNI_U32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, V2_ID_V_UNIF_SSBO)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id0)
+				id0 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LOAD, 4)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_store_vreg(state, dst, id0)
+			when shir.SH_OP_MOV_SYS then
+				if src0 == shir.SH_SYS_PRIM_ID or src0 == shir.SH_SYS_INSTANCE_ID then
+					if src0 == shir.SH_SYS_PRIM_ID then
+						value = ID_V_PRIM_ID
+					else
+						value = ID_V_INSTANCE_ID
+					end
+					id1 = value
+					id0 = _v2_new_id(state)
+					_v2_hdr(state, spv.OP_LOAD, 4)
+					_v2_write_word(state, ID_T_U32)
+					_v2_write_word(state, id0)
+					_v2_write_word(state, id1)
+					_v2_store_vreg(state, dst, id0)
+					continue
+				end
+				if src0 >= shir.SH_SYS_IN_POS_X then
+					value = src0 - shir.SH_SYS_IN_POS_X
+					id0 = value & 3
+					id1 = (value >> 2) + ID_V_IN_POS
+					id2 = _v2_new_id(state)
+					_v2_hdr(state, spv.OP_LOAD, 4)
+					_v2_write_word(state, ID_T_FVEC4)
+					_v2_write_word(state, id2)
+					_v2_write_word(state, id1)
+					id3 = _v2_new_id(state)
+					_v2_hdr(state, spv.OP_COMPOSITE_EXTRACT, 5)
+					_v2_write_word(state, ID_T_F32)
+					_v2_write_word(state, id3)
+					_v2_write_word(state, id2)
+					_v2_write_word(state, id0)
+					_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id3))
+					continue
+				end
+				value = ID_V_LOCAL_ID
+				mask = src0
+				if src0 >= 3 then
+					value = ID_V_WG_ID
+					mask = src0 - 3
+					if src0 >= 6 then
+						value = ID_V_GLOBAL_ID
+						mask = src0 - 6
+					end
+				end
+				id0 = value
+				id1 = mask
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LOAD, 4)
+				_v2_write_word(state, ID_T_UVEC3)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id0)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_COMPOSITE_EXTRACT, 5)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id1)
+				_v2_store_vreg(state, dst, id3)
+			when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32 then
+				match operand
+					when shir.SH_OP_ADD_U32 then
+						value = OP_IADD
+					when shir.SH_OP_SUB_U32 then
+						value = OP_ISUB
+					when shir.SH_OP_MUL_U32 then
+						value = OP_IMUL
+					when shir.SH_OP_AND_U32 then
+						value = OP_BITWISE_AND
+					when shir.SH_OP_OR_U32 then
+						value = OP_BITWISE_OR
+					else
+						value = OP_BITWISE_XOR
+				end
+				id0 = value | (ID_T_U32 << 16)
+				id1 = _v2_load_vreg(state, src0)
+				_v2_store_vreg(state, dst, _v2_emit_binop(state, id0, id1, _v2_load_vreg(state, src1)))
+			when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM then
+				match operand
+					when shir.SH_OP_SHL_U32_IMM then
+						immediate = immediate & 31
+						value = OP_SHIFT_LEFT_LOGICAL
+					when shir.SH_OP_SHR_U32_IMM then
+						immediate = immediate & 31
+						value = OP_SHIFT_RIGHT_LOGICAL
+					when shir.SH_OP_ADD_U32_IMM then
+						value = OP_IADD
+					when shir.SH_OP_AND_U32_IMM then
+						value = OP_BITWISE_AND
+					else
+						value = OP_BITWISE_OR
+				end
+				id0 = value | (ID_T_U32 << 16)
+				id1 = _v2_load_vreg(state, src0)
+				_v2_store_vreg(state, dst, _v2_emit_binop(state, id0, id1, _v2_intern_const(state, immediate, ID_T_U32)))
+			when shir.SH_OP_STORE_U32 then
+				id0 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src0), ID_C_2)
+				id1 = _v2_load_vreg(state, src1)
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 6)
+				_v2_write_word(state, ID_PTR_UNI_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, state.buf_var_base + dst)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id0)
+				_v2_hdr(state, spv.OP_STORE, 3)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id1)
+			when shir.SH_OP_LOAD_U32 then
+				id0 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src1), ID_C_2)
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 6)
+				_v2_write_word(state, ID_PTR_UNI_U32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, state.buf_var_base + src0)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id0)
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LOAD, 4)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id1)
+				_v2_store_vreg(state, dst, id2)
+			when shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL then
+				match operand
+					when shir.SH_OP_FADD then
+						value = spv.OP_FADD
+					when shir.SH_OP_FSUB then
+						value = spv.OP_FSUB
+					else
+						value = spv.OP_FMUL
+				end
+				id0 = value | (ID_T_F32 << 16)
+				id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				result = _v2_emit_binop(state, id0, id1, _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src1)))
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, result))
+			when shir.SH_OP_FMIN, shir.SH_OP_FMAX then
+				match operand
+					when shir.SH_OP_FMIN then
+						value = GLSL_FMIN
+					else
+						value = spv.GLSL_FMAX
+				end
+				id0 = value
+				id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				result = _v2_emit_glsl2(state, id0, id1, _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src1)))
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, result))
+			when shir.SH_OP_FMA then
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src1))
+				id2 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, immediate))
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_EXT_INST, 8)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, ID_EXT_GLSL)
+				_v2_write_word(state, GLSL_FMA)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id2)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id3))
+			when shir.SH_OP_FNEG then
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, OP_FNEGATE, 4)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id1))
+			when shir.SH_OP_FABS, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT then
+				match operand
+					when shir.SH_OP_FABS then
+						value = GLSL_FABS
+					when shir.SH_OP_FRSQ then
+						value = GLSL_INV_SQRT
+					when shir.SH_OP_FSQRT then
+						value = GLSL_SQRT
+					when shir.SH_OP_FFLOOR then
+						value = GLSL_FLOOR
+					when shir.SH_OP_FSIN then
+						value = GLSL_SIN
+					when shir.SH_OP_FCOS then
+						value = GLSL_COS
+					when shir.SH_OP_FEXP2 then
+						value = GLSL_EXP2
+					when shir.SH_OP_FLOG2 then
+						value = GLSL_LOG2
+					else
+						value = GLSL_FRACT
+				end
+				id0 = value
+				result = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, _v2_emit_glsl1(state, id0, result)))
+			when shir.SH_OP_FRCP then
+				result = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				result = _v2_emit_binop(state, (OP_FDIV | (ID_T_F32 << 16)), ID_C_F1, result)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, result))
+			when shir.SH_OP_U32_TO_F32 then
+				id0 = _v2_load_vreg(state, src0)
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, OP_CONVERT_U_TO_F, 4)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id1))
+			when shir.SH_OP_F32_TO_U32 then
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, OP_CONVERT_F_TO_U, 4)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+				_v2_store_vreg(state, dst, id1)
+			when shir.SH_OP_S32_TO_F32 then
+				id0 = _v2_bitcast(state, ID_T_S32, _v2_load_vreg(state, src0))
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, OP_CONVERT_S_TO_F, 4)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id1))
+			when shir.SH_OP_F32_TO_S32 then
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, OP_CONVERT_F_TO_S, 4)
+				_v2_write_word(state, ID_T_S32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id1))
+			when shir.SH_OP_IF then
+				if state.cf_depth >= state.cf_cap then
+					return -2
+				end
+				result = _v2_emit_cmp(state, src0, src1, immediate)
+				if result == 0 then
+					return -1
+				end
+				id0 = result
+				id1 = _v2_new_id(state)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, OP_SELECTION_MERGE, 3)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, 0)
+				_v2_hdr(state, OP_BRANCH_CONDITIONAL, 4)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				id2 = (state.out_words as u32)
+				_v2_write_word(state, id3)
+				operand = state.cf_depth
+				local entry = &entries[operand]
+				value = 0
+				entry.kind = value
+				entry.has_else = value
+				entry.l_b = value
+				entry.l_a = id1
+				entry.l_c = id3
+				entry.l_d = id2
+				operand = operand + 1
+				state.cf_depth = operand
+				if operand > state.max_cf then
+					state.max_cf = operand
+				end
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id1)
+			when shir.SH_OP_ELSE then
+				operand = state.cf_depth
+				if operand == 0 then
+					return -1
+				end
+				operand = operand - 1
+				local entry = &entries[operand]
+				if entry.kind ~= 0 then
+					return -1
+				end
+				if entry.has_else ~= 0 then
+					return -1
+				end
+				entry.has_else = 1
+				id1 = entry.l_c
+				id2 = entry.l_d
+				id0 = _v2_new_id(state)
+				if state.err == 0 then
+					local output_words = state.out_buf as *u32
+					output_words[id2] = id0
+				end
+				_v2_hdr(state, OP_BRANCH, 2)
+				_v2_write_word(state, id1)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id0)
+			when shir.SH_OP_ENDIF then
+				operand = state.cf_depth
+				if operand == 0 then
+					return -1
+				end
+				operand = operand - 1
+				state.cf_depth = operand
+				local entry = &entries[operand]
+				if entry.kind ~= 0 then
+					return -1
+				end
+				id2 = entry.l_c
+				_v2_hdr(state, OP_BRANCH, 2)
+				_v2_write_word(state, id2)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id2)
+			when shir.SH_OP_WHILE_BEGIN then
+				if state.cf_depth >= state.cf_cap then
+					return -2
+				end
+				id0 = _v2_new_id(state)
+				id1 = _v2_new_id(state)
+				id2 = _v2_new_id(state)
+				id3 = _v2_new_id(state)
+				id4 = _v2_new_id(state)
+				operand = state.cf_depth
+				local entry = &entries[operand]
+				entry.kind = 1
+				entry.has_else = 0
+				entry.l_a = id0
+				entry.l_b = id1
+				entry.l_c = id2
+				entry.l_d = id3
+				entry.l_e = id4
+				operand = operand + 1
+				state.cf_depth = operand
+				if operand > state.max_cf then
+					state.max_cf = operand
+				end
+				_v2_hdr(state, OP_BRANCH, 2)
+				_v2_write_word(state, id0)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id0)
+				_v2_hdr(state, OP_LOOP_MERGE, 4)
+				_v2_write_word(state, id4)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, 0)
+				_v2_hdr(state, OP_BRANCH, 2)
+				_v2_write_word(state, id1)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id1)
+			when shir.SH_OP_WHILE_COND then
+				operand = state.cf_depth
+				if operand == 0 then
+					return -1
+				end
+				operand = operand - 1
+				local entry = &entries[operand]
+				if entry.kind ~= 1 then
+					return -1
+				end
+				if entry.has_else ~= 0 then
+					return -1
+				end
+				entry.has_else = 1
+				id0 = entry.l_c
+				id1 = entry.l_e
+				result = _v2_emit_cmp(state, src0, src1, immediate)
+				if result == 0 then
+					return -1
+				end
+				id2 = result
+				_v2_hdr(state, OP_BRANCH_CONDITIONAL, 4)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id0)
+			when shir.SH_OP_WHILE_END then
+				operand = state.cf_depth
+				if operand == 0 then
+					return -1
+				end
+				operand = operand - 1
+				state.cf_depth = operand
+				local entry = &entries[operand]
+				if entry.kind ~= 1 then
+					return -1
+				end
+				if entry.has_else == 0 then
+					return -1
+				end
+				id0 = entry.l_a
+				id1 = entry.l_d
+				id2 = entry.l_e
+				_v2_hdr(state, OP_BRANCH, 2)
+				_v2_write_word(state, id1)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id1)
+				_v2_hdr(state, OP_BRANCH, 2)
+				_v2_write_word(state, id0)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id2)
+			when shir.SH_OP_LOAD_SHARED_U32 then
+				id0 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src0), ID_C_2)
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 5)
+				_v2_write_word(state, ID_PTR_WG_U32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, ID_V_SHARED)
+				_v2_write_word(state, id0)
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LOAD, 4)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id1)
+				_v2_store_vreg(state, dst, id2)
+			when shir.SH_OP_STORE_SHARED_U32 then
+				id0 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src0), ID_C_2)
+				id1 = _v2_load_vreg(state, src1)
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 5)
+				_v2_write_word(state, ID_PTR_WG_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, ID_V_SHARED)
+				_v2_write_word(state, id0)
+				_v2_hdr(state, spv.OP_STORE, 3)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id1)
+			when shir.SH_OP_BARRIER then
+				id0 = _v2_intern_const(state, SPV_SEM_ACQREL_WG, ID_T_U32)
+				_v2_hdr(state, OP_CONTROL_BARRIER, 4)
+				_v2_write_word(state, ID_C_2)
+				_v2_write_word(state, ID_C_2)
+				_v2_write_word(state, id0)
+			when shir.SH_OP_ATOMIC_ADD_U32 then
+				id0 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src0), ID_C_2)
+				id1 = _v2_load_vreg(state, src1)
+				id2 = _v2_intern_const(state, 1, ID_T_U32)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 6)
+				_v2_write_word(state, ID_PTR_UNI_U32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, state.buf_var_base + immediate)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id0)
+				id4 = _v2_new_id(state)
+				_v2_hdr(state, OP_ATOMIC_IADD, 7)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id4)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id1)
+				_v2_store_vreg(state, dst, id4)
+			when shir.SH_OP_BARY_F then
+				id0 = src0 & 3
+				id1 = (src0 >> 2) + ID_V_VAR0
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LOAD, 4)
+				_v2_write_word(state, ID_T_FVEC4)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id1)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_COMPOSITE_EXTRACT, 5)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id0)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id3))
+			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
+				match operand
+					when shir.SH_OP_SAMPLE_TEX2D then
+						id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+						id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src1))
+						id2 = _v2_new_id(state)
+						_v2_hdr(state, spv.OP_COMPOSITE_CONSTRUCT, 5)
+						_v2_write_word(state, ID_T_FVEC2)
+						_v2_write_word(state, id2)
+						_v2_write_word(state, id0)
+						_v2_write_word(state, id1)
+						id3 = _v2_new_id(state)
+						_v2_hdr(state, spv.OP_LOAD, 4)
+						_v2_write_word(state, ID_T_SAMPIMG)
+						_v2_write_word(state, id3)
+						_v2_write_word(state, state.tex_var_base + immediate)
+					else
+						id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+						id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src1))
+						id2 = _v2_new_id(state)
+						_v2_hdr(state, spv.OP_COMPOSITE_CONSTRUCT, 5)
+						_v2_write_word(state, ID_T_FVEC2)
+						_v2_write_word(state, id2)
+						_v2_write_word(state, id0)
+						_v2_write_word(state, id1)
+						id0 = _v2_load_vreg_nu(state, (immediate & 0xffff), (op_flags & shir.SH_FLG_NONUNIFORM))
+						id1 = _v2_new_id_nu(state, (op_flags & shir.SH_FLG_NONUNIFORM))
+						_v2_hdr(state, spv.OP_ACCESS_CHAIN, 5)
+						_v2_write_word(state, V2_ID_PTR_UC_IMG2D)
+						_v2_write_word(state, id1)
+						_v2_write_word(state, V2_ID_V_HEAP_TEXS)
+						_v2_write_word(state, id0)
+						id0 = _v2_new_id_nu(state, (op_flags & shir.SH_FLG_NONUNIFORM))
+						_v2_hdr(state, spv.OP_LOAD, 4)
+						_v2_write_word(state, ID_T_IMG2D)
+						_v2_write_word(state, id0)
+						_v2_write_word(state, id1)
+						id1 = _v2_load_vreg_nu(state, (immediate >> 16), (op_flags & shir.SH_FLG_NONUNIFORM))
+						id4 = _v2_new_id_nu(state, (op_flags & shir.SH_FLG_NONUNIFORM))
+						_v2_hdr(state, spv.OP_ACCESS_CHAIN, 5)
+						_v2_write_word(state, V2_ID_PTR_UC_SAMP)
+						_v2_write_word(state, id4)
+						_v2_write_word(state, V2_ID_V_HEAP_SAMPS)
+						_v2_write_word(state, id1)
+						id1 = _v2_new_id_nu(state, (op_flags & shir.SH_FLG_NONUNIFORM))
+						_v2_hdr(state, spv.OP_LOAD, 4)
+						_v2_write_word(state, V2_ID_T_SAMPLER)
+						_v2_write_word(state, id1)
+						_v2_write_word(state, id4)
+						id3 = _v2_new_id_nu(state, (op_flags & shir.SH_FLG_NONUNIFORM))
+						_v2_hdr(state, OP_SAMPLED_IMAGE, 5)
+						_v2_write_word(state, ID_T_SAMPIMG)
+						_v2_write_word(state, id3)
+						_v2_write_word(state, id0)
+						_v2_write_word(state, id1)
+				end
+				if state.stage ~= shir.SH_STAGE_FRAGMENT then
+					id1 = _v2_intern_const(state, 0, ID_T_F32)
+					id0 = _v2_new_id(state)
+					_v2_hdr(state, OP_IMAGE_SAMPLE_EXPL_LOD, 7)
+					_v2_write_word(state, ID_T_FVEC4)
+					_v2_write_word(state, id0)
+					_v2_write_word(state, id3)
+					_v2_write_word(state, id2)
+					_v2_write_word(state, 2)
+					_v2_write_word(state, id1)
+				else
+					id0 = _v2_new_id(state)
+					_v2_hdr(state, OP_IMAGE_SAMPLE_IMPL_LOD, 5)
+					_v2_write_word(state, ID_T_FVEC4)
+					_v2_write_word(state, id0)
+					_v2_write_word(state, id3)
+					_v2_write_word(state, id2)
+				end
+				src0 = 0
+				while src0 < 4 do
+					id4 = _v2_new_id(state)
+					_v2_hdr(state, spv.OP_COMPOSITE_EXTRACT, 5)
+					_v2_write_word(state, ID_T_F32)
+					_v2_write_word(state, id4)
+					_v2_write_word(state, id0)
+					_v2_write_word(state, src0)
+					_v2_store_vreg(state, (dst + src0), _v2_bitcast(state, ID_T_U32, id4))
+					src0 = src0 + 1
+				end
+			when shir.SH_OP_SELECT then
+				id0 = _v2_load_vreg(state, src0)
+				id1 = _v2_load_vreg(state, src1)
+				id2 = _v2_load_vreg(state, immediate)
+				id3 = _v2_emit_binop(state, (OP_INOT_EQUAL | (ID_T_BOOL << 16)), id0, ID_C_0)
+				id4 = _v2_new_id(state)
+				_v2_hdr(state, OP_SELECT, 6)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id4)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id2)
+				_v2_store_vreg(state, dst, id4)
+			when shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32 then
+				match operand
+					when shir.SH_OP_F16_LO_TO_F32 then
+						immediate = 0
+					else
+						immediate = 1
+				end
+				id0 = _v2_load_vreg(state, src0)
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_EXT_INST, 6)
+				_v2_write_word(state, ID_T_FVEC2)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, ID_EXT_GLSL)
+				_v2_write_word(state, GLSL_UNPACK_HALF2X16)
+				_v2_write_word(state, id0)
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_COMPOSITE_EXTRACT, 5)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, immediate)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id2))
+			when shir.SH_OP_PACK_F16 then
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src1))
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_COMPOSITE_CONSTRUCT, 5)
+				_v2_write_word(state, ID_T_FVEC2)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_EXT_INST, 6)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, ID_EXT_GLSL)
+				_v2_write_word(state, GLSL_PACK_HALF2X16)
+				_v2_write_word(state, id2)
+				_v2_store_vreg(state, dst, id3)
+			when shir.SH_OP_DDX, shir.SH_OP_DDY then
+				match operand
+					when shir.SH_OP_DDX then
+						immediate = OP_DPDX
+					else
+						immediate = OP_DPDY
+				end
+				if state.stage ~= shir.SH_STAGE_FRAGMENT then
+					return -4
+				end
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, immediate, 4)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id1))
+			when shir.SH_OP_CMP then
+				result = _v2_emit_cmp(state, src0, src1, immediate)
+				if result == 0 then
+					return -1
+				end
+				id0 = result
+				id1 = _v2_intern_const(state, 1, ID_T_U32)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, OP_SELECT, 6)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, ID_C_0)
+				_v2_store_vreg(state, dst, id3)
+			when shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM then
+				match operand
+					when shir.SH_OP_FADD_IMM then
+						value = spv.OP_FADD | (ID_T_F32 << 16)
+					when shir.SH_OP_FSUB_IMM then
+						value = spv.OP_FSUB | (ID_T_F32 << 16)
+					else
+						value = spv.OP_FMUL | (ID_T_F32 << 16)
+				end
+				src1 = value
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				result = _v2_emit_binop(state, src1, id0, _v2_intern_const(state, immediate, ID_T_F32))
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, result))
+			when shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM then
+				match operand
+					when shir.SH_OP_FMIN_IMM then
+						value = GLSL_FMIN
+					else
+						value = spv.GLSL_FMAX
+				end
+				src1 = value
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				result = _v2_emit_glsl2(state, src1, id0, _v2_intern_const(state, immediate, ID_T_F32))
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, result))
+			when shir.SH_OP_FRSUB_IMM then
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				result = _v2_emit_binop(state, (spv.OP_FSUB | (ID_T_F32 << 16)), _v2_intern_const(state, immediate, ID_T_F32), id0)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, result))
+			when shir.SH_OP_FMAMK, shir.SH_OP_FMAAK then
+				match operand
+					when shir.SH_OP_FMAMK then
+						id4 = 0
+					else
+						id4 = 1
+				end
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src1))
+				id2 = _v2_intern_const(state, immediate, ID_T_F32)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_EXT_INST, 8)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, ID_EXT_GLSL)
+				_v2_write_word(state, GLSL_FMA)
+				_v2_write_word(state, id0)
+				if id4 == 0 then
+					_v2_write_word(state, id2)
+					_v2_write_word(state, id1)
+				else
+					_v2_write_word(state, id1)
+					_v2_write_word(state, id2)
+				end
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id3))
+			when shir.SH_OP_FNMA then
+				id4 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id0 = _v2_new_id(state)
+				_v2_hdr(state, OP_FNEGATE, 4)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id4)
+				id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src1))
+				id2 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, immediate))
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_EXT_INST, 8)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, ID_EXT_GLSL)
+				_v2_write_word(state, GLSL_FMA)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id2)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id3))
+			when shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN then
+				match operand
+					when shir.SH_OP_FSIN_TURN then
+						immediate = GLSL_SIN
+					else
+						immediate = GLSL_COS
+				end
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				result = _v2_emit_binop(state, (spv.OP_FMUL | (ID_T_F32 << 16)), id0, _v2_intern_const(state, 0x40c90fdb, ID_T_F32))
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, _v2_emit_glsl1(state, immediate, result)))
+			when shir.SH_OP_ATOMIC_ADD_F32 then
+				id3 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src0), ID_C_2)
+				id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src1))
+				id2 = _v2_intern_const(state, 1, ID_T_U32)
+				id0 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 6)
+				_v2_write_word(state, ID_PTR_UNI_U32)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, state.buf_var_base + immediate)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id3)
+				src0 = _v2_new_id(state)
+				_v2_hdr(state, OP_ATOMIC_LOAD, 6)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, src0)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, ID_C_0)
+				_v2_hdr(state, spv.OP_STORE, 3)
+				_v2_write_word(state, state.cas_tmp_id)
+				_v2_write_word(state, src0)
+				id3 = _v2_new_id(state)
+				id4 = _v2_new_id(state)
+				src1 = _v2_new_id(state)
+				immediate = _v2_new_id(state)
+				_v2_hdr(state, OP_BRANCH, 2)
+				_v2_write_word(state, id3)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id3)
+				_v2_hdr(state, OP_LOOP_MERGE, 4)
+				_v2_write_word(state, immediate)
+				_v2_write_word(state, src1)
+				_v2_write_word(state, 0)
+				_v2_hdr(state, OP_BRANCH, 2)
+				_v2_write_word(state, id4)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, id4)
+				src0 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LOAD, 4)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, src0)
+				_v2_write_word(state, state.cas_tmp_id)
+				result = _v2_emit_binop(state, (spv.OP_FADD | (ID_T_F32 << 16)), _v2_bitcast(state, ID_T_F32, src0), id1)
+				id4 = _v2_bitcast(state, ID_T_U32, result)
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, OP_ATOMIC_CMP_XCHG, 9)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id4)
+				_v2_write_word(state, src0)
+				_v2_hdr(state, spv.OP_STORE, 3)
+				_v2_write_word(state, state.cas_tmp_id)
+				_v2_write_word(state, id1)
+				src0 = _v2_emit_binop(state, (OP_IEQUAL | (ID_T_BOOL << 16)), id1, src0)
+				_v2_hdr(state, OP_BRANCH_CONDITIONAL, 4)
+				_v2_write_word(state, src0)
+				_v2_write_word(state, immediate)
+				_v2_write_word(state, src1)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, src1)
+				_v2_hdr(state, OP_BRANCH, 2)
+				_v2_write_word(state, id3)
+				_v2_hdr(state, spv.OP_LABEL, 2)
+				_v2_write_word(state, immediate)
+				src0 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LOAD, 4)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, src0)
+				_v2_write_word(state, state.cas_tmp_id)
+				_v2_store_vreg(state, dst, src0)
+			when shir.SH_OP_ATOMIC_CAS_U32 then
+				id0 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src0), ID_C_2)
+				id1 = _v2_load_vreg(state, src1)
+				id4 = _v2_load_vreg(state, (immediate & 0xff))
+				id2 = _v2_intern_const(state, 1, ID_T_U32)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 6)
+				_v2_write_word(state, ID_PTR_UNI_U32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, (((immediate >> 8) & 0xff) + state.buf_var_base))
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id0)
+				src0 = _v2_new_id(state)
+				_v2_hdr(state, OP_ATOMIC_CMP_XCHG, 9)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, src0)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id4)
+				_v2_write_word(state, id1)
+				_v2_store_vreg(state, dst, src0)
+			when shir.SH_OP_BFE_U32 then
+				id0 = _v2_load_vreg(state, src0)
+				id1 = _v2_intern_const(state, (immediate & 31), ID_T_U32)
+				id2 = _v2_intern_const(state, ((immediate >> 8) & 31), ID_T_U32)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, OP_BITFIELD_UEXTRACT, 6)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id2)
+				_v2_store_vreg(state, dst, id3)
+			when shir.SH_OP_UNPACK_UNORM4X8_F32 then
+				id0 = _v2_load_vreg(state, src0)
+				id1 = _v2_intern_const(state, ((immediate & 3) << 3), ID_T_U32)
+				id2 = _v2_intern_const(state, 8, ID_T_U32)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, OP_BITFIELD_UEXTRACT, 6)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id2)
+				id0 = _v2_new_id(state)
+				_v2_hdr(state, OP_CONVERT_U_TO_F, 4)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id3)
+				result = _v2_emit_binop(state, (spv.OP_FMUL | (ID_T_F32 << 16)), id0, _v2_intern_const(state, 0x3b808081, ID_T_F32))
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, result))
+			when shir.SH_OP_PACK_UNORM4X8_F32 then
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id1 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, (src0 + 1)))
+				id2 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, (src0 + 2)))
+				immediate = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, (src0 + 3)))
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_COMPOSITE_CONSTRUCT, 7)
+				_v2_write_word(state, ID_T_FVEC4)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, immediate)
+				id0 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_EXT_INST, 6)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, ID_EXT_GLSL)
+				_v2_write_word(state, GLSL_PACK_UNORM4X8)
+				_v2_write_word(state, id3)
+				_v2_store_vreg(state, dst, id0)
+			when shir.SH_OP_FSAT then
+				id0 = _v2_bitcast(state, ID_T_F32, _v2_load_vreg(state, src0))
+				id1 = _v2_intern_const(state, 0, ID_T_F32)
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_EXT_INST, 8)
+				_v2_write_word(state, ID_T_F32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, ID_EXT_GLSL)
+				_v2_write_word(state, GLSL_FCLAMP)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, ID_C_F1)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id2))
+			when shir.SH_OP_SHR_S32_IMM then
+				id0 = _v2_bitcast(state, ID_T_S32, _v2_load_vreg(state, src0))
+				result = _v2_intern_const(state, (immediate & 31), ID_T_U32)
+				result = _v2_emit_binop(state, (OP_SHIFT_RIGHT_ARITHMETIC | (ID_T_S32 << 16)), id0, result)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, result))
+			when shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32 then
+				match operand
+					when shir.SH_OP_MIN_U32 then
+						value = GLSL_UMIN
+					else
+						value = GLSL_UMAX
+				end
+				immediate = value
+				id0 = _v2_load_vreg(state, src0)
+				id1 = _v2_load_vreg(state, src1)
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_EXT_INST, 7)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, ID_EXT_GLSL)
+				_v2_write_word(state, immediate)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_store_vreg(state, dst, id2)
+			when shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 then
+				match operand
+					when shir.SH_OP_MIN_S32 then
+						value = GLSL_SMIN
+					else
+						value = GLSL_SMAX
+				end
+				immediate = value
+				id0 = _v2_bitcast(state, ID_T_S32, _v2_load_vreg(state, src0))
+				id1 = _v2_bitcast(state, ID_T_S32, _v2_load_vreg(state, src1))
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_EXT_INST, 7)
+				_v2_write_word(state, ID_T_S32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, ID_EXT_GLSL)
+				_v2_write_word(state, immediate)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id1)
+				_v2_store_vreg(state, dst, _v2_bitcast(state, ID_T_U32, id2))
+			when shir.SH_OP_LOAD_PC_U32 then
+				id0 = _v2_intern_const(state, (immediate >> 2), ID_T_U32)
+				if (src0 + 1) ~= 0 then
+					result = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src0), ID_C_2)
+					id0 = _v2_emit_binop(state, (OP_IADD | (ID_T_U32 << 16)), id0, result)
+				end
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 6)
+				_v2_write_word(state, ID_PTR_PC_U32)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, ID_V_PC)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id0)
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LOAD, 4)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id1)
+				_v2_store_vreg(state, dst, id2)
+			when shir.SH_OP_LOAD_BINDLESS_U32 then
+				id0 = _v2_load_vreg_nu(state, src0, (op_flags & shir.SH_FLG_NONUNIFORM))
+				id1 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src1), ID_C_2)
+				id2 = _v2_new_id_nu(state, (op_flags & shir.SH_FLG_NONUNIFORM))
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 7)
+				_v2_write_word(state, V2_ID_PTR_SB_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, V2_ID_V_HEAP_BUFS)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id1)
+				id3 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_LOAD, 4)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, id2)
+				_v2_store_vreg(state, dst, id3)
+			when shir.SH_OP_STORE_BINDLESS_U32 then
+				id0 = _v2_load_vreg_nu(state, dst, (op_flags & shir.SH_FLG_NONUNIFORM))
+				id1 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src0), ID_C_2)
+				id3 = _v2_load_vreg(state, src1)
+				id2 = _v2_new_id_nu(state, (op_flags & shir.SH_FLG_NONUNIFORM))
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 7)
+				_v2_write_word(state, V2_ID_PTR_SB_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, V2_ID_V_HEAP_BUFS)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id1)
+				_v2_hdr(state, spv.OP_STORE, 3)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id3)
+			when shir.SH_OP_ATOMIC_BINDLESS_U32 then
+				id0 = _v2_load_vreg_nu(state, src0, (op_flags & shir.SH_FLG_NONUNIFORM))
+				id1 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src1), ID_C_2)
+				id4 = _v2_load_vreg(state, (immediate & 0xffffff))
+				id3 = _v2_intern_const(state, 1, ID_T_U32)
+				id2 = _v2_new_id_nu(state, (op_flags & shir.SH_FLG_NONUNIFORM))
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 7)
+				_v2_write_word(state, V2_ID_PTR_SB_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, V2_ID_V_HEAP_BUFS)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id1)
+				src0 = _v2_new_id(state)
+				match (immediate >> 24)
+					when 1 then
+						operand = OP_ATOMIC_ISUB
+					when 2 then
+						operand = OP_ATOMIC_AND
+					when 3 then
+						operand = OP_ATOMIC_OR
+					when 4 then
+						operand = OP_ATOMIC_XOR
+					when 5 then
+						operand = OP_ATOMIC_UMIN
+					when 6 then
+						operand = OP_ATOMIC_UMAX
+					when 7 then
+						operand = OP_ATOMIC_EXCHANGE
+					else
+						operand = OP_ATOMIC_IADD
+				end
+				_v2_hdr(state, operand, 7)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, src0)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id4)
+				_v2_store_vreg(state, dst, src0)
+			when shir.SH_OP_ATOMIC_CAS_BINDLESS then
+				id0 = _v2_load_vreg_nu(state, src0, (op_flags & shir.SH_FLG_NONUNIFORM))
+				id1 = _v2_emit_binop(state, (OP_SHIFT_RIGHT_LOGICAL | (ID_T_U32 << 16)), _v2_load_vreg(state, src1), ID_C_2)
+				id2 = _v2_new_id_nu(state, (op_flags & shir.SH_FLG_NONUNIFORM))
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 7)
+				_v2_write_word(state, V2_ID_PTR_SB_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, V2_ID_V_HEAP_BUFS)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id1)
+				id0 = _v2_load_vreg(state, (immediate & 0xffff))
+				id1 = _v2_load_vreg(state, (immediate >> 16))
+				id3 = _v2_intern_const(state, 1, ID_T_U32)
+				src0 = _v2_new_id(state)
+				_v2_hdr(state, OP_ATOMIC_CMP_XCHG, 9)
+				_v2_write_word(state, ID_T_U32)
+				_v2_write_word(state, src0)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id3)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, ID_C_0)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+				_v2_store_vreg(state, dst, src0)
+			when shir.SH_OP_LOAD_BDA_U32, shir.SH_OP_STORE_BDA_U32 then
+				match operand
+					when shir.SH_OP_LOAD_BDA_U32 then
+						op_flags = 0
+					else
+						op_flags = 1
+				end
+				id3 = _v2_load_vreg(state, src0)
+				id0 = _v2_new_id(state)
+				_v2_hdr(state, OP_UCONVERT, 4)
+				_v2_write_word(state, V2_ID_T_U64)
+				_v2_write_word(state, id0)
+				_v2_write_word(state, id3)
+				id3 = _v2_load_vreg(state, src1)
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, OP_UCONVERT, 4)
+				_v2_write_word(state, V2_ID_T_U64)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id3)
+				result = _v2_emit_binop(state, (OP_SHIFT_LEFT_LOGICAL | (V2_ID_T_U64 << 16)), id1, V2_ID_C_U64_32)
+				id0 = _v2_emit_binop(state, (OP_BITWISE_OR | (V2_ID_T_U64 << 16)), result, id0)
+				value = immediate
+				if value ~= 0 then
+					id3 = _v2_intern_const(state, value, ID_T_U32)
+					id1 = _v2_new_id(state)
+					_v2_hdr(state, OP_UCONVERT, 4)
+					_v2_write_word(state, V2_ID_T_U64)
+					_v2_write_word(state, id1)
+					_v2_write_word(state, id3)
+					id0 = _v2_emit_binop(state, (OP_IADD | (V2_ID_T_U64 << 16)), id0, id1)
+				end
+				id1 = _v2_new_id(state)
+				_v2_hdr(state, OP_CONVERT_U_TO_PTR, 4)
+				_v2_write_word(state, V2_ID_PTR_PSB_BLK)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+				id2 = _v2_new_id(state)
+				_v2_hdr(state, spv.OP_ACCESS_CHAIN, 5)
+				_v2_write_word(state, V2_ID_PTR_PSB_U32)
+				_v2_write_word(state, id2)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, ID_C_0)
+				if op_flags == 0 then
+					id3 = _v2_new_id(state)
+					_v2_hdr(state, spv.OP_LOAD, 6)
+					_v2_write_word(state, ID_T_U32)
+					_v2_write_word(state, id3)
+					_v2_write_word(state, id2)
+					_v2_write_word(state, SPV_MEM_ALIGNED)
+					_v2_write_word(state, 4)
+					_v2_store_vreg(state, dst, id3)
+				else
+					id3 = _v2_load_vreg(state, dst)
+					_v2_hdr(state, spv.OP_STORE, 5)
+					_v2_write_word(state, id2)
+					_v2_write_word(state, id3)
+					_v2_write_word(state, SPV_MEM_ALIGNED)
+					_v2_write_word(state, 4)
+				end
+			else
+				return -1
+		end
+	end
+	if state.cf_depth ~= 0 then
+		return -1
+	end
+	cursor = state.stage
+	if cursor == shir.SH_STAGE_VERTEX then
+		dst = _v2_new_id(state)
+		_v2_hdr(state, spv.OP_ACCESS_CHAIN, 5)
+		_v2_write_word(state, ID_PTR_OUT_FV4)
+		_v2_write_word(state, dst)
+		_v2_write_word(state, ID_V_GL_PERV)
+		_v2_write_word(state, ID_C_0)
+		_v2_pack_store_vec4(state, 4, dst)
+	elseif cursor == shir.SH_STAGE_FRAGMENT then
+		dst = state.num_mrts
+		if dst == 0 then
+			dst = 1
+		end
+		src0 = 0
+		while src0 < dst do
+			local format = shir.SH_MRT_FMT_RGBA_F16 as u32
+			if src0 < 16 then
+				format = ((state.mrt_fmts >> ((src0 as u64) * 4)) as u32) & 0xf
+			end
+			id1 = state.mrt_var_base + src0
+			if format == shir.SH_MRT_FMT_R32U then
+				id0 = _v2_load_vreg(state, (src0 << 2))
+				_v2_hdr(state, spv.OP_STORE, 3)
+				_v2_write_word(state, id1)
+				_v2_write_word(state, id0)
+			else
+				_v2_pack_store_vec4(state, (src0 << 2), id1)
+			end
+			src0 = src0 + 1
+		end
+	end
+	_v2_hdr(state, spv.OP_RETURN, 1)
+	_v2_hdr(state, spv.OP_FUNCTION_END, 1)
+	if state.err ~= 0 then
+		return -2
+	end
+	local words = state.out_buf as *u32
+	words[3] = state.next_id
+	local size_bytes = state.out_words * 4
+	if (artifact as u64) ~= 0 then
+		artifact.code_bytes = size_bytes
+		artifact.instr_units = state.out_words as u32
+		artifact.full_regs = state.max_vreg + 1
+		artifact.const_vec4s = (state.num_unifs + 3) >> 2
+		artifact.buf_cbase = state.num_bufs
+		artifact.user_cbase = state.num_unifs | (state.num_texs << 16)
+		artifact.flags = state.stage | (state.flags << 2)
+	end
+	return size_bytes as i64
+end
+
+end
+asm [=[
+end
+]=]
