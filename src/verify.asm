@@ -185,8 +185,10 @@ struct ProveCtx
 	fail_insn: u64
 	binary: u64
 	backend: u64
+	solver_digest_ready: u64
+	solver_digest: u8[32]
 end
-assert ProveCtx.SIZE == 584
+assert ProveCtx.SIZE == 624
 
 // ============================================================================
 // Contracts (100% dual-ABI verified on sysv_x64, aapcs64, darwin_a64)
@@ -5294,6 +5296,26 @@ _pc_cache_key:
 				a1 = text
 				a2 = t0
 				invoke blake3.update
+				// Share the executable digest across obligations in this proof run.
+				t0 = mem64[pctx + ProveCtx.solver_digest_ready]
+				if t0 == 0 then
+					invoke unown_solver.identity
+					if text ~= r0 then
+						a0 = text
+						a1 = pctx
+						a1 += ProveCtx.solver_digest
+						invoke cache._dependency
+						mem64[pctx + ProveCtx.solver_digest_ready] = r0
+					end
+				end
+				t0 = mem64[pctx + ProveCtx.solver_digest_ready]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.hash
+					a1 = pctx
+					a1 += ProveCtx.solver_digest
+					a2 = 32
+					invoke blake3.update
+				end
 			end
 			addr_stack @a0, frame.hash
 			a1 = mem64[stack + frame.config]
