@@ -1,0 +1,1774 @@
+// std/json/parse.hydro — Layer 1: JSON RFC 8259 parser, validator & FP decoder (6-ABI)
+// Dependencies: std/json/types.asm, std/parse.asm
+// Zero OS, zero heap, zero recursion, zero rodata. Pin-safe on all 6 ABIs.
+
+module_version 1, 0, 0
+
+import "types.asm" as jt
+import "std/parse.asm" as prs
+
+asm [=[
+// hydro: function scan_string(cur: *const u8, end: *const u8): (*const u8, *const u8)
+if_arch aarch64
+	contract scan_string
+		inputs    abi.arg0, abi.arg1
+		outputs   x0, x1, x2, x3
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+elseif_arch x86
+	contract scan_string
+		inputs    abi.arg0, abi.arg1
+		outputs   rax, rdx, rcx, r8
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+end
+
+// hydro: function object_key(cur: *const u8, end: *const u8): (*const u8, *const u8)
+if_arch aarch64
+	contract object_key
+		inputs    abi.arg0, abi.arg1
+		outputs   x0, x1, x2, x3
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+elseif_arch x86
+	contract object_key
+		inputs    abi.arg0, abi.arg1
+		outputs   rax, rdx, rcx, r8
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+end
+
+// hydro: function read_f32(cur: *const u8, end: *const u8): (*const u8, f32)
+contract read_f32
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.fret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function read_f64(cur: *const u8, end: *const u8): (*const u8, f64)
+contract read_f64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.fret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function as_f32(doc: *const JsonDoc, tok_idx: u32): (bool, f32)
+contract as_f32
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.fret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function as_f64(doc: *const JsonDoc, tok_idx: u32): (bool, f64)
+contract as_f64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.fret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+]=]
+
+// ============================================================================
+// Region `text` — Pure Scalar RFC 8259 JSON Engine (Zero FP/SIMD)
+// ============================================================================
+
+region text, align=16
+
+// scan_hex4(cur, stop) -> (next, u32 value 0..0xffff); (0, 0) on fail
+export function scan_hex4(cur: *const u8, stop: *const u8): (*const u8, u32)
+	local p: usize = cur as usize
+	local lim: usize = stop as usize
+	if lim < p or (lim - p) < 4 then
+		return 0 as *const u8, 0
+	end
+	local acc: u32 = 0
+	local i: usize = 0
+	while i < 4 do
+		local c: u8 = (p as *const u8)[i]
+		local d: u32 = 0
+		if c >= 48 and c <= 57 then // '0'..'9'
+			d = (c - 48) as u32
+		else
+			local lc: u8 = c | 0x20
+			if lc < 97 or lc > 102 then // 'a'..'f'
+				return 0 as *const u8, 0
+			end
+			d = ((lc - 97) as u32) + 10
+		end
+		acc = (acc << 4) | d
+		i += 1
+	end
+	return (p + 4) as *const u8, acc
+end
+
+// Internal string scanner returning next pointer and writing [str_start, str_end, has_esc] to out_meta.
+// Strictly validates RFC 8259 string syntax: no raw < 0x20, valid UTF-8 sequences, valid escapes only.
+function _scan_string_impl(cur: *const u8, stop: *const u8, out_meta: *u64): *const u8
+	out_meta[0] = 0
+	out_meta[1] = 0
+	out_meta[2] = 0
+	local p: usize = cur as usize
+	local lim: usize = stop as usize
+	if p >= lim then
+		return 0 as *const u8
+	end
+	if (p as *const u8)[0] ~= 34 then // '"'
+		return 0 as *const u8
+	end
+	p += 1
+	local str_start: usize = p
+	local has_esc: u64 = 0
+
+	while p < lim do
+		local c: u8 = (p as *const u8)[0]
+		if c == 34 then // '"'
+			out_meta[0] = str_start as u64
+			out_meta[1] = p as u64
+			out_meta[2] = has_esc
+			return (p + 1) as *const u8
+		elseif c == 92 then // '\\'
+			has_esc = 1
+			p += 1
+			if p >= lim then
+				return 0 as *const u8
+			end
+			local esc: u8 = (p as *const u8)[0]
+			p += 1
+			if esc == 34 or esc == 92 or esc == 47 or esc == 98 or esc == 102 or esc == 110 or esc == 114 or esc == 116 then
+				// '"', '\\', '/', 'b', 'f', 'n', 'r', 't'
+			elseif esc == 117 then // 'u'
+				local nxt, _ = scan_hex4(p as *const u8, stop)
+				if (nxt as usize) == 0 then
+					return 0 as *const u8
+				end
+				p = nxt as usize
+			else
+				return 0 as *const u8
+			end
+		elseif c < 0x20 then
+			return 0 as *const u8
+		elseif c < 0x80 then
+			p += 1
+		else
+			// Validate multi-byte UTF-8 sequence (RFC 8259 §8.1)
+			if c < 0xc2 then
+				return 0 as *const u8
+			elseif c < 0xe0 then
+				if (lim - p) < 2 then
+					return 0 as *const u8
+				end
+				local b1: u8 = (p as *const u8)[1]
+				if (b1 & 0xc0) ~= 0x80 then
+					return 0 as *const u8
+				end
+				p += 2
+			elseif c < 0xf0 then
+				if (lim - p) < 3 then
+					return 0 as *const u8
+				end
+				local b1: u8 = (p as *const u8)[1]
+				local b2: u8 = (p as *const u8)[2]
+				if (b2 & 0xc0) ~= 0x80 then
+					return 0 as *const u8
+				end
+				if c == 0xe0 then
+					if b1 < 0xa0 or b1 > 0xbf then
+						return 0 as *const u8
+					end
+				elseif c == 0xed then
+					if b1 < 0x80 or b1 > 0x9f then
+						return 0 as *const u8
+					end
+				else
+					if (b1 & 0xc0) ~= 0x80 then
+						return 0 as *const u8
+					end
+				end
+				p += 3
+			elseif c <= 0xf4 then
+				if (lim - p) < 4 then
+					return 0 as *const u8
+				end
+				local b1: u8 = (p as *const u8)[1]
+				local b2: u8 = (p as *const u8)[2]
+				local b3: u8 = (p as *const u8)[3]
+				if (b2 & 0xc0) ~= 0x80 or (b3 & 0xc0) ~= 0x80 then
+					return 0 as *const u8
+				end
+				if c == 0xf0 then
+					if b1 < 0x90 or b1 > 0xbf then
+						return 0 as *const u8
+					end
+				elseif c == 0xf4 then
+					if b1 < 0x80 or b1 > 0x8f then
+						return 0 as *const u8
+					end
+				else
+					if (b1 & 0xc0) ~= 0x80 then
+						return 0 as *const u8
+					end
+				end
+				p += 4
+			else
+				return 0 as *const u8
+			end
+		end
+	end
+	return 0 as *const u8
+end
+
+// scan_number(cur, stop) -> next (0 on fail)
+// Strict RFC 8259 §6: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
+export function scan_number(cur: *const u8, stop: *const u8): *const u8
+	local p: usize = cur as usize
+	local lim: usize = stop as usize
+	if p >= lim then
+		return 0 as *const u8
+	end
+	local c: u8 = (p as *const u8)[0]
+	if c == 45 then // '-'
+		p += 1
+		if p >= lim then
+			return 0 as *const u8
+		end
+		c = (p as *const u8)[0]
+	end
+
+	if c == 48 then // '0'
+		p += 1
+		if p >= lim then
+			return p as *const u8
+		end
+		c = (p as *const u8)[0]
+		if c >= 48 and c <= 57 then
+			return 0 as *const u8 // Reject leading zero like 01
+		end
+	elseif c >= 49 and c <= 57 then // '1'..'9'
+		p += 1
+		while p < lim do
+			c = (p as *const u8)[0]
+			if c < 48 or c > 57 then
+				break
+			end
+			p += 1
+		end
+		if p >= lim then
+			return p as *const u8
+		end
+	else
+		return 0 as *const u8
+	end
+
+	// Optional fraction: '.' [0-9]+
+	if c == 46 then // '.'
+		p += 1
+		if p >= lim then
+			return 0 as *const u8
+		end
+		c = (p as *const u8)[0]
+		if c < 48 or c > 57 then
+			return 0 as *const u8
+		end
+		p += 1
+		while p < lim do
+			c = (p as *const u8)[0]
+			if c < 48 or c > 57 then
+				break
+			end
+			p += 1
+		end
+		if p >= lim then
+			return p as *const u8
+		end
+	end
+
+	// Optional exponent: [eE] [+-]? [0-9]+
+	if c == 101 or c == 69 then // 'e' or 'E'
+		p += 1
+		if p >= lim then
+			return 0 as *const u8
+		end
+		c = (p as *const u8)[0]
+		if c == 43 or c == 45 then // '+' or '-'
+			p += 1
+			if p >= lim then
+				return 0 as *const u8
+			end
+			c = (p as *const u8)[0]
+		end
+		if c < 48 or c > 57 then
+			return 0 as *const u8
+		end
+		p += 1
+		while p < lim do
+			c = (p as *const u8)[0]
+			if c < 48 or c > 57 then
+				break
+			end
+			p += 1
+		end
+	end
+
+	return p as *const u8
+end
+
+// skip_value(cur, stop) -> next (0 on fail)
+// Iterative strict RFC 8259 value parser/validator (zero recursion, depth <= JSON_MAX_DEPTH).
+export function skip_value(cur: *const u8, stop: *const u8): *const u8
+	local st: [64]u8
+	local meta: [3]u64
+	local p: usize = cur as usize
+	local lim: usize = stop as usize
+	local depth: usize = 0
+	// state: 0 = expect_val, 1 = expect_key, 2 = after_val
+	local state: u32 = 0
+
+	while true do
+		if state == 0 then
+			p = prs.skip_ws(p as *const u8, stop) as usize
+			if p >= lim then
+				return 0 as *const u8
+			end
+			local c: u8 = (p as *const u8)[0]
+			if c == 123 then // '{'
+				if depth >= 64 then
+					return 0 as *const u8
+				end
+				st[depth] = 1 // OBJECT
+				depth += 1
+				p = prs.skip_ws((p + 1) as *const u8, stop) as usize
+				if p >= lim then
+					return 0 as *const u8
+				end
+				if (p as *const u8)[0] == 125 then // '}'
+					p += 1
+					depth -= 1
+					state = 2
+				else
+					state = 1
+				end
+			elseif c == 91 then // '['
+				if depth >= 64 then
+					return 0 as *const u8
+				end
+				st[depth] = 0 // ARRAY
+				depth += 1
+				p = prs.skip_ws((p + 1) as *const u8, stop) as usize
+				if p >= lim then
+					return 0 as *const u8
+				end
+				if (p as *const u8)[0] == 93 then // ']'
+					p += 1
+					depth -= 1
+					state = 2
+				else
+					state = 0
+				end
+			elseif c == 34 then // '"'
+				local nxt = _scan_string_impl(p as *const u8, stop, &meta[0])
+				if (nxt as usize) == 0 then
+					return 0 as *const u8
+				end
+				p = nxt as usize
+				state = 2
+			elseif c == 116 then // 't' -> true
+				if (lim - p) < 4 then
+					return 0 as *const u8
+				end
+				local sp = p as *const u8
+				if sp[1] ~= 114 or sp[2] ~= 117 or sp[3] ~= 101 then
+					return 0 as *const u8
+				end
+				p += 4
+				state = 2
+			elseif c == 102 then // 'f' -> false
+				if (lim - p) < 5 then
+					return 0 as *const u8
+				end
+				local sp = p as *const u8
+				if sp[1] ~= 97 or sp[2] ~= 108 or sp[3] ~= 115 or sp[4] ~= 101 then
+					return 0 as *const u8
+				end
+				p += 5
+				state = 2
+			elseif c == 110 then // 'n' -> null
+				if (lim - p) < 4 then
+					return 0 as *const u8
+				end
+				local sp = p as *const u8
+				if sp[1] ~= 117 or sp[2] ~= 108 or sp[3] ~= 108 then
+					return 0 as *const u8
+				end
+				p += 4
+				state = 2
+			else
+				local nxt = scan_number(p as *const u8, stop)
+				if (nxt as usize) == 0 then
+					return 0 as *const u8
+				end
+				p = nxt as usize
+				state = 2
+			end
+		elseif state == 1 then
+			local nxt = _scan_string_impl(p as *const u8, stop, &meta[0])
+			if (nxt as usize) == 0 then
+				return 0 as *const u8
+			end
+			p = prs.skip_ws(nxt, stop) as usize
+			if p >= lim then
+				return 0 as *const u8
+			end
+			if (p as *const u8)[0] ~= 58 then // ':'
+				return 0 as *const u8
+			end
+			p += 1
+			state = 0
+		else
+			if depth == 0 then
+				return p as *const u8
+			end
+			p = prs.skip_ws(p as *const u8, stop) as usize
+			if p >= lim then
+				return 0 as *const u8
+			end
+			local c: u8 = (p as *const u8)[0]
+			if st[depth - 1] == 0 then // ARRAY
+				if c == 44 then // ','
+					p += 1
+					state = 0
+				elseif c == 93 then // ']'
+					p += 1
+					depth -= 1
+					state = 2
+				else
+					return 0 as *const u8
+				end
+			else // OBJECT
+				if c == 44 then // ','
+					p = prs.skip_ws((p + 1) as *const u8, stop) as usize
+					state = 1
+				elseif c == 125 then // '}'
+					p += 1
+					depth -= 1
+					state = 2
+				else
+					return 0 as *const u8
+				end
+			end
+		end
+	end
+	return 0 as *const u8
+end
+
+// validate(src, len) -> true if valid RFC 8259 JSON, else false
+export function validate(src: *const u8, len: usize): bool
+	if (src as usize) == 0 or len == 0 then
+		return false
+	end
+	local stop = ((src as usize) + len) as *const u8
+	local nxt = skip_value(src, stop)
+	if (nxt as usize) == 0 then
+		return false
+	end
+	local after = prs.skip_ws(nxt, stop)
+	return (after as usize) == (stop as usize)
+end
+
+// unescape_span(str_start, str_end, dst, dst_cap) -> out_len (>=0) or -1 on fail
+// Decodes RFC 8259 escapes + \uXXXX + UTF-16 surrogate pairs (D800..DBFF + DC00..DFFF) into UTF-8.
+export function unescape_span(str_start: *const u8, str_end: *const u8, dst: *u8, dst_cap: usize): i64
+	if (dst as usize) == 0 then
+		return -1
+	end
+	local p: usize = str_start as usize
+	local lim: usize = str_end as usize
+	local out_len: usize = 0
+
+	while p < lim do
+		local c: u8 = (p as *const u8)[0]
+		p += 1
+		if c ~= 92 then // not '\\'
+			if out_len >= dst_cap then
+				return -1
+			end
+			dst[out_len] = c
+			out_len += 1
+		else
+			if p >= lim then
+				return -1
+			end
+			local esc: u8 = (p as *const u8)[0]
+			p += 1
+			if esc == 117 then // 'u'
+				local nxt, cp = scan_hex4(p as *const u8, str_end)
+				if (nxt as usize) == 0 then
+					return -1
+				end
+				p = nxt as usize
+				if (cp & 0xf800) == 0xd800 then
+					if cp >= 0xdc00 then
+						return -1 // Low surrogate without preceding high surrogate
+					end
+					if (lim - p) < 6 then
+						return -1
+					end
+					if (p as *const u8)[0] ~= 92 or (p as *const u8)[1] ~= 117 then
+						return -1
+					end
+					local nxt2, lo = scan_hex4((p + 2) as *const u8, str_end)
+					if (nxt2 as usize) == 0 then
+						return -1
+					end
+					p = nxt2 as usize
+					if (lo & 0xfc00) ~= 0xdc00 then
+						return -1
+					end
+					cp = (((cp - 0xd800) << 10) | (lo - 0xdc00)) + 0x10000
+				end
+
+				if cp < 0x80 then
+					if out_len >= dst_cap then
+						return -1
+					end
+					dst[out_len] = cp as u8
+					out_len += 1
+				elseif cp < 0x800 then
+					if (dst_cap - out_len) < 2 then
+						return -1
+					end
+					dst[out_len] = ((cp >> 6) | 0xc0) as u8
+					dst[out_len + 1] = ((cp & 0x3f) | 0x80) as u8
+					out_len += 2
+				elseif cp < 0x10000 then
+					if (dst_cap - out_len) < 3 then
+						return -1
+					end
+					dst[out_len] = ((cp >> 12) | 0xe0) as u8
+					dst[out_len + 1] = (((cp >> 6) & 0x3f) | 0x80) as u8
+					dst[out_len + 2] = ((cp & 0x3f) | 0x80) as u8
+					out_len += 3
+				else
+					if (dst_cap - out_len) < 4 then
+						return -1
+					end
+					dst[out_len] = ((cp >> 18) | 0xf0) as u8
+					dst[out_len + 1] = (((cp >> 12) & 0x3f) | 0x80) as u8
+					dst[out_len + 2] = (((cp >> 6) & 0x3f) | 0x80) as u8
+					dst[out_len + 3] = ((cp & 0x3f) | 0x80) as u8
+					out_len += 4
+				end
+			else
+				local out_b: u8 = 0
+				if esc == 34 then // '"'
+					out_b = 34
+				elseif esc == 92 then // '\\'
+					out_b = 92
+				elseif esc == 47 then // '/'
+					out_b = 47
+				elseif esc == 98 then // 'b'
+					out_b = 8
+				elseif esc == 102 then // 'f'
+					out_b = 12
+				elseif esc == 110 then // 'n'
+					out_b = 10
+				elseif esc == 114 then // 'r'
+					out_b = 13
+				elseif esc == 116 then // 't'
+					out_b = 9
+				else
+					return -1
+				end
+				if out_len >= dst_cap then
+					return -1
+				end
+				dst[out_len] = out_b
+				out_len += 1
+			end
+		end
+	end
+	return out_len as i64
+end
+
+// string_equals_cstr(str_start, str_end, has_esc, cstr) -> true if exact match, else false
+export function string_equals_cstr(str_start: *const u8, str_end: *const u8, has_esc: bool, cstr: *const u8): bool
+	if not has_esc then
+		return prs.tok_eq(str_start, str_end, cstr)
+	end
+	local u8tmp: [4]u8
+	local p: usize = str_start as usize
+	local lim: usize = str_end as usize
+	local cp: usize = cstr as usize
+
+	while p < lim do
+		local c: u8 = (p as *const u8)[0]
+		if c ~= 92 then // not '\\'
+			local cb: u8 = (cp as *const u8)[0]
+			if cb == 0 or c ~= cb then
+				return false
+			end
+			cp += 1
+			p += 1
+		else
+			local piece_end: usize = p + 2
+			if piece_end > lim then
+				return false
+			end
+			if (p as *const u8)[1] == 117 then // 'u'
+				piece_end = p + 6
+				if piece_end > lim then
+					return false
+				end
+				local nxt, u16v = scan_hex4((p + 2) as *const u8, str_end)
+				if (nxt as usize) == 0 then
+					return false
+				end
+				if (u16v & 0xfc00) == 0xd800 then
+					piece_end = p + 12
+					if piece_end > lim then
+						return false
+					end
+				end
+			end
+			local dec_len: i64 = unescape_span(p as *const u8, piece_end as *const u8, &u8tmp[0], 4)
+			if dec_len < 1 then
+				return false
+			end
+			local i: usize = 0
+			local n: usize = dec_len as usize
+			while i < n do
+				local db: u8 = u8tmp[i]
+				if db == 0 then
+					return false // embedded NUL cannot match a NUL-terminated cstr
+				end
+				local cb: u8 = (cp as *const u8)[0]
+				if db ~= cb then
+					return false
+				end
+				cp += 1
+				i += 1
+			end
+			p = piece_end
+		end
+	end
+	return (cp as *const u8)[0] == 0
+end
+
+// ---- Streaming Cursor Value Readers ----
+
+export function read_bool(cur: *const u8, stop: *const u8): (*const u8, bool)
+	local p: usize = prs.skip_ws(cur, stop) as usize
+	local lim: usize = stop as usize
+	if p >= lim then
+		return 0 as *const u8, false
+	end
+	local sp = p as *const u8
+	local c: u8 = sp[0]
+	if c == 116 then // 't' -> true
+		if (lim - p) < 4 then
+			return 0 as *const u8, false
+		end
+		if sp[1] ~= 114 or sp[2] ~= 117 or sp[3] ~= 101 then
+			return 0 as *const u8, false
+		end
+		return (p + 4) as *const u8, true
+	elseif c == 102 then // 'f' -> false
+		if (lim - p) < 5 then
+			return 0 as *const u8, false
+		end
+		if sp[1] ~= 97 or sp[2] ~= 108 or sp[3] ~= 115 or sp[4] ~= 101 then
+			return 0 as *const u8, false
+		end
+		return (p + 5) as *const u8, false
+	end
+	return 0 as *const u8, false
+end
+
+export function read_u32(cur: *const u8, stop: *const u8): (*const u8, u32)
+	local p = prs.skip_ws(cur, stop)
+	local num_end = scan_number(p, stop)
+	if (num_end as usize) == 0 then
+		return 0 as *const u8, 0
+	end
+	local nxt, val = prs.scan_u32(p, num_end)
+	if (nxt as usize) ~= (num_end as usize) then
+		return 0 as *const u8, 0
+	end
+	return nxt, val
+end
+
+export function read_i64(cur: *const u8, stop: *const u8): (*const u8, i64)
+	local p = prs.skip_ws(cur, stop)
+	local num_end = scan_number(p, stop)
+	if (num_end as usize) == 0 then
+		return 0 as *const u8, 0
+	end
+	local nxt, val = prs.scan_i64(p, num_end)
+	if (nxt as usize) ~= (num_end as usize) then
+		return 0 as *const u8, 0
+	end
+	return nxt, val
+end
+
+// ---- Streaming Cursor Container Helpers ----
+
+export function object_begin(cur: *const u8, stop: *const u8): (*const u8, bool)
+	local p: usize = prs.skip_ws(cur, stop) as usize
+	local lim: usize = stop as usize
+	if p >= lim or (p as *const u8)[0] ~= 123 then // '{'
+		return 0 as *const u8, false
+	end
+	p = prs.skip_ws((p + 1) as *const u8, stop) as usize
+	if p >= lim then
+		return 0 as *const u8, false
+	end
+	if (p as *const u8)[0] == 125 then // '}'
+		return (p + 1) as *const u8, true
+	end
+	return p as *const u8, false
+end
+
+function _object_key_impl(cur: *const u8, stop: *const u8, out_meta: *u64): *const u8
+	out_meta[0] = 0
+	out_meta[1] = 0
+	out_meta[2] = 0
+	local p = prs.skip_ws(cur, stop)
+	local nxt = _scan_string_impl(p, stop, out_meta)
+	if (nxt as usize) == 0 then
+		return 0 as *const u8
+	end
+	local q: usize = prs.skip_ws(nxt, stop) as usize
+	local lim: usize = stop as usize
+	if q >= lim or (q as *const u8)[0] ~= 58 then // ':'
+		out_meta[0] = 0
+		out_meta[1] = 0
+		out_meta[2] = 0
+		return 0 as *const u8
+	end
+	return prs.skip_ws((q + 1) as *const u8, stop)
+end
+
+export function object_step(cur: *const u8, stop: *const u8): (*const u8, bool)
+	local p: usize = prs.skip_ws(cur, stop) as usize
+	local lim: usize = stop as usize
+	if p >= lim then
+		return 0 as *const u8, false
+	end
+	local c: u8 = (p as *const u8)[0]
+	if c == 44 then // ','
+		return (p + 1) as *const u8, true
+	elseif c == 125 then // '}'
+		return (p + 1) as *const u8, false
+	end
+	return 0 as *const u8, false
+end
+
+export function array_begin(cur: *const u8, stop: *const u8): (*const u8, bool)
+	local p: usize = prs.skip_ws(cur, stop) as usize
+	local lim: usize = stop as usize
+	if p >= lim or (p as *const u8)[0] ~= 91 then // '['
+		return 0 as *const u8, false
+	end
+	p = prs.skip_ws((p + 1) as *const u8, stop) as usize
+	if p >= lim then
+		return 0 as *const u8, false
+	end
+	if (p as *const u8)[0] == 93 then // ']'
+		return (p + 1) as *const u8, true
+	end
+	return p as *const u8, false
+end
+
+export function array_step(cur: *const u8, stop: *const u8): (*const u8, bool)
+	local p: usize = prs.skip_ws(cur, stop) as usize
+	local lim: usize = stop as usize
+	if p >= lim then
+		return 0 as *const u8, false
+	end
+	local c: u8 = (p as *const u8)[0]
+	if c == 44 then // ','
+		return (p + 1) as *const u8, true
+	elseif c == 93 then // ']'
+		return (p + 1) as *const u8, false
+	end
+	return 0 as *const u8, false
+end
+
+// ============================================================================
+// Token-Tape DOM Parser & Query API (O(1) Sibling Traversal)
+// ============================================================================
+
+export function parse(src: *const u8, len: usize, tokens: *jt.JsonToken, cap: u32, out: *jt.JsonDoc): bool
+	if (src as usize) == 0 or len == 0 or (tokens as usize) == 0 or cap == 0 or (out as usize) == 0 then
+		return false
+	end
+	if (len as u64) > 0xffffffff or cap > 0x7fffffff then
+		return false
+	end
+
+	local stk_cont: [64]i32
+	local stk_last: [64]i32
+	local stk_kind: [64]u8
+	local meta: [3]u64
+
+	local src_base: usize = src as usize
+	local lim: usize = src_base + len
+	local stop = lim as *const u8
+	local p: usize = src_base
+	local cap_u: usize = cap as usize
+	local count: usize = 0
+	local depth: usize = 0
+	// state: 0 = expect_val, 1 = expect_key, 2 = after_val
+	local state: u32 = 0
+
+	while true do
+		if state == 0 then
+			p = prs.skip_ws(p as *const u8, stop) as usize
+			if p >= lim then
+				return false
+			end
+			if count >= cap_u then
+				return false
+			end
+
+			local new_idx: usize = count
+			local tok = &tokens[new_idx]
+			local par: i32 = -1
+			if depth > 0 then
+				local top: usize = depth - 1
+				par = stk_cont[top]
+				if stk_kind[top] == 0 then // ARRAY
+					local prev_elem: i32 = stk_last[top]
+					if prev_elem ~= -1 then
+						tokens[prev_elem as usize].next_sibling = new_idx as i32
+					end
+					stk_last[top] = new_idx as i32
+					tokens[par as usize].size += 1
+				end
+			end
+
+			tok.kind = 0
+			tok.flags = 0
+			tok.pad0 = 0
+			tok.parent = par
+			tok.start = 0
+			tok.end_off = 0
+			tok.size = 0
+			tok.next_sibling = -1
+
+			local c: u8 = (p as *const u8)[0]
+			if c == 123 then // '{'
+				if depth >= 64 then
+					return false
+				end
+				tok.kind = 5 // JSON_OBJECT
+				tok.start = (p - src_base) as u32
+				stk_cont[depth] = new_idx as i32
+				stk_last[depth] = -1
+				stk_kind[depth] = 1
+				depth += 1
+				count += 1
+				p = prs.skip_ws((p + 1) as *const u8, stop) as usize
+				if p >= lim then
+					return false
+				end
+				if (p as *const u8)[0] == 125 then // '}'
+					p += 1
+					depth -= 1
+					tok.end_off = (p - src_base) as u32
+					state = 2
+				else
+					state = 1
+				end
+			elseif c == 91 then // '['
+				if depth >= 64 then
+					return false
+				end
+				tok.kind = 4 // JSON_ARRAY
+				tok.start = (p - src_base) as u32
+				stk_cont[depth] = new_idx as i32
+				stk_last[depth] = -1
+				stk_kind[depth] = 0
+				depth += 1
+				count += 1
+				p = prs.skip_ws((p + 1) as *const u8, stop) as usize
+				if p >= lim then
+					return false
+				end
+				if (p as *const u8)[0] == 93 then // ']'
+					p += 1
+					depth -= 1
+					tok.end_off = (p - src_base) as u32
+					state = 2
+				else
+					state = 0
+				end
+			elseif c == 34 then // '"'
+				local nxt = _scan_string_impl(p as *const u8, stop, &meta[0])
+				if (nxt as usize) == 0 then
+					return false
+				end
+				tok.kind = 3 // JSON_STRING
+				if meta[2] ~= 0 then
+					tok.flags = 2 // JSON_FLAG_ESCAPED
+				end
+				tok.start = ((meta[0] as usize) - src_base) as u32
+				tok.end_off = ((meta[1] as usize) - src_base) as u32
+				p = nxt as usize
+				count += 1
+				state = 2
+			elseif c == 116 then // 't' -> true
+				if (lim - p) < 4 then
+					return false
+				end
+				local sp = p as *const u8
+				if sp[1] ~= 114 or sp[2] ~= 117 or sp[3] ~= 101 then
+					return false
+				end
+				tok.kind = 1 // JSON_BOOL
+				tok.start = (p - src_base) as u32
+				tok.end_off = (p - src_base + 4) as u32
+				p += 4
+				count += 1
+				state = 2
+			elseif c == 102 then // 'f' -> false
+				if (lim - p) < 5 then
+					return false
+				end
+				local sp = p as *const u8
+				if sp[1] ~= 97 or sp[2] ~= 108 or sp[3] ~= 115 or sp[4] ~= 101 then
+					return false
+				end
+				tok.kind = 1 // JSON_BOOL
+				tok.start = (p - src_base) as u32
+				tok.end_off = (p - src_base + 5) as u32
+				p += 5
+				count += 1
+				state = 2
+			elseif c == 110 then // 'n' -> null
+				if (lim - p) < 4 then
+					return false
+				end
+				local sp = p as *const u8
+				if sp[1] ~= 117 or sp[2] ~= 108 or sp[3] ~= 108 then
+					return false
+				end
+				tok.kind = 0 // JSON_NULL
+				tok.start = (p - src_base) as u32
+				tok.end_off = (p - src_base + 4) as u32
+				p += 4
+				count += 1
+				state = 2
+			else
+				local nxt = scan_number(p as *const u8, stop)
+				if (nxt as usize) == 0 then
+					return false
+				end
+				tok.kind = 2 // JSON_NUMBER
+				tok.start = (p - src_base) as u32
+				tok.end_off = ((nxt as usize) - src_base) as u32
+				p = nxt as usize
+				count += 1
+				state = 2
+			end
+		elseif state == 1 then
+			if count >= cap_u then
+				return false
+			end
+			local nxt = _scan_string_impl(p as *const u8, stop, &meta[0])
+			if (nxt as usize) == 0 then
+				return false
+			end
+			p = nxt as usize
+			local key_idx: usize = count
+			local ktok = &tokens[key_idx]
+			local top: usize = depth - 1
+			local obj_idx: i32 = stk_cont[top]
+			ktok.kind = 3 // JSON_STRING
+			if meta[2] ~= 0 then
+				ktok.flags = 3 // JSON_FLAG_KEY | JSON_FLAG_ESCAPED
+			else
+				ktok.flags = 1 // JSON_FLAG_KEY
+			end
+			ktok.pad0 = 0
+			ktok.parent = obj_idx
+			ktok.start = ((meta[0] as usize) - src_base) as u32
+			ktok.end_off = ((meta[1] as usize) - src_base) as u32
+			ktok.size = 0
+			ktok.next_sibling = -1
+
+			local prev_key: i32 = stk_last[top]
+			if prev_key ~= -1 then
+				tokens[prev_key as usize].next_sibling = key_idx as i32
+			end
+			stk_last[top] = key_idx as i32
+			tokens[obj_idx as usize].size += 1
+			count += 1
+
+			p = prs.skip_ws(p as *const u8, stop) as usize
+			if p >= lim or (p as *const u8)[0] ~= 58 then // ':'
+				return false
+			end
+			p += 1
+			state = 0
+		else
+			if depth == 0 then
+				local after = prs.skip_ws(p as *const u8, stop)
+				if (after as usize) ~= lim then
+					return false
+				end
+				out.src = src_base as u64
+				out.len = len as u64
+				out.tokens = tokens as u64
+				out.count = count as u32
+				out.cap = cap
+				return true
+			end
+			p = prs.skip_ws(p as *const u8, stop) as usize
+			if p >= lim then
+				return false
+			end
+			local c: u8 = (p as *const u8)[0]
+			local top: usize = depth - 1
+			if stk_kind[top] == 0 then // ARRAY
+				if c == 44 then // ','
+					p += 1
+					state = 0
+				elseif c == 93 then // ']'
+					p += 1
+					local cont_idx: usize = stk_cont[top] as usize
+					depth -= 1
+					tokens[cont_idx].end_off = (p - src_base) as u32
+					state = 2
+				else
+					return false
+				end
+			else // OBJECT
+				if c == 44 then // ','
+					p = prs.skip_ws((p + 1) as *const u8, stop) as usize
+					state = 1
+				elseif c == 125 then // '}'
+					p += 1
+					local cont_idx: usize = stk_cont[top] as usize
+					depth -= 1
+					tokens[cont_idx].end_off = (p - src_base) as u32
+					state = 2
+				else
+					return false
+				end
+			end
+		end
+	end
+	return false
+end
+
+export function first_child(doc: *const jt.JsonDoc, tok_idx: u32): i64
+	if (doc as usize) == 0 or tok_idx >= doc.count then
+		return -1
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[tok_idx as usize]
+	if tok.kind < 4 or tok.size == 0 then
+		return -1
+	end
+	return ((tok_idx + 1) as i32) as i64
+end
+
+export function next(doc: *const jt.JsonDoc, tok_idx: u32): i64
+	if (doc as usize) == 0 or tok_idx >= doc.count then
+		return -1
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	return toks[tok_idx as usize].next_sibling as i64
+end
+
+export function token_equals(doc: *const jt.JsonDoc, tok_idx: u32, cstr: *const u8): bool
+	if (doc as usize) == 0 or (cstr as usize) == 0 or tok_idx >= doc.count then
+		return false
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[tok_idx as usize]
+	if tok.kind ~= 3 then // JSON_STRING
+		return false
+	end
+	local base: u64 = doc.src
+	local s = (base + (tok.start as u64)) as *const u8
+	local e = (base + (tok.end_off as u64)) as *const u8
+	local has_esc: bool = (tok.flags & 2) ~= 0
+	return string_equals_cstr(s, e, has_esc, cstr)
+end
+
+export function object_get(doc: *const jt.JsonDoc, obj_tok_idx: u32, key_cstr: *const u8): i64
+	if (doc as usize) == 0 or (key_cstr as usize) == 0 or obj_tok_idx >= doc.count then
+		return -1
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[obj_tok_idx as usize]
+	if tok.kind ~= 5 or tok.size == 0 then // JSON_OBJECT
+		return -1
+	end
+	local cur_key: i64 = (obj_tok_idx + 1) as i64
+	while cur_key >= 0 do
+		if token_equals(doc, cur_key as u32, key_cstr) then
+			return ((cur_key as i32) + 1) as i64
+		end
+		cur_key = next(doc, cur_key as u32)
+	end
+	return -1
+end
+
+export function array_get(doc: *const jt.JsonDoc, arr_tok_idx: u32, index: u32): i64
+	if (doc as usize) == 0 or arr_tok_idx >= doc.count then
+		return -1
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[arr_tok_idx as usize]
+	if tok.kind ~= 4 or index >= tok.size then // JSON_ARRAY
+		return -1
+	end
+	local cur: i32 = (arr_tok_idx + 1) as i32
+	local rem: u32 = index
+	while rem > 0 do
+		cur = toks[cur as usize].next_sibling
+		if cur < 0 then
+			return -1
+		end
+		rem -= 1
+	end
+	return cur as i64
+end
+
+export function unescape(doc: *const jt.JsonDoc, tok_idx: u32, dst: *u8, dst_cap: usize): i64
+	if (doc as usize) == 0 or tok_idx >= doc.count then
+		return -1
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[tok_idx as usize]
+	if tok.kind ~= 3 then // JSON_STRING
+		return -1
+	end
+	local base: u64 = doc.src
+	local s = (base + (tok.start as u64)) as *const u8
+	local e = (base + (tok.end_off as u64)) as *const u8
+	return unescape_span(s, e, dst, dst_cap)
+end
+
+export function as_bool(doc: *const jt.JsonDoc, tok_idx: u32): (bool, bool)
+	if (doc as usize) == 0 or tok_idx >= doc.count then
+		return false, false
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[tok_idx as usize]
+	if tok.kind ~= 1 then // JSON_BOOL
+		return false, false
+	end
+	local sp = (doc.src + (tok.start as u64)) as *const u8
+	return true, sp[0] == 116 // 't'
+end
+
+export function as_u32(doc: *const jt.JsonDoc, tok_idx: u32): (bool, u32)
+	if (doc as usize) == 0 or tok_idx >= doc.count then
+		return false, 0
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[tok_idx as usize]
+	if tok.kind ~= 2 then // JSON_NUMBER
+		return false, 0
+	end
+	local base: u64 = doc.src
+	local s = (base + (tok.start as u64)) as *const u8
+	local e = (base + (tok.end_off as u64)) as *const u8
+	local nxt, val = read_u32(s, e)
+	if (nxt as usize) == 0 then
+		return false, 0
+	end
+	return true, val
+end
+
+export function as_i64(doc: *const jt.JsonDoc, tok_idx: u32): (bool, i64)
+	if (doc as usize) == 0 or tok_idx >= doc.count then
+		return false, 0
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[tok_idx as usize]
+	if tok.kind ~= 2 then // JSON_NUMBER
+		return false, 0
+	end
+	local base: u64 = doc.src
+	local s = (base + (tok.start as u64)) as *const u8
+	local e = (base + (tok.end_off as u64)) as *const u8
+	local nxt, val = read_i64(s, e)
+	if (nxt as usize) == 0 then
+		return false, 0
+	end
+	return true, val
+end
+
+// ============================================================================
+// Overflow-Safe JSON Writer (Atomic Writes, Sticky Error Flag)
+// ============================================================================
+
+export function writer_init(w: *jt.JsonWriter, buf: *u8, cap: usize)
+	w.buf = buf as u64
+	w.len = 0
+	w.cap = cap as u64
+	w.err = 0
+	w.pad0 = 0
+end
+
+export function writer_raw(w: *jt.JsonWriter, ptr: *const u8, len: usize): bool
+	if (w as usize) == 0 or w.err ~= 0 then
+		return false
+	end
+	if len == 0 then
+		return true
+	end
+	if (ptr as usize) == 0 then
+		w.err = 1
+		return false
+	end
+	local cur_len: u64 = w.len
+	local cap: u64 = w.cap
+	if cur_len > cap or (len as u64) > (cap - cur_len) then
+		w.err = 1
+		return false
+	end
+	local buf_addr: u64 = w.buf
+	if buf_addr == 0 then
+		w.err = 1
+		return false
+	end
+	local dst = (buf_addr + cur_len) as *u8
+	local i: usize = 0
+	while i < len do
+		dst[i] = ptr[i]
+		i += 1
+	end
+	w.len = cur_len + (len as u64)
+	return true
+end
+
+function _hex_lc(nib: u8): u8
+	if nib < 10 then
+		return 48 + nib
+	end
+	return 87 + nib
+end
+
+export function writer_string(w: *jt.JsonWriter, ptr: *const u8, len: usize): bool
+	if (w as usize) == 0 or w.err ~= 0 then
+		return false
+	end
+	if len ~= 0 and (ptr as usize) == 0 then
+		w.err = 1
+		return false
+	end
+	local cur_len: u64 = w.len
+	local cap: u64 = w.cap
+	local buf_addr: u64 = w.buf
+	if buf_addr == 0 or cur_len > cap then
+		w.err = 1
+		return false
+	end
+
+	local dst = buf_addr as *u8
+	local pos: u64 = cur_len
+	local pad: u32 = w.pad0
+	local depth: u32 = pad & 0x3f
+
+	// Structural comma/indent prefix when depth > 0 and after_key == 0
+	if depth ~= 0 and (pad & 0x80) == 0 then
+		if (pad & 0x40) ~= 0 then
+			if pos >= cap then
+				w.err = 1
+				return false
+			end
+			dst[pos as usize] = 44 // ','
+			pos += 1
+		end
+		local indent: u32 = (pad >> 8) & 0xf
+		if indent ~= 0 then
+			if pos >= cap then
+				w.err = 1
+				return false
+			end
+			dst[pos as usize] = 10 // '\n'
+			pos += 1
+			local spaces: u32 = indent * depth
+			while spaces > 0 do
+				if pos >= cap then
+					w.err = 1
+					return false
+				end
+				dst[pos as usize] = 32 // ' '
+				pos += 1
+				spaces -= 1
+			end
+		end
+	end
+
+	if pos >= cap then
+		w.err = 1
+		return false
+	end
+	dst[pos as usize] = 34 // '"'
+	pos += 1
+
+	local i: usize = 0
+	while i < len do
+		local c: u8 = ptr[i]
+		i += 1
+		if c == 34 or c == 92 then // '"' or '\\'
+			if (cap - pos) < 2 then
+				w.err = 1
+				return false
+			end
+			dst[pos as usize] = 92
+			dst[(pos + 1) as usize] = c
+			pos += 2
+		elseif c < 0x20 then
+			local esc_ch: u8 = 0
+			if c == 8 then esc_ch = 98 // 'b'
+			elseif c == 12 then esc_ch = 102 // 'f'
+			elseif c == 10 then esc_ch = 110 // 'n'
+			elseif c == 13 then esc_ch = 114 // 'r'
+			elseif c == 9 then esc_ch = 116 // 't'
+			end
+			if esc_ch ~= 0 then
+				if (cap - pos) < 2 then
+					w.err = 1
+					return false
+				end
+				dst[pos as usize] = 92
+				dst[(pos + 1) as usize] = esc_ch
+				pos += 2
+			else
+				if (cap - pos) < 6 then
+					w.err = 1
+					return false
+				end
+				dst[pos as usize] = 92 // '\\'
+				dst[(pos + 1) as usize] = 117 // 'u'
+				dst[(pos + 2) as usize] = 48 // '0'
+				dst[(pos + 3) as usize] = 48 // '0'
+				dst[(pos + 4) as usize] = _hex_lc(c >> 4)
+				dst[(pos + 5) as usize] = _hex_lc(c & 0xf)
+				pos += 6
+			end
+		else
+			if pos >= cap then
+				w.err = 1
+				return false
+			end
+			dst[pos as usize] = c
+			pos += 1
+		end
+	end
+
+	if pos >= cap then
+		w.err = 1
+		return false
+	end
+	dst[pos as usize] = 34 // '"'
+	pos += 1
+	w.len = pos
+	if depth ~= 0 then
+		w.pad0 = (pad & 0xffffff7f) | 0x40
+	end
+	return true
+end
+
+// Shared atomic scalar value emitter handling structural comma/indent state.
+function _writer_emit_value(w: *jt.JsonWriter, ptr: *const u8, len: usize): bool
+	if (w as usize) == 0 or w.err ~= 0 then
+		return false
+	end
+	local pad: u32 = w.pad0
+	local depth: u64 = (pad & 0x3f) as u64
+	if depth == 0 then
+		return writer_raw(w, ptr, len)
+	end
+
+	local cur_len: u64 = w.len
+	local cap: u64 = w.cap
+	local buf_addr: u64 = w.buf
+	if buf_addr == 0 or cur_len > cap then
+		w.err = 1
+		return false
+	end
+
+	local pre: u64 = 0
+	local spaces: u64 = 0
+	if (pad & 0x80) == 0 then
+		if (pad & 0x40) ~= 0 then
+			pre += 1
+		end
+		local indent: u64 = ((pad >> 8) & 0xf) as u64
+		if indent ~= 0 then
+			spaces = indent * depth
+			pre += 1 + spaces
+		end
+	end
+
+	local n64: u64 = len as u64
+	local rem: u64 = cap - cur_len
+	if n64 > rem or pre > (rem - n64) then
+		w.err = 1
+		return false
+	end
+
+	local dst = (buf_addr + cur_len) as *u8
+	local pos: usize = 0
+	if pre > 0 then
+		if (pad & 0x40) ~= 0 then
+			dst[pos] = 44 // ','
+			pos += 1
+		end
+		if ((pad >> 8) & 0xf) ~= 0 then
+			dst[pos] = 10 // '\n'
+			pos += 1
+			local k: u64 = 0
+			while k < spaces do
+				dst[pos] = 32 // ' '
+				pos += 1
+				k += 1
+			end
+		end
+	end
+	local i: usize = 0
+	while i < len do
+		dst[pos + i] = ptr[i]
+		i += 1
+	end
+	w.len = cur_len + pre + n64
+	w.pad0 = (pad & 0xffffff7f) | 0x40
+	return true
+end
+
+export function writer_u64(w: *jt.JsonWriter, val: u64): bool
+	local digs: [32]u8
+	local pos: usize = 32
+	local x: u64 = val
+	while true do
+		local q: u64 = x / 10
+		local r: u64 = x % 10
+		pos -= 1
+		digs[pos] = (48 + r) as u8
+		x = q
+		if x == 0 then
+			break
+		end
+	end
+	return _writer_emit_value(w, &digs[pos], 32 - pos)
+end
+
+export function writer_i64(w: *jt.JsonWriter, val: i64): bool
+	local digs: [32]u8
+	local pos: usize = 32
+	local neg: bool = false
+	local x: u64 = 0
+	if val < 0 then
+		neg = true
+		x = (0 as u64) - (val as u64)
+	else
+		x = val as u64
+	end
+	while true do
+		local q: u64 = x / 10
+		local r: u64 = x % 10
+		pos -= 1
+		digs[pos] = (48 + r) as u8
+		x = q
+		if x == 0 then
+			break
+		end
+	end
+	if neg then
+		pos -= 1
+		digs[pos] = 45 // '-'
+	end
+	return _writer_emit_value(w, &digs[pos], 32 - pos)
+end
+
+export function writer_bool(w: *jt.JsonWriter, val: bool): bool
+	local lit: [5]u8
+	if val then
+		lit[0] = 116 // 't'
+		lit[1] = 114 // 'r'
+		lit[2] = 117 // 'u'
+		lit[3] = 101 // 'e'
+		return _writer_emit_value(w, &lit[0], 4)
+	end
+	lit[0] = 102 // 'f'
+	lit[1] = 97 // 'a'
+	lit[2] = 108 // 'l'
+	lit[3] = 115 // 's'
+	lit[4] = 101 // 'e'
+	return _writer_emit_value(w, &lit[0], 5)
+end
+
+export function writer_null(w: *jt.JsonWriter): bool
+	local lit: [4]u8
+	lit[0] = 110 // 'n'
+	lit[1] = 117 // 'u'
+	lit[2] = 108 // 'l'
+	lit[3] = 108 // 'l'
+	return _writer_emit_value(w, &lit[0], 4)
+end
+
+asm [=[
+// 4-output ABI wrappers preserving exact (next, str_start, str_end, has_esc) register contract
+align 16
+scan_string:
+	do
+		let a2 @ abi.arg2
+		let t0 @ abi.t0
+		frame save abi.lr, locals(meta: u8[24]), align 16
+			addr_stack @a2, frame.meta
+			invoke _scan_string_impl
+			addr_stack @t0, frame.meta
+			if_arch aarch64
+				ldr x1, [@t0, 0]
+				ldr x2, [@t0, 8]
+				ldr x3, [@t0, 16]
+			elseif_arch x86
+				mov rdx, [@t0 + 0]
+				mov rcx, [@t0 + 8]
+				mov r8,  [@t0 + 16]
+			end
+		end
+		ret
+	end
+
+align 16
+object_key:
+	do
+		let a2 @ abi.arg2
+		let t0 @ abi.t0
+		frame save abi.lr, locals(meta: u8[24]), align 16
+			addr_stack @a2, frame.meta
+			invoke _object_key_impl
+			addr_stack @t0, frame.meta
+			if_arch aarch64
+				ldr x1, [@t0, 0]
+				ldr x2, [@t0, 8]
+				ldr x3, [@t0, 16]
+			elseif_arch x86
+				mov rdx, [@t0 + 0]
+				mov rcx, [@t0 + 8]
+				mov r8,  [@t0 + 16]
+			end
+		end
+		ret
+	end
+]=]
+
+end
+
+// ============================================================================
+// Region `text_fp` — IEEE-754 Float Readers & DOM Extractors
+// ============================================================================
+
+region text_fp, align=16
+
+export function read_f64_bits(cur: *const u8, stop: *const u8): (*const u8, u64)
+	local p = prs.skip_ws(cur, stop)
+	local num_end = scan_number(p, stop)
+	if (num_end as usize) == 0 then
+		return 0 as *const u8, 0
+	end
+	local nxt, bits = prs.scan_f64_bits(p, num_end)
+	if (nxt as usize) ~= (num_end as usize) then
+		return 0 as *const u8, 0
+	end
+	return nxt, bits
+end
+
+export function read_f32_bits(cur: *const u8, stop: *const u8): (*const u8, u32)
+	local p = prs.skip_ws(cur, stop)
+	local num_end = scan_number(p, stop)
+	if (num_end as usize) == 0 then
+		return 0 as *const u8, 0
+	end
+	local nxt, bits = prs.scan_f32_bits(p, num_end)
+	if (nxt as usize) ~= (num_end as usize) then
+		return 0 as *const u8, 0
+	end
+	return nxt, bits
+end
+
+export function as_f64_bits(doc: *const jt.JsonDoc, tok_idx: u32): (u64, bool)
+	if (doc as usize) == 0 or tok_idx >= doc.count then
+		return 0, false
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[tok_idx as usize]
+	if tok.kind ~= 2 then // JSON_NUMBER
+		return 0, false
+	end
+	local base: u64 = doc.src
+	local s = (base + (tok.start as u64)) as *const u8
+	local e = (base + (tok.end_off as u64)) as *const u8
+	local nxt, bits = read_f64_bits(s, e)
+	if (nxt as usize) == 0 then
+		return 0, false
+	end
+	return bits, true
+end
+
+export function as_f32_bits(doc: *const jt.JsonDoc, tok_idx: u32): (u32, bool)
+	if (doc as usize) == 0 or tok_idx >= doc.count then
+		return 0, false
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[tok_idx as usize]
+	if tok.kind ~= 2 then // JSON_NUMBER
+		return 0, false
+	end
+	local base: u64 = doc.src
+	local s = (base + (tok.start as u64)) as *const u8
+	local e = (base + (tok.end_off as u64)) as *const u8
+	local nxt, bits = read_f32_bits(s, e)
+	if (nxt as usize) == 0 then
+		return 0, false
+	end
+	return bits, true
+end
+
+export function read_f32_array(cur: *const u8, stop: *const u8, dst: *f32, min_cnt: usize, max_cnt: usize): (*const u8, usize)
+	local p, is_empty = array_begin(cur, stop)
+	if (p as usize) == 0 then
+		return 0 as *const u8, 0
+	end
+	local cnt: usize = 0
+	local out_u32 = dst as *u32
+	if not is_empty then
+		while true do
+			if cnt >= max_cnt then
+				return 0 as *const u8, 0
+			end
+			local nxt, bits = read_f32_bits(p, stop)
+			if (nxt as usize) == 0 then
+				return 0 as *const u8, 0
+			end
+			out_u32[cnt] = bits
+			cnt += 1
+			local nxt2, more = array_step(nxt, stop)
+			if (nxt2 as usize) == 0 then
+				return 0 as *const u8, 0
+			end
+			p = nxt2
+			if not more then
+				break
+			end
+		end
+	end
+	if cnt < min_cnt then
+		return 0 as *const u8, 0
+	end
+	return p, cnt
+end
+
+export function as_f32_array(doc: *const jt.JsonDoc, arr_tok_idx: u32, dst: *f32, min_cnt: usize, max_cnt: usize): i64
+	if (doc as usize) == 0 or (dst as usize) == 0 or arr_tok_idx >= doc.count then
+		return -1
+	end
+	local toks = doc.tokens as *const jt.JsonToken
+	local tok = &toks[arr_tok_idx as usize]
+	if tok.kind ~= 4 then // JSON_ARRAY
+		return -1
+	end
+	local n: usize = tok.size as usize
+	if n < min_cnt or n > max_cnt then
+		return -1
+	end
+	local out_u32 = dst as *u32
+	local cur_elem: i64 = (arr_tok_idx + 1) as i64
+	local i: usize = 0
+	while i < n do
+		if cur_elem < 0 then
+			return -1
+		end
+		local bits, ok = as_f32_bits(doc, cur_elem as u32)
+		if not ok then
+			return -1
+		end
+		out_u32[i] = bits
+		cur_elem = next(doc, cur_elem as u32)
+		i += 1
+	end
+	return n as i64
+end
+
+asm [=[
+// ABI adapters returning FP value in abi.fret0 (s0/d0 on AArch64, xmm0 on x86-64)
+align 16
+read_f32:
+	do
+		let r1 @ abi.ret1
+		frame save abi.lr, align 16
+			invoke read_f32_bits
+			if_arch aarch64
+				fmov s0, @r1:32
+			elseif_arch x86
+				movd xmm0, @r1:32
+			end
+		end
+		ret
+	end
+
+align 16
+read_f64:
+	do
+		let r1 @ abi.ret1
+		frame save abi.lr, align 16
+			invoke read_f64_bits
+			if_arch aarch64
+				fmov d0, @r1
+			elseif_arch x86
+				movq xmm0, @r1
+			end
+		end
+		ret
+	end
+
+align 16
+as_f32:
+	do
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		frame save abi.lr, align 16
+			invoke as_f32_bits
+			if_arch aarch64
+				fmov s0, @r0:32
+			elseif_arch x86
+				movd xmm0, @r0:32
+			end
+			r0 = r1
+		end
+		ret
+	end
+
+align 16
+as_f64:
+	do
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		frame save abi.lr, align 16
+			invoke as_f64_bits
+			if_arch aarch64
+				fmov d0, @r0
+			elseif_arch x86
+				movq xmm0, @r0
+			end
+			r0 = r1
+		end
+		ret
+	end
+]=]
+
+end

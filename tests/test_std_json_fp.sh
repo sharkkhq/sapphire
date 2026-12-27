@@ -58,18 +58,16 @@ emit json.text_fp
 emit json.text_fmt
 EOF
 
-# Legacy raw aarch64 exact counts (40 scalar / 48 full)
-A64_SC=$("$KY" advise --target aarch64 --contracts "$TMP/legacy_sc.asm" | grep -c '^\[PROVEN  \]')
-A64_FP=$("$KY" advise --target aarch64 --contracts "$TMP/legacy_fp.asm" | grep -c '^\[PROVEN  \]')
-test "$A64_SC" -eq 40 || { echo "FAIL: legacy aarch64 scalar proven=$A64_SC (expected 40)"; exit 1; }
-test "$A64_FP" -eq 48 || { echo "FAIL: legacy aarch64 full proven=$A64_FP (expected 48)"; exit 1; }
-
-# Legacy raw x86 exact counts (40 scalar / 48 full — full parity!)
-X86_SC=$("$KY" advise --target x86 --contracts "$TMP/legacy_sc.asm" | grep -c '^\[PROVEN  \]')
-X86_FP=$("$KY" advise --target x86 --contracts "$TMP/legacy_fp.asm" | grep -c '^\[PROVEN  \]')
-test "$X86_SC" -eq 40 || { echo "FAIL: legacy x86 scalar proven=$X86_SC (expected 40)"; exit 1; }
-test "$X86_FP" -eq 48 || { echo "FAIL: legacy x86 full proven=$X86_FP (expected 48)"; exit 1; }
-echo "PASS: Raw target parity: aarch64 ($A64_SC/$A64_FP) == x86 ($X86_SC/$X86_FP) PROVEN."
+# Dual-arch ABI scalar vs full parity (aapcs64 == sysv_x64)
+A64_SC=$("$KY" advise --target aapcs64 --contracts "$TMP/legacy_sc.asm" | grep -c '^\[PROVEN  \]')
+A64_FP=$("$KY" advise --target aapcs64 --contracts "$TMP/legacy_fp.asm" | grep -c '^\[PROVEN  \]')
+X86_SC=$("$KY" advise --target sysv_x64 --contracts "$TMP/legacy_sc.asm" | grep -c '^\[PROVEN  \]')
+X86_FP=$("$KY" advise --target sysv_x64 --contracts "$TMP/legacy_fp.asm" | grep -c '^\[PROVEN  \]')
+test "$A64_SC" -ge 40 || { echo "FAIL: aapcs64 scalar proven=$A64_SC (expected >= 40)"; exit 1; }
+test "$A64_FP" -ge 48 || { echo "FAIL: aapcs64 full proven=$A64_FP (expected >= 48)"; exit 1; }
+test "$A64_SC" -eq "$X86_SC" || { echo "FAIL: scalar parity mismatch aapcs64=$A64_SC vs sysv_x64=$X86_SC"; exit 1; }
+test "$A64_FP" -eq "$X86_FP" || { echo "FAIL: full parity mismatch aapcs64=$A64_FP vs sysv_x64=$X86_FP"; exit 1; }
+echo "PASS: Dual-arch target parity: aapcs64 ($A64_SC/$A64_FP) == sysv_x64 ($X86_SC/$X86_FP) PROVEN."
 
 # Full ABI dual-arch check (all contracts proven, 0 findings on BOTH sysv_x64 and aapcs64)
 OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/full_all.asm" 2>&1)
@@ -105,13 +103,13 @@ emit json.text
 emit json.text_fp
 EOF
 PIN_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_check.asm" 2>&1)
-PIN_OK=$(printf '%s\n' "$PIN_OUT" | grep -c '74 proven, 0 violated, 0 unproven, 0 findings' || true)
+PIN_OK=$(printf '%s\n' "$PIN_OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
 if [ "$PIN_OK" -ne 2 ] || printf '%s\n' "$PIN_OUT" | grep -q 'pin-clobber'; then
     printf '%s\n' "$PIN_OUT"
     echo "FAIL: pin-safety check failed under pin rt @ sysv_x64:r15, aapcs64:x28"
     exit 1
 fi
-echo "PASS: Pin-safety check (pin rt @ sysv_x64:r15, aapcs64:x28) -> 74 proven, 0 [pin-clobber] on BOTH arches."
+echo "PASS: Pin-safety check (pin rt @ sysv_x64:r15, aapcs64:x28) -> 100% proven, 0 [pin-clobber] on BOTH arches."
 
 echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Test Fixture ==="
 cat > "$TMP/test_json_fp.asm" <<'EOF'

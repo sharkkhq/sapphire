@@ -1,0 +1,465 @@
+// std/json/output.hydro — Layer 1: JSON float formatting & structural streaming writer
+// Dependencies: std/json/types.asm, std/json/parse.asm, std/fmt_float.asm
+
+module_version 1, 0, 0
+
+import "types.asm" as jt
+import "parse.asm" as jp
+import "std/fmt_float.asm" as ff
+
+// ============================================================================
+// Portable 6-ABI Float Writer Region (`text_fmt`)
+// Dependencies: Layer 1 (std/fmt_float.asm) — pure integer, zero FP/SIMD regs
+// ============================================================================
+
+region text_fmt, align=16
+
+// Atomic overflow-safe append directly into JsonWriter (handles structural comma/indent state).
+function _json_w_commit_scratch(w: *jt.JsonWriter, src: *const u8, n: usize): bool
+	if (w as usize) == 0 then
+		return false
+	end
+	if w.err ~= 0 then
+		return false
+	end
+
+	local cur_len: u64 = w.len
+	local cap: u64 = w.cap
+	if cur_len > cap then
+		w.err = 1
+		return false
+	end
+	local buf_addr: u64 = w.buf
+	if buf_addr == 0 then
+		w.err = 1
+		return false
+	end
+
+	local pad: u32 = w.pad0
+	local depth: u64 = (pad & 0x3f) as u64
+	local pre: u64 = 0
+	local spaces: u64 = 0
+	if depth ~= 0 and (pad & 0x80) == 0 then
+		if (pad & 0x40) ~= 0 then
+			pre += 1
+		end
+		local indent: u64 = ((pad >> 8) & 0xf) as u64
+		if indent ~= 0 then
+			spaces = indent * depth
+			pre += 1 + spaces
+		end
+	end
+
+	local n64: u64 = n as u64
+	local rem: u64 = cap - cur_len
+	if n64 > rem or pre > (rem - n64) then
+		w.err = 1
+		return false
+	end
+
+	local dst = (buf_addr + cur_len) as *u8
+	local pos: usize = 0
+	if pre > 0 then
+		if (pad & 0x40) ~= 0 then
+			dst[pos] = 44 // ','
+			pos += 1
+		end
+		if ((pad >> 8) & 0xf) ~= 0 then
+			dst[pos] = 10 // '\n'
+			pos += 1
+			local k: u64 = 0
+			while k < spaces do
+				dst[pos] = 32 // ' '
+				pos += 1
+				k += 1
+			end
+		end
+	end
+
+	local i: usize = 0
+	while i < n do
+		dst[pos + i] = src[i]
+		i += 1
+	end
+
+	w.len = cur_len + pre + n64
+	if depth ~= 0 then
+		w.pad0 = (pad & 0xffffff7f) | 0x40
+	end
+	return true
+end
+
+// Strips redundant trailing fractional '0's (and '.' if all fractional digits were '0'),
+// preserving any scientific exponent suffix ('e' / 'E').
+function _json_trim_float_buf(buf: *u8, len: usize): usize
+	local dot: usize = len
+	local exp_pos: usize = len
+	local i: usize = 0
+	while i < len do
+		local c: u8 = buf[i]
+		if c == 46 then // '.'
+			dot = i
+		elseif c == 101 or c == 69 then // 'e' or 'E'
+			exp_pos = i
+			break
+		end
+		i += 1
+	end
+
+	if dot == len then
+		return len
+	end
+
+	local p: usize = exp_pos
+	while p > dot do
+		local prev: usize = p - 1
+		if buf[prev] ~= 48 then // '0'
+			break
+		end
+		p = prev
+	end
+	if p > 0 and buf[p - 1] == 46 then // '.'
+		p -= 1
+	end
+
+	if p < exp_pos then
+		local k: usize = exp_pos
+		while k < len do
+			buf[p] = buf[k]
+			p += 1
+			k += 1
+		end
+		return p
+	end
+	return len
+end
+
+// Emits RFC 8259 "null" for NaN / +-Inf; finite values formatted via std/fmt_float.asm (prec=15, trimmed).
+export function writer_f64_bits(w: *jt.JsonWriter, bits: u64): bool
+	if (w as usize) == 0 then
+		return false
+	end
+	if w.err ~= 0 then
+		return false
+	end
+
+	local scratch: [48]u8
+	if ((bits >> 52) & 0x7ff) == 0x7ff then
+		scratch[0] = 110 // 'n'
+		scratch[1] = 117 // 'u'
+		scratch[2] = 108 // 'l'
+		scratch[3] = 108 // 'l'
+		return _json_w_commit_scratch(w, &scratch[0], 4)
+	end
+
+	local n, ok = ff.write_f64(bits, &scratch[0], 48, 15)
+	if not ok then
+		w.err = 1
+		return false
+	end
+	local trimmed: usize = _json_trim_float_buf(&scratch[0], n)
+	return _json_w_commit_scratch(w, &scratch[0], trimmed)
+end
+
+// Emits RFC 8259 "null" for NaN / +-Inf; finite values formatted via std/fmt_float.asm (prec=7, trimmed).
+export function writer_f32_bits(w: *jt.JsonWriter, bits: u32): bool
+	if (w as usize) == 0 then
+		return false
+	end
+	if w.err ~= 0 then
+		return false
+	end
+
+	local scratch: [48]u8
+	if ((bits >> 23) & 0xff) == 0xff then
+		scratch[0] = 110 // 'n'
+		scratch[1] = 117 // 'u'
+		scratch[2] = 108 // 'l'
+		scratch[3] = 108 // 'l'
+		return _json_w_commit_scratch(w, &scratch[0], 4)
+	end
+
+	local n, ok = ff.write_f32(bits, &scratch[0], 48, 7)
+	if not ok then
+		w.err = 1
+		return false
+	end
+	local trimmed: usize = _json_trim_float_buf(&scratch[0], n)
+	return _json_w_commit_scratch(w, &scratch[0], trimmed)
+end
+
+end
+
+// ============================================================================
+// Portable 6-ABI Structural JsonWriter Helpers (`text_writer`)
+// Automatic comma-state & optional pretty-indent tracking stored in jt.JsonWriter.pad0.
+// Preserves 100% 32-byte JsonWriter ABI and backwards compatibility with legacy callers.
+// ============================================================================
+
+region text_writer, align=16
+
+// Sets spaces per nesting level (0 = compact, 1..15 = pretty, clamped to 15).
+export function writer_set_indent(w: *jt.JsonWriter, spaces: u32)
+	if (w as usize) == 0 then
+		return
+	end
+	local clamped: u32 = spaces
+	if clamped > 15 then
+		clamped = 15
+	end
+	w.pad0 = (w.pad0 & 0xfffff0ff) | (clamped << 8)
+end
+
+function _json_tw_open(w: *jt.JsonWriter, delim: u8): bool
+	if (w as usize) == 0 then
+		return false
+	end
+	if w.err ~= 0 then
+		return false
+	end
+
+	local cur_len: u64 = w.len
+	local cap: u64 = w.cap
+	if cur_len > cap then
+		w.err = 1
+		return false
+	end
+	local buf_addr: u64 = w.buf
+	if buf_addr == 0 then
+		w.err = 1
+		return false
+	end
+
+	local pad: u32 = w.pad0
+	local depth: u32 = pad & 0x3f
+	if depth >= 63 then
+		w.err = 1
+		return false
+	end
+
+	local pre: u64 = 0
+	local spaces: u64 = 0
+	if depth ~= 0 and (pad & 0x80) == 0 then
+		if (pad & 0x40) ~= 0 then
+			pre += 1
+		end
+		local indent: u64 = ((pad >> 8) & 0xf) as u64
+		if indent ~= 0 then
+			spaces = indent * (depth as u64)
+			pre += 1 + spaces
+		end
+	end
+
+	local rem: u64 = cap - cur_len
+	if (pre + 1) > rem then
+		w.err = 1
+		return false
+	end
+
+	local dst = (buf_addr + cur_len) as *u8
+	local pos: usize = 0
+	if pre > 0 then
+		if (pad & 0x40) ~= 0 then
+			dst[pos] = 44 // ','
+			pos += 1
+		end
+		if ((pad >> 8) & 0xf) ~= 0 then
+			dst[pos] = 10 // '\n'
+			pos += 1
+			local k: u64 = 0
+			while k < spaces do
+				dst[pos] = 32 // ' '
+				pos += 1
+				k += 1
+			end
+		end
+	end
+	dst[pos] = delim
+	w.len = cur_len + pre + 1
+
+	// Push depth += 1, clear need_comma (bit 6) and after_key (bit 7)
+	w.pad0 = (pad & 0xffffff00) | (depth + 1)
+	return true
+end
+
+function _json_tw_close(w: *jt.JsonWriter, delim: u8): bool
+	if (w as usize) == 0 then
+		return false
+	end
+	if w.err ~= 0 then
+		return false
+	end
+
+	local cur_len: u64 = w.len
+	local cap: u64 = w.cap
+	if cur_len > cap then
+		w.err = 1
+		return false
+	end
+	local buf_addr: u64 = w.buf
+	if buf_addr == 0 then
+		w.err = 1
+		return false
+	end
+
+	local pad: u32 = w.pad0
+	local depth: u32 = pad & 0x3f
+	if depth == 0 or (pad & 0x80) ~= 0 then
+		w.err = 1
+		return false
+	end
+
+	// Pop depth -= 1
+	local new_depth: u32 = depth - 1
+	local pre: u64 = 0
+	local spaces: u64 = 0
+	if (pad & 0x40) ~= 0 then
+		local indent: u64 = ((pad >> 8) & 0xf) as u64
+		if indent ~= 0 then
+			spaces = indent * (new_depth as u64)
+			pre = 1 + spaces
+		end
+	end
+
+	local rem: u64 = cap - cur_len
+	if pre >= rem then
+		w.err = 1
+		return false
+	end
+
+	local dst = (buf_addr + cur_len) as *u8
+	local pos: usize = 0
+	if pre > 0 then
+		dst[pos] = 10 // '\n'
+		pos += 1
+		local k: u64 = 0
+		while k < spaces do
+			dst[pos] = 32 // ' '
+			pos += 1
+			k += 1
+		end
+	end
+	dst[pos] = delim
+	w.len = cur_len + pre + 1
+
+	// Update pad0: new depth, after_key = 0, need_comma = (new_depth > 0 ? 1 : 0)
+	local next_pad: u32 = (pad & 0xffffff00) | new_depth
+	if new_depth ~= 0 then
+		next_pad = next_pad | 0x40
+	end
+	w.pad0 = next_pad
+	return true
+end
+
+export function writer_object_begin(w: *jt.JsonWriter): bool
+	return _json_tw_open(w, 123) // '{'
+end
+
+export function writer_object_end(w: *jt.JsonWriter): bool
+	return _json_tw_close(w, 125) // '}'
+end
+
+export function writer_array_begin(w: *jt.JsonWriter): bool
+	return _json_tw_open(w, 91) // '['
+end
+
+export function writer_array_end(w: *jt.JsonWriter): bool
+	return _json_tw_close(w, 93) // ']'
+end
+
+// Emits optional ',' and indent, then escaped JSON key string, then ':' (or ': ' when indented).
+export function writer_key(w: *jt.JsonWriter, key_ptr: *const u8, key_len: usize): bool
+	if (w as usize) == 0 then
+		return false
+	end
+	if w.err ~= 0 then
+		return false
+	end
+
+	local orig_len: u64 = w.len
+	local orig_pad: u32 = w.pad0
+	local depth: u64 = (orig_pad & 0x3f) as u64
+	if depth == 0 or (orig_pad & 0x80) ~= 0 then
+		w.err = 1
+		return false
+	end
+
+	local cap: u64 = w.cap
+	if orig_len > cap then
+		w.err = 1
+		return false
+	end
+	local buf_addr: u64 = w.buf
+	if buf_addr == 0 then
+		w.err = 1
+		return false
+	end
+
+	local pre: u64 = 0
+	local spaces: u64 = 0
+	if (orig_pad & 0x40) ~= 0 then
+		pre += 1
+	end
+	local indent: u64 = ((orig_pad >> 8) & 0xf) as u64
+	if indent ~= 0 then
+		spaces = indent * depth
+		pre += 1 + spaces
+	end
+
+	if pre > (cap - orig_len) then
+		w.err = 1
+		return false
+	end
+
+	local dst = (buf_addr + orig_len) as *u8
+	local pos: usize = 0
+	if (orig_pad & 0x40) ~= 0 then
+		dst[pos] = 44 // ','
+		pos += 1
+	end
+	if indent ~= 0 then
+		dst[pos] = 10 // '\n'
+		pos += 1
+		local k: u64 = 0
+		while k < spaces do
+			dst[pos] = 32 // ' '
+			pos += 1
+			k += 1
+		end
+	end
+
+	w.len = orig_len + pre
+	// Set after_key = 1 so jp.writer_string does NOT emit another comma/indent
+	w.pad0 = orig_pad | 0x80
+
+	if not jp.writer_string(w, key_ptr, key_len) then
+		w.len = orig_len
+		w.pad0 = orig_pad
+		return false
+	end
+
+	// Append ':' (and ' ' if indented)
+	local colon_len: u64 = 1
+	if indent ~= 0 then
+		colon_len = 2
+	end
+	local cur_len: u64 = w.len
+	if colon_len > (w.cap - cur_len) then
+		w.len = orig_len
+		w.pad0 = orig_pad
+		w.err = 1
+		return false
+	end
+	local cdst = (w.buf + cur_len) as *u8
+	cdst[0] = 58 // ':'
+	if colon_len == 2 then
+		cdst[1] = 32 // ' '
+	end
+	w.len = cur_len + colon_len
+
+	// Leave after_key = 1, need_comma = 0 for the upcoming value
+	w.pad0 = (orig_pad & 0xffffffbf) | 0x80
+	return true
+end
+
+end
