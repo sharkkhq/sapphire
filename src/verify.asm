@@ -26,6 +26,15 @@ SOLVE_UNSAT   = 0
 SOLVE_SAT     = 1
 SOLVE_UNKNOWN = 2
 SOLVE_TIMEOUT = 3
+SOLVE_DISAGREE = 4
+
+solver_disagreement: byte "solver disagreement: embedded vs external", 0
+json_solver: byte ",\"solver\":", 0
+text_solver: byte " (solver: ", 0
+solver_static: byte "static", 0
+zero_witness: byte "all inputs = 0", 0
+solver_missing: byte "unavailable", 0
+align 4
 
 struct RegionSpec
 	base: u64
@@ -49,8 +58,10 @@ struct VcRec
 	kind:    u64
 	file:    u64
 	clause: u64
+	stmt: u64
+	predicate: u64 // Residual ensures expression, then its direct term.
 end
-assert VcRec.SIZE == 40
+assert VcRec.SIZE == 56
 
 struct InEdge
 	pc_id:   u64
@@ -60,8 +71,9 @@ struct InEdge
 	flg_c:   u64
 	flg_v:   u64
 	mem_ver: u64
+	stmt: u64
 end
-assert InEdge.SIZE == 304
+assert InEdge.SIZE == 312
 
 struct AnnotBind
 	kind: u64
@@ -164,8 +176,14 @@ struct ProveCtx
 	source_key: u64
 	source_lines: u64
 	source_count: u64
+	solver_id: u64
+	current_stmt: u64
+	fail_offset: u64
+	fail_insn: u64
+	binary: u64
+	backend: u64
 end
-assert ProveCtx.SIZE == 536
+assert ProveCtx.SIZE == 584
 
 // ============================================================================
 // Contracts (100% dual-ABI verified on sysv_x64, aapcs64, darwin_a64)
@@ -452,6 +470,9 @@ _pc_push_vc:
 			mem64[a0 + VcRec.file] = fl
 			a2 = 0
 			mem64[a0 + VcRec.clause] = a2
+			mem64[a0 + VcRec.predicate] = a2
+			a2 = mem64[pctx + ProveCtx.current_stmt]
+			mem64[a0 + VcRec.stmt] = a2
 			r0 := a0
 			t0 += 1
 			mem64[pctx + ProveCtx.vc_len] = t0
@@ -590,6 +611,8 @@ _pc_push_exit:
 			a0 *= t0
 			a0 += a1
 			mem64[a0 + InEdge.pc_id] = pcid
+			t1 = mem64[pctx + ProveCtx.current_stmt]
+			mem64[a0 + InEdge.stmt] = t1
 			a0 += 8
 			a2 = 0
 			while a2 <u 296 do
@@ -1595,6 +1618,13 @@ _pc_build_cfg:
 					end
 					if r0 == verify_isa.STEP_CALL then
 						.bc_bad_machine:
+						a0 = mem64[stack + frame.st_idx]
+						invoke core.stmt_ptr
+						mem64[pctx + ProveCtx.current_stmt] = r0
+						t0 = mem64[r0 + sapphire.SN_LINE]
+						mem64[pctx + ProveCtx.fail_line] = t0
+						t0 = mem64[r0 + sapphire.SN_FILE]
+						mem64[pctx + ProveCtx.fail_file] = t0
 						addr.near @t0, .m_cfg_machine
 						mem64[pctx + ProveCtx.detail] = t0
 						r0 = 0
@@ -2432,6 +2462,8 @@ _pc_emit_mem_vcs:
 			t1 = mem64[pctx + ProveCtx.cd]
 			a4 = mem64[t1 + sapphire.CT_FILE]
 			invoke _pc_push_vc
+			t0 = mem64[ma + verify_isa.MemAcc.stmt]
+			mem64[r0 + VcRec.stmt] = t0
 
 			mi += 1
 			goto .emv_lp
@@ -2459,15 +2491,34 @@ resolve_solver:
 	do
 		let a0 @ abi.arg0, r0 @ abi.ret0, solver @ abi.s0
 		frame save abi.lr, abi.s0, align 16
-			invoke sys.find_solver
-			if r0 ~= 0 then
+			solver = a0
+			if solver == 0 then
+				solver = mem64[state + sapphire.ST_TOOLS_UNOWN]
+			end
+			if solver == 0 then
+				invoke unown_solver.is_available
+				if r0 ~= 0 then
+					invoke unown_solver.identity
+					mem64[state + sapphire.ST_SOLVER_ID] = r0
+					goto .resolved
+				end
+				a0 = 0
+				invoke sys.find_solver
 				solver = r0
+			end
+			if solver ~= 0 then
+				mem64[state + sapphire.ST_SOLVER_ID] = solver
 				a0 = solver
 				invoke sys.file_exists
 				if r0 ~= 0 then
 					r0 = solver
 				end
+			else
+				addr.near @r0, solver_missing
+				mem64[state + sapphire.ST_SOLVER_ID] = r0
+				r0 = 0
 			end
+			.resolved:
 		end
 		ret
 	end
@@ -2564,8 +2615,107 @@ _pc_parse_z3_status:
 
 align 4
 // _pc_run_solver(arg0=SolverProc*_or_0, arg1=solver_path, arg2=smt_ptr, arg3=smt_len, arg4=timeout_ms, arg5=out_buf_ptr_or_0) -> ret0=SOLVE_*
-// Only the capability probe may select batch mode. Never retry a failed proof.
 _pc_run_solver:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let proc @ abi.s0, solver @ abi.s1, script @ abi.s2, length @ abi.s3, answer @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(timeout: u64, output: u64, model: u64, model_len: u64, embedded: u64), align 16
+			proc = a0
+			solver = a1
+			script = a2
+			length = a3
+			mem64[stack + frame.timeout] = a4
+			mem64[stack + frame.output] = a5
+			invoke unown_solver.identity
+			mem64[stack + frame.embedded] = r0
+			if solver == 0 then
+				goto .unknown
+			end
+			t0 = mem64[state + sapphire.ST_CROSS_CHECK]
+			if t0 == 0 then
+				if solver ~= r0 then
+					goto .primary
+				end
+			end
+			invoke unown_solver.is_available
+			if r0 == 0 then
+				goto .unknown
+			end
+			t0 = 0
+			mem64[stack + frame.model] = t0
+			mem64[stack + frame.model_len] = t0
+			a0 = script
+			a1 = length
+			a2 = mem64[state + sapphire.ST_SOLVER_BUDGET]
+			addr_stack @a3, frame.model
+			addr_stack @a4, frame.model_len
+			invoke unown_solver.solve_qf_abv_script
+			answer = r0
+			a1 = mem64[state + sapphire.ST_CROSS_CHECK]
+			if a1 ~= 0 then
+				// Independent process, never reuse a stream belonging to a different path.
+				a0 = 0
+				a2 = script
+				a3 = length
+				a4 = mem64[stack + frame.timeout]
+				a5 = 0
+				invoke _pc_run_external
+				if r0 >u SOLVE_SAT then
+					goto .done
+				end
+				if answer >u SOLVE_SAT then
+					r0 = answer
+					goto .done
+				end
+				if answer ~= r0 then
+					goto .disagree
+				end
+			end
+			t0 = mem64[stack + frame.embedded]
+			if t0 == solver then
+				t0 = mem64[stack + frame.output]
+				if t0 ~= 0 then
+					t1 = mem64[stack + frame.model]
+					mem64[t0] = t1
+				end
+				r0 = answer
+				goto .done
+			end
+			.primary:
+			a0 = proc
+			a1 = solver
+			a2 = script
+			a3 = length
+			a4 = mem64[stack + frame.timeout]
+			a5 = mem64[stack + frame.output]
+			invoke _pc_run_external
+			t0 = mem64[state + sapphire.ST_CROSS_CHECK]
+			if t0 ~= 0 then
+				if r0 <=u SOLVE_SAT then
+					if answer ~= r0 then
+						.disagree:
+						r0 = SOLVE_DISAGREE
+					end
+				end
+			end
+			goto .done
+			.unknown:
+			r0 = SOLVE_UNKNOWN
+			.done:
+		end
+		ret
+	end
+
+contract _pc_run_external
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// Only the capability probe may select batch mode. Never retry a failed proof.
+_pc_run_external:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -2805,9 +2955,11 @@ _pc_extract_cex:
 							end
 							t0 = 0
 							mem64[stack + frame.first] = t0
-							// Emit `r<digits>` (stopping at '_')
+							addr_stack @a0, frame.out_sb
+							a1 = 'r'
+							invoke verify_expr.sb_putc
 							a0 = mem64[stack + frame.p]
-							a0 += 1
+							a0 += 2
 							mem64[stack + frame.p] = a0
 							.ec_rn:
 							a0 = mem64[stack + frame.p]
@@ -2820,6 +2972,11 @@ _pc_extract_cex:
 							end
 							if t0:32 == ' ' then
 								goto .ec_find_hx
+							end
+							if t0:32 <u '0' then
+								goto .ec_invalid
+							elseif t0:32 >u '9' then
+								goto .ec_invalid
 							end
 							a1 = t0
 							addr_stack @a0, frame.out_sb
@@ -4277,7 +4434,8 @@ _pc_handle_call:
 				end
 				mem64[stack + frame.err_p] = r0
 				a0 := r0
-				invoke verify_expr.cheap_predicate
+				a1 = 0
+				invoke verify_expr.try_discharge_vexpr_static
 				if r0 == 1 then
 					goto .hc_req_next
 				end
@@ -4785,7 +4943,7 @@ _pc_handle_call:
 
 align 4
 contract _pc_fast
-	inputs abi.arg0, abi.arg1, abi.arg2
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
 	stack_net 0
@@ -4794,12 +4952,14 @@ end
 _pc_fast:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let regs @ abi.arg3
 		let pctx @ abi.s0, path @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			pctx = a0
 			path = a2
 			a0 = a1
-			invoke verify_expr.cheap_predicate
+			a1 = regs
+			invoke verify_expr.try_discharge_vexpr_static
 			if r0 == 0 then
 				t0 = mem64[pctx + ProveCtx.req_len]
 				t0 |= path
@@ -4820,12 +4980,281 @@ _pc_fast:
 	end
 
 align 4
+contract _pc_direct_witness
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+// Unreferenced inputs are free; complete only those with zero. Never use
+// a default for an input whose term could not be evaluated in the model.
+_pc_direct_witness:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, a2 @ abi.arg2, t0 @ abi.t0
+		let session @ abi.s0, terms @ abi.s1, mask @ abi.s2, reg @ abi.s3, value @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			session = a0
+			terms = a1
+			terms += verify_expr.DirectEnv.terms
+			mask = mem64[a2 + sapphire.CT_IN_MASK]
+			if mask == 0 then
+				addr.near @r0, zero_witness
+				goto .done
+			end
+			reg = 0
+			mem64[state + sapphire.ST_OUT_LEN] = reg
+			while mask ~= 0 do
+				t0 = mask
+				t0 &= 1
+				if t0 ~= 0 then
+					value = 0
+					a1 = mem64[terms + reg * 8]
+					if a1 ~= 0 then
+						a1 -= 1
+						a0 = session
+						invoke unown_solver.eval_bv64
+						if r1 == 0 then
+							r0 = 0
+							goto .done
+						end
+						value = r0
+					end
+					t0 = mem64[state + sapphire.ST_OUT_LEN]
+					if t0 ~= 0 then
+						addr.near @a0, .separator
+						invoke sys.out_cstr
+					end
+					a0 = 'r'
+					invoke sys.out_push_byte
+					a0 = reg
+					invoke sys.out_dec
+					addr.near @a0, .equal_hex
+					invoke sys.out_cstr
+					a0 = value
+					a1 = 16
+					invoke sys.out_hex_pad
+				end
+				reg += 1
+				mask >>= 1
+			end
+			a0 = mem64[state + sapphire.ST_OUT_BUF]
+			a1 = mem64[state + sapphire.ST_OUT_LEN]
+			invoke sys.strndup
+			.done:
+		end
+		ret
+	end
+.separator: byte ", ", 0
+.equal_hex: byte "=0x", 0
+
+align 4
+contract _pc_direct_contract
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+// Only an unconditional, pure contract may omit the SSA definitions.
+// The entire query is requires(entry) AND NOT ensures(exit).
+_pc_direct_contract:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let pc @ abi.s0, session @ abi.s1, goal @ abi.s2, idx @ abi.s3, env @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(view: u8[verify_expr.DirectEnv.SIZE], fail_idx: u64), align 16
+			pc = a0
+			mem64[stack + frame.fail_idx] = a2
+			addr_stack @env, frame.view
+			mem64[env + verify_expr.DirectEnv.old_regs] = a1
+			t0 = mem64[state + sapphire.ST_CROSS_CHECK]
+			t1 = mem64[pc + ProveCtx.has_loop]
+			t0 |= t1
+			t1 = mem64[pc + ProveCtx.has_calls]
+			t0 |= t1
+			t1 = mem64[pc + ProveCtx.assumes]
+			t0 |= t1
+			t1 = mem64[pc + ProveCtx.dj_len]
+			t0 |= t1
+			if t0 ~= 0 then
+				goto .script
+			end
+			t0 = mem64[pc + ProveCtx.exit_len]
+			if t0 ~= 1 then
+				goto .script
+			end
+			t0 = mem64[pc + ProveCtx.exits]
+			t1 = mem64[t0 + InEdge.pc_id]
+			if t1 ~= 0 then
+				goto .script
+			end
+			idx = 0
+			t0 = mem64[pc + ProveCtx.vcs]
+			t1 = mem64[pc + ProveCtx.vc_len]
+			while idx <u t1 do
+				a0 = mem64[t0 + VcRec.kind]
+				if a0 ~= VCK_ENSURES then
+					goto .script
+				end
+				t0 += VcRec.SIZE
+				idx += 1
+			end
+			invoke unown_solver.identity
+			t0 = mem64[pc + ProveCtx.solver_path]
+			if r0 ~= t0 then
+				goto .script
+			end
+			a0 = mem64[state + sapphire.ST_SOLVER_BUDGET]
+			invoke unown_solver.session_create
+			session = r0
+			if session == 0 then
+				goto .script
+			end
+			t0 = mem64[pc + ProveCtx.exits]
+			t0 += InEdge.regs
+			mem64[env + verify_expr.DirectEnv.cur_regs] = t0
+			idx = verify_expr.DirectEnv.terms
+			t0 = 0
+			while idx <u verify_expr.DirectEnv.SIZE do
+				mem64[env + idx] = t0
+				idx += 8
+			end
+			idx = 0
+			.post:
+			t0 = mem64[pc + ProveCtx.vc_len]
+			if idx >=u t0 then
+				goto .negate
+			end
+			a0 = session
+			a1 = mem64[pc + ProveCtx.vcs]
+			t0 = VcRec.SIZE
+			t0 *= idx
+			a1 += t0
+			a1 = mem64[a1 + VcRec.predicate]
+			a2 = env
+			invoke verify_expr.lower_vexpr_bool
+			movi @t0, verify_expr.NO_TERM
+			if r0 == t0 then
+				goto .unsupported
+			end
+			t0 = VcRec.SIZE
+			t0 *= idx
+			t1 = mem64[pc + ProveCtx.vcs]
+			t0 += t1
+			mem64[t0 + VcRec.predicate] = r0
+			if idx ~= 0 then
+				a2 = r0
+				a0 = session
+				a1 = goal
+				invoke unown_solver.mk_and2
+				movi @t0, verify_expr.NO_TERM
+				if r0 == t0 then
+					goto .unsupported
+				end
+			end
+			goal = r0
+			idx += 1
+			goto .post
+			.negate:
+			a0 = session
+			a1 = goal
+			invoke unown_solver.mk_not
+			goal = r0
+			t0 = mem64[env + verify_expr.DirectEnv.old_regs]
+			mem64[env + verify_expr.DirectEnv.cur_regs] = t0
+			idx = 0
+			.pre:
+			movi @t0, verify_expr.NO_TERM
+			if goal == t0 then
+				goto .unsupported
+			end
+			t0 = mem64[pc + ProveCtx.req_len]
+			if idx >=u t0 then
+				goto .solve
+			end
+			a0 = session
+			a1 = mem64[pc + ProveCtx.req_arr]
+			a1 = mem64[a1 + idx * 8]
+			a2 = env
+			invoke verify_expr.lower_vexpr_bool
+			movi @t0, verify_expr.NO_TERM
+			if r0 == t0 then
+				goto .unsupported
+			end
+			a2 = r0
+			a0 = session
+			a1 = goal
+			invoke unown_solver.mk_and2
+			goal = r0
+			idx += 1
+			goto .pre
+			.solve:
+			a0 = session
+			a1 = goal
+			invoke unown_solver.assert_term
+			if r0 == 0 then
+				goal = SOLVE_UNKNOWN
+				goto .release
+			end
+			a0 = session
+			invoke unown_solver.check_sat
+			goal = r0
+			if goal ~= SOLVE_SAT then
+				goto .release
+			end
+			goal = SOLVE_UNKNOWN
+			idx = 0
+			.find_false:
+			t0 = mem64[pc + ProveCtx.vc_len]
+			if idx >=u t0 then
+				goto .release
+			end
+			a0 = session
+			a1 = mem64[pc + ProveCtx.vcs]
+			t0 = VcRec.SIZE
+			t0 *= idx
+			a1 += t0
+			a1 = mem64[a1 + VcRec.predicate]
+			invoke unown_solver.eval_bool
+			let ok @ abi.ret1
+			if ok == 0 then
+				goto .release
+			end
+			if r0 ~= 0 then
+				idx += 1
+				goto .find_false
+			end
+			a0 = session
+			a1 = env
+			a2 = mem64[pc + ProveCtx.cd]
+			invoke _pc_direct_witness
+			if r0 == 0 then
+				goto .release
+			end
+			mem64[pc + ProveCtx.cex] = r0
+			t0 = mem64[stack + frame.fail_idx]
+			mem64[t0] = idx
+			goal = SOLVE_SAT
+			goto .release
+			.unsupported:
+			goal = -1
+			.release:
+			a0 = session
+			invoke unown_solver.session_destroy
+			r0 = goal
+			goto .done
+			.script:
+			r0 = -1
+			.done:
+		end
+		ret
+	end
+
+align 4
 // _pc_cache_key(pctx, smt, len, key32) -> 1; stable semantic and contract identity.
 _pc_cache_key:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let pctx @ abi.s0, key @ abi.s1, idx @ abi.s2, item @ abi.s3, text @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hash: u8[blake3.Blake3Ctx.SIZE], config: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hash: u8[blake3.Blake3Ctx.SIZE], config: u8[72]), align 16
 			pctx = a0
 			key = a3
 			mem64[stack + frame.config] = a1
@@ -4849,9 +5278,11 @@ _pc_cache_key:
 			addr_stack @a0, frame.hash
 			addr_stack @a1, frame.config
 			a1 += 16
-			a2 = 48
+			t0 = mem64[state + sapphire.ST_SOLVER_BUDGET]
+			mem64[stack + frame.config + 64] = t0
+			a2 = 56
 			invoke blake3.update
-			text = mem64[pctx + ProveCtx.solver_path]
+			text = mem64[pctx + ProveCtx.solver_id]
 			if text ~= 0 then
 				a0 = text
 				invoke sys.strlen
@@ -4990,6 +5421,12 @@ _pc_prove_one:
 			mem64[pctx + ProveCtx.obligation] = t0
 			mem64[pctx + ProveCtx.reference] = t0
 			mem64[pctx + ProveCtx.has_calls] = t0
+			mem64[pctx + ProveCtx.current_stmt] = t0
+			mem64[pctx + ProveCtx.fail_offset] = t0
+			mem64[pctx + ProveCtx.fail_insn] = t0
+			addr.near @t1, solver_static
+			mem64[pctx + ProveCtx.solver_id] = t1
+			mem64[state + sapphire.ST_SOLVER_ID] = t1
 			mem64[stack + frame.cached] = t0
 			t0 = mem64[cd + sapphire.CT_FILE]
 			mem64[pctx + ProveCtx.fail_file] = t0
@@ -5330,8 +5767,11 @@ _pc_prove_one:
 				invoke verify_equiv.reference
 				if r0 == 0 then
 					.po_unsupported:
-					addr.near @t0, .m_source
-					mem64[pctx + ProveCtx.detail] = t0
+					t0 = mem64[pctx + ProveCtx.detail]
+					if t0 == 0 then
+						addr.near @t0, .m_source
+						mem64[pctx + ProveCtx.detail] = t0
+					end
 					r0 = PST_UNPROVEN
 					goto .po_ret
 				end
@@ -5553,6 +5993,7 @@ _pc_prove_one:
 			a0 = mem64[a1 + CfgNode.stmt_idx]
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
+			mem64[pctx + ProveCtx.current_stmt] = r0
 
 			// Apply all `// prove: assert` / `// prove: assume` annotations bound to this CfgNode
 			t0 = 0
@@ -5591,6 +6032,7 @@ _pc_prove_one:
 				a1 := r0
 				a0 = pctx
 				a2 = mem64[is + verify_isa.IsaState.path_cond]
+				a3 = is
 				invoke _pc_fast
 				if r0 == 1 then
 					goto .po_an_next
@@ -5948,6 +6390,9 @@ _pc_prove_one:
 				a2 = mem64[a2 + verify_isa.ArithVc.line]
 				a4 = mem64[cd + sapphire.CT_FILE]
 				invoke _pc_push_vc
+				t0 = mem64[stack + frame.nd]
+				t0 = mem64[t0 + verify_isa.ArithVc.stmt]
+				mem64[r0 + VcRec.stmt] = t0
 				ti += 1
 			goto .po_avc_lp
 			.po_avc_dn:
@@ -5975,6 +6420,7 @@ _pc_prove_one:
 				end
 				a0 = pctx
 				a1 = is
+				addr_stack @a2, frame.env
 				invoke verify_equiv.compare_exits
 				goto .po_ex_done
 			end
@@ -5992,6 +6438,8 @@ _pc_prove_one:
 			a3 = mem64[pctx + ProveCtx.exits]
 			a2 += a3
 			mem64[stack + frame.nd] = a2
+			t0 = mem64[a2 + InEdge.stmt]
+			mem64[pctx + ProveCtx.current_stmt] = t0
 			// Configure env with exit regs/mem and entry old_regs/0
 			addr_stack @a0, frame.env
 			a1 = a2
@@ -6015,6 +6463,7 @@ _pc_prove_one:
 			a1 = mem64[a1 + ti * 8]
 			a2 = mem64[stack + frame.nd]
 			a2 = mem64[a2 + InEdge.pc_id]
+			a3 = mem64[stack + frame.env + verify_expr.EmitEnv.cur_regs]
 			invoke _pc_fast
 			if r0 == 1 then
 				goto .po_ens_next
@@ -6030,7 +6479,7 @@ _pc_prove_one:
 				mem64[pctx + ProveCtx.obligation] = t0
 				mem64[pctx + ProveCtx.fail_line] = t1
 				mem64[pctx + ProveCtx.detail] = a1
-				addr.near @t0, .m_zero
+				addr.near @t0, zero_witness
 				mem64[pctx + ProveCtx.cex] = t0
 				r0 = PST_VIOLATED
 				goto .po_ret
@@ -6079,6 +6528,9 @@ _pc_prove_one:
 			t1 = mem64[stack + frame.clause]
 			t1 = mem64[t1 + sapphire.PCL_TEXT]
 			mem64[r0 + VcRec.clause] = t1
+			t1 = mem64[pctx + ProveCtx.ens_arr]
+			t1 = mem64[t1 + ti * 8]
+			mem64[r0 + VcRec.predicate] = t1
 			.po_ens_next:
 			ti += 1
 			goto .po_ens_lp
@@ -6142,17 +6594,13 @@ _pc_prove_one:
 						a1 = mem64[sb + verify_expr.StrBuf.data]
 						a2 = mem64[sb + verify_expr.StrBuf.len]
 						invoke sys.write_fd
-						t0 = mem64[pctx + ProveCtx.solver_path]
-						if t0 == 0 then
-							r0 = PST_UNPROVEN
-							addr.near @t0, .m_po_noslv
-							mem64[pctx + ProveCtx.detail] = t0
-							goto .po_ret
-						end
 					end
 				end
 			end
 
+			t0 = mem64[pctx + ProveCtx.backend]
+			mem64[pctx + ProveCtx.solver_id] = t0
+			mem64[state + sapphire.ST_SOLVER_ID] = t0
 			// Check solver availability
 			a0 = mem64[pctx + ProveCtx.solver_path]
 			if a0 == 0 then
@@ -6164,6 +6612,8 @@ _pc_prove_one:
 
 			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
 			t0 &= sapphire.CACHEF_DISABLED
+			t1 = mem64[state + sapphire.ST_CROSS_CHECK]
+			t0 |= t1
 			if t0 == 0 then
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
 				if t0 ~= sapphire.FMT_EXE then
@@ -6177,18 +6627,18 @@ _pc_prove_one:
 					addr_stack @a2, frame.witness
 					invoke cache.proof_lookup
 					if r0 ~= 0 then
+						// A cached witness has no VC index or statement provenance.
+						t0 = mem64[stack + frame.evidence]
+						if t0 == PST_VIOLATED then
+							goto .po_reprove
+						end
 						t0 = mem64[state + sapphire.ST_CACHE_PROOF_HITS]
 						t0 += 1
 						mem64[state + sapphire.ST_CACHE_PROOF_HITS] = t0
 						r0 = mem64[stack + frame.evidence]
-						if r0 == PST_VIOLATED then
-							t0 = mem64[stack + frame.witness]
-							mem64[pctx + ProveCtx.cex] = t0
-							addr.near @t0, .m_vc_gen
-							mem64[pctx + ProveCtx.detail] = t0
-						end
 						goto .po_ret
 					end
+					.po_reprove:
 					t0 = 1
 					mem64[stack + frame.cached] = t0
 					t0 = mem64[state + sapphire.ST_CACHE_REPROVED]
@@ -6197,7 +6647,16 @@ _pc_prove_one:
 				end
 			end
 
-			// Pass 1: Fast combined solver check (persistent steady-state coprocess)
+			a0 = pctx
+			addr_stack @a1, frame.old_regs
+			addr_stack @a2, frame.fail_idx
+			invoke _pc_direct_contract
+			if r0 == SOLVE_SAT then
+				goto .po_loc_done
+			elseif r0 >=s 0 then
+				goto .po_checked
+			end
+			// Pass 1: combined solver check.
 			a0 := pctx
 			a0 += ProveCtx.solver_proc
 			a1 = mem64[pctx + ProveCtx.solver_path]
@@ -6206,6 +6665,7 @@ _pc_prove_one:
 			a4 = mem64[pctx + ProveCtx.timeout_ms]
 			a5 = 0
 			invoke _pc_run_solver
+			.po_checked:
 			if r0 == SOLVE_UNSAT then
 				.po_success:
 				t0 = mem64[stack + frame.loop_mode]
@@ -6218,6 +6678,12 @@ _pc_prove_one:
 			end
 			if r0 ~= SOLVE_SAT then
 				.po_solver_error:
+				if r0 == SOLVE_DISAGREE then
+					addr.near @t0, solver_disagreement
+					mem64[pctx + ProveCtx.detail] = t0
+					r0 = PST_VIOLATED
+					goto .po_ret
+				end
 				addr.near @t0, .m_po_unk
 				if r0 == SOLVE_TIMEOUT then
 					addr.near @t0, .m_po_timeout
@@ -6278,6 +6744,8 @@ _pc_prove_one:
 			a2 *= ti
 			t0 = mem64[pctx + ProveCtx.vcs]
 			a2 += t0
+			t0 = mem64[a2 + VcRec.stmt]
+			mem64[pctx + ProveCtx.current_stmt] = t0
 			t0 = mem64[a2 + VcRec.clause]
 			mem64[pctx + ProveCtx.obligation] = t0
 			t0 = mem64[a2 + VcRec.file]
@@ -6315,6 +6783,11 @@ _pc_prove_one:
 			end
 			mem64[pctx + ProveCtx.detail] = t0
 
+			t0 = mem64[pctx + ProveCtx.cex]
+			if t0 ~= 0 then
+				r0 = PST_VIOLATED
+				goto .po_ret
+			end
 			// Extract concrete counterexample model
 			t0 = VcRec.SIZE
 			t0 *= ti
@@ -6336,21 +6809,12 @@ _pc_prove_one:
 			t0 = mem64[stack + frame.cached]
 			if t0 ~= 0 then
 				if r0 ~= PST_UNPROVEN then
-					if r0 <=u PST_TRUSTED then
+					if r0 ~= PST_VIOLATED then
 						mem64[stack + frame.evidence] = r0
-						t0 = mem64[pctx + ProveCtx.cex]
-						mem64[stack + frame.witness] = t0
-						if t0 ~= 0 then
-							a0 = t0
-							invoke sys.strlen
-							r0 += 1
-						else
-							r0 = 0
-						end
-						a3 = r0
 						addr_stack @a0, frame.key
 						a1 = mem64[stack + frame.evidence]
-						a2 = mem64[stack + frame.witness]
+						a2 = 0
+						a3 = 0
 						invoke cache.proof_store
 						r0 = mem64[stack + frame.evidence]
 					end
@@ -6388,7 +6852,6 @@ _pc_prove_one:
 .m_po_call:   byte "interprocedural call proof requires callee contract support", 0
 .m_source: byte "unsupported portable source or loop for translation validation", 0
 .m_translation: byte "source and machine results differ", 0
-.m_zero: byte "all inputs = 0", 0
 .m_callback: byte "callback signature has no body", 0
 .m_trusted: byte "explicit trusted assumption", 0
 .m_po_noslv: byte "solver unavailable; pass --solver <path>", 0
@@ -6442,13 +6905,104 @@ _pc_only_matches:
 	end
 
 align 4
+contract _pc_replay_inputs
+	inputs abi.arg0, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+// Keep the full 64-bit values as strings, even for JSON consumers using doubles.
+_pc_replay_inputs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let mask @ abi.s0, cursor @ abi.s1, reg @ abi.s2, first @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			cursor = mem64[a0 + ProveCtx.cex]
+			t0 = mem64[a0 + ProveCtx.cd]
+			mask = mem64[t0 + sapphire.CT_IN_MASK]
+			addr.near @a0, .inputs
+			invoke sys.out_cstr
+			first = 1
+			reg = 0
+			addr.near @t0, zero_witness
+			if cursor == t0 then
+				while mask ~= 0 do
+					t0 = mask
+					t0 &= 1
+					if t0 ~= 0 then
+						if first == 0 then
+							addr.near @a0, .comma
+							invoke sys.out_cstr
+						end
+						first = 0
+						addr.near @a0, .reg
+						invoke sys.out_cstr
+						a0 = reg
+						invoke sys.out_dec
+						addr.near @a0, .zero
+						invoke sys.out_cstr
+					end
+					reg += 1
+					mask >>= 1
+				end
+			else
+				// _pc_extract_cex emits comma-separated rN=0x<16 hex digits>.
+				.next:
+				reg = cursor
+				.scan:
+				t0:32 = mem8[cursor]
+				if t0 == 0 then
+					goto .done
+				elseif t0 ~= '=' then
+					cursor += 1
+					goto .scan
+				end
+				if first == 0 then
+					addr.near @a0, .comma
+					invoke sys.out_cstr
+				end
+				first = 0
+				a0 = reg
+				a1 = cursor
+				a1 -= reg
+				invoke sys.strndup
+				a0 := r0
+				invoke sys.out_json_cstr
+				addr.near @a0, .colon
+				invoke sys.out_cstr
+				cursor += 1
+				a0 = cursor
+				a1 = 18
+				invoke sys.strndup
+				a0 := r0
+				invoke sys.out_json_cstr
+				cursor += 18
+				t0:32 = mem8[cursor]
+				if t0 == ',' then
+					cursor += 2
+					goto .next
+				end
+			end
+			.done:
+			addr.near @a0, .close
+			invoke sys.out_cstr
+		end
+		ret
+	end
+.inputs: byte ",\"inputs\":{", 0
+.reg: byte "\"r", 0
+.zero: byte "\":\"0x0000000000000000\"", 0
+.comma: byte ",", 0
+.colon: byte ":", 0
+.close: byte "}", 0
+
+align 4
 // _pc_prove_target(arg0=CliCfg*, arg1=in_path) -> ret0=exit_code (0=ok, 1=fail)
 _pc_prove_target:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let cfg @ abi.s0, pctx @ abi.s1, ci @ abi.s2, cd @ abi.s3, pst @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pctx_buf: u8[ProveCtx.SIZE], in_p: u64, actx: u64, has_form: u64, j: u64, abi_failed: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pctx_buf: u8[ProveCtx.SIZE], in_p: u64, actx: u64, has_form: u64, j: u64, abi_failed: u64, replay: u64, start: u64), align 16
 			cfg = a0
 			mem64[stack + frame.in_p] = a1
 
@@ -6484,14 +7038,15 @@ _pc_prove_target:
 				mem64[pctx + t0] = t1
 				t0 += 8
 			end
+			// Diagnostics and both disassemblers reuse ST_OUT_BUF.
+			a0 = mem64[state + sapphire.ST_OUT_BUF]
+			a1 = mem64[state + sapphire.ST_OUT_LEN]
+			mem64[pctx + ProveCtx.image_len] = a1
+			invoke sys.strndup
+			mem64[pctx + ProveCtx.binary] = r0
 			t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
 			t0 &= sapphire.PROVEF_TRANS_VAL
 			if t0 ~= 0 then
-				// Diagnostics and both disassemblers reuse ST_OUT_BUF.
-				a0 = mem64[state + sapphire.ST_OUT_BUF]
-				a1 = mem64[state + sapphire.ST_OUT_LEN]
-				mem64[pctx + ProveCtx.image_len] = a1
-				invoke sys.strndup
 				mem64[pctx + ProveCtx.image] = r0
 			end
 
@@ -6549,6 +7104,8 @@ _pc_prove_target:
 			a0 = mem64[cfg + cli.CFG_SOLVER]
 			invoke resolve_solver
 			mem64[pctx + ProveCtx.solver_path] = r0
+			t0 = mem64[state + sapphire.ST_SOLVER_ID]
+			mem64[pctx + ProveCtx.backend] = t0
 
 			t0 = mem64[cfg + cli.CFG_FLAGS]
 			t0 &= cli.CFGF_JSON
@@ -6621,6 +7178,13 @@ _pc_prove_target:
 				t0 = 0
 				mem64[pctx + ProveCtx.assumes] = t0
 				.pt_abi_item:
+				t0 = 0
+				mem64[pctx + ProveCtx.fail_offset] = t0
+				mem64[pctx + ProveCtx.fail_insn] = t0
+				mem64[pctx + ProveCtx.cex] = t0
+				mem64[pctx + ProveCtx.obligation] = t0
+				addr.near @t0, solver_static
+				mem64[pctx + ProveCtx.solver_id] = t0
 				cd = mem64[a1 + advise.CTI_SYM]
 				t0 = mem64[a1 + advise.CTI_DETAIL]
 				mem64[pctx + ProveCtx.detail] = t0
@@ -6776,6 +7340,24 @@ _pc_prove_target:
 				end
 			end
 			.pt_report:
+			if pst == PST_VIOLATED then
+				goto .pt_location
+			elseif pst == PST_UNPROVEN then
+				.pt_location:
+				a1 = mem64[pctx + ProveCtx.current_stmt]
+				if a1 ~= 0 then
+					t0 = mem64[a1 + sapphire.SN_OFFSET]
+					mem64[pctx + ProveCtx.fail_offset] = t0
+					a0 = pctx
+					invoke verify_equiv.disassemble_stmt
+					if r0 ~= 0 then
+						a0 = mem64[state + sapphire.ST_OUT_BUF]
+						a1 = mem64[state + sapphire.ST_OUT_LEN]
+						invoke sys.strndup
+						mem64[pctx + ProveCtx.fail_insn] = r0
+					end
+				end
+			end
 			t0 = mem64[pctx + ProveCtx.fail_line]
 			if t0 == 0 then
 				t0 = mem64[cd + sapphire.CT_LINE]
@@ -6783,8 +7365,17 @@ _pc_prove_target:
 			end
 			cd = mem64[cd + sapphire.CT_NAME]
 			.pt_print:
-			// Print result (JSON or text)
+			// Serialize the same evidence for replay, independent of display mode.
 			t0 = mem64[pctx + ProveCtx.is_json]
+			t1 = 0
+			if pst == PST_VIOLATED then
+				a0 = mem64[pctx + ProveCtx.cex]
+				if a0 ~= 0 then
+					t1 = mem64[state + sapphire.ST_EMIT_VAPOR]
+					t0 |= t1
+				end
+			end
+			mem64[stack + frame.replay] = t1
 			if t0 ~= 0 then
 				t0 = 0
 				mem64[state + sapphire.ST_OUT_LEN] = t0
@@ -6795,6 +7386,8 @@ _pc_prove_target:
 				end
 				t1 = 0
 				mem64[pctx + ProveCtx.json_first] = t1
+				t0 = mem64[state + sapphire.ST_OUT_LEN]
+				mem64[stack + frame.start] = t0
 				addr.near @a0, .pt_j_sym
 				invoke sys.out_cstr
 				a0 = cd
@@ -6838,6 +7431,21 @@ _pc_prove_target:
 				invoke sys.out_cstr
 				a0 = mem64[pctx + ProveCtx.assumes]
 				invoke sys.out_dec
+				addr.near @a0, .pt_j_bound
+				invoke sys.out_cstr
+				a0 = mem64[cfg + cli.CFG_BMC_K]
+				invoke sys.out_dec
+				addr.near @a0, json_solver
+				invoke sys.out_cstr
+				a0 = mem64[pctx + ProveCtx.solver_id]
+				invoke sys.out_json_cstr
+				addr.near @a0, .pt_j_target
+				invoke sys.out_cstr
+				a0 = mem64[state + sapphire.ST_ABI_NAME]
+				if a0 == 0 then
+					addr.near @a0, .pt_unk_abi
+				end
+				invoke sys.out_json_cstr
 				addr.near @a0, .pt_j_file
 				invoke sys.out_cstr
 				a0 = mem64[pctx + ProveCtx.fail_file]
@@ -6846,6 +7454,17 @@ _pc_prove_target:
 				invoke sys.out_cstr
 				a0 = mem64[pctx + ProveCtx.fail_line]
 				invoke sys.out_dec
+				t1 = mem64[pctx + ProveCtx.fail_insn]
+				if t1 ~= 0 then
+					addr.near @a0, .pt_j_offset
+					invoke sys.out_cstr
+					a0 = mem64[pctx + ProveCtx.fail_offset]
+					invoke sys.out_dec
+					addr.near @a0, .pt_j_insn
+					invoke sys.out_cstr
+					a0 = mem64[pctx + ProveCtx.fail_insn]
+					invoke sys.out_json_cstr
+				end
 				t1 = mem64[pctx + ProveCtx.obligation]
 				if t1 ~= 0 then
 					addr.near @a0, .pt_j_req
@@ -6866,6 +7485,8 @@ _pc_prove_target:
 					invoke sys.out_cstr
 					a0 = mem64[pctx + ProveCtx.cex]
 					invoke sys.out_json_cstr
+					a0 = pctx
+					invoke _pc_replay_inputs
 					addr.near @a0, .pt_j_cex
 					invoke sys.out_cstr
 					a0 = mem64[pctx + ProveCtx.cex]
@@ -6873,11 +7494,30 @@ _pc_prove_target:
 				end
 				addr.near @a0, .pt_rb
 				invoke sys.out_cstr
+				a0 = mem64[stack + frame.replay]
+				if a0 ~= 0 then
+					a1 = mem64[state + sapphire.ST_OUT_BUF]
+					a2 = mem64[state + sapphire.ST_OUT_LEN]
+					t0 = mem64[stack + frame.start]
+					a1 += t0
+					a2 -= t0
+					invoke sys.write_file
+					if r0 ~= 0 then
+						a0 = 2
+						addr.near @a1, .pt_replay_error
+						invoke sys.write_cstr
+					end
+					t0 = mem64[pctx + ProveCtx.is_json]
+					if t0 == 0 then
+						goto .pt_text
+					end
+				end
 				a0 = 1
 				a1 = mem64[state + sapphire.ST_OUT_BUF]
 				a2 = mem64[state + sapphire.ST_OUT_LEN]
 				invoke sys.write_fd
 			else
+				.pt_text:
 				a0 = 1
 				if pst == PST_PROVEN then
 					addr.near @a1, .pt_tag_pr
@@ -6932,6 +7572,34 @@ _pc_prove_target:
 					a0 = 1
 					addr.near @a1, .pt_rp
 					invoke sys.write_cstr
+				end
+				a0 = 1
+				addr.near @a1, text_solver
+				invoke sys.write_cstr
+				a0 = 1
+				a1 = mem64[pctx + ProveCtx.solver_id]
+				invoke sys.write_cstr
+				a0 = 1
+				addr.near @a1, .pt_rp
+				invoke sys.write_cstr
+				t0 = mem64[pctx + ProveCtx.fail_insn]
+				if t0 ~= 0 then
+					t0 = 0
+					mem64[state + sapphire.ST_OUT_LEN] = t0
+					addr.near @a0, .pt_provenance
+					invoke sys.out_cstr
+					a0 = mem64[pctx + ProveCtx.fail_offset]
+					invoke sys.out_hex
+					addr.near @a0, .pt_lp
+					invoke sys.out_cstr
+					a0 = mem64[pctx + ProveCtx.fail_insn]
+					invoke sys.out_cstr
+					addr.near @a0, .pt_rp
+					invoke sys.out_cstr
+					a0 = 1
+					a1 = mem64[state + sapphire.ST_OUT_BUF]
+					a2 = mem64[state + sapphire.ST_OUT_LEN]
+					invoke sys.write_fd
 				end
 				t0 = mem64[pctx + ProveCtx.detail]
 				if t0 ~= 0 then
@@ -7098,6 +7766,12 @@ _pc_prove_target:
 .pt_dash:    byte " -- ", 0
 .pt_required: byte "\n  required: ", 0
 .pt_witness: byte "\n  witness: ", 0
+.pt_j_offset: byte ",\"fail_offset\":", 0
+.pt_j_insn: byte ",\"fail_insn\":", 0
+.pt_j_target: byte ",\"target\":", 0
+.pt_j_bound: byte ",\"bound\":", 0
+.pt_provenance: byte "\n  provenance: +", 0
+.pt_replay_error: byte "error: cannot write VAPOR replay\n", 0
 .pt_j_req: byte ",\"obligation\":", 0
 .pt_j_file: byte ",\"file\":", 0
 .pt_j_line: byte ",\"line\":", 0

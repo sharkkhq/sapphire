@@ -294,7 +294,7 @@ end
 
 contract _ve_extract_cex
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-	outputs   abi.ret0
+	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -345,28 +345,25 @@ run_trans_val_cmd:
 
 // The disassemblers expose text. Parse only that text, never the original
 // operands. Require a whole instruction at every reachable byte boundary.
-contract decode_stmt
+contract disassemble_stmt
 	inputs abi.arg0, abi.arg1, state
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
 align 4
-decode_stmt:
+disassemble_stmt:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-		let pc @ abi.s0, st @ abi.s1, width @ abi.s2, tokens @ abi.s3, count @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pos: u64, errors: u64, ins: u64), align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let pc @ abi.s0, st @ abi.s1, width @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			pc = a0
 			st = a1
 			width = mem64[st + sapphire.SN_SIZE_B]
 			t0:32 = mem32[st + sapphire.SN_KIND]
 			if width == 0 then
-				if t0 == sapphire.STMT_INSN then
-					goto .bad
-				end
-				goto .ok
+				goto .bad
 			end
 			if t0 ~= sapphire.STMT_INSN then
 				goto .bad
@@ -382,10 +379,7 @@ decode_stmt:
 			end
 			t0 = 0
 			mem64[state + sapphire.ST_OUT_LEN] = t0
-			mem64[stack + frame.pos] = t0
-			t0 = mem64[state + sapphire.ST_ERR_COUNT]
-			mem64[stack + frame.errors] = t0
-			a0 = mem64[pc + verify.ProveCtx.image]
+			a0 = mem64[pc + verify.ProveCtx.binary]
 			a0 += a2
 			t0 = mem64[pc + verify.ProveCtx.arch]
 			if t0 == sapphire.ARCH_AARCH64 then
@@ -405,6 +399,45 @@ decode_stmt:
 				if r0 ~= width then
 					goto .bad
 				end
+			end
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+contract decode_stmt
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+decode_stmt:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let pc @ abi.s0, st @ abi.s1, tokens @ abi.s3, count @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s3, abi.s4, locals(pos: u64, errors: u64, ins: u64), align 16
+			pc = a0
+			st = a1
+			t0 = mem64[st + sapphire.SN_SIZE_B]
+			if t0 == 0 then
+				t0:32 = mem32[st + sapphire.SN_KIND]
+				if t0 ~= sapphire.STMT_INSN then
+					goto .ok
+				end
+			end
+			t0 = 0
+			mem64[stack + frame.pos] = t0
+			t0 = mem64[state + sapphire.ST_ERR_COUNT]
+			mem64[stack + frame.errors] = t0
+			invoke disassemble_stmt
+			if r0 == 0 then
+				goto .bad
 			end
 			a0 = mem64[st + sapphire.SN_FILE]
 			a1 = mem64[state + sapphire.ST_OUT_BUF]
@@ -453,6 +486,9 @@ decode_stmt:
 			r0 = 1
 			goto .done
 			.bad:
+			mem64[pc + verify.ProveCtx.current_stmt] = st
+			t0 = mem64[st + sapphire.SN_LINE]
+			mem64[pc + verify.ProveCtx.fail_line] = t0
 			r0 = 0
 			.done:
 		end
@@ -653,16 +689,23 @@ _source_assign:
 			end
 			if op ~= 0 then
 				t0 = mem64[dst + verify_expr.VExpr.op]
-				if t0 == 32 then
-					if op >=u verify_expr.VB_SHL then
+				if op >=u verify_expr.VB_SHL then
+					// Portable variable shifts are total, including counts >= width.
+					a0 = 63
+					if t0 == 32 then
 						a0 = 31
-						invoke verify_expr._vx_make_int
-						a2 = r0
-						a1 = value
-						a0 = verify_expr.VB_AND
-						invoke verify_expr._vx_make_binary
-						value = r0
+					elseif t0 ~= 64 then
+						goto .bad
 					end
+					invoke verify_expr._vx_make_int
+					a2 = r0
+					a1 = value
+					a0 = verify_expr.VB_AND
+					invoke verify_expr._vx_make_binary
+					value = r0
+				end
+				t0 = mem64[dst + verify_expr.VExpr.op]
+				if t0 == 32 then
 					if op == verify_expr.VB_ASHR then
 						a0 = verify_expr.VU_SEXT32
 						a1 = dst
@@ -680,6 +723,23 @@ _source_assign:
 			end
 			t0 = mem64[dst + verify_expr.VExpr.kind]
 			if t0 == verify_expr.VE_REG then
+				t1 = mem64[value + verify_expr.VExpr.kind]
+				if t1 == verify_expr.VE_MEM then
+					// Keep the independent VExpr load, but record its guarded
+					// address even if optimization removes the machine load.
+					t1 = mem64[src + verify_isa.IsaState.check_mem]
+					if t1 ~= 0 then
+						a0 = src
+						a1 = mem64[value + verify_expr.VExpr.a]
+						invoke _source_value
+						a1 = r0
+						a0 = src
+						a2 = mem64[value + verify_expr.VExpr.op]
+						a3 = 0
+						a4 = 0
+						invoke verify_isa._record_mem_acc
+					end
+				end
 				t1 = mem64[dst + verify_expr.VExpr.op]
 				if t1 == 32 then
 					a0 = verify_expr.VU_ZEXT32
@@ -1260,6 +1320,8 @@ reference:
 			mem64[src + verify_isa.IsaState.sb_defs] = t1
 			t1 = mem64[t0 + verify_isa.IsaState.next_id]
 			mem64[src + verify_isa.IsaState.next_id] = t1
+			t1 = mem64[t0 + verify_isa.IsaState.check_mem]
+			mem64[src + verify_isa.IsaState.check_mem] = t1
 			mem64[src + Source.env + verify_expr.EmitEnv.cur_regs] = src
 			mem64[src + Source.env + verify_expr.EmitEnv.old_regs] = t0
 			t0 = mem64[pc + verify.ProveCtx.cd]
@@ -1268,6 +1330,27 @@ reference:
 			invoke core.mod_ptr
 			lines = mem64[r0 + sapphire.MOD_SRC]
 			if lines == 0 then
+				// Planned costs carry no typed instructions. Never substitute the
+				// optimized statements as the reference for a direct Hydro module.
+				lines = mem64[state + sapphire.ST_IR_PLANS]
+				count = mem64[state + sapphire.ST_IR_PLAN_LEN]
+				while count ~= 0 do
+					t0 = mem64[pc + verify.ProveCtx.cd]
+					t1 = mem64[t0 + sapphire.CT_MOD]
+					a0 = mem64[lines + ir_builder.IrPlannedCost.mod_idx]
+					if a0 == t1 then
+						a0 = mem64[lines + ir_builder.IrPlannedCost.sym_name]
+						a1 = mem64[t0 + sapphire.CT_NAME]
+						invoke sys.streq
+						if r0 ~= 0 then
+							addr.near @t0, .no_graph
+							mem64[pc + verify.ProveCtx.detail] = t0
+							goto .bad
+						end
+					end
+					lines += ir_builder.IrPlannedCost.SIZE
+					count -= 1
+				end
 				goto .bad
 			end
 			t0 = mem64[pc + verify.ProveCtx.source_key]
@@ -1297,6 +1380,7 @@ reference:
 				end
 				a0 = mem64[t0 + advise_fix.LS_PTR]
 				invoke sys.strndup
+				mem64[pc + verify.ProveCtx.fail_insn] = r0
 				t0 = mem64[stack + frame.started]
 				if t0 == 0 then
 					a0 := r0
@@ -1319,6 +1403,8 @@ reference:
 					t1 = mem64[src + verify_isa.IsaState.next_id]
 					mem64[t0 + verify_isa.IsaState.next_id] = t1
 					mem64[pc + verify.ProveCtx.reference] = src
+					t0 = 0
+					mem64[pc + verify.ProveCtx.fail_insn] = t0
 					r0 = 1
 					goto .done
 				end
@@ -1331,9 +1417,10 @@ reference:
 		ret
 	end
 .start: byte "do", 0
+.no_graph: byte "unsupported translation: IrPlannedCost has no pre-optimization IrFunc", 0
 
 contract compare_exits
-	inputs abi.arg0, abi.arg1, state
+	inputs abi.arg0, abi.arg1, abi.arg2, state
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
@@ -1348,6 +1435,19 @@ compare_exits:
 			is = a1
 			src = mem64[pc + verify.ProveCtx.reference]
 			sb = mem64[is + verify_isa.IsaState.sb_defs]
+			// The supported source arithmetic is total. Machine #DE guards
+			// and bounds VCs are already in the conjunction; check source
+			// accesses against the same regions in the same entry state.
+			t0 = mem64[src + verify_isa.IsaState.mem_acc_len]
+			if t0 ~= 0 then
+				t0 = mem64[is + verify_isa.IsaState.next_id]
+				mem64[src + verify_isa.IsaState.next_id] = t0
+				a1 = src
+				invoke verify._pc_emit_mem_vcs
+				t0 = mem64[src + verify_isa.IsaState.next_id]
+				mem64[is + verify_isa.IsaState.next_id] = t0
+			end
+			a0 = pc
 			addr_stack @a1, frame.join
 			t0 = mem64[pc + verify.ProveCtx.exits]
 			mem64[a1 + verify.CfgNode.in_edges] = t0
@@ -1362,6 +1462,23 @@ compare_exits:
 			a0 = sb
 			addr.near @a1, .both
 			invoke verify_expr.sb_puts
+			// Supported source arms return on every path. Both exit unions must
+			// cover the entry domain; phi defaults cannot hide a missing return.
+			reg = src
+			.reach:
+			t0 = mem64[reg + verify_isa.IsaState.path_cond]
+			if t0 ~= 0 then
+				a0 = sb
+				addr.near @a1, .reach_pc
+				invoke verify_expr.sb_puts
+				a0 = sb
+				a1 = mem64[reg + verify_isa.IsaState.path_cond]
+				invoke verify_expr.sb_put_u64
+			end
+			if reg == src then
+				reg = is
+				goto .reach
+			end
 			a0 = sb
 			a1 = mem64[src + verify_isa.IsaState.mem_ver]
 			a2 = mem64[is + verify_isa.IsaState.mem_ver]
@@ -1438,6 +1555,7 @@ compare_exits:
 	end
 .vc: byte "vc_", 0
 .both: byte "(and", 0
+.reach_pc: byte " pc_", 0
 .pop_return: byte " (= (bvadd r4_0 #x0000000000000008) ", 0
 
 ve_trusted_reason: byte "explicit trusted assumption", 0
@@ -3776,11 +3894,12 @@ _ve_format_cex:
 
 align 4
 // _ve_extract_cex(arg0=StrBuf* sb, arg1=solver_path, arg2=timeout_ms, arg3=mask, arg4=is_opt, arg5=SolverProc*_or_0)
-// Appends `(get-value (...))` and returns formatted counterexample cstring or 0.
+// Returns (formatted counterexample or 0, solver status).
 _ve_extract_cex:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r1 @ abi.ret1
 		let s_sb @ abi.s0, s_sol @ abi.s1, s_to @ abi.s2, s_mask @ abi.s3, s_opt @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(obuf: u64, i: u64, bit: u64, sproc: u64), align 16
 			s_sb = a0
@@ -3864,16 +3983,19 @@ _ve_extract_cex:
 			addr_stack @a5, frame.obuf
 			invoke verify._pc_run_solver
 			if r0 ~= VE_SOLVE_SAT then
+				r1 = r0
 				r0 = 0
 				goto .ve_ex_ret
 			end
 			a0 = mem64[stack + frame.obuf]
 			if a0 == 0 then
+				r1 = verify.SOLVE_UNKNOWN
 				r0 = 0
 				goto .ve_ex_ret
 			end
 			a1 = s_opt
 			invoke _ve_format_cex
+			r1 = VE_SOLVE_SAT
 			.ve_ex_ret:
 		end
 		ret
@@ -3889,6 +4011,7 @@ _ve_build_and_solve:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r1 @ abi.ret1
 		let s_job @ abi.s0, s_cfg @ abi.s1, s_sol @ abi.s2, s_to @ abi.s3, s_opt @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sb: u64, oa: u64, ob: u64, f0: u64, f1: u64, fm: u64, n_eq: u64, i: u64, mask: u64, cmask: u64, obuf: u64, detail: u64, cex: u64, status: u64), align 16
 			s_job = a0
@@ -4638,7 +4761,13 @@ _ve_build_and_solve:
 				r0 = t0
 				goto .ve_bs_store_ok
 			end
-			if r0 ~= VE_SOLVE_SAT then
+			if r0 == verify.SOLVE_DISAGREE then
+				.ve_disagree:
+				addr.near @t0, verify.solver_disagreement
+				mem64[stack + frame.detail] = t0
+				r0 = VE_PST_VIOLATED
+				goto .ve_bs_store_fail
+			elseif r0 ~= VE_SOLVE_SAT then
 				addr.near @t0, .ve_m_unk
 				if r0 == verify.SOLVE_TIMEOUT then
 					addr.near @t0, .ve_m_timeout
@@ -4684,6 +4813,9 @@ _ve_build_and_solve:
 			a2 = s_to
 			a5 = mem64[s_job + EquivJob.solver_proc]
 			invoke _ve_extract_cex
+			if r1 == verify.SOLVE_DISAGREE then
+				goto .ve_disagree
+			end
 			mem64[stack + frame.cex] = r0
 			t0 = VE_PST_VIOLATED
 			mem64[stack + frame.status] = t0
@@ -4761,6 +4893,21 @@ _ve_report_job:
 			end
 			// ---- Text mode ----
 			t0 = mem64[stack + frame.status]
+			if t0 == VE_PST_VIOLATED then
+				goto .show_solver
+			elseif t0 == VE_PST_UNPROVEN then
+				.show_solver:
+				a0 = 1
+				addr.near @a1, verify.text_solver
+				invoke sys.write_cstr
+				a0 = 1
+				a1 = mem64[state + sapphire.ST_SOLVER_ID]
+				invoke sys.write_cstr
+				a0 = 1
+				addr.near @a1, .ve_t_rpnl
+				invoke sys.write_cstr
+			end
+			t0 = mem64[stack + frame.status]
 			if t0 == VE_PST_PROVEN then
 				if s_mode == 0 then
 					a0 = 1
@@ -4813,7 +4960,13 @@ _ve_report_job:
 				a0 = 1
 				addr.near @a1, .ve_t_dash
 				invoke sys.write_cstr
-				if s_mode == 0 then
+				t0 = mem64[stack + frame.detail]
+				addr.near @t1, verify.solver_disagreement
+				if t0 == t1 then
+					a0 = 1
+					a1 = t0
+					invoke sys.write_cstr
+				elseif s_mode == 0 then
 					a0 = 1
 					addr.near @a1, .ve_t_xdiv1
 					invoke sys.write_cstr
@@ -4906,6 +5059,10 @@ _ve_report_job:
 			invoke sys.out_cstr
 			addr.near @a0, .ve_j_q
 			invoke sys.out_cstr
+			addr.near @a0, verify.json_solver
+			invoke sys.out_cstr
+			a0 = mem64[state + sapphire.ST_SOLVER_ID]
+			invoke sys.out_json_cstr
 			if s_mode ~= 0 then
 				addr.near @a0, .ve_j_tgt
 				invoke sys.out_cstr
@@ -5084,6 +5241,8 @@ run_equiv_cmd:
 			a0 = mem64[s_cfg + cli.CFG_SOLVER]
 			invoke verify.resolve_solver
 			mem64[stack + frame.solver] = r0
+			t0 = mem64[state + sapphire.ST_SOLVER_ID]
+			mem64[s_snap + sapphire.ST_SOLVER_ID] = t0
 			t0 = mem64[s_cfg + cli.CFG_TIMEOUT]
 			mem64[stack + frame.timeout] = t0
 			t0 = mem64[s_cfg + cli.CFG_FLAGS]
@@ -5665,6 +5824,8 @@ run_opt_equiv_cmd:
 			a0 = mem64[s_cfg + cli.CFG_SOLVER]
 			invoke verify.resolve_solver
 			mem64[stack + frame.solver] = r0
+			t0 = mem64[state + sapphire.ST_SOLVER_ID]
+			mem64[s_snap + sapphire.ST_SOLVER_ID] = t0
 			t0 = mem64[s_cfg + cli.CFG_TIMEOUT]
 			mem64[stack + frame.timeout] = t0
 			t0 = mem64[s_cfg + cli.CFG_FLAGS]

@@ -1717,7 +1717,7 @@ _vx_parse_ident_atom:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let sv_p @ abi.s0, sv_tok @ abi.s1, sv_wid @ abi.s2, sv_expl @ abi.s3, sv_reg @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(kind: u64, val: u64, found: u64, acc: u64, dcnt: u64, cur: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(kind: u64, val: u64, found: u64), align 16
 			sv_p = a0
 			sv_tok = a1
 			sv_wid = 0
@@ -1732,45 +1732,21 @@ _vx_parse_ident_atom:
 					goto .ia_binding
 				end
 				t0 += 1
-				a0 = 0
-				mem64[stack + frame.acc] = a0
-				mem64[stack + frame.dcnt] = a0
-				.sfx_lp:
-				t1:32 = mem8[t0]
-				if t1:32 <s '0' then
-					goto .sfx_end
-				end
-				if t1:32 >s '9' then
-					goto .sfx_end
-				end
-				t1:32 -= '0'
-				a0 = mem64[stack + frame.acc]
-				a1 = 10
-				a0 *= a1
-				a0 += t1
-				mem64[stack + frame.acc] = a0
-				a0 = mem64[stack + frame.dcnt]
-				a0 += 1
-				mem64[stack + frame.dcnt] = a0
-				t0 += 1
-				goto .sfx_lp
-				.sfx_end:
+				// Contract token reconstruction normalizes integers to hexadecimal.
 				mem64[sv_p + Parser.cur] = t0
-				a0 = mem64[stack + frame.dcnt]
-				if a0 == 0 then
+				a0 = sv_p
+				invoke _vx_parse_number
+				if r0 == 0 then
 					goto .err_suffix
 				end
-				a0 = mem64[stack + frame.acc]
-				if a0 == 32 then
-					sv_wid = 32
-				else
-					if a0 == 64 then
-						sv_wid = 64
-					else
+				sv_wid = mem64[r0 + VExpr.val]
+				if sv_wid ~= 32 then
+					if sv_wid ~= 64 then
 						goto .err_suffix
 					end
 				end
 				sv_expl = 1
+				t0 = mem64[sv_p + Parser.cur]
 				t1:32 = mem8[t0]
 				if t1:32 ~= 0 then
 					a0 = t1
@@ -4126,57 +4102,357 @@ _vx_is_bool:
 	end
 
 align 4
-contract cheap_predicate
-	inputs abi.arg0
+contract _same_value
+	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
-// 1 true, 0 false, -1 residual. Register identity includes width and old().
-cheap_predicate:
+// Only compare old and current register views when the physical SSA
+// version is still zero. Never infer memory identity across old().
+_same_value:
 	do
-		let node @ abi.arg0, lhs @ abi.arg1, rhs @ abi.arg2, op @ abi.arg3
-		let result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		t0 = mem64[node + VExpr.kind]
-		if t0 == VE_INT then
-			t0 = mem64[node + VExpr.val]
-			if t0 ~= 0 then
-				goto .yes
-			end
-			goto .no
-		end
-		if t0 ~= VE_BINARY then
-			goto .unknown
-		end
-		op = mem64[node + VExpr.op]
-		lhs = mem64[node + VExpr.a]
-		rhs = mem64[node + VExpr.b]
-		t0 = mem64[lhs + VExpr.kind]
-		t1 = mem64[rhs + VExpr.kind]
-		if t0 ~= t1 then
-			goto .unknown
-		end
-		if t0 == VE_REG then
-			t0 = mem64[lhs + VExpr.is_old]
-			t1 = mem64[rhs + VExpr.is_old]
-			if t0 ~= t1 then
-				goto .unknown
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let lhs @ abi.s0, rhs @ abi.s1, regs @ abi.s2, kind @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			lhs = a0
+			rhs = a1
+			regs = a2
+			kind = mem64[lhs + VExpr.kind]
+			t0 = mem64[rhs + VExpr.kind]
+			if kind ~= t0 then
+				goto .different
 			end
 			t0 = mem64[lhs + VExpr.op]
 			t1 = mem64[rhs + VExpr.op]
 			if t0 ~= t1 then
-				goto .unknown
+				goto .different
 			end
 			t0 = mem64[lhs + VExpr.val]
 			t1 = mem64[rhs + VExpr.val]
 			if t0 ~= t1 then
+				goto .different
+			end
+			t0 = mem64[lhs + VExpr.is_old]
+			t1 = mem64[rhs + VExpr.is_old]
+			if t0 ~= t1 then
+				if kind ~= VE_REG then
+					goto .different
+				elseif regs == 0 then
+					goto .different
+				end
+				t0 = mem64[lhs + VExpr.val]
+				t0 = mem64[regs + t0 * 8]
+				if t0 ~= 0 then
+					goto .different
+				end
+			end
+			if kind == VE_REG then
+				goto .equal
+			elseif kind == VE_INT then
+				goto .equal
+			elseif kind >u VE_BINARY then
+				goto .different
+			end
+			a0 = mem64[lhs + VExpr.a]
+			a1 = mem64[rhs + VExpr.a]
+			invoke _same_value
+			if r0 == 0 then
+				goto .different
+			end
+			if kind == VE_BINARY then
+				a0 = mem64[lhs + VExpr.b]
+				a1 = mem64[rhs + VExpr.b]
+				a2 = regs
+				invoke _same_value
+				goto .done
+			end
+			.equal:
+			r0 = 1
+			goto .done
+			.different:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+align 4
+contract try_discharge_vexpr_static
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+// Unsigned intervals: only a singleton is a concrete value.
+try_discharge_vexpr_static:
+	do
+		let lo @ abi.ret0, hi @ abi.ret1
+		frame save abi.lr, align 16
+			invoke eval_vexpr_const
+			if lo ~= 0 then
+				lo = 1
+			elseif hi ~= 0 then
+				lo = -1
+			end
+		end
+		ret
+	end
+
+contract eval_vexpr_const
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+eval_vexpr_const:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let lo @ abi.ret0, hi @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let node @ abi.s0, op @ abi.s1, left @ abi.s2, upper @ abi.s3, right @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(regs: u64), align 16
+			node = a0
+			mem64[stack + frame.regs] = a1
+			op = mem64[node + VExpr.op]
+			t0 = mem64[node + VExpr.kind]
+			if t0 == VE_INT then
+				lo = mem64[node + VExpr.val]
+				goto .exact
+			elseif t0 == VE_REG then
+				if op == 32 then
+					goto .word
+				end
+				goto .unknown
+			elseif t0 == VE_MEM then
+				if op == 1 then
+					goto .byte_range
+				elseif op == 2 then
+					goto .half
+				elseif op == 4 then
+					goto .word
+				end
+				goto .unknown
+			elseif t0 == VE_ITE then
+				a0 = mem64[node + VExpr.a]
+				invoke try_discharge_vexpr_static
+				if lo == 1 then
+					a0 = mem64[node + VExpr.b]
+				elseif lo == 0 then
+					a0 = mem64[node + VExpr.c]
+				else
+					goto .unknown
+				end
+				a1 = mem64[stack + frame.regs]
+				invoke eval_vexpr_const
+				goto .done
+			elseif t0 == VE_UNARY then
+				a0 = mem64[node + VExpr.a]
+				invoke eval_vexpr_const
+				if lo ~= hi then
+					if op == VU_ZEXT8 then
+						.byte_range:
+						lo = 0
+						hi = 255
+						goto .done
+					elseif op == VU_ZEXT16 then
+						.half:
+						lo = 0
+						movi @hi, 65535
+						goto .done
+					elseif op == VU_ZEXT32 then
+						.word:
+						lo = 0
+						movi @hi, 0xffffffff
+						goto .done
+					end
+					goto .unknown
+				end
+				match op
+					when VU_NEG then
+						t0 = 0
+						t0 -= lo
+						lo = t0
+					when VU_BNOT then
+						t0 = -1
+						t0 -= lo
+						lo = t0
+					when VU_LNOT then
+						if lo == 0 then
+							goto .yes
+						end
+						goto .no
+					when VU_ZEXT8 then
+						lo &= 255
+					when VU_ZEXT16 then
+						lo &= 65535
+					when VU_ZEXT32 then
+						movi @t0, 0xffffffff
+						lo &= t0
+					when VU_SEXT8 then
+						lo <<= 56
+						lo >>>= 56
+					when VU_SEXT16 then
+						lo <<= 48
+						lo >>>= 48
+					when VU_SEXT32 then
+						lo <<= 32
+						lo >>>= 32
+					else
+						goto .unknown
+				end
+				goto .exact
+			elseif t0 ~= VE_BINARY then
 				goto .unknown
 			end
-		elseif t0 ~= VE_INT then
-			goto .unknown
+			a0 = mem64[node + VExpr.a]
+			invoke eval_vexpr_const
+			left = lo
+			upper = hi
+			a0 = mem64[node + VExpr.b]
+			a1 = mem64[stack + frame.regs]
+			invoke eval_vexpr_const
+			right = lo
+			if left == upper then
+				if right == hi then
+					match op
+						when VB_ADD then
+							left += right
+						when VB_SUB then
+							left -= right
+						when VB_MUL then
+							left *= right
+						when VB_AND then
+							left &= right
+						when VB_OR then
+							left |= right
+						when VB_XOR then
+							left ~= right
+						else
+							if op >=u VB_LAND then
+								goto .logic
+							end
+							goto .compare
+					end
+					lo = left
+					goto .exact
+				end
+			end
+			.logic:
+			match op
+				when VB_LAND then
+					if upper == 0 then
+						goto .no
+					elseif hi == 0 then
+						goto .no
+					elseif left ~= 0 then
+						if right ~= 0 then
+							goto .yes
+						end
+					end
+				when VB_LOR then
+					if left ~= 0 then
+						goto .yes
+					elseif right ~= 0 then
+						goto .yes
+					elseif upper == 0 then
+						if hi == 0 then
+							goto .no
+						end
+					end
+				when VB_IMP then
+					if upper == 0 then
+						goto .yes
+					elseif right ~= 0 then
+						goto .yes
+					elseif left ~= 0 then
+						if hi == 0 then
+							goto .no
+						end
+					end
+				when VB_AND then
+					lo = 0
+					if upper <u hi then
+						hi = upper
+					end
+					goto .done
+				when VB_ULT then
+					if upper <u right then
+						goto .yes
+					elseif left >=u hi then
+						goto .no
+					end
+				when VB_ULE then
+					if upper <=u right then
+						goto .yes
+					elseif left >u hi then
+						goto .no
+					end
+				when VB_UGT then
+					if left >u hi then
+						goto .yes
+					elseif upper <=u right then
+						goto .no
+					end
+				when VB_UGE then
+					if left >=u hi then
+						goto .yes
+					elseif upper <u right then
+						goto .no
+					end
+			end
+			a0 = mem64[node + VExpr.a]
+			a1 = mem64[node + VExpr.b]
+			a2 = mem64[stack + frame.regs]
+			invoke _same_value
+			if lo == 0 then
+				goto .unknown
+			end
+			left = 0
+			right = 0
+			if op == VB_SUB then
+				goto .no
+			elseif op == VB_XOR then
+				goto .no
+			elseif op == VB_IMP then
+				goto .yes
+			end
+			.compare:
+			a1 = left
+			a2 = right
+			a3 = op
+			invoke _compare_constants
+			if lo >u 1 then
+				goto .unknown
+			end
+			goto .exact
+			.no:
+			lo = 0
+			goto .exact
+			.yes:
+			lo = 1
+			.exact:
+			hi = lo
+			goto .done
+			.unknown:
+			lo = 0
+			hi = -1
+			.done:
 		end
-		lhs = mem64[lhs + VExpr.val]
-		rhs = mem64[rhs + VExpr.val]
+		ret
+	end
+
+align 4
+contract _compare_constants
+	inputs abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+_compare_constants:
+	do
+		let lhs @ abi.arg1, rhs @ abi.arg2, op @ abi.arg3
+		let result @ abi.ret0
 		match op
 			when VB_EQ then
 				if lhs == rhs then
@@ -4229,6 +4505,311 @@ cheap_predicate:
 		ret
 		.unknown:
 		result = -1
+		ret
+	end
+
+align 4
+// Direct lowering accepts only pure terms. A non-entry register version or
+// memory access needs the enclosing SSA definitions, never a fresh variable.
+NO_TERM = 0xffffffff
+
+struct DirectEnv
+	cur_regs: u64
+	old_regs: u64
+	terms: u64[32] // Entry register term + 1, zero if not referenced.
+end
+// VB_* -> BV_OP_* in third_party/unown/unown/abi/types.asm. EXE1
+// includes this file inside a region, where imports are not permitted.
+_vx_unown_ops:
+	byte 0, 108, 109, 110, 111, 113, 112, 114
+	byte 102, 103, 104, 116, 117, 118, 0, 0
+	byte 121, 122, 123, 124, 125, 126, 127, 128
+
+contract lower_vexpr_bv64
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+lower_vexpr_bv64:
+	do
+		let want_bool @ abi.arg3
+		want_bool = 0
+		tail_invoke _lower_term
+	end
+
+contract lower_vexpr_bool
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+lower_vexpr_bool:
+	do
+		let want_bool @ abi.arg3
+		want_bool = 1
+		tail_invoke _lower_term
+	end
+
+contract _lower_term
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// (session, node, zero-initialized DirectEnv*, want_bool) -> term or NO_TERM.
+_lower_term:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let session @ abi.s0, node @ abi.s1, env @ abi.s2, lhs @ abi.s3, op @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(name: u8[StrBuf.SIZE], condition: u64, want: u64), align 16
+			session = a0
+			node = a1
+			env = a2
+			mem64[stack + frame.want] = a3
+			t0 = mem64[node + VExpr.kind]
+			op = mem64[node + VExpr.op]
+			if t0 == VE_ITE then
+				a1 = mem64[node + VExpr.a]
+				invoke lower_vexpr_bool
+				movi @t0, NO_TERM
+				if r0 == t0 then
+					goto .bad
+				end
+				mem64[stack + frame.condition] = r0
+				a0 = session
+				a1 = mem64[node + VExpr.b]
+				a2 = env
+				a3 = mem64[stack + frame.want]
+				invoke _lower_term
+				lhs = r0
+				a0 = session
+				a1 = mem64[node + VExpr.c]
+				a2 = env
+				a3 = mem64[stack + frame.want]
+				invoke _lower_term
+				movi @t0, NO_TERM
+				if lhs == t0 then
+					goto .bad
+				elseif r0 == t0 then
+					goto .bad
+				end
+				a3 = r0
+				a0 = session
+				a1 = mem64[stack + frame.condition]
+				a2 = lhs
+				invoke unown_solver.mk_ite
+				goto .done
+			end
+			if a3 ~= 0 then
+				if t0 == VE_UNARY then
+					if op == VU_LNOT then
+						a1 = mem64[node + VExpr.a]
+						invoke lower_vexpr_bool
+						goto .negate
+					end
+				elseif t0 == VE_BINARY then
+					if op >u VB_IMP then
+						goto .bad
+					elseif op >=u VB_EQ then
+						goto .children
+					end
+				end
+				invoke lower_vexpr_bv64
+				lhs = r0
+				op = VB_NE
+				a2 = 0
+				goto .literal_rhs
+			end
+			if t0 == VE_INT then
+				a1 = 64
+				a2 = mem64[node + VExpr.val]
+				invoke unown_solver.mk_bv_u64
+				goto .done
+			elseif t0 == VE_REG then
+				t0 = mem64[node + VExpr.is_old]
+				if t0 == 0 then
+					t0 = mem64[env + DirectEnv.cur_regs]
+				else
+					t0 = mem64[env + DirectEnv.old_regs]
+				end
+				t1 = mem64[node + VExpr.val]
+				t0 = mem64[t0 + t1 * 8]
+				if t0 ~= 0 then
+					goto .bad
+				end
+				t0 = env
+				t0 += DirectEnv.terms
+				t0 = mem64[t0 + t1 * 8]
+				if t0 ~= 0 then
+					t0 -= 1
+					r0 = t0
+					goto .reg_view
+				end
+				a1 = 64
+				invoke unown_solver.sort_bv
+				lhs = r0
+				movi @t0, NO_TERM
+				if lhs == t0 then
+					goto .bad
+				end
+				addr_stack @a0, frame.name
+				a1 = 64
+				invoke sb_init
+				addr_stack @a0, frame.name
+				a1 = mem64[node + VExpr.val]
+				a2 = 0
+				invoke sb_put_reg_ssa
+				a0 = session
+				a1 = mem64[stack + frame.name + StrBuf.data]
+				a2 = mem64[stack + frame.name + StrBuf.len]
+				a3 = lhs
+				invoke unown_solver.mk_const
+				movi @t0, NO_TERM
+				if r0 == t0 then
+					goto .bad
+				end
+				t0 = env
+				t0 += DirectEnv.terms
+				t1 = mem64[node + VExpr.val]
+				a1 = r0
+				a1 += 1
+				mem64[t0 + t1 * 8] = a1
+				.reg_view:
+				if op == 64 then
+					goto .done
+				elseif op ~= 32 then
+					goto .bad
+				end
+				lhs = r0
+				goto .mask32
+			elseif t0 == VE_UNARY then
+				a1 = mem64[node + VExpr.a]
+				invoke lower_vexpr_bv64
+				lhs = r0
+				movi @t0, NO_TERM
+				if lhs == t0 then
+					goto .bad
+				end
+				if op == VU_ZEXT8 then
+					a2 = 255
+				elseif op == VU_ZEXT16 then
+					movi @a2, 65535
+				elseif op == VU_ZEXT32 then
+					.mask32:
+					movi @a2, 0xffffffff
+				elseif op == VU_NEG then
+					a1 = 101
+					goto .unary
+				elseif op == VU_BNOT then
+					a1 = 100
+					.unary:
+					a0 = session
+					a2 = lhs
+					a3 = 0
+					a4 = 0
+					invoke unown_solver.mk_bv_op
+					goto .done
+				elseif op >=u VU_SEXT8 then
+					if op >u VU_SEXT32 then
+						goto .bad
+					end
+					a0 = session
+					a1 = 64
+					a2 = 32
+					if op == VU_SEXT8 then
+						a2 = 56
+					elseif op == VU_SEXT16 then
+						a2 = 48
+					end
+					invoke unown_solver.mk_bv_u64
+					op = r0
+					a0 = session
+					a1 = 116
+					a2 = lhs
+					a3 = op
+					a4 = 0
+					invoke unown_solver.mk_bv_op
+					lhs = r0
+					r0 = op
+					op = VB_ASHR
+					goto .binary
+				else
+					goto .bad
+				end
+				op = VB_AND
+				.literal_rhs:
+				a0 = session
+				a1 = 64
+				invoke unown_solver.mk_bv_u64
+				goto .binary
+			elseif t0 ~= VE_BINARY then
+				goto .bad
+			elseif op >=u VB_EQ then
+				goto .bad
+			end
+			.children:
+			a1 = mem64[node + VExpr.a]
+			a3 = 0
+			if op >=u VB_LAND then
+				a3 = 1
+			end
+			invoke _lower_term
+			lhs = r0
+			a0 = session
+			a1 = mem64[node + VExpr.b]
+			a2 = env
+			a3 = 0
+			if op >=u VB_LAND then
+				a3 = 1
+			end
+			invoke _lower_term
+			.binary:
+			movi @t0, NO_TERM
+			if r0 == t0 then
+				goto .bad
+			elseif lhs == t0 then
+				goto .bad
+			end
+			a2 = r0
+			a1 = lhs
+			a0 = session
+			match op
+				when VB_LAND then
+					invoke unown_solver.mk_and2
+				when VB_LOR then
+					invoke unown_solver.mk_or2
+				when VB_IMP then
+					invoke unown_solver.mk_implies
+				when VB_EQ then
+					invoke unown_solver.mk_eq
+				when VB_NE then
+					invoke unown_solver.mk_eq
+					.negate:
+					movi @t0, NO_TERM
+					if r0 == t0 then
+						goto .bad
+					end
+					a1 = r0
+					a0 = session
+					invoke unown_solver.mk_not
+				else
+					a3 = a2
+					a2 = lhs
+					addr.near @t0, _vx_unown_ops
+					a1:32 = mem8[t0 + op]
+					a4 = 0
+					invoke unown_solver.mk_bv_op
+			end
+			goto .done
+			.bad:
+			movi @r0, NO_TERM
+			.done:
+		end
 		ret
 	end
 

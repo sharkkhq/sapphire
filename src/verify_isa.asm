@@ -16,16 +16,18 @@ struct MemAcc
 	is_stack_rel: u64   // 1 if base register is rsp/sp (stack frame access)
 	path_cond:    u64   // SSA pc_<id> guard (0 = unconditional true)
 	line:         u64   // source line
+	stmt: u64
 end
-assert MemAcc.SIZE == 48
+assert MemAcc.SIZE == 56
 
 struct ArithVc
 	vc_id:     u64      // SSA avc_<id> Bool expression that must hold
 	path_cond: u64      // SSA pc_<id> guard (0 = true)
 	line:      u64      // source line
 	kind:      u64      // 1=div-by-zero, 2=sdiv-overflow, 3=shift-range
+	stmt: u64
 end
-assert ArithVc.SIZE == 32
+assert ArithVc.SIZE == 40
 
 struct IsaState
 	regs:          u64[32]  // current SSA version for GP reg 0..31 (0 = entry r<N>_0)
@@ -652,6 +654,7 @@ _record_mem_acc:
 			t1 = mem64[is + IsaState.path_cond]
 			mem64[a0 + MemAcc.path_cond] = t1
 			t1 = mem64[is + IsaState.cur_st]
+			mem64[a0 + MemAcc.stmt] = t1
 			if t1 ~= 0 then
 				t1 = mem64[t1 + sapphire.SN_LINE]
 			end
@@ -715,6 +718,7 @@ _record_arith_vc:
 			t1 = mem64[is + IsaState.path_cond]
 			mem64[a0 + ArithVc.path_cond] = t1
 			t1 = mem64[is + IsaState.cur_st]
+			mem64[a0 + ArithVc.stmt] = t1
 			if t1 ~= 0 then
 				t1 = mem64[t1 + sapphire.SN_LINE]
 			end
