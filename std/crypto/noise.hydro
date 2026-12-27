@@ -1,0 +1,679 @@
+// std/crypto/noise.hydro — Layer 1: Dual-Arch Noise Protocol Framework (Rev 34)
+// Patterns: Noise_XX_25519_ChaChaPoly_SHA256 & Noise_IK_25519_ChaChaPoly_SHA256
+// Dependencies: Layer 1 only (x25519.asm, chacha20_poly1305.asm, sha256.asm).
+// Zero OS dependencies, zero syscalls, zero libc, zero heap, zero mutable globals.
+// Emits 0 bytes on import. Pin-safe (never touches abi.s5 / r15 / x28).
+
+module_version 1, 0, 0
+
+import "std/crypto/x25519.asm" as x25519
+import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/sha256.asm" as sha
+
+export const NOISE_KEY_SIZE: usize = 32
+export const NOISE_HASH_SIZE: usize = 32
+export const NOISE_TAG_SIZE: usize = 16
+export const NOISE_NONCE_SIZE: usize = 12
+
+export const NOISE_PAT_XX: u32 = 1
+export const NOISE_PAT_IK: u32 = 2
+
+export const NOISE_RESPONDER: u32 = 0
+export const NOISE_INITIATOR: u32 = 1
+
+export struct NoiseCipher
+	k:       [32]u8
+	n:       u64
+	has_key: u64
+end
+const assert(sizeof(NoiseCipher) == 48)
+const assert(offsetof(NoiseCipher, k) == 0)
+const assert(offsetof(NoiseCipher, n) == 32)
+const assert(offsetof(NoiseCipher, has_key) == 40)
+
+export struct NoiseConfig
+	pattern:      u32
+	is_initiator: u32
+	prologue:     u64
+	prologue_len: u64
+	s_priv:       u64
+	s_pub:        u64
+	e_priv:       u64
+	rs_pub:       u64
+end
+const assert(sizeof(NoiseConfig) == 56)
+const assert(offsetof(NoiseConfig, pattern) == 0)
+const assert(offsetof(NoiseConfig, is_initiator) == 4)
+const assert(offsetof(NoiseConfig, prologue) == 8)
+const assert(offsetof(NoiseConfig, prologue_len) == 16)
+const assert(offsetof(NoiseConfig, s_priv) == 24)
+const assert(offsetof(NoiseConfig, s_pub) == 32)
+const assert(offsetof(NoiseConfig, e_priv) == 40)
+const assert(offsetof(NoiseConfig, rs_pub) == 48)
+
+export struct NoiseState
+	cs:           NoiseCipher
+	ck:           [32]u8
+	h:            [32]u8
+	s_priv:       [32]u8
+	s_pub:        [32]u8
+	e_priv:       [32]u8
+	e_pub:        [32]u8
+	rs:           [32]u8
+	re:           [32]u8
+	pattern:      u32
+	is_initiator: u32
+	step:         u32
+	has_rs:       u32
+	has_re:       u32
+	failed:       u32
+end
+const assert(sizeof(NoiseState) == 328)
+const assert(offsetof(NoiseState, cs) == 0)
+const assert(offsetof(NoiseState, ck) == 48)
+const assert(offsetof(NoiseState, h) == 80)
+const assert(offsetof(NoiseState, s_priv) == 112)
+const assert(offsetof(NoiseState, s_pub) == 144)
+const assert(offsetof(NoiseState, e_priv) == 176)
+const assert(offsetof(NoiseState, e_pub) == 208)
+const assert(offsetof(NoiseState, rs) == 240)
+const assert(offsetof(NoiseState, re) == 272)
+const assert(offsetof(NoiseState, pattern) == 304)
+const assert(offsetof(NoiseState, is_initiator) == 308)
+const assert(offsetof(NoiseState, step) == 312)
+const assert(offsetof(NoiseState, has_rs) == 316)
+const assert(offsetof(NoiseState, has_re) == 320)
+const assert(offsetof(NoiseState, failed) == 324)
+
+export struct CipherParams
+	ad:      u64
+	ad_len:  u64
+	src:     u64
+	src_len: u64
+	dst:     u64
+end
+const assert(sizeof(CipherParams) == 40)
+const assert(offsetof(CipherParams, ad) == 0)
+const assert(offsetof(CipherParams, ad_len) == 8)
+const assert(offsetof(CipherParams, src) == 16)
+const assert(offsetof(CipherParams, src_len) == 24)
+const assert(offsetof(CipherParams, dst) == 32)
+
+export struct MessageParams
+	src:     u64
+	src_len: u64
+	dst:     u64
+	dst_cap: u64
+end
+const assert(sizeof(MessageParams) == 32)
+const assert(offsetof(MessageParams, src) == 0)
+const assert(offsetof(MessageParams, src_len) == 8)
+const assert(offsetof(MessageParams, dst) == 16)
+const assert(offsetof(MessageParams, dst_cap) == 24)
+
+region text, align=16
+
+asm [=[
+
+align 8
+noise_proto_xx:
+	byte "Noise_XX_25519_ChaChaPoly_SHA256"
+noise_proto_xx_end:
+	assert noise_proto_xx_end - noise_proto_xx == 32
+
+align 8
+noise_proto_ik:
+	byte "Noise_IK_25519_ChaChaPoly_SHA256"
+noise_proto_ik_end:
+	assert noise_proto_ik_end - noise_proto_ik == 32
+
+]=]
+
+function _copy32(dst: *u8, src: *const u8)
+	local i: usize = 0
+	while i < 32 do
+		dst[i] = src[i]
+		i += 1
+	end
+end
+
+function _zero_bytes(dst: *u8, n: usize)
+	local i: usize = 0
+	while i < n do
+		dst[i] = 0
+		i += 1
+	end
+end
+
+function _copy_bytes(dst: *u8, src: *const u8, n: usize)
+	local i: usize = 0
+	while i < n do
+		dst[i] = src[i]
+		i += 1
+	end
+end
+
+function _encode_nonce(nonce: *u8, n: u64)
+	nonce[0] = 0
+	nonce[1] = 0
+	nonce[2] = 0
+	nonce[3] = 0
+	nonce[4] = (n & 0xFF) as u8
+	nonce[5] = ((n >> 8) & 0xFF) as u8
+	nonce[6] = ((n >> 16) & 0xFF) as u8
+	nonce[7] = ((n >> 24) & 0xFF) as u8
+	nonce[8] = ((n >> 32) & 0xFF) as u8
+	nonce[9] = ((n >> 40) & 0xFF) as u8
+	nonce[10] = ((n >> 48) & 0xFF) as u8
+	nonce[11] = ((n >> 56) & 0xFF) as u8
+end
+
+// Noise §5.1: cipher_init(cs, key32)
+export function cipher_init(cs: *NoiseCipher, key32: *const u8)
+	_copy32(&cs.k[0], key32)
+	cs.n = 0
+	cs.has_key = 1
+end
+
+// Noise §5.1: cipher_encrypt(cs, params) -> (out_len, ok)
+export function cipher_encrypt(cs: *NoiseCipher, params: *const CipherParams): (usize, bool)
+	local pt_len: usize = params.src_len as usize
+	if cs.has_key == 0 then
+		if params.src ~= params.dst then
+			_copy_bytes(params.dst as *u8, params.src as *const u8, pt_len)
+		end
+		return pt_len, true
+	end
+
+	// Check nonce exhaustion: n == 0xFFFFFFFFFFFFFFFF
+	if (~cs.n) == 0 then
+		return 0, false
+	end
+
+	local nonce: [12]u8
+	_encode_nonce(&nonce[0], cs.n)
+
+	local ap: cc.AeadParams
+	ap.key = (&cs.k[0]) as u64
+	ap.nonce = (&nonce[0]) as u64
+	ap.aad = params.ad
+	ap.aad_len = params.ad_len
+	ap.src = params.src
+	ap.dst = params.dst
+	ap.len = pt_len as u64
+	ap.tag = params.dst + (pt_len as u64)
+
+	local _ok: bool = cc.seal(&ap)
+	cs.n += 1
+	return pt_len + 16, true
+end
+
+// Noise §5.1: cipher_decrypt(cs, params) -> (out_len, ok)
+export function cipher_decrypt(cs: *NoiseCipher, params: *const CipherParams): (usize, bool)
+	local ct_len: usize = params.src_len as usize
+	if cs.has_key == 0 then
+		if params.src ~= params.dst then
+			_copy_bytes(params.dst as *u8, params.src as *const u8, ct_len)
+		end
+		return ct_len, true
+	end
+
+	if ct_len < 16 then
+		return 0, false
+	end
+	if (~cs.n) == 0 then
+		return 0, false
+	end
+
+	local nonce: [12]u8
+	_encode_nonce(&nonce[0], cs.n)
+	local pt_len: usize = ct_len - 16
+
+	local ap: cc.AeadParams
+	ap.key = (&cs.k[0]) as u64
+	ap.nonce = (&nonce[0]) as u64
+	ap.aad = params.ad
+	ap.aad_len = params.ad_len
+	ap.src = params.src
+	ap.dst = params.dst
+	ap.len = pt_len as u64
+	ap.tag = params.src + (pt_len as u64)
+
+	if not cc.open(&ap) then
+		// Auth failed: do NOT advance nonce n!
+		return 0, false
+	end
+	cs.n += 1
+	return pt_len, true
+end
+
+// Noise §4.2: cipher_rekey(cs)
+// Replaces k with first 32 bytes of ENCRYPT(k, 2^64-1, "", 0^32); does NOT modify n.
+export function cipher_rekey(cs: *NoiseCipher)
+	if cs.has_key == 0 then
+		return
+	end
+	local nonce: [12]u8
+	_encode_nonce(&nonce[0], 0xFFFFFFFFFFFFFFFF)
+	local buf: [32]u8
+	_zero_bytes(&buf[0], 32)
+
+	local sxp: cc.StreamXorParams
+	sxp.key = (&cs.k[0]) as u64
+	sxp.nonce = (&nonce[0]) as u64
+	sxp.src = (&buf[0]) as u64
+	sxp.dst = (&buf[0]) as u64
+	sxp.len = 32
+	sxp.counter = 1
+	sxp.pad0 = 0
+	cc.stream_xor(&sxp)
+
+	_copy32(&cs.k[0], &buf[0])
+	_zero_bytes(&buf[0], 32)
+end
+
+function _mix_hash(st: *NoiseState, data: *const u8, len: usize)
+	local ctx: sha.Sha256Ctx
+	sha.init(&ctx)
+	sha.update(&ctx, &st.h[0], 32)
+	if len ~= 0 then
+		sha.update(&ctx, data, len)
+	end
+	sha.finish(&ctx, &st.h[0])
+end
+
+function _mix_key(st: *NoiseState, ikm: *const u8, ikm_len: usize)
+	local prk: [32]u8
+	local okm: [64]u8
+
+	local ext: sha.HkdfExtractParams
+	ext.salt = (&st.ck[0]) as u64
+	ext.salt_len = 32
+	ext.ikm = ikm as u64
+	ext.ikm_len = ikm_len as u64
+	ext.prk_out = (&prk[0]) as u64
+	sha.hkdf_extract(&ext)
+
+	local exp: sha.HkdfExpandParams
+	exp.prk = (&prk[0]) as u64
+	exp.info = (&prk[0]) as u64
+	exp.info_len = 0
+	exp.okm_out = (&okm[0]) as u64
+	exp.okm_len = 64
+	local _ok: bool = sha.hkdf_expand(&exp)
+
+	_copy32(&st.ck[0], &okm[0])
+	cipher_init(&st.cs, &okm[32])
+
+	_zero_bytes(&prk[0], 32)
+	_zero_bytes(&okm[0], 64)
+end
+
+function _encrypt_and_hash(st: *NoiseState, pt: *const u8, pt_len: usize, out: *u8): (usize, bool)
+	local cp: CipherParams
+	cp.ad = (&st.h[0]) as u64
+	cp.ad_len = 32
+	cp.src = pt as u64
+	cp.src_len = pt_len as u64
+	cp.dst = out as u64
+	local out_len, ok = cipher_encrypt(&st.cs, &cp)
+	if not ok then
+		return 0, false
+	end
+	_mix_hash(st, out, out_len)
+	return out_len, true
+end
+
+function _decrypt_and_hash(st: *NoiseState, ct: *const u8, ct_len: usize, out: *u8): (usize, bool)
+	local cp: CipherParams
+	cp.ad = (&st.h[0]) as u64
+	cp.ad_len = 32
+	cp.src = ct as u64
+	cp.src_len = ct_len as u64
+	cp.dst = out as u64
+	local out_len, ok = cipher_decrypt(&st.cs, &cp)
+	if not ok then
+		return 0, false
+	end
+	_mix_hash(st, ct, ct_len)
+	return out_len, true
+end
+
+function _dh_and_mix(st: *NoiseState, priv32: *const u8, pub32: *const u8): bool
+	local dh_out: [32]u8
+	local ok: bool = x25519.shared_secret(&dh_out[0], priv32, pub32)
+	if ok then
+		_mix_key(st, &dh_out[0], 32)
+	end
+	_zero_bytes(&dh_out[0], 32)
+	return ok
+end
+
+// Noise §5.3: init(st, cfg) -> bool
+export function init(st: *NoiseState, cfg: *const NoiseConfig): bool
+	local pat: u32 = cfg.pattern
+	local is_init: u32 = cfg.is_initiator
+	if pat ~= NOISE_PAT_XX and pat ~= NOISE_PAT_IK then
+		return false
+	end
+	if is_init > 1 then
+		return false
+	end
+	if cfg.s_priv == 0 or cfg.e_priv == 0 then
+		return false
+	end
+	if pat == NOISE_PAT_IK and is_init == NOISE_INITIATOR and cfg.rs_pub == 0 then
+		return false
+	end
+
+	_zero_bytes(st as *u8, sizeof(NoiseState))
+	st.pattern = pat
+	st.is_initiator = is_init
+
+	local proto_addr: u64 = 0
+	if pat == NOISE_PAT_XX then
+		asm portable (out(t = proto_addr @ abi.ret0), clobber()) [=[
+			addr.near @t, noise_proto_xx
+		]=]
+	else
+		asm portable (out(t = proto_addr @ abi.ret0), clobber()) [=[
+			addr.near @t, noise_proto_ik
+		]=]
+	end
+	local proto_ptr: *const u8 = proto_addr as *const u8
+	_copy32(&st.h[0], proto_ptr)
+	_copy32(&st.ck[0], proto_ptr)
+
+	_copy32(&st.s_priv[0], cfg.s_priv as *const u8)
+	if cfg.s_pub ~= 0 then
+		_copy32(&st.s_pub[0], cfg.s_pub as *const u8)
+	else
+		if not x25519.pubkey(&st.s_pub[0], &st.s_priv[0]) then
+			return false
+		end
+	end
+
+	_copy32(&st.e_priv[0], cfg.e_priv as *const u8)
+	if not x25519.pubkey(&st.e_pub[0], &st.e_priv[0]) then
+		return false
+	end
+
+	_mix_hash(st, cfg.prologue as *const u8, cfg.prologue_len as usize)
+
+	if pat == NOISE_PAT_IK then
+		if is_init == NOISE_INITIATOR then
+			_copy32(&st.rs[0], cfg.rs_pub as *const u8)
+			st.has_rs = 1
+			_mix_hash(st, &st.rs[0], 32)
+		else
+			_mix_hash(st, &st.s_pub[0], 32)
+		end
+	end
+
+	return true
+end
+
+// Noise §5.3: write_message(st, params) -> (written, ok)
+export function write_message(st: *NoiseState, params: *const MessageParams): (usize, bool)
+	if st.failed ~= 0 then
+		return 0, false
+	end
+	local pl: *const u8 = params.src as *const u8
+	local pl_len: usize = params.src_len as usize
+	local out: *u8 = params.dst as *u8
+	local cap: usize = params.dst_cap as usize
+	local step: u32 = st.step
+	local pat: u32 = st.pattern
+	local is_init: u32 = st.is_initiator
+
+	if pat == NOISE_PAT_XX then
+		if step == 0 then
+			// XX msg 1 (Initiator): -> e
+			if is_init ~= NOISE_INITIATOR then return 0, false end
+			local total: usize = pl_len + 32
+			if total < pl_len or cap < total then return 0, false end
+
+			_copy32(out, &st.e_pub[0])
+			_mix_hash(st, out, 32)
+			local _, ok = _encrypt_and_hash(st, pl, pl_len, &out[32])
+			if not ok then st.failed = 1; return 0, false end
+			st.step = 1
+			return total, true
+		elseif step == 1 then
+			// XX msg 2 (Responder): <- e, ee, s, es
+			if is_init ~= NOISE_RESPONDER then return 0, false end
+			local total: usize = pl_len + 96
+			if total < pl_len or cap < total then return 0, false end
+
+			_copy32(out, &st.e_pub[0])
+			_mix_hash(st, out, 32)
+			if not _dh_and_mix(st, &st.e_priv[0], &st.re[0]) then st.failed = 1; return 0, false end
+			local _, ok1 = _encrypt_and_hash(st, &st.s_pub[0], 32, &out[32])
+			if not ok1 then st.failed = 1; return 0, false end
+			if not _dh_and_mix(st, &st.s_priv[0], &st.re[0]) then st.failed = 1; return 0, false end
+			local _, ok2 = _encrypt_and_hash(st, pl, pl_len, &out[80])
+			if not ok2 then st.failed = 1; return 0, false end
+			st.step = 2
+			return total, true
+		elseif step == 2 then
+			// XX msg 3 (Initiator): -> s, se
+			if is_init ~= NOISE_INITIATOR then return 0, false end
+			local total: usize = pl_len + 64
+			if total < pl_len or cap < total then return 0, false end
+
+			local _, ok1 = _encrypt_and_hash(st, &st.s_pub[0], 32, out)
+			if not ok1 then st.failed = 1; return 0, false end
+			if not _dh_and_mix(st, &st.s_priv[0], &st.re[0]) then st.failed = 1; return 0, false end
+			local _, ok2 = _encrypt_and_hash(st, pl, pl_len, &out[48])
+			if not ok2 then st.failed = 1; return 0, false end
+			st.step = 3
+			return total, true
+		end
+		return 0, false
+	end
+
+	// Pattern == NOISE_PAT_IK
+	if step == 0 then
+		// IK msg 1 (Initiator): -> e, es, s, ss
+		if is_init ~= NOISE_INITIATOR then return 0, false end
+		local total: usize = pl_len + 96
+		if total < pl_len or cap < total then return 0, false end
+
+		_copy32(out, &st.e_pub[0])
+		_mix_hash(st, out, 32)
+		if not _dh_and_mix(st, &st.e_priv[0], &st.rs[0]) then st.failed = 1; return 0, false end
+		local _, ok1 = _encrypt_and_hash(st, &st.s_pub[0], 32, &out[32])
+		if not ok1 then st.failed = 1; return 0, false end
+		if not _dh_and_mix(st, &st.s_priv[0], &st.rs[0]) then st.failed = 1; return 0, false end
+		local _, ok2 = _encrypt_and_hash(st, pl, pl_len, &out[80])
+		if not ok2 then st.failed = 1; return 0, false end
+		st.step = 1
+		return total, true
+	elseif step == 1 then
+		// IK msg 2 (Responder): <- e, ee, se
+		if is_init ~= NOISE_RESPONDER then return 0, false end
+		local total: usize = pl_len + 48
+		if total < pl_len or cap < total then return 0, false end
+
+		_copy32(out, &st.e_pub[0])
+		_mix_hash(st, out, 32)
+		if not _dh_and_mix(st, &st.e_priv[0], &st.re[0]) then st.failed = 1; return 0, false end
+		if not _dh_and_mix(st, &st.e_priv[0], &st.rs[0]) then st.failed = 1; return 0, false end
+		local _, ok = _encrypt_and_hash(st, pl, pl_len, &out[32])
+		if not ok then st.failed = 1; return 0, false end
+		st.step = 2
+		return total, true
+	end
+	return 0, false
+end
+
+// Noise §5.3: read_message(st, params) -> (pt_len, ok)
+export function read_message(st: *NoiseState, params: *const MessageParams): (usize, bool)
+	if st.failed ~= 0 then
+		return 0, false
+	end
+	local msg: *const u8 = params.src as *const u8
+	local msg_len: usize = params.src_len as usize
+	local out: *u8 = params.dst as *u8
+	local cap: usize = params.dst_cap as usize
+	local step: u32 = st.step
+	local pat: u32 = st.pattern
+	local is_init: u32 = st.is_initiator
+
+	if pat == NOISE_PAT_XX then
+		if step == 0 then
+			// XX msg 1 (Responder reads): -> e
+			if is_init ~= NOISE_RESPONDER then return 0, false end
+			if msg_len < 32 then return 0, false end
+			local pt_len: usize = msg_len - 32
+			if cap < pt_len then return 0, false end
+
+			_copy32(&st.re[0], msg)
+			st.has_re = 1
+			_mix_hash(st, &st.re[0], 32)
+			local _, ok = _decrypt_and_hash(st, &msg[32], pt_len, out)
+			if not ok then st.failed = 1; return 0, false end
+			st.step = 1
+			return pt_len, true
+		elseif step == 1 then
+			// XX msg 2 (Initiator reads): <- e, ee, s, es
+			if is_init ~= NOISE_INITIATOR then return 0, false end
+			if msg_len < 96 then return 0, false end
+			local pt_len: usize = msg_len - 96
+			if cap < pt_len then return 0, false end
+
+			_copy32(&st.re[0], msg)
+			st.has_re = 1
+			_mix_hash(st, &st.re[0], 32)
+			if not _dh_and_mix(st, &st.e_priv[0], &st.re[0]) then st.failed = 1; return 0, false end
+			local _, ok1 = _decrypt_and_hash(st, &msg[32], 48, &st.rs[0])
+			if not ok1 then st.failed = 1; return 0, false end
+			if not _dh_and_mix(st, &st.e_priv[0], &st.rs[0]) then st.failed = 1; return 0, false end
+			local _, ok2 = _decrypt_and_hash(st, &msg[80], msg_len - 80, out)
+			if not ok2 then st.failed = 1; return 0, false end
+			st.has_rs = 1
+			st.step = 2
+			return pt_len, true
+		elseif step == 2 then
+			// XX msg 3 (Responder reads): -> s, se
+			if is_init ~= NOISE_RESPONDER then return 0, false end
+			if msg_len < 64 then return 0, false end
+			local pt_len: usize = msg_len - 64
+			if cap < pt_len then return 0, false end
+
+			local _, ok1 = _decrypt_and_hash(st, msg, 48, &st.rs[0])
+			if not ok1 then st.failed = 1; return 0, false end
+			if not _dh_and_mix(st, &st.e_priv[0], &st.rs[0]) then st.failed = 1; return 0, false end
+			local _, ok2 = _decrypt_and_hash(st, &msg[48], msg_len - 48, out)
+			if not ok2 then st.failed = 1; return 0, false end
+			st.has_rs = 1
+			st.step = 3
+			return pt_len, true
+		end
+		return 0, false
+	end
+
+	// Pattern == NOISE_PAT_IK
+	if step == 0 then
+		// IK msg 1 (Responder reads): -> e, es, s, ss
+		if is_init ~= NOISE_RESPONDER then return 0, false end
+		if msg_len < 96 then return 0, false end
+		local pt_len: usize = msg_len - 96
+		if cap < pt_len then return 0, false end
+
+		_copy32(&st.re[0], msg)
+		st.has_re = 1
+		_mix_hash(st, &st.re[0], 32)
+		if not _dh_and_mix(st, &st.s_priv[0], &st.re[0]) then st.failed = 1; return 0, false end
+		local _, ok1 = _decrypt_and_hash(st, &msg[32], 48, &st.rs[0])
+		if not ok1 then st.failed = 1; return 0, false end
+		if not _dh_and_mix(st, &st.s_priv[0], &st.rs[0]) then st.failed = 1; return 0, false end
+		local _, ok2 = _decrypt_and_hash(st, &msg[80], msg_len - 80, out)
+		if not ok2 then st.failed = 1; return 0, false end
+		st.has_rs = 1
+		st.step = 1
+		return pt_len, true
+	elseif step == 1 then
+		// IK msg 2 (Initiator reads): <- e, ee, se
+		if is_init ~= NOISE_INITIATOR then return 0, false end
+		if msg_len < 48 then return 0, false end
+		local pt_len: usize = msg_len - 48
+		if cap < pt_len then return 0, false end
+
+		_copy32(&st.re[0], msg)
+		st.has_re = 1
+		_mix_hash(st, &st.re[0], 32)
+		if not _dh_and_mix(st, &st.e_priv[0], &st.re[0]) then st.failed = 1; return 0, false end
+		if not _dh_and_mix(st, &st.s_priv[0], &st.re[0]) then st.failed = 1; return 0, false end
+		local _, ok = _decrypt_and_hash(st, &msg[32], msg_len - 32, out)
+		if not ok then st.failed = 1; return 0, false end
+		st.step = 2
+		return pt_len, true
+	end
+	return 0, false
+end
+
+// Noise §5.2: split(st, tx, rx) -> bool
+export function split(st: *NoiseState, tx: *NoiseCipher, rx: *NoiseCipher): bool
+	if st.failed ~= 0 then
+		return false
+	end
+	if st.pattern == NOISE_PAT_XX then
+		if st.step ~= 3 then return false end
+	elseif st.pattern == NOISE_PAT_IK then
+		if st.step ~= 2 then return false end
+	else
+		return false
+	end
+
+	local prk: [32]u8
+	local okm: [64]u8
+
+	local ext: sha.HkdfExtractParams
+	ext.salt = (&st.ck[0]) as u64
+	ext.salt_len = 32
+	ext.ikm = (&prk[0]) as u64
+	ext.ikm_len = 0
+	ext.prk_out = (&prk[0]) as u64
+	sha.hkdf_extract(&ext)
+
+	local exp: sha.HkdfExpandParams
+	exp.prk = (&prk[0]) as u64
+	exp.info = (&prk[0]) as u64
+	exp.info_len = 0
+	exp.okm_out = (&okm[0]) as u64
+	exp.okm_len = 64
+	local _ok: bool = sha.hkdf_expand(&exp)
+
+	if st.is_initiator == NOISE_INITIATOR then
+		cipher_init(tx, &okm[0])
+		cipher_init(rx, &okm[32])
+	else
+		cipher_init(tx, &okm[32])
+		cipher_init(rx, &okm[0])
+	end
+
+	_zero_bytes(&prk[0], 32)
+	_zero_bytes(&okm[0], 64)
+
+	// Scrub handshake secrets in NoiseState (cs, ck, s_priv, e_priv),
+	// preserving public h (handshake hash) and authenticated rs!
+	_zero_bytes((&st.cs) as *u8, sizeof(NoiseCipher))
+	_zero_bytes(&st.ck[0], 32)
+	_zero_bytes(&st.s_priv[0], 32)
+	_zero_bytes(&st.e_priv[0], 32)
+
+	st.failed = 1
+	return true
+end
+
+// remote_static(st, out32) -> bool
+export function remote_static(st: *const NoiseState, out32: *u8): bool
+	if st.has_rs == 0 then
+		return false
+	end
+	_copy32(out32, &st.rs[0])
+	return true
+end
+
+end

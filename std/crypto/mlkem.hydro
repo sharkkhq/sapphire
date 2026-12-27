@@ -1,0 +1,754 @@
+// std/crypto/mlkem.hydro — Layer 1: Portable FIPS 203 ML-KEM (512 / 768 / 1024)
+// Dependencies: std/crypto/sha3.asm, std/crypto/ct.asm
+// Zero OS, zero libc, zero hidden heap allocation. Emits 0 bytes on import.
+// Portable multi-target (`sysv_x64`, `aapcs64`, `darwin_a64`, `darwin_x64`, `win64_x64`, `win64_a64`), --no-simd, pin-safe.
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/crypto/sha3.asm" as sha3
+import "std/crypto/ct.asm" as ct
+
+export const Q: u64 = 3329
+export const N: usize = 256
+export const SS_SIZE: usize = 32
+export const SCRATCH_SIZE: usize = 8192
+
+export const MLKEM512_EK_SIZE: usize = 800
+export const MLKEM512_DK_SIZE: usize = 1632
+export const MLKEM512_CT_SIZE: usize = 768
+
+export const MLKEM768_EK_SIZE: usize = 1184
+export const MLKEM768_DK_SIZE: usize = 2400
+export const MLKEM768_CT_SIZE: usize = 1088
+
+export const MLKEM1024_EK_SIZE: usize = 1568
+export const MLKEM1024_DK_SIZE: usize = 3168
+export const MLKEM1024_CT_SIZE: usize = 1568
+
+const _BARRETT_V: u64 = 1290167
+const _COMPRESS_M: u64 = 10321340
+const _INV_N128: u64 = 3303
+
+// Internal scratch buffer layout (total 8192 bytes, 16-byte aligned)
+const _SCR_VEC0: usize = 0
+const _SCR_VEC1: usize = 2048
+const _SCR_POLY0: usize = 4096
+const _SCR_POLY1: usize = 4608
+const _SCR_POLY2: usize = 5120
+const _SCR_CT_PRIME: usize = 5632
+const _SCR_SHA3: usize = 7232
+const _SCR_PRF: usize = 7456
+const _SCR_MH: usize = 7712
+const _SCR_KR: usize = 7776
+const _SCR_KBAR: usize = 7840
+const _SCR_SEED: usize = 7872
+
+export struct MlkemParams
+	level:       u32
+	_pad:        u32
+	ek:          u64
+	dk:          u64
+	ct_buf:      u64
+	ss:          u64
+	seed:        u64
+	scratch:     u64
+	scratch_len: usize
+end
+const assert(sizeof(MlkemParams) == 64)
+const assert(offsetof(MlkemParams, level) == 0)
+const assert(offsetof(MlkemParams, _pad) == 4)
+const assert(offsetof(MlkemParams, ek) == 8)
+const assert(offsetof(MlkemParams, dk) == 16)
+const assert(offsetof(MlkemParams, ct_buf) == 24)
+const assert(offsetof(MlkemParams, ss) == 32)
+const assert(offsetof(MlkemParams, seed) == 40)
+const assert(offsetof(MlkemParams, scratch) == 48)
+const assert(offsetof(MlkemParams, scratch_len) == 56)
+
+region text, align=16
+
+asm [=[
+
+align 16
+_mlkem_zetas:
+	word 1, 1729, 2580, 3289, 2642, 630, 1897, 848
+	word 1062, 1919, 193, 797, 2786, 3260, 569, 1746
+	word 296, 2447, 1339, 1476, 3046, 56, 2240, 1333
+	word 1426, 2094, 535, 2882, 2393, 2879, 1974, 821
+	word 289, 331, 3253, 1756, 1197, 2304, 2277, 2055
+	word 650, 1977, 2513, 632, 2865, 33, 1320, 1915
+	word 2319, 1435, 807, 452, 1438, 2868, 1534, 2402
+	word 2647, 2617, 1481, 648, 2474, 3110, 1227, 910
+	word 17, 2761, 583, 2649, 1637, 723, 2288, 1100
+	word 1409, 2662, 3281, 233, 756, 2156, 3015, 3050
+	word 1703, 1651, 2789, 1789, 1847, 952, 1461, 2687
+	word 939, 2308, 2437, 2388, 733, 2337, 268, 641
+	word 1584, 2298, 2037, 3220, 375, 2549, 2090, 1645
+	word 1063, 319, 2773, 757, 2099, 561, 2466, 2594
+	word 2804, 1092, 403, 1026, 1143, 2150, 2775, 886
+	word 1722, 1212, 1874, 1029, 2110, 2935, 885, 2154
+
+]=]
+
+function _level_to_k(level: u32): usize
+	if level == 512 then
+		return 2
+	elseif level == 768 then
+		return 3
+	elseif level == 1024 then
+		return 4
+	end
+	return 0
+end
+
+export function ek_size(level: u32): usize
+	if level == 512 then
+		return MLKEM512_EK_SIZE
+	elseif level == 768 then
+		return MLKEM768_EK_SIZE
+	elseif level == 1024 then
+		return MLKEM1024_EK_SIZE
+	end
+	return 0
+end
+
+export function dk_size(level: u32): usize
+	if level == 512 then
+		return MLKEM512_DK_SIZE
+	elseif level == 768 then
+		return MLKEM768_DK_SIZE
+	elseif level == 1024 then
+		return MLKEM1024_DK_SIZE
+	end
+	return 0
+end
+
+export function ct_size(level: u32): usize
+	if level == 512 then
+		return MLKEM512_CT_SIZE
+	elseif level == 768 then
+		return MLKEM768_CT_SIZE
+	elseif level == 1024 then
+		return MLKEM1024_CT_SIZE
+	end
+	return 0
+end
+
+export function scratch_size(level: u32): usize
+	if level == 512 or level == 768 or level == 1024 then
+		return SCRATCH_SIZE
+	end
+	return 0
+end
+
+function _memcpy(dst: *u8, src: *const u8, len: usize)
+	local i: usize = 0
+	while i < len do
+		dst[i] = src[i]
+		i += 1
+	end
+end
+
+function _poly_zero(poly: *u16)
+	local p64: *u64 = poly as *u64
+	local i: usize = 0
+	while i < 64 do
+		p64[i] = 0
+		i += 1
+	end
+end
+
+function _poly_add(dst: *u16, src: *const u16)
+	local i: usize = 0
+	while i < N do
+		local r: u64 = (dst[i] as u64) + (src[i] as u64) - Q
+		r += (r >> 63) * Q
+		dst[i] = r as u16
+		i += 1
+	end
+end
+
+function _poly_sub(dst: *u16, src: *const u16)
+	local i: usize = 0
+	while i < N do
+		local r: u64 = (dst[i] as u64) - (src[i] as u64)
+		r += (r >> 63) * Q
+		dst[i] = r as u16
+		i += 1
+	end
+end
+
+// FIPS 203 Algorithm 9 forward NTT in-place
+function _ntt(poly: *u16)
+	local zaddr: u64 = 0
+	asm portable (out(t = zaddr @ abi.ret0), clobber()) [=[
+		addr.near @t, _mlkem_zetas
+	]=]
+	local zetas: *const u16 = zaddr as *const u16
+	local zi: usize = 1
+	local len: usize = 128
+	while len >= 2 do
+		local start: usize = 0
+		while start < N do
+			local zeta: u64 = zetas[zi] as u64
+			zi += 1
+			local j: usize = start
+			local j_end: usize = start + len
+			while j < j_end do
+				local prod: u64 = (poly[j + len] as u64) * zeta
+				local t: u64 = prod - ((prod * _BARRETT_V) >> 32) * Q
+				t -= Q
+				t += (t >> 63) * Q
+				local fj: u64 = poly[j] as u64
+				local diff: u64 = fj - t
+				diff += (diff >> 63) * Q
+				poly[j + len] = diff as u16
+				local sum: u64 = fj + t - Q
+				sum += (sum >> 63) * Q
+				poly[j] = sum as u16
+				j += 1
+			end
+			start += len * 2
+		end
+		len >>= 1
+	end
+end
+
+// FIPS 203 Algorithm 10 inverse NTT in-place
+function _intt(poly: *u16)
+	local zaddr: u64 = 0
+	asm portable (out(t = zaddr @ abi.ret0), clobber()) [=[
+		addr.near @t, _mlkem_zetas
+	]=]
+	local zetas: *const u16 = zaddr as *const u16
+	local zi: usize = 127
+	local len: usize = 2
+	while len <= 128 do
+		local start: usize = 0
+		while start < N do
+			local zeta: u64 = zetas[zi] as u64
+			zi -= 1
+			local j: usize = start
+			local j_end: usize = start + len
+			while j < j_end do
+				local fj: u64 = poly[j] as u64
+				local fjl: u64 = poly[j + len] as u64
+				local sum: u64 = fj + fjl - Q
+				sum += (sum >> 63) * Q
+				poly[j] = sum as u16
+				local diff: u64 = fjl - fj
+				diff += (diff >> 63) * Q
+				local prod: u64 = diff * zeta
+				local r: u64 = prod - ((prod * _BARRETT_V) >> 32) * Q
+				r -= Q
+				r += (r >> 63) * Q
+				poly[j + len] = r as u16
+				j += 1
+			end
+			start += len * 2
+		end
+		len <<= 1
+	end
+	local i: usize = 0
+	while i < N do
+		local prod: u64 = (poly[i] as u64) * _INV_N128
+		local r: u64 = prod - ((prod * _BARRETT_V) >> 32) * Q
+		r -= Q
+		r += (r >> 63) * Q
+		poly[i] = r as u16
+		i += 1
+	end
+end
+
+// FIPS 203 Alg 11+12 accumulate
+function _poly_basemul_acc(acc: *u16, a: *const u16, b: *const u16)
+	local zaddr: u64 = 0
+	asm portable (out(t = zaddr @ abi.ret0), clobber()) [=[
+		addr.near @t, _mlkem_zetas
+	]=]
+	local zetas: *const u16 = zaddr as *const u16
+	local idx: usize = 0
+	while idx < 128 do
+		local gam: u64 = zetas[64 + (idx >> 1)] as u64
+		if (idx & 1) ~= 0 then
+			gam = Q - gam
+		end
+		local pos: usize = idx * 2
+		local a0: u64 = a[pos] as u64
+		local a1: u64 = a[pos + 1] as u64
+		local b0: u64 = b[pos] as u64
+		local b1: u64 = b[pos + 1] as u64
+
+		local prod1: u64 = a1 * b1
+		local p1: u64 = prod1 - ((prod1 * _BARRETT_V) >> 32) * Q
+		p1 -= Q
+		p1 += (p1 >> 63) * Q
+
+		local prod2: u64 = p1 * gam
+		p1 = prod2 - ((prod2 * _BARRETT_V) >> 32) * Q
+		p1 -= Q
+		p1 += (p1 >> 63) * Q
+
+		local prod3: u64 = a0 * b0 + p1 + (acc[pos] as u64)
+		local c0: u64 = prod3 - ((prod3 * _BARRETT_V) >> 32) * Q
+		c0 -= Q
+		c0 += (c0 >> 63) * Q
+		acc[pos] = c0 as u16
+
+		local prod4: u64 = a0 * b1 + a1 * b0 + (acc[pos + 1] as u64)
+		local c1: u64 = prod4 - ((prod4 * _BARRETT_V) >> 32) * Q
+		c1 -= Q
+		c1 += (c1 >> 63) * Q
+		acc[pos + 1] = c1 as u16
+		idx += 1
+	end
+end
+
+// FIPS 203 Alg 5 (d in {1,4,5,10,11,12})
+function _byte_encode(out: *u8, poly: *const u16, d: usize)
+	local acc: u64 = 0
+	local nbits: usize = 0
+	local pos: usize = 0
+	local i: usize = 0
+	while i < N do
+		acc |= (poly[i] as u64) << (nbits as u64)
+		nbits += d
+		while nbits >= 8 do
+			out[pos] = (acc & 0xFF) as u8
+			pos += 1
+			acc >>= 8
+			nbits -= 8
+		end
+		i += 1
+	end
+end
+
+// FIPS 203 Alg 6 (check_mod: reject coeffs >= Q when d == 12)
+function _byte_decode(poly: *u16, inp: *const u8, d: usize, check_mod: bool): bool
+	local mask: u64 = ((1 as u64) << (d as u64)) - 1
+	local acc: u64 = 0
+	local nbits: usize = 0
+	local pos: usize = 0
+	local ok: bool = true
+	local i: usize = 0
+	while i < N do
+		while nbits < d do
+			acc |= (inp[pos] as u64) << (nbits as u64)
+			pos += 1
+			nbits += 8
+		end
+		local v: u64 = acc & mask
+		acc >>= (d as u64)
+		nbits -= d
+		if d == 12 then
+			if check_mod then
+				if v >= Q then
+					ok = false
+				end
+			else
+				if v >= Q then
+					v -= Q
+				end
+			end
+		end
+		poly[i] = v as u16
+		i += 1
+	end
+	return ok
+end
+
+// In-place FIPS 203 Compress_d (d in {1,4,5,10,11})
+function _poly_compress(poly: *u16, d: usize)
+	local pow2d: u64 = (1 as u64) << (d as u64)
+	local mask: u64 = pow2d - 1
+	local i: usize = 0
+	while i < N do
+		local t: u64 = ((((poly[i] as u64) * pow2d) + 1664) * _COMPRESS_M) >> 35
+		poly[i] = (t & mask) as u16
+		i += 1
+	end
+end
+
+// In-place FIPS 203 Decompress_d (d in {1,4,5,10,11})
+function _poly_decompress(poly: *u16, d: usize)
+	local half: u64 = (1 as u64) << ((d - 1) as u64)
+	local shift: u64 = d as u64
+	local i: usize = 0
+	while i < N do
+		local t: u64 = (((poly[i] as u64) * Q) + half) >> shift
+		poly[i] = t as u16
+		i += 1
+	end
+end
+
+// FIPS 203 Alg 7 SampleNTT(rho || b0 || b1)
+function _sample_ntt(poly: *u16, rho: *const u8, b0: u8, b1: u8, scratch: *u8)
+	local seed: *u8 = &scratch[_SCR_SEED]
+	_memcpy(seed, rho, 32)
+	seed[32] = b0
+	seed[33] = b1
+
+	local st: *sha3.Sha3State = (&scratch[_SCR_SHA3]) as *sha3.Sha3State
+	sha3.init_shake128(st)
+	sha3.absorb(st, seed, 34)
+
+	local buf: *u8 = &scratch[_SCR_PRF]
+	local cnt: usize = 0
+	local pos: usize = 168
+	while cnt < N do
+		if pos >= 168 then
+			sha3.squeeze(st, buf, 168)
+			pos = 0
+		end
+		local c0: u64 = buf[pos] as u64
+		local c1: u64 = buf[pos + 1] as u64
+		local c2: u64 = buf[pos + 2] as u64
+		pos += 3
+
+		local d1: u64 = c0 | ((c1 & 0x0F) << 8)
+		local d2: u64 = (c1 >> 4) | (c2 << 4)
+
+		if d1 < Q then
+			poly[cnt] = d1 as u16
+			cnt += 1
+		end
+		if cnt < N and d2 < Q then
+			poly[cnt] = d2 as u16
+			cnt += 1
+		end
+	end
+end
+
+// FIPS 203 PRF + Alg 8 SamplePolyCBD_eta
+function _sample_cbd(poly: *u16, sigma: *const u8, nonce: u8, eta: usize, scratch: *u8)
+	local seed: *u8 = &scratch[_SCR_SEED]
+	_memcpy(seed, sigma, 32)
+	seed[32] = nonce
+
+	local buf: *u8 = &scratch[_SCR_PRF]
+	sha3.shake256(seed, 33, buf, eta * 64)
+
+	if eta == 2 then
+		local i: usize = 0
+		while i < 128 do
+			local b: u64 = buf[i] as u64
+			local x0: u64 = (b & 1) + ((b >> 1) & 1)
+			local y0: u64 = ((b >> 2) & 1) + ((b >> 3) & 1)
+			local d0: u64 = x0 - y0
+			d0 += (d0 >> 63) * Q
+			poly[i * 2] = d0 as u16
+
+			local x1: u64 = ((b >> 4) & 1) + ((b >> 5) & 1)
+			local y1: u64 = ((b >> 6) & 1) + ((b >> 7) & 1)
+			local d1: u64 = x1 - y1
+			d1 += (d1 >> 63) * Q
+			poly[i * 2 + 1] = d1 as u16
+			i += 1
+		end
+	else
+		local i: usize = 0
+		while i < 64 do
+			local off: usize = i * 3
+			local w: u64 = (buf[off] as u64) | ((buf[off + 1] as u64) << 8) | ((buf[off + 2] as u64) << 16)
+			local j: usize = 0
+			while j < 4 do
+				local x: u64 = (w & 1) + ((w >> 1) & 1) + ((w >> 2) & 1)
+				local y: u64 = ((w >> 3) & 1) + ((w >> 4) & 1) + ((w >> 5) & 1)
+				local d: u64 = x - y
+				d += (d >> 63) * Q
+				poly[i * 4 + j] = d as u16
+				w >>= 6
+				j += 1
+			end
+			i += 1
+		end
+	end
+end
+
+// K-PKE.Encrypt: expects m at scratch+_SCR_MH (32B) and r at scratch+_SCR_KR+32 (32B)
+function _kpke_encrypt(k: usize, ek: *const u8, ct_out: *u8, scratch: *u8): bool
+	local eta1: usize = 2
+	local du: usize = 10
+	local dv: usize = 4
+	if k == 2 then
+		eta1 = 3
+	elseif k == 4 then
+		du = 11
+		dv = 5
+	end
+
+	local rho: *const u8 = &ek[384 * k]
+	local r_ptr: *const u8 = &scratch[_SCR_KR + 32]
+	local poly0: *u16 = (&scratch[_SCR_POLY0]) as *u16
+	local poly1: *u16 = (&scratch[_SCR_POLY1]) as *u16
+	local poly2: *u16 = (&scratch[_SCR_POLY2]) as *u16
+
+	// 1. Decode t_hat[0..k-1] into _SCR_VEC0 with strict modulus check (< 3329)
+	local i: usize = 0
+	while i < k do
+		local ti: *u16 = (&scratch[_SCR_VEC0 + i * 512]) as *u16
+		if not _byte_decode(ti, &ek[i * 384], 12, true) then
+			return false
+		end
+		i += 1
+	end
+
+	// 2. Sample y[0..k-1] into _SCR_VEC1 and NTT
+	i = 0
+	while i < k do
+		local yi: *u16 = (&scratch[_SCR_VEC1 + i * 512]) as *u16
+		_sample_cbd(yi, r_ptr, i as u8, eta1, scratch)
+		_ntt(yi)
+		i += 1
+	end
+
+	// 3. u[i] = INTT(sum_j A^T[i][j] * y_hat[j]) + e1[i]
+	i = 0
+	while i < k do
+		_poly_zero(poly0)
+		local j: usize = 0
+		while j < k do
+			_sample_ntt(poly1, rho, i as u8, j as u8, scratch)
+			local yj: *const u16 = (&scratch[_SCR_VEC1 + j * 512]) as *const u16
+			_poly_basemul_acc(poly0, poly1, yj)
+			j += 1
+		end
+		_intt(poly0)
+		_sample_cbd(poly2, r_ptr, (k + i) as u8, 2, scratch)
+		_poly_add(poly0, poly2)
+		_poly_compress(poly0, du)
+		_byte_encode(&ct_out[i * 32 * du], poly0, du)
+		i += 1
+	end
+
+	// 4. v = INTT(sum_j t_hat[j] * y_hat[j]) + e2 + Decompress_1(ByteDecode_1(m))
+	_poly_zero(poly0)
+	i = 0
+	while i < k do
+		local ti: *const u16 = (&scratch[_SCR_VEC0 + i * 512]) as *const u16
+		local yi: *const u16 = (&scratch[_SCR_VEC1 + i * 512]) as *const u16
+		_poly_basemul_acc(poly0, ti, yi)
+		i += 1
+	end
+	_intt(poly0)
+	_sample_cbd(poly2, r_ptr, (2 * k) as u8, 2, scratch)
+	_poly_add(poly0, poly2)
+
+	local _ok: bool = _byte_decode(poly1, &scratch[_SCR_MH], 1, false)
+	_poly_decompress(poly1, 1)
+	_poly_add(poly0, poly1)
+	_poly_compress(poly0, dv)
+	_byte_encode(&ct_out[k * 32 * du], poly0, dv)
+	return true
+end
+
+// K-PKE.Decrypt: writes m' (32B) to scratch+_SCR_MH
+function _kpke_decrypt(k: usize, dk_pke: *const u8, ct_in: *const u8, scratch: *u8)
+	local du: usize = 10
+	local dv: usize = 4
+	if k == 4 then
+		du = 11
+		dv = 5
+	end
+
+	local poly0: *u16 = (&scratch[_SCR_POLY0]) as *u16
+	local poly1: *u16 = (&scratch[_SCR_POLY1]) as *u16
+	local poly2: *u16 = (&scratch[_SCR_POLY2]) as *u16
+	_poly_zero(poly0)
+
+	local _ok: bool = false
+	local i: usize = 0
+	while i < k do
+		_ok = _byte_decode(poly1, &ct_in[i * 32 * du], du, false)
+		_poly_decompress(poly1, du)
+		_ntt(poly1)
+
+		_ok = _byte_decode(poly2, &dk_pke[i * 384], 12, false)
+		_poly_basemul_acc(poly0, poly2, poly1)
+		i += 1
+	end
+	_intt(poly0)
+
+	_ok = _byte_decode(poly1, &ct_in[k * 32 * du], dv, false)
+	_poly_decompress(poly1, dv)
+	_poly_sub(poly1, poly0)
+	_poly_compress(poly1, 1)
+	_byte_encode(&scratch[_SCR_MH], poly1, 1)
+end
+
+// Uses seed[0..32] = d, seed[32..64] = z
+export function keygen_derand(p: *const MlkemParams): bool
+	if (p as u64) == 0 then
+		return false
+	end
+	local k: usize = _level_to_k(p.level)
+	if k == 0 then
+		return false
+	end
+	if p.ek == 0 or p.dk == 0 or p.seed == 0 or p.scratch == 0 or p.scratch_len < SCRATCH_SIZE then
+		return false
+	end
+
+	local ek: *u8 = p.ek as *u8
+	local dk: *u8 = p.dk as *u8
+	local seed: *const u8 = p.seed as *const u8
+	local scr: *u8 = p.scratch as *u8
+
+	local eta1: usize = 2
+	if k == 2 then
+		eta1 = 3
+	end
+	local ek_sz: usize = 384 * k + 32
+
+	// (rho, sigma) = G(d || k) -> scr + _SCR_KR (64B)
+	_memcpy(&scr[_SCR_MH], seed, 32)
+	scr[_SCR_MH + 32] = k as u8
+	sha3.sha3_512(&scr[_SCR_MH], 33, &scr[_SCR_KR])
+
+	local rho: *const u8 = &scr[_SCR_KR]
+	local sigma: *const u8 = &scr[_SCR_KR + 32]
+
+	// Sample s[0..k-1] -> _SCR_VEC0, NTT, encode into dk_pke
+	local i: usize = 0
+	while i < k do
+		local si: *u16 = (&scr[_SCR_VEC0 + i * 512]) as *u16
+		_sample_cbd(si, sigma, i as u8, eta1, scr)
+		_ntt(si)
+		_byte_encode(&dk[i * 384], si, 12)
+		i += 1
+	end
+
+	local poly0: *u16 = (&scr[_SCR_POLY0]) as *u16
+	local poly1: *u16 = (&scr[_SCR_POLY1]) as *u16
+
+	// t_hat[i] = e_hat[i] + sum_j A[i][j] * s_hat[j]
+	i = 0
+	while i < k do
+		_sample_cbd(poly0, sigma, (k + i) as u8, eta1, scr)
+		_ntt(poly0)
+		local j: usize = 0
+		while j < k do
+			_sample_ntt(poly1, rho, j as u8, i as u8, scr)
+			local sj: *const u16 = (&scr[_SCR_VEC0 + j * 512]) as *const u16
+			_poly_basemul_acc(poly0, poly1, sj)
+			j += 1
+		end
+		_byte_encode(&ek[i * 384], poly0, 12)
+		i += 1
+	end
+
+	// ek[384*k .. 384*k+32] = rho
+	_memcpy(&ek[384 * k], rho, 32)
+
+	// dk = dk_pke (384k) || ek (384k+32) || H(ek) (32) || z (32)
+	_memcpy(&dk[384 * k], ek, ek_sz)
+	sha3.sha3_256(ek, ek_sz, &dk[768 * k + 32])
+	_memcpy(&dk[768 * k + 64], &seed[32], 32)
+
+	ct.memzero(scr, SCRATCH_SIZE)
+	return true
+end
+
+// Uses seed[0..32] = m
+export function encaps_derand(p: *const MlkemParams): bool
+	if (p as u64) == 0 then
+		return false
+	end
+	local k: usize = _level_to_k(p.level)
+	if k == 0 then
+		return false
+	end
+	if p.ek == 0 or p.ct_buf == 0 or p.ss == 0 or p.seed == 0 or p.scratch == 0 or p.scratch_len < SCRATCH_SIZE then
+		return false
+	end
+
+	local ek: *const u8 = p.ek as *const u8
+	local ct_out: *u8 = p.ct_buf as *u8
+	local ss: *u8 = p.ss as *u8
+	local seed: *const u8 = p.seed as *const u8
+	local scr: *u8 = p.scratch as *u8
+	local ek_sz: usize = 384 * k + 32
+
+	// scratch+_SCR_MH = m (32B) || H(ek) (32B)
+	_memcpy(&scr[_SCR_MH], seed, 32)
+	sha3.sha3_256(ek, ek_sz, &scr[_SCR_MH + 32])
+
+	// (K, r) = G(m || H(ek)) -> scratch + _SCR_KR
+	sha3.sha3_512(&scr[_SCR_MH], 64, &scr[_SCR_KR])
+
+	local ok: bool = _kpke_encrypt(k, ek, ct_out, scr)
+	if ok then
+		_memcpy(ss, &scr[_SCR_KR], 32)
+	end
+
+	ct.memzero(scr, SCRATCH_SIZE)
+	return ok
+end
+
+// Constant-time Fujisaki-Okamoto implicit rejection via ct.eq + ct.cmov
+export function decaps(p: *const MlkemParams): bool
+	if (p as u64) == 0 then
+		return false
+	end
+	local k: usize = _level_to_k(p.level)
+	if k == 0 then
+		return false
+	end
+	local ct_sz: usize = ct_size(p.level)
+	if p.dk == 0 or p.ct_buf == 0 or p.ss == 0 or p.scratch == 0 or p.scratch_len < SCRATCH_SIZE then
+		return false
+	end
+
+	local dk: *const u8 = p.dk as *const u8
+	local ct_in: *const u8 = p.ct_buf as *const u8
+	local ss: *u8 = p.ss as *u8
+	local scr: *u8 = p.scratch as *u8
+
+	local ek_off: usize = 384 * k
+	local ek_sz: usize = 384 * k + 32
+	local ek_pke: *const u8 = &dk[ek_off]
+	local h_ptr: *const u8 = &dk[ek_off + ek_sz]
+	local z_ptr: *const u8 = &dk[ek_off + ek_sz + 32]
+
+	// FIPS 203 §7.3 hash check: H(ek_pke) == h
+	sha3.sha3_256(ek_pke, ek_sz, &scr[_SCR_KBAR])
+	if not ct.eq(h_ptr, &scr[_SCR_KBAR], 32) then
+		ct.memzero(scr, SCRATCH_SIZE)
+		return false
+	end
+
+	// 1. m' = K-PKE.Decrypt(dk_pke, c) -> scratch + _SCR_MH
+	_kpke_decrypt(k, dk, ct_in, scr)
+
+	// 2. (K', r') = G(m' || h) -> scratch + _SCR_KR
+	_memcpy(&scr[_SCR_MH + 32], h_ptr, 32)
+	sha3.sha3_512(&scr[_SCR_MH], 64, &scr[_SCR_KR])
+
+	// 3. K_bar = J(z || c) = SHAKE256(z || c, 32) -> scratch + _SCR_KBAR
+	local st: *sha3.Sha3State = (&scr[_SCR_SHA3]) as *sha3.Sha3State
+	sha3.init_shake256(st)
+	sha3.absorb(st, z_ptr, 32)
+	sha3.absorb(st, ct_in, ct_sz)
+	sha3.finish(st, &scr[_SCR_KBAR], 32)
+
+	// 4. c' = K-PKE.Encrypt(ek_pke, m', r') -> scratch + _SCR_CT_PRIME
+	if not _kpke_encrypt(k, ek_pke, &scr[_SCR_CT_PRIME], scr) then
+		ct.memzero(scr, SCRATCH_SIZE)
+		return false
+	end
+
+	// 5. Constant-time comparison c == c' and selection between K' and K_bar
+	local eq_ok: u64 = 0
+	if ct.eq(ct_in, &scr[_SCR_CT_PRIME], ct_sz) then
+		eq_ok = 1
+	end
+
+	_memcpy(ss, &scr[_SCR_KBAR], 32)
+	ct.cmov(ss, &scr[_SCR_KR], 32, eq_ok)
+
+	ct.memzero(scr, SCRATCH_SIZE)
+	return true
+end
+
+end

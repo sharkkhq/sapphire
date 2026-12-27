@@ -1,0 +1,526 @@
+// std/crypto/rsa.hydro — Layer 1: Dual-Arch Freestanding Arbitrary-Exponent RSA Modexp (512..4096-bit)
+// Computes big-endian base^exp mod mod_n using CIOS Montgomery multiplication and constant-time Montgomery ladder.
+// Dependencies: none (zero OS, zero syscalls, zero heap, zero hidden mutable globals).
+// Emits 0 bytes on import. Pin-safe (never touches abi.s5 / r15 / x28).
+
+module_version 1, 0, 0
+
+export const MIN_MOD_BYTES: usize = 64
+export const MAX_MOD_BYTES: usize = 512
+export const MAX_EXP_BYTES: usize = 512
+export const MAX_LIMBS: usize = 64
+
+export struct ModexpParams
+	out:      u64
+	base:     u64
+	base_len: u64
+	exp:      u64
+	exp_len:  u64
+	mod_n:    u64
+	mod_len:  u64
+end
+const assert(sizeof(ModexpParams) == 56)
+const assert(offsetof(ModexpParams, out) == 0)
+const assert(offsetof(ModexpParams, base) == 8)
+const assert(offsetof(ModexpParams, base_len) == 16)
+const assert(offsetof(ModexpParams, exp) == 24)
+const assert(offsetof(ModexpParams, exp_len) == 32)
+const assert(offsetof(ModexpParams, mod_n) == 40)
+const assert(offsetof(ModexpParams, mod_len) == 48)
+
+struct _MontMulParams
+	dst:    *u64
+	a:      *const u64
+	b:      *const u64
+	n:      *const u64
+	k:      usize
+	n0_inv: u64
+end
+const assert(sizeof(_MontMulParams) == 48)
+
+region text, align=16
+
+function _be_to_limbs(dst: *u64, src: *const u8, byte_len: usize, k: usize)
+	local pos: usize = byte_len
+	local limb: usize = 0
+	while limb < k do
+		local chunk: usize = 8
+		if pos < chunk then
+			chunk = pos
+		end
+		pos -= chunk
+		local acc: u64 = 0
+		local j: usize = 0
+		while j < chunk do
+			acc = (acc << 8) | (src[pos + j] as u64)
+			j += 1
+		end
+		dst[limb] = acc
+		limb += 1
+	end
+end
+
+function _limbs_to_be(dst: *u8, src: *const u64, byte_len: usize, k: usize)
+	local pos: usize = byte_len
+	local limb: usize = 0
+	while pos > 0 do
+		local val: u64 = 0
+		if limb < k then
+			val = src[limb]
+		end
+		local chunk: usize = 8
+		if pos < chunk then
+			chunk = pos
+		end
+		local j: usize = 0
+		while j < chunk do
+			pos -= 1
+			dst[pos] = (val & 0xFF) as u8
+			val >>= 8
+			j += 1
+		end
+		limb += 1
+	end
+end
+
+function _limbs_ge(a: *const u64, b: *const u64, k: usize): bool
+	local idx: usize = k
+	while idx > 0 do
+		idx -= 1
+		local va: u64 = a[idx]
+		local vb: u64 = b[idx]
+		if va > vb then
+			return true
+		end
+		if va < vb then
+			return false
+		end
+	end
+	return true
+end
+
+function _limbs_sub(dst: *u64, a: *const u64, b: *const u64, k: usize)
+	local borrow: u64 = 0
+	local idx: usize = 0
+	while idx < k do
+		local va: u64 = a[idx]
+		local vb: u64 = b[idx]
+		local diff1: u64 = va - vb
+		local brw: u64 = 0
+		if va < vb then
+			brw = 1
+		end
+		local diff2: u64 = diff1 - borrow
+		if diff1 < borrow then
+			brw |= 1
+		end
+		dst[idx] = diff2
+		borrow = brw
+		idx += 1
+	end
+end
+
+function _dbl_mod(x: *u64, n: *const u64, k: usize)
+	local carry: u64 = 0
+	local idx: usize = 0
+	while idx < k do
+		local val: u64 = x[idx]
+		local ncarry: u64 = val >> 63
+		x[idx] = (val << 1) | carry
+		carry = ncarry
+		idx += 1
+	end
+	if carry ~= 0 then
+		_limbs_sub(x, x, n, k)
+	elseif _limbs_ge(x, n, k) then
+		_limbs_sub(x, x, n, k)
+	end
+end
+
+function _add1_mod(x: *u64, n: *const u64, k: usize)
+	local carry: u64 = 1
+	local idx: usize = 0
+	while idx < k do
+		local val: u64 = x[idx]
+		local nval: u64 = val + carry
+		carry = 0
+		if nval < val then
+			carry = 1
+		end
+		x[idx] = nval
+		idx += 1
+	end
+	if carry ~= 0 then
+		_limbs_sub(x, x, n, k)
+	elseif _limbs_ge(x, n, k) then
+		_limbs_sub(x, x, n, k)
+	end
+end
+
+function _cswap(a: *u64, b: *u64, k: usize, swap_bit: u64)
+	local mask: u64 = 0 - swap_bit
+	local idx: usize = k
+	while idx > 0 do
+		idx -= 1
+		local va: u64 = a[idx]
+		local vb: u64 = b[idx]
+		local diff: u64 = (va ^ vb) & mask
+		a[idx] = va ^ diff
+		b[idx] = vb ^ diff
+	end
+end
+
+function _mont_n0_inv(n0: u64): u64
+	local inv: u64 = 1
+	local cnt: usize = 0
+	while cnt < 6 do
+		inv = inv * (2 - n0 * inv)
+		cnt += 1
+	end
+	return 0 - inv
+end
+
+function _mont_mul(p: *const _MontMulParams)
+	local t: [66]u64
+	local k: usize = p.k
+	local a: *const u64 = p.a
+	local b: *const u64 = p.b
+	local n: *const u64 = p.n
+	local n0_inv: u64 = p.n0_inv
+
+	local j: usize = 0
+	while j < k + 2 do
+		t[j] = 0
+		j += 1
+	end
+
+	local i: usize = 0
+	while i < k do
+		// Step A: t = t + a[i] * b
+		local ai: u64 = a[i]
+		local carry: u64 = 0
+		j = 0
+		while j < k do
+			local lo: u64 = 0
+			local hi: u64 = 0
+			local bj: u64 = b[j]
+			local tj: u64 = t[j]
+			asm portable (in(a = ai @ abi.arg0, b = bj @ abi.arg1, t = tj @ abi.arg2, c = carry @ abi.arg3), out(out_lo = lo @ abi.ret0, out_hi = hi @ abi.ret1), clobber(abi.volatile_gp, flags)) [=[
+				if_arch aarch64
+					mul   x9, @a, @b
+					umulh x10, @a, @b
+					adds  x9, x9, @t
+					adc   x10, x10, xzr
+					adds  x9, x9, @c
+					adc   x10, x10, xzr
+					mov   @out_lo, x9
+					mov   @out_hi, x10
+				elseif_arch x86
+					mov rax, @a
+					mov r10, @b
+					mov r11, @t
+					mul r10
+					add rax, r11
+					adc rdx, 0
+					add rax, @c
+					adc rdx, 0
+					mov r10, rax
+					mov r11, rdx
+					mov @out_lo, r10
+					mov @out_hi, r11
+				end
+			]=]
+			t[j] = lo
+			carry = hi
+			j += 1
+		end
+		local tk: u64 = t[k]
+		local sum_k: u64 = tk + carry
+		local c_hi: u64 = 0
+		if sum_k < tk then
+			c_hi = 1
+		end
+		t[k] = sum_k
+		t[k + 1] = c_hi
+
+		// Step B: m = t[0] * n0_inv mod 2^64, t = (t + m * n) / 2^64
+		local m: u64 = t[0] * n0_inv
+		local n0_val: u64 = n[0]
+		local t0_val: u64 = t[0]
+		local carry_b: u64 = 0
+		asm portable (in(a = m @ abi.arg0, b = n0_val @ abi.arg1, t = t0_val @ abi.arg2), out(out_hi = carry_b @ abi.ret0), clobber(abi.volatile_gp, flags)) [=[
+			if_arch aarch64
+				mul   x9, @a, @b
+				umulh x10, @a, @b
+				adds  x9, x9, @t
+				adc   x10, x10, xzr
+				mov   @out_hi, x10
+			elseif_arch x86
+				mov rax, @a
+				mov r10, @b
+				mov r11, @t
+				mul r10
+				add rax, r11
+				adc rdx, 0
+				mov r11, rdx
+				mov @out_hi, r11
+			end
+		]=]
+		carry = carry_b
+
+		j = 1
+		while j < k do
+			local lo: u64 = 0
+			local hi: u64 = 0
+			local nj: u64 = n[j]
+			local tj: u64 = t[j]
+			asm portable (in(a = m @ abi.arg0, b = nj @ abi.arg1, t = tj @ abi.arg2, c = carry @ abi.arg3), out(out_lo = lo @ abi.ret0, out_hi = hi @ abi.ret1), clobber(abi.volatile_gp, flags)) [=[
+				if_arch aarch64
+					mul   x9, @a, @b
+					umulh x10, @a, @b
+					adds  x9, x9, @t
+					adc   x10, x10, xzr
+					adds  x9, x9, @c
+					adc   x10, x10, xzr
+					mov   @out_lo, x9
+					mov   @out_hi, x10
+				elseif_arch x86
+					mov rax, @a
+					mov r10, @b
+					mov r11, @t
+					mul r10
+					add rax, r11
+					adc rdx, 0
+					add rax, @c
+					adc rdx, 0
+					mov r10, rax
+					mov r11, rdx
+					mov @out_lo, r10
+					mov @out_hi, r11
+				end
+			]=]
+			t[j - 1] = lo
+			carry = hi
+			j += 1
+		end
+
+		local tk2: u64 = t[k]
+		local sum_k2: u64 = tk2 + carry
+		local c_hi2: u64 = 0
+		if sum_k2 < tk2 then
+			c_hi2 = 1
+		end
+		t[k - 1] = sum_k2
+		t[k] = t[k + 1] + c_hi2
+		i += 1
+	end
+
+	if t[k] ~= 0 then
+		_limbs_sub(p.dst, &t[0], n, k)
+	elseif _limbs_ge(&t[0], n, k) then
+		_limbs_sub(p.dst, &t[0], n, k)
+	else
+		local dst: *u64 = p.dst
+		j = 0
+		while j < k do
+			dst[j] = t[j]
+			j += 1
+		end
+	end
+end
+
+export function modexp(params: *const ModexpParams): bool
+	if (params as u64) == 0 then
+		return false
+	end
+	if params.out == 0 or params.exp == 0 or params.mod_n == 0 then
+		return false
+	end
+	if params.base_len > (MAX_MOD_BYTES as u64) then
+		return false
+	end
+	if params.base_len > 0 and params.base == 0 then
+		return false
+	end
+	if params.exp_len == 0 or params.exp_len > (MAX_EXP_BYTES as u64) then
+		return false
+	end
+	if params.mod_len < (MIN_MOD_BYTES as u64) or params.mod_len > (MAX_MOD_BYTES as u64) then
+		return false
+	end
+
+	local mod_ptr: *const u8 = params.mod_n as *const u8
+	local mod_len: usize = params.mod_len as usize
+	if ((mod_ptr[mod_len - 1] as u64) & 1) == 0 then
+		return false
+	end
+
+	local n_limbs: [64]u64
+	local r0_limbs: [64]u64
+	local r1_limbs: [64]u64
+	local r2_limbs: [64]u64
+	local mp: _MontMulParams
+
+	local k: usize = (mod_len + 7) >> 3
+
+	// 1. Load modulus N
+	_be_to_limbs(&n_limbs[0], mod_ptr, mod_len, k)
+
+	// Edge case: if N == 1, result is 0
+	local is_one: bool = n_limbs[0] == 1
+	local idx: usize = 1
+	while is_one and idx < k do
+		if n_limbs[idx] ~= 0 then
+			is_one = false
+		end
+		idx += 1
+	end
+	if is_one then
+		local out_ptr: *u8 = params.out as *u8
+		idx = 0
+		while idx < mod_len do
+			out_ptr[idx] = 0
+			idx += 1
+		end
+		idx = 0
+		while idx < k do
+			n_limbs[idx] = 0
+			idx += 1
+		end
+		return true
+	end
+
+	// 2. Compute n0_inv = -n[0]^(-1) mod 2^64
+	mp.n = &n_limbs[0]
+	mp.k = k
+	mp.n0_inv = _mont_n0_inv(n_limbs[0])
+
+	// 3. Compute r0 = R mod N = 2^(64*k) mod N
+	idx = 0
+	while idx < k do
+		r0_limbs[idx] = 0
+		idx += 1
+	end
+	r0_limbs[0] = 1
+	local bits: usize = k << 6
+	while bits > 0 do
+		_dbl_mod(&r0_limbs[0], &n_limbs[0], k)
+		bits -= 1
+	end
+
+	// 4. Compute r2 = R^2 mod N
+	idx = 0
+	while idx < k do
+		r2_limbs[idx] = r0_limbs[idx]
+		idx += 1
+	end
+	bits = k << 6
+	while bits > 0 do
+		_dbl_mod(&r2_limbs[0], &n_limbs[0], k)
+		bits -= 1
+	end
+
+	// 5. Reduce base mod N into r1_limbs
+	idx = 0
+	while idx < k do
+		r1_limbs[idx] = 0
+		idx += 1
+	end
+	local base_len: usize = params.base_len as usize
+	local base_ptr: *const u8 = params.base as *const u8
+	local need_bit_reduce: bool = false
+	if base_len > 0 then
+		if base_len <= mod_len then
+			_be_to_limbs(&r1_limbs[0], base_ptr, base_len, k)
+			if _limbs_ge(&r1_limbs[0], &n_limbs[0], k) then
+				idx = 0
+				while idx < k do
+					r1_limbs[idx] = 0
+					idx += 1
+				end
+				need_bit_reduce = true
+			end
+		else
+			need_bit_reduce = true
+		end
+	end
+	if need_bit_reduce then
+		idx = 0
+		while idx < base_len do
+			local cur: u64 = base_ptr[idx] as u64
+			local bc: usize = 8
+			while bc > 0 do
+				bc -= 1
+				_dbl_mod(&r1_limbs[0], &n_limbs[0], k)
+				if ((cur >> 7) & 1) ~= 0 then
+					_add1_mod(&r1_limbs[0], &n_limbs[0], k)
+				end
+				cur <<= 1
+			end
+			idx += 1
+		end
+	end
+
+	// 6. Convert reduced base into Montgomery domain
+	mp.dst = &r1_limbs[0]
+	mp.a = &r1_limbs[0]
+	mp.b = &r2_limbs[0]
+	_mont_mul(&mp)
+
+	// 7. Constant-time Montgomery ladder over all bits of exp (MSB -> LSB)
+	local exp_ptr: *const u8 = params.exp as *const u8
+	local exp_len: usize = params.exp_len as usize
+	idx = 0
+	while idx < exp_len do
+		local cur: u64 = exp_ptr[idx] as u64
+		local bc: usize = 8
+		while bc > 0 do
+			bc -= 1
+			local bit_val: u64 = (cur >> 7) & 1
+			cur <<= 1
+
+			_cswap(&r0_limbs[0], &r1_limbs[0], k, bit_val)
+
+			mp.dst = &r1_limbs[0]
+			mp.a = &r0_limbs[0]
+			mp.b = &r1_limbs[0]
+			_mont_mul(&mp)
+
+			mp.dst = &r0_limbs[0]
+			mp.a = &r0_limbs[0]
+			mp.b = &r0_limbs[0]
+			_mont_mul(&mp)
+
+			_cswap(&r0_limbs[0], &r1_limbs[0], k, bit_val)
+		end
+		idx += 1
+	end
+
+	// 8. Convert r0 out of Montgomery domain: r0 = mont_mul(r0, 1)
+	idx = 0
+	while idx < k do
+		r2_limbs[idx] = 0
+		idx += 1
+	end
+	r2_limbs[0] = 1
+	mp.dst = &r0_limbs[0]
+	mp.a = &r0_limbs[0]
+	mp.b = &r2_limbs[0]
+	_mont_mul(&mp)
+
+	// 9. Serialize r0 as big-endian mod_len bytes into out
+	_limbs_to_be(params.out as *u8, &r0_limbs[0], mod_len, k)
+
+	// Scrub stack limb buffers
+	idx = 0
+	while idx < k do
+		n_limbs[idx] = 0
+		r0_limbs[idx] = 0
+		r1_limbs[idx] = 0
+		r2_limbs[idx] = 0
+		idx += 1
+	end
+	return true
+end
+
+end

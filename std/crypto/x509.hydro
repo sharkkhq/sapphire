@@ -1,0 +1,1471 @@
+// std/crypto/x509.hydro — Layer 1: Freestanding Dual-Arch RFC 5280 X.509 v3 Parser,
+//                         Signature Verifier, Strict RFC 6125 Hostname/SAN Validator & Chain Verifier
+// Dependencies: Layer 1 only (asn1, sha256, sha512, p256, p384, ed25519, rsa_verify).
+// Zero OS dependencies, zero syscalls/svc, zero libc, zero heap, zero hidden mutable globals.
+// Emits 0 bytes on import. Pin-safe (never touches abi.s5 / r15 / x28).
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+import "std/parse/asn1.asm" as asn1
+import "std/crypto/sha256.asm" as sha256
+import "std/crypto/sha512.asm" as sha512
+import "std/crypto/p256.asm" as p256
+import "std/crypto/p384.asm" as p384
+import "std/crypto/ed25519.asm" as ed25519
+import "std/crypto/rsa_verify.asm" as rsa
+
+export const X509_KEY_UNKNOWN: u32 = 0
+export const X509_KEY_RSA: u32 = 1
+export const X509_KEY_P256: u32 = 2
+export const X509_KEY_ED25519: u32 = 3
+export const X509_KEY_P384: u32 = 4
+
+export const X509_SIG_UNKNOWN: u32 = 0
+export const X509_SIG_RSA_PKCS1_SHA256: u32 = 1
+export const X509_SIG_RSA_PSS_SHA256: u32 = 2
+export const X509_SIG_ECDSA_P256_SHA256: u32 = 3
+export const X509_SIG_ED25519: u32 = 4
+export const X509_SIG_RSA_PKCS1_SHA384: u32 = 5
+export const X509_SIG_RSA_PKCS1_SHA512: u32 = 6
+export const X509_SIG_RSA_PSS_SHA384: u32 = 7
+export const X509_SIG_ECDSA_SHA384: u32 = 8
+
+export const X509_VERIFY_SKIP_HOSTNAME: u64 = 1
+export const X509_MAX_CHAIN_DEPTH: usize = 8
+
+export struct X509Cert
+	tbs_ptr:         u64
+	tbs_len:         u64
+	issuer_ptr:      u64
+	issuer_len:      u64
+	subject_ptr:     u64
+	subject_len:     u64
+	not_before:      i64
+	not_after:       i64
+	key_type:        u32
+	sig_alg:         u32
+	pub_ptr:         u64
+	pub_len:         u64
+	rsa_exp:         u64
+	sig_ptr:         u64
+	sig_len:         u64
+	san_ptr:         u64
+	san_len:         u64
+	cn_ptr:          u64
+	cn_len:          u64
+	is_ca:           u8
+	has_pathlen:     u8
+	pathlen:         u8
+	version:         u8
+	key_usage:       u16
+	has_key_usage:   u8
+	has_eku:         u8
+	eku_server_auth: u8
+	_pad:            [7]u8
+end
+const assert(sizeof(X509Cert) == 160)
+const assert(offsetof(X509Cert, tbs_ptr) == 0)
+const assert(offsetof(X509Cert, tbs_len) == 8)
+const assert(offsetof(X509Cert, issuer_ptr) == 16)
+const assert(offsetof(X509Cert, issuer_len) == 24)
+const assert(offsetof(X509Cert, subject_ptr) == 32)
+const assert(offsetof(X509Cert, subject_len) == 40)
+const assert(offsetof(X509Cert, not_before) == 48)
+const assert(offsetof(X509Cert, not_after) == 56)
+const assert(offsetof(X509Cert, key_type) == 64)
+const assert(offsetof(X509Cert, sig_alg) == 68)
+const assert(offsetof(X509Cert, pub_ptr) == 72)
+const assert(offsetof(X509Cert, pub_len) == 80)
+const assert(offsetof(X509Cert, rsa_exp) == 88)
+const assert(offsetof(X509Cert, sig_ptr) == 96)
+const assert(offsetof(X509Cert, sig_len) == 104)
+const assert(offsetof(X509Cert, san_ptr) == 112)
+const assert(offsetof(X509Cert, san_len) == 120)
+const assert(offsetof(X509Cert, cn_ptr) == 128)
+const assert(offsetof(X509Cert, cn_len) == 136)
+const assert(offsetof(X509Cert, is_ca) == 144)
+const assert(offsetof(X509Cert, has_pathlen) == 145)
+const assert(offsetof(X509Cert, pathlen) == 146)
+const assert(offsetof(X509Cert, version) == 147)
+const assert(offsetof(X509Cert, key_usage) == 148)
+const assert(offsetof(X509Cert, has_key_usage) == 150)
+const assert(offsetof(X509Cert, has_eku) == 151)
+const assert(offsetof(X509Cert, eku_server_auth) == 152)
+const assert(offsetof(X509Cert, _pad) == 153)
+
+export struct X509VerifyReq
+	chain_ders:  u64
+	chain_lens:  u64
+	chain_count: u64
+	root_ders:   u64
+	root_lens:   u64
+	root_count:  u64
+	now_unix:    i64
+	host:        u64
+	host_len:    u64
+	flags:       u64
+end
+const assert(sizeof(X509VerifyReq) == 80)
+const assert(offsetof(X509VerifyReq, chain_ders) == 0)
+const assert(offsetof(X509VerifyReq, chain_lens) == 8)
+const assert(offsetof(X509VerifyReq, chain_count) == 16)
+const assert(offsetof(X509VerifyReq, root_ders) == 24)
+const assert(offsetof(X509VerifyReq, root_lens) == 32)
+const assert(offsetof(X509VerifyReq, root_count) == 40)
+const assert(offsetof(X509VerifyReq, now_unix) == 48)
+const assert(offsetof(X509VerifyReq, host) == 56)
+const assert(offsetof(X509VerifyReq, host_len) == 64)
+const assert(offsetof(X509VerifyReq, flags) == 72)
+
+region rodata, align=8
+asm [=[
+
+x509_oid_rsa:
+	byte 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01
+	assert $ - x509_oid_rsa == 9
+
+x509_oid_rsa_pkcs1_sha256:
+	byte 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b
+	assert $ - x509_oid_rsa_pkcs1_sha256 == 9
+
+x509_oid_rsa_pkcs1_sha384:
+	byte 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c
+	assert $ - x509_oid_rsa_pkcs1_sha384 == 9
+
+x509_oid_rsa_pkcs1_sha512:
+	byte 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0d
+	assert $ - x509_oid_rsa_pkcs1_sha512 == 9
+
+x509_oid_rsa_pss:
+	byte 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0a
+	assert $ - x509_oid_rsa_pss == 9
+
+x509_oid_sha256:
+	byte 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01
+	assert $ - x509_oid_sha256 == 9
+
+x509_oid_sha384:
+	byte 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02
+	assert $ - x509_oid_sha384 == 9
+
+x509_oid_mgf1:
+	byte 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08
+	assert $ - x509_oid_mgf1 == 9
+
+x509_oid_ec_pubkey:
+	byte 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01
+	assert $ - x509_oid_ec_pubkey == 7
+
+x509_oid_p256:
+	byte 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07
+	assert $ - x509_oid_p256 == 8
+
+x509_oid_p384:
+	byte 0x2b, 0x81, 0x04, 0x00, 0x22
+	assert $ - x509_oid_p384 == 5
+
+x509_oid_ecdsa_sha256:
+	byte 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02
+	assert $ - x509_oid_ecdsa_sha256 == 8
+
+x509_oid_ecdsa_sha384:
+	byte 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03
+	assert $ - x509_oid_ecdsa_sha384 == 8
+
+x509_oid_ed25519:
+	byte 0x2b, 0x65, 0x70
+	assert $ - x509_oid_ed25519 == 3
+
+x509_oid_cn:
+	byte 0x55, 0x04, 0x03
+	assert $ - x509_oid_cn == 3
+
+x509_oid_san:
+	byte 0x55, 0x1d, 0x11
+	assert $ - x509_oid_san == 3
+
+x509_oid_bc:
+	byte 0x55, 0x1d, 0x13
+	assert $ - x509_oid_bc == 3
+
+x509_oid_ku:
+	byte 0x55, 0x1d, 0x0f
+	assert $ - x509_oid_ku == 3
+
+x509_oid_eku:
+	byte 0x55, 0x1d, 0x25
+	assert $ - x509_oid_eku == 3
+
+x509_oid_ski:
+	byte 0x55, 0x1d, 0x0e
+	assert $ - x509_oid_ski == 3
+
+x509_oid_aki:
+	byte 0x55, 0x1d, 0x23
+	assert $ - x509_oid_aki == 3
+
+x509_oid_kp_server_auth:
+	byte 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01
+	assert $ - x509_oid_kp_server_auth == 8
+
+x509_oid_any_eku:
+	byte 0x55, 0x1d, 0x25, 0x00
+	assert $ - x509_oid_any_eku == 4
+
+]=]
+end
+
+region text, align=16
+
+function _memeq(a: *const u8, b: *const u8, len: usize): bool
+	local i: usize = 0
+	while i < len do
+		if a[i] ~= b[i] then
+			return false
+		end
+		i += 1
+	end
+	return true
+end
+
+function _case_eq(a: *const u8, b: *const u8, len: usize): bool
+	local i: usize = 0
+	while i < len do
+		local ba: u8 = a[i]
+		if ba >= 65 and ba <= 90 then
+			ba |= 0x20
+		end
+		local bb: u8 = b[i]
+		if bb >= 65 and bb <= 90 then
+			bb |= 0x20
+		end
+		if ba ~= bb then
+			return false
+		end
+		i += 1
+	end
+	return true
+end
+
+function _valid_dns(p: *const u8, n: usize): bool
+	if n == 0 then
+		return false
+	end
+	if p[0] == 46 or p[n - 1] == 46 then
+		return false
+	end
+	local prev: u8 = 0
+	local i: usize = 0
+	while i < n do
+		local b: u8 = p[i]
+		if b < 0x21 or b >= 0x7F then
+			return false
+		end
+		if b == 46 and prev == 46 then
+			return false
+		end
+		prev = b
+		i += 1
+	end
+	return true
+end
+
+// Returns 4 for IPv4, 16 for IPv6, 0 if not an IP literal
+function _parse_ip(hp: *const u8, hn: usize, outp: *u8): usize
+	if hn < 2 then
+		return 0
+	end
+
+	// 1. Try IPv4 dotted quad (a.b.c.d)
+	if hn <= 15 then
+		local idx: usize = 0
+		local grp: usize = 0
+		local ok: bool = true
+		while idx < hn do
+			if grp >= 4 then
+				ok = false
+				break
+			end
+			local val: u64 = 0
+			local digits: usize = 0
+			while idx < hn do
+				local c: u8 = hp[idx]
+				if c == 46 then
+					break
+				end
+				if c < 48 or c > 57 then
+					ok = false
+					break
+				end
+				if digits == 1 and val == 0 then
+					ok = false
+					break
+				end
+				val = val * 10 + ((c - 48) as u64)
+				digits += 1
+				if val > 255 then
+					ok = false
+					break
+				end
+				idx += 1
+			end
+			if not ok or digits == 0 then
+				ok = false
+				break
+			end
+			outp[grp] = val as u8
+			grp += 1
+			if idx < hn then
+				idx += 1
+				if idx == hn then
+					ok = false
+					break
+				end
+			end
+		end
+		if ok and grp == 4 then
+			return 4
+		end
+	end
+
+	// 2. Try IPv6
+	if hn <= 39 then
+		local v6_hi: [8]u16
+		local v6_lo: [8]u16
+		local hi_cnt: usize = 0
+		local lo_cnt: usize = 0
+		local has_cc: bool = false
+		local ok: bool = true
+		local idx: usize = 0
+
+		if hp[0] == 58 then
+			if hp[1] == 58 then
+				has_cc = true
+				idx = 2
+			else
+				ok = false
+			end
+		end
+
+		while ok and idx < hn do
+			local val: u64 = 0
+			local digits: usize = 0
+			while idx < hn do
+				local c: u8 = hp[idx]
+				if c == 58 then
+					break
+				end
+				local nib: u64 = 99
+				if c >= 48 and c <= 57 then
+					nib = (c - 48) as u64
+				elseif c >= 97 and c <= 102 then
+					nib = (c - 97 + 10) as u64
+				elseif c >= 65 and c <= 70 then
+					nib = (c - 65 + 10) as u64
+				end
+				if nib == 99 then
+					ok = false
+					break
+				end
+				val = (val << 4) | nib
+				digits += 1
+				if digits > 4 then
+					ok = false
+					break
+				end
+				idx += 1
+			end
+			if not ok or digits == 0 then
+				ok = false
+				break
+			end
+			if not has_cc then
+				if hi_cnt >= 8 then
+					ok = false
+					break
+				end
+				v6_hi[hi_cnt] = val as u16
+				hi_cnt += 1
+			else
+				if lo_cnt >= 8 then
+					ok = false
+					break
+				end
+				v6_lo[lo_cnt] = val as u16
+				lo_cnt += 1
+			end
+
+			if idx < hn then
+				idx += 1
+				if idx == hn then
+					ok = false
+					break
+				end
+				if hp[idx] == 58 then
+					if has_cc then
+						ok = false
+						break
+					end
+					has_cc = true
+					idx += 1
+				end
+			end
+		end
+
+		if ok then
+			local total_g: usize = hi_cnt + lo_cnt
+			if not has_cc then
+				if total_g ~= 8 then ok = false end
+			else
+				if total_g >= 8 then ok = false end
+			end
+		end
+
+		if ok then
+			local i: usize = 0
+			while i < 16 do
+				outp[i] = 0
+				i += 1
+			end
+			i = 0
+			while i < hi_cnt do
+				local g: u16 = v6_hi[i]
+				outp[i * 2] = ((g >> 8) & 0xFF) as u8
+				outp[i * 2 + 1] = (g & 0xFF) as u8
+				i += 1
+			end
+			i = 0
+			while i < lo_cnt do
+				local g: u16 = v6_lo[i]
+				local off: usize = (8 - lo_cnt + i) * 2
+				outp[off] = ((g >> 8) & 0xFF) as u8
+				outp[off + 1] = (g & 0xFF) as u8
+				i += 1
+			end
+			return 16
+		end
+	end
+
+	return 0
+end
+
+// Strict RFC 6125 DNS matching: exact case-insensitive OR single leftmost `*.domain.tld`
+function _dns_match(pat: *const u8, plen: usize, host: *const u8, hlen: usize): bool
+	if not _valid_dns(pat, plen) or not _valid_dns(host, hlen) then
+		return false
+	end
+	local stars: usize = 0
+	local idx: usize = 0
+	while idx < plen do
+		if pat[idx] == 42 then
+			stars += 1
+		end
+		idx += 1
+	end
+	if stars == 0 then
+		if plen ~= hlen then return false end
+		return _case_eq(pat, host, plen)
+	end
+	if stars ~= 1 or plen < 4 then
+		return false
+	end
+	if pat[0] ~= 42 or pat[1] ~= 46 then
+		return false
+	end
+	// Require at least one '.' in pat[2..plen) (rejects "*.com")
+	local has_dot: bool = false
+	idx = 2
+	while idx < plen do
+		if pat[idx] == 46 then
+			has_dot = true
+			break
+		end
+		idx += 1
+	end
+	if not has_dot then
+		return false
+	end
+	// Find first '.' in host
+	idx = 0
+	while idx < hlen do
+		if host[idx] == 46 then
+			break
+		end
+		idx += 1
+	end
+	if idx == 0 or idx >= hlen then
+		return false
+	end
+	local suffix_len: usize = plen - 1
+	if (hlen - idx) ~= suffix_len then
+		return false
+	end
+	return _case_eq(&pat[1], &host[idx], suffix_len)
+end
+
+function _oid_eq_sha256(el: *const asn1.Asn1Elem): bool
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[
+		addr.near @t, x509_oid_sha256
+	]=]
+	return asn1.oid_equal(el, p as *const u8, 9)
+end
+
+function _oid_eq_sha384(el: *const asn1.Asn1Elem): bool
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[
+		addr.near @t, x509_oid_sha384
+	]=]
+	return asn1.oid_equal(el, p as *const u8, 9)
+end
+
+function _parse_pss_params(buf: *const u8, len: usize): u32
+	local el: asn1.Asn1Elem
+	local sub: asn1.Asn1Elem
+	local sub2: asn1.Asn1Elem
+	if not asn1.expect_tag(buf, len, asn1.ASN1_SEQ, &el) then
+		return X509_SIG_UNKNOWN
+	end
+	if (el.total_len as usize) ~= len then
+		return X509_SIG_UNKNOWN
+	end
+
+	local cur: *const u8 = el.val_ptr as *const u8
+	local rem: usize = el.val_len as usize
+	local h_kind: u32 = 0
+	local m_kind: u32 = 0
+	local salt_v: u64 = 0
+
+	while rem > 0 do
+		if not asn1.next(cur, rem, &el) then
+			return X509_SIG_UNKNOWN
+		end
+		local tag: u8 = el.tag
+		local vp: *const u8 = el.val_ptr as *const u8
+		local vl: usize = el.val_len as usize
+
+		if tag == 0xA0 then
+			if h_kind ~= 0 then return X509_SIG_UNKNOWN end
+			if not asn1.expect_tag(vp, vl, asn1.ASN1_SEQ, &sub) then return X509_SIG_UNKNOWN end
+			if (sub.total_len as usize) ~= vl then return X509_SIG_UNKNOWN end
+			local svp: *const u8 = sub.val_ptr as *const u8
+			local svl: usize = sub.val_len as usize
+			if not asn1.expect_tag(svp, svl, asn1.ASN1_OID, &sub2) then return X509_SIG_UNKNOWN end
+			if _oid_eq_sha256(&sub2) then
+				h_kind = 1
+			elseif _oid_eq_sha384(&sub2) then
+				h_kind = 2
+			else
+				return X509_SIG_UNKNOWN
+			end
+			local used: usize = sub2.total_len as usize
+			if svl > used then
+				if not asn1.expect_tag(&svp[used], svl - used, asn1.ASN1_NULL, &sub2) then
+					return X509_SIG_UNKNOWN
+				end
+				if sub2.val_len ~= 0 or ((sub2.val_ptr - sub.val_ptr) as usize) ~= svl then
+					return X509_SIG_UNKNOWN
+				end
+			end
+		elseif tag == 0xA1 then
+			if m_kind ~= 0 then return X509_SIG_UNKNOWN end
+			if not asn1.expect_tag(vp, vl, asn1.ASN1_SEQ, &sub) then return X509_SIG_UNKNOWN end
+			if (sub.total_len as usize) ~= vl then return X509_SIG_UNKNOWN end
+			local svp: *const u8 = sub.val_ptr as *const u8
+			local svl: usize = sub.val_len as usize
+			if not asn1.expect_tag(svp, svl, asn1.ASN1_OID, &sub2) then return X509_SIG_UNKNOWN end
+			local mgf_p: u64 = 0
+			asm portable (out(t = mgf_p @ abi.ret0), clobber()) [=[
+				addr.near @t, x509_oid_mgf1
+			]=]
+			if not asn1.oid_equal(&sub2, mgf_p as *const u8, 9) then return X509_SIG_UNKNOWN end
+			local used: usize = sub2.total_len as usize
+			if svl <= used then return X509_SIG_UNKNOWN end
+			if not asn1.expect_tag(&svp[used], svl - used, asn1.ASN1_SEQ, &sub) then
+				return X509_SIG_UNKNOWN
+			end
+			if (sub.val_ptr + sub.val_len) ~= (el.val_ptr + el.val_len) then
+				return X509_SIG_UNKNOWN
+			end
+			svp = sub.val_ptr as *const u8
+			svl = sub.val_len as usize
+			if not asn1.expect_tag(svp, svl, asn1.ASN1_OID, &sub2) then return X509_SIG_UNKNOWN end
+			if _oid_eq_sha256(&sub2) then
+				m_kind = 1
+			elseif _oid_eq_sha384(&sub2) then
+				m_kind = 2
+			else
+				return X509_SIG_UNKNOWN
+			end
+			used = sub2.total_len as usize
+			if svl > used then
+				if not asn1.expect_tag(&svp[used], svl - used, asn1.ASN1_NULL, &sub2) then
+					return X509_SIG_UNKNOWN
+				end
+				if sub2.val_len ~= 0 or ((sub2.val_ptr - sub.val_ptr) as usize) ~= svl then
+					return X509_SIG_UNKNOWN
+				end
+			end
+		elseif tag == 0xA2 then
+			if salt_v ~= 0 then return X509_SIG_UNKNOWN end
+			if not asn1.expect_tag(vp, vl, asn1.ASN1_INT, &sub) then return X509_SIG_UNKNOWN end
+			if (sub.total_len as usize) ~= vl then return X509_SIG_UNKNOWN end
+			local sv, sv_ok = asn1.read_u64(&sub)
+			if not sv_ok or sv == 0 then return X509_SIG_UNKNOWN end
+			salt_v = sv
+		elseif tag == 0xA3 then
+			if not asn1.expect_tag(vp, vl, asn1.ASN1_INT, &sub) then return X509_SIG_UNKNOWN end
+			if (sub.total_len as usize) ~= vl then return X509_SIG_UNKNOWN end
+			local tv, tv_ok = asn1.read_u64(&sub)
+			if not tv_ok or tv ~= 1 then return X509_SIG_UNKNOWN end
+		else
+			return X509_SIG_UNKNOWN
+		end
+
+		local step: usize = el.total_len as usize
+		cur = &cur[step]
+		rem -= step
+	end
+
+	if h_kind == 1 and m_kind == 1 and salt_v == 32 then
+		return X509_SIG_RSA_PSS_SHA256
+	end
+	if h_kind == 2 and m_kind == 2 and salt_v == 48 then
+		return X509_SIG_RSA_PSS_SHA384
+	end
+	return X509_SIG_UNKNOWN
+end
+
+function _parse_sig_alg(ptr: *const u8, len: usize): u32
+	local oid_el: asn1.Asn1Elem
+	local par_el: asn1.Asn1Elem
+	if not asn1.expect_tag(ptr, len, asn1.ASN1_OID, &oid_el) then
+		return X509_SIG_UNKNOWN
+	end
+	local step: usize = oid_el.total_len as usize
+	local cur: *const u8 = &ptr[step]
+	local rem: usize = len - step
+
+	local p: u64 = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_ecdsa_sha256 ]=]
+	if asn1.oid_equal(&oid_el, p as *const u8, 8) then
+		if rem == 0 then return X509_SIG_ECDSA_P256_SHA256 end
+		return X509_SIG_UNKNOWN
+	end
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_ecdsa_sha384 ]=]
+	if asn1.oid_equal(&oid_el, p as *const u8, 8) then
+		if rem == 0 then return X509_SIG_ECDSA_SHA384 end
+		return X509_SIG_UNKNOWN
+	end
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_ed25519 ]=]
+	if asn1.oid_equal(&oid_el, p as *const u8, 3) then
+		if rem == 0 then return X509_SIG_ED25519 end
+		return X509_SIG_UNKNOWN
+	end
+
+	local rsa_cand: u32 = X509_SIG_UNKNOWN
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_rsa_pkcs1_sha256 ]=]
+	if asn1.oid_equal(&oid_el, p as *const u8, 9) then
+		rsa_cand = X509_SIG_RSA_PKCS1_SHA256
+	else
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_rsa_pkcs1_sha384 ]=]
+		if asn1.oid_equal(&oid_el, p as *const u8, 9) then
+			rsa_cand = X509_SIG_RSA_PKCS1_SHA384
+		else
+			asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_rsa_pkcs1_sha512 ]=]
+			if asn1.oid_equal(&oid_el, p as *const u8, 9) then
+				rsa_cand = X509_SIG_RSA_PKCS1_SHA512
+			else
+				asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_rsa_pss ]=]
+				if asn1.oid_equal(&oid_el, p as *const u8, 9) then
+					return _parse_pss_params(cur, rem)
+				end
+				return X509_SIG_UNKNOWN
+			end
+		end
+	end
+
+	if rem == 0 then
+		return rsa_cand
+	end
+	if asn1.expect_tag(cur, rem, asn1.ASN1_NULL, &par_el) then
+		if (par_el.total_len as usize) == rem and par_el.val_len == 0 then
+			return rsa_cand
+		end
+	end
+	return X509_SIG_UNKNOWN
+end
+
+function _extract_cn(ptr: *const u8, len: usize, cert: *X509Cert): bool
+	local rdn: asn1.Asn1Elem
+	local atv: asn1.Asn1Elem
+	local oid_el: asn1.Asn1Elem
+	local val_el: asn1.Asn1Elem
+	local cur: *const u8 = ptr
+	local rem: usize = len
+	local cn_oid: u64 = 0
+	asm portable (out(t = cn_oid @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_cn ]=]
+
+	while rem > 0 do
+		if not asn1.expect_tag(cur, rem, asn1.ASN1_SET, &rdn) then
+			return false
+		end
+		local scur: *const u8 = rdn.val_ptr as *const u8
+		local srem: usize = rdn.val_len as usize
+		while srem > 0 do
+			if not asn1.expect_tag(scur, srem, asn1.ASN1_SEQ, &atv) then
+				return false
+			end
+			local avp: *const u8 = atv.val_ptr as *const u8
+			local avl: usize = atv.val_len as usize
+			if not asn1.expect_tag(avp, avl, asn1.ASN1_OID, &oid_el) then
+				return false
+			end
+			local o_tot: usize = oid_el.total_len as usize
+			if avl <= o_tot then
+				return false
+			end
+			if not asn1.next(&avp[o_tot], avl - o_tot, &val_el) then
+				return false
+			end
+			if (o_tot + (val_el.total_len as usize)) ~= avl then
+				return false
+			end
+			if asn1.oid_equal(&oid_el, cn_oid as *const u8, 3) then
+				local t: u8 = val_el.tag
+				if t ~= 0x0C and t ~= 0x13 and t ~= 0x14 and t ~= 0x16 then
+					return false
+				end
+				cert.cn_ptr = val_el.val_ptr
+				cert.cn_len = val_el.val_len
+			end
+			local astep: usize = atv.total_len as usize
+			scur = &scur[astep]
+			srem -= astep
+		end
+		local rstep: usize = rdn.total_len as usize
+		cur = &cur[rstep]
+		rem -= rstep
+	end
+	return true
+end
+
+function _parse_spki(ptr: *const u8, len: usize, cert: *X509Cert): bool
+	local alg_el: asn1.Asn1Elem
+	local bit_el: asn1.Asn1Elem
+	local oid_el: asn1.Asn1Elem
+	local sub_el: asn1.Asn1Elem
+
+	if not asn1.expect_tag(ptr, len, asn1.ASN1_SEQ, &alg_el) then
+		return false
+	end
+	local step: usize = alg_el.total_len as usize
+	local cur: *const u8 = &ptr[step]
+	local rem: usize = len - step
+
+	if not asn1.expect_tag(cur, rem, asn1.ASN1_BIT_STR, &bit_el) then
+		return false
+	end
+	if (bit_el.total_len as usize) ~= rem then
+		return false
+	end
+	local pk_p: *const u8 = bit_el.val_ptr as *const u8
+	local pk_n: usize = bit_el.val_len as usize
+	if pk_n < 1 or pk_p[0] ~= 0 then
+		return false
+	end
+	pk_p = &pk_p[1]
+	pk_n -= 1
+
+	cur = alg_el.val_ptr as *const u8
+	rem = alg_el.val_len as usize
+	if not asn1.expect_tag(cur, rem, asn1.ASN1_OID, &oid_el) then
+		return false
+	end
+	step = oid_el.total_len as usize
+	cur = &cur[step]
+	rem -= step
+
+	local p: u64 = 0
+	// Case A: RSA
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_rsa ]=]
+	if asn1.oid_equal(&oid_el, p as *const u8, 9) then
+		if rem ~= 0 then
+			if not asn1.expect_tag(cur, rem, asn1.ASN1_NULL, &sub_el) then return false end
+			if (sub_el.total_len as usize) ~= rem or sub_el.val_len ~= 0 then return false end
+		end
+		if not asn1.expect_tag(pk_p, pk_n, asn1.ASN1_SEQ, &sub_el) then return false end
+		if (sub_el.total_len as usize) ~= pk_n then return false end
+		cur = sub_el.val_ptr as *const u8
+		rem = sub_el.val_len as usize
+		if not asn1.expect_tag(cur, rem, asn1.ASN1_INT, &alg_el) then return false end
+		step = alg_el.total_len as usize
+		cur = &cur[step]
+		rem -= step
+		if not asn1.expect_tag(cur, rem, asn1.ASN1_INT, &bit_el) then return false end
+		if (bit_el.total_len as usize) ~= rem then return false end
+
+		pk_p = alg_el.val_ptr as *const u8
+		pk_n = alg_el.val_len as usize
+		if pk_n < 1 or (pk_p[0] & 0x80) ~= 0 then return false end
+		if pk_n > 1 and pk_p[0] == 0 then
+			if (pk_p[1] & 0x80) == 0 then return false end
+			pk_p = &pk_p[1]
+			pk_n -= 1
+		end
+		if pk_n < 256 then return false end
+		local exp_e, exp_ok = asn1.read_u64(&bit_el)
+		if not exp_ok or exp_e < 3 or (exp_e & 1) == 0 then return false end
+		cert.pub_ptr = pk_p as u64
+		cert.pub_len = pk_n as u64
+		cert.rsa_exp = exp_e
+		cert.key_type = X509_KEY_RSA
+		return true
+	end
+
+	// Case B: EC (P-256 or P-384)
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_ec_pubkey ]=]
+	if asn1.oid_equal(&oid_el, p as *const u8, 7) then
+		if not asn1.expect_tag(cur, rem, asn1.ASN1_OID, &sub_el) then return false end
+		if (sub_el.total_len as usize) ~= rem then return false end
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_p256 ]=]
+		if asn1.oid_equal(&sub_el, p as *const u8, 8) then
+			if pk_n == 65 and pk_p[0] == 0x04 then
+				cert.pub_ptr = pk_p as u64
+				cert.pub_len = pk_n as u64
+				cert.key_type = X509_KEY_P256
+				return true
+			end
+			return false
+		end
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_p384 ]=]
+		if asn1.oid_equal(&sub_el, p as *const u8, 5) then
+			if pk_n == 97 and pk_p[0] == 0x04 then
+				cert.pub_ptr = pk_p as u64
+				cert.pub_len = pk_n as u64
+				cert.key_type = X509_KEY_P384
+				return true
+			end
+		end
+		return false
+	end
+
+	// Case C: Ed25519
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_ed25519 ]=]
+	if asn1.oid_equal(&oid_el, p as *const u8, 3) then
+		if rem == 0 and pk_n == 32 then
+			cert.pub_ptr = pk_p as u64
+			cert.pub_len = pk_n as u64
+			cert.key_type = X509_KEY_ED25519
+			return true
+		end
+		return false
+	end
+
+	// Unknown key type: valid ASN.1, key_type remains X509_KEY_UNKNOWN
+	return true
+end
+
+function _parse_extensions(ptr: *const u8, len: usize, cert: *X509Cert): bool
+	local seq_el: asn1.Asn1Elem
+	local ext_el: asn1.Asn1Elem
+	local oid_el: asn1.Asn1Elem
+	local val_el: asn1.Asn1Elem
+	local sub_el: asn1.Asn1Elem
+
+	if not asn1.expect_tag(ptr, len, asn1.ASN1_SEQ, &seq_el) then
+		return false
+	end
+	if (seq_el.total_len as usize) ~= len then
+		return false
+	end
+
+	local cur: *const u8 = seq_el.val_ptr as *const u8
+	local rem: usize = seq_el.val_len as usize
+
+	while rem > 0 do
+		local is_crit: bool = false
+		if not asn1.expect_tag(cur, rem, asn1.ASN1_SEQ, &ext_el) then
+			return false
+		end
+		local ecur: *const u8 = ext_el.val_ptr as *const u8
+		local erem: usize = ext_el.val_len as usize
+
+		if not asn1.expect_tag(ecur, erem, asn1.ASN1_OID, &oid_el) then
+			return false
+		end
+		local step: usize = oid_el.total_len as usize
+		ecur = &ecur[step]
+		erem -= step
+
+		if not asn1.next(ecur, erem, &val_el) then
+			return false
+		end
+		if val_el.tag == (asn1.ASN1_BOOL as u8) then
+			if val_el.val_len ~= 1 then return false end
+			local bp: *const u8 = val_el.val_ptr as *const u8
+			if bp[0] == 0xFF then
+				is_crit = true
+			elseif bp[0] ~= 0 then
+				return false
+			end
+			step = val_el.total_len as usize
+			ecur = &ecur[step]
+			erem -= step
+			if not asn1.expect_tag(ecur, erem, asn1.ASN1_OCTET_STR, &val_el) then
+				return false
+			end
+		elseif val_el.tag ~= (asn1.ASN1_OCTET_STR as u8) then
+			return false
+		end
+		if (val_el.total_len as usize) ~= erem then
+			return false
+		end
+
+		local evp: *const u8 = val_el.val_ptr as *const u8
+		local evl: usize = val_el.val_len as usize
+		local p: u64 = 0
+
+		// A. BasicConstraints (2.5.29.19)
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_bc ]=]
+		if asn1.oid_equal(&oid_el, p as *const u8, 3) then
+			if not asn1.expect_tag(evp, evl, asn1.ASN1_SEQ, &sub_el) then return false end
+			if (sub_el.total_len as usize) ~= evl then return false end
+			ecur = sub_el.val_ptr as *const u8
+			erem = sub_el.val_len as usize
+			if erem > 0 then
+				if not asn1.next(ecur, erem, &sub_el) then return false end
+				if sub_el.tag == (asn1.ASN1_BOOL as u8) then
+					if sub_el.val_len ~= 1 then return false end
+					local bp: *const u8 = sub_el.val_ptr as *const u8
+					if bp[0] == 0xFF then
+						cert.is_ca = 1
+					elseif bp[0] == 0 then
+						cert.is_ca = 0
+					else
+						return false
+					end
+					step = sub_el.total_len as usize
+					ecur = &ecur[step]
+					erem -= step
+				end
+			end
+			if erem > 0 then
+				if cert.is_ca ~= 1 then return false end
+				if not asn1.expect_tag(ecur, erem, asn1.ASN1_INT, &sub_el) then return false end
+				if (sub_el.total_len as usize) ~= erem then return false end
+				local pl, pl_ok = asn1.read_u64(&sub_el)
+				if not pl_ok then return false end
+				if pl > 255 then pl = 255 end
+				cert.has_pathlen = 1
+				cert.pathlen = pl as u8
+			end
+		else
+			// B. SubjectAltName (2.5.29.17)
+			asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_san ]=]
+			if asn1.oid_equal(&oid_el, p as *const u8, 3) then
+				if not asn1.expect_tag(evp, evl, asn1.ASN1_SEQ, &sub_el) then return false end
+				if (sub_el.total_len as usize) ~= evl then return false end
+				cert.san_ptr = sub_el.val_ptr
+				cert.san_len = sub_el.val_len
+			else
+				// C. KeyUsage (2.5.29.15)
+				asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_ku ]=]
+				if asn1.oid_equal(&oid_el, p as *const u8, 3) then
+					if not asn1.expect_tag(evp, evl, asn1.ASN1_BIT_STR, &sub_el) then return false end
+					if (sub_el.total_len as usize) ~= evl then return false end
+					ecur = sub_el.val_ptr as *const u8
+					erem = sub_el.val_len as usize
+					if erem < 1 or ecur[0] > 7 then return false end
+					local ku: u16 = 0
+					if erem >= 2 then ku = ecur[1] as u16 end
+					if erem >= 3 then ku |= (ecur[2] as u16) << 8 end
+					cert.key_usage = ku
+					cert.has_key_usage = 1
+				else
+					// D. ExtendedKeyUsage (2.5.29.37)
+					asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_eku ]=]
+					if asn1.oid_equal(&oid_el, p as *const u8, 3) then
+						if not asn1.expect_tag(evp, evl, asn1.ASN1_SEQ, &sub_el) then return false end
+						if (sub_el.total_len as usize) ~= evl then return false end
+						cert.has_eku = 1
+						ecur = sub_el.val_ptr as *const u8
+						erem = sub_el.val_len as usize
+						local p_sa: u64 = 0
+						local p_any: u64 = 0
+						asm portable (out(t = p_sa @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_kp_server_auth ]=]
+						asm portable (out(t = p_any @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_any_eku ]=]
+						while erem > 0 do
+							if not asn1.expect_tag(ecur, erem, asn1.ASN1_OID, &sub_el) then return false end
+							if asn1.oid_equal(&sub_el, p_sa as *const u8, 8) or asn1.oid_equal(&sub_el, p_any as *const u8, 4) then
+								cert.eku_server_auth = 1
+							end
+							step = sub_el.total_len as usize
+							ecur = &ecur[step]
+							erem -= step
+						end
+					else
+						// E. SKI / AKI or unknown
+						local known: bool = false
+						asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_ski ]=]
+						if asn1.oid_equal(&oid_el, p as *const u8, 3) then known = true end
+						if not known then
+							asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr.near @t, x509_oid_aki ]=]
+							if asn1.oid_equal(&oid_el, p as *const u8, 3) then known = true end
+						end
+						if not known and is_crit then
+							return false
+						end
+					end
+				end
+			end
+		end
+
+		step = ext_el.total_len as usize
+		cur = &cur[step]
+		rem -= step
+	end
+	return true
+end
+
+export function parse(der: *const u8, der_len: usize, out: *X509Cert): bool
+	local out_b: *u8 = out as *u8
+	local zi: usize = 0
+	while zi < sizeof(X509Cert) do
+		out_b[zi] = 0
+		zi += 1
+	end
+
+	local el: asn1.Asn1Elem
+	local sub: asn1.Asn1Elem
+
+	// 1. Outer Certificate SEQUENCE
+	if not asn1.expect_tag(der, der_len, asn1.ASN1_SEQ, &el) then return false end
+	if (el.total_len as usize) ~= der_len then return false end
+	local cur: *const u8 = el.val_ptr as *const u8
+	local rem: usize = el.val_len as usize
+
+	// 2. tbsCertificate SEQUENCE
+	if not asn1.expect_tag(cur, rem, asn1.ASN1_SEQ, &el) then return false end
+	out.tbs_ptr = cur as u64
+	out.tbs_len = el.total_len
+	local tcur: *const u8 = el.val_ptr as *const u8
+	local trem: usize = el.val_len as usize
+	local step: usize = el.total_len as usize
+	cur = &cur[step]
+	rem -= step
+
+	// 3. outer signatureAlgorithm SEQUENCE
+	if not asn1.expect_tag(cur, rem, asn1.ASN1_SEQ, &el) then return false end
+	local oalg_p: *const u8 = cur
+	local oalg_n: usize = el.total_len as usize
+	local oalg_vp: *const u8 = el.val_ptr as *const u8
+	local oalg_vn: usize = el.val_len as usize
+	cur = &cur[oalg_n]
+	rem -= oalg_n
+
+	// 4. signatureValue BIT STRING (exact consumption + 0 unused bits)
+	if not asn1.expect_tag(cur, rem, asn1.ASN1_BIT_STR, &el) then return false end
+	if (el.total_len as usize) ~= rem then return false end
+	local sig_p: *const u8 = el.val_ptr as *const u8
+	local sig_n: usize = el.val_len as usize
+	if sig_n < 1 or sig_p[0] ~= 0 then return false end
+	out.sig_ptr = (&sig_p[1]) as u64
+	out.sig_len = (sig_n - 1) as u64
+	out.sig_alg = _parse_sig_alg(oalg_vp, oalg_vn)
+
+	// 5a. Optional [0] EXPLICIT version (DEFAULT v1 = 0)
+	if not asn1.next(tcur, trem, &el) then return false end
+	if el.tag == (asn1.ASN1_CTX0 as u8) then
+		local vp: *const u8 = el.val_ptr as *const u8
+		local vl: usize = el.val_len as usize
+		if not asn1.expect_tag(vp, vl, asn1.ASN1_INT, &sub) then return false end
+		if (sub.total_len as usize) ~= vl then return false end
+		local ver, ver_ok = asn1.read_u64(&sub)
+		if not ver_ok or ver > 2 then return false end
+		out.version = ver as u8
+		step = el.total_len as usize
+		tcur = &tcur[step]
+		trem -= step
+	end
+
+	// 5b. serialNumber INTEGER
+	if not asn1.expect_tag(tcur, trem, asn1.ASN1_INT, &el) then return false end
+	if el.val_len == 0 then return false end
+	step = el.total_len as usize
+	tcur = &tcur[step]
+	trem -= step
+
+	// 5c. tbs.signature AlgorithmIdentifier (must equal outer signatureAlgorithm)
+	if not asn1.expect_tag(tcur, trem, asn1.ASN1_SEQ, &el) then return false end
+	if (el.total_len as usize) ~= oalg_n then return false end
+	if not _memeq(tcur, oalg_p, oalg_n) then return false end
+	tcur = &tcur[oalg_n]
+	trem -= oalg_n
+
+	// 5d. issuer Name SEQUENCE
+	if not asn1.expect_tag(tcur, trem, asn1.ASN1_SEQ, &el) then return false end
+	out.issuer_ptr = tcur as u64
+	out.issuer_len = el.total_len
+	step = el.total_len as usize
+	tcur = &tcur[step]
+	trem -= step
+
+	// 5e. validity SEQUENCE { notBefore Time, notAfter Time }
+	if not asn1.expect_tag(tcur, trem, asn1.ASN1_SEQ, &el) then return false end
+	step = el.total_len as usize
+	tcur = &tcur[step]
+	trem -= step
+	cur = el.val_ptr as *const u8
+	rem = el.val_len as usize
+	if not asn1.next(cur, rem, &sub) then return false end
+	if not asn1.parse_time(&sub, &out.not_before) then return false end
+	step = sub.total_len as usize
+	cur = &cur[step]
+	rem -= step
+	if not asn1.next(cur, rem, &sub) then return false end
+	if (sub.total_len as usize) ~= rem then return false end
+	if not asn1.parse_time(&sub, &out.not_after) then return false end
+
+	// 5f. subject Name SEQUENCE
+	if not asn1.expect_tag(tcur, trem, asn1.ASN1_SEQ, &el) then return false end
+	out.subject_ptr = tcur as u64
+	out.subject_len = el.total_len
+	step = el.total_len as usize
+	tcur = &tcur[step]
+	trem -= step
+	if not _extract_cn(el.val_ptr as *const u8, el.val_len as usize, out) then return false end
+
+	// 5g. subjectPublicKeyInfo SEQUENCE
+	if not asn1.expect_tag(tcur, trem, asn1.ASN1_SEQ, &el) then return false end
+	step = el.total_len as usize
+	tcur = &tcur[step]
+	trem -= step
+	if not _parse_spki(el.val_ptr as *const u8, el.val_len as usize, out) then return false end
+
+	// 5h. Optional v2/v3 fields: [1] issuerUniqueID, [2] subjectUniqueID, [3] extensions
+	if trem > 0 then
+		if not asn1.next(tcur, trem, &el) then return false end
+		if el.tag == 0x81 then
+			if out.version < 1 then return false end
+			step = el.total_len as usize
+			tcur = &tcur[step]
+			trem -= step
+		end
+	end
+	if trem > 0 then
+		if not asn1.next(tcur, trem, &el) then return false end
+		if el.tag == 0x82 then
+			if out.version < 1 then return false end
+			step = el.total_len as usize
+			tcur = &tcur[step]
+			trem -= step
+		end
+	end
+	if trem > 0 then
+		if not asn1.expect_tag(tcur, trem, asn1.ASN1_CTX3, &el) then return false end
+		if out.version ~= 2 then return false end
+		if (el.total_len as usize) ~= trem then return false end
+		if not _parse_extensions(el.val_ptr as *const u8, el.val_len as usize, out) then return false end
+	end
+
+	return true
+end
+
+function _decode_ecdsa_der(sig_ptr: *const u8, sig_len: usize, out_raw: *u8, clen: usize): bool
+	if clen > 48 then return false end
+	local el: asn1.Asn1Elem
+	local r_el: asn1.Asn1Elem
+	local s_el: asn1.Asn1Elem
+	local tmp48: [48]u8
+
+	if not asn1.expect_tag(sig_ptr, sig_len, asn1.ASN1_SEQ, &el) then return false end
+	if (el.total_len as usize) ~= sig_len then return false end
+	local cur: *const u8 = el.val_ptr as *const u8
+	local rem: usize = el.val_len as usize
+
+	if not asn1.expect_tag(cur, rem, asn1.ASN1_INT, &r_el) then return false end
+	local step: usize = r_el.total_len as usize
+	cur = &cur[step]
+	rem -= step
+
+	if not asn1.expect_tag(cur, rem, asn1.ASN1_INT, &s_el) then return false end
+	if (s_el.total_len as usize) ~= rem then return false end
+
+	local i: usize = 0
+	while i < clen * 2 do
+		out_raw[i] = 0
+		i += 1
+	end
+
+	local r_len, r_ok = asn1.read_uint_bytes(&r_el, &tmp48[0], clen)
+	if not r_ok or r_len < 1 then return false end
+	local off: usize = clen - r_len
+	i = 0
+	while i < r_len do
+		out_raw[off + i] = tmp48[i]
+		i += 1
+	end
+
+	local s_len, s_ok = asn1.read_uint_bytes(&s_el, &tmp48[0], clen)
+	if not s_ok or s_len < 1 then return false end
+	off = clen * 2 - s_len
+	i = 0
+	while i < s_len do
+		out_raw[off + i] = tmp48[i]
+		i += 1
+	end
+	return true
+end
+
+export function verify_sig(child: *const X509Cert, issuer: *const X509Cert): bool
+	local salg: u32 = child.sig_alg
+	local ktype: u32 = issuer.key_type
+	local hash48: [48]u8
+	local sig96: [96]u8
+
+	if salg == X509_SIG_ECDSA_P256_SHA256 or salg == X509_SIG_ECDSA_SHA384 then
+		if ktype == X509_KEY_P256 then
+			if issuer.pub_len ~= 65 then return false end
+			if not _decode_ecdsa_der(child.sig_ptr as *const u8, child.sig_len as usize, &sig96[0], 32) then
+				return false
+			end
+			if salg == X509_SIG_ECDSA_P256_SHA256 then
+				sha256.hash(child.tbs_ptr as *const u8, child.tbs_len as usize, &hash48[0])
+			else
+				sha512.hash_384(child.tbs_ptr as *const u8, child.tbs_len as usize, &hash48[0])
+			end
+			return p256.verify(issuer.pub_ptr as *const u8, &hash48[0], &sig96[0])
+		elseif ktype == X509_KEY_P384 then
+			if issuer.pub_len ~= 97 then return false end
+			if not _decode_ecdsa_der(child.sig_ptr as *const u8, child.sig_len as usize, &sig96[0], 48) then
+				return false
+			end
+			if salg == X509_SIG_ECDSA_SHA384 then
+				sha512.hash_384(child.tbs_ptr as *const u8, child.tbs_len as usize, &hash48[0])
+			else
+				local zi: usize = 0
+				while zi < 16 do
+					hash48[zi] = 0
+					zi += 1
+				end
+				sha256.hash(child.tbs_ptr as *const u8, child.tbs_len as usize, &hash48[16])
+			end
+			return p384.verify(issuer.pub_ptr as *const u8, &hash48[0], &sig96[0]) ~= 0
+		end
+		return false
+	end
+
+	if salg == X509_SIG_ED25519 then
+		if ktype == X509_KEY_ED25519 and issuer.pub_len == 32 and child.sig_len == 64 then
+			return ed25519.verify(child.sig_ptr as *const u8, child.tbs_ptr as *const u8, child.tbs_len as usize, issuer.pub_ptr as *const u8)
+		end
+		return false
+	end
+
+	if ktype == X509_KEY_RSA then
+		local rp: rsa.RsaVerifyParams
+		rp.mod_n = issuer.pub_ptr
+		rp.mod_len = issuer.pub_len
+		rp.exp_e = issuer.rsa_exp
+		rp.sig = child.sig_ptr
+		rp.sig_len = child.sig_len
+		rp.msg = child.tbs_ptr
+		rp.msg_len = child.tbs_len
+
+		if salg == X509_SIG_RSA_PKCS1_SHA256 then
+			return rsa.verify_pkcs1_sha256(&rp)
+		elseif salg == X509_SIG_RSA_PKCS1_SHA384 then
+			return rsa.verify_pkcs1_sha384(&rp)
+		elseif salg == X509_SIG_RSA_PKCS1_SHA512 then
+			return rsa.verify_pkcs1_sha512(&rp)
+		elseif salg == X509_SIG_RSA_PSS_SHA256 then
+			return rsa.verify_pss_sha256(&rp)
+		elseif salg == X509_SIG_RSA_PSS_SHA384 then
+			return rsa.verify_pss_sha384(&rp)
+		end
+	end
+
+	return false
+end
+
+export function verify_hostname(cert: *const X509Cert, host: *const u8, host_len: usize): bool
+	if host_len == 0 or (host as u64) == 0 then
+		return false
+	end
+	local host_ip: [16]u8
+	local ip_len: usize = _parse_ip(host, host_len, &host_ip[0])
+
+	local cur: *const u8 = cert.san_ptr as *const u8
+	local rem: usize = cert.san_len as usize
+	local el: asn1.Asn1Elem
+	local matched: bool = false
+
+	while rem > 0 do
+		if not asn1.next(cur, rem, &el) then
+			return false
+		end
+		if ip_len == 0 then
+			if el.tag == 0x82 then
+				if _dns_match(el.val_ptr as *const u8, el.val_len as usize, host, host_len) then
+					matched = true
+					break
+				end
+			end
+		else
+			if el.tag == 0x87 and (el.val_len as usize) == ip_len then
+				if _memeq(el.val_ptr as *const u8, &host_ip[0], ip_len) then
+					matched = true
+					break
+				end
+			end
+		end
+		local step: usize = el.total_len as usize
+		cur = &cur[step]
+		rem -= step
+	end
+
+	if matched then
+		return true
+	end
+
+	// CN fallback ONLY if san_len == 0 AND host is not an IP literal
+	if cert.san_len ~= 0 or ip_len ~= 0 then
+		return false
+	end
+	if (cert.cn_len as usize) ~= host_len then
+		return false
+	end
+	local cn_ptr: *const u8 = cert.cn_ptr as *const u8
+	if not _valid_dns(cn_ptr, host_len) or not _valid_dns(host, host_len) then
+		return false
+	end
+	return _case_eq(cn_ptr, host, host_len)
+end
+
+function _check_roots(cur_c: *const X509Cert, req: *const X509VerifyReq, inter_n: usize): bool
+	local rcert: X509Cert
+	local rcnt: usize = req.root_count as usize
+	local rders: *const u64 = req.root_ders as *const u64
+	local rlens: *const u64 = req.root_lens as *const u64
+	local ridx: usize = 0
+
+	while ridx < rcnt do
+		if parse(rders[ridx] as *const u8, rlens[ridx] as usize, &rcert) then
+			if rcert.not_before <= req.now_unix and req.now_unix <= rcert.not_after and rcert.is_ca == 1 then
+				// Case A: cur_c directly equals this trusted root (exact TBS match)
+				if cur_c.tbs_len == rcert.tbs_len then
+					if _memeq(cur_c.tbs_ptr as *const u8, rcert.tbs_ptr as *const u8, cur_c.tbs_len as usize) then
+						return true
+					end
+				end
+
+				// Case B: cur_c is signed by this trusted root
+				local ok: bool = true
+				if rcert.has_key_usage ~= 0 and (rcert.key_usage & 0x04) == 0 then
+					ok = false
+				end
+				if rcert.has_pathlen ~= 0 and inter_n > (rcert.pathlen as usize) then
+					ok = false
+				end
+				if ok and cur_c.issuer_len == rcert.subject_len then
+					if _memeq(cur_c.issuer_ptr as *const u8, rcert.subject_ptr as *const u8, cur_c.issuer_len as usize) then
+						if verify_sig(cur_c, &rcert) then
+							return true
+						end
+					end
+				end
+			end
+		end
+		ridx += 1
+	end
+	return false
+end
+
+export function verify_chain(req: *const X509VerifyReq): bool
+	local ccnt: usize = req.chain_count as usize
+	if ccnt < 1 or ccnt > X509_MAX_CHAIN_DEPTH or req.root_count < 1 then
+		return false
+	end
+
+	local cders: *const u64 = req.chain_ders as *const u64
+	local clens: *const u64 = req.chain_lens as *const u64
+	local cur_c: X509Cert
+	local nxt_c: X509Cert
+
+	// 1. Parse leaf
+	if not parse(cders[0] as *const u8, clens[0] as usize, &cur_c) then
+		return false
+	end
+
+	// 2. Check leaf validity window
+	if cur_c.not_before > req.now_unix or req.now_unix > cur_c.not_after then
+		return false
+	end
+
+	// 3. Check hostname (fail closed unless X509_VERIFY_SKIP_HOSTNAME set)
+	if (req.flags & X509_VERIFY_SKIP_HOSTNAME) == 0 then
+		if req.host_len == 0 or req.host == 0 then
+			return false
+		end
+		if not verify_hostname(&cur_c, req.host as *const u8, req.host_len as usize) then
+			return false
+		end
+	end
+
+	// 3b. Check leaf EKU if present
+	if cur_c.has_eku ~= 0 and cur_c.eku_server_auth == 0 then
+		return false
+	end
+
+	// 4. Walk chain[0..ccnt-1] until anchored in trusted roots
+	local idx: usize = 0
+	local inter_n: usize = 0
+	while idx < ccnt do
+		if _check_roots(&cur_c, req, inter_n) then
+			return true
+		end
+		idx += 1
+		if idx >= ccnt then
+			return false
+		end
+		if not parse(cders[idx] as *const u8, clens[idx] as usize, &nxt_c) then
+			return false
+		end
+		if nxt_c.not_before > req.now_unix or req.now_unix > nxt_c.not_after then
+			return false
+		end
+		if nxt_c.is_ca ~= 1 then
+			return false
+		end
+		if nxt_c.has_key_usage ~= 0 and (nxt_c.key_usage & 0x04) == 0 then
+			return false
+		end
+		if nxt_c.has_pathlen ~= 0 and inter_n > (nxt_c.pathlen as usize) then
+			return false
+		end
+		if cur_c.issuer_len ~= nxt_c.subject_len then
+			return false
+		end
+		if not _memeq(cur_c.issuer_ptr as *const u8, nxt_c.subject_ptr as *const u8, cur_c.issuer_len as usize) then
+			return false
+		end
+		if not verify_sig(&cur_c, &nxt_c) then
+			return false
+		end
+
+		// Copy nxt_c -> cur_c
+		local dst_b: *u8 = (&cur_c) as *u8
+		local src_b: *const u8 = (&nxt_c) as *const u8
+		local ci: usize = 0
+		while ci < sizeof(X509Cert) do
+			dst_b[ci] = src_b[ci]
+			ci += 1
+		end
+		inter_n += 1
+	end
+	return false
+end
+
+end
