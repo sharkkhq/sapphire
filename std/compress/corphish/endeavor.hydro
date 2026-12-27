@@ -1,0 +1,516 @@
+// std/compress/corphish/endeavor.hydro — Layer 1: Corphish Adaptive Per-Quantum Meta-Encoder (Endeavor)
+// Dependencies: format, facade, aquajet, watergun, vicegrip, crabhammer
+// Freestanding, zero OS/syscalls, 0 bytes on import, --no-simd, pin-safe.
+
+module_version 1, 0, 0
+
+import "std/compress/corphish/format.asm" as fmt
+import "std/compress/corphish/facade.asm" as fac
+import "std/compress/corphish/aquajet.asm" as aj
+import "std/compress/corphish/watergun.asm" as wg
+import "std/compress/corphish/vicegrip.asm" as vg
+import "std/compress/corphish/crabhammer.asm" as chm
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+export const FACADE_AUTO: u32 = 255
+export const ENC_SCRATCH_FIXED: usize = 700416
+
+export const WEIGHT_RAW: usize = 0
+export const WEIGHT_RLE: usize = 0
+export const WEIGHT_AQUA_JET: usize = 2
+export const WEIGHT_WATER_GUN: usize = 5
+export const WEIGHT_VICE_GRIP: usize = 8
+export const WEIGHT_CRAB_HAMMER: usize = 14
+
+// ============================================================================
+// Structs (layout=c)
+// ============================================================================
+
+export struct EndeavorParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+	hist_base: u64
+	hist_pos: usize
+	rep3_ptr: u64
+	rep7_ptr: u64
+	start_ip: u32
+	effort: u32
+	lambda: u32
+	facade_hint: u32
+	out_qh: u64
+end
+const assert(sizeof(EndeavorParams) == 104)
+const assert(offsetof(EndeavorParams, src_len) == 8)
+const assert(offsetof(EndeavorParams, dst) == 16)
+const assert(offsetof(EndeavorParams, dst_cap) == 24)
+const assert(offsetof(EndeavorParams, scratch) == 32)
+const assert(offsetof(EndeavorParams, scratch_len) == 40)
+const assert(offsetof(EndeavorParams, hist_base) == 48)
+const assert(offsetof(EndeavorParams, hist_pos) == 56)
+const assert(offsetof(EndeavorParams, rep3_ptr) == 64)
+const assert(offsetof(EndeavorParams, rep7_ptr) == 72)
+const assert(offsetof(EndeavorParams, start_ip) == 80)
+const assert(offsetof(EndeavorParams, effort) == 84)
+const assert(offsetof(EndeavorParams, lambda) == 88)
+const assert(offsetof(EndeavorParams, facade_hint) == 92)
+const assert(offsetof(EndeavorParams, out_qh) == 96)
+
+// ============================================================================
+// Code Region
+// ============================================================================
+
+region text
+
+	// Returns required encoder scratch size in bytes for max_q_len: 13 * max_q_len + 700416.
+	export function enc_scratch_size(max_q_len: usize): usize
+		return max_q_len * 13 + ENC_SCRATCH_FIXED
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, len: usize)
+		if (dst as usize) == (src as usize) then
+			return
+		end
+		local i: usize = 0
+		local lim: usize = len & (~(7 as usize))
+		while i < lim do
+			local d64 = &dst[i] as *u64
+			d64[0] = (&src[i] as *const u64)[0]
+			i += 8
+		end
+		while i < len do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _is_constant(src: *const u8, len: usize): bool
+		if len == 0 then
+			return false
+		end
+		local b0: u8 = src[0]
+		local i: usize = 1
+		while i < len do
+			if src[i] ~= b0 then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	function _abs_circ_delta(a: u8, b: u8): usize
+		local d: usize = ((a - b) as usize) & 255
+		if d > 128 then
+			d = 256 - d
+		end
+		return d
+	end
+
+	// Fast structural probe over min(len, 4096) bytes.
+	// Returns (cand_fac1, cand_fac2) non-NONE candidate facade IDs (0 if none).
+	function _probe_facade(src: *const u8, slen: usize): (u32, u32)
+		if slen < 64 then
+			return 0, 0
+		end
+		local n: usize = slen
+		if n > 4096 then
+			n = 4096
+		end
+
+		local sum_d1: usize = 0
+		local sum_d4: usize = 0
+		local sum_d8: usize = 0
+		local sum_d16: usize = 0
+		local e8_hits: usize = 0
+		local a64_hits: usize = 0
+
+		local idx: usize = 0
+		while idx < n do
+			local cur: u8 = src[idx]
+			if idx + 4 < n and (cur == 0xE8 or cur == 0xE9) then
+				local b4: u8 = src[idx + 4]
+				if b4 == 0 or b4 == 255 then
+					e8_hits += 1
+				end
+			end
+			if (idx & 3) == 0 and idx + 3 < n then
+				if (src[idx + 3] & 0xFC) == 0x94 then
+					a64_hits += 1
+				end
+			end
+			if idx >= 1 then sum_d1 += _abs_circ_delta(cur, src[idx - 1]) end
+			if idx >= 4 then sum_d4 += _abs_circ_delta(cur, src[idx - 4]) end
+			if idx >= 8 then sum_d8 += _abs_circ_delta(cur, src[idx - 8]) end
+			if idx >= 16 then sum_d16 += _abs_circ_delta(cur, src[idx - 16]) end
+			idx += 1
+		end
+
+		if e8_hits >= 4 and (e8_hits << 6) >= n then
+			return fmt.FACADE_BCJ_X86, 0
+		end
+		if (slen & 3) == 0 and a64_hits >= 4 and (a64_hits << 6) >= n then
+			return fmt.FACADE_BCJ_A64, 0
+		end
+		if (slen & 7) == 0 and sum_d8 * 10 < sum_d1 * 7 and sum_d8 * 10 < sum_d4 * 8 and sum_d8 <= sum_d16 then
+			return fmt.FACADE_BCN_8B, 0
+		end
+		if (slen & 15) == 0 and sum_d16 * 10 < sum_d1 * 7 and sum_d16 * 10 < sum_d4 * 8 and sum_d16 < sum_d8 then
+			return fmt.FACADE_BCN_16B, 0
+		end
+		if sum_d4 * 10 < sum_d1 * 7 then
+			return fmt.FACADE_DELTA4, fmt.FACADE_SHUFFLE4
+		end
+		if sum_d1 < (n << 4) then
+			return fmt.FACADE_DELTA1, 0
+		end
+		return 0, 0
+	end
+
+	function _rd_score(comp_len: usize, base_weight: usize, has_fac: bool, lambda: u32, slen: usize): usize
+		local w: usize = base_weight
+		if has_fac then
+			w += 1
+		end
+		return comp_len + ((w * (lambda as usize) * slen) >> 10)
+	end
+
+	// Adaptive per-quantum encoder. Returns (comp_len, true) or (0, false).
+	export function encode_quantum(p: *const EndeavorParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local out_qh = p.out_qh as *fmt.QuantumHeader
+		if out_qh == nil then
+			return 0, false
+		end
+		local slen: usize = p.src_len
+		if slen == 0 then
+			out_qh.tier_id = fmt.TIER_RAW as u8
+			out_qh.facade_id = fmt.FACADE_NONE as u8
+			out_qh.qflags = 0
+			out_qh._pad = 0
+			out_qh.comp_len = 0
+			return 0, true
+		end
+
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		local scr = p.scratch as *u8
+		if src == nil or dst == nil or scr == nil then
+			return 0, false
+		end
+		if p.facade_hint > fmt.FACADE_BCN_16B and p.facade_hint ~= FACADE_AUTO then
+			return 0, false
+		end
+		if p.scratch_len < enc_scratch_size(slen) then
+			return 0, false
+		end
+
+		// Step 1: O(n) constant-byte check -> TIER_RLE (1 byte)
+		if _is_constant(src, slen) then
+			if p.dst_cap < 1 then
+				return 0, false
+			end
+			dst[0] = src[0]
+			out_qh.tier_id = fmt.TIER_RLE as u8
+			out_qh.facade_id = fmt.FACADE_NONE as u8
+			out_qh.qflags = 0
+			out_qh._pad = 0
+			out_qh.comp_len = 1
+			return 1, true
+		end
+
+		local effort: u32 = p.effort
+		if effort == 0 then effort = 5
+		elseif effort > 9 then effort = 9
+		end
+
+		// Partition scratch: fac_buf | cand_buf | tier_scr
+		local fac_buf = scr
+		local cand_off: usize = (slen + 15) & (~(15 as usize))
+		local cand_buf = &scr[cand_off]
+		local tier_off: usize = cand_off + ((slen + 128) & (~(15 as usize)))
+		local tier_scr = &scr[tier_off]
+		local tier_scr_len: usize = p.scratch_len - tier_off
+		local cand_cap: usize = slen + 64
+
+		// Load initial rep3 and rep7
+		local init_rep3: [3]u32
+		local trial_rep3: [3]u32
+		local win_rep3: [3]u32
+		local r3_in = p.rep3_ptr as *u32
+		if r3_in ~= nil then
+			init_rep3[0] = r3_in[0]
+			init_rep3[1] = r3_in[1]
+			init_rep3[2] = r3_in[2]
+		else
+			init_rep3[0] = 1
+			init_rep3[1] = 4
+			init_rep3[2] = 8
+		end
+
+		local init_rep7: [7]u32
+		local trial_rep7: [7]u32
+		local win_rep7: [7]u32
+		local r7_in = p.rep7_ptr as *u32
+		if r7_in ~= nil then
+			local k: usize = 0
+			while k < 7 do
+				init_rep7[k] = r7_in[k]
+				k += 1
+			end
+		else
+			init_rep7[0] = 1
+			init_rep7[1] = 4
+			init_rep7[2] = 8
+			init_rep7[3] = 12
+			init_rep7[4] = 16
+			init_rep7[5] = 24
+			init_rep7[6] = 32
+		end
+
+		// Step 2: Build candidate facade list
+		local cand_facs: [3]u32
+		local num_facs: usize = 0
+		if p.facade_hint ~= FACADE_AUTO then
+			cand_facs[0] = p.facade_hint
+			num_facs = 1
+		else
+			cand_facs[0] = fmt.FACADE_NONE
+			num_facs = 1
+			local f1, f2 = _probe_facade(src, slen)
+			if f1 ~= 0 then
+				cand_facs[1] = f1
+				num_facs = 2
+				if f2 ~= 0 then
+					cand_facs[2] = f2
+					num_facs = 3
+				end
+			end
+		end
+
+		// Step 3: Baseline best = RAW (weight = 0, score = slen)
+		local best_score: usize = slen
+		local best_tier: u32 = fmt.TIER_RAW
+		local best_fac: u32 = fmt.FACADE_NONE
+		local best_qf: u32 = 0
+		local best_len: usize = slen
+
+		local fi: usize = 0
+		while fi < num_facs do
+			local cur_fac: u32 = cand_facs[fi]
+			local has_fac: bool = cur_fac ~= fmt.FACADE_NONE
+			local eff_src: u64 = p.src
+			local eff_hbase: u64 = p.hist_base
+			local eff_hpos: usize = p.hist_pos
+
+			if has_fac then
+				local fp: fac.FacadeParams
+				fp.src = p.src
+				fp.len = slen
+				fp.dst = fac_buf as u64
+				fp.facade_id = cur_fac
+				fp.start_ip = p.start_ip
+				if not fac.encode(&fp) then
+					fi += 1
+					continue
+				end
+				eff_src = fac_buf as u64
+				eff_hbase = fac_buf as u64
+				eff_hpos = 0
+			end
+
+			local rep3_arg: u64 = 0
+			if not has_fac then
+				rep3_arg = (&trial_rep3[0]) as u64
+			end
+			local rep7_arg: u64 = 0
+			if not has_fac then
+				rep7_arg = (&trial_rep7[0]) as u64
+			end
+			local reset_flag: u32 = 0
+			if has_fac then
+				reset_flag = fmt.QFLAG_RESET_HISTORY as u32
+			end
+
+			// --- Candidate A: AquaJet (Tier 2) ---
+			trial_rep3[0] = init_rep3[0]
+			trial_rep3[1] = init_rep3[1]
+			trial_rep3[2] = init_rep3[2]
+			local ajp: aj.AquaJetParams
+			ajp.src = eff_src
+			ajp.src_len = slen
+			ajp.dst = cand_buf as u64
+			ajp.dst_cap = cand_cap
+			ajp.scratch = tier_scr as u64
+			ajp.scratch_len = tier_scr_len
+			ajp.hist_base = eff_hbase
+			ajp.hist_pos = eff_hpos
+			ajp.rep_ptr = rep3_arg
+			local aj_len, aj_ok = aj.encode_quantum(&ajp)
+			if aj_ok and aj_len < slen and aj_len <= p.dst_cap then
+				local sc: usize = _rd_score(aj_len, WEIGHT_AQUA_JET, has_fac, p.lambda, slen)
+				if sc < best_score then
+					best_score = sc
+					best_len = aj_len
+					best_tier = fmt.TIER_AQUA_JET
+					best_fac = cur_fac
+					best_qf = reset_flag
+					_copy_bytes(dst, cand_buf, aj_len)
+					win_rep3[0] = trial_rep3[0]
+					win_rep3[1] = trial_rep3[1]
+					win_rep3[2] = trial_rep3[2]
+				end
+			end
+
+			// --- Candidate B: WaterGun (Tier 3) ---
+			trial_rep3[0] = init_rep3[0]
+			trial_rep3[1] = init_rep3[1]
+			trial_rep3[2] = init_rep3[2]
+			local qf_tmp: u32 = 0
+			local wgp: wg.WaterGunParams
+			wgp.src = eff_src
+			wgp.src_len = slen
+			wgp.dst = cand_buf as u64
+			wgp.dst_cap = cand_cap
+			wgp.scratch = tier_scr as u64
+			wgp.scratch_len = tier_scr_len
+			wgp.hist_base = eff_hbase
+			wgp.hist_pos = eff_hpos
+			wgp.rep_ptr = rep3_arg
+			wgp.effort = effort
+			wgp._pad = 0
+			wgp.qflags_out = (&qf_tmp) as u64
+			local wg_len, wg_ok = wg.encode_quantum(&wgp)
+			if wg_ok and wg_len < slen and wg_len <= p.dst_cap then
+				local sc: usize = _rd_score(wg_len, WEIGHT_WATER_GUN, has_fac, p.lambda, slen)
+				if sc < best_score then
+					best_score = sc
+					best_len = wg_len
+					best_tier = fmt.TIER_WATER_GUN
+					best_fac = cur_fac
+					best_qf = reset_flag
+					_copy_bytes(dst, cand_buf, wg_len)
+					win_rep3[0] = trial_rep3[0]
+					win_rep3[1] = trial_rep3[1]
+					win_rep3[2] = trial_rep3[2]
+				end
+			end
+
+			// --- Candidate C: ViceGrip (Tier 4) ---
+			trial_rep3[0] = init_rep3[0]
+			trial_rep3[1] = init_rep3[1]
+			trial_rep3[2] = init_rep3[2]
+			qf_tmp = 0
+			local vgp: vg.ViceGripParams
+			vgp.src = eff_src
+			vgp.src_len = slen
+			vgp.dst = cand_buf as u64
+			vgp.dst_cap = cand_cap
+			vgp.scratch = tier_scr as u64
+			vgp.scratch_len = tier_scr_len
+			vgp.hist_base = eff_hbase
+			vgp.hist_pos = eff_hpos
+			vgp.rep_ptr = rep3_arg
+			vgp.effort = effort
+			vgp.qflags = 0
+			vgp.qflags_out = (&qf_tmp) as u64
+			local vg_len, vg_ok = vg.encode_quantum(&vgp)
+			if vg_ok and vg_len < slen and vg_len <= p.dst_cap then
+				local sc: usize = _rd_score(vg_len, WEIGHT_VICE_GRIP, has_fac, p.lambda, slen)
+				if sc < best_score then
+					best_score = sc
+					best_len = vg_len
+					best_tier = fmt.TIER_VICE_GRIP
+					best_fac = cur_fac
+					best_qf = (qf_tmp & 1) | reset_flag
+					_copy_bytes(dst, cand_buf, vg_len)
+					win_rep3[0] = trial_rep3[0]
+					win_rep3[1] = trial_rep3[1]
+					win_rep3[2] = trial_rep3[2]
+				end
+			end
+
+			// --- Candidate D: CrabHammer (Tier 5, when effort >= 5) ---
+			if effort >= 5 then
+				local k: usize = 0
+				while k < 7 do
+					trial_rep7[k] = init_rep7[k]
+					k += 1
+				end
+				qf_tmp = 0
+				local chp: chm.CrabHammerParams
+				chp.src = eff_src
+				chp.src_len = slen
+				chp.dst = cand_buf as u64
+				chp.dst_cap = cand_cap
+				chp.scratch = tier_scr as u64
+				chp.scratch_len = tier_scr_len
+				chp.hist_base = eff_hbase
+				chp.hist_pos = eff_hpos
+				chp.rep_ptr = rep7_arg
+				chp.effort = effort
+				chp.qflags = 0
+				chp.qflags_out = (&qf_tmp) as u64
+				local ch_len, ch_ok = chm.encode_quantum(&chp)
+				if ch_ok and ch_len < slen and ch_len <= p.dst_cap then
+					local sc: usize = _rd_score(ch_len, WEIGHT_CRAB_HAMMER, has_fac, p.lambda, slen)
+					if sc < best_score then
+						best_score = sc
+						best_len = ch_len
+						best_tier = fmt.TIER_CRAB_HAMMER
+						best_fac = cur_fac
+						best_qf = (qf_tmp & 15) | reset_flag
+						_copy_bytes(dst, cand_buf, ch_len)
+						k = 0
+						while k < 7 do
+							win_rep7[k] = trial_rep7[k]
+							k += 1
+						end
+					end
+				end
+			end
+
+			fi += 1
+		end
+
+		// Finalize winning tier
+		if best_tier == fmt.TIER_RAW then
+			if slen > p.dst_cap then
+				return 0, false
+			end
+			_copy_bytes(dst, src, slen)
+		elseif best_fac == fmt.FACADE_NONE then
+			if best_tier == fmt.TIER_CRAB_HAMMER then
+				if r7_in ~= nil then
+					local k: usize = 0
+					while k < 7 do
+						r7_in[k] = win_rep7[k]
+						k += 1
+					end
+				end
+			else
+				if r3_in ~= nil then
+					r3_in[0] = win_rep3[0]
+					r3_in[1] = win_rep3[1]
+					r3_in[2] = win_rep3[2]
+				end
+			end
+		end
+
+		out_qh.tier_id = best_tier as u8
+		out_qh.facade_id = best_fac as u8
+		out_qh.qflags = best_qf as u8
+		out_qh._pad = 0
+		out_qh.comp_len = best_len as u32
+		return best_len, true
+	end
+
+end

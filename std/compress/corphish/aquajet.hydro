@@ -1,0 +1,606 @@
+// std/compress/corphish/aquajet.hydro — Layer 1: Corphish Tier 2 (AquaJet) Ultra-Fast Byte-Aligned LZ
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+
+module_version 1, 0, 0
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+export const ENC_SCRATCH_SIZE: usize = 16384
+export const HASH_SIZE: usize = 4096
+export const MAX_WINDOW: usize = 8388608
+export const MIN_MATCH: usize = 3
+export const HASH_MULT: u32 = 0x9E3779B1
+
+// ============================================================================
+// Structs (layout=c)
+// ============================================================================
+
+export struct AquaJetParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+	hist_base: u64
+	hist_pos: usize
+	rep_ptr: u64
+end
+const assert(sizeof(AquaJetParams) == 72)
+const assert(offsetof(AquaJetParams, src_len) == 8)
+const assert(offsetof(AquaJetParams, dst) == 16)
+const assert(offsetof(AquaJetParams, dst_cap) == 24)
+const assert(offsetof(AquaJetParams, scratch) == 32)
+const assert(offsetof(AquaJetParams, scratch_len) == 40)
+const assert(offsetof(AquaJetParams, hist_base) == 48)
+const assert(offsetof(AquaJetParams, hist_pos) == 56)
+const assert(offsetof(AquaJetParams, rep_ptr) == 64)
+
+// ============================================================================
+// Code Region
+// ============================================================================
+
+region text
+
+	// Returns required encoder scratch size in bytes (16 KiB = u32[4096] hash table).
+	export function enc_scratch_size(): usize
+		return ENC_SCRATCH_SIZE
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, len: usize)
+		local i: usize = 0
+		local lim: usize = len & (~(7 as usize))
+		while i < lim do
+			local d64 = &dst[i] as *u64
+			d64[0] = (&src[i] as *const u64)[0]
+			i += 8
+		end
+		while i < len do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _copy_match(dst: *u8, m_src: *const u8, off: usize, ml: usize)
+		local i: usize = 0
+		if off >= 8 then
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = (&m_src[i] as *const u64)[0]
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		elseif off == 1 then
+			local b: u8 = m_src[0]
+			local w: u64 = (b as u64) * 0x0101010101010101
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = b
+				i += 1
+			end
+		elseif off == 2 then
+			local v16: u64 = (m_src as *const u16)[0] as u64
+			local w: u64 = v16 | (v16 << 16)
+			w = w | (w << 32)
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		elseif off == 4 then
+			local v32: u64 = (m_src as *const u32)[0] as u64
+			local w: u64 = v32 | (v32 << 32)
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		else
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		end
+	end
+
+	// Compress one quantum using AquaJet (Tier 2). Returns (comp_len, true) or (0, false).
+	export function encode_quantum(p: *const AquaJetParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local slen: usize = p.src_len
+		if slen == 0 then
+			return 0, true
+		end
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		local dcap: usize = p.dst_cap
+		local ht = p.scratch as *u32
+		if src == nil or dst == nil or ht == nil or p.scratch_len < ENC_SCRATCH_SIZE then
+			return 0, false
+		end
+
+		local hbase = p.hist_base as *const u8
+		local hpos: usize = p.hist_pos
+		if hbase == nil then
+			hbase = src
+			hpos = 0
+		else
+			if (hbase as usize) + hpos ~= (src as usize) then
+				return 0, false
+			end
+		end
+		if hpos + slen >= 0xFFFFFFFF then
+			return 0, false
+		end
+
+		local rep0: usize = 1
+		local rep1: usize = 4
+		local rep2: usize = 8
+		local rptr = p.rep_ptr as *u32
+		if rptr ~= nil then
+			rep0 = rptr[0] as usize
+			rep1 = rptr[1] as usize
+			rep2 = rptr[2] as usize
+			if rep0 == 0 or rep0 > MAX_WINDOW or rep1 == 0 or rep1 > MAX_WINDOW or rep2 == 0 or rep2 > MAX_WINDOW then
+				return 0, false
+			end
+		end
+
+		// Clear 16 KiB hash table to 0xFFFFFFFF
+		local ht64 = ht as *u64
+		local i: usize = 0
+		while i < 2048 do
+			ht64[i] = 0xFFFFFFFFFFFFFFFF
+			i += 1
+		end
+
+		// Pre-seed recent cross-quantum history (up to 4096B, stride 2)
+		if hpos >= 4 then
+			local seed: usize = 0
+			if hpos > 4096 then
+				seed = hpos - 4096
+			end
+			local seed_end: usize = hpos - 3
+			while seed < seed_end do
+				local w: u32 = (&hbase[seed] as *const u32)[0]
+				local h: usize = ((w * HASH_MULT) >> 20) as usize
+				ht[h] = seed as u32
+				seed += 2
+			end
+		end
+
+		local ip: usize = 0
+		local anchor: usize = 0
+		local op: usize = 0
+
+		while ip + MIN_MATCH <= slen do
+			local rem: usize = slen - ip
+			local abs_pos: usize = hpos + ip
+			local found: bool = false
+			local off_code: usize = 0
+			local moff: usize = 0
+			local mlen: usize = 0
+			local m_src: *const u8 = nil
+
+			if rem >= 4 then
+				local cur4: u32 = (&src[ip] as *const u32)[0]
+				if rep0 <= abs_pos then
+					local cand = &hbase[abs_pos - rep0]
+					if (((cand as *const u32)[0] ^ cur4) & 0xFFFFFF) == 0 then
+						found = true
+						off_code = 0
+						moff = rep0
+						mlen = 3
+						m_src = cand
+					end
+				end
+				if (not found) and rep1 <= abs_pos then
+					local cand = &hbase[abs_pos - rep1]
+					if (((cand as *const u32)[0] ^ cur4) & 0xFFFFFF) == 0 then
+						found = true
+						off_code = 1
+						moff = rep1
+						mlen = 3
+						m_src = cand
+					end
+				end
+				if (not found) and rep2 <= abs_pos then
+					local cand = &hbase[abs_pos - rep2]
+					if (((cand as *const u32)[0] ^ cur4) & 0xFFFFFF) == 0 then
+						found = true
+						off_code = 2
+						moff = rep2
+						mlen = 3
+						m_src = cand
+					end
+				end
+				if not found then
+					local h: usize = ((cur4 * HASH_MULT) >> 20) as usize
+					local prev: u32 = ht[h]
+					ht[h] = abs_pos as u32
+					if prev ~= 0xFFFFFFFF and (prev as usize) < abs_pos then
+						local dist: usize = abs_pos - (prev as usize)
+						if dist <= MAX_WINDOW then
+							local cand = &hbase[prev as usize]
+							if (cand as *const u32)[0] == cur4 then
+								found = true
+								off_code = 3
+								moff = dist
+								mlen = 4
+								m_src = cand
+							end
+						end
+					end
+				end
+			else
+				// Exactly 3 bytes remaining
+				local c16: u16 = (&src[ip] as *const u16)[0]
+				local c8: u8 = src[ip + 2]
+				if rep0 <= abs_pos then
+					local cand = &hbase[abs_pos - rep0]
+					if (cand as *const u16)[0] == c16 and cand[2] == c8 then
+						found = true
+						off_code = 0
+						moff = rep0
+						mlen = 3
+						m_src = cand
+					end
+				end
+				if (not found) and rep1 <= abs_pos then
+					local cand = &hbase[abs_pos - rep1]
+					if (cand as *const u16)[0] == c16 and cand[2] == c8 then
+						found = true
+						off_code = 1
+						moff = rep1
+						mlen = 3
+						m_src = cand
+					end
+				end
+				if (not found) and rep2 <= abs_pos then
+					local cand = &hbase[abs_pos - rep2]
+					if (cand as *const u16)[0] == c16 and cand[2] == c8 then
+						found = true
+						off_code = 2
+						moff = rep2
+						mlen = 3
+						m_src = cand
+					end
+				end
+			end
+
+			if not found then
+				ip += 1 + ((ip - anchor) >> 7)
+				continue
+			end
+
+			// Extend match length using 8-byte XOR + CTZ + byte tail
+			local cur_p = &src[ip]
+			while rem - mlen >= 8 do
+				local diff: u64 = (&cur_p[mlen] as *const u64)[0] ^ (&m_src[mlen] as *const u64)[0]
+				if diff ~= 0 then
+					mlen += (ctz64(diff) as usize) >> 3
+					break
+				end
+				mlen += 8
+			end
+			while mlen < rem and cur_p[mlen] == m_src[mlen] do
+				mlen += 1
+			end
+
+			// Emit token
+			local lit_len: usize = ip - anchor
+			local lit_code: usize = lit_len
+			if lit_code > 7 then
+				lit_code = 7
+			end
+			local ml_code: usize = 7
+			if mlen < 9 then
+				ml_code = mlen - 2
+			end
+			if op >= dcap then
+				return 0, false
+			end
+			dst[op] = ((lit_code << 5) | (off_code << 3) | ml_code) as u8
+			op += 1
+
+			if lit_len >= 7 then
+				local extra: usize = lit_len - 7
+				while extra >= 255 do
+					if op >= dcap then return 0, false end
+					dst[op] = 255
+					op += 1
+					extra -= 255
+				end
+				if op >= dcap then return 0, false end
+				dst[op] = extra as u8
+				op += 1
+			end
+
+			if lit_len > dcap - op then
+				return 0, false
+			end
+			_copy_bytes(&dst[op], &src[anchor], lit_len)
+			op += lit_len
+
+			if off_code == 3 then
+				if moff <= 65535 then
+					if dcap - op < 2 then return 0, false end
+					local d16 = &dst[op] as *u16
+					d16[0] = moff as u16
+					op += 2
+				else
+					if dcap - op < 6 then return 0, false end
+					local d16 = &dst[op] as *u16
+					d16[0] = 0
+					local d32 = &dst[op + 2] as *u32
+					d32[0] = moff as u32
+					op += 6
+				end
+			end
+
+			if mlen >= 9 then
+				local extra: usize = mlen - 9
+				while extra >= 255 do
+					if op >= dcap then return 0, false end
+					dst[op] = 255
+					op += 1
+					extra -= 255
+				end
+				if op >= dcap then return 0, false end
+				dst[op] = extra as u8
+				op += 1
+			end
+
+			// Rotate repeat offsets
+			if off_code == 1 then
+				local tmp: usize = rep0
+				rep0 = rep1
+				rep1 = tmp
+			elseif off_code == 2 then
+				local tmp: usize = rep2
+				rep2 = rep1
+				rep1 = rep0
+				rep0 = tmp
+			elseif off_code == 3 then
+				rep2 = rep1
+				rep1 = rep0
+				rep0 = moff
+			end
+
+			ip += mlen
+			anchor = ip
+
+			// Warm hash table at ip - 2
+			if ip >= 2 and ip + 2 <= slen then
+				local wpos: usize = ip - 2
+				local w: u32 = (&src[wpos] as *const u32)[0]
+				local h: usize = ((w * HASH_MULT) >> 20) as usize
+				ht[h] = (hpos + wpos) as u32
+			end
+		end
+
+		// Emit final literal-only token if trailing literals remain
+		local tail_lit: usize = slen - anchor
+		if tail_lit > 0 then
+			local lit_code: usize = tail_lit
+			if lit_code > 7 then
+				lit_code = 7
+			end
+			if op >= dcap then return 0, false end
+			dst[op] = (lit_code << 5) as u8
+			op += 1
+			if tail_lit >= 7 then
+				local extra: usize = tail_lit - 7
+				while extra >= 255 do
+					if op >= dcap then return 0, false end
+					dst[op] = 255
+					op += 1
+					extra -= 255
+				end
+				if op >= dcap then return 0, false end
+				dst[op] = extra as u8
+				op += 1
+			end
+			if tail_lit > dcap - op then return 0, false end
+			_copy_bytes(&dst[op], &src[anchor], tail_lit)
+			op += tail_lit
+		end
+
+		if rptr ~= nil then
+			rptr[0] = rep0 as u32
+			rptr[1] = rep1 as u32
+			rptr[2] = rep2 as u32
+		end
+		return op, true
+	end
+
+	// Decompress one AquaJet (Tier 2) quantum. dst_cap must equal exact q_raw_len.
+	export function decode_quantum(p: *const AquaJetParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local slen: usize = p.src_len
+		local dcap: usize = p.dst_cap
+		if dcap == 0 then
+			if slen == 0 then
+				return 0, true
+			end
+			return 0, false
+		end
+		if slen == 0 then
+			return 0, false
+		end
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		if src == nil or dst == nil then
+			return 0, false
+		end
+
+		local hbase = p.hist_base as *const u8
+		local hpos: usize = p.hist_pos
+		if hbase == nil then
+			hbase = dst as *const u8
+			hpos = 0
+		else
+			if (hbase as usize) + hpos ~= (dst as usize) then
+				return 0, false
+			end
+		end
+
+		local rep0: usize = 1
+		local rep1: usize = 4
+		local rep2: usize = 8
+		local rptr = p.rep_ptr as *u32
+		if rptr ~= nil then
+			rep0 = rptr[0] as usize
+			rep1 = rptr[1] as usize
+			rep2 = rptr[2] as usize
+			if rep0 == 0 or rep0 > MAX_WINDOW or rep1 == 0 or rep1 > MAX_WINDOW or rep2 == 0 or rep2 > MAX_WINDOW then
+				return 0, false
+			end
+		end
+
+		local sp: usize = 0
+		local dp: usize = 0
+
+		while sp < slen do
+			local tok: u8 = src[sp]
+			sp += 1
+			local lit_len: usize = (tok >> 5) as usize
+			local dst_rem: usize = dcap - dp
+			local src_rem: usize = slen - sp
+
+			if lit_len < 7 then
+				if dst_rem >= 8 and src_rem >= 8 then
+					local d64 = &dst[dp] as *u64
+					d64[0] = (&src[sp] as *const u64)[0]
+					sp += lit_len
+					dp += lit_len
+				else
+					if lit_len > dst_rem or lit_len > src_rem then
+						return 0, false
+					end
+					_copy_bytes(&dst[dp], &src[sp], lit_len)
+					sp += lit_len
+					dp += lit_len
+				end
+			else
+				while true do
+					if sp >= slen then return 0, false end
+					local extra: usize = src[sp] as usize
+					sp += 1
+					lit_len += extra
+					if lit_len > dst_rem then return 0, false end
+					if extra ~= 255 then break end
+				end
+				if lit_len > slen - sp then
+					return 0, false
+				end
+				_copy_bytes(&dst[dp], &src[sp], lit_len)
+				sp += lit_len
+				dp += lit_len
+			end
+
+			local ml_code: usize = (tok & 7) as usize
+			if ml_code == 0 then
+				if lit_len == 0 or ((tok >> 3) & 3) ~= 0 then
+					return 0, false
+				end
+				break
+			end
+
+			local off_code: usize = ((tok >> 3) & 3) as usize
+			if off_code == 1 then
+				local tmp: usize = rep0
+				rep0 = rep1
+				rep1 = tmp
+			elseif off_code == 2 then
+				local tmp: usize = rep2
+				rep2 = rep1
+				rep1 = rep0
+				rep0 = tmp
+			elseif off_code == 3 then
+				if slen - sp < 2 then return 0, false end
+				local moff: usize = (&src[sp] as *const u16)[0] as usize
+				sp += 2
+				if moff == 0 then
+					if slen - sp < 4 then return 0, false end
+					moff = (&src[sp] as *const u32)[0] as usize
+					sp += 4
+					if moff < 65536 or moff > MAX_WINDOW then
+						return 0, false
+					end
+				end
+				rep2 = rep1
+				rep1 = rep0
+				rep0 = moff
+			end
+
+			local avail_hist: usize = ((&dst[dp]) as usize) - (hbase as usize)
+			if rep0 > avail_hist then
+				return 0, false
+			end
+
+			local ml: usize = 0
+			dst_rem = dcap - dp
+			if ml_code < 7 then
+				ml = ml_code + 2
+			else
+				ml = 9
+				while true do
+					if sp >= slen then return 0, false end
+					local extra: usize = src[sp] as usize
+					sp += 1
+					ml += extra
+					if ml > dst_rem then return 0, false end
+					if extra ~= 255 then break end
+				end
+			end
+			if ml > dst_rem then
+				return 0, false
+			end
+
+			local m_src = (((&dst[dp]) as usize) - rep0) as *const u8
+			if ml <= 8 and dst_rem >= 8 and rep0 >= 8 then
+				local d64 = &dst[dp] as *u64
+				d64[0] = (m_src as *const u64)[0]
+			else
+				_copy_match(&dst[dp], m_src, rep0, ml)
+			end
+			dp += ml
+		end
+
+		if dp ~= dcap or sp ~= slen then
+			return 0, false
+		end
+		if rptr ~= nil then
+			rptr[0] = rep0 as u32
+			rptr[1] = rep1 as u32
+			rptr[2] = rep2 as u32
+		end
+		return dcap, true
+	end
+
+end

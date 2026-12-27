@@ -1,0 +1,1719 @@
+// std/compress/corphish/facade.hydro — Layer 1: Corphish Reversible Pre-Transforms (Facade 0..10)
+// Dependencies: std/compress/corphish/format.asm, std/enc/transforms.asm, std/arch/dispatch.asm
+// (zero OS/syscall references, 0 bytes on import, --no-simd on text, pin-safe)
+// Regions:
+//   text          — GP scalar (--no-simd)
+//   text_avx2     — opt-in x86-64 AVX2 (requires=avx2; encode_avx2, decode_avx2)
+//   text_asimd    — opt-in AArch64 ASIMD/NEON (requires=asimd; encode_asimd, decode_asimd)
+//   text_dispatch — opt-in runtime SIMD auto-dispatch (encode_auto, decode_auto via std/arch/dispatch.asm)
+
+module_version 1, 0, 0
+
+import "std/compress/corphish/format.asm" as fmt
+import "std/enc/transforms.asm" as xform
+import "std/arch/dispatch.asm" as disp
+
+// ============================================================================
+// Structs (layout=c)
+// ============================================================================
+
+export struct FacadeParams
+	src: u64
+	len: usize
+	dst: u64
+	facade_id: u32
+	start_ip: u32
+end
+const assert(sizeof(FacadeParams) == 32)
+const assert(offsetof(FacadeParams, len) == 8)
+const assert(offsetof(FacadeParams, dst) == 16)
+const assert(offsetof(FacadeParams, facade_id) == 24)
+const assert(offsetof(FacadeParams, start_ip) == 28)
+
+// ============================================================================
+// Scalar Code Region (--no-simd)
+// ============================================================================
+
+region text
+
+	function _copy_bytes(dst: *u8, src: *const u8, len: usize)
+		if (dst as usize) == (src as usize) then
+			return
+		end
+		local i: usize = 0
+		local lim: usize = len & (~(7 as usize))
+		while i < lim do
+			local d64 = &dst[i] as *u64
+			d64[0] = (&src[i] as *const u64)[0]
+			i += 8
+		end
+		while i < len do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	// Apply reversible Facade pre-transform (facade_id 0..10).
+	// dst may alias src for NONE/DELTA*/BCJ*; src != dst is required for SHUFFLE*/BCN*.
+	export function encode(p: *const FacadeParams): bool
+		if p == nil then
+			return false
+		end
+		local fid: u32 = p.facade_id
+		if fid > fmt.FACADE_BCN_16B then
+			return false
+		end
+		local len: usize = p.len
+		if len == 0 then
+			return true
+		end
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		if src == nil or dst == nil then
+			return false
+		end
+		local sip: u32 = p.start_ip
+
+		if fid == fmt.FACADE_NONE then
+			_copy_bytes(dst, src, len)
+			return true
+		elseif fid == fmt.FACADE_DELTA1 then
+			xform.delta_encode(src, len, dst, 1)
+			return true
+		elseif fid == fmt.FACADE_DELTA2 then
+			xform.delta_encode(src, len, dst, 2)
+			return true
+		elseif fid == fmt.FACADE_DELTA4 then
+			xform.delta_encode(src, len, dst, 4)
+			return true
+		elseif fid == fmt.FACADE_SHUFFLE2 then
+			if (src as usize) == (dst as usize) then return false end
+			xform.shuffle_encode(src, len, dst, 2)
+			return true
+		elseif fid == fmt.FACADE_SHUFFLE4 then
+			if (src as usize) == (dst as usize) then return false end
+			xform.shuffle_encode(src, len, dst, 4)
+			return true
+		elseif fid == fmt.FACADE_SHUFFLE8 then
+			if (src as usize) == (dst as usize) then return false end
+			xform.shuffle_encode(src, len, dst, 8)
+			return true
+		elseif fid == fmt.FACADE_BCJ_X86 then
+			_copy_bytes(dst, src, len)
+			xform.bcj_x86_encode(dst, len, sip)
+			return true
+		elseif fid == fmt.FACADE_BCJ_A64 then
+			_copy_bytes(dst, src, len)
+			xform.bcj_a64_encode(dst, len, sip)
+			return true
+		elseif fid == fmt.FACADE_BCN_8B then
+			if (src as usize) == (dst as usize) then return false end
+			local half: usize = (len >> 3) << 2
+			local di: usize = 0
+			local si: usize = 0
+			while di < half do
+				local lo = &dst[di] as *u32
+				local hi = &dst[di + half] as *u32
+				lo[0] = (&src[si] as *const u32)[0]
+				hi[0] = (&src[si + 4] as *const u32)[0]
+				di += 4
+				si += 8
+			end
+			while si < len do
+				dst[si] = src[si]
+				si += 1
+			end
+			return true
+		elseif fid == fmt.FACADE_BCN_16B then
+			if (src as usize) == (dst as usize) then return false end
+			local half: usize = (len >> 4) << 3
+			local di: usize = 0
+			local si: usize = 0
+			while di < half do
+				local lo = &dst[di] as *u64
+				local hi = &dst[di + half] as *u64
+				lo[0] = (&src[si] as *const u64)[0]
+				hi[0] = (&src[si + 8] as *const u64)[0]
+				di += 8
+				si += 16
+			end
+			while si < len do
+				dst[si] = src[si]
+				si += 1
+			end
+			return true
+		end
+		return false
+	end
+
+	// Invert reversible Facade pre-transform (facade_id 0..10).
+	// dst may alias src for NONE/DELTA*/BCJ*; src != dst is required for SHUFFLE*/BCN*.
+	export function decode(p: *const FacadeParams): bool
+		if p == nil then
+			return false
+		end
+		local fid: u32 = p.facade_id
+		if fid > fmt.FACADE_BCN_16B then
+			return false
+		end
+		local len: usize = p.len
+		if len == 0 then
+			return true
+		end
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		if src == nil or dst == nil then
+			return false
+		end
+		local sip: u32 = p.start_ip
+
+		if fid == fmt.FACADE_NONE then
+			_copy_bytes(dst, src, len)
+			return true
+		elseif fid == fmt.FACADE_DELTA1 then
+			xform.delta_decode(src, len, dst, 1)
+			return true
+		elseif fid == fmt.FACADE_DELTA2 then
+			xform.delta_decode(src, len, dst, 2)
+			return true
+		elseif fid == fmt.FACADE_DELTA4 then
+			xform.delta_decode(src, len, dst, 4)
+			return true
+		elseif fid == fmt.FACADE_SHUFFLE2 then
+			if (src as usize) == (dst as usize) then return false end
+			xform.shuffle_decode(src, len, dst, 2)
+			return true
+		elseif fid == fmt.FACADE_SHUFFLE4 then
+			if (src as usize) == (dst as usize) then return false end
+			xform.shuffle_decode(src, len, dst, 4)
+			return true
+		elseif fid == fmt.FACADE_SHUFFLE8 then
+			if (src as usize) == (dst as usize) then return false end
+			xform.shuffle_decode(src, len, dst, 8)
+			return true
+		elseif fid == fmt.FACADE_BCJ_X86 then
+			_copy_bytes(dst, src, len)
+			xform.bcj_x86_decode(dst, len, sip)
+			return true
+		elseif fid == fmt.FACADE_BCJ_A64 then
+			_copy_bytes(dst, src, len)
+			xform.bcj_a64_decode(dst, len, sip)
+			return true
+		elseif fid == fmt.FACADE_BCN_8B then
+			if (src as usize) == (dst as usize) then return false end
+			local full: usize = len & (~(7 as usize))
+			local half: usize = full >> 1
+			local si: usize = 0
+			local di: usize = 0
+			while si < half do
+				local d0 = &dst[di] as *u32
+				local d1 = &dst[di + 4] as *u32
+				d0[0] = (&src[si] as *const u32)[0]
+				d1[0] = (&src[si + half] as *const u32)[0]
+				si += 4
+				di += 8
+			end
+			while di < len do
+				dst[di] = src[di]
+				di += 1
+			end
+			return true
+		elseif fid == fmt.FACADE_BCN_16B then
+			if (src as usize) == (dst as usize) then return false end
+			local full: usize = len & (~(15 as usize))
+			local half: usize = full >> 1
+			local si: usize = 0
+			local di: usize = 0
+			while si < half do
+				local d0 = &dst[di] as *u64
+				local d1 = &dst[di + 8] as *u64
+				d0[0] = (&src[si] as *const u64)[0]
+				d1[0] = (&src[si + half] as *const u64)[0]
+				si += 8
+				di += 16
+			end
+			while di < len do
+				dst[di] = src[di]
+				di += 1
+			end
+			return true
+		end
+		return false
+	end
+
+end
+
+// ============================================================================
+// Opt-In ISA-Specific SIMD Regions (AVX2 / ASIMD) & Runtime Auto-Dispatch
+// ============================================================================
+
+asm [=[
+if_arch x86_64
+	// hydro: function encode_avx2(p: *const FacadeParams): bool
+	contract encode_avx2
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, ymm0..ymm4, flags
+		stack_max 352
+		stack_net 0
+	end
+
+	// hydro: function decode_avx2(p: *const FacadeParams): bool
+	contract decode_avx2
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, ymm0..ymm4, flags
+		stack_max 352
+		stack_net 0
+	end
+
+	region text_avx2, align=16, requires=avx2, allow_simd
+
+	encode_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let res @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1
+			let src @ abi.s0, len @ abi.s1, dst @ abi.s2, fid @ abi.s3, p0 @ abi.s4
+
+			if a0 == 0 then
+				res = 0
+				ret
+			end
+
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shuf_mask: u64[2]), align 16
+				fid = mem32[a0 + FacadeParams.facade_id]
+				if fid >u fmt.FACADE_BCN_16B then
+					res = 0
+					goto .fe_avx2_done
+				end
+
+				len = mem64[a0 + FacadeParams.len]
+				if len == 0 then
+					res = 1
+					goto .fe_avx2_done
+				end
+
+				src = mem64[a0 + FacadeParams.src]
+				dst = mem64[a0 + FacadeParams.dst]
+				if src == 0 then
+					res = 0
+					goto .fe_avx2_done
+				end
+				if dst == 0 then
+					res = 0
+					goto .fe_avx2_done
+				end
+
+				match fid
+					when fmt.FACADE_DELTA1 then
+						a1 := len
+						while a1 >=u 33 do
+							a1 -= 32
+							if_arch x86_64
+								vmovdqu ymm0, yword [@src + @a1]
+								vmovdqu ymm1, yword [@src + @a1 - 1]
+								vpsubb ymm0, ymm0, ymm1
+								vmovdqu yword [@dst + @a1], ymm0
+							else
+							end
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						while a1 >u 1 do
+							a1 -= 1
+							t0 = mem8[src + a1]
+							t1 := a1
+							t1 -= 1
+							a2 = mem8[src + t1]
+							t0 -= a2
+							mem8[dst + a1] = t0
+						end
+						t0 = mem8[src]
+						mem8[dst] = t0
+						res = 1
+
+					when fmt.FACADE_DELTA4 then
+						a1 := len
+						while a1 >=u 36 do
+							a1 -= 32
+							if_arch x86_64
+								vmovdqu ymm0, yword [@src + @a1]
+								vmovdqu ymm1, yword [@src + @a1 - 4]
+								vpsubb ymm0, ymm0, ymm1
+								vmovdqu yword [@dst + @a1], ymm0
+							else
+							end
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						while a1 >u 4 do
+							a1 -= 1
+							t0 = mem8[src + a1]
+							t1 := a1
+							t1 -= 4
+							a2 = mem8[src + t1]
+							t0 -= a2
+							mem8[dst + a1] = t0
+						end
+						a2 = 4
+						if len <u a2 then
+							a2 := len
+						end
+						a1 = 0
+						while a1 <u a2 do
+							t0 = mem8[src + a1]
+							mem8[dst + a1] = t0
+							a1 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_SHUFFLE4 then
+						if src == dst then
+							res = 0
+							goto .fe_avx2_done
+						end
+						p0 := len
+						p0 >>= 2
+						movi @t0, 0x0D0905010C080400
+						mem64[stack + frame.shuf_mask] = t0
+						movi @t0, 0x0F0B07030E0A0602
+						mem64[stack + frame.shuf_mask + 8] = t0
+						if_arch x86_64
+							vbroadcasti128 ymm4, oword [rsp + frame.shuf_mask]
+						else
+						end
+
+						a1 = 0
+						a2 = 0
+						while a1 <u p0 do
+							t0 := p0
+							t0 -= a1
+							if t0 <u 8 then
+								break
+							end
+							if_arch x86_64
+								vmovdqu ymm0, yword [@src + @a2]
+								vpshufb ymm0, ymm0, ymm4
+								vextracti128 xmm1, ymm0, 1
+								vpunpckldq xmm2, xmm0, xmm1
+								vpunpckhdq xmm3, xmm0, xmm1
+							else
+							end
+							t0 := dst
+							t0 += a1
+							if_arch x86_64
+								vmovq qword [@t0], xmm2
+							else
+							end
+							t0 += p0
+							if_arch x86_64
+								vpsrldq xmm2, xmm2, 8
+								vmovq qword [@t0], xmm2
+							else
+							end
+							t0 += p0
+							if_arch x86_64
+								vmovq qword [@t0], xmm3
+							else
+							end
+							t0 += p0
+							if_arch x86_64
+								vpsrldq xmm3, xmm3, 8
+								vmovq qword [@t0], xmm3
+							else
+							end
+							a1 += 8
+							a2 += 32
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						while a1 <u p0 do
+							t0 := dst
+							t0 += a1
+							t1 = mem8[src + a2]
+							mem8[t0] = t1
+							t0 += p0
+							a3 := a2
+							a3 += 1
+							t1 = mem8[src + a3]
+							mem8[t0] = t1
+							t0 += p0
+							a3 += 1
+							t1 = mem8[src + a3]
+							mem8[t0] = t1
+							t0 += p0
+							a3 += 1
+							t1 = mem8[src + a3]
+							mem8[t0] = t1
+							a1 += 1
+							a2 += 4
+						end
+						while a2 <u len do
+							t0 = mem8[src + a2]
+							mem8[dst + a2] = t0
+							a2 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_BCN_8B then
+						if src == dst then
+							res = 0
+							goto .fe_avx2_done
+						end
+						p0 := len
+						p0 >>= 3
+						p0 <<= 2
+						a2 = 0
+						a3 = 0
+						a1 := dst
+						a1 += p0
+						while a2 <u p0 do
+							t0 := p0
+							t0 -= a2
+							if t0 <u 32 then
+								break
+							end
+							if_arch x86_64
+								vmovdqu ymm0, yword [@src + @a3]
+								vmovdqu ymm1, yword [@src + @a3 + 32]
+								vpshufd ymm0, ymm0, 0xD8
+								vpshufd ymm1, ymm1, 0xD8
+								vpermq ymm0, ymm0, 0xD8
+								vpermq ymm1, ymm1, 0xD8
+								vperm2i128 ymm2, ymm0, ymm1, 0x20
+								vperm2i128 ymm3, ymm0, ymm1, 0x31
+								vmovdqu yword [@dst + @a2], ymm2
+								vmovdqu yword [@a1 + @a2], ymm3
+							else
+							end
+							a2 += 32
+							a3 += 64
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						while a2 <u p0 do
+							t0 = mem32[src + a3]
+							mem32[dst + a2] = t0
+							t1 := a3
+							t1 += 4
+							t0 = mem32[src + t1]
+							mem32[a1 + a2] = t0
+							a2 += 4
+							a3 += 8
+						end
+						while a3 <u len do
+							t0 = mem8[src + a3]
+							mem8[dst + a3] = t0
+							a3 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_BCN_16B then
+						if src == dst then
+							res = 0
+							goto .fe_avx2_done
+						end
+						p0 := len
+						p0 >>= 4
+						p0 <<= 3
+						a2 = 0
+						a3 = 0
+						a1 := dst
+						a1 += p0
+						while a2 <u p0 do
+							t0 := p0
+							t0 -= a2
+							if t0 <u 32 then
+								break
+							end
+							if_arch x86_64
+								vmovdqu ymm0, yword [@src + @a3]
+								vmovdqu ymm1, yword [@src + @a3 + 32]
+								vpunpcklqdq ymm2, ymm0, ymm1
+								vpunpckhqdq ymm3, ymm0, ymm1
+								vpermq ymm2, ymm2, 0xD8
+								vpermq ymm3, ymm3, 0xD8
+								vmovdqu yword [@dst + @a2], ymm2
+								vmovdqu yword [@a1 + @a2], ymm3
+							else
+							end
+							a2 += 32
+							a3 += 64
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						while a2 <u p0 do
+							t0 = mem64[src + a3]
+							mem64[dst + a2] = t0
+							t1 := a3
+							t1 += 8
+							t0 = mem64[src + t1]
+							mem64[a1 + a2] = t0
+							a2 += 8
+							a3 += 16
+						end
+						while a3 <u len do
+							t0 = mem8[src + a3]
+							mem8[dst + a3] = t0
+							a3 += 1
+						end
+						res = 1
+
+					else
+						invoke encode
+				end
+				.fe_avx2_done:
+			end
+			ret
+		end
+
+	decode_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let res @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1
+			let src @ abi.s0, len @ abi.s1, dst @ abi.s2, fid @ abi.s3, p0 @ abi.s4
+
+			if a0 == 0 then
+				res = 0
+				ret
+			end
+
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shuf_mask: u64[2]), align 16
+				fid = mem32[a0 + FacadeParams.facade_id]
+				if fid >u fmt.FACADE_BCN_16B then
+					res = 0
+					goto .fd_avx2_done
+				end
+
+				len = mem64[a0 + FacadeParams.len]
+				if len == 0 then
+					res = 1
+					goto .fd_avx2_done
+				end
+
+				src = mem64[a0 + FacadeParams.src]
+				dst = mem64[a0 + FacadeParams.dst]
+				if src == 0 then
+					res = 0
+					goto .fd_avx2_done
+				end
+				if dst == 0 then
+					res = 0
+					goto .fd_avx2_done
+				end
+
+				match fid
+					when fmt.FACADE_DELTA1 then
+						movi @t0, 0x0F0F0F0F0F0F0F0F
+						mem64[stack + frame.shuf_mask] = t0
+						mem64[stack + frame.shuf_mask + 8] = t0
+						if_arch x86_64
+							vmovdqu xmm2, oword [rsp + frame.shuf_mask]
+							vpxor xmm3, xmm3, xmm3
+						else
+						end
+
+						a1 = 0
+						while a1 <u len do
+							t0 := len
+							t0 -= a1
+							if t0 <u 16 then
+								break
+							end
+							if_arch x86_64
+								vmovdqu xmm0, oword [@src + @a1]
+								vpslldq xmm1, xmm0, 1
+								vpaddb xmm0, xmm0, xmm1
+								vpslldq xmm1, xmm0, 2
+								vpaddb xmm0, xmm0, xmm1
+								vpslldq xmm1, xmm0, 4
+								vpaddb xmm0, xmm0, xmm1
+								vpslldq xmm1, xmm0, 8
+								vpaddb xmm0, xmm0, xmm1
+								vpaddb xmm0, xmm0, xmm3
+								vmovdqu oword [@dst + @a1], xmm0
+								vpshufb xmm3, xmm0, xmm2
+							else
+							end
+							a1 += 16
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						if a1 == 0 then
+							t0 = mem8[src]
+							mem8[dst] = t0
+							a1 = 1
+						end
+						while a1 <u len do
+							t0 = mem8[src + a1]
+							t1 := a1
+							t1 -= 1
+							a2 = mem8[dst + t1]
+							t0 += a2
+							mem8[dst + a1] = t0
+							a1 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_DELTA4 then
+						if_arch x86_64
+							vpxor xmm3, xmm3, xmm3
+						else
+						end
+						a1 = 0
+						while a1 <u len do
+							t0 := len
+							t0 -= a1
+							if t0 <u 16 then
+								break
+							end
+							if_arch x86_64
+								vmovdqu xmm0, oword [@src + @a1]
+								vpslldq xmm1, xmm0, 4
+								vpaddb xmm0, xmm0, xmm1
+								vpslldq xmm1, xmm0, 8
+								vpaddb xmm0, xmm0, xmm1
+								vpaddb xmm0, xmm0, xmm3
+								vmovdqu oword [@dst + @a1], xmm0
+								vpshufd xmm3, xmm0, 0xFF
+							else
+							end
+							a1 += 16
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						if a1 == 0 then
+							a2 = 4
+							if len <u a2 then
+								a2 := len
+							end
+							while a1 <u a2 do
+								t0 = mem8[src + a1]
+								mem8[dst + a1] = t0
+								a1 += 1
+							end
+						end
+						while a1 <u len do
+							t0 = mem8[src + a1]
+							t1 := a1
+							t1 -= 4
+							a2 = mem8[dst + t1]
+							t0 += a2
+							mem8[dst + a1] = t0
+							a1 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_SHUFFLE4 then
+						if src == dst then
+							res = 0
+							goto .fd_avx2_done
+						end
+						p0 := len
+						p0 >>= 2
+						a1 = 0
+						a2 = 0
+						while a1 <u p0 do
+							t0 := p0
+							t0 -= a1
+							if t0 <u 8 then
+								break
+							end
+							t0 := src
+							t0 += a1
+							if_arch x86_64
+								vmovq xmm0, qword [@t0]
+							else
+							end
+							t0 += p0
+							if_arch x86_64
+								vmovq xmm1, qword [@t0]
+							else
+							end
+							t0 += p0
+							if_arch x86_64
+								vmovq xmm2, qword [@t0]
+							else
+							end
+							t0 += p0
+							if_arch x86_64
+								vmovq xmm3, qword [@t0]
+								vpunpcklbw xmm0, xmm0, xmm1
+								vpunpcklbw xmm2, xmm2, xmm3
+								vpunpcklwd xmm1, xmm0, xmm2
+								vpunpckhwd xmm3, xmm0, xmm2
+								vmovdqu oword [@dst + @a2], xmm1
+								vmovdqu oword [@dst + @a2 + 16], xmm3
+							else
+							end
+							a1 += 8
+							a2 += 32
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						while a1 <u p0 do
+							t0 := src
+							t0 += a1
+							t1 = mem8[t0]
+							mem8[dst + a2] = t1
+							t0 += p0
+							a3 := a2
+							a3 += 1
+							t1 = mem8[t0]
+							mem8[dst + a3] = t1
+							t0 += p0
+							a3 += 1
+							t1 = mem8[t0]
+							mem8[dst + a3] = t1
+							t0 += p0
+							a3 += 1
+							t1 = mem8[t0]
+							mem8[dst + a3] = t1
+							a1 += 1
+							a2 += 4
+						end
+						while a2 <u len do
+							t0 = mem8[src + a2]
+							mem8[dst + a2] = t0
+							a2 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_BCN_8B then
+						if src == dst then
+							res = 0
+							goto .fd_avx2_done
+						end
+						p0 := len
+						p0 >>= 3
+						p0 <<= 2
+						a2 = 0
+						a3 = 0
+						a1 := src
+						a1 += p0
+						while a2 <u p0 do
+							t0 := p0
+							t0 -= a2
+							if t0 <u 32 then
+								break
+							end
+							if_arch x86_64
+								vmovdqu ymm0, yword [@src + @a2]
+								vmovdqu ymm1, yword [@a1 + @a2]
+								vpunpckldq ymm2, ymm0, ymm1
+								vpunpckhdq ymm3, ymm0, ymm1
+								vperm2i128 ymm0, ymm2, ymm3, 0x20
+								vperm2i128 ymm1, ymm2, ymm3, 0x31
+								vmovdqu yword [@dst + @a3], ymm0
+								vmovdqu yword [@dst + @a3 + 32], ymm1
+							else
+							end
+							a2 += 32
+							a3 += 64
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						while a2 <u p0 do
+							t0 = mem32[src + a2]
+							mem32[dst + a3] = t0
+							t0 = mem32[a1 + a2]
+							t1 := a3
+							t1 += 4
+							mem32[dst + t1] = t0
+							a2 += 4
+							a3 += 8
+						end
+						while a3 <u len do
+							t0 = mem8[src + a3]
+							mem8[dst + a3] = t0
+							a3 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_BCN_16B then
+						if src == dst then
+							res = 0
+							goto .fd_avx2_done
+						end
+						p0 := len
+						p0 >>= 4
+						p0 <<= 3
+						a2 = 0
+						a3 = 0
+						a1 := src
+						a1 += p0
+						while a2 <u p0 do
+							t0 := p0
+							t0 -= a2
+							if t0 <u 32 then
+								break
+							end
+							if_arch x86_64
+								vmovdqu ymm0, yword [@src + @a2]
+								vmovdqu ymm1, yword [@a1 + @a2]
+								vpunpcklqdq ymm2, ymm0, ymm1
+								vpunpckhqdq ymm3, ymm0, ymm1
+								vperm2i128 ymm0, ymm2, ymm3, 0x20
+								vperm2i128 ymm1, ymm2, ymm3, 0x31
+								vmovdqu yword [@dst + @a3], ymm0
+								vmovdqu yword [@dst + @a3 + 32], ymm1
+							else
+							end
+							a2 += 32
+							a3 += 64
+						end
+						if_arch x86_64
+							vzeroupper
+						else
+						end
+						while a2 <u p0 do
+							t0 = mem64[src + a2]
+							mem64[dst + a3] = t0
+							t0 = mem64[a1 + a2]
+							t1 := a3
+							t1 += 8
+							mem64[dst + t1] = t0
+							a2 += 8
+							a3 += 16
+						end
+						while a3 <u len do
+							t0 = mem8[src + a3]
+							mem8[dst + a3] = t0
+							a3 += 1
+						end
+						res = 1
+
+					else
+						invoke decode
+				end
+				.fd_avx2_done:
+			end
+			ret
+		end
+
+	end
+
+elseif_arch aarch64
+
+	// hydro: function encode_asimd(p: *const FacadeParams): bool
+	contract encode_asimd
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, v0..v3, flags
+		stack_max 320
+		stack_net 0
+	end
+
+	// hydro: function decode_asimd(p: *const FacadeParams): bool
+	contract decode_asimd
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, v0..v3, flags
+		stack_max 320
+		stack_net 0
+	end
+
+	region text_asimd, align=16, requires=asimd, allow_simd
+
+	encode_asimd:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let res @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1
+			let src @ abi.s0, len @ abi.s1, dst @ abi.s2, fid @ abi.s3, p0 @ abi.s4
+
+			if a0 == 0 then
+				res = 0
+				ret
+			end
+
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				fid = mem32[a0 + FacadeParams.facade_id]
+				if fid >u fmt.FACADE_BCN_16B then
+					res = 0
+					goto .fe_asimd_done
+				end
+
+				len = mem64[a0 + FacadeParams.len]
+				if len == 0 then
+					res = 1
+					goto .fe_asimd_done
+				end
+
+				src = mem64[a0 + FacadeParams.src]
+				dst = mem64[a0 + FacadeParams.dst]
+				if src == 0 then
+					res = 0
+					goto .fe_asimd_done
+				end
+				if dst == 0 then
+					res = 0
+					goto .fe_asimd_done
+				end
+
+				match fid
+					when fmt.FACADE_DELTA1 then
+						a1 := len
+						while a1 >=u 17 do
+							a1 -= 16
+							t0 := src
+							t0 += a1
+							t1 := t0
+							t1 -= 1
+							if_arch aarch64
+								ldr q0, [@t0]
+								ldr q1, [@t1]
+								sub v0.16b, v0.16b, v1.16b
+							else
+							end
+							t0 := dst
+							t0 += a1
+							if_arch aarch64
+								str q0, [@t0]
+							else
+							end
+						end
+						while a1 >u 1 do
+							a1 -= 1
+							t0 = mem8[src + a1]
+							t1 := a1
+							t1 -= 1
+							a2 = mem8[src + t1]
+							t0 -= a2
+							mem8[dst + a1] = t0
+						end
+						t0 = mem8[src]
+						mem8[dst] = t0
+						res = 1
+
+					when fmt.FACADE_DELTA4 then
+						a1 := len
+						while a1 >=u 20 do
+							a1 -= 16
+							t0 := src
+							t0 += a1
+							t1 := t0
+							t1 -= 4
+							if_arch aarch64
+								ldr q0, [@t0]
+								ldr q1, [@t1]
+								sub v0.16b, v0.16b, v1.16b
+							else
+							end
+							t0 := dst
+							t0 += a1
+							if_arch aarch64
+								str q0, [@t0]
+							else
+							end
+						end
+						while a1 >u 4 do
+							a1 -= 1
+							t0 = mem8[src + a1]
+							t1 := a1
+							t1 -= 4
+							a2 = mem8[src + t1]
+							t0 -= a2
+							mem8[dst + a1] = t0
+						end
+						a2 = 4
+						if len <u a2 then
+							a2 := len
+						end
+						a1 = 0
+						while a1 <u a2 do
+							t0 = mem8[src + a1]
+							mem8[dst + a1] = t0
+							a1 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_SHUFFLE4 then
+						if src == dst then
+							res = 0
+							goto .fe_asimd_done
+						end
+						p0 := len
+						p0 >>= 2
+						a1 = 0
+						a2 = 0
+						while a1 <u p0 do
+							t0 := p0
+							t0 -= a1
+							if t0 <u 16 then
+								break
+							end
+							t1 := src
+							t1 += a2
+							if_arch aarch64
+								ld4 {v0.16b, v1.16b, v2.16b, v3.16b}, [@t1]
+							else
+							end
+							t0 := dst
+							t0 += a1
+							if_arch aarch64
+								str q0, [@t0]
+							else
+							end
+							t0 += p0
+							if_arch aarch64
+								str q1, [@t0]
+							else
+							end
+							t0 += p0
+							if_arch aarch64
+								str q2, [@t0]
+							else
+							end
+							t0 += p0
+							if_arch aarch64
+								str q3, [@t0]
+							else
+							end
+							a1 += 16
+							a2 += 64
+						end
+						while a1 <u p0 do
+							t0 := dst
+							t0 += a1
+							t1 = mem8[src + a2]
+							mem8[t0] = t1
+							t0 += p0
+							a3 := a2
+							a3 += 1
+							t1 = mem8[src + a3]
+							mem8[t0] = t1
+							t0 += p0
+							a3 += 1
+							t1 = mem8[src + a3]
+							mem8[t0] = t1
+							t0 += p0
+							a3 += 1
+							t1 = mem8[src + a3]
+							mem8[t0] = t1
+							a1 += 1
+							a2 += 4
+						end
+						while a2 <u len do
+							t0 = mem8[src + a2]
+							mem8[dst + a2] = t0
+							a2 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_BCN_8B then
+						if src == dst then
+							res = 0
+							goto .fe_asimd_done
+						end
+						p0 := len
+						p0 >>= 3
+						p0 <<= 2
+						a2 = 0
+						a3 = 0
+						a1 := dst
+						a1 += p0
+						while a2 <u p0 do
+							t0 := p0
+							t0 -= a2
+							if t0 <u 16 then
+								break
+							end
+							t0 := src
+							t0 += a3
+							if_arch aarch64
+								ldr q0, [@t0]
+								ldr q1, [@t0, 16]
+								uzp1 v2.4s, v0.4s, v1.4s
+								uzp2 v3.4s, v0.4s, v1.4s
+							else
+							end
+							t0 := dst
+							t0 += a2
+							if_arch aarch64
+								str q2, [@t0]
+							else
+							end
+							t1 := a1
+							t1 += a2
+							if_arch aarch64
+								str q3, [@t1]
+							else
+							end
+							a2 += 16
+							a3 += 32
+						end
+						while a2 <u p0 do
+							t0 = mem32[src + a3]
+							mem32[dst + a2] = t0
+							t1 := a3
+							t1 += 4
+							t0 = mem32[src + t1]
+							mem32[a1 + a2] = t0
+							a2 += 4
+							a3 += 8
+						end
+						while a3 <u len do
+							t0 = mem8[src + a3]
+							mem8[dst + a3] = t0
+							a3 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_BCN_16B then
+						if src == dst then
+							res = 0
+							goto .fe_asimd_done
+						end
+						p0 := len
+						p0 >>= 4
+						p0 <<= 3
+						a2 = 0
+						a3 = 0
+						a1 := dst
+						a1 += p0
+						while a2 <u p0 do
+							t0 := p0
+							t0 -= a2
+							if t0 <u 16 then
+								break
+							end
+							t0 := src
+							t0 += a3
+							if_arch aarch64
+								ldr q0, [@t0]
+								ldr q1, [@t0, 16]
+								uzp1 v2.2d, v0.2d, v1.2d
+								uzp2 v3.2d, v0.2d, v1.2d
+							else
+							end
+							t0 := dst
+							t0 += a2
+							if_arch aarch64
+								str q2, [@t0]
+							else
+							end
+							t1 := a1
+							t1 += a2
+							if_arch aarch64
+								str q3, [@t1]
+							else
+							end
+							a2 += 16
+							a3 += 32
+						end
+						while a2 <u p0 do
+							t0 = mem64[src + a3]
+							mem64[dst + a2] = t0
+							t1 := a3
+							t1 += 8
+							t0 = mem64[src + t1]
+							mem64[a1 + a2] = t0
+							a2 += 8
+							a3 += 16
+						end
+						while a3 <u len do
+							t0 = mem8[src + a3]
+							mem8[dst + a3] = t0
+							a3 += 1
+						end
+						res = 1
+
+					else
+						invoke encode
+				end
+				.fe_asimd_done:
+			end
+			ret
+		end
+
+	decode_asimd:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let res @ abi.ret0
+			let t0 @ abi.t0, t1 @ abi.t1
+			let src @ abi.s0, len @ abi.s1, dst @ abi.s2, fid @ abi.s3, p0 @ abi.s4
+
+			if a0 == 0 then
+				res = 0
+				ret
+			end
+
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				fid = mem32[a0 + FacadeParams.facade_id]
+				if fid >u fmt.FACADE_BCN_16B then
+					res = 0
+					goto .fd_asimd_done
+				end
+
+				len = mem64[a0 + FacadeParams.len]
+				if len == 0 then
+					res = 1
+					goto .fd_asimd_done
+				end
+
+				src = mem64[a0 + FacadeParams.src]
+				dst = mem64[a0 + FacadeParams.dst]
+				if src == 0 then
+					res = 0
+					goto .fd_asimd_done
+				end
+				if dst == 0 then
+					res = 0
+					goto .fd_asimd_done
+				end
+
+				match fid
+					when fmt.FACADE_DELTA1 then
+						if_arch aarch64
+							movi v2.16b, 0
+							movi v3.16b, 0
+						else
+						end
+						a1 = 0
+						while a1 <u len do
+							t0 := len
+							t0 -= a1
+							if t0 <u 16 then
+								break
+							end
+							t0 := src
+							t0 += a1
+							if_arch aarch64
+								ldr q0, [@t0]
+								ext v1.16b, v2.16b, v0.16b, 15
+								add v0.16b, v0.16b, v1.16b
+								ext v1.16b, v2.16b, v0.16b, 14
+								add v0.16b, v0.16b, v1.16b
+								ext v1.16b, v2.16b, v0.16b, 12
+								add v0.16b, v0.16b, v1.16b
+								ext v1.16b, v2.16b, v0.16b, 8
+								add v0.16b, v0.16b, v1.16b
+								add v0.16b, v0.16b, v3.16b
+							else
+							end
+							t0 := dst
+							t0 += a1
+							if_arch aarch64
+								str q0, [@t0]
+								dup v3.16b, v0.b[15]
+							else
+							end
+							a1 += 16
+						end
+						if a1 == 0 then
+							t0 = mem8[src]
+							mem8[dst] = t0
+							a1 = 1
+						end
+						while a1 <u len do
+							t0 = mem8[src + a1]
+							t1 := a1
+							t1 -= 1
+							a2 = mem8[dst + t1]
+							t0 += a2
+							mem8[dst + a1] = t0
+							a1 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_DELTA4 then
+						if_arch aarch64
+							movi v2.16b, 0
+							movi v3.16b, 0
+						else
+						end
+						a1 = 0
+						while a1 <u len do
+							t0 := len
+							t0 -= a1
+							if t0 <u 16 then
+								break
+							end
+							t0 := src
+							t0 += a1
+							if_arch aarch64
+								ldr q0, [@t0]
+								ext v1.16b, v2.16b, v0.16b, 12
+								add v0.16b, v0.16b, v1.16b
+								ext v1.16b, v2.16b, v0.16b, 8
+								add v0.16b, v0.16b, v1.16b
+								add v0.16b, v0.16b, v3.16b
+							else
+							end
+							t0 := dst
+							t0 += a1
+							if_arch aarch64
+								str q0, [@t0]
+								dup v3.4s, v0.s[3]
+							else
+							end
+							a1 += 16
+						end
+						if a1 == 0 then
+							a2 = 4
+							if len <u a2 then
+								a2 := len
+							end
+							while a1 <u a2 do
+								t0 = mem8[src + a1]
+								mem8[dst + a1] = t0
+								a1 += 1
+							end
+						end
+						while a1 <u len do
+							t0 = mem8[src + a1]
+							t1 := a1
+							t1 -= 4
+							a2 = mem8[dst + t1]
+							t0 += a2
+							mem8[dst + a1] = t0
+							a1 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_SHUFFLE4 then
+						if src == dst then
+							res = 0
+							goto .fd_asimd_done
+						end
+						p0 := len
+						p0 >>= 2
+						a1 = 0
+						a2 = 0
+						while a1 <u p0 do
+							t0 := p0
+							t0 -= a1
+							if t0 <u 16 then
+								break
+							end
+							t0 := src
+							t0 += a1
+							if_arch aarch64
+								ldr q0, [@t0]
+							else
+							end
+							t0 += p0
+							if_arch aarch64
+								ldr q1, [@t0]
+							else
+							end
+							t0 += p0
+							if_arch aarch64
+								ldr q2, [@t0]
+							else
+							end
+							t0 += p0
+							if_arch aarch64
+								ldr q3, [@t0]
+							else
+							end
+							t1 := dst
+							t1 += a2
+							if_arch aarch64
+								st4 {v0.16b, v1.16b, v2.16b, v3.16b}, [@t1]
+							else
+							end
+							a1 += 16
+							a2 += 64
+						end
+						while a1 <u p0 do
+							t0 := src
+							t0 += a1
+							t1 = mem8[t0]
+							mem8[dst + a2] = t1
+							t0 += p0
+							a3 := a2
+							a3 += 1
+							t1 = mem8[t0]
+							mem8[dst + a3] = t1
+							t0 += p0
+							a3 += 1
+							t1 = mem8[t0]
+							mem8[dst + a3] = t1
+							t0 += p0
+							a3 += 1
+							t1 = mem8[t0]
+							mem8[dst + a3] = t1
+							a1 += 1
+							a2 += 4
+						end
+						while a2 <u len do
+							t0 = mem8[src + a2]
+							mem8[dst + a2] = t0
+							a2 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_BCN_8B then
+						if src == dst then
+							res = 0
+							goto .fd_asimd_done
+						end
+						p0 := len
+						p0 >>= 3
+						p0 <<= 2
+						a2 = 0
+						a3 = 0
+						a1 := src
+						a1 += p0
+						while a2 <u p0 do
+							t0 := p0
+							t0 -= a2
+							if t0 <u 16 then
+								break
+							end
+							t0 := src
+							t0 += a2
+							if_arch aarch64
+								ldr q0, [@t0]
+							else
+							end
+							t1 := a1
+							t1 += a2
+							if_arch aarch64
+								ldr q1, [@t1]
+								zip1 v2.4s, v0.4s, v1.4s
+								zip2 v3.4s, v0.4s, v1.4s
+							else
+							end
+							t0 := dst
+							t0 += a3
+							if_arch aarch64
+								str q2, [@t0]
+								str q3, [@t0, 16]
+							else
+							end
+							a2 += 16
+							a3 += 32
+						end
+						while a2 <u p0 do
+							t0 = mem32[src + a2]
+							mem32[dst + a3] = t0
+							t0 = mem32[a1 + a2]
+							t1 := a3
+							t1 += 4
+							mem32[dst + t1] = t0
+							a2 += 4
+							a3 += 8
+						end
+						while a3 <u len do
+							t0 = mem8[src + a3]
+							mem8[dst + a3] = t0
+							a3 += 1
+						end
+						res = 1
+
+					when fmt.FACADE_BCN_16B then
+						if src == dst then
+							res = 0
+							goto .fd_asimd_done
+						end
+						p0 := len
+						p0 >>= 4
+						p0 <<= 3
+						a2 = 0
+						a3 = 0
+						a1 := src
+						a1 += p0
+						while a2 <u p0 do
+							t0 := p0
+							t0 -= a2
+							if t0 <u 16 then
+								break
+							end
+							t0 := src
+							t0 += a2
+							if_arch aarch64
+								ldr q0, [@t0]
+							else
+							end
+							t1 := a1
+							t1 += a2
+							if_arch aarch64
+								ldr q1, [@t1]
+								zip1 v2.2d, v0.2d, v1.2d
+								zip2 v3.2d, v0.2d, v1.2d
+							else
+							end
+							t0 := dst
+							t0 += a3
+							if_arch aarch64
+								str q2, [@t0]
+								str q3, [@t0, 16]
+							else
+							end
+							a2 += 16
+							a3 += 32
+						end
+						while a2 <u p0 do
+							t0 = mem64[src + a2]
+							mem64[dst + a3] = t0
+							t0 = mem64[a1 + a2]
+							t1 := a3
+							t1 += 8
+							mem64[dst + t1] = t0
+							a2 += 8
+							a3 += 16
+						end
+						while a3 <u len do
+							t0 = mem8[src + a3]
+							mem8[dst + a3] = t0
+							a3 += 1
+						end
+						res = 1
+
+					else
+						invoke decode
+				end
+				.fd_asimd_done:
+			end
+			ret
+		end
+
+	end
+
+end
+
+if_arch x86_64
+	contract _cb_facade
+		callback
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, ymm0..ymm4, flags
+			stack_max 352
+			stack_net 0
+		end
+
+	// hydro: function encode_auto(p: *const FacadeParams): bool
+	contract encode_auto
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, ymm0..ymm4, flags
+		stack_max 416
+		stack_net 0
+	end
+
+	// hydro: function decode_auto(p: *const FacadeParams): bool
+	contract decode_auto
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, ymm0..ymm4, flags
+		stack_max 416
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract _cb_facade
+		callback
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, v0..v3, flags
+			stack_max 352
+			stack_net 0
+		end
+
+	// hydro: function encode_auto(p: *const FacadeParams): bool
+	contract encode_auto
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, v0..v3, flags
+		stack_max 416
+		stack_net 0
+	end
+
+	// hydro: function decode_auto(p: *const FacadeParams): bool
+	contract decode_auto
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, v0..v3, flags
+		stack_max 416
+		stack_net 0
+	end
+end
+
+region text_dispatch, align=16
+
+align 8
+_encode_dispatch_tbl:
+	if_arch aarch64
+		qword encode_asimd
+	else
+		qword encode
+	end
+	if_arch x86_64
+		qword encode_avx2
+	else
+		qword 0
+	end
+	qword 0
+	qword 0
+
+align 8
+_decode_dispatch_tbl:
+	if_arch aarch64
+		qword decode_asimd
+	else
+		qword decode
+	end
+	if_arch x86_64
+		qword decode_avx2
+	else
+		qword 0
+	end
+	qword 0
+	qword 0
+
+align 4
+encode_auto:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		let params @ abi.s0, fn_ptr @ abi.t0
+		frame save abi.lr, abi.s0, align 16
+			params := a0
+			addr @a0, _encode_dispatch_tbl
+			invoke disp.select_host
+			fn_ptr := r0
+			a0 := params
+			invoke_ind @fn_ptr // advise:contract _cb_facade
+		end
+		ret
+	end
+
+align 4
+decode_auto:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		let params @ abi.s0, fn_ptr @ abi.t0
+		frame save abi.lr, abi.s0, align 16
+			params := a0
+			addr @a0, _decode_dispatch_tbl
+			invoke disp.select_host
+			fn_ptr := r0
+			a0 := params
+			invoke_ind @fn_ptr // advise:contract _cb_facade
+		end
+		ret
+	end
+
+end
+]=]

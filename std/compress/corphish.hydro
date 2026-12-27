@@ -1,0 +1,998 @@
+// std/compress/corphish.hydro — Layer 1: Corphish (CRPH) v1.0 Unified Multi-Tier Compression Facade
+// Dependencies: std/enc/{transforms,rans}, std/hash/{xxhash,crc32c}, std/compress/corphish/*
+// Freestanding, zero OS/syscalls, 0 bytes on import, --no-simd, pin-safe.
+// Emit both `corphish.rodata` and `corphish.text` (automatically emits all internal dependencies).
+
+module_version 1, 0, 0
+
+import "std/enc/transforms.asm" as xform
+import "std/enc/rans.asm" as rans
+import "std/hash/xxhash.asm" as xxh
+import "std/hash/crc32c.asm" as crc32c
+import "std/compress/corphish/format.asm" as fmt
+import "std/compress/corphish/facade.asm" as fac
+import "std/compress/corphish/entropy.asm" as ent
+import "std/compress/corphish/aquajet.asm" as aj
+import "std/compress/corphish/watergun.asm" as wg
+import "std/compress/corphish/vicegrip.asm" as vg
+import "std/compress/corphish/crabhammer.asm" as chm
+import "std/compress/corphish/endeavor.asm" as endv
+
+// ============================================================================
+// Re-Exported Wire Format Constants
+// ============================================================================
+
+export const MAGIC: u32 = fmt.MAGIC
+export const SEEK_MAGIC: u32 = fmt.SEEK_MAGIC
+export const VERSION: u8 = fmt.VERSION
+
+export const MIN_QLOG: u32 = fmt.MIN_QLOG
+export const MAX_QLOG: u32 = fmt.MAX_QLOG
+export const DEFAULT_QLOG: u32 = fmt.DEFAULT_QLOG
+export const MAX_WINDOW: usize = fmt.MAX_WINDOW
+
+export const FRAME_HEADER_SIZE: usize = fmt.FRAME_HEADER_SIZE
+export const QUANTUM_HEADER_SIZE: usize = fmt.QUANTUM_HEADER_SIZE
+export const QUANTUM_CRC_SIZE: usize = fmt.QUANTUM_CRC_SIZE
+export const FRAME_CHECKSUM_SIZE: usize = fmt.FRAME_CHECKSUM_SIZE
+export const SEEK_TRAILER_SIZE: usize = fmt.SEEK_TRAILER_SIZE
+
+export const FLAG_FRAME_CHECKSUM: u32 = fmt.FLAG_FRAME_CHECKSUM
+export const FLAG_SEEK_TABLE: u32 = fmt.FLAG_SEEK_TABLE
+export const FLAG_INDEPENDENT: u32 = fmt.FLAG_INDEPENDENT
+export const FLAG_QUANTUM_CRC: u32 = fmt.FLAG_QUANTUM_CRC
+
+export const QFLAG_SUB_LITERAL: u8 = fmt.QFLAG_SUB_LITERAL
+export const QFLAG_RESET_HISTORY: u8 = fmt.QFLAG_RESET_HISTORY
+
+export const TIER_RAW: u32 = fmt.TIER_RAW
+export const TIER_RLE: u32 = fmt.TIER_RLE
+export const TIER_AQUA_JET: u32 = fmt.TIER_AQUA_JET
+export const TIER_WATER_GUN: u32 = fmt.TIER_WATER_GUN
+export const TIER_VICE_GRIP: u32 = fmt.TIER_VICE_GRIP
+export const TIER_CRAB_HAMMER: u32 = fmt.TIER_CRAB_HAMMER
+export const TIER_ENDEAVOR: u32 = fmt.TIER_ENDEAVOR
+
+export const FACADE_NONE: u32 = fmt.FACADE_NONE
+export const FACADE_DELTA1: u32 = fmt.FACADE_DELTA1
+export const FACADE_DELTA2: u32 = fmt.FACADE_DELTA2
+export const FACADE_DELTA4: u32 = fmt.FACADE_DELTA4
+export const FACADE_SHUFFLE2: u32 = fmt.FACADE_SHUFFLE2
+export const FACADE_SHUFFLE4: u32 = fmt.FACADE_SHUFFLE4
+export const FACADE_SHUFFLE8: u32 = fmt.FACADE_SHUFFLE8
+export const FACADE_BCJ_X86: u32 = fmt.FACADE_BCJ_X86
+export const FACADE_BCJ_A64: u32 = fmt.FACADE_BCJ_A64
+export const FACADE_BCN_8B: u32 = fmt.FACADE_BCN_8B
+export const FACADE_BCN_16B: u32 = fmt.FACADE_BCN_16B
+export const FACADE_AUTO: u32 = endv.FACADE_AUTO
+
+// ============================================================================
+// Re-Exported Structs (layout=c)
+// ============================================================================
+
+export struct FrameHeader
+	uncompressed_size: u64
+	flags: u8
+	quantum_log: u8
+	version: u8
+	_pad: [5]u8
+end
+const assert(sizeof(FrameHeader) == sizeof(fmt.FrameHeader))
+
+export struct QuantumHeader
+	tier_id: u8
+	facade_id: u8
+	qflags: u8
+	_pad: u8
+	comp_len: u32
+end
+const assert(sizeof(QuantumHeader) == sizeof(fmt.QuantumHeader))
+
+export struct SeekInfo
+	quantum_offset: u64
+	quantum_wire_len: u32
+	raw_len: u32
+end
+const assert(sizeof(SeekInfo) == sizeof(fmt.SeekInfo))
+
+export struct CorphishEncParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+	tier: u32
+	effort: u32
+	flags: u32
+	quantum_log: u32
+	facade_mode: u32
+	lambda: u32
+end
+const assert(sizeof(CorphishEncParams) == sizeof(fmt.CorphishEncParams))
+
+export struct CorphishDecParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+end
+const assert(sizeof(CorphishDecParams) == sizeof(fmt.CorphishDecParams))
+
+struct _DecQDesc
+	pay_ptr: u64
+	comp_len: usize
+	dst_ptr: u64
+	raw_len: usize
+	scratch: u64
+	scratch_len: usize
+	hist_base: u64
+	hist_pos: usize
+	rep3_ptr: u64
+	rep7_ptr: u64
+	tier_id: u32
+	facade_id: u32
+	qflags: u32
+	start_ip: u32
+end
+
+// ============================================================================
+// Read-Only Data Region (auto-emits hash tables)
+// ============================================================================
+
+asm [=[
+region rodata, align=16
+	emit_once xxh.rodata
+	emit_once crc32c.rodata
+end
+]=]
+
+// ============================================================================
+// Code Region (auto-emits all internal dependencies)
+// ============================================================================
+
+region text
+
+	asm [=[	emit_once xform.text
+	emit_once rans.text
+	emit_once xxh.text
+	emit_once crc32c.text
+	emit_once fmt.text
+	emit_once fac.text
+	emit_once ent.text
+	emit_once aj.text
+	emit_once wg.text
+	emit_once vg.text
+	emit_once chm.text
+	emit_once endv.text]=]
+
+	export function compress_bound(src_len: usize, qlog: u32): usize
+		return fmt.compress_bound(src_len, qlog)
+	end
+
+	export function decompress_scratch_size(qlog: u32): usize
+		return fmt.decompress_scratch_size(qlog)
+	end
+
+	export function frame_info(src: *const u8, src_len: usize, out_hdr: *FrameHeader): bool
+		return fmt.parse_frame_header(src, src_len, out_hdr as *fmt.FrameHeader)
+	end
+
+	export function seek_quantum(src: *const u8, src_len: usize, q_idx: u32, out_info: *SeekInfo): bool
+		return fmt.seek_quantum(src, src_len, q_idx, out_info as *fmt.SeekInfo)
+	end
+
+	function _qsize_from_qlog(qlog: u32): usize
+		if qlog < MIN_QLOG or qlog > MAX_QLOG then
+			return 0
+		end
+		return (1 as usize) << (qlog as usize)
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, len: usize)
+		if (dst as usize) == (src as usize) then
+			return
+		end
+		local i: usize = 0
+		local lim: usize = len & (~(7 as usize))
+		while i < lim do
+			local d64 = &dst[i] as *u64
+			d64[0] = (&src[i] as *const u64)[0]
+			i += 8
+		end
+		while i < len do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _is_constant(src: *const u8, len: usize): bool
+		if len == 0 then
+			return false
+		end
+		local b0: u8 = src[0]
+		local i: usize = 1
+		while i < len do
+			if src[i] ~= b0 then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	function _fill_bytes(dst: *u8, len: usize, val: u8)
+		local i: usize = 0
+		while i < len do
+			dst[i] = val
+			i += 1
+		end
+	end
+
+	function _reset_reps(rep3: *u32, rep7: *u32)
+		rep3[0] = 1
+		rep3[1] = 4
+		rep3[2] = 8
+		rep7[0] = 1
+		rep7[1] = 4
+		rep7[2] = 8
+		rep7[3] = 12
+		rep7[4] = 16
+		rep7[5] = 24
+		rep7[6] = 32
+	end
+
+	// Returns required encoder scratch size for (tier, qlog).
+	// qlog == 0 defaults to DEFAULT_QLOG (17). Returns 0 on invalid tier/qlog or for RAW/RLE.
+	export function enc_scratch_size(tier: u32, qlog: u32): usize
+		local ql: u32 = qlog
+		if ql == 0 then
+			ql = DEFAULT_QLOG
+		end
+		local qsize: usize = _qsize_from_qlog(ql)
+		if qsize == 0 then
+			return 0
+		end
+		if tier == TIER_RAW or tier == TIER_RLE then
+			return 0
+		elseif tier == TIER_AQUA_JET then
+			return aj.enc_scratch_size() + qsize
+		elseif tier == TIER_WATER_GUN then
+			return wg.enc_scratch_size(qsize) + qsize
+		elseif tier == TIER_VICE_GRIP then
+			return vg.enc_scratch_size(qsize) + qsize
+		elseif tier == TIER_CRAB_HAMMER then
+			return chm.enc_scratch_size(qsize) + qsize
+		elseif tier == TIER_ENDEAVOR then
+			return endv.enc_scratch_size(qsize)
+		end
+		return 0
+	end
+
+	// Decode a single validated quantum payload into d.dst_ptr[0..d.raw_len) and invert Facade.
+	function _decode_one_quantum(d: *const _DecQDesc): bool
+		local raw_len: usize = d.raw_len
+		if raw_len == 0 then
+			return true
+		end
+		local dst = d.dst_ptr as *u8
+		local tid: u32 = d.tier_id
+		local fid: u32 = d.facade_id
+
+		if tid == TIER_RAW then
+			_copy_bytes(dst, d.pay_ptr as *const u8, raw_len)
+			return true
+		elseif tid == TIER_RLE then
+			local pay = d.pay_ptr as *const u8
+			_fill_bytes(dst, raw_len, pay[0])
+			return true
+		elseif tid == TIER_AQUA_JET then
+			local ajp: aj.AquaJetParams
+			ajp.src = d.pay_ptr
+			ajp.src_len = d.comp_len
+			ajp.dst = d.dst_ptr
+			ajp.dst_cap = raw_len
+			ajp.scratch = d.scratch
+			ajp.scratch_len = d.scratch_len
+			ajp.hist_base = d.hist_base
+			ajp.hist_pos = d.hist_pos
+			ajp.rep_ptr = d.rep3_ptr
+			local n, ok = aj.decode_quantum(&ajp)
+			if (not ok) or n ~= raw_len then return false end
+		elseif tid == TIER_WATER_GUN then
+			local wgp: wg.WaterGunParams
+			wgp.src = d.pay_ptr
+			wgp.src_len = d.comp_len
+			wgp.dst = d.dst_ptr
+			wgp.dst_cap = raw_len
+			wgp.scratch = d.scratch
+			wgp.scratch_len = d.scratch_len
+			wgp.hist_base = d.hist_base
+			wgp.hist_pos = d.hist_pos
+			wgp.rep_ptr = d.rep3_ptr
+			wgp.effort = 0
+			wgp._pad = 0
+			wgp.qflags_out = 0
+			local n, ok = wg.decode_quantum(&wgp)
+			if (not ok) or n ~= raw_len then return false end
+		elseif tid == TIER_VICE_GRIP then
+			local vgp: vg.ViceGripParams
+			vgp.src = d.pay_ptr
+			vgp.src_len = d.comp_len
+			vgp.dst = d.dst_ptr
+			vgp.dst_cap = raw_len
+			vgp.scratch = d.scratch
+			vgp.scratch_len = d.scratch_len
+			vgp.hist_base = d.hist_base
+			vgp.hist_pos = d.hist_pos
+			vgp.rep_ptr = d.rep3_ptr
+			vgp.effort = 0
+			vgp.qflags = d.qflags
+			vgp.qflags_out = 0
+			local n, ok = vg.decode_quantum(&vgp)
+			if (not ok) or n ~= raw_len then return false end
+		elseif tid == TIER_CRAB_HAMMER then
+			local chp: chm.CrabHammerParams
+			chp.src = d.pay_ptr
+			chp.src_len = d.comp_len
+			chp.dst = d.dst_ptr
+			chp.dst_cap = raw_len
+			chp.scratch = d.scratch
+			chp.scratch_len = d.scratch_len
+			chp.hist_base = d.hist_base
+			chp.hist_pos = d.hist_pos
+			chp.rep_ptr = d.rep7_ptr
+			chp.effort = 0
+			chp.qflags = d.qflags
+			chp.qflags_out = 0
+			local n, ok = chm.decode_quantum(&chp)
+			if (not ok) or n ~= raw_len then return false end
+		else
+			return false
+		end
+
+		if fid ~= FACADE_NONE then
+			local out_of_place: bool = (fid >= FACADE_SHUFFLE2 and fid <= FACADE_SHUFFLE8) or fid >= FACADE_BCN_8B
+			local fp: fac.FacadeParams
+			fp.src = d.dst_ptr
+			fp.len = raw_len
+			if out_of_place then
+				fp.dst = d.scratch
+			else
+				fp.dst = d.dst_ptr
+			end
+			fp.facade_id = fid
+			fp.start_ip = d.start_ip
+			if not fac.decode(&fp) then
+				return false
+			end
+			if out_of_place then
+				_copy_bytes(dst, d.scratch as *const u8, raw_len)
+			end
+		end
+		return true
+	end
+
+	// Compress a full CRPH v1.0 frame. Returns (comp_len, true) or (0, false).
+	export function compress(p: *const CorphishEncParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local src = p.src as *const u8
+		local slen: usize = p.src_len
+		local dst = p.dst as *u8
+		local dcap: usize = p.dst_cap
+		if (slen ~= 0 and src == nil) or dst == nil then
+			return 0, false
+		end
+		local tier: u32 = p.tier
+		if tier > TIER_ENDEAVOR then
+			return 0, false
+		end
+		local flg: u32 = p.flags
+		if flg > 15 then
+			return 0, false
+		end
+		local qlog: u32 = p.quantum_log
+		if qlog == 0 then
+			qlog = DEFAULT_QLOG
+		end
+		if qlog < MIN_QLOG or qlog > MAX_QLOG then
+			return 0, false
+		end
+
+		local fmode: u32 = p.facade_mode
+		if tier == TIER_ENDEAVOR then
+			if fmode > FACADE_BCN_16B and fmode ~= FACADE_AUTO then
+				return 0, false
+			end
+		elseif tier <= TIER_RLE then
+			if fmode ~= FACADE_NONE then
+				return 0, false
+			end
+		else
+			if fmode > FACADE_BCN_16B then
+				return 0, false
+			end
+		end
+
+		local qsize: usize = _qsize_from_qlog(qlog)
+		if qsize == 0 then
+			return 0, false
+		end
+		local need_scr: usize = enc_scratch_size(tier, qlog)
+		local scr = p.scratch as *u8
+		if need_scr ~= 0 and (scr == nil or p.scratch_len < need_scr) then
+			return 0, false
+		end
+
+		local nq: u64 = fmt.num_quanta(slen as u64, qlog)
+
+		local fh: fmt.FrameHeader
+		fh.uncompressed_size = slen as u64
+		fh.flags = flg as u8
+		fh.quantum_log = qlog as u8
+		fh.version = VERSION
+		if not fmt.write_frame_header(dst, dcap, &fh) then
+			return 0, false
+		end
+
+		local out_pos: usize = FRAME_HEADER_SIZE
+		local in_pos: usize = 0
+		local rep3: [3]u32
+		local rep7: [7]u32
+		local saved_rep3: [3]u32
+		local saved_rep7: [7]u32
+		_reset_reps(&rep3[0], &rep7[0])
+
+		while in_pos < slen do
+			local q_raw_len: usize = slen - in_pos
+			if q_raw_len > qsize then
+				q_raw_len = qsize
+			end
+			local q_src = &src[in_pos]
+
+			local pay_off: usize = out_pos + QUANTUM_HEADER_SIZE
+			if (flg & FLAG_QUANTUM_CRC) ~= 0 then
+				pay_off += QUANTUM_CRC_SIZE
+			end
+			if pay_off > dcap then
+				return 0, false
+			end
+			local pay_cap: usize = dcap - pay_off
+
+			local q_hb: u64 = p.src
+			local q_hp: usize = in_pos
+			if (flg & FLAG_INDEPENDENT) ~= 0 then
+				_reset_reps(&rep3[0], &rep7[0])
+				q_hb = q_src as u64
+				q_hp = 0
+			end
+
+			local qh: fmt.QuantumHeader
+			qh.tier_id = TIER_RAW as u8
+			qh.facade_id = FACADE_NONE as u8
+			qh.qflags = 0
+			qh._pad = 0
+			qh.comp_len = 0
+
+			local wrote_q: bool = false
+
+			if tier == TIER_RAW then
+				if q_raw_len > pay_cap then return 0, false end
+				_copy_bytes(&dst[pay_off], q_src, q_raw_len)
+				qh.tier_id = TIER_RAW as u8
+				qh.comp_len = q_raw_len as u32
+				wrote_q = true
+			elseif tier == TIER_RLE then
+				if _is_constant(q_src, q_raw_len) then
+					if pay_cap < 1 then return 0, false end
+					dst[pay_off] = q_src[0]
+					qh.tier_id = TIER_RLE as u8
+					qh.comp_len = 1
+				else
+					if q_raw_len > pay_cap then return 0, false end
+					_copy_bytes(&dst[pay_off], q_src, q_raw_len)
+					qh.tier_id = TIER_RAW as u8
+					qh.comp_len = q_raw_len as u32
+				end
+				wrote_q = true
+			elseif tier == TIER_ENDEAVOR then
+				local ep: endv.EndeavorParams
+				ep.src = q_src as u64
+				ep.src_len = q_raw_len
+				ep.dst = (&dst[pay_off]) as u64
+				ep.dst_cap = pay_cap
+				ep.scratch = p.scratch
+				ep.scratch_len = p.scratch_len
+				ep.hist_base = q_hb
+				ep.hist_pos = q_hp
+				ep.rep3_ptr = (&rep3[0]) as u64
+				ep.rep7_ptr = (&rep7[0]) as u64
+				ep.start_ip = in_pos as u32
+				ep.effort = p.effort
+				ep.lambda = p.lambda
+				ep.facade_hint = fmode
+				ep.out_qh = (&qh) as u64
+				local _, ok = endv.encode_quantum(&ep)
+				if not ok then return 0, false end
+				if (qh.facade_id as u32) ~= FACADE_NONE then
+					_reset_reps(&rep3[0], &rep7[0])
+				end
+				wrote_q = true
+			end
+
+			if not wrote_q then
+				// Fixed tiers 2..5: check constant quantum -> RLE
+				if q_raw_len >= 2 and _is_constant(q_src, q_raw_len) then
+					if pay_cap < 1 then return 0, false end
+					dst[pay_off] = q_src[0]
+					qh.tier_id = TIER_RLE as u8
+					qh.comp_len = 1
+					wrote_q = true
+				else
+					// Save rep caches in case we fall back to RAW
+					saved_rep3[0] = rep3[0]
+					saved_rep3[1] = rep3[1]
+					saved_rep3[2] = rep3[2]
+					local k: usize = 0
+					while k < 7 do
+						saved_rep7[k] = rep7[k]
+						k += 1
+					end
+
+					local enc_src: u64 = q_src as u64
+					local enc_hb: u64 = q_hb
+					local enc_hp: usize = q_hp
+					local tier_scr: u64 = p.scratch
+					local tier_scr_len: usize = p.scratch_len
+					local base_qf: u32 = 0
+
+					if fmode ~= FACADE_NONE then
+						local fp: fac.FacadeParams
+						fp.src = q_src as u64
+						fp.len = q_raw_len
+						fp.dst = p.scratch
+						fp.facade_id = fmode
+						fp.start_ip = in_pos as u32
+						if not fac.encode(&fp) then return 0, false end
+						enc_src = p.scratch
+						enc_hb = p.scratch
+						enc_hp = 0
+						tier_scr = (&scr[qsize]) as u64
+						tier_scr_len = p.scratch_len - qsize
+						base_qf = QFLAG_RESET_HISTORY as u32
+					end
+
+					local qf_tmp: u32 = 0
+					local clen: usize = 0
+					local cok: bool = false
+					local rep3_arg: u64 = 0
+					local rep7_arg: u64 = 0
+					if fmode == FACADE_NONE then
+						rep3_arg = (&rep3[0]) as u64
+						rep7_arg = (&rep7[0]) as u64
+					end
+
+					if tier == TIER_AQUA_JET then
+						local ajp: aj.AquaJetParams
+						ajp.src = enc_src
+						ajp.src_len = q_raw_len
+						ajp.dst = (&dst[pay_off]) as u64
+						ajp.dst_cap = pay_cap
+						ajp.scratch = tier_scr
+						ajp.scratch_len = tier_scr_len
+						ajp.hist_base = enc_hb
+						ajp.hist_pos = enc_hp
+						ajp.rep_ptr = rep3_arg
+						local n, ok = aj.encode_quantum(&ajp)
+						clen = n
+						cok = ok
+					elseif tier == TIER_WATER_GUN then
+						local wgp: wg.WaterGunParams
+						wgp.src = enc_src
+						wgp.src_len = q_raw_len
+						wgp.dst = (&dst[pay_off]) as u64
+						wgp.dst_cap = pay_cap
+						wgp.scratch = tier_scr
+						wgp.scratch_len = tier_scr_len
+						wgp.hist_base = enc_hb
+						wgp.hist_pos = enc_hp
+						wgp.rep_ptr = rep3_arg
+						wgp.effort = p.effort
+						wgp._pad = 0
+						wgp.qflags_out = (&qf_tmp) as u64
+						local n, ok = wg.encode_quantum(&wgp)
+						clen = n
+						cok = ok
+					elseif tier == TIER_VICE_GRIP then
+						local vgp: vg.ViceGripParams
+						vgp.src = enc_src
+						vgp.src_len = q_raw_len
+						vgp.dst = (&dst[pay_off]) as u64
+						vgp.dst_cap = pay_cap
+						vgp.scratch = tier_scr
+						vgp.scratch_len = tier_scr_len
+						vgp.hist_base = enc_hb
+						vgp.hist_pos = enc_hp
+						vgp.rep_ptr = rep3_arg
+						vgp.effort = p.effort
+						vgp.qflags = 0
+						vgp.qflags_out = (&qf_tmp) as u64
+						local n, ok = vg.encode_quantum(&vgp)
+						clen = n
+						cok = ok
+					else
+						local chp: chm.CrabHammerParams
+						chp.src = enc_src
+						chp.src_len = q_raw_len
+						chp.dst = (&dst[pay_off]) as u64
+						chp.dst_cap = pay_cap
+						chp.scratch = tier_scr
+						chp.scratch_len = tier_scr_len
+						chp.hist_base = enc_hb
+						chp.hist_pos = enc_hp
+						chp.rep_ptr = rep7_arg
+						chp.effort = p.effort
+						chp.qflags = 0
+						chp.qflags_out = (&qf_tmp) as u64
+						local n, ok = chm.encode_quantum(&chp)
+						clen = n
+						cok = ok
+					end
+
+					if cok and clen < q_raw_len then
+						qh.comp_len = clen as u32
+						qh.tier_id = tier as u8
+						qh.facade_id = fmode as u8
+						qh.qflags = ((qf_tmp & 15) | base_qf) as u8
+						qh._pad = 0
+						if fmode ~= FACADE_NONE then
+							_reset_reps(&rep3[0], &rep7[0])
+						end
+					else
+						rep3[0] = saved_rep3[0]
+						rep3[1] = saved_rep3[1]
+						rep3[2] = saved_rep3[2]
+						k = 0
+						while k < 7 do
+							rep7[k] = saved_rep7[k]
+							k += 1
+						end
+						if q_raw_len > pay_cap then return 0, false end
+						_copy_bytes(&dst[pay_off], q_src, q_raw_len)
+						qh.tier_id = TIER_RAW as u8
+						qh.facade_id = FACADE_NONE as u8
+						qh.qflags = 0
+						qh._pad = 0
+						qh.comp_len = q_raw_len as u32
+					end
+				end
+			end
+
+			if not fmt.write_quantum_header(&dst[out_pos], QUANTUM_HEADER_SIZE, &qh) then
+				return 0, false
+			end
+			if (flg & FLAG_QUANTUM_CRC) ~= 0 then
+				local crc: u32 = crc32c.update(0, &dst[out_pos], QUANTUM_HEADER_SIZE)
+				crc = crc32c.update(crc, &dst[pay_off], qh.comp_len as usize)
+				local c32 = &dst[out_pos + QUANTUM_HEADER_SIZE] as *u32
+				c32[0] = crc
+			end
+
+			out_pos = pay_off + (qh.comp_len as usize)
+			in_pos += q_raw_len
+		end
+
+		if (flg & FLAG_FRAME_CHECKSUM) ~= 0 then
+			if out_pos + FRAME_CHECKSUM_SIZE > dcap then
+				return 0, false
+			end
+			local h64: u64 = xxh.xxh3_64(src, slen)
+			local d32 = &dst[out_pos] as *u32
+			d32[0] = h64 as u32
+			out_pos += FRAME_CHECKSUM_SIZE
+		end
+
+		if (flg & FLAG_SEEK_TABLE) ~= 0 then
+			local seek_bytes: usize = ((nq as usize) << 2) + SEEK_TRAILER_SIZE
+			if out_pos + seek_bytes > dcap then
+				return 0, false
+			end
+			local fixed_oh: usize = QUANTUM_HEADER_SIZE
+			if (flg & FLAG_QUANTUM_CRC) ~= 0 then
+				fixed_oh += QUANTUM_CRC_SIZE
+			end
+			local walk: usize = FRAME_HEADER_SIZE
+			local qi: u64 = 0
+			while qi < nq do
+				local cl: usize = (&dst[walk + 2] as *const u32)[0] as usize
+				local wlen: usize = cl + fixed_oh
+				local s32 = &dst[out_pos] as *u32
+				s32[0] = wlen as u32
+				out_pos += 4
+				walk += wlen
+				qi += 1
+			end
+			local nq32 = &dst[out_pos] as *u32
+			nq32[0] = nq as u32
+			out_pos += 4
+			local mg32 = &dst[out_pos] as *u32
+			mg32[0] = SEEK_MAGIC
+			out_pos += 4
+		end
+
+		return out_pos, true
+	end
+
+	// Decompress a full CRPH v1.0 frame. Returns (uncompressed_size, true) or (0, false).
+	export function decompress(p: *const CorphishDecParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local src = p.src as *const u8
+		local slen: usize = p.src_len
+		local dst = p.dst as *u8
+		local dcap: usize = p.dst_cap
+		local scr = p.scratch as *u8
+		local scr_len: usize = p.scratch_len
+		if src == nil then
+			return 0, false
+		end
+
+		local fh: fmt.FrameHeader
+		if not fmt.parse_frame_header(src, slen, &fh) then
+			return 0, false
+		end
+
+		local uncomp: usize = fh.uncompressed_size as usize
+		if uncomp > dcap or (uncomp ~= 0 and dst == nil) then
+			return 0, false
+		end
+		local flg: u32 = fh.flags as u32
+		local qlog: u32 = fh.quantum_log as u32
+
+		local need_scr: usize = fmt.decompress_scratch_size(qlog)
+		if need_scr == 0 or scr == nil or scr_len < need_scr then
+			return 0, false
+		end
+		local qsize: usize = _qsize_from_qlog(qlog)
+		if qsize == 0 then
+			return 0, false
+		end
+		local nq: u64 = fmt.num_quanta(uncomp as u64, qlog)
+
+		local rep3: [3]u32
+		local rep7: [7]u32
+		_reset_reps(&rep3[0], &rep7[0])
+
+		local in_pos: usize = FRAME_HEADER_SIZE
+		local out_pos: usize = 0
+
+		while out_pos < uncomp do
+			local q_raw_len: usize = uncomp - out_pos
+			if q_raw_len > qsize then
+				q_raw_len = qsize
+			end
+
+			if in_pos > slen then
+				return 0, false
+			end
+			local qh: fmt.QuantumHeader
+			if not fmt.parse_quantum_header(&src[in_pos], slen - in_pos, &qh) then
+				return 0, false
+			end
+
+			local fid: u32 = qh.facade_id as u32
+			local tid: u32 = qh.tier_id as u32
+			local qf: u32 = qh.qflags as u32
+			if fid ~= FACADE_NONE and (flg & FLAG_INDEPENDENT) == 0 and (qf & (QFLAG_RESET_HISTORY as u32)) == 0 then
+				return 0, false
+			end
+
+			local clen: usize = qh.comp_len as usize
+			if tid == TIER_RAW then
+				if clen ~= q_raw_len then return 0, false end
+			elseif tid == TIER_RLE then
+				if clen ~= 1 then return 0, false end
+			else
+				if clen > qsize + 64 then return 0, false end
+			end
+
+			local pay_off: usize = in_pos + QUANTUM_HEADER_SIZE
+			if (flg & FLAG_QUANTUM_CRC) ~= 0 then
+				pay_off += QUANTUM_CRC_SIZE
+			end
+			if pay_off + clen > slen then
+				return 0, false
+			end
+
+			if (flg & FLAG_QUANTUM_CRC) ~= 0 then
+				local crc: u32 = crc32c.update(0, &src[in_pos], QUANTUM_HEADER_SIZE)
+				crc = crc32c.update(crc, &src[pay_off], clen)
+				local want: u32 = (&src[in_pos + QUANTUM_HEADER_SIZE] as *const u32)[0]
+				if crc ~= want then
+					return 0, false
+				end
+			end
+
+			local reset_hist: bool = (flg & FLAG_INDEPENDENT) ~= 0 or (qf & (QFLAG_RESET_HISTORY as u32)) ~= 0
+			if reset_hist then
+				_reset_reps(&rep3[0], &rep7[0])
+			end
+
+			local desc: _DecQDesc
+			desc.pay_ptr = (&src[pay_off]) as u64
+			desc.comp_len = clen
+			desc.dst_ptr = (&dst[out_pos]) as u64
+			desc.raw_len = q_raw_len
+			desc.scratch = p.scratch
+			desc.scratch_len = scr_len
+			if reset_hist then
+				desc.hist_base = (&dst[out_pos]) as u64
+				desc.hist_pos = 0
+			else
+				desc.hist_base = p.dst
+				desc.hist_pos = out_pos
+			end
+			if fid ~= FACADE_NONE then
+				desc.rep3_ptr = 0
+				desc.rep7_ptr = 0
+			else
+				desc.rep3_ptr = (&rep3[0]) as u64
+				desc.rep7_ptr = (&rep7[0]) as u64
+			end
+			desc.tier_id = tid
+			desc.facade_id = fid
+			desc.qflags = qf
+			desc.start_ip = out_pos as u32
+
+			if not _decode_one_quantum(&desc) then
+				return 0, false
+			end
+
+			in_pos = pay_off + clen
+			out_pos += q_raw_len
+		end
+
+		if (flg & FLAG_FRAME_CHECKSUM) ~= 0 then
+			if in_pos + FRAME_CHECKSUM_SIZE > slen then
+				return 0, false
+			end
+			local h64: u64 = xxh.xxh3_64(dst as *const u8, uncomp)
+			local want: u32 = (&src[in_pos] as *const u32)[0]
+			if (h64 as u32) ~= want then
+				return 0, false
+			end
+			in_pos += FRAME_CHECKSUM_SIZE
+		end
+
+		if (flg & FLAG_SEEK_TABLE) ~= 0 then
+			local tbl_end: usize = in_pos + ((nq as usize) << 2)
+			local frame_end: usize = tbl_end + SEEK_TRAILER_SIZE
+			if frame_end ~= slen then
+				return 0, false
+			end
+			if ((&src[tbl_end] as *const u32)[0] as u64) ~= nq then
+				return 0, false
+			end
+			if (&src[tbl_end + 4] as *const u32)[0] ~= SEEK_MAGIC then
+				return 0, false
+			end
+			in_pos = frame_end
+		end
+
+		if in_pos ~= slen then
+			return 0, false
+		end
+		return uncomp, true
+	end
+
+	// O(1) random-access single-quantum decompressor via SEEK table.
+	export function decompress_quantum(p: *const CorphishDecParams, q_idx: u32): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local src = p.src as *const u8
+		local slen: usize = p.src_len
+		local dst = p.dst as *u8
+		local dcap: usize = p.dst_cap
+		local scr = p.scratch as *u8
+		local scr_len: usize = p.scratch_len
+		if src == nil then
+			return 0, false
+		end
+
+		local fh: fmt.FrameHeader
+		if not fmt.parse_frame_header(src, slen, &fh) then
+			return 0, false
+		end
+		local flg: u32 = fh.flags as u32
+		local qlog: u32 = fh.quantum_log as u32
+
+		local need_scr: usize = fmt.decompress_scratch_size(qlog)
+		if need_scr == 0 or scr == nil or scr_len < need_scr then
+			return 0, false
+		end
+		local qsize: usize = _qsize_from_qlog(qlog)
+		if qsize == 0 then
+			return 0, false
+		end
+
+		local sinfo: fmt.SeekInfo
+		if not fmt.seek_quantum(src, slen, q_idx, &sinfo) then
+			return 0, false
+		end
+		local qoff: usize = sinfo.quantum_offset as usize
+		local raw_len: usize = sinfo.raw_len as usize
+		if raw_len > dcap or (raw_len ~= 0 and dst == nil) then
+			return 0, false
+		end
+
+		local qh: fmt.QuantumHeader
+		if not fmt.parse_quantum_header(&src[qoff], sinfo.quantum_wire_len as usize, &qh) then
+			return 0, false
+		end
+
+		local fid: u32 = qh.facade_id as u32
+		local tid: u32 = qh.tier_id as u32
+		local qf: u32 = qh.qflags as u32
+		if (flg & FLAG_INDEPENDENT) == 0 then
+			if (qf & (QFLAG_RESET_HISTORY as u32)) == 0 then
+				if q_idx ~= 0 or fid ~= FACADE_NONE then
+					return 0, false
+				end
+			end
+		end
+
+		local clen: usize = qh.comp_len as usize
+		local pay_off: usize = qoff + QUANTUM_HEADER_SIZE
+		if (flg & FLAG_QUANTUM_CRC) ~= 0 then
+			pay_off += QUANTUM_CRC_SIZE
+		end
+		if (pay_off - qoff) + clen ~= (sinfo.quantum_wire_len as usize) then
+			return 0, false
+		end
+
+		if tid == TIER_RAW then
+			if clen ~= raw_len then return 0, false end
+		elseif tid == TIER_RLE then
+			if clen ~= 1 then return 0, false end
+		else
+			if clen > qsize + 64 then return 0, false end
+		end
+
+		if (flg & FLAG_QUANTUM_CRC) ~= 0 then
+			local crc: u32 = crc32c.update(0, &src[qoff], QUANTUM_HEADER_SIZE)
+			crc = crc32c.update(crc, &src[pay_off], clen)
+			local want: u32 = (&src[qoff + QUANTUM_HEADER_SIZE] as *const u32)[0]
+			if crc ~= want then
+				return 0, false
+			end
+		end
+
+		local desc: _DecQDesc
+		desc.pay_ptr = (&src[pay_off]) as u64
+		desc.comp_len = clen
+		desc.dst_ptr = p.dst
+		desc.raw_len = raw_len
+		desc.scratch = p.scratch
+		desc.scratch_len = scr_len
+		desc.hist_base = p.dst
+		desc.hist_pos = 0
+		desc.rep3_ptr = 0
+		desc.rep7_ptr = 0
+		desc.tier_id = tid
+		desc.facade_id = fid
+		desc.qflags = qf
+		desc.start_ip = ((q_idx as usize) * qsize) as u32
+
+		if not _decode_one_quantum(&desc) then
+			return 0, false
+		end
+		return raw_len, true
+	end
+
+end

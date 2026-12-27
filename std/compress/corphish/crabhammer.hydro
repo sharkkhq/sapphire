@@ -1,0 +1,1846 @@
+// std/compress/corphish/crabhammer.hydro — Layer 1: Corphish Tier 5 (CrabHammer) Max-Ratio Planar LZ
+// Dependencies: std/compress/corphish/format.asm, std/compress/corphish/entropy.asm
+// Freestanding, zero OS/syscalls, 0 bytes on import, --no-simd, pin-safe.
+
+module_version 1, 0, 0
+
+import "std/compress/corphish/format.asm" as fmt
+import "std/compress/corphish/entropy.asm" as ent
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+export const MAX_WINDOW: usize = fmt.MAX_WINDOW
+export const MIN_MATCH: usize = 3
+export const NUM_REPS: usize = 7
+export const MAX_CTX: usize = 8
+export const ENT_MODES_ALL: u32 = 31
+
+export const QFLAG_SUB_LITERAL: u32 = fmt.QFLAG_SUB_LITERAL as u32
+export const QFLAG_CTX_SHIFT: u32 = 1
+export const QFLAG_CTX_MASK: u32 = 14
+export const QFLAG_OVERRIDE: u32 = 256
+
+export const OPT_HORIZON: usize = 4096
+export const DP_NODE_SIZE: usize = 48
+export const DP_TABLE_BYTES: usize = 196608
+export const DP_PATH_BYTES: usize = 65536
+export const DP_INF_COST: u32 = 0x3FFFFFFF
+
+export const HASH_BITS: usize = 15
+export const HASH_SIZE: usize = 32768
+export const HASH_MASK: usize = 32767
+export const HASH_BYTES: usize = 131072
+export const HASH_MULT: u32 = 0x9E3779B1
+
+export const CHAIN_SIZE: usize = 65536
+export const CHAIN_MASK: usize = 65535
+export const CHAIN_BYTES: usize = 262144
+
+export const ENC_OFF_HEAD: usize = 0
+export const ENC_OFF_PREV: usize = 131072
+export const ENC_OFF_DP: usize = 393216
+export const ENC_OFF_PATH: usize = 589824
+export const ENC_OFF_STATS: usize = 655360
+export const ENC_FIXED_END: usize = 679936
+export const ENC_SCRATCH_BASE: usize = 698368
+
+const STATS_TOK_COST: usize = 0
+const STATS_LIT_COST: usize = 512
+const STATS_OFFLO_COST: usize = 4608
+const STATS_OFFHI_COST: usize = 5120
+const STATS_LITEX_COST: usize = 5632
+const STATS_MLEX_COST: usize = 6144
+const STATS_TOK_CNT: usize = 6656
+const STATS_LIT_CNT: usize = 7680
+const STATS_OFFLO_CNT: usize = 15872
+const STATS_OFFHI_CNT: usize = 16896
+const STATS_LITEX_CNT: usize = 17920
+const STATS_MLEX_CNT: usize = 18944
+const STATS_TOTALS: usize = 19968
+const STATS_BYTES: usize = 20480
+
+export const DEC_ENT_SCRATCH: usize = 16384
+export const DEC_FIXED_OVERHEAD: usize = 17408
+export const FAST_EXTRA_U16_MAX: usize = 65790
+
+// ============================================================================
+// Public Structs (layout=c)
+// ============================================================================
+
+export struct CrabHammerParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+	hist_base: u64
+	hist_pos: usize
+	rep_ptr: u64
+	effort: u32
+	qflags: u32
+	qflags_out: u64
+end
+const assert(sizeof(CrabHammerParams) == 88)
+const assert(offsetof(CrabHammerParams, src_len) == 8)
+const assert(offsetof(CrabHammerParams, dst) == 16)
+const assert(offsetof(CrabHammerParams, dst_cap) == 24)
+const assert(offsetof(CrabHammerParams, scratch) == 32)
+const assert(offsetof(CrabHammerParams, scratch_len) == 40)
+const assert(offsetof(CrabHammerParams, hist_base) == 48)
+const assert(offsetof(CrabHammerParams, hist_pos) == 56)
+const assert(offsetof(CrabHammerParams, rep_ptr) == 64)
+const assert(offsetof(CrabHammerParams, effort) == 72)
+const assert(offsetof(CrabHammerParams, qflags) == 76)
+const assert(offsetof(CrabHammerParams, qflags_out) == 80)
+
+// ============================================================================
+// Internal Structs (layout=c)
+// ============================================================================
+
+struct _DpNode
+	cost: u32
+	prev_pos: u32
+	match_len: u32
+	match_off: u32
+	lit_run: u16
+	off_code: u8
+	_pad: u8
+	rep: [7]u32
+end
+const assert(sizeof(_DpNode) == 48)
+
+struct _PathStep
+	mstart: u32
+	mlen: u32
+	moff: u32
+	off_code: u32
+end
+const assert(sizeof(_PathStep) == 16)
+
+struct _EncState
+	src: *const u8
+	src_len: usize
+	dst: *u8
+	dst_cap: usize
+	scratch: *u8
+	hist_base: *const u8
+	hist_pos: usize
+	tok_buf: *u8
+	lit_val_buf: *u8
+	lit_cid_buf: *u8
+	lit_pack_buf: *u8
+	off_lo_buf: *u8
+	off_hi_buf: *u8
+	off_ext_buf: *u8
+	lit_ex_buf: *u8
+	ml_ex_buf: *u8
+	ent_scr: *u8
+	tok_len: usize
+	lit_total: usize
+	off_len: usize
+	off_ext_len: usize
+	lit_ex_len: usize
+	ml_ex_len: usize
+	tok_cap: usize
+	off_ext_cap: usize
+	lit_cap: usize
+	ent_scr_len: usize
+	anchor: usize
+	rep: [7]u32
+	ctx_mode: u32
+	sub_lit: u32
+	num_ctx: u32
+	effort: u32
+	count_only: u32
+	init_rep: [7]u32
+end
+
+struct _DecCtx
+	src: *const u8
+	spos: usize
+	slen: usize
+	ent_scr: *u8
+	arena: *u8
+	arena_used: usize
+	arena_cap: usize
+end
+
+// ============================================================================
+// Code Region
+// ============================================================================
+
+region text
+
+	// Returns required encoder scratch size in bytes: 698368 + 10 * max_q_len.
+	export function enc_scratch_size(max_q_len: usize): usize
+		return ENC_SCRATCH_BASE + max_q_len * 10
+	end
+
+	// Returns required decoder scratch size in bytes: 2 * max_q_len + 17408.
+	export function dec_scratch_size(max_q_len: usize): usize
+		return (max_q_len << 1) + DEC_FIXED_OVERHEAD
+	end
+
+	function _ctx_count(mode: u32): u32
+		if mode == 0 then return 1
+		elseif mode == 1 then return 2
+		elseif mode == 2 then return 4
+		elseif mode == 3 then return 8
+		elseif mode == 4 then return 4
+		elseif mode == 5 then return 8
+		end
+		return 0
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, len: usize)
+		local i: usize = 0
+		local lim: usize = len & (~(7 as usize))
+		while i < lim do
+			local d64 = &dst[i] as *u64
+			d64[0] = (&src[i] as *const u64)[0]
+			i += 8
+		end
+		while i < len do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _copy_match(dst: *u8, m_src: *const u8, off: usize, ml: usize)
+		local i: usize = 0
+		if off >= 8 then
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = (&m_src[i] as *const u64)[0]
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		elseif off == 1 then
+			local b: u8 = m_src[0]
+			local w: u64 = (b as u64) * 0x0101010101010101
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = b
+				i += 1
+			end
+		elseif off == 2 then
+			local v16: u64 = (m_src as *const u16)[0] as u64
+			local w: u64 = v16 | (v16 << 16)
+			w = w | (w << 32)
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		elseif off == 4 then
+			local v32: u64 = (m_src as *const u32)[0] as u64
+			local w: u64 = v32 | (v32 << 32)
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		else
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		end
+	end
+
+	function _read_uleb(src: *const u8, pos: usize, slen: usize): (usize, usize)
+		local acc: usize = 0
+		local sh: usize = 0
+		while sh < 28 do
+			if pos >= slen then
+				return 0, 0
+			end
+			local b: u8 = src[pos]
+			pos += 1
+			if sh ~= 0 and b == 0 then
+				return 0, 0
+			end
+			acc = acc | (((b & 127) as usize) << sh)
+			if (b & 128) == 0 then
+				return acc, pos
+			end
+			sh += 7
+		end
+		return 0, 0
+	end
+
+	function _write_uleb(dst: *u8, pos: usize, cap: usize, val: usize): usize
+		if val > 268435455 then
+			return 0
+		end
+		while true do
+			if pos >= cap then
+				return 0
+			end
+			local b: u8 = (val & 127) as u8
+			val >>= 7
+			if val ~= 0 then
+				b = b | 128
+			end
+			dst[pos] = b
+			pos += 1
+			if val == 0 then
+				return pos
+			end
+		end
+		return 0
+	end
+
+	function _read_fast_extra(buf: *const u8, pos: usize, blen: usize): (usize, usize)
+		if pos >= blen then
+			return 0, 0
+		end
+		local b: usize = buf[pos] as usize
+		pos += 1
+		if b < 254 then
+			return b, pos
+		elseif b == 254 then
+			if blen - pos < 2 then
+				return 0, 0
+			end
+			local v: usize = ((&buf[pos] as *const u16)[0] as usize) + 254
+			return v, pos + 2
+		end
+		if blen - pos < 4 then
+			return 0, 0
+		end
+		local v: usize = (&buf[pos] as *const u32)[0] as usize
+		if v < FAST_EXTRA_U16_MAX then
+			return 0, 0
+		end
+		return v, pos + 4
+	end
+
+	function _write_fast_extra(buf: *u8, pos: usize, cap: usize, val: usize): usize
+		if val < 254 then
+			if pos >= cap then return 0 end
+			buf[pos] = val as u8
+			return pos + 1
+		elseif val < FAST_EXTRA_U16_MAX then
+			if cap - pos < 3 then return 0 end
+			buf[pos] = 254
+			local d16 = &buf[pos + 1] as *u16
+			d16[0] = (val - 254) as u16
+			return pos + 3
+		end
+		if cap - pos < 5 then return 0 end
+		buf[pos] = 255
+		local d32 = &buf[pos + 1] as *u32
+		d32[0] = val as u32
+		return pos + 5
+	end
+
+	function _log2_q6(x: usize): usize
+		if x <= 1 then
+			return 0
+		end
+		local sh: usize = 6
+		if x < 64 then
+			while x < 64 do
+				x <<= 1
+				sh -= 1
+			end
+		else
+			while x >= 128 do
+				x >>= 1
+				sh += 1
+			end
+		end
+		return (sh << 6) + (x & 63)
+	end
+
+	function _build_prices(cnt: *const u32, cost: *u16, tot: usize)
+		if tot == 0 then
+			local i: usize = 0
+			while i < 256 do
+				cost[i] = 512
+				i += 1
+			end
+			return
+		end
+		local tot_log: usize = _log2_q6(tot + 1)
+		local i: usize = 0
+		while i < 256 do
+			local c: usize = cnt[i] as usize
+			if c == 0 then c = 1 end
+			local lc: usize = _log2_q6(c)
+			local v: usize = 1
+			if tot_log > lc then
+				v = tot_log - lc
+			end
+			if v > 1024 then
+				v = 1024
+			end
+			cost[i] = v as u16
+			i += 1
+		end
+	end
+
+	function _match_len(p1: *const u8, p2: *const u8, mlen: usize): usize
+		local cnt: usize = 0
+		while mlen - cnt >= 8 do
+			local diff: u64 = (&p1[cnt] as *const u64)[0] ^ (&p2[cnt] as *const u64)[0]
+			if diff ~= 0 then
+				return cnt + ((ctz64(diff) as usize) >> 3)
+			end
+			cnt += 8
+		end
+		while cnt < mlen and p1[cnt] == p2[cnt] do
+			cnt += 1
+		end
+		return cnt
+	end
+
+	function _reset_mf(st: *_EncState)
+		local head = st.scratch as *u32
+		local prev = &st.scratch[ENC_OFF_PREV] as *u32
+		local head64 = head as *u64
+		local i: usize = 0
+		while i < HASH_BYTES / 8 do
+			head64[i] = 0
+			i += 1
+		end
+
+		local hpos: usize = st.hist_pos
+		if hpos > 0 and st.src_len >= 3 then
+			local hbase = st.hist_base
+			local pos: usize = 0
+			if hpos > 262144 then
+				pos = hpos - 262144
+			end
+			while pos < hpos do
+				local cur3: u32 = (&hbase[pos] as *const u32)[0] & 0xFFFFFF
+				local h: usize = (((cur3 * HASH_MULT) >> 17) as usize) & HASH_MASK
+				local old: u32 = head[h]
+				head[h] = (pos + 1) as u32
+				prev[pos & CHAIN_MASK] = old
+				pos += 1
+			end
+		end
+	end
+
+	function _compute_ctx(ctx_mode: u32, qpos: usize, hbase: *const u8, abs_pos: usize): usize
+		if ctx_mode == 0 then
+			return 0
+		elseif ctx_mode == 1 then
+			return qpos & 1
+		elseif ctx_mode == 2 then
+			return qpos & 3
+		elseif ctx_mode == 3 then
+			return qpos & 7
+		elseif ctx_mode == 4 then
+			if abs_pos > 0 then
+				return (hbase[abs_pos - 1] >> 6) as usize
+			end
+			return 0
+		end
+		if abs_pos > 0 then
+			return (hbase[abs_pos - 1] >> 5) as usize
+		end
+		return 0
+	end
+
+	function _emit_literals(st: *_EncState, start_pos: usize, end_pos: usize): bool
+		local stats = &st.scratch[ENC_OFF_STATS]
+		local lit_cnt = &stats[STATS_LIT_CNT] as *u32
+		local totals = &stats[STATS_TOTALS] as *u32
+		local hbase = st.hist_base
+		local hpos: usize = st.hist_pos
+		local rep0: usize = st.rep[0] as usize
+		local ctx_mode: u32 = st.ctx_mode
+		local sub_lit: u32 = st.sub_lit
+		local cnt_only: bool = st.count_only ~= 0
+
+		local pos: usize = start_pos
+		while pos < end_pos do
+			local abs_p: usize = hpos + pos
+			local lit_b: u8 = hbase[abs_p]
+			local cid: usize = _compute_ctx(ctx_mode, pos, hbase, abs_p)
+			if sub_lit ~= 0 and abs_p >= rep0 then
+				lit_b = (lit_b - hbase[abs_p - rep0]) as u8
+			end
+			local cidx: usize = (cid << 8) + (lit_b as usize)
+			lit_cnt[cidx] = lit_cnt[cidx] + 1
+			totals[8 + cid] = totals[8 + cid] + 1
+
+			if not cnt_only then
+				if st.lit_total >= st.lit_cap then
+					return false
+				end
+				st.lit_val_buf[st.lit_total] = lit_b
+				st.lit_cid_buf[st.lit_total] = cid as u8
+				st.lit_total += 1
+			end
+			pos += 1
+		end
+		return true
+	end
+
+	function _emit_token(st: *_EncState, mstart: usize, mlen: usize, off_code: u32, moff: u32): bool
+		local lit_len: usize = mstart - st.anchor
+		if not _emit_literals(st, st.anchor, mstart) then
+			return false
+		end
+
+		local stats = &st.scratch[ENC_OFF_STATS]
+		local tok_cnt = &stats[STATS_TOK_CNT] as *u32
+		local offlo_cnt = &stats[STATS_OFFLO_CNT] as *u32
+		local offhi_cnt = &stats[STATS_OFFHI_CNT] as *u32
+		local litex_cnt = &stats[STATS_LITEX_CNT] as *u32
+		local mlex_cnt = &stats[STATS_MLEX_CNT] as *u32
+		local totals = &stats[STATS_TOTALS] as *u32
+		local cnt_only: bool = st.count_only ~= 0
+
+		local lit_code: usize = lit_len
+		if lit_code >= 3 then lit_code = 3 end
+		local ml_code: usize = 7
+		if mlen < 9 then ml_code = mlen - 2 end
+		local tok: usize = (lit_code << 6) | (ml_code << 3) | (off_code as usize)
+		tok_cnt[tok] = tok_cnt[tok] + 1
+		totals[0] = totals[0] + 1
+
+		if not cnt_only then
+			if st.tok_len >= st.tok_cap then return false end
+			st.tok_buf[st.tok_len] = tok as u8
+			st.tok_len += 1
+		end
+
+		if lit_len >= 3 then
+			local ex: usize = lit_len - 3
+			local sym: usize = ex
+			if ex >= FAST_EXTRA_U16_MAX then
+				sym = 255
+			elseif ex >= 254 then
+				sym = 254
+			end
+			litex_cnt[sym] = litex_cnt[sym] + 1
+			totals[3] = totals[3] + 1
+			if not cnt_only then
+				local np: usize = _write_fast_extra(st.lit_ex_buf, st.lit_ex_len, st.tok_cap, ex)
+				if np == 0 then return false end
+				st.lit_ex_len = np
+			end
+		end
+
+		if mlen >= 9 then
+			local ex: usize = mlen - 9
+			local sym: usize = ex
+			if ex >= FAST_EXTRA_U16_MAX then
+				sym = 255
+			elseif ex >= 254 then
+				sym = 254
+			end
+			mlex_cnt[sym] = mlex_cnt[sym] + 1
+			totals[4] = totals[4] + 1
+			if not cnt_only then
+				local np: usize = _write_fast_extra(st.ml_ex_buf, st.ml_ex_len, st.tok_cap, ex)
+				if np == 0 then return false end
+				st.ml_ex_len = np
+			end
+		end
+
+		if off_code == 7 then
+			local lo: usize = (moff & 255) as usize
+			local hi_full: usize = (moff >> 8) as usize
+			local hi: usize = 0
+			local ext_kind: usize = 0
+			if hi_full < 240 then
+				hi = hi_full
+			elseif hi_full < 4080 then
+				hi = 240 + ((hi_full - 240) >> 8)
+				ext_kind = 1
+			else
+				hi = 255
+				ext_kind = 2
+			end
+			offlo_cnt[lo] = offlo_cnt[lo] + 1
+			offhi_cnt[hi] = offhi_cnt[hi] + 1
+			totals[1] = totals[1] + 1
+			totals[2] = totals[2] + 1
+
+			if not cnt_only then
+				if st.off_len >= st.tok_cap then return false end
+				st.off_lo_buf[st.off_len] = lo as u8
+				st.off_hi_buf[st.off_len] = hi as u8
+				st.off_len += 1
+				if ext_kind == 1 then
+					if st.off_ext_len >= st.off_ext_cap then return false end
+					st.off_ext_buf[st.off_ext_len] = ((hi_full - 240) & 255) as u8
+					st.off_ext_len += 1
+				elseif ext_kind == 2 then
+					if st.off_ext_cap - st.off_ext_len < 2 then return false end
+					local d16 = &st.off_ext_buf[st.off_ext_len] as *u16
+					d16[0] = (hi_full - 4080) as u16
+					st.off_ext_len += 2
+				end
+			end
+		end
+
+		// LRU move-to-front update of st.rep[0..6]
+		if off_code ~= 0 then
+			local k: usize = off_code as usize
+			if k == 7 then k = 6 end
+			while k > 0 do
+				st.rep[k] = st.rep[k - 1]
+				k -= 1
+			end
+			st.rep[0] = moff
+		end
+
+		st.anchor = mstart + mlen
+		return true
+	end
+
+	function _emit_final_lits(st: *_EncState): bool
+		if st.anchor >= st.src_len then
+			return true
+		end
+		local lit_len: usize = st.src_len - st.anchor
+		if not _emit_literals(st, st.anchor, st.src_len) then
+			return false
+		end
+
+		local stats = &st.scratch[ENC_OFF_STATS]
+		local tok_cnt = &stats[STATS_TOK_CNT] as *u32
+		local litex_cnt = &stats[STATS_LITEX_CNT] as *u32
+		local totals = &stats[STATS_TOTALS] as *u32
+		local cnt_only: bool = st.count_only ~= 0
+
+		local tok: usize = 192
+		if lit_len < 3 then
+			tok = lit_len << 6
+		end
+		tok_cnt[tok] = tok_cnt[tok] + 1
+		totals[0] = totals[0] + 1
+
+		if not cnt_only then
+			if st.tok_len >= st.tok_cap then return false end
+			st.tok_buf[st.tok_len] = tok as u8
+			st.tok_len += 1
+		end
+
+		if lit_len >= 3 then
+			local ex: usize = lit_len - 3
+			local sym: usize = ex
+			if ex >= FAST_EXTRA_U16_MAX then
+				sym = 255
+			elseif ex >= 254 then
+				sym = 254
+			end
+			litex_cnt[sym] = litex_cnt[sym] + 1
+			totals[3] = totals[3] + 1
+			if not cnt_only then
+				local np: usize = _write_fast_extra(st.lit_ex_buf, st.lit_ex_len, st.tok_cap, ex)
+				if np == 0 then return false end
+				st.lit_ex_len = np
+			end
+		end
+
+		st.anchor = st.src_len
+		return true
+	end
+
+	function _rebuild_all_prices(st: *_EncState)
+		local stats = &st.scratch[ENC_OFF_STATS]
+		local totals = &stats[STATS_TOTALS] as *const u32
+		_build_prices(&stats[STATS_TOK_CNT] as *const u32, &stats[STATS_TOK_COST] as *u16, totals[0] as usize)
+		_build_prices(&stats[STATS_OFFLO_CNT] as *const u32, &stats[STATS_OFFLO_COST] as *u16, totals[1] as usize)
+		_build_prices(&stats[STATS_OFFHI_CNT] as *const u32, &stats[STATS_OFFHI_COST] as *u16, totals[2] as usize)
+		_build_prices(&stats[STATS_LITEX_CNT] as *const u32, &stats[STATS_LITEX_COST] as *u16, totals[3] as usize)
+		_build_prices(&stats[STATS_MLEX_CNT] as *const u32, &stats[STATS_MLEX_COST] as *u16, totals[4] as usize)
+		local c: usize = 0
+		local nctx: usize = st.num_ctx as usize
+		while c < nctx do
+			_build_prices(&stats[STATS_LIT_CNT + (c << 10)] as *const u32, &stats[STATS_LIT_COST + (c << 9)] as *u16, totals[8 + c] as usize)
+			c += 1
+		end
+	end
+
+	function _prepass_and_probe(st: *_EncState, auto_probe: bool)
+		local slen: usize = st.src_len
+		local hbase = st.hist_base
+		local hpos: usize = st.hist_pos
+		local head = st.scratch as *u32
+		local prev = &st.scratch[ENC_OFF_PREV] as *u32
+		local stats = &st.scratch[ENC_OFF_STATS]
+
+		local z64 = &stats[STATS_TOK_CNT] as *u64
+		local zi: usize = 0
+		while zi < (STATS_BYTES - STATS_TOK_CNT) / 8 do
+			z64[zi] = 0
+			zi += 1
+		end
+
+		local k: usize = 0
+		while k < 7 do
+			st.rep[k] = st.init_rep[k]
+			k += 1
+		end
+		_reset_mf(st)
+
+		local tok_cnt = &stats[STATS_TOK_CNT] as *u32
+		local offlo_cnt = &stats[STATS_OFFLO_CNT] as *u32
+		local offhi_cnt = &stats[STATS_OFFHI_CNT] as *u32
+		local totals = &stats[STATS_TOTALS] as *u32
+
+		local pos: usize = 0
+		local anchor: usize = 0
+		local num_lits: usize = 0
+
+		while pos + 3 <= slen do
+			local abs_p: usize = hpos + pos
+			local rem: usize = slen - pos
+			local cur_p = &hbase[abs_p]
+			local best_ml: usize = 0
+			local best_off: usize = 0
+			local best_oc: usize = 0
+
+			// Check rep[0..6]
+			k = 0
+			while k < 7 do
+				local roff: usize = st.rep[k] as usize
+				if roff >= 1 and roff <= abs_p and roff <= MAX_WINDOW then
+					local cand_p = &hbase[abs_p - roff]
+					if cand_p[0] == cur_p[0] and cand_p[1] == cur_p[1] and cand_p[2] == cur_p[2] then
+						local ml: usize = _match_len(cur_p, cand_p, rem)
+						if ml > best_ml then
+							best_ml = ml
+							best_off = roff
+							best_oc = k
+						end
+					end
+				end
+				k += 1
+			end
+
+			// Hash lookup & insert
+			local cur3: u32 = (cur_p[0] as u32) | ((cur_p[1] as u32) << 8) | ((cur_p[2] as u32) << 16)
+			local h: usize = (((cur3 * HASH_MULT) >> 17) as usize) & HASH_MASK
+			local cand: u32 = head[h]
+			head[h] = (abs_p + 1) as u32
+			prev[abs_p & CHAIN_MASK] = cand
+
+			if best_ml < 32 then
+				local step: usize = 0
+				while step < 8 and cand ~= 0 do
+					local cpos: usize = (cand - 1) as usize
+					if cpos >= abs_p then break end
+					local dist: usize = abs_p - cpos
+					if dist > MAX_WINDOW then break end
+					local cand_p = &hbase[cpos]
+					if cand_p[0] == cur_p[0] and cand_p[1] == cur_p[1] and cand_p[2] == cur_p[2] then
+						local ml: usize = _match_len(cur_p, cand_p, rem)
+						if ml > best_ml then
+							best_ml = ml
+							best_off = dist
+							best_oc = 7
+						end
+					end
+					if dist >= CHAIN_SIZE then break end
+					cand = prev[cpos & CHAIN_MASK]
+					step += 1
+				end
+			end
+
+			if best_ml < 3 then
+				pos += 1
+				continue
+			end
+
+			// Record literals [anchor .. pos) for probing
+			while anchor < pos do
+				local ap: usize = hpos + anchor
+				local raw_b: u8 = hbase[ap]
+				st.lit_val_buf[num_lits] = raw_b
+				local sub_b: u8 = raw_b
+				local r0: usize = st.rep[0] as usize
+				if ap >= r0 then
+					sub_b = (raw_b - hbase[ap - r0]) as u8
+				end
+				st.lit_cid_buf[num_lits] = sub_b
+				local pack: u8 = (anchor & 7) as u8
+				if ap > 0 then
+					pack = pack | ((hbase[ap - 1] >> 5) << 3)
+				end
+				st.lit_pack_buf[num_lits] = pack
+				num_lits += 1
+				anchor += 1
+			end
+
+			local ml_code: usize = 7
+			if best_ml < 9 then ml_code = best_ml - 2 end
+			local tok: usize = (ml_code << 3) | best_oc
+			tok_cnt[tok] = tok_cnt[tok] + 1
+			totals[0] = totals[0] + 1
+
+			if best_oc == 7 then
+				local lo: usize = best_off & 255
+				local hi_full: usize = best_off >> 8
+				local hi: usize = 255
+				if hi_full < 240 then
+					hi = hi_full
+				elseif hi_full < 4080 then
+					hi = 240 + ((hi_full - 240) >> 8)
+				end
+				offlo_cnt[lo] = offlo_cnt[lo] + 1
+				offhi_cnt[hi] = offhi_cnt[hi] + 1
+				totals[1] = totals[1] + 1
+				totals[2] = totals[2] + 1
+			end
+
+			if best_oc ~= 0 then
+				local rk: usize = best_oc
+				if rk == 7 then rk = 6 end
+				while rk > 0 do
+					st.rep[rk] = st.rep[rk - 1]
+					rk -= 1
+				end
+				st.rep[0] = best_off as u32
+			end
+
+			pos += best_ml
+			anchor = pos
+		end
+
+		// Record trailing literals
+		while anchor < slen do
+			local ap: usize = hpos + anchor
+			local raw_b: u8 = hbase[ap]
+			st.lit_val_buf[num_lits] = raw_b
+			local sub_b: u8 = raw_b
+			local r0: usize = st.rep[0] as usize
+			if ap >= r0 then
+				sub_b = (raw_b - hbase[ap - r0]) as u8
+			end
+			st.lit_cid_buf[num_lits] = sub_b
+			local pack: u8 = (anchor & 7) as u8
+			if ap > 0 then
+				pack = pack | ((hbase[ap - 1] >> 5) << 3)
+			end
+			st.lit_pack_buf[num_lits] = pack
+			num_lits += 1
+			anchor += 1
+		end
+
+		local lit_cnt = &stats[STATS_LIT_CNT] as *u32
+
+		// Auto-probe 12 combinations (sub_lit 0..1 x ctx_mode 0..5)
+		if auto_probe then
+			local best_cm: u32 = 0
+			local best_sl: u32 = 0
+			if num_lits > 0 then
+				local best_score: u64 = (0x3FFFFFFF as u64) << 16
+				local sl: u32 = 0
+				while sl < 2 do
+					local lsrc = st.lit_val_buf
+					if sl ~= 0 then lsrc = st.lit_cid_buf end
+					local cm: u32 = 0
+					while cm < 6 do
+						local nctx: usize = _ctx_count(cm) as usize
+						local lc64 = lit_cnt as *u64
+						local i: usize = 0
+						while i < (nctx << 7) do
+							lc64[i] = 0
+							i += 1
+						end
+						local ctx_tot: [8]usize
+						i = 0
+						while i < 8 do
+							ctx_tot[i] = 0
+							i += 1
+						end
+
+						i = 0
+						while i < num_lits do
+							local pk: usize = st.lit_pack_buf[i] as usize
+							local cid: usize = 0
+							if cm == 1 then cid = pk & 1
+							elseif cm == 2 then cid = pk & 3
+							elseif cm == 3 then cid = pk & 7
+							elseif cm == 4 then cid = (pk >> 4) & 3
+							elseif cm == 5 then cid = (pk >> 3) & 7
+							end
+							ctx_tot[cid] = ctx_tot[cid] + 1
+							local idx: usize = (cid << 8) + (lsrc[i] as usize)
+							lit_cnt[idx] = lit_cnt[idx] + 1
+							i += 1
+						end
+
+						local score: u64 = 0
+						local c: usize = 0
+						while c < nctx do
+							local ct: usize = ctx_tot[c]
+							if ct == 0 then
+								score += 128
+							else
+								local ltot: usize = _log2_q6(ct)
+								score += 1280
+								local s: usize = 0
+								while s < 256 do
+									local cnt_v: usize = lit_cnt[(c << 8) + s] as usize
+									if cnt_v ~= 0 then
+										local lc: usize = _log2_q6(cnt_v)
+										local bits: usize = 1
+										if ltot > lc then bits = ltot - lc end
+										score += (cnt_v as u64) * (bits as u64)
+									end
+									s += 1
+								end
+							end
+							c += 1
+						end
+
+						if score < best_score then
+							best_score = score
+							best_cm = cm
+							best_sl = sl
+						end
+						cm += 1
+					end
+					sl += 1
+				end
+			end
+			st.ctx_mode = best_cm
+			st.num_ctx = _ctx_count(best_cm)
+			st.sub_lit = best_sl
+		end
+
+		// Populate final literal histogram for chosen (ctx_mode, sub_lit)
+		local nctx: usize = st.num_ctx as usize
+		local lc64 = lit_cnt as *u64
+		local i: usize = 0
+		while i < (nctx << 7) do
+			lc64[i] = 0
+			i += 1
+		end
+		i = 0
+		while i < 8 do
+			totals[8 + i] = 0
+			i += 1
+		end
+		local lsrc = st.lit_val_buf
+		if st.sub_lit ~= 0 then lsrc = st.lit_cid_buf end
+		local cm: u32 = st.ctx_mode
+		i = 0
+		while i < num_lits do
+			local pk: usize = st.lit_pack_buf[i] as usize
+			local cid: usize = 0
+			if cm == 1 then cid = pk & 1
+			elseif cm == 2 then cid = pk & 3
+			elseif cm == 3 then cid = pk & 7
+			elseif cm == 4 then cid = (pk >> 4) & 3
+			elseif cm == 5 then cid = (pk >> 3) & 7
+			end
+			totals[8 + cid] = totals[8 + cid] + 1
+			local idx: usize = (cid << 8) + (lsrc[i] as usize)
+			lit_cnt[idx] = lit_cnt[idx] + 1
+			i += 1
+		end
+
+		_rebuild_all_prices(st)
+	end
+
+	function _dp_relax_match(st: *_EncState, i: usize, ml: usize, off_code: u32, moff: u32)
+		local stats = &st.scratch[ENC_OFF_STATS]
+		local dp = &st.scratch[ENC_OFF_DP] as *_DpNode
+		local ni = &dp[i]
+		local nd = &dp[i + ml]
+
+		local tok_cost = &stats[STATS_TOK_COST] as *const u16
+		local offlo_cost = &stats[STATS_OFFLO_COST] as *const u16
+		local offhi_cost = &stats[STATS_OFFHI_COST] as *const u16
+		local litex_cost = &stats[STATS_LITEX_COST] as *const u16
+		local mlex_cost = &stats[STATS_MLEX_COST] as *const u16
+
+		local cost: u32 = ni.cost
+		local lrun: usize = ni.lit_run as usize
+		local lit_code: usize = lrun
+		if lit_code >= 3 then lit_code = 3 end
+		local ml_code: usize = 7
+		if ml < 9 then ml_code = ml - 2 end
+		local tok: usize = (lit_code << 6) | (ml_code << 3) | (off_code as usize)
+		cost += tok_cost[tok] as u32
+
+		if lrun >= 3 then
+			local ex: usize = lrun - 3
+			if ex < 254 then
+				cost += litex_cost[ex] as u32
+			elseif ex < FAST_EXTRA_U16_MAX then
+				cost += (litex_cost[254] as u32) + 1024
+			else
+				cost += (litex_cost[255] as u32) + 2048
+			end
+		end
+
+		if ml >= 9 then
+			local ex: usize = ml - 9
+			if ex < 254 then
+				cost += mlex_cost[ex] as u32
+			elseif ex < FAST_EXTRA_U16_MAX then
+				cost += (mlex_cost[254] as u32) + 1024
+			else
+				cost += (mlex_cost[255] as u32) + 2048
+			end
+		end
+
+		if off_code == 7 then
+			cost += offlo_cost[(moff & 255) as usize] as u32
+			local hi_full: usize = (moff >> 8) as usize
+			if hi_full < 240 then
+				cost += offhi_cost[hi_full] as u32
+			elseif hi_full < 4080 then
+				cost += (offhi_cost[240 + ((hi_full - 240) >> 8)] as u32) + 512
+			else
+				cost += (offhi_cost[255] as u32) + 1024
+			end
+		end
+
+		if cost < nd.cost then
+			nd.cost = cost
+			nd.prev_pos = i as u32
+			nd.match_len = ml as u32
+			nd.match_off = moff
+			nd.lit_run = 0
+			nd.off_code = off_code as u8
+
+			if off_code == 0 then
+				local k: usize = 0
+				while k < 7 do
+					nd.rep[k] = ni.rep[k]
+					k += 1
+				end
+			else
+				local top: usize = off_code as usize
+				if top == 7 then top = 6 end
+				nd.rep[0] = moff
+				local k: usize = 1
+				while k <= top do
+					nd.rep[k] = ni.rep[k - 1]
+					k += 1
+				end
+				k = top + 1
+				while k < 7 do
+					nd.rep[k] = ni.rep[k]
+					k += 1
+				end
+			end
+		end
+	end
+
+	function _dp_chunk(st: *_EncState, cstart: usize, clen: usize, max_depth: usize): bool
+		local head = st.scratch as *u32
+		local prev = &st.scratch[ENC_OFF_PREV] as *u32
+		local dp = &st.scratch[ENC_OFF_DP] as *_DpNode
+		local stats = &st.scratch[ENC_OFF_STATS]
+		local hbase = st.hist_base
+		local hpos: usize = st.hist_pos
+
+		local pos: usize = 0
+		while pos <= clen do
+			dp[pos].cost = DP_INF_COST
+			pos += 1
+		end
+
+		dp[0].cost = 0
+		dp[0].prev_pos = 0
+		dp[0].match_len = 0
+		dp[0].match_off = 0
+		local pend: usize = cstart - st.anchor
+		if pend > 65535 then pend = 65535 end
+		dp[0].lit_run = pend as u16
+		dp[0].off_code = 0
+		local k: usize = 0
+		while k < 7 do
+			dp[0].rep[k] = st.rep[k]
+			k += 1
+		end
+
+		pos = 0
+		while pos < clen do
+			local ni = &dp[pos]
+			local abs_p: usize = hpos + cstart + pos
+
+			if ni.cost < DP_INF_COST then
+				// 1. Literal transition pos -> pos + 1
+				local lit_b: u8 = hbase[abs_p]
+				local cid: usize = _compute_ctx(st.ctx_mode, cstart + pos, hbase, abs_p)
+				if st.sub_lit ~= 0 then
+					local r0: usize = ni.rep[0] as usize
+					if abs_p >= r0 then
+						lit_b = (lit_b - hbase[abs_p - r0]) as u8
+					end
+				end
+				local lcost_tbl = &stats[STATS_LIT_COST + (cid << 9)] as *const u16
+				local lcost: u32 = ni.cost + (lcost_tbl[lit_b as usize] as u32)
+				local nxt = &dp[pos + 1]
+				if lcost < nxt.cost then
+					nxt.cost = lcost
+					nxt.prev_pos = pos as u32
+					nxt.match_len = 0
+					nxt.match_off = 0
+					nxt.off_code = 0
+					local lr: u16 = ni.lit_run
+					if lr < 65535 then lr += 1 end
+					nxt.lit_run = lr
+					k = 0
+					while k < 7 do
+						nxt.rep[k] = ni.rep[k]
+						k += 1
+					end
+				end
+			end
+
+			// Hash insert if >= 3 bytes remain in quantum
+			local qrem: usize = st.src_len - (cstart + pos)
+			local cand: u32 = 0
+			local cur_ptr = &hbase[abs_p]
+			local cur3: u32 = 0
+			if qrem >= 3 then
+				if qrem >= 4 then
+					cur3 = (cur_ptr as *const u32)[0] & 0xFFFFFF
+				else
+					cur3 = ((cur_ptr as *const u16)[0] as u32) | ((cur_ptr[2] as u32) << 16)
+				end
+				local h: usize = (((cur3 * HASH_MULT) >> 17) as usize) & HASH_MASK
+				cand = head[h]
+				head[h] = (abs_p + 1) as u32
+				prev[abs_p & CHAIN_MASK] = cand
+			end
+
+			local max_ml: usize = clen - pos
+			if ni.cost < DP_INF_COST and max_ml >= 3 then
+				// 2. Repeat-offset matches (k = 0..6)
+				k = 0
+				while k < 7 do
+					local roff: usize = ni.rep[k] as usize
+					if roff >= 1 and roff <= abs_p and roff <= MAX_WINDOW then
+						local cand_p = &hbase[abs_p - roff]
+						local c3: u32 = 0
+						if max_ml >= 4 then
+							c3 = (cand_p as *const u32)[0] & 0xFFFFFF
+						else
+							c3 = ((cand_p as *const u16)[0] as u32) | ((cand_p[2] as u32) << 16)
+						end
+						if c3 == cur3 then
+							local ml: usize = _match_len(cur_ptr, cand_p, max_ml)
+							_dp_relax_match(st, pos, ml, k as u32, roff as u32)
+							if ml > 3 then
+								_dp_relax_match(st, pos, 3, k as u32, roff as u32)
+							end
+						end
+					end
+					k += 1
+				end
+
+				// 3. Hash-chain explicit matches with 4-byte end + 3-byte start pre-filter
+				local best_ml: usize = 2
+				local cur_end4: u32 = 0
+				local step: usize = 0
+				while step < max_depth and cand ~= 0 do
+					local cpos: usize = (cand - 1) as usize
+					if cpos >= abs_p then break end
+					local dist: usize = abs_p - cpos
+					if dist > MAX_WINDOW then break end
+					local cand_p = &hbase[cpos]
+
+					local pass: bool = true
+					if best_ml >= 3 then
+						if (&cand_p[best_ml - 3] as *const u32)[0] ~= cur_end4 then
+							pass = false
+						end
+					end
+					if pass then
+						local c3: u32 = 0
+						if max_ml >= 4 then
+							c3 = (cand_p as *const u32)[0] & 0xFFFFFF
+						else
+							c3 = ((cand_p as *const u16)[0] as u32) | ((cand_p[2] as u32) << 16)
+						end
+						if c3 == cur3 then
+							local ml: usize = _match_len(cur_ptr, cand_p, max_ml)
+							if ml > best_ml then
+								best_ml = ml
+								_dp_relax_match(st, pos, ml, 7, dist as u32)
+								if best_ml >= 256 or best_ml >= max_ml then
+									break
+								end
+								cur_end4 = (&cur_ptr[best_ml - 3] as *const u32)[0]
+							end
+						end
+					end
+
+					if dist >= CHAIN_SIZE then break end
+					cand = prev[cpos & CHAIN_MASK]
+					step += 1
+				end
+			end
+
+			pos += 1
+		end
+
+		// Backward trace from node[clen] -> node[0] into ENC_OFF_PATH
+		local path = &st.scratch[ENC_OFF_PATH] as *_PathStep
+		local nsteps: usize = 0
+		pos = clen
+		while pos > 0 do
+			local nd = &dp[pos]
+			local prev_p: usize = nd.prev_pos as usize
+			if nd.match_len >= 3 then
+				path[nsteps].mstart = (cstart + prev_p) as u32
+				path[nsteps].mlen = nd.match_len
+				path[nsteps].moff = nd.match_off
+				path[nsteps].off_code = nd.off_code as u32
+				nsteps += 1
+			end
+			pos = prev_p
+		end
+
+		// Replay path forward
+		while nsteps > 0 do
+			nsteps -= 1
+			if not _emit_token(st, path[nsteps].mstart as usize, path[nsteps].mlen as usize, path[nsteps].off_code, path[nsteps].moff) then
+				return false
+			end
+		end
+		return true
+	end
+
+	function _run_dp_pass(st: *_EncState, depth: usize, cnt_only: u32): bool
+		st.count_only = cnt_only
+		st.tok_len = 0
+		st.lit_total = 0
+		st.off_len = 0
+		st.off_ext_len = 0
+		st.lit_ex_len = 0
+		st.ml_ex_len = 0
+		st.anchor = 0
+
+		local k: usize = 0
+		while k < 7 do
+			st.rep[k] = st.init_rep[k]
+			k += 1
+		end
+
+		local stats = &st.scratch[ENC_OFF_STATS]
+		local z64 = &stats[STATS_TOK_CNT] as *u64
+		local zi: usize = 0
+		while zi < (STATS_BYTES - STATS_TOK_CNT) / 8 do
+			z64[zi] = 0
+			zi += 1
+		end
+
+		_reset_mf(st)
+
+		local cstart: usize = 0
+		while cstart < st.src_len do
+			local clen: usize = st.src_len - cstart
+			if clen > 4095 then clen = 4095 end
+			if not _dp_chunk(st, cstart, clen, depth) then
+				return false
+			end
+			cstart += 4095
+		end
+		return _emit_final_lits(st)
+	end
+
+	function _enc_sub(src: *const u8, slen: usize, dst: *u8, dcap: usize, ent_scr: *u8, ent_scr_len: usize): (usize, bool)
+		local ep: ent.EntropyEncParams
+		ep.src = src as u64
+		ep.src_len = slen
+		ep.dst = dst as u64
+		ep.dst_cap = dcap
+		ep.scratch = ent_scr as u64
+		ep.scratch_len = ent_scr_len
+		ep.allowed_modes = ENT_MODES_ALL
+		ep._pad = 0
+		local n, ok = ent.encode_best(&ep)
+		return n, ok
+	end
+
+	function _flush_streams(st: *_EncState): (usize, bool)
+		local dst = st.dst
+		local dcap: usize = st.dst_cap
+		local op: usize = 0
+		local nctx: usize = st.num_ctx as usize
+
+		// 1. tokens
+		local n0, ok0 = _enc_sub(st.tok_buf, st.tok_len, &dst[op], dcap - op, st.ent_scr, st.ent_scr_len)
+		if not ok0 then return 0, false end
+		op += n0
+
+		// 2. Scatter literals into lit_pack_buf by context id 0..num_ctx-1
+		local ctx_cnt: [8]usize
+		local ctx_off: [8]usize
+		local ctx_cur: [8]usize
+		local i: usize = 0
+		while i < 8 do
+			ctx_cnt[i] = 0
+			ctx_off[i] = 0
+			ctx_cur[i] = 0
+			i += 1
+		end
+
+		i = 0
+		while i < st.lit_total do
+			local c: usize = st.lit_cid_buf[i] as usize
+			ctx_cnt[c] = ctx_cnt[c] + 1
+			i += 1
+		end
+
+		local acc: usize = 0
+		i = 0
+		while i < nctx do
+			ctx_off[i] = acc
+			ctx_cur[i] = acc
+			acc += ctx_cnt[i]
+			i += 1
+		end
+
+		i = 0
+		while i < st.lit_total do
+			local c: usize = st.lit_cid_buf[i] as usize
+			local p: usize = ctx_cur[c]
+			ctx_cur[c] = p + 1
+			st.lit_pack_buf[p] = st.lit_val_buf[i]
+			i += 1
+		end
+
+		i = 0
+		while i < nctx do
+			local nl, okl = _enc_sub(&st.lit_pack_buf[ctx_off[i]], ctx_cnt[i], &dst[op], dcap - op, st.ent_scr, st.ent_scr_len)
+			if not okl then return 0, false end
+			op += nl
+			i += 1
+		end
+
+		// 3. offsets_lo
+		local n2, ok2 = _enc_sub(st.off_lo_buf, st.off_len, &dst[op], dcap - op, st.ent_scr, st.ent_scr_len)
+		if not ok2 then return 0, false end
+		op += n2
+
+		// 4. offsets_hi
+		local n3, ok3 = _enc_sub(st.off_hi_buf, st.off_len, &dst[op], dcap - op, st.ent_scr, st.ent_scr_len)
+		if not ok3 then return 0, false end
+		op += n3
+
+		// 5. offsets_ext
+		op = _write_uleb(dst, op, dcap, st.off_ext_len)
+		if op == 0 or dcap - op < st.off_ext_len then
+			return 0, false
+		end
+		if st.off_ext_len > 0 then
+			_copy_bytes(&dst[op], st.off_ext_buf, st.off_ext_len)
+			op += st.off_ext_len
+		end
+
+		// 6. lit_extra
+		local n5, ok5 = _enc_sub(st.lit_ex_buf, st.lit_ex_len, &dst[op], dcap - op, st.ent_scr, st.ent_scr_len)
+		if not ok5 then return 0, false end
+		op += n5
+
+		// 7. ml_extra
+		local n6, ok6 = _enc_sub(st.ml_ex_buf, st.ml_ex_len, &dst[op], dcap - op, st.ent_scr, st.ent_scr_len)
+		if not ok6 then return 0, false end
+		op += n6
+
+		return op, true
+	end
+
+	// Compress one quantum using CrabHammer (Tier 5). Returns (comp_len, true) or (0, false).
+	export function encode_quantum(p: *const CrabHammerParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local slen: usize = p.src_len
+		local qfout = p.qflags_out as *u32
+		if slen == 0 then
+			if qfout ~= nil then
+				qfout[0] = 0
+			end
+			return 0, true
+		end
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		local scr = p.scratch as *u8
+		if src == nil or dst == nil or scr == nil or p.scratch_len < enc_scratch_size(slen) then
+			return 0, false
+		end
+
+		local hbase = p.hist_base as *const u8
+		local hpos: usize = p.hist_pos
+		if hbase == nil then
+			hbase = src
+			hpos = 0
+		else
+			if (hbase as usize) + hpos ~= (src as usize) then
+				return 0, false
+			end
+		end
+
+		local st: _EncState
+		st.src = src
+		st.src_len = slen
+		st.dst = dst
+		st.dst_cap = p.dst_cap
+		st.scratch = scr
+		st.hist_base = hbase
+		st.hist_pos = hpos
+
+		local rptr = p.rep_ptr as *u32
+		if rptr == nil then
+			st.init_rep[0] = 1
+			st.init_rep[1] = 4
+			st.init_rep[2] = 8
+			st.init_rep[3] = 12
+			st.init_rep[4] = 16
+			st.init_rep[5] = 24
+			st.init_rep[6] = 32
+		else
+			local k: usize = 0
+			while k < 7 do
+				st.init_rep[k] = rptr[k]
+				k += 1
+			end
+		end
+
+		local off: usize = ENC_FIXED_END
+		local tok_cap: usize = (slen >> 1) + 64
+		st.tok_cap = tok_cap
+		st.tok_buf = &scr[off]
+		off += tok_cap
+		st.off_lo_buf = &scr[off]
+		off += tok_cap
+		st.off_hi_buf = &scr[off]
+		off += tok_cap
+		st.lit_ex_buf = &scr[off]
+		off += tok_cap
+		st.ml_ex_buf = &scr[off]
+		off += tok_cap
+
+		local full_cap: usize = slen + 64
+		st.off_ext_cap = full_cap
+		st.off_ext_buf = &scr[off]
+		off += full_cap
+		st.lit_cap = full_cap
+		st.lit_val_buf = &scr[off]
+		off += full_cap
+		st.lit_cid_buf = &scr[off]
+		off += full_cap
+		st.lit_pack_buf = &scr[off]
+		off += full_cap
+		st.ent_scr = &scr[off]
+		st.ent_scr_len = slen * 3 + 16640
+
+		local eff: u32 = p.effort
+		if eff == 0 then eff = 5
+		elseif eff > 9 then eff = 9
+		end
+		st.effort = eff
+
+		local depth: usize = 128
+		if eff == 1 then depth = 4
+		elseif eff == 2 then depth = 8
+		elseif eff <= 4 then depth = 16
+		elseif eff == 5 then depth = 32
+		elseif eff <= 7 then depth = 64
+		elseif eff == 8 then depth = 96
+		end
+
+		local auto_probe: bool = false
+		if p.qflags == 0 then
+			auto_probe = true
+			st.ctx_mode = 0
+			st.sub_lit = 0
+			st.num_ctx = 1
+		else
+			local cm: u32 = (p.qflags >> 1) & 7
+			if cm > 5 then
+				return 0, false
+			end
+			st.ctx_mode = cm
+			st.sub_lit = p.qflags & 1
+			st.num_ctx = _ctx_count(cm)
+		end
+
+		_prepass_and_probe(&st, auto_probe)
+
+		if eff < 7 then
+			if not _run_dp_pass(&st, depth, 0) then
+				return 0, false
+			end
+		else
+			if not _run_dp_pass(&st, depth, 1) then
+				return 0, false
+			end
+			_rebuild_all_prices(&st)
+			if not _run_dp_pass(&st, depth, 0) then
+				return 0, false
+			end
+		end
+
+		local comp_len, ok = _flush_streams(&st)
+		if not ok then
+			return 0, false
+		end
+
+		if rptr ~= nil then
+			local k: usize = 0
+			while k < 7 do
+				rptr[k] = st.rep[k]
+				k += 1
+			end
+		end
+		if qfout ~= nil then
+			qfout[0] = (st.ctx_mode << 1) | st.sub_lit
+		end
+		return comp_len, true
+	end
+
+	function _dec_sub(dctx: *_DecCtx, max_raw: usize, out_ptr: *u64, out_len: *usize): bool
+		local avail: usize = dctx.arena_cap - dctx.arena_used
+		local lim: usize = max_raw
+		if lim > avail then lim = avail end
+		local arena_dst = &dctx.arena[dctx.arena_used]
+
+		local dp: ent.EntropyDecParams
+		dp.src = (&dctx.src[dctx.spos]) as u64
+		dp.src_len = dctx.slen - dctx.spos
+		dp.dst = arena_dst as u64
+		dp.max_raw_len = lim
+		dp.scratch = dctx.ent_scr as u64
+		dp.scratch_len = DEC_ENT_SCRATCH
+		dp.out_ptr = out_ptr as u64
+		dp.out_raw_len = out_len as u64
+
+		local consumed, ok = ent.decode(&dp)
+		if not ok then return false end
+		dctx.spos += consumed
+		dctx.arena_used += (out_len[0] + 7) & (~(7 as usize))
+		return true
+	end
+
+	// Decompress one CrabHammer (Tier 5) quantum. p.dst_cap must equal exact q_raw_len.
+	export function decode_quantum(p: *const CrabHammerParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local slen: usize = p.src_len
+		local dcap: usize = p.dst_cap
+
+		if (p.qflags & 224) ~= 0 then
+			return 0, false
+		end
+		local ctx_mode: u32 = (p.qflags >> 1) & 7
+		if ctx_mode > 5 then
+			return 0, false
+		end
+
+		if dcap == 0 then
+			if slen == 0 then return 0, true end
+			return 0, false
+		end
+		if slen == 0 then
+			return 0, false
+		end
+
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		local scr = p.scratch as *u8
+		if src == nil or dst == nil or scr == nil or p.scratch_len < dec_scratch_size(dcap) then
+			return 0, false
+		end
+
+		local hbase = p.hist_base as *const u8
+		local hpos: usize = p.hist_pos
+		if hbase == nil then
+			hbase = dst as *const u8
+			hpos = 0
+		else
+			if (hbase as usize) + hpos ~= (dst as usize) then
+				return 0, false
+			end
+		end
+
+		local sub_lit: u32 = p.qflags & 1
+		local num_ctx: usize = _ctx_count(ctx_mode) as usize
+		local rep: [7]u32
+		local rptr = p.rep_ptr as *u32
+		if rptr == nil then
+			rep[0] = 1
+			rep[1] = 4
+			rep[2] = 8
+			rep[3] = 12
+			rep[4] = 16
+			rep[5] = 24
+			rep[6] = 32
+		else
+			local k: usize = 0
+			while k < 7 do
+				local rv: u32 = rptr[k]
+				if rv == 0 or (rv as usize) > MAX_WINDOW then
+					return 0, false
+				end
+				rep[k] = rv
+				k += 1
+			end
+		end
+
+		local dctx: _DecCtx
+		dctx.src = src
+		dctx.spos = 0
+		dctx.slen = slen
+		dctx.ent_scr = scr
+		dctx.arena = &scr[DEC_ENT_SCRATCH]
+		dctx.arena_used = 0
+		dctx.arena_cap = p.scratch_len - DEC_ENT_SCRATCH
+
+		// 1. tokens
+		local tok_addr: u64 = 0
+		local tok_len: usize = 0
+		if not _dec_sub(&dctx, (dcap / 3) + 1, &tok_addr, &tok_len) or tok_len == 0 then
+			return 0, false
+		end
+
+		// 2. literals[0 .. num_ctx - 1]
+		local lit_cur: [8]usize
+		local lit_end: [8]usize
+		local lit_rem: usize = dcap
+		local c: usize = 0
+		while c < num_ctx do
+			local lp: u64 = 0
+			local ll: usize = 0
+			if not _dec_sub(&dctx, lit_rem, &lp, &ll) then
+				return 0, false
+			end
+			lit_cur[c] = lp as usize
+			lit_end[c] = (lp as usize) + ll
+			lit_rem -= ll
+			c += 1
+		end
+
+		// Semantic consistency check: lit_total + 3 * (tok_len - 1) <= dcap
+		if (tok_len - 1) * 3 > lit_rem then
+			return 0, false
+		end
+
+		// 3. offsets_lo
+		local olo_addr: u64 = 0
+		local off_len: usize = 0
+		if not _dec_sub(&dctx, tok_len, &olo_addr, &off_len) then
+			return 0, false
+		end
+
+		// 4. offsets_hi (exact raw_len == off_len)
+		if off_len > dctx.arena_cap - dctx.arena_used then
+			return 0, false
+		end
+		local ohi_addr: u64 = 0
+		local ohi_len: usize = 0
+		if not _dec_sub(&dctx, off_len, &ohi_addr, &ohi_len) or ohi_len ~= off_len then
+			return 0, false
+		end
+
+		// 5. offsets_ext
+		local off_ext_len, next_pos = _read_uleb(src, dctx.spos, slen)
+		if next_pos == 0 or slen - next_pos < off_ext_len or off_ext_len > (off_len << 1) then
+			return 0, false
+		end
+		local off_ext_ptr = &src[next_pos]
+		dctx.spos = next_pos + off_ext_len
+
+		// 6. lit_extra
+		local lit_ex_addr: u64 = 0
+		local lit_ex_len: usize = 0
+		if not _dec_sub(&dctx, dcap + 16, &lit_ex_addr, &lit_ex_len) then
+			return 0, false
+		end
+
+		// 7. ml_extra
+		local ml_ex_addr: u64 = 0
+		local ml_ex_len: usize = 0
+		if not _dec_sub(&dctx, dcap + 16, &ml_ex_addr, &ml_ex_len) then
+			return 0, false
+		end
+
+		if dctx.spos ~= slen then
+			return 0, false
+		end
+
+		local tok_ptr = tok_addr as *const u8
+		local olo_ptr = olo_addr as *const u8
+		local ohi_ptr = ohi_addr as *const u8
+		local lit_ex_ptr = lit_ex_addr as *const u8
+		local ml_ex_ptr = ml_ex_addr as *const u8
+
+		local dpos: usize = 0
+		local tok_idx: usize = 0
+		local off_idx: usize = 0
+		local ext_pos: usize = 0
+		local lit_ex_pos: usize = 0
+		local ml_ex_pos: usize = 0
+
+		while tok_idx < tok_len do
+			local tok: u8 = tok_ptr[tok_idx]
+			tok_idx += 1
+
+			local lit_len: usize = (tok >> 6) as usize
+			local ml_code: usize = ((tok >> 3) & 7) as usize
+			local off_code: usize = (tok & 7) as usize
+
+			if lit_len == 3 then
+				local ex, np = _read_fast_extra(lit_ex_ptr, lit_ex_pos, lit_ex_len)
+				if np == 0 then return 0, false end
+				lit_ex_pos = np
+				lit_len = ex + 3
+			end
+
+			if lit_len > dcap - dpos then
+				return 0, false
+			end
+
+			if lit_len > 0 then
+				if ctx_mode == 0 and sub_lit == 0 then
+					local lcur: usize = lit_cur[0]
+					local lend: usize = lit_end[0]
+					if lit_len > lend - lcur then
+						return 0, false
+					end
+					_copy_bytes(&dst[dpos], lcur as *const u8, lit_len)
+					lit_cur[0] = lcur + lit_len
+					dpos += lit_len
+				else
+					local rem_l: usize = lit_len
+					while rem_l > 0 do
+						local abs_p: usize = hpos + dpos
+						local cid: usize = _compute_ctx(ctx_mode, dpos, hbase, abs_p)
+						local lcur: usize = lit_cur[cid]
+						if lcur >= lit_end[cid] then
+							return 0, false
+						end
+						local b: u8 = (lcur as *const u8)[0]
+						lit_cur[cid] = lcur + 1
+						if sub_lit ~= 0 then
+							local r0: usize = rep[0] as usize
+							if abs_p >= r0 then
+								b = (b + hbase[abs_p - r0]) as u8
+							end
+						end
+						dst[dpos] = b
+						dpos += 1
+						rem_l -= 1
+					end
+				end
+			end
+
+			if ml_code == 0 then
+				if off_code ~= 0 or tok_idx ~= tok_len then
+					return 0, false
+				end
+				break
+			end
+
+			local mlen: usize = 0
+			if ml_code == 7 then
+				local ex, np = _read_fast_extra(ml_ex_ptr, ml_ex_pos, ml_ex_len)
+				if np == 0 then return 0, false end
+				ml_ex_pos = np
+				mlen = ex + 9
+			else
+				mlen = ml_code + 2
+			end
+
+			if mlen > dcap - dpos then
+				return 0, false
+			end
+
+			local moff: usize = 0
+			if off_code < 7 then
+				moff = rep[off_code] as usize
+			else
+				if off_idx >= off_len then return 0, false end
+				local lo: usize = olo_ptr[off_idx] as usize
+				local hi: usize = ohi_ptr[off_idx] as usize
+				off_idx += 1
+				if hi < 240 then
+					moff = (hi << 8) | lo
+				elseif hi <= 254 then
+					if ext_pos >= off_ext_len then return 0, false end
+					local eb: usize = off_ext_ptr[ext_pos] as usize
+					ext_pos += 1
+					moff = ((((hi - 240) << 8) + eb + 240) << 8) | lo
+				else
+					if off_ext_len - ext_pos < 2 then return 0, false end
+					local e16: usize = (&off_ext_ptr[ext_pos] as *const u16)[0] as usize
+					ext_pos += 2
+					moff = ((e16 + 4080) << 8) | lo
+				end
+			end
+
+			if moff == 0 or moff > MAX_WINDOW or moff > hpos + dpos then
+				return 0, false
+			end
+
+			if off_code ~= 0 then
+				local rk: usize = off_code
+				if rk == 7 then rk = 6 end
+				while rk > 0 do
+					rep[rk] = rep[rk - 1]
+					rk -= 1
+				end
+				rep[0] = moff as u32
+			end
+
+			local m_src = &hbase[hpos + dpos - moff]
+			_copy_match(&dst[dpos], m_src, moff, mlen)
+			dpos += mlen
+		end
+
+		if dpos ~= dcap or tok_idx ~= tok_len or off_idx ~= off_len or ext_pos ~= off_ext_len or lit_ex_pos ~= lit_ex_len or ml_ex_pos ~= ml_ex_len then
+			return 0, false
+		end
+		c = 0
+		while c < num_ctx do
+			if lit_cur[c] ~= lit_end[c] then
+				return 0, false
+			end
+			c += 1
+		end
+
+		if rptr ~= nil then
+			local k: usize = 0
+			while k < 7 do
+				rptr[k] = rep[k]
+				k += 1
+			end
+		end
+		return dpos, true
+	end
+
+end

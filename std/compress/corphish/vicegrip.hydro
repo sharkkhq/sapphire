@@ -1,0 +1,1477 @@
+// std/compress/corphish/vicegrip.hydro — Layer 1: Corphish Tier 4 (ViceGrip) Flagship Balanced Planar LZ
+// Dependencies: std/compress/corphish/format.asm, std/compress/corphish/entropy.asm
+// Freestanding, zero OS/syscalls, 0 bytes on import, --no-simd, pin-safe.
+
+module_version 1, 0, 0
+
+import "std/compress/corphish/format.asm" as fmt
+import "std/compress/corphish/entropy.asm" as ent
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+export const VG_ALLOWED_MODES: u32 = 31
+export const VG_HASH_SIZE: usize = 16384
+export const VG_HASH_BYTES: usize = 65536
+export const VG_CHAIN_SIZE: usize = 65536
+export const VG_CHAIN_MASK: usize = 65535
+export const VG_CHAIN_BYTES: usize = 262144
+export const VG_OPT_HORIZON: usize = 4096
+export const VG_OPT_CHUNK_MAX: usize = 4000
+export const VG_DP_BYTES: usize = 131072
+export const VG_PRICE_BYTES: usize = 4096
+export const VG_HASH_MULT: u32 = 0x9E3779B1
+export const VG_MIN_MATCH: usize = 3
+export const VG_MAX_WINDOW: usize = fmt.MAX_WINDOW
+export const VG_ENC_FIXED: usize = 491520
+export const VG_DEC_FIXED: usize = 32768
+export const VG_ENT_DEC_SCR: usize = 16384
+export const VG_ULEB_MAX: usize = 268435455
+
+const VG_OFF_LIT_COST: usize = 512
+const VG_OFF_OLO_COST: usize = 1024
+const VG_OFF_OHI_COST: usize = 1536
+const VG_OFF_COUNTS: usize = 2048
+
+// ============================================================================
+// Structs (layout=c)
+// ============================================================================
+
+export struct ViceGripParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+	hist_base: u64
+	hist_pos: usize
+	rep_ptr: u64
+	effort: u32
+	qflags: u32
+	qflags_out: u64
+end
+const assert(sizeof(ViceGripParams) == 88)
+const assert(offsetof(ViceGripParams, src_len) == 8)
+const assert(offsetof(ViceGripParams, dst) == 16)
+const assert(offsetof(ViceGripParams, dst_cap) == 24)
+const assert(offsetof(ViceGripParams, scratch) == 32)
+const assert(offsetof(ViceGripParams, scratch_len) == 40)
+const assert(offsetof(ViceGripParams, hist_base) == 48)
+const assert(offsetof(ViceGripParams, hist_pos) == 56)
+const assert(offsetof(ViceGripParams, rep_ptr) == 64)
+const assert(offsetof(ViceGripParams, effort) == 72)
+const assert(offsetof(ViceGripParams, qflags) == 76)
+const assert(offsetof(ViceGripParams, qflags_out) == 80)
+
+struct _VgDpNode
+	cost: u32
+	prev_pos: u16
+	match_len: u16
+	match_off: u32
+	lit_run: u32
+	rep0: u32
+	rep1: u32
+	rep2: u32
+	off_code: u32
+end
+const assert(sizeof(_VgDpNode) == 32)
+
+struct _VgEncState
+	tok_buf: *u8
+	tok_len: usize
+	lit_buf: *u8
+	sub_lit_buf: *u8
+	lit_len: usize
+	olo_buf: *u8
+	ohi_buf: *u8
+	off_len: usize
+	ext_buf: *u8
+	ext_len: usize
+	lex_buf: *u8
+	lex_len: usize
+	mex_buf: *u8
+	mex_len: usize
+	lit_trial_buf: *u8
+	ent_scr: *u8
+	ent_scr_len: usize
+	hbase: *const u8
+	hpos: usize
+	rep0: usize
+	rep1: usize
+	rep2: usize
+end
+
+struct _VgChainCtx
+	head: *u32
+	chain: *u32
+	dp: *_VgDpNode
+	prices: *u8
+	hbase: *const u8
+	src: *const u8
+	slen: usize
+	hpos: usize
+	max_depth: usize
+	nice_len: usize
+	rep0: usize
+	rep1: usize
+	rep2: usize
+	out_mlen: usize
+	out_moff: usize
+	out_oc: usize
+end
+
+struct _VgDecCtx
+	src_base: *const u8
+	src_pos: usize
+	src_len: usize
+	ent_scr: *u8
+	arena_base: *u8
+	arena_pos: usize
+	arena_cap: usize
+end
+
+// ============================================================================
+// Code Region
+// ============================================================================
+
+region text
+
+	// Returns required encoder scratch size: 11 * max_q_len + 491520.
+	export function enc_scratch_size(max_q_len: usize): usize
+		return max_q_len * 11 + VG_ENC_FIXED
+	end
+
+	// Returns required decoder scratch size: 2 * max_q_len + 32768.
+	export function dec_scratch_size(max_q_len: usize): usize
+		return (max_q_len << 1) + VG_DEC_FIXED
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, len: usize)
+		local i: usize = 0
+		local lim: usize = len & (~(7 as usize))
+		while i < lim do
+			local d64 = &dst[i] as *u64
+			d64[0] = (&src[i] as *const u64)[0]
+			i += 8
+		end
+		while i < len do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _copy_match(dst: *u8, m_src: *const u8, off: usize, ml: usize)
+		local i: usize = 0
+		if off >= 8 then
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = (&m_src[i] as *const u64)[0]
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		elseif off == 1 then
+			local b: u8 = m_src[0]
+			local w: u64 = (b as u64) * 0x0101010101010101
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = b
+				i += 1
+			end
+		elseif off == 2 then
+			local v16: u64 = (m_src as *const u16)[0] as u64
+			local w: u64 = v16 | (v16 << 16)
+			w = w | (w << 32)
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		elseif off == 4 then
+			local v32: u64 = (m_src as *const u32)[0] as u64
+			local w: u64 = v32 | (v32 << 32)
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		else
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		end
+	end
+
+	function _vg_write_uleb(dst: *u8, pos: usize, cap: usize, val: usize): usize
+		if val > VG_ULEB_MAX then
+			return 0
+		end
+		while true do
+			if pos >= cap then
+				return 0
+			end
+			local b: u8 = (val & 127) as u8
+			val >>= 7
+			if val ~= 0 then
+				b = b | 128
+			end
+			dst[pos] = b
+			pos += 1
+			if val == 0 then
+				return pos
+			end
+		end
+		return 0
+	end
+
+	function _vg_read_uleb(src: *const u8, pos: usize, lim: usize): (usize, usize)
+		local acc: usize = 0
+		local sh: usize = 0
+		while pos < lim do
+			local b: u8 = src[pos]
+			pos += 1
+			if sh > 0 and b == 0 then
+				return 0, 0
+			end
+			acc = acc | (((b & 127) as usize) << sh)
+			if (b & 128) == 0 then
+				return acc, pos
+			end
+			sh += 7
+			if sh >= 28 then
+				return 0, 0
+			end
+		end
+		return 0, 0
+	end
+
+	function _vg_write_extra(buf: *u8, pos: usize, val: usize): usize
+		if val < 254 then
+			buf[pos] = val as u8
+			return pos + 1
+		elseif val <= 65789 then
+			buf[pos] = 254
+			local d16 = &buf[pos + 1] as *u16
+			d16[0] = (val - 254) as u16
+			return pos + 3
+		end
+		buf[pos] = 255
+		local d32 = &buf[pos + 1] as *u32
+		d32[0] = val as u32
+		return pos + 5
+	end
+
+	function _vg_read_extra(buf: *const u8, pos: usize, lim: usize): (usize, usize)
+		if pos >= lim then
+			return 0, 0
+		end
+		local b: usize = buf[pos] as usize
+		pos += 1
+		if b < 254 then
+			return b, pos
+		elseif b == 254 then
+			if lim - pos < 2 then
+				return 0, 0
+			end
+			local v: usize = ((&buf[pos] as *const u16)[0] as usize) + 254
+			return v, pos + 2
+		end
+		if lim - pos < 4 then
+			return 0, 0
+		end
+		local v: usize = (&buf[pos] as *const u32)[0] as usize
+		if v <= 65789 then
+			return 0, 0
+		end
+		return v, pos + 4
+	end
+
+	function _vg_match_len(p1: *const u8, p2: *const u8, max_len: usize): usize
+		if max_len < 3 then
+			return 0
+		end
+		if max_len >= 4 then
+			if (((p1 as *const u32)[0] ^ (p2 as *const u32)[0]) & 0xFFFFFF) ~= 0 then
+				return 0
+			end
+		else
+			if (p1 as *const u16)[0] ~= (p2 as *const u16)[0] or p1[2] ~= p2[2] then
+				return 0
+			end
+			return 3
+		end
+		local cnt: usize = 3
+		while max_len - cnt >= 8 do
+			local diff: u64 = (&p1[cnt] as *const u64)[0] ^ (&p2[cnt] as *const u64)[0]
+			if diff ~= 0 then
+				return cnt + ((ctz64(diff) as usize) >> 3)
+			end
+			cnt += 8
+		end
+		while cnt < max_len and p1[cnt] == p2[cnt] do
+			cnt += 1
+		end
+		return cnt
+	end
+
+	function _vg_log2_q6(x: usize): usize
+		if x <= 1 then
+			return 0
+		end
+		if x >= 64 then
+			local v: usize = x
+			local sh: usize = 0
+			while v >= 128 do
+				v >>= 1
+				sh += 1
+			end
+			return ((sh + 6) << 6) + (v - 64)
+		end
+		local v: usize = x
+		local sh: usize = 0
+		while v >= 2 do
+			v >>= 1
+			sh += 1
+		end
+		local base: usize = (1 as usize) << sh
+		local frac: usize = ((x - base) << 6) >> sh
+		return (sh << 6) + frac
+	end
+
+	function _vg_build_prices(sptr: *const u8, slen: usize, outp: *u16, cnt: *u32)
+		if slen < 16 then
+			local i: usize = 0
+			while i < 256 do
+				outp[i] = 512
+				i += 1
+			end
+			return
+		end
+		local c64 = cnt as *u64
+		local i: usize = 0
+		while i < 128 do
+			c64[i] = 0
+			i += 1
+		end
+		i = 0
+		while i < slen do
+			local b: usize = sptr[i] as usize
+			cnt[b] = cnt[b] + 1
+			i += 1
+		end
+		local log_n: usize = _vg_log2_q6(slen)
+		i = 0
+		while i < 256 do
+			local c: usize = cnt[i] as usize
+			if c == 0 then c = 1 end
+			local lc: usize = _vg_log2_q6(c)
+			local cost: usize = 64
+			if log_n > lc then
+				cost = log_n - lc
+			end
+			if cost < 64 then
+				cost = 64
+			elseif cost > 768 then
+				cost = 768
+			end
+			outp[i] = cost as u16
+			i += 1
+		end
+	end
+
+	function _vg_hc_reset(ctx: *_VgChainCtx)
+		local head64 = ctx.head as *u64
+		local i: usize = 0
+		while i < VG_HASH_BYTES / 8 do
+			head64[i] = 0xFFFFFFFFFFFFFFFF
+			i += 1
+		end
+		local hpos: usize = ctx.hpos
+		if hpos >= 4 then
+			local idx: usize = 0
+			if hpos > 65536 then
+				idx = hpos - 65536
+			end
+			local lim: usize = hpos - 3
+			local hbase = ctx.hbase
+			while idx < lim do
+				local cur3: u32 = (&hbase[idx] as *const u32)[0] & 0xFFFFFF
+				local h: usize = ((cur3 * VG_HASH_MULT) >> 18) as usize
+				local prev: u32 = ctx.head[h]
+				ctx.head[h] = idx as u32
+				ctx.chain[idx & VG_CHAIN_MASK] = prev
+				idx += 1
+			end
+		end
+	end
+
+	function _vg_hc_insert(ctx: *_VgChainCtx, ip: usize): u32
+		local cur3: u32 = (&ctx.src[ip] as *const u32)[0] & 0xFFFFFF
+		local h: usize = ((cur3 * VG_HASH_MULT) >> 18) as usize
+		local prev: u32 = ctx.head[h]
+		local abs_pos: usize = ctx.hpos + ip
+		ctx.head[h] = abs_pos as u32
+		ctx.chain[abs_pos & VG_CHAIN_MASK] = prev
+		return prev
+	end
+
+	function _vg_probe_hc(ctx: *_VgChainCtx, ip: usize)
+		local cur = &ctx.src[ip]
+		local max_ml: usize = ctx.slen - ip
+		local abs_pos: usize = ctx.hpos + ip
+		local hbase = ctx.hbase
+		local nice: usize = ctx.nice_len
+		local cur3: u32 = (cur as *const u32)[0] & 0xFFFFFF
+		local cand: u32 = _vg_hc_insert(ctx, ip)
+
+		local best_ml: usize = 0
+		local best_is_rep: bool = false
+		ctx.out_mlen = 0
+		ctx.out_moff = 0
+		ctx.out_oc = 0
+
+		local r: usize = 0
+		while r < 3 do
+			local roff: usize = ctx.rep0
+			if r == 1 then
+				roff = ctx.rep1
+			elseif r == 2 then
+				roff = ctx.rep2
+			end
+			if roff <= abs_pos then
+				local cand_p = &hbase[abs_pos - roff]
+				if ((cand_p as *const u32)[0] & 0xFFFFFF) == cur3 then
+					local ml: usize = _vg_match_len(cand_p, cur, max_ml)
+					if ml > best_ml then
+						best_ml = ml
+						ctx.out_mlen = ml
+						ctx.out_moff = roff
+						ctx.out_oc = r
+						best_is_rep = true
+					end
+				end
+			end
+			r += 1
+		end
+
+		if best_ml >= nice or best_ml >= max_ml then
+			return
+		end
+		local cur_end4: u32 = 0
+		if best_ml >= 3 then
+			cur_end4 = (&cur[best_ml - 3] as *const u32)[0]
+		end
+
+		local steps: usize = ctx.max_depth
+		while steps > 0 do
+			if cand == 0xFFFFFFFF or (cand as usize) >= abs_pos then
+				break
+			end
+			local dist: usize = abs_pos - (cand as usize)
+			if dist > VG_MAX_WINDOW then
+				break
+			end
+			local cand_p = &hbase[cand as usize]
+			local pass_filter: bool = true
+			if best_ml >= 3 then
+				if (&cand_p[best_ml - 3] as *const u32)[0] ~= cur_end4 then
+					pass_filter = false
+				end
+			end
+			if pass_filter and ((cand_p as *const u32)[0] & 0xFFFFFF) == cur3 then
+				local ml: usize = _vg_match_len(cand_p, cur, max_ml)
+				local req: usize = best_ml
+				if best_is_rep then
+					req += 1
+				end
+				if ml > req then
+					best_ml = ml
+					ctx.out_mlen = ml
+					ctx.out_moff = dist
+					ctx.out_oc = 3
+					best_is_rep = false
+					if best_ml >= nice or best_ml >= max_ml then
+						break
+					end
+					cur_end4 = (&cur[best_ml - 3] as *const u32)[0]
+				end
+			end
+			local next_cand: u32 = ctx.chain[(cand as usize) & VG_CHAIN_MASK]
+			if next_cand >= cand then
+				break
+			end
+			cand = next_cand
+			steps -= 1
+		end
+	end
+
+	function _vg_emit_token(st: *_VgEncState, anch: usize, llen: usize, oc: usize, moff: usize, mlen: usize)
+		local lit_code: usize = llen
+		if lit_code > 7 then
+			lit_code = 7
+		end
+		local tok: usize = lit_code << 5
+		if mlen > 0 then
+			tok = tok | (oc << 3)
+			if mlen >= 9 then
+				tok = tok | 7
+			else
+				tok = tok | (mlen - 2)
+			end
+		end
+		st.tok_buf[st.tok_len] = tok as u8
+		st.tok_len += 1
+
+		if llen >= 7 then
+			st.lex_len = _vg_write_extra(st.lex_buf, st.lex_len, llen - 7)
+		end
+
+		if llen > 0 then
+			local lbuf = &st.lit_buf[st.lit_len]
+			local sbuf = &st.sub_lit_buf[st.lit_len]
+			st.lit_len += llen
+			local hbase = st.hbase
+			local abs_anch: usize = st.hpos + anch
+			local rep0: usize = st.rep0
+			local i: usize = 0
+			while i < llen do
+				local pos: usize = abs_anch + i
+				local raw_b: u8 = hbase[pos]
+				lbuf[i] = raw_b
+				if pos >= rep0 then
+					sbuf[i] = (raw_b - hbase[pos - rep0]) as u8
+				else
+					sbuf[i] = raw_b
+				end
+				i += 1
+			end
+		end
+
+		if mlen > 0 then
+			if oc == 3 then
+				local oidx: usize = st.off_len
+				st.olo_buf[oidx] = (moff & 255) as u8
+				local hi: usize = moff >> 8
+				if hi < 0xF0 then
+					st.ohi_buf[oidx] = hi as u8
+				elseif hi <= 0xFEF then
+					local d: usize = hi - 0xF0
+					st.ohi_buf[oidx] = (0xF0 + (d >> 8)) as u8
+					st.ext_buf[st.ext_len] = (d & 255) as u8
+					st.ext_len += 1
+				else
+					st.ohi_buf[oidx] = 0xFF
+					local d16 = &st.ext_buf[st.ext_len] as *u16
+					d16[0] = (hi - 0xFF0) as u16
+					st.ext_len += 2
+				end
+				st.off_len = oidx + 1
+			end
+
+			if mlen >= 9 then
+				st.mex_len = _vg_write_extra(st.mex_buf, st.mex_len, mlen - 9)
+			end
+
+			if oc == 1 then
+				local tmp: usize = st.rep0
+				st.rep0 = st.rep1
+				st.rep1 = tmp
+			elseif oc == 2 then
+				local tmp: usize = st.rep2
+				st.rep2 = st.rep1
+				st.rep1 = st.rep0
+				st.rep0 = tmp
+			elseif oc == 3 then
+				st.rep2 = st.rep1
+				st.rep1 = st.rep0
+				st.rep0 = moff
+			end
+		end
+	end
+
+	function _vg_parse_lazy(ctx: *_VgChainCtx, st: *_VgEncState)
+		local slen: usize = ctx.slen
+		_vg_hc_reset(ctx)
+		local ip: usize = 0
+		local anchor: usize = 0
+
+		while ip + 4 <= slen do
+			ctx.rep0 = st.rep0
+			ctx.rep1 = st.rep1
+			ctx.rep2 = st.rep2
+			_vg_probe_hc(ctx, ip)
+
+			local ml0: usize = ctx.out_mlen
+			if ml0 < VG_MIN_MATCH then
+				ip += 1
+				continue
+			end
+			local off0: usize = ctx.out_moff
+			local oc0: usize = ctx.out_oc
+
+			if ml0 < ctx.nice_len and slen - ip >= 5 then
+				_vg_probe_hc(ctx, ip + 1)
+				local ml1: usize = ctx.out_mlen
+				local oc1: usize = ctx.out_oc
+				if ml1 > ml0 + 1 or (ml1 == ml0 + 1 and oc1 < 3 and oc0 == 3) then
+					ip += 1
+					ml0 = ml1
+					off0 = ctx.out_moff
+					oc0 = oc1
+				end
+			end
+
+			_vg_emit_token(st, anchor, ip - anchor, oc0, off0, ml0)
+			local old_ip: usize = ip
+			ip += ml0
+			anchor = ip
+
+			local ins: usize = old_ip + 1
+			local cnt: usize = 0
+			while ins < ip and cnt < 4 and slen - ins >= 4 do
+				local _ = _vg_hc_insert(ctx, ins)
+				ins += 1
+				cnt += 1
+			end
+		end
+
+		if anchor < slen then
+			_vg_emit_token(st, anchor, slen - anchor, 0, 0, 0)
+		end
+	end
+
+	function _vg_dp_relax(ctx: *_VgChainCtx, p: usize, ml: usize, oc: usize, moff: usize)
+		local dp = ctx.dp
+		local src_node = &dp[p]
+		local cost: u32 = src_node.cost
+		local tok_cost = ctx.prices as *const u16
+		local olo_cost = &ctx.prices[VG_OFF_OLO_COST] as *const u16
+		local ohi_cost = &ctx.prices[VG_OFF_OHI_COST] as *const u16
+
+		local lit_code: usize = src_node.lit_run as usize
+		if lit_code > 7 then
+			lit_code = 7
+		end
+		local tok: usize = (lit_code << 5) | (oc << 3)
+		if ml >= 9 then
+			tok = tok | 7
+		else
+			tok = tok | (ml - 2)
+		end
+		cost += tok_cost[tok] as u32
+
+		if ml >= 9 then
+			if ml - 9 < 254 then
+				cost += 384
+			else
+				cost += 1152
+			end
+		end
+
+		if oc == 3 then
+			cost += olo_cost[moff & 255] as u32
+			local hi: usize = moff >> 8
+			if hi < 0xF0 then
+				cost += ohi_cost[hi] as u32
+			elseif hi <= 0xFEF then
+				cost += (ohi_cost[0xF0 + ((hi - 0xF0) >> 8)] as u32) + 512
+			else
+				cost += (ohi_cost[255] as u32) + 1024
+			end
+		end
+
+		local dst_node = &dp[p + ml]
+		if cost < dst_node.cost then
+			dst_node.cost = cost
+			dst_node.prev_pos = p as u16
+			dst_node.match_len = ml as u16
+			dst_node.match_off = moff as u32
+			dst_node.lit_run = 0
+			dst_node.off_code = oc as u32
+
+			local r0: u32 = src_node.rep0
+			local r1: u32 = src_node.rep1
+			local r2: u32 = src_node.rep2
+			if oc == 0 then
+				dst_node.rep0 = r0
+				dst_node.rep1 = r1
+				dst_node.rep2 = r2
+			elseif oc == 1 then
+				dst_node.rep0 = r1
+				dst_node.rep1 = r0
+				dst_node.rep2 = r2
+			elseif oc == 2 then
+				dst_node.rep0 = r2
+				dst_node.rep1 = r0
+				dst_node.rep2 = r1
+			else
+				dst_node.rep0 = moff as u32
+				dst_node.rep1 = r0
+				dst_node.rep2 = r1
+			end
+		end
+	end
+
+	function _vg_parse_dp(ctx: *_VgChainCtx, st: *_VgEncState)
+		local slen: usize = ctx.slen
+		local saved_r0: usize = st.rep0
+		local saved_r1: usize = st.rep1
+		local saved_r2: usize = st.rep2
+
+		// Step A: Fast lazy pre-pass to seed empirical Q10.6 symbol bit-prices
+		local saved_depth: usize = ctx.max_depth
+		local saved_nice: usize = ctx.nice_len
+		ctx.max_depth = 8
+		ctx.nice_len = 32
+		_vg_parse_lazy(ctx, st)
+		ctx.max_depth = saved_depth
+		ctx.nice_len = saved_nice
+
+		local cnt_p = &ctx.prices[VG_OFF_COUNTS] as *u32
+		_vg_build_prices(st.tok_buf, st.tok_len, ctx.prices as *u16, cnt_p)
+		_vg_build_prices(st.lit_buf, st.lit_len, &ctx.prices[VG_OFF_LIT_COST] as *u16, cnt_p)
+		_vg_build_prices(st.olo_buf, st.off_len, &ctx.prices[VG_OFF_OLO_COST] as *u16, cnt_p)
+		_vg_build_prices(st.ohi_buf, st.off_len, &ctx.prices[VG_OFF_OHI_COST] as *u16, cnt_p)
+
+		// Reset staging & hash chain
+		st.tok_len = 0
+		st.lit_len = 0
+		st.off_len = 0
+		st.ext_len = 0
+		st.lex_len = 0
+		st.mex_len = 0
+		st.rep0 = saved_r0
+		st.rep1 = saved_r1
+		st.rep2 = saved_r2
+		_vg_hc_reset(ctx)
+
+		local dp = ctx.dp
+		local i: usize = 0
+		while i <= VG_OPT_CHUNK_MAX do
+			dp[i].cost = 0xFFFFFFFF
+			i += 1
+		end
+
+		local lit_cost = &ctx.prices[VG_OFF_LIT_COST] as *const u16
+		local cstart: usize = 0
+		local anch: usize = 0
+
+		while cstart < slen do
+			local cmax: usize = slen - cstart
+			if cmax > VG_OPT_CHUNK_MAX then
+				cmax = VG_OPT_CHUNK_MAX
+			end
+
+			dp[0].cost = 0
+			dp[0].prev_pos = 0
+			dp[0].match_len = 0
+			dp[0].match_off = 0
+			dp[0].off_code = 0
+			dp[0].lit_run = (cstart - anch) as u32
+			dp[0].rep0 = st.rep0 as u32
+			dp[0].rep1 = st.rep1 as u32
+			dp[0].rep2 = st.rep2 as u32
+
+			local furthest: usize = 0
+			local p: usize = 0
+			while p < cmax do
+				local cur_ip: usize = cstart + p
+				local cand: u32 = 0xFFFFFFFF
+				if slen - cur_ip >= 4 then
+					cand = _vg_hc_insert(ctx, cur_ip)
+				end
+
+				local cur_node = &dp[p]
+				if cur_node.cost ~= 0xFFFFFFFF then
+					// 1. Literal transition p -> p + 1
+					local lcost: u32 = cur_node.cost + (lit_cost[ctx.src[cur_ip] as usize] as u32)
+					if cur_node.lit_run == 7 then
+						lcost += 384
+					end
+					local next_node = &dp[p + 1]
+					if lcost < next_node.cost then
+						next_node.cost = lcost
+						next_node.prev_pos = p as u16
+						next_node.match_len = 0
+						next_node.match_off = 0
+						next_node.off_code = 0
+						next_node.lit_run = cur_node.lit_run + 1
+						next_node.rep0 = cur_node.rep0
+						next_node.rep1 = cur_node.rep1
+						next_node.rep2 = cur_node.rep2
+					end
+					if p + 1 > furthest then
+						furthest = p + 1
+					end
+
+					// 2. Match transitions if cmax - p >= 3
+					local max_ml: usize = cmax - p
+					if max_ml >= VG_MIN_MATCH then
+						local abs_pos: usize = ctx.hpos + cur_ip
+						local cur_ptr = &ctx.src[cur_ip]
+						local cur3: u32 = 0
+						if max_ml >= 4 then
+							cur3 = (cur_ptr as *const u32)[0] & 0xFFFFFF
+						else
+							cur3 = ((cur_ptr as *const u16)[0] as u32) | ((cur_ptr[2] as u32) << 16)
+						end
+						local best_ml: usize = 0
+
+						// 2a. Test rep0, rep1, rep2
+						local r: usize = 0
+						while r < 3 do
+							local roff: usize = cur_node.rep0 as usize
+							if r == 1 then
+								roff = cur_node.rep1 as usize
+							elseif r == 2 then
+								roff = cur_node.rep2 as usize
+							end
+							if roff <= abs_pos then
+								local cand_p = &ctx.hbase[abs_pos - roff]
+								local c3: u32 = 0
+								if max_ml >= 4 then
+									c3 = (cand_p as *const u32)[0] & 0xFFFFFF
+								else
+									c3 = ((cand_p as *const u16)[0] as u32) | ((cand_p[2] as u32) << 16)
+								end
+								if c3 == cur3 then
+									local ml: usize = _vg_match_len(cand_p, cur_ptr, max_ml)
+									if ml >= VG_MIN_MATCH then
+										if p + ml > furthest then
+											furthest = p + ml
+										end
+										if ml > best_ml then
+											best_ml = ml
+										end
+										_vg_dp_relax(ctx, p, ml, r, roff)
+									end
+								end
+							end
+							r += 1
+						end
+
+						// 2b. Walk hash chain
+						if best_ml < ctx.nice_len and best_ml < max_ml then
+							local cur_end4: u32 = 0
+							if best_ml >= 3 then
+								cur_end4 = (&cur_ptr[best_ml - 3] as *const u32)[0]
+							end
+							local steps: usize = ctx.max_depth
+							local ncand: usize = 0
+							while steps > 0 do
+								if cand == 0xFFFFFFFF or (cand as usize) >= abs_pos then
+									break
+								end
+								local dist: usize = abs_pos - (cand as usize)
+								if dist > VG_MAX_WINDOW then
+									break
+								end
+								local cand_p = &ctx.hbase[cand as usize]
+								local pass: bool = true
+								if best_ml >= 3 then
+									if (&cand_p[best_ml - 3] as *const u32)[0] ~= cur_end4 then
+										pass = false
+									end
+								end
+								if pass then
+									local c3: u32 = 0
+									if max_ml >= 4 then
+										c3 = (cand_p as *const u32)[0] & 0xFFFFFF
+									else
+										c3 = ((cand_p as *const u16)[0] as u32) | ((cand_p[2] as u32) << 16)
+									end
+									if c3 == cur3 then
+										local ml: usize = _vg_match_len(cand_p, cur_ptr, max_ml)
+										if ml > best_ml and ml >= VG_MIN_MATCH then
+											best_ml = ml
+											if p + ml > furthest then
+												furthest = p + ml
+											end
+											_vg_dp_relax(ctx, p, ml, 3, dist)
+											ncand += 1
+											if ncand >= 32 or best_ml >= ctx.nice_len or best_ml >= max_ml then
+												break
+											end
+											cur_end4 = (&cur_ptr[best_ml - 3] as *const u32)[0]
+										end
+									end
+								end
+								local next_cand: u32 = ctx.chain[(cand as usize) & VG_CHAIN_MASK]
+								if next_cand >= cand then
+									break
+								end
+								cand = next_cand
+								steps -= 1
+							end
+						end
+					end
+				end
+
+				p += 1
+				if p == furthest then
+					break
+				end
+			end
+
+			// Backtrack p -> 0 by reversing pointers into lit_run field
+			local cur: usize = p
+			while cur > 0 do
+				local prev: usize = dp[cur].prev_pos as usize
+				dp[prev].lit_run = cur as u32
+				cur = prev
+			end
+
+			// Walk forward 0 -> ... -> p emitting matches
+			cur = 0
+			while cur < p do
+				local nxt: usize = dp[cur].lit_run as usize
+				local ml: usize = dp[nxt].match_len as usize
+				if ml >= VG_MIN_MATCH then
+					_vg_emit_token(st, anch, (cstart + cur) - anch, dp[nxt].off_code as usize, dp[nxt].match_off as usize, ml)
+					anch = cstart + nxt
+				end
+				cur = nxt
+			end
+
+			// Reset touched dp[1..furthest].cost = 0xFFFFFFFF
+			local k: usize = 1
+			while k <= furthest do
+				dp[k].cost = 0xFFFFFFFF
+				k += 1
+			end
+
+			cstart += p
+		end
+
+		if anch < slen then
+			_vg_emit_token(st, anch, slen - anch, 0, 0, 0)
+		end
+	end
+
+	function _vg_enc_substream(src: *const u8, slen: usize, dst: *u8, dcap: usize, ent_scr: *u8, ent_scr_len: usize): (usize, bool)
+		local ep: ent.EntropyEncParams
+		ep.src = src as u64
+		ep.src_len = slen
+		ep.dst = dst as u64
+		ep.dst_cap = dcap
+		ep.scratch = ent_scr as u64
+		ep.scratch_len = ent_scr_len
+		ep.allowed_modes = VG_ALLOWED_MODES
+		ep._pad = 0
+		local n, ok = ent.encode_best(&ep)
+		return n, ok
+	end
+
+	function _vg_dec_substream(ctx: *_VgDecCtx, max_raw: usize, out_ptr: *u64, out_len: *usize): bool
+		if ctx.src_pos >= ctx.src_len or ctx.arena_pos > ctx.arena_cap then
+			return false
+		end
+		local avail: usize = ctx.arena_cap - ctx.arena_pos
+		local lim: usize = max_raw
+		if lim > avail then
+			lim = avail
+		end
+		local arena_dst = &ctx.arena_base[ctx.arena_pos]
+
+		local dp: ent.EntropyDecParams
+		dp.src = (&ctx.src_base[ctx.src_pos]) as u64
+		dp.src_len = ctx.src_len - ctx.src_pos
+		dp.dst = arena_dst as u64
+		dp.max_raw_len = lim
+		dp.scratch = ctx.ent_scr as u64
+		dp.scratch_len = VG_ENT_DEC_SCR
+		dp.out_ptr = out_ptr as u64
+		dp.out_raw_len = out_len as u64
+
+		local consumed, ok = ent.decode(&dp)
+		if not ok then
+			return false
+		end
+		ctx.src_pos += consumed
+		if out_ptr[0] == (arena_dst as u64) then
+			ctx.arena_pos += (out_len[0] + 7) & (~(7 as usize))
+		end
+		return true
+	end
+
+	// Compress one quantum using ViceGrip (Tier 4, effort 1..9).
+	export function encode_quantum(p: *const ViceGripParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local qfout = p.qflags_out as *u32
+		if qfout ~= nil then
+			qfout[0] = 0
+		end
+		local slen: usize = p.src_len
+		if slen == 0 then
+			return 0, true
+		end
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		if src == nil or dst == nil or slen <= 1 then
+			return 0, false
+		end
+		local dlim: usize = slen - 1
+		if p.dst_cap < dlim then
+			dlim = p.dst_cap
+		end
+
+		local effort: u32 = p.effort
+		if effort == 0 then
+			effort = 5
+		elseif effort > 9 then
+			effort = 9
+		end
+		local qf_in: u32 = p.qflags
+
+		local scr = p.scratch as *u8
+		if scr == nil or p.scratch_len < enc_scratch_size(slen) then
+			return 0, false
+		end
+
+		local hbase = p.hist_base as *const u8
+		local hpos: usize = p.hist_pos
+		if hbase == nil then
+			hbase = src
+			hpos = 0
+		else
+			if (hbase as usize) + hpos ~= (src as usize) then
+				return 0, false
+			end
+		end
+		if hpos + slen >= 0xFFFFFFFF then
+			return 0, false
+		end
+
+		// Partition fixed + dynamic scratch
+		local off: usize = 0
+		local cctx: _VgChainCtx
+		cctx.head = &scr[off] as *u32
+		off += VG_HASH_BYTES
+		cctx.chain = &scr[off] as *u32
+		off += VG_CHAIN_BYTES
+		cctx.dp = &scr[off] as *_VgDpNode
+		off += VG_DP_BYTES
+		cctx.prices = &scr[off]
+		off += VG_PRICE_BYTES
+
+		local half_sz: usize = ((slen >> 1) + 71) & (~(7 as usize))
+		local full_sz: usize = (slen + 71) & (~(7 as usize))
+		local st: _VgEncState
+		st.tok_buf = &scr[off]
+		off += half_sz
+		st.lit_buf = &scr[off]
+		off += full_sz
+		st.sub_lit_buf = &scr[off]
+		off += full_sz
+		st.olo_buf = &scr[off]
+		off += half_sz
+		st.ohi_buf = &scr[off]
+		off += half_sz
+		st.ext_buf = &scr[off]
+		off += half_sz * 2
+		st.lex_buf = &scr[off]
+		off += full_sz
+		st.mex_buf = &scr[off]
+		off += full_sz
+		st.lit_trial_buf = &scr[off]
+		off += full_sz
+		st.ent_scr = &scr[off]
+		st.ent_scr_len = slen * 3 + 16640
+		st.tok_len = 0
+		st.lit_len = 0
+		st.off_len = 0
+		st.ext_len = 0
+		st.lex_len = 0
+		st.mex_len = 0
+		st.hbase = hbase
+		st.hpos = hpos
+		st.rep0 = 1
+		st.rep1 = 4
+		st.rep2 = 8
+
+		cctx.hbase = hbase
+		cctx.src = src
+		cctx.slen = slen
+		cctx.hpos = hpos
+		cctx.rep0 = 1
+		cctx.rep1 = 4
+		cctx.rep2 = 8
+		cctx.out_mlen = 0
+		cctx.out_moff = 0
+		cctx.out_oc = 0
+
+		local rptr = p.rep_ptr as *u32
+		if rptr ~= nil then
+			st.rep0 = rptr[0] as usize
+			st.rep1 = rptr[1] as usize
+			st.rep2 = rptr[2] as usize
+			if st.rep0 == 0 or st.rep0 > VG_MAX_WINDOW or st.rep1 == 0 or st.rep1 > VG_MAX_WINDOW or st.rep2 == 0 or st.rep2 > VG_MAX_WINDOW then
+				return 0, false
+			end
+		end
+
+		// Configure chain depth & nice_len by effort 1..9
+		if effort == 1 then
+			cctx.max_depth = 1
+			cctx.nice_len = 16
+		elseif effort == 2 then
+			cctx.max_depth = 2
+			cctx.nice_len = 24
+		elseif effort == 3 then
+			cctx.max_depth = 4
+			cctx.nice_len = 32
+		elseif effort == 4 then
+			cctx.max_depth = 16
+			cctx.nice_len = 48
+		elseif effort == 5 then
+			cctx.max_depth = 32
+			cctx.nice_len = 64
+		elseif effort == 6 then
+			cctx.max_depth = 64
+			cctx.nice_len = 128
+		elseif effort == 7 then
+			cctx.max_depth = 16
+			cctx.nice_len = 48
+		elseif effort == 8 then
+			cctx.max_depth = 32
+			cctx.nice_len = 96
+		else
+			cctx.max_depth = 64
+			cctx.nice_len = 192
+		end
+
+		if effort >= 7 then
+			_vg_parse_dp(&cctx, &st)
+		else
+			_vg_parse_lazy(&cctx, &st)
+		end
+
+		// Entropy-encode 7 sub-streams
+		local op: usize = 0
+		if op >= dlim then return 0, false end
+		local n0, ok0 = _vg_enc_substream(st.tok_buf, st.tok_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok0 then return 0, false end
+		op += n0
+
+		if op >= dlim then return 0, false end
+		local chosen_qf: u32 = 0
+		if (qf_in & 1) ~= 0 then
+			local n1, ok1 = _vg_enc_substream(st.sub_lit_buf, st.lit_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+			if not ok1 then return 0, false end
+			op += n1
+			chosen_qf = fmt.QFLAG_SUB_LITERAL as u32
+		elseif (qf_in & 2) == 0 and effort >= 4 and st.lit_len >= 16 then
+			local raw_sz, raw_ok = _vg_enc_substream(st.lit_buf, st.lit_len, st.lit_trial_buf, slen + 64, st.ent_scr, st.ent_scr_len)
+			local sub_sz, sub_ok = _vg_enc_substream(st.sub_lit_buf, st.lit_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+			if sub_ok and ((not raw_ok) or sub_sz < raw_sz) then
+				op += sub_sz
+				chosen_qf = fmt.QFLAG_SUB_LITERAL as u32
+			else
+				if (not raw_ok) or raw_sz > dlim - op then
+					return 0, false
+				end
+				_copy_bytes(&dst[op], st.lit_trial_buf, raw_sz)
+				op += raw_sz
+			end
+		else
+			local n1, ok1 = _vg_enc_substream(st.lit_buf, st.lit_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+			if not ok1 then return 0, false end
+			op += n1
+		end
+
+		if op >= dlim then return 0, false end
+		local n2, ok2 = _vg_enc_substream(st.olo_buf, st.off_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok2 then return 0, false end
+		op += n2
+
+		if op >= dlim then return 0, false end
+		local n3, ok3 = _vg_enc_substream(st.ohi_buf, st.off_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok3 then return 0, false end
+		op += n3
+
+		op = _vg_write_uleb(dst, op, dlim, st.ext_len)
+		if op == 0 or st.ext_len > dlim - op then
+			return 0, false
+		end
+		if st.ext_len > 0 then
+			_copy_bytes(&dst[op], st.ext_buf, st.ext_len)
+			op += st.ext_len
+		end
+
+		if op >= dlim then return 0, false end
+		local n5, ok5 = _vg_enc_substream(st.lex_buf, st.lex_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok5 then return 0, false end
+		op += n5
+
+		if op >= dlim then return 0, false end
+		local n6, ok6 = _vg_enc_substream(st.mex_buf, st.mex_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok6 then return 0, false end
+		op += n6
+
+		if qfout ~= nil then
+			qfout[0] = chosen_qf
+		end
+		if rptr ~= nil then
+			rptr[0] = st.rep0 as u32
+			rptr[1] = st.rep1 as u32
+			rptr[2] = st.rep2 as u32
+		end
+		return op, true
+	end
+
+	// Decompress one ViceGrip (Tier 4) quantum. dst_cap must equal exact q_raw_len.
+	export function decode_quantum(p: *const ViceGripParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local slen: usize = p.src_len
+		local dcap: usize = p.dst_cap
+		if dcap == 0 then
+			if slen == 0 then
+				return 0, true
+			end
+			return 0, false
+		end
+		if slen == 0 then
+			return 0, false
+		end
+		if (p.qflags & (~(17 as u32))) ~= 0 then
+			return 0, false
+		end
+		local sub_lit: bool = (p.qflags & (fmt.QFLAG_SUB_LITERAL as u32)) ~= 0
+
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		local scr = p.scratch as *u8
+		if src == nil or dst == nil or scr == nil or p.scratch_len < dec_scratch_size(dcap) then
+			return 0, false
+		end
+
+		local hbase = p.hist_base as *const u8
+		local hpos: usize = p.hist_pos
+		if hbase == nil then
+			hpos = 0
+		else
+			if (hbase as usize) + hpos ~= (dst as usize) then
+				return 0, false
+			end
+		end
+
+		local rep0: usize = 1
+		local rep1: usize = 4
+		local rep2: usize = 8
+		local rptr = p.rep_ptr as *u32
+		if rptr ~= nil then
+			rep0 = rptr[0] as usize
+			rep1 = rptr[1] as usize
+			rep2 = rptr[2] as usize
+			if rep0 == 0 or rep0 > VG_MAX_WINDOW or rep1 == 0 or rep1 > VG_MAX_WINDOW or rep2 == 0 or rep2 > VG_MAX_WINDOW then
+				return 0, false
+			end
+		end
+
+		local dctx: _VgDecCtx
+		dctx.src_base = src
+		dctx.src_pos = 0
+		dctx.src_len = slen
+		dctx.ent_scr = scr
+		dctx.arena_base = &scr[VG_ENT_DEC_SCR]
+		dctx.arena_pos = 0
+		dctx.arena_cap = p.scratch_len - VG_ENT_DEC_SCR
+
+		local tok_addr: u64 = 0
+		local tok_len: usize = 0
+		local lit_addr: u64 = 0
+		local lit_len: usize = 0
+		local olo_addr: u64 = 0
+		local off_len: usize = 0
+		local ohi_addr: u64 = 0
+		local ohi_len: usize = 0
+		local lex_addr: u64 = 0
+		local lex_len: usize = 0
+		local mex_addr: u64 = 0
+		local mex_len: usize = 0
+
+		local max_tok: usize = (dcap / 3) + 1
+		if not _vg_dec_substream(&dctx, max_tok, &tok_addr, &tok_len) then return 0, false end
+		if not _vg_dec_substream(&dctx, dcap, &lit_addr, &lit_len) then return 0, false end
+		if not _vg_dec_substream(&dctx, tok_len, &olo_addr, &off_len) then return 0, false end
+		if not _vg_dec_substream(&dctx, off_len, &ohi_addr, &ohi_len) then return 0, false end
+		if ohi_len ~= off_len then return 0, false end
+
+		local ext_len, ext_pos_in = _vg_read_uleb(dctx.src_base, dctx.src_pos, dctx.src_len)
+		if ext_pos_in == 0 or ext_len > (off_len << 1) or ext_len > dctx.src_len - ext_pos_in then
+			return 0, false
+		end
+		local ext_ptr = &dctx.src_base[ext_pos_in]
+		dctx.src_pos = ext_pos_in + ext_len
+
+		if not _vg_dec_substream(&dctx, dcap, &lex_addr, &lex_len) then return 0, false end
+		if not _vg_dec_substream(&dctx, dcap, &mex_addr, &mex_len) then return 0, false end
+		if dctx.src_pos ~= dctx.src_len then
+			return 0, false
+		end
+
+		local tok_ptr = tok_addr as *const u8
+		local lit_ptr = lit_addr as *const u8
+		local olo_ptr = olo_addr as *const u8
+		local ohi_ptr = ohi_addr as *const u8
+		local lex_ptr = lex_addr as *const u8
+		local mex_ptr = mex_addr as *const u8
+
+		local dpos: usize = 0
+		local tok_idx: usize = 0
+		local lit_pos: usize = 0
+		local off_pos: usize = 0
+		local ext_pos: usize = 0
+		local lex_pos: usize = 0
+		local mex_pos: usize = 0
+
+		while tok_idx < tok_len do
+			local tok: u8 = tok_ptr[tok_idx]
+			tok_idx += 1
+
+			local llen: usize = (tok >> 5) as usize
+			local oc: usize = ((tok >> 3) & 3) as usize
+			local mc: usize = (tok & 7) as usize
+
+			if llen == 7 then
+				local extra, np = _vg_read_extra(lex_ptr, lex_pos, lex_len)
+				if np == 0 then return 0, false end
+				lex_pos = np
+				llen = extra + 7
+			end
+
+			if llen > 0 then
+				if llen > lit_len - lit_pos or llen > dcap - dpos then
+					return 0, false
+				end
+				if not sub_lit then
+					_copy_bytes(&dst[dpos], &lit_ptr[lit_pos], llen)
+					lit_pos += llen
+					dpos += llen
+				else
+					local rem_l: usize = llen
+					local abs_d: usize = hpos + dpos
+					if abs_d < rep0 then
+						local pref: usize = rep0 - abs_d
+						if pref > rem_l then
+							pref = rem_l
+						end
+						_copy_bytes(&dst[dpos], &lit_ptr[lit_pos], pref)
+						lit_pos += pref
+						dpos += pref
+						rem_l -= pref
+					end
+					if rem_l > 0 then
+						local lsrc = &lit_ptr[lit_pos]
+						local dcur = &dst[dpos]
+						local rsrc = (((dcur as usize) - rep0) as *const u8)
+						local i: usize = 0
+						while i < rem_l do
+							dcur[i] = (lsrc[i] + rsrc[i]) as u8
+							i += 1
+						end
+						lit_pos += rem_l
+						dpos += rem_l
+					end
+				end
+			end
+
+			if mc == 0 then
+				if oc ~= 0 or tok_idx ~= tok_len then
+					return 0, false
+				end
+				break
+			end
+
+			local ml: usize = 0
+			if mc == 7 then
+				local extra, np = _vg_read_extra(mex_ptr, mex_pos, mex_len)
+				if np == 0 then return 0, false end
+				mex_pos = np
+				ml = extra + 9
+			else
+				ml = mc + 2
+			end
+
+			local moff: usize = 0
+			if oc == 0 then
+				moff = rep0
+			elseif oc == 1 then
+				moff = rep1
+				rep1 = rep0
+				rep0 = moff
+			elseif oc == 2 then
+				moff = rep2
+				rep2 = rep1
+				rep1 = rep0
+				rep0 = moff
+			else
+				if off_pos >= off_len then return 0, false end
+				local lo: usize = olo_ptr[off_pos] as usize
+				local hi: usize = ohi_ptr[off_pos] as usize
+				off_pos += 1
+				if hi < 0xF0 then
+					moff = (hi << 8) | lo
+					if moff == 0 then return 0, false end
+				elseif hi <= 0xFE then
+					if ext_pos >= ext_len then return 0, false end
+					local eb: usize = ext_ptr[ext_pos] as usize
+					ext_pos += 1
+					moff = ((((hi - 0xF0) << 8) + eb + 0xF0) << 8) | lo
+				else
+					if ext_len - ext_pos < 2 then return 0, false end
+					local e16: usize = (&ext_ptr[ext_pos] as *const u16)[0] as usize
+					ext_pos += 2
+					moff = ((e16 + 0xFF0) << 8) | lo
+					if moff > VG_MAX_WINDOW then return 0, false end
+				end
+				rep2 = rep1
+				rep1 = rep0
+				rep0 = moff
+			end
+
+			if moff > hpos + dpos or ml > dcap - dpos then
+				return 0, false
+			end
+			local m_src = (((&dst[dpos]) as usize) - moff) as *const u8
+			_copy_match(&dst[dpos], m_src, moff, ml)
+			dpos += ml
+		end
+
+		if dpos ~= dcap or lit_pos ~= lit_len or off_pos ~= off_len or ext_pos ~= ext_len or lex_pos ~= lex_len or mex_pos ~= mex_len then
+			return 0, false
+		end
+		if rptr ~= nil then
+			rptr[0] = rep0 as u32
+			rptr[1] = rep1 as u32
+			rptr[2] = rep2 as u32
+		end
+		return dcap, true
+	end
+
+end

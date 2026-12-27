@@ -1,0 +1,895 @@
+// std/compress/corphish/watergun.hydro — Layer 1: Corphish Tier 3 (WaterGun) Fast Planar LZ
+// Dependencies: std/compress/corphish/format.asm, std/compress/corphish/entropy.asm
+// Freestanding, zero OS/syscalls, 0 bytes on import, --no-simd, pin-safe.
+
+module_version 1, 0, 0
+
+import "std/compress/corphish/format.asm" as fmt
+import "std/compress/corphish/entropy.asm" as ent
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+export const WG_ALLOWED_MODES: u32 = 7
+export const WG_HASH_BITS: usize = 14
+export const WG_HASH_SIZE: usize = 16384
+export const WG_HASH_BYTES: usize = 65536
+export const WG_HASH_MULT: u32 = 0x9E3779B1
+export const WG_MIN_MATCH: usize = 3
+export const WG_MAX_WINDOW: usize = fmt.MAX_WINDOW
+export const WG_ENC_FIXED: usize = 98304
+export const WG_DEC_FIXED: usize = 32768
+export const WG_ENT_DEC_SCR: usize = 16384
+export const WG_ULEB_MAX: usize = 268435455
+
+// ============================================================================
+// Structs (layout=c)
+// ============================================================================
+
+export struct WaterGunParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+	hist_base: u64
+	hist_pos: usize
+	rep_ptr: u64
+	effort: u32
+	_pad: u32
+	qflags_out: u64
+end
+const assert(sizeof(WaterGunParams) == 88)
+const assert(offsetof(WaterGunParams, src_len) == 8)
+const assert(offsetof(WaterGunParams, dst) == 16)
+const assert(offsetof(WaterGunParams, dst_cap) == 24)
+const assert(offsetof(WaterGunParams, scratch) == 32)
+const assert(offsetof(WaterGunParams, scratch_len) == 40)
+const assert(offsetof(WaterGunParams, hist_base) == 48)
+const assert(offsetof(WaterGunParams, hist_pos) == 56)
+const assert(offsetof(WaterGunParams, rep_ptr) == 64)
+const assert(offsetof(WaterGunParams, effort) == 72)
+const assert(offsetof(WaterGunParams, _pad) == 76)
+const assert(offsetof(WaterGunParams, qflags_out) == 80)
+
+struct _WgEncState
+	tok_buf: *u8
+	tok_len: usize
+	lit_buf: *u8
+	lit_len: usize
+	olo_buf: *u8
+	ohi_buf: *u8
+	off_len: usize
+	ext_buf: *u8
+	ext_len: usize
+	lex_buf: *u8
+	lex_len: usize
+	mex_buf: *u8
+	mex_len: usize
+	ent_scr: *u8
+	ent_scr_len: usize
+end
+
+struct _WgProbeCtx
+	ht: *u32
+	hbase: *const u8
+	src: *const u8
+	slen: usize
+	hpos: usize
+	rep0: usize
+	rep1: usize
+	rep2: usize
+	out_mlen: usize
+	out_moff: usize
+	out_oc: usize
+end
+
+struct _WgDecCtx
+	src_base: *const u8
+	src_pos: usize
+	src_len: usize
+	ent_scr: *u8
+	arena_base: *u8
+	arena_pos: usize
+	arena_cap: usize
+end
+
+// ============================================================================
+// Code Region
+// ============================================================================
+
+region text
+
+	// Returns required encoder scratch size: 9 * max_q_len + 98304.
+	export function enc_scratch_size(max_q_len: usize): usize
+		return max_q_len * 9 + WG_ENC_FIXED
+	end
+
+	// Returns required decoder scratch size: 2 * max_q_len + 32768.
+	export function dec_scratch_size(max_q_len: usize): usize
+		return (max_q_len << 1) + WG_DEC_FIXED
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, len: usize)
+		local i: usize = 0
+		local lim: usize = len & (~(7 as usize))
+		while i < lim do
+			local d64 = &dst[i] as *u64
+			d64[0] = (&src[i] as *const u64)[0]
+			i += 8
+		end
+		while i < len do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _copy_match(dst: *u8, m_src: *const u8, off: usize, ml: usize)
+		local i: usize = 0
+		if off >= 8 then
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = (&m_src[i] as *const u64)[0]
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		elseif off == 1 then
+			local b: u8 = m_src[0]
+			local w: u64 = (b as u64) * 0x0101010101010101
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = b
+				i += 1
+			end
+		elseif off == 2 then
+			local v16: u64 = (m_src as *const u16)[0] as u64
+			local w: u64 = v16 | (v16 << 16)
+			w = w | (w << 32)
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		elseif off == 4 then
+			local v32: u64 = (m_src as *const u32)[0] as u64
+			local w: u64 = v32 | (v32 << 32)
+			local lim: usize = ml & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		else
+			while i < ml do
+				dst[i] = m_src[i]
+				i += 1
+			end
+		end
+	end
+
+	function _wg_write_uleb(dst: *u8, pos: usize, cap: usize, val: usize): usize
+		if val > WG_ULEB_MAX then
+			return 0
+		end
+		while true do
+			if pos >= cap then
+				return 0
+			end
+			local b: u8 = (val & 127) as u8
+			val >>= 7
+			if val ~= 0 then
+				b = b | 128
+			end
+			dst[pos] = b
+			pos += 1
+			if val == 0 then
+				return pos
+			end
+		end
+		return 0
+	end
+
+	function _wg_read_uleb(src: *const u8, pos: usize, lim: usize): (usize, usize)
+		local acc: usize = 0
+		local sh: usize = 0
+		while pos < lim do
+			local b: u8 = src[pos]
+			pos += 1
+			if sh > 0 and b == 0 then
+				return 0, 0
+			end
+			acc = acc | (((b & 127) as usize) << sh)
+			if (b & 128) == 0 then
+				return acc, pos
+			end
+			sh += 7
+			if sh >= 28 then
+				return 0, 0
+			end
+		end
+		return 0, 0
+	end
+
+	function _wg_write_extra(buf: *u8, pos: usize, val: usize): usize
+		if val < 254 then
+			buf[pos] = val as u8
+			return pos + 1
+		elseif val <= 65789 then
+			buf[pos] = 254
+			local d16 = &buf[pos + 1] as *u16
+			d16[0] = (val - 254) as u16
+			return pos + 3
+		end
+		buf[pos] = 255
+		local d32 = &buf[pos + 1] as *u32
+		d32[0] = val as u32
+		return pos + 5
+	end
+
+	function _wg_read_extra(buf: *const u8, pos: usize, lim: usize): (usize, usize)
+		if pos >= lim then
+			return 0, 0
+		end
+		local b: usize = buf[pos] as usize
+		pos += 1
+		if b < 254 then
+			return b, pos
+		elseif b == 254 then
+			if lim - pos < 2 then
+				return 0, 0
+			end
+			local v: usize = ((&buf[pos] as *const u16)[0] as usize) + 254
+			return v, pos + 2
+		end
+		if lim - pos < 4 then
+			return 0, 0
+		end
+		local v: usize = (&buf[pos] as *const u32)[0] as usize
+		if v <= 65789 then
+			return 0, 0
+		end
+		return v, pos + 4
+	end
+
+	function _extend_match(a: *const u8, b: *const u8, max_ml: usize): usize
+		local ml: usize = 3
+		while max_ml - ml >= 8 do
+			local diff: u64 = (&a[ml] as *const u64)[0] ^ (&b[ml] as *const u64)[0]
+			if diff ~= 0 then
+				return ml + ((ctz64(diff) as usize) >> 3)
+			end
+			ml += 8
+		end
+		while ml < max_ml and a[ml] == b[ml] do
+			ml += 1
+		end
+		return ml
+	end
+
+	// Probes repeat offsets and hash table at position ip; updates hash table.
+	function _wg_probe_match(ctx: *_WgProbeCtx, ip: usize)
+		local cur = &ctx.src[ip]
+		local max_ml: usize = ctx.slen - ip
+		local abs_pos: usize = ctx.hpos + ip
+		local hbase = ctx.hbase
+
+		local cur3: u32 = (cur as *const u32)[0] & 0xFFFFFF
+		local h: usize = ((cur3 * WG_HASH_MULT) >> 18) as usize
+		local cand_pos: u32 = ctx.ht[h]
+		ctx.ht[h] = abs_pos as u32
+
+		local best_ml: usize = 0
+		ctx.out_mlen = 0
+		ctx.out_moff = 0
+		ctx.out_oc = 0
+
+		// 1. Check rep0, rep1, rep2
+		local r: usize = 0
+		while r < 3 do
+			local roff: usize = ctx.rep0
+			if r == 1 then
+				roff = ctx.rep1
+			elseif r == 2 then
+				roff = ctx.rep2
+			end
+			if roff <= abs_pos then
+				local cand = &hbase[abs_pos - roff]
+				if ((cand as *const u32)[0] & 0xFFFFFF) == cur3 then
+					local ml: usize = _extend_match(cand, cur, max_ml)
+					if ml > best_ml then
+						best_ml = ml
+						ctx.out_mlen = ml
+						ctx.out_moff = roff
+						ctx.out_oc = r
+					end
+				end
+			end
+			r += 1
+		end
+
+		// 2. Check hash candidate
+		if cand_pos ~= 0xFFFFFFFF and (cand_pos as usize) < abs_pos then
+			local dist: usize = abs_pos - (cand_pos as usize)
+			if dist <= WG_MAX_WINDOW then
+				local cand = &hbase[cand_pos as usize]
+				if best_ml > 0 then
+					if best_ml + 1 >= max_ml or cand[best_ml + 1] ~= cur[best_ml + 1] then
+						return
+					end
+				end
+				if ((cand as *const u32)[0] & 0xFFFFFF) == cur3 then
+					local ml: usize = _extend_match(cand, cur, max_ml)
+					local req: usize = best_ml
+					if req > 0 then
+						req += 1
+					end
+					if ml > req then
+						ctx.out_mlen = ml
+						ctx.out_moff = dist
+						ctx.out_oc = 3
+					end
+				end
+			end
+		end
+	end
+
+	// Appends one LZ token + literals + extra lengths + split offset into _WgEncState.
+	function _wg_emit_token(st: *_WgEncState, lsrc: *const u8, llen: usize, oc: usize, moff: usize, mlen: usize)
+		local lit_code: usize = llen
+		if lit_code > 7 then
+			lit_code = 7
+		end
+		local tok: usize = lit_code << 5
+		if mlen > 0 then
+			tok = tok | (oc << 3)
+			if mlen >= 9 then
+				tok = tok | 7
+			else
+				tok = tok | (mlen - 2)
+			end
+		end
+		st.tok_buf[st.tok_len] = tok as u8
+		st.tok_len += 1
+
+		if llen >= 7 then
+			st.lex_len = _wg_write_extra(st.lex_buf, st.lex_len, llen - 7)
+		end
+
+		if llen > 0 then
+			_copy_bytes(&st.lit_buf[st.lit_len], lsrc, llen)
+			st.lit_len += llen
+		end
+
+		if mlen > 0 then
+			if oc == 3 then
+				local oidx: usize = st.off_len
+				st.olo_buf[oidx] = (moff & 255) as u8
+				local hi: usize = moff >> 8
+				if hi < 0xF0 then
+					st.ohi_buf[oidx] = hi as u8
+				elseif hi <= 0xFEF then
+					local d: usize = hi - 0xF0
+					st.ohi_buf[oidx] = (0xF0 + (d >> 8)) as u8
+					st.ext_buf[st.ext_len] = (d & 255) as u8
+					st.ext_len += 1
+				else
+					st.ohi_buf[oidx] = 0xFF
+					local d16 = &st.ext_buf[st.ext_len] as *u16
+					d16[0] = (hi - 0xFF0) as u16
+					st.ext_len += 2
+				end
+				st.off_len = oidx + 1
+			end
+
+			if mlen >= 9 then
+				st.mex_len = _wg_write_extra(st.mex_buf, st.mex_len, mlen - 9)
+			end
+		end
+	end
+
+	function _wg_enc_substream(src: *const u8, slen: usize, dst: *u8, dcap: usize, ent_scr: *u8, ent_scr_len: usize): (usize, bool)
+		local ep: ent.EntropyEncParams
+		ep.src = src as u64
+		ep.src_len = slen
+		ep.dst = dst as u64
+		ep.dst_cap = dcap
+		ep.scratch = ent_scr as u64
+		ep.scratch_len = ent_scr_len
+		ep.allowed_modes = WG_ALLOWED_MODES
+		ep._pad = 0
+		local n, ok = ent.encode_best(&ep)
+		return n, ok
+	end
+
+	function _wg_dec_substream(ctx: *_WgDecCtx, max_raw: usize, out_ptr: *u64, out_len: *usize): bool
+		if ctx.src_pos >= ctx.src_len then
+			return false
+		end
+		if (ctx.src_base[ctx.src_pos] as u32) > ent.ENT_HUFF4 then
+			return false
+		end
+		if ctx.arena_pos > ctx.arena_cap then
+			return false
+		end
+		local avail: usize = ctx.arena_cap - ctx.arena_pos
+		local lim: usize = max_raw
+		if lim > avail then
+			lim = avail
+		end
+		local arena_dst = &ctx.arena_base[ctx.arena_pos]
+
+		local dp: ent.EntropyDecParams
+		dp.src = (&ctx.src_base[ctx.src_pos]) as u64
+		dp.src_len = ctx.src_len - ctx.src_pos
+		dp.dst = arena_dst as u64
+		dp.max_raw_len = lim
+		dp.scratch = ctx.ent_scr as u64
+		dp.scratch_len = WG_ENT_DEC_SCR
+		dp.out_ptr = out_ptr as u64
+		dp.out_raw_len = out_len as u64
+
+		local consumed, ok = ent.decode(&dp)
+		if not ok then
+			return false
+		end
+		ctx.src_pos += consumed
+		if out_ptr[0] == (arena_dst as u64) then
+			local adv: usize = (out_len[0] + 7) & (~(7 as usize))
+			ctx.arena_pos += adv
+		end
+		return true
+	end
+
+	// Compress one quantum using WaterGun (Tier 3).
+	export function encode_quantum(p: *const WaterGunParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local qf_out = p.qflags_out as *u32
+		if qf_out ~= nil then
+			qf_out[0] = 0
+		end
+		local slen: usize = p.src_len
+		if slen == 0 then
+			return 0, true
+		end
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		if src == nil or dst == nil or slen <= 1 then
+			return 0, false
+		end
+		local dlim: usize = slen - 1
+		if p.dst_cap < dlim then
+			dlim = p.dst_cap
+		end
+
+		local scr = p.scratch as *u8
+		if scr == nil or p.scratch_len < enc_scratch_size(slen) then
+			return 0, false
+		end
+
+		local hbase = p.hist_base as *const u8
+		local hpos: usize = p.hist_pos
+		if hbase == nil then
+			hbase = src
+			hpos = 0
+		else
+			if (hbase as usize) + hpos ~= (src as usize) then
+				return 0, false
+			end
+		end
+		if hpos + slen >= 0xFFFFFFFF then
+			return 0, false
+		end
+
+		local pctx: _WgProbeCtx
+		pctx.ht = scr as *u32
+		pctx.hbase = hbase
+		pctx.src = src
+		pctx.slen = slen
+		pctx.hpos = hpos
+		pctx.rep0 = 1
+		pctx.rep1 = 4
+		pctx.rep2 = 8
+		pctx.out_mlen = 0
+		pctx.out_moff = 0
+		pctx.out_oc = 0
+
+		local rptr = p.rep_ptr as *u32
+		if rptr ~= nil then
+			pctx.rep0 = rptr[0] as usize
+			pctx.rep1 = rptr[1] as usize
+			pctx.rep2 = rptr[2] as usize
+			if pctx.rep0 == 0 or pctx.rep0 > WG_MAX_WINDOW or pctx.rep1 == 0 or pctx.rep1 > WG_MAX_WINDOW or pctx.rep2 == 0 or pctx.rep2 > WG_MAX_WINDOW then
+				return 0, false
+			end
+		end
+
+		// Partition scratch buffers
+		local half_sz: usize = ((slen >> 1) + 71) & (~(7 as usize))
+		local full_sz: usize = (slen + 71) & (~(7 as usize))
+		local off: usize = WG_HASH_BYTES
+		local st: _WgEncState
+		st.tok_buf = &scr[off]
+		off += half_sz
+		st.lit_buf = &scr[off]
+		off += full_sz
+		st.olo_buf = &scr[off]
+		off += half_sz
+		st.ohi_buf = &scr[off]
+		off += half_sz
+		st.ext_buf = &scr[off]
+		off += half_sz * 2
+		st.lex_buf = &scr[off]
+		off += full_sz
+		st.mex_buf = &scr[off]
+		off += full_sz
+		st.ent_scr = &scr[off]
+		st.ent_scr_len = slen * 3 + 16640
+		st.tok_len = 0
+		st.lit_len = 0
+		st.off_len = 0
+		st.ext_len = 0
+		st.lex_len = 0
+		st.mex_len = 0
+
+		// Initialize hash table with 0xFFFFFFFF
+		local ht64 = scr as *u64
+		local i: usize = 0
+		while i < WG_HASH_BYTES / 8 do
+			ht64[i] = 0xFFFFFFFFFFFFFFFF
+			i += 1
+		end
+
+		// Seed hash table with up to 64 KiB of prior cross-quantum history
+		if hpos >= 4 then
+			local seed: usize = 0
+			if hpos > 65536 then
+				seed = hpos - 65536
+			end
+			local seed_end: usize = hpos - 3
+			while seed < seed_end do
+				local cur3: u32 = (&hbase[seed] as *const u32)[0] & 0xFFFFFF
+				local h: usize = ((cur3 * WG_HASH_MULT) >> 18) as usize
+				pctx.ht[h] = seed as u32
+				seed += 1
+			end
+		end
+
+		// LZ Parse: Hash Table + 3-Rep LRU + 1-Step Lazy Match
+		local ip: usize = 0
+		local anchor: usize = 0
+		while ip + 4 <= slen do
+			_wg_probe_match(&pctx, ip)
+			local ml0: usize = pctx.out_mlen
+			if ml0 < WG_MIN_MATCH then
+				ip += 1
+				continue
+			end
+			local moff0: usize = pctx.out_moff
+			local oc0: usize = pctx.out_oc
+
+			// 1-step lazy match check at ip + 1 when ml0 < 32
+			if ml0 < 32 and slen - ip >= 5 then
+				_wg_probe_match(&pctx, ip + 1)
+				local ml1: usize = pctx.out_mlen
+				local oc1: usize = pctx.out_oc
+				if ml1 > ml0 + 1 or (ml1 == ml0 + 1 and oc1 < 3 and oc0 == 3) then
+					ip += 1
+					ml0 = ml1
+					moff0 = pctx.out_moff
+					oc0 = oc1
+				end
+			end
+
+			_wg_emit_token(&st, &src[anchor], ip - anchor, oc0, moff0, ml0)
+
+			// Rotate repeat offsets
+			if oc0 == 1 then
+				local tmp: usize = pctx.rep0
+				pctx.rep0 = pctx.rep1
+				pctx.rep1 = tmp
+			elseif oc0 == 2 then
+				local tmp: usize = pctx.rep2
+				pctx.rep2 = pctx.rep1
+				pctx.rep1 = pctx.rep0
+				pctx.rep0 = tmp
+			elseif oc0 == 3 then
+				pctx.rep2 = pctx.rep1
+				pctx.rep1 = pctx.rep0
+				pctx.rep0 = moff0
+			end
+
+			local old_ip: usize = ip
+			ip += ml0
+			anchor = ip
+
+			// Insert skipped interior positions (old_ip + 1, old_ip + 2)
+			local s1: usize = old_ip + 1
+			if s1 < ip and slen - s1 >= 4 then
+				local cur3: u32 = (&src[s1] as *const u32)[0] & 0xFFFFFF
+				local h: usize = ((cur3 * WG_HASH_MULT) >> 18) as usize
+				pctx.ht[h] = (hpos + s1) as u32
+			end
+			local s2: usize = old_ip + 2
+			if s2 < ip and slen - s2 >= 4 then
+				local cur3: u32 = (&src[s2] as *const u32)[0] & 0xFFFFFF
+				local h: usize = ((cur3 * WG_HASH_MULT) >> 18) as usize
+				pctx.ht[h] = (hpos + s2) as u32
+			end
+		end
+
+		if anchor < slen then
+			_wg_emit_token(&st, &src[anchor], slen - anchor, 0, 0, 0)
+		end
+
+		// Entropy-encode 7 sub-streams
+		local op: usize = 0
+		if op >= dlim then return 0, false end
+		local n0, ok0 = _wg_enc_substream(st.tok_buf, st.tok_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok0 then return 0, false end
+		op += n0
+
+		if op >= dlim then return 0, false end
+		local n1, ok1 = _wg_enc_substream(st.lit_buf, st.lit_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok1 then return 0, false end
+		op += n1
+
+		if op >= dlim then return 0, false end
+		local n2, ok2 = _wg_enc_substream(st.olo_buf, st.off_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok2 then return 0, false end
+		op += n2
+
+		if op >= dlim then return 0, false end
+		local n3, ok3 = _wg_enc_substream(st.ohi_buf, st.off_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok3 then return 0, false end
+		op += n3
+
+		op = _wg_write_uleb(dst, op, dlim, st.ext_len)
+		if op == 0 or st.ext_len > dlim - op then
+			return 0, false
+		end
+		if st.ext_len > 0 then
+			_copy_bytes(&dst[op], st.ext_buf, st.ext_len)
+			op += st.ext_len
+		end
+
+		if op >= dlim then return 0, false end
+		local n5, ok5 = _wg_enc_substream(st.lex_buf, st.lex_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok5 then return 0, false end
+		op += n5
+
+		if op >= dlim then return 0, false end
+		local n6, ok6 = _wg_enc_substream(st.mex_buf, st.mex_len, &dst[op], dlim - op, st.ent_scr, st.ent_scr_len)
+		if not ok6 then return 0, false end
+		op += n6
+
+		if rptr ~= nil then
+			rptr[0] = pctx.rep0 as u32
+			rptr[1] = pctx.rep1 as u32
+			rptr[2] = pctx.rep2 as u32
+		end
+		return op, true
+	end
+
+	// Decompress one WaterGun (Tier 3) quantum. dst_cap must equal exact q_raw_len.
+	export function decode_quantum(p: *const WaterGunParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local slen: usize = p.src_len
+		local dcap: usize = p.dst_cap
+		if dcap == 0 then
+			if slen == 0 then
+				return 0, true
+			end
+			return 0, false
+		end
+		if slen == 0 then
+			return 0, false
+		end
+		local src = p.src as *const u8
+		local dst = p.dst as *u8
+		local scr = p.scratch as *u8
+		if src == nil or dst == nil or scr == nil or p.scratch_len < dec_scratch_size(dcap) then
+			return 0, false
+		end
+
+		local hbase = p.hist_base as *const u8
+		local hpos: usize = p.hist_pos
+		if hbase == nil then
+			hpos = 0
+		else
+			if (hbase as usize) + hpos ~= (dst as usize) then
+				return 0, false
+			end
+		end
+
+		local rep0: usize = 1
+		local rep1: usize = 4
+		local rep2: usize = 8
+		local rptr = p.rep_ptr as *u32
+		if rptr ~= nil then
+			rep0 = rptr[0] as usize
+			rep1 = rptr[1] as usize
+			rep2 = rptr[2] as usize
+			if rep0 == 0 or rep0 > WG_MAX_WINDOW or rep1 == 0 or rep1 > WG_MAX_WINDOW or rep2 == 0 or rep2 > WG_MAX_WINDOW then
+				return 0, false
+			end
+		end
+
+		local dctx: _WgDecCtx
+		dctx.src_base = src
+		dctx.src_pos = 0
+		dctx.src_len = slen
+		dctx.ent_scr = scr
+		dctx.arena_base = &scr[WG_ENT_DEC_SCR]
+		dctx.arena_pos = 0
+		dctx.arena_cap = p.scratch_len - WG_ENT_DEC_SCR
+
+		local tok_addr: u64 = 0
+		local tok_len: usize = 0
+		local lit_addr: u64 = 0
+		local lit_len: usize = 0
+		local olo_addr: u64 = 0
+		local off_len: usize = 0
+		local ohi_addr: u64 = 0
+		local ohi_len: usize = 0
+		local lex_addr: u64 = 0
+		local lex_len: usize = 0
+		local mex_addr: u64 = 0
+		local mex_len: usize = 0
+
+		local max_tok: usize = (dcap / 3) + 1
+		if not _wg_dec_substream(&dctx, max_tok, &tok_addr, &tok_len) then return 0, false end
+		if not _wg_dec_substream(&dctx, dcap, &lit_addr, &lit_len) then return 0, false end
+		if not _wg_dec_substream(&dctx, tok_len, &olo_addr, &off_len) then return 0, false end
+		if not _wg_dec_substream(&dctx, off_len, &ohi_addr, &ohi_len) then return 0, false end
+		if ohi_len ~= off_len then return 0, false end
+
+		local ext_len, ext_pos_in = _wg_read_uleb(dctx.src_base, dctx.src_pos, dctx.src_len)
+		if ext_pos_in == 0 or ext_len > (off_len << 1) or ext_len > dctx.src_len - ext_pos_in then
+			return 0, false
+		end
+		local ext_ptr = &dctx.src_base[ext_pos_in]
+		dctx.src_pos = ext_pos_in + ext_len
+
+		if not _wg_dec_substream(&dctx, dcap, &lex_addr, &lex_len) then return 0, false end
+		if not _wg_dec_substream(&dctx, dcap, &mex_addr, &mex_len) then return 0, false end
+		if dctx.src_pos ~= dctx.src_len then
+			return 0, false
+		end
+
+		local tok_ptr = tok_addr as *const u8
+		local lit_ptr = lit_addr as *const u8
+		local olo_ptr = olo_addr as *const u8
+		local ohi_ptr = ohi_addr as *const u8
+		local lex_ptr = lex_addr as *const u8
+		local mex_ptr = mex_addr as *const u8
+
+		local dpos: usize = 0
+		local tok_idx: usize = 0
+		local lit_pos: usize = 0
+		local off_pos: usize = 0
+		local ext_pos: usize = 0
+		local lex_pos: usize = 0
+		local mex_pos: usize = 0
+
+		while tok_idx < tok_len do
+			local tok: u8 = tok_ptr[tok_idx]
+			tok_idx += 1
+
+			local llen: usize = (tok >> 5) as usize
+			local oc: usize = ((tok >> 3) & 3) as usize
+			local mc: usize = (tok & 7) as usize
+
+			if llen == 7 then
+				local extra, np = _wg_read_extra(lex_ptr, lex_pos, lex_len)
+				if np == 0 then return 0, false end
+				lex_pos = np
+				llen = extra + 7
+			end
+
+			if llen > 0 then
+				if llen > lit_len - lit_pos or llen > dcap - dpos then
+					return 0, false
+				end
+				_copy_bytes(&dst[dpos], &lit_ptr[lit_pos], llen)
+				lit_pos += llen
+				dpos += llen
+			end
+
+			if mc == 0 then
+				if oc ~= 0 or tok_idx ~= tok_len then
+					return 0, false
+				end
+				break
+			end
+
+			local ml: usize = 0
+			if mc == 7 then
+				local extra, np = _wg_read_extra(mex_ptr, mex_pos, mex_len)
+				if np == 0 then return 0, false end
+				mex_pos = np
+				ml = extra + 9
+			else
+				ml = mc + 2
+			end
+
+			local moff: usize = 0
+			if oc == 0 then
+				moff = rep0
+			elseif oc == 1 then
+				moff = rep1
+				rep1 = rep0
+				rep0 = moff
+			elseif oc == 2 then
+				moff = rep2
+				rep2 = rep1
+				rep1 = rep0
+				rep0 = moff
+			else
+				if off_pos >= off_len then return 0, false end
+				local lo: usize = olo_ptr[off_pos] as usize
+				local hi: usize = ohi_ptr[off_pos] as usize
+				off_pos += 1
+				if hi < 0xF0 then
+					moff = (hi << 8) | lo
+					if moff == 0 then return 0, false end
+				elseif hi <= 0xFE then
+					if ext_pos >= ext_len then return 0, false end
+					local eb: usize = ext_ptr[ext_pos] as usize
+					ext_pos += 1
+					moff = ((((hi - 0xF0) << 8) + eb + 0xF0) << 8) | lo
+				else
+					if ext_len - ext_pos < 2 then return 0, false end
+					local e16: usize = (&ext_ptr[ext_pos] as *const u16)[0] as usize
+					ext_pos += 2
+					moff = ((e16 + 0xFF0) << 8) | lo
+					if moff > WG_MAX_WINDOW then return 0, false end
+				end
+				rep2 = rep1
+				rep1 = rep0
+				rep0 = moff
+			end
+
+			if moff > hpos + dpos or ml > dcap - dpos then
+				return 0, false
+			end
+			local m_src = (((&dst[dpos]) as usize) - moff) as *const u8
+			_copy_match(&dst[dpos], m_src, moff, ml)
+			dpos += ml
+		end
+
+		if dpos ~= dcap or lit_pos ~= lit_len or off_pos ~= off_len or ext_pos ~= ext_len or lex_pos ~= lex_len or mex_pos ~= mex_len then
+			return 0, false
+		end
+		if rptr ~= nil then
+			rptr[0] = rep0 as u32
+			rptr[1] = rep1 as u32
+			rptr[2] = rep2 as u32
+		end
+		return dcap, true
+	end
+
+end

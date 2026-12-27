@@ -1,0 +1,1359 @@
+// std/compress/corphish/entropy.hydro — Layer 1: Corphish Sub-Stream Entropy Envelope
+// Dependencies: std/enc/rans.asm (freestanding, zero OS/syscalls, 0 bytes on import, --no-simd, pin-safe)
+// Implements ENT_RAW (0), ENT_RLE (1), ENT_HUFF4 (2), ENT_RANS4 (3), ENT_RANS8 (4).
+
+module_version 1, 0, 0
+
+import "std/enc/rans.asm" as rans
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+export enum EntMode: u32
+	RAW = 0
+	RLE = 1
+	HUFF4 = 2
+	RANS4 = 3
+	RANS8 = 4
+end
+
+export const ENT_RAW: u32 = 0
+export const ENT_RLE: u32 = 1
+export const ENT_HUFF4: u32 = 2
+export const ENT_RANS4: u32 = 3
+export const ENT_RANS8: u32 = 4
+
+export const HUFF_MAX_BITS: usize = 11
+export const HUFF_LUT_SIZE: usize = 2048
+export const HUFF_LUT_MASK: usize = 2047
+
+export const RANS_SCALE: usize = 4096
+export const ULEB_MAX_VAL: usize = 268435455
+
+export const DEC_SCRATCH_BYTES: usize = 16384
+const DEC_OFF_HUFF_LENS: usize = 512
+const DEC_OFF_HUFF_BL: usize = 768
+const DEC_OFF_HUFF_LUT: usize = 1024
+
+export const ENC_FIXED_SCRATCH: usize = 16384
+const ENC_OFF_NORM: usize = 1024
+const ENC_OFF_RANS_TBL: usize = 1536
+const ENC_OFF_HUFF_LENS: usize = 1024
+const ENC_OFF_HUFF_CODES: usize = 1280
+const ENC_OFF_HUFF_BL: usize = 1792
+const ENC_OFF_FREQ_HDR: usize = 0
+const ENC_OFF_HUFF_WORK: usize = 2560
+
+// Offsets inside _build_huff_lens work buffer (6656 bytes)
+const HWORK_ACTIVE: usize = 1024
+const HWORK_DEPTH: usize = 1536
+const HWORK_WEIGHT: usize = 2560
+
+// ============================================================================
+// Caller-Owned Structs
+// ============================================================================
+
+export struct EntropyEncParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+	allowed_modes: u32
+	_pad: u32
+end
+const assert(sizeof(EntropyEncParams) == 56)
+const assert(offsetof(EntropyEncParams, src_len) == 8)
+const assert(offsetof(EntropyEncParams, dst) == 16)
+const assert(offsetof(EntropyEncParams, dst_cap) == 24)
+const assert(offsetof(EntropyEncParams, scratch) == 32)
+const assert(offsetof(EntropyEncParams, scratch_len) == 40)
+const assert(offsetof(EntropyEncParams, allowed_modes) == 48)
+const assert(offsetof(EntropyEncParams, _pad) == 52)
+
+export struct EntropyDecParams
+	src: u64
+	src_len: usize
+	dst: u64
+	max_raw_len: usize
+	scratch: u64
+	scratch_len: usize
+	out_ptr: u64
+	out_raw_len: u64
+end
+const assert(sizeof(EntropyDecParams) == 64)
+const assert(offsetof(EntropyDecParams, src_len) == 8)
+const assert(offsetof(EntropyDecParams, dst) == 16)
+const assert(offsetof(EntropyDecParams, max_raw_len) == 24)
+const assert(offsetof(EntropyDecParams, scratch) == 32)
+const assert(offsetof(EntropyDecParams, scratch_len) == 40)
+const assert(offsetof(EntropyDecParams, out_ptr) == 48)
+const assert(offsetof(EntropyDecParams, out_raw_len) == 56)
+
+// ============================================================================
+// Code Region
+// ============================================================================
+
+region text
+
+	// Returns required encoder scratch size in bytes for max_raw_len.
+	export function enc_scratch_size(max_raw_len: usize): usize
+		return 16640 + max_raw_len * 3
+	end
+
+	// Returns fixed decoder scratch size in bytes (16 KiB).
+	export function dec_scratch_size(): usize
+		return DEC_SCRATCH_BYTES
+	end
+
+	// Fast 8-byte u64 copy + byte tail for non-overlapping buffers.
+	function _copy_fast(dst: *u8, src: *const u8, len: usize)
+		local i: usize = 0
+		local lim: usize = len & (~(7 as usize))
+		while i < lim do
+			local d64 = &dst[i] as *u64
+			d64[0] = (&src[i] as *const u64)[0]
+			i += 8
+		end
+		while i < len do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	// 4x interleaved byte histogram using counts0..counts3 at scr[0..4096).
+	// Writes merged counts[256] into scr[0..1024). Returns (max_count, num_active).
+	function _histogram_4x(src: *const u8, slen: usize, scr: *u8): (usize, usize)
+		local c0 = scr as *u32
+		if slen < 64 then
+			local z64 = scr as *u64
+			local i: usize = 0
+			while i < 128 do
+				z64[i] = 0
+				i += 1
+			end
+			i = 0
+			while i < slen do
+				local b: usize = src[i] as usize
+				c0[b] = c0[b] + 1
+				i += 1
+			end
+			local max_cnt: usize = 0
+			local n_act: usize = 0
+			i = 0
+			while i < 256 do
+				local v: usize = c0[i] as usize
+				if v > 0 then
+					n_act += 1
+					if v > max_cnt then
+						max_cnt = v
+					end
+				end
+				i += 1
+			end
+			return max_cnt, n_act
+		end
+
+		local z64 = scr as *u64
+		local i: usize = 0
+		while i < 512 do
+			z64[i] = 0
+			i += 1
+		end
+
+		local c1 = &scr[1024] as *u32
+		local c2 = &scr[2048] as *u32
+		local c3 = &scr[3072] as *u32
+		local slen4: usize = slen & (~(3 as usize))
+		i = 0
+		while i < slen4 do
+			local w: u32 = (&src[i] as *const u32)[0]
+			local b0: usize = (w & 255) as usize
+			local b1: usize = ((w >> 8) & 255) as usize
+			local b2: usize = ((w >> 16) & 255) as usize
+			local b3: usize = (w >> 24) as usize
+			c0[b0] = c0[b0] + 1
+			c1[b1] = c1[b1] + 1
+			c2[b2] = c2[b2] + 1
+			c3[b3] = c3[b3] + 1
+			i += 4
+		end
+		while i < slen do
+			local b: usize = src[i] as usize
+			c0[b] = c0[b] + 1
+			i += 1
+		end
+
+		local max_cnt: usize = 0
+		local n_act: usize = 0
+		i = 0
+		while i < 256 do
+			local v: u32 = c0[i] + c1[i] + c2[i] + c3[i]
+			c0[i] = v
+			if v > 0 then
+				n_act += 1
+				if (v as usize) > max_cnt then
+					max_cnt = v as usize
+				end
+			end
+			i += 1
+		end
+		return max_cnt, n_act
+	end
+
+	// Returns canonical ULEB128 byte length (1..4), or 0 if val > ULEB_MAX_VAL.
+	function _uleb_size(val: usize): usize
+		if val > ULEB_MAX_VAL then
+			return 0
+		elseif val < 128 then
+			return 1
+		elseif val < 16384 then
+			return 2
+		elseif val < 2097152 then
+			return 3
+		end
+		return 4
+	end
+
+	// Writes canonical ULEB128 (max 4 bytes) at dst + pos. Returns new pos, or 0 on error.
+	function _write_uleb(dst: *u8, pos: usize, cap: usize, val: usize): usize
+		if val > ULEB_MAX_VAL then
+			return 0
+		end
+		while true do
+			if pos >= cap then
+				return 0
+			end
+			local b: u8 = (val & 127) as u8
+			val >>= 7
+			if val ~= 0 then
+				b = b | 128
+			end
+			dst[pos] = b
+			pos += 1
+			if val == 0 then
+				return pos
+			end
+		end
+		return 0
+	end
+
+	// Reads canonical ULEB128 (max 4 bytes) at src + pos.
+	// Returns (val, new_pos) where new_pos == 0 indicates failure.
+	function _read_uleb(src: *const u8, pos: usize, lim: usize): (usize, usize)
+		local acc: usize = 0
+		local sh: usize = 0
+		while pos < lim do
+			local b: u8 = src[pos]
+			pos += 1
+			acc = acc | (((b & 127) as usize) << sh)
+			if (b & 128) == 0 then
+				if sh > 0 and b == 0 then
+					return 0, 0
+				end
+				return acc, pos
+			end
+			sh += 7
+			if sh >= 28 then
+				return 0, 0
+			end
+		end
+		return 0, 0
+	end
+
+	// Builds length-limited (<= 11 bits, strict Kraft == 2048) canonical code lengths from counts[256].
+	// Returns (max_sym, ok). Fails if fewer than 2 active symbols.
+	function _build_huff_lens(counts: *const u32, lens: *u8, work: *u8): (usize, bool)
+		local lens64 = lens as *u64
+		local i: usize = 0
+		while i < 32 do
+			lens64[i] = 0
+			i += 1
+		end
+
+		local parent = work as *u16
+		local active = &work[HWORK_ACTIVE] as *u16
+		local depth = &work[HWORK_DEPTH] as *u16
+		local weight = &work[HWORK_WEIGHT] as *u64
+
+		local n_act: usize = 0
+		i = 0
+		while i < 256 do
+			if counts[i] > 0 then
+				active[n_act] = i as u16
+				n_act += 1
+			end
+			i += 1
+		end
+		if n_act < 2 then
+			return 0, false
+		end
+
+		// Insertion sort active[0..n_act-1] by ascending counts[sym]
+		i = 1
+		while i < n_act do
+			local sym: u16 = active[i]
+			local cnt: u32 = counts[sym as usize]
+			local j: usize = i
+			while j > 0 do
+				local prev_sym: u16 = active[j - 1]
+				if counts[prev_sym as usize] <= cnt then
+					break
+				end
+				active[j] = prev_sym
+				j -= 1
+			end
+			active[j] = sym
+			i += 1
+		end
+
+		// Initialize leaf weights
+		i = 0
+		while i < n_act do
+			weight[i] = counts[active[i] as usize] as u64
+			i += 1
+		end
+
+		// Two-queue Huffman tree construction
+		local q1: usize = 0
+		local q2: usize = n_act
+		local total_n: usize = (n_act << 1) - 1
+		local node: usize = n_act
+		while node < total_n do
+			local left: usize = 0
+			if q1 < n_act then
+				if q2 >= node or weight[q1] <= weight[q2] then
+					left = q1
+					q1 += 1
+				else
+					left = q2
+					q2 += 1
+				end
+			else
+				left = q2
+				q2 += 1
+			end
+
+			local right: usize = 0
+			if q1 < n_act then
+				if q2 >= node or weight[q1] <= weight[q2] then
+					right = q1
+					q1 += 1
+				else
+					right = q2
+					q2 += 1
+				end
+			else
+				right = q2
+				q2 += 1
+			end
+
+			parent[left] = node as u16
+			parent[right] = node as u16
+			weight[node] = weight[left] + weight[right]
+			node += 1
+		end
+
+		// Compute unconstrained depths from root down to 0
+		depth[total_n - 1] = 0
+		i = total_n - 1
+		while i > 0 do
+			i -= 1
+			depth[i] = depth[parent[i] as usize] + 1
+		end
+
+		// Clamp leaf depths to HUFF_MAX_BITS (11) and sum Kraft weights
+		local kraft: usize = 0
+		i = 0
+		while i < n_act do
+			local d: usize = depth[i] as usize
+			if d > HUFF_MAX_BITS then
+				d = HUFF_MAX_BITS
+				depth[i] = d as u16
+			end
+			kraft += (1 as usize) << (HUFF_MAX_BITS - d)
+			i += 1
+		end
+
+		// Step 5a: while kraft > 2048, lengthen lowest-freq symbol with depth < 11
+		while kraft > HUFF_LUT_SIZE do
+			i = 0
+			while i < n_act do
+				local d: usize = depth[i] as usize
+				if d < HUFF_MAX_BITS then
+					depth[i] = (d + 1) as u16
+					kraft -= (1 as usize) << (10 - d)
+					break
+				end
+				i += 1
+			end
+		end
+
+		// Step 5b: while kraft < 2048, shorten highest-freq symbol whose gain fits deficit
+		while kraft < HUFF_LUT_SIZE do
+			local deficit: usize = HUFF_LUT_SIZE - kraft
+			i = n_act
+			while i > 0 do
+				i -= 1
+				local d: usize = depth[i] as usize
+				if d > 1 then
+					local gain: usize = (1 as usize) << (HUFF_MAX_BITS - d)
+					if gain <= deficit then
+						depth[i] = (d - 1) as u16
+						kraft += gain
+						break
+					end
+				end
+			end
+		end
+
+		// Emit lens_out[active[i]] = depth[i] and compute max_sym
+		local max_sym: usize = 0
+		i = 0
+		while i < n_act do
+			local sym: usize = active[i] as usize
+			lens[sym] = depth[i] as u8
+			if sym > max_sym then
+				max_sym = sym
+			end
+			i += 1
+		end
+
+		return max_sym, true
+	end
+
+	// Builds bit-reversed canonical Huffman codes[0..num_syms-1] (u16) for LSB-first emission.
+	function _build_huff_enc_codes(lens: *const u8, nsyms: usize, codes: *u16, bl_buf: *u8)
+		local bl64 = bl_buf as *u64
+		local i: usize = 0
+		while i < 8 do
+			bl64[i] = 0
+			i += 1
+		end
+		local bl_count = bl_buf as *u16
+		local next_code = &bl_buf[32] as *u16
+
+		i = 0
+		while i < nsyms do
+			local l: usize = lens[i] as usize
+			if l > 0 then
+				bl_count[l] = bl_count[l] + 1
+			end
+			i += 1
+		end
+
+		local code: u16 = 0
+		i = 1
+		while i <= HUFF_MAX_BITS do
+			code = (code + bl_count[i - 1]) << 1
+			next_code[i] = code
+			i += 1
+		end
+
+		i = 0
+		while i < nsyms do
+			local l: usize = lens[i] as usize
+			if l > 0 then
+				local c: u16 = next_code[l]
+				next_code[l] = c + 1
+				local rev: u16 = 0
+				local k: usize = l
+				while k > 0 do
+					rev = (rev << 1) | (c & 1)
+					c >>= 1
+					k -= 1
+				end
+				codes[i] = rev
+			end
+			i += 1
+		end
+	end
+
+	// Builds 2048-entry O(1) Huffman decode LUT: u16 entry = (len << 8) | sym.
+	function _build_huff_dec_lut(lens: *const u8, nsyms: usize, lut: *u16, bl_buf: *u8)
+		local bl64 = bl_buf as *u64
+		local i: usize = 0
+		while i < 8 do
+			bl64[i] = 0
+			i += 1
+		end
+		local bl_count = bl_buf as *u16
+		local next_code = &bl_buf[32] as *u16
+
+		i = 0
+		while i < nsyms do
+			local l: usize = lens[i] as usize
+			if l > 0 then
+				bl_count[l] = bl_count[l] + 1
+			end
+			i += 1
+		end
+
+		local code: u16 = 0
+		i = 1
+		while i <= HUFF_MAX_BITS do
+			code = (code + bl_count[i - 1]) << 1
+			next_code[i] = code
+			i += 1
+		end
+
+		i = 0
+		while i < nsyms do
+			local l: usize = lens[i] as usize
+			if l > 0 then
+				local c: u16 = next_code[l]
+				next_code[l] = c + 1
+				local rev: usize = 0
+				local k: usize = l
+				while k > 0 do
+					rev = (rev << 1) | ((c & 1) as usize)
+					c >>= 1
+					k -= 1
+				end
+				local step: usize = (1 as usize) << l
+				local entry: u16 = ((l << 8) | i) as u16
+				while rev < HUFF_LUT_SIZE do
+					lut[rev] = entry
+					rev += step
+				end
+			end
+			i += 1
+		end
+	end
+
+	// Encodes one round-robin lane (lane in 0..3) of ENT_HUFF4 LSB-first bitstream.
+	function _encode_huff4_lane(src: *const u8, slen: usize, lane: usize, lens: *const u8, codes: *const u16, dst: *u8, dst_cap: usize): (usize, bool)
+		local bitbuf: u64 = 0
+		local bitcnt: usize = 0
+		local out_pos: usize = 0
+		local pos: usize = lane
+		while pos < slen do
+			local sym: usize = src[pos] as usize
+			bitbuf = bitbuf | ((codes[sym] as u64) << (bitcnt as u64))
+			bitcnt += lens[sym] as usize
+			while bitcnt >= 8 do
+				if out_pos >= dst_cap then
+					return 0, false
+				end
+				dst[out_pos] = (bitbuf & 255) as u8
+				out_pos += 1
+				bitbuf >>= 8
+				bitcnt -= 8
+			end
+			pos += 4
+		end
+		if bitcnt > 0 then
+			if out_pos >= dst_cap then
+				return 0, false
+			end
+			dst[out_pos] = (bitbuf & 255) as u8
+			out_pos += 1
+		end
+		return out_pos, true
+	end
+
+	// Encodes ENT_HUFF4 sub-stream. Returns (bytes_written, ok).
+	function _encode_huff4(p: *const EntropyEncParams): (usize, bool)
+		local src = p.src as *const u8
+		local slen: usize = p.src_len
+		local scr = p.scratch as *u8
+		local dst = p.dst as *u8
+		local dst_cap: usize = p.dst_cap
+
+		local need_scr: usize = ENC_FIXED_SCRATCH + (slen << 1) + 128
+		if slen < 4 or slen > ULEB_MAX_VAL or scr == nil or p.scratch_len < need_scr then
+			return 0, false
+		end
+
+		local _, _ = _histogram_4x(src, slen, scr)
+		local lens = &scr[ENC_OFF_HUFF_LENS]
+		local max_sym, ok = _build_huff_lens(scr as *const u32, lens, &scr[ENC_OFF_HUFF_WORK])
+		if not ok then
+			return 0, false
+		end
+
+		local codes = &scr[ENC_OFF_HUFF_CODES] as *u16
+		_build_huff_enc_codes(lens, max_sym + 1, codes, &scr[ENC_OFF_HUFF_BL])
+
+		local lane_cap: usize = (slen >> 1) + 16
+		local lane_lens: [4]usize
+		local lane: usize = 0
+		while lane < 4 do
+			local lane_dst = &scr[ENC_FIXED_SCRATCH + lane * lane_cap]
+			local llen, lok = _encode_huff4_lane(src, slen, lane, lens, codes, lane_dst, lane_cap)
+			if not lok then
+				return 0, false
+			end
+			lane_lens[lane] = llen
+			lane += 1
+		end
+
+		local pay_len: usize = 1 + ((max_sym + 2) >> 1)
+		lane = 0
+		while lane < 3 do
+			local ulen: usize = _uleb_size(lane_lens[lane])
+			if ulen == 0 then
+				return 0, false
+			end
+			pay_len += ulen
+			lane += 1
+		end
+		pay_len += lane_lens[0] + lane_lens[1] + lane_lens[2] + lane_lens[3]
+		if _uleb_size(pay_len) == 0 then
+			return 0, false
+		end
+
+		if dst_cap < 1 then
+			return 0, false
+		end
+		dst[0] = ENT_HUFF4 as u8
+		local pos: usize = _write_uleb(dst, 1, dst_cap, slen)
+		if pos == 0 then
+			return 0, false
+		end
+		pos = _write_uleb(dst, pos, dst_cap, pay_len)
+		if pos == 0 or dst_cap - pos < pay_len then
+			return 0, false
+		end
+
+		dst[pos] = max_sym as u8
+		pos += 1
+
+		local num_syms: usize = max_sym + 1
+		local sym: usize = 0
+		while sym < num_syms do
+			local packed: u8 = lens[sym]
+			sym += 1
+			if sym < num_syms then
+				packed = packed | (lens[sym] << 4)
+				sym += 1
+			end
+			dst[pos] = packed
+			pos += 1
+		end
+
+		pos = _write_uleb(dst, pos, dst_cap, lane_lens[0])
+		pos = _write_uleb(dst, pos, dst_cap, lane_lens[1])
+		pos = _write_uleb(dst, pos, dst_cap, lane_lens[2])
+
+		lane = 0
+		while lane < 4 do
+			local llen: usize = lane_lens[lane]
+			local lane_src = &scr[ENC_FIXED_SCRATCH + lane * lane_cap]
+			_copy_fast(&dst[pos], lane_src, llen)
+			pos += llen
+			lane += 1
+		end
+		return pos, true
+	end
+
+	// Decodes ENT_HUFF4 payload into p.dst. Returns ok.
+	function _decode_huff4(p: *const EntropyDecParams, pay: *const u8, pay_len: usize, raw_len: usize): bool
+		local scr = p.scratch as *u8
+		local dst = p.dst as *u8
+		if raw_len < 4 or pay_len < 5 or scr == nil or p.scratch_len < DEC_SCRATCH_BYTES then
+			return false
+		end
+
+		local num_syms_m1: usize = pay[0] as usize
+		if num_syms_m1 == 0 then
+			return false
+		end
+		local num_syms: usize = num_syms_m1 + 1
+		local pos: usize = 1 + ((num_syms + 1) >> 1)
+		if pos > pay_len then
+			return false
+		end
+
+		local lens = &scr[DEC_OFF_HUFF_LENS]
+		local lens64 = lens as *u64
+		local i: usize = 0
+		while i < 32 do
+			lens64[i] = 0
+			i += 1
+		end
+
+		local nz_cnt: usize = 0
+		local kraft: usize = 0
+		local sym: usize = 0
+		local bidx: usize = 1
+		while sym < num_syms do
+			local packed: u8 = pay[bidx]
+			bidx += 1
+
+			local lo: usize = (packed & 15) as usize
+			if lo > HUFF_MAX_BITS then
+				return false
+			end
+			if lo > 0 then
+				nz_cnt += 1
+				lens[sym] = lo as u8
+				kraft += (1 as usize) << (HUFF_MAX_BITS - lo)
+			end
+			sym += 1
+
+			local hi: usize = (packed >> 4) as usize
+			if sym < num_syms then
+				if hi > HUFF_MAX_BITS then
+					return false
+				end
+				if hi > 0 then
+					nz_cnt += 1
+					lens[sym] = hi as u8
+					kraft += (1 as usize) << (HUFF_MAX_BITS - hi)
+				end
+				sym += 1
+			else
+				if hi ~= 0 then
+					return false
+				end
+			end
+		end
+
+		if nz_cnt < 2 or kraft ~= HUFF_LUT_SIZE then
+			return false
+		end
+
+		local len0, p1 = _read_uleb(pay, pos, pay_len)
+		if p1 == 0 then return false end
+		local len1, p2 = _read_uleb(pay, p1, pay_len)
+		if p2 == 0 then return false end
+		local len2, p3 = _read_uleb(pay, p2, pay_len)
+		if p3 == 0 then return false end
+		pos = p3
+
+		if len0 > pay_len - pos then return false end
+		if len1 > pay_len - pos - len0 then return false end
+		if len2 > pay_len - pos - len0 - len1 then return false end
+
+		local lane_ptrs: [4]usize
+		local lane_ends: [4]usize
+		local lane_safe: [4]usize
+		local lane_bb: [4]u64
+		local lane_bc: [4]usize
+
+		local base_addr: usize = pay as usize
+		lane_ptrs[0] = base_addr + pos
+		lane_ends[0] = lane_ptrs[0] + len0
+		lane_ptrs[1] = lane_ends[0]
+		lane_ends[1] = lane_ptrs[1] + len1
+		lane_ptrs[2] = lane_ends[1]
+		lane_ends[2] = lane_ptrs[2] + len2
+		lane_ptrs[3] = lane_ends[2]
+		lane_ends[3] = base_addr + pay_len
+
+		local lut = &scr[DEC_OFF_HUFF_LUT] as *u16
+		_build_huff_dec_lut(lens, num_syms, lut, &scr[DEC_OFF_HUFF_BL])
+
+		local k: usize = 0
+		while k < 4 do
+			if lane_ends[k] - lane_ptrs[k] >= 8 then
+				lane_safe[k] = lane_ends[k] - 8
+			else
+				lane_safe[k] = 0
+			end
+			lane_bb[k] = 0
+			lane_bc[k] = 0
+			k += 1
+		end
+
+		// Fast interior lockstep 4-lane x 4-symbol (16B/iter) loop
+		local out_i: usize = 0
+		local raw16: usize = raw_len & (~(15 as usize))
+		while out_i < raw16 do
+			if lane_ptrs[0] > lane_safe[0] or lane_ptrs[1] > lane_safe[1] or lane_ptrs[2] > lane_safe[2] or lane_ptrs[3] > lane_safe[3] then
+				break
+			end
+			k = 0
+			while k < 4 do
+				local lp: usize = lane_ptrs[k]
+				local bb: u64 = lane_bb[k]
+				local bc: usize = lane_bc[k]
+				local word: u64 = (lp as *const u64)[0]
+				bb = bb | (word << (bc as u64))
+				lp += (63 - bc) >> 3
+				bc = bc | 56
+				lane_ptrs[k] = lp
+
+				local e0: u16 = lut[(bb as usize) & HUFF_LUT_MASK]
+				local l0: usize = (e0 >> 8) as usize
+				dst[out_i + k] = (e0 & 255) as u8
+				bb >>= l0 as u64
+				bc -= l0
+
+				local e1: u16 = lut[(bb as usize) & HUFF_LUT_MASK]
+				local l1: usize = (e1 >> 8) as usize
+				dst[out_i + k + 4] = (e1 & 255) as u8
+				bb >>= l1 as u64
+				bc -= l1
+
+				local e2: u16 = lut[(bb as usize) & HUFF_LUT_MASK]
+				local l2: usize = (e2 >> 8) as usize
+				dst[out_i + k + 8] = (e2 & 255) as u8
+				bb >>= l2 as u64
+				bc -= l2
+
+				local e3: u16 = lut[(bb as usize) & HUFF_LUT_MASK]
+				local l3: usize = (e3 >> 8) as usize
+				dst[out_i + k + 12] = (e3 & 255) as u8
+				bb >>= l3 as u64
+				bc -= l3
+
+				lane_bb[k] = bb
+				lane_bc[k] = bc
+				k += 1
+			end
+			out_i += 16
+		end
+
+		// Sanitize upper bits [bitcnt..63] before byte-checked tail
+		k = 0
+		while k < 4 do
+			local mask: u64 = ((1 as u64) << (lane_bc[k] as u64)) - 1
+			lane_bb[k] = lane_bb[k] & mask
+			k += 1
+		end
+
+		// Byte-checked tail loop
+		while out_i < raw_len do
+			local lane: usize = out_i & 3
+			local bb: u64 = lane_bb[lane]
+			local bc: usize = lane_bc[lane]
+			local lp: usize = lane_ptrs[lane]
+			local le: usize = lane_ends[lane]
+			while bc < HUFF_MAX_BITS and lp < le do
+				local b: u64 = (lp as *const u8)[0] as u64
+				lp += 1
+				bb = bb | (b << (bc as u64))
+				bc += 8
+			end
+			lane_ptrs[lane] = lp
+			local entry: u16 = lut[(bb as usize) & HUFF_LUT_MASK]
+			local clen: usize = (entry >> 8) as usize
+			if bc < clen then
+				return false
+			end
+			dst[out_i] = (entry & 255) as u8
+			bb >>= clen as u64
+			bc -= clen
+			lane_bb[lane] = bb
+			lane_bc[lane] = bc
+			out_i += 1
+		end
+
+		// Verify exact stream consumption & zero-padded tail on all 4 lanes
+		k = 0
+		while k < 4 do
+			if lane_ptrs[k] ~= lane_ends[k] or lane_bc[k] >= 8 or lane_bb[k] ~= 0 then
+				return false
+			end
+			k += 1
+		end
+		return true
+	end
+
+	// Encodes 256 normalized u16 frequencies (sum == 4096) into compact freq header.
+	function _write_freq_hdr(norm: *const u16, dst: *u8, cap: usize): (usize, bool)
+		local sym: usize = 0
+		local pos: usize = 0
+		while sym < 256 do
+			local val: u16 = norm[sym]
+			if val == 0 then
+				local run: usize = 1
+				while run < 128 and sym + run < 256 and norm[sym + run] == 0 do
+					run += 1
+				end
+				if pos >= cap then
+					return 0, false
+				end
+				dst[pos] = (run - 1) as u8
+				pos += 1
+				sym += run
+			elseif val == 1 then
+				local run: usize = 1
+				while run < 17 and sym + run < 256 and norm[sym + run] == 1 do
+					run += 1
+				end
+				if pos >= cap then
+					return 0, false
+				end
+				if run >= 2 then
+					dst[pos] = (0xD0 | (run - 2)) as u8
+					pos += 1
+					sym += run
+				else
+					dst[pos] = 0x80
+					pos += 1
+					sym += 1
+				end
+			elseif val <= 64 then
+				if pos >= cap then
+					return 0, false
+				end
+				dst[pos] = (val + 0x7F) as u8
+				pos += 1
+				sym += 1
+			else
+				if pos + 1 >= cap then
+					return 0, false
+				end
+				local v: u16 = val - 1
+				dst[pos] = (((v >> 8) & 15) | 0xC0) as u8
+				dst[pos + 1] = (v & 255) as u8
+				pos += 2
+				sym += 1
+			end
+		end
+		return pos, true
+	end
+
+	// Decodes compact freq header from src[0..pay_len) into norm_out (RansNorm).
+	function _read_freq_hdr(src: *const u8, plen: usize, norm: *u16): (usize, bool)
+		local n64 = norm as *u64
+		local i: usize = 0
+		while i < 64 do
+			n64[i] = 0
+			i += 1
+		end
+
+		local pos: usize = 0
+		local sym: usize = 0
+		local sum: usize = 0
+		while sym < 256 do
+			if pos >= plen then
+				return 0, false
+			end
+			local b: usize = src[pos] as usize
+			pos += 1
+			if b < 0x80 then
+				local run: usize = b + 1
+				if sym + run > 256 then
+					return 0, false
+				end
+				sym += run
+			elseif b < 0xC0 then
+				local f: usize = b - 0x7F
+				norm[sym] = f as u16
+				sum += f
+				sym += 1
+			elseif b < 0xD0 then
+				if pos >= plen then
+					return 0, false
+				end
+				local f: usize = (((b & 15) << 8) | (src[pos] as usize)) + 1
+				pos += 1
+				norm[sym] = f as u16
+				sum += f
+				sym += 1
+			elseif b < 0xE0 then
+				local run: usize = (b & 15) + 2
+				if sym + run > 256 then
+					return 0, false
+				end
+				sum += run
+				while run > 0 do
+					norm[sym] = 1
+					sym += 1
+					run -= 1
+				end
+			else
+				return 0, false
+			end
+		end
+		if sym ~= 256 or sum ~= RANS_SCALE then
+			return 0, false
+		end
+		return pos, true
+	end
+
+	// Encodes ENT_RANS4 (mode=3) or ENT_RANS8 (mode=4) using std/enc/rans.asm.
+	function _encode_rans(p: *const EntropyEncParams, mode: u32): (usize, bool)
+		local src = p.src as *const u8
+		local slen: usize = p.src_len
+		local scr = p.scratch as *u8
+		local min_len: usize = 4
+		if mode == ENT_RANS8 then
+			min_len = 8
+		end
+		local stage_cap: usize = (slen << 1) + 128
+		if slen < min_len or slen > ULEB_MAX_VAL or scr == nil or p.scratch_len < ENC_FIXED_SCRATCH + stage_cap then
+			return 0, false
+		end
+
+		local _, _ = _histogram_4x(src, slen, scr)
+		local norm = &scr[ENC_OFF_NORM] as *rans.RansNorm
+		if not rans.normalize_freqs(scr as *const u32, 256, norm) then
+			return 0, false
+		end
+		local enc_tbl = &scr[ENC_OFF_RANS_TBL] as *rans.RansEncTable
+		if not rans.build_enc_table(norm, enc_tbl) then
+			return 0, false
+		end
+
+		local hdr_len, hok = _write_freq_hdr(norm as *const u16, &scr[ENC_OFF_FREQ_HDR], 512)
+		if not hok then
+			return 0, false
+		end
+
+		local rp: rans.RansParams
+		rp.src = src
+		rp.src_len = slen
+		rp.dst = &scr[ENC_FIXED_SCRATCH]
+		rp.dst_cap = stage_cap
+		rp.table = enc_tbl as *const u8
+
+		local coded_len: usize = 0
+		local cok: bool = false
+		if mode == ENT_RANS4 then
+			local cl, ok = rans.encode_4way(&rp)
+			coded_len = cl
+			cok = ok
+		else
+			local cl, ok = rans.encode_8way(&rp)
+			coded_len = cl
+			cok = ok
+		end
+		if not cok then
+			return 0, false
+		end
+
+		local pay_len: usize = hdr_len + coded_len
+		if _uleb_size(pay_len) == 0 then
+			return 0, false
+		end
+
+		local dst = p.dst as *u8
+		local dst_cap: usize = p.dst_cap
+		if dst_cap < 1 then
+			return 0, false
+		end
+		dst[0] = mode as u8
+		local pos: usize = _write_uleb(dst, 1, dst_cap, slen)
+		if pos == 0 then
+			return 0, false
+		end
+		pos = _write_uleb(dst, pos, dst_cap, pay_len)
+		if pos == 0 or dst_cap - pos < pay_len then
+			return 0, false
+		end
+
+		_copy_fast(&dst[pos], &scr[ENC_OFF_FREQ_HDR], hdr_len)
+		pos += hdr_len
+		_copy_fast(&dst[pos], &scr[ENC_FIXED_SCRATCH], coded_len)
+		pos += coded_len
+		return pos, true
+	end
+
+	// Decodes ENT_RANS4 / ENT_RANS8 payload into p.dst using std/enc/rans.asm fast 16 KiB LUT.
+	function _decode_rans(p: *const EntropyDecParams, pay: *const u8, pay_len: usize, raw_len: usize, mode: u32): bool
+		local scr = p.scratch as *u8
+		local min_len: usize = 4
+		if mode == ENT_RANS8 then
+			min_len = 8
+		end
+		if raw_len < min_len or pay_len == 0 or scr == nil or p.scratch_len < DEC_SCRATCH_BYTES then
+			return false
+		end
+
+		local norm: rans.RansNorm
+		local hdr_len, hok = _read_freq_hdr(pay, pay_len, &norm as *u16)
+		if not hok then
+			return false
+		end
+
+		local dec_tbl = scr as *rans.RansDecTableFast
+		if not rans.build_dec_table_fast(&norm, dec_tbl) then
+			return false
+		end
+
+		local dp: rans.RansDecParams
+		dp.src = &pay[hdr_len]
+		dp.src_len = pay_len - hdr_len
+		dp.dst = p.dst as *u8
+		dp.out_len = raw_len
+		dp.table = dec_tbl as *const u8
+
+		if mode == ENT_RANS4 then
+			return rans.decode_4way_fast(&dp)
+		end
+		return rans.decode_8way_fast(&dp)
+	end
+
+	// Encodes using a specific entropy mode (0..4). Returns (bytes_written, ok).
+	export function encode_mode(p: *const EntropyEncParams, mode: u32): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local src = p.src as *const u8
+		local slen: usize = p.src_len
+		local dst = p.dst as *u8
+		local dcap: usize = p.dst_cap
+
+		if dst == nil or slen > ULEB_MAX_VAL then
+			return 0, false
+		end
+		if slen == 0 then
+			if mode == ENT_RAW and dcap >= 2 then
+				dst[0] = 0
+				dst[1] = 0
+				return 2, true
+			end
+			return 0, false
+		end
+		if src == nil then
+			return 0, false
+		end
+
+		if mode == ENT_RAW then
+			if dcap < 1 then
+				return 0, false
+			end
+			dst[0] = ENT_RAW as u8
+			local pos: usize = _write_uleb(dst, 1, dcap, slen)
+			if pos == 0 or dcap - pos < slen then
+				return 0, false
+			end
+			_copy_fast(&dst[pos], src, slen)
+			return pos + slen, true
+		elseif mode == ENT_RLE then
+			local b0: u8 = src[0]
+			local i: usize = 1
+			while i < slen do
+				if src[i] ~= b0 then
+					return 0, false
+				end
+				i += 1
+			end
+			if dcap < 3 then
+				return 0, false
+			end
+			dst[0] = ENT_RLE as u8
+			local pos: usize = _write_uleb(dst, 1, dcap, slen)
+			if pos == 0 or pos >= dcap then
+				return 0, false
+			end
+			dst[pos] = b0
+			return pos + 1, true
+		elseif mode == ENT_HUFF4 then
+			local n, ok = _encode_huff4(p)
+			return n, ok
+		elseif mode == ENT_RANS4 then
+			local n, ok = _encode_rans(p, ENT_RANS4)
+			return n, ok
+		elseif mode == ENT_RANS8 then
+			local n, ok = _encode_rans(p, ENT_RANS8)
+			return n, ok
+		end
+		return 0, false
+	end
+
+	// Evaluates allowed modes in p.allowed_modes and emits the smallest valid encoding.
+	export function encode_best(p: *const EntropyEncParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local src = p.src as *const u8
+		local slen: usize = p.src_len
+		local dst = p.dst as *u8
+		local allowed: u32 = p.allowed_modes
+		if dst == nil or slen > ULEB_MAX_VAL then
+			return 0, false
+		end
+		if slen == 0 then
+			if (allowed & 1) == 0 then
+				return 0, false
+			end
+			local n, ok = encode_mode(p, ENT_RAW)
+			return n, ok
+		end
+		if src == nil then
+			return 0, false
+		end
+
+		local best_len: usize = ~(0 as usize)
+		local have_best: bool = false
+		local scr = p.scratch as *u8
+		local ent_ok: bool = (allowed & 28) ~= 0 and slen >= 4 and scr ~= nil and p.scratch_len >= enc_scratch_size(slen)
+
+		if not ent_ok then
+			if (allowed & 2) ~= 0 then
+				local b0: u8 = src[0]
+				local all_eq: bool = true
+				local i: usize = 1
+				while i < slen do
+					if src[i] ~= b0 then
+						all_eq = false
+						break
+					end
+					i += 1
+				end
+				if all_eq then
+					local n, ok = encode_mode(p, ENT_RLE)
+					return n, ok
+				end
+			end
+		else
+			local max_cnt, num_act = _histogram_4x(src, slen, scr)
+			if max_cnt == slen and (allowed & 2) ~= 0 then
+				local n, ok = encode_mode(p, ENT_RLE)
+				return n, ok
+			end
+			if num_act >= 250 and (allowed & 1) ~= 0 then
+				local c0 = scr as *const u32
+				local s2: u64 = 0
+				local i: usize = 0
+				while i < 256 do
+					local c: u64 = c0[i] as u64
+					s2 += c * c
+					i += 1
+				end
+				local thresh: u64 = ((slen as u64) * ((slen as u64) + 600)) >> 8
+				if s2 < thresh then
+					local n, ok = encode_mode(p, ENT_RAW)
+					return n, ok
+				end
+			end
+
+			local sub_scr_len: usize = ENC_FIXED_SCRATCH + (slen << 1) + 128
+			local trial_buf = &scr[sub_scr_len]
+			local trial_cap: usize = slen + 128
+			if p.dst_cap < trial_cap then
+				trial_cap = p.dst_cap
+			end
+
+			local trial_p: EntropyEncParams
+			trial_p.src = p.src
+			trial_p.src_len = slen
+			trial_p.dst = trial_buf as u64
+			trial_p.dst_cap = trial_cap
+			trial_p.scratch = p.scratch
+			trial_p.scratch_len = sub_scr_len
+			trial_p.allowed_modes = 0
+			trial_p._pad = 0
+
+			if (allowed & 4) ~= 0 and num_act >= 2 then
+				local n, ok = encode_mode(&trial_p, ENT_HUFF4)
+				if ok and n < best_len then
+					best_len = n
+					have_best = true
+					_copy_fast(dst, trial_buf, best_len)
+				end
+			end
+
+			local rans_mode: u32 = 0
+			local rbits: u32 = allowed & 24
+			if rbits == 24 then
+				if slen < 2048 then
+					rans_mode = ENT_RANS4
+				else
+					rans_mode = ENT_RANS8
+				end
+			elseif rbits == 8 then
+				rans_mode = ENT_RANS4
+			elseif rbits == 16 and slen >= 8 then
+				rans_mode = ENT_RANS8
+			end
+
+			if rans_mode ~= 0 then
+				local n, ok = encode_mode(&trial_p, rans_mode)
+				if ok and n < best_len then
+					best_len = n
+					have_best = true
+					_copy_fast(dst, trial_buf, best_len)
+				end
+			end
+		end
+
+		if (allowed & 1) ~= 0 then
+			local raw_total: usize = 1 + _uleb_size(slen) + slen
+			if (not have_best) or raw_total < best_len then
+				local n, ok = encode_mode(p, ENT_RAW)
+				return n, ok
+			end
+			return best_len, true
+		end
+		if have_best then
+			return best_len, true
+		end
+		return 0, false
+	end
+
+	// Decodes next Corphish entropy sub-stream from p.src[0..p.src_len).
+	export function decode(p: *const EntropyDecParams): (usize, bool)
+		if p == nil then
+			return 0, false
+		end
+		local src = p.src as *const u8
+		local slen: usize = p.src_len
+		local out_ptr_p = p.out_ptr as *u64
+		local out_len_p = p.out_raw_len as *usize
+		if src == nil or slen < 2 or out_ptr_p == nil or out_len_p == nil then
+			return 0, false
+		end
+
+		local mode: u32 = src[0] as u32
+		local raw_len, pos = _read_uleb(src, 1, slen)
+		if pos == 0 or raw_len > p.max_raw_len then
+			return 0, false
+		end
+
+		if mode == ENT_RAW then
+			if slen - pos < raw_len then
+				return 0, false
+			end
+			out_ptr_p[0] = (&src[pos]) as u64
+			out_len_p[0] = raw_len
+			return pos + raw_len, true
+		elseif mode == ENT_RLE then
+			local dst = p.dst as *u8
+			if raw_len == 0 or pos >= slen or dst == nil then
+				return 0, false
+			end
+			local fill_b: u8 = src[pos]
+			pos += 1
+			local w: u64 = fill_b as u64
+			w = w | (w << 8)
+			w = w | (w << 16)
+			w = w | (w << 32)
+			local i: usize = 0
+			local lim: usize = raw_len & (~(7 as usize))
+			while i < lim do
+				local d64 = &dst[i] as *u64
+				d64[0] = w
+				i += 8
+			end
+			while i < raw_len do
+				dst[i] = fill_b
+				i += 1
+			end
+			out_ptr_p[0] = p.dst
+			out_len_p[0] = raw_len
+			return pos, true
+		elseif mode <= ENT_RANS8 then
+			local dst = p.dst as *u8
+			if dst == nil then
+				return 0, false
+			end
+			local pay_len, p2 = _read_uleb(src, pos, slen)
+			if p2 == 0 or slen - p2 < pay_len then
+				return 0, false
+			end
+			local ok: bool = false
+			if mode == ENT_HUFF4 then
+				ok = _decode_huff4(p, &src[p2], pay_len, raw_len)
+			else
+				ok = _decode_rans(p, &src[p2], pay_len, raw_len, mode)
+			end
+			if not ok then
+				return 0, false
+			end
+			out_ptr_p[0] = p.dst
+			out_len_p[0] = raw_len
+			return p2 + pay_len, true
+		end
+		return 0, false
+	end
+
+end

@@ -1,0 +1,409 @@
+// std/compress/corphish/format.hydro — Layer 1: Corphish (CRPH) v1.0 Framing, Constants & Seek Table
+// Dependencies: none (zero OS/syscall references, 0 bytes on import, --no-simd, pin-safe)
+
+module_version 1, 0, 0
+
+// ============================================================================
+// Wire Format Constants
+// ============================================================================
+
+export const MAGIC: u32 = 0x48505243
+export const SEEK_MAGIC: u32 = 0x4B454553
+export const VERSION: u8 = 1
+
+export const MIN_QLOG: u32 = 15
+export const MAX_QLOG: u32 = 20
+export const DEFAULT_QLOG: u32 = 17
+export const MAX_WINDOW: usize = 8388608
+
+export const FRAME_HEADER_SIZE: usize = 16
+export const QUANTUM_HEADER_SIZE: usize = 6
+export const QUANTUM_CRC_SIZE: usize = 4
+export const FRAME_CHECKSUM_SIZE: usize = 4
+export const SEEK_TRAILER_SIZE: usize = 8
+
+export const FLAG_FRAME_CHECKSUM: u32 = 1
+export const FLAG_SEEK_TABLE: u32 = 2
+export const FLAG_INDEPENDENT: u32 = 4
+export const FLAG_QUANTUM_CRC: u32 = 8
+
+export const QFLAG_SUB_LITERAL: u8 = 1
+export const QFLAG_RESET_HISTORY: u8 = 16
+
+export enum Tier: u32
+	RAW = 0
+	RLE = 1
+	AQUA_JET = 2
+	WATER_GUN = 3
+	VICE_GRIP = 4
+	CRAB_HAMMER = 5
+	ENDEAVOR = 6
+end
+
+export const TIER_RAW: u32 = 0
+export const TIER_RLE: u32 = 1
+export const TIER_AQUA_JET: u32 = 2
+export const TIER_WATER_GUN: u32 = 3
+export const TIER_VICE_GRIP: u32 = 4
+export const TIER_CRAB_HAMMER: u32 = 5
+export const TIER_ENDEAVOR: u32 = 6
+
+export enum Facade: u32
+	NONE = 0
+	DELTA1 = 1
+	DELTA2 = 2
+	DELTA4 = 3
+	SHUFFLE2 = 4
+	SHUFFLE4 = 5
+	SHUFFLE8 = 6
+	BCJ_X86 = 7
+	BCJ_A64 = 8
+	BCN_8B = 9
+	BCN_16B = 10
+end
+
+export const FACADE_NONE: u32 = 0
+export const FACADE_DELTA1: u32 = 1
+export const FACADE_DELTA2: u32 = 2
+export const FACADE_DELTA4: u32 = 3
+export const FACADE_SHUFFLE2: u32 = 4
+export const FACADE_SHUFFLE4: u32 = 5
+export const FACADE_SHUFFLE8: u32 = 6
+export const FACADE_BCJ_X86: u32 = 7
+export const FACADE_BCJ_A64: u32 = 8
+export const FACADE_BCN_8B: u32 = 9
+export const FACADE_BCN_16B: u32 = 10
+
+// ============================================================================
+// Structs (layout=c)
+// ============================================================================
+
+export struct FrameHeader
+	uncompressed_size: u64
+	flags: u8
+	quantum_log: u8
+	version: u8
+	_pad: [5]u8
+end
+const assert(sizeof(FrameHeader) == 16)
+const assert(offsetof(FrameHeader, flags) == 8)
+const assert(offsetof(FrameHeader, quantum_log) == 9)
+const assert(offsetof(FrameHeader, version) == 10)
+const assert(offsetof(FrameHeader, _pad) == 11)
+
+export struct QuantumHeader
+	tier_id: u8
+	facade_id: u8
+	qflags: u8
+	_pad: u8
+	comp_len: u32
+end
+const assert(sizeof(QuantumHeader) == 8)
+const assert(offsetof(QuantumHeader, facade_id) == 1)
+const assert(offsetof(QuantumHeader, qflags) == 2)
+const assert(offsetof(QuantumHeader, _pad) == 3)
+const assert(offsetof(QuantumHeader, comp_len) == 4)
+
+export struct SeekInfo
+	quantum_offset: u64
+	quantum_wire_len: u32
+	raw_len: u32
+end
+const assert(sizeof(SeekInfo) == 16)
+const assert(offsetof(SeekInfo, quantum_wire_len) == 8)
+const assert(offsetof(SeekInfo, raw_len) == 12)
+
+export struct CorphishEncParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+	tier: u32
+	effort: u32
+	flags: u32
+	quantum_log: u32
+	facade_mode: u32
+	lambda: u32
+end
+const assert(sizeof(CorphishEncParams) == 72)
+const assert(offsetof(CorphishEncParams, src_len) == 8)
+const assert(offsetof(CorphishEncParams, dst) == 16)
+const assert(offsetof(CorphishEncParams, dst_cap) == 24)
+const assert(offsetof(CorphishEncParams, scratch) == 32)
+const assert(offsetof(CorphishEncParams, scratch_len) == 40)
+const assert(offsetof(CorphishEncParams, tier) == 48)
+const assert(offsetof(CorphishEncParams, effort) == 52)
+const assert(offsetof(CorphishEncParams, flags) == 56)
+const assert(offsetof(CorphishEncParams, quantum_log) == 60)
+const assert(offsetof(CorphishEncParams, facade_mode) == 64)
+const assert(offsetof(CorphishEncParams, lambda) == 68)
+
+export struct CorphishDecParams
+	src: u64
+	src_len: usize
+	dst: u64
+	dst_cap: usize
+	scratch: u64
+	scratch_len: usize
+end
+const assert(sizeof(CorphishDecParams) == 48)
+const assert(offsetof(CorphishDecParams, src_len) == 8)
+const assert(offsetof(CorphishDecParams, dst) == 16)
+const assert(offsetof(CorphishDecParams, dst_cap) == 24)
+const assert(offsetof(CorphishDecParams, scratch) == 32)
+const assert(offsetof(CorphishDecParams, scratch_len) == 40)
+
+// ============================================================================
+// Code Region
+// ============================================================================
+
+region text
+
+	// Returns 2 * (1 << qlog) + 32768 for qlog in 15..20, or 0 if invalid.
+	export function decompress_scratch_size(qlog: u32): usize
+		if qlog < MIN_QLOG or qlog > MAX_QLOG then
+			return 0
+		end
+		return ((2 as usize) << (qlog as usize)) + 32768
+	end
+
+	// Overflow-free quantum count: ceil(uncompressed_size / (1 << qlog)), 0 if invalid qlog or size == 0.
+	export function num_quanta(uncompressed_size: u64, qlog: u32): u64
+		if uncompressed_size == 0 or qlog < MIN_QLOG or qlog > MAX_QLOG then
+			return 0
+		end
+		local q: u64 = uncompressed_size >> (qlog as u64)
+		local mask: u64 = ((1 as u64) << (qlog as u64)) - 1
+		if (uncompressed_size & mask) ~= 0 then
+			q += 1
+		end
+		return q
+	end
+
+	// Exact upper bound including 16B header, per-quantum 10B overhead (6B hdr + 4B CRC32C),
+	// 4B frame checksum, and seek table (4B * num_quanta + 8B trailer). Returns 0 on invalid qlog or overflow.
+	export function compress_bound(src_len: usize, qlog: u32): usize
+		if qlog < MIN_QLOG or qlog > MAX_QLOG then
+			return 0
+		end
+		if src_len > 0x7FFFFFFFFFFFFFFF then
+			return 0
+		end
+		local nq: usize = num_quanta(src_len as u64, qlog) as usize
+		return src_len + nq * 14 + 28
+	end
+
+	// Serialize validated FrameHeader into 16-byte little-endian wire header.
+	export function write_frame_header(dst: *u8, dst_cap: usize, hdr: *const FrameHeader): bool
+		if dst == nil or hdr == nil or dst_cap < FRAME_HEADER_SIZE then
+			return false
+		end
+		if hdr.version ~= VERSION then
+			return false
+		end
+		local flg: u8 = hdr.flags
+		if (flg & 0xF0) ~= 0 then
+			return false
+		end
+		local qlog: u8 = hdr.quantum_log
+		if (qlog as u32) < MIN_QLOG or (qlog as u32) > MAX_QLOG then
+			return false
+		end
+		local uncomp: u64 = hdr.uncompressed_size
+		if (flg & (FLAG_SEEK_TABLE as u8)) ~= 0 then
+			if num_quanta(uncomp, qlog as u32) > 0xFFFFFFFF then
+				return false
+			end
+		end
+		local d32 = dst as *u32
+		d32[0] = MAGIC
+		dst[4] = VERSION
+		dst[5] = flg
+		dst[6] = qlog
+		dst[7] = 0
+		local d64 = &dst[8] as *u64
+		d64[0] = uncomp
+		return true
+	end
+
+	// Strictly parse and validate a 16-byte CRPH v1.0 frame header.
+	export function parse_frame_header(src: *const u8, src_len: usize, out_hdr: *FrameHeader): bool
+		if src == nil or out_hdr == nil or src_len < FRAME_HEADER_SIZE then
+			return false
+		end
+		if (src as *const u32)[0] ~= MAGIC then
+			return false
+		end
+		if src[4] ~= VERSION then
+			return false
+		end
+		local flg: u8 = src[5]
+		if (flg & 0xF0) ~= 0 then
+			return false
+		end
+		local qlog: u8 = src[6]
+		if (qlog as u32) < MIN_QLOG or (qlog as u32) > MAX_QLOG then
+			return false
+		end
+		if src[7] ~= 0 then
+			return false
+		end
+		local uncomp: u64 = (&src[8] as *const u64)[0]
+		if (flg & (FLAG_SEEK_TABLE as u8)) ~= 0 then
+			if num_quanta(uncomp, qlog as u32) > 0xFFFFFFFF then
+				return false
+			end
+		end
+		out_hdr.uncompressed_size = uncomp
+		out_hdr.flags = flg
+		out_hdr.quantum_log = qlog
+		out_hdr.version = VERSION
+		out_hdr._pad[0] = 0
+		out_hdr._pad[1] = 0
+		out_hdr._pad[2] = 0
+		out_hdr._pad[3] = 0
+		out_hdr._pad[4] = 0
+		return true
+	end
+
+	function _validate_quantum_fields(tier: u32, fac: u32, qflags: u8, comp_len: u32): bool
+		if tier > TIER_CRAB_HAMMER or fac > FACADE_BCN_16B then
+			return false
+		end
+		if (qflags & 0xE0) ~= 0 then
+			return false
+		end
+		local ctx_mode: u8 = (qflags >> 1) & 7
+		if tier == TIER_CRAB_HAMMER then
+			if ctx_mode > 5 then
+				return false
+			end
+		else
+			if ctx_mode ~= 0 then
+				return false
+			end
+		end
+		if tier <= TIER_RLE then
+			if fac ~= 0 or (qflags & 0x0F) ~= 0 then
+				return false
+			end
+			if tier == TIER_RLE and comp_len ~= 1 then
+				return false
+			end
+		elseif tier <= TIER_WATER_GUN then
+			if (qflags & QFLAG_SUB_LITERAL) ~= 0 then
+				return false
+			end
+		end
+		return true
+	end
+
+	// Validate and serialize a 6-byte quantum header.
+	export function write_quantum_header(dst: *u8, dst_cap: usize, qh: *const QuantumHeader): bool
+		if dst == nil or qh == nil or dst_cap < QUANTUM_HEADER_SIZE then
+			return false
+		end
+		local tier: u32 = qh.tier_id as u32
+		local fac: u32 = qh.facade_id as u32
+		local qflags: u8 = qh.qflags
+		local comp_len: u32 = qh.comp_len
+		if not _validate_quantum_fields(tier, fac, qflags, comp_len) then
+			return false
+		end
+		dst[0] = ((tier << 4) | fac) as u8
+		dst[1] = qflags
+		local d32 = &dst[2] as *u32
+		d32[0] = comp_len
+		return true
+	end
+
+	// Strictly parse and validate a 6-byte quantum header.
+	export function parse_quantum_header(src: *const u8, src_len: usize, out_qh: *QuantumHeader): bool
+		if src == nil or out_qh == nil or src_len < QUANTUM_HEADER_SIZE then
+			return false
+		end
+		local b0: u8 = src[0]
+		local tier: u32 = (b0 >> 4) as u32
+		local fac: u32 = (b0 & 0x0F) as u32
+		local qflags: u8 = src[1]
+		local comp_len: u32 = (&src[2] as *const u32)[0]
+		if not _validate_quantum_fields(tier, fac, qflags, comp_len) then
+			return false
+		end
+		out_qh.tier_id = tier as u8
+		out_qh.facade_id = fac as u8
+		out_qh.qflags = qflags
+		out_qh._pad = 0
+		out_qh.comp_len = comp_len
+		return true
+	end
+
+	// Read SEEK footer and compute exact byte offset, wire length, and raw length of quantum q_idx.
+	export function seek_quantum(src: *const u8, src_len: usize, q_idx: u32, out_info: *SeekInfo): bool
+		if src == nil or out_info == nil or src_len < 24 then
+			return false
+		end
+		local hdr: FrameHeader
+		if not parse_frame_header(src, src_len, &hdr) then
+			return false
+		end
+		if (hdr.flags & (FLAG_SEEK_TABLE as u8)) == 0 then
+			return false
+		end
+		local nq: u64 = num_quanta(hdr.uncompressed_size, hdr.quantum_log as u32)
+		if (q_idx as u64) >= nq then
+			return false
+		end
+		if (&src[src_len - 4] as *const u32)[0] ~= SEEK_MAGIC then
+			return false
+		end
+		if ((&src[src_len - 8] as *const u32)[0] as u64) ~= nq then
+			return false
+		end
+		local seek_table_bytes: usize = ((nq as usize) << 2) + SEEK_TRAILER_SIZE
+		local checksum_bytes: usize = 0
+		if (hdr.flags & (FLAG_FRAME_CHECKSUM as u8)) ~= 0 then
+			checksum_bytes = FRAME_CHECKSUM_SIZE
+		end
+		if src_len < FRAME_HEADER_SIZE + checksum_bytes + seek_table_bytes then
+			return false
+		end
+		local tbl_off: usize = src_len - seek_table_bytes
+		local quanta_end: usize = tbl_off - checksum_bytes
+		local tbl = &src[tbl_off] as *const u32
+
+		local min_wlen: usize = QUANTUM_HEADER_SIZE
+		if (hdr.flags & (FLAG_QUANTUM_CRC as u8)) ~= 0 then
+			min_wlen += QUANTUM_CRC_SIZE
+		end
+
+		local cur_off: usize = FRAME_HEADER_SIZE
+		local i: u64 = 0
+		local target: u64 = q_idx as u64
+		while i <= target do
+			local wlen: usize = tbl[i as usize] as usize
+			if wlen < min_wlen or wlen > quanta_end - cur_off then
+				return false
+			end
+			if i == target then
+				out_info.quantum_offset = cur_off as u64
+				out_info.quantum_wire_len = wlen as u32
+				break
+			end
+			cur_off += wlen
+			i += 1
+		end
+
+		local qlog_u64: u64 = hdr.quantum_log as u64
+		local qsize: u64 = (1 as u64) << qlog_u64
+		local rem: u64 = hdr.uncompressed_size - (target << qlog_u64)
+		if rem < qsize then
+			qsize = rem
+		end
+		out_info.raw_len = qsize as u32
+		return true
+	end
+
+end
