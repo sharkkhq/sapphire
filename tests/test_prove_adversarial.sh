@@ -408,15 +408,15 @@ grep -q '\[UNPROVEN\] mul_comm' "$TMP/adv12_env.out"
 echo "  PASS: Adv 12 blocked (--solver-budget 1 / SAPPHIRE_SOLVER_BUDGET=1 fail closed as UNPROVEN)!"
 
 echo "=== Adv 13. Non-Circular Offline Bootstrap (-D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1) ==="
-"$KY" build -D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1 src/sapphire.asm -o "$TMP/sapphire-noverify"
+"$KY" build --target "${HOST_ABI:-sysv_x64}" -D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1 src/sapphire.asm -o "$TMP/sapphire-noverify"
 chmod +x "$TMP/sapphire-noverify"
-env -u SAPPHIRE_SOLVER "$TMP/sapphire-noverify" inspect plan --json "$TMP/adv10.asm" > "$TMP/noverify_plan.json"
+env -u SAPPHIRE_SOLVER "$TMP/sapphire-noverify" inspect plan --json --target sysv_x64 "$TMP/adv10.asm" > "$TMP/noverify_plan.json"
 python3 - "$TMP/noverify_plan.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 assert d["solver_backend"] == "none" and d["solver_id"] is None, d
 PY
-"$TMP/sapphire-noverify" build "$TMP/adv10.asm" -o "$TMP/adv10.bin"
+"$TMP/sapphire-noverify" build --target sysv_x64 "$TMP/adv10.asm" -o "$TMP/adv10.bin"
 test -s "$TMP/adv10.bin"
 echo "  PASS: Adv 13 non-circular offline bootstrap (sapphire-noverify) verified!"
 
