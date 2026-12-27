@@ -1,0 +1,1662 @@
+// std/toml/events.hydro — Layer 1: TOML v1.0 streaming event & scalar parser (6-ABI)
+// Dependencies: std/toml/types.asm
+// Zero OS, zero heap, zero rodata. 100% self-contained, pin-safe on all 6 ABIs.
+
+module_version 1, 0, 0
+
+import "types.asm" as tt
+
+region text, align=16
+
+asm [=[
+// 256-byte character class LUT:
+//   bit 0 (0x01): bare key [A-Za-z0-9_-]
+//   bit 1 (0x02): val delim (' ', '\t', '\n', '\r', '#', ',', ']', '}')
+//   bit 2 (0x04): comment stop (0x00..0x08, 0x0A..0x1F, 0x7F..0xFF)
+//   bit 3 (0x08): hws (' ', '\t')
+//   bit 4 (0x10): dec digit ('0'..'9')
+//   bit 5 (0x20): hex digit ('0'..'9','A'..'F','a'..'f')
+//   bit 6 (0x40): basic-str stop (0x00..0x08, 0x0A..0x1F, '"', '\\', 0x7F..0xFF)
+//   bit 7 (0x80): lit-str stop (0x00..0x08, 0x0A..0x1F, '\'', 0x7F..0xFF)
+align 16
+_toml_lut_char:
+	byte 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0x0a, 0xc6, 0xc4, 0xc4, 0xc6, 0xc4, 0xc4
+	byte 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4, 0xc4
+	byte 0x0a, 0x00, 0x40, 0x02, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00
+	byte 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x31, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+	byte 0x00, 0x21, 0x21, 0x21, 0x21, 0x21, 0x21, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01
+	byte 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x40, 0x02, 0x00, 0x01
+	byte 0x00, 0x21, 0x21, 0x21, 0x21, 0x21, 0x21, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01
+	byte 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x02, 0x00, 0xc4
+	fill 128, 0xc4
+
+align 16
+_toml_lut_hex:
+	fill 48, 0xff
+	byte 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
+	fill 7, 0xff
+	byte 10, 11, 12, 13, 14, 15
+	fill 26, 0xff
+	byte 10, 11, 12, 13, 14, 15
+	fill 153, 0xff
+
+align 8
+_toml_pow10_23:
+	f64 1e0
+	f64 1e1
+	f64 1e2
+	f64 1e3
+	f64 1e4
+	f64 1e5
+	f64 1e6
+	f64 1e7
+	f64 1e8
+	f64 1e9
+	f64 1e10
+	f64 1e11
+	f64 1e12
+	f64 1e13
+	f64 1e14
+	f64 1e15
+	f64 1e16
+	f64 1e17
+	f64 1e18
+	f64 1e19
+	f64 1e20
+	f64 1e21
+	f64 1e22
+
+_toml_pow10_tbl:
+	f64 1e1
+	f64 1e2
+	f64 1e4
+	f64 1e8
+	f64 1e16
+	f64 1e32
+	f64 1e64
+	f64 1e128
+	f64 1e256
+
+_toml_days_in_month:
+	byte 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
+]=]
+
+inline function _lut_char(): *const u8
+	local a: u64 = 0
+	asm portable (out(t = a @ abi.ret0), clobber()) [=[
+		addr.near @t, _toml_lut_char
+	]=]
+	return a as *const u8
+end
+
+inline function _lut_hex(): *const u8
+	local a: u64 = 0
+	asm portable (out(t = a @ abi.ret0), clobber()) [=[
+		addr.near @t, _toml_lut_hex
+	]=]
+	return a as *const u8
+end
+
+inline function _f64_to_bits(v: f64): u64
+	local tmp: f64 = v
+	local p = (&tmp) as *const u64
+	return p[0]
+end
+
+// _toml_scan_utf8_char(cur, lim) -> new_cur (or 0 on invalid UTF-8)
+// Expects cur < lim and cur[0] >= 0x80.
+function _toml_scan_utf8_char(cur: *const u8, lim: *const u8): *const u8
+	local p: usize = cur as usize
+	local e: usize = lim as usize
+	local c0: u8 = cur[0]
+	if c0 < 0xc2 then
+		return 0 as *const u8
+	end
+	if c0 <= 0xdf then
+		local nxt: usize = p + 2
+		if nxt > e then return 0 as *const u8 end
+		if (cur[1] & 0xc0) ~= 0x80 then return 0 as *const u8 end
+		return nxt as *const u8
+	end
+	if c0 <= 0xef then
+		local nxt: usize = p + 3
+		if nxt > e then return 0 as *const u8 end
+		local c1: u8 = cur[1]
+		if (c1 & 0xc0) ~= 0x80 then return 0 as *const u8 end
+		if c0 == 0xe0 and c1 < 0xa0 then return 0 as *const u8 end
+		if c0 == 0xed and c1 >= 0xa0 then return 0 as *const u8 end
+		if (cur[2] & 0xc0) ~= 0x80 then return 0 as *const u8 end
+		return nxt as *const u8
+	end
+	if c0 <= 0xf4 then
+		local nxt: usize = p + 4
+		if nxt > e then return 0 as *const u8 end
+		local c1: u8 = cur[1]
+		if (c1 & 0xc0) ~= 0x80 then return 0 as *const u8 end
+		if c0 == 0xf0 and c1 < 0x90 then return 0 as *const u8 end
+		if c0 == 0xf4 and c1 >= 0x90 then return 0 as *const u8 end
+		if (cur[2] & 0xc0) ~= 0x80 then return 0 as *const u8 end
+		if (cur[3] & 0xc0) ~= 0x80 then return 0 as *const u8 end
+		return nxt as *const u8
+	end
+	return 0 as *const u8
+end
+
+// _toml_validate_utf8_scalar(ptr, len) -> true if valid RFC 3629 UTF-8
+// Referenced by std/toml/simd.asm on win64_x64.
+function _toml_validate_utf8_scalar(ptr: *const u8, len: usize): bool
+	if len == 0 then return true end
+	if (ptr as usize) == 0 then return false end
+	local p: usize = ptr as usize
+	local lim: usize = p + len
+	while p < lim do
+		if (lim - p) >= 8 then
+			local w: u64 = (p as *const u64)[0]
+			if (w & 0x8080808080808080) == 0 then
+				p += 8
+				continue
+			end
+		end
+		local c0: u8 = (p as *const u8)[0]
+		if c0 < 0x80 then
+			p += 1
+			continue
+		end
+		local nxt = _toml_scan_utf8_char(p as *const u8, lim as *const u8)
+		if (nxt as usize) == 0 then return false end
+		p = nxt as usize
+	end
+	return true
+end
+
+// _toml_scale_f64_bits(mant, eff_exp, neg) -> IEEE-754 f64 bits
+function _toml_scale_f64_bits(mant_in: u64, exp_in: i64, neg: bool): u64
+	local sign: u64 = 0
+	if neg then sign = 0x8000000000000000 end
+	local mant: u64 = mant_in
+	local exp: i64 = exp_in
+	if mant == 0 then return sign end
+
+	while exp ~= 0 do
+		if (mant & 1) ~= 0 then break end
+		if (mant % 10) ~= 0 then break end
+		mant = mant / 10
+		exp += 1
+	end
+	if exp > 308 then
+		return 0x7ff0000000000000 | sign
+	end
+	if exp < -345 then
+		return sign
+	end
+
+	local d: f64 = mant as f64
+	if exp ~= 0 then
+		if mant < 0x0020000000000000 and exp >= -22 and exp <= 22 then
+			local a23: u64 = 0
+			asm portable (out(t = a23 @ abi.ret0), clobber()) [=[
+				addr.near @t, _toml_pow10_23
+			]=]
+			local tbl23 = a23 as *const f64
+			if exp > 0 then
+				d = d * tbl23[exp as usize]
+			else
+				d = d / tbl23[(-exp) as usize]
+			end
+		else
+			local atbl: u64 = 0
+			asm portable (out(t = atbl @ abi.ret0), clobber()) [=[
+				addr.near @t, _toml_pow10_tbl
+			]=]
+			local tbl = atbl as *const f64
+			if exp > 0 then
+				local e: u64 = exp as u64
+				local idx: usize = 0
+				while e > 0 do
+					if (e & 1) ~= 0 then d = d * tbl[idx] end
+					e = e >> 1
+					idx += 1
+				end
+			else
+				local e: u64 = (-exp) as u64
+				if e > 256 then
+					d = d / tbl[8]
+					e -= 256
+				end
+				local idx: usize = 0
+				while e > 0 do
+					if (e & 1) ~= 0 then d = d / tbl[idx] end
+					e = e >> 1
+					idx += 1
+				end
+			end
+		end
+	end
+	return _f64_to_bits(d) ^ sign
+end
+
+inline function _parse_2dig(p: *const u8): (u8, bool)
+	local d0: u8 = p[0]
+	local d1: u8 = p[1]
+	if d0 < 48 or d0 > 57 or d1 < 48 or d1 > 57 then
+		return 0, false
+	end
+	return ((d0 - 48) * 10 + (d1 - 48)) as u8, true
+end
+
+// parse_datetime(ptr, len, out) -> true if valid RFC 3339 TOML v1.0 date/time
+export function parse_datetime(ptr: *const u8, len: usize, out: *tt.TomlDateTime): bool
+	if (ptr as usize) == 0 or (out as usize) == 0 or len < 8 then
+		return false
+	end
+	local cur: usize = ptr as usize
+	local lim: usize = cur + len
+
+	// Zero 16-byte TomlDateTime
+	local out_u64 = out as *u64
+	out_u64[0] = 0
+	out_u64[1] = 0
+
+	local kind: u8 = tt.TOML_KV_LOCAL_TIME as u8
+	if (cur as *const u8)[2] ~= 58 then
+		// Date: YYYY-MM-DD (len >= 10)
+		if len < 10 then return false end
+		local cp = cur as *const u8
+		if cp[4] ~= 45 or cp[7] ~= 45 then return false end
+		local y_hi, ok_yh = _parse_2dig(cp)
+		if not ok_yh then return false end
+		local y_lo, ok_yl = _parse_2dig((cur + 2) as *const u8)
+		if not ok_yl then return false end
+		local yr: u16 = ((y_hi as u16) * 100 + (y_lo as u16)) as u16
+
+		local mo, ok_mo = _parse_2dig((cur + 5) as *const u8)
+		if not ok_mo or mo == 0 or mo > 12 then return false end
+
+		local dy, ok_dy = _parse_2dig((cur + 8) as *const u8)
+		if not ok_dy or dy == 0 then return false end
+
+		local dim_addr: u64 = 0
+		asm portable (out(t = dim_addr @ abi.ret0), clobber()) [=[
+			addr.near @t, _toml_days_in_month
+		]=]
+		local dim: u8 = (dim_addr as *const u8)[(mo - 1) as usize]
+		if mo == 2 then
+			if (yr & 3) == 0 then
+				if (yr % 100) ~= 0 or (yr % 400) == 0 then
+					dim = 29
+				end
+			end
+		end
+		if dy > dim then return false end
+
+		out.year = yr
+		out.month = mo
+		out.day = dy
+		cur += 10
+
+		if cur == lim then
+			out.kind = tt.TOML_KV_LOCAL_DATE as u8
+			return true
+		end
+
+		local sep: u8 = (cur as *const u8)[0]
+		if sep ~= 84 and sep ~= 116 and sep ~= 32 then return false end
+		cur += 1
+		kind = tt.TOML_KV_LOCAL_DT as u8
+	end
+
+	// Time: HH:MM:SS[.frac]
+	if (lim - cur) < 8 then return false end
+	local tp = cur as *const u8
+	if tp[2] ~= 58 or tp[5] ~= 58 then return false end
+	local hr, ok_hr = _parse_2dig(tp)
+	if not ok_hr or hr > 23 then return false end
+	local mn, ok_mn = _parse_2dig((cur + 3) as *const u8)
+	if not ok_mn or mn > 59 then return false end
+	local sc, ok_sc = _parse_2dig((cur + 6) as *const u8)
+	if not ok_sc or sc > 60 then return false end
+	out.hour = hr
+	out.minute = mn
+	out.second = sc
+	cur += 8
+
+	// Optional fractional seconds .digits
+	if cur < lim and (cur as *const u8)[0] == 46 then
+		cur += 1
+		local nsec: u32 = 0
+		local nd: u32 = 0
+		while cur < lim do
+			local c: u8 = (cur as *const u8)[0]
+			if c < 48 or c > 57 then break end
+			if nd < 9 then
+				nsec = nsec * 10 + ((c - 48) as u32)
+			end
+			nd += 1
+			cur += 1
+		end
+		if nd == 0 then return false end
+		while nd < 9 do
+			nsec = nsec * 10
+			nd += 1
+		end
+		out.nsec = nsec
+	end
+
+	if cur == lim then
+		out.kind = kind
+		return true
+	end
+
+	// Timezone only allowed on DateTime (not Local Time)
+	if kind == (tt.TOML_KV_LOCAL_TIME as u8) then return false end
+
+	local tzc: u8 = (cur as *const u8)[0]
+	if tzc == 90 or tzc == 122 then
+		cur += 1
+		if cur ~= lim then return false end
+		out.tz_is_z = 1
+		out.kind = tt.TOML_KV_OFFSET_DT as u8
+		return true
+	end
+
+	local tz_neg = false
+	if tzc == 45 then
+		tz_neg = true
+	elseif tzc ~= 43 then
+		return false
+	end
+	cur += 1
+	if (lim - cur) ~= 5 then return false end
+	local tzp = cur as *const u8
+	if tzp[2] ~= 58 then return false end
+	local tzh, ok_tzh = _parse_2dig(tzp)
+	if not ok_tzh or tzh > 23 then return false end
+	local tzm, ok_tzm = _parse_2dig((cur + 3) as *const u8)
+	if not ok_tzm or tzm > 59 then return false end
+	local off: i16 = ((tzh as i16) * 60 + (tzm as i16)) as i16
+	if tz_neg then off = -off end
+	out.tz_offset = off
+	out.kind = tt.TOML_KV_OFFSET_DT as u8
+	return true
+end
+
+// _toml_scan_basic_esc(cur_after_bs, lim, allow_ml) -> (new_cur_or_0, line_inc)
+// Referenced directly by std/toml/simd.asm!
+function _toml_scan_basic_esc(cur_after_bs: *const u8, lim: *const u8, allow_ml: u64): (*const u8, u64)
+	local p: usize = cur_after_bs as usize
+	local e: usize = lim as usize
+	if p >= e then return 0 as *const u8, 0 end
+	local cb: u8 = (p as *const u8)[0]
+	if cb == 34 or cb == 92 or cb == 98 or cb == 102 or cb == 110 or cb == 114 or cb == 116 then
+		return (p + 1) as *const u8, 0
+	end
+	if cb == 117 or cb == 85 then
+		local nhex: usize = 4
+		if cb == 85 then nhex = 8 end
+		p += 1
+		if p + nhex > e then return 0 as *const u8, 0 end
+		local hex = _lut_hex()
+		local cp: u32 = 0
+		local stop: usize = p + nhex
+		while p < stop do
+			local d: u8 = hex[(p as *const u8)[0] as usize]
+			if d >= 16 then return 0 as *const u8, 0 end
+			cp = (cp << 4) | (d as u32)
+			p += 1
+		end
+		if cp > 0x10ffff then return 0 as *const u8, 0 end
+		if cp >= 0xd800 and cp <= 0xdfff then return 0 as *const u8, 0 end
+		return p as *const u8, 0
+	end
+	if allow_ml ~= 0 then
+		while p < e do
+			local c: u8 = (p as *const u8)[0]
+			if c == 32 or c == 9 then
+				p += 1
+			else
+				break
+			end
+		end
+		if p < e then
+			local c: u8 = (p as *const u8)[0]
+			if c == 10 then
+				return (p + 1) as *const u8, 1
+			elseif c == 13 then
+				p += 1
+				if p < e and (p as *const u8)[0] == 10 then
+					return (p + 1) as *const u8, 1
+				end
+			end
+		end
+	end
+	return 0 as *const u8, 0
+end
+
+// _toml_parse_key_slow(cur, lim, ev) -> new_cur_or_0
+function _toml_parse_key_slow(cur_in: *const u8, lim_in: *const u8, ev: *tt.TomlEvent): *const u8
+	local p: usize = cur_in as usize
+	local e: usize = lim_in as usize
+	local lut = _lut_char()
+	local k_start: usize = p
+	local k_end: usize = p
+	local q_start: usize = 0
+	local q_len: usize = 0
+	local is_q = false
+	local seg_cnt: u64 = 0
+
+	while p < e do
+		local cb: u8 = (p as *const u8)[0]
+		if cb == 34 then
+			p += 1
+			if seg_cnt == 0 then
+				q_start = p
+				is_q = true
+			end
+			local ok = false
+			while p < e do
+				local c: u8 = (p as *const u8)[0]
+				if (lut[c as usize] & 64) == 0 then
+					p += 1
+					continue
+				end
+				if c == 34 then
+					if seg_cnt == 0 then q_len = p - q_start end
+					p += 1
+					ok = true
+					break
+				elseif c == 92 then
+					local nxt, _ = _toml_scan_basic_esc((p + 1) as *const u8, lim_in, 0)
+					if (nxt as usize) == 0 then break end
+					p = nxt as usize
+				elseif c >= 0x80 then
+					local nxt = _toml_scan_utf8_char(p as *const u8, lim_in)
+					if (nxt as usize) == 0 then break end
+					p = nxt as usize
+				else
+					break
+				end
+			end
+			if not ok then return 0 as *const u8 end
+			seg_cnt += 1
+			k_end = p
+		elseif cb == 39 then
+			p += 1
+			if seg_cnt == 0 then
+				q_start = p
+				is_q = true
+			end
+			local ok = false
+			while p < e do
+				local c: u8 = (p as *const u8)[0]
+				if (lut[c as usize] & 128) == 0 then
+					p += 1
+					continue
+				end
+				if c == 39 then
+					if seg_cnt == 0 then q_len = p - q_start end
+					p += 1
+					ok = true
+					break
+				elseif c >= 0x80 then
+					local nxt = _toml_scan_utf8_char(p as *const u8, lim_in)
+					if (nxt as usize) == 0 then break end
+					p = nxt as usize
+				else
+					break
+				end
+			end
+			if not ok then return 0 as *const u8 end
+			seg_cnt += 1
+			k_end = p
+		else
+			local b_start: usize = p
+			while p < e do
+				if (lut[(p as *const u8)[0] as usize] & 1) == 0 then break end
+				p += 1
+			end
+			if p == b_start then return 0 as *const u8 end
+			seg_cnt += 1
+			k_end = p
+		end
+
+		// Optional hws + '.'
+		local q: usize = p
+		while q < e and (lut[(q as *const u8)[0] as usize] & 8) ~= 0 do
+			q += 1
+		end
+		if q < e and (q as *const u8)[0] == 46 then
+			q += 1
+			while q < e and (lut[(q as *const u8)[0] as usize] & 8) ~= 0 do
+				q += 1
+			end
+			if q >= e then return 0 as *const u8 end
+			p = q
+			continue
+		end
+		break
+	end
+
+	if seg_cnt == 0 then return 0 as *const u8 end
+	if seg_cnt == 1 and is_q then
+		ev.key_ptr = q_start as u64
+		ev.key_len = q_len as u64
+	else
+		ev.key_ptr = k_start as u64
+		ev.key_len = (k_end - k_start) as u64
+	end
+	return p as *const u8
+end
+
+// _toml_parse_ml_str(cur, lim, ev, is_lit) -> (new_cur_or_0, line_inc)
+function _toml_parse_ml_str(cur_in: *const u8, lim_in: *const u8, ev: *tt.TomlEvent, is_lit: u64): (*const u8, u64)
+	local p: usize = (cur_in as usize) + 3
+	local e: usize = lim_in as usize
+	local ln_inc: u64 = 0
+	local qch: u8 = 34
+	if is_lit ~= 0 then qch = 39 end
+
+	// Trim immediate leading newline (\n or \r\n)
+	if p < e then
+		local c: u8 = (p as *const u8)[0]
+		if c == 10 then
+			p += 1
+			ln_inc += 1
+		elseif c == 13 and p + 1 < e and (p as *const u8)[1] == 10 then
+			p += 2
+			ln_inc += 1
+		end
+	end
+	local v_start: usize = p
+
+	while p < e do
+		local cb: u8 = (p as *const u8)[0]
+		if cb == qch then
+			local nq: usize = 0
+			local q: usize = p
+			while q < e and (q as *const u8)[0] == qch do
+				nq += 1
+				q += 1
+			end
+			if nq >= 3 then
+				if nq > 5 then return 0 as *const u8, ln_inc end
+				p += nq - 3
+				ev.val_ptr = v_start as u64
+				ev.val_len = (p - v_start) as u64
+				return (p + 3) as *const u8, ln_inc
+			end
+			p += nq
+		elseif cb == 10 then
+			p += 1
+			ln_inc += 1
+		elseif cb == 13 then
+			p += 1
+			if p >= e or (p as *const u8)[0] ~= 10 then
+				return 0 as *const u8, ln_inc
+			end
+			p += 1
+			ln_inc += 1
+		elseif cb == 92 then
+			if is_lit == 0 then
+				local nxt, linc = _toml_scan_basic_esc((p + 1) as *const u8, lim_in, 1)
+				if (nxt as usize) == 0 then return 0 as *const u8, ln_inc end
+				p = nxt as usize
+				ln_inc += linc
+			else
+				p += 1
+			end
+		elseif cb >= 0x80 then
+			local nxt = _toml_scan_utf8_char(p as *const u8, lim_in)
+			if (nxt as usize) == 0 then return 0 as *const u8, ln_inc end
+			p = nxt as usize
+		else
+			if (cb < 32 and cb ~= 9) or cb == 0x7f then
+				return 0 as *const u8, ln_inc
+			end
+			p += 1
+		end
+	end
+	return 0 as *const u8, ln_inc
+end
+
+// _toml_parse_num_or_dt(cur, lim, ev) -> (new_cur_or_0, kind)
+function _toml_parse_num_or_dt(cur_in: *const u8, lim_in: *const u8, ev: *tt.TomlEvent): (*const u8, i64)
+	local p: usize = cur_in as usize
+	local e: usize = lim_in as usize
+	if p >= e then return 0 as *const u8, tt.TOML_ERR end
+
+	local cb: u8 = (p as *const u8)[0]
+	// 1. Check DateTime first (2 digits + ':' or 4 digits + '-')
+	if cb >= 48 and cb <= 57 then
+		local rem: usize = e - p
+		local is_dt = false
+		local cp = p as *const u8
+		if rem >= 8 and cp[2] == 58 and cp[1] >= 48 and cp[1] <= 57 then
+			is_dt = true
+		elseif rem >= 10 and cp[4] == 45 and cp[1] >= 48 and cp[1] <= 57 and cp[2] >= 48 and cp[2] <= 57 and cp[3] >= 48 and cp[3] <= 57 then
+			is_dt = true
+		end
+		if is_dt then
+			local lut = _lut_char()
+			local q: usize = p
+			while q < e do
+				local c: u8 = (q as *const u8)[0]
+				if (lut[c as usize] & 2) ~= 0 then
+					if c == 32 and (q - p) == 10 and q + 1 < e then
+						local nc: u8 = (q as *const u8)[1]
+						if nc >= 48 and nc <= 57 then
+							q += 1
+							continue
+						end
+					end
+					break
+				end
+				q += 1
+			end
+			local dt: tt.TomlDateTime
+			if not parse_datetime(p as *const u8, q - p, &dt) then
+				return 0 as *const u8, tt.TOML_ERR
+			end
+			ev.val_ptr = p as u64
+			ev.val_len = (q - p) as u64
+			return q as *const u8, dt.kind as i64
+		end
+	end
+
+	// 2. Optional sign (+/-)
+	local has_sign = false
+	local neg = false
+	if cb == 45 then
+		has_sign = true
+		neg = true
+		p += 1
+	elseif cb == 43 then
+		has_sign = true
+		p += 1
+	end
+	if p >= e then return 0 as *const u8, tt.TOML_ERR end
+
+	cb = (p as *const u8)[0]
+	// Special float: inf / nan
+	if cb == 105 then
+		if p + 3 > e then return 0 as *const u8, tt.TOML_ERR end
+		local sp = p as *const u8
+		if sp[1] ~= 110 or sp[2] ~= 102 then return 0 as *const u8, tt.TOML_ERR end
+		local bits: u64 = 0x7ff0000000000000
+		if neg then bits = bits | 0x8000000000000000 end
+		ev.int_val = bits as i64
+		return (p + 3) as *const u8, tt.TOML_KV_FLOAT
+	end
+	if cb == 110 then
+		if p + 3 > e then return 0 as *const u8, tt.TOML_ERR end
+		local sp = p as *const u8
+		if sp[1] ~= 97 or sp[2] ~= 110 then return 0 as *const u8, tt.TOML_ERR end
+		local bits: u64 = 0x7ff8000000000000
+		if neg then bits = bits | 0x8000000000000000 end
+		ev.int_val = bits as i64
+		return (p + 3) as *const u8, tt.TOML_KV_FLOAT
+	end
+
+	// 3. Radix integers: lowercase 0x, 0o, 0b (unsigned only)
+	if not has_sign and cb == 48 and p + 1 < e then
+		local rch: u8 = (p as *const u8)[1]
+		local base: u8 = 0
+		if rch == 120 then base = 16
+		elseif rch == 111 then base = 8
+		elseif rch == 98 then base = 2
+		end
+		if base ~= 0 then
+			p += 2
+			local acc: u64 = 0
+			local nd: u64 = 0
+			local prev_us = true
+			local hex = _lut_hex()
+			while p < e do
+				local c: u8 = (p as *const u8)[0]
+				if c == 95 then
+					if prev_us then return 0 as *const u8, tt.TOML_ERR end
+					prev_us = true
+					p += 1
+					continue
+				end
+				local d: u8 = hex[c as usize]
+				if d >= base then break end
+				if base == 16 then
+					if (acc >> 60) ~= 0 then return 0 as *const u8, tt.TOML_ERR end
+					acc = (acc << 4) | (d as u64)
+				elseif base == 8 then
+					if (acc >> 61) ~= 0 then return 0 as *const u8, tt.TOML_ERR end
+					acc = (acc << 3) | (d as u64)
+				else
+					if (acc >> 63) ~= 0 then return 0 as *const u8, tt.TOML_ERR end
+					acc = (acc << 1) | (d as u64)
+				end
+				nd += 1
+				prev_us = false
+				p += 1
+			end
+			if nd == 0 or prev_us or (acc as i64) < 0 then
+				return 0 as *const u8, tt.TOML_ERR
+			end
+			ev.int_val = acc as i64
+			return p as *const u8, tt.TOML_KV_INT
+		end
+	end
+
+	// 4. Decimal int or float (strict leading-zero check)
+	if cb < 48 or cb > 57 then return 0 as *const u8, tt.TOML_ERR end
+	if cb == 48 and p + 1 < e then
+		local nc: u8 = (p as *const u8)[1]
+		if nc == 95 or (nc >= 48 and nc <= 57) then
+			return 0 as *const u8, tt.TOML_ERR
+		end
+	end
+
+	local acc: u64 = 0
+	local nd: u64 = 0
+	local prev_us = true
+	local int_ovf = false
+	local mant: u64 = 0
+	local sig_d: u64 = 0
+	local dec_exp: i64 = 0
+	local max_last: u64 = 7
+	if neg then max_last = 8 end
+
+	while p < e do
+		local c: u8 = (p as *const u8)[0]
+		if c == 95 then
+			if prev_us then return 0 as *const u8, tt.TOML_ERR end
+			prev_us = true
+			p += 1
+			continue
+		end
+		if c < 48 or c > 57 then break end
+		local d: u64 = (c - 48) as u64
+		if acc > 922337203685477580 or (acc == 922337203685477580 and d > max_last) then
+			int_ovf = true
+		end
+		acc = acc * 10 + d
+		if sig_d == 0 then
+			if d ~= 0 then
+				mant = d
+				sig_d = 1
+			end
+		elseif sig_d < 19 then
+			mant = mant * 10 + d
+			sig_d += 1
+		else
+			if dec_exp < 10000 then dec_exp += 1 end
+		end
+		nd += 1
+		prev_us = false
+		p += 1
+	end
+	if nd == 0 or prev_us then return 0 as *const u8, tt.TOML_ERR end
+
+	local is_float = false
+	if p < e then
+		local c: u8 = (p as *const u8)[0]
+		if c == 46 or c == 101 or c == 69 then is_float = true end
+	end
+
+	if not is_float then
+		if int_ovf then return 0 as *const u8, tt.TOML_ERR end
+		local iv: i64 = acc as i64
+		if neg then iv = -iv end
+		ev.int_val = iv
+		return p as *const u8, tt.TOML_KV_INT
+	end
+
+	// Fractional part
+	if p < e and (p as *const u8)[0] == 46 then
+		p += 1
+		local fnd: u64 = 0
+		prev_us = true
+		while p < e do
+			local c: u8 = (p as *const u8)[0]
+			if c == 95 then
+				if prev_us then return 0 as *const u8, tt.TOML_ERR end
+				prev_us = true
+				p += 1
+				continue
+			end
+			if c < 48 or c > 57 then break end
+			local d: u64 = (c - 48) as u64
+			if sig_d == 0 then
+				if d == 0 then
+					if dec_exp > -10000 then dec_exp -= 1 end
+				else
+					mant = d
+					sig_d = 1
+					dec_exp -= 1
+				end
+			elseif sig_d < 19 then
+				mant = mant * 10 + d
+				sig_d += 1
+				dec_exp -= 1
+			end
+			fnd += 1
+			prev_us = false
+			p += 1
+		end
+		if fnd == 0 or prev_us then return 0 as *const u8, tt.TOML_ERR end
+	end
+
+	// Exponent part
+	local exp_val: i64 = 0
+	if p < e then
+		local c: u8 = (p as *const u8)[0]
+		if c == 101 or c == 69 then
+			p += 1
+			if p >= e then return 0 as *const u8, tt.TOML_ERR end
+			local exp_neg = false
+			local sc: u8 = (p as *const u8)[0]
+			if sc == 45 then
+				exp_neg = true
+				p += 1
+			elseif sc == 43 then
+				p += 1
+			end
+			local ev_acc: u64 = 0
+			local end_cnt: u64 = 0
+			prev_us = true
+			while p < e do
+				local ec: u8 = (p as *const u8)[0]
+				if ec == 95 then
+					if prev_us then return 0 as *const u8, tt.TOML_ERR end
+					prev_us = true
+					p += 1
+					continue
+				end
+				if ec < 48 or ec > 57 then break end
+				if ev_acc < 10000 then
+					ev_acc = ev_acc * 10 + ((ec - 48) as u64)
+				end
+				end_cnt += 1
+				prev_us = false
+				p += 1
+			end
+			if end_cnt == 0 or prev_us then return 0 as *const u8, tt.TOML_ERR end
+			exp_val = ev_acc as i64
+			if exp_neg then exp_val = -exp_val end
+		end
+	end
+
+	local bits = _toml_scale_f64_bits(mant, dec_exp + exp_val, neg)
+	ev.int_val = bits as i64
+	return p as *const u8, tt.TOML_KV_FLOAT
+end
+
+// init(p, src, len)
+export function init(p: *tt.TomlParser, src: *const u8, len: usize)
+	if (p as usize) == 0 then return end
+	p.src = src as u64
+	p.len = len as u64
+	p.pos = 0
+	p.line = 1
+end
+
+// unescape(src, len, dst, cap) -> (written, ok)
+export function unescape(src: *const u8, len: usize, dst: *u8, cap: usize): (usize, bool)
+	if len == 0 then return 0, true end
+	if (src as usize) == 0 or (dst as usize) == 0 then return 0, false end
+
+	local p: usize = src as usize
+	local lim: usize = p + len
+	local out: usize = dst as usize
+	local out_base: usize = out
+	local out_lim: usize = out + cap
+	local hex = _lut_hex()
+
+	while p < lim do
+		local run_start: usize = p
+		while p < lim and (p as *const u8)[0] ~= 92 do
+			p += 1
+		end
+		local run_len: usize = p - run_start
+		if run_len > 0 then
+			if run_len > (out_lim - out) then return 0, false end
+			local s: usize = run_start
+			while run_len >= 8 do
+				local dp = out as *u64
+				dp[0] = (s as *const u64)[0]
+				s += 8
+				out += 8
+				run_len -= 8
+			end
+			while run_len > 0 do
+				local dp = out as *u8
+				dp[0] = (s as *const u8)[0]
+				s += 1
+				out += 1
+				run_len -= 1
+			end
+		end
+		if p >= lim then break end
+
+		// Escape at '\'
+		p += 1
+		if p >= lim then return 0, false end
+		local cb: u8 = (p as *const u8)[0]
+		p += 1
+		local out_b: u8 = 0
+		if cb == 34 then out_b = 34
+		elseif cb == 92 then out_b = 92
+		elseif cb == 98 then out_b = 8
+		elseif cb == 102 then out_b = 12
+		elseif cb == 110 then out_b = 10
+		elseif cb == 114 then out_b = 13
+		elseif cb == 116 then out_b = 9
+		elseif cb == 117 or cb == 85 then
+			local nhex: usize = 4
+			if cb == 85 then nhex = 8 end
+			if p + nhex > lim then return 0, false end
+			local cp: u32 = 0
+			local stop: usize = p + nhex
+			while p < stop do
+				local d: u8 = hex[(p as *const u8)[0] as usize]
+				if d >= 16 then return 0, false end
+				cp = (cp << 4) | (d as u32)
+				p += 1
+			end
+			if cp > 0x10ffff or (cp >= 0xd800 and cp <= 0xdfff) then
+				return 0, false
+			end
+			local rem: usize = out_lim - out
+			local dp = out as *u8
+			if cp < 0x80 then
+				if rem < 1 then return 0, false end
+				dp[0] = cp as u8
+				out += 1
+			elseif cp < 0x800 then
+				if rem < 2 then return 0, false end
+				dp[0] = ((cp >> 6) | 0xc0) as u8
+				dp[1] = ((cp & 0x3f) | 0x80) as u8
+				out += 2
+			elseif cp < 0x10000 then
+				if rem < 3 then return 0, false end
+				dp[0] = ((cp >> 12) | 0xe0) as u8
+				dp[1] = (((cp >> 6) & 0x3f) | 0x80) as u8
+				dp[2] = ((cp & 0x3f) | 0x80) as u8
+				out += 3
+			else
+				if rem < 4 then return 0, false end
+				dp[0] = ((cp >> 18) | 0xf0) as u8
+				dp[1] = (((cp >> 12) & 0x3f) | 0x80) as u8
+				dp[2] = (((cp >> 6) & 0x3f) | 0x80) as u8
+				dp[3] = ((cp & 0x3f) | 0x80) as u8
+				out += 4
+			end
+			continue
+		elseif cb == 32 or cb == 9 or cb == 10 or cb == 13 then
+			p -= 1
+			while p < lim do
+				local c: u8 = (p as *const u8)[0]
+				if c == 32 or c == 9 then p += 1 else break end
+			end
+			if p >= lim then return 0, false end
+			local c: u8 = (p as *const u8)[0]
+			if c == 13 then
+				p += 1
+				if p >= lim then return 0, false end
+				c = (p as *const u8)[0]
+			end
+			if c ~= 10 then return 0, false end
+			p += 1
+			while p < lim do
+				local wc: u8 = (p as *const u8)[0]
+				if wc == 32 or wc == 9 or wc == 10 or wc == 13 then
+					p += 1
+				else
+					break
+				end
+			end
+			continue
+		else
+			return 0, false
+		end
+		if out >= out_lim then return 0, false end
+		local dp = out as *u8
+		dp[0] = out_b
+		out += 1
+	end
+	return out - out_base, true
+end
+
+// Helper: skip whitespace, blank lines, and # comments (validating UTF-8 in comments).
+// Returns (new_cur, new_ln); new_cur == 0 on invalid CR or UTF-8/control char in comment.
+function _skip_ws_comments(cur_in: usize, lim: usize, ln_in: u64, lut: *const u8): (usize, u64)
+	local p: usize = cur_in
+	local ln: u64 = ln_in
+	while p < lim do
+		local cb: u8 = (p as *const u8)[0]
+		if cb == 32 or cb == 9 then
+			p += 1
+		elseif cb == 10 then
+			p += 1
+			ln += 1
+		elseif cb == 13 then
+			p += 1
+			if p >= lim or (p as *const u8)[0] ~= 10 then
+				return 0, ln
+			end
+			p += 1
+			ln += 1
+		elseif cb == 35 then
+			p += 1
+			while p < lim do
+				local cc: u8 = (p as *const u8)[0]
+				if (lut[cc as usize] & 4) == 0 then
+					p += 1
+					continue
+				end
+				if cc == 10 then
+					p += 1
+					ln += 1
+					break
+				elseif cc == 13 then
+					p += 1
+					if p >= lim or (p as *const u8)[0] ~= 10 then
+						return 0, ln
+					end
+					p += 1
+					ln += 1
+					break
+				elseif cc >= 0x80 then
+					local nxt = _toml_scan_utf8_char(p as *const u8, lim as *const u8)
+					if (nxt as usize) == 0 then return 0, ln end
+					p = nxt as usize
+				else
+					return 0, ln
+				end
+			end
+		else
+			break
+		end
+	end
+	return p, ln
+end
+
+// Helper: consume top-level EOL (hws, optional comment, newline or EOF).
+// Returns (new_cur_or_0, new_ln).
+function _consume_eol(cur_in: usize, lim: usize, ln_in: u64, lut: *const u8): (usize, u64)
+	local p: usize = cur_in
+	local ln: u64 = ln_in
+	while p < lim do
+		local cb: u8 = (p as *const u8)[0]
+		if cb == 10 then
+			return p + 1, ln + 1
+		elseif cb == 32 or cb == 9 then
+			p += 1
+		elseif cb == 13 then
+			p += 1
+			if p >= lim or (p as *const u8)[0] ~= 10 then
+				return 0, ln
+			end
+			return p + 1, ln + 1
+		elseif cb == 35 then
+			p += 1
+			while p < lim do
+				local cc: u8 = (p as *const u8)[0]
+				if (lut[cc as usize] & 4) == 0 then
+					p += 1
+					continue
+				end
+				if cc == 10 then
+					return p + 1, ln + 1
+				elseif cc == 13 then
+					p += 1
+					if p >= lim or (p as *const u8)[0] ~= 10 then
+						return 0, ln
+					end
+					return p + 1, ln + 1
+				elseif cc >= 0x80 then
+					local nxt = _toml_scan_utf8_char(p as *const u8, lim as *const u8)
+					if (nxt as usize) == 0 then return 0, ln end
+					p = nxt as usize
+				else
+					return 0, ln
+				end
+			end
+			return p, ln
+		else
+			return 0, ln
+		end
+	end
+	return p, ln
+end
+
+// next(p, ev) -> ev.kind (i64)
+export function next(p: *tt.TomlParser, ev: *tt.TomlEvent): i64
+	if (ev as usize) == 0 then return tt.TOML_ERR end
+	if (p as usize) == 0 then
+		ev.kind = tt.TOML_ERR
+		return tt.TOML_ERR
+	end
+
+	local src: usize = p.src as usize
+	local slen: usize = p.len as usize
+	local cur: usize = src + (p.pos as usize)
+	local ln: u64 = p.line
+
+	if src == 0 and slen > 0 then
+		ev.line = ln & 0xffffffff
+		ev.kind = tt.TOML_ERR
+		return tt.TOML_ERR
+	end
+	local lim: usize = src + slen
+	local lut = _lut_char()
+
+	local depth: u64 = (ln >> 32) & 0x1f
+	local need_kv = false
+	local need_val = false
+
+	if depth == 0 then
+		local np, nln = _skip_ws_comments(cur, lim, ln, lut)
+		if np == 0 then
+			p.pos = (cur - src) as u64
+			p.line = nln
+			ev.kind = tt.TOML_ERR
+			return tt.TOML_ERR
+		end
+		cur = np
+		ln = nln
+		ev.line = ln & 0xffffffff
+
+		if cur >= lim then
+			ev.kind = tt.TOML_EOF
+			p.pos = (cur - src) as u64
+			p.line = ln
+			return tt.TOML_EOF
+		end
+
+		if (cur as *const u8)[0] == 91 then
+			// [table] or [[array_table]]
+			cur += 1
+			local tkind: i64 = tt.TOML_TABLE
+			if cur < lim and (cur as *const u8)[0] == 91 then
+				cur += 1
+				tkind = tt.TOML_ARRAY_TABLE
+			end
+			while cur < lim and (lut[(cur as *const u8)[0] as usize] & 8) ~= 0 do
+				cur += 1
+			end
+			if cur >= lim then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+
+			local kstart: usize = cur
+			if (lut[(cur as *const u8)[0] as usize] & 1) ~= 0 then
+				while cur < lim and (lut[(cur as *const u8)[0] as usize] & 1) ~= 0 do
+					cur += 1
+				end
+				local q: usize = cur
+				while q < lim and (lut[(q as *const u8)[0] as usize] & 8) ~= 0 do
+					q += 1
+				end
+				if q >= lim then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				if (q as *const u8)[0] == 46 then
+					local nk = _toml_parse_key_slow(kstart as *const u8, lim as *const u8, ev)
+					if (nk as usize) == 0 then
+						p.pos = (cur - src) as u64
+						p.line = ln
+						ev.kind = tt.TOML_ERR
+						return tt.TOML_ERR
+					end
+					cur = nk as usize
+				else
+					ev.key_ptr = kstart as u64
+					ev.key_len = (cur - kstart) as u64
+					cur = q
+				end
+			else
+				local nk = _toml_parse_key_slow(cur as *const u8, lim as *const u8, ev)
+				if (nk as usize) == 0 then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				cur = nk as usize
+			end
+			while cur < lim and (lut[(cur as *const u8)[0] as usize] & 8) ~= 0 do
+				cur += 1
+			end
+			if cur >= lim or (cur as *const u8)[0] ~= 93 then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur += 1
+			if tkind == tt.TOML_ARRAY_TABLE then
+				if cur >= lim or (cur as *const u8)[0] ~= 93 then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				cur += 1
+			end
+			local ep, eln = _consume_eol(cur, lim, ln, lut)
+			if ep == 0 then
+				p.pos = (cur - src) as u64
+				p.line = eln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			p.pos = (ep - src) as u64
+			p.line = eln
+			ev.kind = tkind
+			return tkind
+		end
+		need_kv = true
+	else
+		// Inside container (depth > 0)
+		local is_itbl: u64 = (ln >> (37 + depth)) & 1
+		if is_itbl ~= 0 then
+			// Inside INLINE TABLE { ... }
+			while cur < lim and (lut[(cur as *const u8)[0] as usize] & 8) ~= 0 do
+				cur += 1
+			end
+			ev.line = ln & 0xffffffff
+			if cur >= lim then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			local cb: u8 = (cur as *const u8)[0]
+			if cb == 125 then
+				cur += 1
+				local ndep: u64 = depth - 1
+				ln = (ln & 0xffffffc0ffffffff) | (ndep << 32)
+				if ndep == 0 then
+					local ep, eln = _consume_eol(cur, lim, ln, lut)
+					if ep == 0 then
+						p.pos = (cur - src) as u64
+						p.line = eln
+						ev.kind = tt.TOML_ERR
+						return tt.TOML_ERR
+					end
+					cur = ep
+					ln = eln
+				else
+					ln = ln | (1 << 37)
+				end
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_INLINE_TABLE_END
+				return tt.TOML_INLINE_TABLE_END
+			end
+			if ((ln >> 37) & 1) ~= 0 then
+				if cb ~= 44 then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				cur += 1
+				while cur < lim and (lut[(cur as *const u8)[0] as usize] & 8) ~= 0 do
+					cur += 1
+				end
+				if cur >= lim or (cur as *const u8)[0] == 125 then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				ln = ln & ~(1 << 37)
+			end
+			need_kv = true
+		else
+			// Inside ARRAY [...]
+			local np, nln = _skip_ws_comments(cur, lim, ln, lut)
+			if np == 0 then
+				p.pos = (cur - src) as u64
+				p.line = nln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur = np
+			ln = nln
+			ev.line = ln & 0xffffffff
+			if cur >= lim then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			local cb: u8 = (cur as *const u8)[0]
+			local close_arr = (cb == 93)
+			if not close_arr and ((ln >> 37) & 1) ~= 0 then
+				if cb ~= 44 then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				cur += 1
+				local np2, nln2 = _skip_ws_comments(cur, lim, ln, lut)
+				if np2 == 0 then
+					p.pos = (cur - src) as u64
+					p.line = nln2
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				cur = np2
+				ln = nln2
+				ev.line = ln & 0xffffffff
+				if cur >= lim then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				if (cur as *const u8)[0] == 93 then
+					close_arr = true
+				else
+					ln = ln & ~(1 << 37)
+				end
+			end
+			if close_arr then
+				cur += 1
+				local ndep: u64 = depth - 1
+				ln = (ln & 0xffffffc0ffffffff) | (ndep << 32)
+				if ndep == 0 then
+					local ep, eln = _consume_eol(cur, lim, ln, lut)
+					if ep == 0 then
+						p.pos = (cur - src) as u64
+						p.line = eln
+						ev.kind = tt.TOML_ERR
+						return tt.TOML_ERR
+					end
+					cur = ep
+					ln = eln
+				else
+					ln = ln | (1 << 37)
+				end
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ARRAY_END
+				return tt.TOML_ARRAY_END
+			end
+			ev.key_ptr = 0
+			ev.key_len = 0
+			need_val = true
+		end
+	end
+
+	// Key-Value Entry (top-level or inline table)
+	if need_kv then
+		local kstart: usize = cur
+		local got_eq = false
+		if (lut[(cur as *const u8)[0] as usize] & 1) ~= 0 then
+			while cur < lim and (lut[(cur as *const u8)[0] as usize] & 1) ~= 0 do
+				cur += 1
+			end
+			local q: usize = cur
+			while q < lim and (lut[(q as *const u8)[0] as usize] & 8) ~= 0 do
+				q += 1
+			end
+			if q >= lim then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			local qc: u8 = (q as *const u8)[0]
+			if qc == 61 then
+				ev.key_ptr = kstart as u64
+				ev.key_len = (cur - kstart) as u64
+				cur = q + 1
+				got_eq = true
+			elseif qc == 46 then
+				local nk = _toml_parse_key_slow(kstart as *const u8, lim as *const u8, ev)
+				if (nk as usize) == 0 then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				cur = nk as usize
+			else
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+		else
+			local nk = _toml_parse_key_slow(cur as *const u8, lim as *const u8, ev)
+			if (nk as usize) == 0 then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur = nk as usize
+		end
+		if not got_eq then
+			while cur < lim and (lut[(cur as *const u8)[0] as usize] & 8) ~= 0 do
+				cur += 1
+			end
+			if cur >= lim or (cur as *const u8)[0] ~= 61 then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur += 1
+		end
+		while cur < lim and (lut[(cur as *const u8)[0] as usize] & 8) ~= 0 do
+			cur += 1
+		end
+		if cur >= lim then
+			p.pos = (cur - src) as u64
+			p.line = ln
+			ev.kind = tt.TOML_ERR
+			return tt.TOML_ERR
+		end
+		need_val = true
+	end
+
+	// Value dispatch
+	if need_val then
+		local cb: u8 = (cur as *const u8)[0]
+		local res_kind: i64 = tt.TOML_ERR
+
+		if cb == 34 then
+			// Basic string "..." or """..."""
+			if cur + 2 < lim and (cur as *const u8)[1] == 34 and (cur as *const u8)[2] == 34 then
+				local nxt, linc = _toml_parse_ml_str(cur as *const u8, lim as *const u8, ev, 0)
+				ln += linc
+				if (nxt as usize) == 0 then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				cur = nxt as usize
+				res_kind = tt.TOML_KV_STR
+			else
+				cur += 1
+				local vstart: usize = cur
+				local ok = false
+				while cur < lim do
+					local c: u8 = (cur as *const u8)[0]
+					if (lut[c as usize] & 64) == 0 then
+						cur += 1
+						continue
+					end
+					if c == 34 then
+						ev.val_ptr = vstart as u64
+						ev.val_len = (cur - vstart) as u64
+						cur += 1
+						ok = true
+						break
+					elseif c == 92 then
+						local nxt, _ = _toml_scan_basic_esc((cur + 1) as *const u8, lim as *const u8, 0)
+						if (nxt as usize) == 0 then break end
+						cur = nxt as usize
+					elseif c >= 0x80 then
+						local nxt = _toml_scan_utf8_char(cur as *const u8, lim as *const u8)
+						if (nxt as usize) == 0 then break end
+						cur = nxt as usize
+					else
+						break
+					end
+				end
+				if not ok then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				res_kind = tt.TOML_KV_STR
+			end
+		elseif cb == 39 then
+			// Literal string '...' or '''...'''
+			if cur + 2 < lim and (cur as *const u8)[1] == 39 and (cur as *const u8)[2] == 39 then
+				local nxt, linc = _toml_parse_ml_str(cur as *const u8, lim as *const u8, ev, 1)
+				ln += linc
+				if (nxt as usize) == 0 then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				cur = nxt as usize
+				res_kind = tt.TOML_KV_STR
+			else
+				cur += 1
+				local vstart: usize = cur
+				local ok = false
+				while cur < lim do
+					local c: u8 = (cur as *const u8)[0]
+					if (lut[c as usize] & 128) == 0 then
+						cur += 1
+						continue
+					end
+					if c == 39 then
+						ev.val_ptr = vstart as u64
+						ev.val_len = (cur - vstart) as u64
+						cur += 1
+						ok = true
+						break
+					elseif c >= 0x80 then
+						local nxt = _toml_scan_utf8_char(cur as *const u8, lim as *const u8)
+						if (nxt as usize) == 0 then break end
+						cur = nxt as usize
+					else
+						break
+					end
+				end
+				if not ok then
+					p.pos = (cur - src) as u64
+					p.line = ln
+					ev.kind = tt.TOML_ERR
+					return tt.TOML_ERR
+				end
+				res_kind = tt.TOML_KV_STR
+			end
+		elseif cb == 116 then
+			if cur + 4 > lim or (cur as *const u32)[0] ~= 0x65757274 then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur += 4
+			ev.int_val = 1
+			res_kind = tt.TOML_KV_BOOL
+		elseif cb == 102 then
+			if cur + 5 > lim or (cur as *const u32)[0] ~= 0x736c6166 or (cur as *const u8)[4] ~= 101 then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur += 5
+			ev.int_val = 0
+			res_kind = tt.TOML_KV_BOOL
+		elseif cb == 91 then
+			local dep: u64 = (ln >> 32) & 0x1f
+			if dep >= 24 then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur += 1
+			ln = ln & ~(1 << (38 + dep))
+			ln = (ln & 0xffffffc0ffffffff) | ((dep + 1) << 32)
+			p.pos = (cur - src) as u64
+			p.line = ln
+			ev.kind = tt.TOML_ARRAY_BEGIN
+			return tt.TOML_ARRAY_BEGIN
+		elseif cb == 123 then
+			local dep: u64 = (ln >> 32) & 0x1f
+			if dep >= 24 then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur += 1
+			ln = ln | (1 << (38 + dep))
+			ln = (ln & 0xffffffc0ffffffff) | ((dep + 1) << 32)
+			p.pos = (cur - src) as u64
+			p.line = ln
+			ev.kind = tt.TOML_INLINE_TABLE_BEGIN
+			return tt.TOML_INLINE_TABLE_BEGIN
+		else
+			local nxt, rk = _toml_parse_num_or_dt(cur as *const u8, lim as *const u8, ev)
+			if (nxt as usize) == 0 then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur = nxt as usize
+			res_kind = rk
+		end
+
+		// Finish scalar: verify delimiter inside container or consume EOL at top-level
+		local dep_now: u64 = (ln >> 32) & 0x1f
+		if dep_now ~= 0 then
+			if cur < lim and (lut[(cur as *const u8)[0] as usize] & 2) == 0 then
+				p.pos = (cur - src) as u64
+				p.line = ln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			ln = ln | (1 << 37)
+		else
+			local ep, eln = _consume_eol(cur, lim, ln, lut)
+			if ep == 0 then
+				p.pos = (cur - src) as u64
+				p.line = eln
+				ev.kind = tt.TOML_ERR
+				return tt.TOML_ERR
+			end
+			cur = ep
+			ln = eln
+		end
+		p.pos = (cur - src) as u64
+		p.line = ln
+		ev.kind = res_kind
+		return res_kind
+	end
+
+	ev.kind = tt.TOML_ERR
+	return tt.TOML_ERR
+end
+
+end
