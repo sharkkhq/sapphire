@@ -109,12 +109,15 @@ def detect_target_coverage(path: str, clean_text: str) -> str:
     for suf in ("sysv_x64", "win64_x64", "darwin_x64", "aapcs64", "win64_a64", "darwin_a64"):
         if f"_abi{suf}" in path:
             return suf
-    if "if_arch x86" in clean_text and "if_arch aarch64" not in clean_text:
-        return "x86_64"
-    if "if_arch aarch64" in clean_text and "if_arch x86" not in clean_text:
-        return "aarch64"
     if "std/i386/" in path:
         return "i386"
+    has_x86 = "if_arch x86" in clean_text
+    has_a64 = "if_arch aarch64" in clean_text
+    has_else = re.search(r"^\s*else\b", clean_text, re.M) is not None
+    if has_x86 and not has_a64 and not has_else:
+        return "x86_64"
+    if has_a64 and not has_x86 and not has_else:
+        return "aarch64"
     return "portable_6abi"
 
 
@@ -122,9 +125,6 @@ def build_consumer_and_test_index(all_paths: set[str]):
     consumers: dict[str, set[str]] = collections.defaultdict(set)
     tests: dict[str, set[str]] = collections.defaultdict(set)
     scan_dirs = ["std", "src", "tools", "examples", "tests"]
-    by_basename = collections.defaultdict(list)
-    for p in all_paths:
-        by_basename[p[4:]].append(p)  # strip "std/"
 
     for d in scan_dirs:
         base = ROOT / d
@@ -136,22 +136,28 @@ def build_consumer_and_test_index(all_paths: set[str]):
             if fp.suffix not in (".asm", ".hydro", ".sh", ".py"):
                 continue
             rel = str(fp.relative_to(ROOT))
+            rel_norm = rel[:-6] + ".asm" if rel.endswith(".hydro") else rel
             try:
                 txt = fp.read_text("utf-8", errors="ignore")
             except OSError:
                 continue
-            for m in re.findall(r'std/[A-Za-z0-9_./-]+\.(?:asm|hydro)', txt):
-                tgt = m[:-6] + ".asm" if m.endswith(".hydro") else m
-                if tgt in all_paths and tgt != rel:
-                    if rel.startswith("tests/"):
-                        tests[tgt].add(rel)
-                    else:
-                        consumers[tgt].add(rel)
-            if fp.suffix in (".asm", ".hydro") and rel.startswith("std/"):
-                for raw in IMP_RE.findall(strip_comments(txt)):
+            if fp.suffix in (".asm", ".hydro"):
+                clean = strip_comments(txt)
+                for raw in IMP_RE.findall(clean):
                     tgt = resolve_import(rel, raw, all_paths)
-                    if tgt and tgt != rel:
-                        consumers[tgt].add(rel)
+                    if tgt and tgt != rel_norm:
+                        if rel.startswith("tests/"):
+                            tests[tgt].add(rel)
+                        else:
+                            consumers[tgt].add(rel)
+            else:
+                for m in re.findall(r'std/[A-Za-z0-9_./-]+\.(?:asm|hydro)', txt):
+                    tgt = m[:-6] + ".asm" if m.endswith(".hydro") else m
+                    if tgt in all_paths and tgt != rel_norm:
+                        if rel.startswith("tests/"):
+                            tests[tgt].add(rel)
+                        else:
+                            consumers[tgt].add(rel)
     return consumers, tests
 
 
@@ -162,6 +168,8 @@ def classify_disposition(path: str, baseline_layer: str | None, cur_layer: str, 
         return "reclassify_l2" if baseline_layer == "L1" else "l2_runtime"
     if has_hydro:
         return "hydro_canonical"
+    if path == "std/i386/heap.asm":
+        return "l1_i386_32bit_exception"
     parts = path.split("/")
     top = parts[1] if len(parts) > 2 else "(root)"
     if top in ("alloc", "arch") or path in ("std/mem.asm", "std/mem_simd.asm", "std/str.asm", "std/algo.asm", "std/cli.asm", "std/fmt.asm", "std/fmt_float.asm"):
@@ -205,9 +213,17 @@ def generate_inventory():
         seen = set()
         for raw in IMP_RE.findall(clean):
             tgt = resolve_import(p, raw, all_paths)
-            if tgt and tgt not in seen:
+            if tgt and tgt != p and tgt not in seen:
                 seen.add(tgt)
                 deps.append(tgt)
+        hp = ROOT / (p[:-4] + ".hydro")
+        if hp.exists():
+            hclean = strip_comments(hp.read_text("utf-8", errors="ignore"))
+            for raw in IMP_RE.findall(hclean):
+                tgt = resolve_import(p, raw, all_paths)
+                if tgt and tgt != p and tgt not in seen:
+                    seen.add(tgt)
+                    deps.append(tgt)
         edges[p] = sorted(deps)
 
     # Reverse facade map
@@ -424,6 +440,12 @@ def main():
             errs.append(f"{s['forbidden_edge_count']} forbidden upward layer edges")
         if s["cycle_count"] and not args.allow_violations:
             errs.append(f"{s['cycle_count']} import cycles")
+        bad_silicon = [
+            r["path"] for r in inv["modules"]
+            if r["current_layer"] == "L0" and r["kind"] == "silicon" and not r["exact_ops"]
+        ]
+        if bad_silicon and not args.allow_violations:
+            errs.append(f"L0:silicon modules without irreducible silicon ops: {bad_silicon}")
         if errs:
             for e in errs:
                 print(f"error: {e}", file=sys.stderr)

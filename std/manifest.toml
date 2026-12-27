@@ -2854,8 +2854,8 @@ blake3 = "31cf2235052fc1178d235add608b553abffd7557e49409198171eef6bbf87b62"
 [[module]]
 path = "std/i386/heap.asm"
 version = "1.0.0"
-layer = "L0"
-kind = "silicon"
+layer = "L1"
+kind = "code"
 blake3 = "c75fa5822c744e680aa43989bdc8b1645759e725ac6ae7a0d85b1341565a20c7"
 
 [[module]]
