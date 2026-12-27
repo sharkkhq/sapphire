@@ -1,0 +1,139 @@
+// std/crypto/isaac.hydro — Layer 1: Bob Jenkins ISAAC 32-bit CSPRNG
+module_version 1, 0, 0
+export const STATE_WORDS: usize = 256
+export const GOLDEN_RATIO: u32 = 0x9E3779B9
+export struct IsaacState
+	randrsl: [256]u32
+	mm: [256]u32
+	aa: u32
+	bb: u32
+	cc: u32
+	count: u32
+end
+const assert(sizeof(IsaacState) == 2064)
+const assert(offsetof(IsaacState, randrsl) == 0)
+const assert(offsetof(IsaacState, mm) == 1024)
+const assert(offsetof(IsaacState, aa) == 2048)
+const assert(offsetof(IsaacState, bb) == 2052)
+const assert(offsetof(IsaacState, cc) == 2056)
+const assert(offsetof(IsaacState, count) == 2060)
+
+region text, align=16
+function _mix(v: *u32)
+	local a: u32 = v[0]
+	local b: u32 = v[1]
+	local c: u32 = v[2]
+	local d: u32 = v[3]
+	local e: u32 = v[4]
+	local f: u32 = v[5]
+	local g: u32 = v[6]
+	local h: u32 = v[7]
+	a ^= b << 11; d += a; b += c
+	b ^= c >> 2; e += b; c += d
+	c ^= d << 8; f += c; d += e
+	d ^= e >> 16; g += d; e += f
+	e ^= f << 10; h += e; f += g
+	f ^= g >> 4; a += f; g += h
+	g ^= h << 8; b += g; h += a
+	h ^= a >> 9; c += h; a += b
+	v[0] = a; v[1] = b; v[2] = c; v[3] = d
+	v[4] = e; v[5] = f; v[6] = g; v[7] = h
+end
+
+function _refill(st: *IsaacState)
+	local aa: u32 = st.aa
+	local bb: u32 = st.bb
+	st.cc += 1
+	bb += st.cc
+	local i: usize = 0
+	while i < STATE_WORDS do
+		local x: u32 = st.mm[i]
+		local k: usize = i & 3
+		if k == 0 then aa ^= aa << 13
+		elseif k == 1 then aa ^= aa >> 6
+		elseif k == 2 then aa ^= aa << 2
+		else aa ^= aa >> 16 end
+		aa += st.mm[(i + 128) & 255]
+		local y: u32 = st.mm[((x >> 2) & 255) as usize] + aa + bb
+		st.mm[i] = y
+		bb = st.mm[((y >> 10) & 255) as usize] + x
+		st.randrsl[i] = bb
+		i += 1
+	end
+	st.aa = aa
+	st.bb = bb
+	st.count = STATE_WORDS as u32
+end
+
+export function init(st: *IsaacState, seed: *const u32, seed_words: usize)
+	if st == 0 as *IsaacState then return end
+	st.aa = 0; st.bb = 0; st.cc = 0; st.count = 0
+	local limit: usize = seed_words
+	if seed == 0 as *const u32 then limit = 0 end
+	if limit > STATE_WORDS then limit = STATE_WORDS end
+	local i: usize = 0
+	while i < STATE_WORDS do
+		if i < limit then st.randrsl[i] = seed[i] else st.randrsl[i] = 0 end
+		st.mm[i] = 0
+		i += 1
+	end
+	local mix: [8]u32
+	i = 0
+	while i < 8 do
+		mix[i] = GOLDEN_RATIO
+		i += 1
+	end
+	i = 0
+	while i < 4 do
+		_mix(&mix[0])
+		i += 1
+	end
+	local pass: usize = 0
+	while pass < 2 do
+		i = 0
+		while i < STATE_WORDS do
+			local j: usize = 0
+			while j < 8 do
+				if pass == 0 then mix[j] += st.randrsl[i + j] else mix[j] += st.mm[i + j] end
+				j += 1
+			end
+			_mix(&mix[0])
+			j = 0
+			while j < 8 do
+				st.mm[i + j] = mix[j]
+				j += 1
+			end
+			i += 8
+		end
+		pass += 1
+	end
+	_refill(st)
+end
+
+export function next_u32(st: *IsaacState): u32
+	if st == 0 as *IsaacState then return 0 end
+	local count: u32 = st.count
+	if count == 0 or count > STATE_WORDS as u32 then
+		_refill(st)
+		count = STATE_WORDS as u32
+	end
+	local idx: usize = (STATE_WORDS as u32 - count) as usize
+	st.count = count - 1
+	return st.randrsl[idx]
+end
+
+export function fill_bytes(st: *IsaacState, dst: *u8, len: usize)
+	if st == 0 as *IsaacState or dst == 0 as *u8 or len == 0 then return end
+	local i: usize = 0
+	while i < len do
+		local word: u32 = next_u32(st)
+		local j: usize = 0
+		while j < 4 and i < len do
+			dst[i] = word as u8
+			word >>= 8
+			i += 1
+			j += 1
+		end
+	end
+end
+end

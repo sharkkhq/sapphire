@@ -1,0 +1,133 @@
+asm [=[// WARNING: HISTORICAL / CLASSICAL CIPHER — FOR EDUCATION, COMPATIBILITY & RESEARCH ONLY]=]
+// std/crypto/classical/lorenz.hydro — WWII Lorenz SZ40/42 (Tunny)
+module_version 1, 0, 0
+export const TOTAL_PINS: usize = 501
+export const WHEEL_COUNT: usize = 12
+export struct LorenzState
+	pins: [501]u8
+	pos: [12]u8
+	_pad: [7]u8
+end
+const assert(sizeof(LorenzState) == 520)
+const assert(offsetof(LorenzState, pins) == 0)
+const assert(offsetof(LorenzState, pos) == 501)
+region rodata, align=16
+asm [=[
+_wheel_lens:
+	byte 41, 31, 29, 26, 23, 43, 47, 51, 53, 59, 61, 37
+	align 2
+_wheel_offs:
+	word 0, 41, 72, 101, 127, 150, 193, 240, 291, 344, 403, 464
+_ita2_to_ascii_tbl:
+	byte 0, 69, 10, 65, 32, 83, 73, 85
+	byte 13, 68, 82, 74, 78, 70, 67, 75
+	byte 84, 90, 76, 87, 72, 89, 80, 81
+	byte 79, 66, 71, 27, 77, 88, 86, 31
+_alpha_to_ita2_tbl:
+	byte 3, 25, 14, 9, 1, 13, 26, 20, 6, 11, 15, 18, 28
+	byte 12, 24, 22, 23, 10, 5, 16, 7, 30, 19, 29, 21, 17
+]=]
+end
+region text, align=16
+export function init(st: *LorenzState, pins501: *const u8, pos12: *const u8): bool
+	if st == 0 as *LorenzState or pins501 == 0 as *const u8 or pos12 == 0 as *const u8 then return false end
+	local addr: u64 = 0
+	asm portable (out(t = addr @ abi.ret0), clobber()) [=[
+		addr @t, _wheel_lens
+	]=]
+	local lens = addr as *const u8
+	local i: usize = 0
+	while i < WHEEL_COUNT do
+		if pos12[i] >= lens[i] then return false end
+		i += 1
+	end
+	i = 0
+	while i < TOTAL_PINS do
+		st.pins[i] = pins501[i] & 1
+		i += 1
+	end
+	i = 0
+	while i < WHEEL_COUNT do
+		st.pos[i] = pos12[i]
+		i += 1
+	end
+	return true
+end
+export function process_5bit(st: *LorenzState, src: *const u8, len: usize, dst: *u8)
+	local addr: u64 = 0
+	asm portable (out(t = addr @ abi.ret0), clobber()) [=[
+		addr @t, _wheel_offs
+	]=]
+	local offs = addr as *const u16
+	asm portable (out(t = addr @ abi.ret0), clobber()) [=[
+		addr @t, _wheel_lens
+	]=]
+	local lens = addr as *const u8
+	local i: usize = 0
+	while i < len do
+		local acc: u8 = 0
+		local k: usize = 5
+		while k > 0 do
+			k -= 1
+			acc <<= 1
+			local chi: u8 = st.pins[(offs[k] as usize) + (st.pos[k] as usize)]
+			local psi: u8 = st.pins[(offs[k + 5] as usize) + (st.pos[k + 5] as usize)]
+			acc |= (chi ^ psi) & 1
+		end
+		dst[i] = (src[i] ^ acc) & 31
+		local mu61: u8 = st.pins[403 + (st.pos[10] as usize)]
+		local mu37: u8 = st.pins[464 + (st.pos[11] as usize)]
+		k = 0
+		while k < 5 do
+			local pos: u8 = st.pos[k] + 1
+			if pos == lens[k] then pos = 0 end
+			st.pos[k] = pos
+			k += 1
+		end
+		local pos: u8 = st.pos[10] + 1
+		if pos == 61 then pos = 0 end
+		st.pos[10] = pos
+		if mu61 ~= 0 then
+			pos = st.pos[11] + 1
+			if pos == 37 then pos = 0 end
+			st.pos[11] = pos
+		end
+		if mu37 ~= 0 then
+			k = 5
+			while k < 10 do
+				pos = st.pos[k] + 1
+				if pos == lens[k] then pos = 0 end
+				st.pos[k] = pos
+				k += 1
+			end
+		end
+		i += 1
+	end
+end
+export function ascii_to_ita2(ch: u8): u8
+	if ch >= 97 and ch <= 122 then ch -= 32 end
+	if ch >= 65 and ch <= 90 then
+		local addr: u64 = 0
+		asm portable (out(t = addr @ abi.ret0), clobber()) [=[
+			addr @t, _alpha_to_ita2_tbl
+		]=]
+		local table = addr as *const u8
+		return table[(ch - 65) as usize]
+	end
+	if ch == 0 then return 0 end
+	if ch == 10 then return 2 end
+	if ch == 32 then return 4 end
+	if ch == 13 then return 8 end
+	if ch == 27 or ch == 31 then return ch end
+	return 255
+end
+export function ita2_to_ascii(code: u8): u8
+	if code >= 32 then return 0 end
+	local addr: u64 = 0
+	asm portable (out(t = addr @ abi.ret0), clobber()) [=[
+		addr @t, _ita2_to_ascii_tbl
+	]=]
+	local table = addr as *const u8
+	return table[code as usize]
+end
+end

@@ -1,0 +1,256 @@
+asm [=[// WARNING: HISTORICAL / CLASSICAL CIPHER — FOR EDUCATION, COMPATIBILITY & RESEARCH ONLY]=]
+// std/crypto/classical/transposition.hydro — Rail Fence, Scytale, Columnar, ADFGVX
+module_version 1, 0, 0
+export struct RailParams
+	src: u64
+	len: u64
+	dst: u64
+	rails: u64
+end
+const assert(sizeof(RailParams) == 32)
+const assert(offsetof(RailParams, src) == 0)
+const assert(offsetof(RailParams, len) == 8)
+const assert(offsetof(RailParams, dst) == 16)
+const assert(offsetof(RailParams, rails) == 24)
+export struct ColumnarParams
+	src: u64
+	len: u64
+	dst: u64
+	key: u64
+	key_len: u64
+end
+const assert(sizeof(ColumnarParams) == 40)
+const assert(offsetof(ColumnarParams, src) == 0)
+const assert(offsetof(ColumnarParams, len) == 8)
+const assert(offsetof(ColumnarParams, dst) == 16)
+const assert(offsetof(ColumnarParams, key) == 24)
+const assert(offsetof(ColumnarParams, key_len) == 32)
+export struct AdfgvxParams
+	src: u64
+	len: u64
+	dst: u64
+	dst_cap: u64
+	grid36: u64
+	key: u64
+	key_len: u64
+end
+const assert(sizeof(AdfgvxParams) == 56)
+const assert(offsetof(AdfgvxParams, src) == 0)
+const assert(offsetof(AdfgvxParams, len) == 8)
+const assert(offsetof(AdfgvxParams, dst) == 16)
+const assert(offsetof(AdfgvxParams, dst_cap) == 24)
+const assert(offsetof(AdfgvxParams, grid36) == 32)
+const assert(offsetof(AdfgvxParams, key) == 40)
+const assert(offsetof(AdfgvxParams, key_len) == 48)
+
+region rodata, align=16
+asm [=[
+_adfgvx_alpha:
+	byte 65, 68, 70, 71, 86, 88
+]=]
+end
+region text, align=16
+function _udivmod64(num: u64, den: u64): (u64, u64)
+	return num / den, num % den
+end
+function _col_offset(key: *const u8, key_len: usize, sub_len: usize, col: usize): usize
+	local rows: usize = sub_len / key_len
+	local rem: usize = sub_len % key_len
+	local target: u8 = key[col]
+	local acc: usize = 0
+	local j: usize = 0
+	while j < key_len do
+		local c: u8 = key[j]
+		if c < target or (c == target and j < col) then
+			acc += rows
+			if j < rem then acc += 1 end
+		end
+		j += 1
+	end
+	return acc
+end
+function _adfgvx_sym_idx(c: u8): u64
+	if c >= 97 and c <= 122 then c -= 32 end
+	if c == 65 then return 0 end
+	if c == 68 then return 1 end
+	if c == 70 then return 2 end
+	if c == 71 then return 3 end
+	if c == 86 then return 4 end
+	if c == 88 then return 5 end
+	return 255
+end
+function _rail(p: *const RailParams, decrypt: bool): bool
+	if p == 0 as *const RailParams then return false end
+	local rails: usize = p.rails as usize
+	if rails < 2 then return false end
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local len: usize = p.len as usize
+	local out: usize = 0
+	local r: usize = 0
+	while r < rails and r < len do
+		local pos: usize = r
+		local step2: usize = r * 2
+		local step1: usize = (rails - 1) * 2 - step2
+		local toggle: bool = false
+		while pos < len do
+			if decrypt then dst[pos] = src[out] else dst[out] = src[pos] end
+			out += 1
+			if step1 == 0 then pos += step2
+			elseif step2 == 0 then pos += step1
+			elseif not toggle then pos += step1; toggle = true
+			else pos += step2; toggle = false end
+		end
+		r += 1
+	end
+	return true
+end
+export function rail_fence_encrypt(p: *const RailParams): bool
+	return _rail(p, false)
+end
+export function rail_fence_decrypt(p: *const RailParams): bool
+	return _rail(p, true)
+end
+function _scytale(p: *const RailParams, decrypt: bool): bool
+	if p == 0 as *const RailParams then return false end
+	local cols: usize = p.rails as usize
+	if cols == 0 then return false end
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local len: usize = p.len as usize
+	local out: usize = 0
+	local col: usize = 0
+	while col < cols and col < len do
+		local pos: usize = col
+		while pos < len do
+			if decrypt then dst[pos] = src[out] else dst[out] = src[pos] end
+			out += 1
+			if len - pos <= cols then break end
+			pos += cols
+		end
+		col += 1
+	end
+	return true
+end
+export function scytale_encrypt(p: *const RailParams): bool
+	return _scytale(p, false)
+end
+export function scytale_decrypt(p: *const RailParams): bool
+	return _scytale(p, true)
+end
+function _columnar(p: *const ColumnarParams, decrypt: bool): bool
+	if p == 0 as *const ColumnarParams then return false end
+	local key: *const u8 = p.key as *const u8
+	local klen: usize = p.key_len as usize
+	if key == 0 as *const u8 or klen == 0 then return false end
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local len: usize = p.len as usize
+	local out: usize = 0
+	local prev: usize = 256
+	local prev_col: usize = 0
+	local rank: usize = 0
+	while rank < klen do
+		local best: usize = 512
+		local col: usize = 0
+		local j: usize = 0
+		while j < klen do
+			local c: usize = key[j] as usize
+			if prev == 256 or c > prev or (c == prev and j > prev_col) then
+				if c < best or (c == best and j < col) then best = c; col = j end
+			end
+			j += 1
+		end
+		prev = best; prev_col = col
+		local pos: usize = col
+		while pos < len do
+			if decrypt then dst[pos] = src[out] else dst[out] = src[pos] end
+			out += 1
+			if len - pos <= klen then break end
+			pos += klen
+		end
+		rank += 1
+	end
+	return true
+end
+export function columnar_encrypt(p: *const ColumnarParams): bool
+	return _columnar(p, false)
+end
+export function columnar_decrypt(p: *const ColumnarParams): bool
+	return _columnar(p, true)
+end
+function _grid_index(grid: *const u8, c: u8): usize
+	if c >= 97 and c <= 122 then c -= 32 end
+	local i: usize = 0
+	while i < 36 do
+		if grid[i] == c then return i end
+		i += 1
+	end
+	return 36
+end
+function _adfgvx_offset(key: *const u8, klen: usize, len: usize, idx: usize): usize
+	local row: usize = idx / klen
+	local col: usize = idx % klen
+	return _col_offset(key, klen, len, col) + row
+end
+export function adfgvx_encrypt(p: *const AdfgvxParams): (usize, bool)
+	if p == 0 as *const AdfgvxParams then return 0, false end
+	local grid: *const u8 = p.grid36 as *const u8
+	local key: *const u8 = p.key as *const u8
+	local klen: usize = p.key_len as usize
+	if grid == 0 as *const u8 or key == 0 as *const u8 or klen == 0 then return 0, false end
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local len: usize = p.len as usize
+	local sub: usize = 0
+	local i: usize = 0
+	while i < len do
+		if _grid_index(grid, src[i]) < 36 then sub += 2 end
+		i += 1
+	end
+	if sub > p.dst_cap as usize then return 0, false end
+	local addr: u64 = 0
+	asm portable (out(t = addr @ abi.ret0), clobber()) [=[
+		addr @t, _adfgvx_alpha
+	]=]
+	local alpha = addr as *const u8
+	local idx: usize = 0
+	i = 0
+	while i < len do
+		local g: usize = _grid_index(grid, src[i])
+		if g < 36 then
+			local off: usize = _adfgvx_offset(key, klen, sub, idx)
+			dst[off] = alpha[g / 6]
+			idx += 1
+			off = _adfgvx_offset(key, klen, sub, idx)
+			dst[off] = alpha[g % 6]
+			idx += 1
+		end
+		i += 1
+	end
+	return sub, true
+end
+export function adfgvx_decrypt(p: *const AdfgvxParams): (usize, bool)
+	if p == 0 as *const AdfgvxParams then return 0, false end
+	local grid: *const u8 = p.grid36 as *const u8
+	local key: *const u8 = p.key as *const u8
+	local klen: usize = p.key_len as usize
+	local sub: usize = p.len as usize
+	if grid == 0 as *const u8 or key == 0 as *const u8 or klen == 0 or (sub & 1) ~= 0 then return 0, false end
+	if sub / 2 > p.dst_cap as usize then return 0, false end
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local i: usize = 0
+	while i < sub / 2 do
+		local off: usize = _adfgvx_offset(key, klen, sub, i * 2)
+		local r: u64 = _adfgvx_sym_idx(src[off])
+		if r == 255 then return 0, false end
+		off = _adfgvx_offset(key, klen, sub, i * 2 + 1)
+		local c: u64 = _adfgvx_sym_idx(src[off])
+		if c == 255 then return 0, false end
+		dst[i] = grid[r as usize * 6 + c as usize]
+		i += 1
+	end
+	return sub / 2, true
+end
+end

@@ -102,12 +102,13 @@ EOF
 
 check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --contracts --lint --fmt "$TMP/check_all.asm" 2>&1)
 echo "$check_out"
-# Contracts: sub(11) + poly(7) + trans(11) + dig(14) + enigma(3) + lorenz(4) + chao(5) = 55
-if [ "$(printf '%s\n' "$check_out" | grep -c '55 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
-	echo "FAIL: expected '55 proven, 0 violated, 0 unproven, 0 findings' on all 4 targets"
+# Hydro emits contracts for every public and private typed routine.
+contracts=$(for m in "${MODULES[@]}"; do grep -hE '^(export )?function ' "${m%.asm}.hydro"; done | wc -l)
+if [ "$contracts" -lt 55 ] || [ "$(printf '%s\n' "$check_out" | grep -c "$contracts proven, 0 violated, 0 unproven, 0 findings")" -ne 4 ]; then
+	echo "FAIL: expected '$contracts proven, 0 violated, 0 unproven, 0 findings' on all 4 targets"
 	exit 1
 fi
-echo "PASS: 55/55 contracts PROVEN (220/220 across 4 targets) with 0 violated, 0 unproven, 0 findings!"
+echo "PASS: $contracts/$contracts contracts PROVEN ($((contracts * 4))/$((contracts * 4)) across 4 targets) with 0 violated, 0 unproven, 0 findings!"
 
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 7 Classical Modules ==="

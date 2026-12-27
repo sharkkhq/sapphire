@@ -1,0 +1,110 @@
+// std/crypto/ct.hydro — Layer 1: branchless constant-time primitives
+module_version 1, 0, 0
+
+region text, align=16
+export function eq(a: *const u8, b: *const u8, len: usize): bool
+	requires no_uadd_ovf(a as usize, len)
+	requires no_uadd_ovf(b as usize, len)
+	reads a, len
+	reads b, len
+	ensures (result as u64) <= 1
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
+	if len == 0 then return true end
+	if a == 0 as *const u8 or b == 0 as *const u8 then return false end
+	local diff: u64 = 0
+	local i: usize = 0
+	asm [=[
+		// prove: invariant abi.arg3 <=u old(abi.arg2)
+		// prove: decreases old(abi.arg2) - abi.arg3
+	]=]
+	while i < len do
+		local ba: u8 = a[i]
+		local bb: u8 = b[i]
+		ba ^= bb
+		diff |= ba as u64
+		i += 1
+	end
+	return ((diff | (0 - diff)) >> 63) == 0
+end
+
+export function eq_u64(a: u64, b: u64): u64
+	ensures result == ((a == b) as u64)
+	asm [=[
+		// prove: secret abi.arg0, abi.arg1
+	]=]
+	local x: u64 = a ^ b
+	return ((x | (0 - x)) >> 63) ^ 1
+end
+
+export function lt_u64(a: u64, b: u64): u64
+	ensures result == ((a < b) as u64)
+	asm [=[
+		// prove: secret abi.arg0, abi.arg1
+	]=]
+	local diff: u64 = a - b
+	return (((~a) & b) | ((~(a ^ b)) & diff)) >> 63
+end
+
+export function mask_nonzero(x: u64): u64
+	ensures (result == 0 and x == 0) or (result == 0xffffffffffffffff and x ~= 0)
+	asm [=[
+		// prove: secret abi.arg0
+	]=]
+	return 0 - ((x | (0 - x)) >> 63)
+end
+
+export function select_u64(mask: u64, a: u64, b: u64): u64
+	ensures result == ((a & mask) | (b & ~mask))
+	asm [=[
+		// prove: secret abi.arg0, abi.arg1, abi.arg2
+	]=]
+	return ((a ^ b) & mask) ^ b
+end
+
+export function cmov(dst: *u8, src: *const u8, len: usize, cond: u64)
+	requires no_uadd_ovf(dst as usize, len)
+	requires no_uadd_ovf(src as usize, len)
+	writes dst, len
+	reads src, len
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+		// prove: secret abi.arg3
+	]=]
+	if len == 0 or dst == 0 as *u8 or src == 0 as *const u8 then return end
+	local mask: u64 = 0 - ((cond | (0 - cond)) >> 63)
+	local i: usize = 0
+	asm [=[
+		// prove: invariant abi.arg3 <=u old(abi.arg2)
+		// prove: decreases old(abi.arg2) - abi.arg3
+	]=]
+	while i < len do
+		local d: u8 = dst[i]
+		local s: u8 = src[i]
+		s ^= d
+		s &= mask as u8
+		d ^= s
+		dst[i] = d
+		i += 1
+	end
+end
+
+export function memzero(dst: *u8, len: usize)
+	requires no_uadd_ovf(dst as usize, len)
+	writes dst, len
+	asm [=[
+		// prove: secret_mem abi.arg0
+	]=]
+	if dst == 0 as *u8 or len == 0 then return end
+	local i: usize = 0
+	asm [=[
+		// prove: invariant abi.arg3 <=u old(abi.arg1)
+		// prove: decreases old(abi.arg1) - abi.arg3
+	]=]
+	while i < len do
+		dst[i] = 0
+		i += 1
+	end
+end
+end

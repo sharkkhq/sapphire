@@ -1,0 +1,316 @@
+asm [=[// WARNING: HISTORICAL / CLASSICAL CIPHER — FOR EDUCATION, COMPATIBILITY & RESEARCH ONLY]=]
+// std/crypto/classical/digraph.hydro — Playfair, Four-Square and Hill ciphers
+module_version 1, 0, 0
+export struct PlayfairParams
+	src: u64
+	len: u64
+	dst: u64
+	dst_cap: u64
+	table25: u64
+end
+const assert(sizeof(PlayfairParams) == 40)
+const assert(offsetof(PlayfairParams, src) == 0)
+const assert(offsetof(PlayfairParams, len) == 8)
+const assert(offsetof(PlayfairParams, dst) == 16)
+const assert(offsetof(PlayfairParams, dst_cap) == 24)
+const assert(offsetof(PlayfairParams, table25) == 32)
+export struct FourSquareParams
+	src: u64
+	len: u64
+	dst: u64
+	dst_cap: u64
+	top_right25: u64
+	bot_left25: u64
+end
+const assert(sizeof(FourSquareParams) == 48)
+const assert(offsetof(FourSquareParams, src) == 0)
+const assert(offsetof(FourSquareParams, len) == 8)
+const assert(offsetof(FourSquareParams, dst) == 16)
+const assert(offsetof(FourSquareParams, dst_cap) == 24)
+const assert(offsetof(FourSquareParams, top_right25) == 32)
+const assert(offsetof(FourSquareParams, bot_left25) == 40)
+region rodata, align=16
+asm [=[
+_plain25:
+	byte 65, 66, 67, 68, 69
+	byte 70, 71, 72, 73, 75
+	byte 76, 77, 78, 79, 80
+	byte 81, 82, 83, 84, 85
+	byte 86, 87, 88, 89, 90
+_inv26:
+	byte 0, 1, 0, 9, 0, 21, 0, 15, 0, 3, 0, 19, 0, 0
+	byte 0, 7, 0, 23, 0, 11, 0, 5, 0, 17, 0, 25
+]=]
+end
+region text, align=16
+function _find25(table: *const u8, c: u8): (u64, u64)
+	local i: usize = 0
+	while i < 25 do
+		if table[i] == c then return (i / 5) as u64, (i % 5) as u64 end
+		i += 1
+	end
+	return 255, 255
+end
+function _mod26_small(v: u64): u64
+	return v % 26
+end
+function _letter(c: u8): u8
+	if c >= 97 and c <= 122 then c -= 32 end
+	if c >= 65 and c <= 90 then
+		if c == 74 then return 73 end
+		return c
+	end
+	return 0
+end
+function _next(src: *const u8, len: usize, pos: usize): (u8, usize)
+	while pos < len do
+		local c: u8 = _letter(src[pos])
+		pos += 1
+		if c ~= 0 then return c, pos end
+	end
+	return 0, pos
+end
+function _plain(): *const u8
+	local addr: u64 = 0
+	asm portable (out(t = addr @ abi.ret0), clobber()) [=[
+		addr @t, _plain25
+	]=]
+	return addr as *const u8
+end
+function _inverse(v: u64): u8
+	local addr: u64 = 0
+	asm portable (out(t = addr @ abi.ret0), clobber()) [=[
+		addr @t, _inv26
+	]=]
+	local table = addr as *const u8
+	return table[v as usize]
+end
+export function playfair_build_key(key: *const u8, key_len: usize, table25: *u8)
+	local seen: [26]u8
+	local i: usize = 0
+	while i < 26 do seen[i] = 0; i += 1 end
+	local out: usize = 0
+	i = 0
+	while i < key_len do
+		local c: u8 = _letter(key[i])
+		if c ~= 0 and seen[(c - 65) as usize] == 0 then
+			seen[(c - 65) as usize] = 1
+			table25[out] = c
+			out += 1
+		end
+		i += 1
+	end
+	i = 0
+	while i < 26 do
+		if i ~= 9 and seen[i] == 0 then
+			table25[out] = (i as u8) + 65
+			out += 1
+		end
+		i += 1
+	end
+end
+function _playfair(p: *const PlayfairParams, decrypt: bool): (usize, bool)
+	if p == 0 as *const PlayfairParams then return 0, false end
+	local table: *const u8 = p.table25 as *const u8
+	if table == 0 as *const u8 then return 0, false end
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local len: usize = p.len as usize
+	local pos: usize = 0
+	local out: usize = 0
+	while pos < len do
+		local c1, next_pos = _next(src, len, pos)
+		pos = next_pos
+		if c1 == 0 then break end
+		local c2, peek = _next(src, len, pos)
+		if decrypt then
+			if c2 == 0 then return 0, false end
+			pos = peek
+		elseif c2 == 0 or c2 == c1 then
+			if c1 == 88 then c2 = 81 else c2 = 88 end
+		else
+			pos = peek
+		end
+		if out + 2 > p.dst_cap as usize then return 0, false end
+		local r1, col1 = _find25(table, c1)
+		if r1 == 255 then return 0, false end
+		local r2, col2 = _find25(table, c2)
+		if r2 == 255 then return 0, false end
+		if r1 == r2 then
+			if decrypt then col1 = (col1 + 4) % 5; col2 = (col2 + 4) % 5
+			else col1 = (col1 + 1) % 5; col2 = (col2 + 1) % 5 end
+		elseif col1 == col2 then
+			if decrypt then r1 = (r1 + 4) % 5; r2 = (r2 + 4) % 5
+			else r1 = (r1 + 1) % 5; r2 = (r2 + 1) % 5 end
+		else
+			local tmp: u64 = col1; col1 = col2; col2 = tmp
+		end
+		dst[out] = table[(r1 * 5 + col1) as usize]
+		dst[out + 1] = table[(r2 * 5 + col2) as usize]
+		out += 2
+	end
+	return out, true
+end
+export function playfair_encrypt(p: *const PlayfairParams): (usize, bool)
+	local n, ok = _playfair(p, false)
+	return n, ok
+end
+export function playfair_decrypt(p: *const PlayfairParams): (usize, bool)
+	local n, ok = _playfair(p, true)
+	return n, ok
+end
+function _four(p: *const FourSquareParams, decrypt: bool): (usize, bool)
+	if p == 0 as *const FourSquareParams then return 0, false end
+	local top: *const u8 = p.top_right25 as *const u8
+	local bottom: *const u8 = p.bot_left25 as *const u8
+	if top == 0 as *const u8 or bottom == 0 as *const u8 then return 0, false end
+	local plain: *const u8 = _plain()
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local len: usize = p.len as usize
+	local pos: usize = 0
+	local out: usize = 0
+	while pos < len do
+		local c1, next_pos = _next(src, len, pos)
+		pos = next_pos
+		if c1 == 0 then break end
+		local c2, next_pos2 = _next(src, len, pos)
+		pos = next_pos2
+		if c2 == 0 then
+			if decrypt then return 0, false end
+			c2 = 88
+		end
+		if out + 2 > p.dst_cap as usize then return 0, false end
+		local r1: u64 = 0; local col1: u64 = 0
+		local r2: u64 = 0; local col2: u64 = 0
+		if decrypt then
+			local found_r1, found_col2 = _find25(top, c1)
+			r1 = found_r1; col2 = found_col2
+			if r1 == 255 then return 0, false end
+			local found_r2, found_col1 = _find25(bottom, c2)
+			r2 = found_r2; col1 = found_col1
+			if r2 == 255 then return 0, false end
+			dst[out] = plain[(r1 * 5 + col1) as usize]
+			dst[out + 1] = plain[(r2 * 5 + col2) as usize]
+		else
+			local found_r1, found_col1 = _find25(plain, c1)
+			r1 = found_r1; col1 = found_col1
+			local found_r2, found_col2 = _find25(plain, c2)
+			r2 = found_r2; col2 = found_col2
+			dst[out] = top[(r1 * 5 + col2) as usize]
+			dst[out + 1] = bottom[(r2 * 5 + col1) as usize]
+		end
+		out += 2
+	end
+	return out, true
+end
+export function four_square_encrypt(p: *const FourSquareParams): (usize, bool)
+	local n, ok = _four(p, false)
+	return n, ok
+end
+export function four_square_decrypt(p: *const FourSquareParams): (usize, bool)
+	local n, ok = _four(p, true)
+	return n, ok
+end
+function _hill_apply(src: *const u8, len: usize, dst: *u8, mat: *const u8, dim: usize): bool
+	if len % dim ~= 0 then return false end
+	local i: usize = 0
+	while i < len do
+		local x: [3]u32
+		local base: [3]u8
+		local j: usize = 0
+		while j < dim do
+			local c: u8 = src[i + j]
+			if c >= 65 and c <= 90 then base[j] = 65
+			elseif c >= 97 and c <= 122 then base[j] = 97
+			else return false end
+			x[j] = (c - base[j]) as u32
+			j += 1
+		end
+		j = 0
+		while j < dim do
+			local acc: u32 = 0
+			local k: usize = 0
+			while k < dim do
+				acc += (mat[j * dim + k] as u32) * x[k]
+				k += 1
+			end
+			dst[i + j] = (acc % 26) as u8 + base[j]
+			j += 1
+		end
+		i += dim
+	end
+	return true
+end
+function _hill_2x2_apply(src: *const u8, len: usize, dst: *u8, mat4: *const u8): bool
+	return _hill_apply(src, len, dst, mat4, 2)
+end
+function _hill_3x3_apply(src: *const u8, len: usize, dst: *u8, mat9: *const u8): bool
+	return _hill_apply(src, len, dst, mat9, 3)
+end
+function _hill2(src: *const u8, len: usize, dst: *u8, mat: *const u8, decrypt: bool): bool
+	if mat == 0 as *const u8 then return false end
+	local m: [4]u8
+	local inv: [4]u8
+	local i: usize = 0
+	while i < 4 do m[i] = mat[i] % 26; i += 1 end
+	local det: u32 = ((m[0] as u32) * (m[3] as u32) + 676) - (m[1] as u32) * (m[2] as u32)
+	local d: u8 = _inverse(det as u64 % 26)
+	if d == 0 then return false end
+	if not decrypt then return _hill_2x2_apply(src, len, dst, &m[0]) end
+	inv[0] = ((m[3] as u32) * (d as u32) % 26) as u8
+	inv[1] = ((26 - (m[1] as u32)) * (d as u32) % 26) as u8
+	inv[2] = ((26 - (m[2] as u32)) * (d as u32) % 26) as u8
+	inv[3] = ((m[0] as u32) * (d as u32) % 26) as u8
+	return _hill_2x2_apply(src, len, dst, &inv[0])
+end
+export function hill_encrypt_2x2(src: *const u8, len: usize, dst: *u8, mat4: *const u8): bool
+	return _hill2(src, len, dst, mat4, false)
+end
+export function hill_decrypt_2x2(src: *const u8, len: usize, dst: *u8, mat4: *const u8): bool
+	return _hill2(src, len, dst, mat4, true)
+end
+function _hill_3x3_inv(mat: *const u8, inv: *u8): bool
+	local m: [9]u32
+	local cof: [9]u32
+	local i: usize = 0
+	while i < 9 do m[i] = (mat[i] % 26) as u32; i += 1 end
+	cof[0] = (m[4] * m[8] + 676 - m[5] * m[7]) % 26
+	cof[1] = (m[5] * m[6] + 676 - m[3] * m[8]) % 26
+	cof[2] = (m[3] * m[7] + 676 - m[4] * m[6]) % 26
+	local det: u32 = (m[0] * cof[0] + m[1] * cof[1] + m[2] * cof[2]) % 26
+	local d: u8 = _inverse(det as u64)
+	if d == 0 then return false end
+	cof[3] = (m[2] * m[7] + 676 - m[1] * m[8]) % 26
+	cof[4] = (m[0] * m[8] + 676 - m[2] * m[6]) % 26
+	cof[5] = (m[1] * m[6] + 676 - m[0] * m[7]) % 26
+	cof[6] = (m[1] * m[5] + 676 - m[2] * m[4]) % 26
+	cof[7] = (m[2] * m[3] + 676 - m[0] * m[5]) % 26
+	cof[8] = (m[0] * m[4] + 676 - m[1] * m[3]) % 26
+	i = 0
+	while i < 3 do
+		local j: usize = 0
+		while j < 3 do
+			inv[i * 3 + j] = (cof[j * 3 + i] * (d as u32) % 26) as u8
+			j += 1
+		end
+		i += 1
+	end
+	return true
+end
+export function hill_encrypt_3x3(src: *const u8, len: usize, dst: *u8, mat9: *const u8): bool
+	if mat9 == 0 as *const u8 then return false end
+	local m: [9]u8
+	local tmp: [9]u8
+	local i: usize = 0
+	while i < 9 do m[i] = mat9[i] % 26; i += 1 end
+	if not _hill_3x3_inv(&m[0], &tmp[0]) then return false end
+	return _hill_3x3_apply(src, len, dst, &m[0])
+end
+export function hill_decrypt_3x3(src: *const u8, len: usize, dst: *u8, mat9: *const u8): bool
+	if mat9 == 0 as *const u8 then return false end
+	local inv: [9]u8
+	if not _hill_3x3_inv(mat9, &inv[0]) then return false end
+	return _hill_3x3_apply(src, len, dst, &inv[0])
+end
+end

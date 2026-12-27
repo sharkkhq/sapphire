@@ -1,0 +1,173 @@
+asm [=[// WARNING: HISTORICAL / CLASSICAL CIPHER — FOR EDUCATION, COMPATIBILITY & RESEARCH ONLY]=]
+// std/crypto/classical/substitution.hydro — Classical substitution ciphers
+module_version 1, 0, 0
+
+export struct AffineParams
+	src: u64
+	len: u64
+	dst: u64
+	a: u32
+	b: u32
+end
+const assert(sizeof(AffineParams) == 32)
+const assert(offsetof(AffineParams, src) == 0)
+const assert(offsetof(AffineParams, len) == 8)
+const assert(offsetof(AffineParams, dst) == 16)
+const assert(offsetof(AffineParams, a) == 24)
+const assert(offsetof(AffineParams, b) == 28)
+
+region rodata, align=16
+asm [=[
+_inv26:
+	byte 0, 1, 0, 9, 0, 21, 0, 15, 0, 3, 0, 19, 0, 0
+	byte 0, 7, 0, 23, 0, 11, 0, 5, 0, 17, 0, 25
+]=]
+end
+
+region text, align=16
+function _mod26_u32(v: u32): u64
+	return (v % 26) as u64
+end
+function _base(c: u8): u8
+	if c >= 65 and c <= 90 then return 65 end
+	if c >= 97 and c <= 122 then return 97 end
+	return 0
+end
+function _inv(a: usize): u8
+	local addr: u64 = 0
+	asm portable (out(t = addr @ abi.ret0), clobber()) [=[
+		addr @t, _inv26
+	]=]
+	local table = addr as *const u8
+	return table[a]
+end
+
+export function caesar_encrypt(src: *const u8, len: usize, dst: *u8, shift: u32)
+	local s: u8 = (shift % 26) as u8
+	local i: usize = 0
+	while i < len do
+		local c: u8 = src[i]
+		local base: u8 = _base(c)
+		if base ~= 0 then
+			c = c - base + s
+			if c >= 26 then c -= 26 end
+			c += base
+		end
+		dst[i] = c
+		i += 1
+	end
+end
+export function caesar_decrypt(src: *const u8, len: usize, dst: *u8, shift: u32)
+	local s: u32 = shift % 26
+	if s ~= 0 then s = 26 - s end
+	caesar_encrypt(src, len, dst, s)
+end
+export function rot13(src: *const u8, len: usize, dst: *u8)
+	caesar_encrypt(src, len, dst, 13)
+end
+export function rot47(src: *const u8, len: usize, dst: *u8)
+	local i: usize = 0
+	while i < len do
+		local c: u8 = src[i]
+		if c >= 33 and c <= 126 then
+			c -= 33
+			c += 47
+			if c >= 94 then c -= 94 end
+			c += 33
+		end
+		dst[i] = c
+		i += 1
+	end
+end
+export function atbash(src: *const u8, len: usize, dst: *u8)
+	local i: usize = 0
+	while i < len do
+		local c: u8 = src[i]
+		if c >= 65 and c <= 90 then c = 155 - c end
+		if c >= 97 and c <= 122 then c = 219 - c end
+		dst[i] = c
+		i += 1
+	end
+end
+function _affine(p: *const AffineParams, decrypt: bool): bool
+	if p == 0 as *const AffineParams then return false end
+	local a: u8 = (p.a % 26) as u8
+	local b: u8 = (p.b % 26) as u8
+	local inv: u8 = _inv(a as usize)
+	if inv == 0 then return false end
+	if decrypt then a = inv end
+	local src: *const u8 = p.src as *const u8
+	local dst: *u8 = p.dst as *u8
+	local i: usize = 0
+	while i < p.len as usize do
+		local c: u8 = src[i]
+		local base: u8 = _base(c)
+		if base ~= 0 then
+			c -= base
+			if decrypt then
+				c = (((c as u32) + 26 - (b as u32)) % 26 * (a as u32) % 26) as u8
+			else
+				c = ((c as u32) * (a as u32) + (b as u32)) as u8 % 26
+			end
+			c += base
+		end
+		dst[i] = c
+		i += 1
+	end
+	return true
+end
+export function affine_encrypt(p: *const AffineParams): bool
+	return _affine(p, false)
+end
+export function affine_decrypt(p: *const AffineParams): bool
+	return _affine(p, true)
+end
+export function mono_substitute(src: *const u8, len: usize, dst: *u8, map26: *const u8)
+	local i: usize = 0
+	while i < len do
+		local c: u8 = src[i]
+		local base: u8 = _base(c)
+		if base ~= 0 then
+			c = map26[(c - base) as usize]
+			if base == 65 and c >= 97 and c <= 122 then c -= 32 end
+			if base == 97 and c >= 65 and c <= 90 then c += 32 end
+		end
+		dst[i] = c
+		i += 1
+	end
+end
+export function polybius_encode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local i: usize = 0
+	local out: usize = 0
+	while i < len do
+		local c: u8 = src[i]
+		if _base(c) ~= 0 then
+			if c >= 97 then c -= 32 end
+			c -= 65
+			if c >= 9 then c -= 1 end
+			if out + 2 > dst_cap then return 0, false end
+			dst[out] = (c / 5) + 49
+			dst[out + 1] = (c % 5) + 49
+			out += 2
+		end
+		i += 1
+	end
+	return out, true
+end
+export function polybius_decode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	if (len & 1) ~= 0 then return 0, false end
+	local i: usize = 0
+	local out: usize = 0
+	while i < len do
+		local r: u8 = src[i]
+		local c: u8 = src[i + 1]
+		if r < 49 or r > 53 or c < 49 or c > 53 or out >= dst_cap then return 0, false end
+		r = (r - 49) * 5 + c - 49
+		if r >= 9 then r += 1 end
+		dst[out] = r + 65
+		out += 1
+		i += 2
+	end
+	return out, true
+end
+end
