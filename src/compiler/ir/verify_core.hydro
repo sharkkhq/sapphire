@@ -302,15 +302,17 @@ export function verify_func(func: *ir.IrFunc, scratch: *u64, err_out: *ir.IrVeri
 	local instructions = func.insts as *const ir.IrInst
 	i = 0
 	while i < func.block_len do
-		local block = &blocks[i]
-		err.block_id = i as i32
-		local index = block.first_inst
-		while index < block.first_inst + block.inst_count do
-			err.inst_idx = index as i32
-			local inst = &instructions[index]
-			code = _verify_inst(func, inst, scratch, err)
-			if code ~= ir.IrVerifyErrCode.OK then return _error(func, err, code, inst.origin_idx) end
-			index += 1
+		if scratch[i] ~= 0 then
+			local block = &blocks[i]
+			err.block_id = i as i32
+			local index = block.first_inst
+			while index < block.first_inst + block.inst_count do
+				err.inst_idx = index as i32
+				local inst = &instructions[index]
+				code = _verify_inst(func, inst, scratch, err)
+				if code ~= ir.IrVerifyErrCode.OK then return _error(func, err, code, inst.origin_idx) end
+				index += 1
+			end
 		end
 		i += 1
 	end

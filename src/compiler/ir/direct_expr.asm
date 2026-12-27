@@ -2218,6 +2218,14 @@ _intrinsic:
 			if other == dst then
 				other = mem64[f + Function.first]
 			end
+			if kind == defs.INTR_MOVEMASK then
+				a0 = f
+				a1 = item
+				a2 = dst
+				a3 = other
+				invoke _movemask
+				goto .done
+			end
 			a1 = mem32[item + defs.AstNode.b]
 			if a1 == 0 then
 				goto .bad
@@ -2701,7 +2709,13 @@ vector_words:
 			invoke representation
 			tmp = mem32[r0 + defs.TypeDesc.kind]
 			if tmp == defs.TY_VEC then
-				r0 = mem32[r0 + defs.TypeDesc.count]
+				tmp = mem32[r0 + defs.TypeDesc.size]
+				if tmp <=u 16 then
+					r0 = tmp
+					r0 >>= 2
+				else
+					r0 = 0
+				end
 			else
 				r0 = 0
 			end
@@ -2864,6 +2878,11 @@ _packed_access:
 		ret
 	end
 _movups: byte "movups", 0
+_pmovmskb: byte "pmovmskb", 0
+_vmovdqu: byte "vmovdqu", 0
+_vpmovmskb: byte "vpmovmskb", 0
+_pshufb: byte "pshufb", 0
+_vpshufb: byte "vpshufb", 0
 _addps: byte "addps", 0
 _subps: byte "subps", 0
 _mulps: byte "mulps", 0
@@ -3334,6 +3353,926 @@ _dot_sum:
 		ret
 	end
 
+// byte_shuffle(f, table_off, idx_reg, dest_off, size): shuffle 16 or 32 bytes from [table] by [idx] into [dest].
+contract byte_shuffle
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+byte_shuffle:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, size @ abi.s1, idx_reg @ abi.s2, line @ abi.s3, tbl_reg @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(access: u64[8], insn: u64, table_off: u64, dest_off: u64), align 16
+			f = a0
+			mem64[stack + frame.table_off] = a1
+			idx_reg = a2
+			mem64[stack + frame.dest_off] = a3
+			size = a4
+			line = mem64[f + Function.line]
+			if size ~= 16 then
+				if size ~= 32 then
+					r0 = 0
+					goto .done
+				end
+			end
+			tbl_reg = mem64[f + Function.second]
+			if tbl_reg == idx_reg then
+				tbl_reg = mem64[f + Function.first]
+			end
+			a0 = f
+			a1 = tbl_reg
+			a2 = mem64[stack + frame.table_off]
+			a2 += STACK_HOME
+			a3 = line
+			invoke stack_address
+			tmp = 0
+			mem64[stack + frame.access + ext.EMA_OFF_EXPR] = tmp
+			tmp = -1
+			mem64[stack + frame.access + ext.EMA_IDX_REG] = tmp
+			mem64[stack + frame.access + ext.EMA_WIDTH] = size
+			mem64[stack + frame.access + ext.EMA_LINE] = line
+			tmp = mem64[state + sapphire.ST_ARCH]
+			if tmp == sapphire.ARCH_AARCH64 then
+				tmp = 16
+				mem64[stack + frame.access + ext.EMA_WIDTH] = tmp
+				// ldr q0, [tbl_reg] (+ ldr q1, [tbl_reg + 16] for 32)
+				mem64[stack + frame.access + ext.EMA_BASE] = tbl_reg
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, ext.ext_mn_ldr
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_Q
+				a2 = 0
+				a3 = line
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				addr_stack @a1, frame.access
+				invoke ext_emit.aop_mem
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				if size == 32 then
+					a0 = f
+					a1 = tbl_reg
+					a2 = 16
+					a3 = line
+					invoke add_offset
+					a0 = mem64[f + Function.machine]
+					addr.near @a1, ext.ext_mn_ldr
+					a2 = 2
+					a3 = line
+					invoke ext_emit.alloc_a64
+					mem64[stack + frame.insn] = r0
+					a0 = r0
+					a0 += a64_enc.AI_OPS
+					a1 = a64_enc.RCLS_Q
+					a2 = 1
+					a3 = line
+					invoke ext_emit.aop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+					addr_stack @a1, frame.access
+					invoke ext_emit.aop_mem
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke ext_emit.emit_stmt
+				end
+				// ldr q1 (or q2, q3 for 32), [idx_reg]
+				mem64[stack + frame.access + ext.EMA_BASE] = idx_reg
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, ext.ext_mn_ldr
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_Q
+				a2 = 1
+				if size == 32 then
+					a2 = 2
+				end
+				a3 = line
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				addr_stack @a1, frame.access
+				invoke ext_emit.aop_mem
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				if size == 32 then
+					a0 = f
+					a1 = idx_reg
+					a2 = 16
+					a3 = line
+					invoke add_offset
+					a0 = mem64[f + Function.machine]
+					addr.near @a1, ext.ext_mn_ldr
+					a2 = 2
+					a3 = line
+					invoke ext_emit.alloc_a64
+					mem64[stack + frame.insn] = r0
+					a0 = r0
+					a0 += a64_enc.AI_OPS
+					a1 = a64_enc.RCLS_Q
+					a2 = 3
+					a3 = line
+					invoke ext_emit.aop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+					addr_stack @a1, frame.access
+					invoke ext_emit.aop_mem
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke ext_emit.emit_stmt
+				end
+				// movi v4.16b, 143
+				a0 = mem64[f + Function.machine]
+				addr @a1, a64_simd.m_movi
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_V
+				a2 = 4
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = 143
+				a2 = line
+				invoke ext_emit.aop_imm
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				// Mask idx regs with v4 & emit tbl
+				// For 16: and v1, v1, v4; tbl v0, {v0}, v1
+				// For 32: and v2, v2, v4; and v3, v3, v4; tbl v0, {v0}, v2; tbl v1, {v1}, v3
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, ext.ext_mn_and
+				a2 = 3
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_V
+				a2 = 1
+				if size == 32 then
+					a2 = 2
+				end
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_V
+				a2 = 1
+				if size == 32 then
+					a2 = 2
+				end
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+				a1 = a64_enc.RCLS_V
+				a2 = 4
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				// tbl v0.16b, {v0.16b}, v1/v2.16b
+				a0 = mem64[f + Function.machine]
+				addr @a1, a64_simd.m_tbl
+				a2 = 3
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_V
+				a2 = 0
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				tmp = a64_enc.AOP_VLIST
+				mem16[a0 + a64_enc.AO_KIND] = tmp:32
+				tmp = 0
+				mem16[a0 + a64_enc.AO_A] = tmp:32
+				tmp = 1
+				mem64[a0 + a64_enc.AO_B] = tmp
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				tmp = 0
+				mem8[a0 + a64_enc.AO_D] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+				a1 = a64_enc.RCLS_V
+				a2 = 1
+				if size == 32 then
+					a2 = 2
+				end
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				if size == 32 then
+					// and v3, v3, v4
+					a0 = mem64[f + Function.machine]
+					addr.near @a1, ext.ext_mn_and
+					a2 = 3
+					a3 = line
+					invoke ext_emit.alloc_a64
+					mem64[stack + frame.insn] = r0
+					a0 = r0
+					a0 += a64_enc.AI_OPS
+					a1 = a64_enc.RCLS_V
+					a2 = 3
+					a3 = line
+					invoke ext_emit.aop_reg
+					tmp = a64_enc.ARR_16B
+					mem16[a0 + a64_enc.AO_C] = tmp:32
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+					a1 = a64_enc.RCLS_V
+					a2 = 3
+					a3 = line
+					invoke ext_emit.aop_reg
+					tmp = a64_enc.ARR_16B
+					mem16[a0 + a64_enc.AO_C] = tmp:32
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+					a1 = a64_enc.RCLS_V
+					a2 = 4
+					a3 = line
+					invoke ext_emit.aop_reg
+					tmp = a64_enc.ARR_16B
+					mem16[a0 + a64_enc.AO_C] = tmp:32
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke ext_emit.emit_stmt
+					// tbl v1.16b, {v1.16b}, v3.16b
+					a0 = mem64[f + Function.machine]
+					addr @a1, a64_simd.m_tbl
+					a2 = 3
+					a3 = line
+					invoke ext_emit.alloc_a64
+					mem64[stack + frame.insn] = r0
+					a0 = r0
+					a0 += a64_enc.AI_OPS
+					a1 = a64_enc.RCLS_V
+					a2 = 1
+					a3 = line
+					invoke ext_emit.aop_reg
+					tmp = a64_enc.ARR_16B
+					mem16[a0 + a64_enc.AO_C] = tmp:32
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+					tmp = a64_enc.AOP_VLIST
+					mem16[a0 + a64_enc.AO_KIND] = tmp:32
+					tmp = 1
+					mem16[a0 + a64_enc.AO_A] = tmp:32
+					mem64[a0 + a64_enc.AO_B] = tmp
+					tmp = a64_enc.ARR_16B
+					mem16[a0 + a64_enc.AO_C] = tmp:32
+					tmp = 0
+					mem8[a0 + a64_enc.AO_D] = tmp:32
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+					a1 = a64_enc.RCLS_V
+					a2 = 3
+					a3 = line
+					invoke ext_emit.aop_reg
+					tmp = a64_enc.ARR_16B
+					mem16[a0 + a64_enc.AO_C] = tmp:32
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke ext_emit.emit_stmt
+				end
+				// Reload dest pointer into tbl_reg & store q0 (+ q1)
+				a0 = f
+				a1 = mem64[stack + frame.dest_off]
+				a1 += STACK_HOME
+				a2 = tbl_reg
+				a3 = 0
+				invoke transfer
+				mem64[stack + frame.access + ext.EMA_BASE] = tbl_reg
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, ext.ext_mn_str
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_Q
+				a2 = 0
+				a3 = line
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				addr_stack @a1, frame.access
+				invoke ext_emit.aop_mem
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				if size == 32 then
+					a0 = f
+					a1 = tbl_reg
+					a2 = 16
+					a3 = line
+					invoke add_offset
+					a0 = mem64[f + Function.machine]
+					addr.near @a1, ext.ext_mn_str
+					a2 = 2
+					a3 = line
+					invoke ext_emit.alloc_a64
+					mem64[stack + frame.insn] = r0
+					a0 = r0
+					a0 += a64_enc.AI_OPS
+					a1 = a64_enc.RCLS_Q
+					a2 = 1
+					a3 = line
+					invoke ext_emit.aop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+					addr_stack @a1, frame.access
+					invoke ext_emit.aop_mem
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke ext_emit.emit_stmt
+				end
+			else
+				// x86-64: movups/vmovdqu reg0, [tbl_reg]; reg1, [idx_reg]; pshufb/vpshufb; store to [dest]
+				mem64[stack + frame.access + ext.EMA_BASE] = tbl_reg
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, _movups
+				if size == 32 then
+					addr.near @a1, _vmovdqu
+				end
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_XMM
+				if size == 32 then
+					a1 = x86_enc.XR_YMM
+				end
+				a2 = 0
+				a3 = line
+				invoke ext_emit.xop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				addr_stack @a1, frame.access
+				invoke ext_emit.xop_mem
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				mem64[stack + frame.access + ext.EMA_BASE] = idx_reg
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, _movups
+				if size == 32 then
+					addr.near @a1, _vmovdqu
+				end
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_XMM
+				if size == 32 then
+					a1 = x86_enc.XR_YMM
+				end
+				a2 = 1
+				a3 = line
+				invoke ext_emit.xop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				addr_stack @a1, frame.access
+				invoke ext_emit.xop_mem
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				if size == 16 then
+					a0 = mem64[f + Function.machine]
+					addr.near @a1, _pshufb
+					a2 = 2
+					a3 = line
+					invoke ext_emit.alloc_x86
+					mem64[stack + frame.insn] = r0
+					a0 = r0
+					a0 += x86_enc.XI_OPS
+					a1 = x86_enc.XR_XMM
+					a2 = 0
+					a3 = line
+					invoke ext_emit.xop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+					a1 = x86_enc.XR_XMM
+					a2 = 1
+					a3 = line
+					invoke ext_emit.xop_reg
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke ext_emit.emit_stmt
+				else
+					a0 = mem64[f + Function.machine]
+					addr.near @a1, _vpshufb
+					a2 = 3
+					a3 = line
+					invoke ext_emit.alloc_x86
+					mem64[stack + frame.insn] = r0
+					a0 = r0
+					a0 += x86_enc.XI_OPS
+					a1 = x86_enc.XR_YMM
+					a2 = 0
+					a3 = line
+					invoke ext_emit.xop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+					a1 = x86_enc.XR_YMM
+					a2 = 0
+					a3 = line
+					invoke ext_emit.xop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE * 2
+					a1 = x86_enc.XR_YMM
+					a2 = 1
+					a3 = line
+					invoke ext_emit.xop_reg
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke ext_emit.emit_stmt
+				end
+				// Reload dest pointer into tbl_reg & store xmm0/ymm0
+				a0 = f
+				a1 = mem64[stack + frame.dest_off]
+				a1 += STACK_HOME
+				a2 = tbl_reg
+				a3 = 0
+				invoke transfer
+				mem64[stack + frame.access + ext.EMA_BASE] = tbl_reg
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, _movups
+				if size == 32 then
+					addr.near @a1, _vmovdqu
+				end
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += x86_enc.XI_OPS
+				addr_stack @a1, frame.access
+				invoke ext_emit.xop_mem
+				a0 = mem64[stack + frame.insn]
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				a1 = x86_enc.XR_XMM
+				if size == 32 then
+					a1 = x86_enc.XR_YMM
+				end
+				a2 = 0
+				a3 = line
+				invoke ext_emit.xop_reg
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+			end
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+contract _movemask
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_movemask:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, item @ abi.s1, dst @ abi.s2, count @ abi.s3, line @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(access: u64[8], insn: u64, spare: u64, vec_idx: u64), align 16
+			f = a0
+			item = a1
+			dst = a2
+			mem64[stack + frame.spare] = a3
+			line = mem32[item + defs.AstNode.line]
+			a1 = mem32[item + defs.AstNode.b]
+			if a1 == 0 then
+				goto .bad
+			end
+			invoke node
+			item = r0
+			a0 = f
+			a1 = mem32[item + defs.AstNode.type_id]
+			invoke representation
+			count = mem32[r0 + defs.TypeDesc.count]
+			if count ~= 16 then
+				if count ~= 32 then
+					goto .bad
+				end
+			end
+			a0 = f
+			a1 = item
+			a2 = dst
+			a3 = mem64[stack + frame.spare]
+			invoke address
+			if r0 == 0 then
+				goto .bad
+			end
+			mem64[stack + frame.access + ext.EMA_BASE] = dst
+			tmp = 0
+			mem64[stack + frame.access + ext.EMA_OFF_EXPR] = tmp
+			tmp = -1
+			mem64[stack + frame.access + ext.EMA_IDX_REG] = tmp
+			tmp = count
+			mem64[stack + frame.access + ext.EMA_WIDTH] = tmp
+			mem64[stack + frame.access + ext.EMA_LINE] = line
+			tmp = mem64[state + sapphire.ST_ARCH]
+			if tmp == sapphire.ARCH_AARCH64 then
+				tmp = 16
+				mem64[stack + frame.access + ext.EMA_WIDTH] = tmp
+				// ldr q0, [dst] (and ldr q1, [dst + 16] for u8x32)
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, ext.ext_mn_ldr
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_Q
+				a2 = 0
+				a3 = line
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				addr_stack @a1, frame.access
+				invoke ext_emit.aop_mem
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				if count == 32 then
+					a0 = f
+					a1 = dst
+					a2 = 16
+					a3 = line
+					invoke add_offset
+					a0 = mem64[f + Function.machine]
+					addr.near @a1, ext.ext_mn_ldr
+					a2 = 2
+					a3 = line
+					invoke ext_emit.alloc_a64
+					mem64[stack + frame.insn] = r0
+					a0 = r0
+					a0 += a64_enc.AI_OPS
+					a1 = a64_enc.RCLS_Q
+					a2 = 1
+					a3 = line
+					invoke ext_emit.aop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+					addr_stack @a1, frame.access
+					invoke ext_emit.aop_mem
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke ext_emit.emit_stmt
+				end
+				// Emit ushr/usra cascade on v0 (and v1 for count == 32)
+				tmp = 0
+				mem64[stack + frame.vec_idx] = tmp
+				.a64_lane:
+				// ushr vN.16b, vN.16b, 7
+				a0 = mem64[f + Function.machine]
+				addr @a1, a64_simd.m_ushr
+				a2 = 3
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_V
+				a2 = mem64[stack + frame.vec_idx]
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_V
+				a2 = mem64[stack + frame.vec_idx]
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_16B
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+				a1 = 7
+				a2 = line
+				invoke ext_emit.aop_imm
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				// usra vN.8h, vN.8h, 7
+				a0 = mem64[f + Function.machine]
+				addr @a1, a64_simd.m_usra
+				a2 = 3
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_V
+				a2 = mem64[stack + frame.vec_idx]
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_8H
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_V
+				a2 = mem64[stack + frame.vec_idx]
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_8H
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+				a1 = 7
+				a2 = line
+				invoke ext_emit.aop_imm
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				// usra vN.4s, vN.4s, 14
+				a0 = mem64[f + Function.machine]
+				addr @a1, a64_simd.m_usra
+				a2 = 3
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_V
+				a2 = mem64[stack + frame.vec_idx]
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_4S
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_V
+				a2 = mem64[stack + frame.vec_idx]
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_4S
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+				a1 = 14
+				a2 = line
+				invoke ext_emit.aop_imm
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				// usra vN.2d, vN.2d, 28
+				a0 = mem64[f + Function.machine]
+				addr @a1, a64_simd.m_usra
+				a2 = 3
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_V
+				a2 = mem64[stack + frame.vec_idx]
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_2D
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_V
+				a2 = mem64[stack + frame.vec_idx]
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = a64_enc.ARR_2D
+				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+				a1 = 28
+				a2 = line
+				invoke ext_emit.aop_imm
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				tmp = mem64[stack + frame.vec_idx]
+				if count == 32 then
+					if tmp == 0 then
+						tmp = 1
+						mem64[stack + frame.vec_idx] = tmp
+						goto .a64_lane
+					end
+				end
+				// 3x uzp1 v0.16b, v0.16b, vK.16b (first uses v1 if count == 32)
+				tmp = 0
+				mem64[stack + frame.vec_idx] = tmp
+				while tmp <u 3 do
+					a0 = mem64[f + Function.machine]
+					addr @a1, a64_simd.m_uzp1
+					a2 = 3
+					a3 = line
+					invoke ext_emit.alloc_a64
+					mem64[stack + frame.insn] = r0
+					a0 = r0
+					a0 += a64_enc.AI_OPS
+					a1 = a64_enc.RCLS_V
+					a2 = 0
+					a3 = line
+					invoke ext_emit.aop_reg
+					other = a64_enc.ARR_16B
+					mem16[a0 + a64_enc.AO_C] = other:32
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+					a1 = a64_enc.RCLS_V
+					a2 = 0
+					a3 = line
+					invoke ext_emit.aop_reg
+					other = a64_enc.ARR_16B
+					mem16[a0 + a64_enc.AO_C] = other:32
+					a0 = mem64[stack + frame.insn]
+					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+					a1 = a64_enc.RCLS_V
+					a2 = 0
+					tmp = mem64[stack + frame.vec_idx]
+					if tmp == 0 then
+						if count == 32 then
+							a2 = 1
+						end
+					end
+					a3 = line
+					invoke ext_emit.aop_reg
+					other = a64_enc.ARR_16B
+					mem16[a0 + a64_enc.AO_C] = other:32
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke ext_emit.emit_stmt
+					tmp = mem64[stack + frame.vec_idx]
+					tmp += 1
+					mem64[stack + frame.vec_idx] = tmp
+				end
+				// umov dst:32, v0.h[0] (16) or v0.s[0] (32)
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, ext.ext_mn_umov
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = dst
+				a3 = line
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_V
+				a2 = 0
+				a3 = line
+				invoke ext_emit.aop_reg
+				tmp = 1
+				mem8[a0 + a64_enc.AO_D] = tmp:32
+				if count == 32 then
+					tmp = 2
+				end
+				mem64[a0 + a64_enc.AO_E] = tmp
+				tmp = 0
+				mem8[a0 + a64_enc.AO_F] = tmp:32
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+			else
+				// x86-64: movups xmm0, [dst] + pmovmskb dst:32, xmm0 (or vmovdqu/vpmovmskb ymm0)
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, _movups
+				if count == 32 then
+					addr.near @a1, _vmovdqu
+				end
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_XMM
+				if count == 32 then
+					a1 = x86_enc.XR_YMM
+				end
+				a2 = 0
+				a3 = line
+				invoke ext_emit.xop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				addr_stack @a1, frame.access
+				invoke ext_emit.xop_mem
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+				a0 = mem64[f + Function.machine]
+				addr.near @a1, _pmovmskb
+				if count == 32 then
+					addr.near @a1, _vpmovmskb
+				end
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 = r0
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP32
+				a2 = dst
+				a3 = line
+				invoke ext_emit.xop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				a1 = x86_enc.XR_XMM
+				if count == 32 then
+					a1 = x86_enc.XR_YMM
+				end
+				a2 = 0
+				a3 = line
+				invoke ext_emit.xop_reg
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+			end
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
 contract _vector
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs abi.ret0
@@ -3364,11 +4303,95 @@ _vector:
 			a0 = f
 			invoke representation
 			mem64[stack + frame.type_info] = r0
-			count = mem32[r0 + defs.TypeDesc.count]
+			count = mem32[r0 + defs.TypeDesc.size]
+			count >>= 2
 			if count >u 4 then
 				goto .bad
 			end
 			tmp = mem32[item + defs.AstNode.kind]
+			if tmp == defs.NK_CALL then
+				other = mem32[item + defs.AstNode.op]
+				if other == defs.INTR_VEC_CTOR then
+					other = mem32[r0 + defs.TypeDesc.elem]
+					if other == defs.TY_ID_U8 then
+						other = mem32[item + defs.AstNode.c]
+						if other == 1 then
+							a0 = f
+							a1 = mem32[item + defs.AstNode.b]
+							a2 = dest
+							a3 = mem64[stack + frame.second]
+							invoke value
+							if r0 == 0 then
+								goto .done
+							end
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_AMP
+							a2 = dest
+							a3 = 255
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_ri
+							a0 = mem64[f + Function.machine]
+							a1 = mem64[stack + frame.second]
+							a2 = dest
+							a3 = mem64[f + Function.line]
+							invoke ext_emit.emit_copy
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_SHL
+							a2 = mem64[stack + frame.second]
+							a3 = 8
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_ri
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_PIPE
+							a2 = dest
+							a3 = mem64[stack + frame.second]
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_rr
+							a0 = mem64[f + Function.machine]
+							a1 = mem64[stack + frame.second]
+							a2 = dest
+							a3 = mem64[f + Function.line]
+							invoke ext_emit.emit_copy
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_SHL
+							a2 = mem64[stack + frame.second]
+							a3 = 16
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_ri
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_PIPE
+							a2 = dest
+							a3 = mem64[stack + frame.second]
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_rr
+							a0 = mem64[f + Function.machine]
+							a1 = mem64[stack + frame.second]
+							a2 = dest
+							a3 = mem64[f + Function.line]
+							invoke ext_emit.emit_copy
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_SHL
+							a2 = mem64[stack + frame.second]
+							a3 = 32
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_ri
+							a0 = mem64[f + Function.machine]
+							a1 = sapphire.TOK_PIPE
+							a2 = dest
+							a3 = mem64[stack + frame.second]
+							a4 = mem64[f + Function.line]
+							invoke ext_emit.emit_alu_rr
+							a0 = mem64[f + Function.machine]
+							a1 = mem64[stack + frame.second]
+							a2 = dest
+							a3 = mem64[f + Function.line]
+							invoke ext_emit.emit_copy
+							r0 = 1
+							goto .done
+						end
+					end
+				end
+			end
 			if tmp == defs.NK_IDENT then
 				a0 = f
 				a1 = mem32[item + defs.AstNode.d]

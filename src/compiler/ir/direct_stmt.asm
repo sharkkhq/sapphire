@@ -1088,6 +1088,19 @@ _ir_stmt:
 					a2 = ir_builder.IrBlock.succ0
 					invoke _edge
 					.resume:
+					tmp = mem64[f + direct_expr.Function.ir]
+					a0 = mem64[tmp + ir_builder.IrFunc.blocks]
+					tmp = join
+					other = ir_builder.IrBlock.SIZE
+					tmp *= other
+					a0 += tmp
+					tmp = mem32[a0 + ir_builder.IrBlock.pred_count]
+					if tmp == 0 then
+						tmp = mem32[a0 + ir_builder.IrBlock.flags]
+						tmp |= ir_builder.IRBF_TRAP_EXIT
+						mem32[a0 + ir_builder.IrBlock.flags] = tmp
+						join = -1
+					end
 					mem64[f + direct_expr.Function.block] = join
 			end
 			goto .done
@@ -1304,6 +1317,12 @@ _need:
 					other = mem32[item + defs.AstNode.op]
 					if other == defs.INTR_VEC_CTOR then
 						extra = 16
+						goto .pair
+					elseif other == defs.INTR_SHUFFLE then
+						extra = 48
+						goto .pair
+					elseif other == defs.INTR_TBL then
+						extra = 48
 						goto .pair
 					elseif other ~= 0 then
 						if other >=u defs.INTR_VEC_DOT then
@@ -2192,6 +2211,309 @@ _object_store:
 				a0 = f
 				invoke _record
 				goto .done
+			end
+			if tmp == defs.NK_CALL then
+				other = mem32[r0 + defs.AstNode.op]
+				if other == defs.INTR_VEC_CTOR then
+					other = mem32[r0 + defs.AstNode.c]
+					if other == 1 then
+						dest = r0
+						a0 = f
+						a1 = mem32[dest + defs.AstNode.type_id]
+						invoke direct_expr.representation
+						tmp = mem32[r0 + defs.TypeDesc.kind]
+						if tmp == defs.TY_VEC then
+							tmp = mem32[r0 + defs.TypeDesc.elem]
+							if tmp == defs.TY_ID_U8 then
+								counter = mem32[r0 + defs.TypeDesc.size]
+								base = mem64[f + direct_expr.Function.top]
+								tmp = base
+								tmp += 8
+								other = mem64[f + direct_expr.Function.limit]
+								if tmp >u other then
+									r0 = 0
+									goto .done
+								end
+								mem64[f + direct_expr.Function.top] = tmp
+								a0 = f
+								a1 = base
+								a1 += direct_expr.STACK_HOME
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = 1
+								invoke direct_expr.transfer
+								a0 = f
+								a1 = mem32[dest + defs.AstNode.b]
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = mem64[f + direct_expr.Function.second]
+								invoke direct_expr.value
+								if r0 == 0 then
+									goto .restore
+								end
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = sapphire.TOK_AMP
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = 255
+								a4 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_alu_ri
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = mem64[f + direct_expr.Function.second]
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_copy
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = sapphire.TOK_SHL
+								a2 = mem64[f + direct_expr.Function.second]
+								a3 = 8
+								a4 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_alu_ri
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = sapphire.TOK_PIPE
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = mem64[f + direct_expr.Function.second]
+								a4 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_alu_rr
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = mem64[f + direct_expr.Function.second]
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_copy
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = sapphire.TOK_SHL
+								a2 = mem64[f + direct_expr.Function.second]
+								a3 = 16
+								a4 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_alu_ri
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = sapphire.TOK_PIPE
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = mem64[f + direct_expr.Function.second]
+								a4 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_alu_rr
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = mem64[f + direct_expr.Function.second]
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_copy
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = sapphire.TOK_SHL
+								a2 = mem64[f + direct_expr.Function.second]
+								a3 = 32
+								a4 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_alu_ri
+								a0 = mem64[f + direct_expr.Function.machine]
+								a1 = sapphire.TOK_PIPE
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = mem64[f + direct_expr.Function.second]
+								a4 = mem64[f + direct_expr.Function.line]
+								invoke ext_emit.emit_alu_rr
+								a0 = f
+								a1 = base
+								a1 += direct_expr.STACK_HOME
+								a2 = mem64[f + direct_expr.Function.second]
+								a3 = 0
+								invoke direct_expr.transfer
+								while counter >=u 8 do
+									a0 = f
+									a1 = mem64[f + direct_expr.Function.second]
+									a2 = mem64[f + direct_expr.Function.first]
+									a3 = 8
+									a4 = 1
+									invoke direct_expr.word_access
+									counter -= 8
+									if counter >=u 8 then
+										a0 = f
+										a1 = mem64[f + direct_expr.Function.second]
+										a2 = 8
+										a3 = mem64[f + direct_expr.Function.line]
+										invoke direct_expr.add_offset
+									end
+								end
+								r0 = 1
+								goto .restore
+							end
+						end
+					elseif other == 2 then
+						dest = r0
+						a0 = f
+						a1 = mem32[dest + defs.AstNode.type_id]
+						invoke direct_expr.representation
+						tmp = mem32[r0 + defs.TypeDesc.kind]
+						if tmp == defs.TY_VEC then
+							tmp = mem32[r0 + defs.TypeDesc.elem]
+							if tmp == defs.TY_ID_U8 then
+								counter = mem32[r0 + defs.TypeDesc.size]
+								if counter == 32 then
+									base = mem64[f + direct_expr.Function.top]
+									tmp = base
+									tmp += 16
+									other = mem64[f + direct_expr.Function.limit]
+									if tmp >u other then
+										r0 = 0
+										goto .done
+									end
+									mem64[f + direct_expr.Function.top] = tmp
+									a0 = f
+									a1 = base
+									a1 += direct_expr.STACK_HOME
+									a2 = mem64[f + direct_expr.Function.first]
+									a3 = 1
+									invoke direct_expr.transfer
+									tmp = mem64[f + direct_expr.Function.roles]
+									counter = mem8[tmp + sapphire.AR_RETURNS]
+									a0 = f
+									a1 = base
+									a1 += direct_expr.STACK_HOME + 8
+									a2 = counter
+									a3 = 1
+									invoke direct_expr.transfer
+									// Store arg0 (u8x16) at [dest + 0..15]
+									a0 = f
+									a1 = mem32[dest + defs.AstNode.b]
+									a2 = mem64[f + direct_expr.Function.first]
+									a3 = mem64[f + direct_expr.Function.second]
+									invoke direct_expr.value
+									if r0 == 0 then
+										goto .cat_restore
+									end
+									a0 = f
+									a1 = base
+									a1 += direct_expr.STACK_HOME
+									a2 = counter
+									a3 = 0
+									invoke direct_expr.transfer
+									a0 = f
+									a1 = counter
+									a2 = mem64[f + direct_expr.Function.first]
+									a3 = 8
+									a4 = 1
+									invoke direct_expr.word_access
+									a0 = f
+									a1 = counter
+									a2 = 8
+									a3 = mem64[f + direct_expr.Function.line]
+									invoke direct_expr.add_offset
+									a0 = f
+									a1 = counter
+									a2 = mem64[f + direct_expr.Function.second]
+									a3 = 8
+									a4 = 1
+									invoke direct_expr.word_access
+									// Store arg1 (u8x16) at [dest + 16..31]
+									a0 = f
+									a1 = mem32[dest + defs.AstNode.b]
+									invoke direct_expr.node
+									a1 = mem32[r0 + defs.AstNode.next]
+									a0 = f
+									a2 = mem64[f + direct_expr.Function.first]
+									a3 = mem64[f + direct_expr.Function.second]
+									invoke direct_expr.value
+									if r0 == 0 then
+										goto .cat_restore
+									end
+									a0 = f
+									a1 = base
+									a1 += direct_expr.STACK_HOME
+									a2 = counter
+									a3 = 0
+									invoke direct_expr.transfer
+									a0 = f
+									a1 = counter
+									a2 = 16
+									a3 = mem64[f + direct_expr.Function.line]
+									invoke direct_expr.add_offset
+									a0 = f
+									a1 = counter
+									a2 = mem64[f + direct_expr.Function.first]
+									a3 = 8
+									a4 = 1
+									invoke direct_expr.word_access
+									a0 = f
+									a1 = counter
+									a2 = 8
+									a3 = mem64[f + direct_expr.Function.line]
+									invoke direct_expr.add_offset
+									a0 = f
+									a1 = counter
+									a2 = mem64[f + direct_expr.Function.second]
+									a3 = 8
+									a4 = 1
+									invoke direct_expr.word_access
+									r0 = 1
+									.cat_restore:
+									a0 = f
+									a1 = base
+									a1 += direct_expr.STACK_HOME + 8
+									a2 = counter
+									a3 = 0
+									invoke direct_expr.transfer
+									goto .restore
+								end
+							end
+						end
+					end
+				elseif other == defs.INTR_SHUFFLE then
+					goto .byte_shuf
+				elseif other == defs.INTR_TBL then
+					.byte_shuf:
+					dest = r0
+					a0 = f
+					a1 = mem32[dest + defs.AstNode.type_id]
+					invoke direct_expr.representation
+					counter = mem32[r0 + defs.TypeDesc.size]
+					base = mem64[f + direct_expr.Function.top]
+					tmp = base
+					tmp += 48
+					other = mem64[f + direct_expr.Function.limit]
+					if tmp >u other then
+						r0 = 0
+						goto .done
+					end
+					mem64[f + direct_expr.Function.top] = tmp
+					// Save destination pointer at base
+					a0 = f
+					a1 = base
+					a1 += direct_expr.STACK_HOME
+					a2 = mem64[f + direct_expr.Function.first]
+					a3 = 1
+					invoke direct_expr.transfer
+					// Materialize table arg into scratch [base + 16]
+					a0 = f
+					a1 = mem64[f + direct_expr.Function.first]
+					a2 = base
+					a2 += direct_expr.STACK_HOME + 16
+					a3 = mem64[f + direct_expr.Function.line]
+					invoke direct_expr.stack_address
+					a0 = f
+					a1 = mem32[dest + defs.AstNode.b]
+					invoke _object_store
+					if r0 == 0 then
+						goto .restore
+					end
+					// Address of index vector arg into first
+					a0 = f
+					a1 = mem32[dest + defs.AstNode.b]
+					invoke direct_expr.node
+					a1 = mem32[r0 + defs.AstNode.next]
+					a0 = f
+					invoke direct_expr.node
+					a1 = r0
+					a0 = f
+					a2 = mem64[f + direct_expr.Function.first]
+					a3 = mem64[f + direct_expr.Function.second]
+					invoke direct_expr.address
+					if r0 == 0 then
+						goto .restore
+					end
+					// Emit shuffle(table=[base+16], idx=first) -> [saved dest at base]
+					a0 = f
+					a1 = base
+					a1 += 16
+					a2 = mem64[f + direct_expr.Function.first]
+					a3 = base
+					a4 = counter
+					invoke direct_expr.byte_shuffle
+					goto .restore
+				end
 			end
 			base = mem64[f + direct_expr.Function.top]
 			tmp = base
@@ -3394,7 +3716,7 @@ _annotation:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
 		let f @ abi.s0, item @ abi.s1, hydro @ abi.s2, view @ abi.s3, start @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved: u64, table: u64, count: u64, errors: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved: u64, table: u64, count: u64, errors: u64, suppressed: u64, last_msg: u64), align 16
 			f = a0
 			item = a1
 			hydro = mem64[f + direct_expr.Function.hydro]
@@ -3416,6 +3738,18 @@ _annotation:
 					tmp = mem64[a0 + 8]
 					mem64[start + 8] = tmp
 					tmp = mem32[a0 + codegen.SlotInfo.reg]
+					a3 = 0
+					.scan_saved:
+					if a3 <u codegen.GP_VOL_BASE then
+						other = a2
+						other += sapphire.AR_SAVED
+						other = mem8[other + a3]
+						if tmp == other then
+							goto .store
+						end
+						a3 += 1
+						goto .scan_saved
+					end
 					a3 = 0
 					.scan:
 					other = mem64[f + direct_expr.Function.arguments]
@@ -3442,6 +3776,12 @@ _annotation:
 			mem64[stack + frame.count] = tmp
 			tmp = mem64[hydro + defs.State.err_cnt]
 			mem64[stack + frame.errors] = tmp
+			tmp = mem64[hydro + defs.State.diag_suppressed]
+			mem64[stack + frame.suppressed] = tmp
+			tmp = mem64[hydro + defs.State.last_err_msg]
+			mem64[stack + frame.last_msg] = tmp
+			tmp = 1
+			mem64[hydro + defs.State.diag_suppressed] = tmp
 			start = mem64[hydro + defs.State.out_len]
 			mem64[hydro + defs.State.slot_reg_tbl] = view
 			tmp = mem64[f + direct_expr.Function.count]
@@ -3466,12 +3806,17 @@ _annotation:
 			mem64[hydro + defs.State.slot_reg_tbl] = tmp
 			tmp = mem64[stack + frame.count]
 			mem64[hydro + defs.State.slot_cap] = tmp
+			tmp = mem64[stack + frame.suppressed]
+			mem64[hydro + defs.State.diag_suppressed] = tmp
 			a1 = mem64[hydro + defs.State.out_len]
 			mem64[hydro + defs.State.out_len] = start
 			tmp = mem64[stack + frame.errors]
 			other = mem64[hydro + defs.State.err_cnt]
 			if tmp ~= other then
-				r0 = 0
+				mem64[hydro + defs.State.err_cnt] = tmp
+				tmp = mem64[stack + frame.last_msg]
+				mem64[hydro + defs.State.last_err_msg] = tmp
+				r0 = 1
 				goto .done
 			end
 			a0 = mem64[hydro + defs.State.out_buf]
@@ -3772,9 +4117,42 @@ _assembly:
 			if phase == 3 then
 				tmp = mem32[item + defs.AstNode.kind]
 				if tmp == defs.NK_ASM_PORTABLE then
+					// Bind standard Hydro function-header aliases (a0..a3, r0..r1, t0..t1)
+					// unless shadowed by an explicit in/out binding.
+					cur = 0
+					while cur <u 8 do
+						addr.near @a1, _asm_default_names
+						tmp = cur
+						tmp <<= 1
+						tmp += cur
+						a1 += tmp
+						a0 = machine
+						invoke ext_helpers.find_alias
+						if r0 <s 0 then
+							addr.near @a1, _asm_default_names
+							tmp = cur
+							tmp <<= 1
+							tmp += cur
+							a1 += tmp
+							addr.near @other, _asm_default_roles
+							tmp = mem8[other + cur]
+							other = mem64[f + direct_expr.Function.roles]
+							a2 = mem8[other + tmp]
+							a0 = machine
+							a3 = mem32[item + defs.AstNode.line]
+							a4 = -1
+							a5 = 0
+							invoke ext.bind_alias
+							if r0 == 0 then
+								goto .bad
+							end
+						end
+						cur += 1
+					end
 					tmp = 1
 					mem64[machine + ext.EC_PORTABLE] = tmp
 				end
+				tmp = mem32[item + defs.AstNode.kind]
 				if tmp == defs.NK_ASM_TARGET then
 					a0 = mem64[f + direct_expr.Function.context]
 					a1 = mem64[item + defs.AstNode.ptr]
@@ -3813,6 +4191,8 @@ _assembly:
 		ret
 	end
 _targets: byte 0, defs.ASM_TGT_SYSV_X64, defs.ASM_TGT_WIN64_X64, defs.ASM_TGT_AAPCS64, defs.ASM_TGT_WIN64_A64, defs.ASM_TGT_DARWIN_A64, defs.ASM_TGT_DARWIN_X64
+_asm_default_names: byte "a0", 0, "a1", 0, "a2", 0, "a3", 0, "r0", 0, "r1", 0, "t0", 0, "t1", 0
+_asm_default_roles: byte sapphire.AR_ARGUMENTS, sapphire.AR_ARGUMENTS + 1, sapphire.AR_ARGUMENTS + 2, sapphire.AR_ARGUMENTS + 3, sapphire.AR_RETURNS, sapphire.AR_RETURNS + 1, sapphire.AR_TEMPORARIES, sapphire.AR_TEMPORARIES + 1
 
 contract _statement
 	inputs abi.arg0, abi.arg1, state
