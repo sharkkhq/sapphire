@@ -7,9 +7,9 @@ module_version 1, 0, 0
 import "std/mem.hydro" as smem
 
 // Local status codes matching mex.hydro (keeps mex_mat -> mex acyclic)
-const MAT_OK:          i32 = 0
-const MAT_ERR_INVAL:   i32 = -1
-const MAT_ERR_NOSPACE: i32 = -6
+export const MAT_OK:          i32 = 0
+export const MAT_ERR_INVAL:   i32 = -1
+export const MAT_ERR_NOSPACE: i32 = -6
 
 // ============================================================================
 // MATS Section Constants & Flags
