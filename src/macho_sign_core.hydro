@@ -369,7 +369,7 @@ export function plan_sign(buf: *const u8, ulen: u64, out_path: *const u8, plan: 
 		idx = idx + 1
 	end
 
-	if (found_text == 0) or (le_off == 0) then
+	if (cur ~= cmd_end) or (found_text == 0) or (le_off == 0) then
 		return 0
 	end
 	if (szcmds + 48) > min_off then
