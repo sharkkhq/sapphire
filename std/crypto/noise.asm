@@ -286,32 +286,68 @@ else
 		stack_net 0
 	end
 end
-contract _dh_and_mix
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _dh_and_mix
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _dh_and_mix
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function init(st: *NoiseState, cfg: *const NoiseConfig): bool
-contract init
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract init
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract init
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function write_message(st: *NoiseState, params: *const MessageParams): (usize, bool)
-contract write_message
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract write_message
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract write_message
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0, abi.ret1
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function read_message(st: *NoiseState, params: *const MessageParams): (usize, bool)
-contract read_message
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract read_message
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract read_message
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0, abi.ret1
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function split(st: *NoiseState, tx: *NoiseCipher, rx: *NoiseCipher): bool
 if_arch x86
@@ -3687,9 +3723,9 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=c262bdf9bdb8820fa87a66fe3a7de21687a896c1ddedfae06534c7d6e198b56b
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=ee98545c6c2a69d811655981ee98fcadc234c14d2dd36bff503edc93e2f15b65
-// @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=01e3d84684d8d54bbc9f7870f19133f68d32700f5a91b807c751b83762472867
-// @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=58daf554da25592955c81327994cb6ab2a2f431e511a08d37435f73f58e0da55
+// @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=4f5b5d9a1edd1babe89b303016e97e08911596df7610937d1aedd75fa1261ba4
+// @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=98ea4f7085ee14dc30f49caee46a840d85bbb7e9e0e3fab829c3f725fa3e8834
 // @hydro-input kind=hydro path=std/crypto/noise.hydro ver=1.0.0 blake3=4184c55efedf9a19f142e43886dd876620c10b31e4bd91cae1ea15ba30f41beb
-// @hydro-input kind=asm path=std/crypto/sha256.asm ver=1.0.0 blake3=2f0428afe4cc9f47f6fe24424ebc79086acbeee698d2cfb3214d6782bd7d5168
-// @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=9cdf7247e57e470e194389f9aec46c2e0b6906ab411f7d06ff5be839fc3d53bb
+// @hydro-input kind=asm path=std/crypto/sha256.asm ver=1.0.0 blake3=94ad3451b0ee34fe5e3de889bd85f57d496ee880d33fef94e0c7daeba0d89262
+// @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=90188ec9bf3756d9bdc3ce4554f43c38eee52333acf2e35b651d9c63dbcc366d
 // @hydro-provenance-end

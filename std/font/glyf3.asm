@@ -4088,5 +4088,5 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=687bdc6c545ce08d3c470010aa52f4ab6faad9d21570dc87c5fc548dc8f1a5ce
 // @hydro-input kind=hydro path=std/font/glyf3.hydro ver=1.0.0 blake3=ee3d3571698bf93dcb406663f090cd6139a883ebdc11650a225296c95dc8a609
-// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
+// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=d9267896737713ab30b9ba9d8278d9a280489a9515b84a0ad6cdbe229275860b
 // @hydro-provenance-end

@@ -5892,11 +5892,11 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/crypto/ed25519.asm ver=1.0.0 blake3=131c443ef904abca54ad334b16934dcaa2431a68417b3a8ea0ed26fc1465eb7f
-// @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=58daf554da25592955c81327994cb6ab2a2f431e511a08d37435f73f58e0da55
-// @hydro-input kind=asm path=std/crypto/p256.asm ver=1.0.0 blake3=c4f33a355313ed95628891d064ef0bbd69006bc9daab5d9782d307963b1a420c
-// @hydro-input kind=asm path=std/crypto/p384.asm ver=1.0.0 blake3=9df585a23bbf986c7dc32a27bfb69b321004bb4d93f89dbcffb3df5c4ec7807d
-// @hydro-input kind=asm path=std/crypto/rsa_verify.asm ver=1.0.0 blake3=1449713cd16892b34b78e3e3b8a724f7c572bd41bac11faabb3a25a265f59ac2
+// @hydro-input kind=asm path=std/crypto/ed25519.asm ver=1.0.0 blake3=cd65fc27348a982734e74faf7556c1ed27bcf6c840bcf2e4520755be35fc9899
+// @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=98ea4f7085ee14dc30f49caee46a840d85bbb7e9e0e3fab829c3f725fa3e8834
+// @hydro-input kind=asm path=std/crypto/p256.asm ver=1.0.0 blake3=50e121dc6e12a499361764a4f79699c625437644289b1caa44e2572c15834b9c
+// @hydro-input kind=asm path=std/crypto/p384.asm ver=1.0.0 blake3=78a06b611740b3ab6fcc99d00b8f44617eee66c069168e7fd442c5fe8dfe2315
+// @hydro-input kind=asm path=std/crypto/rsa_verify.asm ver=1.0.0 blake3=6b52a920b2f82ee102b162bc0f834d90954e535e519bb77f85d324a0911e05ab
 // @hydro-input kind=asm path=std/crypto/sha256.asm ver=1.0.0 blake3=94ad3451b0ee34fe5e3de889bd85f57d496ee880d33fef94e0c7daeba0d89262
 // @hydro-input kind=asm path=std/crypto/sha512.asm ver=1.0.0 blake3=118d83bd94d0e4e79cf291b9351d65e2d18276de9b95235cf7cf866a70e87928
 // @hydro-input kind=hydro path=std/crypto/x509.hydro ver=1.0.0 blake3=6efe7ceeabba69ad3ca374c317e7f982d044b13fc01a198cd2aa880c5aeb261e

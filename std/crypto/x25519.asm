@@ -453,6 +453,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=701a07b6c5b113cd7222ee1042a454300b6ed1342d2bf84d1f43b8dbed9622cd
+// @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=98ea4f7085ee14dc30f49caee46a840d85bbb7e9e0e3fab829c3f725fa3e8834
 // @hydro-input kind=hydro path=std/crypto/x25519.hydro ver=1.0.0 blake3=f0b4117cd89b14dba9e0aa50d4959b8aadcdba9e3522d58ce365e9e2207ccc5f
 // @hydro-provenance-end

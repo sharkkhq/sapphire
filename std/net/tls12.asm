@@ -562,95 +562,176 @@ else
 		stack_net 0
 	end
 end
-if_abi win64_x64
-	contract _hmac_sha256
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract _hmac_sha256
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _hmac_sha256
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _hmac_sha256
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-if_abi win64_x64
-	contract _hmac_sha384
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract _hmac_sha384
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _hmac_sha384
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _hmac_sha384
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-if_abi win64_x64
+if_arch x86
+	if_abi win64_x64
+		contract _hmac_mode
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _hmac_mode
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	end
+else
 	contract _hmac_mode
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	if_abi win64_x64
+		contract _prf
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _prf
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	end
+else
+	contract _prf
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _transcript_update
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _transcript_update
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _transcript_digest
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _transcript_digest
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _derive_master
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _derive_master
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _derive_keys
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _derive_keys
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _make_verify_data
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 else
-	contract _hmac_mode
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-end
-if_abi win64_x64
-	contract _prf
+	contract _make_verify_data
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
-else
-	contract _prf
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-end
-contract _transcript_update
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
-end
-contract _transcript_digest
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
-end
-contract _derive_master
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
-end
-contract _derive_keys
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
-end
-contract _make_verify_data
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
 end
 if_arch x86
 	contract _scrub_handshake_secrets
@@ -697,33 +778,51 @@ else
 		stack_net 0
 	end
 end
-if_abi win64_x64
-	contract _seal_record
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract _seal_record
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _seal_record
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _seal_record
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
-if_abi win64_x64
-	contract _open_record
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract _open_record
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _open_record
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract _open_record
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -802,11 +901,20 @@ else
 		stack_net 0
 	end
 end
-contract _make_ske
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _make_ske
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _make_ske
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 if_arch x86
 	contract _client_handle_sh
@@ -835,41 +943,95 @@ contract _client_handle_ske
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
-contract _client_handle_shd
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _client_handle_shd
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _client_handle_shd
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _client_handle_finished
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _client_handle_finished
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _client_handle_finished
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _server_emit_flight
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _server_emit_flight
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _server_emit_flight
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _server_handle_ch
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _server_handle_ch
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _server_handle_ch
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _server_handle_cke
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _server_handle_cke
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _server_handle_cke
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
-contract _server_handle_finished
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract _server_handle_finished
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _server_handle_finished
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 contract _dispatch_hs
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -884,25 +1046,52 @@ contract _drain_hs
 	stack_net 0
 end
 // hydro: function client_init(conn: *Tls12Conn, cfg: *const Tls12ClientCfg): bool
-contract client_init
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract client_init
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract client_init
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function client_start(conn: *Tls12Conn, out: *u8, out_cap: usize): (usize, bool)
-contract client_start
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract client_start
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract client_start
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function server_init(conn: *Tls12Conn, cfg: *const Tls12ServerCfg): bool
-contract server_init
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract server_init
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract server_init
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function feed_record(conn: *Tls12Conn, rec_buf: *const u8, rec_len: usize, io: *Tls12Io): i64
 contract feed_record
@@ -912,18 +1101,27 @@ contract feed_record
 	stack_net 0
 end
 // hydro: function write_app(conn: *Tls12Conn, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool)
-if_abi win64_x64
-	contract write_app
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
+if_arch x86
+	if_abi win64_x64
+		contract write_app
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract write_app
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
 	end
 else
 	contract write_app
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.volatile_gp, flags
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
 end
@@ -944,11 +1142,20 @@ else
 	end
 end
 // hydro: function close_notify(conn: *Tls12Conn, rec_out: *u8, rec_cap: usize): (usize, bool)
-contract close_notify
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract close_notify
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract close_notify
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function get_alpn(conn: *Tls12Conn, out: *u8, cap: usize): usize
 if_arch x86
@@ -14320,18 +14527,18 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=c262bdf9bdb8820fa87a66fe3a7de21687a896c1ddedfae06534c7d6e198b56b
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=ee98545c6c2a69d811655981ee98fcadc234c14d2dd36bff503edc93e2f15b65
-// @hydro-input kind=asm path=std/crypto/aes_gcm.asm ver=1.0.0 blake3=fc832779a7963d34b83fb0d3e74c44e7128dfa932eb4bb483a5c969d5a5038d8
-// @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=189eaac11e2b5311cb07f70369c8c8ca4a79156fd2aeca273e3759e5c3640ae0
-// @hydro-input kind=asm path=std/crypto/csprng.asm ver=1.0.0 blake3=2bd69faf5d471748463c9c9c9e48206da65a137d872addd4a0c6573202fe5ed9
-// @hydro-input kind=asm path=std/crypto/ed25519.asm ver=1.0.0 blake3=4a9fde388fcd795296ccafeaf9be7fa71affb12fdcb787566cb9bea9cb1e2962
-// @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=e2e13d65bc9201a094a6694acf071ffd40893f77efc3346be91b17e2860d2788
-// @hydro-input kind=asm path=std/crypto/p256.asm ver=1.0.0 blake3=9e4f5cbdd82e226dc80b3f446ae4ebe4723cbb480fa78f4ac0b2eb83e7566806
-// @hydro-input kind=asm path=std/crypto/p384.asm ver=1.0.0 blake3=0b3cce4fe8dcf3dfc11db8eb47fae2b497767c64215ed9c83adf912386d85c6c
-// @hydro-input kind=asm path=std/crypto/rsa_verify.asm ver=1.0.0 blake3=c148cdca64d7e373563782808fb1c2de271e69809d1321df835fe4824e27916a
-// @hydro-input kind=asm path=std/crypto/sha256.asm ver=1.0.0 blake3=17ff063519e802041337db0f886b30dcafce72302980cf62ba8310424d2df5cc
-// @hydro-input kind=asm path=std/crypto/sha512.asm ver=1.0.0 blake3=ec9f3d36363c81b32c1dad2d0c2c39ccc499c73f5401c92bcca1132c20a01897
-// @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=9cdf7247e57e470e194389f9aec46c2e0b6906ab411f7d06ff5be839fc3d53bb
-// @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=d16b93d3c1b79e3b13f5d4078d703da4c9f74879679d2d22c0d723b46561c961
+// @hydro-input kind=asm path=std/crypto/aes_gcm.asm ver=1.0.0 blake3=81fafe7c4a630fcf8054f1a97977221b7907288a2c844e834b61d7576c04460b
+// @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=4f5b5d9a1edd1babe89b303016e97e08911596df7610937d1aedd75fa1261ba4
+// @hydro-input kind=asm path=std/crypto/csprng.asm ver=1.0.0 blake3=98da279e82e30a55578c5eae78a3be7b5daf0ae3877708098fd68daf3d36c9f2
+// @hydro-input kind=asm path=std/crypto/ed25519.asm ver=1.0.0 blake3=cd65fc27348a982734e74faf7556c1ed27bcf6c840bcf2e4520755be35fc9899
+// @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=98ea4f7085ee14dc30f49caee46a840d85bbb7e9e0e3fab829c3f725fa3e8834
+// @hydro-input kind=asm path=std/crypto/p256.asm ver=1.0.0 blake3=50e121dc6e12a499361764a4f79699c625437644289b1caa44e2572c15834b9c
+// @hydro-input kind=asm path=std/crypto/p384.asm ver=1.0.0 blake3=78a06b611740b3ab6fcc99d00b8f44617eee66c069168e7fd442c5fe8dfe2315
+// @hydro-input kind=asm path=std/crypto/rsa_verify.asm ver=1.0.0 blake3=6b52a920b2f82ee102b162bc0f834d90954e535e519bb77f85d324a0911e05ab
+// @hydro-input kind=asm path=std/crypto/sha256.asm ver=1.0.0 blake3=94ad3451b0ee34fe5e3de889bd85f57d496ee880d33fef94e0c7daeba0d89262
+// @hydro-input kind=asm path=std/crypto/sha512.asm ver=1.0.0 blake3=118d83bd94d0e4e79cf291b9351d65e2d18276de9b95235cf7cf866a70e87928
+// @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=90188ec9bf3756d9bdc3ce4554f43c38eee52333acf2e35b651d9c63dbcc366d
+// @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=692551e693de33f1f8c3b0e34f895a08ed717d28ac82ea8c338e7c23e1c770d4
 // @hydro-input kind=hydro path=std/net/tls12.hydro ver=1.0.0 blake3=59cebf4b7a01ef144577cc29ee64f6ff8fbfafc239a512eec2c4a90b9fa0dcac
 // @hydro-input kind=asm path=std/parse/asn1.asm ver=1.0.0 blake3=ebf35d6650d9d281498fbed4a680dd890cf79ff85bfd8329536f5a3e0a73fce7
 // @hydro-provenance-end

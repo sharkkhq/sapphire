@@ -766,6 +766,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/hash/crc32.asm ver=1.0.0 blake3=9e829757f1fc11ff3bb7944b7e18e9e03d066ee8b7d8e1c5227f49e037f53cc0
+// @hydro-input kind=asm path=std/hash/crc32.asm ver=1.0.0 blake3=9708d75c6d708116ce24d75b8834da68fc400c3b1fad6d674d880134314b2df6
 // @hydro-input kind=hydro path=std/storage/gpt.hydro ver=1.0.0 blake3=eab399ed928c484819a1b10aa6fe1a0c093786870c8aa6f7dc0ddc98c7bb2bd9
 // @hydro-provenance-end

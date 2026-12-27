@@ -981,7 +981,7 @@ end
 // @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=7df70a75ce071efbaa1640e1d454b98955bf0482d937320a9794fdb38fc14dce
 // @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=0273067f034fe51a21ab12a502c73ad0f612806e98d5aa4ff964e11a34224563
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=687bdc6c545ce08d3c470010aa52f4ab6faad9d21570dc87c5fc548dc8f1a5ce
-// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=40c4515b2c53634f2e3289a3bf75d494dff2c32c5342b138dd269e8fa3fbe479
+// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=c97172e9dd5829104aa707985a7d45484486f28ef1d23b92679a6f6986e843c0
 // @hydro-input kind=hydro path=std/font/glyf3_draw.hydro ver=1.0.0 blake3=cd3e4ed54d1bca957ef3ac790bffd3ba3590fa89c878c4c6f3ed41d7996a287c
-// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
+// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=d9267896737713ab30b9ba9d8278d9a280489a9515b84a0ad6cdbe229275860b
 // @hydro-provenance-end

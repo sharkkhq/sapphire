@@ -2691,7 +2691,7 @@ contract _hydro_cb_44
 	// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 	// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=c262bdf9bdb8820fa87a66fe3a7de21687a896c1ddedfae06534c7d6e198b56b
 	// @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=ee98545c6c2a69d811655981ee98fcadc234c14d2dd36bff503edc93e2f15b65
-	// @hydro-input kind=asm path=std/crypto/aes.asm ver=1.0.0 blake3=3b014705ac18c98fdeeaf2df769930774158877c2070b1c0aa856d6c56028b47
+	// @hydro-input kind=asm path=std/crypto/aes.asm ver=1.0.0 blake3=3973b4456f22956405d798e808b64acb69535fa46716b368bc3ccb50cc16ac22
 	// @hydro-input kind=hydro path=std/crypto/aes_simd.hydro ver=1.0.0 blake3=90864827f6cdd5512a68e9e27277f58b88e10f52585b077adcc6dbd3747ded67
 	// @hydro-input kind=asm path=std/crypto/ct.asm ver=1.0.0 blake3=2f87d1d146aebbb8710e0c3747edd39f56fac4bc0e3d8671d142dacb7c345d65
 	// @hydro-provenance-end

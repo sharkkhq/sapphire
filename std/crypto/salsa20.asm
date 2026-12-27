@@ -1930,7 +1930,7 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=c262bdf9bdb8820fa87a66fe3a7de21687a896c1ddedfae06534c7d6e198b56b
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=ee98545c6c2a69d811655981ee98fcadc234c14d2dd36bff503edc93e2f15b65
-// @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=01e3d84684d8d54bbc9f7870f19133f68d32700f5a91b807c751b83762472867
+// @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=4f5b5d9a1edd1babe89b303016e97e08911596df7610937d1aedd75fa1261ba4
 // @hydro-input kind=asm path=std/crypto/ct.asm ver=1.0.0 blake3=2f87d1d146aebbb8710e0c3747edd39f56fac4bc0e3d8671d142dacb7c345d65
 // @hydro-input kind=hydro path=std/crypto/salsa20.hydro ver=1.0.0 blake3=8611d016fa575bc61dfe873562b1be495a100d2d07c96429c47250fe5df78f09
 // @hydro-provenance-end

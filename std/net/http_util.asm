@@ -7197,6 +7197,6 @@ end
 // @hydro-input kind=asm path=std/compress/gzip.asm ver=1.0.0 blake3=b462ee6eb53c7c8de750a007a5f2865eb1015e5b783234ab4ac66d02f1e29751
 // @hydro-input kind=asm path=std/compress/zstd.asm ver=1.0.0 blake3=8b45e7e3e789545222cfdd6ee9d7bdb2d7f44a06d8d1d19f557cf0302a3aa879
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=687bdc6c545ce08d3c470010aa52f4ab6faad9d21570dc87c5fc548dc8f1a5ce
-// @hydro-input kind=asm path=std/hash/crc32.asm ver=1.0.0 blake3=9e829757f1fc11ff3bb7944b7e18e9e03d066ee8b7d8e1c5227f49e037f53cc0
+// @hydro-input kind=asm path=std/hash/crc32.asm ver=1.0.0 blake3=9708d75c6d708116ce24d75b8834da68fc400c3b1fad6d674d880134314b2df6
 // @hydro-input kind=hydro path=std/net/http_util.hydro ver=1.0.0 blake3=113f98cae82cddec599d5a532c21bdfa6fd5266cc8ebe45d26c4a07a07d5e83a
 // @hydro-provenance-end

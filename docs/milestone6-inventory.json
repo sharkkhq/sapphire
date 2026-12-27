@@ -889,7 +889,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/arch/cpu.asm",
-      "consumer_count": 31,
+      "consumer_count": 34,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/net/khttp_server.asm",
@@ -921,7 +921,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/arch/dispatch.hydro",
-      "consumer_count": 21,
+      "consumer_count": 28,
       "consumers_sample": [
         "std/arch/dispatch.hydro",
         "std/bifrost/ergo_pack.asm",
@@ -3824,17 +3824,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/aes.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/crypto/aes.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
-        "std/crypto/aes_simd.asm"
+        "std/crypto/aes_simd.asm",
+        "std/crypto/aes_simd.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/ct.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
+        "if_abi",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -3852,7 +3855,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/aes_gcm.asm",
+      "canonical_source": "std/crypto/aes_gcm.hydro",
       "consumer_count": 7,
       "consumers_sample": [
         "std/net/client.asm",
@@ -3863,8 +3866,9 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -3882,7 +3886,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/aes_simd.asm",
+      "canonical_source": "std/crypto/aes_simd.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
@@ -3891,7 +3895,7 @@
         "std/crypto/aes.asm",
         "std/crypto/ct.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -3908,7 +3912,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/argon2.asm",
+      "canonical_source": "std/crypto/argon2.hydro",
       "consumer_count": 2,
       "consumers_sample": [
         "examples/crypto/khash.asm",
@@ -3918,9 +3922,10 @@
       "dependencies": [
         "std/crypto/blake2b.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
+        "if_abi",
         "simd_requires"
       ],
       "kind": "code",
@@ -3937,16 +3942,19 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/ascon.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/ascon.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/ascon.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/ct.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "raw_emit_bytes"
+        "if_arch",
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/crypto/ascon.asm",
@@ -3961,7 +3969,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/bcrypt.asm",
+      "canonical_source": "std/crypto/bcrypt.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
@@ -3969,7 +3977,7 @@
         "std/crypto/ct.asm",
         "std/crypto/legacy/blowfish.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -3978,7 +3986,7 @@
       "kind": "code",
       "path": "std/crypto/bcrypt.asm",
       "public_facade": [],
-      "target_coverage": "x86_64",
+      "target_coverage": "portable_6abi",
       "tests": [
         "tests/test_defogger_ct.sh",
         "tests/test_std_crypto_bcrypt.sh",
@@ -3989,24 +3997,27 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/blake2b.asm",
-      "consumer_count": 3,
+      "canonical_source": "std/crypto/blake2b.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/net/khttp_server.asm",
-        "std/crypto/argon2.asm"
+        "std/crypto/argon2.asm",
+        "std/crypto/argon2.hydro",
+        "std/crypto/blake2b.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
+        "if_abi",
         "simd_requires"
       ],
       "kind": "code",
       "path": "std/crypto/blake2b.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/hydro/test_std_ffi_surface.hydro",
         "tests/test_crypto_net.sh",
@@ -4017,20 +4028,23 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/blake2s.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/crypto/blake2s.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
+        "std/crypto/blake2s.hydro",
         "std/crypto/noise_ikpsk2.asm",
         "std/crypto/noise_ikpsk2.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/blake2s.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_defogger_ct.sh",
         "tests/test_std_crypto_hashes.sh",
@@ -4041,8 +4055,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/blake3.asm",
-      "consumer_count": 31,
+      "canonical_source": "std/crypto/blake3.hydro",
+      "consumer_count": 32,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/m4_net_crypto_e2e.asm",
@@ -4052,7 +4066,7 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -4061,7 +4075,7 @@
       "kind": "code",
       "path": "std/crypto/blake3.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/hydro/test_std_ffi_surface.hydro",
         "tests/test_bifrost_formats_live.sh",
@@ -4073,13 +4087,16 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/camellia.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/camellia.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/camellia.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -4096,20 +4113,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/chacha20_poly1305.asm",
-      "consumer_count": 14,
+      "canonical_source": "std/crypto/chacha20_poly1305.hydro",
+      "consumer_count": 19,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
+        "std/crypto/chacha20_poly1305.hydro",
         "std/crypto/csprng.asm",
-        "std/crypto/noise.asm",
-        "std/crypto/noise_ikpsk2.asm",
-        "std/crypto/noise_ikpsk2.hydro"
+        "std/crypto/csprng.hydro",
+        "std/crypto/noise.asm"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/arch/dispatch.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -4130,13 +4147,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/classical/chaocipher.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/classical/chaocipher.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/classical/chaocipher.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/crypto/classical/chaocipher.asm",
       "public_facade": [],
@@ -4149,13 +4171,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/classical/digraph.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/classical/digraph.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/classical/digraph.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/crypto/classical/digraph.asm",
       "public_facade": [],
@@ -4168,13 +4195,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/classical/enigma.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/classical/enigma.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/classical/enigma.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/classical/enigma.asm",
       "public_facade": [],
@@ -4188,17 +4219,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/classical/lorenz.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/classical/lorenz.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/classical/lorenz.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/classical/lorenz.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_classical.sh",
         "tests/test_vapor_crypto.sh"
@@ -4207,17 +4242,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/classical/polyalphabetic.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/classical/polyalphabetic.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/classical/polyalphabetic.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/classical/polyalphabetic.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_classical.sh"
       ],
@@ -4225,17 +4264,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/classical/substitution.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/classical/substitution.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/classical/substitution.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/classical/substitution.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_classical.sh"
       ],
@@ -4243,13 +4286,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/classical/transposition.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/classical/transposition.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/classical/transposition.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/classical/transposition.asm",
       "public_facade": [],
@@ -4261,21 +4308,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/csprng.asm",
-      "consumer_count": 7,
+      "canonical_source": "std/crypto/csprng.hydro",
+      "consumer_count": 8,
       "consumers_sample": [
+        "std/crypto/csprng.hydro",
         "std/net/client.asm",
         "std/net/quic.asm",
         "std/net/quic.hydro",
-        "std/net/tls.asm",
-        "std/net/tls12.asm"
+        "std/net/tls.asm"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/chacha20_poly1305.asm",
         "std/crypto/sha256.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "cpuid_mrs"
@@ -4295,19 +4342,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/ct.asm",
-      "consumer_count": 9,
+      "canonical_source": "std/crypto/ct.hydro",
+      "consumer_count": 19,
       "consumers_sample": [
         "std/crypto/aes.asm",
+        "std/crypto/aes.hydro",
         "std/crypto/aes_simd.asm",
-        "std/crypto/ascon.asm",
-        "std/crypto/bcrypt.asm",
-        "std/crypto/curve448.asm"
+        "std/crypto/aes_simd.hydro",
+        "std/crypto/ascon.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/ct.asm",
       "public_facade": [],
@@ -4323,15 +4372,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/curve448.asm",
+      "canonical_source": "std/crypto/curve448.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [
-        "std/crypto/ct.asm",
         "std/crypto/sha3.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "raw_emit_bytes"
@@ -4350,8 +4398,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/ed25519.asm",
-      "consumer_count": 14,
+      "canonical_source": "std/crypto/ed25519.hydro",
+      "consumer_count": 15,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
         "src/sapphire.asm",
@@ -4364,7 +4412,7 @@
         "std/crypto/fe25519.asm",
         "std/crypto/sha512.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -4383,18 +4431,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/fe25519.asm",
-      "consumer_count": 10,
+      "canonical_source": "std/crypto/fe25519.hydro",
+      "consumer_count": 14,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
         "src/sapphire.asm",
         "std/crypto/ed25519.asm",
-        "std/crypto/noise_ikpsk2.asm",
-        "std/crypto/pki.asm"
+        "std/crypto/ed25519.hydro",
+        "std/crypto/noise.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -4413,17 +4461,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/isaac.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/isaac.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/isaac.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/isaac.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_ext.sh",
         "tests/test_std_crypto_win64_171.sh"
@@ -4432,19 +4484,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/kuznyechik.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/kuznyechik.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/kuznyechik.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
       "path": "std/crypto/kuznyechik.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_defogger_ct.sh",
         "tests/test_std_crypto_ciphers_b.sh",
@@ -4455,17 +4510,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/a51.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/a51.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/a51.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/a51.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_ciphers_b.sh"
       ],
@@ -4473,19 +4532,23 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/blowfish.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/crypto/legacy/blowfish.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
-        "std/crypto/bcrypt.asm"
+        "std/crypto/bcrypt.asm",
+        "std/crypto/bcrypt.hydro",
+        "std/crypto/legacy/blowfish.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/blowfish.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_defogger_ct.sh",
         "tests/test_std_crypto_bcrypt.sh",
@@ -4497,13 +4560,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/cast5.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/cast5.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/cast5.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/cast5.asm",
       "public_facade": [],
@@ -4515,13 +4582,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/des.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/des.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/des.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/des.asm",
       "public_facade": [],
@@ -4535,19 +4606,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/gost94.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/gost94.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/gost94.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
       "path": "std/crypto/legacy/gost94.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_hashes_b.sh"
       ],
@@ -4555,13 +4629,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/haval.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/haval.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/haval.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/haval.asm",
       "public_facade": [],
@@ -4573,13 +4652,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/idea.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/idea.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/idea.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/idea.asm",
       "public_facade": [],
@@ -4592,17 +4675,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/magma.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/magma.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/magma.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/magma.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_ciphers_b.sh"
       ],
@@ -4610,17 +4697,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/md2.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/md2.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/md2.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/md2.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_hashes_a.sh"
       ],
@@ -4628,19 +4719,23 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/md4.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/crypto/legacy/md4.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
-        "std/crypto/legacy/ntlm.asm"
+        "std/crypto/legacy/md4.hydro",
+        "std/crypto/legacy/ntlm.asm",
+        "std/crypto/legacy/ntlm.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/md4.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_hashes_a.sh"
       ],
@@ -4648,17 +4743,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/md5.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/md5.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/md5.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/md5.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_hashes_a.sh",
         "tests/test_vapor_crypto.sh"
@@ -4667,21 +4766,24 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/ntlm.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/ntlm.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/ntlm.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/legacy/md4.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
       "path": "std/crypto/legacy/ntlm.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_hashes_a.sh"
       ],
@@ -4689,13 +4791,16 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/rc2.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/rc2.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/rc2.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -4709,17 +4814,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/rc4.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/rc4.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/rc4.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/rc4.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_ciphers_a.sh",
         "tests/test_vapor_crypto.sh"
@@ -4728,13 +4837,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/rc5.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/rc5.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/rc5.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/rc5.asm",
       "public_facade": [],
@@ -4746,13 +4859,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/rc6.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/rc6.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/rc6.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/rc6.asm",
       "public_facade": [],
@@ -4764,13 +4881,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/ripemd.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/ripemd.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/ripemd.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/ripemd.asm",
       "public_facade": [],
@@ -4783,17 +4905,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/sha0.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/sha0.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/sha0.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/sha0.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_hashes_a.sh"
       ],
@@ -4801,17 +4927,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/sha1.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/sha1.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/sha1.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/sha1.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_hashes_a.sh",
         "tests/test_vapor_crypto.sh"
@@ -4820,19 +4950,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/skipjack.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/skipjack.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/skipjack.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
       "path": "std/crypto/legacy/skipjack.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_ciphers_b.sh"
       ],
@@ -4840,13 +4973,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/tea.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/tea.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/tea.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/tea.asm",
       "public_facade": [],
@@ -4858,17 +4995,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/tiger.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/tiger.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/tiger.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/tiger.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_compress_compose.sh",
         "tests/test_std_crypto_legacy_hashes_b.sh"
@@ -4877,19 +5018,23 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/legacy/zipcrypto.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/legacy/zipcrypto.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/legacy/zipcrypto.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/hash/crc32.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/legacy/zipcrypto.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_legacy_ciphers_b.sh",
         "tests/test_vapor_crypto.sh"
@@ -4898,16 +5043,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/mlkem.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/mlkem.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/mlkem.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/ct.asm",
         "std/crypto/sha3.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/crypto/mlkem.asm",
       "public_facade": [],
@@ -4922,21 +5072,25 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/noise.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/noise.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/noise.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/chacha20_poly1305.asm",
         "std/crypto/sha256.asm",
         "std/crypto/x25519.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/noise.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_win64_171.sh",
         "tests/test_std_noise.sh"
@@ -4972,16 +5126,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/otp.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/otp.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/otp.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/sha256.asm",
         "std/crypto/sha512.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/otp.asm",
       "public_facade": [],
@@ -4993,18 +5151,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/p256.asm",
-      "consumer_count": 9,
+      "canonical_source": "std/crypto/p256.hydro",
+      "consumer_count": 10,
       "consumers_sample": [
         "std/crypto/pki.asm",
         "std/crypto/pki.hydro",
         "std/crypto/x509.asm",
-        "std/net/client.asm",
-        "std/net/quic.asm"
+        "std/crypto/x509.hydro",
+        "std/net/client.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -5023,18 +5181,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/p384.asm",
-      "consumer_count": 7,
+      "canonical_source": "std/crypto/p384.hydro",
+      "consumer_count": 8,
       "consumers_sample": [
         "std/crypto/x509.asm",
+        "std/crypto/x509.hydro",
         "std/net/client.asm",
         "std/net/quic.asm",
-        "std/net/tls.asm",
-        "std/net/tls12.asm"
+        "std/net/tls.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -5053,12 +5211,12 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/p521.asm",
+      "canonical_source": "std/crypto/p521.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -5075,22 +5233,25 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/pbkdf2.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/crypto/pbkdf2.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
-        "std/crypto/scrypt.asm"
+        "std/crypto/scrypt.asm",
+        "std/crypto/scrypt.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/sha256.asm",
         "std/crypto/sha512.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/pbkdf2.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_defogger_ct.sh",
         "tests/test_std_crypto_kdf.sh",
@@ -5249,12 +5410,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/rsa.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/rsa.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/rsa.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -5270,21 +5433,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/rsa_verify.asm",
-      "consumer_count": 7,
+      "canonical_source": "std/crypto/rsa_verify.hydro",
+      "consumer_count": 9,
       "consumers_sample": [
+        "std/crypto/rsa_verify.hydro",
         "std/crypto/x509.asm",
+        "std/crypto/x509.hydro",
         "std/net/client.asm",
-        "std/net/quic.asm",
-        "std/net/tls.asm",
-        "std/net/tls12.asm"
+        "std/net/quic.asm"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/sha256.asm",
         "std/crypto/sha512.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "raw_emit_bytes"
@@ -5304,20 +5467,24 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/salsa20.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/salsa20.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/salsa20.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/chacha20_poly1305.asm",
         "std/crypto/ct.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/salsa20.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_defogger_ct.sh",
         "tests/test_std_crypto_ciphers_a.sh",
@@ -5327,15 +5494,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/scrypt.asm",
+      "canonical_source": "std/crypto/scrypt.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/pbkdf2.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/scrypt.asm",
       "public_facade": [],
@@ -5349,15 +5518,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/secp256k1.asm",
+      "canonical_source": "std/crypto/secp256k1.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [
-        "std/crypto/ct.asm",
         "std/crypto/sha256.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "raw_emit_bytes"
@@ -5376,17 +5544,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/serpent.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/serpent.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/serpent.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/serpent.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_defogger_ct.sh",
         "tests/test_std_crypto_ciphers_a.sh",
@@ -5396,20 +5568,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/sha256.asm",
-      "consumer_count": 38,
+      "canonical_source": "std/crypto/sha256.hydro",
+      "consumer_count": 48,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/net/khttp_server.asm",
         "std/compress/lzma.asm",
         "std/crypto/csprng.asm",
-        "std/crypto/noise.asm"
+        "std/crypto/csprng.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
+        "if_abi",
         "simd_requires"
       ],
       "kind": "code",
@@ -5427,20 +5600,24 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/sha2_ext.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/sha2_ext.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/sha2_ext.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/sha256.asm",
         "std/crypto/sha512.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/sha2_ext.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_kdf.sh"
       ],
@@ -5448,16 +5625,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/sha3.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/crypto/sha3.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
         "std/crypto/curve448.asm",
-        "std/crypto/mlkem.asm"
+        "std/crypto/curve448.hydro",
+        "std/crypto/mlkem.asm",
+        "std/crypto/mlkem.hydro",
+        "std/crypto/sha3.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
+        "if_abi",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -5475,25 +5657,25 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/sha512.asm",
-      "consumer_count": 16,
+      "canonical_source": "std/crypto/sha512.hydro",
+      "consumer_count": 24,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
         "src/sapphire.asm",
         "std/crypto/ed25519.asm",
-        "std/crypto/otp.asm",
-        "std/crypto/pbkdf2.asm"
+        "std/crypto/ed25519.hydro",
+        "std/crypto/otp.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
       "kind": "code",
       "path": "std/crypto/sha512.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/fixtures/net/client.asm",
         "tests/test_agent_cli.sh",
@@ -5505,17 +5687,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/sm3.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/sm3.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/sm3.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/sm3.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_hashes.sh"
       ],
@@ -5523,13 +5709,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/sm4.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/sm4.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/sm4.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/sm4.asm",
       "public_facade": [],
@@ -5544,17 +5734,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/sss.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/sss.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/sss.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/sss.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_defogger_ct.sh",
         "tests/test_std_crypto_kdf.sh",
@@ -5564,19 +5758,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/streebog.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/streebog.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/streebog.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
       "path": "std/crypto/streebog.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_hashes.sh"
       ],
@@ -5584,13 +5781,16 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/twofish.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/twofish.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/twofish.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -5607,17 +5807,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/whirlpool.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/whirlpool.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/whirlpool.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/whirlpool.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_ext.sh",
         "tests/test_std_crypto_win64_171.sh"
@@ -5626,21 +5830,23 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/x25519.asm",
-      "consumer_count": 10,
+      "canonical_source": "std/crypto/x25519.hydro",
+      "consumer_count": 11,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
         "std/crypto/noise.asm",
+        "std/crypto/noise.hydro",
         "std/crypto/noise_ikpsk2.asm",
-        "std/crypto/noise_ikpsk2.hydro",
-        "std/net/client.asm"
+        "std/crypto/noise_ikpsk2.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/fe25519.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/x25519.asm",
       "public_facade": [],
@@ -5656,14 +5862,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/x509.asm",
-      "consumer_count": 6,
+      "canonical_source": "std/crypto/x509.hydro",
+      "consumer_count": 7,
       "consumers_sample": [
+        "std/crypto/x509.hydro",
         "std/net/client.asm",
         "std/net/quic.asm",
         "std/net/tls.asm",
-        "std/net/tls12.asm",
-        "std/net/tls12.hydro"
+        "std/net/tls12.asm"
       ],
       "current_layer": "L1",
       "dependencies": [
@@ -5675,8 +5881,9 @@
         "std/crypto/sha512.asm",
         "std/parse/asn1.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -5694,20 +5901,24 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/xchacha20.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/xchacha20.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/xchacha20.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/crypto/chacha20_poly1305.asm",
         "std/crypto/ct.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/xchacha20.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_defogger_ct.sh",
         "tests/test_std_crypto_ciphers_a.sh",
@@ -5717,17 +5928,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/crypto/xtea.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/crypto/xtea.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/crypto/xtea.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/crypto/xtea.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_crypto_ext.sh",
         "tests/test_std_crypto_win64_171.sh"
@@ -9982,17 +10197,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/adler32.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/adler32.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/adler32.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hash/adler32.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_hash_crc.sh",
         "tests/test_vapor_crypto.sh"
@@ -10001,13 +10220,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/checksum.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/checksum.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/checksum.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hash/checksum.asm",
       "public_facade": [],
@@ -10019,19 +10242,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/cityhash.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/cityhash.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/cityhash.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
       "kind": "code",
       "path": "std/hash/cityhash.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_hash_ext.sh"
       ],
@@ -10039,17 +10264,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/classic.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/classic.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/classic.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hash/classic.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_hash_fast.sh"
       ],
@@ -10057,19 +10286,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/crc.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/hash/crc.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
-        "std/compress/lzma.asm"
+        "std/compress/lzma.asm",
+        "std/hash/crc.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hash/crc.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_compress_lzma_d64.sh",
         "tests/test_std_crypto_compress_compose.sh",
@@ -10081,23 +10313,25 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/crc32.asm",
-      "consumer_count": 11,
+      "canonical_source": "std/hash/crc32.hydro",
+      "consumer_count": 13,
       "consumers_sample": [
         "std/compress/gzip.asm",
         "std/compress/lzma.asm",
         "std/crypto/legacy/zipcrypto.asm",
-        "std/hw/nic/r8169.asm",
-        "std/net/client.asm"
+        "std/crypto/legacy/zipcrypto.hydro",
+        "std/hash/crc32.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hash/crc32.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/fixtures/net/client.asm",
         "tests/test_cve_defenses.sh",
@@ -10109,8 +10343,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/crc32c.asm",
-      "consumer_count": 41,
+      "canonical_source": "std/hash/crc32c.hydro",
+      "consumer_count": 42,
       "consumers_sample": [
         "src/sapphire.asm",
         "std/bifrost/ergo.asm",
@@ -10120,12 +10354,14 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hash/crc32c.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_abi.sh",
         "tests/test_exe.sh",
@@ -10137,17 +10373,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/fletcher.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/fletcher.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/fletcher.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hash/fletcher.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_hash_crc.sh"
       ],
@@ -10155,22 +10395,25 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/fnv.asm",
-      "consumer_count": 4,
+      "canonical_source": "std/hash/fnv.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo.asm",
         "examples/gpu/bifrost_three_demo.hydro",
         "examples/gpu/bifrost_three_demo_app.asm",
-        "src/compiler/verify/unown_solver.asm"
+        "src/compiler/verify/unown_solver.asm",
+        "std/hash/fnv.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hash/fnv.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_bifrost_three_cpu.sh",
         "tests/test_std_hash_fast.sh"
@@ -10179,12 +10422,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/fuzzy.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/fuzzy.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/fuzzy.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "raw_emit_bytes"
@@ -10200,17 +10445,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/murmur3.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/murmur3.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/murmur3.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hash/murmur3.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_hash_fast.sh",
         "tests/test_vapor_crypto.sh"
@@ -10219,12 +10468,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/rolling.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/rolling.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/rolling.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -10239,19 +10490,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/siphash.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/siphash.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/siphash.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
       "path": "std/hash/siphash.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_hash_fast.sh",
         "tests/test_std_siphash_keyed.sh",
@@ -10261,12 +10515,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/spooky.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/spooky.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/spooky.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -10281,12 +10537,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/wyhash.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hash/wyhash.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hash/wyhash.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
@@ -10302,20 +10560,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hash/xxhash.asm",
-      "consumer_count": 13,
+      "canonical_source": "std/hash/xxhash.hydro",
+      "consumer_count": 14,
       "consumers_sample": [
         "std/bifrost/ergo_pack.asm",
         "std/bifrost/ergo_pack_tex.asm",
         "std/compress/corphish.asm",
         "std/compress/lz4_frame.asm",
-        "std/image/astc.asm"
+        "std/hash/xxhash.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/arch/dispatch.asm"
       ],
-      "disposition": "port_wave4_hash_crypto",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -15318,13 +15576,13 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/parse/asn1.hydro",
-      "consumer_count": 7,
+      "consumer_count": 8,
       "consumers_sample": [
         "std/crypto/x509.asm",
+        "std/crypto/x509.hydro",
         "std/net/client.asm",
         "std/net/quic.asm",
-        "std/net/tls.asm",
-        "std/net/tls12.asm"
+        "std/net/tls.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
@@ -17429,8 +17687,7 @@
   ],
   "summary": {
     "baseline_l1_dispositions": {
-      "hydro_canonical": 170,
-      "port_wave4_hash_crypto": 91,
+      "hydro_canonical": 261,
       "port_wave5_math_media": 99,
       "port_wave6_gpu_other": 88,
       "reclassify_l0_data": 4,
@@ -17441,8 +17698,8 @@
     "baseline_missing": false,
     "cycle_count": 0,
     "forbidden_edge_count": 0,
-    "l1_asm_remaining": 278,
-    "l1_hydro_canonical": 170,
+    "l1_asm_remaining": 187,
+    "l1_hydro_canonical": 261,
     "layer_kind_counts": {
       "L0:data": 57,
       "L0:silicon": 3,
