@@ -1,0 +1,595 @@
+// Shared typed CFG and direct machine statement builder. Freestanding, pin-safe.
+module_version 1, 0, 0
+
+import "std/ir/semir.asm" as semir
+import "src/state.asm" as st
+
+export const IR_ARCH_NONE: u32 = semir.ArchId.NONE as u32
+export const IR_ARCH_X86_64: u32 = semir.ArchId.X86_64 as u32
+export const IR_ARCH_AARCH64: u32 = semir.ArchId.AARCH64 as u32
+export const IR_ABI_NONE: u32 = semir.AbiId.NONE as u32
+export const IR_ROLE_NONE: u32 = semir.RegRole.NONE as u32
+export const IR_CF_NONE: u32 = semir.CfKind.NONE as u32
+export const IR_CF_CALL: u32 = semir.CfKind.CALL as u32
+export const IR_COND_NONE: u32 = semir.CondKind.NONE as u32
+export const IR_MEM_READ: u32 = semir.MEM_READ
+export const IR_MEM_WRITE: u32 = semir.MEM_WRITE
+export const IR_MEM_STACK_REL: u32 = semir.MEM_STACK_REL
+
+// IR Flags, Spill Reasons & Frame Record Offsets
+
+// IrInst.flags bitmask
+export const IRIF_SIGNED: u32 = 1
+export const IRIF_VOLATILE: u32 = 2
+export const IRIF_TRAP: u32 = 4
+export const IRIF_ALIAS_MAY: u32 = 8
+export const IRIF_ALIAS_NO: u32 = 16
+export const IRIF_READS_FLAGS: u32 = 32
+export const IRIF_WRITES_FLAGS: u32 = 64
+export const IRIF_FIXED_REG: u32 = 128
+export const IRIF_EXACT_BARR: u32 = 256
+export const IRIF_PARALLEL_CPY: u32 = 512
+export const IRIF_MEM_ORDER_SH: u32 = 10 // 3 bits (10..12) encoding IrMemOrder as u32
+
+// IrBlock.flags bitmask
+export const IRBF_ENTRY: u32 = 1
+export const IRBF_EXIT: u32 = 2
+export const IRBF_LOOP_HEADER: u32 = 4
+export const IRBF_COLD: u32 = 8
+export const IRBF_EXACT_ASM: u32 = 16
+export const IRBF_TRAP_EXIT: u32 = 32
+
+// IrFunc.flags bitmask
+export const IRFF_LEAF: u32 = 1
+export const IRFF_HAS_CALLS: u32 = 2
+export const IRFF_HAS_TRAPS: u32 = 4
+export const IRFF_HAS_FLAGS: u32 = 8
+export const IRFF_HAS_EXACT: u32 = 16
+export const IRFF_HAS_PAIR: u32 = 32
+export const IRFF_HAS_VECS: u32 = 64
+export const IRFF_VERIFIED: u32 = 128
+export const IRFF_ALLOCATED: u32 = 256
+
+// IrCostFact.flags bitmask
+export const IRCF_HAS_CONTRACT: u32 = 1
+export const IRCF_HAS_FRAME: u32 = 2
+export const IRCF_LEAF: u32 = 4
+export const IRCF_ZERO_SPILL: u32 = 8
+
+// IrVal.flags bitmask
+export const IRVF_SIGNED: u32 = 1
+export const IRVF_FLOAT: u32 = 2
+export const IRVF_VEC: u32 = 4
+export const IRVF_PARAM: u32 = 8
+export const IRVF_RET: u32 = 16
+export const IRVF_ADDR_TAKEN: u32 = 32
+export const IRVF_PINNED: u32 = 64
+export const IRVF_MUTABLE: u32 = 128
+export const IRVF_CROSSES_CALL: u32 = 256
+export const IRVF_CROSSES_EXACT: u32 = 512
+export const IRVF_STACK_ARG: u32 = 1024
+export const IRVF_DEAD: u32 = 2048
+
+// IrCallEffect bitmask (IrFunc.call_effects / IrRegPlan.call_effects)
+export const IRCE_NONE: u32 = 0
+export const IRCE_READS: u32 = 1
+export const IRCE_WRITES: u32 = 2
+export const IRCE_ALLOC: u32 = 4
+export const IRCE_SYSCALL: u32 = 8
+export const IRCE_EXACT_BARRIER: u32 = 16
+export const IRCE_TRAPS: u32 = 32
+
+export enum IrMemOrder: u32
+	NONE = 0
+	RELAXED = 1
+	ACQUIRE = 2
+	RELEASE = 3
+	ACQ_REL = 4
+	SEQ_CST = 5
+end
+
+export enum IrRegClass: u32
+	NONE = 0
+	GP = 1
+	FP = 2
+	VEC = 3
+end
+
+export enum IrVerifyErrCode: u32
+	OK = 0
+	NO_ENTRY = 1
+	BAD_SUCC = 2
+	BAD_PRED = 3
+	UNDEF_VAL = 4
+	BAD_DEF = 5
+	TYPE_MISMATCH = 6
+	BAD_WIDTH = 7
+	NO_EXIT = 8
+	BAD_ORIGIN = 9
+	PIN_CLOBBER = 10
+	BAD_BLOCK_ARG = 11
+	BAD_MEM_ORDER = 12
+	EMPTY_FUNC = 13
+end
+
+export enum IrSpillReason: u32
+	NONE = 0
+	FRAME_LOCALS = 1
+	CALLEE_SAVES = 2
+	LIVE_PRESSURE = 3
+	ADDRESS_TAKEN = 4
+	EXACT_BARRIER = 5
+	FIXED_REG_CONFLICT = 6
+	CALL_CLOBBER = 7
+	ABI_STACK_ARG = 8
+end
+
+// Direct lowering names Hydro variants Type__MEMBER. Preserve the dotted assembly API.
+asm [=[
+enum IrMemOrder
+	NONE = IrMemOrder__NONE
+	RELAXED = IrMemOrder__RELAXED
+	ACQUIRE = IrMemOrder__ACQUIRE
+	RELEASE = IrMemOrder__RELEASE
+	ACQ_REL = IrMemOrder__ACQ_REL
+	SEQ_CST = IrMemOrder__SEQ_CST
+end
+enum IrRegClass
+	NONE = IrRegClass__NONE
+	GP = IrRegClass__GP
+	FP = IrRegClass__FP
+	VEC = IrRegClass__VEC
+end
+enum IrVerifyErrCode
+	OK = IrVerifyErrCode__OK
+	NO_ENTRY = IrVerifyErrCode__NO_ENTRY
+	BAD_SUCC = IrVerifyErrCode__BAD_SUCC
+	BAD_PRED = IrVerifyErrCode__BAD_PRED
+	UNDEF_VAL = IrVerifyErrCode__UNDEF_VAL
+	BAD_DEF = IrVerifyErrCode__BAD_DEF
+	TYPE_MISMATCH = IrVerifyErrCode__TYPE_MISMATCH
+	BAD_WIDTH = IrVerifyErrCode__BAD_WIDTH
+	NO_EXIT = IrVerifyErrCode__NO_EXIT
+	BAD_ORIGIN = IrVerifyErrCode__BAD_ORIGIN
+	PIN_CLOBBER = IrVerifyErrCode__PIN_CLOBBER
+	BAD_BLOCK_ARG = IrVerifyErrCode__BAD_BLOCK_ARG
+	BAD_MEM_ORDER = IrVerifyErrCode__BAD_MEM_ORDER
+	EMPTY_FUNC = IrVerifyErrCode__EMPTY_FUNC
+end
+enum IrSpillReason
+	NONE = IrSpillReason__NONE
+	FRAME_LOCALS = IrSpillReason__FRAME_LOCALS
+	CALLEE_SAVES = IrSpillReason__CALLEE_SAVES
+	LIVE_PRESSURE = IrSpillReason__LIVE_PRESSURE
+	ADDRESS_TAKEN = IrSpillReason__ADDRESS_TAKEN
+	EXACT_BARRIER = IrSpillReason__EXACT_BARRIER
+	FIXED_REG_CONFLICT = IrSpillReason__FIXED_REG_CONFLICT
+	CALL_CLOBBER = IrSpillReason__CALL_CLOBBER
+	ABI_STACK_ARG = IrSpillReason__ABI_STACK_ARG
+end
+]=]
+
+// Mirror of debug_info.RecFrame layout stored in State.ST_FRAMES_BUF (88 bytes)
+export const _RF_FID: u64 = 0
+export const _RF_MOD: u64 = 8
+export const _RF_SCOPE: u64 = 16
+export const _RF_FILE: u64 = 24
+export const _RF_LINE: u64 = 32
+export const _RF_FRSZ: u64 = 40
+export const _RF_LOCSZ: u64 = 48
+export const _RF_SAVAREA: u64 = 56
+export const _RF_SAVBASE: u64 = 64
+export const _RF_GPMASK: u64 = 72
+export const _RF_VECMASK: u64 = 80
+export const _RF_SIZE: u64 = 88
+
+export const _DEFAULT_SYM_CAP: u64 = 131072
+export const _DEFAULT_STMT_CAP: u64 = 262144
+
+// Source & expansion provenance record (32 bytes)
+export struct IrOrigin
+	file: u64
+	line: u64
+	col: u32
+	stmt_idx: u32
+	exp_id: u32
+	mod_idx: u32
+end
+const assert(sizeof(IrOrigin) == 32)
+
+// Typed CFG machine instruction with lifetimes, aliasing, memory & fixed-reg constraints (64 bytes)
+export struct IrInst
+	imm: u64
+	origin_idx: u32
+	block_id: u32
+	op: u16 // semir.IrOp
+	width: u16 // bit width: 8, 16, 32, 64, 128
+	flags: u16 // IRIF_*
+	mem_flags: u8 // semir.MEM_* (MEM_READ, MEM_WRITE, MEM_STACK_REL, ...)
+	cf_kind: u8 // semir.CfKind
+	cond_kind: u8 // semir.CondKind
+	fixed_dst: u8 // semir.RegRole (0 = unconstrained)
+	fixed_src0: u8 // semir.RegRole (0 = unconstrained)
+	fixed_src1: u8 // semir.RegRole (0 = unconstrained)
+	dst: i32 // SSA value id (-1 none)
+	src0: i32
+	src1: i32
+	src2: i32
+	live_start: u32 // first inst index in value lifetime
+	live_end: u32 // last inst index in value lifetime
+	alias_group: u32 // memory alias class (0 = unknown/may-alias-all)
+	target_sym: i32 // target symbol or block id (-1 none)
+	aux: u32 // false-branch block id or call arg count
+end
+const assert(sizeof(IrInst) == 64)
+
+// Basic block descriptor in a typed CFG (48 bytes)
+export struct IrBlock
+	id: u32
+	flags: u32 // IRBF_*
+	first_inst: u32
+	inst_count: u32
+	succ0: i32 // fallthrough / true successor (-1 none)
+	succ1: i32 // branch / false successor (-1 none)
+	pred_count: u32
+	loop_depth: u32
+	label_sym: i64 // Sapphire symbol index (-1 none)
+	live_in_mask: u64 // canonical semir.RegRole live-in bitmask
+end
+const assert(sizeof(IrBlock) == 48)
+
+// Typed SSA / virtual value descriptor (64 bytes)
+export struct IrVal
+	id: u32
+	reg_class: u8 // IrRegClass
+	fixed_role: u8 // semir.RegRole (0 = unconstrained)
+	width: u16 // bit width: 8, 16, 32, 64, 128, 256
+	flags: u32 // IRVF_*
+	home_reg: i32 // allocated physical register (-1 = none/spilled)
+	spill_slot: i32 // planned stack byte offset (-1 = none)
+	def_block: i32 // defining block id (-1 = entry param)
+	def_inst: i32 // defining inst index (-1 = entry param)
+	first_use: i32 // first inst index (-1 = unused)
+	last_use: i32 // last inst index (-1 = unused)
+	origin_idx: u32 // IrOrigin index
+	type_id: u32 // source type id (0 = untyped/machine)
+	reserved: u32
+	reserved2: u32
+	name_ptr: u64 // optional source identifier C-string (0 if temp)
+end
+const assert(sizeof(IrVal) == 64)
+
+// Explicit block-argument / edge-phi descriptor (32 bytes)
+export struct IrBlockArg
+	block_id: u32 // target block receiving param_val
+	pred_block: u32 // predecessor block supplying arg_val
+	param_val: i32 // destination IrVal id in block_id
+	arg_val: i32 // source IrVal id from pred_block
+	origin_idx: u32
+	flags: u32
+	reserved: u64
+end
+const assert(sizeof(IrBlockArg) == 32)
+
+// Function-level deterministic register allocation & frame plan (112 bytes)
+export struct IrRegPlan
+	frame_bytes: u32
+	locals_bytes: u32
+	spill_bytes: u32
+	spill_count: u32
+	saved_gp_mask: u64
+	saved_vec_mask: u64
+	max_live_gp: u32
+	max_live_fp: u32
+	max_live_vec: u32
+	spill_reason: u32 // IrSpillReason
+	spill_val_id: i32
+	spill_origin_idx: u32
+	flags: u32
+	call_effects: u32 // IRCE_*
+	parallel_copies: u32
+	cyclic_copies: u32
+	pin_mask: u64
+	live_summary_mask: u64
+	spill_name: u64 // C-string of spilled value/local (0 if none)
+	spill_op: u64 // C-string of source op/reason context (0 if none)
+	reserved: u64
+end
+const assert(sizeof(IrRegPlan) == 112)
+
+// Structured IR verification failure diagnostic (48 bytes)
+export struct IrVerifyError
+	code: u32 // IrVerifyErrCode
+	stage: u32 // 1 = ir-verify, 2 = ir-regalloc
+	block_id: i32
+	inst_idx: i32
+	val_id: i32
+	line: u32
+	file: u64
+	msg: u64
+	extra: u64
+end
+const assert(sizeof(IrVerifyError) == 48)
+
+// Planned cost record stored in State.ST_IR_PLANS for reconciliation with decoded artifacts (112 bytes)
+export struct IrPlannedCost
+	mod_idx: u64
+	sym_name: u64
+	planned_stack: u64
+	planned_spills: u64
+	planned_saves: u64
+	planned_calls: u64
+	spill_reason: u32 // IrSpillReason
+	max_live_gp: u16
+	max_live_fp: u16
+	max_live_vec: u16
+	flags: u16
+	spill_line: u32
+	spill_file: u64
+	spill_op: u64
+	spill_val_name: u64
+	live_summary: u64
+	reserved: u64
+	reserved2: u64
+end
+const assert(sizeof(IrPlannedCost) == 112)
+
+// Function-level typed CFG container (128 bytes)
+export struct IrFunc
+	sym_idx: i64
+	mod_idx: u64
+	arch: u32 // semir.ArchId
+	abi_id: u32 // semir.AbiId
+	blocks: u64 // *IrBlock
+	block_len: u32
+	block_cap: u32
+	insts: u64 // *IrInst
+	inst_len: u32
+	inst_cap: u32
+	origins: u64 // *IrOrigin
+	origin_len: u32
+	origin_cap: u32
+	frame_req_bytes: u32
+	flags: u32 // IRFF_*
+	vals: u64 // *IrVal
+	val_len: u32
+	val_cap: u32
+	block_args: u64 // *IrBlockArg
+	barg_len: u32
+	barg_cap: u32
+	call_effects: u32 // IRCE_*
+	reserved: u32
+	alloc_plan: u64 // *IrRegPlan (0 until allocated)
+end
+const assert(sizeof(IrFunc) == 128)
+
+// Per-routine codegen & frame cost summary (64 bytes)
+export struct IrCostFact
+	fn_sym_idx: u64
+	code_bytes: u64
+	stack_peak: u64
+	stack_net: i64
+	insn_count: u32
+	block_count: u32
+	call_count: u32
+	spill_count: u32
+	saved_gp_count: u32
+	locals_bytes: u32
+	spill_reason: u32 // IrSpillReason
+	flags: u32 // IRCF_*
+end
+const assert(sizeof(IrCostFact) == 64)
+
+region text, align=16
+
+export function _cstr_eq(a: *const u8, b: *const u8): u64
+	if a == b then return 1 end
+	if (a as u64 == 0) or (b as u64 == 0) then return 0 end
+	local i: u64 = 0
+	while a[i] == b[i] do
+		if a[i] == 0 then return 1 end
+		i = i + 1
+	end
+	return 0
+end
+
+export function _popcnt64(mask: u64): u64
+	local count: u64 = 0
+	while mask ~= 0 do
+		mask = mask & (mask - 1)
+		count = count + 1
+	end
+	return count
+end
+
+function _active_region(state: *st.State): *st.RegRec
+	if (state.act_reg >= state.reg_len) or (state.regions == 0) then return 0 as *st.RegRec end
+	local regions = state.regions as *st.RegRec
+	return &regions[state.act_reg]
+end
+
+// Only the flat table has a default capacity. Failure leaves both tables untouched.
+export function _alloc_stmt_slot(state: *st.State): (*st.Stmt, i64)
+	local statements = state.stmts as *st.Stmt
+	local length = &state.stmt_len
+	local capacity = state.stmt_cap
+	if (state.act_reg as i64) >= 0 then
+		local active = _active_region(state)
+		if active as u64 == 0 then return 0 as *st.Stmt, -1 end
+		statements = active.stmts as *st.Stmt
+		length = &active.stmt_len
+		capacity = active.stmt_cap
+	elseif capacity == 0 then
+		capacity = _DEFAULT_STMT_CAP
+	end
+	local index = length[0]
+	if (index >= capacity) or (statements as u64 == 0) then return 0 as *st.Stmt, -1 end
+	length[0] = index + 1
+	return &statements[index], index as i64
+end
+
+function _init_stmt(state: *st.State, stmt: *st.Stmt, line: u64)
+	if (state.act_reg as i64) < 0 then state.org_blocked = 1 end
+	stmt.file = state.cur_file
+	stmt.line = line
+	stmt.mod_id = state.cur_mod
+	stmt.scope = state.cur_scope
+	stmt.bits = state.dis_bits as u16
+	if state.dis_bits == 0 then stmt.bits = 64 end
+	stmt.offset = 0
+	stmt.size_b = 0
+	stmt.arg3 = 0
+	stmt.mech_call = 0
+	stmt.flags = 0
+	stmt.src_reg = state.act_reg
+	stmt.frame_id = state.act_frame
+	stmt.sugar = 1
+	stmt.exp_id = state.cur_exp
+end
+
+export function ir_emit_label(state: *st.State, name: *const u8, length: u64, line: u64): (*st.Stmt, i64)
+	if (state as u64 == 0) or (name as u64 == 0) or (length == 0) or (length > 0x7fffffff) then
+		return 0 as *st.Stmt, -1
+	end
+	// Reserve the statement last so no failure can partially commit a label.
+	local start = state.arena_cur
+	local bytes = (length + 8) & 0xfffffffffffffff8
+	if (start == 0) or (start >= state.arena_end) or (bytes > state.arena_end - start) then
+		return 0 as *st.Stmt, -1
+	end
+	local capacity = state.sym_cap
+	if capacity == 0 then capacity = _DEFAULT_SYM_CAP end
+	if (state.sym_len >= capacity) or (state.syms == 0) then return 0 as *st.Stmt, -1 end
+	local stmt, _ = _alloc_stmt_slot(state)
+	if stmt as u64 == 0 then return 0 as *st.Stmt, -1 end
+
+	state.arena_cur = start + bytes
+	local copy = start as *u8
+	local i: u64 = 0
+	while i < length do
+		copy[i] = name[i]
+		i = i + 1
+	end
+	copy[length] = 0
+	local id = state.sym_len
+	state.sym_len = id + 1
+	local symbols = state.syms as *st.Symbol
+	local symbol = &symbols[id]
+	symbol.kind = st.SYM_LABEL
+	symbol.name = start
+	symbol.mod_idx = state.cur_mod
+	if copy[0] == 46 then
+		symbol.parent = state.cur_scope
+	else
+		symbol.parent = 0xffffffffffffffff
+		state.cur_scope = id
+	end
+	symbol.file = state.cur_file
+	symbol.line = line
+	symbol.order = state.parse_ord
+	state.parse_ord = state.parse_ord + 1
+	symbol.addr = 0
+	symbol.addr_def = 0
+	symbol.eval_st = 0
+	symbol.cache_lo = 0
+	symbol.cache_hi = 0
+	symbol.cache_flg = 0
+	symbol.obj_meta = 0
+	symbol.sym_size = 0
+	symbol.reg_idx = state.act_reg
+
+	_init_stmt(state, stmt, line)
+	stmt.kind = st.STMT_LABEL as u32
+	stmt.arg1 = id
+	stmt.arg2 = 0
+	return stmt, id as i64
+end
+
+export function ir_emit_align(state: *st.State, alignment: u64, line: u64): (*st.Stmt, i64)
+	if (state as u64 == 0) or (alignment == 0) or ((alignment & (alignment - 1)) ~= 0) then
+		return 0 as *st.Stmt, -1
+	end
+	local stmt, index = _alloc_stmt_slot(state)
+	if stmt as u64 == 0 then return 0 as *st.Stmt, -1 end
+	_init_stmt(state, stmt, line)
+	stmt.kind = st.STMT_ALIGN as u32
+	stmt.arg1 = alignment
+	stmt.arg2 = st.ALIGN_FILL_NOP
+	return stmt, index
+end
+
+export function ir_compute_cost_fact(state: *st.State, id: u64, fact: *IrCostFact): u64
+	if (state as u64 == 0) or (fact as u64 == 0) then return 0 end
+	local words = fact as *u64
+	local i: u64 = 0
+	while i < (sizeof(IrCostFact) / 8) as u64 do
+		words[i] = 0
+		i = i + 1
+	end
+	if (id >= state.sym_len) or (state.syms == 0) then return 0 end
+	local symbols = state.syms as *const st.Symbol
+	local symbol = &symbols[id]
+	local statements = state.stmts as *const st.Stmt
+	local length = state.stmt_len
+	if (state.act_reg as i64) >= 0 then
+		local active = _active_region(state)
+		if active as u64 == 0 then return 0 end
+		statements = active.stmts as *const st.Stmt
+		length = active.stmt_len
+	end
+	// Check both required tables before accumulating into the zeroed result.
+	if (length ~= 0) and (statements as u64 == 0) then return 0 end
+	if (state.frames_len ~= 0) and (state.frames_buf == 0) then return 0 end
+	fact.fn_sym_idx = id
+	i = 0
+	while i < length do
+		local stmt = &statements[i]
+		if stmt.scope == id then
+			fact.code_bytes = fact.code_bytes + stmt.size_b
+			if stmt.kind == (st.STMT_INSN as u32) then
+				fact.insn_count = fact.insn_count + 1
+			elseif stmt.kind == (st.STMT_LABEL as u32) then
+				fact.block_count = fact.block_count + 1
+			end
+			if stmt.mech_call ~= 0 then fact.call_count = fact.call_count + 1 end
+		end
+		i = i + 1
+	end
+	if (fact.block_count == 0) and (fact.insn_count ~= 0) then fact.block_count = 1 end
+	// Deliberate locals are not spills without explicit spill provenance.
+	fact.flags = IRCF_ZERO_SPILL
+	if fact.call_count == 0 then fact.flags = fact.flags | IRCF_LEAF end
+
+	i = 0
+	while i < state.frames_len do
+		local record = (state.frames_buf + i * _RF_SIZE) as *const u64
+		if record[_RF_SCOPE >> 3] == id then
+			fact.flags = fact.flags | IRCF_HAS_FRAME
+			local peak = record[_RF_FRSZ >> 3]
+			if peak > fact.stack_peak then fact.stack_peak = peak end
+			local bytes = record[_RF_LOCSZ >> 3]
+			if bytes > 0xffffffff then bytes = 0xffffffff end
+			if bytes > (fact.locals_bytes as u64) then fact.locals_bytes = bytes as u32 end
+			local saved = _popcnt64(record[_RF_GPMASK >> 3]) as u32
+			if saved > fact.saved_gp_count then fact.saved_gp_count = saved end
+		end
+		i = i + 1
+	end
+
+	if state.contracts ~= 0 then
+		local contracts = state.contracts as *const st.ContractDecl
+		i = 0
+		while i < state.contract_len do
+			local decl = &contracts[i]
+			if (decl.mod_idx == symbol.mod_idx) and (_cstr_eq(decl.sym_name as *const u8, symbol.name as *const u8) ~= 0) then
+				fact.flags = fact.flags | IRCF_HAS_CONTRACT
+				if (decl.flags & st.CT_FLG_HAS_SNET) ~= 0 then fact.stack_net = decl.stack_net as i64 end
+				break
+			end
+			i = i + 1
+		end
+	end
+	return 1
+end
+
+end
