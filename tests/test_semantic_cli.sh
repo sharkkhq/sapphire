@@ -355,12 +355,18 @@ assert by_nm["str"]["ok"] is False, by_nm["str"]
 PY
 ok
 
-# 8c. query symbol
+# 8c. query symbol (Hydro omits stack_max; also check an explicit bound)
 J_SYM="$("$KY" query symbol "$ROOT/std/ds/hashmap.asm" put --target sysv_x64 --check-unemitted --json)"
 python3 - "$J_SYM" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["module"] == "hashmap" and d["symbol"] == "put" and d["region"] == "text", d
+assert d["contract"]["stack_max"] == 0 and d["contract"]["stack_net"] == 0, d
+PY
+J_BOUND="$("$KY" query symbol "$ROOT/std/ds/lru.asm" get --target sysv_x64 --check-unemitted --json)"
+python3 - "$J_BOUND" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
 assert d["contract"]["stack_max"] == 96 and d["contract"]["stack_net"] == 0, d
 PY
 ok

@@ -183,7 +183,7 @@ else
 	contract open_cfg
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 448
 		stack_net 0
 	end
@@ -192,7 +192,7 @@ else
 	contract open
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 544
 		stack_net 0
 	end
@@ -210,7 +210,7 @@ else
 	contract put
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 320
 		stack_net 0
 	end
@@ -219,7 +219,7 @@ else
 	contract get
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 320
 		stack_net 0
 	end
@@ -228,7 +228,7 @@ else
 	contract remove
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 224
 		stack_net 0
 	end
@@ -246,7 +246,7 @@ else
 	contract compact
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 672
 		stack_net 0
 	end

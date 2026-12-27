@@ -1,0 +1,157 @@
+// Caller-backed, open-addressed u64 -> u64 map.
+module_version 1, 0, 0
+
+export const EMPTY: u64 = 0
+export const USED: u64 = 1
+export const TOMBSTONE: u64 = 2
+
+export struct HmEntry
+	key: u64
+	val: u64
+	state: u64
+end
+const assert(sizeof(HmEntry) == 24)
+
+export struct HashMap
+	entries: u64
+	cap_mask: u64
+	len: u64
+	tombstones: u64
+end
+const assert(sizeof(HashMap) == 32)
+
+region text, align=16
+
+// SplitMix64 finalizer.
+export function hash_u64(k: u64): u64
+	local z = (k ^ (k >> 30)) * 0xbf58476d1ce4e5b9
+	z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+	return z ^ (z >> 31)
+end
+
+// FNV-1a, including the offset basis for empty input.
+export function hash_bytes(ptr: *const u8, len: usize): u64
+	local hash: u64 = 0xcbf29ce484222325
+	local i: usize = 0
+	while i < len do
+		hash = (hash ^ (ptr[i] as u64)) * 0x100000001b3
+		i += 1
+	end
+	return hash
+end
+
+export function init(hm: *HashMap, entries: *HmEntry, cap_pow2: usize): bool
+	if (hm as usize) == 0 or (entries as usize) == 0 then return false end
+	if cap_pow2 < 2 or (cap_pow2 & (cap_pow2 - 1)) ~= 0 then return false end
+	hm.entries = entries as u64
+	hm.cap_mask = (cap_pow2 as u64) - 1
+	clear(hm)
+	return true
+end
+
+// Return the matching entry, or the first reusable slot on a miss. A full
+// table can have tombstones but no empty terminator, so probe at most once around.
+function _probe(hm: *const HashMap, key: u64): *HmEntry
+	local entries = hm.entries as *HmEntry
+	local mask = hm.cap_mask
+	local i = hash_u64(key) & mask
+	local remaining = mask + 1
+	local first = 0 as *HmEntry
+	while remaining ~= 0 do
+		local entry = &entries[i]
+		if entry.state == USED then
+			if entry.key == key then return entry end
+		else
+			if (first as usize) == 0 then first = entry end
+			if entry.state == EMPTY then break end
+		end
+		i = (i + 1) & mask
+		remaining -= 1
+	end
+	return first
+end
+
+export function get(hm: *const HashMap, key: u64): (u64, bool)
+	local entry = _probe(hm, key)
+	if (entry as usize) == 0 or entry.state ~= USED then return 0, false end
+	return entry.val, true
+end
+
+export function put(hm: *HashMap, key: u64, val: u64): (u64, bool)
+	local entry = _probe(hm, key)
+	if (entry as usize) == 0 then return 0, false end
+	local old: u64 = 0
+	if entry.state == USED then
+		old = entry.val
+	else
+		if entry.state == TOMBSTONE then hm.tombstones -= 1 end
+		entry.key = key
+		entry.state = USED
+		hm.len += 1
+	end
+	entry.val = val
+	return old, true
+end
+
+export function remove(hm: *HashMap, key: u64): (u64, bool)
+	local entry = _probe(hm, key)
+	if (entry as usize) == 0 or entry.state ~= USED then return 0, false end
+	entry.state = TOMBSTONE
+	hm.len -= 1
+	hm.tombstones += 1
+	return entry.val, true
+end
+
+export function clear(hm: *HashMap)
+	if (hm as usize) == 0 or hm.entries == 0 then return end
+	local entries = hm.entries as *HmEntry
+	local i: u64 = 0
+	while i < hm.cap_mask + 1 do
+		entries[i].state = EMPTY
+		i += 1
+	end
+	hm.len = 0
+	hm.tombstones = 0
+end
+
+export function next_entry(hm: *const HashMap, cursor: *usize, out_key: *u64, out_val: *u64): bool
+	if (hm as usize) == 0 or (cursor as usize) == 0 or hm.entries == 0 then return false end
+	local entries = hm.entries as *const HmEntry
+	local cap = hm.cap_mask + 1
+	local i = cursor[0] as u64
+	while i < cap do
+		if entries[i].state == USED then
+			if (out_key as usize) ~= 0 then out_key[0] = entries[i].key end
+			if (out_val as usize) ~= 0 then out_val[0] = entries[i].val end
+			cursor[0] = (i + 1) as usize
+			return true
+		end
+		i += 1
+	end
+	cursor[0] = cap as usize
+	return false
+end
+
+export function rehash(hm: *HashMap, new_entries: *HmEntry, new_cap: usize): bool
+	if (hm as usize) == 0 or hm.entries == 0 or (new_cap as u64) < hm.len then return false end
+	local old = hm.entries as *const HmEntry
+	local old_cap = hm.cap_mask + 1
+	local dest = new_entries as u64
+	local stride = sizeof(HmEntry) as u64
+	// Validate both half-open ranges before clearing any destination states.
+	if old_cap > (~(0 as u64) - hm.entries) / stride then return false end
+	if (new_cap as u64) > (~(0 as u64) - dest) / stride then return false end
+	if dest < hm.entries + old_cap * stride and hm.entries < dest + (new_cap as u64) * stride then return false end
+	if not init(hm, new_entries, new_cap) then return false end
+	local i: u64 = 0
+	while i < old_cap do
+		if old[i].state == USED then
+			local _, ok = put(hm, old[i].key, old[i].val)
+			if not ok then return false end
+		end
+		i += 1
+	end
+	return true
+end
+
+end

@@ -498,6 +498,16 @@ _start:
 			invoke exit_with
 		end
 
+		// The entry count fits but multiplying it by HmEntry.SIZE wraps to zero.
+		addr.near @a0, g_hm
+		addr.near @a1, g_hm_ent2
+		movi @a2, 0x2000000000000000
+		invoke hm.rehash
+		if r0 ~= 0 then
+			a0 = 24
+			invoke exit_with
+		end
+
 		// Rehash into 16-entry table -> tombstones == 0, len == 3, keys intact
 		addr.near @a0, g_hm
 		addr.near @a1, g_hm_ent2
