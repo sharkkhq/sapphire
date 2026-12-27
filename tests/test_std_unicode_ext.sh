@@ -2096,6 +2096,39 @@ _start:
 		movi @a1, 0
 		movi @a2, 264
 		invoke check_u32
+
+		// Unicode 17 additions not present in the legacy raw tables.
+		movi @a0, 0x16eb8
+		invoke ucase.to_lower
+		a0 = r0
+		movi @a1, 0x16ed3
+		movi @a2, 265
+		invoke check_u32
+		movi @a0, 0xa7cf
+		invoke ucase.to_upper
+		a0 = r0
+		movi @a1, 0xa7ce
+		movi @a2, 266
+		invoke check_u32
+		movi @a0, 0x1aeb
+		invoke unorm.ccc
+		a0 = r0
+		movi @a1, 234
+		movi @a2, 267
+		invoke check_u32
+		movi @a0, 0xa7f1
+		addr.near @a1, rw_out
+		movi @a2, 1
+		invoke unorm.decompose_compat
+		a0 = r0
+		movi @a1, 1
+		movi @a2, 268
+		invoke check_u32
+		addr.near @a0, rw_out
+		movi @a1, 0
+		movi @a2, 0x53
+		movi @a3, 269
+		invoke check_mem32
 		movi @a0, 0
 		invoke exit_with
 	end

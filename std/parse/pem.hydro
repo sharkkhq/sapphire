@@ -1,0 +1,342 @@
+// std/parse/pem.hydro — Layer 1: Freestanding Strict PEM Parser (RFC 7468)
+// Dependencies: std/enc/codec.asm (base64_decode only; zero OS/syscall, zero globals, 0 bytes on import)
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/enc/codec.asm" as codec
+
+export struct PemBlock
+	label_ptr: u64
+	label_len: u64
+	der_len:   u64
+	next_off:  u64
+end
+const assert(sizeof(PemBlock) == 32)
+const assert(offsetof(PemBlock, label_ptr) == 0)
+const assert(offsetof(PemBlock, label_len) == 8)
+const assert(offsetof(PemBlock, der_len) == 16)
+const assert(offsetof(PemBlock, next_off) == 24)
+
+export struct PemDecodeNextReq
+	src:     u64
+	len:     usize
+	dst_der: u64
+	dst_cap: usize
+	out:     u64
+end
+const assert(sizeof(PemDecodeNextReq) == 40)
+const assert(offsetof(PemDecodeNextReq, src) == 0)
+const assert(offsetof(PemDecodeNextReq, len) == 8)
+const assert(offsetof(PemDecodeNextReq, dst_der) == 16)
+const assert(offsetof(PemDecodeNextReq, dst_cap) == 24)
+const assert(offsetof(PemDecodeNextReq, out) == 32)
+
+export struct PemCertBundleReq
+	pem_ptr:   u64
+	pem_len:   usize
+	der_buf:   u64
+	der_cap:   usize
+	ders_out:  u64
+	lens_out:  u64
+	max_certs: usize
+end
+const assert(sizeof(PemCertBundleReq) == 56)
+const assert(offsetof(PemCertBundleReq, pem_ptr) == 0)
+const assert(offsetof(PemCertBundleReq, pem_len) == 8)
+const assert(offsetof(PemCertBundleReq, der_buf) == 16)
+const assert(offsetof(PemCertBundleReq, der_cap) == 24)
+const assert(offsetof(PemCertBundleReq, ders_out) == 32)
+const assert(offsetof(PemCertBundleReq, lens_out) == 40)
+const assert(offsetof(PemCertBundleReq, max_certs) == 48)
+
+region text, align=16
+
+// Check ptr[0..5) == "-----"
+function _is_5dashes(p: *const u8): bool
+	local i: usize = 0
+	while i < 5 do
+		if p[i] ~= 45 then return false end
+		i += 1
+	end
+	return true
+end
+
+// Check ptr[0..11) == "-----BEGIN "
+function _is_begin_pfx(p: *const u8): bool
+	if not _is_5dashes(p) then return false end
+	if p[5] ~= 66 then return false end // 'B'
+	if p[6] ~= 69 then return false end // 'E'
+	if p[7] ~= 71 then return false end // 'G'
+	if p[8] ~= 73 then return false end // 'I'
+	if p[9] ~= 78 then return false end // 'N'
+	return p[10] == 32 // ' '
+end
+
+// Check ptr[0..9) == "-----END "
+function _is_end_pfx(p: *const u8): bool
+	if not _is_5dashes(p) then return false end
+	if p[5] ~= 69 then return false end // 'E'
+	if p[6] ~= 78 then return false end // 'N'
+	if p[7] ~= 68 then return false end // 'D'
+	return p[8] == 32 // ' '
+end
+
+// Exact byte equality a[0..len) == b[0..len)
+function _memeq(a: *const u8, b: *const u8, len: usize): bool
+	local i: usize = 0
+	while i < len do
+		if a[i] ~= b[i] then return false end
+		i += 1
+	end
+	return true
+end
+
+// Check ptr[0..11) == "CERTIFICATE"
+function _is_cert_label(p: *const u8): bool
+	if p[0] ~= 67 then return false end // 'C'
+	if p[1] ~= 69 then return false end // 'E'
+	if p[2] ~= 82 then return false end // 'R'
+	if p[3] ~= 84 then return false end // 'T'
+	if p[4] ~= 73 then return false end // 'I'
+	if p[5] ~= 70 then return false end // 'F'
+	if p[6] ~= 73 then return false end // 'I'
+	if p[7] ~= 67 then return false end // 'C'
+	if p[8] ~= 65 then return false end // 'A'
+	if p[9] ~= 84 then return false end // 'T'
+	return p[10] == 69 // 'E'
+end
+
+// Decode next PEM block described by PemDecodeNextReq -> true on success, false on error/EOF
+export function decode_next_desc(req: *const PemDecodeNextReq): bool
+	if (req as usize) == 0 then return false end
+	if req.src == 0 then return false end
+	if req.out == 0 then return false end
+	if req.dst_der == 0 and req.dst_cap ~= 0 then return false end
+
+	local src = req.src as *const u8
+	local len: usize = req.len
+	local dst_der: u64 = req.dst_der
+	local dst_cap: usize = req.dst_cap
+	local out = req.out as *PemBlock
+
+	local label_ptr: u64 = 0
+	local label_len: usize = 0
+
+	// Phase 1: Scan line-by-line for "-----BEGIN <LABEL>-----"
+	local pos: usize = 0
+	while pos < len do
+		if len - pos >= 17 and _is_begin_pfx(&src[pos]) then
+			local scan: usize = pos + 11
+			while scan < len do
+				local c = src[scan]
+				if c == 13 or c == 10 then break end
+				if c == 45 and len - scan >= 5 and _is_5dashes(&src[scan]) then
+					break
+				end
+				scan += 1
+			end
+
+			if scan > pos + 11 and len - scan >= 5 and _is_5dashes(&src[scan]) then
+				label_ptr = req.src + ((pos + 11) as u64)
+				label_len = scan - (pos + 11)
+				scan += 5
+				while scan < len and (src[scan] == 32 or src[scan] == 9) do
+					scan += 1
+				end
+
+				local eol_ok = false
+				if scan < len then
+					if src[scan] == 13 then
+						scan += 1
+						if scan < len and src[scan] == 10 then
+							scan += 1
+						end
+						eol_ok = true
+					elseif src[scan] == 10 then
+						scan += 1
+						eol_ok = true
+					end
+				end
+
+				if eol_ok then
+					pos = scan
+					break
+				else
+					label_len = 0
+				end
+			end
+		end
+
+		// Skip to byte after next '\n' (or EOF)
+		while pos < len do
+			local c = src[pos]
+			pos += 1
+			if c == 10 then break end
+		end
+	end
+
+	if label_len == 0 then return false end
+
+	// Phase 2: Stream Base64 quartets via codec.base64_decode until "-----END <LABEL>-----"
+	local der_len: usize = 0
+	local qlen: usize = 0
+	local at_bol = true
+	local saw_pad = false
+	local status: u32 = 0 // 0 = running, 1 = done ok, 2 = error
+	local qbuf: [4]u8
+
+	while pos < len do
+		local c = src[pos]
+		if at_bol and c == 45 then
+			if len - pos < label_len + 14 then
+				status = 2
+				break
+			end
+			if not _is_end_pfx(&src[pos]) then
+				status = 2
+				break
+			end
+			if not _memeq(&src[pos + 9], label_ptr as *const u8, label_len) then
+				status = 2
+				break
+			end
+			if not _is_5dashes(&src[pos + 9 + label_len]) then
+				status = 2
+				break
+			end
+
+			pos += 14 + label_len
+			while pos < len and (src[pos] == 32 or src[pos] == 9) do
+				pos += 1
+			end
+
+			if pos < len then
+				if src[pos] == 13 then
+					pos += 1
+					if pos < len and src[pos] == 10 then
+						pos += 1
+					end
+				elseif src[pos] == 10 then
+					pos += 1
+				else
+					status = 2
+					break
+				end
+			end
+
+			if qlen ~= 0 then
+				status = 2
+				break
+			end
+
+			status = 1
+			break
+		end
+
+		pos += 1
+
+		if c == 10 then
+			at_bol = true
+		elseif c == 13 then
+			// Whitespace; leave at_bol unchanged
+		elseif c == 32 or c == 9 then
+			at_bol = false
+		else
+			at_bol = false
+			if saw_pad then
+				status = 2
+				break
+			end
+			qbuf[qlen] = c
+			qlen += 1
+			if qlen == 4 then
+				local dst_p = (dst_der + (der_len as u64)) as *u8
+				local n, ok = codec.base64_decode(&qbuf[0], 4, dst_p, dst_cap - der_len)
+				if not ok then
+					status = 2
+					break
+				end
+				der_len += n
+				if n < 3 then
+					saw_pad = true
+				end
+				qlen = 0
+			end
+		end
+	end
+
+	if status == 1 then
+		out.label_ptr = label_ptr
+		out.label_len = label_len as u64
+		out.der_len = der_len as u64
+		out.next_off = pos as u64
+		return true
+	end
+	return false
+end
+
+// 5-arg convenience wrapper; delegates to decode_next_desc
+export function decode_next(src: *const u8, len: usize, dst_der: *u8, dst_cap: usize, out: *PemBlock): bool
+	local req: PemDecodeNextReq
+	req.src = src as u64
+	req.len = len
+	req.dst_der = dst_der as u64
+	req.dst_cap = dst_cap
+	req.out = out as u64
+	return decode_next_desc(&req)
+end
+
+// Decode all "CERTIFICATE" PEM blocks from req->pem_ptr[0..req->pem_len) into req->der_buf
+export function decode_cert_bundle(req: *const PemCertBundleReq): usize
+	if (req as usize) == 0 then return 0 end
+	if req.pem_ptr == 0 or req.pem_len == 0 then return 0 end
+	if req.der_buf == 0 or req.der_cap == 0 then return 0 end
+	if req.ders_out == 0 or req.lens_out == 0 or req.max_certs == 0 then return 0 end
+
+	local pem_len: usize = req.pem_len
+	local der_dst: u64 = req.der_buf
+	local der_rem: usize = req.der_cap
+	local ders_out = req.ders_out as *u64
+	local lens_out = req.lens_out as *u64
+	local max_certs: usize = req.max_certs
+
+	local count: usize = 0
+	local off: usize = 0
+	local pblk: PemBlock
+	local dreq: PemDecodeNextReq
+
+	while off < pem_len do
+		if count >= max_certs then break end
+		if der_rem == 0 then break end
+
+		dreq.src = req.pem_ptr + (off as u64)
+		dreq.len = pem_len - off
+		dreq.dst_der = der_dst
+		dreq.dst_cap = der_rem
+		dreq.out = (&pblk) as u64
+
+		if not decode_next_desc(&dreq) then break end
+		if pblk.next_off == 0 then break end
+		off += pblk.next_off as usize
+
+		if pblk.label_len == 11 and _is_cert_label(pblk.label_ptr as *const u8) then
+			local dlen: usize = pblk.der_len as usize
+			if dlen ~= 0 then
+				if dlen <= der_rem then
+					ders_out[count] = der_dst
+					lens_out[count] = pblk.der_len
+					der_dst += pblk.der_len
+					der_rem -= dlen
+					count += 1
+				else
+					break
+				end
+			end
+		end
+	end
+
+	return count
+end
+
+end

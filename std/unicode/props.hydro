@@ -1,0 +1,134 @@
+// Unicode 17.0.0 property escapes. Range lengths are byte counts, not pair counts.
+module_version 1, 0, 0
+
+export const UPROP_COUNT: u32 = 1714
+export const UPROP_STR_COUNT: u32 = 7
+export const UPROP_BE_RANGES_LEN: u32 = 173
+
+region rodata, align=4
+	asm [=[
+	include once "props_data.inc"
+	assert UPROP_COUNT == props_data.UPROP_COUNT
+	assert UPROP_STR_COUNT == props_data.UPROP_STR_COUNT
+	assert UPROP_BE_RANGES_LEN == props_data.UPROP_BE_RANGES_LEN
+]=]
+end
+
+struct Property
+	name_offset: u32
+	name_length: u16
+	blob_length: u16
+	blob_offset: u32
+end
+const assert(sizeof(Property) == 12)
+
+struct StringProperty
+	name_offset: u32
+	name_length: u32
+	blob_offset: u32
+	tagged_length: u32
+end
+const assert(sizeof(StringProperty) == 16)
+
+region text, align=16
+
+export function lookup(name: *const u8, name_len: u32): (*const u8, u32)
+	if name == nil or name_len == 0 then return nil, 0 end
+	local entries: *const Property = nil
+	local names: *const u8 = nil
+	local blobs: *const u8 = nil
+	asm portable (out(records = entries @ abi.ret0, keys = names @ abi.t0, data = blobs @ abi.t1), clobber()) [=[
+		addr @records, props_data._props_table
+		addr @keys, props_data._props_names
+		addr @data, props_data._props_blobs
+	]=]
+	local lo: u32 = 0
+	local hi = UPROP_COUNT
+	while lo < hi do
+		local mid = (lo + hi) >> 1
+		local entry = &entries[mid]
+		local key = &names[entry.name_offset]
+		local length = entry.name_length as u32
+		local i: u32 = 0
+		while i < name_len and i < length and name[i] == key[i] do
+			i += 1
+		end
+		if i == name_len and i == length then
+			return &blobs[entry.blob_offset], entry.blob_length as u32
+		end
+		if i == name_len or (i < length and name[i] < key[i]) then
+			hi = mid
+		else
+			lo = mid + 1
+		end
+	end
+	return nil, 0
+end
+
+export function lookup_strings(name: *const u8, name_len: u32): (*const u8, u32)
+	if name == nil or name_len == 0 then return nil, 0 end
+	local entries: *const StringProperty = nil
+	local names: *const u8 = nil
+	local blobs: *const u8 = nil
+	asm portable (out(records = entries @ abi.ret0, keys = names @ abi.t0, data = blobs @ abi.t1), clobber()) [=[
+		addr @records, props_data._props_str_table
+		addr @keys, props_data._props_str_names
+		addr @data, props_data._props_str_blobs
+	]=]
+	local index: u32 = 0
+	while index < UPROP_STR_COUNT do
+		local entry = &entries[index]
+		if name_len == entry.name_length then
+			local key = &names[entry.name_offset]
+			local i: u32 = 0
+			while i < name_len and name[i] == key[i] do
+				i += 1
+			end
+			if i == name_len then return &blobs[entry.blob_offset], entry.tagged_length end
+		end
+		index += 1
+	end
+	return nil, 0
+end
+
+export function basic_emoji_ranges(): (*const u8, u32)
+	local ranges: *const u8 = nil
+	asm portable (out(data = ranges @ abi.ret0), clobber()) [=[
+		addr @data, props_data._props_be_ranges
+	]=]
+	return ranges, UPROP_BE_RANGES_LEN
+end
+
+// The table format uses at most four ULEB128 bytes per delta or span.
+function _uleb_next(blob: *const u8, start: u32, count: u32): (u64, u32)
+	local pos = start
+	local value: u64 = 0
+	local shift: u64 = 0
+	while pos < count and shift < 28 do
+		local octet = blob[pos] as u64
+		pos += 1
+		value |= (octet & 127) << shift
+		if octet < 128 then break end
+		shift += 7
+	end
+	return value, pos
+end
+
+export function contains(blob: *const u8, count: u32, cp: u32): bool
+	if blob == nil then return false end
+	local pos: u32 = 0
+	local hi: u64 = 0
+	while pos < count do
+		local delta, next = _uleb_next(blob, pos, count)
+		if next == count then return false end
+		local lo = hi + delta
+		if (cp as u64) < lo then return false end
+		local span, after = _uleb_next(blob, next, count)
+		hi = lo + span
+		if (cp as u64) <= hi then return true end
+		pos = after
+	end
+	return false
+end
+
+end
