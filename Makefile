@@ -41,17 +41,17 @@ sapphire: bootstrap/sapphire $(SRC_ASM) std/abi/*.asm std/exe/*.asm std/os/vm.as
 ifeq ($(HOST_ABI),darwin_a64)
 	@rm -rf .sapphire_stage1 .sapphire_stage2
 	@mkdir -p .sapphire_stage1 .sapphire_stage2
-	./bootstrap/sapphire build --target $(HOST_ABI) --sign-macho src/sapphire.asm -o .sapphire_stage1/sapphire
+	./bootstrap/sapphire build --no-cache --no-legacy-hydro-text --target $(HOST_ABI) --sign-macho src/sapphire.asm -o .sapphire_stage1/sapphire
 	chmod +x .sapphire_stage1/sapphire
-	./.sapphire_stage1/sapphire build --target $(HOST_ABI) --sign-macho src/sapphire.asm -o .sapphire_stage2/sapphire
+	./.sapphire_stage1/sapphire build --no-cache --no-legacy-hydro-text --target $(HOST_ABI) --sign-macho src/sapphire.asm -o .sapphire_stage2/sapphire
 	cmp .sapphire_stage1/sapphire .sapphire_stage2/sapphire
 	chmod +x .sapphire_stage2/sapphire
 	mv -f .sapphire_stage2/sapphire $@
 	rm -rf .sapphire_stage1 .sapphire_stage2
 else
-	./bootstrap/sapphire build --target $(HOST_ABI) src/sapphire.asm -o sapphire.s1
+	./bootstrap/sapphire build --no-cache --no-legacy-hydro-text --target $(HOST_ABI) src/sapphire.asm -o sapphire.s1
 	chmod +x sapphire.s1
-	./sapphire.s1 build --target $(HOST_ABI) src/sapphire.asm -o $@.s2
+	./sapphire.s1 build --no-cache --no-legacy-hydro-text --target $(HOST_ABI) src/sapphire.asm -o $@.s2
 	chmod +x $@.s2
 	cmp sapphire.s1 $@.s2
 	mv -f $@.s2 $@

@@ -33,7 +33,7 @@ for src in src/sapphire_exe.asm tools/hydro/hydro_exe.asm; do
 		# direct-match-dispatch is an orthogonal style advisor already present in src/*.asm.
 		rc=0
 		check_out="$("$SAPPHIRE" check --target "$tgt" --emit exe --contracts --failures-only -H direct-match-dispatch "$src" 2>&1)" || rc=$?
-		if [ "$rc" -ne 0 ] || ! printf '%s\n' "$check_out" | grep -qE '^# check summary: [0-9]+ proven, 0 violated, 0 unproven, 0 findings$'; then
+		if [ "$rc" -ne 0 ] || ! printf '%s\n' "$check_out" | grep -qE '^# check summary: [1-9][0-9]* proven, 0 violated, 0 unproven, 0 findings$'; then
 			printf '%s\n' "$check_out"
 			echo "FAIL: contracts failed for $src ($tgt) (rc=$rc)"
 			exit 1

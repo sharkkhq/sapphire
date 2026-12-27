@@ -66,6 +66,10 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "rodata",
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [],
       "emitted_in": [
@@ -80,6 +84,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 297,
+      "missing_regions": [],
       "path": "src/abi_profiles.hydro",
       "root_aliases": [
         "profiles"
@@ -284,6 +289,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [
         "src/state.asm",
@@ -299,6 +307,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 595,
+      "missing_regions": [],
       "path": "src/compiler/ir/builder.hydro",
       "root_aliases": [
         "ir_builder"
@@ -420,6 +429,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [],
       "emitted_in": [
@@ -433,6 +445,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 113,
+      "missing_regions": [],
       "path": "src/compiler/ir/mod_iface_core.hydro",
       "root_aliases": [
         "mod_iface_core"
@@ -450,13 +463,16 @@
       "imported_in": [],
       "justification": "Stateful linear-scan register allocator mutating SemIR virtual registers.",
       "kind": "asm",
-      "lines": 1416,
+      "lines": 1427,
       "path": "src/compiler/ir/regalloc.asm",
       "root_aliases": [],
       "wired_ok": true
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [
         "src/compiler/ir/builder.hydro",
@@ -472,7 +488,8 @@
       ],
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
-      "lines": 365,
+      "lines": 366,
+      "missing_regions": [],
       "path": "src/compiler/ir/regalloc_policy.hydro",
       "root_aliases": [
         "regalloc_policy"
@@ -492,13 +509,16 @@
       "imported_in": [],
       "justification": "Stateful SemIR structural/type verification pass over `ST_*` arenas.",
       "kind": "asm",
-      "lines": 98,
+      "lines": 99,
       "path": "src/compiler/ir/verify.asm",
       "root_aliases": [],
       "wired_ok": true
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [
         "src/compiler/ir/builder.hydro",
@@ -515,7 +535,8 @@
       ],
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
-      "lines": 279,
+      "lines": 330,
+      "missing_regions": [],
       "path": "src/compiler/ir/verify_core.hydro",
       "root_aliases": [
         "verify_core"
@@ -560,6 +581,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [
         "src/state.asm"
@@ -574,7 +598,8 @@
       ],
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
-      "lines": 164,
+      "lines": 152,
+      "missing_regions": [],
       "path": "src/compiler/machine/opt_facts_core.hydro",
       "root_aliases": [
         "opt_facts_core"
@@ -747,6 +772,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [],
       "emitted_in": [
@@ -761,6 +789,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 392,
+      "missing_regions": [],
       "path": "src/compiler/syntax/ext_policy.hydro",
       "root_aliases": [
         "ext_policy"
@@ -785,6 +814,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [],
       "emitted_in": [
@@ -799,6 +831,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 311,
+      "missing_regions": [],
       "path": "src/compiler/verify/alias_policy.hydro",
       "root_aliases": [
         "alias_policy"
@@ -995,7 +1028,16 @@
         "src/x86_dis.asm",
         "src/x86_enc.asm",
         "src/x86_simd.asm",
-        "src/x86_x87.asm"
+        "src/x86_x87.asm",
+        "tools/hydro/defs.asm",
+        "tools/hydro/emit.asm",
+        "tools/hydro/fmt.asm",
+        "tools/hydro/frontend.asm",
+        "tools/hydro/interop.asm",
+        "tools/hydro/lexer.asm",
+        "tools/hydro/parser.asm",
+        "tools/hydro/sema.asm",
+        "tools/hydro/shader.asm"
       ],
       "emitted_in": [],
       "exact_ops": [
@@ -1348,6 +1390,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [],
       "emitted_in": [
@@ -1362,6 +1407,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 448,
+      "missing_regions": [],
       "path": "src/host/cache_policy.hydro",
       "root_aliases": [
         "cache_policy"
@@ -1372,7 +1418,8 @@
       "category": "stateful_compiler_pass",
       "delegates_to": [],
       "dependencies": [
-        "src/state.asm"
+        "src/state.asm",
+        "tools/hydro/defs.asm"
       ],
       "emitted_in": [],
       "exact_ops": [
@@ -1408,7 +1455,9 @@
     {
       "category": "host_os_caps",
       "delegates_to": [],
-      "dependencies": [],
+      "dependencies": [
+        "tools/hydro/sys_common.asm"
+      ],
       "emitted_in": [],
       "exact_ops": [
         "pinned_state",
@@ -1464,6 +1513,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [],
       "emitted_in": [
@@ -1478,6 +1530,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 426,
+      "missing_regions": [],
       "path": "src/host/plan_policy.hydro",
       "root_aliases": [
         "plan_policy"
@@ -1486,6 +1539,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [],
       "emitted_in": [
@@ -1498,6 +1554,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 742,
+      "missing_regions": [],
       "path": "src/ieee.hydro",
       "root_aliases": [
         "ieee"
@@ -1577,6 +1634,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [],
       "emitted_in": [
@@ -1591,6 +1651,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 520,
+      "missing_regions": [],
       "path": "src/macho_sign_core.hydro",
       "root_aliases": [
         "macho_sign_core"
@@ -1646,7 +1707,10 @@
         "src/state.asm",
         "src/state_aliases.asm",
         "src/sys.asm",
-        "std/os/vm.asm"
+        "std/os/vm.asm",
+        "tools/hydro/defs.asm",
+        "tools/hydro/emit.asm",
+        "tools/hydro/shader.asm"
       ],
       "emitted_in": [],
       "exact_ops": [
@@ -1670,7 +1734,10 @@
         "src/os_ruby.asm",
         "src/shader.asm",
         "src/state.asm",
-        "src/state_aliases.asm"
+        "src/state_aliases.asm",
+        "tools/hydro/defs.asm",
+        "tools/hydro/emit.asm",
+        "tools/hydro/shader.asm"
       ],
       "emitted_in": [],
       "exact_ops": [
@@ -1703,6 +1770,9 @@
     },
     {
       "category": "hydro_canonical",
+      "declared_regions": [
+        "text"
+      ],
       "delegates_to": [],
       "dependencies": [],
       "emitted_in": [
@@ -1716,6 +1786,7 @@
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
       "lines": 281,
+      "missing_regions": [],
       "path": "src/scan_common.hydro",
       "root_aliases": [
         "scan_common"
@@ -1911,7 +1982,7 @@
       "imported_in": [],
       "justification": "Shared host IO/formatting glue and pinned-`state` output buffer primitives.",
       "kind": "asm",
-      "lines": 675,
+      "lines": 511,
       "path": "src/sys_common.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2105,7 +2176,7 @@
   "forbidden_cross_domain_edges": [],
   "summary": {
     "asm_remaining_count": 93,
-    "asm_remaining_lines": 461380,
+    "asm_remaining_lines": 461228,
     "category_counts": {
       "composition_root_boot": 3,
       "embedded_solver_snapshot": 1,
@@ -2119,25 +2190,26 @@
     "category_lines": {
       "composition_root_boot": 323,
       "embedded_solver_snapshot": 147251,
-      "host_os_caps": 10639,
-      "hydro_canonical": 4933,
+      "host_os_caps": 10475,
+      "hydro_canonical": 4973,
       "isa_exact_codec": 70094,
       "object_exe_emit": 27919,
       "shared_layout_abi": 4621,
-      "stateful_compiler_pass": 200533
+      "stateful_compiler_pass": 200545
     },
     "cycle_count": 0,
     "forbidden_cross_domain_edge_count": 0,
     "generated_asm_companions": [],
-    "graph_edges_total": 1418,
+    "graph_edges_total": 1499,
     "graph_nodes_by_domain": {
       "src": 106,
-      "std": 649,
+      "std": 651,
+      "tools_hydro": 32,
       "unown": 10
     },
-    "graph_nodes_total": 765,
+    "graph_nodes_total": 799,
     "hydro_canonical_count": 13,
-    "hydro_canonical_lines": 4933,
+    "hydro_canonical_lines": 4973,
     "stale_manifest_entries": [],
     "total_src_files": 106,
     "unclassified_asm": [],
