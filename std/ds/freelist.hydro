@@ -1,0 +1,136 @@
+// Sorted, disjoint half-open extents in caller-owned storage.
+module_version 1, 0, 0
+
+export struct Extent
+	base: u64
+	size: u64
+end
+const assert(sizeof(Extent) == 16)
+const assert(alignof(Extent) == 8)
+
+export struct FreeList
+	extents: *Extent
+	cap: u64
+	count: u64
+	avail: u64
+end
+const assert(sizeof(FreeList) == 32)
+const assert(alignof(FreeList) == 8)
+
+region text, align=16
+
+export function init(fl: *FreeList, extents: *Extent, cap: usize)
+	fl.extents = extents
+	fl.cap = cap as u64
+	fl.count = 0
+	fl.avail = 0
+end
+
+export function available(fl: *const FreeList): u64
+	return fl.avail
+end
+
+export function extent_count(fl: *const FreeList): usize
+	return fl.count as usize
+end
+
+function _erase(fl: *FreeList, index: u64)
+	local items = fl.extents
+	local i = index + 1
+	while i < fl.count do
+		items[i - 1].base = items[i].base
+		items[i - 1].size = items[i].size
+		i += 1
+	end
+	fl.count -= 1
+end
+
+function _insert(fl: *FreeList, index: u64, base: u64, size: u64): bool
+	if fl.count >= fl.cap then return false end
+	local items = fl.extents
+	local i = fl.count
+	while i > index do
+		items[i].base = items[i - 1].base
+		items[i].size = items[i - 1].size
+		i -= 1
+	end
+	items[index].base = base
+	items[index].size = size
+	fl.count += 1
+	return true
+end
+
+export function free(fl: *FreeList, base: u64, size: u64): bool
+	local limit = base + size
+	if (fl as usize) == 0 or limit <= base or (fl.extents as usize) == 0 then return false end
+	local items = fl.extents
+	local i: u64 = 0
+	while i < fl.count and items[i].base < base do i += 1 end
+
+	// Check both neighbors before changing either, even when the list is full.
+	local left = false
+	if i > 0 then
+		local prior_end = items[i - 1].base + items[i - 1].size
+		if prior_end > base then return false end
+		left = prior_end == base
+	end
+	local right = false
+	if i < fl.count then
+		if limit > items[i].base then return false end
+		right = limit == items[i].base
+	end
+	if left then
+		items[i - 1].size += size
+		if right then
+			items[i - 1].size += items[i].size
+			_erase(fl, i)
+		end
+	elseif right then
+		items[i].base = base
+		items[i].size += size
+	elseif not _insert(fl, i, base, size) then
+		return false
+	end
+	fl.avail += size
+	return true
+end
+
+// First fit below an exclusive limit. Zero means no alignment or limit constraint.
+export function alloc(fl: *FreeList, size: u64, align: u64, max_addr: u64): (u64, bool)
+	if (fl as usize) == 0 or size == 0 or size > fl.avail then return 0, false end
+	local mask: u64 = 0
+	if align ~= 0 then mask = align - 1 end
+	if (align & mask) ~= 0 then return 0, false end
+	local items = fl.extents
+	local i: u64 = 0
+	while i < fl.count do
+		local base = items[i].base
+		local limit = base + items[i].size
+		local aligned = (base + mask) & ~mask
+		if aligned < base or (max_addr ~= 0 and aligned >= max_addr) then break end
+		local finish = aligned + size
+		if finish > aligned and finish <= limit and (max_addr == 0 or finish <= max_addr) then
+			if aligned == base then
+				if finish == limit then
+					_erase(fl, i)
+				else
+					items[i].base = finish
+					items[i].size = limit - finish
+				end
+			else
+				// If a split needs unavailable storage, try the next extent intact.
+				if finish < limit and not _insert(fl, i + 1, finish, limit - finish) then
+					i += 1
+					continue
+				end
+				items[i].size = aligned - base
+			end
+			fl.avail -= size
+			return aligned, true
+		end
+		i += 1
+	end
+	return 0, false
+end
+
+end

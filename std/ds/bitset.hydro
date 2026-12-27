@@ -1,0 +1,165 @@
+// Caller-backed bitset with a cached population count.
+module_version 1, 0, 0
+
+export struct Bitset
+	words: *u64
+	bit_count: u64
+	word_count: u64
+	set_count: u64
+end
+const assert(sizeof(Bitset) == 32)
+const assert(alignof(Bitset) == 8)
+
+region text, align=16
+
+export function init(bs: *Bitset, words: *u64, bit_count: usize): bool
+	if (bs as usize) == 0 or (bit_count ~= 0 and (words as usize) == 0) then return false end
+	bs.words = words
+	bs.bit_count = bit_count as u64
+	bs.word_count = 0
+	if bit_count ~= 0 then bs.word_count = (((bit_count as u64) - 1) >> 6) + 1 end
+	clear_all(bs)
+	return true
+end
+
+export function clear_all(bs: *Bitset)
+	bs.set_count = 0
+	local i: u64 = 0
+	while i < bs.word_count do
+		bs.words[i] = 0
+		i += 1
+	end
+end
+
+export function test(bs: *const Bitset, idx: usize): bool
+	if (idx as u64) >= bs.bit_count then return false end
+	return ((bs.words[idx >> 6] >> ((idx as u64) & 63)) & 1) ~= 0
+end
+
+// Both mutations return the old bit, or false outside the bitset.
+export function set(bs: *Bitset, idx: usize): bool
+	if (idx as u64) >= bs.bit_count then return false end
+	local i = idx >> 6
+	local mask = (1 as u64) << ((idx as u64) & 63)
+	if (bs.words[i] & mask) ~= 0 then return true end
+	bs.words[i] |= mask
+	bs.set_count += 1
+	return false
+end
+
+export function clear(bs: *Bitset, idx: usize): bool
+	if (idx as u64) >= bs.bit_count then return false end
+	local i = idx >> 6
+	local mask = (1 as u64) << ((idx as u64) & 63)
+	if (bs.words[i] & mask) == 0 then return false end
+	bs.words[i] &= ~mask
+	bs.set_count -= 1
+	return true
+end
+
+export function popcount(bs: *const Bitset): usize
+	return bs.set_count as usize
+end
+
+export function find_next_set(bs: *const Bitset, start_idx: usize): isize
+	if (start_idx as u64) >= bs.bit_count then return -1 end
+	local i = (start_idx as u64) >> 6
+	local mask = ~(0 as u64) << ((start_idx as u64) & 63)
+	while i < bs.word_count do
+		local word = bs.words[i] & mask
+		if word ~= 0 then
+			local idx = (i << 6) + ctz64(word)
+			if idx < bs.bit_count then return idx as isize end
+			break
+		end
+		mask = ~(0 as u64)
+		i += 1
+	end
+	return -1
+end
+
+export function alloc_first_zero(bs: *Bitset): isize
+	if bs.set_count >= bs.bit_count then return -1 end
+	local i: u64 = 0
+	while i < bs.word_count do
+		local free = ~bs.words[i]
+		if free ~= 0 then
+			local idx = (i << 6) + ctz64(free)
+			if idx >= bs.bit_count then break end
+			bs.words[i] |= free & (0 - free)
+			bs.set_count += 1
+			return idx as isize
+		end
+		i += 1
+	end
+	return -1
+end
+
+export function alloc_run(bs: *Bitset, run_len: usize): isize
+	local size = run_len as u64
+	if size == 0 or size > bs.bit_count or size > bs.bit_count - bs.set_count then return -1 end
+	// Each occupied bit rules out every candidate through that bit. Carry the
+	// first possible start across word boundaries, including all-zero words.
+	local start: u64 = 0
+	local i: u64 = 0
+	while i < bs.word_count do
+		local base = i << 6
+		local word = bs.words[i]
+		if word == ~(0 as u64) then
+			start = base + 64
+		else
+			while word ~= 0 do
+				local used = base + ctz64(word)
+				if used - start >= size then break end
+				start = used + 1
+				word = clear_lowest_bit64(word)
+			end
+			local valid = bs.bit_count - base
+			if valid > 64 then valid = 64 end
+			if start <= base + valid and base + valid - start >= size then
+				local pos = start
+				local remaining = size
+				while remaining ~= 0 do
+					local offset = pos & 63
+					local chunk: u64 = 64 - offset
+					if chunk > remaining then chunk = remaining end
+					local mask = ~(0 as u64) >> (64 - chunk)
+					bs.words[pos >> 6] |= mask << offset
+					pos += chunk
+					remaining -= chunk
+				end
+				bs.set_count += size
+				return start as isize
+			end
+		end
+		i += 1
+	end
+	return -1
+end
+
+export function free_run(bs: *Bitset, start_idx: usize, run_len: usize)
+	local pos = start_idx as u64
+	local remaining = run_len as u64
+	if remaining == 0 or pos >= bs.bit_count then return end
+	if remaining > bs.bit_count - pos then remaining = bs.bit_count - pos end
+	local cleared: u64 = 0
+	while remaining ~= 0 do
+		local offset = pos & 63
+		local chunk: u64 = 64 - offset
+		if chunk > remaining then chunk = remaining end
+		local mask = (~(0 as u64) >> (64 - chunk)) << offset
+		local removed = bs.words[pos >> 6] & mask
+		if removed ~= 0 then
+			bs.words[pos >> 6] &= ~mask
+			while removed ~= 0 do
+				removed = clear_lowest_bit64(removed)
+				cleared += 1
+			end
+		end
+		pos += chunk
+		remaining -= chunk
+	end
+	bs.set_count -= cleared
+end
+
+end

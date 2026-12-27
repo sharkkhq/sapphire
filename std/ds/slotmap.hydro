@@ -1,0 +1,114 @@
+// Caller-backed slot map. Handles pack generation:index; generation zero is invalid.
+module_version 1, 0, 0
+
+export const INVALID_HANDLE: u64 = 0
+export const NONE: u32 = 0xffffffff
+
+export struct SlotEntry
+	val: u64 // Next free index when unoccupied.
+	gen: u32
+	occupied: u32
+end
+const assert(sizeof(SlotEntry) == 16)
+const assert(alignof(SlotEntry) == 8)
+
+export struct SlotMap
+	entries: u64
+	cap: u32
+	len: u32
+	free_head: u32
+	_pad: u32
+end
+const assert(sizeof(SlotMap) == 24)
+const assert(alignof(SlotMap) == 8)
+
+region text, align=16
+
+function _invalidate(entry: *SlotEntry)
+	entry.gen += 1
+	if entry.gen == 0 then entry.gen = 1 end
+	entry.occupied = 0
+end
+
+function _reset(entries: *SlotEntry, cap: u32, fresh: bool)
+	local i: u32 = 0
+	while i < cap do
+		if fresh then
+			entries[i].gen = 1
+			entries[i].occupied = 0
+		elseif entries[i].occupied ~= 0 then
+			_invalidate(&entries[i])
+		end
+		local next = i + 1
+		if next == cap then next = NONE end
+		entries[i].val = next as u64
+		i += 1
+	end
+end
+
+export function init(sm: *SlotMap, entries: *SlotEntry, cap: u32): bool
+	if (sm as usize) == 0 or (entries as usize) == 0 or cap == 0 or cap == NONE then return false end
+	_reset(entries, cap, true)
+	sm.entries = entries as u64
+	sm.cap = cap
+	sm.len = 0
+	sm.free_head = 0
+	return true
+end
+
+export function insert(sm: *SlotMap, val: u64): (u64, bool)
+	if (sm as usize) == 0 or sm.free_head == NONE then return INVALID_HANDLE, false end
+	local entries = sm.entries as *SlotEntry
+	local idx = sm.free_head
+	local entry = &entries[idx]
+	sm.free_head = entry.val as u32
+	entry.val = val
+	entry.occupied = 1
+	sm.len += 1
+	return ((entry.gen as u64) << 32) | (idx as u64), true
+end
+
+function _lookup(sm: *const SlotMap, handle: u64): *SlotEntry
+	local gen = (handle >> 32) as u32
+	local idx = handle as u32
+	if (sm as usize) == 0 or gen == 0 or idx >= sm.cap then return 0 as *SlotEntry end
+	local entries = sm.entries as *SlotEntry
+	local entry = &entries[idx]
+	if entry.occupied == 0 or entry.gen ~= gen then return 0 as *SlotEntry end
+	return entry
+end
+
+export function get(sm: *const SlotMap, handle: u64): (u64, bool)
+	local entry = _lookup(sm, handle)
+	if (entry as usize) == 0 then return 0, false end
+	return entry.val, true
+end
+
+export function remove(sm: *SlotMap, handle: u64): (u64, bool)
+	local entry = _lookup(sm, handle)
+	if (entry as usize) == 0 then return 0, false end
+	local old = entry.val
+	_invalidate(entry)
+	entry.val = sm.free_head as u64
+	sm.free_head = handle as u32
+	sm.len -= 1
+	return old, true
+end
+
+export function contains(sm: *const SlotMap, handle: u64): bool
+	return (_lookup(sm, handle) as usize) ~= 0
+end
+
+export function len(sm: *const SlotMap): u32
+	if (sm as usize) == 0 then return 0 end
+	return sm.len
+end
+
+export function clear(sm: *SlotMap)
+	if (sm as usize) == 0 or sm.entries == 0 then return end
+	_reset(sm.entries as *SlotEntry, sm.cap, false)
+	sm.len = 0
+	sm.free_head = 0
+end
+
+end

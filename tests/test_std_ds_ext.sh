@@ -58,11 +58,11 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
 	echo "FAIL: sapphire check reported VIOLATED or UNPROVEN"
 	exit 1
 fi
-# 10 (bitset) + 5 (freelist) + 7 (heap) = 22 per target -> 66 across 3 targets
-ZERO_CNT=$(printf '%s\n' "$OUT" | grep -c "22 proven, 0 violated, 0 unproven, 0 findings" || true)
+# 10 (bitset) + 7 (freelist including helpers) + 7 (heap) = 24 per target -> 72 across 3 targets
+ZERO_CNT=$(printf '%s\n' "$OUT" | grep -c "24 proven, 0 violated, 0 unproven, 0 findings" || true)
 if [ "$ZERO_CNT" -ne 3 ]; then
 	printf '%s\n' "$OUT"
-	echo "FAIL: expected 3 targets with '22 proven, 0 violated, 0 unproven, 0 findings' (got $ZERO_CNT)"
+	echo "FAIL: expected 3 targets with '24 proven, 0 violated, 0 unproven, 0 findings' (got $ZERO_CNT)"
 	exit 1
 fi
 for mod_f in std/ds/bitset.asm std/ds/freelist.asm std/ds/heap.asm; do
@@ -72,7 +72,7 @@ for mod_f in std/ds/bitset.asm std/ds/freelist.asm std/ds/heap.asm; do
 		exit 1
 	}
 done
-echo "PASS: sapphire check (sysv_x64, aapcs64, darwin_a64, --no-simd, --contracts --lint --fmt, pin-safe) -> 66 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: sapphire check (sysv_x64, aapcs64, darwin_a64, --no-simd, --contracts --lint --fmt, pin-safe) -> 72 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 3. Build & Run Dual-Arch Freestanding W^X ELF64 Runtime Suite ==="
 cat > "$TMP/test_ds_ext.asm" <<'EOF'
