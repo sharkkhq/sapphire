@@ -1,0 +1,674 @@
+// dhcp4 - canonical Hydro port; freestanding, caller-owned, zero bytes on import.
+module_version 1, 0, 0
+
+export const DHCP_OP_REQUEST: u64 = 1
+export const DHCP_OP_REPLY: u64 = 2
+export const DHCP_MAGIC_COOKIE: u64 = 0x63825363
+export const DHCP_FIXED_LEN: u64 = 240
+export const DHCP_OPT_PAD: u64 = 0
+export const DHCP_OPT_SUBNET_MASK: u64 = 1
+export const DHCP_OPT_ROUTER: u64 = 3
+export const DHCP_OPT_DNS: u64 = 6
+export const DHCP_OPT_REQ_IP: u64 = 50
+export const DHCP_OPT_LEASE_TIME: u64 = 51
+export const DHCP_OPT_MSG_TYPE: u64 = 53
+export const DHCP_OPT_SERVER_ID: u64 = 54
+export const DHCP_OPT_PARAM_REQ: u64 = 55
+export const DHCP_OPT_END: u64 = 255
+export const DHCP_DISCOVER: u64 = 1
+export const DHCP_OFFER: u64 = 2
+export const DHCP_REQUEST: u64 = 3
+export const DHCP_ACK: u64 = 5
+export const DHCP_NAK: u64 = 6
+
+export struct Dhcp4Msg
+	op: u8
+	htype: u8
+	hlen: u8
+	msg_type: u8
+	xid: u32
+	flags: u16
+	_pad: u16
+	ciaddr: u32
+	yiaddr: u32
+	siaddr: u32
+	giaddr: u32
+	chaddr: [6]u8
+	_pad2: [2]u8
+	server_id: u32
+	subnet_mask: u32
+	router: u32
+	dns: u32
+	lease_time: u32
+	req_ip: u32
+end
+const assert(sizeof(Dhcp4Msg) == 60)
+
+region text, align=16
+export function parse(buf: *const u8, len: usize, out_msg: *Dhcp4Msg): bool
+	local r_buf: u64 = (buf as u64)
+	local r_len: u64 = (len as u64)
+	local r_out: u64 = (out_msg as u64)
+	local r_pos: u64 = 0
+	local r_result0: u64 = 0
+	local r_opt: u64 = 0
+	local r_olen: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	local store8: *u8 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (0 ~= 0)
+	end
+	if (r_out == 0) then
+		r_result0 = 0
+		return (0 ~= 0)
+	end
+	if (r_len < 240) then
+		r_result0 = 0
+		return (0 ~= 0)
+	end
+	r_temp0 = (((r_buf + 236) as *const u8)[0] as u64)
+	if (r_temp0 ~= 0x63) then
+		r_result0 = 0
+		return (0 ~= 0)
+	end
+	r_temp0 = (((r_buf + 237) as *const u8)[0] as u64)
+	if (r_temp0 ~= 0x82) then
+		r_result0 = 0
+		return (0 ~= 0)
+	end
+	r_temp0 = (((r_buf + 238) as *const u8)[0] as u64)
+	if (r_temp0 ~= 0x53) then
+		r_result0 = 0
+		return (0 ~= 0)
+	end
+	r_temp0 = (((r_buf + 239) as *const u8)[0] as u64)
+	if (r_temp0 ~= 0x63) then
+		r_result0 = 0
+		return (0 ~= 0)
+	end
+	r_pos = 0
+	r_temp0 = 0
+	while (r_pos < (sizeof(Dhcp4Msg) as u64)) do
+		store32 = ((r_out + r_pos) as *u32)
+		store32[0] = ((r_temp0 & 0xffffffff) as u32)
+		r_pos = (r_pos + 4)
+	end
+	r_temp0 = (((r_buf + 0) as *const u8)[0] as u64)
+	store8 = ((r_out + (offsetof(Dhcp4Msg, op) as u64)) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_buf + 1) as *const u8)[0] as u64)
+	store8 = ((r_out + (offsetof(Dhcp4Msg, htype) as u64)) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_buf + 2) as *const u8)[0] as u64)
+	store8 = ((r_out + (offsetof(Dhcp4Msg, hlen) as u64)) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_buf + 4) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_buf + 5) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_buf + 6) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_buf + 7) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store32 = ((r_out + (offsetof(Dhcp4Msg, xid) as u64)) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_buf + 10) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_buf + 11) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out + (offsetof(Dhcp4Msg, flags) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp0 = (((r_buf + 12) as *const u32)[0] as u64)
+	store32 = ((r_out + (offsetof(Dhcp4Msg, ciaddr) as u64)) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_buf + 16) as *const u32)[0] as u64)
+	store32 = ((r_out + (offsetof(Dhcp4Msg, yiaddr) as u64)) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_buf + 20) as *const u32)[0] as u64)
+	store32 = ((r_out + (offsetof(Dhcp4Msg, siaddr) as u64)) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_buf + 24) as *const u32)[0] as u64)
+	store32 = ((r_out + (offsetof(Dhcp4Msg, giaddr) as u64)) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_buf + 28) as *const u32)[0] as u64)
+	store32 = ((r_out + (offsetof(Dhcp4Msg, chaddr) as u64) + 0) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_buf + 32) as *const u16)[0] as u64)
+	store16 = ((r_out + (offsetof(Dhcp4Msg, chaddr) as u64) + 4) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_pos = 240
+	while (r_pos < r_len) do
+		r_opt = (((r_buf + r_pos) as *const u8)[0] as u64)
+		if (r_opt == DHCP_OPT_PAD) then
+			r_pos = (r_pos + 1)
+		elseif (r_opt == DHCP_OPT_END) then
+			break
+		else
+			r_temp0 = r_pos
+			r_temp0 = (r_temp0 + 2)
+			if (r_temp0 > r_len) then
+				r_result0 = 0
+				return (0 ~= 0)
+			end
+			r_temp0 = r_buf
+			r_temp0 = (r_temp0 + r_pos)
+			r_olen = (((r_temp0 + 1) as *const u8)[0] as u64)
+			r_temp1 = r_pos
+			r_temp1 = (r_temp1 + 2)
+			r_temp1 = (r_temp1 + r_olen)
+			if (r_temp1 > r_len) then
+				r_result0 = 0
+				return (0 ~= 0)
+			end
+			match r_opt
+				when DHCP_OPT_MSG_TYPE then
+					if (r_olen == 1) then
+						r_temp1 = (((r_temp0 + 2) as *const u8)[0] as u64)
+						store8 = ((r_out + (offsetof(Dhcp4Msg, msg_type) as u64)) as *u8)
+						store8[0] = ((r_temp1 & 0xff) as u8)
+					end
+				when DHCP_OPT_SUBNET_MASK then
+					if (r_olen >= 4) then
+						r_temp1 = (((r_temp0 + 2) as *const u32)[0] as u64)
+						store32 = ((r_out + (offsetof(Dhcp4Msg, subnet_mask) as u64)) as *u32)
+						store32[0] = ((r_temp1 & 0xffffffff) as u32)
+					end
+				when DHCP_OPT_ROUTER then
+					if (r_olen >= 4) then
+						r_temp1 = (((r_temp0 + 2) as *const u32)[0] as u64)
+						store32 = ((r_out + (offsetof(Dhcp4Msg, router) as u64)) as *u32)
+						store32[0] = ((r_temp1 & 0xffffffff) as u32)
+					end
+				when DHCP_OPT_DNS then
+					if (r_olen >= 4) then
+						r_temp1 = (((r_temp0 + 2) as *const u32)[0] as u64)
+						store32 = ((r_out + (offsetof(Dhcp4Msg, dns) as u64)) as *u32)
+						store32[0] = ((r_temp1 & 0xffffffff) as u32)
+					end
+				when DHCP_OPT_REQ_IP then
+					if (r_olen == 4) then
+						r_temp1 = (((r_temp0 + 2) as *const u32)[0] as u64)
+						store32 = ((r_out + (offsetof(Dhcp4Msg, req_ip) as u64)) as *u32)
+						store32[0] = ((r_temp1 & 0xffffffff) as u32)
+					end
+				when DHCP_OPT_LEASE_TIME then
+					if (r_olen == 4) then
+						r_temp1 = (((r_temp0 + 2) as *const u8)[0] as u64)
+						r_temp1 = (r_temp1 << 8)
+						r_opt = (((r_temp0 + 3) as *const u8)[0] as u64)
+						r_temp1 = (r_temp1 | r_opt)
+						r_temp1 = (r_temp1 << 8)
+						r_opt = (((r_temp0 + 4) as *const u8)[0] as u64)
+						r_temp1 = (r_temp1 | r_opt)
+						r_temp1 = (r_temp1 << 8)
+						r_opt = (((r_temp0 + 5) as *const u8)[0] as u64)
+						r_temp1 = (r_temp1 | r_opt)
+						store32 = ((r_out + (offsetof(Dhcp4Msg, lease_time) as u64)) as *u32)
+						store32[0] = ((r_temp1 & 0xffffffff) as u32)
+					end
+				when DHCP_OPT_SERVER_ID then
+					if (r_olen == 4) then
+						r_temp1 = (((r_temp0 + 2) as *const u32)[0] as u64)
+						store32 = ((r_out + (offsetof(Dhcp4Msg, server_id) as u64)) as *u32)
+						store32[0] = ((r_temp1 & 0xffffffff) as u32)
+					end
+			end
+			r_pos = (r_pos + 2)
+			r_pos = (r_pos + r_olen)
+		end
+	end
+	r_result0 = 1
+	return (r_result0 ~= 0)
+end
+
+export function build_discover(buf: *u8, cap: usize, xid: u32, mac6: *const u8): usize
+	local r_buf: u64 = (buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_xid: u64 = (xid as u64)
+	local r_mac6: u64 = (mac6 as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_mac6 == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_cap < 249) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_temp0 = 0
+	r_temp1 = 0
+	while (r_temp0 < 240) do
+		store64 = ((r_buf + r_temp0) as *u64)
+		store64[0] = (r_temp1 as u64)
+		r_temp0 = (r_temp0 + 8)
+	end
+	r_temp0 = DHCP_OP_REQUEST
+	store8 = ((r_buf + 0) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 1
+	store8 = ((r_buf + 1) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 6
+	store8 = ((r_buf + 2) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_xid
+	r_temp0 = (r_temp0 >> 24)
+	store8 = ((r_buf + 4) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_xid
+	r_temp0 = (r_temp0 >> 16)
+	store8 = ((r_buf + 5) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_xid
+	r_temp0 = (r_temp0 >> 8)
+	store8 = ((r_buf + 6) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	store8 = ((r_buf + 7) as *u8)
+	store8[0] = ((r_xid & 0xff) as u8)
+	r_temp0 = 0x80
+	store8 = ((r_buf + 10) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_mac6 + 0) as *const u32)[0] as u64)
+	store32 = ((r_buf + 28) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_mac6 + 4) as *const u16)[0] as u64)
+	store16 = ((r_buf + 32) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp0 = 0x63
+	store8 = ((r_buf + 236) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0x82
+	store8 = ((r_buf + 237) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0x53
+	store8 = ((r_buf + 238) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0x63
+	store8 = ((r_buf + 239) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_MSG_TYPE
+	store8 = ((r_buf + 240) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 1
+	store8 = ((r_buf + 241) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_DISCOVER
+	store8 = ((r_buf + 242) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_PARAM_REQ
+	store8 = ((r_buf + 243) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 3
+	store8 = ((r_buf + 244) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_SUBNET_MASK
+	store8 = ((r_buf + 245) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_ROUTER
+	store8 = ((r_buf + 246) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_DNS
+	store8 = ((r_buf + 247) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_END
+	store8 = ((r_buf + 248) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_result0 = 249
+	return (r_result0 as usize)
+end
+
+export function build_request(buf: *u8, cap: usize, xid: u32, mac6: *const u8, req_ip_be: u32, server_id_be: u32): usize
+	local r_buf: u64 = (buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_xid: u64 = (xid as u64)
+	local r_mac6: u64 = (mac6 as u64)
+	local r_req_ip: u64 = (req_ip_be as u64)
+	local r_srv_id: u64 = (server_id_be as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_mac6 == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_cap < 261) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_temp0 = 0
+	r_temp1 = 0
+	while (r_temp0 < 240) do
+		store64 = ((r_buf + r_temp0) as *u64)
+		store64[0] = (r_temp1 as u64)
+		r_temp0 = (r_temp0 + 8)
+	end
+	r_temp0 = DHCP_OP_REQUEST
+	store8 = ((r_buf + 0) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 1
+	store8 = ((r_buf + 1) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 6
+	store8 = ((r_buf + 2) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_xid
+	r_temp0 = (r_temp0 >> 24)
+	store8 = ((r_buf + 4) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_xid
+	r_temp0 = (r_temp0 >> 16)
+	store8 = ((r_buf + 5) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_xid
+	r_temp0 = (r_temp0 >> 8)
+	store8 = ((r_buf + 6) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	store8 = ((r_buf + 7) as *u8)
+	store8[0] = ((r_xid & 0xff) as u8)
+	r_temp0 = 0x80
+	store8 = ((r_buf + 10) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_mac6 + 0) as *const u32)[0] as u64)
+	store32 = ((r_buf + 28) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_mac6 + 4) as *const u16)[0] as u64)
+	store16 = ((r_buf + 32) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp0 = 0x63
+	store8 = ((r_buf + 236) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0x82
+	store8 = ((r_buf + 237) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0x53
+	store8 = ((r_buf + 238) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0x63
+	store8 = ((r_buf + 239) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_MSG_TYPE
+	store8 = ((r_buf + 240) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 1
+	store8 = ((r_buf + 241) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_REQUEST
+	store8 = ((r_buf + 242) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_REQ_IP
+	store8 = ((r_buf + 243) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 4
+	store8 = ((r_buf + 244) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	store32 = ((r_buf + 245) as *u32)
+	store32[0] = ((r_req_ip & 0xffffffff) as u32)
+	r_temp0 = DHCP_OPT_SERVER_ID
+	store8 = ((r_buf + 249) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 4
+	store8 = ((r_buf + 250) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	store32 = ((r_buf + 251) as *u32)
+	store32[0] = ((r_srv_id & 0xffffffff) as u32)
+	r_temp0 = DHCP_OPT_PARAM_REQ
+	store8 = ((r_buf + 255) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 3
+	store8 = ((r_buf + 256) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_SUBNET_MASK
+	store8 = ((r_buf + 257) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_ROUTER
+	store8 = ((r_buf + 258) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_DNS
+	store8 = ((r_buf + 259) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_END
+	store8 = ((r_buf + 260) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_result0 = 261
+	return (r_result0 as usize)
+end
+
+export function build_reply(buf: *u8, cap: usize, msg: *const Dhcp4Msg): usize
+	local r_out: u64 = (buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_msg: u64 = (msg as u64)
+	local r_pos: u64 = 0
+	local r_result0: u64 = 0
+	local r_needed: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	if (r_out == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_msg == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_needed = 244
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, server_id) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_needed = (r_needed + 6)
+	end
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, subnet_mask) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_needed = (r_needed + 6)
+	end
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, router) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_needed = (r_needed + 6)
+	end
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, dns) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_needed = (r_needed + 6)
+	end
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, lease_time) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_needed = (r_needed + 6)
+	end
+	if (r_cap < r_needed) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_pos = 0
+	r_temp0 = 0
+	while (r_pos < 240) do
+		store64 = ((r_out + r_pos) as *u64)
+		store64[0] = (r_temp0 as u64)
+		r_pos = (r_pos + 8)
+	end
+	r_temp0 = DHCP_OP_REPLY
+	store8 = ((r_out + 0) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 1
+	store8 = ((r_out + 1) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 6
+	store8 = ((r_out + 2) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, xid) as u64)) as *const u32)[0] as u64)
+	r_temp1 = r_temp0
+	r_temp1 = (r_temp1 >> 24)
+	store8 = ((r_out + 4) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_temp1 = r_temp0
+	r_temp1 = (r_temp1 >> 16)
+	store8 = ((r_out + 5) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_temp1 = r_temp0
+	r_temp1 = (r_temp1 >> 8)
+	store8 = ((r_out + 6) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	store8 = ((r_out + 7) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, flags) as u64)) as *const u16)[0] as u64)
+	r_temp1 = r_temp0
+	r_temp1 = (r_temp1 >> 8)
+	store8 = ((r_out + 10) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	store8 = ((r_out + 11) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, ciaddr) as u64)) as *const u32)[0] as u64)
+	store32 = ((r_out + 12) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, yiaddr) as u64)) as *const u32)[0] as u64)
+	store32 = ((r_out + 16) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, siaddr) as u64)) as *const u32)[0] as u64)
+	store32 = ((r_out + 20) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, giaddr) as u64)) as *const u32)[0] as u64)
+	store32 = ((r_out + 24) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, chaddr) as u64) + 0) as *const u32)[0] as u64)
+	store32 = ((r_out + 28) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, chaddr) as u64) + 4) as *const u16)[0] as u64)
+	store16 = ((r_out + 32) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp0 = 0x63
+	store8 = ((r_out + 236) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0x82
+	store8 = ((r_out + 237) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0x53
+	store8 = ((r_out + 238) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0x63
+	store8 = ((r_out + 239) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DHCP_OPT_MSG_TYPE
+	store8 = ((r_out + 240) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 1
+	store8 = ((r_out + 241) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, msg_type) as u64)) as *const u8)[0] as u64)
+	store8 = ((r_out + 242) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_pos = 243
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, server_id) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_temp1 = r_out
+		r_temp1 = (r_temp1 + r_pos)
+		r_needed = DHCP_OPT_SERVER_ID
+		store8 = ((r_temp1 + 0) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		r_needed = 4
+		store8 = ((r_temp1 + 1) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		store32 = ((r_temp1 + 2) as *u32)
+		store32[0] = ((r_temp0 & 0xffffffff) as u32)
+		r_pos = (r_pos + 6)
+	end
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, subnet_mask) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_temp1 = r_out
+		r_temp1 = (r_temp1 + r_pos)
+		r_needed = DHCP_OPT_SUBNET_MASK
+		store8 = ((r_temp1 + 0) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		r_needed = 4
+		store8 = ((r_temp1 + 1) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		store32 = ((r_temp1 + 2) as *u32)
+		store32[0] = ((r_temp0 & 0xffffffff) as u32)
+		r_pos = (r_pos + 6)
+	end
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, router) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_temp1 = r_out
+		r_temp1 = (r_temp1 + r_pos)
+		r_needed = DHCP_OPT_ROUTER
+		store8 = ((r_temp1 + 0) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		r_needed = 4
+		store8 = ((r_temp1 + 1) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		store32 = ((r_temp1 + 2) as *u32)
+		store32[0] = ((r_temp0 & 0xffffffff) as u32)
+		r_pos = (r_pos + 6)
+	end
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, dns) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_temp1 = r_out
+		r_temp1 = (r_temp1 + r_pos)
+		r_needed = DHCP_OPT_DNS
+		store8 = ((r_temp1 + 0) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		r_needed = 4
+		store8 = ((r_temp1 + 1) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		store32 = ((r_temp1 + 2) as *u32)
+		store32[0] = ((r_temp0 & 0xffffffff) as u32)
+		r_pos = (r_pos + 6)
+	end
+	r_temp0 = (((r_msg + (offsetof(Dhcp4Msg, lease_time) as u64)) as *const u32)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_temp1 = r_out
+		r_temp1 = (r_temp1 + r_pos)
+		r_needed = DHCP_OPT_LEASE_TIME
+		store8 = ((r_temp1 + 0) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		r_needed = 4
+		store8 = ((r_temp1 + 1) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		r_needed = r_temp0
+		r_needed = (r_needed >> 24)
+		store8 = ((r_temp1 + 2) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		r_needed = r_temp0
+		r_needed = (r_needed >> 16)
+		store8 = ((r_temp1 + 3) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		r_needed = r_temp0
+		r_needed = (r_needed >> 8)
+		store8 = ((r_temp1 + 4) as *u8)
+		store8[0] = ((r_needed & 0xff) as u8)
+		store8 = ((r_temp1 + 5) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_pos = (r_pos + 6)
+	end
+	r_temp0 = DHCP_OPT_END
+	store8 = ((r_out + r_pos) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_pos = (r_pos + 1)
+	r_result0 = r_pos
+	return (r_result0 as usize)
+end
+
+end

@@ -1,0 +1,1639 @@
+// ip - canonical Hydro port; freestanding, caller-owned, zero bytes on import.
+module_version 1, 0, 0
+
+
+region rodata, align=16
+asm [=[
+_hex_digits:
+	byte "0123456789abcdef"
+]=]
+end
+
+region text, align=16
+function _parse_prefix_dec(a0: u64, a1: u64, a2: u64): u64
+	local r_s: u64 = (a0 as u64)
+	local r_slen: u64 = (a1 as u64)
+	local r_max_v: u64 = (a2 as u64)
+	local r_acc: u64 = 0
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	if (r_slen == 0) then
+		r_result0 = 0xffffffffffffffff
+		return r_result0
+	end
+	if (r_slen > 3) then
+		r_result0 = 0xffffffffffffffff
+		return r_result0
+	end
+	r_temp0 = (((r_s) as *const u8)[0] as u64)
+	if (r_temp0 == 48) then
+		if (r_slen ~= 1) then
+			r_result0 = 0xffffffffffffffff
+			return r_result0
+		end
+		r_result0 = 0
+		return r_result0
+	end
+	r_acc = 0
+	while (r_slen ~= 0) do
+		r_temp0 = (((r_s) as *const u8)[0] as u64)
+		if (r_temp0 < 48) then
+			r_result0 = 0xffffffffffffffff
+			return r_result0
+		end
+		r_temp0 = (r_temp0 - 48)
+		if (r_temp0 > 9) then
+			r_result0 = 0xffffffffffffffff
+			return r_result0
+		end
+		r_temp1 = r_acc
+		r_acc = (r_acc << 3)
+		r_temp1 = (r_temp1 << 1)
+		r_acc = (r_acc + r_temp1)
+		r_acc = (r_acc + r_temp0)
+		r_s = (r_s + 1)
+		r_slen = (r_slen - 1)
+	end
+	if (r_acc > r_max_v) then
+		r_result0 = 0xffffffffffffffff
+		return r_result0
+	end
+	r_result0 = r_acc
+	return r_result0
+end
+
+export function parse_ipv4(buf: *const u8, len: usize, out_u32_be: *u32): bool
+	local r_buf: u64 = (buf as u64)
+	local r_len: u64 = (len as u64)
+	local r_out_p: u64 = (out_u32_be as u64)
+	local r_pos: u64 = 0
+	local r_oct: u64 = 0
+	local r_res: u64 = 0
+	local r_result0: u64 = 0
+	local r_digs: u64 = 0
+	local r_tmp: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store32: *u32 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_out_p == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_len < 7) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_len > 15) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_pos = 0
+	r_oct = 0
+	r_res = 0
+	while (r_oct < 4) do
+		if (r_pos >= r_len) then
+			return (0 ~= 0)
+		end
+		r_temp0 = 0
+		r_digs = 0
+		while (r_pos < r_len) do
+			r_temp1 = (((r_buf + r_pos) as *const u8)[0] as u64)
+			if (r_temp1 == 46) then
+				break
+			end
+			if (r_temp1 < 48) then
+				return (0 ~= 0)
+			end
+			r_temp1 = (r_temp1 - 48)
+			if (r_temp1 > 9) then
+				return (0 ~= 0)
+			end
+			if (r_digs == 1) then
+				if (r_temp0 == 0) then
+					return (0 ~= 0)
+				end
+			end
+			r_tmp = r_temp0
+			r_temp0 = (r_temp0 << 3)
+			r_tmp = (r_tmp << 1)
+			r_temp0 = (r_temp0 + r_tmp)
+			r_temp0 = (r_temp0 + r_temp1)
+			if (r_temp0 > 255) then
+				return (0 ~= 0)
+			end
+			r_digs = (r_digs + 1)
+			if (r_digs > 3) then
+				return (0 ~= 0)
+			end
+			r_pos = (r_pos + 1)
+		end
+		if (r_digs == 0) then
+			return (0 ~= 0)
+		end
+		match r_oct
+			when 1 then
+				r_temp0 = (r_temp0 << 8)
+			when 2 then
+				r_temp0 = (r_temp0 << 16)
+			when 3 then
+				r_temp0 = (r_temp0 << 24)
+		end
+		r_res = (r_res | r_temp0)
+		if (r_oct < 3) then
+			if (r_pos >= r_len) then
+				return (0 ~= 0)
+			end
+			r_temp1 = (((r_buf + r_pos) as *const u8)[0] as u64)
+			if (r_temp1 ~= 46) then
+				return (0 ~= 0)
+			end
+			r_pos = (r_pos + 1)
+		else
+			if (r_pos ~= r_len) then
+				return (0 ~= 0)
+			end
+		end
+		r_oct = (r_oct + 1)
+	end
+	store32 = ((r_out_p) as *u32)
+	store32[0] = (((r_res & 0xffffffff) & 0xffffffff) as u32)
+	r_result0 = 1
+	return (r_result0 ~= 0)
+	r_result0 = 0
+	return (r_result0 ~= 0)
+end
+
+export function format_ipv4(ip_be: u32, out_buf: *u8, cap: usize): usize
+	local r_ip_be: u64 = (ip_be as u64)
+	local r_out_buf: u64 = (out_buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_w: u64 = 0
+	local r_oct: u64 = 0
+	local r_v: u64 = 0
+	local r_result0: u64 = 0
+	local r_tens: u64 = 0
+	local r_tmp_p: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_scratch: [16]u8
+	local store8: *u8 = nil
+	if (r_out_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_tmp_p = (&frame_scratch[0] as u64)
+	r_w = 0
+	r_oct = 0
+	while (r_oct < 4) do
+		if (r_oct ~= 0) then
+			r_temp1 = 46
+			store8 = ((r_tmp_p + r_w) as *u8)
+			store8[0] = (((r_temp1 & 0xffffffff) & 0xff) as u8)
+			r_w = (r_w + 1)
+		end
+		r_v = r_ip_be
+		r_v = (r_v & 0xff)
+		r_ip_be = (r_ip_be >> 8)
+		r_temp0 = 0
+		while (r_v >= 100) do
+			r_v = (r_v - 100)
+			r_temp0 = (r_temp0 + 1)
+		end
+		r_tens = 0
+		while (r_v >= 10) do
+			r_v = (r_v - 10)
+			r_tens = (r_tens + 1)
+		end
+		if (r_temp0 ~= 0) then
+			r_temp0 = (r_temp0 + 48)
+			store8 = ((r_tmp_p + r_w) as *u8)
+			store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			r_w = (r_w + 1)
+			r_tens = (r_tens + 48)
+			store8 = ((r_tmp_p + r_w) as *u8)
+			store8[0] = (((r_tens & 0xffffffff) & 0xff) as u8)
+			r_w = (r_w + 1)
+		elseif (r_tens ~= 0) then
+			r_tens = (r_tens + 48)
+			store8 = ((r_tmp_p + r_w) as *u8)
+			store8[0] = (((r_tens & 0xffffffff) & 0xff) as u8)
+			r_w = (r_w + 1)
+		end
+		r_v = (r_v + 48)
+		store8 = ((r_tmp_p + r_w) as *u8)
+		store8[0] = (((r_v & 0xffffffff) & 0xff) as u8)
+		r_w = (r_w + 1)
+		r_oct = (r_oct + 1)
+	end
+	if (r_cap < r_w) then
+		r_result0 = 0
+	else
+		r_oct = 0
+		while (r_oct < r_w) do
+			r_temp1 = (((r_tmp_p + r_oct) as *const u8)[0] as u64)
+			store8 = ((r_out_buf + r_oct) as *u8)
+			store8[0] = (((r_temp1 & 0xffffffff) & 0xff) as u8)
+			r_oct = (r_oct + 1)
+		end
+		r_result0 = r_w
+	end
+	return (r_result0 as usize)
+end
+
+export function parse_ipv6(buf: *const u8, len: usize, out16: *u8): bool
+	local r_arg0: u64 = (buf as u64)
+	local r_arg1: u64 = (len as u64)
+	local r_arg2: u64 = (out16 as u64)
+	local r_pos: u64 = 0
+	local r_val: u64 = 0
+	local r_digs: u64 = 0
+	local r_result0: u64 = 0
+	local r_buf_s: u64 = 0
+	local r_len_s: u64 = 0
+	local r_out_s: u64 = 0
+	local r_head_n: u64 = 0
+	local r_tail_n: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_head: [16]u8
+	local frame_tail: [16]u8
+	local frame_v4tmp: [8]u8
+	local frame_seen_dc: u64
+	local frame_grp_start: u64
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	local jump: u64 = 0
+	if (jump == 0) then
+		if (r_arg0 == 0) then
+			if (jump == 0) then
+				r_result0 = 0
+			end
+			if (jump == 0) then
+				return (r_result0 ~= 0)
+			end
+		end
+	end
+	if (jump == 0) then
+		if (r_arg2 == 0) then
+			if (jump == 0) then
+				r_result0 = 0
+			end
+			if (jump == 0) then
+				return (r_result0 ~= 0)
+			end
+		end
+	end
+	if (jump == 0) then
+		if (r_arg1 < 2) then
+			if (jump == 0) then
+				r_result0 = 0
+			end
+			if (jump == 0) then
+				return (r_result0 ~= 0)
+			end
+		end
+	end
+	if (jump == 0) then
+		if (r_arg1 > 45) then
+			if (jump == 0) then
+				r_result0 = 0
+			end
+			if (jump == 0) then
+				return (r_result0 ~= 0)
+			end
+		end
+	end
+	if (jump == 0) then
+		r_buf_s = r_arg0
+	end
+	if (jump == 0) then
+		r_len_s = r_arg1
+	end
+	if (jump == 0) then
+		r_out_s = r_arg2
+	end
+	if (jump == 0) then
+		r_head_n = 0
+	end
+	if (jump == 0) then
+		r_tail_n = 0
+	end
+	if (jump == 0) then
+		r_temp1 = 0
+	end
+	if (jump == 0) then
+		store64 = (((&frame_seen_dc as u64)) as *u64)
+		store64[0] = (r_temp1 as u64)
+	end
+	if (jump == 0) then
+		r_pos = 0
+	end
+	if (jump == 0) then
+		r_result0 = 0
+	end
+	if (jump == 0) then
+		r_temp0 = (((r_buf_s) as *const u8)[0] as u64)
+	end
+	if (jump == 0) then
+		if (r_temp0 == 58) then
+			if (jump == 0) then
+				r_temp0 = (((r_buf_s + 1) as *const u8)[0] as u64)
+			end
+			if (jump == 0) then
+				if (r_temp0 ~= 58) then
+					if (jump == 0) then
+						return (0 ~= 0)
+					end
+				end
+			end
+			if (jump == 0) then
+				r_temp1 = 1
+			end
+			if (jump == 0) then
+				store64 = (((&frame_seen_dc as u64)) as *u64)
+				store64[0] = (r_temp1 as u64)
+			end
+			if (jump == 0) then
+				r_pos = 2
+			end
+			if (jump == 0) then
+				if (r_pos < r_len_s) then
+					if (jump == 0) then
+						r_temp0 = (((r_buf_s + r_pos) as *const u8)[0] as u64)
+					end
+					if (jump == 0) then
+						if (r_temp0 == 58) then
+							if (jump == 0) then
+								return (0 ~= 0)
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	if (jump == 0) then
+		while (r_pos < r_len_s) and jump == 0 do
+			if (jump == 0) then
+				store64 = (((&frame_grp_start as u64)) as *u64)
+				store64[0] = (r_pos as u64)
+			end
+			if (jump == 0) then
+				r_val = 0
+			end
+			if (jump == 0) then
+				r_digs = 0
+			end
+			if (jump == 0) then
+				while (r_pos < r_len_s) and jump == 0 do
+					if (jump == 0) then
+						r_temp0 = (((r_buf_s + r_pos) as *const u8)[0] as u64)
+					end
+					if (jump == 0) then
+						if (r_temp0 == 58) then
+							if (jump == 0) then
+								break
+							end
+						end
+					end
+					if (jump == 0) then
+						if (r_temp0 == 46) then
+							if (jump == 0) then
+								break
+							end
+						end
+					end
+					if (jump == 0) then
+						if (r_temp0 >= 48) then
+							if (jump == 0) then
+								if (r_temp0 <= 57) then
+									if (jump == 0) then
+										r_temp0 = (r_temp0 - 48)
+									end
+									if (jump == 0) then
+										jump = 1
+									end
+								end
+							end
+						end
+					end
+					if (jump == 0) then
+						if (r_temp0 >= 97) then
+							if (jump == 0) then
+								if (r_temp0 <= 102) then
+									if (jump == 0) then
+										r_temp0 = (r_temp0 - 97)
+									end
+									if (jump == 0) then
+										r_temp0 = (r_temp0 + 10)
+									end
+									if (jump == 0) then
+										jump = 1
+									end
+								end
+							end
+						end
+					end
+					if (jump == 0) then
+						if (r_temp0 >= 65) then
+							if (jump == 0) then
+								if (r_temp0 <= 70) then
+									if (jump == 0) then
+										r_temp0 = (r_temp0 - 65)
+									end
+									if (jump == 0) then
+										r_temp0 = (r_temp0 + 10)
+									end
+									if (jump == 0) then
+										jump = 1
+									end
+								end
+							end
+						end
+					end
+					if (jump == 0) then
+						return (0 ~= 0)
+					end
+					if jump == 1 then jump = 0 end
+					if (jump == 0) then
+						r_digs = (r_digs + 1)
+					end
+					if (jump == 0) then
+						if (r_digs > 4) then
+							if (jump == 0) then
+								return (0 ~= 0)
+							end
+						end
+					end
+					if (jump == 0) then
+						r_val = (r_val << 4)
+					end
+					if (jump == 0) then
+						r_val = (r_val | r_temp0)
+					end
+					if (jump == 0) then
+						r_pos = (r_pos + 1)
+					end
+				end
+			end
+			if (jump == 0) then
+				if (r_pos < r_len_s) then
+					if (jump == 0) then
+						r_temp0 = (((r_buf_s + r_pos) as *const u8)[0] as u64)
+					end
+					if (jump == 0) then
+						if (r_temp0 == 46) then
+							if (jump == 0) then
+								if (r_digs == 0) then
+									if (jump == 0) then
+										return (0 ~= 0)
+									end
+								end
+							end
+							if (jump == 0) then
+								r_temp1 = r_head_n
+							end
+							if (jump == 0) then
+								r_temp1 = (r_temp1 + r_tail_n)
+							end
+							if (jump == 0) then
+								if (r_temp1 > 6) then
+									if (jump == 0) then
+										return (0 ~= 0)
+									end
+								end
+							end
+							if (jump == 0) then
+								r_arg0 = ((((&frame_grp_start as u64)) as *const u64)[0] as u64)
+							end
+							if (jump == 0) then
+								r_arg1 = r_len_s
+							end
+							if (jump == 0) then
+								r_arg1 = (r_arg1 - r_arg0)
+							end
+							if (jump == 0) then
+								r_arg0 = (r_arg0 + r_buf_s)
+							end
+							if (jump == 0) then
+								r_arg2 = (&frame_v4tmp[0] as u64)
+							end
+							if (jump == 0) then
+								r_result0 = (parse_ipv4((r_arg0 as *const u8), (r_arg1 as usize), (r_arg2 as *u32)) as u64)
+							end
+							if (jump == 0) then
+								if (r_result0 == 0) then
+									if (jump == 0) then
+										return (0 ~= 0)
+									end
+								end
+							end
+							if (jump == 0) then
+								r_temp1 = ((((&frame_seen_dc as u64)) as *const u64)[0] as u64)
+							end
+							if (jump == 0) then
+								if (r_temp1 == 0) then
+									if (jump == 0) then
+										r_arg0 = (&frame_head[0] as u64)
+									end
+									if (jump == 0) then
+										r_temp1 = r_head_n
+									end
+									if (jump == 0) then
+										r_temp1 = (r_temp1 << 1)
+									end
+									if (jump == 0) then
+										r_arg0 = (r_arg0 + r_temp1)
+									end
+									if (jump == 0) then
+										r_temp0 = ((((&frame_v4tmp[0] as u64) + 0) as *const u8)[0] as u64)
+									end
+									if (jump == 0) then
+										store8 = ((r_arg0 + 0) as *u8)
+										store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+									end
+									if (jump == 0) then
+										r_temp0 = ((((&frame_v4tmp[0] as u64) + 1) as *const u8)[0] as u64)
+									end
+									if (jump == 0) then
+										store8 = ((r_arg0 + 1) as *u8)
+										store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+									end
+									if (jump == 0) then
+										r_temp0 = ((((&frame_v4tmp[0] as u64) + 2) as *const u8)[0] as u64)
+									end
+									if (jump == 0) then
+										store8 = ((r_arg0 + 2) as *u8)
+										store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+									end
+									if (jump == 0) then
+										r_temp0 = ((((&frame_v4tmp[0] as u64) + 3) as *const u8)[0] as u64)
+									end
+									if (jump == 0) then
+										store8 = ((r_arg0 + 3) as *u8)
+										store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+									end
+									if (jump == 0) then
+										r_head_n = (r_head_n + 2)
+									end
+								else
+									if (jump == 0) then
+										r_arg0 = (&frame_tail[0] as u64)
+									end
+									if (jump == 0) then
+										r_temp1 = r_tail_n
+									end
+									if (jump == 0) then
+										r_temp1 = (r_temp1 << 1)
+									end
+									if (jump == 0) then
+										r_arg0 = (r_arg0 + r_temp1)
+									end
+									if (jump == 0) then
+										r_temp0 = ((((&frame_v4tmp[0] as u64) + 0) as *const u8)[0] as u64)
+									end
+									if (jump == 0) then
+										store8 = ((r_arg0 + 0) as *u8)
+										store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+									end
+									if (jump == 0) then
+										r_temp0 = ((((&frame_v4tmp[0] as u64) + 1) as *const u8)[0] as u64)
+									end
+									if (jump == 0) then
+										store8 = ((r_arg0 + 1) as *u8)
+										store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+									end
+									if (jump == 0) then
+										r_temp0 = ((((&frame_v4tmp[0] as u64) + 2) as *const u8)[0] as u64)
+									end
+									if (jump == 0) then
+										store8 = ((r_arg0 + 2) as *u8)
+										store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+									end
+									if (jump == 0) then
+										r_temp0 = ((((&frame_v4tmp[0] as u64) + 3) as *const u8)[0] as u64)
+									end
+									if (jump == 0) then
+										store8 = ((r_arg0 + 3) as *u8)
+										store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+									end
+									if (jump == 0) then
+										r_tail_n = (r_tail_n + 2)
+									end
+								end
+							end
+							if (jump == 0) then
+								r_result0 = 0
+							end
+							if (jump == 0) then
+								break
+							end
+						end
+					end
+				end
+			end
+			if (jump == 0) then
+				if (r_digs == 0) then
+					if (jump == 0) then
+						return (0 ~= 0)
+					end
+				end
+			end
+			if (jump == 0) then
+				r_temp1 = r_head_n
+			end
+			if (jump == 0) then
+				r_temp1 = (r_temp1 + r_tail_n)
+			end
+			if (jump == 0) then
+				if (r_temp1 >= 8) then
+					if (jump == 0) then
+						return (0 ~= 0)
+					end
+				end
+			end
+			if (jump == 0) then
+				r_temp1 = ((((&frame_seen_dc as u64)) as *const u64)[0] as u64)
+			end
+			if (jump == 0) then
+				if (r_temp1 == 0) then
+					if (jump == 0) then
+						r_arg0 = (&frame_head[0] as u64)
+					end
+					if (jump == 0) then
+						r_temp1 = r_head_n
+					end
+					if (jump == 0) then
+						r_temp1 = (r_temp1 << 1)
+					end
+					if (jump == 0) then
+						r_arg0 = (r_arg0 + r_temp1)
+					end
+					if (jump == 0) then
+						r_temp0 = r_val
+					end
+					if (jump == 0) then
+						r_temp0 = (r_temp0 >> 8)
+					end
+					if (jump == 0) then
+						store8 = ((r_arg0 + 0) as *u8)
+						store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+					end
+					if (jump == 0) then
+						store8 = ((r_arg0 + 1) as *u8)
+						store8[0] = (((r_val & 0xffffffff) & 0xff) as u8)
+					end
+					if (jump == 0) then
+						r_head_n = (r_head_n + 1)
+					end
+				else
+					if (jump == 0) then
+						r_arg0 = (&frame_tail[0] as u64)
+					end
+					if (jump == 0) then
+						r_temp1 = r_tail_n
+					end
+					if (jump == 0) then
+						r_temp1 = (r_temp1 << 1)
+					end
+					if (jump == 0) then
+						r_arg0 = (r_arg0 + r_temp1)
+					end
+					if (jump == 0) then
+						r_temp0 = r_val
+					end
+					if (jump == 0) then
+						r_temp0 = (r_temp0 >> 8)
+					end
+					if (jump == 0) then
+						store8 = ((r_arg0 + 0) as *u8)
+						store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+					end
+					if (jump == 0) then
+						store8 = ((r_arg0 + 1) as *u8)
+						store8[0] = (((r_val & 0xffffffff) & 0xff) as u8)
+					end
+					if (jump == 0) then
+						r_tail_n = (r_tail_n + 1)
+					end
+				end
+			end
+			if (jump == 0) then
+				if (r_pos == r_len_s) then
+					if (jump == 0) then
+						break
+					end
+				end
+			end
+			if (jump == 0) then
+				r_pos = (r_pos + 1)
+			end
+			if (jump == 0) then
+				if (r_pos == r_len_s) then
+					if (jump == 0) then
+						return (0 ~= 0)
+					end
+				end
+			end
+			if (jump == 0) then
+				r_temp0 = (((r_buf_s + r_pos) as *const u8)[0] as u64)
+			end
+			if (jump == 0) then
+				if (r_temp0 == 58) then
+					if (jump == 0) then
+						r_temp1 = ((((&frame_seen_dc as u64)) as *const u64)[0] as u64)
+					end
+					if (jump == 0) then
+						if (r_temp1 ~= 0) then
+							if (jump == 0) then
+								return (0 ~= 0)
+							end
+						end
+					end
+					if (jump == 0) then
+						r_temp1 = 1
+					end
+					if (jump == 0) then
+						store64 = (((&frame_seen_dc as u64)) as *u64)
+						store64[0] = (r_temp1 as u64)
+					end
+					if (jump == 0) then
+						r_pos = (r_pos + 1)
+					end
+					if (jump == 0) then
+						if (r_pos < r_len_s) then
+							if (jump == 0) then
+								r_temp0 = (((r_buf_s + r_pos) as *const u8)[0] as u64)
+							end
+							if (jump == 0) then
+								if (r_temp0 == 58) then
+									if (jump == 0) then
+										return (0 ~= 0)
+									end
+								end
+							end
+						else
+							if (jump == 0) then
+								break
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	if (jump == 0) then
+		r_temp1 = ((((&frame_seen_dc as u64)) as *const u64)[0] as u64)
+	end
+	if (jump == 0) then
+		r_val = r_head_n
+	end
+	if (jump == 0) then
+		r_val = (r_val + r_tail_n)
+	end
+	if (jump == 0) then
+		if (r_temp1 == 0) then
+			if (jump == 0) then
+				if (r_val ~= 8) then
+					if (jump == 0) then
+						return (0 ~= 0)
+					end
+				end
+			end
+		else
+			if (jump == 0) then
+				if (r_val >= 8) then
+					if (jump == 0) then
+						return (0 ~= 0)
+					end
+				end
+			end
+		end
+	end
+	if (jump == 0) then
+		r_temp1 = 0
+	end
+	if (jump == 0) then
+		store64 = ((r_out_s + 0) as *u64)
+		store64[0] = (r_temp1 as u64)
+	end
+	if (jump == 0) then
+		store64 = ((r_out_s + 8) as *u64)
+		store64[0] = (r_temp1 as u64)
+	end
+	if (jump == 0) then
+		r_arg0 = (&frame_head[0] as u64)
+	end
+	if (jump == 0) then
+		r_pos = 0
+	end
+	if (jump == 0) then
+		r_val = r_head_n
+	end
+	if (jump == 0) then
+		r_val = (r_val << 1)
+	end
+	if (jump == 0) then
+		while (r_pos < r_val) and jump == 0 do
+			if (jump == 0) then
+				r_temp0 = (((r_arg0 + r_pos) as *const u8)[0] as u64)
+			end
+			if (jump == 0) then
+				store8 = ((r_out_s + r_pos) as *u8)
+				store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			end
+			if (jump == 0) then
+				r_pos = (r_pos + 1)
+			end
+		end
+	end
+	if (jump == 0) then
+		r_arg0 = (&frame_tail[0] as u64)
+	end
+	if (jump == 0) then
+		r_digs = 8
+	end
+	if (jump == 0) then
+		r_digs = (r_digs - r_tail_n)
+	end
+	if (jump == 0) then
+		r_digs = (r_digs << 1)
+	end
+	if (jump == 0) then
+		r_pos = 0
+	end
+	if (jump == 0) then
+		r_val = r_tail_n
+	end
+	if (jump == 0) then
+		r_val = (r_val << 1)
+	end
+	if (jump == 0) then
+		while (r_pos < r_val) and jump == 0 do
+			if (jump == 0) then
+				r_temp0 = (((r_arg0 + r_pos) as *const u8)[0] as u64)
+			end
+			if (jump == 0) then
+				r_temp1 = r_digs
+			end
+			if (jump == 0) then
+				r_temp1 = (r_temp1 + r_pos)
+			end
+			if (jump == 0) then
+				store8 = ((r_out_s + r_temp1) as *u8)
+				store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			end
+			if (jump == 0) then
+				r_pos = (r_pos + 1)
+			end
+		end
+	end
+	if (jump == 0) then
+		r_result0 = 1
+	end
+	if (jump == 0) then
+		return (r_result0 ~= 0)
+	end
+	if (jump == 0) then
+		r_result0 = 0
+	end
+	if (jump == 0) then
+		return (r_result0 ~= 0)
+	end
+	return (r_result0 ~= 0)
+end
+
+export function format_ipv6(ip16: *const u8, out_buf: *u8, cap: usize): usize
+	local r_ip16: u64 = (ip16 as u64)
+	local r_out_buf: u64 = (out_buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_i: u64 = 0
+	local r_w: u64 = 0
+	local r_val: u64 = 0
+	local r_result0: u64 = 0
+	local r_best_start: u64 = 0
+	local r_best_len: u64 = 0
+	local r_scratch_p: u64 = 0
+	local r_grp_p: u64 = 0
+	local r_hex_p: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_grps: [16]u8
+	local frame_scratch: [48]u8
+	local store16: *u16 = nil
+	local store8: *u8 = nil
+	if (r_ip16 == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_out_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_grp_p = (&frame_grps[0] as u64)
+	r_scratch_p = (&frame_scratch[0] as u64)
+	asm portable (out(p = r_hex_p @ abi.ret0), clobber()) [=[
+		addr.near @p, _hex_digits
+	]=]
+	r_i = 0
+	while (r_i < 8) do
+		r_temp0 = r_i
+		r_temp0 = (r_temp0 << 1)
+		r_val = (((r_ip16 + r_temp0) as *const u8)[0] as u64)
+		r_val = (r_val << 8)
+		r_temp0 = (r_temp0 + 1)
+		r_temp1 = (((r_ip16 + r_temp0) as *const u8)[0] as u64)
+		r_val = (r_val | r_temp1)
+		r_temp0 = (r_temp0 - 1)
+		store16 = ((r_grp_p + r_temp0) as *u16)
+		store16[0] = (((r_val & 0xffffffff) & 0xffff) as u16)
+		r_i = (r_i + 1)
+	end
+	r_best_start = 8
+	r_best_len = 0
+	r_i = 0
+	while (r_i < 8) do
+		r_temp0 = r_i
+		r_temp0 = (r_temp0 << 1)
+		r_val = (((r_grp_p + r_temp0) as *const u16)[0] as u64)
+		if (r_val == 0) then
+			r_w = r_i
+			while (r_i < 8) do
+				r_temp0 = r_i
+				r_temp0 = (r_temp0 << 1)
+				r_val = (((r_grp_p + r_temp0) as *const u16)[0] as u64)
+				if (r_val ~= 0) then
+					break
+				end
+				r_i = (r_i + 1)
+			end
+			r_temp1 = r_i
+			r_temp1 = (r_temp1 - r_w)
+			if (r_temp1 >= 2) then
+				if (r_temp1 > r_best_len) then
+					r_best_start = r_w
+					r_best_len = r_temp1
+				end
+			end
+		else
+			r_i = (r_i + 1)
+		end
+	end
+	r_w = 0
+	r_i = 0
+	while (r_i < 8) do
+		if (r_best_len >= 2) then
+			if (r_i == r_best_start) then
+				r_temp0 = 58
+				store8 = ((r_scratch_p + r_w) as *u8)
+				store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+				r_w = (r_w + 1)
+				store8 = ((r_scratch_p + r_w) as *u8)
+				store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+				r_w = (r_w + 1)
+				r_i = (r_i + r_best_len)
+				continue
+			end
+		end
+		if (r_i ~= 0) then
+			r_temp0 = r_best_start
+			r_temp0 = (r_temp0 + r_best_len)
+			if (r_best_len < 2) then
+				r_temp1 = 58
+				store8 = ((r_scratch_p + r_w) as *u8)
+				store8[0] = (((r_temp1 & 0xffffffff) & 0xff) as u8)
+				r_w = (r_w + 1)
+			elseif (r_i ~= r_temp0) then
+				r_temp1 = 58
+				store8 = ((r_scratch_p + r_w) as *u8)
+				store8[0] = (((r_temp1 & 0xffffffff) & 0xff) as u8)
+				r_w = (r_w + 1)
+			end
+		end
+		r_temp0 = r_i
+		r_temp0 = (r_temp0 << 1)
+		r_val = (((r_grp_p + r_temp0) as *const u16)[0] as u64)
+		r_temp0 = r_val
+		r_temp0 = (r_temp0 >> 12)
+		r_temp0 = (r_temp0 & 0xf)
+		r_temp1 = 0
+		if (r_temp0 ~= 0) then
+			r_temp0 = (((r_hex_p + r_temp0) as *const u8)[0] as u64)
+			store8 = ((r_scratch_p + r_w) as *u8)
+			store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			r_w = (r_w + 1)
+			r_temp1 = 1
+		end
+		r_temp0 = r_val
+		r_temp0 = (r_temp0 >> 8)
+		r_temp0 = (r_temp0 & 0xf)
+		if (r_temp1 ~= 0) then
+			r_temp0 = (((r_hex_p + r_temp0) as *const u8)[0] as u64)
+			store8 = ((r_scratch_p + r_w) as *u8)
+			store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			r_w = (r_w + 1)
+		elseif (r_temp0 ~= 0) then
+			r_temp0 = (((r_hex_p + r_temp0) as *const u8)[0] as u64)
+			store8 = ((r_scratch_p + r_w) as *u8)
+			store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			r_w = (r_w + 1)
+			r_temp1 = 1
+		end
+		r_temp0 = r_val
+		r_temp0 = (r_temp0 >> 4)
+		r_temp0 = (r_temp0 & 0xf)
+		if (r_temp1 ~= 0) then
+			r_temp0 = (((r_hex_p + r_temp0) as *const u8)[0] as u64)
+			store8 = ((r_scratch_p + r_w) as *u8)
+			store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			r_w = (r_w + 1)
+		elseif (r_temp0 ~= 0) then
+			r_temp0 = (((r_hex_p + r_temp0) as *const u8)[0] as u64)
+			store8 = ((r_scratch_p + r_w) as *u8)
+			store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			r_w = (r_w + 1)
+		end
+		r_temp0 = r_val
+		r_temp0 = (r_temp0 & 0xf)
+		r_temp0 = (((r_hex_p + r_temp0) as *const u8)[0] as u64)
+		store8 = ((r_scratch_p + r_w) as *u8)
+		store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+		r_w = (r_w + 1)
+		r_i = (r_i + 1)
+	end
+	if (r_cap < r_w) then
+		r_result0 = 0
+	else
+		r_i = 0
+		while (r_i < r_w) do
+			r_temp0 = (((r_scratch_p + r_i) as *const u8)[0] as u64)
+			store8 = ((r_out_buf + r_i) as *u8)
+			store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			r_i = (r_i + 1)
+		end
+		r_result0 = r_w
+	end
+	return (r_result0 as usize)
+end
+
+export function parse_cidr_v4(buf: *const u8, len: usize, out_ip_be: *u32, out_prefix_len: *u8): bool
+	local r_arg0: u64 = (buf as u64)
+	local r_arg1: u64 = (len as u64)
+	local r_arg2: u64 = (out_ip_be as u64)
+	local r_arg3: u64 = (out_prefix_len as u64)
+	local r_result0: u64 = 0
+	local r_buf_s: u64 = 0
+	local r_len_s: u64 = 0
+	local r_ip_s: u64 = 0
+	local r_pfx_s: u64 = 0
+	local r_slash_s: u64 = 0
+	local r_temp0: u64 = 0
+	local store8: *u8 = nil
+	if (r_arg0 == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_arg2 == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_arg3 == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_buf_s = r_arg0
+	r_len_s = r_arg1
+	r_ip_s = r_arg2
+	r_pfx_s = r_arg3
+	r_result0 = 0
+	r_slash_s = 0
+	while (r_slash_s < r_len_s) do
+		r_temp0 = (((r_buf_s + r_slash_s) as *const u8)[0] as u64)
+		if (r_temp0 == 47) then
+			break
+		end
+		r_slash_s = (r_slash_s + 1)
+	end
+	if (r_slash_s == 0) then
+		return (0 ~= 0)
+	end
+	if (r_slash_s >= r_len_s) then
+		return (0 ~= 0)
+	end
+	r_arg0 = r_buf_s
+	r_arg0 = (r_arg0 + r_slash_s)
+	r_arg0 = (r_arg0 + 1)
+	r_arg1 = r_len_s
+	r_arg1 = (r_arg1 - r_slash_s)
+	r_arg1 = (r_arg1 - 1)
+	r_arg2 = 32
+	r_result0 = _parse_prefix_dec(r_arg0, r_arg1, r_arg2)
+	if ((r_result0 as i64) < (0 as i64)) then
+		r_result0 = 0
+		return (0 ~= 0)
+	end
+	r_len_s = r_result0
+	r_arg0 = r_buf_s
+	r_arg1 = r_slash_s
+	r_arg2 = r_ip_s
+	r_result0 = (parse_ipv4((r_arg0 as *const u8), (r_arg1 as usize), (r_arg2 as *u32)) as u64)
+	if (r_result0 == 0) then
+		return (0 ~= 0)
+	end
+	store8 = ((r_pfx_s) as *u8)
+	store8[0] = (((r_len_s & 0xffffffff) & 0xff) as u8)
+	r_result0 = 1
+	return (r_result0 ~= 0)
+	r_result0 = 0
+	return (r_result0 ~= 0)
+end
+
+export function match_cidr_v4(ip_be: u32, net_be: u32, prefix_len: u8): bool
+	local r_ip_be: u64 = (ip_be as u64)
+	local r_net_be: u64 = (net_be as u64)
+	local r_pfx: u64 = (prefix_len as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	r_pfx = (r_pfx & 0xff)
+	if (r_pfx > 32) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_pfx == 0) then
+		r_result0 = 1
+		return (r_result0 ~= 0)
+	end
+	r_ip_be = ((r_ip_be ^ (r_net_be & 0xffffffff)) & 0xffffffff)
+	r_temp0 = r_ip_be
+	r_temp0 = (r_temp0 & 0xff)
+	r_temp0 = (r_temp0 << 24)
+	r_temp1 = r_ip_be
+	r_temp1 = (r_temp1 >> 8)
+	r_temp1 = (r_temp1 & 0xff)
+	r_temp1 = (r_temp1 << 16)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_temp1 = r_ip_be
+	r_temp1 = (r_temp1 >> 16)
+	r_temp1 = (r_temp1 & 0xff)
+	r_temp1 = (r_temp1 << 8)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_temp1 = r_ip_be
+	r_temp1 = (r_temp1 >> 24)
+	r_temp1 = (r_temp1 & 0xff)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_temp1 = 32
+	r_temp1 = (r_temp1 - r_pfx)
+	while (r_temp1 ~= 0) do
+		r_temp0 = ((r_temp0 >> 1) & 0xffffffff)
+		r_temp1 = (r_temp1 - 1)
+	end
+	if (r_temp0 == 0) then
+		r_result0 = 1
+	else
+		r_result0 = 0
+	end
+	return (r_result0 ~= 0)
+end
+
+export function parse_cidr_v6(buf: *const u8, len: usize, out_ip16: *u8, out_prefix_len: *u8): bool
+	local r_arg0: u64 = (buf as u64)
+	local r_arg1: u64 = (len as u64)
+	local r_arg2: u64 = (out_ip16 as u64)
+	local r_arg3: u64 = (out_prefix_len as u64)
+	local r_result0: u64 = 0
+	local r_buf_s: u64 = 0
+	local r_len_s: u64 = 0
+	local r_ip_s: u64 = 0
+	local r_pfx_s: u64 = 0
+	local r_slash_s: u64 = 0
+	local r_temp0: u64 = 0
+	local store8: *u8 = nil
+	if (r_arg0 == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_arg2 == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_arg3 == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_buf_s = r_arg0
+	r_len_s = r_arg1
+	r_ip_s = r_arg2
+	r_pfx_s = r_arg3
+	r_result0 = 0
+	r_slash_s = 0
+	while (r_slash_s < r_len_s) do
+		r_temp0 = (((r_buf_s + r_slash_s) as *const u8)[0] as u64)
+		if (r_temp0 == 47) then
+			break
+		end
+		r_slash_s = (r_slash_s + 1)
+	end
+	if (r_slash_s == 0) then
+		return (0 ~= 0)
+	end
+	if (r_slash_s >= r_len_s) then
+		return (0 ~= 0)
+	end
+	r_arg0 = r_buf_s
+	r_arg0 = (r_arg0 + r_slash_s)
+	r_arg0 = (r_arg0 + 1)
+	r_arg1 = r_len_s
+	r_arg1 = (r_arg1 - r_slash_s)
+	r_arg1 = (r_arg1 - 1)
+	r_arg2 = 128
+	r_result0 = _parse_prefix_dec(r_arg0, r_arg1, r_arg2)
+	if ((r_result0 as i64) < (0 as i64)) then
+		r_result0 = 0
+		return (0 ~= 0)
+	end
+	r_len_s = r_result0
+	r_arg0 = r_buf_s
+	r_arg1 = r_slash_s
+	r_arg2 = r_ip_s
+	r_result0 = (parse_ipv6((r_arg0 as *const u8), (r_arg1 as usize), (r_arg2 as *u8)) as u64)
+	if (r_result0 == 0) then
+		return (0 ~= 0)
+	end
+	store8 = ((r_pfx_s) as *u8)
+	store8[0] = (((r_len_s & 0xffffffff) & 0xff) as u8)
+	r_result0 = 1
+	return (r_result0 ~= 0)
+	r_result0 = 0
+	return (r_result0 ~= 0)
+end
+
+export function match_cidr_v6(ip16: *const u8, net16: *const u8, prefix_len: u8): bool
+	local r_ip16: u64 = (ip16 as u64)
+	local r_net16: u64 = (net16 as u64)
+	local r_pfx: u64 = (prefix_len as u64)
+	local r_idx: u64 = 0
+	local r_nb: u64 = 0
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	if (r_ip16 == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_net16 == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_pfx = (r_pfx & 0xff)
+	if (r_pfx > 128) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_idx = 0
+	r_temp0 = r_pfx
+	r_temp0 = (r_temp0 >> 3)
+	while (r_idx < r_temp0) do
+		r_temp1 = (((r_ip16 + r_idx) as *const u8)[0] as u64)
+		r_nb = (((r_net16 + r_idx) as *const u8)[0] as u64)
+		if (r_temp1 ~= r_nb) then
+			r_result0 = 0
+			return (r_result0 ~= 0)
+		end
+		r_idx = (r_idx + 1)
+	end
+	r_temp0 = r_pfx
+	r_temp0 = (r_temp0 & 7)
+	if (r_temp0 ~= 0) then
+		r_temp1 = (((r_ip16 + r_idx) as *const u8)[0] as u64)
+		r_nb = (((r_net16 + r_idx) as *const u8)[0] as u64)
+		r_temp1 = (r_temp1 ^ r_nb)
+		r_nb = 8
+		r_nb = (r_nb - r_temp0)
+		while (r_nb ~= 0) do
+			r_temp1 = (r_temp1 >> 1)
+			r_nb = (r_nb - 1)
+		end
+		if (r_temp1 ~= 0) then
+			r_result0 = 0
+			return (r_result0 ~= 0)
+		end
+	end
+	r_result0 = 1
+	return (r_result0 ~= 0)
+end
+
+export function parse_mac(buf: *const u8, len: usize, out6: *u8): bool
+	local r_buf: u64 = (buf as u64)
+	local r_len: u64 = (len as u64)
+	local r_out6: u64 = (out6 as u64)
+	local r_idx: u64 = 0
+	local r_sep: u64 = 0
+	local r_pos: u64 = 0
+	local r_result0: u64 = 0
+	local r_tmp_p: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_mac_tmp: [8]u8
+	local store8: *u8 = nil
+	local jump: u64 = 0
+	if (jump == 0) then
+		if (r_buf == 0) then
+			if (jump == 0) then
+				r_result0 = 0
+			end
+			if (jump == 0) then
+				return (r_result0 ~= 0)
+			end
+		end
+	end
+	if (jump == 0) then
+		if (r_out6 == 0) then
+			if (jump == 0) then
+				r_result0 = 0
+			end
+			if (jump == 0) then
+				return (r_result0 ~= 0)
+			end
+		end
+	end
+	if (jump == 0) then
+		if (r_len ~= 17) then
+			if (jump == 0) then
+				r_result0 = 0
+			end
+			if (jump == 0) then
+				return (r_result0 ~= 0)
+			end
+		end
+	end
+	if (jump == 0) then
+		r_sep = (((r_buf + 2) as *const u8)[0] as u64)
+	end
+	if (jump == 0) then
+		if (r_sep ~= 58) then
+			if (jump == 0) then
+				if (r_sep ~= 45) then
+					if (jump == 0) then
+						r_result0 = 0
+					end
+					if (jump == 0) then
+						return (r_result0 ~= 0)
+					end
+				end
+			end
+		end
+	end
+	if (jump == 0) then
+		r_tmp_p = (&frame_mac_tmp[0] as u64)
+	end
+	if (jump == 0) then
+		r_idx = 0
+	end
+	if (jump == 0) then
+		r_pos = 0
+	end
+	if (jump == 0) then
+		while (r_idx < 6) and jump == 0 do
+			if (jump == 0) then
+				r_temp0 = (((r_buf + r_pos) as *const u8)[0] as u64)
+			end
+			if (jump == 0) then
+				if (r_temp0 >= 48) then
+					if (jump == 0) then
+						if (r_temp0 <= 57) then
+							if (jump == 0) then
+								r_temp0 = (r_temp0 - 48)
+							end
+							if (jump == 0) then
+								jump = 1
+							end
+						end
+					end
+				end
+			end
+			if (jump == 0) then
+				if (r_temp0 >= 97) then
+					if (jump == 0) then
+						if (r_temp0 <= 102) then
+							if (jump == 0) then
+								r_temp0 = (r_temp0 - 97)
+							end
+							if (jump == 0) then
+								r_temp0 = (r_temp0 + 10)
+							end
+							if (jump == 0) then
+								jump = 1
+							end
+						end
+					end
+				end
+			end
+			if (jump == 0) then
+				if (r_temp0 >= 65) then
+					if (jump == 0) then
+						if (r_temp0 <= 70) then
+							if (jump == 0) then
+								r_temp0 = (r_temp0 - 65)
+							end
+							if (jump == 0) then
+								r_temp0 = (r_temp0 + 10)
+							end
+							if (jump == 0) then
+								jump = 1
+							end
+						end
+					end
+				end
+			end
+			if (jump == 0) then
+				return (0 ~= 0)
+			end
+			if jump == 1 then jump = 0 end
+			if (jump == 0) then
+				r_temp1 = r_temp0
+			end
+			if (jump == 0) then
+				r_temp1 = (r_temp1 << 4)
+			end
+			if (jump == 0) then
+				r_pos = (r_pos + 1)
+			end
+			if (jump == 0) then
+				r_temp0 = (((r_buf + r_pos) as *const u8)[0] as u64)
+			end
+			if (jump == 0) then
+				if (r_temp0 >= 48) then
+					if (jump == 0) then
+						if (r_temp0 <= 57) then
+							if (jump == 0) then
+								r_temp0 = (r_temp0 - 48)
+							end
+							if (jump == 0) then
+								jump = 2
+							end
+						end
+					end
+				end
+			end
+			if (jump == 0) then
+				if (r_temp0 >= 97) then
+					if (jump == 0) then
+						if (r_temp0 <= 102) then
+							if (jump == 0) then
+								r_temp0 = (r_temp0 - 97)
+							end
+							if (jump == 0) then
+								r_temp0 = (r_temp0 + 10)
+							end
+							if (jump == 0) then
+								jump = 2
+							end
+						end
+					end
+				end
+			end
+			if (jump == 0) then
+				if (r_temp0 >= 65) then
+					if (jump == 0) then
+						if (r_temp0 <= 70) then
+							if (jump == 0) then
+								r_temp0 = (r_temp0 - 65)
+							end
+							if (jump == 0) then
+								r_temp0 = (r_temp0 + 10)
+							end
+							if (jump == 0) then
+								jump = 2
+							end
+						end
+					end
+				end
+			end
+			if (jump == 0) then
+				return (0 ~= 0)
+			end
+			if jump == 2 then jump = 0 end
+			if (jump == 0) then
+				r_temp1 = (r_temp1 | r_temp0)
+			end
+			if (jump == 0) then
+				store8 = ((r_tmp_p + r_idx) as *u8)
+				store8[0] = (((r_temp1 & 0xffffffff) & 0xff) as u8)
+			end
+			if (jump == 0) then
+				if (r_idx < 5) then
+					if (jump == 0) then
+						r_pos = (r_pos + 1)
+					end
+					if (jump == 0) then
+						r_temp0 = (((r_buf + r_pos) as *const u8)[0] as u64)
+					end
+					if (jump == 0) then
+						if (r_temp0 ~= r_sep) then
+							if (jump == 0) then
+								return (0 ~= 0)
+							end
+						end
+					end
+				end
+			end
+			if (jump == 0) then
+				r_pos = (r_pos + 1)
+			end
+			if (jump == 0) then
+				r_idx = (r_idx + 1)
+			end
+		end
+	end
+	if (jump == 0) then
+		r_idx = 0
+	end
+	if (jump == 0) then
+		while (r_idx < 6) and jump == 0 do
+			if (jump == 0) then
+				r_temp0 = (((r_tmp_p + r_idx) as *const u8)[0] as u64)
+			end
+			if (jump == 0) then
+				store8 = ((r_out6 + r_idx) as *u8)
+				store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+			end
+			if (jump == 0) then
+				r_idx = (r_idx + 1)
+			end
+		end
+	end
+	if (jump == 0) then
+		r_result0 = 1
+	end
+	if (jump == 0) then
+		return (r_result0 ~= 0)
+	end
+	if (jump == 0) then
+		r_result0 = 0
+	end
+	if (jump == 0) then
+		return (r_result0 ~= 0)
+	end
+	return (r_result0 ~= 0)
+end
+
+export function format_mac(mac6: *const u8, out_buf: *u8, cap: usize): usize
+	local r_mac6: u64 = (mac6 as u64)
+	local r_out_buf: u64 = (out_buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_idx: u64 = 0
+	local r_hex_p: u64 = 0
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store8: *u8 = nil
+	if (r_mac6 == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_out_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_cap < 17) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	asm portable (out(p = r_hex_p @ abi.ret0), clobber()) [=[
+		addr.near @p, _hex_digits
+	]=]
+	r_idx = 0
+	while (r_idx < 6) do
+		r_temp0 = (((r_mac6 + r_idx) as *const u8)[0] as u64)
+		r_temp1 = r_temp0
+		r_temp1 = (r_temp1 >> 4)
+		r_temp1 = (r_temp1 & 0xf)
+		r_temp1 = (((r_hex_p + r_temp1) as *const u8)[0] as u64)
+		store8 = ((r_out_buf) as *u8)
+		store8[0] = (((r_temp1 & 0xffffffff) & 0xff) as u8)
+		r_out_buf = (r_out_buf + 1)
+		r_temp1 = r_temp0
+		r_temp1 = (r_temp1 & 0xf)
+		r_temp1 = (((r_hex_p + r_temp1) as *const u8)[0] as u64)
+		store8 = ((r_out_buf) as *u8)
+		store8[0] = (((r_temp1 & 0xffffffff) & 0xff) as u8)
+		r_out_buf = (r_out_buf + 1)
+		if (r_idx < 5) then
+			r_temp1 = 58
+			store8 = ((r_out_buf) as *u8)
+			store8[0] = (((r_temp1 & 0xffffffff) & 0xff) as u8)
+			r_out_buf = (r_out_buf + 1)
+		end
+		r_idx = (r_idx + 1)
+	end
+	r_result0 = 17
+	return (r_result0 as usize)
+end
+
+end

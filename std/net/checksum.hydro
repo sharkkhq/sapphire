@@ -1,0 +1,196 @@
+// checksum - canonical Hydro port; freestanding, caller-owned, zero bytes on import.
+module_version 1, 0, 0
+
+
+region text, align=16
+export function sum_update(acc: u64, data: *const u8, len: usize): u64
+	local r_in_acc: u64 = (acc as u64)
+	local r_data: u64 = (data as u64)
+	local r_len: u64 = (len as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	r_result0 = r_in_acc
+	if (r_len == 0) then
+		return r_result0
+	end
+	if ((r_result0 as i64) < (0 as i64)) then
+		r_temp0 = 1
+		r_temp0 = (r_temp0 << 63)
+		r_result0 = (r_result0 ^ r_temp0)
+		r_temp0 = (((r_data) as *const u8)[0] as u64)
+		r_result0 = (r_result0 + r_temp0)
+		r_data = (r_data + 1)
+		r_len = (r_len - 1)
+	end
+	while (r_len >= 2) do
+		r_temp0 = (((r_data) as *const u8)[0] as u64)
+		r_temp1 = (((r_data + 1) as *const u8)[0] as u64)
+		r_temp0 = (r_temp0 << 8)
+		r_temp0 = (r_temp0 | r_temp1)
+		r_result0 = (r_result0 + r_temp0)
+		r_data = (r_data + 2)
+		r_len = (r_len - 2)
+	end
+	if (r_len ~= 0) then
+		r_temp0 = (((r_data) as *const u8)[0] as u64)
+		r_temp0 = (r_temp0 << 8)
+		r_result0 = (r_result0 + r_temp0)
+		r_temp0 = 1
+		r_temp0 = (r_temp0 << 63)
+		r_result0 = (r_result0 | r_temp0)
+	end
+	return r_result0
+end
+
+export function finish(acc: u64): u16
+	local r_in_acc: u64 = (acc as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	r_result0 = r_in_acc
+	r_temp0 = 1
+	r_temp0 = (r_temp0 << 63)
+	r_temp0 = ~(r_temp0)
+	r_result0 = (r_result0 & r_temp0)
+	while true do
+		r_temp0 = r_result0
+		r_temp0 = (r_temp0 >> 16)
+		r_result0 = (r_result0 & 0xffff)
+		r_result0 = (r_result0 + r_temp0)
+		if (r_temp0 == 0) then break end
+	end
+	r_result0 = ~(r_result0)
+	r_result0 = (r_result0 & 0xffff)
+	return (r_result0 as u16)
+end
+
+export function checksum(data: *const u8, len: usize): u16
+	local r_arg0: u64 = (data as u64)
+	local r_arg1: u64 = (len as u64)
+	local r_arg2: u64 = 0
+	local r_result0: u64 = 0
+	r_arg2 = r_arg1
+	r_arg1 = r_arg0
+	r_arg0 = 0
+	r_result0 = sum_update(r_arg0, (r_arg1 as *const u8), (r_arg2 as usize))
+	r_arg0 = r_result0
+	r_result0 = (finish(r_arg0) as u64)
+	return (r_result0 as u16)
+end
+
+export function pseudo_ipv4(src_be: u32, dst_be: u32, proto: u8, l4_len: u16): u64
+	local r_src_be: u64 = (src_be as u64)
+	local r_dst_be: u64 = (dst_be as u64)
+	local r_acc: u64 = (proto as u64)
+	local r_l4_len: u64 = (l4_len as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	r_acc = (r_acc & 0xff)
+	r_temp0 = r_l4_len
+	r_temp0 = (r_temp0 & 0xffff)
+	r_acc = (r_acc + r_temp0)
+	r_temp0 = r_src_be
+	r_temp0 = (r_temp0 & 0xff)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = r_src_be
+	r_temp1 = (r_temp1 >> 8)
+	r_temp1 = (r_temp1 & 0xff)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_acc = (r_acc + r_temp0)
+	r_temp0 = r_src_be
+	r_temp0 = (r_temp0 >> 16)
+	r_temp0 = (r_temp0 & 0xff)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = r_src_be
+	r_temp1 = (r_temp1 >> 24)
+	r_temp1 = (r_temp1 & 0xff)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_acc = (r_acc + r_temp0)
+	r_temp0 = r_dst_be
+	r_temp0 = (r_temp0 & 0xff)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = r_dst_be
+	r_temp1 = (r_temp1 >> 8)
+	r_temp1 = (r_temp1 & 0xff)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_acc = (r_acc + r_temp0)
+	r_temp0 = r_dst_be
+	r_temp0 = (r_temp0 >> 16)
+	r_temp0 = (r_temp0 & 0xff)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = r_dst_be
+	r_temp1 = (r_temp1 >> 24)
+	r_temp1 = (r_temp1 & 0xff)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_acc = (r_acc + r_temp0)
+	r_result0 = r_acc
+	return r_result0
+end
+
+export function pseudo_ipv6(src16: *const u8, dst16: *const u8, next_hdr: u8, l4_len: u32): u64
+	local r_arg0: u64 = (src16 as u64)
+	local r_arg1: u64 = (dst16 as u64)
+	local r_arg2: u64 = (next_hdr as u64)
+	local r_arg3: u64 = (l4_len as u64)
+	local r_result0: u64 = 0
+	local r_dst_s: u64 = 0
+	local r_nh_s: u64 = 0
+	local r_len_s: u64 = 0
+	local r_temp0: u64 = 0
+	r_dst_s = r_arg1
+	r_nh_s = r_arg2
+	r_len_s = r_arg3
+	r_arg1 = r_arg0
+	r_arg0 = 0
+	r_arg2 = 16
+	r_result0 = sum_update(r_arg0, (r_arg1 as *const u8), (r_arg2 as usize))
+	r_arg0 = r_result0
+	r_arg1 = r_dst_s
+	r_arg2 = 16
+	r_result0 = sum_update(r_arg0, (r_arg1 as *const u8), (r_arg2 as usize))
+	r_temp0 = r_nh_s
+	r_temp0 = (r_temp0 & 0xff)
+	r_result0 = (r_result0 + r_temp0)
+	r_temp0 = r_len_s
+	r_temp0 = (r_temp0 & 0xffff)
+	r_result0 = (r_result0 + r_temp0)
+	r_temp0 = r_len_s
+	r_temp0 = (r_temp0 >> 16)
+	r_temp0 = (r_temp0 & 0xffff)
+	r_result0 = (r_result0 + r_temp0)
+	return r_result0
+end
+
+export function incremental_update(old_csum: u16, old_u16: u16, new_u16: u16): u16
+	local r_old_c: u64 = (old_csum as u64)
+	local r_old_w: u64 = (old_u16 as u64)
+	local r_new_w: u64 = (new_u16 as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	r_temp0 = r_old_c
+	r_temp0 = ~(r_temp0)
+	r_temp0 = (r_temp0 & 0xffff)
+	r_temp1 = r_old_w
+	r_temp1 = ~(r_temp1)
+	r_temp1 = (r_temp1 & 0xffff)
+	r_temp0 = (r_temp0 + r_temp1)
+	r_temp1 = r_new_w
+	r_temp1 = (r_temp1 & 0xffff)
+	r_temp0 = (r_temp0 + r_temp1)
+	r_temp1 = r_temp0
+	r_temp1 = (r_temp1 >> 16)
+	r_temp0 = (r_temp0 & 0xffff)
+	r_temp0 = (r_temp0 + r_temp1)
+	r_temp1 = r_temp0
+	r_temp1 = (r_temp1 >> 16)
+	r_temp0 = (r_temp0 & 0xffff)
+	r_temp0 = (r_temp0 + r_temp1)
+	r_temp0 = ~(r_temp0)
+	r_temp0 = (r_temp0 & 0xffff)
+	r_result0 = r_temp0
+	return (r_result0 as u16)
+end
+
+end

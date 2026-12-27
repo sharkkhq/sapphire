@@ -1,0 +1,535 @@
+// pcap - canonical Hydro port; freestanding, caller-owned, zero bytes on import.
+module_version 1, 0, 0
+
+export const MAGIC_USEC: u64 = 0xa1b2c3d4
+export const MAGIC_NSEC: u64 = 0xa1b23c4d
+export const LINKTYPE_ETHERNET: u64 = 1
+export const LINKTYPE_RAW: u64 = 101
+export const BLOCK_SHB: u64 = 0x0a0d0d0a
+export const BLOCK_IDB: u64 = 0x00000001
+export const BLOCK_EPB: u64 = 0x00000006
+export const BYTE_ORDER_MAGIC: u64 = 0x1a2b3c4d
+
+export struct PcapGlobalHdr
+	magic: u32
+	version_major: u16
+	version_minor: u16
+	thiszone: i32
+	sigfigs: u32
+	snaplen: u32
+	network: u32
+end
+const assert(sizeof(PcapGlobalHdr) == 24)
+
+export struct PcapPacketHdr
+	ts_sec: u32
+	ts_sub: u32
+	incl_len: u32
+	orig_len: u32
+end
+const assert(sizeof(PcapPacketHdr) == 16)
+
+export struct PcapReader
+	buf: u64
+	len: usize
+	offset: usize
+	snaplen: u32
+	linktype: u32
+	is_nano: u32
+	version_major: u16
+	version_minor: u16
+end
+const assert(sizeof(PcapReader) == 40)
+
+export struct PcapngBlockHdr
+	block_type: u32
+	block_total_length: u32
+end
+const assert(sizeof(PcapngBlockHdr) == 8)
+
+export struct PcapngEpbHdr
+	block_type: u32
+	block_total_length: u32
+	interface_id: u32
+	ts_high: u32
+	ts_low: u32
+	captured_len: u32
+	original_len: u32
+end
+const assert(sizeof(PcapngEpbHdr) == 28)
+
+region text, align=16
+export function write_global_hdr(buf: *u8, cap: usize, snaplen: u32, linktype: u32, nano: bool): usize
+	local r_buf: u64 = (buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_snaplen: u64 = (snaplen as u64)
+	local r_linktype: u64 = (linktype as u64)
+	local r_nano: u64 = (nano as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_cap < 24) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_nano = (r_nano & 0xff)
+	if (r_nano ~= 0) then
+		r_temp0 = MAGIC_NSEC
+	else
+		r_temp0 = MAGIC_USEC
+	end
+	store32 = ((r_buf + (offsetof(PcapGlobalHdr, magic) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = 2
+	store16 = ((r_buf + (offsetof(PcapGlobalHdr, version_major) as u64)) as *u16)
+	store16[0] = (((r_temp0 & 0xffffffff) & 0xffff) as u16)
+	r_temp0 = 4
+	store16 = ((r_buf + (offsetof(PcapGlobalHdr, version_minor) as u64)) as *u16)
+	store16[0] = (((r_temp0 & 0xffffffff) & 0xffff) as u16)
+	r_temp0 = 0
+	store32 = ((r_buf + (offsetof(PcapGlobalHdr, thiszone) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	store32 = ((r_buf + (offsetof(PcapGlobalHdr, sigfigs) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	store32 = ((r_buf + (offsetof(PcapGlobalHdr, snaplen) as u64)) as *u32)
+	store32[0] = (((r_snaplen & 0xffffffff) & 0xffffffff) as u32)
+	store32 = ((r_buf + (offsetof(PcapGlobalHdr, network) as u64)) as *u32)
+	store32[0] = (((r_linktype & 0xffffffff) & 0xffffffff) as u32)
+	r_result0 = 24
+	return (r_result0 as usize)
+end
+
+export function write_packet(buf: *u8, cap: usize, hdr: *const PcapPacketHdr, pkt: *const u8): usize
+	local r_buf: u64 = (buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_hdr: u64 = (hdr as u64)
+	local r_pkt: u64 = (pkt as u64)
+	local r_incl: u64 = 0
+	local r_total: u64 = 0
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store32: *u32 = nil
+	local store8: *u8 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_hdr == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_incl = ((((r_hdr + (offsetof(PcapPacketHdr, incl_len) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	r_temp1 = ((((r_hdr + (offsetof(PcapPacketHdr, orig_len) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	if (r_incl > r_temp1) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_incl ~= 0) then
+		if (r_pkt == 0) then
+			r_result0 = 0
+			return (r_result0 as usize)
+		end
+	end
+	r_total = r_incl
+	r_total = (r_total + 16)
+	if (r_cap < r_total) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_temp0 = ((((r_hdr + (offsetof(PcapPacketHdr, ts_sec) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	store32 = ((r_buf + (offsetof(PcapPacketHdr, ts_sec) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = ((((r_hdr + (offsetof(PcapPacketHdr, ts_sub) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	store32 = ((r_buf + (offsetof(PcapPacketHdr, ts_sub) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	store32 = ((r_buf + (offsetof(PcapPacketHdr, incl_len) as u64)) as *u32)
+	store32[0] = (((r_incl & 0xffffffff) & 0xffffffff) as u32)
+	store32 = ((r_buf + (offsetof(PcapPacketHdr, orig_len) as u64)) as *u32)
+	store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+	r_buf = (r_buf + 16)
+	while (r_incl ~= 0) do
+		r_temp0 = (((r_pkt) as *const u8)[0] as u64)
+		store8 = ((r_buf) as *u8)
+		store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+		r_pkt = (r_pkt + 1)
+		r_buf = (r_buf + 1)
+		r_incl = (r_incl - 1)
+	end
+	r_result0 = r_total
+	return (r_result0 as usize)
+end
+
+export function reader_init(r: *PcapReader, buf: *const u8, len: usize): bool
+	local r_r: u64 = (r as u64)
+	local r_buf: u64 = (buf as u64)
+	local r_len: u64 = (len as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	if (r_r == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_len < 24) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_temp0 = ((((r_buf + (offsetof(PcapGlobalHdr, magic) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	r_temp1 = MAGIC_USEC
+	if (r_temp0 == r_temp1) then
+		r_temp1 = 0
+	else
+		r_temp1 = MAGIC_NSEC
+		if (r_temp0 ~= r_temp1) then
+			r_result0 = 0
+			return (r_result0 ~= 0)
+		end
+		r_temp1 = 1
+	end
+	store64 = ((r_r + (offsetof(PcapReader, buf) as u64)) as *u64)
+	store64[0] = (r_buf as u64)
+	store64 = ((r_r + (offsetof(PcapReader, len) as u64)) as *u64)
+	store64[0] = (r_len as u64)
+	r_temp0 = 24
+	store64 = ((r_r + (offsetof(PcapReader, offset) as u64)) as *u64)
+	store64[0] = (r_temp0 as u64)
+	store32 = ((r_r + (offsetof(PcapReader, is_nano) as u64)) as *u32)
+	store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = (((r_buf + (offsetof(PcapGlobalHdr, version_major) as u64)) as *const u16)[0] as u64)
+	store16 = ((r_r + (offsetof(PcapReader, version_major) as u64)) as *u16)
+	store16[0] = (((r_temp0 & 0xffffffff) & 0xffff) as u16)
+	r_temp0 = (((r_buf + (offsetof(PcapGlobalHdr, version_minor) as u64)) as *const u16)[0] as u64)
+	store16 = ((r_r + (offsetof(PcapReader, version_minor) as u64)) as *u16)
+	store16[0] = (((r_temp0 & 0xffffffff) & 0xffff) as u16)
+	r_temp0 = ((((r_buf + (offsetof(PcapGlobalHdr, snaplen) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	store32 = ((r_r + (offsetof(PcapReader, snaplen) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = ((((r_buf + (offsetof(PcapGlobalHdr, network) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	store32 = ((r_r + (offsetof(PcapReader, linktype) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_result0 = 1
+	return (r_result0 ~= 0)
+end
+
+export function reader_next(r: *PcapReader, out_hdr: *PcapPacketHdr, out_pkt_ptr: **const u8): i32
+	local r_r: u64 = (r as u64)
+	local r_out_hdr: u64 = (out_hdr as u64)
+	local r_out_pkt: u64 = (out_pkt_ptr as u64)
+	local r_base: u64 = 0
+	local r_off: u64 = 0
+	local r_rem: u64 = 0
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	if (r_r == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i32)
+	end
+	r_base = (((r_r + (offsetof(PcapReader, buf) as u64)) as *const u64)[0] as u64)
+	r_rem = (((r_r + (offsetof(PcapReader, len) as u64)) as *const u64)[0] as u64)
+	r_off = (((r_r + (offsetof(PcapReader, offset) as u64)) as *const u64)[0] as u64)
+	if (r_off == r_rem) then
+		r_result0 = 0
+		return (r_result0 as i32)
+	end
+	if (r_off > r_rem) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i32)
+	end
+	r_rem = (r_rem - r_off)
+	if (r_rem < 16) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i32)
+	end
+	r_base = (r_base + r_off)
+	r_temp0 = ((((r_base + (offsetof(PcapPacketHdr, incl_len) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	r_rem = (r_rem - 16)
+	if (r_temp0 > r_rem) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i32)
+	end
+	if (r_out_hdr ~= 0) then
+		r_temp1 = ((((r_base + (offsetof(PcapPacketHdr, ts_sec) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+		store32 = ((r_out_hdr + (offsetof(PcapPacketHdr, ts_sec) as u64)) as *u32)
+		store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+		r_temp1 = ((((r_base + (offsetof(PcapPacketHdr, ts_sub) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+		store32 = ((r_out_hdr + (offsetof(PcapPacketHdr, ts_sub) as u64)) as *u32)
+		store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+		store32 = ((r_out_hdr + (offsetof(PcapPacketHdr, incl_len) as u64)) as *u32)
+		store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+		r_temp1 = ((((r_base + (offsetof(PcapPacketHdr, orig_len) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+		store32 = ((r_out_hdr + (offsetof(PcapPacketHdr, orig_len) as u64)) as *u32)
+		store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+	end
+	r_base = (r_base + 16)
+	if (r_out_pkt ~= 0) then
+		store64 = ((r_out_pkt) as *u64)
+		store64[0] = (r_base as u64)
+	end
+	r_off = (r_off + 16)
+	r_off = (r_off + r_temp0)
+	store64 = ((r_r + (offsetof(PcapReader, offset) as u64)) as *u64)
+	store64[0] = (r_off as u64)
+	r_result0 = 1
+	return (r_result0 as i32)
+end
+
+export function write_shb(buf: *u8, cap: usize): usize
+	local r_buf: u64 = (buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_cap < 28) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_temp0 = BLOCK_SHB
+	store32 = ((r_buf + 0) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = 28
+	store32 = ((r_buf + 4) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = BYTE_ORDER_MAGIC
+	store32 = ((r_buf + 8) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = 1
+	store16 = ((r_buf + 12) as *u16)
+	store16[0] = (((r_temp0 & 0xffffffff) & 0xffff) as u16)
+	r_temp0 = 0
+	store16 = ((r_buf + 14) as *u16)
+	store16[0] = (((r_temp0 & 0xffffffff) & 0xffff) as u16)
+	r_temp0 = 0xffffffffffffffff
+	store64 = ((r_buf + 16) as *u64)
+	store64[0] = (r_temp0 as u64)
+	r_temp0 = 28
+	store32 = ((r_buf + 24) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_result0 = 28
+	return (r_result0 as usize)
+end
+
+export function write_idb(buf: *u8, cap: usize, linktype: u16, snaplen: u32): usize
+	local r_buf: u64 = (buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_linktype: u64 = (linktype as u64)
+	local r_snaplen: u64 = (snaplen as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_cap < 20) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_temp0 = BLOCK_IDB
+	store32 = ((r_buf + 0) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = 20
+	store32 = ((r_buf + 4) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	store16 = ((r_buf + 8) as *u16)
+	store16[0] = (((r_linktype & 0xffffffff) & 0xffff) as u16)
+	r_temp0 = 0
+	store16 = ((r_buf + 10) as *u16)
+	store16[0] = (((r_temp0 & 0xffffffff) & 0xffff) as u16)
+	store32 = ((r_buf + 12) as *u32)
+	store32[0] = (((r_snaplen & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = 20
+	store32 = ((r_buf + 16) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_result0 = 20
+	return (r_result0 as usize)
+end
+
+export function write_epb(buf: *u8, cap: usize, hdr: *const PcapngEpbHdr, pkt: *const u8): usize
+	local r_buf: u64 = (buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_hdr: u64 = (hdr as u64)
+	local r_pkt: u64 = (pkt as u64)
+	local r_cap_len: u64 = 0
+	local r_total: u64 = 0
+	local r_result0: u64 = 0
+	local r_orig: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store32: *u32 = nil
+	local store8: *u8 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_hdr == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_cap_len = ((((r_hdr + (offsetof(PcapngEpbHdr, captured_len) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	r_temp0 = 0xffffffdc
+	if (r_cap_len > r_temp0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_cap_len ~= 0) then
+		if (r_pkt == 0) then
+			r_result0 = 0
+			return (r_result0 as usize)
+		end
+	end
+	r_total = r_cap_len
+	r_total = (r_total + 3)
+	r_total = (r_total & ~(3))
+	r_temp1 = r_total
+	r_temp1 = (r_temp1 - r_cap_len)
+	r_total = (r_total + 32)
+	if (r_cap < r_total) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	r_temp0 = BLOCK_EPB
+	store32 = ((r_buf + (offsetof(PcapngEpbHdr, block_type) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	store32 = ((r_buf + (offsetof(PcapngEpbHdr, block_total_length) as u64)) as *u32)
+	store32[0] = (((r_total & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = ((((r_hdr + (offsetof(PcapngEpbHdr, interface_id) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	store32 = ((r_buf + (offsetof(PcapngEpbHdr, interface_id) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = ((((r_hdr + (offsetof(PcapngEpbHdr, ts_high) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	store32 = ((r_buf + (offsetof(PcapngEpbHdr, ts_high) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = ((((r_hdr + (offsetof(PcapngEpbHdr, ts_low) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	store32 = ((r_buf + (offsetof(PcapngEpbHdr, ts_low) as u64)) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	store32 = ((r_buf + (offsetof(PcapngEpbHdr, captured_len) as u64)) as *u32)
+	store32[0] = (((r_cap_len & 0xffffffff) & 0xffffffff) as u32)
+	r_orig = ((((r_hdr + (offsetof(PcapngEpbHdr, original_len) as u64)) as *const u32)[0] as u64) & 0xffffffff)
+	store32 = ((r_buf + (offsetof(PcapngEpbHdr, original_len) as u64)) as *u32)
+	store32[0] = (((r_orig & 0xffffffff) & 0xffffffff) as u32)
+	r_buf = (r_buf + 28)
+	while (r_cap_len ~= 0) do
+		r_temp0 = (((r_pkt) as *const u8)[0] as u64)
+		store8 = ((r_buf) as *u8)
+		store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+		r_pkt = (r_pkt + 1)
+		r_buf = (r_buf + 1)
+		r_cap_len = (r_cap_len - 1)
+	end
+	r_temp0 = 0
+	while (r_temp1 ~= 0) do
+		store8 = ((r_buf) as *u8)
+		store8[0] = (((r_temp0 & 0xffffffff) & 0xff) as u8)
+		r_buf = (r_buf + 1)
+		r_temp1 = (r_temp1 - 1)
+	end
+	store32 = ((r_buf) as *u32)
+	store32[0] = (((r_total & 0xffffffff) & 0xffffffff) as u32)
+	r_result0 = r_total
+	return (r_result0 as usize)
+end
+
+export function pcapng_next_block(buf: *const u8, len: usize, off_ptr: *usize, out_type_ptr: *u32, out_body_ptr: **const u8, out_body_len_ptr: *usize): i32
+	local r_buf: u64 = (buf as u64)
+	local r_len: u64 = (len as u64)
+	local r_off_ptr: u64 = (off_ptr as u64)
+	local r_out_type: u64 = (out_type_ptr as u64)
+	local r_out_body: u64 = (out_body_ptr as u64)
+	local r_out_blen: u64 = (out_body_len_ptr as u64)
+	local r_result0: u64 = 0
+	local r_off: u64 = 0
+	local r_rem: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	if (r_buf == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i32)
+	end
+	if (r_off_ptr == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i32)
+	end
+	r_off = (((r_off_ptr) as *const u64)[0] as u64)
+	if (r_off == r_len) then
+		r_result0 = 0
+	elseif (r_off > r_len) then
+		r_result0 = 0xffffffffffffffff
+	else
+		r_rem = r_len
+		r_rem = (r_rem - r_off)
+		if (r_rem < 12) then
+			r_result0 = 0xffffffffffffffff
+		else
+			r_temp1 = r_buf
+			r_temp1 = (r_temp1 + r_off)
+			r_temp0 = ((((r_temp1 + 4) as *const u32)[0] as u64) & 0xffffffff)
+			r_temp1 = r_temp0
+			r_temp1 = (r_temp1 & 3)
+			if (r_temp0 < 12) then
+				r_result0 = 0xffffffffffffffff
+			elseif (r_temp1 ~= 0) then
+				r_result0 = 0xffffffffffffffff
+			elseif (r_temp0 > r_rem) then
+				r_result0 = 0xffffffffffffffff
+			else
+				r_rem = r_off
+				r_rem = (r_rem + r_temp0)
+				r_rem = (r_rem - 4)
+				r_temp1 = ((((r_buf + r_rem) as *const u32)[0] as u64) & 0xffffffff)
+				if (r_temp1 ~= r_temp0) then
+					r_result0 = 0xffffffffffffffff
+				else
+					if (r_out_type ~= 0) then
+						r_temp1 = ((((r_buf + r_off) as *const u32)[0] as u64) & 0xffffffff)
+						store32 = ((r_out_type) as *u32)
+						store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+					end
+					if (r_out_body ~= 0) then
+						r_temp1 = r_buf
+						r_temp1 = (r_temp1 + r_off)
+						r_temp1 = (r_temp1 + 8)
+						store64 = ((r_out_body) as *u64)
+						store64[0] = (r_temp1 as u64)
+					end
+					if (r_out_blen ~= 0) then
+						r_temp1 = r_temp0
+						r_temp1 = (r_temp1 - 12)
+						store64 = ((r_out_blen) as *u64)
+						store64[0] = (r_temp1 as u64)
+					end
+					r_off = (r_off + r_temp0)
+					store64 = ((r_off_ptr) as *u64)
+					store64[0] = (r_off as u64)
+					r_result0 = 1
+				end
+			end
+		end
+	end
+	return (r_result0 as i32)
+end
+
+end

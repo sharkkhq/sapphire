@@ -1,0 +1,1034 @@
+// ws - canonical Hydro port; freestanding, caller-owned, zero bytes on import.
+module_version 1, 0, 0
+
+import "std/enc/codec.asm" as codec
+
+export const WS_OP_CONT: u64 = 0
+export const WS_OP_TEXT: u64 = 1
+export const WS_OP_BIN: u64 = 2
+export const WS_OP_CLOSE: u64 = 8
+export const WS_OP_PING: u64 = 9
+export const WS_OP_PONG: u64 = 10
+export const WS_FIN: u64 = 0x80
+export const WS_MASK: u64 = 0x100
+export const WS_OK: u64 = 0
+export const WS_INCOMPLETE: u64 = 1
+export const WS_ERR: i64 = -1
+
+export struct WsFrame
+	fin: u8
+	opcode: u8
+	masked: u8
+	_pad0: u8
+	mask_key: u32
+	hdr_len: u64
+	payload_len: u64
+end
+const assert(sizeof(WsFrame) == 24)
+const assert(offsetof(WsFrame, fin) == 0)
+const assert(offsetof(WsFrame, opcode) == 1)
+const assert(offsetof(WsFrame, masked) == 2)
+const assert(offsetof(WsFrame, _pad0) == 3)
+const assert(offsetof(WsFrame, mask_key) == 4)
+const assert(offsetof(WsFrame, hdr_len) == 8)
+const assert(offsetof(WsFrame, payload_len) == 16)
+
+export struct TxQueue
+	buf: u64
+	cap: u64
+	head: u64
+	tail: u64
+end
+const assert(sizeof(TxQueue) == 32)
+const assert(offsetof(TxQueue, buf) == 0)
+const assert(offsetof(TxQueue, cap) == 8)
+const assert(offsetof(TxQueue, head) == 16)
+const assert(offsetof(TxQueue, tail) == 24)
+
+region rodata, align=16
+asm [=[
+ws_sha1_iv:
+	dword 0x67452301
+	dword 0xEFCDAB89
+	dword 0x98BADCFE
+	dword 0x10325476
+	dword 0xC3D2E1F0
+	assert $ - ws_sha1_iv == 20
+
+ws_sha1_k:
+	dword 0x5A827999
+	dword 0x6ED9EBA1
+	dword 0x8F1BBCDC
+	dword 0xCA62C1D6
+	assert $ - ws_sha1_k == 16
+
+ws_guid:
+	byte "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+	assert $ - ws_guid == 36
+]=]
+end
+
+region text, align=16
+function _ws_sha1_compress(a0: u64, a1: u64)
+	local r_st_in: u64 = (a0 as u64)
+	local r_blk_in: u64 = (a1 as u64)
+	local r_k: u64 = 0
+	local r_tmp: u64 = 0
+	local r_rot: u64 = 0
+	local r_ktbl: u64 = 0
+	local r_a: u64 = 0
+	local r_b: u64 = 0
+	local r_c: u64 = 0
+	local r_d: u64 = 0
+	local r_e: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_w: [320]u8
+	local frame_st_s: u64
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	store64 = (((&frame_st_s as u64)) as *u64)
+	store64[0] = (r_st_in as u64)
+	r_a = (&frame_w[0] as u64)
+	r_st_in = 0
+	while (r_st_in < 16) do
+		r_tmp = r_st_in
+		r_tmp = (r_tmp << 2)
+		r_temp0 = (((r_blk_in + r_tmp) as *const u8)[0] as u64)
+		r_temp0 = ((r_temp0 << 24) & 0xffffffff)
+		r_tmp = (r_tmp + 1)
+		r_temp1 = (((r_blk_in + r_tmp) as *const u8)[0] as u64)
+		r_temp1 = ((r_temp1 << 16) & 0xffffffff)
+		r_temp0 = ((r_temp0 | (r_temp1 & 0xffffffff)) & 0xffffffff)
+		r_tmp = (r_tmp + 1)
+		r_temp1 = (((r_blk_in + r_tmp) as *const u8)[0] as u64)
+		r_temp1 = ((r_temp1 << 8) & 0xffffffff)
+		r_temp0 = ((r_temp0 | (r_temp1 & 0xffffffff)) & 0xffffffff)
+		r_tmp = (r_tmp + 1)
+		r_temp1 = (((r_blk_in + r_tmp) as *const u8)[0] as u64)
+		r_temp0 = ((r_temp0 | (r_temp1 & 0xffffffff)) & 0xffffffff)
+		store32 = ((r_a + r_st_in * 4) as *u32)
+		store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+		r_st_in = (r_st_in + 1)
+	end
+	r_st_in = 16
+	while (r_st_in < 80) do
+		r_tmp = r_st_in
+		r_tmp = (r_tmp - 3)
+		r_temp0 = (((r_a + r_tmp * 4) as *const u32)[0] as u64)
+		r_tmp = r_st_in
+		r_tmp = (r_tmp - 8)
+		r_temp1 = (((r_a + r_tmp * 4) as *const u32)[0] as u64)
+		r_temp0 = ((r_temp0 ^ (r_temp1 & 0xffffffff)) & 0xffffffff)
+		r_tmp = r_st_in
+		r_tmp = (r_tmp - 14)
+		r_temp1 = (((r_a + r_tmp * 4) as *const u32)[0] as u64)
+		r_temp0 = ((r_temp0 ^ (r_temp1 & 0xffffffff)) & 0xffffffff)
+		r_tmp = r_st_in
+		r_tmp = (r_tmp - 16)
+		r_temp1 = (((r_a + r_tmp * 4) as *const u32)[0] as u64)
+		r_temp0 = ((r_temp0 ^ (r_temp1 & 0xffffffff)) & 0xffffffff)
+		r_temp1 = ((r_temp0 & 0xffffffff) & 0xffffffff)
+		r_temp0 = ((r_temp0 << 1) & 0xffffffff)
+		r_temp1 = ((r_temp1 >> 31) & 0xffffffff)
+		r_temp0 = ((r_temp0 | (r_temp1 & 0xffffffff)) & 0xffffffff)
+		store32 = ((r_a + r_st_in * 4) as *u32)
+		store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+		r_st_in = (r_st_in + 1)
+	end
+	r_tmp = ((((&frame_st_s as u64)) as *const u64)[0] as u64)
+	r_a = (((r_tmp + 0) as *const u32)[0] as u64)
+	r_b = (((r_tmp + 4) as *const u32)[0] as u64)
+	r_c = (((r_tmp + 8) as *const u32)[0] as u64)
+	r_d = (((r_tmp + 12) as *const u32)[0] as u64)
+	r_e = (((r_tmp + 16) as *const u32)[0] as u64)
+	asm portable (out(p = r_ktbl @ abi.ret0), clobber()) [=[
+		addr.near @p, ws_sha1_k
+	]=]
+	r_st_in = 0
+	while (r_st_in < 80) do
+		if (r_st_in < 20) then
+			r_blk_in = ((r_b & 0xffffffff) & 0xffffffff)
+			r_blk_in = ((r_blk_in & (r_c & 0xffffffff)) & 0xffffffff)
+			r_temp0 = ((r_b & 0xffffffff) & 0xffffffff)
+			r_temp0 = (~((r_temp0 & 0xffffffff)) & 0xffffffff)
+			r_temp0 = ((r_temp0 & (r_d & 0xffffffff)) & 0xffffffff)
+			r_blk_in = ((r_blk_in | (r_temp0 & 0xffffffff)) & 0xffffffff)
+			r_k = (((r_ktbl + 0) as *const u32)[0] as u64)
+		else
+			if (r_st_in < 40) then
+				r_blk_in = ((r_b & 0xffffffff) & 0xffffffff)
+				r_blk_in = ((r_blk_in ^ (r_c & 0xffffffff)) & 0xffffffff)
+				r_blk_in = ((r_blk_in ^ (r_d & 0xffffffff)) & 0xffffffff)
+				r_k = (((r_ktbl + 4) as *const u32)[0] as u64)
+			else
+				if (r_st_in < 60) then
+					r_blk_in = ((r_b & 0xffffffff) & 0xffffffff)
+					r_blk_in = ((r_blk_in & (r_c & 0xffffffff)) & 0xffffffff)
+					r_temp0 = ((r_b & 0xffffffff) & 0xffffffff)
+					r_temp0 = ((r_temp0 & (r_d & 0xffffffff)) & 0xffffffff)
+					r_blk_in = ((r_blk_in | (r_temp0 & 0xffffffff)) & 0xffffffff)
+					r_temp0 = ((r_c & 0xffffffff) & 0xffffffff)
+					r_temp0 = ((r_temp0 & (r_d & 0xffffffff)) & 0xffffffff)
+					r_blk_in = ((r_blk_in | (r_temp0 & 0xffffffff)) & 0xffffffff)
+					r_k = (((r_ktbl + 8) as *const u32)[0] as u64)
+				else
+					r_blk_in = ((r_b & 0xffffffff) & 0xffffffff)
+					r_blk_in = ((r_blk_in ^ (r_c & 0xffffffff)) & 0xffffffff)
+					r_blk_in = ((r_blk_in ^ (r_d & 0xffffffff)) & 0xffffffff)
+					r_k = (((r_ktbl + 12) as *const u32)[0] as u64)
+				end
+			end
+		end
+		r_rot = ((r_a & 0xffffffff) & 0xffffffff)
+		r_rot = ((r_rot << 5) & 0xffffffff)
+		r_temp0 = ((r_a & 0xffffffff) & 0xffffffff)
+		r_temp0 = ((r_temp0 >> 27) & 0xffffffff)
+		r_rot = ((r_rot | (r_temp0 & 0xffffffff)) & 0xffffffff)
+		r_temp1 = (&frame_w[0] as u64)
+		r_temp0 = (((r_temp1 + r_st_in * 4) as *const u32)[0] as u64)
+		r_rot = ((r_rot + (r_blk_in & 0xffffffff)) & 0xffffffff)
+		r_rot = ((r_rot + (r_e & 0xffffffff)) & 0xffffffff)
+		r_rot = ((r_rot + (r_k & 0xffffffff)) & 0xffffffff)
+		r_rot = ((r_rot + (r_temp0 & 0xffffffff)) & 0xffffffff)
+		r_e = ((r_d & 0xffffffff) & 0xffffffff)
+		r_d = ((r_c & 0xffffffff) & 0xffffffff)
+		r_c = ((r_b & 0xffffffff) & 0xffffffff)
+		r_c = ((r_c << 30) & 0xffffffff)
+		r_temp0 = ((r_b & 0xffffffff) & 0xffffffff)
+		r_temp0 = ((r_temp0 >> 2) & 0xffffffff)
+		r_c = ((r_c | (r_temp0 & 0xffffffff)) & 0xffffffff)
+		r_b = ((r_a & 0xffffffff) & 0xffffffff)
+		r_a = ((r_rot & 0xffffffff) & 0xffffffff)
+		r_st_in = (r_st_in + 1)
+	end
+	r_tmp = ((((&frame_st_s as u64)) as *const u64)[0] as u64)
+	r_temp0 = (((r_tmp + 0) as *const u32)[0] as u64)
+	r_temp0 = ((r_temp0 + (r_a & 0xffffffff)) & 0xffffffff)
+	store32 = ((r_tmp + 0) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = (((r_tmp + 4) as *const u32)[0] as u64)
+	r_temp0 = ((r_temp0 + (r_b & 0xffffffff)) & 0xffffffff)
+	store32 = ((r_tmp + 4) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = (((r_tmp + 8) as *const u32)[0] as u64)
+	r_temp0 = ((r_temp0 + (r_c & 0xffffffff)) & 0xffffffff)
+	store32 = ((r_tmp + 8) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = (((r_tmp + 12) as *const u32)[0] as u64)
+	r_temp0 = ((r_temp0 + (r_d & 0xffffffff)) & 0xffffffff)
+	store32 = ((r_tmp + 12) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp0 = (((r_tmp + 16) as *const u32)[0] as u64)
+	r_temp0 = ((r_temp0 + (r_e & 0xffffffff)) & 0xffffffff)
+	store32 = ((r_tmp + 16) as *u32)
+	store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+	return
+end
+
+export function ws_sha1_hash(src: *const u8, len: usize, out20: *u8)
+	local r_src_in: u64 = (src as u64)
+	local r_len_in: u64 = (len as u64)
+	local r_out_in: u64 = (out20 as u64)
+	local r_v: u64 = 0
+	local r_cur: u64 = 0
+	local r_rem: u64 = 0
+	local r_out: u64 = 0
+	local r_orig_len: u64 = 0
+	local r_st_p: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_st: [24]u8
+	local frame_blk: [64]u8
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	r_cur = r_src_in
+	r_rem = r_len_in
+	r_orig_len = r_len_in
+	r_out = r_out_in
+	r_st_p = (&frame_st[0] as u64)
+	asm portable (out(p = r_temp0 @ abi.ret0), clobber()) [=[
+		addr.near @p, ws_sha1_iv
+	]=]
+	r_temp1 = (((r_temp0 + 0) as *const u32)[0] as u64)
+	store32 = ((r_st_p + 0) as *u32)
+	store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp1 = (((r_temp0 + 4) as *const u32)[0] as u64)
+	store32 = ((r_st_p + 4) as *u32)
+	store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp1 = (((r_temp0 + 8) as *const u32)[0] as u64)
+	store32 = ((r_st_p + 8) as *u32)
+	store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp1 = (((r_temp0 + 12) as *const u32)[0] as u64)
+	store32 = ((r_st_p + 12) as *u32)
+	store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+	r_temp1 = (((r_temp0 + 16) as *const u32)[0] as u64)
+	store32 = ((r_st_p + 16) as *u32)
+	store32[0] = (((r_temp1 & 0xffffffff) & 0xffffffff) as u32)
+	while (r_rem >= 64) do
+		r_src_in = r_st_p
+		r_len_in = r_cur
+		_ws_sha1_compress(r_src_in, r_len_in)
+		r_cur = (r_cur + 64)
+		r_rem = (r_rem - 64)
+	end
+	r_len_in = (&frame_blk[0] as u64)
+	r_temp0 = 0
+	r_out_in = 0
+	while (r_out_in < 64) do
+		store64 = ((r_len_in + r_out_in) as *u64)
+		store64[0] = (r_temp0 as u64)
+		r_out_in = (r_out_in + 8)
+	end
+	r_out_in = 0
+	while (r_out_in < r_rem) do
+		r_temp0 = (((r_cur + r_out_in) as *const u8)[0] as u64)
+		store8 = ((r_len_in + r_out_in) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_out_in = (r_out_in + 1)
+	end
+	r_temp0 = 0x80
+	store8 = ((r_len_in + r_rem) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_cur = r_len_in
+	if (r_rem >= 56) then
+		r_src_in = r_st_p
+		r_len_in = r_cur
+		_ws_sha1_compress(r_src_in, r_len_in)
+		r_temp0 = 0
+		r_out_in = 0
+		while (r_out_in < 64) do
+			store64 = ((r_cur + r_out_in) as *u64)
+			store64[0] = (r_temp0 as u64)
+			r_out_in = (r_out_in + 8)
+		end
+	end
+	r_v = r_orig_len
+	r_v = (r_v << 3)
+	r_temp0 = r_v
+	r_temp0 = (r_temp0 >> 56)
+	store8 = ((r_cur + 56) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_v
+	r_temp0 = (r_temp0 >> 48)
+	store8 = ((r_cur + 57) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_v
+	r_temp0 = (r_temp0 >> 40)
+	store8 = ((r_cur + 58) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_v
+	r_temp0 = (r_temp0 >> 32)
+	store8 = ((r_cur + 59) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_v
+	r_temp0 = (r_temp0 >> 24)
+	store8 = ((r_cur + 60) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_v
+	r_temp0 = (r_temp0 >> 16)
+	store8 = ((r_cur + 61) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = r_v
+	r_temp0 = (r_temp0 >> 8)
+	store8 = ((r_cur + 62) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	store8 = ((r_cur + 63) as *u8)
+	store8[0] = ((r_v & 0xff) as u8)
+	r_src_in = r_st_p
+	r_len_in = r_cur
+	_ws_sha1_compress(r_src_in, r_len_in)
+	r_out_in = 0
+	while (r_out_in < 5) do
+		r_v = (((r_st_p + r_out_in * 4) as *const u32)[0] as u64)
+		r_src_in = r_out_in
+		r_src_in = (r_src_in << 2)
+		r_temp0 = r_v
+		r_temp0 = (r_temp0 >> 24)
+		store8 = ((r_out + r_src_in) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_src_in = (r_src_in + 1)
+		r_temp0 = r_v
+		r_temp0 = (r_temp0 >> 16)
+		store8 = ((r_out + r_src_in) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_src_in = (r_src_in + 1)
+		r_temp0 = r_v
+		r_temp0 = (r_temp0 >> 8)
+		store8 = ((r_out + r_src_in) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_src_in = (r_src_in + 1)
+		store8 = ((r_out + r_src_in) as *u8)
+		store8[0] = ((r_v & 0xff) as u8)
+		r_out_in = (r_out_in + 1)
+	end
+	return
+end
+
+export function accept_key(client_key: *const u8, key_len: usize, out28: *u8, out_cap: usize): (usize, bool)
+	local r_key_in: u64 = (client_key as u64)
+	local r_klen_in: u64 = (key_len as u64)
+	local r_out_in: u64 = (out28 as u64)
+	local r_cap_in: u64 = (out_cap as u64)
+	local r_result0: u64 = 0
+	local r_result1: u64 = 0
+	local r_out_p: u64 = 0
+	local r_out_c: u64 = 0
+	local r_cbuf: u64 = 0
+	local r_dig: u64 = 0
+	local r_klen: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_concat: [256]u8
+	local frame_digest: [24]u8
+	local store8: *u8 = nil
+	if (r_cap_in < 28) then
+		r_result0 = 0
+		r_result1 = 0
+		return (r_result0 as usize), (r_result1 ~= 0)
+	end
+	if (r_klen_in > 220) then
+		r_result0 = 0
+		r_result1 = 0
+		return (r_result0 as usize), (r_result1 ~= 0)
+	end
+	r_out_p = r_out_in
+	r_out_c = r_cap_in
+	r_klen = r_klen_in
+	r_cbuf = (&frame_concat[0] as u64)
+	r_dig = (&frame_digest[0] as u64)
+	r_temp0 = 0
+	while (r_temp0 < r_klen) do
+		r_temp1 = (((r_key_in + r_temp0) as *const u8)[0] as u64)
+		store8 = ((r_cbuf + r_temp0) as *u8)
+		store8[0] = ((r_temp1 & 0xff) as u8)
+		r_temp0 = (r_temp0 + 1)
+	end
+	asm portable (out(p = r_out_in @ abi.ret0), clobber()) [=[
+		addr.near @p, ws_guid
+	]=]
+	r_temp0 = 0
+	while (r_temp0 < 36) do
+		r_temp1 = (((r_out_in + r_temp0) as *const u8)[0] as u64)
+		r_cap_in = r_klen
+		r_cap_in = (r_cap_in + r_temp0)
+		store8 = ((r_cbuf + r_cap_in) as *u8)
+		store8[0] = ((r_temp1 & 0xff) as u8)
+		r_temp0 = (r_temp0 + 1)
+	end
+	r_key_in = r_cbuf
+	r_klen_in = r_klen
+	r_klen_in = (r_klen_in + 36)
+	r_out_in = r_dig
+	ws_sha1_hash((r_key_in as *const u8), (r_klen_in as usize), (r_out_in as *u8))
+	r_key_in = r_dig
+	r_klen_in = 20
+	r_out_in = r_out_p
+	r_cap_in = r_out_c
+	local call0, call1 = codec.base64_encode((r_key_in as *const u8), (r_klen_in as usize), (r_out_in as *u8), (r_cap_in as usize))
+	r_result0 = (call0 as u64)
+	r_result1 = (call1 as u64)
+	return (r_result0 as usize), (r_result1 ~= 0)
+end
+
+export function decode_header(buf: *const u8, len: usize, out: *WsFrame): i64
+	local r_buf_in: u64 = (buf as u64)
+	local r_len_in: u64 = (len as u64)
+	local r_out_in: u64 = (out as u64)
+	local r_len7: u64 = 0
+	local r_hlen: u64 = 0
+	local r_plen: u64 = 0
+	local r_result0: u64 = 0
+	local r_buf: u64 = 0
+	local r_len: u64 = 0
+	local r_out: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	if (r_len_in < 2) then
+		r_result0 = WS_INCOMPLETE
+		return (r_result0 as i64)
+	end
+	r_buf = r_buf_in
+	r_len = r_len_in
+	r_out = r_out_in
+	r_buf_in = (((r_buf + 0) as *const u8)[0] as u64)
+	r_len_in = (((r_buf + 1) as *const u8)[0] as u64)
+	r_temp0 = r_buf_in
+	r_temp0 = (r_temp0 & 0x70)
+	if (r_temp0 ~= 0) then
+		r_result0 = (WS_ERR as u64)
+	else
+		r_out_in = r_buf_in
+		r_out_in = (r_out_in & 0x0F)
+		r_len7 = r_len_in
+		r_len7 = (r_len7 & 0x7F)
+		r_temp1 = 0
+		if (r_out_in >= 3) then
+			if (r_out_in <= 7) then
+				r_temp1 = 1
+			end
+		end
+		if (r_out_in >= 11) then
+			r_temp1 = 1
+		end
+		if (r_out_in >= 8) then
+			r_temp0 = r_buf_in
+			r_temp0 = (r_temp0 & 0x80)
+			if (r_temp0 == 0) then
+				r_temp1 = 1
+			end
+			if (r_len7 > 125) then
+				r_temp1 = 1
+			end
+		end
+		if (r_temp1 ~= 0) then
+			r_result0 = (WS_ERR as u64)
+		else
+			r_temp1 = 0
+			if (r_len7 < 126) then
+				r_plen = r_len7
+				r_hlen = 2
+			else
+				if (r_len7 == 126) then
+					if (r_len < 4) then
+						r_temp1 = 1
+					else
+						r_plen = (((r_buf + 2) as *const u8)[0] as u64)
+						r_plen = (r_plen << 8)
+						r_temp0 = (((r_buf + 3) as *const u8)[0] as u64)
+						r_plen = (r_plen | r_temp0)
+						r_hlen = 4
+					end
+				else
+					if (r_len < 10) then
+						r_temp1 = 1
+					else
+						r_temp0 = (((r_buf + 2) as *const u8)[0] as u64)
+						r_temp0 = (r_temp0 & 0x80)
+						if (r_temp0 ~= 0) then
+							r_temp1 = 2
+						else
+							r_plen = (((r_buf + 2) as *const u8)[0] as u64)
+							r_plen = (r_plen << 8)
+							r_temp0 = (((r_buf + 3) as *const u8)[0] as u64)
+							r_plen = (r_plen | r_temp0)
+							r_plen = (r_plen << 8)
+							r_temp0 = (((r_buf + 4) as *const u8)[0] as u64)
+							r_plen = (r_plen | r_temp0)
+							r_plen = (r_plen << 8)
+							r_temp0 = (((r_buf + 5) as *const u8)[0] as u64)
+							r_plen = (r_plen | r_temp0)
+							r_plen = (r_plen << 8)
+							r_temp0 = (((r_buf + 6) as *const u8)[0] as u64)
+							r_plen = (r_plen | r_temp0)
+							r_plen = (r_plen << 8)
+							r_temp0 = (((r_buf + 7) as *const u8)[0] as u64)
+							r_plen = (r_plen | r_temp0)
+							r_plen = (r_plen << 8)
+							r_temp0 = (((r_buf + 8) as *const u8)[0] as u64)
+							r_plen = (r_plen | r_temp0)
+							r_plen = (r_plen << 8)
+							r_temp0 = (((r_buf + 9) as *const u8)[0] as u64)
+							r_plen = (r_plen | r_temp0)
+							r_hlen = 10
+						end
+					end
+				end
+			end
+			if (r_temp1 == 1) then
+				r_result0 = WS_INCOMPLETE
+			else
+				if (r_temp1 == 2) then
+					r_result0 = (WS_ERR as u64)
+				else
+					r_temp0 = r_len_in
+					r_temp0 = (r_temp0 >> 7)
+					if (r_temp0 ~= 0) then
+						r_temp1 = r_hlen
+						r_temp1 = (r_temp1 + 4)
+						if (r_len < r_temp1) then
+							r_result0 = WS_INCOMPLETE
+						else
+							r_temp0 = r_len
+							r_temp0 = (r_temp0 - r_temp1)
+							if (r_temp0 < r_plen) then
+								r_result0 = WS_INCOMPLETE
+							else
+								r_temp0 = (((r_buf + r_hlen) as *const u32)[0] as u64)
+								store32 = ((r_out + (offsetof(WsFrame, mask_key) as u64)) as *u32)
+								store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+								r_hlen = r_temp1
+								r_temp0 = r_buf_in
+								r_temp0 = (r_temp0 >> 7)
+								store8 = ((r_out + (offsetof(WsFrame, fin) as u64)) as *u8)
+								store8[0] = ((r_temp0 & 0xff) as u8)
+								store8 = ((r_out + (offsetof(WsFrame, opcode) as u64)) as *u8)
+								store8[0] = ((r_out_in & 0xff) as u8)
+								r_temp0 = 1
+								store8 = ((r_out + (offsetof(WsFrame, masked) as u64)) as *u8)
+								store8[0] = ((r_temp0 & 0xff) as u8)
+								r_temp0 = 0
+								store8 = ((r_out + (offsetof(WsFrame, _pad0) as u64)) as *u8)
+								store8[0] = ((r_temp0 & 0xff) as u8)
+								store64 = ((r_out + (offsetof(WsFrame, hdr_len) as u64)) as *u64)
+								store64[0] = (r_hlen as u64)
+								store64 = ((r_out + (offsetof(WsFrame, payload_len) as u64)) as *u64)
+								store64[0] = (r_plen as u64)
+								r_result0 = WS_OK
+							end
+						end
+					else
+						r_temp0 = r_len
+						r_temp0 = (r_temp0 - r_hlen)
+						if (r_temp0 < r_plen) then
+							r_result0 = WS_INCOMPLETE
+						else
+							r_temp0 = 0
+							store32 = ((r_out + (offsetof(WsFrame, mask_key) as u64)) as *u32)
+							store32[0] = (((r_temp0 & 0xffffffff) & 0xffffffff) as u32)
+							r_temp0 = r_buf_in
+							r_temp0 = (r_temp0 >> 7)
+							store8 = ((r_out + (offsetof(WsFrame, fin) as u64)) as *u8)
+							store8[0] = ((r_temp0 & 0xff) as u8)
+							store8 = ((r_out + (offsetof(WsFrame, opcode) as u64)) as *u8)
+							store8[0] = ((r_out_in & 0xff) as u8)
+							r_temp0 = 0
+							store8 = ((r_out + (offsetof(WsFrame, masked) as u64)) as *u8)
+							store8[0] = ((r_temp0 & 0xff) as u8)
+							store8 = ((r_out + (offsetof(WsFrame, _pad0) as u64)) as *u8)
+							store8[0] = ((r_temp0 & 0xff) as u8)
+							store64 = ((r_out + (offsetof(WsFrame, hdr_len) as u64)) as *u64)
+							store64[0] = (r_hlen as u64)
+							store64 = ((r_out + (offsetof(WsFrame, payload_len) as u64)) as *u64)
+							store64[0] = (r_plen as u64)
+							r_result0 = WS_OK
+						end
+					end
+				end
+			end
+		end
+	end
+	return (r_result0 as i64)
+end
+
+export function unmask(buf: *u8, len: usize, mask_key_le: u32)
+	local r_buf: u64 = (buf as u64)
+	local r_len: u64 = (len as u64)
+	local r_mkey: u64 = (mask_key_le as u64)
+	local r_idx: u64 = 0
+	local r_b: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store8: *u8 = nil
+	r_idx = 0
+	while (r_idx < r_len) do
+		r_b = (((r_buf + r_idx) as *const u8)[0] as u64)
+		r_temp0 = r_mkey
+		r_temp0 = (r_temp0 & 0xFF)
+		r_b = (r_b ^ r_temp0)
+		store8 = ((r_buf + r_idx) as *u8)
+		store8[0] = ((r_b & 0xff) as u8)
+		r_temp0 = ((r_mkey & 0xffffffff) & 0xffffffff)
+		r_temp0 = ((r_temp0 >> 8) & 0xffffffff)
+		r_temp1 = ((r_mkey & 0xffffffff) & 0xffffffff)
+		r_temp1 = ((r_temp1 << 24) & 0xffffffff)
+		r_mkey = ((r_temp0 & 0xffffffff) & 0xffffffff)
+		r_mkey = ((r_mkey | (r_temp1 & 0xffffffff)) & 0xffffffff)
+		r_idx = (r_idx + 1)
+	end
+	return
+end
+
+export function encode_frame(fin_op_flags: u32, mask_key: u32, payload: *const u8, payload_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+	local r_flg_in: u64 = (fin_op_flags as u64)
+	local r_mkey_in: u64 = (mask_key as u64)
+	local r_pay_in: u64 = (payload as u64)
+	local r_plen_in: u64 = (payload_len as u64)
+	local r_dst_in: u64 = (dst as u64)
+	local r_cap_in: u64 = (dst_cap as u64)
+	local r_result0: u64 = 0
+	local r_result1: u64 = 0
+	local r_pay: u64 = 0
+	local r_plen: u64 = 0
+	local r_dst: u64 = 0
+	local r_cap: u64 = 0
+	local r_mkey: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_umask: u64
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	r_mkey = r_mkey_in
+	r_pay = r_pay_in
+	r_plen = r_plen_in
+	r_dst = r_dst_in
+	r_cap = r_cap_in
+	r_temp1 = r_flg_in
+	r_mkey_in = r_flg_in
+	r_temp0 = 0x8F
+	r_mkey_in = (r_mkey_in & r_temp0)
+	r_temp1 = (r_temp1 >> 8)
+	r_temp1 = (r_temp1 & 1)
+	store64 = (((&frame_umask as u64)) as *u64)
+	store64[0] = (r_temp1 as u64)
+	if (r_plen < 126) then
+		r_pay_in = r_plen
+		r_plen_in = 2
+	else
+		r_temp0 = r_plen
+		r_temp0 = (r_temp0 >> 16)
+		if (r_temp0 == 0) then
+			r_pay_in = 126
+			r_plen_in = 4
+		else
+			r_pay_in = 127
+			r_plen_in = 10
+		end
+	end
+	r_temp0 = ((((&frame_umask as u64)) as *const u64)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_pay_in = (r_pay_in | 0x80)
+		r_plen_in = (r_plen_in + 4)
+	end
+	if (r_cap < r_plen_in) then
+		r_result0 = 0
+		r_result1 = 0
+	else
+		r_temp0 = r_cap
+		r_temp0 = (r_temp0 - r_plen_in)
+		if (r_plen > r_temp0) then
+			r_result0 = 0
+			r_result1 = 0
+		else
+			store8 = ((r_dst + 0) as *u8)
+			store8[0] = ((r_mkey_in & 0xff) as u8)
+			store8 = ((r_dst + 1) as *u8)
+			store8[0] = ((r_pay_in & 0xff) as u8)
+			r_flg_in = 2
+			if (r_plen >= 126) then
+				r_temp0 = r_plen
+				r_temp0 = (r_temp0 >> 16)
+				if (r_temp0 == 0) then
+					r_temp0 = r_plen
+					r_temp0 = (r_temp0 >> 8)
+					store8 = ((r_dst + 2) as *u8)
+					store8[0] = ((r_temp0 & 0xff) as u8)
+					store8 = ((r_dst + 3) as *u8)
+					store8[0] = ((r_plen & 0xff) as u8)
+					r_flg_in = 4
+				else
+					r_temp0 = r_plen
+					r_temp0 = (r_temp0 >> 56)
+					store8 = ((r_dst + 2) as *u8)
+					store8[0] = ((r_temp0 & 0xff) as u8)
+					r_temp0 = r_plen
+					r_temp0 = (r_temp0 >> 48)
+					store8 = ((r_dst + 3) as *u8)
+					store8[0] = ((r_temp0 & 0xff) as u8)
+					r_temp0 = r_plen
+					r_temp0 = (r_temp0 >> 40)
+					store8 = ((r_dst + 4) as *u8)
+					store8[0] = ((r_temp0 & 0xff) as u8)
+					r_temp0 = r_plen
+					r_temp0 = (r_temp0 >> 32)
+					store8 = ((r_dst + 5) as *u8)
+					store8[0] = ((r_temp0 & 0xff) as u8)
+					r_temp0 = r_plen
+					r_temp0 = (r_temp0 >> 24)
+					store8 = ((r_dst + 6) as *u8)
+					store8[0] = ((r_temp0 & 0xff) as u8)
+					r_temp0 = r_plen
+					r_temp0 = (r_temp0 >> 16)
+					store8 = ((r_dst + 7) as *u8)
+					store8[0] = ((r_temp0 & 0xff) as u8)
+					r_temp0 = r_plen
+					r_temp0 = (r_temp0 >> 8)
+					store8 = ((r_dst + 8) as *u8)
+					store8[0] = ((r_temp0 & 0xff) as u8)
+					store8 = ((r_dst + 9) as *u8)
+					store8[0] = ((r_plen & 0xff) as u8)
+					r_flg_in = 10
+				end
+			end
+			r_temp0 = ((((&frame_umask as u64)) as *const u64)[0] as u64)
+			if (r_temp0 ~= 0) then
+				store32 = ((r_dst + r_flg_in) as *u32)
+				store32[0] = (((r_mkey & 0xffffffff) & 0xffffffff) as u32)
+				r_flg_in = (r_flg_in + 4)
+			end
+			r_dst_in = 0
+			r_temp0 = ((((&frame_umask as u64)) as *const u64)[0] as u64)
+			if (r_temp0 ~= 0) then
+				while (r_dst_in < r_plen) do
+					r_cap_in = (((r_pay + r_dst_in) as *const u8)[0] as u64)
+					r_temp0 = r_mkey
+					r_temp0 = (r_temp0 & 0xFF)
+					r_cap_in = (r_cap_in ^ r_temp0)
+					store8 = ((r_dst + r_flg_in) as *u8)
+					store8[0] = ((r_cap_in & 0xff) as u8)
+					r_temp0 = ((r_mkey & 0xffffffff) & 0xffffffff)
+					r_temp0 = ((r_temp0 >> 8) & 0xffffffff)
+					r_temp1 = ((r_mkey & 0xffffffff) & 0xffffffff)
+					r_temp1 = ((r_temp1 << 24) & 0xffffffff)
+					r_mkey = ((r_temp0 & 0xffffffff) & 0xffffffff)
+					r_mkey = ((r_mkey | (r_temp1 & 0xffffffff)) & 0xffffffff)
+					r_flg_in = (r_flg_in + 1)
+					r_dst_in = (r_dst_in + 1)
+				end
+			else
+				while (r_dst_in < r_plen) do
+					r_cap_in = (((r_pay + r_dst_in) as *const u8)[0] as u64)
+					store8 = ((r_dst + r_flg_in) as *u8)
+					store8[0] = ((r_cap_in & 0xff) as u8)
+					r_flg_in = (r_flg_in + 1)
+					r_dst_in = (r_dst_in + 1)
+				end
+			end
+			r_result0 = r_flg_in
+			r_result1 = 1
+		end
+	end
+	return (r_result0 as usize), (r_result1 ~= 0)
+end
+
+export function rx_shift(buf: *u8, len: usize, consumed: usize): usize
+	local r_buf: u64 = (buf as u64)
+	local r_len: u64 = (len as u64)
+	local r_consumed: u64 = (consumed as u64)
+	local r_rem: u64 = 0
+	local r_src: u64 = 0
+	local r_idx: u64 = 0
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local store8: *u8 = nil
+	if (r_buf == 0) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_consumed >= r_len) then
+		r_result0 = 0
+		return (r_result0 as usize)
+	end
+	if (r_consumed == 0) then
+		r_result0 = r_len
+		return (r_result0 as usize)
+	end
+	r_rem = r_len
+	r_rem = (r_rem - r_consumed)
+	r_src = r_buf
+	r_src = (r_src + r_consumed)
+	r_idx = 0
+	while (r_idx < r_rem) do
+		r_temp0 = (((r_src + r_idx) as *const u8)[0] as u64)
+		store8 = ((r_buf + r_idx) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_idx = (r_idx + 1)
+	end
+	r_result0 = r_rem
+	return (r_result0 as usize)
+end
+
+export function tx_init(q: *TxQueue, buf: *u8, cap: usize)
+	local r_q: u64 = (q as u64)
+	local r_buf: u64 = (buf as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_temp0: u64 = 0
+	local store64: *u64 = nil
+	if (r_q == 0) then
+		return
+	end
+	r_temp0 = 0
+	if (r_buf == 0) then
+		store64 = ((r_q + (offsetof(TxQueue, buf) as u64)) as *u64)
+		store64[0] = (r_temp0 as u64)
+		store64 = ((r_q + (offsetof(TxQueue, cap) as u64)) as *u64)
+		store64[0] = (r_temp0 as u64)
+	else
+		store64 = ((r_q + (offsetof(TxQueue, buf) as u64)) as *u64)
+		store64[0] = (r_buf as u64)
+		store64 = ((r_q + (offsetof(TxQueue, cap) as u64)) as *u64)
+		store64[0] = (r_cap as u64)
+	end
+	store64 = ((r_q + (offsetof(TxQueue, head) as u64)) as *u64)
+	store64[0] = (r_temp0 as u64)
+	store64 = ((r_q + (offsetof(TxQueue, tail) as u64)) as *u64)
+	store64[0] = (r_temp0 as u64)
+	return
+end
+
+export function tx_append(q: *TxQueue, src: *const u8, len: usize): bool
+	local r_q: u64 = (q as u64)
+	local r_src: u64 = (src as u64)
+	local r_len: u64 = (len as u64)
+	local r_head: u64 = 0
+	local r_idx: u64 = 0
+	local r_used: u64 = 0
+	local r_result0: u64 = 0
+	local r_buf: u64 = 0
+	local r_cap: u64 = 0
+	local r_tail: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	if (r_q == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_buf = (((r_q + (offsetof(TxQueue, buf) as u64)) as *const u64)[0] as u64)
+	r_cap = (((r_q + (offsetof(TxQueue, cap) as u64)) as *const u64)[0] as u64)
+	r_head = (((r_q + (offsetof(TxQueue, head) as u64)) as *const u64)[0] as u64)
+	r_tail = (((r_q + (offsetof(TxQueue, tail) as u64)) as *const u64)[0] as u64)
+	if (r_buf == 0) then
+		r_result0 = 0
+	else
+		if (r_head > r_tail) then
+			r_result0 = 0
+		else
+			if (r_tail > r_cap) then
+				r_result0 = 0
+			else
+				if (r_len == 0) then
+					r_result0 = 1
+				else
+					if (r_src == 0) then
+						r_result0 = 0
+					else
+						r_temp0 = r_cap
+						r_temp0 = (r_temp0 - r_tail)
+						if (r_temp0 < r_len) then
+							r_used = r_tail
+							r_used = (r_used - r_head)
+							r_temp1 = r_cap
+							r_temp1 = (r_temp1 - r_used)
+							if (r_temp1 < r_len) then
+								r_result0 = 0
+							else
+								if (r_head > 0) then
+									r_idx = 0
+									while (r_idx < r_used) do
+										r_temp0 = r_head
+										r_temp0 = (r_temp0 + r_idx)
+										r_temp1 = (((r_buf + r_temp0) as *const u8)[0] as u64)
+										store8 = ((r_buf + r_idx) as *u8)
+										store8[0] = ((r_temp1 & 0xff) as u8)
+										r_idx = (r_idx + 1)
+									end
+									r_head = 0
+									r_tail = r_used
+									store64 = ((r_q + (offsetof(TxQueue, head) as u64)) as *u64)
+									store64[0] = (r_head as u64)
+									store64 = ((r_q + (offsetof(TxQueue, tail) as u64)) as *u64)
+									store64[0] = (r_tail as u64)
+								end
+								r_idx = 0
+								while (r_idx < r_len) do
+									r_temp0 = (((r_src + r_idx) as *const u8)[0] as u64)
+									r_temp1 = r_tail
+									r_temp1 = (r_temp1 + r_idx)
+									store8 = ((r_buf + r_temp1) as *u8)
+									store8[0] = ((r_temp0 & 0xff) as u8)
+									r_idx = (r_idx + 1)
+								end
+								r_tail = (r_tail + r_len)
+								store64 = ((r_q + (offsetof(TxQueue, tail) as u64)) as *u64)
+								store64[0] = (r_tail as u64)
+								r_result0 = 1
+							end
+						else
+							r_idx = 0
+							while (r_idx < r_len) do
+								r_temp0 = (((r_src + r_idx) as *const u8)[0] as u64)
+								r_temp1 = r_tail
+								r_temp1 = (r_temp1 + r_idx)
+								store8 = ((r_buf + r_temp1) as *u8)
+								store8[0] = ((r_temp0 & 0xff) as u8)
+								r_idx = (r_idx + 1)
+							end
+							r_tail = (r_tail + r_len)
+							store64 = ((r_q + (offsetof(TxQueue, tail) as u64)) as *u64)
+							store64[0] = (r_tail as u64)
+							r_result0 = 1
+						end
+					end
+				end
+			end
+		end
+	end
+	return (r_result0 ~= 0)
+end
+
+export function tx_advance(q: *TxQueue, sent: usize)
+	local r_q: u64 = (q as u64)
+	local r_sent: u64 = (sent as u64)
+	local r_pend: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store64: *u64 = nil
+	if (r_q == 0) then
+		return
+	end
+	r_temp0 = (((r_q + (offsetof(TxQueue, head) as u64)) as *const u64)[0] as u64)
+	r_temp1 = (((r_q + (offsetof(TxQueue, tail) as u64)) as *const u64)[0] as u64)
+	if (r_temp0 >= r_temp1) then
+		r_temp0 = 0
+		store64 = ((r_q + (offsetof(TxQueue, head) as u64)) as *u64)
+		store64[0] = (r_temp0 as u64)
+		store64 = ((r_q + (offsetof(TxQueue, tail) as u64)) as *u64)
+		store64[0] = (r_temp0 as u64)
+		return
+	end
+	r_pend = r_temp1
+	r_pend = (r_pend - r_temp0)
+	if (r_sent >= r_pend) then
+		r_temp0 = 0
+		store64 = ((r_q + (offsetof(TxQueue, head) as u64)) as *u64)
+		store64[0] = (r_temp0 as u64)
+		store64 = ((r_q + (offsetof(TxQueue, tail) as u64)) as *u64)
+		store64[0] = (r_temp0 as u64)
+	else
+		r_temp0 = (r_temp0 + r_sent)
+		store64 = ((r_q + (offsetof(TxQueue, head) as u64)) as *u64)
+		store64[0] = (r_temp0 as u64)
+	end
+	return
+end
+
+export function tx_pending(q: *const TxQueue): (*const u8, usize)
+	local r_q: u64 = (q as u64)
+	local r_tail: u64 = 0
+	local r_result0: u64 = 0
+	local r_result1: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	if (r_q == 0) then
+		r_result0 = 0
+		r_result1 = 0
+		return (r_result0 as *const u8), (r_result1 as usize)
+	end
+	r_temp0 = (((r_q + (offsetof(TxQueue, buf) as u64)) as *const u64)[0] as u64)
+	r_temp1 = (((r_q + (offsetof(TxQueue, head) as u64)) as *const u64)[0] as u64)
+	r_tail = (((r_q + (offsetof(TxQueue, tail) as u64)) as *const u64)[0] as u64)
+	if (r_temp0 == 0) then
+		r_result0 = 0
+		r_result1 = 0
+		return (r_result0 as *const u8), (r_result1 as usize)
+	end
+	if (r_temp1 >= r_tail) then
+		r_result0 = 0
+		r_result1 = 0
+		return (r_result0 as *const u8), (r_result1 as usize)
+	end
+	r_temp0 = (r_temp0 + r_temp1)
+	r_tail = (r_tail - r_temp1)
+	r_result0 = r_temp0
+	r_result1 = r_tail
+	return (r_result0 as *const u8), (r_result1 as usize)
+end
+
+end

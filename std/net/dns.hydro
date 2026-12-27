@@ -1,0 +1,1400 @@
+// dns - canonical Hydro port; freestanding, caller-owned, zero bytes on import.
+module_version 1, 0, 0
+
+export const DNS_HDR_SIZE: u64 = 12
+export const DNS_TYPE_A: u64 = 1
+export const DNS_CLASS_IN: u64 = 1
+export const QTYPE_A: u64 = 1
+export const QTYPE_NS: u64 = 2
+export const QTYPE_CNAME: u64 = 5
+export const QTYPE_PTR: u64 = 12
+export const QTYPE_MX: u64 = 15
+export const QTYPE_TXT: u64 = 16
+export const QTYPE_AAAA: u64 = 28
+export const QTYPE_SRV: u64 = 33
+export const QTYPE_OPT: u64 = 41
+
+export struct DnsQueryOpts
+	txid: u16
+	qtype: u16
+	edns_udp_size: u16
+	_pad: u16
+end
+const assert(sizeof(DnsQueryOpts) == 8)
+
+export struct DnsRr
+	name_off: u32
+	rtype: u16
+	rclass: u16
+	ttl: u32
+	rdlen: u16
+	_pad: u16
+	rdata_off: u32
+	_pad2: u32
+end
+const assert(sizeof(DnsRr) == 24)
+
+export struct DnsRrIter
+	pos: u32
+	remaining: u32
+	ancount: u16
+	nscount: u16
+	arcount: u16
+	_pad: u16
+end
+const assert(sizeof(DnsRrIter) == 16)
+
+export struct DnsQuery
+	txid: u16
+	flags: u16
+	qtype: u16
+	qclass: u16
+	qname_off: u32
+	qend_off: u32
+end
+const assert(sizeof(DnsQuery) == 16)
+
+export struct DnsReplyDesc
+	req_pkt: u64
+	req_len: u64
+	ipv4_net: u32
+	ttl: u32
+	rcode: u8
+	has_answer: u8
+	_pad: u16
+	_pad2: u32
+end
+const assert(sizeof(DnsReplyDesc) == 32)
+
+export struct DnsQueryExDesc
+	name: u64
+	name_len: u64
+	opts: u64
+end
+const assert(sizeof(DnsQueryExDesc) == 24)
+
+export struct DnsDecodeNameDesc
+	off: u64
+	out_buf: u64
+	out_cap: u64
+	next_off: u64
+end
+const assert(sizeof(DnsDecodeNameDesc) == 32)
+
+region text, align=16
+export function build_query_a(out: *u8, cap: usize, txid: u16, host_cstr: *const u8): isize
+	local r_out: u64 = (out as u64)
+	local r_cap: u64 = (cap as u64)
+	local r_txid: u64 = (txid as u64)
+	local r_host: u64 = (host_cstr as u64)
+	local r_result0: u64 = 0
+	local r_in_pos: u64 = 0
+	local r_lbl_pos: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	local store8: *u8 = nil
+	if (r_cap < 20) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	r_temp1 = r_txid
+	r_temp1 = (r_temp1 >> 8)
+	store8 = ((r_out + 0) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	store8 = ((r_out + 1) as *u8)
+	store8[0] = ((r_txid & 0xff) as u8)
+	r_temp1 = 1
+	store8 = ((r_out + 2) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_temp1 = 0
+	store8 = ((r_out + 3) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	store8 = ((r_out + 4) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_temp0 = 1
+	store8 = ((r_out + 5) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	store32 = ((r_out + 6) as *u32)
+	store32[0] = ((r_temp1 & 0xffffffff) as u32)
+	store16 = ((r_out + 10) as *u16)
+	store16[0] = ((r_temp1 & 0xffff) as u16)
+	r_txid = 12
+	r_in_pos = 0
+	while (r_temp1 == r_temp1) do
+		r_temp1 = (((r_host + r_in_pos) as *const u8)[0] as u64)
+		if (r_temp1 == 0) then
+			break
+		end
+		r_lbl_pos = r_txid
+		r_txid = (r_txid + 1)
+		r_temp0 = 0
+		while (r_temp1 == r_temp1) do
+			r_temp1 = (((r_host + r_in_pos) as *const u8)[0] as u64)
+			if (r_temp1 == 0) then
+				break
+			end
+			if (r_temp1 == 46) then
+				r_in_pos = (r_in_pos + 1)
+				break
+			end
+			if (r_temp0 >= 63) then
+				r_result0 = 0xffffffffffffffff
+				return (r_result0 as isize)
+			end
+			r_temp1 = r_txid
+			r_temp1 = (r_temp1 + 6)
+			if (r_temp1 > r_cap) then
+				r_result0 = 0xffffffffffffffff
+				return (r_result0 as isize)
+			end
+			r_temp1 = (((r_host + r_in_pos) as *const u8)[0] as u64)
+			store8 = ((r_out + r_txid) as *u8)
+			store8[0] = ((r_temp1 & 0xff) as u8)
+			r_txid = (r_txid + 1)
+			r_in_pos = (r_in_pos + 1)
+			r_temp0 = (r_temp0 + 1)
+		end
+		if (r_temp0 == 0) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as isize)
+		end
+		store8 = ((r_out + r_lbl_pos) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+	end
+	r_temp1 = r_txid
+	r_temp1 = (r_temp1 + 5)
+	if (r_temp1 > r_cap) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	r_temp0 = 0
+	store8 = ((r_out + r_txid) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_lbl_pos = r_out
+	r_lbl_pos = (r_lbl_pos + r_txid)
+	store8 = ((r_lbl_pos + 1) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp1 = DNS_TYPE_A
+	store8 = ((r_lbl_pos + 2) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	store8 = ((r_lbl_pos + 3) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp1 = DNS_CLASS_IN
+	store8 = ((r_lbl_pos + 4) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_txid = (r_txid + 5)
+	r_result0 = r_txid
+	return (r_result0 as isize)
+end
+
+export function parse_response_a(pkt: *const u8, pkt_len: usize, expected_txid: u16): i64
+	local r_pkt: u64 = (pkt as u64)
+	local r_pkt_len: u64 = (pkt_len as u64)
+	local r_txid: u64 = (expected_txid as u64)
+	local r_qdcount: u64 = 0
+	local r_result0: u64 = 0
+	local r_ancount: u64 = 0
+	local r_tmp0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	if (r_pkt_len < 12) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	r_tmp0 = (((r_pkt + 0) as *const u8)[0] as u64)
+	r_tmp0 = (r_tmp0 << 8)
+	r_temp0 = (((r_pkt + 1) as *const u8)[0] as u64)
+	r_tmp0 = (r_tmp0 | r_temp0)
+	r_temp1 = r_txid
+	r_temp1 = (r_temp1 & 0xffff)
+	if (r_tmp0 ~= r_temp1) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	r_tmp0 = (((r_pkt + 2) as *const u8)[0] as u64)
+	r_tmp0 = (r_tmp0 & 0x80)
+	if (r_tmp0 == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	r_tmp0 = (((r_pkt + 3) as *const u8)[0] as u64)
+	r_tmp0 = (r_tmp0 & 0x0f)
+	if (r_tmp0 ~= 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	r_qdcount = (((r_pkt + 4) as *const u8)[0] as u64)
+	r_qdcount = (r_qdcount << 8)
+	r_tmp0 = (((r_pkt + 5) as *const u8)[0] as u64)
+	r_qdcount = (r_qdcount | r_tmp0)
+	r_ancount = (((r_pkt + 6) as *const u8)[0] as u64)
+	r_ancount = (r_ancount << 8)
+	r_tmp0 = (((r_pkt + 7) as *const u8)[0] as u64)
+	r_ancount = (r_ancount | r_tmp0)
+	if (r_ancount == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	r_txid = 12
+	while (r_qdcount ~= 0) do
+		while (r_txid == r_txid) do
+			if (r_txid >= r_pkt_len) then
+				r_result0 = 0xffffffffffffffff
+				return (r_result0 as i64)
+			end
+			r_tmp0 = (((r_pkt + r_txid) as *const u8)[0] as u64)
+			if (r_tmp0 == 0) then
+				r_txid = (r_txid + 1)
+				break
+			end
+			r_temp0 = r_tmp0
+			r_temp0 = (r_temp0 & 0xc0)
+			if (r_temp0 == 0xc0) then
+				r_txid = (r_txid + 2)
+				break
+			end
+			r_txid = (r_txid + 1)
+			r_txid = (r_txid + r_tmp0)
+		end
+		r_txid = (r_txid + 4)
+		if (r_txid > r_pkt_len) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as i64)
+		end
+		r_qdcount = (r_qdcount - 1)
+	end
+	while (r_ancount ~= 0) do
+		while (r_txid == r_txid) do
+			if (r_txid >= r_pkt_len) then
+				r_result0 = 0xffffffffffffffff
+				return (r_result0 as i64)
+			end
+			r_tmp0 = (((r_pkt + r_txid) as *const u8)[0] as u64)
+			if (r_tmp0 == 0) then
+				r_txid = (r_txid + 1)
+				break
+			end
+			r_temp0 = r_tmp0
+			r_temp0 = (r_temp0 & 0xc0)
+			if (r_temp0 == 0xc0) then
+				r_txid = (r_txid + 2)
+				break
+			end
+			r_txid = (r_txid + 1)
+			r_txid = (r_txid + r_tmp0)
+		end
+		r_tmp0 = r_txid
+		r_tmp0 = (r_tmp0 + 10)
+		if (r_tmp0 > r_pkt_len) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as i64)
+		end
+		r_qdcount = r_pkt
+		r_qdcount = (r_qdcount + r_txid)
+		r_tmp0 = (((r_qdcount + 0) as *const u8)[0] as u64)
+		r_tmp0 = (r_tmp0 << 8)
+		r_temp0 = (((r_qdcount + 1) as *const u8)[0] as u64)
+		r_tmp0 = (r_tmp0 | r_temp0)
+		r_temp0 = (((r_qdcount + 8) as *const u8)[0] as u64)
+		r_temp0 = (r_temp0 << 8)
+		r_temp1 = (((r_qdcount + 9) as *const u8)[0] as u64)
+		r_temp0 = (r_temp0 | r_temp1)
+		r_txid = (r_txid + 10)
+		r_temp1 = r_txid
+		r_temp1 = (r_temp1 + r_temp0)
+		if (r_temp1 > r_pkt_len) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as i64)
+		end
+		if (r_tmp0 == DNS_TYPE_A) then
+			if (r_temp0 == 4) then
+				r_tmp0 = (((r_pkt + r_txid) as *const u32)[0] as u64)
+				r_result0 = r_tmp0
+				return (r_result0 as i64)
+			end
+		end
+		r_txid = r_temp1
+		r_ancount = (r_ancount - 1)
+	end
+	r_result0 = 0xffffffffffffffff
+	return (r_result0 as i64)
+end
+
+export function build_query_desc(buf: *u8, cap: usize, desc: *const DnsQueryExDesc): isize
+	local r_arg0: u64 = (buf as u64)
+	local r_arg1: u64 = (cap as u64)
+	local r_arg2: u64 = (desc as u64)
+	local r_arg3: u64 = 0
+	local r_result0: u64 = 0
+	local r_out_pos: u64 = 0
+	local r_in_pos: u64 = 0
+	local r_lbl_pos: u64 = 0
+	local r_lbl_len: u64 = 0
+	local r_edns_sz: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_qd: u64
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	if (r_arg0 == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	if (r_arg2 == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	r_temp0 = (((r_arg2 + (offsetof(DnsQueryExDesc, opts) as u64)) as *const u64)[0] as u64)
+	if (r_temp0 == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	r_temp1 = (((r_arg2 + (offsetof(DnsQueryExDesc, name_len) as u64)) as *const u64)[0] as u64)
+	if (r_temp1 ~= 0) then
+		r_temp0 = (((r_arg2 + (offsetof(DnsQueryExDesc, name) as u64)) as *const u64)[0] as u64)
+		if (r_temp0 == 0) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as isize)
+		end
+	end
+	if (r_arg1 < 17) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	store64 = (((&frame_qd as u64)) as *u64)
+	store64[0] = (r_arg2 as u64)
+	r_temp1 = (((r_arg2 + (offsetof(DnsQueryExDesc, name_len) as u64)) as *const u64)[0] as u64)
+	r_arg3 = r_temp1
+	r_temp1 = (((r_arg2 + (offsetof(DnsQueryExDesc, name) as u64)) as *const u64)[0] as u64)
+	r_arg2 = r_temp1
+	r_temp0 = ((((&frame_qd as u64)) as *const u64)[0] as u64)
+	r_temp0 = (((r_temp0 + (offsetof(DnsQueryExDesc, opts) as u64)) as *const u64)[0] as u64)
+	r_edns_sz = (((r_temp0 + (offsetof(DnsQueryOpts, edns_udp_size) as u64)) as *const u16)[0] as u64)
+	r_temp1 = (((r_temp0 + (offsetof(DnsQueryOpts, txid) as u64)) as *const u16)[0] as u64)
+	r_temp0 = r_temp1
+	r_temp0 = (r_temp0 >> 8)
+	store8 = ((r_arg0 + 0) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	store8 = ((r_arg0 + 1) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_temp1 = 1
+	store8 = ((r_arg0 + 2) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_temp1 = 0
+	store8 = ((r_arg0 + 3) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	store8 = ((r_arg0 + 4) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_temp1 = 1
+	store8 = ((r_arg0 + 5) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_temp1 = 0
+	store32 = ((r_arg0 + 6) as *u32)
+	store32[0] = ((r_temp1 & 0xffffffff) as u32)
+	store8 = ((r_arg0 + 10) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	if (r_edns_sz ~= 0) then
+		r_temp1 = 1
+	end
+	store8 = ((r_arg0 + 11) as *u8)
+	store8[0] = ((r_temp1 & 0xff) as u8)
+	r_out_pos = 12
+	r_in_pos = 0
+	if (r_arg3 == 1) then
+		r_temp1 = (((r_arg2 + 0) as *const u8)[0] as u64)
+		if (r_temp1 == 46) then
+			r_in_pos = 1
+		end
+	end
+	while (r_in_pos < r_arg3) do
+		r_lbl_pos = r_out_pos
+		r_out_pos = (r_out_pos + 1)
+		if (r_out_pos > r_arg1) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as isize)
+		end
+		r_lbl_len = 0
+		while (r_in_pos < r_arg3) do
+			r_temp1 = (((r_arg2 + r_in_pos) as *const u8)[0] as u64)
+			if (r_temp1 == 46) then
+				r_in_pos = (r_in_pos + 1)
+				break
+			end
+			if (r_lbl_len >= 63) then
+				r_result0 = 0xffffffffffffffff
+				return (r_result0 as isize)
+			end
+			if (r_out_pos >= r_arg1) then
+				r_result0 = 0xffffffffffffffff
+				return (r_result0 as isize)
+			end
+			store8 = ((r_arg0 + r_out_pos) as *u8)
+			store8[0] = ((r_temp1 & 0xff) as u8)
+			r_out_pos = (r_out_pos + 1)
+			r_in_pos = (r_in_pos + 1)
+			r_lbl_len = (r_lbl_len + 1)
+		end
+		if (r_lbl_len == 0) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as isize)
+		end
+		store8 = ((r_arg0 + r_lbl_pos) as *u8)
+		store8[0] = ((r_lbl_len & 0xff) as u8)
+	end
+	r_temp1 = r_out_pos
+	r_temp1 = (r_temp1 + 5)
+	if (r_temp1 > r_arg1) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	r_temp1 = r_arg0
+	r_temp1 = (r_temp1 + r_out_pos)
+	r_temp0 = 0
+	store8 = ((r_temp1 + 0) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = ((((&frame_qd as u64)) as *const u64)[0] as u64)
+	r_temp0 = (((r_temp0 + (offsetof(DnsQueryExDesc, opts) as u64)) as *const u64)[0] as u64)
+	r_temp0 = (((r_temp0 + (offsetof(DnsQueryOpts, qtype) as u64)) as *const u16)[0] as u64)
+	r_lbl_len = r_temp0
+	r_lbl_len = (r_lbl_len >> 8)
+	store8 = ((r_temp1 + 1) as *u8)
+	store8[0] = ((r_lbl_len & 0xff) as u8)
+	store8 = ((r_temp1 + 2) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0
+	store8 = ((r_temp1 + 3) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = DNS_CLASS_IN
+	store8 = ((r_temp1 + 4) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_out_pos = (r_out_pos + 5)
+	if (r_edns_sz ~= 0) then
+		r_temp1 = r_out_pos
+		r_temp1 = (r_temp1 + 11)
+		if (r_temp1 > r_arg1) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as isize)
+		end
+		r_temp1 = r_arg0
+		r_temp1 = (r_temp1 + r_out_pos)
+		r_temp0 = 0
+		store8 = ((r_temp1 + 0) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		store8 = ((r_temp1 + 1) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = QTYPE_OPT
+		store8 = ((r_temp1 + 2) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = r_edns_sz
+		r_temp0 = (r_temp0 >> 8)
+		store8 = ((r_temp1 + 3) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		store8 = ((r_temp1 + 4) as *u8)
+		store8[0] = ((r_edns_sz & 0xff) as u8)
+		r_temp0 = 0
+		store32 = ((r_temp1 + 5) as *u32)
+		store32[0] = ((r_temp0 & 0xffffffff) as u32)
+		store16 = ((r_temp1 + 9) as *u16)
+		store16[0] = ((r_temp0 & 0xffff) as u16)
+		r_out_pos = (r_out_pos + 11)
+	end
+	r_result0 = r_out_pos
+	return (r_result0 as isize)
+end
+
+export function decode_name_desc(pkt: *const u8, pkt_len: usize, desc: *DnsDecodeNameDesc): isize
+	local r_arg0: u64 = (pkt as u64)
+	local r_arg1: u64 = (pkt_len as u64)
+	local r_arg2: u64 = (desc as u64)
+	local r_arg3: u64 = 0
+	local r_result0: u64 = 0
+	local r_cur: u64 = 0
+	local r_out_len: u64 = 0
+	local r_hops: u64 = 0
+	local r_jumped: u64 = 0
+	local r_next_off: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_saved_desc: u64
+	local store64: *u64 = nil
+	local store8: *u8 = nil
+	local jump: u64 = 0
+	if (jump == 0) then
+		if (r_arg0 == 0) then
+			if (jump == 0) then
+				r_result0 = 0xffffffffffffffff
+			end
+			if (jump == 0) then
+				return (r_result0 as isize)
+			end
+		end
+	end
+	if (jump == 0) then
+		if (r_arg2 == 0) then
+			if (jump == 0) then
+				r_result0 = 0xffffffffffffffff
+			end
+			if (jump == 0) then
+				return (r_result0 as isize)
+			end
+		end
+	end
+	if (jump == 0) then
+		r_temp0 = (((r_arg2 + (offsetof(DnsDecodeNameDesc, off) as u64)) as *const u64)[0] as u64)
+	end
+	if (jump == 0) then
+		if (r_temp0 >= r_arg1) then
+			if (jump == 0) then
+				r_result0 = 0xffffffffffffffff
+			end
+			if (jump == 0) then
+				return (r_result0 as isize)
+			end
+		end
+	end
+	if (jump == 0) then
+		r_temp1 = (((r_arg2 + (offsetof(DnsDecodeNameDesc, out_buf) as u64)) as *const u64)[0] as u64)
+	end
+	if (jump == 0) then
+		if (r_temp1 == 0) then
+			if (jump == 0) then
+				r_result0 = 0xffffffffffffffff
+			end
+			if (jump == 0) then
+				return (r_result0 as isize)
+			end
+		end
+	end
+	if (jump == 0) then
+		store64 = (((&frame_saved_desc as u64)) as *u64)
+		store64[0] = (r_arg2 as u64)
+	end
+	if (jump == 0) then
+		r_cur = (((r_arg2 + (offsetof(DnsDecodeNameDesc, off) as u64)) as *const u64)[0] as u64)
+	end
+	if (jump == 0) then
+		r_out_len = 0
+	end
+	if (jump == 0) then
+		r_hops = 0
+	end
+	if (jump == 0) then
+		r_jumped = 0
+	end
+	if (jump == 0) then
+		r_next_off = 0
+	end
+	if (jump == 0) then
+		r_arg3 = (((r_arg2 + (offsetof(DnsDecodeNameDesc, out_cap) as u64)) as *const u64)[0] as u64)
+	end
+	if (jump == 0) then
+		r_temp1 = (((r_arg2 + (offsetof(DnsDecodeNameDesc, out_buf) as u64)) as *const u64)[0] as u64)
+	end
+	if (jump == 0) then
+		r_arg2 = r_temp1
+	end
+	if (jump == 0) then
+		while (r_cur < r_arg1) and jump == 0 do
+			if (jump == 0) then
+				r_temp0 = (((r_arg0 + r_cur) as *const u8)[0] as u64)
+			end
+			if (jump == 0) then
+				if (r_temp0 == 0) then
+					if (jump == 0) then
+						if (r_jumped == 0) then
+							if (jump == 0) then
+								r_next_off = r_cur
+							end
+							if (jump == 0) then
+								r_next_off = (r_next_off + 1)
+							end
+						end
+					end
+					if (jump == 0) then
+						jump = 1
+					end
+				end
+			end
+			if (jump == 0) then
+				r_temp1 = r_temp0
+			end
+			if (jump == 0) then
+				r_temp1 = (r_temp1 & 0xc0)
+			end
+			if (jump == 0) then
+				if (r_temp1 == 0xc0) then
+					if (jump == 0) then
+						r_temp1 = r_cur
+					end
+					if (jump == 0) then
+						r_temp1 = (r_temp1 + 1)
+					end
+					if (jump == 0) then
+						if (r_temp1 >= r_arg1) then
+							if (jump == 0) then
+								r_result0 = 0xffffffffffffffff
+							end
+							if (jump == 0) then
+								return (r_result0 as isize)
+							end
+						end
+					end
+					if (jump == 0) then
+						if (r_jumped == 0) then
+							if (jump == 0) then
+								r_next_off = r_cur
+							end
+							if (jump == 0) then
+								r_next_off = (r_next_off + 2)
+							end
+							if (jump == 0) then
+								r_jumped = 1
+							end
+						end
+					end
+					if (jump == 0) then
+						r_hops = (r_hops + 1)
+					end
+					if (jump == 0) then
+						if (r_hops > 16) then
+							if (jump == 0) then
+								r_result0 = 0xffffffffffffffff
+							end
+							if (jump == 0) then
+								return (r_result0 as isize)
+							end
+						end
+					end
+					if (jump == 0) then
+						r_temp0 = (r_temp0 & 0x3f)
+					end
+					if (jump == 0) then
+						r_temp0 = (r_temp0 << 8)
+					end
+					if (jump == 0) then
+						r_temp1 = r_cur
+					end
+					if (jump == 0) then
+						r_temp1 = (r_temp1 + 1)
+					end
+					if (jump == 0) then
+						r_temp1 = (((r_arg0 + r_temp1) as *const u8)[0] as u64)
+					end
+					if (jump == 0) then
+						r_temp0 = (r_temp0 | r_temp1)
+					end
+					if (jump == 0) then
+						if (r_temp0 == r_cur) then
+							if (jump == 0) then
+								r_result0 = 0xffffffffffffffff
+							end
+							if (jump == 0) then
+								return (r_result0 as isize)
+							end
+						end
+					end
+					if (jump == 0) then
+						if (r_temp0 >= r_arg1) then
+							if (jump == 0) then
+								r_result0 = 0xffffffffffffffff
+							end
+							if (jump == 0) then
+								return (r_result0 as isize)
+							end
+						end
+					end
+					if (jump == 0) then
+						r_cur = r_temp0
+					end
+				elseif (r_temp1 ~= 0) then
+					if (jump == 0) then
+						r_result0 = 0xffffffffffffffff
+					end
+					if (jump == 0) then
+						return (r_result0 as isize)
+					end
+				else
+					if (jump == 0) then
+						r_temp1 = r_cur
+					end
+					if (jump == 0) then
+						r_temp1 = (r_temp1 + 1)
+					end
+					if (jump == 0) then
+						r_temp1 = (r_temp1 + r_temp0)
+					end
+					if (jump == 0) then
+						if (r_temp1 > r_arg1) then
+							if (jump == 0) then
+								r_result0 = 0xffffffffffffffff
+							end
+							if (jump == 0) then
+								return (r_result0 as isize)
+							end
+						end
+					end
+					if (jump == 0) then
+						if (r_out_len ~= 0) then
+							if (jump == 0) then
+								if (r_out_len >= r_arg3) then
+									if (jump == 0) then
+										r_result0 = 0xffffffffffffffff
+									end
+									if (jump == 0) then
+										return (r_result0 as isize)
+									end
+								end
+							end
+							if (jump == 0) then
+								if (r_out_len >= 255) then
+									if (jump == 0) then
+										r_result0 = 0xffffffffffffffff
+									end
+									if (jump == 0) then
+										return (r_result0 as isize)
+									end
+								end
+							end
+							if (jump == 0) then
+								r_temp1 = 46
+							end
+							if (jump == 0) then
+								store8 = ((r_arg2 + r_out_len) as *u8)
+								store8[0] = ((r_temp1 & 0xff) as u8)
+							end
+							if (jump == 0) then
+								r_out_len = (r_out_len + 1)
+							end
+						end
+					end
+					if (jump == 0) then
+						r_temp1 = r_out_len
+					end
+					if (jump == 0) then
+						r_temp1 = (r_temp1 + r_temp0)
+					end
+					if (jump == 0) then
+						if (r_temp1 > r_arg3) then
+							if (jump == 0) then
+								r_result0 = 0xffffffffffffffff
+							end
+							if (jump == 0) then
+								return (r_result0 as isize)
+							end
+						end
+					end
+					if (jump == 0) then
+						if (r_temp1 > 255) then
+							if (jump == 0) then
+								r_result0 = 0xffffffffffffffff
+							end
+							if (jump == 0) then
+								return (r_result0 as isize)
+							end
+						end
+					end
+					if (jump == 0) then
+						r_cur = (r_cur + 1)
+					end
+					if (jump == 0) then
+						while (r_temp0 ~= 0) and jump == 0 do
+							if (jump == 0) then
+								r_temp1 = (((r_arg0 + r_cur) as *const u8)[0] as u64)
+							end
+							if (jump == 0) then
+								store8 = ((r_arg2 + r_out_len) as *u8)
+								store8[0] = ((r_temp1 & 0xff) as u8)
+							end
+							if (jump == 0) then
+								r_cur = (r_cur + 1)
+							end
+							if (jump == 0) then
+								r_out_len = (r_out_len + 1)
+							end
+							if (jump == 0) then
+								r_temp0 = (r_temp0 - 1)
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	if (jump == 0) then
+		r_result0 = 0xffffffffffffffff
+	end
+	if (jump == 0) then
+		return (r_result0 as isize)
+	end
+	if jump == 1 then jump = 0 end
+	if (jump == 0) then
+		r_temp0 = ((((&frame_saved_desc as u64)) as *const u64)[0] as u64)
+	end
+	if (jump == 0) then
+		store64 = ((r_temp0 + (offsetof(DnsDecodeNameDesc, next_off) as u64)) as *u64)
+		store64[0] = (r_next_off as u64)
+	end
+	if (jump == 0) then
+		r_result0 = r_out_len
+	end
+	if (jump == 0) then
+		return (r_result0 as isize)
+	end
+	return (r_result0 as isize)
+end
+
+export function rr_iter_init(pkt: *const u8, pkt_len: usize, out_iter: *DnsRrIter): bool
+	local r_pkt: u64 = (pkt as u64)
+	local r_pkt_len: u64 = (pkt_len as u64)
+	local r_out_iter: u64 = (out_iter as u64)
+	local r_pos: u64 = 0
+	local r_result0: u64 = 0
+	local r_qd: u64 = 0
+	local r_cnt: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	if (r_pkt == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_out_iter == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_pkt_len < 12) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_qd = (((r_pkt + 4) as *const u8)[0] as u64)
+	r_qd = (r_qd << 8)
+	r_temp0 = (((r_pkt + 5) as *const u8)[0] as u64)
+	r_qd = (r_qd | r_temp0)
+	r_pos = 12
+	while (r_qd ~= 0) do
+		while (r_pos == r_pos) do
+			if (r_pos >= r_pkt_len) then
+				r_result0 = 0
+				return (r_result0 ~= 0)
+			end
+			r_temp0 = (((r_pkt + r_pos) as *const u8)[0] as u64)
+			if (r_temp0 == 0) then
+				r_pos = (r_pos + 1)
+				break
+			end
+			r_temp1 = r_temp0
+			r_temp1 = (r_temp1 & 0xc0)
+			if (r_temp1 == 0xc0) then
+				r_pos = (r_pos + 2)
+				if (r_pos > r_pkt_len) then
+					r_result0 = 0
+					return (r_result0 ~= 0)
+				end
+				break
+			end
+			if (r_temp1 ~= 0) then
+				r_result0 = 0
+				return (r_result0 ~= 0)
+			end
+			r_pos = (r_pos + 1)
+			r_pos = (r_pos + r_temp0)
+			if (r_pos > r_pkt_len) then
+				r_result0 = 0
+				return (r_result0 ~= 0)
+			end
+		end
+		r_pos = (r_pos + 4)
+		if (r_pos > r_pkt_len) then
+			r_result0 = 0
+			return (r_result0 ~= 0)
+		end
+		r_qd = (r_qd - 1)
+	end
+	store32 = ((r_out_iter + (offsetof(DnsRrIter, pos) as u64)) as *u32)
+	store32[0] = ((r_pos & 0xffffffff) as u32)
+	r_temp0 = (((r_pkt + 6) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_pkt + 7) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_iter + (offsetof(DnsRrIter, ancount) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_cnt = r_temp0
+	r_temp0 = (((r_pkt + 8) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_pkt + 9) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_iter + (offsetof(DnsRrIter, nscount) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_cnt = (r_cnt + r_temp0)
+	r_temp0 = (((r_pkt + 10) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_pkt + 11) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_iter + (offsetof(DnsRrIter, arcount) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_cnt = (r_cnt + r_temp0)
+	store32 = ((r_out_iter + (offsetof(DnsRrIter, remaining) as u64)) as *u32)
+	store32[0] = ((r_cnt & 0xffffffff) as u32)
+	r_temp0 = 0
+	store16 = ((r_out_iter + (offsetof(DnsRrIter, _pad) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_result0 = 1
+	return (r_result0 ~= 0)
+end
+
+export function rr_iter_next(pkt: *const u8, pkt_len: usize, iter: *DnsRrIter, out_rr: *DnsRr): i64
+	local r_pkt: u64 = (pkt as u64)
+	local r_pkt_len: u64 = (pkt_len as u64)
+	local r_iter: u64 = (iter as u64)
+	local r_out_rr: u64 = (out_rr as u64)
+	local r_result0: u64 = 0
+	local r_rem: u64 = 0
+	local r_name_off: u64 = 0
+	local r_pos: u64 = 0
+	local r_base: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	if (r_pkt == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	if (r_iter == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	if (r_out_rr == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	r_rem = (((r_iter + (offsetof(DnsRrIter, remaining) as u64)) as *const u32)[0] as u64)
+	if (r_rem == 0) then
+		r_result0 = 0
+		return (r_result0 as i64)
+	end
+	r_pos = (((r_iter + (offsetof(DnsRrIter, pos) as u64)) as *const u32)[0] as u64)
+	r_name_off = r_pos
+	while (r_pos == r_pos) do
+		if (r_pos >= r_pkt_len) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as i64)
+		end
+		r_temp0 = (((r_pkt + r_pos) as *const u8)[0] as u64)
+		if (r_temp0 == 0) then
+			r_pos = (r_pos + 1)
+			break
+		end
+		r_temp1 = r_temp0
+		r_temp1 = (r_temp1 & 0xc0)
+		if (r_temp1 == 0xc0) then
+			r_pos = (r_pos + 2)
+			if (r_pos > r_pkt_len) then
+				r_result0 = 0xffffffffffffffff
+				return (r_result0 as i64)
+			end
+			break
+		end
+		if (r_temp1 ~= 0) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as i64)
+		end
+		r_pos = (r_pos + 1)
+		r_pos = (r_pos + r_temp0)
+		if (r_pos > r_pkt_len) then
+			r_result0 = 0xffffffffffffffff
+			return (r_result0 as i64)
+		end
+	end
+	r_temp0 = r_pos
+	r_temp0 = (r_temp0 + 10)
+	if (r_temp0 > r_pkt_len) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	r_base = r_pkt
+	r_base = (r_base + r_pos)
+	store32 = ((r_out_rr + (offsetof(DnsRr, name_off) as u64)) as *u32)
+	store32[0] = ((r_name_off & 0xffffffff) as u32)
+	r_temp0 = (((r_base + 0) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_base + 1) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_rr + (offsetof(DnsRr, rtype) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp0 = (((r_base + 2) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_base + 3) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_rr + (offsetof(DnsRr, rclass) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp0 = (((r_base + 4) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_base + 5) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_base + 6) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_base + 7) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store32 = ((r_out_rr + (offsetof(DnsRr, ttl) as u64)) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_temp0 = (((r_base + 8) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_base + 9) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_rr + (offsetof(DnsRr, rdlen) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_pos = (r_pos + 10)
+	r_temp1 = r_pos
+	r_temp1 = (r_temp1 + r_temp0)
+	if (r_temp1 > r_pkt_len) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as i64)
+	end
+	store32 = ((r_out_rr + (offsetof(DnsRr, rdata_off) as u64)) as *u32)
+	store32[0] = ((r_pos & 0xffffffff) as u32)
+	r_temp0 = 0
+	store16 = ((r_out_rr + (offsetof(DnsRr, _pad) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	store32 = ((r_out_rr + (offsetof(DnsRr, _pad2) as u64)) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	store32 = ((r_iter + (offsetof(DnsRrIter, pos) as u64)) as *u32)
+	store32[0] = ((r_temp1 & 0xffffffff) as u32)
+	r_rem = (r_rem - 1)
+	store32 = ((r_iter + (offsetof(DnsRrIter, remaining) as u64)) as *u32)
+	store32[0] = ((r_rem & 0xffffffff) as u32)
+	r_result0 = 1
+	return (r_result0 as i64)
+end
+
+export function parse_query(pkt: *const u8, pkt_len: usize, out_query: *DnsQuery): bool
+	local r_pkt: u64 = (pkt as u64)
+	local r_pkt_len: u64 = (pkt_len as u64)
+	local r_out_q: u64 = (out_query as u64)
+	local r_pos: u64 = 0
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	if (r_pkt == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_out_q == 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	if (r_pkt_len < 17) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_temp0 = (((r_pkt + 2) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 & 0xf8)
+	if (r_temp0 ~= 0) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_temp0 = (((r_pkt + 4) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_pkt + 5) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	if (r_temp0 ~= 1) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_pos = 12
+	while (r_pos == r_pos) do
+		if (r_pos >= r_pkt_len) then
+			r_result0 = 0
+			return (r_result0 ~= 0)
+		end
+		r_temp0 = (((r_pkt + r_pos) as *const u8)[0] as u64)
+		if (r_temp0 == 0) then
+			r_pos = (r_pos + 1)
+			break
+		end
+		r_temp1 = r_temp0
+		r_temp1 = (r_temp1 & 0xc0)
+		if (r_temp1 ~= 0) then
+			r_result0 = 0
+			return (r_result0 ~= 0)
+		end
+		r_pos = (r_pos + 1)
+		r_pos = (r_pos + r_temp0)
+		if (r_pos > r_pkt_len) then
+			r_result0 = 0
+			return (r_result0 ~= 0)
+		end
+		r_temp1 = r_pos
+		r_temp1 = (r_temp1 - 12)
+		if (r_temp1 > 254) then
+			r_result0 = 0
+			return (r_result0 ~= 0)
+		end
+	end
+	r_temp0 = r_pos
+	r_temp0 = (r_temp0 + 4)
+	if (r_temp0 > r_pkt_len) then
+		r_result0 = 0
+		return (r_result0 ~= 0)
+	end
+	r_temp0 = (((r_pkt + 0) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_pkt + 1) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_q + (offsetof(DnsQuery, txid) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp0 = (((r_pkt + 2) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = (((r_pkt + 3) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_q + (offsetof(DnsQuery, flags) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp0 = (((r_pkt + r_pos) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = r_pos
+	r_temp1 = (r_temp1 + 1)
+	r_temp1 = (((r_pkt + r_temp1) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_q + (offsetof(DnsQuery, qtype) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp1 = r_pos
+	r_temp1 = (r_temp1 + 2)
+	r_temp0 = (((r_pkt + r_temp1) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 << 8)
+	r_temp1 = r_pos
+	r_temp1 = (r_temp1 + 3)
+	r_temp1 = (((r_pkt + r_temp1) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 | r_temp1)
+	store16 = ((r_out_q + (offsetof(DnsQuery, qclass) as u64)) as *u16)
+	store16[0] = ((r_temp0 & 0xffff) as u16)
+	r_temp0 = 12
+	store32 = ((r_out_q + (offsetof(DnsQuery, qname_off) as u64)) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_pos = (r_pos + 4)
+	store32 = ((r_out_q + (offsetof(DnsQuery, qend_off) as u64)) as *u32)
+	store32[0] = ((r_pos & 0xffffffff) as u32)
+	r_result0 = 1
+	return (r_result0 ~= 0)
+end
+
+export function build_response_a(out: *u8, cap: usize, desc: *const DnsReplyDesc): isize
+	local r_arg0: u64 = (out as u64)
+	local r_arg1: u64 = (cap as u64)
+	local r_arg2: u64 = (desc as u64)
+	local r_result0: u64 = 0
+	local r_out: u64 = 0
+	local r_cap: u64 = 0
+	local r_desc: u64 = 0
+	local r_req: u64 = 0
+	local r_qend: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_q: DnsQuery
+	local store32: *u32 = nil
+	local store8: *u8 = nil
+	if (r_arg0 == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	if (r_arg2 == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	r_out = r_arg0
+	r_cap = r_arg1
+	r_desc = r_arg2
+	r_req = (((r_desc + (offsetof(DnsReplyDesc, req_pkt) as u64)) as *const u64)[0] as u64)
+	r_arg1 = (((r_desc + (offsetof(DnsReplyDesc, req_len) as u64)) as *const u64)[0] as u64)
+	r_arg0 = r_req
+	r_arg2 = (&frame_q as u64)
+	r_result0 = (parse_query((r_arg0 as *const u8), (r_arg1 as usize), (r_arg2 as *DnsQuery)) as u64)
+	if (r_result0 == 0) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	r_qend = ((((&frame_q as u64) + (offsetof(DnsQuery, qend_off) as u64)) as *const u32)[0] as u64)
+	r_temp0 = (((r_desc + (offsetof(DnsReplyDesc, rcode) as u64)) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 & 0x0f)
+	r_temp1 = (((r_desc + (offsetof(DnsReplyDesc, has_answer) as u64)) as *const u8)[0] as u64)
+	if (r_temp0 ~= 0) then
+		r_temp1 = 0
+	end
+	r_arg0 = ((((&frame_q as u64) + (offsetof(DnsQuery, qtype) as u64)) as *const u16)[0] as u64)
+	if (r_arg0 ~= DNS_TYPE_A) then
+		r_temp1 = 0
+	end
+	r_arg0 = ((((&frame_q as u64) + (offsetof(DnsQuery, qclass) as u64)) as *const u16)[0] as u64)
+	if (r_arg0 ~= DNS_CLASS_IN) then
+		r_temp1 = 0
+	end
+	r_arg0 = r_qend
+	if (r_temp1 ~= 0) then
+		r_arg0 = (r_arg0 + 16)
+	end
+	if (r_arg0 > r_cap) then
+		r_result0 = 0xffffffffffffffff
+		return (r_result0 as isize)
+	end
+	r_temp0 = (((r_req + 0) as *const u8)[0] as u64)
+	store8 = ((r_out + 0) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_req + 1) as *const u8)[0] as u64)
+	store8 = ((r_out + 1) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_req + 2) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 & 0x01)
+	r_temp0 = (r_temp0 | 0x80)
+	store8 = ((r_out + 2) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = (((r_desc + (offsetof(DnsReplyDesc, rcode) as u64)) as *const u8)[0] as u64)
+	r_temp0 = (r_temp0 & 0x0f)
+	r_temp0 = (r_temp0 | 0x80)
+	store8 = ((r_out + 3) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0
+	store8 = ((r_out + 4) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 1
+	store8 = ((r_out + 5) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0
+	store8 = ((r_out + 6) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	if (r_temp1 ~= 0) then
+		r_temp0 = 1
+	end
+	store8 = ((r_out + 7) as *u8)
+	store8[0] = ((r_temp0 & 0xff) as u8)
+	r_temp0 = 0
+	store32 = ((r_out + 8) as *u32)
+	store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	r_arg1 = 12
+	while (r_arg1 < r_qend) do
+		r_temp0 = (((r_req + r_arg1) as *const u8)[0] as u64)
+		store8 = ((r_out + r_arg1) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_arg1 = (r_arg1 + 1)
+	end
+	if (r_temp1 ~= 0) then
+		r_arg2 = r_out
+		r_arg2 = (r_arg2 + r_qend)
+		r_temp0 = 0xc0
+		store8 = ((r_arg2 + 0) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = 0x0c
+		store8 = ((r_arg2 + 1) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = 0
+		store8 = ((r_arg2 + 2) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = DNS_TYPE_A
+		store8 = ((r_arg2 + 3) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = 0
+		store8 = ((r_arg2 + 4) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = DNS_CLASS_IN
+		store8 = ((r_arg2 + 5) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = (((r_desc + (offsetof(DnsReplyDesc, ttl) as u64)) as *const u32)[0] as u64)
+		r_arg1 = r_temp0
+		r_arg1 = (r_arg1 >> 24)
+		store8 = ((r_arg2 + 6) as *u8)
+		store8[0] = ((r_arg1 & 0xff) as u8)
+		r_arg1 = r_temp0
+		r_arg1 = (r_arg1 >> 16)
+		store8 = ((r_arg2 + 7) as *u8)
+		store8[0] = ((r_arg1 & 0xff) as u8)
+		r_arg1 = r_temp0
+		r_arg1 = (r_arg1 >> 8)
+		store8 = ((r_arg2 + 8) as *u8)
+		store8[0] = ((r_arg1 & 0xff) as u8)
+		store8 = ((r_arg2 + 9) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = 0
+		store8 = ((r_arg2 + 10) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = 4
+		store8 = ((r_arg2 + 11) as *u8)
+		store8[0] = ((r_temp0 & 0xff) as u8)
+		r_temp0 = (((r_desc + (offsetof(DnsReplyDesc, ipv4_net) as u64)) as *const u32)[0] as u64)
+		store32 = ((r_arg2 + 12) as *u32)
+		store32[0] = ((r_temp0 & 0xffffffff) as u32)
+	end
+	r_result0 = r_arg0
+	return (r_result0 as isize)
+end
+
+end
+asm [=[
+if_abi win64_x64
+else
+]=]
+region text, align=16
+export function build_query_ex(buf: *u8, cap: usize, name: *const u8, name_len: usize, opts: *const DnsQueryOpts): isize
+	local r_arg0: u64 = (buf as u64)
+	local r_arg1: u64 = (cap as u64)
+	local r_arg2: u64 = (name as u64)
+	local r_arg3: u64 = (name_len as u64)
+	local r_arg4: u64 = (opts as u64)
+	local r_result0: u64 = 0
+	local frame_qd: DnsQueryExDesc
+	local store64: *u64 = nil
+	store64 = (((&frame_qd as u64) + (offsetof(DnsQueryExDesc, name) as u64)) as *u64)
+	store64[0] = (r_arg2 as u64)
+	store64 = (((&frame_qd as u64) + (offsetof(DnsQueryExDesc, name_len) as u64)) as *u64)
+	store64[0] = (r_arg3 as u64)
+	store64 = (((&frame_qd as u64) + (offsetof(DnsQueryExDesc, opts) as u64)) as *u64)
+	store64[0] = (r_arg4 as u64)
+	r_arg2 = (&frame_qd as u64)
+	r_result0 = (build_query_desc((r_arg0 as *u8), (r_arg1 as usize), (r_arg2 as *const DnsQueryExDesc)) as u64)
+	return (r_result0 as isize)
+end
+
+export function decode_name(pkt: *const u8, pkt_len: usize, off: usize, out_buf: *u8, out_cap: usize, out_next_off: *usize): isize
+	local r_arg0: u64 = (pkt as u64)
+	local r_arg1: u64 = (pkt_len as u64)
+	local r_arg2: u64 = (off as u64)
+	local r_arg3: u64 = (out_buf as u64)
+	local r_arg4: u64 = (out_cap as u64)
+	local r_arg5: u64 = (out_next_off as u64)
+	local r_result0: u64 = 0
+	local r_out_next_s: u64 = 0
+	local r_temp0: u64 = 0
+	local frame_nd: DnsDecodeNameDesc
+	local store64: *u64 = nil
+	r_out_next_s = r_arg5
+	store64 = (((&frame_nd as u64) + (offsetof(DnsDecodeNameDesc, off) as u64)) as *u64)
+	store64[0] = (r_arg2 as u64)
+	store64 = (((&frame_nd as u64) + (offsetof(DnsDecodeNameDesc, out_buf) as u64)) as *u64)
+	store64[0] = (r_arg3 as u64)
+	store64 = (((&frame_nd as u64) + (offsetof(DnsDecodeNameDesc, out_cap) as u64)) as *u64)
+	store64[0] = (r_arg4 as u64)
+	r_temp0 = 0
+	store64 = (((&frame_nd as u64) + (offsetof(DnsDecodeNameDesc, next_off) as u64)) as *u64)
+	store64[0] = (r_temp0 as u64)
+	r_arg2 = (&frame_nd as u64)
+	r_result0 = (decode_name_desc((r_arg0 as *const u8), (r_arg1 as usize), (r_arg2 as *DnsDecodeNameDesc)) as u64)
+	if ((r_result0 as i64) >= (0 as i64)) then
+		if (r_out_next_s ~= 0) then
+			r_temp0 = ((((&frame_nd as u64) + (offsetof(DnsDecodeNameDesc, next_off) as u64)) as *const u64)[0] as u64)
+			store64 = ((r_out_next_s) as *u64)
+			store64[0] = (r_temp0 as u64)
+		end
+	end
+	return (r_result0 as isize)
+end
+
+end
+asm [=[
+end
+]=]

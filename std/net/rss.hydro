@@ -1,0 +1,155 @@
+// rss - canonical Hydro port; freestanding, caller-owned, zero bytes on import.
+module_version 1, 0, 0
+
+
+region text, align=16
+export function hash(key40: *const u8, data: *const u8, len: usize): u32
+	local r_key40: u64 = (key40 as u64)
+	local r_data: u64 = (data as u64)
+	local r_len: u64 = (len as u64)
+	local r_k: u64 = 0
+	local r_k_idx: u64 = 0
+	local r_res: u64 = 0
+	local r_result0: u64 = 0
+	local r_bit_cnt: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	if (r_key40 == 0) then
+		r_result0 = 0
+		return (r_result0 as u32)
+	end
+	if (r_len ~= 0) then
+		if (r_data == 0) then
+			r_result0 = 0
+			return (r_result0 as u32)
+		end
+	end
+	r_k = ((((r_key40) as *const u8)[0] as u64) & 0xffffffff)
+	r_k = ((r_k << 8) & 0xffffffff)
+	r_temp0 = (((r_key40 + 1) as *const u8)[0] as u64)
+	r_k = ((r_k | (r_temp0 & 0xffffffff)) & 0xffffffff)
+	r_k = ((r_k << 8) & 0xffffffff)
+	r_temp0 = (((r_key40 + 2) as *const u8)[0] as u64)
+	r_k = ((r_k | (r_temp0 & 0xffffffff)) & 0xffffffff)
+	r_k = ((r_k << 8) & 0xffffffff)
+	r_temp0 = (((r_key40 + 3) as *const u8)[0] as u64)
+	r_k = ((r_k | (r_temp0 & 0xffffffff)) & 0xffffffff)
+	r_res = 0
+	r_k_idx = 4
+	while (r_len ~= 0) do
+		r_temp0 = (((r_data) as *const u8)[0] as u64)
+		r_temp1 = (((r_key40 + r_k_idx) as *const u8)[0] as u64)
+		r_k_idx = (r_k_idx + 1)
+		if (r_k_idx == 40) then
+			r_k_idx = 0
+		end
+		r_bit_cnt = 8
+		while true do
+			if (r_temp0 >= 128) then
+				r_res = ((r_res ^ (r_k & 0xffffffff)) & 0xffffffff)
+			end
+			r_temp0 = (r_temp0 << 1)
+			r_temp0 = (r_temp0 & 0xff)
+			r_k = ((r_k << 1) & 0xffffffff)
+			if (r_temp1 >= 128) then
+				r_k = ((r_k | 1) & 0xffffffff)
+			end
+			r_temp1 = (r_temp1 << 1)
+			r_temp1 = (r_temp1 & 0xff)
+			r_bit_cnt = (r_bit_cnt - 1)
+			if (r_bit_cnt == 0) then break end
+		end
+		r_data = (r_data + 1)
+		r_len = (r_len - 1)
+	end
+	r_result0 = ((r_res & 0xffffffff) & 0xffffffff)
+	return (r_result0 as u32)
+end
+
+export function hash_ipv4(key40: *const u8, src_be: u32, dst_be: u32, sport_be: u16, dport_be: u16, include_ports: bool): u32
+	local r_key40: u64 = (key40 as u64)
+	local r_src_be: u64 = (src_be as u64)
+	local r_dst_be: u64 = (dst_be as u64)
+	local r_sport_be: u64 = (sport_be as u64)
+	local r_dport_be: u64 = (dport_be as u64)
+	local r_inc_ports: u64 = (include_ports as u64)
+	local r_result0: u64 = 0
+	local frame_buf: [16]u8
+	local store16: *u16 = nil
+	local store32: *u32 = nil
+	if (r_key40 == 0) then
+		r_result0 = 0
+		return (r_result0 as u32)
+	end
+	r_inc_ports = (r_inc_ports & 0xff)
+	store32 = (((&frame_buf[0] as u64) + 0) as *u32)
+	store32[0] = (((r_src_be & 0xffffffff) & 0xffffffff) as u32)
+	store32 = (((&frame_buf[0] as u64) + 4) as *u32)
+	store32[0] = (((r_dst_be & 0xffffffff) & 0xffffffff) as u32)
+	if (r_inc_ports ~= 0) then
+		store16 = (((&frame_buf[0] as u64) + 8) as *u16)
+		store16[0] = (((r_sport_be & 0xffffffff) & 0xffff) as u16)
+		store16 = (((&frame_buf[0] as u64) + 10) as *u16)
+		store16[0] = (((r_dport_be & 0xffffffff) & 0xffff) as u16)
+		r_dst_be = 12
+	else
+		r_dst_be = 8
+	end
+	r_src_be = (&frame_buf[0] as u64)
+	r_result0 = (hash((r_key40 as *const u8), (r_src_be as *const u8), (r_dst_be as usize)) as u64)
+	return (r_result0 as u32)
+end
+
+export function hash_ipv6(key40: *const u8, src16: *const u8, dst16: *const u8, sport_be: u16, dport_be: u16, include_ports: bool): u32
+	local r_key40: u64 = (key40 as u64)
+	local r_src16: u64 = (src16 as u64)
+	local r_dst16: u64 = (dst16 as u64)
+	local r_sport_be: u64 = (sport_be as u64)
+	local r_dport_be: u64 = (dport_be as u64)
+	local r_inc_ports: u64 = (include_ports as u64)
+	local r_result0: u64 = 0
+	local r_temp0: u64 = 0
+	local r_temp1: u64 = 0
+	local frame_buf: [40]u8
+	local store16: *u16 = nil
+	local store64: *u64 = nil
+	if (r_key40 == 0) then
+		r_result0 = 0
+		return (r_result0 as u32)
+	end
+	if (r_src16 == 0) then
+		r_result0 = 0
+		return (r_result0 as u32)
+	end
+	if (r_dst16 == 0) then
+		r_result0 = 0
+		return (r_result0 as u32)
+	end
+	r_inc_ports = (r_inc_ports & 0xff)
+	r_temp0 = (((r_src16 + 0) as *const u64)[0] as u64)
+	r_temp1 = (((r_src16 + 8) as *const u64)[0] as u64)
+	store64 = (((&frame_buf[0] as u64) + 0) as *u64)
+	store64[0] = (r_temp0 as u64)
+	store64 = (((&frame_buf[0] as u64) + 8) as *u64)
+	store64[0] = (r_temp1 as u64)
+	r_temp0 = (((r_dst16 + 0) as *const u64)[0] as u64)
+	r_temp1 = (((r_dst16 + 8) as *const u64)[0] as u64)
+	store64 = (((&frame_buf[0] as u64) + 16) as *u64)
+	store64[0] = (r_temp0 as u64)
+	store64 = (((&frame_buf[0] as u64) + 24) as *u64)
+	store64[0] = (r_temp1 as u64)
+	if (r_inc_ports ~= 0) then
+		store16 = (((&frame_buf[0] as u64) + 32) as *u16)
+		store16[0] = (((r_sport_be & 0xffffffff) & 0xffff) as u16)
+		store16 = (((&frame_buf[0] as u64) + 34) as *u16)
+		store16[0] = (((r_dport_be & 0xffffffff) & 0xffff) as u16)
+		r_dst16 = 36
+	else
+		r_dst16 = 32
+	end
+	r_src16 = (&frame_buf[0] as u64)
+	r_result0 = (hash((r_key40 as *const u8), (r_src16 as *const u8), (r_dst16 as usize)) as u64)
+	return (r_result0 as u32)
+end
+
+end
