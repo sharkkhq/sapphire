@@ -809,6 +809,10 @@ probe_dir_variants:
 						end
 						goto .pdv_ret
 					end
+					if idx <s 3 then
+						a0 = cand
+						invoke frag_cache.record_neg_probe
+					end
 				end
 				idx += 1
 			end

@@ -174,6 +174,8 @@ status_cstr:
 			addr.near @r0, _s_disabled
 		elseif a0 == st.CSTAT_PARTIAL_RELOC then
 			addr.near @r0, _s_partial
+		elseif a0 == st.CSTAT_FRAG_HIT then
+			addr.near @r0, _s_frag
 		else
 			addr.near @r0, _s_none
 		end
@@ -636,6 +638,14 @@ try_load_image:
 		let path @ abi.s0, data @ abi.s1, end_p @ abi.s2, cur @ abi.s3, count @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(key: u8[32], digest: u8[32], image_len: u64, saved_byte: u64), align 16
 			path = a0
+			t0 = 0
+			mem64[state + st.ST_CACHE_IMG_HIT] = t0
+			t0 = mem64[state + st.ST_CACHE_FLAGS]
+			t0 &= st.CACHEF_NO_IMG_CACHE
+			if t0 ~= 0 then
+				r0 = 0
+				goto .load_ret
+			end
 			invoke _eligible
 			if r0 == 0 then
 				goto .load_ret
@@ -685,7 +695,37 @@ try_load_image:
 				cur += 8
 				t0 = mem64[cur - 8]
 				if t0 == 0 then
-					goto .load_corrupt
+					t1 = end_p
+					t1 -= cur
+					if t1 <u 8 then
+						goto .load_corrupt
+					end
+					t0 = mem64[cur]
+					cur += 8
+					if t0 == 0 then
+						goto .load_corrupt
+					end
+					t1 = end_p
+					t1 -= cur
+					if t0 >u t1 then
+						goto .load_corrupt
+					end
+					a0 = cur
+					cur += t0
+					if cur >=u end_p then
+						goto .load_corrupt
+					end
+					t0 = mem8[cur]
+					if t0 ~= 0 then
+						goto .load_corrupt
+					end
+					cur += 1
+					invoke sys.file_exists
+					if r0 ~= 0 then
+						goto .load_target
+					end
+					count -= 1
+					continue
 				end
 				t1 = end_p
 				t1 -= cur
@@ -750,11 +790,26 @@ try_load_image:
 			mem64[state + st.ST_CACHE_REUSED_FNS] = t0
 			t0 = 0
 			mem64[state + st.ST_CACHE_REBUILT_FNS] = t0
+			t0 = 1
+			mem64[state + st.ST_CACHE_IMG_HIT] = t0
 			t0 = st.CSTAT_HIT
 			mem64[state + st.ST_CACHE_STATUS] = t0
 			addr.near @t0, _s_hit
 			mem64[state + st.ST_CACHE_MISS_REASON] = t0
 			r0 = 1
+			goto .load_ret
+			.load_target:
+			addr.near @a0, _dir_img
+			addr_stack @a1, frame.key
+			addr.near @a2, _ext_img
+			invoke _path
+			a0 := r0
+			invoke sys.unlink_file
+			t0 = st.CSTAT_MISS_TARGET
+			mem64[state + st.ST_CACHE_STATUS] = t0
+			addr.near @t0, _s_override
+			mem64[state + st.ST_CACHE_MISS_REASON] = t0
+			r0 = 0
 			goto .load_ret
 			.load_input:
 			t0 = st.CSTAT_MISS_INPUT
@@ -808,6 +863,22 @@ store_image:
 			pos = count
 			pos <<= 12
 			a0 += pos
+			mem64[stack + frame.capacity] = a0
+			idx = 0
+			t0 = mem64[state + st.ST_NEG_PROBE_LEN]
+			while idx <u t0 do
+				t0 = mem64[state + st.ST_NEG_PROBES]
+				a0 = mem64[t0 + idx * 8]
+				invoke sys.strlen
+				t0 = r0
+				t0 += 17
+				a0 = mem64[stack + frame.capacity]
+				a0 += t0
+				mem64[stack + frame.capacity] = a0
+				idx += 1
+				t0 = mem64[state + st.ST_NEG_PROBE_LEN]
+			end
+			a0 = mem64[stack + frame.capacity]
 			mem64[stack + frame.capacity] = a0
 			invoke sys.alloc
 			data = r0
@@ -875,6 +946,13 @@ store_image:
 				t1 = mem64[data + t0]
 				mem64[stack + frame.saved_len] = t1
 				a3 = mem64[stack + frame.path_len]
+				if t1 == 0 then
+					t0 += 8
+					t1 = mem64[data + t0]
+					t0 += 8
+					t0 += t1
+					continue
+				end
 				if t1 == a3 then
 					a1 = data
 					a1 += t0
@@ -945,6 +1023,38 @@ store_image:
 				idx += 8
 				idx += t0
 				idx += 32
+			end
+			idx = 0
+			t0 = mem64[state + st.ST_NEG_PROBE_LEN]
+			while idx <u t0 do
+				t0 = mem64[state + st.ST_NEG_PROBES]
+				a0 = mem64[t0 + idx * 8]
+				mem64[stack + frame.saved_path] = a0
+				invoke sys.strlen
+				if r0 == 0 then
+					idx += 1
+					t0 = mem64[state + st.ST_NEG_PROBE_LEN]
+					continue
+				end
+				t0 = 0
+				mem64[data + pos] = t0
+				pos += 8
+				mem64[stack + frame.saved_len] = r0
+				mem64[data + pos] = r0
+				pos += 8
+				a0 = data
+				a0 += pos
+				a1 = mem64[stack + frame.saved_path]
+				a2 = mem64[stack + frame.saved_len]
+				invoke _copy
+				t0 = mem64[stack + frame.saved_len]
+				pos += t0
+				t0 = 0
+				mem8[data + pos] = t0
+				pos += 1
+				count += 1
+				idx += 1
+				t0 = mem64[state + st.ST_NEG_PROBE_LEN]
 			end
 			mem64[data] = count
 			t0 = mem64[state + st.ST_CONTRACT_LEN]
@@ -1564,7 +1674,9 @@ _s_hit: byte "hit", 0
 _s_absent: byte "cache file absent", 0
 _s_input: byte "input dependency missing or changed", 0
 _s_target: byte "target or sidecar requires a fresh build", 0
+_s_override: byte "target_override_added", 0
 _s_corrupt: byte "corrupt cache: invalid magic, version, checksum or record length", 0
 _s_disabled: byte "cache disabled", 0
 _s_partial: byte "partial relocation", 0
+_s_frag: byte "fragment_hit", 0
 align 4
