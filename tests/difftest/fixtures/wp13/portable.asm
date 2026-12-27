@@ -20,6 +20,11 @@ include once "tests/difftest/fixtures/wp_contracts/wp13_stub_cemit.asm" as core_
 include once "tests/difftest/fixtures/wp_contracts/wp13_stub_dbg.asm" as debug_info
 include once "tests/difftest/fixtures/wp_contracts/wp13_stub_frames.asm" as frames
 include once "src/expr.asm" as expr
+import "src/compiler/syntax/ext_policy.hydro" as ext_policy
+include once "src/compiler/syntax/ext_policy.hydro" as ext_policy
+emit ext_policy.rodata
+align 4
+emit ext_policy.text
 include once "src/ext.asm" as ext
 include once "tests/difftest/fixtures/wp13/wrappers.asm" as wrap
 

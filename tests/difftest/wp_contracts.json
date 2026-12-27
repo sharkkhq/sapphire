@@ -188,7 +188,12 @@
       "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_cemit.asm\" as core_emit",
       "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_dbg.asm\" as debug_info",
       "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_frames.asm\" as frames",
-      "include once \"src/expr.asm\" as expr"
+      "include once \"src/expr.asm\" as expr",
+      "import \"src/compiler/syntax/ext_policy.hydro\" as ext_policy",
+      "include once \"src/compiler/syntax/ext_policy.hydro\" as ext_policy",
+      "emit ext_policy.rodata",
+      "align 4",
+      "emit ext_policy.text"
     ],
     "modules": [
       {
@@ -337,7 +342,7 @@
   },
   {
     "id": "wp20b",
-    "label": "WP20b advise_contracts (63/63)",
+    "label": "WP20b advise_contracts (64/64)",
     "env_overlay": null,
     "driver_name": "wp20b_contracts.asm",
     "preamble": [
@@ -359,7 +364,7 @@
       }
     ],
     "expected": {
-      "advise_contracts.": 33,
+      "advise_contracts.": 34,
       "contracts_artifacts.": 11,
       "contracts_flow.": 6,
       "contracts_step_a64.": 3,

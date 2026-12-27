@@ -61,7 +61,7 @@ contract is_syntax_word
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
-	stack_max 64
+	stack_max 128
 	stack_net 0
 end
 contract parse_elig_reg
@@ -75,35 +75,35 @@ contract other_port_abi
 	inputs    state
 	outputs   abi.ret0
 	clobbers  abi.ret0, abi.t0, flags
-	stack_max 0
+	stack_max 144
 	stack_net 0
 end
 contract active_port_mask
 	inputs    state
 	outputs   abi.ret0
 	clobbers  abi.ret0, abi.t0, flags
-	stack_max 0
+	stack_max 144
 	stack_net 0
 end
 contract a64_mem_disp_ok
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, flags
-	stack_max 0
+	stack_max 112
 	stack_net 0
 end
 contract is_mech_kw
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
-	stack_max 64
+	stack_max 128
 	stack_net 0
 end
 contract find_alias
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 160
+	stack_max 192
 	stack_net 0
 end
 contract fill_all_port_abis
@@ -299,203 +299,101 @@ pop_loop:
 
 // ---- Syntax Word, Register, and Alias Helpers ----
 
-// is_syntax_word(a0=name) -> r0=1/0 (case-sensitive)
+// Preserve live parser registers outside each helper's narrow clobber set.
 is_syntax_word:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-		let name @ abi.s0, tbl @ abi.s1, base @ abi.s2
-		a1:32 = mem8[a0]
-		a1 -= 'a'
-		if a1 >u 25 then
-			r0 = 0
-			ret
-		end
-		addr.near @a2, ext.ext_sw_buckets
-		a1 <<= 3
-		a1 = mem64[a2 + a1]
-		if a1 == 0 then
-			r0 = 0
-			ret
-		end
-		a1 += a2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			name = a0
-			tbl = a1
-			base = a2
-			a1 = mem64[tbl]
-			while a1 ~= 0 do
-				a1 += base
-				a0 = name
-				invoke sys.streq
-				if r0 ~= 0 then
-					r0 = 1
-					goto .ret
-				end
-				tbl += 8
-				a1 = mem64[tbl]
+	if_arch aarch64
+		frame save x4..x17, x30, align 16
+			do
+				invoke ext_policy.is_syntax_word
 			end
-			r0 = 0
-			.ret:
 		end
-		ret
+	else
+		frame save r8..r11, align 16
+			do
+				invoke ext_policy.is_syntax_word
+			end
+		end
 	end
+	ret
 
-// parse_eligible_reg(a0=name) -> r0=reg_num (0..15 / 0..30) or -1
 parse_elig_reg:
 	do
-		let a0 @ abi.arg0, t0 @ abi.t0
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, align 16
-			t0 = mem64[state + sapphire.ST_ARCH]
-			if t0 ~= sapphire.ARCH_AARCH64 then
-				invoke x86_enc.parse_reg
-				if r0 == x86_enc.XR_GP64 then
-					if r1 ~= 4 then
-						r0 = r1
-						goto .ret
-					end
-				end
-			else
-				invoke a64_enc.parse_reg
-				if r0 == a64_enc.RCLS_X then
-					if r1 ~= 31 then
-						r0 = r1
-						goto .ret
-					end
-				end
-			end
-			r0 = -1
-			.ret:
-		end
-		ret
+		let a1 @ abi.arg1
+		a1 = mem64[state + sapphire.ST_ARCH]
+		tail_invoke ext_policy.parse_elig_reg
 	end
 
-// other_port_abi() -> r0 = counterpart portable ABI (x64 <-> aarch64)
 other_port_abi:
-	do
-		let t0 @ abi.t0, r0 @ abi.ret0
-		t0 = mem64[state + sapphire.ST_ARCH]
-		if t0 == sapphire.ARCH_AARCH64 then
-			r0 = sapphire.ABI_SYSV_X64
-		else
-			r0 = sapphire.ABI_AAPCS64
+	if_arch aarch64
+		frame save x1..x8, x10..x17, x30, align 16
+			do
+				let a0 @ abi.arg0
+				a0 = mem64[state + sapphire.ST_ARCH]
+				invoke ext_policy.other_port_abi
+			end
 		end
-		ret
+	else
+		frame save rdi, rsi, rdx, rcx, r8, r9, r11, align 16
+			do
+				let a0 @ abi.arg0
+				a0 = mem64[state + sapphire.ST_ARCH]
+				invoke ext_policy.other_port_abi
+			end
+		end
 	end
+	ret
 
-// active_port_mask() -> r0 = (1 << active_port_a64) | (1 << active_port_x64)
 active_port_mask:
-	do
-		let t0 @ abi.t0, r0 @ abi.ret0
-		t0 = mem64[state + sapphire.ST_ABI]
-		match t0
-			when sapphire.ABI_DARWIN_A64 then
-				r0 = (1 << sapphire.ABI_DARWIN_A64) | (1 << sapphire.ABI_SYSV_X64)
-			when sapphire.ABI_WIN64_A64 then
-				r0 = (1 << sapphire.ABI_WIN64_A64) | (1 << sapphire.ABI_SYSV_X64)
-			when sapphire.ABI_DARWIN_X64 then
-				r0 = (1 << sapphire.ABI_AAPCS64) | (1 << sapphire.ABI_DARWIN_X64)
-			when sapphire.ABI_WIN64_X64 then
-				r0 = (1 << sapphire.ABI_AAPCS64) | (1 << sapphire.ABI_WIN64_X64)
-			else
-				r0 = ext.EXT_PORT_MASK
+	if_arch aarch64
+		frame save x1..x8, x10..x17, x30, align 16
+			do
+				let a0 @ abi.arg0
+				a0 = mem64[state + sapphire.ST_ABI]
+				invoke ext_policy.active_port_mask
+			end
 		end
-		ret
+	else
+		frame save rdi, rsi, rdx, rcx, r8, r9, r11, align 16
+			do
+				let a0 @ abi.arg0
+				a0 = mem64[state + sapphire.ST_ABI]
+				invoke ext_policy.active_port_mask
+			end
+		end
 	end
+	ret
 
-// a64_mem_disp_ok(a0=lo, a1=hi, a2=access_bytes(1|2|4|8)) -> r0=1 if fits x64 disp32 AND A64 ldr/ldur
 a64_mem_disp_ok:
-	do
-		let lo @ abi.arg0, hi @ abi.arg1, ab @ abi.arg2
-		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		if hi == 0 then
-			if lo <s 0 then
-				r0 = 0
-				ret
-			end
-		else
-			t0 = -1
-			if hi ~= t0 then
-				r0 = 0
-				ret
-			end
-			if lo >=s 0 then
-				r0 = 0
-				ret
+	if_arch aarch64
+		frame save x3..x8, x11..x17, x30, align 16
+			do
+				invoke ext_policy.a64_mem_disp_ok
 			end
 		end
-		t0 = sext32(lo)
-		if t0 ~= lo then
-			r0 = 0
-			ret
-		end
-		t0 = -256
-		if lo >=s t0 then
-			if lo <=s 255 then
-				r0 = 1
-				ret
+	else
+		frame save rcx, r8, r9, align 16
+			do
+				invoke ext_policy.a64_mem_disp_ok
 			end
 		end
-		if lo <s 0 then
-			r0 = 0
-			ret
-		end
-		t0 = ab
-		t0 -= 1
-		t1 = lo
-		t1 &= t0
-		if t1 ~= 0 then
-			r0 = 0
-			ret
-		end
-		t1 = 4095
-		t1 *= ab
-		if lo <=u t1 then
-			r0 = 1
-			ret
-		end
-		r0 = 0
-		ret
 	end
+	ret
 
-// is_mech_kw(a0=kw) -> r0=1 if movi/addr/ldsym/sys_trap else 0
 is_mech_kw:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-		let kw @ abi.s0
-		frame save abi.lr, abi.s0, align 16
-			kw = a0
-			addr.near @a1, ext.ext_kw_movi
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				goto .yes
+	if_arch aarch64
+		frame save x4..x17, x30, align 16
+			do
+				invoke ext_policy.is_mech_kw
 			end
-			a0 = kw
-			addr.near @a1, ext.ext_kw_addr
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				goto .yes
-			end
-			a0 = kw
-			addr.near @a1, ext.ext_kw_ldsym
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				goto .yes
-			end
-			a0 = kw
-			addr.near @a1, ext.ext_kw_sys_trap
-			invoke sys.strcaseeq
-			if r0 ~= 0 then
-				goto .yes
-			end
-			r0 = 0
-			goto .done
-			.yes:
-			r0 = 1
-			.done:
 		end
-		ret
+	else
+		frame save r8..r11, align 16
+			do
+				invoke ext_policy.is_mech_kw
+			end
+		end
 	end
+	ret
 
 // find_alias(a0=ctx, a1=name) -> r0=reg_num or -1, r1=reg_other or -1
 find_alias:

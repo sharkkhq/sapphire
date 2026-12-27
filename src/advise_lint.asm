@@ -6986,16 +6986,5 @@ kw_win_x86_64: byte "windows_x86_64", 0
 kw_llp64:      byte "llp64", 0
 kw_x86_64:     byte "x86_64", 0
 kw_amd64:      byte "amd64", 0
-kw_div:        byte "div", 0
-kw_idiv:       byte "idiv", 0
-kw_cqo:        byte "cqo", 0
-kw_cdq:        byte "cdq", 0
-kw_cwd:        byte "cwd", 0
-kw_mul:        byte "mul", 0
-kw_imul:       byte "imul", 0
-
-align 8
-tbl_div_op:
-	qword kw_div - tbl_div_op, kw_idiv - tbl_div_op, kw_cqo - tbl_div_op, kw_cdq - tbl_div_op, kw_cwd - tbl_div_op, 0
 
 align 4

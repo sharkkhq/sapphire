@@ -1,10 +1,9 @@
 // src/compiler/verify/alias_policy.hydro — Pure Alias-Clobber & Register-Classification Policy
-// Extracted from src/advise_alias.asm (and advise_contracts.d_cx_wo0_tbl / advise_lint.tbl_div_op).
 // Zero state or sys.* dependencies. Emits 0 bytes on import (region text), 100% pin-safe.
 
 module_version 1, 0, 0
 
-// Dataflow state bits (mirrors src/advise_alias.asm)
+// Dataflow state bits
 export const REACHED: u32 = 1 << 16
 export const DIV_RDX: u32 = 1 << 17
 export const SYSV_READ: u32 = 1 << 18
@@ -59,7 +58,6 @@ end
 // ---- Mnemonic Classification ----
 
 // Returns 1 if `mnem` is an x86-64 instruction whose operand 0 is write-only (not RMW).
-// Exact match to src/advise_contracts.asm:d_cx_wo0_tbl (case-sensitive C-string).
 export function is_write_only_dst0_mnem(mnem: *const u8): u64
 	if mnem == nil then
 		return 0
@@ -132,7 +130,7 @@ export function is_write_only_dst0_mnem(mnem: *const u8): u64
 	return 0
 end
 
-// Returns 1 if `mnem` implicitly writes RDX as a divide/sign-extend op (advise_lint.tbl_div_op).
+// Returns 1 if `mnem` implicitly writes RDX as a divide/sign-extend op.
 export function is_div_rdx_mnem(mnem: *const u8): u64
 	if mnem == nil then
 		return 0
@@ -191,7 +189,6 @@ end
 // ---- ABI Alias-Clobber Overlap & Dataflow Rules ----
 
 // Incoming GP register role mask (RAX | arg regs) for x86-64 ABIs.
-// Matches src/advise_alias.asm:check_aliases lines 354-368:
 // - SYSV_X64 / DARWIN_X64: RAX(0), RCX(1), RDX(2), RSI(6), RDI(7), R8(8), R9(9) = 0x03c7
 // - WIN64_X64: RAX(0), RCX(1), RDX(2), R8(8), R9(9) = 0x0307
 export function abi_incoming_roles_mask(abi_id: u64): u32
@@ -204,7 +201,6 @@ export function abi_incoming_roles_mask(abi_id: u64): u32
 end
 
 // Returns 1 if instruction is an inert 64-bit self-move (`mov r64, r64` with same reg num).
-// Matches src/advise_alias.asm:_classify lines 126-148.
 export function is_inert_self_mov64(mnem: *const u8, op0_is_gp64: u64, op1_is_reg: u64, op0_reg: u64, op1_reg: u64): u64
 	if (op0_is_gp64 == 0) or (op1_is_reg == 0) or (op0_reg ~= op1_reg) then
 		return 0
@@ -213,7 +209,6 @@ export function is_inert_self_mov64(mnem: *const u8, op0_is_gp64: u64, op1_is_re
 end
 
 // Compute effective alias-read mask when operand 0 may be RMW (sugar == 3).
-// Matches src/advise_alias.asm:_classify lines 102-116.
 export function compute_eff_refs(mnem: *const u8, sugar: u64, first_mask: u32, refs_mask: u32): u32
 	if (sugar == 3) and (first_mask ~= 0) then
 		if is_write_only_dst0_mnem(mnem) == 0 then
@@ -224,8 +219,13 @@ export function compute_eff_refs(mnem: *const u8, sugar: u64, first_mask: u32, r
 end
 
 // Compute Flow.generate bitmask for a sugar==3 x86 instruction.
-// Matches src/advise_alias.asm:_classify lines 117-205.
 export function compute_raw_generate(wregs: u32, first_mask: u32, roles_mask: u32, is_inert_mov: u64, is_implicit_rdx: u64, is_mem_xchg_rax: u64): u32
+	local raw, _ = generate_and_exchange(wregs, first_mask, roles_mask, is_inert_mov, is_implicit_rdx, is_mem_xchg_rax)
+	return raw
+end
+
+// A memory exchange returning raw RAX bypasses alias reads as well as generation.
+export function generate_and_exchange(wregs: u32, first_mask: u32, roles_mask: u32, is_inert_mov: u64, is_implicit_rdx: u64, is_mem_xchg_rax: u64): (u32, u64)
 	local raw: u32 = ((~first_mask) & wregs) & roles_mask
 	if is_inert_mov ~= 0 then
 		raw = 0
@@ -234,13 +234,12 @@ export function compute_raw_generate(wregs: u32, first_mask: u32, roles_mask: u3
 		raw = (raw & (~X86_RAX_BIT)) | X86_RDX_BIT | DIV_RDX
 	end
 	if (raw == X86_RAX_BIT) and (is_mem_xchg_rax ~= 0) then
-		return 0
+		return 0, 1
 	end
-	return raw
+	return raw, 0
 end
 
 // Compute Flow.clear bitmask for a non-call x86 instruction.
-// Matches src/advise_alias.asm:_classify lines 253-284.
 export function compute_clear_mask(wregs: u32, rregs: u32, first_mask: u32, generate: u32, op0_is_gp32: u64): u32
 	local mask: u32 = wregs & (~rregs)
 	if (generate & DIV_RDX) ~= 0 then
@@ -258,7 +257,6 @@ export function compute_clear_mask(wregs: u32, rregs: u32, first_mask: u32, gene
 end
 
 // Compute Flow.clear bitmask for a call instruction from its contract output mask.
-// Matches src/advise_alias.asm:_classify lines 95-100 & 277-284.
 export function compute_call_clear_mask(out_mask: u32): u32
 	local mask: u32 = out_mask & X86_REG_MASK
 	if (mask & X86_RDX_BIT) ~= 0 then
@@ -268,20 +266,22 @@ export function compute_call_clear_mask(out_mask: u32): u32
 end
 
 // Returns 1 if an operand reads raw SysV arg regs (RSI/RDI) unguarded under Win64 intent check.
-// Matches src/advise_alias.asm:_classify lines 206-237.
 export function is_unguarded_win64_sysv_read(adv_intent: u64, abi_id: u64, abi_guarded: u64, op_read_regs: u32, eff_refs: u32, cf_rregs: u32): u64
-	if (adv_intent == 0) or (abi_id ~= ABI_WIN64_X64) or (abi_guarded ~= 0) then
-		return 0
-	end
-	local unaliased: u32 = ((~eff_refs) & op_read_regs) & cf_rregs
-	if (unaliased & X86_SYSV_ARG_BITS) ~= 0 then
+	if (op_read_regs & unguarded_sysv_mask(adv_intent, abi_id, abi_guarded, eff_refs, cf_rregs)) ~= 0 then
 		return 1
 	end
 	return 0
 end
 
+// Filter once per instruction before walking the explicit operands.
+export function unguarded_sysv_mask(adv_intent: u64, abi_id: u64, abi_guarded: u64, eff_refs: u32, cf_rregs: u32): u32
+	if (adv_intent == 0) or (abi_id ~= ABI_WIN64_X64) or (abi_guarded ~= 0) then
+		return 0
+	end
+	return (~eff_refs) & cf_rregs & X86_SYSV_ARG_BITS
+end
+
 // Forward may-analysis transfer function for a single statement.
-// Matches src/advise_alias.asm:check_aliases lines 494-506.
 export function flow_transfer(incoming: u32, clear: u32, generate: u32, has_saved: u64, saved_incoming: u32): u32
 	local out: u32 = (incoming & (~clear)) | generate
 	if has_saved ~= 0 then
@@ -291,7 +291,6 @@ export function flow_transfer(incoming: u32, clear: u32, generate: u32, has_save
 end
 
 // Classify which alias-clobber diagnostic to emit for `(incoming, rec_bits)` after stripping SYSV_READ.
-// Matches src/advise_alias.asm:check_aliases lines 595-614.
 export function classify_clobber_diag(incoming: u32, rec_bits: u32): u64
 	if rec_bits == 0 then
 		return DIAG_NONE

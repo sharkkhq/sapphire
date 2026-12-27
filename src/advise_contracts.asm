@@ -2097,6 +2097,28 @@ check_unsp_a64_reads:
 	end
 
 align 4
+contract _write_only_dst0
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_net 0
+end
+_write_only_dst0:
+	if_arch aarch64
+		frame save x4..x8, x11..x17, x30, align 16
+			do
+				invoke alias_policy.is_write_only_dst0_mnem
+			end
+		end
+	else
+		frame save r8, r9, align 16
+			do
+				invoke alias_policy.is_write_only_dst0_mnem
+			end
+		end
+	end
+	ret
+
 // check_unsp_x86_reads(arg0=state, arg1=Stmt*) -> ret0=unspecified GPRs read
 // Deferred contract in src/ (calls uncontracted advise.x86_reg_bit)
 check_unsp_x86_reads:
@@ -2230,34 +2252,11 @@ check_unsp_x86_reads:
 								a2 = mem64[ins + x86_enc.XI_MNEM]
 							end
 						end
-						// Check pure write-only op0 table (with first-byte rejection before compare loop)
-						addr.near @a0, d_cx_wo0_tbl
-						.cux_wo_lp:
-						a1 = mem64[a0]
-						if a1 == 0 then
-							goto .cux_op_lp
+						a0 = a2
+						invoke _write_only_dst0
+						if r0 ~= 0 then
+							idx = 1
 						end
-						addr.near @t0, d_cx_wo0_tbl
-						a1 += t0
-						t0:32 = mem8[a1]
-						t1:32 = mem8[a2]
-						if t0:32 == t1:32 then
-							a3 = a2
-							.cux_wo_eq:
-							a1 += 1
-							a3 += 1
-							t0:32 = mem8[a1]
-							t1:32 = mem8[a3]
-							if t0:32 == t1:32 then
-								if t0:32 == 0 then
-									idx = 1
-									goto .cux_op_lp
-								end
-								goto .cux_wo_eq
-							end
-						end
-						a0 += 8
-						goto .cux_wo_lp
 					end
 				end
 			end
@@ -4612,18 +4611,6 @@ d_ca_rd0_tbl:
 	qword advise.m_str - d_ca_rd0_tbl, advise.m_strb - d_ca_rd0_tbl, advise.m_strh - d_ca_rd0_tbl, advise.m_stur - d_ca_rd0_tbl, d_cm_sturb - d_ca_rd0_tbl, d_cm_sturh - d_ca_rd0_tbl
 	qword d_cm_stlr - d_ca_rd0_tbl, d_cm_stlrb - d_ca_rd0_tbl, d_cm_stlrh - d_ca_rd0_tbl, d_cm_sttr - d_ca_rd0_tbl, d_cm_sttrb - d_ca_rd0_tbl, d_cm_sttrh - d_ca_rd0_tbl
 	qword advise.m_stp - d_ca_rd0_tbl, d_cm_stnp - d_ca_rd0_tbl, 0
-d_cx_wo0_tbl:
-	qword advise.m_mov - d_cx_wo0_tbl, advise.xm_lea - d_cx_wo0_tbl, advise.xm_movzx - d_cx_wo0_tbl, advise.xm_movsx - d_cx_wo0_tbl, advise.xm_movsxd - d_cx_wo0_tbl, advise.xm_pop - d_cx_wo0_tbl
-	qword d_xm_bsf - d_cx_wo0_tbl, d_xm_bsr - d_cx_wo0_tbl, d_xm_lzcnt - d_cx_wo0_tbl, d_xm_tzcnt - d_cx_wo0_tbl, d_xm_popcnt - d_cx_wo0_tbl
-	qword d_xm_movd - d_cx_wo0_tbl, d_xm_movq - d_cx_wo0_tbl, d_xm_vmovd - d_cx_wo0_tbl, d_xm_vmovq - d_cx_wo0_tbl
-	qword d_xm_pmovmskb - d_cx_wo0_tbl, d_xm_vpmovmskb - d_cx_wo0_tbl, d_xm_movmskps - d_cx_wo0_tbl, d_xm_movmskpd - d_cx_wo0_tbl, d_xm_vmovmskps - d_cx_wo0_tbl, d_xm_vmovmskpd - d_cx_wo0_tbl
-	qword d_xm_cvtss2si - d_cx_wo0_tbl, d_xm_cvtsd2si - d_cx_wo0_tbl, d_xm_cvttss2si - d_cx_wo0_tbl, d_xm_cvttsd2si - d_cx_wo0_tbl
-	qword d_xm_vcvtss2si - d_cx_wo0_tbl, d_xm_vcvtsd2si - d_cx_wo0_tbl, d_xm_vcvttss2si - d_cx_wo0_tbl, d_xm_vcvttsd2si - d_cx_wo0_tbl
-	qword d_xm_in - d_cx_wo0_tbl, d_xm_rdrand - d_cx_wo0_tbl, d_xm_rdseed - d_cx_wo0_tbl, d_xm_rdpid - d_cx_wo0_tbl
-	qword d_xm_andn - d_cx_wo0_tbl, d_xm_bextr - d_cx_wo0_tbl, d_xm_bzhi - d_cx_wo0_tbl, d_xm_mulx - d_cx_wo0_tbl, d_xm_pdep - d_cx_wo0_tbl, d_xm_pext - d_cx_wo0_tbl
-	qword d_xm_rorx - d_cx_wo0_tbl, d_xm_sarx - d_cx_wo0_tbl, d_xm_shlx - d_cx_wo0_tbl, d_xm_shrx - d_cx_wo0_tbl, d_xm_movbe - d_cx_wo0_tbl
-	qword d_xm_pextrb - d_cx_wo0_tbl, d_xm_pextrw - d_cx_wo0_tbl, d_xm_pextrd - d_cx_wo0_tbl, d_xm_pextrq - d_cx_wo0_tbl
-	qword d_xm_vpextrb - d_cx_wo0_tbl, d_xm_vpextrw - d_cx_wo0_tbl, d_xm_vpextrd - d_cx_wo0_tbl, d_xm_vpextrq - d_cx_wo0_tbl, 0
 d_ca_lse_tbl:
 	qword d_cm_casp - d_ca_lse_tbl,   2
 	qword d_cm_cas - d_ca_lse_tbl,    1
@@ -4835,51 +4822,6 @@ d_xm_p_stos:      byte "stos",0
 d_xm_p_lods:      byte "lods",0
 d_xm_p_scas:      byte "scas",0
 d_xm_p_cmps:      byte "cmps",0
-d_xm_bsf:         byte "bsf",0
-d_xm_bsr:         byte "bsr",0
-d_xm_lzcnt:       byte "lzcnt",0
-d_xm_tzcnt:       byte "tzcnt",0
-d_xm_popcnt:      byte "popcnt",0
-d_xm_movd:        byte "movd",0
-d_xm_movq:        byte "movq",0
-d_xm_vmovd:       byte "vmovd",0
-d_xm_vmovq:       byte "vmovq",0
-d_xm_pmovmskb:    byte "pmovmskb",0
-d_xm_vpmovmskb:   byte "vpmovmskb",0
-d_xm_movmskps:    byte "movmskps",0
-d_xm_movmskpd:    byte "movmskpd",0
-d_xm_vmovmskps:   byte "vmovmskps",0
-d_xm_vmovmskpd:   byte "vmovmskpd",0
-d_xm_cvtss2si:    byte "cvtss2si",0
-d_xm_cvtsd2si:    byte "cvtsd2si",0
-d_xm_cvttss2si:   byte "cvttss2si",0
-d_xm_cvttsd2si:   byte "cvttsd2si",0
-d_xm_vcvtss2si:   byte "vcvtss2si",0
-d_xm_vcvtsd2si:   byte "vcvtsd2si",0
-d_xm_vcvttss2si:  byte "vcvttss2si",0
-d_xm_vcvttsd2si:  byte "vcvttsd2si",0
-d_xm_rdrand:      byte "rdrand",0
-d_xm_rdseed:      byte "rdseed",0
-d_xm_rdpid:       byte "rdpid",0
-d_xm_andn:        byte "andn",0
-d_xm_bextr:       byte "bextr",0
-d_xm_bzhi:        byte "bzhi",0
-d_xm_mulx:        byte "mulx",0
-d_xm_pdep:        byte "pdep",0
-d_xm_pext:        byte "pext",0
-d_xm_rorx:        byte "rorx",0
-d_xm_sarx:        byte "sarx",0
-d_xm_shlx:        byte "shlx",0
-d_xm_shrx:        byte "shrx",0
-d_xm_movbe:       byte "movbe",0
-d_xm_pextrb:      byte "pextrb",0
-d_xm_pextrw:      byte "pextrw",0
-d_xm_pextrd:      byte "pextrd",0
-d_xm_pextrq:      byte "pextrq",0
-d_xm_vpextrb:     byte "vpextrb",0
-d_xm_vpextrw:     byte "vpextrw",0
-d_xm_vpextrd:     byte "vpextrd",0
-d_xm_vpextrq:     byte "vpextrq",0
 
 d_r_cviol:   byte "contract-violation", 0
 d_r_cunpr:   byte "contract-unproven", 0

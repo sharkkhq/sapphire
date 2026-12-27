@@ -1,5 +1,4 @@
 // src/compiler/syntax/ext_policy.hydro — Pure Portable-Syntax Classification & ABI-Pair Policy
-// Extracted from src/compiler/syntax/ext_helpers.asm.
 // Zero state or sys.* dependencies. Emits 0 bytes on import (region text), 100% pin-safe.
 
 module_version 1, 0, 0
@@ -82,8 +81,7 @@ function _strcaseeq(lhs: *const u8, rhs: *const u8): u64
 	end
 end
 
-// Case-sensitive portable syntax keyword check on a NUL-terminated C string
-// (matches src/compiler/syntax/ext_helpers.asm:is_syntax_word and ext.ext_sw_buckets).
+// Case-sensitive portable syntax keyword check on a NUL-terminated C string.
 export function is_syntax_word(name: *const u8): u64
 	if name == nil then
 		return 0
@@ -233,8 +231,7 @@ export function is_syntax_word_slice(ptr: *const u8, len: u64): u64
 	return 0
 end
 
-// Case-insensitive mechanical keyword check: movi / addr / ldsym / sys_trap
-// (matches src/compiler/syntax/ext_helpers.asm:is_mech_kw).
+// Case-insensitive mechanical keyword check: movi / addr / ldsym / sys_trap.
 export function is_mech_kw(kw: *const u8): u64
 	if kw == nil then
 		return 0
@@ -246,7 +243,6 @@ export function is_mech_kw(kw: *const u8): u64
 end
 
 // Parse an eligible 64-bit GP register name for `let` / `pin` binding on `arch`.
-// Matches src/compiler/syntax/ext_helpers.asm:parse_elig_reg:
 // - x86-64: rax..rdi, r8..r15 (excluding rsp = 4), returns 0..15 or -1.
 // - AArch64: x0..x30, fp (29), lr (30) (excluding sp/xzr = 31), returns 0..30 or -1.
 export function parse_elig_reg(name: *const u8, arch: u64): i64
@@ -337,7 +333,7 @@ export function parse_elig_reg(name: *const u8, arch: u64): i64
 	return -1
 end
 
-// Counterpart portable ABI for cross-arch checking (matches ext_helpers.asm:other_port_abi).
+// Counterpart portable ABI for cross-arch checking.
 export function other_port_abi(arch: u64): u64
 	if arch == ARCH_AARCH64 then
 		return ABI_SYSV_X64
@@ -345,7 +341,7 @@ export function other_port_abi(arch: u64): u64
 	return ABI_AAPCS64
 end
 
-// Active portable ABI pair bitmask (matches ext_helpers.asm:active_port_mask).
+// Active portable ABI pair bitmask.
 export function active_port_mask(abi_id: u64): u64
 	if abi_id == ABI_DARWIN_A64 then
 		return ((1 as u64) << ABI_DARWIN_A64) | ((1 as u64) << ABI_SYSV_X64)
@@ -360,7 +356,7 @@ export function active_port_mask(abi_id: u64): u64
 end
 
 // Returns 1 if 128-bit signed displacement (lo, hi) fits x86-64 disp32 AND AArch64 ldr/ldur
-// for access width `access_bytes` (1, 2, 4, or 8). Matches ext_helpers.asm:a64_mem_disp_ok.
+// for access width `access_bytes` (1, 2, 4, or 8).
 export function a64_mem_disp_ok(lo: i64, hi: i64, access_bytes: u64): u64
 	if hi == 0 then
 		if lo < 0 then

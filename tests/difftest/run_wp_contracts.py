@@ -63,7 +63,7 @@ def seed_contracts(report: str) -> str:
     volatile = "{" + ", ".join(f"x{i}" for i in range(18)) + ", flags}"
     return "".join(
         line.replace(leaf, volatile)
-        if line.startswith(("[PROVEN  ] profiles.", "[PROVEN  ] scan_common.", "[PROVEN  ] sysc."))
+        if line.startswith(("[PROVEN  ] profiles.", "[PROVEN  ] scan_common.", "[PROVEN  ] sysc.", "[PROVEN  ] alias_policy."))
         else line
         for line in report.splitlines(keepends=True)
     )

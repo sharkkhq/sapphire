@@ -93,9 +93,6 @@ EXT_DO_BUF_ADV     = 32768
 assert EXT_DO_OFF_WNAME <= EXT_DO_BUF_BASE
 assert EXT_DO_OFF_ALLBLS + EXT_MAX_ALLBLS * 16 <= EXT_DO_BUF_ADV
 
-// Portable profile mask: {aapcs64, sysv_x64}
-EXT_PORT_MASK = (1 << sapphire.ABI_AAPCS64) | (1 << sapphire.ABI_SYSV_X64)
-
 // Deferred checks use either an instruction patch slot (MOV/LOG) or a
 // full-width stack bound (SMEM/ASTK). The width or ABI shadow is at most 64.
 PCHK_KIND   = 0
@@ -509,7 +506,6 @@ ext_kw_continue: byte "continue", 0
 ext_kw_goto:     byte "goto", 0
 ext_kw_invoke:   byte "invoke", 0
 ext_kw_assert_distinct: byte "assert_distinct", 0
-ext_kw_pin:    byte "pin", 0
 ext_kw_flags:    byte "flags", 0
 ext_kw_mem8:     byte "mem8", 0
 ext_kw_mem16:    byte "mem16", 0
@@ -578,47 +574,6 @@ ext_al_arg1:     byte "abi.arg1", 0
 ext_al_arg2:     byte "abi.arg2", 0
 ext_al_ret0:     byte "abi.ret0", 0
 ext_al_ret1:     byte "abi.ret1", 0
-
-align 8
-ext_sw_tbl:
-	qword ext_kw_do - ext_sw_tbl, ext_kw_end - ext_sw_tbl, ext_kw_let - ext_sw_tbl, ext_kw_if - ext_sw_tbl, ext_kw_then - ext_sw_tbl
-	qword ext_kw_elseif - ext_sw_tbl, ext_kw_else - ext_sw_tbl, ext_kw_repeat - ext_sw_tbl, ext_kw_until - ext_sw_tbl
-	qword ext_kw_while - ext_sw_tbl, ext_kw_match - ext_sw_tbl, ext_kw_when - ext_sw_tbl, ext_kw_break - ext_sw_tbl, ext_kw_continue - ext_sw_tbl, ext_kw_goto - ext_sw_tbl, ext_kw_invoke - ext_sw_tbl, ext_kw_assert_distinct - ext_sw_tbl, ext_kw_pin - ext_sw_tbl
-	qword ext_kw_flags - ext_sw_tbl, ext_kw_mem8 - ext_sw_tbl, ext_kw_mem16 - ext_sw_tbl, ext_kw_mem32 - ext_sw_tbl, ext_kw_mem64 - ext_sw_tbl
-	qword ext_kw_smem8 - ext_sw_tbl, ext_kw_smem16 - ext_sw_tbl, ext_kw_smem32 - ext_sw_tbl
-	qword ext_kw_sext8 - ext_sw_tbl, ext_kw_sext16 - ext_sw_tbl, ext_kw_sext32 - ext_sw_tbl, ext_kw_zext8 - ext_sw_tbl, ext_kw_zext16 - ext_sw_tbl
-	qword ext_kw_mmio8 - ext_sw_tbl, ext_kw_mmio16 - ext_sw_tbl, ext_kw_mmio32 - ext_sw_tbl, ext_kw_mmio64 - ext_sw_tbl
-	qword ext_kw_bswap16 - ext_sw_tbl, ext_kw_bswap32 - ext_sw_tbl, ext_kw_bswap64 - ext_sw_tbl
-	qword ext_kw_clz32 - ext_sw_tbl, ext_kw_clz64 - ext_sw_tbl, ext_kw_ctz32 - ext_sw_tbl, ext_kw_ctz64 - ext_sw_tbl
-	qword ext_kw_popcnt32 - ext_sw_tbl, ext_kw_popcnt64 - ext_sw_tbl
-	qword ext_kw_rol32 - ext_sw_tbl, ext_kw_ror32 - ext_sw_tbl, ext_kw_rol64 - ext_sw_tbl, ext_kw_ror64 - ext_sw_tbl, 0
-
-align 8
-ext_sw_buckets:
-	qword _sw_a - ext_sw_buckets, _sw_b - ext_sw_buckets, _sw_c - ext_sw_buckets, _sw_d - ext_sw_buckets, _sw_e - ext_sw_buckets
-	qword _sw_f - ext_sw_buckets, _sw_g - ext_sw_buckets, 0, _sw_i - ext_sw_buckets, 0
-	qword 0, _sw_l - ext_sw_buckets, _sw_m - ext_sw_buckets, 0, 0
-	qword _sw_p - ext_sw_buckets, 0, _sw_r - ext_sw_buckets, _sw_s - ext_sw_buckets, _sw_t - ext_sw_buckets
-	qword _sw_u - ext_sw_buckets, 0, _sw_w - ext_sw_buckets, 0, 0, _sw_z - ext_sw_buckets
-_sw_a: qword ext_kw_assert_distinct - ext_sw_buckets, 0
-_sw_b: qword ext_kw_break - ext_sw_buckets, ext_kw_bswap16 - ext_sw_buckets, ext_kw_bswap32 - ext_sw_buckets, ext_kw_bswap64 - ext_sw_buckets, 0
-_sw_c: qword ext_kw_continue - ext_sw_buckets, ext_kw_clz32 - ext_sw_buckets, ext_kw_clz64 - ext_sw_buckets, ext_kw_ctz32 - ext_sw_buckets, ext_kw_ctz64 - ext_sw_buckets, 0
-_sw_d: qword ext_kw_do - ext_sw_buckets, 0
-_sw_e: qword ext_kw_end - ext_sw_buckets, ext_kw_elseif - ext_sw_buckets, ext_kw_else - ext_sw_buckets, 0
-_sw_f: qword ext_kw_flags - ext_sw_buckets, 0
-_sw_g: qword ext_kw_goto - ext_sw_buckets, 0
-_sw_i: qword ext_kw_if - ext_sw_buckets, ext_kw_invoke - ext_sw_buckets, 0
-_sw_l: qword ext_kw_let - ext_sw_buckets, 0
-_sw_m:
-	qword ext_kw_match - ext_sw_buckets, ext_kw_mem8 - ext_sw_buckets, ext_kw_mem16 - ext_sw_buckets, ext_kw_mem32 - ext_sw_buckets, ext_kw_mem64 - ext_sw_buckets
-	qword ext_kw_mmio8 - ext_sw_buckets, ext_kw_mmio16 - ext_sw_buckets, ext_kw_mmio32 - ext_sw_buckets, ext_kw_mmio64 - ext_sw_buckets, 0
-_sw_p: qword ext_kw_pin - ext_sw_buckets, ext_kw_popcnt32 - ext_sw_buckets, ext_kw_popcnt64 - ext_sw_buckets, 0
-_sw_r: qword ext_kw_repeat - ext_sw_buckets, ext_kw_rol32 - ext_sw_buckets, ext_kw_ror32 - ext_sw_buckets, ext_kw_rol64 - ext_sw_buckets, ext_kw_ror64 - ext_sw_buckets, 0
-_sw_s: qword ext_kw_smem8 - ext_sw_buckets, ext_kw_smem16 - ext_sw_buckets, ext_kw_smem32 - ext_sw_buckets, ext_kw_sext8 - ext_sw_buckets, ext_kw_sext16 - ext_sw_buckets, ext_kw_sext32 - ext_sw_buckets, 0
-_sw_t: qword ext_kw_then - ext_sw_buckets, 0
-_sw_u: qword ext_kw_until - ext_sw_buckets, 0
-_sw_w: qword ext_kw_while - ext_sw_buckets, ext_kw_when - ext_sw_buckets, 0
-_sw_z: qword ext_kw_zext8 - ext_sw_buckets, ext_kw_zext16 - ext_sw_buckets, 0
 
 align 8
 ext_bitop_tbl:
@@ -986,7 +941,6 @@ ext_m_na_nonex_a64: byte "non-exhaustive native arm in portable block (missing a
 ext_m_na_nonex_x64: byte "non-exhaustive native arm in portable block (missing arm for sysv_x64)", 0
 ext_m_bad_arch_c:   byte "unknown target in conditional (expected x86, x86_16, x86_32, x86_64, or aarch64)", 0
 ext_m_bad_abi_c:    byte "unknown ABI target in if_abi/elseif_abi", 0
-ext_kw_ldsym:       byte "ldsym", 0
 ext_kw_sys_trap:    byte "sys_trap", 0
 ext_kw_x86:         byte "x86", 0
 ext_kw_x86_64:      byte "x86_64", 0

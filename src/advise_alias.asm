@@ -10,9 +10,8 @@ struct Flow
 	saved: u64
 end
 assert Flow.SIZE == 32
-REACHED = 1 << 16
-DIV_RDX = 1 << 17
-SYSV_READ = 1 << 18
+REACHED = alias_policy.REACHED
+SYSV_READ = alias_policy.SYSV_READ
 
 contract _outputs
 	inputs abi.arg0, abi.arg1, state
@@ -71,8 +70,9 @@ align 4
 _classify:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let a4 @ abi.arg4, a5 @ abi.arg5, r1 @ abi.ret1
 		let st @ abi.s0, rec @ abi.s1, item @ abi.s2, ins @ abi.s3, mask @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(first: u64, refs: u64, raw: u64, operand: u64, left: u64, roles: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(first: u64, refs: u64, inert: u64, exchange: u64, unguarded: u64, operand: u64, left: u64, roles: u64), align 16
 			mem64[stack + frame.roles] = a3
 			st = a0
 			rec = a1
@@ -94,124 +94,75 @@ _classify:
 			t0 &= advise.CFM_CALL
 			if t0 ~= 0 then
 				invoke _outputs
-				mask = r0
+				a0 := r0
+				invoke alias_policy.compute_call_clear_mask
 				goto .clear
 			end
 			mask = mem64[rec + advise.CF_WREGS]
 			t0:32 = mem16[st + sapphire.SN_SUGAR]
 			if t0 == 3 then
-				// An @alias in the first operand may be a source, a pure
-				// destination, or both. Use instruction effects for RMW.
-				t0 = mem64[stack + frame.first]
-				if t0 ~= 0 then
-					a0 = mem64[ins + x86_enc.XI_MNEM]
-					addr.near @a1, advise_contracts.d_cx_wo0_tbl
-					invoke advise.str_in_tbl
-					if r0 == 0 then
-						t0 = mem64[stack + frame.refs]
-						t1 = mem64[stack + frame.first]
-						t0 |= t1
-						mem64[stack + frame.refs] = t0
-					end
-				end
-				t0 = mem64[stack + frame.first]
-				t0 = ~t0
-				t0 &= mask
-				// The profile supplies the incoming argument locations. Scratch
-				// and preserved registers have different liveness contracts.
-				a3 = mem64[stack + frame.roles]
-				t0 &= a3
-				mem64[stack + frame.raw] = t0
-				// A 64-bit self-copy is inert even when its operands use
-				// different spellings. A 32-bit copy still clears high bits.
 				a0 = mem64[ins + x86_enc.XI_MNEM]
-				addr.near @a1, advise.m_mov
-				invoke sys.streq
-				if r0 ~= 0 then
-					t0 = ins
-					t0 += x86_enc.XI_OPS
-					t1:32 = mem8[t0 + x86_enc.XO_KIND]
-					if t1 == x86_enc.XOP_REG then
-						t1 = smem8[t0 + x86_enc.XO_RCLS]
-						if t1 == x86_enc.XR_GP64 then
-							t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
-							if t1 == x86_enc.XOP_REG then
-								a0:32 = mem8[t0 + x86_enc.XO_RNUM]
-								a1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
-								if a0 == a1 then
-									t0 = 0
-									mem64[stack + frame.raw] = t0
-								end
-							end
+				a1 = t0
+				a2 = mem64[stack + frame.first]
+				a3 = mem64[stack + frame.refs]
+				invoke alias_policy.compute_eff_refs
+				mem64[stack + frame.refs] = r0
+
+				t0 = 0
+				mem64[stack + frame.inert] = t0
+				mem64[stack + frame.exchange] = t0
+				t0:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
+				if t0 == x86_enc.XOP_REG then
+					t0 = smem8[ins + x86_enc.XI_OPS + x86_enc.XO_RCLS]
+					if t0 == x86_enc.XR_GP64 then
+						t0:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+						if t0 == x86_enc.XOP_REG then
+							a0 = mem64[ins + x86_enc.XI_MNEM]
+							a1 = 1
+							a2 = 1
+							a3:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_RNUM]
+							a4:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+							invoke alias_policy.is_inert_self_mov64
+							mem64[stack + frame.inert] = r0
 						end
 					end
-				end
-				// A one-operand multiply/divide writes both result registers
-				// implicitly, even if the explicit *source* is @arg1 (RDX).
-				t1 = mask
-				t1 &= 4
-				if t1 ~= 0 then
+				elseif t0 == x86_enc.XOP_MEM then
 					a0 = mem64[ins + x86_enc.XI_MNEM]
-					addr.near @a1, advise_lint.tbl_div_op
-					invoke advise.str_in_tbl
-					if r0 ~= 0 then
-						goto .div
-					end
-					t0:32 = mem8[ins + x86_enc.XI_NOPS]
-					if t0 == 1 then
-						a0 = mem64[ins + x86_enc.XI_MNEM]
-						addr.near @a1, advise_lint.kw_mul
-						invoke sys.streq
-						if r0 == 0 then
-							a0 = mem64[ins + x86_enc.XI_MNEM]
-							addr.near @a1, advise_lint.kw_imul
-							invoke sys.streq
-						end
-						if r0 ~= 0 then
-						.div:
-							t0 = mem64[stack + frame.raw]
-							// The implicit low result defines ret0.
-							t0 &= ~1
-							t0 |= 4
-							t0 |= DIV_RDX
-							mem64[stack + frame.raw] = t0
-						end
-					end
+					invoke alias_policy.is_mem_exchange_mnem
+					mem64[stack + frame.exchange] = r0
 				end
-				t0 = mem64[stack + frame.raw]
-				mem32[item + Flow.generate] = t0:32
-				// A memory exchange returns the old value in its register
-				// operand. A raw RAX result is the low return value.
-				if t0 == 1 then
-					t1:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
-					if t1 == x86_enc.XOP_MEM then
-						a0 = mem64[ins + x86_enc.XI_MNEM]
-						addr.near @a1, advise.d_xm_xadd
-						invoke sys.streq
-						if r0 == 0 then
-							a0 = mem64[ins + x86_enc.XI_MNEM]
-							addr.near @a1, advise.d_xm_xchg
-							invoke sys.streq
-						end
-						if r0 ~= 0 then
-							t0 = 0
-							mem32[item + Flow.generate] = t0:32
-							goto .clear
-						end
-					end
+				a4 = mask
+				a4 &= alias_policy.X86_RDX_BIT
+				if a4 ~= 0 then
+					a0 = mem64[ins + x86_enc.XI_MNEM]
+					a1:32 = mem8[ins + x86_enc.XI_NOPS]
+					invoke alias_policy.is_implicit_rdx_clobber_op
+					a4 = r0
 				end
-				t0 = mem64[state + sapphire.ST_ADV_FLAGS]
-				t0 &= sapphire.ADVF_INTENT
-				if t0 == 0 then
-					goto .reads
+				a0 = mask
+				a1 = mem64[stack + frame.first]
+				a2 = mem64[stack + frame.roles]
+				a3 = mem64[stack + frame.inert]
+				a5 = mem64[stack + frame.exchange]
+				invoke alias_policy.generate_and_exchange
+				mem32[item + Flow.generate] = r0:32
+				if r1 ~= 0 then
+					a0 = mask
+					invoke alias_policy.compute_call_clear_mask
+					goto .clear
 				end
-				t0 = mem64[state + sapphire.ST_ABI]
-				if t0 ~= sapphire.ABI_WIN64_X64 then
-					goto .reads
-				end
-				t0 = mem64[st + sapphire.SN_FLAGS]
-				t0 &= sapphire.SNF_ABI_GUARDED
-				if t0 == 0 then
+
+				// Only decode operand reads when the intent rule can fire.
+				a0 = mem64[state + sapphire.ST_ADV_FLAGS]
+				a0 &= sapphire.ADVF_INTENT
+				a1 = mem64[state + sapphire.ST_ABI]
+				a2 = mem64[st + sapphire.SN_FLAGS]
+				a2 &= sapphire.SNF_ABI_GUARDED
+				a3 = mem64[stack + frame.refs]
+				a4 = mem64[rec + advise.CF_RREGS]
+				invoke alias_policy.unguarded_sysv_mask
+				if r0 ~= 0 then
+					mem64[stack + frame.unguarded] = r0
 					t0:32 = mem8[ins + x86_enc.XI_NOPS]
 					mem64[stack + frame.left] = t0
 					t1 = ins
@@ -220,12 +171,8 @@ _classify:
 					while t0 ~= 0 do
 						a0 = mem64[stack + frame.operand]
 						invoke advise.x86_op_read_regs
-						t0 = mem64[stack + frame.refs]
-						t0 = ~t0
+						t0 = mem64[stack + frame.unguarded]
 						t0 &= r0
-						t1 = mem64[rec + advise.CF_RREGS]
-						t0 &= t1
-						t0 &= 192
 						if t0 ~= 0 then
 							movi @t0, SYSV_READ
 							mem32[item + Flow.reads] = t0:32
@@ -240,44 +187,30 @@ _classify:
 					end
 				end
 			end
-		.reads:
 			t0 = mem64[rec + advise.CF_RREGS]
 			t1 = mem64[stack + frame.refs]
 			t1 &= t0
 			a3 = mem32[item + Flow.reads]
 			t1 |= a3
 			mem32[item + Flow.reads] = t1:32
-			t0 = ~t0
-			mask &= t0
-			t0 = mem32[item + Flow.generate]
-			t0 &= DIV_RDX
-			if t0 ~= 0 then
-				mask |= 1
-			end
+			a4 = 0
 			t0:32 = mem8[ins + x86_enc.XI_NOPS]
 			if t0 ~= 0 then
 				t0:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					t0 = smem8[ins + x86_enc.XI_OPS + x86_enc.XO_RCLS]
 					if t0 == x86_enc.XR_GP32 then
-						t0 = mem64[rec + advise.CF_WREGS]
-						mask |= t0
+						a4 = 1
 					end
 				end
 			end
-			t0 = mem64[stack + frame.first]
-			t1 = mem64[rec + advise.CF_WREGS]
-			t0 &= t1
-			mask |= t0
+			a0 = mask
+			a1 = mem64[rec + advise.CF_RREGS]
+			a2 = mem64[stack + frame.first]
+			a3 = mem32[item + Flow.generate]
+			invoke alias_policy.compute_clear_mask
 		.clear:
-			t0 = 0xffff
-			mask &= t0
-			t0 = mask
-			t0 &= 4
-			if t0 ~= 0 then
-				mask |= DIV_RDX
-			end
-			mem32[item + Flow.clear] = mask:32
+			mem32[item + Flow.clear] = r0:32
 		.done:
 		end
 		ret
@@ -341,22 +274,8 @@ check_aliases:
 				goto .done
 			end
 			a0 = mem64[state + sapphire.ST_ABI]
-			invoke sapphire.abi_profile
-			t0 = mem64[r0 + sapphire.AP_ROLES]
-			t0 += r0
-			i = 0
-			a1 = 1 // RAX is the low return register for every x64 profile.
-			while i <u 8 do
-				t1 = mem8[t0 + i]
-				if t1 <u 16 then
-					t1 <<= 2
-					addr.near @a0, advise.d_bit32_tbl
-					t1 = mem32[a0 + t1]
-					a1 |= t1
-				end
-				i += 1
-			end
-			mem64[stack + frame.roles] = a1
+			invoke alias_policy.abi_incoming_roles_mask
+			mem64[stack + frame.roles] = r0
 			a0 = total
 			a0 <<= 5
 			invoke sys.alloc
@@ -406,15 +325,14 @@ check_aliases:
 					goto .forget
 				end
 				t0 = mem64[rec + advise.CF_WREGS]
-				t0 &= 16
+				t0 &= alias_policy.X86_RSP_BIT
 				if t0 == 0 then
 					goto .next
 				end
 				t0 = mem64[stack + frame.source]
 				t0 = mem64[t0 + sapphire.SN_ARG1]
 				a0 = mem64[t0 + x86_enc.XI_MNEM]
-				addr.near @a1, advise.xm_push
-				invoke sys.streq
+				invoke alias_policy.is_push_mnem
 				if r0 ~= 0 then
 					t0 = mem64[stack + frame.top]
 					mem64[item + Flow.saved] = t0
@@ -424,8 +342,7 @@ check_aliases:
 				t0 = mem64[stack + frame.source]
 				t0 = mem64[t0 + sapphire.SN_ARG1]
 				a0 = mem64[t0 + x86_enc.XI_MNEM]
-				addr.near @a1, advise.xm_pop
-				invoke sys.streq
+				invoke alias_policy.is_pop_mnem
 				if r0 == 0 then
 					goto .forget
 				end
@@ -489,20 +406,17 @@ check_aliases:
 			item = mem64[stack + frame.items]
 			rec = mem64[ctx + advise.AC_CFG]
 			while i <s total do
-				a2 = mem32[item + Flow.incoming]
-				if a2 ~= 0 then
-					t0 = mem32[item + Flow.clear]
-					t0 = ~t0
-					a2 &= t0
-					t0 = mem32[item + Flow.generate]
-					a2 |= t0
-					t0 = mem64[item + Flow.saved]
-					if t0 ~= 0 then
-						t0 = mem32[t0 + Flow.incoming]
-						t1 = mem32[item + Flow.clear]
-						t0 &= t1
-						a2 |= t0
+				a0 = mem32[item + Flow.incoming]
+				if a0 ~= 0 then
+					a1 = mem32[item + Flow.clear]
+					a2 = mem32[item + Flow.generate]
+					a3 = mem64[item + Flow.saved]
+					a4 = 0
+					if a3 ~= 0 then
+						a4 = mem32[a3 + Flow.incoming]
 					end
+					invoke alias_policy.flow_transfer
+					a2 = r0
 					a3 = 0
 					while a3 <u 2 do
 						t0 = mem64[rec + a3 * 8]
@@ -591,24 +505,23 @@ check_aliases:
 					addr.near @a3, advise_lint.msg_abi_unguarded_sysv
 					invoke _report
 				end
-				if rec ~= 0 then
+				a0 = mem32[item + Flow.incoming]
+				a1 = rec
+				invoke alias_policy.classify_clobber_diag
+				t0 = r0
+				if t0 ~= alias_policy.DIAG_NONE then
 					a0 = ctx
 					a1 = mem64[stack + frame.source]
 					addr.near @a2, advise_lint.r_abi_reg_clob
 					addr.near @a3, advise_lint.msg_abi_reg_clob
-					t0 = rec
-					t0 &= 4
-					if t0 ~= 0 then
+					if t0 == alias_policy.DIAG_DIV_RDX then
+						addr.near @a2, advise_lint.r_abi_div_clob
+						addr.near @a3, advise_lint.msg_abi_div_clob
+					elseif t0 == alias_policy.DIAG_REG_RDX then
 						addr.near @a3, advise_lint.msg_abi_reg_rdx
-						t0 = mem32[item + Flow.incoming]
-						t0 &= DIV_RDX
-						if t0 ~= 0 then
-							addr.near @a2, advise_lint.r_abi_div_clob
-							addr.near @a3, advise_lint.msg_abi_div_clob
-						end
-					elseif rec == 2 then
+					elseif t0 == alias_policy.DIAG_REG_RCX then
 						addr.near @a3, advise_lint.msg_abi_reg_rcx
-					elseif rec == 1 then
+					elseif t0 == alias_policy.DIAG_REG_RAX then
 						addr.near @a3, advise_lint.msg_abi_reg_rax
 					end
 					invoke _report

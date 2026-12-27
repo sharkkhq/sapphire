@@ -4,7 +4,7 @@ contract resolve_reg
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 224
 	stack_net 0
 end
 contract is_guard_term

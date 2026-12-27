@@ -71,6 +71,9 @@ import "src/compiler/ir/verify_core.hydro" as verify_core
 import "src/compiler/machine/opt_facts_core.hydro" as opt_facts_core
 import "src/host/cache_policy.hydro" as cache_policy
 import "src/host/plan_policy.hydro" as plan_policy
+import "src/compiler/syntax/ext_policy.hydro" as ext_policy
+import "src/compiler/ir/regalloc_policy.hydro" as regalloc_policy
+import "src/compiler/verify/alias_policy.hydro" as alias_policy
 import "src/ieee.hydro" as ieee
 include once "src/ieee.hydro" as ieee
 alias State = st.State

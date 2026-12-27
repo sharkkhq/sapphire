@@ -2,6 +2,11 @@
 
 import "src/compiler/ir/builder.hydro" as ir_builder
 include once "src/compiler/ir/builder.hydro" as ir_builder
+import "src/compiler/verify/alias_policy.hydro" as alias_policy
+include once "src/compiler/verify/alias_policy.hydro" as alias_policy
+emit alias_policy.rodata
+align 4
+emit alias_policy.text
 
 CS_VISITED  = 0
 CS_SDEPTH   = 8

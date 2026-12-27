@@ -1,5 +1,4 @@
 // src/compiler/ir/regalloc_policy.hydro — Pure Register Allocation & Live-Interval Policy
-// Extracted from src/compiler/ir/regalloc.asm.
 // Zero state or sys.* dependencies. Emits 0 bytes on import (region text), 100% pin-safe.
 
 module_version 1, 0, 0
@@ -18,7 +17,6 @@ region text
 
 // ---- Live-Interval Helpers ----
 
-// Exact live-interval overlap rule from src/compiler/ir/regalloc.asm:_register.
 // Point intervals (start == end) overlap any interval containing that point;
 // non-degenerate intervals use half-open overlap (b_start < a_end and b_end > a_start).
 export function intervals_overlap(a_start: i32, a_end: i32, b_start: i32, b_end: i32): u64
@@ -70,6 +68,13 @@ export function interval_extend_end(cur_end: i32, pos: i32): i32
 	return cur_end
 end
 
+export function touch(func: *ir.IrFunc, id: u64, pos: u32)
+	local values = func.vals as *ir.IrVal
+	local value = &values[id]
+	value.first_use = interval_extend_start(value.first_use as u32, pos) as i32
+	value.last_use = interval_extend_end(value.last_use, pos as i32)
+end
+
 // ---- ABI Classification & Role Mapping ----
 
 // Returns 1 for AArch64 64-bit ABIs (AAPCS64, WIN64_A64, DARWIN_A64), 0 otherwise.
@@ -82,7 +87,6 @@ end
 
 // Map a semantic RegRole to a physical GP register for `abi_id` (semir.AbiId).
 // Returns physical register number, ROLE_UNSUPPORTED (-1), or ROLE_STACK_ARG (-2) for Win64 ARG4/ARG5.
-// Matches src/compiler/ir/regalloc.asm:_role.
 export function role_to_gp_reg(abi_id: u64, role: u64): i64
 	local is_a64: bool = abi_id >= (semir.AbiId.AAPCS64 as u64)
 	local is_win64: bool = abi_id == (semir.AbiId.WIN64_X64 as u64)
@@ -135,7 +139,6 @@ export function role_to_gp_reg(abi_id: u64, role: u64): i64
 end
 
 // Map a semantic RegRole to a physical FP/VEC register (ARG0..ARG5 -> 0..5, RET0..RET1 -> 0..1).
-// Matches src/compiler/ir/regalloc.asm:1471-1479.
 export function role_to_fp_reg(role: u64): i64
 	if (role >= (semir.RegRole.ARG0 as u64)) and (role <= (semir.RegRole.ARG5 as u64)) then
 		return (role - (semir.RegRole.ARG0 as u64)) as i64
@@ -146,7 +149,6 @@ export function role_to_fp_reg(role: u64): i64
 end
 
 // Default pinned/platform-reserved GP register mask for `abi_id` (semir.AbiId).
-// Matches src/compiler/ir/regalloc.asm:1168-1185:
 // - x64: r15 (bit 15)
 // - aapcs64: x28 (bit 28)
 // - darwin_a64 / win64_a64: x28 | x18 (bits 28 and 18)
@@ -188,7 +190,6 @@ export function reg_classes_conflict(cls_a: u64, cls_b: u64): u64
 end
 
 // Returns 1 if physical register `reg` is reserved/unallocatable for `(abi_id, reg_class, pin_mask)`.
-// Matches src/compiler/ir/regalloc.asm:1572-1660.
 export function is_reg_reserved(abi_id: u64, reg_class: u64, reg: u64, pin_mask: u64): u64
 	local limit: u64 = reg_class_limit(abi_id, reg_class)
 	if reg >= limit then
@@ -214,7 +215,6 @@ export function is_reg_reserved(abi_id: u64, reg_class: u64, reg: u64, pin_mask:
 end
 
 // Returns 1 if physical register `reg` is callee-saved for `(abi_id, reg_class)`.
-// Matches src/compiler/ir/regalloc.asm:1661-1740 and 1827-1870.
 export function is_callee_saved_reg(abi_id: u64, reg_class: u64, reg: u64): u64
 	if reg_class == (ir.IrRegClass.GP as u64) then
 		if abi_id >= (semir.AbiId.AAPCS64 as u64) then
@@ -274,7 +274,7 @@ export function allocatable_pool_mask(abi_id: u64, reg_class: u64, pin_mask: u64
 	return mask
 end
 
-// Deterministic ascending register selection from a non-zero bitmask (matches regalloc.asm scan order).
+// Deterministic ascending register selection from a non-zero bitmask.
 // Returns lowest set bit index (0..63), or -1 if `avail_mask == 0`.
 export function alloc_order_pick(avail_mask: u64): i64
 	if avail_mask == 0 then
@@ -283,9 +283,31 @@ export function alloc_order_pick(avail_mask: u64): i64
 	return ctz64(avail_mask) as i64
 end
 
+// Scan assigned homes once for both pools, including FP/VEC aliases.
+export function pick_register(func: *const ir.IrFunc, id: u64, preferred: u64, fallback: u64): i64
+	local values = func.vals as *const ir.IrVal
+	local value = &values[id]
+	local available = preferred | fallback
+	local index: u64 = 0
+	while (index < func.val_len as u64) and (available ~= 0) do
+		local other = &values[index]
+		if (index ~= id) and (other.home_reg >= 0) then
+			local bit = (1 as u64) << (other.home_reg as u64)
+			if ((available & bit) ~= 0) and (reg_classes_conflict(value.reg_class as u64, other.reg_class as u64) ~= 0) then
+				if intervals_overlap(value.first_use, value.last_use, other.first_use, other.last_use) ~= 0 then
+					available = available & (~bit)
+				end
+			end
+		end
+		index = index + 1
+	end
+	if (available & preferred) ~= 0 then return alloc_order_pick(available & preferred) end
+	return alloc_order_pick(available)
+end
+
 // ---- Spill-Slot & Frame Layout Policy ----
 
-// Spill slot size & alignment in bytes for a value of `width_bits` (matches regalloc.asm:_spill).
+// Spill slot size & alignment in bytes for a value of `width_bits`.
 export function spill_slot_size_align(width_bits: u64): u64
 	if width_bits == 256 then
 		return 32
@@ -295,7 +317,7 @@ export function spill_slot_size_align(width_bits: u64): u64
 	return 8
 end
 
-// Compute aligned spill-slot offset and updated `spill_bytes` (matches regalloc.asm:_spill).
+// Compute aligned spill-slot offset and updated `spill_bytes`.
 // Returns `(slot_offset, new_spill_bytes)`.
 export function spill_slot_offset(locals_bytes: u64, spill_bytes: u64, width_bits: u64): (u64, u64)
 	local slot_sz: u64 = spill_slot_size_align(width_bits)
@@ -305,7 +327,7 @@ export function spill_slot_offset(locals_bytes: u64, spill_bytes: u64, width_bit
 	return offset, new_spill
 end
 
-// Classify the primary spill reason from IrVal flags (matches regalloc.asm:1787-1804).
+// Classify the primary spill reason from IrVal flags.
 export function classify_spill_reason(val_flags: u32): u32
 	if (val_flags & ir.IRVF_CROSSES_EXACT) ~= 0 then
 		return ir.IrSpillReason.EXACT_BARRIER as u32
@@ -315,14 +337,15 @@ export function classify_spill_reason(val_flags: u32): u32
 	return ir.IrSpillReason.LIVE_PRESSURE as u32
 end
 
-// Compute 16-byte aligned total frame size in bytes (matches regalloc.asm:1874-1906).
+// Compute 16-byte aligned total frame size in bytes.
 export function compute_frame_bytes(abi_id: u64, saved_gp_mask: u64, saved_vec_mask: u64, locals_bytes: u64, spill_bytes: u64): u64
-	local gp_bytes: u64 = popcnt64(saved_gp_mask) * 8
+	// Keep frame planning GP-only; native AArch64 popcnt uses a vector scratch.
+	local gp_bytes: u64 = ir._popcnt64(saved_gp_mask) * 8
 	local vec_elem: u64 = 8
 	if abi_id == (semir.AbiId.WIN64_X64 as u64) then
 		vec_elem = 16
 	end
-	local vec_bytes: u64 = popcnt64(saved_vec_mask) * vec_elem
+	local vec_bytes: u64 = ir._popcnt64(saved_vec_mask) * vec_elem
 	local total: u64 = gp_bytes + vec_bytes + locals_bytes + spill_bytes
 	if total ~= 0 then
 		local align15: u64 = 15

@@ -26,6 +26,15 @@ include once "tools/hydro/frontend.asm" as hydro_fe
 include once "host/hydro_bridge.asm" as hydro_bridge
 include once "compiler/ir/mod_iface.asm" as mod_iface
 include once "compiler/ir/verify.asm" as ir_verify
+include once "src/compiler/syntax/ext_policy.hydro" as ext_policy
+include once "src/compiler/ir/regalloc_policy.hydro" as regalloc_policy
+include once "src/compiler/verify/alias_policy.hydro" as alias_policy
+emit ext_policy.rodata
+emit alias_policy.rodata
+align 4
+emit ext_policy.text
+emit regalloc_policy.text
+emit alias_policy.text
 include once "compiler/ir/regalloc.asm" as ir_regalloc
 include once "compiler/ir/machine_rewrite.asm" as ir_rewrite
 include once "compiler/ir/direct_shader.asm" as direct_shader
