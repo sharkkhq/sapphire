@@ -1948,11 +1948,11 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=hydro path=std/gpu/adreno/cmd.hydro ver=1.0.0 blake3=8d05e8d46807a7a97a5a3164c9ced755e07ba6eebb5b6063fba3a6684b780b70
-// @hydro-input kind=asm path=std/gpu/adreno/compute.asm ver=1.0.0 blake3=3ab88ec0bb3401942244604a4fd7806ac1fbb34ef4c33a9cff6d388724377951
+// @hydro-input kind=asm path=std/gpu/adreno/compute.asm ver=1.0.0 blake3=c176198e2af3dd556beacd90948f8b61041fbe6e5c9f3c300ba6ba546275a369
 // @hydro-input kind=asm path=std/gpu/adreno/pm4.asm ver=1.0.0 blake3=196a435950ede06b99fbc8eeaa662d0915bdda2d57925634bda819682e238b0a
 // @hydro-input kind=asm path=std/gpu/adreno/pm4_regs.asm ver=1.0.0 blake3=65c7c594397f4f96904e1609670974cf95b1d6964032fa8ac20f08fc4a573069
 // @hydro-input kind=asm path=std/gpu/mem.asm ver=1.0.0 blake3=f341265aa58c97fe4a18fc08b07e6463e7a541fce4ac357cfd8fbe4a89b77672
-// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=6dfe1465ee8104be9b0e4b55fc0da2b6e0a36700e18f1f0742854a1c2e8a9512
+// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=f4175686ef991de49cb1629b2df393c29c9aaf86fc71debfc71c39fce9b87709
 // @hydro-input kind=asm path=std/gpu/types.asm ver=1.0.0 blake3=de0b3f9ddb2ec1e8faf30864f7b68125c79aeb9cdf8a7dfd596ff86923fc03c1
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fc22aeb3dedfa96d77232f27ccd2836f99b088523b21fb402f13638eb578284f
 // @hydro-provenance-end

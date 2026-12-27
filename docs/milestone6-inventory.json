@@ -5,10 +5,11 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/abi/d3d12.asm",
-      "consumer_count": 4,
+      "consumer_count": 5,
       "consumers_sample": [
         "examples/gfx/d3d12_mesh.asm",
         "std/gpu/d3d12/rt.asm",
+        "std/gpu/d3d12/rt.hydro",
         "std/gpu/d3d12/win32.asm",
         "std/gpu/rhi/backend_d3d12.asm"
       ],
@@ -110,9 +111,10 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/abi/dxgi.asm",
-      "consumer_count": 2,
+      "consumer_count": 3,
       "consumers_sample": [
         "std/gpu/d3d12/rt.asm",
+        "std/gpu/d3d12/rt.hydro",
         "std/gpu/d3d12/win32.asm"
       ],
       "current_layer": "L0",
@@ -163,13 +165,13 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/abi/exe.asm",
-      "consumer_count": 6,
+      "consumer_count": 9,
       "consumers_sample": [
         "src/exe_emit.asm",
         "src/sapphire.asm",
         "src/sapphire_exe.asm",
         "std/exe/exe.asm",
-        "std/exe/loader.asm"
+        "std/exe/exe.hydro"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -307,10 +309,12 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/abi/pci.asm",
-      "consumer_count": 2,
+      "consumer_count": 4,
       "consumers_sample": [
         "std/display/intel.asm",
-        "std/hw/pci.asm"
+        "std/display/intel.hydro",
+        "std/hw/pci.asm",
+        "std/hw/pci.hydro"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -420,10 +424,11 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/abi/version.asm",
-      "consumer_count": 2,
+      "consumer_count": 3,
       "consumers_sample": [
         "std/abi/exe.asm",
-        "std/exe/loader.asm"
+        "std/exe/loader.asm",
+        "std/exe/loader.hydro"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -889,7 +894,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/arch/cpu.asm",
-      "consumer_count": 38,
+      "consumer_count": 40,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/net/khttp_server.asm",
@@ -921,7 +926,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/arch/dispatch.hydro",
-      "consumer_count": 32,
+      "consumer_count": 34,
       "consumers_sample": [
         "std/arch/dispatch.hydro",
         "std/bifrost/ergo_pack.asm",
@@ -2110,7 +2115,7 @@
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/cpu.asm",
         "std/bifrost/ergo_setup.asm",
-        "std/gpu/cpu/abi.asm"
+        "std/gpu/cpu/abi.hydro"
       ],
       "current_layer": "L2",
       "dependencies": [
@@ -2693,7 +2698,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/bifrost/resources.asm",
+      "canonical_source": "std/bifrost/resources.hydro",
       "consumer_count": 13,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
@@ -2706,12 +2711,14 @@
       "dependencies": [
         "std/bifrost/types.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/bifrost/resources.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [],
       "version": "1.0.0"
     },
@@ -2845,7 +2852,7 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/bifrost/types.asm",
-      "consumer_count": 40,
+      "consumer_count": 41,
       "consumers_sample": [
         "examples/glyf/atlas.hydro",
         "examples/gpu/bifrost_three_demo.hydro",
@@ -3928,7 +3935,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/aes_gcm.hydro",
-      "consumer_count": 7,
+      "consumer_count": 9,
       "consumers_sample": [
         "std/net/client.asm",
         "std/net/quic.asm",
@@ -4128,7 +4135,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/blake3.hydro",
-      "consumer_count": 32,
+      "consumer_count": 35,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/m4_net_crypto_e2e.asm",
@@ -4186,7 +4193,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/chacha20_poly1305.hydro",
-      "consumer_count": 19,
+      "consumer_count": 21,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
         "std/crypto/chacha20_poly1305.hydro",
@@ -4381,7 +4388,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/csprng.hydro",
-      "consumer_count": 8,
+      "consumer_count": 9,
       "consumers_sample": [
         "std/crypto/csprng.hydro",
         "std/net/client.asm",
@@ -4472,7 +4479,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/ed25519.hydro",
-      "consumer_count": 15,
+      "consumer_count": 19,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
         "src/sapphire.asm",
@@ -4505,7 +4512,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/fe25519.hydro",
-      "consumer_count": 14,
+      "consumer_count": 18,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
         "src/sapphire.asm",
@@ -5225,7 +5232,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/p256.hydro",
-      "consumer_count": 10,
+      "consumer_count": 11,
       "consumers_sample": [
         "std/crypto/pki.asm",
         "std/crypto/pki.hydro",
@@ -5255,7 +5262,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/p384.hydro",
-      "consumer_count": 8,
+      "consumer_count": 9,
       "consumers_sample": [
         "std/crypto/x509.asm",
         "std/crypto/x509.hydro",
@@ -5507,7 +5514,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/rsa_verify.hydro",
-      "consumer_count": 9,
+      "consumer_count": 10,
       "consumers_sample": [
         "std/crypto/rsa_verify.hydro",
         "std/crypto/x509.asm",
@@ -5643,7 +5650,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/sha256.hydro",
-      "consumer_count": 49,
+      "consumer_count": 51,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/net/khttp_server.asm",
@@ -5732,7 +5739,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/sha512.hydro",
-      "consumer_count": 24,
+      "consumer_count": 29,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
         "src/sapphire.asm",
@@ -5905,7 +5912,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/x25519.hydro",
-      "consumer_count": 11,
+      "consumer_count": 12,
       "consumers_sample": [
         "examples/m4_net_crypto_e2e.asm",
         "std/crypto/noise.asm",
@@ -5937,7 +5944,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/crypto/x509.hydro",
-      "consumer_count": 7,
+      "consumer_count": 8,
       "consumers_sample": [
         "std/crypto/x509.hydro",
         "std/net/client.asm",
@@ -6026,10 +6033,11 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/display/dpcd.hydro",
-      "consumer_count": 2,
+      "consumer_count": 3,
       "consumers_sample": [
         "std/display/dpcd.hydro",
-        "std/display/intel.asm"
+        "std/display/intel.asm",
+        "std/display/intel.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
@@ -6049,16 +6057,19 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/display/edid.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/display/edid.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
-        "std/display/intel.asm"
+        "std/display/edid.hydro",
+        "std/display/intel.asm",
+        "std/display/intel.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
+        "if_abi",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -6073,18 +6084,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/display/intel.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/display/intel.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/display/intel.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
-        "std/abi/pci.asm",
         "std/display/dpcd.asm",
         "std/display/edid.asm",
         "std/mem.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/display/intel.asm",
       "public_facade": [],
@@ -6941,7 +6956,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/enc/codec.hydro",
-      "consumer_count": 36,
+      "consumer_count": 37,
       "consumers_sample": [
         "src/sapphire.asm",
         "src/sapphire_exe.asm",
@@ -7140,11 +7155,13 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/exe/exe.asm",
-      "consumer_count": 3,
+      "canonical_source": "std/exe/exe.hydro",
+      "consumer_count": 6,
       "consumers_sample": [
         "src/sapphire.asm",
+        "std/exe/exe.hydro",
         "std/exe/loader.asm",
+        "std/exe/loader.hydro",
         "std/exe/signer.asm"
       ],
       "current_layer": "L1",
@@ -7154,10 +7171,9 @@
         "std/crypto/ed25519.asm",
         "std/hash/crc32c.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch",
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/exe/exe.asm",
@@ -7174,17 +7190,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/exe/loader.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/exe/loader.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/exe/loader.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/abi/exe.asm",
         "std/abi/version.asm",
         "std/exe/exe.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -7199,20 +7218,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/exe/signer.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/exe/signer.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
-        "src/sapphire.asm"
+        "src/sapphire.asm",
+        "std/exe/signer.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/abi/exe.asm",
         "std/crypto/blake3.asm",
         "std/crypto/ed25519.asm",
         "std/exe/exe.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -7673,11 +7693,12 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/adreno/a7xx_3d_regs.asm",
-      "consumer_count": 3,
+      "consumer_count": 4,
       "consumers_sample": [
         "examples/gpu/adreno_gltf_viewer_win.asm",
         "examples/gpu/adreno_hw_tex_pbr.asm",
-        "std/gpu/adreno/gfx.asm"
+        "std/gpu/adreno/gfx.asm",
+        "std/gpu/adreno/gfx.hydro"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -7697,9 +7718,10 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/adreno/a7xx_cs_regs.asm",
-      "consumer_count": 2,
+      "consumer_count": 3,
       "consumers_sample": [
         "std/gpu/adreno/compute.asm",
+        "std/gpu/adreno/compute.hydro",
         "tools/defogger/descriptions/adreno_a7xx.asm"
       ],
       "current_layer": "L0",
@@ -7719,7 +7741,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/adreno/cmd.asm",
+      "canonical_source": "std/gpu/adreno/cmd.hydro",
       "consumer_count": 13,
       "consumers_sample": [
         "examples/gpu/adreno_gltf_render.asm",
@@ -7732,20 +7754,18 @@
       "dependencies": [
         "std/gpu/adreno/compute.asm",
         "std/gpu/adreno/pm4.asm",
-        "std/gpu/adreno/pm4_regs.asm",
         "std/gpu/mem.asm",
-        "std/gpu/shader_ir.asm",
         "std/gpu/types.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
-        "atomic_fence"
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/gpu/adreno/cmd.asm",
       "public_facade": [],
-      "target_coverage": "aarch64",
+      "target_coverage": "portable_6abi",
       "tests": [
         "tests/test_gpu.sh"
       ],
@@ -7753,8 +7773,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/adreno/compute.asm",
-      "consumer_count": 15,
+      "canonical_source": "std/gpu/adreno/compute.hydro",
+      "consumer_count": 17,
       "consumers_sample": [
         "examples/gpu/adreno_3d_raytrace.asm",
         "examples/gpu/adreno_3d_raytrace_win.asm",
@@ -7764,19 +7784,16 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/adreno/a7xx_cs_regs.asm",
-        "std/gpu/adreno/pm4.asm",
-        "std/gpu/adreno/pm4_regs.asm",
-        "std/gpu/shader_ir.asm"
+        "std/gpu/adreno/pm4.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch"
       ],
       "kind": "code",
       "path": "std/gpu/adreno/compute.asm",
       "public_facade": [],
-      "target_coverage": "aarch64",
+      "target_coverage": "portable_6abi",
       "tests": [
         "tests/test_gpu.sh"
       ],
@@ -7784,8 +7801,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/adreno/gfx.asm",
-      "consumer_count": 9,
+      "canonical_source": "std/gpu/adreno/gfx.hydro",
+      "consumer_count": 10,
       "consumers_sample": [
         "examples/gpu/adreno_gltf_render.asm",
         "examples/gpu/adreno_gltf_viewer_win.asm",
@@ -7795,19 +7812,17 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/adreno/a7xx_3d_regs.asm",
-        "std/gpu/adreno/pm4.asm",
-        "std/gpu/adreno/pm4_regs.asm"
+        "std/gpu/adreno/pm4.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
-        "atomic_fence"
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/gpu/adreno/gfx.asm",
       "public_facade": [],
-      "target_coverage": "aarch64",
+      "target_coverage": "portable_6abi",
       "tests": [
         "tests/test_gpu.sh",
         "tests/test_std_gpu_gfx_6abi.sh"
@@ -7816,8 +7831,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/adreno/ir3.asm",
-      "consumer_count": 13,
+      "canonical_source": "std/gpu/adreno/ir3.hydro",
+      "consumer_count": 14,
       "consumers_sample": [
         "examples/gpu/adreno_compute_ppm.asm",
         "src/sapphire.asm",
@@ -7829,8 +7844,9 @@
       "dependencies": [
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -7848,24 +7864,25 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/adreno/ir3_v2.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/gpu/adreno/ir3_v2.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
         "src/sapphire.asm",
-        "src/sapphire_exe.asm"
+        "src/sapphire_exe.asm",
+        "std/gpu/adreno/ir3_v2.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/gpu/adreno/ir3_v2.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/difftest/fixtures/wp14_portable.asm",
         "tests/test_gpu_bindless_168.sh"
@@ -7874,8 +7891,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/adreno/pm4.asm",
-      "consumer_count": 20,
+      "canonical_source": "std/gpu/adreno/pm4.hydro",
+      "consumer_count": 24,
       "consumers_sample": [
         "examples/gpu/adreno_3d_raytrace.asm",
         "examples/gpu/adreno_3d_raytrace_win.asm",
@@ -7884,17 +7901,16 @@
         "examples/gpu/adreno_gltf_viewer_win.asm"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/adreno/pm4_regs.asm"
-      ],
-      "disposition": "port_wave6_gpu_other",
+      "dependencies": [],
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch"
+        "if_arch",
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/gpu/adreno/pm4.asm",
       "public_facade": [],
-      "target_coverage": "aarch64",
+      "target_coverage": "portable_6abi",
       "tests": [
         "tests/defogger/fixtures/gpucap/emit_adreno_ib.asm",
         "tests/defogger/fixtures/packets/gen_adreno_stream.asm",
@@ -7907,7 +7923,7 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/adreno/pm4_regs.asm",
-      "consumer_count": 12,
+      "consumer_count": 16,
       "consumers_sample": [
         "examples/gpu/adreno_compute_ppm.asm",
         "examples/gpu/adreno_gltf_render.asm",
@@ -7933,29 +7949,26 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/cmd.asm",
-      "consumer_count": 6,
+      "canonical_source": "std/gpu/amd/cmd.hydro",
+      "consumer_count": 7,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/amd.asm",
         "std/bifrost/ergo_setup.asm",
-        "std/gpu/backend/amd_drm.asm",
-        "std/gpu/backend_gpuamd_rdna2.asm"
+        "std/gpu/amd/cmd.hydro",
+        "std/gpu/backend/amd_drm.asm"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/gpu/amd/compute.asm",
-        "std/gpu/amd/gfx10_regs.asm",
         "std/gpu/amd/pm4.asm",
-        "std/gpu/amd/pm4_regs.asm",
         "std/gpu/mem.asm",
         "std/gpu/types.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
-        "if_abi",
-        "atomic_fence"
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/gpu/amd/cmd.asm",
@@ -7969,25 +7982,24 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/cmd_gfx.asm",
-      "consumer_count": 6,
+      "canonical_source": "std/gpu/amd/cmd_gfx.hydro",
+      "consumer_count": 7,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/amd.asm",
         "std/bifrost/ergo_setup.asm",
-        "std/gpu/backend/amd_drm.asm",
-        "std/gpu/backend_gpuamd_rdna2.asm"
+        "std/gpu/amd/cmd_gfx.hydro",
+        "std/gpu/backend/amd_drm.asm"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/gpu/amd/gfx.asm",
-        "std/gpu/amd/gfx10_regs.asm",
         "std/gpu/amd/pm4.asm",
-        "std/gpu/amd/pm4_regs.asm",
         "std/gpu/types.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -8001,18 +8013,19 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/compress.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/gpu/amd/compress.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/gpu/amd/compress.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/amd/gfx10_3d_regs.asm",
-        "std/gpu/amd/gfx10_regs.asm",
-        "std/gpu/amd/pm4.asm",
-        "std/gpu/amd/pm4_regs.asm"
+        "std/gpu/amd/pm4.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/gpu/amd/compress.asm",
       "public_facade": [],
@@ -8024,8 +8037,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/compute.asm",
-      "consumer_count": 15,
+      "canonical_source": "std/gpu/amd/compute.hydro",
+      "consumer_count": 17,
       "consumers_sample": [
         "examples/gpu/amd_3d_raytrace.asm",
         "examples/gpu/amd_bench.asm",
@@ -8035,12 +8048,11 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/amd/gfx10_regs.asm",
-        "std/gpu/amd/pm4.asm",
-        "std/gpu/amd/pm4_regs.asm"
+        "std/gpu/amd/pm4.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -8058,8 +8070,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/gfx.asm",
-      "consumer_count": 21,
+      "canonical_source": "std/gpu/amd/gfx.hydro",
+      "consumer_count": 23,
       "consumers_sample": [
         "examples/gpu/amd_bench.asm",
         "examples/gpu/amd_bench_win.asm",
@@ -8070,12 +8082,11 @@
       "current_layer": "L1",
       "dependencies": [
         "std/gpu/amd/gfx10_3d_regs.asm",
-        "std/gpu/amd/gfx10_regs.asm",
-        "std/gpu/amd/pm4.asm",
-        "std/gpu/amd/pm4_regs.asm"
+        "std/gpu/amd/pm4.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -8094,7 +8105,7 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/amd/gfx10_3d_regs.asm",
-      "consumer_count": 24,
+      "consumer_count": 31,
       "consumers_sample": [
         "examples/gpu/amd_bench.asm",
         "examples/gpu/amd_bench_win.asm",
@@ -8149,20 +8160,23 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/mesh.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/gpu/amd/mesh.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/gpu/amd/mesh.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/amd/gfx10_3d_regs.asm",
-        "std/gpu/amd/pm4.asm"
+        "std/gpu/amd/gfx10_3d_regs.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/gpu/amd/mesh.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_amd_mesh.sh"
       ],
@@ -8170,16 +8184,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/msaa.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/gpu/amd/msaa.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/gpu/amd/msaa.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/amd/gfx10_3d_regs.asm",
         "std/gpu/amd/gfx10_regs.asm",
         "std/gpu/amd/pm4.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi"
@@ -8195,8 +8210,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/pm4.asm",
-      "consumer_count": 34,
+      "canonical_source": "std/gpu/amd/pm4.hydro",
+      "consumer_count": 43,
       "consumers_sample": [
         "examples/gpu/amd_3d_raytrace.asm",
         "examples/gpu/amd_bench.asm",
@@ -8205,12 +8220,10 @@
         "examples/gpu/amd_gpu_driven.asm"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/amd/gfx10_regs.asm",
-        "std/gpu/amd/pm4_regs.asm"
-      ],
-      "disposition": "port_wave6_gpu_other",
+      "dependencies": [],
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -8256,25 +8269,24 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/pm4_verify.asm",
-      "consumer_count": 3,
+      "canonical_source": "std/gpu/amd/pm4_verify.hydro",
+      "consumer_count": 4,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/amd.asm",
-        "std/bifrost/ergo_setup.asm"
+        "std/bifrost/ergo_setup.asm",
+        "std/gpu/amd/pm4_verify.hydro"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/amd/gfx10_3d_regs.asm",
-        "std/gpu/amd/gfx10_regs.asm",
-        "std/gpu/amd/pm4_regs.asm"
+      "dependencies": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
       "kind": "code",
       "path": "std/gpu/amd/pm4_verify.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_amd_stencil.sh",
         "tests/test_bifrost_defogger.sh",
@@ -8286,8 +8298,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/rdna.asm",
-      "consumer_count": 10,
+      "canonical_source": "std/gpu/amd/rdna.hydro",
+      "consumer_count": 11,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "src/sapphire.asm",
@@ -8296,11 +8308,10 @@
         "std/bifrost/drivers/amd.asm"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/shader_ir.asm"
-      ],
-      "disposition": "port_wave6_gpu_other",
+      "dependencies": [],
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -8318,19 +8329,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/rdna_v2.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/gpu/amd/rdna_v2.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
         "src/sapphire.asm",
-        "src/sapphire_exe.asm"
+        "src/sapphire_exe.asm",
+        "std/gpu/amd/rdna_v2.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/gpu/amd/rdna_v2.asm",
@@ -8345,19 +8357,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/rt.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/gpu/amd/rt.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/gpu/amd/rt.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/gpu/amd/rt.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_amd_rt_bvh.sh"
       ],
@@ -8365,17 +8379,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/sdma.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/gpu/amd/sdma.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/gpu/amd/sdma.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/gpu/amd/sdma.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_amd_sdma.sh"
       ],
@@ -8383,17 +8401,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/vcn.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/gpu/amd/vcn.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/gpu/amd/vcn.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/gpu/amd/vcn.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_amd_vcn.sh"
       ],
@@ -8401,17 +8423,19 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/amd/vrs.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/gpu/amd/vrs.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/gpu/amd/vrs.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/amd/gfx10_3d_regs.asm",
-        "std/gpu/amd/pm4.asm",
-        "std/gpu/amd/pm4_regs.asm"
+        "std/gpu/amd/pm4.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/gpu/amd/vrs.asm",
       "public_facade": [],
@@ -8423,21 +8447,23 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/apple/agx.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/gpu/apple/agx.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
-        "examples/gpu/m4_iokit_agx_probe.asm"
+        "examples/gpu/m4_iokit_agx_probe.asm",
+        "std/gpu/apple/agx.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
       "path": "std/gpu/apple/agx.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_m4.sh"
       ],
@@ -8506,8 +8532,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/apple/msl.asm",
-      "consumer_count": 7,
+      "canonical_source": "std/gpu/apple/msl.hydro",
+      "consumer_count": 8,
       "consumers_sample": [
         "examples/gpu/m4_compute_test.asm",
         "src/sapphire.asm",
@@ -8519,7 +8545,7 @@
       "dependencies": [
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi"
@@ -8537,17 +8563,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/apple/msl_v2.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/gpu/apple/msl_v2.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
         "src/sapphire.asm",
-        "src/sapphire_exe.asm"
+        "src/sapphire_exe.asm",
+        "std/gpu/apple/msl_v2.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi"
@@ -9151,19 +9178,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/cpu/a64_neon.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/gpu/cpu/a64_neon.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
         "src/sapphire.asm",
-        "src/sapphire_exe.asm"
+        "src/sapphire_exe.asm",
+        "std/gpu/cpu/a64_neon.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/cpu/abi.asm",
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/gpu/cpu/a64_neon.asm",
       "public_facade": [],
@@ -9175,8 +9204,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/cpu/abi.asm",
-      "consumer_count": 8,
+      "canonical_source": "std/gpu/cpu/abi.hydro",
+      "consumer_count": 12,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo.asm",
         "examples/gpu/bifrost_three_demo_app.asm",
@@ -9188,10 +9217,9 @@
       "dependencies": [
         "std/image/tex_codec.asm",
         "std/math/f64_bits.asm",
-        "std/math/float64.asm",
         "std/mem.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi",
@@ -9212,19 +9240,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/cpu/x64_avx2.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/gpu/cpu/x64_avx2.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
         "src/sapphire.asm",
-        "src/sapphire_exe.asm"
+        "src/sapphire_exe.asm",
+        "std/gpu/cpu/x64_avx2.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/cpu/abi.asm",
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/gpu/cpu/x64_avx2.asm",
       "public_facade": [],
@@ -9236,19 +9267,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/cpu/x64_sse2.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/gpu/cpu/x64_sse2.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
         "src/sapphire.asm",
-        "src/sapphire_exe.asm"
+        "src/sapphire_exe.asm",
+        "std/gpu/cpu/x64_sse2.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/cpu/abi.asm",
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/gpu/cpu/x64_sse2.asm",
       "public_facade": [],
@@ -9260,21 +9294,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/d3d12/rt.asm",
-      "consumer_count": 3,
+      "canonical_source": "std/gpu/d3d12/rt.hydro",
+      "consumer_count": 4,
       "consumers_sample": [
         "examples/gfx/d3d12_mesh.asm",
+        "std/gpu/d3d12/rt.hydro",
         "std/gpu/d3d12/win32.asm",
         "std/gpu/rhi/backend_d3d12.asm"
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/abi/d3d12.asm",
-        "std/abi/dxgi.asm"
+        "std/abi/d3d12.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
+        "if_abi",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -9415,20 +9450,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/dxil.asm",
-      "consumer_count": 4,
+      "canonical_source": "std/gpu/dxil.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
         "src/sapphire.asm",
         "src/sapphire_exe.asm",
         "src/shader.asm",
-        "std/bifrost/drivers/shader_lower.asm"
+        "std/bifrost/drivers/shader_lower.asm",
+        "std/gpu/dxil.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -9443,8 +9480,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/intel/cmd.asm",
-      "consumer_count": 11,
+      "canonical_source": "std/gpu/intel/cmd.hydro",
+      "consumer_count": 14,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/intel.asm",
@@ -9453,12 +9490,12 @@
         "std/gpu/backend/intel_xe.asm"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/intel/mi_regs.asm",
-        "std/gpu/types.asm"
+      "dependencies": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
       "kind": "code",
       "path": "std/gpu/intel/cmd.asm",
       "public_facade": [],
@@ -9472,8 +9509,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/intel/compute.asm",
-      "consumer_count": 9,
+      "canonical_source": "std/gpu/intel/compute.hydro",
+      "consumer_count": 10,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/intel.asm",
@@ -9483,12 +9520,13 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/intel/cmd.asm",
-        "std/gpu/intel/mi_regs.asm",
-        "std/gpu/types.asm"
+        "std/gpu/intel/cmd.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/gpu/intel/compute.asm",
       "public_facade": [],
@@ -9501,8 +9539,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/intel/eu.asm",
-      "consumer_count": 11,
+      "canonical_source": "std/gpu/intel/eu.hydro",
+      "consumer_count": 12,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "src/sapphire.asm",
@@ -9511,14 +9549,11 @@
         "std/bifrost/drivers/intel.asm"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/shader_ir.asm",
-        "std/gpu/types.asm"
-      ],
-      "disposition": "port_wave6_gpu_other",
+      "dependencies": [],
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_abi",
-        "raw_emit_bytes"
+        "if_arch",
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/gpu/intel/eu.asm",
@@ -9533,22 +9568,25 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/intel/eu_v2.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/gpu/intel/eu_v2.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
         "src/sapphire.asm",
-        "src/sapphire_exe.asm"
+        "src/sapphire_exe.asm",
+        "std/gpu/intel/eu_v2.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/gpu/intel/eu_v2.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/difftest/fixtures/wp14_portable.asm",
         "tests/test_gpu_bindless_168.sh"
@@ -9557,8 +9595,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/intel/gfx.asm",
-      "consumer_count": 9,
+      "canonical_source": "std/gpu/intel/gfx.hydro",
+      "consumer_count": 10,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/intel.asm",
@@ -9569,11 +9607,13 @@
       "current_layer": "L1",
       "dependencies": [
         "std/gpu/intel/cmd.asm",
-        "std/gpu/intel/mi_regs.asm",
-        "std/gpu/types.asm"
+        "std/gpu/intel/mi_regs.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/gpu/intel/gfx.asm",
       "public_facade": [],
@@ -9588,7 +9628,7 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/intel/mi_regs.asm",
-      "consumer_count": 12,
+      "consumer_count": 15,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/intel.asm",
@@ -9634,8 +9674,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/mem.asm",
-      "consumer_count": 33,
+      "canonical_source": "std/gpu/mem.hydro",
+      "consumer_count": 36,
       "consumers_sample": [
         "examples/gpu/adreno_gltf_render.asm",
         "examples/gpu/adreno_gltf_viewer_win.asm",
@@ -9648,10 +9688,10 @@
         "std/gpu/types.asm",
         "std/mem.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
-        "atomic_fence"
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/gpu/mem.asm",
@@ -9666,8 +9706,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/nvidia/cmd.asm",
-      "consumer_count": 8,
+      "canonical_source": "std/gpu/nvidia/cmd.hydro",
+      "consumer_count": 11,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/nvidia.asm",
@@ -9676,12 +9716,12 @@
         "std/gpu/backend/nvidia_rm.asm"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/nvidia/regs.asm",
-        "std/gpu/types.asm"
+      "dependencies": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
       "kind": "code",
       "path": "std/gpu/nvidia/cmd.asm",
       "public_facade": [],
@@ -9693,8 +9733,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/nvidia/compute.asm",
-      "consumer_count": 5,
+      "canonical_source": "std/gpu/nvidia/compute.hydro",
+      "consumer_count": 6,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/nvidia.asm",
@@ -9704,12 +9744,13 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/nvidia/cmd.asm",
-        "std/gpu/nvidia/regs.asm",
-        "std/gpu/types.asm"
+        "std/gpu/nvidia/cmd.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/gpu/nvidia/compute.asm",
       "public_facade": [],
@@ -9721,8 +9762,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/nvidia/gfx.asm",
-      "consumer_count": 5,
+      "canonical_source": "std/gpu/nvidia/gfx.hydro",
+      "consumer_count": 6,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/nvidia.asm",
@@ -9732,12 +9773,13 @@
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/nvidia/cmd.asm",
-        "std/gpu/nvidia/regs.asm",
-        "std/gpu/types.asm"
+        "std/gpu/nvidia/cmd.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/gpu/nvidia/gfx.asm",
       "public_facade": [],
@@ -9750,7 +9792,7 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/nvidia/regs.asm",
-      "consumer_count": 9,
+      "consumer_count": 14,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/drivers/nvidia.asm",
@@ -9776,8 +9818,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/nvidia/sass.asm",
-      "consumer_count": 7,
+      "canonical_source": "std/gpu/nvidia/sass.hydro",
+      "consumer_count": 8,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "src/sapphire.asm",
@@ -9786,13 +9828,12 @@
         "std/bifrost/drivers/nvidia.asm"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/nvidia/regs.asm",
-        "std/gpu/shader_ir.asm",
-        "std/gpu/types.asm"
+      "dependencies": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
       "kind": "code",
       "path": "std/gpu/nvidia/sass.asm",
       "public_facade": [],
@@ -9805,8 +9846,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/nvidia/sass64.asm",
-      "consumer_count": 7,
+      "canonical_source": "std/gpu/nvidia/sass64.hydro",
+      "consumer_count": 8,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "src/sapphire.asm",
@@ -9815,13 +9856,12 @@
         "std/bifrost/drivers/nvidia.asm"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/nvidia/regs.asm",
-        "std/gpu/shader_ir.asm",
-        "std/gpu/types.asm"
+      "dependencies": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
       "kind": "code",
       "path": "std/gpu/nvidia/sass64.asm",
       "public_facade": [],
@@ -9861,9 +9901,10 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/rhi/backend_headless.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/gpu/rhi/backend_headless.hydro",
+      "consumer_count": 2,
       "consumers_sample": [
+        "std/gpu/rhi/backend_headless.hydro",
         "std/gpu/rhi/facade.asm"
       ],
       "current_layer": "L1",
@@ -9871,7 +9912,7 @@
         "std/gpu/rhi/device.asm",
         "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
         "if_arch",
         "if_abi"
@@ -9963,13 +10004,13 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/rhi/device.asm",
-      "consumer_count": 6,
+      "consumer_count": 7,
       "consumers_sample": [
         "std/gpu/rhi/backend_d3d12.asm",
         "std/gpu/rhi/backend_headless.asm",
+        "std/gpu/rhi/backend_headless.hydro",
         "std/gpu/rhi/backend_metal.asm",
-        "std/gpu/rhi/backend_ruby.asm",
-        "std/gpu/rhi/backend_vk13.asm"
+        "std/gpu/rhi/backend_ruby.asm"
       ],
       "current_layer": "L0",
       "dependencies": [],
@@ -10009,8 +10050,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/shader_ir.asm",
-      "consumer_count": 40,
+      "canonical_source": "std/gpu/shader_ir.hydro",
+      "consumer_count": 60,
       "consumers_sample": [
         "examples/gpu/adreno_3d_raytrace.asm",
         "examples/gpu/adreno_3d_raytrace_win.asm",
@@ -10020,8 +10061,9 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -10039,22 +10081,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/spirv.asm",
-      "consumer_count": 6,
+      "canonical_source": "std/gpu/spirv.hydro",
+      "consumer_count": 7,
       "consumers_sample": [
         "src/sapphire.asm",
         "src/sapphire_exe.asm",
         "src/shader.asm",
-        "tools/migration/census.py",
-        "tools/sapphire_fuzz/main.asm"
+        "std/gpu/spirv.hydro",
+        "tools/migration/census.py"
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/shader_ir.asm",
-        "std/gpu/spirv_spec.asm"
+        "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -10072,21 +10114,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/spirv_emit.asm",
+      "canonical_source": "std/gpu/spirv_emit.hydro",
       "consumer_count": 1,
       "consumers_sample": [
         "examples/gfx/vk_mesh.asm"
       ],
       "current_layer": "L1",
-      "dependencies": [
-        "std/gpu/spirv_spec.asm"
+      "dependencies": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
       "kind": "code",
       "path": "std/gpu/spirv_emit.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_gfx.sh",
         "tests/test_std_gpu_gfx_6abi.sh"
@@ -10096,10 +10139,12 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/spirv_spec.asm",
-      "consumer_count": 3,
+      "consumer_count": 6,
       "consumers_sample": [
         "std/gpu/spirv.asm",
+        "std/gpu/spirv.hydro",
         "std/gpu/spirv_emit.asm",
+        "std/gpu/spirv_emit.hydro",
         "std/gpu/spirv_v2.asm"
       ],
       "current_layer": "L0",
@@ -10118,19 +10163,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/gpu/spirv_v2.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/gpu/spirv_v2.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
         "src/sapphire.asm",
-        "src/sapphire_exe.asm"
+        "src/sapphire_exe.asm",
+        "std/gpu/spirv_v2.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
-        "std/gpu/shader_ir.asm",
-        "std/gpu/spirv_spec.asm"
+        "std/gpu/shader_ir.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -10178,7 +10224,7 @@
     {
       "baseline_layer": "L0",
       "canonical_source": "std/gpu/types.asm",
-      "consumer_count": 65,
+      "consumer_count": 78,
       "consumers_sample": [
         "examples/gpu/adreno_gltf_render.asm",
         "examples/gpu/adreno_gltf_viewer_win.asm",
@@ -10403,7 +10449,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/hash/crc32.hydro",
-      "consumer_count": 15,
+      "consumer_count": 16,
       "consumers_sample": [
         "std/compress/gzip.asm",
         "std/compress/gzip.hydro",
@@ -10433,7 +10479,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/hash/crc32c.hydro",
-      "consumer_count": 45,
+      "consumer_count": 48,
       "consumers_sample": [
         "src/sapphire.asm",
         "std/bifrost/ergo.asm",
@@ -10724,16 +10770,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/acpi.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/hw/acpi.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
+        "std/hw/acpi.hydro",
         "std/hw/acpi_build.asm",
         "std/hw/acpi_build.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/hw/acpi.asm",
       "public_facade": [],
@@ -10789,16 +10839,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/fdt.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/hw/fdt.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
+        "std/hw/fdt.hydro",
         "std/hw/fdt_build.asm",
         "std/hw/fdt_build.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/hw/fdt.asm",
       "public_facade": [],
@@ -10835,13 +10889,16 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/iommu.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hw/iommu.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hw/iommu.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -10855,15 +10912,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/mii.asm",
-      "consumer_count": 1,
+      "canonical_source": "std/hw/mii.hydro",
+      "consumer_count": 3,
       "consumers_sample": [
-        "std/hw/nic/r8169.asm"
+        "std/hw/mii.hydro",
+        "std/hw/nic/r8169.asm",
+        "std/hw/nic/r8169.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/hw/mii.asm",
       "public_facade": [],
@@ -10875,13 +10937,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/nic/e1000e.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hw/nic/e1000e.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hw/nic/e1000e.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hw/nic/e1000e.asm",
       "public_facade": [],
@@ -10894,13 +10960,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/nic/igb.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hw/nic/igb.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hw/nic/igb.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/hw/nic/igb.asm",
       "public_facade": [],
@@ -10912,18 +10982,20 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/nic/r8169.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hw/nic/r8169.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hw/nic/r8169.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/hash/crc32.asm",
-        "std/hw/mii.asm",
         "std/mem.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch"
+        "if_arch",
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/hw/nic/r8169.asm",
@@ -10936,13 +11008,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/nvme.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hw/nvme.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hw/nvme.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/hw/nvme.asm",
       "public_facade": [],
@@ -10954,15 +11031,16 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/pci.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
-      "current_layer": "L1",
-      "dependencies": [
-        "std/abi/pci.asm"
+      "canonical_source": "std/hw/pci.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hw/pci.hydro"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "current_layer": "L1",
+      "dependencies": [],
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -10976,15 +11054,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/virtio.asm",
+      "canonical_source": "std/hw/virtio.hydro",
       "consumer_count": 1,
       "consumers_sample": [
-        "std/hw/virtio_gpu.asm"
+        "std/hw/virtio.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/hw/virtio.asm",
       "public_facade": [],
@@ -10996,13 +11077,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/hw/virtio_gpu.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/hw/virtio_gpu.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/hw/virtio_gpu.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/hw/virtio_gpu.asm",
       "public_facade": [],
@@ -11035,13 +11121,15 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/i386/heap.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
-      "current_layer": "L1",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "src/host/manifest.asm"
+      ],
+      "current_layer": "L0",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "reclassify_l0_silicon",
       "exact_ops": [],
-      "kind": "code",
+      "kind": "silicon",
       "path": "std/i386/heap.asm",
       "public_facade": [],
       "target_coverage": "i386",
@@ -11961,7 +12049,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/image/tex_codec.hydro",
-      "consumer_count": 16,
+      "consumer_count": 20,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/bifrost/ergo.asm",
@@ -12211,19 +12299,21 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/ir/semir.asm",
-      "consumer_count": 33,
+      "canonical_source": "std/ir/semir.hydro",
+      "consumer_count": 34,
       "consumers_sample": [
         "src/compiler/ir/builder.asm",
         "src/sapphire.asm",
         "src/sapphire_exe.asm",
-        "tools/defogger/studio/app.asm",
-        "tools/defogger/studio/cfg_render.asm"
+        "std/ir/semir.hydro",
+        "tools/defogger/studio/app.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/ir/semir.asm",
       "public_facade": [],
@@ -12235,19 +12325,23 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/jit/a64.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/jit/a64.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/jit/a64.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/jit/codebuf.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/jit/a64.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_jit.sh"
       ],
@@ -12255,22 +12349,27 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/jit/codebuf.asm",
-      "consumer_count": 2,
+      "canonical_source": "std/jit/codebuf.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
         "std/jit/a64.asm",
-        "std/jit/x64.asm"
+        "std/jit/a64.hydro",
+        "std/jit/codebuf.hydro",
+        "std/jit/x64.asm",
+        "std/jit/x64.hydro"
       ],
       "current_layer": "L1",
       "dependencies": [
         "std/mem.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/jit/codebuf.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_milestone6_migration.sh",
         "tests/test_std_jit.sh"
@@ -12279,19 +12378,23 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/jit/x64.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/jit/x64.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/jit/x64.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [
         "std/jit/codebuf.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/jit/x64.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_milestone6_migration.sh",
         "tests/test_std_jit.sh"
@@ -12572,7 +12675,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/math/f64_bits.hydro",
-      "consumer_count": 40,
+      "consumer_count": 44,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/audio/dsp.asm",
@@ -12634,7 +12737,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/math/float64.hydro",
-      "consumer_count": 22,
+      "consumer_count": 25,
       "consumers_sample": [
         "examples/gpu/bifrost_three_demo_app.asm",
         "std/audio/dsp.asm",
@@ -13022,7 +13125,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/mem.hydro",
-      "consumer_count": 217,
+      "consumer_count": 229,
       "consumers_sample": [
         "examples/crypto/khash.asm",
         "examples/gpu/adreno_3d_raytrace.asm",
@@ -13115,24 +13218,25 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/checksum.asm",
-      "consumer_count": 4,
+      "canonical_source": "std/net/checksum.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
         "std/net/tcp6.asm",
         "std/net/tcp6.hydro",
         "std/net/wire.asm",
+        "std/net/wire.hydro",
         "tools/defogger/hardware.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_abi"
+        "if_arch"
       ],
       "kind": "code",
       "path": "std/net/checksum.asm",
       "public_facade": [],
-      "target_coverage": "portable_6abi",
+      "target_coverage": "x86_64",
       "tests": [
         "tests/test_std_net_core.sh",
         "tests/test_std_net_wire.sh",
@@ -13183,13 +13287,14 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/dhcp4.asm",
+      "canonical_source": "std/net/dhcp4.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -13203,7 +13308,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/dns.asm",
+      "canonical_source": "std/net/dns.hydro",
       "consumer_count": 4,
       "consumers_sample": [
         "examples/m4_os_stdlib_e2e.asm",
@@ -13213,8 +13318,9 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -13287,7 +13393,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/http.asm",
+      "canonical_source": "std/net/http.hydro",
       "consumer_count": 7,
       "consumers_sample": [
         "examples/m4_http_server.asm",
@@ -13298,9 +13404,10 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch"
+        "if_arch",
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/net/http.asm",
@@ -13379,7 +13486,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/http_chunked.asm",
+      "canonical_source": "std/net/http_chunked.hydro",
       "consumer_count": 2,
       "consumers_sample": [
         "std/net/client.asm",
@@ -13387,8 +13494,11 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/net/http_chunked.asm",
       "public_facade": [],
@@ -13467,17 +13577,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/ip.asm",
-      "consumer_count": 3,
+      "canonical_source": "std/net/ip.hydro",
+      "consumer_count": 1,
       "consumers_sample": [
-        "std/net/dhcp4.asm",
-        "std/net/rss.asm",
         "tools/defogger/hardware.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/net/ip.asm",
       "public_facade": [],
@@ -13512,7 +13622,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/pcap.asm",
+      "canonical_source": "std/net/pcap.hydro",
       "consumer_count": 2,
       "consumers_sample": [
         "tools/defogger/decode/pcap_inspect.asm",
@@ -13520,8 +13630,11 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/net/pcap.asm",
       "public_facade": [],
@@ -13626,13 +13739,16 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/rss.asm",
+      "canonical_source": "std/net/rss.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/net/rss.asm",
       "public_facade": [],
@@ -13775,8 +13891,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/tls13.asm",
-      "consumer_count": 6,
+      "canonical_source": "std/net/tls13.hydro",
+      "consumer_count": 7,
       "consumers_sample": [
         "std/net/client.asm",
         "std/net/https.asm",
@@ -13798,8 +13914,10 @@
         "std/net/tls13_record.asm",
         "std/parse/asn1.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
+        "if_abi",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -13817,8 +13935,8 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/tls13_record.asm",
-      "consumer_count": 5,
+      "canonical_source": "std/net/tls13_record.hydro",
+      "consumer_count": 7,
       "consumers_sample": [
         "std/net/client.asm",
         "std/net/quic.asm",
@@ -13833,8 +13951,10 @@
         "std/crypto/sha256.asm",
         "std/crypto/sha512.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
+        "if_abi",
         "raw_emit_bytes"
       ],
       "kind": "code",
@@ -13886,7 +14006,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/url.asm",
+      "canonical_source": "std/net/url.hydro",
       "consumer_count": 2,
       "consumers_sample": [
         "std/net/client.asm",
@@ -13894,8 +14014,10 @@
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/net/url.asm",
       "public_facade": [],
@@ -13911,7 +14033,7 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/wire.asm",
+      "canonical_source": "std/net/wire.hydro",
       "consumer_count": 4,
       "consumers_sample": [
         "std/net/tcp6.asm",
@@ -13923,8 +14045,9 @@
       "dependencies": [
         "std/net/checksum.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
+        "if_arch",
         "if_abi"
       ],
       "kind": "code",
@@ -13939,15 +14062,18 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/net/ws.asm",
+      "canonical_source": "std/net/ws.hydro",
       "consumer_count": 0,
       "consumers_sample": [],
       "current_layer": "L1",
       "dependencies": [
         "std/enc/codec.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/net/ws.asm",
       "public_facade": [],
@@ -14521,13 +14647,13 @@
     {
       "baseline_layer": "L2",
       "canonical_source": "std/os/net.asm",
-      "consumer_count": 17,
+      "consumer_count": 15,
       "consumers_sample": [
         "std/i386/net.asm",
-        "std/net/checksum.asm",
         "std/net/client.asm",
         "std/net/client.hydro",
-        "std/net/https.asm"
+        "std/net/https.asm",
+        "std/net/tls.asm"
       ],
       "current_layer": "L2",
       "dependencies": [
@@ -15629,18 +15755,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/os/xkb.asm",
-      "consumer_count": 4,
+      "canonical_source": "std/os/xkb.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
         "src/host/manifest.asm",
+        "std/os/xkb.hydro",
         "tools/defogger/ui/gpuimg_gui.asm",
         "tools/defogger/ui/gui_driver.asm",
         "tools/defogger/ui/gui_wl.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/os/xkb.asm",
       "public_facade": [],
@@ -15683,7 +15813,7 @@
     {
       "baseline_layer": "L1",
       "canonical_source": "std/parse/asn1.hydro",
-      "consumer_count": 8,
+      "consumer_count": 9,
       "consumers_sample": [
         "std/crypto/x509.asm",
         "std/crypto/x509.hydro",
@@ -16801,13 +16931,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/storage/tar.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/storage/tar.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/storage/tar.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/storage/tar.asm",
       "public_facade": [],
@@ -16849,13 +16983,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/storage/zip.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/storage/zip.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/storage/zip.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/storage/zip.asm",
       "public_facade": [],
@@ -17209,18 +17347,22 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/tui/ansi.asm",
-      "consumer_count": 4,
+      "canonical_source": "std/tui/ansi.hydro",
+      "consumer_count": 6,
       "consumers_sample": [
+        "std/tui/ansi.hydro",
         "std/tui/term.asm",
+        "std/tui/term.hydro",
         "tools/defogger/ui/term.asm",
-        "tools/defogger/wb/image.asm",
-        "tools/defogger/wb/tui.asm"
+        "tools/defogger/wb/image.asm"
       ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch",
+        "if_abi"
+      ],
       "kind": "code",
       "path": "std/tui/ansi.asm",
       "public_facade": [],
@@ -17234,9 +17376,10 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/tui/term.asm",
-      "consumer_count": 4,
+      "canonical_source": "std/tui/term.hydro",
+      "consumer_count": 5,
       "consumers_sample": [
+        "std/tui/term.hydro",
         "tools/defogger/ui/term.asm",
         "tools/defogger/wb/image.asm",
         "tools/defogger/wb/tui.asm",
@@ -17246,9 +17389,10 @@
       "dependencies": [
         "std/tui/ansi.asm"
       ],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch"
+        "if_arch",
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/tui/term.asm",
@@ -17291,13 +17435,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/tui/vt.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/tui/vt.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/tui/vt.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
-      "exact_ops": [],
+      "disposition": "hydro_canonical",
+      "exact_ops": [
+        "if_arch"
+      ],
       "kind": "code",
       "path": "std/tui/vt.asm",
       "public_facade": [],
@@ -17454,14 +17602,17 @@
     },
     {
       "baseline_layer": "L1",
-      "canonical_source": "std/usb/hid.asm",
-      "consumer_count": 0,
-      "consumers_sample": [],
+      "canonical_source": "std/usb/hid.hydro",
+      "consumer_count": 1,
+      "consumers_sample": [
+        "std/usb/hid.hydro"
+      ],
       "current_layer": "L1",
       "dependencies": [],
-      "disposition": "port_wave6_gpu_other",
+      "disposition": "hydro_canonical",
       "exact_ops": [
-        "if_arch"
+        "if_arch",
+        "if_abi"
       ],
       "kind": "code",
       "path": "std/usb/hid.asm",
@@ -17798,22 +17949,21 @@
   ],
   "summary": {
     "baseline_l1_dispositions": {
-      "hydro_canonical": 360,
-      "port_wave6_gpu_other": 88,
+      "hydro_canonical": 447,
       "reclassify_l0_data": 4,
-      "reclassify_l0_silicon": 3,
+      "reclassify_l0_silicon": 4,
       "reclassify_l2": 20
     },
     "baseline_l1_total": 475,
     "baseline_missing": false,
     "cycle_count": 0,
     "forbidden_edge_count": 0,
-    "l1_asm_remaining": 88,
-    "l1_hydro_canonical": 360,
+    "l1_asm_remaining": 0,
+    "l1_hydro_canonical": 447,
     "layer_kind_counts": {
       "L0:data": 57,
-      "L0:silicon": 3,
-      "L1:code": 448,
+      "L0:silicon": 4,
+      "L1:code": 447,
       "L2:code": 141
     },
     "missing_files": [],

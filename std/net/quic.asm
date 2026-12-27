@@ -1069,11 +1069,20 @@ else
 	end
 end
 // hydro: function get_alpn(conn: *const QuicConn, out: *u8, cap: usize): usize
-contract get_alpn
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract get_alpn
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract get_alpn
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 region text
 // @hydro-local varint_encode val u64 quic.hydro 300 2 0 0 8 7
@@ -15323,7 +15332,7 @@ end
 // @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=7429df9a4447184dfd932b5d50004d7656c4278595171de84293e44abd684019
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fc22aeb3dedfa96d77232f27ccd2836f99b088523b21fb402f13638eb578284f
 // @hydro-input kind=hydro path=std/net/quic.hydro ver=1.0.0 blake3=5b98ea88aeab3afcfd2c1a5873295b03a64c476c7c492de0f8237fa1d267cb8a
-// @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
-// @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
+// @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=da50c6db62d54e0f07a365436184683459a6067e3c965afaf436606f48a57b29
+// @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=6d660b4be5aedf4af4b9144eaa053eed0df023519b70842c0bd4d1ed0801faf6
 // @hydro-input kind=asm path=std/parse/asn1.asm ver=1.0.0 blake3=ebf35d6650d9d281498fbed4a680dd890cf79ff85bfd8329536f5a3e0a73fce7
 // @hydro-provenance-end

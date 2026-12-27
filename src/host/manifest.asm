@@ -2697,6 +2697,7 @@ s_silicon_paths:
 	byte "std/atomic.asm", 0
 	byte "std/arch/cpu.asm", 0
 	byte "std/ffi.asm", 0
+	byte "std/i386/heap.asm", 0
 	byte 0
 s_data_paths:
 	byte "std/gpu/types.asm", 0

@@ -475,11 +475,20 @@ contract send
 	stack_net 0
 end
 // hydro: function recv_pending(conn: *TlsConn, out: *u8, cap: usize): isize
-contract recv_pending
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract recv_pending
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract recv_pending
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function recv(conn: *TlsConn, out: *u8, cap: usize): isize
 contract recv
@@ -505,11 +514,20 @@ else
 	end
 end
 // hydro: function negotiated_alpn(conn: *const TlsConn, out: *u8, cap: usize): usize
-contract negotiated_alpn
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract negotiated_alpn
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract negotiated_alpn
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function close(conn: *TlsConn)
 contract close
@@ -6166,8 +6184,8 @@ end
 // @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=daa33e68309232ca577b014dbbb69f1b8ce67d871c4ef1d4a55a22709a036180
 // @hydro-input kind=hydro path=std/net/tls.hydro ver=1.0.0 blake3=e8666c27a62f06123a34ded376e519a151e4cb08e4af3580f3c1fb90de18bf92
 // @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=3ccbf406c5dbb16784e59ea118a28ff4c96abf53edf41f72eadedf6ca5059bd7
-// @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
-// @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
+// @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=da50c6db62d54e0f07a365436184683459a6067e3c965afaf436606f48a57b29
+// @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=6d660b4be5aedf4af4b9144eaa053eed0df023519b70842c0bd4d1ed0801faf6
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=496bb7fc02c73f1717fc1b6e18d39cc1fb57105c1972120ca3d252fefa037eaf
 // @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=628db788d8c11f549210582b009f6c081389a0365e03edff8a64ac95789c1186
 // @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=fbb4f62816f65cacfa438a6bdcee148ca5f5dee842b18079bb2812bf89ff1fde

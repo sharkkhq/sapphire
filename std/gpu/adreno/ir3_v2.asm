@@ -280,11 +280,20 @@ else
 	end
 end
 // hydro: function lower_v2(desc: *const shir.ShaderLowerDesc): i64
-contract lower_v2
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_arch x86
+	contract lower_v2
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract lower_v2
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 region text
 // @hydro-local _v2_push ctx *Ir3V2Ctx ir3_v2.hydro 92 2 0 0 8 7
@@ -3826,5 +3835,5 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=hydro path=std/gpu/adreno/ir3_v2.hydro ver=1.0.0 blake3=8e22a3d1112b317d008720cd14e0eda0c9e628e8c630cde7707edf14e0d35910
-// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=6dfe1465ee8104be9b0e4b55fc0da2b6e0a36700e18f1f0742854a1c2e8a9512
+// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=f4175686ef991de49cb1629b2df393c29c9aaf86fc71debfc71c39fce9b87709
 // @hydro-provenance-end

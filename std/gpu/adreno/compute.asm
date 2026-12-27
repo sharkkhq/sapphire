@@ -1160,5 +1160,5 @@ end
 // @hydro-input kind=hydro path=std/gpu/adreno/compute.hydro ver=1.0.0 blake3=7d01f1665a78f34dce8db15b0e83a9b4377f805c27ecfba84968b4928ed65ef2
 // @hydro-input kind=asm path=std/gpu/adreno/pm4.asm ver=1.0.0 blake3=196a435950ede06b99fbc8eeaa662d0915bdda2d57925634bda819682e238b0a
 // @hydro-input kind=asm path=std/gpu/adreno/pm4_regs.asm ver=1.0.0 blake3=65c7c594397f4f96904e1609670974cf95b1d6964032fa8ac20f08fc4a573069
-// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=6dfe1465ee8104be9b0e4b55fc0da2b6e0a36700e18f1f0742854a1c2e8a9512
+// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=f4175686ef991de49cb1629b2df393c29c9aaf86fc71debfc71c39fce9b87709
 // @hydro-provenance-end

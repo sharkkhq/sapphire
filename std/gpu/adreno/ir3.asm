@@ -15121,5 +15121,5 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=hydro path=std/gpu/adreno/ir3.hydro ver=1.0.0 blake3=65e6c6d67e771c2273592321ba0eb8de5c9114f1a1389f7e837b71641424c771
-// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=6dfe1465ee8104be9b0e4b55fc0da2b6e0a36700e18f1f0742854a1c2e8a9512
+// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=f4175686ef991de49cb1629b2df393c29c9aaf86fc71debfc71c39fce9b87709
 // @hydro-provenance-end
