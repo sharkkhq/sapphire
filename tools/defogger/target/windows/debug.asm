@@ -8507,11 +8507,11 @@ end
 // @hydro-input kind=asm path=maps.asm ver=1.0.0 blake3=4621943dc9d33792d1c9c7dd6fff76f999c0caefa0ed090920e0a344d8c9c384
 // @hydro-input kind=asm path=process.asm ver=1.0.0 blake3=4fa2f8635f192c6bd7354ac4115c50f0fc2f61eddb08123f3045375388b9778b
 // @hydro-input kind=asm path=service.asm ver=1.0.0 blake3=27445c77b5ac14ccb7e7def810de6ab24b38b1a2fb46dc61d7574c498ea0696d
-// @hydro-input kind=asm path=session.asm ver=1.0.0 blake3=5741e0012d84f86aebb3f0ad6dbe543b34f6cd866107b83d8b336ac2e5810941
+// @hydro-input kind=asm path=session.asm ver=1.0.0 blake3=b1d224cbf5b30c4350f0a5988428bcd548d08da1b3727766c2c4eb90c030fc09
 // @hydro-input kind=asm path=std/abi/win32.asm ver=1.0.0 blake3=1da6eda44ad7dd6a83c498b1029161272215ba922eadfc58dff2587a392791c4
 // @hydro-input kind=asm path=std/ds/hashmap.asm ver=1.0.0 blake3=9a3d8b476071c0d9da66eeb8d6bda4e5a1066182de217e0d86883a780cd21e4d
-// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
-// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=85711121b5030d24f11e0bc01e91816028187719552617c36f53faa55a991ecc
+// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=6a59c19e17ec588e536aa5fd19c338e10c9bc161aa9a3be52eba23a169b19af5
+// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=30c34d5037a83eed14dfb19f0b371d768d7c7a931321a3beb98b7c0f6155382c
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=496bb7fc02c73f1717fc1b6e18d39cc1fb57105c1972120ca3d252fefa037eaf
 // @hydro-input kind=asm path=std/os/io.asm ver=1.0.0 blake3=ea13076e7996fcf0a21376db0b1abc8f010fd26c0111909b3d600be509fbbb66
 // @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670

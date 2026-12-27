@@ -2903,13 +2903,13 @@ _packed_op:
 						addr.near @a1, ext.ext_mn_fmul
 						addr.near @a2, _mulps
 					when defs.INTR_VEC_MIN then
-						addr.near @a1, a64_simd.m_fmin
-						addr.near @a2, x86_simd.s_minps
+						addr @a1, a64_simd.m_fmin
+						addr @a2, x86_simd.s_minps
 					when defs.INTR_VEC_MAX then
-						addr.near @a1, a64_simd.m_fmax
-						addr.near @a2, x86_simd.s_maxps
+						addr @a1, a64_simd.m_fmax
+						addr @a2, x86_simd.s_maxps
 					when defs.OP_DIV then
-						addr.near @a1, ext.ext_mn_fdiv
+						addr @a1, ext.ext_mn_fdiv
 						addr.near @a2, _divps
 					else
 						goto .bad
@@ -2917,31 +2917,31 @@ _packed_op:
 			else
 				match tmp
 					when defs.OP_ADD then
-						addr.near @a1, ext.ext_mn_add
+						addr @a1, ext.ext_mn_add
 						addr.near @a2, _paddd
 					when defs.OP_SUB then
-						addr.near @a1, ext.ext_mn_sub
+						addr @a1, ext.ext_mn_sub
 						addr.near @a2, _psubd
 					when defs.OP_MUL then
-						addr.near @a1, ext.ext_mn_mul
-						addr.near @a2, x86_simd.s_pmulld
+						addr @a1, ext.ext_mn_mul
+						addr @a2, x86_simd.s_pmulld
 					when defs.INTR_VEC_MIN then
-						addr.near @a1, a64_simd.m_umin
-						addr.near @a2, x86_simd.s_pminud
+						addr @a1, a64_simd.m_umin
+						addr @a2, x86_simd.s_pminud
 						if other == defs.TY_ID_I32 then
-							addr.near @a1, a64_simd.m_smin
-							addr.near @a2, x86_simd.s_pminsd
+							addr @a1, a64_simd.m_smin
+							addr @a2, x86_simd.s_pminsd
 						end
 					when defs.INTR_VEC_MAX then
-						addr.near @a1, a64_simd.m_umax
-						addr.near @a2, x86_simd.s_pmaxud
+						addr @a1, a64_simd.m_umax
+						addr @a2, x86_simd.s_pmaxud
 						if other == defs.TY_ID_I32 then
-							addr.near @a1, a64_simd.m_smax
-							addr.near @a2, x86_simd.s_pmaxsd
+							addr @a1, a64_simd.m_smax
+							addr @a2, x86_simd.s_pmaxsd
 						end
 					when defs.OP_BITAND then
 						arrangement = a64_enc.ARR_16B
-						addr.near @a1, ext.ext_mn_and
+						addr @a1, ext.ext_mn_and
 						addr.near @a2, _pand
 					when defs.OP_BITOR then
 						arrangement = a64_enc.ARR_16B

@@ -166,7 +166,7 @@ _classify_x64:
 			op1 = op0
 			op1 += x86_enc.XO_SIZE
 			a0 = mem64[t0 + x86_enc.XI_MNEM]
-			addr.near @a1, advise.m_mov
+			addr @a1, advise.m_mov
 			invoke sys.streq
 			if r0 == 0 then
 				goto .other
@@ -280,7 +280,7 @@ _classify_a64:
 			end
 			mem64[stack + frame.rnum] = t0
 			a0 = mn
-			addr.near @a1, advise.m_mov
+			addr @a1, advise.m_mov
 			invoke sys.streq
 			if r0 ~= 0 then
 				t0:32 = mem16[op1 + a64_enc.AO_KIND]
@@ -301,7 +301,7 @@ _classify_a64:
 				goto .other
 			end
 			a0 = mn
-			addr.near @a1, advise.m_str
+			addr @a1, advise.m_str
 			invoke sys.streq
 			if r0 ~= 0 then
 				a0 = st
@@ -316,7 +316,7 @@ _classify_a64:
 				goto .other
 			end
 			a0 = mn
-			addr.near @a1, advise.m_ldr
+			addr @a1, advise.m_ldr
 			invoke sys.streq
 			if r0 ~= 0 then
 				a0 = st

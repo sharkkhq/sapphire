@@ -196,7 +196,7 @@ else
 	contract append
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 		stack_max 160
 		stack_net 0
 	end
@@ -214,7 +214,7 @@ else
 	contract read_into
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 		stack_max 192
 		stack_net 0
 	end
@@ -223,7 +223,7 @@ else
 	contract read_record
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0, abi.ret1
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 		stack_max 288
 		stack_net 0
 	end
@@ -232,7 +232,7 @@ else
 	contract read_at
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 		stack_max 304
 		stack_net 0
 	end
@@ -241,7 +241,7 @@ else
 	contract recover
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
-		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 		stack_max 288
 		stack_net 0
 	end

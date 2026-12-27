@@ -57,7 +57,7 @@ if_arch aarch64
 	contract dev_close
 		inputs    x0
 		outputs   x0
-		clobbers  x1..x9, flags
+		clobbers  x1..x10, flags
 		stack_max 48
 		stack_net 0
 	end
@@ -73,7 +73,7 @@ if_arch aarch64
 	contract slab_free
 		inputs    x0, x1
 		outputs   x0
-		clobbers  x1..x9, flags
+		clobbers  x1..x10, flags
 		stack_max 80
 		stack_net 0
 	end

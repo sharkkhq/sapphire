@@ -4837,43 +4837,43 @@ first_missing_feat_name:
 		t = m
 		t &= sapphire.CPU_FEAT_SHANI
 		if t ~= 0 then
-			addr.near @res, core_decl.kf_shani
+			addr @res, core_decl.kf_shani
 			ret
 		end
 		t = m
 		t &= sapphire.CPU_FEAT_FMA3
 		if t ~= 0 then
-			addr.near @res, core_decl.kf_fma3
+			addr @res, core_decl.kf_fma3
 			ret
 		end
 		t = m
 		t &= sapphire.CPU_FEAT_AVX2
 		if t ~= 0 then
-			addr.near @res, core_decl.kf_avx2
+			addr @res, core_decl.kf_avx2
 			ret
 		end
 		t = m
 		t &= sapphire.CPU_FEAT_AVX
 		if t ~= 0 then
-			addr.near @res, core_decl.kf_avx
+			addr @res, core_decl.kf_avx
 			ret
 		end
 		t = m
 		t &= sapphire.CPU_FEAT_SSE41
 		if t ~= 0 then
-			addr.near @res, core_decl.kf_sse41
+			addr @res, core_decl.kf_sse41
 			ret
 		end
 		t = m
 		t &= sapphire.CPU_FEAT_SSE2
 		if t ~= 0 then
-			addr.near @res, core_decl.kf_sse2
+			addr @res, core_decl.kf_sse2
 			ret
 		end
 		t = m
 		t &= sapphire.CPU_FEAT_ASIMD
 		if t ~= 0 then
-			addr.near @res, core_decl.kf_asimd
+			addr @res, core_decl.kf_asimd
 			ret
 		end
 		addr.near @res, d_s_unk_f

@@ -51,7 +51,7 @@ if_arch aarch64
 	contract query_video_mem
 		inputs    x0, x1, x2, x3
 		outputs   x0
-		clobbers  x1..x5, x8, x9, flags
+		clobbers  x1..x5, x8..x10, flags
 		stack_max 48
 		stack_net 0
 	end
@@ -59,7 +59,7 @@ if_arch aarch64
 	contract query_clock
 		inputs    x0, x1, x2, x3
 		outputs   x0
-		clobbers  x1..x5, x8, x9, flags
+		clobbers  x1..x5, x8..x10, flags
 		stack_max 48
 		stack_net 0
 	end
@@ -75,7 +75,7 @@ if_arch aarch64
 	contract create_device
 		inputs    x0, x1
 		outputs   x0, x1
-		clobbers  x2..x5, x8, x9, flags
+		clobbers  x2..x5, x8..x10, flags
 		stack_max 96
 		stack_net 0
 	end
@@ -91,7 +91,7 @@ if_arch aarch64
 	contract create_paging_queue
 		inputs    x0, x1, x2
 		outputs   x0
-		clobbers  x1..x5, x8, x9, flags
+		clobbers  x1..x5, x8..x10, flags
 		stack_max 32
 		stack_net 0
 	end
@@ -123,7 +123,7 @@ if_arch aarch64
 	contract create_monitored_fence
 		inputs    x0, x1, x2, x3
 		outputs   x0
-		clobbers  x1..x5, x8, x9, flags
+		clobbers  x1..x5, x8..x10, flags
 		stack_max 48
 		stack_net 0
 	end
