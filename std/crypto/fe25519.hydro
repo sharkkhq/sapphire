@@ -16,24 +16,47 @@ const assert(offsetof(Fe25519, v) == 0)
 region text, align=16
 
 export function zero(out: *Fe25519)
-	local i: usize = 0
-	while i < 5 do out.v[i] = 0; i += 1 end
+	requires no_uadd_ovf(out as usize, 40)
+	writes out, 40
+	asm [=[
+		// prove: secret_mem abi.arg0
+	]=]
+	const for i in 0 ..< 5 do out.v[i] = 0 end
 end
 
 export function one(out: *Fe25519)
-	zero(out)
+	requires no_uadd_ovf(out as usize, 40)
+	writes out, 40
+	asm [=[
+		// prove: secret_mem abi.arg0
+	]=]
 	out.v[0] = 1
+	const for i in 1 ..< 5 do out.v[i] = 0 end
 end
 
 export function copy(out: *Fe25519, a: *const Fe25519)
-	local x: [5]u64
-	local i: usize = 0
-	while i < 5 do x[i] = a.v[i]; i += 1 end
-	i = 0
-	while i < 5 do out.v[i] = x[i]; i += 1 end
+	requires no_uadd_ovf(out as usize, 40)
+	requires no_uadd_ovf(a as usize, 40)
+	writes out, 40
+	reads a, 40
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
+	if (out as usize) < (a as usize) then
+		const for i in 0 ..< 5 do out.v[i] = a.v[i] end
+	else
+		const for i in 0 ..< 5 do out.v[4 - i] = a.v[4 - i] end
+	end
 end
 
 export function from_bytes(out: *Fe25519, in32: *const u8)
+	requires no_uadd_ovf(out as usize, 40)
+	requires no_uadd_ovf(in32 as usize, 32)
+	writes out, 40
+	reads in32, 32
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
 	local p = in32 as *const u64
 	local a = p[0]
 	local b = p[1]
@@ -47,145 +70,235 @@ export function from_bytes(out: *Fe25519, in32: *const u8)
 end
 
 export function to_bytes(out32: *u8, a: *const Fe25519)
-	local t: [5]u64
-	local i: usize = 0
-	while i < 5 do t[i] = a.v[i]; i += 1 end
-	local carry: u64 = t[0] >> 51; t[0] &= FE25519_MASK51; t[1] += carry
-	carry = t[1] >> 51; t[1] &= FE25519_MASK51; t[2] += carry
-	carry = t[2] >> 51; t[2] &= FE25519_MASK51; t[3] += carry
-	carry = t[3] >> 51; t[3] &= FE25519_MASK51; t[4] += carry
-	carry = t[4] >> 51; t[4] &= FE25519_MASK51; t[0] += carry * 19
-	carry = t[0] >> 51; t[0] &= FE25519_MASK51; t[1] += carry
-	carry = t[1] >> 51; t[1] &= FE25519_MASK51; t[2] += carry
-	carry = t[2] >> 51; t[2] &= FE25519_MASK51; t[3] += carry
-	carry = t[3] >> 51; t[3] &= FE25519_MASK51; t[4] += carry
-	carry = t[4] >> 51; t[4] &= FE25519_MASK51; t[0] += carry * 19
-	local q = (t[0] + 19) >> 51
-	q = (t[1] + q) >> 51
-	q = (t[2] + q) >> 51
-	q = (t[3] + q) >> 51
-	q = (t[4] + q) >> 51
+	requires no_uadd_ovf(out32 as usize, 32)
+	requires no_uadd_ovf(a as usize, 40)
+	writes out32, 32
+	reads a, 40
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
+	local limb0 = a.v[0]
+	local limb1 = a.v[1]
+	local limb2 = a.v[2]
+	local limb3 = a.v[3]
+	local limb4 = a.v[4]
+	local carry: u64 = limb0 >> 51; limb0 &= FE25519_MASK51; limb1 += carry
+	carry = limb1 >> 51; limb1 &= FE25519_MASK51; limb2 += carry
+	carry = limb2 >> 51; limb2 &= FE25519_MASK51; limb3 += carry
+	carry = limb3 >> 51; limb3 &= FE25519_MASK51; limb4 += carry
+	carry = limb4 >> 51; limb4 &= FE25519_MASK51; limb0 += carry * 19
+	carry = limb0 >> 51; limb0 &= FE25519_MASK51; limb1 += carry
+	carry = limb1 >> 51; limb1 &= FE25519_MASK51; limb2 += carry
+	carry = limb2 >> 51; limb2 &= FE25519_MASK51; limb3 += carry
+	carry = limb3 >> 51; limb3 &= FE25519_MASK51; limb4 += carry
+	carry = limb4 >> 51; limb4 &= FE25519_MASK51; limb0 += carry * 19
+	local q = (limb0 + 19) >> 51
+	q = (limb1 + q) >> 51
+	q = (limb2 + q) >> 51
+	q = (limb3 + q) >> 51
+	q = (limb4 + q) >> 51
 	local mask = 0 - q
-	t[0] += 19 & mask
-	carry = t[0] >> 51; t[0] &= FE25519_MASK51
-	local j: usize = 1
-	while j < 5 do
-		t[j] += carry; carry = t[j] >> 51; t[j] &= FE25519_MASK51; j += 1
-	end
+	limb0 += 19 & mask
+	carry = limb0 >> 51; limb0 &= FE25519_MASK51
+	limb1 += carry; carry = limb1 >> 51; limb1 &= FE25519_MASK51
+	limb2 += carry; carry = limb2 >> 51; limb2 &= FE25519_MASK51
+	limb3 += carry; carry = limb3 >> 51; limb3 &= FE25519_MASK51
+	limb4 += carry; carry = limb4 >> 51; limb4 &= FE25519_MASK51
 	local p = out32 as *u64
-	p[0] = t[0] | (t[1] << 51)
-	p[1] = (t[1] >> 13) | (t[2] << 38)
-	p[2] = (t[2] >> 26) | (t[3] << 25)
-	p[3] = (t[3] >> 39) | (t[4] << 12)
+	p[0] = limb0 | (limb1 << 51)
+	p[1] = (limb1 >> 13) | (limb2 << 38)
+	p[2] = (limb2 >> 26) | (limb3 << 25)
+	p[3] = (limb3 >> 39) | (limb4 << 12)
 end
 
 export function add(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
-	local t: [5]u64
-	local i: usize = 0
-	while i < 5 do t[i] = a.v[i] + b.v[i]; i += 1 end
-	local carry: u64 = 0
-	i = 0
-	while i < 4 do
-		carry = t[i] >> 51; t[i] &= FE25519_MASK51; t[i + 1] += carry; i += 1
-	end
-	carry = t[4] >> 51; t[4] &= FE25519_MASK51; t[0] += carry * 19
-	i = 0
-	while i < 5 do out.v[i] = t[i]; i += 1 end
+	requires no_uadd_ovf(out as usize, 40)
+	requires no_uadd_ovf(a as usize, 40)
+	requires no_uadd_ovf(b as usize, 40)
+	writes out, 40
+	reads a, 40
+	reads b, 40
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+	]=]
+	local dst = out as *u64
+	local limb0 = a.v[0] + b.v[0]
+	local limb1 = a.v[1] + b.v[1] + (limb0 >> 51)
+	local limb2 = a.v[2] + b.v[2] + (limb1 >> 51)
+	local limb3 = a.v[3] + b.v[3] + (limb2 >> 51)
+	local limb4 = a.v[4] + b.v[4] + (limb3 >> 51)
+	dst[0] = (limb0 & FE25519_MASK51) + (limb4 >> 51) * 19
+	dst[1] = limb1 & FE25519_MASK51
+	dst[2] = limb2 & FE25519_MASK51
+	dst[3] = limb3 & FE25519_MASK51
+	dst[4] = limb4 & FE25519_MASK51
 end
 
 export function sub(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
-	local t: [5]u64
-	local i: usize = 0
-	while i < 5 do
-		local bias = FE25519_BIAS1
-		if i == 0 then bias = FE25519_BIAS0 end
-		t[i] = a.v[i] + bias - b.v[i]
-		i += 1
-	end
-	local carry: u64 = 0
-	i = 0
-	while i < 4 do carry = t[i] >> 51; t[i] &= FE25519_MASK51; t[i + 1] += carry; i += 1 end
-	carry = t[4] >> 51; t[4] &= FE25519_MASK51; t[0] += carry * 19
-	i = 0
-	while i < 5 do out.v[i] = t[i]; i += 1 end
+	requires no_uadd_ovf(out as usize, 40)
+	requires no_uadd_ovf(a as usize, 40)
+	requires no_uadd_ovf(b as usize, 40)
+	writes out, 40
+	reads a, 40
+	reads b, 40
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+	]=]
+	local dst = out as *u64
+	local limb0 = a.v[0] + FE25519_BIAS0 - b.v[0]
+	local limb1 = a.v[1] + FE25519_BIAS1 - b.v[1] + (limb0 >> 51)
+	local limb2 = a.v[2] + FE25519_BIAS1 - b.v[2] + (limb1 >> 51)
+	local limb3 = a.v[3] + FE25519_BIAS1 - b.v[3] + (limb2 >> 51)
+	local limb4 = a.v[4] + FE25519_BIAS1 - b.v[4] + (limb3 >> 51)
+	dst[0] = (limb0 & FE25519_MASK51) + (limb4 >> 51) * 19
+	dst[1] = limb1 & FE25519_MASK51
+	dst[2] = limb2 & FE25519_MASK51
+	dst[3] = limb3 & FE25519_MASK51
+	dst[4] = limb4 & FE25519_MASK51
 end
 
 export function neg(out: *Fe25519, a: *const Fe25519)
-	local z: Fe25519
-	zero(&z)
-	sub(out, &z, a)
+	requires no_uadd_ovf(out as usize, 40)
+	requires no_uadd_ovf(a as usize, 40)
+	writes out, 40
+	reads a, 40
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
+	local dst = out as *u64
+	local limb0 = FE25519_BIAS0 - a.v[0]
+	local limb1 = FE25519_BIAS1 - a.v[1] + (limb0 >> 51)
+	local limb2 = FE25519_BIAS1 - a.v[2] + (limb1 >> 51)
+	local limb3 = FE25519_BIAS1 - a.v[3] + (limb2 >> 51)
+	local limb4 = FE25519_BIAS1 - a.v[4] + (limb3 >> 51)
+	dst[0] = (limb0 & FE25519_MASK51) + (limb4 >> 51) * 19
+	dst[1] = limb1 & FE25519_MASK51
+	dst[2] = limb2 & FE25519_MASK51
+	dst[3] = limb3 & FE25519_MASK51
+	dst[4] = limb4 & FE25519_MASK51
 end
 
 export function mul(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
-	local x: [5]u64
-	local y: [5]u64
-	local r: [5]u64
-	local i: usize = 0
-	while i < 5 do x[i] = a.v[i]; y[i] = b.v[i]; i += 1 end
-	local carry: u64 = 0
-	local k: usize = 0
-	while k < 5 do
-		local lo = carry
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+	]=]
+	// Stage one operand so both halves of each product stay in registers.
+	local left: Fe25519
+	const for i in 0 ..< 5 do left.v[i] = a.v[i] end
+	local temp: Fe25519
+	local lo: u64 = 0
+	const for k in 0 ..< 5 do
 		local hi: u64 = 0
-		local j: usize = 0
-		while j < 5 do
-			local q = (k + 5 - j) % 5
-			local v = y[q]
-			if q > k then v *= 19 end
-			local pl, ph = mul_wide_u64(x[j], v)
-			local old = lo
+		const for j in 0 ..< 5 do
+			local v = b.v[(k + 5 - j) % 5]
+			const if j > k then v *= 19 end
+			local pl, ph = mul_wide_u64(left.v[j], v)
+			hi += ph
 			lo += pl
-			local c = (lo < old) as u64
-			hi += ph + c
-			j += 1
+			hi += (lo < pl) as u64
 		end
-		r[k] = lo & FE25519_MASK51
-		carry = (lo >> 51) | (hi << 13)
-		k += 1
+		temp.v[k] = lo & FE25519_MASK51
+		lo >>= 51
+		hi <<= 13
+		lo |= hi
 	end
-	r[0] += carry * 19
-	carry = r[0] >> 51
-	r[0] &= FE25519_MASK51
-	r[1] += carry
-	i = 0
-	while i < 5 do out.v[i] = r[i]; i += 1 end
+	lo *= 19
+	temp.v[0] += lo
+	local carry = temp.v[0] >> 51
+	temp.v[0] &= FE25519_MASK51
+	temp.v[1] += carry
+	local dst = out as *u64
+	const for i in 0 ..< 5 do dst[i] = temp.v[i] end
 end
 
 export function square(out: *Fe25519, a: *const Fe25519)
-	mul(out, a, a)
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
+	local temp: Fe25519
+	local lo: u64 = 0
+	const for k in 0 ..< 5 do
+		local hi: u64 = 0
+		const for j in 0 ..< 5 do
+			// Count each off-diagonal product once, with twice its weight.
+			const if j <= (k + 5 - j) % 5 then
+				local v = a.v[(k + 5 - j) % 5]
+				const if j > k then v *= 19 end
+				const if j < (k + 5 - j) % 5 then v <<= 1 end
+				local pl, ph = mul_wide_u64(a.v[j], v)
+				hi += ph
+				lo += pl
+				hi += (lo < pl) as u64
+			end
+		end
+		temp.v[k] = lo & FE25519_MASK51
+		lo >>= 51
+		hi <<= 13
+		lo |= hi
+	end
+	lo *= 19
+	temp.v[0] += lo
+	local carry = temp.v[0] >> 51
+	temp.v[0] &= FE25519_MASK51
+	temp.v[1] += carry
+	local dst = out as *u64
+	const for i in 0 ..< 5 do dst[i] = temp.v[i] end
 end
 
 export function mul_a24(out: *Fe25519, a: *const Fe25519)
-	local t: [5]u64
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
+	local temp: Fe25519
 	local carry: u64 = 0
-	local i: usize = 0
-	while i < 5 do
+	const for i in 0 ..< 5 do
 		local lo, hi = mul_wide_u64(a.v[i], FE25519_A24)
 		local v = lo + carry
 		hi += (v < lo) as u64
-		t[i] = v & FE25519_MASK51
-		carry = (v >> 51) | (hi << 13)
-		i += 1
+		temp.v[i] = v & FE25519_MASK51
+		carry = v >> 51
+		hi <<= 13
+		carry |= hi
 	end
-	t[0] += carry * 19
-	carry = t[0] >> 51; t[0] &= FE25519_MASK51; t[1] += carry
-	i = 0
-	while i < 5 do out.v[i] = t[i]; i += 1 end
+	carry *= 19
+	temp.v[0] += carry
+	carry = temp.v[0] >> 51; temp.v[0] &= FE25519_MASK51; temp.v[1] += carry
+	local dst = out as *u64
+	const for i in 0 ..< 5 do dst[i] = temp.v[i] end
 end
 
 export function cswap(a: *Fe25519, b: *Fe25519, swap: u64)
+	requires no_uadd_ovf(a as usize, 40)
+	requires no_uadd_ovf(b as usize, 40)
+	writes a, 40
+	writes b, 40
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+		// prove: secret abi.arg2
+	]=]
 	local mask = 0 - (swap & 1)
-	local i: usize = 0
-	while i < 5 do
-		local x = (a.v[i] ^ b.v[i]) & mask
-		a.v[i] ^= x; b.v[i] ^= x; i += 1
+	local left = a as *u64
+	local right = b as *u64
+	const for i in 0 ..< 5 do
+		local x = left[i]
+		local y = right[i]
+		local diff = (x ^ y) & mask
+		left[i] = x ^ diff
+		right[i] = y ^ diff
 	end
 end
 
 export function cmov(dst: *Fe25519, src: *const Fe25519, cond: u64)
+	requires no_uadd_ovf(dst as usize, 40)
+	requires no_uadd_ovf(src as usize, 40)
+	writes dst, 40
+	reads src, 40
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+		// prove: secret abi.arg2
+	]=]
 	local mask = 0 - (cond & 1)
-	local i: usize = 0
-	while i < 5 do dst.v[i] ^= (dst.v[i] ^ src.v[i]) & mask; i += 1 end
+	const for i in 0 ..< 5 do dst.v[i] ^= (dst.v[i] ^ src.v[i]) & mask end
 end
 
 export function square_n(out: *Fe25519, a: *const Fe25519, n: u64)

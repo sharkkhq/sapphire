@@ -80,6 +80,26 @@ p256_one:
 ]=]
 end
 
+asm [=[
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+// hydro: function fp_add(out: *U256, a: *const U256, b: *const U256)
+contract fp_add
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+// hydro: function fp_sub(out: *U256, a: *const U256, b: *const U256)
+contract fp_sub
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+]=]
+
 region text, align=16
 
 function table_p256_p(): *const u64
@@ -147,115 +167,165 @@ function table_p256_n_r2(): *const u64
 end
 
 export function u256_zero(out: *U256)
-	local i: usize = 0
-	while i < 4 do out.v[i] = 0; i += 1 end
+	asm [=[
+		// prove: secret_mem abi.arg0
+	]=]
+	const for i in 0 ..< 4 do out.v[i] = 0 end
 end
 
 export function u256_copy(out: *U256, a: *const U256)
-	local t: [4]u64
-	local i: usize = 0
-	while i < 4 do t[i] = a.v[i]; i += 1 end
-	i = 0
-	while i < 4 do out.v[i] = t[i]; i += 1 end
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
+	if (out as usize) < (a as usize) then
+		const for i in 0 ..< 4 do out.v[i] = a.v[i] end
+	else
+		const for i in 0 ..< 4 do out.v[3 - i] = a.v[3 - i] end
+	end
 end
 
 export function u256_is_zero(a: *const U256): bool
+	asm [=[
+		// prove: secret_mem abi.arg0
+	]=]
 	local x: u64 = 0
-	local i: usize = 0
-	while i < 4 do x |= a.v[i]; i += 1 end
+	const for i in 0 ..< 4 do x |= a.v[i] end
 	return ((x | (0 - x)) >> 63) == 0
 end
 
 export function u256_cmp_lt(a: *const U256, b: *const U256): bool
-	local i: usize = 4
-	local result: u64 = 0
-	local known: u64 = 0
-	while i > 0 do
-		i -= 1
-		local eq = (a.v[i] == b.v[i]) as u64
-		local lt = (a.v[i] < b.v[i]) as u64
-		result = (result & known) | (lt & (0 - (1 - known)))
-		known |= 1 - eq
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
+	local borrow: u64 = 0
+	const for i in 0 ..< 4 do
+		local x = a.v[i]
+		local y = b.v[i]
+		local diff = x - y
+		local underflow = (x < y) as u64
+		borrow = (diff < borrow) as u64
+		borrow |= underflow
 	end
-	return result ~= 0
+	return borrow ~= 0
 end
 
 export function u256_eq(a: *const U256, b: *const U256): bool
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
 	local x: u64 = 0
-	local i: usize = 0
-	while i < 4 do x |= a.v[i] ^ b.v[i]; i += 1 end
+	const for i in 0 ..< 4 do x |= a.v[i] ^ b.v[i] end
 	return ((x | (0 - x)) >> 63) == 0
 end
 
 export function u256_cswap(a: *U256, b: *U256, cond: u64)
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+		// prove: secret abi.arg2
+	]=]
 	local mask = 0 - (cond & 1)
-	local i: usize = 0
-	while i < 4 do
-		local x = (a.v[i] ^ b.v[i]) & mask
-		a.v[i] ^= x; b.v[i] ^= x; i += 1
+	local left = a as *u64
+	local right = b as *u64
+	const for i in 0 ..< 4 do
+		local x = left[i]
+		local y = right[i]
+		local diff = (x ^ y) & mask
+		left[i] = x ^ diff
+		right[i] = y ^ diff
 	end
 end
 
 export function u256_from_be(out: *U256, in_bytes: *const u8)
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
 	local p = in_bytes as *const u64
-	local i: usize = 0
-	while i < 4 do out.v[i] = bswap64(p[4 - 1 - i]); i += 1 end
+	const for i in 0 ..< 4 do out.v[i] = bswap64(p[4 - 1 - i]) end
 end
 
 export function u256_to_be(out: *u8, a: *const U256)
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
 	local p = out as *u64
-	local i: usize = 0
-	while i < 4 do p[i] = bswap64(a.v[4 - 1 - i]); i += 1 end
+	const for i in 0 ..< 4 do p[i] = bswap64(a.v[4 - 1 - i]) end
 end
 
+// Half-limb arithmetic keeps the carry or borrow in the high word.
 export function u256_mod_add(out: *U256, a: *const U256, b: *const U256, m: *const U256)
-	local t: [5]u64
-		local carry: u64 = 0
-		local i: usize = 0
-		while i < 4 do
-			local x = a.v[i] + b.v[i]
-			local c = (x < a.v[i]) as u64
-			local y = x + carry
-			c += (y < x) as u64
-			t[i] = y; carry = c; i += 1
-		end
-		t[4] = carry
-		local d: [5]u64
-		carry = 0
-		i = 0
-		while i < 4 do
-			local x = t[i] - m.v[i]
-			local c = (t[i] < m.v[i]) as u64
-			local y = x - carry
-			c += (x < carry) as u64
-			d[i] = y; carry = c; i += 1
-		end
-		d[4] = t[4] - carry
-		local mask = 0 - (t[4] | (1 - carry))
-		i = 0
-		while i < 4 do out.v[i] = (t[i] & ~mask) | (d[i] & mask); i += 1 end
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	]=]
+	local limbs: U256
+	local carry: u64 = 0
+	const for i in 0 ..< 8 do
+		local left = a as *const u32
+		local x = left[i] as u64
+		local right = b as *const u32
+		local y = right[i] as u64
+		x += y
+		x += carry
+		carry = x >> 32
+		local target = &limbs as *u32
+		target[i] = x as u32
+	end
+	local temp: U256
+	local borrow: u64 = 0
+	const for i in 0 ..< 8 do
+		local left = &limbs as *const u32
+		local x = left[i] as u64
+		local right = m as *const u32
+		local y = right[i] as u64
+		x -= y
+		x -= borrow
+		borrow = x >> 63
+		local target = &temp as *u32
+		target[i] = x as u32
+	end
+	local dst = out as *u64
+	local mask = 1 - carry
+	mask &= borrow
+	mask = 0 - mask
+	const for i in 0 ..< 4 do
+		local x = limbs.v[i]
+		local y = temp.v[i]
+		local delta = (x ^ y) & mask
+		y ^= delta
+		dst[i] = y
+	end
 end
 
 export function u256_mod_sub(out: *U256, a: *const U256, b: *const U256, m: *const U256)
-	local d: [4]u64
-		local carry: u64 = 0
-		local i: usize = 0
-		while i < 4 do
-			local x = a.v[i] - b.v[i]
-			local c = (a.v[i] < b.v[i]) as u64
-			local y = x - carry
-			c += (x < carry) as u64
-			d[i] = y; carry = c; i += 1
-		end
-		local mask = 0 - carry
-		carry = 0; i = 0
-		while i < 4 do
-			local x = d[i] + (m.v[i] & mask)
-			local c = (x < d[i]) as u64
-			local y = x + carry
-			c += (y < x) as u64
-			out.v[i] = y; carry = c; i += 1
-		end
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	]=]
+	local temp: U256
+	local borrow: u64 = 0
+	const for i in 0 ..< 8 do
+		local left = a as *const u32
+		local x = left[i] as u64
+		local right = b as *const u32
+		local y = right[i] as u64
+		x -= y
+		x -= borrow
+		borrow = x >> 63
+		local target = &temp as *u32
+		target[i] = x as u32
+	end
+	local mask = 0 - borrow
+	local carry: u64 = 0
+	const for i in 0 ..< 8 do
+		local left = &temp as *const u32
+		local x = left[i] as u64
+		local right = m as *const u32
+		local y = right[i] as u64
+		y &= mask
+		x += y
+		x += carry
+		carry = x >> 32
+		local target = out as *u32
+		target[i] = x as u32
+	end
 end
 
 export function u256_mod_neg(out: *U256, a: *const U256, m: *const U256)
@@ -265,9 +335,31 @@ export function u256_mod_neg(out: *U256, a: *const U256, m: *const U256)
 end
 
 export function u256_reduce_once(out: *U256, a: *const U256, m: *const U256)
-	local z: U256
-	u256_zero(&z)
-	u256_mod_add(out, a, &z, m)
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+	]=]
+	local temp: U256
+	local borrow: u64 = 0
+	const for i in 0 ..< 8 do
+		local left = a as *const u32
+		local x = left[i] as u64
+		local right = m as *const u32
+		local y = right[i] as u64
+		x -= y
+		x -= borrow
+		borrow = x >> 63
+		local target = &temp as *u32
+		target[i] = x as u32
+	end
+	local dst = out as *u64
+	local mask = 0 - borrow
+	const for i in 0 ..< 4 do
+		local x = a.v[i]
+		local y = temp.v[i]
+		local delta = (x ^ y) & mask
+		y ^= delta
+		dst[i] = y
+	end
 end
 
 export function u256_mont_mul(out: *U256, a: *const U256, b: *const U256, ctx: *const u64)
@@ -335,13 +427,27 @@ export function u256_mont_pow(out: *U256, base: *const U256, exp: *const U256, c
 		u256_copy(out, &r)
 end
 
-export function fp_add(out: *U256, a: *const U256, b: *const U256)
-	u256_mod_add(out, a, b, table_p256_p() as *const U256)
-end
+extern "asm" function fp_add(out: *U256, a: *const U256, b: *const U256)
+asm [=[
+align 4
+fp_add:
+	do
+		let modulus @ abi.arg3
+		addr @modulus, p256_p
+		tail_invoke u256_mod_add
+	end
+]=]
 
-export function fp_sub(out: *U256, a: *const U256, b: *const U256)
-	u256_mod_sub(out, a, b, table_p256_p() as *const U256)
-end
+extern "asm" function fp_sub(out: *U256, a: *const U256, b: *const U256)
+asm [=[
+align 4
+fp_sub:
+	do
+		let modulus @ abi.arg3
+		addr @modulus, p256_p
+		tail_invoke u256_mod_sub
+	end
+]=]
 
 export function fp_mul(out: *U256, a: *const U256, b: *const U256)
 	u256_mont_mul(out, a, b, table_p256_p())
@@ -376,9 +482,20 @@ function point_set_inf(out: *P256Point)
 end
 
 export function point_cswap(p: *P256Point, q: *P256Point, cond: u64)
-	u256_cswap(&p.x, &q.x, cond)
-	u256_cswap(&p.y, &q.y, cond)
-	u256_cswap(&p.z, &q.z, cond)
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+		// prove: secret abi.arg2
+	]=]
+	local mask = 0 - (cond & 1)
+	local left = p as *u64
+	local right = q as *u64
+	const for i in 0 ..< 12 do
+		local x = left[i]
+		local y = right[i]
+		local diff = (x ^ y) & mask
+		left[i] = x ^ diff
+		right[i] = y ^ diff
+	end
 end
 
 export function point_add(out: *P256Point, p: *const P256Point, q: *const P256Point)

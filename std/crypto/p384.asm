@@ -78,6 +78,25 @@ p384_one:
 
 end
 
+
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+// hydro: function fp_add(out: *U384, a: *const U384, b: *const U384)
+contract fp_add
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+// hydro: function fp_sub(out: *U384, a: *const U384, b: *const U384)
+contract fp_sub
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
 if_arch x86
 	contract table_p384_p
 		inputs    none
@@ -482,38 +501,6 @@ else
 		stack_net 0
 	end
 end
-// hydro: function fp_add(out: *U384, a: *const U384, b: *const U384)
-if_arch x86
-	contract fp_add
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   none
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract fp_add
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   none
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
-// hydro: function fp_sub(out: *U384, a: *const U384, b: *const U384)
-if_arch x86
-	contract fp_sub
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   none
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract fp_sub
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   none
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
 // hydro: function fp_mul(out: *U384, a: *const U384, b: *const U384)
 if_arch x86
 	contract fp_mul
@@ -770,8 +757,8 @@ else
 	end
 end
 region text, align=16
-// @hydro-local table_p384_p p usize p384.hydro 85 1 0 0 8 6
-// @loc p384.hydro:84
+// @hydro-local table_p384_p p usize p384.hydro 105 1 0 0 8 6
+// @loc p384.hydro:104
 align 4
 table_p384_p:
 	do
@@ -780,16 +767,16 @@ table_p384_p:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc p384.hydro:85
+			// @loc p384.hydro:105
 			r_s0 = 0
-			// @loc p384.hydro:86
+			// @loc p384.hydro:106
 			do
 				let t @ abi.ret0
 				addr @t, p384_p
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc p384.hydro:87
+		// @loc p384.hydro:107
 		t0 := r_s0
 		r0 := t0
 		.L0:
@@ -797,8 +784,8 @@ table_p384_p:
 		ret
 	end
 
-// @hydro-local table_p384_p_m2 p usize p384.hydro 91 1 0 0 8 6
-// @loc p384.hydro:90
+// @hydro-local table_p384_p_m2 p usize p384.hydro 111 1 0 0 8 6
+// @loc p384.hydro:110
 align 4
 table_p384_p_m2:
 	do
@@ -807,16 +794,16 @@ table_p384_p_m2:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc p384.hydro:91
+			// @loc p384.hydro:111
 			r_s0 = 0
-			// @loc p384.hydro:92
+			// @loc p384.hydro:112
 			do
 				let t @ abi.ret0
 				addr @t, p384_p_m2
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc p384.hydro:93
+		// @loc p384.hydro:113
 		t0 := r_s0
 		r0 := t0
 		.L1:
@@ -824,8 +811,8 @@ table_p384_p_m2:
 		ret
 	end
 
-// @hydro-local table_p384_b_mont p usize p384.hydro 97 1 0 0 8 6
-// @loc p384.hydro:96
+// @hydro-local table_p384_b_mont p usize p384.hydro 117 1 0 0 8 6
+// @loc p384.hydro:116
 align 4
 table_p384_b_mont:
 	do
@@ -834,16 +821,16 @@ table_p384_b_mont:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc p384.hydro:97
+			// @loc p384.hydro:117
 			r_s0 = 0
-			// @loc p384.hydro:98
+			// @loc p384.hydro:118
 			do
 				let t @ abi.ret0
 				addr @t, p384_b_mont
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc p384.hydro:99
+		// @loc p384.hydro:119
 		t0 := r_s0
 		r0 := t0
 		.L2:
@@ -851,8 +838,8 @@ table_p384_b_mont:
 		ret
 	end
 
-// @hydro-local table_p384_gx_mont p usize p384.hydro 103 1 0 0 8 6
-// @loc p384.hydro:102
+// @hydro-local table_p384_gx_mont p usize p384.hydro 123 1 0 0 8 6
+// @loc p384.hydro:122
 align 4
 table_p384_gx_mont:
 	do
@@ -861,16 +848,16 @@ table_p384_gx_mont:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc p384.hydro:103
+			// @loc p384.hydro:123
 			r_s0 = 0
-			// @loc p384.hydro:104
+			// @loc p384.hydro:124
 			do
 				let t @ abi.ret0
 				addr @t, p384_gx_mont
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc p384.hydro:105
+		// @loc p384.hydro:125
 		t0 := r_s0
 		r0 := t0
 		.L3:
@@ -878,8 +865,8 @@ table_p384_gx_mont:
 		ret
 	end
 
-// @hydro-local table_p384_gy_mont p usize p384.hydro 109 1 0 0 8 6
-// @loc p384.hydro:108
+// @hydro-local table_p384_gy_mont p usize p384.hydro 129 1 0 0 8 6
+// @loc p384.hydro:128
 align 4
 table_p384_gy_mont:
 	do
@@ -888,16 +875,16 @@ table_p384_gy_mont:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc p384.hydro:109
+			// @loc p384.hydro:129
 			r_s0 = 0
-			// @loc p384.hydro:110
+			// @loc p384.hydro:130
 			do
 				let t @ abi.ret0
 				addr @t, p384_gy_mont
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc p384.hydro:111
+		// @loc p384.hydro:131
 		t0 := r_s0
 		r0 := t0
 		.L4:
@@ -905,8 +892,8 @@ table_p384_gy_mont:
 		ret
 	end
 
-// @hydro-local table_p384_n p usize p384.hydro 115 1 0 0 8 6
-// @loc p384.hydro:114
+// @hydro-local table_p384_n p usize p384.hydro 135 1 0 0 8 6
+// @loc p384.hydro:134
 align 4
 table_p384_n:
 	do
@@ -915,16 +902,16 @@ table_p384_n:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc p384.hydro:115
+			// @loc p384.hydro:135
 			r_s0 = 0
-			// @loc p384.hydro:116
+			// @loc p384.hydro:136
 			do
 				let t @ abi.ret0
 				addr @t, p384_n
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc p384.hydro:117
+		// @loc p384.hydro:137
 		t0 := r_s0
 		r0 := t0
 		.L5:
@@ -932,8 +919,8 @@ table_p384_n:
 		ret
 	end
 
-// @hydro-local table_p384_n_m2 p usize p384.hydro 121 1 0 0 8 6
-// @loc p384.hydro:120
+// @hydro-local table_p384_n_m2 p usize p384.hydro 141 1 0 0 8 6
+// @loc p384.hydro:140
 align 4
 table_p384_n_m2:
 	do
@@ -942,16 +929,16 @@ table_p384_n_m2:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc p384.hydro:121
+			// @loc p384.hydro:141
 			r_s0 = 0
-			// @loc p384.hydro:122
+			// @loc p384.hydro:142
 			do
 				let t @ abi.ret0
 				addr @t, p384_n_m2
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc p384.hydro:123
+		// @loc p384.hydro:143
 		t0 := r_s0
 		r0 := t0
 		.L6:
@@ -959,8 +946,8 @@ table_p384_n_m2:
 		ret
 	end
 
-// @hydro-local table_p384_one p usize p384.hydro 127 1 0 0 8 6
-// @loc p384.hydro:126
+// @hydro-local table_p384_one p usize p384.hydro 147 1 0 0 8 6
+// @loc p384.hydro:146
 align 4
 table_p384_one:
 	do
@@ -969,16 +956,16 @@ table_p384_one:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc p384.hydro:127
+			// @loc p384.hydro:147
 			r_s0 = 0
-			// @loc p384.hydro:128
+			// @loc p384.hydro:148
 			do
 				let t @ abi.ret0
 				addr @t, p384_one
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc p384.hydro:129
+		// @loc p384.hydro:149
 		t0 := r_s0
 		r0 := t0
 		.L7:
@@ -986,7 +973,7 @@ table_p384_one:
 		ret
 	end
 
-// @loc p384.hydro:132
+// @loc p384.hydro:152
 align 4
 table_p384_p_r:
 	do
@@ -994,7 +981,7 @@ table_p384_p_r:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, locals(e0: u64), align 16
-			// @loc p384.hydro:133
+			// @loc p384.hydro:153
 			invoke table_p384_p
 			t0 := r0
 			mem64[stack + frame.e0] = t0
@@ -1008,7 +995,7 @@ table_p384_p_r:
 		ret
 	end
 
-// @loc p384.hydro:136
+// @loc p384.hydro:156
 align 4
 table_p384_p_r2:
 	do
@@ -1016,7 +1003,7 @@ table_p384_p_r2:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, locals(e0: u64), align 16
-			// @loc p384.hydro:137
+			// @loc p384.hydro:157
 			invoke table_p384_p
 			t0 := r0
 			mem64[stack + frame.e0] = t0
@@ -1030,7 +1017,7 @@ table_p384_p_r2:
 		ret
 	end
 
-// @loc p384.hydro:140
+// @loc p384.hydro:160
 align 4
 table_p384_n_r:
 	do
@@ -1038,7 +1025,7 @@ table_p384_n_r:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, locals(e0: u64), align 16
-			// @loc p384.hydro:141
+			// @loc p384.hydro:161
 			invoke table_p384_n
 			t0 := r0
 			mem64[stack + frame.e0] = t0
@@ -1052,7 +1039,7 @@ table_p384_n_r:
 		ret
 	end
 
-// @loc p384.hydro:144
+// @loc p384.hydro:164
 align 4
 table_p384_n_r2:
 	do
@@ -1060,7 +1047,7 @@ table_p384_n_r2:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, locals(e0: u64), align 16
-			// @loc p384.hydro:145
+			// @loc p384.hydro:165
 			invoke table_p384_n
 			t0 := r0
 			mem64[stack + frame.e0] = t0
@@ -1074,136 +1061,279 @@ table_p384_n_r2:
 		ret
 	end
 
-// @hydro-local u384_zero out *U384 p384.hydro 148 2 0 0 8 7
-// @hydro-local u384_zero i usize p384.hydro 149 2 3 0 8 6
-// @loc p384.hydro:148
+// @hydro-local u384_zero out *U384 p384.hydro 168 2 0 0 8 7
+// @loc p384.hydro:168
 align 4
 u384_zero:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		// @loc p384.hydro:149
-		r_s8 = 0
-		// @loc p384.hydro:150
-		.L13:
-		if r_s8 >=u 6 then
-			goto .L14
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc p384.hydro:169
+
+		// prove: secret_mem abi.arg0
+
+		// @loc p384.hydro:172
 		t0 := r_s5
 		r_s6 := t0
-		t0 := r_s8
+		t0 = 0
 		t0 <<= 3
 		t1 := r_s6
 		t0 += t1
 		t1 := t0
 		t0 = 0
 		mem64[t1] = t0
-		r_s8 += 1
-		goto .L13
-		.L14:
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 1
+		t0 <<= 3
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem64[t1] = t0
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 2
+		t0 <<= 3
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem64[t1] = t0
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 3
+		t0 <<= 3
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem64[t1] = t0
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 4
+		t0 <<= 3
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem64[t1] = t0
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 5
+		t0 <<= 3
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem64[t1] = t0
 		.L12:
 		ret
 	end
 
-// @hydro-local u384_copy out *U384 p384.hydro 153 2 2 0 8 7
-// @hydro-local u384_copy a const*U384 p384.hydro 153 1 0 0 8 7
-// @hydro-local u384_copy t [6]u64 p384.hydro 154 0 0 8 48 2
-// @hydro-local u384_copy i usize p384.hydro 155 2 3 0 8 6
-// @loc p384.hydro:153
+// @hydro-local u384_copy out *U384 p384.hydro 175 2 0 0 8 7
+// @hydro-local u384_copy a const*U384 p384.hydro 175 2 1 0 8 7
+// @loc p384.hydro:175
 align 4
 u384_copy:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, locals(e0: u64, l2: u8[48]), align 16
-			r_s7 := a0
-			r_s0 := a1
-			// @loc p384.hydro:154
-			// @loc p384.hydro:155
-			r_s8 = 0
-			// @loc p384.hydro:156
-			.L16:
-			if r_s8 >=u 6 then
-				goto .L17
-			end
-			t0 := r_s0
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc p384.hydro:176
+
+		// prove: secret_mem abi.arg0, abi.arg1
+
+		// @loc p384.hydro:179
+		t0 := r_s5
+		r_s7 := t0
+		t0 := r_s6
+		t1 := t0
+		t0 := r_s7
+		if t0 <u t1 then
+			// @loc p384.hydro:180
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 0
 			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
 			t0 = mem64[t0]
-			addr_stack @t1, frame.l2
-			mem64[t1 + r_s8 * 8] = t0
-			r_s8 += 1
-			goto .L16
-			.L17:
-			// @loc p384.hydro:157
-			r_s8 = 0
-			// @loc p384.hydro:158
-			.L18:
-			if r_s8 >=u 6 then
-				goto .L19
-			end
-			t0 := r_s7
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t1, frame.l2
-			t0 = mem64[t1 + r_s8 * 8]
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			mem64[t1] = t0
-			r_s8 += 1
-			goto .L18
-			.L19:
-			.L15:
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 1
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 8]
+			t1 := r_s7
+			mem64[t1] = t0
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 2
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 16]
+			t1 := r_s7
+			mem64[t1] = t0
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 3
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 24]
+			t1 := r_s7
+			mem64[t1] = t0
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 4
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 32]
+			t1 := r_s7
+			mem64[t1] = t0
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 5
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 40]
+			t1 := r_s7
+			mem64[t1] = t0
+		else
+			// @loc p384.hydro:182
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 5
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 40]
+			t1 := r_s7
+			mem64[t1] = t0
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 4
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 32]
+			t1 := r_s7
+			mem64[t1] = t0
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 3
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 24]
+			t1 := r_s7
+			mem64[t1] = t0
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 2
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 16]
+			t1 := r_s7
+			mem64[t1] = t0
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 1
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 8]
+			t1 := r_s7
+			mem64[t1] = t0
+			t0 := r_s5
+			r_s7 := t0
+			t0 = 0
+			t0 <<= 3
+			t1 := r_s7
+			t0 += t1
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0]
+			t1 := r_s7
+			mem64[t1] = t0
 		end
+		.L13:
 		ret
 	end
 
-// @hydro-local u384_is_zero a const*U384 p384.hydro 161 2 0 0 8 7
-// @hydro-local u384_is_zero x u64 p384.hydro 162 2 2 0 8 6
-// @hydro-local u384_is_zero i usize p384.hydro 163 2 3 0 8 6
-// @loc p384.hydro:161
+// @hydro-local u384_is_zero a const*U384 p384.hydro 186 2 0 0 8 7
+// @hydro-local u384_is_zero x u64 p384.hydro 190 2 3 0 8 6
+// @loc p384.hydro:186
 align 4
 u384_is_zero:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc p384.hydro:162
-		r_s7 = 0
-		// @loc p384.hydro:163
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		// @loc p384.hydro:187
+
+		// prove: secret_mem abi.arg0
+
+		// @loc p384.hydro:190
 		r_s8 = 0
-		// @loc p384.hydro:164
-		.L21:
-		if r_s8 >=u 6 then
-			goto .L22
-		end
+		// @loc p384.hydro:191
 		t0 := r_s5
-		r_s6 := t0
-		t0 := r_s8
-		t0 <<= 3
-		t1 := r_s6
-		t0 += t1
 		t0 = mem64[t0]
-		r_s7 |= t0
-		r_s8 += 1
-		goto .L21
-		.L22:
-		// @loc p384.hydro:165
+		r_s8 |= t0
+		t0 := r_s5
+		t0 = mem64[t0 + 8]
+		r_s8 |= t0
+		t0 := r_s5
+		t0 = mem64[t0 + 16]
+		r_s8 |= t0
+		t0 := r_s5
+		t0 = mem64[t0 + 24]
+		r_s8 |= t0
+		t0 := r_s5
+		t0 = mem64[t0 + 32]
+		r_s8 |= t0
+		t0 := r_s5
+		t0 = mem64[t0 + 40]
+		r_s8 |= t0
+		// @loc p384.hydro:192
 		t0 = 0
-		t0 -= r_s7
+		t0 -= r_s8
 		t1 := t0
-		t0 := r_s7
+		t0 := r_s8
 		t0 |= t1
 		t0 >>= 63
 		t1 = 0
@@ -1216,85 +1346,67 @@ u384_is_zero:
 			movzx @t0:32, r10b
 		end
 		r0 := t0
-		.L20:
+		.L14:
 		ret
 	end
 
-// @hydro-local u384_cmp_lt a const*U384 p384.hydro 168 2 0 0 8 7
-// @hydro-local u384_cmp_lt b const*U384 p384.hydro 168 1 0 0 8 7
-// @hydro-local u384_cmp_lt i usize p384.hydro 169 2 3 0 8 6
-// @hydro-local u384_cmp_lt result u64 p384.hydro 170 2 1 0 8 6
-// @hydro-local u384_cmp_lt known u64 p384.hydro 171 2 2 0 8 6
-// @hydro-local u384_cmp_lt eq u64 p384.hydro 174 1 1 0 8 6
-// @hydro-local u384_cmp_lt lt u64 p384.hydro 175 1 2 0 8 6
-// @loc p384.hydro:168
+// @hydro-local u384_cmp_lt a const*U384 p384.hydro 195 2 0 0 8 7
+// @hydro-local u384_cmp_lt b const*U384 p384.hydro 195 2 1 0 8 7
+// @hydro-local u384_cmp_lt borrow u64 p384.hydro 199 2 3 0 8 6
+// @hydro-local u384_cmp_lt x u64 p384.hydro 201 2 2 0 8 6
+// @hydro-local u384_cmp_lt y u64 p384.hydro 202 1 0 0 8 6
+// @hydro-local u384_cmp_lt diff u64 p384.hydro 203 1 1 0 8 6
+// @hydro-local u384_cmp_lt underflow u64 p384.hydro 204 2 2 0 8 6
+// @hydro-local u384_cmp_lt x u64 p384.hydro 201 2 2 0 8 6
+// @hydro-local u384_cmp_lt y u64 p384.hydro 202 1 0 0 8 6
+// @hydro-local u384_cmp_lt diff u64 p384.hydro 203 1 1 0 8 6
+// @hydro-local u384_cmp_lt underflow u64 p384.hydro 204 2 2 0 8 6
+// @hydro-local u384_cmp_lt x u64 p384.hydro 201 2 2 0 8 6
+// @hydro-local u384_cmp_lt y u64 p384.hydro 202 1 0 0 8 6
+// @hydro-local u384_cmp_lt diff u64 p384.hydro 203 1 1 0 8 6
+// @hydro-local u384_cmp_lt underflow u64 p384.hydro 204 2 2 0 8 6
+// @hydro-local u384_cmp_lt x u64 p384.hydro 201 2 2 0 8 6
+// @hydro-local u384_cmp_lt y u64 p384.hydro 202 1 0 0 8 6
+// @hydro-local u384_cmp_lt diff u64 p384.hydro 203 1 1 0 8 6
+// @hydro-local u384_cmp_lt underflow u64 p384.hydro 204 2 2 0 8 6
+// @hydro-local u384_cmp_lt x u64 p384.hydro 201 2 2 0 8 6
+// @hydro-local u384_cmp_lt y u64 p384.hydro 202 1 0 0 8 6
+// @hydro-local u384_cmp_lt diff u64 p384.hydro 203 1 1 0 8 6
+// @hydro-local u384_cmp_lt underflow u64 p384.hydro 204 2 2 0 8 6
+// @hydro-local u384_cmp_lt x u64 p384.hydro 201 2 2 0 8 6
+// @hydro-local u384_cmp_lt y u64 p384.hydro 202 2 1 0 8 6
+// @hydro-local u384_cmp_lt diff u64 p384.hydro 203 2 0 0 8 6
+// @hydro-local u384_cmp_lt underflow u64 p384.hydro 204 2 2 0 8 6
+// @loc p384.hydro:195
 align 4
 u384_cmp_lt:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
-			r_s0 := a1
-			// @loc p384.hydro:169
-			r_s8 = 6
-			// @loc p384.hydro:170
-			r_s6 = 0
-			// @loc p384.hydro:171
-			r_s7 = 0
-			// @loc p384.hydro:172
-			.L24:
-			if r_s8 <=u 0 then
-				goto .L25
-			end
-			// @loc p384.hydro:173
-			r_s8 -= 1
-			// @loc p384.hydro:174
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, locals(e0: u64), align 16
+			// @loc p384.hydro:196
+
+			// prove: secret_mem abi.arg0, abi.arg1
+
+			// @loc p384.hydro:199
+			r_s8 = 0
+			// @loc p384.hydro:201
 			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
+			r_s7 := t0
+			// @loc p384.hydro:202
+			t0 := r_s6
 			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, eq
-			elseif_arch x86
-				cmp @t0, @t1
-				sete r10b
-				movzx @t0:32, r10b
-			end
+			r_s0 := t0
+			// @loc p384.hydro:203
+			t0 := r_s7
+			t0 -= r_s0
 			r_s1 := t0
-			// @loc p384.hydro:175
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			// @loc p384.hydro:204
+			t0 := r_s7
+			t1 := r_s0
 			if_arch aarch64
 				cmp @t0, @t1
 				cset @t0:32, lo
@@ -1303,31 +1415,213 @@ u384_cmp_lt:
 				setb r10b
 				movzx @t0:32, r10b
 			end
-			r_s2 := t0
-			// @loc p384.hydro:176
+			r_s7 := t0
+			// @loc p384.hydro:205
+			t0 := r_s1
+			t1 := r_s8
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s8 := t0
+			// @loc p384.hydro:206
+			r_s8 |= r_s7
+			// @loc p384.hydro:201
+			t0 := r_s5
+			t0 = mem64[t0 + 8]
+			r_s7 := t0
+			// @loc p384.hydro:202
 			t0 := r_s6
-			t0 &= r_s7
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 -= r_s7
-			t1 := t0
-			t0 = 0
-			t0 -= t1
-			t1 := t0
-			t0 := r_s2
-			t0 &= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
+			t0 = mem64[t0 + 8]
+			r_s0 := t0
+			// @loc p384.hydro:203
+			t0 := r_s7
+			t0 -= r_s0
+			r_s1 := t0
+			// @loc p384.hydro:204
+			t0 := r_s7
+			t1 := r_s0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s7 := t0
+			// @loc p384.hydro:205
+			t0 := r_s1
+			t1 := r_s8
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s8 := t0
+			// @loc p384.hydro:206
+			r_s8 |= r_s7
+			// @loc p384.hydro:201
+			t0 := r_s5
+			t0 = mem64[t0 + 16]
+			r_s7 := t0
+			// @loc p384.hydro:202
+			t0 := r_s6
+			t0 = mem64[t0 + 16]
+			r_s0 := t0
+			// @loc p384.hydro:203
+			t0 := r_s7
+			t0 -= r_s0
+			r_s1 := t0
+			// @loc p384.hydro:204
+			t0 := r_s7
+			t1 := r_s0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s7 := t0
+			// @loc p384.hydro:205
+			t0 := r_s1
+			t1 := r_s8
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s8 := t0
+			// @loc p384.hydro:206
+			r_s8 |= r_s7
+			// @loc p384.hydro:201
+			t0 := r_s5
+			t0 = mem64[t0 + 24]
+			r_s7 := t0
+			// @loc p384.hydro:202
+			t0 := r_s6
+			t0 = mem64[t0 + 24]
+			r_s0 := t0
+			// @loc p384.hydro:203
+			t0 := r_s7
+			t0 -= r_s0
+			r_s1 := t0
+			// @loc p384.hydro:204
+			t0 := r_s7
+			t1 := r_s0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s7 := t0
+			// @loc p384.hydro:205
+			t0 := r_s1
+			t1 := r_s8
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s8 := t0
+			// @loc p384.hydro:206
+			r_s8 |= r_s7
+			// @loc p384.hydro:201
+			t0 := r_s5
+			t0 = mem64[t0 + 32]
+			r_s7 := t0
+			// @loc p384.hydro:202
+			t0 := r_s6
+			t0 = mem64[t0 + 32]
+			r_s0 := t0
+			// @loc p384.hydro:203
+			t0 := r_s7
+			t0 -= r_s0
+			r_s1 := t0
+			// @loc p384.hydro:204
+			t0 := r_s7
+			t1 := r_s0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s7 := t0
+			// @loc p384.hydro:205
+			t0 := r_s1
+			t1 := r_s8
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s8 := t0
+			// @loc p384.hydro:206
+			r_s8 |= r_s7
+			// @loc p384.hydro:201
+			t0 := r_s5
+			t0 = mem64[t0 + 40]
+			r_s7 := t0
+			// @loc p384.hydro:202
+			t0 := r_s6
+			t0 = mem64[t0 + 40]
 			r_s6 := t0
-			// @loc p384.hydro:177
-			t0 = 1
-			t0 -= r_s1
-			r_s7 |= t0
-			goto .L24
-			.L25:
-			// @loc p384.hydro:179
-			t0 := r_s6
+			// @loc p384.hydro:203
+			t0 := r_s7
+			t0 -= r_s6
+			r_s5 := t0
+			// @loc p384.hydro:204
+			t0 := r_s7
+			t1 := r_s6
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s7 := t0
+			// @loc p384.hydro:205
+			t0 := r_s5
+			t1 := r_s8
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, lo
+			elseif_arch x86
+				cmp @t0, @t1
+				setb r10b
+				movzx @t0:32, r10b
+			end
+			r_s8 := t0
+			// @loc p384.hydro:206
+			r_s8 |= r_s7
+			// @loc p384.hydro:208
+			t0 := r_s8
 			t1 = 0
 			if_arch aarch64
 				cmp @t0, @t1
@@ -1338,16 +1632,15 @@ u384_cmp_lt:
 				movzx @t0:32, r10b
 			end
 			r0 := t0
-			.L23:
+			.L15:
 		end
 		ret
 	end
 
-// @hydro-local u384_eq a const*U384 p384.hydro 182 2 0 0 8 7
-// @hydro-local u384_eq b const*U384 p384.hydro 182 2 1 0 8 7
-// @hydro-local u384_eq x u64 p384.hydro 183 2 2 0 8 6
-// @hydro-local u384_eq i usize p384.hydro 184 2 3 0 8 6
-// @loc p384.hydro:182
+// @hydro-local u384_eq a const*U384 p384.hydro 211 2 0 0 8 7
+// @hydro-local u384_eq b const*U384 p384.hydro 211 2 1 0 8 7
+// @hydro-local u384_eq x u64 p384.hydro 215 2 3 0 8 6
+// @loc p384.hydro:211
 align 4
 u384_eq:
 	do
@@ -1355,43 +1648,73 @@ u384_eq:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(e0: u64, e1: u64), align 16
-			// @loc p384.hydro:183
-			r_s7 = 0
-			// @loc p384.hydro:184
+		frame locals(e1: u64), align 16
+			// @loc p384.hydro:212
+
+			// prove: secret_mem abi.arg0, abi.arg1
+
+			// @loc p384.hydro:215
 			r_s8 = 0
-			// @loc p384.hydro:185
-			.L27:
-			if r_s8 >=u 6 then
-				goto .L28
-			end
+			// @loc p384.hydro:216
 			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s6
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
 			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			r_s7 |= t0
-			r_s8 += 1
-			goto .L27
-			.L28:
-			// @loc p384.hydro:186
-			t0 = 0
-			t0 -= r_s7
 			t1 := t0
 			t0 := r_s7
+			t0 ~= t1
+			r_s8 |= t0
+			t0 := r_s5
+			t0 = mem64[t0 + 8]
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 8]
+			t1 := t0
+			t0 := r_s7
+			t0 ~= t1
+			r_s8 |= t0
+			t0 := r_s5
+			t0 = mem64[t0 + 16]
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 16]
+			t1 := t0
+			t0 := r_s7
+			t0 ~= t1
+			r_s8 |= t0
+			t0 := r_s5
+			t0 = mem64[t0 + 24]
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 24]
+			t1 := t0
+			t0 := r_s7
+			t0 ~= t1
+			r_s8 |= t0
+			t0 := r_s5
+			t0 = mem64[t0 + 32]
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 32]
+			t1 := t0
+			t0 := r_s7
+			t0 ~= t1
+			r_s8 |= t0
+			t0 := r_s5
+			t0 = mem64[t0 + 40]
+			r_s7 := t0
+			t0 := r_s6
+			t0 = mem64[t0 + 40]
+			t1 := t0
+			t0 := r_s7
+			t0 ~= t1
+			r_s8 |= t0
+			// @loc p384.hydro:217
+			t0 = 0
+			t0 -= r_s8
+			t1 := t0
+			t0 := r_s8
 			t0 |= t1
 			t0 >>= 63
 			t1 = 0
@@ -1404,99 +1727,186 @@ u384_eq:
 				movzx @t0:32, r10b
 			end
 			r0 := t0
-			.L26:
+			.L16:
 		end
 		ret
 	end
 
-// @hydro-local u384_cswap a *U384 p384.hydro 189 2 0 0 8 7
-// @hydro-local u384_cswap b *U384 p384.hydro 189 2 1 0 8 7
-// @hydro-local u384_cswap cond u64 p384.hydro 189 2 2 0 8 7
-// @hydro-local u384_cswap mask u64 p384.hydro 190 1 0 0 8 6
-// @hydro-local u384_cswap i usize p384.hydro 191 2 3 0 8 6
-// @hydro-local u384_cswap x u64 p384.hydro 193 2 2 0 8 6
-// @loc p384.hydro:189
+// @hydro-local u384_cswap a *U384 p384.hydro 220 2 0 0 8 7
+// @hydro-local u384_cswap b *U384 p384.hydro 220 1 0 0 8 7
+// @hydro-local u384_cswap cond u64 p384.hydro 220 2 2 0 8 7
+// @hydro-local u384_cswap mask u64 p384.hydro 225 2 1 0 8 6
+// @hydro-local u384_cswap left *u64 p384.hydro 226 2 3 0 8 6
+// @hydro-local u384_cswap right *u64 p384.hydro 227 2 2 0 8 6
+// @hydro-local u384_cswap x u64 p384.hydro 229 2 0 0 8 6
+// @hydro-local u384_cswap y u64 p384.hydro 230 1 0 0 8 6
+// @hydro-local u384_cswap diff u64 p384.hydro 231 1 1 0 8 6
+// @hydro-local u384_cswap x u64 p384.hydro 229 2 0 0 8 6
+// @hydro-local u384_cswap y u64 p384.hydro 230 1 0 0 8 6
+// @hydro-local u384_cswap diff u64 p384.hydro 231 1 1 0 8 6
+// @hydro-local u384_cswap x u64 p384.hydro 229 2 0 0 8 6
+// @hydro-local u384_cswap y u64 p384.hydro 230 1 0 0 8 6
+// @hydro-local u384_cswap diff u64 p384.hydro 231 1 1 0 8 6
+// @hydro-local u384_cswap x u64 p384.hydro 229 2 0 0 8 6
+// @hydro-local u384_cswap y u64 p384.hydro 230 1 0 0 8 6
+// @hydro-local u384_cswap diff u64 p384.hydro 231 1 1 0 8 6
+// @hydro-local u384_cswap x u64 p384.hydro 229 2 0 0 8 6
+// @hydro-local u384_cswap y u64 p384.hydro 230 1 0 0 8 6
+// @hydro-local u384_cswap diff u64 p384.hydro 231 1 1 0 8 6
+// @hydro-local u384_cswap x u64 p384.hydro 229 2 0 0 8 6
+// @hydro-local u384_cswap y u64 p384.hydro 230 1 0 0 8 6
+// @hydro-local u384_cswap diff u64 p384.hydro 231 2 1 0 8 6
+// @loc p384.hydro:220
 align 4
 u384_cswap:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, locals(e0: u64, e1: u64), align 16
-			// @loc p384.hydro:190
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, align 16
+			r_s0 := a1
+			// @loc p384.hydro:221
+
+			// prove: secret_mem abi.arg0, abi.arg1
+			// prove: secret abi.arg2
+
+			// @loc p384.hydro:225
 			t0 := r_s7
 			t0 &= 1
 			t1 := t0
 			t0 = 0
 			t0 -= t1
-			r_s0 := t0
-			// @loc p384.hydro:191
-			r_s8 = 0
-			// @loc p384.hydro:192
-			.L30:
-			if r_s8 >=u 6 then
-				goto .L31
-			end
-			// @loc p384.hydro:193
+			r_s6 := t0
+			// @loc p384.hydro:226
 			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			t0 &= r_s0
+			r_s8 := t0
+			// @loc p384.hydro:227
+			t0 := r_s0
 			r_s7 := t0
-			// @loc p384.hydro:194
+			// @loc p384.hydro:229
+			t0 = mem64[r_s8]
+			r_s5 := t0
+			// @loc p384.hydro:230
+			t0 = mem64[r_s7]
+			r_s0 := t0
+			// @loc p384.hydro:231
 			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[t0]
-			t1 := r_s7
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			t0 := r_s6
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[t0]
-			t1 := r_s7
-			t0 ~= t1
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			r_s8 += 1
-			goto .L30
-			.L31:
-			.L29:
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:232
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8] = t0
+			// @loc p384.hydro:233
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7] = t0
+			// @loc p384.hydro:229
+			t0 = mem64[r_s8 + 8]
+			r_s5 := t0
+			// @loc p384.hydro:230
+			t0 = mem64[r_s7 + 8]
+			r_s0 := t0
+			// @loc p384.hydro:231
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:232
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 8] = t0
+			// @loc p384.hydro:233
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 8] = t0
+			// @loc p384.hydro:229
+			t0 = mem64[r_s8 + 16]
+			r_s5 := t0
+			// @loc p384.hydro:230
+			t0 = mem64[r_s7 + 16]
+			r_s0 := t0
+			// @loc p384.hydro:231
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:232
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 16] = t0
+			// @loc p384.hydro:233
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 16] = t0
+			// @loc p384.hydro:229
+			t0 = mem64[r_s8 + 24]
+			r_s5 := t0
+			// @loc p384.hydro:230
+			t0 = mem64[r_s7 + 24]
+			r_s0 := t0
+			// @loc p384.hydro:231
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:232
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 24] = t0
+			// @loc p384.hydro:233
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 24] = t0
+			// @loc p384.hydro:229
+			t0 = mem64[r_s8 + 32]
+			r_s5 := t0
+			// @loc p384.hydro:230
+			t0 = mem64[r_s7 + 32]
+			r_s0 := t0
+			// @loc p384.hydro:231
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:232
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 32] = t0
+			// @loc p384.hydro:233
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 32] = t0
+			// @loc p384.hydro:229
+			t0 = mem64[r_s8 + 40]
+			r_s5 := t0
+			// @loc p384.hydro:230
+			t0 = mem64[r_s7 + 40]
+			r_s0 := t0
+			// @loc p384.hydro:231
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s6 := t0
+			// @loc p384.hydro:232
+			t0 := r_s5
+			t0 ~= r_s6
+			mem64[r_s8 + 40] = t0
+			// @loc p384.hydro:233
+			t0 := r_s0
+			t0 ~= r_s6
+			mem64[r_s7 + 40] = t0
+			.L17:
 		end
 		ret
 	end
 
-// @hydro-local u384_from_be out *U384 p384.hydro 198 2 0 0 8 7
-// @hydro-local u384_from_be in_bytes const*u8 p384.hydro 198 2 1 0 8 7
-// @hydro-local u384_from_be p const*u64 p384.hydro 199 2 2 0 8 6
-// @hydro-local u384_from_be i usize p384.hydro 200 2 3 0 8 6
-// @loc p384.hydro:198
+// @hydro-local u384_from_be out *U384 p384.hydro 237 2 0 0 8 7
+// @hydro-local u384_from_be in_bytes const*u8 p384.hydro 237 2 1 0 8 7
+// @hydro-local u384_from_be p const*u64 p384.hydro 241 2 3 0 8 6
+// @loc p384.hydro:237
 align 4
 u384_from_be:
 	do
@@ -1504,43 +1914,88 @@ u384_from_be:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc p384.hydro:199
-			t0 := r_s6
-			r_s7 := t0
-			// @loc p384.hydro:200
-			r_s8 = 0
-			// @loc p384.hydro:201
-			.L33:
-			if r_s8 >=u 6 then
-				goto .L34
-			end
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 -= r_s8
-			t0 = mem64[r_s7 + t0 * 8]
-			t0 = bswap64(t0)
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			r_s8 += 1
-			goto .L33
-			.L34:
-			.L32:
-		end
+		// @loc p384.hydro:238
+
+		// prove: secret_mem abi.arg0, abi.arg1
+
+		// @loc p384.hydro:241
+		t0 := r_s6
+		r_s8 := t0
+		// @loc p384.hydro:242
+		t0 := r_s5
+		r_s7 := t0
+		t0 = 0
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		r_s7 := t0
+		t0 = mem64[r_s8 + 40]
+		t0 = bswap64(t0)
+		t1 := r_s7
+		mem64[t1] = t0
+		t0 := r_s5
+		r_s7 := t0
+		t0 = 1
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		r_s7 := t0
+		t0 = mem64[r_s8 + 32]
+		t0 = bswap64(t0)
+		t1 := r_s7
+		mem64[t1] = t0
+		t0 := r_s5
+		r_s7 := t0
+		t0 = 2
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		r_s7 := t0
+		t0 = mem64[r_s8 + 24]
+		t0 = bswap64(t0)
+		t1 := r_s7
+		mem64[t1] = t0
+		t0 := r_s5
+		r_s7 := t0
+		t0 = 3
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		r_s7 := t0
+		t0 = mem64[r_s8 + 16]
+		t0 = bswap64(t0)
+		t1 := r_s7
+		mem64[t1] = t0
+		t0 := r_s5
+		r_s7 := t0
+		t0 = 4
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		r_s7 := t0
+		t0 = mem64[r_s8 + 8]
+		t0 = bswap64(t0)
+		t1 := r_s7
+		mem64[t1] = t0
+		t0 := r_s5
+		r_s7 := t0
+		t0 = 5
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		r_s7 := t0
+		t0 = mem64[r_s8]
+		t0 = bswap64(t0)
+		t1 := r_s7
+		mem64[t1] = t0
+		.L18:
 		ret
 	end
 
-// @hydro-local u384_to_be out *u8 p384.hydro 204 2 0 0 8 7
-// @hydro-local u384_to_be a const*U384 p384.hydro 204 2 1 0 8 7
-// @hydro-local u384_to_be p *u64 p384.hydro 205 2 2 0 8 6
-// @hydro-local u384_to_be i usize p384.hydro 206 2 3 0 8 6
-// @loc p384.hydro:204
+// @hydro-local u384_to_be out *u8 p384.hydro 245 2 0 0 8 7
+// @hydro-local u384_to_be a const*U384 p384.hydro 245 2 1 0 8 7
+// @hydro-local u384_to_be p *u64 p384.hydro 249 2 3 0 8 6
+// @loc p384.hydro:245
 align 4
 u384_to_be:
 	do
@@ -1548,51 +2003,191 @@ u384_to_be:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc p384.hydro:205
-			t0 := r_s5
-			r_s7 := t0
-			// @loc p384.hydro:206
-			r_s8 = 0
-			// @loc p384.hydro:207
-			.L36:
-			if r_s8 >=u 6 then
-				goto .L37
-			end
-			t0 := r_s6
-			mem64[stack + frame.e0] = t0
-			t0 = 5
-			t0 -= r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem64[t0]
-			t0 = bswap64(t0)
-			mem64[r_s7 + r_s8 * 8] = t0
-			r_s8 += 1
-			goto .L36
-			.L37:
-			.L35:
-		end
+		// @loc p384.hydro:246
+
+		// prove: secret_mem abi.arg0, abi.arg1
+
+		// @loc p384.hydro:249
+		t0 := r_s5
+		r_s8 := t0
+		// @loc p384.hydro:250
+		t0 := r_s6
+		t0 = mem64[t0 + 40]
+		t0 = bswap64(t0)
+		mem64[r_s8] = t0
+		t0 := r_s6
+		t0 = mem64[t0 + 32]
+		t0 = bswap64(t0)
+		mem64[r_s8 + 8] = t0
+		t0 := r_s6
+		t0 = mem64[t0 + 24]
+		t0 = bswap64(t0)
+		mem64[r_s8 + 16] = t0
+		t0 := r_s6
+		t0 = mem64[t0 + 16]
+		t0 = bswap64(t0)
+		mem64[r_s8 + 24] = t0
+		t0 := r_s6
+		t0 = mem64[t0 + 8]
+		t0 = bswap64(t0)
+		mem64[r_s8 + 32] = t0
+		t0 := r_s6
+		t0 = mem64[t0]
+		t0 = bswap64(t0)
+		mem64[r_s8 + 40] = t0
+		.L19:
 		ret
 	end
 
-// @hydro-local u384_mod_add out *U384 p384.hydro 210 0 0 16 8 3
-// @hydro-local u384_mod_add a const*U384 p384.hydro 210 1 3 0 8 7
-// @hydro-local u384_mod_add b const*U384 p384.hydro 210 0 0 24 8 3
-// @hydro-local u384_mod_add m const*U384 p384.hydro 210 1 4 0 8 7
-// @hydro-local u384_mod_add t [7]u64 p384.hydro 211 0 0 32 56 2
-// @hydro-local u384_mod_add carry u64 p384.hydro 212 2 2 0 8 6
-// @hydro-local u384_mod_add i usize p384.hydro 213 2 3 0 8 6
-// @hydro-local u384_mod_add x u64 p384.hydro 215 1 0 0 8 6
-// @hydro-local u384_mod_add c u64 p384.hydro 216 1 1 0 8 6
-// @hydro-local u384_mod_add y u64 p384.hydro 217 1 2 0 8 6
-// @hydro-local u384_mod_add d [7]u64 p384.hydro 222 0 0 88 56 2
-// @hydro-local u384_mod_add x u64 p384.hydro 226 1 1 0 8 6
-// @hydro-local u384_mod_add c u64 p384.hydro 227 1 0 0 8 6
-// @hydro-local u384_mod_add y u64 p384.hydro 228 1 2 0 8 6
-// @hydro-local u384_mod_add mask u64 p384.hydro 233 2 2 0 8 6
-// @loc p384.hydro:210
+// @hydro-local u384_mod_add out *U384 p384.hydro 254 1 3 0 8 7
+// @hydro-local u384_mod_add a const*U384 p384.hydro 254 1 0 0 8 7
+// @hydro-local u384_mod_add b const*U384 p384.hydro 254 2 2 0 8 7
+// @hydro-local u384_mod_add m const*U384 p384.hydro 254 1 1 0 8 7
+// @hydro-local u384_mod_add limbs U384 p384.hydro 258 0 0 8 48 2
+// @hydro-local u384_mod_add carry u64 p384.hydro 259 2 3 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 2 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 2 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 1 4 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 1 4 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 1 4 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 261 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 262 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 263 2 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 264 2 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 268 2 2 0 8 6
+// @hydro-local u384_mod_add temp U384 p384.hydro 271 0 0 56 48 2
+// @hydro-local u384_mod_add borrow u64 p384.hydro 272 2 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 2 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 2 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 2 0 8 6
+// @hydro-local u384_mod_add left const*u32 p384.hydro 274 1 0 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 275 1 0 0 8 6
+// @hydro-local u384_mod_add right const*u32 p384.hydro 276 1 1 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 277 1 1 0 8 6
+// @hydro-local u384_mod_add target *u32 p384.hydro 281 1 1 0 8 6
+// @hydro-local u384_mod_add dst *u64 p384.hydro 284 1 0 0 8 6
+// @hydro-local u384_mod_add mask u64 p384.hydro 285 2 3 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 289 1 1 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 290 2 2 0 8 6
+// @hydro-local u384_mod_add delta u64 p384.hydro 291 1 1 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 289 1 1 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 290 2 2 0 8 6
+// @hydro-local u384_mod_add delta u64 p384.hydro 291 1 1 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 289 1 1 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 290 2 2 0 8 6
+// @hydro-local u384_mod_add delta u64 p384.hydro 291 1 1 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 289 1 1 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 290 2 2 0 8 6
+// @hydro-local u384_mod_add delta u64 p384.hydro 291 1 1 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 289 1 1 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 290 2 2 0 8 6
+// @hydro-local u384_mod_add delta u64 p384.hydro 291 1 1 0 8 6
+// @hydro-local u384_mod_add x u64 p384.hydro 289 1 1 0 8 6
+// @hydro-local u384_mod_add y u64 p384.hydro 290 2 2 0 8 6
+// @hydro-local u384_mod_add delta u64 p384.hydro 291 2 3 0 8 6
+// @loc p384.hydro:254
 align 4
 u384_mod_add:
 	do
@@ -1600,245 +2195,899 @@ u384_mod_add:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l4: u8[56], l10: u8[56]), align 16
-			mem64[stack + frame.l0] = a0
-			r_s3 := a1
-			mem64[stack + frame.l2] = a2
-			r_s4 := a3
-			// @loc p384.hydro:211
-			// @loc p384.hydro:212
-			r_s7 = 0
-			// @loc p384.hydro:213
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u8[48], l66: u8[48]), align 16
+			r_s3 := a0
+			r_s0 := a1
+			r_s1 := a3
+			// @loc p384.hydro:255
+
+			// prove: secret_mem abi.arg0, abi.arg1, abi.arg2, abi.arg3
+
+			// @loc p384.hydro:258
+			// @loc p384.hydro:259
 			r_s8 = 0
-			// @loc p384.hydro:214
-			.L39:
-			if r_s8 >=u 6 then
-				goto .L40
-			end
-			// @loc p384.hydro:215
-			t0 := r_s3
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s0 := t0
-			// @loc p384.hydro:216
-			t0 := r_s3
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
+			// @loc p384.hydro:261
 			t0 := r_s0
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lo
-			elseif_arch x86
-				cmp @t0, @t1
-				setb r10b
-				movzx @t0:32, r10b
-			end
-			r_s1 := t0
-			// @loc p384.hydro:217
-			t0 := r_s0
-			t0 += r_s7
 			r_s2 := t0
-			// @loc p384.hydro:218
-			t0 := r_s2
-			t1 := r_s0
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lo
-			elseif_arch x86
-				cmp @t0, @t1
-				setb r10b
-				movzx @t0:32, r10b
-			end
-			r_s1 += t0
-			// @loc p384.hydro:219
-			t0 := r_s2
-			addr_stack @t1, frame.l4
-			mem64[t1 + r_s8 * 8] = t0
-			r_s7 := r_s1
-			r_s8 += 1
-			goto .L39
-			.L40:
-			// @loc p384.hydro:221
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2]
+			r_s2 := t0
+			// @loc p384.hydro:263
 			t0 := r_s7
-			mem64[t1] = t0
-			// @loc p384.hydro:222
-			// @loc p384.hydro:223
-			r_s7 = 0
-			// @loc p384.hydro:224
-			r_s8 = 0
-			// @loc p384.hydro:225
-			.L41:
-			if r_s8 >=u 6 then
-				goto .L42
-			end
-			// @loc p384.hydro:226
-			addr_stack @t1, frame.l4
-			t0 = mem64[t1 + r_s8 * 8]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s4
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 -= t1
-			r_s1 := t0
-			// @loc p384.hydro:227
-			addr_stack @t1, frame.l4
-			t0 = mem64[t1 + r_s8 * 8]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s4
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lo
-			elseif_arch x86
-				cmp @t0, @t1
-				setb r10b
-				movzx @t0:32, r10b
-			end
-			r_s0 := t0
-			// @loc p384.hydro:228
-			t0 := r_s1
-			t0 -= r_s7
-			r_s2 := t0
-			// @loc p384.hydro:229
-			t0 := r_s1
-			t1 := r_s7
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lo
-			elseif_arch x86
-				cmp @t0, @t1
-				setb r10b
-				movzx @t0:32, r10b
-			end
-			r_s0 += t0
-			// @loc p384.hydro:230
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
 			t0 := r_s2
-			addr_stack @t1, frame.l10
-			mem64[t1 + r_s8 * 8] = t0
-			r_s7 := r_s0
-			r_s8 += 1
-			goto .L41
-			.L42:
-			// @loc p384.hydro:232
-			addr_stack @t0, frame.l10
-			mem64[stack + frame.e0] = t0
-			t0 = 6
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
 			addr_stack @t0, frame.l4
-			t0 = mem64[t0 + 48]
-			t0 -= r_s7
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc p384.hydro:233
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 4]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 4]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
 			addr_stack @t0, frame.l4
-			t0 = mem64[t0 + 48]
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 -= r_s7
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			t1 := t0
-			t0 = 0
-			t0 -= t1
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 4] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 8]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 8]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 8] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 12]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 12]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 12] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 16]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 16]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 16] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 20]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 20]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 20] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 24]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 24]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 24] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 28]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 28]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 28] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 32]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 32]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 32] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 36]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 36]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 36] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s2 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s2 + 40]
+			r_s2 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s4 + 40]
+			r_s4 := t0
+			// @loc p384.hydro:265
+			r_s2 += r_s4
+			// @loc p384.hydro:266
+			r_s2 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s2
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:269
+			t0 := r_s2
+			mem32[r_s4 + 40] = t0
+			// @loc p384.hydro:261
+			t0 := r_s0
+			r_s0 := t0
+			// @loc p384.hydro:262
+			t0 = mem32[r_s0 + 44]
+			r_s0 := t0
+			// @loc p384.hydro:263
+			t0 := r_s7
 			r_s7 := t0
-			// @loc p384.hydro:234
-			r_s8 = 0
-			// @loc p384.hydro:235
-			.L43:
-			if r_s8 >=u 6 then
-				goto .L44
-			end
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			addr_stack @t1, frame.l4
-			t0 = mem64[t1 + r_s8 * 8]
-			mem64[stack + frame.e1] = t0
+			// @loc p384.hydro:264
+			t0 = mem32[r_s7 + 44]
+			r_s7 := t0
+			// @loc p384.hydro:265
+			r_s0 += r_s7
+			// @loc p384.hydro:266
+			r_s0 += r_s8
+			// @loc p384.hydro:267
+			t0 := r_s0
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:268
+			addr_stack @t0, frame.l4
+			r_s7 := t0
+			// @loc p384.hydro:269
+			t0 := r_s0
+			mem32[r_s7 + 44] = t0
+			// @loc p384.hydro:271
+			// @loc p384.hydro:272
+			r_s7 = 0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 4]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 4]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 4] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 8]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 8]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 8] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 12]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 12]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 12] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 16]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 16]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 16] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 20]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 20]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 20] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 24]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 24]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 24] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 28]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 28]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 28] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 32]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 32]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 32] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 36]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 36]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 36] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 40]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s2 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s2 + 40]
+			r_s2 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s2
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s2 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s2 + 40] = t0
+			// @loc p384.hydro:274
+			addr_stack @t0, frame.l4
+			r_s0 := t0
+			// @loc p384.hydro:275
+			t0 = mem32[r_s0 + 44]
+			r_s0 := t0
+			// @loc p384.hydro:276
+			t0 := r_s1
+			r_s1 := t0
+			// @loc p384.hydro:277
+			t0 = mem32[r_s1 + 44]
+			r_s1 := t0
+			// @loc p384.hydro:278
+			r_s0 -= r_s1
+			// @loc p384.hydro:279
+			r_s0 -= r_s7
+			// @loc p384.hydro:280
+			t0 := r_s0
+			t0 >>= 63
+			r_s7 := t0
+			// @loc p384.hydro:281
+			addr_stack @t0, frame.l66
+			r_s1 := t0
+			// @loc p384.hydro:282
+			t0 := r_s0
+			mem32[r_s1 + 44] = t0
+			// @loc p384.hydro:284
+			t0 := r_s3
+			r_s0 := t0
+			// @loc p384.hydro:285
+			t0 = 1
+			t0 -= r_s8
+			r_s8 := t0
+			// @loc p384.hydro:286
+			r_s8 &= r_s7
+			// @loc p384.hydro:287
+			t0 = 0
+			t0 -= r_s8
+			r_s8 := t0
+			// @loc p384.hydro:289
+			addr_stack @t0, frame.l4
+			t0 = mem64[t0]
+			r_s1 := t0
+			// @loc p384.hydro:290
+			addr_stack @t0, frame.l66
+			t0 = mem64[t0]
+			r_s7 := t0
+			// @loc p384.hydro:291
+			t0 := r_s1
+			t0 ~= r_s7
+			t0 &= r_s8
+			r_s1 := t0
+			// @loc p384.hydro:292
+			r_s7 ~= r_s1
+			// @loc p384.hydro:293
 			t0 := r_s7
-			t0 = ~t0
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 &= t1
-			mem64[stack + frame.e1] = t0
-			addr_stack @t1, frame.l10
-			t0 = mem64[t1 + r_s8 * 8]
-			t0 &= r_s7
-			t1 := t0
-			t0 = mem64[stack + frame.e1]
-			t0 |= t1
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			r_s8 += 1
-			goto .L43
-			.L44:
-			.L38:
+			mem64[r_s0] = t0
+			// @loc p384.hydro:289
+			addr_stack @t0, frame.l4
+			t0 = mem64[t0 + 8]
+			r_s1 := t0
+			// @loc p384.hydro:290
+			addr_stack @t0, frame.l66
+			t0 = mem64[t0 + 8]
+			r_s7 := t0
+			// @loc p384.hydro:291
+			t0 := r_s1
+			t0 ~= r_s7
+			t0 &= r_s8
+			r_s1 := t0
+			// @loc p384.hydro:292
+			r_s7 ~= r_s1
+			// @loc p384.hydro:293
+			t0 := r_s7
+			mem64[r_s0 + 8] = t0
+			// @loc p384.hydro:289
+			addr_stack @t0, frame.l4
+			t0 = mem64[t0 + 16]
+			r_s1 := t0
+			// @loc p384.hydro:290
+			addr_stack @t0, frame.l66
+			t0 = mem64[t0 + 16]
+			r_s7 := t0
+			// @loc p384.hydro:291
+			t0 := r_s1
+			t0 ~= r_s7
+			t0 &= r_s8
+			r_s1 := t0
+			// @loc p384.hydro:292
+			r_s7 ~= r_s1
+			// @loc p384.hydro:293
+			t0 := r_s7
+			mem64[r_s0 + 16] = t0
+			// @loc p384.hydro:289
+			addr_stack @t0, frame.l4
+			t0 = mem64[t0 + 24]
+			r_s1 := t0
+			// @loc p384.hydro:290
+			addr_stack @t0, frame.l66
+			t0 = mem64[t0 + 24]
+			r_s7 := t0
+			// @loc p384.hydro:291
+			t0 := r_s1
+			t0 ~= r_s7
+			t0 &= r_s8
+			r_s1 := t0
+			// @loc p384.hydro:292
+			r_s7 ~= r_s1
+			// @loc p384.hydro:293
+			t0 := r_s7
+			mem64[r_s0 + 24] = t0
+			// @loc p384.hydro:289
+			addr_stack @t0, frame.l4
+			t0 = mem64[t0 + 32]
+			r_s1 := t0
+			// @loc p384.hydro:290
+			addr_stack @t0, frame.l66
+			t0 = mem64[t0 + 32]
+			r_s7 := t0
+			// @loc p384.hydro:291
+			t0 := r_s1
+			t0 ~= r_s7
+			t0 &= r_s8
+			r_s1 := t0
+			// @loc p384.hydro:292
+			r_s7 ~= r_s1
+			// @loc p384.hydro:293
+			t0 := r_s7
+			mem64[r_s0 + 32] = t0
+			// @loc p384.hydro:289
+			addr_stack @t0, frame.l4
+			t0 = mem64[t0 + 40]
+			r_s1 := t0
+			// @loc p384.hydro:290
+			addr_stack @t0, frame.l66
+			t0 = mem64[t0 + 40]
+			r_s7 := t0
+			// @loc p384.hydro:291
+			t0 := r_s1
+			t0 ~= r_s7
+			t0 &= r_s8
+			r_s8 := t0
+			// @loc p384.hydro:292
+			r_s7 ~= r_s8
+			// @loc p384.hydro:293
+			t0 := r_s7
+			mem64[r_s0 + 40] = t0
+			.L20:
 		end
 		ret
 	end
 
-// @hydro-local u384_mod_sub out *U384 p384.hydro 238 0 0 16 8 3
-// @hydro-local u384_mod_sub a const*U384 p384.hydro 238 1 2 0 8 7
-// @hydro-local u384_mod_sub b const*U384 p384.hydro 238 1 3 0 8 7
-// @hydro-local u384_mod_sub m const*U384 p384.hydro 238 0 0 24 8 3
-// @hydro-local u384_mod_sub d [6]u64 p384.hydro 239 0 0 32 48 2
-// @hydro-local u384_mod_sub carry u64 p384.hydro 240 2 2 0 8 6
-// @hydro-local u384_mod_sub i usize p384.hydro 241 2 3 0 8 6
-// @hydro-local u384_mod_sub x u64 p384.hydro 243 1 1 0 8 6
-// @hydro-local u384_mod_sub c u64 p384.hydro 244 1 0 0 8 6
-// @hydro-local u384_mod_sub y u64 p384.hydro 245 1 4 0 8 6
-// @hydro-local u384_mod_sub mask u64 p384.hydro 249 1 3 0 8 6
-// @hydro-local u384_mod_sub x u64 p384.hydro 252 1 0 0 8 6
-// @hydro-local u384_mod_sub c u64 p384.hydro 253 1 1 0 8 6
-// @hydro-local u384_mod_sub y u64 p384.hydro 254 1 2 0 8 6
-// @loc p384.hydro:238
+// @hydro-local u384_mod_sub out *U384 p384.hydro 297 1 0 0 8 7
+// @hydro-local u384_mod_sub a const*U384 p384.hydro 297 1 1 0 8 7
+// @hydro-local u384_mod_sub b const*U384 p384.hydro 297 2 2 0 8 7
+// @hydro-local u384_mod_sub m const*U384 p384.hydro 297 1 2 0 8 7
+// @hydro-local u384_mod_sub temp U384 p384.hydro 301 0 0 0 48 2
+// @hydro-local u384_mod_sub borrow u64 p384.hydro 302 2 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 3 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 3 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 1 4 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 1 4 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 1 4 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 304 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 305 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 306 2 2 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 307 2 2 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 311 2 2 0 8 6
+// @hydro-local u384_mod_sub mask u64 p384.hydro 314 2 2 0 8 6
+// @hydro-local u384_mod_sub carry u64 p384.hydro 315 2 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 3 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 3 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 1 3 0 8 6
+// @hydro-local u384_mod_sub left const*u32 p384.hydro 317 1 1 0 8 6
+// @hydro-local u384_mod_sub x u64 p384.hydro 318 1 1 0 8 6
+// @hydro-local u384_mod_sub right const*u32 p384.hydro 319 1 2 0 8 6
+// @hydro-local u384_mod_sub y u64 p384.hydro 320 1 2 0 8 6
+// @hydro-local u384_mod_sub target *u32 p384.hydro 325 2 3 0 8 6
+// @loc p384.hydro:297
 align 4
 u384_mod_sub:
 	do
@@ -1846,174 +3095,681 @@ u384_mod_sub:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l3: u64, l4: u8[48]), align 16
-			mem64[stack + frame.l0] = a0
-			r_s2 := a1
-			r_s3 := a2
-			mem64[stack + frame.l3] = a3
-			// @loc p384.hydro:239
-			// @loc p384.hydro:240
-			r_s7 = 0
-			// @loc p384.hydro:241
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u8[48]), align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s2 := a3
+			// @loc p384.hydro:298
+
+			// prove: secret_mem abi.arg0, abi.arg1, abi.arg2, abi.arg3
+
+			// @loc p384.hydro:301
+			// @loc p384.hydro:302
 			r_s8 = 0
-			// @loc p384.hydro:242
-			.L46:
-			if r_s8 >=u 6 then
-				goto .L47
-			end
-			// @loc p384.hydro:243
-			t0 := r_s2
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s3
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 -= t1
-			r_s1 := t0
-			// @loc p384.hydro:244
-			t0 := r_s2
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem64[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s3
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 = mem64[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lo
-			elseif_arch x86
-				cmp @t0, @t1
-				setb r10b
-				movzx @t0:32, r10b
-			end
-			r_s0 := t0
-			// @loc p384.hydro:245
+			// @loc p384.hydro:304
 			t0 := r_s1
-			t0 -= r_s7
-			r_s4 := t0
-			// @loc p384.hydro:246
-			t0 := r_s1
-			t1 := r_s7
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lo
-			elseif_arch x86
-				cmp @t0, @t1
-				setb r10b
-				movzx @t0:32, r10b
-			end
-			r_s0 += t0
-			// @loc p384.hydro:247
-			t0 := r_s4
-			addr_stack @t1, frame.l4
-			mem64[t1 + r_s8 * 8] = t0
-			r_s7 := r_s0
-			r_s8 += 1
-			goto .L46
-			.L47:
-			// @loc p384.hydro:249
-			t0 = 0
-			t0 -= r_s7
 			r_s3 := t0
-			// @loc p384.hydro:250
-			r_s7 = 0
-			r_s8 = 0
-			// @loc p384.hydro:251
-			.L48:
-			if r_s8 >=u 6 then
-				goto .L49
-			end
-			// @loc p384.hydro:252
-			addr_stack @t1, frame.l4
-			t0 = mem64[t1 + r_s8 * 8]
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l3]
-			mem64[stack + frame.e1] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e1]
-			t0 += t1
-			t0 = mem64[t0]
-			t0 &= r_s3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s0 := t0
-			// @loc p384.hydro:253
-			addr_stack @t1, frame.l4
-			t0 = mem64[t1 + r_s8 * 8]
-			t1 := t0
-			t0 := r_s0
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lo
-			elseif_arch x86
-				cmp @t0, @t1
-				setb r10b
-				movzx @t0:32, r10b
-			end
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 4]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 4]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 4] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 8]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 8]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 8] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 12]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 12]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 12] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 16]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 16]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 16] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 20]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 20]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 20] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 24]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 24]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 24] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 28]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 28]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 28] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 32]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 32]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 32] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 36]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 36]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 36] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:305
+			t0 = mem32[r_s3 + 40]
+			r_s3 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s4 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s4 + 40]
+			r_s4 := t0
+			// @loc p384.hydro:308
+			r_s3 -= r_s4
+			// @loc p384.hydro:309
+			r_s3 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s3
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s4 := t0
+			// @loc p384.hydro:312
+			t0 := r_s3
+			mem32[r_s4 + 40] = t0
+			// @loc p384.hydro:304
+			t0 := r_s1
 			r_s1 := t0
-			// @loc p384.hydro:254
+			// @loc p384.hydro:305
+			t0 = mem32[r_s1 + 44]
+			r_s1 := t0
+			// @loc p384.hydro:306
+			t0 := r_s7
+			r_s7 := t0
+			// @loc p384.hydro:307
+			t0 = mem32[r_s7 + 44]
+			r_s7 := t0
+			// @loc p384.hydro:308
+			r_s1 -= r_s7
+			// @loc p384.hydro:309
+			r_s1 -= r_s8
+			// @loc p384.hydro:310
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:311
+			addr_stack @t0, frame.l4
+			r_s7 := t0
+			// @loc p384.hydro:312
+			t0 := r_s1
+			mem32[r_s7 + 44] = t0
+			// @loc p384.hydro:314
+			t0 = 0
+			t0 -= r_s8
+			r_s7 := t0
+			// @loc p384.hydro:315
+			r_s8 = 0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
 			t0 := r_s0
-			t0 += r_s7
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 4]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 4]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 4] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 8]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 8]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 8] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 12]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 12]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 12] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 16]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 16]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 16] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 20]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 20]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 20] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 24]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 24]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 24] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 28]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 28]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 28] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 32]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 32]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 32] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 36]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 36]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 36] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 40]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
+			r_s3 := t0
+			// @loc p384.hydro:320
+			t0 = mem32[r_s3 + 40]
+			r_s3 := t0
+			// @loc p384.hydro:321
+			r_s3 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s3
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s3 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s3 + 40] = t0
+			// @loc p384.hydro:317
+			addr_stack @t0, frame.l4
+			r_s1 := t0
+			// @loc p384.hydro:318
+			t0 = mem32[r_s1 + 44]
+			r_s1 := t0
+			// @loc p384.hydro:319
+			t0 := r_s2
 			r_s2 := t0
-			// @loc p384.hydro:255
-			t0 := r_s2
-			t1 := r_s0
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lo
-			elseif_arch x86
-				cmp @t0, @t1
-				setb r10b
-				movzx @t0:32, r10b
-			end
-			r_s1 += t0
-			// @loc p384.hydro:256
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 := r_s2
-			mem64[t1] = t0
-			r_s7 := r_s1
-			r_s8 += 1
-			goto .L48
-			.L49:
-			.L45:
+			// @loc p384.hydro:320
+			t0 = mem32[r_s2 + 44]
+			r_s2 := t0
+			// @loc p384.hydro:321
+			r_s2 &= r_s7
+			// @loc p384.hydro:322
+			r_s1 += r_s2
+			// @loc p384.hydro:323
+			r_s1 += r_s8
+			// @loc p384.hydro:324
+			t0 := r_s1
+			t0 >>= 32
+			r_s8 := t0
+			// @loc p384.hydro:325
+			t0 := r_s0
+			r_s8 := t0
+			// @loc p384.hydro:326
+			t0 := r_s1
+			mem32[r_s8 + 44] = t0
+			.L21:
 		end
 		ret
 	end
 
-// @hydro-local u384_mod_neg out *U384 p384.hydro 260 1 0 0 8 7
-// @hydro-local u384_mod_neg a const*U384 p384.hydro 260 1 1 0 8 7
-// @hydro-local u384_mod_neg m const*U384 p384.hydro 260 1 2 0 8 7
-// @hydro-local u384_mod_neg z U384 p384.hydro 261 0 0 0 48 2
-// @loc p384.hydro:260
+// @hydro-local u384_mod_neg out *U384 p384.hydro 330 1 0 0 8 7
+// @hydro-local u384_mod_neg a const*U384 p384.hydro 330 1 1 0 8 7
+// @hydro-local u384_mod_neg m const*U384 p384.hydro 330 1 2 0 8 7
+// @hydro-local u384_mod_neg z U384 p384.hydro 331 0 0 0 48 2
+// @loc p384.hydro:330
 align 4
 u384_mod_neg:
 	do
@@ -2025,89 +3781,591 @@ u384_mod_neg:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc p384.hydro:261
-			// @loc p384.hydro:262
+			// @loc p384.hydro:331
+			// @loc p384.hydro:332
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke u384_zero
-			// @loc p384.hydro:263
+			// @loc p384.hydro:333
 			a0 := r_s0
 			addr_stack @t0, frame.l3
 			a1 := t0
 			a2 := r_s1
 			a3 := r_s2
 			invoke u384_mod_sub
-			.L50:
+			.L22:
 		end
 		ret
 	end
 
-// @hydro-local u384_reduce_once out *U384 p384.hydro 266 1 0 0 8 7
-// @hydro-local u384_reduce_once a const*U384 p384.hydro 266 1 1 0 8 7
-// @hydro-local u384_reduce_once m const*U384 p384.hydro 266 1 2 0 8 7
-// @hydro-local u384_reduce_once z U384 p384.hydro 267 0 0 0 48 2
-// @loc p384.hydro:266
+// @hydro-local u384_reduce_once out *U384 p384.hydro 336 1 2 0 8 7
+// @hydro-local u384_reduce_once a const*U384 p384.hydro 336 1 0 0 8 7
+// @hydro-local u384_reduce_once m const*U384 p384.hydro 336 2 2 0 8 7
+// @hydro-local u384_reduce_once temp U384 p384.hydro 340 0 0 8 48 2
+// @hydro-local u384_reduce_once borrow u64 p384.hydro 341 2 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 1 3 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 1 3 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 1 3 0 8 6
+// @hydro-local u384_reduce_once left const*u32 p384.hydro 343 1 1 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 344 1 1 0 8 6
+// @hydro-local u384_reduce_once right const*u32 p384.hydro 345 2 2 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 346 2 2 0 8 6
+// @hydro-local u384_reduce_once target *u32 p384.hydro 350 2 2 0 8 6
+// @hydro-local u384_reduce_once dst *u64 p384.hydro 353 2 2 0 8 6
+// @hydro-local u384_reduce_once mask u64 p384.hydro 354 2 3 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 356 1 2 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 357 1 1 0 8 6
+// @hydro-local u384_reduce_once delta u64 p384.hydro 358 1 2 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 356 1 2 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 357 1 1 0 8 6
+// @hydro-local u384_reduce_once delta u64 p384.hydro 358 1 2 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 356 1 2 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 357 1 1 0 8 6
+// @hydro-local u384_reduce_once delta u64 p384.hydro 358 1 2 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 356 1 2 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 357 1 1 0 8 6
+// @hydro-local u384_reduce_once delta u64 p384.hydro 358 1 2 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 356 1 2 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 357 1 1 0 8 6
+// @hydro-local u384_reduce_once delta u64 p384.hydro 358 1 2 0 8 6
+// @hydro-local u384_reduce_once x u64 p384.hydro 356 1 1 0 8 6
+// @hydro-local u384_reduce_once y u64 p384.hydro 357 1 0 0 8 6
+// @hydro-local u384_reduce_once delta u64 p384.hydro 358 2 3 0 8 6
+// @loc p384.hydro:336
 align 4
 u384_reduce_once:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[48]), align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
-			// @loc p384.hydro:267
-			// @loc p384.hydro:268
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l3: u8[48]), align 16
+			r_s2 := a0
+			r_s0 := a1
+			// @loc p384.hydro:337
+
+			// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
+
+			// @loc p384.hydro:340
+			// @loc p384.hydro:341
+			r_s8 = 0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
 			addr_stack @t0, frame.l3
-			a0 := t0
-			invoke u384_zero
-			// @loc p384.hydro:269
-			a0 := r_s0
-			a1 := r_s1
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 4]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 4]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
 			addr_stack @t0, frame.l3
-			a2 := t0
-			a3 := r_s2
-			invoke u384_mod_add
-			.L51:
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 4] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 8]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 8]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 8] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 12]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 12]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 12] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 16]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 16]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 16] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 20]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 20]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 20] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 24]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 24]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 24] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 28]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 28]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 28] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 32]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 32]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 32] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 36]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 36]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 36] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 40]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s3 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s3 + 40]
+			r_s3 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s3
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s3 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s3 + 40] = t0
+			// @loc p384.hydro:343
+			t0 := r_s0
+			r_s1 := t0
+			// @loc p384.hydro:344
+			t0 = mem32[r_s1 + 44]
+			r_s1 := t0
+			// @loc p384.hydro:345
+			t0 := r_s7
+			r_s7 := t0
+			// @loc p384.hydro:346
+			t0 = mem32[r_s7 + 44]
+			r_s7 := t0
+			// @loc p384.hydro:347
+			r_s1 -= r_s7
+			// @loc p384.hydro:348
+			r_s1 -= r_s8
+			// @loc p384.hydro:349
+			t0 := r_s1
+			t0 >>= 63
+			r_s8 := t0
+			// @loc p384.hydro:350
+			addr_stack @t0, frame.l3
+			r_s7 := t0
+			// @loc p384.hydro:351
+			t0 := r_s1
+			mem32[r_s7 + 44] = t0
+			// @loc p384.hydro:353
+			t0 := r_s2
+			r_s7 := t0
+			// @loc p384.hydro:354
+			t0 = 0
+			t0 -= r_s8
+			r_s8 := t0
+			// @loc p384.hydro:356
+			t0 := r_s0
+			t0 = mem64[t0]
+			r_s2 := t0
+			// @loc p384.hydro:357
+			addr_stack @t0, frame.l3
+			t0 = mem64[t0]
+			r_s1 := t0
+			// @loc p384.hydro:358
+			t0 := r_s2
+			t0 ~= r_s1
+			t0 &= r_s8
+			r_s2 := t0
+			// @loc p384.hydro:359
+			r_s1 ~= r_s2
+			// @loc p384.hydro:360
+			t0 := r_s1
+			mem64[r_s7] = t0
+			// @loc p384.hydro:356
+			t0 := r_s0
+			t0 = mem64[t0 + 8]
+			r_s2 := t0
+			// @loc p384.hydro:357
+			addr_stack @t0, frame.l3
+			t0 = mem64[t0 + 8]
+			r_s1 := t0
+			// @loc p384.hydro:358
+			t0 := r_s2
+			t0 ~= r_s1
+			t0 &= r_s8
+			r_s2 := t0
+			// @loc p384.hydro:359
+			r_s1 ~= r_s2
+			// @loc p384.hydro:360
+			t0 := r_s1
+			mem64[r_s7 + 8] = t0
+			// @loc p384.hydro:356
+			t0 := r_s0
+			t0 = mem64[t0 + 16]
+			r_s2 := t0
+			// @loc p384.hydro:357
+			addr_stack @t0, frame.l3
+			t0 = mem64[t0 + 16]
+			r_s1 := t0
+			// @loc p384.hydro:358
+			t0 := r_s2
+			t0 ~= r_s1
+			t0 &= r_s8
+			r_s2 := t0
+			// @loc p384.hydro:359
+			r_s1 ~= r_s2
+			// @loc p384.hydro:360
+			t0 := r_s1
+			mem64[r_s7 + 16] = t0
+			// @loc p384.hydro:356
+			t0 := r_s0
+			t0 = mem64[t0 + 24]
+			r_s2 := t0
+			// @loc p384.hydro:357
+			addr_stack @t0, frame.l3
+			t0 = mem64[t0 + 24]
+			r_s1 := t0
+			// @loc p384.hydro:358
+			t0 := r_s2
+			t0 ~= r_s1
+			t0 &= r_s8
+			r_s2 := t0
+			// @loc p384.hydro:359
+			r_s1 ~= r_s2
+			// @loc p384.hydro:360
+			t0 := r_s1
+			mem64[r_s7 + 24] = t0
+			// @loc p384.hydro:356
+			t0 := r_s0
+			t0 = mem64[t0 + 32]
+			r_s2 := t0
+			// @loc p384.hydro:357
+			addr_stack @t0, frame.l3
+			t0 = mem64[t0 + 32]
+			r_s1 := t0
+			// @loc p384.hydro:358
+			t0 := r_s2
+			t0 ~= r_s1
+			t0 &= r_s8
+			r_s2 := t0
+			// @loc p384.hydro:359
+			r_s1 ~= r_s2
+			// @loc p384.hydro:360
+			t0 := r_s1
+			mem64[r_s7 + 32] = t0
+			// @loc p384.hydro:356
+			t0 := r_s0
+			t0 = mem64[t0 + 40]
+			r_s1 := t0
+			// @loc p384.hydro:357
+			addr_stack @t0, frame.l3
+			t0 = mem64[t0 + 40]
+			r_s0 := t0
+			// @loc p384.hydro:358
+			t0 := r_s1
+			t0 ~= r_s0
+			t0 &= r_s8
+			r_s8 := t0
+			// @loc p384.hydro:359
+			r_s0 ~= r_s8
+			// @loc p384.hydro:360
+			t0 := r_s0
+			mem64[r_s7 + 40] = t0
+			.L23:
 		end
 		ret
 	end
 
-// @hydro-local u384_mont_mul out *U384 p384.hydro 272 0 0 24 8 3
-// @hydro-local u384_mont_mul a const*U384 p384.hydro 272 1 1 0 8 7
-// @hydro-local u384_mont_mul b const*U384 p384.hydro 272 1 2 0 8 7
-// @hydro-local u384_mont_mul ctx const*u64 p384.hydro 272 2 3 0 8 7
-// @hydro-local u384_mont_mul t [8]u64 p384.hydro 273 0 0 64 64 2
-// @hydro-local u384_mont_mul x [6]u64 p384.hydro 274 0 0 128 48 2
-// @hydro-local u384_mont_mul y [6]u64 p384.hydro 275 0 0 176 48 2
-// @hydro-local u384_mont_mul m [6]u64 p384.hydro 276 0 0 224 48 2
-// @hydro-local u384_mont_mul i usize p384.hydro 277 1 0 0 8 6
-// @hydro-local u384_mont_mul inv u64 p384.hydro 280 0 0 32 8 2
-// @hydro-local u384_mont_mul carry u64 p384.hydro 283 1 2 0 8 6
-// @hydro-local u384_mont_mul j usize p384.hydro 284 2 3 0 8 6
-// @hydro-local u384_mont_mul lo u64 p384.hydro 286 1 3 0 8 6
-// @hydro-local u384_mont_mul hi u64 p384.hydro 286 0 0 40 8 2
-// @hydro-local u384_mont_mul v u64 p384.hydro 287 1 1 0 8 6
-// @hydro-local u384_mont_mul c u64 p384.hydro 287 1 3 0 8 6
-// @hydro-local u384_mont_mul w u64 p384.hydro 288 1 4 0 8 6
-// @hydro-local u384_mont_mul v u64 p384.hydro 291 1 1 0 8 6
-// @hydro-local u384_mont_mul q u64 p384.hydro 294 0 0 48 8 2
-// @hydro-local u384_mont_mul lo u64 p384.hydro 295 1 3 0 8 6
-// @hydro-local u384_mont_mul hi u64 p384.hydro 295 1 4 0 8 6
-// @hydro-local u384_mont_mul pl u64 p384.hydro 299 1 3 0 8 6
-// @hydro-local u384_mont_mul ph u64 p384.hydro 299 0 0 56 8 2
-// @hydro-local u384_mont_mul c u64 p384.hydro 300 1 3 0 8 6
-// @hydro-local u384_mont_mul w u64 p384.hydro 301 1 4 0 8 6
-// @hydro-local u384_mont_mul c u64 p384.hydro 304 2 3 0 8 6
-// @hydro-local u384_mont_mul d [6]u64 p384.hydro 308 0 0 272 48 2
-// @hydro-local u384_mont_mul borrow u64 p384.hydro 309 1 1 0 8 6
-// @hydro-local u384_mont_mul v u64 p384.hydro 311 1 2 0 8 6
-// @hydro-local u384_mont_mul c u64 p384.hydro 311 2 3 0 8 6
-// @hydro-local u384_mont_mul w u64 p384.hydro 312 1 3 0 8 6
-// @hydro-local u384_mont_mul mask u64 p384.hydro 315 2 3 0 8 6
-// @loc p384.hydro:272
+// @hydro-local u384_mont_mul out *U384 p384.hydro 364 0 0 24 8 3
+// @hydro-local u384_mont_mul a const*U384 p384.hydro 364 1 1 0 8 7
+// @hydro-local u384_mont_mul b const*U384 p384.hydro 364 1 2 0 8 7
+// @hydro-local u384_mont_mul ctx const*u64 p384.hydro 364 2 3 0 8 7
+// @hydro-local u384_mont_mul t [8]u64 p384.hydro 365 0 0 64 64 2
+// @hydro-local u384_mont_mul x [6]u64 p384.hydro 366 0 0 128 48 2
+// @hydro-local u384_mont_mul y [6]u64 p384.hydro 367 0 0 176 48 2
+// @hydro-local u384_mont_mul m [6]u64 p384.hydro 368 0 0 224 48 2
+// @hydro-local u384_mont_mul i usize p384.hydro 369 1 0 0 8 6
+// @hydro-local u384_mont_mul inv u64 p384.hydro 372 0 0 32 8 2
+// @hydro-local u384_mont_mul carry u64 p384.hydro 375 1 2 0 8 6
+// @hydro-local u384_mont_mul j usize p384.hydro 376 2 3 0 8 6
+// @hydro-local u384_mont_mul lo u64 p384.hydro 378 1 3 0 8 6
+// @hydro-local u384_mont_mul hi u64 p384.hydro 378 0 0 40 8 2
+// @hydro-local u384_mont_mul v u64 p384.hydro 379 1 1 0 8 6
+// @hydro-local u384_mont_mul c u64 p384.hydro 379 1 3 0 8 6
+// @hydro-local u384_mont_mul w u64 p384.hydro 380 1 4 0 8 6
+// @hydro-local u384_mont_mul v u64 p384.hydro 383 1 1 0 8 6
+// @hydro-local u384_mont_mul q u64 p384.hydro 386 0 0 48 8 2
+// @hydro-local u384_mont_mul lo u64 p384.hydro 387 1 3 0 8 6
+// @hydro-local u384_mont_mul hi u64 p384.hydro 387 1 4 0 8 6
+// @hydro-local u384_mont_mul pl u64 p384.hydro 391 1 3 0 8 6
+// @hydro-local u384_mont_mul ph u64 p384.hydro 391 0 0 56 8 2
+// @hydro-local u384_mont_mul c u64 p384.hydro 392 1 3 0 8 6
+// @hydro-local u384_mont_mul w u64 p384.hydro 393 1 4 0 8 6
+// @hydro-local u384_mont_mul c u64 p384.hydro 396 2 3 0 8 6
+// @hydro-local u384_mont_mul d [6]u64 p384.hydro 400 0 0 272 48 2
+// @hydro-local u384_mont_mul borrow u64 p384.hydro 401 1 1 0 8 6
+// @hydro-local u384_mont_mul v u64 p384.hydro 403 1 2 0 8 6
+// @hydro-local u384_mont_mul c u64 p384.hydro 403 2 3 0 8 6
+// @hydro-local u384_mont_mul w u64 p384.hydro 404 1 3 0 8 6
+// @hydro-local u384_mont_mul mask u64 p384.hydro 407 2 3 0 8 6
+// @loc p384.hydro:364
 align 4
 u384_mont_mul:
 	do
@@ -2119,16 +4377,16 @@ u384_mont_mul:
 			mem64[stack + frame.l0] = a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc p384.hydro:273
-			// @loc p384.hydro:274
-			// @loc p384.hydro:275
-			// @loc p384.hydro:276
-			// @loc p384.hydro:277
+			// @loc p384.hydro:365
+			// @loc p384.hydro:366
+			// @loc p384.hydro:367
+			// @loc p384.hydro:368
+			// @loc p384.hydro:369
 			r_s0 = 0
-			// @loc p384.hydro:278
-			.L53:
+			// @loc p384.hydro:370
+			.L25:
 			if r_s0 >=u 6 then
-				goto .L54
+				goto .L26
 			end
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
@@ -2155,9 +4413,9 @@ u384_mont_mul:
 			addr_stack @t1, frame.l4
 			mem64[t1 + r_s0 * 8] = t0
 			r_s0 += 1
-			goto .L53
-			.L54:
-			// @loc p384.hydro:279
+			goto .L25
+			.L26:
+			// @loc p384.hydro:371
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 6
@@ -2176,26 +4434,26 @@ u384_mont_mul:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc p384.hydro:280
+			// @loc p384.hydro:372
 			t0 = mem64[r_s8 + 96]
 			mem64[stack + frame.l9] = t0
-			// @loc p384.hydro:281
+			// @loc p384.hydro:373
 			r_s0 = 0
-			// @loc p384.hydro:282
-			.L55:
+			// @loc p384.hydro:374
+			.L27:
 			if r_s0 >=u 6 then
-				goto .L56
+				goto .L28
 			end
-			// @loc p384.hydro:283
+			// @loc p384.hydro:375
 			r_s2 = 0
-			// @loc p384.hydro:284
+			// @loc p384.hydro:376
 			r_s8 = 0
-			// @loc p384.hydro:285
-			.L57:
+			// @loc p384.hydro:377
+			.L29:
 			if r_s8 >=u 6 then
-				goto .L58
+				goto .L30
 			end
-			// @loc p384.hydro:286
+			// @loc p384.hydro:378
 			addr_stack @t1, frame.l5
 			t0 = mem64[t1 + r_s0 * 8]
 			mem64[stack + frame.e0] = t0
@@ -2212,7 +4470,7 @@ u384_mont_mul:
 			t0 := r0
 			r_s3 := r0
 			mem64[stack + frame.l13] = r1
-			// @loc p384.hydro:287
+			// @loc p384.hydro:379
 			addr_stack @t1, frame.l4
 			t0 = mem64[t1 + r_s8 * 8]
 			t1 := t0
@@ -2230,7 +4488,7 @@ u384_mont_mul:
 				movzx @t0:32, r10b
 			end
 			r_s3 := t0
-			// @loc p384.hydro:288
+			// @loc p384.hydro:380
 			t0 := r_s1
 			t0 += r_s2
 			r_s4 := t0
@@ -2245,7 +4503,7 @@ u384_mont_mul:
 				movzx @t0:32, r10b
 			end
 			r_s3 += t0
-			// @loc p384.hydro:289
+			// @loc p384.hydro:381
 			t0 := r_s4
 			addr_stack @t1, frame.l4
 			mem64[t1 + r_s8 * 8] = t0
@@ -2253,14 +4511,14 @@ u384_mont_mul:
 			t0 += r_s3
 			r_s2 := t0
 			r_s8 += 1
-			goto .L57
-			.L58:
-			// @loc p384.hydro:291
+			goto .L29
+			.L30:
+			// @loc p384.hydro:383
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 48]
 			t0 += r_s2
 			r_s1 := t0
-			// @loc p384.hydro:292
+			// @loc p384.hydro:384
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 7
@@ -2282,7 +4540,7 @@ u384_mont_mul:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc p384.hydro:293
+			// @loc p384.hydro:385
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 6
@@ -2292,13 +4550,13 @@ u384_mont_mul:
 			t1 := t0
 			t0 := r_s1
 			mem64[t1] = t0
-			// @loc p384.hydro:294
+			// @loc p384.hydro:386
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.l9]
 			t0 *= t1
 			mem64[stack + frame.l18] = t0
-			// @loc p384.hydro:295
+			// @loc p384.hydro:387
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0]
@@ -2313,7 +4571,7 @@ u384_mont_mul:
 			t0 := r0
 			r_s3 := r0
 			r_s4 := r1
-			// @loc p384.hydro:296
+			// @loc p384.hydro:388
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0]
 			t1 := t0
@@ -2334,14 +4592,14 @@ u384_mont_mul:
 			t0 := r_s4
 			t0 += t1
 			r_s2 := t0
-			// @loc p384.hydro:297
+			// @loc p384.hydro:389
 			r_s8 = 1
-			// @loc p384.hydro:298
-			.L59:
+			// @loc p384.hydro:390
+			.L31:
 			if r_s8 >=u 6 then
-				goto .L60
+				goto .L32
 			end
-			// @loc p384.hydro:299
+			// @loc p384.hydro:391
 			t0 = mem64[stack + frame.l18]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l7
@@ -2357,7 +4615,7 @@ u384_mont_mul:
 			t0 := r0
 			r_s3 := r0
 			mem64[stack + frame.l22] = r1
-			// @loc p384.hydro:300
+			// @loc p384.hydro:392
 			addr_stack @t1, frame.l4
 			t0 = mem64[t1 + r_s8 * 8]
 			t1 := t0
@@ -2375,7 +4633,7 @@ u384_mont_mul:
 				movzx @t0:32, r10b
 			end
 			r_s3 := t0
-			// @loc p384.hydro:301
+			// @loc p384.hydro:393
 			t0 := r_s1
 			t0 += r_s2
 			r_s4 := t0
@@ -2390,7 +4648,7 @@ u384_mont_mul:
 				movzx @t0:32, r10b
 			end
 			r_s3 += t0
-			// @loc p384.hydro:302
+			// @loc p384.hydro:394
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -2405,9 +4663,9 @@ u384_mont_mul:
 			t0 += r_s3
 			r_s2 := t0
 			r_s8 += 1
-			goto .L59
-			.L60:
-			// @loc p384.hydro:304
+			goto .L31
+			.L32:
+			// @loc p384.hydro:396
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 48]
 			t0 += r_s2
@@ -2425,7 +4683,7 @@ u384_mont_mul:
 				movzx @t0:32, r10b
 			end
 			r_s8 := t0
-			// @loc p384.hydro:305
+			// @loc p384.hydro:397
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 5
@@ -2447,20 +4705,20 @@ u384_mont_mul:
 			t0 += r_s8
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc p384.hydro:306
+			// @loc p384.hydro:398
 			r_s0 += 1
-			goto .L55
-			.L56:
-			// @loc p384.hydro:308
-			// @loc p384.hydro:309
+			goto .L27
+			.L28:
+			// @loc p384.hydro:400
+			// @loc p384.hydro:401
 			r_s1 = 0
 			r_s0 = 0
-			// @loc p384.hydro:310
-			.L61:
+			// @loc p384.hydro:402
+			.L33:
 			if r_s0 >=u 6 then
-				goto .L62
+				goto .L34
 			end
-			// @loc p384.hydro:311
+			// @loc p384.hydro:403
 			addr_stack @t1, frame.l4
 			t0 = mem64[t1 + r_s0 * 8]
 			mem64[stack + frame.e0] = t0
@@ -2486,7 +4744,7 @@ u384_mont_mul:
 				movzx @t0:32, r10b
 			end
 			r_s8 := t0
-			// @loc p384.hydro:312
+			// @loc p384.hydro:404
 			t0 := r_s2
 			t0 -= r_s1
 			r_s3 := t0
@@ -2501,15 +4759,15 @@ u384_mont_mul:
 				movzx @t0:32, r10b
 			end
 			r_s8 += t0
-			// @loc p384.hydro:313
+			// @loc p384.hydro:405
 			t0 := r_s3
 			addr_stack @t1, frame.l26
 			mem64[t1 + r_s0 * 8] = t0
 			r_s1 := r_s8
 			r_s0 += 1
-			goto .L61
-			.L62:
-			// @loc p384.hydro:315
+			goto .L33
+			.L34:
+			// @loc p384.hydro:407
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 48]
 			mem64[stack + frame.e0] = t0
@@ -2522,12 +4780,12 @@ u384_mont_mul:
 			t0 = 0
 			t0 -= t1
 			r_s8 := t0
-			// @loc p384.hydro:316
+			// @loc p384.hydro:408
 			r_s0 = 0
-			// @loc p384.hydro:317
-			.L63:
+			// @loc p384.hydro:409
+			.L35:
 			if r_s0 >=u 6 then
-				goto .L64
+				goto .L36
 			end
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
@@ -2554,24 +4812,24 @@ u384_mont_mul:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			r_s0 += 1
-			goto .L63
-			.L64:
-			.L52:
+			goto .L35
+			.L36:
+			.L24:
 		end
 		ret
 	end
 
-// @hydro-local u384_mont_pow out *U384 p384.hydro 320 1 4 0 8 7
-// @hydro-local u384_mont_pow base const*U384 p384.hydro 320 1 0 0 8 7
-// @hydro-local u384_mont_pow exp const*U384 p384.hydro 320 1 3 0 8 7
-// @hydro-local u384_mont_pow ctx const*u64 p384.hydro 320 1 1 0 8 7
-// @hydro-local u384_mont_pow r U384 p384.hydro 321 0 0 8 48 2
-// @hydro-local u384_mont_pow b U384 p384.hydro 322 0 0 56 48 2
-// @hydro-local u384_mont_pow one const*U384 p384.hydro 323 1 2 0 8 6
-// @hydro-local u384_mont_pow i usize p384.hydro 325 1 0 0 8 6
-// @hydro-local u384_mont_pow bit u64 p384.hydro 329 1 2 0 8 6
-// @hydro-local u384_mont_pow tmp U384 p384.hydro 330 0 0 104 48 2
-// @loc p384.hydro:320
+// @hydro-local u384_mont_pow out *U384 p384.hydro 412 1 4 0 8 7
+// @hydro-local u384_mont_pow base const*U384 p384.hydro 412 1 0 0 8 7
+// @hydro-local u384_mont_pow exp const*U384 p384.hydro 412 1 3 0 8 7
+// @hydro-local u384_mont_pow ctx const*u64 p384.hydro 412 1 1 0 8 7
+// @hydro-local u384_mont_pow r U384 p384.hydro 413 0 0 8 48 2
+// @hydro-local u384_mont_pow b U384 p384.hydro 414 0 0 56 48 2
+// @hydro-local u384_mont_pow one const*U384 p384.hydro 415 1 2 0 8 6
+// @hydro-local u384_mont_pow i usize p384.hydro 417 1 0 0 8 6
+// @hydro-local u384_mont_pow bit u64 p384.hydro 421 1 2 0 8 6
+// @hydro-local u384_mont_pow tmp U384 p384.hydro 422 0 0 104 48 2
+// @loc p384.hydro:412
 align 4
 u384_mont_pow:
 	do
@@ -2584,15 +4842,15 @@ u384_mont_pow:
 			r_s0 := a1
 			r_s3 := a2
 			r_s1 := a3
-			// @loc p384.hydro:321
-			// @loc p384.hydro:322
-			// @loc p384.hydro:323
+			// @loc p384.hydro:413
+			// @loc p384.hydro:414
+			// @loc p384.hydro:415
 			t0 = 6
 			t0 <<= 3
 			t1 := r_s1
 			t0 += t1
 			r_s2 := t0
-			// @loc p384.hydro:324
+			// @loc p384.hydro:416
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s2
@@ -2601,16 +4859,16 @@ u384_mont_pow:
 			a0 := t0
 			a1 := r_s0
 			invoke u384_copy
-			// @loc p384.hydro:325
+			// @loc p384.hydro:417
 			r_s0 = 384
-			// @loc p384.hydro:326
-			.L66:
+			// @loc p384.hydro:418
+			.L38:
 			if r_s0 <=u 0 then
-				goto .L67
+				goto .L39
 			end
-			// @loc p384.hydro:327
+			// @loc p384.hydro:419
 			r_s0 -= 1
-			// @loc p384.hydro:328
+			// @loc p384.hydro:420
 			addr_stack @t0, frame.l4
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -2619,7 +4877,7 @@ u384_mont_pow:
 			a2 := t0
 			a3 := r_s1
 			invoke u384_mont_mul
-			// @loc p384.hydro:329
+			// @loc p384.hydro:421
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -2641,8 +4899,8 @@ u384_mont_pow:
 			end
 			t0 &= 1
 			r_s2 := t0
-			// @loc p384.hydro:330
-			// @loc p384.hydro:331
+			// @loc p384.hydro:422
+			// @loc p384.hydro:423
 			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -2651,97 +4909,47 @@ u384_mont_pow:
 			a2 := t0
 			a3 := r_s1
 			invoke u384_mont_mul
-			// @loc p384.hydro:332
+			// @loc p384.hydro:424
 			addr_stack @t0, frame.l4
 			a0 := t0
 			addr_stack @t0, frame.l9
 			a1 := t0
 			a2 := r_s2
 			invoke u384_cswap
-			goto .L66
-			.L67:
-			// @loc p384.hydro:334
+			goto .L38
+			.L39:
+			// @loc p384.hydro:426
 			a0 := r_s4
 			addr_stack @t0, frame.l4
 			a1 := t0
 			invoke u384_copy
-			.L65:
+			.L37:
 		end
 		ret
 	end
 
-// @hydro-local fp_add out *U384 p384.hydro 337 1 0 0 8 7
-// @hydro-local fp_add a const*U384 p384.hydro 337 1 1 0 8 7
-// @hydro-local fp_add b const*U384 p384.hydro 337 1 2 0 8 7
-// @loc p384.hydro:337
+
 align 4
 fp_add:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64), align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
-			// @loc p384.hydro:338
-			t0 := r_s0
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			mem64[stack + frame.e1] = t0
-			t0 := r_s2
-			mem64[stack + frame.e2] = t0
-			invoke table_p384_p
-			t0 := r0
-			a3 := t0
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			invoke u384_mod_add
-			.L68:
-		end
-		ret
+		let modulus @ abi.arg3
+		addr @modulus, p384_p
+		tail_invoke u384_mod_add
 	end
 
-// @hydro-local fp_sub out *U384 p384.hydro 341 1 0 0 8 7
-// @hydro-local fp_sub a const*U384 p384.hydro 341 1 1 0 8 7
-// @hydro-local fp_sub b const*U384 p384.hydro 341 1 2 0 8 7
-// @loc p384.hydro:341
+
 align 4
 fp_sub:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64), align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
-			// @loc p384.hydro:342
-			t0 := r_s0
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			mem64[stack + frame.e1] = t0
-			t0 := r_s2
-			mem64[stack + frame.e2] = t0
-			invoke table_p384_p
-			t0 := r0
-			a3 := t0
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			invoke u384_mod_sub
-			.L69:
-		end
-		ret
+		let modulus @ abi.arg3
+		addr @modulus, p384_p
+		tail_invoke u384_mod_sub
 	end
 
-// @hydro-local fp_mul out *U384 p384.hydro 345 1 0 0 8 7
-// @hydro-local fp_mul a const*U384 p384.hydro 345 1 1 0 8 7
-// @hydro-local fp_mul b const*U384 p384.hydro 345 1 2 0 8 7
-// @loc p384.hydro:345
+// @hydro-local fp_mul out *U384 p384.hydro 451 1 0 0 8 7
+// @hydro-local fp_mul a const*U384 p384.hydro 451 1 1 0 8 7
+// @hydro-local fp_mul b const*U384 p384.hydro 451 1 2 0 8 7
+// @loc p384.hydro:451
 align 4
 fp_mul:
 	do
@@ -2753,7 +4961,7 @@ fp_mul:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc p384.hydro:346
+			// @loc p384.hydro:452
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -2767,14 +4975,14 @@ fp_mul:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			.L70:
+			.L40:
 		end
 		ret
 	end
 
-// @hydro-local fp_sq out *U384 p384.hydro 349 1 1 0 8 7
-// @hydro-local fp_sq a const*U384 p384.hydro 349 1 0 0 8 7
-// @loc p384.hydro:349
+// @hydro-local fp_sq out *U384 p384.hydro 455 1 1 0 8 7
+// @hydro-local fp_sq a const*U384 p384.hydro 455 1 0 0 8 7
+// @loc p384.hydro:455
 align 4
 fp_sq:
 	do
@@ -2785,7 +4993,7 @@ fp_sq:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc p384.hydro:350
+			// @loc p384.hydro:456
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -2799,14 +5007,14 @@ fp_sq:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			.L71:
+			.L41:
 		end
 		ret
 	end
 
-// @hydro-local fp_inv out *U384 p384.hydro 353 1 0 0 8 7
-// @hydro-local fp_inv a const*U384 p384.hydro 353 1 1 0 8 7
-// @loc p384.hydro:353
+// @hydro-local fp_inv out *U384 p384.hydro 459 1 0 0 8 7
+// @hydro-local fp_inv a const*U384 p384.hydro 459 1 1 0 8 7
+// @loc p384.hydro:459
 align 4
 fp_inv:
 	do
@@ -2817,7 +5025,7 @@ fp_inv:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc p384.hydro:354
+			// @loc p384.hydro:460
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -2832,15 +5040,15 @@ fp_inv:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_pow
-			.L72:
+			.L42:
 		end
 		ret
 	end
 
-// @hydro-local fn_mul out *U384 p384.hydro 357 1 0 0 8 7
-// @hydro-local fn_mul a const*U384 p384.hydro 357 1 1 0 8 7
-// @hydro-local fn_mul b const*U384 p384.hydro 357 1 2 0 8 7
-// @loc p384.hydro:357
+// @hydro-local fn_mul out *U384 p384.hydro 463 1 0 0 8 7
+// @hydro-local fn_mul a const*U384 p384.hydro 463 1 1 0 8 7
+// @hydro-local fn_mul b const*U384 p384.hydro 463 1 2 0 8 7
+// @loc p384.hydro:463
 align 4
 fn_mul:
 	do
@@ -2852,7 +5060,7 @@ fn_mul:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc p384.hydro:358
+			// @loc p384.hydro:464
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -2866,14 +5074,14 @@ fn_mul:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			.L73:
+			.L43:
 		end
 		ret
 	end
 
-// @hydro-local fn_inv out *U384 p384.hydro 361 1 0 0 8 7
-// @hydro-local fn_inv a const*U384 p384.hydro 361 1 1 0 8 7
-// @loc p384.hydro:361
+// @hydro-local fn_inv out *U384 p384.hydro 467 1 0 0 8 7
+// @hydro-local fn_inv a const*U384 p384.hydro 467 1 1 0 8 7
+// @loc p384.hydro:467
 align 4
 fn_inv:
 	do
@@ -2884,7 +5092,7 @@ fn_inv:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc p384.hydro:362
+			// @loc p384.hydro:468
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -2899,13 +5107,13 @@ fn_inv:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_pow
-			.L74:
+			.L44:
 		end
 		ret
 	end
 
-// @hydro-local p384_load_gen out *P384Point p384.hydro 365 1 0 0 8 7
-// @loc p384.hydro:365
+// @hydro-local p384_load_gen out *P384Point p384.hydro 471 1 0 0 8 7
+// @loc p384.hydro:471
 align 4
 p384_load_gen:
 	do
@@ -2915,7 +5123,7 @@ p384_load_gen:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc p384.hydro:366
+			// @loc p384.hydro:472
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			invoke table_p384_gx_mont
@@ -2923,7 +5131,7 @@ p384_load_gen:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke u384_copy
-			// @loc p384.hydro:367
+			// @loc p384.hydro:473
 			t0 := r_s0
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -2932,7 +5140,7 @@ p384_load_gen:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke u384_copy
-			// @loc p384.hydro:368
+			// @loc p384.hydro:474
 			t0 := r_s0
 			t0 += 96
 			mem64[stack + frame.e0] = t0
@@ -2941,13 +5149,13 @@ p384_load_gen:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke u384_copy
-			.L75:
+			.L45:
 		end
 		ret
 	end
 
-// @hydro-local point_set_inf out *P384Point p384.hydro 371 1 0 0 8 7
-// @loc p384.hydro:371
+// @hydro-local point_set_inf out *P384Point p384.hydro 477 1 0 0 8 7
+// @loc p384.hydro:477
 align 4
 point_set_inf:
 	do
@@ -2957,11 +5165,11 @@ point_set_inf:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc p384.hydro:372
+			// @loc p384.hydro:478
 			t0 := r_s0
 			a0 := t0
 			invoke u384_zero
-			// @loc p384.hydro:373
+			// @loc p384.hydro:479
 			t0 := r_s0
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -2970,73 +5178,463 @@ point_set_inf:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke u384_copy
-			// @loc p384.hydro:374
+			// @loc p384.hydro:480
 			t0 := r_s0
 			t0 += 96
 			a0 := t0
 			invoke u384_zero
-			.L76:
+			.L46:
 		end
 		ret
 	end
 
-// @hydro-local point_cswap p *P384Point p384.hydro 377 1 0 0 8 7
-// @hydro-local point_cswap q *P384Point p384.hydro 377 1 1 0 8 7
-// @hydro-local point_cswap cond u64 p384.hydro 377 1 2 0 8 7
-// @loc p384.hydro:377
+// @hydro-local point_cswap p *P384Point p384.hydro 483 2 0 0 8 7
+// @hydro-local point_cswap q *P384Point p384.hydro 483 1 0 0 8 7
+// @hydro-local point_cswap cond u64 p384.hydro 483 2 2 0 8 7
+// @hydro-local point_cswap mask u64 p384.hydro 488 2 1 0 8 6
+// @hydro-local point_cswap left *u64 p384.hydro 489 2 3 0 8 6
+// @hydro-local point_cswap right *u64 p384.hydro 490 2 2 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 1 1 0 8 6
+// @hydro-local point_cswap x u64 p384.hydro 492 2 0 0 8 6
+// @hydro-local point_cswap y u64 p384.hydro 493 1 0 0 8 6
+// @hydro-local point_cswap diff u64 p384.hydro 494 2 1 0 8 6
+// @loc p384.hydro:483
 align 4
 point_cswap:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
-			// @loc p384.hydro:378
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, align 16
+			r_s0 := a1
+			// @loc p384.hydro:484
+
+			// prove: secret_mem abi.arg0, abi.arg1
+			// prove: secret abi.arg2
+
+			// @loc p384.hydro:488
+			t0 := r_s7
+			t0 &= 1
+			t1 := t0
+			t0 = 0
+			t0 -= t1
+			r_s6 := t0
+			// @loc p384.hydro:489
+			t0 := r_s5
+			r_s8 := t0
+			// @loc p384.hydro:490
 			t0 := r_s0
-			a0 := t0
-			t0 := r_s1
-			a1 := t0
-			a2 := r_s2
-			invoke u384_cswap
-			// @loc p384.hydro:379
+			r_s7 := t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8] = t0
+			// @loc p384.hydro:496
 			t0 := r_s0
-			t0 += 48
-			a0 := t0
-			t0 := r_s1
-			t0 += 48
-			a1 := t0
-			a2 := r_s2
-			invoke u384_cswap
-			// @loc p384.hydro:380
+			t0 ~= r_s1
+			mem64[r_s7] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 8]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 8]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 8] = t0
+			// @loc p384.hydro:496
 			t0 := r_s0
-			t0 += 96
-			a0 := t0
-			t0 := r_s1
-			t0 += 96
-			a1 := t0
-			a2 := r_s2
-			invoke u384_cswap
-			.L77:
+			t0 ~= r_s1
+			mem64[r_s7 + 8] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 16]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 16]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 16] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 16] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 24]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 24]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 24] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 24] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 32]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 32]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 32] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 32] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 40]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 40]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 40] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 40] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 48]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 48]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 48] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 48] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 56]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 56]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 56] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 56] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 64]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 64]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 64] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 64] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 72]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 72]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 72] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 72] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 80]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 80]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 80] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 80] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 88]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 88]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 88] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 88] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 96]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 96]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 96] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 96] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 104]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 104]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 104] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 104] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 112]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 112]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 112] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 112] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 120]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 120]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 120] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 120] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 128]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 128]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s1 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s1
+			mem64[r_s8 + 128] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s1
+			mem64[r_s7 + 128] = t0
+			// @loc p384.hydro:492
+			t0 = mem64[r_s8 + 136]
+			r_s5 := t0
+			// @loc p384.hydro:493
+			t0 = mem64[r_s7 + 136]
+			r_s0 := t0
+			// @loc p384.hydro:494
+			t0 := r_s5
+			t0 ~= r_s0
+			t0 &= r_s6
+			r_s6 := t0
+			// @loc p384.hydro:495
+			t0 := r_s5
+			t0 ~= r_s6
+			mem64[r_s8 + 136] = t0
+			// @loc p384.hydro:496
+			t0 := r_s0
+			t0 ~= r_s6
+			mem64[r_s7 + 136] = t0
+			.L47:
 		end
 		ret
 	end
 
-// @hydro-local point_add out *P384Point p384.hydro 383 1 2 0 8 7
-// @hydro-local point_add p const*P384Point p384.hydro 383 1 0 0 8 7
-// @hydro-local point_add q const*P384Point p384.hydro 383 1 1 0 8 7
-// @hydro-local point_add t0 U384 p384.hydro 384 0 0 24 48 2
-// @hydro-local point_add t1 U384 p384.hydro 384 0 0 72 48 2
-// @hydro-local point_add t2 U384 p384.hydro 384 0 0 120 48 2
-// @hydro-local point_add t3 U384 p384.hydro 384 0 0 168 48 2
-// @hydro-local point_add t4 U384 p384.hydro 384 0 0 216 48 2
-// @hydro-local point_add x U384 p384.hydro 384 0 0 264 48 2
-// @hydro-local point_add y U384 p384.hydro 384 0 0 312 48 2
-// @hydro-local point_add z U384 p384.hydro 384 0 0 360 48 2
-// @loc p384.hydro:383
+// @hydro-local point_add out *P384Point p384.hydro 500 1 2 0 8 7
+// @hydro-local point_add p const*P384Point p384.hydro 500 1 0 0 8 7
+// @hydro-local point_add q const*P384Point p384.hydro 500 1 1 0 8 7
+// @hydro-local point_add t0 U384 p384.hydro 501 0 0 24 48 2
+// @hydro-local point_add t1 U384 p384.hydro 501 0 0 72 48 2
+// @hydro-local point_add t2 U384 p384.hydro 501 0 0 120 48 2
+// @hydro-local point_add t3 U384 p384.hydro 501 0 0 168 48 2
+// @hydro-local point_add t4 U384 p384.hydro 501 0 0 216 48 2
+// @hydro-local point_add x U384 p384.hydro 501 0 0 264 48 2
+// @hydro-local point_add y U384 p384.hydro 501 0 0 312 48 2
+// @hydro-local point_add z U384 p384.hydro 501 0 0 360 48 2
+// @loc p384.hydro:500
 align 4
 point_add:
 	do
@@ -3048,8 +5646,8 @@ point_add:
 			r_s2 := a0
 			r_s0 := a1
 			r_s1 := a2
-			// @loc p384.hydro:384
-			// @loc p384.hydro:385
+			// @loc p384.hydro:501
+			// @loc p384.hydro:502
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3063,7 +5661,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:386
+			// @loc p384.hydro:503
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3079,7 +5677,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:387
+			// @loc p384.hydro:504
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3095,7 +5693,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:388
+			// @loc p384.hydro:505
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3110,7 +5708,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:389
+			// @loc p384.hydro:506
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -3125,7 +5723,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:390
+			// @loc p384.hydro:507
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -3139,7 +5737,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:391
+			// @loc p384.hydro:508
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -3153,7 +5751,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:392
+			// @loc p384.hydro:509
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -3167,7 +5765,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:393
+			// @loc p384.hydro:510
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3183,7 +5781,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:394
+			// @loc p384.hydro:511
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -3199,7 +5797,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:395
+			// @loc p384.hydro:512
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -3213,7 +5811,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:396
+			// @loc p384.hydro:513
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -3227,7 +5825,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:397
+			// @loc p384.hydro:514
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -3241,7 +5839,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:398
+			// @loc p384.hydro:515
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3256,7 +5854,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:399
+			// @loc p384.hydro:516
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -3271,7 +5869,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:400
+			// @loc p384.hydro:517
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
@@ -3285,7 +5883,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:401
+			// @loc p384.hydro:518
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -3299,7 +5897,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:402
+			// @loc p384.hydro:519
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
@@ -3313,7 +5911,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:403
+			// @loc p384.hydro:520
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			invoke table_p384_b_mont
@@ -3328,7 +5926,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:404
+			// @loc p384.hydro:521
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -3342,7 +5940,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:405
+			// @loc p384.hydro:522
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
@@ -3356,7 +5954,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:406
+			// @loc p384.hydro:523
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
@@ -3370,7 +5968,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:407
+			// @loc p384.hydro:524
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -3384,7 +5982,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:408
+			// @loc p384.hydro:525
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -3398,7 +5996,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:409
+			// @loc p384.hydro:526
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			invoke table_p384_b_mont
@@ -3413,7 +6011,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:410
+			// @loc p384.hydro:527
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -3427,7 +6025,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:411
+			// @loc p384.hydro:528
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -3441,94 +6039,10 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:412
+			// @loc p384.hydro:529
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l5
-			mem64[stack + frame.e2] = t0
-			invoke table_p384_p
-			t0 := r0
-			a3 := t0
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			invoke u384_mod_sub
-			// @loc p384.hydro:413
-			addr_stack @t0, frame.l9
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l9
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e2] = t0
-			invoke table_p384_p
-			t0 := r0
-			a3 := t0
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			invoke u384_mod_sub
-			// @loc p384.hydro:414
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l9
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l9
-			mem64[stack + frame.e2] = t0
-			invoke table_p384_p
-			t0 := r0
-			a3 := t0
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			invoke u384_mod_add
-			// @loc p384.hydro:415
-			addr_stack @t0, frame.l9
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l9
-			mem64[stack + frame.e2] = t0
-			invoke table_p384_p
-			t0 := r0
-			a3 := t0
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			invoke u384_mod_add
-			// @loc p384.hydro:416
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e2] = t0
-			invoke table_p384_p
-			t0 := r0
-			a3 := t0
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			invoke u384_mod_add
-			// @loc p384.hydro:417
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e1] = t0
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e2] = t0
-			invoke table_p384_p
-			t0 := r0
-			a3 := t0
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			invoke u384_mod_add
-			// @loc p384.hydro:418
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l3
 			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e2] = t0
@@ -3539,7 +6053,91 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:419
+			// @loc p384.hydro:530
+			addr_stack @t0, frame.l9
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l9
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e2] = t0
+			invoke table_p384_p
+			t0 := r0
+			a3 := t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			invoke u384_mod_sub
+			// @loc p384.hydro:531
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l9
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l9
+			mem64[stack + frame.e2] = t0
+			invoke table_p384_p
+			t0 := r0
+			a3 := t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			invoke u384_mod_add
+			// @loc p384.hydro:532
+			addr_stack @t0, frame.l9
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l9
+			mem64[stack + frame.e2] = t0
+			invoke table_p384_p
+			t0 := r0
+			a3 := t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			invoke u384_mod_add
+			// @loc p384.hydro:533
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e2] = t0
+			invoke table_p384_p
+			t0 := r0
+			a3 := t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			invoke u384_mod_add
+			// @loc p384.hydro:534
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e2] = t0
+			invoke table_p384_p
+			t0 := r0
+			a3 := t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			invoke u384_mod_add
+			// @loc p384.hydro:535
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e1] = t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e2] = t0
+			invoke table_p384_p
+			t0 := r0
+			a3 := t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			invoke u384_mod_sub
+			// @loc p384.hydro:536
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -3553,7 +6151,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:420
+			// @loc p384.hydro:537
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -3567,7 +6165,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:421
+			// @loc p384.hydro:538
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
@@ -3581,7 +6179,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:422
+			// @loc p384.hydro:539
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -3595,7 +6193,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:423
+			// @loc p384.hydro:540
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -3609,7 +6207,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:424
+			// @loc p384.hydro:541
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
@@ -3623,7 +6221,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:425
+			// @loc p384.hydro:542
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -3637,7 +6235,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:426
+			// @loc p384.hydro:543
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -3651,7 +6249,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:427
+			// @loc p384.hydro:544
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l10
@@ -3665,7 +6263,7 @@ point_add:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:428
+			// @loc p384.hydro:545
 			t0 := r_s2
 			a0 := t0
 			addr_stack @t0, frame.l8
@@ -3683,22 +6281,22 @@ point_add:
 			addr_stack @t0, frame.l10
 			a1 := t0
 			invoke u384_copy
-			.L78:
+			.L48:
 		end
 		ret
 	end
 
-// @hydro-local point_double out *P384Point p384.hydro 431 1 1 0 8 7
-// @hydro-local point_double p const*P384Point p384.hydro 431 1 0 0 8 7
-// @hydro-local point_double t0 U384 p384.hydro 432 0 0 24 48 2
-// @hydro-local point_double t1 U384 p384.hydro 432 0 0 72 48 2
-// @hydro-local point_double t2 U384 p384.hydro 432 0 0 120 48 2
-// @hydro-local point_double t3 U384 p384.hydro 432 0 0 168 48 2
-// @hydro-local point_double t4 U384 p384.hydro 432 0 0 216 48 2
-// @hydro-local point_double x U384 p384.hydro 432 0 0 264 48 2
-// @hydro-local point_double y U384 p384.hydro 432 0 0 312 48 2
-// @hydro-local point_double z U384 p384.hydro 432 0 0 360 48 2
-// @loc p384.hydro:431
+// @hydro-local point_double out *P384Point p384.hydro 548 1 1 0 8 7
+// @hydro-local point_double p const*P384Point p384.hydro 548 1 0 0 8 7
+// @hydro-local point_double t0 U384 p384.hydro 549 0 0 24 48 2
+// @hydro-local point_double t1 U384 p384.hydro 549 0 0 72 48 2
+// @hydro-local point_double t2 U384 p384.hydro 549 0 0 120 48 2
+// @hydro-local point_double t3 U384 p384.hydro 549 0 0 168 48 2
+// @hydro-local point_double t4 U384 p384.hydro 549 0 0 216 48 2
+// @hydro-local point_double x U384 p384.hydro 549 0 0 264 48 2
+// @hydro-local point_double y U384 p384.hydro 549 0 0 312 48 2
+// @hydro-local point_double z U384 p384.hydro 549 0 0 360 48 2
+// @loc p384.hydro:548
 align 4
 point_double:
 	do
@@ -3709,8 +6307,8 @@ point_double:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, l2: u8[48], l3: u8[48], l4: u8[48], l5: u8[48], l6: u8[48], l7: u8[48], l8: u8[48], l9: u8[48]), align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc p384.hydro:432
-			// @loc p384.hydro:433
+			// @loc p384.hydro:549
+			// @loc p384.hydro:550
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3724,7 +6322,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:434
+			// @loc p384.hydro:551
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3740,7 +6338,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:435
+			// @loc p384.hydro:552
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3756,7 +6354,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:436
+			// @loc p384.hydro:553
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3771,7 +6369,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:437
+			// @loc p384.hydro:554
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -3785,7 +6383,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:438
+			// @loc p384.hydro:555
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3800,7 +6398,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:439
+			// @loc p384.hydro:556
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -3814,7 +6412,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:440
+			// @loc p384.hydro:557
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			invoke table_p384_b_mont
@@ -3829,7 +6427,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:441
+			// @loc p384.hydro:558
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
@@ -3843,7 +6441,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:442
+			// @loc p384.hydro:559
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
@@ -3857,7 +6455,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:443
+			// @loc p384.hydro:560
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -3871,7 +6469,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:444
+			// @loc p384.hydro:561
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -3885,7 +6483,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:445
+			// @loc p384.hydro:562
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -3899,7 +6497,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:446
+			// @loc p384.hydro:563
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -3913,7 +6511,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:447
+			// @loc p384.hydro:564
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -3927,7 +6525,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:448
+			// @loc p384.hydro:565
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -3941,7 +6539,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:449
+			// @loc p384.hydro:566
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -3955,7 +6553,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:450
+			// @loc p384.hydro:567
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			invoke table_p384_b_mont
@@ -3970,7 +6568,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:451
+			// @loc p384.hydro:568
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -3984,7 +6582,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:452
+			// @loc p384.hydro:569
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -3998,7 +6596,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:453
+			// @loc p384.hydro:570
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -4012,7 +6610,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:454
+			// @loc p384.hydro:571
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -4026,7 +6624,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:455
+			// @loc p384.hydro:572
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -4040,7 +6638,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:456
+			// @loc p384.hydro:573
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -4054,7 +6652,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:457
+			// @loc p384.hydro:574
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -4068,7 +6666,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:458
+			// @loc p384.hydro:575
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -4082,7 +6680,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:459
+			// @loc p384.hydro:576
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l8
@@ -4096,7 +6694,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:460
+			// @loc p384.hydro:577
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4112,7 +6710,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:461
+			// @loc p384.hydro:578
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -4126,7 +6724,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:462
+			// @loc p384.hydro:579
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -4140,7 +6738,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:463
+			// @loc p384.hydro:580
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -4154,7 +6752,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_sub
-			// @loc p384.hydro:464
+			// @loc p384.hydro:581
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l2
@@ -4168,7 +6766,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:465
+			// @loc p384.hydro:582
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -4182,7 +6780,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:466
+			// @loc p384.hydro:583
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -4196,7 +6794,7 @@ point_double:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:467
+			// @loc p384.hydro:584
 			t0 := r_s1
 			a0 := t0
 			addr_stack @t0, frame.l7
@@ -4214,21 +6812,21 @@ point_double:
 			addr_stack @t0, frame.l9
 			a1 := t0
 			invoke u384_copy
-			.L79:
+			.L49:
 		end
 		ret
 	end
 
-// @hydro-local point_mul out *P384Point p384.hydro 470 1 4 0 8 7
-// @hydro-local point_mul scalar const*U384 p384.hydro 470 1 3 0 8 7
-// @hydro-local point_mul base const*P384Point p384.hydro 470 1 0 0 8 7
-// @hydro-local point_mul r P384Point p384.hydro 471 0 0 8 144 2
-// @hydro-local point_mul q P384Point p384.hydro 471 0 0 152 144 2
-// @hydro-local point_mul t P384Point p384.hydro 471 0 0 296 144 2
-// @hydro-local point_mul i usize p384.hydro 474 1 0 0 8 6
-// @hydro-local point_mul swap u64 p384.hydro 475 1 2 0 8 6
-// @hydro-local point_mul bit u64 p384.hydro 478 1 1 0 8 6
-// @loc p384.hydro:470
+// @hydro-local point_mul out *P384Point p384.hydro 587 1 4 0 8 7
+// @hydro-local point_mul scalar const*U384 p384.hydro 587 1 3 0 8 7
+// @hydro-local point_mul base const*P384Point p384.hydro 587 1 0 0 8 7
+// @hydro-local point_mul r P384Point p384.hydro 588 0 0 8 144 2
+// @hydro-local point_mul q P384Point p384.hydro 588 0 0 152 144 2
+// @hydro-local point_mul t P384Point p384.hydro 588 0 0 296 144 2
+// @hydro-local point_mul i usize p384.hydro 591 1 0 0 8 6
+// @hydro-local point_mul swap u64 p384.hydro 592 1 2 0 8 6
+// @hydro-local point_mul bit u64 p384.hydro 595 1 1 0 8 6
+// @loc p384.hydro:587
 align 4
 point_mul:
 	do
@@ -4240,12 +6838,12 @@ point_mul:
 			r_s4 := a0
 			r_s3 := a1
 			r_s0 := a2
-			// @loc p384.hydro:471
-			// @loc p384.hydro:472
+			// @loc p384.hydro:588
+			// @loc p384.hydro:589
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke point_set_inf
-			// @loc p384.hydro:473
+			// @loc p384.hydro:590
 			addr_stack @t0, frame.l4
 			a0 := t0
 			t0 := r_s0
@@ -4265,18 +6863,18 @@ point_mul:
 			t0 += 96
 			a1 := t0
 			invoke u384_copy
-			// @loc p384.hydro:474
+			// @loc p384.hydro:591
 			r_s0 = 384
-			// @loc p384.hydro:475
+			// @loc p384.hydro:592
 			r_s2 = 0
-			// @loc p384.hydro:476
-			.L81:
+			// @loc p384.hydro:593
+			.L51:
 			if r_s0 <=u 0 then
-				goto .L82
+				goto .L52
 			end
-			// @loc p384.hydro:477
+			// @loc p384.hydro:594
 			r_s0 -= 1
-			// @loc p384.hydro:478
+			// @loc p384.hydro:595
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4298,7 +6896,7 @@ point_mul:
 			end
 			t0 &= 1
 			r_s1 := t0
-			// @loc p384.hydro:479
+			// @loc p384.hydro:596
 			addr_stack @t0, frame.l3
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -4308,7 +6906,7 @@ point_mul:
 			a2 := t0
 			invoke point_cswap
 			r_s2 := r_s1
-			// @loc p384.hydro:480
+			// @loc p384.hydro:597
 			addr_stack @t0, frame.l4
 			a0 := t0
 			addr_stack @t0, frame.l3
@@ -4316,22 +6914,22 @@ point_mul:
 			addr_stack @t0, frame.l4
 			a2 := t0
 			invoke point_add
-			// @loc p384.hydro:481
+			// @loc p384.hydro:598
 			addr_stack @t0, frame.l3
 			a0 := t0
 			addr_stack @t0, frame.l3
 			a1 := t0
 			invoke point_double
-			goto .L81
-			.L82:
-			// @loc p384.hydro:483
+			goto .L51
+			.L52:
+			// @loc p384.hydro:600
 			addr_stack @t0, frame.l3
 			a0 := t0
 			addr_stack @t0, frame.l4
 			a1 := t0
 			a2 := r_s2
 			invoke point_cswap
-			// @loc p384.hydro:484
+			// @loc p384.hydro:601
 			t0 := r_s4
 			a0 := t0
 			addr_stack @t0, frame.l3
@@ -4351,18 +6949,18 @@ point_mul:
 			t0 += 96
 			a1 := t0
 			invoke u384_copy
-			.L80:
+			.L50:
 		end
 		ret
 	end
 
-// @hydro-local point_to_affine x *U384 p384.hydro 487 1 1 0 8 7
-// @hydro-local point_to_affine y *U384 p384.hydro 487 1 2 0 8 7
-// @hydro-local point_to_affine p const*P384Point p384.hydro 487 1 0 0 8 7
-// @hydro-local point_to_affine iz U384 p384.hydro 489 0 0 24 48 2
-// @hydro-local point_to_affine iz2 U384 p384.hydro 489 0 0 72 48 2
-// @hydro-local point_to_affine t U384 p384.hydro 489 0 0 120 48 2
-// @loc p384.hydro:487
+// @hydro-local point_to_affine x *U384 p384.hydro 604 1 1 0 8 7
+// @hydro-local point_to_affine y *U384 p384.hydro 604 1 2 0 8 7
+// @hydro-local point_to_affine p const*P384Point p384.hydro 604 1 0 0 8 7
+// @hydro-local point_to_affine iz U384 p384.hydro 606 0 0 24 48 2
+// @hydro-local point_to_affine iz2 U384 p384.hydro 606 0 0 72 48 2
+// @hydro-local point_to_affine t U384 p384.hydro 606 0 0 120 48 2
+// @loc p384.hydro:604
 align 4
 point_to_affine:
 	do
@@ -4374,7 +6972,7 @@ point_to_affine:
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc p384.hydro:488
+			// @loc p384.hydro:605
 			t0 := r_s0
 			t0 += 96
 			a0 := t0
@@ -4382,10 +6980,10 @@ point_to_affine:
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 0
-				goto .L83
+				goto .L53
 			end
-			// @loc p384.hydro:489
-			// @loc p384.hydro:490
+			// @loc p384.hydro:606
+			// @loc p384.hydro:607
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4401,7 +6999,7 @@ point_to_affine:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_pow
-			// @loc p384.hydro:491
+			// @loc p384.hydro:608
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4429,7 +7027,7 @@ point_to_affine:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:492
+			// @loc p384.hydro:609
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4458,19 +7056,19 @@ point_to_affine:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:493
+			// @loc p384.hydro:610
 			r0 = 1
-			.L83:
+			.L53:
 		end
 		ret
 	end
 
-// @hydro-local point_decode out *P384Point p384.hydro 496 1 0 0 8 7
-// @hydro-local point_decode in_bytes const*u8 p384.hydro 496 1 1 0 8 7
-// @hydro-local point_decode x2 U384 p384.hydro 503 0 0 24 48 2
-// @hydro-local point_decode rhs U384 p384.hydro 503 0 0 72 48 2
-// @hydro-local point_decode lhs U384 p384.hydro 503 0 0 120 48 2
-// @loc p384.hydro:496
+// @hydro-local point_decode out *P384Point p384.hydro 613 1 0 0 8 7
+// @hydro-local point_decode in_bytes const*u8 p384.hydro 613 1 1 0 8 7
+// @hydro-local point_decode x2 U384 p384.hydro 620 0 0 24 48 2
+// @hydro-local point_decode rhs U384 p384.hydro 620 0 0 72 48 2
+// @hydro-local point_decode lhs U384 p384.hydro 620 0 0 120 48 2
+// @loc p384.hydro:613
 align 4
 point_decode:
 	do
@@ -4481,13 +7079,13 @@ point_decode:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, l2: u8[48], l3: u8[48], l4: u8[48]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc p384.hydro:497
+			// @loc p384.hydro:614
 			t0 = mem8[r_s1]
 			if t0 ~= 4 then
 				r0 = 0
-				goto .L84
+				goto .L54
 			end
-			// @loc p384.hydro:498
+			// @loc p384.hydro:615
 			t0 := r_s0
 			a0 := t0
 			t0 = 1
@@ -4495,7 +7093,7 @@ point_decode:
 			t0 += t1
 			a1 := t0
 			invoke u384_from_be
-			// @loc p384.hydro:499
+			// @loc p384.hydro:616
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
@@ -4504,7 +7102,7 @@ point_decode:
 			t0 += t1
 			a1 := t0
 			invoke u384_from_be
-			// @loc p384.hydro:500
+			// @loc p384.hydro:617
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			invoke table_p384_p
@@ -4514,7 +7112,7 @@ point_decode:
 			invoke u384_cmp_lt
 			t0 := r0
 			if t0 == 0 then
-				goto .L86
+				goto .L56
 			end
 			t0 := r_s0
 			t0 += 48
@@ -4526,13 +7124,13 @@ point_decode:
 			invoke u384_cmp_lt
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L85
+				goto .L55
 			end
-			.L86:
+			.L56:
 			r0 = 0
-			goto .L84
-			.L85:
-			// @loc p384.hydro:501
+			goto .L54
+			.L55:
+			// @loc p384.hydro:618
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4563,7 +7161,7 @@ point_decode:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:502
+			// @loc p384.hydro:619
 			t0 := r_s0
 			t0 += 96
 			mem64[stack + frame.e0] = t0
@@ -4572,8 +7170,8 @@ point_decode:
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke u384_copy
-			// @loc p384.hydro:503
-			// @loc p384.hydro:504
+			// @loc p384.hydro:620
+			// @loc p384.hydro:621
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4600,7 +7198,7 @@ point_decode:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:505
+			// @loc p384.hydro:622
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -4615,7 +7213,7 @@ point_decode:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mod_add
-			// @loc p384.hydro:506
+			// @loc p384.hydro:623
 			t0 = 1
 			if t0 ~= 0 then
 				addr_stack @t0, frame.l2
@@ -4658,7 +7256,7 @@ point_decode:
 				a2 = mem64[stack + frame.e2]
 				invoke u384_mod_sub
 			end
-			// @loc p384.hydro:507
+			// @loc p384.hydro:624
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4674,25 +7272,25 @@ point_decode:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:508
+			// @loc p384.hydro:625
 			addr_stack @t0, frame.l4
 			a0 := t0
 			addr_stack @t0, frame.l3
 			a1 := t0
 			invoke u384_eq
-			.L84:
+			.L54:
 		end
 		ret
 	end
 
-// @hydro-local pubkey priv48 const*u8 p384.hydro 511 1 1 0 8 7
-// @hydro-local pubkey pub97_out *u8 p384.hydro 511 1 0 0 8 7
-// @hydro-local pubkey d U384 p384.hydro 512 0 0 8 48 2
-// @hydro-local pubkey x U384 p384.hydro 512 0 0 56 48 2
-// @hydro-local pubkey y U384 p384.hydro 512 0 0 104 48 2
-// @hydro-local pubkey g P384Point p384.hydro 512 0 0 152 144 2
-// @hydro-local pubkey r P384Point p384.hydro 512 0 0 296 144 2
-// @loc p384.hydro:511
+// @hydro-local pubkey priv48 const*u8 p384.hydro 628 1 1 0 8 7
+// @hydro-local pubkey pub97_out *u8 p384.hydro 628 1 0 0 8 7
+// @hydro-local pubkey d U384 p384.hydro 629 0 0 8 48 2
+// @hydro-local pubkey x U384 p384.hydro 629 0 0 56 48 2
+// @hydro-local pubkey y U384 p384.hydro 629 0 0 104 48 2
+// @hydro-local pubkey g P384Point p384.hydro 629 0 0 152 144 2
+// @hydro-local pubkey r P384Point p384.hydro 629 0 0 296 144 2
+// @loc p384.hydro:628
 align 4
 pubkey:
 	do
@@ -4703,13 +7301,13 @@ pubkey:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[48], l3: u8[48], l4: u8[48], l5: u8[144], l6: u8[144]), align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc p384.hydro:512
-			// @loc p384.hydro:513
+			// @loc p384.hydro:629
+			// @loc p384.hydro:630
 			addr_stack @t0, frame.l2
 			a0 := t0
 			a1 := r_s1
 			invoke u384_from_be
-			// @loc p384.hydro:514
+			// @loc p384.hydro:631
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			invoke table_p384_n
@@ -4719,20 +7317,20 @@ pubkey:
 			invoke u384_cmp_lt
 			t0 := r0
 			if t0 == 0 then
-				goto .L89
+				goto .L59
 			end
 			addr_stack @t0, frame.l2
 			a0 := t0
 			invoke u384_is_zero
 			t0 := r0
 			if t0 == 0 then
-				goto .L88
+				goto .L58
 			end
-			.L89:
+			.L59:
 			r0 = 0
-			goto .L87
-			.L88:
-			// @loc p384.hydro:515
+			goto .L57
+			.L58:
+			// @loc p384.hydro:632
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke p384_load_gen
@@ -4743,7 +7341,7 @@ pubkey:
 			addr_stack @t0, frame.l5
 			a2 := t0
 			invoke point_mul
-			// @loc p384.hydro:516
+			// @loc p384.hydro:633
 			addr_stack @t0, frame.l3
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -4753,12 +7351,12 @@ pubkey:
 			invoke point_to_affine
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L90
+				goto .L60
 			end
 			r0 = 0
-			goto .L87
-			.L90:
-			// @loc p384.hydro:517
+			goto .L57
+			.L60:
+			// @loc p384.hydro:634
 			t0 = 4
 			mem8[r_s0] = t0
 			t0 = 1
@@ -4775,28 +7373,28 @@ pubkey:
 			addr_stack @t0, frame.l4
 			a1 := t0
 			invoke u384_to_be
-			// @loc p384.hydro:518
+			// @loc p384.hydro:635
 			r0 = 1
-			.L87:
+			.L57:
 		end
 		ret
 	end
 
-// @hydro-local sign_k priv48 const*u8 p384.hydro 521 1 1 0 8 7
-// @hydro-local sign_k hash48 const*u8 p384.hydro 521 1 2 0 8 7
-// @hydro-local sign_k k48 const*u8 p384.hydro 521 1 3 0 8 7
-// @hydro-local sign_k sig96_out *u8 p384.hydro 521 1 0 0 8 7
-// @hydro-local sign_k d U384 p384.hydro 522 0 0 24 48 2
-// @hydro-local sign_k k U384 p384.hydro 522 0 0 72 48 2
-// @hydro-local sign_k z U384 p384.hydro 522 0 0 120 48 2
-// @hydro-local sign_k r U384 p384.hydro 522 0 0 168 48 2
-// @hydro-local sign_k s U384 p384.hydro 522 0 0 216 48 2
-// @hydro-local sign_k t U384 p384.hydro 522 0 0 264 48 2
-// @hydro-local sign_k x U384 p384.hydro 522 0 0 312 48 2
-// @hydro-local sign_k y U384 p384.hydro 522 0 0 360 48 2
-// @hydro-local sign_k g P384Point p384.hydro 522 0 0 408 144 2
-// @hydro-local sign_k q P384Point p384.hydro 522 0 0 552 144 2
-// @loc p384.hydro:521
+// @hydro-local sign_k priv48 const*u8 p384.hydro 638 1 1 0 8 7
+// @hydro-local sign_k hash48 const*u8 p384.hydro 638 1 2 0 8 7
+// @hydro-local sign_k k48 const*u8 p384.hydro 638 1 3 0 8 7
+// @hydro-local sign_k sig96_out *u8 p384.hydro 638 1 0 0 8 7
+// @hydro-local sign_k d U384 p384.hydro 639 0 0 24 48 2
+// @hydro-local sign_k k U384 p384.hydro 639 0 0 72 48 2
+// @hydro-local sign_k z U384 p384.hydro 639 0 0 120 48 2
+// @hydro-local sign_k r U384 p384.hydro 639 0 0 168 48 2
+// @hydro-local sign_k s U384 p384.hydro 639 0 0 216 48 2
+// @hydro-local sign_k t U384 p384.hydro 639 0 0 264 48 2
+// @hydro-local sign_k x U384 p384.hydro 639 0 0 312 48 2
+// @hydro-local sign_k y U384 p384.hydro 639 0 0 360 48 2
+// @hydro-local sign_k g P384Point p384.hydro 639 0 0 408 144 2
+// @hydro-local sign_k q P384Point p384.hydro 639 0 0 552 144 2
+// @loc p384.hydro:638
 align 4
 sign_k:
 	do
@@ -4809,8 +7407,8 @@ sign_k:
 			r_s2 := a1
 			r_s3 := a2
 			r_s0 := a3
-			// @loc p384.hydro:522
-			// @loc p384.hydro:523
+			// @loc p384.hydro:639
+			// @loc p384.hydro:640
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s1
@@ -4823,7 +7421,7 @@ sign_k:
 			a0 := t0
 			a1 := r_s2
 			invoke u384_from_be
-			// @loc p384.hydro:524
+			// @loc p384.hydro:641
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			invoke table_p384_n
@@ -4833,14 +7431,14 @@ sign_k:
 			invoke u384_cmp_lt
 			t0 := r0
 			if t0 == 0 then
-				goto .L93
+				goto .L63
 			end
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke u384_is_zero
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L93
+				goto .L63
 			end
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
@@ -4851,21 +7449,21 @@ sign_k:
 			invoke u384_cmp_lt
 			t0 := r0
 			if t0 == 0 then
-				goto .L94
+				goto .L64
 			end
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke u384_is_zero
 			t0 := r0
 			if t0 == 0 then
-				goto .L92
+				goto .L62
 			end
-			.L94:
-			.L93:
+			.L64:
+			.L63:
 			r0 = 0
-			goto .L91
-			.L92:
-			// @loc p384.hydro:525
+			goto .L61
+			.L62:
+			// @loc p384.hydro:642
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l6
@@ -4876,7 +7474,7 @@ sign_k:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke u384_reduce_once
-			// @loc p384.hydro:526
+			// @loc p384.hydro:643
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke p384_load_gen
@@ -4887,7 +7485,7 @@ sign_k:
 			addr_stack @t0, frame.l12
 			a2 := t0
 			invoke point_mul
-			// @loc p384.hydro:527
+			// @loc p384.hydro:644
 			addr_stack @t0, frame.l10
 			a0 := t0
 			addr_stack @t0, frame.l11
@@ -4897,12 +7495,12 @@ sign_k:
 			invoke point_to_affine
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L95
+				goto .L65
 			end
 			r0 = 0
-			goto .L91
-			.L95:
-			// @loc p384.hydro:528
+			goto .L61
+			.L65:
+			// @loc p384.hydro:645
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l10
@@ -4913,16 +7511,16 @@ sign_k:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke u384_reduce_once
-			// @loc p384.hydro:529
+			// @loc p384.hydro:646
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke u384_is_zero
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 0
-				goto .L91
+				goto .L61
 			end
-			// @loc p384.hydro:530
+			// @loc p384.hydro:647
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -4979,7 +7577,7 @@ sign_k:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:531
+			// @loc p384.hydro:648
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -5047,16 +7645,16 @@ sign_k:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:532
+			// @loc p384.hydro:649
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke u384_is_zero
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 0
-				goto .L91
+				goto .L61
 			end
-			// @loc p384.hydro:533
+			// @loc p384.hydro:650
 			a0 := r_s0
 			addr_stack @t0, frame.l7
 			a1 := t0
@@ -5069,27 +7667,27 @@ sign_k:
 			a1 := t0
 			invoke u384_to_be
 			r0 = 1
-			.L91:
+			.L61:
 		end
 		ret
 	end
 
-// @hydro-local verify pub97 const*u8 p384.hydro 536 1 1 0 8 7
-// @hydro-local verify msg_hash48 const*u8 p384.hydro 536 1 2 0 8 7
-// @hydro-local verify sig96 const*u8 p384.hydro 536 1 0 0 8 7
-// @hydro-local verify r U384 p384.hydro 537 0 0 24 48 2
-// @hydro-local verify s U384 p384.hydro 537 0 0 72 48 2
-// @hydro-local verify z U384 p384.hydro 537 0 0 120 48 2
-// @hydro-local verify w U384 p384.hydro 537 0 0 168 48 2
-// @hydro-local verify u1 U384 p384.hydro 537 0 0 216 48 2
-// @hydro-local verify u2 U384 p384.hydro 537 0 0 264 48 2
-// @hydro-local verify x U384 p384.hydro 537 0 0 312 48 2
-// @hydro-local verify y U384 p384.hydro 537 0 0 360 48 2
-// @hydro-local verify q P384Point p384.hydro 537 0 0 408 144 2
-// @hydro-local verify g P384Point p384.hydro 537 0 0 552 144 2
-// @hydro-local verify a P384Point p384.hydro 537 0 0 696 144 2
-// @hydro-local verify b P384Point p384.hydro 537 0 0 840 144 2
-// @loc p384.hydro:536
+// @hydro-local verify pub97 const*u8 p384.hydro 653 1 1 0 8 7
+// @hydro-local verify msg_hash48 const*u8 p384.hydro 653 1 2 0 8 7
+// @hydro-local verify sig96 const*u8 p384.hydro 653 1 0 0 8 7
+// @hydro-local verify r U384 p384.hydro 654 0 0 24 48 2
+// @hydro-local verify s U384 p384.hydro 654 0 0 72 48 2
+// @hydro-local verify z U384 p384.hydro 654 0 0 120 48 2
+// @hydro-local verify w U384 p384.hydro 654 0 0 168 48 2
+// @hydro-local verify u1 U384 p384.hydro 654 0 0 216 48 2
+// @hydro-local verify u2 U384 p384.hydro 654 0 0 264 48 2
+// @hydro-local verify x U384 p384.hydro 654 0 0 312 48 2
+// @hydro-local verify y U384 p384.hydro 654 0 0 360 48 2
+// @hydro-local verify q P384Point p384.hydro 654 0 0 408 144 2
+// @hydro-local verify g P384Point p384.hydro 654 0 0 552 144 2
+// @hydro-local verify a P384Point p384.hydro 654 0 0 696 144 2
+// @hydro-local verify b P384Point p384.hydro 654 0 0 840 144 2
+// @loc p384.hydro:653
 align 4
 verify:
 	do
@@ -5101,20 +7699,20 @@ verify:
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc p384.hydro:537
-			// @loc p384.hydro:538
+			// @loc p384.hydro:654
+			// @loc p384.hydro:655
 			addr_stack @t0, frame.l11
 			a0 := t0
 			a1 := r_s1
 			invoke point_decode
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L97
+				goto .L67
 			end
 			r0 = 0
-			goto .L96
-			.L97:
-			// @loc p384.hydro:539
+			goto .L66
+			.L67:
+			// @loc p384.hydro:656
 			addr_stack @t0, frame.l3
 			a0 := t0
 			a1 := r_s0
@@ -5130,7 +7728,7 @@ verify:
 			a0 := t0
 			a1 := r_s2
 			invoke u384_from_be
-			// @loc p384.hydro:540
+			// @loc p384.hydro:657
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			invoke table_p384_n
@@ -5140,14 +7738,14 @@ verify:
 			invoke u384_cmp_lt
 			t0 := r0
 			if t0 == 0 then
-				goto .L99
+				goto .L69
 			end
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke u384_is_zero
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L99
+				goto .L69
 			end
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
@@ -5158,21 +7756,21 @@ verify:
 			invoke u384_cmp_lt
 			t0 := r0
 			if t0 == 0 then
-				goto .L100
+				goto .L70
 			end
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke u384_is_zero
 			t0 := r0
 			if t0 == 0 then
-				goto .L98
+				goto .L68
 			end
-			.L100:
-			.L99:
+			.L70:
+			.L69:
 			r0 = 0
-			goto .L96
-			.L98:
-			// @loc p384.hydro:541
+			goto .L66
+			.L68:
+			// @loc p384.hydro:658
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -5211,7 +7809,7 @@ verify:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_pow
-			// @loc p384.hydro:542
+			// @loc p384.hydro:659
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -5253,7 +7851,7 @@ verify:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:543
+			// @loc p384.hydro:660
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -5295,7 +7893,7 @@ verify:
 			a1 = mem64[stack + frame.e1]
 			a2 = mem64[stack + frame.e2]
 			invoke u384_mont_mul
-			// @loc p384.hydro:544
+			// @loc p384.hydro:661
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke p384_load_gen
@@ -5320,7 +7918,7 @@ verify:
 			addr_stack @t0, frame.l14
 			a2 := t0
 			invoke point_add
-			// @loc p384.hydro:545
+			// @loc p384.hydro:662
 			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l10
@@ -5330,12 +7928,12 @@ verify:
 			invoke point_to_affine
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L101
+				goto .L71
 			end
 			r0 = 0
-			goto .L96
-			.L101:
-			// @loc p384.hydro:546
+			goto .L66
+			.L71:
+			// @loc p384.hydro:663
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l9
@@ -5346,7 +7944,7 @@ verify:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke u384_reduce_once
-			// @loc p384.hydro:547
+			// @loc p384.hydro:664
 			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l3
@@ -5355,11 +7953,11 @@ verify:
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L96
+				goto .L66
 			end
-			// @loc p384.hydro:548
+			// @loc p384.hydro:665
 			r0 = 0
-			.L96:
+			.L66:
 		end
 		ret
 	end
@@ -5368,5 +7966,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/crypto/p384.hydro ver=1.0.0 blake3=60867babb03487fa37374a76bce862cc704425f9863c2493f1641d387eeeca85
+// @hydro-input kind=hydro path=std/crypto/p384.hydro ver=1.0.0 blake3=5dddadd420ba99668efe2287f90e990f24a5d17001d85b734e1501fb9881616e
 // @hydro-provenance-end
