@@ -1,0 +1,375 @@
+// std/jit/x64.hydro — Layer 1: Freestanding Portable x86-64 + SSE2 Machine-Code Emitter
+// Dependencies: std/jit/codebuf.asm.
+// Emits 0 bytes on import. Single `text` region (caller emits `mem.text`, `cb.text`, `x64.text`).
+// Pin-safe across all 6 ABIs (never touches `abi.s5`/`r15`/`x28` or `x18`).
+// Zero OS imports, zero hidden allocation.
+
+module_version 1, 0, 0
+
+import "std/jit/codebuf.asm" as cb
+
+// ---- Register & Condition Code Constants ----
+
+export enum Reg: u8
+	RAX = 0
+	RCX = 1
+	RDX = 2
+	RBX = 3
+	RSP = 4
+	RBP = 5
+	RSI = 6
+	RDI = 7
+	R8  = 8
+	R9  = 9
+	R10 = 10
+	R11 = 11
+	R12 = 12
+	R13 = 13
+	R14 = 14
+	R15 = 15
+end
+
+export enum Xmm: u8
+	XMM0  = 0
+	XMM1  = 1
+	XMM2  = 2
+	XMM3  = 3
+	XMM4  = 4
+	XMM5  = 5
+	XMM6  = 6
+	XMM7  = 7
+	XMM8  = 8
+	XMM9  = 9
+	XMM10 = 10
+	XMM11 = 11
+	XMM12 = 12
+	XMM13 = 13
+	XMM14 = 14
+	XMM15 = 15
+end
+
+export const REG_RAX: u8 = 0
+export const REG_RCX: u8 = 1
+export const REG_RDX: u8 = 2
+export const REG_RBX: u8 = 3
+export const REG_RSP: u8 = 4
+export const REG_RBP: u8 = 5
+export const REG_RSI: u8 = 6
+export const REG_RDI: u8 = 7
+export const REG_R8:  u8 = 8
+export const REG_R9:  u8 = 9
+export const REG_R10: u8 = 10
+export const REG_R11: u8 = 11
+export const REG_R12: u8 = 12
+export const REG_R13: u8 = 13
+export const REG_R14: u8 = 14
+export const REG_R15: u8 = 15
+
+export const REG_XMM0:  u8 = 0
+export const REG_XMM1:  u8 = 1
+export const REG_XMM2:  u8 = 2
+export const REG_XMM3:  u8 = 3
+export const REG_XMM4:  u8 = 4
+export const REG_XMM5:  u8 = 5
+export const REG_XMM6:  u8 = 6
+export const REG_XMM7:  u8 = 7
+export const REG_XMM8:  u8 = 8
+export const REG_XMM9:  u8 = 9
+export const REG_XMM10: u8 = 10
+export const REG_XMM11: u8 = 11
+export const REG_XMM12: u8 = 12
+export const REG_XMM13: u8 = 13
+export const REG_XMM14: u8 = 14
+export const REG_XMM15: u8 = 15
+
+export const CC_O:  u8 = 0
+export const CC_NO: u8 = 1
+export const CC_B:  u8 = 2
+export const CC_AE: u8 = 3
+export const CC_E:  u8 = 4
+export const CC_NE: u8 = 5
+export const CC_BE: u8 = 6
+export const CC_A:  u8 = 7
+export const CC_S:  u8 = 8
+export const CC_NS: u8 = 9
+export const CC_P:  u8 = 10
+export const CC_NP: u8 = 11
+export const CC_L:  u8 = 12
+export const CC_GE: u8 = 13
+export const CC_LE: u8 = 14
+export const CC_G:  u8 = 15
+
+region text
+	function _rex_w(b: *cb.CodeBuf, reg: u8, rm: u8)
+		local r: u8 = ((reg >> 3) & 1) << 2
+		local m: u8 = (rm >> 3) & 1
+		cb.write_u8(b, 0x48 | r | m)
+	end
+
+	function _rex_opt(b: *cb.CodeBuf, reg: u8, rm: u8)
+		local r: u8 = ((reg >> 3) & 1) << 2
+		local m: u8 = (rm >> 3) & 1
+		local rex: u8 = 0x40 | r | m
+		if rex ~= 0x40 then
+			cb.write_u8(b, rex)
+		end
+	end
+
+	function _modrm_mem(b: *cb.CodeBuf, reg: u8, base: u8, disp: i32)
+		local rlo: u8 = (reg & 7) << 3
+		local blo: u8 = base & 7
+		if disp == 0 and blo ~= 5 then
+			cb.write_u8(b, rlo | blo)
+			if blo == 4 then
+				cb.write_u8(b, 0x24)
+			end
+			return
+		end
+		if disp >= -128 and disp <= 127 then
+			cb.write_u8(b, 0x40 | rlo | blo)
+			if blo == 4 then
+				cb.write_u8(b, 0x24)
+			end
+			cb.write_u8(b, (disp as u32 & 0xFF) as u8)
+			return
+		end
+		cb.write_u8(b, 0x80 | rlo | blo)
+		if blo == 4 then
+			cb.write_u8(b, 0x24)
+		end
+		cb.write_u32(b, disp as u32)
+	end
+
+	function _alu_rr64(b: *cb.CodeBuf, dst: u8, src: u8, op: u8)
+		_rex_w(b, src, dst)
+		cb.write_u8(b, op)
+		cb.write_u8(b, 0xC0 | ((src & 7) << 3) | (dst & 7))
+	end
+
+	function _alu_ri64(b: *cb.CodeBuf, dst: u8, imm32: i32, ext: u8)
+		_rex_w(b, 0, dst)
+		local modrm: u8 = 0xC0 | ((ext & 7) << 3) | (dst & 7)
+		if imm32 >= -128 and imm32 <= 127 then
+			cb.write_u8(b, 0x83)
+			cb.write_u8(b, modrm)
+			cb.write_u8(b, (imm32 as u32 & 0xFF) as u8)
+			return
+		end
+		cb.write_u8(b, 0x81)
+		cb.write_u8(b, modrm)
+		cb.write_u32(b, imm32 as u32)
+	end
+
+	function _shift_ri64(b: *cb.CodeBuf, dst: u8, imm8: u8, ext: u8)
+		_rex_w(b, 0, dst)
+		cb.write_u8(b, 0xC1)
+		cb.write_u8(b, 0xC0 | ((ext & 7) << 3) | (dst & 7))
+		cb.write_u8(b, imm8)
+	end
+
+	function _sse_rr(b: *cb.CodeBuf, dst: u8, src: u8, po: u16)
+		cb.write_u8(b, ((po >> 8) & 0xFF) as u8)
+		_rex_opt(b, dst, src)
+		cb.write_u8(b, 0x0F)
+		cb.write_u8(b, (po & 0xFF) as u8)
+		cb.write_u8(b, 0xC0 | ((dst & 7) << 3) | (src & 7))
+	end
+
+	function _sse_rexw_rr(b: *cb.CodeBuf, reg: u8, rm: u8, po: u16)
+		cb.write_u8(b, ((po >> 8) & 0xFF) as u8)
+		_rex_w(b, reg, rm)
+		cb.write_u8(b, 0x0F)
+		cb.write_u8(b, (po & 0xFF) as u8)
+		cb.write_u8(b, 0xC0 | ((reg & 7) << 3) | (rm & 7))
+	end
+
+	// ---- Public GP Emitters ----
+
+	export function mov_rr64(b: *cb.CodeBuf, dst: u8, src: u8)
+		if (dst & 15) == (src & 15) then
+			return
+		end
+		_alu_rr64(b, dst, src, 0x89)
+	end
+
+	export function mov_ri32(b: *cb.CodeBuf, dst: u8, imm: u32)
+		_rex_opt(b, 0, dst)
+		cb.write_u8(b, 0xB8 + (dst & 7))
+		cb.write_u32(b, imm)
+	end
+
+	export function mov_ri64(b: *cb.CodeBuf, dst: u8, imm: u64)
+		if imm <= 0xFFFFFFFF then
+			mov_ri32(b, dst, imm as u32)
+			return
+		end
+		_rex_w(b, 0, dst)
+		cb.write_u8(b, 0xB8 + (dst & 7))
+		cb.write_u64(b, imm)
+	end
+
+	export function mov_rm64(b: *cb.CodeBuf, dst: u8, base: u8, disp: i32)
+		_rex_w(b, dst, base)
+		cb.write_u8(b, 0x8B)
+		_modrm_mem(b, dst, base, disp)
+	end
+
+	export function mov_mr64(b: *cb.CodeBuf, base: u8, disp: i32, src: u8)
+		_rex_w(b, src, base)
+		cb.write_u8(b, 0x89)
+		_modrm_mem(b, src, base, disp)
+	end
+
+	export function lea_rm(b: *cb.CodeBuf, dst: u8, base: u8, disp: i32)
+		_rex_w(b, dst, base)
+		cb.write_u8(b, 0x8D)
+		_modrm_mem(b, dst, base, disp)
+	end
+
+	export function add_rr64(b: *cb.CodeBuf, dst: u8, src: u8)
+		_alu_rr64(b, dst, src, 0x01)
+	end
+
+	export function sub_rr64(b: *cb.CodeBuf, dst: u8, src: u8)
+		_alu_rr64(b, dst, src, 0x29)
+	end
+
+	export function and_rr64(b: *cb.CodeBuf, dst: u8, src: u8)
+		_alu_rr64(b, dst, src, 0x21)
+	end
+
+	export function or_rr64(b: *cb.CodeBuf, dst: u8, src: u8)
+		_alu_rr64(b, dst, src, 0x09)
+	end
+
+	export function xor_rr64(b: *cb.CodeBuf, dst: u8, src: u8)
+		_alu_rr64(b, dst, src, 0x31)
+	end
+
+	export function cmp_rr64(b: *cb.CodeBuf, a: u8, c: u8)
+		_alu_rr64(b, a, c, 0x39)
+	end
+
+	export function test_rr64(b: *cb.CodeBuf, a: u8, c: u8)
+		_alu_rr64(b, a, c, 0x85)
+	end
+
+	export function add_ri64(b: *cb.CodeBuf, dst: u8, imm32: i32)
+		_alu_ri64(b, dst, imm32, 0)
+	end
+
+	export function sub_ri64(b: *cb.CodeBuf, dst: u8, imm32: i32)
+		_alu_ri64(b, dst, imm32, 5)
+	end
+
+	export function cmp_ri64(b: *cb.CodeBuf, dst: u8, imm32: i32)
+		_alu_ri64(b, dst, imm32, 7)
+	end
+
+	export function imul_rr64(b: *cb.CodeBuf, dst: u8, src: u8)
+		_rex_w(b, dst, src)
+		cb.write_u8(b, 0x0F)
+		cb.write_u8(b, 0xAF)
+		cb.write_u8(b, 0xC0 | ((dst & 7) << 3) | (src & 7))
+	end
+
+	export function shl_ri64(b: *cb.CodeBuf, dst: u8, imm8: u8)
+		_shift_ri64(b, dst, imm8, 4)
+	end
+
+	export function shr_ri64(b: *cb.CodeBuf, dst: u8, imm8: u8)
+		_shift_ri64(b, dst, imm8, 5)
+	end
+
+	export function sar_ri64(b: *cb.CodeBuf, dst: u8, imm8: u8)
+		_shift_ri64(b, dst, imm8, 7)
+	end
+
+	export function push_r64(b: *cb.CodeBuf, reg: u8)
+		_rex_opt(b, 0, reg)
+		cb.write_u8(b, 0x50 + (reg & 7))
+	end
+
+	export function pop_r64(b: *cb.CodeBuf, reg: u8)
+		_rex_opt(b, 0, reg)
+		cb.write_u8(b, 0x58 + (reg & 7))
+	end
+
+	export function call_r64(b: *cb.CodeBuf, reg: u8)
+		_rex_opt(b, 0, reg)
+		cb.write_u8(b, 0xFF)
+		cb.write_u8(b, 0xD0 + (reg & 7))
+	end
+
+	export function ret_op(b: *cb.CodeBuf)
+		cb.write_u8(b, 0xC3)
+	end
+
+	export function nop_op(b: *cb.CodeBuf)
+		cb.write_u8(b, 0x90)
+	end
+
+	// ---- Branch Stubs ----
+
+	export function jmp_rel32_stub(b: *cb.CodeBuf): u32
+		cb.write_u8(b, 0xE9)
+		local off: u32 = cb.pos(b as *const cb.CodeBuf)
+		cb.write_u32(b, 0)
+		return off
+	end
+
+	export function jcc_rel32_stub(b: *cb.CodeBuf, cc: u8): u32
+		cb.write_u8(b, 0x0F)
+		cb.write_u8(b, 0x80 | (cc & 0x0F))
+		local off: u32 = cb.pos(b as *const cb.CodeBuf)
+		cb.write_u32(b, 0)
+		return off
+	end
+
+	// ---- SSE2 Scalar Double Emitters ----
+
+	export function movq_xmm_r64(b: *cb.CodeBuf, xmm: u8, r64: u8)
+		_sse_rexw_rr(b, xmm, r64, 0x666E)
+	end
+
+	export function movq_r64_xmm(b: *cb.CodeBuf, r64: u8, xmm: u8)
+		// 66 REX.W 0F 7E /r encodes reg=xmm, rm=r64
+		_sse_rexw_rr(b, xmm, r64, 0x667E)
+	end
+
+	export function addsd(b: *cb.CodeBuf, dst: u8, src: u8)
+		_sse_rr(b, dst, src, 0xF258)
+	end
+
+	export function subsd(b: *cb.CodeBuf, dst: u8, src: u8)
+		_sse_rr(b, dst, src, 0xF25C)
+	end
+
+	export function mulsd(b: *cb.CodeBuf, dst: u8, src: u8)
+		_sse_rr(b, dst, src, 0xF259)
+	end
+
+	export function divsd(b: *cb.CodeBuf, dst: u8, src: u8)
+		_sse_rr(b, dst, src, 0xF25E)
+	end
+
+	export function sqrtsd(b: *cb.CodeBuf, dst: u8, src: u8)
+		_sse_rr(b, dst, src, 0xF251)
+	end
+
+	export function ucomisd(b: *cb.CodeBuf, a: u8, c: u8)
+		_sse_rr(b, a, c, 0x662E)
+	end
+
+	export function cvtsi2sd_r64(b: *cb.CodeBuf, xmm: u8, r64: u8)
+		_sse_rexw_rr(b, xmm, r64, 0xF22A)
+	end
+
+	export function cvttsd2si_r64(b: *cb.CodeBuf, r64: u8, xmm: u8)
+		_sse_rexw_rr(b, r64, xmm, 0xF22C)
+	end
+
+	export function xorpd(b: *cb.CodeBuf, dst: u8, src: u8)
+		_sse_rr(b, dst, src, 0x6657)
+	end
+end

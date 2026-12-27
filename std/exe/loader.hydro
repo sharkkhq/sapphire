@@ -1,0 +1,533 @@
+// std/exe/loader.hydro — Layer 1: Freestanding Integer-Only (no_simd) EXE_KIND_LIB & SYM0 2-Level Eager Binder
+// Normative specification: Issue #95 (eager 2-level (lib_id, symbol) binding, SemVer caret matching,
+// contract-hash pinning, strict SEG_RO_REL + W^X bounds; zero flat global namespace, zero lazy PLT).
+// Dependencies: Layer 0 (std/abi/exe.asm, std/abi/version.asm), Layer 1 (std/exe/exe.asm).
+// Zero heap allocations, zero hidden mutable globals, 0 bytes emitted on import,
+// 100% --no-simd + --contracts PROVEN + pin-safe (r15/x28) on both sysv_x64 and aapcs64.
+// Callers emitting exe_load.text must also emit crc.rodata, crc.text, exefmt.text.
+
+module_version 1, 0, 0
+
+import "std/abi/exe.asm" as exe
+import "std/abi/version.asm" as ver
+import "std/exe/exe.asm" as exefmt
+
+// ---- Binder / Loader Error Codes ----
+export const LOAD_OK:                    i64 = 0
+export const LOAD_ERR_INVALID_EXE:       i64 = -1
+export const LOAD_ERR_NOT_LIB:           i64 = -2
+export const LOAD_ERR_BAD_SYM0:          i64 = -3
+export const LOAD_ERR_LIB_NOT_FOUND:     i64 = -4
+export const LOAD_ERR_SYM_NOT_FOUND:     i64 = -5
+export const LOAD_ERR_VERSION_MISMATCH:  i64 = -6
+export const LOAD_ERR_CONTRACT_MISMATCH: i64 = -7
+export const LOAD_ERR_BAD_EXPORT:        i64 = -8
+export const LOAD_ERR_BAD_SLOT:          i64 = -9
+
+// ---- Mapped Library Descriptor (24 bytes) ----
+export struct LoadedLib
+	file_buf:    u64
+	file_len:    u64
+	mapped_base: u64
+end
+const assert(sizeof(LoadedLib) == 24)
+
+region text
+	function _bytes_eq(p1: *const u8, l1: usize, p2: *const u8, l2: usize): bool
+		if l1 ~= l2 then
+			return false
+		end
+		local i: usize = 0
+		while i < l1 do
+			if p1[i] ~= p2[i] then
+				return false
+			end
+			i = i + 1
+		end
+		return true
+	end
+
+	function _check_str(base: *const u8, slen: usize, off: usize, nlen: usize): bool
+		if nlen == 0 then
+			return false
+		end
+		local end_off: usize = off + nlen
+		if end_off < off or end_off > slen then
+			return false
+		end
+		local s: *const u8 = ((base as usize) + off) as *const u8
+		local i: usize = 0
+		while i < nlen do
+			if s[i] == 0 then
+				return false
+			end
+			i = i + 1
+		end
+		return true
+	end
+
+	function _ranges_overlap(start1: usize, end1: usize, start2: usize, end2: usize): bool
+		if start1 == end1 or start2 == end2 then
+			return false
+		end
+		return start1 < end2 and start2 < end1
+	end
+
+	export function semver_matches(lib_ver: *const ver.SemVer, req_ver: *const ver.SemVer): u64
+		if (lib_ver as usize) == 0 or (req_ver as usize) == 0 then
+			return 0
+		end
+		if lib_ver.major ~= req_ver.major then
+			return 0
+		end
+		if lib_ver.pre ~= (ver.SEMVER_PRE_NONE as u16) then
+			if req_ver.pre == (ver.SEMVER_PRE_NONE as u16) then
+				return 0
+			end
+			if lib_ver.pre < req_ver.pre then
+				return 0
+			end
+			if lib_ver.minor ~= req_ver.minor or lib_ver.patch ~= req_ver.patch then
+				return 0
+			end
+			return 1
+		end
+		if lib_ver.major ~= 0 then
+			if lib_ver.minor > req_ver.minor then
+				return 1
+			end
+			if lib_ver.minor < req_ver.minor then
+				return 0
+			end
+			if lib_ver.patch >= req_ver.patch then
+				return 1
+			end
+			return 0
+		end
+		if lib_ver.minor ~= req_ver.minor then
+			return 0
+		end
+		if req_ver.minor ~= 0 then
+			if lib_ver.patch >= req_ver.patch then
+				return 1
+			end
+			return 0
+		end
+		if lib_ver.patch == req_ver.patch then
+			return 1
+		end
+		return 0
+	end
+
+	export function validate_sym0(buf: *const u8, buf_len: usize, sym0_off: usize, sym0_size: usize): i64
+		if (buf as usize) == 0 then
+			return LOAD_ERR_BAD_SYM0
+		end
+		if buf_len < sizeof(exe.ExeHeader) then
+			return LOAD_ERR_INVALID_EXE
+		end
+		local hdr: *const exe.ExeHeader = buf as *const exe.ExeHeader
+		if hdr.magic ~= (exe.EXE_MAGIC as u32) then
+			return LOAD_ERR_INVALID_EXE
+		end
+		local scnt: usize = hdr.seg_count as usize
+		if scnt == 0 or scnt > (exe.EXE_MAX_SEGS as usize) then
+			return LOAD_ERR_INVALID_EXE
+		end
+		if (sizeof(exe.ExeHeader) + (scnt * sizeof(exe.ExeSegment))) > buf_len then
+			return LOAD_ERR_INVALID_EXE
+		end
+
+		// Validate SYM0 slice alignment and bounds
+		if (sym0_off & 7) ~= 0 or sym0_size < sizeof(exe.Sym0Header) or sym0_size > (exe.EXE_CAP_SYM0 as usize) then
+			return LOAD_ERR_BAD_SYM0
+		end
+		local sym_end: usize = sym0_off + sym0_size
+		if sym_end < sym0_off or sym_end > buf_len then
+			return LOAD_ERR_BAD_SYM0
+		end
+
+		local sym_base: usize = (buf as usize) + sym0_off
+		local sh: *const exe.Sym0Header = sym_base as *const exe.Sym0Header
+
+		// 1. Validate Sym0Header version, flags, and zero padding
+		if sh.version ~= (exe.SYM0_VERSION as u16) then
+			return LOAD_ERR_BAD_SYM0
+		end
+		if sh.flags ~= 0 or sh._pad0 ~= 0 or sh._pad1 ~= 0 then
+			return LOAD_ERR_BAD_SYM0
+		end
+
+		// 2. Validate string table bounds
+		local str_off: usize = sh.strings_off as usize
+		local str_len: usize = sh.strings_len as usize
+		local str_e: usize = str_off
+		if str_len ~= 0 then
+			if str_off < sizeof(exe.Sym0Header) then
+				return LOAD_ERR_BAD_SYM0
+			end
+			str_e = str_off + str_len
+			if str_e < str_off or str_e > sym0_size then
+				return LOAD_ERR_BAD_SYM0
+			end
+		else
+			if str_off > sym0_size then
+				return LOAD_ERR_BAD_SYM0
+			end
+		end
+		local str_base: *const u8 = (sym_base + str_off) as *const u8
+
+		// 3. Validate lib_id (mandatory non-empty for EXE_KIND_LIB)
+		local lid_off: usize = sh.lib_id_off as usize
+		local lid_len: usize = sh.lib_id_len as usize
+		if hdr.kind == (exe.EXE_KIND_LIB as u8) and lid_len == 0 then
+			return LOAD_ERR_BAD_SYM0
+		end
+		if lid_len ~= 0 then
+			if not _check_str(str_base, str_len, lid_off, lid_len) then
+				return LOAD_ERR_BAD_SYM0
+			end
+		else
+			if lid_off > str_len then
+				return LOAD_ERR_BAD_SYM0
+			end
+		end
+
+		// 4. Validate exports table bounds and natural 8-byte alignment
+		local exp_s: usize = sh.exports_off as usize
+		local exp_cnt: usize = sh.export_count as usize
+		local exp_e: usize = exp_s
+		if exp_cnt ~= 0 then
+			if exp_cnt > 0x10000 or exp_s < sizeof(exe.Sym0Header) or (exp_s & 7) ~= 0 then
+				return LOAD_ERR_BAD_SYM0
+			end
+			exp_e = exp_s + (exp_cnt * sizeof(exe.Sym0Export))
+			if exp_e < exp_s or exp_e > sym0_size then
+				return LOAD_ERR_BAD_SYM0
+			end
+		else
+			if exp_s > sym0_size then
+				return LOAD_ERR_BAD_SYM0
+			end
+		end
+
+		// 5. Validate imports table bounds and natural 8-byte alignment
+		local imp_s: usize = sh.imports_off as usize
+		local imp_cnt: usize = sh.import_count as usize
+		local imp_e: usize = imp_s
+		if imp_cnt ~= 0 then
+			if imp_cnt > 0x10000 or imp_s < sizeof(exe.Sym0Header) or (imp_s & 7) ~= 0 then
+				return LOAD_ERR_BAD_SYM0
+			end
+			imp_e = imp_s + (imp_cnt * sizeof(exe.Sym0Import))
+			if imp_e < imp_s or imp_e > sym0_size then
+				return LOAD_ERR_BAD_SYM0
+			end
+		else
+			if imp_s > sym0_size then
+				return LOAD_ERR_BAD_SYM0
+			end
+		end
+
+		// 6. Verify exports, imports, and strings sub-ranges do not overlap
+		if _ranges_overlap(exp_s, exp_e, imp_s, imp_e) then
+			return LOAD_ERR_BAD_SYM0
+		end
+		if _ranges_overlap(exp_s, exp_e, str_off, str_e) then
+			return LOAD_ERR_BAD_SYM0
+		end
+		if _ranges_overlap(imp_s, imp_e, str_off, str_e) then
+			return LOAD_ERR_BAD_SYM0
+		end
+
+		// 7. Validate every Sym0Export entry
+		local ei: usize = 0
+		while ei < exp_cnt do
+			local ep: *const exe.Sym0Export = (sym_base + exp_s + (ei * sizeof(exe.Sym0Export))) as *const exe.Sym0Export
+			if ep._pad ~= 0 then
+				return LOAD_ERR_BAD_SYM0
+			end
+			if not _check_str(str_base, str_len, ep.name_off as usize, ep.name_len as usize) then
+				return LOAD_ERR_BAD_SYM0
+			end
+			local skind: u8 = ep.seg_kind
+			if skind ~= (exe.SEG_RX as u8) and skind ~= (exe.SEG_RO as u8) then
+				return LOAD_ERR_BAD_EXPORT
+			end
+			local rva: u64 = ep.vaddr_rva
+			local matched: bool = false
+			local si: usize = 0
+			while si < scnt do
+				local seg: *const exe.ExeSegment = ((buf as usize) + sizeof(exe.ExeHeader) + (si * sizeof(exe.ExeSegment))) as *const exe.ExeSegment
+				if seg.kind == skind then
+					local sv: u64 = seg.vaddr_rva
+					local lim: u64 = seg.mem_size
+					if (seg.file_size as u64) < lim then
+						lim = seg.file_size as u64
+					end
+					local se: u64 = sv + lim
+					if se >= sv and rva >= sv and rva < se then
+						matched = true
+						break
+					end
+				end
+				si = si + 1
+			end
+			if not matched then
+				return LOAD_ERR_BAD_EXPORT
+			end
+			ei = ei + 1
+		end
+
+		// 8. Validate every Sym0Import entry
+		local ii: usize = 0
+		while ii < imp_cnt do
+			local ip: *const exe.Sym0Import = (sym_base + imp_s + (ii * sizeof(exe.Sym0Import))) as *const exe.Sym0Import
+			if ip._pad ~= 0 then
+				return LOAD_ERR_BAD_SYM0
+			end
+			if not _check_str(str_base, str_len, ip.lib_off as usize, ip.lib_len as usize) then
+				return LOAD_ERR_BAD_SYM0
+			end
+			if not _check_str(str_base, str_len, ip.name_off as usize, ip.name_len as usize) then
+				return LOAD_ERR_BAD_SYM0
+			end
+			local slot: u64 = ip.slot_rva
+			if (slot & 7) ~= 0 then
+				return LOAD_ERR_BAD_SLOT
+			end
+			local slot_end: u64 = slot + 8
+			if slot_end < slot then
+				return LOAD_ERR_BAD_SLOT
+			end
+			local matched: bool = false
+			local si: usize = 0
+			while si < scnt do
+				local seg: *const exe.ExeSegment = ((buf as usize) + sizeof(exe.ExeHeader) + (si * sizeof(exe.ExeSegment))) as *const exe.ExeSegment
+				if seg.kind == (exe.SEG_RO_REL as u8) then
+					local sv: u64 = seg.vaddr_rva
+					local se: u64 = sv + seg.mem_size
+					if se >= sv and slot >= sv and slot_end <= se then
+						matched = true
+						break
+					end
+				end
+				si = si + 1
+			end
+			if not matched then
+				return LOAD_ERR_BAD_SLOT
+			end
+			ii = ii + 1
+		end
+
+		return LOAD_OK
+	end
+
+	function _find_export_in_sym0(sym0_base: *const u8, sym_name: *const u8, sym_len: usize, out_export: *exe.Sym0Export): bool
+		local sh: *const exe.Sym0Header = sym0_base as *const exe.Sym0Header
+		local str_base: usize = (sym0_base as usize) + (sh.strings_off as usize)
+		local exp_base: usize = (sym0_base as usize) + (sh.exports_off as usize)
+		local ecnt: usize = sh.export_count as usize
+		local i: usize = 0
+		while i < ecnt do
+			local ep: *const exe.Sym0Export = (exp_base + (i * sizeof(exe.Sym0Export))) as *const exe.Sym0Export
+			local ename: *const u8 = (str_base + (ep.name_off as usize)) as *const u8
+			if _bytes_eq(ename, ep.name_len as usize, sym_name, sym_len) then
+				if (out_export as usize) ~= 0 then
+					local src64: *const u64 = ep as *const u64
+					local dst64: *u64 = out_export as *u64
+					dst64[0] = src64[0]
+					dst64[1] = src64[1]
+					dst64[2] = src64[2]
+				end
+				return true
+			end
+			i = i + 1
+		end
+		return false
+	end
+
+	export function lookup_export(lib_buf: *const u8, lib_len: usize, sym_name: *const u8, sym_len: usize, out_export: *exe.Sym0Export): i64
+		if (lib_buf as usize) == 0 then
+			return LOAD_ERR_INVALID_EXE
+		end
+		if (sym_name as usize) == 0 or sym_len == 0 then
+			return LOAD_ERR_SYM_NOT_FOUND
+		end
+
+		local info: exefmt.ExeInfo
+		local rc: i64 = exefmt.validate(lib_buf, lib_len, 0 as *const exefmt.ExePolicy, &info)
+		if rc ~= 0 then
+			return LOAD_ERR_INVALID_EXE
+		end
+		if info.kind ~= (exe.EXE_KIND_LIB as u8) then
+			return LOAD_ERR_NOT_LIB
+		end
+		if info.sym0_off == 0 then
+			return LOAD_ERR_BAD_SYM0
+		end
+		rc = validate_sym0(lib_buf, lib_len, info.sym0_off as usize, info.sym0_size as usize)
+		if rc ~= LOAD_OK then
+			return rc
+		end
+		local sym0_base: *const u8 = ((lib_buf as usize) + (info.sym0_off as usize)) as *const u8
+		if not _find_export_in_sym0(sym0_base, sym_name, sym_len, out_export) then
+			return LOAD_ERR_SYM_NOT_FOUND
+		end
+		return LOAD_OK
+	end
+
+	function _resolve_import(app_sym0: *const u8, imp: *const exe.Sym0Import, libs: *const LoadedLib, lib_count: usize): (i64, u64)
+		local app_sh: *const exe.Sym0Header = app_sym0 as *const exe.Sym0Header
+		local app_str: usize = (app_sym0 as usize) + (app_sh.strings_off as usize)
+		local saw_lib: bool = false
+		local exp_copy: exe.Sym0Export
+
+		local li: usize = 0
+		while li < lib_count do
+			local lib: *const LoadedLib = ((libs as usize) + (li * sizeof(LoadedLib))) as *const LoadedLib
+			local lib_buf: *const u8 = lib.file_buf as *const u8
+			local ext_ptr, found = exefmt.find_ext(lib_buf, lib.file_len as usize, exe.EXE_EXT_SYM0 as u32)
+			if found == 0 then
+				return LOAD_ERR_BAD_SYM0, 0
+			end
+			local lib_sym0: *const u8 = ((lib_buf as usize) + (ext_ptr.file_off as usize)) as *const u8
+			local lib_sh: *const exe.Sym0Header = lib_sym0 as *const exe.Sym0Header
+
+			// Strict 2-level library_id match
+			local lib_id: *const u8 = ((lib_sym0 as usize) + (lib_sh.strings_off as usize) + (lib_sh.lib_id_off as usize)) as *const u8
+			local imp_lib: *const u8 = (app_str + (imp.lib_off as usize)) as *const u8
+			if not _bytes_eq(lib_id, lib_sh.lib_id_len as usize, imp_lib, imp.lib_len as usize) then
+				li = li + 1
+				continue
+			end
+
+			// Library ID matched; verify SemVer caret compatibility
+			saw_lib = true
+			local lib_ver_ptr: *const ver.SemVer = ((lib_sym0 as usize) + 0x0C) as *const ver.SemVer
+			local req_ver_ptr: *const ver.SemVer = ((imp as usize) + 0x10) as *const ver.SemVer
+			if semver_matches(lib_ver_ptr, req_ver_ptr) == 0 then
+				li = li + 1
+				continue
+			end
+
+			// Compatible library found: resolve symbol strictly inside THIS library
+			local imp_name: *const u8 = (app_str + (imp.name_off as usize)) as *const u8
+			if not _find_export_in_sym0(lib_sym0, imp_name, imp.name_len as usize, &exp_copy) then
+				return LOAD_ERR_SYM_NOT_FOUND, 0
+			end
+
+			// Strict contract fingerprint match
+			if exp_copy.contract_hash ~= imp.contract_hash then
+				return LOAD_ERR_CONTRACT_MISMATCH, 0
+			end
+
+			// Compute resolved VA = lib.mapped_base + exp.vaddr_rva (overflow-safe)
+			local va: u64 = lib.mapped_base + exp_copy.vaddr_rva
+			if va < exp_copy.vaddr_rva then
+				return LOAD_ERR_BAD_EXPORT, 0
+			end
+			return LOAD_OK, va
+		end
+
+		if saw_lib then
+			return LOAD_ERR_VERSION_MISMATCH, 0
+		end
+		return LOAD_ERR_LIB_NOT_FOUND, 0
+	end
+
+	export function bind_imports(app_buf: *const u8, app_len: usize, app_mapped_base: u64, libs: *const LoadedLib, lib_count: usize): (i64, usize)
+		if (app_buf as usize) == 0 then
+			return LOAD_ERR_INVALID_EXE, 0
+		end
+		if lib_count ~= 0 and (libs as usize) == 0 then
+			return LOAD_ERR_INVALID_EXE, 0
+		end
+
+		local app_info: exefmt.ExeInfo
+		local lib_info: exefmt.ExeInfo
+
+		// 1. Validate consumer EXE1 image
+		local rc: i64 = exefmt.validate(app_buf, app_len, 0 as *const exefmt.ExePolicy, &app_info)
+		if rc ~= 0 then
+			return LOAD_ERR_INVALID_EXE, 0
+		end
+
+		if app_info.sym0_off == 0 then
+			return LOAD_OK, 0
+		end
+
+		rc = validate_sym0(app_buf, app_len, app_info.sym0_off as usize, app_info.sym0_size as usize)
+		if rc ~= LOAD_OK then
+			return rc, 0
+		end
+
+		// 2. Validate every LoadedLib in libs[0..lib_count-1]
+		local li: usize = 0
+		while li < lib_count do
+			local lib: *const LoadedLib = ((libs as usize) + (li * sizeof(LoadedLib))) as *const LoadedLib
+			local lbuf: *const u8 = lib.file_buf as *const u8
+			local llen: usize = lib.file_len as usize
+			if (lbuf as usize) == 0 then
+				return LOAD_ERR_INVALID_EXE, 0
+			end
+			rc = exefmt.validate(lbuf, llen, 0 as *const exefmt.ExePolicy, &lib_info)
+			if rc ~= 0 then
+				return LOAD_ERR_INVALID_EXE, 0
+			end
+			if lib_info.kind ~= (exe.EXE_KIND_LIB as u8) then
+				return LOAD_ERR_NOT_LIB, 0
+			end
+			if lib_info.sym0_off == 0 then
+				return LOAD_ERR_BAD_SYM0, 0
+			end
+			rc = validate_sym0(lbuf, llen, lib_info.sym0_off as usize, lib_info.sym0_size as usize)
+			if rc ~= LOAD_OK then
+				return rc, 0
+			end
+			li = li + 1
+		end
+
+		// Locate consumer SYM0 header and imports table
+		local app_sym0: *const u8 = ((app_buf as usize) + (app_info.sym0_off as usize)) as *const u8
+		local app_sh: *const exe.Sym0Header = app_sym0 as *const exe.Sym0Header
+		local imp_cnt: usize = app_sh.import_count as usize
+		if imp_cnt == 0 then
+			return LOAD_OK, 0
+		end
+		if app_mapped_base == 0 then
+			return LOAD_ERR_BAD_SLOT, 0
+		end
+		local imp_tbl: usize = (app_sym0 as usize) + (app_sh.imports_off as usize)
+
+		// 3. Pass 1 (atomic fail-closed verification)
+		local ii: usize = 0
+		while ii < imp_cnt do
+			local ip: *const exe.Sym0Import = (imp_tbl + (ii * sizeof(exe.Sym0Import))) as *const exe.Sym0Import
+			local slot_va: u64 = app_mapped_base + ip.slot_rva
+			if slot_va < app_mapped_base then
+				return LOAD_ERR_BAD_SLOT, 0
+			end
+			local err, _ = _resolve_import(app_sym0, ip, libs, lib_count)
+			if err ~= LOAD_OK then
+				return err, 0
+			end
+			ii = ii + 1
+		end
+
+		// 4. Pass 2 (eager write)
+		ii = 0
+		while ii < imp_cnt do
+			local ip: *const exe.Sym0Import = (imp_tbl + (ii * sizeof(exe.Sym0Import))) as *const exe.Sym0Import
+			local err, va = _resolve_import(app_sym0, ip, libs, lib_count)
+			if err ~= LOAD_OK then
+				return err, 0
+			end
+			local slot_ptr: *u64 = (app_mapped_base + ip.slot_rva) as *u64
+			slot_ptr[0] = va
+			ii = ii + 1
+		end
+
+		return LOAD_OK, imp_cnt
+	end
+end

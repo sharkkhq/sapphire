@@ -1,0 +1,1533 @@
+// std/os/xkb.hydro — Layer 1: Freestanding Dual-Arch XKB v1 Keymap Compiler & Lookup
+// Dependencies: none (zero imports, zero syscalls, zero mutable globals, 0 bytes emitted on import)
+// Portable dual-arch (`sysv_x64`, `aapcs64`), 100% pure Hydro.
+// Regions: rodata (align=8), text (align=16)
+//
+// Compiles the XKB v1 keymap text string sent by Wayland compositors over wl_keyboard.keymap:
+//   - xkb_keycodes : `<TAG> = <num>;` (evdev = num - 8) and `alias <A> = <B>;`
+//   - xkb_types    : `type "NAME" { modifiers = ...; map[...] = LevelN; };`
+//   - xkb_symbols  : `key <TAG> { type="...", type[GroupN]="...", symbols[GroupN]=[...] };`
+//                    and `modifier_map <Mod> { <TAG>, ... };`
+// Stores standard raw X11 keysyms (u32) across 256 evdev keys x 4 groups x 4 shift levels.
+
+module_version 1, 0, 0
+
+// ---- Limits ----
+
+export const XKB_MAX_KEYS:     u32 = 256
+export const XKB_MAX_GROUPS:   u32 = 4
+export const XKB_MAX_LEVELS:   u32 = 4
+export const XKB_MAX_TYPES:    u32 = 32
+export const XKB_MAX_MAP_ENTS: u32 = 16
+export const XKB_MAX_ALIASES:  u32 = 64
+
+// ---- Modifier Bitmasks ----
+
+export const XKB_MOD_SHIFT: u32 = 1
+export const XKB_MOD_LOCK:  u32 = 2
+export const XKB_MOD_CTRL:  u32 = 4
+export const XKB_MOD_MOD1:  u32 = 8
+export const XKB_MOD_MOD2:  u32 = 16
+export const XKB_MOD_MOD3:  u32 = 32
+export const XKB_MOD_MOD4:  u32 = 64
+export const XKB_MOD_MOD5:  u32 = 128
+
+// ---- Standard X11 Keysym Constants ----
+
+export const XKB_KEY_NoSymbol:     u32 = 0x0000
+export const XKB_KEY_BackSpace:    u32 = 0xFF08
+export const XKB_KEY_Tab:          u32 = 0xFF09
+export const XKB_KEY_Return:       u32 = 0xFF0D
+export const XKB_KEY_Escape:       u32 = 0xFF1B
+export const XKB_KEY_Delete:       u32 = 0xFFFF
+export const XKB_KEY_Home:         u32 = 0xFF50
+export const XKB_KEY_Left:         u32 = 0xFF51
+export const XKB_KEY_Up:           u32 = 0xFF52
+export const XKB_KEY_Right:        u32 = 0xFF53
+export const XKB_KEY_Down:         u32 = 0xFF54
+export const XKB_KEY_Page_Up:      u32 = 0xFF55
+export const XKB_KEY_Page_Down:    u32 = 0xFF56
+export const XKB_KEY_End:          u32 = 0xFF57
+export const XKB_KEY_Insert:       u32 = 0xFF63
+export const XKB_KEY_ISO_Left_Tab: u32 = 0xFE20
+export const XKB_KEY_F1:           u32 = 0xFFBE
+export const XKB_KEY_F2:           u32 = 0xFFBF
+export const XKB_KEY_F3:           u32 = 0xFFC0
+export const XKB_KEY_F4:           u32 = 0xFFC1
+export const XKB_KEY_F5:           u32 = 0xFFC2
+export const XKB_KEY_F6:           u32 = 0xFFC3
+export const XKB_KEY_F7:           u32 = 0xFFC4
+export const XKB_KEY_F8:           u32 = 0xFFC5
+export const XKB_KEY_F9:           u32 = 0xFFC6
+export const XKB_KEY_F10:          u32 = 0xFFC7
+export const XKB_KEY_F11:          u32 = 0xFFC8
+export const XKB_KEY_F12:          u32 = 0xFFC9
+export const XKB_KEY_EuroSign:     u32 = 0x20AC
+
+const XKB_SYM_TABLE_LEN: usize = 236
+
+// ---- Struct Definitions ----
+
+export struct XkbType
+	name_hash: u32
+	mod_mask:  u8
+	map_cnt:   u8
+	_pad:      u16
+	map_mods:  [16]u8
+	map_lvl:   [16]u8
+end
+const assert(sizeof(XkbType) == 40)
+
+export struct XkbKeymap
+	valid:    u32
+	type_cnt: u32
+	kc_tag:   [256]u32
+	mod_map:  [256]u8
+	key_type: [1024]u8
+	syms:     [4096]u32
+	types:    [1280]u8
+end
+const assert(sizeof(XkbKeymap) == 19976)
+
+// ============================================================================
+// Read-Only Tables
+// ============================================================================
+
+region rodata, align=8
+	asm [=[
+xkb_sym_table:
+	dword 0x005757EA, 0x007D    // braceright
+	dword 0x00C6075A, 0xFF67    // Menu
+	dword 0x017B1375, 0x00EC    // igrave
+	dword 0x0274001E, 0xFE53    // dead_tilde
+	dword 0x0295CDDF, 0xFE5C    // dead_ogonek
+	dword 0x0415D01E, 0x003B    // semicolon
+	dword 0x04A57FC2, 0xFF0B    // Clear
+	dword 0x061F65DA, 0xFF89    // KP_Tab
+	dword 0x0662CA1F, 0xFFE6    // Shift_Lock
+	dword 0x06D5A845, 0x003F    // question
+	dword 0x06DDDC6C, 0xFF08    // BackSpace
+	dword 0x0753271C, 0x00D0    // ETH
+	dword 0x085186C4, 0xFF9D    // KP_Begin
+	dword 0x08ADA7ED, 0x00C0    // Agrave
+	dword 0x0BD2AF00, 0xFFC6    // F9
+	dword 0x0CD2B093, 0xFFC5    // F8
+	dword 0x0DA6E3A2, 0x00FE    // thorn
+	dword 0x0F317948, 0xFF63    // Insert
+	dword 0x10FCC31A, 0x00F3    // oacute
+	dword 0x12C4E810, 0x00DD    // Yacute
+	dword 0x13D2BB98, 0xFFBE    // F1
+	dword 0x156E2EBE, 0x00CA    // Ecircumflex
+	dword 0x15D2BEBE, 0xFFC0    // F3
+	dword 0x16D2C051, 0xFFBF    // F2
+	dword 0x17D2C1E4, 0xFFC2    // F5
+	dword 0x1836FDEC, 0xFFE1    // Shift_L
+	dword 0x18D2C377, 0xFFC1    // F4
+	dword 0x19D2C50A, 0xFFC4    // F7
+	dword 0x1AD2C69D, 0xFFC3    // F6
+	dword 0x1C2F227D, 0xFE11    // ISO_Level5_Shift
+	dword 0x1C640133, 0xFFE4    // Control_R
+	dword 0x1D5D1B7D, 0x00C4    // Adiaeresis
+	dword 0x1E3655BA, 0xFF96    // KP_Left
+	dword 0x1E9E9F85, 0xFF53    // Right
+	dword 0x1F34DBA0, 0xFF9A    // KP_Page_Up
+	dword 0x20607446, 0x00E5    // aring
+	dword 0x216B57B8, 0x003C    // less
+	dword 0x22EF41F0, 0x00FD    // yacute
+	dword 0x243DBAB7, 0x00AC    // notsign
+	dword 0x24FCE6CA, 0x005B    // bracketleft
+	dword 0x2523C17F, 0x00B1    // plusminus
+	dword 0x27D519AB, 0x00C6    // AE
+	dword 0x281F6D55, 0x00A6    // brokenbar
+	dword 0x28770CBA, 0x00B2    // twosuperior
+	dword 0x28B1494D, 0x0021    // exclam
+	dword 0x29A34625, 0x00CF    // Idiaeresis
+	dword 0x29E632F6, 0xFF97    // KP_Up
+	dword 0x2BD2F7A0, 0x00ED    // iacute
+	dword 0x2D2DF8B1, 0x00F9    // ugrave
+	dword 0x2DDF564C, 0x00DA    // Uacute
+	dword 0x2E37208E, 0xFFE2    // Shift_R
+	dword 0x2E41D895, 0x00CC    // Igrave
+	dword 0x2F7508EF, 0x003D    // equal
+	dword 0x311E5C43, 0xFE59    // dead_doubleacute
+	dword 0x32CC8140, 0xFFEE    // Hyper_R
+	dword 0x34FDBABD, 0x005F    // underscore
+	dword 0x351250C2, 0x00E2    // acircumflex
+	dword 0x351E6E62, 0x00C2    // Acircumflex
+	dword 0x3553E285, 0x0020    // space
+	dword 0x357E6218, 0x00C1    // Aacute
+	dword 0x365CA335, 0x00FF    // ydiaeresis
+	dword 0x38084541, 0x00CB    // Ediaeresis
+	dword 0x390AF8F5, 0x00BB    // guillemotright
+	dword 0x3A0A5EAF, 0xFF80    // KP_Space
+	dword 0x3A2F0D1E, 0xFF58    // Begin
+	dword 0x3A64306D, 0xFFE3    // Control_L
+	dword 0x3CA109B1, 0x00DC    // Udiaeresis
+	dword 0x3EC1A9E7, 0x00D2    // Ograve
+	dword 0x3F23BC73, 0xFF0A    // Linefeed
+	dword 0x4235DA1E, 0x00EA    // ecircumflex
+	dword 0x42F35940, 0xFF52    // Up
+	dword 0x43A67012, 0x00BD    // onehalf
+	dword 0x43E9CAF7, 0xFF8D    // KP_Enter
+	dword 0x447E37D6, 0x007E    // asciitilde
+	dword 0x44F9BF2D, 0xFF13    // Pause
+	dword 0x45198E8A, 0xFFAF    // KP_Divide
+	dword 0x4824FDEB, 0x00E6    // ae
+	dword 0x48B4FE44, 0x00D4    // Ocircumflex
+	dword 0x4901802B, 0xFF7F    // Num_Lock
+	dword 0x497E753C, 0x003A    // colon
+	dword 0x4B9F30D7, 0x00A5    // yen
+	dword 0x4C44B630, 0x00E7    // ccedilla
+	dword 0x4CE280CF, 0x00A2    // cent
+	dword 0x4D635470, 0xFF95    // KP_Home
+	dword 0x4DA4B07C, 0xFE56    // dead_abovedot
+	dword 0x4E88AE7D, 0x00A3    // sterling
+	dword 0x50C80B99, 0x003E    // greater
+	dword 0x50CCB07A, 0xFFED    // Hyper_L
+	dword 0x52453D95, 0xFF9B    // KP_Page_Down
+	dword 0x52F50EAE, 0xFF50    // Home
+	dword 0x54ABD133, 0x0027    // quoteright
+	dword 0x5545D945, 0x00BC    // onequarter
+	dword 0x57251588, 0x0040    // at
+	dword 0x5797EA6A, 0xFFFF    // Delete
+	dword 0x57C90959, 0xFFEC    // Super_R
+	dword 0x580F73EA, 0x00E3    // atilde
+	dword 0x582E1177, 0x00B5    // mu
+	dword 0x59F4BDD1, 0x00D9    // Ugrave
+	dword 0x5BE96D6B, 0x00AA    // ordfeminine
+	dword 0x5E10DDE5, 0xFF9A    // KP_Prior
+	dword 0x6078C49E, 0x00BA    // masculine
+	dword 0x61203A5E, 0xFF55    // Page_Up
+	dword 0x61F476FA, 0x00CE    // Icircumflex
+	dword 0x66AF9099, 0xFE57    // dead_diaeresis
+	dword 0x684F9971, 0xFF15    // Sys_Req
+	dword 0x698BE3F8, 0x00F5    // otilde
+	dword 0x6D65A4C6, 0xFE54    // dead_macron
+	dword 0x6F17FB77, 0x005C    // backslash
+	dword 0x71C93247, 0xFFEB    // Super_L
+	dword 0x7256B250, 0x00C7    // Ccedilla
+	dword 0x7452B059, 0xFE50    // dead_grave
+	dword 0x7460DAC0, 0x00CD    // Iacute
+	dword 0x74EE01BD, 0x00F1    // ntilde
+	dword 0x75F9FA5A, 0x0025    // percent
+	dword 0x7632E65F, 0xFF99    // KP_Down
+	dword 0x7698EB95, 0x00BF    // questiondown
+	dword 0x76B77D1A, 0x007C    // bar
+	dword 0x76C370BC, 0x00C9    // Eacute
+	dword 0x793FFC17, 0x005D    // bracketright
+	dword 0x7ABDD093, 0x00B4    // acute
+	dword 0x7D231D57, 0xFF7E    // Mode_switch
+	dword 0x7D6A812F, 0x00D6    // Odiaeresis
+	dword 0x7E4715CA, 0x00A8    // diaeresis
+	dword 0x829C12FC, 0x00F0    // eth
+	dword 0x8488C8AE, 0x00FB    // ucircumflex
+	dword 0x85C9B73A, 0x00D3    // Oacute
+	dword 0x87CD3305, 0x00EF    // idiaeresis
+	dword 0x891D67F3, 0x00F8    // oslash
+	dword 0x8968339C, 0x00E9    // eacute
+	dword 0x89C104D1, 0x0023    // numbersign
+	dword 0x89F05D1A, 0xFFAE    // KP_Decimal
+	dword 0x8B844FDE, 0x0060    // quoteleft
+	dword 0x8C95AFB6, 0xFE5B    // dead_cedilla
+	dword 0x8DCC9D87, 0xFF98    // KP_Right
+	dword 0x8E2FF6C1, 0x00AD    // hyphen
+	dword 0x8FFA6139, 0x00B6    // paragraph
+	dword 0x9068BB32, 0x0060    // grave
+	dword 0x92773890, 0xFF51    // Left
+	dword 0x930E88A7, 0xFE58    // dead_abovering
+	dword 0x94103042, 0xFFE5    // Caps_Lock
+	dword 0x95E90FA6, 0xFF14    // Scroll_Lock
+	dword 0x98502637, 0xFFAD    // KP_Subtract
+	dword 0x98D3BE69, 0x00B0    // degree
+	dword 0x99783799, 0x005E    // asciicircum
+	dword 0x99C94704, 0x002E    // period
+	dword 0x99D25B70, 0xFFB3    // KP_3
+	dword 0x9AD25D03, 0xFFB2    // KP_2
+	dword 0x9BD25E96, 0xFFB1    // KP_1
+	dword 0x9CD26029, 0xFFB0    // KP_0
+	dword 0x9CFF9D8B, 0xFFE7    // Meta_L
+	dword 0x9DD261BC, 0xFFB7    // KP_7
+	dword 0x9DD96D18, 0xFF6B    // Break
+	dword 0x9E22EE0A, 0x00C3    // Atilde
+	dword 0x9ED2634F, 0xFFB6    // KP_6
+	dword 0x9F89A42E, 0xFE55    // dead_breve
+	dword 0x9FD264E2, 0xFFB5    // KP_5
+	dword 0xA0D26675, 0xFFB4    // KP_4
+	dword 0xA3D26B2E, 0xFFB9    // KP_9
+	dword 0xA4995035, 0xFF54    // Down
+	dword 0xA4D26CC1, 0xFFB8    // KP_8
+	dword 0xA503BDDF, 0xFE03    // ISO_Level3_Shift
+	dword 0xA5AC4A56, 0xFE20    // ISO_Left_Tab
+	dword 0xA8A34691, 0xFFEA    // Alt_R
+	dword 0xAAFFB395, 0xFFE8    // Meta_R
+	dword 0xAC383D0F, 0x00F6    // odiaeresis
+	dword 0xAED1F321, 0x00EB    // ediaeresis
+	dword 0xAF4999E6, 0x00C5    // Aring
+	dword 0xB219C718, 0x00D5    // Otilde
+	dword 0xB2A3564F, 0xFFE9    // Alt_L
+	dword 0xB3AA5430, 0xFF9C    // KP_End
+	dword 0xB46D035A, 0x00EE    // icircumflex
+	dword 0xB58DDF8B, 0xFFAA    // KP_Multiply
+	dword 0xB6A9A24E, 0x00DB    // Ucircumflex
+	dword 0xB75888AF, 0x0029    // parenright
+	dword 0xB7BB7226, 0xFF1B    // Escape
+	dword 0xB8E51942, 0x00DE    // THORN
+	dword 0xB90DED3E, 0x00A9    // copyright
+	dword 0xBB8CCB2C, 0x00FA    // uacute
+	dword 0xBC418DC0, 0x00AB    // guillemotleft
+	dword 0xBD7BE4DD, 0x00D1    // Ntilde
+	dword 0xBE893434, 0xFE51    // dead_acute
+	dword 0xBFFA8578, 0x002C    // comma
+	dword 0xC02D8749, 0x007B    // braceleft
+	dword 0xC0D82787, 0x00AF    // macron
+	dword 0xC12433A7, 0xFF56    // Page_Down
+	dword 0xC2989ACD, 0x00E0    // agrave
+	dword 0xC2E32169, 0xFFBD    // KP_Equal
+	dword 0xC4289591, 0x00FC    // udiaeresis
+	dword 0xC4ADC675, 0x002B    // plus
+	dword 0xC8EBC534, 0x00B7    // periodcentered
+	dword 0xC9F4B5C7, 0x00F2    // ograve
+	dword 0xCACE6F82, 0x00DF    // ssharp
+	dword 0xCB73E8EA, 0x002F    // slash
+	dword 0xCBDF9A6E, 0xFF20    // Multi_key
+	dword 0xCC01B1DF, 0xFF0D    // Return
+	dword 0xCD441A73, 0xFE5D    // dead_iota
+	dword 0xCD9033C1, 0x00A0    // nobreakspace
+	dword 0xCF30E213, 0x00D8    // Oslash
+	dword 0xCF93764A, 0xFF57    // End
+	dword 0xD129BBA8, 0x00B9    // onesuperior
+	dword 0xD16223E6, 0xFE52    // dead_circumflex
+	dword 0xD33350C4, 0x00B3    // threesuperior
+	dword 0xD48432E6, 0x00F7    // division
+	dword 0xD8B00142, 0x0028    // parenleft
+	dword 0xD97C44EE, 0xFFAC    // KP_Separator
+	dword 0xDCBD6978, 0xFFC7    // F10
+	dword 0xDCE2DA08, 0xFF56    // Next
+	dword 0xDCE7BC5D, 0x00E4    // adiaeresis
+	dword 0xDDBD6B0B, 0xFFC8    // F11
+	dword 0xDDF28636, 0x00A4    // currency
+	dword 0xDEBD6C9E, 0xFFC9    // F12
+	dword 0xDFF65064, 0x0027    // apostrophe
+	dword 0xE1CBE609, 0x20AC    // EuroSign
+	dword 0xE3496AC1, 0x00AE    // registered
+	dword 0xE3EE7DA4, 0x00F4    // ocircumflex
+	dword 0xE406F79A, 0xFF9B    // KP_Next
+	dword 0xE52A6E86, 0xFFAB    // KP_Add
+	dword 0xE8320D28, 0xFF61    // Print
+	dword 0xEBB16704, 0x0026    // ampersand
+	dword 0xECB99DC1, 0x00C8    // Egrave
+	dword 0xECF07EF8, 0x00E1    // aacute
+	dword 0xEF8A6081, 0x002A    // asterisk
+	dword 0xF0345857, 0xFF55    // Prior
+	dword 0xF1025367, 0x0022    // quotedbl
+	dword 0xF116DEB2, 0xFF9E    // KP_Insert
+	dword 0xF364BD3F, 0x0024    // dollar
+	dword 0xF3E0DABE, 0x00BE    // threequarters
+	dword 0xF7FA3DAF, 0x002D    // minus
+	dword 0xF8FEFA7F, 0xFE5A    // dead_caron
+	dword 0xFB7D5B3D, 0x00B8    // cedilla
+	dword 0xFB8358EC, 0xFF09    // Tab
+	dword 0xFCDD0CCC, 0x00A7    // section
+	dword 0xFD3F39BD, 0x00A1    // exclamdown
+	dword 0xFE8EC2E0, 0xFF9F    // KP_Delete
+	dword 0xFF5E60A1, 0x00E8    // egrave
+	dword 0xFF942445, 0x00D7    // multiply
+	assert $ - xkb_sym_table == 1888
+
+xkb_ascii_evdev_tbl:
+	byte 57,  2, 40,  4,  5,  6,  8, 40, 10, 11,  9, 13, 51, 12, 52, 53
+	byte 11,  2,  3,  4,  5,  6,  7,  8,  9, 10, 39, 39, 51, 13, 52, 53
+	byte  3, 30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24
+	byte 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44, 26, 43, 27,  7, 12
+	byte 41, 30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24
+	byte 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44, 26, 43, 27, 41
+	assert $ - xkb_ascii_evdev_tbl == 95
+	]=]
+end
+
+// ============================================================================
+// Code Region
+// ============================================================================
+
+region text, align=16
+	function _xkb_fnv1a(p: *const u8, len: usize): u32
+		local h: u32 = 0x811C9DC5
+		local i: usize = 0
+		while i < len do
+			h = (h ^ (p[i] as u32)) * 0x01000193
+			i = i + 1
+		end
+		return h
+	end
+
+	function _xkb_mod_name_bit(p: *const u8, len: usize): u32
+		if len == 0 then
+			return 0
+		end
+		local c0: u8 = p[0]
+		if len == 3 then
+			if c0 == 65 and p[1] == 108 and p[2] == 116 then // "Alt"
+				return XKB_MOD_MOD1
+			end
+			return 0
+		end
+		if len == 4 then
+			if c0 == 76 and p[1] == 111 and p[2] == 99 and p[3] == 107 then // "Lock"
+				return XKB_MOD_LOCK
+			end
+			if c0 == 77 and p[1] == 111 and p[2] == 100 then // "Mod1".."Mod5"
+				local d: u8 = p[3]
+				if d == 49 then return XKB_MOD_MOD1 end
+				if d == 50 then return XKB_MOD_MOD2 end
+				if d == 51 then return XKB_MOD_MOD3 end
+				if d == 52 then return XKB_MOD_MOD4 end
+				if d == 53 then return XKB_MOD_MOD5 end
+			end
+			return 0
+		end
+		if len == 5 then
+			if c0 == 83 then
+				if p[1] == 104 and p[2] == 105 and p[3] == 102 and p[4] == 116 then // "Shift"
+					return XKB_MOD_SHIFT
+				end
+				if p[1] == 117 and p[2] == 112 and p[3] == 101 and p[4] == 114 then // "Super"
+					return XKB_MOD_MOD4
+				end
+			end
+			return 0
+		end
+		if len == 7 then
+			if c0 == 67 and p[1] == 111 and p[2] == 110 and p[3] == 116 and p[4] == 114 and p[5] == 111 and p[6] == 108 then // "Control"
+				return XKB_MOD_CTRL
+			end
+			if c0 == 78 and p[1] == 117 and p[2] == 109 and p[3] == 76 and p[4] == 111 and p[5] == 99 and p[6] == 107 then // "NumLock"
+				return XKB_MOD_MOD2
+			end
+			return 0
+		end
+		if len == 9 then
+			// "LevelFive"
+			if c0 == 76 and p[1] == 101 and p[2] == 118 and p[3] == 101 and p[4] == 108 and p[5] == 70 and p[6] == 105 and p[7] == 118 and p[8] == 101 then
+				return XKB_MOD_MOD3
+			end
+			return 0
+		end
+		if len == 10 then
+			// "LevelThree"
+			if c0 == 76 and p[1] == 101 and p[2] == 118 and p[3] == 101 and p[4] == 108 and p[5] == 84 and p[6] == 104 and p[7] == 114 and p[8] == 101 and p[9] == 101 then
+				return XKB_MOD_MOD5
+			end
+			return 0
+		end
+		return 0
+	end
+
+	function _xkb_skip_ws_and_comments(text: *const u8, len: usize, pos_in: usize): usize
+		local pos: usize = pos_in
+		while pos < len do
+			local b: u8 = text[pos]
+			if b == 32 or b == 9 or b == 10 or b == 13 then
+				pos = pos + 1
+			elseif b == 47 then // '/'
+				if (pos + 1) < len and text[pos + 1] == 47 then
+					pos = pos + 2
+					while pos < len do
+						local c: u8 = text[pos]
+						pos = pos + 1
+						if c == 10 then
+							break
+						end
+					end
+				else
+					break
+				end
+			else
+				break
+			end
+		end
+		return pos
+	end
+
+	function _xkb_pack_tag(text: *const u8, len: usize, pos_in: usize): (u32, usize)
+		local pos: usize = pos_in
+		local tag: u32 = 0
+		local cnt: u32 = 0
+		while pos < len do
+			local b: u8 = text[pos]
+			pos = pos + 1
+			if b == 62 then // '>'
+				return tag, pos
+			end
+			if cnt == 0 then
+				tag = tag | (b as u32)
+				cnt = 1
+			elseif cnt == 1 then
+				tag = tag | ((b as u32) << 8)
+				cnt = 2
+			elseif cnt == 2 then
+				tag = tag | ((b as u32) << 16)
+				cnt = 3
+			elseif cnt == 3 then
+				tag = tag | ((b as u32) << 24)
+				cnt = 4
+			end
+		end
+		return 0, pos
+	end
+
+	function _xkb_resolve_tag(km: *const XkbKeymap, aliases: *const u32, acnt: usize, tag_in: u32): u32
+		if tag_in == 0 then
+			return 0xFFFFFFFF
+		end
+		local tag: u32 = tag_in
+		local hop: usize = 0
+		while hop < 4 do
+			local idx: usize = 0
+			while idx < (XKB_MAX_KEYS as usize) do
+				if km.kc_tag[idx] == tag then
+					return idx as u32
+				end
+				idx = idx + 1
+			end
+
+			local found: bool = false
+			idx = 0
+			while idx < acnt do
+				if aliases[idx * 2] == tag then
+					tag = aliases[(idx * 2) + 1]
+					found = true
+					break
+				end
+				idx = idx + 1
+			end
+			if not found then
+				break
+			end
+			hop = hop + 1
+		end
+		return 0xFFFFFFFF
+	end
+
+	// ============================================================================
+	// Public: parse_keysym(ptr: *const u8, len: usize): u32
+	// ============================================================================
+
+	export function parse_keysym(p: *const u8, len: usize): u32
+		if (p as usize) == 0 or len == 0 then
+			return 0
+		end
+
+		if len == 1 then
+			local b: u8 = p[0]
+			if b >= 0x20 and b <= 0x7E then
+				return b as u32
+			end
+			return 0
+		end
+
+		local c0: u8 = p[0]
+		local c1: u8 = p[1]
+		// Check `0x...` / `0X...`
+		if c0 == 48 and (c1 == 120 or c1 == 88) then
+			if len < 3 or len > 10 then
+				return 0
+			end
+			local val: u32 = 0
+			local idx: usize = 2
+			while idx < len do
+				local b: u8 = p[idx]
+				local d: u32 = 0
+				if b >= 48 and b <= 57 then
+					d = (b - 48) as u32
+				elseif b >= 65 and b <= 70 then
+					d = ((b - 65) + 10) as u32
+				elseif b >= 97 and b <= 102 then
+					d = ((b - 97) + 10) as u32
+				else
+					return 0
+				end
+				val = (val << 4) | d
+				idx = idx + 1
+			end
+			return val
+		end
+
+		// Check `Uxxxx` Unicode literal ('U' + 4..6 hex digits)
+		if c0 == 85 and len >= 5 and len <= 7 then
+			local val: u32 = 0
+			local ok_all: bool = true
+			local idx: usize = 1
+			while idx < len do
+				local b: u8 = p[idx]
+				local d: u32 = 0
+				if b >= 48 and b <= 57 then
+					d = (b - 48) as u32
+				elseif b >= 65 and b <= 70 then
+					d = ((b - 65) + 10) as u32
+				elseif b >= 97 and b <= 102 then
+					d = ((b - 97) + 10) as u32
+				else
+					ok_all = false
+					break
+				end
+				val = (val << 4) | d
+				idx = idx + 1
+			end
+			if ok_all then
+				if val > 0x10FFFF or (val >= 0xD800 and val <= 0xDFFF) then
+					return 0
+				end
+				if (val >= 0x20 and val <= 0x7E) or (val >= 0xA0 and val <= 0xFF) then
+					return val
+				end
+				return val | 0x01000000
+			end
+		end
+
+		local h: u32 = _xkb_fnv1a(p, len)
+		local taddr: u64 = 0
+		asm portable (out(t = taddr @ abi.ret0), clobber()) [=[
+			addr @t, xkb_sym_table
+		]=]
+		local tbl: *const u32 = taddr as *const u32
+
+		local lo: usize = 0
+		local hi: usize = XKB_SYM_TABLE_LEN
+		while lo < hi do
+			local mid: usize = (lo + hi) >> 1
+			local cur: u32 = tbl[mid * 2]
+			if cur == h then
+				return tbl[(mid * 2) + 1]
+			end
+			if cur < h then
+				lo = mid + 1
+			else
+				hi = mid
+			end
+		end
+		return 0
+	end
+
+	// ============================================================================
+	// Public: keysym_to_unicode(keysym: u32): u32
+	// ============================================================================
+
+	export function keysym_to_unicode(keysym: u32): u32
+		if keysym >= 0x0020 and keysym <= 0x007E then
+			return keysym
+		end
+		if keysym >= 0x00A0 and keysym <= 0x00FF then
+			return keysym
+		end
+		if keysym == 0x20AC then
+			return keysym
+		end
+		if keysym >= 0x01000020 and keysym <= 0x0110FFFF then
+			local cp: u32 = keysym & 0x00FFFFFF
+			if (cp >= 0x7F and cp <= 0x9F) or (cp >= 0xD800 and cp <= 0xDFFF) or cp > 0x10FFFF then
+				return 0
+			end
+			return cp
+		end
+		if keysym >= 0xFF00 then
+			local lo: u32 = keysym - 0xFF00
+			if lo == 0x80 then
+				return 0x20
+			end
+			if lo >= 0xB0 and lo <= 0xB9 then
+				return (lo - 0xB0) + 48
+			end
+			if lo >= 0xAA and lo <= 0xAF then
+				return (lo - 0xAA) + 42
+			end
+			if lo == 0xBD then
+				return 61 // '='
+			end
+		end
+		return 0
+	end
+
+	// ============================================================================
+	// Public: sym_to_evdev(keysym: u32): u32
+	// ============================================================================
+
+	export function sym_to_evdev(keysym: u32): u32
+		if keysym >= 0x20 and keysym <= 0x7E then
+			local taddr: u64 = 0
+			asm portable (out(t = taddr @ abi.ret0), clobber()) [=[
+				addr @t, xkb_ascii_evdev_tbl
+			]=]
+			local tbl: *const u8 = taddr as *const u8
+			return tbl[(keysym - 0x20) as usize] as u32
+		end
+		if keysym == 0xFE20 then
+			return 15
+		end
+		if keysym >= 0xFF00 and keysym <= 0xFFFF then
+			local lo: u32 = keysym - 0xFF00
+			if lo == 0x1B then return 1 end
+			if lo == 0x08 then return 14 end
+			if lo == 0x09 then return 15 end
+			if lo == 0x0D then return 28 end
+			if lo == 0x8D then return 96 end
+			if lo >= 0xBE and lo <= 0xC7 then
+				return (lo - 0xBE) + 59
+			end
+			if lo == 0xC8 then return 87 end
+			if lo == 0xC9 then return 88 end
+			if lo == 0x50 then return 102 end
+			if lo == 0x52 then return 103 end
+			if lo == 0x55 then return 104 end
+			if lo == 0x51 then return 105 end
+			if lo == 0x53 then return 106 end
+			if lo == 0x57 then return 107 end
+			if lo == 0x54 then return 108 end
+			if lo == 0x56 then return 109 end
+			if lo == 0x63 then return 110 end
+			if lo == 0xFF then return 111 end
+			if lo == 0xE1 then return 42 end
+			if lo == 0xE2 then return 54 end
+			if lo == 0xE3 then return 29 end
+			if lo == 0xE4 then return 97 end
+			if lo == 0xE5 then return 58 end
+			if lo == 0xE9 then return 56 end
+			if lo == 0xEA then return 100 end
+			if lo == 0xEB then return 125 end
+			if lo == 0xEC then return 126 end
+		end
+		return 0
+	end
+
+	// ============================================================================
+	// Public: lookup_group(km, evdev_key, mods, group) -> u32
+	// ============================================================================
+
+	export function lookup_group(km: *const XkbKeymap, evdev_key: u32, mods: u32, group_in: u32): u32
+		if (km as usize) == 0 or km.valid == 0 or evdev_key >= XKB_MAX_KEYS then
+			return 0
+		end
+		local grp: u32 = group_in & 3
+		local ktype: u8 = km.key_type[((evdev_key << 2) + grp) as usize]
+		local base: usize = ((evdev_key << 4) + (grp << 2)) as usize
+
+		if ktype ~= 0xFF and (ktype as u32) < km.type_cnt then
+			local tp: *const XkbType = ((&km.types[0] as usize) + ((ktype as usize) * sizeof(XkbType))) as *const XkbType
+			local masked: u8 = (mods as u8) & tp.mod_mask
+			local mcnt: u8 = tp.map_cnt
+			if mcnt > (XKB_MAX_MAP_ENTS as u8) then
+				mcnt = XKB_MAX_MAP_ENTS as u8
+			end
+			local lvl: usize = 0
+			local i: usize = 0
+			while i < (mcnt as usize) do
+				if tp.map_mods[i] == masked then
+					lvl = (tp.map_lvl[i] & 3) as usize
+					break
+				end
+				i = i + 1
+			end
+			local sym: u32 = km.syms[base + lvl]
+			if sym == 0 and lvl ~= 0 then
+				sym = km.syms[base]
+			end
+			return sym
+		end
+
+		// Auto-level fallback (key_type == 0xFF)
+		local s0: u32 = km.syms[base]
+		local s1: u32 = km.syms[base + 1]
+		local s2: u32 = km.syms[base + 2]
+		local s3: u32 = km.syms[base + 3]
+
+		if s1 == 0 and s2 == 0 and s3 == 0 then
+			return s0
+		end
+
+		local is_keypad: bool = (s1 >= 0xFFB0 and s1 <= 0xFFB9) or s1 == 0xFFAE or s1 == 0xFFAC or (s0 >= 0xFF95 and s0 <= 0xFF9F)
+		local lvl: usize = 0
+		if is_keypad then
+			local numlock: usize = 0
+			if (mods & XKB_MOD_MOD2) ~= 0 then
+				numlock = 1
+			end
+			local shift: usize = 0
+			if (mods & XKB_MOD_SHIFT) ~= 0 then
+				shift = 1
+			end
+			lvl = numlock ^ shift
+		else
+			local is_alpha: bool = false
+			if s0 >= 97 and s0 <= 122 and s1 == (s0 - 32) then
+				is_alpha = true
+			elseif s0 >= 0xE0 and s0 <= 0xFE and s0 ~= 0xF7 and s1 == (s0 - 32) then
+				is_alpha = true
+			end
+			local shift: usize = 0
+			if (mods & XKB_MOD_SHIFT) ~= 0 then
+				shift = 1
+			end
+			if is_alpha and (mods & XKB_MOD_LOCK) ~= 0 then
+				shift = shift ^ 1
+			end
+			lvl = shift
+			if (s2 ~= 0 or s3 ~= 0) and (mods & XKB_MOD_MOD5) ~= 0 then
+				lvl = lvl | 2
+			end
+		end
+
+		local sym: u32 = km.syms[base + lvl]
+		if sym == 0 and lvl ~= 0 then
+			sym = km.syms[base]
+		end
+		return sym
+	end
+
+	// ============================================================================
+	// Public: lookup(km, evdev_key, mods) -> u32
+	// ============================================================================
+
+	export function lookup(km: *const XkbKeymap, evdev_key: u32, mods: u32): u32
+		return lookup_group(km, evdev_key, mods, 0)
+	end
+
+	// ============================================================================
+	// Internal Pass 1: _xkb_pass1_keycodes(km, text, len, aliases) -> alias_cnt
+	// ============================================================================
+
+	function _xkb_pass1_keycodes(km: *XkbKeymap, text: *const u8, tlen: usize, aliases: *u32): usize
+		local acnt: usize = 0
+		local pos: usize = 0
+
+		while pos < tlen do
+			pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+			if pos >= tlen then
+				break
+			end
+			if text[pos] == 34 then // '"'
+				pos = pos + 1
+				while pos < tlen do
+					local c: u8 = text[pos]
+					pos = pos + 1
+					if c == 34 then break end
+				end
+				continue
+			end
+
+			if (pos + 12) <= tlen then
+				local p32: *const u32 = ((text as usize) + pos) as *const u32
+				if p32[0] == 0x5F626B78 and p32[1] == 0x6379656B and p32[2] == 0x7365646F then
+				pos = pos + 12
+				while pos < tlen do
+					pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+					if pos >= tlen then break end
+					local c: u8 = text[pos]
+					pos = pos + 1
+					if c == 123 then break end // '{'
+				end
+
+				while pos < tlen do
+					pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+					if pos >= tlen then break end
+					local c: u8 = text[pos]
+					if c == 125 then break end // '}'
+					if c == 34 then
+						pos = pos + 1
+						while pos < tlen do
+							local q: u8 = text[pos]
+							pos = pos + 1
+							if q == 34 then break end
+						end
+						continue
+					end
+
+					// Check `alias`
+					if c == 97 and (pos + 6) <= tlen then
+						local a32: *const u32 = ((text as usize) + pos) as *const u32
+						if a32[0] == 0x61696C61 and text[pos + 4] == 115 then
+							local nx: u8 = text[pos + 5]
+							if nx == 32 or nx == 9 or nx == 60 then
+								pos = pos + 5
+								pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+								if pos >= tlen then break end
+								if text[pos] ~= 60 then continue end
+								pos = pos + 1
+								local tag_a, p1 = _xkb_pack_tag(text, tlen, pos)
+								pos = _xkb_skip_ws_and_comments(text, tlen, p1)
+								if pos >= tlen then break end
+								if text[pos] ~= 61 then continue end // '='
+								pos = _xkb_skip_ws_and_comments(text, tlen, pos + 1)
+								if pos >= tlen then break end
+								if text[pos] ~= 60 then continue end
+								pos = pos + 1
+								local tag_b, p2 = _xkb_pack_tag(text, tlen, pos)
+								pos = p2
+								if tag_a ~= 0 and tag_b ~= 0 and acnt < (XKB_MAX_ALIASES as usize) then
+									aliases[acnt * 2] = tag_a
+									aliases[(acnt * 2) + 1] = tag_b
+									acnt = acnt + 1
+								end
+								continue
+							end
+						end
+						pos = pos + 1
+						continue
+					end
+
+					// Check `<TAG> = <num>;`
+					if c == 60 then // '<'
+						local tag_a, p1 = _xkb_pack_tag(text, tlen, pos + 1)
+						pos = p1
+						if tag_a == 0 then continue end
+						pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+						if pos >= tlen then break end
+						if text[pos] ~= 61 then continue end
+						pos = _xkb_skip_ws_and_comments(text, tlen, pos + 1)
+						local num: u64 = 0
+						local digs: usize = 0
+						while pos < tlen do
+							local d: u8 = text[pos]
+							if d < 48 or d > 57 then break end
+							num = (num * 10) + ((d - 48) as u64)
+							digs = digs + 1
+							pos = pos + 1
+						end
+						if digs ~= 0 and num >= 8 then
+							local ev: u64 = num - 8
+							if ev < (XKB_MAX_KEYS as u64) then
+								km.kc_tag[ev as usize] = tag_a
+							end
+						end
+						continue
+					end
+
+					pos = pos + 1
+				end
+				break
+				end
+			end
+			pos = pos + 1
+		end
+		return acnt
+	end
+
+	// ============================================================================
+	// Internal Pass 2: _xkb_pass2_types(km, text, len)
+	// ============================================================================
+
+	function _xkb_pass2_types(km: *XkbKeymap, text: *const u8, tlen: usize)
+		local pos: usize = 0
+		while pos < tlen do
+			pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+			if pos >= tlen then break end
+			if text[pos] == 34 then
+				pos = pos + 1
+				while pos < tlen do
+					local q: u8 = text[pos]
+					pos = pos + 1
+					if q == 34 then break end
+				end
+				continue
+			end
+
+			if (pos + 9) <= tlen then
+				local p32: *const u32 = ((text as usize) + pos) as *const u32
+				if p32[0] == 0x5F626B78 and p32[1] == 0x65707974 and text[pos + 8] == 115 then
+				pos = pos + 9
+				while pos < tlen do
+					pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+					if pos >= tlen then break end
+					local c: u8 = text[pos]
+					pos = pos + 1
+					if c == 123 then break end
+				end
+
+				local depth: usize = 1
+				while pos < tlen do
+					pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+					if pos >= tlen then break end
+					local c: u8 = text[pos]
+					if c == 123 then
+						depth = depth + 1
+						pos = pos + 1
+						continue
+					end
+					if c == 125 then
+						depth = depth - 1
+						pos = pos + 1
+						if depth == 0 then break end
+						continue
+					end
+					if c == 34 then
+						pos = pos + 1
+						while pos < tlen do
+							local q: u8 = text[pos]
+							pos = pos + 1
+							if q == 34 then break end
+						end
+						continue
+					end
+
+					if depth == 1 and (pos + 5) <= tlen then
+						local t32: *const u32 = ((text as usize) + pos) as *const u32
+						if t32[0] == 0x65707974 then
+						local nx: u8 = text[pos + 4]
+						if nx == 32 or nx == 9 then
+							pos = _xkb_skip_ws_and_comments(text, tlen, pos + 4)
+							if pos >= tlen then break end
+							if text[pos] ~= 34 then continue end
+							pos = pos + 1
+							local tok_start: usize = pos
+							while pos < tlen do
+								local q: u8 = text[pos]
+								pos = pos + 1
+								if q == 34 then break end
+							end
+							local tok_len: usize = (pos - tok_start)
+							if tok_len > 0 and text[pos - 1] == 34 then
+								tok_len = tok_len - 1
+							end
+							local nh: u32 = _xkb_fnv1a(((text as usize) + tok_start) as *const u8, tok_len)
+
+							local tp: *XkbType = 0 as *XkbType
+							if km.type_cnt < XKB_MAX_TYPES then
+								local tidx: usize = km.type_cnt as usize
+								tp = ((&km.types[0] as usize) + (tidx * sizeof(XkbType))) as *XkbType
+								tp.name_hash = nh
+								tp.mod_mask = 0
+								tp.map_cnt = 0
+								km.type_cnt = km.type_cnt + 1
+							end
+
+							while pos < tlen do
+								pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+								if pos >= tlen then break end
+								local b: u8 = text[pos]
+								pos = pos + 1
+								if b == 123 then break end
+							end
+
+							while pos < tlen do
+								pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+								if pos >= tlen then break end
+								local b: u8 = text[pos]
+								if b == 125 then
+									pos = pos + 1
+									break
+								end
+								if b == 34 then
+									pos = pos + 1
+									while pos < tlen do
+										local q: u8 = text[pos]
+										pos = pos + 1
+										if q == 34 then break end
+									end
+									continue
+								end
+
+								// Ignore `preserve[...];`
+								if (pos + 9) <= tlen then
+									local w32: *const u32 = ((text as usize) + pos) as *const u32
+									if w32[0] == 0x73657270 and w32[1] == 0x65767265 then
+										pos = pos + 8
+										while pos < tlen do
+											local ch: u8 = text[pos]
+											if ch == 59 then
+												pos = pos + 1
+												break
+											end
+											if ch == 125 then break end
+											pos = pos + 1
+										end
+										continue
+									end
+								end
+
+								// Check `modifiers`
+								if (pos + 9) <= tlen then
+									local w32: *const u32 = ((text as usize) + pos) as *const u32
+									if w32[0] == 0x69646F6D and w32[1] == 0x72656966 and text[pos + 8] == 115 then
+										pos = pos + 9
+										while pos < tlen do
+											local ch: u8 = text[pos]
+											if ch == 61 then
+												pos = pos + 1
+												break
+											end
+											if ch == 59 or ch == 125 then break end
+											pos = pos + 1
+										end
+										while pos < tlen do
+											pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+											if pos >= tlen then break end
+											local ch: u8 = text[pos]
+											if ch == 59 then
+												pos = pos + 1
+												break
+											end
+											if ch == 125 then break end
+											if ch == 43 then // '+'
+												pos = pos + 1
+												continue
+											end
+											local ts: usize = pos
+											while pos < tlen do
+												local ic: u8 = text[pos]
+												if (ic >= 65 and ic <= 90) or (ic >= 97 and ic <= 122) or (ic >= 48 and ic <= 57) or ic == 95 then
+													pos = pos + 1
+												else
+													break
+												end
+											end
+											if pos == ts then
+												pos = pos + 1
+												continue
+											end
+											local bit: u32 = _xkb_mod_name_bit(((text as usize) + ts) as *const u8, pos - ts)
+											if (tp as usize) ~= 0 then
+												tp.mod_mask = tp.mod_mask | (bit as u8)
+											end
+										end
+										continue
+									end
+								end
+
+								// Check `map[`
+								if (pos + 4) <= tlen then
+									local m32: *const u32 = ((text as usize) + pos) as *const u32
+									if m32[0] == 0x5B70616D then
+										pos = pos + 4
+										local combo: u8 = 0
+										while pos < tlen do
+											pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+											if pos >= tlen then break end
+											local ch: u8 = text[pos]
+											if ch == 93 then // ']'
+												pos = pos + 1
+												break
+											end
+											if ch == 125 then break end
+											if ch == 43 then
+												pos = pos + 1
+												continue
+											end
+											local ts: usize = pos
+											while pos < tlen do
+												local ic: u8 = text[pos]
+												if (ic >= 65 and ic <= 90) or (ic >= 97 and ic <= 122) or (ic >= 48 and ic <= 57) or ic == 95 then
+													pos = pos + 1
+												else
+													break
+												end
+											end
+											if pos == ts then
+												pos = pos + 1
+												continue
+											end
+											local bit: u32 = _xkb_mod_name_bit(((text as usize) + ts) as *const u8, pos - ts)
+											combo = combo | (bit as u8)
+										end
+
+										while pos < tlen do
+											pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+											if pos >= tlen then break end
+											local ch: u8 = text[pos]
+											if ch == 59 then
+												pos = pos + 1
+												break
+											end
+											if ch == 125 then break end
+											local lvl: u8 = 0xFF
+											if ch >= 49 and ch <= 52 then
+												lvl = ch - 49
+												pos = pos + 1
+											elseif ch == 76 and (pos + 6) <= tlen then
+												local l32: *const u32 = ((text as usize) + pos + 1) as *const u32
+												if l32[0] == 0x6C657665 then
+													local d: u8 = text[pos + 5]
+													if d >= 49 and d <= 52 then
+														lvl = d - 49
+														pos = pos + 6
+													end
+												end
+											end
+											if lvl ~= 0xFF then
+												if (tp as usize) ~= 0 and (tp.map_cnt as u32) < XKB_MAX_MAP_ENTS then
+													local mi: usize = tp.map_cnt as usize
+													tp.map_mods[mi] = combo
+													tp.map_lvl[mi] = lvl
+													tp.map_cnt = tp.map_cnt + 1
+												end
+												while pos < tlen do
+													local sc: u8 = text[pos]
+													if sc == 59 then
+														pos = pos + 1
+														break
+													end
+													if sc == 125 then break end
+													pos = pos + 1
+												end
+												break
+											end
+											pos = pos + 1
+										end
+										continue
+									end
+								end
+
+								pos = pos + 1
+							end
+							continue
+						end
+						end
+					end
+
+					pos = pos + 1
+				end
+				break
+				end
+			end
+			pos = pos + 1
+		end
+	end
+
+	// ============================================================================
+	// Internal Pass 3: _xkb_pass3_symbols(km, text, len, aliases, alias_cnt)
+	// ============================================================================
+
+	function _xkb_pass3_symbols(km: *XkbKeymap, text: *const u8, tlen: usize, aliases: *const u32, acnt: usize)
+		local pos: usize = 0
+		while pos < tlen do
+			pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+			if pos >= tlen then break end
+			if text[pos] == 34 then
+				pos = pos + 1
+				while pos < tlen do
+					local q: u8 = text[pos]
+					pos = pos + 1
+					if q == 34 then break end
+				end
+				continue
+			end
+
+			if (pos + 11) <= tlen then
+				local p32: *const u32 = ((text as usize) + pos) as *const u32
+				if p32[0] == 0x5F626B78 and p32[1] == 0x626D7973 and text[pos + 8] == 111 then
+				pos = pos + 11
+				while pos < tlen do
+					pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+					if pos >= tlen then break end
+					local c: u8 = text[pos]
+					pos = pos + 1
+					if c == 123 then break end
+				end
+
+				local depth: usize = 1
+				while pos < tlen do
+					pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+					if pos >= tlen then break end
+					local c: u8 = text[pos]
+					if c == 123 then
+						depth = depth + 1
+						pos = pos + 1
+						continue
+					end
+					if c == 125 then
+						depth = depth - 1
+						pos = pos + 1
+						if depth == 0 then break end
+						continue
+					end
+					if c == 34 then
+						pos = pos + 1
+						while pos < tlen do
+							local q: u8 = text[pos]
+							pos = pos + 1
+							if q == 34 then break end
+						end
+						continue
+					end
+
+					if depth == 1 then
+						// Check `key <TAG> { ... }`
+						if (pos + 5) <= tlen then
+							local k32: *const u32 = ((text as usize) + pos) as *const u32
+							if k32[0] == 0x2079656B then
+							pos = _xkb_skip_ws_and_comments(text, tlen, pos + 4)
+							if pos >= tlen then break end
+							if text[pos] ~= 60 then continue end
+							local tag, p1 = _xkb_pack_tag(text, tlen, pos + 1)
+							pos = p1
+							local cur_ev: u32 = _xkb_resolve_tag(km as *const XkbKeymap, aliases, acnt, tag)
+
+							while pos < tlen do
+								pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+								if pos >= tlen then break end
+								local b: u8 = text[pos]
+								pos = pos + 1
+								if b == 123 then break end
+							end
+
+							if cur_ev >= XKB_MAX_KEYS then
+								local sd: usize = 1
+								while pos < tlen do
+									local b: u8 = text[pos]
+									pos = pos + 1
+									if b == 123 then
+										sd = sd + 1
+									elseif b == 125 then
+										sd = sd - 1
+										if sd == 0 then break end
+									end
+								end
+								continue
+							end
+
+							local cur_grp: u32 = 0
+							while pos < tlen do
+								pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+								if pos >= tlen then break end
+								local b: u8 = text[pos]
+								if b == 125 then
+									pos = pos + 1
+									break
+								end
+
+								// Check `type`
+								if (pos + 5) <= tlen then
+									local t32: *const u32 = ((text as usize) + pos) as *const u32
+									if t32[0] == 0x65707974 then
+									pos = pos + 4
+									local has_grp: bool = false
+									cur_grp = 0
+									if pos < tlen and text[pos] == 91 then // '['
+										has_grp = true
+										pos = pos + 1
+										while pos < tlen do
+											local ch: u8 = text[pos]
+											pos = pos + 1
+											if ch == 93 then break end
+											if ch >= 49 and ch <= 52 then
+												cur_grp = (ch - 49) as u32
+											end
+										end
+									end
+									while pos < tlen do
+										local ch: u8 = text[pos]
+										if ch == 34 then
+											pos = pos + 1
+											break
+										end
+										if ch == 125 then break end
+										pos = pos + 1
+									end
+									if pos >= tlen then break end
+									if text[pos] == 125 then continue end
+									local ts: usize = pos
+									while pos < tlen do
+										local q: u8 = text[pos]
+										pos = pos + 1
+										if q == 34 then break end
+									end
+									local t_len: usize = pos - ts
+									if t_len > 0 and text[pos - 1] == 34 then
+										t_len = t_len - 1
+									end
+									local th: u32 = _xkb_fnv1a(((text as usize) + ts) as *const u8, t_len)
+									local ti: u32 = 0
+									while ti < km.type_cnt do
+										local tp: *const XkbType = ((&km.types[0] as usize) + ((ti as usize) * sizeof(XkbType))) as *const XkbType
+										if tp.name_hash == th then
+											local kbase: usize = (cur_ev << 2) as usize
+											if has_grp then
+												km.key_type[kbase + (cur_grp as usize)] = ti as u8
+											else
+												km.key_type[kbase] = ti as u8
+												km.key_type[kbase + 1] = ti as u8
+												km.key_type[kbase + 2] = ti as u8
+												km.key_type[kbase + 3] = ti as u8
+											end
+											break
+										end
+										ti = ti + 1
+									end
+									continue
+									end
+								end
+
+								// Check `symbols[GroupN]`
+								if (pos + 8) <= tlen then
+									local s32: *const u32 = ((text as usize) + pos) as *const u32
+									if s32[0] == 0x626D7973 then
+									pos = pos + 7
+									cur_grp = 0
+									while pos < tlen do
+										local ch: u8 = text[pos]
+										pos = pos + 1
+										if ch == 93 then break end
+										if ch == 125 then
+											pos = pos - 1
+											break
+										end
+										if ch >= 49 and ch <= 52 then
+											cur_grp = (ch - 49) as u32
+										end
+									end
+									continue
+									end
+								end
+
+								// Check `[ sym0, sym1, sym2, sym3 ]`
+								if b == 91 then // '['
+									pos = pos + 1
+									local cur_lvl: u32 = 0
+									while pos < tlen do
+										pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+										if pos >= tlen then break end
+										local ch: u8 = text[pos]
+										if ch == 93 then // ']'
+											pos = pos + 1
+											cur_grp = cur_grp + 1
+											break
+										end
+										if ch == 125 then break end
+										if ch == 44 then // ','
+											cur_lvl = cur_lvl + 1
+											pos = pos + 1
+											continue
+										end
+										if ch == 123 then // '{'
+											pos = pos + 1
+											while pos < tlen do
+												local q: u8 = text[pos]
+												pos = pos + 1
+												if q == 125 then break end
+											end
+											continue
+										end
+
+										local ts: usize = pos
+										while pos < tlen do
+											local s: u8 = text[pos]
+											if s == 44 or s == 93 or s == 125 or s == 32 or s == 9 or s == 10 or s == 13 or s == 47 then
+												break
+											end
+											pos = pos + 1
+										end
+										if pos == ts then
+											pos = pos + 1
+											continue
+										end
+										if cur_grp < XKB_MAX_GROUPS and cur_lvl < XKB_MAX_LEVELS then
+											local ks: u32 = parse_keysym(((text as usize) + ts) as *const u8, pos - ts)
+											if ks ~= 0 then
+												km.syms[((cur_ev << 4) + (cur_grp << 2) + cur_lvl) as usize] = ks
+												km.valid = 1
+											end
+										end
+									end
+									continue
+								end
+
+								if b == 34 then
+									pos = pos + 1
+									while pos < tlen do
+										local q: u8 = text[pos]
+										pos = pos + 1
+										if q == 34 then break end
+									end
+									continue
+								end
+
+								pos = pos + 1
+							end
+							continue
+							end
+						end
+
+						// Check `modifier_map <Mod> { <TAG>, ... };`
+						if (pos + 13) <= tlen then
+							local m32: *const u32 = ((text as usize) + pos) as *const u32
+							if m32[0] == 0x69646F6D and m32[2] == 0x70616D5F then
+							pos = _xkb_skip_ws_and_comments(text, tlen, pos + 12)
+							local ts: usize = pos
+							while pos < tlen do
+								local ch: u8 = text[pos]
+								if ch == 32 or ch == 9 or ch == 123 then break end
+								pos = pos + 1
+							end
+							local cur_mod: u8 = _xkb_mod_name_bit(((text as usize) + ts) as *const u8, pos - ts) as u8
+
+							while pos < tlen do
+								pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+								if pos >= tlen then break end
+								local b: u8 = text[pos]
+								pos = pos + 1
+								if b == 123 then break end
+							end
+
+							while pos < tlen do
+								pos = _xkb_skip_ws_and_comments(text, tlen, pos)
+								if pos >= tlen then break end
+								local b: u8 = text[pos]
+								if b == 125 then
+									pos = pos + 1
+									break
+								end
+								if b == 60 then
+									local tag, p1 = _xkb_pack_tag(text, tlen, pos + 1)
+									pos = p1
+									local ev: u32 = _xkb_resolve_tag(km as *const XkbKeymap, aliases, acnt, tag)
+									if ev < XKB_MAX_KEYS then
+										km.mod_map[ev as usize] = km.mod_map[ev as usize] | cur_mod
+									end
+									continue
+								end
+								pos = pos + 1
+							end
+							continue
+							end
+						end
+					end
+
+					pos = pos + 1
+				end
+				break
+				end
+			end
+			pos = pos + 1
+		end
+	end
+
+	// ============================================================================
+	// Public: compile(km: *XkbKeymap, text: *const u8, len: usize): bool
+	// ============================================================================
+
+	export function compile(km: *XkbKeymap, text: *const u8, len: usize): bool
+		if (km as usize) == 0 or (text as usize) == 0 or len == 0 then
+			return false
+		end
+
+		local aliases: [128]u32
+
+		// Zero XkbKeymap (19976 bytes = 2497 qwords)
+		local km64: *u64 = km as *u64
+		local zi: usize = 0
+		while zi < (sizeof(XkbKeymap) / 8) do
+			km64[zi] = 0
+			zi = zi + 1
+		end
+
+		// Initialize key_type[0..1023] = 0xFF (auto)
+		local ki: usize = 0
+		while ki < 1024 do
+			km.key_type[ki] = 0xFF
+			ki = ki + 1
+		end
+
+		local acnt: usize = _xkb_pass1_keycodes(km, text, len, &aliases[0])
+		_xkb_pass2_types(km, text, len)
+		_xkb_pass3_symbols(km, text, len, &aliases[0] as *const u32, acnt)
+
+		return km.valid ~= 0
+	end
+end

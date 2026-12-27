@@ -1,0 +1,450 @@
+// std/jit/codebuf.hydro — Layer 1: Freestanding Caller-Owned JIT Code Buffer with HOT/COLD Splitting
+// Dependencies: std/mem.asm (copy).
+// Emits 0 bytes on import. Single `text` region (caller emits `mem.text` and `cb.text`).
+// Pin-safe across all 6 ABIs (never touches `abi.s5`/`r15`/`x28` or `x18`).
+// Zero OS imports, zero hidden allocation; caller owns hot, cold, and patch buffers.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as mem
+
+// ---- Cross-Section Patch Kinds ----
+
+export const PATCH_HOT_TO_COLD_REL32: u8 = 1
+export const PATCH_COLD_TO_HOT_REL32: u8 = 2
+export const PATCH_HOT_TO_COLD_B26:   u8 = 3
+export const PATCH_COLD_TO_HOT_B26:   u8 = 4
+export const PATCH_HOT_TO_COLD_B19:   u8 = 5
+export const PATCH_COLD_TO_HOT_B19:   u8 = 6
+
+// ---- Struct Layouts ----
+
+export struct CodePatch
+	kind:    u8
+	pad0:    u8
+	pad1:    u16
+	src_off: u32
+	dst_off: u32
+	pad2:    u32
+end
+const assert(sizeof(CodePatch) == 16)
+
+export struct CodeBuf
+	hot_ptr:   *u8
+	hot_len:   u32
+	hot_cap:   u32
+	cold_ptr:  *u8
+	cold_len:  u32
+	cold_cap:  u32
+	patches:   *CodePatch
+	patch_len: u32
+	patch_cap: u32
+	in_cold:   u8
+	overflow:  u8
+	pad0:      u16
+	pad1:      u32
+end
+const assert(sizeof(CodeBuf) == 56)
+
+region text
+	export function init(buf: *CodeBuf, hot_ptr: *u8, hot_cap: u32)
+		if (buf as usize) == 0 then
+			return
+		end
+		buf.hot_ptr = hot_ptr
+		buf.hot_len = 0
+		if (hot_ptr as usize) ~= 0 then
+			buf.hot_cap = hot_cap
+		else
+			buf.hot_cap = 0
+		end
+		buf.cold_ptr = 0 as *u8
+		buf.cold_len = 0
+		buf.cold_cap = 0
+		buf.patches = 0 as *CodePatch
+		buf.patch_len = 0
+		buf.patch_cap = 0
+		buf.in_cold = 0
+		buf.overflow = 0
+		buf.pad0 = 0
+		buf.pad1 = 0
+	end
+
+	export function set_cold(buf: *CodeBuf, cold_ptr: *u8, cold_cap: u32)
+		if (buf as usize) == 0 then
+			return
+		end
+		buf.cold_ptr = cold_ptr
+		buf.cold_len = 0
+		if (cold_ptr as usize) ~= 0 then
+			buf.cold_cap = cold_cap
+		else
+			buf.cold_cap = 0
+		end
+	end
+
+	export function set_patches(buf: *CodeBuf, patches: *CodePatch, patch_cap: u32)
+		if (buf as usize) == 0 then
+			return
+		end
+		buf.patches = patches
+		buf.patch_len = 0
+		if (patches as usize) ~= 0 then
+			buf.patch_cap = patch_cap
+		else
+			buf.patch_cap = 0
+		end
+	end
+
+	export function pos(buf: *const CodeBuf): u32
+		if (buf as usize) == 0 then
+			return 0
+		end
+		if buf.in_cold ~= 0 then
+			return buf.cold_len
+		end
+		return buf.hot_len
+	end
+
+	export function write_u8(buf: *CodeBuf, val: u8)
+		if (buf as usize) == 0 then
+			return
+		end
+		if buf.overflow ~= 0 then
+			return
+		end
+		if buf.in_cold ~= 0 then
+			local base: *u8 = buf.cold_ptr
+			local cur: u32 = buf.cold_len
+			local cap: u32 = buf.cold_cap
+			if (base as usize) == 0 or cur >= cap then
+				buf.overflow = 1
+				return
+			end
+			base[cur as usize] = val
+			buf.cold_len = cur + 1
+		else
+			local base: *u8 = buf.hot_ptr
+			local cur: u32 = buf.hot_len
+			local cap: u32 = buf.hot_cap
+			if (base as usize) == 0 or cur >= cap then
+				buf.overflow = 1
+				return
+			end
+			base[cur as usize] = val
+			buf.hot_len = cur + 1
+		end
+	end
+
+	export function write_u16(buf: *CodeBuf, val: u16)
+		if (buf as usize) == 0 then
+			return
+		end
+		if buf.overflow ~= 0 then
+			return
+		end
+		if buf.in_cold ~= 0 then
+			local base: *u8 = buf.cold_ptr
+			local cur: u32 = buf.cold_len
+			local cap: u32 = buf.cold_cap
+			if (base as usize) == 0 or cur > cap or (cap - cur) < 2 then
+				buf.overflow = 1
+				return
+			end
+			local dst: *u16 = ((base as usize) + (cur as usize)) as *u16
+			dst[0] = val
+			buf.cold_len = cur + 2
+		else
+			local base: *u8 = buf.hot_ptr
+			local cur: u32 = buf.hot_len
+			local cap: u32 = buf.hot_cap
+			if (base as usize) == 0 or cur > cap or (cap - cur) < 2 then
+				buf.overflow = 1
+				return
+			end
+			local dst: *u16 = ((base as usize) + (cur as usize)) as *u16
+			dst[0] = val
+			buf.hot_len = cur + 2
+		end
+	end
+
+	export function write_u32(buf: *CodeBuf, val: u32)
+		if (buf as usize) == 0 then
+			return
+		end
+		if buf.overflow ~= 0 then
+			return
+		end
+		if buf.in_cold ~= 0 then
+			local base: *u8 = buf.cold_ptr
+			local cur: u32 = buf.cold_len
+			local cap: u32 = buf.cold_cap
+			if (base as usize) == 0 or cur > cap or (cap - cur) < 4 then
+				buf.overflow = 1
+				return
+			end
+			local dst: *u32 = ((base as usize) + (cur as usize)) as *u32
+			dst[0] = val
+			buf.cold_len = cur + 4
+		else
+			local base: *u8 = buf.hot_ptr
+			local cur: u32 = buf.hot_len
+			local cap: u32 = buf.hot_cap
+			if (base as usize) == 0 or cur > cap or (cap - cur) < 4 then
+				buf.overflow = 1
+				return
+			end
+			local dst: *u32 = ((base as usize) + (cur as usize)) as *u32
+			dst[0] = val
+			buf.hot_len = cur + 4
+		end
+	end
+
+	export function write_u64(buf: *CodeBuf, val: u64)
+		if (buf as usize) == 0 then
+			return
+		end
+		if buf.overflow ~= 0 then
+			return
+		end
+		if buf.in_cold ~= 0 then
+			local base: *u8 = buf.cold_ptr
+			local cur: u32 = buf.cold_len
+			local cap: u32 = buf.cold_cap
+			if (base as usize) == 0 or cur > cap or (cap - cur) < 8 then
+				buf.overflow = 1
+				return
+			end
+			local dst: *u64 = ((base as usize) + (cur as usize)) as *u64
+			dst[0] = val
+			buf.cold_len = cur + 8
+		else
+			local base: *u8 = buf.hot_ptr
+			local cur: u32 = buf.hot_len
+			local cap: u32 = buf.hot_cap
+			if (base as usize) == 0 or cur > cap or (cap - cur) < 8 then
+				buf.overflow = 1
+				return
+			end
+			local dst: *u64 = ((base as usize) + (cur as usize)) as *u64
+			dst[0] = val
+			buf.hot_len = cur + 8
+		end
+	end
+
+	export function cold_enter(buf: *CodeBuf): u32
+		if (buf as usize) == 0 then
+			return 0
+		end
+		buf.in_cold = 1
+		return buf.cold_len
+	end
+
+	export function cold_leave(buf: *CodeBuf)
+		if (buf as usize) == 0 then
+			return
+		end
+		buf.in_cold = 0
+	end
+
+	export function add_patch(buf: *CodeBuf, kind: u8, src_off: u32, dst_off: u32)
+		if (buf as usize) == 0 then
+			return
+		end
+		if buf.overflow ~= 0 then
+			return
+		end
+		local patches: *CodePatch = buf.patches
+		if (patches as usize) == 0 then
+			buf.overflow = 1
+			return
+		end
+		local cur: u32 = buf.patch_len
+		if cur >= buf.patch_cap then
+			buf.overflow = 1
+			return
+		end
+		buf.patch_len = cur + 1
+		local p: *CodePatch = ((patches as usize) + ((cur as usize) * sizeof(CodePatch))) as *CodePatch
+		p.kind = kind
+		p.pad0 = 0
+		p.pad1 = 0
+		p.src_off = src_off
+		p.dst_off = dst_off
+		p.pad2 = 0
+	end
+
+	function _apply_rel32(base: *u8, src_off: u64, dst_off: u64): bool
+		local rel: i64 = (dst_off as i64) - ((src_off as i64) + 4)
+		if ((rel as u64) + 0x80000000) >= 0x100000000 then
+			return false
+		end
+		local dst: *u32 = ((base as usize) + (src_off as usize)) as *u32
+		dst[0] = rel as u32
+		return true
+	end
+
+	function _apply_b26(base: *u8, insn_off: u64, target_off: u64): bool
+		if ((insn_off | target_off) & 3) ~= 0 then
+			return false
+		end
+		local imm26: i64 = ((target_off as i64) - (insn_off as i64)) >> 2
+		if ((imm26 as u64) + 0x02000000) >= 0x04000000 then
+			return false
+		end
+		local dst: *u32 = ((base as usize) + (insn_off as usize)) as *u32
+		local cur: u32 = dst[0]
+		dst[0] = (cur & 0xFC000000) | ((imm26 as u32) & 0x03FFFFFF)
+		return true
+	end
+
+	function _apply_b19(base: *u8, insn_off: u64, target_off: u64): bool
+		if ((insn_off | target_off) & 3) ~= 0 then
+			return false
+		end
+		local imm19: i64 = ((target_off as i64) - (insn_off as i64)) >> 2
+		if ((imm19 as u64) + 0x00040000) >= 0x00080000 then
+			return false
+		end
+		local dst: *u32 = ((base as usize) + (insn_off as usize)) as *u32
+		local cur: u32 = dst[0]
+		dst[0] = (cur & 0xFF00001F) | (((imm19 as u32) & 0x0007FFFF) << 5)
+		return true
+	end
+
+	export function patch_rel32(buf: *CodeBuf, patch_off: u32, target_off: u32)
+		if (buf as usize) == 0 or buf.overflow ~= 0 then
+			return
+		end
+		local base: *u8 = buf.hot_ptr
+		local len: u32 = buf.hot_len
+		if buf.in_cold ~= 0 then
+			base = buf.cold_ptr
+			len = buf.cold_len
+		end
+		if (base as usize) == 0 or patch_off > len or (len - patch_off) < 4 then
+			buf.overflow = 1
+			return
+		end
+		if not _apply_rel32(base, patch_off as u64, target_off as u64) then
+			buf.overflow = 1
+		end
+	end
+
+	export function patch_b26(buf: *CodeBuf, insn_off: u32, target_off: u32)
+		if (buf as usize) == 0 or buf.overflow ~= 0 then
+			return
+		end
+		local base: *u8 = buf.hot_ptr
+		local len: u32 = buf.hot_len
+		if buf.in_cold ~= 0 then
+			base = buf.cold_ptr
+			len = buf.cold_len
+		end
+		if (base as usize) == 0 or insn_off > len or (len - insn_off) < 4 then
+			buf.overflow = 1
+			return
+		end
+		if not _apply_b26(base, insn_off as u64, target_off as u64) then
+			buf.overflow = 1
+		end
+	end
+
+	export function patch_b19(buf: *CodeBuf, insn_off: u32, target_off: u32)
+		if (buf as usize) == 0 or buf.overflow ~= 0 then
+			return
+		end
+		local base: *u8 = buf.hot_ptr
+		local len: u32 = buf.hot_len
+		if buf.in_cold ~= 0 then
+			base = buf.cold_ptr
+			len = buf.cold_len
+		end
+		if (base as usize) == 0 or insn_off > len or (len - insn_off) < 4 then
+			buf.overflow = 1
+			return
+		end
+		if not _apply_b19(base, insn_off as u64, target_off as u64) then
+			buf.overflow = 1
+		end
+	end
+
+	export function finalize(buf: *CodeBuf): (u32, bool)
+		if (buf as usize) == 0 or buf.overflow ~= 0 then
+			return 0, false
+		end
+		local hot_ptr: *u8 = buf.hot_ptr
+		if (hot_ptr as usize) == 0 then
+			buf.overflow = 1
+			return 0, false
+		end
+		local hot_base: u64 = buf.hot_len as u64
+		local cold_len: u64 = buf.cold_len as u64
+		local hot_cap: u64 = buf.hot_cap as u64
+		local total: u64 = hot_base + cold_len
+		if total > hot_cap then
+			buf.overflow = 1
+			return 0, false
+		end
+
+		if cold_len ~= 0 then
+			local cold_ptr: *u8 = buf.cold_ptr
+			if (cold_ptr as usize) == 0 then
+				buf.overflow = 1
+				return 0, false
+			end
+			local dst: *u8 = ((hot_ptr as usize) + (hot_base as usize)) as *u8
+			mem.copy(dst, cold_ptr as *const u8, cold_len as usize)
+		end
+
+		local plen: u32 = buf.patch_len
+		if plen ~= 0 then
+			local patches: *CodePatch = buf.patches
+			if (patches as usize) == 0 then
+				buf.overflow = 1
+				return 0, false
+			end
+			local i: u32 = 0
+			while i < plen do
+				local p: *CodePatch = ((patches as usize) + ((i as usize) * sizeof(CodePatch))) as *CodePatch
+				local kind: u8 = p.kind
+				local src_off: u64 = p.src_off as u64
+				local dst_off: u64 = p.dst_off as u64
+
+				if kind == PATCH_HOT_TO_COLD_REL32 or kind == PATCH_HOT_TO_COLD_B26 or kind == PATCH_HOT_TO_COLD_B19 then
+					dst_off = dst_off + hot_base
+				elseif kind == PATCH_COLD_TO_HOT_REL32 or kind == PATCH_COLD_TO_HOT_B26 or kind == PATCH_COLD_TO_HOT_B19 then
+					src_off = src_off + hot_base
+				else
+					buf.overflow = 1
+					return 0, false
+				end
+
+				if src_off > total or (total - src_off) < 4 or dst_off > total then
+					buf.overflow = 1
+					return 0, false
+				end
+
+				local ok: bool = false
+				if kind == PATCH_HOT_TO_COLD_REL32 or kind == PATCH_COLD_TO_HOT_REL32 then
+					ok = _apply_rel32(hot_ptr, src_off, dst_off)
+				elseif kind == PATCH_HOT_TO_COLD_B26 or kind == PATCH_COLD_TO_HOT_B26 then
+					ok = _apply_b26(hot_ptr, src_off, dst_off)
+				else
+					ok = _apply_b19(hot_ptr, src_off, dst_off)
+				end
+				if not ok then
+					buf.overflow = 1
+					return 0, false
+				end
+				i = i + 1
+			end
+		end
+
+		buf.hot_len = total as u32
+		buf.cold_len = 0
+		buf.patch_len = 0
+		buf.in_cold = 0
+		return total as u32, true
+	end
+end

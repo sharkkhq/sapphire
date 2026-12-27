@@ -1,0 +1,410 @@
+// std/jit/a64.hydro — Layer 1: Freestanding Portable AArch64 + Scalar FP Machine-Code Emitter
+// Dependencies: std/jit/codebuf.asm.
+// Emits 0 bytes on import. Single `text` region (caller emits `mem.text`, `cb.text`, `a64.text`).
+// Pin-safe across all 6 ABIs (never touches `abi.s5`/`r15`/`x28` or `x18`).
+// Zero OS imports, zero hidden allocation.
+
+module_version 1, 0, 0
+
+import "std/jit/codebuf.asm" as cb
+
+// ---- Register & Condition Code Constants ----
+
+export enum Reg: u8
+	X0  = 0
+	X1  = 1
+	X2  = 2
+	X3  = 3
+	X4  = 4
+	X5  = 5
+	X6  = 6
+	X7  = 7
+	X8  = 8
+	X9  = 9
+	X10 = 10
+	X11 = 11
+	X12 = 12
+	X13 = 13
+	X14 = 14
+	X15 = 15
+	X16 = 16
+	X17 = 17
+	X18 = 18
+	X19 = 19
+	X20 = 20
+	X21 = 21
+	X22 = 22
+	X23 = 23
+	X24 = 24
+	X25 = 25
+	X26 = 26
+	X27 = 27
+	X28 = 28
+	X29 = 29
+	X30 = 30
+	XZR = 31
+	SP  = 31
+end
+
+export enum FReg: u8
+	D0  = 0
+	D1  = 1
+	D2  = 2
+	D3  = 3
+	D4  = 4
+	D5  = 5
+	D6  = 6
+	D7  = 7
+	D8  = 8
+	D9  = 9
+	D10 = 10
+	D11 = 11
+	D12 = 12
+	D13 = 13
+	D14 = 14
+	D15 = 15
+	D16 = 16
+	D17 = 17
+	D18 = 18
+	D19 = 19
+	D20 = 20
+	D21 = 21
+	D22 = 22
+	D23 = 23
+	D24 = 24
+	D25 = 25
+	D26 = 26
+	D27 = 27
+	D28 = 28
+	D29 = 29
+	D30 = 30
+	D31 = 31
+end
+
+export enum Cc: u8
+	EQ = 0
+	NE = 1
+	CS = 2
+	CC = 3
+	MI = 4
+	PL = 5
+	VS = 6
+	VC = 7
+	HI = 8
+	LS = 9
+	GE = 10
+	LT = 11
+	GT = 12
+	LE = 13
+	AL = 14
+end
+
+export const REG_X0:  u8 = 0
+export const REG_X1:  u8 = 1
+export const REG_X2:  u8 = 2
+export const REG_X3:  u8 = 3
+export const REG_X4:  u8 = 4
+export const REG_X5:  u8 = 5
+export const REG_X6:  u8 = 6
+export const REG_X7:  u8 = 7
+export const REG_X8:  u8 = 8
+export const REG_X9:  u8 = 9
+export const REG_X10: u8 = 10
+export const REG_X11: u8 = 11
+export const REG_X12: u8 = 12
+export const REG_X13: u8 = 13
+export const REG_X14: u8 = 14
+export const REG_X15: u8 = 15
+export const REG_X16: u8 = 16
+export const REG_X17: u8 = 17
+export const REG_X18: u8 = 18
+export const REG_X19: u8 = 19
+export const REG_X20: u8 = 20
+export const REG_X21: u8 = 21
+export const REG_X22: u8 = 22
+export const REG_X23: u8 = 23
+export const REG_X24: u8 = 24
+export const REG_X25: u8 = 25
+export const REG_X26: u8 = 26
+export const REG_X27: u8 = 27
+export const REG_X28: u8 = 28
+export const REG_X29: u8 = 29
+export const REG_X30: u8 = 30
+export const REG_XZR: u8 = 31
+export const REG_SP:  u8 = 31
+
+export const REG_D0:  u8 = 0
+export const REG_D1:  u8 = 1
+export const REG_D2:  u8 = 2
+export const REG_D3:  u8 = 3
+export const REG_D4:  u8 = 4
+export const REG_D5:  u8 = 5
+export const REG_D6:  u8 = 6
+export const REG_D7:  u8 = 7
+export const REG_D8:  u8 = 8
+export const REG_D9:  u8 = 9
+export const REG_D10: u8 = 10
+export const REG_D11: u8 = 11
+export const REG_D12: u8 = 12
+export const REG_D13: u8 = 13
+export const REG_D14: u8 = 14
+export const REG_D15: u8 = 15
+export const REG_D16: u8 = 16
+export const REG_D17: u8 = 17
+export const REG_D18: u8 = 18
+export const REG_D19: u8 = 19
+export const REG_D20: u8 = 20
+export const REG_D21: u8 = 21
+export const REG_D22: u8 = 22
+export const REG_D23: u8 = 23
+export const REG_D24: u8 = 24
+export const REG_D25: u8 = 25
+export const REG_D26: u8 = 26
+export const REG_D27: u8 = 27
+export const REG_D28: u8 = 28
+export const REG_D29: u8 = 29
+export const REG_D30: u8 = 30
+export const REG_D31: u8 = 31
+
+export const CC_EQ: u8 = 0
+export const CC_NE: u8 = 1
+export const CC_CS: u8 = 2
+export const CC_CC: u8 = 3
+export const CC_MI: u8 = 4
+export const CC_PL: u8 = 5
+export const CC_VS: u8 = 6
+export const CC_VC: u8 = 7
+export const CC_HI: u8 = 8
+export const CC_LS: u8 = 9
+export const CC_GE: u8 = 10
+export const CC_LT: u8 = 11
+export const CC_GT: u8 = 12
+export const CC_LE: u8 = 13
+export const CC_AL: u8 = 14
+
+region text
+	function _emit_stub(b: *cb.CodeBuf, insn: u32): u32
+		local off: u32 = cb.pos(b as *const cb.CodeBuf)
+		cb.write_u32(b, insn)
+		return off
+	end
+
+	// ---- GP Emitters ----
+
+	export function movz(b: *cb.CodeBuf, rd: u8, imm16: u16, shift16: u8)
+		local insn: u32 = 0xD2800000 | (((shift16 as u32) & 3) << 21) | (((imm16 as u32) & 0xFFFF) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function movk(b: *cb.CodeBuf, rd: u8, imm16: u16, shift16: u8)
+		local insn: u32 = 0xF2800000 | (((shift16 as u32) & 3) << 21) | (((imm16 as u32) & 0xFFFF) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function mov_u64(b: *cb.CodeBuf, rd: u8, imm64: u64)
+		movz(b, rd, (imm64 & 0xFFFF) as u16, 0)
+		local h1: u16 = ((imm64 >> 16) & 0xFFFF) as u16
+		if h1 ~= 0 then
+			movk(b, rd, h1, 1)
+		end
+		local h2: u16 = ((imm64 >> 32) & 0xFFFF) as u16
+		if h2 ~= 0 then
+			movk(b, rd, h2, 2)
+		end
+		local h3: u16 = ((imm64 >> 48) & 0xFFFF) as u16
+		if h3 ~= 0 then
+			movk(b, rd, h3, 3)
+		end
+	end
+
+	export function mov_rr(b: *cb.CodeBuf, rd: u8, rn: u8)
+		// ORR Xd, XZR, Xm
+		local insn: u32 = 0xAA0003E0 | (((rn as u32) & 31) << 16) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function add_rr(b: *cb.CodeBuf, rd: u8, rn: u8, rm: u8)
+		local insn: u32 = 0x8B000000 | (((rm as u32) & 31) << 16) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function add_imm(b: *cb.CodeBuf, rd: u8, rn: u8, imm12: u16)
+		local insn: u32 = 0x91000000 | (((imm12 as u32) & 0xFFF) << 10) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function sub_rr(b: *cb.CodeBuf, rd: u8, rn: u8, rm: u8)
+		local insn: u32 = 0xCB000000 | (((rm as u32) & 31) << 16) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function sub_imm(b: *cb.CodeBuf, rd: u8, rn: u8, imm12: u16)
+		local insn: u32 = 0xD1000000 | (((imm12 as u32) & 0xFFF) << 10) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function and_rr(b: *cb.CodeBuf, rd: u8, rn: u8, rm: u8)
+		local insn: u32 = 0x8A000000 | (((rm as u32) & 31) << 16) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function orr_rr(b: *cb.CodeBuf, rd: u8, rn: u8, rm: u8)
+		local insn: u32 = 0xAA000000 | (((rm as u32) & 31) << 16) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function eor_rr(b: *cb.CodeBuf, rd: u8, rn: u8, rm: u8)
+		local insn: u32 = 0xCA000000 | (((rm as u32) & 31) << 16) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function lsl_imm(b: *cb.CodeBuf, rd: u8, rn: u8, shift: u8)
+		// UBFM Xd, Xn, #((64 - shift) & 63), #(63 - shift)
+		local s: u32 = (shift as u32) & 63
+		local immr: u32 = (64 - s) & 63
+		local imms: u32 = 63 - s
+		local insn: u32 = 0xD3400000 | (immr << 16) | (imms << 10) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function lsr_imm(b: *cb.CodeBuf, rd: u8, rn: u8, shift: u8)
+		// UBFM Xd, Xn, #shift, #63
+		local insn: u32 = 0xD340FC00 | (((shift as u32) & 63) << 16) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function asr_imm(b: *cb.CodeBuf, rd: u8, rn: u8, shift: u8)
+		// SBFM Xd, Xn, #shift, #63
+		local insn: u32 = 0x9340FC00 | (((shift as u32) & 63) << 16) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function mul_rr(b: *cb.CodeBuf, rd: u8, rn: u8, rm: u8)
+		// MADD Xd, Xn, Xm, XZR
+		local insn: u32 = 0x9B007C00 | (((rm as u32) & 31) << 16) | (((rn as u32) & 31) << 5) | ((rd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function ldr64(b: *cb.CodeBuf, rt: u8, rn: u8, byte_off: u32)
+		local insn: u32 = 0xF9400000 | (((byte_off >> 3) & 0xFFF) << 10) | (((rn as u32) & 31) << 5) | ((rt as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function str64(b: *cb.CodeBuf, rt: u8, rn: u8, byte_off: u32)
+		local insn: u32 = 0xF9000000 | (((byte_off >> 3) & 0xFFF) << 10) | (((rn as u32) & 31) << 5) | ((rt as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function stp_pre(b: *cb.CodeBuf, rt1: u8, rt2: u8, neg_off: i32)
+		// STP Xt1, Xt2, [SP, #neg_off]!
+		local imm7: u32 = ((neg_off >> 3) as u32) & 0x7F
+		local insn: u32 = 0xA98003E0 | (imm7 << 15) | (((rt2 as u32) & 31) << 10) | ((rt1 as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function ldp_post(b: *cb.CodeBuf, rt1: u8, rt2: u8, pos_off: i32)
+		// LDP Xt1, Xt2, [SP], #pos_off
+		local imm7: u32 = ((pos_off >> 3) as u32) & 0x7F
+		local insn: u32 = 0xA8C003E0 | (imm7 << 15) | (((rt2 as u32) & 31) << 10) | ((rt1 as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function cmp_rr(b: *cb.CodeBuf, rn: u8, rm: u8)
+		// SUBS XZR, Xn, Xm
+		local insn: u32 = 0xEB00001F | (((rm as u32) & 31) << 16) | (((rn as u32) & 31) << 5)
+		cb.write_u32(b, insn)
+	end
+
+	export function cmp_imm(b: *cb.CodeBuf, rn: u8, imm12: u16)
+		// SUBS XZR, Xn, #imm12
+		local insn: u32 = 0xF100001F | (((imm12 as u32) & 0xFFF) << 10) | (((rn as u32) & 31) << 5)
+		cb.write_u32(b, insn)
+	end
+
+	export function blr(b: *cb.CodeBuf, rn: u8)
+		local insn: u32 = 0xD63F0000 | (((rn as u32) & 31) << 5)
+		cb.write_u32(b, insn)
+	end
+
+	export function ret_op(b: *cb.CodeBuf)
+		cb.write_u32(b, 0xD65F03C0)
+	end
+
+	export function nop_op(b: *cb.CodeBuf)
+		cb.write_u32(b, 0xD503201F)
+	end
+
+	// ---- Branch Stubs ----
+
+	export function b_stub(b: *cb.CodeBuf): u32
+		return _emit_stub(b, 0x14000000)
+	end
+
+	export function bl_stub(b: *cb.CodeBuf): u32
+		return _emit_stub(b, 0x94000000)
+	end
+
+	export function bcond_stub(b: *cb.CodeBuf, cc: u8): u32
+		return _emit_stub(b, 0x54000000 | ((cc as u32) & 0x0F))
+	end
+
+	export function cbz_stub(b: *cb.CodeBuf, rt: u8): u32
+		return _emit_stub(b, 0xB4000000 | ((rt as u32) & 31))
+	end
+
+	export function cbnz_stub(b: *cb.CodeBuf, rt: u8): u32
+		return _emit_stub(b, 0xB5000000 | ((rt as u32) & 31))
+	end
+
+	// ---- Scalar Double FP Emitters ----
+
+	export function fmov_d_x(b: *cb.CodeBuf, dd: u8, xn: u8)
+		local insn: u32 = 0x9E670000 | (((xn as u32) & 31) << 5) | ((dd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function fmov_x_d(b: *cb.CodeBuf, xd: u8, dn: u8)
+		local insn: u32 = 0x9E660000 | (((dn as u32) & 31) << 5) | ((xd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function fadd_d(b: *cb.CodeBuf, dd: u8, dn: u8, dm: u8)
+		local insn: u32 = 0x1E602800 | (((dm as u32) & 31) << 16) | (((dn as u32) & 31) << 5) | ((dd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function fsub_d(b: *cb.CodeBuf, dd: u8, dn: u8, dm: u8)
+		local insn: u32 = 0x1E603800 | (((dm as u32) & 31) << 16) | (((dn as u32) & 31) << 5) | ((dd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function fmul_d(b: *cb.CodeBuf, dd: u8, dn: u8, dm: u8)
+		local insn: u32 = 0x1E600800 | (((dm as u32) & 31) << 16) | (((dn as u32) & 31) << 5) | ((dd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function fdiv_d(b: *cb.CodeBuf, dd: u8, dn: u8, dm: u8)
+		local insn: u32 = 0x1E601800 | (((dm as u32) & 31) << 16) | (((dn as u32) & 31) << 5) | ((dd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function fsqrt_d(b: *cb.CodeBuf, dd: u8, dn: u8)
+		local insn: u32 = 0x1E61C000 | (((dn as u32) & 31) << 5) | ((dd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function fcmp_d(b: *cb.CodeBuf, dn: u8, dm: u8)
+		local insn: u32 = 0x1E602000 | (((dm as u32) & 31) << 16) | (((dn as u32) & 31) << 5)
+		cb.write_u32(b, insn)
+	end
+
+	export function scvtf_d_x(b: *cb.CodeBuf, dd: u8, xn: u8)
+		local insn: u32 = 0x9E620000 | (((xn as u32) & 31) << 5) | ((dd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+
+	export function fcvtzs_x_d(b: *cb.CodeBuf, xd: u8, dn: u8)
+		local insn: u32 = 0x9E780000 | (((dn as u32) & 31) << 5) | ((xd as u32) & 31)
+		cb.write_u32(b, insn)
+	end
+end

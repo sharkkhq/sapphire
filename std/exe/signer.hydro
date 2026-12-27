@@ -1,0 +1,298 @@
+// std/exe/signer.hydro — Layer 1: Freestanding Integer-Only (no_simd) EXE1 SIG0 Signer
+// Dependencies: Layer 0 (std/abi/exe.asm), Layer 1 (std/exe/exe.asm, std/crypto/blake3.asm, std/crypto/ed25519.asm).
+// Zero heap allocations, zero hidden mutable globals, 0 bytes emitted on import,
+// 100% --no-simd + --contracts PROVEN + pin-safe (r15/x28) on both sysv_x64 and aapcs64.
+// Callers emitting exe_sign.text must also emit exefmt.text, exefmt.text_sig0, crc.rodata, crc.text,
+// blake3.text, fe.text, s512.rodata, s512.text, ed25519.rodata, ed25519.text.
+
+module_version 1, 0, 0
+
+import "std/abi/exe.asm" as exe
+import "std/crypto/blake3.asm" as blake3
+import "std/crypto/ed25519.asm" as ed25519
+import "std/exe/exe.asm" as exefmt
+
+region text
+	export function sign_size(in_buf: *const u8, in_len: usize): (usize, i64)
+		if (in_buf as usize) == 0 then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+		local info: exefmt.ExeInfo
+		local rc: i64 = exefmt.validate(in_buf, in_len, 0 as *const exefmt.ExePolicy, &info)
+		if rc ~= 0 then
+			return 0, rc
+		end
+
+		local ecnt: usize = info.ext_count as usize
+		if info.sig0_off == 0 and ecnt >= (exe.EXE_MAX_EXTS as usize) then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+
+		local ext_base: usize = sizeof(exe.ExeHeader) + ((info.seg_count as usize) * sizeof(exe.ExeSegment))
+		local canon_end: u64 = info.seg_payload_end
+		local idx: usize = 0
+		while idx < ecnt do
+			local ep: *const exe.ExeExt = ((in_buf as usize) + ext_base + (idx * sizeof(exe.ExeExt))) as *const exe.ExeExt
+			if ep.tag ~= (exe.EXE_EXT_SIG0 as u32) and (ep.flags & (exe.EXT_F_MAPPED as u32)) == 0 then
+				local eend: u64 = (ep.file_off as u64) + (ep.size as u64)
+				if eend > canon_end then
+					canon_end = eend
+				end
+			end
+			idx = idx + 1
+		end
+
+		local aligned: u64 = canon_end + 7
+		if aligned < canon_end then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+		local sig0_off: u64 = aligned & (~(7 as u64))
+		if (sig0_off >> 32) ~= 0 then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+		local out_size: u64 = sig0_off + (sizeof(exe.Sig0Payload) as u64)
+		if out_size < sig0_off then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+		return out_size as usize, exe.EXE_OK as i64
+	end
+
+	export function sign(in_buf: *const u8, in_len: usize, out_buf: *u8, out_cap: usize, seed32: *const u8, trust_tier: u64): (usize, i64)
+		if (in_buf as usize) == 0 or (out_buf as usize) == 0 or (seed32 as usize) == 0 then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+		if trust_tier ~= (exe.SIG0_TRUST_VENDOR as u64) and trust_tier ~= (exe.SIG0_TRUST_LOCAL_REBUILD as u64) then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+
+		local info: exefmt.ExeInfo
+		local old_hdr: [448]u8
+		local pub32: [32]u8
+		local key_id: [32]u8
+		local digest: [32]u8
+		local msg: [96]u8
+		local sig64: [64]u8
+		local ed_sp: ed25519.SignParams
+
+		// Always scrub temporary crypto buffers on stack before returning
+		defer do
+			local p64: *u64 = &pub32[0] as *u64
+			local k64: *u64 = &key_id[0] as *u64
+			local d64: *u64 = &digest[0] as *u64
+			local m64: *u64 = &msg[0] as *u64
+			local s64: *u64 = &sig64[0] as *u64
+			local si: usize = 0
+			while si < 4 do
+				p64[si] = 0
+				k64[si] = 0
+				d64[si] = 0
+				si = si + 1
+			end
+			si = 0
+			while si < 12 do
+				m64[si] = 0
+				si = si + 1
+			end
+			si = 0
+			while si < 8 do
+				s64[si] = 0
+				si = si + 1
+			end
+		end
+
+		// 1. Validate input EXE1 image
+		local rc: i64 = exefmt.validate(in_buf, in_len, 0 as *const exefmt.ExePolicy, &info)
+		if rc ~= 0 then
+			return 0, rc
+		end
+
+		// 2. Check extension table capacity
+		local ecnt: usize = info.ext_count as usize
+		if info.sig0_off == 0 and ecnt >= (exe.EXE_MAX_EXTS as usize) then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+
+		// 3. Compute canonical payload end, aligned sig0_off, and exact out_size
+		local ext_base: usize = sizeof(exe.ExeHeader) + ((info.seg_count as usize) * sizeof(exe.ExeSegment))
+		local canon_end: u64 = info.seg_payload_end
+		local idx: usize = 0
+		while idx < ecnt do
+			local ep: *const exe.ExeExt = ((in_buf as usize) + ext_base + (idx * sizeof(exe.ExeExt))) as *const exe.ExeExt
+			if ep.tag ~= (exe.EXE_EXT_SIG0 as u32) and (ep.flags & (exe.EXT_F_MAPPED as u32)) == 0 then
+				local eend: u64 = (ep.file_off as u64) + (ep.size as u64)
+				if eend > canon_end then
+					canon_end = eend
+				end
+			end
+			idx = idx + 1
+		end
+
+		local aligned: u64 = canon_end + 7
+		if aligned < canon_end then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+		local sig0_off: u64 = aligned & (~(7 as u64))
+		if (sig0_off >> 32) ~= 0 then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+		local out_size: u64 = sig0_off + (sizeof(exe.Sig0Payload) as u64)
+		if out_size < sig0_off or out_size > (out_cap as u64) then
+			return 0, exe.EXE_ERR_INVAL as i64
+		end
+
+		// 4. Derive Ed25519 pubkey32 & key_id = BLAKE3-256(pubkey32)
+		ed25519.pubkey(&pub32[0], seed32)
+		blake3.hash(&pub32[0] as *const u8, 32, &key_id[0], 32)
+
+		// 5. Compute canonical signing envelope digest
+		rc = exefmt.compute_sig0_digest(in_buf, in_len, &digest[0])
+		if rc ~= 0 then
+			return 0, rc
+		end
+
+		// 6. Build 83-byte signing message & sign via Ed25519
+		local msg64: *u64 = &msg[0] as *u64
+		msg64[0] = exe.SIG0_DOM_Q0 as u64
+		msg64[1] = exe.SIG0_DOM_Q1 as u64
+		msg[16] = exe.SIG0_DOM_B2 as u8
+		msg[17] = (trust_tier & 0xFF) as u8
+		msg[18] = ((trust_tier >> 8) & 0xFF) as u8
+		local i: usize = 0
+		while i < 32 do
+			msg[19 + i] = key_id[i]
+			msg[51 + i] = digest[i]
+			i = i + 1
+		end
+
+		ed_sp.sig = (&sig64[0] as usize) as u64
+		ed_sp.msg = (&msg[0] as usize) as u64
+		ed_sp.msg_len = exe.SIG0_SIGN_MSG_LEN as u64
+		ed_sp.seed = (seed32 as usize) as u64
+		ed_sp.pub = (&pub32[0] as usize) as u64
+		ed25519.sign(&ed_sp as *const ed25519.SignParams)
+
+		// 7. Snapshot old metadata [0..meta_end) onto stack (safe even when out_buf == in_buf)
+		local old_meta_end: usize = info.meta_end as usize
+		i = 0
+		while i < old_meta_end do
+			old_hdr[i] = in_buf[i]
+			i = i + 1
+		end
+
+		// 8. Copy segments & all unmapped non-SIG0 extensions verbatim [page_size .. canon_end)
+		if (in_buf as usize) ~= (out_buf as usize) then
+			i = info.page_size as usize
+			while i < (canon_end as usize) do
+				out_buf[i] = in_buf[i]
+				i = i + 1
+			end
+		end
+
+		// If an old non-trailing SIG0 existed inside [page_size .. canon_end), zero its stale bytes
+		if info.sig0_off ~= 0 and (info.sig0_off as u64) < canon_end then
+			local z_cur: u64 = info.sig0_off as u64
+			local z_end: u64 = z_cur + (info.sig0_size as u64)
+			if z_end > canon_end then
+				z_end = canon_end
+			end
+			while z_cur < z_end do
+				out_buf[z_cur as usize] = 0
+				z_cur = z_cur + 1
+			end
+		end
+
+		// 9. Zero 8-byte alignment gap [canon_end .. sig0_off)
+		local g: u64 = canon_end
+		while g < sig0_off do
+			out_buf[g as usize] = 0
+			g = g + 1
+		end
+
+		// 10. Write 136-byte Sig0Payload at out_buf + sig0_off
+		local sig_dst: *exe.Sig0Payload = ((out_buf as usize) + (sig0_off as usize)) as *exe.Sig0Payload
+		sig_dst.version = exe.SIG0_VERSION as u16
+		sig_dst.trust_tier = trust_tier as u16
+		sig_dst.alg_id = exe.SIG0_ALG_BLAKE3_ED25519 as u16
+		sig_dst._pad = 0
+		local sig_bytes: *u8 = sig_dst as *u8
+		i = 0
+		while i < 32 do
+			sig_bytes[8 + i] = key_id[i]
+			sig_bytes[40 + i] = digest[i]
+			i = i + 1
+		end
+		i = 0
+		while i < 64 do
+			sig_bytes[72 + i] = sig64[i]
+			i = i + 1
+		end
+
+		// 11. Rebuild page 0: ExeHeader + ExeSegment[] + strictly sorted ExeExt[] with SIG0
+		i = 0
+		while i < ext_base do
+			out_buf[i] = old_hdr[i]
+			i = i + 1
+		end
+
+		local dst_ext_off: usize = ext_base
+		local new_ecnt: usize = 0
+		local inserted: bool = false
+		idx = 0
+		while idx < ecnt do
+			local src_ep: *const exe.ExeExt = ((&old_hdr[0] as usize) + ext_base + (idx * sizeof(exe.ExeExt))) as *const exe.ExeExt
+			if src_ep.tag == (exe.EXE_EXT_SIG0 as u32) then
+				idx = idx + 1
+				continue
+			end
+			if (not inserted) and src_ep.tag > (exe.EXE_EXT_SIG0 as u32) then
+				local nep: *exe.ExeExt = ((out_buf as usize) + dst_ext_off) as *exe.ExeExt
+				nep.tag = exe.EXE_EXT_SIG0 as u32
+				nep.flags = 0
+				nep.file_off = sig0_off as u32
+				nep.size = sizeof(exe.Sig0Payload) as u32
+				dst_ext_off = dst_ext_off + sizeof(exe.ExeExt)
+				new_ecnt = new_ecnt + 1
+				inserted = true
+			end
+			local dst_ep: *exe.ExeExt = ((out_buf as usize) + dst_ext_off) as *exe.ExeExt
+			dst_ep.tag = src_ep.tag
+			dst_ep.flags = src_ep.flags
+			dst_ep.file_off = src_ep.file_off
+			dst_ep.size = src_ep.size
+			dst_ext_off = dst_ext_off + sizeof(exe.ExeExt)
+			new_ecnt = new_ecnt + 1
+			idx = idx + 1
+		end
+
+		if not inserted then
+			local nep: *exe.ExeExt = ((out_buf as usize) + dst_ext_off) as *exe.ExeExt
+			nep.tag = exe.EXE_EXT_SIG0 as u32
+			nep.flags = 0
+			nep.file_off = sig0_off as u32
+			nep.size = sizeof(exe.Sig0Payload) as u32
+			dst_ext_off = dst_ext_off + sizeof(exe.ExeExt)
+			new_ecnt = new_ecnt + 1
+		end
+
+		// Update ext_count, file_bytes, zero remaining page-0 padding, recompute header_crc32c
+		local out_hdr: *exe.ExeHeader = out_buf as *exe.ExeHeader
+		out_hdr.ext_count = new_ecnt as u8
+		out_hdr.file_bytes = out_size
+
+		local new_meta_end: usize = ext_base + (new_ecnt * sizeof(exe.ExeExt))
+		i = new_meta_end
+		while i < (info.page_size as usize) do
+			out_buf[i] = 0
+			i = i + 1
+		end
+
+		out_hdr.header_crc32c = exefmt.header_crc32c(out_buf as *const u8, new_meta_end)
+
+		// 12. Self-check signed output structurally
+		rc = exefmt.validate(out_buf as *const u8, out_size as usize, 0 as *const exefmt.ExePolicy, 0 as *exefmt.ExeInfo)
+		if rc ~= 0 then
+			return 0, rc
+		end
+		return out_size as usize, exe.EXE_OK as i64
+	end
+end

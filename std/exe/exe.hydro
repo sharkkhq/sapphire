@@ -1,0 +1,1075 @@
+// std/exe/exe.hydro — Layer 1: Freestanding Integer-Only (no_simd) EXE1 Validator, DEP0 & SIG0 Verifier
+// Normative specification: docs/exe-v1-format.md (§5.1)
+// Dependencies: Layer 0 (std/abi/exe.asm), Layer 1 (std/hash/crc32c.asm, std/crypto/blake3.asm, std/crypto/ed25519.asm).
+// Zero heap allocations, zero hidden mutable globals, 0 bytes emitted on import,
+// 100% --no-simd + --contracts PROVEN + pin-safe (r15/x28) on both sysv_x64 and aapcs64.
+// Regions:
+//   text       — core EXE1 validator & CRC32C (callers must also emit crc.rodata, crc.text)
+//   text_dep0  — DEP0 provenance validator (pure integer, no extra regions required)
+//   text_sig0  — SIG0 canonical digest & Ed25519 verifier (callers must also emit text, crc.*, blake3.text, fe.text, s512.*, ed25519.*)
+
+module_version 1, 0, 0
+
+import "std/abi/exe.asm" as exe
+import "std/hash/crc32c.asm" as crc
+import "std/crypto/blake3.asm" as blake3
+import "std/crypto/ed25519.asm" as ed25519
+
+// ---- Validation Policy Flags (ExePolicy.flags) ----
+export const EXE_VAL_F_CHECK_ISA0: u32 = 1
+export const EXE_VAL_F_CHECK_REL0: u32 = 2
+export const EXE_VAL_F_CHECK_TLS0: u32 = 4
+export const EXE_VAL_F_ALL:        u32 = 7
+
+// ---- Caller-Owned Validation Policy (16 bytes; fits <= 4 GP args cleanly) ----
+export struct ExePolicy
+	expected_arch:   u8
+	expected_kind:   u8
+	host_page_shift: u8
+	_pad0:           u8
+	flags:           u32
+	host_isa_mask:   u64
+end
+const assert(sizeof(ExePolicy) == 16)
+
+// ---- Caller-Owned Validated Image Summary (144 bytes) ----
+export struct ExeInfo
+	image_base:      u64
+	entry_rva:       u64
+	image_span:      u64
+	file_bytes:      u64
+	page_size:       u64
+	seg_payload_end: u64
+	meta_end:        u32
+	flags:           u32
+	stack_bytes:     u32
+	arch:            u8
+	kind:            u8
+	page_shift:      u8
+	seg_count:       u8
+	ext_count:       u8
+	entry_seg_idx:   u8
+	_pad0:           u16
+	isa0_off:        u32
+	isa0_size:       u32
+	rel0_off:        u32
+	rel0_size:       u32
+	tls0_off:        u32
+	tls0_size:       u32
+	sig0_off:        u32
+	sig0_size:       u32
+	dbg0_off:        u32
+	dbg0_size:       u32
+	unw0_off:        u32
+	unw0_size:       u32
+	cap0_off:        u32
+	cap0_size:       u32
+	sym0_off:        u32
+	sym0_size:       u32
+	dep0_off:        u32
+	dep0_size:       u32
+	_pad1:           u32
+end
+const assert(sizeof(ExeInfo) == 144)
+
+region text
+	// header_crc32c(buf, meta_end) -> u32 Castagnoli CRC32C with [0x3C..0x40)=0
+	export function header_crc32c(buf: *const u8, meta_end: usize): u32
+		if (buf as usize) == 0 or meta_end < sizeof(exe.ExeHeader) then
+			return 0
+		end
+		local z4: u32 = 0
+		local c: u32 = crc.update(0, buf, 0x3C)
+		c = crc.update(c, &z4 as *const u8, 4)
+		if meta_end > sizeof(exe.ExeHeader) then
+			local tail: *const u8 = ((buf as usize) + sizeof(exe.ExeHeader)) as *const u8
+			c = crc.update(c, tail, meta_end - sizeof(exe.ExeHeader))
+		end
+		return c
+	end
+
+	// segment(validated_buf, idx) -> *const ExeSegment
+	export function segment(buf: *const u8, idx: usize): *const exe.ExeSegment
+		return ((buf as usize) + sizeof(exe.ExeHeader) + (idx * sizeof(exe.ExeSegment))) as *const exe.ExeSegment
+	end
+
+	// find_ext(buf, buf_len, tag) -> (*const ExeExt or 0, 1 found / 0 not)
+	export function find_ext(buf: *const u8, buf_len: usize, tag: u32): (*const exe.ExeExt, u64)
+		if (buf as usize) == 0 or buf_len < sizeof(exe.ExeHeader) then
+			return 0 as *const exe.ExeExt, 0
+		end
+		local hdr: *const exe.ExeHeader = buf as *const exe.ExeHeader
+		if hdr.magic ~= (exe.EXE_MAGIC as u32) then
+			return 0 as *const exe.ExeExt, 0
+		end
+		local scnt: usize = hdr.seg_count as usize
+		local ecnt: usize = hdr.ext_count as usize
+		if scnt > (exe.EXE_MAX_SEGS as usize) or ecnt > (exe.EXE_MAX_EXTS as usize) then
+			return 0 as *const exe.ExeExt, 0
+		end
+		local ext_base: usize = sizeof(exe.ExeHeader) + (scnt * sizeof(exe.ExeSegment))
+		local meta_end: usize = ext_base + (ecnt * sizeof(exe.ExeExt))
+		if meta_end > buf_len then
+			return 0 as *const exe.ExeExt, 0
+		end
+		local i: usize = 0
+		while i < ecnt do
+			local ep: *const exe.ExeExt = ((buf as usize) + ext_base + (i * sizeof(exe.ExeExt))) as *const exe.ExeExt
+			if ep.tag == tag then
+				return ep, 1
+			end
+			i = i + 1
+		end
+		return 0 as *const exe.ExeExt, 0
+	end
+
+	// validate_isa0(buf, len, info, host_isa_mask) -> EXE_OK / EXE_ERR_INVAL / EXE_ERR_UNSUPPORTED
+	export function validate_isa0(buf: *const u8, len: usize, info: *const ExeInfo, host_isa_mask: u64): i64
+		if (buf as usize) == 0 or (info as usize) == 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		local off: usize = info.isa0_off as usize
+		if off == 0 then
+			return exe.EXE_OK as i64
+		end
+		local sz: usize = info.isa0_size as usize
+		if sz ~= sizeof(exe.ExeIsaDesc) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		if (off + sz) > len then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		local desc: *const exe.ExeIsaDesc = ((buf as usize) + off) as *const exe.ExeIsaDesc
+		if (desc.required_mask & (~host_isa_mask)) ~= 0 then
+			return exe.EXE_ERR_UNSUPPORTED as i64
+		end
+		return exe.EXE_OK as i64
+	end
+
+	// validate_tls0(buf, len, info, out_desc) -> EXE_OK / EXE_ERR_INVAL
+	export function validate_tls0(buf: *const u8, len: usize, info: *const ExeInfo, out_desc: *exe.ExeTlsDesc): i64
+		if (buf as usize) == 0 or (info as usize) == 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		local off: usize = info.tls0_off as usize
+		if off == 0 then
+			return exe.EXE_OK as i64
+		end
+		local sz: usize = info.tls0_size as usize
+		if sz ~= sizeof(exe.ExeTlsDesc) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		if (off + sz) > len then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		local desc_bytes: *const u8 = ((buf as usize) + off) as *const u8
+		local desc: *const exe.ExeTlsDesc = desc_bytes as *const exe.ExeTlsDesc
+
+		// Check _pad[7] == 0 (offsets 17..23)
+		local p: usize = 0
+		while p < 7 do
+			if desc_bytes[17 + p] ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			p = p + 1
+		end
+
+		if desc.align_shift > 12 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		local fsz: u32 = desc.file_size
+		local msz: u32 = desc.mem_size
+		if msz == 0 or msz > (exe.EXE_MAX_TLS_BYTES as u32) or fsz > msz then
+			return exe.EXE_ERR_INVAL as i64
+		end
+
+		local rva: u64 = desc.template_rva
+		if fsz == 0 then
+			if rva ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		else
+			local rva_end: u64 = rva + (fsz as u64)
+			if rva_end < rva then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local scnt: usize = info.seg_count as usize
+			local si: usize = 0
+			local found: bool = false
+			while si < scnt do
+				local seg: *const exe.ExeSegment = segment(buf, si)
+				if seg.kind == (exe.SEG_RO as u8) or seg.kind == (exe.SEG_RO_REL as u8) then
+					local sv: u64 = seg.vaddr_rva
+					local sf: u64 = sv + (seg.file_size as u64)
+					if rva >= sv and rva_end <= sf then
+						found = true
+						break
+					end
+				end
+				si = si + 1
+			end
+			if not found then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		end
+
+		if (out_desc as usize) ~= 0 then
+			local src64: *const u64 = desc_bytes as *const u64
+			local dst64: *u64 = out_desc as *u64
+			dst64[0] = src64[0]
+			dst64[1] = src64[1]
+			dst64[2] = src64[2]
+		end
+		return exe.EXE_OK as i64
+	end
+
+	// validate_rel0(buf, len, info) -> EXE_OK / EXE_ERR_INVAL
+	export function validate_rel0(buf: *const u8, len: usize, info: *const ExeInfo): i64
+		if (buf as usize) == 0 or (info as usize) == 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		local off: usize = info.rel0_off as usize
+		if off == 0 then
+			return exe.EXE_OK as i64
+		end
+		local sz: usize = info.rel0_size as usize
+		if sz == 0 or (sz & 7) ~= 0 or sz > (exe.EXE_CAP_REL0 as usize) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		if (off + sz) > len then
+			return exe.EXE_ERR_INVAL as i64
+		end
+
+		local rels: *const u64 = ((buf as usize) + off) as *const u64
+		local cnt: usize = sz >> 3
+		local scnt: usize = info.seg_count as usize
+		local prev_rva: u64 = 0
+		local seg_i: usize = 0
+		local idx: usize = 0
+		while idx < cnt do
+			local rva: u64 = rels[idx]
+			if (rva & 7) ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			if idx ~= 0 and rva <= prev_rva then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			prev_rva = rva
+			local rva_end: u64 = rva + 8
+			if rva_end < rva then
+				return exe.EXE_ERR_INVAL as i64
+			end
+
+			local matched: bool = false
+			while seg_i < scnt do
+				local seg: *const exe.ExeSegment = segment(buf, seg_i)
+				local sv: u64 = seg.vaddr_rva
+				local sf: u64 = sv + (seg.file_size as u64)
+				if rva >= sf then
+					seg_i = seg_i + 1
+					continue
+				end
+				if rva >= sv and rva_end <= sf then
+					if seg.kind == (exe.SEG_RO_REL as u8) or seg.kind == (exe.SEG_RW as u8) then
+						matched = true
+					end
+				end
+				break
+			end
+			if not matched then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			idx = idx + 1
+		end
+		return exe.EXE_OK as i64
+	end
+
+	// validate(buf, buf_len, policy, info) -> EXE_OK / EXE_ERR_*
+	export function validate(buf: *const u8, buf_len: usize, policy: *const ExePolicy, info_in: *ExeInfo): i64
+		if (buf as usize) == 0 or buf_len < sizeof(exe.ExeHeader) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+
+		local snap: [448]u8
+		local info_loc: ExeInfo
+		local info: *ExeInfo = info_in
+		if (info as usize) == 0 then
+			info = &info_loc
+		end
+
+		// Zero ExeInfo (144 bytes)
+		local info64: *u64 = info as *u64
+		local zi: usize = 0
+		while zi < (sizeof(ExeInfo) / 8) do
+			info64[zi] = 0
+			zi = zi + 1
+		end
+		info.entry_seg_idx = 0xFF
+
+		// 1. P0-1 one-time stack snapshot of min(buf_len, 448) bytes
+		local snap_len: usize = buf_len
+		if snap_len > (exe.EXE_MAX_HDR_BYTES as usize) then
+			snap_len = exe.EXE_MAX_HDR_BYTES as usize
+		end
+		local si: usize = 0
+		while si < snap_len do
+			snap[si] = buf[si]
+			si = si + 1
+		end
+		local snap_ptr: *u8 = &snap[0]
+		local hdr: *exe.ExeHeader = snap_ptr as *exe.ExeHeader
+
+		// 2. Header checks
+		if hdr.magic ~= (exe.EXE_MAGIC as u32) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+
+		local arch: u8 = hdr.arch
+		if arch ~= (exe.EXE_ARCH_X64 as u8) and arch ~= (exe.EXE_ARCH_ARM64 as u8) then
+			return exe.EXE_ERR_UNSUPPORTED as i64
+		end
+		if (policy as usize) ~= 0 then
+			if policy.expected_arch ~= 0 and arch ~= policy.expected_arch then
+				return exe.EXE_ERR_UNSUPPORTED as i64
+			end
+		end
+		info.arch = arch
+
+		if (hdr.abi_version >> 16) ~= 1 then
+			return exe.EXE_ERR_UNSUPPORTED as i64
+		end
+
+		local kind: u8 = hdr.kind
+		if kind < (exe.EXE_KIND_KERNEL as u8) or kind > (exe.EXE_KIND_LIB as u8) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		if (policy as usize) ~= 0 then
+			if policy.expected_kind ~= 0 and kind ~= policy.expected_kind then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		end
+		info.kind = kind
+
+		local page_shift: u8 = hdr.page_shift
+		local pg: u64 = 0
+		if page_shift == 12 then
+			pg = 4096
+		elseif page_shift == 14 then
+			pg = 16384
+		elseif page_shift == 16 then
+			pg = 65536
+		else
+			return exe.EXE_ERR_INVAL as i64
+		end
+		if (policy as usize) ~= 0 then
+			if policy.host_page_shift ~= 0 and page_shift < policy.host_page_shift then
+				return exe.EXE_ERR_UNSUPPORTED as i64
+			end
+		end
+		info.page_shift = page_shift
+		info.page_size = pg
+
+		local scnt: usize = hdr.seg_count as usize
+		if scnt == 0 or scnt > (exe.EXE_MAX_SEGS as usize) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		info.seg_count = hdr.seg_count
+
+		local ecnt: usize = hdr.ext_count as usize
+		if ecnt > (exe.EXE_MAX_EXTS as usize) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		info.ext_count = hdr.ext_count
+
+		// _pad0[3] == 0 and reserved0 == 0
+		if snap[9] ~= 0 or snap[10] ~= 0 or snap[11] ~= 0 or hdr.reserved0 ~= 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+
+		// flags: exact FIXED XOR PIC, no unknown bits
+		local hflags: u32 = hdr.flags
+		if hflags ~= (exe.EXE_F_FIXED as u32) and hflags ~= (exe.EXE_F_PIC as u32) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		info.flags = hflags
+
+		// file_bytes == buf_len and >= page_size
+		local fbytes: u64 = hdr.file_bytes
+		if fbytes ~= (buf_len as u64) or fbytes < pg then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		info.file_bytes = fbytes
+
+		local page_mask: u64 = pg - 1
+		local img_base: u64 = hdr.image_base
+		if (img_base & page_mask) ~= 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		info.image_base = img_base
+
+		local img_span: u64 = hdr.image_span
+		if img_span == 0 or (img_span & page_mask) ~= 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		info.image_span = img_span
+
+		local entry_rva: u64 = hdr.entry_rva
+		info.entry_rva = entry_rva
+
+		// stack_bytes check
+		local sbytes: u32 = hdr.stack_bytes
+		if kind == (exe.EXE_KIND_USER as u8) then
+			if sbytes ~= 0 then
+				if ((sbytes as u64) & page_mask) ~= 0 or sbytes > (exe.EXE_MAX_STACK_BYTES as u32) then
+					return exe.EXE_ERR_INVAL as i64
+				end
+			else
+				sbytes = exe.EXE_DEFAULT_STACK_BYTES as u32
+			end
+		else
+			if sbytes ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		end
+		info.stack_bytes = sbytes
+
+		// Compute meta_end = 64 + scnt*32 + ecnt*16 and verify header_crc32c
+		local ext_base: usize = sizeof(exe.ExeHeader) + (scnt * sizeof(exe.ExeSegment))
+		local meta_end: usize = ext_base + (ecnt * sizeof(exe.ExeExt))
+		info.meta_end = meta_end as u32
+
+		local exp_crc: u32 = hdr.header_crc32c
+		hdr.header_crc32c = 0
+		local got_crc: u32 = crc.hash(snap_ptr as *const u8, meta_end)
+		if got_crc ~= exp_crc then
+			return exe.EXE_ERR_INVAL as i64
+		end
+
+		// Verify zero page-0 padding [meta_end .. page_size)
+		local pi: usize = meta_end
+		while pi < (pg as usize) do
+			if buf[pi] ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			pi = pi + 1
+		end
+
+		// 3. Segment validation pass
+		local prev_va: u64 = 0
+		local prev_fo: u64 = pg
+		local entry_ok: bool = false
+		if kind == (exe.EXE_KIND_LIB as u8) and entry_rva == 0 then
+			entry_ok = true
+		end
+
+		local idx: usize = 0
+		while idx < scnt do
+			local seg: *const exe.ExeSegment = ((snap_ptr as usize) + sizeof(exe.ExeHeader) + (idx * sizeof(exe.ExeSegment))) as *const exe.ExeSegment
+			local skind: u8 = seg.kind
+			if skind < (exe.SEG_RX as u8) or skind > (exe.SEG_RW as u8) then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local sflags: u8 = seg.flags
+			if (sflags & (~(exe.SEG_F_KNOWN_MASK as u8))) ~= 0 or seg._pad ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+
+			local sv: u64 = seg.vaddr_rva
+			local sm: u64 = seg.mem_size
+			if sm == 0 or ((sv | sm) & page_mask) ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+
+			local min_va: u64 = prev_va
+			if (sflags & (exe.SEG_F_GUARD_LOW as u8)) ~= 0 then
+				min_va = min_va + pg
+				if min_va < pg then
+					return exe.EXE_ERR_INVAL as i64
+				end
+			end
+			if sv < min_va then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local va_end: u64 = sv + sm
+			if va_end < sv or va_end > img_span then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			if (sflags & (exe.SEG_F_GUARD_HIGH as u8)) ~= 0 then
+				va_end = va_end + pg
+				if va_end < pg then
+					return exe.EXE_ERR_INVAL as i64
+				end
+			end
+			prev_va = va_end
+
+			local sfo: u64 = seg.file_off
+			local sfs: u64 = seg.file_size as u64
+			if (sfo & page_mask) ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			if skind ~= (exe.SEG_RW as u8) then
+				if sfs ~= sm then
+					return exe.EXE_ERR_INVAL as i64
+				end
+			else
+				if sfs > sm then
+					return exe.EXE_ERR_INVAL as i64
+				end
+			end
+
+			if sfs == 0 then
+				if sfo ~= 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+			else
+				if sfo < prev_fo then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				local f_end: u64 = sfo + sfs
+				if f_end < sfo then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				local f_up: u64 = f_end + page_mask
+				if f_up < page_mask then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				f_up = f_up & (~page_mask)
+				if f_up > (buf_len as u64) then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				prev_fo = f_up
+			end
+
+			if skind == (exe.SEG_RX as u8) then
+				if entry_rva >= sv and entry_rva < (sv + sfs) then
+					entry_ok = true
+					info.entry_seg_idx = idx as u8
+				end
+			end
+			idx = idx + 1
+		end
+
+		if not entry_ok then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		info.seg_payload_end = prev_fo
+
+		// 4. Extension validation pass
+		local prev_tag: u32 = 0
+		idx = 0
+		while idx < ecnt do
+			local ep: *const exe.ExeExt = ((snap_ptr as usize) + ext_base + (idx * sizeof(exe.ExeExt))) as *const exe.ExeExt
+			local tag: u32 = ep.tag
+			if idx ~= 0 and tag <= prev_tag then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			prev_tag = tag
+
+			local eflags: u32 = ep.flags
+			if (eflags & (~(exe.EXT_F_KNOWN_MASK as u32))) ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local eoff: u64 = ep.file_off as u64
+			local esz: u64 = ep.size as u64
+			if esz == 0 or (eoff & 7) ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local eend: u64 = eoff + esz
+			if eend > (buf_len as u64) then
+				return exe.EXE_ERR_INVAL as i64
+			end
+
+			if (eflags & (exe.EXT_F_MAPPED as u32)) ~= 0 then
+				local s_idx: usize = 0
+				local in_ro: bool = false
+				while s_idx < scnt do
+					local seg: *const exe.ExeSegment = ((snap_ptr as usize) + sizeof(exe.ExeHeader) + (s_idx * sizeof(exe.ExeSegment))) as *const exe.ExeSegment
+					if seg.kind == (exe.SEG_RO as u8) then
+						local sfo: u64 = seg.file_off
+						local sfe: u64 = sfo + (seg.file_size as u64)
+						if eoff >= sfo and eend <= sfe then
+							in_ro = true
+							break
+						end
+					end
+					s_idx = s_idx + 1
+				end
+				if not in_ro then
+					return exe.EXE_ERR_INVAL as i64
+				end
+			else
+				if eoff < info.seg_payload_end then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				local prev_i: usize = 0
+				while prev_i < idx do
+					local op: *const exe.ExeExt = ((snap_ptr as usize) + ext_base + (prev_i * sizeof(exe.ExeExt))) as *const exe.ExeExt
+					if (op.flags & (exe.EXT_F_MAPPED as u32)) == 0 then
+						local ooff: u64 = op.file_off as u64
+						local oend: u64 = ooff + (op.size as u64)
+						if eoff < oend and ooff < eend then
+							return exe.EXE_ERR_INVAL as i64
+						end
+					end
+					prev_i = prev_i + 1
+				end
+			end
+
+			if tag == (exe.EXE_EXT_ISA0 as u32) then
+				if esz ~= (exe.EXE_CAP_ISA0 as u64) or (eflags & (exe.EXT_F_MAPPED as u32)) ~= 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				info.isa0_off = ep.file_off
+				info.isa0_size = ep.size
+			elseif tag == (exe.EXE_EXT_REL0 as u32) then
+				if esz > (exe.EXE_CAP_REL0 as u64) or (eflags & (exe.EXT_F_MAPPED as u32)) ~= 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				info.rel0_off = ep.file_off
+				info.rel0_size = ep.size
+			elseif tag == (exe.EXE_EXT_TLS0 as u32) then
+				if esz ~= (exe.EXE_CAP_TLS0 as u64) or (eflags & (exe.EXT_F_MAPPED as u32)) ~= 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				info.tls0_off = ep.file_off
+				info.tls0_size = ep.size
+			elseif tag == (exe.EXE_EXT_SIG0 as u32) then
+				if esz > (exe.EXE_CAP_SIG0 as u64) or (eflags & (exe.EXT_F_MAPPED as u32)) ~= 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				info.sig0_off = ep.file_off
+				info.sig0_size = ep.size
+			elseif tag == (exe.EXE_EXT_DBG0 as u32) then
+				if esz > (exe.EXE_CAP_DBG0 as u64) then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				info.dbg0_off = ep.file_off
+				info.dbg0_size = ep.size
+			elseif tag == (exe.EXE_EXT_CAP0 as u32) then
+				if esz > (exe.EXE_CAP_CAP0 as u64) then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				info.cap0_off = ep.file_off
+				info.cap0_size = ep.size
+			elseif tag == (exe.EXE_EXT_DEP0 as u32) then
+				if esz > (exe.EXE_MAX_DEP0_BYTES as u64) or (eflags & (exe.EXT_F_MAPPED as u32)) ~= 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				info.dep0_off = ep.file_off
+				info.dep0_size = ep.size
+			elseif tag == (exe.EXE_EXT_SYM0 as u32) then
+				if esz > (exe.EXE_CAP_SYM0 as u64) then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				info.sym0_off = ep.file_off
+				info.sym0_size = ep.size
+			elseif tag == (exe.EXE_EXT_UNW0 as u32) then
+				if esz > (exe.EXE_CAP_UNW0 as u64) or (eflags & (exe.EXT_F_MAPPED as u32)) == 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				info.unw0_off = ep.file_off
+				info.unw0_size = ep.size
+			else
+				if (eflags & (exe.EXT_F_REQUIRED as u32)) ~= 0 then
+					return exe.EXE_ERR_UNSUPPORTED as i64
+				end
+			end
+
+			idx = idx + 1
+		end
+
+		// 5. Optional policy payload checks (ISA0, REL0, TLS0)
+		if (policy as usize) ~= 0 then
+			local pflags: u32 = policy.flags
+			if (pflags & EXE_VAL_F_CHECK_ISA0) ~= 0 then
+				local rc: i64 = validate_isa0(buf, buf_len, info as *const ExeInfo, policy.host_isa_mask)
+				if rc ~= 0 then
+					return rc
+				end
+			end
+			if (pflags & EXE_VAL_F_CHECK_REL0) ~= 0 then
+				local rc: i64 = validate_rel0(buf, buf_len, info as *const ExeInfo)
+				if rc ~= 0 then
+					return rc
+				end
+			end
+			if (pflags & EXE_VAL_F_CHECK_TLS0) ~= 0 then
+				local rc: i64 = validate_tls0(buf, buf_len, info as *const ExeInfo, 0 as *exe.ExeTlsDesc)
+				if rc ~= 0 then
+					return rc
+				end
+			end
+		end
+
+		return exe.EXE_OK as i64
+	end
+end
+
+// ============================================================================
+// DEP0 Provenance Validator (region text_dep0; pure integer, zero crypto deps)
+// ============================================================================
+
+region text_dep0
+	export function validate_dep0(buf: *const u8, buf_len: usize, dep0_off: usize, dep0_size: usize): i64
+		if (buf as usize) == 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		if dep0_size < sizeof(exe.Dep0Header) or dep0_size > (exe.EXE_MAX_DEP0_BYTES as usize) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		if (dep0_off & 7) ~= 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		local dep_end: usize = dep0_off + dep0_size
+		if dep_end < dep0_off or dep_end > buf_len then
+			return exe.EXE_ERR_INVAL as i64
+		end
+
+		local base: usize = (buf as usize) + dep0_off
+		local hdr: *const exe.Dep0Header = base as *const exe.Dep0Header
+
+		// 1. Header version, arch, flags
+		if hdr.version ~= (exe.DEP0_VERSION as u16) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		if hdr.arch ~= (exe.EXE_ARCH_X64 as u8) and hdr.arch ~= (exe.EXE_ARCH_ARM64 as u8) then
+			return exe.EXE_ERR_INVAL as i64
+		end
+		if (hdr.flags & (~(exe.DEP0_F_KNOWN_MASK as u32))) ~= 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+
+		// 2. String table bounds
+		local str_off: usize = hdr.strings_off as usize
+		local str_len: usize = hdr.strings_len as usize
+		if str_len ~= 0 then
+			if str_off < sizeof(exe.Dep0Header) then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local str_end: usize = str_off + str_len
+			if str_end < str_off or str_end > dep0_size then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		else
+			if str_off > dep0_size then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		end
+		local str_base: *const u8 = (base + str_off) as *const u8
+
+		// 3. Defines table bounds & alignment
+		local def_off: usize = hdr.defines_off as usize
+		local def_cnt: usize = hdr.define_count as usize
+		if def_cnt ~= 0 then
+			if def_cnt > 0x100000 or def_off < sizeof(exe.Dep0Header) or (def_off & 7) ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local def_end: usize = def_off + (def_cnt * sizeof(exe.Dep0Define))
+			if def_end < def_off or def_end > dep0_size then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local di: usize = 0
+			while di < def_cnt do
+				local dp: *const exe.Dep0Define = (base + def_off + (di * sizeof(exe.Dep0Define))) as *const exe.Dep0Define
+				local noff: usize = dp.name_off as usize
+				local nlen: usize = dp.name_len as usize
+				if nlen == 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				local nend: usize = noff + nlen
+				if nend < noff or nend > str_len then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				if dp.has_val > 1 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				di = di + 1
+			end
+		else
+			if def_off > dep0_size then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		end
+
+		// 4. Optional source capsule (RBY1) bounds & magic
+		local cap_off: usize = hdr.src_capsule_off as usize
+		local cap_len: usize = hdr.src_capsule_len as usize
+		if (hdr.flags & (exe.DEP0_F_HAS_SRC_CAPSULE as u32)) ~= 0 then
+			if cap_len < sizeof(exe.Dep0CapsuleHeader) or cap_off < sizeof(exe.Dep0Header) or (cap_off & 3) ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local cap_end: usize = cap_off + cap_len
+			if cap_end < cap_off or cap_end > dep0_size then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local ch: *const exe.Dep0CapsuleHeader = (base + cap_off) as *const exe.Dep0CapsuleHeader
+			if ch.magic ~= (exe.DEP0_CAPSULE_MAGIC as u32) then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local ctotal: usize = (ch.comp_bytes as usize) + sizeof(exe.Dep0CapsuleHeader)
+			if ctotal < (ch.comp_bytes as usize) or ctotal > cap_len then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		else
+			if cap_off ~= 0 or cap_len ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		end
+
+		// 5. Inputs table bounds, alignment, kind/flags, relative path, strict sort order
+		local in_off: usize = hdr.inputs_off as usize
+		local in_cnt: usize = hdr.input_count as usize
+		if in_cnt ~= 0 then
+			if in_cnt > 0x40000 or in_off < sizeof(exe.Dep0Header) or (in_off & 3) ~= 0 then
+				return exe.EXE_ERR_INVAL as i64
+			end
+			local in_end: usize = in_off + (in_cnt * sizeof(exe.Dep0Input))
+			if in_end < in_off or in_end > dep0_size then
+				return exe.EXE_ERR_INVAL as i64
+			end
+
+			local prev_ptr: *const u8 = 0 as *const u8
+			local prev_len: usize = 0
+			local ii: usize = 0
+			while ii < in_cnt do
+				local ip: *const exe.Dep0Input = (base + in_off + (ii * sizeof(exe.Dep0Input))) as *const exe.Dep0Input
+				if ip.kind < (exe.DEP0_KIND_STD as u8) or ip.kind > (exe.DEP0_KIND_EXE_LIB as u8) then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				if (ip.flags & (~(exe.DEP0_IN_F_KNOWN_MASK as u8))) ~= 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				local poff: usize = ip.path_off as usize
+				local plen: usize = ip.path_len as usize
+				if plen == 0 then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				local pend: usize = poff + plen
+				if pend < poff or pend > str_len then
+					return exe.EXE_ERR_INVAL as i64
+				end
+				local cur_ptr: *const u8 = ((str_base as usize) + poff) as *const u8
+				if cur_ptr[0] == 47 then // '/'
+					return exe.EXE_ERR_INVAL as i64
+				end
+				local ci: usize = 0
+				while ci < plen do
+					if cur_ptr[ci] == 0 then
+						return exe.EXE_ERR_INVAL as i64
+					end
+					ci = ci + 1
+				end
+
+				// Strictly ascending canonical logical path order
+				if ii ~= 0 then
+					local min_len: usize = prev_len
+					if plen < min_len then
+						min_len = plen
+					end
+					local oi: usize = 0
+					local diff: bool = false
+					while oi < min_len do
+						local pb: u8 = prev_ptr[oi]
+						local cb: u8 = cur_ptr[oi]
+						if pb ~= cb then
+							if pb > cb then
+								return exe.EXE_ERR_INVAL as i64
+							end
+							diff = true
+							break
+						end
+						oi = oi + 1
+					end
+					if not diff and prev_len >= plen then
+						return exe.EXE_ERR_INVAL as i64
+					end
+				end
+
+				prev_ptr = cur_ptr
+				prev_len = plen
+				ii = ii + 1
+			end
+		else
+			if in_off > dep0_size then
+				return exe.EXE_ERR_INVAL as i64
+			end
+		end
+
+		return exe.EXE_OK as i64
+	end
+end
+
+// ============================================================================
+// SIG0 Canonical Signing Envelope & Verifier (region text_sig0)
+// ============================================================================
+
+region text_sig0
+	export function compute_sig0_digest(buf: *const u8, buf_len: usize, out32: *u8): i64
+		if (buf as usize) == 0 or (out32 as usize) == 0 then
+			return exe.EXE_ERR_INVAL as i64
+		end
+
+		local ctx: blake3.Blake3Ctx
+		local info: ExeInfo
+		local hdr_bytes: [64]u8
+
+		// 1. Validate structural integrity first
+		local rc: i64 = validate(buf, buf_len, 0 as *const ExePolicy, &info)
+		if rc ~= 0 then
+			return rc
+		end
+
+		// 2. Scan extensions to compute canonical file_bytes & whether SIG0 is present
+		local scnt: usize = info.seg_count as usize
+		local ecnt: usize = info.ext_count as usize
+		local ext_base: usize = sizeof(exe.ExeHeader) + (scnt * sizeof(exe.ExeSegment))
+		local canon_end: u64 = info.seg_payload_end
+		local has_sig0: bool = false
+
+		local idx: usize = 0
+		while idx < ecnt do
+			local ep: *const exe.ExeExt = ((buf as usize) + ext_base + (idx * sizeof(exe.ExeExt))) as *const exe.ExeExt
+			if ep.tag == (exe.EXE_EXT_SIG0 as u32) then
+				has_sig0 = true
+			elseif (ep.flags & (exe.EXT_F_MAPPED as u32)) == 0 then
+				local eend: u64 = (ep.file_off as u64) + (ep.size as u64)
+				if eend > canon_end then
+					canon_end = eend
+				end
+			end
+			idx = idx + 1
+		end
+
+		// 3. Build normalized 64-byte ExeHeader copy on stack
+		local src64: *const u64 = buf as *const u64
+		local dst64: *u64 = &hdr_bytes[0] as *u64
+		local hi: usize = 0
+		while hi < 8 do
+			dst64[hi] = src64[hi]
+			hi = hi + 1
+		end
+		local hdr: *exe.ExeHeader = &hdr_bytes[0] as *exe.ExeHeader
+		hdr.header_crc32c = 0
+		if has_sig0 then
+			hdr.ext_count = hdr.ext_count - 1
+		end
+		hdr.file_bytes = canon_end
+
+		// 4. Stream canonical envelope into BLAKE3
+		blake3.init(&ctx)
+		blake3.update(&ctx, &hdr_bytes[0] as *const u8, sizeof(exe.ExeHeader))
+		local segs_ptr: *const u8 = ((buf as usize) + sizeof(exe.ExeHeader)) as *const u8
+		blake3.update(&ctx, segs_ptr, scnt * sizeof(exe.ExeSegment))
+
+		idx = 0
+		while idx < ecnt do
+			local ep: *const exe.ExeExt = ((buf as usize) + ext_base + (idx * sizeof(exe.ExeExt))) as *const exe.ExeExt
+			if ep.tag ~= (exe.EXE_EXT_SIG0 as u32) then
+				blake3.update(&ctx, ep as *const u8, sizeof(exe.ExeExt))
+				local payload: *const u8 = ((buf as usize) + (ep.file_off as usize)) as *const u8
+				blake3.update(&ctx, payload, ep.size as usize)
+			end
+			idx = idx + 1
+		end
+
+		if info.seg_payload_end > info.page_size then
+			local seg_data: *const u8 = ((buf as usize) + (info.page_size as usize)) as *const u8
+			blake3.update(&ctx, seg_data, (info.seg_payload_end - info.page_size) as usize)
+		end
+
+		blake3.finish(&ctx, out32, 32)
+		return exe.EXE_OK as i64
+	end
+
+	export function verify_sig0(buf: *const u8, buf_len: usize, pubkey32: *const u8, req_trust: u64): (i64, u64)
+		if (buf as usize) == 0 or (pubkey32 as usize) == 0 then
+			return exe.EXE_ERR_INVAL as i64, 0
+		end
+
+		local info: ExeInfo
+		local key_id: [32]u8
+		local digest: [32]u8
+		local msg: [96]u8
+
+		// 1. Validate EXE1 container
+		local rc: i64 = validate(buf, buf_len, 0 as *const ExePolicy, &info)
+		if rc ~= 0 then
+			return rc, 0
+		end
+
+		// 2. Check SIG0 presence & exact payload size
+		if info.sig0_off == 0 then
+			return exe.EXE_ERR_ACCESS as i64, 0
+		end
+		if (info.sig0_size as usize) ~= sizeof(exe.Sig0Payload) then
+			return exe.EXE_ERR_INVAL as i64, 0
+		end
+		local sig: *const exe.Sig0Payload = ((buf as usize) + (info.sig0_off as usize)) as *const exe.Sig0Payload
+
+		// 3. Verify Sig0Payload header fields & trust tier policy
+		if sig.version ~= (exe.SIG0_VERSION as u16) then
+			return exe.EXE_ERR_UNSUPPORTED as i64, 0
+		end
+		if sig.alg_id ~= (exe.SIG0_ALG_BLAKE3_ED25519 as u16) then
+			return exe.EXE_ERR_UNSUPPORTED as i64, 0
+		end
+		if sig._pad ~= 0 then
+			return exe.EXE_ERR_INVAL as i64, 0
+		end
+		local tier: u64 = sig.trust_tier as u64
+		if tier ~= (exe.SIG0_TRUST_VENDOR as u64) and tier ~= (exe.SIG0_TRUST_LOCAL_REBUILD as u64) then
+			return exe.EXE_ERR_INVAL as i64, 0
+		end
+		if req_trust ~= 0 and tier ~= req_trust then
+			return exe.EXE_ERR_ACCESS as i64, 0
+		end
+
+		// 4. Verify key_id == BLAKE3-256(pubkey32) in constant time
+		blake3.hash(pubkey32, 32, &key_id[0], 32)
+		local sig_bytes: *const u8 = sig as *const u8
+		local diff: u8 = 0
+		local i: usize = 0
+		while i < 32 do
+			diff = diff | (key_id[i] ^ sig_bytes[8 + i])
+			i = i + 1
+		end
+		if diff ~= 0 then
+			return exe.EXE_ERR_ACCESS as i64, 0
+		end
+
+		// 5. Verify content_digest == compute_sig0_digest(buf, buf_len) in constant time
+		rc = compute_sig0_digest(buf, buf_len, &digest[0])
+		if rc ~= 0 then
+			return rc, 0
+		end
+		diff = 0
+		i = 0
+		while i < 32 do
+			diff = diff | (digest[i] ^ sig_bytes[40 + i])
+			i = i + 1
+		end
+		if diff ~= 0 then
+			return exe.EXE_ERR_ACCESS as i64, 0
+		end
+
+		// 6. Construct 83-byte domain-separated signing message
+		local msg64: *u64 = &msg[0] as *u64
+		msg64[0] = exe.SIG0_DOM_Q0 as u64
+		msg64[1] = exe.SIG0_DOM_Q1 as u64
+		msg[16] = exe.SIG0_DOM_B2 as u8
+		msg[17] = (tier & 0xFF) as u8
+		msg[18] = ((tier >> 8) & 0xFF) as u8
+		i = 0
+		while i < 64 do
+			msg[19 + i] = sig_bytes[8 + i]
+			i = i + 1
+		end
+
+		// 7. Verify Ed25519 signature over 83-byte message
+		local sig64_ptr: *const u8 = ((sig as usize) + 72) as *const u8
+		if not ed25519.verify(sig64_ptr, &msg[0] as *const u8, exe.SIG0_SIGN_MSG_LEN as usize, pubkey32) then
+			return exe.EXE_ERR_ACCESS as i64, 0
+		end
+		return exe.EXE_OK as i64, tier
+	end
+end
