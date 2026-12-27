@@ -7,7 +7,9 @@ include once "std/alloc/growth.asm" as growth
 emit vm.text
 emit growth.text
 include once "src/storage.asm" as storage
-include once "src/ieee.asm" as ieee
+import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
+emit ieee.text
 include once "src/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp_contracts/wp13_stub_a64.asm" as a64_enc
 include once "tests/difftest/fixtures/wp_contracts/wp13_stub_x86.asm" as x86_enc

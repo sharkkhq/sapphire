@@ -86,6 +86,7 @@ emit exefmt.text_dep0
 emit exefmt.text_sig0
 emit exe_sign.text
 emit ir_builder.text
+emit ieee.text
 align 4
 include once "macho_sign.asm"
 align 4
@@ -102,8 +103,6 @@ include once "serve.asm"
 include once "ext.asm"
 align 4
 include once "frames.asm"
-align 4
-include once "ieee.asm"
 align 4
 include once "a64_enc.asm"
 align 4

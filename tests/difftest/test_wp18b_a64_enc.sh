@@ -19,7 +19,9 @@ pin state @ sysv_x64:r15, aapcs64:x28
 import "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp18b_elf_consts.asm" as elf64_obj
 include once "src/sys.asm" as sys
-include once "src/ieee.asm" as ieee
+import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
+emit ieee.text
 include once "src/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp18b_core_stub.asm" as core
 include once "tests/difftest/fixtures/wp9_expr_stub.asm" as expr
@@ -252,7 +254,9 @@ _start:
 _fname: byte "test.asm", 0
 
 include once "src/sys.asm" as sys
-include once "src/ieee.asm" as ieee
+import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
+emit ieee.text
 include once "src/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp18b_core_stub.asm" as core
 include once "src/expr.asm" as expr

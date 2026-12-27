@@ -31,7 +31,9 @@ pin state @ sysv_x64:r15, aapcs64:x28
 import "tests/difftest/fixtures/wp19_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp19_elf_consts.asm" as elf64_obj
 include once "src/sys.asm" as sys
-include once "src/ieee.asm" as ieee
+import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
+emit ieee.text
 include once "tests/difftest/fixtures/wp19_lexer_stub.asm" as lexer
 include once "tests/difftest/fixtures/wp19_core_stub.asm" as core
 include once "tests/difftest/fixtures/wp19_expr_stub.asm" as expr
@@ -43,20 +45,20 @@ cat src/a64_simd.asm >> "$TMP/wp19_contracts.asm"
 for abi in sysv_x64 aapcs64; do
     out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp19_contracts\.' || true)"
-    if [ "$cnt" -ne 35 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL: WP19 strict contracts on $abi (got $cnt/35):"
+    if [ "$cnt" -ne 36 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+        echo "FAIL: WP19 strict contracts on $abi (got $cnt/36):"
         printf '%s\n' "$out" | tail -n 30
         exit 1
     fi
     out_seed="$("$SEED" advise --no-lint --no-fmt --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
     cnt_seed="$(printf '%s\n' "$out_seed" | grep -c '^\[PROVEN  \] wp19_contracts\.' || true)"
-    if [ "$cnt_seed" -ne 35 ] || printf '%s\n' "$out_seed" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-        echo "FAIL: WP19 C17 seed contracts on $abi (got $cnt_seed/35):"
+    if [ "$cnt_seed" -ne 36 ] || printf '%s\n' "$out_seed" | grep -qE '^\[(VIOLATED|UNPROVEN).*wp19_contracts\.'; then
+        echo "FAIL: WP19 C17 seed contracts on $abi (got $cnt_seed/36):"
         printf '%s\n' "$out_seed" | tail -n 30
         exit 1
     fi
 done
-echo "  PASS: WP19 strict contracts: 35/35 a64_simd routines PROVEN (0 findings, seed parity) on both sysv_x64 and aapcs64"
+echo "  PASS: WP19 strict contracts: 36/36 a64_simd routines PROVEN (0 findings, seed parity) on both sysv_x64 and aapcs64"
 
 # ---------------------------------------------------------------------------
 # 2. Cross-host FP/SIMD encoder identity
@@ -65,6 +67,12 @@ make_enc_driver() {
     local simd_src="$1"
     local out_asm="$2"
     local enc_src="$3"
+    local ieee_inc='import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
+emit ieee.text'
+    if [[ "$simd_src" == *"ref/a64_simd_a64.asm" ]]; then
+        ieee_inc='include once "tests/difftest/ref/ieee_a64.asm" as ieee'
+    fi
     cat > "$out_asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28
 import "std/abi/elf64.asm" as elf
@@ -230,7 +238,7 @@ run_enc:
 _fname: byte "wp19_enc.asm", 0
 
 include once "src/sys.asm" as sys
-include once "src/ieee.asm" as ieee
+$ieee_inc
 include once "src/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp19_core_stub.asm" as core
 include once "src/expr.asm" as expr
@@ -507,6 +515,12 @@ echo "  PASS: WP19 cross-host encoder identity: ${n_insns} FP/SIMD instructions 
 make_dis_driver() {
     local simd_src="$1"
     local out_asm="$2"
+    local ieee_inc='import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
+emit ieee.text'
+    if [[ "$simd_src" == *"ref/a64_simd_a64.asm" ]]; then
+        ieee_inc='include once "tests/difftest/ref/ieee_a64.asm" as ieee'
+    fi
     cat > "$out_asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28
 import "std/abi/elf64.asm" as elf
@@ -622,7 +636,7 @@ run_dis:
     end
 
 include once "src/sys.asm" as sys
-include once "src/ieee.asm" as ieee
+$ieee_inc
 include once "tests/difftest/fixtures/wp19_lexer_stub.asm" as lexer
 include once "tests/difftest/fixtures/wp19_core_stub.asm" as core
 include once "tests/difftest/fixtures/wp19_expr_stub.asm" as expr

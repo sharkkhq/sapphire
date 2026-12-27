@@ -1,0 +1,742 @@
+// Exact Freestanding IEEE-754 f32/f64 Literal Parser & AArch64 FP-imm8 Codec
+// Uses 4096-bit (64 x u64) exact integer arithmetic in parse_float_bits for guaranteed
+// round-to-nearest-even matching C17 strtof/strtod on arbitrarily long decimal literals
+// with zero libc dependency. Public bi_* / pack_ratio helpers keep 2048-bit (32 x u64)
+// default width for ABI/difftest compatibility and delegate to parameterized *_n cores.
+// Emits 0 bytes on import (region text), 100% pin-safe.
+
+module_version 1, 0, 0
+
+export const BI_WORDS: u64 = 32
+export const BI_BYTES: u64 = 256
+export const BI_WIDE_WORDS: u64 = 64
+export const BI_WIDE_BYTES: u64 = 512
+
+region text
+
+function _hex_val(ch: u32): i64
+	if (ch >= 48) and (ch <= 57) then
+		return (ch - 48) as i64
+	end
+	local lo: u32 = ch | 32
+	if (lo >= 97) and (lo <= 102) then
+		return (lo - 87) as i64
+	end
+	return -1
+end
+
+function _signed_zero(is_f32: u64, sign: u64): u64
+	if sign == 0 then
+		return 0
+	end
+	if is_f32 ~= 0 then
+		return (1 as u64) << 31
+	end
+	return (1 as u64) << 63
+end
+
+function _signed_inf(is_f32: u64, sign: u64): u64
+	local bits: u64 = 0
+	if is_f32 ~= 0 then
+		bits = (0x7f80 as u64) << 16
+		if sign ~= 0 then
+			bits = bits | ((1 as u64) << 31)
+		end
+	else
+		bits = (0x7ff0 as u64) << 48
+		if sign ~= 0 then
+			bits = bits | ((1 as u64) << 63)
+		end
+	end
+	return bits
+end
+
+// ---- Parameterized Unsigned BigInt Primitives ----
+
+// bi_zero_n(p, nbytes)
+export function bi_zero_n(p: *u64, nbytes: u64)
+	local nwords: u64 = nbytes >> 3
+	local i: u64 = 0
+	while i < nwords do
+		p[i] = 0
+		i = i + 1
+	end
+end
+
+// bi_zero(p) — 2048-bit default wrapper
+export function bi_zero(p: *u64)
+	bi_zero_n(p, BI_BYTES)
+end
+
+// bi_is_zero_n(p, nbytes) -> 1 if zero else 0
+export function bi_is_zero_n(p: *const u64, nbytes: u64): u64
+	local nwords: u64 = nbytes >> 3
+	local i: u64 = 0
+	while i < nwords do
+		if p[i] ~= 0 then
+			return 0
+		end
+		i = i + 1
+	end
+	return 1
+end
+
+// bi_is_zero(p) -> 1 if zero else 0
+export function bi_is_zero(p: *const u64): u64
+	return bi_is_zero_n(p, BI_BYTES)
+end
+
+// bi_bitlen_n(p, nwords) -> 1-based bit length (0 if zero)
+export function bi_bitlen_n(p: *const u64, nwords: u64): u64
+	local idx: i64 = (nwords as i64) - 1
+	while idx >= 0 do
+		local w: u64 = p[idx as u64]
+		if w ~= 0 then
+			local nbits: u64 = 64 - clz64(w)
+			return ((idx as u64) << 6) + nbits
+		end
+		idx = idx - 1
+	end
+	return 0
+end
+
+// bi_bitlen(p) -> 1-based bit length (0 if zero)
+export function bi_bitlen(p: *const u64): u64
+	return bi_bitlen_n(p, BI_WORDS)
+end
+
+// bi_cmp_n(a, b, nwords) -> -1 (a<b), 0 (a==b), 1 (a>b)
+export function bi_cmp_n(a: *const u64, b: *const u64, nwords: u64): i64
+	local idx: i64 = (nwords as i64) - 1
+	while idx >= 0 do
+		local wa: u64 = a[idx as u64]
+		local wb: u64 = b[idx as u64]
+		if wa < wb then
+			return -1
+		end
+		if wa > wb then
+			return 1
+		end
+		idx = idx - 1
+	end
+	return 0
+end
+
+// bi_cmp(a, b) -> -1 (a<b), 0 (a==b), 1 (a>b)
+export function bi_cmp(a: *const u64, b: *const u64): i64
+	return bi_cmp_n(a, b, BI_WORDS)
+end
+
+// bi_sub_n(a, b, nbytes): a -= b (assumes a >= b)
+export function bi_sub_n(a: *u64, b: *const u64, nbytes: u64)
+	local nwords: u64 = nbytes >> 3
+	local i: u64 = 0
+	local borrow: u64 = 0
+	while i < nwords do
+		local wa: u64 = a[i]
+		local wb: u64 = b[i]
+		local nb: u64 = 0
+		if wa < wb then
+			nb = 1
+		end
+		local diff: u64 = wa - wb
+		if diff < borrow then
+			nb = 1
+		end
+		a[i] = diff - borrow
+		borrow = nb
+		i = i + 1
+	end
+end
+
+// bi_sub(a, b): a -= b (assumes a >= b)
+export function bi_sub(a: *u64, b: *const u64)
+	bi_sub_n(a, b, BI_BYTES)
+end
+
+// bi_shl1_n(a, nbytes): a <<= 1
+export function bi_shl1_n(a: *u64, nbytes: u64)
+	local nwords: u64 = nbytes >> 3
+	local i: u64 = 0
+	local carry: u64 = 0
+	while i < nwords do
+		local w: u64 = a[i]
+		local nc: u64 = w >> 63
+		a[i] = (w << 1) | carry
+		carry = nc
+		i = i + 1
+	end
+end
+
+// bi_shl1(a): a <<= 1
+export function bi_shl1(a: *u64)
+	bi_shl1_n(a, BI_BYTES)
+end
+
+// bi_shl_n(a, shift_bits, nwords): a <<= shift_bits
+export function bi_shl_n(a: *u64, shift_bits: u64, nwords: u64)
+	if shift_bits == 0 then
+		return
+	end
+	local wshift: u64 = shift_bits >> 6
+	local bshift: u64 = shift_bits & 63
+	if wshift ~= 0 then
+		local idx: i64 = (nwords as i64) - 1
+		local ws: i64 = wshift as i64
+		while idx >= ws do
+			a[idx as u64] = a[(idx - ws) as u64]
+			idx = idx - 1
+		end
+		while idx >= 0 do
+			a[idx as u64] = 0
+			idx = idx - 1
+		end
+	end
+	if bshift == 0 then
+		return
+	end
+	local inv: u64 = 64 - bshift
+	local idx: i64 = (nwords as i64) - 1
+	while idx > 0 do
+		local w: u64 = a[idx as u64]
+		local prev: u64 = a[(idx - 1) as u64]
+		a[idx as u64] = (w << bshift) | (prev >> inv)
+		idx = idx - 1
+	end
+	a[0] = a[0] << bshift
+end
+
+// bi_shl(a, shift_bits): a <<= shift_bits
+export function bi_shl(a: *u64, shift_bits: u64)
+	bi_shl_n(a, shift_bits, BI_WORDS)
+end
+
+// bi_mul_add_n(a, mul_v, add_v, nbytes): a = a * mul_v + add_v
+export function bi_mul_add_n(a: *u64, mul_v: u64, add_v: u64, nbytes: u64)
+	local nwords: u64 = nbytes >> 3
+	local i: u64 = 0
+	local carry: u64 = add_v
+	while i < nwords do
+		local w: u64 = a[i]
+		local lo, hi = mul_wide_u64(w, mul_v)
+		local sum: u64 = lo + carry
+		if sum < lo then
+			hi = hi + 1
+		end
+		a[i] = sum
+		carry = hi
+		i = i + 1
+	end
+end
+
+// bi_mul_add(a, mul_v, add_v): a = a * mul_v + add_v
+export function bi_mul_add(a: *u64, mul_v: u64, add_v: u64)
+	bi_mul_add_n(a, mul_v, add_v, BI_BYTES)
+end
+
+// bi_mul_pow10_n(a, exp_nonneg, nbytes): a *= 10^exp_nonneg
+export function bi_mul_pow10_n(a: *u64, exp_nonneg: i64, nbytes: u64)
+	local exp: i64 = exp_nonneg
+	while exp >= 9 do
+		bi_mul_add_n(a, 1000000000, 0, nbytes)
+		exp = exp - 9
+	end
+	while exp > 0 do
+		bi_mul_add_n(a, 10, 0, nbytes)
+		exp = exp - 1
+	end
+end
+
+// bi_mul_pow10(a, exp_nonneg): a *= 10^exp_nonneg
+export function bi_mul_pow10(a: *u64, exp_nonneg: i64)
+	bi_mul_pow10_n(a, exp_nonneg, BI_BYTES)
+end
+
+// ---- Core Rational -> IEEE-754 Round-to-Nearest-Even Packer ----
+// pack_ratio_n(n, d, exp_adj, is_f32, sign, nwords) -> ieee_bits
+// Computes exact round-to-nearest-even of (-1)^sign * (N / D) * 2^exp_adj
+export function pack_ratio_n(n: *u64, d: *u64, exp_adj: i64, is_f32: u64, sign: u64, nwords: u64): u64
+	local nbytes: u64 = nwords << 3
+	local bn: u64 = bi_bitlen_n(n, nwords)
+	if bn == 0 then
+		return _signed_zero(is_f32, sign)
+	end
+	local bd: u64 = bi_bitlen_n(d, nwords)
+
+	local exp: i64 = exp_adj + ((bn as i64) - (bd as i64))
+
+	// Align top bits of N and D
+	if bn < bd then
+		bi_shl_n(n, bd - bn, nwords)
+	elseif bn > bd then
+		bi_shl_n(d, bn - bd, nwords)
+	end
+
+	if bi_cmp_n(n, d, nwords) < 0 then
+		bi_shl1_n(n, nbytes)
+		exp = exp - 1
+	end
+
+	// Now D <= N < 2*D, value = (N/D) * 2^exp
+	local p_bits: i64 = 53
+	local bias: i64 = 1023
+	local emin: i64 = -1022
+	if is_f32 ~= 0 then
+		p_bits = 24
+		bias = 127
+		emin = -126
+	end
+
+	if exp > bias then
+		return _signed_inf(is_f32, sign)
+	end
+
+	local nbits: i64 = p_bits
+	local biased_exp: i64 = 0
+	if exp < emin then
+		local shift: i64 = emin - exp
+		if shift > p_bits then
+			return _signed_zero(is_f32, sign)
+		end
+		nbits = p_bits - shift
+		biased_exp = 0
+	else
+		biased_exp = exp + bias
+	end
+
+	// Extract nbits quotient bits into q
+	local q: u64 = 0
+	while nbits > 0 do
+		q = q << 1
+		if bi_cmp_n(n, d, nwords) >= 0 then
+			bi_sub_n(n, d, nbytes)
+			q = q | 1
+		end
+		bi_shl1_n(n, nbytes)
+		nbits = nbits - 1
+	end
+
+	// Round bit r
+	local r: u64 = 0
+	if bi_cmp_n(n, d, nwords) >= 0 then
+		bi_sub_n(n, d, nbytes)
+		r = 1
+	end
+
+	if r ~= 0 then
+		local is_z: u64 = bi_is_zero_n(n, nbytes)
+		if (is_z == 0) or ((q & 1) ~= 0) then
+			q = q + 1
+			if biased_exp == 0 then
+				local carry_sub: u64 = (1 as u64) << 52
+				if is_f32 ~= 0 then
+					carry_sub = (1 as u64) << 23
+				end
+				if q == carry_sub then
+					biased_exp = 1
+					q = 0
+				end
+			else
+				local carry_norm: u64 = (1 as u64) << 53
+				local inf_exp: i64 = 2047
+				if is_f32 ~= 0 then
+					carry_norm = (1 as u64) << 24
+					inf_exp = 255
+				end
+				if q == carry_norm then
+					q = q >> 1
+					biased_exp = biased_exp + 1
+					if biased_exp >= inf_exp then
+						return _signed_inf(is_f32, sign)
+					end
+				end
+			end
+		end
+	end
+
+	local res: u64 = 0
+	if is_f32 ~= 0 then
+		res = ((biased_exp as u64) << 23) | (q & 0x7fffff)
+		if sign ~= 0 then
+			res = res | ((1 as u64) << 31)
+		end
+	else
+		res = ((biased_exp as u64) << 52) | (q & 0x000fffffffffffff)
+		if sign ~= 0 then
+			res = res | ((1 as u64) << 63)
+		end
+	end
+	return res
+end
+
+// pack_ratio(n, d, exp_adj, is_f32, sign) -> ieee_bits
+export function pack_ratio(n: *u64, d: *u64, exp_adj: i64, is_f32: u64, sign: u64): u64
+	return pack_ratio_n(n, d, exp_adj, is_f32, sign, BI_WORDS)
+end
+
+// ---- Public Entry: parse_float_bits(cstr, is_f32) -> (ieee_bits, ok(1/0)) ----
+export function parse_float_bits(cstr: *const u8, is_f32: u64): (u64, u64)
+	local buf_n: [64]u64
+	local buf_d: [64]u64
+	local pn: *u64 = &buf_n[0]
+	local pd: *u64 = &buf_d[0]
+
+	local idx: u64 = 0
+	local sign: u64 = 0
+	local ch0: u32 = cstr[idx] as u32
+	if ch0 == 45 then
+		sign = 1
+		idx = idx + 1
+	elseif ch0 == 43 then
+		idx = idx + 1
+	end
+
+	bi_zero_n(pn, BI_WIDE_BYTES)
+	bi_zero_n(pd, BI_WIDE_BYTES)
+	pd[0] = 1
+
+	// Check hex float prefix: 0x / 0X
+	local c0: u32 = cstr[idx] as u32
+	if c0 == 48 then
+		local c1: u32 = (cstr[idx + 1] as u32) | 32
+		if c1 == 120 then
+			// ---- Hex Float Parser: 0x[hex][.hex]p[+-]dec ----
+			idx = idx + 2
+			local bin_exp: i64 = 0
+			local hsig: i64 = 0
+			local hdot: bool = false
+			local hany: bool = false
+			while true do
+				local hc: u32 = cstr[idx] as u32
+				if hc == 46 then
+					if hdot then
+						return 0, 0
+					end
+					hdot = true
+					idx = idx + 1
+					continue
+				end
+				local hv: i64 = _hex_val(hc)
+				if hv < 0 then
+					break
+				end
+				hany = true
+				idx = idx + 1
+				if (hsig == 0) and (hv == 0) then
+					if hdot then
+						bin_exp = bin_exp - 4
+					end
+					continue
+				end
+				if hsig >= 100 then
+					if hv ~= 0 then
+						pn[0] = pn[0] | 1
+					end
+					if not hdot then
+						bin_exp = bin_exp + 4
+					end
+					continue
+				end
+				bi_mul_add_n(pn, 16, hv as u64, BI_WIDE_BYTES)
+				hsig = hsig + 1
+				if hdot then
+					bin_exp = bin_exp - 4
+				end
+			end
+
+			if not hany then
+				return 0, 0
+			end
+			local pc: u32 = (cstr[idx] as u32) | 32
+			if pc ~= 112 then
+				return 0, 0
+			end
+			idx = idx + 1
+			local hesign: bool = false
+			local hsc: u32 = cstr[idx] as u32
+			if hsc == 45 then
+				hesign = true
+				idx = idx + 1
+			elseif hsc == 43 then
+				idx = idx + 1
+			end
+			local heval: i64 = 0
+			local hedigs: bool = false
+			while true do
+				local dc: u32 = cstr[idx] as u32
+				if dc == 0 then
+					break
+				end
+				if (dc < 48) or (dc > 57) then
+					return 0, 0
+				end
+				hedigs = true
+				if heval < 4000 then
+					heval = (heval * 10) + ((dc - 48) as i64)
+				end
+				idx = idx + 1
+			end
+			if not hedigs then
+				return 0, 0
+			end
+			if hesign then
+				heval = -heval
+			end
+			bin_exp = bin_exp + heval
+			if hsig == 0 then
+				return _signed_zero(is_f32, sign), 1
+			end
+			local hbits: u64 = pack_ratio_n(pn, pd, bin_exp, is_f32, sign, BI_WIDE_WORDS)
+			return hbits, 1
+		end
+	end
+
+	// ---- Decimal Float Parser ----
+	local dec_exp: i64 = 0
+	local sig: i64 = 0
+	local dot: bool = false
+	local any_dig: bool = false
+	local trunc_nz: bool = false
+	while true do
+		local ch: u32 = cstr[idx] as u32
+		if ch == 46 then
+			if dot then
+				return 0, 0
+			end
+			dot = true
+			idx = idx + 1
+			continue
+		end
+		if (ch < 48) or (ch > 57) then
+			break
+		end
+		any_dig = true
+		local dig: u64 = (ch - 48) as u64
+		idx = idx + 1
+		if (sig == 0) and (dig == 0) then
+			if dot then
+				dec_exp = dec_exp - 1
+			end
+			continue
+		end
+		if sig >= 768 then
+			if dig ~= 0 then
+				trunc_nz = true
+			end
+			if not dot then
+				dec_exp = dec_exp + 1
+			end
+			continue
+		end
+		bi_mul_add_n(pn, 10, dig, BI_WIDE_BYTES)
+		sig = sig + 1
+		if dot then
+			dec_exp = dec_exp - 1
+		end
+	end
+
+	if not any_dig then
+		return 0, 0
+	end
+	local ec: u32 = cstr[idx] as u32
+	if ec ~= 0 then
+		if (ec | 32) ~= 101 then
+			return 0, 0
+		end
+		idx = idx + 1
+		local esign: bool = false
+		local sc: u32 = cstr[idx] as u32
+		if sc == 45 then
+			esign = true
+			idx = idx + 1
+		elseif sc == 43 then
+			idx = idx + 1
+		end
+		local eval: i64 = 0
+		local edigs: bool = false
+		while true do
+			local dc: u32 = cstr[idx] as u32
+			if dc == 0 then
+				break
+			end
+			if (dc < 48) or (dc > 57) then
+				return 0, 0
+			end
+			edigs = true
+			if eval < 4000 then
+				eval = (eval * 10) + ((dc - 48) as i64)
+			end
+			idx = idx + 1
+		end
+		if not edigs then
+			return 0, 0
+		end
+		if esign then
+			eval = -eval
+		end
+		dec_exp = dec_exp + eval
+	end
+
+	if sig == 0 then
+		return _signed_zero(is_f32, sign), 1
+	end
+
+	// Fast overflow / underflow bounds on dec_exp + sig_digits
+	local bound: i64 = dec_exp + sig
+	if bound > 320 then
+		return _signed_inf(is_f32, sign), 1
+	end
+	if bound < -350 then
+		return _signed_zero(is_f32, sign), 1
+	end
+
+	// Exact sticky half-digit for >768 significant digits with non-zero tail:
+	// replaces N * 10^e + eps (0 < eps < 10^e) with (10*N + 5) * 10^(e-1).
+	if trunc_nz then
+		bi_mul_add_n(pn, 10, 5, BI_WIDE_BYTES)
+		dec_exp = dec_exp - 1
+	end
+
+	if dec_exp > 0 then
+		bi_mul_pow10_n(pn, dec_exp, BI_WIDE_BYTES)
+	elseif dec_exp < 0 then
+		bi_mul_pow10_n(pd, -dec_exp, BI_WIDE_BYTES)
+	end
+
+	local bits: u64 = pack_ratio_n(pn, pd, 0, is_f32, sign, BI_WIDE_WORDS)
+	return bits, 1
+end
+
+// ---- Exact u64 / i64 -> IEEE-754 f32/f64 bits ----
+// u64_to_fp_bits(val, is_f32, sign) -> ieee_bits
+export function u64_to_fp_bits(val: u64, is_f32: u64, sign: u64): u64
+	if val == 0 then
+		return _signed_zero(is_f32, sign)
+	end
+	local lz: u64 = clz64(val)
+	local norm: u64 = val << lz
+	local exp: u64 = 63 - lz
+
+	if is_f32 == 0 then
+		// f64: keep bits [63..11] (53 bits), round bit = bit 10, sticky = bits [9..0]
+		local q: u64 = norm >> 11
+		local r: u64 = (norm >> 10) & 1
+		if r ~= 0 then
+			local s: u64 = norm & 0x3ff
+			if (s ~= 0) or ((q & 1) ~= 0) then
+				q = q + 1
+				if (q >> 53) ~= 0 then
+					q = q >> 1
+					exp = exp + 1
+				end
+			end
+		end
+		local res: u64 = ((exp + 1023) << 52) | (q & 0x000fffffffffffff)
+		if sign ~= 0 then
+			res = res | ((1 as u64) << 63)
+		end
+		return res
+	end
+
+	// f32: keep bits [63..40] (24 bits), round bit = bit 39, sticky = bits [38..0]
+	local q: u64 = norm >> 40
+	local r: u64 = (norm >> 39) & 1
+	if r ~= 0 then
+		local s: u64 = norm & 0x7fffffffff
+		if (s ~= 0) or ((q & 1) ~= 0) then
+			q = q + 1
+			if (q >> 24) ~= 0 then
+				q = q >> 1
+				exp = exp + 1
+			end
+		end
+	end
+	local res: u64 = ((exp + 127) << 23) | (q & 0x7fffff)
+	if sign ~= 0 then
+		res = res | ((1 as u64) << 31)
+	end
+	return res
+end
+
+// ---- AArch64 8-bit FP Immediate Codec ----
+// encode_fp_imm8(fbits) -> (ok(1/0), imm8)
+export function encode_fp_imm8(fbits: u64): (u64, u64)
+	if (fbits & 0x0000ffffffffffff) ~= 0 then
+		return 0, 0
+	end
+	local sgn: u64 = fbits >> 63
+	local exp: u64 = (fbits >> 52) & 0x7ff
+	local frac: u64 = (fbits >> 48) & 15
+	if (exp < 1020) or (exp > 1027) then
+		return 0, 0
+	end
+	local bbit: u64 = 0
+	if exp < 1024 then
+		bbit = 1
+	end
+	local cd: u64 = exp & 3
+	local imm8: u64 = (sgn << 7) | (bbit << 6) | (cd << 4) | frac
+	return 1, imm8
+end
+
+// format_fp_imm8(imm8, dst) -> byte_len (writes at most 10 ASCII bytes into dst)
+// Pure freestanding formatter for AArch64 8-bit FP immediates (caller emits dst[0..len]).
+export function format_fp_imm8(imm8: u64, dst: *u8): u64
+	local v: u64 = imm8 & 255
+	local pos: u64 = 0
+	if (v >> 7) ~= 0 then
+		dst[pos] = 45
+		pos = pos + 1
+	end
+	local b: u64 = (v >> 6) & 1
+	local cd: i64 = ((v >> 4) & 3) as i64
+	local scaled: u64 = (v & 15) + 16
+	local e: i64 = cd + 1
+	if b ~= 0 then
+		e = cd - 3
+	end
+	local sh: u64 = (4 - e) as u64
+	local div_v: u64 = 10000000
+	scaled = (scaled * div_v) >> sh
+	local ipart: u64 = scaled / div_v
+	local fpart: u64 = scaled % div_v
+
+	if ipart >= 10 then
+		dst[pos] = ((ipart / 10) + 48) as u8
+		pos = pos + 1
+	end
+	dst[pos] = ((ipart % 10) + 48) as u8
+	pos = pos + 1
+	dst[pos] = 46
+	pos = pos + 1
+
+	if fpart == 0 then
+		dst[pos] = 48
+		pos = pos + 1
+		return pos
+	end
+
+	local fbuf: [8]u8
+	local k: i64 = 6
+	while k >= 0 do
+		fbuf[k as u64] = ((fpart % 10) + 48) as u8
+		fpart = fpart / 10
+		k = k - 1
+	end
+	local flen: u64 = 7
+	while flen > 1 do
+		if fbuf[flen - 1] ~= 48 then
+			break
+		end
+		flen = flen - 1
+	end
+	local i: u64 = 0
+	while i < flen do
+		dst[pos] = fbuf[i]
+		pos = pos + 1
+		i = i + 1
+	end
+	return pos
+end
+
+end

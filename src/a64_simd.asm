@@ -149,6 +149,13 @@ contract out_freg
 	stack_max 256
 	stack_net 0
 end
+contract _out_fp_imm8
+	inputs    abi.arg0, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
 contract out_vreg
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   none
@@ -11373,7 +11380,7 @@ disasm_scalar_fp:
 			a0 = iw
 			a0 >>= 13
 			a0 &= 0xff
-			invoke ieee.out_fp_imm8
+			invoke _out_fp_imm8
 			goto .h_yes
 			.d6_1src:
 			movi @a4, 0x207c00
@@ -13197,7 +13204,7 @@ disasm_vec_misc:
 				invoke out_vreg
 				invoke a64_dis.out_comma
 				a0 = mem64[stack + frame.imm8]
-				invoke ieee.out_fp_imm8
+				invoke _out_fp_imm8
 				goto .h_yes
 			end
 
@@ -15665,6 +15672,21 @@ disasm_fp_simd:
 			a0 = iw
 			invoke disasm_vec_3op
 			.ret:
+		end
+		ret
+	end
+
+// _out_fp_imm8(arg0=imm8) — format AArch64 FP imm8 via ieee.format_fp_imm8 and emit via sys.out_bytes
+align 4
+_out_fp_imm8:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, locals(buf: u8[16]), align 16
+			addr_stack @a1, frame.buf
+			invoke ieee.format_fp_imm8
+			a1 := r0
+			addr_stack @a0, frame.buf
+			invoke sys.out_bytes
 		end
 		ret
 	end

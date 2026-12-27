@@ -466,7 +466,9 @@ _fname: byte "simd_corpus.asm", 0
 _sep:   byte 10, "---DIS---", 10, 0
 
 include once "src/sys.asm" as sys
-include once "src/ieee.asm" as ieee
+import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
+emit ieee.text
 include once "src/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp18b_core_stub.asm" as core
 include once "src/expr.asm" as expr

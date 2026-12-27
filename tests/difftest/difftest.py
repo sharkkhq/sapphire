@@ -985,6 +985,10 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
     a("    ret")
     a("")
 
+    def adr_sym(reg: str, sym: str) -> None:
+        a(f"    adrp {reg}, {sym}")
+        a(f"    add {reg}, {reg}, ({sym}) & 0xfff")
+
     if n_regions > 0:
         a("// alloc_guard_region() -> x0 = guard_addr")
         a("alloc_guard_region:")
@@ -996,13 +1000,13 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
         a("    b.le .fail")
         a("    movi x1, GUARD_PAGE_SIZE")
         a("    add x0, x0, x1")
-        a("    adr x9, tmp_guard")
+        adr_sym("x9", "tmp_guard")
         a("    str x0, [x9]")
         a("    mov x2, 0")
         a("    mov x8, lsys.SYS_MPROTECT")
         a("    svc 0")
         a("    cbnz x0, .fail")
-        a("    adr x9, tmp_guard")
+        adr_sym("x9", "tmp_guard")
         a("    ldr x0, [x9]")
         a("    ldp x29, x30, [sp], 16")
         a("    ret")
@@ -1015,21 +1019,21 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
         a("// emit_mem(x0=ptr, x1=len)")
         a("emit_mem:")
         a("    stp x29, x30, [sp, -16]!")
-        a("    adr x9, emit_ptr")
+        adr_sym("x9", "emit_ptr")
         a("    str x0, [x9]")
-        a("    adr x9, emit_len")
+        adr_sym("x9", "emit_len")
         a("    str x1, [x9]")
-        a("    adr x9, emit_len32")
+        adr_sym("x9", "emit_len32")
         a("    str w1, [x9]")
         a("    mov x0, lsys.STDOUT")
-        a("    adr x1, emit_len32")
+        adr_sym("x1", "emit_len32")
         a("    mov x2, 4")
         a("    bl linux.write_all")
-        a("    adr x9, emit_len")
+        adr_sym("x9", "emit_len")
         a("    ldr x2, [x9]")
         a("    cbz x2, .done")
         a("    mov x0, lsys.STDOUT")
-        a("    adr x9, emit_ptr")
+        adr_sym("x9", "emit_ptr")
         a("    ldr x1, [x9]")
         a("    bl linux.write_all")
         a(".done:")
@@ -1040,7 +1044,7 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
     if has_cstr_cmp:
         a("emit_cstr:")
         a("    stp x29, x30, [sp, -16]!")
-        a("    adr x9, res_ret0")
+        adr_sym("x9", "res_ret0")
         a("    ldr x0, [x9]")
         a("    mov x1, 0")
         a("    cbz x0, .go")
@@ -1057,33 +1061,33 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
 
     # run_checked: preserves x0..x5 into target_impl.<routine>, checks SP & callee-saved
     a("run_checked:")
-    a("    adr x9, tramp_ret")
+    adr_sym("x9", "tramp_ret")
     a("    str x30, [x9]")
     for reg, canary in A64_CALLEE_SAVED:
         if spec.pin_state and reg == "x28":
-            a("    adr x9, pin_state_ptr")
+            adr_sym("x9", "pin_state_ptr")
             a("    ldr x28, [x9]")
         else:
             a(f"    movi {reg}, 0x{canary:016x}")
     a("    mov x9, sp")
-    a("    adr x10, saved_sp")
+    adr_sym("x10", "saved_sp")
     a("    str x9, [x10]")
     a(f"    bl {target_mod}.{entry_label or spec.routine}")
-    a("    adr x9, res_ret0")
+    adr_sym("x9", "res_ret0")
     a("    str x0, [x9]")
-    a("    adr x9, res_ret1")
+    adr_sym("x9", "res_ret1")
     a("    str x1, [x9]")
     a("    mov x10, sp")
-    a("    adr x9, saved_sp")
+    adr_sym("x9", "saved_sp")
     a("    ldr x11, [x9]")
     a("    sub x10, x10, x11")
-    a("    adr x9, res_sp_delta")
+    adr_sym("x9", "res_sp_delta")
     a("    str x10, [x9]")
     a("    mov sp, x11")
     a("    mov x10, 0")
     for bit, (reg, canary) in enumerate(A64_CALLEE_SAVED):
         if spec.pin_state and reg == "x28":
-            a("    adr x9, pin_state_ptr")
+            adr_sym("x9", "pin_state_ptr")
             a("    ldr x11, [x9]")
         else:
             a(f"    movi x11, 0x{canary:016x}")
@@ -1092,13 +1096,13 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
         a(f"    mov x12, {1 << bit}")
         a("    orr x10, x10, x12")
         a(f".ok_{reg}:")
-    a("    adr x9, res_clobber")
+    adr_sym("x9", "res_clobber")
     a("    str x10, [x9]")
     a("    mov x0, lsys.STDOUT")
-    a("    adr x1, res_hdr")
+    adr_sym("x1", "res_hdr")
     a(f"    mov x2, {HDR_SIZE}")
     a("    bl linux.write_all")
-    a("    adr x9, tramp_ret")
+    adr_sym("x9", "tramp_ret")
     a("    ldr x30, [x9]")
     a("    ret")
     a("")
@@ -1107,13 +1111,13 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
     a("_start:")
     for s in range(n_regions):
         a("    bl alloc_guard_region")
-        a("    adr x9, region_guards")
+        adr_sym("x9", "region_guards")
         a(f"    str x0, [x9, {s * 8}]")
     a("")
 
     for vi, vec in enumerate(spec.vectors):
         a(f"    // --- vector {vi}: {vec.name} ---")
-        a("    adr x9, res_vec_idx")
+        adr_sym("x9", "res_vec_idx")
         a(f"    movi x10, {vi}")
         a("    str w10, [x9]")
         # 1. Populate all buffer slots
@@ -1121,10 +1125,10 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
             bi = vec.buf_inits[p.name]
             sz = len(bi.data)
             if sz > 0:
-                a("    adr x9, region_guards")
+                adr_sym("x9", "region_guards")
                 a(f"    ldr x0, [x9, {p.slot_idx * 8}]")
                 a64_add_imm(L, "x0", "x0", -sz)
-                a(f"    adr x1, vdata_{vi}_{p.slot_idx}")
+                adr_sym("x1", f"vdata_{vi}_{p.slot_idx}")
                 a(f"    movi x2, {sz}")
                 a("    bl memcpy_bytes")
         # 2. Apply any @ptr patches
@@ -1133,7 +1137,7 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
             if not bi.patches:
                 continue
             sz = len(bi.data)
-            a("    adr x9, region_guards")
+            adr_sym("x9", "region_guards")
             a(f"    ldr x12, [x9, {p.slot_idx * 8}]")
             a64_add_imm(L, "x12", "x12", -sz)
             for patch in bi.patches:
@@ -1146,10 +1150,10 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
         if spec.pin_state:
             pslot = slot_by_name[spec.pin_state]
             psz = len(vec.buf_inits[spec.pin_state].data)
-            a("    adr x9, region_guards")
+            adr_sym("x9", "region_guards")
             a(f"    ldr x10, [x9, {pslot * 8}]")
             a64_add_imm(L, "x10", "x10", -psz)
-            a("    adr x9, pin_state_ptr")
+            adr_sym("x9", "pin_state_ptr")
             a("    str x10, [x9]")
         for ai, p in enumerate(spec.args):
             reg = A64_ARG_REGS[ai]
@@ -1158,7 +1162,7 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
                 a(f"    movi {reg}, 0x{val:x}")
             else:
                 sz = len(vec.buf_inits[p.name].data)
-                a("    adr x9, region_guards")
+                adr_sym("x9", "region_guards")
                 a(f"    ldr {reg}, [x9, {p.slot_idx * 8}]")
                 a64_add_imm(L, reg, reg, -sz)
         # 4. Invoke checked
@@ -1172,7 +1176,7 @@ def gen_driver_a64(spec: Spec, entry_label: str = "", target_mod: str = "target_
             tsz = len(vec.buf_inits[mc.buf_name].data)
             end = tsz if mc.end is None else min(mc.end, tsz)
             slice_len = max(0, end - mc.start)
-            a("    adr x9, region_guards")
+            adr_sym("x9", "region_guards")
             a(f"    ldr x0, [x9, {tslot * 8}]")
             a64_add_imm(L, "x0", "x0", -tsz + mc.start)
             a(f"    movi x1, {slice_len}")

@@ -9,7 +9,9 @@ emit growth.text
 include once "src/storage.asm" as storage
 include once "src/toml.asm" as toml
 include once "src/lexer.asm" as lexer
-include once "src/ieee.asm" as ieee
+import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
+emit ieee.text
 include once "tests/difftest/fixtures/wp9_a64_enc.asm" as a64_enc
 include once "tests/difftest/fixtures/wp9_x86_enc.asm" as x86_enc
 include once "tests/difftest/fixtures/wp9_core.asm" as core

@@ -5,7 +5,9 @@ preamble pin state @ sysv_x64:r15, aapcs64:x28
 preamble include once "tests/difftest/fixtures/wp19_sapphire_env.asm" as sapphire
 preamble include once "tests/difftest/fixtures/wp19_elf_consts.asm" as elf64_obj
 preamble include once "src/sys.asm" as sys
-preamble include once "src/ieee.asm" as ieee
+preamble import "src/ieee.hydro" as ieee
+preamble include once "src/ieee.hydro" as ieee
+preamble emit ieee.text
 preamble include once "tests/difftest/fixtures/wp19_lexer_stub.asm" as lexer
 preamble include once "tests/difftest/fixtures/wp19_core_stub.asm" as core
 preamble include once "tests/difftest/fixtures/wp19_expr_stub.asm" as expr

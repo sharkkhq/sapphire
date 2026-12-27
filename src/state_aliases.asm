@@ -63,6 +63,8 @@ import "std/ir/semir.asm" as semir
 include once "std/ir/semir.asm" as semir
 import "src/compiler/ir/builder.asm" as ir_builder
 include once "src/compiler/ir/builder.asm" as ir_builder
+import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
 alias State = st.State
 // Native platform default; os_ruby supplies the corresponding 1 for EXE1.
 HOST_RUBY = 0

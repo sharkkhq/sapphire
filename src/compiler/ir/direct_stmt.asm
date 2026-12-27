@@ -4494,17 +4494,6 @@ _signature:
 			if other == 0 then
 				mem64[ct + sapphire.CT_CLOB_VEC] = other
 			end
-			tmp &= defs.SFLG_WIDE_CLOBBERS
-			other = mem64[f + direct_expr.Function.calls]
-			tmp |= other
-			if tmp == 0 then
-				tmp = mem64[state + sapphire.ST_ARCH]
-				if tmp == sapphire.ARCH_AARCH64 then
-					// Leaf allocation uses x0..x5 and the two ABI temporaries.
-					other = 0x63f
-					mem64[ct + sapphire.CT_CLOB_MASK] = other
-				end
-			end
 			a1 = mem64[f + direct_expr.Function.parameters]
 			tmp = mem64[f + direct_expr.Function.arguments]
 			if a1 >u tmp then

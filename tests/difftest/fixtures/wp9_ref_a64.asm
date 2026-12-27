@@ -3,7 +3,9 @@ pin state @ sysv_x64:r15, aapcs64:x28
 include once "tests/difftest/fixtures/wp9_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "src/lexer.asm" as lexer
-include once "src/ieee.asm" as ieee
+import "src/ieee.hydro" as ieee
+include once "src/ieee.hydro" as ieee
+emit ieee.text
 include once "tests/difftest/fixtures/wp9_a64_enc.asm" as a64_enc
 include once "tests/difftest/fixtures/wp9_x86_enc.asm" as x86_enc
 include once "tests/difftest/fixtures/wp9_core.asm" as core

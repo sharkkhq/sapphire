@@ -47,6 +47,9 @@ def parse_sapphire_decls(sapphire_path: Path) -> Tuple[List[Tuple[str, str, List
     state_path = sapphire_path.parent / "state.asm"
     if state_path.exists():
         sources.append(state_path)
+    aliases_path = sapphire_path.parent / "state_aliases.asm"
+    if aliases_path.exists():
+        sources.append(aliases_path)
     sources.append(sapphire_path)
 
     for src_path in sources:
@@ -83,7 +86,7 @@ def parse_sapphire_decls(sapphire_path: Path) -> Tuple[List[Tuple[str, str, List
                 continue
             m_c = _CONST_RE.match(code)
             if m_c:
-                if src_path == sapphire_path and m_c.group(2) == f"st.{m_c.group(1)}":
+                if src_path != state_path and m_c.group(2) == f"st.{m_c.group(1)}":
                     continue
                 consts.append((m_c.group(1), m_c.group(2)))
 

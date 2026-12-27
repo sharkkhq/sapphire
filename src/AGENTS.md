@@ -15,7 +15,7 @@ Inherits root `AGENTS.md`. Rules below govern compiler development in `src/`.
 
 ## Subsystem Map
 - **Driver/OS/CLI:** `state.asm` (0-byte single source of truth for `State`, `ST_*`, constants & structs), `sys_common.asm` (shared portable runtime helpers), `sapphire.asm`, `sapphire_exe.asm`, `spine.asm`, `cli.asm`, `api.asm`, `query.asm`, `scaffold.asm`, `serve.asm`, `test_runner.asm`, `sys.asm` (Linux/Darwin primitives only), `os_ruby.asm` (Ruby capability primitives only), `toml.asm`.
-- **Frontend/ABI/portable:** `lexer.asm`, `expr.asm`, `ieee.asm`, `core*.asm`, `ext.asm`, `frames.asm`.
+- **Frontend/ABI/portable:** `lexer.asm`, `expr.asm`, `ieee.hydro`, `core*.asm`, `ext.asm`, `frames.asm`.
 - **ISA codecs:** `x86_*.asm`, `a64_*.asm` — prefer table-driven `lookup_tbl`/`lookup_tbl_ci` and shared encode/decode `rev_lookup_tbl` over `if`/string ladders.
 - **Shaders:** `shader.asm` → `std/gpu/{shader_ir,adreno/ir3,amd/rdna,apple/msl,intel/eu,nvidia/sass*,spirv}.asm`.
 - **Outputs/provenance:** `elf64_obj.asm` (`--emit obj`), `exe*.asm` (`--emit exe`/`exe-lib`), `macho_sign.asm` (`--sign-macho`), `debug_info.asm` (`--defogger`).
