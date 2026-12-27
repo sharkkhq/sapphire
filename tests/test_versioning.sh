@@ -144,6 +144,19 @@ elif cmd == "verify-manifest":
     paths = [m["path"] for m in mods]
     assert paths == sorted(paths), "modules not canonically sorted"
 
+    layers = {m['path']: (m['layer'], m['kind']) for m in mods}
+    for path, (layer, kind) in layers.items():
+        assert layer in ('L0', 'L1', 'L2'), path
+        assert kind in (('data', 'silicon') if layer == 'L0' else ('code',)), path
+    for name in ('types', 'gpu/types', 'elf64_dyn', 'elf64_exe', 'macho64_exe', 'pe64_exe'):
+        assert layers[f'std/{name}.asm'] == ('L0', 'data'), name
+    for name in ('atomic', 'arch/cpu', 'ffi'):
+        assert layers[f'std/{name}.asm'] == ('L0', 'silicon'), name
+    assert layers['std/mem.asm'] == ('L1', 'code')
+    for name in ('static', 'ergo_setup', 'core'):
+        assert layers[f'std/bifrost/{name}.asm'] == ('L2', 'code'), name
+    print('  PASS: manifest layers and module kinds')
+
     # Recompute every file hash & merkle root independently
     merkle_input = bytearray()
     for m in mods:
@@ -534,6 +547,45 @@ python3 "$TMP/verify_b3.py" verify-manifest "$TSTD"
 
 "$SAPPHIRE" std-manifest --check -S "$TSTD"
 echo "  PASS: std-manifest --check passes on clean tree"
+
+expect_graph_error() {
+    local mode out
+    for mode in --check --write; do
+        if out="$("$SAPPHIRE" std-manifest "$mode" -S "$TSTD" 2>&1)" || ! grep -Fq "$1" <<< "$out"; then
+            echo "  FAIL: expected $mode to reject $1, got: $out"
+            exit 1
+        fi
+    done
+    cmp "$TMP/m1.toml" "$TSTD/manifest.toml"
+    cmp "$TMP/m1.kidx" "$TSTD/manifest.kidx"
+    echo "  PASS: --check and --write rejected $1"
+}
+
+printf '\nimport "std/mem.asm" as mem\n' >> "$TSTD/types.asm"
+expect_graph_error 'std/types.asm (L0) -> std/mem.asm (L1)'
+cp "$ROOT/std/types.asm" "$TSTD/types.asm"
+
+printf '\n\tinclude once "./os/io.asm" // ignored suffix\n' >> "$TSTD/mem.asm"
+expect_graph_error 'std/mem.asm (L1) -> std/os/io.asm (L2)'
+cp "$ROOT/std/mem.asm" "$TSTD/mem.asm"
+
+cat > "$TSTD/cycle_a.asm" <<'ASM'
+module_version 1, 0, 0
+import "std/cycle_b.asm" as other
+// import "std/os/io.asm" as ignored
+region text
+	ret
+end
+ASM
+cat > "$TSTD/cycle_b.asm" <<'ASM'
+module_version 1, 0, 0
+include "cycle_a.asm"
+region text
+	ret
+end
+ASM
+expect_graph_error 'import cycle: std/cycle_a.asm -> std/cycle_b.asm -> std/cycle_a.asm'
+rm "$TSTD/cycle_a.asm" "$TSTD/cycle_b.asm"
 
 # Mutate a std/ file -> --check MUST fail naming the module
 printf '\n// tamper\n' >> "$TSTD/mem.asm"

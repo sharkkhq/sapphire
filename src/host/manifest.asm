@@ -6,6 +6,10 @@ LAYER_L0 = 0
 LAYER_L1 = 1
 LAYER_L2 = 2
 
+KIND_DATA = 0
+KIND_SILICON = 1
+KIND_CODE = 2
+
 struct ManifestMod
 	fs_path:  u64
 	log_path: u64
@@ -13,9 +17,23 @@ struct ManifestMod
 	minor:    u64
 	patch:    u64
 	layer:    u64
+	kind:     u64
 	blake3:   u8[32]
 end
-assert ManifestMod.SIZE == 80
+assert ManifestMod.SIZE == 88
+
+struct ManifestNode
+	module: ptr
+	edges: ptr
+	color: u64
+	depth: u64
+end
+assert ManifestNode.SIZE == 32
+
+struct ManifestEdge
+	path: ptr
+	next: ptr
+end
 
 struct ManifestList
 	items: u64
@@ -75,7 +93,7 @@ contract slice_contains_word
 end
 
 contract classify_std_layer
-	inputs    abi.arg0, abi.arg1, abi.arg2
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
@@ -801,14 +819,174 @@ slice_contains_word:
 		ret
 	end
 
-// classify_std_layer(arg0=data, arg1=len, arg2=log_path) -> ret0=LAYER_L0..LAYER_L2
+contract _manifest_path_in
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_manifest_path_in:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let path @ abi.s0, entry @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			path = a0
+			entry = a1
+			t0 = mem8[entry]
+			while t0 ~= 0 do
+				a0 = path
+				a1 = entry
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .done
+				end
+				t0 = mem8[entry]
+				while t0 ~= 0 do
+					entry += 1
+					t0 = mem8[entry]
+				end
+				entry += 1
+				t0 = mem8[entry]
+			end
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// Input is one trimmed, comment-free line. Return whether the directive
+// imports a Bifrost runtime; retain normalized paths for forward references.
+contract _manifest_dependency
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_manifest_dependency:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let a3 @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1
+		let cur @ abi.s0, limit @ abi.s1, path @ abi.s2, node @ abi.s3, target @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			cur = a0
+			limit = a1
+			path = a2
+			node = a3
+			t0 = limit
+			t0 -= cur
+			if t0 <u 8 then
+				goto .skip
+			end
+			t0 = mem8[cur + 1]
+			t0 |= 32
+			if t0 == 'm' then
+				addr.near @a2, s_kw_import
+			else
+				addr.near @a2, s_kw_include
+			end
+			t1 = mem8[a2]
+			while t1 ~= 0 do
+				t0 = mem8[cur]
+				t0 |= 32
+				if t0 ~= t1 then
+					goto .skip
+				end
+				cur += 1
+				a2 += 1
+				t1 = mem8[a2]
+			end
+			t0 = mem8[cur]
+			if t0 ~= ' ' then
+				if t0 ~= 9 then
+					goto .skip
+				end
+			end
+			// Includes may have an intervening `once` modifier.
+			while cur <u limit do
+				t0 = mem8[cur]
+				cur += 1
+				if t0 == '"' then
+					break
+				end
+			end
+			a0 = cur
+			while cur <u limit do
+				t0 = mem8[cur]
+				if t0 == '"' then
+					break
+				end
+				cur += 1
+			end
+			if cur == limit then
+				goto .skip
+			end
+			a1 = cur
+			a1 -= a0
+			invoke sys.strndup
+			target = r0
+			a0 = target
+			addr.near @a1, s_std_root
+			invoke cstr_starts_with
+			if r0 == 0 then
+				a0 = path
+				invoke sys.path_dirname
+				a0 := r0
+				a1 = target
+				invoke sys.path_join
+				target = r0
+			end
+			a0 = target
+			invoke sys.path_normalize
+			target = r0
+			if node ~= 0 then
+				a0 = ManifestEdge.SIZE
+				invoke sys.alloc
+				mem64[r0 + ManifestEdge.path] = target
+				t0 = mem64[node + ManifestNode.edges]
+				mem64[r0 + ManifestEdge.next] = t0
+				mem64[node + ManifestNode.edges] = r0
+			end
+			a0 = target
+			addr.near @a1, s_driver_prefix
+			invoke cstr_starts_with
+			if r0 == 0 then
+				a0 = target
+				addr.near @a1, s_bifrost_runtimes
+				invoke _manifest_path_in
+			end
+			goto .done
+			.skip:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// Export uses the same classifier without retaining the dependency graph.
 align 4
 classify_std_layer:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let node @ abi.arg3
+		node = 0
+		tail_invoke _manifest_classify
+	end
+
+contract _manifest_classify
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_manifest_classify:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_end @ abi.s1, s_path @ abi.s2, s_flgs @ abi.s3, s_ce @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lend: u64, qs: u64, qe: u64, tbl_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lend: u64, qs: u64, node: u64, tbl_p: u64), align 16
+			mem64[stack + frame.node] = a3
 			s_cur = a0
 			s_end = a0
 			s_end += a1
@@ -1035,129 +1213,23 @@ classify_std_layer:
 				end
 			end
 
-			// Skip L2 checks if already marked L2
+			// Keep collecting edges even after the layer is known.
+			t0 = mem8[s_cur]
+			t0 |= 32
+			if t0 == 'i' then
+				a0 = s_cur
+				a1 = s_ce
+				a2 = s_path
+				a3 = mem64[stack + frame.node]
+				invoke _manifest_dependency
+				if r0 ~= 0 then
+					s_flgs |= 4
+				end
+			end
 			t0 = s_flgs
 			t0 &= 4
 			if t0 ~= 0 then
 				goto .csl_next_line
-			end
-
-			// Check "import " or "import\t"
-			t0 = s_ce
-			t0 -= s_cur
-			if t0 >=u 7 then
-				addr.near @a1, s_kw_import
-				t1 = 0
-				while t1 <u 6 do
-					t0 = mem8[s_cur + t1]
-					a2 = mem8[a1 + t1]
-					if t0 ~= a2 then
-						break
-					end
-					t1 += 1
-				end
-				if t1 == 6 then
-					t0 = mem8[s_cur + 6]
-					if t0 == ' ' then
-						goto .csl_is_imp
-					end
-					if t0 == 9 then
-						.csl_is_imp:
-						// Extract quoted path from import "..."
-						a0 = s_cur
-						a0 += 7
-						while a0 <u s_ce do
-							t0 = mem8[a0]
-							if t0 == '"' then
-								break
-							end
-							a0 += 1
-						end
-						if a0 >=u s_ce then
-							goto .csl_next_line
-						end
-						a0 += 1
-						mem64[stack + frame.qs] = a0
-						while a0 <u s_ce do
-							t0 = mem8[a0]
-							if t0 == '"' then
-								break
-							end
-							a0 += 1
-						end
-						if a0 >=u s_ce then
-							goto .csl_next_line
-						end
-						mem64[stack + frame.qe] = a0
-
-						// Check "os/" unless contains "xkb.asm"
-						a0 = mem64[stack + frame.qs]
-						a1 = mem64[stack + frame.qe]
-						a1 -= a0
-						addr.near @a2, s_l2_imp_os
-						invoke slice_contains
-						if r0 ~= 0 then
-							a0 = mem64[stack + frame.qs]
-							a1 = mem64[stack + frame.qe]
-							a1 -= a0
-							addr.near @a2, s_l2_imp_xkb
-							invoke slice_contains
-							if r0 == 0 then
-								s_flgs |= 4
-								goto .csl_next_line
-							end
-						end
-
-						// Check "/io.asm" or exact "io.asm"
-						a0 = mem64[stack + frame.qs]
-						a1 = mem64[stack + frame.qe]
-						a1 -= a0
-						addr.near @a2, s_l2_imp_sio
-						invoke slice_contains
-						if r0 ~= 0 then
-							s_flgs |= 4
-							goto .csl_next_line
-						end
-						a0 = mem64[stack + frame.qs]
-						a1 = mem64[stack + frame.qe]
-						a1 -= a0
-						if a1 == 6 then
-							addr.near @a2, s_l2_imp_io
-							invoke slice_contains
-							if r0 ~= 0 then
-								s_flgs |= 4
-								goto .csl_next_line
-							end
-						end
-
-						// Check remaining L2 import substrings table
-						addr.near @t0, s_l2_imp_tbl
-						mem64[stack + frame.tbl_p] = t0
-						.csl_imp_lp:
-						a2 = mem64[stack + frame.tbl_p]
-						t0 = mem8[a2]
-						if t0 == 0 then
-							goto .csl_next_line
-						end
-						a0 = mem64[stack + frame.qs]
-						a1 = mem64[stack + frame.qe]
-						a1 -= a0
-						invoke slice_contains
-						if r0 ~= 0 then
-							s_flgs |= 4
-							goto .csl_next_line
-						end
-						a2 = mem64[stack + frame.tbl_p]
-						t0 = mem8[a2]
-						while t0 ~= 0 do
-							a2 += 1
-							t0 = mem8[a2]
-						end
-						a2 += 1
-						mem64[stack + frame.tbl_p] = a2
-						goto .csl_imp_lp
-					end
-				end
 			end
 
 			// Skip syscall keyword scan inside optional OS/template regions (region linux/vm/start_main)
@@ -1239,27 +1311,33 @@ classify_std_layer:
 			goto .csl_line
 
 			.csl_decide:
-			// std/abi/* and std/gpu/types.asm are always L0 (constants/layouts/0-byte ABI templates)
+			a0 = s_path
+			addr.near @a1, s_silicon_paths
+			invoke _manifest_path_in
+			if r0 ~= 0 then
+				r0 = LAYER_L0
+				r1 = KIND_SILICON
+				goto .csl_ret
+			end
 			a0 = s_path
 			addr.near @a1, s_pfx_std_abi
 			invoke cstr_starts_with
 			if r0 ~= 0 then
-				r0 = LAYER_L0
-				goto .csl_ret
+				goto .csl_data
 			end
 			a0 = s_path
-			addr.near @a1, s_path_gpu_types
-			invoke sys.streq
+			addr.near @a1, s_data_paths
+			invoke _manifest_path_in
 			if r0 ~= 0 then
-				r0 = LAYER_L0
-				goto .csl_ret
+				goto .csl_data
 			end
-
-			// If has_region == 0 -> ALWAYS L0
 			t0 = s_flgs
-			t0 &= 1
+			t1 = 5
+			t0 &= t1
 			if t0 == 0 then
+				.csl_data:
 				r0 = LAYER_L0
+				r1 = KIND_DATA
 				goto .csl_ret
 			end
 
@@ -1313,40 +1391,17 @@ classify_std_layer:
 			t0 = s_flgs
 			t0 &= 4
 			if t0 == 0 then
-				addr.near @t0, s_l2_path_eq_tbl
-				mem64[stack + frame.tbl_p] = t0
-				.csl_peq_lp:
-				a1 = mem64[stack + frame.tbl_p]
-				t0 = mem8[a1]
-				if t0 == 0 then
-					goto .csl_peq_done
-				end
 				a0 = s_path
-				invoke sys.streq
-				if r0 ~= 0 then
-					s_flgs |= 4
-					goto .csl_peq_done
-				end
-				a1 = mem64[stack + frame.tbl_p]
-				t0 = mem8[a1]
-				while t0 ~= 0 do
-					a1 += 1
-					t0 = mem8[a1]
-				end
-				a1 += 1
-				mem64[stack + frame.tbl_p] = a1
-				goto .csl_peq_lp
-				.csl_peq_done:
+				addr.near @a1, s_l2_path_eq_tbl
+				invoke _manifest_path_in
+				t0 := r0
 			end
-
-			t0 = s_flgs
-			t0 &= 4
+			r1 = KIND_CODE
 			if t0 ~= 0 then
 				r0 = LAYER_L2
-				goto .csl_ret
+			else
+				r0 = LAYER_L1
 			end
-
-			r0 = LAYER_L1
 			.csl_ret:
 		end
 		ret
@@ -1526,7 +1581,7 @@ manifest_sort:
 					if r0 <=s 0 then
 						break
 					end
-					// Swap 10 qwords (80 bytes) between s_pa and s_pa + 80
+					// Swap adjacent records.
 					a0 = 0
 					while a0 <u ManifestMod.SIZE do
 						t0 = mem64[s_pa + a0]
@@ -1923,6 +1978,194 @@ manifest_check_diff:
 		ret
 	end
 
+// Nodes follow the canonical ManifestList order. Non-module includes and
+// virtual selectors have no concrete entry in this manifest.
+contract _manifest_find
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_manifest_find:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let a2 @ abi.arg2
+		let nodes @ abi.s0, low @ abi.s1, high @ abi.s2, mid @ abi.s3, path @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			nodes = a0
+			low = 0
+			high = a1
+			path = a2
+			while low <u high do
+				mid = low
+				mid += high
+				mid >>= 1
+				t0 = mid
+				t0 <<= 5
+				t0 += nodes
+				t0 = mem64[t0 + ManifestNode.module]
+				a0 = mem64[t0 + ManifestMod.log_path]
+				a1 = path
+				invoke sys.strcmp
+				if r0 == 0 then
+					r0 = mid
+					r0 <<= 5
+					r0 += nodes
+					goto .done
+				elseif r0 <s 0 then
+					low = mid
+					low += 1
+				else
+					high = mid
+				end
+			end
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+contract _manifest_out_layer
+	inputs abi.arg0, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_manifest_out_layer:
+	do
+		let a0 @ abi.arg0, item @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			item = mem64[a0 + ManifestNode.module]
+			a0 = mem64[item + ManifestMod.log_path]
+			invoke sys.out_cstr
+			addr.near @a0, s_layer_open
+			invoke sys.out_cstr
+			a0 = mem64[item + ManifestMod.layer]
+			invoke sys.out_dec
+			a0 = ')'
+			invoke sys.out_push_byte
+		end
+		ret
+	end
+
+// Iterative three-color DFS: white (0), on the active path (1), done (2).
+// Consume each adjacency list once; the active path needs at most count slots.
+contract _manifest_validate
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_manifest_validate:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let nodes @ abi.s0, count @ abi.s1, active @ abi.s2, depth @ abi.s3, dest @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root: u64), align 16
+			nodes = a0
+			count = a1
+			a0 = count
+			a0 <<= 3
+			invoke sys.alloc
+			active = r0
+			depth = 0
+			mem64[stack + frame.root] = depth
+			mem64[state + sapphire.ST_OUT_LEN] = depth
+			.next_root:
+			t0 = mem64[stack + frame.root]
+			if t0 == count then
+				r0 = 0
+				goto .done
+			end
+			dest = t0
+			dest <<= 5
+			dest += nodes
+			t0 += 1
+			mem64[stack + frame.root] = t0
+			t0 = mem64[dest + ManifestNode.color]
+			if t0 ~= 0 then
+				goto .next_root
+			end
+			.enter:
+			t0 = 1
+			mem64[dest + ManifestNode.color] = t0
+			mem64[dest + ManifestNode.depth] = depth
+			mem64[active + depth * 8] = dest
+			.next_edge:
+			t0 = mem64[active + depth * 8]
+			t1 = mem64[t0 + ManifestNode.edges]
+			if t1 == 0 then
+				t1 = 2
+				mem64[t0 + ManifestNode.color] = t1
+				if depth == 0 then
+					goto .next_root
+				end
+				depth -= 1
+				goto .next_edge
+			end
+			a2 = mem64[t1 + ManifestEdge.path]
+			t1 = mem64[t1 + ManifestEdge.next]
+			mem64[t0 + ManifestNode.edges] = t1
+			a0 = nodes
+			a1 = count
+			invoke _manifest_find
+			if r0 == 0 then
+				goto .next_edge
+			end
+			dest = r0
+			t0 = mem64[active + depth * 8]
+			t0 = mem64[t0 + ManifestNode.module]
+			t0 = mem64[t0 + ManifestMod.layer]
+			t1 = mem64[dest + ManifestNode.module]
+			t1 = mem64[t1 + ManifestMod.layer]
+			if t0 <u t1 then
+				addr.near @a0, s_err_edge
+				invoke sys.out_cstr
+				a0 = mem64[active + depth * 8]
+				invoke _manifest_out_layer
+				addr.near @a0, s_arrow
+				invoke sys.out_cstr
+				a0 = dest
+				invoke _manifest_out_layer
+				goto .error
+			end
+			t0 = mem64[dest + ManifestNode.color]
+			if t0 == 2 then
+				goto .next_edge
+			elseif t0 == 0 then
+				depth += 1
+				goto .enter
+			end
+			addr.near @a0, s_err_cycle
+			invoke sys.out_cstr
+			count = mem64[dest + ManifestNode.depth]
+			while count <=u depth do
+				t0 = mem64[active + count * 8]
+				t0 = mem64[t0 + ManifestNode.module]
+				a0 = mem64[t0 + ManifestMod.log_path]
+				invoke sys.out_cstr
+				addr.near @a0, s_arrow
+				invoke sys.out_cstr
+				count += 1
+			end
+			t0 = mem64[dest + ManifestNode.module]
+			a0 = mem64[t0 + ManifestMod.log_path]
+			invoke sys.out_cstr
+			.error:
+			a0 = 10
+			invoke sys.out_push_byte
+			a0 = 2
+			a1 = mem64[state + sapphire.ST_OUT_BUF]
+			a2 = mem64[state + sapphire.ST_OUT_LEN]
+			invoke sys.write_fd
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
 // run_std_manifest(arg0=cfg_flags) -> ret0=0(ok)/1(err)
 align 4
 run_std_manifest:
@@ -1930,7 +2173,7 @@ run_std_manifest:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_flgs @ abi.s0, s_std @ abi.s1, s_idx @ abi.s2, s_cnt @ abi.s3, s_mod @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(list: u8[ManifestList.SIZE], mctx: u8[blake3.Blake3Ctx.SIZE], merkle: u8[32], ver3: u64[3], ver8: u8[8], toml_p: u64, toml_l: u64, str_pool: u64, cur_off: u64, kidx_p: u64, kidx_l: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(list: u8[ManifestList.SIZE], nodes: ptr, mctx: u8[blake3.Blake3Ctx.SIZE], merkle: u8[32], ver3: u64[3], ver8: u8[8], toml_p: u64, toml_l: u64, str_pool: u64, cur_off: u64, kidx_p: u64, kidx_l: u64), align 16
 			s_flgs = a0
 			invoke toml.discover_std
 			s_std = mem64[state + sapphire.ST_STD_DIR]
@@ -1964,6 +2207,11 @@ run_std_manifest:
 			a0 = mem64[stack + frame.list + ManifestList.items]
 			a1 = s_cnt
 			invoke manifest_sort
+
+			a0 = s_cnt
+			a0 <<= 5
+			invoke sys.alloc
+			mem64[stack + frame.nodes] = r0
 
 			// Hash each module & stream stdlib_merkle
 			addr_stack @a0, frame.mctx
@@ -2030,8 +2278,17 @@ run_std_manifest:
 				a0 = mem64[stack + frame.toml_p]
 				a1 = mem64[stack + frame.toml_l]
 				a2 = mem64[s_mod + ManifestMod.log_path]
-				invoke classify_std_layer
+				a3 = s_idx
+				a3 <<= 5
+				t0 = mem64[stack + frame.nodes]
+				a3 += t0
+				mem64[a3 + ManifestNode.module] = s_mod
+				t0 = 0
+				mem64[a3 + ManifestNode.edges] = t0
+				mem64[a3 + ManifestNode.color] = t0
+				invoke _manifest_classify
 				mem64[s_mod + ManifestMod.layer] = r0
+				mem64[s_mod + ManifestMod.kind] = r1
 
 				// Feed merkle: logical_path || 0x00 || major:u16 || minor:u16 || patch:u16 || pre:u16(0) || blake3[32]
 				a0 = mem64[s_mod + ManifestMod.log_path]
@@ -2068,6 +2325,13 @@ run_std_manifest:
 			addr_stack @a1, frame.merkle
 			a2 = 32
 			invoke blake3.finish
+
+			a0 = mem64[stack + frame.nodes]
+			a1 = s_cnt
+			invoke _manifest_validate
+			if r0 ~= 0 then
+				goto .rsm_ret
+			end
 
 			// Build deterministic manifest.toml in ST_OUT_BUF
 			t0 = 0
@@ -2127,6 +2391,17 @@ run_std_manifest:
 					else
 						addr.near @a0, s_layer_l2
 					end
+				end
+				invoke sys.out_cstr
+				addr.near @a0, s_man_mod_kind
+				invoke sys.out_cstr
+				t0 = mem64[s_mod + ManifestMod.kind]
+				if t0 == KIND_DATA then
+					addr.near @a0, s_kind_data
+				elseif t0 == KIND_SILICON then
+					addr.near @a0, s_kind_silicon
+				else
+					addr.near @a0, s_kind_code
 				end
 				invoke sys.out_cstr
 				addr.near @a0, s_man_mod_3
@@ -2391,6 +2666,14 @@ s_man_hdr_2:         byte "\"\nstdlib_merkle = \"", 0
 s_man_mod_1:         byte "\n[[module]]\npath = \"", 0
 s_man_mod_2:         byte "\"\nversion = \"", 0
 s_man_mod_layer:     byte "\"\nlayer = \"", 0
+s_man_mod_kind: byte "\"\nkind = \"", 0
+s_kind_data: byte "data", 0
+s_kind_silicon: byte "silicon", 0
+s_kind_code: byte "code", 0
+s_err_edge: byte "error: forbidden layer edge: ", 0
+s_err_cycle: byte "error: import cycle: ", 0
+s_arrow: byte " -> ", 0
+s_layer_open: byte " (L", 0
 s_man_mod_3:         byte "\"\nblake3 = \"", 0
 s_layer_l0:          byte "L0", 0
 s_layer_l1:          byte "L1", 0
@@ -2402,12 +2685,21 @@ s_l2_kw_systrap:     byte "sys_trap", 0
 s_l2_kw_dllimp:      byte "dll_import", 0
 s_l2_kw_syscall:     byte "syscall", 0
 s_l2_kw_svchash:     byte "svc #", 0
-s_l2_imp_os:         byte "os/", 0
-s_l2_imp_xkb:        byte "xkb.asm", 0
-s_l2_imp_sio:        byte "/io.asm", 0
-s_l2_imp_io:         byte "io.asm", 0
-s_pfx_std_abi:       byte "std/abi/", 0
-s_path_gpu_types:    byte "std/gpu/types.asm", 0
+s_kw_include: byte "include", 0
+s_std_root: byte "std/", 0
+s_pfx_std_abi: byte "std/abi/", 0
+s_silicon_paths:
+	byte "std/atomic.asm", 0
+	byte "std/arch/cpu.asm", 0
+	byte "std/ffi.asm", 0
+	byte 0
+s_data_paths:
+	byte "std/gpu/types.asm", 0
+	byte "std/elf64_dyn.asm", 0
+	byte "std/elf64_exe.asm", 0
+	byte "std/macho64_exe.asm", 0
+	byte "std/pe64_exe.asm", 0
+	byte 0
 s_pfx_std_os:        byte "std/os/", 0
 s_path_std_xkb:      byte "std/os/xkb.asm", 0
 s_reg_opt_tbl:
@@ -2415,34 +2707,39 @@ s_reg_opt_tbl:
 	byte "vm", 0
 	byte "start_main", 0
 	byte 0
-s_l2_imp_tbl:
-	byte "gpu/drm/", 0
-	byte "gpu/dxg/", 0
-	byte "gpu/backend", 0
-	byte "gpu/swapchain", 0
-	byte "crypto/random", 0
-	byte "host_exe.asm", 0
-	byte "term_linux.asm", 0
-	byte "driver_amd", 0
-	byte "driver_adreno", 0
-	byte "driver_intel", 0
-	byte "driver_metal", 0
-	byte "driver_nvidia", 0
-	byte "gpu/vk/linux", 0
-	byte "gpu/vk/win32", 0
-	byte "gpu/d3d12/win32", 0
-	byte "backend_vk13", 0
-	byte "backend_d3d12", 0
-	byte "backend_metal", 0
-	byte "backend_ruby", 0
+s_driver_prefix: byte "std/bifrost/drivers/", 0
+s_bifrost_runtimes:
+	byte "std/bifrost/auto.asm", 0
+	byte "std/bifrost/static.asm", 0
+	byte "std/bifrost/window_present.asm", 0
 	byte 0
 s_l2_path_pfx_tbl:
+	byte "std/bifrost/drivers/", 0
+	byte "std/bifrost/ergo", 0
 	byte "std/gpu/backend", 0
 	byte "std/gpu/drm/", 0
 	byte "std/gpu/dxg/", 0
 	byte "std/gpu/apple/metal_", 0
 	byte 0
+// Classify integration modules independently of their OS imports. Otherwise
+// adding an illegal edge to freestanding code would silently promote it.
 s_l2_path_eq_tbl:
+	byte "std/alloc/arena_vm.asm", 0
+	byte "std/alloc/buffer_vm.asm", 0
+	byte "std/alloc/jit_slab.asm", 0
+	byte "std/alloc/slab.asm", 0
+	byte "std/ds/bytebuf.asm", 0
+	byte "std/net/ca_bundle.asm", 0
+	byte "std/net/client.asm", 0
+	byte "std/net/tls.asm", 0
+	byte "std/net/udp.asm", 0
+	byte "std/storage/atomic_file.asm", 0
+	byte "std/storage/atomic_publish.asm", 0
+	byte "std/gpu/d3d12/win32.asm", 0
+	byte "std/gpu/vk/win32.asm", 0
+	byte "std/bifrost/static.asm", 0
+	byte "std/bifrost/scene.asm", 0
+	byte "std/bifrost/ui2d.asm", 0
 	byte "std/io.asm", 0
 	byte "std/host_exe.asm", 0
 	byte "std/gpu/swapchain.asm", 0

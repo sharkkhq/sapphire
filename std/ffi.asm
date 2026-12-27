@@ -1,4 +1,4 @@
-// std/ffi.asm — Layer 1: 6-ABI Generic C FFI Call Trampoline
+// std/ffi.asm — Layer 0 (Silicon): 6-ABI Generic C FFI Call Trampoline
 // Targets: `aapcs64`, `darwin_a64`, `win64_a64`, `sysv_x64`, `darwin_x64`, `win64_x64`.
 // Dependencies: none (zero OS deps, zero globals, 0 bytes emitted on import).
 //
@@ -19,6 +19,7 @@ if_arch aarch64
 			clobbers  abi.volatile_gp, v0..v7, v16..v31, flags
 			stack_net 0
 		end
+		// hydro: function call_c(fn_ptr: u64, gp_args: *const u64, fp_args: *const u64, out_fp: *u64): u64
 		contract call_c
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
@@ -33,6 +34,7 @@ if_arch aarch64
 				clobbers  abi.volatile_gp, xmm0..xmm5, flags
 				stack_net 0
 			end
+			// hydro: function call_c(fn_ptr: u64, gp_args: *const u64, fp_args: *const u64, out_fp: *u64): u64
 			contract call_c
 				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 				outputs   abi.ret0
@@ -47,6 +49,7 @@ if_arch aarch64
 					clobbers  abi.volatile_gp, xmm0..xmm15, flags
 					stack_net 0
 				end
+				// hydro: function call_c(fn_ptr: u64, gp_args: *const u64, fp_args: *const u64, out_fp: *u64): u64
 				contract call_c
 					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 					outputs   abi.ret0

@@ -1,4 +1,4 @@
-// std/arch/cpu.asm — Layer 1: Explicit CPU SIMD capability probe (never auto-dispatches)
+// std/arch/cpu.asm — Layer 0 (Silicon): Explicit CPU SIMD capability probe (never auto-dispatches)
 // Specification: docs/simd-spec.md
 // Dependencies: none (genuinely freestanding; uses only integer GP + CPUID/XGETBV)
 // Regions: text (baseline integer — no SIMD instructions executed)
@@ -15,44 +15,43 @@ FEAT_SHA_NI   = 32          // x86-64 SHA Extensions (CPUID.7.0:EBX[29], with SS
 FEAT_AES_NI   = 64          // x86-64 AES-NI (CPUID.1:ECX[25])
 FEAT_BMI2     = 128         // x86-64 BMI2 (CPUID.7.0:EBX[8])
 
-// hydro: function features(): u64
-// hydro: function has_avx2(): bool
-// hydro: function has_fma3(): bool
-// hydro: function has_avx2_fma(): bool
-// hydro: function has_sha_ni(): bool
-// hydro: function decode_x86_features(max_leaf: u32, leaf1_ecx: u32, leaf7_ebx: u32, xcr0_eax: u32): u64
-
 if_arch aarch64
+	// hydro: function features(): u64
 	contract features
 		outputs   x0
 		clobbers  none
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function has_avx2(): bool
 	contract has_avx2
 		outputs   x0
 		clobbers  none
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function has_fma3(): bool
 	contract has_fma3
 		outputs   x0
 		clobbers  none
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function has_avx2_fma(): bool
 	contract has_avx2_fma
 		outputs   x0
 		clobbers  none
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function has_sha_ni(): bool
 	contract has_sha_ni
 		outputs   x0
 		clobbers  none
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function decode_x86_features(max_leaf: u32, leaf1_ecx: u32, leaf7_ebx: u32, xcr0_eax: u32): u64
 	contract decode_x86_features
 		inputs    x0, x1, x2, x3
 		outputs   x0
@@ -61,30 +60,35 @@ if_arch aarch64
 		stack_net 0
 	end
 elseif_arch x86_64
+	// hydro: function features(): u64
 	contract features
 		outputs   rax
 		clobbers  rcx, rdx, r8..r10, flags
 		stack_max 8
 		stack_net 0
 	end
+	// hydro: function has_avx2(): bool
 	contract has_avx2
 		outputs   rax
 		clobbers  rcx, rdx, r8..r10, flags
 		stack_max 8
 		stack_net 0
 	end
+	// hydro: function has_fma3(): bool
 	contract has_fma3
 		outputs   rax
 		clobbers  rcx, rdx, r8..r10, flags
 		stack_max 8
 		stack_net 0
 	end
+	// hydro: function has_avx2_fma(): bool
 	contract has_avx2_fma
 		outputs   rax
 		clobbers  rcx, rdx, r8..r10, flags
 		stack_max 8
 		stack_net 0
 	end
+	// hydro: function has_sha_ni(): bool
 	contract has_sha_ni
 		outputs   rax
 		clobbers  rcx, rdx, r8..r10, flags
@@ -92,6 +96,7 @@ elseif_arch x86_64
 		stack_net 0
 	end
 	if_abi win64_x64
+		// hydro: function decode_x86_features(max_leaf: u32, leaf1_ecx: u32, leaf7_ebx: u32, xcr0_eax: u32): u64
 		contract decode_x86_features
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -100,6 +105,7 @@ elseif_arch x86_64
 			stack_net 0
 		end
 	else
+		// hydro: function decode_x86_features(max_leaf: u32, leaf1_ecx: u32, leaf7_ebx: u32, xcr0_eax: u32): u64
 		contract decode_x86_features
 			inputs    rdi, rsi, rdx, rcx
 			outputs   rax
