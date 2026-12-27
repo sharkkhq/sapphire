@@ -1,0 +1,1393 @@
+// std/net/tls13.hydro — Layer 1: Freestanding Dual-Arch RFC 8446 TLS 1.3 Client & Server Engine
+// Dependencies: Layer 1 only (tls13_record, sha256, sha512, x25519, p256, p384, ed25519, rsa_verify, x509, csprng, asn1).
+// Zero OS dependencies, zero syscalls/svc, zero libc, zero heap, zero hidden mutable globals.
+// Emits 0 bytes on import.
+// Caller-owned state (`Tls13Conn`) and caller-owned I/O buffers (`Tls13Io`) — sans-IO state machine.
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+import "std/net/tls13_record.asm" as rec
+
+// ============================================================================
+// Constants (RFC 8446)
+// ============================================================================
+
+// Return status codes for feed_record
+export const TLS_OK: i64 = 0
+export const TLS_ESTABLISHED: i64 = 1
+export const TLS_CLOSED: i64 = 2
+export const TLS_ERR: i64 = -1
+
+// Connection roles
+export const TLS_ROLE_CLIENT: u32 = 1
+export const TLS_ROLE_SERVER: u32 = 2
+
+// Handshake state machine states
+export const TLS_ST_INIT: u32 = 0
+export const TLS_ST_WAIT_SH: u32 = 1
+export const TLS_ST_WAIT_EE: u32 = 2
+export const TLS_ST_WAIT_CERT: u32 = 3
+export const TLS_ST_WAIT_CV: u32 = 4
+export const TLS_ST_WAIT_SFIN: u32 = 5
+export const TLS_ST_WAIT_CH: u32 = 6
+export const TLS_ST_WAIT_CFIN: u32 = 7
+export const TLS_ST_ESTABLISHED: u32 = 8
+export const TLS_ST_CLOSED: u32 = 9
+export const TLS_ST_ERROR: u32 = 10
+
+// Cipher suites (re-exported from tls13_record)
+export const TLS_AES_128_GCM_SHA256: u32 = rec.TLS_AES_128_GCM_SHA256
+export const TLS_AES_256_GCM_SHA384: u32 = rec.TLS_AES_256_GCM_SHA384
+export const TLS_CHACHA20_POLY1305_SHA256: u32 = rec.TLS_CHACHA20_POLY1305_SHA256
+
+// Record content types (re-exported from tls13_record)
+export const TLS_CT_CHANGE_CIPHER_SPEC: u32 = rec.TLS_CT_CHANGE_CIPHER_SPEC
+export const TLS_CT_ALERT: u32 = rec.TLS_CT_ALERT
+export const TLS_CT_HANDSHAKE: u32 = rec.TLS_CT_HANDSHAKE
+export const TLS_CT_APPDATA: u32 = rec.TLS_CT_APPDATA
+
+// Handshake message types (RFC 8446 §4)
+export const TLS_HS_CLIENT_HELLO: u32 = 1
+export const TLS_HS_SERVER_HELLO: u32 = 2
+export const TLS_HS_NEW_SESSION_TICKET: u32 = 4
+export const TLS_HS_ENCRYPTED_EXTENSIONS: u32 = 8
+export const TLS_HS_CERTIFICATE: u32 = 11
+export const TLS_HS_CERTIFICATE_VERIFY: u32 = 15
+export const TLS_HS_FINISHED: u32 = 20
+export const TLS_HS_KEY_UPDATE: u32 = 24
+export const TLS_HS_MESSAGE_HASH: u32 = 254
+
+// TLS extensions
+export const TLS_EXT_SNI: u32 = 0x0000
+export const TLS_EXT_SUPPORTED_GROUPS: u32 = 0x000A
+export const TLS_EXT_SIG_ALGS: u32 = 0x000D
+export const TLS_EXT_ALPN: u32 = 0x0010
+export const TLS_EXT_SUPPORTED_VERSIONS: u32 = 0x002B
+export const TLS_EXT_KEY_SHARE: u32 = 0x0033
+export const TLS_EXT_QUIC_TP: u32 = 0x0039
+
+// Named groups & signature schemes (RFC 8446 §4.2.3)
+export const TLS_GROUP_SECP256R1: u32 = 0x0017
+export const TLS_GROUP_X25519: u32 = 0x001D
+export const TLS_SIG_ECDSA_SECP256R1_SHA256: u32 = 0x0403
+export const TLS_SIG_ECDSA_SECP384R1_SHA384: u32 = 0x0503
+export const TLS_SIG_RSA_PSS_RSAE_SHA256: u32 = 0x0804
+export const TLS_SIG_RSA_PSS_RSAE_SHA384: u32 = 0x0805
+export const TLS_SIG_RSA_PSS_RSAE_SHA512: u32 = 0x0806
+export const TLS_SIG_ED25519: u32 = 0x0807
+
+// QUIC-TLS encryption levels (RFC 9001)
+export const TLS_QUIC_LEVEL_INITIAL: u32 = 0
+export const TLS_QUIC_LEVEL_HANDSHAKE: u32 = 2
+export const TLS_QUIC_LEVEL_APP: u32 = 3
+
+// Alerts
+export const TLS_ALERT_WARNING: u32 = 1
+export const TLS_ALERT_FATAL: u32 = 2
+export const TLS_ALERT_CLOSE_NOTIFY: u32 = 0
+
+// Client certificate verification flags (Tls13ClientCfg.verify_flags)
+export const TLS_VERIFY_SKIP_HOSTNAME: u32 = 1
+export const TLS_VERIFY_INSECURE_NO_VERIFY: u32 = 2
+
+// Internal buffer sizes in Tls13Conn
+export const TLS_LEAF_DER_CAP: u32 = 4096
+export const TLS_HS_BUF_CAP: u32 = 12288
+export const TLS_RX_TMP_CAP: u32 = 16640
+export const TLS_ALPN_CAP: u32 = 64
+export const TLS_QUIC_TP_CAP: u32 = 256
+
+// ============================================================================
+// Structs (C layout)
+// ============================================================================
+
+export struct Tls13ClientCfg
+	sni_ptr: u64 // +0   *const u8  server hostname for SNI & X.509 verify
+	sni_len: u64 // +8   usize
+	roots_ders: u64 // +16  *const u64 array of trusted root DER pointers
+	roots_lens: u64 // +24  *const u64 array of trusted root DER lengths
+	roots_count: u64 // +32  usize
+	now_unix: i64 // +40  i64        current Unix timestamp for cert validity
+	seed32: u64 // +48  *const u8  32-byte CSPRNG seed
+	cipher_pref: u32 // +56  u32        0=all, 0x1301, 0x1302, or 0x1303
+	verify_flags: u32 // +60  u32        TLS_VERIFY_* bitmask (0 = fail-closed full verify)
+	alpn_ptr: u64 // +64  *const u8  wire-encoded ALPN list (e.g. "\x02h2"), 0 if none
+	alpn_len: u64 // +72  usize
+	quic_tp_ptr: u64 // +80  *const u8  RFC 9001 quic_transport_parameters (0x0039), 0 if none
+	quic_tp_len: u64 // +88  usize
+end
+
+export struct Tls13ServerCfg
+	cert_der: u64 // +0   *const u8  server leaf cert DER
+	cert_len: u64 // +8   usize
+	priv32: u64 // +16  *const u8  32-byte private key (Ed25519 seed32 or P-256 scalar32)
+	pub_ptr: u64 // +24  *const u8  32-byte pubkey (Ed25519; unused for P-256)
+	seed32: u64 // +32  *const u8  32-byte CSPRNG seed
+	key_type: u32 // +40  u32        X509_KEY_ED25519 (3) or X509_KEY_P256 (2)
+	cipher_pref: u32 // +44  u32        0=any supported, 0x1301, 0x1302, or 0x1303
+	extra_cert_der: u64 // +48  *const u8  optional intermediate cert DER (0 if none)
+	extra_cert_len: u64 // +56  usize      optional intermediate cert len (0 if none)
+	alpn_ptr: u64 // +64  *const u8  wire-encoded ALPN list (e.g. "\x02h2"), 0 if none
+	alpn_len: u64 // +72  usize
+	quic_tp_ptr: u64 // +80  *const u8  RFC 9001 quic_transport_parameters (0x0039), 0 if none
+	quic_tp_len: u64 // +88  usize
+end
+
+export struct Tls13QuicSecrets
+	cipher: u32 // +0   0x1301, 0x1302, or 0x1303
+	secret_len: u32 // +4   32 (SHA-256) or 48 (SHA-384)
+	c_hs_secret: [48]u8 // +8
+	s_hs_secret: [48]u8 // +56
+	c_ap_secret: [48]u8 // +104
+	s_ap_secret: [48]u8 // +152
+end
+
+export struct Tls13Io
+	tx_buf: u64 // +0   *u8    caller-owned outgoing TLS record buffer
+	tx_cap: u64 // +8   usize
+	tx_len: u64 // +16  usize  updated by feed_record
+	app_buf: u64 // +24  *u8    caller-owned incoming app plaintext buffer
+	app_cap: u64 // +32  usize
+	app_len: u64 // +40  usize  updated by feed_record
+end
+
+// The crypto contexts in Tls13Conn are available only on ABI targets.
+asm [=[
+if_abi none
+else
+]=]
+import "std/crypto/sha256.asm" as sha
+import "std/crypto/sha512.asm" as sha512
+import "std/crypto/x25519.asm" as x25519
+import "std/crypto/p256.asm" as p256
+import "std/crypto/p384.asm" as p384
+import "std/crypto/ed25519.asm" as ed25519
+import "std/crypto/rsa_verify.asm" as rsa
+import "std/crypto/x509.asm" as x509
+import "std/crypto/csprng.asm" as csprng
+import "std/parse/asn1.asm" as asn1
+
+export struct Tls13Conn
+	role: u32 // +0
+	state: u32 // +4
+	cipher: u32 // +8
+	last_alert: u32 // +12
+	peer_closed: u32 // +16
+	hs_buf_len: u32 // +20
+	cfg_ptr: u64 // +24
+	e_priv: [32]u8 // +32
+	e_pub: [65]u8 // +64  32B X25519 or 65B P-256 uncompressed
+	_pad_pub: [7]u8 // +129..135
+	client_sid: [32]u8 // +136
+	client_sid_len: u32 // +168
+	ccs_count: u32 // +172
+	key_group: u16 // +176  TLS_GROUP_X25519 or TLS_GROUP_SECP256R1
+	hrr_done: u8 // +178
+	quic_mode: u8 // +179
+	app_off: u32 // +180  pending decrypted app-data offset in rx_tmp
+	app_rem: u32 // +184  pending decrypted app-data bytes remaining
+	alpn_len: u32 // +188
+	peer_quic_tp_len: u32 // +192
+	_pad1: u32 // +196
+	cert_hash: [48]u8 // +200  Transcript-Hash(CH..Cert) on client; post-SF hash on server
+	alpn_buf: [64]u8 // +248
+	peer_quic_tp: [256]u8 // +312
+	rng: csprng.Csprng // +568  48 bytes -> +616
+	hs_hash: sha.Sha256Ctx // +616  112 bytes -> +728
+	hs_hash384: sha512.Sha512Ctx // +728  216 bytes -> +944
+	ks: rec.Tls13KeySched // +944  344 bytes -> +1288
+	tx: rec.Tls13Traffic // +1288 112 bytes -> +1400
+	rx: rec.Tls13Traffic // +1400 112 bytes -> +1512
+	peer_cert: x509.X509Cert // +1512 160 bytes -> +1672
+	peer_leaf_der: [4096]u8 // +1672 4096 bytes -> +5768
+	hs_buf: [12288]u8 // +5768 12288 bytes -> +18056
+	rx_tmp: [16640]u8 // +18056 16640 bytes -> +34696
+end
+
+const assert(sizeof(Tls13Conn) == 34696)
+
+struct _HandshakeData
+	context: [34]u8
+	retry: [32]u8
+	downgrade12: [8]u8
+	downgrade11: [8]u8
+	ccs: [6]u8
+	extensions: [35]u8
+end
+
+region rodata, align=16
+// Keep a single pruning unit: the other published addresses are field aliases.
+asm [=[
+// RFC 8446 §4.4.3 server CertificateVerify context string (34 bytes incl. NUL)
+tls13_cv_server_ctx:
+	byte "TLS 1.3, server CertificateVerify", 0
+	assert $ - tls13_cv_server_ctx == 34
+
+	// RFC 8446 §4.1.3 HelloRetryRequest sentinel random (32 bytes)
+	tls13_hrr_random = tls13_cv_server_ctx + _HandshakeData.retry
+	assert $ == tls13_hrr_random
+	byte 0xcf, 0x21, 0xad, 0x74, 0xe5, 0x9a, 0x61, 0x11
+	byte 0xbe, 0x1d, 0x8c, 0x02, 0x1e, 0x65, 0xb8, 0x91
+	byte 0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e
+	byte 0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8, 0x33, 0x9c
+	assert $ - tls13_hrr_random == 32
+
+	// RFC 8446 §4.1.3 TLS 1.2 / TLS 1.1 downgrade protection sentinels (8 bytes each)
+	tls13_downgrd_12 = tls13_cv_server_ctx + _HandshakeData.downgrade12
+	assert $ == tls13_downgrd_12
+	byte 0x44, 0x4f, 0x57, 0x4e, 0x47, 0x52, 0x44, 0x01
+	assert $ - tls13_downgrd_12 == 8
+
+	tls13_downgrd_11 = tls13_cv_server_ctx + _HandshakeData.downgrade11
+	assert $ == tls13_downgrd_11
+	byte 0x44, 0x4f, 0x57, 0x4e, 0x47, 0x52, 0x44, 0x00
+	assert $ - tls13_downgrd_11 == 8
+
+	// RFC 8446 §5 middlebox compatibility dummy ChangeCipherSpec record (6 bytes)
+	tls13_dummy_ccs = tls13_cv_server_ctx + _HandshakeData.ccs
+	assert $ == tls13_dummy_ccs
+	byte 0x14, 0x03, 0x03, 0x00, 0x01, 0x01
+	assert $ - tls13_dummy_ccs == 6
+
+	// Static ClientHello extensions (groups: x25519 + secp256r1, sig_algs, supported_versions) — 35 bytes
+	tls13_ch_static_exts = tls13_cv_server_ctx + _HandshakeData.extensions
+	assert $ == tls13_ch_static_exts
+	// supported_groups (0x000A): x25519 (0x001D), secp256r1 (0x0017) — 10 bytes
+	byte 0x00, 0x0a, 0x00, 0x06, 0x00, 0x04, 0x00, 0x1d, 0x00, 0x17
+	// signature_algorithms (0x000D): ecdsa_secp256r1_sha256, ecdsa_secp384r1_sha384,
+	//   rsa_pss_rsae_sha256, rsa_pss_rsae_sha384, rsa_pss_rsae_sha512, ed25519 — 18 bytes
+	byte 0x00, 0x0d, 0x00, 0x0e, 0x00, 0x0c
+	byte 0x04, 0x03, 0x05, 0x03, 0x08, 0x04, 0x08, 0x05, 0x08, 0x06, 0x08, 0x07
+	// supported_versions (0x002B): TLS 1.3 (0x0304) — 7 bytes
+	byte 0x00, 0x2b, 0x00, 0x03, 0x02, 0x03, 0x04
+	assert $ - tls13_ch_static_exts == 35
+	assert $ - tls13_cv_server_ctx == _HandshakeData.SIZE
+]=]
+end
+
+region text, align=16
+
+inline function _handshake_data(): *const _HandshakeData
+	local data: *const _HandshakeData = nil
+	asm portable (out(base = data @ abi.ret0), clobber()) [=[
+		addr @base, tls13_cv_server_ctx
+	]=]
+	return data
+end
+
+function _zero_bytes(dst: *u8, n: usize)
+	local i: usize = 0
+	while i < n do
+		dst[i] = 0
+		i += 1
+	end
+end
+
+export function tls13_memcpy(dst: *u8, src: *const u8, n: usize)
+	local i: usize = 0
+	while i < n do
+		dst[i] = src[i]
+		i += 1
+	end
+end
+
+function _cptr_add(p: *const u8, off: usize): *const u8
+	return ((p as u64) + (off as u64)) as *const u8
+end
+
+function _mptr_add(p: *u8, off: usize): *u8
+	return ((p as u64) + (off as u64)) as *u8
+end
+
+function _rd_be16(p: *const u8, off: usize): u16
+	local hi: u16 = (p[off] as u16) << 8
+	local lo: u16 = p[off + 1] as u16
+	return hi | lo
+end
+
+function _rd_be24(p: *const u8, off: usize): u32
+	local b0: u32 = (p[off] as u32) << 16
+	local b1: u32 = (p[off + 1] as u32) << 8
+	local b2: u32 = p[off + 2] as u32
+	return b0 | b1 | b2
+end
+
+function _wr_be16(p: *u8, off: usize, v: u16)
+	p[off] = ((v >> 8) & 0xFF) as u8
+	p[off + 1] = (v & 0xFF) as u8
+end
+
+function _wr_be24(p: *u8, off: usize, v: u32)
+	p[off] = ((v >> 16) & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+	p[off + 2] = (v & 0xFF) as u8
+end
+
+export function tls13_transcript_update(conn: *Tls13Conn, msg: *const u8, len: usize)
+	sha.update(&conn.hs_hash, msg, len)
+	sha512.update_384(&conn.hs_hash384, msg, len)
+end
+
+export function tls13_transcript_digest(conn: *Tls13Conn, out: *u8): usize
+	if conn.cipher == TLS_AES_256_GCM_SHA384 then
+		local tmp: sha512.Sha512Ctx
+		tls13_memcpy((&tmp) as *u8, (&conn.hs_hash384) as *const u8, sizeof(sha512.Sha512Ctx))
+		sha512.finish_384(&tmp, out)
+		_zero_bytes((&tmp) as *u8, sizeof(sha512.Sha512Ctx))
+		return 48
+	end
+	local tmp2: sha.Sha256Ctx
+	tls13_memcpy((&tmp2) as *u8, (&conn.hs_hash) as *const u8, sizeof(sha.Sha256Ctx))
+	sha.finish(&tmp2, out)
+	_zero_bytes((&tmp2) as *u8, sizeof(sha.Sha256Ctx))
+	return 32
+end
+
+function _encode_ecdsa_der(raw: *const u8, comp: u32, out: *u8): usize
+	if raw == 0 as *const u8 or out == 0 as *u8 then
+		return 0
+	end
+	if comp ~= 32 and comp ~= 48 then
+		return 0
+	end
+	local c: usize = comp as usize
+	out[0] = 0x30
+	local pos: usize = 2
+	local part: u32 = 0
+	while part < 2 do
+		local base: *const u8 = _cptr_add(raw, (part as usize) * c)
+		local i: usize = 0
+		while i < (c - 1) do
+			if base[i] ~= 0 then
+				break
+			end
+			i += 1
+		end
+		local b: u8 = base[i]
+		local need_pad: u8 = 0
+		if (b & 0x80) ~= 0 then
+			need_pad = 1
+		end
+		local ilen: usize = (c - i) + (need_pad as usize)
+		out[pos] = 2
+		pos += 1
+		out[pos] = ilen as u8
+		pos += 1
+		if need_pad ~= 0 then
+			out[pos] = 0
+			pos += 1
+		end
+		while i < c do
+			out[pos] = base[i]
+			pos += 1
+			i += 1
+		end
+		part += 1
+	end
+	out[1] = (pos - 2) as u8
+	return pos
+end
+
+function _decode_ecdsa_der(der: *const u8, der_len: usize, out: *u8, comp: u32): bool
+	if der == 0 as *const u8 or out == 0 as *u8 then
+		return false
+	end
+	if comp ~= 32 and comp ~= 48 then
+		return false
+	end
+	local c: usize = comp as usize
+	local seq_el: asn1.Asn1Elem
+	local r_el: asn1.Asn1Elem
+	local s_el: asn1.Asn1Elem
+	if not asn1.expect_tag(der, der_len, asn1.ASN1_SEQ as u32, &seq_el) then
+		return false
+	end
+	if (seq_el.total_len as usize) ~= der_len then
+		return false
+	end
+	local cur: *const u8 = seq_el.val_ptr as *const u8
+	local rem: usize = seq_el.val_len as usize
+	if not asn1.expect_tag(cur, rem, asn1.ASN1_INT as u32, &r_el) then
+		return false
+	end
+	local r_tot: usize = r_el.total_len as usize
+	if r_tot > rem then
+		return false
+	end
+	local cur2: *const u8 = _cptr_add(cur, r_tot)
+	local rem2: usize = rem - r_tot
+	if not asn1.expect_tag(cur2, rem2, asn1.ASN1_INT as u32, &s_el) then
+		return false
+	end
+	if r_tot + (s_el.total_len as usize) ~= rem then
+		return false
+	end
+	local tmp: [48]u8
+	local n1, ok1 = asn1.read_uint_bytes(&r_el, &tmp[0], c)
+	if not ok1 then
+		return false
+	end
+	if n1 == 0 or n1 > c then
+		return false
+	end
+	_zero_bytes(out, 2 * c)
+	tls13_memcpy(_mptr_add(out, c - n1), &tmp[0], n1)
+	local n2, ok2 = asn1.read_uint_bytes(&s_el, &tmp[0], c)
+	if not ok2 then
+		return false
+	end
+	if n2 == 0 or n2 > c then
+		return false
+	end
+	tls13_memcpy(_mptr_add(out, 2 * c - n2), &tmp[0], n2)
+	_zero_bytes(&tmp[0], 48)
+	return true
+end
+
+asm [=[
+// prove: secret_mem abi.arg0, abi.arg1
+]=]
+export function tls13_ct_eq(a: *const u8, b: *const u8, len: usize): bool
+	requires no_uadd_ovf(a, len)
+	requires no_uadd_ovf(b, len)
+	reads a, len
+	reads b, len
+	local diff: u64 = 0
+	local i: usize = 0
+	while i < len do
+		invariant a == old(a) and b == old(b) and len == old(len)
+		invariant i <= len
+		decreases old(len) - i
+		diff = diff | ((a[i] ^ b[i]) as u64)
+		i += 1
+	end
+	return diff == 0
+end
+
+export function tls13_build_cv_input(out: *u8, hash: *const u8, hash_len: usize): usize
+	requires no_uadd_ovf(hash_len, 98)
+	requires no_uadd_ovf(out, hash_len + 98)
+	requires no_uadd_ovf(hash, hash_len)
+	reads hash, hash_len
+	writes out, hash_len + 98
+	disjoint out, hash_len + 98, hash, hash_len
+	ensures result == old(hash_len) + 98
+	local i: usize = 0
+	while i < 64 do
+		invariant out == old(out) and hash == old(hash) and hash_len == old(hash_len)
+		invariant i <= 64
+		decreases 64 - i
+		out[i] = 32
+		i += 1
+	end
+	// Little-endian words of "TLS 1.3, server CertificateVerify" and its separator.
+	local words = (&out[64]) as *u64
+	words[0] = 0x2c332e3120534c54
+	words[1] = 0x2072657672657320
+	words[2] = 0x6369666974726543
+	words[3] = 0x6669726556657461
+	out[96] = 'y'
+	out[97] = 0
+	i = 0
+	while i < hash_len do
+		invariant out == old(out) and hash == old(hash) and hash_len == old(hash_len)
+		invariant i <= hash_len
+		decreases old(hash_len) - i
+		out[i + 98] = hash[i]
+		i += 1
+	end
+	return hash_len + 98
+end
+
+export function tls13_encode_ecdsa_der(raw_sig64: *const u8, out_der72: *u8): usize
+	return _encode_ecdsa_der(raw_sig64, 32, out_der72)
+end
+
+export function tls13_verify_ecdsa_der(pub65: *const u8, msg: *const u8, msg_len: usize, sig_der: *const u8, sig_len: usize): bool
+	local raw: [64]u8
+	local hash: [32]u8
+	if not _decode_ecdsa_der(sig_der, sig_len, &raw[0], 32) then return false end
+	sha.hash(msg, msg_len, &hash[0])
+	return p256.verify(pub65, &hash[0], &raw[0])
+end
+
+export function tls13_verify_ecdsa_p384_der(pub97: *const u8, msg: *const u8, msg_len: usize, sig_der: *const u8, sig_len: usize): bool
+	local raw: [96]u8
+	local hash: [48]u8
+	if not _decode_ecdsa_der(sig_der, sig_len, &raw[0], 48) then return false end
+	sha512.hash_384(msg, msg_len, &hash[0])
+	return p384.verify(pub97, &hash[0], &raw[0]) ~= 0
+end
+
+function _keypair(conn: *Tls13Conn, group: u32): bool
+	conn.key_group = group as u16
+	if group == TLS_GROUP_X25519 then
+		csprng.fill_bytes(&conn.rng, &conn.e_priv[0], 32)
+		return x25519.pubkey(&conn.e_pub[0], &conn.e_priv[0])
+	end
+	if group ~= TLS_GROUP_SECP256R1 then return false end
+	local attempt: u32 = 0
+	while attempt < 8 do
+		csprng.fill_bytes(&conn.rng, &conn.e_priv[0], 32)
+		if p256.pubkey(&conn.e_pub[0], &conn.e_priv[0]) then return true end
+		attempt += 1
+	end
+	return false
+end
+
+function _init(conn: *Tls13Conn, cfg: u64, seed: u64, role: u32, state: u32): bool
+	_zero_bytes(conn as *u8, ((&conn.peer_leaf_der[0]) as usize) - (conn as usize))
+	conn.role = role
+	conn.state = state
+	conn.cfg_ptr = cfg
+	csprng.init(&conn.rng, seed as *const u8)
+	sha.init(&conn.hs_hash)
+	sha512.init_384(&conn.hs_hash384)
+	rec.key_schedule_init(&conn.ks)
+	return _keypair(conn, TLS_GROUP_X25519)
+end
+
+export function client_init(conn: *Tls13Conn, cfg: *const Tls13ClientCfg): bool
+	if conn == 0 as *Tls13Conn or cfg == 0 as *const Tls13ClientCfg then return false end
+	if cfg.seed32 == 0 or cfg.sni_ptr == 0 or cfg.sni_len == 0 or cfg.sni_len > 253 then return false end
+	return _init(conn, cfg as u64, cfg.seed32, TLS_ROLE_CLIENT, TLS_ST_INIT)
+end
+
+export function server_init(conn: *Tls13Conn, cfg: *const Tls13ServerCfg): bool
+	if conn == 0 as *Tls13Conn or cfg == 0 as *const Tls13ServerCfg then return false end
+	if cfg.seed32 == 0 or cfg.cert_der == 0 then return false end
+	return _init(conn, cfg as u64, cfg.seed32, TLS_ROLE_SERVER, TLS_ST_WAIT_CH)
+end
+
+function _suite(cipher: u32): bool
+	return cipher == TLS_AES_128_GCM_SHA256 or cipher == TLS_AES_256_GCM_SHA384 or cipher == TLS_CHACHA20_POLY1305_SHA256
+end
+
+function _extension(out: *u8, pos: usize, kind: u32, length: usize)
+	_wr_be16(out, pos, kind as u16)
+	_wr_be16(out, pos + 2, length as u16)
+end
+
+function _parameters(out: *u8, pos: usize, src: u64, length: u64): usize
+	if src == 0 or length == 0 or length > 512 then return pos end
+	_extension(out, pos, TLS_EXT_QUIC_TP, length as usize)
+	tls13_memcpy(&out[pos + 4], src as *const u8, length as usize)
+	return pos + 4 + (length as usize)
+end
+
+function _share(conn: *Tls13Conn, out: *u8, pos: usize, client: bool): usize
+	local n: usize = 32
+	if (conn.key_group as u32) == TLS_GROUP_SECP256R1 then n = 65 end
+	if client then
+		_extension(out, pos, TLS_EXT_KEY_SHARE, n + 6)
+		_wr_be16(out, pos + 4, (n + 4) as u16)
+		pos += 2
+	else
+		_extension(out, pos, TLS_EXT_KEY_SHARE, n + 4)
+	end
+	_wr_be16(out, pos + 4, conn.key_group)
+	_wr_be16(out, pos + 6, n as u16)
+	tls13_memcpy(&out[pos + 8], &conn.e_pub[0], n)
+	return pos + 8 + n
+end
+
+function _hello(conn: *Tls13Conn, out: *u8, kind: u32): usize
+	out[0] = kind as u8
+	_wr_be16(out, 4, 0x0303)
+	csprng.fill_bytes(&conn.rng, &out[6], 32)
+	out[38] = conn.client_sid_len as u8
+	tls13_memcpy(&out[39], &conn.client_sid[0], conn.client_sid_len as usize)
+	return 39 + (conn.client_sid_len as usize)
+end
+
+function _hash_message(conn: *Tls13Conn, msg: *u8, length: usize)
+	_wr_be24(msg, 1, (length - 4) as u32)
+	tls13_transcript_update(conn, msg, length)
+end
+
+export function tls13_build_client_hello(conn: *Tls13Conn, out: *u8, out_cap: usize, raw_mode: u32): (usize, bool)
+	local cfg = conn.cfg_ptr as *const Tls13ClientCfg
+	local need: usize = 512
+	if cfg.alpn_len <= 255 then need += cfg.alpn_len as usize end
+	if cfg.quic_tp_len <= 512 then need += cfg.quic_tp_len as usize end
+	if out_cap < need or cfg.sni_len > 253 or conn.client_sid_len > 32 then return 0, false end
+	local start: usize = 0
+	if raw_mode == 0 then
+		out[0] = TLS_CT_HANDSHAKE as u8
+		_wr_be16(out, 1, 0x0301)
+		start = 5
+	end
+	local pos = start + _hello(conn, &out[start], TLS_HS_CLIENT_HELLO)
+	if _suite(cfg.cipher_pref) then
+		_wr_be16(out, pos, 2)
+		_wr_be16(out, pos + 2, cfg.cipher_pref as u16)
+		pos += 4
+	else
+		_wr_be16(out, pos, 6)
+		_wr_be16(out, pos + 2, TLS_AES_128_GCM_SHA256 as u16)
+		_wr_be16(out, pos + 4, TLS_AES_256_GCM_SHA384 as u16)
+		_wr_be16(out, pos + 6, TLS_CHACHA20_POLY1305_SHA256 as u16)
+		pos += 8
+	end
+	_wr_be16(out, pos, 0x0100)
+	local extensions = pos + 2
+	pos += 4
+	local n = cfg.sni_len as usize
+	if n > 0 then
+		_extension(out, pos, TLS_EXT_SNI, n + 5)
+		_wr_be16(out, pos + 4, (n + 3) as u16)
+		out[pos + 6] = 0
+		_wr_be16(out, pos + 7, n as u16)
+		tls13_memcpy(&out[pos + 9], cfg.sni_ptr as *const u8, n)
+		pos += 9 + n
+	end
+	local data = _handshake_data()
+	tls13_memcpy(&out[pos], &data.extensions[0], 35)
+	pos += 35
+	n = cfg.alpn_len as usize
+	if cfg.alpn_ptr ~= 0 and n >= 2 and n <= 255 then
+		_extension(out, pos, TLS_EXT_ALPN, n + 2)
+		_wr_be16(out, pos + 4, n as u16)
+		tls13_memcpy(&out[pos + 6], cfg.alpn_ptr as *const u8, n)
+		pos += n + 6
+	end
+	pos = _parameters(out, pos, cfg.quic_tp_ptr, cfg.quic_tp_len)
+	pos = _share(conn, out, pos, true)
+	_wr_be16(out, extensions, (pos - extensions - 2) as u16)
+	_hash_message(conn, &out[start], pos - start)
+	if start ~= 0 then _wr_be16(out, 3, (pos - start) as u16) end
+	return pos, true
+end
+
+export function client_start(conn: *Tls13Conn, out: *u8, out_cap: usize): (usize, bool)
+	if conn.role ~= TLS_ROLE_CLIENT or conn.state ~= TLS_ST_INIT then return 0, false end
+	conn.client_sid_len = 32
+	csprng.fill_bytes(&conn.rng, &conn.client_sid[0], 32)
+	local n, ok = tls13_build_client_hello(conn, out, out_cap, 0)
+	if ok then conn.state = TLS_ST_WAIT_SH end
+	return n, ok
+end
+
+function _available(io: *Tls13Io): usize
+	if io.tx_len >= io.tx_cap or io.tx_buf == 0 then return 0 end
+	return (io.tx_cap - io.tx_len) as usize
+end
+
+function _output(io: *Tls13Io): *u8
+	return (io.tx_buf + io.tx_len) as *u8
+end
+
+function _send_hello(conn: *Tls13Conn, io: *Tls13Io): bool
+	local n, ok = tls13_build_client_hello(conn, _output(io), _available(io), conn.quic_mode as u32)
+	if ok then io.tx_len += n as u64 end
+	return ok
+end
+
+function _exchange(conn: *Tls13Conn, peer: *const u8, shared: *u8): bool
+	defer _zero_bytes(&conn.e_priv[0], 32)
+	if (conn.key_group as u32) == TLS_GROUP_SECP256R1 then
+		return p256.shared_secret(shared, &conn.e_priv[0], peer)
+	end
+	return x25519.shared_secret(shared, &conn.e_priv[0], peer)
+end
+
+function _handshake_keys(conn: *Tls13Conn, shared: *const u8): bool
+	local hash: [48]u8
+	defer _zero_bytes(&hash[0], 48)
+	rec.key_schedule_init_cipher(&conn.ks, conn.cipher)
+	tls13_transcript_digest(conn, &hash[0])
+	if not rec.derive_handshake(&conn.ks, shared, 32, &hash[0]) then return false end
+	local client = &conn.tx
+	local server = &conn.rx
+	if conn.role == TLS_ROLE_SERVER then
+		client = &conn.rx
+		server = &conn.tx
+	end
+	if not rec.traffic_init(server, conn.cipher, &conn.ks.s_hs_secret[0]) then return false end
+	return rec.traffic_init(client, conn.cipher, &conn.ks.c_hs_secret[0])
+end
+
+function _retry(conn: *Tls13Conn, msg: *const u8, len: usize, group: u32, io: *Tls13Io): bool
+	// RFC 8446 section 4.4.1: replace CH1 with a synthetic message_hash.
+	local synthetic: [52]u8
+	synthetic[0] = TLS_HS_MESSAGE_HASH as u8
+	_wr_be24(&synthetic[0], 1, 32)
+	sha.finish(&conn.hs_hash, &synthetic[4])
+	sha.init(&conn.hs_hash)
+	sha.update(&conn.hs_hash, &synthetic[0], 36)
+	_wr_be24(&synthetic[0], 1, 48)
+	sha512.finish_384(&conn.hs_hash384, &synthetic[4])
+	sha512.init_384(&conn.hs_hash384)
+	sha512.update_384(&conn.hs_hash384, &synthetic[0], 52)
+	tls13_transcript_update(conn, msg, len)
+	conn.hrr_done = 1
+	if not _keypair(conn, group) then return false end
+	return _send_hello(conn, io)
+end
+
+function _valid_share(group: u32, key: *const u8, n: usize): bool
+	if group == TLS_GROUP_X25519 then return n == 32 end
+	return group == TLS_GROUP_SECP256R1 and n == 65 and key[0] == 4
+end
+
+export function tls13_client_handle_sh(conn: *Tls13Conn, msg: *const u8, mlen: usize, io: *Tls13Io): bool
+	if mlen < 44 or _rd_be16(msg, 4) ~= 0x0303 then return false end
+	local data = _handshake_data()
+	local retry = tls13_ct_eq(&msg[6], &data.retry[0], 32)
+	if retry and conn.hrr_done ~= 0 then return false end
+	if not retry and (tls13_ct_eq(&msg[30], &data.downgrade12[0], 8) or tls13_ct_eq(&msg[30], &data.downgrade11[0], 8)) then return false end
+	local sid = msg[38] as usize
+	if sid ~= (conn.client_sid_len as usize) or sid > 32 or sid + 44 > mlen then return false end
+	if not tls13_ct_eq(&msg[39], &conn.client_sid[0], sid) then return false end
+	local cfg = conn.cfg_ptr as *const Tls13ClientCfg
+	local cipher = _rd_be16(msg, sid + 39) as u32
+	if not _suite(cipher) or (cfg.cipher_pref ~= 0 and cfg.cipher_pref ~= cipher) then return false end
+	if conn.hrr_done ~= 0 and conn.cipher ~= cipher then return false end
+	if msg[sid + 41] ~= 0 or (_rd_be16(msg, sid + 42) as usize) ~= mlen - sid - 44 then return false end
+	local pos = sid + 44
+	local version = false
+	local group: u32 = 0
+	local peer = 0 as *const u8
+	local seen: [16]u16
+	local count: usize = 0
+	while pos < mlen do
+		if mlen - pos < 4 or count == 16 then return false end
+		local kind = _rd_be16(msg, pos) as u32
+		local n = _rd_be16(msg, pos + 2) as usize
+		pos += 4
+		if n > mlen - pos then return false end
+		local i: usize = 0
+		while i < count do
+			if (seen[i] as u32) == kind then return false end
+			i += 1
+		end
+		seen[count] = kind as u16
+		count += 1
+		if kind == TLS_EXT_SUPPORTED_VERSIONS then
+			version = n == 2 and _rd_be16(msg, pos) == 0x0304
+		elseif kind == TLS_EXT_KEY_SHARE then
+			if n < 2 then return false end
+			group = _rd_be16(msg, pos) as u32
+			if retry then
+				if n ~= 2 or group == (conn.key_group as u32) then return false end
+			else
+				if group ~= (conn.key_group as u32) or n < 4 or (_rd_be16(msg, pos + 2) as usize) ~= n - 4 then return false end
+				peer = &msg[pos + 4]
+				if not _valid_share(group, peer, n - 4) then return false end
+			end
+		end
+		pos += n
+	end
+	if not version or group == 0 then return false end
+	conn.cipher = cipher
+	if retry then return _retry(conn, msg, mlen, group, io) end
+	tls13_transcript_update(conn, msg, mlen)
+	local shared: [32]u8
+	defer _zero_bytes(&shared[0], 32)
+	if not _exchange(conn, peer, &shared[0]) or not _handshake_keys(conn, &shared[0]) then return false end
+	conn.state = TLS_ST_WAIT_EE
+	return true
+end
+
+function _peer_parameters(conn: *Tls13Conn, data: *const u8, n: usize): bool
+	if n > (TLS_QUIC_TP_CAP as usize) then return false end
+	tls13_memcpy(&conn.peer_quic_tp[0], data, n)
+	conn.peer_quic_tp_len = n as u32
+	return true
+end
+
+export function tls13_client_handle_ee(conn: *Tls13Conn, msg: *const u8, mlen: usize): bool
+	if mlen < 6 or (_rd_be16(msg, 4) as usize) ~= mlen - 6 then return false end
+	local pos: usize = 6
+	while pos < mlen do
+		if mlen - pos < 4 then return false end
+		local kind = _rd_be16(msg, pos) as u32
+		local n = _rd_be16(msg, pos + 2) as usize
+		pos += 4
+		if n > mlen - pos then return false end
+		if kind == TLS_EXT_ALPN then
+			if n < 4 or n - 3 > (TLS_ALPN_CAP as usize) then return false end
+			if (_rd_be16(msg, pos) as usize) ~= n - 2 or (msg[pos + 2] as usize) ~= n - 3 then return false end
+			conn.alpn_len = (n - 3) as u32
+			tls13_memcpy(&conn.alpn_buf[0], &msg[pos + 3], n - 3)
+		elseif kind == TLS_EXT_QUIC_TP then
+			if not _peer_parameters(conn, &msg[pos], n) then return false end
+		end
+		pos += n
+	end
+	tls13_transcript_update(conn, msg, mlen)
+	conn.state = TLS_ST_WAIT_CERT
+	return true
+end
+
+export function tls13_client_handle_cert(conn: *Tls13Conn, msg: *const u8, mlen: usize): bool
+	if mlen < 8 or msg[4] ~= 0 or (_rd_be24(msg, 5) as usize) ~= mlen - 8 then return false end
+	local ders: [8]u64
+	local lens: [8]u64
+	local count: usize = 0
+	local pos: usize = 8
+	while pos < mlen do
+		if count >= 8 or mlen - pos < 5 then return false end
+		local n = _rd_be24(msg, pos) as usize
+		pos += 3
+		if n == 0 or n > mlen - pos - 2 then return false end
+		ders[count] = (&msg[pos]) as u64
+		lens[count] = n as u64
+		count += 1
+		pos += n
+		pos += 2 + (_rd_be16(msg, pos) as usize)
+		if pos > mlen then return false end
+	end
+	if count == 0 or lens[0] > (TLS_LEAF_DER_CAP as u64) then return false end
+	tls13_memcpy(&conn.peer_leaf_der[0], ders[0] as *const u8, lens[0] as usize)
+	if not x509.parse(&conn.peer_leaf_der[0], lens[0] as usize, &conn.peer_cert) then return false end
+	local cfg = conn.cfg_ptr as *const Tls13ClientCfg
+	if (cfg.verify_flags & TLS_VERIFY_INSECURE_NO_VERIFY) == 0 then
+		local req: x509.X509VerifyReq
+		req.chain_ders = (&ders[0]) as u64
+		req.chain_lens = (&lens[0]) as u64
+		req.chain_count = count as u64
+		req.root_ders = cfg.roots_ders
+		req.root_lens = cfg.roots_lens
+		req.root_count = cfg.roots_count
+		req.now_unix = cfg.now_unix
+		req.host = cfg.sni_ptr
+		req.host_len = cfg.sni_len
+		req.flags = (cfg.verify_flags & TLS_VERIFY_SKIP_HOSTNAME) as u64
+		if not x509.verify_chain(&req) then return false end
+	end
+	tls13_transcript_update(conn, msg, mlen)
+	tls13_transcript_digest(conn, &conn.cert_hash[0])
+	conn.state = TLS_ST_WAIT_CV
+	return true
+end
+
+function _hash_len(conn: *Tls13Conn): usize
+	if conn.cipher == TLS_AES_256_GCM_SHA384 then return 48 end
+	return 32
+end
+
+function _verify(conn: *Tls13Conn, alg: u32, data: *const u8, length: usize, sig: *const u8, n: usize): bool
+	local key = conn.peer_cert.pub_ptr as *const u8
+	local kind = conn.peer_cert.key_type
+	if alg == TLS_SIG_ECDSA_SECP256R1_SHA256 then
+		return kind == x509.X509_KEY_P256 and conn.peer_cert.pub_len == 65 and tls13_verify_ecdsa_der(key, data, length, sig, n)
+	elseif alg == TLS_SIG_ECDSA_SECP384R1_SHA384 then
+		return kind == x509.X509_KEY_P384 and conn.peer_cert.pub_len == 97 and tls13_verify_ecdsa_p384_der(key, data, length, sig, n)
+	elseif alg == TLS_SIG_ED25519 then
+		return kind == x509.X509_KEY_ED25519 and n == 64 and ed25519.verify(sig, data, length, key)
+	end
+	if kind ~= x509.X509_KEY_RSA then return false end
+	local params: rsa.RsaVerifyParams
+	params.mod_n = conn.peer_cert.pub_ptr
+	params.mod_len = conn.peer_cert.pub_len
+	params.exp_e = conn.peer_cert.rsa_exp
+	params.sig = sig as u64
+	params.sig_len = n as u64
+	params.msg = data as u64
+	params.msg_len = length as u64
+	if alg == TLS_SIG_RSA_PSS_RSAE_SHA256 then return rsa.verify_pss_sha256(&params) end
+	if alg == TLS_SIG_RSA_PSS_RSAE_SHA384 then return rsa.verify_pss_sha384(&params) end
+	if alg == TLS_SIG_RSA_PSS_RSAE_SHA512 then return rsa.verify_pss_sha512(&params) end
+	return false
+end
+
+export function tls13_client_handle_cv(conn: *Tls13Conn, msg: *const u8, mlen: usize): bool
+	if mlen < 8 or (_rd_be16(msg, 6) as usize) ~= mlen - 8 then return false end
+	local data: [146]u8
+	local length = tls13_build_cv_input(&data[0], &conn.cert_hash[0], _hash_len(conn))
+	if not _verify(conn, _rd_be16(msg, 4) as u32, &data[0], length, &msg[8], mlen - 8) then return false end
+	tls13_transcript_update(conn, msg, mlen)
+	conn.state = TLS_ST_WAIT_SFIN
+	return true
+end
+
+function _send_flight(conn: *Tls13Conn, io: *Tls13Io, flight: *const u8, n: usize): bool
+	local room = _available(io)
+	if room < n then return false end
+	local out = _output(io)
+	if conn.quic_mode ~= 0 then
+		tls13_memcpy(out, flight, n)
+		io.tx_len += n as u64
+		return true
+	end
+	if room - n < 28 then return false end
+	local data = _handshake_data()
+	tls13_memcpy(out, &data.ccs[0], 6)
+	local written, ok = rec.seal(&conn.tx, TLS_CT_HANDSHAKE, flight, n, &out[6], room - 6)
+	if ok then io.tx_len += (written + 6) as u64 end
+	return ok
+end
+
+function _finished(conn: *Tls13Conn, secret: *const u8, hash: *const u8, out: *u8): bool
+	out[0] = TLS_HS_FINISHED as u8
+	_wr_be24(out, 1, _hash_len(conn) as u32)
+	return rec.finished_verify_data_cipher(conn.cipher, secret, hash, &out[4])
+end
+
+function _verify_finished(conn: *Tls13Conn, secret: *const u8, hash: *const u8, msg: *const u8, n: usize): bool
+	if n ~= _hash_len(conn) + 4 then return false end
+	local expected: [48]u8
+	defer _zero_bytes(&expected[0], 48)
+	if not rec.finished_verify_data_cipher(conn.cipher, secret, hash, &expected[0]) then return false end
+	return tls13_ct_eq(&expected[0], &msg[4], n - 4)
+end
+
+function _retire(conn: *Tls13Conn)
+	_zero_bytes(&conn.ks.early_secret[0], 48)
+	_zero_bytes(&conn.ks.hs_secret[0], 48)
+	_zero_bytes(&conn.ks.master_secret[0], 48)
+	if conn.quic_mode == 0 then
+		_zero_bytes(&conn.ks.s_hs_secret[0], 48)
+		if conn.role == TLS_ROLE_CLIENT then _zero_bytes(&conn.ks.c_hs_secret[0], 48) end
+	end
+end
+
+export function tls13_client_handle_sfin(conn: *Tls13Conn, msg: *const u8, mlen: usize, io: *Tls13Io): bool
+	local hash: [48]u8
+	local reply: [52]u8
+	defer _zero_bytes(&hash[0], 48)
+	defer _zero_bytes(&reply[0], 52)
+	tls13_transcript_digest(conn, &hash[0])
+	if not _verify_finished(conn, &conn.ks.s_hs_secret[0], &hash[0], msg, mlen) then return false end
+	tls13_transcript_update(conn, msg, mlen)
+	tls13_transcript_digest(conn, &hash[0])
+	if not rec.derive_master(&conn.ks, &hash[0]) then return false end
+	if not _finished(conn, &conn.ks.c_hs_secret[0], &hash[0], &reply[0]) then return false end
+	if not _send_flight(conn, io, &reply[0], mlen) then return false end
+	if not rec.traffic_init(&conn.rx, conn.cipher, &conn.ks.s_ap_secret[0]) then return false end
+	if not rec.traffic_init(&conn.tx, conn.cipher, &conn.ks.c_ap_secret[0]) then return false end
+	_retire(conn)
+	conn.state = TLS_ST_ESTABLISHED
+	return true
+end
+
+function _select_alpn(conn: *Tls13Conn, offered: *const u8, n: usize)
+	local cfg = conn.cfg_ptr as *const Tls13ServerCfg
+	if cfg.alpn_ptr == 0 or n < 4 or (_rd_be16(offered, 0) as usize) ~= n - 2 then return end
+	local supported = cfg.alpn_ptr as *const u8
+	local length = cfg.alpn_len as usize
+	local i: usize = 2
+	while i < n do
+		local size = offered[i] as usize
+		i += 1
+		if size > n - i then return end
+		if size > 0 and size <= (TLS_ALPN_CAP as usize) then
+			local j: usize = 0
+			while j < length do
+				local other = supported[j] as usize
+				j += 1
+				if other > length - j then return end
+				if size == other and tls13_ct_eq(&offered[i], &supported[j], size) then
+					tls13_memcpy(&conn.alpn_buf[0], &offered[i], size)
+					conn.alpn_len = size as u32
+					return
+				end
+				j += other
+			end
+		end
+		i += size
+	end
+end
+
+function _select_share(conn: *Tls13Conn, data: *const u8, n: usize): *const u8
+	local peer = 0 as *const u8
+	if n < 6 or (_rd_be16(data, 0) as usize) ~= n - 2 then return peer end
+	local pos: usize = 2
+	while pos < n do
+		if n - pos < 4 then return 0 as *const u8 end
+		local group = _rd_be16(data, pos) as u32
+		local size = _rd_be16(data, pos + 2) as usize
+		pos += 4
+		if size > n - pos then return 0 as *const u8 end
+		if (peer == 0 as *const u8 or group == TLS_GROUP_X25519) and _valid_share(group, &data[pos], size) then
+			peer = &data[pos]
+			conn.key_group = group as u16
+		end
+		pos += size
+	end
+	return peer
+end
+
+function _offers_tls13(data: *const u8, n: usize): bool
+	if n < 3 or (data[0] as usize) ~= n - 1 then return false end
+	local i: usize = 1
+	while i + 1 < n do
+		if _rd_be16(data, i) == 0x0304 then return true end
+		i += 2
+	end
+	return false
+end
+
+function _parse_client_hello(conn: *Tls13Conn, msg: *const u8, mlen: usize): *const u8
+	local missing = 0 as *const u8
+	if mlen < 44 then return missing end
+	local sid = msg[38] as usize
+	if sid > 32 or sid + 44 > mlen then return missing end
+	conn.client_sid_len = sid as u32
+	tls13_memcpy(&conn.client_sid[0], &msg[39], sid)
+	local cfg = conn.cfg_ptr as *const Tls13ServerCfg
+	local pos = sid + 41
+	local limit = pos + (_rd_be16(msg, sid + 39) as usize)
+	if limit >= mlen then return missing end
+	while pos < limit do
+		if limit - pos < 2 then return missing end
+		local suite = _rd_be16(msg, pos) as u32
+		if conn.cipher == 0 and _suite(suite) and (cfg.cipher_pref == 0 or cfg.cipher_pref == suite) then conn.cipher = suite end
+		pos += 2
+	end
+	if conn.cipher == 0 then return missing end
+	pos += 1 + (msg[pos] as usize)
+	if pos + 2 > mlen or (_rd_be16(msg, pos) as usize) ~= mlen - pos - 2 then return missing end
+	pos += 2
+	local version = false
+	local peer = missing
+	while pos < mlen do
+		if mlen - pos < 4 then return missing end
+		local kind = _rd_be16(msg, pos) as u32
+		local n = _rd_be16(msg, pos + 2) as usize
+		pos += 4
+		if n > mlen - pos then return missing end
+		if kind == TLS_EXT_SUPPORTED_VERSIONS then
+			version = _offers_tls13(&msg[pos], n)
+		elseif kind == TLS_EXT_KEY_SHARE then
+			peer = _select_share(conn, &msg[pos], n)
+		elseif kind == TLS_EXT_ALPN then
+			_select_alpn(conn, &msg[pos], n)
+		elseif kind == TLS_EXT_QUIC_TP then
+			if not _peer_parameters(conn, &msg[pos], n) then return missing end
+		end
+		pos += n
+	end
+	if not version then return missing end
+	return peer
+end
+
+function _server_hello(conn: *Tls13Conn, io: *Tls13Io): bool
+	local size = (conn.client_sid_len as usize) + 90
+	if (conn.key_group as u32) == TLS_GROUP_SECP256R1 then size += 33 end
+	local start: usize = 0
+	if conn.quic_mode == 0 then start = 5 end
+	if _available(io) < start + size + 6 then return false end
+	local out = _output(io)
+	if start ~= 0 then
+		out[0] = TLS_CT_HANDSHAKE as u8
+		_wr_be16(out, 1, 0x0303)
+		_wr_be16(out, 3, size as u16)
+	end
+	local msg = &out[start]
+	local pos = _hello(conn, msg, TLS_HS_SERVER_HELLO)
+	_wr_be16(msg, pos, conn.cipher as u16)
+	msg[pos + 2] = 0
+	_wr_be16(msg, pos + 3, (size - pos - 5) as u16)
+	_extension(msg, pos + 5, TLS_EXT_SUPPORTED_VERSIONS, 2)
+	_wr_be16(msg, pos + 9, 0x0304)
+	_share(conn, msg, pos + 11, false)
+	_hash_message(conn, msg, size)
+	io.tx_len += (start + size) as u64
+	return true
+end
+
+function _sign(conn: *Tls13Conn, cfg: *const Tls13ServerCfg, out: *u8): usize
+	local hash: [48]u8
+	local data: [146]u8
+	local n = tls13_transcript_digest(conn, &hash[0])
+	local length = tls13_build_cv_input(&data[0], &hash[0], n)
+	if cfg.priv32 == 0 then return 0 end
+	if cfg.key_type == x509.X509_KEY_ED25519 then
+		local params: ed25519.SignParams
+		params.sig = (&out[8]) as u64
+		params.msg = (&data[0]) as u64
+		params.msg_len = length as u64
+		params.seed = cfg.priv32
+		params.pub = cfg.pub_ptr
+		ed25519.sign(&params)
+		_wr_be16(out, 4, TLS_SIG_ED25519 as u16)
+		return 64
+	end
+	if cfg.key_type ~= x509.X509_KEY_P256 then return 0 end
+	_wr_be16(out, 4, TLS_SIG_ECDSA_SECP256R1_SHA256 as u16)
+	sha.hash(&data[0], length, &hash[0])
+	local nonce: [32]u8
+	local raw: [64]u8
+	defer _zero_bytes(&nonce[0], 32)
+	local attempt: u32 = 0
+	while attempt < 8 do
+		csprng.fill_bytes(&conn.rng, &nonce[0], 32)
+		if p256.sign_k(&raw[0], &hash[0], cfg.priv32 as *const u8, &nonce[0]) then
+			return tls13_encode_ecdsa_der(&raw[0], &out[8])
+		end
+		attempt += 1
+	end
+	return 0
+end
+
+function _certificate(out: *u8, der: u64, length: usize): usize
+	_wr_be24(out, 0, length as u32)
+	tls13_memcpy(&out[3], der as *const u8, length)
+	_wr_be16(out, length + 3, 0)
+	return length + 5
+end
+
+function _server_flight(conn: *Tls13Conn, io: *Tls13Io): bool
+	local cfg = conn.cfg_ptr as *const Tls13ServerCfg
+	local out = &conn.rx_tmp[0]
+	out[0] = TLS_HS_ENCRYPTED_EXTENSIONS as u8
+	local pos: usize = 6
+	local protocol = conn.alpn_len as usize
+	if protocol > 0 then
+		_extension(out, pos, TLS_EXT_ALPN, protocol + 3)
+		_wr_be16(out, pos + 4, (protocol + 1) as u16)
+		out[pos + 6] = protocol as u8
+		tls13_memcpy(&out[pos + 7], &conn.alpn_buf[0], protocol)
+		pos += protocol + 7
+	end
+	pos = _parameters(out, pos, cfg.quic_tp_ptr, cfg.quic_tp_len)
+	_wr_be16(out, 4, (pos - 6) as u16)
+	_hash_message(conn, out, pos)
+
+	local leaf = cfg.cert_len as usize
+	local extra = cfg.extra_cert_len as usize
+	if leaf > 15000 or extra > 15000 or (extra > 0 and cfg.extra_cert_der == 0) then return false end
+	local list = leaf + 5
+	if extra > 0 then list += extra + 5 end
+	if pos + list + 8 > 15000 then return false end
+	local cert = &out[pos]
+	cert[0] = TLS_HS_CERTIFICATE as u8
+	cert[4] = 0
+	_wr_be24(cert, 5, list as u32)
+	local used = _certificate(&cert[8], cfg.cert_der, leaf)
+	if extra > 0 then _certificate(&cert[8 + used], cfg.extra_cert_der, extra) end
+	_hash_message(conn, cert, list + 8)
+	pos += list + 8
+
+	local cv = &out[pos]
+	local sig = _sign(conn, cfg, cv)
+	if sig == 0 then return false end
+	cv[0] = TLS_HS_CERTIFICATE_VERIFY as u8
+	_wr_be16(cv, 6, sig as u16)
+	_hash_message(conn, cv, sig + 8)
+	pos += sig + 8
+	local hash: [48]u8
+	defer _zero_bytes(&hash[0], 48)
+	local n = tls13_transcript_digest(conn, &hash[0])
+	if not _finished(conn, &conn.ks.s_hs_secret[0], &hash[0], &out[pos]) then return false end
+	tls13_transcript_update(conn, &out[pos], n + 4)
+	if not _send_flight(conn, io, out, pos + n + 4) then return false end
+	tls13_transcript_digest(conn, &conn.cert_hash[0])
+	if not rec.derive_master(&conn.ks, &conn.cert_hash[0]) then return false end
+	if not rec.traffic_init(&conn.tx, conn.cipher, &conn.ks.s_ap_secret[0]) then return false end
+	_retire(conn)
+	conn.state = TLS_ST_WAIT_CFIN
+	return true
+end
+
+export function tls13_server_handle_ch(conn: *Tls13Conn, msg: *const u8, mlen: usize, io: *Tls13Io): bool
+	local peer = _parse_client_hello(conn, msg, mlen)
+	if peer == 0 as *const u8 then return false end
+	tls13_transcript_update(conn, msg, mlen)
+	if (conn.key_group as u32) == TLS_GROUP_SECP256R1 and not _keypair(conn, TLS_GROUP_SECP256R1) then return false end
+	local shared: [32]u8
+	defer _zero_bytes(&shared[0], 32)
+	if not _exchange(conn, peer, &shared[0]) then return false end
+	if not _server_hello(conn, io) or not _handshake_keys(conn, &shared[0]) then return false end
+	return _server_flight(conn, io)
+end
+
+export function tls13_server_handle_cfin(conn: *Tls13Conn, msg: *const u8, mlen: usize): bool
+	if not _verify_finished(conn, &conn.ks.c_hs_secret[0], &conn.cert_hash[0], msg, mlen) then return false end
+	if not rec.traffic_init(&conn.rx, conn.cipher, &conn.ks.c_ap_secret[0]) then return false end
+	if conn.quic_mode == 0 then _zero_bytes(&conn.ks.c_hs_secret[0], 48) end
+	conn.state = TLS_ST_ESTABLISHED
+	return true
+end
+
+export function write_app(conn: *Tls13Conn, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool)
+	if conn.state ~= TLS_ST_ESTABLISHED then return 0, false end
+	local n, ok = rec.seal(&conn.tx, TLS_CT_APPDATA, pt, pt_len, rec_out, rec_cap)
+	return n, ok
+end
+
+export function close_notify(conn: *Tls13Conn, rec_out: *u8, rec_cap: usize): (usize, bool)
+	local alert: [2]u8
+	alert[0] = TLS_ALERT_WARNING as u8
+	alert[1] = TLS_ALERT_CLOSE_NOTIFY as u8
+	local n, ok = rec.seal(&conn.tx, TLS_CT_ALERT, &alert[0], 2, rec_out, rec_cap)
+	return n, ok
+end
+
+export function read_pending(conn: *Tls13Conn, out: *u8, cap: usize): usize
+	requires no_uadd_ovf(conn, 188)
+	requires no_uadd_ovf(out, cap)
+	reads conn, 188
+	writes conn, 188
+	writes out, cap
+	ensures result <= old(cap)
+	local n = conn.app_rem as usize
+	if n > cap then n = cap end
+	if n == 0 then return 0 end
+	tls13_memcpy(out, &conn.rx_tmp[conn.app_off], n)
+	conn.app_rem -= n as u32
+	conn.app_off += n as u32
+	if conn.app_rem == 0 then conn.app_off = 0 end
+	return n
+end
+
+export function send_key_update(conn: *Tls13Conn, req_update: u32, rec_out: *u8, rec_cap: usize): (usize, bool)
+	if conn.state ~= TLS_ST_ESTABLISHED or req_update > 1 then return 0, false end
+	local msg: [5]u8
+	msg[0] = TLS_HS_KEY_UPDATE as u8
+	_wr_be24(&msg[0], 1, 1)
+	msg[4] = req_update as u8
+	local n, ok = rec.seal(&conn.tx, TLS_CT_HANDSHAKE, &msg[0], 5, rec_out, rec_cap)
+	if not ok then return 0, false end
+	return n, rec.traffic_update_key(&conn.tx)
+end
+
+export function get_alpn(conn: *const Tls13Conn, out_buf: *u8, out_cap: usize): usize
+	local n = conn.alpn_len as usize
+	if out_buf == 0 as *u8 or out_cap < n then return 0 end
+	tls13_memcpy(out_buf, &conn.alpn_buf[0], n)
+	return n
+end
+
+export function get_peer_quic_tp(conn: *const Tls13Conn, out: *u8, cap: usize): usize
+	local n = conn.peer_quic_tp_len as usize
+	if out == 0 as *u8 or cap < n then return 0 end
+	tls13_memcpy(out, &conn.peer_quic_tp[0], n)
+	return n
+end
+
+export function get_quic_secrets(conn: *const Tls13Conn, out: *Tls13QuicSecrets): bool
+	if conn == 0 as *const Tls13Conn or out == 0 as *Tls13QuicSecrets or conn.cipher == 0 then return false end
+	out.cipher = conn.cipher
+	out.secret_len = 32
+	if conn.cipher == TLS_AES_256_GCM_SHA384 then out.secret_len = 48 end
+	tls13_memcpy(&out.c_hs_secret[0], &conn.ks.c_hs_secret[0], 192)
+	return true
+end
+
+export function tls13_dispatch_hs_msg(conn: *Tls13Conn, msg: *const u8, mlen: usize, io: *Tls13Io): bool
+	if mlen < 4 then return false end
+	local kind = msg[0] as u32
+	match conn.state
+		when TLS_ST_WAIT_SH then return kind == TLS_HS_SERVER_HELLO and tls13_client_handle_sh(conn, msg, mlen, io)
+		when TLS_ST_WAIT_EE then return kind == TLS_HS_ENCRYPTED_EXTENSIONS and tls13_client_handle_ee(conn, msg, mlen)
+		when TLS_ST_WAIT_CERT then return kind == TLS_HS_CERTIFICATE and tls13_client_handle_cert(conn, msg, mlen)
+		when TLS_ST_WAIT_CV then return kind == TLS_HS_CERTIFICATE_VERIFY and tls13_client_handle_cv(conn, msg, mlen)
+		when TLS_ST_WAIT_SFIN then return kind == TLS_HS_FINISHED and tls13_client_handle_sfin(conn, msg, mlen, io)
+		when TLS_ST_WAIT_CH then return kind == TLS_HS_CLIENT_HELLO and tls13_server_handle_ch(conn, msg, mlen, io)
+		when TLS_ST_WAIT_CFIN then return kind == TLS_HS_FINISHED and tls13_server_handle_cfin(conn, msg, mlen)
+		when TLS_ST_ESTABLISHED then
+			if kind == TLS_HS_NEW_SESSION_TICKET then return true end
+			if kind ~= TLS_HS_KEY_UPDATE or mlen ~= 5 or msg[4] > 1 then return false end
+			if not rec.traffic_update_key(&conn.rx) then return false end
+			if msg[4] == 0 then return true end
+			local n, ok = send_key_update(conn, 0, _output(io), _available(io))
+			if ok then io.tx_len += n as u64 end
+			return ok
+		else return false
+	end
+end
+
+function _fail(conn: *Tls13Conn): i64
+	conn.state = TLS_ST_ERROR
+	return TLS_ERR
+end
+
+// TLS records and QUIC CRYPTO frames share reassembly, but never span a key change.
+function _handshake(conn: *Tls13Conn, bytes: *const u8, n: usize, io: *Tls13Io): i64
+	local used = conn.hs_buf_len as usize
+	if used > (TLS_HS_BUF_CAP as usize) or n > (TLS_HS_BUF_CAP as usize) - used then return _fail(conn) end
+	local msg = &conn.hs_buf[0]
+	tls13_memcpy(&msg[used], bytes, n)
+	used += n
+	conn.hs_buf_len = used as u32
+	while used >= 4 do
+		local size = (_rd_be24(msg, 1) as usize) + 4
+		if size > used then break end
+		local state = conn.state
+		local kind = msg[0] as u32
+		if not tls13_dispatch_hs_msg(conn, msg, size, io) then return _fail(conn) end
+		used -= size
+		conn.hs_buf_len = used as u32
+		if used > 0 then
+			if state == TLS_ST_WAIT_SH or state == TLS_ST_WAIT_CH or state == TLS_ST_WAIT_SFIN or state == TLS_ST_WAIT_CFIN or kind == TLS_HS_KEY_UPDATE then return _fail(conn) end
+			tls13_memcpy(msg, &msg[size], used)
+		end
+	end
+	if conn.state == TLS_ST_ERROR then return TLS_ERR end
+	if conn.state == TLS_ST_ESTABLISHED then return TLS_ESTABLISHED end
+	return TLS_OK
+end
+
+export function feed_record(conn: *Tls13Conn, rec_buf: *const u8, rec_len: usize, io: *Tls13Io): i64
+	if rec_len < 5 or (_rd_be16(rec_buf, 3) as usize) ~= rec_len - 5 then return _fail(conn) end
+	local kind = rec_buf[0] as u32
+	local legacy = rec_buf[1] == 3 and rec_buf[2] >= 1 and rec_buf[2] <= 3
+	if kind == TLS_CT_CHANGE_CIPHER_SPEC then
+		local state = conn.state
+		if (state < TLS_ST_WAIT_SH or state > TLS_ST_WAIT_SFIN) and state ~= TLS_ST_WAIT_CFIN then return _fail(conn) end
+		if not legacy or rec_len ~= 6 or rec_buf[5] ~= 1 or conn.ccs_count >= 2 then return _fail(conn) end
+		conn.ccs_count += 1
+		return TLS_OK
+	end
+	if conn.rx.active == 0 and not legacy then return _fail(conn) end
+	if kind == TLS_CT_ALERT then
+		if rec_len == 7 then conn.last_alert = _rd_be16(rec_buf, 5) as u32 end
+		return _fail(conn)
+	end
+	if conn.rx.active == 0 then
+		if kind ~= TLS_CT_HANDSHAKE then return _fail(conn) end
+		return _handshake(conn, &rec_buf[5], rec_len - 5, io)
+	end
+	if kind ~= TLS_CT_APPDATA or conn.app_rem ~= 0 then return _fail(conn) end
+	local inner: u8 = 0
+	local data = &conn.rx_tmp[0]
+	local n, ok = rec.open(&conn.rx, rec_buf, rec_len, data, TLS_RX_TMP_CAP as usize, &inner)
+	if not ok then return _fail(conn) end
+	kind = inner as u32
+	if kind == TLS_CT_HANDSHAKE then return _handshake(conn, data, n, io) end
+	if kind == TLS_CT_ALERT and n == 2 then
+		conn.last_alert = _rd_be16(data, 0) as u32
+		if (data[0] as u32) == TLS_ALERT_WARNING and (data[1] as u32) == TLS_ALERT_CLOSE_NOTIFY then
+			conn.peer_closed = 1
+			conn.state = TLS_ST_CLOSED
+			return TLS_CLOSED
+		end
+	end
+	if kind ~= TLS_CT_APPDATA or conn.state ~= TLS_ST_ESTABLISHED or io.app_len > io.app_cap then return _fail(conn) end
+	conn.app_off = 0
+	conn.app_rem = n as u32
+	local copied = read_pending(conn, (io.app_buf + io.app_len) as *u8, (io.app_cap - io.app_len) as usize)
+	io.app_len += copied as u64
+	return TLS_ESTABLISHED
+end
+
+export function feed_hs_raw(conn: *Tls13Conn, level: u32, hs_bytes: *const u8, len: usize, io: *Tls13Io): i64
+	if conn == 0 as *Tls13Conn or io == 0 as *Tls13Io then return TLS_ERR end
+	local state = conn.state
+	if state ~= TLS_ST_INIT and state ~= TLS_ST_WAIT_CH and conn.quic_mode == 0 then return _fail(conn) end
+	conn.quic_mode = 1
+	if conn.role == TLS_ROLE_CLIENT and state == TLS_ST_INIT and len == 0 and level == TLS_QUIC_LEVEL_INITIAL then
+		conn.client_sid_len = 0
+		if not _send_hello(conn, io) then return _fail(conn) end
+		conn.state = TLS_ST_WAIT_SH
+		return TLS_OK
+	end
+	if len == 0 then return _fail(conn) end
+	if state == TLS_ST_WAIT_CH or state == TLS_ST_WAIT_SH then
+		if level ~= TLS_QUIC_LEVEL_INITIAL then return _fail(conn) end
+	elseif (state >= TLS_ST_WAIT_EE and state <= TLS_ST_WAIT_SFIN) or state == TLS_ST_WAIT_CFIN then
+		if level ~= TLS_QUIC_LEVEL_HANDSHAKE then return _fail(conn) end
+	elseif state ~= TLS_ST_ESTABLISHED or level ~= TLS_QUIC_LEVEL_APP then
+		return _fail(conn)
+	end
+	return _handshake(conn, hs_bytes, len, io)
+end
+
+end
+asm [=[
+end
+]=]

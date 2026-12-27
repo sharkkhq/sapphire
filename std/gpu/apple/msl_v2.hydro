@@ -1,0 +1,1386 @@
+// std/gpu/apple/msl_v2.hydro — Layer 1: Unbounded Bindless Metal 3.1 (ShaderIr2) Lowering Backend
+// Dependencies: Layer 1 (std/gpu/shader_ir.asm). 0 bytes on import, 6-ABI pin-safe.
+
+module_version 1, 0, 0
+
+import "std/gpu/shader_ir.asm" as shir
+
+export struct MslBuf2
+	out: u64 // +0 u8* output buffer
+	pos: u64 // +8 current write offset
+	cap: u64 // +16 max capacity (reserves 1 byte for trailing NUL)
+	ovf: u64 // +24 non-zero if overflow occurred
+	stage: u32 // +32 SH_STAGE_COMPUTE(0) / VERTEX(1) / FRAGMENT(2)
+	local_x: u32 // +36 workgroup local_x
+	num_mrts: u32 // +40 active MRT count (unbounded)
+	flags: u32 // +44 bit 0: has_bindless
+	mrt_fmts: u64 // +48 4-bit format per MRT (0..15)
+	atomic_mask: u64 // +56 bitmask for buffers 0..63 used by atomic ops
+end
+
+// The public ABI emits text alone. Keep the NUL-terminated MSL fragments
+// in that region and check each field offset against the literal bytes.
+struct _Fragments
+	s_0x: [3]u8
+	s_r_open: [3]u8
+	s_as_f: [16]u8
+	s_as_i: [14]u8
+	s_op_lt: [2]u8
+	s_op_le: [3]u8
+	s_op_gt: [2]u8
+	s_op_ge: [3]u8
+	s_op_eq: [3]u8
+	s_op_ne: [3]u8
+	s_mrt_u32: [9]u8
+	s_mrt_f4: [11]u8
+	s_mrt_col: [10]u8
+	s_mrt_end: [6]u8
+	s_fs_oc: [5]u8
+	s_semi_nl: [3]u8
+	s_fs_f4: [9]u8
+	s_rp_semi: [4]u8
+	s_discard: [21]u8
+	s_vs_ret: [533]u8
+	s_fs_ret0: [18]u8
+	s_fs_ret1: [12]u8
+	s_ret: [9]u8
+	s_eq_u: [4]u8
+	s_rb_semi: [4]u8
+	s_lid_x: [8]u8
+	s_lid_y: [8]u8
+	s_lid_z: [8]u8
+	s_wg_x: [9]u8
+	s_wg_y: [9]u8
+	s_wg_z: [9]u8
+	s_gid_x: [8]u8
+	s_gid_y: [8]u8
+	s_gid_z: [8]u8
+	s_iid: [6]u8
+	s_pid: [6]u8
+	s_vb_pre: [22]u8
+	s_shl: [3]u8
+	s_shr: [3]u8
+	s_atst_pre: [27]u8
+	s_atmid: [6]u8
+	s_atend: [25]u8
+	s_buf: [4]u8
+	s_shr2_eq: [6]u8
+	s_atld_pre: [27]u8
+	s_atld_end: [29]u8
+	s_eq_buf: [5]u8
+	s_shr2_rb: [7]u8
+	s_eq_asu: [16]u8
+	s_eq_fmin: [20]u8
+	s_eq_fmax: [20]u8
+	s_rp2_semi: [5]u8
+	s_eq_fma: [20]u8
+	s_eq_fnma: [21]u8
+	s_eq_fneg: [17]u8
+	s_eq_fabs: [20]u8
+	s_eq_frcp: [21]u8
+	s_eq_frsq: [22]u8
+	s_eq_fsqrt: [21]u8
+	s_eq_ffloor: [22]u8
+	s_eq_fsin: [20]u8
+	s_eq_fcos: [20]u8
+	s_eq_fexp2: [21]u8
+	s_eq_flog2: [21]u8
+	s_eq_ffract: [22]u8
+	s_eq_fsint: [27]u8
+	s_eq_fcost: [27]u8
+	s_u2f: [22]u8
+	s_f2u: [7]u8
+	s_s2f: [35]u8
+	s_rp3_semi: [6]u8
+	s_f2s: [20]u8
+	s_if_open: [4]u8
+	s_rp_lb: [4]u8
+	s_else: [8]u8
+	s_while_bg: [10]u8
+	s_if_not: [6]u8
+	s_brk: [10]u8
+	s_eq_lds: [6]u8
+	s_lds: [5]u8
+	s_bar: [72]u8
+	s_atadd: [32]u8
+	s_eq_lp: [3]u8
+	s_ne0_q: [6]u8
+	s_f16_pre: [37]u8
+	s_f16_lo: [8]u8
+	s_f16_hi: [8]u8
+	s_pack16: [22]u8
+	s_cmp_end: [10]u8
+	s_rb_nl: [3]u8
+	s_eq_dfdx: [21]u8
+	s_eq_dfdy: [21]u8
+	s_dd_pre: [11]u8
+	s_ddx_mid: [42]u8
+	s_ddy_mid: [36]u8
+	s_ddx_end: [46]u8
+	s_ddy_end: [46]u8
+	s_bary_pre: [20]u8
+	s_comp_x: [6]u8
+	s_comp_y: [6]u8
+	s_comp_z: [6]u8
+	s_comp_w: [6]u8
+	s_btex_pre: [22]u8
+	s_btex_m1: [21]u8
+	s_btex_m2: [10]u8
+	s_tex_pre: [15]u8
+	s_tex_m1: [13]u8
+	s_tex_m2: [9]u8
+	s_tex_fs: [4]u8
+	s_tex_lod0: [16]u8
+	s_tex_rx: [22]u8
+	s_tex_ry: [22]u8
+	s_tex_rz: [22]u8
+	s_tex_rw: [24]u8
+	s_atf_pre: [28]u8
+	s_atf_mid: [145]u8
+	s_atf_end: [48]u8
+	s_atf_fin: [7]u8
+	s_cas_pre: [10]u8
+	s_cas_m1: [62]u8
+	s_cas_m2: [10]u8
+	s_cas_m3: [55]u8
+	s_cas_fin: [7]u8
+	s_bfe_pre: [4]u8
+	s_bfe_mid: [3]u8
+	s_unp_pre: [23]u8
+	s_unp_end: [26]u8
+	s_pk4_pre: [32]u8
+	s_fsat_pre: [25]u8
+	s_ashr_pre: [29]u8
+	s_ashr_mid: [4]u8
+	s_eq_umin: [6]u8
+	s_eq_umax: [6]u8
+	s_eq_smin: [33]u8
+	s_eq_smax: [33]u8
+	s_smin_mid: [16]u8
+	s_eq_pc: [5]u8
+	s_plus_lp: [3]u8
+	s_shr2_rp: [5]u8
+	s_eq_hbuf: [12]u8
+	s_rblb: [3]u8
+	s_hbuf: [11]u8
+	s_bat_sub: [60]u8
+	s_bat_and: [60]u8
+	s_bat_or: [59]u8
+	s_bat_xor: [60]u8
+	s_bat_min: [60]u8
+	s_bat_max: [60]u8
+	s_bat_xchg: [59]u8
+	s_bat_add: [60]u8
+	s_bcas_m1: [90]u8
+	s_eq_bda: [28]u8
+	s_bda_m1: [14]u8
+	s_bda_m2: [3]u8
+	s_st_bda: [27]u8
+	s_bda_eq: [4]u8
+	s_hdr_inc: [48]u8
+	s_heap_struct: [106]u8
+	s_hdr_vs0: [183]u8
+	s_hdr_fs0: [169]u8
+	s_hdr_fs1: [73]u8
+	s_hdr_cs0: [28]u8
+	s_p_heap: [81]u8
+	s_p_abuf: [26]u8
+	s_p_buf: [19]u8
+	s_p_bmid: [11]u8
+	s_p_bend: [6]u8
+	s_p_unif0: [29]u8
+	s_p_vb0: [34]u8
+	s_p_vb1: [46]u8
+	s_p_tex0: [23]u8
+	s_p_tex1: [12]u8
+	s_p_tex2: [18]u8
+	s_p_tex3: [12]u8
+	s_hdr_vs1: [54]u8
+	s_hdr_fs2: [31]u8
+	s_hdr_cs1: [138]u8
+	s_rdecl: [8]u8
+	s_rdecl_z: [7]u8
+	s_lx_decl: [18]u8
+	s_lx_end: [3]u8
+	s_lds_decl: [22]u8
+	s_rdecl_end: [4]u8
+	s_footer: [3]u8
+end
+
+asm [=[
+if_abi none
+else
+]=]
+region text, align=4
+
+inline function _fragments(): *const _Fragments
+	local pool: *const _Fragments = nil
+	asm portable (out(base = pool @ abi.ret0), clobber()) [=[
+		addr.near @base, _msl_fragments
+	]=]
+	return pool
+end
+
+export function _v2_put_ch(m: *MslBuf2, value: u8)
+	if m.pos >= m.cap then
+		m.ovf = 1
+		return
+	end
+	local out = m.out as *u8
+	out[m.pos] = value
+	m.pos += 1
+end
+
+export function _v2_put_cstr(m: *MslBuf2, text: *const u8)
+	local out = m.out as *u8
+	local pos = m.pos
+	local i: usize = 0
+	while text[i] ~= 0 do
+		if pos >= m.cap then
+			m.ovf = 1
+			return
+		end
+		out[pos] = text[i]
+		pos += 1
+		i += 1
+	end
+	m.pos = pos
+end
+
+export function _v2_put_u32(m: *MslBuf2, value: u32)
+	local digits: [11]u8
+	digits[10] = 0
+	local i: usize = 10
+	while true do
+		i -= 1
+		digits[i] = (48 + (value % 10)) as u8
+		value = value / 10
+		if value == 0 then break end
+	end
+	_v2_put_cstr(m, &digits[i])
+end
+
+export function _v2_put_hex32(m: *MslBuf2, value: u32)
+	local pool = _fragments()
+	_v2_put_cstr(m, &pool.s_0x[0])
+	local i: u32 = 0
+	while i < 8 do
+		local digit = value >> 28
+		if digit < 10 then _v2_put_ch(m, (digit + 48) as u8)
+		else _v2_put_ch(m, (digit + 87) as u8) end
+		value = value << 4
+		i += 1
+	end
+	_v2_put_ch(m, 'u')
+end
+
+export function _v2_put_reg(m: *MslBuf2, index: u32)
+	local pool = _fragments()
+	_v2_put_cstr(m, &pool.s_r_open[0])
+	_v2_put_u32(m, index)
+	_v2_put_ch(m, ']')
+end
+
+export function _v2_put_freg(m: *MslBuf2, index: u32)
+	local pool = _fragments()
+	_v2_put_cstr(m, &pool.s_as_f[0])
+	_v2_put_reg(m, index)
+	_v2_put_ch(m, ')')
+end
+
+export function _v2_put_fimm(m: *MslBuf2, value: u32)
+	local pool = _fragments()
+	_v2_put_cstr(m, &pool.s_as_f[0])
+	_v2_put_hex32(m, value)
+	_v2_put_ch(m, ')')
+end
+
+function _operand(m: *MslBuf2, reg: u32, kind: u32)
+	local pool = _fragments()
+	if kind == shir.SH_CMPTYPE_F32 then
+		_v2_put_freg(m, reg)
+	elseif kind == shir.SH_CMPTYPE_S32 then
+		_v2_put_cstr(m, &pool.s_as_i[0])
+		_v2_put_reg(m, reg)
+		_v2_put_ch(m, ')')
+	else
+		_v2_put_reg(m, reg)
+	end
+end
+
+export function _v2_put_cmp(m: *MslBuf2, left: u32, right: u32, imm: u32)
+	local pool = _fragments()
+	local kind = (imm >> 8) & 255
+	_operand(m, left, kind)
+	match imm & 255
+		when shir.SH_CMP_LT then _v2_put_cstr(m, &pool.s_op_lt[0])
+		when shir.SH_CMP_LE then _v2_put_cstr(m, &pool.s_op_le[0])
+		when shir.SH_CMP_GT then _v2_put_cstr(m, &pool.s_op_gt[0])
+		when shir.SH_CMP_GE then _v2_put_cstr(m, &pool.s_op_ge[0])
+		when shir.SH_CMP_EQ then _v2_put_cstr(m, &pool.s_op_eq[0])
+		else _v2_put_cstr(m, &pool.s_op_ne[0])
+	end
+	_operand(m, right, kind)
+end
+
+function _atomic(m: *MslBuf2, index: u32): bool
+	return index < 64 and ((m.atomic_mask >> (index as u64)) & 1) ~= 0
+end
+
+function _targets(m: *MslBuf2, declare: bool)
+	local pool = _fragments()
+	local count = m.num_mrts
+	if count == 0 then count = 1 end
+	local i: u32 = 0
+	while i < count do
+		local format: u32 = shir.SH_MRT_FMT_RGBA_F16
+		if i < 16 then format = ((m.mrt_fmts >> ((i * 4) as u64)) & 15) as u32 end
+		if declare then
+			if format == shir.SH_MRT_FMT_R32U then _v2_put_cstr(m, &pool.s_mrt_u32[0])
+			else _v2_put_cstr(m, &pool.s_mrt_f4[0]) end
+			_v2_put_u32(m, i)
+			_v2_put_cstr(m, &pool.s_mrt_col[0])
+			_v2_put_u32(m, i)
+			_v2_put_cstr(m, &pool.s_mrt_end[0])
+		else
+			_v2_put_cstr(m, &pool.s_fs_oc[0])
+			_v2_put_u32(m, i)
+			if format == shir.SH_MRT_FMT_R32U then
+				_v2_put_ch(m, '=')
+				_v2_put_reg(m, i * 4)
+				_v2_put_cstr(m, &pool.s_semi_nl[0])
+			else
+				_v2_put_cstr(m, &pool.s_fs_f4[0])
+				_float4(m, i * 4)
+				_v2_put_cstr(m, &pool.s_rp_semi[0])
+			end
+		end
+		i += 1
+	end
+end
+
+function _float4(m: *MslBuf2, base: u32)
+	_v2_put_freg(m, base)
+	_v2_put_ch(m, ',')
+	_v2_put_freg(m, base + 1)
+	_v2_put_ch(m, ',')
+	_v2_put_freg(m, base + 2)
+	_v2_put_ch(m, ',')
+	_v2_put_freg(m, base + 3)
+end
+
+export function _v2_lower_op(m: *MslBuf2, instruction: *const shir.ShaderIrOp2): i64
+	local pool = _fragments()
+	local op = instruction.op as u32
+	local dst = instruction.dst as u32
+	local left = instruction.src0 as u32
+	local right = instruction.src1 as u32
+	local imm = instruction.imm32
+	match op
+		when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then return 0
+		when shir.SH_OP_DISCARD then
+			if m.stage ~= shir.SH_STAGE_FRAGMENT then return -1 end
+			_v2_put_cstr(m, &pool.s_discard[0])
+		when shir.SH_OP_END then
+			if m.stage == shir.SH_STAGE_VERTEX then
+				_v2_put_cstr(m, &pool.s_vs_ret[0])
+			elseif m.stage == shir.SH_STAGE_FRAGMENT then
+				_v2_put_cstr(m, &pool.s_fs_ret0[0])
+				_targets(m, false)
+				_v2_put_cstr(m, &pool.s_fs_ret1[0])
+			else
+				_v2_put_cstr(m, &pool.s_ret[0])
+			end
+		when shir.SH_OP_MOV_IMM then
+			_v2_put_reg(m, dst)
+			_v2_put_ch(m, '=')
+			_v2_put_hex32(m, imm)
+			_v2_put_cstr(m, &pool.s_semi_nl[0])
+		when shir.SH_OP_MOV_UNIFORM then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_u[0])
+			_v2_put_u32(m, left)
+			_v2_put_cstr(m, &pool.s_rb_semi[0])
+		when shir.SH_OP_MOV_SYS then
+			_v2_put_reg(m, dst)
+			_v2_put_ch(m, '=')
+			match left
+				when shir.SH_SYS_LOCAL_ID_X then _v2_put_cstr(m, &pool.s_lid_x[0])
+				when shir.SH_SYS_LOCAL_ID_Y then _v2_put_cstr(m, &pool.s_lid_y[0])
+				when shir.SH_SYS_LOCAL_ID_Z then _v2_put_cstr(m, &pool.s_lid_z[0])
+				when shir.SH_SYS_WG_ID_X then _v2_put_cstr(m, &pool.s_wg_x[0])
+				when shir.SH_SYS_WG_ID_Y then _v2_put_cstr(m, &pool.s_wg_y[0])
+				when shir.SH_SYS_WG_ID_Z then _v2_put_cstr(m, &pool.s_wg_z[0])
+				when shir.SH_SYS_GLOBAL_ID_X then _v2_put_cstr(m, &pool.s_gid_x[0])
+				when shir.SH_SYS_GLOBAL_ID_Y then _v2_put_cstr(m, &pool.s_gid_y[0])
+				when shir.SH_SYS_GLOBAL_ID_Z then _v2_put_cstr(m, &pool.s_gid_z[0])
+				when shir.SH_SYS_INSTANCE_ID then _v2_put_cstr(m, &pool.s_iid[0])
+				when shir.SH_SYS_PRIM_ID then _v2_put_cstr(m, &pool.s_pid[0])
+				else
+					if left < shir.SH_SYS_IN_POS_X or left > shir.SH_SYS_IN_UV_W then return -1 end
+					_v2_put_cstr(m, &pool.s_vb_pre[0])
+					_v2_put_u32(m, left - shir.SH_SYS_IN_POS_X)
+					_v2_put_cstr(m, &pool.s_rb_semi[0])
+			end
+		when shir.SH_OP_MOV_REG then
+			_v2_put_reg(m, dst)
+			_v2_put_ch(m, '=')
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_semi_nl[0])
+		when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32 then
+			_v2_put_reg(m, dst)
+			_v2_put_ch(m, '=')
+			_v2_put_reg(m, left)
+			match op
+				when shir.SH_OP_ADD_U32 then _v2_put_ch(m, '+')
+				when shir.SH_OP_SUB_U32 then _v2_put_ch(m, '-')
+				when shir.SH_OP_MUL_U32 then _v2_put_ch(m, '*')
+				when shir.SH_OP_AND_U32 then _v2_put_ch(m, '&')
+				when shir.SH_OP_OR_U32 then _v2_put_ch(m, '|')
+				else _v2_put_ch(m, '^')
+			end
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_semi_nl[0])
+		when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM then
+			_v2_put_reg(m, dst)
+			_v2_put_ch(m, '=')
+			_v2_put_reg(m, left)
+			if op == shir.SH_OP_SHL_U32_IMM or op == shir.SH_OP_SHR_U32_IMM then
+				if op == shir.SH_OP_SHL_U32_IMM then _v2_put_cstr(m, &pool.s_shl[0]) else _v2_put_cstr(m, &pool.s_shr[0]) end
+				_v2_put_u32(m, imm & 31)
+			else
+				match op
+					when shir.SH_OP_ADD_U32_IMM then _v2_put_ch(m, '+')
+					when shir.SH_OP_AND_U32_IMM then _v2_put_ch(m, '&')
+					else _v2_put_ch(m, '|')
+				end
+				_v2_put_hex32(m, imm)
+			end
+			_v2_put_cstr(m, &pool.s_semi_nl[0])
+		when shir.SH_OP_STORE_U32 then
+			if _atomic(m, dst) then
+				_v2_put_cstr(m, &pool.s_atst_pre[0])
+				_v2_put_u32(m, dst)
+				_v2_put_ch(m, '[')
+				_v2_put_reg(m, left)
+				_v2_put_cstr(m, &pool.s_atmid[0])
+				_v2_put_reg(m, right)
+				_v2_put_cstr(m, &pool.s_atend[0])
+			else
+				_v2_put_cstr(m, &pool.s_buf[0])
+				_v2_put_u32(m, dst)
+				_v2_put_ch(m, '[')
+				_v2_put_reg(m, left)
+				_v2_put_cstr(m, &pool.s_shr2_eq[0])
+				_v2_put_reg(m, right)
+				_v2_put_cstr(m, &pool.s_semi_nl[0])
+			end
+		when shir.SH_OP_LOAD_U32 then
+			_v2_put_reg(m, dst)
+			if _atomic(m, left) then
+				_v2_put_cstr(m, &pool.s_atld_pre[0])
+				_v2_put_u32(m, left)
+				_v2_put_ch(m, '[')
+				_v2_put_reg(m, right)
+				_v2_put_cstr(m, &pool.s_atld_end[0])
+			else
+				_v2_put_cstr(m, &pool.s_eq_buf[0])
+				_v2_put_u32(m, left)
+				_v2_put_ch(m, '[')
+				_v2_put_reg(m, right)
+				_v2_put_cstr(m, &pool.s_shr2_rb[0])
+			end
+		when shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_asu[0])
+			_v2_put_freg(m, left)
+			match op
+				when shir.SH_OP_FADD, shir.SH_OP_FADD_IMM then _v2_put_ch(m, '+')
+				when shir.SH_OP_FSUB, shir.SH_OP_FSUB_IMM then _v2_put_ch(m, '-')
+				else _v2_put_ch(m, '*')
+			end
+			if op == shir.SH_OP_FADD or op == shir.SH_OP_FSUB or op == shir.SH_OP_FMUL then
+				_v2_put_freg(m, right)
+			else
+				_v2_put_fimm(m, imm)
+			end
+			_v2_put_cstr(m, &pool.s_rp_semi[0])
+		when shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM then
+			_v2_put_reg(m, dst)
+			if op == shir.SH_OP_FMIN or op == shir.SH_OP_FMIN_IMM then _v2_put_cstr(m, &pool.s_eq_fmin[0]) else _v2_put_cstr(m, &pool.s_eq_fmax[0]) end
+			_v2_put_freg(m, left)
+			_v2_put_ch(m, ',')
+			if op == shir.SH_OP_FMIN or op == shir.SH_OP_FMAX then _v2_put_freg(m, right) else _v2_put_fimm(m, imm) end
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_FMA, shir.SH_OP_FNMA then
+			_v2_put_reg(m, dst)
+			if op == shir.SH_OP_FMA then _v2_put_cstr(m, &pool.s_eq_fma[0]) else _v2_put_cstr(m, &pool.s_eq_fnma[0]) end
+			_v2_put_freg(m, left)
+			_v2_put_ch(m, ',')
+			_v2_put_freg(m, right)
+			_v2_put_ch(m, ',')
+			_v2_put_freg(m, imm)
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN then
+			_v2_put_reg(m, dst)
+			match op
+				when shir.SH_OP_FNEG then _v2_put_cstr(m, &pool.s_eq_fneg[0])
+				when shir.SH_OP_FABS then _v2_put_cstr(m, &pool.s_eq_fabs[0])
+				when shir.SH_OP_FRCP then _v2_put_cstr(m, &pool.s_eq_frcp[0])
+				when shir.SH_OP_FRSQ then _v2_put_cstr(m, &pool.s_eq_frsq[0])
+				when shir.SH_OP_FSQRT then _v2_put_cstr(m, &pool.s_eq_fsqrt[0])
+				when shir.SH_OP_FFLOOR then _v2_put_cstr(m, &pool.s_eq_ffloor[0])
+				when shir.SH_OP_FSIN then _v2_put_cstr(m, &pool.s_eq_fsin[0])
+				when shir.SH_OP_FCOS then _v2_put_cstr(m, &pool.s_eq_fcos[0])
+				when shir.SH_OP_FEXP2 then _v2_put_cstr(m, &pool.s_eq_fexp2[0])
+				when shir.SH_OP_FLOG2 then _v2_put_cstr(m, &pool.s_eq_flog2[0])
+				when shir.SH_OP_FFRACT then _v2_put_cstr(m, &pool.s_eq_ffract[0])
+				when shir.SH_OP_FSIN_TURN then _v2_put_cstr(m, &pool.s_eq_fsint[0])
+				else _v2_put_cstr(m, &pool.s_eq_fcost[0])
+			end
+			_v2_put_freg(m, left)
+			if op == shir.SH_OP_FNEG or op == shir.SH_OP_FRCP then _v2_put_cstr(m, &pool.s_rp_semi[0]) else _v2_put_cstr(m, &pool.s_rp2_semi[0]) end
+		when shir.SH_OP_U32_TO_F32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_u2f[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_F32_TO_U32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_f2u[0])
+			_v2_put_freg(m, left)
+			_v2_put_cstr(m, &pool.s_rp_semi[0])
+		when shir.SH_OP_S32_TO_F32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_s2f[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_rp3_semi[0])
+		when shir.SH_OP_F32_TO_S32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_f2s[0])
+			_v2_put_freg(m, left)
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_IF then
+			_v2_put_cstr(m, &pool.s_if_open[0])
+			_v2_put_cmp(m, left, right, imm)
+			_v2_put_cstr(m, &pool.s_rp_lb[0])
+		when shir.SH_OP_ELSE then
+			_v2_put_cstr(m, &pool.s_else[0])
+		when shir.SH_OP_WHILE_BEGIN then
+			_v2_put_cstr(m, &pool.s_while_bg[0])
+		when shir.SH_OP_WHILE_COND then
+			_v2_put_cstr(m, &pool.s_if_not[0])
+			_v2_put_cmp(m, left, right, imm)
+			_v2_put_cstr(m, &pool.s_brk[0])
+		when shir.SH_OP_LOAD_SHARED_U32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_lds[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_shr2_rb[0])
+		when shir.SH_OP_STORE_SHARED_U32 then
+			_v2_put_cstr(m, &pool.s_lds[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_shr2_eq[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_semi_nl[0])
+		when shir.SH_OP_BARRIER then
+			_v2_put_cstr(m, &pool.s_bar[0])
+		when shir.SH_OP_ATOMIC_ADD_U32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_atadd[0])
+			_v2_put_u32(m, imm)
+			_v2_put_ch(m, '[')
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_atmid[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_atend[0])
+		when shir.SH_OP_SELECT then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_lp[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_ne0_q[0])
+			_v2_put_reg(m, right)
+			_v2_put_ch(m, ':')
+			_v2_put_reg(m, imm)
+			_v2_put_cstr(m, &pool.s_semi_nl[0])
+		when shir.SH_OP_F16_LO_TO_F32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_f16_pre[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_f16_lo[0])
+		when shir.SH_OP_F16_HI_TO_F32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_f16_pre[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_f16_hi[0])
+		when shir.SH_OP_PACK_F16 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_pack16[0])
+			_v2_put_freg(m, left)
+			_v2_put_ch(m, ',')
+			_v2_put_freg(m, right)
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_CMP then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_lp[0])
+			_v2_put_cmp(m, left, right, imm)
+			_v2_put_cstr(m, &pool.s_cmp_end[0])
+		when shir.SH_OP_FRSUB_IMM then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_asu[0])
+			_v2_put_fimm(m, imm)
+			_v2_put_ch(m, '-')
+			_v2_put_freg(m, left)
+			_v2_put_cstr(m, &pool.s_rp_semi[0])
+		when shir.SH_OP_FMAMK then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_fma[0])
+			_v2_put_freg(m, left)
+			_v2_put_ch(m, ',')
+			_v2_put_fimm(m, imm)
+			_v2_put_ch(m, ',')
+			_v2_put_freg(m, right)
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_FMAAK then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_fma[0])
+			_v2_put_freg(m, left)
+			_v2_put_ch(m, ',')
+			_v2_put_freg(m, right)
+			_v2_put_ch(m, ',')
+			_v2_put_fimm(m, imm)
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_ENDIF, shir.SH_OP_WHILE_END then
+			_v2_put_cstr(m, &pool.s_rb_nl[0])
+		when shir.SH_OP_DDX, shir.SH_OP_DDY then
+			if m.stage == shir.SH_STAGE_FRAGMENT then
+				_v2_put_reg(m, dst)
+				if op == shir.SH_OP_DDX then _v2_put_cstr(m, &pool.s_eq_dfdx[0]) else _v2_put_cstr(m, &pool.s_eq_dfdy[0]) end
+				_v2_put_freg(m, left)
+				_v2_put_cstr(m, &pool.s_rp2_semi[0])
+			elseif m.stage == shir.SH_STAGE_COMPUTE then
+				_v2_put_cstr(m, &pool.s_dd_pre[0])
+				_v2_put_freg(m, left)
+				if op == shir.SH_OP_DDX then _v2_put_cstr(m, &pool.s_ddx_mid[0]) else _v2_put_cstr(m, &pool.s_ddy_mid[0]) end
+				_v2_put_reg(m, dst)
+				if op == shir.SH_OP_DDX then _v2_put_cstr(m, &pool.s_ddx_end[0]) else _v2_put_cstr(m, &pool.s_ddy_end[0]) end
+			else
+				return -1
+			end
+		when shir.SH_OP_BARY_F then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_bary_pre[0])
+			_v2_put_u32(m, left >> 2)
+			match left & 3
+				when 0 then _v2_put_cstr(m, &pool.s_comp_x[0])
+				when 1 then _v2_put_cstr(m, &pool.s_comp_y[0])
+				when 2 then _v2_put_cstr(m, &pool.s_comp_z[0])
+				else _v2_put_cstr(m, &pool.s_comp_w[0])
+			end
+		when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
+			if op == shir.SH_OP_SAMPLE_BINDLESS_2D then
+				_v2_put_cstr(m, &pool.s_btex_pre[0])
+				_v2_put_reg(m, imm & 65535)
+				_v2_put_cstr(m, &pool.s_btex_m1[0])
+				_v2_put_reg(m, imm >> 16)
+				_v2_put_cstr(m, &pool.s_btex_m2[0])
+			else
+				_v2_put_cstr(m, &pool.s_tex_pre[0])
+				_v2_put_u32(m, imm)
+				_v2_put_cstr(m, &pool.s_tex_m1[0])
+				_v2_put_u32(m, imm)
+				_v2_put_cstr(m, &pool.s_tex_m2[0])
+			end
+			_v2_put_freg(m, left)
+			_v2_put_ch(m, ',')
+			_v2_put_freg(m, right)
+			if m.stage == shir.SH_STAGE_FRAGMENT then _v2_put_cstr(m, &pool.s_tex_fs[0]) else _v2_put_cstr(m, &pool.s_tex_lod0[0]) end
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_tex_rx[0])
+			_v2_put_reg(m, dst + 1)
+			_v2_put_cstr(m, &pool.s_tex_ry[0])
+			_v2_put_reg(m, dst + 2)
+			_v2_put_cstr(m, &pool.s_tex_rz[0])
+			_v2_put_reg(m, dst + 3)
+			_v2_put_cstr(m, &pool.s_tex_rw[0])
+		when shir.SH_OP_ATOMIC_ADD_F32 then
+			_v2_put_cstr(m, &pool.s_atf_pre[0])
+			_v2_put_u32(m, imm)
+			_v2_put_ch(m, '[')
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_atf_mid[0])
+			_v2_put_freg(m, right)
+			_v2_put_cstr(m, &pool.s_atf_end[0])
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_atf_fin[0])
+		when shir.SH_OP_ATOMIC_CAS_U32 then
+			_v2_put_cstr(m, &pool.s_cas_pre[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_cas_m1[0])
+			_v2_put_u32(m, (imm >> 8) & 255)
+			_v2_put_ch(m, '[')
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_cas_m2[0])
+			_v2_put_reg(m, imm & 255)
+			_v2_put_cstr(m, &pool.s_cas_m3[0])
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_cas_fin[0])
+		when shir.SH_OP_BFE_U32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_bfe_pre[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_shr[0])
+			_v2_put_u32(m, imm & 31)
+			_v2_put_cstr(m, &pool.s_bfe_mid[0])
+			_v2_put_hex32(m, ((1 as u32) << ((imm >> 8) & 31)) - 1)
+			_v2_put_cstr(m, &pool.s_rp_semi[0])
+		when shir.SH_OP_UNPACK_UNORM4X8_F32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_unp_pre[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_shr[0])
+			_v2_put_u32(m, (imm & 3) << 3)
+			_v2_put_cstr(m, &pool.s_unp_end[0])
+		when shir.SH_OP_PACK_UNORM4X8_F32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_pk4_pre[0])
+			_float4(m, left)
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_FSAT then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_fsat_pre[0])
+			_v2_put_freg(m, left)
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_SHR_S32_IMM then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_ashr_pre[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_ashr_mid[0])
+			_v2_put_u32(m, imm & 31)
+			_v2_put_cstr(m, &pool.s_rp_semi[0])
+		when shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32 then
+			_v2_put_reg(m, dst)
+			if op == shir.SH_OP_MIN_U32 then _v2_put_cstr(m, &pool.s_eq_umin[0]) else _v2_put_cstr(m, &pool.s_eq_umax[0]) end
+			_v2_put_reg(m, left)
+			_v2_put_ch(m, ',')
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_rp_semi[0])
+		when shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 then
+			_v2_put_reg(m, dst)
+			if op == shir.SH_OP_MIN_S32 then _v2_put_cstr(m, &pool.s_eq_smin[0]) else _v2_put_cstr(m, &pool.s_eq_smax[0]) end
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_smin_mid[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_rp3_semi[0])
+		when shir.SH_OP_LOAD_PC_U32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_pc[0])
+			_v2_put_u32(m, imm >> 2)
+			if left ~= 0xffffffff then
+				_v2_put_cstr(m, &pool.s_plus_lp[0])
+				_v2_put_reg(m, left)
+				_v2_put_cstr(m, &pool.s_shr2_rp[0])
+			end
+			_v2_put_cstr(m, &pool.s_rb_semi[0])
+		when shir.SH_OP_LOAD_BINDLESS_U32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_hbuf[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_rblb[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_shr2_rb[0])
+		when shir.SH_OP_STORE_BINDLESS_U32 then
+			_v2_put_cstr(m, &pool.s_hbuf[0])
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_rblb[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_shr2_eq[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_semi_nl[0])
+		when shir.SH_OP_ATOMIC_BINDLESS_U32 then
+			_v2_put_reg(m, dst)
+			match imm >> 24
+				when 1 then _v2_put_cstr(m, &pool.s_bat_sub[0])
+				when 2 then _v2_put_cstr(m, &pool.s_bat_and[0])
+				when 3 then _v2_put_cstr(m, &pool.s_bat_or[0])
+				when 4 then _v2_put_cstr(m, &pool.s_bat_xor[0])
+				when 5 then _v2_put_cstr(m, &pool.s_bat_min[0])
+				when 6 then _v2_put_cstr(m, &pool.s_bat_max[0])
+				when 7 then _v2_put_cstr(m, &pool.s_bat_xchg[0])
+				else _v2_put_cstr(m, &pool.s_bat_add[0])
+			end
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_rblb[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_atmid[0])
+			_v2_put_reg(m, imm & 0xffffff)
+			_v2_put_cstr(m, &pool.s_atend[0])
+		when shir.SH_OP_ATOMIC_CAS_BINDLESS then
+			_v2_put_cstr(m, &pool.s_cas_pre[0])
+			_v2_put_reg(m, imm & 65535)
+			_v2_put_cstr(m, &pool.s_bcas_m1[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_rblb[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_cas_m2[0])
+			_v2_put_reg(m, imm >> 16)
+			_v2_put_cstr(m, &pool.s_cas_m3[0])
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_cas_fin[0])
+		when shir.SH_OP_LOAD_BDA_U32 then
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_eq_bda[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_bda_m1[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_bda_m2[0])
+			_v2_put_hex32(m, imm)
+			_v2_put_cstr(m, &pool.s_rp2_semi[0])
+		when shir.SH_OP_STORE_BDA_U32 then
+			_v2_put_cstr(m, &pool.s_st_bda[0])
+			_v2_put_reg(m, right)
+			_v2_put_cstr(m, &pool.s_bda_m1[0])
+			_v2_put_reg(m, left)
+			_v2_put_cstr(m, &pool.s_bda_m2[0])
+			_v2_put_hex32(m, imm)
+			_v2_put_cstr(m, &pool.s_bda_eq[0])
+			_v2_put_reg(m, dst)
+			_v2_put_cstr(m, &pool.s_semi_nl[0])
+		else return -1
+	end
+	return 0
+end
+
+function _header(m: *MslBuf2, buffers: u32, uniforms: u32, textures: u32)
+	local pool = _fragments()
+	local slot: u32 = 0
+	_v2_put_cstr(m, &pool.s_hdr_inc[0])
+	if (m.flags & 1) ~= 0 then _v2_put_cstr(m, &pool.s_heap_struct[0]) end
+	if m.stage == shir.SH_STAGE_VERTEX then
+		_v2_put_cstr(m, &pool.s_hdr_vs0[0])
+	elseif m.stage == shir.SH_STAGE_FRAGMENT then
+		_v2_put_cstr(m, &pool.s_hdr_fs0[0])
+		_targets(m, true)
+		_v2_put_cstr(m, &pool.s_hdr_fs1[0])
+	else
+		_v2_put_cstr(m, &pool.s_hdr_cs0[0])
+	end
+	if (m.flags & 1) ~= 0 then
+		_v2_put_cstr(m, &pool.s_p_heap[0])
+		slot = 2
+	end
+	local i: u32 = 0
+	while i < buffers do
+		if _atomic(m, i) then _v2_put_cstr(m, &pool.s_p_abuf[0]) else _v2_put_cstr(m, &pool.s_p_buf[0]) end
+		_v2_put_u32(m, i)
+		_v2_put_cstr(m, &pool.s_p_bmid[0])
+		_v2_put_u32(m, slot)
+		_v2_put_cstr(m, &pool.s_p_bend[0])
+		slot += 1
+		i += 1
+	end
+	if uniforms > 0 then
+		_v2_put_cstr(m, &pool.s_p_unif0[0])
+		_v2_put_u32(m, slot)
+		_v2_put_cstr(m, &pool.s_p_bend[0])
+		slot += 1
+	end
+	if m.stage == shir.SH_STAGE_VERTEX then
+		_v2_put_cstr(m, &pool.s_p_vb0[0])
+		_v2_put_u32(m, slot)
+		_v2_put_cstr(m, &pool.s_p_vb1[0])
+		_v2_put_u32(m, slot + 1)
+		_v2_put_cstr(m, &pool.s_p_bend[0])
+	end
+	i = 0
+	while i < textures do
+		_v2_put_cstr(m, &pool.s_p_tex0[0])
+		_v2_put_u32(m, i)
+		_v2_put_cstr(m, &pool.s_p_tex1[0])
+		_v2_put_u32(m, i)
+		_v2_put_cstr(m, &pool.s_p_tex2[0])
+		_v2_put_u32(m, i)
+		_v2_put_cstr(m, &pool.s_p_tex3[0])
+		_v2_put_u32(m, i)
+		_v2_put_cstr(m, &pool.s_p_bend[0])
+		i += 1
+	end
+	if m.stage == shir.SH_STAGE_VERTEX then _v2_put_cstr(m, &pool.s_hdr_vs1[0])
+	elseif m.stage == shir.SH_STAGE_FRAGMENT then _v2_put_cstr(m, &pool.s_hdr_fs2[0])
+	else _v2_put_cstr(m, &pool.s_hdr_cs1[0]) end
+end
+
+function _declarations(m: *MslBuf2, registers: u32, shared_bytes: u32)
+	local pool = _fragments()
+	_v2_put_cstr(m, &pool.s_rdecl[0])
+	_v2_put_u32(m, registers)
+	_v2_put_cstr(m, &pool.s_rdecl_z[0])
+	if m.stage == shir.SH_STAGE_COMPUTE then
+		local width = m.local_x as u32
+		if width == 0 then width = 8 end
+		_v2_put_cstr(m, &pool.s_lx_decl[0])
+		_v2_put_u32(m, width)
+		_v2_put_cstr(m, &pool.s_lx_end[0])
+	end
+	if shared_bytes ~= 0 then
+		_v2_put_cstr(m, &pool.s_lds_decl[0])
+		_v2_put_u32(m, (((shared_bytes as u64) + 3) >> 2) as u32)
+		_v2_put_cstr(m, &pool.s_rdecl_end[0])
+	end
+end
+
+function _writes_register(op: u32): bool
+	match op
+		when shir.SH_OP_END, shir.SH_OP_STORE_U32, shir.SH_OP_FS_OUT, shir.SH_OP_SHARED_BYTES, shir.SH_OP_BARRIER then return false
+		when shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END then return false
+		when shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_VS_EXPORT_PRIM_ID then return false
+		else return true
+	end
+end
+
+export function lower_v2(desc: *const shir.ShaderLowerDesc): i64
+	local pool = _fragments()
+	if desc == nil or desc.ir_ptr == 0 or desc.out_buf == 0 then return -1 end
+	if desc.out_cap < 2 then return -2 end
+	local ir = desc.ir_ptr as *const shir.ShaderIr2
+	if ir.magic ~= shir.SHIR_V2_MAGIC or ir.stage >= shir.SH_STAGE_COUNT or ir.ops == 0 or ir.count == 0 then return -1 end
+	local m: MslBuf2
+	m.out = desc.out_buf
+	m.cap = desc.out_cap - 1
+	m.pos = 0
+	m.ovf = 0
+	m.stage = ir.stage as u32
+	m.local_x = ir.local_x
+	m.num_mrts = ir.num_mrts
+	m.mrt_fmts = ir.mrt_fmts
+	m.flags = (ir.flags as u32) & shir.SHIR_FLG_BINDLESS
+	m.atomic_mask = 0
+	local ops = ir.ops as *const shir.ShaderIrOp2
+	local shared_bytes = ir.shared_bytes
+	local highest = ir.max_vreg
+	if m.stage == shir.SH_STAGE_VERTEX and highest < 23 then highest = 23 end
+	if m.stage == shir.SH_STAGE_FRAGMENT and highest < 3 then highest = 3 end
+	local ended = false
+	local i: u64 = 0
+	while i < ir.count do
+		local op = ops[i].op as u32
+		local imm = ops[i].imm32
+		local dst = ops[i].dst
+		if dst ~= 0xffffffff and _writes_register(op) then
+			if op == shir.SH_OP_SAMPLE_TEX2D or op == shir.SH_OP_SAMPLE_BINDLESS_2D then dst += 3 end
+			if dst > highest then highest = dst end
+		end
+		if op == shir.SH_OP_END then
+			ended = true
+		elseif op == shir.SH_OP_SHARED_BYTES then
+			if imm > shared_bytes then shared_bytes = imm end
+		elseif op >= shir.SH_OP_LOAD_PC_U32 and op <= shir.SH_OP_STORE_BDA_U32 then
+			m.flags = m.flags | 1
+		elseif op == shir.SH_OP_ATOMIC_ADD_U32 or op == shir.SH_OP_ATOMIC_ADD_F32 or op == shir.SH_OP_ATOMIC_CAS_U32 then
+			if op == shir.SH_OP_ATOMIC_CAS_U32 then imm = (imm >> 8) & 255 end
+			if imm < 64 then m.atomic_mask = m.atomic_mask | ((1 as u64) << (imm as u64)) end
+		end
+		i += 1
+	end
+	if not ended then return -1 end
+	_header(&m, ir.num_bufs, ir.num_unifs, ir.num_texs)
+	_declarations(&m, highest + 1, shared_bytes)
+	i = 0
+	while i < ir.count do
+		if _v2_lower_op(&m, &ops[i]) < 0 then return -1 end
+		i += 1
+	end
+	_v2_put_cstr(&m, &pool.s_footer[0])
+	if m.ovf ~= 0 then return -2 end
+	local out = m.out as *u8
+	local art = desc.artifact as *shir.ShaderArtifact
+	out[m.pos] = 0
+	if art ~= nil then
+		art.code_bytes = m.pos
+		art.instr_units = ir.count as u32
+		art.full_regs = highest + 1
+		art.const_vec4s = (((ir.num_unifs as u64) + 3) >> 2) as u32
+		art.buf_cbase = ir.num_bufs
+		art.user_cbase = ir.num_unifs
+		if ir.num_unifs <= 65535 then art.user_cbase = ir.num_unifs | (ir.num_texs << 16) end
+		art.flags = m.stage | (m.flags << 2)
+	end
+	return m.pos as i64
+end
+
+asm [=[
+_msl_fragments:
+	assert $ - _msl_fragments == _Fragments.s_0x
+	byte "0x", 0
+	assert $ - _msl_fragments == _Fragments.s_r_open
+	byte "r[", 0
+	assert $ - _msl_fragments == _Fragments.s_as_f
+	byte "as_type<float>(", 0
+	assert $ - _msl_fragments == _Fragments.s_as_i
+	byte "as_type<int>(", 0
+	assert $ - _msl_fragments == _Fragments.s_op_lt
+	byte "<", 0
+	assert $ - _msl_fragments == _Fragments.s_op_le
+	byte "<=", 0
+	assert $ - _msl_fragments == _Fragments.s_op_gt
+	byte ">", 0
+	assert $ - _msl_fragments == _Fragments.s_op_ge
+	byte ">=", 0
+	assert $ - _msl_fragments == _Fragments.s_op_eq
+	byte "==", 0
+	assert $ - _msl_fragments == _Fragments.s_op_ne
+	byte "!=", 0
+	assert $ - _msl_fragments == _Fragments.s_mrt_u32
+	byte "  uint c", 0
+	assert $ - _msl_fragments == _Fragments.s_mrt_f4
+	byte "  float4 c", 0
+	assert $ - _msl_fragments == _Fragments.s_mrt_col
+	byte " [[color(", 0
+	assert $ - _msl_fragments == _Fragments.s_mrt_end
+	byte ")]];\n", 0
+	assert $ - _msl_fragments == _Fragments.s_fs_oc
+	byte "_o.c", 0
+	assert $ - _msl_fragments == _Fragments.s_semi_nl
+	byte ";\n", 0
+	assert $ - _msl_fragments == _Fragments.s_fs_f4
+	byte "=float4(", 0
+	assert $ - _msl_fragments == _Fragments.s_rp_semi
+	byte ");\n", 0
+	assert $ - _msl_fragments == _Fragments.s_discard
+	byte "discard_fragment();\n", 0
+	assert $ - _msl_fragments == _Fragments.s_vs_ret
+	byte "SapphireVOut _o;_o.pos=float4(as_type<float>(r[4]),as_type<float>(r[5]),as_type<float>(r[6]),as_type<float>(r[7]));_o.v0=float4(as_type<float>(r[8]),as_type<float>(r[9]),as_type<float>(r[10]),as_type<float>(r[11]));_o.v1=float4(as_type<float>(r[12]),as_type<float>(r[13]),as_type<float>(r[14]),as_type<float>(r[15]));_o.v2=float4(as_type<float>(r[16]),as_type<float>(r[17]),as_type<float>(r[18]),as_type<float>(r[19]));_o.v3=float4(as_type<float>(r[20]),as_type<float>(r[21]),as_type<float>(r[22]),as_type<float>(r[23]));return _o;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_fs_ret0
+	byte "SapphireFOut _o;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_fs_ret1
+	byte "return _o;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_ret
+	byte "return;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_u
+	byte "=u[", 0
+	assert $ - _msl_fragments == _Fragments.s_rb_semi
+	byte "];\n", 0
+	assert $ - _msl_fragments == _Fragments.s_lid_x
+	byte "lid.x;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_lid_y
+	byte "lid.y;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_lid_z
+	byte "lid.z;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_wg_x
+	byte "wgid.x;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_wg_y
+	byte "wgid.y;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_wg_z
+	byte "wgid.z;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_gid_x
+	byte "gid.x;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_gid_y
+	byte "gid.y;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_gid_z
+	byte "gid.z;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_iid
+	byte "iid;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_pid
+	byte "pid;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_vb_pre
+	byte "vb[vid*vb_stride_u32+", 0
+	assert $ - _msl_fragments == _Fragments.s_shl
+	byte "<<", 0
+	assert $ - _msl_fragments == _Fragments.s_shr
+	byte ">>", 0
+	assert $ - _msl_fragments == _Fragments.s_atst_pre
+	byte "atomic_store_explicit(&buf", 0
+	assert $ - _msl_fragments == _Fragments.s_atmid
+	byte ">>2],", 0
+	assert $ - _msl_fragments == _Fragments.s_atend
+	byte ",memory_order_relaxed);\n", 0
+	assert $ - _msl_fragments == _Fragments.s_buf
+	byte "buf", 0
+	assert $ - _msl_fragments == _Fragments.s_shr2_eq
+	byte ">>2]=", 0
+	assert $ - _msl_fragments == _Fragments.s_atld_pre
+	byte "=atomic_load_explicit(&buf", 0
+	assert $ - _msl_fragments == _Fragments.s_atld_end
+	byte ">>2],memory_order_relaxed);\n", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_buf
+	byte "=buf", 0
+	assert $ - _msl_fragments == _Fragments.s_shr2_rb
+	byte ">>2];\n", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_asu
+	byte "=as_type<uint>(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fmin
+	byte "=as_type<uint>(min(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fmax
+	byte "=as_type<uint>(max(", 0
+	assert $ - _msl_fragments == _Fragments.s_rp2_semi
+	byte "));\n", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fma
+	byte "=as_type<uint>(fma(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fnma
+	byte "=as_type<uint>(fma(-", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fneg
+	byte "=as_type<uint>(-", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fabs
+	byte "=as_type<uint>(abs(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_frcp
+	byte "=as_type<uint>(1.0f/", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_frsq
+	byte "=as_type<uint>(rsqrt(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fsqrt
+	byte "=as_type<uint>(sqrt(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_ffloor
+	byte "=as_type<uint>(floor(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fsin
+	byte "=as_type<uint>(sin(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fcos
+	byte "=as_type<uint>(cos(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fexp2
+	byte "=as_type<uint>(exp2(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_flog2
+	byte "=as_type<uint>(log2(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_ffract
+	byte "=as_type<uint>(fract(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fsint
+	byte "=as_type<uint>(sinpi(2.0f*", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_fcost
+	byte "=as_type<uint>(cospi(2.0f*", 0
+	assert $ - _msl_fragments == _Fragments.s_u2f
+	byte "=as_type<uint>(float(", 0
+	assert $ - _msl_fragments == _Fragments.s_f2u
+	byte "=uint(", 0
+	assert $ - _msl_fragments == _Fragments.s_s2f
+	byte "=as_type<uint>(float(as_type<int>(", 0
+	assert $ - _msl_fragments == _Fragments.s_rp3_semi
+	byte ")));\n", 0
+	assert $ - _msl_fragments == _Fragments.s_f2s
+	byte "=as_type<uint>(int(", 0
+	assert $ - _msl_fragments == _Fragments.s_if_open
+	byte "if(", 0
+	assert $ - _msl_fragments == _Fragments.s_rp_lb
+	byte "){\n", 0
+	assert $ - _msl_fragments == _Fragments.s_else
+	byte "}else{\n", 0
+	assert $ - _msl_fragments == _Fragments.s_while_bg
+	byte "for(;;){\n", 0
+	assert $ - _msl_fragments == _Fragments.s_if_not
+	byte "if(!(", 0
+	assert $ - _msl_fragments == _Fragments.s_brk
+	byte "))break;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_lds
+	byte "=lds[", 0
+	assert $ - _msl_fragments == _Fragments.s_lds
+	byte "lds[", 0
+	assert $ - _msl_fragments == _Fragments.s_bar
+	byte "threadgroup_barrier(mem_flags::mem_device|mem_flags::mem_threadgroup);\n", 0
+	assert $ - _msl_fragments == _Fragments.s_atadd
+	byte "=atomic_fetch_add_explicit(&buf", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_lp
+	byte "=(", 0
+	assert $ - _msl_fragments == _Fragments.s_ne0_q
+	byte "!=0)?", 0
+	assert $ - _msl_fragments == _Fragments.s_f16_pre
+	byte "=as_type<uint>(float(as_type<half2>(", 0
+	assert $ - _msl_fragments == _Fragments.s_f16_lo
+	byte ").x));\n", 0
+	assert $ - _msl_fragments == _Fragments.s_f16_hi
+	byte ").y));\n", 0
+	assert $ - _msl_fragments == _Fragments.s_pack16
+	byte "=as_type<uint>(half2(", 0
+	assert $ - _msl_fragments == _Fragments.s_cmp_end
+	byte ")?1u:0u;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_rb_nl
+	byte "}\n", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_dfdx
+	byte "=as_type<uint>(dfdx(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_dfdy
+	byte "=as_type<uint>(dfdy(", 0
+	assert $ - _msl_fragments == _Fragments.s_dd_pre
+	byte "{float _v=", 0
+	assert $ - _msl_fragments == _Fragments.s_ddx_mid
+	byte ";float _p=simd_shuffle_xor(_v,(ushort)1);", 0
+	assert $ - _msl_fragments == _Fragments.s_ddy_mid
+	byte ";float _p=simd_shuffle_xor(_v,_lx);", 0
+	assert $ - _msl_fragments == _Fragments.s_ddx_end
+	byte "=as_type<uint>((lid.x&1u)?(_v-_p):(_p-_v));}\n", 0
+	assert $ - _msl_fragments == _Fragments.s_ddy_end
+	byte "=as_type<uint>((lid.y&1u)?(_v-_p):(_p-_v));}\n", 0
+	assert $ - _msl_fragments == _Fragments.s_bary_pre
+	byte "=as_type<uint>(in.v", 0
+	assert $ - _msl_fragments == _Fragments.s_comp_x
+	byte ".x);\n", 0
+	assert $ - _msl_fragments == _Fragments.s_comp_y
+	byte ".y);\n", 0
+	assert $ - _msl_fragments == _Fragments.s_comp_z
+	byte ".z);\n", 0
+	assert $ - _msl_fragments == _Fragments.s_comp_w
+	byte ".w);\n", 0
+	assert $ - _msl_fragments == _Fragments.s_btex_pre
+	byte "{float4 _t=heap.texs[", 0
+	assert $ - _msl_fragments == _Fragments.s_btex_m1
+	byte "].sample(heap.samps[", 0
+	assert $ - _msl_fragments == _Fragments.s_btex_m2
+	byte "],float2(", 0
+	assert $ - _msl_fragments == _Fragments.s_tex_pre
+	byte "{float4 _t=tex", 0
+	assert $ - _msl_fragments == _Fragments.s_tex_m1
+	byte ".sample(samp", 0
+	assert $ - _msl_fragments == _Fragments.s_tex_m2
+	byte ",float2(", 0
+	assert $ - _msl_fragments == _Fragments.s_tex_fs
+	byte "));", 0
+	assert $ - _msl_fragments == _Fragments.s_tex_lod0
+	byte "),level(0.0f));", 0
+	assert $ - _msl_fragments == _Fragments.s_tex_rx
+	byte "=as_type<uint>(_t.x);", 0
+	assert $ - _msl_fragments == _Fragments.s_tex_ry
+	byte "=as_type<uint>(_t.y);", 0
+	assert $ - _msl_fragments == _Fragments.s_tex_rz
+	byte "=as_type<uint>(_t.z);", 0
+	assert $ - _msl_fragments == _Fragments.s_tex_rw
+	byte "=as_type<uint>(_t.w);}\n", 0
+	assert $ - _msl_fragments == _Fragments.s_atf_pre
+	byte "{device atomic_uint*_a=&buf", 0
+	assert $ - _msl_fragments == _Fragments.s_atf_mid
+	byte ">>2];uint _o=atomic_load_explicit(_a,memory_order_relaxed);while(!atomic_compare_exchange_weak_explicit(_a,&_o,as_type<uint>(as_type<float>(_o)+", 0
+	assert $ - _msl_fragments == _Fragments.s_atf_end
+	byte "),memory_order_relaxed,memory_order_relaxed)){}", 0
+	assert $ - _msl_fragments == _Fragments.s_atf_fin
+	byte "=_o;}\n", 0
+	assert $ - _msl_fragments == _Fragments.s_cas_pre
+	byte "{uint _e=", 0
+	assert $ - _msl_fragments == _Fragments.s_cas_m1
+	byte ";uint _x=_e;while(!atomic_compare_exchange_weak_explicit(&buf", 0
+	assert $ - _msl_fragments == _Fragments.s_cas_m2
+	byte ">>2],&_e,", 0
+	assert $ - _msl_fragments == _Fragments.s_cas_m3
+	byte ",memory_order_relaxed,memory_order_relaxed)&&_e==_x){}", 0
+	assert $ - _msl_fragments == _Fragments.s_cas_fin
+	byte "=_e;}\n", 0
+	assert $ - _msl_fragments == _Fragments.s_bfe_pre
+	byte "=((", 0
+	assert $ - _msl_fragments == _Fragments.s_bfe_mid
+	byte ")&", 0
+	assert $ - _msl_fragments == _Fragments.s_unp_pre
+	byte "=as_type<uint>(float((", 0
+	assert $ - _msl_fragments == _Fragments.s_unp_end
+	byte ")&0xffu)*(1.0f/255.0f));\n", 0
+	assert $ - _msl_fragments == _Fragments.s_pk4_pre
+	byte "=pack_float_to_unorm4x8(float4(", 0
+	assert $ - _msl_fragments == _Fragments.s_fsat_pre
+	byte "=as_type<uint>(saturate(", 0
+	assert $ - _msl_fragments == _Fragments.s_ashr_pre
+	byte "=as_type<uint>(as_type<int>(", 0
+	assert $ - _msl_fragments == _Fragments.s_ashr_mid
+	byte ")>>", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_umin
+	byte "=min(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_umax
+	byte "=max(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_smin
+	byte "=as_type<uint>(min(as_type<int>(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_smax
+	byte "=as_type<uint>(max(as_type<int>(", 0
+	assert $ - _msl_fragments == _Fragments.s_smin_mid
+	byte "),as_type<int>(", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_pc
+	byte "=pc[", 0
+	assert $ - _msl_fragments == _Fragments.s_plus_lp
+	byte "+(", 0
+	assert $ - _msl_fragments == _Fragments.s_shr2_rp
+	byte ">>2)", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_hbuf
+	byte "=heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_rblb
+	byte "][", 0
+	assert $ - _msl_fragments == _Fragments.s_hbuf
+	byte "heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_bat_sub
+	byte "=atomic_fetch_sub_explicit((device atomic_uint*)&heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_bat_and
+	byte "=atomic_fetch_and_explicit((device atomic_uint*)&heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_bat_or
+	byte "=atomic_fetch_or_explicit((device atomic_uint*)&heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_bat_xor
+	byte "=atomic_fetch_xor_explicit((device atomic_uint*)&heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_bat_min
+	byte "=atomic_fetch_min_explicit((device atomic_uint*)&heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_bat_max
+	byte "=atomic_fetch_max_explicit((device atomic_uint*)&heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_bat_xchg
+	byte "=atomic_exchange_explicit((device atomic_uint*)&heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_bat_add
+	byte "=atomic_fetch_add_explicit((device atomic_uint*)&heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_bcas_m1
+	byte ";uint _x=_e;while(!atomic_compare_exchange_weak_explicit((device atomic_uint*)&heap.bufs[", 0
+	assert $ - _msl_fragments == _Fragments.s_eq_bda
+	byte "=*((device uint*)((((ulong)", 0
+	assert $ - _msl_fragments == _Fragments.s_bda_m1
+	byte "<<32)|(ulong)", 0
+	assert $ - _msl_fragments == _Fragments.s_bda_m2
+	byte ")+", 0
+	assert $ - _msl_fragments == _Fragments.s_st_bda
+	byte "*((device uint*)((((ulong)", 0
+	assert $ - _msl_fragments == _Fragments.s_bda_eq
+	byte "))=", 0
+	assert $ - _msl_fragments == _Fragments.s_hdr_inc
+	byte "#include <metal_stdlib>\nusing namespace metal;\n", 0
+	assert $ - _msl_fragments == _Fragments.s_heap_struct
+	byte "struct SapphireHeap{device uint *bufs[1];array<texture2d<float>, 1024> texs;array<sampler, 256> samps;};\n", 0
+	assert $ - _msl_fragments == _Fragments.s_hdr_vs0
+	byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];float4 v3 [[user(loc3)]];};\nvertex SapphireVOut sapphire_main(\n", 0
+	assert $ - _msl_fragments == _Fragments.s_hdr_fs0
+	byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];float4 v3 [[user(loc3)]];};\nstruct SapphireFOut{\n", 0
+	assert $ - _msl_fragments == _Fragments.s_hdr_fs1
+	byte "};\nfragment SapphireFOut sapphire_main(\n  SapphireVOut in [[stage_in]],\n", 0
+	assert $ - _msl_fragments == _Fragments.s_hdr_cs0
+	byte "kernel void sapphire_main(\n", 0
+	assert $ - _msl_fragments == _Fragments.s_p_heap
+	byte "  constant SapphireHeap &heap [[buffer(0)]],\n  constant uint *pc [[buffer(1)]],\n", 0
+	assert $ - _msl_fragments == _Fragments.s_p_abuf
+	byte "  device atomic_uint *buf", 0
+	assert $ - _msl_fragments == _Fragments.s_p_buf
+	byte "  device uint *buf", 0
+	assert $ - _msl_fragments == _Fragments.s_p_bmid
+	byte " [[buffer(", 0
+	assert $ - _msl_fragments == _Fragments.s_p_bend
+	byte ")]],\n", 0
+	assert $ - _msl_fragments == _Fragments.s_p_unif0
+	byte "  constant uint *u [[buffer(", 0
+	assert $ - _msl_fragments == _Fragments.s_p_vb0
+	byte "  const device uint *vb [[buffer(", 0
+	assert $ - _msl_fragments == _Fragments.s_p_vb1
+	byte ")]],\n  constant uint &vb_stride_u32 [[buffer(", 0
+	assert $ - _msl_fragments == _Fragments.s_p_tex0
+	byte "  texture2d<float> tex", 0
+	assert $ - _msl_fragments == _Fragments.s_p_tex1
+	byte " [[texture(", 0
+	assert $ - _msl_fragments == _Fragments.s_p_tex2
+	byte ")]], sampler samp", 0
+	assert $ - _msl_fragments == _Fragments.s_p_tex3
+	byte " [[sampler(", 0
+	assert $ - _msl_fragments == _Fragments.s_hdr_vs1
+	byte "  uint vid [[vertex_id]], uint iid [[instance_id]]){\n", 0
+	assert $ - _msl_fragments == _Fragments.s_hdr_fs2
+	byte "  uint pid [[primitive_id]]){\n", 0
+	assert $ - _msl_fragments == _Fragments.s_hdr_cs1
+	byte "  uint3 lid [[thread_position_in_threadgroup]],\n  uint3 wgid [[threadgroup_position_in_grid]],\n  uint3 gid [[thread_position_in_grid]]){\n", 0
+	assert $ - _msl_fragments == _Fragments.s_rdecl
+	byte "uint r[", 0
+	assert $ - _msl_fragments == _Fragments.s_rdecl_z
+	byte "]={};\n", 0
+	assert $ - _msl_fragments == _Fragments.s_lx_decl
+	byte "const ushort _lx=", 0
+	assert $ - _msl_fragments == _Fragments.s_lx_end
+	byte ";\n", 0
+	assert $ - _msl_fragments == _Fragments.s_lds_decl
+	byte "threadgroup uint lds[", 0
+	assert $ - _msl_fragments == _Fragments.s_rdecl_end
+	byte "];\n", 0
+	assert $ - _msl_fragments == _Fragments.s_footer
+	byte "}\n", 0
+	assert $ - _msl_fragments == _Fragments.SIZE
+]=]
+end
+asm [=[
+end
+]=]

@@ -1,0 +1,123 @@
+// std/gpu/apple/agx.hydro — Layer 0/1: Apple AGX (G13..G16 / M1..M4) Hardware Constants & Experimental USC Encoders
+// Dependencies: none (strictly freestanding, 0 bytes emitted on import).
+//
+// References:
+//   - Asahi Linux Mesa AGX compiler & ISA docs (src/asahi/isa/, G13/G14/G15/G16)
+//   - Aurora Silicon T8132 / J713 (Apple M4 G16G B0) bringup notes
+//   - Direct empirical probing on MacBook Air M4 (macOS 27.2.1, AGXAcceleratorG16G, IOSourceVersion 362.5.1)
+
+module_version 1, 0, 0
+
+// ============================================================================
+// Apple Silicon GPU Family & M4 (t8132 / G16G) Hardware Identity
+// ============================================================================
+export const APPLE_VENDOR_ID: u32 = 0x106b
+
+// Mach-O GPU slice architecture IDs observed in MTLBinaryArchive on M4 (AGXMetalG16G_B0)
+export const CPU_TYPE_APPLE_AIR: u32 = 0x01000017
+export const CPU_TYPE_APPLE_AGX: u32 = 0x01000013
+export const CPU_SUBTYPE_AGX_G16G_B0: u32 = 0x00000193 // Apple M4 (t8132, gpu_gen=16, gpu_var='G', usc_gen=3)
+
+// Empirical M4 MacBook Air (J713 / t8132) hardware geometry (verified via ioreg + Metal 4)
+export const AGX_G16G_GPU_GEN: u32 = 16
+export const AGX_G16G_USC_GEN: u32 = 3
+export const AGX_G16G_NUM_CORES: u32 = 10
+export const AGX_G16G_NUM_GPS: u32 = 4
+export const AGX_G16G_SIMD_WIDTH: u32 = 32 // threadExecutionWidth = 32
+export const AGX_G16G_MAX_TG_THREADS: u32 = 1024
+export const AGX_G16G_MAX_TG_MEM: u32 = 32768 // 32 KiB threadgroup memory (matches SH_MAX_SHARED_BYTES)
+export const AGX_G16G_ICACHE_ALIGN: u32 = 64 // 64-byte USC shader entry alignment observed in __TEXT,__text
+
+// ============================================================================
+// macOS IOKit AGXAcceleratorG16G UserClient Types & Selectors
+// (Verified via tools/m4_iokit_trace.c on macOS 27.2.1, IOSourceVersion 362.5.1)
+// ============================================================================
+export const AGX_UC_DEVICE: u32 = 5 // AGXDeviceUserClient (unentitled IOServiceOpen)
+export const AGX_UC_DEVICE_METAL: u32 = 0x100005 // AGXDeviceUserClient opened by AGXMetalG16G_B0
+export const AGX_UC_SHARED: u32 = 7 // AGXSharedUserClient (unentitled IOServiceOpen)
+
+// Empirically observed AGXDeviceUserClient (IOSourceVersion 362.5.1) selectors & struct sizes
+export const AGX_SEL_GET_INFO0: u32 = 0 // StructMethod: in=0B, out=64B
+export const AGX_SEL_GET_CONFIG: u32 = 2 // StructMethod: in=0B, out=536B (G16G device config)
+export const AGX_SEL_GET_INFO5: u32 = 5 // StructMethod: in=0B, out=32B
+export const AGX_SEL_GET_INFO6: u32 = 6 // StructMethod: in=0B, out=16B
+export const AGX_SEL_NEW_CMD_QUEUE: u32 = 7 // CallMethod:   in=1040B, out=16B
+export const AGX_SEL_NEW_RESOURCE: u32 = 9 // CallMethod:   in=104B, out=88B (allocates GPU BO + VA)
+export const AGX_SEL_QUEUE_EVENT: u32 = 14 // CallMethod:   inS=2, out=16B
+export const AGX_SEL_CREATE_SHMEM: u32 = 16 // CallMethod:   inS=2, out=16B
+export const AGX_SEL_QUEUE_CFG: u32 = 28 // CallMethod:   inS=2, out=0B
+export const AGX_SEL_G16_EXT256: u32 = 256 // StructMethod: in=0B, out=152B (G16G extended info)
+export const AGX_SEL_G16_EXT258: u32 = 258 // StructMethod: in=0B, out=456B (G16G extended caps)
+export const AGX_SEL_G16_EXT261: u32 = 261 // StructMethod: in=72B, out=72B
+
+// ============================================================================
+// AGX USC Instruction Encodings (G13/G14 Asahi Reference vs G16G usc_gen=3 Observed)
+// ============================================================================
+// G13/G14 (M1/M2, usc_gen=1/2 — Asahi Linux Mesa agx_isa reference)
+export const AGX_G13_OP_STOP: u32 = 0x0088 // 16-bit stop
+export const AGX_G13_OP_NOP: u32 = 0x0000 // 16-bit nop
+export const AGX_G13_OP_MOV_IMM: u32 = 0x62 // 48-bit/64-bit mov_imm base opcode byte
+export const AGX_G13_OP_IADD: u32 = 0x0e // integer add/sub base opcode byte
+export const AGX_G13_OP_BITOP: u32 = 0x7e // bitwise truth-table op (and/or/xor/not)
+export const AGX_G13_OP_FADD32: u32 = 0x2a // f32 add
+export const AGX_G13_OP_FMUL32: u32 = 0x1a // f32 mul
+export const AGX_G13_OP_FFMA32: u32 = 0x3a // f32 fma
+export const AGX_G13_OP_GET_SR: u32 = 0x72 // read special register (thread_position_in_grid, etc.)
+export const AGX_G13_OP_DEV_LOAD: u32 = 0x05 // device_load
+export const AGX_G13_OP_DEV_STORE: u32 = 0x45 // device_store
+export const AGX_G13_OP_BARRIER: u32 = 0x0068 // threadgroup_barrier
+
+// G16G B0 (M4, usc_gen=3 — empirically verified via tools/m4_agx_probe.m MTLBinaryArchive diffs)
+export const AGX_G16_INSN_NOP16: u32 = 0x0006 // 16-bit NOP used for 64-byte entry alignment padding
+export const AGX_G16_INSN_STOP32: u32 = 0x0000000e // 32-bit shader terminator observed at entry stub & end
+export const AGX_G16_OP_BARRIER: u32 = 0x07 // 6-byte threadgroup_barrier (byte3 bit5 = mem_threadgroup fence)
+export const AGX_G16_BAR_FENCE_TG: u32 = 0x20 // byte3 diff: 0x41 (mem_none) vs 0x61 (mem_threadgroup)
+export const AGX_G16_OP_FALU32: u32 = 0x09 // 6/8-byte f32 ALU: byte2[1:0] 0=fadd(0x1c), 1=fmul(0x1d), 2=ffma(0x1e)
+export const AGX_G16_FALU_ADD: u32 = 0
+export const AGX_G16_FALU_MUL: u32 = 1
+export const AGX_G16_FALU_FMA: u32 = 2
+export const AGX_G16_OP_BITOP: u32 = 0x0b // 10-byte bitwise truth-table op (and/or/xor verified)
+export const AGX_G16_OP_MOV_IMM: u32 = 0x0c // 8-byte mov immediate
+export const AGX_G16_OP_GET_SR: u32 = 0x1c // 4-byte get_sr (sr_gid.x=0x50, sr_lid.x=0x52, sr_simd_lane=0x41)
+export const AGX_G16_SR_SIMD_LANE: u32 = 0x41 // thread_index_in_simdgroup (byte1 = 0x82)
+export const AGX_G16_SR_GID_X: u32 = 0x50 // thread_position_in_grid.x (byte1 = 0xa0)
+export const AGX_G16_SR_LID_X: u32 = 0x52 // thread_position_in_threadgroup.x (byte1 = 0xa4)
+export const AGX_G16_OP_DEV_LOAD: u32 = 0x67 // 12-byte device_load
+export const AGX_G16_OP_IADD: u32 = 0x9f // 10-byte iadd / 12-byte imad integer ALU family
+export const AGX_G16_OP_DEV_STORE: u32 = 0xe7 // 12-byte device_store
+export const AGX_G16_INSN_WAIT_ST: u32 = 0x0011 // 2-byte store completion wait
+export const AGX_G16_INSN_WAIT_LD: u32 = 0x0046 // 2-byte load completion wait
+
+asm [=[
+if_abi none
+else
+]=]
+region text, align=16
+
+export function emit_nop16(dst: *u8): usize
+	local instruction = dst as *u16
+	instruction[0] = AGX_G16_INSN_NOP16 as u16
+	return 2
+end
+
+export function emit_stop32(dst: *u8): usize
+	local instruction = dst as *u32
+	instruction[0] = AGX_G16_INSN_STOP32
+	return 4
+end
+
+export function pad_icache64(base: *u8, offset: usize): usize
+	if (offset & 1) ~= 0 then
+		base[offset] = 0
+		offset += 1
+	end
+	while (offset & ((AGX_G16G_ICACHE_ALIGN as usize) - 1)) ~= 0 do
+		offset += emit_nop16(&base[offset])
+	end
+	return offset
+end
+
+end
+asm [=[
+end
+]=]

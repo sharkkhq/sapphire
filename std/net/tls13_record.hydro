@@ -1,0 +1,492 @@
+// std/net/tls13_record.hydro — Layer 1: Dual-Arch RFC 8446 TLS 1.3 Key Schedule & Record Protection Layer
+// Dependencies: Layer 1 only (std/crypto/sha256.asm, std/crypto/sha512.asm, std/crypto/aes_gcm.asm, std/crypto/chacha20_poly1305.asm).
+// Zero OS dependencies, zero syscalls, zero libc, zero heap, zero hidden mutable globals.
+// Emits 0 bytes on import.
+// Supports both AArch64 (--target aapcs64) and x86-64 (--target sysv_x64).
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+// ============================================================================
+// Constants (RFC 8446 §5 & §B.4)
+// ============================================================================
+
+// Cipher suites
+export const TLS_AES_128_GCM_SHA256: u32 = 0x1301
+export const TLS_AES_256_GCM_SHA384: u32 = 0x1302
+export const TLS_CHACHA20_POLY1305_SHA256: u32 = 0x1303
+
+// Record content types
+export const TLS_CT_CHANGE_CIPHER_SPEC: u32 = 20
+export const TLS_CT_ALERT: u32 = 21
+export const TLS_CT_HANDSHAKE: u32 = 22
+export const TLS_CT_APPDATA: u32 = 23
+
+// Record sizing
+export const TLS_RECORD_HDR_LEN: u32 = 5
+export const TLS_MAX_PLAINTEXT: u32 = 16384
+export const TLS_MAX_CIPHERTEXT: u32 = 16640
+export const TLS_TAG_LEN: u32 = 16
+
+// ============================================================================
+// Structs (C layout)
+// ============================================================================
+
+export struct Tls13Traffic
+	cipher: u32 // +0..3    0x1301, 0x1302, or 0x1303
+	active: u32 // +4..7    1 if initialized/active, 0 otherwise
+	seq: u64 // +8..15   64-bit record sequence number
+	secret: [48]u8 // +16..63  current traffic secret (32B for SHA-256, 48B for SHA-384)
+	key: [32]u8 // +64..95  derived AEAD key (16B for 0x1301, 32B for 0x1302/0x1303)
+	iv: [12]u8 // +96..107 derived 12-byte static IV
+	_pad: u32 // +108..111 alignment padding
+end
+
+export struct Tls13KeySched
+	early_secret: [48]u8 // +0..47
+	hs_secret: [48]u8 // +48..95
+	master_secret: [48]u8 // +96..143
+	c_hs_secret: [48]u8 // +144..191
+	s_hs_secret: [48]u8 // +192..239
+	c_ap_secret: [48]u8 // +240..287
+	s_ap_secret: [48]u8 // +288..335
+	cipher: u32 // +336..339 selected cipher suite (default 0x1301)
+	_pad: u32 // +340..343
+end
+
+const assert(sizeof(Tls13Traffic) == 112)
+const assert(sizeof(Tls13KeySched) == 344)
+
+// Keep the published rodata labels addressable from assembly callers.
+struct _ScheduleData
+	zeros: [48]u8
+	empty256: [32]u8
+	empty384: [48]u8
+	derived: [8]u8
+	client_hs: [13]u8
+	server_hs: [13]u8
+	client_app: [13]u8
+	server_app: [13]u8
+	finished: [9]u8
+	key: [4]u8
+	iv: [3]u8
+	update: [12]u8
+end
+
+region rodata, align=16
+// Keep a single pruning unit: the other published addresses are field aliases.
+asm [=[
+tls13_zeros48:
+	tls13_zeros32 = tls13_zeros48 + _ScheduleData.zeros
+	assert $ == tls13_zeros32
+	fill 48, 0
+	assert $ - tls13_zeros48 == 48
+
+	// SHA-256("") = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+	tls13_empty_sha256 = tls13_zeros48 + _ScheduleData.empty256
+	assert $ == tls13_empty_sha256
+	byte 0xe3, 0xb0, 0xc4, 0x42, 0x98, 0xfc, 0x1c, 0x14
+	byte 0x9a, 0xfb, 0xf4, 0xc8, 0x99, 0x6f, 0xb9, 0x24
+	byte 0x27, 0xae, 0x41, 0xe4, 0x64, 0x9b, 0x93, 0x4c
+	byte 0xa4, 0x95, 0x99, 0x1b, 0x78, 0x52, 0xb8, 0x55
+	assert $ - tls13_empty_sha256 == 32
+
+	// SHA-384("") = 38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b
+	tls13_empty_sha384 = tls13_zeros48 + _ScheduleData.empty384
+	assert $ == tls13_empty_sha384
+	byte 0x38, 0xb0, 0x60, 0xa7, 0x51, 0xac, 0x96, 0x38
+	byte 0x4c, 0xd9, 0x32, 0x7e, 0xb1, 0xb1, 0xe3, 0x6a
+	byte 0x21, 0xfd, 0xb7, 0x11, 0x14, 0xbe, 0x07, 0x43
+	byte 0x4c, 0x0c, 0xc7, 0xbf, 0x63, 0xf6, 0xe1, 0xda
+	byte 0x27, 0x4e, 0xde, 0xbf, 0xe7, 0x6f, 0x65, 0xfb
+	byte 0xd5, 0x1a, 0xd2, 0xf1, 0x48, 0x98, 0xb9, 0x5b
+	assert $ - tls13_empty_sha384 == 48
+
+	tls13_lbl_derived = tls13_zeros48 + _ScheduleData.derived
+	assert $ == tls13_lbl_derived
+	byte "derived", 0
+
+	tls13_lbl_c_hs = tls13_zeros48 + _ScheduleData.client_hs
+	assert $ == tls13_lbl_c_hs
+	byte "c hs traffic", 0
+
+	tls13_lbl_s_hs = tls13_zeros48 + _ScheduleData.server_hs
+	assert $ == tls13_lbl_s_hs
+	byte "s hs traffic", 0
+
+	tls13_lbl_c_ap = tls13_zeros48 + _ScheduleData.client_app
+	assert $ == tls13_lbl_c_ap
+	byte "c ap traffic", 0
+
+	tls13_lbl_s_ap = tls13_zeros48 + _ScheduleData.server_app
+	assert $ == tls13_lbl_s_ap
+	byte "s ap traffic", 0
+
+	tls13_lbl_finished = tls13_zeros48 + _ScheduleData.finished
+	assert $ == tls13_lbl_finished
+	byte "finished", 0
+
+	tls13_lbl_key = tls13_zeros48 + _ScheduleData.key
+	assert $ == tls13_lbl_key
+	byte "key", 0
+
+	tls13_lbl_iv = tls13_zeros48 + _ScheduleData.iv
+	assert $ == tls13_lbl_iv
+	byte "iv", 0
+
+	tls13_lbl_upd = tls13_zeros48 + _ScheduleData.update
+	assert $ == tls13_lbl_upd
+	byte "traffic upd", 0
+	assert $ - tls13_zeros48 == _ScheduleData.SIZE
+]=]
+end
+
+// The crypto implementations require ABI register bindings.
+asm [=[
+if_abi none
+else
+]=]
+import "std/crypto/sha256.asm" as sha
+import "std/crypto/sha512.asm" as sha512
+import "std/crypto/aes_gcm.asm" as aes
+import "std/crypto/chacha20_poly1305.asm" as cc
+
+region text, align=16
+
+inline function _schedule_data(): *const _ScheduleData
+	local data: *const _ScheduleData = nil
+	asm portable (out(base = data @ abi.ret0), clobber()) [=[
+		addr @base, tls13_zeros48
+	]=]
+	return data
+end
+
+function _zero_bytes(dst: *u8, n: usize)
+	local i: usize = 0
+	while i < n do
+		dst[i] = 0
+		i += 1
+	end
+end
+
+function _copy_bytes(dst: *u8, src: *const u8, n: usize)
+	local i: usize = 0
+	while i < n do
+		dst[i] = src[i]
+		i += 1
+	end
+end
+
+export function tls13_hmac_384(key: *const u8, klen: usize, msg: *const u8, mlen: usize, out: *u8)
+	local kpad: [128]u8
+	local inner: [48]u8
+	local ctx: sha512.Sha512Ctx
+	_zero_bytes(&kpad[0], 128)
+	if klen > 128 then
+		sha512.hash_384(key, klen, &kpad[0])
+	else
+		_copy_bytes(&kpad[0], key, klen)
+	end
+	local i: usize = 0
+	while i < 128 do
+		local v: u8 = kpad[i] ^ (0x36 as u8)
+		kpad[i] = v
+		i += 1
+	end
+	sha512.init_384(&ctx)
+	sha512.update_384(&ctx, &kpad[0], 128)
+	sha512.update_384(&ctx, msg, mlen)
+	sha512.finish_384(&ctx, &inner[0])
+	i = 0
+	while i < 128 do
+		local v2: u8 = kpad[i] ^ (0x6a as u8)
+		kpad[i] = v2
+		i += 1
+	end
+	sha512.init_384(&ctx)
+	sha512.update_384(&ctx, &kpad[0], 128)
+	sha512.update_384(&ctx, &inner[0], 48)
+	sha512.finish_384(&ctx, out)
+	_zero_bytes(&kpad[0], 128)
+	_zero_bytes(&inner[0], 48)
+	_zero_bytes((&ctx) as *u8, sizeof(sha512.Sha512Ctx))
+end
+
+export function tls13_hkdf_expand_384(prk48: *const u8, info: *const u8, info_len: usize, okm_out: *u8, okm_len: usize): bool
+	if info_len > 256 or okm_len > 12240 then return false end
+	local message: [305]u8
+	local block: [48]u8
+	local offset: usize = 0
+	local prefix: usize = 0
+	local counter: u8 = 1
+	while offset < okm_len do
+		_copy_bytes(&message[0], &block[0], prefix)
+		_copy_bytes(&message[prefix], info, info_len)
+		message[prefix + info_len] = counter
+		tls13_hmac_384(prk48, 48, &message[0], prefix + info_len + 1, &block[0])
+		local take = okm_len - offset
+		if take > 48 then take = 48 end
+		_copy_bytes(&okm_out[offset], &block[0], take)
+		offset += take
+		prefix = 48
+		counter += 1
+	end
+	_zero_bytes(&message[0], 305)
+	_zero_bytes(&block[0], 48)
+	return true
+end
+
+// RFC 8446 section 7.1: both hash suites use the same HkdfLabel encoding.
+function _expand(wide: bool, secret: *const u8, label: *const u8, context: *const u8, length: usize, out: *u8, size: usize): bool
+	if length > 246 or size > 65535 then return false end
+	local n: usize = 0
+	while label[n] ~= 0 do
+		n += 1
+		if n + length > 246 then return false end
+	end
+	local info: [256]u8
+	info[0] = (size >> 8) as u8
+	info[1] = size as u8
+	info[2] = (n + 6) as u8
+	info[3] = 't'
+	info[4] = 'l'
+	info[5] = 's'
+	info[6] = '1'
+	info[7] = '3'
+	info[8] = ' '
+	_copy_bytes(&info[9], label, n)
+	info[n + 9] = length as u8
+	_copy_bytes(&info[n + 10], context, length)
+	if wide then return tls13_hkdf_expand_384(secret, &info[0], n + length + 10, out, size) end
+	local params: sha.HkdfExpandParams
+	params.prk = secret as u64
+	params.info = (&info[0]) as u64
+	params.info_len = (n + length + 10) as u64
+	params.okm_out = out as u64
+	params.okm_len = size as u64
+	return sha.hkdf_expand(&params)
+end
+
+export function hkdf_expand_label(secret32: *const u8, label_cstr: *const u8, ctx: *const u8, ctx_len: usize, out: *u8, out_len: usize): bool
+	return _expand(false, secret32, label_cstr, ctx, ctx_len, out, out_len)
+end
+
+export function hkdf_expand_label_384(secret48: *const u8, label_cstr: *const u8, ctx: *const u8, ctx_len: usize, out: *u8, out_len: usize): bool
+	return _expand(true, secret48, label_cstr, ctx, ctx_len, out, out_len)
+end
+
+export function derive_secret(secret32: *const u8, label_cstr: *const u8, transcript_hash32: *const u8, out32: *u8): bool
+	return hkdf_expand_label(secret32, label_cstr, transcript_hash32, 32, out32, 32)
+end
+
+export function derive_secret_384(secret48: *const u8, label_cstr: *const u8, transcript_hash48: *const u8, out48: *u8): bool
+	return hkdf_expand_label_384(secret48, label_cstr, transcript_hash48, 48, out48, 48)
+end
+
+function _hash_len(cipher: u32): usize
+	if cipher == TLS_AES_256_GCM_SHA384 then return 48 end
+	return 32
+end
+
+function _extract(cipher: u32, salt: *const u8, input: *const u8, length: usize, out: *u8)
+	if cipher == TLS_AES_256_GCM_SHA384 then
+		tls13_hmac_384(salt, 48, input, length, out)
+	else
+		local params: sha.HkdfExtractParams
+		params.salt = salt as u64
+		params.salt_len = 32
+		params.ikm = input as u64
+		params.ikm_len = length as u64
+		params.prk_out = out as u64
+		sha.hkdf_extract(&params)
+	end
+end
+
+export function key_schedule_init_cipher(ks: *Tls13KeySched, cipher: u32)
+	_zero_bytes(ks as *u8, sizeof(Tls13KeySched))
+	ks.cipher = cipher
+	local data = _schedule_data()
+	_extract(cipher, &data.zeros[0], &data.zeros[0], _hash_len(cipher), &ks.early_secret[0])
+end
+
+export function key_schedule_init(ks: *Tls13KeySched)
+	key_schedule_init_cipher(ks, TLS_AES_128_GCM_SHA256)
+end
+
+function _advance(cipher: u32, previous: *const u8, input: *const u8, length: usize, out: *u8): bool
+	local data = _schedule_data()
+	local derived: [48]u8
+	defer _zero_bytes(&derived[0], 48)
+	if cipher == TLS_AES_256_GCM_SHA384 then
+		if not derive_secret_384(previous, &data.derived[0], &data.empty384[0], &derived[0]) then return false end
+	else
+		if not derive_secret(previous, &data.derived[0], &data.empty256[0], &derived[0]) then return false end
+	end
+	_extract(cipher, &derived[0], input, length, out)
+	return true
+end
+
+export function derive_handshake(ks: *Tls13KeySched, shared_secret: *const u8, shared_len: usize, sh_transcript_hash: *const u8): bool
+	local data = _schedule_data()
+	if not _advance(ks.cipher, &ks.early_secret[0], shared_secret, shared_len, &ks.hs_secret[0]) then return false end
+	local n = _hash_len(ks.cipher)
+	if not _expand(n == 48, &ks.hs_secret[0], &data.client_hs[0], sh_transcript_hash, n, &ks.c_hs_secret[0], n) then return false end
+	return _expand(n == 48, &ks.hs_secret[0], &data.server_hs[0], sh_transcript_hash, n, &ks.s_hs_secret[0], n)
+end
+
+export function derive_master(ks: *Tls13KeySched, sf_transcript_hash: *const u8): bool
+	local n = _hash_len(ks.cipher)
+	local data = _schedule_data()
+	if not _advance(ks.cipher, &ks.hs_secret[0], &data.zeros[0], n, &ks.master_secret[0]) then return false end
+	if not _expand(n == 48, &ks.master_secret[0], &data.client_app[0], sf_transcript_hash, n, &ks.c_ap_secret[0], n) then return false end
+	return _expand(n == 48, &ks.master_secret[0], &data.server_app[0], sf_transcript_hash, n, &ks.s_ap_secret[0], n)
+end
+
+export function finished_verify_data_cipher(cipher: u32, base_secret: *const u8, transcript_hash: *const u8, out: *u8): bool
+	local data = _schedule_data()
+	local key: [48]u8
+	defer _zero_bytes(&key[0], 48)
+	local n = _hash_len(cipher)
+	if not _expand(n == 48, base_secret, &data.finished[0], 0 as *const u8, 0, &key[0], n) then return false end
+	if n == 48 then
+		tls13_hmac_384(&key[0], n, transcript_hash, n, out)
+	else
+		local params: sha.HmacParams
+		params.key = (&key[0]) as u64
+		params.key_len = 32
+		params.msg = transcript_hash as u64
+		params.msg_len = 32
+		params.out = out as u64
+		sha.hmac(&params)
+	end
+	return true
+end
+
+export function finished_verify_data(base_secret32: *const u8, transcript_hash32: *const u8, out32: *u8): bool
+	return finished_verify_data_cipher(TLS_AES_128_GCM_SHA256, base_secret32, transcript_hash32, out32)
+end
+
+function _supported(cipher: u32): bool
+	return cipher == TLS_AES_128_GCM_SHA256 or cipher == TLS_AES_256_GCM_SHA384 or cipher == TLS_CHACHA20_POLY1305_SHA256
+end
+
+export function traffic_init(tr: *Tls13Traffic, cipher: u32, secret: *const u8): bool
+	local data = _schedule_data()
+	if not _supported(cipher) then return false end
+	local key_len: usize = 32
+	if cipher == TLS_AES_128_GCM_SHA256 then key_len = 16 end
+	local n = _hash_len(cipher)
+	_copy_bytes(&tr.secret[0], secret, n)
+	if n == 32 then _zero_bytes(&tr.secret[32], 16) end
+	_zero_bytes(&tr.key[0], 32)
+	if not _expand(n == 48, &tr.secret[0], &data.key[0], 0 as *const u8, 0, &tr.key[0], key_len) then return false end
+	if not _expand(n == 48, &tr.secret[0], &data.iv[0], 0 as *const u8, 0, &tr.iv[0], 12) then return false end
+	tr.cipher = cipher
+	tr.active = 1
+	tr.seq = 0
+	tr._pad = 0
+	return true
+end
+
+export function traffic_update_key(tr: *Tls13Traffic): bool
+	local data = _schedule_data()
+	if tr.active == 0 then return false end
+	local secret: [48]u8
+	local next: Tls13Traffic
+	defer _zero_bytes(&secret[0], 48)
+	defer _zero_bytes((&next) as *u8, sizeof(Tls13Traffic))
+	local n = _hash_len(tr.cipher)
+	if not _expand(n == 48, &tr.secret[0], &data.update[0], 0 as *const u8, 0, &secret[0], n) then return false end
+	if not traffic_init(&next, tr.cipher, &secret[0]) then return false end
+	_copy_bytes(tr as *u8, (&next) as *const u8, sizeof(Tls13Traffic))
+	return true
+end
+
+asm [=[
+// prove: secret_mem abi.arg0
+// prove: secret abi.arg1
+]=]
+export function tls13_build_nonce(iv12: *const u8, seq: u64, out12: *u8)
+	requires no_uadd_ovf(iv12, 12)
+	requires no_uadd_ovf(out12, 12)
+	reads iv12, 12
+	writes out12, 12
+	disjoint iv12, 12, out12, 12
+	ensures out12[0] == old(iv12[0])
+	ensures out12[1] == old(iv12[1])
+	ensures out12[2] == old(iv12[2])
+	ensures out12[3] == old(iv12[3])
+	ensures out12[4] == (old(iv12[4]) ^ ((old(seq) >> 56) as u8))
+	ensures out12[5] == (old(iv12[5]) ^ ((old(seq) >> 48) as u8))
+	ensures out12[6] == (old(iv12[6]) ^ ((old(seq) >> 40) as u8))
+	ensures out12[7] == (old(iv12[7]) ^ ((old(seq) >> 32) as u8))
+	ensures out12[8] == (old(iv12[8]) ^ ((old(seq) >> 24) as u8))
+	ensures out12[9] == (old(iv12[9]) ^ ((old(seq) >> 16) as u8))
+	ensures out12[10] == (old(iv12[10]) ^ ((old(seq) >> 8) as u8))
+	ensures out12[11] == (old(iv12[11]) ^ (old(seq) as u8))
+	local prefix = out12 as *u32
+	local suffix = (&out12[4]) as *u64
+	prefix[0] = (iv12 as *const u32)[0]
+	local mask = bswap64(seq)
+	suffix[0] = ((&iv12[4]) as *const u64)[0] ^ mask
+end
+
+function _protect(tr: *Tls13Traffic, header: *const u8, dst: *u8, length: usize, encrypt: bool): bool
+	local nonce: [12]u8
+	defer _zero_bytes(&nonce[0], 12)
+	tls13_build_nonce(&tr.iv[0], tr.seq, &nonce[0])
+	local params: aes.AesGcmParams
+	params.key = (&tr.key[0]) as u64
+	params.nonce = (&nonce[0]) as u64
+	params.aad = header as u64
+	params.aad_len = 5
+	params.src = (&header[5]) as u64
+	params.dst = dst as u64
+	params.len = length as u64
+	params.tag = (&header[5 + length]) as u64
+	if tr.cipher == TLS_AES_128_GCM_SHA256 then
+		if encrypt then return aes.seal_128(&params) end
+		return aes.open_128(&params)
+	elseif tr.cipher == TLS_AES_256_GCM_SHA384 then
+		if encrypt then return aes.seal_256(&params) end
+		return aes.open_256(&params)
+	end
+	// Both AEADs use the same eight-word descriptor.
+	local other = (&params) as *const cc.AeadParams
+	if encrypt then return cc.seal(other) end
+	return cc.open(other)
+end
+
+export function seal(tr: *Tls13Traffic, inner_type: u32, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool)
+	if tr.active == 0 or tr.seq >= 0xfffffffffffffffe or not _supported(tr.cipher) then return 0, false end
+	if inner_type == 0 or inner_type > 255 or pt_len > (TLS_MAX_PLAINTEXT as usize) or rec_cap < pt_len + 22 then return 0, false end
+	rec_out[0] = TLS_CT_APPDATA as u8
+	rec_out[1] = 3
+	rec_out[2] = 3
+	rec_out[3] = ((pt_len + 17) >> 8) as u8
+	rec_out[4] = (pt_len + 17) as u8
+	if pt ~= (&rec_out[5]) as *const u8 then _copy_bytes(&rec_out[5], pt, pt_len) end
+	rec_out[5 + pt_len] = inner_type as u8
+	if not _protect(tr, rec_out, &rec_out[5], pt_len + 1, true) then return 0, false end
+	tr.seq += 1
+	return pt_len + 22, true
+end
+
+export function open(tr: *Tls13Traffic, rec: *const u8, rec_len: usize, pt_out: *u8, pt_cap: usize, inner_type_out: *u8): (usize, bool)
+	if tr.active == 0 or tr.seq >= 0xfffffffffffffffe or not _supported(tr.cipher) then return 0, false end
+	if rec_len < 22 or rec[0] ~= 23 or rec[1] ~= 3 or rec[2] ~= 3 then return 0, false end
+	local fragment = ((rec[3] as usize) << 8) | (rec[4] as usize)
+	if fragment ~= rec_len - 5 or fragment > (TLS_MAX_CIPHERTEXT as usize) then return 0, false end
+	local n = fragment - 16
+	if n > pt_cap or not _protect(tr, rec, pt_out, n, false) then return 0, false end
+	while n > 0 and pt_out[n - 1] == 0 do n -= 1 end
+	if n == 0 or n - 1 > (TLS_MAX_PLAINTEXT as usize) then return 0, false end
+	inner_type_out[0] = pt_out[n - 1]
+	tr.seq += 1
+	return n - 1, true
+end
+
+end
+asm [=[
+end
+]=]
