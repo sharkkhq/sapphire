@@ -1,0 +1,609 @@
+module_version 1, 0, 0
+// secp256k1 ECDH, ECDSA and BIP-340 Schnorr; complete projective arithmetic.
+
+import "std/crypto/sha256.asm" as s256
+import "std/crypto/ct.asm" as ct
+export const SECP_SCALAR_SIZE: u64 = 32
+export const SECP_PUBKEY_UNCOMP_SIZE: u64 = 65
+export const SECP_PUBKEY_COMP_SIZE: u64 = 33
+export const SECP_XONLY_SIZE: u64 = 32
+export const SECP_SHARED_SIZE: u64 = 32
+export const SECP_SIG_SIZE: u64 = 64
+export const SECP_P_M0INV: u64 = 0xd838091dd2253531
+export const SECP_N_M0INV: u64 = 0x4b0dff665588b13f
+
+export struct U256
+	v: [4]u64
+end
+const assert(sizeof(U256) == 32)
+const assert(offsetof(U256, v) == 0)
+
+export struct SecpPoint
+	x: U256
+	y: U256
+	z: U256
+end
+const assert(sizeof(SecpPoint) == 96)
+const assert(offsetof(SecpPoint, x) == 0)
+const assert(offsetof(SecpPoint, y) == 32)
+const assert(offsetof(SecpPoint, z) == 64)
+
+export struct SchnorrSignParams
+	sig64: u64
+	msg: u64
+	msg_len: u64
+	priv32: u64
+	aux32: u64
+end
+const assert(sizeof(SchnorrSignParams) == 40)
+const assert(offsetof(SchnorrSignParams, sig64) == 0)
+const assert(offsetof(SchnorrSignParams, msg) == 8)
+const assert(offsetof(SchnorrSignParams, msg_len) == 16)
+const assert(offsetof(SchnorrSignParams, priv32) == 24)
+const assert(offsetof(SchnorrSignParams, aux32) == 32)
+
+region rodata, align=8
+asm [=[
+
+// Prime modulus p = 2^256 - 2^32 - 977
+// Montgomery context layout at _secp_p / _secp_n (104 contiguous bytes):
+//   +0..+31:   mod (4 x u64)
+//   +32..+63:  mont_one (R mod M, 4 x u64)
+//   +64..+71:  m0inv (-M[0]^-1 mod 2^64)
+//   +72..+103: r2 (R^2 mod M, 4 x u64)
+// Kept unlabeled internally so dead-code pruning treats each block atomically.
+_secp_p:
+	qword 0xfffffffefffffc2f, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
+	qword 0x00000001000003d1, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	qword SECP_P_M0INV
+	qword 0x000007a2000e90a1, 0x0000000000000001, 0x0000000000000000, 0x0000000000000000
+	assert $ - _secp_p == 104
+	_secp_p_r = _secp_p + 32
+	_secp_p_r2 = _secp_p + 72
+_secp_p_m2:
+	qword 0xfffffffefffffc2d, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
+_secp_p_sqrt:
+	qword 0xffffffffbfffff0c, 0xffffffffffffffff, 0xffffffffffffffff, 0x3fffffffffffffff
+_secp_b_mont:
+	qword 0x0000000700001ab7, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+_secp_b3_mont:
+	qword 0x0000001500005025, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+_secp_gx_mont:
+	qword 0xd7362e5a487e2097, 0x231e295329bc66db, 0x979f48c033fd129c, 0x9981e643e9089f48
+_secp_gy_mont:
+	qword 0xb15ea6d2d3dbabe2, 0x8dfc5d5d1f1dc64d, 0x70b6b59aac19c136, 0xcf3f851fd4a582d6
+
+	// Group order n (104 contiguous bytes)
+_secp_n:
+	qword 0xbfd25e8cd0364141, 0xbaaedce6af48a03b, 0xfffffffffffffffe, 0xffffffffffffffff
+	qword 0x402da1732fc9bebf, 0x4551231950b75fc4, 0x0000000000000001, 0x0000000000000000
+	qword SECP_N_M0INV
+	qword 0x896cf21467d7d140, 0x741496c20e7cf878, 0xe697f5e45bcd07c6, 0x9d671cd581c69bc5
+	assert $ - _secp_n == 104
+	_secp_n_r = _secp_n + 32
+	_secp_n_r2 = _secp_n + 72
+_secp_n_m2:
+	qword 0xbfd25e8cd036413f, 0xbaaedce6af48a03b, 0xfffffffffffffffe, 0xffffffffffffffff
+
+_secp_one:
+	qword 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+
+	// BIP-340 precomputed SHA-256 tag hashes
+_bip340_tag_aux:
+	byte 0xf1, 0xef, 0x4e, 0x5e, 0xc0, 0x63, 0xca, 0xda, 0x6d, 0x94, 0xca, 0xfa, 0x9d, 0x98, 0x7e, 0xa0
+	byte 0x69, 0x26, 0x58, 0x39, 0xec, 0xc1, 0x1f, 0x97, 0x2d, 0x77, 0xa5, 0x2e, 0xd8, 0xc1, 0xcc, 0x90
+_bip340_tag_nonce:
+	byte 0x07, 0x49, 0x77, 0x34, 0xa7, 0x9b, 0xcb, 0x35, 0x5b, 0x9b, 0x8c, 0x7d, 0x03, 0x4f, 0x12, 0x1c
+	byte 0xf4, 0x34, 0xd7, 0x3e, 0xf7, 0x2d, 0xda, 0x19, 0x87, 0x00, 0x61, 0xfb, 0x52, 0xbf, 0xeb, 0x2f
+_bip340_tag_challenge:
+	byte 0x7b, 0xb5, 0x2d, 0x7a, 0x9f, 0xef, 0x58, 0x32, 0x3e, 0xb1, 0xbf, 0x7a, 0x40, 0x7d, 0xb3, 0x82
+	byte 0xd2, 0xf3, 0xf2, 0xd8, 0x1b, 0xb1, 0x22, 0x4f, 0x49, 0xfe, 0x51, 0x8f, 0x6d, 0x48, 0xd3, 0x7c
+
+]=]
+end
+
+region text, align=16
+
+function table__secp_p(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_p ]=]
+	return p as *const u64
+end
+
+function table__secp_p_m2(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_p_m2 ]=]
+	return p as *const u64
+end
+
+function table__secp_p_sqrt(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_p_sqrt ]=]
+	return p as *const u64
+end
+
+function table__secp_b_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_b_mont ]=]
+	return p as *const u64
+end
+
+function table__secp_b3_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_b3_mont ]=]
+	return p as *const u64
+end
+
+function table__secp_gx_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_gx_mont ]=]
+	return p as *const u64
+end
+
+function table__secp_gy_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_gy_mont ]=]
+	return p as *const u64
+end
+
+function table__secp_n(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_n ]=]
+	return p as *const u64
+end
+
+function table__secp_n_m2(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_n_m2 ]=]
+	return p as *const u64
+end
+
+function table__secp_one(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _secp_one ]=]
+	return p as *const u64
+end
+
+function table__bip340_tag_aux(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _bip340_tag_aux ]=]
+	return p as *const u64
+end
+
+function table__bip340_tag_nonce(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _bip340_tag_nonce ]=]
+	return p as *const u64
+end
+
+function table__bip340_tag_challenge(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _bip340_tag_challenge ]=]
+	return p as *const u64
+end
+
+function table__secp_p_r(): *const u64
+	return &table__secp_p()[4]
+end
+
+function table__secp_p_r2(): *const u64
+	return &table__secp_p()[9]
+end
+
+function table__secp_n_r(): *const u64
+	return &table__secp_n()[4]
+end
+
+function table__secp_n_r2(): *const u64
+	return &table__secp_n()[9]
+end
+
+export function _u256_zero(out: *U256)
+	local i: usize = 0
+	while i < 4 do out.v[i] = 0; i += 1 end
+end
+
+export function _u256_copy(out: *U256, a: *const U256)
+	local t: [4]u64
+	local i: usize = 0
+	while i < 4 do t[i] = a.v[i]; i += 1 end
+	i = 0
+	while i < 4 do out.v[i] = t[i]; i += 1 end
+end
+
+export function _u256_is_zero(a: *const U256): bool
+	local x: u64 = 0
+	local i: usize = 0
+	while i < 4 do x |= a.v[i]; i += 1 end
+	return ((x | (0 - x)) >> 63) == 0
+end
+
+export function _u256_cmp_lt(a: *const U256, b: *const U256): bool
+	local i: usize = 4
+	local result: u64 = 0
+	local known: u64 = 0
+	while i > 0 do
+		i -= 1
+		local eq = (a.v[i] == b.v[i]) as u64
+		local lt = (a.v[i] < b.v[i]) as u64
+		result = (result & known) | (lt & (0 - (1 - known)))
+		known |= 1 - eq
+	end
+	return result ~= 0
+end
+
+export function _u256_eq(a: *const U256, b: *const U256): bool
+	local x: u64 = 0
+	local i: usize = 0
+	while i < 4 do x |= a.v[i] ^ b.v[i]; i += 1 end
+	return ((x | (0 - x)) >> 63) == 0
+end
+
+export function _u256_cswap(a: *U256, b: *U256, cond: u64)
+	local mask = 0 - (cond & 1)
+	local i: usize = 0
+	while i < 4 do
+		local x = (a.v[i] ^ b.v[i]) & mask
+		a.v[i] ^= x; b.v[i] ^= x; i += 1
+	end
+end
+
+export function _u256_from_be(out: *U256, in_bytes: *const u8)
+	local p = in_bytes as *const u64
+	local i: usize = 0
+	while i < 4 do out.v[i] = bswap64(p[4 - 1 - i]); i += 1 end
+end
+
+export function _u256_to_be(out: *u8, a: *const U256)
+	local p = out as *u64
+	local i: usize = 0
+	while i < 4 do p[i] = bswap64(a.v[4 - 1 - i]); i += 1 end
+end
+
+export function _u256_mod_add(out: *U256, a: *const U256, b: *const U256, m: *const U256)
+	local t: [5]u64
+		local carry: u64 = 0
+		local i: usize = 0
+		while i < 4 do
+			local x = a.v[i] + b.v[i]
+			local c = (x < a.v[i]) as u64
+			local y = x + carry
+			c += (y < x) as u64
+			t[i] = y; carry = c; i += 1
+		end
+		t[4] = carry
+		local d: [5]u64
+		carry = 0
+		i = 0
+		while i < 4 do
+			local x = t[i] - m.v[i]
+			local c = (t[i] < m.v[i]) as u64
+			local y = x - carry
+			c += (x < carry) as u64
+			d[i] = y; carry = c; i += 1
+		end
+		d[4] = t[4] - carry
+		local mask = 0 - (t[4] | (1 - carry))
+		i = 0
+		while i < 4 do out.v[i] = (t[i] & ~mask) | (d[i] & mask); i += 1 end
+end
+
+export function _u256_mod_sub(out: *U256, a: *const U256, b: *const U256, m: *const U256)
+	local d: [4]u64
+		local carry: u64 = 0
+		local i: usize = 0
+		while i < 4 do
+			local x = a.v[i] - b.v[i]
+			local c = (a.v[i] < b.v[i]) as u64
+			local y = x - carry
+			c += (x < carry) as u64
+			d[i] = y; carry = c; i += 1
+		end
+		local mask = 0 - carry
+		carry = 0; i = 0
+		while i < 4 do
+			local x = d[i] + (m.v[i] & mask)
+			local c = (x < d[i]) as u64
+			local y = x + carry
+			c += (y < x) as u64
+			out.v[i] = y; carry = c; i += 1
+		end
+end
+
+export function _u256_mod_neg(out: *U256, a: *const U256, m: *const U256)
+	local z: U256
+	_u256_zero(&z)
+	_u256_mod_sub(out, &z, a, m)
+end
+
+export function _u256_reduce_once(out: *U256, a: *const U256, m: *const U256)
+	local z: U256
+	_u256_zero(&z)
+	_u256_mod_add(out, a, &z, m)
+end
+
+export function _u256_mont_mul(out: *U256, a: *const U256, b: *const U256, ctx: *const u64)
+	local t: [6]u64
+		local x: [4]u64
+		local y: [4]u64
+		local m: [4]u64
+		local i: usize = 0
+		while i < 4 do x[i] = a.v[i]; y[i] = b.v[i]; m[i] = ctx[i]; t[i] = 0; i += 1 end
+		t[4] = 0; t[5] = 0
+		local inv = ctx[8]
+		i = 0
+		while i < 4 do
+			local carry: u64 = 0
+			local j: usize = 0
+			while j < 4 do
+				local lo, hi = mul_wide_u64(x[i], y[j])
+				local v = lo + t[j]; local c = (v < lo) as u64
+				local w = v + carry; c += (w < v) as u64
+				t[j] = w; carry = hi + c; j += 1
+			end
+			local v = t[4] + carry
+			t[5] = (v < t[4]) as u64
+			t[4] = v
+			local q = t[0] * inv
+			local lo, hi = mul_wide_u64(q, m[0])
+			v = lo + t[0]; carry = hi + ((v < lo) as u64)
+			j = 1
+			while j < 4 do
+				local pl, ph = mul_wide_u64(q, m[j])
+				v = pl + t[j]; local c = (v < pl) as u64
+				local w = v + carry; c += (w < v) as u64
+				t[j-1] = w; carry = ph + c; j += 1
+			end
+			v = t[4] + carry; local c = (v < t[4]) as u64
+			t[3] = v; t[4] = t[5] + c
+			i += 1
+		end
+		local d: [4]u64
+		local borrow: u64 = 0; i = 0
+		while i < 4 do
+			local v = t[i] - m[i]; local c = (t[i] < m[i]) as u64
+			local w = v - borrow; c += (v < borrow) as u64
+			d[i] = w; borrow = c; i += 1
+		end
+		local mask = 0 - (t[4] | (1 - borrow))
+		i = 0
+		while i < 4 do out.v[i] = (d[i] & mask) | (t[i] & ~mask); i += 1 end
+end
+
+export function _u256_mont_pow(out: *U256, base: *const U256, exp: *const U256, ctx: *const u64)
+	local r: U256
+		local b: U256
+		local one = &ctx[4] as *const U256
+		_u256_copy(&r, one); _u256_copy(&b, base)
+		local i: usize = 4 * 64
+		while i > 0 do
+			i -= 1
+			_u256_mont_mul(&r, &r, &r, ctx)
+			local bit = (exp.v[i / 64] >> ((i % 64) as u64)) & 1
+			local tmp: U256
+			_u256_mont_mul(&tmp, &r, &b, ctx)
+			_u256_cswap(&r, &tmp, bit)
+		end
+		_u256_copy(out, &r)
+end
+
+export function _point_load_gen(out: *SecpPoint)
+	_u256_copy(&out.x, table__secp_gx_mont() as *const U256)
+	_u256_copy(&out.y, table__secp_gy_mont() as *const U256)
+	_u256_copy(&out.z, table__secp_p_r() as *const U256)
+end
+
+export function _point_set_inf(out: *SecpPoint)
+	_u256_zero(&out.x)
+	_u256_copy(&out.y, table__secp_p_r() as *const U256)
+	_u256_zero(&out.z)
+end
+
+export function _point_cswap(p: *SecpPoint, q: *SecpPoint, cond: u64)
+	_u256_cswap(&p.x, &q.x, cond)
+	_u256_cswap(&p.y, &q.y, cond)
+	_u256_cswap(&p.z, &q.z, cond)
+end
+
+export function _point_add(out: *SecpPoint, p: *const SecpPoint, q: *const SecpPoint)
+	local t0: U256; local t1: U256; local t2: U256; local t3: U256; local t4: U256; local x: U256; local y: U256; local z: U256
+	_u256_mont_mul(&t0, &p.x, &q.x, table__secp_p())
+	_u256_mont_mul(&t1, &p.y, &q.y, table__secp_p())
+	_u256_mont_mul(&t2, &p.z, &q.z, table__secp_p())
+	_u256_mod_add(&t3, &p.x, &p.y, table__secp_p() as *const U256)
+	_u256_mod_add(&t4, &q.x, &q.y, table__secp_p() as *const U256)
+	_u256_mont_mul(&t3, &t3, &t4, table__secp_p())
+	_u256_mod_add(&t4, &t0, &t1, table__secp_p() as *const U256)
+	_u256_mod_sub(&t3, &t3, &t4, table__secp_p() as *const U256)
+	_u256_mod_add(&t4, &p.y, &p.z, table__secp_p() as *const U256)
+	_u256_mod_add(&x, &q.y, &q.z, table__secp_p() as *const U256)
+	_u256_mont_mul(&t4, &t4, &x, table__secp_p())
+	_u256_mod_add(&x, &t1, &t2, table__secp_p() as *const U256)
+	_u256_mod_sub(&t4, &t4, &x, table__secp_p() as *const U256)
+	_u256_mod_add(&x, &p.x, &p.z, table__secp_p() as *const U256)
+	_u256_mod_add(&y, &q.x, &q.z, table__secp_p() as *const U256)
+	_u256_mont_mul(&x, &x, &y, table__secp_p())
+	_u256_mod_add(&y, &t0, &t2, table__secp_p() as *const U256)
+	_u256_mod_sub(&y, &x, &y, table__secp_p() as *const U256)
+	_u256_mod_add(&x, &t0, &t0, table__secp_p() as *const U256)
+	_u256_mod_add(&t0, &x, &t0, table__secp_p() as *const U256)
+	_u256_mont_mul(&t2, table__secp_b3_mont() as *const U256, &t2, table__secp_p())
+	_u256_mod_add(&z, &t1, &t2, table__secp_p() as *const U256)
+	_u256_mod_sub(&t1, &t1, &t2, table__secp_p() as *const U256)
+	_u256_mont_mul(&y, table__secp_b3_mont() as *const U256, &y, table__secp_p())
+	_u256_mont_mul(&x, &t4, &y, table__secp_p())
+	_u256_mont_mul(&t2, &t3, &t1, table__secp_p())
+	_u256_mod_sub(&x, &t2, &x, table__secp_p() as *const U256)
+	_u256_mont_mul(&y, &y, &t0, table__secp_p())
+	_u256_mont_mul(&t1, &t1, &z, table__secp_p())
+	_u256_mod_add(&y, &t1, &y, table__secp_p() as *const U256)
+	_u256_mont_mul(&t0, &t0, &t3, table__secp_p())
+	_u256_mont_mul(&z, &z, &t4, table__secp_p())
+	_u256_mod_add(&z, &z, &t0, table__secp_p() as *const U256)
+	_u256_copy(&out.x, &x); _u256_copy(&out.y, &y); _u256_copy(&out.z, &z)
+end
+
+export function _point_double(out: *SecpPoint, p: *const SecpPoint)
+	local t0: U256; local t1: U256; local t2: U256; local t3: U256; local t4: U256; local x: U256; local y: U256; local z: U256
+	_u256_mont_mul(&t0, &p.y, &p.y, table__secp_p())
+	_u256_mod_add(&z, &t0, &t0, table__secp_p() as *const U256)
+	_u256_mod_add(&z, &z, &z, table__secp_p() as *const U256)
+	_u256_mod_add(&z, &z, &z, table__secp_p() as *const U256)
+	_u256_mont_mul(&t1, &p.y, &p.z, table__secp_p())
+	_u256_mont_mul(&t2, &p.z, &p.z, table__secp_p())
+	_u256_mont_mul(&t2, table__secp_b3_mont() as *const U256, &t2, table__secp_p())
+	_u256_mont_mul(&x, &t2, &z, table__secp_p())
+	_u256_mod_add(&y, &t0, &t2, table__secp_p() as *const U256)
+	_u256_mont_mul(&z, &t1, &z, table__secp_p())
+	_u256_mod_add(&t1, &t2, &t2, table__secp_p() as *const U256)
+	_u256_mod_add(&t2, &t1, &t2, table__secp_p() as *const U256)
+	_u256_mod_sub(&t0, &t0, &t2, table__secp_p() as *const U256)
+	_u256_mont_mul(&y, &t0, &y, table__secp_p())
+	_u256_mod_add(&y, &x, &y, table__secp_p() as *const U256)
+	_u256_mont_mul(&t1, &p.x, &p.y, table__secp_p())
+	_u256_mont_mul(&x, &t0, &t1, table__secp_p())
+	_u256_mod_add(&x, &x, &x, table__secp_p() as *const U256)
+	_u256_copy(&out.x, &x); _u256_copy(&out.y, &y); _u256_copy(&out.z, &z)
+end
+
+export function _point_mul(out: *SecpPoint, scalar: *const U256, base: *const SecpPoint)
+	local r: SecpPoint; local q: SecpPoint; local t: SecpPoint
+		_point_set_inf(&r)
+		_u256_copy(&q.x, &base.x); _u256_copy(&q.y, &base.y); _u256_copy(&q.z, &base.z)
+		local i: usize = 4 * 64
+		local swap: u64 = 0
+		while i > 0 do
+			i -= 1
+			local bit = (scalar.v[i / 64] >> ((i % 64) as u64)) & 1
+			_point_cswap(&r, &q, swap ^ bit); swap = bit
+			_point_add(&q, &r, &q)
+			_point_double(&r, &r)
+		end
+		_point_cswap(&r, &q, swap)
+		_u256_copy(&out.x, &r.x); _u256_copy(&out.y, &r.y); _u256_copy(&out.z, &r.z)
+end
+
+export function _point_to_affine(x: *U256, y: *U256, p: *const SecpPoint): bool
+	if _u256_is_zero(&p.z) then return false end
+		local iz: U256; local iz2: U256; local t: U256
+		_u256_mont_pow(&iz, &p.z, table__secp_p_m2() as *const U256, table__secp_p())
+		_u256_mont_mul(&t, &p.x, &iz, table__secp_p()); _u256_mont_mul(x, &t, table__secp_one() as *const U256, table__secp_p())
+		_u256_mont_mul(&t, &p.y, &iz, table__secp_p()); _u256_mont_mul(y, &t, table__secp_one() as *const U256, table__secp_p())
+		return true
+end
+
+export function _point_decode(out: *SecpPoint, in_bytes: *const u8, len: usize): bool
+	if len == 33 then
+		if in_bytes[0] ~= 2 and in_bytes[0] ~= 3 then return false end
+		if not _lift_x(out, &in_bytes[1]) then return false end
+		local y: U256; _u256_mont_mul(&y, &out.y, table__secp_one() as *const U256, table__secp_p())
+		if (y.v[0] & 1) ~= ((in_bytes[0] & 1) as u64) then _u256_mod_neg(&out.y, &out.y, table__secp_p() as *const U256) end
+		return true
+	end
+	if len ~= 65 or in_bytes[0] ~= 4 then return false end
+	_u256_from_be(&out.x, &in_bytes[1]); _u256_from_be(&out.y, &in_bytes[33])
+	if not _u256_cmp_lt(&out.x, table__secp_p() as *const U256) or not _u256_cmp_lt(&out.y, table__secp_p() as *const U256) then return false end
+	_u256_mont_mul(&out.x, &out.x, table__secp_p_r2() as *const U256, table__secp_p()); _u256_mont_mul(&out.y, &out.y, table__secp_p_r2() as *const U256, table__secp_p()); _u256_copy(&out.z, table__secp_p_r() as *const U256)
+	local x2: U256; local rhs: U256; local lhs: U256
+	_u256_mont_mul(&x2, &out.x, &out.x, table__secp_p()); _u256_mont_mul(&rhs, &x2, &out.x, table__secp_p()); _u256_mod_add(&rhs, &rhs, table__secp_b_mont() as *const U256, table__secp_p() as *const U256); _u256_mont_mul(&lhs, &out.y, &out.y, table__secp_p()); return _u256_eq(&lhs, &rhs)
+end
+
+export function pubkey(pub65: *u8, priv32: *const u8): bool
+	local d: U256; local x: U256; local y: U256; local g: SecpPoint; local r: SecpPoint
+		_u256_from_be(&d, priv32)
+		if not (_u256_cmp_lt(&d, table__secp_n() as *const U256) and not _u256_is_zero(&d)) then return false end
+		_point_load_gen(&g); _point_mul(&r, &d, &g)
+		if not _point_to_affine(&x, &y, &r) then return false end
+		pub65[0] = 4; _u256_to_be(&pub65[1], &x); _u256_to_be(&pub65[33], &y)
+		return true
+end
+
+export function shared_secret(shared32: *u8, priv32: *const u8, peer_pub: *const u8, peer_len: usize): bool
+	local d: U256; local x: U256; local y: U256; local q: SecpPoint; local r: SecpPoint
+		_u256_from_be(&d, priv32)
+		if not (_u256_cmp_lt(&d, table__secp_n() as *const U256) and not _u256_is_zero(&d)) then return false end
+		if not _point_decode(&q, peer_pub, peer_len) then return false end
+		_point_mul(&r, &d, &q)
+		if not _point_to_affine(&x, &y, &r) then return false end
+		_u256_to_be(shared32, &x); return true
+end
+
+export function sign_k(sig64: *u8, hash32: *const u8, priv32: *const u8, k32: *const u8): bool
+	local d: U256; local k: U256; local z: U256; local r: U256; local s: U256; local t: U256; local x: U256; local y: U256; local g: SecpPoint; local q: SecpPoint
+		_u256_from_be(&d, priv32); _u256_from_be(&k, k32); _u256_from_be(&z, hash32)
+		if not (_u256_cmp_lt(&d, table__secp_n() as *const U256) and not _u256_is_zero(&d)) or not (_u256_cmp_lt(&k, table__secp_n() as *const U256) and not _u256_is_zero(&k)) then return false end
+		_u256_reduce_once(&z, &z, table__secp_n() as *const U256)
+		_point_load_gen(&g); _point_mul(&q, &k, &g)
+		if not _point_to_affine(&x, &y, &q) then return false end
+		_u256_reduce_once(&r, &x, table__secp_n() as *const U256)
+		if _u256_is_zero(&r) then return false end
+		_u256_mont_mul(&t, &r, table__secp_n_r2() as *const U256, table__secp_n()); _u256_mont_mul(&d, &d, table__secp_n_r2() as *const U256, table__secp_n()); _u256_mont_mul(&z, &z, table__secp_n_r2() as *const U256, table__secp_n()); _u256_mont_mul(&k, &k, table__secp_n_r2() as *const U256, table__secp_n())
+		_u256_mont_mul(&s, &t, &d, table__secp_n()); _u256_mod_add(&s, &s, &z, table__secp_n() as *const U256); _u256_mont_pow(&k, &k, table__secp_n_m2() as *const U256, table__secp_n()); _u256_mont_mul(&s, &s, &k, table__secp_n()); _u256_mont_mul(&s, &s, table__secp_one() as *const U256, table__secp_n())
+		if _u256_is_zero(&s) then return false end
+		_u256_to_be(sig64, &r); _u256_to_be(&sig64[32], &s); return true
+end
+
+export function verify(pub: *const u8, pub_len: usize, hash32: *const u8, sig64: *const u8): bool
+	local r: U256; local s: U256; local z: U256; local w: U256; local u1: U256; local u2: U256; local x: U256; local y: U256; local q: SecpPoint; local g: SecpPoint; local a: SecpPoint; local b: SecpPoint
+		if not _point_decode(&q, pub, pub_len) then return false end
+		_u256_from_be(&r, sig64); _u256_from_be(&s, &sig64[32]); _u256_from_be(&z, hash32)
+		if not (_u256_cmp_lt(&r, table__secp_n() as *const U256) and not _u256_is_zero(&r)) or not (_u256_cmp_lt(&s, table__secp_n() as *const U256) and not _u256_is_zero(&s)) then return false end
+		_u256_reduce_once(&z, &z, table__secp_n() as *const U256); _u256_mont_mul(&w, &s, table__secp_n_r2() as *const U256, table__secp_n()); _u256_mont_pow(&w, &w, table__secp_n_m2() as *const U256, table__secp_n())
+		_u256_mont_mul(&u1, &z, table__secp_n_r2() as *const U256, table__secp_n()); _u256_mont_mul(&u1, &u1, &w, table__secp_n()); _u256_mont_mul(&u1, &u1, table__secp_one() as *const U256, table__secp_n())
+		_u256_mont_mul(&u2, &r, table__secp_n_r2() as *const U256, table__secp_n()); _u256_mont_mul(&u2, &u2, &w, table__secp_n()); _u256_mont_mul(&u2, &u2, table__secp_one() as *const U256, table__secp_n())
+		_point_load_gen(&g); _point_mul(&a, &u1, &g); _point_mul(&b, &u2, &q); _point_add(&a, &a, &b)
+		if not _point_to_affine(&x, &y, &a) then return false end
+		_u256_reduce_once(&x, &x, table__secp_n() as *const U256)
+		if _u256_eq(&x, &r) then return true end
+		return false
+end
+
+export function _lift_x(out: *SecpPoint, x_be32: *const u8): bool
+	local x: U256; local rhs: U256; local y: U256; local chk: U256
+		_u256_from_be(&x, x_be32); if not _u256_cmp_lt(&x, table__secp_p() as *const U256) then return false end
+		_u256_mont_mul(&out.x, &x, table__secp_p_r2() as *const U256, table__secp_p()); _u256_mont_mul(&rhs, &out.x, &out.x, table__secp_p()); _u256_mont_mul(&rhs, &rhs, &out.x, table__secp_p()); _u256_mod_add(&rhs, &rhs, table__secp_b_mont() as *const U256, table__secp_p() as *const U256)
+		_u256_mont_pow(&y, &rhs, table__secp_p_sqrt() as *const U256, table__secp_p()); _u256_mont_mul(&chk, &y, &y, table__secp_p()); if not _u256_eq(&chk, &rhs) then return false end
+		_u256_mont_mul(&chk, &y, table__secp_one() as *const U256, table__secp_p()); local neg: U256; _u256_mod_neg(&neg, &y, table__secp_p() as *const U256); _u256_cswap(&y, &neg, chk.v[0] & 1)
+		_u256_copy(&out.y, &y); _u256_copy(&out.z, table__secp_p_r() as *const U256); return true
+end
+
+export function pubkey_compressed(pub33: *u8, priv32: *const u8): bool
+	local d: U256; local x: U256; local y: U256; local g: SecpPoint; local r: SecpPoint
+		_u256_from_be(&d, priv32); if _u256_is_zero(&d) or not _u256_cmp_lt(&d, table__secp_n() as *const U256) then return false end
+		_point_load_gen(&g); _point_mul(&r, &d, &g); if not _point_to_affine(&x, &y, &r) then return false end
+		pub33[0] = 2 | ((y.v[0] & 1) as u8); _u256_to_be(&pub33[1], &x); return true
+end
+
+export function schnorr_pubkey(xonly32: *u8, priv32: *const u8): bool
+	local d: U256; local x: U256; local y: U256; local g: SecpPoint; local r: SecpPoint
+		_u256_from_be(&d, priv32); if _u256_is_zero(&d) or not _u256_cmp_lt(&d, table__secp_n() as *const U256) then return false end
+		_point_load_gen(&g); _point_mul(&r, &d, &g); if not _point_to_affine(&x, &y, &r) then return false end
+		_u256_to_be(xonly32, &x); return true
+end
+
+export function _tagged_hash_init(ctx: *s256.Sha256Ctx, tag_hash32: *const u8)
+	s256.init(ctx); s256.update(ctx, tag_hash32, 32); s256.update(ctx, tag_hash32, 32)
+end
+
+export function schnorr_sign(p: *const SchnorrSignParams): bool
+	if p.aux32 == 0 then return false end
+		local d: U256; local k: U256; local e: U256; local r: U256; local s: U256; local x: U256; local y: U256; local g: SecpPoint; local q: SecpPoint; local st: s256.Sha256Ctx; local aux: [32]u8; local hash: [32]u8; local t: [32]u8
+		_u256_from_be(&d, p.priv32 as *const u8); if _u256_is_zero(&d) or not _u256_cmp_lt(&d, table__secp_n() as *const U256) then return false end
+		_point_load_gen(&g); _point_mul(&q, &d, &g); if not _point_to_affine(&x, &y, &q) then return false end
+		local odd = (y.v[0] & 1) as u64; local neg: U256; _u256_mod_neg(&neg, &d, table__secp_n() as *const U256); _u256_cswap(&d, &neg, odd)
+		_tagged_hash_init(&st, table__bip340_tag_aux() as *const u8); s256.update(&st, p.aux32 as *const u8, 32); _u256_to_be(&aux[0], &d); s256.finish(&st, &hash[0]); local i: usize = 0; while i < 32 do aux[i] ^= hash[i]; i += 1 end
+		_tagged_hash_init(&st, table__bip340_tag_nonce() as *const u8); s256.update(&st, &aux[0], 32); _u256_to_be(&t[0], &x); s256.update(&st, &t[0], 32); s256.update(&st, p.msg as *const u8, p.msg_len as usize); s256.finish(&st, &hash[0]); _u256_from_be(&k, &hash[0]); _u256_reduce_once(&k, &k, table__secp_n() as *const U256); if _u256_is_zero(&k) then return false end
+		_point_mul(&q, &k, &g); if not _point_to_affine(&r, &y, &q) then return false end; local kneg: U256; _u256_mod_neg(&kneg, &k, table__secp_n() as *const U256); _u256_cswap(&k, &kneg, y.v[0] & 1)
+		_tagged_hash_init(&st, table__bip340_tag_challenge() as *const u8); _u256_to_be(&t[0], &r); s256.update(&st, &t[0], 32); _u256_to_be(&t[0], &x); s256.update(&st, &t[0], 32); s256.update(&st, p.msg as *const u8, p.msg_len as usize); s256.finish(&st, &hash[0]); _u256_from_be(&e, &hash[0]); _u256_reduce_once(&e, &e, table__secp_n() as *const U256)
+		_u256_mont_mul(&e, &e, table__secp_n_r2() as *const U256, table__secp_n()); _u256_mont_mul(&s, &e, &d, table__secp_n()); _u256_mod_add(&s, &s, &k, table__secp_n() as *const U256); _u256_to_be(p.sig64 as *u8, &r); _u256_to_be(&(p.sig64 as *u8)[32], &s); return true
+end
+
+export function schnorr_verify(xonly32: *const u8, msg: *const u8, msg_len: usize, sig64: *const u8): bool
+	local q: SecpPoint; local g: SecpPoint; local a: SecpPoint; local b: SecpPoint; local r: U256; local s: U256; local e: U256; local x: U256; local y: U256; local hash: [32]u8; local st: s256.Sha256Ctx
+		if not _lift_x(&q, xonly32) then return false end; _u256_from_be(&r, sig64); _u256_from_be(&s, &sig64[32]); if not _u256_cmp_lt(&r, table__secp_p() as *const U256) or not _u256_cmp_lt(&s, table__secp_n() as *const U256) then return false end
+		_tagged_hash_init(&st, table__bip340_tag_challenge() as *const u8); s256.update(&st, sig64, 32); s256.update(&st, xonly32, 32); s256.update(&st, msg, msg_len); s256.finish(&st, &hash[0]); _u256_from_be(&e, &hash[0]); _u256_reduce_once(&e, &e, table__secp_n() as *const U256)
+		_point_load_gen(&g); _point_mul(&a, &s, &g); _u256_mod_neg(&q.y, &q.y, table__secp_p() as *const U256); _point_mul(&b, &e, &q); _point_add(&a, &a, &b); if not _point_to_affine(&x, &y, &a) then return false end
+		if (y.v[0] & 1) ~= 0 then return false end; return _u256_eq(&x, &r)
+end
+
+end

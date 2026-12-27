@@ -1,0 +1,61 @@
+module_version 1, 0, 0
+// RFC 7748 X25519; fixed 255-step Montgomery ladder and branchless swaps.
+import "std/crypto/fe25519.asm" as fe
+
+export const KEY_SIZE: usize = 32
+
+region text, align=16
+
+export function shared_secret(out32: *u8, scalar32: *const u8, u_in32: *const u8): bool
+	local k: [32]u8
+	local i: usize = 0
+	while i < 32 do k[i] = scalar32[i]; i += 1 end
+	k[0] &= 248; k[31] &= 127; k[31] |= 64
+	local x1: fe.Fe25519
+	local x2: fe.Fe25519
+	local z2: fe.Fe25519
+	local x3: fe.Fe25519
+	local z3: fe.Fe25519
+	local a: fe.Fe25519
+	local aa: fe.Fe25519
+	local b: fe.Fe25519
+	local bb: fe.Fe25519
+	local e: fe.Fe25519
+	local c: fe.Fe25519
+	local d: fe.Fe25519
+	local da: fe.Fe25519
+	local cb: fe.Fe25519
+	fe.from_bytes(&x1, u_in32); fe.one(&x2); fe.zero(&z2); fe.copy(&x3, &x1); fe.one(&z3)
+	local swap: u64 = 0
+	local pos: usize = 255
+	while pos > 0 do
+		pos -= 1
+		local bit = ((k[pos / 8] as u64) >> ((pos % 8) as u64)) & 1
+		local sel = swap ^ bit
+		fe.cswap(&x2, &x3, sel); fe.cswap(&z2, &z3, sel); swap = bit
+		fe.add(&a, &x2, &z2); fe.square(&aa, &a)
+		fe.sub(&b, &x2, &z2); fe.square(&bb, &b)
+		fe.sub(&e, &aa, &bb)
+		fe.add(&c, &x3, &z3); fe.sub(&d, &x3, &z3)
+		fe.mul(&da, &d, &a); fe.mul(&cb, &c, &b)
+		fe.add(&a, &da, &cb); fe.square(&x3, &a)
+		fe.sub(&b, &da, &cb); fe.square(&z3, &b); fe.mul(&z3, &z3, &x1)
+		fe.mul(&x2, &aa, &bb); fe.mul_a24(&a, &e); fe.add(&b, &aa, &a); fe.mul(&z2, &b, &e)
+	end
+	fe.cswap(&x2, &x3, swap); fe.cswap(&z2, &z3, swap)
+	fe.invert(&z2, &z2); fe.mul(&x2, &x2, &z2); fe.to_bytes(out32, &x2)
+	local v: u64 = 0
+	i = 0
+	while i < 32 do v |= out32[i] as u64; k[i] = 0; i += 1 end
+	return ((v | (0 - v)) >> 63) ~= 0
+end
+
+export function pubkey(pub32: *u8, scalar32: *const u8): bool
+	local base: [32]u8
+	local i: usize = 0
+	while i < 32 do base[i] = 0; i += 1 end
+	base[0] = 9
+	return shared_secret(pub32, scalar32, &base[0])
+end
+
+end

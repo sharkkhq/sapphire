@@ -1,0 +1,267 @@
+module_version 1, 0, 0
+// RFC 8032 Ed25519 signing and verification with extended Edwards coordinates.
+import "std/crypto/fe25519.asm" as fe
+import "std/crypto/sha512.asm" as s512
+
+export const SEED_SIZE: usize = 32
+export const PUBKEY_SIZE: usize = 32
+export const SIG_SIZE: usize = 64
+
+export struct GeExt
+	x: fe.Fe25519
+	y: fe.Fe25519
+	z: fe.Fe25519
+	t: fe.Fe25519
+end
+const assert(sizeof(GeExt) == 160)
+const assert(offsetof(GeExt, x) == 0)
+const assert(offsetof(GeExt, y) == 40)
+const assert(offsetof(GeExt, z) == 80)
+const assert(offsetof(GeExt, t) == 120)
+
+export struct SignParams
+	sig: u64
+	msg: u64
+	msg_len: u64
+	seed: u64
+	pub: u64
+end
+const assert(sizeof(SignParams) == 40)
+const assert(offsetof(SignParams, sig) == 0)
+const assert(offsetof(SignParams, msg) == 8)
+const assert(offsetof(SignParams, msg_len) == 16)
+const assert(offsetof(SignParams, seed) == 24)
+const assert(offsetof(SignParams, pub) == 32)
+
+region rodata, align=16
+asm [=[
+ed25519_d:
+	qword 0x00034dca135978a3, 0x0001a8283b156ebd, 0x0005e7a26001c029, 0x000739c663a03cbb, 0x00052036cee2b6ff
+	assert $ - ed25519_d == 40
+ed25519_2d:
+	qword 0x00069b9426b2f159, 0x00035050762add7a, 0x0003cf44c0038052, 0x0006738cc7407977, 0x0002406d9dc56dff
+	assert $ - ed25519_2d == 40
+ed25519_sqrtm1:
+	qword 0x00061b274a0ea0b0, 0x0000d5a5fc8f189d, 0x0007ef5e9cbd0c60, 0x00078595a6804c9e, 0x0002b8324804fc1d
+	assert $ - ed25519_sqrtm1 == 40
+ed25519_basepoint:
+	qword 0x00062d608f25d51a, 0x000412a4b4f6592a, 0x00075b7171a4b31d, 0x0001ff60527118fe, 0x000216936d3cd6e5
+	qword 0x0006666666666658, 0x0004cccccccccccc, 0x0001999999999999, 0x0003333333333333, 0x0006666666666666
+	qword 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	qword 0x00068ab3a5b7dda3, 0x00000eea2a5eadbb, 0x0002af8df483c27e, 0x000332b375274732, 0x00067875f0fd78b7
+	assert $ - ed25519_basepoint == 160
+ed25519_L:
+	qword 0x5812631a5cf5d3ed, 0x14def9dea2f79cd6, 0x0000000000000000, 0x1000000000000000
+	assert $ - ed25519_L == 32
+]=]
+end
+
+region text, align=16
+
+function _table(which: usize): *const u64
+	local p: usize = 0
+	if which == 0 then
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, ed25519_d ]=]
+	elseif which == 1 then
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, ed25519_2d ]=]
+	elseif which == 2 then
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, ed25519_sqrtm1 ]=]
+	elseif which == 3 then
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, ed25519_basepoint ]=]
+	else
+		asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, ed25519_L ]=]
+	end
+	return p as *const u64
+end
+
+function _eq(a: *const u8, b: *const u8, n: usize): bool
+	local d: u64 = 0
+	local i: usize = 0
+	while i < n do d |= (a[i] ^ b[i]) as u64; i += 1 end
+	return ((d | (0 - d)) >> 63) == 0
+end
+
+function _lt(a: *const u64, b: *const u64): bool
+	local i: usize = 4
+	local known: u64 = 0
+	local result: u64 = 0
+	while i > 0 do
+		i -= 1
+		local equal = (a[i] == b[i]) as u64
+		local less = (a[i] < b[i]) as u64
+		result = (result & known) | (less & (0 - (1 - known)))
+		known |= 1 - equal
+	end
+	return result ~= 0
+end
+
+export function sc_is_canonical(s32: *const u8): bool
+	return _lt(s32 as *const u64, _table(4))
+end
+
+function _select(a: *u64, b: *const u64, c: u64)
+	local mask = 0 - c
+	local i: usize = 0
+	while i < 4 do a[i] ^= (a[i] ^ b[i]) & mask; i += 1 end
+end
+
+export function sc_reduce(out32: *u8, in64: *const u8)
+	local r: [4]u64
+	local d: [4]u64
+	local m = _table(4)
+	local p = in64 as *const u64
+	local i: usize = 0
+	while i < 4 do r[i] = 0; i += 1 end
+	i = 512
+	while i > 0 do
+		i -= 1
+		local bit = (p[i / 64] >> ((i % 64) as u64)) & 1
+		local carry = bit
+		local j: usize = 0
+		while j < 4 do local v = r[j]; r[j] = (v << 1) | carry; carry = v >> 63; j += 1 end
+		carry = 0; j = 0
+		while j < 4 do
+			local v = r[j] - m[j]; local c = (r[j] < m[j]) as u64
+			local w = v - carry; c += (v < carry) as u64
+			d[j] = w; carry = c; j += 1
+		end
+		_select(&r[0], &d[0], 1 - carry)
+	end
+	local o = out32 as *u64
+	i = 0
+	while i < 4 do o[i] = r[i]; i += 1 end
+end
+
+export function sc_muladd(out32: *u8, a32: *const u8, b32: *const u8, c32: *const u8)
+	local a = a32 as *const u64
+	local b = b32 as *const u64
+	local c = c32 as *const u64
+	local t: [8]u64
+	local i: usize = 0
+	while i < 8 do t[i] = 0; i += 1 end
+	i = 0
+	while i < 4 do
+		local carry: u64 = 0
+		local j: usize = 0
+		while j < 4 do
+			local lo, hi = mul_wide_u64(a[i], b[j])
+			local v = lo + t[i+j]; local cc = (v < lo) as u64
+			local w = v + carry; cc += (w < v) as u64
+			t[i+j] = w; carry = hi + cc; j += 1
+		end
+		t[i+4] = carry; i += 1
+	end
+	local carry: u64 = 0
+	i = 0
+	while i < 4 do
+		local v = t[i] + c[i]; local cc = (v < t[i]) as u64
+		local w = v + carry; cc += (w < v) as u64
+		t[i] = w; carry = cc; i += 1
+	end
+	i = 4
+	while carry ~= 0 and i < 8 do local v = t[i] + carry; carry = (v < t[i]) as u64; t[i] = v; i += 1 end
+	sc_reduce(out32, &t[0] as *const u8)
+end
+
+export function ge_zero(p: *GeExt)
+	fe.zero(&p.x); fe.one(&p.y); fe.one(&p.z); fe.zero(&p.t)
+end
+
+export function ge_copy(dst: *GeExt, src: *const GeExt)
+	fe.copy(&dst.x, &src.x); fe.copy(&dst.y, &src.y); fe.copy(&dst.z, &src.z); fe.copy(&dst.t, &src.t)
+end
+
+export function ge_cswap(p: *GeExt, q: *GeExt, swap: u64)
+	fe.cswap(&p.x, &q.x, swap); fe.cswap(&p.y, &q.y, swap); fe.cswap(&p.z, &q.z, swap); fe.cswap(&p.t, &q.t, swap)
+end
+
+export function ge_neg(out: *GeExt, p: *const GeExt)
+	fe.neg(&out.x, &p.x); fe.copy(&out.y, &p.y); fe.copy(&out.z, &p.z); fe.neg(&out.t, &p.t)
+end
+
+export function ge_add(out: *GeExt, p: *const GeExt, q: *const GeExt)
+	local a: fe.Fe25519; local b: fe.Fe25519; local c: fe.Fe25519; local d: fe.Fe25519
+	local e: fe.Fe25519; local f: fe.Fe25519; local g: fe.Fe25519; local h: fe.Fe25519
+	fe.sub(&e, &p.y, &p.x); fe.sub(&f, &q.y, &q.x); fe.mul(&a, &e, &f)
+	fe.add(&e, &p.y, &p.x); fe.add(&f, &q.y, &q.x); fe.mul(&b, &e, &f)
+	fe.mul(&c, &p.t, &q.t); fe.mul(&c, &c, _table(1) as *const fe.Fe25519)
+	fe.mul(&d, &p.z, &q.z); fe.add(&d, &d, &d)
+	fe.sub(&e, &b, &a); fe.sub(&f, &d, &c); fe.add(&g, &d, &c); fe.add(&h, &b, &a)
+	fe.mul(&out.x, &e, &f); fe.mul(&out.y, &g, &h); fe.mul(&out.z, &f, &g); fe.mul(&out.t, &e, &h)
+end
+
+export function ge_scalarmult(out: *GeExt, scalar32: *const u8, p: *const GeExt)
+	local r: GeExt; local q: GeExt
+	ge_zero(&r); ge_copy(&q, p)
+	local swap: u64 = 0
+	local i: usize = 256
+	while i > 0 do
+		i -= 1
+		local bit = ((scalar32[i / 8] as u64) >> ((i % 8) as u64)) & 1
+		ge_cswap(&r, &q, swap ^ bit); swap = bit
+		ge_add(&q, &r, &q); ge_add(&r, &r, &r)
+	end
+	ge_cswap(&r, &q, swap); ge_copy(out, &r)
+end
+
+export function ge_tobytes(out32: *u8, p: *const GeExt)
+	local iz: fe.Fe25519; local x: fe.Fe25519; local y: fe.Fe25519
+	fe.invert(&iz, &p.z); fe.mul(&x, &p.x, &iz); fe.mul(&y, &p.y, &iz); fe.to_bytes(out32, &y)
+	if fe.is_negative(&x) then out32[31] |= 128 end
+end
+
+export function ge_frombytes(out: *GeExt, in32: *const u8): bool
+	local y: fe.Fe25519; local y2: fe.Fe25519; local u: fe.Fe25519; local v: fe.Fe25519
+	local t1: fe.Fe25519; local t2: fe.Fe25519; local x: fe.Fe25519; local canon: [32]u8
+	local sign = (in32[31] >> 7) & 1
+	fe.from_bytes(&y, in32); fe.to_bytes(&canon[0], &y)
+	local i: usize = 0
+	while i < 31 do if canon[i] ~= in32[i] then return false end; i += 1 end
+	if canon[31] ~= (in32[31] & 127) then return false end
+	fe.square(&y2, &y); fe.one(&t1); fe.sub(&u, &y2, &t1); fe.mul(&v, &y2, _table(0) as *const fe.Fe25519); fe.add(&v, &v, &t1)
+	fe.square(&t1, &v); fe.mul(&t2, &t1, &v); fe.mul(&t2, &u, &t2); fe.square(&t1, &t1); fe.mul(&t2, &t2, &t1); fe.pow22523(&x, &t2); fe.mul(&t1, &u, &v); fe.mul(&t1, &t1, &v); fe.mul(&t1, &t1, &v); fe.mul(&x, &x, &t1)
+	fe.square(&t1, &x); fe.mul(&t1, &t1, &v)
+	if not _fe_eq(&t1, &u) then
+		fe.neg(&t2, &u)
+		if not _fe_eq(&t1, &t2) then return false end
+		fe.mul(&x, &x, _table(2) as *const fe.Fe25519)
+	end
+	if fe.is_zero(&x) and sign ~= 0 then return false end
+	if (fe.is_negative(&x) as u8) ~= sign then fe.neg(&x, &x) end
+	fe.copy(&out.x, &x); fe.copy(&out.y, &y); fe.one(&out.z); fe.mul(&out.t, &x, &y)
+	return true
+end
+
+function _fe_eq(a: *const fe.Fe25519, b: *const fe.Fe25519): bool
+	local aa: [32]u8; local bb: [32]u8
+	fe.to_bytes(&aa[0], a); fe.to_bytes(&bb[0], b)
+	return _eq(&aa[0], &bb[0], 32)
+end
+
+export function pubkey(pub32: *u8, seed32: *const u8)
+	local h: [64]u8; local a: GeExt
+	s512.hash(seed32, 32, &h[0]); h[0] &= 248; h[31] &= 63; h[31] |= 64
+	ge_scalarmult(&a, &h[0], _table(3) as *const GeExt); ge_tobytes(pub32, &a)
+end
+
+export function sign(params: *const SignParams)
+	local h: [64]u8; local hash: [64]u8; local r: [32]u8; local k: [32]u8; local a: GeExt; local ctx: s512.Sha512Ctx
+	local sig = params.sig as *u8
+	s512.hash(params.seed as *const u8, 32, &h[0]); h[0] &= 248; h[31] &= 63; h[31] |= 64
+	s512.init(&ctx); s512.update(&ctx, &h[32], 32); s512.update(&ctx, params.msg as *const u8, params.msg_len as usize); s512.finish(&ctx, &hash[0]); sc_reduce(&r[0], &hash[0])
+	ge_scalarmult(&a, &r[0], _table(3) as *const GeExt); ge_tobytes(sig, &a)
+	s512.init(&ctx); s512.update(&ctx, sig, 32); s512.update(&ctx, params.pub as *const u8, 32); s512.update(&ctx, params.msg as *const u8, params.msg_len as usize); s512.finish(&ctx, &hash[0]); sc_reduce(&k[0], &hash[0])
+	sc_muladd(&sig[32], &k[0], &h[0], &r[0])
+end
+
+export function verify(sig64: *const u8, msg: *const u8, msg_len: usize, pub32: *const u8): bool
+	local h: [64]u8; local k: [32]u8; local enc: [32]u8; local a: GeExt; local b: GeExt; local c: GeExt; local ctx: s512.Sha512Ctx
+	if not sc_is_canonical(&sig64[32]) then return false end
+	if not ge_frombytes(&a, pub32) then return false end
+	if not ge_frombytes(&b, sig64) then return false end
+	s512.init(&ctx); s512.update(&ctx, sig64, 32); s512.update(&ctx, pub32, 32); s512.update(&ctx, msg, msg_len); s512.finish(&ctx, &h[0]); sc_reduce(&k[0], &h[0])
+	ge_scalarmult(&b, &sig64[32], _table(3) as *const GeExt); ge_scalarmult(&c, &k[0], &a); ge_neg(&c, &c); ge_add(&b, &b, &c); ge_tobytes(&enc[0], &b)
+	return _eq(&enc[0], sig64, 32)
+end
+
+end

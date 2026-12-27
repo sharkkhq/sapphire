@@ -1,0 +1,530 @@
+module_version 1, 0, 0
+// NIST P-521 ECDH and ECDSA; complete projective arithmetic and Montgomery field/scalar operations.
+
+export const SCALAR_SIZE: u64 = 66
+export const PUBKEY_SIZE: u64 = 133
+export const SHARED_SIZE: u64 = 66
+export const SIG_SIZE: u64 = 132
+export const _P_M0INV: u64 = 0x0000000000000001
+export const _N_M0INV: u64 = 0x1d2f5ccd79a995c7
+
+export struct U521
+	v: [9]u64
+end
+const assert(sizeof(U521) == 72)
+const assert(offsetof(U521, v) == 0)
+
+export struct P521Point
+	x: U521
+	y: U521
+	z: U521
+end
+const assert(sizeof(P521Point) == 216)
+const assert(offsetof(P521Point, x) == 0)
+const assert(offsetof(P521Point, y) == 72)
+const assert(offsetof(P521Point, z) == 144)
+
+region rodata, align=8
+asm [=[
+
+// Prime modulus p = 2^521 - 1
+// Montgomery context layout at _p521_p / _p521_n (224 contiguous bytes):
+//   +0..+71:    mod (9 x u64)
+//   +72..+143:  mont_one (R mod M, 9 x u64)
+//   +144..+151: m0inv (-M[0]^-1 mod 2^64)
+//   +152..+223: r2 (R^2 mod M, 9 x u64)
+// Kept unlabeled internally so dead-code pruning treats each block atomically.
+_p521_p:
+	qword 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x00000000000001ff
+	qword 0x0080000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	qword _P_M0INV
+	qword 0x0000000000000000, 0x0000400000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	assert $ - _p521_p == 224
+	_p521_p_r = _p521_p + 72
+	_p521_p_r2 = _p521_p + 152
+_p521_p_m2:
+	qword 0xfffffffffffffffd, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x00000000000001ff
+_p521_b_mont:
+	qword 0x8014654fae586387, 0x78f7a28fea35a81f, 0x839ab9efc41e961a, 0xbd8b29605e9dd8df, 0xf0ab0c9ca8f63f49, 0xf9dc5a44c8c77884, 0x77516d392dccd98a, 0x0fc94d10d05b42a0, 0x000000000000004d
+_p521_gx_mont:
+	qword 0xb331a16381adc101, 0x4dfcbf3f18e172de, 0x6f19a459e0c2b521, 0x947f0ee093d17fd4, 0xdd50a5af3bf7f3ac, 0x90fc1457b035a69e, 0x214e32409c829fda, 0xe6cf1f65b311cada, 0x0000000000000074
+_p521_gy_mont:
+	qword 0x28460e4a5a9e268e, 0x20445f4a3b4fe8b3, 0xb09a9e3843513961, 0x2062a85c809fd683, 0x164bf7394caf7a13, 0x340bd7de8b939f33, 0xeccc7aa224abcda2, 0x022e452fda163e8d, 0x00000000000001e0
+
+	// Group order n (224 contiguous bytes)
+_p521_n:
+	qword 0xbb6fb71e91386409, 0x3bb5c9b8899c47ae, 0x7fcc0148f709a5d0, 0x51868783bf2f966b, 0xfffffffffffffffa, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x00000000000001ff
+	qword 0xfb80000000000000, 0x28a2482470b763cd, 0x17e2251b23bb31dc, 0xca4019ff5b847b2d, 0x02d73cbc3e206834, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	qword _N_M0INV
+	qword 0x137cd04dcf15dd04, 0xf707badce5547ea3, 0x12a78d38794573ff, 0xd3721ef557f75e06, 0xdd6e23d82e49c7db, 0xcff3d142b7756e3e, 0x5bcc6d61a8e567bc, 0x2d8e03d1492d0d45, 0x000000000000003d
+	assert $ - _p521_n == 224
+	_p521_n_r = _p521_n + 72
+	_p521_n_r2 = _p521_n + 152
+_p521_n_m2:
+	qword 0xbb6fb71e91386407, 0x3bb5c9b8899c47ae, 0x7fcc0148f709a5d0, 0x51868783bf2f966b, 0xfffffffffffffffa, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x00000000000001ff
+
+_p521_one:
+	qword 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+]=]
+end
+
+region text, align=16
+
+function table__p521_p(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _p521_p ]=]
+	return p as *const u64
+end
+
+function table__p521_p_m2(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _p521_p_m2 ]=]
+	return p as *const u64
+end
+
+function table__p521_b_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _p521_b_mont ]=]
+	return p as *const u64
+end
+
+function table__p521_gx_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _p521_gx_mont ]=]
+	return p as *const u64
+end
+
+function table__p521_gy_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _p521_gy_mont ]=]
+	return p as *const u64
+end
+
+function table__p521_n(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _p521_n ]=]
+	return p as *const u64
+end
+
+function table__p521_n_m2(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _p521_n_m2 ]=]
+	return p as *const u64
+end
+
+function table__p521_one(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, _p521_one ]=]
+	return p as *const u64
+end
+
+function table__p521_p_r(): *const u64
+	return &table__p521_p()[9]
+end
+
+function table__p521_p_r2(): *const u64
+	return &table__p521_p()[19]
+end
+
+function table__p521_n_r(): *const u64
+	return &table__p521_n()[9]
+end
+
+function table__p521_n_r2(): *const u64
+	return &table__p521_n()[19]
+end
+
+export function _u521_zero(out: *U521)
+	local i: usize = 0
+	while i < 9 do out.v[i] = 0; i += 1 end
+end
+
+export function _u521_copy(out: *U521, a: *const U521)
+	local t: [9]u64
+	local i: usize = 0
+	while i < 9 do t[i] = a.v[i]; i += 1 end
+	i = 0
+	while i < 9 do out.v[i] = t[i]; i += 1 end
+end
+
+export function _u521_is_zero(a: *const U521): bool
+	local x: u64 = 0
+	local i: usize = 0
+	while i < 9 do x |= a.v[i]; i += 1 end
+	return ((x | (0 - x)) >> 63) == 0
+end
+
+export function _u521_cmp_lt(a: *const U521, b: *const U521): bool
+	local i: usize = 9
+	local result: u64 = 0
+	local known: u64 = 0
+	while i > 0 do
+		i -= 1
+		local eq = (a.v[i] == b.v[i]) as u64
+		local lt = (a.v[i] < b.v[i]) as u64
+		result = (result & known) | (lt & (0 - (1 - known)))
+		known |= 1 - eq
+	end
+	return result ~= 0
+end
+
+export function _u521_eq(a: *const U521, b: *const U521): bool
+	local x: u64 = 0
+	local i: usize = 0
+	while i < 9 do x |= a.v[i] ^ b.v[i]; i += 1 end
+	return ((x | (0 - x)) >> 63) == 0
+end
+
+export function _u521_cswap(a: *U521, b: *U521, cond: u64)
+	local mask = 0 - (cond & 1)
+	local i: usize = 0
+	while i < 9 do
+		local x = (a.v[i] ^ b.v[i]) & mask
+		a.v[i] ^= x; b.v[i] ^= x; i += 1
+	end
+end
+
+export function _u521_from_be(out: *U521, in_bytes: *const u8)
+	local i: usize = 0
+	while i < 9 do out.v[i] = 0; i += 1 end
+	i = 0
+	while i < 66 do
+		local bit = (65 - i) * 8
+		out.v[bit / 64] |= (in_bytes[i] as u64) << ((bit % 64) as u64)
+		i += 1
+	end
+end
+
+export function _u521_to_be(out: *u8, a: *const U521)
+	local i: usize = 0
+	while i < 66 do
+		local bit = (65 - i) * 8
+		out[i] = (a.v[bit / 64] >> ((bit % 64) as u64)) as u8
+		i += 1
+	end
+end
+
+export function _u521_mod_add(out: *U521, a: *const U521, b: *const U521, m: *const U521)
+	local t: [10]u64
+		local carry: u64 = 0
+		local i: usize = 0
+		while i < 9 do
+			local x = a.v[i] + b.v[i]
+			local c = (x < a.v[i]) as u64
+			local y = x + carry
+			c += (y < x) as u64
+			t[i] = y; carry = c; i += 1
+		end
+		t[9] = carry
+		local d: [10]u64
+		carry = 0
+		i = 0
+		while i < 9 do
+			local x = t[i] - m.v[i]
+			local c = (t[i] < m.v[i]) as u64
+			local y = x - carry
+			c += (x < carry) as u64
+			d[i] = y; carry = c; i += 1
+		end
+		d[9] = t[9] - carry
+		local mask = 0 - (t[9] | (1 - carry))
+		i = 0
+		while i < 9 do out.v[i] = (t[i] & ~mask) | (d[i] & mask); i += 1 end
+end
+
+export function _u521_mod_sub(out: *U521, a: *const U521, b: *const U521, m: *const U521)
+	local d: [9]u64
+		local carry: u64 = 0
+		local i: usize = 0
+		while i < 9 do
+			local x = a.v[i] - b.v[i]
+			local c = (a.v[i] < b.v[i]) as u64
+			local y = x - carry
+			c += (x < carry) as u64
+			d[i] = y; carry = c; i += 1
+		end
+		local mask = 0 - carry
+		carry = 0; i = 0
+		while i < 9 do
+			local x = d[i] + (m.v[i] & mask)
+			local c = (x < d[i]) as u64
+			local y = x + carry
+			c += (y < x) as u64
+			out.v[i] = y; carry = c; i += 1
+		end
+end
+
+export function _u521_mod_neg(out: *U521, a: *const U521, m: *const U521)
+	local z: U521
+	_u521_zero(&z)
+	_u521_mod_sub(out, &z, a, m)
+end
+
+export function _u521_reduce_once(out: *U521, a: *const U521, m: *const U521)
+	local z: U521
+	_u521_zero(&z)
+	_u521_mod_add(out, a, &z, m)
+end
+
+export function _u521_mont_mul(out: *U521, a: *const U521, b: *const U521, ctx: *const u64)
+	local t: [11]u64
+		local x: [9]u64
+		local y: [9]u64
+		local m: [9]u64
+		local i: usize = 0
+		while i < 9 do x[i] = a.v[i]; y[i] = b.v[i]; m[i] = ctx[i]; t[i] = 0; i += 1 end
+		t[9] = 0; t[10] = 0
+		local inv = ctx[18]
+		i = 0
+		while i < 9 do
+			local carry: u64 = 0
+			local j: usize = 0
+			while j < 9 do
+				local lo, hi = mul_wide_u64(x[i], y[j])
+				local v = lo + t[j]; local c = (v < lo) as u64
+				local w = v + carry; c += (w < v) as u64
+				t[j] = w; carry = hi + c; j += 1
+			end
+			local v = t[9] + carry
+			t[10] = (v < t[9]) as u64
+			t[9] = v
+			local q = t[0] * inv
+			local lo, hi = mul_wide_u64(q, m[0])
+			v = lo + t[0]; carry = hi + ((v < lo) as u64)
+			j = 1
+			while j < 9 do
+				local pl, ph = mul_wide_u64(q, m[j])
+				v = pl + t[j]; local c = (v < pl) as u64
+				local w = v + carry; c += (w < v) as u64
+				t[j-1] = w; carry = ph + c; j += 1
+			end
+			v = t[9] + carry; local c = (v < t[9]) as u64
+			t[8] = v; t[9] = t[10] + c
+			i += 1
+		end
+		local d: [9]u64
+		local borrow: u64 = 0; i = 0
+		while i < 9 do
+			local v = t[i] - m[i]; local c = (t[i] < m[i]) as u64
+			local w = v - borrow; c += (v < borrow) as u64
+			d[i] = w; borrow = c; i += 1
+		end
+		local mask = 0 - (t[9] | (1 - borrow))
+		i = 0
+		while i < 9 do out.v[i] = (d[i] & mask) | (t[i] & ~mask); i += 1 end
+end
+
+export function _u521_mont_pow(out: *U521, base: *const U521, exp: *const U521, ctx: *const u64)
+	local r: U521
+		local b: U521
+		local one = &ctx[9] as *const U521
+		_u521_copy(&r, one); _u521_copy(&b, base)
+		local i: usize = 9 * 64
+		while i > 0 do
+			i -= 1
+			_u521_mont_mul(&r, &r, &r, ctx)
+			local bit = (exp.v[i / 64] >> ((i % 64) as u64)) & 1
+			local tmp: U521
+			_u521_mont_mul(&tmp, &r, &b, ctx)
+			_u521_cswap(&r, &tmp, bit)
+		end
+		_u521_copy(out, &r)
+end
+
+export function _point_load_gen(out: *P521Point)
+	_u521_copy(&out.x, table__p521_gx_mont() as *const U521)
+	_u521_copy(&out.y, table__p521_gy_mont() as *const U521)
+	_u521_copy(&out.z, table__p521_p_r() as *const U521)
+end
+
+export function _point_set_inf(out: *P521Point)
+	_u521_zero(&out.x)
+	_u521_copy(&out.y, table__p521_p_r() as *const U521)
+	_u521_zero(&out.z)
+end
+
+export function _point_cswap(p: *P521Point, q: *P521Point, cond: u64)
+	_u521_cswap(&p.x, &q.x, cond)
+	_u521_cswap(&p.y, &q.y, cond)
+	_u521_cswap(&p.z, &q.z, cond)
+end
+
+export function _point_add(out: *P521Point, p: *const P521Point, q: *const P521Point)
+	local t0: U521; local t1: U521; local t2: U521; local t3: U521; local t4: U521; local x: U521; local y: U521; local z: U521
+	_u521_mont_mul(&t0, &p.x, &q.x, table__p521_p())
+	_u521_mont_mul(&t1, &p.y, &q.y, table__p521_p())
+	_u521_mont_mul(&t2, &p.z, &q.z, table__p521_p())
+	_u521_mod_add(&t3, &p.x, &p.y, table__p521_p() as *const U521)
+	_u521_mod_add(&t4, &q.x, &q.y, table__p521_p() as *const U521)
+	_u521_mont_mul(&t3, &t3, &t4, table__p521_p())
+	_u521_mod_add(&t4, &t0, &t1, table__p521_p() as *const U521)
+	_u521_mod_sub(&t3, &t3, &t4, table__p521_p() as *const U521)
+	_u521_mod_add(&t4, &p.y, &p.z, table__p521_p() as *const U521)
+	_u521_mod_add(&x, &q.y, &q.z, table__p521_p() as *const U521)
+	_u521_mont_mul(&t4, &t4, &x, table__p521_p())
+	_u521_mod_add(&x, &t1, &t2, table__p521_p() as *const U521)
+	_u521_mod_sub(&t4, &t4, &x, table__p521_p() as *const U521)
+	_u521_mod_add(&x, &p.x, &p.z, table__p521_p() as *const U521)
+	_u521_mod_add(&y, &q.x, &q.z, table__p521_p() as *const U521)
+	_u521_mont_mul(&x, &x, &y, table__p521_p())
+	_u521_mod_add(&y, &t0, &t2, table__p521_p() as *const U521)
+	_u521_mod_sub(&y, &x, &y, table__p521_p() as *const U521)
+	_u521_mont_mul(&z, table__p521_b_mont() as *const U521, &t2, table__p521_p())
+	_u521_mod_sub(&x, &y, &z, table__p521_p() as *const U521)
+	_u521_mod_add(&z, &x, &x, table__p521_p() as *const U521)
+	_u521_mod_add(&x, &x, &z, table__p521_p() as *const U521)
+	_u521_mod_sub(&z, &t1, &x, table__p521_p() as *const U521)
+	_u521_mod_add(&x, &t1, &x, table__p521_p() as *const U521)
+	_u521_mont_mul(&y, table__p521_b_mont() as *const U521, &y, table__p521_p())
+	_u521_mod_add(&t1, &t2, &t2, table__p521_p() as *const U521)
+	_u521_mod_add(&t2, &t1, &t2, table__p521_p() as *const U521)
+	_u521_mod_sub(&y, &y, &t2, table__p521_p() as *const U521)
+	_u521_mod_sub(&y, &y, &t0, table__p521_p() as *const U521)
+	_u521_mod_add(&t1, &y, &y, table__p521_p() as *const U521)
+	_u521_mod_add(&y, &t1, &y, table__p521_p() as *const U521)
+	_u521_mod_add(&t1, &t0, &t0, table__p521_p() as *const U521)
+	_u521_mod_add(&t0, &t1, &t0, table__p521_p() as *const U521)
+	_u521_mod_sub(&t0, &t0, &t2, table__p521_p() as *const U521)
+	_u521_mont_mul(&t1, &t4, &y, table__p521_p())
+	_u521_mont_mul(&t2, &t0, &y, table__p521_p())
+	_u521_mont_mul(&y, &x, &z, table__p521_p())
+	_u521_mod_add(&y, &y, &t2, table__p521_p() as *const U521)
+	_u521_mont_mul(&x, &t3, &x, table__p521_p())
+	_u521_mod_sub(&x, &x, &t1, table__p521_p() as *const U521)
+	_u521_mont_mul(&z, &t4, &z, table__p521_p())
+	_u521_mont_mul(&t1, &t3, &t0, table__p521_p())
+	_u521_mod_add(&z, &z, &t1, table__p521_p() as *const U521)
+	_u521_copy(&out.x, &x); _u521_copy(&out.y, &y); _u521_copy(&out.z, &z)
+end
+
+export function _point_double(out: *P521Point, p: *const P521Point)
+	local t0: U521; local t1: U521; local t2: U521; local t3: U521; local t4: U521; local x: U521; local y: U521; local z: U521
+	_u521_mont_mul(&t0, &p.x, &p.x, table__p521_p())
+	_u521_mont_mul(&t1, &p.y, &p.y, table__p521_p())
+	_u521_mont_mul(&t2, &p.z, &p.z, table__p521_p())
+	_u521_mont_mul(&t3, &p.x, &p.y, table__p521_p())
+	_u521_mod_add(&t3, &t3, &t3, table__p521_p() as *const U521)
+	_u521_mont_mul(&z, &p.x, &p.z, table__p521_p())
+	_u521_mod_add(&z, &z, &z, table__p521_p() as *const U521)
+	_u521_mont_mul(&y, table__p521_b_mont() as *const U521, &t2, table__p521_p())
+	_u521_mod_sub(&y, &y, &z, table__p521_p() as *const U521)
+	_u521_mod_add(&x, &y, &y, table__p521_p() as *const U521)
+	_u521_mod_add(&y, &x, &y, table__p521_p() as *const U521)
+	_u521_mod_sub(&x, &t1, &y, table__p521_p() as *const U521)
+	_u521_mod_add(&y, &t1, &y, table__p521_p() as *const U521)
+	_u521_mont_mul(&y, &x, &y, table__p521_p())
+	_u521_mont_mul(&x, &x, &t3, table__p521_p())
+	_u521_mod_add(&t3, &t2, &t2, table__p521_p() as *const U521)
+	_u521_mod_add(&t2, &t2, &t3, table__p521_p() as *const U521)
+	_u521_mont_mul(&z, table__p521_b_mont() as *const U521, &z, table__p521_p())
+	_u521_mod_sub(&z, &z, &t2, table__p521_p() as *const U521)
+	_u521_mod_sub(&z, &z, &t0, table__p521_p() as *const U521)
+	_u521_mod_add(&t3, &z, &z, table__p521_p() as *const U521)
+	_u521_mod_add(&z, &z, &t3, table__p521_p() as *const U521)
+	_u521_mod_add(&t3, &t0, &t0, table__p521_p() as *const U521)
+	_u521_mod_add(&t0, &t0, &t3, table__p521_p() as *const U521)
+	_u521_mod_sub(&t0, &t0, &t2, table__p521_p() as *const U521)
+	_u521_mont_mul(&t0, &t0, &z, table__p521_p())
+	_u521_mod_add(&y, &y, &t0, table__p521_p() as *const U521)
+	_u521_mont_mul(&t0, &p.y, &p.z, table__p521_p())
+	_u521_mod_add(&t0, &t0, &t0, table__p521_p() as *const U521)
+	_u521_mont_mul(&z, &t0, &z, table__p521_p())
+	_u521_mod_sub(&x, &x, &z, table__p521_p() as *const U521)
+	_u521_mont_mul(&z, &t0, &t1, table__p521_p())
+	_u521_mod_add(&z, &z, &z, table__p521_p() as *const U521)
+	_u521_mod_add(&z, &z, &z, table__p521_p() as *const U521)
+	_u521_copy(&out.x, &x); _u521_copy(&out.y, &y); _u521_copy(&out.z, &z)
+end
+
+export function _point_mul(out: *P521Point, scalar: *const U521, base: *const P521Point)
+	local r: P521Point; local q: P521Point; local t: P521Point
+		_point_set_inf(&r)
+		_u521_copy(&q.x, &base.x); _u521_copy(&q.y, &base.y); _u521_copy(&q.z, &base.z)
+		local i: usize = 9 * 64
+		local swap: u64 = 0
+		while i > 0 do
+			i -= 1
+			local bit = (scalar.v[i / 64] >> ((i % 64) as u64)) & 1
+			_point_cswap(&r, &q, swap ^ bit); swap = bit
+			_point_add(&q, &r, &q)
+			_point_double(&r, &r)
+		end
+		_point_cswap(&r, &q, swap)
+		_u521_copy(&out.x, &r.x); _u521_copy(&out.y, &r.y); _u521_copy(&out.z, &r.z)
+end
+
+export function _point_to_affine(x: *U521, y: *U521, p: *const P521Point): bool
+	if _u521_is_zero(&p.z) then return false end
+		local iz: U521; local iz2: U521; local t: U521
+		_u521_mont_pow(&iz, &p.z, table__p521_p_m2() as *const U521, table__p521_p())
+		_u521_mont_mul(&t, &p.x, &iz, table__p521_p()); _u521_mont_mul(x, &t, table__p521_one() as *const U521, table__p521_p())
+		_u521_mont_mul(&t, &p.y, &iz, table__p521_p()); _u521_mont_mul(y, &t, table__p521_one() as *const U521, table__p521_p())
+		return true
+end
+
+export function _point_decode(out: *P521Point, in_bytes: *const u8): bool
+	if in_bytes[0] ~= 4  then return false end
+		_u521_from_be(&out.x, &in_bytes[1])
+		_u521_from_be(&out.y, &in_bytes[67])
+		if _u521_cmp_lt(&out.x, table__p521_p() as *const U521) == false or _u521_cmp_lt(&out.y, table__p521_p() as *const U521) == false then return false end
+		_u521_mont_mul(&out.x, &out.x, table__p521_p_r2() as *const U521, table__p521_p()); _u521_mont_mul(&out.y, &out.y, table__p521_p_r2() as *const U521, table__p521_p())
+		_u521_copy(&out.z, table__p521_p_r() as *const U521)
+		local x2: U521; local rhs: U521; local lhs: U521
+		_u521_mont_mul(&x2, &out.x, &out.x, table__p521_p()); _u521_mont_mul(&rhs, &x2, &out.x, table__p521_p())
+		_u521_mod_add(&rhs, &rhs, table__p521_b_mont() as *const U521, table__p521_p() as *const U521)
+		if true then _u521_mod_add(&x2, &out.x, &out.x, table__p521_p() as *const U521); _u521_mod_add(&x2, &x2, &out.x, table__p521_p() as *const U521); _u521_mod_sub(&rhs, &rhs, &x2, table__p521_p() as *const U521) end
+		_u521_mont_mul(&lhs, &out.y, &out.y, table__p521_p())
+		return _u521_eq(&lhs, &rhs)
+end
+
+export function pubkey(pub133: *u8, priv66: *const u8): bool
+	local d: U521; local x: U521; local y: U521; local g: P521Point; local r: P521Point
+		_u521_from_be(&d, priv66)
+		if not (_u521_cmp_lt(&d, table__p521_n() as *const U521) and not _u521_is_zero(&d)) then return false end
+		_point_load_gen(&g); _point_mul(&r, &d, &g)
+		if not _point_to_affine(&x, &y, &r) then return false end
+		pub133[0] = 4; _u521_to_be(&pub133[1], &x); _u521_to_be(&pub133[67], &y)
+		return true
+end
+
+export function shared_secret(shared66: *u8, priv66: *const u8, peer_pub133: *const u8): bool
+	local d: U521; local x: U521; local y: U521; local q: P521Point; local r: P521Point
+		_u521_from_be(&d, priv66)
+		if not (_u521_cmp_lt(&d, table__p521_n() as *const U521) and not _u521_is_zero(&d)) then return false end
+		if not _point_decode(&q, peer_pub133) then return false end
+		_point_mul(&r, &d, &q)
+		if not _point_to_affine(&x, &y, &r) then return false end
+		_u521_to_be(shared66, &x); return true
+end
+
+export function sign_k(sig132: *u8, hash66: *const u8, priv66: *const u8, k66: *const u8): bool
+	local d: U521; local k: U521; local z: U521; local r: U521; local s: U521; local t: U521; local x: U521; local y: U521; local g: P521Point; local q: P521Point
+		_u521_from_be(&d, priv66); _u521_from_be(&k, k66); _u521_from_be(&z, hash66)
+		if not (_u521_cmp_lt(&d, table__p521_n() as *const U521) and not _u521_is_zero(&d)) or not (_u521_cmp_lt(&k, table__p521_n() as *const U521) and not _u521_is_zero(&k)) then return false end
+		_u521_reduce_once(&z, &z, table__p521_n() as *const U521)
+		_point_load_gen(&g); _point_mul(&q, &k, &g)
+		if not _point_to_affine(&x, &y, &q) then return false end
+		_u521_reduce_once(&r, &x, table__p521_n() as *const U521)
+		if _u521_is_zero(&r) then return false end
+		_u521_mont_mul(&t, &r, table__p521_n_r2() as *const U521, table__p521_n()); _u521_mont_mul(&d, &d, table__p521_n_r2() as *const U521, table__p521_n()); _u521_mont_mul(&z, &z, table__p521_n_r2() as *const U521, table__p521_n()); _u521_mont_mul(&k, &k, table__p521_n_r2() as *const U521, table__p521_n())
+		_u521_mont_mul(&s, &t, &d, table__p521_n()); _u521_mod_add(&s, &s, &z, table__p521_n() as *const U521); _u521_mont_pow(&k, &k, table__p521_n_m2() as *const U521, table__p521_n()); _u521_mont_mul(&s, &s, &k, table__p521_n()); _u521_mont_mul(&s, &s, table__p521_one() as *const U521, table__p521_n())
+		if _u521_is_zero(&s) then return false end
+		_u521_to_be(sig132, &r); _u521_to_be(&sig132[66], &s); return true
+end
+
+export function verify(pub133: *const u8, hash66: *const u8, sig132: *const u8): bool
+	local r: U521; local s: U521; local z: U521; local w: U521; local u1: U521; local u2: U521; local x: U521; local y: U521; local q: P521Point; local g: P521Point; local a: P521Point; local b: P521Point
+		if not _point_decode(&q, pub133) then return false end
+		_u521_from_be(&r, sig132); _u521_from_be(&s, &sig132[66]); _u521_from_be(&z, hash66)
+		if not (_u521_cmp_lt(&r, table__p521_n() as *const U521) and not _u521_is_zero(&r)) or not (_u521_cmp_lt(&s, table__p521_n() as *const U521) and not _u521_is_zero(&s)) then return false end
+		_u521_reduce_once(&z, &z, table__p521_n() as *const U521); _u521_mont_mul(&w, &s, table__p521_n_r2() as *const U521, table__p521_n()); _u521_mont_pow(&w, &w, table__p521_n_m2() as *const U521, table__p521_n())
+		_u521_mont_mul(&u1, &z, table__p521_n_r2() as *const U521, table__p521_n()); _u521_mont_mul(&u1, &u1, &w, table__p521_n()); _u521_mont_mul(&u1, &u1, table__p521_one() as *const U521, table__p521_n())
+		_u521_mont_mul(&u2, &r, table__p521_n_r2() as *const U521, table__p521_n()); _u521_mont_mul(&u2, &u2, &w, table__p521_n()); _u521_mont_mul(&u2, &u2, table__p521_one() as *const U521, table__p521_n())
+		_point_load_gen(&g); _point_mul(&a, &u1, &g); _point_mul(&b, &u2, &q); _point_add(&a, &a, &b)
+		if not _point_to_affine(&x, &y, &a) then return false end
+		_u521_reduce_once(&x, &x, table__p521_n() as *const U521)
+		if _u521_eq(&x, &r) then return true end
+		return false
+end
+
+end

@@ -1,0 +1,242 @@
+module_version 1, 0, 0
+// Constant-time GF(2^255 - 19), represented as five 51-bit limbs.
+
+export const FE25519_SIZE: usize = 40
+export const FE25519_MASK51: u64 = 0x0007ffffffffffff
+export const FE25519_BIAS0: u64 = 0x001fffffffffffb4
+export const FE25519_BIAS1: u64 = 0x001ffffffffffffc
+export const FE25519_A24: u64 = 121665
+
+export struct Fe25519
+	v: [5]u64
+end
+const assert(sizeof(Fe25519) == 40)
+const assert(offsetof(Fe25519, v) == 0)
+
+region text, align=16
+
+export function zero(out: *Fe25519)
+	local i: usize = 0
+	while i < 5 do out.v[i] = 0; i += 1 end
+end
+
+export function one(out: *Fe25519)
+	zero(out)
+	out.v[0] = 1
+end
+
+export function copy(out: *Fe25519, a: *const Fe25519)
+	local x: [5]u64
+	local i: usize = 0
+	while i < 5 do x[i] = a.v[i]; i += 1 end
+	i = 0
+	while i < 5 do out.v[i] = x[i]; i += 1 end
+end
+
+export function from_bytes(out: *Fe25519, in32: *const u8)
+	local p = in32 as *const u64
+	local a = p[0]
+	local b = p[1]
+	local c = p[2]
+	local d = p[3]
+	out.v[0] = a & FE25519_MASK51
+	out.v[1] = ((a >> 51) | (b << 13)) & FE25519_MASK51
+	out.v[2] = ((b >> 38) | (c << 26)) & FE25519_MASK51
+	out.v[3] = ((c >> 25) | (d << 39)) & FE25519_MASK51
+	out.v[4] = (d >> 12) & FE25519_MASK51
+end
+
+export function to_bytes(out32: *u8, a: *const Fe25519)
+	local t: [5]u64
+	local i: usize = 0
+	while i < 5 do t[i] = a.v[i]; i += 1 end
+	local carry: u64 = t[0] >> 51; t[0] &= FE25519_MASK51; t[1] += carry
+	carry = t[1] >> 51; t[1] &= FE25519_MASK51; t[2] += carry
+	carry = t[2] >> 51; t[2] &= FE25519_MASK51; t[3] += carry
+	carry = t[3] >> 51; t[3] &= FE25519_MASK51; t[4] += carry
+	carry = t[4] >> 51; t[4] &= FE25519_MASK51; t[0] += carry * 19
+	carry = t[0] >> 51; t[0] &= FE25519_MASK51; t[1] += carry
+	carry = t[1] >> 51; t[1] &= FE25519_MASK51; t[2] += carry
+	carry = t[2] >> 51; t[2] &= FE25519_MASK51; t[3] += carry
+	carry = t[3] >> 51; t[3] &= FE25519_MASK51; t[4] += carry
+	carry = t[4] >> 51; t[4] &= FE25519_MASK51; t[0] += carry * 19
+	local q = (t[0] + 19) >> 51
+	q = (t[1] + q) >> 51
+	q = (t[2] + q) >> 51
+	q = (t[3] + q) >> 51
+	q = (t[4] + q) >> 51
+	local mask = 0 - q
+	t[0] += 19 & mask
+	carry = t[0] >> 51; t[0] &= FE25519_MASK51
+	local j: usize = 1
+	while j < 5 do
+		t[j] += carry; carry = t[j] >> 51; t[j] &= FE25519_MASK51; j += 1
+	end
+	local p = out32 as *u64
+	p[0] = t[0] | (t[1] << 51)
+	p[1] = (t[1] >> 13) | (t[2] << 38)
+	p[2] = (t[2] >> 26) | (t[3] << 25)
+	p[3] = (t[3] >> 39) | (t[4] << 12)
+end
+
+export function add(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
+	local t: [5]u64
+	local i: usize = 0
+	while i < 5 do t[i] = a.v[i] + b.v[i]; i += 1 end
+	local carry: u64 = 0
+	i = 0
+	while i < 4 do
+		carry = t[i] >> 51; t[i] &= FE25519_MASK51; t[i + 1] += carry; i += 1
+	end
+	carry = t[4] >> 51; t[4] &= FE25519_MASK51; t[0] += carry * 19
+	i = 0
+	while i < 5 do out.v[i] = t[i]; i += 1 end
+end
+
+export function sub(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
+	local t: [5]u64
+	local i: usize = 0
+	while i < 5 do
+		local bias = FE25519_BIAS1
+		if i == 0 then bias = FE25519_BIAS0 end
+		t[i] = a.v[i] + bias - b.v[i]
+		i += 1
+	end
+	local carry: u64 = 0
+	i = 0
+	while i < 4 do carry = t[i] >> 51; t[i] &= FE25519_MASK51; t[i + 1] += carry; i += 1 end
+	carry = t[4] >> 51; t[4] &= FE25519_MASK51; t[0] += carry * 19
+	i = 0
+	while i < 5 do out.v[i] = t[i]; i += 1 end
+end
+
+export function neg(out: *Fe25519, a: *const Fe25519)
+	local z: Fe25519
+	zero(&z)
+	sub(out, &z, a)
+end
+
+export function mul(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
+	local x: [5]u64
+	local y: [5]u64
+	local r: [5]u64
+	local i: usize = 0
+	while i < 5 do x[i] = a.v[i]; y[i] = b.v[i]; i += 1 end
+	local carry: u64 = 0
+	local k: usize = 0
+	while k < 5 do
+		local lo = carry
+		local hi: u64 = 0
+		local j: usize = 0
+		while j < 5 do
+			local q = (k + 5 - j) % 5
+			local v = y[q]
+			if q > k then v *= 19 end
+			local pl, ph = mul_wide_u64(x[j], v)
+			local old = lo
+			lo += pl
+			local c = (lo < old) as u64
+			hi += ph + c
+			j += 1
+		end
+		r[k] = lo & FE25519_MASK51
+		carry = (lo >> 51) | (hi << 13)
+		k += 1
+	end
+	r[0] += carry * 19
+	carry = r[0] >> 51
+	r[0] &= FE25519_MASK51
+	r[1] += carry
+	i = 0
+	while i < 5 do out.v[i] = r[i]; i += 1 end
+end
+
+export function square(out: *Fe25519, a: *const Fe25519)
+	mul(out, a, a)
+end
+
+export function mul_a24(out: *Fe25519, a: *const Fe25519)
+	local t: [5]u64
+	local carry: u64 = 0
+	local i: usize = 0
+	while i < 5 do
+		local lo, hi = mul_wide_u64(a.v[i], FE25519_A24)
+		local v = lo + carry
+		hi += (v < lo) as u64
+		t[i] = v & FE25519_MASK51
+		carry = (v >> 51) | (hi << 13)
+		i += 1
+	end
+	t[0] += carry * 19
+	carry = t[0] >> 51; t[0] &= FE25519_MASK51; t[1] += carry
+	i = 0
+	while i < 5 do out.v[i] = t[i]; i += 1 end
+end
+
+export function cswap(a: *Fe25519, b: *Fe25519, swap: u64)
+	local mask = 0 - (swap & 1)
+	local i: usize = 0
+	while i < 5 do
+		local x = (a.v[i] ^ b.v[i]) & mask
+		a.v[i] ^= x; b.v[i] ^= x; i += 1
+	end
+end
+
+export function cmov(dst: *Fe25519, src: *const Fe25519, cond: u64)
+	local mask = 0 - (cond & 1)
+	local i: usize = 0
+	while i < 5 do dst.v[i] ^= (dst.v[i] ^ src.v[i]) & mask; i += 1 end
+end
+
+export function square_n(out: *Fe25519, a: *const Fe25519, n: u64)
+	local t: Fe25519
+	copy(&t, a)
+	local i: u64 = 0
+	while i < n do square(&t, &t); i += 1 end
+	copy(out, &t)
+end
+
+export function pow250m1(t1_out: *Fe25519, t0_out: *Fe25519, z: *const Fe25519)
+	local t0: Fe25519
+	local t1: Fe25519
+	local t2: Fe25519
+	square(&t0, z); square(&t1, &t0); square(&t1, &t1); mul(&t1, z, &t1); mul(&t0, &t0, &t1)
+	square(&t2, &t0); mul(&t1, &t1, &t2); square(&t2, &t1); square_n(&t2, &t2, 4); mul(&t1, &t2, &t1)
+	square(&t2, &t1); square_n(&t2, &t2, 9); mul(&t2, &t2, &t1)
+	local t3: Fe25519
+	square_n(&t3, &t2, 20); mul(&t2, &t3, &t2); square_n(&t2, &t2, 10); mul(&t1, &t2, &t1)
+	square_n(&t2, &t1, 50); mul(&t2, &t2, &t1); square_n(&t3, &t2, 100); mul(&t2, &t3, &t2)
+	square_n(&t2, &t2, 50); mul(&t1, &t2, &t1)
+	copy(t1_out, &t1); copy(t0_out, &t0)
+end
+
+export function invert(out: *Fe25519, z: *const Fe25519)
+	local t0: Fe25519
+	local t1: Fe25519
+	pow250m1(&t1, &t0, z)
+	square_n(&t1, &t1, 5); mul(out, &t1, &t0)
+end
+
+export function pow22523(out: *Fe25519, z: *const Fe25519)
+	local t0: Fe25519
+	local t1: Fe25519
+	pow250m1(&t1, &t0, z)
+	square_n(&t1, &t1, 2); mul(out, &t1, z)
+end
+
+export function is_zero(a: *const Fe25519): bool
+	local b: [32]u8
+	to_bytes(&b[0], a)
+	local x: u64 = 0
+	local i: usize = 0
+	while i < 32 do x |= b[i] as u64; i += 1 end
+	return ((x | (0 - x)) >> 63) == 0
+end
+
+export function is_negative(a: *const Fe25519): bool
+	local b: [32]u8
+	to_bytes(&b[0], a)
+	return (b[0] & 1) ~= 0
+end
+
+end

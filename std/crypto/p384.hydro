@@ -1,0 +1,551 @@
+module_version 1, 0, 0
+// NIST P-384 ECDSA; complete projective arithmetic and Montgomery field/scalar operations.
+
+export const P384_SCALAR_SIZE: u64 = 48
+export const P384_PUBKEY_SIZE: u64 = 97
+export const P384_SIG_SIZE: u64 = 96
+export const P384_P_M0INV: u64 = 0x0000000100000001
+export const P384_N_M0INV: u64 = 0x6ed46089e88fdc45
+
+export struct U384
+	v: [6]u64
+end
+const assert(sizeof(U384) == 48)
+const assert(offsetof(U384, v) == 0)
+
+export struct P384Point
+	x: U384
+	y: U384
+	z: U384
+end
+const assert(sizeof(P384Point) == 144)
+const assert(offsetof(P384Point, x) == 0)
+const assert(offsetof(P384Point, y) == 48)
+const assert(offsetof(P384Point, z) == 96)
+
+region rodata, align=8
+asm [=[
+
+// Prime modulus p = 2^384 - 2^128 - 2^96 + 2^32 - 1
+// Montgomery context layout at p384_p / p384_n (152 contiguous bytes):
+//   +0..+47:   mod (6 x u64)
+//   +48..+95:  mont_one (R mod M, 6 x u64)
+//   +96..+103: m0inv (-M[0]^-1 mod 2^64)
+//   +104..+151: r2 (R^2 mod M, 6 x u64)
+// Kept unlabeled internally so dead-code pruning treats each block atomically.
+p384_p:
+	qword 0x00000000ffffffff, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
+	// R mod p = 2^384 mod p (Montgomery 1 mod p, offset +48 from p384_p)
+	qword 0xffffffff00000001, 0x00000000ffffffff, 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	// -p[0]^-1 mod 2^64 (offset +96 from p384_p)
+	qword P384_P_M0INV
+	// R^2 mod p = 2^768 mod p (offset +104 from p384_p)
+	qword 0xfffffffe00000001, 0x0000000200000000, 0xfffffffe00000000, 0x0000000200000000, 0x0000000000000001, 0x0000000000000000
+	assert $ - p384_p == 152
+	p384_p_r = p384_p + 48
+	p384_p_r2 = p384_p + 104
+	// p - 2 (Fermat inversion exponent mod p)
+p384_p_m2:
+	qword 0x00000000fffffffd, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
+	// Curve parameter b in Montgomery domain: (b * R) mod p
+p384_b_mont:
+	qword 0x081188719d412dcc, 0xf729add87a4c32ec, 0x77f2209b1920022e, 0xe3374bee94938ae2, 0xb62b21f41f022094, 0xcd08114b604fbff9
+	// Generator Gx in Montgomery domain: (Gx * R) mod p
+p384_gx_mont:
+	qword 0x3dd0756649c0b528, 0x20e378e2a0d6ce38, 0x879c3afc541b4d6e, 0x6454868459a30eff, 0x812ff723614ede2b, 0x4d3aadc2299e1513
+	// Generator Gy in Montgomery domain: (Gy * R) mod p
+p384_gy_mont:
+	qword 0x23043dad4b03a4fe, 0xa1bfa8bf7bb4a9ac, 0x8bade7562e83b050, 0xc6c3521968f4ffd9, 0xdd8002263969a840, 0x2b78abc25a15c5e9
+
+	// Group order n (152 contiguous bytes)
+p384_n:
+	qword 0xecec196accc52973, 0x581a0db248b0a77a, 0xc7634d81f4372ddf, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
+	// R mod n = 2^384 mod n (Montgomery 1 mod n, offset +48 from p384_n)
+	qword 0x1313e695333ad68d, 0xa7e5f24db74f5885, 0x389cb27e0bc8d220, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	// -n[0]^-1 mod 2^64 (offset +96 from p384_n)
+	qword P384_N_M0INV
+	// R^2 mod n = 2^768 mod n (offset +104 from p384_n)
+	qword 0x2d319b2419b409a9, 0xff3d81e5df1aa419, 0xbc3e483afcb82947, 0xd40d49174aab1cc5, 0x3fb05b7a28266895, 0x0c84ee012b39bf21
+	assert $ - p384_n == 152
+	p384_n_r = p384_n + 48
+	p384_n_r2 = p384_n + 104
+	// n - 2 (Fermat inversion exponent mod n)
+p384_n_m2:
+	qword 0xecec196accc52971, 0x581a0db248b0a77a, 0xc7634d81f4372ddf, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
+
+	// Integer 1 (for converting out of Montgomery domain)
+p384_one:
+	qword 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+]=]
+end
+
+region text, align=16
+
+function table_p384_p(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, p384_p ]=]
+	return p as *const u64
+end
+
+function table_p384_p_m2(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, p384_p_m2 ]=]
+	return p as *const u64
+end
+
+function table_p384_b_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, p384_b_mont ]=]
+	return p as *const u64
+end
+
+function table_p384_gx_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, p384_gx_mont ]=]
+	return p as *const u64
+end
+
+function table_p384_gy_mont(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, p384_gy_mont ]=]
+	return p as *const u64
+end
+
+function table_p384_n(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, p384_n ]=]
+	return p as *const u64
+end
+
+function table_p384_n_m2(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, p384_n_m2 ]=]
+	return p as *const u64
+end
+
+function table_p384_one(): *const u64
+	local p: usize = 0
+	asm portable (out(t = p @ abi.ret0), clobber()) [=[ addr @t, p384_one ]=]
+	return p as *const u64
+end
+
+function table_p384_p_r(): *const u64
+	return &table_p384_p()[6]
+end
+
+function table_p384_p_r2(): *const u64
+	return &table_p384_p()[13]
+end
+
+function table_p384_n_r(): *const u64
+	return &table_p384_n()[6]
+end
+
+function table_p384_n_r2(): *const u64
+	return &table_p384_n()[13]
+end
+
+export function u384_zero(out: *U384)
+	local i: usize = 0
+	while i < 6 do out.v[i] = 0; i += 1 end
+end
+
+export function u384_copy(out: *U384, a: *const U384)
+	local t: [6]u64
+	local i: usize = 0
+	while i < 6 do t[i] = a.v[i]; i += 1 end
+	i = 0
+	while i < 6 do out.v[i] = t[i]; i += 1 end
+end
+
+export function u384_is_zero(a: *const U384): bool
+	local x: u64 = 0
+	local i: usize = 0
+	while i < 6 do x |= a.v[i]; i += 1 end
+	return ((x | (0 - x)) >> 63) == 0
+end
+
+export function u384_cmp_lt(a: *const U384, b: *const U384): bool
+	local i: usize = 6
+	local result: u64 = 0
+	local known: u64 = 0
+	while i > 0 do
+		i -= 1
+		local eq = (a.v[i] == b.v[i]) as u64
+		local lt = (a.v[i] < b.v[i]) as u64
+		result = (result & known) | (lt & (0 - (1 - known)))
+		known |= 1 - eq
+	end
+	return result ~= 0
+end
+
+export function u384_eq(a: *const U384, b: *const U384): bool
+	local x: u64 = 0
+	local i: usize = 0
+	while i < 6 do x |= a.v[i] ^ b.v[i]; i += 1 end
+	return ((x | (0 - x)) >> 63) == 0
+end
+
+export function u384_cswap(a: *U384, b: *U384, cond: u64)
+	local mask = 0 - (cond & 1)
+	local i: usize = 0
+	while i < 6 do
+		local x = (a.v[i] ^ b.v[i]) & mask
+		a.v[i] ^= x; b.v[i] ^= x; i += 1
+	end
+end
+
+export function u384_from_be(out: *U384, in_bytes: *const u8)
+	local p = in_bytes as *const u64
+	local i: usize = 0
+	while i < 6 do out.v[i] = bswap64(p[6 - 1 - i]); i += 1 end
+end
+
+export function u384_to_be(out: *u8, a: *const U384)
+	local p = out as *u64
+	local i: usize = 0
+	while i < 6 do p[i] = bswap64(a.v[6 - 1 - i]); i += 1 end
+end
+
+export function u384_mod_add(out: *U384, a: *const U384, b: *const U384, m: *const U384)
+	local t: [7]u64
+		local carry: u64 = 0
+		local i: usize = 0
+		while i < 6 do
+			local x = a.v[i] + b.v[i]
+			local c = (x < a.v[i]) as u64
+			local y = x + carry
+			c += (y < x) as u64
+			t[i] = y; carry = c; i += 1
+		end
+		t[6] = carry
+		local d: [7]u64
+		carry = 0
+		i = 0
+		while i < 6 do
+			local x = t[i] - m.v[i]
+			local c = (t[i] < m.v[i]) as u64
+			local y = x - carry
+			c += (x < carry) as u64
+			d[i] = y; carry = c; i += 1
+		end
+		d[6] = t[6] - carry
+		local mask = 0 - (t[6] | (1 - carry))
+		i = 0
+		while i < 6 do out.v[i] = (t[i] & ~mask) | (d[i] & mask); i += 1 end
+end
+
+export function u384_mod_sub(out: *U384, a: *const U384, b: *const U384, m: *const U384)
+	local d: [6]u64
+		local carry: u64 = 0
+		local i: usize = 0
+		while i < 6 do
+			local x = a.v[i] - b.v[i]
+			local c = (a.v[i] < b.v[i]) as u64
+			local y = x - carry
+			c += (x < carry) as u64
+			d[i] = y; carry = c; i += 1
+		end
+		local mask = 0 - carry
+		carry = 0; i = 0
+		while i < 6 do
+			local x = d[i] + (m.v[i] & mask)
+			local c = (x < d[i]) as u64
+			local y = x + carry
+			c += (y < x) as u64
+			out.v[i] = y; carry = c; i += 1
+		end
+end
+
+export function u384_mod_neg(out: *U384, a: *const U384, m: *const U384)
+	local z: U384
+	u384_zero(&z)
+	u384_mod_sub(out, &z, a, m)
+end
+
+export function u384_reduce_once(out: *U384, a: *const U384, m: *const U384)
+	local z: U384
+	u384_zero(&z)
+	u384_mod_add(out, a, &z, m)
+end
+
+export function u384_mont_mul(out: *U384, a: *const U384, b: *const U384, ctx: *const u64)
+	local t: [8]u64
+		local x: [6]u64
+		local y: [6]u64
+		local m: [6]u64
+		local i: usize = 0
+		while i < 6 do x[i] = a.v[i]; y[i] = b.v[i]; m[i] = ctx[i]; t[i] = 0; i += 1 end
+		t[6] = 0; t[7] = 0
+		local inv = ctx[12]
+		i = 0
+		while i < 6 do
+			local carry: u64 = 0
+			local j: usize = 0
+			while j < 6 do
+				local lo, hi = mul_wide_u64(x[i], y[j])
+				local v = lo + t[j]; local c = (v < lo) as u64
+				local w = v + carry; c += (w < v) as u64
+				t[j] = w; carry = hi + c; j += 1
+			end
+			local v = t[6] + carry
+			t[7] = (v < t[6]) as u64
+			t[6] = v
+			local q = t[0] * inv
+			local lo, hi = mul_wide_u64(q, m[0])
+			v = lo + t[0]; carry = hi + ((v < lo) as u64)
+			j = 1
+			while j < 6 do
+				local pl, ph = mul_wide_u64(q, m[j])
+				v = pl + t[j]; local c = (v < pl) as u64
+				local w = v + carry; c += (w < v) as u64
+				t[j-1] = w; carry = ph + c; j += 1
+			end
+			v = t[6] + carry; local c = (v < t[6]) as u64
+			t[5] = v; t[6] = t[7] + c
+			i += 1
+		end
+		local d: [6]u64
+		local borrow: u64 = 0; i = 0
+		while i < 6 do
+			local v = t[i] - m[i]; local c = (t[i] < m[i]) as u64
+			local w = v - borrow; c += (v < borrow) as u64
+			d[i] = w; borrow = c; i += 1
+		end
+		local mask = 0 - (t[6] | (1 - borrow))
+		i = 0
+		while i < 6 do out.v[i] = (d[i] & mask) | (t[i] & ~mask); i += 1 end
+end
+
+export function u384_mont_pow(out: *U384, base: *const U384, exp: *const U384, ctx: *const u64)
+	local r: U384
+		local b: U384
+		local one = &ctx[6] as *const U384
+		u384_copy(&r, one); u384_copy(&b, base)
+		local i: usize = 6 * 64
+		while i > 0 do
+			i -= 1
+			u384_mont_mul(&r, &r, &r, ctx)
+			local bit = (exp.v[i / 64] >> ((i % 64) as u64)) & 1
+			local tmp: U384
+			u384_mont_mul(&tmp, &r, &b, ctx)
+			u384_cswap(&r, &tmp, bit)
+		end
+		u384_copy(out, &r)
+end
+
+export function fp_add(out: *U384, a: *const U384, b: *const U384)
+	u384_mod_add(out, a, b, table_p384_p() as *const U384)
+end
+
+export function fp_sub(out: *U384, a: *const U384, b: *const U384)
+	u384_mod_sub(out, a, b, table_p384_p() as *const U384)
+end
+
+export function fp_mul(out: *U384, a: *const U384, b: *const U384)
+	u384_mont_mul(out, a, b, table_p384_p())
+end
+
+export function fp_sq(out: *U384, a: *const U384)
+	u384_mont_mul(out, a, a, table_p384_p())
+end
+
+export function fp_inv(out: *U384, a: *const U384)
+	u384_mont_pow(out, a, table_p384_p_m2() as *const U384, table_p384_p())
+end
+
+export function fn_mul(out: *U384, a: *const U384, b: *const U384)
+	u384_mont_mul(out, a, b, table_p384_n())
+end
+
+export function fn_inv(out: *U384, a: *const U384)
+	u384_mont_pow(out, a, table_p384_n_m2() as *const U384, table_p384_n())
+end
+
+export function p384_load_gen(out: *P384Point)
+	u384_copy(&out.x, table_p384_gx_mont() as *const U384)
+	u384_copy(&out.y, table_p384_gy_mont() as *const U384)
+	u384_copy(&out.z, table_p384_p_r() as *const U384)
+end
+
+function point_set_inf(out: *P384Point)
+	u384_zero(&out.x)
+	u384_copy(&out.y, table_p384_p_r() as *const U384)
+	u384_zero(&out.z)
+end
+
+export function point_cswap(p: *P384Point, q: *P384Point, cond: u64)
+	u384_cswap(&p.x, &q.x, cond)
+	u384_cswap(&p.y, &q.y, cond)
+	u384_cswap(&p.z, &q.z, cond)
+end
+
+export function point_add(out: *P384Point, p: *const P384Point, q: *const P384Point)
+	local t0: U384; local t1: U384; local t2: U384; local t3: U384; local t4: U384; local x: U384; local y: U384; local z: U384
+	u384_mont_mul(&t0, &p.x, &q.x, table_p384_p())
+	u384_mont_mul(&t1, &p.y, &q.y, table_p384_p())
+	u384_mont_mul(&t2, &p.z, &q.z, table_p384_p())
+	u384_mod_add(&t3, &p.x, &p.y, table_p384_p() as *const U384)
+	u384_mod_add(&t4, &q.x, &q.y, table_p384_p() as *const U384)
+	u384_mont_mul(&t3, &t3, &t4, table_p384_p())
+	u384_mod_add(&t4, &t0, &t1, table_p384_p() as *const U384)
+	u384_mod_sub(&t3, &t3, &t4, table_p384_p() as *const U384)
+	u384_mod_add(&t4, &p.y, &p.z, table_p384_p() as *const U384)
+	u384_mod_add(&x, &q.y, &q.z, table_p384_p() as *const U384)
+	u384_mont_mul(&t4, &t4, &x, table_p384_p())
+	u384_mod_add(&x, &t1, &t2, table_p384_p() as *const U384)
+	u384_mod_sub(&t4, &t4, &x, table_p384_p() as *const U384)
+	u384_mod_add(&x, &p.x, &p.z, table_p384_p() as *const U384)
+	u384_mod_add(&y, &q.x, &q.z, table_p384_p() as *const U384)
+	u384_mont_mul(&x, &x, &y, table_p384_p())
+	u384_mod_add(&y, &t0, &t2, table_p384_p() as *const U384)
+	u384_mod_sub(&y, &x, &y, table_p384_p() as *const U384)
+	u384_mont_mul(&z, table_p384_b_mont() as *const U384, &t2, table_p384_p())
+	u384_mod_sub(&x, &y, &z, table_p384_p() as *const U384)
+	u384_mod_add(&z, &x, &x, table_p384_p() as *const U384)
+	u384_mod_add(&x, &x, &z, table_p384_p() as *const U384)
+	u384_mod_sub(&z, &t1, &x, table_p384_p() as *const U384)
+	u384_mod_add(&x, &t1, &x, table_p384_p() as *const U384)
+	u384_mont_mul(&y, table_p384_b_mont() as *const U384, &y, table_p384_p())
+	u384_mod_add(&t1, &t2, &t2, table_p384_p() as *const U384)
+	u384_mod_add(&t2, &t1, &t2, table_p384_p() as *const U384)
+	u384_mod_sub(&y, &y, &t2, table_p384_p() as *const U384)
+	u384_mod_sub(&y, &y, &t0, table_p384_p() as *const U384)
+	u384_mod_add(&t1, &y, &y, table_p384_p() as *const U384)
+	u384_mod_add(&y, &t1, &y, table_p384_p() as *const U384)
+	u384_mod_add(&t1, &t0, &t0, table_p384_p() as *const U384)
+	u384_mod_add(&t0, &t1, &t0, table_p384_p() as *const U384)
+	u384_mod_sub(&t0, &t0, &t2, table_p384_p() as *const U384)
+	u384_mont_mul(&t1, &t4, &y, table_p384_p())
+	u384_mont_mul(&t2, &t0, &y, table_p384_p())
+	u384_mont_mul(&y, &x, &z, table_p384_p())
+	u384_mod_add(&y, &y, &t2, table_p384_p() as *const U384)
+	u384_mont_mul(&x, &t3, &x, table_p384_p())
+	u384_mod_sub(&x, &x, &t1, table_p384_p() as *const U384)
+	u384_mont_mul(&z, &t4, &z, table_p384_p())
+	u384_mont_mul(&t1, &t3, &t0, table_p384_p())
+	u384_mod_add(&z, &z, &t1, table_p384_p() as *const U384)
+	u384_copy(&out.x, &x); u384_copy(&out.y, &y); u384_copy(&out.z, &z)
+end
+
+export function point_double(out: *P384Point, p: *const P384Point)
+	local t0: U384; local t1: U384; local t2: U384; local t3: U384; local t4: U384; local x: U384; local y: U384; local z: U384
+	u384_mont_mul(&t0, &p.x, &p.x, table_p384_p())
+	u384_mont_mul(&t1, &p.y, &p.y, table_p384_p())
+	u384_mont_mul(&t2, &p.z, &p.z, table_p384_p())
+	u384_mont_mul(&t3, &p.x, &p.y, table_p384_p())
+	u384_mod_add(&t3, &t3, &t3, table_p384_p() as *const U384)
+	u384_mont_mul(&z, &p.x, &p.z, table_p384_p())
+	u384_mod_add(&z, &z, &z, table_p384_p() as *const U384)
+	u384_mont_mul(&y, table_p384_b_mont() as *const U384, &t2, table_p384_p())
+	u384_mod_sub(&y, &y, &z, table_p384_p() as *const U384)
+	u384_mod_add(&x, &y, &y, table_p384_p() as *const U384)
+	u384_mod_add(&y, &x, &y, table_p384_p() as *const U384)
+	u384_mod_sub(&x, &t1, &y, table_p384_p() as *const U384)
+	u384_mod_add(&y, &t1, &y, table_p384_p() as *const U384)
+	u384_mont_mul(&y, &x, &y, table_p384_p())
+	u384_mont_mul(&x, &x, &t3, table_p384_p())
+	u384_mod_add(&t3, &t2, &t2, table_p384_p() as *const U384)
+	u384_mod_add(&t2, &t2, &t3, table_p384_p() as *const U384)
+	u384_mont_mul(&z, table_p384_b_mont() as *const U384, &z, table_p384_p())
+	u384_mod_sub(&z, &z, &t2, table_p384_p() as *const U384)
+	u384_mod_sub(&z, &z, &t0, table_p384_p() as *const U384)
+	u384_mod_add(&t3, &z, &z, table_p384_p() as *const U384)
+	u384_mod_add(&z, &z, &t3, table_p384_p() as *const U384)
+	u384_mod_add(&t3, &t0, &t0, table_p384_p() as *const U384)
+	u384_mod_add(&t0, &t0, &t3, table_p384_p() as *const U384)
+	u384_mod_sub(&t0, &t0, &t2, table_p384_p() as *const U384)
+	u384_mont_mul(&t0, &t0, &z, table_p384_p())
+	u384_mod_add(&y, &y, &t0, table_p384_p() as *const U384)
+	u384_mont_mul(&t0, &p.y, &p.z, table_p384_p())
+	u384_mod_add(&t0, &t0, &t0, table_p384_p() as *const U384)
+	u384_mont_mul(&z, &t0, &z, table_p384_p())
+	u384_mod_sub(&x, &x, &z, table_p384_p() as *const U384)
+	u384_mont_mul(&z, &t0, &t1, table_p384_p())
+	u384_mod_add(&z, &z, &z, table_p384_p() as *const U384)
+	u384_mod_add(&z, &z, &z, table_p384_p() as *const U384)
+	u384_copy(&out.x, &x); u384_copy(&out.y, &y); u384_copy(&out.z, &z)
+end
+
+export function point_mul(out: *P384Point, scalar: *const U384, base: *const P384Point)
+	local r: P384Point; local q: P384Point; local t: P384Point
+		point_set_inf(&r)
+		u384_copy(&q.x, &base.x); u384_copy(&q.y, &base.y); u384_copy(&q.z, &base.z)
+		local i: usize = 6 * 64
+		local swap: u64 = 0
+		while i > 0 do
+			i -= 1
+			local bit = (scalar.v[i / 64] >> ((i % 64) as u64)) & 1
+			point_cswap(&r, &q, swap ^ bit); swap = bit
+			point_add(&q, &r, &q)
+			point_double(&r, &r)
+		end
+		point_cswap(&r, &q, swap)
+		u384_copy(&out.x, &r.x); u384_copy(&out.y, &r.y); u384_copy(&out.z, &r.z)
+end
+
+export function point_to_affine(x: *U384, y: *U384, p: *const P384Point): bool
+	if u384_is_zero(&p.z) then return false end
+		local iz: U384; local iz2: U384; local t: U384
+		u384_mont_pow(&iz, &p.z, table_p384_p_m2() as *const U384, table_p384_p())
+		u384_mont_mul(&t, &p.x, &iz, table_p384_p()); u384_mont_mul(x, &t, table_p384_one() as *const U384, table_p384_p())
+		u384_mont_mul(&t, &p.y, &iz, table_p384_p()); u384_mont_mul(y, &t, table_p384_one() as *const U384, table_p384_p())
+		return true
+end
+
+export function point_decode(out: *P384Point, in_bytes: *const u8): bool
+	if in_bytes[0] ~= 4  then return false end
+		u384_from_be(&out.x, &in_bytes[1])
+		u384_from_be(&out.y, &in_bytes[49])
+		if u384_cmp_lt(&out.x, table_p384_p() as *const U384) == false or u384_cmp_lt(&out.y, table_p384_p() as *const U384) == false then return false end
+		u384_mont_mul(&out.x, &out.x, table_p384_p_r2() as *const U384, table_p384_p()); u384_mont_mul(&out.y, &out.y, table_p384_p_r2() as *const U384, table_p384_p())
+		u384_copy(&out.z, table_p384_p_r() as *const U384)
+		local x2: U384; local rhs: U384; local lhs: U384
+		u384_mont_mul(&x2, &out.x, &out.x, table_p384_p()); u384_mont_mul(&rhs, &x2, &out.x, table_p384_p())
+		u384_mod_add(&rhs, &rhs, table_p384_b_mont() as *const U384, table_p384_p() as *const U384)
+		if true then u384_mod_add(&x2, &out.x, &out.x, table_p384_p() as *const U384); u384_mod_add(&x2, &x2, &out.x, table_p384_p() as *const U384); u384_mod_sub(&rhs, &rhs, &x2, table_p384_p() as *const U384) end
+		u384_mont_mul(&lhs, &out.y, &out.y, table_p384_p())
+		return u384_eq(&lhs, &rhs)
+end
+
+export function pubkey(priv48: *const u8, pub97_out: *u8): u64
+	local d: U384; local x: U384; local y: U384; local g: P384Point; local r: P384Point
+		u384_from_be(&d, priv48)
+		if not (u384_cmp_lt(&d, table_p384_n() as *const U384) and not u384_is_zero(&d)) then return 0 end
+		p384_load_gen(&g); point_mul(&r, &d, &g)
+		if not point_to_affine(&x, &y, &r) then return 0 end
+		pub97_out[0] = 4; u384_to_be(&pub97_out[1], &x); u384_to_be(&pub97_out[49], &y)
+		return 1
+end
+
+export function sign_k(priv48: *const u8, hash48: *const u8, k48: *const u8, sig96_out: *u8): u64
+	local d: U384; local k: U384; local z: U384; local r: U384; local s: U384; local t: U384; local x: U384; local y: U384; local g: P384Point; local q: P384Point
+		u384_from_be(&d, priv48); u384_from_be(&k, k48); u384_from_be(&z, hash48)
+		if not (u384_cmp_lt(&d, table_p384_n() as *const U384) and not u384_is_zero(&d)) or not (u384_cmp_lt(&k, table_p384_n() as *const U384) and not u384_is_zero(&k)) then return 0 end
+		u384_reduce_once(&z, &z, table_p384_n() as *const U384)
+		p384_load_gen(&g); point_mul(&q, &k, &g)
+		if not point_to_affine(&x, &y, &q) then return 0 end
+		u384_reduce_once(&r, &x, table_p384_n() as *const U384)
+		if u384_is_zero(&r) then return 0 end
+		u384_mont_mul(&t, &r, table_p384_n_r2() as *const U384, table_p384_n()); u384_mont_mul(&d, &d, table_p384_n_r2() as *const U384, table_p384_n()); u384_mont_mul(&z, &z, table_p384_n_r2() as *const U384, table_p384_n()); u384_mont_mul(&k, &k, table_p384_n_r2() as *const U384, table_p384_n())
+		u384_mont_mul(&s, &t, &d, table_p384_n()); u384_mod_add(&s, &s, &z, table_p384_n() as *const U384); u384_mont_pow(&k, &k, table_p384_n_m2() as *const U384, table_p384_n()); u384_mont_mul(&s, &s, &k, table_p384_n()); u384_mont_mul(&s, &s, table_p384_one() as *const U384, table_p384_n())
+		if u384_is_zero(&s) then return 0 end
+		u384_to_be(sig96_out, &r); u384_to_be(&sig96_out[48], &s); return 1
+end
+
+export function verify(pub97: *const u8, msg_hash48: *const u8, sig96: *const u8): u64
+	local r: U384; local s: U384; local z: U384; local w: U384; local u1: U384; local u2: U384; local x: U384; local y: U384; local q: P384Point; local g: P384Point; local a: P384Point; local b: P384Point
+		if not point_decode(&q, pub97) then return 0 end
+		u384_from_be(&r, sig96); u384_from_be(&s, &sig96[48]); u384_from_be(&z, msg_hash48)
+		if not (u384_cmp_lt(&r, table_p384_n() as *const U384) and not u384_is_zero(&r)) or not (u384_cmp_lt(&s, table_p384_n() as *const U384) and not u384_is_zero(&s)) then return 0 end
+		u384_reduce_once(&z, &z, table_p384_n() as *const U384); u384_mont_mul(&w, &s, table_p384_n_r2() as *const U384, table_p384_n()); u384_mont_pow(&w, &w, table_p384_n_m2() as *const U384, table_p384_n())
+		u384_mont_mul(&u1, &z, table_p384_n_r2() as *const U384, table_p384_n()); u384_mont_mul(&u1, &u1, &w, table_p384_n()); u384_mont_mul(&u1, &u1, table_p384_one() as *const U384, table_p384_n())
+		u384_mont_mul(&u2, &r, table_p384_n_r2() as *const U384, table_p384_n()); u384_mont_mul(&u2, &u2, &w, table_p384_n()); u384_mont_mul(&u2, &u2, table_p384_one() as *const U384, table_p384_n())
+		p384_load_gen(&g); point_mul(&a, &u1, &g); point_mul(&b, &u2, &q); point_add(&a, &a, &b)
+		if not point_to_affine(&x, &y, &a) then return 0 end
+		u384_reduce_once(&x, &x, table_p384_n() as *const U384)
+		if u384_eq(&x, &r) then return 1 end
+		return 0
+end
+
+end
