@@ -344,16 +344,106 @@ _collect:
 		ret
 	end
 
-// (count, requested_jobs, flags, worker, context, codes, buffers, lengths)
-// Return the first nonzero code in index order, independent of dispatch order.
+// Stable descending LSD radix passes over little-endian weights preserve
+// ascending source indices within ties, including full-width unsigned weights.
+contract _dispatch_order
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
 align 4
-// run_jobs(arg0=count, arg1=requested_jobs, arg2=flags, arg3=Jobs*) -> ret0=overall_rc
+_dispatch_order:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let count @ abi.s0, weights @ abi.s1, src @ abi.s2, dest @ abi.s3, buckets @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hist: u64[256]), align 16
+			count = a0
+			weights = a1
+			a0 <<= 4
+			invoke sys.alloc
+			src = r0
+			dest = count
+			dest <<= 3
+			dest += src
+			addr_stack @buckets, frame.hist
+			a1 = 0
+			while a1 <u count do
+				mem64[src + a1 * 8] = a1
+				a1 += 1
+			end
+			a3 = 8
+			while a3 ~= 0 do
+				a1 = 0
+				t0 = 0
+				while a1 <u 256 do
+					mem64[buckets + a1 * 8] = t0
+					a1 += 1
+				end
+				a1 = 0
+				while a1 <u count do
+					t0 = a1
+					t0 <<= 3
+					t0 = mem8[weights + t0]
+					t1 = mem64[buckets + t0 * 8]
+					t1 += 1
+					mem64[buckets + t0 * 8] = t1
+					a1 += 1
+				end
+				a1 = 256
+				a2 = 0
+				while a1 ~= 0 do
+					a1 -= 1
+					t0 = mem64[buckets + a1 * 8]
+					mem64[buckets + a1 * 8] = a2
+					a2 += t0
+				end
+				a1 = 0
+				while a1 <u count do
+					a2 = mem64[src + a1 * 8]
+					t0 = a2
+					t0 <<= 3
+					t0 = mem8[weights + t0]
+					t1 = mem64[buckets + t0 * 8]
+					mem64[dest + t1 * 8] = a2
+					t1 += 1
+					mem64[buckets + t0 * 8] = t1
+					a1 += 1
+				end
+				t0 = src
+				src = dest
+				dest = t0
+				weights += 1
+				a3 -= 1
+			end
+			r0 = src
+		end
+		ret
+	end
+
+align 4
 run_jobs:
+	do
+		let weights @ abi.arg4, threshold @ abi.arg5
+		weights = 0
+		threshold = 0
+		tail_invoke run_jobs_weighted
+	end
+
+// A null weights vector preserves the target scheduler's automatic -j 0.
+contract run_jobs_weighted
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+run_jobs_weighted:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let jobs @ abi.s0, count @ abi.s1, sent @ abi.s2, active @ abi.s3, head_i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slots: u8[MAX_WORKERS * Slot.SIZE], reverse: u64, workers: u64, tail_i: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slots: u8[MAX_WORKERS * Slot.SIZE], reverse: u64, workers: u64, tail_i: u64, order: ptr, requested: u64, caller: ptr, pending: Jobs, value: Result), align 16
 			count = a0
 			jobs = a3
 			a2 &= sapphire.CACHEF_SCHED_REVERSE
@@ -362,9 +452,56 @@ run_jobs:
 				r0 = 0
 				goto .rj_done
 			end
+			let weights @ abi.arg4, remaining @ abi.arg5
+			sent = 0
+			mem64[stack + frame.order] = sent
+			if weights ~= 0 then
+				if count <u 2 then
+					goto .rj_serial
+				end
+				if a1 <=u 1 then
+					goto .rj_serial
+				end
+				if a2 == 0 then
+					t0 = 0
+					while remaining ~= 0 do
+						if t0 == count then
+							goto .rj_serial
+						end
+						t1 = mem64[weights + t0 * 8]
+						if t1 >=u remaining then
+							break
+						end
+						remaining -= t1
+						t0 += 1
+					end
+				end
+				mem64[stack + frame.requested] = a1
+				a1 = weights
+				invoke _dispatch_order
+				mem64[stack + frame.order] = r0
+				// Keep caller-visible arrays untouched until all workers have drained.
+				mem64[stack + frame.caller] = jobs
+				a0 = Result.SIZE
+				a0 *= count
+				invoke sys.alloc
+				t0 = mem64[jobs + Jobs.worker]
+				t1 = mem64[jobs + Jobs.context]
+				addr_stack @jobs, frame.pending
+				mem64[jobs + Jobs.worker] = t0
+				mem64[jobs + Jobs.context] = t1
+				t0 = count
+				t0 <<= 3
+				mem64[jobs + Jobs.codes] = r0
+				r0 += t0
+				mem64[jobs + Jobs.buffers] = r0
+				r0 += t0
+				mem64[jobs + Jobs.lengths] = r0
+				a0 = count
+				a1 = mem64[stack + frame.requested]
+			end
 			invoke effective_workers
 			mem64[stack + frame.workers] = r0
-			sent = 0
 			if r0 == 1 then
 				goto .rj_serial
 			end
@@ -403,6 +540,10 @@ run_jobs:
 					t1 -= sent
 					t1 -= 1
 				end
+				t0 = mem64[stack + frame.order]
+				if t0 ~= 0 then
+					t1 = mem64[t0 + t1 * 8]
+				end
 				mem64[a1 + Slot.index] = t1
 				a0 = jobs
 				invoke _start_worker
@@ -410,6 +551,13 @@ run_jobs:
 					break
 				end
 				active += 1
+				t0 = mem64[stack + frame.order]
+				if t0 ~= 0 then
+					t0 = mem64[state + sapphire.ST_PAR_FN_WORKERS]
+					if active >u t0 then
+						mem64[state + sapphire.ST_PAR_FN_WORKERS] = active
+					end
+				end
 				sent += 1
 				t0 = mem64[stack + frame.tail_i]
 				t0 += 1
@@ -444,7 +592,44 @@ run_jobs:
 					a1 = 0
 					a2 -= sent
 				end
-				invoke _serial
+				t0 = mem64[stack + frame.order]
+				if t0 == 0 then
+					invoke _serial
+				else
+					// Fork failure: only retry the undispatched permutation slice.
+					head_i = a1
+					active = a2
+					while head_i <u active do
+						t0 = mem64[stack + frame.order]
+						a0 = jobs
+						a1 = mem64[t0 + head_i * 8]
+						a2 = a1
+						a2 += 1
+						invoke _serial
+						head_i += 1
+					end
+				end
+			end
+			t0 = mem64[stack + frame.order]
+			if t0 ~= 0 then
+				head_i = 0
+				while head_i <u count do
+					addr_stack @a2, frame.value
+					t0 = mem64[jobs + Jobs.codes]
+					t0 = mem64[t0 + head_i * 8]
+					mem64[a2 + Result.code] = t0
+					t0 = mem64[jobs + Jobs.buffers]
+					t0 = mem64[t0 + head_i * 8]
+					mem64[a2 + Result.data] = t0
+					t0 = mem64[jobs + Jobs.lengths]
+					t0 = mem64[t0 + head_i * 8]
+					mem64[a2 + Result.length] = t0
+					a0 = mem64[stack + frame.caller]
+					a1 = head_i
+					invoke _publish
+					head_i += 1
+				end
+				jobs = mem64[stack + frame.caller]
 			end
 			t0 = mem64[jobs + Jobs.codes]
 			t1 = 0
