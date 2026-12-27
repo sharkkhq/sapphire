@@ -1,0 +1,367 @@
+// Freestanding, zero-copy IANA TZif v1/v2/v3/v4 parsing and POSIX TZ evaluation.
+module_version 1, 0, 0
+import "std/time/date.asm" as date
+
+export const MAGIC: u32 = 0x545A6966
+export const HDR_SIZE: u32 = 44
+export const TTINFO_SIZE: u32 = 6
+export const SECS_PER_DAY: i64 = 86400
+export const DEFAULT_RULE_SEC: i64 = 7200
+
+export struct TzifInfo
+	data_ptr: *const u8
+	data_len: usize
+	trans_off: u32
+	idx_off: u32
+	tt_off: u32
+	abbr_off: u32
+	timecnt: u32
+	typecnt: u32
+	charcnt: u32
+	version: u8
+	is_64: u8
+	_pad: u16
+	footer_off: u32
+	footer_len: u32
+end
+export struct TzifResult
+	utoff: i32
+	isdst: u8
+	_pad0: u8
+	abbr_len: u16
+	abbr_ptr: *const u8
+end
+const assert(sizeof(TzifInfo) == 56)
+const assert(offsetof(TzifInfo, data_ptr) == 0)
+const assert(offsetof(TzifInfo, footer_len) == 52)
+const assert(sizeof(TzifResult) == 16)
+const assert(offsetof(TzifResult, abbr_ptr) == 8)
+
+region text, align=16
+
+function _add(p: *const u8, n: usize): *const u8
+	return ((p as usize) + n) as *const u8
+end
+function _read_be32(p: *const u8): u32
+	return ((p[0] as u32) << 24) | ((p[1] as u32) << 16) | ((p[2] as u32) << 8) | (p[3] as u32)
+end
+function _read_be64(p: *const u8): i64
+	local hi: u64 = _read_be32(p) as u64
+	local lo: u64 = _read_be32(_add(p, 4)) as u64
+	return ((hi << 32) | lo) as i64
+end
+function _read_trans(tz: *const TzifInfo, idx: u32): i64
+	local p: *const u8 = _add(tz.data_ptr, tz.trans_off as usize)
+	if tz.is_64 ~= 0 then return _read_be64(_add(p, (idx as usize) * 8)) end
+	local v: u32 = _read_be32(_add(p, (idx as usize) * 4))
+	return (v as i32) as i64
+end
+function _clamp(n: usize): u16
+	if n > 65535 then return 65535 end
+	return n as u16
+end
+function _fill_from_tt(tz: *const TzifInfo, idx: u32, out: *TzifResult)
+	local p: *const u8 = _add(tz.data_ptr, (tz.tt_off as usize) + (idx as usize) * 6)
+	out.utoff = _read_be32(p) as i32
+	out.isdst = p[4]
+	out._pad0 = 0
+	local ai: u32 = p[5] as u32
+	if ai >= tz.charcnt then
+		out.abbr_ptr = nil
+		out.abbr_len = 0
+		return
+	end
+	local ap: *const u8 = _add(tz.data_ptr, (tz.abbr_off as usize) + (ai as usize))
+	out.abbr_ptr = ap
+	local n: usize = 0
+	local max: usize = (tz.charcnt - ai) as usize
+	while n < max and ap[n] ~= 0 do n += 1 end
+	out.abbr_len = _clamp(n)
+end
+function _floor(a: i64, b: i64): i64
+	local q: i64 = a / b
+	if a % b < 0 then q -= 1 end
+	return q
+end
+function _floor_div_day(sec: i64): i64
+	return _floor(sec, SECS_PER_DAY)
+end
+function _posix_parse_abbr(p: *const u8, endp: *const u8, out: *usize): *const u8
+	if (p as usize) >= (endp as usize) then return nil end
+	local start: *const u8 = p
+	local cur: *const u8 = p
+	if cur[0] == 60 then
+		cur = _add(cur, 1)
+		start = cur
+		while (cur as usize) < (endp as usize) do
+			if cur[0] == 62 then
+				if cur == start then return nil end
+				out[0] = start as usize
+				out[1] = (cur as usize) - (start as usize)
+				return _add(cur, 1)
+			end
+			cur = _add(cur, 1)
+		end
+		return nil
+	end
+	while (cur as usize) < (endp as usize) do
+		local c: u8 = cur[0] | 32
+		if c < 97 or c > 122 then break end
+		cur = _add(cur, 1)
+	end
+	local n: usize = (cur as usize) - (start as usize)
+	if n < 3 then return nil end
+	out[0] = start as usize
+	out[1] = n
+	return cur
+end
+function _posix_parse_uint(p: *const u8, endp: *const u8, out: *u64): *const u8
+	local cur: *const u8 = p
+	local value: u64 = 0
+	local n: u32 = 0
+	while (cur as usize) < (endp as usize) do
+		local c: u8 = cur[0]
+		if c < 48 or c > 57 then break end
+		if n >= 4 then return nil end
+		value = value * 10 + ((c as u64) - 48)
+		cur = _add(cur, 1)
+		n += 1
+	end
+	if n == 0 then return nil end
+	out.* = value
+	return cur
+end
+function _posix_parse_hms(p: *const u8, endp: *const u8, out: *i64): *const u8
+	if (p as usize) >= (endp as usize) then return nil end
+	local cur: *const u8 = p
+	local neg: bool = false
+	if cur[0] == 43 then cur = _add(cur, 1)
+	elseif cur[0] == 45 then neg = true; cur = _add(cur, 1) end
+	local v: u64 = 0
+	cur = _posix_parse_uint(cur, endp, &v)
+	if cur == nil or v > 167 then return nil end
+	local total: i64 = (v as i64) * 3600
+	if (cur as usize) < (endp as usize) and cur[0] == 58 then
+		cur = _posix_parse_uint(_add(cur, 1), endp, &v)
+		if cur == nil or v > 59 then return nil end
+		total += (v as i64) * 60
+		if (cur as usize) < (endp as usize) and cur[0] == 58 then
+			cur = _posix_parse_uint(_add(cur, 1), endp, &v)
+			if cur == nil or v > 59 then return nil end
+			total += v as i64
+		end
+	end
+	if neg then total = -total end
+	out.* = total
+	return cur
+end
+function _posix_parse_rule(p: *const u8, endp: *const u8, ctx: *i64): *const u8
+	if (p as usize) >= (endp as usize) then return nil end
+	local cur: *const u8 = p
+	local v: u64 = 0
+	local days: i64 = 0
+	if cur[0] == 77 then
+		cur = _posix_parse_uint(_add(cur, 1), endp, &v)
+		if cur == nil or v < 1 or v > 12 or (cur as usize) >= (endp as usize) or cur[0] ~= 46 then return nil end
+		local month: u32 = v as u32
+		cur = _posix_parse_uint(_add(cur, 1), endp, &v)
+		if cur == nil or v < 1 or v > 5 or (cur as usize) >= (endp as usize) or cur[0] ~= 46 then return nil end
+		local week: u32 = v as u32
+		cur = _posix_parse_uint(_add(cur, 1), endp, &v)
+		if cur == nil or v > 6 then return nil end
+		days = date.days_from_civil(ctx[0], month, 1)
+		local weekday: u32 = date.weekday_from_days(days)
+		local delta: u32 = ((v as u32) + 7 - weekday) % 7
+		local dom: u32 = 1 + delta + (week - 1) * 7
+		if dom > date.days_in_month(ctx[0], month) then dom -= 7 end
+		days += (dom as i64) - 1
+	elseif cur[0] == 74 then
+		cur = _posix_parse_uint(_add(cur, 1), endp, &v)
+		if cur == nil or v < 1 or v > 365 then return nil end
+		days = date.days_from_civil(ctx[0], 1, 1) + (v as i64) - 1
+		if v > 59 and date.days_in_month(ctx[0], 2) == 29 then days += 1 end
+	else
+		cur = _posix_parse_uint(cur, endp, &v)
+		if cur == nil or v > 365 then return nil end
+		days = date.days_from_civil(ctx[0], 1, 1) + (v as i64)
+	end
+	local rsec: i64 = DEFAULT_RULE_SEC
+	if (cur as usize) < (endp as usize) and cur[0] == 47 then
+		cur = _posix_parse_hms(_add(cur, 1), endp, &rsec)
+		if cur == nil then return nil end
+	end
+	ctx[2] = days * SECS_PER_DAY + rsec - ctx[1]
+	return cur
+end
+function _set_footer(out: *TzifResult, offset: i64, dst: bool, abbr: *const usize)
+	out.utoff = offset as i32
+	if dst then out.isdst = 1 else out.isdst = 0 end
+	out._pad0 = 0
+	out.abbr_ptr = abbr[0] as *const u8
+	out.abbr_len = _clamp(abbr[1])
+end
+function _eval_posix_tz(tz: *const TzifInfo, utc: i64, out: *TzifResult): bool
+	if tz.footer_len == 0 then return false end
+	local p: *const u8 = _add(tz.data_ptr, tz.footer_off as usize)
+	local endp: *const u8 = _add(p, tz.footer_len as usize)
+	local std_abbr: [2]usize
+	local dst_abbr: [2]usize
+	local value: i64 = 0
+	p = _posix_parse_abbr(p, endp, &std_abbr[0])
+	if p == nil then return false end
+	p = _posix_parse_hms(p, endp, &value)
+	if p == nil then return false end
+	local std_off: i64 = -value
+	if p == endp then _set_footer(out, std_off, false, &std_abbr[0]); return true end
+	p = _posix_parse_abbr(p, endp, &dst_abbr[0])
+	if p == nil then return false end
+	local dst_off: i64 = std_off + 3600
+	if (p as usize) < (endp as usize) and p[0] ~= 44 then
+		p = _posix_parse_hms(p, endp, &value)
+		if p == nil then return false end
+		dst_off = -value
+	end
+	if (p as usize) >= (endp as usize) or p[0] ~= 44 then return false end
+	p = _add(p, 1)
+	local cd: date.CivilDate
+	date.civil_from_days(_floor_div_day(utc + std_off), &cd)
+	local ctx: [3]i64
+	ctx[0] = cd.year
+	ctx[1] = std_off
+	p = _posix_parse_rule(p, endp, &ctx[0])
+	if p == nil then return false end
+	local start: i64 = ctx[2]
+	if (p as usize) >= (endp as usize) or p[0] ~= 44 then return false end
+	ctx[1] = dst_off
+	p = _posix_parse_rule(_add(p, 1), endp, &ctx[0])
+	if p == nil or p ~= endp then return false end
+	local finish: i64 = ctx[2]
+	local active: bool = false
+	if start < finish then active = utc >= start and utc < finish
+	else active = utc >= start or utc < finish end
+	if active then _set_footer(out, dst_off, true, &dst_abbr[0])
+	else _set_footer(out, std_off, false, &std_abbr[0]) end
+	return true
+end
+
+struct _Header
+	leap: u32
+	tcnt: u32
+	tycnt: u32
+	chcnt: u32
+end
+function _header(p: *const u8, off: usize, out: *_Header)
+	out.leap = _read_be32(_add(p, off + 28))
+	out.tcnt = _read_be32(_add(p, off + 32))
+	out.tycnt = _read_be32(_add(p, off + 36))
+	out.chcnt = _read_be32(_add(p, off + 40))
+end
+function _body(tcnt: u32, tycnt: u32, chcnt: u32, leap: u32, isstd: u32, isut: u32, ts: usize): usize
+	return (tcnt as usize) * (ts + 1) + (tycnt as usize) * 6 + (chcnt as usize) + (leap as usize) * (ts + 4) + (isstd as usize) + (isut as usize)
+end
+export function parse(buf: *const u8, len: usize, out: *TzifInfo): bool
+	if buf == nil or out == nil or len < HDR_SIZE as usize then return false end
+	if _read_be32(buf) ~= MAGIC then return false end
+	local version: u8 = buf[4]
+	local hdr: usize = 0
+	local ts: usize = 4
+	if version == 0 then hdr = 0
+	elseif version >= 50 and version <= 52 then
+		local h: _Header
+		_header(buf, 0, &h)
+		local isut: u32 = _read_be32(_add(buf, 20))
+		local isstd: u32 = _read_be32(_add(buf, 24))
+		local size: usize = _body(h.tcnt, h.tycnt, h.chcnt, h.leap, isstd, isut, 4)
+		if size > len - (HDR_SIZE as usize) then return false end
+		hdr = (HDR_SIZE as usize) + size
+		if len - hdr < HDR_SIZE as usize then return false end
+		if _read_be32(_add(buf, hdr)) ~= MAGIC then return false end
+		local v: u8 = buf[hdr + 4]
+		if v < 50 or v > 52 then return false end
+		ts = 8
+	else return false end
+	local h: _Header
+	_header(buf, hdr, &h)
+	local leap: u32 = h.leap
+	local tcnt: u32 = h.tcnt
+	local tycnt: u32 = h.tycnt
+	local chcnt: u32 = h.chcnt
+	local isut: u32 = _read_be32(_add(buf, hdr + 20))
+	local isstd: u32 = _read_be32(_add(buf, hdr + 24))
+	if tycnt == 0 or chcnt == 0 or (isstd ~= 0 and isstd ~= tycnt) or (isut ~= 0 and isut ~= tycnt) then return false end
+	local size: usize = _body(tcnt, tycnt, chcnt, leap, isstd, isut, ts)
+	if size > len - hdr - (HDR_SIZE as usize) then return false end
+	local body_end: usize = hdr + (HDR_SIZE as usize) + size
+	if len > 0xFFFFFFFF and body_end > 0xFFFFFFFF then return false end
+	local off: usize = hdr + (HDR_SIZE as usize)
+	out.trans_off = off as u32
+	off += (tcnt as usize) * ts
+	out.idx_off = off as u32
+	local i: u32 = 0
+	while i < tcnt do
+		if (buf[off + (i as usize)] as u32) >= tycnt then return false end
+		i += 1
+	end
+	off += tcnt as usize
+	out.tt_off = off as u32
+	i = 0
+	while i < tycnt do
+		if (buf[off + (i as usize) * 6 + 5] as u32) >= chcnt then return false end
+		i += 1
+	end
+	off += (tycnt as usize) * 6
+	out.abbr_off = off as u32
+	out.data_ptr = buf
+	out.data_len = len
+	out.timecnt = tcnt
+	out.typecnt = tycnt
+	out.charcnt = chcnt
+	out.version = version
+	if ts == 8 then out.is_64 = 1 else out.is_64 = 0 end
+	out._pad = 0
+	out.footer_off = 0
+	out.footer_len = 0
+	if ts == 8 and body_end < len then
+		if buf[body_end] ~= 10 then return false end
+		local start: usize = body_end + 1
+		local pos: usize = start
+		while pos < len and buf[pos] ~= 10 do pos += 1 end
+		if pos >= len or pos > 0xFFFFFFFF then return false end
+		out.footer_off = start as u32
+		out.footer_len = (pos - start) as u32
+	end
+	return true
+end
+export function lookup(tz: *const TzifInfo, utc_sec: i64, out: *TzifResult): bool
+	if tz == nil or out == nil or tz.data_ptr == nil or tz.typecnt == 0 then return false end
+	local hi: u32 = tz.timecnt
+	if hi == 0 then
+		if tz.footer_len ~= 0 and _eval_posix_tz(tz, utc_sec, out) then return true end
+		_fill_from_tt(tz, 0, out)
+		return true
+	end
+	if utc_sec < _read_trans(tz, 0) then
+		local i: u32 = 0
+		local p: *const u8 = _add(tz.data_ptr, tz.tt_off as usize)
+		while i < tz.typecnt and p[(i as usize) * 6 + 4] ~= 0 do i += 1 end
+		if i == tz.typecnt then i = 0 end
+		_fill_from_tt(tz, i, out)
+		return true
+	end
+	if utc_sec >= _read_trans(tz, hi - 1) then
+		if tz.footer_len ~= 0 and _eval_posix_tz(tz, utc_sec, out) then return true end
+		local idx: u8 = tz.data_ptr[(tz.idx_off as usize) + ((hi - 1) as usize)]
+		_fill_from_tt(tz, idx as u32, out)
+		return true
+	end
+	local lo: u32 = 0
+	while lo < hi do
+		local mid: u32 = lo + ((hi - lo) >> 1)
+		if _read_trans(tz, mid) <= utc_sec then lo = mid + 1 else hi = mid end
+	end
+	local idx: u8 = tz.data_ptr[(tz.idx_off as usize) + ((lo - 1) as usize)]
+	_fill_from_tt(tz, idx as u32, out)
+	return true
+end
+
+end

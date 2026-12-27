@@ -1,0 +1,224 @@
+// Freestanding monotonic timer heap and stopwatch; caller-owned or hook-backed storage.
+module_version 1, 0, 0
+
+export const TQ_DEFAULT_CAP: u32 = 16
+export const TQ_MAX_CAP: u32 = 0x40000000
+
+export struct TimerEntry
+	deadline_ns: u64
+	interval_ns: u64
+	user_data: u64
+	id: u32
+	flags: u32
+end
+export struct TimerHooks
+	alloc_fn: u64
+	free_fn: u64
+	ctx: u64
+end
+export struct TimerQueue
+	entries: u64
+	len: u32
+	cap: u32
+	next_id: u32
+	pad0: u32
+	hooks: TimerHooks
+end
+export struct Stopwatch
+	origin_ns: u64
+	last_delta_ns: u64
+end
+const assert(sizeof(TimerEntry) == 32)
+const assert(sizeof(TimerHooks) == 24)
+const assert(sizeof(TimerQueue) == 48)
+const assert(sizeof(Stopwatch) == 16)
+const assert(offsetof(TimerQueue, hooks) == 24)
+
+region text, align=16
+
+function _swap(a: *TimerEntry, b: *TimerEntry)
+	local tmp: TimerEntry = a.*
+	a.* = b.*
+	b.* = tmp
+end
+
+function _tq_sift_up(entries: *TimerEntry, idx: u32)
+	local i: u32 = idx
+	while i > 0 do
+		local parent: u32 = (i - 1) >> 1
+		if entries[i].deadline_ns >= entries[parent].deadline_ns then break end
+		_swap(&entries[i], &entries[parent])
+		i = parent
+	end
+end
+
+function _tq_sift_down(entries: *TimerEntry, count: u32, idx: u32)
+	local i: u32 = idx
+	while i < count do
+		local child: u32 = i * 2 + 1
+		if child >= count then break end
+		local right: u32 = child + 1
+		if right < count and entries[right].deadline_ns < entries[child].deadline_ns then child = right end
+		if entries[i].deadline_ns <= entries[child].deadline_ns then break end
+		_swap(&entries[i], &entries[child])
+		i = child
+	end
+end
+
+function _allocate(q: *TimerQueue, size: usize): *TimerEntry
+	local fn: function(u64, usize): *TimerEntry = q.hooks.alloc_fn as function(u64, usize): *TimerEntry
+	if fn == nil then return nil end
+	return fn(q.hooks.ctx, size)
+end
+function _free(q: *TimerQueue, p: *TimerEntry, size: usize)
+	local fn: function(u64, *TimerEntry, usize) = q.hooks.free_fn as function(u64, *TimerEntry, usize)
+	if fn ~= nil then fn(q.hooks.ctx, p, size) end
+end
+
+function _tq_grow(q: *TimerQueue): bool
+	if q.cap >= TQ_MAX_CAP then return false end
+	local old_cap: u32 = q.cap
+	local new_cap: u32 = TQ_DEFAULT_CAP
+	if old_cap ~= 0 then new_cap = old_cap * 2 end
+	if new_cap > TQ_MAX_CAP then new_cap = TQ_MAX_CAP end
+	local old: *TimerEntry = q.entries as *TimerEntry
+	local fresh: *TimerEntry = _allocate(q, (new_cap as usize) * sizeof(TimerEntry))
+	if fresh == nil then return false end
+	local i: u32 = 0
+	while i < q.len do
+		fresh[i] = old[i]
+		i += 1
+	end
+	if old ~= nil and old_cap > 0 then _free(q, old, (old_cap as usize) * sizeof(TimerEntry)) end
+	q.entries = fresh as u64
+	q.cap = new_cap
+	return true
+end
+
+export function tq_init(q: *TimerQueue, buf: *TimerEntry, cap: u32)
+	if q == nil then return end
+	q.entries = buf as u64
+	q.len = 0
+	q.cap = cap
+	if buf == nil then q.cap = 0 end
+	q.next_id = 1
+	q.pad0 = 0
+	q.hooks.alloc_fn = 0
+	q.hooks.free_fn = 0
+	q.hooks.ctx = 0
+end
+
+export function tq_init_alloc(q: *TimerQueue, hooks: *const TimerHooks)
+	if q == nil then return end
+	q.entries = 0
+	q.len = 0
+	q.cap = 0
+	q.next_id = 1
+	q.pad0 = 0
+	q.hooks.alloc_fn = 0
+	q.hooks.free_fn = 0
+	q.hooks.ctx = 0
+	if hooks ~= nil then q.hooks = hooks.* end
+end
+
+export function tq_destroy(q: *TimerQueue)
+	if q == nil then return end
+	if q.entries ~= 0 and q.cap > 0 then _free(q, q.entries as *TimerEntry, (q.cap as usize) * sizeof(TimerEntry)) end
+	q.entries = 0
+	q.len = 0
+	q.cap = 0
+	q.hooks.alloc_fn = 0
+	q.hooks.free_fn = 0
+	q.hooks.ctx = 0
+end
+
+export function tq_len(q: *const TimerQueue): u32
+	if q == nil then return 0 end
+	return q.len
+end
+
+function _id(q: *TimerQueue): u32
+	local id: u32 = q.next_id
+	if id == 0 then id = 1 end
+	q.next_id = id + 1
+	if q.next_id == 0 then q.next_id = 1 end
+	return id
+end
+
+export function tq_schedule_with_id(q: *TimerQueue, id: u32, deadline_ns: u64, interval_ns: u64, user_data: u64): bool
+	if q == nil or id == 0 then return false end
+	if q.len >= q.cap then
+		if q.hooks.alloc_fn == 0 then return false end
+		if not _tq_grow(q) then return false end
+	end
+	local entries: *TimerEntry = q.entries as *TimerEntry
+	local idx: u32 = q.len
+	entries[idx].deadline_ns = deadline_ns
+	entries[idx].interval_ns = interval_ns
+	entries[idx].user_data = user_data
+	entries[idx].id = id
+	entries[idx].flags = 0
+	q.len += 1
+	_tq_sift_up(entries, idx)
+	return true
+end
+
+export function tq_schedule(q: *TimerQueue, now_ns: u64, delay_ns: u64, interval_ns: u64, user_data: u64): u32
+	if q == nil then return 0 end
+	local deadline: u64 = u64.max
+	if delay_ns <= u64.max - now_ns then deadline = now_ns + delay_ns end
+	local id: u32 = _id(q)
+	if not tq_schedule_with_id(q, id, deadline, interval_ns, user_data) then return 0 end
+	return id
+end
+
+export function tq_cancel(q: *TimerQueue, id: u32): bool
+	if q == nil or id == 0 or q.len == 0 then return false end
+	local entries: *TimerEntry = q.entries as *TimerEntry
+	local i: u32 = 0
+	while i < q.len and entries[i].id ~= id do i += 1 end
+	if i == q.len then return false end
+	q.len -= 1
+	if i < q.len then
+		entries[i] = entries[q.len]
+		if i > 0 and entries[i].deadline_ns < entries[(i - 1) >> 1].deadline_ns then _tq_sift_up(entries, i)
+		else _tq_sift_down(entries, q.len, i) end
+	end
+	return true
+end
+
+export function tq_peek_deadline(q: *const TimerQueue): (u64, bool)
+	if q == nil or q.len == 0 then return 0, false end
+	local entries: *const TimerEntry = q.entries as *const TimerEntry
+	return entries[0].deadline_ns, true
+end
+
+export function tq_pop_ready(q: *TimerQueue, now_ns: u64, out: *TimerEntry): bool
+	if q == nil or q.len == 0 then return false end
+	local entries: *TimerEntry = q.entries as *TimerEntry
+	if entries[0].deadline_ns > now_ns then return false end
+	if out ~= nil then out.* = entries[0] end
+	q.len -= 1
+	if q.len > 0 then
+		entries[0] = entries[q.len]
+		_tq_sift_down(entries, q.len, 0)
+	end
+	return true
+end
+
+export function sw_init(sw: *Stopwatch, now_ns: u64)
+	if sw == nil then return end
+	sw.origin_ns = now_ns
+	sw.last_delta_ns = 0
+end
+
+export function sw_elapsed_ns(sw: *Stopwatch, now_ns: u64): u64
+	if sw == nil then return 0 end
+	if now_ns <= sw.origin_ns then return sw.last_delta_ns end
+	local delta: u64 = now_ns - sw.origin_ns
+	if delta < sw.last_delta_ns then return sw.last_delta_ns end
+	sw.last_delta_ns = delta
+	return delta
+end
+
+end

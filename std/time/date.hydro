@@ -1,0 +1,411 @@
+// Freestanding proleptic Gregorian and ISO-8601/RFC-2822 date conversion.
+module_version 1, 0, 0
+
+export const MS_PER_SEC: i64 = 1000
+export const MS_PER_MIN: i64 = 60000
+export const MS_PER_HOUR: i64 = 3600000
+export const MS_PER_DAY: i64 = 86400000
+
+export struct CivilDate
+	year: i64
+	month: u32
+	day: u32
+end
+const assert(sizeof(CivilDate) == 16)
+const assert(offsetof(CivilDate, year) == 0)
+const assert(offsetof(CivilDate, month) == 8)
+const assert(offsetof(CivilDate, day) == 12)
+
+region rodata, align=4
+asm [=[
+_wday_names:
+	cstr "SunMonTueWedThuFriSat"
+_mon_names:
+	cstr "JanFebMarAprMayJunJulAugSepOctNovDec"
+]=]
+end
+
+region text, align=16
+
+function _floor(a: i64, b: i64): i64
+	local q: i64 = a / b
+	if a % b < 0 then q -= 1 end
+	return q
+end
+function _sdivmod_floor(a: i64, b: i64): (i64, i64)
+	local q: i64 = _floor(a, b)
+	return q, a - q * b
+end
+function _udivmod(a: u64, b: u64): (u64, u64)
+	return a / b, a % b
+end
+function _digit(c: u8): bool
+	return c >= 48 and c <= 57
+end
+function _white(c: u8): bool
+	return c == 32 or c == 9
+end
+function _lower(c: u8): u8
+	return c | 32
+end
+function _parse_digits(p: *const u8, n: usize): (u64, bool)
+	local v: u64 = 0
+	local i: usize = 0
+	while i < n do
+		if not _digit(p[i]) then return 0, false end
+		v = v * 10 + ((p[i] as u64) - 48)
+		i += 1
+	end
+	return v, true
+end
+function _month_table(): *const u8
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr @t, _mon_names
+	]=]
+	return address as *const u8
+end
+function _wday_table(): *const u8
+	local address: u64 = 0
+	asm portable (out(t = address @ abi.ret0), clobber()) [=[
+		addr @t, _wday_names
+	]=]
+	return address as *const u8
+end
+function _parse_month3(p: *const u8): u32
+	local tbl: *const u8 = _month_table()
+	local i: usize = 0
+	while i < 12 do
+		local at: usize = i * 3
+		if _lower(p[0]) == _lower(tbl[at]) and _lower(p[1]) == _lower(tbl[at + 1]) and _lower(p[2]) == _lower(tbl[at + 2]) then return (i + 1) as u32 end
+		i += 1
+	end
+	return 0
+end
+function _write_2d(p: *u8, v: u64)
+	p[0] = ((v / 10) + 48) as u8
+	p[1] = ((v % 10) + 48) as u8
+end
+function _write_digits(p: *u8, v: u64, n: usize): usize
+	local pos: usize = n
+	while pos > 0 do
+		pos -= 1
+		p[pos] = ((v % 10) + 48) as u8
+		v /= 10
+	end
+	return n
+end
+function _add(p: *const u8, n: usize): *const u8
+	return ((p as usize) + n) as *const u8
+end
+function _out(p: *u8, n: usize): *u8
+	return ((p as usize) + n) as *u8
+end
+
+export function days_from_civil(year: i64, month: u32, day: u32): i64
+	local y: i64 = year
+	if month <= 2 then y -= 1 end
+	local era: i64 = _floor(y, 400)
+	local yoe: i64 = y - era * 400
+	local mp: i64 = (month as i64) - 3
+	if month <= 2 then mp = (month as i64) + 9 end
+	local doy: i64 = (153 * mp + 2) / 5 + (day as i64) - 1
+	local doe: i64 = yoe * 365 + yoe / 4 - yoe / 100 + doy
+	return era * 146097 + doe - 719468
+end
+
+export function civil_from_days(days: i64, out: *CivilDate)
+	if out == nil then return end
+	local z: i64 = days + 719468
+	local era: i64 = _floor(z, 146097)
+	local doe: i64 = z - era * 146097
+	local yoe: i64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+	local y: i64 = yoe + era * 400
+	local doy: i64 = doe - (365 * yoe + yoe / 4 - yoe / 100)
+	local mp: i64 = (5 * doy + 2) / 153
+	local d: i64 = doy - (153 * mp + 2) / 5 + 1
+	local m: i64 = mp + 3
+	if mp >= 10 then m = mp - 9 end
+	if m <= 2 then y += 1 end
+	out.year = y
+	out.month = m as u32
+	out.day = d as u32
+end
+
+export function days_in_month(year: i64, month: u32): u32
+	if month == 0 or month > 12 then return 0 end
+	if month == 2 then
+		if year % 4 == 0 and (year % 100 ~= 0 or year % 400 == 0) then return 29 end
+		return 28
+	end
+	if month == 4 or month == 6 or month == 9 or month == 11 then return 30 end
+	return 31
+end
+
+export function weekday_from_days(days: i64): u32
+	local _, rem = _sdivmod_floor(days + 4, 7)
+	return rem as u32
+end
+
+function _skip(p: *const u8, endp: *const u8): *const u8
+	local cur: *const u8 = p
+	while (cur as usize) < (endp as usize) and _white(cur[0]) do cur = _add(cur, 1) end
+	return cur
+end
+function _remaining(p: *const u8, endp: *const u8): usize
+	if (p as usize) >= (endp as usize) then return 0 end
+	return (endp as usize) - (p as usize)
+end
+function _number(p: *const u8, endp: *const u8, n: usize, cursor: **const u8): (u64, bool)
+	if _remaining(p, endp) < n then return 0, false end
+	local v, ok = _parse_digits(p, n)
+	if not ok then return 0, false end
+	cursor.* = _add(p, n)
+	return v, true
+end
+function _time(p: *const u8, endp: *const u8, cursor: **const u8): (i64, bool)
+	local q: *const u8 = p
+	local h, ok = _number(p, endp, 2, &q)
+	if not ok or h > 23 or _remaining(q, endp) < 3 or q[0] ~= 58 then return 0, false end
+	local pos: *const u8 = q
+	local m, ok2 = _number(_add(q, 1), endp, 2, &pos)
+	if not ok2 or m > 59 then return 0, false end
+	local s: u64 = 0
+	if _remaining(pos, endp) >= 3 and pos[0] == 58 then
+		local next: *const u8 = pos
+		local value, good = _number(_add(pos, 1), endp, 2, &next)
+		if not good or value > 59 then return 0, false end
+		s = value
+		pos = next
+	end
+	cursor.* = pos
+	return ((h * 3600 + m * 60 + s) as i64) * 1000, true
+end
+function _offset(p: *const u8, endp: *const u8, colon: bool, cursor: **const u8): (i64, bool)
+	if _remaining(p, endp) < 1 then return 0, false end
+	local sign: i64 = 1
+	if p[0] == 45 then sign = -1
+	else if p[0] ~= 43 then return 0, false end end
+	local q: *const u8 = p
+	local h, ok = _number(_add(p, 1), endp, 2, &q)
+	if not ok or h > 23 then return 0, false end
+	if colon and _remaining(q, endp) > 0 and q[0] == 58 then q = _add(q, 1) end
+	local next: *const u8 = q
+	local m, ok2 = _number(q, endp, 2, &next)
+	if not ok2 or m > 59 then return 0, false end
+	cursor.* = next
+	return sign * ((h * 60 + m) as i64) * 60000, true
+end
+
+export function parse_iso8601(ptr: *const u8, len: usize): (i64, bool)
+	if ptr == nil or len < 10 then return 0, false end
+	local p: *const u8 = ptr
+	local endp: *const u8 = _add(ptr, len)
+	local neg: bool = false
+	if p[0] == 45 then neg = true; p = _add(p, 1) end
+	if _remaining(p, endp) < 10 then return 0, false end
+	local q: *const u8 = p
+	local year, ok = _number(p, endp, 4, &q)
+	if not ok or q[0] ~= 45 then return 0, false end
+	local y: i64 = year as i64
+	if neg then y = -y end
+	local pos: *const u8 = q
+	local month, ok2 = _number(_add(q, 1), endp, 2, &pos)
+	if not ok2 or pos[0] ~= 45 then return 0, false end
+	local next: *const u8 = pos
+	local day, ok3 = _number(_add(pos, 1), endp, 2, &next)
+	if not ok3 or day == 0 or (day as u32) > days_in_month(y, month as u32) or days_in_month(y, month as u32) == 0 then return 0, false end
+	p = next
+	local ms: i64 = 0
+	if _remaining(p, endp) > 0 then
+		if p[0] ~= 84 and p[0] ~= 116 and p[0] ~= 32 then return 0, false end
+		local after: *const u8 = p
+		local tm, good = _time(_add(p, 1), endp, &after)
+		if not good then return 0, false end
+		ms = tm
+		p = after
+		if _remaining(p, endp) > 0 and p[0] == 46 then
+			p = _add(p, 1)
+			local count: usize = 0
+			local fraction: i64 = 0
+			while _remaining(p, endp) > 0 and _digit(p[0]) do
+				if count < 3 then
+					fraction = fraction * 10 + ((p[0] as i64) - 48)
+				end
+				count += 1
+				p = _add(p, 1)
+			end
+			if count == 0 then return 0, false end
+			if count == 1 then fraction *= 100 end
+			if count == 2 then fraction *= 10 end
+			ms += fraction
+		end
+		if _remaining(p, endp) > 0 then
+			if p[0] == 90 or p[0] == 122 then p = _add(p, 1)
+			else
+				local final: *const u8 = p
+				local off, good2 = _offset(p, endp, true, &final)
+				if not good2 then return 0, false end
+				ms -= off
+				p = final
+			end
+		end
+	end
+	if _remaining(p, endp) ~= 0 then return 0, false end
+	return days_from_civil(y, month as u32, day as u32) * MS_PER_DAY + ms, true
+end
+
+function _abbr(p: *const u8, endp: *const u8, cursor: **const u8): (i64, bool)
+	if _remaining(p, endp) < 3 then return 0, false end
+	local a: u8 = _lower(p[0])
+	local b: u8 = _lower(p[1])
+	local c: u8 = _lower(p[2])
+	if a == 103 and b == 109 and c == 116 then
+		p = _add(p, 3)
+		if _remaining(p, endp) > 0 and (p[0] == 43 or p[0] == 45) then
+			local v, ok = _offset(p, endp, false, cursor)
+			return v, ok
+		end
+		cursor.* = p
+		return 0, true
+	end
+	if a == 117 and b == 116 and c == 99 then cursor.* = _add(p, 3); return 0, true end
+	local off: i64 = 0
+	if a == 101 then off = -300
+	else if a == 99 then off = -360
+	else if a == 109 then off = -420
+	else if a == 112 then off = -480
+	else return 0, false end end end end
+	if b ~= 115 and b ~= 100 then return 0, false end
+	if c ~= 116 then return 0, false end
+	if b == 100 then off += 60 end
+	cursor.* = _add(p, 3)
+	return off * 60000, true
+end
+
+export function parse_rfc2822(ptr: *const u8, len: usize): (i64, bool)
+	if ptr == nil or len < 16 then return 0, false end
+	local endp: *const u8 = _add(ptr, len)
+	local p: *const u8 = _skip(ptr, endp)
+	if _remaining(p, endp) >= 4 and p[3] == 44 then p = _skip(_add(p, 4), endp) end
+	local day: u64 = 0
+	if _remaining(p, endp) == 0 or not _digit(p[0]) then return 0, false end
+	day = (p[0] as u64) - 48
+	p = _add(p, 1)
+	if _remaining(p, endp) > 0 and _digit(p[0]) then day = day * 10 + ((p[0] as u64) - 48); p = _add(p, 1) end
+	if _remaining(p, endp) == 0 or not _white(p[0]) then return 0, false end
+	p = _skip(p, endp)
+	if _remaining(p, endp) < 3 then return 0, false end
+	local month: u32 = _parse_month3(p)
+	if month == 0 then return 0, false end
+	p = _add(p, 3)
+	if _remaining(p, endp) == 0 or not _white(p[0]) then return 0, false end
+	p = _skip(p, endp)
+	if _remaining(p, endp) < 2 then return 0, false end
+	local digits: usize = 2
+	if _remaining(p, endp) >= 4 and _digit(p[2]) and _digit(p[3]) then digits = 4 end
+	local q: *const u8 = p
+	local year, ok = _number(p, endp, digits, &q)
+	if not ok then return 0, false end
+	if digits == 2 then
+		if year < 50 then year += 2000 else year += 1900 end
+	end
+	local y: i64 = year as i64
+	if day == 0 or (day as u32) > days_in_month(y, month) then return 0, false end
+	p = q
+	if _remaining(p, endp) == 0 or not _white(p[0]) then return 0, false end
+	p = _skip(p, endp)
+	local after: *const u8 = p
+	local tm, good = _time(p, endp, &after)
+	if not good then return 0, false end
+	p = after
+	if _remaining(p, endp) == 0 or not _white(p[0]) then return 0, false end
+	p = _skip(p, endp)
+	if _remaining(p, endp) == 0 then return 0, false end
+	local off: i64 = 0
+	if p[0] == 43 or p[0] == 45 then
+		local next: *const u8 = p
+		local v, valid = _offset(p, endp, false, &next)
+		if not valid then return 0, false end
+		off = v
+		p = next
+	else
+		local next: *const u8 = p
+		local v, valid = _abbr(p, endp, &next)
+		if not valid then return 0, false end
+		off = v
+		p = next
+	end
+	if _remaining(p, endp) > 0 then
+		if not _white(p[0]) then return 0, false end
+		p = _skip(p, endp)
+		if _remaining(p, endp) > 0 then
+			if p[0] ~= 40 then return 0, false end
+			p = _add(p, 1)
+			while _remaining(p, endp) > 0 and p[0] ~= 41 do p = _add(p, 1) end
+			if _remaining(p, endp) == 0 then return 0, false end
+			p = _skip(_add(p, 1), endp)
+		end
+	end
+	if _remaining(p, endp) ~= 0 then return 0, false end
+	return days_from_civil(y, month, day as u32) * MS_PER_DAY + tm - off, true
+end
+
+export function format_iso8601(epoch_ms: i64, dst: *u8, cap: usize): usize
+	if dst == nil or cap < 24 then return 0 end
+	local days: i64 = _floor(epoch_ms, MS_PER_DAY)
+	local rem: i64 = epoch_ms - days * MS_PER_DAY
+	local cd: CivilDate
+	civil_from_days(days, &cd)
+	local pos: usize = 0
+	local year: u64 = cd.year as u64
+	if cd.year < 0 then
+		if cap < 25 then return 0 end
+		dst[pos] = 45; pos += 1; year = (-cd.year) as u64
+	end
+	pos += _write_digits(_out(dst, pos), year, 4)
+	dst[pos] = 45; pos += 1
+	pos += _write_digits(_out(dst, pos), cd.month as u64, 2)
+	dst[pos] = 45; pos += 1
+	pos += _write_digits(_out(dst, pos), cd.day as u64, 2)
+	dst[pos] = 84; pos += 1
+	pos += _write_digits(_out(dst, pos), (rem / MS_PER_HOUR) as u64, 2)
+	dst[pos] = 58; pos += 1
+	pos += _write_digits(_out(dst, pos), ((rem % MS_PER_HOUR) / MS_PER_MIN) as u64, 2)
+	dst[pos] = 58; pos += 1
+	pos += _write_digits(_out(dst, pos), ((rem % MS_PER_MIN) / MS_PER_SEC) as u64, 2)
+	dst[pos] = 46; pos += 1
+	pos += _write_digits(_out(dst, pos), (rem % MS_PER_SEC) as u64, 3)
+	dst[pos] = 90; pos += 1
+	return pos
+end
+
+export function format_rfc2822(epoch_ms: i64, dst: *u8, cap: usize): usize
+	if dst == nil or cap < 29 then return 0 end
+	local days: i64 = _floor(epoch_ms, MS_PER_DAY)
+	local rem: i64 = epoch_ms - days * MS_PER_DAY
+	local cd: CivilDate
+	civil_from_days(days, &cd)
+	if cd.year < 0 or cd.year > 9999 then return 0 end
+	local weekdays: *const u8 = _wday_table()
+	local months: *const u8 = _month_table()
+	local w: usize = (weekday_from_days(days) as usize) * 3
+	local m: usize = ((cd.month - 1) as usize) * 3
+	dst[0] = weekdays[w]; dst[1] = weekdays[w + 1]; dst[2] = weekdays[w + 2]
+	dst[3] = 44; dst[4] = 32
+	_write_2d(_out(dst, 5), cd.day as u64)
+	dst[7] = 32
+	dst[8] = months[m]; dst[9] = months[m + 1]; dst[10] = months[m + 2]
+	dst[11] = 32
+	_write_digits(_out(dst, 12), cd.year as u64, 4)
+	dst[16] = 32
+	_write_2d(_out(dst, 17), (rem / MS_PER_HOUR) as u64)
+	dst[19] = 58
+	_write_2d(_out(dst, 20), ((rem % MS_PER_HOUR) / MS_PER_MIN) as u64)
+	dst[22] = 58
+	_write_2d(_out(dst, 23), ((rem % MS_PER_MIN) / MS_PER_SEC) as u64)
+	dst[25] = 32; dst[26] = 71; dst[27] = 77; dst[28] = 84
+	return 29
+end
+
+end

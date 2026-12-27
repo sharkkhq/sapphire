@@ -1,0 +1,162 @@
+// Freestanding P6 header and strided GPU readback pixel packing.
+module_version 1, 0, 0
+
+asm [=[
+// hydro: function pack_rgba8(dst: *u8, src: *const u8, width: u32, height: u32, src_row_pitch: u32, is_bgra: u32, lit_thresh: u32): u64
+if_arch aarch64
+	contract pack_rgba8
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+elseif_abi win64_x64
+	contract pack_rgba8
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract pack_rgba8
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+end
+]=]
+
+region text, align=16
+
+asm [=[
+// Bridge Hydro's extended-argument pack to the legacy raw ABI's seventh argument.
+pack_rgba8:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let pitch @ abi.s0, option @ abi.s1, threshold @ abi.s2
+		if_arch aarch64
+			mov @t0, x6
+		elseif_arch x86_64
+			if_abi win64_x64
+				mov @t0, [rsp + 40]
+				mov @t1, [rsp + 48]
+				mov rax, [rsp + 56]
+			else
+				mov rax, [rsp + 8]
+			end
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(options: u64[3]), outargs 40, align 16
+			if_arch x86_64
+				if_abi win64_x64
+					mov @pitch, @t0
+					mov @option, @t1
+				else
+					mov @pitch, r8
+					mov @option, r9
+				end
+				mov @threshold, rax
+			else
+				mov @pitch, x4
+				mov @option, x5
+				mov @threshold, @t0
+			end
+			mem64[stack + frame.options] = pitch
+			movi @t0, 0x100000000
+			if option <u t0 then
+				mem64[stack + frame.options + 8] = option
+				mem64[stack + frame.options + 16] = threshold
+			else
+				t0 = mem64[option]
+				mem64[stack + frame.options + 8] = t0
+				t0 = mem64[option + 8]
+				mem64[stack + frame.options + 16] = t0
+			end
+			addr_stack @t1, frame.options
+			if_arch x86_64
+				if_abi win64_x64
+					mov [rsp + 32], @t1
+				else
+					mov r8, @t1
+				end
+			elseif_arch aarch64
+				mov x4, @t1
+			end
+			invoke _pack_rgba8
+		end
+		ret
+	end
+]=]
+
+function _decimal(dst: *u8, value: u32): usize
+	local digits: [10]u8
+	local n: usize = 0
+	local v: u32 = value
+	while true do
+		digits[n] = ((v % 10) + 48) as u8
+		n += 1
+		v /= 10
+		if v == 0 then break end
+	end
+	local pos: usize = 0
+	while n > 0 do
+		n -= 1
+		dst[pos] = digits[n]
+		pos += 1
+	end
+	return pos
+end
+
+export function write_header(dst: *u8, width: u32, height: u32): u64
+	dst[0] = 80
+	dst[1] = 54
+	dst[2] = 10
+	local pos: usize = 3
+	pos += _decimal(((dst as usize) + pos) as *u8, width)
+	dst[pos] = 32
+	pos += 1
+	pos += _decimal(((dst as usize) + pos) as *u8, height)
+	dst[pos] = 10
+	dst[pos + 1] = 50
+	dst[pos + 2] = 53
+	dst[pos + 3] = 53
+	dst[pos + 4] = 10
+	return (pos + 5) as u64
+end
+
+function _pack_rgba8(dst: *u8, src: *const u8, width: u32, height: u32, options: *const u64): u64
+	local src_row_pitch: u32 = options[0] as u32
+	local is_bgra: u32 = options[1] as u32
+	local lit_thresh: u32 = options[2] as u32
+	local count: u64 = 0
+	local out_pos: usize = 0
+	local row: usize = 0
+	local y: u32 = 0
+	while y < height do
+		local x: u32 = 0
+		local pos: usize = row
+		while x < width do
+			local r: u8 = src[pos]
+			local g: u8 = src[pos + 1]
+			local b: u8 = src[pos + 2]
+			if is_bgra ~= 0 then
+				local tmp: u8 = r
+				r = b
+				b = tmp
+			end
+			dst[out_pos] = r
+			dst[out_pos + 1] = g
+			dst[out_pos + 2] = b
+			if ((r as u32) + (g as u32) + (b as u32)) > lit_thresh then count += 1 end
+			out_pos += 3
+			pos += 4
+			x += 1
+		end
+		row += src_row_pitch as usize
+		y += 1
+	end
+	return count
+end
+
+end
