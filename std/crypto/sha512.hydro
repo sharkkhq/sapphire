@@ -101,6 +101,9 @@ end
 region text, align=16
 
 export function init(ctx: *Sha512Ctx)
+	asm [=[
+		// prove: secret_mem abi.arg0
+	]=]
 	local iv_address: u64 = 0
 	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
 		addr.near @p, _iv
@@ -116,7 +119,29 @@ export function init(ctx: *Sha512Ctx)
 	ctx.buf_len = 0
 end
 
+export function init_384(ctx: *Sha512Ctx)
+	asm [=[
+		// prove: secret_mem abi.arg0
+	]=]
+	local iv_address: u64 = 0
+	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
+		addr.near @p, sha384_iv
+	]=]
+	local iv = iv_address as *const u64
+	local i: usize = 0
+	while i < 8 do
+		ctx.state[i] = iv[i]
+		i += 1
+	end
+	ctx.count_lo = 0
+	ctx.count_hi = 0
+	ctx.buf_len = 0
+end
+
 export function compress(state: *u64, block: *const u8)
+	asm [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
 	local k_address: u64 = 0
 	asm portable (out(p = k_address @ abi.ret0), clobber()) [=[
 		addr.near @p, _k
@@ -161,14 +186,14 @@ export function compress(state: *u64, block: *const u8)
 		a = first + second
 		i += 1
 	end
-	state[0] += a
-	state[1] += b
-	state[2] += c
-	state[3] += d
-	state[4] += e
-	state[5] += f
-	state[6] += g
-	state[7] += h
+	state[0] = state[0] + a
+	state[1] = state[1] + b
+	state[2] = state[2] + c
+	state[3] = state[3] + d
+	state[4] = state[4] + e
+	state[5] = state[5] + f
+	state[6] = state[6] + g
+	state[7] = state[7] + h
 	i = 0
 	while i < 80 do
 		schedule[i] = 0
@@ -241,22 +266,6 @@ export function hash(data: *const u8, len: usize, out: *u8)
 	update(&ctx, data, len)
 	finish(&ctx, out)
 	_clear(&ctx as *u8, sizeof(Sha512Ctx))
-end
-
-export function init_384(ctx: *Sha512Ctx)
-	local iv_address: u64 = 0
-	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
-		addr.near @p, sha384_iv
-	]=]
-	local iv = iv_address as *const u64
-	local i: usize = 0
-	while i < 8 do
-		ctx.state[i] = iv[i]
-		i += 1
-	end
-	ctx.count_lo = 0
-	ctx.count_hi = 0
-	ctx.buf_len = 0
 end
 
 export function update_384(ctx: *Sha512Ctx, data: *const u8, len: usize)

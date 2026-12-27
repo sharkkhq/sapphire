@@ -394,14 +394,12 @@ _permute:
 // @hydro-local _aead_init_aad p const*AsconAeadParams ascon.hydro 89 1 1 0 8 7
 // @hydro-local _aead_init_aad key64 const*u64 ascon.hydro 90 1 2 0 8 6
 // @hydro-local _aead_init_aad nonce64 const*u64 ascon.hydro 91 1 3 0 8 6
-// @hydro-local _aead_init_aad k0 u64 ascon.hydro 92 1 4 0 8 6
-// @hydro-local _aead_init_aad k1 u64 ascon.hydro 93 1 2 0 8 6
-// @hydro-local _aead_init_aad rem usize ascon.hydro 103 1 2 0 8 6
-// @hydro-local _aead_init_aad aad const*u8 ascon.hydro 105 1 4 0 8 6
-// @hydro-local _aead_init_aad off usize ascon.hydro 106 1 3 0 8 6
-// @hydro-local _aead_init_aad blk const*u64 ascon.hydro 108 1 1 0 8 6
-// @hydro-local _aead_init_aad stb *u8 ascon.hydro 115 0 0 16 8 2
-// @hydro-local _aead_init_aad i usize ascon.hydro 116 1 1 0 8 6
+// @hydro-local _aead_init_aad rem usize ascon.hydro 102 1 2 0 8 6
+// @hydro-local _aead_init_aad aad const*u8 ascon.hydro 104 1 4 0 8 6
+// @hydro-local _aead_init_aad off usize ascon.hydro 105 1 3 0 8 6
+// @hydro-local _aead_init_aad blk const*u64 ascon.hydro 107 1 1 0 8 6
+// @hydro-local _aead_init_aad stb *u8 ascon.hydro 114 0 0 16 8 2
+// @hydro-local _aead_init_aad i usize ascon.hydro 115 1 1 0 8 6
 // @loc ascon.hydro:89
 align 4
 _aead_init_aad:
@@ -410,7 +408,7 @@ _aead_init_aad:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l10: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l8: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc ascon.hydro:90
@@ -419,62 +417,56 @@ _aead_init_aad:
 			// @loc ascon.hydro:91
 			t0 = mem64[r_s1 + 8]
 			r_s3 := t0
-			// @loc ascon.hydro:92
-			t0 = mem64[r_s2]
-			r_s4 := t0
 			// @loc ascon.hydro:93
-			t0 = mem64[r_s2 + 8]
-			r_s2 := t0
-			// @loc ascon.hydro:94
 			movi @t0, 17594342703105
 			mem64[r_s0] = t0
-			// @loc ascon.hydro:95
-			t0 := r_s4
+			// @loc ascon.hydro:94
+			t0 = mem64[r_s2]
 			mem64[r_s0 + 8] = t0
-			// @loc ascon.hydro:96
-			t0 := r_s2
+			// @loc ascon.hydro:95
+			t0 = mem64[r_s2 + 8]
 			mem64[r_s0 + 16] = t0
-			// @loc ascon.hydro:97
+			// @loc ascon.hydro:96
 			t0 = mem64[r_s3]
 			mem64[r_s0 + 24] = t0
-			// @loc ascon.hydro:98
+			// @loc ascon.hydro:97
 			t0 = mem64[r_s3 + 8]
 			mem64[r_s0 + 32] = t0
-			// @loc ascon.hydro:99
+			// @loc ascon.hydro:98
 			a0 := r_s0
 			a1 = 0
 			invoke _permute
-			// @loc ascon.hydro:100
+			// @loc ascon.hydro:99
 			t0 = mem64[r_s0 + 24]
-			t1 := r_s4
+			t1 = mem64[r_s2]
 			t0 ~= t1
 			mem64[r_s0 + 24] = t0
-			// @loc ascon.hydro:101
+			// @loc ascon.hydro:100
 			t0 = mem64[r_s0 + 32]
-			t1 := r_s2
+			t1 = mem64[r_s2 + 8]
 			t0 ~= t1
 			mem64[r_s0 + 32] = t0
-			// @loc ascon.hydro:103
+			// @loc ascon.hydro:102
 			t0 = mem64[r_s1 + 24]
 			r_s2 := t0
-			// @loc ascon.hydro:104
+			// @loc ascon.hydro:103
 			if r_s2 ~= 0 then
-				// @loc ascon.hydro:105
+				// @loc ascon.hydro:104
 				t0 = mem64[r_s1 + 16]
 				r_s4 := t0
-				// @loc ascon.hydro:106
+				// @loc ascon.hydro:105
 				r_s3 = 0
-				// @loc ascon.hydro:107
+				// @loc ascon.hydro:106
 				.L4:
 				if r_s2 <u 16 then
 					goto .L5
 				end
-				// @loc ascon.hydro:108
+				// @loc ascon.hydro:107
 				t0 := r_s3
 				t1 := r_s4
 				t0 += t1
 				r_s1 := t0
-				// @loc ascon.hydro:109
+				// @loc ascon.hydro:108
 				t0 = 0
 				t0 <<= 3
 				t1 := r_s0
@@ -488,7 +480,7 @@ _aead_init_aad:
 				t0 ~= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc ascon.hydro:110
+				// @loc ascon.hydro:109
 				t0 = 1
 				t0 <<= 3
 				t1 := r_s0
@@ -502,29 +494,29 @@ _aead_init_aad:
 				t0 ~= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc ascon.hydro:111
+				// @loc ascon.hydro:110
 				a0 := r_s0
 				a1 = 4
 				invoke _permute
-				// @loc ascon.hydro:112
+				// @loc ascon.hydro:111
 				r_s3 += 16
-				// @loc ascon.hydro:113
+				// @loc ascon.hydro:112
 				r_s2 -= 16
 				goto .L4
 				.L5:
-				// @loc ascon.hydro:115
+				// @loc ascon.hydro:114
 				t0 := r_s0
-				mem64[stack + frame.l10] = t0
-				// @loc ascon.hydro:116
+				mem64[stack + frame.l8] = t0
+				// @loc ascon.hydro:115
 				r_s1 = 0
-				// @loc ascon.hydro:117
+				// @loc ascon.hydro:116
 				.L6:
 				if r_s1 >=u r_s2 then
 					goto .L7
 				end
-				// @loc ascon.hydro:118
+				// @loc ascon.hydro:117
 				t0 := r_s1
-				t1 = mem64[stack + frame.l10]
+				t1 = mem64[stack + frame.l8]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
@@ -537,13 +529,13 @@ _aead_init_aad:
 				t0 ~= t1
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc ascon.hydro:119
+				// @loc ascon.hydro:118
 				r_s1 += 1
 				goto .L6
 				.L7:
-				// @loc ascon.hydro:121
+				// @loc ascon.hydro:120
 				t0 := r_s2
-				t1 = mem64[stack + frame.l10]
+				t1 = mem64[stack + frame.l8]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = mem8[t0]
@@ -551,12 +543,12 @@ _aead_init_aad:
 				t0 ~= t1
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc ascon.hydro:122
+				// @loc ascon.hydro:121
 				a0 := r_s0
 				a1 = 4
 				invoke _permute
 			end
-			// @loc ascon.hydro:124
+			// @loc ascon.hydro:123
 			t0 = mem64[r_s0 + 32]
 			movi @t1, 9223372036854775808
 			t0 ~= t1
@@ -566,24 +558,24 @@ _aead_init_aad:
 		ret
 	end
 
-// @hydro-local aead128_seal p const*AsconAeadParams ascon.hydro 127 1 3 0 8 7
-// @hydro-local aead128_seal st [5]u64 ascon.hydro 132 0 0 40 40 2
-// @hydro-local aead128_seal src const*u8 ascon.hydro 135 0 0 8 8 2
-// @hydro-local aead128_seal dst *u8 ascon.hydro 136 0 0 16 8 2
-// @hydro-local aead128_seal rem usize ascon.hydro 137 1 2 0 8 6
-// @hydro-local aead128_seal off usize ascon.hydro 138 1 1 0 8 6
-// @hydro-local aead128_seal s64 const*u64 ascon.hydro 140 1 0 0 8 6
-// @hydro-local aead128_seal d64 *u64 ascon.hydro 141 1 4 0 8 6
-// @hydro-local aead128_seal c0 u64 ascon.hydro 142 0 0 24 8 2
-// @hydro-local aead128_seal c1 u64 ascon.hydro 143 1 0 0 8 6
-// @hydro-local aead128_seal stb *u8 ascon.hydro 153 0 0 32 8 2
-// @hydro-local aead128_seal i usize ascon.hydro 154 1 0 0 8 6
-// @hydro-local aead128_seal b u8 ascon.hydro 156 1 4 0 1 6
-// @hydro-local aead128_seal key64 const*u64 ascon.hydro 163 1 0 0 8 6
-// @hydro-local aead128_seal k0 u64 ascon.hydro 164 1 1 0 8 6
-// @hydro-local aead128_seal k1 u64 ascon.hydro 165 1 0 0 8 6
-// @hydro-local aead128_seal tag64 *u64 ascon.hydro 170 1 2 0 8 6
-// @loc ascon.hydro:127
+// @hydro-local aead128_seal p const*AsconAeadParams ascon.hydro 126 1 3 0 8 7
+// @hydro-local aead128_seal st [5]u64 ascon.hydro 131 0 0 40 40 2
+// @hydro-local aead128_seal src const*u8 ascon.hydro 134 0 0 8 8 2
+// @hydro-local aead128_seal dst *u8 ascon.hydro 135 0 0 16 8 2
+// @hydro-local aead128_seal rem usize ascon.hydro 136 1 2 0 8 6
+// @hydro-local aead128_seal off usize ascon.hydro 137 1 1 0 8 6
+// @hydro-local aead128_seal s64 const*u64 ascon.hydro 139 1 0 0 8 6
+// @hydro-local aead128_seal d64 *u64 ascon.hydro 140 1 4 0 8 6
+// @hydro-local aead128_seal c0 u64 ascon.hydro 141 0 0 24 8 2
+// @hydro-local aead128_seal c1 u64 ascon.hydro 142 1 0 0 8 6
+// @hydro-local aead128_seal stb *u8 ascon.hydro 152 0 0 32 8 2
+// @hydro-local aead128_seal i usize ascon.hydro 153 1 0 0 8 6
+// @hydro-local aead128_seal b u8 ascon.hydro 155 1 4 0 1 6
+// @hydro-local aead128_seal key64 const*u64 ascon.hydro 162 1 0 0 8 6
+// @hydro-local aead128_seal tag64 *u64 ascon.hydro 167 1 1 0 8 6
+// @hydro-local aead128_seal tag0 u64 ascon.hydro 168 1 2 0 8 6
+// @hydro-local aead128_seal tag1 u64 ascon.hydro 169 1 0 0 8 6
+// @loc ascon.hydro:126
 align 4
 aead128_seal:
 	do
@@ -593,13 +585,13 @@ aead128_seal:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l8: u64, l10: u64, l1: u8[40]), align 16
 			r_s3 := a0
-			// @loc ascon.hydro:128
+			// @loc ascon.hydro:127
 			t0 = 0
 			if r_s3 == t0 then
 				r0 = 0
 				goto .L8
 			end
-			// @loc ascon.hydro:129
+			// @loc ascon.hydro:128
 			t0 = mem64[r_s3]
 			if t0 == 0 then
 				goto .L10
@@ -616,7 +608,7 @@ aead128_seal:
 			r0 = 0
 			goto .L8
 			.L9:
-			// @loc ascon.hydro:130
+			// @loc ascon.hydro:129
 			t0 = mem64[r_s3 + 24]
 			if t0 == 0 then
 				goto .L11
@@ -628,7 +620,7 @@ aead128_seal:
 			r0 = 0
 			goto .L8
 			.L11:
-			// @loc ascon.hydro:131
+			// @loc ascon.hydro:130
 			t0 = mem64[r_s3 + 48]
 			if t0 == 0 then
 				goto .L12
@@ -645,8 +637,8 @@ aead128_seal:
 			r0 = 0
 			goto .L8
 			.L12:
+			// @loc ascon.hydro:131
 			// @loc ascon.hydro:132
-			// @loc ascon.hydro:133
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -656,45 +648,45 @@ aead128_seal:
 			a0 := t0
 			a1 := r_s3
 			invoke _aead_init_aad
-			// @loc ascon.hydro:135
+			// @loc ascon.hydro:134
 			t0 = mem64[r_s3 + 32]
 			mem64[stack + frame.l2] = t0
-			// @loc ascon.hydro:136
+			// @loc ascon.hydro:135
 			t0 = mem64[r_s3 + 40]
 			mem64[stack + frame.l3] = t0
-			// @loc ascon.hydro:137
+			// @loc ascon.hydro:136
 			t0 = mem64[r_s3 + 48]
 			r_s2 := t0
-			// @loc ascon.hydro:138
+			// @loc ascon.hydro:137
 			r_s1 = 0
-			// @loc ascon.hydro:139
+			// @loc ascon.hydro:138
 			.L14:
 			if r_s2 <u 16 then
 				goto .L15
 			end
-			// @loc ascon.hydro:140
+			// @loc ascon.hydro:139
 			t0 := r_s1
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
 			r_s0 := t0
-			// @loc ascon.hydro:141
+			// @loc ascon.hydro:140
 			t0 := r_s1
 			t1 = mem64[stack + frame.l3]
 			t0 += t1
 			r_s4 := t0
-			// @loc ascon.hydro:142
+			// @loc ascon.hydro:141
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0]
 			t1 = mem64[r_s0]
 			t0 ~= t1
 			mem64[stack + frame.l8] = t0
-			// @loc ascon.hydro:143
+			// @loc ascon.hydro:142
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0 + 8]
 			t1 = mem64[r_s0 + 8]
 			t0 ~= t1
 			r_s0 := t0
-			// @loc ascon.hydro:144
+			// @loc ascon.hydro:143
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -704,7 +696,7 @@ aead128_seal:
 			t1 := t0
 			t0 = mem64[stack + frame.l8]
 			mem64[t1] = t0
-			// @loc ascon.hydro:145
+			// @loc ascon.hydro:144
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -714,13 +706,13 @@ aead128_seal:
 			t1 := t0
 			t0 := r_s0
 			mem64[t1] = t0
-			// @loc ascon.hydro:146
+			// @loc ascon.hydro:145
 			t0 = mem64[stack + frame.l8]
 			mem64[r_s4] = t0
-			// @loc ascon.hydro:147
+			// @loc ascon.hydro:146
 			t0 := r_s0
 			mem64[r_s4 + 8] = t0
-			// @loc ascon.hydro:148
+			// @loc ascon.hydro:147
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -730,13 +722,13 @@ aead128_seal:
 			a0 := t0
 			a1 = 4
 			invoke _permute
-			// @loc ascon.hydro:149
+			// @loc ascon.hydro:148
 			r_s1 += 16
-			// @loc ascon.hydro:150
+			// @loc ascon.hydro:149
 			r_s2 -= 16
 			goto .L14
 			.L15:
-			// @loc ascon.hydro:153
+			// @loc ascon.hydro:152
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -744,14 +736,14 @@ aead128_seal:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l10] = t0
-			// @loc ascon.hydro:154
+			// @loc ascon.hydro:153
 			r_s0 = 0
-			// @loc ascon.hydro:155
+			// @loc ascon.hydro:154
 			.L16:
 			if r_s0 >=u r_s2 then
 				goto .L17
 			end
-			// @loc ascon.hydro:156
+			// @loc ascon.hydro:155
 			t1 = mem64[stack + frame.l10]
 			t0 = mem8[t1 + r_s0]
 			mem64[stack + frame.e0] = t0
@@ -763,11 +755,11 @@ aead128_seal:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			r_s4 := t0
-			// @loc ascon.hydro:157
+			// @loc ascon.hydro:156
 			t0 := r_s4
 			t1 = mem64[stack + frame.l10]
 			mem8[t1 + r_s0] = t0
-			// @loc ascon.hydro:158
+			// @loc ascon.hydro:157
 			t0 := r_s1
 			t0 += r_s0
 			t1 = mem64[stack + frame.l3]
@@ -775,11 +767,11 @@ aead128_seal:
 			t1 := t0
 			t0 := r_s4
 			mem8[t1] = t0
-			// @loc ascon.hydro:159
+			// @loc ascon.hydro:158
 			r_s0 += 1
 			goto .L16
 			.L17:
-			// @loc ascon.hydro:161
+			// @loc ascon.hydro:160
 			t0 := r_s2
 			t1 = mem64[stack + frame.l10]
 			t0 += t1
@@ -789,16 +781,10 @@ aead128_seal:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc ascon.hydro:163
+			// @loc ascon.hydro:162
 			t0 = mem64[r_s3]
 			r_s0 := t0
-			// @loc ascon.hydro:164
-			t0 = mem64[r_s0]
-			r_s1 := t0
-			// @loc ascon.hydro:165
-			t0 = mem64[r_s0 + 8]
-			r_s0 := t0
-			// @loc ascon.hydro:166
+			// @loc ascon.hydro:163
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -806,12 +792,13 @@ aead128_seal:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[t0]
-			t1 := r_s1
+			addr_stack @t0, frame.l1
+			t0 = mem64[t0 + 16]
+			t1 = mem64[r_s0]
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc ascon.hydro:167
+			// @loc ascon.hydro:164
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -819,12 +806,13 @@ aead128_seal:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[t0]
-			t1 := r_s0
+			addr_stack @t0, frame.l1
+			t0 = mem64[t0 + 24]
+			t1 = mem64[r_s0 + 8]
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc ascon.hydro:168
+			// @loc ascon.hydro:165
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -834,20 +822,28 @@ aead128_seal:
 			a0 := t0
 			a1 = 0
 			invoke _permute
-			// @loc ascon.hydro:170
+			// @loc ascon.hydro:167
 			t0 = mem64[r_s3 + 56]
-			r_s2 := t0
-			// @loc ascon.hydro:171
+			r_s1 := t0
+			// @loc ascon.hydro:168
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0 + 24]
-			t0 ~= r_s1
-			mem64[r_s2] = t0
-			// @loc ascon.hydro:172
+			t1 = mem64[r_s0]
+			t0 ~= t1
+			r_s2 := t0
+			// @loc ascon.hydro:169
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0 + 32]
-			t0 ~= r_s0
-			mem64[r_s2 + 8] = t0
-			// @loc ascon.hydro:174
+			t1 = mem64[r_s0 + 8]
+			t0 ~= t1
+			r_s0 := t0
+			// @loc ascon.hydro:170
+			t0 := r_s2
+			mem64[r_s1] = t0
+			// @loc ascon.hydro:171
+			t0 := r_s0
+			mem64[r_s1 + 8] = t0
+			// @loc ascon.hydro:173
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -857,33 +853,31 @@ aead128_seal:
 			a0 := t0
 			a1 = 40
 			invoke ct.memzero
-			// @loc ascon.hydro:175
+			// @loc ascon.hydro:174
 			r0 = 1
 			.L8:
 		end
 		ret
 	end
 
-// @hydro-local aead128_open p const*AsconAeadParams ascon.hydro 178 1 2 0 8 7
-// @hydro-local aead128_open st [5]u64 ascon.hydro 183 0 0 40 40 2
-// @hydro-local aead128_open ctag [16]u8 ascon.hydro 184 0 0 80 16 2
-// @hydro-local aead128_open src const*u8 ascon.hydro 187 0 0 8 8 2
-// @hydro-local aead128_open dst *u8 ascon.hydro 188 0 0 16 8 2
-// @hydro-local aead128_open rem usize ascon.hydro 189 1 3 0 8 6
-// @hydro-local aead128_open off usize ascon.hydro 190 1 1 0 8 6
-// @hydro-local aead128_open s64 const*u64 ascon.hydro 192 1 0 0 8 6
-// @hydro-local aead128_open d64 *u64 ascon.hydro 193 1 4 0 8 6
-// @hydro-local aead128_open c0 u64 ascon.hydro 194 0 0 24 8 2
-// @hydro-local aead128_open c1 u64 ascon.hydro 195 1 0 0 8 6
-// @hydro-local aead128_open stb *u8 ascon.hydro 205 0 0 32 8 2
-// @hydro-local aead128_open i usize ascon.hydro 206 1 0 0 8 6
-// @hydro-local aead128_open c u8 ascon.hydro 208 1 4 0 1 6
-// @hydro-local aead128_open key64 const*u64 ascon.hydro 215 1 0 0 8 6
-// @hydro-local aead128_open k0 u64 ascon.hydro 216 1 1 0 8 6
-// @hydro-local aead128_open k1 u64 ascon.hydro 217 1 0 0 8 6
-// @hydro-local aead128_open ctag64 *u64 ascon.hydro 222 1 3 0 8 6
-// @hydro-local aead128_open ok bool ascon.hydro 226 1 0 0 1 6
-// @loc ascon.hydro:178
+// @hydro-local aead128_open p const*AsconAeadParams ascon.hydro 177 1 2 0 8 7
+// @hydro-local aead128_open st [5]u64 ascon.hydro 182 0 0 40 40 2
+// @hydro-local aead128_open ctag [16]u8 ascon.hydro 183 0 0 80 16 2
+// @hydro-local aead128_open src const*u8 ascon.hydro 186 0 0 8 8 2
+// @hydro-local aead128_open dst *u8 ascon.hydro 187 0 0 16 8 2
+// @hydro-local aead128_open rem usize ascon.hydro 188 1 3 0 8 6
+// @hydro-local aead128_open off usize ascon.hydro 189 1 1 0 8 6
+// @hydro-local aead128_open s64 const*u64 ascon.hydro 191 1 0 0 8 6
+// @hydro-local aead128_open d64 *u64 ascon.hydro 192 1 4 0 8 6
+// @hydro-local aead128_open c0 u64 ascon.hydro 193 0 0 24 8 2
+// @hydro-local aead128_open c1 u64 ascon.hydro 194 1 0 0 8 6
+// @hydro-local aead128_open stb *u8 ascon.hydro 204 0 0 32 8 2
+// @hydro-local aead128_open i usize ascon.hydro 205 1 0 0 8 6
+// @hydro-local aead128_open c u8 ascon.hydro 207 1 4 0 1 6
+// @hydro-local aead128_open key64 const*u64 ascon.hydro 214 1 0 0 8 6
+// @hydro-local aead128_open ctag64 *u64 ascon.hydro 219 1 1 0 8 6
+// @hydro-local aead128_open ok bool ascon.hydro 223 1 0 0 1 6
+// @loc ascon.hydro:177
 align 4
 aead128_open:
 	do
@@ -893,13 +887,13 @@ aead128_open:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l9: u64, l11: u64, l1: u8[40], l2: u8[16]), align 16
 			r_s2 := a0
-			// @loc ascon.hydro:179
+			// @loc ascon.hydro:178
 			t0 = 0
 			if r_s2 == t0 then
 				r0 = 0
 				goto .L18
 			end
-			// @loc ascon.hydro:180
+			// @loc ascon.hydro:179
 			t0 = mem64[r_s2]
 			if t0 == 0 then
 				goto .L20
@@ -916,7 +910,7 @@ aead128_open:
 			r0 = 0
 			goto .L18
 			.L19:
-			// @loc ascon.hydro:181
+			// @loc ascon.hydro:180
 			t0 = mem64[r_s2 + 24]
 			if t0 == 0 then
 				goto .L21
@@ -928,7 +922,7 @@ aead128_open:
 			r0 = 0
 			goto .L18
 			.L21:
-			// @loc ascon.hydro:182
+			// @loc ascon.hydro:181
 			t0 = mem64[r_s2 + 48]
 			if t0 == 0 then
 				goto .L22
@@ -945,9 +939,9 @@ aead128_open:
 			r0 = 0
 			goto .L18
 			.L22:
+			// @loc ascon.hydro:182
 			// @loc ascon.hydro:183
 			// @loc ascon.hydro:184
-			// @loc ascon.hydro:185
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -957,50 +951,50 @@ aead128_open:
 			a0 := t0
 			a1 := r_s2
 			invoke _aead_init_aad
-			// @loc ascon.hydro:187
+			// @loc ascon.hydro:186
 			t0 = mem64[r_s2 + 32]
 			mem64[stack + frame.l3] = t0
-			// @loc ascon.hydro:188
+			// @loc ascon.hydro:187
 			t0 = mem64[r_s2 + 40]
 			mem64[stack + frame.l4] = t0
-			// @loc ascon.hydro:189
+			// @loc ascon.hydro:188
 			t0 = mem64[r_s2 + 48]
 			r_s3 := t0
-			// @loc ascon.hydro:190
+			// @loc ascon.hydro:189
 			r_s1 = 0
-			// @loc ascon.hydro:191
+			// @loc ascon.hydro:190
 			.L24:
 			if r_s3 <u 16 then
 				goto .L25
 			end
-			// @loc ascon.hydro:192
+			// @loc ascon.hydro:191
 			t0 := r_s1
 			t1 = mem64[stack + frame.l3]
 			t0 += t1
 			r_s0 := t0
-			// @loc ascon.hydro:193
+			// @loc ascon.hydro:192
 			t0 := r_s1
 			t1 = mem64[stack + frame.l4]
 			t0 += t1
 			r_s4 := t0
-			// @loc ascon.hydro:194
+			// @loc ascon.hydro:193
 			t0 = mem64[r_s0]
 			mem64[stack + frame.l9] = t0
-			// @loc ascon.hydro:195
+			// @loc ascon.hydro:194
 			t0 = mem64[r_s0 + 8]
 			r_s0 := t0
-			// @loc ascon.hydro:196
+			// @loc ascon.hydro:195
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.l9]
 			t0 ~= t1
 			mem64[r_s4] = t0
-			// @loc ascon.hydro:197
+			// @loc ascon.hydro:196
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0 + 8]
 			t0 ~= r_s0
 			mem64[r_s4 + 8] = t0
-			// @loc ascon.hydro:198
+			// @loc ascon.hydro:197
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1010,7 +1004,7 @@ aead128_open:
 			t1 := t0
 			t0 = mem64[stack + frame.l9]
 			mem64[t1] = t0
-			// @loc ascon.hydro:199
+			// @loc ascon.hydro:198
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -1020,7 +1014,7 @@ aead128_open:
 			t1 := t0
 			t0 := r_s0
 			mem64[t1] = t0
-			// @loc ascon.hydro:200
+			// @loc ascon.hydro:199
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1030,13 +1024,13 @@ aead128_open:
 			a0 := t0
 			a1 = 4
 			invoke _permute
-			// @loc ascon.hydro:201
+			// @loc ascon.hydro:200
 			r_s1 += 16
-			// @loc ascon.hydro:202
+			// @loc ascon.hydro:201
 			r_s3 -= 16
 			goto .L24
 			.L25:
-			// @loc ascon.hydro:205
+			// @loc ascon.hydro:204
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1044,20 +1038,20 @@ aead128_open:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l11] = t0
-			// @loc ascon.hydro:206
+			// @loc ascon.hydro:205
 			r_s0 = 0
-			// @loc ascon.hydro:207
+			// @loc ascon.hydro:206
 			.L26:
 			if r_s0 >=u r_s3 then
 				goto .L27
 			end
-			// @loc ascon.hydro:208
+			// @loc ascon.hydro:207
 			t0 := r_s1
 			t0 += r_s0
 			t1 = mem64[stack + frame.l3]
 			t0 = mem8[t1 + t0]
 			r_s4 := t0
-			// @loc ascon.hydro:209
+			// @loc ascon.hydro:208
 			t0 := r_s1
 			t0 += r_s0
 			t1 = mem64[stack + frame.l4]
@@ -1068,15 +1062,15 @@ aead128_open:
 			t0 ~= r_s4
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc ascon.hydro:210
+			// @loc ascon.hydro:209
 			t0 := r_s4
 			t1 = mem64[stack + frame.l11]
 			mem8[t1 + r_s0] = t0
-			// @loc ascon.hydro:211
+			// @loc ascon.hydro:210
 			r_s0 += 1
 			goto .L26
 			.L27:
-			// @loc ascon.hydro:213
+			// @loc ascon.hydro:212
 			t0 := r_s3
 			t1 = mem64[stack + frame.l11]
 			t0 += t1
@@ -1086,16 +1080,10 @@ aead128_open:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc ascon.hydro:215
+			// @loc ascon.hydro:214
 			t0 = mem64[r_s2]
 			r_s0 := t0
-			// @loc ascon.hydro:216
-			t0 = mem64[r_s0]
-			r_s1 := t0
-			// @loc ascon.hydro:217
-			t0 = mem64[r_s0 + 8]
-			r_s0 := t0
-			// @loc ascon.hydro:218
+			// @loc ascon.hydro:215
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -1103,12 +1091,13 @@ aead128_open:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[t0]
-			t1 := r_s1
+			addr_stack @t0, frame.l1
+			t0 = mem64[t0 + 16]
+			t1 = mem64[r_s0]
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc ascon.hydro:219
+			// @loc ascon.hydro:216
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -1116,12 +1105,13 @@ aead128_open:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[t0]
-			t1 := r_s0
+			addr_stack @t0, frame.l1
+			t0 = mem64[t0 + 24]
+			t1 = mem64[r_s0 + 8]
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc ascon.hydro:220
+			// @loc ascon.hydro:217
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1131,24 +1121,26 @@ aead128_open:
 			a0 := t0
 			a1 = 0
 			invoke _permute
-			// @loc ascon.hydro:222
+			// @loc ascon.hydro:219
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s3 := t0
-			// @loc ascon.hydro:223
+			r_s1 := t0
+			// @loc ascon.hydro:220
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0 + 24]
-			t0 ~= r_s1
-			mem64[r_s3] = t0
-			// @loc ascon.hydro:224
+			t1 = mem64[r_s0]
+			t0 ~= t1
+			mem64[r_s1] = t0
+			// @loc ascon.hydro:221
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0 + 32]
-			t0 ~= r_s0
-			mem64[r_s3 + 8] = t0
-			// @loc ascon.hydro:226
+			t1 = mem64[r_s0 + 8]
+			t0 ~= t1
+			mem64[r_s1 + 8] = t0
+			// @loc ascon.hydro:223
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1161,7 +1153,7 @@ aead128_open:
 			invoke ct.eq
 			t0 := r0
 			r_s0 := t0
-			// @loc ascon.hydro:227
+			// @loc ascon.hydro:224
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1171,7 +1163,7 @@ aead128_open:
 			a0 := t0
 			a1 = 40
 			invoke ct.memzero
-			// @loc ascon.hydro:228
+			// @loc ascon.hydro:225
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1180,44 +1172,44 @@ aead128_open:
 			a0 := t0
 			a1 = 16
 			invoke ct.memzero
-			// @loc ascon.hydro:229
+			// @loc ascon.hydro:226
 			if r_s0 ~= 0 then
 				goto .L28
 			end
-			// @loc ascon.hydro:230
+			// @loc ascon.hydro:227
 			t0 = mem64[r_s2 + 40]
 			a0 := t0
 			t0 = mem64[r_s2 + 48]
 			a1 := t0
 			invoke ct.memzero
-			// @loc ascon.hydro:231
+			// @loc ascon.hydro:228
 			r0 = 0
 			goto .L18
 			.L28:
-			// @loc ascon.hydro:233
+			// @loc ascon.hydro:230
 			r0 = 1
 			.L18:
 		end
 		ret
 	end
 
-// @hydro-local _sponge_hash data const*u8 ascon.hydro 236 1 3 0 8 7
-// @hydro-local _sponge_hash len usize ascon.hydro 236 1 0 0 8 7
-// @hydro-local _sponge_hash out *u8 ascon.hydro 236 1 4 0 8 7
-// @hydro-local _sponge_hash out_len usize ascon.hydro 236 0 0 16 8 3
-// @hydro-local _sponge_hash iv u64 ascon.hydro 236 1 1 0 8 7
-// @hydro-local _sponge_hash st [5]u64 ascon.hydro 238 0 0 32 40 2
-// @hydro-local _sponge_hash rem usize ascon.hydro 246 1 1 0 8 6
-// @hydro-local _sponge_hash off usize ascon.hydro 249 1 2 0 8 6
-// @hydro-local _sponge_hash d64 const*u64 ascon.hydro 251 1 0 0 8 6
-// @hydro-local _sponge_hash stb *u8 ascon.hydro 257 0 0 24 8 2
-// @hydro-local _sponge_hash i usize ascon.hydro 258 1 0 0 8 6
-// @hydro-local _sponge_hash stb2 *u8 ascon.hydro 265 1 3 0 8 6
-// @hydro-local _sponge_hash orem usize ascon.hydro 269 1 0 0 8 6
-// @hydro-local _sponge_hash ooff usize ascon.hydro 270 1 2 0 8 6
-// @hydro-local _sponge_hash o64 *u64 ascon.hydro 272 1 1 0 8 6
-// @hydro-local _sponge_hash j usize ascon.hydro 280 1 1 0 8 6
-// @loc ascon.hydro:236
+// @hydro-local _sponge_hash data const*u8 ascon.hydro 233 1 3 0 8 7
+// @hydro-local _sponge_hash len usize ascon.hydro 233 1 0 0 8 7
+// @hydro-local _sponge_hash out *u8 ascon.hydro 233 1 4 0 8 7
+// @hydro-local _sponge_hash out_len usize ascon.hydro 233 0 0 16 8 3
+// @hydro-local _sponge_hash iv u64 ascon.hydro 233 1 1 0 8 7
+// @hydro-local _sponge_hash st [5]u64 ascon.hydro 235 0 0 32 40 2
+// @hydro-local _sponge_hash rem usize ascon.hydro 243 1 1 0 8 6
+// @hydro-local _sponge_hash off usize ascon.hydro 246 1 2 0 8 6
+// @hydro-local _sponge_hash d64 const*u64 ascon.hydro 248 1 0 0 8 6
+// @hydro-local _sponge_hash stb *u8 ascon.hydro 254 0 0 24 8 2
+// @hydro-local _sponge_hash i usize ascon.hydro 255 1 0 0 8 6
+// @hydro-local _sponge_hash stb2 *u8 ascon.hydro 262 1 3 0 8 6
+// @hydro-local _sponge_hash orem usize ascon.hydro 266 1 0 0 8 6
+// @hydro-local _sponge_hash ooff usize ascon.hydro 267 1 2 0 8 6
+// @hydro-local _sponge_hash o64 *u64 ascon.hydro 269 1 1 0 8 6
+// @hydro-local _sponge_hash j usize ascon.hydro 277 1 1 0 8 6
+// @loc ascon.hydro:233
 align 4
 _sponge_hash:
 	do
@@ -1238,13 +1230,13 @@ _sponge_hash:
 			r_s0 := a1
 			r_s4 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc ascon.hydro:237
+			// @loc ascon.hydro:234
 			t0 = 0
 			if r_s4 == t0 then
 				goto .L29
 			end
-			// @loc ascon.hydro:238
-			// @loc ascon.hydro:239
+			// @loc ascon.hydro:235
+			// @loc ascon.hydro:236
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1254,7 +1246,7 @@ _sponge_hash:
 			t1 := t0
 			t0 := r_s1
 			mem64[t1] = t0
-			// @loc ascon.hydro:240
+			// @loc ascon.hydro:237
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -1264,7 +1256,7 @@ _sponge_hash:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc ascon.hydro:241
+			// @loc ascon.hydro:238
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -1274,7 +1266,7 @@ _sponge_hash:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc ascon.hydro:242
+			// @loc ascon.hydro:239
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -1284,7 +1276,7 @@ _sponge_hash:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc ascon.hydro:243
+			// @loc ascon.hydro:240
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -1294,7 +1286,7 @@ _sponge_hash:
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc ascon.hydro:244
+			// @loc ascon.hydro:241
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1304,26 +1296,26 @@ _sponge_hash:
 			a0 := t0
 			a1 = 0
 			invoke _permute
-			// @loc ascon.hydro:246
+			// @loc ascon.hydro:243
 			r_s1 = 0
-			// @loc ascon.hydro:247
+			// @loc ascon.hydro:244
 			t0 = 0
 			if r_s3 ~= t0 then
-				// @loc ascon.hydro:248
+				// @loc ascon.hydro:245
 				r_s1 := r_s0
-				// @loc ascon.hydro:249
+				// @loc ascon.hydro:246
 				r_s2 = 0
-				// @loc ascon.hydro:250
+				// @loc ascon.hydro:247
 				.L30:
 				if r_s1 <u 8 then
 					goto .L31
 				end
-				// @loc ascon.hydro:251
+				// @loc ascon.hydro:248
 				t0 := r_s2
 				t1 := r_s3
 				t0 += t1
 				r_s0 := t0
-				// @loc ascon.hydro:252
+				// @loc ascon.hydro:249
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1339,7 +1331,7 @@ _sponge_hash:
 				t0 ~= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc ascon.hydro:253
+				// @loc ascon.hydro:250
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1349,13 +1341,13 @@ _sponge_hash:
 				a0 := t0
 				a1 = 0
 				invoke _permute
-				// @loc ascon.hydro:254
+				// @loc ascon.hydro:251
 				r_s2 += 8
-				// @loc ascon.hydro:255
+				// @loc ascon.hydro:252
 				r_s1 -= 8
 				goto .L30
 				.L31:
-				// @loc ascon.hydro:257
+				// @loc ascon.hydro:254
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1363,14 +1355,14 @@ _sponge_hash:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.l9] = t0
-				// @loc ascon.hydro:258
+				// @loc ascon.hydro:255
 				r_s0 = 0
-				// @loc ascon.hydro:259
+				// @loc ascon.hydro:256
 				.L32:
 				if r_s0 >=u r_s1 then
 					goto .L33
 				end
-				// @loc ascon.hydro:260
+				// @loc ascon.hydro:257
 				t0 := r_s0
 				t1 = mem64[stack + frame.l9]
 				t0 += t1
@@ -1385,12 +1377,12 @@ _sponge_hash:
 				t0 ~= t1
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc ascon.hydro:261
+				// @loc ascon.hydro:258
 				r_s0 += 1
 				goto .L32
 				.L33:
 			end
-			// @loc ascon.hydro:265
+			// @loc ascon.hydro:262
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1398,7 +1390,7 @@ _sponge_hash:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc ascon.hydro:266
+			// @loc ascon.hydro:263
 			t0 := r_s1
 			t1 := r_s3
 			t0 += t1
@@ -1408,7 +1400,7 @@ _sponge_hash:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc ascon.hydro:267
+			// @loc ascon.hydro:264
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1418,31 +1410,31 @@ _sponge_hash:
 			a0 := t0
 			a1 = 0
 			invoke _permute
-			// @loc ascon.hydro:269
+			// @loc ascon.hydro:266
 			r_s0 = mem64[stack + frame.l3]
-			// @loc ascon.hydro:270
+			// @loc ascon.hydro:267
 			r_s2 = 0
-			// @loc ascon.hydro:271
+			// @loc ascon.hydro:268
 			.L34:
 			if r_s0 <u 8 then
 				goto .L35
 			end
-			// @loc ascon.hydro:272
+			// @loc ascon.hydro:269
 			t0 := r_s2
 			t1 := r_s4
 			t0 += t1
 			r_s1 := t0
-			// @loc ascon.hydro:273
+			// @loc ascon.hydro:270
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0]
 			mem64[r_s1] = t0
-			// @loc ascon.hydro:274
+			// @loc ascon.hydro:271
 			r_s2 += 8
-			// @loc ascon.hydro:275
+			// @loc ascon.hydro:272
 			r_s0 -= 8
-			// @loc ascon.hydro:276
+			// @loc ascon.hydro:273
 			if r_s0 ~= 0 then
-				// @loc ascon.hydro:277
+				// @loc ascon.hydro:274
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1455,14 +1447,14 @@ _sponge_hash:
 			end
 			goto .L34
 			.L35:
-			// @loc ascon.hydro:280
+			// @loc ascon.hydro:277
 			r_s1 = 0
-			// @loc ascon.hydro:281
+			// @loc ascon.hydro:278
 			.L36:
 			if r_s1 >=u r_s0 then
 				goto .L37
 			end
-			// @loc ascon.hydro:282
+			// @loc ascon.hydro:279
 			t0 := r_s2
 			t0 += r_s1
 			t1 := r_s4
@@ -1471,11 +1463,11 @@ _sponge_hash:
 			t0 = mem8[r_s3 + r_s1]
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc ascon.hydro:283
+			// @loc ascon.hydro:280
 			r_s1 += 1
 			goto .L36
 			.L37:
-			// @loc ascon.hydro:285
+			// @loc ascon.hydro:282
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1490,10 +1482,10 @@ _sponge_hash:
 		ret
 	end
 
-// @hydro-local hash256 data const*u8 ascon.hydro 288 1 0 0 8 7
-// @hydro-local hash256 len usize ascon.hydro 288 1 1 0 8 7
-// @hydro-local hash256 out32 *u8 ascon.hydro 288 1 2 0 8 7
-// @loc ascon.hydro:288
+// @hydro-local hash256 data const*u8 ascon.hydro 285 1 0 0 8 7
+// @hydro-local hash256 len usize ascon.hydro 285 1 1 0 8 7
+// @hydro-local hash256 out32 *u8 ascon.hydro 285 1 2 0 8 7
+// @loc ascon.hydro:285
 align 4
 hash256:
 	do
@@ -1505,7 +1497,7 @@ hash256:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc ascon.hydro:289
+			// @loc ascon.hydro:286
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
@@ -1524,11 +1516,11 @@ hash256:
 		ret
 	end
 
-// @hydro-local xof128 data const*u8 ascon.hydro 292 1 0 0 8 7
-// @hydro-local xof128 len usize ascon.hydro 292 1 1 0 8 7
-// @hydro-local xof128 out *u8 ascon.hydro 292 1 2 0 8 7
-// @hydro-local xof128 out_len usize ascon.hydro 292 1 3 0 8 7
-// @loc ascon.hydro:292
+// @hydro-local xof128 data const*u8 ascon.hydro 289 1 0 0 8 7
+// @hydro-local xof128 len usize ascon.hydro 289 1 1 0 8 7
+// @hydro-local xof128 out *u8 ascon.hydro 289 1 2 0 8 7
+// @hydro-local xof128 out_len usize ascon.hydro 289 1 3 0 8 7
+// @loc ascon.hydro:289
 align 4
 xof128:
 	do
@@ -1541,7 +1533,7 @@ xof128:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc ascon.hydro:293
+			// @loc ascon.hydro:290
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
@@ -1564,6 +1556,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/crypto/ascon.hydro ver=1.0.0 blake3=0868e35d9bdfcba1a957dbfa95a2464ad43661811609eae404b4e7f12b875b22
-// @hydro-input kind=asm path=std/crypto/ct.asm ver=1.0.0 blake3=78e601be081355fb2b567eef30f9f4ec38fb2909ee94357cb1baba305de5a485
+// @hydro-input kind=hydro path=std/crypto/ascon.hydro ver=1.0.0 blake3=2d37c21014ef5cf50feac4647f0de9aeddd09a331f8d4304911e59988d843913
+// @hydro-input kind=asm path=std/crypto/ct.asm ver=1.0.0 blake3=2f87d1d146aebbb8710e0c3747edd39f56fac4bc0e3d8671d142dacb7c345d65
 // @hydro-provenance-end

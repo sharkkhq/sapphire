@@ -236,9 +236,9 @@ _k:
 	dword 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
 
 	// @hydro-local init ctx *Sha256Ctx sha256.hydro 77 1 1 0 8 7
-	// @hydro-local init iv_address u64 sha256.hydro 78 1 0 0 8 6
-	// @hydro-local init iv const*u32 sha256.hydro 82 1 2 0 8 6
-	// @hydro-local init i usize sha256.hydro 83 1 0 0 8 6
+	// @hydro-local init iv_address u64 sha256.hydro 81 1 0 0 8 6
+	// @hydro-local init iv const*u32 sha256.hydro 85 1 2 0 8 6
+	// @hydro-local init i usize sha256.hydro 86 1 0 0 8 6
 	// @loc sha256.hydro:77
 	align 4
 init:
@@ -250,8 +250,12 @@ init:
 		frame save abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			r_s1 := a0
 			// @loc sha256.hydro:78
+
+			// prove: secret_mem abi.arg0
+
+			// @loc sha256.hydro:81
 			r_s0 = 0
-			// @loc sha256.hydro:79
+			// @loc sha256.hydro:82
 			do
 				let p @ abi.ret0
 
@@ -260,17 +264,17 @@ init:
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc sha256.hydro:82
+		// @loc sha256.hydro:85
 		t0 := r_s0
 		r_s2 := t0
-		// @loc sha256.hydro:83
+		// @loc sha256.hydro:86
 		r_s0 = 0
-		// @loc sha256.hydro:84
+		// @loc sha256.hydro:87
 		.L1:
 		if r_s0 >=u 8 then
 			goto .L2
 		end
-		// @loc sha256.hydro:85
+		// @loc sha256.hydro:88
 		t0 := r_s1
 		mem64[stack + frame.e0] = t0
 		t0 := r_s0
@@ -281,17 +285,17 @@ init:
 		t0 = mem32[r_s2 + r_s0 * 4]
 		t1 = mem64[stack + frame.e0]
 		mem32[t1] = t0
-		// @loc sha256.hydro:86
+		// @loc sha256.hydro:89
 		r_s0 += 1
 		goto .L1
 		.L2:
-		// @loc sha256.hydro:88
+		// @loc sha256.hydro:91
 		t0 = 0
 		mem64[r_s1 + 32] = t0
-		// @loc sha256.hydro:89
+		// @loc sha256.hydro:92
 		t0 = 0
 		mem32[r_s1 + 44] = t0
-		// @loc sha256.hydro:90
+		// @loc sha256.hydro:93
 		t0 = 0
 		mem32[r_s1 + 40] = t0
 		.L0:
@@ -299,30 +303,30 @@ init:
 		ret
 	end
 
-// @hydro-local compress state *u32 sha256.hydro 93 0 0 16 8 3
-// @hydro-local compress block const*u8 sha256.hydro 93 1 1 0 8 7
-// @hydro-local compress k_address u64 sha256.hydro 94 1 0 0 8 6
-// @hydro-local compress k const*u32 sha256.hydro 98 0 0 24 8 2
-// @hydro-local compress words const*u32 sha256.hydro 99 1 1 0 8 6
-// @hydro-local compress schedule [64]u32 sha256.hydro 100 0 0 96 256 2
-// @hydro-local compress i usize sha256.hydro 101 1 0 0 8 6
-// @hydro-local compress x u32 sha256.hydro 107 1 1 0 4 6
-// @hydro-local compress y u32 sha256.hydro 108 1 2 0 4 6
-// @hydro-local compress small0 u32 sha256.hydro 109 1 1 0 4 6
-// @hydro-local compress small1 u32 sha256.hydro 110 1 2 0 4 6
-// @hydro-local compress a u32 sha256.hydro 114 1 1 0 4 6
-// @hydro-local compress b u32 sha256.hydro 115 1 3 0 4 6
-// @hydro-local compress c u32 sha256.hydro 116 0 0 32 4 2
-// @hydro-local compress d u32 sha256.hydro 117 0 0 40 4 2
-// @hydro-local compress e u32 sha256.hydro 118 1 2 0 4 6
-// @hydro-local compress f u32 sha256.hydro 119 0 0 48 4 2
-// @hydro-local compress g u32 sha256.hydro 120 1 4 0 4 6
-// @hydro-local compress h u32 sha256.hydro 121 0 0 56 4 2
-// @hydro-local compress big1 u32 sha256.hydro 124 0 0 64 4 2
-// @hydro-local compress first u32 sha256.hydro 125 0 0 72 4 2
-// @hydro-local compress big0 u32 sha256.hydro 126 0 0 80 4 2
-// @hydro-local compress second u32 sha256.hydro 127 0 0 88 4 2
-// @loc sha256.hydro:93
+// @hydro-local compress state *u32 sha256.hydro 96 1 3 0 8 7
+// @hydro-local compress block const*u8 sha256.hydro 96 1 1 0 8 7
+// @hydro-local compress k_address u64 sha256.hydro 100 1 0 0 8 6
+// @hydro-local compress k const*u32 sha256.hydro 104 0 0 16 8 2
+// @hydro-local compress words const*u32 sha256.hydro 105 1 1 0 8 6
+// @hydro-local compress schedule [64]u32 sha256.hydro 106 0 0 96 256 2
+// @hydro-local compress i usize sha256.hydro 107 1 0 0 8 6
+// @hydro-local compress x u32 sha256.hydro 113 1 1 0 4 6
+// @hydro-local compress y u32 sha256.hydro 114 1 2 0 4 6
+// @hydro-local compress small0 u32 sha256.hydro 115 1 1 0 4 6
+// @hydro-local compress small1 u32 sha256.hydro 116 1 2 0 4 6
+// @hydro-local compress a u32 sha256.hydro 120 1 1 0 4 6
+// @hydro-local compress b u32 sha256.hydro 121 1 4 0 4 6
+// @hydro-local compress c u32 sha256.hydro 122 0 0 24 4 2
+// @hydro-local compress d u32 sha256.hydro 123 0 0 32 4 2
+// @hydro-local compress e u32 sha256.hydro 124 1 2 0 4 6
+// @hydro-local compress f u32 sha256.hydro 125 0 0 40 4 2
+// @hydro-local compress g u32 sha256.hydro 126 0 0 48 4 2
+// @hydro-local compress h u32 sha256.hydro 127 0 0 56 4 2
+// @hydro-local compress big1 u32 sha256.hydro 130 0 0 64 4 2
+// @hydro-local compress first u32 sha256.hydro 131 0 0 72 4 2
+// @hydro-local compress big0 u32 sha256.hydro 132 0 0 80 4 2
+// @hydro-local compress second u32 sha256.hydro 133 0 0 88 4 2
+// @loc sha256.hydro:96
 align 4
 compress:
 	do
@@ -330,12 +334,16 @@ compress:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l3: u64, l13: u64, l14: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l5: u8[256]), align 16
-			mem64[stack + frame.l0] = a0
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l5: u8[256]), align 16
+			r_s3 := a0
 			r_s1 := a1
-			// @loc sha256.hydro:94
+			// @loc sha256.hydro:97
+
+			// prove: secret_mem abi.arg0, abi.arg1
+
+			// @loc sha256.hydro:100
 			r_s0 = 0
-			// @loc sha256.hydro:95
+			// @loc sha256.hydro:101
 			do
 				let p @ abi.ret0
 
@@ -344,47 +352,47 @@ compress:
 			end
 		t0 := r0
 		r_s0 := t0
-		// @loc sha256.hydro:98
+		// @loc sha256.hydro:104
 		t0 := r_s0
 		mem64[stack + frame.l3] = t0
-		// @loc sha256.hydro:99
+		// @loc sha256.hydro:105
 		t0 := r_s1
 		r_s1 := t0
-		// @loc sha256.hydro:100
-		// @loc sha256.hydro:101
+		// @loc sha256.hydro:106
+		// @loc sha256.hydro:107
 		r_s0 = 0
-		// @loc sha256.hydro:102
+		// @loc sha256.hydro:108
 		.L4:
 		if r_s0 >=u 16 then
 			goto .L5
 		end
-		// @loc sha256.hydro:103
+		// @loc sha256.hydro:109
 		t0 = mem32[r_s1 + r_s0 * 4]
 		t0 = bswap32(t0)
 		addr_stack @t1, frame.l5
 		mem32[t1 + r_s0 * 4] = t0
-		// @loc sha256.hydro:104
+		// @loc sha256.hydro:110
 		r_s0 += 1
 		goto .L4
 		.L5:
-		// @loc sha256.hydro:106
+		// @loc sha256.hydro:112
 		.L6:
 		if r_s0 >=u 64 then
 			goto .L7
 		end
-		// @loc sha256.hydro:107
+		// @loc sha256.hydro:113
 		t0 := r_s0
 		t0 -= 15
 		addr_stack @t1, frame.l5
 		t0 = mem32[t1 + t0 * 4]
 		r_s1 := t0
-		// @loc sha256.hydro:108
+		// @loc sha256.hydro:114
 		t0 := r_s0
 		t0 -= 2
 		addr_stack @t1, frame.l5
 		t0 = mem32[t1 + t0 * 4]
 		r_s2 := t0
-		// @loc sha256.hydro:109
+		// @loc sha256.hydro:115
 		t0 := r_s1
 		t0 >>= 7
 		mem64[stack + frame.e0] = t0
@@ -412,7 +420,7 @@ compress:
 		t0 = mem64[stack + frame.e0]
 		t0:32 ~= t1:32
 		r_s1 := t0
-		// @loc sha256.hydro:110
+		// @loc sha256.hydro:116
 		t0 := r_s2
 		t0 >>= 17
 		mem64[stack + frame.e0] = t0
@@ -440,7 +448,7 @@ compress:
 		t0 = mem64[stack + frame.e0]
 		t0:32 ~= t1:32
 		r_s2 := t0
-		// @loc sha256.hydro:111
+		// @loc sha256.hydro:117
 		t0 := r_s0
 		t0 -= 16
 		addr_stack @t1, frame.l5
@@ -457,50 +465,42 @@ compress:
 		t0:32 += r_s2:32
 		addr_stack @t1, frame.l5
 		mem32[t1 + r_s0 * 4] = t0
-		// @loc sha256.hydro:112
+		// @loc sha256.hydro:118
 		r_s0 += 1
 		goto .L6
 		.L7:
-		// @loc sha256.hydro:114
-		t0 = mem64[stack + frame.l0]
-		t0 = mem32[t0]
-		r_s1 := t0
-		// @loc sha256.hydro:115
-		t0 = mem64[stack + frame.l0]
-		t0 = mem32[t0 + 4]
-		r_s3 := t0
-		// @loc sha256.hydro:116
-		t0 = mem64[stack + frame.l0]
-		t0 = mem32[t0 + 8]
-		mem64[stack + frame.l13] = t0
-		// @loc sha256.hydro:117
-		t0 = mem64[stack + frame.l0]
-		t0 = mem32[t0 + 12]
-		mem64[stack + frame.l14] = t0
-		// @loc sha256.hydro:118
-		t0 = mem64[stack + frame.l0]
-		t0 = mem32[t0 + 16]
-		r_s2 := t0
-		// @loc sha256.hydro:119
-		t0 = mem64[stack + frame.l0]
-		t0 = mem32[t0 + 20]
-		mem64[stack + frame.l16] = t0
 		// @loc sha256.hydro:120
-		t0 = mem64[stack + frame.l0]
-		t0 = mem32[t0 + 24]
-		r_s4 := t0
+		t0 = mem32[r_s3]
+		r_s1 := t0
 		// @loc sha256.hydro:121
-		t0 = mem64[stack + frame.l0]
-		t0 = mem32[t0 + 28]
-		mem64[stack + frame.l18] = t0
+		t0 = mem32[r_s3 + 4]
+		r_s4 := t0
 		// @loc sha256.hydro:122
-		r_s0 = 0
+		t0 = mem32[r_s3 + 8]
+		mem64[stack + frame.l13] = t0
 		// @loc sha256.hydro:123
+		t0 = mem32[r_s3 + 12]
+		mem64[stack + frame.l14] = t0
+		// @loc sha256.hydro:124
+		t0 = mem32[r_s3 + 16]
+		r_s2 := t0
+		// @loc sha256.hydro:125
+		t0 = mem32[r_s3 + 20]
+		mem64[stack + frame.l16] = t0
+		// @loc sha256.hydro:126
+		t0 = mem32[r_s3 + 24]
+		mem64[stack + frame.l17] = t0
+		// @loc sha256.hydro:127
+		t0 = mem32[r_s3 + 28]
+		mem64[stack + frame.l18] = t0
+		// @loc sha256.hydro:128
+		r_s0 = 0
+		// @loc sha256.hydro:129
 		.L8:
 		if r_s0 >=u 64 then
 			goto .L9
 		end
-		// @loc sha256.hydro:124
+		// @loc sha256.hydro:130
 		t0 := r_s2
 		t0 >>= 6
 		mem64[stack + frame.e0] = t0
@@ -534,18 +534,19 @@ compress:
 		t0 = mem64[stack + frame.e0]
 		t0:32 ~= t1:32
 		mem64[stack + frame.l19] = t0
-		// @loc sha256.hydro:125
+		// @loc sha256.hydro:131
 		t0 = mem64[stack + frame.l18]
 		t1 = mem64[stack + frame.l19]
 		t0:32 += t1:32
 		mem64[stack + frame.e0] = t0
 		t0 = mem64[stack + frame.l16]
-		t0:32 ~= r_s4:32
+		t1 = mem64[stack + frame.l17]
+		t0:32 ~= t1:32
 		t1 := t0
 		t0 := r_s2
 		t0:32 &= t1:32
 		t1 := t0
-		t0 := r_s4
+		t0 = mem64[stack + frame.l17]
 		t0:32 ~= t1:32
 		t1 := t0
 		t0 = mem64[stack + frame.e0]
@@ -563,7 +564,7 @@ compress:
 		t0 = mem64[stack + frame.e0]
 		t0:32 += t1:32
 		mem64[stack + frame.l20] = t0
-		// @loc sha256.hydro:126
+		// @loc sha256.hydro:132
 		t0 := r_s1
 		t0 >>= 2
 		mem64[stack + frame.e0] = t0
@@ -597,12 +598,12 @@ compress:
 		t0 = mem64[stack + frame.e0]
 		t0:32 ~= t1:32
 		mem64[stack + frame.l21] = t0
-		// @loc sha256.hydro:127
+		// @loc sha256.hydro:133
 		t0 := r_s1
-		t0:32 &= r_s3:32
+		t0:32 &= r_s4:32
 		mem64[stack + frame.e0] = t0
 		t0 := r_s1
-		t0:32 |= r_s3:32
+		t0:32 |= r_s4:32
 		t1 := t0
 		t0 = mem64[stack + frame.l13]
 		t0:32 &= t1:32
@@ -613,135 +614,85 @@ compress:
 		t0 = mem64[stack + frame.l21]
 		t0:32 += t1:32
 		mem64[stack + frame.l22] = t0
-		// @loc sha256.hydro:128
-		t0 := r_s4
+		// @loc sha256.hydro:134
+		t0 = mem64[stack + frame.l17]
 		mem64[stack + frame.l18] = t0
-		// @loc sha256.hydro:129
-		r_s4 = mem64[stack + frame.l16]
-		// @loc sha256.hydro:130
+		// @loc sha256.hydro:135
+		t0 = mem64[stack + frame.l16]
+		mem64[stack + frame.l17] = t0
+		// @loc sha256.hydro:136
 		t0 := r_s2
 		mem64[stack + frame.l16] = t0
-		// @loc sha256.hydro:131
+		// @loc sha256.hydro:137
 		t0 = mem64[stack + frame.l14]
 		t1 = mem64[stack + frame.l20]
 		t0:32 += t1:32
 		r_s2 := t0
-		// @loc sha256.hydro:132
+		// @loc sha256.hydro:138
 		t0 = mem64[stack + frame.l13]
 		mem64[stack + frame.l14] = t0
-		// @loc sha256.hydro:133
-		t0 := r_s3
+		// @loc sha256.hydro:139
+		t0 := r_s4
 		mem64[stack + frame.l13] = t0
-		// @loc sha256.hydro:134
-		r_s3 := r_s1
-		// @loc sha256.hydro:135
+		// @loc sha256.hydro:140
+		r_s4 := r_s1
+		// @loc sha256.hydro:141
 		t0 = mem64[stack + frame.l20]
 		t1 = mem64[stack + frame.l22]
 		t0:32 += t1:32
 		r_s1 := t0
-		// @loc sha256.hydro:136
+		// @loc sha256.hydro:142
 		r_s0 += 1
 		goto .L8
 		.L9:
-		// @loc sha256.hydro:138
-		t0 = 0
-		t0 <<= 2
-		t1 = mem64[stack + frame.l0]
-		t0 += t1
-		mem64[stack + frame.e0] = t0
-		t0 = mem32[t0]
-		t1 := r_s1
-		t0:32 += t1:32
-		t1 = mem64[stack + frame.e0]
-		mem32[t1] = t0
-		// @loc sha256.hydro:139
-		t0 = 1
-		t0 <<= 2
-		t1 = mem64[stack + frame.l0]
-		t0 += t1
-		mem64[stack + frame.e0] = t0
-		t0 = mem32[t0]
-		t1 := r_s3
-		t0:32 += t1:32
-		t1 = mem64[stack + frame.e0]
-		mem32[t1] = t0
-		// @loc sha256.hydro:140
-		t0 = 2
-		t0 <<= 2
-		t1 = mem64[stack + frame.l0]
-		t0 += t1
-		mem64[stack + frame.e0] = t0
-		t0 = mem32[t0]
+		// @loc sha256.hydro:144
+		t0 = mem32[r_s3]
+		t0:32 += r_s1:32
+		mem32[r_s3] = t0
+		// @loc sha256.hydro:145
+		t0 = mem32[r_s3 + 4]
+		t0:32 += r_s4:32
+		mem32[r_s3 + 4] = t0
+		// @loc sha256.hydro:146
+		t0 = mem32[r_s3 + 8]
 		t1 = mem64[stack + frame.l13]
 		t0:32 += t1:32
-		t1 = mem64[stack + frame.e0]
-		mem32[t1] = t0
-		// @loc sha256.hydro:141
-		t0 = 3
-		t0 <<= 2
-		t1 = mem64[stack + frame.l0]
-		t0 += t1
-		mem64[stack + frame.e0] = t0
-		t0 = mem32[t0]
+		mem32[r_s3 + 8] = t0
+		// @loc sha256.hydro:147
+		t0 = mem32[r_s3 + 12]
 		t1 = mem64[stack + frame.l14]
 		t0:32 += t1:32
-		t1 = mem64[stack + frame.e0]
-		mem32[t1] = t0
-		// @loc sha256.hydro:142
-		t0 = 4
-		t0 <<= 2
-		t1 = mem64[stack + frame.l0]
-		t0 += t1
-		mem64[stack + frame.e0] = t0
-		t0 = mem32[t0]
-		t1 := r_s2
-		t0:32 += t1:32
-		t1 = mem64[stack + frame.e0]
-		mem32[t1] = t0
-		// @loc sha256.hydro:143
-		t0 = 5
-		t0 <<= 2
-		t1 = mem64[stack + frame.l0]
-		t0 += t1
-		mem64[stack + frame.e0] = t0
-		t0 = mem32[t0]
+		mem32[r_s3 + 12] = t0
+		// @loc sha256.hydro:148
+		t0 = mem32[r_s3 + 16]
+		t0:32 += r_s2:32
+		mem32[r_s3 + 16] = t0
+		// @loc sha256.hydro:149
+		t0 = mem32[r_s3 + 20]
 		t1 = mem64[stack + frame.l16]
 		t0:32 += t1:32
-		t1 = mem64[stack + frame.e0]
-		mem32[t1] = t0
-		// @loc sha256.hydro:144
-		t0 = 6
-		t0 <<= 2
-		t1 = mem64[stack + frame.l0]
-		t0 += t1
-		mem64[stack + frame.e0] = t0
-		t0 = mem32[t0]
-		t1 := r_s4
+		mem32[r_s3 + 20] = t0
+		// @loc sha256.hydro:150
+		t0 = mem32[r_s3 + 24]
+		t1 = mem64[stack + frame.l17]
 		t0:32 += t1:32
-		t1 = mem64[stack + frame.e0]
-		mem32[t1] = t0
-		// @loc sha256.hydro:145
-		t0 = 7
-		t0 <<= 2
-		t1 = mem64[stack + frame.l0]
-		t0 += t1
-		mem64[stack + frame.e0] = t0
-		t0 = mem32[t0]
+		mem32[r_s3 + 24] = t0
+		// @loc sha256.hydro:151
+		t0 = mem32[r_s3 + 28]
 		t1 = mem64[stack + frame.l18]
 		t0:32 += t1:32
-		t1 = mem64[stack + frame.e0]
-		mem32[t1] = t0
+		mem32[r_s3 + 28] = t0
 		.L3:
 		end
 		ret
 	end
 
-// @hydro-local update ctx *Sha256Ctx sha256.hydro 148 1 2 0 8 7
-// @hydro-local update data const*u8 sha256.hydro 148 1 4 0 8 7
-// @hydro-local update len usize sha256.hydro 148 1 3 0 8 7
-// @hydro-local update used usize sha256.hydro 151 1 1 0 8 6
-// @hydro-local update pos usize sha256.hydro 152 1 0 0 8 6
-// @loc sha256.hydro:148
+// @hydro-local update ctx *Sha256Ctx sha256.hydro 154 1 2 0 8 7
+// @hydro-local update data const*u8 sha256.hydro 154 1 4 0 8 7
+// @hydro-local update len usize sha256.hydro 154 1 3 0 8 7
+// @hydro-local update used usize sha256.hydro 157 1 1 0 8 6
+// @hydro-local update pos usize sha256.hydro 158 1 0 0 8 6
+// @loc sha256.hydro:154
 align 4
 update:
 	do
@@ -753,11 +704,11 @@ update:
 			r_s2 := a0
 			r_s4 := a1
 			r_s3 := a2
-			// @loc sha256.hydro:149
+			// @loc sha256.hydro:155
 			if r_s3 == 0 then
 				goto .L10
 			end
-			// @loc sha256.hydro:150
+			// @loc sha256.hydro:156
 			t0 := r_s2
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -769,14 +720,14 @@ update:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc sha256.hydro:151
+			// @loc sha256.hydro:157
 			t0 = mem32[r_s2 + 40]
 			r_s1 := t0
-			// @loc sha256.hydro:152
+			// @loc sha256.hydro:158
 			r_s0 = 0
-			// @loc sha256.hydro:153
+			// @loc sha256.hydro:159
 			if r_s1 ~= 0 then
-				// @loc sha256.hydro:154
+				// @loc sha256.hydro:160
 				.L11:
 				if r_s1 >=u 64 then
 					goto .L12
@@ -784,7 +735,7 @@ update:
 				if r_s0 >=u r_s3 then
 					goto .L12
 				end
-				// @loc sha256.hydro:155
+				// @loc sha256.hydro:161
 				t0 := r_s2
 				t0 += 48
 				mem64[stack + frame.e0] = t0
@@ -795,15 +746,15 @@ update:
 				t0 = mem8[r_s4 + r_s0]
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc sha256.hydro:156
+				// @loc sha256.hydro:162
 				r_s1 += 1
-				// @loc sha256.hydro:157
+				// @loc sha256.hydro:163
 				r_s0 += 1
 				goto .L11
 				.L12:
-				// @loc sha256.hydro:159
+				// @loc sha256.hydro:165
 				if r_s1 == 64 then
-					// @loc sha256.hydro:160
+					// @loc sha256.hydro:166
 					t0 := r_s2
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -819,18 +770,18 @@ update:
 					t0 += t1
 					a1 := t0
 					invoke compress
-					// @loc sha256.hydro:161
+					// @loc sha256.hydro:167
 					r_s1 = 0
 				end
 			end
-			// @loc sha256.hydro:164
+			// @loc sha256.hydro:170
 			.L13:
 			t0 := r_s3
 			t0 -= r_s0
 			if t0 <u 64 then
 				goto .L14
 			end
-			// @loc sha256.hydro:165
+			// @loc sha256.hydro:171
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -843,16 +794,16 @@ update:
 			t0 += t1
 			a1 := t0
 			invoke compress
-			// @loc sha256.hydro:166
+			// @loc sha256.hydro:172
 			r_s0 += 64
 			goto .L13
 			.L14:
-			// @loc sha256.hydro:168
+			// @loc sha256.hydro:174
 			.L15:
 			if r_s0 >=u r_s3 then
 				goto .L16
 			end
-			// @loc sha256.hydro:169
+			// @loc sha256.hydro:175
 			t0 := r_s2
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -863,13 +814,13 @@ update:
 			t0 = mem8[r_s4 + r_s0]
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc sha256.hydro:170
+			// @loc sha256.hydro:176
 			r_s1 += 1
-			// @loc sha256.hydro:171
+			// @loc sha256.hydro:177
 			r_s0 += 1
 			goto .L15
 			.L16:
-			// @loc sha256.hydro:173
+			// @loc sha256.hydro:179
 			t0 := r_s1
 			mem32[r_s2 + 40] = t0
 			.L10:
@@ -877,12 +828,12 @@ update:
 		ret
 	end
 
-// @hydro-local finish ctx *Sha256Ctx sha256.hydro 176 1 1 0 8 7
-// @hydro-local finish out *u8 sha256.hydro 176 1 2 0 8 7
-// @hydro-local finish i usize sha256.hydro 177 1 0 0 8 6
-// @hydro-local finish length *u64 sha256.hydro 192 1 3 0 8 6
-// @hydro-local finish result *u32 sha256.hydro 195 1 2 0 8 6
-// @loc sha256.hydro:176
+// @hydro-local finish ctx *Sha256Ctx sha256.hydro 182 1 1 0 8 7
+// @hydro-local finish out *u8 sha256.hydro 182 1 2 0 8 7
+// @hydro-local finish i usize sha256.hydro 183 1 0 0 8 6
+// @hydro-local finish length *u64 sha256.hydro 198 1 3 0 8 6
+// @hydro-local finish result *u32 sha256.hydro 201 1 2 0 8 6
+// @loc sha256.hydro:182
 align 4
 finish:
 	do
@@ -893,10 +844,10 @@ finish:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s1 := a0
 			r_s2 := a1
-			// @loc sha256.hydro:177
+			// @loc sha256.hydro:183
 			t0 = mem32[r_s1 + 40]
 			r_s0 := t0
-			// @loc sha256.hydro:178
+			// @loc sha256.hydro:184
 			t0 := r_s1
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -906,16 +857,16 @@ finish:
 			t1 := t0
 			t0 = 128
 			mem8[t1] = t0
-			// @loc sha256.hydro:179
+			// @loc sha256.hydro:185
 			r_s0 += 1
-			// @loc sha256.hydro:180
+			// @loc sha256.hydro:186
 			if r_s0 >u 56 then
-				// @loc sha256.hydro:181
+				// @loc sha256.hydro:187
 				.L18:
 				if r_s0 >=u 64 then
 					goto .L19
 				end
-				// @loc sha256.hydro:182
+				// @loc sha256.hydro:188
 				t0 := r_s1
 				t0 += 48
 				mem64[stack + frame.e0] = t0
@@ -925,11 +876,11 @@ finish:
 				t1 := t0
 				t0 = 0
 				mem8[t1] = t0
-				// @loc sha256.hydro:183
+				// @loc sha256.hydro:189
 				r_s0 += 1
 				goto .L18
 				.L19:
-				// @loc sha256.hydro:185
+				// @loc sha256.hydro:191
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -945,15 +896,15 @@ finish:
 				t0 += t1
 				a1 := t0
 				invoke compress
-				// @loc sha256.hydro:186
+				// @loc sha256.hydro:192
 				r_s0 = 0
 			end
-			// @loc sha256.hydro:188
+			// @loc sha256.hydro:194
 			.L20:
 			if r_s0 >=u 56 then
 				goto .L21
 			end
-			// @loc sha256.hydro:189
+			// @loc sha256.hydro:195
 			t0 := r_s1
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -963,11 +914,11 @@ finish:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc sha256.hydro:190
+			// @loc sha256.hydro:196
 			r_s0 += 1
 			goto .L20
 			.L21:
-			// @loc sha256.hydro:192
+			// @loc sha256.hydro:198
 			t0 := r_s1
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -975,12 +926,12 @@ finish:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc sha256.hydro:193
+			// @loc sha256.hydro:199
 			t0 = mem64[r_s1 + 32]
 			t0 <<= 3
 			t0 = bswap64(t0)
 			mem64[r_s3] = t0
-			// @loc sha256.hydro:194
+			// @loc sha256.hydro:200
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -996,17 +947,17 @@ finish:
 			t0 += t1
 			a1 := t0
 			invoke compress
-			// @loc sha256.hydro:195
+			// @loc sha256.hydro:201
 			t0 := r_s2
 			r_s2 := t0
-			// @loc sha256.hydro:196
+			// @loc sha256.hydro:202
 			r_s0 = 0
-			// @loc sha256.hydro:197
+			// @loc sha256.hydro:203
 			.L22:
 			if r_s0 >=u 8 then
 				goto .L23
 			end
-			// @loc sha256.hydro:198
+			// @loc sha256.hydro:204
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -1016,7 +967,7 @@ finish:
 			t0 = mem32[t0]
 			t0 = bswap32(t0)
 			mem32[r_s2 + r_s0 * 4] = t0
-			// @loc sha256.hydro:199
+			// @loc sha256.hydro:205
 			r_s0 += 1
 			goto .L22
 			.L23:
@@ -1025,11 +976,11 @@ finish:
 		ret
 	end
 
-// @hydro-local hash data const*u8 sha256.hydro 203 1 0 0 8 7
-// @hydro-local hash len usize sha256.hydro 203 1 1 0 8 7
-// @hydro-local hash out *u8 sha256.hydro 203 1 2 0 8 7
-// @hydro-local hash ctx Sha256Ctx sha256.hydro 204 0 0 0 112 2
-// @loc sha256.hydro:203
+// @hydro-local hash data const*u8 sha256.hydro 209 1 0 0 8 7
+// @hydro-local hash len usize sha256.hydro 209 1 1 0 8 7
+// @hydro-local hash out *u8 sha256.hydro 209 1 2 0 8 7
+// @hydro-local hash ctx Sha256Ctx sha256.hydro 210 0 0 0 112 2
+// @loc sha256.hydro:209
 align 4
 hash:
 	do
@@ -1041,18 +992,18 @@ hash:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc sha256.hydro:204
-			// @loc sha256.hydro:205
+			// @loc sha256.hydro:210
+			// @loc sha256.hydro:211
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke init
-			// @loc sha256.hydro:206
+			// @loc sha256.hydro:212
 			addr_stack @t0, frame.l3
 			a0 := t0
 			a1 := r_s0
 			a2 := r_s1
 			invoke update
-			// @loc sha256.hydro:207
+			// @loc sha256.hydro:213
 			addr_stack @t0, frame.l3
 			a0 := t0
 			a1 := r_s2
@@ -1062,10 +1013,10 @@ hash:
 		ret
 	end
 
-// @hydro-local _clear p *u8 sha256.hydro 210 2 0 0 8 7
-// @hydro-local _clear len usize sha256.hydro 210 2 1 0 8 7
-// @hydro-local _clear i usize sha256.hydro 211 2 3 0 8 6
-// @loc sha256.hydro:210
+// @hydro-local _clear p *u8 sha256.hydro 216 2 0 0 8 7
+// @hydro-local _clear len usize sha256.hydro 216 2 1 0 8 7
+// @hydro-local _clear i usize sha256.hydro 217 2 3 0 8 6
+// @loc sha256.hydro:216
 align 4
 _clear:
 	do
@@ -1073,17 +1024,17 @@ _clear:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		// @loc sha256.hydro:211
+		// @loc sha256.hydro:217
 		r_s8 = 0
-		// @loc sha256.hydro:212
+		// @loc sha256.hydro:218
 		.L26:
 		if r_s8 >=u r_s6 then
 			goto .L27
 		end
-		// @loc sha256.hydro:213
+		// @loc sha256.hydro:219
 		t0 = 0
 		mem8[r_s5 + r_s8] = t0
-		// @loc sha256.hydro:214
+		// @loc sha256.hydro:220
 		r_s8 += 1
 		goto .L26
 		.L27:
@@ -1091,17 +1042,17 @@ _clear:
 		ret
 	end
 
-// @hydro-local _hmac params const*HmacParams sha256.hydro 219 1 2 0 8 7
-// @hydro-local _hmac previous const*u8 sha256.hydro 219 0 0 8 8 3
-// @hydro-local _hmac counter u8 sha256.hydro 219 1 4 0 1 7
-// @hydro-local _hmac pad [64]u8 sha256.hydro 220 0 0 24 64 2
-// @hydro-local _hmac inner [32]u8 sha256.hydro 221 0 0 88 32 2
-// @hydro-local _hmac ctx Sha256Ctx sha256.hydro 222 0 0 120 112 2
-// @hydro-local _hmac key const*u8 sha256.hydro 223 1 3 0 8 6
-// @hydro-local _hmac size usize sha256.hydro 224 1 1 0 8 6
-// @hydro-local _hmac i usize sha256.hydro 226 1 0 0 8 6
-// @hydro-local _hmac suffix u8 sha256.hydro 245 0 0 16 1 2
-// @loc sha256.hydro:219
+// @hydro-local _hmac params const*HmacParams sha256.hydro 225 1 2 0 8 7
+// @hydro-local _hmac previous const*u8 sha256.hydro 225 0 0 8 8 3
+// @hydro-local _hmac counter u8 sha256.hydro 225 1 4 0 1 7
+// @hydro-local _hmac pad [64]u8 sha256.hydro 226 0 0 24 64 2
+// @hydro-local _hmac inner [32]u8 sha256.hydro 227 0 0 88 32 2
+// @hydro-local _hmac ctx Sha256Ctx sha256.hydro 228 0 0 120 112 2
+// @hydro-local _hmac key const*u8 sha256.hydro 229 1 3 0 8 6
+// @hydro-local _hmac size usize sha256.hydro 230 1 1 0 8 6
+// @hydro-local _hmac i usize sha256.hydro 232 1 0 0 8 6
+// @hydro-local _hmac suffix u8 sha256.hydro 251 0 0 16 1 2
+// @loc sha256.hydro:225
 align 4
 _hmac:
 	do
@@ -1114,16 +1065,16 @@ _hmac:
 			mem64[stack + frame.l1] = a1
 			r_s4 := a2
 			r_s4 = zext8(r_s4)
-			// @loc sha256.hydro:220
-			// @loc sha256.hydro:221
-			// @loc sha256.hydro:222
-			// @loc sha256.hydro:223
+			// @loc sha256.hydro:226
+			// @loc sha256.hydro:227
+			// @loc sha256.hydro:228
+			// @loc sha256.hydro:229
 			t0 = mem64[r_s2]
 			r_s3 := t0
-			// @loc sha256.hydro:224
+			// @loc sha256.hydro:230
 			t0 = mem64[r_s2 + 8]
 			r_s1 := t0
-			// @loc sha256.hydro:225
+			// @loc sha256.hydro:231
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1132,11 +1083,11 @@ _hmac:
 			a0 := t0
 			a1 = 64
 			invoke _clear
-			// @loc sha256.hydro:226
+			// @loc sha256.hydro:232
 			r_s0 = 0
-			// @loc sha256.hydro:227
+			// @loc sha256.hydro:233
 			if r_s1 >u 64 then
-				// @loc sha256.hydro:228
+				// @loc sha256.hydro:234
 				a0 := r_s3
 				a1 := r_s1
 				addr_stack @t0, frame.l3
@@ -1147,28 +1098,28 @@ _hmac:
 				a2 := t0
 				invoke hash
 			else
-				// @loc sha256.hydro:230
+				// @loc sha256.hydro:236
 				.L29:
 				if r_s0 >=u r_s1 then
 					goto .L30
 				end
-				// @loc sha256.hydro:231
+				// @loc sha256.hydro:237
 				t0 = mem8[r_s3 + r_s0]
 				addr_stack @t1, frame.l3
 				mem8[t1 + r_s0] = t0
-				// @loc sha256.hydro:232
+				// @loc sha256.hydro:238
 				r_s0 += 1
 				goto .L29
 				.L30:
 			end
-			// @loc sha256.hydro:235
+			// @loc sha256.hydro:241
 			r_s0 = 0
-			// @loc sha256.hydro:236
+			// @loc sha256.hydro:242
 			.L31:
 			if r_s0 >=u 64 then
 				goto .L32
 			end
-			// @loc sha256.hydro:237
+			// @loc sha256.hydro:243
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -1180,15 +1131,15 @@ _hmac:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc sha256.hydro:238
+			// @loc sha256.hydro:244
 			r_s0 += 1
 			goto .L31
 			.L32:
-			// @loc sha256.hydro:240
+			// @loc sha256.hydro:246
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke init
-			// @loc sha256.hydro:241
+			// @loc sha256.hydro:247
 			addr_stack @t0, frame.l5
 			a0 := t0
 			addr_stack @t0, frame.l3
@@ -1199,7 +1150,7 @@ _hmac:
 			a1 := t0
 			a2 = 64
 			invoke update
-			// @loc sha256.hydro:242
+			// @loc sha256.hydro:248
 			if r_s4 >u 1 then
 				addr_stack @t0, frame.l5
 				a0 := t0
@@ -1207,7 +1158,7 @@ _hmac:
 				a2 = 32
 				invoke update
 			end
-			// @loc sha256.hydro:243
+			// @loc sha256.hydro:249
 			addr_stack @t0, frame.l5
 			a0 := t0
 			t0 = mem64[r_s2 + 16]
@@ -1215,12 +1166,12 @@ _hmac:
 			t0 = mem64[r_s2 + 24]
 			a2 := t0
 			invoke update
-			// @loc sha256.hydro:244
+			// @loc sha256.hydro:250
 			if r_s4 ~= 0 then
-				// @loc sha256.hydro:245
+				// @loc sha256.hydro:251
 				t0 := r_s4
 				mem8[stack + frame.l9] = t0
-				// @loc sha256.hydro:246
+				// @loc sha256.hydro:252
 				addr_stack @t0, frame.l5
 				a0 := t0
 				addr_stack @t0, frame.l9
@@ -1228,7 +1179,7 @@ _hmac:
 				a2 = 1
 				invoke update
 			end
-			// @loc sha256.hydro:248
+			// @loc sha256.hydro:254
 			addr_stack @t0, frame.l5
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -1238,14 +1189,14 @@ _hmac:
 			t0 += t1
 			a1 := t0
 			invoke finish
-			// @loc sha256.hydro:249
+			// @loc sha256.hydro:255
 			r_s0 = 0
-			// @loc sha256.hydro:250
+			// @loc sha256.hydro:256
 			.L33:
 			if r_s0 >=u 64 then
 				goto .L34
 			end
-			// @loc sha256.hydro:251
+			// @loc sha256.hydro:257
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -1257,15 +1208,15 @@ _hmac:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc sha256.hydro:252
+			// @loc sha256.hydro:258
 			r_s0 += 1
 			goto .L33
 			.L34:
-			// @loc sha256.hydro:254
+			// @loc sha256.hydro:260
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke init
-			// @loc sha256.hydro:255
+			// @loc sha256.hydro:261
 			addr_stack @t0, frame.l5
 			a0 := t0
 			addr_stack @t0, frame.l3
@@ -1276,7 +1227,7 @@ _hmac:
 			a1 := t0
 			a2 = 64
 			invoke update
-			// @loc sha256.hydro:256
+			// @loc sha256.hydro:262
 			addr_stack @t0, frame.l5
 			a0 := t0
 			addr_stack @t0, frame.l4
@@ -1287,13 +1238,13 @@ _hmac:
 			a1 := t0
 			a2 = 32
 			invoke update
-			// @loc sha256.hydro:257
+			// @loc sha256.hydro:263
 			addr_stack @t0, frame.l5
 			a0 := t0
 			t0 = mem64[r_s2 + 32]
 			a1 := t0
 			invoke finish
-			// @loc sha256.hydro:258
+			// @loc sha256.hydro:264
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1302,7 +1253,7 @@ _hmac:
 			a0 := t0
 			a1 = 64
 			invoke _clear
-			// @loc sha256.hydro:259
+			// @loc sha256.hydro:265
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1311,7 +1262,7 @@ _hmac:
 			a0 := t0
 			a1 = 32
 			invoke _clear
-			// @loc sha256.hydro:260
+			// @loc sha256.hydro:266
 			addr_stack @t0, frame.l5
 			a0 := t0
 			a1 = 112
@@ -1321,8 +1272,8 @@ _hmac:
 		ret
 	end
 
-// @hydro-local hmac params const*HmacParams sha256.hydro 263 1 0 0 8 7
-// @loc sha256.hydro:263
+// @hydro-local hmac params const*HmacParams sha256.hydro 269 1 0 0 8 7
+// @loc sha256.hydro:269
 align 4
 hmac:
 	do
@@ -1332,7 +1283,7 @@ hmac:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc sha256.hydro:264
+			// @loc sha256.hydro:270
 			if r_s0 ~= 0 then
 				a0 := r_s0
 				a1 = 0
@@ -1344,9 +1295,9 @@ hmac:
 		ret
 	end
 
-// @hydro-local hkdf_extract params const*HkdfExtractParams sha256.hydro 267 1 0 0 8 7
-// @hydro-local hkdf_extract p HmacParams sha256.hydro 269 0 0 8 40 2
-// @loc sha256.hydro:267
+// @hydro-local hkdf_extract params const*HkdfExtractParams sha256.hydro 273 1 0 0 8 7
+// @hydro-local hkdf_extract p HmacParams sha256.hydro 275 0 0 8 40 2
+// @loc sha256.hydro:273
 align 4
 hkdf_extract:
 	do
@@ -1356,23 +1307,23 @@ hkdf_extract:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, locals(e0: u64, l1: u8[40]), align 16
 			r_s0 := a0
-			// @loc sha256.hydro:268
+			// @loc sha256.hydro:274
 			if r_s0 == 0 then
 				goto .L36
 			end
-			// @loc sha256.hydro:269
-			// @loc sha256.hydro:270
+			// @loc sha256.hydro:275
+			// @loc sha256.hydro:276
 			addr_stack @t0, frame.l1
 			t1 := t0
 			t0 = mem64[r_s0]
 			mem64[t1] = t0
-			// @loc sha256.hydro:271
+			// @loc sha256.hydro:277
 			addr_stack @t0, frame.l1
 			t0 += 8
 			t1 := t0
 			t0 = mem64[r_s0 + 8]
 			mem64[t1] = t0
-			// @loc sha256.hydro:272
+			// @loc sha256.hydro:278
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0]
 			if t0 == 0 then
@@ -1382,25 +1333,25 @@ hkdf_extract:
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc sha256.hydro:273
+			// @loc sha256.hydro:279
 			addr_stack @t0, frame.l1
 			t0 += 16
 			t1 := t0
 			t0 = mem64[r_s0 + 16]
 			mem64[t1] = t0
-			// @loc sha256.hydro:274
+			// @loc sha256.hydro:280
 			addr_stack @t0, frame.l1
 			t0 += 24
 			t1 := t0
 			t0 = mem64[r_s0 + 24]
 			mem64[t1] = t0
-			// @loc sha256.hydro:275
+			// @loc sha256.hydro:281
 			addr_stack @t0, frame.l1
 			t0 += 32
 			t1 := t0
 			t0 = mem64[r_s0 + 32]
 			mem64[t1] = t0
-			// @loc sha256.hydro:276
+			// @loc sha256.hydro:282
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			if t0 ~= 0 then
@@ -1415,15 +1366,15 @@ hkdf_extract:
 		ret
 	end
 
-// @hydro-local hkdf_expand params const*HkdfExpandParams sha256.hydro 279 1 0 0 8 7
-// @hydro-local hkdf_expand p HmacParams sha256.hydro 282 0 0 16 40 2
-// @hydro-local hkdf_expand block [32]u8 sha256.hydro 283 0 0 56 32 2
-// @hydro-local hkdf_expand out *u8 sha256.hydro 289 1 3 0 8 6
-// @hydro-local hkdf_expand len usize sha256.hydro 290 1 2 0 8 6
-// @hydro-local hkdf_expand pos usize sha256.hydro 291 1 0 0 8 6
-// @hydro-local hkdf_expand counter u8 sha256.hydro 292 1 4 0 1 6
-// @hydro-local hkdf_expand i usize sha256.hydro 295 1 1 0 8 6
-// @loc sha256.hydro:279
+// @hydro-local hkdf_expand params const*HkdfExpandParams sha256.hydro 285 1 0 0 8 7
+// @hydro-local hkdf_expand p HmacParams sha256.hydro 288 0 0 16 40 2
+// @hydro-local hkdf_expand block [32]u8 sha256.hydro 289 0 0 56 32 2
+// @hydro-local hkdf_expand out *u8 sha256.hydro 295 1 3 0 8 6
+// @hydro-local hkdf_expand len usize sha256.hydro 296 1 2 0 8 6
+// @hydro-local hkdf_expand pos usize sha256.hydro 297 1 0 0 8 6
+// @hydro-local hkdf_expand counter u8 sha256.hydro 298 1 4 0 1 6
+// @hydro-local hkdf_expand i usize sha256.hydro 301 1 1 0 8 6
+// @loc sha256.hydro:285
 align 4
 hkdf_expand:
 	do
@@ -1433,44 +1384,44 @@ hkdf_expand:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u8[40], l2: u8[32]), align 16
 			r_s0 := a0
-			// @loc sha256.hydro:280
+			// @loc sha256.hydro:286
 			if r_s0 == 0 then
 				r0 = 0
 				goto .L38
 			end
-			// @loc sha256.hydro:281
+			// @loc sha256.hydro:287
 			t0 = mem64[r_s0 + 32]
 			t1 = 8160
 			if t0 >u t1 then
 				r0 = 0
 				goto .L38
 			end
-			// @loc sha256.hydro:282
-			// @loc sha256.hydro:283
-			// @loc sha256.hydro:284
+			// @loc sha256.hydro:288
+			// @loc sha256.hydro:289
+			// @loc sha256.hydro:290
 			addr_stack @t0, frame.l1
 			t1 := t0
 			t0 = mem64[r_s0]
 			mem64[t1] = t0
-			// @loc sha256.hydro:285
+			// @loc sha256.hydro:291
 			addr_stack @t0, frame.l1
 			t0 += 8
 			t1 := t0
 			t0 = 32
 			mem64[t1] = t0
-			// @loc sha256.hydro:286
+			// @loc sha256.hydro:292
 			addr_stack @t0, frame.l1
 			t0 += 16
 			t1 := t0
 			t0 = mem64[r_s0 + 8]
 			mem64[t1] = t0
-			// @loc sha256.hydro:287
+			// @loc sha256.hydro:293
 			addr_stack @t0, frame.l1
 			t0 += 24
 			t1 := t0
 			t0 = mem64[r_s0 + 16]
 			mem64[t1] = t0
-			// @loc sha256.hydro:288
+			// @loc sha256.hydro:294
 			addr_stack @t0, frame.l1
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -1481,22 +1432,22 @@ hkdf_expand:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc sha256.hydro:289
+			// @loc sha256.hydro:295
 			t0 = mem64[r_s0 + 24]
 			r_s3 := t0
-			// @loc sha256.hydro:290
+			// @loc sha256.hydro:296
 			t0 = mem64[r_s0 + 32]
 			r_s2 := t0
-			// @loc sha256.hydro:291
+			// @loc sha256.hydro:297
 			r_s0 = 0
-			// @loc sha256.hydro:292
+			// @loc sha256.hydro:298
 			r_s4 = 1
-			// @loc sha256.hydro:293
+			// @loc sha256.hydro:299
 			.L39:
 			if r_s0 >=u r_s2 then
 				goto .L40
 			end
-			// @loc sha256.hydro:294
+			// @loc sha256.hydro:300
 			addr_stack @t0, frame.l1
 			a0 := t0
 			addr_stack @t0, frame.l2
@@ -1507,9 +1458,9 @@ hkdf_expand:
 			a1 := t0
 			a2 := r_s4
 			invoke _hmac
-			// @loc sha256.hydro:295
+			// @loc sha256.hydro:301
 			r_s1 = 0
-			// @loc sha256.hydro:296
+			// @loc sha256.hydro:302
 			.L41:
 			if r_s1 >=u 32 then
 				goto .L42
@@ -1517,22 +1468,22 @@ hkdf_expand:
 			if r_s0 >=u r_s2 then
 				goto .L42
 			end
-			// @loc sha256.hydro:297
+			// @loc sha256.hydro:303
 			addr_stack @t1, frame.l2
 			t0 = mem8[t1 + r_s1]
 			mem8[r_s3 + r_s0] = t0
-			// @loc sha256.hydro:298
+			// @loc sha256.hydro:304
 			r_s1 += 1
-			// @loc sha256.hydro:299
+			// @loc sha256.hydro:305
 			r_s0 += 1
 			goto .L41
 			.L42:
-			// @loc sha256.hydro:301
+			// @loc sha256.hydro:307
 			r_s4 += 1
 			r_s4 = zext8(r_s4)
 			goto .L39
 			.L40:
-			// @loc sha256.hydro:303
+			// @loc sha256.hydro:309
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1541,7 +1492,7 @@ hkdf_expand:
 			a0 := t0
 			a1 = 32
 			invoke _clear
-			// @loc sha256.hydro:304
+			// @loc sha256.hydro:310
 			r0 = 1
 			.L38:
 		end
@@ -1863,13 +1814,13 @@ if_arch x86_64
 			ret
 		end
 
-		// @hydro-local _update_shani ctx *Sha256Ctx sha256.hydro 610 1 2 0 8 7
-		// @hydro-local _update_shani data const*u8 sha256.hydro 610 1 4 0 8 7
-		// @hydro-local _update_shani len usize sha256.hydro 610 1 3 0 8 7
-		// @hydro-local _update_shani used usize sha256.hydro 613 1 1 0 8 6
-		// @hydro-local _update_shani pos usize sha256.hydro 614 1 0 0 8 6
-		// @hydro-local _update_shani count usize sha256.hydro 628 0 0 24 8 2
-		// @loc sha256.hydro:610
+		// @hydro-local _update_shani ctx *Sha256Ctx sha256.hydro 616 1 2 0 8 7
+		// @hydro-local _update_shani data const*u8 sha256.hydro 616 1 4 0 8 7
+		// @hydro-local _update_shani len usize sha256.hydro 616 1 3 0 8 7
+		// @hydro-local _update_shani used usize sha256.hydro 619 1 1 0 8 6
+		// @hydro-local _update_shani pos usize sha256.hydro 620 1 0 0 8 6
+		// @hydro-local _update_shani count usize sha256.hydro 634 0 0 24 8 2
+		// @loc sha256.hydro:616
 		align 4
 	_update_shani:
 		do
@@ -1881,11 +1832,11 @@ if_arch x86_64
 				r_s2 := a0
 				r_s4 := a1
 				r_s3 := a2
-				// @loc sha256.hydro:611
+				// @loc sha256.hydro:617
 				if r_s3 == 0 then
 					goto .L43
 				end
-				// @loc sha256.hydro:612
+				// @loc sha256.hydro:618
 				t0 := r_s2
 				t0 += 32
 				mem64[stack + frame.e0] = t0
@@ -1897,14 +1848,14 @@ if_arch x86_64
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc sha256.hydro:613
+				// @loc sha256.hydro:619
 				t0 = mem32[r_s2 + 40]
 				r_s1 := t0
-				// @loc sha256.hydro:614
+				// @loc sha256.hydro:620
 				r_s0 = 0
-				// @loc sha256.hydro:615
+				// @loc sha256.hydro:621
 				if r_s1 ~= 0 then
-					// @loc sha256.hydro:616
+					// @loc sha256.hydro:622
 					.L44:
 					if r_s1 >=u 64 then
 						goto .L45
@@ -1912,7 +1863,7 @@ if_arch x86_64
 					if r_s0 >=u r_s3 then
 						goto .L45
 					end
-					// @loc sha256.hydro:617
+					// @loc sha256.hydro:623
 					t0 := r_s2
 					t0 += 48
 					mem64[stack + frame.e0] = t0
@@ -1923,15 +1874,15 @@ if_arch x86_64
 					t0 = mem8[r_s4 + r_s0]
 					t1 = mem64[stack + frame.e0]
 					mem8[t1] = t0
-					// @loc sha256.hydro:618
+					// @loc sha256.hydro:624
 					r_s1 += 1
-					// @loc sha256.hydro:619
+					// @loc sha256.hydro:625
 					r_s0 += 1
 					goto .L44
 					.L45:
-					// @loc sha256.hydro:621
+					// @loc sha256.hydro:627
 					if r_s1 == 64 then
-						// @loc sha256.hydro:622
+						// @loc sha256.hydro:628
 						t0 := r_s2
 						mem64[stack + frame.e0] = t0
 						t0 := r_s2
@@ -1954,19 +1905,19 @@ if_arch x86_64
 							invoke _compress_blocks_shani_native
 
 						end
-					// @loc sha256.hydro:625
+					// @loc sha256.hydro:631
 					r_s1 = 0
 					end
 				end
-				// @loc sha256.hydro:628
+				// @loc sha256.hydro:634
 				t0 := r_s3
 				t0 -= r_s0
 				t0 >>= 6
 				mem64[stack + frame.l5] = t0
-				// @loc sha256.hydro:629
+				// @loc sha256.hydro:635
 				t0 = mem64[stack + frame.l5]
 				if t0 ~= 0 then
-					// @loc sha256.hydro:630
+					// @loc sha256.hydro:636
 					t0 := r_s2
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
@@ -1986,17 +1937,17 @@ if_arch x86_64
 						invoke _compress_blocks_shani_native
 
 					end
-				// @loc sha256.hydro:633
+				// @loc sha256.hydro:639
 				t0 = mem64[stack + frame.l5]
 				t0 <<= 6
 				r_s0 += t0
 				end
-				// @loc sha256.hydro:635
+				// @loc sha256.hydro:641
 				.L46:
 				if r_s0 >=u r_s3 then
 					goto .L47
 				end
-				// @loc sha256.hydro:636
+				// @loc sha256.hydro:642
 				t0 := r_s2
 				t0 += 48
 				mem64[stack + frame.e0] = t0
@@ -2007,13 +1958,13 @@ if_arch x86_64
 				t0 = mem8[r_s4 + r_s0]
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc sha256.hydro:637
+				// @loc sha256.hydro:643
 				r_s1 += 1
-				// @loc sha256.hydro:638
+				// @loc sha256.hydro:644
 				r_s0 += 1
 				goto .L46
 				.L47:
-				// @loc sha256.hydro:640
+				// @loc sha256.hydro:646
 				t0 := r_s1
 				mem32[r_s2 + 40] = t0
 				.L43:
@@ -2021,11 +1972,11 @@ if_arch x86_64
 			ret
 		end
 
-	// @hydro-local _hash_shani data const*u8 sha256.hydro 643 1 0 0 8 7
-	// @hydro-local _hash_shani len usize sha256.hydro 643 1 1 0 8 7
-	// @hydro-local _hash_shani out *u8 sha256.hydro 643 1 2 0 8 7
-	// @hydro-local _hash_shani ctx Sha256Ctx sha256.hydro 644 0 0 0 112 2
-	// @loc sha256.hydro:643
+	// @hydro-local _hash_shani data const*u8 sha256.hydro 649 1 0 0 8 7
+	// @hydro-local _hash_shani len usize sha256.hydro 649 1 1 0 8 7
+	// @hydro-local _hash_shani out *u8 sha256.hydro 649 1 2 0 8 7
+	// @hydro-local _hash_shani ctx Sha256Ctx sha256.hydro 650 0 0 0 112 2
+	// @loc sha256.hydro:649
 	align 4
 	_hash_shani:
 		do
@@ -2037,18 +1988,18 @@ if_arch x86_64
 				r_s0 := a0
 				r_s1 := a1
 				r_s2 := a2
-				// @loc sha256.hydro:644
-				// @loc sha256.hydro:645
+				// @loc sha256.hydro:650
+				// @loc sha256.hydro:651
 				addr_stack @t0, frame.l3
 				a0 := t0
 				invoke init
-				// @loc sha256.hydro:646
+				// @loc sha256.hydro:652
 				addr_stack @t0, frame.l3
 				a0 := t0
 				a1 := r_s0
 				a2 := r_s1
 				invoke _update_shani
-				// @loc sha256.hydro:647
+				// @loc sha256.hydro:653
 				addr_stack @t0, frame.l3
 				a0 := t0
 				a1 := r_s2
@@ -2063,5 +2014,5 @@ if_arch x86_64
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/crypto/sha256.hydro ver=1.0.0 blake3=6b0a2c115056adf426c302fc8b0ff0dc172e5e48f3edf1b46a0fec7981c27b81
+// @hydro-input kind=hydro path=std/crypto/sha256.hydro ver=1.0.0 blake3=a3065a85a7ac1a1b150e8aa7831a54f626e5bbed7c6c20bb7f9ad890381b89c0
 // @hydro-provenance-end

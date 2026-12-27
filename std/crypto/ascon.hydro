@@ -89,16 +89,15 @@ end
 function _aead_init_aad(st: *u64, p: *const AsconAeadParams)
 	local key64: *const u64 = p.key as *const u64
 	local nonce64: *const u64 = p.nonce as *const u64
-	local k0: u64 = key64[0]
-	local k1: u64 = key64[1]
+	// Reload key words after permutations so saved registers never spill the raw key.
 	st[0] = IV_AEAD128
-	st[1] = k0
-	st[2] = k1
+	st[1] = key64[0]
+	st[2] = key64[1]
 	st[3] = nonce64[0]
 	st[4] = nonce64[1]
 	_permute(st, 0)
-	st[3] ^= k0
-	st[4] ^= k1
+	st[3] = st[3] ^ key64[0]
+	st[4] = st[4] ^ key64[1]
 
 	local rem: usize = p.aad_len as usize
 	if rem ~= 0 then
@@ -161,15 +160,15 @@ export function aead128_seal(p: *const AsconAeadParams): bool
 	stb[rem] ^= 0x01
 
 	local key64: *const u64 = p.key as *const u64
-	local k0: u64 = key64[0]
-	local k1: u64 = key64[1]
-	st[2] ^= k0
-	st[3] ^= k1
+	st[2] = st[2] ^ key64[0]
+	st[3] = st[3] ^ key64[1]
 	_permute(&st[0], 0)
 
 	local tag64: *u64 = p.tag as *u64
-	tag64[0] = st[3] ^ k0
-	tag64[1] = st[4] ^ k1
+	local tag0 = st[3] ^ key64[0]
+	local tag1 = st[4] ^ key64[1]
+	tag64[0] = tag0
+	tag64[1] = tag1
 
 	ct.memzero((&st[0]) as *u8, 40)
 	return true
@@ -213,15 +212,13 @@ export function aead128_open(p: *const AsconAeadParams): bool
 	stb[rem] ^= 0x01
 
 	local key64: *const u64 = p.key as *const u64
-	local k0: u64 = key64[0]
-	local k1: u64 = key64[1]
-	st[2] ^= k0
-	st[3] ^= k1
+	st[2] = st[2] ^ key64[0]
+	st[3] = st[3] ^ key64[1]
 	_permute(&st[0], 0)
 
 	local ctag64: *u64 = (&ctag[0]) as *u64
-	ctag64[0] = st[3] ^ k0
-	ctag64[1] = st[4] ^ k1
+	ctag64[0] = st[3] ^ key64[0]
+	ctag64[1] = st[4] ^ key64[1]
 
 	local ok: bool = ct.eq(&ctag[0], p.tag as *const u8, TAG_SIZE)
 	ct.memzero((&st[0]) as *u8, 40)
