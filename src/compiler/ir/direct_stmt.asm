@@ -3519,9 +3519,32 @@ _scoped_slice:
 			tmp = mem64[state + sapphire.ST_HANDWRITTEN_PARSE_ENTRIES]
 			tmp += 1
 			mem64[state + sapphire.ST_HANDWRITTEN_PARSE_ENTRIES] = tmp
-			a0 = mem64[machine + ext.EC_FILE]
 			a1 = mem64[item + defs.AstNode.ptr]
 			a2 = mem64[item + defs.AstNode.len]
+			if a2 ~= 0 then
+				tmp = a2
+				tmp -= 1
+				tmp = mem8[a1 + tmp]
+				if tmp ~= 10 then
+					a0 = a2
+					a0 += 1
+					invoke sys.alloc
+					tmp = 0
+					other = mem64[item + defs.AstNode.len]
+					a1 = mem64[item + defs.AstNode.ptr]
+					while tmp <u other do
+						a2 = mem8[a1 + tmp]
+						mem8[r0 + tmp] = a2
+						tmp += 1
+					end
+					a2 = 10
+					mem8[r0 + other] = a2
+					a1 = r0
+					a2 = other
+					a2 += 1
+				end
+			end
+			a0 = mem64[machine + ext.EC_FILE]
 			invoke lexer.lex_source
 			if r0 == 0 then
 				goto .bad
