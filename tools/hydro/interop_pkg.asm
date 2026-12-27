@@ -24,8 +24,11 @@ struct PkgManifest, layout=c
 	entries_head: u64
 	parsed_err:   u64
 	next:         u64
+	entry_ptr:    u64
+	entry_len:    u64
+	entry_line:   u64
 end
-assert PkgManifest.SIZE == 96
+assert PkgManifest.SIZE == 120
 
 struct ImpFrame, layout=c
 	path_ptr: u64
@@ -122,9 +125,11 @@ end
 s_pkg_toml:        byte "sapphire.toml", 0
 s_pkg_sec_pkg:     byte "package", 0
 s_pkg_sec_pkgs:    byte "packages", 0
+s_pkg_k_entry:     byte "entry", 0
 s_pkg_k_hydro:     byte "hydro", 0
 s_pkg_k_sapphire:  byte "sapphire", 0
 s_pkg_k_std:       byte "std", 0
+s_pkg_err_mixed:   byte "cannot mix [package] entry with legacy sapphire/hydro keys", 0
 s_pkg_asm_ext:     byte ".asm", 0
 s_pkg_chain_pfx:   byte " (import chain: ", 0
 s_pkg_chain_arr:   byte " -> ", 0
@@ -760,12 +765,86 @@ pkg_parse_manifest:
 			mem64[stack + frame.vlen] = r1
 
 			if s_sec == 1 then
-				// [package] section
+				// [package] section: entry (authoritative) or legacy hydro / sapphire
+				a0 = mem64[stack + frame.kptr]
+				a1 = mem64[stack + frame.klen]
+				addr.near @a2, s_pkg_k_entry
+				invoke hsys.streq_cstr
+				if r0 ~= 0 then
+					t0 = mem64[s_man + PkgManifest.entry_ptr]
+					if t0 ~= 0 then
+						t0 = 1
+						mem64[s_man + PkgManifest.parsed_err] = t0
+						a0 = mem64[stack + frame.pptr]
+						a1 = mem64[stack + frame.plen]
+						a2 = mem64[stack + frame.lno]
+						addr.near @a3, s_pkg_err_dup_k
+						invoke pkg_diag_manifest
+						goto .next_line
+					end
+					t0 = mem64[s_man + PkgManifest.hydro_ptr]
+					t1 = mem64[s_man + PkgManifest.sapphire_ptr]
+					t0 |= t1
+					if t0 ~= 0 then
+						t0 = 1
+						mem64[s_man + PkgManifest.parsed_err] = t0
+						a0 = mem64[stack + frame.pptr]
+						a1 = mem64[stack + frame.plen]
+						a2 = mem64[stack + frame.lno]
+						addr.near @a3, s_pkg_err_mixed
+						invoke pkg_diag_manifest
+						goto .next_line
+					end
+					a0 = mem64[stack + frame.vptr]
+					t0 = mem8[a0]
+					if t0 == '/' then
+						t0 = 1
+						mem64[s_man + PkgManifest.parsed_err] = t0
+						a0 = mem64[stack + frame.pptr]
+						a1 = mem64[stack + frame.plen]
+						a2 = mem64[stack + frame.lno]
+						addr.near @a3, s_pkg_err_abs
+						invoke pkg_diag_manifest
+						goto .next_line
+					end
+					a0 = mem64[stack + frame.vptr]
+					a1 = mem64[stack + frame.vlen]
+					invoke pkg_has_dotdot
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[s_man + PkgManifest.parsed_err] = t0
+						a0 = mem64[stack + frame.pptr]
+						a1 = mem64[stack + frame.plen]
+						a2 = mem64[stack + frame.lno]
+						addr.near @a3, s_pkg_err_dotdot
+						invoke pkg_diag_manifest
+						goto .next_line
+					end
+					t0 = mem64[stack + frame.vptr]
+					mem64[s_man + PkgManifest.entry_ptr] = t0
+					t0 = mem64[stack + frame.vlen]
+					mem64[s_man + PkgManifest.entry_len] = t0
+					t0 = mem64[stack + frame.lno]
+					mem64[s_man + PkgManifest.entry_line] = t0
+					goto .next_line
+				end
+
 				a0 = mem64[stack + frame.kptr]
 				a1 = mem64[stack + frame.klen]
 				addr.near @a2, s_pkg_k_hydro
 				invoke hsys.streq_cstr
 				if r0 ~= 0 then
+					t0 = mem64[s_man + PkgManifest.entry_ptr]
+					if t0 ~= 0 then
+						t0 = 1
+						mem64[s_man + PkgManifest.parsed_err] = t0
+						a0 = mem64[stack + frame.pptr]
+						a1 = mem64[stack + frame.plen]
+						a2 = mem64[stack + frame.lno]
+						addr.near @a3, s_pkg_err_mixed
+						invoke pkg_diag_manifest
+						goto .next_line
+					end
 					t0 = mem64[s_man + PkgManifest.hydro_ptr]
 					if t0 ~= 0 then
 						t0 = 1
@@ -816,6 +895,17 @@ pkg_parse_manifest:
 				addr.near @a2, s_pkg_k_sapphire
 				invoke hsys.streq_cstr
 				if r0 ~= 0 then
+					t0 = mem64[s_man + PkgManifest.entry_ptr]
+					if t0 ~= 0 then
+						t0 = 1
+						mem64[s_man + PkgManifest.parsed_err] = t0
+						a0 = mem64[stack + frame.pptr]
+						a1 = mem64[stack + frame.plen]
+						a2 = mem64[stack + frame.lno]
+						addr.near @a3, s_pkg_err_mixed
+						invoke pkg_diag_manifest
+						goto .next_line
+					end
 					t0 = mem64[s_man + PkgManifest.sapphire_ptr]
 					if t0 ~= 0 then
 						t0 = 1
@@ -1503,7 +1593,12 @@ resolve_pkg_import:
 					r1 = 0
 					goto .ret
 				end
-				t0 = mem64[s_man + PkgManifest.hydro_ptr]
+				t0 = mem64[s_man + PkgManifest.entry_ptr]
+				t1 = mem64[s_man + PkgManifest.entry_len]
+				if t0 == 0 then
+					t0 = mem64[s_man + PkgManifest.hydro_ptr]
+					t1 = mem64[s_man + PkgManifest.hydro_len]
+				end
 				if t0 == 0 then
 					addr_stack @a0, frame.ebuf
 					a1 = 0
@@ -1550,7 +1645,6 @@ resolve_pkg_import:
 				end
 
 				t0 = mem64[s_ent + PkgEntry.dir_len]
-				t1 = mem64[s_man + PkgManifest.hydro_len]
 				t0 += t1
 				if t0 >u defs.IMPORT_PATH_BYTES - 2 then
 					goto .too_long
@@ -1569,8 +1663,12 @@ resolve_pkg_import:
 					end
 					a0 := r0
 				end
-				a1 = mem64[s_man + PkgManifest.hydro_ptr]
-				a2 = mem64[s_man + PkgManifest.hydro_len]
+				a1 = mem64[s_man + PkgManifest.entry_ptr]
+				a2 = mem64[s_man + PkgManifest.entry_len]
+				if a1 == 0 then
+					a1 = mem64[s_man + PkgManifest.hydro_ptr]
+					a2 = mem64[s_man + PkgManifest.hydro_len]
+				end
 				invoke interop.copy_bytes
 				t0 = 0
 				mem8[r0] = t0
@@ -1609,8 +1707,12 @@ resolve_pkg_import:
 				addr_stack @a0, frame.ebuf
 				a1 = mem64[stack + frame.epos]
 				a2 = 760
-				a3 = mem64[s_man + PkgManifest.hydro_ptr]
-				a4 = mem64[s_man + PkgManifest.hydro_len]
+				a3 = mem64[s_man + PkgManifest.entry_ptr]
+				a4 = mem64[s_man + PkgManifest.entry_len]
+				if a3 == 0 then
+					a3 = mem64[s_man + PkgManifest.hydro_ptr]
+					a4 = mem64[s_man + PkgManifest.hydro_len]
+				end
 				invoke interop.buf_app_slice
 				mem64[stack + frame.epos] = r0
 				addr_stack @a0, frame.ebuf
