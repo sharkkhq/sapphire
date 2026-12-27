@@ -117,15 +117,17 @@ PERM_W = 2
 PERM_X = 4
 PERM_P = 8
 // hydro: enum NameKind: u32
-NameKind__UNKNOWN = 0
-NameKind__FILE = 1
-NameKind__HEAP = 2
-NameKind__STACK = 3
-NameKind__PRIVATE = 4
-NameKind__MAPPED = 5
-NameKind__IMAGE = 6
-NameKind__RESERVED = 7
-NameKind__FREE = 8
+enum NameKind
+	UNKNOWN = 0
+	FILE = 1
+	HEAP = 2
+	STACK = 3
+	PRIVATE = 4
+	MAPPED = 5
+	IMAGE = 6
+	RESERVED = 7
+	FREE = 8
+end
 // hydro: end
 
 if_arch x86

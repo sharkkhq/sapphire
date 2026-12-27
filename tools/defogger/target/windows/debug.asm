@@ -8501,7 +8501,7 @@ _hstr_5892:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=win64_x64
-// @hydro-input kind=asm path=allocation.asm ver=1.0.0 blake3=5bfe25dd2229668021e5cae10b898f17af88cc7720cd1ba388ec3faa42d631ad
+// @hydro-input kind=asm path=allocation.asm ver=1.0.0 blake3=ee9cc50bebf2479a88dba38432d2269924f22be2ee9cd05ff47c9450d49c4edb
 // @hydro-input kind=hydro path=debug.hydro ver=1.0.0 blake3=d470cb192b279dfacb93965ed9820f8019a85e199347cc65d20576dcf6e1248d
 // @hydro-input kind=asm path=debug_abi.asm ver=1.0.0 blake3=71690426268118372b340a43c0c871c9b23fc36061df3f034f9cf8ebd0283fb6
 // @hydro-input kind=asm path=maps.asm ver=1.0.0 blake3=4621943dc9d33792d1c9c7dd6fff76f999c0caefa0ed090920e0a344d8c9c384
@@ -8509,7 +8509,7 @@ end
 // @hydro-input kind=asm path=service.asm ver=1.0.0 blake3=27445c77b5ac14ccb7e7def810de6ab24b38b1a2fb46dc61d7574c498ea0696d
 // @hydro-input kind=asm path=session.asm ver=1.0.0 blake3=5741e0012d84f86aebb3f0ad6dbe543b34f6cd866107b83d8b336ac2e5810941
 // @hydro-input kind=asm path=std/abi/win32.asm ver=1.0.0 blake3=1da6eda44ad7dd6a83c498b1029161272215ba922eadfc58dff2587a392791c4
-// @hydro-input kind=asm path=std/ds/hashmap.asm ver=1.0.0 blake3=ed55c5e2ba3cd88b951a3a614273242571f9a71fb04e1452e420bf277faf70bc
+// @hydro-input kind=asm path=std/ds/hashmap.asm ver=1.0.0 blake3=9a3d8b476071c0d9da66eeb8d6bda4e5a1066182de217e0d86883a780cd21e4d
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
 // @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=85711121b5030d24f11e0bc01e91816028187719552617c36f53faa55a991ecc
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=496bb7fc02c73f1717fc1b6e18d39cc1fb57105c1972120ca3d252fefa037eaf

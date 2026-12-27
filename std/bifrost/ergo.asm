@@ -332,10 +332,10 @@ alias ui_flush                      = ui.flush
 
 // ---- Zero-Byte Re-Exports: HDR Post-Processing, Shadow Maps & GPU/CPU Culler ----
 alias TonemapMode                   = post.TonemapMode
-alias TonemapMode__ACES             = post.TonemapMode__ACES
-alias TonemapMode__AGX              = post.TonemapMode__AGX
-alias TonemapMode__AGX_PUNCHY       = post.TonemapMode__AGX_PUNCHY
-alias TonemapMode__KHRONOS_PBR_NEUTRAL = post.TonemapMode__KHRONOS_PBR_NEUTRAL
+TonemapMode__ACES             = post.TonemapMode.ACES
+TonemapMode__AGX              = post.TonemapMode.AGX
+TonemapMode__AGX_PUNCHY       = post.TonemapMode.AGX_PUNCHY
+TonemapMode__KHRONOS_PBR_NEUTRAL = post.TonemapMode.KHRONOS_PBR_NEUTRAL
 alias POST_UBO_STRIDE               = post.POST_UBO_STRIDE
 alias POST_TEX_TBL_STRIDE           = post.POST_TEX_TBL_STRIDE
 alias POST_TEX_TBL_SLOTS            = post.POST_TEX_TBL_SLOTS

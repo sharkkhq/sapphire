@@ -33553,7 +33553,7 @@ contract _hydro_cb_279
 				// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 				// @hydro-input kind=asm path=std/storage/atomic_file.asm ver=1.0.0 blake3=261b2cc27edd8ac617faae23918719509a4c39ba21bce51ebf50834dca32ce88
 				// @hydro-input kind=asm path=stdio.asm ver=1.0.0 blake3=5cee1b28161a1b400ecc9c59f8c86e5416a030421530d0cde73c6b68163d4169
-				// @hydro-input kind=asm path=tools/defogger/memory.asm ver=1.0.0 blake3=2d998ae9289584e4b2a9002efb82e028b38a8111046b6552e12c9619e3a6944b
+				// @hydro-input kind=asm path=tools/defogger/memory.asm ver=1.0.0 blake3=aa72cabd991dbb5c0f676a3e4911bf4006c5dda4ca64134a90bef9a81bce565c
 				// @hydro-input kind=asm path=types_dec.asm ver=1.0.0 blake3=224330221899db5bb7326204497f5cc96ac279afeb58aafa59b084526b38bf7c
 				// @hydro-input kind=asm path=view.asm ver=1.0.0 blake3=02e1e085074c37fb61e950b2807612e538e4b382984cd205bfab5cbf56dbaa08
 				// @hydro-provenance-end
