@@ -1,0 +1,1198 @@
+// std/gpu/cpu/a64_neon.hydro — Layer 1: Native AArch64 NEON 4-Wide AOT CPU SIMD Shader Lowerer
+// Lowers portable ShaderIr (all 92 opcodes 0..91: CS/VS/FS, 2x2 quad ddx/ddy, structured CF,
+// bilinear sample2d, LDS, atomics, FP16, UNORM4x8, BDA, discard) into standalone PIC AArch64
+// NEON machine code (`fn(ctx: *CpuWaveCtx)` in x0). Zero W^X, zero relocations, pin-safe
+// (never touches x18 or x28). Host-portable across all 6 ABIs (can cross-compile from x86-64!).
+
+module_version 1, 0, 0
+
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/cpu/abi.asm" as cabi
+
+export const CF_MAX: u32 = 32
+
+// Stack frame inside emitted AArch64 shader:
+//   [sp +   0.. 79]: saved x29, x30, x19..x26 (80 bytes; x25=uniforms, x26=bary_vals)
+//   [sp +  80.. 95]: lane bitmask vector {1, 2, 4, 8} (16 bytes)
+//   [sp +  96..127]: scratch area for uv_tmp / rgba_tmp / cn_tmp (32 bytes)
+//   [sp + 96..143]:  48B scratch (u, v, du_dx, dv_dx, du_dy, dv_dy, out_rgba[4])
+//   [sp + 144..655]: CF stack (32 levels x 16 bytes: [saved_mask, else_mask])
+// Total frame = 672 bytes (16-byte aligned).
+// Promoted virtual registers: shader v0..v15 live directly in caller-saved NEON v16..v31!
+export const A64_FRAME_SZ: u32 = 672
+export const A64_OFF_BITS: u32 = 80
+export const A64_OFF_SCR: u32 = 96
+export const A64_OFF_CF: u32 = 144
+
+// Lowerer context (56 bytes)
+export struct NeonCtx
+	out_buf: u64 // +0
+	pos: u64 // +8  byte offset (multiple of 4)
+	cap: u64 // +16 byte capacity
+	ovf: u32 // +24
+	cf_depth: u32 // +28 current static CF nesting depth
+	max_vreg: u32 // +32
+	stage: u32 // +36
+	cf_stk_ptr: u64 // +40 ptr to CfSlot[CF_MAX] on stack
+	cf_sp: u32 // +48
+	max_mrt: u32 // +52 highest MRT index declared via SH_OP_FS_OUT
+end
+
+export struct CfSlot
+	kind: u32 // 0: if, 1: else, 2: loop header, 3: loop with exit patch
+	patch_off: u32 // byte offset of cbz / b instruction to patch
+	hdr_off: u32 // loop header byte offset (for WHILE)
+	_pad0: u32
+end
+
+region text, align=16
+
+// Keep the bounds check shared across the opcode table.
+noinline function _word(state: *NeonCtx, value: u32)
+	if state.cap - state.pos < 4 then state.ovf = 1; return end
+	local dest = (state.out_buf + state.pos) as *u32
+	dest.* = value
+	state.pos = state.pos + 4
+end
+
+function _branch_words(offset: u32, target: u32): u32
+	ensures (result << 2) == ((target - offset) & 0xfffffffc)
+	return (target - offset) >> 2
+end
+
+function _patch_cbz(state: *NeonCtx, offset: u32, target: u32)
+	if state.ovf ~= 0 or (offset as u64) + 4 > state.pos then state.ovf = 1; return end
+	local word = (state.out_buf + (offset as u64)) as *u32
+	word.* = word.* | ((_branch_words(offset, target) & 0x7ffff) << 5)
+end
+
+function _patch_b(state: *NeonCtx, offset: u32, target: u32)
+	if state.ovf ~= 0 or (offset as u64) + 4 > state.pos then state.ovf = 1; return end
+	local word = (state.out_buf + (offset as u64)) as *u32
+	word.* = word.* | (_branch_words(offset, target) & 0x3ffffff)
+end
+
+function _move(state: *NeonCtx, target: u32, value: u32)
+	local bits: u32 = 0
+	local literal: u32 = 0
+	local wd: u32 = 0
+	wd = target
+	literal = value
+	// movz wd, #(imm & 0xFFFF)
+	_word(state, ((0x52800000 | ((literal & 0xFFFF) << 5)) | wd))
+	bits = literal >> 16
+	if bits ~= 0 then
+		// movk wd, #(imm >> 16), lsl #16
+		_word(state, ((0x72A00000 | (bits << 5)) | wd))
+	end
+end
+
+function _load(state: *NeonCtx, target: u32, index: u32)
+	local field: u32 = 0
+	local encoding: u32 = 0
+	local operand: u32 = 0
+	encoding = target
+	operand = index & 0xFFF
+	if operand < 16 then
+		field = operand + 16
+		if field ~= encoding then
+			encoding = (((field << 16) | (field << 5)) | 0x4EA01C00) | encoding
+			_word(state, encoding)
+		end
+	else
+		_word(state, (((0x3DC00000 | (20 << 5)) | (operand << 10)) | encoding))
+	end
+end
+
+function _store(state: *NeonCtx, source: u32, index: u32)
+	local bits: u32 = 0
+	local field: u32 = 0
+	local reg: u32 = 0
+	local vs: u32 = 0
+	vs = source
+	reg = index & 0xFFF
+	bits = state.cf_depth
+	if reg < 16 then
+		if bits == 0 then
+			// Direct register move into v{16+idx}
+			field = reg + 16
+			if vs ~= field then
+				_word(state, ((0x4EA01C00 | ((vs << 16) | (vs << 5))) | field))
+			end
+		else
+			// Predicated in-register blend (0 memory loads/stores!):
+			// orr v5.16b, v4.16b, v4.16b; bsl v5.16b, v{vs}.16b, v{16+idx}.16b; orr v{16+idx}.16b, v5.16b, v5.16b
+			_word(state, 0x4EA41C85)
+			bits = (reg + 16) << 16
+			_word(state, (((0x6E601C00 | 5) | bits) | (vs << 5)))
+			_word(state, ((0x4EA01C00 | (5 << 16) | (5 << 5)) | (reg + 16)))
+		end
+	elseif bits == 0 then
+		_word(state, (((0x3D800000 | (20 << 5)) | (reg << 10)) | vs))
+	else
+		// ldr q3, [x20, #idx*16]
+		_load(state, 3, reg)
+		// orr v5.16b, v4.16b, v4.16b (mov v5, v4)
+		_word(state, 0x4EA41C85)
+		// bsl v5.16b, v{vs}.16b, v3.16b
+		_word(state, ((0x6E601C00 | (3 << 16) | 5) | (vs << 5)))
+		// str q5, [x20, #idx*16]
+		_word(state, ((0x3D800000 | (20 << 5) | 5) | (reg << 10)))
+	end
+end
+
+noinline function _emit_spill_one(state: *NeonCtx, index: u32)
+	local encoding: u32 = 0
+	encoding = index
+	if encoding < 16 then
+		_word(state, (((0x3D800000 | (20 << 5)) | (encoding << 10)) | (encoding + 16)))
+	end
+end
+
+function _emit_spill_all16(state: *NeonCtx)
+	local i: u32 = 0
+	while i < 16 do
+		_word(state, (((0x3D800000 | (20 << 5)) | (i << 10)) | (i + 16)))
+		i = i + 1
+	end
+end
+
+function _emit_reload_all16(state: *NeonCtx)
+	local i: u32 = 0
+	while i < 16 do
+		_word(state, (((0x3DC00000 | (20 << 5)) | (i << 10)) | (i + 16)))
+		i = i + 1
+	end
+end
+
+function _broadcast(state: *NeonCtx, target: u32, value: u32)
+	_move(state, 9, value)
+	_word(state, ((0x4E040C00 | (9 << 5)) | target))
+end
+
+function _emit_sync_v4(state: *NeonCtx)
+	// ldr q6, [sp, #A64_OFF_BITS]
+	_word(state, (0x3DC00000 | ((A64_OFF_BITS >> 4) << 10) | (31 << 5) | 6))
+	// dup v4.4s, w21
+	_word(state, 0x4E040EA4)
+	// cmtst v4.4s, v4.4s, v6.4s
+	_word(state, 0x4EA68C84)
+end
+
+function _emit_cmp_v0(state: *NeonCtx, predicate: u32)
+	local encoding: u32 = 0
+	local comparison: u32 = 0
+	local compare_type: u32 = 0
+	encoding = predicate
+	comparison = encoding
+	comparison = comparison & 0xFF
+	compare_type = encoding
+	compare_type = compare_type >> 8
+	compare_type = compare_type & 0xFF
+	if compare_type == shir.SH_CMPTYPE_F32 then
+		if comparison == shir.SH_CMP_LT then
+			// fcmgt v0.4s, v1.4s, v0.4s
+			_word(state, 0x6EA0E420)
+		elseif comparison == shir.SH_CMP_LE then
+			// fcmge v0.4s, v1.4s, v0.4s
+			_word(state, 0x6E20E420)
+		elseif comparison == shir.SH_CMP_GT then
+			// fcmgt v0.4s, v0.4s, v1.4s
+			_word(state, 0x6EA1E400)
+		elseif comparison == shir.SH_CMP_GE then
+			// fcmge v0.4s, v0.4s, v1.4s
+			_word(state, 0x6E21E400)
+		elseif comparison == shir.SH_CMP_EQ then
+			// fcmeq v0.4s, v0.4s, v1.4s
+			_word(state, 0x4E21E400)
+		else
+			// fcmeq + not
+			_word(state, 0x4E21E400)
+			_word(state, 0x6E205800)
+		end
+	elseif compare_type == shir.SH_CMPTYPE_S32 then
+		if comparison == shir.SH_CMP_LT then
+			_word(state, 0x4EA03420)
+		elseif comparison == shir.SH_CMP_LE then
+			_word(state, 0x4EA03C20)
+		elseif comparison == shir.SH_CMP_GT then
+			_word(state, 0x4EA13400)
+		elseif comparison == shir.SH_CMP_GE then
+			_word(state, 0x4EA13C00)
+		elseif comparison == shir.SH_CMP_EQ then
+			_word(state, 0x6EA18C00)
+		else
+			_word(state, 0x6EA18C00)
+			_word(state, 0x6E205800)
+		end
+	else
+		// U32
+		if comparison == shir.SH_CMP_LT then
+			_word(state, 0x6EA03420)
+		elseif comparison == shir.SH_CMP_LE then
+			_word(state, 0x6EA03C20)
+		elseif comparison == shir.SH_CMP_GT then
+			_word(state, 0x6EA13400)
+		elseif comparison == shir.SH_CMP_GE then
+			_word(state, 0x6EA13C00)
+		elseif comparison == shir.SH_CMP_EQ then
+			_word(state, 0x6EA18C00)
+		else
+			_word(state, 0x6EA18C00)
+			_word(state, 0x6E205800)
+		end
+	end
+end
+
+function _emit_helper1_v0(state: *NeonCtx, offset: u32)
+	local bits: u32 = 0
+	local helper: u32 = 0
+	local lane: u32 = 0
+	helper = offset
+	// str q0, [sp, #A64_OFF_SCR]
+	_word(state, (0x3D800000 | ((A64_OFF_SCR >> 4) << 10) | (31 << 5) | 0))
+	// Preserve promoted v16..v31 across scalar math helper blr calls
+	_emit_spill_all16(state)
+	// Unrolled 4-lane call (0 branches, 4x ldr + blr + str!)
+	lane = 0
+	while lane < 4 do
+		// ldr w0, [sp, #A64_OFF_SCR + lane*4]
+		_word(state, ((0xB9400000 | (31 << 5) | 0) | (((A64_OFF_SCR + lane * 4) >> 2) << 10)))
+		// ldr x9, [x23, #hoff]
+		_word(state, ((0xF9400000 | (23 << 5) | 9) | ((helper >> 3) << 10)))
+		// blr x9
+		_word(state, 0xD63F0120)
+		// str w0, [sp, #A64_OFF_SCR + lane*4]
+		_word(state, ((0xB9000000 | (31 << 5) | 0) | (((A64_OFF_SCR + lane * 4) >> 2) << 10)))
+		lane = lane + 1
+	end
+	// Restore promoted v16..v31 & load result into v0
+	_emit_reload_all16(state)
+	// ldr q0, [sp, #A64_OFF_SCR]
+	_word(state, (0x3DC00000 | ((A64_OFF_SCR >> 4) << 10) | (31 << 5) | 0))
+	// Restore v4 lane mask if inside CF
+	if state.cf_depth ~= 0 then
+		_emit_sync_v4(state)
+	end
+end
+
+function _gather(state: *NeonCtx, offsets: u32, dst: u32)
+	local lane: u32 = 0
+	while lane < 4 do
+		// tbz x21, #lane, +8 insns (skip if inactive)
+		_word(state, ((0x36000000 | (8 << 5) | 21) | (lane << 19)))
+		// ldr w11, [x20, #(s1*16 + lane*4)]
+		_word(state, ((0xB9400000 | (20 << 5) | 11) | (((offsets << 2) + lane) << 10)))
+		// and w11, w11, #~3 (bic #3 -> and #0xfffffffc: immr=0, imms=29 -> 0x121E756B)
+		// and w11, w11, #0xfffffffc
+		_word(state, 0x121E756B)
+		// add x12, x11, #4; cmp x12, x10; b.hi +3
+		_word(state, 0x9100116C)
+		_word(state, 0xEB0A019F)
+		// b.hi +3 insns
+		_word(state, 0x54000068)
+		// ldr w12, [x9, x11]
+		_word(state, 0xB86B692C)
+		// ins v0.s[lane], w12
+		_word(state, ((0x4E041C00 | (12 << 5) | 0) | (lane << 19)))
+		lane = lane + 1
+	end
+	_store(state, 0, dst)
+end
+
+function _scatter(state: *NeonCtx, offsets: u32, values: u32)
+	local lane: u32 = 0
+	while lane < 4 do
+		// tbz x21, #lane, +8 insns
+		_word(state, ((0x36000000 | (8 << 5) | 21) | (lane << 19)))
+		// ldr w11, [x20, #(s0*16 + lane*4)]
+		_word(state, ((0xB9400000 | (20 << 5) | 11) | (((offsets << 2) + lane) << 10)))
+		// and w11, w11, #0xfffffffc
+		_word(state, 0x121E756B)
+		// add x12, x11, #4; cmp x12, x10; b.hi +3
+		_word(state, 0x9100116C)
+		_word(state, 0xEB0A019F)
+		_word(state, 0x54000068)
+		// ldr w12, [x20, #(s1*16 + lane*4)]
+		_word(state, ((0xB9400000 | (20 << 5) | 12) | (((values << 2) + lane) << 10)))
+		// str w12, [x9, x11]
+		_word(state, 0xB82B692C)
+		lane = lane + 1
+	end
+end
+
+function _gradient(state: *NeonCtx, source: u32, delta: u32, output: u32)
+	_word(state, 0xBD400280 | (((source << 2) + delta) << 10))
+	_word(state, 0xBD400281 | (source << 12))
+	_word(state, 0x1E213800) // fsub s0, s0, s1
+	_word(state, 0xBD0003E0 | (((A64_OFF_SCR + output) >> 2) << 10))
+end
+
+function _restore_mask(state: *NeonCtx, offset: u32)
+	_patch_cbz(state, offset, (state.pos as u32))
+	// Pop saved_mask: sub x24, x24, #16; ldr x21, [x24, #0]; and x21, x21, x22
+	_word(state, 0xD1004318)
+	_word(state, 0xF9400315)
+	_word(state, 0x8A1602B5)
+	local bits = state.cf_depth
+	if bits > 0 then
+		bits = bits - 1
+		state.cf_depth = bits
+	end
+	if bits ~= 0 then
+		_emit_sync_v4(state)
+	end
+end
+
+export function lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *shir.ShaderArtifact): i32
+	if (ir as u64) == 0 or (out_buf as u64) == 0 or ir.ops == 0 then return -1 end
+	local ops = ir.ops as *const shir.ShaderIrOp
+	local branches: [CF_MAX]CfSlot
+	local branch: *CfSlot
+	local storage: NeonCtx
+	local state = &storage
+	state.out_buf = out_buf as u64
+	state.cap = out_cap
+	state.pos = 0
+	state.ovf = 0
+	state.cf_depth = 0
+	state.cf_sp = 0
+	state.cf_stk_ptr = &branches[0] as u64
+	state.max_vreg = 0
+	state.stage = ir.num_bufs >> 8
+	state.max_mrt = 0
+	local bits: u32 = 0
+	local field: u32 = 0
+	local encoding: u32 = 0
+	local operand: u32 = 0
+	local third: u32 = 0
+	local lane: u32 = 0
+	// sub sp, sp, #A64_FRAME_SZ
+	_word(state, (0xD10003FF | (A64_FRAME_SZ << 10)))
+	// stp x29, x30, [sp, #0]
+	_word(state, 0xA9007BFD)
+	// stp x19, x20, [sp, #16]
+	_word(state, 0xA90153F3)
+	// stp x21, x22, [sp, #32]
+	_word(state, 0xA9025BF5)
+	// stp x23, x24, [sp, #48]
+	_word(state, 0xA90363F7)
+	// stp x25, x26, [sp, #64]
+	_word(state, 0xA9046BF9)
+	// mov x19, x0 (CpuWaveCtx*)
+	_word(state, 0xAA0003F3)
+	// ldr x20, [x19, #CpuWaveCtx.vregs]
+	_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, vregs) as u32) >> 3) << 10) | (19 << 5) | 20))
+	// ldr x21, [x19, #CpuWaveCtx.exec_mask]
+	_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, exec_mask) as u32) >> 3) << 10) | (19 << 5) | 21))
+	// ldr x22, [x19, #CpuWaveCtx.alive_mask]
+	_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, alive_mask) as u32) >> 3) << 10) | (19 << 5) | 22))
+	// ldr x23, [x19, #CpuWaveCtx.helpers]
+	_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, helpers) as u32) >> 3) << 10) | (19 << 5) | 23))
+	// ldr x25, [x19, #CpuWaveCtx.uniforms] (cached ONCE!)
+	_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, uniforms) as u32) >> 3) << 10) | (19 << 5) | 25))
+	// ldr x26, [x19, #CpuWaveCtx.bary_vals] (cached ONCE!)
+	_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, bary_vals) as u32) >> 3) << 10) | (19 << 5) | 26))
+	// Zero-init promoted v16..v31 (0-cycle rename on ARM64; guarantees deterministic masked CF writes!)
+	bits = 16
+	while bits < 32 do
+		// eor v{r}.16b, v{r}.16b, v{r}.16b
+		lane = bits
+		_word(state, ((((bits << 5) | (bits << 16)) | bits) | 0x6E201C00))
+		bits = lane + 1
+	end
+	// add x24, sp, #A64_OFF_CF (runtime CF stack pointer)
+	_word(state, (0x910003E0 | (A64_OFF_CF << 10) | 24))
+	// Store lane bitmask constants {1, 2, 4, 8} at [sp, #A64_OFF_BITS]
+	_word(state, 0x52800029)
+	_word(state, (0xB9000000 | ((A64_OFF_BITS >> 2) << 10) | (31 << 5) | 9))
+	_word(state, 0x52800049)
+	_word(state, (0xB9000000 | (((A64_OFF_BITS + 4) >> 2) << 10) | (31 << 5) | 9))
+	_word(state, 0x52800089)
+	_word(state, (0xB9000000 | (((A64_OFF_BITS + 8) >> 2) << 10) | (31 << 5) | 9))
+	_word(state, 0x52800109)
+	_word(state, (0xB9000000 | (((A64_OFF_BITS + 12) >> 2) << 10) | (31 << 5) | 9))
+	local index: u64 = 0
+	while index < ir.count do
+		local item = &ops[index]
+		index = index + 1
+		local op = item.op as u32
+		local dst = item.dst as u32
+		local src0 = item.src0 as u32
+		local src1 = item.src1 as u32
+		local immediate = item.imm32
+		if dst < 128 and dst > state.max_vreg then
+			state.max_vreg = dst
+		end
+		if op == shir.SH_OP_END then
+			break
+		end
+		match op
+
+			when shir.SH_OP_SHARED_BYTES, shir.SH_OP_VS_EXPORT_PRIM_ID then continue
+
+			when shir.SH_OP_FS_OUT then
+				bits = dst
+				field = state.max_mrt
+				if bits > field then
+					state.max_mrt = bits
+				end
+
+			when shir.SH_OP_BARRIER then
+				// Spill promoted v16..v31 around barrier callback
+				_emit_spill_all16(state)
+				// ldr x9, [x23, #fn_barrier]; cbz x9, +8; mov x0, x19; blr x9
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuShaderHelpers, fn_barrier) as u32) >> 3) << 10) | (23 << 5) | 9))
+				_word(state, 0xB4000069)
+				_word(state, 0xAA1303E0)
+				_word(state, 0xD63F0120)
+				_emit_reload_all16(state)
+				if state.cf_depth ~= 0 then
+					_emit_sync_v4(state)
+				end
+
+			when shir.SH_OP_DISCARD then
+				// bic x22, x22, x21; mov x21, #0
+				_word(state, 0x8A3502D6)
+				_word(state, 0xD2800015)
+				if state.cf_depth ~= 0 then
+					_emit_sync_v4(state)
+				end
+
+			when shir.SH_OP_MOV_IMM then
+				bits = state.cf_depth
+				field = dst
+				if bits == 0 then
+					if field < 16 then
+						_broadcast(state, (field + 16), immediate)
+						continue
+					end
+				end
+				_broadcast(state, 0, immediate)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_MOV_REG then
+				bits = state.cf_depth
+				if bits == 0 then
+					encoding = dst
+					operand = src0
+					if encoding < 16 then
+						_load(state, (encoding + 16), operand)
+						continue
+					end
+				end
+				_load(state, 0, src0)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_MOV_UNIFORM, shir.SH_OP_LOAD_PC_U32 then
+				// Cached x25 = ctx->uniforms -> 2 insns total: ldr w10, [x25, #slot*4]; dup v{vd}.4s, w10
+				if op == shir.SH_OP_LOAD_PC_U32 then
+					bits = immediate
+				else
+					bits = src0
+				end
+				_word(state, ((0xB9400000 | (25 << 5) | 10) | ((bits & 63) << 10)))
+				bits = state.cf_depth
+				field = dst
+				if bits == 0 then
+					if field < 16 then
+						_word(state, ((0x4E040C00 | (10 << 5)) | (field + 16)))
+						continue
+					end
+				end
+				_word(state, 0x4E040D40)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_MOV_SYS then
+				// ldr x9, [x19, #sys_vals]; ldr q{vd}, [x9, #sys_id*16]
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, sys_vals) as u32) >> 3) << 10) | (19 << 5) | 9))
+				bits = (src0 & 31) << 10
+				operand = state.cf_depth
+				field = dst
+				if operand == 0 then
+					if field < 16 then
+						_word(state, (((0x3DC00000 | (9 << 5)) | bits) | (field + 16)))
+						continue
+					end
+				end
+				_word(state, ((0x3DC00000 | (9 << 5) | 0) | bits))
+				_store(state, 0, dst)
+
+			when shir.SH_OP_BARY_F then
+				// Cached x26 = ctx->bary_vals -> 1 SINGLE INSN: ldr q{16+dst}, [x26, #slot*16]
+				bits = (src0 & 15) << 10
+				operand = state.cf_depth
+				field = dst
+				if operand == 0 then
+					if field < 16 then
+						_word(state, (((0x3DC00000 | (26 << 5)) | bits) | (field + 16)))
+						continue
+					end
+				end
+				_word(state, ((0x3DC00000 | (26 << 5) | 0) | bits))
+				_store(state, 0, dst)
+
+			when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX then
+				// Choose hardware regs: direct v16..v31 if <16 (0 copies!), else load into v0/v1
+				operand = src0
+				if operand < 16 then
+					operand = operand + 16
+				else
+					_load(state, 0, operand)
+					operand = 0
+				end
+				lane = operand
+				operand = src1
+				if operand < 16 then
+					operand = operand + 16
+				else
+					_load(state, 1, operand)
+					operand = 1
+				end
+				// rm in a2, rd = (cf==0 && dst<16) ? (16+dst) : 0
+				bits = state.cf_depth
+				field = dst
+				third = 0
+				if bits == 0 then
+					if field < 16 then
+						third = field + 16
+					end
+				end
+				match op
+					when shir.SH_OP_ADD_U32 then
+						encoding = 0x4EA08400
+					when shir.SH_OP_SUB_U32 then
+						encoding = 0x6EA08400
+					when shir.SH_OP_MUL_U32 then
+						encoding = 0x4EA09C00
+					when shir.SH_OP_AND_U32 then
+						encoding = 0x4E201C00
+					when shir.SH_OP_OR_U32 then
+						encoding = 0x4EA01C00
+					when shir.SH_OP_XOR_U32 then
+						encoding = 0x6E201C00
+					when shir.SH_OP_MIN_U32 then
+						encoding = 0x6EA06C00
+					when shir.SH_OP_MAX_U32 then
+						encoding = 0x6EA06400
+					when shir.SH_OP_MIN_S32 then
+						encoding = 0x4EA06C00
+					when shir.SH_OP_MAX_S32 then
+						encoding = 0x4EA06400
+					when shir.SH_OP_FADD then
+						encoding = 0x4E20D400
+					when shir.SH_OP_FSUB then
+						encoding = 0x4EA0D400
+					when shir.SH_OP_FMUL then
+						encoding = 0x6E20DC00
+					when shir.SH_OP_FMIN then
+						encoding = 0x4EA0C400
+					else
+						encoding = 0x4E20C400
+				end
+				_word(state, (((encoding | (operand << 16)) | (lane << 5)) | third))
+				if third == 0 then
+					_store(state, 0, dst)
+				end
+
+			when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM then
+				_load(state, 0, src0)
+				field = immediate & 31
+				if field ~= 0 then
+					if op == shir.SH_OP_SHL_U32_IMM then
+						field = field << 16
+						encoding = (0x4F205400 | (0 << 5) | 0) | field
+					elseif op == shir.SH_OP_SHR_U32_IMM then
+						encoding = (0x6F000400 | (0 << 5) | 0) | ((64 - field) << 16)
+					else
+						encoding = (0x4F000400 | (0 << 5) | 0) | ((64 - field) << 16)
+					end
+					_word(state, encoding)
+				end
+				_store(state, 0, dst)
+
+			when shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM then
+				_load(state, 0, src0)
+				_broadcast(state, 1, immediate)
+				match op
+					when shir.SH_OP_ADD_U32_IMM then
+						encoding = 0x4EA08400 | (1 << 16) | (0 << 5) | 0
+					when shir.SH_OP_AND_U32_IMM then
+						encoding = 0x4E201C00 | (1 << 16) | (0 << 5) | 0
+					when shir.SH_OP_OR_U32_IMM then
+						encoding = 0x4EA01C00 | (1 << 16) | (0 << 5) | 0
+					when shir.SH_OP_FADD_IMM then
+						encoding = 0x4E20D400 | (1 << 16) | (0 << 5) | 0
+					when shir.SH_OP_FSUB_IMM then
+						encoding = 0x4EA0D400 | (1 << 16) | (0 << 5) | 0
+					when shir.SH_OP_FMUL_IMM then
+						encoding = 0x6E20DC00 | (1 << 16) | (0 << 5) | 0
+					when shir.SH_OP_FMIN_IMM then
+						encoding = 0x4EA0C400 | (1 << 16) | (0 << 5) | 0
+					when shir.SH_OP_FMAX_IMM then
+						encoding = 0x4E20C400 | (1 << 16) | (0 << 5) | 0
+					else
+						// FRSUB_IMM: imm - src0 = fsub v0, v1, v0
+						encoding = 0x4EA0D400 | (0 << 16) | (1 << 5) | 0
+				end
+				_word(state, encoding)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FMA, shir.SH_OP_FNMA then
+				bits = state.cf_depth
+				if bits == 0 then
+					encoding = dst
+					operand = src0
+					third = src1
+					field = immediate
+					if encoding < 16 then
+						if operand < 16 then
+							if third < 16 then
+								if field < 16 then
+									// Direct in-register FMA when dst == s2 (most common!) or dst != s0 && dst != s1!
+									if encoding == field then
+										if op == shir.SH_OP_FMA then
+											encoding = 0x4E20CC00
+										else
+											encoding = 0x4EA0CC00
+										end
+										_word(state, (((encoding | ((third + 16) << 16)) | ((operand + 16) << 5)) | (field + 16)))
+										continue
+									end
+								end
+							end
+						end
+					end
+				end
+				_load(state, 1, src0)
+				_load(state, 2, src1)
+				_load(state, 0, immediate)
+				if op == shir.SH_OP_FMA then
+					encoding = 0x4E20CC00 | (2 << 16) | (1 << 5) | 0
+				else
+					encoding = 0x4EA0CC00 | (2 << 16) | (1 << 5) | 0
+				end
+				_word(state, encoding)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FMAMK then
+				_load(state, 1, src0)
+				_broadcast(state, 2, immediate)
+				_load(state, 0, src1)
+				_word(state, 0x4E22CC20)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FMAAK then
+				_load(state, 1, src0)
+				_load(state, 2, src1)
+				_broadcast(state, 0, immediate)
+				_word(state, 0x4E22CC20)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32 then
+				_load(state, 0, src0)
+				match op
+					when shir.SH_OP_FNEG then
+						encoding = 0x6EA0F800 | (0 << 5) | 0
+					when shir.SH_OP_FABS then
+						encoding = 0x4EA0F800 | (0 << 5) | 0
+					when shir.SH_OP_FSQRT then
+						encoding = 0x6EA1F800 | (0 << 5) | 0
+					when shir.SH_OP_FFLOOR then
+						encoding = 0x4E219800 | (0 << 5) | 0
+					when shir.SH_OP_U32_TO_F32 then
+						encoding = 0x6E21D800 | (0 << 5) | 0
+					when shir.SH_OP_F32_TO_U32 then
+						encoding = 0x6EA1B800 | (0 << 5) | 0
+					when shir.SH_OP_S32_TO_F32 then
+						encoding = 0x4E21D800 | (0 << 5) | 0
+					else
+						encoding = 0x4EA1B800 | (0 << 5) | 0
+				end
+				_word(state, encoding)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FRCP then
+				_load(state, 0, src0)
+				_broadcast(state, 1, 0x3F800000)
+				_word(state, 0x6E20FC20)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FRSQ then
+				_load(state, 0, src0)
+				_word(state, 0x6EA1F800)
+				_broadcast(state, 1, 0x3F800000)
+				_word(state, 0x6E20FC20)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FFRACT then
+				_load(state, 0, src0)
+				_word(state, 0x4E219801)
+				_word(state, 0x4EA1D400)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FSAT then
+				_load(state, 0, src0)
+				_broadcast(state, 1, 0)
+				_word(state, 0x4E21C400)
+				_broadcast(state, 1, 0x3F800000)
+				_word(state, 0x4EA1C400)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN then
+				_load(state, 0, src0)
+				if op == shir.SH_OP_FSIN_TURN then
+					_broadcast(state, 1, 0x40C90FDB)
+					_word(state, 0x6E21DC00)
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_sin_f32) as u32)
+				elseif op == shir.SH_OP_FCOS_TURN then
+					_broadcast(state, 1, 0x40C90FDB)
+					_word(state, 0x6E21DC00)
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_cos_f32) as u32)
+				elseif op == shir.SH_OP_FSIN then
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_sin_f32) as u32)
+				elseif op == shir.SH_OP_FCOS then
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_cos_f32) as u32)
+				elseif op == shir.SH_OP_FEXP2 then
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_exp2_f32) as u32)
+				else
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_log2_f32) as u32)
+				end
+				_emit_helper1_v0(state, encoding)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_DDX then
+				// v0 = [a,b,c,d]; trn1 v1,v0,v0 = [a,a,c,c]; trn2 v2,v0,v0 = [b,b,d,d]; fsub v0,v2,v1 = [b-a,b-a,d-c,d-c]
+				_load(state, 0, src0)
+				_word(state, 0x4E802801)
+				_word(state, 0x4E806802)
+				_word(state, 0x4EA1D440)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_DDY then
+				// v0 = [a,b,c,d]; zip1.2d v1,v0,v0 = [a,b,a,b]; zip2.2d v2,v0,v0 = [c,d,c,d]; fsub v0,v2,v1 = [c-a,d-b,c-a,d-b]
+				_load(state, 0, src0)
+				_word(state, 0x4EC03801)
+				_word(state, 0x4EC07802)
+				_word(state, 0x4EA1D440)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_CMP then
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_emit_cmp_v0(state, immediate)
+				// ushr v0.4s, v0.4s, #31 (0xFFFFFFFF -> 1, 0 -> 0)
+				_word(state, (0x6F000400 | ((64 - 31) << 16) | (0 << 5) | 0))
+				_store(state, 0, dst)
+
+			when shir.SH_OP_SELECT then
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_load(state, 2, immediate)
+				// cmeq v0.4s, v0.4s, #0 (true where cond==0 -> pick v2; else pick v1!)
+				_word(state, 0x4EA09800)
+				// bsl v0.16b, v2.16b, v1.16b
+				_word(state, 0x6E611C40)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_BFE_U32 then
+				_load(state, 0, src0)
+				bits = immediate & 31
+				if bits ~= 0 then
+					_word(state, ((0x6F000400 | (0 << 5) | 0) | ((64 - bits) << 16)))
+				end
+				bits = (immediate >> 8) & 31
+				if bits == 0 then
+					operand = 0
+				else
+					operand = (1 << bits) - 1
+				end
+				_broadcast(state, 1, operand)
+				_word(state, 0x4E211C00)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_UNPACK_UNORM4X8_F32 then
+				_load(state, 0, src0)
+				bits = (immediate & 3) << 3
+				if bits ~= 0 then
+					_word(state, ((0x6F000400 | (0 << 5) | 0) | ((64 - bits) << 16)))
+				end
+				_broadcast(state, 1, 0xFF)
+				_word(state, 0x4E211C00)
+				// ucvtf v0.4s, v0.4s
+				_word(state, 0x6E21D800)
+				// 1/255.0f
+				_broadcast(state, 1, 0x3B808081)
+				_word(state, 0x6E21DC00)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_PACK_UNORM4X8_F32 then
+				// Pack 4 channels v[s0+0..3] in parallel across all 4 lanes!
+				_broadcast(state, 2, 0)
+				lane = 0
+				while lane < 4 do
+					_load(state, 0, (src0 + lane))
+					// Clamp [0, 1] * 255 + 0.5 -> fcvtzu
+					_broadcast(state, 1, 0)
+					_word(state, 0x4E21C400)
+					_broadcast(state, 1, 0x3F800000)
+					_word(state, 0x4EA1C400)
+					// 255.0f
+					_broadcast(state, 1, 0x437F0000)
+					_word(state, 0x6E21DC00)
+					// 0.5f
+					_broadcast(state, 1, 0x3F000000)
+					_word(state, 0x4E21D400)
+					// fcvtzu
+					_word(state, 0x6EA1B800)
+					if lane ~= 0 then
+						_word(state, ((0x4F205400 | (0 << 5) | 0) | ((lane << 3) << 16)))
+					end
+					// orr v2, v2, v0
+					_word(state, 0x4EA01C42)
+					lane = lane + 1
+				end
+				_store(state, 2, dst)
+
+			when shir.SH_OP_F16_LO_TO_F32 then
+				// uzp1 v0.8h, v0.8h, v0.8h; fcvtl v0.4s, v0.4h (2 NEON insns for 4 lanes!)
+				_load(state, 0, src0)
+				_word(state, 0x4E401800)
+				_word(state, 0x0E217800)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_F16_HI_TO_F32 then
+				// uzp2 v0.8h, v0.8h, v0.8h; fcvtl v0.4s, v0.4h
+				_load(state, 0, src0)
+				_word(state, 0x4E405800)
+				_word(state, 0x0E217800)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_PACK_F16 then
+				// fcvtn v0.4h, v0.4s; fcvtn v1.4h, v1.4s; zip1 v0.8h, v0.8h, v1.8h (3 NEON insns!)
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_word(state, 0x0E216800)
+				_word(state, 0x0E216821)
+				// zip1 v0.8h, v0.8h, v1.8h
+				_word(state, 0x4E413800)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_LOAD_U32 then
+				// Bounds-checked 4-lane gather from buf_ptrs[s0] using byte offset v[s1]
+				_emit_spill_one(state, src1)
+				// x9 = buf_ptrs[slot], x10 = buf_sizes[slot], loop 4 lanes masked by x21
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, buf_ptrs) as u32) >> 3) << 10) | (19 << 5) | 9))
+				_word(state, ((0xF9400000 | (9 << 5) | 9) | ((src0 & 3) << 10)))
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, buf_sizes) as u32) >> 3) << 10) | (19 << 5) | 10))
+				_word(state, ((0xF9400000 | (10 << 5) | 10) | ((src0 & 3) << 10)))
+				// Zero v0 first (eor v0.16b, v0.16b, v0.16b — preserves x9!)
+				_word(state, 0x6E201C00)
+				// Unrolled 4-lane masked gather
+				_gather(state, src1, dst)
+
+			when shir.SH_OP_STORE_U32 then
+				// Bounds-checked 4-lane masked scatter to buf_ptrs[dst] at offset v[s0], val v[s1]
+				_emit_spill_one(state, src0)
+				_emit_spill_one(state, src1)
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, buf_ptrs) as u32) >> 3) << 10) | (19 << 5) | 9))
+				_word(state, ((0xF9400000 | (9 << 5) | 9) | ((dst & 3) << 10)))
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, buf_sizes) as u32) >> 3) << 10) | (19 << 5) | 10))
+				_word(state, ((0xF9400000 | (10 << 5) | 10) | ((dst & 3) << 10)))
+				_scatter(state, src0, src1)
+
+			when shir.SH_OP_LOAD_SHARED_U32 then
+				_emit_spill_one(state, src0)
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, shared_ptr) as u32) >> 3) << 10) | (19 << 5) | 9))
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, shared_size) as u32) >> 3) << 10) | (19 << 5) | 10))
+				// eor v0.16b, v0.16b, v0.16b (preserves x9!)
+				_word(state, 0x6E201C00)
+				_gather(state, src0, dst)
+
+			when shir.SH_OP_STORE_SHARED_U32 then
+				_emit_spill_one(state, src0)
+				_emit_spill_one(state, src1)
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, shared_ptr) as u32) >> 3) << 10) | (19 << 5) | 9))
+				_word(state, (0xF9400000 | (((offsetof(cabi.CpuWaveCtx, shared_size) as u32) >> 3) << 10) | (19 << 5) | 10))
+				_scatter(state, src0, src1)
+
+			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
+				// 4-lane masked call to [x23 + fn_sample2d_lod](x19, slot, &uv_grad, &rgba)
+				_emit_spill_all16(state)
+				// Precompute 2x2 quad UV derivatives [du_dx, dv_dx, du_dy, dv_dy] into [sp + A64_OFF_SCR + 8..20]
+				// BEFORE the lane loop so dst aliasing s0/s1 cannot corrupt them!
+				_gradient(state, src0, 1, 8)
+				_gradient(state, src1, 1, 12)
+				_gradient(state, src0, 2, 16)
+				_gradient(state, src1, 2, 20)
+				lane = 0
+				while lane < 4 do
+					// tbz x21, #lane, +20 insns (per-lane body stays EXACTLY 20 insns!)
+					_word(state, ((0x36000000 | (20 << 5) | 21) | (lane << 19)))
+					// Store u, v into [sp + A64_OFF_SCR + 0/4]
+					_word(state, ((0xB9400000 | (20 << 5) | 9) | (((src0 << 2) + lane) << 10)))
+					_word(state, (0xB9000000 | ((A64_OFF_SCR >> 2) << 10) | (31 << 5) | 9))
+					_word(state, ((0xB9400000 | (20 << 5) | 9) | (((src1 << 2) + lane) << 10)))
+					_word(state, (0xB9000000 | (((A64_OFF_SCR + 4) >> 2) << 10) | (31 << 5) | 9))
+					// x0=x19, w1=tex_slot, x2=sp+A64_OFF_SCR, x3=sp+A64_OFF_SCR+24
+					_word(state, 0xAA1303E0)
+					_word(state, ((0x52800000 | 1) | ((immediate & 15) << 5)))
+					_word(state, (0x910003E0 | (A64_OFF_SCR << 10) | 2))
+					_word(state, (0x910003E0 | ((A64_OFF_SCR + 24) << 10) | 3))
+					// ldr x9, [x23, #fn_sample2d_lod]; blr x9
+					_word(state, (0xF9400000 | (((offsetof(cabi.CpuShaderHelpers, fn_sample2d_lod) as u32) >> 3) << 10) | (23 << 5) | 9))
+					_word(state, 0xD63F0120)
+					// Scatter 4 RGBA words from [sp + A64_OFF_SCR + 24..36] into dst+0..3 at lane
+					local channel: u32 = 0
+					while channel < 4 do
+						_word(state, 0xB94003E9 | (((A64_OFF_SCR + 24) / 4 + channel) << 10))
+						_word(state, 0xB9000289 | ((((dst + channel) << 2) + lane) << 10))
+						channel = channel + 1
+					end
+					lane = lane + 1
+				end
+				_emit_reload_all16(state)
+				if state.cf_depth ~= 0 then
+					_emit_sync_v4(state)
+				end
+
+			when shir.SH_OP_LOAD_BDA_U32 then
+				_emit_spill_all16(state)
+				lane = 0
+				while lane < 4 do
+					_word(state, ((0x36000000 | (11 << 5) | 21) | (lane << 19)))
+					_word(state, 0xAA1303E0)
+					_word(state, ((0xB9400000 | (20 << 5) | 1) | (((src0 << 2) + lane) << 10)))
+					_word(state, ((0xB9400000 | (20 << 5) | 2) | (((src1 << 2) + lane) << 10)))
+					_word(state, 0xAA028021)
+					_word(state, (0x52800002 | ((immediate & 0xFFFF) << 5)))
+					_word(state, (0x72A00002 | (((immediate >> 16) & 0xFFFF) << 5)))
+					_word(state, 0x8B020021)
+					_word(state, (0xF9400000 | (((offsetof(cabi.CpuShaderHelpers, fn_bda_load) as u32) >> 3) << 10) | (23 << 5) | 9))
+					_word(state, 0xD63F0120)
+					_word(state, ((0xB9000000 | (20 << 5) | 0) | (((dst << 2) + lane) << 10)))
+					lane = lane + 1
+				end
+				_emit_reload_all16(state)
+				if state.cf_depth ~= 0 then
+					_emit_sync_v4(state)
+				end
+
+			when shir.SH_OP_STORE_BDA_U32 then
+				_emit_spill_all16(state)
+				lane = 0
+				while lane < 4 do
+					_word(state, ((0x36000000 | (11 << 5) | 21) | (lane << 19)))
+					_word(state, 0xAA1303E0)
+					_word(state, ((0xB9400000 | (20 << 5) | 1) | (((src0 << 2) + lane) << 10)))
+					_word(state, ((0xB9400000 | (20 << 5) | 2) | (((src1 << 2) + lane) << 10)))
+					_word(state, 0xAA028021)
+					_word(state, (0x52800002 | ((immediate & 0xFFFF) << 5)))
+					_word(state, (0x72A00002 | (((immediate >> 16) & 0xFFFF) << 5)))
+					_word(state, 0x8B020021)
+					_word(state, ((0xB9400000 | (20 << 5) | 2) | (((dst << 2) + lane) << 10)))
+					_word(state, (0xF9400000 | (((offsetof(cabi.CpuShaderHelpers, fn_bda_store) as u32) >> 3) << 10) | (23 << 5) | 9))
+					_word(state, 0xD63F0120)
+					lane = lane + 1
+				end
+				_emit_reload_all16(state)
+				if state.cf_depth ~= 0 then
+					_emit_sync_v4(state)
+				end
+
+			when shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_BINDLESS_U32 then
+				_emit_spill_all16(state)
+				lane = 0
+				while lane < 4 do
+					_word(state, ((0x36000000 | (8 << 5) | 21) | (lane << 19)))
+					_word(state, 0xAA1303E0)
+					_word(state, ((0x52800000 | 1) | ((immediate & 3) << 5)))
+					_word(state, ((0xB9400000 | (20 << 5) | 2) | (((src0 << 2) + lane) << 10)))
+					_word(state, ((0xB9400000 | (20 << 5) | 3) | (((src1 << 2) + lane) << 10)))
+					_word(state, (0xF9400000 | (((offsetof(cabi.CpuShaderHelpers, fn_atomic_add) as u32) >> 3) << 10) | (23 << 5) | 9))
+					_word(state, 0xD63F0120)
+					_word(state, ((0xB9000000 | (20 << 5) | 0) | (((dst << 2) + lane) << 10)))
+					lane = lane + 1
+				end
+				_emit_reload_all16(state)
+				if state.cf_depth ~= 0 then
+					_emit_sync_v4(state)
+				end
+
+			when shir.SH_OP_ATOMIC_CAS_U32, shir.SH_OP_ATOMIC_CAS_BINDLESS then
+				_emit_spill_all16(state)
+				lane = 0
+				while lane < 4 do
+					_word(state, ((0x36000000 | (12 << 5) | 21) | (lane << 19)))
+					// cn_tmp[0] = expected (s1), cn_tmp[1] = desired (imm & 0xFF)
+					_word(state, ((0xB9400000 | (20 << 5) | 9) | (((src1 << 2) + lane) << 10)))
+					_word(state, (0xB9000000 | ((A64_OFF_SCR >> 2) << 10) | (31 << 5) | 9))
+					_word(state, ((0xB9400000 | (20 << 5) | 9) | ((((immediate & 0xFF) << 2) + lane) << 10)))
+					_word(state, (0xB9000000 | (((A64_OFF_SCR + 4) >> 2) << 10) | (31 << 5) | 9))
+					_word(state, 0xAA1303E0)
+					_word(state, ((0x52800000 | 1) | (((immediate >> 8) & 3) << 5)))
+					_word(state, ((0xB9400000 | (20 << 5) | 2) | (((src0 << 2) + lane) << 10)))
+					_word(state, (0x910003E0 | (A64_OFF_SCR << 10) | 3))
+					_word(state, (0xF9400000 | (((offsetof(cabi.CpuShaderHelpers, fn_atomic_cas) as u32) >> 3) << 10) | (23 << 5) | 9))
+					_word(state, 0xD63F0120)
+					_word(state, ((0xB9000000 | (20 << 5) | 0) | (((dst << 2) + lane) << 10)))
+					lane = lane + 1
+				end
+				_emit_reload_all16(state)
+				if state.cf_depth ~= 0 then
+					_emit_sync_v4(state)
+				end
+
+			when shir.SH_OP_IF then
+				bits = state.cf_sp
+				if bits >= CF_MAX then
+					return -1
+				end
+				// Load s0, s1 -> cmp -> extract 4-bit mask into w9
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_emit_cmp_v0(state, immediate)
+				// ldr q6, [sp, #A64_OFF_BITS]; and v0,v0,v6; addv s0,v0.4s; fmov w9,s0
+				_word(state, (0x3DC00000 | ((A64_OFF_BITS >> 4) << 10) | (31 << 5) | 6))
+				_word(state, 0x4E261C00)
+				_word(state, 0x4EB1B800)
+				_word(state, 0x1E260009)
+				// str x21, [x24, #0] (saved_mask)
+				_word(state, 0xF9000315)
+				// and x10, x21, x9 (then_mask)
+				_word(state, 0x8A0902AA)
+				// eor x11, x21, x10 (else_mask = saved ^ then)
+				_word(state, 0xCA0A02AB)
+				// str x11, [x24, #8]; add x24, x24, #16; mov x21, x10
+				_word(state, 0xF900070B)
+				_word(state, 0x91004318)
+				_word(state, 0xAA0A03F5)
+				// Sync v4 lane mask, then emit cbz x21, <patch>
+				_emit_sync_v4(state)
+				bits = state.cf_sp
+				branch = &branches[bits]
+				branch.kind = 0
+				branch.patch_off = (state.pos as u32)
+				state.cf_sp = bits + 1
+				state.cf_depth = state.cf_depth + 1
+				// cbz x21, <else/endif>
+				_word(state, 0xB4000015)
+
+			when shir.SH_OP_ELSE then
+				if state.cf_sp == 0 then return -1 end
+				branch = &branches[state.cf_sp - 1]
+				if branch.kind ~= 0 then return -1 end
+				// Patch IF's cbz to land here!
+				_patch_cbz(state, branch.patch_off, (state.pos as u32))
+				// Load else_mask = [x24 - 8] into x21; sync v4; emit cbz x21, <endif>
+				// ldur x21, [x24, #-8]
+				_word(state, 0xF85F8315)
+				_emit_sync_v4(state)
+				branch.kind = 1
+				branch.patch_off = (state.pos as u32)
+				// cbz x21, <endif>
+				_word(state, 0xB4000015)
+
+			when shir.SH_OP_ENDIF then
+				if state.cf_sp == 0 then return -1 end
+				branch = &branches[state.cf_sp - 1]
+				if branch.kind > 1 then return -1 end
+				state.cf_sp = state.cf_sp - 1
+				_restore_mask(state, branch.patch_off)
+
+			when shir.SH_OP_WHILE_BEGIN then
+				bits = state.cf_sp
+				if bits >= CF_MAX then
+					return -1
+				end
+				// Push saved_mask onto runtime CF stack
+				_word(state, 0xF9000315)
+				_word(state, 0x91004318)
+				bits = state.cf_sp
+				branch = &branches[bits]
+				branch.kind = 2
+				branch.hdr_off = (state.pos as u32)
+				state.cf_sp = bits + 1
+				state.cf_depth = state.cf_depth + 1
+				_emit_sync_v4(state)
+
+			when shir.SH_OP_WHILE_COND then
+				if state.cf_sp == 0 then return -1 end
+				branch = &branches[state.cf_sp - 1]
+				if branch.kind ~= 2 then return -1 end
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_emit_cmp_v0(state, immediate)
+				_word(state, (0x3DC00000 | ((A64_OFF_BITS >> 4) << 10) | (31 << 5) | 6))
+				_word(state, 0x4E261C00)
+				_word(state, 0x4EB1B800)
+				_word(state, 0x1E260009)
+				// x21 &= x9; sync v4; cbz x21, <while_end>
+				_word(state, 0x8A0902B5)
+				_emit_sync_v4(state)
+				branch.kind = 3
+				branch.patch_off = (state.pos as u32)
+				_word(state, 0xB4000015)
+
+			when shir.SH_OP_WHILE_END then
+				if state.cf_sp == 0 then return -1 end
+				branch = &branches[state.cf_sp - 1]
+				if branch.kind ~= 3 then return -1 end
+				state.cf_sp = state.cf_sp - 1
+				// Emit unconditional back-edge `b hdr_off`
+				_word(state, 0x14000000)
+				_patch_b(state, ((state.pos as u32) - 4), branch.hdr_off)
+				// Patch WHILE_COND's cbz to land right after back-edge!
+				_restore_mask(state, branch.patch_off)
+			else
+				return -1
+		end
+	end
+	bits = state.cf_sp
+	if bits ~= 0 then
+		return -1
+	end
+	// Flush promoted outputs (v16..v31) to ctx->vregs[0..]:
+	//   - Fragment stage: ONLY active MRTs 0..((max_mrt+1)*4 - 1) (just 4 stores for 1-MRT PBR!)
+	//   - Vertex stage: v4..min(max_vreg, 15) (clip_pos + varyings only!)
+	//   - Compute stage: 0..min(max_vreg, 15)
+	local first_output: u32 = 0
+	local output_count = state.max_vreg + 1
+	if state.stage == shir.SH_STAGE_FRAGMENT then
+		output_count = (state.max_mrt + 1) << 2
+	elseif state.stage == shir.SH_STAGE_VERTEX then
+		first_output = 4
+	end
+	while first_output < output_count and first_output < 16 do
+		_emit_spill_one(state, first_output)
+		first_output = first_output + 1
+	end
+	// str x22, [x19, #CpuWaveCtx.alive_mask]
+	_word(state, (0xF9000000 | (((offsetof(cabi.CpuWaveCtx, alive_mask) as u32) >> 3) << 10) | (19 << 5) | 22))
+	// ldp x25, x26, [sp, #64]
+	_word(state, 0xA9446BF9)
+	// ldp x23, x24, [sp, #48]
+	_word(state, 0xA94363F7)
+	// ldp x21, x22, [sp, #32]
+	_word(state, 0xA9425BF5)
+	// ldp x19, x20, [sp, #16]
+	_word(state, 0xA94153F3)
+	// ldp x29, x30, [sp, #0]
+	_word(state, 0xA9407BFD)
+	// add sp, sp, #A64_FRAME_SZ
+	_word(state, (0x910003FF | (A64_FRAME_SZ << 10)))
+	// ret
+	_word(state, 0xD65F03C0)
+	if state.ovf ~= 0 then
+		return -1
+	end
+	if (out_art as u64) ~= 0 then
+		out_art.code_bytes = state.pos
+		out_art.instr_units = (state.pos >> 2) as u32
+		out_art.full_regs = state.max_vreg + 1
+		out_art.flags = cabi.CPU_ISA_NEON
+	end
+	return 0
+end
+
+end

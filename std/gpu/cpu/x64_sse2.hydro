@@ -1,0 +1,1343 @@
+// std/gpu/cpu/x64_sse2.hydro — Layer 1: Native x86-64 SSE2 4-Wide AOT CPU SIMD Shader Lowerer
+// Lowers portable ShaderIr (all 92 opcodes 0..91: CS/VS/FS, 2x2 quad ddx/ddy, structured CF,
+// bilinear sample2d, LDS, atomics, FP16, UNORM4x8, BDA, discard) into standalone PIC x86-64
+// SSE2 machine code (`fn(ctx: *CpuWaveCtx)` in rdi on SysV/Darwin or rcx on Win64).
+// Zero W^X, zero relocations, 100% pin-safe (NEVER touches r15!), host-portable across all 6 ABIs.
+
+module_version 1, 0, 0
+
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/cpu/abi.asm" as cabi
+
+export const CF_MAX: u32 = 32
+
+// Emitted x86-64 stack frame (5 pushes = 40B -> rsp%16==0, sub rsp, 656 keeps rsp%16==0 for SSE2 aligned loads & calls!):
+//   [rsp +   0.. 31]: Win64 shadow space (32 bytes, harmless on SysV)
+//   [rsp +  32.. 47]: lane bitmask {1, 2, 4, 8} (16 bytes, 16-byte aligned!)
+//   [rsp +  48.. 95]: scratch area (uv_tmp/rgba_tmp/cn_tmp/lane_spill, 48 bytes)
+//   [rsp +  96..103]: runtime cf_sp pointer (8 bytes)
+//   [rsp + 112..623]: CF stack (32 levels x 16 bytes: [saved_mask, else_mask])
+export const X64_FRAME_SZ: u32 = 656
+export const X64_OFF_BITS: u32 = 32
+export const X64_OFF_SCR: u32 = 48
+export const X64_OFF_CFSP: u32 = 96
+export const X64_OFF_CF: u32 = 112
+
+export struct SseCtx
+	out_buf: u64 // +0
+	pos: u64 // +8
+	cap: u64 // +16
+	ovf: u32 // +24
+	cf_depth: u32 // +28
+	max_vreg: u32 // +32
+	is_win64: u32 // +36
+	cf_stk_ptr: u64 // +40
+	cf_sp: u32 // +48
+	_pad0: u32 // +52
+end
+
+export struct CfSlot
+	kind: u32 // 0: if, 1: else, 2: loop header, 3: loop with exit patch
+	patch_off: u32 // byte offset of rel32 inside jz / jmp
+	hdr_off: u32
+	_pad0: u32
+end
+
+region text, align=16
+
+// Keep the bounds check shared across the opcode table.
+noinline function _word(state: *SseCtx, value: u32)
+	if state.cap - state.pos < 4 then state.ovf = 1; return end
+	local dest = (state.out_buf + state.pos) as *u32
+	dest.* = value
+	state.pos = state.pos + 4
+end
+
+noinline function _byte(state: *SseCtx, value: u32)
+	if state.pos >= state.cap then state.ovf = 1; return end
+	local dest = state.out_buf as *u8
+	dest[state.pos] = value as u8
+	state.pos = state.pos + 1
+end
+
+function _pair(state: *SseCtx, first: u32, second: u32)
+	_byte(state, first)
+	_byte(state, second)
+end
+
+function _triple(state: *SseCtx, first: u32, second: u32, third: u32)
+	_pair(state, first, second)
+	_byte(state, third)
+end
+
+noinline function _opcode(state: *SseCtx, value: u32)
+	if state.cap - state.pos < 3 then state.ovf = 1; return end
+	local dest = (state.out_buf + state.pos) as *u16
+	dest.* = value as u16
+	local last = (state.out_buf + state.pos + 2) as *u8
+	last.* = (value >> 16) as u8
+	state.pos = state.pos + 3
+end
+
+function _displacement(offset: u32, target: u32): u32
+	ensures ((result + offset + 4) & 0xffffffff) == target
+	return target - offset - 4
+end
+
+function _patch_rel32(state: *SseCtx, offset: u32, target: u32)
+	if state.ovf ~= 0 or (offset as u64) + 4 > state.pos then state.ovf = 1; return end
+	local word = (state.out_buf + (offset as u64)) as *u32
+	word.* = _displacement(offset, target)
+end
+
+function _load(state: *SseCtx, target: u32, index: u32)
+	// Pack 41 0F 10 modrm
+	_word(state, (0x00100F41 | ((((target & 7) << 3) + 0x84) << 24)))
+	_byte(state, 0x24)
+	_word(state, (index << 4))
+end
+
+function _store(state: *SseCtx, source: u32, index: u32)
+	local bits: u32 = 0
+	local slot: u32 = 0
+	local xmm: u32 = 0
+	xmm = source & 7
+	slot = index
+	bits = state.cf_depth
+	if bits == 0 then
+		slot = slot << 4
+		_word(state, (0x00110F41 | (((xmm << 3) + 0x84) << 24)))
+		_byte(state, 0x24)
+		_word(state, slot)
+	else
+		// xmm3 = old[vreg_idx]
+		_load(state, 3, slot)
+		// movaps xmm5, xmm{xmm}: 0F 28 (E8 | xmm)
+		_byte(state, 0x0F)
+		_byte(state, 0x28)
+		_byte(state, (0xE8 | xmm))
+		// andps xmm5, xmm4: 0F 54 EC
+		_byte(state, 0x0F)
+		_byte(state, 0x54)
+		_byte(state, 0xEC)
+		// movaps xmm2, xmm4: 0F 28 D4; andnps xmm2, xmm3: 0F 55 D3; orps xmm5, xmm2: 0F 56 EA
+		_word(state, 0x0FD4280F)
+		_word(state, 0x560FD355)
+		_byte(state, 0xEA)
+		// movups [r12 + off*16], xmm5
+		// 84 | (5<<3) = AC
+		_word(state, 0xAC110F41)
+		_byte(state, 0x24)
+		_word(state, (slot << 4))
+	end
+end
+
+function _broadcast(state: *SseCtx, target: u32, value: u32)
+	local xmm: u32 = 0
+	xmm = target & 7
+	// B8 <imm32> (mov eax, imm32)
+	_byte(state, 0xB8)
+	_word(state, value)
+	// 66 0F 6E (C0 | (xmm<<3)) (movd xmm, eax)
+	_word(state, (0x006E0F66 | (((xmm << 3) | 0xC0) << 24)))
+	// 0F C6 (C0 | (xmm<<3) | xmm) 00 (shufps xmm, xmm, 0)
+	_word(state, (0x0000C60F | ((((xmm << 3) | xmm) | 0xC0) << 16)))
+end
+
+function _sync_xmm4(state: *SseCtx)
+	// 66 41 0F 6E E5 (movd xmm4, r13d)
+	_word(state, 0x6E0F4166)
+	_byte(state, 0xE5)
+	// 0F C6 E4 00 (shufps xmm4, xmm4, 0)
+	_word(state, 0x00E4C60F)
+	// F3 0F 6F 6C 24 X64_OFF_BITS (movdqu xmm5, [rsp+32] — safe for ANY stack alignment!)
+	_word(state, 0x6C6F0FF3)
+	_pair(state, 0x24, X64_OFF_BITS)
+	// 66 0F DB E5 (pand xmm4, xmm5)
+	_word(state, 0xE5DB0F66)
+	// 66 0F 76 E5 (pcmpeqd xmm4, xmm5)
+	_word(state, 0xE5760F66)
+end
+
+function _cmp_xmm0(state: *SseCtx, predicate: u32)
+	local encoding: u32 = 0
+	local comparison: u32 = 0
+	local compare_type: u32 = 0
+	encoding = predicate
+	comparison = encoding
+	comparison = comparison & 0xFF
+	compare_type = encoding
+	compare_type = compare_type >> 8
+	compare_type = compare_type & 0xFF
+	if compare_type == shir.SH_CMPTYPE_F32 then
+		if comparison == shir.SH_CMP_LT then
+			// cmpltps xmm0, xmm1: 0F C2 C1 01
+			_word(state, 0x01C1C20F)
+		elseif comparison == shir.SH_CMP_LE then
+			_word(state, 0x02C1C20F)
+		elseif comparison == shir.SH_CMP_GT then
+			// cmpltps xmm1, xmm0 -> 0F C2 C8 01; movaps xmm0, xmm1
+			_word(state, 0x01C8C20F)
+			_byte(state, 0x0F)
+			_byte(state, 0x28)
+			_byte(state, 0xC1)
+		elseif comparison == shir.SH_CMP_GE then
+			_word(state, 0x02C8C20F)
+			_byte(state, 0x0F)
+			_byte(state, 0x28)
+			_byte(state, 0xC1)
+		elseif comparison == shir.SH_CMP_EQ then
+			_word(state, 0x00C1C20F)
+		else
+			_word(state, 0x04C1C20F)
+		end
+	else
+		// Integer (S32 or U32 — for U32 flip sign bit 0x80000000 on both xmm0 and xmm1 first!)
+		if compare_type == shir.SH_CMPTYPE_U32 then
+			if comparison ~= shir.SH_CMP_EQ then
+				if comparison ~= shir.SH_CMP_NE then
+					_broadcast(state, 2, 0x80000000)
+					// xorps xmm0, xmm2; xorps xmm1, xmm2
+					_word(state, 0x0FC2570F)
+					_byte(state, 0x57)
+					_byte(state, 0xCA)
+				end
+			end
+		end
+		if comparison == shir.SH_CMP_EQ then
+			// pcmpeqd xmm0, xmm1: 66 0F 76 C1
+			_word(state, 0xC1760F66)
+		elseif comparison == shir.SH_CMP_NE then
+			_word(state, 0xC1760F66)
+			// pcmpeqd xmm2, xmm2 (all-1s); pxor xmm0, xmm2
+			_word(state, 0xD2760F66)
+			_word(state, 0xC2EF0F66)
+		elseif comparison == shir.SH_CMP_GT then
+			// pcmpgtd xmm0, xmm1: 66 0F 66 C1
+			_word(state, 0xC1660F66)
+		elseif comparison == shir.SH_CMP_LT then
+			// pcmpgtd xmm1, xmm0; movaps xmm0, xmm1
+			_word(state, 0xC8660F66)
+			_byte(state, 0x0F)
+			_byte(state, 0x28)
+			_byte(state, 0xC1)
+		elseif comparison == shir.SH_CMP_LE then
+			// !(a > b): pcmpgtd xmm0, xmm1; xor all-1s
+			_word(state, 0xC1660F66)
+			_word(state, 0xD2760F66)
+			_word(state, 0xC2EF0F66)
+		else
+			// GE = !(b > a): pcmpgtd xmm1, xmm0; movaps xmm0, xmm1; xor all-1s
+			_word(state, 0xC8660F66)
+			_byte(state, 0x0F)
+			_byte(state, 0x28)
+			_byte(state, 0xC1)
+			_word(state, 0xD2760F66)
+			_word(state, 0xC2EF0F66)
+		end
+	end
+end
+
+function _helper1_xmm0(state: *SseCtx, offset: u32)
+	local bits: u32 = 0
+	local encoding: u32 = 0
+	local helper: u32 = 0
+	local lane: u32 = 0
+	helper = offset
+	// movups [rsp + X64_OFF_SCR], xmm0: 0F 11 44 24 30
+	_word(state, 0x2444110F)
+	_byte(state, X64_OFF_SCR)
+	lane = 0
+	while lane < 4 do
+		bits = X64_OFF_SCR + lane * 4
+		// mov edi/ecx, dword [rsp + t0]
+		if state.is_win64 ~= 0 then
+			// 8B 4C 24 <off> (mov ecx, [rsp+off])
+			encoding = 0x00244C8B
+		else
+			// 8B 7C 24 <off> (mov edi, [rsp+off])
+			encoding = 0x00247C8B
+		end
+		bits = bits << 24
+		_word(state, (encoding | bits))
+		// call qword [rbp + hoff]: FF 55 <hoff>
+		_byte(state, 0xFF)
+		_byte(state, 0x55)
+		_byte(state, helper)
+		// mov dword [rsp + t0], eax: 89 44 24 <off>
+		_word(state, (0x00244489 | ((X64_OFF_SCR + lane * 4) << 24)))
+		lane = lane + 1
+	end
+	// movups xmm0, [rsp + X64_OFF_SCR]: 0F 10 44 24 30
+	_word(state, 0x2444100F)
+	_byte(state, X64_OFF_SCR)
+	if state.cf_depth ~= 0 then
+		_sync_xmm4(state)
+	end
+end
+
+function _gather(state: *SseCtx, offsets: u32, dst: u32)
+	local lane: u32 = 0
+	while lane < 4 do
+		// test r13d, (1<<lane); jz .skip
+		_opcode(state, 0xC5F741)
+		_word(state, (1 << lane))
+		// jz +28 (exact fixed-length 28-byte body!)
+		_pair(state, 0x74, 28)
+		_word(state, 0x24848B41)
+		_word(state, ((offsets << 4) + (lane << 2)))
+		_opcode(state, 0xFCE083)
+		_word(state, 0x04508D48)
+		_opcode(state, 0xCA394C)
+		_pair(state, 0x77, 8)
+		_word(state, 0x00048B41)
+		_word(state, (0x00244489 | (((lane << 2) + X64_OFF_SCR) << 24)))
+		lane = lane + 1
+	end
+	_word(state, 0x2444100F)
+	_byte(state, X64_OFF_SCR)
+	_store(state, 0, dst)
+end
+
+function _scatter(state: *SseCtx, offsets: u32, values: u32)
+	local lane: u32 = 0
+	while lane < 4 do
+		_opcode(state, 0xC5F741)
+		_word(state, (1 << lane))
+		// Body = 8 + 3 + 4 + 3 + 2 + 8 + 4 = 32 bytes!
+		_pair(state, 0x74, 32)
+		// mov eax, [r12 + s0_off]
+		_word(state, 0x24848B41)
+		_word(state, ((offsets << 4) + (lane << 2)))
+		_opcode(state, 0xFCE083)
+		_word(state, 0x04508D48)
+		_opcode(state, 0xCA394C)
+		_pair(state, 0x77, 12)
+		// mov edx, [r12 + s1_off]
+		_word(state, 0x24948B41)
+		_word(state, ((values << 4) + (lane << 2)))
+		// mov [r8 + rax], edx
+		_word(state, 0x00148941)
+		lane = lane + 1
+	end
+end
+
+function _gradient(state: *SseCtx, base: u32, delta: u32, output: u32)
+	_word(state, 0x100F41F3)
+	_pair(state, 0x84, 0x24)
+	_word(state, base + delta)
+	_word(state, 0x5C0F41F3)
+	_pair(state, 0x84, 0x24)
+	_word(state, base)
+	_word(state, 0x44110FF3)
+	_pair(state, 0x24, output)
+end
+
+function _guard_lane(state: *SseCtx, lane: u32): u32
+	_opcode(state, 0xC5F741)
+	_word(state, 1 << lane)
+	_pair(state, 0x0F, 0x84)
+	local patch = state.pos as u32
+	_word(state, 0)
+	return patch
+end
+
+function _restore_mask(state: *SseCtx, offset: u32)
+	_patch_rel32(state, offset, (state.pos as u32))
+	// Pop saved_mask & intersect with r14 (alive_mask)
+	_word(state, 0x24548B48)
+	_byte(state, X64_OFF_CFSP)
+	// sub rdx, 16
+	_word(state, 0x10EA8348)
+	_word(state, 0x24548948)
+	_byte(state, X64_OFF_CFSP)
+	// mov r13, [rdx]
+	_opcode(state, 0x2A8B4C)
+	// and r13, r14
+	_opcode(state, 0xF5214D)
+	local bits = state.cf_depth
+	if bits > 0 then
+		bits = bits - 1
+		state.cf_depth = bits
+	end
+	if bits ~= 0 then
+		_sync_xmm4(state)
+	end
+end
+
+export function lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *shir.ShaderArtifact): i32
+	return _lower(ir, out_buf, out_cap, out_art, 0)
+end
+
+export function lower_win64(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *shir.ShaderArtifact): i32
+	return _lower(ir, out_buf, out_cap, out_art, 1)
+end
+
+function _lower(ir: *const shir.ShaderIr, out_buf: *u8, out_cap: u64, out_art: *shir.ShaderArtifact, win64: u32): i32
+	if (ir as u64) == 0 or (out_buf as u64) == 0 or ir.ops == 0 then return -1 end
+	local ops = ir.ops as *const shir.ShaderIrOp
+	local branches: [CF_MAX]CfSlot
+	local branch: *CfSlot
+	local storage: SseCtx
+	local state = &storage
+	state.out_buf = out_buf as u64
+	state.cap = out_cap
+	state.pos = 0
+	state.ovf = 0
+	state.cf_depth = 0
+	state.cf_sp = 0
+	state.cf_stk_ptr = &branches[0] as u64
+	state.max_vreg = 0
+	state.is_win64 = win64
+	local bits: u32 = 0
+	local field: u32 = 0
+	local encoding: u32 = 0
+	local operand: u32 = 0
+	local third: u32 = 0
+	local lane: u32 = 0
+	local patch: u32 = 0
+	// push rbx (53); push rbp (55); push r12 (41 54); push r13 (41 55); push r14 (41 56)
+	_word(state, 0x54415553)
+	_word(state, 0x56415541)
+	// sub rsp, X64_FRAME_SZ (48 81 EC <imm32>)
+	_opcode(state, 0xEC8148)
+	_word(state, X64_FRAME_SZ)
+	// mov rbx, rdi (48 89 FB) on SysV OR mov rbx, rcx (48 89 CB) on Win64
+	bits = state.is_win64
+	encoding = 0x48
+	operand = 0x89
+	if bits ~= 0 then
+		third = 0xCB
+	else
+		third = 0xFB
+	end
+	_triple(state, encoding, operand, third)
+	// mov r12, [rbx + CpuWaveCtx.vregs] (4C 8B 23)
+	_opcode(state, 0x238B4C)
+	// mov r13, [rbx + CpuWaveCtx.exec_mask] (4C 8B 6B 08)
+	_word(state, 0x086B8B4C)
+	// mov r14, [rbx + CpuWaveCtx.alive_mask] (4C 8B 73 10)
+	_word(state, 0x10738B4C)
+	// mov rbp, [rbx + CpuWaveCtx.helpers] (48 8B 6B 58)
+	_word(state, 0x586B8B48)
+	// lea rax, [rsp + X64_OFF_CF]; mov [rsp + X64_OFF_CFSP], rax
+	_word(state, 0x24448D48)
+	_byte(state, X64_OFF_CF)
+	_word(state, 0x24448948)
+	_byte(state, X64_OFF_CFSP)
+	// Initialize lane bitmask {1, 2, 4, 8} at [rsp + X64_OFF_BITS]
+	// C7 44 24 <off> <imm32>
+	// off = 32
+	_word(state, 0x202444C7)
+	_word(state, 1)
+	// off = 36
+	_word(state, 0x242444C7)
+	_word(state, 2)
+	// off = 40
+	_word(state, 0x282444C7)
+	_word(state, 4)
+	// off = 44
+	_word(state, 0x2C2444C7)
+	_word(state, 8)
+	local index: u64 = 0
+	while index < ir.count do
+		local item = &ops[index]
+		index = index + 1
+		local op = item.op as u32
+		local dst = item.dst as u32
+		local src0 = item.src0 as u32
+		local src1 = item.src1 as u32
+		local immediate = item.imm32
+		if dst < 128 and dst > state.max_vreg then
+			state.max_vreg = dst
+		end
+		if op == shir.SH_OP_END then
+			break
+		end
+		match op
+
+			when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then continue
+
+			when shir.SH_OP_BARRIER then
+				// mov rax, [rbp + fn_barrier]; test rax, rax; jz +5; mov rdi/rcx, rbx; call rax
+				// fn_barrier = 40 = 0x28
+				_word(state, 0x28458B48)
+				// test rax, rax; jz +5
+				_word(state, 0x74C08548)
+				_byte(state, 5)
+				bits = state.is_win64
+				encoding = 0x48
+				operand = 0x89
+				if bits ~= 0 then
+					// mov rcx, rbx
+					third = 0xD9
+				else
+					// mov rdi, rbx
+					third = 0xDF
+				end
+				_triple(state, encoding, operand, third)
+				// call rax
+				_pair(state, 0xFF, 0xD0)
+				if state.cf_depth ~= 0 then
+					_sync_xmm4(state)
+				end
+
+			when shir.SH_OP_DISCARD then
+				// mov rax, r13; not rax; and r14, rax; xor r13d, r13d
+				// mov rax, r13
+				_opcode(state, 0xE8894C)
+				// not rax
+				_opcode(state, 0xD0F748)
+				// and r14, rax
+				_opcode(state, 0xC62149)
+				// xor r13d, r13d
+				_opcode(state, 0xED3145)
+				if state.cf_depth ~= 0 then
+					_sync_xmm4(state)
+				end
+
+			when shir.SH_OP_MOV_IMM then
+				_broadcast(state, 0, immediate)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_MOV_REG then
+				_load(state, 0, src0)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_MOV_UNIFORM, shir.SH_OP_LOAD_PC_U32 then
+				// mov rax, [rbx + 24]; mov eax, [rax + slot*4]; movd xmm0, eax; shufps xmm0, xmm0, 0
+				_word(state, 0x18438B48)
+				_pair(state, 0x8B, 0x80)
+				if op == shir.SH_OP_LOAD_PC_U32 then
+					bits = immediate
+				else
+					bits = src0
+				end
+				_word(state, ((bits & 63) << 2))
+				// movd xmm0, eax
+				_word(state, 0xC06E0F66)
+				// shufps xmm0, xmm0, 0
+				_word(state, 0x00C0C60F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_MOV_SYS then
+				// mov rax, [rbx + 72]; movups xmm0, [rax + sys*16]
+				_word(state, 0x48438B48)
+				_opcode(state, 0x80100F)
+				_word(state, ((src0 & 31) << 4))
+				_store(state, 0, dst)
+
+			when shir.SH_OP_BARY_F then
+				// mov rax, [rbx + 80]; movups xmm0, [rax + slot*16]
+				_word(state, 0x50438B48)
+				_opcode(state, 0x80100F)
+				_word(state, ((src0 & 15) << 4))
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32 then
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				if op == shir.SH_OP_ADD_U32 then
+					// paddd xmm0, xmm1
+					_word(state, 0xC1FE0F66)
+				elseif op == shir.SH_OP_SUB_U32 then
+					// psubd xmm0, xmm1
+					_word(state, 0xC1FA0F66)
+				else
+					encoding = 0x0F
+					match op
+						when shir.SH_OP_FADD then
+							operand = 0x58
+						when shir.SH_OP_FSUB then
+							operand = 0x5C
+						when shir.SH_OP_FMUL then
+							operand = 0x59
+						when shir.SH_OP_FMIN then
+							operand = 0x5D
+						when shir.SH_OP_FMAX then
+							operand = 0x5F
+						when shir.SH_OP_AND_U32 then
+							operand = 0x54
+						when shir.SH_OP_OR_U32 then
+							operand = 0x56
+						else
+							operand = 0x57
+					end
+					_triple(state, encoding, operand, 0xC1)
+				end
+				_store(state, 0, dst)
+				// SSE2 32-bit integer multiply (pmuludq even/odd pair, baseline SSE2 without SSE4.1!)
+
+			when shir.SH_OP_MUL_U32 then
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				// xmm2 = psrlq(xmm0, 32); xmm3 = psrlq(xmm1, 32); pmuludq xmm0, xmm1; pmuludq xmm2, xmm3
+				// shufps xmm0, xmm2, 0x88; shufps xmm0, xmm0, 0xD8
+				// movaps xmm2, xmm0
+				_opcode(state, 0xD0280F)
+				// movaps xmm3, xmm1
+				_opcode(state, 0xD9280F)
+				// psrlq xmm2, imm8
+				_word(state, 0xD2730F66)
+				_byte(state, 32)
+				// psrlq xmm3, imm8
+				_word(state, 0xD3730F66)
+				_byte(state, 32)
+				// pmuludq xmm0, xmm1
+				_word(state, 0xC1F40F66)
+				// pmuludq xmm2, xmm3
+				_word(state, 0xD3F40F66)
+				// shufps xmm0, xmm2, 0x88 -> [e0, e2, o1, o3]
+				_word(state, 0x88C2C60F)
+				// shufps xmm0, xmm0, 0xD8 -> [e0, o1, e2, o3]
+				_word(state, 0xD8C0C60F)
+				_store(state, 0, dst)
+				// Integer MIN/MAX via _cmp_xmm0 + blend (works on baseline SSE2!)
+
+			when shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 then
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				if op == shir.SH_OP_MIN_U32 then
+					encoding = shir.SH_CMP_LT | (shir.SH_CMPTYPE_U32 << 8)
+				elseif op == shir.SH_OP_MAX_U32 then
+					encoding = shir.SH_CMP_GT | (shir.SH_CMPTYPE_U32 << 8)
+				elseif op == shir.SH_OP_MIN_S32 then
+					encoding = shir.SH_CMP_LT | (shir.SH_CMPTYPE_S32 << 8)
+				else
+					encoding = shir.SH_CMP_GT | (shir.SH_CMPTYPE_S32 << 8)
+				end
+				_cmp_xmm0(state, encoding)
+				_load(state, 2, src0)
+				_load(state, 1, src1)
+				// andps xmm2, xmm0; andnps xmm0, xmm1; orps xmm0, xmm2
+				_opcode(state, 0xD0540F)
+				_opcode(state, 0xC1550F)
+				_opcode(state, 0xC2560F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM then
+				_load(state, 0, src0)
+				field = immediate & 31
+				if field ~= 0 then
+					if op == shir.SH_OP_SHL_U32_IMM then
+						encoding = 0xF0720F66
+					elseif op == shir.SH_OP_SHR_U32_IMM then
+						encoding = 0xD0720F66
+					else
+						encoding = 0xE0720F66
+					end
+					_word(state, encoding)
+					_byte(state, (immediate & 31))
+				end
+				_store(state, 0, dst)
+
+			when shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM then
+				_load(state, 0, src0)
+				_broadcast(state, 1, immediate)
+				if op == shir.SH_OP_ADD_U32_IMM then
+					_word(state, 0xC1FE0F66)
+				elseif op == shir.SH_OP_FRSUB_IMM then
+					// subps xmm1, xmm0; movaps xmm0, xmm1
+					_opcode(state, 0xC85C0F)
+					_opcode(state, 0xC1280F)
+				else
+					encoding = 0x0F
+					match op
+						when shir.SH_OP_AND_U32_IMM then
+							operand = 0x54
+						when shir.SH_OP_OR_U32_IMM then
+							operand = 0x56
+						when shir.SH_OP_FADD_IMM then
+							operand = 0x58
+						when shir.SH_OP_FSUB_IMM then
+							operand = 0x5C
+						when shir.SH_OP_FMUL_IMM then
+							operand = 0x59
+						when shir.SH_OP_FMIN_IMM then
+							operand = 0x5D
+						else
+							operand = 0x5F
+					end
+					_triple(state, encoding, operand, 0xC1)
+				end
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FMA, shir.SH_OP_FNMA then
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_load(state, 2, immediate)
+				// mulps xmm0, xmm1
+				_opcode(state, 0xC1590F)
+				if op == shir.SH_OP_FMA then
+					// addps xmm0, xmm2
+					_opcode(state, 0xC2580F)
+				else
+					// subps xmm2, xmm0
+					_opcode(state, 0xD05C0F)
+					// movaps xmm0, xmm2
+					_opcode(state, 0xC2280F)
+				end
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FMAMK then
+				_load(state, 0, src0)
+				_broadcast(state, 1, immediate)
+				_load(state, 2, src1)
+				_opcode(state, 0xC1590F)
+				_opcode(state, 0xC2580F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FMAAK then
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_broadcast(state, 2, immediate)
+				_opcode(state, 0xC1590F)
+				_opcode(state, 0xC2580F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FNEG then
+				_load(state, 0, src0)
+				_broadcast(state, 1, 0x80000000)
+				_opcode(state, 0xC1570F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FABS then
+				_load(state, 0, src0)
+				_broadcast(state, 1, 0x7FFFFFFF)
+				_opcode(state, 0xC1540F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FSQRT then
+				_load(state, 0, src0)
+				_opcode(state, 0xC0510F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FRCP then
+				_load(state, 0, src0)
+				_broadcast(state, 1, 0x3F800000)
+				// divps xmm1, xmm0
+				_opcode(state, 0xC85E0F)
+				_store(state, 1, dst)
+
+			when shir.SH_OP_FRSQ then
+				_load(state, 0, src0)
+				_opcode(state, 0xC0510F)
+				_broadcast(state, 1, 0x3F800000)
+				_opcode(state, 0xC85E0F)
+				_store(state, 1, dst)
+
+			when shir.SH_OP_FFLOOR, shir.SH_OP_FFRACT then
+				// Baseline SSE2 floor: t = cvtdq2ps(cvttps2dq(x)); adj = (t > x) & 1.0f; floor = t - adj
+				_load(state, 0, src0)
+				// cvttps2dq xmm1, xmm0 (F3 0F 5B C8); cvtdq2ps xmm1, xmm1 (0F 5B C9)
+				_word(state, 0xC85B0FF3)
+				_opcode(state, 0xC95B0F)
+				// xmm2 = (xmm0 < xmm1): movaps xmm2, xmm0; cmpltps xmm2, xmm1
+				_opcode(state, 0xD0280F)
+				_word(state, 0x01D1C20F)
+				_broadcast(state, 3, 0x3F800000)
+				// andps xmm2, xmm3; subps xmm1, xmm2 -> floor in xmm1
+				_opcode(state, 0xD3540F)
+				_opcode(state, 0xCA5C0F)
+				if op == shir.SH_OP_FFRACT then
+					// subps xmm0, xmm1
+					_opcode(state, 0xC15C0F)
+					_store(state, 0, dst)
+				else
+					_store(state, 1, dst)
+				end
+
+			when shir.SH_OP_FSAT then
+				_load(state, 0, src0)
+				// xorps xmm1, xmm1; maxps xmm0, xmm1
+				_opcode(state, 0xC9570F)
+				_opcode(state, 0xC15F0F)
+				_broadcast(state, 1, 0x3F800000)
+				_opcode(state, 0xC15D0F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_S32_TO_F32 then
+				_load(state, 0, src0)
+				// cvtdq2ps xmm0, xmm0
+				_opcode(state, 0xC05B0F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_U32_TO_F32 then
+				// Exact IEEE-754 u32->f32 across 0..0xFFFFFFFF:
+				// hi16 = u >> 16, lo16 = u & 0xFFFF -> f32(hi16) * 65536.0 + f32(lo16)
+				_load(state, 0, src0)
+				_broadcast(state, 1, 0x0000FFFF)
+				// pand xmm1, xmm0
+				_word(state, 0xC8DB0F66)
+				// psrld xmm0, 16
+				_word(state, 0xD0720F66)
+				_byte(state, 16)
+				// cvtdq2ps xmm0, xmm0
+				_opcode(state, 0xC05B0F)
+				// cvtdq2ps xmm1, xmm1
+				_opcode(state, 0xC95B0F)
+				// 65536.0f
+				_broadcast(state, 2, 0x47800000)
+				// mulps xmm0, xmm2
+				_opcode(state, 0xC2590F)
+				// addps xmm0, xmm1
+				_opcode(state, 0xC1580F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_F32_TO_S32, shir.SH_OP_F32_TO_U32 then
+				_load(state, 0, src0)
+				// cvttps2dq xmm0, xmm0
+				_word(state, 0xC05B0FF3)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN then
+				_load(state, 0, src0)
+				if op == shir.SH_OP_FSIN_TURN then
+					_broadcast(state, 1, 0x40C90FDB)
+					_opcode(state, 0xC1590F)
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_sin_f32) as u32)
+				elseif op == shir.SH_OP_FCOS_TURN then
+					_broadcast(state, 1, 0x40C90FDB)
+					_opcode(state, 0xC1590F)
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_cos_f32) as u32)
+				elseif op == shir.SH_OP_FSIN then
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_sin_f32) as u32)
+				elseif op == shir.SH_OP_FCOS then
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_cos_f32) as u32)
+				elseif op == shir.SH_OP_FEXP2 then
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_exp2_f32) as u32)
+				else
+					encoding = (offsetof(cabi.CpuShaderHelpers, fn_log2_f32) as u32)
+				end
+				_helper1_xmm0(state, encoding)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_DDX then
+				// xmm0 = [a,b,c,d]; xmm1 = shufps(xmm0,xmm0, 0xA0) = [a,a,c,c]; shufps(xmm0,xmm0, 0xF5) = [b,b,d,d]; subps xmm0, xmm1
+				_load(state, 0, src0)
+				// movaps xmm1, xmm0
+				_opcode(state, 0xC8280F)
+				// shufps xmm1, xmm1, 0xA0
+				_word(state, 0xA0C9C60F)
+				// shufps xmm0, xmm0, 0xF5
+				_word(state, 0xF5C0C60F)
+				_opcode(state, 0xC15C0F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_DDY then
+				// xmm0 = [a,b,c,d]; xmm1 = [a,b,a,b] (shufps 0x44); xmm0 = [c,d,c,d] (shufps 0xEE); subps xmm0, xmm1
+				_load(state, 0, src0)
+				_opcode(state, 0xC8280F)
+				_word(state, 0x44C9C60F)
+				_word(state, 0xEEC0C60F)
+				_opcode(state, 0xC15C0F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_CMP then
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_cmp_xmm0(state, immediate)
+				// psrld xmm0, 31
+				_word(state, 0xD0720F66)
+				_byte(state, 31)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_SELECT then
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_load(state, 2, immediate)
+				// xorps xmm3, xmm3; pcmpeqd xmm0, xmm3 (all-1 where cond==0 -> pick xmm2!)
+				_opcode(state, 0xDB570F)
+				_word(state, 0xC3760F66)
+				// andps xmm2, xmm0; andnps xmm0, xmm1; orps xmm0, xmm2
+				_opcode(state, 0xD0540F)
+				_opcode(state, 0xC1550F)
+				_opcode(state, 0xC2560F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_BFE_U32 then
+				_load(state, 0, src0)
+				bits = immediate & 31
+				if bits ~= 0 then
+					_word(state, 0xD0720F66)
+					_byte(state, (immediate & 31))
+				end
+				bits = (immediate >> 8) & 31
+				if bits == 0 then
+					operand = 0
+				else
+					operand = (1 << bits) - 1
+				end
+				_broadcast(state, 1, operand)
+				_opcode(state, 0xC1540F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_UNPACK_UNORM4X8_F32 then
+				_load(state, 0, src0)
+				bits = (immediate & 3) << 3
+				if bits ~= 0 then
+					_word(state, 0xD0720F66)
+					_byte(state, ((immediate & 3) << 3))
+				end
+				_broadcast(state, 1, 0xFF)
+				_opcode(state, 0xC1540F)
+				// cvtdq2ps xmm0, xmm0
+				_opcode(state, 0xC05B0F)
+				_broadcast(state, 1, 0x3B808081)
+				_opcode(state, 0xC1590F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_PACK_UNORM4X8_F32 then
+				// xorps xmm2, xmm2 (acc)
+				_opcode(state, 0xD2570F)
+				lane = 0
+				while lane < 4 do
+					_load(state, 0, (src0 + lane))
+					// clamp [0, 1] * 255 + 0.5 -> cvttps2dq
+					_opcode(state, 0xC9570F)
+					_opcode(state, 0xC15F0F)
+					_broadcast(state, 1, 0x3F800000)
+					_opcode(state, 0xC15D0F)
+					_broadcast(state, 1, 0x437F0000)
+					_opcode(state, 0xC1590F)
+					_broadcast(state, 1, 0x3F000000)
+					_opcode(state, 0xC1580F)
+					_word(state, 0xC05B0FF3)
+					if lane ~= 0 then
+						// pslld xmm0, imm8
+						_word(state, 0xF0720F66)
+						_byte(state, (lane << 3))
+					end
+					// orps xmm2, xmm0
+					_opcode(state, 0xD0560F)
+					lane = lane + 1
+				end
+				_store(state, 2, dst)
+
+			when shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32 then
+				_load(state, 0, src0)
+				if op == shir.SH_OP_F16_HI_TO_F32 then
+					_word(state, 0xD0720F66)
+					_byte(state, 16)
+				end
+				_helper1_xmm0(state, ((offsetof(cabi.CpuShaderHelpers, fn_f16_to_f32) as u32)))
+				_store(state, 0, dst)
+
+			when shir.SH_OP_PACK_F16 then
+				_load(state, 0, src0)
+				_helper1_xmm0(state, ((offsetof(cabi.CpuShaderHelpers, fn_f32_to_f16) as u32)))
+				_word(state, 0x2444110F)
+				_byte(state, (X64_OFF_SCR + 16))
+				_load(state, 0, src1)
+				_helper1_xmm0(state, ((offsetof(cabi.CpuShaderHelpers, fn_f32_to_f16) as u32)))
+				_word(state, 0xF0720F66)
+				_byte(state, 16)
+				_word(state, 0x244C100F)
+				_byte(state, (X64_OFF_SCR + 16))
+				_opcode(state, 0xC1560F)
+				_store(state, 0, dst)
+
+			when shir.SH_OP_LOAD_U32 then
+				// r8 = buf_ptrs[slot], r9 = buf_sizes[slot], 4-lane masked gather into [rsp+X64_OFF_SCR] -> xmm0
+				// mov r8, [rbx+32]
+				_word(state, 0x20438B4C)
+				_opcode(state, 0x408B4D)
+				_byte(state, ((src0 & 3) << 3))
+				// mov r9, [rbx+40]
+				_word(state, 0x284B8B4C)
+				_opcode(state, 0x498B4D)
+				_byte(state, ((src0 & 3) << 3))
+				// Zero [rsp+X64_OFF_SCR] (16 bytes): xorps xmm0, xmm0; movups [rsp+48], xmm0
+				_opcode(state, 0xC0570F)
+				_word(state, 0x2444110F)
+				_byte(state, X64_OFF_SCR)
+				_gather(state, src1, dst)
+
+			when shir.SH_OP_STORE_U32 then
+				_word(state, 0x20438B4C)
+				_opcode(state, 0x408B4D)
+				_byte(state, ((dst & 3) << 3))
+				_word(state, 0x284B8B4C)
+				_opcode(state, 0x498B4D)
+				_byte(state, ((dst & 3) << 3))
+				_scatter(state, src0, src1)
+
+			when shir.SH_OP_LOAD_SHARED_U32 then
+				// r8 = [rbx+48], r9 = [rbx+56]
+				_word(state, 0x30438B4C)
+				_word(state, 0x384B8B4C)
+				_opcode(state, 0xC0570F)
+				_word(state, 0x2444110F)
+				_byte(state, X64_OFF_SCR)
+				_gather(state, src0, dst)
+
+			when shir.SH_OP_STORE_SHARED_U32 then
+				_word(state, 0x30438B4C)
+				_word(state, 0x384B8B4C)
+				_scatter(state, src0, src1)
+
+			when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D then
+				// Precompute 2x2 quad UV derivatives [du_dx, dv_dx, du_dy, dv_dy] into [rsp+56..68] BEFORE lane loop
+				// (prevents dst aliasing s0/s1 from corrupting derivatives!)
+				_gradient(state, (src0 << 4), 4, 56)
+				_gradient(state, (src1 << 4), 4, 60)
+				_gradient(state, (src0 << 4), 8, 64)
+				_gradient(state, (src1 << 4), 8, 68)
+				// 4-lane call to [rbp + fn_sample2d_lod](rbx, slot, rsp+48, rsp+72)
+				lane = 0
+				while lane < 4 do
+					// Copy u, v to [rsp+48], [rsp+52]
+					_word(state, 0x24848B41)
+					_word(state, ((src0 << 4) + (lane << 2)))
+					// mov [rsp+48], eax
+					_word(state, 0x30244489)
+					_word(state, 0x24848B41)
+					_word(state, ((src1 << 4) + (lane << 2)))
+					// mov [rsp+52], eax
+					_word(state, 0x34244489)
+					// Set args for SysV (rdi, esi, rdx, rcx) or Win64 (rcx, edx, r8, r9)
+					if state.is_win64 ~= 0 then
+						// mov rcx, rbx; mov edx, slot; lea r8, [rsp+48]; lea r9, [rsp+72]
+						_opcode(state, 0xD98948)
+						_byte(state, 0xBA)
+						_word(state, (immediate & 15))
+						_word(state, 0x24448D4C)
+						_byte(state, 48)
+						_word(state, 0x244C8D4C)
+						_byte(state, 72)
+					else
+						// mov rdi, rbx; mov esi, slot; lea rdx, [rsp+48]; lea rcx, [rsp+72]
+						_opcode(state, 0xDF8948)
+						_byte(state, 0xBE)
+						_word(state, (immediate & 15))
+						_word(state, 0x24548D48)
+						_byte(state, 48)
+						_word(state, 0x244C8D48)
+						_byte(state, 72)
+					end
+					// call [rbp + fn_sample2d_lod (64 = 0x40)]
+					_triple(state, 0xFF, 0x55, ((offsetof(cabi.CpuShaderHelpers, fn_sample2d_lod) as u32)))
+					// Scatter RGBA [rsp+72..84] into dst+0..3 at lane
+					// Channel 0 (R)
+					// mov eax, [rsp+72]
+					_word(state, 0x4824448B)
+					// mov [r12+disp32], eax
+					_word(state, 0x24848941)
+					_word(state, ((dst << 4) + (lane << 2)))
+					// Channel 1 (G)
+					// mov eax, [rsp+76]
+					_word(state, 0x4C24448B)
+					_word(state, 0x24848941)
+					_word(state, (((dst + 1) << 4) + (lane << 2)))
+					// Channel 2 (B)
+					// mov eax, [rsp+80]
+					_word(state, 0x5024448B)
+					_word(state, 0x24848941)
+					_word(state, (((dst + 2) << 4) + (lane << 2)))
+					// Channel 3 (A)
+					// mov eax, [rsp+84]
+					_word(state, 0x5424448B)
+					_word(state, 0x24848941)
+					_word(state, (((dst + 3) << 4) + (lane << 2)))
+					lane = lane + 1
+				end
+				if state.cf_depth ~= 0 then
+					_sync_xmm4(state)
+				end
+
+			when shir.SH_OP_LOAD_BDA_U32, shir.SH_OP_STORE_BDA_U32 then
+				lane = 0
+				while lane < 4 do
+					patch = _guard_lane(state, lane)
+					_word(state, 0x24848B41)
+					_word(state, ((src1 << 4) + (lane << 2)))
+					_word(state, 0x20E0C148)
+					_word(state, 0x248C8B41)
+					_word(state, ((src0 << 4) + (lane << 2)))
+					_opcode(state, 0xC80948)
+					bits = immediate
+					if bits ~= 0 then
+						_byte(state, 0xB9)
+						_word(state, immediate)
+						_opcode(state, 0xC80148)
+					end
+					if state.is_win64 ~= 0 then
+						_opcode(state, 0xD98948)
+						_opcode(state, 0xC28948)
+						if op == shir.SH_OP_STORE_BDA_U32 then
+							_word(state, 0x24848B45)
+							_word(state, ((dst << 4) + (lane << 2)))
+						end
+					else
+						_opcode(state, 0xDF8948)
+						_opcode(state, 0xC68948)
+						if op == shir.SH_OP_STORE_BDA_U32 then
+							_word(state, 0x24948B41)
+							_word(state, ((dst << 4) + (lane << 2)))
+						end
+					end
+					encoding = 0xFF
+					operand = 0x55
+					if op == shir.SH_OP_LOAD_BDA_U32 then
+						third = (offsetof(cabi.CpuShaderHelpers, fn_bda_load) as u32)
+					else
+						third = (offsetof(cabi.CpuShaderHelpers, fn_bda_store) as u32)
+					end
+					_triple(state, encoding, operand, third)
+					if op == shir.SH_OP_LOAD_BDA_U32 then
+						_word(state, 0x24848941)
+						_word(state, ((dst << 4) + (lane << 2)))
+					end
+					_patch_rel32(state, patch, (state.pos as u32))
+					lane = lane + 1
+				end
+				if state.cf_depth ~= 0 then
+					_sync_xmm4(state)
+				end
+
+			when shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_BINDLESS_U32 then
+				// 4-lane masked call to [rbp + fn_atomic_add](rbx, slot, byte_off, val) -> eax
+				lane = 0
+				while lane < 4 do
+					// test r13d, (1 << lane); jz rel32
+					patch = _guard_lane(state, lane)
+					// Set args for Win64 (rcx, edx, r8d, r9d) or SysV (rdi, esi, edx, ecx)
+					if state.is_win64 ~= 0 then
+						// mov rcx, rbx
+						_opcode(state, 0xD98948)
+						// mov edx, slot
+						_byte(state, 0xBA)
+						_word(state, (immediate & 3))
+						// mov r8d, [r12 + s0_off]
+						_word(state, 0x24848B45)
+						_word(state, ((src0 << 4) + (lane << 2)))
+						// mov r9d, [r12 + s1_off]
+						_word(state, 0x248C8B45)
+						_word(state, ((src1 << 4) + (lane << 2)))
+					else
+						// mov rdi, rbx
+						_opcode(state, 0xDF8948)
+						// mov esi, slot
+						_byte(state, 0xBE)
+						_word(state, (immediate & 3))
+						// mov edx, [r12 + s0_off]
+						_word(state, 0x24948B41)
+						_word(state, ((src0 << 4) + (lane << 2)))
+						// mov ecx, [r12 + s1_off]
+						_word(state, 0x248C8B41)
+						_word(state, ((src1 << 4) + (lane << 2)))
+					end
+					// call [rbp + fn_atomic_add (48 = 0x30)]
+					_triple(state, 0xFF, 0x55, ((offsetof(cabi.CpuShaderHelpers, fn_atomic_add) as u32)))
+					// mov [r12 + dst_off], eax
+					_word(state, 0x24848941)
+					_word(state, ((dst << 4) + (lane << 2)))
+					// Patch jz rel32
+					_patch_rel32(state, patch, (state.pos as u32))
+					lane = lane + 1
+				end
+				if state.cf_depth ~= 0 then
+					_sync_xmm4(state)
+				end
+
+			when shir.SH_OP_ATOMIC_CAS_U32, shir.SH_OP_ATOMIC_CAS_BINDLESS then
+				// 4-lane masked call to [rbp + fn_atomic_cas](rbx, slot, byte_off, rsp+48) -> eax
+				lane = 0
+				while lane < 4 do
+					// test r13d, (1 << lane); jz rel32
+					patch = _guard_lane(state, lane)
+					// cn_tmp[0] = expected (s1) -> [rsp+48], cn_tmp[1] = desired (imm & 0xFF) -> [rsp+52]
+					// mov eax, [r12 + s1_off]
+					_word(state, 0x24848B41)
+					_word(state, ((src1 << 4) + (lane << 2)))
+					// mov [rsp+48], eax
+					_word(state, 0x30244489)
+					// mov eax, [r12 + des_off]
+					_word(state, 0x24848B41)
+					_word(state, (((immediate & 0xFF) << 4) + (lane << 2)))
+					// mov [rsp+52], eax
+					_word(state, 0x34244489)
+					// Set args for Win64 (rcx, edx, r8d, r9) or SysV (rdi, esi, edx, rcx)
+					if state.is_win64 ~= 0 then
+						// mov rcx, rbx
+						_opcode(state, 0xD98948)
+						// mov edx, slot ((imm >> 8) & 3)
+						_byte(state, 0xBA)
+						_word(state, ((immediate >> 8) & 3))
+						// mov r8d, [r12 + s0_off]
+						_word(state, 0x24848B45)
+						_word(state, ((src0 << 4) + (lane << 2)))
+						// lea r9, [rsp+48]
+						_word(state, 0x244C8D4C)
+						_byte(state, X64_OFF_SCR)
+					else
+						// mov rdi, rbx
+						_opcode(state, 0xDF8948)
+						// mov esi, slot ((imm >> 8) & 3)
+						_byte(state, 0xBE)
+						_word(state, ((immediate >> 8) & 3))
+						// mov edx, [r12 + s0_off]
+						_word(state, 0x24948B41)
+						_word(state, ((src0 << 4) + (lane << 2)))
+						// lea rcx, [rsp+48]
+						_word(state, 0x244C8D48)
+						_byte(state, X64_OFF_SCR)
+					end
+					// call [rbp + fn_atomic_cas (56 = 0x38)]
+					_triple(state, 0xFF, 0x55, ((offsetof(cabi.CpuShaderHelpers, fn_atomic_cas) as u32)))
+					// mov [r12 + dst_off], eax
+					_word(state, 0x24848941)
+					_word(state, ((dst << 4) + (lane << 2)))
+					// Patch jz rel32
+					_patch_rel32(state, patch, (state.pos as u32))
+					lane = lane + 1
+				end
+				if state.cf_depth ~= 0 then
+					_sync_xmm4(state)
+				end
+
+			when shir.SH_OP_IF then
+				bits = state.cf_sp
+				if bits >= CF_MAX then
+					return -1
+				end
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_cmp_xmm0(state, immediate)
+				// movmskps eax, xmm0 (0F 50 C0)
+				_opcode(state, 0xC0500F)
+				// rdx = [rsp+X64_OFF_CFSP]; [rdx] = r13; rcx = r13 & rax; r13 ^= rcx; [rdx+8] = r13 (else); r13 = rcx (then); rdx += 16; [rsp+CFSP] = rdx
+				// mov rdx, [rsp+96]
+				_word(state, 0x24548B48)
+				_byte(state, X64_OFF_CFSP)
+				// mov [rdx], r13
+				_opcode(state, 0x2A894C)
+				// and rax, r13 (then_mask)
+				_opcode(state, 0xE8214C)
+				// xor r13, rax (else_mask)
+				_opcode(state, 0xC53149)
+				// mov [rdx+8], r13
+				_word(state, 0x086A894C)
+				// mov r13, rax (then_mask)
+				_opcode(state, 0xC58949)
+				// add rdx, 16
+				_word(state, 0x10C28348)
+				// mov [rsp+96], rdx
+				_word(state, 0x24548948)
+				_byte(state, X64_OFF_CFSP)
+				_sync_xmm4(state)
+				// test r13d, r13d (45 85 ED); jz rel32 (0F 84 <rel32>)
+				_opcode(state, 0xED8545)
+				_pair(state, 0x0F, 0x84)
+				bits = state.cf_sp
+				branch = &branches[bits]
+				branch.kind = 0
+				branch.patch_off = (state.pos as u32)
+				state.cf_sp = bits + 1
+				state.cf_depth = state.cf_depth + 1
+				_word(state, 0)
+
+			when shir.SH_OP_ELSE then
+				if state.cf_sp == 0 then return -1 end
+				branch = &branches[state.cf_sp - 1]
+				if branch.kind ~= 0 then return -1 end
+				_patch_rel32(state, branch.patch_off, (state.pos as u32))
+				// mov rdx, [rsp+CFSP]; mov r13, [rdx-8]
+				_word(state, 0x24548B48)
+				_byte(state, X64_OFF_CFSP)
+				// mov r13, [rdx-8]
+				_word(state, 0xF86A8B4C)
+				_sync_xmm4(state)
+				// test r13d, r13d; jz <endif>
+				_opcode(state, 0xED8545)
+				_pair(state, 0x0F, 0x84)
+				branch.kind = 1
+				branch.patch_off = (state.pos as u32)
+				_word(state, 0)
+
+			when shir.SH_OP_ENDIF then
+				if state.cf_sp == 0 then return -1 end
+				branch = &branches[state.cf_sp - 1]
+				if branch.kind > 1 then return -1 end
+				state.cf_sp = state.cf_sp - 1
+				_restore_mask(state, branch.patch_off)
+
+			when shir.SH_OP_WHILE_BEGIN then
+				bits = state.cf_sp
+				if bits >= CF_MAX then
+					return -1
+				end
+				// Push r13 onto CF stack
+				_word(state, 0x24548B48)
+				_byte(state, X64_OFF_CFSP)
+				_opcode(state, 0x2A894C)
+				_word(state, 0x10C28348)
+				_word(state, 0x24548948)
+				_byte(state, X64_OFF_CFSP)
+				bits = state.cf_sp
+				branch = &branches[bits]
+				branch.kind = 2
+				branch.hdr_off = (state.pos as u32)
+				state.cf_sp = bits + 1
+				state.cf_depth = state.cf_depth + 1
+				_sync_xmm4(state)
+
+			when shir.SH_OP_WHILE_COND then
+				if state.cf_sp == 0 then return -1 end
+				branch = &branches[state.cf_sp - 1]
+				if branch.kind ~= 2 then return -1 end
+				_load(state, 0, src0)
+				_load(state, 1, src1)
+				_cmp_xmm0(state, immediate)
+				// movmskps eax, xmm0
+				_opcode(state, 0xC0500F)
+				// and r13, rax
+				_opcode(state, 0xC52149)
+				_sync_xmm4(state)
+				_opcode(state, 0xED8545)
+				_pair(state, 0x0F, 0x84)
+				branch.kind = 3
+				branch.patch_off = (state.pos as u32)
+				_word(state, 0)
+
+			when shir.SH_OP_WHILE_END then
+				if state.cf_sp == 0 then return -1 end
+				branch = &branches[state.cf_sp - 1]
+				if branch.kind ~= 3 then return -1 end
+				state.cf_sp = state.cf_sp - 1
+				// Emit jmp rel32 back to hdr_off (E9 <rel32>)
+				_byte(state, 0xE9)
+				_word(state, 0)
+				_patch_rel32(state, ((state.pos as u32) - 4), branch.hdr_off)
+				// Patch WHILE_COND jz to land right here!
+				_restore_mask(state, branch.patch_off)
+			else
+				return -1
+		end
+	end
+	bits = state.cf_sp
+	if bits ~= 0 then
+		return -1
+	end
+	// mov [rbx + CpuWaveCtx.alive_mask], r14 (4C 89 73 10)
+	_word(state, 0x1073894C)
+	// add rsp, X64_FRAME_SZ (48 81 C4 <imm32>)
+	_opcode(state, 0xC48148)
+	_word(state, X64_FRAME_SZ)
+	// pop r14 (41 5E); pop r13 (41 5D); pop r12 (41 5C); pop rbp (5D); pop rbx (5B); ret (C3)
+	_word(state, 0x5D415E41)
+	_word(state, 0x5B5D5C41)
+	_byte(state, 0xC3)
+	if state.ovf ~= 0 then
+		return -1
+	end
+	if (out_art as u64) ~= 0 then
+		out_art.code_bytes = state.pos
+		out_art.instr_units = state.pos as u32
+		out_art.full_regs = state.max_vreg + 1
+		out_art.flags = cabi.CPU_ISA_SSE2
+	end
+	return 0
+end
+
+end
