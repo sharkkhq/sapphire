@@ -1,0 +1,340 @@
+// std/os/poll.hydro - typed, caller-owned event polling for all six ABIs.
+// Importing emits no bytes. Emit text (and iat/idt/rdata on Windows).
+// The native poller retains tags; Linux deliberately reports fd=-1 in events.
+module_version 1, 0, 0
+
+import "std/os/poll.asm" as native
+import "std/os/time.asm" as clock
+
+export const READ: u32 = 1
+export const WRITE: u32 = 2
+export const ERR: u32 = 4
+export const HUP: u32 = 8
+export const WAKEUP: u32 = 16
+export const INVALID: i64 = -22
+export const UNSUPPORTED: i64 = -95
+
+export enum HandleKind: u32
+	Fd = 0
+	Socket = 1
+	Handle = 2
+end
+
+// The raw state is ABI-specific; do not inspect or copy it after initialization.
+export struct Poller
+	raw: native.Poller
+end
+
+// fd is -1 when the native backend omits it (Linux), or for WAKEUP.
+export struct PollEvent
+	user_data: u64
+	events: u32
+	fd: i32
+end
+
+// One-shot input and output share this struct. The caller supplies a separate
+// scratch buffer of at least count * 16 bytes. No poller or wake socket is opened.
+// Fd is a POSIX descriptor; Socket is also accepted on POSIX and is required
+// on Windows (where Fd/Handle are not Winsock sockets). Other kinds fail with
+// UNSUPPORTED, before any wait or output changes. fd=-1 is ignored on POSIX.
+export struct PollItem
+	handle: i64
+	user_data: u64
+	interests: u32
+	events: u32
+	kind: HandleKind
+	_pad: u32
+end
+
+// Optional scratch layout for a caller declaring [N]PollFd. POSIX packs these
+// into 8-byte native entries; Windows uses all 16 bytes.
+export struct PollFd
+	fd: i64
+	interests: u16
+	events: u16
+	_pad: u32
+end
+
+const assert(sizeof(PollEvent) == 16)
+const assert(offsetof(PollEvent, user_data) == 0)
+const assert(offsetof(PollEvent, events) == 8)
+const assert(offsetof(PollEvent, fd) == 12)
+const assert(sizeof(PollItem) == 32)
+const assert(sizeof(PollFd) == 16)
+
+region text, align=16
+	emit native.text
+	emit clock.text
+
+export function init(p: *Poller): i64
+	if p == 0 as *Poller then return INVALID end
+	return native.open(&p.raw)
+end
+
+export function open(p: *Poller): i64
+	return init(p)
+end
+
+// Windows scratch slots include the internal wake socket; POSIX ignores scratch.
+export function open_with_storage(p: *Poller, scratch: *u8, max_slots: u32): i64
+	if p == 0 as *Poller then return INVALID end
+	return native.open_with_storage(&p.raw, scratch, max_slots)
+end
+
+export function add(p: *Poller, fd: i64, flags: u32, user_data: u64): i64
+	if p == 0 as *Poller then return INVALID end
+	return native.add(&p.raw, fd, flags, user_data)
+end
+
+export function modify(p: *Poller, fd: i64, flags: u32, user_data: u64): i64
+	if p == 0 as *Poller then return INVALID end
+	return native.modify(&p.raw, fd, flags, user_data)
+end
+
+export function remove(p: *Poller, fd: i64): i64
+	if p == 0 as *Poller then return INVALID end
+	return native.remove(&p.raw, fd)
+end
+
+// Returns the native ready count (at most 64 per call), zero on timeout, or
+// negative errno. Tags are copied verbatim, even when fd is unavailable.
+export function wait(p: *Poller, out: *PollEvent, count: u32, timeout_ms: i32): i64
+	if p == 0 as *Poller or out == 0 as *PollEvent then return INVALID end
+	return native.wait(&p.raw, out as *native.PollEvent, count, timeout_ms)
+end
+
+export function wakeup(p: *Poller): i64
+	if p == 0 as *Poller then return INVALID end
+	return native.wakeup(&p.raw)
+end
+
+export function close(p: *Poller): i64
+	if p == 0 as *Poller then return INVALID end
+	return native.close(&p.raw)
+end
+
+function _platform(): u32
+	local result: u32
+	asm portable (out(value = result @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @value, 0
+		elseif_abi darwin
+			movi @value, 1
+		elseif_abi win64
+			movi @value, 2
+		else
+			movi @value, 3
+		end
+	]=]
+	return result
+end
+
+function _native_wait(data: *u8, count: usize, timeout_ms: i32): i64
+	local result: i64
+	local duration: [2]u64
+	local timeout: *u64 = 0 as *u64
+	if timeout_ms >= 0 then
+		duration[0] = (timeout_ms as u64) / 1000
+		duration[1] = ((timeout_ms as u64) % 1000) * 1000000
+		timeout = &duration[0]
+	end
+	asm portable (in(data = data @ abi.arg0, count = count @ abi.arg1, duration = timeout @ abi.arg2, ms = timeout_ms @ abi.arg3), out(value = result @ abi.ret0), clobber(abi.volatile, abi.syscall_clobbers, flags)) [=[
+		if_abi sysv_x64
+			xor r10d, r10d
+			mov r8d, 8
+			sys_trap 271
+		elseif_abi aapcs64
+			mov x3, 0
+			mov x4, 8
+			sys_trap 73
+		elseif_abi darwin_x64
+			mov rdx, rcx
+			mov eax, 0x20000e6
+			syscall
+			jnc .darwin_ok
+			neg rax
+		.darwin_ok:
+		elseif_abi darwin_a64
+			mov x2, x3
+			mov x16, 230
+			svc 0x80
+			b.cc .darwin_ok
+			neg x0, x0
+		.darwin_ok:
+		elseif_abi win64_x64
+			sub rsp, 32
+			mov r8d, r9d
+			call [native.iat_WSAPoll] // advise:contract native.iat_WSAPoll
+			movsxd rax, eax
+			add rsp, 32
+		elseif_abi win64_a64
+			stp x29, x30, [sp, -16]!
+			mov x2, x3
+			call [native.iat_WSAPoll] using x8
+			sxtw x0, w0
+			ldp x29, x30, [sp], 16
+		else
+			movi @value, -95
+		end
+	]=]
+	return result
+end
+
+function _put(data: *u8, index: usize, platform: u32, handle: i64, interests: u32)
+	local pos = index * 8
+	if platform == 2 then pos = index * 16 end
+	local native_fd = data as *i32
+	local native_flags = data as *u16
+	if platform == 2 then
+		(data as *i64)[index * 2] = handle
+		native_flags = (data as usize + pos + 8) as *u16
+		local flags: u16 = 0
+		if (interests & READ) ~= 0 then flags = flags | 0x0100 end
+		if (interests & WRITE) ~= 0 then flags = flags | 0x0010 end
+		native_flags[0] = flags
+		native_flags[1] = 0
+	else
+		native_fd = (data as usize + pos) as *i32
+		native_flags = (data as usize + pos + 4) as *u16
+		local flags: u16 = 0
+		if (interests & READ) ~= 0 then flags = flags | 1 end
+		if (interests & WRITE) ~= 0 then flags = flags | 4 end
+		native_fd[0] = handle as i32
+		native_flags[0] = flags
+		native_flags[1] = 0
+	end
+end
+
+function _get(data: *u8, index: usize, platform: u32): u32
+	local pos = index * 8 + 6
+	if platform == 2 then pos = index * 16 + 10 end
+	local flags = ((data as usize + pos) as *u16)[0] as u32
+	local result: u32 = 0
+	if platform == 2 then
+		if (flags & 0x0300) ~= 0 then result = result | READ end
+		if (flags & 0x0010) ~= 0 then result = result | WRITE end
+		if (flags & 0x0005) ~= 0 then result = result | ERR end
+		if (flags & 0x0002) ~= 0 then result = result | HUP end
+	else
+		if (flags & 1) ~= 0 then result = result | READ end
+		if (flags & 4) ~= 0 then result = result | WRITE end
+		if (flags & 0x28) ~= 0 then result = result | ERR end
+		if (flags & 0x10) ~= 0 then result = result | HUP end
+	end
+	return result
+end
+
+function _remaining(start: u64, timeout_ms: i32): i32
+	if timeout_ms < 0 then return -1 end
+	local budget = (timeout_ms as u64) * 1000000
+	local elapsed = clock.clock_monotonic_ns() - start
+	if elapsed >= budget then return 0 end
+	return ((budget - elapsed + 999999) / 1000000) as i32
+end
+
+// Returns the number of ready items, 0 for timeout, INVALID for invalid
+// arguments, UNSUPPORTED for unsupported kinds/platforms, or negative errno.
+// Output flags are separate READ/WRITE/HUP/ERR bits; tags are never changed.
+// Timeout -1 waits indefinitely, 0 never blocks, and positive budgets include
+// interruptions. Empty timed waits are supported; scratch may be null if empty.
+export function wait_once(items: *PollItem, count: usize, timeout_ms: i32, scratch: *u8): i64
+	if timeout_ms < -1 or (count ~= 0 and (items == 0 as *PollItem or scratch == 0 as *u8)) then return INVALID end
+	local platform = _platform()
+	if platform > 2 then return UNSUPPORTED end
+	if count > 0x0fffffffffffffff or (platform == 2 and count > 0xffffffff) then return INVALID end
+	local i: usize = 0
+	while i < count do
+		local item = &items[i]
+		if item.kind == HandleKind.Handle then return UNSUPPORTED end
+		if item.kind ~= HandleKind.Fd and item.kind ~= HandleKind.Socket then return UNSUPPORTED end
+		if platform == 2 and item.kind ~= HandleKind.Socket then return UNSUPPORTED end
+		if platform ~= 2 and (item.handle < -1 or item.handle > 0x7fffffff) then return UNSUPPORTED end
+		if platform == 2 and item.handle == -1 then return INVALID end
+		if (item.interests & (~(READ | WRITE))) ~= 0 then return INVALID end
+		i = i + 1
+	end
+	if count == 0 then
+		if timeout_ms == 0 then return 0 end
+		if platform == 2 then
+			if timeout_ms < 0 then
+				while true do
+					local status = clock.sleep_ns(86400000000000)
+					if status < 0 then return status end
+				end
+			end
+			local status = clock.sleep_ns((timeout_ms as u64) * 1000000)
+			if status < 0 then return status end
+			return 0
+		end
+		local start = clock.clock_monotonic_ns()
+		local remaining = timeout_ms
+		while true do
+			local status = _native_wait(scratch, 0, remaining)
+			if status ~= -4 then return status end
+			if timeout_ms >= 0 then
+				remaining = _remaining(start, timeout_ms)
+				if remaining == 0 then return 0 end
+			end
+		end
+	end
+	i = 0
+	while i < count do
+		local item = &items[i]
+		_put(scratch, i, platform, item.handle, item.interests)
+		i = i + 1
+	end
+	local start = clock.clock_monotonic_ns()
+	local remaining = timeout_ms
+	local status: i64 = 0
+	while true do
+		status = _native_wait(scratch, count, remaining)
+		if status ~= -4 then break end
+		if timeout_ms >= 0 then
+			remaining = _remaining(start, timeout_ms)
+			if remaining == 0 then return 0 end
+		end
+	end
+	if status < 0 then return status end
+	local ready: i64 = 0
+	i = 0
+	while i < count do
+		local flags = _get(scratch, i, platform)
+		items[i].events = flags
+		if flags ~= 0 then ready = ready + 1 end
+		i = i + 1
+	end
+	return ready
+end
+
+export function poll_once(items: *PollItem, count: usize, timeout_ms: i32, scratch: *u8): i64
+	return wait_once(items, count, timeout_ms, scratch)
+end
+
+end
+
+region iat, align=8
+	asm [=[
+		if_abi win64
+			emit native.iat
+			emit clock.iat
+		end
+	]=]
+end
+
+region idt, align=4
+	asm [=[
+		if_abi win64
+			emit native.idt
+			emit clock.idt
+		end
+	]=]
+end
+
+region rdata, align=8
+	asm [=[
+		if_abi win64
+			emit native.rdata
+			emit clock.rdata
+		end
+	]=]
+end
