@@ -1,0 +1,209 @@
+// IPv4 TCP on Linux (sysv_x64, aapcs64). Emit text and std/os/net.asm's text.
+// On Darwin and Windows open, listen, address queries, set_keepalive and
+// bind_device return UNSUPPORTED. Other operations (including TCP_NODELAY
+// and SO_REUSEADDR) forward to the native facade on existing descriptors;
+// the Linux errno constants below are not portable to those platforms.
+// Importing the module emits no bytes.
+// open/accept transfer a nonnegative descriptor to the caller. Close it once,
+// including after failed setup or connect. All pointers are borrowed for one
+// call. Status results are zero or negative errno; byte counts may be short.
+module_version 1, 0, 0
+
+import "std/os/net.asm" as raw
+import "std/abi/linux.asm" as sys
+
+export const INPROGRESS: i64 = -115
+export const EAGAIN: i64 = -11
+export const INVALID: i64 = -22
+export const UNSUPPORTED: i64 = -95
+export const READ: i32 = 0
+export const WRITE: i32 = 1
+export const BOTH: i32 = 2
+
+export struct Address
+	ipv4: u32 // network order, e.g. 0x0100007f for loopback
+	port: u16 // host order; bind port 0 for an ephemeral port
+end
+
+region text
+
+export function open(): i64
+	local result: i64
+	asm portable (in(family = sys.AF_INET @ abi.arg0, kind = (sys.SOCK_STREAM | sys.SOCK_CLOEXEC) @ abi.arg1, protocol = 0 @ abi.arg2), out(result_reg = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi linux
+			sys_trap sys.SYS_SOCKET
+		else
+			movi @result_reg, -95
+		end
+	]=]
+	return result
+end
+
+// Despite their names these helpers issue plain IPv4 bind/connect on the
+// supplied descriptor. The tcp_* constructors would replace the socket.
+export function bind(fd: i64, address: *const Address): i64
+	return raw.udp_bind(fd as i32, address.ipv4, address.port) as i64
+end
+
+export function listen(fd: i64, backlog: i32): i64
+	if backlog < 0 then return INVALID end
+	local result: i64
+	asm portable (in(sock = fd @ abi.arg0, depth = backlog @ abi.arg1), out(status = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi linux
+			sys_trap sys.SYS_LISTEN
+		else
+			movi @status, -95
+		end
+	]=]
+	return result
+end
+
+// nonblock controls the new socket, not the listener.
+export function accept(fd: i64, nonblock: bool): i64
+	return raw.tcp_accept(fd, nonblock as u32)
+end
+
+export function connect(fd: i64, address: *const Address): i64
+	return raw.udp_connect(fd as i32, address.ipv4, address.port) as i64
+end
+
+// Leaves fd nonblocking. On INPROGRESS poll for write/error/hangup, then
+// call connect_check once. Immediate success needs no completion call.
+export function connect_nonblock(fd: i64, address: *const Address): i64
+	local status = raw.set_nonblock(fd, 1)
+	if status < 0 then return status end
+	return connect(fd, address)
+end
+
+// SO_ERROR is consumed by this read; zero before readiness is inconclusive.
+export function connect_check(fd: i64): i64
+	return raw.socket_error(fd)
+end
+
+function _address(fd: i64, address: *Address, peer: bool): i64
+	local native: sys.SockAddrIn
+	local length: u32 = sizeof(sys.SockAddrIn) as u32
+	local result: i64
+	if peer then
+		asm portable (in(sock = fd @ abi.arg0, dest = &native @ abi.arg1, size_ptr = &length @ abi.arg2), out(status = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+			if_abi sysv_x64
+				sys_trap 52
+			elseif_abi aapcs64
+				sys_trap 205
+			else
+				movi @status, -95
+			end
+		]=]
+	else
+		asm portable (in(sock = fd @ abi.arg0, dest = &native @ abi.arg1, size_ptr = &length @ abi.arg2), out(status = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+			if_abi sysv_x64
+				sys_trap 51
+			elseif_abi aapcs64
+				sys_trap 204
+			else
+				movi @status, -95
+			end
+		]=]
+	end
+	if result < 0 then return result end
+	if length ~= 16 or native.sin_family ~= 2 then return UNSUPPORTED end
+	address.ipv4 = native.sin_addr
+	address.port = bswap16(native.sin_port)
+	return 0
+end
+
+export function local_addr(fd: i64, address: *Address): i64
+	return _address(fd, address, false)
+end
+
+export function peer_addr(fd: i64, address: *Address): i64
+	return _address(fd, address, true)
+end
+
+// One transfer. Retry EAGAIN after readiness; recv with length > 0 returns
+// zero only for EOF. Other negative results are errors, not byte counts.
+export function send(fd: i64, data: *const u8, length: usize): isize
+	return raw.send_some(fd, data, length)
+end
+
+export function recv(fd: i64, data: *u8, length: usize): isize
+	return raw.recv_some(fd, data, length)
+end
+
+export function shutdown(fd: i64, how: i32): i64
+	if how < READ or how > BOTH then return INVALID end
+	return raw.shutdown(fd as i32, how) as i64
+end
+
+export function close(fd: i64): i64
+	return raw.close(fd as i32) as i64
+end
+
+export function set_nodelay(fd: i64, enabled: bool): i64
+	return raw.set_sockopt(fd, raw.IPPROTO_TCP, raw.TCP_NODELAY, enabled as i32)
+end
+
+export function set_reuseaddr(fd: i64, enabled: bool): i64
+	return raw.set_sockopt(fd, raw.SOL_SOCKET, raw.SO_REUSEADDR, enabled as i32)
+end
+
+function _linux(): bool
+	local supported: u32
+	asm portable (out(value = supported @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @value, 1
+		else
+			movi @value, 0
+		end
+	]=]
+	return supported ~= 0
+end
+
+// Linux TCP_KEEPIDLE and TCP_KEEPINTVL in seconds, TCP_KEEPCNT in probes.
+// Set timing before enabling. Kernel errors can leave earlier settings in place.
+export function set_keepalive(fd: i64, idle_seconds: i32, interval_seconds: i32, probes: i32): i64
+	if not _linux() then return UNSUPPORTED end
+	if idle_seconds < 1 or idle_seconds > 32767 then return INVALID end
+	if interval_seconds < 1 or interval_seconds > 32767 then return INVALID end
+	if probes < 1 or probes > 127 then return INVALID end
+	local status = raw.set_sockopt(fd, raw.IPPROTO_TCP, 4, idle_seconds)
+	if status < 0 then return status end
+	status = raw.set_sockopt(fd, raw.IPPROTO_TCP, 5, interval_seconds)
+	if status < 0 then return status end
+	status = raw.set_sockopt(fd, raw.IPPROTO_TCP, 6, probes)
+	if status < 0 then return status end
+	return raw.set_sockopt(fd, raw.SOL_SOCKET, raw.SO_KEEPALIVE, 1)
+end
+
+// Linux SO_BINDTODEVICE: 1..IFNAMSIZ-1 bytes, no NUL. Empty names would
+// remove the constraint. On any failure abandon the socket; never retry
+// connect without the required binding. Permissions depend on kernel policy.
+export function bind_device(fd: i64, name: *const u8, length: usize): i64
+	if not _linux() then return UNSUPPORTED end
+	if name == 0 as *const u8 or length == 0 or length >= 16 then return INVALID end
+	local i: usize = 0
+	while i < length do
+		if name[i] == 0 then return INVALID end
+		i = i + 1
+	end
+	local result: i64
+	asm portable (in(sock = fd @ abi.arg0, device = name @ abi.arg1, count = length @ abi.arg2), out(status = result @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_abi linux
+			if_arch x86
+				mov r8, @count
+				mov r10, @device
+			else
+				mov x4, @count
+				mov x3, @device
+			end
+			movi @device, 1
+			movi @count, 25
+			sys_trap sys.SYS_SETSOCKOPT
+		else
+			movi @status, -95
+		end
+	]=]
+	return result
+end
+
+end
