@@ -2020,9 +2020,8 @@ resolve_sym:
 					addr.near @a2, _rs_m_noscope
 					goto .rs_diag_fail
 				end
-				a1 = mem64[s_ex + sapphire.EX_B]
-				invoke find_local_sym
-				goto .rs_got_sid
+				a3 = sapphire.SM_PARENT
+				goto .rs_direct
 			end
 			if t0 == sapphire.EXPR_QUAL then
 				// Check frame.<member>
@@ -2139,9 +2138,51 @@ resolve_sym:
 				goto .rs_ret
 			end
 			a0 = mem64[state + sapphire.ST_CUR_MOD]
+			a3 = sapphire.SM_MOD
+			.rs_direct:
+			// SYM and LOCAL leaves have no operator. Remember a direct hit as
+			// sid+1, never a moving Symbol pointer or an alias's final target.
+			// Recheck identity and owner on every pass; synthesized names with
+			// equal bytes but different addresses still use the full lookup.
 			a1 = mem64[s_ex + sapphire.EX_B]
-			invoke find_ordinary_sym
+			s_sid:32 = mem32[s_ex + sapphire.EX_OP]
+			s_sid -= 1
+			t0 = mem64[state + sapphire.ST_SYM_LEN]
+			if s_sid >=u t0 then
+				goto .rs_lookup
+			end
+			s_sym = s_sid
+			s_sym <<= 7
+			t0 = mem64[state + sapphire.ST_SYMS]
+			s_sym += t0
+			t0 = mem64[s_sym + sapphire.SM_NAME]
+			if t0 ~= a1 then
+				goto .rs_lookup
+			end
+			t0 = mem64[s_sym + a3]
+			if t0 ~= a0 then
+				goto .rs_lookup
+			end
+			t0 = mem64[s_sym + sapphire.SM_KIND]
+			if a3 == sapphire.SM_PARENT then
+				if t0 == sapphire.SYM_LOCAL_LABEL then
+					goto .rs_have_sym
+				end
+			elseif t0 ~= sapphire.SYM_LOCAL_LABEL then
+				if t0 ~= sapphire.SYM_PRIVATE_LABEL then
+					goto .rs_have_sym
+				end
+			end
+			.rs_lookup:
+			invoke _symbol_slot
 			if r0 >=s 0 then
+				t0 = r0
+				t0 += 1
+				mem32[s_ex + sapphire.EX_OP] = t0:32
+				goto .rs_got_sid
+			end
+			t0:32 = mem32[s_ex + sapphire.EX_KIND]
+			if t0 == sapphire.EXPR_LOCAL then
 				goto .rs_got_sid
 			end
 			// Fallback: global --fuzz-cov bitmap symbols live in root module 0
@@ -2184,6 +2225,7 @@ resolve_sym:
 			a0 := r0
 			invoke sym_ptr
 			s_sym = r0
+			.rs_have_sym:
 			t0 = -1
 			mem64[state + sapphire.ST_EV_RSYM] = t0
 			mem64[state + sapphire.ST_EV_RREG] = t0

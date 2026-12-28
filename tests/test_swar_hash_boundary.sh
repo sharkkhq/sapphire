@@ -162,6 +162,38 @@ for tgt in sysv_x64 aapcs64; do
 done
 echo "PASS: SWAR hash page-boundary & address-independence (lengths 0..64, guard page PROT_NONE)"
 
+# Branch relaxation revisits the same leaves. Repeated spellings must stay
+# module/parent scoped, and a synthesized alias member still matches by bytes.
+cat > "$TMP/leaf.asm" <<'EOF'
+VALUE = 9
+struct Pair, layout=c
+	first: u64
+	second: u64
+end
+region emit_value(VALUE)
+	byte VALUE
+end
+EOF
+cat > "$TMP/consumer.asm" <<'EOF'
+import "./leaf.asm" as leaf
+VALUE = 3
+alias Pair = leaf.Pair
+alias imported_value = leaf.VALUE
+first_label:
+	jmp .done
+	byte VALUE, imported_value, Pair.second
+.done:
+	byte .done - first_label
+second_label:
+	jmp .done
+	emit leaf.emit_value(VALUE=VALUE)
+.done:
+	byte .done - second_label, leaf.VALUE
+EOF
+"$KY" build --no-cache --target sysv_x64 "$TMP/consumer.asm" -o "$TMP/consumer.bin"
+printf '\xeb\x03\x03\x09\x08\x05\xeb\x01\x03\x03\x09' | cmp - "$TMP/consumer.bin"
+echo "PASS: symbol identity across relaxation, aliases, parameters and local scopes"
+
 # Live contract-table lookup parity before & after rehash (>512 contracts):
 # catches stale FNV-1a readers (e.g. al_find_contract / find_contract_for_sym) on `foo`.
 cat > "$TMP/ct_foo_small.asm" <<'EOF'
