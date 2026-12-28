@@ -100,8 +100,87 @@ root:
         case(directory, "a64", "bits 64\nroot:\n nop\n b tail\n tail:\n ret\n byte 0x11, \"abc\", 0x22\n",
              b"\x1f\x20\x03\xd5\x01\x00\x00\x14\xc0\x03\x5f\xd6\x11abc\x22", "aapcs64",
              symbols={"root": 0, "tail": 8})
+        # Retry plans: alignment absorbs a widening, so the later fixed gap is skipped.
+        case(directory, "plan_align_absorbs", """bits 64
+org 0x1000
+root:
+ jmp tail
+ push tail - root
+ fill 120
+ align 16
+mid:
+ jne root
+ fill 4
+tail:
+ ret
+""", b"\xe9\x95\x00\x00\x00\x68\x9a\x00\x00\x00" + bytes(134) + b"\x0f\x85\x6a\xff\xff\xff" + bytes(4) + b"\xc3",
+             symbols={"root": 0x1000, "mid": 0x1090, "tail": 0x109a})
+        case(directory, "plan_dollar", """bits 64
+root:
+ jmp tail
+ push mark - root
+ fill 120
+mark = $
+here:
+ push $ - root
+ fill 2
+tail:
+ ret
+""", b"\xe9\x84\x00\x00\x00\x68\x82\x00\x00\x00" + bytes(120) + b"\x68\x82\x00\x00\x00" + bytes(2) + b"\xc3",
+             symbols={"here": 0x82, "tail": 0x89})
+        case(directory, "plan_shifted_labels", """bits 64
+org 0x2000
+root:
+ jmp tail
+ fill 125
+first:
+ byte 1
+second:
+ word 0x2222
+ align 16
+third:
+ qword first, second, third, tail
+ jmp root
+tail:
+ ret
+""", b"\xe9\xb0\x00\x00\x00" + bytes(125) + b"\x01\x22\x22" + bytes(11) +
+             struct.pack("<QQQQ", 0x2082, 0x2083, 0x2090, 0x20b5) + b"\xe9\x4b\xff\xff\xff\xc3",
+             symbols={"first": 0x2082, "second": 0x2083, "third": 0x2090, "tail": 0x20b5})
+        case(directory, "plan_padto", """bits 64
+root:
+ jmp tail
+ fill 126
+ padto 192, 0xcc
+after:
+ push after - root
+tail:
+ ret
+""", b"\xe9\xc0\x00\x00\x00" + bytes(126) + b"\xcc" * 61 + b"\x68\xc0\x00\x00\x00\xc3",
+             symbols={"after": 0xc0, "tail": 0xc5})
+        case(directory, "plan_reserve_label", """bits 64
+org 0x3000
+root:
+ jmp done
+ fill 125
+first:
+ mov rax, slot
+ mov eax, [tail]
+done:
+ ret
+region bss, nobits
+head:
+ reserve u8[1]
+slot:
+ reserve u64[2], align=16
+tail:
+ reserve u8[3]
+end
+emit bss
+""", b"\xe9\x8d\x00\x00\x00" + bytes(125) + b"\x48\xb8" + struct.pack("<Q", 0x30a0) +
+             b"\x8b\x05\x1e\x00\x00\x00\xc3",
+             symbols={"done": 0x3092, "head": 0x3093, "slot": 0x30a0, "tail": 0x30b0})
         negative(directory)
-    print("PASS: layout retry short/near, cascade, mixed data, alignment, global fallback and AArch64")
+    print("PASS: layout retry short/near, cascade, mixed data, alignment, retry plans, global fallback and AArch64")
 
 
 if __name__ == "__main__":

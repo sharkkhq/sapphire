@@ -19,6 +19,7 @@ RMC_SIZE    = 56
 // Shared ST_TMP_BUF offset where x86_enc.encode_stmt stages fixed-insn bytes (matches x86_enc.XR_CACHE_OFF)
 X86_CACHE_TMP_OFF = 3104
 assert sapphire.SM_SIZE == 128
+assert st.LayoutSpan.SIZE == 8
 
 // ============================================================================
 // Contracts (16/16 in src/core_emit.asm)
@@ -178,7 +179,7 @@ assemble_file:
 		assert_distinct a1, a3
 		assert_distinct a2, a3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, had_lbl_sz_dep: u64, seen_nb: u64, off_bef: u64, d_width: u64, d_items: u64, d_cnt: u64, d_lo: u64, d_hi: u64, x86_cache: u64, rel_list: u64, rel_len: u64, spans: ptr, cursor: ptr, body: ptr, body_end: ptr), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, had_lbl_sz_dep: u64, seen_nb: u64, off_bef: u64, d_width: u64, d_items: u64, d_cnt: u64, d_lo: u64, d_hi: u64, x86_cache: u64, rel_list: u64, rel_len: u64, spans: ptr, cursor: ptr, body: ptr, body_end: ptr, spans_plan: ptr, plan_len: u64, plan_pos: u64, plan_gap: u64, plan_on: u64), align 16
 			p0 = a0                     // root_path
 
 			// Allocate core tables
@@ -427,6 +428,10 @@ assemble_file:
 			mem64[stack + frame.x86_cache] = t0
 			mem64[stack + frame.rel_list] = t0
 			mem64[stack + frame.rel_len] = t0
+			mem64[stack + frame.spans_plan] = t0
+			mem64[stack + frame.plan_len] = t0
+			mem64[stack + frame.plan_gap] = t0
+			mem64[stack + frame.plan_on] = t0
 			t1 = mem64[state + sapphire.ST_ARCH]
 			if t1 ~= sapphire.ARCH_AARCH64 then
 				p2 = mem64[state + sapphire.ST_STMT_LEN]
@@ -439,6 +444,10 @@ assemble_file:
 					a0 <<= 2                // 4 B/stmt max: u32 stmt indices of relaxable branches
 					invoke sys.alloc
 					mem64[stack + frame.rel_list] = r0
+					a0 = p2
+					a0 <<= 3                // LayoutSpan.SIZE
+					invoke sys.alloc
+					mem64[stack + frame.spans_plan] = r0
 				end
 			end
 			t0 = 0
@@ -460,13 +469,19 @@ assemble_file:
 			t0 = 0
 			mem64[stack + frame.any_chg] = t0
 			mem64[stack + frame.had_lbl_sz_dep] = t0
+			mem64[stack + frame.plan_pos] = t0
 			p1 = 0                      // i = 0
 			p2 = mem64[state + sapphire.ST_STMT_LEN]
 			p3 = mem64[state + sapphire.ST_STMTS]
 			.lay_stmt:
+			t0 = mem64[stack + frame.plan_on]
+			if t0 ~= 0 then
+				goto .lay_plan_next
+			end
 			if p1 >=s p2 then
 				goto .lay_after
 			end
+			.lay_body:
 			t0 = mem64[p3 + sapphire.SN_SRC_REG]
 			mem64[state + sapphire.ST_EVAL_REGION] = t0
 			t0:32 = mem32[p3 + sapphire.SN_KIND]
@@ -718,12 +733,173 @@ assemble_file:
 				t0 = 1
 				mem64[stack + frame.any_chg] = t0
 			end
+			t0 = mem64[stack + frame.pass]
+			if t0 == 0 then
+				t0 = mem64[stack + frame.spans_plan]
+				if t0 ~= 0 then
+					goto .plan_add
+				end
+			end
+			.l_next:
 			p0 += p4
 			p1 += 1
 			p3 += sapphire.SN_SIZE
 			goto .lay_stmt
 
+			// Pass 0 records each statement that retries must revisit. Other
+			// sizes are fixed after pass 0, so their bytes become plan gaps.
+			.plan_add:
+			t0:32 = mem32[p3 + sapphire.SN_KIND]
+			if t0 == sapphire.STMT_LABEL then
+				a0 = p1
+				a0 += 1
+				if a0 >=s p2 then
+					goto .plan_fixed
+				end
+				t0:32 = mem32[p3 + sapphire.SN_SIZE + sapphire.SN_KIND]
+				if t0 == sapphire.STMT_RESERVE then
+					goto .plan_var
+				end
+				goto .plan_fixed
+			end
+			if t0 == sapphire.STMT_DATA then
+				goto .plan_fixed
+			end
+			if t0 == sapphire.STMT_FILL then
+				goto .plan_fixed
+			end
+			if t0 == sapphire.STMT_FRAG then
+				goto .plan_fixed
+			end
+			if t0 == sapphire.STMT_ANCHOR then
+				goto .plan_fixed
+			end
+			if t0 == sapphire.STMT_ALIGN then
+				goto .plan_var
+			end
+			if t0 == sapphire.STMT_PADTO then
+				goto .plan_var
+			end
+			if t0 == sapphire.STMT_RESERVE then
+				goto .plan_var
+			end
+			// Encoded statements stay fixed only with an unflagged cached length.
+			a0 = p1
+			a0 <<= 4
+			t1 = mem64[stack + frame.x86_cache]
+			a0 += t1
+			t0:32 = mem8[a0 + 15]
+			if t0:32 == 0 then
+				goto .plan_var
+			end
+			t0 &= 0x80
+			if t0 ~= 0 then
+				goto .plan_var
+			end
+			.plan_fixed:
+			t0 = mem64[stack + frame.plan_gap]
+			t0 += p4
+			movi @t1, 0xffffffff
+			if t0 >u t1 then
+				goto .plan_var
+			end
+			mem64[stack + frame.plan_gap] = t0
+			goto .l_next
+			.plan_var:
+			t0 = mem64[stack + frame.plan_len]
+			a0 = t0
+			a0 <<= 3                // LayoutSpan.SIZE
+			t1 = mem64[stack + frame.spans_plan]
+			a0 += t1
+			mem32[a0 + st.LayoutSpan.stmt] = p1:32
+			t1 = mem64[stack + frame.plan_gap]
+			mem32[a0 + st.LayoutSpan.gap] = t1:32
+			t0 += 1
+			mem64[stack + frame.plan_len] = t0
+			t0 = 0
+			mem64[stack + frame.plan_gap] = t0
+			goto .l_next
+
+			// Retries walk fixed statements only when their first offset moved;
+			// equal starts imply equal offsets and labels across the whole gap.
+			.lay_plan_next:
+			a0 = mem64[stack + frame.plan_pos]
+			a1 = p2
+			a2 = mem64[stack + frame.plan_gap]
+			t1 = mem64[stack + frame.plan_len]
+			if a0 <u t1 then
+				t1 = a0
+				t1 <<= 3                // LayoutSpan.SIZE
+				t0 = mem64[stack + frame.spans_plan]
+				t1 += t0
+				a1:32 = mem32[t1 + st.LayoutSpan.stmt]
+				a2:32 = mem32[t1 + st.LayoutSpan.gap]
+				a0 += 1
+				mem64[stack + frame.plan_pos] = a0
+			end
+			if p1 <s a1 then
+				t0 = mem64[p3 + sapphire.SN_OFFSET]
+				if t0 == p0 then
+					p0 += a2
+					t0 = a1
+					t0 -= p1
+					a3 = sapphire.SN_SIZE
+					t0 *= a3
+					p3 += t0
+					p1 = a1
+				else
+					.lp_gap:
+					t0 = mem64[p3 + sapphire.SN_OFFSET]
+					if t0 ~= p0 then
+						mem64[p3 + sapphire.SN_OFFSET] = p0
+						t0 = 1
+						mem64[stack + frame.any_chg] = t0
+					end
+					t0:32 = mem32[p3 + sapphire.SN_KIND]
+					if t0 == sapphire.STMT_LABEL then
+						a0 = mem64[p3 + sapphire.SN_ARG1]
+						a0 <<= 7
+						t0 = mem64[state + sapphire.ST_SYMS]
+						a0 += t0
+						t0 = mem64[state + sapphire.ST_ORG]
+						t0 += p0
+						t1 = mem64[a0 + sapphire.SM_ADDR_DEF]
+						if t1 ~= 0 then
+							t1 = mem64[a0 + sapphire.SM_ADDR]
+							if t1 == t0 then
+								goto .lp_lbl_done
+							end
+						end
+						mem64[a0 + sapphire.SM_ADDR] = t0
+						t1 = 1
+						mem64[a0 + sapphire.SM_ADDR_DEF] = t1
+						mem64[stack + frame.any_chg] = t1
+					end
+					.lp_lbl_done:
+					t0 = mem64[p3 + sapphire.SN_SIZE_B]
+					p0 += t0
+					p1 += 1
+					p3 += sapphire.SN_SIZE
+					if p1 <s a1 then
+						goto .lp_gap
+					end
+				end
+			end
+			if p1 <s p2 then
+				goto .lay_body
+			end
+			if p2 >s 0 then
+				a0 = p3
+				a0 -= sapphire.SN_SIZE
+				t0 = mem64[a0 + sapphire.SN_SRC_REG]
+				mem64[state + sapphire.ST_EVAL_REGION] = t0
+			end
+
 			.lay_after:
+			t0 = mem64[stack + frame.spans_plan]
+			if t0 ~= 0 then
+				mem64[stack + frame.plan_on] = t0
+			end
 			invoke expand_address_region_emits
 			invoke core.layout_address_regions
 			if r0 == 0 then

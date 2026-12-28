@@ -1910,3 +1910,11 @@ IB_LEN  = IncbinRec.len
 IB_MOD  = IncbinRec.mod_id
 IB_SIZE = IncbinRec.SIZE
 
+
+// x86 layout retry plan: one record per statement whose size or padding can
+// change after pass 0, with the fixed bytes between it and the previous record.
+struct LayoutSpan, layout=c
+	stmt: u32
+	gap:  u32
+end
+assert LayoutSpan.SIZE == 8

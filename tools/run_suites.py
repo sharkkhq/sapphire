@@ -182,6 +182,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-buffer-vm", "bash tests/test_std_buffer_vm.sh", 1.5),
         Suite("test-std-pin-safety", "bash tests/test_std_pin_safety.sh", 1.0),
         Suite("test-prune-align", "bash tests/test_prune_align.sh", 1.5),
+        Suite("test-layout-retry", "python3 tests/test_layout_retry.py", 0.5),
         Suite("test-pic", "bash tests/test_pic.sh", 1.0),
         Suite("test-std-sysfont", "bash tests/test_std_sysfont.sh", 1.5),
         Suite("test-std-os-dialog", "bash tests/test_std_os_dialog.sh", 1.5),
