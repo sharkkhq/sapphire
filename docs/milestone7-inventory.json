@@ -328,7 +328,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR expression lowering over `ST_*` compiler state.",
       "kind": "asm",
-      "lines": 5620,
+      "lines": 5854,
       "path": "src/compiler/ir/direct_expr.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -349,7 +349,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR function and module lowering driver.",
       "kind": "asm",
-      "lines": 3784,
+      "lines": 3790,
       "path": "src/compiler/ir/direct_lower.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -386,7 +386,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR statement and control-flow lowering.",
       "kind": "asm",
-      "lines": 5393,
+      "lines": 5404,
       "path": "src/compiler/ir/direct_stmt.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2173,7 +2173,7 @@
   "forbidden_cross_domain_edges": [],
   "summary": {
     "asm_remaining_count": 93,
-    "asm_remaining_lines": 463324,
+    "asm_remaining_lines": 463575,
     "category_counts": {
       "composition_root_boot": 3,
       "embedded_solver_snapshot": 1,
@@ -2192,7 +2192,7 @@
       "isa_exact_codec": 70094,
       "object_exe_emit": 27922,
       "shared_layout_abi": 4625,
-      "stateful_compiler_pass": 203332
+      "stateful_compiler_pass": 203583
     },
     "cycle_count": 0,
     "forbidden_cross_domain_edge_count": 0,

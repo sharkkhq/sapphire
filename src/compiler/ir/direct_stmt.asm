@@ -1562,7 +1562,18 @@ _need:
 						goto .first
 					end
 					goto .pair
-				when defs.NK_ASM_BIND, defs.NK_CAST, defs.NK_BLOCK, defs.NK_EXPR_STMT, defs.NK_DEFER, defs.NK_RECORD_FIELD then
+				when defs.NK_CAST then
+					if live ~= 0 then
+						a0 = f
+						a1 = item
+						invoke direct_expr.cast_needs_pair
+						if r0 ~= 0 then
+							extra = 8
+							live = 0
+						end
+					end
+					goto .first
+				when defs.NK_ASM_BIND, defs.NK_BLOCK, defs.NK_EXPR_STMT, defs.NK_DEFER, defs.NK_RECORD_FIELD then
 					.first:
 					tmp = mem32[item + defs.AstNode.a]
 					mem64[stack + frame.children] = tmp

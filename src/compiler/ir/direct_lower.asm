@@ -798,7 +798,12 @@ lower_hydro_module:
 				goto .fail
 			end
 			mem64[stack + frame.req + defs.HydroCompileReq.src_path] = path
-			t0 = defs.ABI_PORTABLE
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 >u sapphire.ABI_DARWIN_X64 then
+				t0 = sapphire.ABI_NONE
+			end
+			addr.near @a0, _hydro_abis
+			t0 = mem8[a0 + t0]
 			mem64[stack + frame.req + defs.HydroCompileReq.target_abi] = t0
 			t0 = defs.CMD_COMPILE
 			mem64[stack + frame.req + defs.HydroCompileReq.cmd_mode] = t0
@@ -1083,6 +1088,7 @@ lower_hydro_root:
 		ret
 	end
 
+_hydro_abis: byte defs.ABI_PORTABLE, defs.ABI_SYSV_X64, defs.ABI_WIN64_X64, defs.ABI_AAPCS64, defs.ABI_WIN64_A64, defs.ABI_DARWIN_A64, defs.ABI_DARWIN_X64
 _dl_read: byte "failed to read hydro source", 0
 _dl_workspace: byte "could not create Hydro workspace", 0
 _dl_frontend: byte "hydro compilation failed", 0

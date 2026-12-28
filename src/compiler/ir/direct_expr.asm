@@ -5022,6 +5022,217 @@ _span:
 		ret
 	end
 
+contract cast_needs_pair
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+cast_needs_pair:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let f @ abi.s0, item @ abi.s1, dest @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			f = a0
+			item = a1
+			a1 = mem32[item + defs.AstNode.type_id]
+			invoke representation
+			dest = r0
+			a0 = f
+			a1 = mem32[item + defs.AstNode.a]
+			invoke node
+			a1 = mem32[r0 + defs.AstNode.type_id]
+			a0 = f
+			invoke representation
+			t0 = mem32[dest + defs.TypeDesc.kind]
+			if t0 == defs.TY_FLOAT then
+				dest = r0
+			else
+				t0 = mem32[r0 + defs.TypeDesc.kind]
+				if t0 ~= defs.TY_FLOAT then
+					goto .no
+				end
+			end
+			t0 = mem32[dest + defs.TypeDesc.kind]
+			if t0 == defs.TY_UINT then
+				t0 = mem32[dest + defs.TypeDesc.size]
+				if t0 == 8 then
+					r0 = 1
+					goto .done
+				end
+			end
+			.no:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// Use the signed conversion for the low half and bias the upper half by 2^63.
+contract _unsigned_cast
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_unsigned_cast:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0
+		let f @ abi.s0, dst @ abi.s1, spare @ abi.s2, line @ abi.s3, op @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(test: u64[4], low: u64, join: u64), align 16
+			f = a0
+			dst = a1
+			spare = a2
+			line = a3
+			op = a4
+			a0 = mem64[f + Function.machine]
+			a1 = line
+			invoke ext_emit.new_priv
+			mem64[stack + frame.low] = r0
+			a0 = mem64[f + Function.machine]
+			a1 = line
+			invoke ext_emit.new_priv
+			mem64[stack + frame.join] = r0
+			if op >=u ext.FPOP_F32_TO_I64 then
+				// Clamp negative values and NaNs to zero before comparing positive IEEE bits.
+				a0 = f
+				a1 = spare
+				a2 = 0
+				a3 = line
+				invoke immediate
+				a0 = mem64[f + Function.machine]
+				a1 = dst
+				a2 = dst
+				a3 = spare
+				a4 = ext.FPOP_F32_MAX
+				if op == ext.FPOP_F64_TO_I64 then
+					a4 = ext.FPOP_F64_MAX
+				end
+				a5 = line
+				invoke ext_emit.emit_fpop
+				a0 = f
+				a1 = spare
+				movi @a2, 0x5f000000
+				if op == ext.FPOP_F64_TO_I64 then
+					movi @a2, 0x43e0000000000000
+				end
+				a3 = line
+				invoke immediate
+				tmp = ext.GK_CMP_UGE
+				mem64[stack + frame.test + ext.EG_KIND] = tmp
+				tmp = 1
+				mem64[stack + frame.test + ext.EG_RHS_REG] = tmp
+				mem64[stack + frame.test + ext.EG_RHS_VAL] = spare
+			else
+				a0 = f
+				a1 = spare
+				a2 = 0
+				a3 = line
+				invoke immediate
+				tmp = ext.GK_CMP_SLT
+				mem64[stack + frame.test + ext.EG_KIND] = tmp
+				tmp = 1
+				mem64[stack + frame.test + ext.EG_RHS_REG] = tmp
+				mem64[stack + frame.test + ext.EG_RHS_VAL] = spare
+			end
+			mem64[stack + frame.test + ext.EG_REG] = dst
+			a0 = mem64[f + Function.machine]
+			addr_stack @a1, frame.test
+			a2 = mem64[stack + frame.low]
+			a3 = line
+			invoke ext_emit.emit_false_branch
+			if op >=u ext.FPOP_F32_TO_I64 then
+				a0 = mem64[f + Function.machine]
+				a1 = dst
+				a2 = dst
+				a3 = spare
+				a4 = ext.FPOP_F32_SUB
+				if op == ext.FPOP_F64_TO_I64 then
+					a4 = ext.FPOP_F64_SUB
+				end
+				a5 = line
+				invoke ext_emit.emit_fpop
+			else
+				// Sticky low bit avoids double rounding when the high bit is set.
+				a0 = mem64[f + Function.machine]
+				a1 = spare
+				a2 = dst
+				a3 = line
+				invoke ext_emit.emit_copy
+				a0 = mem64[f + Function.machine]
+				a1 = sapphire.TOK_AMP
+				a2 = spare
+				a3 = 1
+				a4 = line
+				invoke ext_emit.emit_alu_ri
+				a0 = mem64[f + Function.machine]
+				a1 = sapphire.TOK_SHR
+				a2 = dst
+				a3 = 1
+				a4 = line
+				invoke ext_emit.emit_alu_ri
+				a0 = mem64[f + Function.machine]
+				a1 = sapphire.TOK_PIPE
+				a2 = dst
+				a3 = spare
+				a4 = line
+				invoke ext_emit.emit_alu_rr
+			end
+			a0 = mem64[f + Function.machine]
+			a1 = dst
+			a2 = dst
+			a3 = spare
+			a4 = op
+			a5 = line
+			invoke ext_emit.emit_fpop
+			if op >=u ext.FPOP_F32_TO_I64 then
+				a0 = f
+				a1 = spare
+				movi @a2, 0x8000000000000000
+				a3 = line
+				invoke immediate
+				a0 = mem64[f + Function.machine]
+				a1 = sapphire.TOK_PIPE
+				a2 = dst
+				a3 = spare
+				a4 = line
+				invoke ext_emit.emit_alu_rr
+			else
+				a0 = mem64[f + Function.machine]
+				a1 = dst
+				a2 = dst
+				a3 = dst
+				a4 = ext.FPOP_F32_ADD
+				if op == ext.FPOP_I64_TO_F64 then
+					a4 = ext.FPOP_F64_ADD
+				end
+				a5 = line
+				invoke ext_emit.emit_fpop
+			end
+			a0 = mem64[f + Function.machine]
+			a1 = mem64[stack + frame.join]
+			a2 = line
+			invoke ext_emit.emit_jump_priv
+			a0 = mem64[f + Function.machine]
+			a1 = mem64[stack + frame.low]
+			a2 = line
+			invoke ext_emit.place_priv
+			a0 = mem64[f + Function.machine]
+			a1 = dst
+			a2 = dst
+			a3 = spare
+			a4 = op
+			a5 = line
+			invoke ext_emit.emit_fpop
+			a0 = mem64[f + Function.machine]
+			a1 = mem64[stack + frame.join]
+			a2 = line
+			invoke ext_emit.place_priv
+		end
+		ret
+	end
+
 // value(Function*, expression id, dst, spare or -1). A missing spare means
 // that the other temporary holds a live operand of the enclosing expression.
 contract value
@@ -5103,6 +5314,14 @@ value:
 			if spare <s 0 then
 				match tmp
 					when defs.NK_BINARY, defs.NK_INDEX, defs.NK_CALL, defs.NK_METHOD_CALL goto .preserve
+					when defs.NK_CAST then
+						a0 = f
+						a1 = item
+						invoke cast_needs_pair
+						if r0 ~= 0 then
+							goto .preserve
+						end
+						tmp = defs.NK_CAST
 					when defs.NK_UNARY then
 						other = mem32[item + defs.AstNode.op]
 						if other == defs.OP_NOT then
@@ -5165,14 +5384,9 @@ value:
 					a1 = mem64[stack + frame.result_type]
 					tmp = mem32[a1 + defs.TypeDesc.kind]
 					if tmp == defs.TY_INT then
-						tmp = mem32[a1 + defs.TypeDesc.size]
-						if tmp <u 8 then
-							a0 = f
-							a2 = dst
-							a3 = mem64[f + Function.line]
-							invoke normalize
-							r0 = 1
-						end
+						goto .normalize
+					elseif tmp == defs.TY_UINT then
+						goto .normalize
 					end
 					goto .done
 				when defs.NK_FIELD then
@@ -5439,12 +5653,25 @@ value:
 					if tmp == 8 then
 						a4 = ext.FPOP_F64_TO_I64
 					end
+					if a1 == defs.TY_UINT then
+						tmp = mem32[other + defs.TypeDesc.size]
+						if tmp == 8 then
+							goto .unsigned_cast
+						end
+					end
 					goto .float_op
 				elseif a1 == defs.TY_FLOAT then
 					a4 = ext.FPOP_I64_TO_F32
+					a1 = tmp
 					tmp = mem32[other + defs.TypeDesc.size]
 					if tmp == 8 then
 						a4 = ext.FPOP_I64_TO_F64
+					end
+					if a1 == defs.TY_UINT then
+						tmp = mem32[r0 + defs.TypeDesc.size]
+						if tmp == 8 then
+							goto .unsigned_cast
+						end
 					end
 					goto .float_op
 				end
@@ -5483,6 +5710,13 @@ value:
 				invoke ext_emit.emit_unary
 			end
 			goto .normalize
+			.unsigned_cast:
+			a0 = f
+			a1 = dst
+			a2 = spare
+			a3 = line
+			invoke _unsigned_cast
+			goto .ok
 			.float_op:
 			a0 = mem64[f + Function.machine]
 			a1 = dst
