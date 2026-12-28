@@ -86,12 +86,10 @@ echo "PASS: 0 violated, 0 unproven, 0 findings across all 6 ABIs + hydro check o
 
 echo "=== 3. Reproducible Hydro Compilation Parity ==="
 "$HYDRO" compile --reproducible "$ROOT/std/storage/spk.hydro" -o "$TMP/spk_repro.asm"
-"$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/spk_repro.asm" >/dev/null
-cmp "$ROOT/std/storage/spk.hydro" "$TMP/spk_repro.asm"
+compare_hydro_assembly "$SAPPHIRE" std/storage/spk.hydro "$TMP/spk_repro.asm"
 "$HYDRO" compile --reproducible "$ROOT/std/storage/sidx.hydro" -o "$TMP/sidx_repro.asm"
-"$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/sidx_repro.asm" >/dev/null
-cmp "$ROOT/std/storage/sidx.hydro" "$TMP/sidx_repro.asm"
-echo "PASS: Reproducible Hydro compilation matches std/storage/{spk,sidx}.asm byte-for-byte."
+compare_hydro_assembly "$SAPPHIRE" std/storage/sidx.hydro "$TMP/sidx_repro.asm"
+echo "PASS: Reproducible Hydro compilation of SPK and SIDX is byte-identical across runs."
 
 echo "=== 4. Standalone C-ABI Object Library Export (--emit obj across all 6 ABIs) ==="
 cat > "$TMP/spk_cabi_lib.asm" <<'EOF'

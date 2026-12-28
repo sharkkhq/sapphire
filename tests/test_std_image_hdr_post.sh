@@ -58,7 +58,7 @@ echo "PASS: std/image/hdr_post.hydro proven with 0 findings on all 6 ABIs."
 echo "=== 4. Reproducible Hydro Source Parity ==="
 "$HYDRO" check -t portable std/image/hdr_post.hydro >/dev/null
 "$HYDRO" compile -t portable --reproducible std/image/hdr_post.hydro -o "$TMP/repro.asm"
-cmp "$ROOT/std/image/hdr_post.hydro" "$TMP/repro.asm"
+compare_hydro_assembly "$KY" std/image/hdr_post.hydro "$TMP/repro.asm"
 echo "PASS: hdr_post.hydro -> hdr_post.asm reproducible."
 
 echo "=== 5. Dual-Arch Runtime Tests ==="

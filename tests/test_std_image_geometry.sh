@@ -58,7 +58,7 @@ echo "PASS: std/image/geometry.hydro proven with 0 findings on all 6 ABIs."
 echo "=== 4. Reproducible Hydro Source Parity ==="
 "$HYDRO" check -t portable std/image/geometry.hydro >/dev/null
 "$HYDRO" compile -t portable --reproducible std/image/geometry.hydro -o "$TMP/repro.asm"
-cmp "$ROOT/std/image/geometry.hydro" "$TMP/repro.asm"
+compare_hydro_assembly "$KY" std/image/geometry.hydro "$TMP/repro.asm"
 echo "PASS: geometry.hydro -> geometry.asm reproducible."
 
 echo "=== 5. Dual-Arch Runtime Tests (sysv_x64 + aapcs64) ==="

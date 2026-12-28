@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/tests/test_common.sh"
 
 SAPPHIRE="${SAPPHIRE:-./sapphire}"
 HYDRO="${HYDRO:-./hydro}"
@@ -31,8 +32,7 @@ echo "  PASS: 0-byte import & 33/33 contracts PROVEN across all 6 ABIs"
 echo "=== 2. Reproducible Hydro Compilation Parity (std/image/jpeg_core.hydro) ==="
 "$HYDRO" check std/image/jpeg_core.hydro >/dev/null
 "$HYDRO" compile --reproducible std/image/jpeg_core.hydro -o "$TMP/jpeg_repro.asm"
-"$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/jpeg_repro.asm" >/dev/null
-cmp std/image/jpeg_core.hydro "$TMP/jpeg_repro.asm"
+compare_hydro_assembly "$SAPPHIRE" std/image/jpeg_core.hydro "$TMP/jpeg_repro.asm"
 echo "  PASS: reproducible Hydro compilation matches std/image/jpeg_core.hydro byte-for-byte"
 
 echo "=== 3. Generate Baseline, DRI-Restart & Progressive JPEG Fixtures ==="

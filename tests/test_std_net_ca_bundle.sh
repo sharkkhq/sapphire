@@ -40,13 +40,9 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)|findings' && printf '
 fi
 echo "PASS: contracts pin-safe and format-clean (0 findings on sysv_x64 & aapcs64)."
 
-echo "=== 3. Freshness: Reproducible Recompile Matches Checked-In .asm ==="
+echo "=== 3. Reproducible assembly export ==="
 "$HYDRO" compile --reproducible std/net/ca_bundle.hydro -o "$TMP/recompiled.asm"
-if ! cmp -s "$TMP/recompiled.asm" std/net/ca_bundle.hydro; then
-	echo "FAIL: std/net/ca_bundle.hydro is stale relative to std/net/ca_bundle.hydro"
-	diff -u std/net/ca_bundle.hydro "$TMP/recompiled.asm" | head -40 || true
-	exit 1
-fi
+compare_hydro_assembly "$KY" std/net/ca_bundle.hydro "$TMP/recompiled.asm"
 echo "PASS: std/net/ca_bundle.hydro matches reproducible hydro compile."
 
 echo "=== 4. Generate Real PEM Certificates & Bundle via openssl ==="

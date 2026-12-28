@@ -21,7 +21,8 @@ if ! grep -qE '^module_version 1, 0, 0$' std/ds/heap.hydro; then
     exit 1
 fi
 
-HYDRO_CNT=$(grep -c '^// hydro: function ' std/ds/heap.hydro)
+"${HYDRO:-./hydro}" compile --reproducible std/ds/heap.hydro -o "$TMP/heap.asm"
+HYDRO_CNT=$(grep -c '^[[:space:]]*// hydro: function ' "$TMP/heap.asm")
 if [ "$HYDRO_CNT" -ne 28 ]; then
     echo "FAIL: expected 28 public hydro signatures (got $HYDRO_CNT)"
     exit 1

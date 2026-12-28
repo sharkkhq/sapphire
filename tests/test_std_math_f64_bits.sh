@@ -26,15 +26,17 @@ if grep -qE '^\s*(if_arch|elseif_arch)\b' std/math/math3d_f64.hydro; then
     exit 1
 fi
 
-C_FB=$(grep -c '^contract ' std/math/f64_bits.hydro)
-H_FB=$(grep -c '^// hydro: function ' std/math/f64_bits.hydro)
+"${HYDRO:-./hydro}" compile --reproducible std/math/f64_bits.hydro -o "$TMP/f64_bits.asm"
+C_FB=$(grep -c '^contract ' "$TMP/f64_bits.asm")
+H_FB=$(grep -c '^[[:space:]]*// hydro: function ' "$TMP/f64_bits.asm")
 if [ "$C_FB" -ne 45 ] || [ "$H_FB" -ne 45 ]; then
     echo "FAIL: std/math/f64_bits.hydro expected 45 contracts & 45 hydro annotations (got $C_FB, $H_FB)"
     exit 1
 fi
 
-C_M3D=$(grep -cE '^[[:space:]]*contract ' std/math/math3d_f64.hydro)
-H_M3D=$(grep -cE '^[[:space:]]*// hydro: function ' std/math/math3d_f64.hydro)
+"${HYDRO:-./hydro}" compile --reproducible std/math/math3d_f64.hydro -o "$TMP/math3d_f64.asm"
+C_M3D=$(grep -cE '^[[:space:]]*contract ' "$TMP/math3d_f64.asm")
+H_M3D=$(grep -cE '^[[:space:]]*// hydro: function ' "$TMP/math3d_f64.asm")
 if [ "$C_M3D" -lt 27 ] || [ "$H_M3D" -ne 27 ]; then
     echo "FAIL: std/math/math3d_f64.hydro expected >=27 contracts & 27 hydro annotations (got $C_M3D, $H_M3D)"
     exit 1

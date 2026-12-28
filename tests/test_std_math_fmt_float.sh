@@ -23,8 +23,10 @@ for mod in std/math/float64.hydro std/fmt_float.hydro; do
     fi
 done
 
-HYDRO_MF64=$(grep -cE '^\s*// hydro: function ' std/math/float64.hydro)
-HYDRO_FF=$(grep -cE '^\s*// hydro: function ' std/fmt_float.hydro)
+"${HYDRO:-./hydro}" compile --reproducible std/math/float64.hydro -o "$TMP/float64.asm"
+HYDRO_MF64=$(grep -cE '^\s*// hydro: function ' "$TMP/float64.asm")
+"${HYDRO:-./hydro}" compile --reproducible std/fmt_float.hydro -o "$TMP/fmt_float.asm"
+HYDRO_FF=$(grep -cE '^\s*// hydro: function ' "$TMP/fmt_float.asm")
 if [ "$HYDRO_MF64" -ne 29 ] || [ "$HYDRO_FF" -ne 5 ]; then
     echo "FAIL: unexpected hydro signature counts (math_f64=$HYDRO_MF64 expected 29, fmt_float=$HYDRO_FF expected 5)"
     exit 1

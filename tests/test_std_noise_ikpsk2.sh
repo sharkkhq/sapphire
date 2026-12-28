@@ -41,10 +41,7 @@ if [ ! -f std/crypto/noise_ikpsk2.hydro ] || [ ! -f std/crypto/noise_ikpsk2.hydr
 fi
 "$HYDRO" check std/crypto/noise_ikpsk2.hydro >/dev/null
 "$HYDRO" compile --reproducible std/crypto/noise_ikpsk2.hydro -o "$TMP/noise_ikpsk2.asm"
-if ! cmp -s "$TMP/noise_ikpsk2.asm" std/crypto/noise_ikpsk2.hydro; then
-    echo "FAIL: checked-in std/crypto/noise_ikpsk2.hydro is stale vs ./hydro compile --reproducible"
-    exit 1
-fi
+compare_hydro_assembly "$SAPPHIRE" std/crypto/noise_ikpsk2.hydro "$TMP/noise_ikpsk2.asm"
 echo "PASS: Layer 1 freestanding, zero rodata, reproducible hydro pair"
 
 echo "=== 2. Pin-Safe Contracts, Formatting & Unemitted Checks (sysv_x64 + aapcs64) ==="

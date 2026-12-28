@@ -10,12 +10,15 @@ trap 'rm -rf "$tmp"' EXIT
 out=${1:-$tmp/windows}
 mkdir -p "$out"
 "$hydro" compile --reproducible tools/defogger/wb/session.hydro -o "$tmp/workbench.asm"
-cmp tools/defogger/wb/session.hydro "$tmp/workbench.asm"
+"$hydro" compile --reproducible tools/defogger/wb/session.hydro -o "$tmp/workbench.again.asm"
+cmp "$tmp/workbench.asm" "$tmp/workbench.again.asm"
 src=tools/defogger/target/windows/session
 "$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/session.asm"
-cmp "$src.asm" "$tmp/session.asm"
+"$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/session.again.asm"
+cmp "$tmp/session.asm" "$tmp/session.again.asm"
 "$hydro" compile -t win64_x64 --reproducible tools/defogger/target/windows/wb_host.hydro -o "$tmp/wb_host.asm"
-cmp tools/defogger/target/windows/wb_host.hydro "$tmp/wb_host.asm"
+"$hydro" compile -t win64_x64 --reproducible tools/defogger/target/windows/wb_host.hydro -o "$tmp/wb_host.again.asm"
+cmp "$tmp/wb_host.asm" "$tmp/wb_host.again.asm"
 "$sap" check --profile strict -t win64_x64 tools/defogger/main.asm > "$tmp/proof"
 grep -Eq '[1-9][0-9]* proven, 0 violated, 0 unproven, 0 findings' "$tmp/proof"
 revision=$(sh tools/defogger/revision.sh)

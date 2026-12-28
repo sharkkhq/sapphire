@@ -15,7 +15,8 @@ mkdir -p "$out"
 bash tests/defogger/test_issue297.sh "$out"
 if [ ! -f "$out/child32.exe" ]; then exit 0; fi
 "$hydro" compile --reproducible tools/defogger/memory.hydro -o "$tmp/memory.asm"
-cmp tools/defogger/memory.hydro "$tmp/memory.asm"
+"$hydro" compile --reproducible tools/defogger/memory.hydro -o "$tmp/memory.again.asm"
+cmp "$tmp/memory.asm" "$tmp/memory.again.asm"
 llvm-readobj --coff-imports "$out/defogger.exe" > "$tmp/imports"
 for fn in CreateFileA WriteFile MapViewOfFile GetTickCount64 Sleep SetConsoleCtrlHandler; do
 	grep -q "Symbol: $fn " "$tmp/imports"

@@ -21,7 +21,8 @@ if ! grep -qE '^module_version 1, 0, 0$' std/math/bigint.hydro; then
     exit 1
 fi
 
-HYDRO_CNT=$(grep -c '^// hydro: function ' std/math/bigint.hydro)
+"${HYDRO:-./hydro}" compile --reproducible std/math/bigint.hydro -o "$TMP/bigint.asm"
+HYDRO_CNT=$(grep -c '^[[:space:]]*// hydro: function ' "$TMP/bigint.asm")
 if [ "$HYDRO_CNT" -ne 17 ]; then
     echo "FAIL: expected 17 public hydro signatures (got $HYDRO_CNT)"
     exit 1

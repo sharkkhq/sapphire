@@ -17,8 +17,9 @@ if grep -qE '^\s*region\s+(data|bss)\b' std/math/ops.hydro; then
     exit 1
 fi
 
-CONTRACT_CNT=$(grep -c '^[[:space:]]*contract ' std/math/ops.hydro)
-HYDRO_CNT=$(grep -c '^// hydro: function ' std/math/ops.hydro)
+"${HYDRO:-./hydro}" compile --reproducible std/math/ops.hydro -o "$TMP/ops.asm"
+CONTRACT_CNT=$(grep -c '^[[:space:]]*contract ' "$TMP/ops.asm")
+HYDRO_CNT=$(grep -c '^[[:space:]]*// hydro: function ' "$TMP/ops.asm")
 if [ "$CONTRACT_CNT" -lt 31 ] || [ "$HYDRO_CNT" -ne 31 ]; then
     echo "FAIL: expected >=31 arch contracts and 31 hydro signatures (got $CONTRACT_CNT contracts, $HYDRO_CNT hydro comments)"
     exit 1

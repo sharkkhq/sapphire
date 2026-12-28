@@ -16,34 +16,32 @@ TMP="$(mktemp -d "$TMP_BASE/test_std_image_wave1a.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 MODS=(
-	"std/compress/lzw.hydro:std/compress/lzw.hydro"
-	"std/compress/packbits.hydro:std/compress/packbits.hydro"
-	"std/image/bmp.hydro:std/image/bmp.hydro"
-	"std/image/farbfeld.hydro:std/image/farbfeld.hydro"
-	"std/image/tga.hydro:std/image/tga.hydro"
-	"std/image/pnm.hydro:std/image/pnm.hydro"
+	"std/compress/lzw.hydro"
+	"std/compress/packbits.hydro"
+	"std/image/bmp.hydro"
+	"std/image/farbfeld.hydro"
+	"std/image/tga.hydro"
+	"std/image/pnm.hydro"
 )
 
 echo "=== 1. Zero-Byte Import, 6-ABI Contract/Pin/Lint Proofs & Reproducible Parity ==="
-for pair in "${MODS[@]}"; do
-	hsrc="${pair%%:*}"
-	asm="${pair##*:}"
-	base="$(basename "$asm" .asm)"
-	printf 'import "%s" as mod\n' "$asm" > "$TMP/imp_${base}.asm"
+for hsrc in "${MODS[@]}"; do
+	base="$(basename "$hsrc" .hydro)"
+	printf 'import "%s" as mod\n' "$hsrc" > "$TMP/imp_${base}.asm"
 	for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 		"$SAPPHIRE" build --target "$abi" "$TMP/imp_${base}.asm" -o "$TMP/imp_${base}_${abi}.bin"
-		[ "$(wc -c < "$TMP/imp_${base}_${abi}.bin")" -eq 0 ] || { echo "FAIL: $asm emitted bytes on $abi"; exit 1; }
-		out="$("$SAPPHIRE" check --target "$abi" --check-unemitted --std-pin --pin-safe --lint --fmt "$asm")"
+		[ "$(wc -c < "$TMP/imp_${base}_${abi}.bin")" -eq 0 ] || { echo "FAIL: $hsrc emitted bytes on $abi"; exit 1; }
+		out="$("$SAPPHIRE" check --target "$abi" --check-unemitted --std-pin --pin-safe --lint --fmt "$hsrc")"
 		echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || {
-			echo "FAIL: check failed on $asm ($abi):"
+			echo "FAIL: check failed on $hsrc ($abi):"
 			echo "$out"
 			exit 1
 		}
 	done
 	"$HYDRO" check "$hsrc" >/dev/null
 	"$HYDRO" compile --reproducible "$hsrc" -o "$TMP/${base}_repro.asm"
-	compare_hydro_assembly "$SAPPHIRE" "$asm" "$TMP/${base}_repro.asm" || { echo "FAIL: reproducible mismatch for $asm"; exit 1; }
-	echo "  PASS: $asm (0B import, 6-ABI proven+lint-clean, reproducible)"
+	compare_hydro_assembly "$SAPPHIRE" "$hsrc" "$TMP/${base}_repro.asm" || { echo "FAIL: reproducible mismatch for $hsrc"; exit 1; }
+	echo "  PASS: $hsrc (0B import, 6-ABI proven+lint-clean, reproducible)"
 done
 
 echo "=== 2. Dual-Arch Runtime Vectors, Round-Trips & Adversarial Bounds ==="

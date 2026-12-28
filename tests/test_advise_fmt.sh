@@ -233,10 +233,10 @@ fi
 # 6. 0-byte semantic invariance on real std/ modules (qoi.asm & bytebuf.asm)
 #    on BOTH sysv_x64 and aapcs64!
 # ----------------------------------------------------------------------------
-cp std/image/qoi.hydro "$TMP/qoi.asm"
+"${HYDRO:-./hydro}" compile --reproducible std/image/qoi.hydro -o "$TMP/qoi.asm"
 cp std/ds/bytebuf.asm "$TMP/bytebuf.asm"
 # Fix relative imports inside copied bytebuf.asm so it resolves via std/
-sed -i 's|"\.\./abi/linux.asm"|"std/abi/linux.asm"|; s|"\.\./fmt_float.asm"|"std/fmt_float.hydro"|; s|"\.\./os/vm.asm"|"std/os/vm.asm"|' "$TMP/bytebuf.asm"
+sed -i 's|"\.\./abi/linux.asm"|"std/abi/linux.asm"|; s|"\.\./fmt_float.hydro"|"std/fmt_float.hydro"|; s|"\.\./os/vm.asm"|"std/os/vm.asm"|' "$TMP/bytebuf.asm"
 
 cat > "$TMP/use_qoi.asm" <<EOF
 import "$TMP/qoi.asm" as qoi
