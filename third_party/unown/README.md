@@ -14,15 +14,46 @@ into Sapphire (`src/compiler/verify/unown_solver.asm`).
 ## Updating the Snapshot
 
 ```bash
-bash tools/sync_unown_snapshot.sh --from /path/to/unown
+bash tools/sync_unown_snapshot.sh --from /path/to/unown [--commit REV]
+# refresh the embedded regions in src/compiler/verify/unown_solver.asm
+bash tools/sync_unown_snapshot.sh --pin-embedded
 bash tools/sync_unown_snapshot.sh --check
+python3 tests/test_unown_snapshot.py
 ```
 
-The snapshot normalizes imports to canonical workspace sources. `--check` verifies the source hashes and the separately pinned flattened EXE1 region, not equivalence between them. Review that region and update `embedded_sha256` in `UPSTREAM.toml` when refreshing the embedded solver.
+Sync reads upstream **git objects** at `REV` (default: the pinned `commit`), never
+the work tree, so it is offline and byte-reproducible. The only transform is the
+reversible rewrite of `import` lines to canonical workspace paths; every other
+byte matches upstream. `UPSTREAM.toml` records the upstream SHA-256 of each file.
 
-Update `UPSTREAM.toml` with the new commit hash and `UNOWN_EMBEDDED_REV` in
+`--check` (offline, Python standard library only) proves:
+
+1. `SHA256SUMS` lists exactly the synced files and matches their bytes.
+2. Each snapshot file is the normalization of the pinned upstream bytes: the
+   inverse rewrite hashes to `[upstream_sha256]` and re-normalizes identically.
+3. The embedded identity string names `short_commit` exactly once.
+4. The embedded `unown/abi/types.asm` region is reproduced byte-for-byte from the
+   snapshot by the EXE1 flattening rule and matches `embedded_l0_sha256`.
+5. The embedded L1 region has one section per module in pinned order. Each
+   section's `@hydro-provenance` binds its `.hydro` input and `types.asm` to the
+   BLAKE3 of the pinned upstream bytes. Its inputs equal the transitive imports,
+   and every shared companion/std input digest is the same across sections.
+6. The L1 region matches `embedded_sha256`.
+
+`--pin-embedded` rewrites both embedded digests only if all checks then pass;
+otherwise `UPSTREAM.toml` is restored. After an upstream bump `--check` fails
+closed until the embedded identity, regions and digests are refreshed.
+
+Update the `unown-embedded (<short_commit>)` identity string in
 `src/compiler/verify/unown_solver.asm`, then run the full bootstrap and
 verification gates.
+
+### Residual Trust
+
+The L1 code bodies are pinned by digest, not regenerated: the recorded
+`@hydro-tool` digest identifies only the Hydro version string, and the retired
+`std/*.asm` inputs are only checked for consistency, not against current
+canonical `std/*.hydro`.
 
 ## Non-Circular Offline Bootstrap
 

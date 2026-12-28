@@ -13,7 +13,7 @@ import "std/fmt.hydro" as sfmt
 region text
 
 // ============================================================================
-// 64-bit Hashing Primitives (reusing std/ds/hashmap.hydro & std/hash/fnv.hydro)
+// 64-bit Hashing Primitives (reusing std/ds/hashmap.asm & std/hash/fnv.asm)
 // ============================================================================
 
 export function mix_u64(x_in: u64): u64

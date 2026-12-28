@@ -1,5 +1,5 @@
 # Pinned upstream snapshot of Unown's freestanding L1 QF_ABV + Model-Checker core.
-# Refresh with: bash tools/sync_unown_snapshot.sh --from /path/to/unown
+# Refresh with: bash tools/sync_unown_snapshot.sh --from /path/to/unown [--commit REV]
 # Verify with:  bash tools/sync_unown_snapshot.sh --check
 
 [upstream]
@@ -8,6 +8,7 @@ license = "MIT"
 commit = "de40a0d37b9beeccd9dfcd63885129ec1526abd3"
 short_commit = "de40a0d3"
 embedded_sha256 = "ab654d45be67771d07041c244c2666ae1c5fed9d9ab8b30847888b9610a7bdfd"
+embedded_l0_sha256 = "61dff0e4b9ca00df5db0679ca48126c2bf97f94273a6bf8830d1db3489dac07e"
 layer = "L0+L1 freestanding (zero OS syscalls, zero global mutable state)"
 
 [modules]
@@ -25,3 +26,18 @@ l1_hydro = [
 	"unown/theory/bv_blast.hydro",
 	"unown/theory/array.hydro",
 ]
+
+# SHA-256 of the exact upstream bytes at `commit`; the snapshot differs only
+# by the deterministic import normalization in tools/sync_unown_snapshot.py.
+[upstream_sha256]
+"LICENSE" = "95270bc9f310f747b05c753d44d791db67ebc48d8efff6433853e698473eed1d"
+"unown/abi/types.asm" = "6adba4781a0dee916e9b8ecb65938d362d22179a306f850683ca02e63a4a02c8"
+"unown/core/hash.hydro" = "77eff1c3972bd8d7fd99db72ecfd79a20f614344b402fa663ae9a560cf3b85b9"
+"unown/core/bignum.hydro" = "ddcfa720874df37f651d7f4e8a97cbfc7ca3f17bc522851da81d4bf921f0810e"
+"unown/core/ast.hydro" = "f6936e18372c203c7ae9f39f5cbb33f91b646ae08e1d2678bb2df4605f9693df"
+"unown/sat/cdcl.hydro" = "3680b124ebbd126c7136e2a64192223494aa7f8f82e53a662e9ae4f14a377bfd"
+"unown/proof/drat.hydro" = "4bbc5803f6c25eb8c3a2576550a8e13bf514b40cd4099412cd62fcb16c1aa9cc"
+"unown/proof/fp_eval.hydro" = "27d2c864e6a873626b034f046b1a513394c9d1b13d2b81266ec1287fed687093"
+"unown/proof/model_check.hydro" = "900b0c3f07e2887cba7c458a75ff9a9f63a7c561e49d4dc3dab4b9255e75a5e0"
+"unown/theory/bv_blast.hydro" = "b6bd3b9ed6671c42275c6f1c7c7cec4a10666968842cb42ddec3dfe9e8de0df9"
+"unown/theory/array.hydro" = "d7053afa0aab74e83574792210b1d8159a5896f705257d155df86d0314d85b11"
