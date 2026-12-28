@@ -173,7 +173,7 @@ def smoke(directory, version, versions):
             raise ValueError('packaged defogger hardware smoke failed')
         checks.append('defogger hardware hw list: nvme')
         asm = directory / f'{label}.asm'
-        asm.write_text('import "std/abi/exe.asm" as wire\nexport answer, function\nanswer:\nret\n')
+        asm.write_text('import "std/abi/exe.asm" as wire\nexport answer, function\nregion text, alloc, exec\nanswer:\nret\nend\n')
         obj = directory / f'{label}.o'
         abi = 'sysv_x64' if label == 'linux-x86_64' else 'aapcs64'
         command([*runner, str(root / 'bin' / 'sapphire'), 'build', '--target', abi, '--emit', 'obj', str(asm), '-o', str(obj)], cwd=directory)
