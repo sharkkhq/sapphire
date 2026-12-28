@@ -1,0 +1,14 @@
+module_version 1, 0, 0
+
+region text
+	noinline function split(value: u64): (u64, u64)
+		calls none
+		ensures result == (old(value) >> 8)
+		return value >> 8, value & 255
+	end
+
+	export function main(): i64
+		local high, low = split(0x1234)
+		return (low - high) as i64
+	end
+end

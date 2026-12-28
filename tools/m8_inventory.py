@@ -8,7 +8,7 @@ sibling relationships), never by filename alone. Scans:
     `std/manifest.toml`, `tools/*.{py,sh}`, `tools/*/build.mk`, `.github/`)
   - In-repo consumers of `std/**/*.asm` generated companions and legacy Hydro
     adapter symbols/flags/rules
-  - Downstream projects in `/home/sky/Sharkk/{abra,chai,espresso,milotic,regigigas,ruby}`
+  - Downstream projects in `../{abra,chai,espresso,milotic,regigigas,ruby}`
 
 Usage:
   python3 tools/m8_inventory.py --write --summary
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 INVENTORY_JSON = ROOT / "docs" / "milestone8-inventory.json"
 INVENTORY_MD = ROOT / "docs" / "milestone8-inventory.md"
 
-DOWNSTREAM_ROOT = Path("/home/sky/Sharkk")
+DOWNSTREAM_ROOT = ROOT.parent
 DOWNSTREAM_PROJECTS = [
     "abra",
     "chai",
@@ -387,6 +387,7 @@ def scan_tree(scope: str, rel_dir: str) -> dict:
         "total_files": len(entries),
         "counts_by_category": dict(sorted(counts.items())),
         "counts_by_detail": dict(sorted(detail_counts.items())),
+        "handwritten_asm_only": [e["path"] for e in by_cat.get("handwritten_asm_only", [])],
         "generated_hydro_companions": [e["path"] for e in by_cat.get("generated_hydro_companion", [])],
         "handwritten_asm_with_hydro_sibling": [
             {"path": e["path"], "header": e.get("header", "")}
@@ -649,7 +650,7 @@ def scan_downstream_projects(std_generated_set: set[str]) -> list[dict]:
     for name in DOWNSTREAM_PROJECTS:
         repo = DOWNSTREAM_ROOT / name
         if not repo.exists():
-            results.append({"name": name, "path": str(repo), "exists": False})
+            results.append({"name": name, "path": f"../{name}", "exists": False})
             continue
 
         git = _git_info(repo)
@@ -721,7 +722,7 @@ def scan_downstream_projects(std_generated_set: set[str]) -> list[dict]:
         results.append(
             {
                 "name": name,
-                "path": str(repo),
+                "path": f"../{name}",
                 "exists": True,
                 "git_head": git["git_head"],
                 "git_dirty": git["git_dirty"],
@@ -777,7 +778,7 @@ def build_inventory() -> dict:
         "schema_version": 1,
         "milestone": "Milestone 8 Phase 1 — Provenance Inventory",
         "sapphire_repo": {
-            "path": str(ROOT),
+            "path": ".",
             "git_head": sapphire_git["git_head"],
             "git_dirty": sapphire_git["git_dirty"],
         },
@@ -830,6 +831,11 @@ def render_markdown(inv: dict) -> str:
     tot_all = sum(inv["trees"][s]["total_files"] for s in ("std", "tools", "tests", "examples", "src", "bootstrap"))
     tot_vals = " | ".join(str(totals.get(k, 0)) for k in cols)
     lines.append(f"| **Total** | **{tot_all}** | {tot_vals} |")
+    lines.append("")
+
+    lines.append("See [per-file inventory](milestone8-inventory.json) under `trees.<scope>.handwritten_asm_only` "
+                 "and `handwritten_asm_with_hydro_sibling`. These are supported inputs, not deletion candidates. "
+                 "See [migration steps, evidence and limits](milestone8-downstream.md).")
     lines.append("")
 
     # 2. Key Provenance Distinctions (Non-Hydro Generated, Handwritten Siblings, Data Tables, Bootstrap)
@@ -963,7 +969,7 @@ def render_markdown(inv: dict) -> str:
     lines.append("")
 
     # 8. Downstream Projects
-    lines.append("## 8. Downstream Projects (`/home/sky/Sharkk/*`)")
+    lines.append("## 8. Downstream Projects (sibling checkouts)")
     lines.append("")
     lines.append("| Project | HEAD | Dirty | `canonical_hydro` | `generated_hydro_companion` | Other Gen | `hw_asm` w/ `.hydro` | Sapphire `std/*.asm` Gen Refs (files / unique) | `hydro` CLI files | `build/*.asm` rules |")
     lines.append("|---|---|---|---:|---:|---:|---:|---|---:|---:|")

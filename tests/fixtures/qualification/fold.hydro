@@ -1,0 +1,28 @@
+module_version 1, 0, 0
+
+region text
+	noinline function finish(value: u64): u64
+		calls none
+		ensures result == old(value) + 1
+		return value + 1
+	end
+
+	export function fold(values: *const u8, length: usize, seed: u64): u64
+		calls none
+		local result = seed
+		local index: usize = 0
+		while index < length do
+			result = result * 3 + (values[index] as u64)
+			index += 1
+		end
+		return result
+	end
+
+	export function main(): i64
+		local data: [3]u8
+		data[0] = 1
+		data[1] = 2
+		data[2] = 4
+		return finish(fold(&data[0], 3, 1)) as i64
+	end
+end
