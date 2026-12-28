@@ -239,20 +239,31 @@ _intern_ident:
 		end
 		// Fast guard-page-safe 64-bit word hash (0 byte-loop for len <= 16, 8B/iter for len > 16)
 		movi @t0, 0x9e3779b97f4a7c15
-		if len <u 4 then
-			h = mem8[src]
-			if len >u 1 then
+		if len <=u 4 then
+			// Identifiers are nonempty. First, middle and last cover 1..3 bytes.
+			if len == 4 then
+				h:32 = mem32[src]
+			else
+				h = mem8[src]
 				c = len
-				c -= 1
+				c >>= 1
 				t1 = mem8[src + c]
 				t1 <<= 8
 				h |= t1
-				if len == 3 then
-					t1 = mem8[src + 1]
-					t1 <<= 16
-					h |= t1
-				end
+				c = len
+				c -= 1
+				t1 = mem8[src + c]
+				t1 <<= 16
+				h |= t1
 			end
+			// Each step permutes 32 bits: XOR, odd multiplication, XOR-fold.
+			// Thus (hash, length) is an exact key even after table growth.
+			h:32 ~= len:32
+			h:32 *= t0:32
+			t1 = h
+			t1 >>= 16
+			h:32 ~= t1:32
+			goto .pack
 		elseif len <u 8 then
 			h:32 = mem32[src]
 			c = len
@@ -284,6 +295,7 @@ _intern_ident:
 		h ~= len
 		h *= t0
 		h >>= 32
+		.pack:
 		// Pack (full_hash32 << 32) | len32 into probes for 1-cycle (hash, len) rejection
 		probes = h
 		probes <<= 32
@@ -302,28 +314,7 @@ _intern_ident:
 		c = mem64[t0 + 8]
 		if c == probes then
 			// Zero-loop guard-page-safe compare for len <= 16 (98%+ of identifiers), 8B loop for len > 16
-			if len <u 4 then
-				t0:32 = mem8[src]
-				c:32 = mem8[t1]
-				if t0:32 ~= c:32 then
-					goto .next_slot
-				end
-				if len >u 1 then
-					c = len
-					c -= 1
-					t0:32 = mem8[src + c]
-					c:32 = mem8[t1 + c]
-					if t0:32 ~= c:32 then
-						goto .next_slot
-					end
-					if len == 3 then
-						t0:32 = mem8[src + 1]
-						c:32 = mem8[t1 + 1]
-						if t0:32 ~= c:32 then
-							goto .next_slot
-						end
-					end
-				end
+			if len <=u 4 then
 				res := t1
 				ret
 			elseif len <u 8 then
