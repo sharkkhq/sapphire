@@ -7,14 +7,10 @@ KY="${SAPPHIRE:-$ROOT/sapphire}"
 HYDRO="${HYDRO:-$ROOT/hydro}"
 source "$ROOT/tests/test_common.sh"
 
-VAPOR_DIR="${VAPOR_DIR:-/home/sky/Projects/vapor}"
+VAPOR_DIR="${VAPOR_DIR:-$ROOT/../vapor}"
 if [ ! -f "$VAPOR_DIR/vapor/lib.asm" ]; then
-	if [ -f "$ROOT/../vapor/vapor/lib.asm" ]; then
-		VAPOR_DIR="$ROOT/../vapor"
-	else
-		echo "SKIP: VAPOR not found at /home/sky/Projects/vapor or $ROOT/../vapor"
-		exit 0
-	fi
+	echo "SKIP: VAPOR not found at $VAPOR_DIR (set VAPOR_DIR to run)"
+	exit 0
 fi
 
 TMP="$(mktemp -d /tmp/opencode/test_vapor_crypto.XXXXXX)"

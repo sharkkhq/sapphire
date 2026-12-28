@@ -7,10 +7,7 @@ KY="${SAPPHIRE:-$ROOT/sapphire}"
 HYDRO="${HYDRO:-$ROOT/hydro}"
 source "$ROOT/tests/test_common.sh"
 
-VAPOR_DIR="${VAPOR_DIR:-/home/sky/Projects/vapor}"
-if [ ! -f "$VAPOR_DIR/vapor/lib.asm" ] && [ -f "$ROOT/../vapor/vapor/lib.asm" ]; then
-	VAPOR_DIR="$ROOT/../vapor"
-fi
+VAPOR_DIR="${VAPOR_DIR:-$ROOT/../vapor}"
 
 if [ ! -f "$VAPOR_DIR/vapor/lib.asm" ]; then
 	echo "SKIP: VAPOR not found at $VAPOR_DIR (set VAPOR_DIR to run)"
