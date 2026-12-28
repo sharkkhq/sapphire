@@ -22,11 +22,11 @@ if [ ! -x "$HYDRO" ]; then
     HYDRO="$TMP/hydro"
 fi
 
-echo "=== 1. src/lexer.asm differential fast-path coverage (36 vectors, x64 native + a64 qemu, ref + portable) ==="
+echo "=== 1. src/lexer.asm differential fast-path coverage (39 vectors, x64 native + a64 qemu, ref + portable) ==="
 python3 tests/difftest/difftest.py tests/difftest/specs/lexer_fastpath.spec \
     --mode both --sapphire "$SAPPHIRE" --root "$ROOT" | tee "$TMP/lexdiff.txt"
-grep -q "PASS: 36/36 vectors matched (portable)" "$TMP/lexdiff.txt"
-grep -q "PASS: 36/36 vectors matched (reference)" "$TMP/lexdiff.txt"
+grep -q "PASS: 39/39 vectors matched (portable)" "$TMP/lexdiff.txt"
+grep -q "PASS: 39/39 vectors matched (reference)" "$TMP/lexdiff.txt"
 echo "PASS: src/lexer.asm long identifier/string/comment SWAR fast paths match reference"
 
 echo "=== 2. tools/hydro/lexer.asm golden token dump (long comments/identifiers/strings/raw blocks) ==="

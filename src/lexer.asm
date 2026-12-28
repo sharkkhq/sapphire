@@ -555,10 +555,11 @@ _lex_core:
 			goto .eof
 
 			.dispatch:
-			// Identifier (most frequent)
-			a2:32 = a1:32
-			a2:32 &= 1
-			if a2:32 ~= 0 then
+			// Only identifier starts and decimal digits have nonzero classes below 16.
+			if a1:32 ~= 0 then
+				if a1:32 == 14 then
+					goto .do_number
+				end
 				goto .do_ident
 			end
 
@@ -583,18 +584,26 @@ _lex_core:
 				goto .loop
 			end
 
-			// Comma (high-frequency single-char punctuation)
-			if a0:32 == ',' then
-				a0 = sapphire.TOK_COMMA
-				pos += 1
-				goto .emit_tok_simple
+			if a0:32 >=u 128 then
+				goto .bad_char
 			end
-
-			// Number
-			a2:32 = a1:32
-			a2:32 &= 4
-			if a2:32 ~= 0 then
-				goto .do_number
+			addr.near @a2, _lex_punctuation
+			a1 = mem16[a2 + a0 * 2]
+			if a1 ~= 0 then
+				pos += 1
+				a0 := a1
+				if a1 >=u 256 then
+					a0 &= 255
+					if pos <s slen then
+						a2 = mem8[src + pos]
+						if a2:32 == '=' then
+							a1 >>= 8
+							a0 := a1
+							pos += 1
+						end
+					end
+				end
+				goto .emit_tok_simple
 			end
 
 			// Dot: standalone '.' if tightly after IDENT or next char isn't ident_start, else '.local'
@@ -722,121 +731,6 @@ _lex_core:
 				pos += 1
 				goto .emit_tok_simple
 			end
-
-			if a0:32 == '=' then
-				a1 = pos
-				a1 += 1
-				if a1 <s slen then
-					a2 = mem8[src + a1]
-					if a2:32 == '=' then
-						a0 = sapphire.TOK_EQEQ
-						pos += 2
-						goto .emit_tok_simple
-					end
-				end
-				goto .chk_punct
-			end
-
-			if a0:32 == '~' then
-				a1 = pos
-				a1 += 1
-				if a1 <s slen then
-					a2 = mem8[src + a1]
-					if a2:32 == '=' then
-						a0 = sapphire.TOK_NEQ
-						pos += 2
-						goto .emit_tok_simple
-					end
-				end
-				goto .chk_punct
-			end
-
-			// Compound assignment: +=, -=, *=, &=, |=, ^=, :=
-			a1 = pos
-			a1 += 1
-			if a1 <s slen then
-				a2 = mem8[src + a1]
-				if a2:32 == '=' then
-					match a0
-						when '+' then
-							a0 = sapphire.TOK_PLUSEQ
-							pos += 2
-							goto .emit_tok_simple
-						when '-' then
-							a0 = sapphire.TOK_MINUSEQ
-							pos += 2
-							goto .emit_tok_simple
-						when '*' then
-							a0 = sapphire.TOK_STAREQ
-							pos += 2
-							goto .emit_tok_simple
-						when '&' then
-							a0 = sapphire.TOK_AMPEQ
-							pos += 2
-							goto .emit_tok_simple
-						when '|' then
-							a0 = sapphire.TOK_PIPEEQ
-							pos += 2
-							goto .emit_tok_simple
-						when '^' then
-							a0 = sapphire.TOK_CARETEQ
-							pos += 2
-							goto .emit_tok_simple
-						when ':' then
-							a0 = sapphire.TOK_COLONEQ
-							pos += 2
-							goto .emit_tok_simple
-					end
-				end
-			end
-
-			.chk_punct:
-			match a0
-				when '$' then
-					a0 = sapphire.TOK_DOLLAR
-				when ':' then
-					a0 = sapphire.TOK_COLON
-				when ',' then
-					a0 = sapphire.TOK_COMMA
-				when '[' then
-					a0 = sapphire.TOK_LBRACKET
-				when ']' then
-					a0 = sapphire.TOK_RBRACKET
-				when '(' then
-					a0 = sapphire.TOK_LPAREN
-				when ')' then
-					a0 = sapphire.TOK_RPAREN
-				when '+' then
-					a0 = sapphire.TOK_PLUS
-				when '-' then
-					a0 = sapphire.TOK_MINUS
-				when '*' then
-					a0 = sapphire.TOK_STAR
-				when '~' then
-					a0 = sapphire.TOK_TILDE
-				when '&' then
-					a0 = sapphire.TOK_AMP
-				when '^' then
-					a0 = sapphire.TOK_CARET
-				when '|' then
-					a0 = sapphire.TOK_PIPE
-				when '=' then
-					a0 = sapphire.TOK_EQ
-				when '#' then
-					a0 = sapphire.TOK_HASH
-				when '!' then
-					a0 = sapphire.TOK_BANG
-				when '@' then
-					a0 = sapphire.TOK_AT
-				when '{' then
-					a0 = sapphire.TOK_LBRACE
-				when '}' then
-					a0 = sapphire.TOK_RBRACE
-				else
-					goto .bad_char
-			end
-			pos += 1
-			goto .emit_tok_simple
 
 			.bad_char:
 			a0 = mem64[stack + frame.sp_file]
@@ -3046,6 +2940,26 @@ _lex_scan_str_swar:
 		end
 		ret
 	end
+
+// ASCII punctuation: low byte is the single token, high byte its optional = form.
+align 16
+_lex_punctuation:
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x00
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x08
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x10
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x18
+	word 0, sapphire.TOK_BANG, 0, sapphire.TOK_HASH, sapphire.TOK_DOLLAR, 0, sapphire.TOK_AMP + (sapphire.TOK_AMPEQ << 8), 0 // 0x20
+	word sapphire.TOK_LPAREN, sapphire.TOK_RPAREN, sapphire.TOK_STAR + (sapphire.TOK_STAREQ << 8), sapphire.TOK_PLUS + (sapphire.TOK_PLUSEQ << 8), sapphire.TOK_COMMA, sapphire.TOK_MINUS + (sapphire.TOK_MINUSEQ << 8), 0, 0 // 0x28
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x30
+	word 0, 0, sapphire.TOK_COLON + (sapphire.TOK_COLONEQ << 8), 0, 0, sapphire.TOK_EQ + (sapphire.TOK_EQEQ << 8), 0, 0 // 0x38
+	word sapphire.TOK_AT, 0, 0, 0, 0, 0, 0, 0 // 0x40
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x48
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x50
+	word 0, 0, 0, sapphire.TOK_LBRACKET, 0, sapphire.TOK_RBRACKET, sapphire.TOK_CARET + (sapphire.TOK_CARETEQ << 8), 0 // 0x58
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x60
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x68
+	word 0, 0, 0, 0, 0, 0, 0, 0 // 0x70
+	word 0, 0, 0, sapphire.TOK_LBRACE, sapphire.TOK_PIPE + (sapphire.TOK_PIPEEQ << 8), sapphire.TOK_RBRACE, sapphire.TOK_TILDE + (sapphire.TOK_NEQ << 8), 0 // 0x78
 
 align 16
 // Character-class LUT (256 bytes):
