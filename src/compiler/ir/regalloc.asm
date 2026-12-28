@@ -77,49 +77,30 @@ _edge:
 	do
 		let fn @ abi.s0, pred @ abi.s1, succ @ abi.s2, out @ abi.s3, inp @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(words: u64, id: u64, arg: u64, mask: u64), align 16
+		let t0 @ abi.t0, t1 @ abi.t1
+		if a2 <s 0 then
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(id: u64), align 16
 			fn = a0
 			pred = a1
 			succ = a2
 			out = a3
-			if succ <s 0 then
-				goto .done
-			end
-			// The caller places the input set after the output set in the same arena slab.
 			inp = mem64[fn + ir_builder.IrFunc.alloc_plan]
 			t0:32 = mem32[fn + ir_builder.IrFunc.val_len]
 			t0 += 63
 			t0 >>= 6
-			mem64[stack + frame.words] = t0
 			t0 <<= 3
-			t0 *= succ
-			inp += t0
-			t0 = 0
-			mem64[stack + frame.id] = t0
-			while inp ~= 0 do
-				t0 = mem64[stack + frame.id]
-				t1 = mem64[stack + frame.words]
-				if t0 >=u t1 then
-					break
-				end
-				t1 = t0
-				t1 <<= 3
-				t1 += inp
-				t1 = mem64[t1]
-				mem64[stack + frame.mask] = t1
-				if t1 ~= 0 then
-					t1 = out
-					t0 <<= 3
-					t1 += t0
-					a0 = mem64[t1]
-					a1 = mem64[stack + frame.mask]
-					a0 |= a1
-					mem64[t1] = a0
-				end
-				t0 = mem64[stack + frame.id]
-				t0 += 1
-				mem64[stack + frame.id] = t0
+			t1 = t0
+			t1 *= succ
+			inp += t1
+			t1 = 0
+			while t1 <u t0 do
+				a0 = mem64[inp + t1]
+				a1 = mem64[out + t1]
+				a0 |= a1
+				mem64[out + t1] = a0
+				t1 += 8
 			end
 			// Remove target parameters only when this edge supplies a value.
 			t0 = 0
@@ -159,7 +140,6 @@ _edge:
 				t0 += 1
 				mem64[stack + frame.id] = t0
 			end
-			.done:
 		end
 		ret
 	end
@@ -737,6 +717,12 @@ allocate_verified:
 				r0 = 0
 				goto .done
 			end
+			t0:32 = mem32[fn + ir_builder.IrFunc.flags]
+			t0 &= ir_builder.IRFF_VERIFIED
+			if t0 == 0 then
+				r0 = 0
+				goto .done
+			end
 			t0 = 0
 			while t0 <u ir_builder.IrRegPlan.SIZE do
 				movi @a2, 0
@@ -853,13 +839,9 @@ allocate_verified:
 					t0 += t1
 					mem64[stack + frame.tail] = t0
 					a2 = 0
+					a3 = 0
 					while a2 <u words do
-						t1 = a2
-						t1 <<= 3
-						t0 = mem64[stack + frame.tail]
-						t0 += t1
-						movi @a3, 0
-						mem64[t0] = a3
+						mem64[t0 + a2 * 8] = a3
 						a2 += 1
 					end
 					t0 = mem64[stack + frame.live]
@@ -882,21 +864,13 @@ allocate_verified:
 					t0 += t1
 					mem64[stack + frame.head] = t0
 					a2 = 0
+					t1 = mem64[stack + frame.previous]
+					a3 = mem64[stack + frame.tail]
 					while a2 <u words do
-						t1 = a2
-						t1 <<= 3
-						t0 = mem64[stack + frame.head]
-						t0 += t1
-						a0 = mem64[t0]
-						t0 = mem64[stack + frame.previous]
-						t0 += t1
-						mem64[t0] = a0
-						t0 = mem64[stack + frame.tail]
-						t0 += t1
-						a0 = mem64[t0]
-						t0 = mem64[stack + frame.head]
-						t0 += t1
-						mem64[t0] = a0
+						a0 = mem64[t0 + a2 * 8]
+						mem64[t1 + a2 * 8] = a0
+						a0 = mem64[a3 + a2 * 8]
+						mem64[t0 + a2 * 8] = a0
 						a2 += 1
 					end
 					t0:32 = mem32[ptr + ir_builder.IrBlock.first_inst]
