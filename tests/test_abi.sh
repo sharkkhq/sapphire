@@ -8,7 +8,7 @@ cd "$ROOT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-KY="./sapphire"
+KY="${SAPPHIRE:-./sapphire}"
 
 echo "=== 1. Canonical --target Profiles, if_abi/elseif_abi & Strict Rejection Checks ==="
 cat > "$TMP/cond.asm" <<'EOF'
@@ -882,6 +882,7 @@ printf 'bits 64\ndo\n let p @ rdi, v @ rax\n smem8[p] = v\nend\n' > "$TMP/bad_sm
 printf 'do\n let p @ x0, i @ x1, v @ x2\n v = mem64[p + i * 2]\nend\n' > "$TMP/bad_sc.asm"
 ! "$KY" build --target aapcs64 "$TMP/bad_sc.asm" -o "$TMP/bad.bin" 2>/dev/null
 echo "PASS: smem8/16/32, scaled indexed memW[p + i * S] & invoke byte-identical & PROVEN across all 6 ABIs"
+SAPPHIRE="$KY" bash tests/test_mem_displacement.sh
 
 echo "=== 9. End-to-End Native Execution (x86-64 SysV + AArch64 AAPCS64 ELF64 .o Link) ==="
 mkdir -p "$TMP/e2e"

@@ -893,7 +893,7 @@ parse_mem_access:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let ctx @ abi.s0, line @ abi.s1, out @ abi.s2, width @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_stack: u64, is_sub: u64, off_line: u64, scale: u64, is_mmio: u64, pca: ext.PortCheckArgs), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_stack: u64, scale: u64, is_mmio: u64, pca: ext.PortCheckArgs), align 16
 			ctx = a0
 			line = a1
 			out = a2
@@ -1137,8 +1137,6 @@ parse_mem_access:
 				mem64[out + ext.EMA_SCALE_SIGN] = t1
 				goto .expect_rbr
 			elseif t0 == sapphire.TOK_MINUS then
-				t0 = 1
-				mem64[stack + frame.is_sub] = t0
 				goto .parse_off
 			else
 				goto .expect_rbr
@@ -1146,15 +1144,10 @@ parse_mem_access:
 
 			.off_plus:
 			a0 = ctx
-			invoke ext_helpers.cur_tok
-			t0 = 0
-			mem64[stack + frame.is_sub] = t0
-			.parse_off:
-			t0 = mem64[r0 + sapphire.TK_LINE]
-			mem64[stack + frame.off_line] = t0
-			a0 = ctx
 			a1 = 1
 			invoke ext_helpers.adv
+			.parse_off:
+			// Keep a leading minus in the expression: -A + B is (-A) + B.
 			a0 = mem64[ctx + ext.EC_TOKS]
 			a1 = mem64[ctx + ext.EC_NTOKS]
 			a2 = mem64[ctx + ext.EC_POS_PTR]
@@ -1162,14 +1155,6 @@ parse_mem_access:
 			invoke expr.parse
 			if r0 == 0 then
 				goto .fail_nodup
-			end
-			t0 = mem64[stack + frame.is_sub]
-			if t0 ~= 0 then
-				a1 = r0
-				a0 = sapphire.TOK_MINUS
-				a2 = mem64[stack + frame.off_line]
-				a3 = mem64[ctx + ext.EC_FILE]
-				invoke expr.make_unary
 			end
 			mem64[out + ext.EMA_OFF_EXPR] = r0
 
