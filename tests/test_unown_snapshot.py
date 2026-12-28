@@ -61,6 +61,29 @@ class SnapshotDrift(unittest.TestCase):
 		data = bytes(i % 251 for i in range(1025))
 		self.assertEqual(sync.blake3(data), "d00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444")
 
+	def corrupt_input(self, name):
+		pattern = rf'path={re.escape(name)} ver=\S+ blake3=[0-9a-f]{{64}}'
+		entry = re.search(pattern, self.solver.read_text())[0]
+		self.edit(self.solver, entry, entry[:-1] + ('1' if entry[-1] == '0' else '0'))
+
+	def test_single_consumer_drift(self):
+		self.corrupt_input('build/asm/unown/proof/fp_eval.asm')
+		self.assert_rejected('pinned producer artifacts', '--pin-embedded')
+
+	def test_embedded_std_drift(self):
+		self.edit(self.solver, 'unown_mem_zero:\n', 'unown_mem_zero:\n\tret\n')
+		self.assert_rejected('standard-library region drifted', '--pin-embedded')
+
+	def test_snapshot_newlines(self):
+		path = self.snapshot / 'unown/core/hash.hydro'
+		path.write_bytes(path.read_bytes().replace(b'\n', b'\r\n'))
+		self.resum()
+		self.assert_rejected('snapshot drifted')
+
+	def test_solver_newlines(self):
+		self.solver.write_bytes(self.solver.read_bytes().replace(b'\n', b'\r\n'))
+		self.assert_rejected('expected pinned short_commit')
+
 	def test_snapshot_byte_drift(self):
 		self.edit(self.snapshot / "unown/sat/cdcl.hydro", "region text", "region  text")
 		self.assert_rejected(r"SHA256SUMS mismatch: \['unown/sat/cdcl.hydro'\]")
@@ -93,7 +116,7 @@ class SnapshotDrift(unittest.TestCase):
 		self.assert_rejected(r"L1 region differs from embedded_sha256")
 
 	def test_embedded_provenance_unbound(self):
-		self.edit(self.solver, "path=drat.hydro ver=0.1.0 blake3=0", "path=drat.hydro ver=0.1.0 blake3=1")
+		self.corrupt_input('drat.hydro')
 		self.assert_rejected(r"embedded unown/proof/drat: @hydro-input drat.hydro is not bound")
 
 	def test_mixed_generation_companion(self):
@@ -114,12 +137,13 @@ class SnapshotDrift(unittest.TestCase):
 		self.assert_rejected(r"L1 module sections .* != pinned order")
 
 	def test_identity_drift(self):
-		self.edit(self.solver, '"unown-embedded (de40a0d3)"', '"unown-embedded (deadbeef)"')
-		self.assert_rejected(r"expected pinned short_commit 'de40a0d3'")
+		short = sync.read_pin(SNAPSHOT)['upstream']['short_commit']
+		self.edit(self.solver, f'"unown-embedded ({short})"', '"unown-embedded (invalid)"')
+		self.assert_rejected(f"expected pinned short_commit '{short}'")
 
 	def test_pin_embedded_is_fail_closed(self):
 		pin = (self.snapshot / "UPSTREAM.toml").read_text()
-		self.edit(self.solver, "path=array.hydro ver=0.1.0 blake3=3", "path=array.hydro ver=0.1.0 blake3=4")
+		self.corrupt_input('array.hydro')
 		self.assert_rejected(r"@hydro-input array.hydro is not bound", "--pin-embedded")
 		self.assertEqual((self.snapshot / "UPSTREAM.toml").read_text(), pin)
 
@@ -164,7 +188,8 @@ class SnapshotDrift(unittest.TestCase):
 		self.git(repo, "commit", "-qam", "update")
 		self.assertEqual(self.run_tool("--from", str(repo), "--commit", "HEAD")[0], 0)
 		self.assert_rejected(r"expected pinned short_commit")
-		self.edit(self.solver, '"unown-embedded (de40a0d3)"', f'"unown-embedded ({self.git(repo, "rev-parse", "--short=8", "HEAD")})"')
+		short = sync.read_pin(SNAPSHOT)['upstream']['short_commit']
+		self.edit(self.solver, f'"unown-embedded ({short})"', f'"unown-embedded ({self.git(repo, "rev-parse", "--short=8", "HEAD")})"')
 		self.assert_rejected(r"embedded unown/theory/array: @hydro-input array.hydro is not bound")
 
 

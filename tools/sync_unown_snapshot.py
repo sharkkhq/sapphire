@@ -92,7 +92,7 @@ def snapshot_files():
 
 
 def upstream_files():
-	return ["LICENSE", *L0_MODULES, *(f"{mod}.hydro" for mod, _ in L1_MODULES)]
+	return snapshot_files()
 
 
 def read_pin(snapshot: Path) -> dict:
@@ -102,7 +102,7 @@ def read_pin(snapshot: Path) -> dict:
 		raise CheckError(f"UPSTREAM.toml unreadable: {exc}") from exc
 
 
-def render_pin(commit: str, embedded_sha256: str, embedded_l0_sha256: str, upstream: dict[str, str]) -> str:
+def render_pin(commit: str, embedded_sha256: str, embedded_l0_sha256: str, upstream: dict[str, str], dependencies: dict[str, str]) -> str:
 	lines = [
 		"# Pinned upstream snapshot of Unown's freestanding L1 QF_ABV + Model-Checker core.",
 		"# Refresh with: bash tools/sync_unown_snapshot.sh --from /path/to/unown [--commit REV]",
@@ -115,6 +115,8 @@ def render_pin(commit: str, embedded_sha256: str, embedded_l0_sha256: str, upstr
 		f'short_commit = "{commit[:8]}"',
 		f'embedded_sha256 = "{embedded_sha256}"',
 		f'embedded_l0_sha256 = "{embedded_l0_sha256}"',
+		f'embedded_std_sha256 = "{dependencies["embedded_std_sha256"]}"',
+		f'producer_manifest_sha256 = "{dependencies["producer_manifest_sha256"]}"',
 		'layer = "L0+L1 freestanding (zero OS syscalls, zero global mutable state)"',
 		"",
 		"[modules]",
@@ -216,7 +218,7 @@ def check(snapshot: Path, solver: Path) -> list[str]:
 	#    and re-normalize to the identical snapshot bytes.
 	upstream_bytes = {}
 	for rel in upstream_files():
-		text = (snapshot / rel).read_text()
+		text = (snapshot / rel).read_bytes().decode()
 		original = denormalize(text) if rel.endswith(".hydro") else text
 		if rel.endswith(".hydro") and normalize(original, ROOT) != text:
 			raise CheckError(f"{rel}: snapshot is not in canonical normalized form")
@@ -225,7 +227,7 @@ def check(snapshot: Path, solver: Path) -> list[str]:
 		upstream_bytes[rel] = original.encode()
 
 	# 3. Embedded identity names the pinned commit exactly once.
-	text = solver.read_text()
+	text = solver.read_bytes().decode()
 	identities = re.findall(r'^\s*byte "unown-embedded \(([^)]*)\)", 0$', text, re.M)
 	if identities != [short]:
 		raise CheckError(f"{solver.name}: expected pinned short_commit {short!r}, found {identities!r}")
@@ -247,6 +249,9 @@ def check(snapshot: Path, solver: Path) -> list[str]:
 	expected_headers = [f"{SNAPSHOT_PREFIX}{mod}.asm" for mod, _ in L1_MODULES]
 	if headers != expected_headers:
 		raise CheckError(f"{solver.name}: L1 module sections {headers} != pinned order {expected_headers}")
+	std_start = text.index(l0_header) + len(l0_header) + len(l0)
+	if sha256(text[std_start:text.index(L1_BEGIN)].encode()) != up.get("embedded_std_sha256"):
+		raise CheckError(f"{solver.name}: embedded standard-library region drifted")
 	parts = re.split(r"^// Pinned \S+ \(region contents.*\n", l1, flags=re.M)[1:]
 	types_digest = blake3(upstream_bytes[L0_MODULES[0]])
 	companions: dict[str, str] = {}
@@ -276,6 +281,10 @@ def check(snapshot: Path, solver: Path) -> list[str]:
 		companions_order = [f"build/asm/{m}.asm" for m, _ in L1_MODULES]
 		if any(companions_order.index(d) >= companions_order.index(f"build/asm/{mod}.asm") for d in deps):
 			raise CheckError(f"{label}: depends on a module embedded after it")
+	producers = companions | std_inputs
+	manifest = "".join(f"{producers[path]}  {path}\n" for path in sorted(producers))
+	if sha256(manifest.encode()) != up.get("producer_manifest_sha256"):
+		raise CheckError("L1 dependency fingerprints differ from pinned producer artifacts")
 	if sha256(l1.encode()) != up.get("embedded_sha256"):
 		raise CheckError(f"{solver.name}: flattened EXE1 L1 region differs from embedded_sha256")
 	return [
@@ -289,13 +298,13 @@ def pin_embedded(snapshot: Path, solver: Path) -> None:
 	pin_path = snapshot / "UPSTREAM.toml"
 	previous = pin_path.read_text()
 	pin = read_pin(snapshot)
-	text = solver.read_text()
+	text = solver.read_bytes().decode()
 	if text.count(L1_BEGIN) != 1 or text.count(L1_END) != 1:
 		raise CheckError(f"{solver.name}: missing or repeated Unown L1 boundaries")
 	l1 = text[text.index(L1_BEGIN) + len(L1_BEGIN):text.index(L1_END)]
 	l0 = _section(text, f"// Pinned {SNAPSHOT_PREFIX}{L0_MODULES[0]}{PIN_SUFFIX}", "// Pinned ")
 	pin_path.write_text(render_pin(
-		pin["upstream"]["commit"], sha256(l1.encode()), sha256(l0.encode()), pin.get("upstream_sha256", {}),
+		pin["upstream"]["commit"], sha256(l1.encode()), sha256(l0.encode()), pin["upstream_sha256"], pin["upstream"],
 	))
 	# Digests are only accepted once every source-binding check passes.
 	try:
@@ -313,7 +322,9 @@ def _git_show(repo: Path, rev: str, rel: str) -> bytes:
 
 
 def sync(snapshot: Path, upstream: Path, rev: str | None) -> str:
-	pin = read_pin(snapshot) if (snapshot / "UPSTREAM.toml").exists() else {}
+	pin = read_pin(snapshot)
+	if not {"embedded_std_sha256", "producer_manifest_sha256"} <= pin.get("upstream", {}).keys():
+		raise CheckError("UPSTREAM.toml: missing independent dependency pins")
 	rev = rev or pin.get("upstream", {}).get("commit")
 	if not rev:
 		raise CheckError("no --commit given and no pinned commit in UPSTREAM.toml")
@@ -342,7 +353,7 @@ def sync(snapshot: Path, upstream: Path, rev: str | None) -> str:
 	(snapshot / "SHA256SUMS").write_text(render_sums(snapshot))
 	up = pin.get("upstream", {})
 	(snapshot / "UPSTREAM.toml").write_text(
-		render_pin(commit, up.get("embedded_sha256", ""), up.get("embedded_l0_sha256", ""), digests)
+		render_pin(commit, up.get("embedded_sha256", ""), up.get("embedded_l0_sha256", ""), digests, up)
 	)
 	return commit
 

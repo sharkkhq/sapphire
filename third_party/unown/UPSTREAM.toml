@@ -9,6 +9,8 @@ commit = "de40a0d37b9beeccd9dfcd63885129ec1526abd3"
 short_commit = "de40a0d3"
 embedded_sha256 = "ab654d45be67771d07041c244c2666ae1c5fed9d9ab8b30847888b9610a7bdfd"
 embedded_l0_sha256 = "61dff0e4b9ca00df5db0679ca48126c2bf97f94273a6bf8830d1db3489dac07e"
+embedded_std_sha256 = "9f2db3f0303b0366a1c6fee37af47ecfd72c8c7c0367d7194871e57ad2aa3e0a"
+producer_manifest_sha256 = "e1bf59155dc31ecdb80ab6b1d9dde3779a8ab142f66e773b4795c3781d3488a1"
 layer = "L0+L1 freestanding (zero OS syscalls, zero global mutable state)"
 
 [modules]

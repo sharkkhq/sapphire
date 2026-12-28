@@ -38,7 +38,9 @@ byte matches upstream. `UPSTREAM.toml` records the upstream SHA-256 of each file
    section's `@hydro-provenance` binds its `.hydro` input and `types.asm` to the
    BLAKE3 of the pinned upstream bytes. Its inputs equal the transitive imports,
    and every shared companion/std input digest is the same across sections.
-6. The L1 region matches `embedded_sha256`.
+6. The L1 region matches `embedded_sha256`. The six standard-library regions between L0 and L1 match `embedded_std_sha256`. All 13 dependency fingerprints, including single-consumer imports, match `producer_manifest_sha256`.
+
+The latter two pins are independent of `--pin-embedded`. For a dependency update, review the flattened standard-library bytes and hash them from the first `// Pinned std/` header up to (excluding) the L1 marker. Compute the producer pin as SHA-256 of lines `BLAKE3_HEX  PATH\n` sorted by import path, once per producer. Use actual producer bytes, not consumer comments. The initial producers are from Sapphire `5fcc65ed`, reversing the snapshot import rewrite in the seven Unown assembly artifacts to restore `build/asm/unown/` and `unown/abi/`.
 
 `--pin-embedded` rewrites both embedded digests only if all checks then pass;
 otherwise `UPSTREAM.toml` is restored. After an upstream bump `--check` fails
@@ -52,7 +54,7 @@ verification gates.
 
 The L1 code bodies are pinned by digest, not regenerated: the recorded
 `@hydro-tool` digest identifies only the Hydro version string, and the retired
-`std/*.asm` inputs are only checked for consistency, not against current
+`std/*.asm` inputs are checked against historical producer pins, not current
 canonical `std/*.hydro`.
 
 ## Non-Circular Offline Bootstrap
