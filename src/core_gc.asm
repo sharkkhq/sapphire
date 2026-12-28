@@ -717,7 +717,13 @@ run_gc:
 						a1 *= t1
 						a1 += t0                    // Stmt*
 						a0 = ctx
-						invoke scan_stmt_refs
+						// Keep this dispatch in sync with scan_stmt_refs; layout statements have no refs.
+						t0:32 = mem32[a1 + sapphire.SN_KIND]
+						if t0 == sapphire.STMT_INSN then
+							invoke scan_stmt_refs
+						elseif t0 == sapphire.STMT_DATA then
+							invoke scan_stmt_refs
+						end
 						idx += 1
 					end
 
@@ -923,7 +929,7 @@ partition_stream:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let ctx @ abi.s0, idx @ abi.s1, cur_ck @ abi.s2, cur_mod @ abi.s3, stmt_p @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stmts: u64, stmt_len: u64, reg_idx: u64, first_chunk: u64, cur_src_reg: u64, pending_align: u64, s_mod: u64, s_reg: u64, oca_stmts: u64, oca_start: u64, oca_mod: u64, oca_src_reg: u64, oca_flags: u64, oca_reg_idx: u64, oca_has_lbl: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stmts: u64, stmt_len: u64, reg_idx: u64, first_chunk: u64, cur_src_reg: u64, pending_align: u64, s_mod: u64, s_reg: u64, oca_stmts: u64, oca_start: u64, oca_mod: u64, oca_src_reg: u64, oca_flags: u64, oca_reg_idx: u64, oca_has_lbl: u64, unit_mod: u64, unit_value: u64), align 16
 			ctx = ctx_in
 			mem64[stack + frame.stmts] = stmts_in
 			mem64[stack + frame.stmt_len] = slen_in
@@ -933,6 +939,10 @@ partition_stream:
 			idx = 0
 			cur_ck = -1
 			cur_mod = -1
+			t0 = -1
+			mem64[stack + frame.unit_mod] = t0
+			t0 = 0
+			mem64[stack + frame.unit_value] = t0
 			t0 = -2
 			mem64[stack + frame.cur_src_reg] = t0
 			t0 = -1
@@ -952,9 +962,15 @@ partition_stream:
 				t3:32 = mem32[stmt_p + sapphire.SN_KIND]
 				t4 = 0                  // rec_sym = 0
 
-				a0 = t0
-				invoke gc_is_unit_mod
-				if r0 ~= 0 then
+				t1 = mem64[stack + frame.unit_mod]
+				if t0 ~= t1 then
+					mem64[stack + frame.unit_mod] = t0
+					a0 = t0
+					invoke gc_is_unit_mod
+					mem64[stack + frame.unit_value] = r0
+				end
+				t0 = mem64[stack + frame.unit_value]
+				if t0 ~= 0 then
 					// Root or include-unit module statement (MODF_UNIT): always root chunk
 					t1 = -1
 					mem64[stack + frame.pending_align] = t1
@@ -3010,7 +3026,7 @@ compact_stream:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let ctx @ abi.s0, stmts @ abi.s1, dst @ abi.s2, cur_i @ abi.s3, end_i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_idx: u64, reg_ptr: u64, old_to_new: u64, prefix_live: u64, old_len: u64, c_idx: u64, n_chunks: u64, chunk_align: u64, reg_align: u64, reg_len: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_idx: u64, reg_ptr: u64, old_to_new: u64, prefix_live: u64, old_len: u64, c_idx: u64, n_chunks: u64, chunk_align: u64, reg_align: u64, reg_len: u64, first_chunk: u64, last_chunk: u64), align 16
 			ctx = ctx_in
 			mem64[stack + frame.reg_idx] = ridx_in
 			if ridx_in >=s 0 then
@@ -3040,9 +3056,60 @@ compact_stream:
 					t0 += 1
 				end
 
-				// Pre-pass: preserve region alignment when earlier chunk(s) of a region are pruned
+				// Object streams are partitioned in ascending region index. Find only this stream's range.
+				t0 = 0
+				mem64[stack + frame.first_chunk] = t0
 				t0 = mem64[ctx + GC_N_CHUNKS]
 				mem64[stack + frame.n_chunks] = t0
+				mem64[stack + frame.last_chunk] = t0
+				t1 = mem64[stack + frame.reg_idx]
+				if t1 >=s 0 then
+					// Two lower bounds: first CK_REG_IDX >= reg_idx, then first > reg_idx.
+					cur_i = 0
+					end_i = t0
+					while cur_i <s end_i do
+						a1 = end_i
+						a1 -= cur_i
+						a1 >>= 1
+						a1 += cur_i
+						a2 = mem64[ctx + GC_CHUNKS]
+						a3 = a1
+						a3 <<= 6
+						a2 += a3
+						a3 = mem64[a2 + CK_REG_IDX]
+						if a3 <s t1 then
+							cur_i = a1
+							cur_i += 1
+						else
+							end_i = a1
+						end
+					end
+					mem64[stack + frame.first_chunk] = cur_i
+					end_i = mem64[stack + frame.n_chunks]
+					while cur_i <s end_i do
+						a1 = end_i
+						a1 -= cur_i
+						a1 >>= 1
+						a1 += cur_i
+						a2 = mem64[ctx + GC_CHUNKS]
+						a3 = a1
+						a3 <<= 6
+						a2 += a3
+						a3 = mem64[a2 + CK_REG_IDX]
+						if a3 <=s t1 then
+							cur_i = a1
+							cur_i += 1
+						else
+							end_i = a1
+						end
+					end
+					mem64[stack + frame.last_chunk] = cur_i
+				end
+
+				// Pre-pass: preserve region alignment when earlier chunk(s) of a region are pruned
+				t0 = mem64[stack + frame.last_chunk]
+				a0 = mem64[stack + frame.first_chunk]
+				t0 -= a0
 				a0 = t0
 				a0 += 1
 				a0 <<= 3
@@ -3057,9 +3124,9 @@ compact_stream:
 				invoke sys.alloc
 				mem64[stack + frame.reg_align] = r0
 
-				t0 = 0
+				t0 = mem64[stack + frame.first_chunk]
 				mem64[stack + frame.c_idx] = t0
-				t1 = mem64[stack + frame.n_chunks]
+				t1 = mem64[stack + frame.last_chunk]
 				while t0 <s t1 do
 					a0 = mem64[ctx + GC_CHUNKS]
 					a1 = t0
@@ -3125,6 +3192,8 @@ compact_stream:
 											if t0 == 0 then
 												a4 = mem64[stack + frame.chunk_align]
 												t1 = mem64[stack + frame.c_idx]
+												t0 = mem64[stack + frame.first_chunk]
+												t1 -= t0
 												mem64[a4 + t1 * 8] = a5
 											end
 										end
@@ -3136,14 +3205,14 @@ compact_stream:
 					t0 = mem64[stack + frame.c_idx]
 					t0 += 1
 					mem64[stack + frame.c_idx] = t0
-					t1 = mem64[stack + frame.n_chunks]
+					t1 = mem64[stack + frame.last_chunk]
 				end
 
 				// Pass 1: build old_to_new[0..old_len) before mutating stmts[] in place
 				dst = 0
-				t0 = 0
+				t0 = mem64[stack + frame.first_chunk]
 				mem64[stack + frame.c_idx] = t0
-				t1 = mem64[stack + frame.n_chunks]
+				t1 = mem64[stack + frame.last_chunk]
 				while t0 <s t1 do
 					a0 = mem64[ctx + GC_CHUNKS]
 					a1 = t0
@@ -3157,6 +3226,8 @@ compact_stream:
 						if a3 ~= 0 then
 							a4 = mem64[stack + frame.chunk_align]
 							a5 = mem64[stack + frame.c_idx]
+							t0 = mem64[stack + frame.first_chunk]
+							a5 -= t0
 							a5 = mem64[a4 + a5 * 8]
 							if a5 >u 1 then
 								dst += 1
@@ -3174,7 +3245,7 @@ compact_stream:
 					t0 = mem64[stack + frame.c_idx]
 					t0 += 1
 					mem64[stack + frame.c_idx] = t0
-					t1 = mem64[stack + frame.n_chunks]
+					t1 = mem64[stack + frame.last_chunk]
 				end
 
 				// Build monotonic prefix_live[0..old_len] = compacted index after live stmts strictly before k
@@ -3223,9 +3294,9 @@ compact_stream:
 
 				// Pass 2: compact statements in place & clear pruned label defs
 				dst = 0
-				t0 = 0
+				t0 = mem64[stack + frame.first_chunk]
 				mem64[stack + frame.c_idx] = t0
-				t1 = mem64[stack + frame.n_chunks]
+				t1 = mem64[stack + frame.last_chunk]
 				while t0 <s t1 do
 					a0 = mem64[ctx + GC_CHUNKS]
 					a1 = t0
@@ -3242,6 +3313,8 @@ compact_stream:
 							// Re-attach region STMT_ALIGN if earlier chunk(s) of this region were pruned
 							a4 = mem64[stack + frame.chunk_align]
 							a5 = mem64[stack + frame.c_idx]
+							t0 = mem64[stack + frame.first_chunk]
+							a5 -= t0
 							a2 = mem64[a4 + a5 * 8]
 							if a2 >u 1 then
 								if cur_i <s end_i then
@@ -3316,7 +3389,7 @@ compact_stream:
 					t0 = mem64[stack + frame.c_idx]
 					t0 += 1
 					mem64[stack + frame.c_idx] = t0
-					t1 = mem64[stack + frame.n_chunks]
+					t1 = mem64[stack + frame.last_chunk]
 				end
 
 				cur_i = mem64[stack + frame.reg_ptr]
