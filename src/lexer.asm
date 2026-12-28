@@ -66,13 +66,17 @@ end
 
 align 4
 // tok_ptr(arg0=toks, arg1=idx) -> ret0=&toks[idx]
+assert sapphire.TK_SIZE == 40
 tok_ptr:
 	do
 		let toks @ abi.arg0, idx @ abi.arg1, off @ abi.arg2, res @ abi.ret0
-		off = sapphire.TK_SIZE
-		off *= idx
-		off += toks
-		res = off
+		if_arch x86
+			lea @off, [@idx + @idx * 4]
+			lea @res, [@toks + @off * 8]
+		elseif_arch aarch64
+			add @off, @idx, @idx, lsl 2
+			add @res, @toks, @off, lsl 3
+		end
 		ret
 	end
 
@@ -307,12 +311,11 @@ _intern_ident:
 		t0 = h
 		t0 <<= 4
 		t0 += tbl
-		t1 = mem64[t0]
-		if t1 == 0 then
-			goto .insert
-		end
+		// Empty slots have a zero key; lengths are nonzero. Probe the key
+		// first so hits need no separate occupancy test.
 		c = mem64[t0 + 8]
 		if c == probes then
+			t1 = mem64[t0]
 			// Zero-loop guard-page-safe compare for len <= 16 (98%+ of identifiers), 8B loop for len > 16
 			if len <=u 4 then
 				res := t1
@@ -375,6 +378,9 @@ _intern_ident:
 			res := t1
 			ret
 		end
+		if c == 0 then
+			goto .insert
+		end
 		.next_slot:
 		h += 1
 		t0 = mem64[state + sapphire.ST_INTERN_TBL]
@@ -414,9 +420,9 @@ _intern_ident:
 					t0 = c
 					t0 <<= 4
 					t0 += s_old
-					h = mem64[t0]
-					if h ~= 0 then
-						probes = mem64[t0 + 8]
+					probes = mem64[t0 + 8]
+					if probes ~= 0 then
+						h = mem64[t0]
 						tbl = probes
 						tbl >>= 32
 						tbl &= t1

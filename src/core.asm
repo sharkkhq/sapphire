@@ -1002,14 +1002,24 @@ find_mod_alias:
 					movi @a3, 0x01000193
 					a2:32 ~= a0:32
 					a2:32 *= a3:32
+					// Unroll the lookup only; preserve the exact bytewise FNV
+					// sequence used by insertion and direct-lowering rollback.
 					a0 = s_name
+					.fma_hash:
 					a1:32 = mem8[a0]
-					while a1:32 ~= 0 do
+					if a1:32 == 0 then
+						goto .fma_hashed
+					end
+					a2:32 ~= a1:32
+					a2:32 *= a3:32
+					a1:32 = mem8[a0 + 1]
+					if a1:32 ~= 0 then
 						a2:32 ~= a1:32
 						a2:32 *= a3:32
-						a0 += 1
-						a1:32 = mem8[a0]
+						a0 += 2
+						goto .fma_hash
 					end
+					.fma_hashed:
 					a2 &= s_mask
 					.fma_probe:
 					a3 = a2
