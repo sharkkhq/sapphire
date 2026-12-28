@@ -227,7 +227,7 @@ _summarize:
 	do
 		let fn @ abi.s0, bitmap @ abi.s1, plan @ abi.s2, kind @ abi.s3, id @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(gp: u64, fp: u64, vec: u64), align 16
 			fn = a0
 			bitmap = a1
@@ -238,18 +238,14 @@ _summarize:
 			mem64[stack + frame.fp] = t0
 			mem64[stack + frame.vec] = t0
 			id = 0
-			while id == id do
-				t0:32 = mem32[fn + ir_builder.IrFunc.val_len]
-				if id >=u t0 then
-					break
-				end
-				a0 = bitmap
-				a1 = id
-				a2 = 2
-				invoke _set
-				if r0 ~= 0 then
+			a3:32 = mem32[fn + ir_builder.IrFunc.val_len]
+			while id <u a3 do
+				a1 = mem64[bitmap]
+				while a1 ~= 0 do
+					a2 = ctz64(a1)
+					a2 += id
 					t0 = ir_builder.IrVal.SIZE
-					t0 *= id
+					t0 *= a2
 					a0 = mem64[fn + ir_builder.IrFunc.vals]
 					a0 += t0
 					t0:32 = mem8[a0 + ir_builder.IrVal.reg_class]
@@ -275,8 +271,12 @@ _summarize:
 						t0 |= ir_builder.IRVF_CROSSES_EXACT
 						mem32[a0 + ir_builder.IrVal.flags] = t0:32
 					end
+					t0 = a1
+					t0 -= 1
+					a1 &= t0
 				end
-				id += 1
+				bitmap += 8
+				id += 64
 			end
 			t0 = mem64[stack + frame.gp]
 			t1:32 = mem32[plan + ir_builder.IrRegPlan.max_live_gp]
