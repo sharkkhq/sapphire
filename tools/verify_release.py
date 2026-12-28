@@ -306,15 +306,22 @@ def main():
         env.pop('MILOTIC_DIR', None)
         if args.studio:
             env['MILOTIC_DIR'] = str(milotic)
-        for name in ('SAPPHIRE_CACHE_DIR', 'HYDRO_CACHE_DIR'):
+        for name in ('SAPPHIRE_CACHE_DIR', 'HYDRO_CACHE_DIR', 'MAKEFLAGS', 'MAKEOVERRIDES', 'STUDIO', 'HOST_ABI'):
             env.pop(name, None)
         results = []
         for index, tree in enumerate(trees):
             output = work / f'dist-{index}'
             output.mkdir()
+            home = work / f'home-{index}'
+            home.mkdir()
+            command = ['make', 'release', f'VERSION={version}', f'OUT_DIR={output}',
+                       f'MILOTIC_DIR={milotic if args.studio else ""}']
+            if args.studio:
+                command.append('STUDIO=1')
             with (work / f'build-{index}.log').open('w') as log:
-                print(f'+ bash tools/build_release.sh --version {version} --out {output}' + (' --studio' if args.studio else ''), flush=True)
-                subprocess.run(['bash', 'tools/build_release.sh', '--version', version, '--out', str(output), *(['--studio'] if args.studio else [])], cwd=tree, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+                print('+', *command, flush=True)
+                subprocess.run(command, cwd=tree, env=dict(env, HOME=str(home), XDG_CACHE_HOME=str(home / '.cache')),
+                               stdout=log, stderr=subprocess.STDOUT, check=True)
             results.append(output)
         entries, smokes = verify_outputs(*results, work, version, versions)
         if args.require_execution and any(smokes[label]['status'] != 'passed' for label in ('linux-x86_64', 'linux-aarch64')):
