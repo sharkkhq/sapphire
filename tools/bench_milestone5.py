@@ -247,9 +247,9 @@ def bench_private_leaf_edit(sapphire, target, jobs, runs, tmpdir):
         )
 
     def edit(index):
-        code = 10 if index < 0 else 20 + index % 200
+        code = 10 if index < 0 else 20 + index
         write_leaf(code)
-        return code
+        return code & 0xFF
 
     return bench_build(sapphire, target, jobs, runs, tmpdir, "private_leaf_edit", 10,
                        "warm+1edit", main_path, edit)
@@ -299,19 +299,25 @@ def bench_serve_warm_single_fn(sapphire, target, jobs, runs, tmpdir):
                 raise RuntimeError(f"invalid {method} response: {response}")
             return response["result"], elapsed / 1e6
 
-        params = {"file": sample_asm, "targets": [target], "only": ["add_one"]}
+        params = {"file": sample_asm, "targets": [target], "only": ["add_one"], "report_cache": True}
         rpc("initialize")
         for index in range(-1, runs):
             work, elapsed = rpc("check", params)
             if (work.get("ok") is not True or work.get("proven") != 1 or any(
                     work.get(k) != 0 for k in ("errors", "violations", "unproven", "findings"))):
                 raise RuntimeError(f"expected one proven function: {work}")
+            if work.get("diagnostic_hit") is not (index >= 0):
+                raise RuntimeError(f"unexpected diagnostic cache state: {work}")
             if index >= 0:
+                # The cached verdict describes the original proof, not fresh work.
+                for key in ("reused_fns", "lowered_fns", "relinked_fns", "reproved_fns", "proof_hits"):
+                    del work[key]
                 samples.append({"elapsed_ms": elapsed, "emitted_bytes": 0, "counters": work})
 
         Path(sample_asm).write_text(src_v1.replace("stack_net 0", "stack_net 16"))
         bad, _ = rpc("check", params)
-        if bad.get("ok") is not False or bad.get("violations") != 1 or bad.get("errors") != 0:
+        if (bad.get("diagnostic_hit") is not False or bad.get("ok") is not False
+                or bad.get("violations") != 1 or bad.get("errors") != 0):
             raise RuntimeError(f"expected a stack contract violation after edit: {bad}")
         rpc("shutdown")
         proc.stdin.close()
@@ -446,6 +452,7 @@ def main():
         "profile": args.profile,
         "runs": args.runs,
         "sapphire": sapphire,
+        "rss_scope": "wait4 child process high-water mark including pre-exec launcher",
     }
 
     results = []

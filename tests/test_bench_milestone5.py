@@ -39,6 +39,7 @@ class BenchmarkTest(unittest.TestCase):
         self.assertNotEqual(*spans)
         for sample in workloads["serve_warm_single_fn"]["samples"]:
             self.assertEqual(sample["counters"]["proven"], 1)
+            self.assertIs(sample["counters"]["diagnostic_hit"], True)
 
     def test_rejects_stale_executable(self):
         with patch.object(Path, "chmod"), patch.object(subprocess, "run") as execute:

@@ -5016,9 +5016,8 @@ _op_check:
 							a0 += ServeDiagEntry.resp_buf
 							a1 = mem64[a2 + ServeDiagEntry.resp_len]
 							invoke sys.out_bytes
-							r0 = 0
-							r1 = 0
-							goto .oc_ret
+							addr.near @idx, srv_chk_hit
+							goto .oc_report_cache
 						end
 					end
 				end
@@ -5167,6 +5166,23 @@ _op_check:
 					.oc_skip_store:
 				end
 
+				// Append request metadata only after storing the reusable verdict.
+				addr.near @idx, srv_chk_miss
+				.oc_report_cache:
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_report_cache
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_parse_bool
+				if r0 ~= 0 then
+					t0 = mem64[state + sapphire.ST_OUT_LEN]
+					t0 -= 1
+					mem64[state + sapphire.ST_OUT_LEN] = t0
+					a0 = idx
+					invoke sys.out_cstr
+				end
 				r0 = 0
 				r1 = 0
 				goto .oc_ret
@@ -7506,7 +7522,7 @@ srv_rpc_end1:    byte "}\n", 0
 srv_rpc_end2:    byte "}}\n", 0
 
 srv_r_pong:      byte "{\"pong\":true}", 0
-srv_r_init:      byte "{\"server\":\"sapphire\",\"version\":\"0.29.0\",\"methods\":[\"ping\",\"initialize\",\"shutdown\",\"api.search\",\"api.outline\",\"query.abi\",\"query.ident\",\"query.symbol\",\"query.state\",\"query.scope\",\"check\",\"prove\",\"fix\",\"project.open\",\"project.apply\",\"scaffold\",\"plan\",\"tools/list\",\"tools/call\"]}", 0
+srv_r_init:      byte "{\"server\":\"sapphire\",\"version\":\"2.0.0\",\"methods\":[\"ping\",\"initialize\",\"shutdown\",\"api.search\",\"api.outline\",\"query.abi\",\"query.ident\",\"query.symbol\",\"query.state\",\"query.scope\",\"check\",\"prove\",\"fix\",\"project.open\",\"project.apply\",\"scaffold\",\"plan\",\"tools/list\",\"tools/call\"]}", 0
 srv_r_shut:      byte "{\"shutdown\":true}", 0
 
 srv_s_lbrace:    byte "{", 0
@@ -7598,7 +7614,7 @@ srv_j_err_rd_okf: byte ",\"ok\":false,\"error\":\"cannot read file\"}", 0
 
 srv_mcp_pver:    byte "2024-11-05", 0
 srv_mcp_init1:   byte "{\"protocolVersion\":", 0
-srv_mcp_init2:   byte ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"sapphire\",\"version\":\"0.29.0\"}}", 0
+srv_mcp_init2:   byte ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"sapphire\",\"version\":\"2.0.0\"}}", 0
 srv_mcp_tc1:     byte "{\"content\":[{\"type\":\"text\",\"text\":", 0
 srv_mcp_tc_ok:   byte "}],\"isError\":false}}\n", 0
 srv_mcp_tc_err:  byte "}],\"isError\":true}}\n", 0
@@ -7628,6 +7644,9 @@ srv_qi_rsn:      byte ",\"reason\":", 0
 srv_s_rp_nl:     byte ")\n", 0
 srv_e_write:     byte "cannot write file", 0
 
+srv_k_report_cache: byte "report_cache", 0
+srv_chk_hit: byte ",\"diagnostic_hit\":true}", 0
+srv_chk_miss: byte ",\"diagnostic_hit\":false}", 0
 srv_chk_ok:      byte "{\"ok\":", 0
 srv_chk_err:     byte ",\"errors\":", 0
 srv_chk_vio:     byte ",\"violations\":", 0
