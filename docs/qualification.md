@@ -8,7 +8,7 @@ python3 tools/qualify.py --output qualification.json          # offline from her
 python3 tools/qualify.py --commit <rev> --output q.json -j 8  # a specific candidate; CHECK_JOBS=8
 ```
 
-The command exits with `0` only when `"qualified": true`. Logs, stage outputs and suite reports stay in the work directory, `$XDG_CACHE_HOME/sapphire-qualify/<time>-<commit>` by default. The report references them by path and SHA-256.
+By default suites have no deadline. On hosts with GNU `timeout`, `--suite-timeout SECONDS` bounds each suite, records the budget and treats expiry as failure, never a skip. The command exits with `0` only when `"qualified": true`. Logs, stage outputs and suite reports stay in the work directory, `$XDG_CACHE_HOME/sapphire-qualify/<time>-<commit>` by default. The report references them by path and SHA-256.
 
 ## Isolation
 
@@ -41,7 +41,7 @@ If an optional fixture is missing, unpinned or different from its pin, the run c
 | `fixture-build:<id>` | Pinned fixtures built offline; artifact hashes |
 | `check-hydro-sources`, `m8-offline` | `make check-hydro-sources`, `bash tests/test_milestone8_offline.sh` |
 | `check`, `check-full` | `make check` and `make check-full`, with a `tools/run_suites.py` report for each |
-| `corpus` | `python3 tools/qualify_corpus.py --output <json>` (six-ABI corpus and downstream evidence). The script must exit zero, write a JSON object and report no `false` verdict among `ok`, `qualified` and `passed` |
+| `corpus` | `python3 tools/qualify_corpus.py --output <json>` (six-ABI corpus). Require the bootstrapped compiler hash, `ok: true` and every expected target, fixture and phase exactly once |
 | `tracked-files` | Tracked content is unchanged |
 
 A step that fails blocks the steps that depend on it. Blocked, skipped or unrun required steps count as missing. Only `bootstrap-emulated` may be `unavailable`; a disagreement there is still a failure.
@@ -63,4 +63,4 @@ Every registered suite is required to pass. Some suites, however, can exercise l
 ## Known blockers
 
 - The pinned `unown-solver` (`de40a0d3`) does not compile with the current in-tree Hydro: `unown/core/hash.hydro:135` reports an invalid unary operand, and `:174` reports an unknown imported function. Re-pin a compatible Unown revision (`python3 tools/qualify_fixtures.py digest --git-dir <repo>/.git --commit <rev>`) or restore compatibility. Until then, qualification fails at `fixture-build:unown-solver`.
-- `tools/qualify_corpus.py` provides the corpus and downstream evidence. If the candidate lacks it, the `corpus` result is missing.
+- `tools/qualify_corpus.py` provides the corpus. The [downstream matrix](milestone8-downstream.md) requires separate pinned consumer trees and is not inferred from a corpus pass. If the candidate lacks it, the `corpus` result is missing.

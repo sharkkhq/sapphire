@@ -210,6 +210,20 @@ def probe_offline(wrapper: Sequence[str], env: Dict[str, str]) -> dict:
 # Qualification
 
 
+def validate_corpus(data: dict) -> None:
+    import qualify_corpus as corpus
+
+    expected = {(abi, name, phase) for abi in corpus.TARGETS for name in ('exact', *corpus.EXITS)
+                for phase in ('cold', 'warm', 'rebuild')}
+    for row in data.get('results', []):
+        key = row['target'], Path(row['source']).stem, row['phase']
+        if key not in expected or row.get('ok') is not True or not row.get('sha256'):
+            raise StepFailed(f'invalid or duplicate corpus result: {key}')
+        expected.remove(key)
+    if expected:
+        raise StepFailed(f'missing corpus results: {sorted(expected)}')
+
+
 class Qualifier:
     def __init__(self, args: argparse.Namespace):
         self.args = args
@@ -635,6 +649,9 @@ class Qualifier:
             path = self.reports / report_name
             env = self.env()
             env["SAPPHIRE_SUITE_REPORT"] = str(path)
+            if self.args.suite_timeout:
+                env["SAPPHIRE_SUITE_TIMEOUT"] = str(self.args.suite_timeout)
+                rec["suite_timeout_seconds"] = self.args.suite_timeout
             rc = self.run(rec, ["make", target], env=env, check=False)
             rec["report"] = str(path)
             if path.is_file():
@@ -667,8 +684,11 @@ class Qualifier:
         self.report["corpus"] = {"report": str(out), "sha256": self.artifacts["report/corpus"]["sha256"], **verdicts}
         if rc != 0:
             raise StepFailed(f"qualify_corpus.py exited {rc}")
-        if any(v is False for v in verdicts.values()):
+        if verdicts.get('ok') is not True or not all(verdicts.values()):
             raise StepFailed(f"corpus report verdict {verdicts}")
+        if data.get('compiler_sha256') != self.artifacts['sapphire']['sha256']:
+            raise StepFailed('corpus compiler does not match bootstrap')
+        validate_corpus(data)
 
     def s_tracked(self, rec: dict) -> None:
         changed = self.capture(["git", "status", "--porcelain", "--untracked-files=no"])
@@ -736,13 +756,16 @@ class Qualifier:
                 self.missing.append(f"suite report {tier}: wrong schema, tier or group")
                 continue
             rows = {r["name"]: r for r in data.get("results", [])}
+            if len(rows) != len(data['results']):
+                self.failures.append(f'suite report {tier}: duplicate result')
             results[tier] = rows
             absent = [n for n in expected if n not in rows or rows[n].get("outcome") == "missing"]
             extra = sorted(set(rows) - set(expected))
-            failed = [n for n in expected if n in rows and rows[n].get("outcome") == "fail"]
+            failed = [n for n in expected if n not in absent and
+                      (rows[n].get('outcome') != 'pass' or rows[n].get('rc') != 0)]
             summary.update(complete=bool(data.get("complete")), passed=data.get("passed"), failed=failed,
                            missing=absent, unexpected=extra, sha256=sha256_file(path))
-            if not data.get("complete"):
+            if data.get("complete") is not True:
                 self.missing.append(f"suite report {tier}: run incomplete")
             for n in absent:
                 self.missing.append(f"suite {tier}/{n}: no result")
@@ -765,8 +788,11 @@ class Qualifier:
                 rows.append({"suite": n, "outcomes": outcomes})
             ok = all(r.get("outcomes") and all(o == "pass" for o in r["outcomes"].values()) for r in rows)
             milestones[m] = {"pass": ok, "suites": rows}
-        if self.registry and not milestones:
-            self.missing.append("milestone exit-criteria map is empty")
+        if set(milestones) != {str(i) for i in range(1, 9)}:
+            self.missing.append('expected exit criteria for milestones 1-8')
+        for number, result in milestones.items():
+            if not result['suites']:
+                self.missing.append(f'milestone {number}: no suites')
         self.report["milestones"] = milestones
         self.report["coverage"] = self.coverage(reg_tiers, results)
 
@@ -796,13 +822,15 @@ class Qualifier:
                 if row.get("skips"):
                     skips[f"{tier}/{name}"] = row["skips"]
         return {"capabilities": self.capabilities, "unavailable": unavailable, "skips": skips,
-                "note": "Required results passed regardless; listed suites ran with reduced hardware or fixture coverage."}
+                "note": "Coverage is independent of the required suite outcomes."}
 
     # ---- driver
 
     def plan(self) -> None:
         self.step("source", "clean checkout of the candidate with empty caches", self.s_source)
         self.step("isolation", "enter and prove the offline sandbox", self.s_isolation, needs=("source",))
+        if self.outcome('isolation') != 'pass' and not self.args.no_isolation:
+            return
         self.step("host", "record host, tools and capabilities", self.s_host, needs=("source",))
         self.step("fixtures", "verify staged external fixtures offline", self.s_fixtures, needs=("source",))
         self.step("seeds", "verify bootstrap/SHA256SUMS", self.s_seeds, needs=("source",))
@@ -877,12 +905,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     "(default: $XDG_CACHE_HOME/sapphire-qualify/<time>-<commit>)")
     ap.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES, help="Staged fixture store")
     ap.add_argument("-j", "--jobs", type=int, default=0, help="CHECK_JOBS for make check / check-full")
+    ap.add_argument('--suite-timeout', type=int, help='Per-suite seconds (GNU timeout); expiry fails qualification')
     ap.add_argument("--steps", type=lambda s: [x for x in s.split(",") if x],
                     help="Diagnostic: run only these step ids (report cannot qualify)")
     ap.add_argument("--no-isolation", action="store_true", help="Diagnostic: skip the offline sandbox (cannot qualify)")
     ap.add_argument("--probe-isolation", action="store_true", help="Enter the sandbox, print evidence and exit")
     args = ap.parse_args(argv)
 
+    if args.suite_timeout is not None and args.suite_timeout <= 0:
+        ap.error('--suite-timeout must be positive')
     if args.probe_isolation:
         try:
             wrapper: List[str] = []

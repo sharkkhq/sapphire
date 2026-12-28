@@ -10,6 +10,9 @@ These are measurements, **not a release pass**. Each JSON file is named after th
 | [c7b325b9](c7b325b9.json) active register homes | 12.099 | 2.451 | 2.748 | 0.041 | 92.166 | 479.316 |
 | [fb400a7c](fb400a7c.json) bitmap cleanup, cache reporting | 12.005 | 2.492 | 2.791 | 0.044 | 92.581 | 486.017 |
 | [1fff16c1](1fff16c1.json) version and report default | 12.095 | 2.386 | 2.751 | 0.042 | 93.212 | 485.281 |
+| [53af1491](53af1491.json) rejected hash optimization | 2.340 | 1.192 | 1.627 | 0.037 | 70.764 | 418.085 |
+
+The last experiment is **not** a candidate. It met the warm target but failed the compiler's caller-clobber contracts (21 violations on `sysv_x64`, 22 on `aapcs64`). Standalone digest vectors did not detect this: Sapphire rejected the integrated contracts; VAPOR would need a caller-preservation oracle, and Defogger can compare actual registers but cannot establish a declared clobber budget by execution alone.
 
 Medians of 30 runs. These are not the historical `30048567` workloads: canonical Hydro is lowered in-process, the compiler includes embedded Unown, and each CLI run writes a cache report. Every build includes startup and final image writing. Executables run outside the timed interval. The multi-module edit changes a non-inlined leaf's exit value and machine span, with image reuse disabled. The first three runs used the harness from `6fec117d`; their diagnostic responses describe the original proof and cannot establish a session hit. Starting at `fb400a7c`, `check` with `report_cache: true` adds `diagnostic_hit` after lookup. Timed requests must hit; the edited negative control must miss. The private edit stopped wrapping the immediate every 200 runs (no change for 30 runs).
 

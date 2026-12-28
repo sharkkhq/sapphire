@@ -536,7 +536,8 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-direct-loop-liveness", "bash tests/test_direct_lower_loop_liveness.sh", 1.0),
         Suite("test-m8-modules", "bash tests/test_m8_modules.sh", 2.0),
         Suite("test-m8-offline", "bash tests/test_milestone8_offline.sh", 5.0),
-        Suite("test-qualify", "python3 tests/test_qualify.py", 1.0),
+        Suite("test-qualify", "python3 tests/test_qualify.py && python3 tests/test_qualify_corpus.py && python3 tests/test_m8_inventory.py", 1.0),
+        Suite("test-release-benchmarks", "python3 tests/test_bench_milestone5.py", 3.0),
         Suite("test-audit-m1", "bash tests/test_audit_m1.sh", 1.0),
         Suite("test-audit-m2", "bash tests/test_audit_m2.sh", 1.0),
         Suite("test-audit-m3", "bash tests/test_audit_m3.sh", 1.0),
@@ -616,9 +617,13 @@ def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
     if suite.env:
         env.update(suite.env)
     t0 = time.monotonic()
+    command = ['bash', '-c', suite.cmd]
+    budget = env.pop('SAPPHIRE_SUITE_TIMEOUT', None)
+    if budget:
+        command = ['timeout', '--kill-after=10', budget, *command]
     with log_path.open("wb") as f:
         p = subprocess.run(
-            ["bash", "-c", suite.cmd],
+            command,
             cwd=ROOT,
             env=env,
             stdout=f,
@@ -637,11 +642,11 @@ def suite_capabilities(suite: Suite, root: Path = ROOT) -> List[str]:
     return [cap for cap, marks in CAPABILITY_MARKERS.items() if any(m in text for m in marks)]
 
 
-def harvest_skips(log_path: Path, limit: int = 40) -> List[str]:
+def harvest_skips(log_path: Path) -> List[str]:
     if not log_path.is_file():
         return []
     lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-    return [line.strip()[:240] for line in lines if _SKIP_LINE.search(line)][:limit]
+    return [line.strip() for line in lines if _SKIP_LINE.search(line)]
 
 
 def _sha256(path: Path) -> Optional[str]:

@@ -67,7 +67,7 @@ class Evaluate(unittest.TestCase):
         q.steps = [{"id": s, "outcome": "pass", "required": True} for s in qualify.REQUIRED_STEPS]
         q.registry = {"tiers": {"check": [{"name": "a"}, {"name": "b", "capabilities": ["amd-kfd"]}],
                                 "full": [{"name": "a"}, {"name": "c"}]},
-                      "milestones": {"1": ["a"], "7": ["c"]}}
+                      "milestones": {str(i): ['c' if i == 7 else 'a'] for i in range(1, 9)}}
         q.capabilities = {"amd-kfd": {"available": False, "detail": "/dev/kfd"}}
         q.reports.mkdir(parents=True)
         for tier, names in (("check", "ab"), ("full", "ac")):
@@ -91,6 +91,19 @@ class Evaluate(unittest.TestCase):
             self.assertTrue(all(m["pass"] for m in q.report["milestones"].values()))
             gaps = q.report["coverage"]["unavailable"]
             self.assertEqual([(g["name"], g["suites"]) for g in gaps], [("amd-kfd", ["b"])])
+
+    def test_empty_corpus_and_false_passes(self):
+        with self.assertRaisesRegex(qualify.StepFailed, 'missing corpus'):
+            qualify.validate_corpus({'ok': True})
+        with scratch() as d:
+            q = self.make(Path(d))
+            self.edit(q, 'check', lambda r: r['results'][1].update(rc=1))
+            self.edit(q, 'full', lambda r: r['results'].append(r['results'][0]))
+            del q.registry['milestones']['4']
+            q.evaluate()
+            self.assertIn('suite check/b: rc=1', q.failures)
+            self.assertIn('suite report full: duplicate result', q.failures)
+            self.assertIn('expected exit criteria for milestones 1-8', q.missing)
 
     def test_missing_suite_result_fails_closed(self):
         with scratch() as d:
