@@ -192,7 +192,7 @@ contract remap_mcases
 	stack_net 0
 end
 contract remap_asserts
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 128
@@ -3026,7 +3026,7 @@ compact_stream:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let ctx @ abi.s0, stmts @ abi.s1, dst @ abi.s2, cur_i @ abi.s3, end_i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_idx: u64, reg_ptr: u64, old_to_new: u64, prefix_live: u64, old_len: u64, c_idx: u64, n_chunks: u64, chunk_align: u64, reg_align: u64, reg_len: u64, first_chunk: u64, last_chunk: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_idx: u64, reg_ptr: u64, old_to_new: u64, old_len: u64, c_idx: u64, n_chunks: u64, chunk_align: u64, reg_align: u64, reg_len: u64, first_chunk: u64, last_chunk: u64), align 16
 			ctx = ctx_in
 			mem64[stack + frame.reg_idx] = ridx_in
 			if ridx_in >=s 0 then
@@ -3048,13 +3048,6 @@ compact_stream:
 				a0 <<= 3                // i64[old_len]
 				invoke sys.alloc
 				mem64[stack + frame.old_to_new] = r0
-				t0 = 0
-				t1 = -1
-				a1 = mem64[stack + frame.old_len]
-				while t0 <s a1 do
-					mem64[r0 + t0 * 8] = t1
-					t0 += 1
-				end
 
 				// Object streams are partitioned in ascending region index. Find only this stream's range.
 				t0 = 0
@@ -3208,8 +3201,11 @@ compact_stream:
 					t1 = mem64[stack + frame.last_chunk]
 				end
 
-				// Pass 1: build old_to_new[0..old_len) before mutating stmts[] in place
+				// Live entries hold their new index. In each removed gap store
+				// ~dst, preserving the negative sentinel and the assertion prefix.
 				dst = 0
+				cur_i = 0
+				a4 = mem64[stack + frame.old_to_new]
 				t0 = mem64[stack + frame.first_chunk]
 				mem64[stack + frame.c_idx] = t0
 				t1 = mem64[stack + frame.last_chunk]
@@ -3224,17 +3220,22 @@ compact_stream:
 						a3 = mem64[a0 + CK_FLAGS]
 						a3 &= CKF_ALIVE
 						if a3 ~= 0 then
-							a4 = mem64[stack + frame.chunk_align]
+							end_i = mem64[a0 + CK_START]
+							a3 = dst
+							a3 = ~a3
+							while cur_i <s end_i do
+								mem64[a4 + cur_i * 8] = a3
+								cur_i += 1
+							end
+							a3 = mem64[stack + frame.chunk_align]
 							a5 = mem64[stack + frame.c_idx]
 							t0 = mem64[stack + frame.first_chunk]
 							a5 -= t0
-							a5 = mem64[a4 + a5 * 8]
+							a5 = mem64[a3 + a5 * 8]
 							if a5 >u 1 then
 								dst += 1
 							end
-							cur_i = mem64[a0 + CK_START]
 							end_i = mem64[a0 + CK_END]
-							a4 = mem64[stack + frame.old_to_new]
 							while cur_i <s end_i do
 								mem64[a4 + cur_i * 8] = dst
 								dst += 1
@@ -3248,49 +3249,30 @@ compact_stream:
 					t1 = mem64[stack + frame.last_chunk]
 				end
 
-				// Build monotonic prefix_live[0..old_len] = compacted index after live stmts strictly before k
-				a0 = mem64[stack + frame.old_len]
-				a0 += 1
-				a0 <<= 3
-				invoke sys.alloc
-				mem64[stack + frame.prefix_live] = r0
-				t0 = 0
-				mem64[r0] = t0
-				cur_i = 0               // running compacted index
-				end_i = 0               // index 0..old_len-1
-				a1 = mem64[stack + frame.old_len]
-				a2 = mem64[stack + frame.old_to_new]
-				while end_i <s a1 do
-					t0 = mem64[a2 + end_i * 8]
-					if t0 >=s 0 then
-						cur_i = t0
-						cur_i += 1
-					end
-					end_i += 1
-					mem64[r0 + end_i * 8] = cur_i
+				end_i = mem64[stack + frame.old_len]
+				a3 = dst
+				a3 = ~a3
+				while cur_i <s end_i do
+					mem64[a4 + cur_i * 8] = a3
+					cur_i += 1
 				end
 
 				// Remap asserts BEFORE in-place statement compaction overwrites stmts[i].SN_MOD!
 				cur_i = mem64[stack + frame.reg_ptr]
 				if cur_i == 0 then
 					a0 = mem64[state + sapphire.ST_ASSERTS]
-					a1 = mem64[state + sapphire.ST_ASSERT_LEN]
-					a2 = mem64[stack + frame.old_to_new]
-					a3 = mem64[stack + frame.prefix_live]
-					a4 = stmts
-					a5 = mem64[stack + frame.old_len]
-					invoke remap_asserts
-					mem64[state + sapphire.ST_ASSERT_LEN] = r0
+					cur_i = state
+					cur_i += sapphire.ST_ASSERT_LEN
 				else
 					a0 = mem64[cur_i + sapphire.RG_ASSERTS]
-					a1 = mem64[cur_i + sapphire.RG_ASRT_LEN]
-					a2 = mem64[stack + frame.old_to_new]
-					a3 = mem64[stack + frame.prefix_live]
-					a4 = stmts
-					a5 = mem64[stack + frame.old_len]
-					invoke remap_asserts
-					mem64[cur_i + sapphire.RG_ASRT_LEN] = r0
+					cur_i += sapphire.RG_ASRT_LEN
 				end
+				a1 = mem64[cur_i]
+				a2 = a4
+				a3 = stmts
+				a4 = end_i
+				invoke remap_asserts
+				mem64[cur_i] = r0
 
 				// Pass 2: compact statements in place & clear pruned label defs
 				dst = 0
@@ -3477,20 +3459,18 @@ remap_mcases:
 		ret
 	end
 
-// remap_asserts(arr, len, old_to_new, prefix_live, stmts, old_len) -> new_len
-// Drops imported asserts owned by pruned chunks; remaps surviving asserts via monotonic prefix_live[k].
+// remap_asserts(arr, len, old_to_new, stmts, old_len) -> new_len
 remap_asserts:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let arr @ abi.s0, len @ abi.s1, idx @ abi.s2, dst @ abi.s3, src_p @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2n: u64, pfx: u64, stmts: u64, old_len: u64, keep: u64, dst_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2n: u64, stmts: u64, old_len: u64, keep: u64, dst_p: u64), align 16
 			arr = a0
 			len = a1
 			mem64[stack + frame.o2n] = a2
-			mem64[stack + frame.pfx] = a3
-			mem64[stack + frame.stmts] = a4
-			mem64[stack + frame.old_len] = a5
+			mem64[stack + frame.stmts] = a3
+			mem64[stack + frame.old_len] = a4
 			idx = 0
 			dst = 0
 			while idx <s len do
@@ -3525,8 +3505,18 @@ remap_asserts:
 						if t0 >s t1 then
 							t0 = t1
 						end
-						a0 = mem64[stack + frame.pfx]
-						t1 = mem64[a0 + t0 * 8]
+						// Boundary k follows statement k-1, including any inserted alignment.
+						t1 = 0
+						if t0 ~= 0 then
+							t0 -= 1
+							a0 = mem64[stack + frame.o2n]
+							t1 = mem64[a0 + t0 * 8]
+							if t1 <s 0 then
+								t1 = ~t1
+							else
+								t1 += 1
+							end
+						end
 						mem64[src_p + sapphire.AS_STMT] = t1
 					end
 				end

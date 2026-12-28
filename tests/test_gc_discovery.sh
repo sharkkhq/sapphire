@@ -47,4 +47,18 @@ for order in forward reverse; do
 	done
 done
 
-echo 'PASS: GC discovery and object-stream compaction preserve live symbols across 32 emitted regions and both orders'
+# Root assertions on either side of a removed suffix use the compacted boundary,
+# not the next surviving statement's index or an imported assertion's owner.
+cat > "$D/boundary.asm" <<'EOF'
+import "lib.asm" as lib
+assert $ == 0
+qword lib.table_0
+emit lib.part0
+assert $ == 9
+byte 0x55
+assert $ == 10
+EOF
+"$KY" build --no-cache --target sysv_x64 --prune "$D/boundary.asm" -o "$D/boundary.bin"
+[ "$(wc -c < "$D/boundary.bin")" -eq 10 ]
+
+echo 'PASS: GC discovery, assertion boundaries and object compaction across 32 emitted regions and both orders'
