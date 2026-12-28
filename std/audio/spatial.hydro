@@ -462,7 +462,8 @@ export function compute(lst: *const Listener3D, src: *Source3D, model: u32, out:
 	out.dir_x = _write(x)
 	out.dir_y = _write(y)
 	out.dir_z = _write(z)
-	out.distance = _write(distance)
+	// Opposite finite f32 positions can be more than one f32 maximum apart.
+	out.distance = _write(_clamp(distance, 0.0, _read(0x7f7fffff)))
 	out.doppler_pitch = _write(pitch)
 	out.azimuth_rad = _write(_azimuth(x, z))
 	out.elevation_rad = fb.to_f32(fb.asin(_bits(_clamp(y, -1.0, 1.0))))

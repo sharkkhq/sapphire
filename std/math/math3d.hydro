@@ -564,7 +564,7 @@ function _mat4_mul(dst: *Mat4, a: *const Mat4, b: *const Mat4)
 	local w = left[3]
 	for i in 0 ..< 4 do
 		local v = right[i]
-		m[i] = x*v.xxxx + y*v.yyyy + z*v.zzzz + w*v.wwww
+		m[i] = x*f32x4(v.x) + y*f32x4(v.y) + z*f32x4(v.z) + w*f32x4(v.w)
 	end
 end
 
@@ -1321,8 +1321,8 @@ export function ray_from_ndc(out: *Ray, inv_vp: *const Mat4, ndc_x_bits: u32, nd
 	local y = (&ndc_y_bits as *f32).*
 	local near = m[0]*f32x4(x) + m[1]*f32x4(y) + m[3]
 	local far = near + m[2]
-	local point = near/near.wwww
-	local direction = far/far.wwww - point
+	local point = near/f32x4(near.w)
+	local direction = far/f32x4(far.w) - point
 	out.origin.x = point.x
 	out.origin.y = point.y
 	out.origin.z = point.z
