@@ -846,6 +846,22 @@ _ir_stmt:
 									addr.near @other, _binary_ops
 									a2 = mem8[other + tmp]
 								end
+								other = mem32[target + defs.AstNode.type_id]
+								if other ~= 0 then
+									mem64[stack + frame.source] = a2
+									a0 = f
+									a1 = other
+									invoke direct_expr.representation
+									other = mem32[r0 + defs.TypeDesc.kind]
+									a2 = mem64[stack + frame.source]
+									if other == defs.TY_INT then
+										if a2 == IrOp.UDIV then
+											a2 = IrOp.SDIV
+										elseif a2 == IrOp.SHR then
+											a2 = IrOp.SAR
+										end
+									end
+								end
 							end
 						end
 						a0 = f
@@ -1435,11 +1451,23 @@ _need:
 							tmp = mem32[r0 + defs.AstNode.kind]
 							extra = 16
 							if tmp == defs.NK_INT_LIT then
-								tmp = mem64[r0 + defs.AstNode.val]
-								if tmp <=u 4095 then
-									tmp = mem32[item + defs.AstNode.op]
-									if tmp <=u defs.TK_MINUS_EQ then
-										extra = 0
+								a0 = f
+								a1 = mem32[item + defs.AstNode.a]
+								invoke direct_expr.node
+								a1 = mem32[r0 + defs.AstNode.type_id]
+								a0 = f
+								invoke direct_expr.representation
+								tmp = mem32[r0 + defs.TypeDesc.kind]
+								if tmp ~= defs.TY_FLOAT then
+									a0 = f
+									a1 = mem32[item + defs.AstNode.b]
+									invoke direct_expr.node
+									tmp = mem64[r0 + defs.AstNode.val]
+									if tmp <=u 4095 then
+										tmp = mem32[item + defs.AstNode.op]
+										if tmp <=u defs.TK_MINUS_EQ then
+											extra = 0
+										end
 									end
 								end
 							end
@@ -2096,6 +2124,100 @@ contract _update_memory
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
+contract _compound_op
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_compound_op:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0
+		let f @ abi.s0, item @ abi.s1, lhs @ abi.s2, ty @ abi.s3, op @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			f = a0
+			item = a1
+			lhs = a2
+			op = mem32[item + defs.AstNode.op]
+			a0 = f
+			a1 = mem32[lhs + defs.AstNode.type_id]
+			invoke direct_expr.representation
+			ty = r0
+			tmp = mem32[ty + defs.TypeDesc.kind]
+			if tmp == defs.TY_FLOAT then
+				a4 = ext.FPOP_F32_ADD
+				tmp = mem32[ty + defs.TypeDesc.size]
+				if tmp == 8 then
+					a4 = ext.FPOP_F64_ADD
+				end
+				if op == defs.TK_SLASH_EQ then
+					a4 += 3
+				elseif op >=u defs.TK_PLUS_EQ then
+					if op <=u defs.TK_STAR_EQ then
+						tmp = op
+						tmp -= defs.TK_PLUS_EQ
+						a4 += tmp
+					else
+						goto .bad
+					end
+				else
+					goto .bad
+				end
+				a0 = mem64[f + direct_expr.Function.machine]
+				a1 = mem64[f + direct_expr.Function.second]
+				a2 = a1
+				a3 = mem64[f + direct_expr.Function.first]
+				a5 = mem32[item + defs.AstNode.line]
+				invoke ext_emit.emit_fpop
+				goto .norm
+			elseif op == defs.TK_SLASH_EQ then
+				a0 = f
+				a1 = item
+				a2 = mem64[f + direct_expr.Function.second]
+				a3 = mem64[f + direct_expr.Function.first]
+				invoke direct_expr.divide
+				if r0 == 0 then
+					goto .done
+				end
+				goto .norm
+			elseif op == defs.TK_SHR_EQ then
+				if tmp == defs.TY_INT then
+					a0 = mem64[f + direct_expr.Function.machine]
+					a1 = sapphire.TOK_ASHREQ
+					a2 = mem64[f + direct_expr.Function.second]
+					a3 = mem64[f + direct_expr.Function.first]
+					a4 = mem32[item + defs.AstNode.line]
+					invoke ext_emit.emit_shift_reg
+					goto .norm
+				end
+			end
+			a0 = f
+			a1 = op
+			a1 -= defs.TK_PLUS_EQ
+			a1 += defs.OP_ADD
+			a2 = mem64[f + direct_expr.Function.second]
+			a3 = mem64[f + direct_expr.Function.first]
+			a4 = mem32[item + defs.AstNode.line]
+			invoke direct_expr.arithmetic
+			if r0 == 0 then
+				goto .done
+			end
+			.norm:
+			a0 = f
+			a1 = ty
+			a2 = mem64[f + direct_expr.Function.second]
+			a3 = mem32[item + defs.AstNode.line]
+			invoke direct_expr.normalize
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
 align 4
 _update_memory:
 	do
@@ -2140,13 +2262,12 @@ _update_memory:
 			a3 = 0
 			invoke direct_expr.transfer
 			a0 = f
-			a1 = mem32[item + defs.AstNode.op]
-			a1 -= defs.TK_PLUS_EQ
-			a1 += defs.OP_ADD
-			a2 = mem64[f + direct_expr.Function.second]
-			a3 = mem64[f + direct_expr.Function.first]
-			a4 = mem32[item + defs.AstNode.line]
-			invoke direct_expr.arithmetic
+			a1 = mem32[item + defs.AstNode.a]
+			invoke direct_expr.node
+			a2 = r0
+			a0 = f
+			a1 = item
+			invoke _compound_op
 			if r0 == 0 then
 				goto .done
 			end
@@ -2944,32 +3065,12 @@ _assign:
 				goto .done
 			end
 			a0 = f
-			if op == defs.TK_SLASH_EQ then
-				a1 = item
-				a2 = mem64[f + direct_expr.Function.second]
-				a3 = mem64[f + direct_expr.Function.first]
-				invoke direct_expr.divide
-				goto .updated
-			end
-			a1 = op
-			a1 -= defs.TK_PLUS_EQ
-			a1 += defs.OP_ADD
-			a2 = mem64[f + direct_expr.Function.second]
-			a3 = mem64[f + direct_expr.Function.first]
-			a4 = mem32[item + defs.AstNode.line]
-			invoke direct_expr.arithmetic
-			.updated:
+			a1 = item
+			a2 = lhs
+			invoke _compound_op
 			if r0 == 0 then
 				goto .done
 			end
-			a0 = f
-			a1 = mem32[lhs + defs.AstNode.type_id]
-			invoke direct_expr.representation
-			a1 = r0
-			a0 = f
-			a2 = mem64[f + direct_expr.Function.second]
-			a3 = mem32[item + defs.AstNode.line]
-			invoke direct_expr.normalize
 			a2 = mem64[f + direct_expr.Function.second]
 			.set:
 			a0 = f
@@ -3049,6 +3150,13 @@ _assign:
 				invoke direct_expr.memory
 				if r0 == 0 then
 					goto .done
+				end
+				a0 = f
+				a1 = mem32[lhs + defs.AstNode.type_id]
+				invoke direct_expr.representation
+				tmp = mem32[r0 + defs.TypeDesc.kind]
+				if tmp == defs.TY_FLOAT then
+					goto .update
 				end
 				a0 = f
 				a1 = mem32[item + defs.AstNode.b]
@@ -4222,6 +4330,8 @@ _statement:
 					a1 = item
 					invoke _assembly
 					goto .done
+				when defs.NK_CONST_ASSERT then
+					goto .ok
 				when defs.NK_FN_CONTRACT then
 					// Machine budgets are checked after lowering the entire body.
 					tmp = mem32[item + defs.AstNode.op]

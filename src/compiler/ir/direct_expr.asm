@@ -3514,9 +3514,15 @@ byte_shuffle:
 				invoke ext_emit.aop_reg
 				tmp = a64_enc.ARR_16B
 				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = 143
+				a1 = 0
+				a2 = line
+				a3 = mem64[f + Function.machine]
+				a3 = mem64[a3 + ext.EC_FILE]
+				invoke expr.make_int
+				a1 = r0
 				a0 = mem64[stack + frame.insn]
 				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
-				a1 = 143
 				a2 = line
 				invoke ext_emit.aop_imm
 				a0 = mem64[f + Function.machine]
@@ -4015,9 +4021,15 @@ _movemask:
 				invoke ext_emit.aop_reg
 				tmp = a64_enc.ARR_16B
 				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = 7
+				a1 = 0
+				a2 = line
+				a3 = mem64[f + Function.machine]
+				a3 = mem64[a3 + ext.EC_FILE]
+				invoke expr.make_int
+				a1 = r0
 				a0 = mem64[stack + frame.insn]
 				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
-				a1 = 7
 				a2 = line
 				invoke ext_emit.aop_imm
 				a0 = mem64[f + Function.machine]
@@ -4047,9 +4059,15 @@ _movemask:
 				invoke ext_emit.aop_reg
 				tmp = a64_enc.ARR_8H
 				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = 7
+				a1 = 0
+				a2 = line
+				a3 = mem64[f + Function.machine]
+				a3 = mem64[a3 + ext.EC_FILE]
+				invoke expr.make_int
+				a1 = r0
 				a0 = mem64[stack + frame.insn]
 				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
-				a1 = 7
 				a2 = line
 				invoke ext_emit.aop_imm
 				a0 = mem64[f + Function.machine]
@@ -4079,9 +4097,15 @@ _movemask:
 				invoke ext_emit.aop_reg
 				tmp = a64_enc.ARR_4S
 				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = 14
+				a1 = 0
+				a2 = line
+				a3 = mem64[f + Function.machine]
+				a3 = mem64[a3 + ext.EC_FILE]
+				invoke expr.make_int
+				a1 = r0
 				a0 = mem64[stack + frame.insn]
 				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
-				a1 = 14
 				a2 = line
 				invoke ext_emit.aop_imm
 				a0 = mem64[f + Function.machine]
@@ -4111,9 +4135,15 @@ _movemask:
 				invoke ext_emit.aop_reg
 				tmp = a64_enc.ARR_2D
 				mem16[a0 + a64_enc.AO_C] = tmp:32
+				a0 = 28
+				a1 = 0
+				a2 = line
+				a3 = mem64[f + Function.machine]
+				a3 = mem64[a3 + ext.EC_FILE]
+				invoke expr.make_int
+				a1 = r0
 				a0 = mem64[stack + frame.insn]
 				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
-				a1 = 28
 				a2 = line
 				invoke ext_emit.aop_imm
 				a0 = mem64[f + Function.machine]
