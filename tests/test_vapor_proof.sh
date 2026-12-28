@@ -133,7 +133,7 @@ for target in targets:
 
 # Change one executable line per copy, leaving the strengthened contracts intact.
 mutations = {
-    'sat_add_u64': (types, 'if r_s0 >u t0 then', 'if r_s0 <u t0 then'),
+    'sat_add_u64': (types, ' >u t0 then', ' <u t0 then'),
     'move_is_cause': (types, 't1 = 12', 't1 = 11'),
     'move_is_cure': (types, 't1 = 101', 't1 = 102'),
     'event_less': (engine, 't1 = mem64[r_s6 + 8]', 't1 = mem64[r_s5 + 8]'),
@@ -144,7 +144,7 @@ for name, (path, original, replacement) in mutations.items():
     text = path.read_text()
     start = text.index(f'\n{name}:\n')
     end = text.index('\n\n', start)
-    body, count = re.subn(rf'(?m)^([ \t]+){re.escape(original)}$', rf'\g<1>{replacement}', text[start:end])
+    body, count = re.subn(rf'(?m){re.escape(original)}$', replacement, text[start:end])
     assert count == 1, name
     mutant = modules / f'mutant_{name}.asm'
     mutant.write_text(text[:start] + body + text[end:])
