@@ -1,0 +1,118 @@
+// std/os/thread.hydro — Layer 2: Typed Hydro Threading Façade
+// Reuses std/os/thread.asm (`spawn`, `join`, `current_id`, `cpu_count`, `effective_cpus`)
+// with a statically typed `WorkerFn = function(*u8): u64` entry signature so callers never
+// cast function pointers to `*const u8`.
+//
+// Entry ABI:
+//   - `WorkerFn = function(*u8): u64` matches the underlying assembly trampoline / OS thread
+//     entry ABI across Linux (`sysv_x64`, `aapcs64`), Darwin (`pthread_create`), and Win64
+//     (`CreateThread`). On Linux, the return value in `abi.ret0` is ignored by `_thread_trampoline`.
+// Ownership & reuse:
+//   - Callers own both `Thread` and the backing stack memory described by `ThreadStack`.
+//   - On failed `spawn`, `Thread` is cleanly reset to inactive (`is_active == false`), and both
+//     `Thread` and the caller-owned stack buffer may be reused immediately.
+//   - After `join` returns `0`, `Thread` is reset to inactive and the stack buffer may be reused.
+
+module_version 1, 0, 0
+
+import "std/os/thread.asm" as osthr
+
+export type WorkerFn = function(*u8): u64
+
+export struct Thread
+	raw: osthr.Thread
+	active: u32
+	_pad: u32
+end
+
+export struct ThreadStack
+	base: *u8
+	size: usize
+end
+
+const ERR_EINVAL: i64 = -22
+
+region text
+
+function _reset_thread(thr: *Thread)
+	thr.raw.handle = 0
+	thr.raw.aux0 = 0
+	thr.raw.aux1 = 0
+	thr.raw.aux2 = 0
+	thr.raw.aux3 = 0
+	thr.raw.aux4 = 0
+	thr.raw.aux5 = 0
+	thr.raw.aux6 = 0
+	thr.active = 0
+	thr._pad = 0
+end
+
+export function thread_init(thr: *Thread)
+	if thr ~= 0 as *Thread then
+		_reset_thread(thr)
+	end
+end
+
+export function stack_init(desc: *ThreadStack, base: *u8, size: usize)
+	if desc ~= 0 as *ThreadStack then
+		desc.base = base
+		desc.size = size
+	end
+end
+
+export function is_active(thr: *const Thread): bool
+	if thr == 0 as *const Thread then
+		return false
+	end
+	return thr.active ~= 0
+end
+
+// Spawn a new OS thread running `entry(arg)` on the caller-owned `stack_desc`.
+// Returns `0` on success or a negative OS error (`-errno`) on failure.
+// On any failure, `thr` is left cleanly inactive so `join` rejects it and `thr`/`stack_desc` can be reused.
+export function spawn(thr: *Thread, entry: WorkerFn, arg: *u8, stack_desc: *const ThreadStack): i64
+	if thr == 0 as *Thread then
+		return ERR_EINVAL
+	end
+	_reset_thread(thr)
+
+	if (entry as usize) == 0 or stack_desc == 0 as *const ThreadStack then
+		return ERR_EINVAL
+	end
+
+	local raw_desc: osthr.ThreadStack
+	raw_desc.base = stack_desc.base as u64
+	raw_desc.size = stack_desc.size as u64
+	local rc = osthr.spawn(&thr.raw, entry as *const u8, arg, &raw_desc)
+	if rc ~= 0 then
+		_reset_thread(thr)
+		return rc
+	end
+	thr.active = 1
+	return 0
+end
+
+// Wait for `thr` to terminate and release its active state so `thr` and its stack buffer may be reused.
+// Returns `0` on success, `-EINVAL` if `thr` is null or not active, or negative `-errno` on OS error.
+export function join(thr: *Thread): i64
+	if thr == 0 as *Thread or thr.active == 0 then
+		return ERR_EINVAL
+	end
+	local rc = osthr.join(&thr.raw)
+	_reset_thread(thr)
+	return rc
+end
+
+export function current_id(): u64
+	return osthr.current_id()
+end
+
+export function cpu_count(): u32
+	return osthr.cpu_count()
+end
+
+export function effective_cpus(): u32
+	return osthr.effective_cpus()
+end
+
+end

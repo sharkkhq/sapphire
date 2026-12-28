@@ -1,0 +1,111 @@
+// std/os/sync.hydro — Layer 2: Typed Hydro Synchronization Façade
+// Reuses std/os/sync.asm (`Mutex`, `Condvar`) with typed `WaitStatus` distinguishing
+// wakeup, timeout, and argument/OS failure.
+//
+// Condition variable semantics:
+//   - Mutex reacquisition: callers MUST hold `m` when calling `cond_wait` or `cond_wait_timeout`.
+//     The mutex is atomically released around the sleep and ALWAYS reacquired before returning
+//     `WaitStatus.Woken` or `WaitStatus.TimedOut`. Only `WaitStatus.InvalidArg` returns without
+//     unlocking or locking `m`.
+//   - Spurious wakeups: both `cond_wait` and `cond_wait_timeout` may return `WaitStatus.Woken`
+//     spuriously (e.g. signal delivery / `EINTR` / concurrent sequence increment). Always re-check
+//     the waited-on predicate in a `while` loop.
+//   - Clock: `timeout_ns` is a RELATIVE duration in nanoseconds measured against the OS monotonic
+//     clock (Linux `FUTEX_WAIT_PRIVATE` relative `CLOCK_MONOTONIC` timespec; Darwin `SYS_ULOCK_WAIT`
+//     relative microseconds; Win64 `SleepConditionVariableSRW` relative milliseconds). It is
+//     unaffected by wall-clock (`CLOCK_REALTIME`) jumps.
+
+module_version 1, 0, 0
+
+import "std/os/sync.asm" as ossync
+
+export enum WaitStatus: u32
+	Woken = 0
+	TimedOut = 1
+	InvalidArg = 2
+	Error = 3
+end
+
+export struct Mutex
+	raw: ossync.Mutex
+end
+
+export struct Condvar
+	raw: ossync.Condvar
+end
+
+region text
+
+export function mutex_init(m: *Mutex)
+	if m ~= 0 as *Mutex then
+		ossync.mutex_init(&m.raw)
+	end
+end
+
+export function mutex_lock(m: *Mutex)
+	if m ~= 0 as *Mutex then
+		ossync.mutex_lock(&m.raw)
+	end
+end
+
+export function mutex_trylock(m: *Mutex): bool
+	if m == 0 as *Mutex then
+		return false
+	end
+	return ossync.mutex_trylock(&m.raw)
+end
+
+export function mutex_unlock(m: *Mutex)
+	if m ~= 0 as *Mutex then
+		ossync.mutex_unlock(&m.raw)
+	end
+end
+
+export function cond_init(cv: *Condvar)
+	if cv ~= 0 as *Condvar then
+		ossync.cond_init(&cv.raw)
+	end
+end
+
+// Atomically release `m`, sleep until signaled/broadcast (or spurious wakeup), and reacquire `m`.
+// Returns `WaitStatus.Woken` with `m` held, or `WaitStatus.InvalidArg` if `cv` or `m` is null.
+export function cond_wait(cv: *Condvar, m: *Mutex): WaitStatus
+	if cv == 0 as *Condvar or m == 0 as *Mutex then
+		return WaitStatus.InvalidArg
+	end
+	ossync.cond_wait(&cv.raw, &m.raw)
+	return WaitStatus.Woken
+end
+
+// Atomically release `m`, sleep up to `timeout_ns` (relative monotonic duration), and reacquire `m`.
+// Returns:
+//   - `WaitStatus.Woken`: signaled, broadcast, or spurious wakeup (`m` is held on return).
+//   - `WaitStatus.TimedOut`: `timeout_ns` elapsed without wakeup (`m` is held on return).
+//   - `WaitStatus.InvalidArg`: `cv` or `m` is null (`m` is untouched).
+//   - `WaitStatus.Error`: unexpected underlying wait error.
+export function cond_wait_timeout(cv: *Condvar, m: *Mutex, timeout_ns: u64): WaitStatus
+	if cv == 0 as *Condvar or m == 0 as *Mutex then
+		return WaitStatus.InvalidArg
+	end
+	local rc = ossync.cond_wait_timeout_ns(&cv.raw, &m.raw, timeout_ns)
+	if rc == 1 then
+		return WaitStatus.Woken
+	elseif rc == 0 then
+		return WaitStatus.TimedOut
+	end
+	return WaitStatus.Error
+end
+
+export function cond_signal(cv: *Condvar)
+	if cv ~= 0 as *Condvar then
+		ossync.cond_signal(&cv.raw)
+	end
+end
+
+export function cond_broadcast(cv: *Condvar)
+	if cv ~= 0 as *Condvar then
+		ossync.cond_broadcast(&cv.raw)
+	end
+end
+
+end

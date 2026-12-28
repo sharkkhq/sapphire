@@ -1,0 +1,267 @@
+// std/os/fs.hydro — Layer 2: Typed Hydro Filesystem & Nonrecursive Directory Iteration Façade
+// Reuses std/os/fs.asm (DirWalker, open/close/read/write/mkdir/remove/etc.) with zero hidden allocation.
+//
+// Nonrecursive directory iteration (`DirIter` / `dir_open` / `dir_next` / `dir_close`):
+//   - Caller owns both `DirIter` and the `scratch` byte buffer passed to `dir_open`.
+//   - Iteration is strictly nonrecursive (`max_depth = 1`): subdirectories are reported as
+//     `EntryKind.Dir` and are NEVER descended into.
+//   - Dot entries (`.` and `..`) are automatically skipped and never returned by `dir_next`.
+//   - Unknown types: filesystems that do not populate dirent types report `EntryKind.Unknown`
+//     (`DT_UNKNOWN = 0`); callers that require exact types must inspect metadata separately.
+//   - Symlinks: reported as `EntryKind.Symlink` (`DT_LNK = 10`) and are NEVER followed.
+//   - Byte names: `DirEntry.name_ptr` (`name_len`) and `DirEntry.path_ptr` (`path_len`) are raw
+//     OS byte sequences (not validated UTF-8) excluding NUL, with a trailing NUL byte at index `len`.
+//   - Name slice lifetime: `DirEntry.name_ptr` and `DirEntry.path_ptr` borrow directly from the
+//     caller-owned `scratch` buffer inside `DirIter`. They remain valid ONLY until the next
+//     `dir_next` call, `dir_close` call, or reuse/deallocation of `scratch`.
+//   - Cleanup after failure: `dir_open` and `dir_next` leave `DirIter` closed on any error;
+//     `dir_close` is always safe and idempotent to call, including after failed `dir_open`/`dir_next`.
+
+module_version 1, 0, 0
+
+import "std/os/fs.asm" as osfs
+
+export const DT_UNKNOWN: u8 = 0
+export const DT_FIFO: u8 = 1
+export const DT_CHR: u8 = 2
+export const DT_DIR: u8 = 4
+export const DT_BLK: u8 = 6
+export const DT_REG: u8 = 8
+export const DT_LNK: u8 = 10
+export const DT_SOCK: u8 = 12
+
+export const SEEK_SET: u32 = 0
+export const SEEK_CUR: u32 = 1
+export const SEEK_END: u32 = 2
+
+export enum DirStatus: u32
+	End = 0
+	Entry = 1
+	Ok = 2
+	BufferTooSmall = 3
+	InvalidArg = 4
+	IoError = 5
+end
+
+export enum EntryKind: u8
+	Unknown = 0
+	File = 1
+	Dir = 2
+	Symlink = 3
+	Other = 4
+end
+
+// Borrowed view of a single directory entry.
+// `name_ptr` and `path_ptr` point into the caller-owned `scratch` buffer passed to `dir_open`
+// and are invalidated by the next `dir_next` or `dir_close` call.
+export struct DirEntry
+	name_ptr: *const u8
+	name_len: usize
+	path_ptr: *const u8
+	path_len: usize
+	inode: u64
+	kind: EntryKind
+	raw_type: u8
+	_pad0: u16
+	_pad1: u32
+end
+
+// Caller-owned nonrecursive directory iterator wrapping `std/os/fs.asm`'s `DirWalker`.
+export struct DirIter
+	walker: osfs.DirWalker
+	last_error: i64
+end
+
+const ERR_EINVAL: i64 = -22
+const ERR_ENOSPC: i64 = -28
+const ERR_ENAMETOOLONG: i64 = -36
+
+region text
+
+function _classify_dtype(d_type: u8): EntryKind
+	if d_type == DT_REG then
+		return EntryKind.File
+	elseif d_type == DT_DIR then
+		return EntryKind.Dir
+	elseif d_type == DT_LNK then
+		return EntryKind.Symlink
+	elseif d_type == DT_UNKNOWN then
+		return EntryKind.Unknown
+	end
+	return EntryKind.Other
+end
+
+function _clear_entry(out: *DirEntry)
+	out.name_ptr = 0 as *const u8
+	out.name_len = 0
+	out.path_ptr = 0 as *const u8
+	out.path_len = 0
+	out.inode = 0
+	out.kind = EntryKind.Unknown
+	out.raw_type = 0
+	out._pad0 = 0
+	out._pad1 = 0
+end
+
+// Open a directory for nonrecursive iteration using caller-owned `scratch[0..scratch_cap)`.
+// Returns `DirStatus.Ok` on success, `DirStatus.BufferTooSmall` if `scratch_cap` is insufficient,
+// `DirStatus.InvalidArg` for null/empty arguments, or `DirStatus.IoError` on OS failure.
+export function dir_open(iter: *DirIter, path: *const u8, scratch: *u8, scratch_cap: usize): DirStatus
+	if iter == 0 as *DirIter then
+		return DirStatus.InvalidArg
+	end
+	iter.walker.frames_ptr = 0
+	iter.walker.dent_buf = 0
+	iter.walker.path_buf = 0
+	iter.walker.dent_cap = 0
+	iter.walker.dent_len = 0
+	iter.walker.dent_pos = 0
+	iter.walker.path_cap = 0
+	iter.walker.depth = 0
+	iter.walker.max_depth = 0
+	iter.last_error = 0
+
+	if path == 0 as *const u8 or scratch == 0 as *u8 then
+		iter.last_error = ERR_EINVAL
+		return DirStatus.InvalidArg
+	end
+
+	local rc = osfs.dir_walk_init(&iter.walker, path, scratch, scratch_cap, 1)
+	if rc == 0 then
+		return DirStatus.Ok
+	end
+	iter.last_error = rc
+	if rc == ERR_ENOSPC or rc == ERR_ENAMETOOLONG then
+		return DirStatus.BufferTooSmall
+	elseif rc == ERR_EINVAL then
+		return DirStatus.InvalidArg
+	end
+	return DirStatus.IoError
+end
+
+// Advance the nonrecursive iterator to the next entry.
+// Returns:
+//   - `DirStatus.Entry`: `out` populated; `name_ptr`/`path_ptr` valid until next `dir_next`/`dir_close`.
+//   - `DirStatus.End`: end of directory reached; underlying handle closed.
+//   - `DirStatus.BufferTooSmall`: caller scratch cannot fit the entry path; handle closed.
+//   - `DirStatus.InvalidArg`: null iterator or output pointer.
+//   - `DirStatus.IoError`: OS read failure (raw negative error in `dir_last_error`); handle closed.
+export function dir_next(iter: *DirIter, out: *DirEntry): DirStatus
+	if iter == 0 as *DirIter then
+		return DirStatus.InvalidArg
+	end
+	if out == 0 as *DirEntry then
+		iter.last_error = ERR_EINVAL
+		return DirStatus.InvalidArg
+	end
+	_clear_entry(out)
+
+	local raw: osfs.DirWalkEntry
+	local rc = osfs.dir_walk_next(&iter.walker, &raw)
+	if rc == 1 then
+		local path_ptr = raw.path_ptr as *const u8
+		local path_len = raw.path_len as usize
+		local base_off: usize = 0
+		local idx: usize = path_len
+		while idx > 0 do
+			idx = idx - 1
+			if path_ptr[idx] == 47 then
+				base_off = idx + 1
+				break
+			end
+		end
+		out.path_ptr = path_ptr
+		out.path_len = path_len
+		out.name_ptr = (raw.path_ptr + (base_off as u64)) as *const u8
+		out.name_len = path_len - base_off
+		out.inode = raw.d_ino
+		out.raw_type = raw.d_type
+		out.kind = _classify_dtype(raw.d_type)
+		iter.last_error = 0
+		return DirStatus.Entry
+	elseif rc == 0 then
+		iter.last_error = 0
+		return DirStatus.End
+	end
+
+	iter.last_error = rc
+	osfs.dir_walk_close(&iter.walker)
+	if rc == ERR_ENAMETOOLONG or rc == ERR_ENOSPC then
+		return DirStatus.BufferTooSmall
+	elseif rc == ERR_EINVAL then
+		return DirStatus.InvalidArg
+	end
+	return DirStatus.IoError
+end
+
+// Idempotently close the directory handle and reset iterator state.
+// Safe to call after normal completion, early exit, or failed `dir_open`/`dir_next`.
+export function dir_close(iter: *DirIter)
+	if iter ~= 0 as *DirIter then
+		osfs.dir_walk_close(&iter.walker)
+	end
+end
+
+// Return the raw negative OS error from the most recent failed `dir_open` or `dir_next` (0 if none).
+export function dir_last_error(iter: *const DirIter): i64
+	if iter == 0 as *const DirIter then
+		return ERR_EINVAL
+	end
+	return iter.last_error
+end
+
+// ---- Basic File & Path Operations (reusing std/os/fs.asm) ----
+
+export function open_ro(path: *const u8): i64
+	return osfs.open_ro(path)
+end
+
+export function open_rw_create(path: *const u8): i64
+	return osfs.open_rw_create(path)
+end
+
+export function open_write_trunc(path: *const u8): i64
+	return osfs.open_write_trunc(path)
+end
+
+export function close(handle: i64): i64
+	return osfs.close(handle)
+end
+
+export function read(handle: i64, dst: *u8, len: usize): isize
+	return osfs.read(handle, dst, len)
+end
+
+export function write(handle: i64, src: *const u8, len: usize): isize
+	return osfs.write(handle, src, len)
+end
+
+export function mkdir(path: *const u8, mode: u32): i64
+	return osfs.mkdir(path, mode)
+end
+
+export function rmdir(path: *const u8): i64
+	return osfs.rmdir(path)
+end
+
+export function remove(path: *const u8): i64
+	return osfs.remove(path)
+end
+
+export function rename(old_path: *const u8, new_path: *const u8): i64
+	return osfs.rename(old_path, new_path)
+end
+
+export function exists(path: *const u8): bool
+	return osfs.exists(path) ~= 0
+end
+
+export function is_dir(path: *const u8): bool
+	return osfs.is_dir(path) ~= 0
+end
+
+export function file_size(path: *const u8): i64
+	return osfs.file_size(path)
+end
+
+end

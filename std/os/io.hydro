@@ -1,0 +1,246 @@
+// std/os/io.hydro — Layer 2: Typed Hydro Descriptor I/O Façade
+// Reuses std/os/io.asm (read, write, isatty, standard FDs) and std/os/fs.asm (close)
+// with typed `Fd`, partial-count preservation, explicit EOF vs WouldBlock distinction,
+// and descriptor flag control (`set_nonblocking`, `set_cloexec`).
+
+module_version 1, 0, 0
+
+import "std/os/io.asm" as osio
+import "std/os/fs.asm" as osfs
+import "std/abi/linux.asm" as labi
+
+export const STDIN_FD: i64 = 0
+export const STDOUT_FD: i64 = 1
+export const STDERR_FD: i64 = 2
+
+export enum IoStatus: u32
+	Ok = 0
+	Eof = 1
+	WouldBlock = 2
+	InvalidArg = 3
+	Error = 4
+end
+
+// Typed OS file descriptor wrapper (caller-owned, 8 bytes).
+// `raw < 0` denotes a closed or invalid descriptor.
+export struct Fd
+	raw: i64
+end
+
+const ERR_EINTR: isize = -4
+const ERR_EAGAIN: isize = -11
+const ERR_EINVAL: isize = -22
+
+region text
+
+function _raw_read(fd: i64, buf: *u8, len: usize): isize
+	local res: isize = 0
+	asm portable (in(a0 = fd @ abi.arg0, a1 = buf @ abi.arg1, a2 = len @ abi.arg2), out(r = res @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		frame save abi.lr, align 16
+			invoke osio.read
+		end
+	]=]
+	return res
+end
+
+function _raw_write(fd: i64, buf: *const u8, len: usize): isize
+	local res: isize = 0
+	asm portable (in(a0 = fd @ abi.arg0, a1 = buf @ abi.arg1, a2 = len @ abi.arg2), out(r = res @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		frame save abi.lr, align 16
+			invoke osio.write
+		end
+	]=]
+	return res
+end
+
+function _fcntl(fd: i64, cmd: i64, arg: i64): i64
+	local res: i64 = 0
+	asm portable (in(a0 = fd @ abi.arg0, a1 = cmd @ abi.arg1, a2 = arg @ abi.arg2), out(r = res @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		sys_trap labi.SYS_FCNTL
+	]=]
+	return res
+end
+
+export function fd_init(out: *Fd, raw: i64)
+	if out ~= 0 as *Fd then
+		out.raw = raw
+	end
+end
+
+export function fd_valid(fd: *const Fd): bool
+	if fd == 0 as *const Fd then
+		return false
+	end
+	return fd.raw >= 0
+end
+
+export function stdin(out: *Fd)
+	fd_init(out, STDIN_FD)
+end
+
+export function stdout(out: *Fd)
+	fd_init(out, STDOUT_FD)
+end
+
+export function stderr(out: *Fd)
+	fd_init(out, STDERR_FD)
+end
+
+// Read up to `len` bytes from `fd` into `buf`.
+// Preserves exact partial transfer counts and distinguishes:
+//   - `(IoStatus.Ok, n)`: `n` bytes transferred (`0 <= n <= len`; `len == 0` returns `(Ok, 0)` without EOF).
+//   - `(IoStatus.Eof, 0)`: end-of-stream (`read` returned 0 for `len > 0`).
+//   - `(IoStatus.WouldBlock, 0)`: non-blocking descriptor has no data ready (`EAGAIN`/`EWOULDBLOCK`).
+//   - `(IoStatus.InvalidArg, -22)`: null/invalid descriptor or null buffer with `len > 0`.
+//   - `(IoStatus.Error, -errno)`: OS read error.
+export function read(fd: *const Fd, buf: *u8, len: usize): (IoStatus, isize)
+	if fd == 0 as *const Fd or fd.raw < 0 then
+		return IoStatus.InvalidArg, ERR_EINVAL
+	end
+	if len == 0 then
+		return IoStatus.Ok, 0
+	end
+	if buf == 0 as *u8 then
+		return IoStatus.InvalidArg, ERR_EINVAL
+	end
+
+	local n: isize = ERR_EINTR
+	while n == ERR_EINTR do
+		n = _raw_read(fd.raw, buf, len)
+	end
+	if n > 0 then
+		return IoStatus.Ok, n
+	elseif n == 0 then
+		return IoStatus.Eof, 0
+	elseif n == ERR_EAGAIN then
+		return IoStatus.WouldBlock, 0
+	end
+	return IoStatus.Error, n
+end
+
+// Write up to `len` bytes from `buf` to `fd`.
+// Preserves exact partial transfer counts and distinguishes:
+//   - `(IoStatus.Ok, n)`: `n` bytes written (`0 <= n <= len`).
+//   - `(IoStatus.WouldBlock, 0)`: non-blocking descriptor buffer is full (`EAGAIN`/`EWOULDBLOCK`).
+//   - `(IoStatus.InvalidArg, -22)`: null/invalid descriptor or null buffer with `len > 0`.
+//   - `(IoStatus.Error, -errno)`: OS write error (e.g. `-EPIPE`, `-EBADF`).
+export function write(fd: *const Fd, buf: *const u8, len: usize): (IoStatus, isize)
+	if fd == 0 as *const Fd or fd.raw < 0 then
+		return IoStatus.InvalidArg, ERR_EINVAL
+	end
+	if len == 0 then
+		return IoStatus.Ok, 0
+	end
+	if buf == 0 as *const u8 then
+		return IoStatus.InvalidArg, ERR_EINVAL
+	end
+
+	local n: isize = ERR_EINTR
+	while n == ERR_EINTR do
+		n = _raw_write(fd.raw, buf, len)
+	end
+	if n >= 0 then
+		return IoStatus.Ok, n
+	elseif n == ERR_EAGAIN then
+		return IoStatus.WouldBlock, 0
+	end
+	return IoStatus.Error, n
+end
+
+// Close `fd` and invalidate `fd.raw = -1` so accidental double-close returns `IoStatus.InvalidArg`.
+export function close(fd: *Fd): IoStatus
+	if fd == 0 as *Fd or fd.raw < 0 then
+		return IoStatus.InvalidArg
+	end
+	local raw = fd.raw
+	fd.raw = -1
+	local rc = osfs.close(raw)
+	if rc == 0 then
+		return IoStatus.Ok
+	end
+	return IoStatus.Error
+end
+
+// Enable or disable non-blocking I/O (`O_NONBLOCK`) on `fd`.
+export function set_nonblocking(fd: *const Fd, enabled: bool): IoStatus
+	if fd == 0 as *const Fd or fd.raw < 0 then
+		return IoStatus.InvalidArg
+	end
+	local flags = _fcntl(fd.raw, labi.F_GETFL, 0)
+	if flags < 0 then
+		return IoStatus.Error
+	end
+	local next_flags: i64 = flags
+	if enabled then
+		next_flags = flags | labi.O_NONBLOCK
+	else
+		next_flags = flags & (~(labi.O_NONBLOCK as i64))
+	end
+	if next_flags == flags then
+		return IoStatus.Ok
+	end
+	local rc = _fcntl(fd.raw, labi.F_SETFL, next_flags)
+	if rc < 0 then
+		return IoStatus.Error
+	end
+	return IoStatus.Ok
+end
+
+// Query whether `O_NONBLOCK` is currently set on `fd`.
+export function is_nonblocking(fd: *const Fd): (IoStatus, bool)
+	if fd == 0 as *const Fd or fd.raw < 0 then
+		return IoStatus.InvalidArg, false
+	end
+	local flags = _fcntl(fd.raw, labi.F_GETFL, 0)
+	if flags < 0 then
+		return IoStatus.Error, false
+	end
+	return IoStatus.Ok, (flags & labi.O_NONBLOCK) ~= 0
+end
+
+// Enable or disable close-on-exec (`FD_CLOEXEC`, child-process inheritance control) on `fd`.
+export function set_cloexec(fd: *const Fd, enabled: bool): IoStatus
+	if fd == 0 as *const Fd or fd.raw < 0 then
+		return IoStatus.InvalidArg
+	end
+	local flags = _fcntl(fd.raw, labi.F_GETFD, 0)
+	if flags < 0 then
+		return IoStatus.Error
+	end
+	local next_flags: i64 = flags
+	if enabled then
+		next_flags = flags | labi.FD_CLOEXEC
+	else
+		next_flags = flags & (~(labi.FD_CLOEXEC as i64))
+	end
+	if next_flags == flags then
+		return IoStatus.Ok
+	end
+	local rc = _fcntl(fd.raw, labi.F_SETFD, next_flags)
+	if rc < 0 then
+		return IoStatus.Error
+	end
+	return IoStatus.Ok
+end
+
+// Query whether `FD_CLOEXEC` is currently set on `fd`.
+export function is_cloexec(fd: *const Fd): (IoStatus, bool)
+	if fd == 0 as *const Fd or fd.raw < 0 then
+		return IoStatus.InvalidArg, false
+	end
+	local flags = _fcntl(fd.raw, labi.F_GETFD, 0)
+	if flags < 0 then
+		return IoStatus.Error, false
+	end
+	return IoStatus.Ok, (flags & labi.FD_CLOEXEC) ~= 0
+end
+
+// Return true if `fd` refers to an interactive terminal/console.
+export function isatty(fd: *const Fd): bool
+	if fd == 0 as *const Fd or fd.raw < 0 then
+		return false
+	end
+	return osio.isatty(fd.raw) ~= 0
+end
+
+end
