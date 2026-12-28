@@ -6,7 +6,7 @@ import math
 import statistics
 import subprocess
 
-from verify_release import archive_names, checksums, contents_digest, file_digest, git
+from verify_release import archive_names, checksums, contents_digest, git
 
 
 TARGETS = {

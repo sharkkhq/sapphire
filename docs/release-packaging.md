@@ -49,3 +49,17 @@ python3 tools/verify_release.py --revision <candidate-commit> --version v2.0.0 -
 ```
 
 Use the candidate commit and matching tool environment when comparing provenance from two maintainers. SHA-256 identifies bytes; it is not semantic equivalence or a proof of publisher identity.
+
+## Publishing 2.0.0
+
+The tag workflow intentionally does not rebuild `v2.0.0`. From the clean, detached candidate, run [offline qualification](qualification.md) with `--output build/release-verification/QUALIFICATION.json`. Use `make` and the [30-sample benchmark](benchmarks/milestone9/README.md) to write `BENCHMARKS.json` in the same directory. The compiler SHA-256 must match the qualified bootstrap. Run `make verify-release VERSION=v2.0.0 REQUIRE_EXECUTION=1` only after bootstrap qualification. Have a second maintainer reproduce the passes and compare both checksum files before tagging that exact commit.
+
+After the tag is present locally and on the forge, run this from the tagged checkout. The publisher requires the six archives and five evidence files, checks their revision and digest relationships, and recomputes all six performance thresholds. Remove `--dry-run` only with the approved evidence and release credentials configured. Reports are trusted maintainer inputs, not signed attestations.
+
+```bash
+out=build/release-verification
+python3 tools/publish_release.py --dry-run --tag v2.0.0 --notes-file RELEASE_NOTES.md \
+  "$out"/sapphire-v2.0.0-*.tar.gz "$out"/sapphire-v2.0.0-windows-x86_64.zip \
+  "$out"/SHA256SUMS "$out"/CONTENTS-SHA256SUMS "$out"/PROVENANCE.json \
+  "$out"/QUALIFICATION.json "$out"/BENCHMARKS.json
+```

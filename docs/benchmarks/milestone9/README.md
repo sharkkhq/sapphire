@@ -1,0 +1,28 @@
+# Sapphire 2.0 performance qualification
+
+These are measurements, **not a release pass**. Each JSON file is named after the clean Git revision it measures. The compiler and harness SHA-256, Linux kernel, Ryzen 9 7950X, ABI (`sysv_x64`), profile (default), workers (auto), cache policy, sample times, CPU times for builds, RSS, image sizes and observed counters are in the files. RSS is `wait4` child high-water RSS in KiB; on Linux it can include pre-exec Python pages. Do not use small-process RSS differences as compiler-only memory deltas.
+
+| Revision | Warm GLYF | Private edit | Multi edit | Warm diagnostics | Clean GLYF | Self-build |
+|---|---:|---:|---:|---:|---:|---:|
+| Target (ms, strict) | 5 | 10 | 10 | 5 | 25 | 100 |
+| [165f5c03](165f5c03.json) baseline | 12.018 | 2.510 | 3.062 | 0.044 | 167.282 | 1010.968 |
+| [97647a71](97647a71.json) sparse live sets | 12.476 | 2.576 | 2.760 | 0.040 | 122.577 | 649.548 |
+| [c7b325b9](c7b325b9.json) active register homes | 12.099 | 2.451 | 2.748 | 0.041 | 92.166 | 479.316 |
+| [fb400a7c](fb400a7c.json) bitmap cleanup, cache reporting | 12.005 | 2.492 | 2.791 | 0.044 | 92.581 | 486.017 |
+| [1fff16c1](1fff16c1.json) version and report default | 12.095 | 2.386 | 2.751 | 0.042 | 93.212 | 485.281 |
+
+Medians of 30 runs. These are not the historical `30048567` workloads: canonical Hydro is lowered in-process, the compiler includes embedded Unown, and each CLI run writes a cache report. Every build includes startup and final image writing. Executables run outside the timed interval. The multi-module edit changes a non-inlined leaf's exit value and machine span, with image reuse disabled. The first three runs used the harness from `6fec117d`; their diagnostic responses describe the original proof and cannot establish a session hit. Starting at `fb400a7c`, `check` with `report_cache: true` adds `diagnostic_hit` after lookup. Timed requests must hit; the edited negative control must miss. The private edit stopped wrapping the immediate every 200 runs (no change for 30 runs).
+
+From a clean checkout of the revision, run `make`, then `python3 tools/bench_milestone5.py --runs 30 --json > BENCHMARKS.json`. For revisions predating the harness, use its pinned implementation with the candidate directory as `ROOT` (from the harness checkout):
+
+```bash
+PYTHONPATH=tools python3 -c 'import os,bench_milestone5 as b; b.ROOT=os.environ["CANDIDATE"]; b.main()' --runs 30 --json
+```
+
+Set `CANDIDATE` to the absolute path of a clean, built worktree. The current harness requires the new server field; use `6fec117d` for older compilers.
+
+## Cold-build profiles
+
+Run `python3 tools/profile_release.py` from a clean built checkout on Linux with `perf` user-cycle access. The [baseline](165f5c03-profile.json) and [post-allocation](1fff16c1-profile.json) profiles use one sample per 100,003 user cycles, attributed to the nearest preceding symbol in a byte-identical self-build. These are exclusive samples, not additive wall times. Source-loading helpers include import work; kernel I/O, scheduler waits and page faults are not measured by this event. A missing bucket means no samples, not no work.
+
+Register allocation fell from 4,421/7,722 to 429/3,598 mapped samples for GLYF, and from 29,653/49,123 to 2,337/21,573 for the compiler. The change enumerates set bits and retires homes only after every remaining interval starts strictly past their endpoint. It preserves value order, point conflicts and FP/vector aliasing. Parsing and symbol handling remained at 1,025 and 6,956 samples respectively; there is no justification for treating the two clean targets as met.

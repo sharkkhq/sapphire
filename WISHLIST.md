@@ -21,6 +21,8 @@ Milestone 9 qualifies the existing default path. Do not hold 2.0 for new proof c
 
 **Goal:** another maintainer can qualify the same candidate from pinned inputs, reproduce the archives and explain every performance delta.
 
+**Release gate: open.** See [qualification](docs/qualification.md), [measured revisions and raw samples](docs/benchmarks/milestone9/README.md) and [package verification](docs/release-packaging.md). An independently reproduced package is not approval to tag.
+
 ### 9.1 Reproduce qualification
 
 - [ ] Map the exit criteria for milestones 1-8 to executable checks in `tools/run_suites.py`. Give qualification one entry point and a machine-readable report: source and seed digests, tools, host, target, commands, outcomes and artifact hashes. Fail on missing required results, not just nonzero exits.
