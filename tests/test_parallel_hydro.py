@@ -13,19 +13,20 @@ from uuid import uuid4
 SAPPHIRE = os.environ.get('SAPPHIRE', './sapphire')
 SCHEDULES = ((1, False), (2, False), (4, False), (4, True), (4, False), (8, True))
 COUNT = 257
-PRESSURE = (39, 196)
+VIOLATIONS = (39, 195)
 
 
 def fixture(invalid):
     # Keep more values live across a mutating call than fit in saved registers.
     # Interleave these bodies with frameless leaves to exercise worker reuse.
-    body = ['region text', '\tnoinline function bump(data: *u64): u64',
+    body = ['region text', '\texport function empty(): u64', '\t\treturn 0', '\tend',
+            '\tnoinline function bump(data: *u64): u64',
             '\t\tdata[0] += 1', '\t\treturn data[0]', '\tend']
     checks = []
     for i in range(COUNT):
         body.append(f'\texport noinline function step{i}(data: *u64): u64')
-        if i in PRESSURE:
-            if invalid:
+        if i % 2:
+            if invalid and i in VIOLATIONS:
                 body.append('\t\tstack_max 0')
             body.extend(f'\t\tlocal value{j} = data[{j}]' for j in range(12))
             body.append('\t\tlocal total = bump(data)')
@@ -68,11 +69,12 @@ def exercise(root, target, runner):
         streams = invoke([*build, '--cache-report', report, source, '-o', output], jobs, reverse, 0)
         stats = json.loads(report.read_bytes())
         assert stats['workers_used'] == (0 if jobs == 1 else jobs), stats['workers_used']
-        assert stats['lowered_fns'] == stats['encoded_fns'] == COUNT + 2, stats
+        assert stats['lowered_fns'] == stats['encoded_fns'] == COUNT + 3, stats
+        assert stats['parallel_lowered_fns'] == (0 if jobs == 1 else COUNT + 3), stats['parallel_lowered_fns']
         order = [entry['name'] for entry in stats['functions']]
         if jobs == 1:
             baseline = streams, output.read_bytes(), order
-            assert baseline[1] and len(order) == COUNT + 2
+            assert baseline[1] and len(order) == COUNT + 3
             if runner is not None:
                 output.chmod(0o700)
                 subprocess.run([*runner, output], check=True, timeout=10)
@@ -87,9 +89,9 @@ def exercise(root, target, runner):
             assert f'{bad}:{first_error}: error: stack_max violated'.encode() in failure[1], failure
             rows = json.loads(contracts[0])['contracts']
             violations = [row for row in rows if row['status'] == 'violated']
-            assert [row['symbol'] for row in violations] == [f'step{i}' for i in PRESSURE], violations
+            assert [row['symbol'] for row in violations] == [f'step{i}' for i in VIOLATIONS], violations
             assert all(row['peak_stack'] > 0 for row in violations)
-            leaves = {f'step{i + 1}' for i in PRESSURE}
+            leaves = {f'step{i + 1}' for i in VIOLATIONS}
             assert [row['peak_stack'] for row in rows if row['symbol'] in leaves] == [0, 0]
             diagnostics = failure, contracts
         else:
