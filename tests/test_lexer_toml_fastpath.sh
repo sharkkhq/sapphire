@@ -144,5 +144,4 @@ expect_toml_fail ctrl "invalid control character in string literal in sapphire.t
 expect_toml_fail trail "unexpected trailing tokens after value in sapphire.toml"
 echo "PASS: TOML diagnostics preserved for unterminated/control/trailing long strings"
 
-SAPPHIRE="$SAPPHIRE" bash tests/test_lexer_keyword_dispatch.sh
 echo "=== PASS: lexer/TOML fast-path tests completed ==="

@@ -29,13 +29,6 @@ contract _lex_scan_str_swar
 	stack_max 48
 	stack_net 0
 end
-contract _lex_keyword_slot
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.arg2
-	clobbers  abi.arg3, abi.arg4, flags
-	stack_max 0
-	stack_net 0
-end
 contract _intern_ident
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
@@ -214,45 +207,8 @@ parse_escape:
 .m_unterm: byte "unterminated escape sequence", 0
 
 align 4
-// _lex_keyword_slot(arg0=src, arg1=len) -> arg2=1-based hot keyword slot, 0 otherwise.
-// frame/invoke are frequent 5/6-byte keywords; shorter identifiers already hash cheaply.
-// Reads are bounded by len.
-_lex_keyword_slot:
-	do
-		let src @ abi.arg0, len @ abi.arg1, slot @ abi.arg2
-		let value @ abi.arg3, cmp @ abi.arg4
-		slot = 0
-		if len == 5 then
-			value = mem8[src]
-			if value == 'f' then
-				value:32 = mem32[src]
-				movi @cmp, 0x6d617266
-				if value:32 == cmp:32 then
-					value = mem8[src + 4]
-					if value == 'e' then
-						slot = 1
-					end
-				end
-			end
-		elseif len == 6 then
-			value = mem8[src]
-			if value == 'i' then
-				value:32 = mem32[src]
-				movi @cmp, 0x6f766e69
-				if value:32 == cmp:32 then
-					value:32 = mem16[src + 4]
-					movi @cmp, 0x656b
-					if value:32 == cmp:32 then
-						slot = 2
-					end
-				end
-			end
-		end
-		ret
-	end
-
 // _intern_ident(arg0=src, arg1=len) -> ret0=interned NUL-terminated cstr in arena
-// ST_INTERN_TBL points to 40B header: [0]=mask, [8]=count, [16]=slots_ptr (starts 4096 slots = 64 KiB, doubles at 50% load, 0 caps), [24..40)=hot keyword cache.
+// ST_INTERN_TBL points to 32B header: [0]=mask, [8]=count, [16]=slots_ptr (starts 4096 slots = 64 KiB, doubles at 50% load, 0 caps).
 // Uses guard-page-safe word hashing (1-2 muls for len<=16, 8B/step for len>16) + zero-loop exact compare.
 _intern_ident:
 	do
@@ -265,7 +221,7 @@ _intern_ident:
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 				s_ent = src
 				s_len = len
-				src = 40
+				src = 32
 				invoke sys.alloc
 				s_hdr = res
 				movi @src, 4096 * 16
@@ -275,58 +231,12 @@ _intern_ident:
 				t0 = 0
 				mem64[s_hdr + 8] = t0
 				mem64[s_hdr + 16] = res
-				// Arena allocation may reuse memory; clear the keyword cache explicitly.
-				t1 = 24
-				while t1 <u 40 do
-					mem64[s_hdr + t1] = t0
-					t1 += 8
-				end
 				mem64[state + sapphire.ST_INTERN_TBL] = s_hdr
 				tbl = s_hdr
 				src = s_ent
 				len = s_len
 			end
 		end
-		h = len
-		h -= 5
-		if h >u 1 then
-			goto .kw_done
-		end
-		c = mem8[src]
-		if len == 5 then
-			if c == 'f' then
-				c:32 = mem32[src]
-				movi @t0, 0x6d617266
-				if c:32 == t0:32 then
-					c = mem8[src + 4]
-					if c == 'e' then
-						t1 = mem64[tbl + 24]
-						if t1 ~= 0 then
-							res = t1
-							ret
-						end
-					end
-				end
-			end
-		else
-			if c == 'i' then
-				c:32 = mem32[src]
-				movi @t0, 0x6f766e69
-				if c:32 == t0:32 then
-					c:32 = mem16[src + 4]
-					movi @t0, 0x656b
-					if c:32 == t0:32 then
-						t1 = mem64[tbl + 32]
-						if t1 ~= 0 then
-							res = t1
-							ret
-						end
-					end
-				end
-			end
-		end
-		.kw_done:
-		// Cache misses still follow the normal intern table; cache entries are arena-owned pointers.
 		// Fast guard-page-safe 64-bit word hash (0 byte-loop for len <= 16, 8B/iter for len > 16)
 		movi @t0, 0x9e3779b97f4a7c15
 		if len <=u 4 then
@@ -472,33 +382,14 @@ _intern_ident:
 		h &= t0
 		goto .probe
 		.insert:
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(kw_slot: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			s_ent = t0
 			s_len = probes
-			h = 0
-			if len == 5 then
-				t0 = mem8[src]
-				if t0 == 'f' then
-					invoke _lex_keyword_slot
-				end
-			elseif len == 6 then
-				t0 = mem8[src]
-				if t0 == 'i' then
-					invoke _lex_keyword_slot
-				end
-			end
-			mem64[stack + frame.kw_slot] = h
 			invoke sys.strndup
 			mem64[s_ent] = res
 			mem64[s_ent + 8] = s_len
 			s_ent = res                 // preserve return cstr across optional grow
 			s_hdr = mem64[state + sapphire.ST_INTERN_TBL]
-			h = mem64[stack + frame.kw_slot]
-			if h ~= 0 then
-				h <<= 3
-				h += 16
-				mem64[s_hdr + h] = s_ent
-			end
 			t0 = mem64[s_hdr + 8]
 			t0 += 1
 			mem64[s_hdr + 8] = t0
@@ -548,7 +439,6 @@ _intern_ident:
 			res = s_ent
 		end
 		ret
-
 	end
 
 align 4
