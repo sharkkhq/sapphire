@@ -18,6 +18,7 @@ RMC_SIZE    = 56
 
 // Shared ST_TMP_BUF offset where x86_enc.encode_stmt stages fixed-insn bytes (matches x86_enc.XR_CACHE_OFF)
 X86_CACHE_TMP_OFF = 3104
+assert sapphire.SM_SIZE == 128
 
 // ============================================================================
 // Contracts (16/16 in src/core_emit.asm)
@@ -622,24 +623,33 @@ assemble_file:
 			goto .l_sz_done
 
 			.l_label:
+			// Inline the symbol pointer: retries visit every label, even when unchanged.
 			a0 = mem64[p3 + sapphire.SN_ARG1]
-			invoke core.sym_ptr
+			a0 <<= 7
+			t0 = mem64[state + sapphire.ST_SYMS]
+			a0 += t0
 			t0 = mem64[state + sapphire.ST_ORG]
 			t0 += p0
-			t1 = mem64[r0 + sapphire.SM_ADDR_DEF]
+			t1 = mem64[a0 + sapphire.SM_ADDR_DEF]
 			if t1 ~= 0 then
-				a1 = mem64[r0 + sapphire.SM_ADDR]
+				a1 = mem64[a0 + sapphire.SM_ADDR]
 				if a1 == t0 then
 					goto .l_sz_done
 				end
 			end
-			mem64[r0 + sapphire.SM_ADDR] = t0
+			mem64[a0 + sapphire.SM_ADDR] = t0
 			t1 = 1
-			mem64[r0 + sapphire.SM_ADDR_DEF] = t1
+			mem64[a0 + sapphire.SM_ADDR_DEF] = t1
 			mem64[stack + frame.any_chg] = t1
 			goto .l_sz_done
 
 			.l_data:
+			// Directive widths and item kinds/lengths are immutable after optimization.
+			t0 = mem64[stack + frame.pass]
+			if t0 ~= 0 then
+				p4 = mem64[p3 + sapphire.SN_SIZE_B]
+				goto .l_sz_done
+			end
 			a1 = mem64[p3 + sapphire.SN_ARG1] // width
 			a2 = mem64[p3 + sapphire.SN_ARG2] // items
 			a3 = mem64[p3 + sapphire.SN_ARG3] // count
