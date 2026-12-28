@@ -42,8 +42,17 @@ def annotate(path, contracts):
     text = path.read_text()
     for name, clauses in contracts.items():
         # Strengthen every architecture variant, preserving the existing ABI clauses.
-        pattern = rf'(?ms)^[ \t]*contract {name}\n.*?(?=\n[ \t]*end$)'
-        text, count = re.subn(pattern, lambda m: m.group() + clauses.rstrip(), text)
+        def strengthen(match):
+            header, *body = match.group().splitlines()
+            assert header.partition('//')[0].split() == ['contract', name], header
+            for line in body:
+                fields = line.partition('//')[0].split()
+                if fields and fields[0] not in ('inputs', 'outputs', 'clobbers', 'stack_net'):
+                    sys.exit(f'{path}:{name}: unexpected incoming contract clause: {line.strip()}')
+            return match.group() + clauses.rstrip()
+
+        pattern = rf'(?ms)^[ \t]*contract[ \t]+{name}\b[^\n]*\n.*?(?=\n[ \t]*end\b)'
+        text, count = re.subn(pattern, strengthen, text)
         assert count in (1, 2), (path, name)
     path.write_text(text)
 
@@ -117,28 +126,53 @@ def prove(path, target, names, witness=None):
     return rows
 
 
-for target in ('sysv_x64', 'aapcs64'):
+targets = {'sysv_x64': ('r7', 'r6'), 'aapcs64': ('r0', 'r1')}
+for target in targets:
     prove(types, target, type_contracts)
     prove(engine, target, engine_contracts)
 
-# Invert only the saturation guard in a disposable copy, not the specification.
-text = types.read_text()
-start = text.index('\nsat_add_u64:\n')
-end = text.index('\nsat_mul_u64:', start)
-body = text[start:end]
-assert body.count(' >u ') == 1
-mutant = modules / 'mutant.asm'
-mutant.write_text(text[:start] + body.replace(' >u ', ' <u ') + text[end:])
-witness = work / 'wrap.vapor'
-row, = prove(mutant, 'sysv_x64', ['sat_add_u64'], witness)
-assert json.loads(witness.read_text()) == row and row['witness'], row
-assert row['detail'] == 'ensures postcondition violated' and row['fail_insn'] == 'ret', row
-assert row['fail_offset'] >= 0 and row['obligation'].startswith('abi.ret0>=u'), row
-a, b = (int(row['inputs'][key], 0) for key in ('r7', 'r6'))
-limit = (1 << 64) - 1
-assert 0 <= a <= limit and 0 <= b <= limit and a + b > limit, row
+# Change one executable line per copy, leaving the strengthened contracts intact.
+mutations = {
+    'sat_add_u64': (types, 'if r_s0 >u t0 then', 'if r_s0 <u t0 then'),
+    'move_is_cause': (types, 't1 = 12', 't1 = 11'),
+    'move_is_cure': (types, 't1 = 101', 't1 = 102'),
+    'event_less': (engine, 't1 = mem64[r_s6 + 8]', 't1 = mem64[r_s5 + 8]'),
+    'engine_set_step_dt': (engine, 'movi @t0, 1000000', 'movi @t0, 1000001'),
+}
+assert mutations.keys() == type_contracts.keys() | engine_contracts.keys()
+for name, (path, original, replacement) in mutations.items():
+    text = path.read_text()
+    start = text.index(f'\n{name}:\n')
+    end = text.index('\n\n', start)
+    body, count = re.subn(rf'(?m)^([ \t]+){re.escape(original)}$', rf'\g<1>{replacement}', text[start:end])
+    assert count == 1, name
+    mutant = modules / f'mutant_{name}.asm'
+    mutant.write_text(text[:start] + body + text[end:])
+    for target, registers in targets.items():
+        witness = work / f'{target}-{name}.vapor'
+        row, = prove(mutant, target, [name], witness)
+        assert json.loads(witness.read_text()) == row and row['witness'], row
+        assert row['detail'] == 'ensures postcondition violated' and row['fail_insn'] == 'ret', row
+        assert row['fail_offset'] >= 0 and row['obligation'], row
+        arg0 = int(row['inputs'][registers[0]], 0)
+        if name == 'sat_add_u64':
+            assert row['obligation'].startswith('abi.ret0>=u'), row
+            arg1 = int(row['inputs'][registers[1]], 0)
+            limit = (1 << 64) - 1
+            assert 0 <= arg0 <= limit and 0 <= arg1 <= limit and arg0 + arg1 > limit, row
+            if target == 'sysv_x64':
+                a, b = arg0, arg1
+        elif name == 'move_is_cause':
+            assert arg0 == 12, row
+        elif name == 'move_is_cure':
+            assert arg0 == 101, row
+        elif name == 'event_less':
+            assert 'old(mem64[abi.arg0+' in row['obligation'] and '<u' in row['obligation'], row
+        elif name == 'engine_set_step_dt':
+            assert int(row['inputs'][registers[1]], 0) == 0, row
+
 wrapped = (a + b) & limit
-assert wrapped < a and wrapped < b, row
+assert wrapped < a and wrapped < b
 print(f'Replayed overflow: {a} + {b} wraps to {wrapped} instead of {limit}')
 
 # Execute both emitted implementations with the model on native Linux x86-64.
@@ -146,7 +180,7 @@ if platform.system() == 'Linux' and platform.machine() == 'x86_64':
     harness = modules / 'replay.asm'
     harness.write_text(f'''import "std/elf64_exe.asm" as elf
 import "types.asm" as original
-import "mutant.asm" as mutant
+import "mutant_sat_add_u64.asm" as mutant
 org 0x400000
 emit elf.wx(entry=_start, text_end=image_end, mem_end=image_end)
 _start:
