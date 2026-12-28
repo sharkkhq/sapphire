@@ -118,13 +118,15 @@ For every defect, record what Sapphire could reject statically, what VAPOR could
 
 **Starting point:** deleting generated files before migrating their readers breaks clean builds. Removing exact assembly support is not a goal.
 
-- [ ] Inventory generated companions and consumers by provenance, not filename. Include `std/`, tools, tests, examples, build scripts, public packages and downstream projects. Distinguish generated source from handwritten siblings, data tables and bootstrap binaries.
-- [ ] Migrate real consumers in waves: GLYF and Abra, Chai and Espresso, Milotic and Regigigas, then Ruby, Bifrost and the compiler. Record repository revision, command, target and outcome. Exercise JITs, shader output, shared layouts and raw boot bytes. Synthetic fixtures do not replace downstream builds.
-- [ ] Switch API discovery, package resolution, depfiles, manifests, editor tooling and CI to canonical declarations. Diagnose ambiguous old/new imports. Document replacements for generated paths, `[tools].hydro`, solver overrides and retired commands before removing compatibility behavior.
-- [ ] Prove a clean build with generated companions absent, then delete those files and obsolete sync/freshness rules. Replace them with a gate rejecting regenerated tracked companions and dependencies on build-directory assembly. Keep explicit assembly export and handwritten `.asm` roots/imports.
-- [ ] Remove `src/host/hydro_bridge.asm` subprocess plumbing, duplicate frontend drivers, text-only optimization paths and obsolete cache formats after their last callers migrate. Retain public CLI aliases until the documented deprecation window closes. Update `README.md`, `AGENTS.md`, subtree guides, `sapphire.toml` examples and the migration guide together.
+- [x] Inventory generated companions and consumers by provenance, not filename. Include `std/`, tools, tests, examples, build scripts, public packages and downstream projects. Distinguish generated source from handwritten siblings, data tables and bootstrap binaries.
+- [x] Migrate real consumers in waves: GLYF and Abra, Chai and Espresso, Milotic and Regigigas, then Ruby, Bifrost and the compiler. Record repository revision, command, target and outcome. Exercise JITs, shader output, shared layouts and raw boot bytes. Synthetic fixtures do not replace downstream builds.
+- [x] Switch API discovery, package resolution, depfiles, manifests, editor tooling and CI to canonical declarations. Diagnose ambiguous old/new imports. Document replacements for generated paths, `[tools].hydro`, solver overrides and retired commands before removing compatibility behavior.
+- [x] Prove a clean build with generated companions absent, then delete those files and obsolete sync/freshness rules. Replace them with a gate rejecting regenerated tracked companions and dependencies on build-directory assembly. Keep explicit assembly export and handwritten `.asm` roots/imports.
+- [x] Remove `src/host/hydro_bridge.asm` subprocess plumbing, duplicate frontend drivers, text-only optimization paths and obsolete cache formats after their last callers migrate. Retain public CLI aliases until the documented deprecation window closes. Update `README.md`, `AGENTS.md`, subtree guides, `sapphire.toml` examples and the migration guide together.
 
 **Exit test:** unpack a clean source distribution with empty caches, no generated companions and no external Hydro or solver on `PATH`. Bootstrap, build, run, check, test, inspect and serve mixed programs. Verify dependency traces and tracked files after a second build. Removing one canonical source must cause a located error, not recovery from stale generated text.
+
+**Evidence:** [downstream revisions and commands](docs/milestone8-downstream.md), [migration notes](docs/sapphire-2.0-migration.md), `make check-hydro-sources` and `bash tests/test_milestone8_offline.sh`. The standalone Hydro exporter remains available; Sapphire builds do not use it.
 
 ## Performance and release evidence
 
