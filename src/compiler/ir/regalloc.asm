@@ -37,7 +37,7 @@ contract resolve_parallel_copies
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
-contract allocate_func
+contract allocate_verified
 	inputs abi.arg0, abi.arg1, state
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
@@ -719,12 +719,14 @@ resolve_parallel_copies:
 	end
 
 align 4
-allocate_func:
+// _prepare verifies the graph before computing the frame request. Only that
+// byte count changes between verification and allocation.
+allocate_verified:
 	do
 		let fn @ abi.s0, plan @ abi.s1, index @ abi.s2, ptr @ abi.s3, words @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(live: u64, out: u64, nblocks: u64, nvals: u64, head: u64, tail: u64, field: u64, changed: u64, reg: u64, flags: u64, abi_id: u64, volatile_gp: u64, saved_gp: u64, volatile_vec: u64, saved_vec: u64, saved_full_vec: u64, mask: u64, role: u64, inst: u64, previous: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(live: u64, out: u64, nblocks: u64, nvals: u64, head: u64, tail: u64, field: u64, changed: u64, reg: u64, flags: u64, abi_id: u64, volatile_gp: u64, saved_gp: u64, volatile_vec: u64, saved_vec: u64, saved_full_vec: u64, mask: u64, role: u64, inst: u64, previous: u64, updates: u64, first_pass: u64), align 16
 			fn = a0
 			plan = a1
 			if fn == 0 then
@@ -743,12 +745,6 @@ allocate_func:
 			end
 			t0 = -1
 			mem32[plan + ir_builder.IrRegPlan.spill_val_id] = t0:32
-			a0 = fn
-			a1 = 0
-			invoke ir_verify.verify_func
-			if r0 == 0 then
-				goto .done
-			end
 			t0:32 = mem32[fn + ir_builder.IrFunc.frame_req_bytes]
 			mem32[plan + ir_builder.IrRegPlan.locals_bytes] = t0:32
 			t0:32 = mem32[fn + ir_builder.IrFunc.abi_id]
@@ -774,6 +770,8 @@ allocate_func:
 			t1 = words
 			t1 <<= 3
 			t0 += t1
+			t1 = mem64[stack + frame.nblocks]
+			t0 += t1
 			a0 = t0
 			invoke sys.alloc
 			if r0 == 0 then
@@ -790,6 +788,11 @@ allocate_func:
 			t1 <<= 3
 			t0 += t1
 			mem64[stack + frame.previous] = t0
+			t1 = mem64[stack + frame.mask]
+			t0 += t1
+			mem64[stack + frame.updates] = t0
+			t0 = 1
+			mem64[stack + frame.first_pass] = t0
 			index = 0
 			while index == index do
 				t0 = mem64[stack + frame.nvals]
@@ -823,6 +826,27 @@ allocate_func:
 					t0 *= index
 					ptr = mem64[fn + ir_builder.IrFunc.blocks]
 					ptr += t0
+					// Between consecutive visits each successor runs exactly once.
+					// Its last live-in change is the only input that can affect us.
+					t0 = mem64[stack + frame.first_pass]
+					if t0 == 0 then
+						a2 = mem64[stack + frame.updates]
+						t1 = mem32[ptr + ir_builder.IrBlock.succ0]
+						t1 = sext32(t1)
+						if t1 >=s 0 then
+							t0 = mem8[a2 + t1]
+						end
+						t1 = mem32[ptr + ir_builder.IrBlock.succ1]
+						t1 = sext32(t1)
+						if t1 >=s 0 then
+							t1 = mem8[a2 + t1]
+							t0 |= t1
+						end
+						if t0 == 0 then
+							mem8[a2 + index] = t0:32
+							continue
+						end
+					end
 					t0 = mem64[stack + frame.out]
 					t1 = mem64[stack + frame.mask]
 					t1 *= index
@@ -917,22 +941,24 @@ allocate_func:
 						invoke _set
 					end
 					a2 = 0
+					a3 = 0
+					t0 = mem64[stack + frame.head]
+					t1 = mem64[stack + frame.previous]
 					while a2 <u words do
-						t1 = a2
-						t1 <<= 3
-						t0 = mem64[stack + frame.head]
-						t0 += t1
-						a0 = mem64[t0]
-						t0 = mem64[stack + frame.previous]
-						t0 += t1
-						t1 = mem64[t0]
-						if a0 ~= t1 then
-							movi @a3, 1
+						a0 = mem64[t0 + a2 * 8]
+						a1 = mem64[t1 + a2 * 8]
+						if a0 ~= a1 then
+							a3 = 1
 							mem64[stack + frame.changed] = a3
+							break
 						end
 						a2 += 1
 					end
+					t0 = mem64[stack + frame.updates]
+					mem8[t0 + index] = a3:32
 				end
+				t0 = 0
+				mem64[stack + frame.first_pass] = t0
 				t0 = mem64[stack + frame.changed]
 				if t0 == 0 then
 					break

@@ -1821,7 +1821,7 @@ _prepare:
 			mem64[f + direct_expr.Function.loop_base] = other
 			a0 = graph
 			a1 = mem64[f + direct_expr.Function.plan]
-			invoke ir_regalloc.allocate_func
+			invoke ir_regalloc.allocate_verified
 			if r0 == 0 then
 				a0 = mem64[f + direct_expr.Function.machine]
 				a0 = mem64[a0 + ext.EC_FILE]
