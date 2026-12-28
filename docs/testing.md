@@ -60,7 +60,7 @@ Builds `sapphire` and `bootstrap/sapphire` once up front, then runs all suites c
 |---|---:|---|
 | `test-selfhost` | 30.5 | Mandatory fixed point (`s1 == s2 == s3`) for every runnable host ABI profile (`sysv_x64`/`aapcs64`) + cross-host identity, 720/720 strict contracts on `src/sapphire.asm`, seed parity. |
 | `test-difftest` | 16.8 (parallel) | All 370 portable+reference differential specs, `streq` golden, harness self-tests, all 10 consolidated WP strict contract proofs (`run_wp_contracts.py`), and all 9 cross-host identity scripts (`test_wp*.sh`). Hidden behind `test-selfhost` / `test-isa-x86-gp` in wall time. |
-| `test-bootstrap-oracle` (`make test`) | 7.5 | C17 seed unit tests + clang/objdump encoding & disassembly oracle for x86 and AArch64. |
+| `test-bootstrap-oracle` (`make test`) | 7.5 | Golden checksums and formats, uncached host Stage-1 == Stage-2 == candidate rebuild (`SAPPHIRE`, default `./sapphire`), plus the x86 and AArch64 encoding and disassembly oracle. |
 | `test-portable`, `test-seed-portable`, `test-spine` | 4.1 / 2.8 / 0.7 | Portable assembly codegen, C17 seed parity on portable syntax, and x86-64/AArch64 host spine (`src/spine.asm` + `src/sys.asm` strict contracts). |
 | `test-hydro` | 3.0 | Hydro compiler strict contracts (`aapcs64` + `sysv_x64`), cross-build byte-identical `.asm` emission, lexer & negative diagnostics, and dual-arch end-to-end + regression execution (`tests/hydro/run.sh`). |
 | `test-isa-x86-gp`, `test-isa-x86-simd`, `test-isa-a64-base`, `test-isa-a64-fpsimd` | 39.1 / 10.1 / 6.0 / 2.6 | Quick-mode ISA encoding/decoding audits against clang/llvm-objdump across all 4 ISA groups. |

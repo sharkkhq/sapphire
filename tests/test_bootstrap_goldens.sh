@@ -63,19 +63,19 @@ check_version() {
 	grep -q '^sapphire ' <<< "$version"
 }
 check_version "$ROOT/bootstrap/sapphire-${HOST_ABI}"
+build=(build --no-cache --target "$HOST_ABI")
 if [ "$HOST_ABI" = "darwin_a64" ]; then
-	mkdir -p "$TMP/s1" "$TMP/s2"
-	"$ROOT/bootstrap/sapphire-darwin_a64" build --target darwin_a64 --sign-macho src/sapphire.asm -o "$TMP/s1/sapphire"
-	chmod +x "$TMP/s1/sapphire"
-	"$TMP/s1/sapphire" build --target darwin_a64 --sign-macho src/sapphire.asm -o "$TMP/s2/sapphire"
-	cmp "$TMP/s1/sapphire" "$TMP/s2/sapphire"
-else
-	"$ROOT/bootstrap/sapphire-${HOST_ABI}" build --target "$HOST_ABI" src/sapphire.asm -o "$TMP/s1"
-	chmod +x "$TMP/s1"
-	"$TMP/s1" build --target "$HOST_ABI" src/sapphire.asm -o "$TMP/s2"
-	cmp "$TMP/s1" "$TMP/s2"
+	build+=(--sign-macho)
 fi
-echo "PASS: golden $HOST_ABI Stage-0 -> Stage-1 == Stage-2 byte-identical!"
+# Mach-O signatures include the output basename. Keep it identical across builders.
+mkdir -p "$TMP/s1" "$TMP/s2" "$TMP/candidate"
+"$ROOT/bootstrap/sapphire-${HOST_ABI}" "${build[@]}" src/sapphire.asm -o "$TMP/s1/sapphire"
+chmod +x "$TMP/s1/sapphire"
+"$TMP/s1/sapphire" "${build[@]}" src/sapphire.asm -o "$TMP/s2/sapphire"
+cmp "$TMP/s1/sapphire" "$TMP/s2/sapphire"
+"${SAPPHIRE:-$ROOT/sapphire}" "${build[@]}" src/sapphire.asm -o "$TMP/candidate/sapphire"
+cmp "$TMP/s1/sapphire" "$TMP/candidate/sapphire"
+echo "PASS: uncached $HOST_ABI golden Stage-1 == Stage-2 == candidate rebuild!"
 
 if [ "$HOST_ABI" = "sysv_x64" ] && command -v qemu-aarch64 >/dev/null 2>&1; then
 	check_version qemu-aarch64 "$ROOT/bootstrap/sapphire-aapcs64"
