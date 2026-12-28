@@ -24,7 +24,7 @@ align 4
 // compile_module(arg0=HydroCompileReq*, arg1=HydroCompileRes*) -> ret0=0(ok)/1(err)
 compile_module:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
 		let req @ abi.s0, res @ abi.s1, root @ abi.s2, mode @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			req := a0
@@ -70,10 +70,20 @@ compile_module:
 			mem64[state + defs.State.root_node] = t0
 
 			// Stage 1: Lex
+			a0 = mem64[state + defs.State.iface_image]
+			if a0 ~= 0 then
+				a1 := state
+				addr.near @a2, interop_tokens.acquire
+				invoke hsys.iface_fill_in
+				if r0 ~= 0 then
+					goto .lexed
+				end
+			end
 			invoke hlex.tokenize
 			if r0 == 0 then
 				goto .fail
 			end
+		.lexed:
 			t0 = mem64[state + defs.State.err_cnt]
 			if t0 ~= 0 then
 				goto .fail

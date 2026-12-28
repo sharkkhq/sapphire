@@ -10086,7 +10086,13 @@ load_hydro_import:
 			mem64[r0] = t0
 
 			// Lex, parse (with body reclamation), and run interface passes (p1a -> p1_imports -> p1b -> p1c)
-			invoke hlex.tokenize
+			t0 = mem64[state + defs.State.iface_building]
+			if t0 ~= 0 then
+				a0 := state
+				invoke interop_tokens.acquire
+			else
+				invoke hlex.tokenize
+			end
 			if r0 ~= 0 then
 				invoke parser.module
 				if r0 ~= 0 then
@@ -11864,3 +11870,4 @@ reset_interface_cache:
 include once "interop_pkg.asm"
 include once "interop_reexp.asm"
 include once "interop_iface.asm"
+include once "interop_tokens.asm"

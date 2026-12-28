@@ -298,6 +298,7 @@ struct State, layout=c
     iface_meta_cap:       u64
     iface_adopted:        u64   // workspace: tables were seeded from the cache
     iface_cfg_set:        u64   // cache: target and resolution settings are fixed for its lifetime
+	iface_tokens:         u64   // lazily allocated chains of immutable token streams
 end
 
 // ---- In-Process Frontend Request / Result (caller-owned) ----

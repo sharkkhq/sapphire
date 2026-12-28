@@ -663,6 +663,11 @@ tokenize:
             mem64[stack + frame.sp_val2] = t0
             mem64[stack + frame.tok_ovf] = t0
 
+			// Zero capacity marks a borrowed stream: never overwrite or unmap it.
+			t1 = mem64[state + defs.State.tok_cap]
+			if t1 == 0 then
+				mem64[state + defs.State.toks] = t1
+			end
             // Pre-size token buffer from src_len so large inputs skip repeated grow_toks copies
             t0 := slen
             t0 >>= 1
