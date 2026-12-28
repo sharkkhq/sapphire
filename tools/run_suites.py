@@ -389,7 +389,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-exe-load", "bash tests/test_std_exe_load.sh", 3.0),
         Suite("test-ruby-exe", "bash tests/test_ruby_exe.sh", 4.0),
         Suite("test-versioning", "bash tests/test_versioning.sh && ./sapphire std-manifest --check", 127.0),
-        Suite("check-hydro-sources", "python3 tools/m8_inventory.py --check", 0.3),
+        Suite("check-hydro-std", "python3 tools/sync_hydro_std.py --check", 0.3),
         Suite("m7-inventory", "python3 tools/src_m7_inventory.py --check", 1.0),
         Suite("test-hydro-prov", "bash tests/test_hydro_prov.sh", 2.5),
         Suite("test-std-hydro-ffi-surface", "bash tests/test_std_hydro_ffi_surface.sh", 4.0),
@@ -512,7 +512,7 @@ CI_GROUPS = ("build", "core", "stdlib", "compression", "proofs", *CT_GROUPS)
 
 def _ci_group(name: str) -> str:
     # Classify the existing check tier, so new suites run by default.
-    if name in ("test-versioning", "check-hydro-sources", "m7-inventory"):
+    if name in ("test-versioning", "check-hydro-std", "m7-inventory"):
         return "build"
     if name.startswith(("test-prove", "test-fv-")) or name == "test-cli-v2":
         return "proofs"
