@@ -1,0 +1,463 @@
+// std/tui/session.hydro — Layer 2: Caller-owned terminal mode, size, and suspend/resume lifecycle
+// Dependencies: std/tui/session_sys.asm ONLY (does NOT require std/tui/term.hydro grid renderer)
+// Emits 0 bytes on import. Pin-safe. Caller-owned storage.
+// Does NOT emit alternate-screen, mouse, keyboard protocol, or any other escape sequences.
+// Does NOT install process-global signal handlers on import; installs on enter_raw and restores on restore.
+// Non-Linux targets explicitly report ERR_UNSUPPORTED (-38).
+// Regions: data, text
+
+module_version 1, 0, 0
+
+import "std/tui/session_sys.asm" as sys
+
+// ---- Status Codes ----
+export const OK: i64 = 0
+export const ERR_INVALID: i64 = -22
+export const ERR_NOT_TTY: i64 = -25
+export const ERR_UNSUPPORTED: i64 = -38
+
+// ---- Raw Mode Option Flags ----
+export const RAW_DEFAULT: u32 = 0
+export const RAW_KEEP_OPOST: u32 = 1
+export const RAW_KEEP_ISIG: u32 = 2
+
+// ---- Async-Signal-Safe Poll Event Bits ----
+export const EVENT_RESIZE: u32 = 1
+export const EVENT_SUSPEND: u32 = 2
+export const EVENT_RESUME: u32 = 4
+
+// ---- Internal Linux Constants (identical on x86-64 & AArch64) ----
+const TCGETS: u64 = 0x5401
+const TCSETS: u64 = 0x5402
+const TIOCGWINSZ: u64 = 0x5413
+
+const O_NONBLOCK: u32 = 0x800
+const O_CLOEXEC: u32 = 0x80000
+
+const SIGCONT: i32 = 18
+const SIGTSTP: i32 = 20
+const SIGWINCH: i32 = 28
+
+const IGNBRK: u32 = 0x0001
+const BRKINT: u32 = 0x0002
+const PARMRK: u32 = 0x0008
+const ISTRIP: u32 = 0x0020
+const INLCR: u32 = 0x0040
+const IGNCR: u32 = 0x0080
+const ICRNL: u32 = 0x0100
+const IXON: u32 = 0x0400
+
+const OPOST: u32 = 0x0001
+
+const CSIZE: u32 = 0x0030
+const PARENB: u32 = 0x0100
+const CS8: u32 = 0x0030
+
+const ISIG: u32 = 0x0001
+const ICANON: u32 = 0x0002
+const ECHO: u32 = 0x0008
+const ECHONL: u32 = 0x0040
+const IEXTEN: u32 = 0x8000
+
+const VTIME_IDX: usize = 5
+const VMIN_IDX: usize = 6
+
+const FLAG_RAW_ACTIVE: u32 = 1
+const FLAG_SIG_PIPE: u32 = 2
+const FLAG_SIGWINCH: u32 = 4
+const FLAG_SIGTSTP: u32 = 8
+const FLAG_SIGCONT: u32 = 16
+
+// ---- Public Types ----
+
+export struct Size
+	cols: u32
+	rows: u32
+end
+
+const assert(sizeof(Size) == 8)
+const assert(offsetof(Size, cols) == 0)
+const assert(offsetof(Size, rows) == 4)
+
+export struct Session
+	fd_in: i32
+	fd_out: i32
+	pipe_r: i32
+	pipe_w: i32
+	installed: u32
+	raw_flags: u32
+	orig_tios: [64]u8
+	raw_tios: [64]u8
+	prev_sigwinch: [32]u8
+	prev_sigtstp: [32]u8
+	prev_sigcont: [32]u8
+end
+
+const assert(sizeof(Session) == 248)
+const assert(offsetof(Session, fd_in) == 0)
+const assert(offsetof(Session, fd_out) == 4)
+const assert(offsetof(Session, pipe_r) == 8)
+const assert(offsetof(Session, pipe_w) == 12)
+const assert(offsetof(Session, installed) == 16)
+const assert(offsetof(Session, raw_flags) == 20)
+const assert(offsetof(Session, orig_tios) == 24)
+const assert(offsetof(Session, raw_tios) == 88)
+const assert(offsetof(Session, prev_sigwinch) == 152)
+const assert(offsetof(Session, prev_sigtstp) == 184)
+const assert(offsetof(Session, prev_sigcont) == 216)
+
+// ---- Regions ----
+
+region data, align=8
+	asm [=[emit_once sys.data]=]
+end
+
+region text, align=16
+	asm [=[emit_once sys.text]=]
+
+function _read_u16_le(p: *const u8, off: usize): u16
+	return (p[off] as u16) | ((p[off + 1] as u16) << 8)
+end
+
+function _read_u32_le(p: *const u8, off: usize): u32
+	return (p[off] as u32) | ((p[off + 1] as u32) << 8) | ((p[off + 2] as u32) << 16) | ((p[off + 3] as u32) << 24)
+end
+
+function _write_u32_le(p: *u8, off: usize, v: u32)
+	p[off] = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+	p[off + 2] = ((v >> 16) & 0xFF) as u8
+	p[off + 3] = ((v >> 24) & 0xFF) as u8
+end
+
+function _build_raw_termios(src: *const u8, dst: *u8, flags: u32)
+	for i in 0 ..< 64 do
+		dst[i] = src[i]
+	end
+
+	local iflag = _read_u32_le(dst, 0)
+	local iflag_clear = IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON
+	iflag = iflag & (~iflag_clear)
+	_write_u32_le(dst, 0, iflag)
+
+	if (flags & RAW_KEEP_OPOST) == 0 then
+		local oflag = _read_u32_le(dst, 4)
+		oflag = oflag & (~OPOST)
+		_write_u32_le(dst, 4, oflag)
+	end
+
+	local cflag = _read_u32_le(dst, 8)
+	cflag = (cflag & (~(CSIZE | PARENB))) | CS8
+	_write_u32_le(dst, 8, cflag)
+
+	local lflag = _read_u32_le(dst, 12)
+	local lflag_clear = ECHO | ECHONL | ICANON | IEXTEN
+	if (flags & RAW_KEEP_ISIG) == 0 then
+		lflag_clear = lflag_clear | ISIG
+	end
+	lflag = lflag & (~lflag_clear)
+	_write_u32_le(dst, 12, lflag)
+
+	// c_cc starts at byte offset 17 in Linux struct termios
+	dst[17 + VTIME_IDX] = 0
+	dst[17 + VMIN_IDX] = 1
+end
+
+export function is_supported(): bool
+	return sys.is_supported() ~= 0
+end
+
+export function is_tty(fd: i32): i64
+	if sys.is_supported() == 0 then
+		return ERR_UNSUPPORTED
+	end
+	if fd < 0 then
+		return 0
+	end
+	local tios: [64]u8
+	local rc = sys.ioctl(fd, TCGETS, &tios[0])
+	if rc >= 0 then
+		return 1
+	end
+	return 0
+end
+
+export function get_size(fd: i32, out: *Size): i64
+	if out == nil then
+		return ERR_INVALID
+	end
+	if sys.is_supported() == 0 then
+		return ERR_UNSUPPORTED
+	end
+	if fd < 0 then
+		return ERR_INVALID
+	end
+	local ws: [8]u8
+	local rc = sys.ioctl(fd, TIOCGWINSZ, &ws[0])
+	if rc < 0 then
+		return rc
+	end
+	out.rows = _read_u16_le(&ws[0], 0) as u32
+	out.cols = _read_u16_le(&ws[0], 2) as u32
+	return OK
+end
+
+export function init(sess: *Session, fd_in: i32, fd_out: i32): i64
+	if sess == nil then
+		return ERR_INVALID
+	end
+	sess.* = { fd_in = fd_in, fd_out = fd_out, pipe_r = -1, pipe_w = -1, ..0 }
+	return OK
+end
+
+export function restore(sess: *Session): i64
+	if sess == nil then
+		return ERR_INVALID
+	end
+	if sess.installed == 0 then
+		return OK
+	end
+	if sys.is_supported() == 0 then
+		return ERR_UNSUPPORTED
+	end
+
+	local first_err: i64 = OK
+
+	if (sess.installed & FLAG_SIGCONT) ~= 0 then
+		local rc = sys.sigaction_restore(SIGCONT, &sess.prev_sigcont[0])
+		if rc < 0 and first_err == OK then first_err = rc end
+		sess.installed = sess.installed & (~FLAG_SIGCONT)
+	end
+
+	if (sess.installed & FLAG_SIGTSTP) ~= 0 then
+		local rc = sys.sigaction_restore(SIGTSTP, &sess.prev_sigtstp[0])
+		if rc < 0 and first_err == OK then first_err = rc end
+		sess.installed = sess.installed & (~FLAG_SIGTSTP)
+	end
+
+	if (sess.installed & FLAG_SIGWINCH) ~= 0 then
+		local rc = sys.sigaction_restore(SIGWINCH, &sess.prev_sigwinch[0])
+		if rc < 0 and first_err == OK then first_err = rc end
+		sess.installed = sess.installed & (~FLAG_SIGWINCH)
+	end
+
+	if (sess.installed & FLAG_SIG_PIPE) ~= 0 then
+		sys.set_notify_fd(-1)
+		sys.take_event_bits()
+		if sess.pipe_w >= 0 then
+			sys.close_fd(sess.pipe_w)
+			sess.pipe_w = -1
+		end
+		if sess.pipe_r >= 0 then
+			sys.close_fd(sess.pipe_r)
+			sess.pipe_r = -1
+		end
+		sess.installed = sess.installed & (~FLAG_SIG_PIPE)
+	end
+
+	if (sess.installed & FLAG_RAW_ACTIVE) ~= 0 then
+		local rc = sys.ioctl(sess.fd_in, TCSETS, &sess.orig_tios[0])
+		if rc < 0 and first_err == OK then first_err = rc end
+		sess.installed = sess.installed & (~FLAG_RAW_ACTIVE)
+	end
+
+	return first_err
+end
+
+export function enter_raw(sess: *Session, flags: u32): i64
+	if sess == nil then
+		return ERR_INVALID
+	end
+	if sys.is_supported() == 0 then
+		return ERR_UNSUPPORTED
+	end
+	if sess.fd_in < 0 then
+		return ERR_NOT_TTY
+	end
+	if (sess.installed & FLAG_RAW_ACTIVE) ~= 0 then
+		// Already active: rebuild raw_tios with new flags and apply.
+		sess.raw_flags = flags
+		_build_raw_termios(&sess.orig_tios[0], &sess.raw_tios[0], flags)
+		return sys.ioctl(sess.fd_in, TCSETS, &sess.raw_tios[0])
+	end
+
+	// 1. Save exact original termios; reject non-TTY before touching any state or handlers.
+	for i in 0 ..< 64 do
+		sess.orig_tios[i] = 0
+	end
+	local rc = sys.ioctl(sess.fd_in, TCGETS, &sess.orig_tios[0])
+	if rc < 0 then
+		return ERR_NOT_TTY
+	end
+
+	sess.raw_flags = flags
+	_build_raw_termios(&sess.orig_tios[0], &sess.raw_tios[0], flags)
+
+	// 2. Create non-blocking close-on-exec self-pipe for poll loops.
+	local pfds: [2]i32
+	pfds[0] = -1
+	pfds[1] = -1
+	rc = sys.pipe2(&pfds[0], O_NONBLOCK | O_CLOEXEC)
+	if rc < 0 then
+		return rc
+	end
+	sess.pipe_r = pfds[0]
+	sess.pipe_w = pfds[1]
+	sess.installed = sess.installed | FLAG_SIG_PIPE
+	sys.take_event_bits()
+	sys.set_notify_fd(sess.pipe_w)
+
+	// 3. Install SIGWINCH, SIGTSTP, SIGCONT handlers, saving exact prior actions.
+	rc = sys.sigaction_install(SIGWINCH, &sess.prev_sigwinch[0])
+	if rc < 0 then
+		restore(sess)
+		return rc
+	end
+	sess.installed = sess.installed | FLAG_SIGWINCH
+
+	rc = sys.sigaction_install(SIGTSTP, &sess.prev_sigtstp[0])
+	if rc < 0 then
+		restore(sess)
+		return rc
+	end
+	sess.installed = sess.installed | FLAG_SIGTSTP
+
+	rc = sys.sigaction_install(SIGCONT, &sess.prev_sigcont[0])
+	if rc < 0 then
+		restore(sess)
+		return rc
+	end
+	sess.installed = sess.installed | FLAG_SIGCONT
+
+	// 4. Enter raw mode via TCSETS; roll back everything on failure.
+	rc = sys.ioctl(sess.fd_in, TCSETS, &sess.raw_tios[0])
+	if rc < 0 then
+		restore(sess)
+		return rc
+	end
+	sess.installed = sess.installed | FLAG_RAW_ACTIVE
+
+	return OK
+end
+
+export function is_raw(sess: *const Session): bool
+	if sess == nil then
+		return false
+	end
+	return (sess.installed & FLAG_RAW_ACTIVE) ~= 0
+end
+
+export function size(sess: *const Session, out: *Size): i64
+	if sess == nil or out == nil then
+		return ERR_INVALID
+	end
+	local rc = get_size(sess.fd_out, out)
+	if rc < 0 and sess.fd_in ~= sess.fd_out then
+		rc = get_size(sess.fd_in, out)
+	end
+	return rc
+end
+
+export function signal_fd(sess: *const Session): i32
+	if sess == nil then
+		return -1
+	end
+	if (sess.installed & FLAG_SIG_PIPE) == 0 then
+		return -1
+	end
+	return sess.pipe_r
+end
+
+export function take_events(sess: *Session): u32
+	if sess == nil then
+		return 0
+	end
+	if sys.is_supported() == 0 then
+		return 0
+	end
+	if (sess.installed & FLAG_SIG_PIPE) ~= 0 and sess.pipe_r >= 0 then
+		local drain: [64]u8
+		while true do
+			local n = sys.read_fd(sess.pipe_r, &drain[0], 64)
+			if n <= 0 then
+				break
+			end
+		end
+	end
+	return sys.take_event_bits()
+end
+
+export function suspend(sess: *Session): i64
+	if sess == nil then
+		return ERR_INVALID
+	end
+	if sys.is_supported() == 0 then
+		return ERR_UNSUPPORTED
+	end
+	if sess.installed == 0 then
+		return OK
+	end
+
+	// Restore original terminal settings while stopped.
+	if (sess.installed & FLAG_RAW_ACTIVE) ~= 0 then
+		sys.ioctl(sess.fd_in, TCSETS, &sess.orig_tios[0])
+	end
+
+	// Reset SIGTSTP to default so raising it actually stops the process.
+	if (sess.installed & FLAG_SIGTSTP) ~= 0 then
+		sys.sigaction_default(SIGTSTP)
+	end
+
+	local rc = sys.unblock_and_raise(SIGTSTP)
+
+	// Process resumed (e.g. via SIGCONT): re-install SIGTSTP handler and re-enter raw mode.
+	if (sess.installed & FLAG_SIGTSTP) ~= 0 then
+		local unused_old: [32]u8
+		sys.sigaction_install(SIGTSTP, &unused_old[0])
+	end
+
+	if (sess.installed & FLAG_RAW_ACTIVE) ~= 0 then
+		local rc2 = sys.ioctl(sess.fd_in, TCSETS, &sess.raw_tios[0])
+		if rc >= 0 and rc2 < 0 then
+			rc = rc2
+		end
+	end
+
+	sys.or_event_bits(EVENT_RESUME)
+	return rc
+end
+
+export function resume(sess: *Session): i64
+	if sess == nil then
+		return ERR_INVALID
+	end
+	if sys.is_supported() == 0 then
+		return ERR_UNSUPPORTED
+	end
+	if (sess.installed & FLAG_RAW_ACTIVE) == 0 then
+		return OK
+	end
+	return sys.ioctl(sess.fd_in, TCSETS, &sess.raw_tios[0])
+end
+
+export function read(sess: *const Session, buf: *u8, cap: usize): isize
+	if sess == nil or (buf == nil and cap > 0) then
+		return ERR_INVALID as isize
+	end
+	if sys.is_supported() == 0 then
+		return ERR_UNSUPPORTED as isize
+	end
+	return sys.read_fd(sess.fd_in, buf, cap)
+end
+
+export function write(sess: *const Session, buf: *const u8, len: usize): isize
+	if sess == nil or (buf == nil and len > 0) then
+		return ERR_INVALID as isize
+	end
+	if sys.is_supported() == 0 then
+		return ERR_UNSUPPORTED as isize
+	end
+	return sys.write_fd(sess.fd_out, buf, len)
+end
+
+end
