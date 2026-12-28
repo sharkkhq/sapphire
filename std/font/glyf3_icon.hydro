@@ -50,17 +50,17 @@ region text
 	function metadata(pack: *packs.Pack, icon: *const Icon, rules: bool)
 		local w: writer.Writer
 		packs.begin_payload(pack, &w)
-		local family: meta.Name = { data = "Icon", length = 4, ..0 }
-		local style: meta.Name = { data = "regular", length = 7, ..0 }
-		local mapped: meta.Name = { data = "icon", length = 4, ..0 }
-		local glyph: meta.Name = { data = "part", length = 4, ..0 }
+		local family: meta.Name = { data = "Icon", length = 4, ordinal = 0 }
+		local style: meta.Name = { data = "regular", length = 7, ordinal = 0 }
+		local mapped: meta.Name = { data = "icon", length = 4, ordinal = 0 }
+		local glyph: meta.Name = { data = "part", length = 4, ordinal = 0 }
 		meta.begin(&w)
 		meta.name(&w, &mapped)
 		writer.text(&w, ":{\"layers\":[")
 		local i: u32 = 0
 		while i < icon.count do
 			local part = &icon.parts[i]
-			local ink: meta.Name = { data = part.ink, length = part.length, ..0 }
+			local ink: meta.Name = { data = part.ink, length = part.length, ordinal = 0 }
 			if i > 0 then writer.put_byte(&w, 44) end
 			glyph.ordinal = i + 1
 			meta.layer(&w, &glyph, &ink, part.x, part.y, part.opacity)

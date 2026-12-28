@@ -4,14 +4,12 @@ cd "$(dirname "$0")/.."
 source tests/test_common.sh
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-"${HYDRO:-./hydro}" compile --reproducible tools/glyf/cli.hydro -o "$TMP/cli.asm"
-sed 's|cli\.hydro|./cli.asm|' tools/glyf/main.asm > "$TMP/main.asm"
 python3 -m tools.glyf build examples/glyf/signal.glyft -o "$TMP/signal.glyf"
 printf '<svg><path fill="url(#paint)" d="M0 0L5 5Z"/></svg>' > "$TMP/bad.svg"
 printf '<svg viewBox="0 0 20 20"><g transform="translate(1 2)"><polygon fill="#abcdef" opacity="0.5" points="0,0 2,4 6,0"/></g><rect width="1" height="2"/></svg>' > "$TMP/shapes.svg"
 printf '<svg viewBox="2 3 50 40"><g transform="translate(5 -1)"><path transform="translate(-8 4)" fill="#10203080" opacity="0.75" fill-rule="evenodd" d="M2 4h6v7M1 3Q2 4 5 6C1 2 3 4 5 6z"/><rect width="3" height="4"/></g><polygon points="1,2 3,4 5,6" fill="currentColor"/></svg>' > "$TMP/nested.svg"
 printf '<svg><rect width="1.00001" height="1"/></svg>' > "$TMP/fraction.svg"
-for module in std/vex/{geometry,filled}.asm std/font/glyf3_{meta,pack,source,vex}.asm; do
+for module in std/vex/{geometry,filled}.hydro std/font/glyf3_{meta,pack,source,vex}.hydro; do
 	sapphire_zero_import "${SAPPHIRE:-./sapphire}" "$module" "$TMP"
 	sapphire_six_abi_check "${SAPPHIRE:-./sapphire}" "$module" --lint
 done
@@ -23,7 +21,7 @@ done
 printf 'vex 1\r\ncanvas 32 32\r\n// comment\r\nopacity 0.500000\r\npolygon -1.0 1 3 4 5 6 // end\r\n' > "$TMP/decimal.vex"
 printf 'vex 1\ncanvas 32 32\nrect 0.000001 0 1 1\n' > "$TMP/fraction.vex"
 for target in sysv_x64 aapcs64; do
-	"${SAPPHIRE:-./sapphire}" build --prune --target "$target" "$TMP/main.asm" -o "$TMP/$target"
+	"${SAPPHIRE:-./sapphire}" build --prune --target "$target" tools/glyf/main.asm -o "$TMP/$target"
 	chmod +x "$TMP/$target"
 	runner=run_x64
 	if [[ $target == aapcs64 ]]; then runner=run_a64; fi
