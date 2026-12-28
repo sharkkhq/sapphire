@@ -44,6 +44,10 @@ bash tests/test_defogger_ct.sh ct-4  # omit ct-4 to run every case and section
 
 GitHub caches pacman package downloads by container image, package set, and week. Gitea installs directly. Each run verifies packages and rebuilds the compiler and test binaries. The release workflow is independent of the test matrix.
 
+## Release Qualification
+
+`python3 tools/qualify.py --output qualification.json` qualifies a candidate offline from a clean clone: seed digests, the three-ABI Stage-1 == Stage-2 bootstrap, the `sapphire-noverify` path, `make check-hydro-sources`, the Milestone 8 offline test, `make check`, `make check-full` and the six-ABI corpus. Stage external fixtures first with `python3 tools/qualify_fixtures.py stage`. `tools/run_suites.py --report <json>` (or `SAPPHIRE_SUITE_REPORT`) writes the per-suite evidence it consumes. See [qualification.md](qualification.md).
+
 ---
 
 ## Tier Design & Rationale

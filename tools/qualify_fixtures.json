@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "unown-solver",
+      "kind": "git",
+      "required": true,
+      "description": "Pinned external Unown solver used as the independent proof backend",
+      "url": "https://github.com/sharkkhq/unown.git",
+      "commit": "de40a0d37b9beeccd9dfcd63885129ec1526abd3",
+      "tree": "df0c02fa5805fdde5f6f1909209fc8a91f0ceb86",
+      "content_sha256": "9dd8f8160800f3a7c1e37ccd329eb4fb8317b799e734ae4c9f102c0280c72ce2",
+      "build": {
+        "commands": [
+          ["make", "hydro"],
+          ["make", "-C", "{fixture}", "build", "SAPPHIRE={source}/sapphire", "HYDRO={source}/hydro"]
+        ],
+        "artifact": "build/unown",
+        "env": "UNOWN"
+      },
+      "suites": ["test-fv-crypto-protocol-smt", "defogger/test_m5_m6_m7_evolution", "defogger/test_cli_wb_v2"]
+    },
+    {
+      "id": "font-noto-sans-mono",
+      "kind": "file",
+      "path": "/usr/share/fonts/noto/NotoSansMono-Regular.ttf",
+      "sha256": "65b5e2b2c4a1fba9ae8be1f026cb35b03dcb8886d9b2a4147054fde12f7e767d",
+      "suites": ["defogger/test_gui"]
+    },
+    {
+      "id": "font-dejavu-sans",
+      "kind": "file",
+      "path": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+      "sha256": null,
+      "suites": ["test-std-sfnt"]
+    },
+    {
+      "id": "font-adwaita-sans",
+      "kind": "file",
+      "path": "/usr/share/fonts/Adwaita/AdwaitaSans-Regular.ttf",
+      "sha256": "8381c33b9a44f066f2b99dba3d416a2342891e28c956a35dfd8d16ee2987e6d4",
+      "suites": ["test-std-sfnt"]
+    },
+    {
+      "id": "font-liberation-sans",
+      "kind": "file",
+      "path": "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+      "sha256": null,
+      "suites": ["test-std-sfnt"]
+    },
+    {
+      "id": "font-noto-sans-cjk",
+      "kind": "file",
+      "path": "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+      "sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+      "suites": ["test-std-sfnt"]
+    },
+    {
+      "id": "font-noto-serif-cjk",
+      "kind": "file",
+      "path": "/usr/share/fonts/noto-cjk/NotoSerifCJK-Regular.ttc",
+      "sha256": "5d9c31a059600193c9d7968a998bde886ccdc77e934006ad243b41794c496a7d",
+      "suites": ["test-std-sfnt"]
+    },
+    {
+      "id": "tzif-new-york",
+      "kind": "file",
+      "path": "/usr/share/zoneinfo/America/New_York",
+      "sha256": "e9ed07d7bee0c76a9d442d091ef1f01668fee7c4f26014c0a868b19fe6c18a95",
+      "suites": ["test-std-immix-tzif"]
+    },
+    {
+      "id": "tzif-tokyo",
+      "kind": "file",
+      "path": "/usr/share/zoneinfo/Asia/Tokyo",
+      "sha256": "a02b9e66044dc5c35c5f76467627fdcba4aee1cc958606b85c777095cad82ceb",
+      "suites": ["test-std-immix-tzif"]
+    },
+    {
+      "id": "tzif-utc",
+      "kind": "file",
+      "path": "/usr/share/zoneinfo/UTC",
+      "sha256": "8b85846791ab2c8a5463c83a5be3c043e2570d7448434d41398969ed47e3e6f2",
+      "suites": ["test-std-immix-tzif"]
+    },
+    {
+      "id": "ca-bundle",
+      "kind": "file",
+      "path": "/etc/ssl/certs/ca-certificates.crt",
+      "sha256": "c64ccc462c38e5e2f387ad8f00026890b6390736093f36e12ba4b09eaa49d427",
+      "suites": ["test-std-net-ca-bundle"]
+    }
+  ]
+}

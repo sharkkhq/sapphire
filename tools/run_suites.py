@@ -4,21 +4,59 @@
 Runs independent test suites concurrently with Longest-Processing-Time-first
 ordering, captures per-suite logs under .cache/test_logs/<tier>_<ts>/, and
 prints a compact summary table with per-suite wall times and log paths.
+
+``--report PATH`` (or ``SAPPHIRE_SUITE_REPORT``) also writes a machine-readable
+result for ``tools/qualify.py``. ``--list --json`` exports the registry, the
+milestone exit-criteria map and hardware capability markers.
 """
 
 from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
+import json
 import os
+import re
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
+REPORT_SCHEMA = "sapphire-suite-report/1"
+
+# Executable exit criteria for milestones 1-8. Every suite must be registered
+# in a qualification tier and pass there; tools/qualify.py fails if one is
+# missing from a report, not only when it exits nonzero.
+MILESTONE_SUITES: Dict[int, Tuple[str, ...]] = {
+    1: ("test-mixed-hydro", "test-hydro", "test-serve-project"),
+    2: ("test-milestone2-direct-lower", "test-milestone6-migration", "test-glyf-cli"),
+    3: ("test-milestone3-ir-alloc", "test-milestone3-lang", "test-std-writer", "test-std-arena"),
+    4: ("test-milestone4-hydro-verify", "test-prove", "test-unown-snapshot"),
+    5: ("test-milestone5-cache",),
+    6: ("test-milestone6-migration", "test-std", "check-hydro-sources"),
+    7: ("test-selfhost", "test-exe-seams", "test-difftest", "m7-inventory", "test-milestone7-selfhost"),
+    8: ("test-m8-offline", "test-m8-machine", "test-m8-modules", "check-hydro-sources"),
+}
+
+# Hardware, emulators and host consumers. A suite whose scripts mention a
+# marker may lose coverage when the capability is absent; qualification names
+# those suites instead of counting their pass as full evidence.
+CAPABILITY_MARKERS: Dict[str, Tuple[str, ...]] = {
+    "amd-kfd": ("/dev/kfd",),
+    "drm-render": ("/dev/dri",),
+    "offscreen-compositor": ("offscreen ",),
+    "qemu-system": ("qemu-system",),
+    "qemu-user-aarch64": ("qemu-aarch64",),
+    "i386-runtime": ("gcc -m32",),
+    "wine-pe32": ("wine",),
+}
+
+_SKIP_LINE = re.compile(r"\bSKIP(?:PED|PING)?\b|^\s*\[?(?i:skip(?:ped|ping)?)\b")
+_SCRIPT_REF = re.compile(r"((?:tests|tools)/[\w/.-]+\.(?:sh|py))")
 
 
 @dataclass(frozen=True)
@@ -497,6 +535,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-direct-loop-liveness", "bash tests/test_direct_lower_loop_liveness.sh", 1.0),
         Suite("test-m8-modules", "bash tests/test_m8_modules.sh", 2.0),
         Suite("test-m8-offline", "bash tests/test_milestone8_offline.sh", 5.0),
+        Suite("test-qualify", "python3 tests/test_qualify.py", 1.0),
         Suite("test-audit-m1", "bash tests/test_audit_m1.sh", 1.0),
         Suite("test-audit-m2", "bash tests/test_audit_m2.sh", 1.0),
         Suite("test-audit-m3", "bash tests/test_audit_m3.sh", 1.0),
@@ -571,6 +610,8 @@ def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
     safe = suite.name.replace("/", "_")
     log_path = log_dir / f"{safe}.log"
     env = os.environ.copy()
+    # Only the top-level runner owns the report; nested runners must not overwrite it.
+    env.pop("SAPPHIRE_SUITE_REPORT", None)
     if suite.env:
         env.update(suite.env)
     t0 = time.monotonic()
@@ -586,11 +627,116 @@ def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
     return suite, p.returncode, dt, log_path
 
 
+def suite_capabilities(suite: Suite, root: Path = ROOT) -> List[str]:
+    text = suite.cmd
+    for ref in sorted(set(_SCRIPT_REF.findall(suite.cmd))):
+        path = root / ref
+        if path.is_file():
+            text += path.read_text(encoding="utf-8", errors="replace")
+    return [cap for cap, marks in CAPABILITY_MARKERS.items() if any(m in text for m in marks)]
+
+
+def harvest_skips(log_path: Path, limit: int = 40) -> List[str]:
+    if not log_path.is_file():
+        return []
+    lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    return [line.strip()[:240] for line in lines if _SKIP_LINE.search(line)][:limit]
+
+
+def _sha256(path: Path) -> Optional[str]:
+    if not path.is_file():
+        return None
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def registry(tiers: List[str], sapphire: str, defogger_bin: str, difftest_jobs: int) -> dict:
+    out: Dict[str, object] = {"schema": "sapphire-suite-registry/1", "tiers": {}}
+    for tier in tiers:
+        out["tiers"][tier] = [
+            {
+                "name": s.name,
+                "cmd": s.cmd,
+                "est_s": s.est_s,
+                "quiet_tail": s.quiet_tail,
+                "capabilities": suite_capabilities(s),
+            }
+            for s in tier_suites(tier, sapphire, defogger_bin, difftest_jobs)
+        ]
+    out["milestones"] = {str(k): list(v) for k, v in MILESTONE_SUITES.items()}
+    out["capabilities"] = {k: list(v) for k, v in CAPABILITY_MARKERS.items()}
+    return out
+
+
+def tier_suites(tier: str, sapphire: str, defogger_bin: str, difftest_jobs: int, ci_group: Optional[str] = None) -> List[Suite]:
+    if tier == "check":
+        suites = _check_suites(difftest_jobs)
+        return _ci_suites(suites, ci_group) if ci_group else suites
+    if tier == "defogger":
+        return _defogger_suites(sapphire, defogger_bin, skip_qemu_rr=True)
+    if tier == "full":
+        return _full_suites(sapphire, defogger_bin, difftest_jobs)
+    raise ValueError(f"unknown tier {tier}")
+
+
+def write_report(
+    path: Path,
+    label: str,
+    tier: str,
+    ci_group: Optional[str],
+    jobs: int,
+    suites: List[Suite],
+    results: List[tuple],
+    wall: float,
+    complete: bool,
+) -> None:
+    by_name = {r[0].name: r for r in results}
+    rows = []
+    for suite in suites:
+        r = by_name.get(suite.name)
+        row = {"name": suite.name, "cmd": suite.cmd, "quiet_tail": suite.quiet_tail,
+               "capabilities": suite_capabilities(suite)}
+        if r is None:
+            row.update(outcome="missing", rc=None)
+        else:
+            _, rc, dt, log_path = r
+            row.update(
+                outcome="pass" if rc == 0 else "fail",
+                rc=rc,
+                duration_s=round(dt, 3),
+                log=str(log_path),
+                log_sha256=_sha256(log_path),
+                skips=harvest_skips(log_path),
+            )
+        rows.append(row)
+    report = {
+        "schema": REPORT_SCHEMA,
+        "label": label,
+        "tier": tier,
+        "ci_group": ci_group,
+        "jobs": jobs,
+        "root": str(ROOT),
+        "complete": complete,
+        "wall_s": round(wall, 3),
+        "expected": [s.name for s in suites],
+        "results": rows,
+        "passed": sum(1 for r in rows if r["outcome"] == "pass"),
+        "failed": sum(1 for r in rows if r["outcome"] == "fail"),
+        "missing": [r["name"] for r in rows if r["outcome"] == "missing"],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(report, indent=2) + "\n")
+    tmp.replace(path)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Sapphire parallel tiered test suite runner")
     ap.add_argument("--tier", choices=["check", "full", "defogger"], help="Test tier to run")
     ap.add_argument("--ci-group", choices=CI_GROUPS, help="Run one parallel CI group of --tier check")
     ap.add_argument("--list", action="store_true", help="List suites for the selected tier (or all tiers) and exit")
+    ap.add_argument("--json", action="store_true", help="With --list, print the registry as JSON")
+    ap.add_argument("--report", type=Path, default=os.environ.get("SAPPHIRE_SUITE_REPORT") or None,
+                    help="Write a machine-readable result (default: $SAPPHIRE_SUITE_REPORT)")
     ap.add_argument("-j", "--jobs", type=int, default=0, help="Concurrent suite workers (default: min(cpu/2, 16))")
     ap.add_argument("--sapphire", type=str, default="./sapphire")
     ap.add_argument("--defogger", type=str, default=str(ROOT / "defogger"))
@@ -603,23 +749,20 @@ def main() -> int:
     difftest_jobs = max(2, min(cpus // 4, 8))
 
     def _tier_suites(tier: str) -> List[Suite]:
-        if tier == "check":
-            suites = _check_suites(difftest_jobs)
-            if args.ci_group:
-                suites = _ci_suites(suites, args.ci_group)
-                if not suites:
-                    ap.error(f"empty CI group: {args.ci_group}")
-            return suites
-        if tier == "defogger":
-            return _defogger_suites(args.sapphire, args.defogger, skip_qemu_rr=True)
-        return _full_suites(args.sapphire, args.defogger, difftest_jobs)
+        suites = tier_suites(tier, args.sapphire, args.defogger, difftest_jobs, args.ci_group)
+        if not suites:
+            ap.error(f"empty CI group: {args.ci_group}")
+        return suites
 
     if args.list:
         tiers = [args.tier] if args.tier else ["check", "full", "defogger"]
+        if args.json:
+            print(json.dumps(registry(tiers, args.sapphire, args.defogger, difftest_jobs), indent=2))
+            return 0
         for tier in tiers:
-            tier_suites = _tier_suites(tier)
-            print(f"=== {tier} ({len(tier_suites)} suites) ===")
-            for suite in sorted(tier_suites, key=lambda s: s.est_s, reverse=True):
+            listed = _tier_suites(tier)
+            print(f"=== {tier} ({len(listed)} suites) ===")
+            for suite in sorted(listed, key=lambda s: s.est_s, reverse=True):
                 print(f"  {suite.est_s:5.1f}s  {suite.name:28s}  {suite.cmd}")
         return 0
 
@@ -658,10 +801,17 @@ def main() -> int:
                 rel_log = log_path.relative_to(ROOT)
                 print(f"  {tag:12s} {dt:6.2f}s  {suite.name:28s}  {rel_log}", flush=True)
 
-    _run_batch(main_suites, jobs)
-    if tail_suites:
-        print(f"--- quiet tail ({len(tail_suites)} latency/timing-sensitive suites, jobs=2) ---", flush=True)
-        _run_batch(tail_suites, min(2, len(tail_suites)))
+    complete = False
+    try:
+        _run_batch(main_suites, jobs)
+        if tail_suites:
+            print(f"--- quiet tail ({len(tail_suites)} latency/timing-sensitive suites, jobs=2) ---", flush=True)
+            _run_batch(tail_suites, min(2, len(tail_suites)))
+        complete = True
+    finally:
+        if args.report:
+            write_report(Path(args.report).resolve(), label, args.tier, args.ci_group, jobs, suites,
+                         results, time.monotonic() - t_all, complete)
 
     wall = time.monotonic() - t_all
     failed = [r for r in results if r[1] != 0]

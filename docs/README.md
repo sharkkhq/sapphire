@@ -21,6 +21,7 @@ Documents under `docs/`, grouped by topic. For library APIs, see [`../std/README
 - [formal-verification.md](formal-verification.md) — `sapphire prove` contracts, inline proofs, BMC, and cross-arch equivalence
 - [fuzzing.md](fuzzing.md) — Pure-assembly fuzzer (`tools/sapphire_fuzz/`), targets, and CLI
 - [testing.md](testing.md) — Testing and proving loop, suites, and test runner
+- [qualification.md](qualification.md) — Offline release qualification entry point, fixtures and report
 - [release-packaging.md](release-packaging.md) — Six-archive packaging, independent clean verification and provenance
 
 ## Standard Library & Formats
