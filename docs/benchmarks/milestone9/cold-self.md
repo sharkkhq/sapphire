@@ -27,6 +27,14 @@ Only 36 distinct contents (875,179 bytes) among 5,683,856 bytes processed. One o
 
 `sys.mmap_anon` received 3,396 requests for 976,333,008 bytes, including backing for 438 Hydro requests (245,879,232 bytes before rounding). Peak child RSS was 372,120 KiB. Neither this difference nor the generic cache-miss count identifies an allocation leak or a specific locality problem.
 
+## Parallel Hydro planning
+
+With explicit `-j N` (`N > 1`), the direct frontend can distribute function bodies within a module before emitting statements. Each fork inherits the completed frontend and has private mutable IR, slot scratch, verification and register allocation state. The parent consumes only the allocation summary, slot homes and optional spill name. It still owns contract and symbol insertion, fragment reuse, diagnostics, statement emission and cost publication. A worker failure or unavailable lane leaves the original function for serial planning at its declaration. Target matrices do not nest pools.
+
+`--cache-report` distinguishes `parallel_lowered_fns` (plans actually consumed, excluding cache hits and serial fallback) from `workers_used` (peak workers, including encoding). A nonzero worker count alone does not demonstrate parallel lowering. `SAPPHIRE_SCHED_REVERSE=1` reverses dispatch and bypasses the work threshold for differential testing, not timing.
+
+The normal threshold is 4,096 units per module, one per body plus one per top-level statement in it. This is a scheduling heuristic, not a source limit. The self-build has many small modules: even the largest measured batch scored only 645. Launching a pool per small module cost substantially more than it saved. The normal self-build therefore still plans serially. After consuming worker plans the parent skips a second pool for final encoding, retaining spans for fragment publication.
+
 ## Worker reuse with explicit `-j`
 
 A scheduling batch now forks at most one process per worker, not one per function or target. Each worker walks every Nth job in weighted dispatch order, returning one framed result per job. The parent drains one round at a time and publishes by source index. Failed matrix assemblies are replayed serially in target order for stderr. `workers_used` records the peak number of function workers launched in a batch, not a count of functions.

@@ -32,8 +32,9 @@ struct DirectRollbackSnap, layout=c
 	encoded: u64
 	rebuilt: u64
 	reused: u64
+	parallel_lowered: u64
 end
-assert DirectRollbackSnap.SIZE == 200
+assert DirectRollbackSnap.SIZE == 208
 
 struct DirectString, layout=c
 	next: u64
@@ -43,7 +44,7 @@ struct DirectString, layout=c
 end
 assert DirectString.SIZE == 32
 
-// Shared lowering context passed across direct_lower/direct_stmt/direct_expr/direct_shader (120 bytes)
+// Shared lowering context passed across direct_lower/direct_stmt/direct_expr/direct_shader (128 bytes)
 struct DirectCtx, layout=c
 	ir_scratch: u64 // IrFunc storage reused after record_plan copies the function summary
 	hydro_state: u64 // Hydro defs.State*
@@ -60,8 +61,22 @@ struct DirectCtx, layout=c
 	cond_buf:    u64 // persistent CondFrame[64] buffer for top-level asm [=[ ... ]=]
 	cond_len:    u64 // persistent conditional stack depth
 	cond_skip:   u64 // persistent inactive skip depth
+	plans:       u64 // Plans* from plan_functions, or 0
 end
-assert DirectCtx.SIZE == 120
+assert DirectCtx.SIZE == 128
+
+// Function bodies planned by isolated workers, in declaration traversal order.
+// lower_func consumes entries monotonically and replays successful blobs.
+struct Plans, layout=c
+	context: ptr
+	nodes: ptr
+	count: u64
+	capacity: u64
+	cursor: u64
+	codes: ptr
+	buffers: ptr
+	lengths: ptr
+end
 
 contract take_snapshot
 	inputs    abi.arg0, state
@@ -276,34 +291,32 @@ _new_plan:
 		ret
 	end
 
-contract record_plan
-	inputs abi.arg0, abi.arg1, state
-	outputs none
+// Finish graph-dependent work before emission. Only the selected spill's
+// metadata and slot homes outlive the worker-local IR.
+contract summarize_plan
+	inputs abi.arg0, state
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
 align 4
-record_plan:
+summarize_plan:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0, other @ abi.t1
-		let f @ abi.s0, graph @ abi.s1, plan @ abi.s2, cost @ abi.s3, name @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, graph @ abi.s1, plan @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			f = a0
-			name = a1
 			graph = mem64[f + direct_expr.Function.ir]
 			plan = mem64[f + direct_expr.Function.plan]
 			tmp = mem32[graph + ir_builder.IrFunc.flags]
 			tmp &= ir_builder.IRFF_ALLOCATED
+			mem64[f + direct_expr.Function.allocated] = tmp
 			if tmp == 0 then
 				a0 = graph
 				a1 = plan
 				invoke _live_peaks
-				tmp = mem64[f + direct_expr.Function.spills]
-				mem32[plan + ir_builder.IrRegPlan.spill_count] = tmp
 			end
 			tmp = mem32[plan + ir_builder.IrRegPlan.spill_reason]
 			if tmp == ir_builder.IrSpillReason.NONE then
-				tmp = mem32[plan + ir_builder.IrRegPlan.spill_count]
 				a1 = mem64[f + direct_expr.Function.spill_index]
 				if a1 >=s 0 then
 					mem32[plan + ir_builder.IrRegPlan.spill_val_id] = a1
@@ -314,10 +327,58 @@ record_plan:
 					mem64[plan + ir_builder.IrRegPlan.spill_name] = other
 					other = mem32[a1 + ir_builder.IrVal.origin_idx]
 					mem32[plan + ir_builder.IrRegPlan.spill_origin_idx] = other
+					other = mem32[a1 + ir_builder.IrVal.flags]
+					mem64[f + direct_expr.Function.spill_flags] = other
+				end
+			end
+			tmp = mem32[plan + ir_builder.IrRegPlan.spill_origin_idx]
+			other = mem32[graph + ir_builder.IrFunc.origin_len]
+			if tmp <u other then
+				tmp <<= 5
+				other = mem64[graph + ir_builder.IrFunc.origins]
+				tmp += other
+				other = mem64[tmp + ir_builder.IrOrigin.file]
+				mem64[f + direct_expr.Function.spill_file] = other
+				other = mem64[tmp + ir_builder.IrOrigin.line]
+				mem64[f + direct_expr.Function.spill_line] = other
+			else
+				tmp = 0
+				mem64[f + direct_expr.Function.spill_file] = tmp
+				mem64[f + direct_expr.Function.spill_line] = tmp
+			end
+		end
+		ret
+	end
+
+contract record_plan
+	inputs abi.arg0, abi.arg1, state
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+record_plan:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, plan @ abi.s2, cost @ abi.s3, name @ abi.s4
+		frame save abi.lr, abi.s0, abi.s2, abi.s3, abi.s4, align 16
+			f = a0
+			name = a1
+			plan = mem64[f + direct_expr.Function.plan]
+			tmp = mem64[f + direct_expr.Function.allocated]
+			if tmp == 0 then
+				tmp = mem64[f + direct_expr.Function.spills]
+				mem32[plan + ir_builder.IrRegPlan.spill_count] = tmp
+			end
+			tmp = mem32[plan + ir_builder.IrRegPlan.spill_reason]
+			if tmp == ir_builder.IrSpillReason.NONE then
+				tmp = mem32[plan + ir_builder.IrRegPlan.spill_count]
+				a1 = mem64[f + direct_expr.Function.spill_index]
+				if a1 >=s 0 then
 					addr.near @other, _slot_op
 					mem64[plan + ir_builder.IrRegPlan.spill_op] = other
 					a2 = ir_builder.IrSpillReason.LIVE_PRESSURE
-					other = mem32[a1 + ir_builder.IrVal.flags]
+					other = mem64[f + direct_expr.Function.spill_flags]
 					other &= ir_builder.IRVF_ADDR_TAKEN
 					if other ~= 0 then
 						a2 = ir_builder.IrSpillReason.ADDRESS_TAKEN
@@ -344,7 +405,8 @@ record_plan:
 			invoke _new_plan
 			cost = r0
 			mem64[cost + ir_builder.IrPlannedCost.sym_name] = name
-			tmp = mem64[graph + ir_builder.IrFunc.mod_idx]
+			tmp = mem64[f + direct_expr.Function.context]
+			tmp = mem64[tmp + DirectCtx.mod_idx]
 			mem64[cost + ir_builder.IrPlannedCost.mod_idx] = tmp
 			tmp = mem32[plan + ir_builder.IrRegPlan.frame_bytes]
 			mem64[cost + ir_builder.IrPlannedCost.planned_stack] = tmp
@@ -380,17 +442,10 @@ record_plan:
 				mem64[cost + ir_builder.IrPlannedCost.spill_val_name] = tmp
 				tmp = mem64[plan + ir_builder.IrRegPlan.spill_op]
 				mem64[cost + ir_builder.IrPlannedCost.spill_op] = tmp
-				tmp = mem32[plan + ir_builder.IrRegPlan.spill_origin_idx]
-				other = mem32[graph + ir_builder.IrFunc.origin_len]
-				if tmp <u other then
-					tmp <<= 5
-					other = mem64[graph + ir_builder.IrFunc.origins]
-					tmp += other
-					other = mem64[tmp + ir_builder.IrOrigin.file]
-					mem64[cost + ir_builder.IrPlannedCost.spill_file] = other
-					other = mem64[tmp + ir_builder.IrOrigin.line]
-					mem32[cost + ir_builder.IrPlannedCost.spill_line] = other
-				end
+				tmp = mem64[f + direct_expr.Function.spill_file]
+				mem64[cost + ir_builder.IrPlannedCost.spill_file] = tmp
+				tmp = mem64[f + direct_expr.Function.spill_line]
+				mem32[cost + ir_builder.IrPlannedCost.spill_line] = tmp
 			end
 		end
 		ret
@@ -448,6 +503,8 @@ take_snapshot:
 		mem64[snap + DirectRollbackSnap.misses] = t0
 		t0 = mem64[state + sapphire.ST_CACHE_LOWERED_FNS]
 		mem64[snap + DirectRollbackSnap.lowered] = t0
+		t0 = mem64[state + sapphire.ST_PARALLEL_LOWERED_FNS]
+		mem64[snap + DirectRollbackSnap.parallel_lowered] = t0
 		t0 = mem64[state + sapphire.ST_CACHE_ENCODED_FNS]
 		mem64[snap + DirectRollbackSnap.encoded] = t0
 		t0 = mem64[state + sapphire.ST_CACHE_REBUILT_FNS]
@@ -515,6 +572,8 @@ rollback_snapshot:
 			mem64[state + sapphire.ST_CACHE_FRAG_MISSES] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.lowered]
 			mem64[state + sapphire.ST_CACHE_LOWERED_FNS] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.parallel_lowered]
+			mem64[state + sapphire.ST_PARALLEL_LOWERED_FNS] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.encoded]
 			mem64[state + sapphire.ST_CACHE_ENCODED_FNS] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.rebuilt]
@@ -913,6 +972,7 @@ lower_hydro_module:
 			mem64[stack + frame.ctx + DirectCtx.cond_buf] = t0
 			mem64[stack + frame.ctx + DirectCtx.cond_len] = t0
 			mem64[stack + frame.ctx + DirectCtx.cond_skip] = t0
+			mem64[stack + frame.ctx + DirectCtx.plans] = t0
 			t0 = -1
 			mem64[stack + frame.ctx + DirectCtx.scope_id] = t0
 			mem64[stack + frame.ctx + DirectCtx.cur_ct_idx] = t0
@@ -945,6 +1005,8 @@ lower_hydro_module:
 			if r0 == 0 then
 				goto .rollback
 			end
+			addr_stack @a0, frame.ctx
+			invoke plan_functions
 			addr_stack @a0, frame.ctx
 			invoke lower_declarations
 			if r0 == 0 then
@@ -2109,8 +2171,12 @@ schedule_functions:
 			if a1 <=u 1 then
 				goto .done
 			end
-			// Failed jobs are re-emitted by the parent at their source position.
-			// This also covers synchronous execution after pipe/fork failure.
+			// A second fork batch for final encoding costs more than it saves
+			// after parallel planning. Keep the spans for fragment publication.
+			t0 = mem64[state + sapphire.ST_PARALLEL_LOWERED_FNS]
+			if t0 ~= 0 then
+				goto .done
+			end
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			mem64[stack + frame.errors] = t0
 			t0 = mem64[state + sapphire.ST_DIAG_QUIET]
@@ -2151,6 +2217,176 @@ schedule_functions:
 			end
 			.done:
 			r0 = spans
+		end
+		ret
+	end
+
+contract _collect_functions
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// _collect_functions(arg0=DirectCtx*, arg1=declaration root, arg2=Plans*)
+// Mirrors lower_declarations nesting. Bodies skipped there leave unused plans.
+_collect_functions:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, plans @ abi.s1, node @ abi.s2, item @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ctx = a0
+			plans = a2
+			invoke hydro_node
+			node = mem32[r0 + defs.AstNode.a]
+			t0 = mem32[r0 + defs.AstNode.kind]
+			if t0 == defs.NK_CONST_IF then
+				t0 = mem64[r0 + defs.AstNode.val]
+				if t0 == 1 then
+					node = mem32[r0 + defs.AstNode.b]
+				elseif t0 == 2 then
+					node = mem32[r0 + defs.AstNode.c]
+				else
+					node = 0
+				end
+			end
+			while node ~= 0 do
+				a0 = ctx
+				a1 = node
+				invoke hydro_node
+				item = r0
+				t0 = mem32[item + defs.AstNode.kind]
+				if t0 == defs.NK_FUNC_DECL then
+					t0 = mem32[item + defs.AstNode.c]
+					if t0 ~= 0 then
+						t0 = mem64[plans + Plans.count]
+						t1 = mem64[plans + Plans.capacity]
+						if t0 == t1 then
+							a0 = mem64[plans + Plans.nodes]
+							a1 = t0
+							a2 = 8
+							a3 = t0
+							a3 += 1
+							invoke _grow_arena_array
+							mem64[plans + Plans.nodes] = r0
+							mem64[plans + Plans.capacity] = r1
+							t0 = mem64[plans + Plans.count]
+						end
+						t1 = mem64[plans + Plans.nodes]
+						mem64[t1 + t0 * 8] = node
+						t0 += 1
+						mem64[plans + Plans.count] = t0
+					end
+				elseif t0 == defs.NK_REGION_DECL then
+					goto .nested
+				elseif t0 == defs.NK_NAMESPACE then
+					goto .nested
+				elseif t0 == defs.NK_CONST_IF then
+					.nested:
+					a0 = ctx
+					a1 = node
+					a2 = plans
+					invoke _collect_functions
+				end
+				node = mem32[item + defs.AstNode.next]
+			end
+		end
+		ret
+	end
+
+// Estimate launch cost in top-level statements plus one unit per function.
+PLAN_MIN_WORK = 4096
+
+contract plan_functions
+	inputs abi.arg0, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// plan_functions(arg0=DirectCtx*)
+// Workers build, verify and allocate each body from the same frontend state.
+// Failed or undispatched jobs are planned again by the parent in source order.
+plan_functions:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, plans @ abi.s1, count @ abi.s2, weights @ abi.s3, index @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(jobs: u64[5], quiet: u64, last: ptr, errors: u64), align 16
+			ctx = a0
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 == 0 then
+				goto .done
+			end
+			t0 = mem64[state + sapphire.ST_JOBS]
+			if t0 <=u 1 then
+				goto .done
+			end
+			a0 = Plans.SIZE
+			invoke sys.alloc
+			plans = r0
+			t0 = 0
+			t1 = 0
+			while t0 <u Plans.SIZE do
+				mem64[plans + t0] = t1
+				t0 += 8
+			end
+			mem64[plans + Plans.context] = ctx
+			a0 = ctx
+			a1 = mem64[ctx + DirectCtx.root_node]
+			a2 = plans
+			invoke _collect_functions
+			count = mem64[plans + Plans.count]
+			if count <u 2 then
+				goto .done
+			end
+			a0 = count
+			a0 <<= 5
+			invoke sys.alloc
+			weights = r0
+			t0 = count
+			t0 <<= 3
+			r0 += t0
+			mem64[plans + Plans.codes] = r0
+			mem64[stack + frame.jobs + parallel.Jobs.codes] = r0
+			r0 += t0
+			mem64[plans + Plans.buffers] = r0
+			mem64[stack + frame.jobs + parallel.Jobs.buffers] = r0
+			r0 += t0
+			mem64[plans + Plans.lengths] = r0
+			mem64[stack + frame.jobs + parallel.Jobs.lengths] = r0
+			index = 0
+			while index <u count do
+				t0 = mem64[plans + Plans.nodes]
+				a1 = mem64[t0 + index * 8]
+				a0 = ctx
+				invoke _estimate_fn_work
+				mem64[weights + index * 8] = r0
+				index += 1
+			end
+			t0 = mem64[state + sapphire.ST_ERR_COUNT]
+			mem64[stack + frame.errors] = t0
+			t0 = mem64[state + sapphire.ST_DIAG_QUIET]
+			mem64[stack + frame.quiet] = t0
+			t0 = mem64[state + sapphire.ST_LAST_ERR_MSG]
+			mem64[stack + frame.last] = t0
+			t0 = 1
+			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+			addr_stack @a3, frame.jobs
+			addr.near @t0, direct_stmt.plan_job
+			mem64[a3 + parallel.Jobs.worker] = t0
+			mem64[a3 + parallel.Jobs.context] = plans
+			a0 = count
+			a1 = mem64[state + sapphire.ST_JOBS]
+			a2 = mem64[state + sapphire.ST_CACHE_FLAGS]
+			a4 = weights
+			a5 = PLAN_MIN_WORK
+			invoke parallel.run_jobs_weighted
+			t0 = mem64[stack + frame.quiet]
+			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+			t0 = mem64[stack + frame.last]
+			mem64[state + sapphire.ST_LAST_ERR_MSG] = t0
+			t0 = mem64[stack + frame.errors]
+			mem64[state + sapphire.ST_ERR_COUNT] = t0
+			mem64[ctx + DirectCtx.plans] = plans
+			.done:
 		end
 		ret
 	end
@@ -2899,6 +3135,47 @@ lower_pin:
 		ret
 	end
 
+contract contract_clobbers
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// contract_clobbers(arg0=DirectCtx*, arg1=function AstNode*) -> (ret0=GP mask, ret1=vector mask)
+// Workers derive the same register clobbers that lower_contract records.
+contract_clobbers:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let symbol_flags @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			a1 = mem32[a1 + defs.AstNode.d]
+			invoke hydro_sym
+			symbol_flags = mem32[r0 + defs.Sym.flags]
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			t0 = mem64[r0 + sapphire.AP_VOLATILE_GP]
+			r1 = 0
+			t1 = symbol_flags
+			t1 &= defs.SFLG_FP_CLOBBERS
+			if t1 ~= 0 then
+				r1 = mem64[r0 + sapphire.AP_VOLATILE_VEC]
+			else
+				t1 = symbol_flags
+				t1 &= defs.SFLG_WIDE_CLOBBERS
+				if t1 == 0 then
+					t1 = mem64[state + sapphire.ST_ARCH]
+					if t1 == sapphire.ARCH_AARCH64 then
+						// Match the scalar export ABI: x0..x5, x9, x10.
+						t0 = 0x63f
+					end
+				end
+			end
+			r0 = t0
+		end
+		ret
+	end
+
 contract lower_contract
 	inputs abi.arg0, abi.arg1, state
 	outputs abi.ret0
@@ -2956,30 +3233,12 @@ lower_contract:
 			a0 = idx
 			invoke core_abi.ct_ht_insert
 			a0 = ctx
-			a1 = mem32[fn + defs.AstNode.d]
-			invoke hydro_sym
-			t0 = mem32[r0 + defs.Sym.flags]
-			mem64[stack + frame.saved] = t0
+			a1 = fn
+			invoke contract_clobbers
+			mem64[ct + sapphire.CT_CLOB_MASK] = r0
+			mem64[ct + sapphire.CT_CLOB_VEC] = r1
 			a0 = mem64[state + sapphire.ST_ABI]
 			invoke sapphire.abi_profile
-			t0 = mem64[r0 + sapphire.AP_VOLATILE_GP]
-			t1 = mem64[stack + frame.saved]
-			t1 &= defs.SFLG_FP_CLOBBERS
-			if t1 ~= 0 then
-				t1 = mem64[r0 + sapphire.AP_VOLATILE_VEC]
-				mem64[ct + sapphire.CT_CLOB_VEC] = t1
-			else
-				t1 = mem64[stack + frame.saved]
-				t1 &= defs.SFLG_WIDE_CLOBBERS
-				if t1 == 0 then
-					t1 = mem64[state + sapphire.ST_ARCH]
-					if t1 == sapphire.ARCH_AARCH64 then
-						// Match the scalar export ABI: x0..x5, x9, x10.
-						t0 = 0x63f
-					end
-				end
-			end
-			mem64[ct + sapphire.CT_CLOB_MASK] = t0
 			t0 = mem64[r0 + sapphire.AP_ROLES]
 			t0 += r0
 			mem64[stack + frame.saved] = t0

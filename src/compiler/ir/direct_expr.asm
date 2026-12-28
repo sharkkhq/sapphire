@@ -40,6 +40,11 @@ struct Function, layout=c
 	outgoing: u64
 	spill_index: u64
 	blocked_gp: u64
+	clobbers: u64 // contract GP clobbers; all ones without a contract
+	allocated: u64
+	spill_flags: u64
+	spill_file: ptr
+	spill_line: u64
 end
 
 // Slot homes below 32 are physical GP numbers; larger homes encode SP offsets.
@@ -266,9 +271,7 @@ transfer:
 				if a1 >=u tmp then
 					tmp = mem64[a0 + Function.limit]
 					if a1 <u tmp then
-						tmp = mem64[a0 + Function.ir]
-						tmp = mem32[tmp + ir_builder.IrFunc.flags]
-						tmp &= ir_builder.IRFF_ALLOCATED
+						tmp = mem64[a0 + Function.allocated]
 						if tmp == 0 then
 							tmp = mem64[a0 + Function.spills]
 							tmp += 1

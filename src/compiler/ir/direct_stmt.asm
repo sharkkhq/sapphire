@@ -1928,20 +1928,9 @@ _assign_slots:
 				a0 = mem64[state + sapphire.ST_ABI]
 				invoke sapphire.abi_profile
 				a1 = mem64[r0 + sapphire.AP_VOLATILE_GP]
-				tmp = mem64[f + direct_expr.Function.context]
-				tmp = mem64[tmp + direct_lower.DirectCtx.cur_ct_idx]
-				other = mem64[state + sapphire.ST_CONTRACT_LEN]
-				if tmp <u other then
-					other = sapphire.CT_SIZE
-					tmp *= other
-					other = mem64[state + sapphire.ST_CONTRACTS]
-					other += tmp
-					tmp = mem64[other + sapphire.CT_CLOB_MASK]
-					tmp &= a1
-					a1 ^= tmp
-				else
-					a1 = 0
-				end
+				tmp = mem64[f + direct_expr.Function.clobbers]
+				tmp &= a1
+				a1 ^= tmp
 				mem64[f + direct_expr.Function.blocked_gp] = a1
 			end
 			tmp = mem64[f + direct_expr.Function.ir]
@@ -2213,6 +2202,8 @@ _assign_slots:
 			end
 			mem32[candidate + ir_builder.IrRegPlan.frame_bytes] = tmp
 			mem64[f + direct_expr.Function.frame_size] = tmp
+			a0 = f
+			invoke direct_lower.summarize_plan
 			r0 = 1
 			goto .done
 			.bad:
@@ -5240,6 +5231,309 @@ _signature:
 		ret
 	end
 
+// Only the allocation summary, slots and optional spill name cross the pipe.
+struct PlanHeader, layout=c
+	node: u64
+	abi: u64
+	body: direct_expr.Function
+	registers: ir_builder.IrRegPlan
+end
+assert (PlanHeader.SIZE & 7) == 0
+PLAN_EXT_SIZE = 232
+assert ext.EC_SIZE == PLAN_EXT_SIZE
+
+contract _copy
+	inputs abi.arg0, abi.arg1, abi.arg2
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+_copy:
+	do
+		let target @ abi.arg0, source @ abi.arg1, left @ abi.arg2, value @ abi.t0
+		while left >=u 8 do
+			value = mem64[source]
+			mem64[target] = value
+			target += 8
+			source += 8
+			left -= 8
+		end
+		while left ~= 0 do
+			value = mem8[source]
+			mem8[target] = value
+			target += 1
+			source += 1
+			left -= 1
+		end
+		ret
+	end
+
+contract _write_plan
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_write_plan:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let f @ abi.s0, name @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			f = a0
+			a0 = a1
+			invoke sys.out_push_u64
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sys.out_push_u64
+			a0 = f
+			a1 = direct_expr.Function.SIZE
+			invoke sys.out_bytes
+			a0 = mem64[f + direct_expr.Function.plan]
+			name = mem64[a0 + ir_builder.IrRegPlan.spill_name]
+			a1 = ir_builder.IrRegPlan.SIZE
+			invoke sys.out_bytes
+			a0 = mem64[f + direct_expr.Function.slots]
+			a1 = mem64[f + direct_expr.Function.count]
+			a1 <<= 5
+			invoke sys.out_bytes
+			if name ~= 0 then
+				a0 = name
+				invoke sys.strlen
+				a1 = r0
+				a1 += 1
+				a0 = name
+				invoke sys.out_bytes
+			end
+			r0 = 0
+		end
+		ret
+	end
+
+contract plan_job
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// plan_job(arg0=job index, arg1=direct_lower.Plans*) -> ret0=0(blob written)/nonzero
+// Runs in a forked worker: every write below lands in the worker's copy.
+plan_job:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let context @ abi.s0, f @ abi.s1, fn @ abi.s2, machine @ abi.s3, node @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(body: direct_expr.Function, ext: u8[PLAN_EXT_SIZE]), align 16
+			tmp = mem64[a1 + direct_lower.Plans.nodes]
+			node = mem64[tmp + a0 * 8]
+			context = mem64[a1 + direct_lower.Plans.context]
+			tmp = 0
+			mem64[state + sapphire.ST_ERR_COUNT] = tmp
+			mem64[state + sapphire.ST_LAST_ERR_MSG] = tmp
+			addr_stack @f, frame.body
+			other = 0
+			while other <u direct_expr.Function.SIZE do
+				mem64[f + other] = tmp
+				other += 8
+			end
+			addr_stack @machine, frame.ext
+			other = 0
+			while other <u PLAN_EXT_SIZE do
+				mem64[machine + other] = tmp
+				other += 8
+			end
+			tmp = mem64[context + direct_lower.DirectCtx.mod_idx]
+			mem64[machine + ext.EC_MOD] = tmp
+			tmp = mem64[context + direct_lower.DirectCtx.src_path]
+			mem64[machine + ext.EC_FILE] = tmp
+			mem64[f + direct_expr.Function.machine] = machine
+			mem64[f + direct_expr.Function.context] = context
+			tmp = mem64[context + direct_lower.DirectCtx.hydro_state]
+			mem64[f + direct_expr.Function.hydro] = tmp
+			tmp = -1
+			mem64[f + direct_expr.Function.break_label] = tmp
+			mem64[f + direct_expr.Function.continue_label] = tmp
+			a0 = f
+			a1 = node
+			invoke direct_expr.node
+			fn = r0
+			mem64[f + direct_expr.Function.fn] = fn
+			tmp = mem32[fn + defs.AstNode.line]
+			mem64[f + direct_expr.Function.line] = tmp
+			tmp = mem32[fn + defs.AstNode.d]
+			mem64[context + direct_lower.DirectCtx.cur_fn_sym] = tmp
+			a0 = context
+			a1 = fn
+			invoke direct_lower.contract_clobbers
+			mem64[f + direct_expr.Function.clobbers] = r0
+			a0 = f
+			a1 = fn
+			invoke _assign_slots
+			if r0 == 0 then
+				goto .failed
+			end
+			tmp = mem64[state + sapphire.ST_ERR_COUNT]
+			if tmp ~= 0 then
+				goto .failed
+			end
+			a0 = f
+			a1 = node
+			invoke _write_plan
+			goto .done
+			.failed:
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+contract _replay_plan
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// Validate before committing. The result is arena-owned; pin the slots and
+// register plan there, never in the worker or reusable graph scratch.
+_replay_plan:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, blob @ abi.s1, machine @ abi.s2, plan @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			f = a0
+			blob = a1
+			if a2 <u PlanHeader.SIZE then
+				goto .bad
+			end
+			tmp = mem64[blob + PlanHeader.node]
+			if tmp ~= a3 then
+				goto .bad
+			end
+			tmp = mem64[blob + PlanHeader.abi]
+			other = mem64[state + sapphire.ST_ABI]
+			if tmp ~= other then
+				goto .bad
+			end
+			tmp = mem64[blob + PlanHeader.body + direct_expr.Function.clobbers]
+			other = mem64[f + direct_expr.Function.clobbers]
+			if tmp ~= other then
+				goto .bad
+			end
+			tmp = mem64[blob + PlanHeader.body + direct_expr.Function.count]
+			other = tmp
+			other >>= 32
+			if other ~= 0 then
+				goto .bad
+			end
+			tmp <<= 5
+			tmp += PlanHeader.SIZE
+			plan = blob
+			plan += PlanHeader.registers
+			other = mem64[plan + ir_builder.IrRegPlan.spill_name]
+			if other ~= 0 then
+				if tmp >=u a2 then
+					goto .bad
+				end
+				a2 -= 1
+				other = mem8[blob + a2]
+				if other ~= 0 then
+					goto .bad
+				end
+				tmp += blob
+				mem64[plan + ir_builder.IrRegPlan.spill_name] = tmp
+			elseif tmp ~= a2 then
+				goto .bad
+			end
+			// The context, AST, file and ABI tables predate fork. Only machine,
+			// graph, slots and plan belonged to the child.
+			machine = mem64[f + direct_expr.Function.machine]
+			a0 = f
+			a1 = blob
+			a1 += PlanHeader.body
+			a2 = direct_expr.Function.SIZE
+			invoke _copy
+			mem64[f + direct_expr.Function.machine] = machine
+			tmp = 0
+			mem64[f + direct_expr.Function.ir] = tmp
+			mem64[f + direct_expr.Function.plan] = plan
+			blob += PlanHeader.SIZE
+			mem64[f + direct_expr.Function.slots] = blob
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+contract _plan_slots
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// _plan_slots(arg0=Function*, arg1=function AstNode*, arg2=node) -> ret0=1(ok)/0
+// Replays this body's worker plan when one exists, else plans it here.
+_plan_slots:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, fn @ abi.s1, node @ abi.s2, plans @ abi.s3, index @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			f = a0
+			fn = a1
+			node = a2
+			tmp = mem64[f + direct_expr.Function.context]
+			plans = mem64[tmp + direct_lower.DirectCtx.plans]
+			if plans == 0 then
+				goto .assign
+			end
+			index = mem64[plans + direct_lower.Plans.cursor]
+			other = mem64[plans + direct_lower.Plans.count]
+			tmp = mem64[plans + direct_lower.Plans.nodes]
+			while index <u other do
+				a0 = mem64[tmp + index * 8]
+				if a0 == node then
+					break
+				end
+				index += 1
+			end
+			if index == other then
+				goto .assign
+			end
+			tmp = index
+			tmp += 1
+			mem64[plans + direct_lower.Plans.cursor] = tmp
+			tmp = mem64[plans + direct_lower.Plans.codes]
+			tmp = mem64[tmp + index * 8]
+			if tmp ~= 0 then
+				goto .assign
+			end
+			a0 = f
+			tmp = mem64[plans + direct_lower.Plans.buffers]
+			a1 = mem64[tmp + index * 8]
+			tmp = mem64[plans + direct_lower.Plans.lengths]
+			a2 = mem64[tmp + index * 8]
+			a3 = node
+			invoke _replay_plan
+			if r0 ~= 0 then
+				tmp = mem64[state + sapphire.ST_PARALLEL_LOWERED_FNS]
+				tmp += 1
+				mem64[state + sapphire.ST_PARALLEL_LOWERED_FNS] = tmp
+				goto .done
+			end
+			.assign:
+			a0 = f
+			a1 = fn
+			invoke _assign_slots
+			.done:
+		end
+		ret
+	end
+
 contract lower_func
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
@@ -5253,8 +5547,9 @@ lower_func:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
 		let context @ abi.s0, f @ abi.s1, fn @ abi.s2, machine @ abi.s3, line @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(body: direct_expr.Function, label_args: u64[7], errors: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(body: direct_expr.Function, label_args: u64[7], errors: u64, node: u64), align 16
 			context = a0
+			mem64[stack + frame.node] = a1
 			addr_stack @f, frame.body
 			mem64[f + direct_expr.Function.context] = context
 			tmp = mem64[state + sapphire.ST_ERR_COUNT]
@@ -5284,9 +5579,21 @@ lower_func:
 			mem64[f + direct_expr.Function.line] = line
 			tmp = mem32[fn + defs.AstNode.d]
 			mem64[context + direct_lower.DirectCtx.cur_fn_sym] = tmp
+			tmp = -1
+			other = mem64[context + direct_lower.DirectCtx.cur_ct_idx]
+			a0 = mem64[state + sapphire.ST_CONTRACT_LEN]
+			if other <u a0 then
+				tmp = sapphire.CT_SIZE
+				other *= tmp
+				tmp = mem64[state + sapphire.ST_CONTRACTS]
+				other += tmp
+				tmp = mem64[other + sapphire.CT_CLOB_MASK]
+			end
+			mem64[f + direct_expr.Function.clobbers] = tmp
 			a0 = f
 			a1 = fn
-			invoke _assign_slots
+			a2 = mem64[stack + frame.node]
+			invoke _plan_slots
 			if r0 == 0 then
 				tmp = mem64[state + sapphire.ST_ERR_COUNT]
 				other = mem64[stack + frame.errors]
