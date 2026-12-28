@@ -15,34 +15,99 @@ All 90 deleted files had a Hydro generator header. Abra still generates bundled 
 
 After migration, Regigigas `2a09c05` repaired saved-register use in shading code and test harnesses. Ruby `e3403bb` updated the ABI contracts, preserved the port-ring loop counter across a call and advanced `exe` to `b5333bf`. These supersede the initial migration revisions for the runs below. Local submodule commits must be published before other clones can resolve those gitlinks.
 
-## Results
+## 9.1 replay — pinned sources
+
+The migration table above is historical. This replay used Linux x86-64 and
+`qemu-aarch64`, Sapphire `165f5c0317106e88f4426954e01a84ad242dcaa3`'s
+`bootstrap/sapphire-sysv_x64` (SHA-256
+`3a33a63b9186e9983e66937e40b6221fc6a57f9f904472988e2b8c038f4795b9`),
+and tracked `git archive` trees, **not** the dirty checkouts. Ruby's top-level
+submodule trees were overlaid at its gitlinks, including `exe` at
+`b5333bf4d5834a0e909954a9728f63a31dce53ae`. Stage those objects before
+going offline. The pins below supersede the migration commits for this replay.
+
+| Checkout | Tested revision |
+|---|---|
+| Abra | `0f114f270c98eb327adc497574f2eb9dc7ad5ea3` |
+| Chai | `f68dfdb04befeaa138d48d338119feb973baae7c` |
+| Espresso | `7a9292fed6f5bec01cd74fdca06985409f585968` |
+| Milotic | `4865d75dc634591fa792c3765f803ab231e772da` |
+| Regigigas | `2a09c057e5ab0343d577cbecb1814ab598dd9832` |
+| Ruby | `e3403bb4c53184cfb337fdf15178435dfeac9d96` |
+
+### Compiler corpus
+
+From Sapphire `5e3bc6b411b817359cab8d17c0ad76608219dc2f` or later, with a
+built candidate `./sapphire` (or set `SAPPHIRE` to the compiler path):
+
+```sh
+python3 tools/qualify_corpus.py --output build/corpus.json
+python3 tests/test_qualify_corpus.py
+```
+
+54 builds passed on the pinned compiler: three roots × six ABIs × cold `-j 1`,
+warm `-j 4` (required image hit), and uncached `-j 4`. The `exact.asm` image
+is just the emitted region. Its bytes and typed cost expectations are checked
+in, never learned from the candidate. Check `inspect cost --json` and the
+raw image against the reference above before reviewing any changed pin.
+The typed programs check executable format and machine, routine set, ABI,
+stack, saves, spills, calls, code size, contracts and complete unbounded
+proofs for **only** `finish` (increment) and the first result of `split`.
+There were 12 executions: `fold` returned 47 and `pair` 34 with empty stdout,
+natively on `sysv_x64` and via QEMU on `aapcs64`. `darwin_x64`, `darwin_a64`,
+`win64_x64` and `win64_a64` were cross-built, not executed. Neither these
+proofs nor image repeatability establish full program equivalence; see
+[verification limits](sapphire-2.0-verification.md).
+
+### Assembly inventory and migration
+
+Run `python3 tools/m8_inventory.py --write` in a clean checkout with the six
+clean sibling checkouts above **before** generation or submodule expansion.
+The [snapshot](milestone8-inventory.md) lists 1,112 handwritten assembly
+files without Hydro siblings, one with a sibling, and zero generated Hydro
+companions in the six Sapphire trees. Preserve handwritten wrappers, tables,
+shader assets and boot code. For old generated companions, confirm generator
+provenance, change imports and build dependencies to canonical `.hydro`,
+remove only the generated copies and run `make check-hydro-sources`. Keep
+content/version generation and recheck exported offsets, sizes and machine
+contracts before executing the consumer. See the [migration guide](sapphire-2.0-migration.md).
+
+### Consumer results
 
 | Consumer | Target and result |
 |---|---|
-| GLYF | Cold native build; `--help` printed usage. The mixed suite also checked that the build executed no external Hydro process. |
+| GLYF | Cold mixed assembly/Hydro native build; `--help` printed usage. |
 | Abra | All 23 suites passed on both targets, including malformed UTF-8 quoting, identity and deferred cleanup. |
 | Chai | Both CLI targets and both M0 tests passed; 61/61 native CPython comparisons, including JIT loops. |
 | Espresso | Both CLI targets and both M0 tests passed. The native loop printed `49995000`. |
 | Milotic | `lib-all test` passed; height index 7/7, million-row virtual refresh, shared and static C tests 36/36 each. |
 | Regigigas | `pt_fast`, `pt_shading` and `gpu_shader` executed successfully on both targets. Adreno A7xx 768 bytes, RDNA3 512, SPIR-V 4788, shader IR 360. These are shader emission checks, not live GPU runs. |
 | Ruby | 729 x64 and 716 AArch64 kernel contracts, 48 boot contracts per target, zero findings. Both direct QEMU boots reached M0. `ap_tramp16_x64.bin` remained 238 bytes, SHA-256 `bd35726775524bddf397fb5c8ab7dafacd7c5fd156c189c3026857752f58e664`. |
-| Bifrost | `tests/test_bifrost_three_cpu.sh` rendered the same 160x120 framebuffer (`b01f5e46fbc670f5`) via SSE2, AVX2, NEON and shader IR. |
-| Sapphire | All three golden images reproduced across stages 1–3, native x64 and QEMU AArch64. Signed Darwin image cross-built and inspected, not run on Darwin. 3,752 compiler contracts proven for each golden target. |
+
+All four layout probes below passed on both targets. No physical GPU,
+Windows or Darwin execution is claimed. The earlier Bifrost framebuffer
+comparison (`b01f5e46fbc670f5` across SSE2, AVX2, NEON and shader IR) and
+three-host bootstrap are separate checks, not results of this consumer replay.
 
 ## Commands
 
-From the Sapphire root with the sibling repositories at the revisions above. Use a fresh output directory. Direct CLI inputs, not exported assembly, are the source of truth.
+From the Sapphire root with fresh sibling trees at the tested revisions. For a candidate replay, use the candidate instead of copying the reference seed.
 
 ```sh
-make sapphire
+set -euo pipefail
+mkdir .m8run
+if [[ ! -e ./sapphire ]]; then cp bootstrap/sapphire-sysv_x64 ./sapphire; fi
+cmp ./sapphire bootstrap/sapphire-sysv_x64
 export SAPPHIRE=$PWD/sapphire SAPPHIRE_ROOT=$PWD
-bash tests/test_milestone8_offline.sh
-bash tests/test_mixed_hydro.sh
-bash tests/test_bifrost_three_cpu.sh
-make -C ../chai -j2 BUILD_DIR=../sapphire/.m8run/chai SAPPHIRE_FLAGS=--no-cache test-m0-x64 test-m0-a64 test-conformance-x64 cli
-make -C ../espresso -j2 BUILD_DIR=../sapphire/.m8run/espresso SAPPHIRE_FLAGS=--no-cache test-m0 test-m0-arm64 cli
-.m8run/espresso/espresso_x64 -e 'let x=0; for(let i=0;i<10000;i++)x+=i; console.log(x)'
-make -C ../milotic -j2 BUILD_DIR=../sapphire/.m8run/milotic lib-all test
+"$SAPPHIRE" build --no-cache -t sysv_x64 --prune tools/glyf/main.asm -o .m8run/glyf
+chmod +x .m8run/glyf
+.m8run/glyf --help > .m8run/usage 2>&1 || test "$?" = 1
+grep -F "usage: glyf" .m8run/usage
+make -C ../abra gen
+make -C ../chai -j2 SAPPHIRE_FLAGS=--no-cache test-m0-x64 test-m0-a64 test-conformance-x64 cli
+make -C ../espresso -j2 SAPPHIRE_FLAGS=--no-cache test-m0 test-m0-arm64 cli
+../espresso/build/espresso_x64 -e 'let x=0; for(let i=0;i<10000;i++)x+=i; console.log(x)'
+make -C ../milotic -j2 lib-all test
 for abi in sysv_x64 aapcs64; do
     out=$PWD/.m8run/$abi
     mkdir -p "$out/home"
@@ -58,7 +123,7 @@ done
 (cd ../ruby && python3 tools/ci/run_qemu.py --arch aarch64 --image build/Image --expect '[RUBY] M0 OK arch=aarch64')
 ```
 
-The original migration pass also checked shared layouts independently of execution:
+Check shared layouts independently of execution:
 
 ```sh
 (cd ../chai && printf 'import "src/core.hydro" as core\nassert core.VmState.SIZE == 768\nassert core.VmState.gc_gen == 760\nassert core.CallFrame.SIZE == 80\n' | "$SAPPHIRE" check --no-cache --target sysv_x64,aapcs64 -)
