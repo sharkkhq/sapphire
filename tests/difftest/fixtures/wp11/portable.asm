@@ -23,6 +23,7 @@ include once "tests/difftest/fixtures/wp11/stubs_enc_a64.asm" as a64_enc
 include once "tests/difftest/fixtures/wp11/stubs_enc_x86.asm" as x86_enc
 include once "tests/difftest/fixtures/wp11/hydro_paths.asm" as hydro_paths
 include once "tests/difftest/fixtures/wp11/direct_lower.asm" as direct_lower
+include once "tests/difftest/fixtures/wp11/interop.asm" as interop
 include once "src/core.asm" as core
 
 mod_ptr                = core.mod_ptr

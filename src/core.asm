@@ -3195,6 +3195,8 @@ parse_include:
 			invoke parse_include_ex
 			mem64[stack + frame.result] = r0
 			mem64[stack + frame.module] = r1
+			// All recursive workspaces have unwound, including on parse errors.
+			invoke interop.reset_interface_cache
 			t0 = mem64[state + sapphire.ST_LOWER_STATS_FLAGS]
 			t0 &= 1
 			if t0 ~= 0 then
