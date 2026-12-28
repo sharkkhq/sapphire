@@ -156,7 +156,6 @@ OPT_FORCE_ALL_PASSES = 97
 OPT_CACHE_DIR        = 98
 OPT_JOBS             = 99
 OPT_NO_LEGACY_HYDRO_TEXT = 100
-OPT_LEGACY_HYDRO_TEXT = 101
 OPT_CROSS_CHECK      = 102
 OPT_EMIT_VAPOR       = 103
 OPT_SOLVER_BUDGET    = 104
@@ -803,45 +802,15 @@ capture_solver_env:
 				a0 += 8
 				goto .cse_next
 			end
-			goto .cse_try5
+			goto .cse_try6
 		end
 		a2:32 = mem8[a1]
 		if t1:32 ~= a2:32 then
-			goto .cse_try5
+			goto .cse_try6
 		end
 		t0 += 1
 		a1 += 1
 		goto .cse_k4
-
-		.cse_try5:
-		a1 = mem64[a0]
-		addr.near @t0, legacy_hydro_env_key
-		.cse_k5:
-		t1:32 = mem8[t0]
-		if t1:32 == 0 then
-			a2:32 = mem8[a1]
-			if a2:32 == '=' then
-				a1 += 1
-				a2:32 = mem8[a1]
-				if a2:32 == '1' then
-					a2:32 = mem8[a1 + 1]
-					if a2:32 == 0 then
-						t1 = sapphire.HYDRO_LOWER_LEGACY_TEXT
-						mem64[state + sapphire.ST_HYDRO_LOWER_MODE] = t1
-					end
-				end
-				a0 += 8
-				goto .cse_next
-			end
-			goto .cse_try6
-		end
-		a2:32 = mem8[a1]
-		if t1:32 ~= a2:32 then
-			goto .cse_try6
-		end
-		t0 += 1
-		a1 += 1
-		goto .cse_k5
 
 		.cse_try6:
 		a1 = mem64[a0]
@@ -1031,7 +1000,6 @@ solver_env_key: byte "SAPPHIRE_SOLVER", 0
 cache_dir_env_key: byte "SAPPHIRE_CACHE_DIR", 0
 sched_rev_env_key: byte "SAPPHIRE_SCHED_REVERSE", 0
 no_legacy_hydro_env_key: byte "SAPPHIRE_NO_LEGACY_HYDRO_TEXT", 0
-legacy_hydro_env_key: byte "SAPPHIRE_LEGACY_HYDRO_TEXT", 0
 lower_stats_env_key: byte "SAPPHIRE_LOWER_STATS", 0
 cross_check_env_key: byte "SAPPHIRE_CROSS_CHECK", 0
 solver_budget_env_key: byte "SAPPHIRE_SOLVER_BUDGET", 0
@@ -1343,7 +1311,7 @@ apply_toml_defaults:
 								invoke ends_with_asm
 								if r0 == 0 then
 									a0 = mem64[cfg + CFG_IN]
-									invoke hydro_bridge.ends_with_hydro
+									invoke hydro_paths.ends_with_hydro
 									if r0 == 0 then
 										t0 = mem64[cfg + CFG_IN]
 										t0:32 = mem8[t0]
@@ -1714,7 +1682,7 @@ apply_toml_defaults:
 					if t0 == 0 then
 						a0 = mem64[cfg + CFG_IN]
 						if a0 ~= 0 then
-							invoke hydro_bridge.ends_with_hydro
+							invoke hydro_paths.ends_with_hydro
 							if r0 ~= 0 then
 								addr.near @a0, str_host_abi
 								invoke parse_target
@@ -1730,7 +1698,7 @@ apply_toml_defaults:
 					else
 						a0 = mem64[cfg + CFG_IN]
 						if a0 ~= 0 then
-							invoke hydro_bridge.ends_with_hydro
+							invoke hydro_paths.ends_with_hydro
 							if r0 ~= 0 then
 								out_p = mem64[state + sapphire.ST_PROJ_NAME]
 								if out_p == 0 then
@@ -3134,7 +3102,7 @@ parse_verb_args:
 										invoke ends_with_asm
 										if r0 == 0 then
 											a0 = mem64[stack + frame.cur_arg]
-											invoke hydro_bridge.ends_with_hydro
+											invoke hydro_paths.ends_with_hydro
 											if r0 == 0 then
 												t0 = mem64[stack + frame.cur_arg]
 												mem64[state + sapphire.ST_CACHE_REPORT_PATH] = t0
@@ -3157,12 +3125,6 @@ parse_verb_args:
 					end
 					if r0 == OPT_NO_LEGACY_HYDRO_TEXT then
 						t0 = sapphire.HYDRO_LOWER_DIRECT_STRICT
-						mem64[state + sapphire.ST_HYDRO_LOWER_MODE] = t0
-						idx += 1
-						goto .pva_loop
-					end
-					if r0 == OPT_LEGACY_HYDRO_TEXT then
-						t0 = sapphire.HYDRO_LOWER_LEGACY_TEXT
 						mem64[state + sapphire.ST_HYDRO_LOWER_MODE] = t0
 						idx += 1
 						goto .pva_loop
@@ -3602,7 +3564,6 @@ str_o_cache_dir: byte "--cache-dir", 0
 str_o_jobs:      byte "--jobs", 0
 str_o_force_all_passes: byte "--force-all-passes", 0
 str_o_no_legacy_hydro_text: byte "--no-legacy-hydro-text", 0
-str_o_legacy_hydro_text: byte "--legacy-hydro-text", 0
 str_def_bin:      byte "a.bin", 0
 str_conv_hydro:   byte "src/main.hydro", 0
 str_conv_main:    byte "main", 0
@@ -3769,7 +3730,7 @@ help_tbl:
 
 help_build:
 	byte "Examples:\n  sapphire build app --debug\n  sapphire build src/main.asm -t sysv_x64 -o app\n\n"
-	byte "Usage: sapphire build [bin|file] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text]\n"
+	byte "Usage: sapphire build [bin|file] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text]\n"
 	byte "Build a source file or a sapphire.toml target. --debug adds a .defogger sidecar.\n"
 	byte "Hydro runs in-process by default. Set [tools].hydro only for a legacy external compiler.\n", 0
 help_run:
@@ -3778,7 +3739,7 @@ help_run:
 	byte "Build and run the program. Everything after -- goes to the program unchanged.\n", 0
 help_check:
 	byte "Examples:\n  sapphire check src/main.asm\n  sapphire check --profile strict --only add src/main.asm\n\n"
-	byte "Usage: sapphire check [--profile fast|strict|stdlib|verified] [--contracts] [--prove] [--trans-val] [--cross-check PATH] [--emit-vapor FILE] [--solver-budget N] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text] [--json] <file|->\n"
+	byte "Usage: sapphire check [--profile fast|strict|stdlib|verified] [--contracts] [--prove] [--trans-val] [--cross-check PATH] [--emit-vapor FILE] [--solver-budget N] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text] [--json] <file|->\n"
 	byte "Check contracts, lint and formatting. --prove also requests formal verification.\n", 0
 help_prove:
 	byte "Examples:\n  sapphire prove writer.put_byte\n  sapphire prove src/main.asm add --json\n\n"
@@ -3802,7 +3763,7 @@ help_inspect:
 	byte "Inspect build settings (supports --no-image-cache, --cache-report), APIs, ABI mappings, source, costs or instructions.\n", 0
 help_plan:
 	byte "Examples:\n  sapphire inspect plan\n  sapphire inspect plan app --json\n\n"
-	byte "Usage: sapphire inspect plan [bin|file] [-t ABI] [-o FILE] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text|--legacy-hydro-text] [--json]\n"
+	byte "Usage: sapphire inspect plan [bin|file] [-t ABI] [-o FILE] [--no-cache] [--no-image-cache] [--cache-dir DIR] [--cache-report [FILE]] [-j N] [--force-all-passes] [--no-legacy-hydro-text] [--json]\n"
 	byte "Show resolved build settings, cache, passes, workers, inputs and outputs.\n", 0
 help_new:
 	byte "Examples:\n  sapphire new project hello\n  sapphire new routine add --in 2 --out 1\n\n"
@@ -3909,7 +3870,6 @@ msg_usage_all:
 	byte "  -j, --jobs <N>              Parallel worker count (integer >= 1; default: auto)\n"
 	byte "      --force-all-passes      Run all optimizer passes even when facts allow skipping\n"
 	byte "      --no-legacy-hydro-text  Require strict direct Hydro lowering (forbid generated text fallback)\n"
-	byte "      --legacy-hydro-text     Force legacy Hydro text-generation + re-parse oracle\n"
 	byte "\nCheck / Advise options:\n"
 	byte "  -c, --contracts             Print full contract verification table\n"
 	byte "  -x, --explain               Print detailed finding explanations\n"
@@ -4116,7 +4076,6 @@ opt_tbl:
 	qword OPT_JOBS,            'j', str_o_jobs - opt_tbl,             OF_VAL|OF_GLUED, VB_CACHE
 	qword OPT_FORCE_ALL_PASSES, 0,  str_o_force_all_passes - opt_tbl, 0,               VB_PASSES
 	qword OPT_NO_LEGACY_HYDRO_TEXT, 0, str_o_no_legacy_hydro_text - opt_tbl, 0,      VB_COMPILE
-	qword OPT_LEGACY_HYDRO_TEXT, 0, str_o_legacy_hydro_text - opt_tbl, 0,            VB_COMPILE
 	qword 0, 0, 0, 0, 0
 
 align 4

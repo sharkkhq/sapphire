@@ -35,7 +35,6 @@ struct BuildPlan
 	jobs_requested:   u64
 	worker_mode:      u64
 	sched_reverse:    u64
-	hydro_legacy_tool: u64
 	lowering_mode:    u64
 	gen_asm_bytes:    u64
 	gen_parse_entries: u64
@@ -55,7 +54,7 @@ struct BuildPlan
 	obs_proof_hits:   u64
 	obs_workers_used: u64
 end
-assert BuildPlan.SIZE == 384
+assert BuildPlan.SIZE == 376
 
 BP_ENTRY            = BuildPlan.entry
 BP_ENTRY_ORIGIN     = BuildPlan.entry_origin
@@ -86,7 +85,6 @@ BP_OPT_SKIPPED      = BuildPlan.opt_skipped
 BP_JOBS_REQUESTED   = BuildPlan.jobs_requested
 BP_WORKER_MODE      = BuildPlan.worker_mode
 BP_SCHED_REVERSE    = BuildPlan.sched_reverse
-BP_HYDRO_LEGACY_TOOL = BuildPlan.hydro_legacy_tool
 BP_LOWERING_MODE    = BuildPlan.lowering_mode
 BP_GEN_ASM_BYTES    = BuildPlan.gen_asm_bytes
 BP_GEN_PARSE_ENTRIES = BuildPlan.gen_parse_entries
@@ -406,8 +404,6 @@ resolve_build_plan:
 			mem64[pl + BP_MANIFEST_PATH] = t0
 			t0 = mem64[state + sapphire.ST_PROJ_ROOT]
 			mem64[pl + BP_PROJ_ROOT] = t0
-			t0 = mem64[state + sapphire.ST_TOOLS_HYDRO]
-			mem64[pl + BP_HYDRO_LEGACY_TOOL] = t0
 
 			// 1. Entry & product selection
 			tmp = mem64[cfg + cli.CFG_IN]
@@ -1158,18 +1154,7 @@ print_plan_human:
 			invoke sys.write_cstr
 
 			a0 = fd
-			t0 = mem64[pl + BP_HYDRO_LEGACY_TOOL]
-			if t0 == 0 then
-				addr.near @a1, _pl_h_embedded
-			else
-				addr.near @a1, _pl_h_external
-				invoke sys.write_cstr
-				a0 = fd
-				a1 = mem64[pl + BP_HYDRO_LEGACY_TOOL]
-				invoke sys.write_cstr
-				a0 = fd
-				addr.near @a1, _pl_h_close
-			end
+			addr.near @a1, _pl_h_embedded
 			invoke sys.write_cstr
 
 			t0 = mem64[pl + BP_PROFILE]
@@ -1446,7 +1431,7 @@ print_plan_human:
 			addr.near @a1, _pl_h_close
 			invoke sys.write_cstr
 
-			// lowering_mode: <direct|direct_strict|legacy_text>
+			// lowering_mode: <direct|direct_strict>
 			a0 = fd
 			addr.near @a1, _pl_h_lmode
 			invoke sys.write_cstr
@@ -1572,17 +1557,8 @@ print_plan_json:
 			invoke sys.write_cstr
 
 			a0 = fd
-			t0 = mem64[pl + BP_HYDRO_LEGACY_TOOL]
-			if t0 == 0 then
-				addr.near @a1, _pl_j_embedded
-				invoke sys.write_cstr
-			else
-				addr.near @a1, _pl_j_external
-				invoke sys.write_cstr
-				a0 = fd
-				a1 = mem64[pl + BP_HYDRO_LEGACY_TOOL]
-				invoke _write_json_str
-			end
+			addr.near @a1, _pl_j_embedded
+			invoke sys.write_cstr
 
 			t0 = mem64[pl + BP_PROFILE]
 			if t0 ~= 0 then
@@ -2365,19 +2341,8 @@ append_plan_json:
 			a0 = buf
 			a1 = pos
 			a2 = cap
-			t0 = mem64[pl + BP_HYDRO_LEGACY_TOOL]
-			if t0 == 0 then
-				addr.near @a3, _pl_j_embedded
-				invoke sys.buf_append_cstr
-			else
-				addr.near @a3, _pl_j_external
-				invoke sys.buf_append_cstr
-				a1 := r0
-				a0 = buf
-				a2 = cap
-				a3 = mem64[pl + BP_HYDRO_LEGACY_TOOL]
-				invoke _buf_append_json_str
-			end
+			addr.near @a3, _pl_j_embedded
+			invoke sys.buf_append_cstr
 			pos = r0
 
 			t0 = mem64[pl + BP_PROFILE]
@@ -2990,7 +2955,6 @@ _pl_h_manifest:     byte "manifest: ", 0
 _pl_h_bin:          byte "bin:      ", 0
 _pl_h_entry:        byte "entry:    ", 0
 _pl_h_embedded:     byte "hydro_frontend: embedded (in-process)\n", 0
-_pl_h_external:     byte "hydro_frontend: external (legacy [tools].hydro: ", 0
 _pl_h_target:       byte "target:   ", 0
 _pl_h_opt:          byte "opt:      ", 0
 _pl_h_prune:        byte "prune:    ", 0
@@ -3015,7 +2979,6 @@ _pl_j_k_ent:        byte ",\"entry\":", 0
 _pl_j_k_ento:       byte ",\"entry_origin\":", 0
 _pl_j_k_hyd:        byte ",\"is_hydro\":", 0
 _pl_j_embedded:     byte ",\"hydro_frontend\":\"embedded\"", 0
-_pl_j_external:     byte ",\"hydro_frontend\":\"external\",\"hydro_legacy_tool\":", 0
 _pl_j_k_tgt:        byte ",\"target\":", 0
 _pl_j_k_tgto:       byte ",\"target_origin\":", 0
 _pl_j_k_opt:        byte ",\"opt\":", 0

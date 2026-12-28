@@ -30,7 +30,6 @@ export const CHK_PROF_VERIFIED: u64 = 4
 
 // Hydro lowering modes (mirrors src/state.asm HYDRO_LOWER_*)
 export const HYDRO_LOWER_DIRECT: u64 = 0
-export const HYDRO_LOWER_LEGACY_TEXT: u64 = 1
 export const HYDRO_LOWER_DIRECT_STRICT: u64 = 2
 
 // Cache status codes (mirrors src/state.asm CSTAT_*)
@@ -280,8 +279,6 @@ end
 export function lowering_mode_str(mode: u64): *const u8
 	if mode == HYDRO_LOWER_DIRECT_STRICT then
 		return "direct_strict"
-	elseif mode == HYDRO_LOWER_LEGACY_TEXT then
-		return "legacy_text"
 	end
 	return "direct"
 end

@@ -120,18 +120,6 @@ contract proof_store
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
-contract hydro_lookup
-	inputs abi.arg0, state
-	outputs abi.ret0, abi.ret1
-	clobbers abi.volatile_gp, flags
-	stack_net 0
-end
-contract hydro_store
-	inputs abi.arg0, abi.arg1, abi.arg2, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
-end
 
 align 4
 resolve_dir:
@@ -1511,58 +1499,6 @@ proof_store:
 		ret
 	end
 
-align 4
-hydro_lookup:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
-		frame save abi.lr, align 16
-			t0 = mem64[state + st.ST_CACHE_FLAGS]
-			t0 &= st.CACHEF_DISABLED
-			if t0 ~= 0 then
-				r0 = 0
-				r1 = 0
-				goto .hl_ret
-			end
-			addr.near @a2, _ext_hydro
-			a1 = a0
-			addr.near @a0, _dir_hydro
-			invoke _path
-			a0 := r0
-			movi @a1, 0x41534353
-			invoke _read
-			.hl_ret:
-		end
-		ret
-	end
-
-align 4
-hydro_store:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
-		let data @ abi.s0, length @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			data = a1
-			length = a2
-			t0 = mem64[state + st.ST_CACHE_FLAGS]
-			t0 &= st.CACHEF_DISABLED
-			if t0 ~= 0 then
-				r0 = 0
-				goto .hs_ret
-			end
-			addr.near @a2, _ext_hydro
-			a1 = a0
-			addr.near @a0, _dir_hydro
-			invoke _path
-			a0 := r0
-			movi @a1, 0x41534353
-			a2 = data
-			a3 = length
-			invoke _publish
-			.hs_ret:
-		end
-		ret
-	end
-
 _dir_default: byte ".sapphire/cache", 0
 _dir_project: byte ".sapphire/cache", 0
 _dir_img: byte "img", 0
@@ -1572,7 +1508,6 @@ _dir_fixup: byte "fixup", 0
 _dir_smap: byte "smap", 0
 _dir_cost: byte "cost", 0
 _dir_proof: byte "proof", 0
-_dir_hydro: byte "hydro", 0
 _ext_img: byte ".scimg", 0
 _ext_frag: byte ".scfrag", 0
 _ext_dep: byte ".scdep", 0
@@ -1580,7 +1515,6 @@ _ext_fixup: byte ".scfix", 0
 _ext_smap: byte ".scmap", 0
 _ext_cost: byte ".sccost", 0
 _ext_proof: byte ".scprf", 0
-_ext_hydro: byte ".scasm", 0
 _tmp_suffix: byte ".tmp.", 0
 _s_override: byte "target_override_added", 0
 align 4

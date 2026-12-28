@@ -3179,9 +3179,7 @@ print_lower_stats:
 			a1 = pos
 			a2 = 255
 			t0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
-			if t0 == sapphire.HYDRO_LOWER_LEGACY_TEXT then
-				addr.near @a3, _lower_legacy
-			elseif t0 == sapphire.HYDRO_LOWER_DIRECT_STRICT then
+			if t0 == sapphire.HYDRO_LOWER_DIRECT_STRICT then
 				addr.near @a3, _lower_strict
 			else
 				addr.near @a3, _lower_direct
@@ -3250,7 +3248,6 @@ print_lower_stats:
 _lower_prefix: byte "[lower-stats] mode=", 0
 _lower_direct: byte "direct", 0
 _lower_strict: byte "direct-strict", 0
-_lower_legacy: byte "legacy-text", 0
 _lower_gen: byte " gen_asm_bytes=", 0
 _lower_entries: byte " gen_parse_entries=", 0
 _lower_hand: byte " handwritten_parse_entries=", 0
@@ -3393,65 +3390,29 @@ parse_include_ex:
 				goto .pi_mod_lp
 			end
 
-			// Read source file (or compile/synthesize .hydro source via private bridge)
+			// Lower canonical Hydro directly; only assembly enters the source parser.
 			a0 = s_norm
-			invoke hydro_bridge.ends_with_hydro
+			invoke hydro_paths.ends_with_hydro
 			if r0 ~= 0 then
 				t0 = mem64[state + sapphire.ST_DEP_PATH]
 				if t0 ~= 0 then
 					a0 = s_norm
 					invoke sys.dep_record
 				end
-				t0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
-				if t0 ~= sapphire.HYDRO_LOWER_LEGACY_TEXT then
-					t0 = sapphire.SRC_ORIGIN_DIRECT_TYPED
-					mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
-					t0 = mem64[s_args + PIA_IS_ROOT]
-					if t0 ~= 0 then
-						a0 = s_norm
-						invoke direct_lower.lower_hydro_root
-					else
-						a0 = s_norm
-						a1 = mem64[s_args + PIA_INC_FILE]
-						a2 = mem64[s_args + PIA_INC_LINE]
-						invoke hydro_bridge.check_hydro_vs_asm_conflict
-						if r0 == 0 then
-							t0 = mem64[stack + frame.origin]
-							mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
-							r0 = 0
-							r1 = -1
-							goto .pi_ret
-						end
-						a0 = s_norm
-						a1 = mem64[s_args + PIA_INC_FILE]
-						a2 = mem64[s_args + PIA_INC_LINE]
-						addr_stack @a3, frame.caller_mid
-						invoke direct_lower.lower_hydro_module
-					end
-					t0 = mem64[stack + frame.origin]
-					mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
-					goto .pi_ret
-				end
+				t0 = sapphire.SRC_ORIGIN_DIRECT_TYPED
+				mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
 				t0 = mem64[s_args + PIA_IS_ROOT]
 				if t0 ~= 0 then
 					a0 = s_norm
-					invoke hydro_bridge.synthesize_hydro_root
-					mem64[stack + frame.src_ptr] = r0
-					mem64[stack + frame.src_len] = r1
-					t0 = sapphire.SRC_ORIGIN_GENERATED
-					mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
-					t0 = mem64[state + sapphire.ST_GEN_ASM_BYTES]
-					t0 += r1
-					mem64[state + sapphire.ST_GEN_ASM_BYTES] = t0
-					t0 = 0
-					mem64[stack + frame.src_cap] = t0
-					addr.near @s_norm, _pi_m_hydro_root
+					invoke direct_lower.lower_hydro_root
 				else
 					a0 = s_norm
 					a1 = mem64[s_args + PIA_INC_FILE]
 					a2 = mem64[s_args + PIA_INC_LINE]
-					invoke hydro_bridge.check_hydro_vs_asm_conflict
+					invoke hydro_paths.check_hydro_vs_asm_conflict
 					if r0 == 0 then
+						t0 = mem64[stack + frame.origin]
+						mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
 						r0 = 0
 						r1 = -1
 						goto .pi_ret
@@ -3459,22 +3420,12 @@ parse_include_ex:
 					a0 = s_norm
 					a1 = mem64[s_args + PIA_INC_FILE]
 					a2 = mem64[s_args + PIA_INC_LINE]
-					invoke hydro_bridge.compile_hydro_source
-					if r0 == 0 then
-						r0 = 0
-						r1 = -1
-						goto .pi_ret
-					end
-					mem64[stack + frame.src_ptr] = r0
-					mem64[stack + frame.src_len] = r1
-					t0 = sapphire.SRC_ORIGIN_GENERATED
-					mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
-					t0 = mem64[state + sapphire.ST_GEN_ASM_BYTES]
-					t0 += r1
-					mem64[state + sapphire.ST_GEN_ASM_BYTES] = t0
-					t0 = 0
-					mem64[stack + frame.src_cap] = t0
+					addr_stack @a3, frame.caller_mid
+					invoke direct_lower.lower_hydro_module
 				end
+				t0 = mem64[stack + frame.origin]
+				mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
+				goto .pi_ret
 			else
 				// Temporary mmap when MOD_SRC is unused -> saves ~5+ MiB permanent arena RSS
 				t0 = mem64[state + sapphire.ST_OUT_BUF]
@@ -3516,7 +3467,7 @@ parse_include_ex:
 					a2 = mem64[stack + frame.src_len]
 					a3 = mem64[s_args + PIA_INC_FILE]
 					a4 = mem64[s_args + PIA_INC_LINE]
-					invoke hydro_bridge.check_hydro_companion_conflict
+					invoke hydro_paths.check_hydro_companion_conflict
 					if r0 == 0 then
 						a1 = mem64[stack + frame.src_cap]
 						if a1 ~= 0 then
@@ -3731,7 +3682,6 @@ _pi_s_asm:     byte ".asm", 0
 _pi_s_hydro:   byte ".hydro", 0
 _pi_m_stdin:   byte "stdin", 0
 _pi_m_root:    byte "root", 0
-_pi_m_hydro_root: byte "<hydro-root>", 0
 align 4
 
 // _diag_missing_asm_hydro(a0=missing_path_cstr, a1=inc_file_cstr) -> r0=diag_msg_cstr

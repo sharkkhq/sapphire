@@ -1551,7 +1551,7 @@ manifest_collect_dir:
 				invoke ends_with_asm
 				if r0 == 0 then
 					a0 = mem64[stack + frame.c_fs]
-					invoke hydro_bridge.ends_with_hydro
+					invoke hydro_paths.ends_with_hydro
 				end
 				if r0 ~= 0 then
 					a0 = mem64[stack + frame.c_fs]
@@ -1563,7 +1563,7 @@ manifest_collect_dir:
 					mem64[stack + frame.length] = r1
 					if r1 >=u 21 then
 						a0 := r0
-						addr.near @a1, hydro_bridge._hb_gen_hdr
+						addr.near @a1, hydro_paths._hb_gen_hdr
 						invoke cstr_starts_with
 						if r0 ~= 0 then
 							a0 = mem64[stack + frame.c_fs]

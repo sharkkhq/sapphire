@@ -93,9 +93,9 @@ ASM_MANIFEST: dict[str, dict] = {
         "host_os_caps",
         "Pinned-`state` runtime shims bridging embedded Hydro frontend calls to `ST_*` arena/IO.",
     ),
-    "src/host/hydro_bridge.asm": _entry(
+    "src/host/hydro_paths.asm": _entry(
         "host_os_caps",
-        "In-process Hydro compiler bridge and strict direct-lowering dispatch adapter.",
+        "Canonical Hydro path and generated-companion conflict checks.",
     ),
     "src/sys_common.asm": _entry(
         "host_os_caps",

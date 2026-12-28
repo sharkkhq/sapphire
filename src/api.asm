@@ -916,7 +916,7 @@ _scan_source:
 			endp += a1
 			lst = a2
 			a0 = a3
-			invoke hydro_bridge.ends_with_hydro
+			invoke hydro_paths.ends_with_hydro
 			mem64[stack + frame.hydro_mode] = r0
 			lno = 0
 			mode = 0

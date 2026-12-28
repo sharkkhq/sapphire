@@ -62,7 +62,7 @@ Measured via `python3 tools/bench_milestone5.py --runs 3` (full CLI invocation i
 | `glyf_clean` | cold / `--no-cache` | 40.494 | 42.505 | < 25.0* | 34,720 | 188,416 |
 | `compiler_self_build` | cold / `--no-cache` | 143.576 | 144.004 | < 100.0* | 142,884 | 1,441,384 |
 
-\* Cold clean targets (`glyf_clean < 25 ms`, `compiler_self_build < 100 ms`) await retiring the temporary `hydro` subprocess bridge in favor of direct in-process `src/compiler/ir/builder.hydro` lowering.
+\* These historical measurements missed both cold targets. Removing the subprocess bridge does not establish new timings.
 
 ## 6. Retired Adapters & Replacements
 
@@ -72,7 +72,7 @@ Measured via `python3 tools/bench_milestone5.py --runs 3` (full CLI invocation i
 | `[tools].hydro` in `sapphire.toml` and external `hydro compile` build steps | Removed (integrated in-process Hydro frontend) | `sapphire build`, `sapphire check`, and `sapphire inspect api` lower `.hydro` roots and imports directly in-process with zero external `hydro` binary required. |
 | External solver overrides (`SAPPHIRE_Z3` / ad-hoc solver env) | Embedded Unown verifier (default) | Use explicit `--solver <PATH>` (or `SAPPHIRE_SOLVER`), `--solver-budget <N>` (`SAPPHIRE_SOLVER_BUDGET`), or `--cross-check <PATH>` when invoking an external SMT solver; missing/crashing/timed-out solvers fail closed. |
 | `make sync-hydro-std` / `make check-hydro-std` | `./sapphire std-manifest --write` / `--check` and `python3 tools/m8_inventory.py --check` | Manifest freshness and provenance inventory checks replace generated `.asm` companion syncing. |
-| `--legacy-hydro-text`, `--no-legacy-hydro-text`, `SAPPHIRE_LEGACY_HYDRO_TEXT` | Direct in-process Hydro lowering (sole path) | Legacy text-generation + re-parse oracle flags are retired once direct IR lowering is universal. |
+| `--legacy-hydro-text`, `SAPPHIRE_LEGACY_HYDRO_TEXT` | Direct in-process Hydro lowering (sole path) | The legacy option is rejected and the environment variable has no effect. `--no-legacy-hydro-text` still selects strict diagnostics. For an explicit assembly export use `./hydro compile input.hydro -o output.asm`; builds no longer read or write `.scasm` cache entries. |
 
 ### Retained Public CLI Aliases (`--help-all`)
 

@@ -23,7 +23,7 @@ include once "tools/hydro/interop.asm" as interop
 include once "tools/hydro/shader.asm" as sh
 include once "tools/hydro/emit.asm" as codegen
 include once "tools/hydro/frontend.asm" as hydro_fe
-include once "host/hydro_bridge.asm" as hydro_bridge
+include once "host/hydro_paths.asm" as hydro_paths
 include once "compiler/ir/mod_iface.asm" as mod_iface
 include once "compiler/ir/verify.asm" as ir_verify
 include once "src/compiler/syntax/ext_policy.hydro" as ext_policy

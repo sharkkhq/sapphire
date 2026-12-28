@@ -49,12 +49,10 @@ d = json.loads(sys.argv[1])
 assert d["lowering_mode"] == "direct_strict", d
 PY
 
-PLAN_LEG_J="$("$SAP" inspect plan std/ds/writer.hydro --legacy-hydro-text --json 2>&1)"
-python3 - "$PLAN_LEG_J" <<'PY'
-import json, sys
-d = json.loads(sys.argv[1])
-assert d["lowering_mode"] == "legacy_text", d
-PY
+if "$SAP" inspect plan std/ds/writer.hydro --legacy-hydro-text --json >"$TMP/legacy.out" 2>"$TMP/legacy.err"; then
+	fail "retired text renderer accepted"
+fi
+grep -q "invalid option" "$TMP/legacy.err" || fail "missing retired option diagnostic"
 
 PLAN_ENV_J="$(SAPPHIRE_NO_LEGACY_HYDRO_TEXT=1 "$SAP" inspect plan std/ds/writer.hydro --json 2>&1)"
 python3 - "$PLAN_ENV_J" <<'PY'
@@ -143,9 +141,9 @@ assert_stats_zero_gen "$TMP/writer_direct_x64.log" "writer direct x64"
 chmod +x "$TMP/writer_direct_x64"
 "$TMP/writer_direct_x64"
 
-"$SAP" build --no-cache --legacy-hydro-text -t sysv_x64 "$TMP/writer_drv.asm" -o "$TMP/writer_legacy_x64"
-chmod +x "$TMP/writer_legacy_x64"
-"$TMP/writer_legacy_x64"
+"$SAP" build --no-cache -t sysv_x64 "$TMP/writer_drv.asm" -o "$TMP/writer_default_x64"
+chmod +x "$TMP/writer_default_x64"
+"$TMP/writer_default_x64"
 
 # Check put_byte contract (stack_max 0, spills 0, calls none) under strict direct lowering
 SAPPHIRE_LOWER_STATS=1 "$SAP" check --no-cache --no-legacy-hydro-text --contracts --only writer.put_byte -t sysv_x64 "$TMP/writer_drv.asm" >"$TMP/writer_chk.out" 2>"$TMP/writer_chk.err"
@@ -156,9 +154,9 @@ if command -v qemu-aarch64 >/dev/null 2>&1; then
 	assert_stats_zero_gen "$TMP/writer_direct_a64.log" "writer direct a64"
 	chmod +x "$TMP/writer_direct_a64"
 	qemu-aarch64 "$TMP/writer_direct_a64"
-	"$SAP" build --no-cache --legacy-hydro-text -t aapcs64 "$TMP/writer_drv.asm" -o "$TMP/writer_legacy_a64"
-	chmod +x "$TMP/writer_legacy_a64"
-	qemu-aarch64 "$TMP/writer_legacy_a64"
+	"$SAP" build --no-cache -t aapcs64 "$TMP/writer_drv.asm" -o "$TMP/writer_default_a64"
+	chmod +x "$TMP/writer_default_a64"
+	qemu-aarch64 "$TMP/writer_default_a64"
 fi
 ok "std/ds/writer.hydro direct strict build + x64/a64 parity"
 
@@ -245,21 +243,21 @@ fi
 ok "std/alloc/arena.hydro direct strict build + x64/a64 parity"
 
 # ---------------------------------------------------------------------------
-# 4. tools/glyf/main.asm: GLYF binary, 0 gen bytes, parity vs --legacy-hydro-text
+# 4. tools/glyf/main.asm: GLYF binary, 0 gen bytes, parity vs default
 # ---------------------------------------------------------------------------
-echo "[4/11] tools/glyf/main.asm (GLYF direct strict vs legacy parity)"
+echo "[4/11] tools/glyf/main.asm (GLYF direct strict vs default parity)"
 
 if [[ -f tools/glyf/main.asm ]]; then
 	SAPPHIRE_LOWER_STATS=1 "$SAP" build --no-cache --no-legacy-hydro-text -t sysv_x64 tools/glyf/main.asm -o "$TMP/glyf_direct" 2>"$TMP/glyf_direct.log"
 	assert_stats_zero_gen "$TMP/glyf_direct.log" "glyf direct"
 	chmod +x "$TMP/glyf_direct"
 
-	"$SAP" build --no-cache --legacy-hydro-text -t sysv_x64 tools/glyf/main.asm -o "$TMP/glyf_legacy"
-	chmod +x "$TMP/glyf_legacy"
+	"$SAP" build --no-cache -t sysv_x64 tools/glyf/main.asm -o "$TMP/glyf_default"
+	chmod +x "$TMP/glyf_default"
 
 	"$TMP/glyf_direct" --help >"$TMP/glyf_direct.out" 2>&1 || true
-	"$TMP/glyf_legacy" --help >"$TMP/glyf_legacy.out" 2>&1 || true
-	diff -u "$TMP/glyf_legacy.out" "$TMP/glyf_direct.out" || fail "GLYF runtime output diverged"
+	"$TMP/glyf_default" --help >"$TMP/glyf_default.out" 2>&1 || true
+	diff -u "$TMP/glyf_default.out" "$TMP/glyf_direct.out" || fail "GLYF runtime output diverged"
 	ok "tools/glyf/main.asm direct strict build + parity"
 else
 	ok "tools/glyf/main.asm skipped (not present)"

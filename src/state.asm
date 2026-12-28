@@ -558,7 +558,7 @@ struct State
 	link_cap:        u64
 	link_report_path: u64
 	proj_default:    u64
-	tools_hydro:     u64
+	retired_hydro_tool: u64 // Preserve State offsets for embedded clients.
 	tools_unown:     u64
 	proj_manifest:   u64
 	cache_dir:       u64
@@ -1069,7 +1069,6 @@ ST_LINK_LEN        = State.link_len
 ST_LINK_CAP        = State.link_cap
 ST_LINK_REPORT_PATH = State.link_report_path
 ST_PROJ_DEFAULT    = State.proj_default
-ST_TOOLS_HYDRO     = State.tools_hydro
 ST_TOOLS_UNOWN     = State.tools_unown
 ST_PROJ_MANIFEST   = State.proj_manifest
 ST_CACHE_DIR       = State.cache_dir
@@ -1126,7 +1125,6 @@ SRC_ORIGIN_DIRECT_TYPED = 2
 
 // Hydro lowering modes (ST_HYDRO_LOWER_MODE)
 HYDRO_LOWER_DIRECT        = 0
-HYDRO_LOWER_LEGACY_TEXT   = 1
 HYDRO_LOWER_DIRECT_STRICT = 2
 
 // Cache flags (ST_CACHE_FLAGS)

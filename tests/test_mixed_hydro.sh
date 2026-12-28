@@ -557,7 +557,7 @@ cp "$TMP/parity/lib.hydro" "$TMP/parity/main.asm" "$TMP/parity/embedded/"
 cp "$TMP/parity/lib.hydro" "$TMP/parity/main.asm" "$TMP/parity/legacy/"
 cat > "$TMP/parity/legacy/sapphire.toml" <<EOF
 [tools]
-hydro = "$HYDRO"
+hydro = "missing-retired-tool"
 EOF
 for ABI in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	(cd "$TMP/parity/embedded" && PATH=/usr/bin:/bin "$ISO_SAP" build --no-cache --target "$ABI" main.asm -o "$TMP/parity/emb_${ABI}.bin")
@@ -568,7 +568,7 @@ for ABI in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 done
 ok "6-ABI byte-for-byte parity verified (embedded vs legacy [tools].hydro)"
 
-echo "=== 10. inspect plan reports embedded vs legacy [tools].hydro ==="
+echo "=== 10. inspect plan reports embedded despite legacy [tools].hydro ==="
 PLAN_EMB_HUMAN="$(cd "$TMP/parity/embedded" && PATH=/usr/bin:/bin "$ISO_SAP" inspect plan main.asm)"
 PLAN_EMB_JSON="$(cd "$TMP/parity/embedded" && PATH=/usr/bin:/bin "$ISO_SAP" inspect plan --json main.asm)"
 if ! printf '%s\n' "$PLAN_EMB_HUMAN" | grep -Fq "hydro_frontend: embedded"; then
@@ -579,16 +579,16 @@ if ! printf '%s\n' "$PLAN_EMB_JSON" | grep -Fq '"hydro_frontend":"embedded"'; th
 fi
 PLAN_LEG_HUMAN="$(cd "$TMP/parity/legacy" && "$SAPPHIRE" inspect plan main.asm)"
 PLAN_LEG_JSON="$(cd "$TMP/parity/legacy" && "$SAPPHIRE" inspect plan --json main.asm)"
-if ! printf '%s\n' "$PLAN_LEG_HUMAN" | grep -Fq "hydro_frontend: external"; then
-	fail "inspect plan (human) missing external hydro_frontend: $PLAN_LEG_HUMAN"
+if ! printf '%s\n' "$PLAN_LEG_HUMAN" | grep -Fq "hydro_frontend: embedded"; then
+	fail "inspect plan (human) missing embedded hydro_frontend: $PLAN_LEG_HUMAN"
 fi
-if ! printf '%s\n' "$PLAN_LEG_JSON" | grep -Fq '"hydro_frontend":"external"'; then
-	fail "inspect plan (--json) missing external hydro_frontend: $PLAN_LEG_JSON"
+if ! printf '%s\n' "$PLAN_LEG_JSON" | grep -Fq '"hydro_frontend":"embedded"'; then
+	fail "inspect plan (--json) missing embedded hydro_frontend: $PLAN_LEG_JSON"
 fi
-if ! printf '%s\n' "$PLAN_LEG_JSON" | grep -Fq '"hydro_legacy_tool"'; then
-	fail "inspect plan (--json) missing hydro_legacy_tool: $PLAN_LEG_JSON"
+if printf '%s\n' "$PLAN_LEG_JSON" | grep -Fq '"hydro_legacy_tool"'; then
+	fail "inspect plan (--json) unexpected hydro_legacy_tool: $PLAN_LEG_JSON"
 fi
-ok "inspect plan (human & --json) reports embedded by default and external + hydro_legacy_tool when [tools].hydro is set"
+ok "legacy [tools].hydro cannot select an external frontend"
 
 echo "=== 11. Order-independent .asm -> .hydro -> .asm cycle rejection ==="
 mkdir -p "$TMP/mcycle"

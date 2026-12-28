@@ -1918,7 +1918,7 @@ _proj_apply_emit:
 			mem64[stack + frame.gate_ok] = t0
 
 			a0 = mem64[req + ProjApplyReq.file_path]
-			invoke hydro_bridge.ends_with_hydro
+			invoke hydro_paths.ends_with_hydro
 			if r0 ~= 0 then
 				addr.near @a0, srv_pa_hydro
 				invoke sys.out_cstr
@@ -3325,13 +3325,12 @@ align 4
 // - In direct/direct_strict modes, verify existence and return (canon_path, 0)
 //   so callers invoke _serve_verify_hydro_file -> core_emit.assemble_file(canon_path)
 //   directly without synthesizing assembly text or quoting paths.
-// - In legacy_text mode, synthesize the legacy wrapper via hydro_bridge.
 _serve_read_check_source:
 	do
 		let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, path @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			path = a0
-			invoke hydro_bridge.ends_with_hydro
+			invoke hydro_paths.ends_with_hydro
 			if r0 == 0 then
 				a0 = path
 				invoke sys.read_file
@@ -3341,16 +3340,8 @@ _serve_read_check_source:
 				if r0 ~= 0 then
 					a0 = path
 					invoke sys.canon_path
-					t0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
-					if t0 == sapphire.HYDRO_LOWER_LEGACY_TEXT then
-						a0 := r0
-						invoke hydro_bridge.synthesize_hydro_root
-					else
-						r1 = 0
-					end
-				else
-					r1 = 0
 				end
+				r1 = 0
 			end
 		end
 		ret
@@ -3832,7 +3823,7 @@ _serve_has_external_deps:
 			remaining -= 1
 		end
 		source = path
-		tail_invoke hydro_bridge.ends_with_hydro
+		tail_invoke hydro_paths.ends_with_hydro
 	end
 
 align 4
@@ -5046,16 +5037,13 @@ _op_check:
 					t1:32 = mem8[a1]
 					if t1:32 ~= 0 then
 						a0 = mem64[stack + frame.fpath]
-						invoke hydro_bridge.ends_with_hydro
+						invoke hydro_paths.ends_with_hydro
 						if r0 ~= 0 then
-							t1 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
-							if t1 ~= sapphire.HYDRO_LOWER_LEGACY_TEXT then
-								addr_stack @a0, frame.freq
-								a1 = mem64[stack + frame.tmp_p]
-								addr_stack @a2, frame.vres
-								invoke _serve_verify_hydro_file
-								goto .oc_after_verify
-							end
+							addr_stack @a0, frame.freq
+							a1 = mem64[stack + frame.tmp_p]
+							addr_stack @a2, frame.vres
+							invoke _serve_verify_hydro_file
+							goto .oc_after_verify
 						end
 					end
 				end
@@ -5250,16 +5238,13 @@ _op_check:
 					t0 = mem64[stack + frame.tmp_l]
 					if t0 == 0 then
 						a0 = mem64[stack + frame.fpath]
-						invoke hydro_bridge.ends_with_hydro
+						invoke hydro_paths.ends_with_hydro
 						if r0 ~= 0 then
-							t1 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
-							if t1 ~= sapphire.HYDRO_LOWER_LEGACY_TEXT then
-								addr_stack @a0, frame.freq
-								a1 = mem64[stack + frame.tmp_p]
-								addr_stack @a2, frame.vres
-								invoke _serve_verify_hydro_file
-								goto .oc_mf_after_verify
-							end
+							addr_stack @a0, frame.freq
+							a1 = mem64[stack + frame.tmp_p]
+							addr_stack @a2, frame.vres
+							invoke _serve_verify_hydro_file
+							goto .oc_mf_after_verify
 						end
 					end
 					addr_stack @a0, frame.freq

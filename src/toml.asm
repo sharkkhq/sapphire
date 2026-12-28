@@ -3406,21 +3406,7 @@ parse_v2_kv:
 						goto .v2_err
 					end
 					t0 = mem64[stack + frame.bit]
-					if t0 == 1 then
-						t1:32 = mem8[r0]
-						if t1:32 ~= '/' then
-							a1 := r0
-							a0 = mem64[ctx + TomlCtx.bdir]
-							if a0 ~= 0 then
-								invoke sys.path_join
-								a0 := r0
-								invoke sys.path_normalize
-							else
-								r0 := a1
-							end
-						end
-						mem64[state + sapphire.ST_TOOLS_HYDRO] = r0
-					elseif t0 == 2 then
+					if t0 == 2 then
 						t1:32 = mem8[r0]
 						if t1:32 ~= '/' then
 							a1 := r0
