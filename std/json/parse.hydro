@@ -30,14 +30,14 @@ if_arch aarch64
 	contract object_key
 		inputs    abi.arg0, abi.arg1
 		outputs   x0, x1, x2, x3
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 elseif_arch x86
 	contract object_key
 		inputs    abi.arg0, abi.arg1
 		outputs   rax, rdx, rcx, r8
-		clobbers  abi.volatile_gp, flags
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 end

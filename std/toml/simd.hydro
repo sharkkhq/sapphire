@@ -11,8 +11,8 @@ import "doc.hydro" as doc
 import "std/scan.hydro" as scan
 asm [=[
 if_abi win64_x64
-	alias _toml_utf8_simd = ev._toml_validate_utf8_scalar
-	alias _toml_utf8_avx2 = ev._toml_validate_utf8_scalar
+	alias _toml_utf8_simd = ev.validate_utf8_scalar
+	alias _toml_utf8_avx2 = ev.validate_utf8_scalar
 else
 	import "std/unicode.hydro" as uni
 	alias _toml_utf8_simd = uni.validate_utf8_simd
@@ -34,7 +34,7 @@ if_arch aarch64
 	contract parse_doc_simd
 		inputs    x0, x1, x2, x3, x4
 		outputs   x0
-		clobbers  x1..x17, v0..v7, v16..v17, flags
+		clobbers  x1..x17, v0..v7, v16..v31, flags
 		stack_max 512
 		stack_net 0
 	end
@@ -42,7 +42,7 @@ if_arch aarch64
 	contract validate_simd
 		inputs    x0, x1
 		outputs   x0
-		clobbers  x1..x17, v0..v7, v16..v17, flags
+		clobbers  x1..x17, v0..v7, v16..v31, flags
 		stack_max 608
 		stack_net 0
 	end
@@ -123,7 +123,7 @@ elseif_arch x86_64
 		contract parse_doc_simd
 			inputs    rdi, rsi, rdx, rcx, r8
 			outputs   rax
-			clobbers  rdi, rsi, rdx, rcx, r8..r11, xmm0..xmm5, flags
+			clobbers  rdi, rsi, rdx, rcx, r8..r11, xmm0..xmm15, flags
 			stack_max 512
 			stack_net 0
 		end
@@ -131,7 +131,7 @@ elseif_arch x86_64
 		contract validate_simd
 			inputs    rdi, rsi
 			outputs   rax
-			clobbers  rdi, rsi, rdx, rcx, r8..r11, xmm0..xmm5, flags
+			clobbers  rdi, rsi, rdx, rcx, r8..r11, xmm0..xmm15, flags
 			stack_max 608
 			stack_net 0
 		end
@@ -147,7 +147,7 @@ elseif_arch x86_64
 		contract parse_doc_avx2
 			inputs    rdi, rsi, rdx, rcx, r8
 			outputs   rax
-			clobbers  rdi, rsi, rdx, rcx, r8..r11, ymm0..ymm5, flags
+			clobbers  rdi, rsi, rdx, rcx, r8..r11, ymm0..ymm15, flags
 			stack_max 512
 			stack_net 0
 		end
@@ -155,7 +155,7 @@ elseif_arch x86_64
 		contract validate_avx2
 			inputs    rdi, rsi
 			outputs   rax
-			clobbers  rdi, rsi, rdx, rcx, r8..r11, ymm0..ymm5, flags
+			clobbers  rdi, rsi, rdx, rcx, r8..r11, ymm0..ymm15, flags
 			stack_max 608
 			stack_net 0
 		end
