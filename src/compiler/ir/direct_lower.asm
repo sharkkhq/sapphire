@@ -1790,10 +1790,6 @@ _lower_or_reuse:
 			mem64[capture + st.FragCapture.align_pow2] = t0
 			addr.near @t0, _uncached
 			mem64[capture + st.FragCapture.reason] = t0
-			a0 = context
-			a1 = index
-			a2 = capture
-			invoke frag_cache.compute_fn_identities
 			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
 			t0 &= sapphire.CACHEF_DISABLED
 			if t0 ~= 0 then
@@ -1801,6 +1797,10 @@ _lower_or_reuse:
 				mem64[capture + st.FragCapture.reason] = t0
 				goto .skip
 			end
+			a0 = context
+			a1 = index
+			a2 = capture
+			invoke frag_cache.compute_fn_identities
 			if r0 == 0 then
 				goto .skip
 			end
@@ -1877,6 +1877,15 @@ _lower_or_reuse:
 			if t0 ~= t1 then
 				t0 = 0
 				mem64[capture + st.FragCapture.cacheable] = t0
+			end
+			// No span consumer: neither cache publication nor parallel encoding.
+			t0 = mem64[state + sapphire.ST_JOBS]
+			if t0 <=u 1 then
+				t0 = mem64[capture + st.FragCapture.cacheable]
+				if t0 == 0 then
+					r0 = 1
+					goto .done
+				end
 			end
 			slot = mem64[state + sapphire.ST_FRAG_CAP_LEN]
 			t0 = mem64[state + sapphire.ST_FRAG_CAP_CAP]
