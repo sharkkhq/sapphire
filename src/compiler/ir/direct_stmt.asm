@@ -1252,6 +1252,8 @@ _analyze:
 
 // Return the high-water mark of nested expression saves. Siblings share
 // storage. Only the right operand has to preserve a live temporary.
+X86_DIVIDEND_MASK = (1 << 0) | (1 << 2)
+
 contract _need
 	inputs abi.arg0, abi.arg1, abi.arg2, state
 	outputs abi.ret0
@@ -1356,6 +1358,8 @@ _need:
 						if other >=u defs.INTR_MUL_WIDE_U64 then
 							if other <=u defs.INTR_DIVMOD_I64 then
 								extra = 16
+								other = X86_DIVIDEND_MASK
+								mem64[f + direct_expr.Function.blocked_gp] = other
 							end
 						end
 						goto .limited
@@ -1399,6 +1403,8 @@ _need:
 							goto .pair
 						elseif other >=u defs.OP_DIV then
 							extra = 16
+							other = X86_DIVIDEND_MASK
+							mem64[f + direct_expr.Function.blocked_gp] = other
 						elseif other >=u defs.OP_EQ then
 							if other <=u defs.OP_GE then
 								a0 = f
@@ -1437,6 +1443,8 @@ _need:
 					tmp = mem32[item + defs.AstNode.op]
 					if tmp == defs.TK_SLASH_EQ then
 						extra = 16
+						other = X86_DIVIDEND_MASK
+						mem64[f + direct_expr.Function.blocked_gp] = other
 					end
 					a0 = f
 					a1 = mem32[item + defs.AstNode.a]
@@ -1849,6 +1857,29 @@ _assign_slots:
 			if r0 == 0 then
 				goto .bad
 			end
+			// On x86 _need reserves RDX:RAX rather than saving undefined homes.
+			// On A64 exclude volatile registers outside the declared scalar ABI.
+			tmp = mem64[state + sapphire.ST_ARCH]
+			if tmp == sapphire.ARCH_AARCH64 then
+				a0 = mem64[state + sapphire.ST_ABI]
+				invoke sapphire.abi_profile
+				a1 = mem64[r0 + sapphire.AP_VOLATILE_GP]
+				tmp = mem64[f + direct_expr.Function.context]
+				tmp = mem64[tmp + direct_lower.DirectCtx.cur_ct_idx]
+				other = mem64[state + sapphire.ST_CONTRACT_LEN]
+				if tmp <u other then
+					other = sapphire.CT_SIZE
+					tmp *= other
+					other = mem64[state + sapphire.ST_CONTRACTS]
+					other += tmp
+					tmp = mem64[other + sapphire.CT_CLOB_MASK]
+					tmp &= a1
+					a1 ^= tmp
+				else
+					a1 = 0
+				end
+				mem64[f + direct_expr.Function.blocked_gp] = a1
+			end
 			tmp = mem64[f + direct_expr.Function.ir]
 			other = mem32[tmp + ir_builder.IrFunc.flags]
 			other &= ir_builder.IRFF_ALLOCATED
@@ -2024,6 +2055,14 @@ _assign_slots:
 			end
 			tmp = mem64[stack + frame.regno]
 			.assign:
+			if tmp <u direct_expr.STACK_HOME then
+				other = mem64[f + direct_expr.Function.blocked_gp]
+				other >>= tmp
+				other &= 1
+				if other ~= 0 then
+					goto .spill
+				end
+			end
 			mem32[slot + codegen.SlotInfo.reg] = tmp
 			.advance:
 			index += 1
@@ -2051,7 +2090,8 @@ _assign_slots:
 				a2 = sext32(a2)
 				if a2 >=s 0 then
 					if a2 <u direct_expr.STACK_HOME then
-						if a3 >=u sapphire.ABI_AAPCS64 then
+						a1 = mem64[state + sapphire.ST_ARCH]
+						if a1 == sapphire.ARCH_AARCH64 then
 							if a2 >=u 19 then
 								if a2 <=u 27 then
 									a1 = 1
@@ -5077,6 +5117,7 @@ lower_func:
 			mem64[machine + ext.EC_ALIAS_FIRST] = tmp
 			mem64[f + direct_expr.Function.proof_slots] = tmp
 			mem64[f + direct_expr.Function.emitted_call] = tmp
+			mem64[f + direct_expr.Function.blocked_gp] = tmp
 			mem64[f + direct_expr.Function.spills] = tmp
 			mem64[f + direct_expr.Function.pin_mask] = tmp
 			mem64[f + direct_expr.Function.loop_line] = tmp

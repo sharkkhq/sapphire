@@ -39,6 +39,7 @@ struct Function, layout=c
 	block: u64
 	outgoing: u64
 	spill_index: u64
+	blocked_gp: u64
 end
 
 // Slot homes below 32 are physical GP numbers; larger homes encode SP offsets.
@@ -826,7 +827,7 @@ normalize:
 	end
 
 // Hydro division never traps. Test zero before division and use negation
-// for signed / -1, including INT_MIN. The x86 dividend pair can be live.
+// for signed / -1, including INT_MIN. Slot assignment reserves the x86 dividend pair.
 contract divide
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs abi.ret0
@@ -873,7 +874,7 @@ divide:
 				.multiply:
 				other = mem64[state + sapphire.ST_ARCH]
 				if other ~= sapphire.ARCH_AARCH64 then
-					goto .save_pair
+					goto .x_pair
 				end
 				a0 = f
 				a1 = mem64[stack + frame.slot]
@@ -1038,18 +1039,7 @@ divide:
 				a4 = line
 				invoke ext_emit.emit_alu_ri
 			end
-			.save_pair:
-			a0 = f
-			a1 = mem64[stack + frame.slot]
-			a2 = 0
-			a3 = 1
-			invoke transfer
-			a0 = f
-			a1 = mem64[stack + frame.slot]
-			a1 += 8
-			a2 = 2
-			a3 = 1
-			invoke transfer
+			.x_pair:
 			a0 = machine
 			a1 = 0
 			a2 = dst
@@ -1106,22 +1096,11 @@ divide:
 				a3 = line
 				invoke ext_emit.emit_copy
 			end
-			a0 = f
-			a1 = mem64[stack + frame.slot]
-			a2 = 0
-			a3 = 0
-			invoke transfer
-			a0 = f
-			a1 = mem64[stack + frame.slot]
-			a1 += 8
-			a2 = 2
-			a3 = 0
-			invoke transfer
 			tmp = mem64[stack + frame.op]
 			if tmp == defs.INTR_MUL_WIDE_U64 then
-				goto .done
+				goto .ok
 			elseif tmp == defs.INTR_MUL_WIDE_I64 then
-				goto .done
+				goto .ok
 			end
 			.finish:
 			a0 = machine
@@ -1141,6 +1120,7 @@ divide:
 			a1 = mem64[stack + frame.join]
 			a2 = line
 			invoke ext_emit.place_priv
+			.ok:
 			r0 = 1
 			.done:
 		end
@@ -1670,7 +1650,7 @@ end
 align 4
 symbol_address:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0
 		let machine @ abi.s0, target @ abi.s1, dst @ abi.s2, line @ abi.s3, insn @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			machine = mem64[a0 + Function.machine]
@@ -1685,7 +1665,7 @@ symbol_address:
 			a2 = 2
 			tmp = mem64[state + sapphire.ST_ARCH]
 			if tmp == sapphire.ARCH_AARCH64 then
-				addr.near @a1, ext.ext_mn_adr
+				addr.near @a1, ext.ext_mn_adrp
 				invoke ext_emit.alloc_a64
 				insn = r0
 				a0 = insn
@@ -1699,6 +1679,41 @@ symbol_address:
 				a1 = target
 				a2 = line
 				invoke ext_emit.aop_imm
+				a0 = machine
+				a1 = insn
+				a2 = line
+				invoke ext_emit.emit_stmt
+				// Match portable `addr`: relocate the low 12 bits in objects, mask in flat images.
+				tmp = mem64[state + sapphire.ST_OUT_FMT]
+				if tmp == sapphire.FMT_OBJECT then
+					a0 = sapphire.EXPR_RELOC
+					a1 = line
+					a2 = mem64[machine + ext.EC_FILE]
+					invoke expr.make_node
+					tmp = sapphire.RELOC_OP_LO12
+				else
+					a0 = 0xfff
+					a1 = 0
+					a2 = line
+					a3 = mem64[machine + ext.EC_FILE]
+					invoke expr.make_int
+					insn = r0
+					a0 = sapphire.EXPR_BINARY
+					a1 = line
+					a2 = mem64[machine + ext.EC_FILE]
+					invoke expr.make_node
+					mem64[r0 + sapphire.EX_B] = insn
+					tmp = sapphire.TOK_AMP
+				end
+				mem32[r0 + sapphire.EX_OP] = tmp:32
+				mem64[r0 + sapphire.EX_A] = target
+				a3 = r0
+				a0 = machine
+				a1 = sapphire.TOK_PLUS
+				a2 = dst
+				a4 = line
+				invoke ext_emit.emit_alu_re
+				goto .ok
 			else
 				addr.near @a1, ext.ext_mn_lea
 				invoke ext_emit.alloc_x86
@@ -1726,6 +1741,7 @@ symbol_address:
 			a1 = insn
 			a2 = line
 			invoke ext_emit.emit_stmt
+			.ok:
 			r0 = 1
 			.done:
 		end
