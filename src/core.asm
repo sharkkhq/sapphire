@@ -2024,8 +2024,16 @@ resolve_sym:
 				goto .rs_direct
 			end
 			if t0 == sapphire.EXPR_QUAL then
-				// Check frame.<member>
+				// Only the three built-in namespaces can bypass lexical lookup.
 				a0 = mem64[s_ex + sapphire.EX_A]
+				t0 = mem8[a0]
+				if t0 == 'a' then
+					goto .rs_abi
+				elseif t0 == 'g' then
+					goto .rs_gpu
+				elseif t0 ~= 'f' then
+					goto .rs_qual_mod
+				end
 				addr.near @a1, _rs_s_frame
 				invoke sys.streq
 				if r0 ~= 0 then
@@ -2053,7 +2061,8 @@ resolve_sym:
 					end
 					goto .rs_qual_mod
 				end
-				// Check abi.<const>
+				goto .rs_qual_mod
+				.rs_abi:
 				t0 = mem64[state + sapphire.ST_ABI]
 				if t0 ~= 0 then
 					a0 = mem64[s_ex + sapphire.EX_A]
@@ -2077,7 +2086,8 @@ resolve_sym:
 						goto .rs_qual_mod
 					end
 				end
-				// Check gpu.<const>
+				goto .rs_qual_mod
+				.rs_gpu:
 				t0 = mem64[state + sapphire.ST_GPU]
 				if t0 ~= 0 then
 					a0 = mem64[s_ex + sapphire.EX_A]
@@ -2106,9 +2116,8 @@ resolve_sym:
 				invoke find_mod_in_scope
 				if r0 >=s 0 then
 					a0 := r0
-					a1 = mem64[s_ex + sapphire.EX_B]
-					invoke _find_ordinary_or_alias_member
-					goto .rs_got_sid
+					a3 = sapphire.SM_MOD
+					goto .rs_direct
 				end
 				// Try local "EX_A.EX_B" (struct/enum member)
 				a0 = mem64[s_ex + sapphire.EX_B]
@@ -2132,15 +2141,18 @@ resolve_sym:
 			end
 
 			// EXPR_SYM: region params have precedence over module symbols
-			a0 = s_ex
-			invoke try_eval_region_param
-			if a4 ~= 0 then
-				goto .rs_ret
+			t0 = mem64[state + sapphire.ST_EVAL_REGION]
+			if t0 >=s 0 then
+				a0 = s_ex
+				invoke try_eval_region_param
+				if a4 ~= 0 then
+					goto .rs_ret
+				end
 			end
 			a0 = mem64[state + sapphire.ST_CUR_MOD]
 			a3 = sapphire.SM_MOD
 			.rs_direct:
-			// SYM and LOCAL leaves have no operator. Remember a direct hit as
+			// SYM, LOCAL and QUAL have no operator. Remember a direct hit as
 			// sid+1, never a moving Symbol pointer or an alias's final target.
 			// Recheck identity and owner on every pass; synthesized names with
 			// equal bytes but different addresses still use the full lookup.
@@ -2174,7 +2186,15 @@ resolve_sym:
 				end
 			end
 			.rs_lookup:
-			invoke _symbol_slot
+			t0:32 = mem32[s_ex + sapphire.EX_KIND]
+			if t0 == sapphire.EXPR_QUAL then
+				invoke _find_ordinary_or_alias_member
+				if r0 <s 0 then
+					goto .rs_got_sid
+				end
+			else
+				invoke _symbol_slot
+			end
 			if r0 >=s 0 then
 				t0 = r0
 				t0 += 1
