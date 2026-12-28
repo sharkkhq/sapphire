@@ -264,6 +264,78 @@ grep -q "cyc_a.hydro:1: error: cyclic .hydro import of '.*cyc_b.hydro'" "$TMP/cy
 grep -q "self_cyc.hydro:2: error: cyclic .hydro import" "$TMP/self_cyc.reuse.out" || fail "missing self-import diagnostic"
 ok "member, cycle and self-import diagnostics after cached roots match fresh loads"
 
+# emit_main <out> <hydro modules...>: a root that imports the modules and emits
+# only the first one's text (later modules are interface-only probes).
+emit_main() {
+	local out=$1
+	shift
+	{
+		echo 'import "std/host_exe.asm" as host'
+		local mod
+		for mod in "$@"; do
+			echo "import \"$mod.hydro\" as $mod"
+		done
+		cat <<EOF
+
+org host.ORG_BASE
+emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)
+emit host.start_main(entry_fn=main)
+emit $1.text
+
+main:
+	do
+		frame save abi.lr, align 16
+			invoke $1.run
+		end
+		ret
+	end
+
+text_end:
+align host.PAGE_SIZE
+data_start:
+data_end:
+emit host.footer
+EOF
+	} >"$out"
+}
+
+# A warmed module reached late: tail.hydro (31 deep) is cached first, then a
+# 40-deep chain ends in it, so a fresh load passes MAX_IMPORT_DEPTH.
+mkdir -p "$TMP/deep"
+for i in $(seq 1 30); do
+	if [ "$i" -lt 30 ]; then
+		printf 'import "c%d.hydro" as n\n\nexport const C%d = %d\n' $((i + 1)) "$i" "$i"
+	else
+		printf 'export const C%d = %d\n' "$i" "$i"
+	fi >"$TMP/deep/c$i.hydro"
+done
+for i in $(seq 1 40); do
+	if [ "$i" -lt 40 ]; then
+		printf 'import "d%d.hydro" as n\n\nexport const D%d = %d\n' $((i + 1)) "$i" "$i"
+	else
+		printf 'import "tail.hydro" as n\n\nexport const D%d = %d\n' "$i" "$i"
+	fi >"$TMP/deep/d$i.hydro"
+done
+printf 'import "c1.hydro" as n\n\nregion text\n\texport noinline function run(): i64\n\t\treturn 1\n\tend\nend\n' >"$TMP/deep/tail.hydro"
+emit_main "$TMP/deep/main.asm" tail d1
+build_both deep -t sysv_x64 "$TMP/deep/main.asm"
+[ "$BUILD_RC" != 0 ] || fail "deep: expected the import depth limit"
+grep -q "c24.hydro:1: error: cyclic .hydro import of '.*c25.hydro'" "$TMP/deep.reuse.out" || fail "missing import depth diagnostic"
+ok "a warmed module reached past the import depth limit matches fresh loads"
+
+# An .asm import cycle: the cache skips the back edge to ca.asm, which a root
+# reaching cb.asm first must load (and fail to resolve ca's alias into cb).
+mkdir -p "$TMP/asmcyc"
+printf 'import "cb.asm" as cb\n\nCA = 7\nalias CB_VIA = cb.CB\n' >"$TMP/asmcyc/ca.asm"
+printf 'import "ca.asm" as ca\n\nCB = 5\n' >"$TMP/asmcyc/cb.asm"
+printf 'import "ca.asm" as a\n\nregion text\n\texport noinline function run(): i64\n\t\treturn a.CA as i64\n\tend\nend\n' >"$TMP/asmcyc/via_a.hydro"
+printf 'import "cb.asm" as b\n\nregion text\n\texport noinline function run(): i64\n\t\treturn b.CB as i64\n\tend\nend\n' >"$TMP/asmcyc/via_b.hydro"
+emit_main "$TMP/asmcyc/main.asm" via_a via_b
+build_both asmcyc -t sysv_x64 "$TMP/asmcyc/main.asm"
+[ "$BUILD_RC" != 0 ] || fail "asmcyc: expected a diagnostic"
+grep -q "ca.asm:1: error: unresolved alias target" "$TMP/asmcyc.reuse.out" || fail "missing alias diagnostic behind the .asm cycle"
+ok ".asm import cycles disable reuse and match fresh loads"
+
 if [ -f tools/glyf/main.asm ]; then
 	build_both glyf -t sysv_x64 --prune tools/glyf/main.asm
 	[ "$BUILD_RC" = 0 ] || fail "glyf build failed"

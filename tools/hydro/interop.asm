@@ -11045,7 +11045,13 @@ load_asm_import:
 					goto .ret
 				end
 				if t1 ~= 0 then
-					// Already in progress (cyclic .asm import): skip re-scanning
+					// Already in progress (cyclic .asm import): skip re-scanning.
+					// An interface cache cannot replay this order-dependent skip.
+					t0 = mem64[state + defs.State.iface_building]
+					if t0 ~= 0 then
+						t0 = 1
+						mem64[state + defs.State.iface_disabled] = t0
+					end
 					r0 = 1
 					goto .ret
 				end

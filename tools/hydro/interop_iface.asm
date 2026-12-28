@@ -13,6 +13,12 @@
 // and owner slots, and the module's recorded sub-imports are reached in load
 // order. Later hits clone from that alias as before. Any diagnostic while
 // loading into the cache disables it, so the workspace reports it itself.
+//
+// A replay cannot reproduce a load the cache skipped silently, so reuse is also
+// disabled after an .asm import cycle, and whenever an edge path is deep enough
+// that a workspace reaching a warmed module late could trip MAX_IMPORT_DEPTH.
+// Each IfaceEdge records its child's height (longest edge path, in modules) in
+// _pad, so a module's height is one more than the tallest of its edges.
 
 contract iface_begin
 	inputs    abi.arg0, state
@@ -80,8 +86,15 @@ contract _iface_meta_at
 end
 
 contract _iface_add_edge
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
+contract _iface_height
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
 	stack_net 0
 end
 
@@ -122,8 +135,8 @@ end
 
 contract _iface_dup
 	inputs    abi.arg0, abi.arg1, state
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 	stack_net 0
 end
 
@@ -206,31 +219,35 @@ _iface_meta_at:
 		ret
 	end
 
-// _iface_add_edge(importer: arg0 (1-based, 0 = top level), child: arg1 (0-based), alias: arg2)
+// _iface_add_edge(importer: arg0 (1-based, 0 = top level), child: arg1 (0-based), alias: arg2, child height: arg3)
 align 4
 _iface_add_edge:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
-		let s_imp @ abi.s0, s_child @ abi.s1, s_alias @ abi.s2, s_edge @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+		let s_imp @ abi.s0, s_child @ abi.s1, s_alias @ abi.s2, s_edge @ abi.s3, s_height @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			if a0 == 0 then
 				goto .ret
 			end
 			s_imp := a0
 			s_child := a1
 			s_alias := a2
+			s_height := a3
 			a0 = defs.IfaceEdge.SIZE
 			invoke hsys.alloc
 			if r0 == 0 then
-				goto .ret
+				goto .off
 			end
 			s_edge := r0
+			t0 = 0
+			mem64[s_edge + defs.IfaceEdge.next] = t0
 			mem64[s_edge + defs.IfaceEdge.alias] = s_alias
 			mem64[s_edge + defs.IfaceEdge.child] = s_child
+			mem64[s_edge + defs.IfaceEdge._pad] = s_height
 			a0 := s_imp
 			invoke _iface_meta_at
 			if r0 == 0 then
-				goto .ret
+				goto .off
 			end
 			t0 = mem64[r0 + defs.IfaceMeta.tail]
 			if t0 == 0 then
@@ -239,6 +256,37 @@ _iface_add_edge:
 				mem64[t0 + defs.IfaceEdge.next] = s_edge
 			end
 			mem64[r0 + defs.IfaceMeta.tail] = s_edge
+			goto .ret
+		// A lost edge would make a later replay skip a load.
+		.off:
+			t0 = 1
+			mem64[state + defs.State.iface_disabled] = t0
+		.ret:
+		end
+		ret
+	end
+
+// _iface_height(cidx: arg0, 1-based) -> longest replay path from this module, in modules: ret0
+align 4
+_iface_height:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, align 16
+			invoke _iface_meta_at
+			if r0 == 0 then
+				r0 = defs.MAX_IMPORT_DEPTH
+				goto .ret
+			end
+			t0 = mem64[r0 + defs.IfaceMeta.edges]
+			r0 = 0
+			while t0 ~= 0 do
+				t1 = mem64[t0 + defs.IfaceEdge._pad]
+				if t1 >u r0 then
+					r0 := t1
+				end
+				t0 = mem64[t0 + defs.IfaceEdge.next]
+			end
+			r0 += 1
 		.ret:
 		end
 		ret
@@ -273,7 +321,7 @@ iface_begin:
 align 4
 iface_end:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
 		let s_idx @ abi.s0, s_prev @ abi.s1, s_alias @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			s_idx := a0
@@ -288,6 +336,13 @@ iface_end:
 					t0 = mem64[state + defs.State.sym_cnt]
 					mem64[r0 + defs.IfaceMeta.sym_hi] = t0
 				end
+				a0 := s_idx
+				invoke _iface_height
+				if r0 >=u defs.MAX_IMPORT_DEPTH then
+					t0 = 1
+					mem64[state + defs.State.iface_disabled] = t0
+				end
+				a3 := r0
 				a0 := s_prev
 				a1 := s_idx
 				a1 -= 1
@@ -302,18 +357,28 @@ iface_end:
 align 4
 iface_edge:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+		let s_child @ abi.s0, s_alias @ abi.s1
 		t0 = mem64[state + defs.State.iface_building]
 		if t0 == 0 then
 			ret
 		end
-		a2 := a1
-		t0 = mem64[state + defs.State.mod_cache]
-		a1 := a0
-		a1 -= t0
-		a1 >>= 6
-		a0 = mem64[state + defs.State.iface_cur_idx]
-		tail_invoke _iface_add_edge
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			s_alias := a1
+			t0 = mem64[state + defs.State.mod_cache]
+			s_child := a0
+			s_child -= t0
+			s_child >>= 6
+			a0 := s_child
+			a0 += 1
+			invoke _iface_height
+			a3 := r0
+			a0 = mem64[state + defs.State.iface_cur_idx]
+			a1 := s_child
+			a2 := s_alias
+			invoke _iface_add_edge
+		end
+		ret
 	end
 
 // _iface_owner_kind(kind: arg0) -> 1 when Sym.slot names the owning module: ret0
@@ -623,6 +688,10 @@ _iface_fill_one:
 			if t0 ~= 0 then
 				r0 = 0
 			end
+			t0 = mem64[state + defs.State.iface_disabled]
+			if t0 ~= 0 then
+				r0 = 0
+			end
 		end
 		ret
 	end
@@ -860,22 +929,25 @@ _iface_copy_pages:
 		ret
 	end
 
-// _iface_dup(src: arg0, bytes: arg1) -> copy: ret0 (0 when src is 0 or allocation fails)
+// _iface_dup(src: arg0, bytes: arg1) -> copy: ret0, ok: ret1
+// A null src yields a null copy that is still ok; ok is 0 only when allocation fails.
 align 4
 _iface_dup:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
 		let s_src @ abi.s0, s_len @ abi.s1, s_dst @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			s_src := a0
 			s_len := a1
 			r0 = 0
+			r1 = 1
 			if s_src == 0 then
 				goto .ret
 			end
 			a0 := s_len
 			invoke hsys.alloc
 			if r0 == 0 then
+				r1 = 0
 				goto .ret
 			end
 			s_dst := r0
@@ -884,6 +956,7 @@ _iface_dup:
 			a2 := s_len
 			invoke _iface_copy
 			r0 := s_dst
+			r1 = 1
 		.ret:
 		end
 		ret
@@ -893,7 +966,7 @@ _iface_dup:
 align 4
 _iface_adopt:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_img @ abi.s0, s_cur @ abi.s1, s_end @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			s_img := a0
@@ -920,25 +993,41 @@ _iface_adopt:
 			if r0 == 0 then
 				goto .fail
 			end
+			// Each hash table and the module table is copied with its own size; a
+			// table the cache never allocated stays unallocated and empty.
 			a0 = mem64[s_img + defs.State.type_ht_ptr]
 			a1 = mem64[s_img + defs.State.type_ht_cap]
 			a1 <<= 2
 			invoke _iface_dup
+			if r1 == 0 then
+				goto .fail
+			end
 			mem64[state + defs.State.type_ht_ptr] = r0
 			t0 = mem64[s_img + defs.State.type_ht_cap]
+			t1 = mem64[s_img + defs.State.type_ht_cnt]
+			if r0 == 0 then
+				t0 = 0
+				t1 = 0
+			end
 			mem64[state + defs.State.type_ht_cap] = t0
-			t0 = mem64[s_img + defs.State.type_ht_cnt]
-			mem64[state + defs.State.type_ht_cnt] = t0
+			mem64[state + defs.State.type_ht_cnt] = t1
 			t0 = mem64[s_img + defs.State.ty_const_u8_ptr]
 			mem64[state + defs.State.ty_const_u8_ptr] = t0
 			a0 = mem64[s_img + defs.State.mod_cache]
 			a1 = mem64[s_img + defs.State.mod_cache_cap]
 			a1 <<= 6
 			invoke _iface_dup
+			if r1 == 0 then
+				goto .fail
+			end
 			mem64[state + defs.State.mod_cache] = r0
 			t0 = mem64[s_img + defs.State.mod_cache_cap]
-			mem64[state + defs.State.mod_cache_cap] = t0
 			s_end = mem64[s_img + defs.State.mod_cache_cnt]
+			if r0 == 0 then
+				t0 = 0
+				s_end = 0
+			end
+			mem64[state + defs.State.mod_cache_cap] = t0
 			mem64[state + defs.State.mod_cache_cnt] = s_end
 			s_end <<= 6
 			s_end += r0
@@ -952,18 +1041,31 @@ _iface_adopt:
 			a1 = mem64[s_img + defs.State.mod_ht_cap]
 			a1 <<= 2
 			invoke _iface_dup
+			if r1 == 0 then
+				goto .fail
+			end
 			mem64[state + defs.State.mod_ht_ptr] = r0
 			t0 = mem64[s_img + defs.State.mod_ht_cap]
+			if r0 == 0 then
+				t0 = 0
+			end
 			mem64[state + defs.State.mod_ht_cap] = t0
 			a0 = mem64[s_img + defs.State.imp_cache_ptr]
 			a1 = mem64[s_img + defs.State.imp_cache_cap]
 			a1 <<= 6
 			invoke _iface_dup
+			if r1 == 0 then
+				goto .fail
+			end
 			mem64[state + defs.State.imp_cache_ptr] = r0
 			t0 = mem64[s_img + defs.State.imp_cache_cap]
+			t1 = mem64[s_img + defs.State.imp_cache_cnt]
+			if r0 == 0 then
+				t0 = 0
+				t1 = 0
+			end
 			mem64[state + defs.State.imp_cache_cap] = t0
-			t0 = mem64[s_img + defs.State.imp_cache_cnt]
-			mem64[state + defs.State.imp_cache_cnt] = t0
+			mem64[state + defs.State.imp_cache_cnt] = t1
 			t0 = mem64[s_img + defs.State.priv_mods]
 			mem64[state + defs.State.priv_mods] = t0
 			t0 = mem64[s_img + defs.State.pkg_manifests]
