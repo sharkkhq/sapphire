@@ -1805,14 +1805,19 @@ cc_step_x86_mem:
 							goto .cxm_done
 						end
 					else
-						if t1 == x86_enc.XR_XMM then
-							a2:32 = mem8[op1 + x86_enc.XO_RNUM]
-							a2 += 200
-							a0 = ccc
-							a0 += advise_contracts.CCC_CUR
-							invoke advise_contracts.cstate_save_slot
-							r0 = advise_contracts.CC_ACT_PROP
-							goto .cxm_done
+						match t1
+							when x86_enc.XR_XMM, x86_enc.XR_YMM then
+								a2:32 = mem8[op1 + x86_enc.XO_RNUM]
+								if t1 == x86_enc.XR_YMM then
+									a2 += 300
+								else
+									a2 += 200
+								end
+								a0 = ccc
+								a0 += advise_contracts.CCC_CUR
+								invoke advise_contracts.cstate_save_slot
+								r0 = advise_contracts.CC_ACT_PROP
+								goto .cxm_done
 						end
 					end
 				end
@@ -1823,9 +1828,7 @@ cc_step_x86_mem:
 					t0:32 = mem8[op1 + x86_enc.XO_KIND]
 					if t0 == x86_enc.XOP_REG then
 						t0 = smem8[op1 + x86_enc.XO_RCLS]
-						if t0 == x86_enc.XR_YMM then
-							a2 = 32
-						elseif t0 == x86_enc.XR_ZMM then
+						if t0 == x86_enc.XR_ZMM then
 							a2 = 64
 						end
 					end
@@ -1868,8 +1871,10 @@ cc_step_x86_mem:
 				end
 			else
 				if t1 ~= x86_enc.XR_XMM then
-					r0 = advise_contracts.CC_ACT_NEXT
-					goto .cxm_done
+					if t1 ~= x86_enc.XR_YMM then
+						r0 = advise_contracts.CC_ACT_NEXT
+						goto .cxm_done
+					end
 				end
 			end
 			t0:32 = mem8[op1 + x86_enc.XO_KIND]
@@ -1917,7 +1922,12 @@ cc_step_x86_mem:
 			a2 = mem64[stack + frame.tmp]
 			t0 = mem64[stack + frame.is_xmm]
 			if t0 ~= 0 then
-				a2 += 200
+				t1 = smem8[ops + x86_enc.XO_RCLS]
+				if t1 == x86_enc.XR_YMM then
+					a2 += 300
+				else
+					a2 += 200
+				end
 			else
 				gp = mem64[ccc + advise_contracts.CCC_X86_GP]
 				if gp == x86_enc.XR_GP32 then

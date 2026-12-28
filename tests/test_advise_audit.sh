@@ -446,6 +446,50 @@ expect_not_contains "M2 sysv_x64 allows -16 (128B red zone)" "[red-zone-violatio
 expect_not_contains "M2 sysv_x64 does NOT emit win64-missing-shadow-space" "[win64-missing-shadow-space]" "$OUT_SX"
 expect_contains "M2 sysv_x64 keeps [rsp+8] spill valid across call" "[PROVEN  ] m2_x64.bad_shadow_spill" "$OUT_SX"
 
+for variant in intact overlap narrow wrong_register; do
+	store='mov byte [rsp + 32], 0'
+	load='vmovdqu ymm15, yword [rsp]'
+	case "$variant" in
+		overlap) store='mov byte [rsp + 31], 0' ;;
+		narrow) load='vmovdqu xmm15, oword [rsp]' ;;
+		wrong_register) load='vmovdqu ymm14, yword [rsp]' ;;
+	esac
+	cat > "$TMP/vector.asm" <<EOF
+region text
+contract overwrite
+	inputs none
+	outputs none
+	clobbers ymm15
+	stack_net 0
+end
+overwrite:
+	vpxor ymm15, ymm15, ymm15
+	ret
+contract preserve
+	inputs none
+	outputs none
+	clobbers flags
+	stack_net 0
+end
+preserve:
+	sub rsp, 40
+	vmovdqu yword [rsp], ymm15
+	call overwrite
+	$store
+	$load
+	add rsp, 40
+	ret
+end
+emit text
+EOF
+	out=$("$SAPPHIRE" check --target sysv_x64 --contracts "$TMP/vector.asm" 2>&1 || true)
+	if [ "$variant" = intact ]; then
+		expect_contains "YMM restore across call" "[PROVEN  ] vector.preserve" "$out"
+	else
+		expect_contains "YMM restore rejects $variant" "[VIOLATED] vector.preserve" "$out"
+	fi
+done
+
 OUT_WXI="$("$SAPPHIRE" advise --intent --no-lint --no-fmt --contracts --target win64_x64 "$TMP/m2_x64.asm" 2>&1 || true)"
 expect_contains "M2 --intent flags call-stack-unaligned (sdepth=32 % 16 != 8)" ":58:1 [call-stack-unaligned]" "$OUT_WXI"
 

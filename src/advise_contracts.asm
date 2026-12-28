@@ -1502,7 +1502,9 @@ cstate_invalidate_range:
 			t1 = mem64[t0]              // s_hi = slot_off
 			if w_lo <s t1 then
 				t0 = mem64[t0 + 8]      // s_tag
-				if t0 >=s 200 then
+				if t0 >=s 300 then
+					t1 -= 32
+				elseif t0 >=s 200 then
 					t1 -= 16
 				elseif t0 <u 32 then
 					t1 -= 8
@@ -1573,7 +1575,7 @@ cstate_invalidate_below_sp:
 
 align 4
 // cstate_save_slot(arg0=ContractState*, arg1=frame_off, arg2=reg_num)
-// reg_num tags: 0..31 = GP (8B), 32..63 = GP (4B), 100..131 = dN (8B), 200..231 = qN/xmmN (16B)
+// reg_num tags: 0..31 = GP (8B), 32..63 = GP (4B), 100..131 = dN (8B), 200..231 = qN/xmmN (16B), 300..331 = ymmN (32B)
 cstate_save_slot:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -1585,7 +1587,9 @@ cstate_save_slot:
 			foff = a1
 			rnum = a2
 			a2 = 8
-			if rnum >=s 200 then
+			if rnum >=s 300 then
+				a2 = 32
+			elseif rnum >=s 200 then
 				a2 = 16
 			elseif rnum >=u 32 then
 				if rnum <u 64 then
@@ -1598,7 +1602,9 @@ cstate_save_slot:
 			end
 			if rnum >=s 100 then
 				cnt = rnum
-				if cnt >=s 200 then
+				if cnt >=s 300 then
+					cnt -= 300
+				elseif cnt >=s 200 then
 					cnt -= 200
 				else
 					cnt -= 100
@@ -1675,7 +1681,9 @@ cstate_try_restore:
 				if t1 == rnum then
 					if rnum >=s 100 then
 						cnt = rnum
-						if cnt >=s 200 then
+						if cnt >=s 300 then
+							cnt -= 300
+						elseif cnt >=s 200 then
 							cnt -= 200
 						else
 							cnt -= 100
