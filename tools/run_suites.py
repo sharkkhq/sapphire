@@ -453,6 +453,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-win32-window", "bash tests/test_std_win32_window.sh", 2.0),
         Suite("test-std-linux-window", "bash tests/test_std_linux_window.sh", 2.5),
         Suite("test-crypto-net", "bash tests/test_crypto_net.sh", 2.0),
+        Suite("test-std-blake3", "bash tests/test_std_blake3.sh", 1.5),
         Suite("test-obj", "bash tests/test_obj.sh", 1.5),
         Suite("test-seed-abi", "bash tests/test_seed_abi.sh", 0.9),
         Suite("test-spine", "bash tests/spine/run.sh", 0.7),

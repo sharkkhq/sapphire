@@ -33,6 +33,36 @@ export struct _CompressMeta
 end
 const assert(sizeof(_CompressMeta) == 16)
 
+asm [=[
+if_arch x86_64
+	if_abi win64_x64
+		contract _compress_gp
+			inputs    rcx, rdx, r8, r9
+			outputs   none
+			clobbers  rax, rcx, rdx, r8..r11, flags
+			stack_max 152
+			stack_net 0
+		end
+	else
+		contract _compress_gp
+			inputs    rdi, rsi, rdx, rcx
+			outputs   none
+			clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+			stack_max 136
+			stack_net 0
+		end
+	end
+elseif_arch aarch64
+	contract _compress_gp
+		inputs    x0, x1, x2, x3
+		outputs   none
+		clobbers  x0..x17, flags
+		stack_max 16
+		stack_net 0
+	end
+end
+]=]
+
 region text, align=16
 asm [=[
 align 16
@@ -51,86 +81,1943 @@ b3_sched:
 	byte  9, 14, 11,  5,  8, 12, 15,  1, 13,  3,  0, 10,  2,  6,  4,  7
 	byte 11, 15,  5,  0,  1,  9,  8,  6, 14, 10,  2, 12,  3,  4,  7, 13
 
+	// _compress_gp(cv, block, out, meta): one fully unrolled BLAKE3
+	// compression in general-purpose registers only (no FP/SIMD state, never
+	// r15 / x18 / x28). The message schedule is folded into constant offsets.
+if_arch x86_64
+	// Stack: [0, 64) block copy, +64 cv, +72 out; v8..v11 rotate through
+	// r13d / r14d with +88 / +92 (v8, v9) and +80 / +84 (v10, v11) as spills.
 	align 16
-b3_g_idx:
-	byte 0, 4, 8, 12,  1, 5, 9, 13,  2, 6, 10, 14,  3, 7, 11, 15
-	byte 0, 5, 10, 15, 1, 6, 11, 12, 2, 7, 8, 13,   3, 4, 9, 14
+_compress_gp:
+	push rbx
+	push rbp
+	push r12
+	push r13
+	push r14
+	if_abi win64_x64
+		push rsi
+		push rdi
+		sub rsp, 96
+		mov qword [rsp + 64], rcx
+		mov qword [rsp + 72], r8
+		mov rsi, rdx
+		mov r10d, dword [r9 + 4]
+		mov r11d, dword [r9 + 8]
+		mov r12d, dword [r9 + 12]
+		mov r9d, dword [r9]
+		mov r8, rcx
+	else
+		sub rsp, 96
+		mov qword [rsp + 64], rdi
+		mov qword [rsp + 72], rdx
+		mov r9d, dword [rcx]
+		mov r10d, dword [rcx + 4]
+		mov r11d, dword [rcx + 8]
+		mov r12d, dword [rcx + 12]
+		mov r8, rdi
+	end
+	mov rax, qword [rsi]
+	mov qword [rsp], rax
+	mov rax, qword [rsi + 8]
+	mov qword [rsp + 8], rax
+	mov rax, qword [rsi + 16]
+	mov qword [rsp + 16], rax
+	mov rax, qword [rsi + 24]
+	mov qword [rsp + 24], rax
+	mov rax, qword [rsi + 32]
+	mov qword [rsp + 32], rax
+	mov rax, qword [rsi + 40]
+	mov qword [rsp + 40], rax
+	mov rax, qword [rsi + 48]
+	mov qword [rsp + 48], rax
+	mov rax, qword [rsi + 56]
+	mov qword [rsp + 56], rax
+	mov r13d, 0x6a09e667
+	mov r14d, 0xbb67ae85
+	mov dword [rsp + 80], 0x3c6ef372
+	mov dword [rsp + 84], 0xa54ff53a
+	mov eax, dword [r8]
+	mov ebx, dword [r8 + 4]
+	mov ecx, dword [r8 + 8]
+	mov edx, dword [r8 + 12]
+	mov esi, dword [r8 + 16]
+	mov edi, dword [r8 + 20]
+	mov ebp, dword [r8 + 24]
+	mov r8d, dword [r8 + 28]
+	// round 0: v8/v9 in r13d/r14d, v10/v11 spilled
+	add eax, esi
+	add eax, dword [rsp]
+	xor r9d, eax
+	ror r9d, 16
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 12
+	add eax, esi
+	add eax, dword [rsp + 4]
+	xor r9d, eax
+	ror r9d, 8
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 7
+	add ebx, edi
+	add ebx, dword [rsp + 8]
+	xor r10d, ebx
+	ror r10d, 16
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 12
+	add ebx, edi
+	add ebx, dword [rsp + 12]
+	xor r10d, ebx
+	ror r10d, 8
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 7
+	mov dword [rsp + 88], r13d
+	mov dword [rsp + 92], r14d
+	mov r13d, dword [rsp + 80]
+	mov r14d, dword [rsp + 84]
+	add ecx, ebp
+	add ecx, dword [rsp + 16]
+	xor r11d, ecx
+	ror r11d, 16
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 12
+	add ecx, ebp
+	add ecx, dword [rsp + 20]
+	xor r11d, ecx
+	ror r11d, 8
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 7
+	add edx, r8d
+	add edx, dword [rsp + 24]
+	xor r12d, edx
+	ror r12d, 16
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 12
+	add edx, r8d
+	add edx, dword [rsp + 28]
+	xor r12d, edx
+	ror r12d, 8
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 7
+	add eax, edi
+	add eax, dword [rsp + 32]
+	xor r12d, eax
+	ror r12d, 16
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 12
+	add eax, edi
+	add eax, dword [rsp + 36]
+	xor r12d, eax
+	ror r12d, 8
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 7
+	add ebx, ebp
+	add ebx, dword [rsp + 40]
+	xor r9d, ebx
+	ror r9d, 16
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 12
+	add ebx, ebp
+	add ebx, dword [rsp + 44]
+	xor r9d, ebx
+	ror r9d, 8
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 7
+	mov dword [rsp + 80], r13d
+	mov dword [rsp + 84], r14d
+	mov r13d, dword [rsp + 88]
+	mov r14d, dword [rsp + 92]
+	add ecx, r8d
+	add ecx, dword [rsp + 48]
+	xor r10d, ecx
+	ror r10d, 16
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 12
+	add ecx, r8d
+	add ecx, dword [rsp + 52]
+	xor r10d, ecx
+	ror r10d, 8
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 7
+	add edx, esi
+	add edx, dword [rsp + 56]
+	xor r11d, edx
+	ror r11d, 16
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 12
+	add edx, esi
+	add edx, dword [rsp + 60]
+	xor r11d, edx
+	ror r11d, 8
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 7
+	// round 1: v8/v9 in r13d/r14d, v10/v11 spilled
+	add eax, esi
+	add eax, dword [rsp + 8]
+	xor r9d, eax
+	ror r9d, 16
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 12
+	add eax, esi
+	add eax, dword [rsp + 24]
+	xor r9d, eax
+	ror r9d, 8
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 7
+	add ebx, edi
+	add ebx, dword [rsp + 12]
+	xor r10d, ebx
+	ror r10d, 16
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 12
+	add ebx, edi
+	add ebx, dword [rsp + 40]
+	xor r10d, ebx
+	ror r10d, 8
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 7
+	mov dword [rsp + 88], r13d
+	mov dword [rsp + 92], r14d
+	mov r13d, dword [rsp + 80]
+	mov r14d, dword [rsp + 84]
+	add ecx, ebp
+	add ecx, dword [rsp + 28]
+	xor r11d, ecx
+	ror r11d, 16
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 12
+	add ecx, ebp
+	add ecx, dword [rsp]
+	xor r11d, ecx
+	ror r11d, 8
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 7
+	add edx, r8d
+	add edx, dword [rsp + 16]
+	xor r12d, edx
+	ror r12d, 16
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 12
+	add edx, r8d
+	add edx, dword [rsp + 52]
+	xor r12d, edx
+	ror r12d, 8
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 7
+	add eax, edi
+	add eax, dword [rsp + 4]
+	xor r12d, eax
+	ror r12d, 16
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 12
+	add eax, edi
+	add eax, dword [rsp + 44]
+	xor r12d, eax
+	ror r12d, 8
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 7
+	add ebx, ebp
+	add ebx, dword [rsp + 48]
+	xor r9d, ebx
+	ror r9d, 16
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 12
+	add ebx, ebp
+	add ebx, dword [rsp + 20]
+	xor r9d, ebx
+	ror r9d, 8
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 7
+	mov dword [rsp + 80], r13d
+	mov dword [rsp + 84], r14d
+	mov r13d, dword [rsp + 88]
+	mov r14d, dword [rsp + 92]
+	add ecx, r8d
+	add ecx, dword [rsp + 36]
+	xor r10d, ecx
+	ror r10d, 16
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 12
+	add ecx, r8d
+	add ecx, dword [rsp + 56]
+	xor r10d, ecx
+	ror r10d, 8
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 7
+	add edx, esi
+	add edx, dword [rsp + 60]
+	xor r11d, edx
+	ror r11d, 16
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 12
+	add edx, esi
+	add edx, dword [rsp + 32]
+	xor r11d, edx
+	ror r11d, 8
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 7
+	// round 2: v8/v9 in r13d/r14d, v10/v11 spilled
+	add eax, esi
+	add eax, dword [rsp + 12]
+	xor r9d, eax
+	ror r9d, 16
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 12
+	add eax, esi
+	add eax, dword [rsp + 16]
+	xor r9d, eax
+	ror r9d, 8
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 7
+	add ebx, edi
+	add ebx, dword [rsp + 40]
+	xor r10d, ebx
+	ror r10d, 16
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 12
+	add ebx, edi
+	add ebx, dword [rsp + 48]
+	xor r10d, ebx
+	ror r10d, 8
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 7
+	mov dword [rsp + 88], r13d
+	mov dword [rsp + 92], r14d
+	mov r13d, dword [rsp + 80]
+	mov r14d, dword [rsp + 84]
+	add ecx, ebp
+	add ecx, dword [rsp + 52]
+	xor r11d, ecx
+	ror r11d, 16
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 12
+	add ecx, ebp
+	add ecx, dword [rsp + 8]
+	xor r11d, ecx
+	ror r11d, 8
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 7
+	add edx, r8d
+	add edx, dword [rsp + 28]
+	xor r12d, edx
+	ror r12d, 16
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 12
+	add edx, r8d
+	add edx, dword [rsp + 56]
+	xor r12d, edx
+	ror r12d, 8
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 7
+	add eax, edi
+	add eax, dword [rsp + 24]
+	xor r12d, eax
+	ror r12d, 16
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 12
+	add eax, edi
+	add eax, dword [rsp + 20]
+	xor r12d, eax
+	ror r12d, 8
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 7
+	add ebx, ebp
+	add ebx, dword [rsp + 36]
+	xor r9d, ebx
+	ror r9d, 16
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 12
+	add ebx, ebp
+	add ebx, dword [rsp]
+	xor r9d, ebx
+	ror r9d, 8
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 7
+	mov dword [rsp + 80], r13d
+	mov dword [rsp + 84], r14d
+	mov r13d, dword [rsp + 88]
+	mov r14d, dword [rsp + 92]
+	add ecx, r8d
+	add ecx, dword [rsp + 44]
+	xor r10d, ecx
+	ror r10d, 16
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 12
+	add ecx, r8d
+	add ecx, dword [rsp + 60]
+	xor r10d, ecx
+	ror r10d, 8
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 7
+	add edx, esi
+	add edx, dword [rsp + 32]
+	xor r11d, edx
+	ror r11d, 16
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 12
+	add edx, esi
+	add edx, dword [rsp + 4]
+	xor r11d, edx
+	ror r11d, 8
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 7
+	// round 3: v8/v9 in r13d/r14d, v10/v11 spilled
+	add eax, esi
+	add eax, dword [rsp + 40]
+	xor r9d, eax
+	ror r9d, 16
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 12
+	add eax, esi
+	add eax, dword [rsp + 28]
+	xor r9d, eax
+	ror r9d, 8
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 7
+	add ebx, edi
+	add ebx, dword [rsp + 48]
+	xor r10d, ebx
+	ror r10d, 16
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 12
+	add ebx, edi
+	add ebx, dword [rsp + 36]
+	xor r10d, ebx
+	ror r10d, 8
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 7
+	mov dword [rsp + 88], r13d
+	mov dword [rsp + 92], r14d
+	mov r13d, dword [rsp + 80]
+	mov r14d, dword [rsp + 84]
+	add ecx, ebp
+	add ecx, dword [rsp + 56]
+	xor r11d, ecx
+	ror r11d, 16
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 12
+	add ecx, ebp
+	add ecx, dword [rsp + 12]
+	xor r11d, ecx
+	ror r11d, 8
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 7
+	add edx, r8d
+	add edx, dword [rsp + 52]
+	xor r12d, edx
+	ror r12d, 16
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 12
+	add edx, r8d
+	add edx, dword [rsp + 60]
+	xor r12d, edx
+	ror r12d, 8
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 7
+	add eax, edi
+	add eax, dword [rsp + 16]
+	xor r12d, eax
+	ror r12d, 16
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 12
+	add eax, edi
+	add eax, dword [rsp]
+	xor r12d, eax
+	ror r12d, 8
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 7
+	add ebx, ebp
+	add ebx, dword [rsp + 44]
+	xor r9d, ebx
+	ror r9d, 16
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 12
+	add ebx, ebp
+	add ebx, dword [rsp + 8]
+	xor r9d, ebx
+	ror r9d, 8
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 7
+	mov dword [rsp + 80], r13d
+	mov dword [rsp + 84], r14d
+	mov r13d, dword [rsp + 88]
+	mov r14d, dword [rsp + 92]
+	add ecx, r8d
+	add ecx, dword [rsp + 20]
+	xor r10d, ecx
+	ror r10d, 16
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 12
+	add ecx, r8d
+	add ecx, dword [rsp + 32]
+	xor r10d, ecx
+	ror r10d, 8
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 7
+	add edx, esi
+	add edx, dword [rsp + 4]
+	xor r11d, edx
+	ror r11d, 16
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 12
+	add edx, esi
+	add edx, dword [rsp + 24]
+	xor r11d, edx
+	ror r11d, 8
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 7
+	// round 4: v8/v9 in r13d/r14d, v10/v11 spilled
+	add eax, esi
+	add eax, dword [rsp + 48]
+	xor r9d, eax
+	ror r9d, 16
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 12
+	add eax, esi
+	add eax, dword [rsp + 52]
+	xor r9d, eax
+	ror r9d, 8
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 7
+	add ebx, edi
+	add ebx, dword [rsp + 36]
+	xor r10d, ebx
+	ror r10d, 16
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 12
+	add ebx, edi
+	add ebx, dword [rsp + 44]
+	xor r10d, ebx
+	ror r10d, 8
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 7
+	mov dword [rsp + 88], r13d
+	mov dword [rsp + 92], r14d
+	mov r13d, dword [rsp + 80]
+	mov r14d, dword [rsp + 84]
+	add ecx, ebp
+	add ecx, dword [rsp + 60]
+	xor r11d, ecx
+	ror r11d, 16
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 12
+	add ecx, ebp
+	add ecx, dword [rsp + 40]
+	xor r11d, ecx
+	ror r11d, 8
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 7
+	add edx, r8d
+	add edx, dword [rsp + 56]
+	xor r12d, edx
+	ror r12d, 16
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 12
+	add edx, r8d
+	add edx, dword [rsp + 32]
+	xor r12d, edx
+	ror r12d, 8
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 7
+	add eax, edi
+	add eax, dword [rsp + 28]
+	xor r12d, eax
+	ror r12d, 16
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 12
+	add eax, edi
+	add eax, dword [rsp + 8]
+	xor r12d, eax
+	ror r12d, 8
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 7
+	add ebx, ebp
+	add ebx, dword [rsp + 20]
+	xor r9d, ebx
+	ror r9d, 16
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 12
+	add ebx, ebp
+	add ebx, dword [rsp + 12]
+	xor r9d, ebx
+	ror r9d, 8
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 7
+	mov dword [rsp + 80], r13d
+	mov dword [rsp + 84], r14d
+	mov r13d, dword [rsp + 88]
+	mov r14d, dword [rsp + 92]
+	add ecx, r8d
+	add ecx, dword [rsp]
+	xor r10d, ecx
+	ror r10d, 16
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 12
+	add ecx, r8d
+	add ecx, dword [rsp + 4]
+	xor r10d, ecx
+	ror r10d, 8
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 7
+	add edx, esi
+	add edx, dword [rsp + 24]
+	xor r11d, edx
+	ror r11d, 16
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 12
+	add edx, esi
+	add edx, dword [rsp + 16]
+	xor r11d, edx
+	ror r11d, 8
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 7
+	// round 5: v8/v9 in r13d/r14d, v10/v11 spilled
+	add eax, esi
+	add eax, dword [rsp + 36]
+	xor r9d, eax
+	ror r9d, 16
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 12
+	add eax, esi
+	add eax, dword [rsp + 56]
+	xor r9d, eax
+	ror r9d, 8
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 7
+	add ebx, edi
+	add ebx, dword [rsp + 44]
+	xor r10d, ebx
+	ror r10d, 16
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 12
+	add ebx, edi
+	add ebx, dword [rsp + 20]
+	xor r10d, ebx
+	ror r10d, 8
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 7
+	mov dword [rsp + 88], r13d
+	mov dword [rsp + 92], r14d
+	mov r13d, dword [rsp + 80]
+	mov r14d, dword [rsp + 84]
+	add ecx, ebp
+	add ecx, dword [rsp + 32]
+	xor r11d, ecx
+	ror r11d, 16
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 12
+	add ecx, ebp
+	add ecx, dword [rsp + 48]
+	xor r11d, ecx
+	ror r11d, 8
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 7
+	add edx, r8d
+	add edx, dword [rsp + 60]
+	xor r12d, edx
+	ror r12d, 16
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 12
+	add edx, r8d
+	add edx, dword [rsp + 4]
+	xor r12d, edx
+	ror r12d, 8
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 7
+	add eax, edi
+	add eax, dword [rsp + 52]
+	xor r12d, eax
+	ror r12d, 16
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 12
+	add eax, edi
+	add eax, dword [rsp + 12]
+	xor r12d, eax
+	ror r12d, 8
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 7
+	add ebx, ebp
+	add ebx, dword [rsp]
+	xor r9d, ebx
+	ror r9d, 16
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 12
+	add ebx, ebp
+	add ebx, dword [rsp + 40]
+	xor r9d, ebx
+	ror r9d, 8
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 7
+	mov dword [rsp + 80], r13d
+	mov dword [rsp + 84], r14d
+	mov r13d, dword [rsp + 88]
+	mov r14d, dword [rsp + 92]
+	add ecx, r8d
+	add ecx, dword [rsp + 8]
+	xor r10d, ecx
+	ror r10d, 16
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 12
+	add ecx, r8d
+	add ecx, dword [rsp + 24]
+	xor r10d, ecx
+	ror r10d, 8
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 7
+	add edx, esi
+	add edx, dword [rsp + 16]
+	xor r11d, edx
+	ror r11d, 16
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 12
+	add edx, esi
+	add edx, dword [rsp + 28]
+	xor r11d, edx
+	ror r11d, 8
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 7
+	// round 6: v8/v9 in r13d/r14d, v10/v11 spilled
+	add eax, esi
+	add eax, dword [rsp + 44]
+	xor r9d, eax
+	ror r9d, 16
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 12
+	add eax, esi
+	add eax, dword [rsp + 60]
+	xor r9d, eax
+	ror r9d, 8
+	add r13d, r9d
+	xor esi, r13d
+	ror esi, 7
+	add ebx, edi
+	add ebx, dword [rsp + 20]
+	xor r10d, ebx
+	ror r10d, 16
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 12
+	add ebx, edi
+	add ebx, dword [rsp]
+	xor r10d, ebx
+	ror r10d, 8
+	add r14d, r10d
+	xor edi, r14d
+	ror edi, 7
+	mov dword [rsp + 88], r13d
+	mov dword [rsp + 92], r14d
+	mov r13d, dword [rsp + 80]
+	mov r14d, dword [rsp + 84]
+	add ecx, ebp
+	add ecx, dword [rsp + 4]
+	xor r11d, ecx
+	ror r11d, 16
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 12
+	add ecx, ebp
+	add ecx, dword [rsp + 36]
+	xor r11d, ecx
+	ror r11d, 8
+	add r13d, r11d
+	xor ebp, r13d
+	ror ebp, 7
+	add edx, r8d
+	add edx, dword [rsp + 32]
+	xor r12d, edx
+	ror r12d, 16
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 12
+	add edx, r8d
+	add edx, dword [rsp + 24]
+	xor r12d, edx
+	ror r12d, 8
+	add r14d, r12d
+	xor r8d, r14d
+	ror r8d, 7
+	add eax, edi
+	add eax, dword [rsp + 56]
+	xor r12d, eax
+	ror r12d, 16
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 12
+	add eax, edi
+	add eax, dword [rsp + 40]
+	xor r12d, eax
+	ror r12d, 8
+	add r13d, r12d
+	xor edi, r13d
+	ror edi, 7
+	add ebx, ebp
+	add ebx, dword [rsp + 8]
+	xor r9d, ebx
+	ror r9d, 16
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 12
+	add ebx, ebp
+	add ebx, dword [rsp + 48]
+	xor r9d, ebx
+	ror r9d, 8
+	add r14d, r9d
+	xor ebp, r14d
+	ror ebp, 7
+	mov dword [rsp + 80], r13d
+	mov dword [rsp + 84], r14d
+	mov r13d, dword [rsp + 88]
+	mov r14d, dword [rsp + 92]
+	add ecx, r8d
+	add ecx, dword [rsp + 12]
+	xor r10d, ecx
+	ror r10d, 16
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 12
+	add ecx, r8d
+	add ecx, dword [rsp + 16]
+	xor r10d, ecx
+	ror r10d, 8
+	add r13d, r10d
+	xor r8d, r13d
+	ror r8d, 7
+	add edx, esi
+	add edx, dword [rsp + 28]
+	xor r11d, edx
+	ror r11d, 16
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 12
+	add edx, esi
+	add edx, dword [rsp + 52]
+	xor r11d, edx
+	ror r11d, 8
+	add r14d, r11d
+	xor esi, r14d
+	ror esi, 7
+	xor eax, r13d
+	xor ebx, r14d
+	xor ecx, dword [rsp + 80]
+	xor edx, dword [rsp + 84]
+	xor esi, r9d
+	xor edi, r10d
+	xor ebp, r11d
+	xor r8d, r12d
+	mov dword [rsp], eax
+	mov dword [rsp + 4], ebx
+	mov dword [rsp + 8], ecx
+	mov dword [rsp + 12], edx
+	mov dword [rsp + 16], esi
+	mov dword [rsp + 20], edi
+	mov dword [rsp + 24], ebp
+	mov dword [rsp + 28], r8d
+	mov rax, qword [rsp + 64]
+	mov rbx, qword [rsp + 72]
+	mov ecx, dword [rax]
+	xor ecx, r13d
+	mov edx, dword [rax + 4]
+	xor edx, r14d
+	mov esi, dword [rax + 8]
+	xor esi, dword [rsp + 80]
+	mov edi, dword [rax + 12]
+	xor edi, dword [rsp + 84]
+	mov ebp, dword [rax + 16]
+	xor ebp, r9d
+	mov r8d, dword [rax + 20]
+	xor r8d, r10d
+	mov r13d, dword [rax + 24]
+	xor r13d, r11d
+	mov r14d, dword [rax + 28]
+	xor r14d, r12d
+	mov dword [rbx + 32], ecx
+	mov dword [rbx + 36], edx
+	mov dword [rbx + 40], esi
+	mov dword [rbx + 44], edi
+	mov dword [rbx + 48], ebp
+	mov dword [rbx + 52], r8d
+	mov dword [rbx + 56], r13d
+	mov dword [rbx + 60], r14d
+	mov rax, qword [rsp]
+	mov qword [rbx], rax
+	mov rax, qword [rsp + 8]
+	mov qword [rbx + 8], rax
+	mov rax, qword [rsp + 16]
+	mov qword [rbx + 16], rax
+	mov rax, qword [rsp + 24]
+	mov qword [rbx + 24], rax
+	if_abi win64_x64
+		add rsp, 96
+		pop rdi
+		pop rsi
+	else
+		add rsp, 96
+	end
+	pop r14
+	pop r13
+	pop r12
+	pop rbp
+	pop rbx
+	ret
+elseif_arch aarch64
+	// v0..v15 live in w2..w17, w0 carries one message word at a time.
+	align 4
+_compress_gp:
+	sub sp, sp, #16
+	stp x0, x2, [sp]
+	ldp w14, w15, [x3]
+	ldp w16, w17, [x3, #8]
+	ldp w2, w3, [x0]
+	ldp w4, w5, [x0, #8]
+	ldp w6, w7, [x0, #16]
+	ldp w8, w9, [x0, #24]
+	adr x0, b3_iv
+	ldp w10, w11, [x0]
+	ldp w12, w13, [x0, #8]
+	// round 0
+	ldr w0, [x1]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #16
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #12
+	ldr w0, [x1, #4]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #8
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #7
+	ldr w0, [x1, #8]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #16
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #12
+	ldr w0, [x1, #12]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #8
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #7
+	ldr w0, [x1, #16]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #16
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #12
+	ldr w0, [x1, #20]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #8
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #7
+	ldr w0, [x1, #24]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #16
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #12
+	ldr w0, [x1, #28]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #8
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #7
+	ldr w0, [x1, #32]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #16
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #12
+	ldr w0, [x1, #36]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #8
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #7
+	ldr w0, [x1, #40]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #16
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #12
+	ldr w0, [x1, #44]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #8
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #7
+	ldr w0, [x1, #48]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #16
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #12
+	ldr w0, [x1, #52]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #8
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #7
+	ldr w0, [x1, #56]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #16
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #12
+	ldr w0, [x1, #60]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #8
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #7
+	// round 1
+	ldr w0, [x1, #8]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #16
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #12
+	ldr w0, [x1, #24]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #8
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #7
+	ldr w0, [x1, #12]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #16
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #12
+	ldr w0, [x1, #40]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #8
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #7
+	ldr w0, [x1, #28]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #16
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #12
+	ldr w0, [x1]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #8
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #7
+	ldr w0, [x1, #16]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #16
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #12
+	ldr w0, [x1, #52]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #8
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #7
+	ldr w0, [x1, #4]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #16
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #12
+	ldr w0, [x1, #44]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #8
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #7
+	ldr w0, [x1, #48]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #16
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #12
+	ldr w0, [x1, #20]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #8
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #7
+	ldr w0, [x1, #36]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #16
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #12
+	ldr w0, [x1, #56]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #8
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #7
+	ldr w0, [x1, #60]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #16
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #12
+	ldr w0, [x1, #32]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #8
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #7
+	// round 2
+	ldr w0, [x1, #12]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #16
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #12
+	ldr w0, [x1, #16]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #8
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #7
+	ldr w0, [x1, #40]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #16
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #12
+	ldr w0, [x1, #48]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #8
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #7
+	ldr w0, [x1, #52]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #16
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #12
+	ldr w0, [x1, #8]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #8
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #7
+	ldr w0, [x1, #28]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #16
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #12
+	ldr w0, [x1, #56]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #8
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #7
+	ldr w0, [x1, #24]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #16
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #12
+	ldr w0, [x1, #20]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #8
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #7
+	ldr w0, [x1, #36]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #16
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #12
+	ldr w0, [x1]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #8
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #7
+	ldr w0, [x1, #44]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #16
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #12
+	ldr w0, [x1, #60]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #8
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #7
+	ldr w0, [x1, #32]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #16
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #12
+	ldr w0, [x1, #4]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #8
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #7
+	// round 3
+	ldr w0, [x1, #40]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #16
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #12
+	ldr w0, [x1, #28]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #8
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #7
+	ldr w0, [x1, #48]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #16
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #12
+	ldr w0, [x1, #36]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #8
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #7
+	ldr w0, [x1, #56]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #16
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #12
+	ldr w0, [x1, #12]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #8
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #7
+	ldr w0, [x1, #52]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #16
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #12
+	ldr w0, [x1, #60]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #8
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #7
+	ldr w0, [x1, #16]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #16
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #12
+	ldr w0, [x1]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #8
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #7
+	ldr w0, [x1, #44]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #16
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #12
+	ldr w0, [x1, #8]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #8
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #7
+	ldr w0, [x1, #20]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #16
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #12
+	ldr w0, [x1, #32]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #8
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #7
+	ldr w0, [x1, #4]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #16
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #12
+	ldr w0, [x1, #24]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #8
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #7
+	// round 4
+	ldr w0, [x1, #48]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #16
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #12
+	ldr w0, [x1, #52]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #8
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #7
+	ldr w0, [x1, #36]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #16
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #12
+	ldr w0, [x1, #44]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #8
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #7
+	ldr w0, [x1, #60]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #16
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #12
+	ldr w0, [x1, #40]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #8
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #7
+	ldr w0, [x1, #56]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #16
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #12
+	ldr w0, [x1, #32]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #8
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #7
+	ldr w0, [x1, #28]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #16
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #12
+	ldr w0, [x1, #8]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #8
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #7
+	ldr w0, [x1, #20]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #16
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #12
+	ldr w0, [x1, #12]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #8
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #7
+	ldr w0, [x1]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #16
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #12
+	ldr w0, [x1, #4]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #8
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #7
+	ldr w0, [x1, #24]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #16
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #12
+	ldr w0, [x1, #16]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #8
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #7
+	// round 5
+	ldr w0, [x1, #36]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #16
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #12
+	ldr w0, [x1, #56]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #8
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #7
+	ldr w0, [x1, #44]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #16
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #12
+	ldr w0, [x1, #20]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #8
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #7
+	ldr w0, [x1, #32]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #16
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #12
+	ldr w0, [x1, #48]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #8
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #7
+	ldr w0, [x1, #60]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #16
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #12
+	ldr w0, [x1, #4]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #8
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #7
+	ldr w0, [x1, #52]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #16
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #12
+	ldr w0, [x1, #12]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #8
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #7
+	ldr w0, [x1]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #16
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #12
+	ldr w0, [x1, #40]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #8
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #7
+	ldr w0, [x1, #8]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #16
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #12
+	ldr w0, [x1, #24]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #8
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #7
+	ldr w0, [x1, #16]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #16
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #12
+	ldr w0, [x1, #28]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #8
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #7
+	// round 6
+	ldr w0, [x1, #44]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #16
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #12
+	ldr w0, [x1, #60]
+	add w2, w2, w6
+	add w2, w2, w0
+	eor w14, w14, w2
+	ror w14, w14, #8
+	add w10, w10, w14
+	eor w6, w6, w10
+	ror w6, w6, #7
+	ldr w0, [x1, #20]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #16
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #12
+	ldr w0, [x1]
+	add w3, w3, w7
+	add w3, w3, w0
+	eor w15, w15, w3
+	ror w15, w15, #8
+	add w11, w11, w15
+	eor w7, w7, w11
+	ror w7, w7, #7
+	ldr w0, [x1, #4]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #16
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #12
+	ldr w0, [x1, #36]
+	add w4, w4, w8
+	add w4, w4, w0
+	eor w16, w16, w4
+	ror w16, w16, #8
+	add w12, w12, w16
+	eor w8, w8, w12
+	ror w8, w8, #7
+	ldr w0, [x1, #32]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #16
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #12
+	ldr w0, [x1, #24]
+	add w5, w5, w9
+	add w5, w5, w0
+	eor w17, w17, w5
+	ror w17, w17, #8
+	add w13, w13, w17
+	eor w9, w9, w13
+	ror w9, w9, #7
+	ldr w0, [x1, #56]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #16
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #12
+	ldr w0, [x1, #40]
+	add w2, w2, w7
+	add w2, w2, w0
+	eor w17, w17, w2
+	ror w17, w17, #8
+	add w12, w12, w17
+	eor w7, w7, w12
+	ror w7, w7, #7
+	ldr w0, [x1, #8]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #16
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #12
+	ldr w0, [x1, #48]
+	add w3, w3, w8
+	add w3, w3, w0
+	eor w14, w14, w3
+	ror w14, w14, #8
+	add w13, w13, w14
+	eor w8, w8, w13
+	ror w8, w8, #7
+	ldr w0, [x1, #12]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #16
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #12
+	ldr w0, [x1, #16]
+	add w4, w4, w9
+	add w4, w4, w0
+	eor w15, w15, w4
+	ror w15, w15, #8
+	add w10, w10, w15
+	eor w9, w9, w10
+	ror w9, w9, #7
+	ldr w0, [x1, #28]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #16
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #12
+	ldr w0, [x1, #52]
+	add w5, w5, w6
+	add w5, w5, w0
+	eor w16, w16, w5
+	ror w16, w16, #8
+	add w11, w11, w16
+	eor w6, w6, w11
+	ror w6, w6, #7
+	ldr x1, [sp]
+	eor w2, w2, w10
+	eor w3, w3, w11
+	eor w4, w4, w12
+	eor w5, w5, w13
+	eor w6, w6, w14
+	eor w7, w7, w15
+	eor w8, w8, w16
+	eor w9, w9, w17
+	ldr w0, [x1]
+	eor w10, w10, w0
+	ldr w0, [x1, #4]
+	eor w11, w11, w0
+	ldr w0, [x1, #8]
+	eor w12, w12, w0
+	ldr w0, [x1, #12]
+	eor w13, w13, w0
+	ldr w0, [x1, #16]
+	eor w14, w14, w0
+	ldr w0, [x1, #20]
+	eor w15, w15, w0
+	ldr w0, [x1, #24]
+	eor w16, w16, w0
+	ldr w0, [x1, #28]
+	eor w17, w17, w0
+	ldr x0, [sp, #8]
+	add sp, sp, #16
+	stp w2, w3, [x0]
+	stp w4, w5, [x0, #8]
+	stp w6, w7, [x0, #16]
+	stp w8, w9, [x0, #24]
+	stp w10, w11, [x0, #32]
+	stp w12, w13, [x0, #40]
+	stp w14, w15, [x0, #48]
+	stp w16, w17, [x0, #56]
+	ret
+end
 ]=]
 
-function _blake3_g(v: *u32, indices: u32, x: u32, y: u32)
-	local ia = (indices & 255) as usize
-	local ib = ((indices >> 8) & 255) as usize
-	local ic = ((indices >> 16) & 255) as usize
-	local id = (indices >> 24) as usize
-	local a = v[ia]
-	local b = v[ib]
-	local c = v[ic]
-	local d = v[id]
-	a = a + b + x
-	d ^= a
-	d = ((d >> 16) | (d << 16))
-	c += d
-	b ^= c
-	b = ((b >> 12) | (b << 20))
-	a = a + b + y
-	d ^= a
-	d = ((d >> 8) | (d << 24))
-	c += d
-	b ^= c
-	b = ((b >> 7) | (b << 25))
-	v[ia] = a
-	v[ib] = b
-	v[ic] = c
-	v[id] = d
-end
-
 export function compress(cv: *const u32, block: *const u8, out: *u32, meta: *const _CompressMeta)
-	local iv_address: u64 = 0
-	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
-		addr.near @p, b3_iv
-	]=]
-	local iv = iv_address as *const u32
-	local schedule_address: u64 = 0
-	asm portable (out(p = schedule_address @ abi.ret0), clobber()) [=[
-		addr.near @p, b3_sched
-	]=]
-	local schedule = schedule_address as *const u8
-	local groups_address: u64 = 0
-	asm portable (out(p = groups_address @ abi.ret0), clobber()) [=[
-		addr.near @p, b3_g_idx
-	]=]
-	local groups = groups_address as *const u32
-	local words = block as *const u32
-	local v: [16]u32
-	local i: usize = 0
-	while i < 8 do
-		v[i] = cv[i]
-		v[i + 8] = iv[i]
-		i += 1
-	end
-	v[12] = meta.ctr as u32
-	v[13] = (meta.ctr >> 32) as u32
-	v[14] = meta.blk_len
-	v[15] = meta.flags
-	local round: usize = 0
-	while round < 7 do
-		local offset = round * 16
-		i = 0
-		while i < 8 do
-			local x = words[schedule[offset] as usize]
-			local y = words[schedule[offset + 1] as usize]
-			_blake3_g(&v[0], groups[i], x, y)
-			offset += 2
-			i += 1
+	// Hydro treats this body as a leaf, so the call must preserve abi.lr itself.
+	asm portable (in(chain = cv @ abi.arg0, data = block @ abi.arg1, result = out @ abi.arg2, info = meta @ abi.arg3), clobber(abi.volatile, flags)) [=[
+		frame save abi.lr, align 16
+			invoke _compress_gp
 		end
-		round += 1
-	end
-	i = 0
-	while i < 8 do
-		out[i + 8] = v[i + 8] ^ cv[i]
-		out[i] = v[i] ^ v[i + 8]
-		i += 1
-	end
+	]=]
 end
 
 function _reset(ctx: *Blake3Ctx, key: *const u32, flags: usize)
