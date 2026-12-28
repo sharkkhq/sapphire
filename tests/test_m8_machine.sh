@@ -96,6 +96,15 @@ for target in sysv_x64 aapcs64; do
 	grep -q 'const assert failed' "$TMP/invalid.log"
 done
 
+if command -v qemu-aarch64 >/dev/null 2>&1; then
+	"$SAP" build --no-cache --no-legacy-hydro-text --opt max --target aapcs64 "$ROOT/src/sapphire.asm" -o "$TMP/compiler-a64"
+	chmod +x "$TMP/compiler-a64"
+	qemu-aarch64 "$TMP/compiler-a64" version >/dev/null
+	qemu-aarch64 "$TMP/compiler-a64" build --no-cache --no-legacy-hydro-text --target aapcs64 "$TMP/ops.hydro" -o "$TMP/emu-ops"
+	chmod +x "$TMP/emu-ops"
+	qemu-aarch64 "$TMP/emu-ops"
+fi
+
 cat > "$TMP/live.asm" <<'EOF'
 contract caller
 	inputs abi.arg0

@@ -3406,7 +3406,7 @@ byte_shuffle:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_Q
 				a2 = 0
@@ -3432,7 +3432,7 @@ byte_shuffle:
 					a3 = line
 					invoke ext_emit.alloc_a64
 					mem64[stack + frame.insn] = r0
-					a0 = r0
+					a0 := r0
 					a0 += a64_enc.AI_OPS
 					a1 = a64_enc.RCLS_Q
 					a2 = 1
@@ -3455,7 +3455,7 @@ byte_shuffle:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_Q
 				a2 = 1
@@ -3484,7 +3484,7 @@ byte_shuffle:
 					a3 = line
 					invoke ext_emit.alloc_a64
 					mem64[stack + frame.insn] = r0
-					a0 = r0
+					a0 := r0
 					a0 += a64_enc.AI_OPS
 					a1 = a64_enc.RCLS_Q
 					a2 = 3
@@ -3506,7 +3506,7 @@ byte_shuffle:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_V
 				a2 = 4
@@ -3538,7 +3538,7 @@ byte_shuffle:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_V
 				a2 = 1
@@ -3579,7 +3579,7 @@ byte_shuffle:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_V
 				a2 = 0
@@ -3622,7 +3622,7 @@ byte_shuffle:
 					a3 = line
 					invoke ext_emit.alloc_a64
 					mem64[stack + frame.insn] = r0
-					a0 = r0
+					a0 := r0
 					a0 += a64_enc.AI_OPS
 					a1 = a64_enc.RCLS_V
 					a2 = 3
@@ -3657,7 +3657,7 @@ byte_shuffle:
 					a3 = line
 					invoke ext_emit.alloc_a64
 					mem64[stack + frame.insn] = r0
-					a0 = r0
+					a0 := r0
 					a0 += a64_enc.AI_OPS
 					a1 = a64_enc.RCLS_V
 					a2 = 1
@@ -3703,7 +3703,7 @@ byte_shuffle:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_Q
 				a2 = 0
@@ -3729,7 +3729,7 @@ byte_shuffle:
 					a3 = line
 					invoke ext_emit.alloc_a64
 					mem64[stack + frame.insn] = r0
-					a0 = r0
+					a0 := r0
 					a0 += a64_enc.AI_OPS
 					a1 = a64_enc.RCLS_Q
 					a2 = 1
@@ -3756,7 +3756,7 @@ byte_shuffle:
 				a3 = line
 				invoke ext_emit.alloc_x86
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += x86_enc.XI_OPS
 				a1 = x86_enc.XR_XMM
 				if size == 32 then
@@ -3783,7 +3783,7 @@ byte_shuffle:
 				a3 = line
 				invoke ext_emit.alloc_x86
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += x86_enc.XI_OPS
 				a1 = x86_enc.XR_XMM
 				if size == 32 then
@@ -3807,7 +3807,7 @@ byte_shuffle:
 					a3 = line
 					invoke ext_emit.alloc_x86
 					mem64[stack + frame.insn] = r0
-					a0 = r0
+					a0 := r0
 					a0 += x86_enc.XI_OPS
 					a1 = x86_enc.XR_XMM
 					a2 = 0
@@ -3830,7 +3830,7 @@ byte_shuffle:
 					a3 = line
 					invoke ext_emit.alloc_x86
 					mem64[stack + frame.insn] = r0
-					a0 = r0
+					a0 := r0
 					a0 += x86_enc.XI_OPS
 					a1 = x86_enc.XR_YMM
 					a2 = 0
@@ -3870,7 +3870,7 @@ byte_shuffle:
 				a3 = line
 				invoke ext_emit.alloc_x86
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += x86_enc.XI_OPS
 				addr_stack @a1, frame.access
 				invoke ext_emit.xop_mem
@@ -3953,7 +3953,7 @@ _movemask:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_Q
 				a2 = 0
@@ -3979,7 +3979,7 @@ _movemask:
 					a3 = line
 					invoke ext_emit.alloc_a64
 					mem64[stack + frame.insn] = r0
-					a0 = r0
+					a0 := r0
 					a0 += a64_enc.AI_OPS
 					a1 = a64_enc.RCLS_Q
 					a2 = 1
@@ -4005,7 +4005,7 @@ _movemask:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_V
 				a2 = mem64[stack + frame.vec_idx]
@@ -4043,7 +4043,7 @@ _movemask:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_V
 				a2 = mem64[stack + frame.vec_idx]
@@ -4081,7 +4081,7 @@ _movemask:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_V
 				a2 = mem64[stack + frame.vec_idx]
@@ -4119,7 +4119,7 @@ _movemask:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_V
 				a2 = mem64[stack + frame.vec_idx]
@@ -4168,7 +4168,7 @@ _movemask:
 					a3 = line
 					invoke ext_emit.alloc_a64
 					mem64[stack + frame.insn] = r0
-					a0 = r0
+					a0 := r0
 					a0 += a64_enc.AI_OPS
 					a1 = a64_enc.RCLS_V
 					a2 = 0
@@ -4213,7 +4213,7 @@ _movemask:
 				a3 = line
 				invoke ext_emit.alloc_a64
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += a64_enc.AI_OPS
 				a1 = a64_enc.RCLS_W
 				a2 = dst
@@ -4248,7 +4248,7 @@ _movemask:
 				a3 = line
 				invoke ext_emit.alloc_x86
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += x86_enc.XI_OPS
 				a1 = x86_enc.XR_XMM
 				if count == 32 then
@@ -4274,7 +4274,7 @@ _movemask:
 				a3 = line
 				invoke ext_emit.alloc_x86
 				mem64[stack + frame.insn] = r0
-				a0 = r0
+				a0 := r0
 				a0 += x86_enc.XI_OPS
 				a1 = x86_enc.XR_GP32
 				a2 = dst
