@@ -45,7 +45,7 @@ assert DirectString.SIZE == 32
 
 // Shared lowering context passed across direct_lower/direct_stmt/direct_expr/direct_shader (120 bytes)
 struct DirectCtx, layout=c
-	sap_state:   u64 // Sapphire State*
+	ir_scratch: u64 // IrFunc storage reused after record_plan copies the function summary
 	hydro_state: u64 // Hydro defs.State*
 	mod_idx:     u64 // Sapphire Module index
 	mod_iface:   u64 // ModIface*
@@ -901,12 +901,12 @@ lower_hydro_module:
 				invoke sys.diag_err
 				goto .rollback
 			end
-			mem64[stack + frame.ctx + DirectCtx.sap_state] = state
 			mem64[stack + frame.ctx + DirectCtx.hydro_state] = workspace
 			mem64[stack + frame.ctx + DirectCtx.src_path] = path
 			t0 = mem64[stack + frame.res + defs.HydroCompileRes.root_node]
 			mem64[stack + frame.ctx + DirectCtx.root_node] = t0
 			t0 = 0
+			mem64[stack + frame.ctx + DirectCtx.ir_scratch] = t0
 			mem64[stack + frame.ctx + DirectCtx.str_pool_id] = t0
 			mem64[stack + frame.ctx + DirectCtx.flags] = t0
 			mem64[stack + frame.ctx + DirectCtx.ext_ctx] = t0

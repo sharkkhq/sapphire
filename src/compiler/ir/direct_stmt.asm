@@ -51,6 +51,10 @@ end
 
 // IrFunc arrays share the pointer/u32 length/u32 capacity prefix. Keep IDs,
 // never element addresses, across appends to the same array.
+assert ir_builder.IrBlock.SIZE == 48
+assert ir_builder.IrOrigin.SIZE == 32
+assert ir_builder.IrVal.SIZE == 64
+assert ir_builder.IrInst.SIZE == 64
 contract _append
 	inputs abi.arg0, abi.arg1, state
 	outputs abi.ret0
@@ -83,6 +87,14 @@ _append:
 			index *= stride
 			r0 = mem64[array]
 			r0 += index
+			tmp = 0
+			a2 = r0
+			repeat
+				mem64[a2] = tmp
+				mem64[a2 + 8] = tmp
+				a2 += 16
+				stride -= 16
+			until stride == 0
 		end
 		ret
 	end
@@ -1631,9 +1643,27 @@ _prepare:
 		let f @ abi.s0, graph @ abi.s1, slot @ abi.s2, index @ abi.s3, sym @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(err: ir_builder.IrVerifyError, arg_index: u64, result: u64), align 16
 			f = a0
-			a0 = ir_builder.IrFunc.SIZE + ir_builder.IrRegPlan.SIZE
-			invoke sys.alloc
-			graph = r0
+			tmp = mem64[f + direct_expr.Function.context]
+			graph = mem64[tmp + direct_lower.DirectCtx.ir_scratch]
+			if graph == 0 then
+				a0 = ir_builder.IrFunc.SIZE + ir_builder.IrRegPlan.SIZE
+				invoke sys.alloc
+				graph = r0
+				tmp = mem64[f + direct_expr.Function.context]
+				mem64[tmp + direct_lower.DirectCtx.ir_scratch] = graph
+			else
+				// Retain only the backing arrays and their capacities. The allocator
+				// initializes the plan, and _append clears each reused record.
+				tmp = 0
+				mem32[graph + ir_builder.IrFunc.block_len] = tmp
+				mem32[graph + ir_builder.IrFunc.inst_len] = tmp
+				mem32[graph + ir_builder.IrFunc.origin_len] = tmp
+				mem32[graph + ir_builder.IrFunc.val_len] = tmp
+				mem32[graph + ir_builder.IrFunc.barg_len] = tmp
+				mem32[graph + ir_builder.IrFunc.frame_req_bytes] = tmp
+				mem32[graph + ir_builder.IrFunc.call_effects] = tmp
+				mem64[graph + ir_builder.IrFunc.alloc_plan] = tmp
+			end
 			mem64[f + direct_expr.Function.ir] = graph
 			tmp = graph
 			tmp += ir_builder.IrFunc.SIZE
