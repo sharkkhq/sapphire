@@ -52,7 +52,7 @@ Sapphire 2.0 reports five distinct outcomes (`PROVEN`, `VIOLATED`, `UNPROVEN`, `
 
 ## 5. Performance Snapshot (`rev=30048567`, AMD Ryzen 9 7950X, `sysv_x64`)
 
-Measured via `python3 tools/bench_milestone5.py --runs 3` (full CLI invocation including startup, I/O, linking, and verification):
+Historical three-run snapshot (`python3 tools/bench_milestone5.py --runs 3`), not a 2.0 qualification result:
 
 | Workload | Cache State | Median (ms) | p95 (ms) | Target (ms) | Peak RSS (KB) | Output (B) |
 |---|---|---:|---:|---:|---:|---:|
@@ -63,6 +63,37 @@ Measured via `python3 tools/bench_milestone5.py --runs 3` (full CLI invocation i
 | `compiler_self_build` | cold / `--no-cache` | 143.576 | 144.004 | < 100.0* | 142,884 | 1,441,384 |
 
 \* These historical measurements missed both cold targets. Removing the subprocess bridge does not establish new timings.
+
+### Reproducing the six release workloads
+
+Build `./sapphire` at each revision, then on the same native host run:
+
+```sh
+python3 tools/bench_milestone5.py --runs 30 --json > benchmark.json
+```
+
+Compare identical harness hashes and worker settings (`-j N`, default auto).
+`--profile` labels the environment; it does not change compiler options.
+`meta` records the checkout, tracked changes, compiler and harness hashes, CPU,
+OS, ABI and run settings. Each workload reports the median, nearest-rank p95,
+strict target outcome, peak RSS (KiB), image size and ordered `samples` with
+raw milliseconds and observed `counters`. A target miss is reported, not a
+validation failure. Failed validation aborts without publishing partial JSON.
+
+Build timings include fresh CLI startup through exit, layout, image writing
+and `--cache-report` I/O. Every image is newly materialized and executed
+outside the clock. GLYF uses the pruned `tools/glyf/main.asm` root. The clean
+compiler uses one `--no-cache --no-legacy-hydro-text` build of `src/sapphire.asm`,
+not bootstrap. Clean means compiler caching disabled, not a flushed OS cache.
+Warm builds prime a private cache once. Both edits change the expected exit
+code each time. The new four-module Hydro baseline bypasses the image cache,
+alternates a `noinline` leaf's size and checks fragment reuse. A separate untimed
+clean image and symbol map verify byte identity and the changed leaf span.
+Warm diagnostics time only a `serve` request/response after priming; RSS spans
+the session. Each response must prove one function, then an untimed bad edit
+must produce a contract violation. These changes preclude direct comparisons
+with the historical table. Run `python3 tests/test_bench_milestone5.py` for a
+short native smoke test.
 
 ## 6. Retired Adapters & Replacements
 

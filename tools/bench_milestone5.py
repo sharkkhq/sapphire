@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Milestone 5 Benchmark Harness (WISHLIST.md Section 4).
+"""Milestone 5 Benchmark Harness (WISHLIST.md Section 9.2).
 
 Measures all 6 reproducible compiler & warm-session workloads:
   1. glyf_warm            - Unchanged GLYF application, warm cache, fresh CLI process (<5 ms goal)
@@ -11,10 +11,11 @@ Measures all 6 reproducible compiler & warm-session workloads:
 """
 
 import argparse
+import hashlib
 import json
 import os
 import platform
-import shutil
+from pathlib import Path
 import statistics
 import subprocess
 import sys
@@ -28,8 +29,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 def detect_host_abi():
     sysname = platform.system().lower()
     mach = platform.machine().lower()
-    if sysname == "darwin" and mach in ("arm64", "aarch64"):
-        return "darwin_a64"
+    if sysname == "darwin":
+        return "darwin_a64" if mach in ("arm64", "aarch64") else "darwin_x64"
     if mach in ("arm64", "aarch64"):
         return "aapcs64"
     return "sysv_x64"
@@ -46,113 +47,161 @@ def detect_cpu():
     return platform.processor() or platform.machine()
 
 
-def detect_git_rev():
+def git_state():
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, stderr=subprocess.DEVNULL,
+                                       text=True).strip()
+
     try:
-        out = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=ROOT,
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        return out or "unknown"
-    except Exception:
-        return "unknown"
+        return {"git_rev": git("rev-parse", "HEAD"),
+                "tracked_changes": bool(git("status", "--porcelain", "-uno"))}
+    except (OSError, subprocess.CalledProcessError):
+        return {"git_rev": "unknown", "tracked_changes": None}
 
 
-def run_timed_cmd(cmd, cwd=ROOT, env=None):
-    """Run cmd via Popen + os.wait4 to capture exact wall time (ms) and per-child peak RSS (KB)."""
-    t0 = time.perf_counter()
-    proc = subprocess.Popen(
-        cmd,
-        cwd=cwd,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    _, status, rusage = os.wait4(proc.pid, 0)
-    dt_ms = (time.perf_counter() - t0) * 1000.0
-    stdout = proc.stdout.read()
-    stderr = proc.stderr.read()
-    proc.stdout.close()
-    proc.stderr.close()
-    rc = os.waitstatus_to_exitcode(status)
-    # On Linux ru_maxrss is KiB; on macOS it is bytes.
-    rss_kb = int(rusage.ru_maxrss // 1024) if platform.system() == "Darwin" else int(rusage.ru_maxrss)
-    if rc != 0:
-        raise RuntimeError(
-            f"Command failed (rc={rc}): {' '.join(cmd)}\nstdout: {stdout.decode(errors='replace')}\nstderr: {stderr.decode(errors='replace')}"
-        )
-    return dt_ms, rss_kb
+def wait_child(proc):
+    _, status, usage = os.wait4(proc.pid, 0)
+    proc.returncode = os.waitstatus_to_exitcode(status)
+    return usage
 
 
-def summarize(samples_ms):
-    s = sorted(samples_ms)
-    med = statistics.median(s)
-    p95_idx = min(len(s) - 1, max(0, int((len(s) - 1) * 0.95 + 0.999)))
-    p95 = s[p95_idx]
-    return round(med, 3), round(p95, 3)
+def peak_kb(usage):
+    return usage.ru_maxrss // 1024 if sys.platform == "darwin" else usage.ru_maxrss
 
 
-def verify_exec(bin_path, args=None, expected_rc=0, expect_stderr=None):
-    os.chmod(bin_path, 0o755)
-    res = subprocess.run(
-        [bin_path] + (args or []),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE if expect_stderr else subprocess.DEVNULL,
-        check=False,
-    )
-    if res.returncode != expected_rc:
-        raise RuntimeError(
-            f"Built binary {bin_path} exited with {res.returncode}, expected {expected_rc}"
-        )
-    if expect_stderr:
-        err_txt = (res.stderr or b"").decode("utf-8", errors="replace")
-        if expect_stderr not in err_txt:
-            raise RuntimeError(
-                f"Built binary {bin_path} stderr missing {expect_stderr!r}: {err_txt!r}"
-            )
+def run_timed_cmd(cmd, directory):
+    # Never block wait4 on a full diagnostics pipe.
+    with tempfile.TemporaryFile(dir=directory) as log:
+        start = time.perf_counter_ns()
+        with subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=log) as proc:
+            usage = wait_child(proc)
+            elapsed = time.perf_counter_ns() - start
+            if proc.returncode:
+                log.seek(0)
+                raise RuntimeError(f"{' '.join(cmd)} exited {proc.returncode}: "
+                                   f"{log.read().decode(errors='replace')}")
+    return {"elapsed_ms": elapsed / 1e6, "peak_rss_kb": peak_kb(usage),
+            "user_ms": usage.ru_utime * 1000, "system_ms": usage.ru_stime * 1000}
 
 
-def bench_glyf_warm(sapphire, target, jobs, runs, tmpdir):
-    cache_dir = os.path.join(tmpdir, "cache_glyf_warm")
-    out_bin = os.path.join(tmpdir, "glyf_warm.bin")
-    base_cmd = [sapphire, "build", "--prune", "--target", target, "--cache-dir", cache_dir]
-    if jobs > 0:
-        base_cmd += ["-j", str(jobs)]
-    if target == "darwin_a64":
-        base_cmd += ["--sign-macho"]
-    base_cmd += ["tools/glyf/main.asm", "-o", out_bin]
-
-    # Warm-up run
-    run_timed_cmd(base_cmd)
-    verify_exec(out_bin, [], expected_rc=1, expect_stderr="usage: glyf")
-
-    times = []
-    peak_rss = 0
-    for _ in range(runs):
-        dt, rss = run_timed_cmd(base_cmd)
-        times.append(dt)
-        peak_rss = max(peak_rss, rss)
-
-    verify_exec(out_bin, [], expected_rc=1, expect_stderr="usage: glyf")
-    med, p95 = summarize(times)
+def result(name, goal, cache, samples, rss=None):
+    times = [sample["elapsed_ms"] for sample in samples]
+    median = statistics.median(times)
     return {
-        "workload": "glyf_warm",
-        "goal_ms": 5.0,
-        "cache_state": "warm",
-        "median_ms": med,
-        "p95_ms": p95,
-        "peak_rss_kb": peak_rss,
-        "emitted_bytes": os.path.getsize(out_bin),
-        "exec_verified": True,
+        "workload": name, "goal_ms": goal, "cache_state": cache,
+        "median_ms": median, "p95_ms": sorted(times)[(95 * len(times) - 1) // 100],
+        "goal_met": median < goal,
+        "peak_rss_kb": rss if rss is not None else max(s["peak_rss_kb"] for s in samples),
+        "emitted_bytes": samples[-1]["emitted_bytes"], "exec_verified": True,
+        "samples": samples,
     }
+
+
+def verify_exec(binary, name, expected):
+    binary.chmod(0o755)
+    args = ["version"] if name == "compiler_self_build" else []
+    proc = subprocess.run([binary, *args], cwd=ROOT, capture_output=True, timeout=10)
+    if proc.returncode != expected:
+        raise RuntimeError(f"{binary} exited {proc.returncode}, expected {expected}")
+    if name.startswith("glyf_") and b"usage: glyf inspect FILE" not in proc.stderr:
+        raise RuntimeError(f"unexpected GLYF diagnostics: {proc.stderr!r}")
+    if args and not proc.stdout.startswith(b"sapphire "):
+        raise RuntimeError(f"invalid self-build version: {proc.stdout!r}")
+
+
+def leaf_span(base, source, binary):
+    # --map forces a fresh build. Keep it off the incremental path and
+    # compare against its clean image before trusting the symbol addresses.
+    symbols = binary.with_suffix(".map")
+    clean = binary.parent / "reference" / binary.name
+    clean.parent.mkdir(exist_ok=True)
+    clean.unlink(missing_ok=True)
+    symbols.unlink(missing_ok=True)
+    subprocess.run([*base, "--no-cache", "--map", symbols, source, "-o", clean],
+                   cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    if clean.read_bytes() != binary.read_bytes():
+        raise RuntimeError("incremental image differs from clean build")
+    addresses = {}
+    for line in symbols.read_text().splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] in ("leaf.private_leaf", "leaf.entry_leaf"):
+            addresses[parts[1]] = int(parts[0], 16)
+    span = addresses["leaf.entry_leaf"] - addresses["leaf.private_leaf"]
+    if span <= 0:
+        raise RuntimeError(f"invalid leaf layout: {addresses}")
+    return span
+
+
+def bench_build(sapphire, target, jobs, runs, tmpdir, name, goal, cache, source, edit=None):
+    directory = Path(tmpdir) / name
+    directory.mkdir()
+    binary = directory / "image"
+    report = directory / "work.json"
+    base = [sapphire, "build", "--target", target]
+    if jobs:
+        base += ["-j", str(jobs)]
+    if target.startswith("darwin_"):
+        base.append("--sign-macho")
+    multi = name == "multi_mod_leaf_edit"
+    clean = cache == "cold/disabled"
+    if name == "compiler_self_build":
+        base.append("--no-legacy-hydro-text")
+    elif not multi:
+        base.append("--prune")
+    cmd = base + (["--no-cache"] if clean else ["--cache-dir", str(directory / "cache")])
+    if multi:
+        cmd.append("--no-image-cache")
+    cmd += ["--cache-report", str(report), source, "-o", str(binary)]
+
+    samples = []
+    previous_span = previous_exit = None
+    # Index -1 primes only the workloads that require a warm cache.
+    for index in range(0 if clean else -1, runs):
+        expected = edit(index) if edit else int(name.startswith("glyf_"))
+        if edit and expected == previous_exit:
+            raise RuntimeError("edit must change the exit code")
+        previous_exit = expected
+        binary.unlink(missing_ok=True)
+        report.unlink(missing_ok=True)
+        sample = run_timed_cmd(cmd, directory)
+        verify_exec(binary, name, expected)
+        work = json.loads(report.read_bytes())
+        functions = work.pop("functions")
+        if work["image_hit"] is not (name == "glyf_warm" and index >= 0):
+            raise RuntimeError(f"unexpected image cache state: {work}")
+        if clean and (work["status"] != "cache disabled" or not work["encoded_fns"]):
+            raise RuntimeError(f"expected a clean build: {work}")
+        if multi:
+            span = leaf_span(base, source, binary)
+            if span == previous_span:
+                raise RuntimeError(f"private_leaf size did not change: {span}")
+            previous_span = span
+            work["leaf_span_bytes"] = span
+            if index >= 0 and (not work["fragment_hits"] or not any(
+                f["name"] == "private_leaf" and f["action"] == "lowered" for f in functions
+            )):
+                raise RuntimeError(f"expected a changed private leaf and fragment reuse: {work}")
+        if index >= 0:
+            sample.update(emitted_bytes=binary.stat().st_size, exit_code=expected, counters=work)
+            samples.append(sample)
+    return result(name, goal, cache, samples)
+
+
+def bench_glyf_warm(*args):
+    return bench_build(*args, "glyf_warm", 5, "warm", "tools/glyf/main.asm")
+
+
+def bench_glyf_clean(*args):
+    return bench_build(*args, "glyf_clean", 25, "cold/disabled", "tools/glyf/main.asm")
+
+
+def bench_compiler_self_build(*args):
+    return bench_build(*args, "compiler_self_build", 100, "cold/disabled", "src/sapphire.asm")
 
 
 def bench_private_leaf_edit(sapphire, target, jobs, runs, tmpdir):
     proj_dir = os.path.join(tmpdir, "leaf_proj")
     os.makedirs(proj_dir, exist_ok=True)
-    cache_dir = os.path.join(tmpdir, "cache_leaf")
-    out_bin = os.path.join(proj_dir, "app.bin")
 
     leaf_path = os.path.join(proj_dir, "leaf.asm")
     main_path = os.path.join(proj_dir, "main.asm")
@@ -197,99 +246,13 @@ def bench_private_leaf_edit(sapphire, target, jobs, runs, tmpdir):
             "mem_end:\n"
         )
 
-    cmd = [sapphire, "build", "--prune", "--target", target, "--cache-dir", cache_dir]
-    if jobs > 0:
-        cmd += ["-j", str(jobs)]
-    if target == "darwin_a64":
-        cmd += ["--sign-macho"]
-    cmd += [main_path, "-o", out_bin]
-
-    # Warm-up
-    write_leaf(10)
-    run_timed_cmd(cmd, cwd=ROOT)
-    verify_exec(out_bin, expected_rc=10)
-
-    times = []
-    peak_rss = 0
-    for i in range(runs):
-        code = 20 + (i % 40)
+    def edit(index):
+        code = 10 if index < 0 else 20 + index % 200
         write_leaf(code)
-        dt, rss = run_timed_cmd(cmd, cwd=ROOT)
-        times.append(dt)
-        peak_rss = max(peak_rss, rss)
-        verify_exec(out_bin, expected_rc=code)
+        return code
 
-    med, p95 = summarize(times)
-    return {
-        "workload": "private_leaf_edit",
-        "goal_ms": 10.0,
-        "cache_state": "warm+1edit",
-        "median_ms": med,
-        "p95_ms": p95,
-        "peak_rss_kb": peak_rss,
-        "emitted_bytes": os.path.getsize(out_bin),
-        "exec_verified": True,
-    }
-
-
-def bench_glyf_clean(sapphire, target, jobs, runs, tmpdir):
-    out_bin = os.path.join(tmpdir, "glyf_clean.bin")
-    cmd = [sapphire, "build", "--prune", "--no-cache", "--target", target]
-    if jobs > 0:
-        cmd += ["-j", str(jobs)]
-    if target == "darwin_a64":
-        cmd += ["--sign-macho"]
-    cmd += ["tools/glyf/main.asm", "-o", out_bin]
-
-    times = []
-    peak_rss = 0
-    for _ in range(runs):
-        dt, rss = run_timed_cmd(cmd)
-        times.append(dt)
-        peak_rss = max(peak_rss, rss)
-
-    verify_exec(out_bin, [], expected_rc=1, expect_stderr="usage: glyf")
-    med, p95 = summarize(times)
-    return {
-        "workload": "glyf_clean",
-        "goal_ms": 25.0,
-        "cache_state": "cold/disabled",
-        "median_ms": med,
-        "p95_ms": p95,
-        "peak_rss_kb": peak_rss,
-        "emitted_bytes": os.path.getsize(out_bin),
-        "exec_verified": True,
-    }
-
-
-def bench_compiler_self_build(sapphire, target, jobs, runs, tmpdir):
-    out_bin = os.path.join(tmpdir, "sapphire_self.bin")
-    cmd = [sapphire, "build", "--no-cache", "--target", target]
-    if jobs > 0:
-        cmd += ["-j", str(jobs)]
-    if target == "darwin_a64":
-        cmd += ["--sign-macho"]
-    cmd += ["src/sapphire.asm", "-o", out_bin]
-
-    times = []
-    peak_rss = 0
-    for _ in range(runs):
-        dt, rss = run_timed_cmd(cmd)
-        times.append(dt)
-        peak_rss = max(peak_rss, rss)
-
-    verify_exec(out_bin, ["version"], expected_rc=0)
-    med, p95 = summarize(times)
-    return {
-        "workload": "compiler_self_build",
-        "goal_ms": 100.0,
-        "cache_state": "cold/disabled",
-        "median_ms": med,
-        "p95_ms": p95,
-        "peak_rss_kb": peak_rss,
-        "emitted_bytes": os.path.getsize(out_bin),
-        "exec_verified": True,
-    }
+    return bench_build(sapphire, target, jobs, runs, tmpdir, "private_leaf_edit", 10,
+                       "warm+1edit", main_path, edit)
 
 
 def bench_serve_warm_single_fn(sapphire, target, jobs, runs, tmpdir):
@@ -313,80 +276,55 @@ def bench_serve_warm_single_fn(sapphire, target, jobs, runs, tmpdir):
     with open(sample_asm, "w", encoding="utf-8") as f:
         f.write(src_v1)
 
-    proc = subprocess.Popen(
-        [sapphire, "serve"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        cwd=ROOT,
-        text=True,
-        bufsize=1,
-    )
-    req_id = 0
+    samples = []
+    with subprocess.Popen([sapphire, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          cwd=ROOT, text=True) as proc:
+        req_id = 0
 
-    def rpc(method, params=None):
-        nonlocal req_id
-        req_id += 1
-        msg = {"jsonrpc": "2.0", "id": req_id, "method": method}
-        if params is not None:
-            msg["params"] = params
-        t0 = time.perf_counter()
-        proc.stdin.write(json.dumps(msg) + "\n")
-        proc.stdin.flush()
-        line = proc.stdout.readline()
-        dt_ms = (time.perf_counter() - t0) * 1000.0
-        if not line:
-            raise RuntimeError(f"sapphire serve EOF: {proc.stderr.read()}")
-        resp = json.loads(line)
-        return resp, dt_ms
+        def rpc(method, params=None):
+            nonlocal req_id
+            req_id += 1
+            msg = {"jsonrpc": "2.0", "id": req_id, "method": method}
+            if params is not None:
+                msg["params"] = params
+            request = json.dumps(msg) + "\n"
+            start = time.perf_counter_ns()
+            proc.stdin.write(request)
+            proc.stdin.flush()
+            line = proc.stdout.readline()
+            elapsed = time.perf_counter_ns() - start
+            response = json.loads(line)
+            if (response.get("id") != req_id or response.get("jsonrpc") != "2.0"
+                    or "error" in response or "result" not in response):
+                raise RuntimeError(f"invalid {method} response: {response}")
+            return response["result"], elapsed / 1e6
 
-    try:
+        params = {"file": sample_asm, "targets": [target], "only": ["add_one"]}
         rpc("initialize")
-        # Warm-up miss populates session cache
-        r0, _ = rpc("check", {"file": sample_asm, "targets": [target], "only": ["add_one"]})
-        if not r0.get("result", {}).get("ok"):
-            raise RuntimeError(f"serve check failed: {r0}")
+        for index in range(-1, runs):
+            work, elapsed = rpc("check", params)
+            if (work.get("ok") is not True or work.get("proven") != 1 or any(
+                    work.get(k) != 0 for k in ("errors", "violations", "unproven", "findings"))):
+                raise RuntimeError(f"expected one proven function: {work}")
+            if index >= 0:
+                samples.append({"elapsed_ms": elapsed, "emitted_bytes": 0, "counters": work})
 
-        times = []
-        for _ in range(max(runs, 10)):
-            r, dt = rpc("check", {"file": sample_asm, "targets": [target], "only": ["add_one"]})
-            if not r.get("result", {}).get("ok"):
-                raise RuntimeError(f"serve warm check failed: {r}")
-            times.append(dt)
-
-        # Verify immediate invalidation on file content edit
-        with open(sample_asm, "w", encoding="utf-8") as f:
-            f.write(src_v1.replace("stack_net 0", "stack_net 16"))
-        r_bad, _ = rpc("check", {"file": sample_asm, "targets": [target], "only": ["add_one"]})
-        if r_bad.get("result", {}).get("ok") is not False:
-            raise RuntimeError(f"serve session cache failed to invalidate on edit: {r_bad}")
-
+        Path(sample_asm).write_text(src_v1.replace("stack_net 0", "stack_net 16"))
+        bad, _ = rpc("check", params)
+        if bad.get("ok") is not False or bad.get("violations") != 1 or bad.get("errors") != 0:
+            raise RuntimeError(f"expected a stack contract violation after edit: {bad}")
         rpc("shutdown")
-    finally:
         proc.stdin.close()
-        _, _, rusage = os.wait4(proc.pid, 0)
-        proc.stdout.close()
-        proc.stderr.close()
+        usage = wait_child(proc)
+        if proc.returncode:
+            raise RuntimeError(f"serve exited {proc.returncode}")
 
-    rss_kb = int(rusage.ru_maxrss // 1024) if platform.system() == "Darwin" else int(rusage.ru_maxrss)
-    med, p95 = summarize(times)
-    return {
-        "workload": "serve_warm_single_fn",
-        "goal_ms": 5.0,
-        "cache_state": "warm_session",
-        "median_ms": med,
-        "p95_ms": p95,
-        "peak_rss_kb": rss_kb,
-        "emitted_bytes": 0,
-        "exec_verified": True,
-    }
+    return result("serve_warm_single_fn", 5, "warm_session", samples, peak_kb(usage))
 
 
 def bench_multi_mod_leaf_edit(sapphire, target, jobs, runs, tmpdir):
     proj_dir = os.path.join(tmpdir, "multi_mod_hydro")
     os.makedirs(proj_dir, exist_ok=True)
-    cache_dir = os.path.join(tmpdir, "cache_multi_mod")
-    out_bin = os.path.join(proj_dir, "app.bin")
 
     types_path = os.path.join(proj_dir, "types.hydro")
     leaf_path = os.path.join(proj_dir, "leaf.hydro")
@@ -435,7 +373,7 @@ def bench_multi_mod_leaf_edit(sapphire, target, jobs, runs, tmpdir):
         with open(leaf_path, "w", encoding="utf-8") as f:
             f.write(
                 "region text\n"
-                "function private_leaf(x: u64): u64\n"
+                "noinline function private_leaf(x: u64): u64\n"
                 "\tlocal acc: u64 = x\n"
                 "\tlocal i: u64 = 0\n"
                 "\twhile i < 2 do\n"
@@ -453,41 +391,14 @@ def bench_multi_mod_leaf_edit(sapphire, target, jobs, runs, tmpdir):
                 "end\n"
             )
 
-    cmd = [sapphire, "build", "--no-image-cache", "--target", target, "--cache-dir", cache_dir]
-    if jobs > 0:
-        cmd += ["-j", str(jobs)]
-    if target == "darwin_a64":
-        cmd += ["--sign-macho"]
-    cmd += [main_path, "-o", out_bin]
-
-    # Warm-up: r1 = (5+7) + (5 + 2*1 + 3) = 22, r2 = 7, r3 = 14 -> 43
-    write_leaf(1, 3)
-    run_timed_cmd(cmd, cwd=ROOT)
-    verify_exec(out_bin, expected_rc=43)
-
-    times = []
-    peak_rss = 0
-    for i in range(runs):
-        extra = 1 + (i % 4)
-        delta = 10 + i
-        expected = (12 + (5 + 2 * extra + delta) + 7 + 14) & 0xFF
+    def edit(index):
+        extra = 1 if index % 2 else 4
+        delta = 10 + index
         write_leaf(extra, delta)
-        dt, rss = run_timed_cmd(cmd, cwd=ROOT)
-        times.append(dt)
-        peak_rss = max(peak_rss, rss)
-        verify_exec(out_bin, expected_rc=expected)
+        return (12 + (5 + 2 * extra + delta) + 7 + 14) & 0xFF
 
-    med, p95 = summarize(times)
-    return {
-        "workload": "multi_mod_leaf_edit",
-        "goal_ms": 10.0,
-        "cache_state": "frag+size_edit",
-        "median_ms": med,
-        "p95_ms": p95,
-        "peak_rss_kb": peak_rss,
-        "emitted_bytes": os.path.getsize(out_bin),
-        "exec_verified": True,
-    }
+    return bench_build(sapphire, target, jobs, runs, tmpdir, "multi_mod_leaf_edit", 10,
+                       "frag+size_edit", main_path, edit)
 
 
 def main():
@@ -501,6 +412,10 @@ def main():
     ap.add_argument("--json", action="store_true", help="Emit structured JSON report")
     args = ap.parse_args()
 
+    if args.runs <= 0 or args.jobs < 0:
+        ap.error("--runs must be positive and --jobs nonnegative")
+    if args.target != detect_host_abi():
+        ap.error("execution validation requires the native ABI")
     sapphire = os.path.abspath(args.sapphire)
     if not os.path.isfile(sapphire):
         sys.stderr.write(f"error: sapphire binary not found: {sapphire}\n")
@@ -514,14 +429,16 @@ def main():
         ("serve_warm_single_fn", bench_serve_warm_single_fn),
         ("multi_mod_leaf_edit", bench_multi_mod_leaf_edit),
     ]
-    selected = (
-        [b for b in all_benches]
-        if args.workloads == "all"
-        else [b for b in all_benches if b[0] in set(args.workloads.split(","))]
-    )
+    names = {name for name, _ in all_benches}
+    requested = names if args.workloads == "all" else set(args.workloads.split(","))
+    if not requested <= names:
+        ap.error(f"unknown workloads: {sorted(requested - names)}")
+    selected = [bench for bench in all_benches if bench[0] in requested]
 
     meta = {
-        "git_rev": detect_git_rev(),
+        **git_state(),
+        "sapphire_sha256": hashlib.sha256(Path(sapphire).read_bytes()).hexdigest(),
+        "harness_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "cpu": detect_cpu(),
         "os": f"{platform.system()} {platform.release()}",
         "target": args.target,
@@ -532,12 +449,9 @@ def main():
     }
 
     results = []
-    tmpdir = tempfile.mkdtemp(prefix="sapphire_bench_m5_")
-    try:
+    with tempfile.TemporaryDirectory(dir=ROOT, prefix=".bench_m5_") as tmpdir:
         for _, fn in selected:
             results.append(fn(sapphire, args.target, args.jobs, args.runs, tmpdir))
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
 
     report = {"meta": meta, "workloads": results}
     if args.json:
@@ -550,13 +464,13 @@ def main():
     )
     print(f"Host: {meta['cpu']} ({meta['os']})")
     print(
-        f"{'Workload':<22} {'Cache':<14} {'Median ms':>10} {'p95 ms':>10} {'Goal ms':>9} {'RSS KB':>9} {'Bytes':>9} {'Exec':>6}"
+        f"{'Workload':<22} {'Cache':<14} {'Median ms':>10} {'p95 ms':>10} {'Goal ms':>9} {'RSS KB':>9} {'Bytes':>9} {'Goal':>6}"
     )
     print("-" * 96)
     for r in results:
         print(
             f"{r['workload']:<22} {r['cache_state']:<14} {r['median_ms']:>10.3f} {r['p95_ms']:>10.3f} "
-            f"{r['goal_ms']:>9.1f} {r['peak_rss_kb']:>9d} {r['emitted_bytes']:>9d} {'ok' if r['exec_verified'] else 'FAIL':>6}"
+            f"{r['goal_ms']:>9.1f} {r['peak_rss_kb']:>9d} {r['emitted_bytes']:>9d} {'met' if r['goal_met'] else 'MISS':>6}"
         )
     return 0
 
