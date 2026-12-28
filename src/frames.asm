@@ -2635,6 +2635,11 @@ parse_open_impl:
 			end
 
 			t0 = mem64[state + sapphire.ST_NEXT_FRAME]
+			movi @t1, 0x7fffffff
+			if t0 >=u t1 then
+				addr.near @a2, _po_m_frame_id
+				goto .err_emit
+			end
 			t0 += 1
 			mem64[state + sapphire.ST_NEXT_FRAME] = t0
 			mem64[s_fr + FR_ID] = t0
@@ -3135,6 +3140,7 @@ _po_m_loc_syn:  byte "malformed local declaration in 'frame locals(...)'", 0
 _po_m_loc_type: byte "unknown type in 'frame locals(...)'", 0
 _po_m_outargs:  byte "'frame outargs' requires a nonnegative integer size", 0
 _po_m_align:    byte "'frame align' currently supports 'align 16'", 0
+_po_m_frame_id: byte "frame ID exceeds statement representation", 0
 _po_m_a64_sz:   byte "AArch64 'frame' size exceeds portable addressing range (16 MiB - 1)", 0
 
 // ============================================================================
