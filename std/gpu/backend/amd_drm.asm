@@ -86,7 +86,7 @@ if_abi linux
 	contract cmd_begin
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
-		clobbers  abi.arg2, abi.t0, abi.t1, flags
+		clobbers  abi.volatile_gp, flags
 		stack_max 96
 		stack_net 0
 	end

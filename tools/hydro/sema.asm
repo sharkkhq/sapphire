@@ -7768,6 +7768,23 @@ check_expr:
                             invoke check_intrinsic_call
                             s_res := r0
                             t0 = mem64[stack + frame.tmp2]
+                            if t0 >=u defs.INTR_ATOMIC_CAS_U32 then
+                                if t0 <=u defs.INTR_ATOMIC_FETCH_ADD_U64 then
+                                    t1 = mem64[state + defs.State.cur_fn_node]
+                                    if t1 ~= 0 then
+                                        a0 := t1
+                                        invoke parser.node_ptr
+                                        a0:32 = mem32[r0 + defs.AstNode.d]
+                                        if a0 ~= 0 then
+                                            invoke sym_ptr
+                                            t1:32 = mem32[r0 + defs.Sym.flags]
+                                            t1 |= defs.SFLG_WIDE_CLOBBERS
+                                            mem32[r0 + defs.Sym.flags] = t1:32
+                                        end
+                                    end
+                                    t0 = mem64[stack + frame.tmp2]
+                                end
+                            end
                             if t0 >=u defs.INTR_MUL_WIDE_U64 then
                                 if t0 <=u defs.INTR_DIVMOD_I64 then
                                     t1 = mem64[stack + frame.allow_r2]

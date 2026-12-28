@@ -4895,8 +4895,10 @@ d_s_ct_eof:   byte "control falls off end of program", 0
 d_s_ct_tail_snet: byte "tail callee lacks stack_net declaration", 0
 d_s_ct_steps: byte "analysis step limit reached", 0
 d_s_ct_s1:    byte " (steps=", 0
+d_s_ct_slim:  byte ", limit=", 0
 d_s_ct_s2:    byte ", blocks=", 0
 d_s_ct_s3:    byte ", edges=", 0
+d_s_ct_shint: byte "; raise with --contract-steps <N> or [check] max_steps in sapphire.toml)", 0
 d_s_ct_noret: byte "no reachable `ret` observed along modeled paths", 0
 d_s_ct_p1:    byte "actual clobbers {", 0
 d_s_ct_p2:    byte "} subset of permitted {", 0

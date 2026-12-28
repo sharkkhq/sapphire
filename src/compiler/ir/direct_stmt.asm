@@ -1282,6 +1282,7 @@ _analyze:
 // Return the high-water mark of nested expression saves. Siblings share
 // storage. Only the right operand has to preserve a live temporary.
 X86_DIVIDEND_MASK = (1 << 0) | (1 << 2)
+A64_ATOMIC_MASK   = (1 << 11) | (1 << 12) | (1 << 13)
 
 contract _need
 	inputs abi.arg0, abi.arg1, abi.arg2, state
@@ -1380,6 +1381,12 @@ _need:
 						end
 						if other >=u defs.INTR_ATOMIC_CAS_U32 then
 							if other <=u defs.INTR_ATOMIC_FETCH_ADD_U64 then
+								tmp = mem64[state + sapphire.ST_ARCH]
+								if tmp == sapphire.ARCH_AARCH64 then
+									other = mem64[f + direct_expr.Function.blocked_gp]
+									other |= A64_ATOMIC_MASK
+									mem64[f + direct_expr.Function.blocked_gp] = other
+								end
 								extra = 24
 								goto .pair
 							end
@@ -1387,7 +1394,9 @@ _need:
 						if other >=u defs.INTR_MUL_WIDE_U64 then
 							if other <=u defs.INTR_DIVMOD_I64 then
 								extra = 16
-								other = X86_DIVIDEND_MASK
+								other = mem64[f + direct_expr.Function.blocked_gp]
+								tmp = X86_DIVIDEND_MASK
+								other |= tmp
 								mem64[f + direct_expr.Function.blocked_gp] = other
 							end
 						end
@@ -2916,7 +2925,7 @@ _record:
 			item = a1
 			top = mem64[f + direct_expr.Function.top]
 			tmp = top
-			tmp += 16
+			tmp += 8
 			other = mem64[f + direct_expr.Function.limit]
 			if tmp >u other then
 				r0 = 0
@@ -2940,19 +2949,6 @@ _record:
 				if cur == 0 then
 					goto .fields
 				end
-				tmp = mem64[f + direct_expr.Function.roles]
-				field = mem8[tmp + sapphire.AR_RETURNS]
-				a0 = f
-				a1 = top
-				a1 += direct_expr.STACK_HOME + 8
-				a2 = field
-				a3 = 1
-				invoke direct_expr.transfer
-				a0 = f
-				a1 = field
-				a2 = 0
-				a3 = mem64[stack + frame.line]
-				invoke direct_expr.immediate
 				a0 = f
 				a1 = mem64[f + direct_expr.Function.second]
 				a2 = cur
@@ -2971,7 +2967,8 @@ _record:
 				mem64[a0 + ext.EMA_CTX] = tmp
 				tmp = mem64[f + direct_expr.Function.first]
 				mem64[a0 + ext.EMA_BASE] = tmp
-				mem64[a0 + ext.EMA_REG] = field
+				tmp = 31
+				mem64[a0 + ext.EMA_REG] = tmp
 				tmp = mem64[stack + frame.line]
 				mem64[a0 + ext.EMA_LINE] = tmp
 				tmp = 1
@@ -2981,7 +2978,36 @@ _record:
 				mem64[a0 + ext.EMA_OFF_EXPR] = tmp
 				tmp = -1
 				mem64[a0 + ext.EMA_IDX_REG] = tmp
-				invoke ext_emit.emit_store
+				tmp = mem64[state + sapphire.ST_ARCH]
+				if tmp == sapphire.ARCH_AARCH64 then
+					invoke ext_emit.emit_store
+				else
+					a0 = mem64[f + direct_expr.Function.machine]
+					addr.near @a1, ext.ext_mn_mov
+					a2 = 2
+					a3 = mem64[stack + frame.line]
+					invoke ext_emit.alloc_x86
+					field = r0
+					a0 = field
+					a0 += x86_enc.XI_OPS
+					addr_stack @a1, frame.access
+					invoke ext_emit.xop_mem
+					a0 = 0
+					a1 = 0
+					a2 = mem64[stack + frame.line]
+					a3 = mem64[f + direct_expr.Function.machine]
+					a3 = mem64[a3 + ext.EC_FILE]
+					invoke expr.make_int
+					a1 = r0
+					a0 = field
+					a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+					a2 = mem64[stack + frame.line]
+					invoke ext_emit.xop_imm
+					a0 = mem64[f + direct_expr.Function.machine]
+					a1 = field
+					a2 = mem64[stack + frame.line]
+					invoke ext_emit.emit_stmt
+				end
 				a0 = mem64[f + direct_expr.Function.machine]
 				a1 = sapphire.TOK_PLUS
 				a2 = mem64[f + direct_expr.Function.first]
@@ -3003,12 +3029,6 @@ _record:
 				a2 = cur
 				a3 = mem64[stack + frame.line]
 				invoke ext_emit.emit_false_branch
-				a0 = f
-				a1 = top
-				a1 += direct_expr.STACK_HOME + 8
-				a2 = field
-				a3 = 0
-				invoke direct_expr.transfer
 			end
 			.fields:
 			cur = mem32[item + defs.AstNode.a]
@@ -3524,10 +3544,38 @@ struct Dispatch, layout=c
 	count: u64
 	entries: u64
 	fallback: u64
+	table_label: u64
+	table_expr: u64
 end
 
-// A jump table needs private-symbol relocations, not integer label IDs.
-// Keep the entries as expressions all the way through region placement.
+contract _rel_target
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_rel_target:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0
+		let lhs @ abi.s0, rhs @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			lhs = a0
+			rhs = a1
+			a0 = sapphire.EXPR_BINARY
+			a1 = a2
+			a2 = a3
+			invoke expr.make_node
+			tmp = sapphire.TOK_MINUS
+			mem32[r0 + sapphire.EX_OP] = tmp:32
+			mem64[r0 + sapphire.EX_A] = lhs
+			mem64[r0 + sapphire.EX_B] = rhs
+		end
+		ret
+	end
+
+// Position-independent jump table: 32-bit signed offsets relative to table_base.
+// Same-region symbol differences fold to constants with zero runtime relocations.
 contract _jump_table
 	inputs abi.arg0, abi.arg1, abi.arg2, state
 	outputs none
@@ -3539,7 +3587,7 @@ _jump_table:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0
 		let f @ abi.s0, table @ abi.s1, line @ abi.s2, machine @ abi.s3, label_id @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(table_label: u64, test: u64[4]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(access: u64[8], test: u64[4]), align 16
 			f = a0
 			table = a1
 			line = a2
@@ -3578,24 +3626,15 @@ _jump_table:
 			a0 = mem64[machine + ext.EC_MOD]
 			addr.near @a1, _rodata
 			invoke core_decl.find_or_create_region
-			a0 = machine
-			a1 = line
-			invoke ext_emit.new_priv
-			label_id = r0
-			mem64[stack + frame.table_label] = label_id
-			a0 = label_id
-			a1 = line
-			a2 = mem64[machine + ext.EC_FILE]
-			invoke expr.make_priv_sym
-			a1 = r0
 			a0 = f
+			a1 = mem64[table + Dispatch.table_expr]
 			a2 = mem64[f + direct_expr.Function.second]
 			a3 = line
 			invoke direct_expr.symbol_address
 			a0 = machine
 			a1 = sapphire.TOK_SHL
 			a2 = mem64[f + direct_expr.Function.first]
-			a3 = 3
+			a3 = 2
 			a4 = line
 			invoke ext_emit.emit_alu_ri
 			a0 = machine
@@ -3604,12 +3643,27 @@ _jump_table:
 			a3 = mem64[f + direct_expr.Function.second]
 			a4 = line
 			invoke ext_emit.emit_alu_rr
-			a0 = f
-			a1 = mem64[f + direct_expr.Function.first]
-			a2 = a1
-			a3 = 8
-			a4 = 0
-			invoke direct_expr.word_access
+			addr_stack @a0, frame.access
+			mem64[a0 + ext.EMA_CTX] = machine
+			tmp = mem64[f + direct_expr.Function.first]
+			mem64[a0 + ext.EMA_BASE] = tmp
+			mem64[a0 + ext.EMA_REG] = tmp
+			mem64[a0 + ext.EMA_LINE] = line
+			tmp = 4
+			mem64[a0 + ext.EMA_WIDTH] = tmp
+			tmp = 0x101
+			mem64[a0 + ext.EMA_SCALE_SIGN] = tmp
+			tmp = 0
+			mem64[a0 + ext.EMA_OFF_EXPR] = tmp
+			tmp = -1
+			mem64[a0 + ext.EMA_IDX_REG] = tmp
+			invoke ext_emit.emit_load
+			a0 = machine
+			a1 = sapphire.TOK_PLUS
+			a2 = mem64[f + direct_expr.Function.first]
+			a3 = mem64[f + direct_expr.Function.second]
+			a4 = line
+			invoke ext_emit.emit_alu_rr
 			a0 = machine
 			tmp = mem64[state + sapphire.ST_ARCH]
 			if tmp == sapphire.ARCH_AARCH64 then
@@ -3640,7 +3694,7 @@ _jump_table:
 			a0 := r0
 			a0 -= 1
 			invoke core.cur_stmt_ptr
-			label_id = mem64[stack + frame.table_label]
+			label_id = mem64[table + Dispatch.table_label]
 			mem64[r0 + sapphire.SN_ARG3] = label_id
 			tmp = mem64[r0 + sapphire.SN_FLAGS]
 			tmp |= sapphire.SNF_JUMP_TABLE
@@ -3652,7 +3706,7 @@ _jump_table:
 			a4 = -1
 			a5 = 64
 			invoke core.add_stmt
-			tmp = 8
+			tmp = 4
 			mem64[r0 + sapphire.SN_ARG1] = tmp
 			a0 = machine
 			a1 = label_id
@@ -3665,7 +3719,7 @@ _jump_table:
 			a4 = label_id
 			a5 = 64
 			invoke core.add_stmt
-			tmp = 8
+			tmp = 4
 			mem64[r0 + sapphire.SN_ARG1] = tmp
 			tmp = mem64[table + Dispatch.entries]
 			mem64[r0 + sapphire.SN_ARG2] = tmp
@@ -3685,18 +3739,13 @@ end
 align 4
 _dense:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
 		let f @ abi.s0, table @ abi.s1, arm @ abi.s2, cur @ abi.s3, count @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arms: u64, high: u64, line: u64), align 16
 			f = a0
 			table = a2
 			count = 0
 			mem64[table + Dispatch.count] = count
-			// Absolute jump-table entries require relocations forbidden in EXE1 RX/RO.
-			tmp = mem64[state + sapphire.ST_OUT_FMT]
-			if tmp == sapphire.FMT_EXE then
-				goto .done
-			end
 			mem64[stack + frame.arms] = count
 			tmp = mem32[a1 + defs.AstNode.line]
 			mem64[stack + frame.line] = tmp
@@ -3755,12 +3804,28 @@ _dense:
 			a0 = mem64[f + direct_expr.Function.machine]
 			a1 = mem64[stack + frame.line]
 			invoke ext_emit.new_priv
+			mem64[table + Dispatch.table_label] = r0
+			a0 := r0
+			a1 = mem64[stack + frame.line]
+			a2 = mem64[f + direct_expr.Function.machine]
+			a2 = mem64[a2 + ext.EC_FILE]
+			invoke expr.make_priv_sym
+			mem64[table + Dispatch.table_expr] = r0
+			a0 = mem64[f + direct_expr.Function.machine]
+			a1 = mem64[stack + frame.line]
+			invoke ext_emit.new_priv
 			mem64[table + Dispatch.fallback] = r0
 			a0 := r0
 			a1 = mem64[stack + frame.line]
 			a2 = mem64[f + direct_expr.Function.machine]
 			a2 = mem64[a2 + ext.EC_FILE]
 			invoke expr.make_priv_sym
+			a0 := r0
+			a1 = mem64[table + Dispatch.table_expr]
+			a2 = mem64[stack + frame.line]
+			a3 = mem64[f + direct_expr.Function.machine]
+			a3 = mem64[a3 + ext.EC_FILE]
+			invoke _rel_target
 			tmp = mem64[stack + frame.line]
 			while count ~= 0 do
 				other = 0
@@ -3833,6 +3898,12 @@ _match:
 					a2 = mem64[f + direct_expr.Function.machine]
 					a2 = mem64[a2 + ext.EC_FILE]
 					invoke expr.make_priv_sym
+					a0 := r0
+					a1 = mem64[stack + frame.dispatch + Dispatch.table_expr]
+					a2 = line
+					a3 = mem64[f + direct_expr.Function.machine]
+					a3 = mem64[a3 + ext.EC_FILE]
+					invoke _rel_target
 					mem64[stack + frame.following] = r0
 					current = mem32[arm + defs.AstNode.a]
 					while current ~= 0 do

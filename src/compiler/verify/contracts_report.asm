@@ -1072,8 +1072,12 @@ cc_eval_and_report:
 					invoke advise.sb_cstr
 					a0 = mem64[ccc + advise_contracts.CCC_EDGES]
 					invoke advise.sb_u64
-					a0 = ')'
-					invoke advise.sb_ch
+					addr.near @a0, advise_contracts.d_s_ct_slim
+					invoke advise.sb_cstr
+					a0 = mem64[ccc + advise_contracts.CCC_STEP_LIMIT]
+					invoke advise.sb_u64
+					addr.near @a0, advise_contracts.d_s_ct_shint
+					invoke advise.sb_cstr
 					a0 = sb
 					invoke advise.sb_end
 					det = r0
