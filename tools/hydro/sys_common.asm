@@ -144,12 +144,16 @@ init_tables:
 			t0 = 0
 			mem64[state + defs.State.out_len] = t0
 
-			// Token buffer (dedicated mmap, doubles on demand)
-			movi @a0, defs.TOK_INIT_CAP * defs.Token.SIZE
-			invoke hsys.mmap_anon
-			mem64[state + defs.State.toks] = r0
-			movi @t0, defs.TOK_INIT_CAP
-			mem64[state + defs.State.tok_cap] = t0
+			// Embedded workspaces usually borrow tokens. On a miss the lexer
+			// sizes its first mapping from the source length.
+			t0 = mem64[state + defs.State.embedded_mode]
+			if t0 == 0 then
+				movi @a0, defs.TOK_INIT_CAP * defs.Token.SIZE
+				invoke hsys.mmap_anon
+				mem64[state + defs.State.toks] = r0
+				movi @t0, defs.TOK_INIT_CAP
+				mem64[state + defs.State.tok_cap] = t0
+			end
 
 			// AST node paged storage (directory + initial page 0; reserve node 0 as NK_NONE)
 			movi @a0, defs.DIR_INIT_CAP * 8

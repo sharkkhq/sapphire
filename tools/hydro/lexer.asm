@@ -589,34 +589,35 @@ grow_toks:
             a0 <<= 6
             t0 := a0
             t0 >>= 6
-            if t0 ~= s_ncap then
-                t0 = mem64[state + defs.State.embedded_mode]
-                if t0 ~= 0 then
-                    t0 = 1
-                    mem64[state + defs.State.fatal_err] = t0
-                    t0 = mem64[state + defs.State.err_cnt]
-                    t0 += 1
-                    mem64[state + defs.State.err_cnt] = t0
-                    t0 = mem64[state + defs.State.last_err_msg]
-                    if t0 == 0 then
-                        addr.near @t0, .s_tok_oom
-                        mem64[state + defs.State.last_err_msg] = t0
-                        t0 = mem64[state + defs.State.src_path]
-                        mem64[state + defs.State.last_err_file] = t0
-                    end
-                    goto .gt_ret
-                end
-                a0 = 2
-                addr.near @a1, .s_tok_oom
-                invoke hsys.write_cstr
-                a0 = 2
-                invoke hsys.exit
-            end
-            invoke hsys.mmap_anon
-            if r0 == 0 then
-                goto .gt_ret
-            end
-            s_new := r0
+			if t0 == s_ncap then
+				invoke hsys.mmap_anon
+				if r0 ~= 0 then
+					goto .allocated
+				end
+			end
+			t0 = mem64[state + defs.State.embedded_mode]
+			if t0 ~= 0 then
+				t0 = 1
+				mem64[state + defs.State.fatal_err] = t0
+				t0 = mem64[state + defs.State.err_cnt]
+				t0 += 1
+				mem64[state + defs.State.err_cnt] = t0
+				t0 = mem64[state + defs.State.last_err_msg]
+				if t0 == 0 then
+					addr.near @t0, .s_tok_oom
+					mem64[state + defs.State.last_err_msg] = t0
+					t0 = mem64[state + defs.State.src_path]
+					mem64[state + defs.State.last_err_file] = t0
+				end
+				goto .gt_ret
+			end
+			a0 = 2
+			addr.near @a1, .s_tok_oom
+			invoke hsys.write_cstr
+			a0 = 2
+			invoke hsys.exit
+		.allocated:
+			s_new := r0
             // Copy s_cnt * 64 bytes
             a0 := s_new
             a1 := s_old
@@ -634,12 +635,14 @@ grow_toks:
             a0 := s_old
             a1 := s_ocap
             a1 <<= 6
-            invoke hsys.munmap_anon
+			if a0 ~= 0 then
+				invoke hsys.munmap_anon
+			end
         .gt_ret:
         end
         ret
     end
-.s_tok_oom: byte "fatal: token buffer overflow\n", 0
+.s_tok_oom: byte "fatal: cannot allocate token buffer\n", 0
 
 align 4
 // lexer.tokenize() -> ret0 = 1 if err_cnt == 0 else 0
@@ -1808,7 +1811,11 @@ tokenize:
                 mem64[stack + frame.gt_a3] = a3
                 mem64[stack + frame.gt_a4] = a4
                 mem64[stack + frame.gt_a5] = a5
-                invoke grow_toks
+				invoke grow_toks
+				t0 = mem64[state + defs.State.fatal_err]
+				if t0 ~= 0 then
+					goto .failed
+				end
                 a0 = mem64[stack + frame.gt_a0]
                 a1 = mem64[stack + frame.gt_a1]
                 a2 = mem64[stack + frame.gt_a2]
@@ -1857,7 +1864,11 @@ tokenize:
             t0 = mem64[state + defs.State.tok_cnt]
             t1 = mem64[state + defs.State.tok_cap]
             if t0 >=u t1 then
-                invoke grow_toks
+				invoke grow_toks
+				t0 = mem64[state + defs.State.fatal_err]
+				if t0 ~= 0 then
+					goto .failed
+				end
                 t0 = mem64[state + defs.State.tok_cnt]
             end
             t1 := t0
@@ -1891,6 +1902,7 @@ tokenize:
             if t0 == 0 then
                 r0 = 1
             else
+			.failed:
                 r0 = 0
             end
         end
