@@ -45,6 +45,15 @@ end
 end
 EOF
 
+# Force the large-graph verifier path, then reuse its arrays for a tiny leaf.
+{
+	printf 'region stress\nexport function chain(seed: u64): u64\n\tlocal total = seed\n'
+	for i in {1..80}; do
+		printf '\tif total == %s then total += 1 end\n' "$i"
+	done
+	printf '\treturn total\nend\nexport function leaf(seed: u64): u64\n\treturn seed + 2\nend\nend\n'
+} >> "$TMP/loops.hydro"
+
 cat > "$TMP/driver.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "loops.hydro" as loops
@@ -53,6 +62,7 @@ org host.ORG_BASE
 emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)
 emit host.start_main(entry_fn=main)
 emit loops.text
+emit loops.stress
 emit direct.text
 
 // Rolling 64-bit checksum over 32 u64 words: h = h * 31 ^ w
@@ -96,6 +106,16 @@ main:
 			a2 = 7
 			invoke loops.nested
 			if r0 ~= 0 then
+				goto .failed
+			end
+			a0 = 1
+			invoke loops.chain
+			if r0 ~= 81 then
+				goto .failed
+			end
+			a0 = 5
+			invoke loops.leaf
+			if r0 ~= 7 then
 				goto .failed
 			end
 			status = 2
