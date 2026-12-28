@@ -1801,7 +1801,7 @@
       "imported_in": [],
       "justification": "Stateful `sapphire serve` warm stdio MCP / JSON-RPC 2.0 server.",
       "kind": "asm",
-      "lines": 7698,
+      "lines": 7699,
       "path": "src/serve.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2173,7 +2173,7 @@
   "forbidden_cross_domain_edges": [],
   "summary": {
     "asm_remaining_count": 93,
-    "asm_remaining_lines": 463583,
+    "asm_remaining_lines": 463584,
     "category_counts": {
       "composition_root_boot": 3,
       "embedded_solver_snapshot": 1,
@@ -2192,7 +2192,7 @@
       "isa_exact_codec": 70094,
       "object_exe_emit": 27922,
       "shared_layout_abi": 4625,
-      "stateful_compiler_pass": 203591
+      "stateful_compiler_pass": 203592
     },
     "cycle_count": 0,
     "forbidden_cross_domain_edge_count": 0,

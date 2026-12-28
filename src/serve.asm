@@ -5175,6 +5175,7 @@ _op_check:
 				invoke _js_find_key
 				a0 := r0
 				a1 := r1
+				a2 = 0
 				invoke _js_parse_bool
 				if r0 ~= 0 then
 					t0 = mem64[state + sapphire.ST_OUT_LEN]
