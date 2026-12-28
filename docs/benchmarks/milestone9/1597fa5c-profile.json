@@ -1,0 +1,201 @@
+{
+  "git_rev": "1597fa5c76cb89cffb0518b075ae9806b6ec8a82",
+  "tracked_changes": false,
+  "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+  "target": "sysv_x64",
+  "compiler_sha256": "ab683555b371f596935562c6e071b0e5f84b015736ddff19326b8a500f4862ca",
+  "profiles": {
+    "glyf_clean": {
+      "mapped_samples": 3724,
+      "unmapped": 67,
+      "phase_samples": {
+        "parsing_and_symbols": 1036,
+        "other": 199,
+        "encoding": 253,
+        "lowering_and_ir_checks": 478,
+        "register_allocation": 399,
+        "hashing": 1132,
+        "source_loading": 53,
+        "layout_and_emission": 174
+      },
+      "hottest": [
+        [
+          "blake3._blake3_g",
+          692
+        ],
+        [
+          "blake3.compress",
+          422
+        ],
+        [
+          "hlex.tokenize",
+          246
+        ],
+        [
+          "ir_regalloc.allocate_func",
+          129
+        ],
+        [
+          "x86_enc.encode_stmt",
+          128
+        ],
+        [
+          "regalloc_policy.pick_register",
+          84
+        ],
+        [
+          "core_emit.assemble_file",
+          84
+        ],
+        [
+          "verify_core._verify_inst",
+          65
+        ],
+        [
+          "ir_regalloc._summarize",
+          52
+        ],
+        [
+          "parser.alloc_node",
+          50
+        ],
+        [
+          "interop.load_hydro_import",
+          50
+        ],
+        [
+          "x86_enc.build_cand",
+          49
+        ],
+        [
+          "parser.peek_kind",
+          47
+        ],
+        [
+          "direct_stmt._need",
+          39
+        ],
+        [
+          "parser.expr",
+          38
+        ],
+        [
+          "emit_post.ast_calls_wide",
+          36
+        ],
+        [
+          "interop.scan_asm_structs",
+          35
+        ],
+        [
+          "ir_regalloc._set",
+          34
+        ],
+        [
+          "hlex.lookup_kw",
+          34
+        ],
+        [
+          "parser.node_ptr",
+          33
+        ]
+      ]
+    },
+    "compiler_self_build": {
+      "mapped_samples": 22033,
+      "unmapped": 239,
+      "phase_samples": {
+        "other": 2333,
+        "parsing_and_symbols": 6958,
+        "register_allocation": 2327,
+        "lowering_and_ir_checks": 2745,
+        "source_loading": 149,
+        "hashing": 3021,
+        "encoding": 2195,
+        "layout_and_emission": 2305
+      },
+      "hottest": [
+        [
+          "blake3._blake3_g",
+          1496
+        ],
+        [
+          "blake3.compress",
+          1487
+        ],
+        [
+          "core_emit.assemble_file",
+          1470
+        ],
+        [
+          "core._symbol_slot",
+          1015
+        ],
+        [
+          "x86_enc.encode_stmt",
+          945
+        ],
+        [
+          "lexer._lex_core",
+          867
+        ],
+        [
+          "ir_regalloc.allocate_func",
+          784
+        ],
+        [
+          "hlex.tokenize",
+          701
+        ],
+        [
+          "scan_common.streq",
+          578
+        ],
+        [
+          "lexer._intern_ident",
+          453
+        ],
+        [
+          "ir_regalloc._edge",
+          426
+        ],
+        [
+          "expr.eval",
+          365
+        ],
+        [
+          "x86_enc.build_cand",
+          338
+        ],
+        [
+          "regalloc_policy.pick_register",
+          326
+        ],
+        [
+          "ir_regalloc._set",
+          321
+        ],
+        [
+          "core.find_mod_alias",
+          287
+        ],
+        [
+          "sysc.streq",
+          272
+        ],
+        [
+          "core_gc.compact_stream",
+          230
+        ],
+        [
+          "core_gc.scan_stmt_refs",
+          227
+        ],
+        [
+          "scan_common.strcaseeq",
+          226
+        ]
+      ]
+    }
+  }
+}

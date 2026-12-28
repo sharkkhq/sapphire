@@ -1,0 +1,127 @@
+# Cold compilation at `1597fa5c`
+
+**Start with import hashing, not a rewrite of symbol lookup.** The two builds hashed 2.14 MB and 5.68 MB of inputs through scalar one-shot calls, but only 0.69 MB and 0.88 MB were distinct by content. The compiler's warm-cache fast path is not on these call sites. Layout retries are worth investigating for self-build, not GLYF. See [GLYF](cold-glyf.md) and [self-build](cold-self.md) for the evidence and limits.
+
+[30-run benchmark](1597fa5c.json) and [cycle profile](1597fa5c-profile.json), clean `1597fa5c76cb89cffb0518b075ae9806b6ec8a82`, Ryzen 9 7950X, Linux 7.3.10-6-omarchy, `sysv_x64`, default profile, auto workers. This is not a qualification run. Cold means a fresh CLI with Sapphire caches disabled, not flushed OS page caches. No host cache eviction or CPU pinning. Compare on the same machine; small differences from the [previous series](README.md) are not evidence of a regression.
+
+| Measurement | GLYF | Self-build |
+|---|---:|---:|
+| Wall median / p95 (ms) | 89.845 / 92.149 | 478.498 / 497.854 |
+| Advisory goal (ms) | <25 | <100 |
+| Median user / system (ms) | 67.790 / 21.681 | 408.523 / 72.628 |
+| Peak child RSS (KiB) | 62,896 | 372,120 |
+| Lowered / encoded functions | 473 / 473 | 1,160 / 1,160 |
+| Output bytes | 327,680 | 2,936,264 |
+
+`tools/bench_milestone5.py` removes the previous image, times startup through output and cache-report writing, then runs each image outside timing. All 60 cold samples reported disabled caches, zero image hits and zero function reuse. RSS includes pre-exec launcher pages. Medians are independent; do not sum them. Separate profiling runs below omit `--cache-report`.
+
+## Where CPU time goes
+
+Median compiler-thread CPU ms across five GDB runs. These are **intervals between events**, not exclusive function times. The first includes recursive imports, parsing, Hydro work and link-plan completion. The second includes portable checks, scratch release and statement preparation. The last stops at entry to `sys.write_file`; startup, final write and teardown are outside the span. Debug traps perturb measurements; tiny intervals are not precise optimization estimates.
+
+| Interval in `src/core_emit.asm` | GLYF | Self-build |
+|---|---:|---:|
+| `assemble_file` to `ext.validate_port_checks` | 81.904 | 346.127 |
+| Validation to `core_opt.run_opt` | 1.889 | 36.461 |
+| Optimization to first layout | 0.005 | 0.019 |
+| First layout to `direct_lower.schedule_functions` | 2.789 | 66.856 |
+| Scheduling through image preparation to write | 1.348 | 21.885 |
+| Entire observed span | 87.919 | 470.468 |
+
+`perf stat` 7.3.7-1, five-run means, user mode, all six events scheduled 100%. Generic cache events are PMU-specific; do not interpret them as L1 misses or use them to attribute stalls to a particular table.
+
+| Event | GLYF | Self-build |
+|---|---:|---:|
+| Cycles | 357,000,642 | 2,177,580,374 |
+| Instructions | 1,326,615,157 | 6,715,127,214 |
+| Cache references | 15,230,375 | 115,241,692 |
+| Cache misses | 513,105 | 4,888,054 |
+| Branches | 164,571,333 | 1,157,219,774 |
+| Branch misses | 2,174,599 | 10,593,744 |
+
+`tools/profile_release.py` separately sampled one run per workload every 100,003 user cycles. It matched the symbol map's self-build byte-for-byte to the running compiler. Each IP goes to the nearest preceding symbol and one module-based bucket. These shares overlap the **time intervals above**, not each other. They omit kernel work and waits; do not multiply by wall time. A helper's own samples exclude callees. No output I/O samples does not mean free writes.
+
+| Mapped sample share | GLYF | Self-build |
+|---|---:|---:|
+| Parsing and symbols | 27.82% | 31.58% |
+| Hashing | 30.40% | 13.71% |
+| Lowering and IR checks | 12.84% | 12.46% |
+| Register allocation | 10.71% | 10.56% |
+| Encoding | 6.79% | 9.96% |
+| Layout and emission | 4.67% | 10.46% |
+| Source loading | 1.42% | 0.68% |
+| Other | 5.34% | 10.59% |
+| Mapped / unmapped samples | 3,724 / 67 | 22,033 / 239 |
+
+## Reproduce
+
+From a clean, built checkout of `1597fa5c` on Linux x86-64, run the following **serially**. Keep results outside tracked paths. Use the Markdown file from this documentation revision for `DOC`.
+
+```bash
+D=$(mktemp -d)
+export D
+python3 tools/bench_milestone5.py --runs 30 --json > "$D/bench.json"
+python3 tools/profile_release.py > "$D/profile.json"
+for w in glyf self; do
+  if [ "$w" = glyf ]; then set -- --prune tools/glyf/main.asm
+  else set -- --no-legacy-hydro-text src/sapphire.asm; fi
+  perf stat -r 5 -x, -e cycles:u,instructions:u,cache-references:u,cache-misses:u,branches:u,branch-misses:u -- ./sapphire build -t sysv_x64 --no-cache "$@" -o "$D/$w"
+done
+cmp sapphire "$D/self"
+sha256sum sapphire "$D/glyf"
+sed -n '/^```python$/,/^```$/p' "$DOC" | sed '1d;$d' > "$D/trace.py"
+gdb -nx -batch-silent ./sapphire -ex "source $D/trace.py" > "$D/trace.json"
+```
+
+### Phase and volume probe
+
+This GDB 18.1 probe is **specific to the measured binary**. `0x4a2742` is the return site of the layout-loop reset in `src/core_emit.asm`, not the shared reset helper (also called thousands of times during parsing). Re-resolve it before profiling another revision. It records CPU time charged to the compiler thread from Linux `schedstat`, excluding time stopped. Mapping and hash breakpoints run separately from phase timing. Each run must reproduce the corresponding `perf stat` image.
+
+For each `cpu` row sequence, subtract successive timestamps (ns), grouping from first `layout` to `schedule` for total layout. Take medians **after** subtraction. For `volume`, sum argument bytes by entry name. `hsys.mmap_anon` calls `sys.mmap_anon` after rounding and adding overhead (`src/host/hydro_rt.asm`); **do not add these totals**. These are cumulative requests, not live allocations, physical pages, remaps or individual arena allocations. Hash rows contain implementation, byte length, return address and SHA-256 of the input. Count one length per distinct digest for the content comparison; it measures repetition, not permissible reuse. Return sites `0x47072a` and `0x471810` map to `interop.load_hydro_import` and `interop.load_asm_import` respectively.
+
+```python
+import gdb, hashlib, json, os
+from pathlib import Path
+
+root = Path(os.environ['D'])
+if hashlib.sha256(Path('sapphire').read_bytes()).hexdigest() != 'ab683555b371f596935562c6e071b0e5f84b015736ddff19326b8a500f4862ca':
+    raise RuntimeError('resolve probe addresses for this compiler first')
+gdb.execute('set disable-randomization off')
+gdb.execute('set confirm off')
+phases = {0x4a2278: 'assemble', 0x4e88df: 'validate', 0x54f3b0: 'optimize',
+          0x4a2742: 'layout', 0x48db54: 'schedule', 0x401a2e: 'write'}
+volume = {0x4011d0: 'sys.mmap_anon', 0x405028: 'hsys.mmap_anon',
+          0x6b4772: 'scalar', 0x6b53a1: 'avx2'}
+report = {}
+for mode, hooks, runs in [('cpu', phases, 5), ('volume', volume, 1)]:
+    stops = [gdb.Breakpoint(f'*{pc}', internal=True) for pc in hooks]
+    for name, args in [('glyf', '--prune tools/glyf/main.asm'),
+                       ('self', '--no-legacy-hydro-text src/sapphire.asm')]:
+        samples = report.setdefault(name, {})[mode] = []
+        for _ in range(runs):
+            out = root / 'out'
+            out.unlink(missing_ok=True)
+            gdb.execute(f'run build -t sysv_x64 --no-cache {args} -o "{out}"', to_string=True)
+            proc = gdb.selected_inferior()
+            rows = []
+            while proc.pid:
+                event = hooks[int(gdb.parse_and_eval('$pc'))]
+                if mode == 'cpu':
+                    rows.append([event, int(Path(f'/proc/{proc.pid}/schedstat').read_text().split()[0])])
+                else:
+                    arg = int(gdb.parse_and_eval('$rdi'))
+                    if event.endswith('mmap_anon'):
+                        rows.append([event, arg])
+                    else:
+                        size = int(gdb.parse_and_eval('$rsi'))
+                        site = int.from_bytes(proc.read_memory(int(gdb.parse_and_eval('$rsp')), 8), 'little')
+                        rows.append([event, size, hex(site), hashlib.sha256(proc.read_memory(arg, size)).hexdigest()])
+                gdb.execute('continue', to_string=True)
+            if out.read_bytes() != (root / name).read_bytes():
+                raise RuntimeError('image mismatch')
+            samples.append(rows)
+    for stop in stops:
+        stop.delete()
+with os.fdopen(1, 'w', closefd=False) as stream:
+    json.dump(report, stream)
+```
