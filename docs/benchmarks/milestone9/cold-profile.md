@@ -84,6 +84,19 @@ With `--workloads compiler_self_build -j 4 --runs 7`, the median fell from [1,23
 
 The [separate cycle profile](15aa09a7-profile.json) uses `15aa09a7` sources so its map matches the running compiler. `core_emit.assemble_file` and `x86_enc.encode_stmt` lead self-build (1,259 and 1,046 of 14,896 mapped samples); register selection and allocation lead GLYF (87 and 72 of 1,741). Small differences in sample counts are not reliable speedup estimates.
 
+## Statement storage and serial allocation at `ed3073ae`
+
+The [baseline](ed3073ae-before.json) is the `14461452` compiler; the [candidate](ed3073ae.json) is the `ed3073ae` fixed point. Both compiled the same clean `ed3073ae` sources on the Ryzen 9 7950X. Repeat the 30-run command above, candidate first. The compiler and GLYF images matched byte-for-byte.
+
+| Cold workload | Median before / after (ms) | p95 before / after (ms) | Peak RSS before / after (MiB) |
+|---|---:|---:|---:|
+| Self-build | 323.782 / 317.712 | 328.951 / 323.319 | 354.0 / 343.5 |
+| GLYF | 50.207 / 48.472 | 51.745 / 50.902 | 56.2 / 54.8 |
+
+Statement records now occupy 112 rather than 120 bytes. Register pressure starts from each block's live-out set and changes only when operand membership changes. Token addressing, identifier probes and module-alias hashing also changed. These are combined measurements. An earlier baseline-first run on `62f9bec2` before the frame overflow guard gave 324.734 / 317.765 ms for self-build but 48.751 / 49.102 ms for GLYF. The GLYF difference is not consistent across runs.
+
+Hydro lowering remains serial. `src/compiler/ir/direct_stmt.asm` reuses one IR graph per context, then defines labels, emits statements and records costs in source order. Parallelizing that loop directly would share mutable storage and change symbol or diagnostic ordering. The existing workers encode already laid-out spans.
+
 ## Where CPU time goes at `1597fa5c`
 
 Median compiler-thread CPU ms across five GDB runs. These are **intervals between events**, not exclusive function times. The first includes recursive imports, parsing, Hydro work and link-plan completion. The second includes portable checks, scratch release and statement preparation. The last stops at entry to `sys.write_file`; startup, final write and teardown are outside the span. Debug traps perturb measurements; tiny intervals are not precise optimization estimates.
