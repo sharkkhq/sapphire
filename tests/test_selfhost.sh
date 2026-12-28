@@ -121,6 +121,9 @@ do
 done
 echo "PASS: All 6 spec acceptance checks + diagnostics passed on self-hosted binary!"
 SAPPHIRE="$SH" BASELINE="$(pwd)/bootstrap/sapphire" python3 tests/test_layout_retry.py
+if can_run sysv_x64; then
+    SAPPHIRE="$SH" bash tests/test_swar_hash_boundary.sh
+fi
 
 echo "=== 3. Self-Hosted x86-64 vs C17 + Disasm Round-Trip ==="
 cat > "$TMP/x64.asm" <<'EOF'
