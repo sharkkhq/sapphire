@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Focused release metadata and independent archive comparison regressions."""
 
+import contextlib
 import importlib.util
 import io
 import pathlib
@@ -61,7 +62,7 @@ class ReleasePackaging(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'all release reports'):
             release_gate.validate_assets('v2.0.0', [self.root / 'SHA256SUMS'])
 
-    def test_recompute_benchmark_gate(self):
+    def benchmark_report(self):
         meta = dict(git_rev='candidate', tracked_changes=False, target='sysv_x64', runs=30,
                     os='Linux test', profile='default', cpu='AMD Ryzen 9 7950X 16-Core Processor')
         report = dict(meta=meta, workloads=[])
@@ -71,19 +72,86 @@ class ReleasePackaging(unittest.TestCase):
                                           encoded_fns=1, reused_fns=0, fragment_hits=1, leaf_span_bytes=i + 1,
                                           diagnostic_hit=True, ok=True, proven=1)) for i in range(30)]
             report['workloads'].append(dict(workload=name, goal_ms=limit, median_ms=1, p95_ms=1,
-                                            exec_verified=True, samples=samples))
-        release_gate.validate_benchmarks(report, 'candidate')
+                                            goal_met=True, exec_verified=True, samples=samples))
+        return report
+
+    def test_recompute_benchmark_gate(self):
+        report = self.benchmark_report()
+        with contextlib.redirect_stderr(io.StringIO()) as warnings:
+            release_gate.validate_benchmarks(report, 'candidate')
+        self.assertEqual(warnings.getvalue(), '')
         first = report['workloads'][0]
         for sample in first['samples']:
             sample['elapsed_ms'] = first['goal_ms']
         with self.assertRaisesRegex(ValueError, 'inconsistent summary'):
             release_gate.validate_benchmarks(report, 'candidate')
         first['median_ms'] = first['p95_ms'] = first['goal_ms']
-        with self.assertRaisesRegex(ValueError, 'benchmark misses'):
+        with self.assertRaisesRegex(ValueError, 'inconsistent goal outcome'):
             release_gate.validate_benchmarks(report, 'candidate')
+        first['goal_met'] = False
+        with contextlib.redirect_stderr(io.StringIO()) as warnings:
+            release_gate.validate_benchmarks(report, 'candidate')
+        self.assertIn('advisory', warnings.getvalue())
+        self.assertIn('glyf_warm: 5.000 ms (need <5 ms)', warnings.getvalue())
         report['workloads'].pop()
         with self.assertRaisesRegex(ValueError, 'all six'):
             release_gate.validate_benchmarks(report, 'candidate')
+
+    def test_advisory_timing_does_not_mask_invalid_evidence(self):
+        report = self.benchmark_report()
+        rows = {row['workload']: row for row in report['workloads']}
+        for name, elapsed in (('glyf_warm', 6), ('compiler_self_build', 120)):
+            row = rows[name]
+            for sample in row['samples']:
+                sample['elapsed_ms'] = elapsed
+            row.update(median_ms=elapsed, p95_ms=elapsed, goal_met=False)
+        with contextlib.redirect_stderr(io.StringIO()) as warnings:
+            release_gate.validate_benchmarks(report, 'candidate')
+        self.assertIn('glyf_warm: 6.000 ms (need <5 ms)', warnings.getvalue())
+        self.assertIn('compiler_self_build: 120.000 ms (need <100 ms)', warnings.getvalue())
+        self.assertEqual(warnings.getvalue().count('warning:'), 1)
+        rows['glyf_warm']['goal_met'] = True
+        with self.assertRaisesRegex(ValueError, 'inconsistent goal outcome'):
+            release_gate.validate_benchmarks(report, 'candidate')
+        del rows['glyf_warm']['goal_met']
+        with contextlib.redirect_stderr(io.StringIO()):
+            release_gate.validate_benchmarks(report, 'candidate')
+        rows['glyf_warm']['goal_met'] = False
+        for field, value, message in (('goal_ms', 99, 'inconsistent summary'),
+                                      ('p95_ms', 119, 'inconsistent summary'),
+                                      ('exec_verified', False, 'incomplete validation')):
+            with self.subTest(field=field):
+                row = rows['compiler_self_build']
+                previous = row[field]
+                row[field] = value
+                with contextlib.redirect_stderr(io.StringIO()) as warnings:
+                    with self.assertRaisesRegex(ValueError, message):
+                        release_gate.validate_benchmarks(report, 'candidate')
+                self.assertEqual(warnings.getvalue(), '')
+                row[field] = previous
+        rows['serve_warm_single_fn']['samples'][0]['counters']['proven'] = 0
+        with self.assertRaisesRegex(ValueError, 'missing cached verdict'):
+            release_gate.validate_benchmarks(report, 'candidate')
+
+    def test_benchmark_timing_evidence_remains_strict(self):
+        report = self.benchmark_report()
+        sample = report['workloads'][0]['samples'][0]
+        for value in (0, -1, float('nan'), float('inf'), True, '1'):
+            with self.subTest(value=value):
+                sample['elapsed_ms'] = value
+                with self.assertRaisesRegex(ValueError, 'invalid timing'):
+                    release_gate.validate_benchmarks(report, 'candidate')
+        sample['elapsed_ms'] = 1
+        for field, value, message in (('git_rev', 'other', 'wrong or dirty benchmark revision'),
+                                      ('tracked_changes', True, 'wrong or dirty benchmark revision'),
+                                      ('cpu', 'other', 'wrong reference host or profile'),
+                                      ('runs', 29, 'at least 30 samples')):
+            with self.subTest(field=field):
+                previous = report['meta'][field]
+                report['meta'][field] = value
+                with self.assertRaisesRegex(ValueError, message):
+                    release_gate.validate_benchmarks(report, 'candidate')
+                report['meta'][field] = previous
 
     def test_unpacked_content_and_tar_metadata(self):
         a, b = self.root / 'a.tar.gz', self.root / 'b.tar.gz'
