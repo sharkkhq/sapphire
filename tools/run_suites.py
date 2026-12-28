@@ -469,6 +469,8 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-tooling-167", "bash tests/test_tooling_167.sh && bash tests/defogger/test_hydro_locals.sh", 6.0),
         Suite("test-agent-cli", "bash tests/test_agent_cli.sh", 2.0),
         Suite("test-semantic-cli", "bash tests/test_semantic_cli.sh", 2.0),
+        Suite("test-unown-snapshot", "python3 tests/test_unown_snapshot.py", 4.0),
+        Suite("test-vapor-proof", 'if [ -n "$VAPOR_DIR" ] || [ -d ../vapor ]; then bash tests/test_vapor_proof.sh; else echo "SKIP: no VAPOR checkout"; fi', 3.0),
         Suite("test-vapor-fix", "bash tests/test_vapor_fix.sh", 3.0),
         Suite("test-vapor-crypto", "bash tests/test_vapor_crypto.sh", 10.0),
         Suite("test-vapor-compress", "bash tests/test_vapor_compress.sh", 12.0),
@@ -517,7 +519,7 @@ def _ci_group(name: str) -> str:
     # Classify the existing check tier, so new suites run by default.
     if name in ("test-versioning", "check-hydro-sources", "m7-inventory"):
         return "build"
-    if name.startswith(("test-prove", "test-fv-")) or name == "test-cli-v2":
+    if name.startswith(("test-prove", "test-fv-")) or name in ("test-cli-v2", "test-unown-snapshot", "test-vapor-proof"):
         return "proofs"
     if name.startswith(("test-std-compress", "test-std-corphish", "test-std-zstd", "test-std-deflate")):
         return "compression"

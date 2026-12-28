@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Opt-in integration gate: requires a VAPOR checkout, never a solver executable.
+# Requires a VAPOR checkout, never a solver executable.
 set -euo pipefail
 ulimit -c 0
 root=$(cd "$(dirname "$0")/.." && pwd)
 work="$root/.vapor-proof-$$-$RANDOM"
 mkdir -m 700 "$work"
 trap 'rm -rf -- "$work"' EXIT
-python3 -I - "${SAPPHIRE_BIN:-$root/sapphire}" "${VAPOR_ROOT:-$root/../vapor}/vapor" "$work" <<'PY'
+cd "$root"
+bash tools/sync_unown_snapshot.sh --check
+python3 -I - "${SAPPHIRE:-$root/sapphire}" "${VAPOR_DIR:-$root/../vapor}/vapor" "$work" <<'PY'
 import json
 import os
 from pathlib import Path
@@ -15,11 +17,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 
+pin = tomllib.loads(Path('third_party/unown/UPSTREAM.toml').read_text())
+solver = f"unown-embedded ({pin['upstream']['short_commit']})"
 sapphire, source, work = map(Path, sys.argv[1:])
 sapphire = sapphire.resolve(strict=True)
 if not source.is_dir():
-    sys.exit(f"Missing {source}; set VAPOR_ROOT to the VAPOR checkout")
+    sys.exit(f"Missing {source}; set VAPOR_DIR to the VAPOR checkout")
 empty = work / 'empty'
 empty.mkdir()
 env = dict(os.environ, PATH=str(empty))
@@ -104,7 +109,7 @@ def prove(path, target, names, witness=None):
     assert sorted(row['symbol'] for row in rows) == sorted(names), report
     for row in rows:
         assert row['target'] == target and Path(row['file']) == path, row
-        assert row['solver'] == 'unown-embedded (de40a0d3)', row
+        assert row['solver'] == solver, row
         assert row['assumes'] == row['bound'] == 0, row
         assert row['status'] == ('violated' if negative else 'proven'), row
         assert row['boundary'] == ('violated' if negative else 'complete'), row

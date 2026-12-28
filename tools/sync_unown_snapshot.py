@@ -24,6 +24,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+import blake3_reference
+
 ROOT = Path(__file__).resolve().parent.parent
 L0_MODULES = ("unown/abi/types.asm",)
 L1_MODULES = (
@@ -48,74 +50,8 @@ class CheckError(Exception):
 	pass
 
 
-# BLAKE3 (hash mode only), used to bind Hydro @hydro-input provenance offline.
-_IV = (0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19)
-_PERM = (2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8)
-_CHUNK_START, _CHUNK_END, _PARENT, _ROOT = 1, 2, 4, 8
-_M32 = 0xFFFFFFFF
-
-
-def _g(s, a, b, c, d, x, y):
-	s[a] = (s[a] + s[b] + x) & _M32
-	s[d] ^= s[a]
-	s[d] = ((s[d] >> 16) | (s[d] << 16)) & _M32
-	s[c] = (s[c] + s[d]) & _M32
-	s[b] ^= s[c]
-	s[b] = ((s[b] >> 12) | (s[b] << 20)) & _M32
-	s[a] = (s[a] + s[b] + y) & _M32
-	s[d] ^= s[a]
-	s[d] = ((s[d] >> 8) | (s[d] << 24)) & _M32
-	s[c] = (s[c] + s[d]) & _M32
-	s[b] ^= s[c]
-	s[b] = ((s[b] >> 7) | (s[b] << 25)) & _M32
-
-
-def _compress(cv, block, counter, length, flags):
-	m = list(int.from_bytes(block[i:i + 4], "little") for i in range(0, 64, 4))
-	s = list(cv) + list(_IV[:4]) + [counter & _M32, (counter >> 32) & _M32, length, flags]
-	for r in range(7):
-		_g(s, 0, 4, 8, 12, m[0], m[1])
-		_g(s, 1, 5, 9, 13, m[2], m[3])
-		_g(s, 2, 6, 10, 14, m[4], m[5])
-		_g(s, 3, 7, 11, 15, m[6], m[7])
-		_g(s, 0, 5, 10, 15, m[8], m[9])
-		_g(s, 1, 6, 11, 12, m[10], m[11])
-		_g(s, 2, 7, 8, 13, m[12], m[13])
-		_g(s, 3, 4, 9, 14, m[14], m[15])
-		if r < 6:
-			m = [m[i] for i in _PERM]
-	return [s[i] ^ s[i + 8] for i in range(8)]
-
-
-def _chunk_output(chunk, counter):
-	cv = _IV
-	blocks = [chunk[i:i + 64] for i in range(0, len(chunk), 64)] or [b""]
-	for i, block in enumerate(blocks[:-1]):
-		cv = _compress(cv, block, counter, 64, _CHUNK_START if i == 0 else 0)
-	last = blocks[-1]
-	flags = _CHUNK_END | (_CHUNK_START if len(blocks) == 1 else 0)
-	return cv, last.ljust(64, b"\0"), counter, len(last), flags
-
-
 def blake3(data: bytes) -> str:
-	chunks = [data[i:i + 1024] for i in range(0, len(data), 1024)] or [b""]
-	stack = []
-	for index, chunk in enumerate(chunks[:-1]):
-		cv = _compress(*_chunk_output(chunk, index))
-		total = index + 1
-		while total & 1 == 0:
-			left = stack.pop()
-			cv = _compress(_IV, b"".join(w.to_bytes(4, "little") for w in left + cv), 0, 64, _PARENT)
-			total >>= 1
-		stack.append(cv)
-	cv, block, counter, length, flags = _chunk_output(chunks[-1], len(chunks) - 1)
-	while stack:
-		child = _compress(cv, block, counter, length, flags)
-		cv, block, counter, length, flags = (
-			_IV, b"".join(w.to_bytes(4, "little") for w in stack.pop() + child), 0, 64, _PARENT,
-		)
-	out = _compress(cv, block, counter, length, flags | _ROOT)
-	return b"".join(w.to_bytes(4, "little") for w in out).hex()
+	return blake3_reference.blake3(data).hex()
 
 
 def sha256(data: bytes) -> str:
@@ -364,7 +300,7 @@ def pin_embedded(snapshot: Path, solver: Path) -> None:
 	# Digests are only accepted once every source-binding check passes.
 	try:
 		check(snapshot, solver)
-	except CheckError:
+	except (CheckError, OSError, ValueError):
 		pin_path.write_text(previous)
 		raise
 
@@ -389,6 +325,7 @@ def sync(snapshot: Path, upstream: Path, rev: str | None) -> str:
 		raise CheckError(f"{upstream}: cannot resolve upstream commit {rev!r} (offline git objects required)")
 	commit = resolved.stdout.strip()
 	digests = {}
+	files = {}
 	for rel in upstream_files():
 		data = _git_show(upstream, commit, rel)
 		digests[rel] = sha256(data)
@@ -397,6 +334,8 @@ def sync(snapshot: Path, upstream: Path, rev: str | None) -> str:
 			data = normalize(text, ROOT).encode()
 			if denormalize(data.decode()) != text:
 				raise CheckError(f"{rel}: upstream imports are not reversibly normalizable")
+		files[rel] = data
+	for rel, data in files.items():
 		destination = snapshot / rel
 		destination.parent.mkdir(parents=True, exist_ok=True)
 		destination.write_bytes(data)
@@ -432,7 +371,7 @@ def main(argv=None) -> int:
 			return 0
 		for line in check(args.snapshot, args.solver):
 			print(f"ok: {line}")
-	except CheckError as exc:
+	except (CheckError, OSError, ValueError) as exc:
 		print(f"error: {exc}", file=sys.stderr)
 		return 1
 	print("unown snapshot checksums, identity and embedded modules OK")

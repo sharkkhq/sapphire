@@ -148,11 +148,15 @@ make sapphire-noverify
 
 This builds `./sapphire-noverify` with `-D SAPPHIRE_DISABLE_EMBEDDED_UNOWN=1` (compiling out the embedded Unown core so `unown_solver.is_available() == 0` and `inspect plan` reports `solver_backend: none`). The resulting compiler can rebuild full `./sapphire` (with embedded Unown enabled) completely offline.
 
+### VAPOR proof gate
+
+Run `VAPOR_DIR=/path/to/vapor bash tests/test_vapor_proof.sh` (default `../vapor`). The check tier runs it when the checkout is present or explicitly configured. The standalone command requires the checkout. It checks the snapshot, then proves saturation, cause/cure classification, event ordering and step duration on SysV x64 and AAPCS64 using the checkout's assembly with additional contracts in temporary copies. Bounded, trusted, assumed or missing results fail. A mutated overflow guard must yield a concrete counterexample, also executed on Linux x86-64. These are routine-level proofs under the stated preconditions, not a proof of the whole engine or of Hydro lowering.
+
 ### Updating the Embedded Unown Snapshot
 
 Embedded Unown lives in `src/compiler/verify/unown_solver.asm` (synchronized from the Unown freestanding L1 core via `tools/sync_unown_snapshot.sh`):
 
-1. Run `bash tools/sync_unown_snapshot.sh` to refresh the embedded Unown snapshot and update its identity/hash metadata.
+1. Run `bash tools/sync_unown_snapshot.sh --from /path/to/unown --commit REV` to import committed sources (omit `--commit` to reproduce the current pin). Refresh and review the embedded regions and solver identity separately, then run `bash tools/sync_unown_snapshot.sh --pin-embedded` and `make check-unown-snapshot`. The offline gate reconstructs L0 and checks L1 input provenance and pinned output digests; it does not recompile L1 or establish semantic equivalence.
 2. Rebuild and verify fixed-point bootstrap: `make` (Stage-0 -> Stage-1 == Stage-2) and `make sapphire-noverify`.
 3. Verify 3-ABI contracts:
    ```bash
