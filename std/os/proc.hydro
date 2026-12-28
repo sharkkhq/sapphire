@@ -1,0 +1,615 @@
+// std/os/proc.hydro — Layer 2: caller-owned Linux subprocesses (x64 and ARM64).
+// `spawn` is asynchronous; `spawn_io` remains the synchronous proc.asm capture API.
+// `envp` is the caller's startup environment (from host.start_main); null means empty.
+// `SpawnOptions.env` replaces it, or overlays it when env_merge is true. The caller
+// supplies env_storage (an array of pointers including the trailing null) for an overlay.
+// Pipes are CLOEXEC; the child closes all unrelated descriptors above 2. stdio defaults
+// to inheritance; MERGE is valid only for stderr. `options_init` enables nonblocking I/O.
+// A returned Child must be waited and closed; close_stdin sends EOF without closing outputs.
+module_version 1, 0, 0
+
+import "std/os/proc.asm" as proc
+import "std/os/linux_proc.asm" as linux
+import "std/abi/linux.asm" as sys
+
+export enum Stdio: u8
+	INHERIT = 0
+	PIPE = 1
+	MERGE = 2
+	NULL = 3
+end
+
+export enum Group: u8
+	NONE = 0
+	PROCESS_GROUP = 1
+	SESSION = 2
+end
+
+export enum WaitKind: u8
+	RUNNING = 0
+	EXITED = 1
+	SIGNALED = 2
+	ERROR = 3
+end
+
+export struct SpawnOptions
+	cwd: *const u8
+	env: **const u8
+	env_storage: **const u8
+	env_capacity: usize
+	stdin: Stdio
+	stdout: Stdio
+	stderr: Stdio
+	group: Group
+	nonblocking: bool
+	env_merge: bool
+end
+
+export struct CaptureOptions
+	stdin_ptr: *const u8
+	stdin_len: usize
+	stdout_buf: *u8
+	stdout_cap: usize
+	stderr_buf: *u8
+	stderr_cap: usize
+	stdout_len: usize
+	stderr_len: usize
+	exit_code: i32
+	flags: u32
+end
+
+export struct WaitResult
+	kind: WaitKind
+	code: i32
+	signal: i32
+	error: i64
+end
+
+export struct Child
+	pid: i32
+	stdin: i32
+	stdout: i32
+	stderr: i32
+	group: i32
+	reaped: bool
+	last: WaitResult
+end
+
+export const UNSUPPORTED: i64 = -38
+export const EAGAIN: i64 = -11
+export const EINTR: i64 = -4
+export const EINVAL: i64 = -22
+export const ENOENT: i64 = -2
+export const ECHILD: i64 = -10
+export const SIGKILL: i32 = 9
+
+const assert(sizeof(SpawnOptions) == 40)
+const assert(sizeof(CaptureOptions) == 72)
+const assert(sizeof(WaitResult) == 24)
+const assert(sizeof(Child) == 48)
+
+region text, align=16
+	emit proc.text
+end
+
+region text, align=16
+
+function _linux(): bool
+	local result: u64 = 0
+	asm portable (out(value = result @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @value, 1
+		else
+			movi @value, 0
+		end
+	]=]
+	return result ~= 0
+end
+
+function _pipe2(fds: *i32): i64
+	local result: i64
+	asm portable (in(p = fds @ abi.arg0), out(value = result @ abi.ret0), clobber(abi.volatile, abi.syscall_clobbers, flags)) [=[
+		let pipe_flags @ abi.arg1
+		movi @pipe_flags, 0x80000
+		if_arch x86
+			sys_trap 293
+		elseif_arch aarch64
+			sys_trap 59
+		end
+	]=]
+	return result
+end
+
+function _close(fd: i32): i64
+	local result: i64
+	asm portable (in(f = fd @ abi.arg0), out(value = result @ abi.ret0), clobber(abi.volatile, abi.syscall_clobbers, flags)) [=[
+		if_arch x86
+			sys_trap 3
+		elseif_arch aarch64
+			sys_trap 57
+		end
+	]=]
+	return result
+end
+
+function _read(fd: i32, data: *u8, len: usize): i64
+	local result: i64
+	asm portable (in(f = fd @ abi.arg0, p = data @ abi.arg1, n = len @ abi.arg2), out(value = result @ abi.ret0), clobber(abi.volatile, abi.syscall_clobbers, flags)) [=[
+		if_arch x86
+			sys_trap 0
+		elseif_arch aarch64
+			sys_trap 63
+		end
+	]=]
+	return result
+end
+
+function _write(fd: i32, data: *const u8, len: usize): i64
+	local result: i64
+	asm portable (in(f = fd @ abi.arg0, p = data @ abi.arg1, n = len @ abi.arg2), out(value = result @ abi.ret0), clobber(abi.volatile, abi.syscall_clobbers, flags)) [=[
+		if_arch x86
+			sys_trap 1
+		elseif_arch aarch64
+			sys_trap 64
+		end
+	]=]
+	return result
+end
+
+function _chdir(path: *const u8): i64
+	local result: i64
+	asm portable (in(p = path @ abi.arg0), out(value = result @ abi.ret0), clobber(abi.volatile, abi.syscall_clobbers, flags)) [=[
+		if_arch x86
+			sys_trap 80
+		elseif_arch aarch64
+			sys_trap 49
+		end
+	]=]
+	return result
+end
+
+function _setpgid(): i64
+	local result: i64
+	asm portable (out(value = result @ abi.ret0), clobber(abi.volatile, abi.syscall_clobbers, flags)) [=[
+		let pid_arg @ abi.arg0, group_arg @ abi.arg1
+		movi @pid_arg, 0
+		movi @group_arg, 0
+		if_arch x86
+			sys_trap 109
+		elseif_arch aarch64
+			sys_trap 154
+		end
+	]=]
+	return result
+end
+
+function _close_range(first: u32, last: u32): i64
+	local result: i64
+	asm portable (in(a = first @ abi.arg0, b = last @ abi.arg1), out(value = result @ abi.ret0), clobber(abi.volatile, abi.syscall_clobbers, flags)) [=[
+		let range_flags @ abi.arg2
+		movi @range_flags, 0
+		sys_trap 436
+	]=]
+	return result
+end
+
+function _open_null(fd: i32): i64
+	local path: [10]u8
+	path[0] = 47
+	path[1] = 100
+	path[2] = 101
+	path[3] = 118
+	path[4] = 47
+	path[5] = 110
+	path[6] = 117
+	path[7] = 108
+	path[8] = 108
+	path[9] = 0
+	local flags: i64 = 0x80000
+	if fd ~= 0 then flags = flags | 1 end
+	local result: i64
+	asm portable (in(p = &path[0] @ abi.arg1, mode = flags @ abi.arg2), out(value = result @ abi.ret0), clobber(abi.volatile, abi.syscall_clobbers, flags)) [=[
+		let dir_arg @ abi.arg0, mode_arg @ abi.arg3
+		movi @dir_arg, -100
+		movi @mode_arg, 0
+		if_arch x86
+			sys_trap 257
+		elseif_arch aarch64
+			sys_trap 56
+		end
+	]=]
+	return result
+end
+
+function _move(fd: i32): i32
+	if fd > 2 then return fd end
+	local moved = linux.fcntl(fd, 1030, 3) as i32
+	local ignored = _close(fd)
+	return moved
+end
+
+function _make_pipe(fds: *i32): i64
+	fds[0] = -1
+	fds[1] = -1
+	local result = _pipe2(fds)
+	if result < 0 then return result end
+	local read_fd = _move(fds[0])
+	local write_fd = _move(fds[1])
+	if read_fd < 0 then
+		if write_fd >= 0 then local ignored = _close(write_fd) end
+		return read_fd as i64
+	end
+	if write_fd < 0 then
+		local ignored = _close(read_fd)
+		return write_fd as i64
+	end
+	fds[0] = read_fd
+	fds[1] = write_fd
+	return 0
+end
+
+function _close_if(fd: i32)
+	if fd >= 0 then local ignored = _close(fd) end
+end
+
+function _redirect(fd: i32, target: i32): i64
+	if fd < 0 then return 0 end
+	local result = linux.dup2(fd, target) as i64
+	if result < 0 then return result end
+	if fd ~= target and fd > 2 then _close_if(fd) end
+	return 0
+end
+
+function _stdio(mode: Stdio, fd: i32, target: i32): i64
+	if mode == Stdio.INHERIT then
+		local flags = linux.fcntl(target, 1, 0)
+		if flags == -9 then return 0 end
+		if flags < 0 then return flags end
+		if (flags & 1) ~= 0 then return linux.fcntl(target, 2, (flags & ~1) as u64) end
+		return 0
+	end
+	if mode == Stdio.PIPE then return _redirect(fd, target) end
+	if mode == Stdio.NULL then
+		local opened = _open_null(target) as i32
+		if opened < 0 then return opened as i64 end
+		if opened == target then
+			return linux.fcntl(target, 2, 0)
+		end
+		return _redirect(opened, target)
+	end
+	if mode == Stdio.MERGE then
+		local flags = linux.fcntl(1, 1, 0)
+		if flags == -9 then _close_if(2) return 0 end
+		if flags < 0 then return flags end
+		return linux.dup2(1, 2) as i64
+	end
+	return 0
+end
+
+function _close_unrelated(keep: i32): i64
+	if keep < 3 then return -9 end
+	local result: i64 = 0
+	if keep > 3 then result = _close_range(3, (keep - 1) as u32) end
+	if result == UNSUPPORTED then
+		local limit: [2]u64
+		local found = linux.rlimit_op(7, 0, &limit[0])
+		if found < 0 then return found end
+		local maximum = limit[0]
+		if maximum > (0x7fffffff as u64) then maximum = 0x7fffffff as u64 end
+		local fd: u32 = 3
+		while fd < (maximum as u32) do
+			if fd ~= (keep as u32) then _close_if(fd as i32) end
+			fd += 1
+		end
+		return 0
+	end
+	if result < 0 then return result end
+	return _close_range((keep + 1) as u32, 0xffffffff)
+end
+
+function _nonblocking(fd: i32): i64
+	if fd < 0 then return 0 end
+	local flags = linux.fcntl(fd, 3, 0)
+	if flags < 0 then return flags end
+	return linux.fcntl(fd, 4, (flags | 0x800) as u64)
+end
+
+function _error(fd: i32, error: i64): i64
+	if fd < 0 then return -9 end
+	local value = error as i32
+	local data = (&value) as *const u8
+	local done: usize = 0
+	while done < 4 do
+		local n = _write(fd, &data[done], 4 - done)
+		if n == EINTR then continue end
+		if n <= 0 then break end
+		done += n as usize
+	end
+	proc.exit(127)
+	return -5
+end
+
+function _reap_failed(pid: i32)
+	local ignored = linux.kill(pid, 9)
+	local status: i32 = 0
+	while true do
+		local result = linux.wait4(pid, &status, 0, 0 as *u8)
+		if result ~= EINTR then break end
+	end
+end
+
+function _clear(child: *Child)
+	child.pid = 0
+	child.stdin = -1
+	child.stdout = -1
+	child.stderr = -1
+	child.group = 0
+	child.reaped = false
+	child.last.kind = WaitKind.RUNNING
+	child.last.code = 0
+	child.last.signal = 0
+	child.last.error = 0
+end
+
+export function options_init(opts: *SpawnOptions)
+	local words = opts as *u64
+	local index: usize = 0
+	while index < 5 do
+		words[index] = 0
+		index += 1
+	end
+	opts.nonblocking = true
+end
+
+export function close_stdin(child: *Child)
+	_close_if(child.stdin)
+	child.stdin = -1
+end
+
+export function close_stdout(child: *Child)
+	_close_if(child.stdout)
+	child.stdout = -1
+end
+
+export function close_stderr(child: *Child)
+	_close_if(child.stderr)
+	child.stderr = -1
+end
+
+export function close(child: *Child)
+	close_stdin(child)
+	close_stdout(child)
+	close_stderr(child)
+end
+
+export function read(fd: i32, data: *u8, len: usize): i64
+	if not _linux() then return UNSUPPORTED end
+	return _read(fd, data, len)
+end
+
+export function write(fd: i32, data: *const u8, len: usize): i64
+	if not _linux() then return UNSUPPORTED end
+	return _write(fd, data, len)
+end
+
+function _key(entry: *const u8): usize
+	local n: usize = 0
+	while entry[n] ~= 0 and entry[n] ~= 61 do n += 1 end
+	return n
+end
+
+function _matches(a: *const u8, b: *const u8): bool
+	local n = _key(a)
+	if n == 0 or n ~= _key(b) then return false end
+	local i: usize = 0
+	while i < n do
+		if a[i] ~= b[i] then return false end
+		i += 1
+	end
+	return true
+end
+
+function _merge(base: **const u8, override: **const u8, storage: **const u8, capacity: usize): (**const u8, i64)
+	if (storage as usize) == 0 or capacity == 0 then return 0 as **const u8, -34 end
+	local output = storage as **u8
+	local count: usize = 0
+	if (base as usize) ~= 0 then
+		local i: usize = 0
+		while (base[i] as usize) ~= 0 do
+			local replaced = false
+			local j: usize = 0
+			while (override[j] as usize) ~= 0 do
+				if _matches(base[i], override[j]) then replaced = true break end
+				j += 1
+			end
+			if not replaced then
+				if count + 1 >= capacity then return 0 as **const u8, -34 end
+				output[count] = base[i] as *u8
+				count += 1
+			end
+			i += 1
+		end
+	end
+	local j: usize = 0
+	while (override[j] as usize) ~= 0 do
+		if count + 1 >= capacity then return 0 as **const u8, -34 end
+		output[count] = override[j] as *u8
+		count += 1
+		j += 1
+	end
+	output[count] = 0 as *u8
+	return storage, 0
+end
+
+// Synchronous proc.asm capture. Unlike spawn, its legacy failure convention is exit 127.
+export function spawn_io(path: *const u8, argv: **const u8, envp: **const u8, opts: *CaptureOptions): i64
+	return proc.spawn_io(path, argv as *const u64, envp as *const u64, opts as *proc.SpawnIoOpts)
+end
+
+export function spawn(path: *const u8, argv: **const u8, envp: **const u8, opts: *const SpawnOptions, child: *Child): i64
+	if (child as usize) == 0 then return EINVAL end
+	_clear(child)
+	if not _linux() then return UNSUPPORTED end
+	if (path as usize) == 0 or (argv as usize) == 0 or (opts as usize) == 0 then return EINVAL end
+	if opts.stdin == Stdio.MERGE or opts.stdout == Stdio.MERGE then return EINVAL end
+	local environment = envp
+	if (opts.env as usize) ~= 0 then
+		if opts.env_merge then
+			local merged, error = _merge(envp, opts.env, opts.env_storage, opts.env_capacity)
+			if error < 0 then return error end
+			environment = merged
+		else
+			environment = opts.env
+		end
+	end
+	local input: [2]i32
+	local output: [2]i32
+	local errors: [2]i32
+	local handshake: [2]i32
+	input[0] = -1
+	input[1] = -1
+	output[0] = -1
+	output[1] = -1
+	errors[0] = -1
+	errors[1] = -1
+	handshake[0] = -1
+	handshake[1] = -1
+	local result: i64 = 0
+	if opts.stdin == Stdio.PIPE then result = _make_pipe(&input[0]) end
+	if result == 0 and opts.stdout == Stdio.PIPE then result = _make_pipe(&output[0]) end
+	if result == 0 and opts.stderr == Stdio.PIPE then result = _make_pipe(&errors[0]) end
+	if result == 0 then result = _make_pipe(&handshake[0]) end
+	if result < 0 then
+		_close_if(input[0]); _close_if(input[1]); _close_if(output[0]); _close_if(output[1]); _close_if(errors[0]); _close_if(errors[1]); _close_if(handshake[0]); _close_if(handshake[1])
+		return result
+	end
+	local pid = linux.fork() as i32
+	if pid < 0 then
+		_close_if(input[0]); _close_if(input[1]); _close_if(output[0]); _close_if(output[1]); _close_if(errors[0]); _close_if(errors[1]); _close_if(handshake[0]); _close_if(handshake[1])
+		return pid as i64
+	end
+	if pid == 0 then
+		_close_if(handshake[0]); _close_if(input[1]); _close_if(output[0]); _close_if(errors[0])
+		if opts.group == Group.SESSION then result = linux.setsid() as i64 end
+		if opts.group == Group.PROCESS_GROUP then result = _setpgid() end
+		if result < 0 then return _error(handshake[1], result) end
+		if (opts.cwd as usize) ~= 0 then result = _chdir(opts.cwd) end
+		if result < 0 then return _error(handshake[1], result) end
+		result = _stdio(opts.stdin, input[0], 0)
+		if result < 0 then return _error(handshake[1], result) end
+		result = _stdio(opts.stdout, output[1], 1)
+		if result < 0 then return _error(handshake[1], result) end
+		result = _stdio(opts.stderr, errors[1], 2)
+		if result < 0 then return _error(handshake[1], result) end
+		result = _close_unrelated(handshake[1])
+		if result < 0 then return _error(handshake[1], result) end
+		result = linux.execve(path, argv, environment) as i64
+		return _error(handshake[1], result)
+	end
+	_close_if(handshake[1]); _close_if(input[0]); _close_if(output[1]); _close_if(errors[1])
+	local value: i32 = 0
+	local data = (&value) as *u8
+	local done: usize = 0
+	while done < 4 do
+		result = _read(handshake[0], &data[done], 4 - done)
+		if result == EINTR then continue end
+		if result <= 0 then break end
+		done += result as usize
+	end
+	_close_if(handshake[0])
+	if result < 0 then
+		_reap_failed(pid)
+	elseif done == 4 then
+		result = value as i64
+		if result >= 0 then result = -5 end
+		_reap_failed(pid)
+	elseif done ~= 0 then
+		result = -5
+		_reap_failed(pid)
+	else
+		result = 0
+	end
+	if result < 0 then
+		_close_if(input[1]); _close_if(output[0]); _close_if(errors[0])
+		return result
+	end
+	if opts.nonblocking then
+		result = _nonblocking(input[1])
+		if result >= 0 then result = _nonblocking(output[0]) end
+		if result >= 0 then result = _nonblocking(errors[0]) end
+		if result < 0 then
+			_close_if(input[1]); _close_if(output[0]); _close_if(errors[0])
+			_reap_failed(pid)
+			return result
+		end
+	end
+	child.pid = pid
+	child.stdin = input[1]
+	child.stdout = output[0]
+	child.stderr = errors[0]
+	if opts.group ~= Group.NONE then child.group = pid end
+	return 0
+end
+
+function _wait(child: *Child, out: *WaitResult, flags: i32): WaitKind
+	if (out as usize) == 0 then return WaitKind.ERROR end
+	out.kind = WaitKind.ERROR
+	out.code = 0
+	out.signal = 0
+	out.error = 0
+	if not _linux() then out.error = UNSUPPORTED return WaitKind.ERROR end
+	if (child as usize) == 0 or child.pid <= 0 then out.error = EINVAL return WaitKind.ERROR end
+	if child.reaped then
+		out.kind = child.last.kind
+		out.code = child.last.code
+		out.signal = child.last.signal
+		out.error = child.last.error
+		return out.kind
+	end
+	local status: i32 = 0
+	while true do
+		local result = linux.wait4(child.pid, &status, flags, 0 as *u8)
+		if result == EINTR then continue end
+		if result < 0 then out.error = result return WaitKind.ERROR end
+		if result == 0 then out.kind = WaitKind.RUNNING return WaitKind.RUNNING end
+		local bits = status & 0x7f
+		if bits == 0x7f then
+			out.kind = WaitKind.RUNNING
+			return WaitKind.RUNNING
+		end
+		if bits == 0 then
+			out.kind = WaitKind.EXITED
+			out.code = (status >> 8) & 0xff
+		else
+			out.kind = WaitKind.SIGNALED
+			out.signal = bits
+		end
+		child.reaped = true
+		child.last.kind = out.kind
+		child.last.code = out.code
+		child.last.signal = out.signal
+		child.last.error = 0
+		return out.kind
+	end
+end
+
+export function wait(child: *Child, out: *WaitResult): WaitKind
+	return _wait(child, out, 0)
+end
+
+export function try_wait(child: *Child, out: *WaitResult): WaitKind
+	return _wait(child, out, 1)
+end
+
+export function signal_group(child: *const Child, signal: i32): i64
+	if not _linux() then return UNSUPPORTED end
+	if (child as usize) == 0 or child.group <= 0 then return UNSUPPORTED end
+	if signal < 0 or signal > 64 then return EINVAL end
+	return linux.kill(-child.group, signal) as i64
+end
+
+export function kill_group(child: *const Child): i64
+	return signal_group(child, 9)
+end
+
+end
