@@ -16,8 +16,13 @@ contract _touch_live
 	stack_net 0
 end
 contract _summarize
-	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _set_counted
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
 	stack_net 0
 end
 contract _op_name
@@ -177,11 +182,71 @@ _touch_live:
 	end
 
 align 4
-// _summarize(fn, bitmap, plan, kind): 0 ordinary, 1 call, 2 exact.
+// _set_counted(fn, bitmap, id, mode, counts): update pressure only for a bit that changes.
+_set_counted:
+	do
+		let fn @ abi.arg0, bitmap @ abi.arg1, id @ abi.arg2, mode @ abi.arg3, counts @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1
+		if id <s 0 then
+			ret
+		end
+		t0 = id
+		t0 >>= 6
+		t0 <<= 3
+		bitmap += t0
+		t1 = id
+		t1 &= 63
+		t0 = 1
+		t0 <<= t1
+		t1 = ir_builder.IrVal.SIZE
+		t1 *= id
+		id = t1
+		t1 = mem64[bitmap]
+		fn = mem64[fn + ir_builder.IrFunc.vals]
+		fn += id
+		id = t1
+		id &= t0
+		if mode == 0 then
+			if id == 0 then
+				ret
+			end
+			t0 = ~t0
+			t1 &= t0
+		else
+			if id ~= 0 then
+				ret
+			end
+			t1 |= t0
+		end
+		mem64[bitmap] = t1
+		t0:32 = mem8[fn + ir_builder.IrVal.reg_class]
+		if t0 == ir_builder.IrRegClass.GP then
+			fn = counts
+		elseif t0 == ir_builder.IrRegClass.FP then
+			fn = counts
+			fn += 8
+		elseif t0 == ir_builder.IrRegClass.VEC then
+			fn = counts
+			fn += 16
+		else
+			ret
+		end
+		t0 = mem64[fn]
+		if mode == 0 then
+			t0 -= 1
+		else
+			t0 += 1
+		end
+		mem64[fn] = t0
+		ret
+	end
+
+align 4
+// _summarize(fn, bitmap, plan, kind, counts): 0 ordinary, 1 call, 2 exact, 3 initialize counts.
 _summarize:
 	do
 		let fn @ abi.s0, bitmap @ abi.s1, plan @ abi.s2, kind @ abi.s3, id @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, counts @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(gp: u64, fp: u64, vec: u64), align 16
 			fn = a0
@@ -234,6 +299,14 @@ _summarize:
 				id += 64
 			end
 			t0 = mem64[stack + frame.gp]
+			if kind == 3 then
+				mem64[counts] = t0
+				t0 = mem64[stack + frame.fp]
+				mem64[counts + 8] = t0
+				t0 = mem64[stack + frame.vec]
+				mem64[counts + 16] = t0
+				goto .done
+			end
 			t1:32 = mem32[plan + ir_builder.IrRegPlan.max_live_gp]
 			if t0 >u t1 then
 				mem32[plan + ir_builder.IrRegPlan.max_live_gp] = t0:32
@@ -248,6 +321,7 @@ _summarize:
 			if t0 >u t1 then
 				mem32[plan + ir_builder.IrRegPlan.max_live_vec] = t0:32
 			end
+			.done:
 		end
 		ret
 	end
@@ -706,7 +780,7 @@ allocate_verified:
 		let fn @ abi.s0, plan @ abi.s1, index @ abi.s2, ptr @ abi.s3, words @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(live: u64, out: u64, nblocks: u64, nvals: u64, head: u64, tail: u64, field: u64, changed: u64, reg: u64, flags: u64, abi_id: u64, volatile_gp: u64, saved_gp: u64, volatile_vec: u64, saved_vec: u64, saved_full_vec: u64, mask: u64, role: u64, inst: u64, previous: u64, updates: u64, first_pass: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(live: u64, out: u64, nblocks: u64, nvals: u64, head: u64, tail: u64, field: u64, changed: u64, reg: u64, flags: u64, abi_id: u64, volatile_gp: u64, saved_gp: u64, volatile_vec: u64, saved_vec: u64, saved_full_vec: u64, mask: u64, role: u64, inst: u64, previous: u64, updates: u64, first_pass: u64, counts: u64[3]), align 16
 			fn = a0
 			plan = a1
 			if fn == 0 then
@@ -939,6 +1013,7 @@ allocate_verified:
 				end
 			end
 			// Scan instructions once more for interval endpoints, call/exact effects and peak pressure.
+			// Count live-out once per block, then update pressure only when operand bits change.
 			index = 0
 			while index == index do
 				t0 = mem64[stack + frame.nblocks]
@@ -961,6 +1036,7 @@ allocate_verified:
 					a1 = mem64[stack + frame.tail]
 					a2 = plan
 					a3 = 2
+					a4 = 0
 					invoke _summarize
 				end
 				t0:32 = mem32[ptr + ir_builder.IrBlock.first_inst]
@@ -970,6 +1046,12 @@ allocate_verified:
 				// Empty joins propagate liveness but have no instruction position.
 				// Live-out extends past the final write, even on a back-edge.
 				if t1 ~= 0 then
+					a0 = fn
+					a1 = mem64[stack + frame.tail]
+					a2 = plan
+					a3 = 3
+					addr_stack @a4, frame.counts
+					invoke _summarize
 					a0 = fn
 					a1 = mem64[stack + frame.live]
 					t0 = mem64[stack + frame.mask]
@@ -1014,6 +1096,7 @@ allocate_verified:
 						a1 = mem64[stack + frame.tail]
 						a2 = plan
 						a3 = 1
+						a4 = 0
 						invoke _summarize
 					elseif t1 == semir.CfKind.TRAP then
 						t0:32 = mem32[plan + ir_builder.IrRegPlan.call_effects]
@@ -1028,6 +1111,7 @@ allocate_verified:
 						a1 = mem64[stack + frame.tail]
 						a2 = plan
 						a3 = 2
+						a4 = 0
 						invoke _summarize
 						t0:32 = mem32[plan + ir_builder.IrRegPlan.call_effects]
 						t0 |= ir_builder.IRCE_EXACT_BARRIER
@@ -1054,20 +1138,18 @@ allocate_verified:
 						if t1 >=s 0 then
 							t0 = mem64[stack + frame.nvals]
 							if t1 <u t0 then
+								a0 = fn
+								a1 = mem64[stack + frame.tail]
+								mem64[stack + frame.role] = t1
+								a2 = t1
 								t0 = mem64[stack + frame.head]
 								if t0 == ir_builder.IrInst.dst then
-									a0 = mem64[stack + frame.tail]
-									mem64[stack + frame.role] = t1
-									a1 = t1
-									a2 = 0
-									invoke _set
+									a3 = 0
 								else
-									a0 = mem64[stack + frame.tail]
-									mem64[stack + frame.role] = t1
-									a1 = t1
-									a2 = 1
-									invoke _set
+									a3 = 1
 								end
+								addr_stack @a4, frame.counts
+								invoke _set_counted
 								a0 = fn
 								a1 = mem64[stack + frame.role]
 								a2 = mem64[stack + frame.inst]
@@ -1078,11 +1160,22 @@ allocate_verified:
 						t0 += 4
 						mem64[stack + frame.head] = t0
 					end
-					a0 = fn
-					a1 = mem64[stack + frame.tail]
-					a2 = plan
-					a3 = 0
-					invoke _summarize
+					// Ordinary pressure is observed after all operands; barriers above observe the prior bitmap.
+					a0 = mem64[stack + frame.counts]
+					a1:32 = mem32[plan + ir_builder.IrRegPlan.max_live_gp]
+					if a0 >u a1 then
+						mem32[plan + ir_builder.IrRegPlan.max_live_gp] = a0:32
+					end
+					a0 = mem64[stack + frame.counts + 8]
+					a1:32 = mem32[plan + ir_builder.IrRegPlan.max_live_fp]
+					if a0 >u a1 then
+						mem32[plan + ir_builder.IrRegPlan.max_live_fp] = a0:32
+					end
+					a0 = mem64[stack + frame.counts + 16]
+					a1:32 = mem32[plan + ir_builder.IrRegPlan.max_live_vec]
+					if a0 >u a1 then
+						mem32[plan + ir_builder.IrRegPlan.max_live_vec] = a0:32
+					end
 				end
 				index += 1
 			end

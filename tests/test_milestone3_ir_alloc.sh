@@ -470,4 +470,6 @@ for target in sysv_x64 aapcs64; do
 done
 echo "  [7/7] pure .asm plan_reconciled:null + darwin/win64 x18 guard + self-move -O1 parity PASS"
 
+SAPPHIRE="$SAP" bash tests/test_regalloc_pressure.sh
+
 echo "PASS: tests/test_milestone3_ir_alloc.sh (all 7 Milestone 3 IR/allocation/rewrite/cost scenarios)"
