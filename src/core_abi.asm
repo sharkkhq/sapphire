@@ -4366,6 +4366,10 @@ ct_ht_lookup:
 			repeat
 				t1:32 = mem8[cur + t0]
 				if t1 == 0 then
+					repeat
+						mask >>= 8
+						t0 += 1
+					until t0 == 8
 					goto .chl_tail
 				end
 				mask >>= 8
@@ -4384,6 +4388,11 @@ ct_ht_lookup:
 			movi @t1, 0x8080808080808080
 			t0 &= t1
 			if t0 ~= 0 then
+				t1 = t0
+				t1 -= 1
+				t1 ~= t0
+				t1 >>= 8
+				mask &= t1
 				goto .chl_tail
 			end
 		end
@@ -4394,13 +4403,8 @@ ct_ht_lookup:
 		goto .chl_words
 		.chl_tail:
 		movi @t1, 0x9e3779b185ebca87
-		t0:32 = mem8[cur]
-		while t0:32 ~= 0 do
-			hash ~= t0
-			hash *= t1
-			cur += 1
-			t0:32 = mem8[cur]
-		end
+		hash ~= mask
+		hash *= t1
 		t1 = hash
 		t1 >>= 32
 		hash:32 ~= t1:32

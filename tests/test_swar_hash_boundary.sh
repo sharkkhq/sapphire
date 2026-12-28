@@ -23,64 +23,21 @@ align 4
 _swar_hash:
 	do
 		let owner @ abi.arg0, name @ abi.arg1, hash @ abi.arg2
-		let cursor @ abi.arg3, chunk @ abi.t0, scan @ abi.t1, tmp @ abi.ret0
-		frame save abi.s0, abi.s1, align 16
-			let sv_chunk @ abi.s0, sv_scan @ abi.s1
-			cursor = name
-			movi @hash, 0x811c9dc5
-			hash:32 ~= owner:32
-			movi @tmp, 0x9e3779b185ebca87
-			hash *= tmp
-			.words:
-			tmp = cursor
-			tmp &= 4095
-			if tmp >u 4088 then
-				sv_chunk = 0
-				sv_scan = 0
-				repeat
-					tmp:32 = mem8[cursor + sv_scan]
-					if tmp == 0 then
-						goto .tail
-					end
-					sv_chunk >>= 8
-					tmp <<= 56
-					sv_chunk |= tmp
-					sv_scan += 1
-				until sv_scan == 8
-				chunk = sv_chunk
-			else
-				chunk = mem64[cursor]
-				sv_scan = chunk
-				movi @tmp, 0x0101010101010101
-				sv_scan -= tmp
-				tmp = chunk
-				tmp = ~tmp
-				sv_scan &= tmp
-				movi @tmp, 0x8080808080808080
-				sv_scan &= tmp
-				if sv_scan ~= 0 then
-					goto .tail
-				end
-			end
-			hash ~= chunk
-			movi @tmp, 0x9e3779b185ebca87
-			hash *= tmp
-			cursor += 8
-			goto .words
-			.tail:
-			movi @tmp, 0x9e3779b185ebca87
-			chunk:32 = mem8[cursor]
-			while chunk ~= 0 do
-				hash ~= chunk
-				hash *= tmp
-				cursor += 1
-				chunk:32 = mem8[cursor]
-			end
-			tmp = hash
-			tmp >>= 32
-			hash:32 ~= tmp:32
-			tmp = hash
-		end
+		let cursor @ abi.arg4, chunk @ abi.arg5, scan @ abi.t0, tmp @ abi.t1, res @ abi.ret0
+		cursor = name
+		movi @hash, 0x811c9dc5
+		hash:32 ~= owner:32
+EOF
+# Exercise the actual word loop, not a copy that can drift from the compiler.
+awk '
+    /^_symbol_slot:/ { slot = 1 }
+    slot && /movi @tmp, 0x9e3779b185ebca87/ { emit = 1 }
+    emit && $1 == ".hashed:" { done = 1; exit }
+    emit { print }
+    END { if (!done) exit 1 }
+' src/core.asm >> "$TMP/swar_hash.asm"
+cat >> "$TMP/swar_hash.asm" <<'EOF'
+		res = hash
 		ret
 	end
 
@@ -131,20 +88,20 @@ _start:
 				t1 += slen
 				t0 = 0
 				mem8[t1] = t0
+				// Force different bytes after NUL, including borrow-induced SWAR flags.
+				movi @t0, 0x6161010101010101
+				mem64[t1 + 1] = t0
 
 				a0 = 7
 				a1 = aligned
 				invoke _swar_hash
 				ref_h = r0
 
-				// Test every end-of-page offset from max(4080, 4095-slen-15) up to 4095-slen
+				// Test every alignment with the NUL in the last 16 bytes of the page.
 				off = 4095
 				off -= slen
-				if off >u 4080 then
-					t0 = 4080
-				else
-					t0 = off
-				end
+				t0 = off
+				t0 -= 15
 				mem64[stack + frame.cur_off] = t0
 				while t0 <=u off do
 					// Copy string bytes + NUL into [base + cur_off .. base + cur_off + slen]

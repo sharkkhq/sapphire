@@ -1535,6 +1535,11 @@ _symbol_slot:
 			repeat
 				tmp:32 = mem8[cursor + scan]
 				if tmp == 0 then
+					// Shift the partial word down, padding with zeroes.
+					repeat
+						chunk >>= 8
+						scan += 1
+					until scan == 8
 					goto .tail
 				end
 				chunk >>= 8
@@ -1553,6 +1558,13 @@ _symbol_slot:
 			movi @tmp, 0x8080808080808080
 			scan &= tmp
 			if scan ~= 0 then
+				// The lowest set bit marks the first NUL's high bit.
+				// Keep only whole bytes below it, ignoring later flags.
+				tmp = scan
+				tmp -= 1
+				tmp ~= scan
+				tmp >>= 8
+				chunk &= tmp
 				goto .tail
 			end
 		end
@@ -1563,13 +1575,8 @@ _symbol_slot:
 		goto .words
 		.tail:
 		movi @tmp, 0x9e3779b185ebca87
-		chunk:32 = mem8[cursor]
-		while chunk ~= 0 do
-			hash ~= chunk
-			hash *= tmp
-			cursor += 1
-			chunk:32 = mem8[cursor]
-		end
+		hash ~= chunk
+		hash *= tmp
 		tmp = hash
 		tmp >>= 32
 		hash:32 ~= tmp:32
