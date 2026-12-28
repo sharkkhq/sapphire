@@ -365,7 +365,7 @@ expected = [
     ("asm",   "ext_util.asm",        "3.2.1", blake3_file(os.path.join(dir_orig, "inc/ext_util.asm"))),
     ("hydro", "main.hydro",          "2.3.4", blake3_file(os.path.join(dir_orig, "proj/main.hydro"))),
     ("asm",   "shared.asm",          "0.0.0", blake3_file(os.path.join(dir_orig, "proj/shared.asm"))),
-    ("asm",   "std/hash/crc32c.hydro", "1.0.0", blake3_file(os.path.join(std_dir,  "hash/crc32c.asm"))),
+    ("hydro", "std/hash/crc32c.hydro", "1.0.0", blake3_file(os.path.join(std_dir,  "hash/crc32c.hydro"))),
     ("asm",   "sub/leaf.asm",        "0.9.1", blake3_file(os.path.join(dir_orig, "proj/sub/leaf.asm"))),
     ("hydro", "sub/mid.hydro",       "1.5.0", blake3_file(os.path.join(dir_orig, "proj/sub/mid.hydro"))),
 ]

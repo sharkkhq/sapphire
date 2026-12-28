@@ -383,6 +383,20 @@ contract load_hydro_import
 	stack_net 0
 end
 
+if_abi sysv_x64
+	contract settle_digests
+		inputs    state
+		clobbers  abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract settle_digests
+		inputs    state
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+end
+
 contract semver_caret_matches
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -9789,6 +9803,35 @@ clone_cached_members:
 		ret
 	end
 
+// settle_digests() — hashes every import digest still pending in State.mod_cache.
+// Call before reading SourceDigest.content; a source is hashed at most once.
+align 4
+settle_digests:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
+		let entry @ abi.s0, left @ abi.s1, digest @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			entry = mem64[state + defs.State.mod_cache]
+			left = mem64[state + defs.State.mod_cache_cnt]
+			while left ~= 0 do
+				digest = mem64[entry + defs.ModCacheEntry.hash_ptr]
+				if digest ~= 0 then
+					a0 = mem64[digest + defs.SourceDigest.source_ptr]
+					if a0 ~= 0 then
+						a1 = mem64[digest + defs.SourceDigest.source_len]
+						a2 := digest
+						invoke hsys.hash_blake3
+						t0 = 0
+						mem64[digest + defs.SourceDigest.source_ptr] = t0
+					end
+				end
+				entry += defs.ModCacheEntry.SIZE
+				left -= 1
+			end
+		end
+		ret
+	end
+
 // load_hydro_import(rpath: arg0, rlen: arg1, mod_sym_id: arg2, import_line: arg3) -> ok: ret0
 // Checks mod_cache BEFORE calling sys.read_file (zero disk I/O or buffer allocation on cache hits).
 load_hydro_import:
@@ -9876,25 +9919,22 @@ load_hydro_import:
 			s_buf := r0
 			s_len := r1
 
-			// The raw digest remains the provenance identity. Graph discovery also
-			// fingerprints the source retained by the import parser.
-			a0 = 32
+			// The raw digest remains the provenance identity, settled from these
+			// exact retained bytes only when a consumer needs it. Graph discovery
+			// also fingerprints the source retained by the import parser.
 			t0 = mem64[state + defs.State.graph]
 			if t0 ~= 0 then
 				t1 = mem64[t0 + defs.Graph.nodes]
 				if t1 == 0 then
-					a0 = defs.SourceDigest.SIZE
 					mem64[t0 + defs.Graph.surface_start] = s_buf
 					mem64[state + defs.State.out_len] = t1
 				end
 			end
+			a0 = defs.SourceDigest.SIZE
 			invoke hsys.alloc
 			mem64[stack + frame.hptr] = r0
-			a0 := s_buf
-			a1 := s_len
-			a2 = mem64[stack + frame.hptr]
-			a3 = 32
-			invoke blake3.hash
+			mem64[r0 + defs.SourceDigest.source_ptr] = s_buf
+			mem64[r0 + defs.SourceDigest.source_len] = s_len
 
 			// Ensure mod_cache table is allocated (entry = 64 bytes: defs.ModCacheEntry)
 			t0 = mem64[state + defs.State.mod_cache]
@@ -10976,7 +11016,7 @@ load_asm_import:
 					r0 = 1
 					goto .ret
 				end
-				// If previously shadow-probed (hash_ptr == 0) and now imported actively, compute BLAKE3 on demand
+				// If previously shadow-probed (hash_ptr == 0) and now imported actively, retain a fresh read for its digest
 				t0 = mem64[state + defs.State.shadow_probe]
 				if t0 == 0 then
 					t1 = mem64[r0 + defs.ModCacheEntry.hash_ptr]
@@ -10987,17 +11027,13 @@ load_asm_import:
 						if r0 ~= 0 then
 							s_cur := r0
 							s_end := r1
-							a0 = 32
+							a0 = defs.SourceDigest.SIZE
 							invoke hsys.alloc
 							if r0 ~= 0 then
-								s_lstart := r0
-								a0 := s_cur
-								a1 := s_end
-								a2 := s_lstart
-								a3 = 32
-								invoke blake3.hash
+								mem64[r0 + defs.SourceDigest.source_ptr] = s_cur
+								mem64[r0 + defs.SourceDigest.source_len] = s_end
 								t0 = mem64[stack + frame.hptr]
-								mem64[t0 + defs.ModCacheEntry.hash_ptr] = s_lstart
+								mem64[t0 + defs.ModCacheEntry.hash_ptr] = r0
 							end
 						end
 						r0 = mem64[stack + frame.hptr]
@@ -11044,21 +11080,20 @@ load_asm_import:
 			invoke buf_has_hydro_prov
 			mem64[stack + frame.has_prov] = r0
 
-			// Compute BLAKE3-256 digest of exact raw bytes for provenance (skip on shadow ABI clobber probes)
+			// Retain exact raw bytes for the deferred provenance digest (none for shadow ABI clobber probes)
 			t0 = mem64[state + defs.State.shadow_probe]
 			if t0 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.hptr] = t0
 			else
-				a0 = 32
+				a0 = defs.SourceDigest.SIZE
 				invoke hsys.alloc
 				mem64[stack + frame.hptr] = r0
-				a0 = mem64[stack + frame.buf_start]
-				a1 := s_end
-				a1 -= a0
-				a2 = mem64[stack + frame.hptr]
-				a3 = 32
-				invoke blake3.hash
+				t1 = mem64[stack + frame.buf_start]
+				mem64[r0 + defs.SourceDigest.source_ptr] = t1
+				t0 := s_end
+				t0 -= t1
+				mem64[r0 + defs.SourceDigest.source_len] = t0
 			end
 
 			// Ensure unified mod_cache is allocated

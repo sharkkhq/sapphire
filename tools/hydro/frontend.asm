@@ -119,6 +119,16 @@ compile_module:
 			if t0 ~= 0 then
 				goto .fail
 			end
+			// Only embedded semantic-only hosts skip import digests; all others settle before any consumer.
+			t0 = mem64[state + defs.State.embedded_mode]
+			if t0 ~= 0 then
+				t0 = mem64[req + defs.HydroCompileReq.stop_after_sema]
+				if t0 == 0 then
+					invoke interop.settle_digests
+				end
+			else
+				invoke interop.settle_digests
+			end
 			if mode == defs.CMD_CHECK then
 				goto .ok
 			end

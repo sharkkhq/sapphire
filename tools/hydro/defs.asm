@@ -65,7 +65,7 @@ struct ModCacheEntry, layout=c
 	in_prog:    u64     // +24  1 while loading (cycle guard), 0 when ready
 	packed_ver: u64     // +32  (1<<48)|(maj<<32)|(min<<16)|pat, or 0 if unversioned
 	kind:       u64     // +40  MOD_KIND_ASM (0) or MOD_KIND_HYDRO (1)
-	hash_ptr:   u64     // +48  pointer to 32-byte BLAKE3-256 digest of raw file bytes
+	hash_ptr:   u64     // +48  SourceDigest* (BLAKE3-256 of raw bytes once settled), 0 for shadow probes
 	target_abi: u64     // +56  ABI mode this cache entry was loaded under (0 = ABI_PORTABLE)
 end
 assert ModCacheEntry.SIZE == 64
@@ -101,9 +101,14 @@ struct InlFrame, layout=c
 end
 assert InlFrame.SIZE == 256
 
+// Import digests are deferred: source_ptr/source_len name the exact retained
+// bytes until interop.settle_digests hashes them into content and clears
+// source_ptr. Workspace arenas never free or mutate import sources.
 struct SourceDigest, layout=c
 	content: u8[32]
 	interface_key: u8[32]
+	source_ptr: u64
+	source_len: u64
 end
 
 struct Graph, layout=c
