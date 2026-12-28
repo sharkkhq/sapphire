@@ -942,7 +942,12 @@ if platform.system() == "Linux":
         subprocess.run([sap, "build", "--no-cache", "--cache-report", report, "-j", "4",
                         "--target", "sysv_x64", source, "-o", output], check=True, env=reverse,
                        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (limit, limit)))
-        assert json.loads(report.read_text())["workers_used"] == expected
+        stats = json.loads(report.read_text())
+        assert stats["workers_used"] == expected, stats
+        if expected == 0:
+            assert stats["parallel_lowered_fns"] == 0, stats
+        else:
+            assert 0 < stats["parallel_lowered_fns"] < stats["lowered_fns"], stats
         assert output.read_bytes() == (root / "pool_sysv_x64_1").read_bytes()
 
 bad = root / "invalid_matrix.asm"

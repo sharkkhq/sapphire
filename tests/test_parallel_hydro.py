@@ -62,7 +62,7 @@ def exercise(root, target, runner):
     invalid = fixture(True)
     bad.write_text(invalid)
     first_error = invalid.splitlines().index('\t\tstack_max 0') + 1
-    build = ['build', '--target', target, '--no-cache', '--no-legacy-hydro-text']
+    build = ['build', '--target', target, '--no-cache', '--no-legacy-hydro-text', '--debug']
     for index, (jobs, reverse) in enumerate(SCHEDULES):
         output = root / f'{target}-{index}'
         report = output.with_suffix('.json')
@@ -72,8 +72,9 @@ def exercise(root, target, runner):
         assert stats['lowered_fns'] == stats['encoded_fns'] == COUNT + 3, stats
         assert stats['parallel_lowered_fns'] == (0 if jobs == 1 else COUNT + 3), stats['parallel_lowered_fns']
         order = [entry['name'] for entry in stats['functions']]
+        provenance = output.with_suffix('.defogger').read_bytes()
         if jobs == 1:
-            baseline = streams, output.read_bytes(), order
+            baseline = streams, output.read_bytes(), order, provenance
             assert baseline[1] and len(order) == COUNT + 3
             if runner is not None:
                 output.chmod(0o700)
@@ -82,6 +83,7 @@ def exercise(root, target, runner):
             assert streams == baseline[0], (target, jobs, reverse, streams)
             assert output.read_bytes() == baseline[1], (target, jobs, reverse, 'image')
             assert order == baseline[2], (target, jobs, reverse, 'report order')
+            assert provenance == baseline[3], (target, jobs, reverse, 'provenance')
 
         failure = invoke([*build, bad, '-o', root / 'invalid'], jobs, reverse, 1)
         contracts = invoke(['check', '--contracts', '--json', '--target', target, bad], jobs, reverse, 1)
