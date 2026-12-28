@@ -223,10 +223,9 @@ make rebuild        # Self-compile ./sapphire using ./sapphire (no C compiler ne
 
 The Linux CI job installs the [test dependencies](.github/workflows/ci.yml) in an Arch Linux container and builds a pinned [Unown](https://github.com/sharkkhq/unown) solver for the proof suites. For local proofs, place the solver next to `./sapphire` or at `../unown/build/unown`. Bootstrap and release packaging work without Unown.
 
-`version.toml` records the toolchain versions. Use `python3 tools/version.py --bump patch` for a compatible fix or `--bump minor` for a new development feature. Add `--tool hydro` to change Hydro's own version. Run `python3 tools/version.py` to verify embedded constants and server identities. Version bumps and publishing release tags are separate steps.
+`version.toml` records Sapphire `2.0.0`, separately versioned Hydro `0.3.0`, and stdlib `1.1.0`. Defogger shares the Sapphire release identity. Use `python3 tools/version.py --bump patch` for a compatible fix or `--bump minor` for a new development feature. Add `--tool hydro` to change Hydro's own version. Run `python3 tools/version.py` to verify embedded constants and server identities; `--release-tag` prints `v2.0.0` and validates explicit version tags. Version bumps and publishing release tags are separate steps.
 
-
-CI runs on pushes and pull requests to `main`. The Linux build job packages all six archives, verifies `SHA256SUMS` and rehearses publication without uploading. After CI passes, push a version tag such as `v0.28.0` to trigger [Release](.github/workflows/release.yml). To retry, run Release manually with the existing tag. It builds the tagged commit, not the selected branch, and replaces same-named release assets.
+CI runs on pushes and pull requests to `main`. The Linux build job packages all six archives, verifies `SHA256SUMS` and rehearses publication without uploading. After qualification, push a version tag such as `v2.0.0` to trigger [Release](.github/workflows/release.yml). To retry, run Release manually with the existing tag. It builds the tagged commit, not the selected branch, and replaces same-named release assets. See [release notes](RELEASE_NOTES.md) and the [packaging and verification guide](docs/release-packaging.md).
 
 ```bash
 make check          # Fast parallel verification gate (~1–3 min)
@@ -312,7 +311,7 @@ defogger [-g|--defogger <FILE>] [-d|--source-dir <DIR>] [-m|--map <FILE>] \
 
 ### Key Documentation
 
-- **Sapphire 2.0 proposal:** [Implementation roadmap and migration criteria](WISHLIST.md)
+- **Sapphire 2.0:** [Release notes](RELEASE_NOTES.md) · [Packaging and verification](docs/release-packaging.md) · [Implementation roadmap](WISHLIST.md)
 - **Sapphire Language & ABI:** [`docs/bare-metal-assembly.md`](docs/bare-metal-assembly.md) · [`docs/scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md) · [`docs/abi-profiles.md`](docs/abi-profiles.md) · [`docs/portable-assembly.md`](docs/portable-assembly.md)
 - **Contracts & Static Analysis:** [`docs/assembly-guidance.md`](docs/assembly-guidance.md)
 - **Hydro Language:** [`docs/hydro-language.md`](docs/hydro-language.md) · [`docs/hydro-vs-assembly.md`](docs/hydro-vs-assembly.md) · [`docs/hydro-shaders.md`](docs/hydro-shaders.md)

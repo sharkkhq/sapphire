@@ -12,6 +12,7 @@
 #
 # Usage:
 #   bash tools/build_release.sh [--version <vX.Y.Z>] [--out <dir>] [--skip-bootstrap] [--studio]
+#   A clean git archive may supply DEFOGGER_COMMIT=<40-hex revision>.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,14 +41,17 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$VERSION" ]; then
-	VERSION="$(git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo dev)"
+	VERSION="$(python3 tools/version.py --release-tag)"
+else
+	VERSION="$(python3 tools/version.py --release-tag "$VERSION")"
 fi
-# Sanitize version for filenames (keep alnum, dot, dash, underscore)
-SAFE_VER="$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9._-' '-')"
+python3 tools/version.py
+SAFE_VER="$VERSION"
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 1700000000)}"
 export SOURCE_DATE_EPOCH
 
-STAGE="$(mktemp -d "${TMPDIR:-${RUNNER_TEMP:-/tmp}}/sapphire_release.XXXXXX")"
+mkdir -p "$ROOT/build"
+STAGE="$(mktemp -d "${SAPPHIRE_RELEASE_STAGE:-$ROOT/build}/sapphire_release.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
 echo "=== Sapphire Multi-ABI Release Build (version=$SAFE_VER, out=$OUT_DIR) ==="
@@ -62,7 +66,15 @@ test -x "$SAP" || { echo "error: $SAP not found or not executable" >&2; exit 1; 
 
 echo "--- 2. Stdlib manifest & Hydro co-location freshness gates ---"
 "$SAP" std-manifest --check
-python3 tools/m8_inventory.py --check
+if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+	python3 tools/m8_inventory.py --check
+else
+	# The inventory uses git ls-files. Index only the clean source archive in
+	# an external temporary Git dir; do not modify the source tree itself.
+	git init -q --bare "$STAGE/git"
+	GIT_DIR="$STAGE/git" GIT_WORK_TREE="$ROOT" git add --all
+	GIT_DIR="$STAGE/git" GIT_WORK_TREE="$ROOT" python3 tools/m8_inventory.py --check
+fi
 
 mkdir -p "$OUT_DIR"
 rm -f "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/sapphire-$SAFE_VER-windows-x86_64.zip" "$OUT_DIR/SHA256SUMS"
@@ -83,20 +95,30 @@ if [[ $STUDIO == 1 || -n ${MILOTIC_DIR:-} ]]; then
 	debugger+=(tools/defogger/main.asm)
 fi
 
-# Pack a reproducible gzip-compressed tar archive from $1 (directory) -> $2 (tar.gz path)
+# One tar/gzip implementation on Linux and macOS; archive paths and metadata are fixed.
 pack_tar_gz() {
-	local src_dir="$1"
-	local archive="$2"
-	local base
-	base="$(basename "$src_dir")"
-	local parent
-	parent="$(dirname "$src_dir")"
-	if tar --version 2>/dev/null | grep -qi 'GNU tar'; then
-		tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner \
-			-C "$parent" -cf - "$base" | gzip -n -9 > "$archive"
-	else
-		tar -C "$parent" -cf - "$base" | gzip -n -9 > "$archive"
-	fi
+	python3 - "$1" "$2" "$SOURCE_DATE_EPOCH" <<'PY'
+import gzip, pathlib, sys, tarfile
+source, archive = map(pathlib.Path, sys.argv[1:3])
+epoch = int(sys.argv[3])
+with archive.open('wb') as output, gzip.GzipFile(filename='', mode='wb', fileobj=output, mtime=0) as compressed:
+    with tarfile.open(fileobj=compressed, mode='w', format=tarfile.PAX_FORMAT) as tar:
+        def add(path, name):
+            info = tar.gettarinfo(str(path), arcname=name)
+            info.uid = info.gid = 0
+            info.uname = info.gname = ''
+            info.mtime = epoch
+            info.mode = 0o777 if info.issym() else (0o755 if info.isdir() or info.mode & 0o111 else 0o644)
+            if info.isfile():
+                with path.open('rb') as data:
+                    tar.addfile(info, data)
+            else:
+                tar.addfile(info)
+            if info.isdir():
+                for entry in sorted(path.iterdir()):
+                    add(entry, name + '/' + entry.name)
+        add(source, source.name)
+PY
 }
 
 # Copy shared stdlib, skills, and docs into a host bundle root
@@ -107,8 +129,12 @@ stage_shared_assets() {
 	if [ -d "$ROOT/skills" ]; then
 		cp -R "$ROOT/skills" "$dst/skills"
 	fi
-	for f in README.md LICENSE LICENSE.md sapphire.toml version.toml; do
-		[ -f "$ROOT/$f" ] && cp "$ROOT/$f" "$dst/$f"
+	for f in README.md RELEASE_NOTES.md WISHLIST.md LICENSE LICENSE.md sapphire.toml version.toml; do
+		if [ -f "$ROOT/$f" ]; then cp "$ROOT/$f" "$dst/$f"; fi
+	done
+	mkdir -p "$dst/docs"
+	for f in README.md release-packaging.md sapphire-2.0-migration.md sapphire-2.0-verification.md; do
+		cp "$ROOT/docs/$f" "$dst/docs/$f"
 	done
 }
 
@@ -210,8 +236,8 @@ build_ruby_exe_bundle() {
 	local pkg_name="sapphire-${SAFE_VER}-${label}"
 	local pkg_dir="$STAGE/$pkg_name"
 	mkdir -p "$pkg_dir/bin"
-	for f in README.md LICENSE LICENSE.md version.toml; do
-		[ -f "$ROOT/$f" ] && cp "$ROOT/$f" "$pkg_dir/$f"
+	for f in README.md RELEASE_NOTES.md WISHLIST.md LICENSE LICENSE.md version.toml; do
+		if [ -f "$ROOT/$f" ]; then cp "$ROOT/$f" "$pkg_dir/$f"; fi
 	done
 
 	echo "--- Building $label ($abi EXE1) ---"

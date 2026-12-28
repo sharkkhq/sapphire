@@ -24,12 +24,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bump', choices=('minor', 'patch'))
     parser.add_argument('--tool', choices=('sapphire', 'hydro'), default='sapphire')
+    parser.add_argument('--release-tag', nargs='?', const='', metavar='TAG',
+                        help='print the manifest release tag, or validate an explicit tag')
     args = parser.parse_args()
     manifest = MANIFEST.read_text()
     versions = tomllib.loads(manifest)['toolchain']
     for name, version in versions.items():
         if not re.fullmatch(VERSION, version):
             raise SystemExit(f'Invalid {name} version: {version!r}')
+    if args.release_tag is not None:
+        tag = 'v' + versions['sapphire']
+        if args.release_tag and args.release_tag != tag:
+            if not re.fullmatch(r'ci-[A-Za-z0-9._-]+', args.release_tag):
+                raise SystemExit(f'{args.release_tag!r} disagrees with version.toml ({tag})')
+        if args.release_tag:
+            print(args.release_tag)
+        else:
+            print(tag)
+        return
     if args.bump:
         major, minor, patch = map(int, versions[args.tool].split('.'))
         minor, patch = (minor + 1, 0) if args.bump == 'minor' else (minor, patch + 1)

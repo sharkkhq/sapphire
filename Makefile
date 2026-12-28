@@ -1,4 +1,4 @@
-.PHONY: all bootstrap update-bootstrap rebuild selfhost clean check check-full release identity test test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-m4 test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-all aquarium-m4 aquarium-browser install-desktop
+.PHONY: all bootstrap update-bootstrap rebuild selfhost clean check check-full release identity test test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-m4 test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-all aquarium-m4 aquarium-browser install-desktop verify-release test-release
 
 # ABI profile of the self-hosted toolchain image (src/sapphire.asm): native to the build host.
 UNAME_S := $(shell uname -s)
@@ -91,10 +91,18 @@ check: sapphire bootstrap/sapphire
 check-full: sapphire bootstrap/sapphire sapphire_fuzz aquarium defogger
 	python3 tools/run_suites.py --tier full --sapphire ./sapphire --defogger $(CURDIR)/$(DEFOGGER_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
-# Build deterministic multi-ABI release archives (linux-x86_64, linux-aarch64, darwin-arm64, ruby-x86_64, ruby-aarch64).
-# Usage: make release [VERSION=v0.1.0] [OUT_DIR=dist]
+# Build deterministic multi-ABI release archives, including Windows Defogger.
+# Usage: make release [VERSION=v2.0.0] [OUT_DIR=dist] [STUDIO=1]
 release: sapphire
-	bash tools/build_release.sh $(if $(VERSION),--version "$(VERSION)",) $(if $(OUT_DIR),--out "$(OUT_DIR)",) --skip-bootstrap
+	bash tools/build_release.sh $(if $(VERSION),--version "$(VERSION)",) $(if $(OUT_DIR),--out "$(OUT_DIR)",) --skip-bootstrap $(if $(STUDIO),--studio,)
+
+# Build and compare two clean git archives; no publish/tag operation.
+# Usage: make verify-release [REVISION=HEAD] [VERSION=v2.0.0] [OUT_DIR=build/release-verification]
+verify-release:
+	python3 tools/verify_release.py $(if $(REVISION),--revision "$(REVISION)",) $(if $(VERSION),--version "$(VERSION)",) $(if $(OUT_DIR),--out "$(OUT_DIR)",) $(if $(KEEP),--keep,) $(if $(STUDIO),--studio,) $(if $(MILOTIC_DIR),--milotic-dir "$(MILOTIC_DIR)",) $(if $(REQUIRE_EXECUTION),--require-execution,)
+
+test-release:
+	python3 tests/test_release_packaging.py
 
 # Byte-identity sweep: compare baseline OLD binary vs NEW ./sapphire over the fixed corpus.
 # Usage: make identity OLD=/path/to/old/sapphire [IDENTITY_ARGS="--all"]

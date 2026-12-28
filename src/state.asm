@@ -2,8 +2,8 @@
 // Single source of truth for both platform roots, through src/state_aliases.asm and src/driver.asm.
 
 // ---- Toolchain Version Constants (matches root version.toml) ----
-SAPPHIRE_VER_MAJOR = 0
-SAPPHIRE_VER_MINOR = 29
+SAPPHIRE_VER_MAJOR = 2
+SAPPHIRE_VER_MINOR = 0
 SAPPHIRE_VER_PATCH = 0
 STDLIB_VER_MAJOR = 1
 STDLIB_VER_MINOR = 1

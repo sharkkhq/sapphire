@@ -1,6 +1,6 @@
 # Sapphire Documentation Index
 
-All **55** documents under `docs/`, grouped by topic. For library APIs, see [`../std/README.md`](../std/README.md).
+Documents under `docs/`, grouped by topic. For library APIs, see [`../std/README.md`](../std/README.md).
 
 ## Language & ABI
 
@@ -21,6 +21,7 @@ All **55** documents under `docs/`, grouped by topic. For library APIs, see [`..
 - [formal-verification.md](formal-verification.md) — `sapphire prove` contracts, inline proofs, BMC, and cross-arch equivalence
 - [fuzzing.md](fuzzing.md) — Pure-assembly fuzzer (`tools/sapphire_fuzz/`), targets, and CLI
 - [testing.md](testing.md) — Testing and proving loop, suites, and test runner
+- [release-packaging.md](release-packaging.md) — Six-archive packaging, independent clean verification and provenance
 
 ## Standard Library & Formats
 
