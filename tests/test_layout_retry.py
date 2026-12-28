@@ -179,6 +179,25 @@ emit bss
 """, b"\xe9\x8d\x00\x00\x00" + bytes(125) + b"\x48\xb8" + struct.pack("<Q", 0x30a0) +
              b"\x8b\x05\x1e\x00\x00\x00\xc3",
              symbols={"done": 0x3092, "head": 0x3093, "slot": 0x30a0, "tail": 0x30b0})
+        # A branch that fits after pass 0 and overflows once a later branch widens.
+        case(directory, "plan_recheck", """bits 64
+root:
+ jmp near_label
+ jmp far_label
+ fill 123
+near_label:
+ ret
+ fill 200
+far_label:
+ ret
+""", b"\xe9\x80\x00\x00\x00\xe9\x44\x01\x00\x00" + bytes(123) + b"\xc3" + bytes(200) + b"\xc3")
+        # Lowered control flow uses private labels, so retries take the raw displacement check.
+        add = b"\x49\x83\xc2\x01"
+        case(directory, "plan_recheck_lowered", "bits 64\nroot:\n\tdo\n\t\tlet t @ abi.t0\n\t\twhile t ~= 0 do\n" +
+             "\t\tt += 1\n" * 30 + "\t\tif t == 2 then\n\t\t\tbreak\n\t\tend\n\t\tif t == 3 then\n\t\t\tcontinue\n\t\tend\n" +
+             "\t\tt += 1\n" * 29 + "\t\tend\n\t\tret\n\tend\n",
+             b"\x4d\x85\xd2\x0f\x84\x05\x01\x00\x00" + add * 30 + b"\x49\x83\xfa\x02\x0f\x84\x83\x00\x00\x00" +
+             b"\x49\x83\xfa\x03\x0f\x84\x6b\xff\xff\xff" + add * 29 + b"\xe9\xf2\xfe\xff\xff\xc3")
         negative(directory)
     print("PASS: layout retry short/near, cascade, mixed data, alignment, retry plans, global fallback and AArch64")
 

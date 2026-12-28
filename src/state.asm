@@ -1918,3 +1918,11 @@ struct LayoutSpan, layout=c
 	gap:  u32
 end
 assert LayoutSpan.SIZE == 8
+
+// x86 short branch awaiting a reach check; `label` is a private label index
+// plus one for raw two-byte branches, otherwise zero.
+struct RelaxBranch, layout=c
+	stmt:  u32
+	label: u32
+end
+assert RelaxBranch.SIZE == 8

@@ -20,6 +20,7 @@ RMC_SIZE    = 56
 X86_CACHE_TMP_OFF = 3104
 assert sapphire.SM_SIZE == 128
 assert st.LayoutSpan.SIZE == 8
+assert st.RelaxBranch.SIZE == 8
 
 // ============================================================================
 // Contracts (16/16 in src/core_emit.asm)
@@ -441,7 +442,7 @@ assemble_file:
 					invoke sys.alloc
 					mem64[stack + frame.x86_cache] = r0
 					a0 = p2
-					a0 <<= 2                // 4 B/stmt max: u32 stmt indices of relaxable branches
+					a0 <<= 3                // RelaxBranch.SIZE per statement at most
 					invoke sys.alloc
 					mem64[stack + frame.rel_list] = r0
 					a0 = p2
@@ -579,28 +580,33 @@ assemble_file:
 				t1 = a2
 				t1 &= 2                 // bit1 = potentially relaxable short branch
 				if t1 ~= 0 then
-					a0 = mem64[stack + frame.rel_list]
-					t1 = mem64[stack + frame.rel_len]
-					mem32[a0 + t1 * 4] = p1:32
-					t1 += 1
-					mem64[stack + frame.rel_len] = t1
-					// A raw two-byte branch to a private label needs only a
-					// displacement check. Cache the ID, never the moving address.
-					t0 = mem64[state + sapphire.ST_OUT_FMT]
-					if t0 == sapphire.FMT_RAW then
-						if p4 == 2 then
-							t0 = mem64[p3 + sapphire.SN_ARG1]
-							t0 = mem64[t0 + x86_enc.XI_OPS + x86_enc.XO_BASE_CLS]
-							t1:32 = mem32[t0 + sapphire.EX_KIND]
-							if t1 == sapphire.EXPR_PRIV_SYM then
-								t1 = mem64[t0 + sapphire.EX_LO]
-								t1 += 1
-								a0 = p1
-								a0 <<= 4
-								t0 = mem64[stack + frame.x86_cache]
-								mem64[t0 + a0] = t1
+					// Already-wide branches never shrink; the widening pass skipped them.
+					t1 = mem64[p3 + sapphire.SN_ARG2]
+					if t1 == 0 then
+						a0 = mem64[stack + frame.rel_len]
+						a0 <<= 3                // RelaxBranch.SIZE
+						t1 = mem64[stack + frame.rel_list]
+						a0 += t1
+						mem32[a0 + st.RelaxBranch.stmt] = p1:32
+						a1 = 0
+						// A raw two-byte branch to a private label needs only a
+						// displacement check. Cache the ID, never the moving address.
+						t0 = mem64[state + sapphire.ST_OUT_FMT]
+						if t0 == sapphire.FMT_RAW then
+							if p4 == 2 then
+								t0 = mem64[p3 + sapphire.SN_ARG1]
+								t0 = mem64[t0 + x86_enc.XI_OPS + x86_enc.XO_BASE_CLS]
+								t1:32 = mem32[t0 + sapphire.EX_KIND]
+								if t1 == sapphire.EXPR_PRIV_SYM then
+									a1 = mem64[t0 + sapphire.EX_LO]
+									a1 += 1
+								end
 							end
 						end
+						mem32[a0 + st.RelaxBranch.label] = a1:32
+						t1 = mem64[stack + frame.rel_len]
+						t1 += 1
+						mem64[stack + frame.rel_len] = t1
 					end
 				end
 			end
@@ -921,25 +927,24 @@ assemble_file:
 			t0 = 0
 			mem64[state + sapphire.ST_ALLOW_UNRES] = t0
 			mem64[stack + frame.any_wid] = t0
+			// Compact the list in place: a widened branch never needs another check.
 			p1 = 0
+			p4 = 0
 			p2 = mem64[stack + frame.rel_len]
 			.widen_loop:
 			if p1 >=s p2 then
 				goto .widen_done
 			end
 			t0 = mem64[stack + frame.rel_list]
-			a0:32 = mem32[t0 + p1 * 4]
+			a0 = p1
+			a0 <<= 3                    // RelaxBranch.SIZE
+			a0 += t0
+			t1:32 = mem32[a0 + st.RelaxBranch.label]
+			a0:32 = mem32[a0 + st.RelaxBranch.stmt]
 			p3 = sapphire.SN_SIZE
 			p3 *= a0
 			t0 = mem64[state + sapphire.ST_STMTS]
 			p3 += t0
-			t0 = mem64[p3 + sapphire.SN_ARG2] // relaxed_wide
-			if t0 ~= 0 then
-				goto .w_nx
-			end
-			a0 <<= 4
-			t0 = mem64[stack + frame.x86_cache]
-			t1 = mem64[t0 + a0]
 			if t1 ~= 0 then
 				t1 -= 1
 				a0 = sapphire.SM_SIZE
@@ -957,7 +962,7 @@ assemble_file:
 						t0 -= t1
 						t0 += 126 // target - (pc + 2) biased by 128
 						if t0 <=u 255 then
-							goto .w_nx
+							goto .w_keep
 						end
 						goto .w_mark
 					end
@@ -975,24 +980,41 @@ assemble_file:
 				goto .fail
 			end
 			a2 &= 1
-			if a2 ~= 0 then
-				.w_mark:
-				t0 = 1
-				mem64[p3 + sapphire.SN_ARG2] = t0
-				mem64[stack + frame.any_wid] = t0
-				t0 = mem64[stack + frame.rel_list]
-				t1:32 = mem32[t0 + p1 * 4]
-				t1 <<= 4
-				t0 = mem64[stack + frame.x86_cache]
-				t0 += t1
-				t1 = 0
-				mem8[t0 + 15] = t1:32
+			if a2 == 0 then
+				goto .w_keep
 			end
+			.w_mark:
+			t0 = 1
+			mem64[p3 + sapphire.SN_ARG2] = t0
+			mem64[stack + frame.any_wid] = t0
+			t0 = mem64[stack + frame.rel_list]
+			a0 = p1
+			a0 <<= 3                    // RelaxBranch.SIZE
+			a0 += t0
+			t1:32 = mem32[a0 + st.RelaxBranch.stmt]
+			t1 <<= 4
+			t0 = mem64[stack + frame.x86_cache]
+			t0 += t1
+			t1 = 0
+			mem8[t0 + 15] = t1:32
+			goto .w_nx
+			.w_keep:
+			t0 = mem64[stack + frame.rel_list]
+			a0 = p1
+			a0 <<= 3                    // RelaxBranch.SIZE
+			a0 += t0
+			a1 = mem64[a0]
+			a0 = p4
+			a0 <<= 3                    // RelaxBranch.SIZE
+			a0 += t0
+			mem64[a0] = a1
+			p4 += 1
 			.w_nx:
 			p1 += 1
 			goto .widen_loop
 
 			.widen_done:
+			mem64[stack + frame.rel_len] = p4
 			t0 = mem64[stack + frame.pass]
 			if t0 ~= 0 then
 				a1 = mem64[stack + frame.any_wid]
