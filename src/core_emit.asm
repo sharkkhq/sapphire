@@ -255,6 +255,7 @@ assemble_file:
 				mem64[state + sapphire.ST_CACHE_PROOF_HITS] = t0
 				mem64[state + sapphire.ST_CACHE_REPROVED] = t0
 				mem64[state + sapphire.ST_PAR_FN_WORKERS] = t0
+				mem64[state + sapphire.ST_PARALLEL_LOWERED_FNS] = t0
 			end
 			t0 = -1
 			mem64[state + sapphire.ST_ACT_REG] = t0

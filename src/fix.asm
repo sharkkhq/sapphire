@@ -2667,6 +2667,7 @@ _verify_buf_all:
 			mem64[state + sapphire.ST_ERR_COUNT] = t0
 			mem64[state + sapphire.ST_ADV_CTX_OUT] = t0
 			mem64[state + sapphire.ST_INTERN_TBL] = t0
+			mem64[state + sapphire.ST_PARALLEL_LOWERED_FNS] = t0
 			mem64[state + sapphire.ST_MOD_ALIAS_HT] = t0
 			mem64[state + sapphire.ST_MOD_ALIAS_MASK] = t0
 			mem64[state + sapphire.ST_MOD_ALIAS_CNT] = t0

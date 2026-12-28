@@ -607,8 +607,9 @@ struct State
 	par_fn_workers:    u64
 	cache_report_path: u64
 	hydro_iface:       u64   // Hydro module interface cache of this compilation (interop.reset_interface_cache)
+	parallel_lowered_fns: u64 // worker plans consumed by the parent
 end
-assert State.SIZE == 2216
+assert State.SIZE == 2224
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -1117,6 +1118,7 @@ ST_FRAG_CAPS         = State.frag_caps
 ST_FRAG_CAP_LEN      = State.frag_cap_len
 ST_FRAG_CAP_CAP      = State.frag_cap_cap
 ST_PAR_FN_WORKERS    = State.par_fn_workers
+ST_PARALLEL_LOWERED_FNS = State.parallel_lowered_fns
 ST_CACHE_REPORT_PATH = State.cache_report_path
 ST_SIZE            = State.SIZE
 

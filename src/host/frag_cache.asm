@@ -2265,7 +2265,7 @@ emit_cache_report:
 			invoke sys.buf_append_cstr
 			pos = r0
 			index = 0
-			while index <u 10 do
+			while index <u 11 do
 				a0 = data
 				a1 = pos
 				a2 = -1
@@ -2287,12 +2287,14 @@ emit_cache_report:
 					addr.near @a3, _r_proof_hits
 				elseif index == 8 then
 					addr.near @a3, _r_workers
+				elseif index == 9 then
+					addr.near @a3, _r_parallel_lowered
 				else
 					addr.near @a3, _r_status
 				end
 				invoke sys.buf_append_cstr
 				pos = r0
-				if index == 9 then
+				if index == 10 then
 					a0 = mem64[state + st.ST_CACHE_STATUS]
 					invoke cache.status_cstr
 					t0 = r0
@@ -2318,8 +2320,10 @@ emit_cache_report:
 						t0 = mem64[state + st.ST_CACHE_REPROVED]
 					elseif index == 7 then
 						t0 = mem64[state + st.ST_CACHE_PROOF_HITS]
-					else
+					elseif index == 8 then
 						t0 = mem64[state + st.ST_PAR_FN_WORKERS]
+					else
+						t0 = mem64[state + st.ST_PARALLEL_LOWERED_FNS]
 					end
 					a0 = data
 					a1 = pos
@@ -2726,6 +2730,7 @@ _r_relinked: byte ",\"relinked_fns\":", 0
 _r_reproved: byte ",\"reproved_fns\":", 0
 _r_proof_hits: byte ",\"proof_hits\":", 0
 _r_workers: byte ",\"workers_used\":", 0
+_r_parallel_lowered: byte ",\"parallel_lowered_fns\":", 0
 _r_status: byte ",\"status\":", 0
 _r_reason: byte ",\"reason\":", 0
 _r_functions: byte ",\"functions\":[", 0
