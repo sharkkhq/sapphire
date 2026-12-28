@@ -99,7 +99,7 @@ release: sapphire
 # Build and compare two clean git archives; no publish/tag operation.
 # Usage: make verify-release [REVISION=HEAD] [VERSION=v2.0.0] [OUT_DIR=build/release-verification]
 verify-release:
-	python3 tools/verify_release.py $(if $(REVISION),--revision "$(REVISION)",) $(if $(VERSION),--version "$(VERSION)",) $(if $(OUT_DIR),--out "$(OUT_DIR)",) $(if $(KEEP),--keep,) $(if $(STUDIO),--studio,) $(if $(MILOTIC_DIR),--milotic-dir "$(MILOTIC_DIR)",) $(if $(REQUIRE_EXECUTION),--require-execution,)
+	python3 tools/verify_release.py $(if $(REVISION),--revision "$(REVISION)",) $(if $(VERSION),--version "$(VERSION)",) $(if $(OUT_DIR),--out "$(OUT_DIR)",) $(if $(KEEP),--keep,) $(if $(STUDIO),--studio $(if $(MILOTIC_DIR),--milotic-dir "$(MILOTIC_DIR)",),) $(if $(REQUIRE_EXECUTION),--require-execution,)
 
 test-release:
 	python3 tests/test_release_packaging.py
