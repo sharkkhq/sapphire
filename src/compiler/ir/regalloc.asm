@@ -2,8 +2,7 @@
 
 contract _set
 	inputs abi.arg0, abi.arg1, abi.arg2
-	outputs abi.ret0
-	clobbers abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, flags
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
 	stack_net 0
 end
 contract _edge
@@ -46,12 +45,11 @@ contract allocate_func
 end
 
 align 4
-// _set(bitmap,id,mode): 0 clear, 1 set, 2 test, 3 add (return 1 when changed).
+// _set(bitmap,id,mode): 0 clear, 1 set. Negative operands are absent.
 _set:
 	do
-		let bitmap @ abi.arg0, id @ abi.arg1, mode @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let bitmap @ abi.arg0, id @ abi.arg1, mode @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
 		if id <s 0 then
-			r0 = 0
 			ret
 		end
 		t0 = id
@@ -62,37 +60,14 @@ _set:
 		t1 &= 63
 		t0 = 1
 		t0 <<= t1
-		id = bitmap
+		t1 = mem64[bitmap]
 		if mode == 0 then
-			t1 = mem64[id]
 			t0 = ~t0
 			t1 &= t0
-			mem64[id] = t1
-			r0 = 0
-			ret
+		else
+			t1 |= t0
 		end
-		t1 = mem64[id]
-		if mode == 2 then
-			t1 &= t0
-			if t1 == 0 then
-				r0 = 0
-			else
-				r0 = 1
-			end
-			ret
-		end
-		if mode == 3 then
-			r0 = t1
-			r0 &= t0
-			if r0 ~= 0 then
-				r0 = 0
-				ret
-			end
-			r0 = 1
-		end
-		t1 |= t0
-		mem64[id] = t1
-		r0 = 1
+		mem64[bitmap] = t1
 		ret
 	end
 
@@ -926,21 +901,21 @@ allocate_func:
 						a0 = mem64[stack + frame.head]
 						a1 = mem32[t0 + ir_builder.IrInst.src0]
 						a1 = sext32(a1)
-						a2 = 3
+						a2 = 1
 						invoke _set
-												t0 = mem64[stack + frame.field]
+						t0 = mem64[stack + frame.field]
 						a0 = mem64[stack + frame.head]
 						a1 = mem32[t0 + ir_builder.IrInst.src1]
 						a1 = sext32(a1)
-						a2 = 3
+						a2 = 1
 						invoke _set
-												t0 = mem64[stack + frame.field]
+						t0 = mem64[stack + frame.field]
 						a0 = mem64[stack + frame.head]
 						a1 = mem32[t0 + ir_builder.IrInst.src2]
 						a1 = sext32(a1)
-						a2 = 3
+						a2 = 1
 						invoke _set
-											end
+					end
 					a2 = 0
 					while a2 <u words do
 						t1 = a2
