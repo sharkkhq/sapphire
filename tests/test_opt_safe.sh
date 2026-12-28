@@ -1374,6 +1374,9 @@ a64_adv_check:
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, locals(buf: u8[32]), align 16
+			// Positive control: matching 64-bit classes and no writeback.
+			t1 := a1
+			mem64[a0] = t1
 			// 1. Writeback store with `mov t, s`: `add s, s, #8; str t, [s]` -> `str t, [s, #8]!`
 			//    MUST NOT copy-prop into UNPREDICTABLE `str x9, [x9, #8]!`!
 			addr_stack @t0, frame.buf
@@ -1403,6 +1406,11 @@ if grep -qE "and w[0-9]+, w[0-9]+, 0xfffffffe\b" "$TMP/a64_adv.lst"; then
 	ok "Wave 2 A64 adversarial guard: negative 64-bit bitmask (-2) truncated cleanly to 32-bit 0xfffffffe"
 else
 	bad "Wave 2 A64 adversarial guard: expected narrowed 32-bit and 0xfffffffe"
+fi
+if grep -qF 'str x1, [x0]' "$TMP/a64_adv.lst"; then
+	ok "A64 store copy propagation reads the previous operand's register class"
+else
+	bad "A64 store copy propagation missed a matching 64-bit register class"
 fi
 if ! grep -qE "str (x[0-9]+), \[\1, .*\]!" "$TMP/a64_adv.lst"; then
 	ok "Wave 2 A64 adversarial guard: zero UNPREDICTABLE str Xt, [Xt, #imm]!"
