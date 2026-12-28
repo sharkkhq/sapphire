@@ -21,11 +21,20 @@ contract _copy
 	stack_max 0
 	stack_net 0
 end
-contract _hash
-	inputs abi.arg0, abi.arg1, abi.arg2
-	clobbers abi.volatile_gp, flags
-	stack_max 4096
-	stack_net 0
+if_abi sysv_x64
+	contract _hash
+		inputs abi.arg0, abi.arg1, abi.arg2
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_max 4096
+		stack_net 0
+	end
+else
+	contract _hash
+		inputs abi.arg0, abi.arg1, abi.arg2
+		clobbers abi.volatile_gp, flags
+		stack_max 4096
+		stack_net 0
+	end
 end
 contract _path
 	inputs abi.arg0, abi.arg1, abi.arg2, state
@@ -44,23 +53,50 @@ contract _write_file_atomic
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
-contract _read
-	inputs abi.arg0, abi.arg1, state
-	outputs abi.ret0, abi.ret1
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _read
+		inputs abi.arg0, abi.arg1, state
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _read
+		inputs abi.arg0, abi.arg1, state
+		outputs abi.ret0, abi.ret1
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract _publish
-	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _publish
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _publish
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract _key
-	inputs abi.arg0, abi.arg1, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _key
+		inputs abi.arg0, abi.arg1, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _key
+		inputs abi.arg0, abi.arg1, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
 contract _eligible
 	inputs abi.arg0, state
@@ -68,57 +104,128 @@ contract _eligible
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
-contract _dependency
-	inputs abi.arg0, abi.arg1, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _dependency
+		inputs abi.arg0, abi.arg1, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _dependency
+		inputs abi.arg0, abi.arg1, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract try_load_image
-	inputs abi.arg0, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract try_load_image
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract try_load_image
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract store_image
-	inputs abi.arg0, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract store_image
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract store_image
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
 contract _artifact_hash
 	inputs abi.arg0, abi.arg1, state
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
-contract _artifact_key
-	inputs abi.arg0, abi.arg1, abi.arg2, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _artifact_key
+		inputs abi.arg0, abi.arg1, abi.arg2, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _artifact_key
+		inputs abi.arg0, abi.arg1, abi.arg2, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract _routine_fragment
-	inputs abi.arg0, state
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _routine_fragment
+		inputs abi.arg0, state
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _routine_fragment
+		inputs abi.arg0, state
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract store_artifacts
-	inputs abi.arg0, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract store_artifacts
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract store_artifacts
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract proof_lookup
-	inputs abi.arg0, abi.arg1, abi.arg2, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract proof_lookup
+		inputs abi.arg0, abi.arg1, abi.arg2, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract proof_lookup
+		inputs abi.arg0, abi.arg1, abi.arg2, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract proof_store
-	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract proof_store
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract proof_store
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
 
 align 4
@@ -165,6 +272,38 @@ _copy:
 	end
 
 align 4
+// Inputs of at least eight chunks use the byte-identical AVX2 tree when the CPU supports it.
+if_abi sysv_x64
+_hash:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+		let data @ abi.s0, length @ abi.s1, out @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			data = a0
+			length = a1
+			out = a2
+			movi @t0, 8192
+			if length >=u t0 then
+				invoke cpu.has_avx2
+				if r0 ~= 0 then
+					a0 = data
+					a1 = length
+					a2 = out
+					a3 = 32
+					invoke blake3.hash_avx2
+					goto .hash_ret
+				end
+			end
+			a0 = data
+			a1 = length
+			a2 = out
+			a3 = 32
+			invoke blake3.hash
+			.hash_ret:
+		end
+		ret
+	end
+else
 _hash:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -174,6 +313,7 @@ _hash:
 		end
 		ret
 	end
+end
 
 align 4
 // _path(dir, key32, extension) -> arena-owned path

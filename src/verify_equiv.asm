@@ -328,11 +328,20 @@ end
 
 // ============================================================================
 // Translation validation uses the ordinary proof matrix and VC reporter.
-contract run_trans_val_cmd
-	inputs abi.arg0, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract run_trans_val_cmd
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract run_trans_val_cmd
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
 align 4
 run_trans_val_cmd:

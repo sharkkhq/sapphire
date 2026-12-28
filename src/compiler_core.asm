@@ -155,6 +155,10 @@ emit gpu_eu2.text
 emit gpu_sass.text
 emit gpu_sass64.text
 emit blake3.text
+if_abi sysv_x64
+	emit cpu.text
+	emit blake3.text_avx2
+end
 emit codec.text
 emit codec.rodata
 emit lz4.text

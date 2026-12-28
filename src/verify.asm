@@ -333,11 +333,20 @@ contract _pc_extract_cex
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
-contract _pc_prove_one
-	inputs    abi.arg0, abi.arg1, state
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _pc_prove_one
+		inputs    abi.arg0, abi.arg1, state
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _pc_prove_one
+		inputs    abi.arg0, abi.arg1, state
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
 end
 contract _pc_only_matches
 	inputs    abi.arg0, state
@@ -346,23 +355,50 @@ contract _pc_only_matches
 	stack_max 256
 	stack_net 0
 end
-contract _pc_prove_target
-	inputs    abi.arg0, abi.arg1, state
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _pc_prove_target
+		inputs    abi.arg0, abi.arg1, state
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _pc_prove_target
+		inputs    abi.arg0, abi.arg1, state
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract _pc_cache_key
-	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _pc_cache_key
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _pc_cache_key
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
-contract run_prove_cmd
-	inputs    abi.arg0, state
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract run_prove_cmd
+		inputs    abi.arg0, state
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract run_prove_cmd
+		inputs    abi.arg0, state
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
 end
 
 // ============================================================================
@@ -8091,11 +8127,20 @@ run_prove_cmd:
 .rpc_width: byte "error: --prove requires a 64-bit ABI; use check --contracts for i386\n", 0
 
 align 4
-contract prove_targets
-	inputs abi.arg0, state
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract prove_targets
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract prove_targets
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
 prove_targets:
 	do

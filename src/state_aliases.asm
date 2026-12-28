@@ -43,6 +43,10 @@ import "std/gpu/nvidia/sass64.hydro" as gpu_sass64
 include once "std/gpu/nvidia/sass64.hydro" as gpu_sass64
 import "std/crypto/blake3.hydro" as blake3
 include once "std/crypto/blake3.hydro" as blake3
+if_abi sysv_x64
+	import "std/arch/cpu.asm" as cpu
+	include once "std/arch/cpu.asm" as cpu
+end
 import "std/enc/codec.hydro" as codec
 include once "std/enc/codec.hydro" as codec
 import "std/abi/exe.asm" as exe
