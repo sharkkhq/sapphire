@@ -1386,6 +1386,10 @@ _need:
 									other = mem64[f + direct_expr.Function.blocked_gp]
 									other |= A64_ATOMIC_MASK
 									mem64[f + direct_expr.Function.blocked_gp] = other
+								elseif other <=u defs.INTR_ATOMIC_CAS_U64 then
+									other = mem64[f + direct_expr.Function.blocked_gp]
+									other |= 1
+									mem64[f + direct_expr.Function.blocked_gp] = other
 								end
 								extra = 24
 								goto .pair
@@ -1441,7 +1445,9 @@ _need:
 							goto .pair
 						elseif other >=u defs.OP_DIV then
 							extra = 16
-							other = X86_DIVIDEND_MASK
+							other = mem64[f + direct_expr.Function.blocked_gp]
+							tmp = X86_DIVIDEND_MASK
+							other |= tmp
 							mem64[f + direct_expr.Function.blocked_gp] = other
 						elseif other >=u defs.OP_EQ then
 							if other <=u defs.OP_GE then
@@ -1481,7 +1487,9 @@ _need:
 					tmp = mem32[item + defs.AstNode.op]
 					if tmp == defs.TK_SLASH_EQ then
 						extra = 16
-						other = X86_DIVIDEND_MASK
+						other = mem64[f + direct_expr.Function.blocked_gp]
+						tmp = X86_DIVIDEND_MASK
+						other |= tmp
 						mem64[f + direct_expr.Function.blocked_gp] = other
 					end
 					a0 = f
@@ -1940,6 +1948,8 @@ _assign_slots:
 				tmp = mem64[f + direct_expr.Function.clobbers]
 				tmp &= a1
 				a1 ^= tmp
+				tmp = mem64[f + direct_expr.Function.blocked_gp]
+				a1 |= tmp
 				mem64[f + direct_expr.Function.blocked_gp] = a1
 			end
 			tmp = mem64[f + direct_expr.Function.ir]

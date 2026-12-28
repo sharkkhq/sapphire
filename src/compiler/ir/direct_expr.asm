@@ -2150,12 +2150,6 @@ _atomic:
 			if tmp ~= 0 then
 				a0 = f
 				a1 = base
-				a1 += STACK_HOME + 16
-				a2 = 0
-				a3 = 1
-				invoke transfer
-				a0 = f
-				a1 = base
 				a1 += STACK_HOME + 8
 				a2 = 0
 				a3 = 0
@@ -2199,15 +2193,6 @@ _atomic:
 			end
 			a3 = item
 			invoke ext_emit.emit_copy
-			tmp = mem64[stack + frame.cas]
-			if tmp ~= 0 then
-				a0 = f
-				a1 = base
-				a1 += STACK_HOME + 16
-				a2 = 0
-				a3 = 0
-				invoke transfer
-			end
 			.ok:
 			r0 = 1
 			goto .done
