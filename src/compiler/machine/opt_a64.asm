@@ -1078,7 +1078,7 @@ opt_a64_pass:
 													t1:32 = mem16[t0 + a64_enc.AO_A]
 													a2 = mem64[stack + frame.v1]
 													if t1 == a2 then
-														t1:32 = mem16[t0 - a64_enc.AO_SIZE + a64_enc.AO_A]
+														t1:32 = mem16[t0 + a64_enc.AO_A - a64_enc.AO_SIZE]
 														if t1 == a2 then
 															t1 = mem64[t0 + a64_enc.AO_B]
 															if t1 <u 31 then

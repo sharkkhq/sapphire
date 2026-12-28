@@ -1905,7 +1905,7 @@ _capture_stmt:
 					a0 = mem64[op + a64_enc.AO_E]
 					op += a64_enc.AO_SIZE
 					if t0 == a64_enc.AOP_MEM then
-						t0 = mem16[op - a64_enc.AO_SIZE + a64_enc.AO_A]
+						t0 = mem16[op + a64_enc.AO_A - a64_enc.AO_SIZE]
 						if t0 >u a64_enc.AMEM_POST then
 							continue
 						end
