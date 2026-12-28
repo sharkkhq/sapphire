@@ -83,7 +83,7 @@ check-unown-snapshot:
 
 # Default fast per-change verification gate (parallel, target <= ~3 min wall).
 # Builds sapphire + bootstrap/sapphire once before launching independent suites.
-check: sapphire bootstrap/sapphire
+check: sapphire bootstrap/sapphire test-release
 	python3 tools/run_suites.py --tier check $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 # Full pre-push milestone gate: upgrades ISA audits to --full and adds gpu, gfx,
