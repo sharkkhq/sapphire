@@ -30,6 +30,16 @@ chmod +x "$TMP/glyf_warm"
 "$TMP/glyf_warm" --help >/dev/null 2>&1 || true
 pass "GLYF cold, warm, and --no-cache builds are byte-identical"
 
+if [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] && command -v qemu-x86_64 >/dev/null; then
+	# Reopen the native cache with AVX2 unavailable, including the large image digest.
+	qemu-x86_64 -cpu Nehalem "$SAPPHIRE" build --cache-dir "$CDIR" --target sysv_x64 \
+		--cache-report "$TMP/scalar.json" tools/glyf/main.asm -o "$TMP/glyf_scalar"
+	python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["image_hit"] is True' "$TMP/scalar.json"
+	cmp "$TMP/glyf_nocache" "$TMP/glyf_scalar" || fail "scalar cache replay changed GLYF"
+	pass "GLYF cache is reusable without AVX2"
+else
+	echo "  SKIP: scalar cache replay requires Linux x86-64 and qemu-x86_64"
+fi
 
 for sub in img frag dep fixup smap cost; do
 	[ -d "$CDIR/$sub" ] || fail "missing separate cache subdir $sub"

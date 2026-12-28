@@ -13,6 +13,9 @@ These are measurements, **not a release pass**. Each JSON file is named after th
 | [53af1491](53af1491.json) rejected hash optimization | 2.340 | 1.192 | 1.627 | 0.037 | 70.764 | 418.085 |
 | [1e9b5fb9](1e9b5fb9.json) integrated candidate | 11.631 | 2.356 | 2.688 | 0.042 | 90.216 | 470.312 |
 | [c014a34b](c014a34b.json) GLYF cleanup | 12.362 | 2.839 | 3.376 | 0.043 | 89.473 | 466.154 |
+| [648050dc](648050dc.json) AVX2 cache hashing | 3.253 | 2.163 | 3.054 | 0.042 | 90.282 | 471.843 |
+
+`648050dc` uses the existing BLAKE3 AVX2 implementation for cache inputs of at least 8 KiB on `sysv_x64` when the CPU and OS support it. Other inputs keep the scalar path. The warm GLYF median fell 74% from `c014a34b`; both clean builds remain above goal. The native bootstrap, QEMU AArch64 seed, previous compiler and solver-disabled rebuild produced the same Linux x86-64 compiler. The six-ABI corpus passed; full release qualification has not been repeated for this revision.
 
 `c014a34b` and `1e9b5fb9` built byte-identical compilers. The GLYF input changed; do not attribute differences on unchanged workloads to compiler optimization. Against `165f5c03`, clean GLYF and self-build medians are down 46% and 54%, respectively.
 
