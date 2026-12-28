@@ -72,6 +72,21 @@ remove only the generated copies and run `make check-hydro-sources`. Keep
 content/version generation and recheck exported offsets, sizes and machine
 contracts before executing the consumer. See the [migration guide](sapphire-2.0-migration.md).
 
+The refreshed snapshot scans Sapphire `5e3bc6b4` with the updated inventory
+script. Missing `.asm` paths inferred from canonical Hydro count as retired;
+existing handwritten siblings do not. Textual mentions include comments and
+documentation. Directives are counted separately, not inferred from mentions:
+
+- **In-tree:** 33 `tests/difftest/specs/debug_info_*.spec` files each reference
+  `std/gpu/shader_ir.asm` in both `preamble` and `ref_const` (66 directives).
+- **Downstream:** Ruby `tools/ci/test_live_update_e2e.py:40` embeds an import of
+  `std/mem.asm`; line 273 also expects that path in inspector output. Migrate
+  both to `std/mem.hydro` before running that separate E2E. No other direct
+  imports were found in the six unexpanded pinned trees.
+
+These findings are outside the commands below. The inventory is a textual
+scan, not a proof that every downstream source builds.
+
 ### Consumer results
 
 | Consumer | Target and result |
@@ -91,14 +106,17 @@ three-host bootstrap are separate checks, not results of this consumer replay.
 
 ## Commands
 
-From the Sapphire root with fresh sibling trees at the tested revisions. For a candidate replay, use the candidate instead of copying the reference seed.
+Run both blocks in the same Bash session from the Sapphire root with fresh
+sibling trees at the tested revisions and Ruby gitlinks populated. Build the
+candidate first (`make sapphire`) or set `SAPPHIRE` to its executable path.
+Use an unused `.m8run` directory name; do not reuse prior build outputs.
 
-```sh
+```bash
 set -euo pipefail
+SAPPHIRE=$(realpath -e "${SAPPHIRE:-./sapphire}")
+test -x "$SAPPHIRE"
+export SAPPHIRE SAPPHIRE_ROOT="$PWD" KYOGRE="$SAPPHIRE"
 mkdir .m8run
-if [[ ! -e ./sapphire ]]; then cp bootstrap/sapphire-sysv_x64 ./sapphire; fi
-cmp ./sapphire bootstrap/sapphire-sysv_x64
-export SAPPHIRE=$PWD/sapphire SAPPHIRE_ROOT=$PWD
 "$SAPPHIRE" build --no-cache -t sysv_x64 --prune tools/glyf/main.asm -o .m8run/glyf
 chmod +x .m8run/glyf
 .m8run/glyf --help > .m8run/usage 2>&1 || test "$?" = 1
@@ -106,7 +124,8 @@ grep -F "usage: glyf" .m8run/usage
 make -C ../abra gen
 make -C ../chai -j2 SAPPHIRE_FLAGS=--no-cache test-m0-x64 test-m0-a64 test-conformance-x64 cli
 make -C ../espresso -j2 SAPPHIRE_FLAGS=--no-cache test-m0 test-m0-arm64 cli
-../espresso/build/espresso_x64 -e 'let x=0; for(let i=0;i<10000;i++)x+=i; console.log(x)'
+../espresso/build/espresso_x64 -e 'let x=0; for(let i=0;i<10000;i++)x+=i; console.log(x)' > .m8run/espresso.stdout
+printf '49995000\n' | diff -u - .m8run/espresso.stdout
 make -C ../milotic -j2 lib-all test
 for abi in sysv_x64 aapcs64; do
     out=$PWD/.m8run/$abi
@@ -115,10 +134,13 @@ for abi in sysv_x64 aapcs64; do
     if [ "$abi" = aapcs64 ]; then runner=(qemu-aarch64); fi
     (cd ../abra && "$SAPPHIRE" build --no-cache -t "$abi" tests/test_suite.asm -o "$out/suite" && chmod +x "$out/suite" && HOME="$out/home" "${runner[@]}" "$out/suite")
     for test in pt_fast pt_shading gpu_shader; do
-        (cd ../regigigas && "$SAPPHIRE" build --no-cache -t "$abi" --opt max --prune "tests/test_$test.asm" -o "$out/$test" && chmod +x "$out/$test" && "${runner[@]}" "$out/$test")
+        (cd ../regigigas && "$SAPPHIRE" build --no-cache -t "$abi" --opt max --prune "tests/test_$test.asm" -o "$out/$test" && chmod +x "$out/$test" && "${runner[@]}" "$out/$test") | tee "$out/$test.stdout"
     done
+    grep -Ex 'PASS: test_gpu_shader \(adreno_a7xx=768B fullregs=[0-9]+ <=31 lds=8192B, amd_rdna3=512B fullregs=[0-9]+, spirv10=4788B magic=0x07230203, shader_ir=360B, cpu_aot=[0-9]+B, bifrost_cpu=OK\)' "$out/gpu_shader.stdout"
 done
-(cd ../ruby && make -j2 check direct uefi wx && sha256sum build/ap_tramp16_x64.bin)
+make -C ../ruby -j2 check direct uefi wx
+test "$(wc -c < ../ruby/build/ap_tramp16_x64.bin)" -eq 238
+echo 'bd35726775524bddf397fb5c8ab7dafacd7c5fd156c189c3026857752f58e664  ../ruby/build/ap_tramp16_x64.bin' | sha256sum --check -
 (cd ../ruby && python3 tools/ci/run_qemu.py --arch x86_64 --image build/ruby-pvh.elf --expect '[RUBY] M0 OK arch=x86_64')
 (cd ../ruby && python3 tools/ci/run_qemu.py --arch aarch64 --image build/Image --expect '[RUBY] M0 OK arch=aarch64')
 ```

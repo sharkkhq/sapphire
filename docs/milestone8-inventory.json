@@ -2466,15 +2466,2665 @@
   ],
   "in_repo_consumers": {
     "std_generated_companion_consumers": {
-      "total_consumer_files": 0,
-      "non_generated_consumer_files": 0,
+      "total_consumer_files": 182,
+      "non_generated_consumer_files": 182,
       "generated_consumer_files": 0,
-      "total_direct_import_refs": 0,
-      "total_refs": 0,
-      "unique_std_targets_direct_import": 0,
-      "unique_std_targets_any": 0,
-      "by_scope": {},
-      "files": []
+      "total_direct_import_refs": 66,
+      "total_refs": 405,
+      "unique_std_targets_direct_import": 1,
+      "unique_std_targets_any": 124,
+      "by_scope": {
+        "src": {
+          "consumer_files": 3,
+          "non_generated_consumer_files": 3,
+          "generated_consumer_files": 0,
+          "direct_import_refs": 0,
+          "total_refs": 63
+        },
+        "std": {
+          "consumer_files": 145,
+          "non_generated_consumer_files": 145,
+          "generated_consumer_files": 0,
+          "direct_import_refs": 0,
+          "total_refs": 275
+        },
+        "tests": {
+          "consumer_files": 34,
+          "non_generated_consumer_files": 34,
+          "generated_consumer_files": 0,
+          "direct_import_refs": 66,
+          "total_refs": 67
+        }
+      },
+      "files": [
+        {
+          "path": "src/shader.asm",
+          "scope": "src",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 10,
+          "unique_targets": 8,
+          "sample": [
+            "L2: std/gpu/adreno/ir3.asm",
+            "L199: std/gpu/adreno/ir3.asm",
+            "L6027: std/gpu/adreno/ir3.asm",
+            "L6103: std/gpu/spirv.asm",
+            "L6169: std/gpu/apple/msl.asm"
+          ]
+        },
+        {
+          "path": "src/compiler/verify/unown_solver.asm",
+          "scope": "src",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 52,
+          "unique_targets": 5,
+          "sample": [
+            "L2222: std/alloc/seg.asm",
+            "L2223: std/alloc/seg.asm",
+            "L3309: std/mem.asm",
+            "L3310: std/mem.asm",
+            "L4108: std/fmt.asm"
+          ]
+        },
+        {
+          "path": "src/host/manifest.asm",
+          "scope": "src",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1389: std/os/xkb.asm"
+          ]
+        },
+        {
+          "path": "std/README.md",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 16,
+          "unique_targets": 16,
+          "sample": [
+            "L70: std/arch/dispatch.asm",
+            "L75: std/font/glyf3.asm",
+            "L75: std/font/glyf3_draw.asm",
+            "L79: std/font/glyf.asm",
+            "L79: std/font/ttf.asm"
+          ]
+        },
+        {
+          "path": "std/toml.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 14,
+          "unique_targets": 7,
+          "sample": [
+            "L9: std/toml.asm",
+            "L9: std/parse.asm",
+            "L10: std/toml.asm",
+            "L10: std/scan.asm",
+            "L10: std/unicode.asm"
+          ]
+        },
+        {
+          "path": "std/toml_writer.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 3,
+          "sample": [
+            "L2: std/scan.asm",
+            "L2: std/fmt.asm",
+            "L2: std/fmt_float.asm"
+          ]
+        },
+        {
+          "path": "std/alloc/arena_vm.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/alloc/jit_slab.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/audio/mp3.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 3,
+          "sample": [
+            "L3: std/audio/stream.asm",
+            "L3: std/audio/pcm.asm",
+            "L3: std/math/f64_bits.asm"
+          ]
+        },
+        {
+          "path": "std/audio/vorbis.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 3,
+          "sample": [
+            "L2: std/audio/ogg.asm",
+            "L2: std/enc/bitstream.asm",
+            "L2: std/math/f64_bits.asm"
+          ]
+        },
+        {
+          "path": "std/audio/whismur.md",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/audio/whismur.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/ergo.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 6,
+          "unique_targets": 6,
+          "sample": [
+            "L6: std/bifrost/ergo_setup.asm",
+            "L9: std/parse.asm",
+            "L9: std/json.asm",
+            "L24: std/mem.asm",
+            "L25: std/bifrost/shaders.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/ergo_anim.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/bifrost/ergo_anim.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/ergo_assets.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/bifrost/ergo_assets.asm",
+            "L9: std/json.asm",
+            "L1611: std/json.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/ergo_debug.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/bifrost/ergo_debug.asm",
+            "L3: std/bifrost/ergo_debug.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/ergo_pack.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/bifrost/ergo_pack.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/ergo_pack_tex.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L5: std/bifrost/ergo_pack_tex.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/ergo_post.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L5: std/bifrost/ergo_post.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/scene.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/bifrost/scene.asm",
+            "L103: std/bifrost/shaders.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/ui2d.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/bifrost/ui2d.asm",
+            "L3: std/bifrost/ui2d.asm",
+            "L47: std/bifrost/ui2d_shaders.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/ui2d_shaders.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/bifrost/ui2d_shaders.asm",
+            "L3: std/bifrost/ui2d_shaders.asm",
+            "L6: std/bifrost/ui2d.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/drivers/gpu_ops.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/drivers/intel.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/gpu/intel/gfx.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/drivers/nvidia.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/gpu/nvidia/gfx.asm"
+          ]
+        },
+        {
+          "path": "std/bifrost/drivers/sim.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/compress/corphish/crabhammer.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/compress/corphish/format.asm",
+            "L2: std/compress/corphish/entropy.asm"
+          ]
+        },
+        {
+          "path": "std/compress/corphish/entropy.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/enc/rans.asm",
+            "L971: std/enc/rans.asm",
+            "L1049: std/enc/rans.asm"
+          ]
+        },
+        {
+          "path": "std/compress/corphish/facade.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 4,
+          "unique_targets": 3,
+          "sample": [
+            "L2: std/compress/corphish/format.asm",
+            "L2: std/enc/transforms.asm",
+            "L2: std/arch/dispatch.asm",
+            "L8: std/arch/dispatch.asm"
+          ]
+        },
+        {
+          "path": "std/compress/corphish/vicegrip.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/compress/corphish/format.asm",
+            "L2: std/compress/corphish/entropy.asm"
+          ]
+        },
+        {
+          "path": "std/compress/corphish/watergun.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/compress/corphish/format.asm",
+            "L2: std/compress/corphish/entropy.asm"
+          ]
+        },
+        {
+          "path": "std/compress/legacy/arith.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/enc/range_coder.asm"
+          ]
+        },
+        {
+          "path": "std/compress/legacy/ppmd.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/enc/range_coder.asm"
+          ]
+        },
+        {
+          "path": "std/crypto/ascon.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L6: std/crypto/ct.asm"
+          ]
+        },
+        {
+          "path": "std/crypto/chacha20_poly1305.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/arch/dispatch.asm",
+            "L8: std/arch/dispatch.asm"
+          ]
+        },
+        {
+          "path": "std/crypto/mlkem.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/crypto/sha3.asm",
+            "L2: std/crypto/ct.asm"
+          ]
+        },
+        {
+          "path": "std/crypto/otp.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/crypto/sha256.asm",
+            "L2: std/crypto/sha512.asm"
+          ]
+        },
+        {
+          "path": "std/crypto/salsa20.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/crypto/chacha20_poly1305.asm",
+            "L2: std/crypto/ct.asm"
+          ]
+        },
+        {
+          "path": "std/crypto/xchacha20.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L3: std/crypto/chacha20_poly1305.asm",
+            "L3: std/crypto/ct.asm"
+          ]
+        },
+        {
+          "path": "std/crypto/legacy/ntlm.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/crypto/legacy/md4.asm"
+          ]
+        },
+        {
+          "path": "std/crypto/legacy/zipcrypto.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/hash/crc32.asm",
+            "L5: std/hash/crc32.asm"
+          ]
+        },
+        {
+          "path": "std/display/intel.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 5,
+          "unique_targets": 3,
+          "sample": [
+            "L9: std/display/edid.asm",
+            "L9: std/display/dpcd.asm",
+            "L10: std/mem.asm",
+            "L10: std/display/edid.asm",
+            "L10: std/display/dpcd.asm"
+          ]
+        },
+        {
+          "path": "std/ds/bytebuf.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/fmt_float.asm"
+          ]
+        },
+        {
+          "path": "std/ds/egraph.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/alloc/seg.asm",
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/ds/outbuf.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 4,
+          "unique_targets": 4,
+          "sample": [
+            "L2: std/alloc/seg.asm",
+            "L2: std/mem.asm",
+            "L2: std/fmt.asm",
+            "L2: std/str.asm"
+          ]
+        },
+        {
+          "path": "std/ds/vec.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/alloc/seg.asm",
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/enc/huffman.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/enc/bitstream.asm"
+          ]
+        },
+        {
+          "path": "std/enc/varint.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/enc/bitstream.asm"
+          ]
+        },
+        {
+          "path": "std/exe/exe.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 3,
+          "sample": [
+            "L3: std/hash/crc32c.asm",
+            "L3: std/crypto/blake3.asm",
+            "L3: std/crypto/ed25519.asm"
+          ]
+        },
+        {
+          "path": "std/exe/loader.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/exe/exe.asm"
+          ]
+        },
+        {
+          "path": "std/exe/signer.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 3,
+          "sample": [
+            "L2: std/exe/exe.asm",
+            "L2: std/crypto/blake3.asm",
+            "L2: std/crypto/ed25519.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/dxil.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/mem.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/shader_ir.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L6: std/gpu/adreno/ir3.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/spirv.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/spirv_v2.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/types.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L223: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/adreno/compute.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L12: std/gpu/adreno/ir3.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/adreno/ir3.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/adreno/ir3_v2.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/cmd.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/cmd.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/cmd_gfx.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/cmd_gfx.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/compress.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/compress.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/compute.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/compute.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/gfx.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/gfx.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/mesh.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/mesh.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/msaa.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/msaa.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/pm4.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/pm4.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/pm4_verify.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/pm4_verify.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/rdna.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/rdna_v2.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/rt.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/rt.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/sdma.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/sdma.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/vcn.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/vcn.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/amd/vrs.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L1: std/gpu/amd/vrs.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/apple/metal_rt.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L3: std/gpu/shader_ir.asm",
+            "L3: std/gpu/apple/msl.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/apple/msl.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/apple/msl_v2.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/d3d12/win32.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/d3d12/rt.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/dxg/rt.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/dxg/win32.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/intel/compute.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/intel/cmd.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/intel/eu.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/intel/eu_v2.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/intel/gfx.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/intel/cmd.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/nvidia/compute.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/nvidia/cmd.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/nvidia/gfx.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/nvidia/cmd.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/nvidia/sass.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/nvidia/sass64.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/rhi/backend_d3d12.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/gpu/d3d12/rt.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/rhi/backend_headless.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/rhi/backend_vk13.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/gpu/vk/rt.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/rhi/facade.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/rhi/backend_headless.asm"
+          ]
+        },
+        {
+          "path": "std/gpu/vk/win32.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/gpu/vk/rt.asm"
+          ]
+        },
+        {
+          "path": "std/hw/acpi_build.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/hw/acpi.asm",
+            "L3: std/hw/acpi.asm",
+            "L3: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/hw/fdt_build.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/hw/fdt.asm",
+            "L3: std/hw/fdt.asm",
+            "L3: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/image/exr.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L197: std/image/pixel.asm",
+            "L224: std/image/pixel.asm"
+          ]
+        },
+        {
+          "path": "std/image/hdr_post.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L149: std/math/f64_bits.asm"
+          ]
+        },
+        {
+          "path": "std/image/ico.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/image/png.asm"
+          ]
+        },
+        {
+          "path": "std/image/jpeg.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 3,
+          "sample": [
+            "L3: std/image/jpeg_core.asm",
+            "L4: std/parse/tiff_ifd.asm",
+            "L4: std/image/pixel.asm"
+          ]
+        },
+        {
+          "path": "std/image/metrics.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L224: std/math/f64_bits.asm"
+          ]
+        },
+        {
+          "path": "std/image/pixel.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L111: std/math/f16.asm",
+            "L138: std/math/f16.asm"
+          ]
+        },
+        {
+          "path": "std/image/tex.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L64: std/compress/corphish/format.asm"
+          ]
+        },
+        {
+          "path": "std/image/webp.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 2,
+          "sample": [
+            "L4: std/parse/riff.asm",
+            "L6: std/image/vp8.asm",
+            "L2751: std/parse/riff.asm"
+          ]
+        },
+        {
+          "path": "std/jit/a64.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/jit/codebuf.asm"
+          ]
+        },
+        {
+          "path": "std/jit/codebuf.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/jit/x64.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/jit/codebuf.asm"
+          ]
+        },
+        {
+          "path": "std/json/output.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 5,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/json/parse.asm",
+            "L2: std/fmt_float.asm",
+            "L12: std/fmt_float.asm",
+            "L137: std/fmt_float.asm",
+            "L164: std/fmt_float.asm"
+          ]
+        },
+        {
+          "path": "std/json/parse.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/parse.asm"
+          ]
+        },
+        {
+          "path": "std/json/simd.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/scan.asm",
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/math/bigrat.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 4,
+          "unique_targets": 4,
+          "sample": [
+            "L2: std/alloc/seg.asm",
+            "L2: std/mem.asm",
+            "L2: std/fmt.asm",
+            "L2: std/ds/outbuf.asm"
+          ]
+        },
+        {
+          "path": "std/math/f64_bits.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/math/float64.asm",
+            "L226: std/math/float64.asm",
+            "L611: std/math/float64.asm"
+          ]
+        },
+        {
+          "path": "std/math/poly.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 4,
+          "unique_targets": 4,
+          "sample": [
+            "L3: std/alloc/seg.asm",
+            "L3: std/mem.asm",
+            "L3: std/math/bigrat.asm",
+            "L3: std/ds/outbuf.asm"
+          ]
+        },
+        {
+          "path": "std/math/softfp.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/alloc/seg.asm",
+            "L2: std/math/bigrat.asm"
+          ]
+        },
+        {
+          "path": "std/net/ca_bundle.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/parse/pem.asm"
+          ]
+        },
+        {
+          "path": "std/net/client.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/net/gdb_rsp.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/net/http2.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L6: std/net/hpack.asm"
+          ]
+        },
+        {
+          "path": "std/net/http3.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L5: std/net/qpack.asm"
+          ]
+        },
+        {
+          "path": "std/net/http_util.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/enc/codec.asm"
+          ]
+        },
+        {
+          "path": "std/net/https.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/net/tls13.asm"
+          ]
+        },
+        {
+          "path": "std/net/quic.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 7,
+          "unique_targets": 7,
+          "sample": [
+            "L2: std/mem.asm",
+            "L2: std/crypto/sha256.asm",
+            "L2: std/crypto/aes_gcm.asm",
+            "L3: std/crypto/chacha20_poly1305.asm",
+            "L3: std/crypto/csprng.asm"
+          ]
+        },
+        {
+          "path": "std/net/rfb.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L4: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/net/stun.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L6: std/hash/crc32.asm"
+          ]
+        },
+        {
+          "path": "std/net/tls.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 3,
+          "unique_targets": 3,
+          "sample": [
+            "L2: std/net/tls13.asm",
+            "L2: std/net/tls12.asm",
+            "L2: std/net/ca_bundle.asm"
+          ]
+        },
+        {
+          "path": "std/net/tls13_record.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 4,
+          "unique_targets": 4,
+          "sample": [
+            "L2: std/crypto/sha256.asm",
+            "L2: std/crypto/sha512.asm",
+            "L2: std/crypto/aes_gcm.asm",
+            "L2: std/crypto/chacha20_poly1305.asm"
+          ]
+        },
+        {
+          "path": "std/net/udp.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/mem.asm"
+          ]
+        },
+        {
+          "path": "std/os/sysfont.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 6,
+          "unique_targets": 3,
+          "sample": [
+            "L4: std/str.asm",
+            "L4: std/cli.asm",
+            "L4: std/unicode.asm",
+            "L6: std/str.asm",
+            "L6: std/cli.asm"
+          ]
+        },
+        {
+          "path": "std/parse/pem.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/enc/codec.asm"
+          ]
+        },
+        {
+          "path": "std/regex/compile.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/mem.asm",
+            "L2: std/scan.asm"
+          ]
+        },
+        {
+          "path": "std/regex/exec.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/scan.asm"
+          ]
+        },
+        {
+          "path": "std/regex/types.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/scan.asm"
+          ]
+        },
+        {
+          "path": "std/scene/env_sky.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/math/f64_bits.asm"
+          ]
+        },
+        {
+          "path": "std/scene/gltf_export.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L5: std/scene/gltf.asm"
+          ]
+        },
+        {
+          "path": "std/scene/mesh_topo.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/math/f64_bits.asm"
+          ]
+        },
+        {
+          "path": "std/scene/mex_mat.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L3: std/image/tex.asm"
+          ]
+        },
+        {
+          "path": "std/scene/skin_ik.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/math/f64_bits.asm"
+          ]
+        },
+        {
+          "path": "std/scene/uv_mikk.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/math/f64_bits.asm"
+          ]
+        },
+        {
+          "path": "std/storage/atomic_publish.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/mem.asm",
+            "L2: std/compress/deflate.asm"
+          ]
+        },
+        {
+          "path": "std/storage/gpt.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/hash/crc32.asm"
+          ]
+        },
+        {
+          "path": "std/storage/kkv.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/ds/hashmap.asm",
+            "L2: std/compress/lz4.asm"
+          ]
+        },
+        {
+          "path": "std/storage/wal.asm",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/hash/crc32c.asm"
+          ]
+        },
+        {
+          "path": "std/storage/zip.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 2,
+          "unique_targets": 2,
+          "sample": [
+            "L3: std/hash/crc32.asm",
+            "L3: std/compress/deflate.asm"
+          ]
+        },
+        {
+          "path": "std/toml/doc.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 6,
+          "unique_targets": 3,
+          "sample": [
+            "L2: std/toml/events.asm",
+            "L2: std/parse.asm",
+            "L15: std/toml/simd.asm",
+            "L151: std/toml/simd.asm",
+            "L265: std/toml/simd.asm"
+          ]
+        },
+        {
+          "path": "std/toml/events.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L384: std/toml/simd.asm"
+          ]
+        },
+        {
+          "path": "std/toml/simd.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 4,
+          "unique_targets": 4,
+          "sample": [
+            "L3: std/toml/events.asm",
+            "L3: std/toml/doc.asm",
+            "L3: std/scan.asm",
+            "L3: std/unicode.asm"
+          ]
+        },
+        {
+          "path": "std/tui/term.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/tui/ansi.asm"
+          ]
+        },
+        {
+          "path": "std/usb/hub.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L2: std/usb/desc.asm"
+          ]
+        },
+        {
+          "path": "std/vex/vpk2.hydro",
+          "scope": "std",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 4,
+          "unique_targets": 2,
+          "sample": [
+            "L2: std/vex/vex.asm",
+            "L4: std/vex/vpk2.asm",
+            "L428: std/vex/vex.asm",
+            "L946: std/vex/vex.asm"
+          ]
+        },
+        {
+          "path": "tests/test_unown_snapshot.py",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 0,
+          "imports": [],
+          "total_ref_count": 1,
+          "unique_targets": 1,
+          "sample": [
+            "L97: std/mem.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_add_path_prefix_map.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_build_gpu_tables.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_clone_exp_under.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_db_align8.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_db_bytes.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_db_ensure.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_db_init.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_db_u16.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_db_u32.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_db_u64.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_db_u8.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_emit_dir_entry.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_emit_range_row.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_ensure_exp_init.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_find_line_cols.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_fmt_priv_label.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_is_pmap_eq_opt.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_map_path.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_pop_exp.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_pop_frame_exp.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_push_exp.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_push_rec_range.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_push_rec_resv.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_record_elf_layout.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_record_frame.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_record_obj_stmt.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_record_raw_stmt.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_record_shader_emit.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_resolve_file_id.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_sha256_compress.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_sha256_compute.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_str_intern.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        },
+        {
+          "path": "tests/difftest/specs/debug_info_write_defogger_file.spec",
+          "scope": "tests",
+          "consumer_is_generated_companion": false,
+          "import_count": 2,
+          "imports": [
+            [
+              9,
+              "std/gpu/shader_ir.asm"
+            ],
+            [
+              18,
+              "std/gpu/shader_ir.asm"
+            ]
+          ],
+          "total_ref_count": 2,
+          "unique_targets": 1,
+          "sample": [
+            "L9: std/gpu/shader_ir.asm",
+            "L18: std/gpu/shader_ir.asm"
+          ]
+        }
+      ]
     },
     "legacy_adapter_references": {
       "hydro_bridge": {
@@ -2667,10 +5317,83 @@
         }
       ],
       "sapphire_std_generated_refs": {
-        "consumer_file_count": 0,
-        "unique_std_targets_count": 0,
-        "unique_std_targets": [],
-        "consumer_files": []
+        "consumer_file_count": 5,
+        "direct_import_count": 0,
+        "unique_std_targets_count": 20,
+        "unique_std_targets": [
+          "std/cli.asm",
+          "std/compress/corphish.asm",
+          "std/compress/gzip.asm",
+          "std/crypto/blake3.asm",
+          "std/crypto/ed25519.asm",
+          "std/crypto/x509.asm",
+          "std/hash/crc32c.asm",
+          "std/json.asm",
+          "std/net/dns.asm",
+          "std/net/http.asm",
+          "std/net/http_chunked.asm",
+          "std/net/tls13.asm",
+          "std/net/url.asm",
+          "std/regex.asm",
+          "std/scan.asm",
+          "std/str.asm",
+          "std/toml.asm",
+          "std/tui/ansi.asm",
+          "std/tui/vt.asm",
+          "std/unicode.asm"
+        ],
+        "consumer_files": [
+          {
+            "path": "asm/host.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/crypto/ed25519.asm"
+            ]
+          },
+          {
+            "path": "docs/BENCHMARK.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/str.asm"
+            ]
+          },
+          {
+            "path": "docs/COPILOT_SDK.md",
+            "ref_count": 4,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/json.asm",
+              "std/net/tls13.asm"
+            ]
+          },
+          {
+            "path": "docs/SPEC.md",
+            "ref_count": 38,
+            "imports": [],
+            "unique_targets": 18,
+            "sample": [
+              "std/cli.asm",
+              "std/compress/corphish.asm",
+              "std/compress/gzip.asm",
+              "std/crypto/blake3.asm",
+              "std/crypto/x509.asm"
+            ]
+          },
+          {
+            "path": "src/identity.hydro",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/crypto/ed25519.asm"
+            ]
+          }
+        ]
       },
       "hydro_cli_refs": [
         {
@@ -2701,10 +5424,81 @@
       },
       "handwritten_asm_with_hydro_sibling": [],
       "sapphire_std_generated_refs": {
-        "consumer_file_count": 0,
-        "unique_std_targets_count": 0,
-        "unique_std_targets": [],
-        "consumer_files": []
+        "consumer_file_count": 6,
+        "direct_import_count": 0,
+        "unique_std_targets_count": 8,
+        "unique_std_targets": [
+          "std/crypto/sha256.asm",
+          "std/enc/codec.asm",
+          "std/math/float64.asm",
+          "std/net/tls13.asm",
+          "std/parse/pem.asm",
+          "std/regex.asm",
+          "std/scan.asm",
+          "std/unicode.asm"
+        ],
+        "consumer_files": [
+          {
+            "path": "AGENTS.md",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/math/float64.asm",
+              "std/scan.asm"
+            ]
+          },
+          {
+            "path": "README.md",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/math/float64.asm",
+              "std/unicode.asm"
+            ]
+          },
+          {
+            "path": "chai/rt.asm",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/math/float64.asm",
+              "std/scan.asm"
+            ]
+          },
+          {
+            "path": "chai/tls_host.asm",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/net/tls13.asm",
+              "std/parse/pem.asm"
+            ]
+          },
+          {
+            "path": "docs/ARCHITECTURE.md",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/regex.asm",
+              "std/scan.asm"
+            ]
+          },
+          {
+            "path": "src/stdlib.hydro",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/crypto/sha256.asm",
+              "std/enc/codec.asm"
+            ]
+          }
+        ]
       },
       "hydro_cli_refs": [],
       "tools_hydro_toml_refs": [],
@@ -2730,10 +5524,45 @@
       },
       "handwritten_asm_with_hydro_sibling": [],
       "sapphire_std_generated_refs": {
-        "consumer_file_count": 0,
-        "unique_std_targets_count": 0,
-        "unique_std_targets": [],
-        "consumer_files": []
+        "consumer_file_count": 3,
+        "direct_import_count": 0,
+        "unique_std_targets_count": 4,
+        "unique_std_targets": [
+          "std/fmt_float.asm",
+          "std/math/f16.asm",
+          "std/math/f64_bits.asm",
+          "std/math/float64.asm"
+        ],
+        "consumer_files": [
+          {
+            "path": "espresso/rt.asm",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/math/f64_bits.asm",
+              "std/math/float64.asm"
+            ]
+          },
+          {
+            "path": "src/builtin_num.hydro",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/math/f16.asm"
+            ]
+          },
+          {
+            "path": "src/str.hydro",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/fmt_float.asm"
+            ]
+          }
+        ]
       },
       "hydro_cli_refs": [],
       "tools_hydro_toml_refs": [],
@@ -2759,10 +5588,192 @@
       },
       "handwritten_asm_with_hydro_sibling": [],
       "sapphire_std_generated_refs": {
-        "consumer_file_count": 0,
-        "unique_std_targets_count": 0,
-        "unique_std_targets": [],
-        "consumer_files": []
+        "consumer_file_count": 16,
+        "direct_import_count": 0,
+        "unique_std_targets_count": 17,
+        "unique_std_targets": [
+          "std/bifrost/ui2d.asm",
+          "std/bifrost/ui2d_shaders.asm",
+          "std/draw2d/blit.asm",
+          "std/draw2d/blur.asm",
+          "std/draw2d/color.asm",
+          "std/draw2d/motion.asm",
+          "std/draw2d/pixel.asm",
+          "std/draw2d/surface.asm",
+          "std/font/glyf.asm",
+          "std/image/pixel.asm",
+          "std/image/png.asm",
+          "std/image/scale.asm",
+          "std/image/tex.asm",
+          "std/math/fixed.asm",
+          "std/scene/mex.asm",
+          "std/storage/spk.asm",
+          "std/vex/vex.asm"
+        ],
+        "consumer_files": [
+          {
+            "path": "README.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/font/glyf.asm"
+            ]
+          },
+          {
+            "path": "css.hydro",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/draw2d/color.asm"
+            ]
+          },
+          {
+            "path": "render.hydro",
+            "ref_count": 4,
+            "imports": [],
+            "unique_targets": 4,
+            "sample": [
+              "std/draw2d/blit.asm",
+              "std/font/glyf.asm",
+              "std/math/fixed.asm",
+              "std/vex/vex.asm"
+            ]
+          },
+          {
+            "path": "simd_ops.asm",
+            "ref_count": 5,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/draw2d/pixel.asm"
+            ]
+          },
+          {
+            "path": "ui_color.asm",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/draw2d/color.asm"
+            ]
+          },
+          {
+            "path": "ui_effects.asm",
+            "ref_count": 5,
+            "imports": [],
+            "unique_targets": 3,
+            "sample": [
+              "std/draw2d/blit.asm",
+              "std/draw2d/blur.asm",
+              "std/math/fixed.asm"
+            ]
+          },
+          {
+            "path": "ui_motion.asm",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/draw2d/motion.asm"
+            ]
+          },
+          {
+            "path": "ui_surface.asm",
+            "ref_count": 6,
+            "imports": [],
+            "unique_targets": 4,
+            "sample": [
+              "std/draw2d/blit.asm",
+              "std/draw2d/color.asm",
+              "std/draw2d/surface.asm",
+              "std/math/fixed.asm"
+            ]
+          },
+          {
+            "path": "bifrost/renderer.hydro",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/bifrost/ui2d.asm",
+              "std/bifrost/ui2d_shaders.asm"
+            ]
+          },
+          {
+            "path": "bifrost/ui_shaders.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/bifrost/ui2d_shaders.asm"
+            ]
+          },
+          {
+            "path": "docs/porting.md",
+            "ref_count": 10,
+            "imports": [],
+            "unique_targets": 7,
+            "sample": [
+              "std/draw2d/blit.asm",
+              "std/draw2d/blur.asm",
+              "std/draw2d/color.asm",
+              "std/draw2d/motion.asm",
+              "std/draw2d/surface.asm"
+            ]
+          },
+          {
+            "path": "host/desktop.hydro",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/image/png.asm"
+            ]
+          },
+          {
+            "path": "include/milotic_media.h",
+            "ref_count": 15,
+            "imports": [],
+            "unique_targets": 5,
+            "sample": [
+              "std/image/pixel.asm",
+              "std/image/scale.asm",
+              "std/image/tex.asm",
+              "std/scene/mex.asm",
+              "std/storage/spk.asm"
+            ]
+          },
+          {
+            "path": "media/c_media_abi.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/storage/spk.asm"
+            ]
+          },
+          {
+            "path": "media/media.hydro",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/storage/spk.asm"
+            ]
+          },
+          {
+            "path": "tests/c_media_test.c",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/image/scale.asm",
+              "std/storage/spk.asm"
+            ]
+          }
+        ]
       },
       "hydro_cli_refs": [],
       "tools_hydro_toml_refs": [],
@@ -2795,10 +5806,416 @@
       },
       "handwritten_asm_with_hydro_sibling": [],
       "sapphire_std_generated_refs": {
-        "consumer_file_count": 0,
-        "unique_std_targets_count": 0,
-        "unique_std_targets": [],
-        "consumer_files": []
+        "consumer_file_count": 39,
+        "direct_import_count": 0,
+        "unique_std_targets_count": 27,
+        "unique_std_targets": [
+          "std/algo.asm",
+          "std/compress/corphish.asm",
+          "std/compress/deflate.asm",
+          "std/compress/lz4.asm",
+          "std/compress/zstd.asm",
+          "std/crypto/blake3.asm",
+          "std/crypto/sha256.asm",
+          "std/ds/seqlock.asm",
+          "std/ds/spsc.asm",
+          "std/enc/codec.asm",
+          "std/fmt.asm",
+          "std/fmt_float.asm",
+          "std/gpu/adreno/ir3.asm",
+          "std/gpu/amd/rdna.asm",
+          "std/gpu/shader_ir.asm",
+          "std/gpu/spirv.asm",
+          "std/hash/crc32c.asm",
+          "std/image/png.asm",
+          "std/image/qoi.asm",
+          "std/json.asm",
+          "std/mem.asm",
+          "std/net/http.asm",
+          "std/net/ws.asm",
+          "std/parse.asm",
+          "std/storage/spk.asm",
+          "std/str.asm",
+          "std/toml.asm"
+        ],
+        "consumer_files": [
+          {
+            "path": "docs/spec/03-agent-first-mcp-and-verification.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/enc/codec.asm"
+            ]
+          },
+          {
+            "path": "docs/spec/05-rendering-and-live-preview.md",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 3,
+            "sample": [
+              "std/gpu/shader_ir.asm",
+              "std/net/http.asm",
+              "std/net/ws.asm"
+            ]
+          },
+          {
+            "path": "docs/spec/07-kyogre-stdlib-gaps-and-roadmap.md",
+            "ref_count": 30,
+            "imports": [],
+            "unique_targets": 21,
+            "sample": [
+              "std/algo.asm",
+              "std/compress/deflate.asm",
+              "std/compress/lz4.asm",
+              "std/compress/zstd.asm",
+              "std/crypto/blake3.asm"
+            ]
+          },
+          {
+            "path": "src/l2_core/brick_tree.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l2_core/csg.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l2_core/edit_mesh.asm",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/crypto/blake3.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l2_core/eval_graph.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l2_core/store.asm",
+            "ref_count": 5,
+            "imports": [],
+            "unique_targets": 3,
+            "sample": [
+              "std/crypto/blake3.asm",
+              "std/ds/seqlock.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l3_domain/graph.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l3_domain/modifiers.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l3_domain/rig/armature.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l3_domain/sdf/exact_sdf.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l3_domain/sdf/field.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l3_domain/sdf/grid_sdf.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l3_domain/sdf/warp_cage.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l3_domain/sequencer/sequencer.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/fmt.asm"
+            ]
+          },
+          {
+            "path": "src/l3_domain/uv/uv.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l4_render/bifrost_studio.asm",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/image/png.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l4_render/studio.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l4_render/core/render_core.asm",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/algo.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l4_render/path_trace/integrator.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/image/png.asm"
+            ]
+          },
+          {
+            "path": "src/l5_lang/eval.asm",
+            "ref_count": 5,
+            "imports": [],
+            "unique_targets": 4,
+            "sample": [
+              "std/fmt.asm",
+              "std/fmt_float.asm",
+              "std/mem.asm",
+              "std/parse.asm"
+            ]
+          },
+          {
+            "path": "src/l5_lang/topics.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/compress/lz4.asm"
+            ]
+          },
+          {
+            "path": "src/l6_io/asset_cli.hydro",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/compress/corphish.asm",
+              "std/storage/spk.asm"
+            ]
+          },
+          {
+            "path": "src/l6_io/codec_extra.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/compress/deflate.asm"
+            ]
+          },
+          {
+            "path": "src/l6_io/codec_spk.hydro",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/storage/spk.asm"
+            ]
+          },
+          {
+            "path": "src/l6_io/codec_step.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l6_io/export.asm",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 3,
+            "sample": [
+              "std/fmt.asm",
+              "std/fmt_float.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l6_io/import_mesh.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/parse.asm"
+            ]
+          },
+          {
+            "path": "src/l6_io/png_downscale.hydro",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/image/png.asm"
+            ]
+          },
+          {
+            "path": "src/l6_io/codec/usd_scene.asm",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/fmt.asm",
+              "std/fmt_float.asm"
+            ]
+          },
+          {
+            "path": "src/l7_runtime/mcp.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/enc/codec.asm"
+            ]
+          },
+          {
+            "path": "src/l7_runtime/wal_intent.asm",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/compress/deflate.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "src/l7_runtime/preview/events.asm",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/ds/spsc.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "tests/bench_tri_to_sdf.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/image/png.asm"
+            ]
+          },
+          {
+            "path": "tests/bench_zone_stream.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/image/png.asm"
+            ]
+          },
+          {
+            "path": "tests/test_asset_cli.asm",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/image/png.asm",
+              "std/image/qoi.asm"
+            ]
+          },
+          {
+            "path": "tests/test_foundation.asm",
+            "ref_count": 6,
+            "imports": [],
+            "unique_targets": 5,
+            "sample": [
+              "std/crypto/blake3.asm",
+              "std/ds/seqlock.asm",
+              "std/fmt_float.asm",
+              "std/image/png.asm",
+              "std/json.asm"
+            ]
+          },
+          {
+            "path": "tools/gen_registry.py",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/compress/lz4.asm"
+            ]
+          }
+        ]
       },
       "hydro_cli_refs": [],
       "tools_hydro_toml_refs": [],
@@ -2831,10 +6248,364 @@
       },
       "handwritten_asm_with_hydro_sibling": [],
       "sapphire_std_generated_refs": {
-        "consumer_file_count": 0,
-        "unique_std_targets_count": 0,
-        "unique_std_targets": [],
-        "consumer_files": []
+        "consumer_file_count": 34,
+        "direct_import_count": 1,
+        "unique_std_targets_count": 22,
+        "unique_std_targets": [
+          "std/audio/pcm.asm",
+          "std/audio/resample.asm",
+          "std/compress/deflate.asm",
+          "std/compress/lz4.asm",
+          "std/display/dpcd.asm",
+          "std/display/edid.asm",
+          "std/ds/hashmap.asm",
+          "std/enc/codec.asm",
+          "std/fmt.asm",
+          "std/hash/crc32.asm",
+          "std/hash/crc32c.asm",
+          "std/json.asm",
+          "std/mem.asm",
+          "std/net/tls13.asm",
+          "std/pe64.asm",
+          "std/str.asm",
+          "std/toml.asm",
+          "std/tui/ansi.asm",
+          "std/tui/vt.asm",
+          "std/usb/desc.asm",
+          "std/usb/hid.asm",
+          "std/usb/xhci.asm"
+        ],
+        "consumer_files": [
+          {
+            "path": "AGENTS.md",
+            "ref_count": 5,
+            "imports": [],
+            "unique_targets": 4,
+            "sample": [
+              "std/compress/deflate.asm",
+              "std/mem.asm",
+              "std/str.asm",
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "docs/apps/code/plugins-and-grammars.md",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/json.asm",
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "docs/apps/klink/implementation-plan.md",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "docs/apps/onboarding/functionality-spec.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "docs/apps/terminal/design-spec.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "docs/apps/terminal/implementation-plan.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/tui/vt.asm"
+            ]
+          },
+          {
+            "path": "docs/apps/viewer/functionality-spec.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/compress/deflate.asm"
+            ]
+          },
+          {
+            "path": "docs/spec/02-boot-and-platform.md",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/pe64.asm"
+            ]
+          },
+          {
+            "path": "docs/spec/08-kyogre-toolchain-and-gaps.md",
+            "ref_count": 16,
+            "imports": [],
+            "unique_targets": 7,
+            "sample": [
+              "std/compress/lz4.asm",
+              "std/ds/hashmap.asm",
+              "std/fmt.asm",
+              "std/hash/crc32c.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "docs/spec/09-bringup-milestones-and-verification.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/pe64.asm"
+            ]
+          },
+          {
+            "path": "docs/spec/10-simplicity-and-complexity-budget.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/pe64.asm"
+            ]
+          },
+          {
+            "path": "docs/spec/11-exe-executable-format.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/pe64.asm"
+            ]
+          },
+          {
+            "path": "docs/spec/14-emerald-architecture.md",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "src/l1_hal/smp.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "tools/ci/test_https_e2e.py",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/net/tls13.asm"
+            ]
+          },
+          {
+            "path": "tools/ci/test_live_update_e2e.py",
+            "ref_count": 3,
+            "imports": [
+              [
+                40,
+                "std/mem.asm"
+              ]
+            ],
+            "unique_targets": 1,
+            "sample": [
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "tools/ci/test_xhci_usb_e2e.py",
+            "ref_count": 4,
+            "imports": [],
+            "unique_targets": 3,
+            "sample": [
+              "std/usb/desc.asm",
+              "std/usb/hid.asm",
+              "std/usb/xhci.asm"
+            ]
+          },
+          {
+            "path": "user/drivers/disp_intel/disp_intel_core.asm",
+            "ref_count": 10,
+            "imports": [],
+            "unique_targets": 3,
+            "sample": [
+              "std/display/dpcd.asm",
+              "std/display/edid.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "user/drivers/disp_intel/disp_intel_host_test.asm",
+            "ref_count": 4,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/display/dpcd.asm",
+              "std/display/edid.asm"
+            ]
+          },
+          {
+            "path": "user/drivers/r8169/r8169_core.asm",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/hash/crc32.asm",
+              "std/mem.asm"
+            ]
+          },
+          {
+            "path": "user/drivers/xhci/xhci.asm",
+            "ref_count": 7,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/usb/desc.asm",
+              "std/usb/hid.asm"
+            ]
+          },
+          {
+            "path": "user/lib/handover.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/hash/crc32c.asm"
+            ]
+          },
+          {
+            "path": "user/lib/shell_config.hydro",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "user/milotic/audio_codecs.asm",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/audio/pcm.asm",
+              "std/audio/resample.asm"
+            ]
+          },
+          {
+            "path": "user/milotic/runner_core.hydro",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "user/overseer/overseer.asm",
+            "ref_count": 6,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "user/remote/rdes_proto.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/compress/lz4.asm"
+            ]
+          },
+          {
+            "path": "user/shell/panes_core.hydro",
+            "ref_count": 4,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/tui/ansi.asm",
+              "std/tui/vt.asm"
+            ]
+          },
+          {
+            "path": "user/shell/shell.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/toml.asm"
+            ]
+          },
+          {
+            "path": "user/tests/font_host_test.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/hash/crc32c.asm"
+            ]
+          },
+          {
+            "path": "user/tests/xhci_usb_probe.asm",
+            "ref_count": 2,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/usb/hid.asm"
+            ]
+          },
+          {
+            "path": "user/tools/gimg/cli/gimg_ruby.asm",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/compress/deflate.asm"
+            ]
+          },
+          {
+            "path": "user/tools/gimg/core/image_ops.hydro",
+            "ref_count": 1,
+            "imports": [],
+            "unique_targets": 1,
+            "sample": [
+              "std/compress/deflate.asm"
+            ]
+          },
+          {
+            "path": "user/tools/pack/core/app_bundle.hydro",
+            "ref_count": 3,
+            "imports": [],
+            "unique_targets": 2,
+            "sample": [
+              "std/enc/codec.asm",
+              "std/toml.asm"
+            ]
+          }
+        ]
       },
       "hydro_cli_refs": [
         {

@@ -74,13 +74,50 @@ See [per-file inventory](milestone8-inventory.json) under `trees.<scope>.handwri
 | `fuzz` | `tools/sapphire_fuzz` | 12 | 0 | 0 | 12 | 0 | 0 |
 | `hydro` | `tools/hydro` | 35 | 0 | 0 | 32 | 0 | 0 |
 
-## 5. In-Repo Consumers of `std/**/*.asm` Generated Companions
+## 5. In-Repo References to Generated or Retired `std/**/*.asm` Companions
 
-- **Total consumer files:** 0 (0 non-generated, 0 generated companions importing other generated companions)
-- **Total references:** 0 (0 direct `import`/`include` directives across 0 unique `std/*.asm` targets; 0 unique `std/*.asm` targets referenced overall)
+- **Files mentioning paths (including comments and documentation):** 182 (182 non-generated, 0 generated companions importing other generated companions)
+- **Total references:** 405 (66 direct `import`/`include` directives across 1 unique `std/*.asm` targets; 124 unique `std/*.asm` targets referenced overall)
 
 | Scope | Consumer Files | Non-Generated | Generated | Direct Imports | Total Refs |
 |---|---:|---:|---:|---:|---:|
+| `src` | 3 | 3 | 0 | 0 | 63 |
+| `std` | 145 | 145 | 0 | 0 | 275 |
+| `tests` | 34 | 34 | 0 | 66 | 67 |
+
+- `tests/difftest/specs/debug_info_add_path_prefix_map.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_build_gpu_tables.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_clone_exp_under.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_db_align8.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_db_bytes.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_db_ensure.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_db_init.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_db_u16.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_db_u32.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_db_u64.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_db_u8.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_emit_dir_entry.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_emit_range_row.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_ensure_exp_init.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_find_line_cols.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_fmt_priv_label.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_is_pmap_eq_opt.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_map_path.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_pop_exp.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_pop_frame_exp.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_push_exp.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_push_rec_range.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_push_rec_resv.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_record_elf_layout.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_record_frame.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_record_obj_stmt.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_record_raw_stmt.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_record_shader_emit.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_resolve_file_id.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_sha256_compress.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_sha256_compute.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_str_intern.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
+- `tests/difftest/specs/debug_info_write_defogger_file.spec`: L9 `std/gpu/shader_ir.asm`, L18 `std/gpu/shader_ir.asm`
 
 ## 6. Legacy Adapter, Flag & Sync References (In-Repo)
 
@@ -119,14 +156,14 @@ Scanned **31** build scripts/manifests/CI files; **15** reference legacy adapter
 
 ## 8. Downstream Projects (sibling checkouts)
 
-| Project | HEAD | Dirty | `canonical_hydro` | `generated_hydro_companion` | Other Gen | `hw_asm` w/ `.hydro` | Sapphire `std/*.asm` Gen Refs (files / unique) | `hydro` CLI files | `build/*.asm` rules |
+| Project | HEAD | Dirty | `canonical_hydro` | `generated_hydro_companion` | Other Gen | `hw_asm` w/ `.hydro` | Generated or retired `std/*.asm` (mentioning files / unique paths / direct imports) | `hydro` CLI files | `build/*.asm` rules |
 |---|---|---|---:|---:|---:|---:|---|---:|---:|
-| `abra` | `0f114f2` | `False` | 41 | 0 | 0 | 4 | 0 / 0 | 1 | 0 |
-| `chai` | `f68dfdb` | `False` | 13 | 0 | 0 | 0 | 0 / 0 | 0 | 0 |
-| `espresso` | `7a9292f` | `False` | 27 | 0 | 0 | 0 | 0 / 0 | 0 | 0 |
-| `milotic` | `4865d75` | `False` | 25 | 0 | 0 | 0 | 0 / 0 | 0 | 0 |
-| `regigigas` | `2a09c05` | `False` | 18 | 0 | 1 | 0 | 0 / 0 | 0 | 0 |
-| `ruby` | `e3403bb` | `False` | 32 | 0 | 1 | 0 | 0 / 0 | 2 | 1 |
+| `abra` | `0f114f2` | `False` | 41 | 0 | 0 | 4 | 5 / 20 / 0 | 1 | 0 |
+| `chai` | `f68dfdb` | `False` | 13 | 0 | 0 | 0 | 6 / 8 / 0 | 0 | 0 |
+| `espresso` | `7a9292f` | `False` | 27 | 0 | 0 | 0 | 3 / 4 / 0 | 0 | 0 |
+| `milotic` | `4865d75` | `False` | 25 | 0 | 0 | 0 | 16 / 17 / 0 | 0 | 0 |
+| `regigigas` | `2a09c05` | `False` | 18 | 0 | 1 | 0 | 39 / 27 / 0 | 0 | 0 |
+| `ruby` | `e3403bb` | `False` | 32 | 0 | 1 | 0 | 34 / 22 / 1 | 2 | 1 |
 
 ### Downstream Notes: `abra` (`0f114f2`)
 - Handwritten `.asm` with `.hydro` sibling: `bench/tui_bench.asm` (`// Standalone dual-arch executable harness for bench/tui_bench.hydro.`)
@@ -138,5 +175,6 @@ Scanned **31** build scripts/manifests/CI files; **15** reference legacy adapter
 - Non-Hydro generated: `src/l5_lang/topics_data.asm` (`generator:tools/gen_registry.py`)
 
 ### Downstream Notes: `ruby` (`e3403bb`)
+- Direct import: `tools/ci/test_live_update_e2e.py:40` → `std/mem.asm`
 - Non-Hydro generated: `user/lib/tls_roots.asm` (`generator:tools/mkroots.py`)
 - Build-dir `.asm` generation rules in `Makefile`: `$(BUILD_DIR)/vapor_porygon_guest.asm`, `$(BUILD_DIR)/vapor_remote_guest.asm`
