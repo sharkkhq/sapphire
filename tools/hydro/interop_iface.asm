@@ -17,8 +17,7 @@
 // A replay cannot reproduce a load the cache skipped silently, so reuse is also
 // disabled after an .asm import cycle, and whenever an edge path is deep enough
 // that a workspace reaching a warmed module late could trip MAX_IMPORT_DEPTH.
-// Each IfaceEdge records its child's height (longest edge path, in modules) in
-// _pad, so a module's height is one more than the tallest of its edges.
+// A module's height is one more than the tallest of its child edges.
 
 contract iface_begin
 	inputs    abi.arg0, state
@@ -243,7 +242,7 @@ _iface_add_edge:
 			mem64[s_edge + defs.IfaceEdge.next] = t0
 			mem64[s_edge + defs.IfaceEdge.alias] = s_alias
 			mem64[s_edge + defs.IfaceEdge.child] = s_child
-			mem64[s_edge + defs.IfaceEdge._pad] = s_height
+			mem64[s_edge + defs.IfaceEdge.height] = s_height
 			a0 := s_imp
 			invoke _iface_meta_at
 			if r0 == 0 then
@@ -280,7 +279,7 @@ _iface_height:
 			t0 = mem64[r0 + defs.IfaceMeta.edges]
 			r0 = 0
 			while t0 ~= 0 do
-				t1 = mem64[t0 + defs.IfaceEdge._pad]
+				t1 = mem64[t0 + defs.IfaceEdge.height]
 				if t1 >u r0 then
 					r0 := t1
 				end
@@ -704,9 +703,10 @@ iface_fill:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let s_ws @ abi.s0, s_tok @ abi.s1, s_cnt @ abi.s2, s_i @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let s_ws @ abi.s0, s_tok @ abi.s1, s_cnt @ abi.s2, s_i @ abi.s3, has_import @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			s_ws := a0
+			has_import = 0
 			r0 = 0
 			t0 = mem64[state + defs.State.iface_disabled]
 			if t0 ~= 0 then
@@ -847,8 +847,10 @@ iface_fill:
 				if r0 == 0 then
 					goto .off
 				end
+				has_import = 1
 			end
-			r0 = 1
+			// A leaf needs no copy of earlier workspaces' interface tables.
+			r0 = has_import
 			goto .ret
 		.off:
 			t0 = 1

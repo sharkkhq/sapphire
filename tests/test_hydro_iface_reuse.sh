@@ -154,14 +154,14 @@ write_main() {
 		echo 'import "std/host_exe.asm" as host'
 		local mod
 		for mod in "$@"; do
-			echo "import \"$mod.hydro\" as $mod"
+			echo "import \"${mod#*:}.hydro\" as ${mod%%:*}"
 		done
 		echo
 		echo 'org host.ORG_BASE'
 		echo 'emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)'
 		echo 'emit host.start_main(entry_fn=main)'
 		for mod in "$@"; do
-			echo "emit $mod.text"
+			echo "emit ${mod%%:*}.text"
 		done
 		cat <<'EOF'
 
@@ -172,9 +172,9 @@ main:
 			acc = 0
 EOF
 		for mod in "$@"; do
-			case $mod in
+			case ${mod%%:*} in
 			app | other | late)
-				printf '\t\t\tinvoke %s.run\n\t\t\tacc += r0\n' "$mod"
+				printf '\t\t\tinvoke %s.run\n\t\t\tacc += r0\n' "${mod%%:*}"
 				;;
 			esac
 		done
@@ -214,6 +214,36 @@ done
 build_both fwd_a64 -t aapcs64 "$TMP/fwd.asm"
 [ "$BUILD_RC" = 0 ] || fail "aapcs64 build failed"
 ok "shared imports, nested first bindings and root rebinding match fresh loads in 3 orders (x64 + a64)"
+
+# Byte-identical roots share tokens, not the meaning of a relative import.
+# The leaves collide on length but differ in the final digit.
+mkdir -p "$TMP/left" "$TMP/right"
+for side in left right; do
+	cat >"$TMP/$side/entry.hydro" <<'EOF'
+import "leaf.hydro" as leaf
+region text
+	export noinline function value(): i64
+		return leaf.VALUE as i64
+	end
+end
+EOF
+done
+printf 'export const VALUE = 13\n' >"$TMP/left/leaf.hydro"
+printf 'export const VALUE = 17\n' >"$TMP/right/leaf.hydro"
+cat >"$TMP/pair.hydro" <<'EOF'
+import "left/entry.hydro" as left
+import "right/entry.hydro" as right
+region text
+	export noinline function run(): i64
+		return left.value() + right.value()
+	end
+end
+EOF
+write_main "$TMP/pair.asm" app:pair first:left/entry second:right/entry
+build_both pair -t sysv_x64 "$TMP/pair.asm"
+[ "$BUILD_RC" = 0 ] || { cat "$TMP/pair.reuse.out" >&2; fail "pair did not build"; }
+run_exit "$TMP/pair.reuse" 30
+ok "identical tokens retain importer directories and distinguish same-length inputs"
 
 # Diagnostics raised while another root's imports are already cached.
 cat >"$TMP/bad_member.hydro" <<'EOF'

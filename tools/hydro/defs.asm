@@ -88,7 +88,7 @@ struct IfaceEdge, layout=c
 	next:    u64
 	alias:   u64    // importer-side SYMK_MODULE Sym ID bound to the child
 	child:   u64    // 0-based mod_cache index
-	_pad:    u64
+	height:  u64    // longest replay path starting at the child
 end
 assert IfaceEdge.SIZE == 32
 
