@@ -57,7 +57,7 @@ Section directory entries MUST be unique and sorted strictly ascending:
 | `MEX_SEC_VCHUNKS` | `0x0001` | `MexVertexChunk` (`32 B`) spatial lattice origins |
 | `MEX_SEC_VPOS` | `0x0002` | `MexVpos` (`8 B/vert`) integer-lattice local coords + AO8 + vflags |
 | `MEX_SEC_VATTR` | `0x0003` | `MexVattr` (`8 B/vert`) `qtangent32` + `uv0_f16x2` |
-| `MEX_SEC_VEXTRA` | `0x0004` | Optional extra UVs / vertex color streams |
+| `MEX_SEC_VEXTRA` | `0x0004` | Optional sway + four extra UV pairs (see §3.5) |
 | `MEX_SEC_VSKIN` | `0x0005` | `MexSkin2Bone` (`8 B`), `MexSkin4Compact` (`8 B`), or `MexSkin4Wide` (`16 B`) |
 | `MEX_SEC_VMORPH` | `0x0006` | `MexMorphDelta` (`12 B/delta`) sparse vertex morph deltas |
 | `MEX_SEC_MVERTS` | `0x0007` | Meshlet vertex references (packed `u16x2` interior or `u32` cross-chunk) |
@@ -112,6 +112,28 @@ Two vertices on opposite sides of a `MexVertexChunk` boundary representing the s
   2. `[bone_count * 64 .. bone_count * 128)`: `f32[bone_count * 16]` column-major `4×4` `inverseBindMatrices` (`64 B` per bone; every float MUST be finite — `NaN`/`±Inf` fails with `MEX_ERR_INVAL`)
   3. `[bone_count * 128 .. byte_len)`: exactly `bone_count` contiguous NUL-terminated strict RFC 3629 UTF-8 bone names (`[name_0, 0x00, name_1, 0x00, ...]`) with zero trailing unconsumed bytes after the `bone_count`-th NUL.
 - Every bone `i` MUST satisfy `MexBone[i].name_hash == mex_bone_name_hash(name_i_ptr, name_i_len)`, where `mex_bone_name_hash` is 32-bit FNV-1a (`offset_basis = 0x811C9DC5`, `prime = 0x01000193`, yielding `0x811C9DC5` for an empty name).
+
+---
+
+### 3.5 `VEXTRA` Sway and UV4 Streams
+
+`MEX_SEC_VEXTRA` is optional. When present it MUST correspond to `MEX_SEC_VPOS`: `elem_count` is exactly the VPOS element count and `MexHeader.vertex_count`, in the same vertex order. The full validator also requires `VCHUNKS` and `VPOS` when VEXTRA is present. Every section payload is little-endian; the layout below is relative to `MexSectionDesc.byte_off` and repeats `elem_count` times with no padding or trailing bytes for flagged streams.
+
+| Section flag | Byte offset in each vertex | Wire data |
+| :--- | :--- | :--- |
+| `MEX_SEC_F_VEXTRA_SWAY` (`1 << 6`) | `0` when present | Two `f32` values (8 B), in order; no wind semantic interpretation |
+| `MEX_SEC_F_VEXTRA_UV4_F32` (`1 << 7`) | `0` without sway, `8` with sway | Four `f32` `(u, v)` pairs, `uv1` through `uv4` (32 B) |
+| `MEX_SEC_F_VEXTRA_UV4_F16` (`1 << 8`) | `0` without sway, `8` with sway | Four IEEE-754 binary16 `(u, v)` pairs, `uv1` through `uv4` (16 B) |
+
+The two UV4 flags are mutually exclusive. The exact flagged `elem_stride` is `8` (sway only), `16` (F16 UV4 only), `24` (sway + F16 UV4), `32` (F32 UV4 only), or `40` (sway + F32 UV4). Flagged `byte_len == elem_count * elem_stride` exactly, including zero vertices; a flagged zero-count stream still declares its stride. For a section with **no** sway/UV4 flags, legacy data is opaque: do not infer sway, UVs, wind, or vertex color from its byte pattern or stride. A nonzero legacy stride must satisfy `byte_len == elem_count * elem_stride`; zero stride is permitted for legacy data (including opaque bytes), as in the original validator. The checked view reports that section as unsupported; it does not expose a channel pointer or decode it. Section absence is distinct from an unsupported present section and from malformed flagged streams. Generic flags such as `MEX_SEC_F_GPU_UPLOAD` do not identify a channel.
+
+Hydro API (`std/scene/mex.hydro`, `decode` region):
+
+- `mex_vextra_view(buf, len, out: *VextraView): i32` snapshots the header/directory and checks VPOS/header count parity, bounds, flags, and stride; it does **not** authenticate the file (call `mex_validate_mexb` for CRC32C/BLAKE3 and full validation). It returns `MEX_OK` for known flagged streams, `MEX_ERR_ABSENT` for a missing section, `MEX_ERR_UNSUPPORTED` for valid unflagged legacy data, and `MEX_ERR_INVAL` for malformed input. The view is cleared on failure; unsupported views retain only count/stride and the unsupported encoding; absent/malformed views have distinct `uv4_encoding` values.
+- `VextraView` contains `data: *const u8` (borrowed section base; null on absent/unsupported/malformed), `byte_len: u64`, `vertex_count: u32`, `stride: u32`, `sway_offset: u32`, `uv4_offset: u32`, and `uv4_encoding: u32`. `MEX_VEXTRA_OFFSET_NONE` (`0xFFFFFFFF`) marks absent channels. Encodings are `MEX_VEXTRA_UV4_NONE` (sway-only or section absent), `MEX_VEXTRA_UV4_F32`, `MEX_VEXTRA_UV4_F16`, `MEX_VEXTRA_UV4_UNSUPPORTED`, and `MEX_VEXTRA_UV4_MALFORMED`. The final `reserved` field is zero. The file must remain alive and unchanged while borrowing; the view may be passed to `mex_vextra_unpack*` without revalidating the file.
+- `mex_vextra_borrow_uv4(view): *const f32` returns the source pointer without copying **only** for UV-only F32 (`stride == 32`, offset `0`, no sway); it returns null for every other layout (including interleaved F32) and for invalid/unsupported/absent views. The returned pointer has no extra alignment guarantee beyond the file's alignment; treat it as a byte-backed borrowed view on unaligned input. It points to eight `f32` values per vertex, ordered `u1,v1,u2,v2,u3,v3,u4,v4`; a zero-count valid view may return a one-past pointer.
+- `mex_vextra_unpack_uv4(view, out, capacity): i32` and `mex_vextra_unpack_sway(view, out, capacity): i32` unpack to tightly packed caller-owned `f32` storage. UV4 writes eight floats per vertex (`u1,v1,...,u4,v4`); sway writes two floats per vertex. F16 converts IEEE-754 binary16 to binary32; F32 and sway preserve the source bits, including nonfinite representations. `capacity` is a count of **f32 elements**, not bytes; insufficient capacity returns `MEX_ERR_NOSPACE` before any write. A missing channel returns `MEX_ERR_ABSENT`; unsupported/malformed views retain their respective statuses.
+- `mex_vextra_unpack(view, sway_out, sway_capacity, uv4_out, uv4_capacity): i32` optionally unpacks both channels and preflights both before either write. Pass null and capacity zero to skip a channel; a requested absent channel returns `MEX_ERR_ABSENT`. All unpackers preserve vertex order and never reorder or reinterpret a channel.
 
 ---
 
@@ -178,7 +200,7 @@ When `MEX_MAT_F_LAYER_BLEND` (`1 << 12`) is set in `MexMaterialParams.material_f
 
 `std/scene/mex.asm` (compiled from `std/scene/mex.hydro`) and `std/scene/mex_filter.asm` (compiled from `std/scene/mex_filter.hydro`) expose three regions so callers only link the surface they use; importing a module emits 0 bytes until a region is emitted:
 
-- **`mex.decode`**: shared math, UTF-8, CRC32C, alignment, and section-stride validation helpers plus all read/validate exports (`mex_lattice_decode_pos`, `mex_unpack_qtangent32`, `mex_skel_read_ibm`, `mex_skel_read_name`, `mex_find_section`, `mex_validate_mexb`). Standalone `emit mex.decode` has **zero references** to any encoder/builder function.
+- **`mex.decode`**: shared math, UTF-8, CRC32C, alignment, and section-stride validation helpers plus all read/validate exports (`mex_lattice_decode_pos`, `mex_unpack_qtangent32`, `mex_skel_read_ibm`, `mex_skel_read_name`, `mex_find_section`, `mex_vextra_view`, `mex_vextra_borrow_uv4`, `mex_vextra_unpack{,_uv4,_sway}`, `mex_validate_mexb`). Standalone `emit mex.decode` has **zero references** to any encoder/builder function.
 - **`mex.encode`**: all encode/quantize/build exports and encoder-only helpers (`mex_lattice_encode_vpos`, `mex_pack_qtangent32`, `mex_quantize_skin2_bone`, `mex_quantize_skin4_compact`, `mex_quantize_skin4_wide`, `mex_skel_build_extended`, `mex_build_mexb`). Self-emits `emit_once decode` for shared helpers.
 - **`mex.text`**: backward-compatible union of `decode` and `encode` via `emit_once`, preserving all prior entry points.
 - **`mflt.decode`**: inverse filter exports and helpers (`ranges_overlap`, `transpose_decode`, `vpos_decode`, `mverts_u16_decode`, `mtris_u8_decode`, `mex_filter_decode`). Standalone `emit mflt.decode` has **zero references** to any encoder function.

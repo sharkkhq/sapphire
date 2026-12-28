@@ -4,6 +4,7 @@
 module_version 1, 0, 0
 
 import "std/mem.hydro" as smem
+import "std/math/f16.hydro" as half
 import "std/hash/crc32c.hydro" as crc32c
 import "std/crypto/blake3.hydro" as blake3
 import "std/scene/mex_mat.hydro" as mmat
@@ -18,6 +19,8 @@ export const MEX_ERR_RANGE:   i32 = -3
 export const MEX_ERR_SYNTAX:  i32 = -4
 export const MEX_ERR_LIMIT:   i32 = -5
 export const MEX_ERR_NOSPACE: i32 = -6
+export const MEX_ERR_ABSENT:  i32 = -7
+export const MEX_ERR_UNSUPPORTED: i32 = -8
 
 // ============================================================================
 // Container Magic, Version, Kinds & Flags
@@ -73,6 +76,14 @@ export const MEX_SEC_F_VEXTRA_SWAY:         u32 = 1 << 6
 export const MEX_SEC_F_VEXTRA_UV4_F32:      u32 = 1 << 7
 export const MEX_SEC_F_VEXTRA_UV4_F16:      u32 = 1 << 8
 export const MEX_SEC_F_KNOWN_MASK:          u32 = 0x000001FF
+
+// VEXTRA view encodings and absent channel offset (not a wire flag)
+export const MEX_VEXTRA_UV4_NONE: u32 = 0
+export const MEX_VEXTRA_UV4_F32: u32 = 1
+export const MEX_VEXTRA_UV4_F16: u32 = 2
+export const MEX_VEXTRA_UV4_UNSUPPORTED: u32 = 3
+export const MEX_VEXTRA_UV4_MALFORMED: u32 = 4
+export const MEX_VEXTRA_OFFSET_NONE: u32 = 0xFFFFFFFF
 
 // Meshlet flags (bits [23:16] of MexMeshletDesc.counts_flags_lod)
 export const MEX_MLT_F_CROSS_CHUNK_U32:   u32 = 1 << 0
@@ -414,6 +425,24 @@ export struct MexSkelExtInput
 end
 const assert(sizeof(MexSkelExtInput) == 40)
 
+// Borrowed VEXTRA: data points into the caller's file, never into this view.
+// Offsets are byte offsets from data; 0xFFFFFFFF means channel absent.
+export struct VextraView
+    data:          *const u8
+    byte_len:      u64
+    vertex_count:  u32
+    stride:        u32
+    sway_offset:   u32
+    uv4_offset:    u32
+    uv4_encoding:  u32
+    reserved:      u32
+end
+const assert(sizeof(VextraView) == 40)
+const assert(offsetof(VextraView, byte_len) == 8)
+const assert(offsetof(VextraView, vertex_count) == 16)
+const assert(offsetof(VextraView, sway_offset) == 24)
+const assert(offsetof(VextraView, uv4_encoding) == 32)
+
 export struct MexDecodedPos
     x:   f32
     y:   f32
@@ -457,6 +486,7 @@ const assert(sizeof(SeamCtx) == 40)
 // ============================================================================
 
 region decode
+	asm [=[	emit_once half.text]=]
 
 // Scalar bitcast / sqrt helpers
 
@@ -794,6 +824,18 @@ function check_zero_range(buf: *const u8, start: u64, end_off: u64): bool
     return true
 end
 
+// Sway is f32x2, then four UV pairs (u/v, in order). No flags means opaque legacy data.
+function vextra_known_stride(flags: u32): u32
+    if (flags & MEX_SEC_F_VEXTRA_UV4_F32) ~= 0 and (flags & MEX_SEC_F_VEXTRA_UV4_F16) ~= 0 then
+        return MEX_VEXTRA_OFFSET_NONE
+    end
+    local stride: u32 = 0
+    if (flags & MEX_SEC_F_VEXTRA_SWAY) ~= 0 then stride += 8 end
+    if (flags & MEX_SEC_F_VEXTRA_UV4_F32) ~= 0 then stride += 32 end
+    if (flags & MEX_SEC_F_VEXTRA_UV4_F16) ~= 0 then stride += 16 end
+    return stride
+end
+
 function validate_section_stride(kind: u32, flags: u32, hdr_flags: u32, elem_count: u32, elem_stride: u32, byte_len: u64): bool
     if (flags & MEX_SEC_F_SKEL_HAS_IBMS_NAMES) ~= 0 and kind ~= MEX_SEC_SKEL then
         return false
@@ -813,14 +855,8 @@ function validate_section_stride(kind: u32, flags: u32, hdr_flags: u32, elem_cou
     elseif kind == MEX_SEC_VATTR then
         req_stride = sizeof(MexVattr) as u32
     elseif kind == MEX_SEC_VEXTRA then
-        if (vextra_bits & MEX_SEC_F_VEXTRA_UV4_F32) ~= 0 and (vextra_bits & MEX_SEC_F_VEXTRA_UV4_F16) ~= 0 then
-            return false // mutually exclusive UV4 encodings
-        end
-        if vextra_bits ~= 0 then
-            if (vextra_bits & MEX_SEC_F_VEXTRA_SWAY) ~= 0 then req_stride += 8 end
-            if (vextra_bits & MEX_SEC_F_VEXTRA_UV4_F32) ~= 0 then req_stride += 32 end
-            if (vextra_bits & MEX_SEC_F_VEXTRA_UV4_F16) ~= 0 then req_stride += 16 end
-        end
+        req_stride = vextra_known_stride(vextra_bits)
+        if req_stride == MEX_VEXTRA_OFFSET_NONE then return false end
     elseif kind == MEX_SEC_VSKIN then
         if (hdr_flags & MEX_HDR_F_SKINNED) == 0 then return false end
         local skin_bits: u32 = flags & (MEX_SEC_F_SKIN_2BONE | MEX_SEC_F_SKIN_4COMPACT | MEX_SEC_F_SKIN_4WIDE)
@@ -870,6 +906,200 @@ function validate_section_stride(kind: u32, flags: u32, hdr_flags: u32, elem_cou
         return (elem_count as u64) * (elem_stride as u64) == byte_len
     end
     return true
+end
+
+// Checked borrowed VEXTRA view. The full validator additionally authenticates the file.
+function vextra_clear(out: *VextraView)
+    local _p: *u8 = smem.zero(out as *u8, sizeof(VextraView))
+    out.sway_offset = MEX_VEXTRA_OFFSET_NONE
+    out.uv4_offset = MEX_VEXTRA_OFFSET_NONE
+    out.uv4_encoding = MEX_VEXTRA_UV4_MALFORMED
+end
+
+export function mex_vextra_view(buf: *const u8, len: usize, out: *VextraView): i32
+    if out == (0 as *VextraView) then return MEX_ERR_INVAL end
+    vextra_clear(out)
+    if buf == (0 as *const u8) or len < sizeof(MexHeader) then return MEX_ERR_INVAL end
+    local hdr: MexHeader
+    local _p: *u8 = smem.copy((&hdr) as *u8, buf, sizeof(MexHeader))
+    if hdr.magic ~= MEX_MAGIC or hdr.version ~= MEX_VERSION or hdr.section_table_off ~= 128 or (hdr.section_count as u32) > MEX_MAX_SECTIONS then
+        return MEX_ERR_INVAL
+    end
+    if hdr.file_bytes ~= (len as u64) then return MEX_ERR_INVAL end
+    local table_end: u64 = 128 + (hdr.section_count as u64) * 32
+    if table_end > (len as u64) then return MEX_ERR_INVAL end
+    local found: bool = false
+    local found_vpos: bool = false
+    local vpos_count: u32 = 0
+    local d: MexSectionDesc
+    local prev_kind: u32 = 0
+    local i: u32 = 0
+    while i < (hdr.section_count as u32) do
+        local sec: MexSectionDesc
+        _p = smem.copy((&sec) as *u8, ((buf as usize) + 128 + (i as usize) * sizeof(MexSectionDesc)) as *const u8, sizeof(MexSectionDesc))
+        if sec.kind == 0 or sec.kind > MEX_SEC_MAX_KIND or sec.kind <= prev_kind then return MEX_ERR_INVAL end
+        if sec.kind == MEX_SEC_VEXTRA then
+            _p = smem.copy((&d) as *u8, (&sec) as *const u8, sizeof(MexSectionDesc))
+            found = true
+        elseif sec.kind == MEX_SEC_VPOS then
+            found_vpos = true
+            vpos_count = sec.elem_count
+        end
+        prev_kind = sec.kind
+        i += 1
+    end
+    if not found then
+        out.uv4_encoding = MEX_VEXTRA_UV4_NONE
+        return MEX_ERR_ABSENT
+    end
+    if not found_vpos or d.elem_count ~= vpos_count or d.elem_count ~= hdr.vertex_count then return MEX_ERR_INVAL end
+    if (d.flags & (~MEX_SEC_F_KNOWN_MASK)) ~= 0 then return MEX_ERR_INVAL end
+    if d.byte_len > (len as u64) or d.byte_off > ((len as u64) - d.byte_len) then return MEX_ERR_INVAL end
+    if d.byte_off < table_end or (d.byte_off & 15) ~= 0 then return MEX_ERR_INVAL end
+    if not validate_section_stride(d.kind, d.flags, hdr.flags, d.elem_count, d.elem_stride, d.byte_len) then return MEX_ERR_INVAL end
+    local stride: u32 = vextra_known_stride(d.flags)
+    if stride == 0 then
+        out.vertex_count = d.elem_count
+        out.stride = d.elem_stride
+        out.uv4_encoding = MEX_VEXTRA_UV4_UNSUPPORTED
+        return MEX_ERR_UNSUPPORTED
+    end
+    out.data = ((buf as usize) + (d.byte_off as usize)) as *const u8
+    out.byte_len = d.byte_len
+    out.vertex_count = d.elem_count
+    out.stride = d.elem_stride
+    out.uv4_encoding = MEX_VEXTRA_UV4_NONE
+    if (d.flags & MEX_SEC_F_VEXTRA_SWAY) ~= 0 then out.sway_offset = 0 end
+    if (d.flags & MEX_SEC_F_VEXTRA_UV4_F32) ~= 0 then
+        out.uv4_offset = 0
+        if out.sway_offset == 0 then out.uv4_offset = 8 end
+        out.uv4_encoding = MEX_VEXTRA_UV4_F32
+    elseif (d.flags & MEX_SEC_F_VEXTRA_UV4_F16) ~= 0 then
+        out.uv4_offset = 0
+        if out.sway_offset == 0 then out.uv4_offset = 8 end
+        out.uv4_encoding = MEX_VEXTRA_UV4_F16
+    end
+    return MEX_OK
+end
+
+// Only UV-only F32 is contiguous; interleaved F32 and F16 must be unpacked.
+export function mex_vextra_borrow_uv4(view: *const VextraView): *const f32
+    if view == (0 as *const VextraView) then return 0 as *const f32 end
+    if view.uv4_encoding ~= MEX_VEXTRA_UV4_F32 or view.uv4_offset ~= 0 or view.stride ~= 32 or view.sway_offset ~= MEX_VEXTRA_OFFSET_NONE then
+        return 0 as *const f32
+    end
+    if view.data == (0 as *const u8) or view.byte_len ~= (view.vertex_count as u64) * 32 then return 0 as *const f32 end
+    return view.data as *const f32
+end
+
+function vextra_view_valid(view: *const VextraView): bool
+    if view == (0 as *const VextraView) or view.data == (0 as *const u8) then return false end
+    local stride: u32 = 0
+    local uv_off: u32 = MEX_VEXTRA_OFFSET_NONE
+    if view.sway_offset == 0 then
+        stride = 8
+    elseif view.sway_offset ~= MEX_VEXTRA_OFFSET_NONE then
+        return false
+    end
+    if view.uv4_encoding == MEX_VEXTRA_UV4_F32 then
+        uv_off = stride
+        stride += 32
+    elseif view.uv4_encoding == MEX_VEXTRA_UV4_F16 then
+        uv_off = stride
+        stride += 16
+    elseif view.uv4_encoding ~= MEX_VEXTRA_UV4_NONE then
+        return false
+    end
+    if stride == 0 or stride ~= view.stride or uv_off ~= view.uv4_offset or view.byte_len ~= (view.vertex_count as u64) * (stride as u64) then return false end
+    return true
+end
+
+function vextra_status(view: *const VextraView): i32
+    if view == (0 as *const VextraView) then return MEX_ERR_INVAL end
+    if view.data == (0 as *const u8) then
+        if view.uv4_encoding == MEX_VEXTRA_UV4_UNSUPPORTED then return MEX_ERR_UNSUPPORTED end
+        if view.uv4_encoding == MEX_VEXTRA_UV4_NONE and view.sway_offset == MEX_VEXTRA_OFFSET_NONE and view.uv4_offset == MEX_VEXTRA_OFFSET_NONE and view.stride == 0 then return MEX_ERR_ABSENT end
+        return MEX_ERR_INVAL
+    end
+    if not vextra_view_valid(view) then return MEX_ERR_INVAL end
+    return MEX_OK
+end
+
+function vextra_capacity(view: *const VextraView, sway: bool, out: *f32, capacity: usize): i32
+    local rc: i32 = vextra_status(view)
+    if rc ~= MEX_OK then return rc end
+    local channels: u32 = 8
+    if sway then
+        if view.sway_offset == MEX_VEXTRA_OFFSET_NONE then return MEX_ERR_ABSENT end
+        channels = 2
+    elseif view.uv4_encoding == MEX_VEXTRA_UV4_NONE then
+        return MEX_ERR_ABSENT
+    end
+    if (view.vertex_count as u64) * (channels as u64) > (capacity as u64) then return MEX_ERR_NOSPACE end
+    if out == (0 as *f32) and view.vertex_count > 0 then return MEX_ERR_INVAL end
+    return MEX_OK
+end
+
+function vextra_unpack_channel(view: *const VextraView, sway: bool, out: *f32)
+    local i: u32 = 0
+    local channels: u32 = 8
+    local off: u32 = view.uv4_offset
+    if sway then
+        channels = 2
+        off = view.sway_offset
+    end
+    local _p: *u8 = 0 as *u8
+    while i < view.vertex_count do
+        local src: *const u8 = ((view.data as usize) + (i as usize) * (view.stride as usize) + (off as usize)) as *const u8
+        local dst: *u8 = ((out as usize) + (i as usize) * (channels as usize) * 4) as *u8
+        if sway or view.uv4_encoding == MEX_VEXTRA_UV4_F32 then
+            _p = smem.copy(dst, src, (channels as usize) * 4)
+        else
+            local j: u32 = 0
+            while j < 8 do
+                local h: u16 = (src[(j as usize) * 2] as u16) | ((src[(j as usize) * 2 + 1] as u16) << 8)
+                local bits: u32 = half.f16_to_f32_bits(h)
+                _p = smem.copy(((dst as usize) + (j as usize) * 4) as *u8, (&bits) as *const u8, 4)
+                j += 1
+            end
+        end
+        i += 1
+    end
+end
+
+// Capacities are f32 elements; no output is written on any preflight failure.
+export function mex_vextra_unpack_uv4(view: *const VextraView, out: *f32, capacity: usize): i32
+    local rc: i32 = vextra_capacity(view, false, out, capacity)
+    if rc ~= MEX_OK then return rc end
+    vextra_unpack_channel(view, false, out)
+    return MEX_OK
+end
+
+export function mex_vextra_unpack_sway(view: *const VextraView, out: *f32, capacity: usize): i32
+    local rc: i32 = vextra_capacity(view, true, out, capacity)
+    if rc ~= MEX_OK then return rc end
+    vextra_unpack_channel(view, true, out)
+    return MEX_OK
+end
+
+// Both optional outputs are preflighted before either is written. A null output
+// with zero capacity skips that channel; a present channel with no output is allowed.
+export function mex_vextra_unpack(view: *const VextraView, sway_out: *f32, sway_capacity: usize, uv4_out: *f32, uv4_capacity: usize): i32
+    local status: i32 = vextra_status(view)
+    if status ~= MEX_OK then return status end
+    local do_sway: bool = sway_out ~= (0 as *f32) or sway_capacity ~= 0
+    local do_uv4: bool = uv4_out ~= (0 as *f32) or uv4_capacity ~= 0
+    if do_sway then
+        local rc: i32 = vextra_capacity(view, true, sway_out, sway_capacity)
+        if rc ~= MEX_OK then return rc end
+    end
+    if do_uv4 then
+        local rc: i32 = vextra_capacity(view, false, uv4_out, uv4_capacity)
+        if rc ~= MEX_OK then return rc end
+    end
+    if do_sway then vextra_unpack_channel(view, true, sway_out) end
+    if do_uv4 then vextra_unpack_channel(view, false, uv4_out) end
+    return MEX_OK
 end
 
 // Section Lookup & O(V log M + M) Seam-Twin / Morph Validator
