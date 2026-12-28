@@ -14,6 +14,9 @@ These are measurements, **not a release pass**. Each JSON file is named after th
 | [1e9b5fb9](1e9b5fb9.json) integrated candidate | 11.631 | 2.356 | 2.688 | 0.042 | 90.216 | 470.312 |
 | [c014a34b](c014a34b.json) GLYF cleanup | 12.362 | 2.839 | 3.376 | 0.043 | 89.473 | 466.154 |
 | [648050dc](648050dc.json) AVX2 cache hashing | 3.253 | 2.163 | 3.054 | 0.042 | 90.282 | 471.843 |
+| [7c5db156](7c5db156.json) deferred import digests, names and layout | 3.438 | 2.180 | 3.082 | 0.041 | 69.945 | 420.692 |
+
+[Cold profile follow-up](cold-profile.md#follow-up-at-7c5db156): the embedded semantic-only frontend no longer computes unused import digests. Both cold workloads improved, but remain above their advisory goals.
 
 `648050dc` uses the existing BLAKE3 AVX2 implementation for cache inputs of at least 8 KiB on `sysv_x64` when the CPU and OS support it. Other inputs keep the scalar path. The warm GLYF median fell 74% from `c014a34b`; both clean builds remain above goal. The native bootstrap, QEMU AArch64 seed, previous compiler and solver-disabled rebuild produced the same Linux x86-64 compiler. The six-ABI corpus passed; full release qualification has not been repeated for this revision.
 

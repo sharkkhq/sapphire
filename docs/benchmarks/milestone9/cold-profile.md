@@ -15,7 +15,17 @@
 
 `tools/bench_milestone5.py` removes the previous image, times startup through output and cache-report writing, then runs each image outside timing. All 60 cold samples reported disabled caches, zero image hits and zero function reuse. RSS includes pre-exec launcher pages. Medians are independent; do not sum them. Separate profiling runs below omit `--cache-report`.
 
-## Where CPU time goes
+## Follow-up at `7c5db156`
+
+[30-run report](7c5db156.json) and [separate cycle sample](7c5db156-profile.json), same host and harness. Relative to `1597fa5c`, clean GLYF fell from 89.845 to **69.945 ms** (22.1%, p95 70.789 ms) and self-build from 478.498 to **420.692 ms** (12.1%, p95 424.326 ms). These are combined changes, not isolated speedups. Both cold workloads still miss their advisory goals. The GLYF image retained its original SHA-256; the new compiler reached a byte-identical fixed point.
+
+- **Imports:** `tools/hydro/interop.asm` retains the exact input slice in each pending digest record. `tools/hydro/frontend.asm` skips settlement only for embedded semantic-only requests. Other callers settle before returning to provenance or graph consumers. No path-based equivalence, dependency suppression or persistent cache is involved. Neither new sample contained a mapped hashing hit; this does not prove zero hashing everywhere.
+- **Names:** `src/lexer.asm` uses a reversible 32-bit key plus length for identifiers up to four bytes. Longer keys still require exact comparison. `src/core.asm` and `src/core_abi.asm` mask the final word at the first NUL instead of rereading its bytes. The page-edge path builds the same zero-padded word without crossing an unmapped boundary. For self-build, two five-run `perf stat` rounds per compiler on the same sources measured 4.955 billion user instructions before the tail change and 4.941 billion after.
+- **Layout:** `src/core_emit.asm` reuses fixed data sizes after pass zero and addresses label records directly. It still revisits labels, alignment and branch reachability until convergence. The retry optimization does not eliminate passes.
+
+Parsing and symbols now account for 994/2,428 mapped GLYF samples and 6,778/18,607 self-build samples. `hlex.tokenize` leads GLYF (245); `core_emit.assemble_file` leads self-build (1,305). The larger parsing share is not evidence of a slowdown: the denominator shrank. Reproduce with the benchmark and profile commands below on `7c5db156`; the GDB addresses remain specific to `1597fa5c`.
+
+## Where CPU time goes at `1597fa5c`
 
 Median compiler-thread CPU ms across five GDB runs. These are **intervals between events**, not exclusive function times. The first includes recursive imports, parsing, Hydro work and link-plan completion. The second includes portable checks, scratch release and statement preparation. The last stops at entry to `sys.write_file`; startup, final write and teardown are outside the span. Debug traps perturb measurements; tiny intervals are not precise optimization estimates.
 
