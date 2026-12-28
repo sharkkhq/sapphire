@@ -20,6 +20,7 @@ Inherits root `AGENTS.md`. Applies to `tools/hydro/` compiler development and al
 - **Paged tables:** `State.nodes`, `State.types`, and `State.syms` are 2-level paged directories — never index them as flat arrays.
 - **Clobber & peephole safety:** Propagate `SFLG_WIDE_CLOBBERS` and `NFLG_USES_FP` transitively (`extern "c"`, wide `.asm` contracts, `popcnt*`, wide `asm portable`). In `emit.asm` peepholes on `sysv_x64`, guard `rdx` (`div`/`mod`) and `rcx` (variable shifts).
 - **Pruning:** Do not pass `--prune` on `hydro.asm` unless `spine.asm` header labels are explicitly rooted.
+- **Interface reuse (embedded hosts):** One cache State per host compilation (`interop_iface.asm`, released by `interop.reset_interface_cache`) loads each imported module once; workspaces copy it as their table prefix and `iface_reach` must reproduce exactly what a fresh first load would bind. New persistent import-side tables or Sym owner fields must be handled in `_iface_adopt`/`iface_reach`; prove parity with `SAPPHIRE_NO_HYDRO_IFACE=1` builds (`tests/test_hydro_iface_reuse.sh`).
 - **Determinism:** `hydro_x64` and `hydro_a64` must emit byte-identical `.asm` (with `--reproducible`, `@hydro-tool` provenance uses a canonical digest; without it, only the `// @hydro-tool ` hash line differs). Never emit host paths, timestamps, or pointers.
 
 ## Build & Verification

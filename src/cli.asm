@@ -955,6 +955,37 @@ capture_solver_env:
 				a0 += 8
 				goto .cse_next
 			end
+			goto .cse_try11
+		end
+		a2:32 = mem8[a1]
+		if t1:32 ~= a2:32 then
+			goto .cse_try11
+		end
+		t0 += 1
+		a1 += 1
+		goto .cse_k9
+
+		.cse_try11:
+		a1 = mem64[a0]
+		addr.near @t0, no_hydro_iface_env_key
+		.cse_k11:
+		t1:32 = mem8[t0]
+		if t1:32 == 0 then
+			a2:32 = mem8[a1]
+			if a2:32 == '=' then
+				a1 += 1
+				a2:32 = mem8[a1]
+				if a2:32 == '1' then
+					a2:32 = mem8[a1 + 1]
+					if a2:32 == 0 then
+						t1 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t1 |= sapphire.CACHEF_NO_HYDRO_IFACE
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t1
+					end
+				end
+				a0 += 8
+				goto .cse_next
+			end
 			goto .cse_try10
 		end
 		a2:32 = mem8[a1]
@@ -963,7 +994,7 @@ capture_solver_env:
 		end
 		t0 += 1
 		a1 += 1
-		goto .cse_k9
+		goto .cse_k11
 
 		.cse_try10:
 		a1 = mem64[a0]
@@ -1005,6 +1036,7 @@ cross_check_env_key: byte "SAPPHIRE_CROSS_CHECK", 0
 solver_budget_env_key: byte "SAPPHIRE_SOLVER_BUDGET", 0
 no_image_cache_env_key: byte "SAPPHIRE_NO_IMAGE_CACHE", 0
 cache_report_env_key: byte "SAPPHIRE_CACHE_REPORT", 0
+no_hydro_iface_env_key: byte "SAPPHIRE_NO_HYDRO_IFACE", 0
 
 align 4
 // _parse_pos_u64_strict(arg0=cstr) -> ret0=val(>0), ret1=ok(1/0)

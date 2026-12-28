@@ -62,13 +62,35 @@ struct ModCacheEntry, layout=c
 	path_ptr:   u64     // +0   normalized resolved path (NUL-terminated)
 	path_len:   u64     // +8   byte length of path_ptr
 	mod_sym:    u64     // +16  canonical SYMK_MODULE Sym ID
-	in_prog:    u64     // +24  1 while loading (cycle guard), 0 when ready
+	in_prog:    u64     // +24  1 while loading (cycle guard), 0 when ready, IFACE_PENDING when adopted but not yet reached
 	packed_ver: u64     // +32  (1<<48)|(maj<<32)|(min<<16)|pat, or 0 if unversioned
 	kind:       u64     // +40  MOD_KIND_ASM (0) or MOD_KIND_HYDRO (1)
 	hash_ptr:   u64     // +48  SourceDigest* (BLAKE3-256 of raw bytes once settled), 0 for shadow probes
 	target_abi: u64     // +56  ABI mode this cache entry was loaded under (0 = ABI_PORTABLE)
 end
 assert ModCacheEntry.SIZE == 64
+
+// ---- Per-compilation module interface cache (embedded hosts only) ----
+// The cache is a dedicated State whose tables hold only imported module interfaces.
+// A workspace adopts a copy as the prefix of its own tables; its entries stay
+// IFACE_PENDING until the workspace's own import order first reaches them.
+IFACE_PENDING = 2
+
+struct IfaceMeta, layout=c
+	sym_lo:  u64    // first Sym ID allocated while this module was loaded
+	sym_hi:  u64    // Sym count when its load completed
+	edges:   u64    // IfaceEdge* in load order
+	tail:    u64
+end
+assert IfaceMeta.SIZE == 32
+
+struct IfaceEdge, layout=c
+	next:    u64
+	alias:   u64    // importer-side SYMK_MODULE Sym ID bound to the child
+	child:   u64    // 0-based mod_cache index
+	_pad:    u64
+end
+assert IfaceEdge.SIZE == 32
 
 struct ProvEntry, layout=c
 	path_ptr:   u64     // +0   canonical logical path pointer
@@ -267,6 +289,15 @@ struct State, layout=c
     last_err_file:        u64   // exact source file of first diagnostic (including imports)
     fatal_err:            u64   // 1 on non-exiting OOM / overflow in embedded mode
     diag_suppressed:      u64   // 1 to suppress raw stderr writes (host captures last_err_*)
+    // ---- Per-compilation module interface cache ----
+    iface_image:          u64   // host-owned cache State (0 = no reuse)
+    iface_building:       u64   // 1 when this State is the cache itself
+    iface_disabled:       u64   // cache: 1 after any diagnostic while loading (never reused again)
+    iface_cur_idx:        u64   // cache: 1-based mod_cache index being loaded (0 = top level)
+    iface_meta:           u64   // cache: IfaceMeta[] parallel to mod_cache (read-only once loaded)
+    iface_meta_cap:       u64
+    iface_adopted:        u64   // workspace: tables were seeded from the cache
+    iface_cfg_set:        u64   // cache: target and resolution settings are fixed for its lifetime
 end
 
 // ---- In-Process Frontend Request / Result (caller-owned) ----

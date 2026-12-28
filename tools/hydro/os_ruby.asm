@@ -903,3 +903,28 @@ hash_blake3:
 		tail_invoke blake3.hash
 	end
 end
+
+// The standalone compiler has no host compilation spanning several workspaces.
+contract iface_fill_in
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers flags
+	stack_net 0
+end
+contract reset_interface_cache
+	clobbers flags
+	stack_net 0
+end
+align 4
+iface_fill_in:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
+
+align 4
+reset_interface_cache:
+	do
+		ret
+	end

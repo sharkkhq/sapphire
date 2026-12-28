@@ -29,6 +29,46 @@ contract workspace_destroy
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
+contract _workspace_new
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract reset_interface_cache
+	inputs state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+if_abi sysv_x64
+	contract iface_fill_in
+		inputs abi.arg0, abi.arg1, abi.arg2, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+	contract _iface_fill_cb
+		callback
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract iface_fill_in
+		inputs abi.arg0, abi.arg1, abi.arg2, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+	contract _iface_fill_cb
+		callback
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+end
 if_abi sysv_x64
 	contract mmap_anon
 		inputs state
@@ -128,8 +168,84 @@ end
 SLAB_HEADER = 32
 SLAB_PAGE = 0x4000
 
+// workspace_init(host: arg0) -> workspace: ret0. Every workspace of one host
+// compilation shares the host's module interface cache, created on first use.
 align 4
 workspace_init:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		let host @ abi.s0, workspace @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			host = a0
+			invoke _workspace_new
+			workspace = r0
+			t0 = mem64[host + sapphire.ST_CACHE_FLAGS]
+			t0 &= sapphire.CACHEF_NO_HYDRO_IFACE
+			if t0 ~= 0 then
+				goto .done
+			end
+			if workspace ~= 0 then
+				r0 = mem64[host + sapphire.ST_HYDRO_IFACE]
+				if r0 == 0 then
+					a0 = host
+					invoke _workspace_new
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[r0 + defs.State.iface_building] = t0
+						mem64[host + sapphire.ST_HYDRO_IFACE] = r0
+					end
+				end
+				mem64[workspace + defs.State.iface_image] = r0
+			end
+		.done:
+			r0 = workspace
+		end
+		ret
+	end
+
+// reset_interface_cache() — host State pinned; no workspace of the compilation may be live.
+align 4
+reset_interface_cache:
+	do
+		let a0 @ abi.arg0, t0 @ abi.t0
+		frame save abi.lr, align 16
+			a0 = mem64[state + sapphire.ST_HYDRO_IFACE]
+			if a0 ~= 0 then
+				t0 = 0
+				mem64[state + sapphire.ST_HYDRO_IFACE] = t0
+				invoke workspace_destroy
+			end
+		end
+		ret
+	end
+
+// iface_fill_in(cache: arg0, workspace: arg1, fill: arg2) -> usable: ret0
+// Runs fill(workspace) (interop.iface_fill) with state = cache.
+align 4
+iface_fill_in:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		frame save abi.lr, locals(saved: u64), align 16
+			if_arch aarch64
+				str x28, [sp, frame.saved]
+				mov x28, @a0 // advise:ignore pin-clobber
+			elseif_arch x86
+				mov [rsp + frame.saved], r15
+				mov r15, @a0 // advise:ignore pin-clobber
+			end
+			a0 := a1
+			invoke_ind @a2 // advise:contract _iface_fill_cb
+			if_arch aarch64
+				ldr x28, [sp, frame.saved] // advise:ignore pin-clobber
+			elseif_arch x86
+				mov r15, [rsp + frame.saved] // advise:ignore pin-clobber
+			end
+		end
+		ret
+	end
+
+align 4
+_workspace_new:
 	do
 		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let host @ abi.s0, base @ abi.s1

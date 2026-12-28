@@ -87,6 +87,21 @@ compile_module:
 				goto .ok
 			end
 
+			// Embedded semantic-only compiles reuse imported interfaces for the host's compilation.
+			t0 = mem64[state + defs.State.iface_image]
+			if t0 ~= 0 then
+				t0 = mem64[req + defs.HydroCompileReq.stop_after_sema]
+				if t0 ~= 0 then
+					if mode == defs.CMD_COMPILE then
+						invoke interop_iface.iface_prepare
+						t0 = mem64[state + defs.State.err_cnt]
+						if t0 ~= 0 then
+							goto .fail
+						end
+					end
+				end
+			end
+
 			// Stage 2: Parse
 			invoke parser.module
 			root = r0

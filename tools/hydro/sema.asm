@@ -14296,7 +14296,11 @@ check:
             end
             invoke parser.node_ptr
             s_head:32 = mem32[r0 + defs.AstNode.a]
-            invoke init_types
+            // An adopted interface cache already initialized and extended the type table.
+            t0 = mem64[state + defs.State.iface_adopted]
+            if t0 == 0 then
+                invoke init_types
+            end
 
             a0 := s_head
             invoke collect_types

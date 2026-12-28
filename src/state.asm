@@ -606,8 +606,9 @@ struct State
 	frag_cap_cap:      u64
 	par_fn_workers:    u64
 	cache_report_path: u64
+	hydro_iface:       u64   // Hydro module interface cache of this compilation (interop.reset_interface_cache)
 end
-assert State.SIZE == 2208
+assert State.SIZE == 2216
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -1090,6 +1091,7 @@ ST_GEN_ASM_BYTES     = State.gen_asm_bytes
 ST_GEN_PARSE_ENTRIES = State.gen_parse_entries
 ST_HANDWRITTEN_PARSE_ENTRIES = State.handwritten_parse_entries
 ST_DIRECT_HYDRO_MODS = State.direct_hydro_mods
+ST_HYDRO_IFACE = State.hydro_iface
 ST_CUR_SRC_ORIGIN    = State.cur_src_origin
 ST_LOWER_STATS_FLAGS = State.lower_stats_flags
 ST_IR_PLANS          = State.ir_plans
@@ -1134,6 +1136,7 @@ CACHEF_EXPLAIN          = 4
 CACHEF_SCHED_REVERSE    = 8
 CACHEF_NO_IMG_CACHE     = 16
 CACHEF_REPORT           = 32
+CACHEF_NO_HYDRO_IFACE   = 64     // SAPPHIRE_NO_HYDRO_IFACE=1: load Hydro imports per workspace (differential checks)
 
 // Optimizer stream facts (ST_OPT_FACTS)
 OPTF_HAS_SUGAR     = 1

@@ -9840,7 +9840,7 @@ load_hydro_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_buf @ abi.s0, s_len @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_ent @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_ht_cap: u64, sv_ht_cnt: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sv_pin: u64, sv_reexp: u64, sub_head: u64, cidx: u64, sub_ver: u64, hptr: u64, sv_scnt: u64, buckets: u64[IMPORT_BUCKETS_INIT], scopes: u64[IMPORT_SCOPES_INIT]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_ht_cap: u64, sv_ht_cnt: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sv_pin: u64, sv_reexp: u64, sub_head: u64, cidx: u64, sub_ver: u64, hptr: u64, sv_scnt: u64, iface_prev: u64, buckets: u64[IMPORT_BUCKETS_INIT], scopes: u64[IMPORT_SCOPES_INIT]), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
@@ -9886,6 +9886,13 @@ load_hydro_import:
 			invoke lookup_mod_cache
 			if r0 ~= 0 then
 				t1 = mem64[r0 + 24]
+				if t1 == defs.IFACE_PENDING then
+					a0 := r0
+					a1 := s_mod
+					invoke interop_iface.iface_reach
+					r0 = 1
+					goto .ret
+				end
 				if t1 ~= 0 then
 					a0 := s_line
 					a1 = mem64[stack + frame.rpath]
@@ -9895,16 +9902,22 @@ load_hydro_import:
 					goto .ret
 				end
 				// Cache hit: clone Sym headers with shared canonical TypeDesc IDs
+				mem64[stack + frame.hptr] = r0
 				a0 = mem64[r0 + 16]
 				a1 := s_mod
+				a2 = 0
 				t0 = mem64[state + defs.State.import_depth]
 				if t0 == 0 then
-					a2 = 1
-				else
-					a2 = 0
+					t0 = mem64[state + defs.State.iface_building]
+					if t0 == 0 then
+						a2 = 1
+					end
 				end
 				a3 := s_line
 				invoke clone_cached_members
+				a0 = mem64[stack + frame.hptr]
+				a1 := s_mod
+				invoke interop_iface.iface_edge
 				r0 = 1
 				goto .ret
 			end
@@ -9994,6 +10007,9 @@ load_hydro_import:
 			mem64[state + defs.State.mod_cache_cnt] = t1
 			mem64[stack + frame.cidx] = t1
 			invoke mod_ht_insert
+			a0 = mem64[stack + frame.cidx]
+			invoke interop_iface.iface_begin
+			mem64[stack + frame.iface_prev] = r0
 
 			// Save importer frontend/scope state
 			t0 = mem64[state + defs.State.src_path]
@@ -10369,6 +10385,10 @@ load_hydro_import:
 			mem64[state + defs.State.pin_head] = t0
 			t0 = mem64[stack + frame.sv_reexp]
 			mem64[state + defs.State.reexp_seq] = t0
+			a0 = mem64[stack + frame.cidx]
+			a1 = mem64[stack + frame.iface_prev]
+			a2 := s_mod
+			invoke interop_iface.iface_end
 			r0 = 1
 		.ret:
 		end
@@ -10986,7 +11006,7 @@ load_asm_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_lstart @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64, hptr: u64, alias_head: u64, hidx: u64, has_prov: u64, scan_out: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64, hptr: u64, alias_head: u64, hidx: u64, has_prov: u64, iface_prev: u64, scan_out: u8[64]), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
@@ -11011,6 +11031,13 @@ load_asm_import:
 			invoke lookup_mod_cache
 			if r0 ~= 0 then
 				t1 = mem64[r0 + 24]
+				if t1 == defs.IFACE_PENDING then
+					a0 := r0
+					a1 := s_mod
+					invoke interop_iface.iface_reach
+					r0 = 1
+					goto .ret
+				end
 				if t1 ~= 0 then
 					// Already in progress (cyclic .asm import): skip re-scanning
 					r0 = 1
@@ -11040,14 +11067,17 @@ load_asm_import:
 					end
 				end
 				// Cache hit: clone canonical Sym headers & share TypeDesc IDs (diamond identity!)
+				mem64[stack + frame.hptr] = r0
 				a0 = mem64[r0 + 16]
 				mem64[stack + frame.cached_mod] = a0
 				a1 := s_mod
+				a2 = 0
 				t0 = mem64[state + defs.State.import_depth]
 				if t0 == 0 then
-					a2 = 1
-				else
-					a2 = 0
+					t0 = mem64[state + defs.State.iface_building]
+					if t0 == 0 then
+						a2 = 1
+					end
 				end
 				a3 := s_line
 				invoke clone_cached_members
@@ -11058,6 +11088,9 @@ load_asm_import:
 				a0 := s_mod
 				invoke sema.sym_ptr
 				mem64[r0 + defs.Sym.aux] = a1
+				a0 = mem64[stack + frame.hptr]
+				a1 := s_mod
+				invoke interop_iface.iface_edge
 				r0 = 1
 				goto .ret
 			end
@@ -11154,6 +11187,9 @@ load_asm_import:
 			mem64[state + defs.State.mod_cache_cnt] = t1
 			mem64[stack + frame.cidx] = t1
 			invoke mod_ht_insert
+			a0 = mem64[stack + frame.cidx]
+			invoke interop_iface.iface_begin
+			mem64[stack + frame.iface_prev] = r0
 
 			// Save importer src_path & enter .asm file's directory context
 			t0 = mem64[state + defs.State.src_path]
@@ -11255,6 +11291,10 @@ load_asm_import:
 			mem64[state + defs.State.import_depth] = t0
 			t0 = mem64[stack + frame.sv_spath]
 			mem64[state + defs.State.src_path] = t0
+			a0 = mem64[stack + frame.cidx]
+			a1 = mem64[stack + frame.iface_prev]
+			a2 := s_mod
+			invoke interop_iface.iface_end
 			r0 = 1
 		.ret:
 		end
@@ -11807,5 +11847,20 @@ _diag_missing_asm_or_open:
 		ret
 	end
 
+contract reset_interface_cache
+	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+// reset_interface_cache() — releases the per-compilation module interface cache
+// (interop_iface.asm). Call with the host State pinned at a compilation boundary,
+// when no Hydro workspace of that compilation is still live. No-op standalone.
+align 4
+reset_interface_cache:
+	do
+		tail_invoke hsys.reset_interface_cache
+	end
+
 include once "interop_pkg.asm"
 include once "interop_reexp.asm"
+include once "interop_iface.asm"

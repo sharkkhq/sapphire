@@ -526,6 +526,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-api-hydro", "bash tests/test_api_hydro.sh", 2.0),
         Suite("test-std-arena", "bash tests/test_std_arena.sh", 3.0),
         Suite("test-milestone2-direct-lower", "bash tests/test_milestone2_direct_lower.sh", 10.0),
+        Suite("test-hydro-iface-reuse", "bash tests/test_hydro_iface_reuse.sh", 1.0),
         Suite("test-milestone3-ir-alloc", "bash tests/test_milestone3_ir_alloc.sh", 8.0),
         Suite("test-milestone3-lang", "bash tests/hydro/test_milestone3_lang.sh", 6.0),
         Suite("test-milestone4-hydro-verify", "bash tests/test_milestone4_hydro_verify.sh", 6.0),
