@@ -279,25 +279,50 @@ export function alloc_order_pick(avail_mask: u64): i64
 	return ctz64(avail_mask) as i64
 end
 
-// Scan assigned homes once for both pools, including FP/VEC aliases.
-export function pick_register(func: *const ir.IrFunc, id: u64, preferred: u64, fallback: u64): i64
+// Scratch: count, one active id per value, then suffix minima of interval starts.
+// Value order is deterministic but not necessarily instruction order. Do not
+// retire fixed homes until all starts (including entry parameters) are final.
+export function prepare_scan(func: *const ir.IrFunc, scan: *u32)
+	local values = func.vals as *const ir.IrVal
+	local count = func.val_len as u64
+	local earliest: u32 = 0xffffffff
+	local i = count
+	while i ~= 0 do
+		i = i - 1
+		earliest = interval_extend_start(earliest, values[i].first_use as u32)
+		scan[count + i + 1] = earliest
+	end
+end
+
+export function pick_register(func: *const ir.IrFunc, id: u64, preferred: u64, fallback: u64, scan: *u32): i64
 	local values = func.vals as *const ir.IrVal
 	local value = &values[id]
 	local available = preferred | fallback
-	local index: u64 = 0
-	while (index < func.val_len as u64) and (available ~= 0) do
-		local other = &values[index]
-		if (index ~= id) and (other.home_reg >= 0) then
+	local earliest = scan[id + (func.val_len as u64) + 1]
+	local count = scan[0] as u64
+	local index: u64 = 1
+	while index <= count do
+		local other = &values[scan[index]]
+		// Point intervals also conflict at the right endpoint.
+		if (other.last_use as u32) < earliest then
+			scan[index] = scan[count]
+			count = count - 1
+		else
 			local bit = (1 as u64) << (other.home_reg as u64)
 			if ((available & bit) ~= 0) and (reg_classes_conflict(value.reg_class as u64, other.reg_class as u64) ~= 0) then
 				if intervals_overlap(value.first_use, value.last_use, other.first_use, other.last_use) ~= 0 then
 					available = available & (~bit)
 				end
 			end
+			index = index + 1
 		end
-		index = index + 1
 	end
-	if (available & preferred) ~= 0 then return alloc_order_pick(available & preferred) end
+	if (available & preferred) ~= 0 then available = available & preferred end
+	if (available ~= 0) and (value.first_use >= 0) then
+		count = count + 1
+		scan[count] = id as u32
+	end
+	scan[0] = count as u32
 	return alloc_order_pick(available)
 end
 

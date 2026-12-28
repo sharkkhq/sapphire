@@ -1147,6 +1147,15 @@ allocate_func:
 				invoke regalloc_policy.touch
 				index += 1
 			end
+			// Zeroed suffix minima keep every fixed home active during preassignment.
+			a0 = mem64[stack + frame.nvals]
+			a0 <<= 3
+			a0 += 4
+			invoke sys.alloc
+			if r0 == 0 then
+				goto .done
+			end
+			mem64[stack + frame.live] = r0
 			// Preassign ABI roles before general values; overlap is resolved by live interval.
 			index = 0
 			while index == index do
@@ -1218,6 +1227,7 @@ allocate_func:
 						a3 = 0
 						a0 = fn
 						a1 = index
+						a4 = mem64[stack + frame.live]
 						invoke regalloc_policy.pick_register
 						if r0 >=s 0 then
 							mem32[ptr + ir_builder.IrVal.home_reg] = r0:32
@@ -1233,6 +1243,9 @@ allocate_func:
 				.fixed_next:
 				index += 1
 			end
+			a0 = fn
+			a1 = mem64[stack + frame.live]
+			invoke regalloc_policy.prepare_scan
 			// FP and vector values share one register file. Build each pool once.
 			a0 = mem64[stack + frame.abi_id]
 			a1 = ir_builder.IrRegClass.GP
@@ -1321,6 +1334,7 @@ allocate_func:
 						end
 						a0 = fn
 						a1 = index
+						a4 = mem64[stack + frame.live]
 						invoke regalloc_policy.pick_register
 						if r0 >=s 0 then
 							mem32[ptr + ir_builder.IrVal.home_reg] = r0:32
