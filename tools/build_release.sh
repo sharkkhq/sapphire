@@ -11,7 +11,7 @@
 #   - ruby-aarch64   (aapcs64     --emit exe: sapphire.exe, hydro.exe)
 #
 # Usage:
-#   bash tools/build_release.sh [--version <vX.Y.Z>] [--out <dir>] [--skip-bootstrap] [--studio]
+#   bash tools/build_release.sh [--version <vX.Y.Z>] [--out <dir>] [--skip-bootstrap]
 #   A clean git archive may supply DEFOGGER_COMMIT=<40-hex revision>.
 set -euo pipefail
 
@@ -21,14 +21,12 @@ cd "$ROOT"
 VERSION=""
 OUT_DIR="$ROOT/dist"
 SKIP_BOOTSTRAP=0
-STUDIO=0
 
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--version) VERSION="$2"; shift 2 ;;
 		--out)     OUT_DIR="$2"; shift 2 ;;
 		--skip-bootstrap) SKIP_BOOTSTRAP=1; shift ;;
-		--studio) STUDIO=1; shift ;;
 		-h|--help)
 			sed -n '2,15p' "$0"
 			exit 0
@@ -79,21 +77,8 @@ fi
 mkdir -p "$OUT_DIR"
 rm -f "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/sapphire-$SAFE_VER-windows-x86_64.zip" "$OUT_DIR/SHA256SUMS"
 
-# Official archives include Studio in the same image. Keep the base compiler
-# and console build offline. An explicit local Milotic tree is also supported.
 revision=$(sh tools/defogger/revision.sh)
 debugger=(tools/defogger/main.asm)
-if [[ $STUDIO == 1 || -n ${MILOTIC_DIR:-} ]]; then
-	if [[ -z ${MILOTIC_DIR:-} ]]; then
-		MILOTIC_DIR="$STAGE/milotic"
-		git init -q "$MILOTIC_DIR"
-		git -C "$MILOTIC_DIR" fetch -q --depth=1 https://github.com/sharkkhq/milotic.git 754819ea2f4dbec33846118d0a76f04c181f0d25
-		git -C "$MILOTIC_DIR" checkout -q --detach FETCH_HEAD
-	fi
-	debugger=(-DDEFOGGER_STUDIO -I "$MILOTIC_DIR")
-	if [[ -f $MILOTIC_DIR/font_glyf.asm ]]; then debugger+=(-DMILOTIC_BUNDLED_GLYF); fi
-	debugger+=(tools/defogger/main.asm)
-fi
 
 # One tar/gzip implementation on Linux and macOS; archive paths and metadata are fixed.
 pack_tar_gz() {
@@ -155,9 +140,6 @@ build_host_bundle() {
 	"$SAP" build --opt safe --target "$abi" $extra_flags tools/hydro/hydro.asm -o "$pkg_dir/bin/hydro"
 	# shellcheck disable=SC2086
 	"$SAP" build --opt safe --target "$abi" $extra_flags ${revision:+"$revision"} "${debugger[@]}" -o "$pkg_dir/bin/defogger"
-	if [[ -n ${MILOTIC_DIR:-} ]]; then
-		cp "$MILOTIC_DIR/LICENSE" "$pkg_dir/LICENSE-Milotic"
-	fi
 	chmod +x "$pkg_dir"/bin/*
 
 	# Cross-ABI verification gates
@@ -169,10 +151,6 @@ build_host_bundle() {
 				"$pkg_dir/bin/defogger" hardware hw list | grep -Fx nvme
 				"$pkg_dir/bin/defogger" -e help > "$STAGE/live-help"
 				grep -q 'break ' "$STAGE/live-help"
-				if [[ -n ${MILOTIC_DIR:-} ]]; then
-					"$pkg_dir/bin/defogger" gui "$pkg_dir/bin/sapphire" --headless-png "$STAGE/studio.png"
-					test -s "$STAGE/studio.png"
-				fi
 				# Verify self-recompilation fixed point on linux-x86_64
 				"$pkg_dir/bin/sapphire" build --opt safe --target sysv_x64 src/sapphire.asm -o "$STAGE/verify_x64.bin"
 				cmp "$pkg_dir/bin/sapphire" "$STAGE/verify_x64.bin"

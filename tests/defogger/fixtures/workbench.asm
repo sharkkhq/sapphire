@@ -16,7 +16,6 @@ _enter:
 			mem64[a3 + app.HostCommands.observer] = t0
 			mem64[a3 + app.HostCommands.live] = t0
 			mem64[a3 + app.HostCommands.hardware] = t0
-			mem64[a3 + app.HostCommands.studio] = t0
 			t0 = app.HAS_PROCFS
 			mem64[a3 + app.HostCommands.procfs] = t0
 			addr @t0, app.run_tui

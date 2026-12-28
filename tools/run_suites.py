@@ -81,7 +81,6 @@ def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = Fals
     # Ordered longest-first by measured wall time
     return [
         Suite("defogger/test_x86dec", "nice -n 10 bash tests/defogger/test_x86dec.sh", 50.0, env_ky),
-        Suite("defogger/test_gui", "bash tests/defogger/test_gui.sh", 38.0, env_ky, quiet_tail=True),
         Suite("defogger/test_advise_gate", "nice -n 10 bash tests/defogger/test_advise_gate.sh", 31.0, env_ky),
         Suite("defogger/test_rr", "nice -n 10 bash tests/defogger/test_rr.sh", 17.0, env_ky),
         Suite("defogger/test_record", "bash tests/defogger/test_record.sh", 15.0, env_rec, quiet_tail=not skip_qemu_rr),

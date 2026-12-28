@@ -92,14 +92,14 @@ check-full: sapphire bootstrap/sapphire hydro sapphire_fuzz aquarium defogger te
 	python3 tools/run_suites.py --tier full --sapphire ./sapphire --defogger $(CURDIR)/$(DEFOGGER_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 # Build deterministic multi-ABI release archives, including Windows Defogger.
-# Usage: make release [VERSION=v2.0.0] [OUT_DIR=dist] [STUDIO=1]
+# Usage: make release [VERSION=v2.0.0] [OUT_DIR=dist]
 release: sapphire
-	bash tools/build_release.sh $(if $(VERSION),--version "$(VERSION)",) $(if $(OUT_DIR),--out "$(OUT_DIR)",) --skip-bootstrap $(if $(STUDIO),--studio,)
+	bash tools/build_release.sh $(if $(VERSION),--version "$(VERSION)",) $(if $(OUT_DIR),--out "$(OUT_DIR)",) --skip-bootstrap
 
 # Build and compare two clean git archives; no publish/tag operation.
 # Usage: make verify-release [REVISION=HEAD] [VERSION=v2.0.0] [OUT_DIR=build/release-verification]
 verify-release:
-	python3 tools/verify_release.py $(if $(REVISION),--revision "$(REVISION)",) $(if $(VERSION),--version "$(VERSION)",) $(if $(OUT_DIR),--out "$(OUT_DIR)",) $(if $(KEEP),--keep,) $(if $(STUDIO),--studio $(if $(MILOTIC_DIR),--milotic-dir "$(MILOTIC_DIR)",),) $(if $(REQUIRE_EXECUTION),--require-execution,)
+	python3 tools/verify_release.py $(if $(REVISION),--revision "$(REVISION)",) $(if $(VERSION),--version "$(VERSION)",) $(if $(OUT_DIR),--out "$(OUT_DIR)",) $(if $(KEEP),--keep,) $(if $(REQUIRE_EXECUTION),--require-execution,)
 
 test-release:
 	python3 tests/test_release_packaging.py

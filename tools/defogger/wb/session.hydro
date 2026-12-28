@@ -3667,7 +3667,6 @@ export struct HostCommands
 	tui: function(*ldr.BinaryImage, *anal.AnalysisCtx, *doc.DoctorReport, *const view.TuiOpts): i64
 	live: function(i64, **const u8, **const u8): i64
 	hardware: function(i64, **const u8): i64
-	studio: function(i64, **const u8, **const u8): i64
 end
 
 function _unavailable(message: *const u8): i64
@@ -3733,10 +3732,6 @@ function _print_help(all: bool, host: *const HostCommands)
 	end
 	if host.live ~= nil then
 		local extra: *const u8 = "  live [opts] | run <prog> [args...] | -- <prog> [args...] (Linux x86-64)\n"
-		write_fd_all(1, extra, wb.cstr_len(extra))
-	end
-	if host.studio ~= nil then
-		local extra: *const u8 = "  gui <bin> [options] (Milotic Studio)\n"
 		write_fd_all(1, extra, wb.cstr_len(extra))
 	end
 	if all then
@@ -3806,10 +3801,6 @@ export function cli_main(argc: i64, argv: **const u8, envp: **const u8, host: *c
 	end
 	if host.tui == nil and wb.span_eq_cstr(cmd, clen, "tui" as *const u8) then
 		return _unavailable("error: interactive terminal unavailable on this host\n")
-	end
-	if wb.span_eq_cstr(cmd, clen, "gui" as *const u8) or wb.span_eq_cstr(cmd, clen, "studio" as *const u8) then
-		if host.studio == nil then return _unavailable("error: this build omits Studio; build Defogger with MILOTIC_DIR set\n") end
-		return host.studio(argc - 1, &argv[1], envp)
 	end
 	local launching = wb.span_eq_cstr(cmd, clen, "run" as *const u8)
 	local live = wb.span_eq_cstr(cmd, clen, "live" as *const u8)

@@ -1,5 +1,5 @@
 # One source entrypoint for all six native 64-bit ABI profiles.
-#   make defogger [DEFOGGER_ABI=win64_x64] [MILOTIC_DIR=/path/to/milotic]
+#   make defogger [DEFOGGER_ABI=win64_x64]
 SAPPHIRE ?= ./sapphire
 HOST_ABI ?= sysv_x64
 DEFOGGER_ABI ?= $(HOST_ABI)
@@ -8,24 +8,11 @@ DEFOGGER_SUFFIX := $(if $(filter win64_%,$(DEFOGGER_ABI)),.exe,)
 DEFOGGER_BIN ?= $(if $(filter $(HOST_ABI),$(DEFOGGER_ABI)),,build/defogger/$(DEFOGGER_ABI)/)defogger$(DEFOGGER_SUFFIX)
 DEFOGGER_DEP ?= build/defogger/$(DEFOGGER_ABI)/defogger.d
 
-# Link Studio into the same image whenever Milotic is available. Use
-# MILOTIC_DIR= for the freestanding console-only build.
-MILOTIC_DIR ?= $(firstword $(abspath $(wildcard \
-	../milotic \
-	$(HOME)/Projects/milotic \
-	$(HOME)/projects/milotic)))
 DEFOGGER_FLAGS := $(shell sh tools/defogger/revision.sh || echo invalid-revision)
 ifeq ($(DEFOGGER_FLAGS),invalid-revision)
 $(error Invalid Defogger revision)
 endif
 DEFOGGER_FLAGS += $(if $(filter darwin_%,$(DEFOGGER_ABI)),--sign-macho,)
-ifeq ($(DEFOGGER_SUFFIX),)
-ifneq ($(MILOTIC_DIR),)
-DEFOGGER_FLAGS += -DDEFOGGER_STUDIO -I $(abspath $(MILOTIC_DIR))
-DEFOGGER_FLAGS += $(if $(wildcard $(MILOTIC_DIR)/font_glyf.asm),-DMILOTIC_BUNDLED_GLYF)
-DEFOGGER_DESKTOP_DEPS := tools/defogger/studio/studio.hydro tools/defogger/studio/cfg_render.hydro
-endif
-endif
 
 ifneq ($(DEFOGGER_BIN),defogger)
 .PHONY: defogger
@@ -41,7 +28,7 @@ else
 -include $(DEFOGGER_DEP)
 endif
 
-$(DEFOGGER_BIN): $(DEFOGGER_ENTRY) $(SAPPHIRE) $(DEFOGGER_DESKTOP_DEPS)
+$(DEFOGGER_BIN): $(DEFOGGER_ENTRY) $(SAPPHIRE)
 	@mkdir -p $(dir $(DEFOGGER_DEP)) $(dir $@)
 	nice -n 10 $(SAPPHIRE) build --opt safe --target $(DEFOGGER_ABI) $(DEFOGGER_FLAGS) --deps $(DEFOGGER_DEP) $< -o $@
 	chmod +x $@

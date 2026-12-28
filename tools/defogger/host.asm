@@ -34,9 +34,6 @@ if_abi win64
 	end
 else
 	import "defogger/hardware.asm" as hardware
-	if_const cli_defined(DEFOGGER_STUDIO)
-		import "defogger/studio/app.asm" as studio
-	end
 end
 
 // Fill the table without consuming argc, argv or envp.
@@ -88,7 +85,6 @@ _bind:
 			mem64[a3 + wb.HostCommands.observer] = t0
 			mem64[a3 + wb.HostCommands.live] = t0
 			mem64[a3 + wb.HostCommands.hardware] = t0
-			mem64[a3 + wb.HostCommands.studio] = t0
 			mem64[a3 + wb.HostCommands.tui] = t0
 			t0 = wb.HAS_PROCFS
 			mem64[a3 + wb.HostCommands.procfs] = t0
@@ -109,13 +105,6 @@ _bind:
 				end
 			end
 		else
-			if_const cli_defined(DEFOGGER_STUDIO)
-				do
-					let table @ abi.arg3, t0 @ abi.t0
-					addr @t0, studio.run
-					mem64[table + wb.HostCommands.studio] = t0
-				end
-			end
 			do
 				let table @ abi.arg3, t0 @ abi.t0
 				addr @t0, wb.run_tui
@@ -144,10 +133,6 @@ _bind:
 		end
 	else
 		emit hardware.text
-		if_const cli_defined(DEFOGGER_STUDIO)
-			emit studio.text
-			emit studio.rodata
-		end
 	end
 end
 

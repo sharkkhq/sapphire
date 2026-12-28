@@ -267,13 +267,7 @@ def main():
     parser.add_argument('--out', default='build/release-verification', help='Output under the checkout; never /tmp')
     parser.add_argument('--keep', action='store_true', help='Keep both clean source trees and logs')
     parser.add_argument('--require-execution', action='store_true', help='Fail if either Linux host cannot execute')
-    parser.add_argument('--studio', action='store_true', help='Bundle Studio from an explicit pinned offline checkout')
-    parser.add_argument('--milotic-dir', help='Pinned local Milotic checkout (required with --studio)')
     args = parser.parse_args()
-    if args.studio and not args.milotic_dir:
-        parser.error('--studio requires --milotic-dir; no network is used')
-    if args.milotic_dir and not args.studio:
-        parser.error('--milotic-dir requires --studio')
     revision = git('rev-parse', '--verify', args.revision + '^{commit}')
     epoch = git('show', '-s', '--format=%ct', revision)
     out = Path(args.out).resolve()
@@ -282,12 +276,6 @@ def main():
         pass
     else:
         parser.error('--out must stay under the checkout')
-    if args.milotic_dir:
-        milotic = Path(args.milotic_dir).resolve()
-        if command(['git', '-C', str(milotic), 'rev-parse', 'HEAD']) != '754819ea2f4dbec33846118d0a76f04c181f0d25':
-            parser.error('Milotic checkout does not match the pinned Studio revision')
-        if command(['git', '-C', str(milotic), 'status', '--porcelain']):
-            parser.error('Milotic checkout is dirty')
     work = Path(tempfile.mkdtemp(prefix='work-', dir=out))
     success = False
     try:
@@ -303,10 +291,7 @@ def main():
             raise ValueError(f'{version} disagrees with revision manifest (v{versions["sapphire"]})')
         env = dict(os.environ, SOURCE_DATE_EPOCH=epoch, DEFOGGER_COMMIT=revision,
                    GIT_CEILING_DIRECTORIES=str(work), SAPPHIRE_RELEASE_STAGE=str(work), TZ='UTC', LC_ALL='C')
-        env.pop('MILOTIC_DIR', None)
-        if args.studio:
-            env['MILOTIC_DIR'] = str(milotic)
-        for name in ('SAPPHIRE_CACHE_DIR', 'HYDRO_CACHE_DIR', 'MAKEFLAGS', 'MAKEOVERRIDES', 'STUDIO', 'HOST_ABI'):
+        for name in ('SAPPHIRE_CACHE_DIR', 'HYDRO_CACHE_DIR', 'MAKEFLAGS', 'MAKEOVERRIDES', 'HOST_ABI'):
             env.pop(name, None)
         results = []
         for index, tree in enumerate(trees):
@@ -314,10 +299,7 @@ def main():
             output.mkdir()
             home = work / f'home-{index}'
             home.mkdir()
-            command = ['make', 'release', f'VERSION={version}', f'OUT_DIR={output}',
-                       f'MILOTIC_DIR={milotic if args.studio else ""}']
-            if args.studio:
-                command.append('STUDIO=1')
+            command = ['make', 'release', f'VERSION={version}', f'OUT_DIR={output}']
             with (work / f'build-{index}.log').open('w') as log:
                 print('+', *command, flush=True)
                 subprocess.run(command, cwd=tree, env=dict(env, HOME=str(home), XDG_CACHE_HOME=str(home / '.cache')),
@@ -328,8 +310,7 @@ def main():
             raise ValueError('Linux x86-64 and AArch64 execution are required')
         provenance = {'schema': 1, 'status': 'passed', 'revision': revision, 'version': version, 'versions': versions,
                       'source_archive_sha256': source_hashes, 'source_date_epoch': int(epoch),
-                      'tools': tool_versions(), 'studio': str(milotic) if args.studio else None,
-                      'studio_revision': command(['git', '-C', str(milotic), 'rev-parse', 'HEAD']) if args.studio else None,
+                      'tools': tool_versions(),
                       'archives': entries, 'smoke': smokes}
         for name in archive_names(version):
             shutil.copy2(results[0] / name, out / name)
