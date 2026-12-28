@@ -1,0 +1,185 @@
+{
+  "meta": {
+    "git_rev": "8ba854ae52394dce54b859d403554ce2feb05f70",
+    "tracked_changes": false,
+    "sapphire_sha256": "f6f7f997083c03e2be1ba9d7d0d32265b7ad720ebc78b5786639521626c9717d",
+    "harness_sha256": "5879c01b85182431b8f1ab110a3c77e84565ef640d2a446c1ea820ca5620ae4e",
+    "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+    "os": "Linux 7.3.10-6-omarchy",
+    "target": "sysv_x64",
+    "workers": 4,
+    "profile": "default",
+    "runs": 7,
+    "sapphire": "/home/sky/Sharkk/sapphire/build/roi/original",
+    "rss_scope": "wait4 child process high-water mark including pre-exec launcher"
+  },
+  "workloads": [
+    {
+      "workload": "compiler_self_build",
+      "goal_ms": 100,
+      "cache_state": "cold/disabled",
+      "median_ms": 1231.210593,
+      "p95_ms": 1367.801711,
+      "goal_met": false,
+      "peak_rss_kb": 403684,
+      "emitted_bytes": 2940488,
+      "exec_verified": true,
+      "samples": [
+        {
+          "elapsed_ms": 1218.662699,
+          "peak_rss_kb": 403088,
+          "user_ms": 441.11999999999995,
+          "system_ms": 1296.55,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 1230.519117,
+          "peak_rss_kb": 403336,
+          "user_ms": 452.875,
+          "system_ms": 1290.822,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 1248.879691,
+          "peak_rss_kb": 403064,
+          "user_ms": 435.21999999999997,
+          "system_ms": 1335.307,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 1367.375959,
+          "peak_rss_kb": 402552,
+          "user_ms": 434.21299999999997,
+          "system_ms": 1508.408,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 1367.801711,
+          "peak_rss_kb": 403684,
+          "user_ms": 442.48499999999996,
+          "system_ms": 1498.138,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 1231.210593,
+          "peak_rss_kb": 403540,
+          "user_ms": 456.603,
+          "system_ms": 1298.903,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 1210.717952,
+          "peak_rss_kb": 401036,
+          "user_ms": 443.87299999999993,
+          "system_ms": 1290.073,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        }
+      ]
+    }
+  ]
+}

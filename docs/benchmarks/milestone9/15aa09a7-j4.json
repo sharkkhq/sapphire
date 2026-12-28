@@ -1,0 +1,185 @@
+{
+  "meta": {
+    "git_rev": "8ba854ae52394dce54b859d403554ce2feb05f70",
+    "tracked_changes": false,
+    "sapphire_sha256": "9009ee1c4f5f720460f03e2c1801513917c0bcea7ce4c98f953b8e5f11c10cbd",
+    "harness_sha256": "5879c01b85182431b8f1ab110a3c77e84565ef640d2a446c1ea820ca5620ae4e",
+    "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+    "os": "Linux 7.3.10-6-omarchy",
+    "target": "sysv_x64",
+    "workers": 4,
+    "profile": "default",
+    "runs": 7,
+    "sapphire": "/home/sky/Sharkk/sapphire/build/roi/final",
+    "rss_scope": "wait4 child process high-water mark including pre-exec launcher"
+  },
+  "workloads": [
+    {
+      "workload": "compiler_self_build",
+      "goal_ms": 100,
+      "cache_state": "cold/disabled",
+      "median_ms": 331.688764,
+      "p95_ms": 336.351038,
+      "goal_met": false,
+      "peak_rss_kb": 361868,
+      "emitted_bytes": 2940488,
+      "exec_verified": true,
+      "samples": [
+        {
+          "elapsed_ms": 330.388884,
+          "peak_rss_kb": 361720,
+          "user_ms": 268.417,
+          "system_ms": 73.39,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 336.351038,
+          "peak_rss_kb": 359192,
+          "user_ms": 276.781,
+          "system_ms": 70.03999999999999,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 331.688764,
+          "peak_rss_kb": 358908,
+          "user_ms": 272.74899999999997,
+          "system_ms": 69.76100000000001,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 327.772476,
+          "peak_rss_kb": 361868,
+          "user_ms": 273.078,
+          "system_ms": 66.312,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 330.806727,
+          "peak_rss_kb": 359028,
+          "user_ms": 282.951,
+          "system_ms": 58.814,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 335.034989,
+          "peak_rss_kb": 360588,
+          "user_ms": 277.49,
+          "system_ms": 69.06400000000001,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        },
+        {
+          "elapsed_ms": 334.036375,
+          "peak_rss_kb": 361500,
+          "user_ms": 280.257,
+          "system_ms": 64.72599999999998,
+          "emitted_bytes": 2940488,
+          "exit_code": 0,
+          "counters": {
+            "image_hit": false,
+            "fragment_hits": 0,
+            "fragment_misses": 1160,
+            "lowered_fns": 1160,
+            "encoded_fns": 1160,
+            "reused_fns": 0,
+            "relinked_fns": 0,
+            "reproved_fns": 0,
+            "proof_hits": 0,
+            "workers_used": 4,
+            "status": "cache disabled",
+            "miss_reason": "cache disabled"
+          }
+        }
+      ]
+    }
+  ]
+}

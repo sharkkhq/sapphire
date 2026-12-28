@@ -67,6 +67,23 @@ Self-build has 746,267 statements and five layout passes. Pass 0 now records onl
 
 A prototype that also deferred statement offsets until convergence was slower. It removed sequential prefetching, so each planned record and label fetch missed cache. Passes 1 and 2 still move almost every offset, so writing statement records remains the main retry cost.
 
+## Cold compilation at `15aa09a7`
+
+[Before](15aa09a7-before.json) and [after](15aa09a7.json) use the same clean `8ba854ae` input checkout on the Ryzen 9 7950X. `meta.git_rev` identifies the inputs; `meta.sapphire_sha256` identifies the compiler. Run `python3 tools/bench_milestone5.py --sapphire /absolute/path/to/compiler --workloads glyf_clean,compiler_self_build --runs 30 --json` there, first with the original compiler and then with the `15aa09a7` fixed point. Both workloads use fresh processes with caches disabled. The images matched byte-for-byte (327,680 and 2,940,488 bytes). These are combined results, not isolated estimates or release qualification.
+
+| Before to after | GLYF | Self-build |
+|---|---:|---:|
+| Median ms | 59.961 to **51.070** (-14.8%) | 385.228 to **329.258** (-14.5%) |
+| p95 ms | 64.480 to 52.792 | 402.549 to 335.349 |
+| Peak child RSS, KiB | 72,736 to 58,504 | 403,948 to 363,412 |
+| User instructions, five-run mean | 560,731,331 to 475,661,382 | 4,512,584,215 to 3,546,153,661 |
+
+Hydro now verifies each graph once, uses stack scratch for small graphs, and reuses the four IR arrays within one module after copying out each function's cost summary. The allocator revisits a block only when a successor's live-in changed since the preceding visit. Qualified symbol hits still validate module and name identity. String comparisons reject mismatched prefixes before saving registers. GC folds assertion boundaries into the signed statement map instead of building a second array. Serial builds no longer discover spans when there is nothing to cache or schedule.
+
+With `--workloads compiler_self_build -j 4 --runs 7`, the median fell from [1,231.211 ms](15aa09a7-j4-before.json) to [331.689 ms](15aa09a7-j4.json). Workers persist across jobs in a batch, not across compilations. This removes the fork-per-function penalty but does not beat the serial path. Hydro lowering and allocation still run serially: they share module state and publish symbols, plans and diagnostics in source order. The compact retry plan does not shrink the canonical 120-byte statement record.
+
+The [separate cycle profile](15aa09a7-profile.json) uses `15aa09a7` sources so its map matches the running compiler. `core_emit.assemble_file` and `x86_enc.encode_stmt` lead self-build (1,259 and 1,046 of 14,896 mapped samples); register selection and allocation lead GLYF (87 and 72 of 1,741). Small differences in sample counts are not reliable speedup estimates.
+
 ## Where CPU time goes at `1597fa5c`
 
 Median compiler-thread CPU ms across five GDB runs. These are **intervals between events**, not exclusive function times. The first includes recursive imports, parsing, Hydro work and link-plan completion. The second includes portable checks, scratch release and statement preparation. The last stops at entry to `sys.write_file`; startup, final write and teardown are outside the span. Debug traps perturb measurements; tiny intervals are not precise optimization estimates.
