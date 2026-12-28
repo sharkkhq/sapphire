@@ -714,31 +714,31 @@ end
 
 inline function _exp_table(): *const f64
 	local table: *const f64
-	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_exp_c ]=]
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr @t, tbl_exp_c ]=]
 	return table
 end
 
 inline function _log_table(): *const f64
 	local table: *const f64
-	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_log_c ]=]
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr @t, tbl_log_c ]=]
 	return table
 end
 
 inline function _sin_table(): *const f64
 	local table: *const f64
-	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_sin_c ]=]
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr @t, tbl_sin_c ]=]
 	return table
 end
 
 inline function _cos_table(): *const f64
 	local table: *const f64
-	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_cos_c ]=]
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr @t, tbl_cos_c ]=]
 	return table
 end
 
 inline function _atan_table(): *const f64
 	local table: *const f64
-	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr.near @t, tbl_atan_c ]=]
+	asm portable (out(t = table @ abi.ret0), clobber()) [=[ addr @t, tbl_atan_c ]=]
 	return table
 end
 

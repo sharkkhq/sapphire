@@ -143,7 +143,7 @@ function _ws_sha1_compress(a0: u64, a1: u64)
 	r_d = (((r_tmp + 12) as *const u32)[0] as u64)
 	r_e = (((r_tmp + 16) as *const u32)[0] as u64)
 	asm portable (out(p = r_ktbl @ abi.ret0), clobber()) [=[
-		addr.near @p, ws_sha1_k
+		addr @p, ws_sha1_k
 	]=]
 	r_st_in = 0
 	while (r_st_in < 80) do
@@ -249,7 +249,7 @@ export function ws_sha1_hash(src: *const u8, len: usize, out20: *u8)
 	r_out = r_out_in
 	r_st_p = (&frame_st[0] as u64)
 	asm portable (out(p = r_temp0 @ abi.ret0), clobber()) [=[
-		addr.near @p, ws_sha1_iv
+		addr @p, ws_sha1_iv
 	]=]
 	r_temp1 = (((r_temp0 + 0) as *const u32)[0] as u64)
 	store32 = ((r_st_p + 0) as *u32)
@@ -406,7 +406,7 @@ export function accept_key(client_key: *const u8, key_len: usize, out28: *u8, ou
 		r_temp0 = (r_temp0 + 1)
 	end
 	asm portable (out(p = r_out_in @ abi.ret0), clobber()) [=[
-		addr.near @p, ws_guid
+		addr @p, ws_guid
 	]=]
 	r_temp0 = 0
 	while (r_temp0 < 36) do

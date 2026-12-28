@@ -79,6 +79,10 @@ export function run_all(a: *GfxArena): u64
 	end
 
 	// ---- 1. 16x AA rounded & bordered boxes + bevel ----
+	clear_u32(&a.fb[0], 4096, 0)
+	local square: surf.CornerBoxSpec = { width = 3, height = 3, fill_top_argb = 0x80CC4433, fill_bottom_argb = 0x80CC4433, ..0 }
+	surf.draw_bordered_box_ex(&bs, &square)
+	if a.fb[0] ~= 0x80CC4433 or a.fb[65] ~= 0x80CC4433 then return 13 end
 	clear_u32(&a.fb[0], 4096, 0xFFF0F2F5)
 	local rbox: surf.RoundedBoxSpec
 	rbox.x = 4; rbox.y = 4; rbox.width = 24; rbox.height = 20; rbox.radius_px = 6; rbox._pad = 0

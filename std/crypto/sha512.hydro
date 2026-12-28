@@ -106,7 +106,7 @@ export function init(ctx: *Sha512Ctx)
 	]=]
 	local iv_address: u64 = 0
 	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
-		addr.near @p, _iv
+		addr @p, _iv
 	]=]
 	local iv = iv_address as *const u64
 	local i: usize = 0
@@ -125,7 +125,7 @@ export function init_384(ctx: *Sha512Ctx)
 	]=]
 	local iv_address: u64 = 0
 	asm portable (out(p = iv_address @ abi.ret0), clobber()) [=[
-		addr.near @p, sha384_iv
+		addr @p, sha384_iv
 	]=]
 	local iv = iv_address as *const u64
 	local i: usize = 0
@@ -144,7 +144,7 @@ export function compress(state: *u64, block: *const u8)
 	]=]
 	local k_address: u64 = 0
 	asm portable (out(p = k_address @ abi.ret0), clobber()) [=[
-		addr.near @p, _k
+		addr @p, _k
 	]=]
 	local k = k_address as *const u64
 	local words = block as *const u64
