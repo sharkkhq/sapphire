@@ -4,6 +4,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/resources.hydro" as res
 import "amd_layout.asm" as tiled
 import "std/gpu/amd/gfx.hydro" as agfx
+import "std/gpu/cpu/abi.hydro" as cabi
 
 assert bt.Wrap.REPEAT == agfx.AMD_TEX_CLAMP_REPEAT
 assert bt.Wrap.CLAMP == agfx.AMD_TEX_CLAMP_EDGE
@@ -40,6 +41,14 @@ contract _validate_sampler
 	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs abi.ret0
 	clobbers abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract cpu_wrap_flags
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.t0, flags
 	stack_max 0
 	stack_net 0
 end
@@ -667,6 +676,30 @@ _validate_sampler:
 			goto .invalid
 		end
 		high:32 = kind:32
+		if high:32 == bt.BackendKind.CPU then
+			low:32 = filtering:32
+			low:32 >>= bt.FILTER_COMPARE_SHIFT
+			low:32 &= 7
+			if low:32 ~= 0 then
+				goto .unsupported
+			end
+			low:32 = wrap:32
+			low:32 >>= bt.WRAP_V_SHIFT
+			low:32 &= 7
+			if low:32 >u 4 then
+				goto .invalid
+			end
+			low:32 = wrap:32
+			low:32 >>= bt.WRAP_BORDER_SHIFT
+			low:32 &= 3
+			if low:32 == 3 then
+				goto .invalid
+			end
+			if wrap:32 >=u bt.WRAP_LOD_RANGE then
+				goto .unsupported
+			end
+			goto .legacy_filter
+		end
 		high:32 &= bt.CAP_SAMPLER_STATE
 		if high:32 == 0 then
 			low:32 = filtering:32
@@ -683,6 +716,7 @@ _validate_sampler:
 			if wrap:32 >u bt.Wrap.BORDER then
 				goto .unsupported
 			end
+			.legacy_filter:
 			high:32 = filtering:32
 			high:32 >>= bt.FILTER_LOD_BIAS_SHIFT
 			if high:32 ~= 0 then
@@ -724,6 +758,24 @@ _validate_sampler:
 		ret
 		.unsupported:
 		result = bt.Status.UNSUPPORTED
+		ret
+	end
+
+// Keep legacy bit 0 and raw Bifrost U/V/border separately: mirror (2) must not look like clamp.
+cpu_wrap_flags:
+	do
+		let wrap @ abi.arg0, result @ abi.ret0, value @ abi.t0
+		value:32 = wrap:32
+		value:32 &= 127
+		value:32 <<= cabi.CPU_TEX_WRAP_SHIFT
+		result:32 = wrap:32
+		result:32 &= 3
+		if result:32 == bt.Wrap.CLAMP then
+			result = 1
+		else
+			result = 0
+		end
+		result:32 |= value:32
 		ret
 	end
 
@@ -1269,9 +1321,11 @@ write_tex_table:
 					mem32[a1 + 12] = t0:32
 					t0:32 = mem32[a0 + bt.Texture.pitch]
 					mem32[a1 + 16] = t0:32
-					// flags: bit0=WRAP_CLAMP, bit1=MIN_NEAREST, bits[3:2]=MIP_FILTER, bits[6:4]=ANISO, bits[8:7]=MAG
-					t0:32 = mem32[stack + frame.wrp]
-					t0:32 &= 1
+					// flags: legacy clamp, min/mip/aniso/mag, plus Bifrost U/V/border in bits 9..15.
+					a0:32 = mem32[stack + frame.wrp]
+					invoke cpu_wrap_flags
+					t0:32 = r0:32
+					a0 = mem64[stack + frame.tex_p]
 					t1:32 = mem32[stack + frame.flt]
 					a2:32 = t1:32
 					a2:32 &= 1

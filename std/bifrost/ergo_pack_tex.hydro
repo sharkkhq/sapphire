@@ -14,6 +14,7 @@ import "std/image/tex.hydro" as tex
 import "std/image/tex_codec.hydro" as tcodec
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/sampler.hydro" as sampler
 
 export const TEX_MIP_ALL:       u32 = 0xFFFFFFFE
 export const TEX_MIP_TAIL:      u32 = 0xFFFFFFFF
@@ -147,6 +148,7 @@ end
 const assert(sizeof(TexCacheAcquireDesc) == 64)
 
 region text
+	asm [=[	emit_once sampler.text]=]
 
 // ============================================================================
 // Private Utilities (Freestanding, Zero Globals, Zero Caps)
@@ -582,6 +584,11 @@ function _upload_level(desc: *const TexUploadDesc, hdr: *const tex.TexHeader, in
 end
 
 export function tex_load_memory(desc: *const TexUploadDesc): i32
+	return tex_load_memory_override(desc, nil)
+end
+
+// nil selects TEX1 U/V; a nonnil pointer explicitly overrides it, including repeat (0).
+export function tex_load_memory_override(desc: *const TexUploadDesc, sampler_override: *const u32): i32
 	if desc == nil or desc.dev == nil or desc.tex_buf == nil or desc.tex_len == 0 or desc.out_tex == nil then
 		return bt.ERR_INVALID
 	end
@@ -642,9 +649,13 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 	if mem_flags == 0 then
 		mem_flags = bt.MEM_UPLOAD | bt.MEM_GPU
 	end
-	local wrap_mode: u32 = 1
-	if hdr.wrap_u == tex.TEX_WRAP_REPEAT then
-		wrap_mode = 0
+	local wrap_mode: u32 = 0
+	if sampler_override ~= nil then
+		wrap_mode = sampler_override.*
+	else
+		local translated_rc, translated_wrap = sampler.tex_wrap(&hdr)
+		if translated_rc ~= bt.OK then return translated_rc end
+		wrap_mode = translated_wrap
 	end
 
 	local alloc_mips: u32 = 1
@@ -686,6 +697,10 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 end
 
 export function pack_load_tex(p: *const AssetPack, desc: *const PackTexLoadDesc): i32
+	return pack_load_tex_override(p, desc, nil)
+end
+
+export function pack_load_tex_override(p: *const AssetPack, desc: *const PackTexLoadDesc, sampler_override: *const u32): i32
 	if p == nil or desc == nil or desc.dev == nil or desc.key_ptr == nil or desc.out_tex == nil then
 		return bt.ERR_INVALID
 	end
@@ -756,7 +771,7 @@ export function pack_load_tex(p: *const AssetPack, desc: *const PackTexLoadDesc)
 		out_tex     = desc.out_tex,
 		out_hdr     = desc.out_hdr
 	}
-	return tex_load_memory(&udesc)
+	return tex_load_memory_override(&udesc, sampler_override)
 end
 
 // ============================================================================
@@ -890,8 +905,9 @@ export function pack_tex_cache_acquire(c: *TexResidencyCache, desc: *const TexCa
 		dst_slot = lru_slot
 	end
 
-	// 4. Load & upload directly to GPU (BCn + independent per-mip Corphish/ZSTD/LZ4!)
+	// 4. Residency owns image data only; views select samplers from the stored TEX1 header.
 	local ent = &c.entries[dst_slot as usize]
+	local neutral_wrap: u32 = bt.WRAP_REPEAT
 	local ldesc: PackTexLoadDesc = {
 		dev         = desc.dev,
 		key_kind    = PACK_TEX_BY_BLAKE3,
@@ -904,7 +920,7 @@ export function pack_tex_cache_acquire(c: *TexResidencyCache, desc: *const TexCa
 		out_tex     = &ent.tex,
 		out_hdr     = &ent.hdr
 	}
-	rc = pack_load_tex(desc.pack, &ldesc)
+	rc = pack_load_tex_override(desc.pack, &ldesc, &neutral_wrap)
 	if rc ~= bt.OK then
 		return rc
 	end

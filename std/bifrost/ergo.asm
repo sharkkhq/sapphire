@@ -8,7 +8,7 @@
 // Pay only for the fine-grained regions you explicitly emit (all use `emit_once`, so overlapping
 // regions and hosts also emitting std/parse.asm or std/json.asm never duplicate symbols):
 //   emit ergo.math       (sc.math: trig/f32 helpers; no dependencies)
-//   emit ergo.tex2d      (sc.tex2d: Texture2D binding helpers; no dependencies)
+//   emit ergo.tex2d      (sc.tex2d: Texture2D binding helpers and TEX1 sampler translation)
 //   emit ergo.tex        (sc.tex2d + ast.tex: self-contained checkerboard, mipmaps, premips & create-and-bind)
 //   emit ergo.geo        (sc.math + ast.geo: procedural cylinder/capsule/icosphere builders)
 //   emit ergo.gltf       (parse/json text+text_fp + ast.rodata + sc.math + ast.geo + ast.gltf: GLB 2.0/OBJ loaders)
@@ -43,6 +43,7 @@ import "../parse.hydro" as prs
 import "../json.hydro" as json
 import "types.asm" as bt
 import "scene.hydro" as sc
+import "sampler.hydro" as sampler
 import "ui2d.hydro" as ui
 import "ergo_post.hydro" as post
 import "ergo_anim.hydro" as anim
@@ -92,8 +93,10 @@ alias NEAREST_MIPMAP_LINEAR_FILTER  = sc.NEAREST_MIPMAP_LINEAR_FILTER
 alias LINEAR_MIPMAP_LINEAR_FILTER   = sc.LINEAR_MIPMAP_LINEAR_FILTER
 alias REPEAT_WRAPPING               = sc.REPEAT_WRAPPING
 alias CLAMP_TO_EDGE_WRAPPING        = sc.CLAMP_TO_EDGE_WRAPPING
-alias MIRRORED_REPEAT_WRAPPING = bt.WRAP_MIRROR
-alias CLAMP_TO_BORDER_WRAPPING = bt.WRAP_BORDER
+alias MIRRORED_REPEAT_WRAPPING = sc.MIRRORED_REPEAT_WRAPPING
+alias CLAMP_TO_BORDER_WRAPPING = sc.CLAMP_TO_BORDER_WRAPPING
+alias wrap_uv = sampler.wrap_uv
+alias tex_wrap = sampler.tex_wrap
 
 // ---- Zero-Byte Re-Exports: Scene Structs ----
 alias Vec3                          = sc.Vec3
@@ -260,6 +263,7 @@ alias orbit_apply                   = sc.orbit_apply
 // ---- Zero-Byte Re-Exports: Scene 2D Texture Binding Helpers ----
 alias aniso_to_filter_bits          = sc.aniso_to_filter_bits
 alias texture2d_init                = sc.texture2d_init
+alias texture2d_from_header          = sc.texture2d_from_header
 alias texture2d_to_binding          = sc.texture2d_to_binding
 alias texture2d_bind_table          = sc.texture2d_bind_table
 
@@ -510,7 +514,9 @@ alias pack_find_path                = ptex.pack_find_path
 alias pack_find_blake3              = ptex.pack_find_blake3
 alias pack_slice_or_read            = ptex.pack_slice_or_read
 alias tex_load_memory               = ptex.tex_load_memory
+alias tex_load_memory_override      = ptex.tex_load_memory_override
 alias pack_load_tex                 = ptex.pack_load_tex
+alias pack_load_tex_override        = ptex.pack_load_tex_override
 alias pack_tex_cache_init           = ptex.pack_tex_cache_init
 alias pack_tex_cache_advance_epoch  = ptex.pack_tex_cache_advance_epoch
 alias pack_tex_cache_release        = ptex.pack_tex_cache_release

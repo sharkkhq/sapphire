@@ -1,0 +1,32 @@
+// Shared TEX1 and Bifrost 2D addressing translation. No runtime dependencies.
+module_version 1, 0, 0
+
+import "std/image/tex.hydro" as tex
+import "std/bifrost/types.asm" as bt
+
+region text
+
+function _mode(mode: u8): u32
+	if mode == tex.TEX_WRAP_REPEAT then return bt.WRAP_REPEAT end
+	if mode == tex.TEX_WRAP_MIRROR then return bt.WRAP_MIRROR end
+	if mode == tex.TEX_WRAP_CLAMP_EDGE then return bt.WRAP_CLAMP end
+	if mode == tex.TEX_WRAP_CLAMP_BORDER then return bt.WRAP_BORDER end
+	return 0xffffffff
+end
+
+// TEX1 has no border color: Bifrost's default is transparent black (alpha zero).
+export function tex_wrap(hdr: *const tex.TexHeader): (i32, u32)
+	if hdr == nil then return bt.ERR_INVALID, 0 end
+	local u = _mode(hdr.wrap_u)
+	local v = _mode(hdr.wrap_v)
+	if u == 0xffffffff or v == 0xffffffff then return bt.ERR_INVALID, 0 end
+	if u == v then return bt.OK, u end
+	return bt.OK, wrap_uv(u, v)
+end
+
+// Preserve the legacy single-wrap word (V inherits U); an explicit V is encoded as mode + 1.
+export function wrap_uv(u: u32, v: u32): u32
+	return u | ((v + 1) << bt.WRAP_V_SHIFT)
+end
+
+end

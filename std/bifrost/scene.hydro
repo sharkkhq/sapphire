@@ -11,6 +11,8 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
+import "std/image/tex.hydro" as tex
+import "std/bifrost/sampler.hydro" as sampler
 
 export const NODE_FREE_NONE: u32 = 0xFFFFFFFF
 
@@ -300,14 +302,16 @@ export const NEAREST_MIPMAP_NEAREST_FILTER: u32 = bt.FILTER_NEAREST_MIPMAP_NEARE
 export const LINEAR_MIPMAP_NEAREST_FILTER:  u32 = bt.FILTER_LINEAR_MIPMAP_NEAREST
 export const NEAREST_MIPMAP_LINEAR_FILTER:  u32 = bt.FILTER_NEAREST_MIPMAP_LINEAR
 export const LINEAR_MIPMAP_LINEAR_FILTER:   u32 = bt.FILTER_LINEAR_MIPMAP_LINEAR
-export const REPEAT_WRAPPING:               u32 = 0
-export const CLAMP_TO_EDGE_WRAPPING:        u32 = 1
+export const REPEAT_WRAPPING:               u32 = bt.WRAP_REPEAT
+export const CLAMP_TO_EDGE_WRAPPING:        u32 = bt.WRAP_CLAMP
+export const MIRRORED_REPEAT_WRAPPING:      u32 = bt.WRAP_MIRROR
+export const CLAMP_TO_BORDER_WRAPPING:      u32 = bt.WRAP_BORDER
 
 export struct Texture2D
 	tex:              *const bt.Texture // +0  underlying Bifrost Texture
 	min_filter:       u32               // +8  min/mip filter plus optional FILTER_LOD_BIAS_SHIFT bits
 	mag_filter:       u32               // +12 NEAREST_FILTER or LINEAR_FILTER
-	wrap:             u32               // +16 bt.WRAP_*
+	wrap:             u32               // +16 bt.WRAP_* U; V inherits U unless explicitly packed; border defaults transparent black
 	anisotropy:       u32               // +20 1, 2, 4, 8, or 16 (clamped to 1..16)
 	generate_mipmaps: u32               // +24 1 = mipmapped (Three.js default), 0 = base level only
 	_pad0:            u32               // +28
@@ -4284,6 +4288,7 @@ end
 end
 
 region tex2d, exec
+	asm [=[	emit_once sampler.text]=]
 
 export function aniso_to_filter_bits(anisotropy: u32): u32
 	if anisotropy >= 16 then
@@ -4315,6 +4320,16 @@ export function texture2d_init(tex: *const bt.Texture, out: *Texture2D)
 		generate_mipmaps = gen_m,
 		_pad0            = 0
 	}
+end
+
+// TEX1 default sampler; callers may replace wrap afterwards, including with a legacy single mode.
+export function texture2d_from_header(tex: *const bt.Texture, hdr: *const tex.TexHeader, out: *Texture2D): i32
+	if out == nil then return bt.ERR_INVALID end
+	local rc, wrap = sampler.tex_wrap(hdr)
+	if rc ~= bt.OK then return rc end
+	texture2d_init(tex, out)
+	out.wrap = wrap
+	return bt.OK
 end
 
 export function texture2d_to_binding(t: *const Texture2D, out: *bt.TexBinding)
@@ -4391,6 +4406,7 @@ end
 
 region text
 	asm [=[	emit_once math
+	emit_once sampler.text
 	emit_once tex2d
 	emit_once scene]=]
 end

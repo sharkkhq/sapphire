@@ -17,6 +17,7 @@ import "std/bifrost/scene.hydro" as three
 import "std/bifrost/ergo_post.hydro" as post
 import "std/bifrost/ergo_anim.hydro" as anim
 import "std/bifrost/ergo_pack_tex.hydro" as ptex
+import "std/bifrost/sampler.hydro" as sampler
 
 // ============================================================================
 // 3. MEX1 / MATS / SKEL Scene & Geometry Loader Descriptor
@@ -82,7 +83,8 @@ struct MexMatCtx
 end
 
 region text
-	asm [=[	emit_once three.geometry]=]
+	asm [=[	emit_once three.geometry
+	emit_once sampler.text]=]
 
 // ============================================================================
 // Private Utilities (Freestanding, Zero Globals, Zero Caps)
@@ -527,7 +529,9 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 			s_idx = 3
 			out_mat.flags = out_mat.flags | three.MAT_FLG_EMISSIVE_MAP
 		end
-		binds[s_idx] = { tex = (&desc.tex_pool[pool_idx]) as u64, filter = bt.FILTER_LINEAR, wrap = 0 }
+		local translated_rc, wrap = sampler.tex_wrap(&texture_header)
+		if translated_rc ~= bt.OK then rc = translated_rc; break end
+		binds[s_idx] = { tex = (&desc.tex_pool[pool_idx]) as u64, filter = bt.FILTER_LINEAR, wrap = wrap }
 		if s_idx + 1 > count then count = s_idx + 1 end
 	end
 

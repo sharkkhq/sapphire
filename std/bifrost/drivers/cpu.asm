@@ -2382,7 +2382,7 @@ contract cpu_aot_cb
 				mem32[t0 + CpuTexRec.format] = a0:32
 				mem32[out + bt.Texture.format] = a0:32
 				a0:32 = mem32[desc + bt.TextureDesc.wrap]
-				a0:32 &= 1
+				a0:32 &= 127
 				a1:32 = mem32[stack + frame.mips]
 				a1:32 <<= 16
 				a0:32 |= a1:32
@@ -8086,12 +8086,12 @@ contract cpu_aot_cb
 							t1:32 = 1
 						end
 						mem32[dst + cabi.CpuTexDesc.mip_levels] = t1:32
-						t0:32 &= 1
-						if t0:32 == bt.Wrap.CLAMP then
-							t1:32 = cabi.CPU_TEX_WRAP_CLAMP
-						else
-							t1:32 = cabi.CPU_TEX_WRAP_REPEAT
-						end
+						a1 := a0
+						a0:32 = t0:32
+						a0:32 &= 127
+						invoke textures.cpu_wrap_flags
+						t1:32 = r0:32
+						a0 := a1
 						t0:32 = mem32[a0 + CpuTexRec.filter]
 						a1:32 = t0:32
 						a1:32 &= 1
