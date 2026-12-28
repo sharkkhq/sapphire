@@ -382,17 +382,14 @@ _collect:
 				invoke sys.wait_worker
 				status |= r0
 			end
-			if status ~= 0 then
-				t0 = -1
-				mem64[result + Result.code] = t0
-				t0 = 0
-				mem64[result + Result.length] = t0
-				mem64[result + Result.data] = t0
-			end
 			a0 = jobs
 			a1 = mem64[stack + frame.index]
 			a2 = result
-			invoke _publish
+			if status ~= 0 then
+				invoke _defer_job
+			else
+				invoke _publish
+			end
 		end
 		ret
 	end
@@ -474,6 +471,23 @@ _dispatch_order:
 		ret
 	end
 
+contract _defer_job
+	inputs abi.arg0, abi.arg1, abi.arg2
+	clobbers abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_defer_job:
+	do
+		let result @ abi.arg2, value @ abi.t0
+		value = -1
+		mem64[result + Result.code] = value
+		value = 0
+		mem64[result + Result.length] = value
+		mem64[result + Result.data] = value
+		tail_invoke _publish
+	end
+
 align 4
 run_jobs:
 	do
@@ -483,7 +497,9 @@ run_jobs:
 		tail_invoke run_jobs_weighted
 	end
 
-// A null weights vector preserves the target scheduler's automatic -j 0.
+// Weighted function jobs require process isolation. Leave undispatched work
+// for the caller's ordered lowering/emission path, never invoke it in the parent.
+// Unweighted target jobs support synchronous execution and automatic -j 0.
 contract run_jobs_weighted
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs abi.ret0
@@ -510,16 +526,16 @@ run_jobs_weighted:
 			mem64[stack + frame.order] = sent
 			if weights ~= 0 then
 				if count <u 2 then
-					goto .rj_serial
+					goto .defer_all
 				end
 				if a1 <=u 1 then
-					goto .rj_serial
+					goto .defer_all
 				end
 				if a2 == 0 then
 					t0 = 0
 					while remaining ~= 0 do
 						if t0 == count then
-							goto .rj_serial
+							goto .defer_all
 						end
 						t1 = mem64[weights + t0 * 8]
 						if t1 >=u remaining then
@@ -589,8 +605,7 @@ run_jobs_weighted:
 					mem64[state + sapphire.ST_PAR_FN_WORKERS] = active
 				end
 			end
-			// Drain one result per lane per round. A failed launch leaves only
-			// its own lane and subsequent lanes for synchronous execution.
+			// Drain one result per lane per round, including after a partial launch.
 			lane = 0
 			while sent <u count do
 				a1 = Slot.SIZE
@@ -604,10 +619,16 @@ run_jobs_weighted:
 					a0 = a1
 					invoke _take
 					a1 = r0
-					a2 = a1
-					a2 += 1
 					a0 = jobs
-					invoke run_serial
+					t0 = mem64[stack + frame.order]
+					if t0 ~= 0 then
+						addr_stack @a2, frame.value
+						invoke _defer_job
+					else
+						a2 = a1
+						a2 += 1
+						invoke run_serial
+					end
 				end
 				sent += 1
 				lane += 1
@@ -617,6 +638,16 @@ run_jobs_weighted:
 				end
 			end
 			goto .publish
+			.defer_all:
+			while sent <u count do
+				a0 = jobs
+				a1 = sent
+				addr_stack @a2, frame.value
+				invoke _defer_job
+				sent += 1
+			end
+			r0 = -1
+			goto .rj_done
 			.rj_serial:
 			a0 = jobs
 			a1 = 0

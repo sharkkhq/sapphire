@@ -933,6 +933,18 @@ for target in ("sysv_x64", "aapcs64"):
             assert launches == expected, (jobs, launches)
         assert output.read_bytes() == (root / f"pool_{target}_1").read_bytes()
 
+if platform.system() == "Linux":
+    import resource
+    # One spare descriptor prevents pipe creation; two allow just the first lane.
+    for limit, expected in ((4, 0), (5, 1)):
+        output = root / f"limited_{limit}"
+        report = output.with_suffix(".json")
+        subprocess.run([sap, "build", "--no-cache", "--cache-report", report, "-j", "4",
+                        "--target", "sysv_x64", source, "-o", output], check=True, env=reverse,
+                       preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (limit, limit)))
+        assert json.loads(report.read_text())["workers_used"] == expected
+        assert output.read_bytes() == (root / "pool_sysv_x64_1").read_bytes()
+
 bad = root / "invalid_matrix.asm"
 bad.write_text("bad_opcode\n")
 for mode in ([], ["--json"]):
