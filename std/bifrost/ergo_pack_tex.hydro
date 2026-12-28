@@ -9,6 +9,7 @@ module_version 1, 0, 0
 
 import "std/mem.hydro" as smem
 import "std/storage/spk.hydro" as spk
+import "std/compress/corphish.hydro" as crph
 import "std/storage/sidx.hydro" as sidx
 import "std/image/tex.hydro" as tex
 import "std/image/tex_codec.hydro" as tcodec
@@ -86,6 +87,11 @@ const assert(sizeof(PackReadReq) == 64)
 // ============================================================================
 // 2. TEX1 GPU/CPU Texture Upload Descriptors
 // ============================================================================
+
+export struct TexScratch
+	bytes: u64
+	align: u64
+end
 
 export struct TexUploadDesc
 	dev:         *bt.Device
@@ -505,12 +511,12 @@ function _source_format(px_fmt: u16, color_space: u8): u32
 end
 
 // A tail or selected mip starts at destination level zero, just like the first level of a chain.
-function _upload_level(desc: *const TexUploadDesc, hdr: *const tex.TexHeader, info: *const bt.FormatInfo, source: u8, level: u32, decode: bool): i32
-	local md: tex.TexMipDesc
-	local trc = tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, hdr, source, &md)
-	if trc ~= tex.OK then return _map_tex_err(trc) end
+function _tex_level(desc: *const TexUploadDesc, hdr: *const tex.TexHeader, info: *const bt.FormatInfo, texture: *const bt.Texture, source: u8, level: u32, decode: bool, peak: *u64): i32
 	local layout: tex.TexMipLayout
-	trc = tex.mip_layout_hdr(hdr, source, &layout)
+	local trc = tex.mip_layout_hdr(hdr, source, &layout)
+	if trc ~= tex.OK then return bt.ERR_OVERFLOW end
+	local md: tex.TexMipDesc
+	trc = tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, hdr, source, &md)
 	if trc ~= tex.OK then return _map_tex_err(trc) end
 	if layout.depth_or_layers ~= 1 then return bt.ERR_UNSUPPORTED end
 
@@ -528,23 +534,32 @@ function _upload_level(desc: *const TexUploadDesc, hdr: *const tex.TexHeader, in
 	local raw = desc.scratch
 	local rgba_need: u64 = 0
 	if decode then
+		if layout.width > 0x3FFFFFFF then return bt.ERR_OVERFLOW end
 		rgba_need = _align64((layout.width as u64) * (layout.height as u64) * 4)
 	else
 		local target: bt.MipLayout
-		local rc = bf.tex_mip_layout(desc.dev, desc.out_tex, level, &target)
+		local rc = bf.tex_mip_layout(desc.dev, texture, level, &target)
 		if rc ~= bt.OK then return rc end
-		if (target.flags == bt.MIP_LAYOUT_LINEAR or desc.out_tex.mip_levels <= 1) and target.pitch == layout.row_pitch_bytes and target.size_bytes == (layout.total_bytes as u64) then
-			raw = (desc.out_tex.cpu_va + target.byte_off) as *u8
+		if (target.flags == bt.MIP_LAYOUT_LINEAR or texture.mip_levels <= 1) and target.pitch == layout.row_pitch_bytes and target.size_bytes == (layout.total_bytes as u64) then
+			raw = (texture.cpu_va + target.byte_off) as *u8
 			raw_need = 0
 		end
 	end
-	local required = raw_need + rgba_need + dec_need
+	// The codec finishes before block expansion starts; both share the suffix.
+	local work = dec_need
+	if rgba_need > work then work = rgba_need end
+	if work > 0xFFFFFFFFFFFFFFFF - raw_need then return bt.ERR_OVERFLOW end
+	local required = raw_need + work
+	if peak ~= nil then
+		if required > peak.* then peak.* = required end
+		return bt.OK
+	end
 	if required ~= 0 and (desc.scratch == nil or desc.scratch_cap < required) then return bt.ERR_OOM end
 	local rgba = ((desc.scratch as usize) + (raw_need as usize)) as *u8
 	local request: tex.TexDecodeMipReq = {
 		buf = desc.tex_buf, len = desc.tex_len as usize, desc = &md,
 		dst = raw, dst_cap = layout.total_bytes as usize,
-		scratch = ((rgba as usize) + (rgba_need as usize)) as *u8,
+		scratch = rgba,
 		scratch_cap = dec_need as usize
 	}
 	trc = tex.decode_mip_ex(&request)
@@ -573,14 +588,19 @@ function _upload_level(desc: *const TexUploadDesc, hdr: *const tex.TexHeader, in
 		if trc ~= tex.OK then return _map_tex_err(trc) end
 		up.src_ptr = rgba as u64
 		up.src_pitch = layout.width * 4
-		if desc.out_tex.format == bt.FMT_R8 then
+		if texture.format == bt.FMT_R8 then
 			for i in 0 ..< ((layout.width as usize) * (layout.height as usize)) do
 				rgba[i] = rgba[i * 4]
 			end
 			up.src_pitch = layout.width
 		end
 	end
-	return bf.upload_tex_mip(desc.dev, desc.out_tex, &up)
+	return bf.upload_tex_mip(desc.dev, texture, &up)
+end
+
+export function tex_scratch_query(desc: *const TexUploadDesc, out: *TexScratch): i32
+	if out == nil then return bt.ERR_INVALID end
+	return _tex_memory(desc, nil, out)
 end
 
 export function tex_load_memory(desc: *const TexUploadDesc): i32
@@ -589,19 +609,21 @@ end
 
 // nil selects TEX1 U/V; a nonnil pointer explicitly overrides it, including repeat (0).
 export function tex_load_memory_override(desc: *const TexUploadDesc, sampler_override: *const u32): i32
-	if desc == nil or desc.dev == nil or desc.tex_buf == nil or desc.tex_len == 0 or desc.out_tex == nil then
+	return _tex_memory(desc, sampler_override, nil)
+end
+
+function _tex_memory(desc: *const TexUploadDesc, sampler_override: *const u32, query: *TexScratch): i32
+	if desc == nil or desc.dev == nil or desc.tex_buf == nil or (query == nil and desc.out_tex == nil) then
 		return bt.ERR_INVALID
 	end
+	if desc.tex_len > 0xFFFFFFFFFFFFFFFF - (desc.tex_buf as u64) then return bt.ERR_OVERFLOW end
 
 	local hdr: tex.TexHeader
 	local trc = tex.open_header(desc.tex_buf, desc.tex_len as usize, &hdr)
 	if trc ~= tex.OK then
 		return _map_tex_err(trc)
 	end
-	if desc.out_hdr ~= nil then
-		desc.out_hdr.* = hdr
-	end
-	if hdr.mip_count == 0 then
+	if hdr.file_bytes > desc.tex_len then
 		return bt.ERR_INVALID
 	end
 
@@ -619,10 +641,9 @@ export function tex_load_memory_override(desc: *const TexUploadDesc, sampler_ove
 	end
 
 	local layout: tex.TexMipLayout
+	// open_header and mip selection already validated every non-size input.
 	trc = tex.mip_layout_hdr(&hdr, mip, &layout)
-	if trc ~= tex.OK then
-		return _map_tex_err(trc)
-	end
+	if trc ~= tex.OK then return bt.ERR_OVERFLOW end
 
 	if layout.depth_or_layers ~= 1 then return bt.ERR_UNSUPPORTED end
 	local caps: bt.Caps
@@ -665,6 +686,29 @@ export function tex_load_memory_override(desc: *const TexUploadDesc, sampler_ove
 		alloc_flt = bt.FILTER_LINEAR_MIPMAP_LINEAR
 	end
 
+	// Zero pitch asks core for its default layout. Supply the base pitch only
+	// where the allocator differs from that default.
+	local shape: bt.Texture = { width = layout.width, height = layout.height, format = fmt, mip_levels = alloc_mips, ..0 }
+	if not decode then
+		if caps.kind == bt.BACKEND_METAL and info.block_width > 1 then
+			shape.pitch = layout.row_pitch_bytes
+		elseif caps.kind == bt.BACKEND_NVIDIA or (caps.kind == bt.BACKEND_METAL and not load_all) then
+			if layout.row_pitch_bytes > 0xFFFFFF00 then return bt.ERR_OVERFLOW end
+			shape.pitch = (layout.row_pitch_bytes + 255) & 0xFFFFFF00
+		end
+	end
+	local peak: u64 = 0
+	for level in 0 ..< alloc_mips do
+		rc = _tex_level(desc, &hdr, info, &shape, mip + (level as u8), level, decode, &peak)
+		if rc ~= bt.OK then return rc end
+	end
+	if query ~= nil then
+		query.* = { bytes = peak, align = 64 }
+		return bt.OK
+	end
+	if peak ~= 0 and (desc.scratch == nil or desc.scratch_cap < peak) then return bt.ERR_OOM end
+	if peak > 0xFFFFFFFFFFFFFFFF - (desc.scratch as u64) then return bt.ERR_OVERFLOW end
+
 	local td: bt.TextureDesc = {
 		width      = layout.width,
 		height     = layout.height,
@@ -677,22 +721,77 @@ export function tex_load_memory_override(desc: *const TexUploadDesc, sampler_ove
 		slab       = 0,
 		arena      = 0
 	}
-	rc = bf.new_texture(desc.dev, &td, desc.out_tex)
+	local texture: bt.Texture
+	rc = bf.new_texture(desc.dev, &td, &texture)
 	if rc ~= bt.OK then
 		return rc
 	end
-	if desc.out_tex.cpu_va == 0 then
-		bf.free_texture(desc.dev, desc.out_tex)
+	if texture.cpu_va == 0 then
+		bf.free_texture(desc.dev, &texture)
 		return bt.ERR_UNSUPPORTED
 	end
 
 	for level in 0 ..< alloc_mips do
-		rc = _upload_level(desc, &hdr, info, mip + (level as u8), level, decode)
+		rc = _tex_level(desc, &hdr, info, &texture, mip + (level as u8), level, decode, nil)
 		if rc ~= bt.OK then
-			bf.free_texture(desc.dev, desc.out_tex)
+			bf.free_texture(desc.dev, &texture)
 			return rc
 		end
 	end
+	desc.out_tex.* = texture
+	if desc.out_hdr ~= nil then desc.out_hdr.* = hdr end
+	return bt.OK
+end
+
+// A validated SPK may contain raw chunks or frames with different quantum sizes.
+function _pack_corphish_work(arch: *const spk.SpkArchive, blob: *const spk.SpkBlobEntry, work: *u64): i32
+	local seekable = (blob.flags & spk.SPK_BLOB_F_SEEKABLE_FRAME) ~= 0
+	local chunk = arch.hdr.chunk_bytes as u64
+	local left = blob.logical_bytes
+	if not seekable then work.* = chunk end
+	for i in 0 ..< blob.chunk_count do
+		local index = (blob.first_chunk as u64) + (i as u64)
+		local offset = arch.meta.chunks_off + index * (sizeof(spk.SpkChunkDesc) as u64)
+		local part = &arch.data[offset as usize] as *const spk.SpkChunkDesc
+		local logical = left
+		if not seekable and logical > chunk then logical = chunk end
+		left = left - logical
+		if (part.stored_bytes as u64) ~= logical then
+			local header: crph.FrameHeader
+			local src = &arch.data[(blob.payload_off + part.rel_off) as usize]
+			if not crph.frame_info(src, part.stored_bytes as usize, &header) or header.uncompressed_size ~= logical then return bt.ERR_INVALID end
+			local need = crph.decompress_scratch_size(header.quantum_log as u32) as u64
+			if need == 0 then return bt.ERR_INVALID end
+			if seekable then chunk = (1 as u64) << (header.quantum_log as u64) end
+			if chunk + need > work.* then work.* = chunk + need end
+		end
+	end
+	return bt.OK
+end
+
+// Pass nil for inner to budget just the pack read, then combine with the TEX1 query.
+export function pack_tex_scratch_query(p: *const AssetPack, loc: *const PackLoc, inner: *const TexScratch, out: *TexScratch): i32
+	if p == nil or p.sources == nil or loc == nil or loc.pack_idx >= p.source_count or out == nil then return bt.ERR_INVALID end
+	local arch = &p.sources[loc.pack_idx as usize].arch
+	local blob: spk.SpkBlobEntry
+	if spk.spk_get_blob(arch, loc.blob_idx, &blob) ~= spk.SPK_OK then return bt.ERR_INVALID end
+	if (blob.flags & spk.SPK_BLOB_F_EXTERNAL) ~= 0 then return bt.ERR_INVALID end
+	if blob.logical_bytes ~= loc.logical_bytes or (blob.codec as u32) ~= loc.comp_kind or blob.logical_bytes == 0 then return bt.ERR_INVALID end
+	local prefix: u64 = 0
+	local work: u64 = 0
+	if loc.comp_kind ~= spk.SPK_COMP_NONE then
+		prefix = _align64(loc.logical_bytes)
+		if prefix < loc.logical_bytes then return bt.ERR_OVERFLOW end
+		if loc.comp_kind == spk.SPK_COMP_CORPHISH then
+			local rc = _pack_corphish_work(arch, &blob, &work)
+			if rc ~= bt.OK then return rc end
+		else
+			work = spk.spk_read_scratch_bytes(loc.comp_kind, arch.hdr.chunk_bytes) as u64
+		end
+	end
+	if inner ~= nil and inner.bytes > work then work = inner.bytes end
+	if work > 0xFFFFFFFFFFFFFFFF - prefix then return bt.ERR_OVERFLOW end
+	out.* = { bytes = prefix + work, align = 64 }
 	return bt.OK
 end
 
@@ -740,7 +839,8 @@ export function pack_load_tex_override(p: *const AssetPack, desc: *const PackTex
 	else
 		// Compressed SPK1 blob: carve aligned tex_buf from front of caller scratch
 		local need_buf: u64 = _align64(loc.logical_bytes)
-		if need_buf < loc.logical_bytes or desc.scratch == nil or desc.scratch_cap < need_buf then
+		if need_buf < loc.logical_bytes or need_buf > 0xFFFFFFFFFFFFFFFF - (desc.scratch as u64) then return bt.ERR_OVERFLOW end
+		if desc.scratch == nil or desc.scratch_cap < need_buf then
 			return bt.ERR_OOM
 		end
 		local dst_buf: *u8 = desc.scratch

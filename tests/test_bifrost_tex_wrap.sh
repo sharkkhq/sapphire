@@ -244,6 +244,7 @@ export function run(a: *const Args, out: *Report): i32
 	if ep.pack_load_tex_override(&pack, &pd, &explicit) ~= bt.OK then return 30 end
 	if bf.free_texture(&dev, &pt) ~= bt.OK then return 31 end
 	explicit = bt.WRAP_REPEAT
+	if bf.free_texture(&dev, &texture) ~= bt.OK then return 42 end
 	if ep.tex_load_memory_override(&ud, &explicit) ~= bt.OK then return 43 end
 	if bf.free_texture(&dev, &texture) ~= bt.OK then return 44 end
 	if ep.tex_load_memory(&ud) ~= bt.OK then return 45 end
