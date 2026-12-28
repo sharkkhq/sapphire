@@ -1186,9 +1186,16 @@ _chk_mat_worker:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let idx @ abi.s0, mctx @ abi.s1, rc @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sv_obuf: u64, sv_ocap: u64, sv_ommap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, parent_head: ptr, parent_cur: ptr, parent_end: ptr), align 16
 			idx = a0
 			mctx = a1
+			// Serial dispatch copies results into the caller's arena between targets.
+			t0 = mem64[state + st.ST_SLAB_HEAD]
+			mem64[stack + frame.parent_head] = t0
+			t0 = mem64[state + st.ST_ARENA_CUR]
+			mem64[stack + frame.parent_cur] = t0
+			t0 = mem64[state + st.ST_ARENA_END]
+			mem64[stack + frame.parent_end] = t0
 			t0 = mem64[state + st.ST_OUT_BUF]
 			t1 = mem64[state + st.ST_OUT_MMAP]
 			if t0 == t1 then
@@ -1257,6 +1264,12 @@ _chk_mat_worker:
 			end
 			.release:
 			invoke storage.release_compilation
+			t0 = mem64[stack + frame.parent_head]
+			mem64[state + st.ST_SLAB_HEAD] = t0
+			t0 = mem64[stack + frame.parent_cur]
+			mem64[state + st.ST_ARENA_CUR] = t0
+			t0 = mem64[stack + frame.parent_end]
+			mem64[state + st.ST_ARENA_END] = t0
 			r0 = rc
 		end
 		ret

@@ -944,6 +944,19 @@ for mode in ([], ["--json"]):
         if jobs == 1:
             baseline = result.stdout, result.stderr
         assert (result.stdout, result.stderr) == baseline, result
+
+if trace:
+    # Isolate the serial path used by replay: tiny results should share the parent arena.
+    def retained_mappings(targets):
+        cmd = [trace, "-strace", sap, "check", "--json", "--contracts", "--target", targets, "-j", "1", bad]
+        result = subprocess.run(cmd, capture_output=True)
+        assert result.returncode == 1, result
+        mappings = result.stderr.count(b" mmap(")
+        assert mappings, result.stderr
+        return mappings - result.stderr.count(b" munmap(")
+
+    pair = "sysv_x64,aapcs64"
+    assert retained_mappings(pair) == retained_mappings(pair + ",darwin_a64,win64_a64,darwin_x64")
 PYEOF
 pass "Persistent worker launch bounds, function bytes and ordered matrix failures"
 
