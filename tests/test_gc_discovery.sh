@@ -38,8 +38,10 @@ for order in forward reverse; do
 			grep -q "lib\.table_$n\$" "$D/$order-$target.map"
 			grep -q "lib\.dead_$n\$" "$D/$order-$target-full.map"
 			grep -q "lib\.deadtable_$n\$" "$D/$order-$target-full.map"
-			! grep -q "lib\.dead_$n\$" "$D/$order-$target.map"
-			! grep -q "lib\.deadtable_$n\$" "$D/$order-$target.map"
+			if grep -E "lib\.dead(table)?_$n\$" "$D/$order-$target.map"; then
+				echo "unexpected retained symbol in $order-$target.map" >&2
+				exit 1
+			fi
 		done
 		[ "$(wc -c < "$D/$order-$target.o")" -lt "$(wc -c < "$D/$order-$target-full.o")" ]
 	done
