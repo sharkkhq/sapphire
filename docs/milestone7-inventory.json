@@ -146,7 +146,7 @@
       "imported_in": [],
       "justification": "Stateful contract checker entry and routine-table walker.",
       "kind": "asm",
-      "lines": 4956,
+      "lines": 4964,
       "path": "src/advise_contracts.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -328,7 +328,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR expression lowering over `ST_*` compiler state.",
       "kind": "asm",
-      "lines": 5490,
+      "lines": 5620,
       "path": "src/compiler/ir/direct_expr.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -349,7 +349,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR function and module lowering driver.",
       "kind": "asm",
-      "lines": 3768,
+      "lines": 3784,
       "path": "src/compiler/ir/direct_lower.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -367,7 +367,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro GPU shader lowering to ShaderIR.",
       "kind": "asm",
-      "lines": 3616,
+      "lines": 3750,
       "path": "src/compiler/ir/direct_shader.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -386,7 +386,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR statement and control-flow lowering.",
       "kind": "asm",
-      "lines": 5302,
+      "lines": 5393,
       "path": "src/compiler/ir/direct_stmt.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -488,7 +488,7 @@
       ],
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
-      "lines": 366,
+      "lines": 361,
       "missing_regions": [],
       "path": "src/compiler/ir/regalloc_policy.hydro",
       "root_aliases": [
@@ -899,7 +899,7 @@
       "imported_in": [],
       "justification": "Stateful AArch64 instruction abstract-transfer stepper for contracts.",
       "kind": "asm",
-      "lines": 2166,
+      "lines": 2164,
       "path": "src/compiler/verify/contracts_step_a64.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -916,7 +916,7 @@
       "imported_in": [],
       "justification": "Stateful x86-64 instruction abstract-transfer stepper for contracts.",
       "kind": "asm",
-      "lines": 2705,
+      "lines": 2703,
       "path": "src/compiler/verify/contracts_step_x86.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -930,7 +930,7 @@
         "std/ds/hashmap.hydro",
         "std/fmt.hydro",
         "std/hash/fnv.hydro",
-        "std/mem.hydro",
+        "std/mem.asm",
         "third_party/unown/unown/abi/types.asm",
         "third_party/unown/unown/core/ast.hydro",
         "third_party/unown/unown/core/bignum.hydro",
@@ -1231,7 +1231,7 @@
       "imported_in": [],
       "justification": "EXE1 verifiable package container emitter over `ST_OUT_BUF`.",
       "kind": "asm",
-      "lines": 4898,
+      "lines": 4901,
       "path": "src/exe_emit.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1857,7 +1857,7 @@
       "imported_in": [],
       "justification": "0-byte `State` struct layout, ABI profile constants, and compiler table offsets.",
       "kind": "asm",
-      "lines": 1908,
+      "lines": 1909,
       "path": "src/state.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1884,8 +1884,8 @@
         "std/abi/exe.asm",
         "std/abi/linux.asm",
         "std/alloc/growth.hydro",
-        "std/compress/lz4.hydro",
-        "std/crypto/blake3.hydro",
+        "std/compress/lz4.asm",
+        "std/crypto/blake3.asm",
         "std/crypto/ed25519.hydro",
         "std/crypto/fe25519.hydro",
         "std/crypto/sha512.hydro",
@@ -1909,7 +1909,7 @@
         "std/gpu/shader_ir.hydro",
         "std/gpu/spirv.hydro",
         "std/gpu/spirv_v2.hydro",
-        "std/hash/crc32c.hydro",
+        "std/hash/crc32c.asm",
         "std/ir/semir.hydro"
       ],
       "emitted_in": [],
@@ -1920,7 +1920,7 @@
       "imported_in": [],
       "justification": "0-byte shared namespace bindings and canonical `.hydro` / `std/` module imports.",
       "kind": "asm",
-      "lines": 972,
+      "lines": 973,
       "path": "src/state_aliases.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2173,7 +2173,7 @@
   "forbidden_cross_domain_edges": [],
   "summary": {
     "asm_remaining_count": 93,
-    "asm_remaining_lines": 462944,
+    "asm_remaining_lines": 463324,
     "category_counts": {
       "composition_root_boot": 3,
       "embedded_solver_snapshot": 1,
@@ -2188,11 +2188,11 @@
       "composition_root_boot": 323,
       "embedded_solver_snapshot": 147251,
       "host_os_caps": 9777,
-      "hydro_canonical": 4927,
+      "hydro_canonical": 4922,
       "isa_exact_codec": 70094,
-      "object_exe_emit": 27919,
-      "shared_layout_abi": 4623,
-      "stateful_compiler_pass": 202957
+      "object_exe_emit": 27922,
+      "shared_layout_abi": 4625,
+      "stateful_compiler_pass": 203332
     },
     "cycle_count": 0,
     "forbidden_cross_domain_edge_count": 0,
@@ -2206,7 +2206,7 @@
     },
     "graph_nodes_total": 799,
     "hydro_canonical_count": 13,
-    "hydro_canonical_lines": 4927,
+    "hydro_canonical_lines": 4922,
     "stale_manifest_entries": [],
     "total_src_files": 106,
     "unclassified_asm": [],

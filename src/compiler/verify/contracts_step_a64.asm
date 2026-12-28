@@ -135,9 +135,7 @@ cc_step_a64_ctrl:
 				if mc ~= 0 then
 					goto .cac_mech
 				end
-				a0 = mem64[st + sapphire.SN_FILE]
-				a1 = mem64[st + sapphire.SN_LINE]
-				a2 = mem64[st + sapphire.SN_MOD]
+				a0 = st
 				invoke advise_contracts.find_call_contract_at
 				if r0 == 0 then
 					goto .cac_indir

@@ -20,6 +20,27 @@ region text
 	function clobber(x: u64): u64
 		return x * 3 + 1
 	end
+	noinline function pair(): (u64, u64)
+		return 99, 7
+	end
+	noinline function consume(x: u64): u64
+		return x + 1
+	end
+	function later(p: *u64, value: u64)
+		local retained = consume(value)
+		defer p.* = retained
+		p.* = consume(42)
+	end
+	function invoke_after_call(callback: function(u64): u64): u64
+		local saved = callback
+		local n = consume(1)
+		return saved(n)
+	end
+	noinline function large(): u64
+		local window: [32768]u8
+		window[32767] = 5
+		return consume(window[32767] as u64)
+	end
 	export function compound(a: f64, b: f64): f64
 		local x: f64 = a
 		x += b
@@ -65,6 +86,12 @@ region text
 		data[1] = 3
 		data[2] = 4
 		if live_pointer(&data[0]) ~= 21 then return 3 end
+		local unused, second = pair()
+		if second ~= 7 then return 6 end
+		later(&data[0], 9)
+		if data[0] ~= 10 then return 7 end
+		if invoke_after_call(consume) ~= 3 then return 8 end
+		if large() ~= 6 then return 9 end
 		return 0
 	end
 end

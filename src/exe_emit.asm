@@ -4743,10 +4743,13 @@ finalize_image:
 			invoke exe_crc32c_buf
 			mem32[new_buf + 60] = r0:32
 
-			// Install finalized EXE1 buffer into ST_OUT_BUF / ST_OUT_LEN
-			mem64[state + sapphire.ST_OUT_BUF] = new_buf
-			mem64[state + sapphire.ST_OUT_LEN] = cur_fo
-			mem64[state + sapphire.ST_OUT_CAP] = cur_fo
+			// Matrix workers release the compilation arena before publishing output.
+			// Keep the output mapping and its capacity paired across that boundary.
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			a0 = new_buf
+			a1 = cur_fo
+			invoke sys.out_bytes
 			.fg_ret:
 		end
 		ret

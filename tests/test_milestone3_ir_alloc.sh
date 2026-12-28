@@ -429,14 +429,16 @@ assert rows, f"hw_inc missing in inspect cost JSON: {data}"
 assert rows[0]["plan_reconciled"] is None, f"expected plan_reconciled=None, got: {rows[0]}"
 PY
 
+# Exercise the same register pressure without the intentionally impossible budgets from case 1.
+sed '/^[[:space:]]*stack_max 0$/d; /^[[:space:]]*spills 0$/d' "$TMP/pressure.hydro" > "$TMP/pressure_unbounded.hydro"
 cat > "$TMP/no_x18_emit.asm" <<EOF
 import "std/alloc/arena.hydro" as arena
-import "$TMP/pressure.hydro" as pr
+import "$TMP/pressure_unbounded.hydro" as pr
 emit arena.text
 emit pr.text
 EOF
 
-for abi in darwin_a64 win64_a64; do
+for abi in aapcs64 darwin_a64 win64_a64; do
 	"$SAP" build --target "$abi" --opt safe --no-cache "$TMP/no_x18_emit.asm" -o "$TMP/no_x18_${abi}.bin"
 	dis_x18="$("$SAP" inspect disasm --target "$abi" "$TMP/no_x18_${abi}.bin")"
 	if printf '%s\n' "$dis_x18" | grep -qE '\b[xw]18\b'; then

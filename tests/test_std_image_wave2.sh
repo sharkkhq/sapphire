@@ -86,8 +86,8 @@ function test_png_qoi_gif(b: *Wave2Bufs): i32
 	fill_rgba8(&b.work_a[0], 24) // 6x4 RGBA8
 	local out_len: usize = 0
 	local info: it.ImageInfo
-	local ed: it.EncodeDesc
-	local dd: it.DecodeDesc
+	local ed: it.EncodeDesc = { ..0 }
+	local dd: it.DecodeDesc = { ..0 }
 
 	// 1. PNG 3rd Ed adaptive filter encode (Display P3 + PQ cICP) + decode round-trip
 	ed.src = &b.work_a[0]
@@ -175,8 +175,8 @@ function test_hdr_pcx_sgi_dds_ico(b: *Wave2Bufs): i32
 	fill_rgba8(&b.work_a[0], 64) // 8x8 RGBA8
 	local out_len: usize = 0
 	local info: it.ImageInfo
-	local ed: it.EncodeDesc
-	local dd: it.DecodeDesc
+	local ed: it.EncodeDesc = { ..0 }
+	local dd: it.DecodeDesc = { ..0 }
 	ed.src = &b.work_a[0]
 	ed.dst = &b.work_b[0]
 	ed.dst_capacity = 8192

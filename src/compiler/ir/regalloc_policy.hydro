@@ -150,15 +150,10 @@ end
 
 // Default pinned/platform-reserved GP register mask for `abi_id` (semir.AbiId).
 // - x64: r15 (bit 15)
-// - aapcs64: x28 (bit 28)
-// - darwin_a64 / win64_a64: x28 | x18 (bits 28 and 18)
+// - AArch64: x28 is pinned; x18 is outside both the saved and volatile GP sets.
 export function pin_mask_for_abi(abi_id: u64): u64
 	if is_aarch64_abi(abi_id) ~= 0 then
-		local mask: u64 = (1 as u64) << 28
-		if (abi_id == (semir.AbiId.DARWIN_A64 as u64)) or (abi_id == (semir.AbiId.WIN64_A64 as u64)) then
-			mask = mask | ((1 as u64) << 18)
-		end
-		return mask
+		return ((1 as u64) << 28) | ((1 as u64) << 18)
 	end
 	return (1 as u64) << 15
 end

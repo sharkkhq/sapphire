@@ -640,6 +640,108 @@ _type_lanes:
 		ret
 	end
 
+contract _buffer_offset
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg5, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_buffer_offset:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let sctx @ abi.s0, tbase @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(offset: u64), align 16
+			sctx = a0
+			tbase = a1
+			mem64[stack + frame.offset] = a2
+			if a5 >u 4 then
+				a0 = sctx
+				a0 += ShLowCtx.sob
+				a1 = shdr.SH_OP_MOV_IMM
+				a2 = tbase
+				a2 += 1
+				a3 = 0
+				a4 = 0
+				invoke shdr.push_op
+				a1 = shdr.SH_OP_MUL_U32
+				a4 = tbase
+				a4 += 1
+				a5 = 0
+			else
+				a1 = shdr.SH_OP_SHL_U32_IMM
+				a4 = 0
+				a5 = 2
+			end
+			a0 = sctx
+			a0 += ShLowCtx.sob
+			a2 = tbase
+			a3 = tbase
+			invoke shdr.push_op
+			a5 = mem64[stack + frame.offset]
+			if a5 ~= 0 then
+				a5 <<= 2
+				a0 = sctx
+				a0 += ShLowCtx.sob
+				a1 = shdr.SH_OP_ADD_U32_IMM
+				a2 = tbase
+				a3 = tbase
+				a4 = 0
+				invoke shdr.push_op
+			end
+		end
+		ret
+	end
+
+contract _buffer_words
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_buffer_words:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let ops @ abi.s0, op @ abi.s1, slot @ abi.s2, offset @ abi.s3, regno @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(left: u64), align 16
+			ops = a0
+			ops += ShLowCtx.sob
+			op = a1
+			slot = a2
+			offset = a3
+			regno = a4
+			.loop:
+			mem64[stack + frame.left] = a5
+			a0 = ops
+			a1 = op
+			if op == shdr.SH_OP_LOAD_U32 then
+				a2 = regno
+				a3 = slot
+				a4 = offset
+			else
+				a2 = slot
+				a3 = offset
+				a4 = regno
+			end
+			a5 = 0
+			invoke shdr.push_op
+			a5 = mem64[stack + frame.left]
+			if a5 >u 1 then
+				a0 = ops
+				a1 = shdr.SH_OP_ADD_U32_IMM
+				a2 = offset
+				a3 = offset
+				a4 = 0
+				a5 = 4
+				invoke shdr.push_op
+				regno += 1
+				a5 = mem64[stack + frame.left]
+				a5 -= 1
+				goto .loop
+			end
+		end
+		ret
+	end
+
 // ============================================================================
 // Direct Expression Lowering -> shdr.push_op
 // ============================================================================
@@ -832,11 +934,55 @@ _lower_expr:
 					invoke shdr.push_op
 					goto .le_ok
 				elseif t1 == defs.SYMK_SH_INPUT then
-					t1:32 = mem32[t0 + defs.Sym.slot]
+					t1 = 0
+					mem64[stack + frame.tmp4] = t1
+					.le_input:
+					t0 = mem64[stack + frame.tmp0]
+					t1 = mem32[t0 + defs.Sym.flags]
+					if t1 == defs.SHSEM_VARYINGS then
+						t1 = mem32[t0 + defs.Sym.slot]
+						t0 = mem64[stack + frame.tmp4]
+						t1 += t0
+						mem64[stack + frame.tmp1] = t1
+						t0 = 0
+						mem64[stack + frame.tmp3] = t0
+						goto .le_id_reg_lp
+					elseif t1 == defs.SHSEM_IN_POS then
+						t1 = shdr.SH_SYS_IN_POS_X
+					elseif t1 == defs.SHSEM_IN_COL then
+						t1 = shdr.SH_SYS_IN_COL_X
+					elseif t1 == defs.SHSEM_IN_UV then
+						t1 = shdr.SH_SYS_IN_UV_X
+					elseif t1 == defs.SHSEM_INSTANCE_ID then
+						t1 = shdr.SH_SYS_INSTANCE_ID
+					elseif t1 == defs.SHSEM_PRIM_ID then
+						t1 = shdr.SH_SYS_PRIM_ID
+					else
+						goto .le_err
+					end
+					t0 = mem64[stack + frame.tmp4]
+					t1 += t0
 					mem64[stack + frame.tmp1] = t1
 					t0 = 0
+					.le_input_lane:
+					t1 = mem64[stack + frame.tmp2]
+					if t0 >=u t1 then
+						goto .le_ok
+					end
 					mem64[stack + frame.tmp3] = t0
-					goto .le_id_reg_lp
+					a0 = sctx
+					a0 += ShLowCtx.sob
+					a1 = shdr.SH_OP_MOV_SYS
+					a2 = dst
+					a2 += t0
+					a3 = mem64[stack + frame.tmp1]
+					a3 += t0
+					a4 = 0
+					a5 = 0
+					invoke shdr.push_op
+					t0 = mem64[stack + frame.tmp3]
+					t0 += 1
+					goto .le_input_lane
 				elseif t1 == defs.SYMK_SH_OUTPUT then
 					t1:32 = mem32[t0 + defs.Sym.slot]
 					mem64[stack + frame.tmp1] = t1
@@ -884,6 +1030,7 @@ _lower_expr:
 				if t1 == defs.NK_INDEX then
 					t1 = mem32[t0 + defs.AstNode.op]
 					if t1 == 0 then
+						a0 = mem32[np + defs.AstNode.type_id]
 						np = t0
 						goto .le_buffer
 					end
@@ -924,7 +1071,7 @@ _lower_expr:
 						if t1 == defs.SYMK_SH_UNIFORM then
 							goto .le_id_uni_lp
 						elseif t1 == defs.SYMK_SH_INPUT then
-							goto .le_id_reg_lp
+							goto .le_input
 						elseif t1 == defs.SYMK_SH_OUTPUT then
 							goto .le_id_reg_lp
 						elseif t1 == defs.SYMK_LOCAL then
@@ -947,7 +1094,15 @@ _lower_expr:
 				end
 				t0 = 0
 				mem64[stack + frame.tmp4] = t0
+				a0 = mem32[np + defs.AstNode.type_id]
 				.le_buffer:
+				invoke _type_lanes
+				mem64[stack + frame.tmp2] = r0
+				t0 = dst
+				t0 += r0
+				if tbase <u t0 then
+					tbase = t0
+				end
 				a1:32 = mem32[np + defs.AstNode.a]
 				a0 = hs
 				invoke _h_node_ptr
@@ -977,49 +1132,17 @@ _lower_expr:
 				a1 = mem32[np + defs.AstNode.type_id]
 				invoke _h_type_ptr
 				a5 = mem32[r0 + defs.TypeDesc.size]
-				if a5 >u 4 then
-					a0 = sctx
-					a0 += ShLowCtx.sob
-					a1 = shdr.SH_OP_MOV_IMM
-					a2 = tbase
-					a2 += 1
-					a3 = 0
-					a4 = 0
-					invoke shdr.push_op
-					a1 = shdr.SH_OP_MUL_U32
-					a4 = tbase
-					a4 += 1
-					a5 = 0
-				else
-					a1 = shdr.SH_OP_SHL_U32_IMM
-					a4 = 0
-					a5 = 2
-				end
 				a0 = sctx
-				a0 += ShLowCtx.sob
-				a2 = tbase
-				a3 = tbase
-				invoke shdr.push_op
-				a5 = mem64[stack + frame.tmp4]
-				if a5 ~= 0 then
-					a5 <<= 2
-					a0 = sctx
-					a0 += ShLowCtx.sob
-					a1 = shdr.SH_OP_ADD_U32_IMM
-					a2 = tbase
-					a3 = tbase
-					a4 = 0
-					invoke shdr.push_op
-				end
-				// Load u32: dst = buf[off]
+				a1 = tbase
+				a2 = mem64[stack + frame.tmp4]
+				invoke _buffer_offset
 				a0 = sctx
-				a0 += ShLowCtx.sob
 				a1 = shdr.SH_OP_LOAD_U32
-				a2 = dst
-				a3 = mem64[stack + frame.tmp0]
-				a4 = tbase
-				a5 = 0
-				invoke shdr.push_op
+				a2 = mem64[stack + frame.tmp0]
+				a3 = tbase
+				a4 = dst
+				a5 = mem64[stack + frame.tmp2]
+				invoke _buffer_words
 				goto .le_ok
 			end
 
@@ -1347,9 +1470,11 @@ _lower_expr:
 					.le_vctor_lp:
 					t0 = mem64[stack + frame.acur]
 					if t0 == 0 then
-						// If 1-arg scalar splat, replicate dst -> dst+1..dst+target_lanes-1
+						// Copy only after all source lanes have been read, including self-swizzles.
 						t0 = mem64[stack + frame.tmp3]
 						if t0 == 1 then
+							t0 = 0
+							mem64[stack + frame.tmp3] = t0
 							.le_vsplat_lp:
 							t0 = mem64[stack + frame.tmp3]
 							t1 = mem64[stack + frame.tmp2]
@@ -1361,7 +1486,7 @@ _lower_expr:
 							a1 = shdr.SH_OP_MOV_REG
 							a2 = dst
 							a2 += t0
-							a3 = dst
+							a3 = tbase
 							a4 = 0
 							a5 = 0
 							invoke shdr.push_op
@@ -1370,7 +1495,10 @@ _lower_expr:
 							mem64[stack + frame.tmp3] = t0
 							goto .le_vsplat_lp
 						end
-						goto .le_ok
+						mem64[stack + frame.tmp1] = tbase
+						t0 = 0
+						mem64[stack + frame.tmp3] = t0
+						goto .le_id_reg_lp
 					end
 					a0 = hs
 					a1 = t0
@@ -1382,10 +1510,12 @@ _lower_expr:
 					mem64[stack + frame.tmp1] = r0 // arg lanes
 					a0 = sctx
 					a1 = mem64[stack + frame.acur]
-					a2 = dst
+					a2 = tbase
 					t0 = mem64[stack + frame.tmp3]
 					a2 += t0
 					a3 = tbase
+					t0 = mem64[stack + frame.tmp2]
+					a3 += t0
 					invoke _lower_expr
 					if r0 == 0 then
 						goto .le_err
@@ -2505,36 +2635,40 @@ _lower_stmt:
 					if r0 == 0 then
 						goto .ls_err
 					end
-					// Byte offset = idx << 2
+					// Assignment targets do not carry a result type; sema checks the RHS width.
+					a0 = hs
+					a1 = mem32[np + defs.AstNode.b]
+					invoke _h_node_ptr
+					a1 = mem32[r0 + defs.AstNode.type_id]
+					mem64[stack + frame.tmp1] = a1
+					a0 = hs
+					invoke _h_type_ptr
+					a5 = mem32[r0 + defs.TypeDesc.size]
 					a0 = sctx
-					a0 += ShLowCtx.sob
-					a1 = shdr.SH_OP_SHL_U32_IMM
-					a2 = tbase
+					a1 = tbase
+					a2 = 0
+					invoke _buffer_offset
+					a0 = mem64[stack + frame.tmp1]
+					invoke _type_lanes
+					mem64[stack + frame.tmp1] = r0
 					a3 = tbase
-					a4 = 0
-					a5 = 2
-					invoke shdr.push_op
-					// Evaluate rhs into tbase + 1
+					a3 += 1
+					a2 = a3
+					a3 += r0
 					a0 = sctx
-					a1:32 = mem32[np + defs.AstNode.b]
-					a2 = tbase
-					a2 += 1
-					a3 = tbase
-					a3 += 2
+					a1 = mem32[np + defs.AstNode.b]
 					invoke _lower_expr
 					if r0 == 0 then
 						goto .ls_err
 					end
-					// Emit SH_OP_STORE_U32(buf_slot, off_vreg, val_vreg, 0)
 					a0 = sctx
-					a0 += ShLowCtx.sob
 					a1 = shdr.SH_OP_STORE_U32
 					a2 = mem64[stack + frame.tmp0]
 					a3 = tbase
 					a4 = tbase
 					a4 += 1
-					a5 = 0
-					invoke shdr.push_op
+					a5 = mem64[stack + frame.tmp1]
+					invoke _buffer_words
 					goto .ls_ok
 				end
 

@@ -474,6 +474,15 @@ _ir_expr:
 					tmp = mem32[item + defs.AstNode.op]
 					if tmp == defs.INTR_NONE then
 						op = IrOp.CALL
+						tmp = mem32[item + defs.AstNode.flags]
+						movi @other, defs.NFLG_INDIRECT_CALL
+						tmp &= other
+						if tmp ~= 0 then
+							a0 = f
+							a1 = mem32[item + defs.AstNode.a]
+							invoke _ir_expr
+							left = r0
+						end
 						a0 = f
 						a1 = item
 						invoke direct_expr.inline_result
@@ -1058,12 +1067,20 @@ _ir_stmt:
 					a1 = target
 					a2 = ir_builder.IrBlock.succ1
 					invoke _edge
+					a5 = -1
+					tmp = mem32[item + defs.AstNode.kind]
+					if tmp == defs.NK_FOR_RANGE then
+						// The back edge needs the counter even if the body never names it.
+						a0 = f
+						a1 = mem32[item + defs.AstNode.d]
+						invoke _slot_id
+						a5 = r0
+					end
 					a0 = f
 					a1 = item
 					a2 = IrOp.CBR
 					a3 = -1
 					a4 = mem64[stack + frame.source]
-					a5 = -1
 					invoke _inst
 					tmp = mem64[stack + frame.body_id]
 					mem64[f + direct_expr.Function.block] = tmp
@@ -1674,6 +1691,12 @@ _prepare:
 			mem64[a2 + ir_builder.IrVal.name_ptr] = r0
 			tmp = mem32[a2 + ir_builder.IrVal.flags]
 			tmp |= ir_builder.IRVF_MUTABLE
+			// Cleanup runs at scope exit, not where the defer appears in the IR.
+			other = mem32[slot + codegen.SlotInfo.last_pos]
+			movi @a1, 0xffffffff
+			if other == a1 then
+				tmp |= ir_builder.IRVF_ADDR_TAKEN
+			end
 			other = mem32[slot + codegen.SlotInfo.flags]
 			other &= codegen.SLOT_FLG_ADDR
 			if other ~= 0 then
@@ -2715,8 +2738,8 @@ _object_store:
 				goto .restore
 			end
 			tmp = mem64[f + direct_expr.Function.roles]
-			dest = mem8[tmp + sapphire.AR_RETURNS]
-			counter = mem8[tmp + 1]
+			dest = mem8[tmp + sapphire.AR_SAVED]
+			counter = mem8[tmp + sapphire.AR_SAVED + 1]
 			a0 = f
 			a1 = base
 			a1 += direct_expr.STACK_HOME + 8
@@ -4442,6 +4465,8 @@ _statement:
 					a1 = mem32[item + defs.AstNode.b]
 					invoke direct_expr.node
 					current = mem32[r0 + defs.AstNode.op]
+					tmp = -1
+					mem64[stack + frame.start] = tmp
 					a0 = f
 					a1 = mem32[item + defs.AstNode.c]
 					invoke direct_expr.node
@@ -4449,6 +4474,7 @@ _statement:
 					if a1 ~= 0 then
 						a0 = f
 						invoke direct_expr.home
+						mem64[stack + frame.start] = r0
 						a1 = r0
 						a0 = f
 						a2 = mem64[f + direct_expr.Function.second]
@@ -4468,6 +4494,11 @@ _statement:
 					end
 					a0 = f
 					invoke direct_expr.home
+					// IR binds the second result last. A shared home means the first is dead.
+					tmp = mem64[stack + frame.start]
+					if r0 == tmp then
+						goto .ok
+					end
 					a1 = r0
 					a0 = f
 					a2 = mem64[f + direct_expr.Function.first]
@@ -4715,7 +4746,7 @@ _statement:
 
 // Keep each A64 subtraction encodable and probe every guard page on Windows.
 contract _adjust
-	inputs abi.arg0, abi.arg1, state
+	inputs abi.arg0, abi.arg1, abi.arg2, state
 	outputs none
 	clobbers abi.volatile_gp, flags
 	stack_net 0
@@ -4725,10 +4756,10 @@ _adjust:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0
 		let f @ abi.s0, op @ abi.s1, remaining @ abi.s2, amount @ abi.s3, insn @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(access: u64[8]), align 16
 			f = a0
 			op = a1
-			remaining = mem64[f + direct_expr.Function.frame_size]
+			remaining = a2
 			while remaining ~= 0 do
 				amount = remaining
 				if amount >u 4080 then
@@ -4785,12 +4816,44 @@ _adjust:
 					if tmp >u 4080 then
 						tmp = mem64[state + sapphire.ST_ABI]
 						if tmp == sapphire.ABI_WIN64_X64 then
-							goto .probe
+							// Use the same test dword [rsp], 0 probe as an assembly frame.
+							a0 = mem64[f + direct_expr.Function.machine]
+							addr.near @a1, ext.ext_mn_test
+							a2 = 2
+							a3 = mem64[f + direct_expr.Function.line]
+							mem64[stack + frame.access + ext.EMA_LINE] = a3
+							invoke ext_emit.alloc_x86
+							insn = r0
+							tmp = 4
+							mem64[stack + frame.access + ext.EMA_WIDTH] = tmp
+							mem64[stack + frame.access + ext.EMA_BASE] = tmp
+							tmp = -1
+							mem64[stack + frame.access + ext.EMA_IDX_REG] = tmp
+							tmp = 0
+							mem64[stack + frame.access + ext.EMA_OFF_EXPR] = tmp
+							a0 = insn
+							a0 += x86_enc.XI_OPS
+							addr_stack @a1, frame.access
+							invoke ext_emit.xop_mem
+							a0 = 0
+							a1 = 0
+							a2 = mem64[f + direct_expr.Function.line]
+							a3 = mem64[f + direct_expr.Function.machine]
+							a3 = mem64[a3 + ext.EC_FILE]
+							invoke expr.make_int
+							a1 = r0
+							a0 = insn
+							a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+							a2 = mem64[f + direct_expr.Function.line]
+							invoke ext_emit.xop_imm
+							a0 = mem64[f + direct_expr.Function.machine]
+							a1 = insn
+							a2 = mem64[f + direct_expr.Function.line]
+							invoke ext_emit.emit_stmt
 						elseif tmp == sapphire.ABI_WIN64_A64 then
-							.probe:
 							a0 = f
 							a1 = direct_expr.STACK_HOME
-							a2 = mem64[f + direct_expr.Function.first]
+							a2 = 31
 							a3 = 0
 							invoke direct_expr.transfer
 						end
@@ -4812,7 +4875,7 @@ _frame:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
 		let f @ abi.s0, fn @ abi.s1, entering @ abi.s2, current @ abi.s3, index @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(record: u64[24], span_param: u64, slot: u64, lanes: u64, ptr_reg: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(record: u64[24], span_param: u64, slot: u64, lanes: u64, ptr_reg: u64, split: u64), align 16
 			f = a0
 			fn = a1
 			entering = a2
@@ -4820,8 +4883,26 @@ _frame:
 			if tmp == 0 then
 				goto .ok
 			end
+			// A64 scaled save offsets span 4096 doublewords. Allocate large
+			// locals below the save area only after saving the caller's registers.
+			a2 = tmp
+			other = mem64[state + sapphire.ST_ARCH]
+			tmp = 0
+			if other == sapphire.ARCH_AARCH64 then
+				movi @other, 32768
+				if a2 >u other then
+					tmp = mem64[f + direct_expr.Function.locals_size]
+					tmp &= -16
+				end
+			end
+			mem64[stack + frame.split] = tmp
 			if entering ~= 0 then
 				a1 = sapphire.TOK_MINUS
+				a2 -= tmp
+				invoke _adjust
+			elseif tmp ~= 0 then
+				a1 = sapphire.TOK_PLUS
+				a2 = tmp
 				invoke _adjust
 			end
 			current = 0
@@ -4839,6 +4920,8 @@ _frame:
 					mem8[other + current] = index:32
 					a0 = f
 					a1 = mem64[f + direct_expr.Function.locals_size]
+					other = mem64[stack + frame.split]
+					a1 -= other
 					a1 += direct_expr.STACK_HOME
 					other = current
 					other <<= 3
@@ -4854,11 +4937,19 @@ _frame:
 				end
 				index += 1
 			end
+			tmp = mem64[stack + frame.split]
 			if entering == 0 then
 				a0 = f
 				a1 = sapphire.TOK_PLUS
+				a2 = mem64[f + direct_expr.Function.frame_size]
+				a2 -= tmp
 				invoke _adjust
 				goto .ok
+			elseif tmp ~= 0 then
+				a0 = f
+				a1 = sapphire.TOK_MINUS
+				a2 = tmp
+				invoke _adjust
 			end
 			addr_stack @a0, frame.record
 			tmp = mem64[state + sapphire.ST_NEXT_FRAME]

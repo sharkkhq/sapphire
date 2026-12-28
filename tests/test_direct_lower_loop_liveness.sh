@@ -9,6 +9,17 @@ trap 'rm -rf "$TMP"' EXIT
 cat > "$TMP/loops.hydro" <<'EOF'
 module_version 1, 0, 0
 region text
+noinline function step(value: *u64): u64
+	value.* += 10
+	return 10
+end
+export function counted(): u64
+	local total: u64 = 0
+	for i in 0 ..< 3 do
+		if step(&total) ~= 10 then return 0 end
+	end
+	return total
+end
 export function nested(nbytes: u64, width: u64, salt: u64): u64
 	local rows = nbytes >> 3
 	local total: u64 = 0
@@ -69,6 +80,10 @@ main:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(actual: u64[32]), align 16
 			addr_stack @buf, frame.actual
 			status = 1
+			invoke loops.counted
+			if r0 ~= 30 then
+				goto .failed
+			end
 			a0 = 32
 			a1 = 7
 			a2 = 7

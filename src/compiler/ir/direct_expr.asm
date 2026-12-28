@@ -1240,6 +1240,17 @@ condition:
 			item = r0
 			line = mem32[item + defs.AstNode.line]
 			tmp = mem32[item + defs.AstNode.kind]
+			if tmp == defs.NK_BOOL_LIT then
+				other = mem64[item + defs.AstNode.val]
+				if other == sense then
+					a0 = mem64[f + Function.machine]
+					a1 = target
+					a2 = line
+					invoke ext_emit.emit_jump_priv
+				end
+				r0 = 1
+				goto .done
+			end
 			other = mem32[item + defs.AstNode.op]
 			if tmp == defs.NK_UNARY then
 				if other == defs.OP_NOT then
@@ -2473,6 +2484,99 @@ inline_result:
 	end
 
 // Stage arguments left-to-right so nested invocations cannot overwrite them.
+// Supply the same ABI evidence as an exported callback annotation, without text.
+contract _callback_contract
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_callback_contract:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let roles @ abi.s0, call_node @ abi.s1, words @ abi.s2, ct @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(function_ptr: ptr), align 16
+			mem64[stack + frame.function_ptr] = a0
+			call_node = a1
+			t0 = mem32[call_node + defs.AstNode.flags]
+			movi @t1, defs.NFLG_INDIRECT_CALL
+			t0 &= t1
+			if t0 == 0 then
+				goto .done
+			end
+			roles = mem64[a0 + Function.roles]
+			words = a2
+			t0 = mem64[a0 + Function.arguments]
+			if words >u t0 then
+				words = t0
+			end
+			a1 = mem32[call_node + defs.AstNode.a]
+			invoke node
+			a1 = mem32[r0 + defs.AstNode.type_id]
+			a0 = mem64[stack + frame.function_ptr]
+			invoke representation
+			call_node = r0
+			t0 = mem32[call_node + defs.TypeDesc.kind]
+			if t0 ~= defs.TY_FN then
+				goto .done
+			end
+			a0 = sapphire.CT_SIZE
+			invoke sys.alloc
+			ct = r0
+			t0 = 0
+			t1 = 0
+			while t0 <u sapphire.CT_SIZE do
+				mem64[ct + t0] = t1
+				t0 += 8
+			end
+			addr.near @t0, _callback_name
+			mem64[ct + sapphire.CT_NAME] = t0
+			t0 = sapphire.CT_FLG_CALLBACK | sapphire.CT_FLG_HAS_SNET | sapphire.CT_FLG_CLOB_FLAGS
+			mem64[ct + sapphire.CT_FLAGS] = t0
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			t0 = mem64[r0 + sapphire.AP_VOLATILE_GP]
+			mem64[ct + sapphire.CT_CLOB_MASK] = t0
+			t0 = mem64[r0 + sapphire.AP_VOLATILE_VEC]
+			mem64[ct + sapphire.CT_CLOB_VEC] = t0
+			a1 = 0
+			while words ~= 0 do
+				words -= 1
+				t0 = mem8[roles + words]
+				t1 = 1
+				t1 <<= t0
+				a1 |= t1
+			end
+			mem64[ct + sapphire.CT_IN_MASK] = a1
+			t0 = mem32[call_node + defs.TypeDesc.elem]
+			if t0 ~= defs.TY_ID_VOID then
+				t0 = mem8[roles + sapphire.AR_RETURNS]
+				a1 = 1
+				a1 <<= t0
+				t0 = mem64[call_node + defs.TypeDesc.name_ptr]
+				t0 = mem32[t0 + 24]
+				if t0 ~= 0 then
+					t0 = mem8[roles + sapphire.AR_RETURNS + 1]
+					t1 = 1
+					t1 <<= t0
+					a1 |= t1
+				end
+				mem64[ct + sapphire.CT_OUT_MASK] = a1
+			end
+			invoke core.cur_stmt_count
+			a0 := r0
+			a0 -= 1
+			invoke core.cur_stmt_ptr
+			mem64[r0 + sapphire.SN_ARG3] = ct
+			t0 = mem64[r0 + sapphire.SN_FLAGS]
+			t0 |= sapphire.SNF_TYPED_CALL
+			mem64[r0 + sapphire.SN_FLAGS] = t0
+			.done:
+		end
+		ret
+	end
+_callback_name: byte "Hydro callback", 0
+
 contract _call
 	inputs abi.arg0, abi.arg1, abi.arg2, state
 	outputs abi.ret0
@@ -2684,6 +2788,16 @@ _call:
 			a1 = mem64[stack + frame.target]
 			a2 = mem32[item + defs.AstNode.line]
 			invoke _invoke
+			tmp = mem64[stack + frame.target]
+			if tmp == 0 then
+				a0 = f
+				a1 = item
+				a2 = mem64[f + Function.top]
+				tmp = mem64[stack + frame.stage]
+				a2 -= tmp
+				a2 >>= 3
+				invoke _callback_contract
+			end
 			tmp = mem32[item + defs.AstNode.type_id]
 			if tmp == defs.TY_ID_VOID then
 				goto .ok
@@ -5044,6 +5158,22 @@ value:
 					a2 = dst
 					a3 = 0
 					invoke transfer
+					if r0 == 0 then
+						goto .done
+					end
+					// External callers may leave the upper bits of narrow arguments unspecified.
+					a1 = mem64[stack + frame.result_type]
+					tmp = mem32[a1 + defs.TypeDesc.kind]
+					if tmp == defs.TY_INT then
+						tmp = mem32[a1 + defs.TypeDesc.size]
+						if tmp <u 8 then
+							a0 = f
+							a2 = dst
+							a3 = mem64[f + Function.line]
+							invoke normalize
+							r0 = 1
+						end
+					end
 					goto .done
 				when defs.NK_FIELD then
 					tmp = mem32[item + defs.AstNode.op]

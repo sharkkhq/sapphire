@@ -267,6 +267,15 @@ struct FragOut
 	color: f32x4
 end
 
+export shader compute permutation, local=(1, 1, 1)
+	buffer readonly incoming: [f32x4] @ 0
+	buffer writeonly outgoing: [f32x4] @ 1
+	local gid: u32 = global_id.x
+	local lanes: f32x4 = incoming[gid]
+	lanes = f32x4(lanes.y, lanes.x, lanes.w, lanes.z)
+	outgoing[gid] = lanes
+end
+
 export shader fragment tint_fs
 	uniform params: Params @ 0
 	texture tex0: texture2d @ 0
@@ -318,5 +327,39 @@ for target in sysv_x64 aapcs64; do
 done
 
 "$SAP" build --no-cache --target sysv_x64 "$TMP/shader_emit.asm" -o "$TMP/shader_emit.bin"
+
+printf 'import "%s/shader_vec.hydro" as sh\nemit sh.permutation as shader_ir\n' "$TMP" | "$SAP" build --no-cache -t sysv_x64 - -o "$TMP/lanes.ir"
+python3 - "$TMP/lanes.ir" <<'PY'
+import struct, sys
+from pathlib import Path
+
+# Execute the word operations for invocation 2, with distinct values in each lane.
+registers = {}
+source = list(range(12))
+writes = {}
+for op, dst, x, y, imm in struct.iter_unpack('<BBBBI', Path(sys.argv[1]).read_bytes()):
+    if op == 0:
+        break
+    if op == 1:
+        registers[dst] = imm
+    elif op == 3:
+        assert x == 6
+        registers[dst] = 2
+    elif op == 6:
+        registers[dst] = registers[x] * registers[y]
+    elif op == 12:
+        registers[dst] = registers[x] + imm
+    elif op == 15:
+        assert dst == 1
+        writes[registers[x]] = registers[y]
+    elif op == 16:
+        assert x == 0
+        registers[dst] = source[registers[y] // 4]
+    elif op == 17:
+        registers[dst] = registers[x]
+    else:
+        raise AssertionError(op)
+assert writes == {32: 9, 36: 8, 40: 11, 44: 10}, writes
+PY
 
 echo 'PASS: M8 module aliases, re-exports, region-local jump tables, region align, direct shader, and tls.REC_BUF_CAP'

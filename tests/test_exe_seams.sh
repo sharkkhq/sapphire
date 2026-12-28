@@ -43,6 +43,28 @@ for src in src/sapphire_exe.asm tools/hydro/hydro_exe.asm; do
 	done
 done
 
+# The result must survive releasing each target's temporary EXE1 image.
+cat > "$TMP/matrix.asm" <<'ASM'
+export _start
+contract _start
+	inputs none
+	outputs none
+	clobbers none
+	stack_net 0
+end
+region text, exec, align=16
+_start:
+	do
+		ret
+	end
+end
+ASM
+for jobs in 1 2; do
+	"$SAPPHIRE" check -j "$jobs" --target sysv_x64,aapcs64 --emit exe --contracts "$TMP/matrix.asm" > "$TMP/$jobs.out"
+	[ "$(grep -c '^# check summary: 1 proven, 0 violated, 0 unproven, 0 findings' "$TMP/$jobs.out")" = 2 ]
+done
+cmp "$TMP/1.out" "$TMP/2.out"
+
 echo "=== 2. Structural anti-mirror seam guard ==="
 for seam in tools/hydro/sys.asm tools/hydro/os_ruby.asm; do
 	if ! grep -q 'include once "sys_common.asm"' "$seam"; then

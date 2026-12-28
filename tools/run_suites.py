@@ -492,6 +492,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-milestone5-cache", "bash tests/test_milestone5_cache.sh", 6.0),
         Suite("test-milestone6-migration", "bash tests/test_milestone6_migration.sh", 6.0),
         Suite("test-m8-machine", "bash tests/test_m8_machine.sh", 2.0),
+        Suite("test-direct-loop-liveness", "bash tests/test_direct_lower_loop_liveness.sh", 1.0),
         Suite("test-m8-modules", "bash tests/test_m8_modules.sh", 2.0),
         Suite("test-m8-offline", "bash tests/test_milestone8_offline.sh", 5.0),
         Suite("test-audit-m1", "bash tests/test_audit_m1.sh", 1.0),

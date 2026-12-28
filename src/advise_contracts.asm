@@ -278,7 +278,7 @@ contract parse_mod_sym_from_text
 end
 
 contract find_call_contract_at
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 544
@@ -852,14 +852,22 @@ parse_mod_sym_from_text:
 	end
 
 align 4
-// find_call_contract_at(arg0=file, arg1=line, arg2=mod_idx) -> ret0=ContractDecl* or 0
+// find_call_contract_at(arg0=Stmt*) -> ret0=ContractDecl* or 0
 find_call_contract_at:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let mod_idx @ abi.s0
 		frame save abi.lr, abi.s0, locals(buf1: u8[128], buf2: u8[128]), align 16
-			mod_idx = a2
+			mod_idx = mem64[a0 + sapphire.SN_FLAGS]
+			mod_idx &= sapphire.SNF_TYPED_CALL
+			if mod_idx ~= 0 then
+				r0 = mem64[a0 + sapphire.SN_ARG3]
+				goto .fcc_done
+			end
+			mod_idx = mem64[a0 + sapphire.SN_MOD]
+			a1 = mem64[a0 + sapphire.SN_LINE]
+			a0 = mem64[a0 + sapphire.SN_FILE]
 			addr.near @a2, d_s_adv_ct_kw
 			a3 = 15
 			invoke find_adv_annot_at
