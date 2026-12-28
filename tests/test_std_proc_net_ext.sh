@@ -96,8 +96,8 @@ done
 cat > "$TMP/coemit_linux.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/os/linux.asm" as linux
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/net.asm" as net
 org 0x400000
 emit linux.text

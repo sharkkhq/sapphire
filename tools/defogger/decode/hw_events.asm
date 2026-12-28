@@ -2,9 +2,9 @@
 // Targets: sysv_x64, aapcs64, darwin_a64. Zero OS dependencies, 0 bytes emitted on import.
 // Regions: text, rodata
 
-import "std/fmt.asm" as fmt
-import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/fmt.hydro" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
 import "defogger/api/event.asm" as ev
 import "defogger/desc/schema.asm" as khd
 import "defogger/desc/lookup_portable.asm" as klook

@@ -125,6 +125,13 @@ contract _resolve_sys_field
 	stack_net 0
 end
 
+contract _type_lanes
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers flags
+	stack_net 0
+end
+
 contract _lower_expr
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0
@@ -596,6 +603,43 @@ _push_inline_bind:
 		ret
 	end
 
+align 4
+// _type_lanes(arg0=type_id) -> ret0=1..4
+_type_lanes:
+	do
+		let tid @ abi.arg0, r0 @ abi.ret0
+		if tid == defs.TY_ID_F32X2 then
+			r0 = 2
+			ret
+		elseif tid == defs.TY_ID_I32X2 then
+			r0 = 2
+			ret
+		elseif tid == defs.TY_ID_U32X2 then
+			r0 = 2
+			ret
+		elseif tid == defs.TY_ID_F32X3 then
+			r0 = 3
+			ret
+		elseif tid == defs.TY_ID_I32X3 then
+			r0 = 3
+			ret
+		elseif tid == defs.TY_ID_U32X3 then
+			r0 = 3
+			ret
+		elseif tid == defs.TY_ID_F32X4 then
+			r0 = 4
+			ret
+		elseif tid == defs.TY_ID_I32X4 then
+			r0 = 4
+			ret
+		elseif tid == defs.TY_ID_U32X4 then
+			r0 = 4
+			ret
+		end
+		r0 = 1
+		ret
+	end
+
 // ============================================================================
 // Direct Expression Lowering -> shdr.push_op
 // ============================================================================
@@ -720,31 +764,65 @@ _lower_expr:
 				a0 = hs
 				invoke _h_sym_ptr
 				mem64[stack + frame.tmp0] = r0
-				t1:32 = mem32[r0 + defs.Sym.kind]
+				a0:32 = mem32[np + defs.AstNode.type_id]
+				invoke _type_lanes
+				mem64[stack + frame.tmp2] = r0 // lanes
+				t0 = mem64[stack + frame.tmp0]
+				t1:32 = mem32[t0 + defs.Sym.kind]
 				if t1 == defs.SYMK_LOCAL then
-					a3:32 = mem32[r0 + defs.Sym.slot]
-					if a3 ~= dst then
+					t1:32 = mem32[t0 + defs.Sym.slot]
+					mem64[stack + frame.tmp1] = t1
+					t0 = 0
+					mem64[stack + frame.tmp3] = t0
+					.le_id_reg_lp:
+					t0 = mem64[stack + frame.tmp3]
+					t1 = mem64[stack + frame.tmp2]
+					if t0 >=u t1 then
+						goto .le_ok
+					end
+					a3 = mem64[stack + frame.tmp1]
+					a3 += t0
+					a2 = dst
+					a2 += t0
+					if a3 ~= a2 then
 						a0 = sctx
 						a0 += ShLowCtx.sob
 						a1 = shdr.SH_OP_MOV_REG
-						a2 = dst
 						a4 = 0
 						a5 = 0
 						invoke shdr.push_op
 					end
-					goto .le_ok
+					t0 = mem64[stack + frame.tmp3]
+					t0 += 1
+					mem64[stack + frame.tmp3] = t0
+					goto .le_id_reg_lp
 				elseif t1 == defs.SYMK_SH_UNIFORM then
-					a3:32 = mem32[r0 + defs.Sym.slot]
+					t1:32 = mem32[t0 + defs.Sym.slot]
+					mem64[stack + frame.tmp1] = t1
+					t0 = 0
+					mem64[stack + frame.tmp3] = t0
+					.le_id_uni_lp:
+					t0 = mem64[stack + frame.tmp3]
+					t1 = mem64[stack + frame.tmp2]
+					if t0 >=u t1 then
+						goto .le_ok
+					end
+					a3 = mem64[stack + frame.tmp1]
+					a3 += t0
+					a2 = dst
+					a2 += t0
 					a0 = sctx
 					a0 += ShLowCtx.sob
 					a1 = shdr.SH_OP_MOV_UNIFORM
-					a2 = dst
 					a4 = 0
 					a5 = 0
 					invoke shdr.push_op
-					goto .le_ok
+					t0 = mem64[stack + frame.tmp3]
+					t0 += 1
+					mem64[stack + frame.tmp3] = t0
+					goto .le_id_uni_lp
 				elseif t1 == defs.SYMK_CONST then
-					a5 = mem64[r0 + defs.Sym.val]
+					a5 = mem64[t0 + defs.Sym.val]
 					a0 = sctx
 					a0 += ShLowCtx.sob
 					a1 = shdr.SH_OP_MOV_IMM
@@ -754,22 +832,22 @@ _lower_expr:
 					invoke shdr.push_op
 					goto .le_ok
 				elseif t1 == defs.SYMK_SH_INPUT then
-					a3:32 = mem32[r0 + defs.Sym.slot]
-					if a3 ~= dst then
-						a0 = sctx
-						a0 += ShLowCtx.sob
-						a1 = shdr.SH_OP_MOV_REG
-						a2 = dst
-						a4 = 0
-						a5 = 0
-						invoke shdr.push_op
-					end
-					goto .le_ok
+					t1:32 = mem32[t0 + defs.Sym.slot]
+					mem64[stack + frame.tmp1] = t1
+					t0 = 0
+					mem64[stack + frame.tmp3] = t0
+					goto .le_id_reg_lp
+				elseif t1 == defs.SYMK_SH_OUTPUT then
+					t1:32 = mem32[t0 + defs.Sym.slot]
+					mem64[stack + frame.tmp1] = t1
+					t0 = 0
+					mem64[stack + frame.tmp3] = t0
+					goto .le_id_reg_lp
 				end
 				goto .le_err
 			end
 
-			// 5. Field access (global_id.x, local_id.x, wg_id.x, uniform struct field, varying field)
+			// 5. Field access (global_id.x, local_id.x, wg_id.x, uniform/varying/output/local struct/vec field, including nested a.b.c)
 			if t0 == defs.NK_FIELD then
 				a1:32 = mem32[np + defs.AstNode.a]
 				a0 = hs
@@ -795,64 +873,81 @@ _lower_expr:
 						invoke shdr.push_op
 						goto .le_ok
 					end
-					// Check structured uniform field or varying input field
-					t0 = mem64[stack + frame.tmp0]
+				end
+				.le_field_offset:
+				// Shader semantic analysis records fields and fixed indices in words.
+				t0 = mem64[np + defs.AstNode.val]
+				mem64[stack + frame.tmp4] = t0 // total word offset
+				t0 = mem64[stack + frame.tmp0]
+				.le_fld_walk:
+				t1:32 = mem32[t0 + defs.AstNode.kind]
+				if t1 == defs.NK_INDEX then
+					t1 = mem32[t0 + defs.AstNode.op]
+					if t1 == 0 then
+						np = t0
+						goto .le_buffer
+					end
+					if t1 ~= 4 then
+						goto .le_err
+					end
+					goto .le_add_offset
+				end
+				if t1 == defs.NK_FIELD then
+					.le_add_offset:
+					t1 = mem64[t0 + defs.AstNode.val]
+					a0 = mem64[stack + frame.tmp4]
+					a0 += t1
+					mem64[stack + frame.tmp4] = a0
+					a1:32 = mem32[t0 + defs.AstNode.a]
+					a0 = hs
+					invoke _h_node_ptr
+					t0 = r0
+					goto .le_fld_walk
+				end
+				if t1 == defs.NK_IDENT then
 					a1:32 = mem32[t0 + defs.AstNode.d]
 					if a1 ~= 0 then
 						a0 = hs
 						invoke _h_sym_ptr
-						t1:32 = mem32[r0 + defs.Sym.kind]
+						mem64[stack + frame.tmp0] = r0
+						a0:32 = mem32[np + defs.AstNode.type_id]
+						invoke _type_lanes
+						mem64[stack + frame.tmp2] = r0 // lanes
+						t0 = mem64[stack + frame.tmp0]
+						t1:32 = mem32[t0 + defs.Sym.slot]
+						a0 = mem64[stack + frame.tmp4]
+						t1 += a0
+						mem64[stack + frame.tmp1] = t1 // base slot + field word offset
+						t1:32 = mem32[t0 + defs.Sym.kind]
+						t0 = 0
+						mem64[stack + frame.tmp3] = t0
 						if t1 == defs.SYMK_SH_UNIFORM then
-							a3:32 = mem32[r0 + defs.Sym.slot]
-							t0 = mem64[np + defs.AstNode.val]
-							t0 >>= 2
-							a3 += t0
-							a0 = sctx
-							a0 += ShLowCtx.sob
-							a1 = shdr.SH_OP_MOV_UNIFORM
-							a2 = dst
-							a4 = 0
-							a5 = 0
-							invoke shdr.push_op
-							goto .le_ok
+							goto .le_id_uni_lp
 						elseif t1 == defs.SYMK_SH_INPUT then
-							a3:32 = mem32[r0 + defs.Sym.slot]
-							t0 = mem64[np + defs.AstNode.val]
-							t0 >>= 2
-							a3 += t0
-							if a3 ~= dst then
-								a0 = sctx
-								a0 += ShLowCtx.sob
-								a1 = shdr.SH_OP_MOV_REG
-								a2 = dst
-								a4 = 0
-								a5 = 0
-								invoke shdr.push_op
-							end
-							goto .le_ok
+							goto .le_id_reg_lp
+						elseif t1 == defs.SYMK_SH_OUTPUT then
+							goto .le_id_reg_lp
 						elseif t1 == defs.SYMK_LOCAL then
-							a3:32 = mem32[r0 + defs.Sym.slot]
-							t0 = mem64[np + defs.AstNode.val]
-							t0 >>= 2
-							a3 += t0
-							if a3 ~= dst then
-								a0 = sctx
-								a0 += ShLowCtx.sob
-								a1 = shdr.SH_OP_MOV_REG
-								a2 = dst
-								a4 = 0
-								a5 = 0
-								invoke shdr.push_op
-							end
-							goto .le_ok
+							goto .le_id_reg_lp
 						end
 					end
 				end
 				goto .le_err
 			end
 
-			// 6. Buffer index load: buf[idx]
+			// 6. Constant uniform indexing or a buffer load.
 			if t0 == defs.NK_INDEX then
+				t1 = mem32[np + defs.AstNode.op]
+				if t1 == 4 then
+					a0 = hs
+					a1 = mem32[np + defs.AstNode.a]
+					invoke _h_node_ptr
+					mem64[stack + frame.tmp0] = r0
+					goto .le_field_offset
+				end
+				t0 = 0
+				mem64[stack + frame.tmp4] = t0
+				.le_buffer:
 				a1:32 = mem32[np + defs.AstNode.a]
 				a0 = hs
 				invoke _h_node_ptr
@@ -878,15 +973,44 @@ _lower_expr:
 				if r0 == 0 then
 					goto .le_err
 				end
-				// Byte offset = idx << 2
+				a0 = hs
+				a1 = mem32[np + defs.AstNode.type_id]
+				invoke _h_type_ptr
+				a5 = mem32[r0 + defs.TypeDesc.size]
+				if a5 >u 4 then
+					a0 = sctx
+					a0 += ShLowCtx.sob
+					a1 = shdr.SH_OP_MOV_IMM
+					a2 = tbase
+					a2 += 1
+					a3 = 0
+					a4 = 0
+					invoke shdr.push_op
+					a1 = shdr.SH_OP_MUL_U32
+					a4 = tbase
+					a4 += 1
+					a5 = 0
+				else
+					a1 = shdr.SH_OP_SHL_U32_IMM
+					a4 = 0
+					a5 = 2
+				end
 				a0 = sctx
 				a0 += ShLowCtx.sob
-				a1 = shdr.SH_OP_SHL_U32_IMM
 				a2 = tbase
 				a3 = tbase
-				a4 = 0
-				a5 = 2
 				invoke shdr.push_op
+				a5 = mem64[stack + frame.tmp4]
+				if a5 ~= 0 then
+					a5 <<= 2
+					a0 = sctx
+					a0 += ShLowCtx.sob
+					a1 = shdr.SH_OP_ADD_U32_IMM
+					a2 = tbase
+					a3 = tbase
+					a4 = 0
+					invoke shdr.push_op
+				end
 				// Load u32: dst = buf[off]
 				a0 = sctx
 				a0 += ShLowCtx.sob
@@ -1208,8 +1332,73 @@ _lower_expr:
 				goto .le_ok
 			end
 
-			// 10. Builtin / intrinsic call
+			// 10. Builtin / intrinsic / vector constructor call
 			if t0 == defs.NK_CALL then
+				// Vector constructor: f32x2..4(...), i32x2..4(...), u32x2..4(...) (sema tags AstNode.op == 15)
+				t1:32 = mem32[np + defs.AstNode.op]
+				if t1 == 15 then
+					a0:32 = mem32[np + defs.AstNode.type_id]
+					invoke _type_lanes
+					mem64[stack + frame.tmp2] = r0 // target_lanes
+					t0 = 0
+					mem64[stack + frame.tmp3] = t0 // cur lane offset
+					t0:32 = mem32[np + defs.AstNode.b]
+					mem64[stack + frame.acur] = t0
+					.le_vctor_lp:
+					t0 = mem64[stack + frame.acur]
+					if t0 == 0 then
+						// If 1-arg scalar splat, replicate dst -> dst+1..dst+target_lanes-1
+						t0 = mem64[stack + frame.tmp3]
+						if t0 == 1 then
+							.le_vsplat_lp:
+							t0 = mem64[stack + frame.tmp3]
+							t1 = mem64[stack + frame.tmp2]
+							if t0 >=u t1 then
+								goto .le_ok
+							end
+							a0 = sctx
+							a0 += ShLowCtx.sob
+							a1 = shdr.SH_OP_MOV_REG
+							a2 = dst
+							a2 += t0
+							a3 = dst
+							a4 = 0
+							a5 = 0
+							invoke shdr.push_op
+							t0 = mem64[stack + frame.tmp3]
+							t0 += 1
+							mem64[stack + frame.tmp3] = t0
+							goto .le_vsplat_lp
+						end
+						goto .le_ok
+					end
+					a0 = hs
+					a1 = t0
+					invoke _h_node_ptr
+					t1:32 = mem32[r0 + defs.AstNode.next]
+					mem64[stack + frame.tmp4] = t1
+					a0:32 = mem32[r0 + defs.AstNode.type_id]
+					invoke _type_lanes
+					mem64[stack + frame.tmp1] = r0 // arg lanes
+					a0 = sctx
+					a1 = mem64[stack + frame.acur]
+					a2 = dst
+					t0 = mem64[stack + frame.tmp3]
+					a2 += t0
+					a3 = tbase
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					t0 = mem64[stack + frame.tmp3]
+					t1 = mem64[stack + frame.tmp1]
+					t0 += t1
+					mem64[stack + frame.tmp3] = t0
+					t0 = mem64[stack + frame.tmp4]
+					mem64[stack + frame.acur] = t0
+					goto .le_vctor_lp
+				end
+
 				a1:32 = mem32[np + defs.AstNode.a]
 				a0 = hs
 				invoke _h_node_ptr
@@ -1217,12 +1406,115 @@ _lower_expr:
 				t1:32 = mem32[np + defs.AstNode.b]
 				mem64[stack + frame.tmp1] = t1 // arg0 nid
 
-				// Match 1-arg unary float/int intrinsics
 				t0 := r0
+				a0 = mem64[t0 + defs.AstNode.ptr]
+				a1 = mem64[t0 + defs.AstNode.len]
+				addr.near @a2, sh.s_intr_aadd32
+				invoke _slice_eq_cstr
+				if r0 ~= 0 then
+					a0 = hs
+					a1 = mem64[stack + frame.tmp1]
+					invoke _h_node_ptr
+					t0 = mem32[r0 + defs.AstNode.next]
+					mem64[stack + frame.tmp1] = t0
+					a1 = mem32[r0 + defs.AstNode.d]
+					a0 = hs
+					invoke _h_sym_ptr
+					t0 = mem32[r0 + defs.Sym.slot]
+					mem64[stack + frame.tmp0] = t0
+					t0 = shdr.SH_OP_ATOMIC_ADD_U32
+					goto .le_call2
+				end
+
+				// sample2d(tex, uv: f32x2) or sample2d(tex, u: f32, v: f32) -> f32x4
+				t0 = mem64[stack + frame.tmp0]
+				a0 = mem64[t0 + defs.AstNode.ptr]
+				a1 = mem64[t0 + defs.AstNode.len]
+				addr.near @a2, dsh_s_sample2d
+				invoke _slice_eq_cstr
+				if r0 ~= 0 then
+					a1 = mem64[stack + frame.tmp1]
+					if a1 == 0 then
+						goto .le_err
+					end
+					a0 = hs
+					invoke _h_node_ptr
+					t1:32 = mem32[r0 + defs.AstNode.next]
+					mem64[stack + frame.tmp3] = t1 // uv (or u) arg nid
+					if t1 == 0 then
+						goto .le_err
+					end
+					a1:32 = mem32[r0 + defs.AstNode.d]
+					if a1 == 0 then
+						goto .le_err
+					end
+					a0 = hs
+					invoke _h_sym_ptr
+					t0:32 = mem32[r0 + defs.Sym.slot]
+					mem64[stack + frame.tmp2] = t0 // tex_idx
+					a0 = hs
+					a1 = mem64[stack + frame.tmp3]
+					invoke _h_node_ptr
+					t1:32 = mem32[r0 + defs.AstNode.next]
+					mem64[stack + frame.tmp4] = t1 // optional v arg nid
+					if t1 == 0 then
+						// 2-arg: uv: f32x2 -> tbase, tbase + 1
+						a0 = sctx
+						a1 = mem64[stack + frame.tmp3]
+						a2 = tbase
+						a3 = tbase
+						a3 += 2
+						invoke _lower_expr
+						if r0 == 0 then
+							goto .le_err
+						end
+					else
+						// 3-arg: u -> tbase, v -> tbase + 1
+						a0 = sctx
+						a1 = mem64[stack + frame.tmp3]
+						a2 = tbase
+						a3 = tbase
+						a3 += 1
+						invoke _lower_expr
+						if r0 == 0 then
+							goto .le_err
+						end
+						a0 = sctx
+						a1 = mem64[stack + frame.tmp4]
+						a2 = tbase
+						a2 += 1
+						a3 = tbase
+						a3 += 2
+						invoke _lower_expr
+						if r0 == 0 then
+							goto .le_err
+						end
+					end
+					a0 = sctx
+					a0 += ShLowCtx.sob
+					a1 = shdr.SH_OP_SAMPLE_TEX2D
+					a2 = dst
+					a3 = tbase
+					a4 = tbase
+					a4 += 1
+					a5 = mem64[stack + frame.tmp2]
+					invoke shdr.push_op
+					goto .le_ok
+				end
+
+				// Match 1-arg unary float/int intrinsics (both fabs/abs, fsqrt/sqrt, etc.)
+				t0 = mem64[stack + frame.tmp0]
 				a0 = mem64[t0 + defs.AstNode.ptr]
 				a1 = mem64[t0 + defs.AstNode.len]
 				addr.near @a2, dsh_s_fabs
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t0 = mem64[stack + frame.tmp0]
+					a0 = mem64[t0 + defs.AstNode.ptr]
+					a1 = mem64[t0 + defs.AstNode.len]
+					addr.near @a2, dsh_s_abs
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FABS
 					goto .le_call1
@@ -1232,6 +1524,13 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_fsqrt
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_sqrt
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FSQRT
 					goto .le_call1
@@ -1241,6 +1540,13 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_frsq
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_rsqrt
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FRSQ
 					goto .le_call1
@@ -1250,6 +1556,13 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_frcp
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_rcp
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FRCP
 					goto .le_call1
@@ -1259,6 +1572,13 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_ffloor
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_floor
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FFLOOR
 					goto .le_call1
@@ -1268,6 +1588,13 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_ffract
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_fract
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FFRACT
 					goto .le_call1
@@ -1277,6 +1604,13 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_fsin
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_sin
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FSIN
 					goto .le_call1
@@ -1286,6 +1620,13 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_fcos
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_cos
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FCOS
 					goto .le_call1
@@ -1295,6 +1636,13 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_fexp2
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_exp2
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FEXP2
 					goto .le_call1
@@ -1304,6 +1652,13 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_flog2
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_log2
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FLOG2
 					goto .le_call1
@@ -1313,8 +1668,33 @@ _lower_expr:
 				a1 = mem64[t1 + defs.AstNode.len]
 				addr.near @a2, dsh_s_fsat
 				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, dsh_s_saturate
+					invoke _slice_eq_cstr
+				end
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_FSAT
+					goto .le_call1
+				end
+				t1 = mem64[stack + frame.tmp0]
+				a0 = mem64[t1 + defs.AstNode.ptr]
+				a1 = mem64[t1 + defs.AstNode.len]
+				addr.near @a2, dsh_s_ddx
+				invoke _slice_eq_cstr
+				if r0 ~= 0 then
+					t0 = shdr.SH_OP_DDX
+					goto .le_call1
+				end
+				t1 = mem64[stack + frame.tmp0]
+				a0 = mem64[t1 + defs.AstNode.ptr]
+				a1 = mem64[t1 + defs.AstNode.len]
+				addr.near @a2, dsh_s_ddy
+				invoke _slice_eq_cstr
+				if r0 ~= 0 then
+					t0 = shdr.SH_OP_DDY
 					goto .le_call1
 				end
 				t1 = mem64[stack + frame.tmp0]
@@ -1407,7 +1787,23 @@ _lower_expr:
 					goto .le_call2
 				end
 
-				// 3-arg intrinsics (fma, fnma, select)
+				// The three operands are evaluated into consecutive scratch registers.
+				t1 = mem64[stack + frame.tmp0]
+				a0 = mem64[t1 + defs.AstNode.ptr]
+				a1 = mem64[t1 + defs.AstNode.len]
+				addr.near @a2, sh.s_intr_mix
+				invoke _slice_eq_cstr
+				if r0 == 0 then
+					t1 = mem64[stack + frame.tmp0]
+					a0 = mem64[t1 + defs.AstNode.ptr]
+					a1 = mem64[t1 + defs.AstNode.len]
+					addr.near @a2, sh.s_intr_lerp
+					invoke _slice_eq_cstr
+				end
+				if r0 ~= 0 then
+					t0 = shdr.SH_OP_FSUB
+					goto .le_call3
+				end
 				t1 = mem64[stack + frame.tmp0]
 				a0 = mem64[t1 + defs.AstNode.ptr]
 				a1 = mem64[t1 + defs.AstNode.len]
@@ -1434,6 +1830,97 @@ _lower_expr:
 				if r0 ~= 0 then
 					t0 = shdr.SH_OP_SELECT
 					goto .le_call3
+				end
+				t1 = mem64[stack + frame.tmp0]
+				a0 = mem64[t1 + defs.AstNode.ptr]
+				a1 = mem64[t1 + defs.AstNode.len]
+				addr.near @a2, dsh_s_clamp
+				invoke _slice_eq_cstr
+				if r0 ~= 0 then
+					a1 = mem64[stack + frame.tmp1]
+					if a1 == 0 then
+						goto .le_err
+					end
+					a0 = hs
+					invoke _h_node_ptr
+					t1:32 = mem32[r0 + defs.AstNode.next]
+					mem64[stack + frame.tmp3] = t1
+					if t1 == 0 then
+						goto .le_err
+					end
+					a0 = hs
+					a1 = t1
+					invoke _h_node_ptr
+					t1:32 = mem32[r0 + defs.AstNode.next]
+					mem64[stack + frame.tmp4] = t1
+					if t1 == 0 then
+						goto .le_err
+					end
+					a0 = sctx
+					a1 = mem64[stack + frame.tmp1]
+					a2 = tbase
+					a3 = tbase
+					a3 += 1
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					a0 = sctx
+					a1 = mem64[stack + frame.tmp3]
+					a2 = tbase
+					a2 += 1
+					a3 = tbase
+					a3 += 2
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					a0 = sctx
+					a1 = mem64[stack + frame.tmp4]
+					a2 = tbase
+					a2 += 2
+					a3 = tbase
+					a3 += 3
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					a0:32 = mem32[np + defs.AstNode.type_id]
+					invoke _is_f32_tid
+					if r0 ~= 0 then
+						t0 = shdr.SH_OP_FMAX
+						t1 = shdr.SH_OP_FMIN
+					else
+						a0:32 = mem32[np + defs.AstNode.type_id]
+						invoke _is_s32_tid
+						if r0 ~= 0 then
+							t0 = shdr.SH_OP_MAX_S32
+							t1 = shdr.SH_OP_MIN_S32
+						else
+							t0 = shdr.SH_OP_MAX_U32
+							t1 = shdr.SH_OP_MIN_U32
+						end
+					end
+					mem64[stack + frame.tmp2] = t1
+					a0 = sctx
+					a0 += ShLowCtx.sob
+					a1 = t0
+					a2 = dst
+					a3 = tbase
+					a4 = tbase
+					a4 += 1
+					a5 = 0
+					invoke shdr.push_op
+					a0 = sctx
+					a0 += ShLowCtx.sob
+					a1 = mem64[stack + frame.tmp2]
+					a2 = dst
+					a3 = dst
+					a4 = tbase
+					a4 += 2
+					a5 = 0
+					invoke shdr.push_op
+					goto .le_ok
 				end
 
 				// Inline scalar helper function call (sema stores helper Sym in np.d and body NK_BLOCK in np.val)
@@ -1619,6 +2106,21 @@ _lower_expr:
 				a4 = tbase
 				a4 += 1
 				a5 = 0
+				if a1 == shdr.SH_OP_ATOMIC_ADD_U32 then
+					a1 = shdr.SH_OP_SHL_U32_IMM
+					a2 = tbase
+					a4 = 0
+					a5 = 2
+					invoke shdr.push_op
+					a0 = sctx
+					a0 += ShLowCtx.sob
+					a1 = shdr.SH_OP_ATOMIC_ADD_U32
+					a2 = dst
+					a3 = tbase
+					a4 = tbase
+					a4 += 1
+					a5 = mem64[stack + frame.tmp0]
+				end
 				invoke shdr.push_op
 				goto .le_ok
 
@@ -1681,6 +2183,23 @@ _lower_expr:
 				a4 += 1
 				a5 = tbase
 				a5 += 2
+				if a1 == shdr.SH_OP_FSUB then
+					// mix(a,b,t) = fma(b-a,t,a); reuse b once consumed.
+					a2 = a4
+					a3 = a4
+					a4 = tbase
+					a5 = 0
+					invoke shdr.push_op
+					a0 = sctx
+					a0 += ShLowCtx.sob
+					a1 = shdr.SH_OP_FMA
+					a2 = dst
+					a3 = tbase
+					a3 += 1
+					a4 = tbase
+					a4 += 2
+					a5 = tbase
+				end
 				invoke shdr.push_op
 				goto .le_ok
 			end
@@ -2032,7 +2551,6 @@ _lower_stmt:
 					invoke _h_sym_ptr
 					a2:32 = mem32[r0 + defs.Sym.slot]
 					t0 = mem64[sv + defs.AstNode.val]
-					t0 >>= 2
 					a2 += t0
 					a0 = sctx
 					a1:32 = mem32[np + defs.AstNode.b]
@@ -3032,16 +3550,31 @@ dsh_s_prim_id:     byte "prim_id", 0
 dsh_s_r32u:        byte "r32u", 0
 dsh_s_rgba32f:     byte "rgba32f", 0
 dsh_s_fabs:        byte "fabs", 0
+dsh_s_abs:         byte "abs", 0
 dsh_s_fsqrt:       byte "fsqrt", 0
+dsh_s_sqrt:        byte "sqrt", 0
 dsh_s_frsq:        byte "frsq", 0
+dsh_s_rsqrt:       byte "rsqrt", 0
 dsh_s_frcp:        byte "frcp", 0
+dsh_s_rcp:         byte "rcp", 0
 dsh_s_ffloor:      byte "ffloor", 0
+dsh_s_floor:       byte "floor", 0
 dsh_s_ffract:      byte "ffract", 0
+dsh_s_fract:       byte "fract", 0
 dsh_s_fsin:        byte "fsin", 0
+dsh_s_sin:         byte "sin", 0
 dsh_s_fcos:        byte "fcos", 0
+dsh_s_cos:         byte "cos", 0
 dsh_s_fexp2:       byte "fexp2", 0
+dsh_s_exp2:        byte "exp2", 0
 dsh_s_flog2:       byte "flog2", 0
+dsh_s_log2:        byte "log2", 0
 dsh_s_fsat:        byte "fsat", 0
+dsh_s_saturate:    byte "saturate", 0
+dsh_s_ddx:         byte "ddx", 0
+dsh_s_ddy:         byte "ddy", 0
+dsh_s_clamp:       byte "clamp", 0
+dsh_s_sample2d:    byte "sample2d", 0
 dsh_s_load_sh32:   byte "load_shared_u32", 0
 dsh_s_store_sh32:  byte "store_shared_u32", 0
 dsh_s_min:         byte "min", 0

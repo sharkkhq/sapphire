@@ -10,7 +10,7 @@ KY="${SAPPHIRE:-$ROOT/sapphire}"
 TMP="$(mktemp -d /tmp/opencode/test_std_exe_sig0.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Zero-Byte-on-Import Verification (std/abi/exe.asm, std/exe/exe.asm, std/exe/signer.asm) ==="
+echo "=== 1. Zero-Byte-on-Import Verification (std/abi/exe.asm, std/exe/exe.hydro, std/exe/signer.hydro) ==="
 cat > "$TMP/imp_abi.asm" <<'EOF'
 import "std/abi/exe.asm" as exe
 EOF
@@ -21,25 +21,25 @@ done
 
 cat > "$TMP/imp_sig0.asm" <<'EOF'
 import "std/abi/exe.asm" as exe
-import "std/exe/exe.asm" as exefmt
-import "std/exe/signer.asm" as gsign
+import "std/exe/exe.hydro" as exefmt
+import "std/exe/signer.hydro" as gsign
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp_sig0.asm" -o "$TMP/z_sig0_${tgt}.bin"
 	test "$(wc -c < "$TMP/z_sig0_${tgt}.bin")" -eq 0
 done
-echo "PASS: std/abi/exe.asm (6 targets), std/exe/exe.asm, and std/exe/signer.asm (sysv_x64/aapcs64) emit 0 bytes on import."
+echo "PASS: std/abi/exe.asm (6 targets), std/exe/exe.hydro, and std/exe/signer.hydro (sysv_x64/aapcs64) emit 0 bytes on import."
 
 echo "=== 2. Contracts, --no-simd, --pin-safe, Pinned r15/x28 & Formatting Gates (sysv_x64 & aapcs64) ==="
 cat > "$TMP/chk_pin.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/hash/crc32c.asm" as crc
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/ed25519.asm" as ed
-import "std/exe/exe.asm" as exefmt
-import "std/exe/signer.asm" as gsign
+import "std/hash/crc32c.hydro" as crc
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/ed25519.hydro" as ed
+import "std/exe/exe.hydro" as exefmt
+import "std/exe/signer.hydro" as gsign
 org 0x400000
 emit crc.rodata
 emit s512.rodata
@@ -76,15 +76,15 @@ if [ "$OK_PS" -ne 2 ]; then
 	exit 1
 fi
 
-OUT_LINT=$("$KY" check --no-simd --lint --fmt --pin-safe --target sysv_x64,aapcs64 "$ROOT/std/exe/signer.asm" 2>&1)
+OUT_LINT=$("$KY" check --no-simd --lint --fmt --pin-safe --target sysv_x64,aapcs64 "$ROOT/std/exe/signer.hydro" 2>&1)
 OK_LINT=$(printf '%s\n' "$OUT_LINT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
 if [ "$OK_LINT" -ne 2 ]; then
 	printf '%s\n' "$OUT_LINT"
-	echo "FAIL: std/exe/signer.asm failed --lint --fmt --pin-safe"
+	echo "FAIL: std/exe/signer.hydro failed --lint --fmt --pin-safe"
 	exit 1
 fi
 
-for f in "$ROOT/std/abi/exe.asm" "$ROOT/std/exe/exe.asm"; do
+for f in "$ROOT/std/abi/exe.asm" "$ROOT/std/exe/exe.hydro"; do
 	OUT_FMT=$("$KY" check --fmt --pin-safe --no-lint --target sysv_x64,aapcs64 "$f" 2>&1)
 	OK_FMT=$(printf '%s\n' "$OUT_FMT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
 	if [ "$OK_FMT" -ne 2 ]; then
@@ -109,13 +109,13 @@ cat > "$TMP/exe_sig0_cli.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/abi/exe.asm" as exe
-import "std/hash/crc32c.asm" as crc
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/ed25519.asm" as ed
-import "std/exe/exe.asm" as exefmt
-import "std/exe/signer.asm" as gsign
+import "std/hash/crc32c.hydro" as crc
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/ed25519.hydro" as ed
+import "std/exe/exe.hydro" as exefmt
+import "std/exe/signer.hydro" as gsign
 
 org 0x400000
 
@@ -862,7 +862,7 @@ dep0_payload = build_dep0(
     inputs=[
         ("app/main.asm", 3, 1),
         ("std/abi/exe.asm", 1, 1),
-        ("std/exe/exe.asm", 1, 1),
+        ("std/exe/exe.hydro", 1, 1),
     ],
     defines=[("BUILD_MODE", 1, 42)],
     capsule=capsule_blob,

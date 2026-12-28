@@ -11,9 +11,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/fmt_float.asm" as ff
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/fmt_float.hydro" as ff
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -28,16 +28,16 @@ echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64."
 
 echo "=== 2. Legacy Raw-Target & Full Dual-Arch Contract Verification ==="
 cat > "$TMP/legacy_sc.asm" <<'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 org 0x400000
 emit prs.text
 emit json.text
 EOF
 
 cat > "$TMP/legacy_fp.asm" <<'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 org 0x400000
 emit prs.text
 emit prs.text_fp
@@ -46,9 +46,9 @@ emit json.text_fp
 EOF
 
 cat > "$TMP/full_all.asm" <<'EOF'
-import "std/fmt_float.asm" as ff
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/fmt_float.hydro" as ff
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 org 0x400000
 emit ff.text
 emit prs.text
@@ -93,8 +93,8 @@ fi
 echo "PASS: Full dual-arch check -> 100% PROVEN, 0 findings on BOTH sysv_x64 and aapcs64."
 
 cat > "$TMP/pin_check.asm" <<'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 pin rt @ sysv_x64:r15, aapcs64:x28
 org 0x400000
 emit prs.text
@@ -115,9 +115,9 @@ echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Test Fixture ==="
 cat > "$TMP/test_json_fp.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/fmt_float.asm" as ff
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/fmt_float.hydro" as ff
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 
 org 0x400000
 

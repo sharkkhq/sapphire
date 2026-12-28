@@ -974,9 +974,9 @@ cmp "$TMP/sh_a64_128.bin" "$TMP/sh_a64_128_rt.bin"
 cat > "$TMP/std_simd_a64.asm" <<'EOF'
 org 0x400000
 import "std/arch/cpu.asm" as scpu
-import "std/mem_simd.asm" as smem
-import "std/math/vec_f32.asm" as sf32
-import "std/math/vec_f64.asm" as sf64
+import "std/mem_simd.hydro" as smem
+import "std/math/vec_f32.hydro" as sf32
+import "std/math/vec_f64.hydro" as sf64
 emit scpu.text
 emit smem.text
 emit sf32.text
@@ -1000,9 +1000,9 @@ cat > "$TMP/std_simd_x64.asm" <<'EOF'
 bits 64
 org 0x400000
 import "std/arch/cpu.asm" as scpu
-import "std/mem_simd.asm" as smem
-import "std/math/vec_f32.asm" as sf32
-import "std/math/vec_f64.asm" as sf64
+import "std/mem_simd.hydro" as smem
+import "std/math/vec_f32.hydro" as sf32
+import "std/math/vec_f64.hydro" as sf64
 emit scpu.text
 emit smem.text
 emit smem.text_avx2
@@ -1091,9 +1091,9 @@ echo "PASS: src/sapphire.asm advise matches C17 byte-for-byte ($SH_PROV PROVEN, 
 cat > "$TMP/adv_simd_a64.asm" << 'EOF'
 bits 64
 import "std/arch/cpu.asm" as scpu
-import "std/mem_simd.asm" as smem
-import "std/math/vec_f32.asm" as sf32
-import "std/math/vec_f64.asm" as sf64
+import "std/mem_simd.hydro" as smem
+import "std/math/vec_f32.hydro" as sf32
+import "std/math/vec_f64.hydro" as sf64
 emit scpu.text
 emit smem.text
 emit sf32.text
@@ -1111,9 +1111,9 @@ fi
 cat > "$TMP/adv_simd_x64.asm" << 'EOF'
 bits 64
 import "std/arch/cpu.asm" as scpu
-import "std/mem_simd.asm" as smem
-import "std/math/vec_f32.asm" as sf32
-import "std/math/vec_f64.asm" as sf64
+import "std/mem_simd.hydro" as smem
+import "std/math/vec_f32.hydro" as sf32
+import "std/math/vec_f64.hydro" as sf64
 emit scpu.text
 emit smem.text
 emit smem.text_avx2

@@ -11,10 +11,10 @@
 //        ([EXACT PER-DISPATCH]).
 //   3. KFD PROFILER ioctl probe (documents exact errno refusal when unprivileged).
 
-import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/pm4.hydro" as apm4
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
-import "std/gpu/amd/compute.asm" as acs
+import "std/gpu/amd/compute.hydro" as acs
 import "std/abi/drm.asm" as drm
 import "defogger/core/effects.asm" as eff
 import "defogger/capture/gpuperf/abi.asm" as gpabi
@@ -693,7 +693,7 @@ gpuperf_live_submit_wait:
 // gpuperf_live_profile_shader(rdi=GpuPerfLiveDev*, rsi=shader_bytes*, edx=shader_size,
 //                             ecx=grid_x, r8d=flags (bit0=sqtt, bit1=spm), r9d=vgprs) -> rax=0 ok
 // Uploads shader to GP_OFF_SHADER, dispatches (grid_x,1,1) local_x=64 (Wave32) via
-// std/gpu/amd/compute.asm:amd_cs_emit_dispatch, wrapped with exact per-dispatch perf counters
+// std/gpu/amd/compute.hydro:amd_cs_emit_dispatch, wrapped with exact per-dispatch perf counters
 // (+ optional SQTT + optional SPM) in one compute IB.
 gpuperf_live_profile_shader:
     push rbx
@@ -793,7 +793,7 @@ gpuperf_live_profile_shader:
     js .ps_einval
 .ps_no_sqtt1:
 
-    // 4. Build AmdCsDispatchDesc at [rsp+32] and emit via std/gpu/amd/compute.asm
+    // 4. Build AmdCsDispatchDesc at [rsp+32] and emit via std/gpu/amd/compute.hydro
     lea rdi, [rsp + 32]
     xor eax, eax
     mov ecx, 13                     // 104 / 8 = 13 qwords

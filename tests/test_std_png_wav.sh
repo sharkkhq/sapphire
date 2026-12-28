@@ -7,8 +7,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only Zero-Byte & Layer 1 Freestanding Checks (aapcs64 + sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/image/png.asm" as png
-import "std/audio/wav.asm" as wav
+import "std/image/png.hydro" as png
+import "std/audio/wav.hydro" as wav
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -21,18 +21,18 @@ for target in aapcs64 sysv_x64; do
 done
 
 # Verify Layer 1 freestanding:
-# - std/audio/wav.asm: zero imports, zero svc/syscall
-# - std/image/png.asm: imports Layer 0 image/types.asm and deflate.asm ONLY, zero svc/syscall
-if grep -qE '^\s*import\b' std/audio/wav.asm; then
-    echo "FAIL: std/audio/wav.asm must have zero imports"
+# - std/audio/wav.hydro: zero imports, zero svc/syscall
+# - std/image/png.hydro: imports Layer 0 image/types.asm and deflate.asm ONLY, zero svc/syscall
+if grep -qE '^\s*import\b' std/audio/wav.hydro; then
+    echo "FAIL: std/audio/wav.hydro must have zero imports"
     exit 1
 fi
-non_allowed=$(grep -E '^\s*import\b' std/image/png.asm | grep -v 'image/types\.asm' | grep -v 'compress/deflate\.asm' || true)
+non_allowed=$(grep -E '^\s*import\b' std/image/png.hydro | grep -v 'image/types\.asm' | grep -v 'compress/deflate\.asm' || true)
 if [ -n "$non_allowed" ]; then
-    echo "FAIL: std/image/png.asm imports something other than types.asm and deflate.asm: $non_allowed"
+    echo "FAIL: std/image/png.hydro imports something other than types.asm and deflate.asm: $non_allowed"
     exit 1
 fi
-for f in std/image/png.asm std/audio/wav.asm; do
+for f in std/image/png.hydro std/audio/wav.hydro; do
     if grep -qE '(^|[^a-zA-Z0-9_])(svc|syscall)([^a-zA-Z0-9_]|$)' "$f"; then
         echo "FAIL: $f contains svc/syscall (must be Layer 1 freestanding)"
         exit 1
@@ -42,9 +42,9 @@ echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64, and both modules ar
 
 echo "=== 2. Dual-Arch Contract & Advise Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
-import "std/compress/deflate.asm" as deflate
-import "std/image/png.asm" as png
-import "std/audio/wav.asm" as wav
+import "std/compress/deflate.hydro" as deflate
+import "std/image/png.hydro" as png
+import "std/audio/wav.hydro" as wav
 
 org 0x400000
 
@@ -304,10 +304,10 @@ echo "=== 4. Building & Running Dual-Arch Freestanding W^X ELF64 Test Binaries =
 cat > "$TMP/driver.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
-import "std/compress/deflate.asm" as deflate
+import "std/compress/deflate.hydro" as deflate
 import "std/image/types.asm" as it
-import "std/image/png.asm" as png
-import "std/audio/wav.asm" as wav
+import "std/image/png.hydro" as png
+import "std/audio/wav.hydro" as wav
 
 org 0x400000
 

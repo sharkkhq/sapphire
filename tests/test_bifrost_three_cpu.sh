@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_bifrost_three_cpu.sh — Milestone 5 End-to-End Pure-Hydro PBR Scene on Pure CPU SIMD
 # Proves:
-#   1. std/bifrost/shaders.hydro -> std/bifrost/shaders.asm lowers cleanly to all GPU + CPU SIMD targets (<= 24 VGPRs)
+#   1. std/bifrost/shaders.hydro lowers cleanly to all GPU + CPU SIMD targets (<= 24 VGPRs)
 #   2. examples/gpu/bifrost_three_demo.asm builds cleanly for both aapcs64 & sysv_x64 (GPU + CPU SIMD bundles)
 #   3. Live execution of the FULL Three.js-style PBR 3D scene (Torus + Cube + Sphere + Floor + Dir/Point Lights + D32F)
 #      via render_three_offscreen on:
@@ -19,17 +19,14 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_three_cpu.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Verify examples/gpu/bifrost_three_demo builds cleanly (aapcs64 + sysv_x64) ==="
-"$ROOT/hydro" compile --reproducible "$ROOT/examples/gpu/bifrost_three_demo.hydro" -o "$TMP/demo_app.asm"
-# Compare emitted code, not provenance-only changes in transitive imports.
-diff -u <(sed '/@hydro-/d' "$ROOT/examples/gpu/bifrost_three_demo_app.asm") <(sed '/@hydro-/d' "$TMP/demo_app.asm")
 "$SAP" build --target aapcs64 "$ROOT/examples/gpu/bifrost_three_demo.asm" -o "$TMP/demo_a64"
 "$SAP" build --target sysv_x64 "$ROOT/examples/gpu/bifrost_three_demo.asm" -o "$TMP/demo_x64"
 echo "PASS: bifrost_three_demo built cleanly (a64=$(wc -c < "$TMP/demo_a64")B, x64=$(wc -c < "$TMP/demo_x64")B)"
 
 cat > "$TMP/setup.hydro" <<'EOF'
 import "std/bifrost/types.asm" as bt
-import "std/bifrost/scene.asm" as three
-import "std/bifrost/ergo_setup.asm" as ergo
+import "std/bifrost/scene.hydro" as three
+import "std/bifrost/ergo_setup.hydro" as ergo
 
 region text
 export function check_setup(arena: *u8, slots: *bt.SwapSlot, lib: *const three.ShaderLibrary): i32
@@ -76,12 +73,11 @@ export function check_setup(arena: *u8, slots: *bt.SwapSlot, lib: *const three.S
 end
 end
 EOF
-"$ROOT/hydro" compile --reproducible "$TMP/setup.hydro" -o "$TMP/setup.asm"
 
 cat > "$TMP/bench_three.asm" <<'EOF'
-import "setup.asm" as setup
+import "setup.hydro" as setup
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/wayland.asm" as wl
 import "std/os/x11.asm" as x11c
@@ -89,15 +85,15 @@ import "std/os/linux_window.asm" as lwin
 import "std/os/window.asm" as oswin
 import "std/os/proc.asm" as osproc
 import "std/os/time.asm" as ostime
-import "std/fmt.asm" as fmt
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/fmt.hydro" as fmt
+import "std/gpu/cpu/abi.hydro" as cabi
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
-import "std/bifrost/ergo_setup.asm" as ergo
-import "std/hash/fnv.asm" as fnv
+import "std/bifrost/ergo_setup.hydro" as ergo
+import "std/hash/fnv.hydro" as fnv
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/shaders.asm" as sh
-import "examples/gpu/bifrost_three_demo_app.asm" as app
+import "std/bifrost/shaders.hydro" as sh
+import "examples/gpu/bifrost_three_demo.hydro" as app
 
 if_gpu cpu_x64_avx2
 	HOST_CPU_ISA = cabi.CPU_ISA_AVX2

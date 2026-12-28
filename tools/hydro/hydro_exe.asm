@@ -6,9 +6,9 @@ pin state @ sysv_x64:r15, aapcs64:x28
 export _start
 
 include once "defs.asm"
-import "std/crypto/blake3.asm" as blake3
-import "std/enc/codec.asm" as codec
-import "std/alloc/growth.asm" as growth
+import "std/crypto/blake3.hydro" as blake3
+import "std/enc/codec.hydro" as codec
+import "std/alloc/growth.hydro" as growth
 if_abi sysv_x64
 	import "std/arch/cpu.asm" as cpu
 end

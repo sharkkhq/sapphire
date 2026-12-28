@@ -80,10 +80,10 @@ else
     HYDRO_HOST="$HYDRO_X64"
 fi
 
-echo "=== 2. Out-of-Repo Compilation (ZERO -I flags!) Importing std/tui/vt.asm & std/tui/ansi.asm ==="
+echo "=== 2. Out-of-Repo Compilation (ZERO -I flags!) Importing std/tui/vt.hydro & std/tui/ansi.hydro ==="
 cat > "$TMP/out_of_repo/vt_app.hydro" << 'EOF'
-import "std/tui/vt.asm" as vt
-import "std/tui/ansi.asm" as ansi
+import "std/tui/vt.hydro" as vt
+import "std/tui/ansi.hydro" as ansi
 
 const assert(sizeof(vt.VtSgrOp) == 16)
 const assert(alignof(vt.VtSgrOp) == 4)
@@ -190,8 +190,8 @@ end
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/tui/vt.asm" as vt
-import "std/tui/ansi.asm" as ansi
+import "std/tui/vt.hydro" as vt
+import "std/tui/ansi.hydro" as ansi
 import "vt_app.asm" as app
 
 org 0x400000
@@ -383,7 +383,7 @@ check_neg() {
 }
 
 check_neg "neg_missing_struct" '
-import "std/tui/vt.asm" as vt
+import "std/tui/vt.hydro" as vt
 function f()
     local x: vt.MissingStruct
 end
@@ -397,7 +397,7 @@ end
 '
 
 check_neg "neg_call_struct" '
-import "std/tui/vt.asm" as vt
+import "std/tui/vt.hydro" as vt
 function f()
     vt.VtParser()
 end
@@ -412,7 +412,7 @@ import "std/../secret.asm" as sec
 ' -S "$TMP/custom_std"
 
 check_neg "neg_wrong_struct_ptr" '
-import "std/tui/vt.asm" as vt
+import "std/tui/vt.hydro" as vt
 function f()
     local ev: vt.VtEvent
     vt.init(&ev)
@@ -445,7 +445,7 @@ EOF
 
 cat > "$TMP/out_of_repo/mod_const_app.hydro" << 'EOF'
 import "proto_hdr.asm" as proto
-import "std/tui/vt.asm" as vt
+import "std/tui/vt.hydro" as vt
 
 const assert(proto.PROTO_MAGIC == 0x55aa)
 const assert(proto.PROTO_BUFSZ == 16)

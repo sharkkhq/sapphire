@@ -22,10 +22,10 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Building VAPOR Compression Adversarial Suite (Hydro -> Dual-Arch ELF64) ==="
 
-# Thin portable Sapphire FFI shim for std/compress/zstd.asm (whose // hydro: comment sits above if_abi)
+# Thin portable Sapphire FFI shim for std/compress/zstd.hydro (whose // hydro: comment sits above if_abi)
 cat > "$TMP/zstd_shim.asm" <<'EOF'
 module_version 1, 0, 0
-import "std/compress/zstd.asm" as zstd
+import "std/compress/zstd.hydro" as zstd
 
 // hydro: function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, i64)
 contract compress
@@ -65,39 +65,39 @@ import "vapor/types.asm" as vt
 import "vapor/engine.asm" as veng
 import "vapor/scenario.asm" as vscn
 
-import "std/compress/corphish.asm" as corph
-import "std/compress/corphish/format.asm" as cfmt
-import "std/compress/corphish/facade.asm" as cfac
-import "std/compress/corphish/entropy.asm" as cent
-import "std/compress/corphish/aquajet.asm" as caj
+import "std/compress/corphish.hydro" as corph
+import "std/compress/corphish/format.hydro" as cfmt
+import "std/compress/corphish/facade.hydro" as cfac
+import "std/compress/corphish/entropy.hydro" as cent
+import "std/compress/corphish/aquajet.hydro" as caj
 
-import "std/compress/lz4.asm" as lz4b
-import "std/compress/lz4_frame.asm" as lz4f
-import "std/compress/snappy.asm" as snap
-import "std/compress/lzo.asm" as lzoc
-import "std/compress/lzfse.asm" as lzfsec
-import "std/compress/lzma.asm" as lzmac
-import "std/compress/deflate64.asm" as d64c
-import "std/compress/brotli.asm" as brotlic
+import "std/compress/lz4.hydro" as lz4b
+import "std/compress/lz4_frame.hydro" as lz4f
+import "std/compress/snappy.hydro" as snap
+import "std/compress/lzo.hydro" as lzoc
+import "std/compress/lzfse.hydro" as lzfsec
+import "std/compress/lzma.hydro" as lzmac
+import "std/compress/deflate64.hydro" as d64c
+import "std/compress/brotli.hydro" as brotlic
 import "zstd_shim.asm" as zstdc
-import "std/compress/bzip2.asm" as bzip2c
-import "std/compress/gzip.asm" as gzipc
+import "std/compress/bzip2.hydro" as bzip2c
+import "std/compress/gzip.hydro" as gzipc
 
-import "std/compress/legacy/rle.asm" as rlec
-import "std/compress/legacy/lzss.asm" as lzssc
-import "std/compress/legacy/lzw.asm" as lzwc
-import "std/compress/legacy/lz78.asm" as lz78c
-import "std/compress/legacy/shannon_fano.asm" as sfc
-import "std/compress/legacy/adaptive_huffman.asm" as ahuffc
-import "std/compress/legacy/arith.asm" as arithc
-import "std/compress/legacy/lzh.asm" as lzhc
-import "std/compress/legacy/pkzip_legacy.asm" as pkzipc
-import "std/compress/legacy/ppmd.asm" as ppmdc
+import "std/compress/legacy/rle.hydro" as rlec
+import "std/compress/legacy/lzss.hydro" as lzssc
+import "std/compress/legacy/lzw.hydro" as lzwc
+import "std/compress/legacy/lz78.hydro" as lz78c
+import "std/compress/legacy/shannon_fano.hydro" as sfc
+import "std/compress/legacy/adaptive_huffman.hydro" as ahuffc
+import "std/compress/legacy/arith.hydro" as arithc
+import "std/compress/legacy/lzh.hydro" as lzhc
+import "std/compress/legacy/pkzip_legacy.hydro" as pkzipc
+import "std/compress/legacy/ppmd.hydro" as ppmdc
 
-import "std/enc/rans.asm" as ransc
-import "std/enc/fse.asm" as fsec
-import "std/enc/range_coder.asm" as rcc
-import "std/enc/transforms.asm" as xformc
+import "std/enc/rans.hydro" as ransc
+import "std/enc/fse.hydro" as fsec
+import "std/enc/range_coder.hydro" as rcc
+import "std/enc/transforms.hydro" as xformc
 
 export const COMP_CAP_ID: u32 = 88
 
@@ -115,7 +115,7 @@ const NUM_CODECS: u32 = 38
 const ZSTD_DEC_SCRATCH: usize = 147456
 const ZSTD_ENC_SCRATCH: usize = 149504
 
-// Corphish wire constants (matching std/compress/corphish/format.asm)
+// Corphish wire constants (matching std/compress/corphish/format.hydro)
 const CRPH_FLAG_FRAME_CHECKSUM: u32 = 1
 const CRPH_FLAG_SEEK_TABLE: u32 = 2
 const CRPH_FLAG_INDEPENDENT: u32 = 4
@@ -2179,42 +2179,42 @@ cat > "$TMP/compress_vapor_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 
 import "vapor/lib.asm" as vapor
 
-import "std/compress/corphish.asm" as corph
-import "std/compress/lz4.asm" as lz4b
-import "std/compress/lz4_frame.asm" as lz4f
-import "std/compress/snappy.asm" as snap
-import "std/compress/lzo.asm" as lzoc
-import "std/enc/fse.asm" as fsec
-import "std/compress/lzfse.asm" as lzfsec
-import "std/enc/range_coder.asm" as rcc
-import "std/hash/crc.asm" as crc
-import "std/hash/crc32.asm" as crc32
-import "std/crypto/sha256.asm" as sha256
-import "std/compress/lzma.asm" as lzmac
-import "std/compress/deflate64.asm" as d64c
-import "std/compress/brotli.asm" as brotlic
-import "std/compress/zstd.asm" as zstd_raw
+import "std/compress/corphish.hydro" as corph
+import "std/compress/lz4.hydro" as lz4b
+import "std/compress/lz4_frame.hydro" as lz4f
+import "std/compress/snappy.hydro" as snap
+import "std/compress/lzo.hydro" as lzoc
+import "std/enc/fse.hydro" as fsec
+import "std/compress/lzfse.hydro" as lzfsec
+import "std/enc/range_coder.hydro" as rcc
+import "std/hash/crc.hydro" as crc
+import "std/hash/crc32.hydro" as crc32
+import "std/crypto/sha256.hydro" as sha256
+import "std/compress/lzma.hydro" as lzmac
+import "std/compress/deflate64.hydro" as d64c
+import "std/compress/brotli.hydro" as brotlic
+import "std/compress/zstd.hydro" as zstd_raw
 import "$TMP/zstd_shim.asm" as zstdc
-import "std/enc/bitstream.asm" as bs
-import "std/compress/bzip2.asm" as bzip2c
-import "std/compress/deflate.asm" as deflate
-import "std/compress/gzip.asm" as gzipc
+import "std/enc/bitstream.hydro" as bs
+import "std/compress/bzip2.hydro" as bzip2c
+import "std/compress/deflate.hydro" as deflate
+import "std/compress/gzip.hydro" as gzipc
 
-import "std/enc/huffman.asm" as huff
-import "std/compress/legacy/rle.asm" as rlec
-import "std/compress/legacy/lzss.asm" as lzssc
-import "std/compress/legacy/lzw.asm" as lzwc
-import "std/compress/legacy/lz78.asm" as lz78c
-import "std/compress/legacy/shannon_fano.asm" as sfc
-import "std/compress/legacy/adaptive_huffman.asm" as ahuffc
-import "std/compress/legacy/arith.asm" as arithc
-import "std/compress/legacy/lzh.asm" as lzhc
-import "std/compress/legacy/pkzip_legacy.asm" as pkzipc
-import "std/compress/legacy/ppmd.asm" as ppmdc
+import "std/enc/huffman.hydro" as huff
+import "std/compress/legacy/rle.hydro" as rlec
+import "std/compress/legacy/lzss.hydro" as lzssc
+import "std/compress/legacy/lzw.hydro" as lzwc
+import "std/compress/legacy/lz78.hydro" as lz78c
+import "std/compress/legacy/shannon_fano.hydro" as sfc
+import "std/compress/legacy/adaptive_huffman.hydro" as ahuffc
+import "std/compress/legacy/arith.hydro" as arithc
+import "std/compress/legacy/lzh.hydro" as lzhc
+import "std/compress/legacy/pkzip_legacy.hydro" as pkzipc
+import "std/compress/legacy/ppmd.hydro" as ppmdc
 
 import "$TMP/compress_vapor.asm" as cv_mod
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_bifrost_amd_arb_width.sh — Issue #276: Arbitrary non-multiple-of-64 render target widths on AMD RDNA 2/3
 # Verifies:
-#   1. Offline dual-arch (sysv_x64 + aapcs64) PM4 emission & negative validation for std/gpu/amd/gfx.asm:
+#   1. Offline dual-arch (sysv_x64 + aapcs64) PM4 emission & negative validation for std/gpu/amd/gfx.hydro:
 #      - 850x1050 BGRA8 (auto & explicit color_pitch=3584 -> CB_COLOR0_ATTRIB2 MIP0_WIDTH=895, scissor BR=1050<<16|850, DMA clear=3584*1050)
 #      - 850x1050 RGBA16F (8 Bpp -> color_pitch=6912, MIP0_WIDTH=863)
 #      - 37x29 RGBA8 (width < 64 -> color_pitch=256, MIP0_WIDTH=63)
@@ -28,15 +28,15 @@ SAP="${SAP:-$ROOT/sapphire}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_amd_arb_width.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== [1] Offline Dual-Arch PM4 Emission & Negative Bounds (std/gpu/amd/gfx.asm) ==="
+echo "=== [1] Offline Dual-Arch PM4 Emission & Negative Bounds (std/gpu/amd/gfx.hydro) ==="
 cat > "$TMP/pm4_arb.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/gfx.asm" as agfx
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/gfx.hydro" as agfx
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
@@ -435,7 +435,7 @@ fi
 
 cat > "$TMP/live_arb_amd.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
 import "std/bifrost/types.asm" as bt
@@ -443,7 +443,7 @@ import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/drivers/amd.asm" as amd_driver
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 W_BIG = 850
 H_BIG = 1050

@@ -10,9 +10,9 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/ed25519.asm" as ed
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/ed25519.hydro" as ed
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -26,7 +26,7 @@ for tgt in aapcs64 sysv_x64; do
 done
 
 # Layer 1 freestanding check: zero OS imports, zero svc/syscall instructions
-for f in std/crypto/ed25519.asm; do
+for f in std/crypto/ed25519.hydro; do
     if sed 's://.*::' "$f" | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
         echo "FAIL: $f contains OS dependency or syscall/svc"
         exit 1
@@ -36,9 +36,9 @@ echo "PASS: Layer 1 freestanding check (0 OS imports, 0 svc/syscall)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/ed25519.asm" as ed
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/ed25519.hydro" as ed
 emit s512.rodata
 emit ed.rodata
 emit fe.text
@@ -211,9 +211,9 @@ echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==
 cat > "$TMP/test_ed25519_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/ed25519.asm" as ed
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/ed25519.hydro" as ed
 
 
 org 0x400000

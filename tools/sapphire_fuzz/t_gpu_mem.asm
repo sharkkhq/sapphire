@@ -1,11 +1,11 @@
 // tools/sapphire_fuzz/t_gpu_mem.asm
-// Fuzz target "gpu_mem" — TigerBeetle-style state-machine model checker for std/gpu/mem.asm.
+// Fuzz target "gpu_mem" — TigerBeetle-style state-machine model checker for std/gpu/mem.hydro.
 // Maintains an independent live-interval table over a 64 KiB guarded slab, executes random
 // alloc / free / double-free / bad-align / overflow / slice sequences, verifies zero
 // overlap, exact alignment, VA consistency, and 100% coalescing to 1 free block at end.
 
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "core.asm" as fc
 
 if_arch x86

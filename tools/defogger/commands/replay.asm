@@ -2,9 +2,9 @@
 // Regions: rodata, text
 
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "defogger/api/types.asm" as kapi
 import "defogger/arch/x86/types.asm" as t
 import "defogger/arch/x86/decode.asm" as x86d

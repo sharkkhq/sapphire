@@ -12,9 +12,9 @@
 
 module_version 0, 1, 0
 
-import "unown/abi/types.asm" as abi
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as smem
+import "third_party/unown/unown/abi/types.asm" as abi
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as smem
 import "std/atomic.asm" as atom
 
 region text

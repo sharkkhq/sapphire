@@ -23,7 +23,7 @@ echo "=== 2. Combined 6-ABI Pin-Safe Contract Proofs ==="
 cat > "$TMP/chk_all6.asm" <<'EOF'
 import "std/os/window.asm" as win
 if_abi linux
-	import "std/mem.asm" as mem
+	import "std/mem.hydro" as mem
 	import "std/os/linux.asm" as sys
 	import "std/os/wayland.asm" as wl
 	import "std/os/x11.asm" as x11_os
@@ -112,7 +112,7 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
 import "std/abi/wayland.asm" as wl_abi
 import "std/abi/window.asm" as wabi
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as sys
 import "std/os/wayland.asm" as wl
 import "std/os/x11.asm" as x11_os

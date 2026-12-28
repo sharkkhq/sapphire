@@ -1,6 +1,8 @@
 # Hydro Compiler (Pure Portable Sapphire Assembly)
 
 Freestanding, zero-libc compiler for the **Hydro** (`.hydro`) language ([`docs/hydro-language.md`](../../docs/hydro-language.md)), implemented entirely in Sapphire portable CPU assembly (`do`, `pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28`, `frame`, `contract`).
+Use `./sapphire build app.hydro` or import a `.hydro` file directly for machine code. The standalone `./hydro compile` command is an explicit text export, not a prerequisite.
+
 
 ## Build & Verify
 

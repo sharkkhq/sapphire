@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Comprehensive 6-ABI & Dual-Arch Verification Suite for std/storage/spk.asm & std/storage/sidx.asm
+# Comprehensive 6-ABI & Dual-Arch Verification Suite for std/storage/spk.hydro & std/storage/sidx.hydro
 # Verifies:
 #   1. Zero-byte-on-import & Layer-1 freestanding (0 syscalls, 0 std/os/, 0 pin-clobbers) across all 6 ABIs
 #   2. Strict 6-ABI --check-unemitted --std-pin --pin-safe --fmt proofs (0 violated, 0 unproven, 0 findings)
@@ -28,23 +28,23 @@ ALL6_ARR=(sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64)
 
 echo "=== 1. Zero-Byte-On-Import, Layer-1 Freestanding & Pin-Safety Gate (All 6 ABIs) ==="
 cat > "$TMP/imp_spk.asm" <<'EOF'
-import "std/storage/spk.asm" as spk
+import "std/storage/spk.hydro" as spk
 EOF
 cat > "$TMP/imp_sidx.asm" <<'EOF'
-import "std/storage/sidx.asm" as sidx
+import "std/storage/sidx.hydro" as sidx
 EOF
 
 for tgt in "${ALL6_ARR[@]}"; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/imp_spk.asm" -o "$TMP/imp_spk_${tgt}.bin"
 	sz=$(wc -c < "$TMP/imp_spk_${tgt}.bin")
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: std/storage/spk.asm import-only emitted $sz bytes on $tgt (expected 0)"
+		echo "FAIL: std/storage/spk.hydro import-only emitted $sz bytes on $tgt (expected 0)"
 		exit 1
 	fi
 	"$SAPPHIRE" build --target "$tgt" "$TMP/imp_sidx.asm" -o "$TMP/imp_sidx_${tgt}.bin"
 	sz=$(wc -c < "$TMP/imp_sidx_${tgt}.bin")
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: std/storage/sidx.asm import-only emitted $sz bytes on $tgt (expected 0)"
+		echo "FAIL: std/storage/sidx.hydro import-only emitted $sz bytes on $tgt (expected 0)"
 		exit 1
 	fi
 done
@@ -55,7 +55,7 @@ import os, re, sys
 root = sys.argv[1]
 pin_pat = re.compile(r'\b(abi\.s5|r15[dwb]?|[xw]28|[xw]18)\b')
 sys_pat = re.compile(r'\b(sys_trap|syscall|svc)\b|std/os/')
-for rel in ("std/storage/spk.asm", "std/storage/sidx.asm"):
+for rel in ("std/storage/spk.hydro", "std/storage/sidx.hydro"):
     p = os.path.join(root, rel)
     with open(p) as f:
         for i, line in enumerate(f, 1):
@@ -70,7 +70,7 @@ PY
 echo "PASS: Layer-1 freestanding (0 syscalls, 0 std/os/) and pin-safe (0 abi.s5/r15/x28/x18)."
 
 echo "=== 2. 6-ABI --check-unemitted --std-pin --pin-safe --fmt Proofs ==="
-for mod in std/storage/spk.asm std/storage/sidx.asm; do
+for mod in std/storage/spk.hydro std/storage/sidx.hydro; do
 	echo "--- $mod ---"
 	out=$("$SAPPHIRE" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --fmt "$ROOT/$mod" 2>&1)
 	printf '%s\n' "$out"
@@ -87,22 +87,22 @@ echo "PASS: 0 violated, 0 unproven, 0 findings across all 6 ABIs + hydro check o
 echo "=== 3. Reproducible Hydro Compilation Parity ==="
 "$HYDRO" compile --reproducible "$ROOT/std/storage/spk.hydro" -o "$TMP/spk_repro.asm"
 "$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/spk_repro.asm" >/dev/null
-cmp "$ROOT/std/storage/spk.asm" "$TMP/spk_repro.asm"
+cmp "$ROOT/std/storage/spk.hydro" "$TMP/spk_repro.asm"
 "$HYDRO" compile --reproducible "$ROOT/std/storage/sidx.hydro" -o "$TMP/sidx_repro.asm"
 "$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/sidx_repro.asm" >/dev/null
-cmp "$ROOT/std/storage/sidx.asm" "$TMP/sidx_repro.asm"
+cmp "$ROOT/std/storage/sidx.hydro" "$TMP/sidx_repro.asm"
 echo "PASS: Reproducible Hydro compilation matches std/storage/{spk,sidx}.asm byte-for-byte."
 
 echo "=== 4. Standalone C-ABI Object Library Export (--emit obj across all 6 ABIs) ==="
 cat > "$TMP/spk_cabi_lib.asm" <<'EOF'
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/compress/lz4.asm" as lz4
-import "std/compress/zstd.asm" as zstd
-import "std/compress/corphish.asm" as crph
-import "std/storage/spk.asm" as spk
-import "std/storage/sidx.asm" as sidx
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/corphish.hydro" as crph
+import "std/storage/spk.hydro" as spk
+import "std/storage/sidx.hydro" as sidx
 
 export spk_corphish_qlog_for_chunk, function
 export spk_corphish_dec_scratch, function
@@ -222,11 +222,11 @@ done
 echo "=== 5. Dual-Arch Runtime Suite (sysv_x64 native + aapcs64 QEMU) ==="
 cat > "$TMP/test_spk_core.hydro" <<'EOF'
 // Dual-arch SPK1 + SIDX Runtime Verification Suite
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/storage/spk.asm" as spk
-import "std/storage/sidx.asm" as sidx
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/storage/spk.hydro" as spk
+import "std/storage/sidx.hydro" as sidx
 
 export struct TestArena
     crph_vg_stored:    u64
@@ -1674,14 +1674,14 @@ cat > "$TMP/spk_rt_driver.asm" <<EOF
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
 import "std/os/io.asm" as osio
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/compress/lz4.asm" as lz4
-import "std/compress/zstd.asm" as zstd
-import "std/compress/corphish.asm" as crph
-import "std/storage/spk.asm" as spk
-import "std/storage/sidx.asm" as sidx
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/corphish.hydro" as crph
+import "std/storage/spk.hydro" as spk
+import "std/storage/sidx.hydro" as sidx
 import "$TMP/test_spk_core.asm" as tcore
 
 org 0x400000

@@ -60,8 +60,8 @@ echo "=== Issue #215: --prune region alignment preservation ==="
 # ----------------------------------------------------------------------------
 cat > "$TMP/case1_ff_prs.asm" <<'EOF'
 import "std/host_exe.asm" as exe
-import "std/fmt_float.asm" as ff
-import "std/parse.asm" as prs
+import "std/fmt_float.hydro" as ff
+import "std/parse.hydro" as prs
 
 org exe.ORG_BASE
 emit exe.header_wx(entry=_start, text_end=_end, mem_end=_end)
@@ -130,8 +130,8 @@ build_and_run "case1_ff_prs" "aapcs64"  "$TMP/case1_ff_prs.asm"
 # ----------------------------------------------------------------------------
 cat > "$TMP/case2_ff_js.asm" <<'EOF'
 import "std/host_exe.asm" as exe
-import "std/fmt_float.asm" as ff
-import "std/json.asm" as js
+import "std/fmt_float.hydro" as ff
+import "std/json.hydro" as js
 
 org exe.ORG_BASE
 emit exe.header_wx(entry=_start, text_end=_end, mem_end=_end)
@@ -200,11 +200,11 @@ build_and_run "case2_ff_js" "sysv_x64" "$TMP/case2_ff_js.asm"
 build_and_run "case2_ff_js" "aapcs64"  "$TMP/case2_ff_js.asm"
 
 # ----------------------------------------------------------------------------
-# Case 2b: std/json.asm with j_s_false alive and scan_hex4 pruned
+# Case 2b: std/json.hydro with j_s_false alive and scan_hex4 pruned
 # ----------------------------------------------------------------------------
 cat > "$TMP/case2b_js_bool.asm" <<'EOF'
 import "std/host_exe.asm" as exe
-import "std/json.asm" as js
+import "std/json.hydro" as js
 
 org exe.ORG_BASE
 emit exe.header_wx(entry=_start, text_end=_end, mem_end=_end)

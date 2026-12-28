@@ -297,7 +297,7 @@ cat > "$TMP/smt/m_nonce_same_seq.smt2" <<'SMT'
 SMT
 add_sat m_nonce_same_seq
 
-# ---- 6. Constant-time bitwise identities exactly as in std/crypto/ct.asm ----
+# ---- 6. Constant-time bitwise identities exactly as in std/crypto/ct.hydro ----
 cat > "$TMP/smt/ct_mask_nonzero.smt2" <<'SMT'
 (set-logic QF_BV)
 (declare-fun x () (_ BitVec 64))

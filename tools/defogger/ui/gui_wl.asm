@@ -18,9 +18,9 @@ bits 64
 
 import "std/abi/linux.asm" as sys
 import "std/abi/wayland.asm" as wl
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
-import "std/os/xkb.asm" as xkb
+import "std/os/xkb.hydro" as xkb
 
 // Extra Wayland opcodes beyond std/abi/wayland.asm (verified against wayland.xml, viewporter.xml, fractional-scale-v1.xml)
 GWL_SURF_REQ_SET_SCALE    = 8   // wl_surface.set_buffer_scale(i32) [since v3]

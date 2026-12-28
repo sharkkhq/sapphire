@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_crypto_mlkem.sh — Dual-Arch Verification Suite for FIPS 203 ML-KEM
-# Module: std/crypto/mlkem.asm (ML-KEM-512, ML-KEM-768, ML-KEM-1024)
+# Module: std/crypto/mlkem.hydro (ML-KEM-512, ML-KEM-768, ML-KEM-1024)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -12,7 +12,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/mlkem.asm" as mlkem
+import "std/crypto/mlkem.hydro" as mlkem
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -24,32 +24,32 @@ for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
 	fi
 done
 
-if grep -vE '^[[:space:]]*//' std/crypto/mlkem.asm | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-	echo "FAIL: std/crypto/mlkem.asm contains svc/syscall/sys_trap"
+if grep -vE '^[[:space:]]*//' std/crypto/mlkem.hydro | grep -qE '\b(svc|syscall|sys_trap)\b'; then
+	echo "FAIL: std/crypto/mlkem.hydro contains svc/syscall/sys_trap"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/crypto/mlkem.asm | grep -q 'abi\.s5'; then
-	echo "FAIL: std/crypto/mlkem.asm touches abi.s5 (violates pin-safety)"
+if grep -vE '^[[:space:]]*//' std/crypto/mlkem.hydro | grep -q 'abi\.s5'; then
+	echo "FAIL: std/crypto/mlkem.hydro touches abi.s5 (violates pin-safety)"
 	exit 1
 fi
 echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64/win64_x64; Layer 1 freestanding & pin-safe."
 
 echo "=== 2. Direct --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt Check ==="
-out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/mlkem.asm 2>&1)
+out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/mlkem.hydro 2>&1)
 echo "$out"
 if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
-	echo "FAIL: direct check failed on std/crypto/mlkem.asm"
+	echo "FAIL: direct check failed on std/crypto/mlkem.hydro"
 	exit 1
 fi
-echo "PASS: std/crypto/mlkem.asm passed direct check with 0 violated, 0 unproven, 0 findings on all 4 ABIs."
+echo "PASS: std/crypto/mlkem.hydro passed direct check with 0 violated, 0 unproven, 0 findings on all 4 ABIs."
 
 echo "=== 3. Combined Pin-Safe Contract Proofs (ct + sha3 + mlkem) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/crypto/ct.asm" as ct
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/mlkem.asm" as mlkem
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/mlkem.hydro" as mlkem
 
 org 0x400000
 
@@ -67,9 +67,9 @@ fi
 echo "PASS: 55/55 contracts PROVEN (220/220 across 4 targets) with 0 violated, 0 unproven, 0 findings!"
 
 if [ -x "$HYDRO" ]; then
-	echo "=== 4. Hydro FFI Check Importing std/crypto/mlkem.asm ==="
+	echo "=== 4. Hydro FFI Check Importing std/crypto/mlkem.hydro ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/mlkem.asm" as mlkem
+import "std/crypto/mlkem.hydro" as mlkem
 
 region text
 export function check_mlkem_ffi(p: *const mlkem.MlkemParams): bool
@@ -90,7 +90,7 @@ EOF
 		echo "FAIL: ./hydro check did not return ok"
 		exit 1
 	fi
-	echo "PASS: ./hydro check importing std/crypto/mlkem.asm returned ok!"
+	echo "PASS: ./hydro check importing std/crypto/mlkem.hydro returned ok!"
 else
 	echo "SKIP: $HYDRO not present"
 fi
@@ -319,9 +319,9 @@ echo "=== 6. Dual-Arch Runtime Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/crypto/ct.asm" as ct
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/mlkem.asm" as mlkem
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/mlkem.hydro" as mlkem
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_bss_end)

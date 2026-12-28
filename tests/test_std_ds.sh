@@ -44,9 +44,9 @@ echo "=== 2. Multi-Target Contract Check (Core-Only & Full + bb.text_fmt + bb.li
 cat > "$TMP/check_core.asm" <<'EOF'
 import "std/atomic.asm" as atom
 import "std/ds/bytebuf.asm" as bb
-import "std/ds/interner.asm" as strint
-import "std/ds/spsc.asm" as spsc
-import "std/ds/seqlock.asm" as sl
+import "std/ds/interner.hydro" as strint
+import "std/ds/spsc.hydro" as spsc
+import "std/ds/seqlock.hydro" as sl
 
 org 0x400000
 
@@ -59,11 +59,11 @@ EOF
 
 cat > "$TMP/check_full.asm" <<'EOF'
 import "std/atomic.asm" as atom
-import "std/fmt_float.asm" as ff
+import "std/fmt_float.hydro" as ff
 import "std/ds/bytebuf.asm" as bb
-import "std/ds/interner.asm" as strint
-import "std/ds/spsc.asm" as spsc
-import "std/ds/seqlock.asm" as sl
+import "std/ds/interner.hydro" as strint
+import "std/ds/spsc.hydro" as spsc
+import "std/ds/seqlock.hydro" as sl
 
 org 0x400000
 
@@ -120,7 +120,7 @@ done
 # Pin-safety check for std/ds/bytebuf.asm under `pin rt @ sysv_x64:r15, aapcs64:x28`
 cat > "$TMP/check_bb_pin.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/fmt_float.asm" as ff
+import "std/fmt_float.hydro" as ff
 import "std/ds/bytebuf.asm" as bb
 
 org 0x400000
@@ -152,11 +152,11 @@ cat > "$TMP/test_ds.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/atomic.asm" as atom
-import "std/fmt_float.asm" as ff
+import "std/fmt_float.hydro" as ff
 import "std/ds/bytebuf.asm" as bb
-import "std/ds/interner.asm" as strint
-import "std/ds/spsc.asm" as spsc
-import "std/ds/seqlock.asm" as sl
+import "std/ds/interner.hydro" as strint
+import "std/ds/spsc.hydro" as spsc
+import "std/ds/seqlock.hydro" as sl
 
 org 0x400000
 
@@ -1293,7 +1293,7 @@ _start:
             end
 
             // ================================================================
-            // PART B: StringInterner (`std/ds/interner.asm`)
+            // PART B: StringInterner (`std/ds/interner.hydro`)
             // ================================================================
 
             // B1. init validation
@@ -1651,7 +1651,7 @@ _start:
             end
 
             // ================================================================
-            // PART C: SpscRing (`std/ds/spsc.asm`)
+            // PART C: SpscRing (`std/ds/spsc.hydro`)
             // ================================================================
 
             // C1. init validation
@@ -2049,7 +2049,7 @@ _start:
             end
 
             // ================================================================
-            // PART D: Seqlock (`std/ds/seqlock.asm`)
+            // PART D: Seqlock (`std/ds/seqlock.hydro`)
             // ================================================================
 
             // D1. init sets seq == 0

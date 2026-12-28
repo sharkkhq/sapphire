@@ -29,7 +29,7 @@ for pair in "standard_vs:amd_rdna2:rdna2" "standard_fs:amd_rdna2:rdna2" "basic_v
             "game_vs:adreno_a7xx:ir3" "game_tex_vs:adreno_a7xx:ir3" "game_tex_fs:adreno_a7xx:ir3" "game_tex_pick_fs:adreno_a7xx:ir3" "pick_only_tex_fs:adreno_a7xx:ir3"; do
 	IFS=: read -r sym gpu arch <<< "$pair"
 	cat > "$TMP/${sym}_${gpu}.asm" <<EOF
-import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/shaders.hydro" as sh
 emit sh.${sym} as ${gpu}
 EOF
 	"$SAP" build --target sysv_x64 "$TMP/${sym}_${gpu}.asm" -o "$TMP/${sym}_${gpu}.bin"
@@ -49,7 +49,7 @@ import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bf
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
@@ -182,7 +182,7 @@ import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bf
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)

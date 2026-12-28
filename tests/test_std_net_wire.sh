@@ -8,16 +8,16 @@ TMP=$(mktemp -d /tmp/opencode/test_std_net_wire.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-    std/net/wire.asm
-    std/net/dhcp4.asm
-    std/net/dns.asm
+    std/net/wire.hydro
+    std/net/dhcp4.hydro
+    std/net/dns.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/net/wire.asm" as wire
-import "std/net/dhcp4.asm" as dhcp4
-import "std/net/dns.asm" as dns
+import "std/net/wire.hydro" as wire
+import "std/net/dhcp4.hydro" as dhcp4
+import "std/net/dns.hydro" as dns
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64 win64_a64 darwin_x64; do
@@ -47,10 +47,10 @@ echo "=== 2. Contracts, Pin-Safety, --no-simd, --lint, --fmt (all 6 ABIs) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/net/checksum.asm" as csum
-import "std/net/wire.asm" as wire
-import "std/net/dhcp4.asm" as dhcp4
-import "std/net/dns.asm" as dns
+import "std/net/checksum.hydro" as csum
+import "std/net/wire.hydro" as wire
+import "std/net/dhcp4.hydro" as dhcp4
+import "std/net/dns.hydro" as dns
 
 org 0x400000
 
@@ -86,9 +86,9 @@ echo "PASS: wire.asm, dhcp4.asm, dns.asm all passed per-file --contracts --lint 
 if [ -x ./hydro ]; then
     echo "=== 2b. Hydro FFI Check (wire, dhcp4, dns) ==="
     cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/net/wire.asm" as wire
-import "std/net/dhcp4.asm" as dhcp4
-import "std/net/dns.asm" as dns
+import "std/net/wire.hydro" as wire
+import "std/net/dhcp4.hydro" as dhcp4
+import "std/net/dns.hydro" as dns
 
 region text
 export function check_wire_l2_l3(p: *const u8, out: *u8, arp: *const wire.ArpPacket, ip4: *const wire.Ipv4Hdr, ip6: *const wire.Ipv6Hdr, icmp: *const wire.IcmpHdr): usize
@@ -142,10 +142,10 @@ echo "=== 3. Dual-Arch Runtime RFC Vector & Negative Bounds Test Suite ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
-import "std/net/checksum.asm" as csum
-import "std/net/wire.asm" as wire
-import "std/net/dhcp4.asm" as dhcp4
-import "std/net/dns.asm" as dns
+import "std/net/checksum.hydro" as csum
+import "std/net/wire.hydro" as wire
+import "std/net/dhcp4.hydro" as dhcp4
+import "std/net/dns.hydro" as dns
 
 org 0x400000
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_enc_bits.sh — Dual-Arch Verification Suite for Issue #114
-# Modules: std/enc/bitstream.asm, std/enc/huffman.asm
+# Modules: std/enc/bitstream.hydro, std/enc/huffman.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,14 +11,14 @@ TMP="$(mktemp -d /tmp/opencode/test_std_enc_bits.XXXXXX 2>/dev/null || mktemp -d
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/enc/bitstream.asm
-	std/enc/huffman.asm
+	std/enc/bitstream.hydro
+	std/enc/huffman.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/enc/bitstream.asm" as bs
-import "std/enc/huffman.asm" as huff
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/huffman.hydro" as huff
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -40,12 +40,12 @@ for m in "${MODULES[@]}"; do
 		exit 1
 	fi
 done
-if grep -vE '^[[:space:]]*//' std/enc/bitstream.asm | grep -qE '\bimport\b'; then
-	echo "FAIL: std/enc/bitstream.asm has unexpected imports"
+if grep -vE '^[[:space:]]*//' std/enc/bitstream.hydro | grep -qE '\bimport\b'; then
+	echo "FAIL: std/enc/bitstream.hydro has unexpected imports"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/enc/huffman.asm | grep -E '\bimport\b' | grep -qv 'std/enc/bitstream\.asm'; then
-	echo "FAIL: std/enc/huffman.asm has non-bitstream import"
+if grep -vE '^[[:space:]]*//' std/enc/huffman.hydro | grep -E '\bimport\b' | grep -qv 'std/enc/bitstream\.asm'; then
+	echo "FAIL: std/enc/huffman.hydro has non-bitstream import"
 	exit 1
 fi
 echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64; 100% Layer 1 freestanding & pin-safe."
@@ -65,8 +65,8 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across Both Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/enc/bitstream.asm" as bs
-import "std/enc/huffman.asm" as huff
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/huffman.hydro" as huff
 
 org 0x400000
 
@@ -86,8 +86,8 @@ echo "PASS: 22/22 contracts PROVEN (66/66 across 3 targets) with 0 violated, 0 u
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing Both Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/enc/bitstream.asm" as bs
-import "std/enc/huffman.asm" as huff
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/huffman.hydro" as huff
 
 region text
 export function check_ffi(
@@ -131,7 +131,7 @@ EOF
 		echo "FAIL: ./hydro check did not return ok"
 		exit 1
 	fi
-	echo "PASS: ./hydro check importing both std/enc/bitstream.asm and std/enc/huffman.asm returned ok!"
+	echo "PASS: ./hydro check importing both std/enc/bitstream.hydro and std/enc/huffman.hydro returned ok!"
 else
 	echo "SKIP: $HYDRO not present"
 fi
@@ -140,8 +140,8 @@ echo "=== 5. Dual-Arch Runtime Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/enc/bitstream.asm" as bs
-import "std/enc/huffman.asm" as huff
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/huffman.hydro" as huff
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
@@ -1216,4 +1216,4 @@ else
 	echo "SKIP: aapcs64 runtime execution unavailable on this host"
 fi
 
-echo "ALL TESTS PASSED: std/enc/bitstream.asm & std/enc/huffman.asm"
+echo "ALL TESTS PASSED: std/enc/bitstream.hydro & std/enc/huffman.hydro"

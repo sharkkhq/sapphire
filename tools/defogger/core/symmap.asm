@@ -1,9 +1,9 @@
 // tools/defogger/core/symmap.asm — Pure Sapphire --map parser and symbol lookup (no OS calls)
-// Dependencies: tools/defogger/api/types.asm, std/str.asm
+// Dependencies: tools/defogger/api/types.asm, std/str.hydro
 // Regions: text
 
 import "defogger/api/types.asm" as kapi
-import "std/str.asm" as str
+import "std/str.hydro" as str
 
 if_arch x86
     bits 64

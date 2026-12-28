@@ -81,10 +81,10 @@ import "std/os/time.asm" as ostime
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/drivers/sim.asm" as sim
-import "std/bifrost/scene.asm" as three
-import "std/bifrost/ui2d.asm" as ui2d
-import "std/bifrost/ergo_anim.asm" as anim
-import "std/bifrost/ergo_assets.asm" as ast
+import "std/bifrost/scene.hydro" as three
+import "std/bifrost/ui2d.hydro" as ui2d
+import "std/bifrost/ergo_anim.hydro" as anim
+import "std/bifrost/ergo_assets.hydro" as ast
 
 export const NUM_BENCHES: usize = 19
 export const NUM_SAMPLES: usize = 32
@@ -167,7 +167,7 @@ function record_entry(out: *ErgoBenchReport, idx: usize, samples: *u64, total_ns
 end
 
 // ============================================================================
-// Domain 1: Real Hydro UI2D Batching (`std/bifrost/ui2d.asm`)
+// Domain 1: Real Hydro UI2D Batching (`std/bifrost/ui2d.hydro`)
 // ============================================================================
 function bench_ui2d_suite(dev: *bt.Device, scratch: u64, samples_base: *u64, out: *ErgoBenchReport): i32
 	local ui_pipe: bt.Handle
@@ -516,7 +516,7 @@ function bench_ui2d_suite(dev: *bt.Device, scratch: u64, samples_base: *u64, out
 end
 
 // ============================================================================
-// Domain 2: Real Hydro Particles (`std/bifrost/ergo_anim.asm`)
+// Domain 2: Real Hydro Particles (`std/bifrost/ergo_anim.hydro`)
 // ============================================================================
 function bench_particles_suite(scratch: u64, samples_base: *u64, out: *ErgoBenchReport): i32
 	// Caller scratch layout (~1.4 MiB)
@@ -1305,10 +1305,10 @@ EOF
 
 cat > "$TMP/bench_ergo_host.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/io.asm" as osio
 import "std/os/time.asm" as ostime
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf

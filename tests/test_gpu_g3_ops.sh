@@ -5,7 +5,7 @@
 #      adreno_a7xx, apple_msl, and intel_xe (`emit ... as intel_xe`!)
 #   2. Intel Gen12/Xe EU bug fixes + SWSB + control flow + math + SLM
 #   3. Hydro shader intrinsics (74..82) + intel_xe/apple_msl targets + liveness vreg compaction
-#   4. Dual-arch std/gpu/amd/compute.asm (sysv_x64 + aapcs64)
+#   4. Dual-arch std/gpu/amd/compute.hydro (sysv_x64 + aapcs64)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -290,23 +290,23 @@ if [ "$hsz" -eq 0 ]; then
 fi
 echo "  PASS: Hydro shader compiled with max_vregs=12 (13 sequential locals compacted via liveness!) & lowered to amd_rdna2/spirv10/intel_xe/apple_msl (${hsz} bytes)"
 
-echo "=== 4. Dual-arch std/gpu/amd/compute.asm verification (sysv_x64 & aapcs64) ==="
-"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --lint --fmt --pin-safe std/gpu/amd/compute.asm > "$TMP/amd_cs_chk.txt"
+echo "=== 4. Dual-arch std/gpu/amd/compute.hydro verification (sysv_x64 & aapcs64) ==="
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --lint --fmt --pin-safe std/gpu/amd/compute.hydro > "$TMP/amd_cs_chk.txt"
 if [ "$(grep -c '0 violated, 0 unproven, 0 findings' "$TMP/amd_cs_chk.txt")" -ne 2 ]; then
-    echo "FAIL: std/gpu/amd/compute.asm did not pass clean on both sysv_x64 and aapcs64" >&2
+    echo "FAIL: std/gpu/amd/compute.hydro did not pass clean on both sysv_x64 and aapcs64" >&2
     cat "$TMP/amd_cs_chk.txt" >&2
     exit 1
 fi
 cat > "$TMP/amd_cs_emit.asm" << 'EOF'
-import "std/gpu/amd/compute.asm" as acs
+import "std/gpu/amd/compute.hydro" as acs
 emit acs.text
 EOF
 "$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --pin-safe "$TMP/amd_cs_emit.asm" > "$TMP/amd_cs_emit.txt"
 if [ "$(grep -c '9 proven, 0 violated, 0 unproven, 0 findings' "$TMP/amd_cs_emit.txt")" -ne 2 ]; then
-    echo "FAIL: emitted std/gpu/amd/compute.asm contracts did not prove 9/9 on both arches" >&2
+    echo "FAIL: emitted std/gpu/amd/compute.hydro contracts did not prove 9/9 on both arches" >&2
     cat "$TMP/amd_cs_emit.txt" >&2
     exit 1
 fi
-echo "  PASS: std/gpu/amd/compute.asm 9/9 contracts PROVEN, 0 findings on BOTH sysv_x64 and aapcs64"
+echo "  PASS: std/gpu/amd/compute.hydro 9/9 contracts PROVEN, 0 findings on BOTH sysv_x64 and aapcs64"
 
 echo "=== ALL MILESTONE G3 TESTS PASSED ==="

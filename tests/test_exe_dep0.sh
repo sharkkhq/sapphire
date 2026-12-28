@@ -13,14 +13,14 @@ DIR_A="$(mktemp -d "$TMP_BASE/dep0_a.XXXXXX")"
 DIR_B="$(mktemp -d "$TMP_BASE/dep0_bbbb_longer.XXXXXX")"
 trap 'rm -rf "$TMP" "$DIR_A" "$DIR_B"' EXIT
 
-echo "=== 1. Build Native std/exe/exe.asm + std/compress/lz4.asm DEP0 Validator & Capsule Unpacker ==="
+echo "=== 1. Build Native std/exe/exe.hydro + std/compress/lz4.hydro DEP0 Validator & Capsule Unpacker ==="
 cat > "$TMP/dep0_tool.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/abi/exe.asm" as exe
-import "std/hash/crc32c.asm" as crc
-import "std/exe/exe.asm" as exefmt
-import "std/compress/lz4.asm" as lz4
+import "std/hash/crc32c.hydro" as crc
+import "std/exe/exe.hydro" as exefmt
+import "std/compress/lz4.hydro" as lz4
 
 org 0x400000
 
@@ -238,7 +238,7 @@ EOF
 "$KY" build --target sysv_x64 -S "$ROOT/std" "$TMP/dep0_tool.asm" -o "$TMP/dep0_tool_x64"
 "$KY" build --target aapcs64  -S "$ROOT/std" "$TMP/dep0_tool.asm" -o "$TMP/dep0_tool_a64"
 chmod +x "$TMP/dep0_tool_x64" "$TMP/dep0_tool_a64"
-echo "PASS: Built dual-arch std/exe/exe.asm + std/compress/lz4.asm DEP0 validator & capsule unpacker."
+echo "PASS: Built dual-arch std/exe/exe.hydro + std/compress/lz4.hydro DEP0 validator & capsule unpacker."
 
 echo "=== 2. Create Realistic Project in Two Different-Length Directories (std, pkg, local, incbin, hydro-prov) ==="
 create_project() {
@@ -304,11 +304,11 @@ EOF
 // @hydro-provenance v1
 // @hydro-tool ver=0.2.1 commit=h123abc blake3=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef target=sysv_x64
 // @hydro-input kind=hydro path=app.hydro ver=0.9.1 blake3=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+// @hydro-input kind=asm path=std/hash/crc32c.hydro ver=1.0.0 blake3=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 // @hydro-provenance-end
 
 module_version 1, 0, 0
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 import "mylib/math.asm" as mymath
 import "sub/helper.asm" as helper
 import "sub/dead_mod.asm" as dead
@@ -380,7 +380,7 @@ run_tool_suite() {
 	# Also build and validate sapphire_exe.asm itself (DEP0 present & valid)
 	"$KY" build --target sysv_x64 --emit exe -S "$ROOT/std" "$ROOT/src/sapphire_exe.asm" -o "$TMP/sapphire_exe_x64.exe"
 	$tool_cmd v "$TMP/sapphire_exe_x64.exe"
-	echo "  PASS [$label]: std/exe/exe.asm validate + validate_dep0 + lz4.decompress passed on all images (including sapphire_exe)!"
+	echo "  PASS [$label]: std/exe/exe.hydro validate + validate_dep0 + lz4.decompress passed on all images (including sapphire_exe)!"
 }
 
 if [ "$HOST_ARCH" = "x86_64" ]; then
@@ -527,7 +527,7 @@ for tgt, exp_arch, exp_abi in [("sysv_x64", 1, 1), ("aapcs64", 2, 3)]:
         "assets/blob.bin",
         "main.asm",
         "pkg:mylib/math.asm",
-        "std/hash/crc32c.asm",
+        "std/hash/crc32c.hydro",
         "sub/dead_mod.asm",
         "sub/helper.asm",
     }
@@ -538,9 +538,9 @@ for tgt, exp_arch, exp_abi in [("sysv_x64", 1, 1), ("aapcs64", 2, 3)]:
     assert in_map["assets/blob.bin"][1] == 5 and in_map["assets/blob.bin"][2] == 1
     assert in_map["main.asm"][1] == 3 and in_map["main.asm"][2] == 1 and in_map["main.asm"][3] == (1, 0, 0, 0)
     assert in_map["pkg:mylib/math.asm"][1] == 2 and in_map["pkg:mylib/math.asm"][2] == 1 and in_map["pkg:mylib/math.asm"][3] == (2, 3, 4, 0)
-    assert in_map["std/hash/crc32c.asm"][1] == 1 and in_map["std/hash/crc32c.asm"][3] == (1, 0, 0, 0)
-    # std/hash/crc32c.asm was deduplicated against loaded module (NOT replaced by fake bbbb... hydro-input hash!)
-    assert in_map["std/hash/crc32c.asm"][4] != bytes.fromhex("bb" * 32)
+    assert in_map["std/hash/crc32c.hydro"][1] == 1 and in_map["std/hash/crc32c.hydro"][3] == (1, 0, 0, 0)
+    # std/hash/crc32c.hydro was deduplicated against loaded module (NOT replaced by fake bbbb... hydro-input hash!)
+    assert in_map["std/hash/crc32c.hydro"][4] != bytes.fromhex("bb" * 32)
     # sub/dead_mod.asm was pruned by --prune -> SURVIVED_PRUNE == 0!
     assert in_map["sub/dead_mod.asm"][1] == 3 and in_map["sub/dead_mod.asm"][2] == 0
     assert in_map["sub/helper.asm"][1] == 3 and in_map["sub/helper.asm"][2] == 1 and in_map["sub/helper.asm"][3] == (1, 2, 0, 0)
@@ -562,7 +562,7 @@ for tgt, exp_arch, exp_abi in [("sysv_x64", 1, 1), ("aapcs64", 2, 3)]:
         recovered[p] = c
     assert pos == len(raw_stream)
     assert rec_order == sorted(rec_order)
-    assert "std/hash/crc32c.asm" not in recovered, "std/ module must NOT be embedded in RBY1 capsule!"
+    assert "std/hash/crc32c.hydro" not in recovered, "std/ module must NOT be embedded in RBY1 capsule!"
     expected_capsule = {
         "app.hydro": open(os.path.join(proj_dir, "app.hydro"), "rb").read(),
         "assets/blob.bin": open(os.path.join(proj_dir, "assets/blob.bin"), "rb").read(),

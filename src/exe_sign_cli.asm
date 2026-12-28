@@ -31,7 +31,7 @@ end
 
 contract _print_verify_err
 	inputs    abi.arg0, abi.arg1, abi.arg2
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 4096
 	stack_net 0
 end
@@ -39,14 +39,14 @@ end
 contract run_sign
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 
 contract run_verify
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 

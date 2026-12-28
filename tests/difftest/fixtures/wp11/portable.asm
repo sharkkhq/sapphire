@@ -3,7 +3,7 @@ pin state @ sysv_x64:r15, aapcs64:x28
 include once "tests/difftest/fixtures/wp11_env.asm" as sapphire
 include once "src/sys.asm" as sys
 include once "std/os/vm.asm" as vm
-include once "std/alloc/growth.asm" as growth
+include once "std/alloc/growth.hydro" as growth
 emit vm.text
 emit growth.text
 include once "src/storage.asm" as storage
@@ -21,7 +21,7 @@ include once "tests/difftest/fixtures/wp11/stubs_ext.asm" as ext
 include once "tests/difftest/fixtures/wp11/stubs_shdr.asm" as shdr
 include once "tests/difftest/fixtures/wp11/stubs_enc_a64.asm" as a64_enc
 include once "tests/difftest/fixtures/wp11/stubs_enc_x86.asm" as x86_enc
-include once "tests/difftest/fixtures/wp11/hydro_bridge.asm" as hydro_bridge
+include once "tests/difftest/fixtures/wp11/hydro_paths.asm" as hydro_paths
 include once "tests/difftest/fixtures/wp11/direct_lower.asm" as direct_lower
 include once "src/core.asm" as core
 

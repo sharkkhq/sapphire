@@ -16,12 +16,12 @@ TMP="$(mktemp -d "$TMP_BASE/test_std_image_wave1a.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 MODS=(
-	"std/compress/lzw.hydro:std/compress/lzw.asm"
-	"std/compress/packbits.hydro:std/compress/packbits.asm"
-	"std/image/bmp.hydro:std/image/bmp.asm"
-	"std/image/farbfeld.hydro:std/image/farbfeld.asm"
-	"std/image/tga.hydro:std/image/tga.asm"
-	"std/image/pnm.hydro:std/image/pnm.asm"
+	"std/compress/lzw.hydro:std/compress/lzw.hydro"
+	"std/compress/packbits.hydro:std/compress/packbits.hydro"
+	"std/image/bmp.hydro:std/image/bmp.hydro"
+	"std/image/farbfeld.hydro:std/image/farbfeld.hydro"
+	"std/image/tga.hydro:std/image/tga.hydro"
+	"std/image/pnm.hydro:std/image/pnm.hydro"
 )
 
 echo "=== 1. Zero-Byte Import, 6-ABI Contract/Pin/Lint Proofs & Reproducible Parity ==="
@@ -49,12 +49,12 @@ done
 echo "=== 2. Dual-Arch Runtime Vectors, Round-Trips & Adversarial Bounds ==="
 cat > "$TMP/driver.hydro" <<'EOF'
 import "std/image/types.asm" as it
-import "std/compress/lzw.asm" as lzw
-import "std/compress/packbits.asm" as pb
-import "std/image/bmp.asm" as bmp
-import "std/image/farbfeld.asm" as ff
-import "std/image/tga.asm" as tga
-import "std/image/pnm.asm" as pnm
+import "std/compress/lzw.hydro" as lzw
+import "std/compress/packbits.hydro" as pb
+import "std/image/bmp.hydro" as bmp
+import "std/image/farbfeld.hydro" as ff
+import "std/image/tga.hydro" as tga
+import "std/image/pnm.hydro" as pnm
 
 export struct ScratchBufs
 	lzw_enc: [65536]u8
@@ -354,12 +354,12 @@ EOF
 cat > "$TMP/harness.asm" <<EOF
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
-import "std/compress/lzw.asm" as lzw
-import "std/compress/packbits.asm" as pb
-import "std/image/bmp.asm" as bmp
-import "std/image/farbfeld.asm" as ff
-import "std/image/tga.asm" as tga
-import "std/image/pnm.asm" as pnm
+import "std/compress/lzw.hydro" as lzw
+import "std/compress/packbits.hydro" as pb
+import "std/image/bmp.hydro" as bmp
+import "std/image/farbfeld.hydro" as ff
+import "std/image/tga.hydro" as tga
+import "std/image/pnm.hydro" as pnm
 import "$TMP/driver.asm" as drv
 
 org hex.ORG_BASE

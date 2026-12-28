@@ -22,7 +22,7 @@ import "defogger/target/linux/ptrace.asm" as ptc
 import "defogger/target/linux/breakpoints.asm" as bpt
 import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/xstate.asm" as xs
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

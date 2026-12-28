@@ -3,7 +3,7 @@
 // DFGR v1 + optional binary image for exact stack_max, GP/SIMD/flags preservation,
 // output definedness, and CPU tier checks.
 // Dependencies: contract/{types,engine}.asm, provenance/sidecar.asm, trace/{format,crc}.asm,
-//               platform/linux/io.asm, std/mem.asm
+//               platform/linux/io.asm, std/mem.hydro
 // Regions: text, bss
 
 import "defogger/contract/types.asm" as ct
@@ -15,7 +15,7 @@ import "defogger/replay/schema.asm" as rsc
 import "defogger/replay/delta_codec.asm" as dcod
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

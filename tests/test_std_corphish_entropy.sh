@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# tests/test_std_corphish_entropy.sh — Dual-Arch Verification Suite for std/compress/corphish/entropy.asm
+# tests/test_std_corphish_entropy.sh — Dual-Arch Verification Suite for std/compress/corphish/entropy.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
 
 SAPPHIRE="${SAPPHIRE:-./sapphire}"
 HYDRO="${HYDRO:-./hydro}"
-MOD="std/compress/corphish/entropy.asm"
+MOD="std/compress/corphish/entropy.hydro"
 TMP="$(mktemp -d /tmp/opencode/test_std_corphish_entropy.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_corphish_entropy.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/corphish/entropy.asm" as ent
+import "std/compress/corphish/entropy.hydro" as ent
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -48,8 +48,8 @@ echo "=== 3. Combined Pin-Safe Contract Proofs (rans + entropy) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/enc/rans.asm" as rans
-import "std/compress/corphish/entropy.asm" as ent
+import "std/enc/rans.hydro" as rans
+import "std/compress/corphish/entropy.hydro" as ent
 
 org 0x400000
 
@@ -69,7 +69,7 @@ echo "PASS: combined pin-safe proofs passed on all 4 ABIs with 0 findings."
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/compress/corphish/entropy.asm" as ent
+import "std/compress/corphish/entropy.hydro" as ent
 
 region text
 export function check_entropy_ffi(
@@ -101,8 +101,8 @@ echo "=== 5. Build Dual-Arch Runtime Harness (sysv_x64 + aapcs64) ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/enc/rans.asm" as rans
-import "std/compress/corphish/entropy.asm" as ent
+import "std/enc/rans.hydro" as rans
+import "std/compress/corphish/entropy.hydro" as ent
 
 BASE = 0x400000
 org BASE
@@ -518,4 +518,4 @@ for arch, cmd in runners:
     print(f"  PASS {arch}: all modes, edge lengths, distributions, multi-stream, zero-copy & 20 adversarial checks!")
 PYEOF
 
-echo "ALL TESTS PASSED: std/compress/corphish/entropy.asm"
+echo "ALL TESTS PASSED: std/compress/corphish/entropy.hydro"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_cbor.sh — Dual-Arch (sysv_x64 + aapcs64) Bounded CBOR Codec Suite
-# Verifies std/enc/cbor.hydro + generated std/enc/cbor.asm:
+# Verifies std/enc/cbor.hydro + generated std/enc/cbor.hydro:
 #   1. Hydro freshness/parity and freestanding Layer 1 purity.
 #   2. 0-byte import and 6-ABI clean check (contracts, lint, fmt, std-pin, pin-safe).
 #   3. Runtime vectors on sysv_x64 (native) + aapcs64 (QEMU):
@@ -21,24 +21,24 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Hydro Freshness, Source Parity & Layer 1 Purity ==="
 "$HYDRO" check std/enc/cbor.hydro >/dev/null
 "$HYDRO" compile --reproducible std/enc/cbor.hydro -o "$TMP/cbor_repro.asm"
-compare_hydro_assembly "$SAPPHIRE" std/enc/cbor.asm "$TMP/cbor_repro.asm"
-if grep -vE '^[[:space:]]*//' std/enc/cbor.asm | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-	echo "FAIL: std/enc/cbor.asm contains svc/syscall/sys_trap"
+compare_hydro_assembly "$SAPPHIRE" std/enc/cbor.hydro "$TMP/cbor_repro.asm"
+if grep -vE '^[[:space:]]*//' std/enc/cbor.hydro | grep -qE '\b(svc|syscall|sys_trap)\b'; then
+	echo "FAIL: std/enc/cbor.hydro contains svc/syscall/sys_trap"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/enc/cbor.asm | grep -q 'abi\.s5'; then
-	echo "FAIL: std/enc/cbor.asm touches abi.s5 (violates pin-safety)"
+if grep -vE '^[[:space:]]*//' std/enc/cbor.hydro | grep -q 'abi\.s5'; then
+	echo "FAIL: std/enc/cbor.hydro touches abi.s5 (violates pin-safety)"
 	exit 1
 fi
-if grep -E '^[[:space:]]*import[[:space:]]' std/enc/cbor.asm >/dev/null; then
-	echo "FAIL: std/enc/cbor.asm has unexpected imports (must be freestanding)"
+if grep -E '^[[:space:]]*import[[:space:]]' std/enc/cbor.hydro >/dev/null; then
+	echo "FAIL: std/enc/cbor.hydro has unexpected imports (must be freestanding)"
 	exit 1
 fi
 echo "PASS: Hydro source matches generated asm and module is Layer 1 freestanding."
 
 echo "=== 2. Zero-Byte Import Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/enc/cbor.asm" as cbor
+import "std/enc/cbor.hydro" as cbor
 EOF
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$SAPPHIRE" build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"
@@ -52,7 +52,7 @@ echo "PASS: 0-byte import on all 6 ABIs."
 
 echo "=== 3. Six-ABI Contract, Lint, Format & Pin-Safe Proofs ==="
 check_out=$("$SAPPHIRE" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe --lint --fmt std/enc/cbor.asm 2>&1)
+	--check-unemitted --std-pin --pin-safe --lint --fmt std/enc/cbor.hydro 2>&1)
 printf '%s\n' "$check_out"
 if printf '%s\n' "$check_out" | grep -qE 'VIOLATED|UNPROVEN|error:'; then
 	echo "FAIL: check reported violations or errors"
@@ -98,7 +98,7 @@ invalid = load_tsv('invalid.tsv', 3)
 enc = load_tsv('encode.tsv', 3)
 
 lines = []
-lines.append('import "std/enc/cbor.asm" as cbor')
+lines.append('import "std/enc/cbor.hydro" as cbor')
 lines.append('')
 lines.append('region text')
 lines.append('')
@@ -576,7 +576,7 @@ PY
 
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/enc/cbor.asm" as cbor
+import "std/enc/cbor.hydro" as cbor
 import "$TMP/cbor_test.asm" as tv
 
 pin rt @ sysv_x64:r15, aapcs64:x28
@@ -612,7 +612,7 @@ text_end:
 mem_end = text_end + 0x1000
 EOF
 
-if grep -q '^region rodata' std/enc/cbor.asm; then
+if grep -q '^region rodata' std/enc/cbor.hydro; then
 	echo "NOTE: cbor.asm unexpectedly has rodata"
 fi
 

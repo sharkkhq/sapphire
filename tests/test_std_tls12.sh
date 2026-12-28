@@ -45,7 +45,7 @@ wait_listen_port() {
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'IMPORT_EOF'
-import "std/net/tls12.asm" as tls
+import "std/net/tls12.hydro" as tls
 IMPORT_EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -58,16 +58,16 @@ for tgt in aapcs64 sysv_x64; do
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
 
-if sed 's://.*::' std/net/tls12.asm | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
-    echo "FAIL: std/net/tls12.asm contains OS dependency or syscall/svc"
+if sed 's://.*::' std/net/tls12.hydro | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
+    echo "FAIL: std/net/tls12.hydro contains OS dependency or syscall/svc"
     exit 1
 fi
-echo "PASS: std/net/tls12.asm Layer 1 freestanding (0 OS imports, 0 syscall/svc)"
+echo "PASS: std/net/tls12.hydro Layer 1 freestanding (0 OS imports, 0 syscall/svc)"
 
 echo "=== 2. Strict Dual-Target Contract, Pin-Safe & Format Verification ==="
-if ! OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/net/tls12.asm 2>&1); then
+if ! OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/net/tls12.hydro 2>&1); then
     echo "$OUT"
-    echo "FAIL: sapphire check rejected std/net/tls12.asm"
+    echo "FAIL: sapphire check rejected std/net/tls12.hydro"
     exit 1
 fi
 echo "$OUT"
@@ -136,20 +136,20 @@ echo "PASS: Generated self-signed P-256 & RSA-2048 certificates (current Unix ti
 echo "=== 4. Build Dual-Arch Freestanding W^X ELF64 Self-Test & Live Client ==="
 cat > "$TMP/selftest.tmpl.asm" <<'SELFTEST_ASM_EOF'
 import "std/abi/elf64.asm" as elf
-import "std/parse/asn1.asm" as asn1
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/crypto/csprng.asm" as csprng
-import "std/net/tls12.asm" as tls
+import "std/parse/asn1.hydro" as asn1
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/csprng.hydro" as csprng
+import "std/net/tls12.hydro" as tls
 import "std/os/linux.asm" as linux
 
 org 0x400000
@@ -1002,20 +1002,20 @@ SELFTEST_ASM_EOF
 
 cat > "$TMP/live_client.tmpl.asm" <<'LIVE_ASM_EOF'
 import "std/abi/elf64.asm" as elf
-import "std/parse/asn1.asm" as asn1
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/crypto/csprng.asm" as csprng
-import "std/net/tls12.asm" as tls
+import "std/parse/asn1.hydro" as asn1
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/csprng.hydro" as csprng
+import "std/net/tls12.hydro" as tls
 import "std/os/linux.asm" as linux
 import "std/os/net.asm" as net
 

@@ -1,5 +1,5 @@
 // tools/defogger/arch/gpu/ir3/tables.asm — Layer 0/1: Adreno A7xx ir3 opcode & mnemonic tables
-// Cross-checked against Mesa src/freedreno/isa/ir3-cat{0..7}.xml and std/gpu/adreno/ir3.asm.
+// Cross-checked against Mesa src/freedreno/isa/ir3-cat{0..7}.xml and std/gpu/adreno/ir3.hydro.
 // Dependencies: none (0 bytes emitted on import; emitted via `emit ir3_tbl.rodata`).
 
 IR3_MNEM_COUNT = 251

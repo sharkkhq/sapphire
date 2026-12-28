@@ -32,7 +32,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/drivers/cpu.asm" as cdrv
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/cpu/abi.hydro" as cabi
 
 import "vapor/types.asm" as vt
 import "vapor/engine.asm" as veng
@@ -716,11 +716,11 @@ EOF
 
 cat > "$TMP/bf_cpu_vapor_host.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/fmt.hydro" as fmt
+import "std/gpu/cpu/abi.hydro" as cabi
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/auto.asm" as bfa
 import "vapor/lib.asm" as vlib

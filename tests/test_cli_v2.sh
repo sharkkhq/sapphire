@@ -180,8 +180,8 @@ fi
 ok "sapphire fix --fmt-only --diff / --write fixes formatting and passes --profile strict"
 
 # --profile stdlib on a freestanding std/ library (auto-enables --check-unemitted --std-pin)
-"$SAPPHIRE" check --target sysv_x64 --profile stdlib --failures-only -S "$ROOT/std" "$ROOT/std/mem.asm" >/dev/null
-ok "sapphire check --profile stdlib validates std/mem.asm"
+"$SAPPHIRE" check --target sysv_x64 --profile stdlib --failures-only -S "$ROOT/std" "$ROOT/std/mem.hydro" >/dev/null
+ok "sapphire check --profile stdlib validates std/mem.hydro"
 
 # check --prove routes to verify.run_prove_cmd (using --emit-smt so it works with or without z3)
 cat > "$TMP/v2proj/src/prove_ok.asm" <<'EOF'

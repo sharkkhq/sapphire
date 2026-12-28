@@ -42,21 +42,21 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/drm.asm" as drm
 import "std/abi/wayland.asm" as wl
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11
 import "std/os/linux_window.asm" as lwin
-import "std/scene/mesh.asm" as mesh
-import "std/font/font5x7.asm" as f57
+import "std/scene/mesh.hydro" as mesh
+import "std/font/font5x7.hydro" as f57
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/compute.asm" as acs
-import "std/gpu/amd/gfx.asm" as agfx
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/compute.hydro" as acs
+import "std/gpu/amd/gfx.hydro" as agfx
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 
 INIT_W          = 1280
@@ -1056,7 +1056,7 @@ write_frame_cam:
     ret
 
 // ============================================================================
-// Live 64px Telemetry HUD Bar (via std/font/font5x7.asm!)
+// Live 64px Telemetry HUD Bar (via std/font/font5x7.hydro!)
 // ============================================================================
 align 16
 draw_hud_bar:

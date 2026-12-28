@@ -50,7 +50,7 @@ nice -n 10 "$SAPPHIRE" build --target sysv_x64 -I "$SCRATCH" \
 chmod +x "$SCRATCH/khd_driver"
 nice -n 10 "$SCRATCH/khd_driver" selftest
 
-echo "=== [5/6] Offline AMD golden stream generation (std/gpu/amd/pm4.asm) & decode ==="
+echo "=== [5/6] Offline AMD golden stream generation (std/gpu/amd/pm4.hydro) & decode ==="
 nice -n 10 "$SAPPHIRE" build --target sysv_x64 \
     tests/defogger/fixtures/packets/gen_amd_stream.asm -o "$SCRATCH/gen_amd"
 chmod +x "$SCRATCH/gen_amd"
@@ -67,7 +67,7 @@ diff -u tests/defogger/fixtures/packets/amd_golden.raw.txt   "$SCRATCH/amd.raw.t
 diff -u tests/defogger/fixtures/packets/amd_golden.gfx11.txt "$SCRATCH/amd.gfx11.txt"
 echo "PASS: AMD golden streams match reviewed fixtures (all, sym, raw, gfx11)"
 
-echo "=== [6/6] Offline Adreno A7xx golden stream generation (std/gpu/adreno/pm4.asm) & decode ==="
+echo "=== [6/6] Offline Adreno A7xx golden stream generation (std/gpu/adreno/pm4.hydro) & decode ==="
 nice -n 10 "$SAPPHIRE" build --target aapcs64 \
     tests/defogger/fixtures/packets/gen_adreno_stream.asm -o "$SCRATCH/gen_adreno"
 chmod +x "$SCRATCH/gen_adreno"

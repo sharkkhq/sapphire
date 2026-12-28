@@ -735,7 +735,7 @@ align 4
 // lower_hydro_module(arg0=canon_path, arg1=inc_file, arg2=inc_line, arg3=caller_mid_and_bname_ctx) -> (ret0=1/0, ret1=mod_idx/-1)
 lower_hydro_module:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let path @ abi.s0, file @ abi.s1, line @ abi.s2, caller @ abi.s3, workspace @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[104], res: u8[88], ctx: DirectCtx, snap: DirectRollbackSnap, saved: u64, vectors: u8[256], err: u64, mid: u64, src_ptr: u64, src_cap: u64), align 16
 			path = a0
@@ -944,6 +944,28 @@ lower_hydro_module:
 			invoke lower_declarations
 			if r0 == 0 then
 				goto .rollback
+			end
+			if caller ~= 0 then
+				// Mark all regions created for this imported .hydro module as RG_FROM_IMP = 1
+				t0 = mem64[stack + frame.snap + DirectRollbackSnap.reg_len]
+				mem64[stack + frame.err] = t0
+				.mark_imp_reg:
+				t0 = mem64[stack + frame.err]
+				t1 = mem64[state + sapphire.ST_REG_LEN]
+				if t0 <u t1 then
+					a0 = t0
+					invoke core.reg_ptr
+					t1 = mem64[r0 + sapphire.RG_MOD]
+					a1 = mem64[stack + frame.mid]
+					if t1 == a1 then
+						t1 = 1
+						mem64[r0 + sapphire.RG_FROM_IMP] = t1
+					end
+					t0 = mem64[stack + frame.err]
+					t0 += 1
+					mem64[stack + frame.err] = t0
+					goto .mark_imp_reg
+				end
 			end
 			t0 = mem64[stack + frame.ctx + DirectCtx.cond_len]
 			if t0 ~= 0 then
@@ -1189,9 +1211,9 @@ end
 align 4
 create_module:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-		let path @ abi.s0, caller @ abi.s1, mid @ abi.s2, name @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let path @ abi.s0, caller @ abi.s1, mid @ abi.s2, name @ abi.s3, alias_name @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			path = a0
 			caller = a1
 			name = 0
@@ -1203,6 +1225,7 @@ create_module:
 				invoke sys.path_module_name
 				name = r0
 			end
+			alias_name = name
 			a0 = name
 			a1 = path
 			invoke core.alloc_unique_mod_name
@@ -1241,7 +1264,7 @@ create_module:
 				invoke core.index_unit_mod_name
 			else
 				a0 = mem64[caller]
-				a1 = name
+				a1 = alias_name
 				a2 = mid
 				invoke core.bind_mod_alias
 				if r0 == 0 then
@@ -1715,7 +1738,7 @@ end
 align 4
 _lower_or_reuse:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let context @ abi.s0, index @ abi.s1, capture @ abi.s2, node @ abi.s3, slot @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(value: st.FragCapture, body: direct_expr.Function, pool: u64), align 16
 			context = a0
@@ -2182,7 +2205,18 @@ lower_declarations:
 				t0 = mem64[r0 + sapphire.MOD_FLAGS]
 				t0 &= sapphire.MODF_UNIT
 				t0 |= sapphire.MODF_HAS_VER
+				// Hydro packs major first; Module.flags stores it in bits 16..31.
 				t1 = mem64[node + defs.AstNode.val]
+				a1 = t1
+				a1 >>= 32
+				a1 <<= 16
+				t0 |= a1
+				a1 = t1
+				a1 >>= 16
+				a1 &= 0xffff
+				a1 <<= 32
+				t0 |= a1
+				t1 <<= 48
 				t0 |= t1
 				mem64[r0 + sapphire.MOD_FLAGS] = t0
 			elseif kind == defs.NK_IMPORT_DECL then
@@ -2228,6 +2262,48 @@ lower_declarations:
 					end
 					goto .bad
 				end
+				// Re-export aliases for `export from "foo.asm" { Name1, Name2, ... }`
+				t0 = mem32[node + defs.AstNode.flags]
+				t0 &= defs.NFLG_EXPORT
+				if t0 ~= 0 then
+					a0 = mem64[ctx + DirectCtx.mod_idx]
+					a1 = mem64[stack + frame.args + 40]
+					invoke core.find_mod_alias
+					if r0 >=s 0 then
+						// SYM_ALIAS stores the lexical module name, not its numeric ID.
+						t0 = mem32[node + defs.AstNode.b]
+						mem64[stack + frame.args + 8] = t0 // cur item nid
+					.reexp_loop:
+						t0 = mem64[stack + frame.args + 8]
+						if t0 ~= 0 then
+							a0 = ctx
+							a1 = t0
+							invoke hydro_node
+							mem64[stack + frame.args + 16] = r0 // item AstNode*
+							t1 = mem32[r0 + defs.AstNode.next]
+							mem64[stack + frame.args + 8] = t1
+							a1 = mem64[r0 + defs.AstNode.len]
+							a0 = mem64[r0 + defs.AstNode.ptr]
+							invoke copy_bytes
+							mem64[stack + frame.args + 24] = r0 // item_name cstr
+							a1 = r0
+							a0 = sapphire.SYM_ALIAS
+							a2 = mem64[ctx + DirectCtx.mod_idx]
+							a3 = -1
+							a4 = mem64[ctx + DirectCtx.src_path]
+							t1 = mem64[stack + frame.args + 16]
+							a5 = mem32[t1 + defs.AstNode.line]
+							invoke core.add_sym
+							a0 := r0
+							invoke core.sym_ptr
+							t0 = mem64[stack + frame.args + 40]
+							mem64[r0 + sapphire.SM_ADDR] = t0
+							t0 = mem64[stack + frame.args + 24]
+							mem64[r0 + sapphire.SM_CACHE_LO] = t0
+							goto .reexp_loop
+						end
+					end
+				end
 			elseif kind == defs.NK_CONST_DECL then
 				a0 = mem64[node + defs.AstNode.ptr]
 				a1 = mem64[node + defs.AstNode.len]
@@ -2238,6 +2314,8 @@ lower_declarations:
 				invoke hydro_sym
 				t0 = mem64[r0 + defs.Sym.val]
 				mem64[stack + frame.args + 8] = t0
+				t0 = mem32[r0 + defs.Sym.type_id]
+				mem64[stack + frame.args + 16] = t0
 				a0 = sapphire.SYM_CONST
 				a1 = mem64[stack + frame.args]
 				a2 = mem64[ctx + DirectCtx.mod_idx]
@@ -2250,6 +2328,17 @@ lower_declarations:
 				mem64[stack + frame.args] = r0
 				a0 = mem64[stack + frame.args + 8]
 				a1 = 0
+				t0 = mem64[stack + frame.args + 16]
+				if t0 == defs.TY_ID_ISIZE then
+					t0 = defs.TY_ID_I64
+				end
+				if t0 >=u defs.TY_ID_I8 then
+					if t0 <=u defs.TY_ID_I64 then
+						if a0 <s 0 then
+							a1 = -1
+						end
+					end
+				end
 				a2 = mem32[node + defs.AstNode.line]
 				a3 = mem64[ctx + DirectCtx.src_path]
 				invoke expr.make_int
@@ -2317,6 +2406,16 @@ lower_declarations:
 					invoke sys.diag_err
 					goto .bad
 				end
+				t1 = mem64[state + sapphire.ST_ARCH]
+				if t1 == sapphire.ARCH_AARCH64 then
+					a0 = t0
+					invoke core.reg_ptr
+					t1 = mem64[r0 + sapphire.RG_ALIGN]
+					if t1 <u 4 then
+						t1 = 4
+						mem64[r0 + sapphire.RG_ALIGN] = t1
+					end
+				end
 				a0 = ctx
 				a1 = node
 				invoke lower_contract
@@ -2352,6 +2451,11 @@ lower_declarations:
 				mem64[state + sapphire.ST_ACT_REG] = r0
 				a0 := r0
 				invoke core.reg_ptr
+				t0 = mem64[node + defs.AstNode.val]
+				t1 = mem64[r0 + sapphire.RG_ALIGN]
+				if t0 >u t1 then
+					mem64[r0 + sapphire.RG_ALIGN] = t0
+				end
 				t0 = mem32[node + defs.AstNode.op]
 				if t0 ~= 0 then
 					t1 = mem64[r0 + sapphire.RG_HAS_ATTRS]
@@ -2553,19 +2657,27 @@ lower_layout:
 			a0 = mem64[field + defs.AstNode.ptr]
 			a1 = mem64[field + defs.AstNode.len]
 			invoke copy_bytes
+			mem64[stack + frame.suffix] = r0
 			a1 = r0
 			a0 = name
 			a2 = 0
-			t0 = mem32[node + defs.AstNode.kind]
-			if t0 == defs.NK_ENUM_DECL then
-				a2 = 1
-			end
 			invoke layout_name
 			mem64[stack + frame.args + 16] = r0
 			t0 = mem64[field + defs.AstNode.val]
 			mem64[stack + frame.args + 24] = t0
 			addr_stack @a0, frame.args
 			invoke core_decl.add_const_int
+			t0 = mem32[node + defs.AstNode.kind]
+			if t0 == defs.NK_ENUM_DECL then
+				// Retain the flattened spelling used by explicit assembly exports.
+				a0 = name
+				a1 = mem64[stack + frame.suffix]
+				a2 = 1
+				invoke layout_name
+				mem64[stack + frame.args + 16] = r0
+				addr_stack @a0, frame.args
+				invoke core_decl.add_const_int
+			end
 			field = mem32[field + defs.AstNode.next]
 			goto .loop
 		.done:
@@ -2761,7 +2873,7 @@ end
 align 4
 lower_contract:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, fn @ abi.s1, ct @ abi.s2, idx @ abi.s3, clause @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved: u64), align 16
 			ctx = a0
@@ -2808,38 +2920,34 @@ lower_contract:
 			mem64[ctx + DirectCtx.cur_ct_idx] = idx
 			a0 = idx
 			invoke core_abi.ct_ht_insert
-			if_arch aarch64
-				str x28, [sp, frame.saved]
-			elseif_arch x86
-				mov [rsp + frame.saved], r15
-			end
-			a0 = mem32[fn + defs.AstNode.d]
-			a1 = ctx
-			a1 = mem64[a1 + DirectCtx.hydro_state]
-			if_arch aarch64
-				mov x28, @a1 // advise:ignore pin-clobber
-			elseif_arch x86
-				mov r15, @a1 // advise:ignore pin-clobber
-			end
-			invoke sema.sym_ptr
+			a0 = ctx
+			a1 = mem32[fn + defs.AstNode.d]
+			invoke hydro_sym
 			t0 = mem32[r0 + defs.Sym.flags]
-			if_arch aarch64
-				ldr x28, [sp, frame.saved] // advise:ignore pin-clobber
-			elseif_arch x86
-				mov r15, [rsp + frame.saved] // advise:ignore pin-clobber
-			end
-			a0 = mem64[state + sapphire.ST_ABI]
-			invoke sapphire.abi_profile
-			t0 = mem64[r0 + sapphire.AP_ROLES]
-			a0 := r0
-			a0 += t0
-			mem64[stack + frame.saved] = a0
+			mem64[stack + frame.saved] = t0
 			a0 = mem64[state + sapphire.ST_ABI]
 			invoke sapphire.abi_profile
 			t0 = mem64[r0 + sapphire.AP_VOLATILE_GP]
+			t1 = mem64[stack + frame.saved]
+			t1 &= defs.SFLG_FP_CLOBBERS
+			if t1 ~= 0 then
+				t1 = mem64[r0 + sapphire.AP_VOLATILE_VEC]
+				mem64[ct + sapphire.CT_CLOB_VEC] = t1
+			else
+				t1 = mem64[stack + frame.saved]
+				t1 &= defs.SFLG_WIDE_CLOBBERS
+				if t1 == 0 then
+					t1 = mem64[state + sapphire.ST_ARCH]
+					if t1 == sapphire.ARCH_AARCH64 then
+						// Match the scalar export ABI: x0..x5, x9, x10.
+						t0 = 0x63f
+					end
+				end
+			end
 			mem64[ct + sapphire.CT_CLOB_MASK] = t0
-			t0 = mem64[r0 + sapphire.AP_VOLATILE_VEC]
-			mem64[ct + sapphire.CT_CLOB_VEC] = t0
+			t0 = mem64[r0 + sapphire.AP_ROLES]
+			t0 += r0
+			mem64[stack + frame.saved] = t0
 			a0 = ctx
 			a1 = mem32[fn + defs.AstNode.d]
 			invoke hydro_sym
@@ -2973,7 +3081,7 @@ end
 align 4
 add_prove:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, idx @ abi.s1, clause @ abi.s2, fn @ abi.s3, kind @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved: u64, text: u64, mode: u64), align 16
 			ctx = a0

@@ -25,20 +25,20 @@ trap 'rm -rf "$tmp"' EXIT
 sap=${SAPPHIRE:-./sapphire}
 hyd=${HYDRO:-./hydro}
 
-# 1. Offline 6-ABI contract + lint + fmt verification on std/gpu/amd/compress.asm
+# 1. Offline 6-ABI contract + lint + fmt verification on std/gpu/amd/compress.hydro
 "$sap" check --contracts --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe --lint --fmt std/gpu/amd/compress.asm >/dev/null
-echo 'PASS: 6-ABI contracts + lint + fmt (std/gpu/amd/compress.asm)'
+	--check-unemitted --std-pin --pin-safe --lint --fmt std/gpu/amd/compress.hydro >/dev/null
+echo 'PASS: 6-ABI contracts + lint + fmt (std/gpu/amd/compress.hydro)'
 
 # 2. Offline dual-arch (sysv_x64 + aapcs64) sizing, 0-byte import, PM4 encoding & bounds verification
 cat > "$tmp/offline_compress.asm" <<'ASM'
 org 0x400000
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as proc
-import "std/gpu/amd/pm4.asm" as pm4
+import "std/gpu/amd/pm4.hydro" as pm4
 import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
 import_start:
-import "std/gpu/amd/compress.asm" as cmp
+import "std/gpu/amd/compress.hydro" as cmp
 import_end:
 assert import_end - import_start == 0
 
@@ -307,8 +307,8 @@ echo 'PASS: dual-arch (sysv_x64 + aapcs64) 0-byte import, HTILE/DCC sizing, PM4 
 # 3. Live dual-GPU HTILE + DCC correctness & 512x512 paired benchmark
 cat > "$tmp/gpu_ffi.asm" <<'FFI'
 module_version 1, 0, 0
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/gfx.asm" as agfx
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/gfx.hydro" as agfx
 
 // hydro: function pm4_init(st: *apm4.AmdPm4Stream, buf: *u32, cap: u64): *apm4.AmdPm4Stream
 contract pm4_init
@@ -451,9 +451,9 @@ import "std/gpu/backend/amd_drm.asm" as gpu
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/gfx.asm" as agfx
-import "std/gpu/amd/compress.asm" as cmp
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/gfx.hydro" as agfx
+import "std/gpu/amd/compress.hydro" as cmp
 import "std/os/time.asm" as clock
 import "gpu_ffi.asm" as ffi
 
@@ -875,16 +875,16 @@ HYDRO
 cat > "$tmp/live_host.asm" <<'ASM'
 org 0x400000
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/os/proc.asm" as proc
 import "std/os/io.asm" as io
 import "std/os/time.asm" as clock
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 import "std/gpu/backend/amd_drm.asm" as gpu
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/gfx.asm" as agfx
-import "std/gpu/amd/compress.asm" as cmp
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/gfx.hydro" as agfx
+import "std/gpu/amd/compress.hydro" as cmp
 import "gpu_ffi.asm" as ffi
 import "live_probe.asm" as probe
 

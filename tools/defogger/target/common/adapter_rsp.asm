@@ -1,10 +1,10 @@
 // tools/defogger/target/common/adapter_rsp.asm — Common target adapter for GDB RSP client
 // Consumes tools/defogger/target/rsp/ without modifying it.
 // Dependencies: tools/defogger/api/types.asm, tools/defogger/target/common/types.asm,
-//               tools/defogger/target/rsp/{types,proto,xml,client,transport_linux}.asm, std/mem.asm
+//               tools/defogger/target/rsp/{types,proto,xml,client,transport_linux}.asm, std/mem.hydro
 // Regions: text, rodata
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/api/types.asm" as kapi
 import "defogger/target/common/types.asm" as t
 import "defogger/target/rsp/types.asm" as rt

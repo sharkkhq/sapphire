@@ -16,12 +16,12 @@ TMP="$(mktemp -d "$TMP_BASE/test_std_image_wave3.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 MODS=(
-	"std/image/ktx.hydro:std/image/ktx.asm"
-	"std/image/astc.hydro:std/image/astc.asm"
-	"std/image/exr.hydro:std/image/exr.asm"
-	"std/image/jpeg.hydro:std/image/jpeg.asm"
-	"std/image/webp.hydro:std/image/webp.asm"
-	"std/image/tiff.hydro:std/image/tiff.asm"
+	"std/image/ktx.hydro:std/image/ktx.hydro"
+	"std/image/astc.hydro:std/image/astc.hydro"
+	"std/image/exr.hydro:std/image/exr.hydro"
+	"std/image/jpeg.hydro:std/image/jpeg.hydro"
+	"std/image/webp.hydro:std/image/webp.hydro"
+	"std/image/tiff.hydro:std/image/tiff.hydro"
 )
 
 echo "=== 1. Zero-Byte Import, 6-ABI Contract/Pin/Lint Proofs & Reproducible Parity (Wave 3) ==="
@@ -49,12 +49,12 @@ done
 echo "=== 2. Dual-Arch End-to-End Runtime Tests (KTX2/Zstd, ASTC, OpenEXR/ZIP, JPEG Enc/Dec, WebP/VP8L, TIFF) ==="
 cat > "$TMP/driver.hydro" <<'EOF'
 import "std/image/types.asm" as it
-import "std/image/ktx.asm" as ktx
-import "std/image/astc.asm" as astc
-import "std/image/exr.asm" as exr
-import "std/image/jpeg.asm" as jpeg
-import "std/image/webp.asm" as webp
-import "std/image/tiff.asm" as tiff
+import "std/image/ktx.hydro" as ktx
+import "std/image/astc.hydro" as astc
+import "std/image/exr.hydro" as exr
+import "std/image/jpeg.hydro" as jpeg
+import "std/image/webp.hydro" as webp
+import "std/image/tiff.hydro" as tiff
 
 export struct Wave3Bufs
 	scratch: [524288]u8
@@ -243,23 +243,23 @@ EOF
 cat > "$TMP/harness.asm" <<EOF
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
-import "std/mem.asm" as smem
-import "std/compress/deflate.asm" as deflate
-import "std/compress/zstd.asm" as zstd
-import "std/compress/lzw.asm" as lzw
-import "std/compress/packbits.asm" as packbits
-import "std/parse/riff.asm" as riff
-import "std/parse/tiff_ifd.asm" as tif
-import "std/image/pixel.asm" as px
-import "std/image/jpeg_core.asm" as gjpeg
-import "std/image/tex_codec.asm" as tex_codec
-import "std/image/ktx.asm" as ktx
-import "std/image/astc.asm" as astc
-import "std/image/exr.asm" as exr
-import "std/image/jpeg.asm" as jpeg
-import "std/image/vp8.asm" as vp8
-import "std/image/webp.asm" as webp
-import "std/image/tiff.asm" as tiff
+import "std/mem.hydro" as smem
+import "std/compress/deflate.hydro" as deflate
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/lzw.hydro" as lzw
+import "std/compress/packbits.hydro" as packbits
+import "std/parse/riff.hydro" as riff
+import "std/parse/tiff_ifd.hydro" as tif
+import "std/image/pixel.hydro" as px
+import "std/image/jpeg_core.hydro" as gjpeg
+import "std/image/tex_codec.hydro" as tex_codec
+import "std/image/ktx.hydro" as ktx
+import "std/image/astc.hydro" as astc
+import "std/image/exr.hydro" as exr
+import "std/image/jpeg.hydro" as jpeg
+import "std/image/vp8.hydro" as vp8
+import "std/image/webp.hydro" as webp
+import "std/image/tiff.hydro" as tiff
 import "$TMP/driver.asm" as drv
 
 org hex.ORG_BASE

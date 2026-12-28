@@ -15,18 +15,18 @@
 
 import "std/abi/pe64.asm" as pe
 import "std/abi/win32.asm" as w32
-import "std/mem.asm" as mem
-import "std/cli.asm" as cli
+import "std/mem.hydro" as mem
+import "std/cli.hydro" as cli
 import "std/pe64_exe.asm" as peexe
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
-import "std/math/math3d.asm" as m3d
-import "std/image/ppm.asm" as ppm
+import "std/math/math3d.hydro" as m3d
+import "std/image/ppm.hydro" as ppm
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
+import "std/gpu/mem.hydro" as gmem
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
 import "std/gpu/backend/adreno_win32.asm" as gpu
 
 // ============================================================================

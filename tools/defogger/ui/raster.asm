@@ -10,9 +10,9 @@ end
 bits 64
 
 import "defogger/ui/font8x16.asm" as font
-import "std/fmt.asm" as fmt
-import "std/draw2d/blit.asm" as blit
-import "std/font/ttf.asm" as ttf
+import "std/fmt.hydro" as fmt
+import "std/draw2d/blit.hydro" as blit
+import "std/font/ttf.hydro" as ttf
 
 struct FbView
     pixels:    u64          // +0  u32* XRGB8888 linear framebuffer
@@ -371,7 +371,7 @@ fill_rect:
         mov edx, r12d
     .sc_done:
 
-        // Delegate physical clamping and pixel fill to std/draw2d/blit.asm
+        // Delegate physical clamping and pixel fill to std/draw2d/blit.hydro
         mov rax, [rdi + FbView.pixels]
         mov [rsp + frame.surf + blit.BlitSurface.pixels], rax
         mov eax, [rdi + FbView.phys_w]

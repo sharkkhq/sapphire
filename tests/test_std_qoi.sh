@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_qoi.sh — Dual-arch verification of std/image/qoi.asm
+# tests/test_std_qoi.sh — Dual-arch verification of std/image/qoi.hydro
 # Verifies:
 #   1. 0-byte import guarantee & Layer 1 freestanding purity (no syscalls, pin-safe)
 #   2. Strict dual-arch contract & pin-safety verification (sysv_x64,aapcs64 + pin rt @ r15/x28)
@@ -15,7 +15,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only Zero-Byte & Layer 1 Freestanding Checks (aapcs64 + sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/image/qoi.asm" as qoi
+import "std/image/qoi.hydro" as qoi
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -27,25 +27,25 @@ for target in aapcs64 sysv_x64; do
     fi
 done
 
-non_types=$(grep -E '^\s*import\b' std/image/qoi.asm | grep -v 'image/types\.asm' || true)
+non_types=$(grep -E '^\s*import\b' std/image/qoi.hydro | grep -v 'image/types\.asm' || true)
 if [ -n "$non_types" ]; then
-    echo "FAIL: std/image/qoi.asm may only import Layer 0 std/image/types.asm: $non_types"
+    echo "FAIL: std/image/qoi.hydro may only import Layer 0 std/image/types.asm: $non_types"
     exit 1
 fi
-if grep -qE '(^|[^a-zA-Z0-9_])(svc|syscall|sys_trap)([^a-zA-Z0-9_]|$)' std/image/qoi.asm; then
-    echo "FAIL: std/image/qoi.asm contains svc/syscall/sys_trap (must be Layer 1 freestanding)"
+if grep -qE '(^|[^a-zA-Z0-9_])(svc|syscall|sys_trap)([^a-zA-Z0-9_]|$)' std/image/qoi.hydro; then
+    echo "FAIL: std/image/qoi.hydro contains svc/syscall/sys_trap (must be Layer 1 freestanding)"
     exit 1
 fi
-if sed 's://.*::' std/image/qoi.asm | grep -qE '\b(abi\.s5|r15|x28)\b'; then
-    echo "FAIL: std/image/qoi.asm must not touch abi.s5 / r15 / x28 (must be pin-safe)"
+if sed 's://.*::' std/image/qoi.hydro | grep -qE '\b(abi\.s5|r15|x28)\b'; then
+    echo "FAIL: std/image/qoi.hydro must not touch abi.s5 / r15 / x28 (must be pin-safe)"
     exit 1
 fi
-echo "PASS: std/image/qoi.asm emits 0 bytes on import, has 0 imports outside Layer 0 types, 0 syscalls, and is pin-safe!"
+echo "PASS: std/image/qoi.hydro emits 0 bytes on import, has 0 imports outside Layer 0 types, 0 syscalls, and is pin-safe!"
 
 echo "=== 2. Dual-Arch Contract & Pin-Safety Verification (sysv_x64,aapcs64 + pin rt) ==="
 cat > "$TMP/check_qoi.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/image/qoi.asm" as qoi
+import "std/image/qoi.hydro" as qoi
 
 org 0x400000
 emit qoi.text
@@ -296,10 +296,10 @@ echo "=== 4. Building & Running Dual-Arch Freestanding W^X ELF64 Test Binaries =
 cat > "$TMP/driver.asm" <<EOF
 pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/image/types.asm" as it
-import "std/image/qoi.asm" as qoi
+import "std/image/qoi.hydro" as qoi
 
 org 0x400000
 
@@ -368,7 +368,7 @@ fail_code:
         invoke linux.exit
     end
 
-// Thin helpers adapting (src, w, h, dst, cap) -> std/image/qoi.asm EncodeDesc/DecodeDesc
+// Thin helpers adapting (src, w, h, dst, cap) -> std/image/qoi.hydro EncodeDesc/DecodeDesc
 align 16
 help_enc:
     do

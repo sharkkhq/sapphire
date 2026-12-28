@@ -131,8 +131,8 @@ PY
 echo "=== 2. LIVE 4-Wide Execution (cpu_x64_sse2 & cpu_a64_neon == cpu_interp.asm + exact vectors) ==="
 cat > "$TMP/live_4wide.asm" << 'EOF'
 import "std/host_exe.asm" as host
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/cpu/abi.hydro" as cabi
 import "std/bifrost/drivers/cpu_interp.asm" as interp
 import "atomics_sh.asm" as sh
 
@@ -398,8 +398,8 @@ echo "  PASS: LIVE sysv_x64 cpu_x64_sse2 == cpu_interp.asm BIT-FOR-BIT across al
 echo "=== 3. LIVE 8-Wide AVX2 Execution (cpu_x64_avx2 == cpu_interp.asm + exact vectors) ==="
 cat > "$TMP/live_avx2.asm" << 'EOF'
 import "std/host_exe.asm" as host
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/cpu/abi.hydro" as cabi
 import "std/bifrost/drivers/cpu_interp.asm" as interp
 import "atomics_sh.asm" as sh
 

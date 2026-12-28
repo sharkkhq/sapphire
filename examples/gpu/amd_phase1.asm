@@ -2,7 +2,7 @@
 // Zero libc, zero libdrm, zero Mesa:
 //   1. Opens discrete AMD RDNA2 GPU (/dev/dri/renderD*) via amdgpu_rt.asm
 //   2. Allocates 64 KiB host-visible GPU slab (GTT + VM_ALWAYS_VALID) via DRM_IOCTL_AMDGPU_GEM_*
-//   3. Sub-allocates IB command buffer + output buffer via std/gpu/mem.asm GpuArena
+//   3. Sub-allocates IB command buffer + output buffer via std/gpu/mem.hydro GpuArena
 //   4. Emits raw GFX10+ PM4 packets on the COMPUTE ring:
 //        - PKT3_WRITE_DATA (32-bit magic 0x4b594f47 "KYOG" -> out[0])
 //        - PKT3_WRITE_DATA (64-bit magic 0x1122334455667788 -> out[8..15])
@@ -21,14 +21,14 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/drm.asm" as drm
-import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
-import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/pm4.hydro" as apm4
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 
 MAGIC32 = 0x4b594f47

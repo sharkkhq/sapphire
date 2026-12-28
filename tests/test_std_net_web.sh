@@ -7,10 +7,10 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/net/url.asm" as url
-import "std/net/http.asm" as http
-import "std/net/http_chunked.asm" as chunked
-import "std/net/ws.asm" as ws
+import "std/net/url.hydro" as url
+import "std/net/http.hydro" as http
+import "std/net/http_chunked.hydro" as chunked
+import "std/net/ws.hydro" as ws
 EOF
 
 for abi in aapcs64 sysv_x64; do
@@ -23,11 +23,11 @@ for abi in aapcs64 sysv_x64; do
 done
 
 # Layer 1 freestanding check: no OS imports, no svc/syscall/sys_trap instructions
-if grep -rnE 'import[[:space:]]+"std/(os|abi/linux)' std/net/url.asm std/net/http.asm std/net/http_chunked.asm std/net/ws.asm; then
+if grep -rnE 'import[[:space:]]+"std/(os|abi/linux)' std/net/url.hydro std/net/http.hydro std/net/http_chunked.hydro std/net/ws.hydro; then
     echo "FAIL: Layer 1 module imports OS/Linux module"
     exit 1
 fi
-if grep -rnE '(^|[[:space:]])(svc|syscall|sys_trap)([[:space:]]|$)' std/net/url.asm std/net/http.asm std/net/http_chunked.asm std/net/ws.asm; then
+if grep -rnE '(^|[[:space:]])(svc|syscall|sys_trap)([[:space:]]|$)' std/net/url.hydro std/net/http.hydro std/net/http_chunked.hydro std/net/ws.hydro; then
     echo "FAIL: Layer 1 module contains svc/syscall/sys_trap"
     exit 1
 fi
@@ -35,11 +35,11 @@ echo "PASS: Import-only emits 0 bytes on both aapcs64 and sysv_x64, and all 4 mo
 
 echo "=== 2. Dual-Arch Contract Verification (./sapphire check --target sysv_x64,aapcs64 --contracts) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
-import "std/net/url.asm" as url
-import "std/net/http.asm" as http
-import "std/net/http_chunked.asm" as chunked
-import "std/net/ws.asm" as ws
-import "std/enc/codec.asm" as codec
+import "std/net/url.hydro" as url
+import "std/net/http.hydro" as http
+import "std/net/http_chunked.hydro" as chunked
+import "std/net/ws.hydro" as ws
+import "std/enc/codec.hydro" as codec
 
 org 0x400000
 
@@ -73,7 +73,7 @@ echo "PASS: 36/36 contracts PROVEN with 0 violations, 0 unproven, 0 findings on 
 echo "=== 2b. Pin-Safety Check (pin rt @ sysv_x64:r15, aapcs64:x28) ==="
 cat > "$TMP/check_http_pin.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/net/http.asm" as http
+import "std/net/http.hydro" as http
 
 org 0x400000
 emit http.text
@@ -81,24 +81,24 @@ EOF
 pin_out=$(./sapphire check --target sysv_x64,aapcs64 --contracts "$TMP/check_http_pin.asm")
 if [ "$(printf '%s\n' "$pin_out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
     echo "$pin_out"
-    echo "FAIL: std/net/http.asm failed pin-safety check under r15/x28"
+    echo "FAIL: std/net/http.hydro failed pin-safety check under r15/x28"
     exit 1
 fi
-if grep -rn 'abi\.s5' std/net/http.asm std/net/ws.asm; then
-    echo "FAIL: abi.s5 found in std/net/http.asm or std/net/ws.asm"
+if grep -rn 'abi\.s5' std/net/http.hydro std/net/ws.hydro; then
+    echo "FAIL: abi.s5 found in std/net/http.hydro or std/net/ws.hydro"
     exit 1
 fi
-echo "PASS: std/net/http.asm passed pin-safety check (0 errors, 0 findings) and neither http.asm nor ws.asm references abi.s5!"
+echo "PASS: std/net/http.hydro passed pin-safety check (0 errors, 0 findings) and neither http.asm nor ws.asm references abi.s5!"
 
 echo "=== 3. Freestanding W^X ELF64 Dual-Arch Runtime Test Suite ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/enc/codec.asm" as codec
-import "std/net/url.asm" as url
-import "std/net/http.asm" as http
-import "std/net/http_chunked.asm" as chunked
-import "std/net/ws.asm" as ws
+import "std/enc/codec.hydro" as codec
+import "std/net/url.hydro" as url
+import "std/net/http.hydro" as http
+import "std/net/http_chunked.hydro" as chunked
+import "std/net/ws.hydro" as ws
 
 
 org 0x400000

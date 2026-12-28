@@ -4,7 +4,7 @@
 #   Section 1 (#255, #256):
 #     - Single-import Hydro facade (`import "std/bifrost/ergo.asm" as ergo` only — ZERO scene/ergo_assets/ui2d/ergo_post)
 #     - Fine-grained region split size savings > 90 KiB on both sysv_x64 and aapcs64
-#     - `emit_once` collision-free composition (`ergo.core` + `ergo.assets` + host `std/json.asm` + `std/parse.asm`)
+#     - `emit_once` collision-free composition (`ergo.core` + `ergo.assets` + host `std/json.hydro` + `std/parse.hydro`)
 #     - Single-import Sapphire `.asm` consumer (`locals(t: ergo.Texture2D)`, `ergo.Texture2D.anisotropy`,
 #       `ergo.Frustum.SIZE`, `ergo.CLAMP_TO_EDGE_WRAPPING`) on sysv_x64 & aapcs64
 #   Section 2 (#253, #254, #257, #258, #259):
@@ -169,7 +169,7 @@ EOF
 # Lightweight binary: emits ONLY ergo.math + ergo.tex2d + ergo.tex
 cat > "$TMP/s1_light.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
@@ -214,12 +214,12 @@ region bss, address=text_end
 end
 EOF
 
-# Full binary: emits ergo.core + ergo.assets + host std/json.asm + std/parse.asm (tests emit_once!)
+# Full binary: emits ergo.core + ergo.assets + host std/json.hydro + std/parse.hydro (tests emit_once!)
 cat > "$TMP/s1_full.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/mem.hydro" as smem
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
@@ -964,8 +964,8 @@ EOF
 
 cat > "$TMP/s2_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
-import "std/fmt.asm" as sfmt
+import "std/mem.hydro" as smem
+import "std/fmt.hydro" as sfmt
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
@@ -973,7 +973,7 @@ import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/drivers/cpu.asm" as dcpu
 import "std/bifrost/drivers/amd.asm" as damd
-import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/shaders.hydro" as sh
 import "std/bifrost/ergo.asm" as ergo
 import "$TMP/s2_rt.asm" as rt253
 

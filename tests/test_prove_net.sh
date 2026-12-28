@@ -48,12 +48,12 @@ prove_both() { # name per nsum flags... file sym
 # ============================================================================
 # 1. Hand-written std/net & std/crypto/x509 formal proofs
 # ============================================================================
-TLS13_REC="$ROOT/std/net/tls13_record.asm"
-TLS13="$ROOT/std/net/tls13.asm"
-X509="$ROOT/std/crypto/x509.asm"
-HTTP="$ROOT/std/net/http.asm"
-CHUNKED="$ROOT/std/net/http_chunked.asm"
-URL="$ROOT/std/net/url.asm"
+TLS13_REC="$ROOT/std/net/tls13_record.hydro"
+TLS13="$ROOT/std/net/tls13.hydro"
+X509="$ROOT/std/crypto/x509.hydro"
+HTTP="$ROOT/std/net/http.hydro"
+CHUNKED="$ROOT/std/net/http_chunked.hydro"
+URL="$ROOT/std/net/url.hydro"
 
 # tls13_build_nonce: check-mem + check-ct + exact XOR postcondition, then
 # cross-ABI equiv and optimizer translation validation (acyclic machine code).
@@ -97,13 +97,13 @@ done
 # ============================================================================
 # 2. Hydro-generated protocol modules proof over emitted machine code
 # ============================================================================
-TLS12="$ROOT/std/net/tls12.asm"
-QUIC="$ROOT/std/net/quic.asm"
-HPACK="$ROOT/std/net/hpack.asm"
-QPACK="$ROOT/std/net/qpack.asm"
-HTTP2="$ROOT/std/net/http2.asm"
-HTTP3="$ROOT/std/net/http3.asm"
-HTTP_UTIL="$ROOT/std/net/http_util.asm"
+TLS12="$ROOT/std/net/tls12.hydro"
+QUIC="$ROOT/std/net/quic.hydro"
+HPACK="$ROOT/std/net/hpack.hydro"
+QPACK="$ROOT/std/net/qpack.hydro"
+HTTP2="$ROOT/std/net/http2.hydro"
+HTTP3="$ROOT/std/net/http3.hydro"
+HTTP_UTIL="$ROOT/std/net/http_util.hydro"
 
 # TLS 1.2 Finished verify_data compare: constant-time on x86-64 AND AArch64.
 prove_both tls12_ct_eq_ct 1 2 --check-ct "$TLS12" _ct_eq

@@ -268,8 +268,8 @@ assert_contains     "$out_w64x_unp" "[win64-stack-probe-missing]" "win64_x64: ge
 out_w64a_unp="$("$SAPPHIRE" check --target win64_a64 --contracts --lint "$TMP/w64_unprobed.asm" || true)"
 assert_contains     "$out_w64a_unp" "[win64-stack-probe-missing]" "win64_a64: genuine unprobed 8192B stack detected"
 
-# Negative: std/compress/gzip.asm probes properly on both win64_x64 & win64_a64 -> 0 findings!
-out_gz="$("$SAPPHIRE" check --target win64_x64,win64_a64 --check-unemitted --contracts --lint std/compress/gzip.asm)"
+# Negative: std/compress/gzip.hydro probes properly on both win64_x64 & win64_a64 -> 0 findings!
+out_gz="$("$SAPPHIRE" check --target win64_x64,win64_a64 --check-unemitted --contracts --lint std/compress/gzip.hydro)"
 assert_not_contains "$out_gz" "[win64-stack-probe-missing]"  "gzip.asm probed stack passes on win64"
 assert_not_contains "$out_gz" "[win64-shadow-space-raw-rsp]" "gzip.asm passes shadow-space lint on win64"
 
@@ -295,16 +295,16 @@ else
 	ok
 fi
 # Valid multi-import library proves all contracts cleanly
-out_mem="$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --contracts std/mem.asm)"
-assert_contains "$out_mem" "8 proven, 0 violated, 0 unproven, 0 findings" "--check-unemitted proves std/mem.asm"
+out_mem="$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --contracts std/mem.hydro)"
+assert_contains "$out_mem" "8 proven, 0 violated, 0 unproven, 0 findings" "--check-unemitted proves std/mem.hydro"
 
 # ---- 9: --contract-steps <N> + CFG stats in contract-unproven ----
-out_steps="$("$SAPPHIRE" check --target sysv_x64 --check-unemitted --contracts --contract-steps 5 std/mem.asm || true)"
+out_steps="$("$SAPPHIRE" check --target sysv_x64 --check-unemitted --contracts --contract-steps 5 std/mem.hydro || true)"
 assert_contains "$out_steps" "analysis step limit reached (steps=5, blocks=" "--contract-steps 5 reports CFG stats"
 assert_contains "$out_steps" ", edges=" "--contract-steps 5 reports edge count"
 
-out_big="$("$SAPPHIRE" check --target sysv_x64 --check-unemitted --contracts --contract-steps 200000 std/mem.asm)"
-assert_contains "$out_big" "8 proven, 0 violated, 0 unproven, 0 findings" "--contract-steps 200000 proves std/mem.asm"
+out_big="$("$SAPPHIRE" check --target sysv_x64 --check-unemitted --contracts --contract-steps 200000 std/mem.hydro)"
+assert_contains "$out_big" "8 proven, 0 violated, 0 unproven, 0 findings" "--contract-steps 200000 proves std/mem.hydro"
 
 if [ "$FAIL" -ne 0 ]; then
 	echo "test_advise_157: $PASS passed, $FAIL failed" >&2

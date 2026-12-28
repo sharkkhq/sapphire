@@ -17,7 +17,7 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/sha512.asm" as s512
+import "std/crypto/sha512.hydro" as s512
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -30,20 +30,20 @@ for tgt in aapcs64 sysv_x64; do
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
 
-# Layer 1 freestanding check: 0 OS imports and 0 svc/syscall instructions in std/crypto/sha512.asm
-if grep -qE '^[[:space:]]*import[[:space:]]' std/crypto/sha512.asm; then
-    echo "FAIL: std/crypto/sha512.asm contains an import (violates Layer 1 freestanding)"
+# Layer 1 freestanding check: 0 OS imports and 0 svc/syscall instructions in std/crypto/sha512.hydro
+if grep -qE '^[[:space:]]*import[[:space:]]' std/crypto/sha512.hydro; then
+    echo "FAIL: std/crypto/sha512.hydro contains an import (violates Layer 1 freestanding)"
     exit 1
 fi
-if grep -qE '^[[:space:]]*(svc|syscall)\b' std/crypto/sha512.asm; then
-    echo "FAIL: std/crypto/sha512.asm contains svc/syscall (violates Layer 1 freestanding)"
+if grep -qE '^[[:space:]]*(svc|syscall)\b' std/crypto/sha512.hydro; then
+    echo "FAIL: std/crypto/sha512.hydro contains svc/syscall (violates Layer 1 freestanding)"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding check (0 imports, 0 svc/syscall)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/crypto/sha512.asm" as s512
+import "std/crypto/sha512.hydro" as s512
 emit s512.rodata
 emit s512.text
 EOF
@@ -234,7 +234,7 @@ echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==
 cat > "$TMP/test_sha512_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/sha512.asm" as s512
+import "std/crypto/sha512.hydro" as s512
 
 
 org 0x400000

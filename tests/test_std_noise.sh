@@ -12,7 +12,7 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/noise.asm" as noise
+import "std/crypto/noise.hydro" as noise
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -26,8 +26,8 @@ for tgt in aapcs64 sysv_x64; do
 done
 
 # Layer 1 freestanding check: zero OS imports, zero svc/syscall instructions
-if sed 's://.*::' std/crypto/noise.asm | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
-    echo "FAIL: std/crypto/noise.asm contains OS dependency or syscall/svc"
+if sed 's://.*::' std/crypto/noise.hydro | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
+    echo "FAIL: std/crypto/noise.hydro contains OS dependency or syscall/svc"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding check (0 OS imports, 0 svc/syscall)"
@@ -35,11 +35,11 @@ echo "PASS: Layer 1 freestanding check (0 OS imports, 0 svc/syscall)"
 echo "=== 2. 6-ABI Pin-Safe Contract Verification (sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
 pin rt @ sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28, win64_a64:x28, darwin_a64:x28
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/noise.asm" as noise
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/noise.hydro" as noise
 emit fe.text
 emit x25519.text
 emit cc.text
@@ -397,11 +397,11 @@ echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==
 cat > "$TMP/test_noise_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/noise.asm" as noise
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/noise.hydro" as noise
 
 
 org 0x400000

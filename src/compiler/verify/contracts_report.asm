@@ -61,6 +61,16 @@ cc_try_jumptable:
 			st = mem64[ccc + advise_contracts.CCC_ST]
 			t0 = 0
 			mem64[ccc + advise_contracts.CCC_FALLS_THRU] = t0
+			t0 = mem64[st + sapphire.SN_FLAGS]
+			t0 &= sapphire.SNF_JUMP_TABLE
+			if t0 ~= 0 then
+				r0 = mem64[st + sapphire.SN_ARG3]
+				t0 = mem64[state + sapphire.ST_SYM_LEN]
+				if r0 >=u t0 then
+					goto .cjt_bad
+				end
+				goto .cjt_table
+			end
 			a0 = mem64[st + sapphire.SN_FILE]
 			a1 = mem64[st + sapphire.SN_LINE]
 			addr.near @a2, advise_contracts.d_s_adv_jt_kw
@@ -98,12 +108,15 @@ cc_try_jumptable:
 			if r0 <s 0 then
 				goto .cjt_bad
 			end
+			.cjt_table:
 			cur_si = r0         // tbl_sym
 			a0 := r0
 			invoke core.sym_ptr
 			t0 = mem64[r0 + sapphire.SM_KIND]
-			if t0 ~= 0 then
-				goto .cjt_bad
+			if t0 ~= sapphire.SYM_LABEL then
+				if t0 ~= sapphire.SYM_PRIVATE_LABEL then
+					goto .cjt_bad
+				end
 			end
 			t0 = mem64[r0 + sapphire.SM_ADDR_DEF]
 			if t0 == 0 then
@@ -240,8 +253,10 @@ cc_try_jumptable:
 			a0 := r0
 			invoke core.sym_ptr
 			t0 = mem64[r0 + sapphire.SM_KIND]
-			if t0 ~= 0 then
-				goto .cjt_bad
+			if t0 ~= sapphire.SYM_LABEL then
+				if t0 ~= sapphire.SYM_PRIVATE_LABEL then
+					goto .cjt_bad
+				end
 			end
 			t0 = mem64[r0 + sapphire.SM_MOD]
 			t1 = mem64[ccc + advise_contracts.CCC_CD]

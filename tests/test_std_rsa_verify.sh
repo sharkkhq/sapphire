@@ -18,9 +18,9 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/sha256.asm" as s256
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/rsa_verify.asm" as rsa
+import "std/crypto/sha256.hydro" as s256
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/rsa_verify.hydro" as rsa
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -34,17 +34,17 @@ for tgt in aapcs64 sysv_x64; do
 done
 
 # Layer 1 freestanding check: zero OS imports, zero svc/syscall instructions
-if sed 's://.*::' std/crypto/rsa_verify.asm | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
-    echo "FAIL: std/crypto/rsa_verify.asm contains OS dependency or syscall/svc"
+if sed 's://.*::' std/crypto/rsa_verify.hydro | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
+    echo "FAIL: std/crypto/rsa_verify.hydro contains OS dependency or syscall/svc"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding check (0 OS imports, 0 svc/syscall)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/crypto/sha256.asm" as s256
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/rsa_verify.asm" as rsa
+import "std/crypto/sha256.hydro" as s256
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/rsa_verify.hydro" as rsa
 emit s512.rodata
 emit rsa.rodata
 emit s256.text
@@ -265,9 +265,9 @@ echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==
 cat > "$TMP/test_rsa_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/sha256.asm" as s256
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/rsa_verify.asm" as rsa
+import "std/crypto/sha256.hydro" as s256
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/rsa_verify.hydro" as rsa
 
 
 org 0x400000

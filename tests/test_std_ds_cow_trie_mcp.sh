@@ -15,8 +15,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Freestanding Checks ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/ds/cow_trie.asm" as trie
-import "std/net/mcp.asm" as mcp
+import "std/ds/cow_trie.hydro" as trie
+import "std/net/mcp.hydro" as mcp
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
@@ -26,7 +26,7 @@ for tgt in sysv_x64 aapcs64; do
 		exit 1
 	fi
 done
-for f in std/ds/cow_trie.asm std/net/mcp.asm; do
+for f in std/ds/cow_trie.hydro std/net/mcp.hydro; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f contains syscall (must be Layer 1 freestanding)"
 		exit 1
@@ -35,14 +35,14 @@ done
 echo "PASS: 0-byte import & Layer 1 freestanding verified."
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-for f in std/ds/cow_trie.asm std/net/mcp.asm; do
+for f in std/ds/cow_trie.hydro std/net/mcp.hydro; do
 	"$KY" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt "$f"
 done
 
 echo "=== 3. Dual-Arch Runtime Verification (cow_trie persistent snapshots + diff, mcp framing + JSON-RPC) ==="
 cat > "$TMP/test_w4b2.hydro" <<'EOF'
-import "std/ds/cow_trie.asm" as trie
-import "std/net/mcp.asm" as mcp
+import "std/ds/cow_trie.hydro" as trie
+import "std/net/mcp.hydro" as mcp
 
 region text
 
@@ -174,8 +174,8 @@ EOF
 
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/ds/cow_trie.asm" as trie
-import "std/net/mcp.asm" as mcp
+import "std/ds/cow_trie.hydro" as trie
+import "std/net/mcp.hydro" as mcp
 import "$TMP/test_w4b2.asm" as tv
 
 pin rt @ sysv_x64:r15, aapcs64:x28

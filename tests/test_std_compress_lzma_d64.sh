@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_compress_lzma_d64.sh — Dual-Arch Verification Suite for std/compress/lzma.asm & std/compress/deflate64.asm
+# tests/test_std_compress_lzma_d64.sh — Dual-Arch Verification Suite for std/compress/lzma.hydro & std/compress/deflate64.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -10,14 +10,14 @@ TMP="$(mktemp -d /tmp/opencode/test_std_lzma_d64.XXXXXX 2>/dev/null || mktemp -d
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/compress/lzma.asm
-	std/compress/deflate64.asm
+	std/compress/lzma.hydro
+	std/compress/deflate64.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/lzma.asm" as lzma
-import "std/compress/deflate64.asm" as d64
+import "std/compress/lzma.hydro" as lzma
+import "std/compress/deflate64.hydro" as d64
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -42,16 +42,16 @@ done
 echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64/win64_x64; 100% Layer 1 freestanding & pin-safe."
 
 echo "=== 2. Direct Per-Module --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt Check ==="
-out_d64=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/compress/deflate64.asm 2>&1)
+out_d64=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/compress/deflate64.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_d64" | grep -c '10 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
 	printf '%s\n' "$out_d64"
-	echo "FAIL: direct check failed on std/compress/deflate64.asm"
+	echo "FAIL: direct check failed on std/compress/deflate64.hydro"
 	exit 1
 fi
-out_lzma_a64=$("$SAPPHIRE" check --target aapcs64,darwin_a64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/compress/lzma.asm 2>&1)
+out_lzma_a64=$("$SAPPHIRE" check --target aapcs64,darwin_a64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/compress/lzma.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_lzma_a64" | grep -c '85 proven, 0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
 	printf '%s\n' "$out_lzma_a64"
-	echo "FAIL: direct check failed on std/compress/lzma.asm (aapcs64,darwin_a64)"
+	echo "FAIL: direct check failed on std/compress/lzma.hydro (aapcs64,darwin_a64)"
 	exit 1
 fi
 echo "PASS: deflate64.asm (4/4 targets) & lzma.asm (aapcs64,darwin_a64) passed direct check with 0 findings."
@@ -60,13 +60,13 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 4 Targets (sysv_x64, a
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/enc/range_coder.asm" as rc
-import "std/enc/transforms.asm" as xform
-import "std/hash/crc.asm" as crc
-import "std/hash/crc32.asm" as crc32
-import "std/crypto/sha256.asm" as sha256
-import "std/compress/lzma.asm" as lzma
-import "std/compress/deflate64.asm" as d64
+import "std/enc/range_coder.hydro" as rc
+import "std/enc/transforms.hydro" as xform
+import "std/hash/crc.hydro" as crc
+import "std/hash/crc32.hydro" as crc32
+import "std/crypto/sha256.hydro" as sha256
+import "std/compress/lzma.hydro" as lzma
+import "std/compress/deflate64.hydro" as d64
 
 org 0x400000
 
@@ -94,8 +94,8 @@ echo "PASS: 95/95 contracts PROVEN (380/380 across 4 targets) with 0 violated, 0
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing Both Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/compress/lzma.asm" as lzma
-import "std/compress/deflate64.asm" as d64
+import "std/compress/lzma.hydro" as lzma
+import "std/compress/deflate64.hydro" as d64
 
 region text
 export function check_lzma_ffi(p: *const lzma.LzmaParams): usize
@@ -137,13 +137,13 @@ echo "=== 5. Build Dual-Arch Runtime Harness (x86_64 + AArch64) ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/enc/range_coder.asm" as rc
-import "std/enc/transforms.asm" as xform
-import "std/hash/crc.asm" as crc
-import "std/hash/crc32.asm" as crc32
-import "std/crypto/sha256.asm" as sha256
-import "std/compress/lzma.asm" as lzma
-import "std/compress/deflate64.asm" as d64
+import "std/enc/range_coder.hydro" as rc
+import "std/enc/transforms.hydro" as xform
+import "std/hash/crc.hydro" as crc
+import "std/hash/crc32.hydro" as crc32
+import "std/crypto/sha256.hydro" as sha256
+import "std/compress/lzma.hydro" as lzma
+import "std/compress/deflate64.hydro" as d64
 
 BASE = 0x400000
 org BASE

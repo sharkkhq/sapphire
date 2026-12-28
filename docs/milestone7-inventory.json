@@ -248,7 +248,7 @@
       "imported_in": [],
       "justification": "Stateful `inspect api` query engine over `std/api.kidx` and parsed modules.",
       "kind": "asm",
-      "lines": 3561,
+      "lines": 3480,
       "path": "src/api.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -265,7 +265,7 @@
       "imported_in": [],
       "justification": "Stateful CLI flag parser mutating `ST_*` compiler configuration fields.",
       "kind": "asm",
-      "lines": 4122,
+      "lines": 4081,
       "path": "src/cli.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -295,7 +295,7 @@
       "delegates_to": [],
       "dependencies": [
         "src/state.asm",
-        "std/ir/semir.asm"
+        "std/ir/semir.hydro"
       ],
       "emitted_in": [
         "src/compiler_core.asm:text"
@@ -306,7 +306,7 @@
       ],
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
-      "lines": 595,
+      "lines": 550,
       "missing_regions": [],
       "path": "src/compiler/ir/builder.hydro",
       "root_aliases": [
@@ -328,7 +328,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR expression lowering over `ST_*` compiler state.",
       "kind": "asm",
-      "lines": 4421,
+      "lines": 5490,
       "path": "src/compiler/ir/direct_expr.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -349,7 +349,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR function and module lowering driver.",
       "kind": "asm",
-      "lines": 3573,
+      "lines": 3768,
       "path": "src/compiler/ir/direct_lower.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -367,7 +367,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro GPU shader lowering to ShaderIR.",
       "kind": "asm",
-      "lines": 3083,
+      "lines": 3616,
       "path": "src/compiler/ir/direct_shader.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -386,7 +386,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR statement and control-flow lowering.",
       "kind": "asm",
-      "lines": 4728,
+      "lines": 5302,
       "path": "src/compiler/ir/direct_stmt.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -476,7 +476,7 @@
       "delegates_to": [],
       "dependencies": [
         "src/compiler/ir/builder.hydro",
-        "std/ir/semir.asm"
+        "std/ir/semir.hydro"
       ],
       "emitted_in": [
         "src/compiler_core.asm:text"
@@ -522,7 +522,7 @@
       "delegates_to": [],
       "dependencies": [
         "src/compiler/ir/builder.hydro",
-        "std/ir/semir.asm"
+        "std/ir/semir.hydro"
       ],
       "emitted_in": [
         "src/compiler/ir/verify.asm:rodata",
@@ -535,7 +535,7 @@
       ],
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
-      "lines": 330,
+      "lines": 332,
       "missing_regions": [],
       "path": "src/compiler/ir/verify_core.hydro",
       "root_aliases": [
@@ -882,7 +882,7 @@
       "imported_in": [],
       "justification": "Stateful contract diagnostic formatter and JSON/text reporter.",
       "kind": "asm",
-      "lines": 2098,
+      "lines": 2113,
       "path": "src/compiler/verify/contracts_report.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -925,22 +925,22 @@
       "category": "embedded_solver_snapshot",
       "delegates_to": [],
       "dependencies": [
-        "std/alloc/seg.asm",
+        "std/alloc/seg.hydro",
         "std/atomic.asm",
-        "std/ds/hashmap.asm",
-        "std/fmt.asm",
-        "std/hash/fnv.asm",
-        "std/mem.asm",
+        "std/ds/hashmap.hydro",
+        "std/fmt.hydro",
+        "std/hash/fnv.hydro",
+        "std/mem.hydro",
         "third_party/unown/unown/abi/types.asm",
-        "third_party/unown/unown/core/ast.asm",
-        "third_party/unown/unown/core/bignum.asm",
-        "third_party/unown/unown/core/hash.asm",
-        "third_party/unown/unown/proof/drat.asm",
-        "third_party/unown/unown/proof/fp_eval.asm",
-        "third_party/unown/unown/proof/model_check.asm",
-        "third_party/unown/unown/sat/cdcl.asm",
-        "third_party/unown/unown/theory/array.asm",
-        "third_party/unown/unown/theory/bv_blast.asm"
+        "third_party/unown/unown/core/ast.hydro",
+        "third_party/unown/unown/core/bignum.hydro",
+        "third_party/unown/unown/core/hash.hydro",
+        "third_party/unown/unown/proof/drat.hydro",
+        "third_party/unown/unown/proof/fp_eval.hydro",
+        "third_party/unown/unown/proof/model_check.hydro",
+        "third_party/unown/unown/sat/cdcl.hydro",
+        "third_party/unown/unown/theory/array.hydro",
+        "third_party/unown/unown/theory/bv_blast.hydro"
       ],
       "emitted_in": [],
       "exact_ops": [
@@ -1005,7 +1005,7 @@
         "src/frames.asm",
         "src/host/cache.asm",
         "src/host/frag_cache.asm",
-        "src/host/hydro_bridge.asm",
+        "src/host/hydro_paths.asm",
         "src/host/hydro_rt.asm",
         "src/host/plan.asm",
         "src/lexer.asm",
@@ -1046,7 +1046,7 @@
       "imported_in": [],
       "justification": "Platform-neutral compiler include-unit composition and region emission order.",
       "kind": "asm",
-      "lines": 175,
+      "lines": 179,
       "path": "src/compiler_core.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1064,7 +1064,7 @@
       "imported_in": [],
       "justification": "Stateful multi-pass assembler driver and directive dispatcher.",
       "kind": "asm",
-      "lines": 9570,
+      "lines": 9698,
       "path": "src/core.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1383,7 +1383,7 @@
       "imported_in": [],
       "justification": "Stateful whole-program build cache reader/writer over host filesystem.",
       "kind": "asm",
-      "lines": 1586,
+      "lines": 1541,
       "path": "src/host/cache.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1428,7 +1428,7 @@
       "imported_in": [],
       "justification": "Stateful incremental fragment cache storage and lookup.",
       "kind": "asm",
-      "lines": 2689,
+      "lines": 2738,
       "path": "src/host/frag_cache.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1436,19 +1436,16 @@
     {
       "category": "host_os_caps",
       "delegates_to": [],
-      "dependencies": [
-        "src/host/cache.asm"
-      ],
+      "dependencies": [],
       "emitted_in": [],
       "exact_ops": [
-        "pinned_state",
-        "if_arch"
+        "pinned_state"
       ],
       "imported_in": [],
-      "justification": "In-process Hydro compiler bridge and strict direct-lowering dispatch adapter.",
+      "justification": "Canonical Hydro path and generated-companion conflict checks.",
       "kind": "asm",
-      "lines": 987,
-      "path": "src/host/hydro_bridge.asm",
+      "lines": 289,
+      "path": "src/host/hydro_paths.asm",
       "root_aliases": [],
       "wired_ok": true
     },
@@ -1484,7 +1481,7 @@
       "imported_in": [],
       "justification": "Stateful `std/manifest.toml` and `std/api.kidx` Merkle index reader.",
       "kind": "asm",
-      "lines": 2777,
+      "lines": 2869,
       "path": "src/host/manifest.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1506,7 +1503,7 @@
       "imported_in": [],
       "justification": "Stateful build-plan resolver reading `sapphire.toml` and `ST_*` CLI flags.",
       "kind": "asm",
-      "lines": 3124,
+      "lines": 3087,
       "path": "src/host/plan.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1529,7 +1526,7 @@
       ],
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
-      "lines": 426,
+      "lines": 423,
       "missing_regions": [],
       "path": "src/host/plan_policy.hydro",
       "root_aliases": [
@@ -1804,7 +1801,7 @@
       "imported_in": [],
       "justification": "Stateful `sapphire serve` warm stdio MCP / JSON-RPC 2.0 server.",
       "kind": "asm",
-      "lines": 7708,
+      "lines": 7679,
       "path": "src/serve.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1860,7 +1857,7 @@
       "imported_in": [],
       "justification": "0-byte `State` struct layout, ABI profile constants, and compiler table offsets.",
       "kind": "asm",
-      "lines": 1909,
+      "lines": 1908,
       "path": "src/state.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1886,34 +1883,34 @@
         "std/abi/darwin.asm",
         "std/abi/exe.asm",
         "std/abi/linux.asm",
-        "std/alloc/growth.asm",
-        "std/compress/lz4.asm",
-        "std/crypto/blake3.asm",
-        "std/crypto/ed25519.asm",
-        "std/crypto/fe25519.asm",
-        "std/crypto/sha512.asm",
-        "std/enc/codec.asm",
-        "std/exe/exe.asm",
-        "std/exe/signer.asm",
-        "std/gpu/adreno/ir3.asm",
-        "std/gpu/adreno/ir3_v2.asm",
-        "std/gpu/amd/rdna.asm",
-        "std/gpu/amd/rdna_v2.asm",
-        "std/gpu/apple/msl.asm",
-        "std/gpu/apple/msl_v2.asm",
-        "std/gpu/cpu/a64_neon.asm",
-        "std/gpu/cpu/x64_avx2.asm",
-        "std/gpu/cpu/x64_sse2.asm",
-        "std/gpu/dxil.asm",
-        "std/gpu/intel/eu.asm",
-        "std/gpu/intel/eu_v2.asm",
-        "std/gpu/nvidia/sass.asm",
-        "std/gpu/nvidia/sass64.asm",
-        "std/gpu/shader_ir.asm",
-        "std/gpu/spirv.asm",
-        "std/gpu/spirv_v2.asm",
-        "std/hash/crc32c.asm",
-        "std/ir/semir.asm"
+        "std/alloc/growth.hydro",
+        "std/compress/lz4.hydro",
+        "std/crypto/blake3.hydro",
+        "std/crypto/ed25519.hydro",
+        "std/crypto/fe25519.hydro",
+        "std/crypto/sha512.hydro",
+        "std/enc/codec.hydro",
+        "std/exe/exe.hydro",
+        "std/exe/signer.hydro",
+        "std/gpu/adreno/ir3.hydro",
+        "std/gpu/adreno/ir3_v2.hydro",
+        "std/gpu/amd/rdna.hydro",
+        "std/gpu/amd/rdna_v2.hydro",
+        "std/gpu/apple/msl.hydro",
+        "std/gpu/apple/msl_v2.hydro",
+        "std/gpu/cpu/a64_neon.hydro",
+        "std/gpu/cpu/x64_avx2.hydro",
+        "std/gpu/cpu/x64_sse2.hydro",
+        "std/gpu/dxil.hydro",
+        "std/gpu/intel/eu.hydro",
+        "std/gpu/intel/eu_v2.hydro",
+        "std/gpu/nvidia/sass.hydro",
+        "std/gpu/nvidia/sass64.hydro",
+        "std/gpu/shader_ir.hydro",
+        "std/gpu/spirv.hydro",
+        "std/gpu/spirv_v2.hydro",
+        "std/hash/crc32c.hydro",
+        "std/ir/semir.hydro"
       ],
       "emitted_in": [],
       "exact_ops": [
@@ -1923,7 +1920,7 @@
       "imported_in": [],
       "justification": "0-byte shared namespace bindings and canonical `.hydro` / `std/` module imports.",
       "kind": "asm",
-      "lines": 973,
+      "lines": 972,
       "path": "src/state_aliases.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2016,7 +2013,7 @@
       "imported_in": [],
       "justification": "Stateful `sapphire.toml` parser populating `ST_*` package and binary tables.",
       "kind": "asm",
-      "lines": 4221,
+      "lines": 4211,
       "path": "src/toml.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2176,7 +2173,7 @@
   "forbidden_cross_domain_edges": [],
   "summary": {
     "asm_remaining_count": 93,
-    "asm_remaining_lines": 461228,
+    "asm_remaining_lines": 462944,
     "category_counts": {
       "composition_root_boot": 3,
       "embedded_solver_snapshot": 1,
@@ -2190,17 +2187,17 @@
     "category_lines": {
       "composition_root_boot": 323,
       "embedded_solver_snapshot": 147251,
-      "host_os_caps": 10475,
-      "hydro_canonical": 4973,
+      "host_os_caps": 9777,
+      "hydro_canonical": 4927,
       "isa_exact_codec": 70094,
       "object_exe_emit": 27919,
-      "shared_layout_abi": 4621,
-      "stateful_compiler_pass": 200545
+      "shared_layout_abi": 4623,
+      "stateful_compiler_pass": 202957
     },
     "cycle_count": 0,
     "forbidden_cross_domain_edge_count": 0,
     "generated_asm_companions": [],
-    "graph_edges_total": 1499,
+    "graph_edges_total": 1497,
     "graph_nodes_by_domain": {
       "src": 106,
       "std": 651,
@@ -2209,7 +2206,7 @@
     },
     "graph_nodes_total": 799,
     "hydro_canonical_count": 13,
-    "hydro_canonical_lines": 4973,
+    "hydro_canonical_lines": 4927,
     "stale_manifest_entries": [],
     "total_src_files": 106,
     "unclassified_asm": [],

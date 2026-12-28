@@ -3,12 +3,12 @@
 import "std/host_exe.asm" as host
 import "std/os/io.asm" as io
 import "std/storage/atomic_file.asm" as atomic
-import "defogger/wb/buf.asm" as wb
-import "defogger/memory.asm" as memory
+import "defogger/wb/buf.hydro" as wb
+import "defogger/memory.hydro" as memory
 import "defogger/target/windows/process.asm" as proc
-import "defogger/target/windows/maps.asm" as mapinfo
+import "defogger/target/windows/maps.hydro" as mapinfo
 import "defogger/target/windows/service.asm" as service
-import "defogger/target/windows/session.asm" as session
+import "defogger/target/windows/session.hydro" as session
 
 org host.ORG_BASE
 emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end, rdata_start=rdata_start, rdata_end=data_start, import_rva=idt_start, import_size=idt_end - idt_start, iat_rva=iat_start, iat_size=iat_end - iat_start)

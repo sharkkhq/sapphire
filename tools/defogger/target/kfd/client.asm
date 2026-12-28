@@ -9,7 +9,7 @@
 //   - CWSR header + control stack + HWREG/SGPR wave state extraction
 
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/platform/linux/sys.asm" as psys
 import "defogger/target/kfd/abi.asm" as kabi

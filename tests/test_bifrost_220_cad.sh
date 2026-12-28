@@ -13,24 +13,24 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_220_cad.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Proof Gate on Modified Modules ==="
-for f in std/bifrost/types.asm std/bifrost/drivers/cpu.asm std/bifrost/drivers/amd.asm std/gpu/cpu/abi.asm std/bifrost/ergo_post.asm; do
+for f in std/bifrost/types.asm std/bifrost/drivers/cpu.asm std/bifrost/drivers/amd.asm std/gpu/cpu/abi.hydro std/bifrost/ergo_post.hydro; do
 	"$SAP" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
 echo "PASS: types, driver_cpu, driver_amd, gpu/cpu/abi, ergo_post PROVEN (0 findings)."
 
 cat > "$TMP/test_220.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/scene.asm" as sc
-import "std/bifrost/ergo_post.asm" as post
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/bifrost/scene.hydro" as sc
+import "std/bifrost/ergo_post.hydro" as post
+import "std/gpu/cpu/abi.hydro" as cabi
 
 shader vertex vs_solid
 	let ox @ v4, oy @ v5, oz @ v6, ow @ v7

@@ -2,7 +2,7 @@
 # tests/test_std_time_date.sh — Issue #175 verification:
 #   - 0-byte import & Layer 1 purity across all 6 ABIs
 #   - 6-ABI contract, pin-safety, lint & fmt checks (0 findings)
-#   - ./hydro check importing std/time/date.asm
+#   - ./hydro check importing std/time/date.hydro
 #   - Dual-arch (sysv_x64 + aapcs64) runtime tests:
 #     * leap years (1900/2000/2024/2026) & days_in_month
 #     * epoch 0, negative pre-1970 & BC dates, weekday_from_days
@@ -18,14 +18,14 @@ HYDRO="${HYDRO:-$ROOT/hydro}"
 source "$ROOT/tests/test_common.sh"
 
 ALL_ABIS="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
-MOD="std/time/date.asm"
+MOD="std/time/date.hydro"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_time_date.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/time/date.asm" as date
+import "std/time/date.hydro" as date
 EOF
 for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
 	"$KY" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
@@ -63,7 +63,7 @@ done
 
 echo "=== 3. Hydro FFI Check ==="
 cat > "$TMP/hydro_imp.hydro" <<'EOF'
-import "std/time/date.asm" as date
+import "std/time/date.hydro" as date
 
 function main(): i32
 	return 0
@@ -80,7 +80,7 @@ echo "=== 4. Dual-Arch Linux Runtime Test (sysv_x64 + aapcs64) ==="
 cat > "$TMP/test_date_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/time/date.asm" as date
+import "std/time/date.hydro" as date
 
 VADDR = 0x400000
 org VADDR
@@ -433,4 +433,4 @@ chmod +x "$TMP/test_date_a64"
 run_a64 "$TMP/test_date_a64"
 echo "PASS: aapcs64 (qemu-aarch64) runtime test passed."
 
-echo "ALL TESTS PASSED: std/time/date.asm (#175)"
+echo "ALL TESTS PASSED: std/time/date.hydro (#175)"

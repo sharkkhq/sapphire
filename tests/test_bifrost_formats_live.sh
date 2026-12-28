@@ -51,25 +51,25 @@ echo "PASS: std/bifrost/ergo.asm PROVEN across all 6 ABIs (0 findings, pin-safe,
 cat > "$TMP/formats_rt.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/crypto/blake3.asm" as blake3
-import "std/storage/spk.asm" as spk
-import "std/storage/sidx.asm" as sidx
-import "std/image/tex.asm" as tex
-import "std/image/tex_mip.asm" as tex_mip
-import "std/image/tex_codec.asm" as tcodec
-import "std/scene/mex.asm" as mex
-import "std/scene/mex_mat.asm" as mmat
-import "std/scene/mex_filter.asm" as mflt
-import "std/scene/mex_text.asm" as mtxt
+import "std/mem.hydro" as smem
+import "std/crypto/blake3.hydro" as blake3
+import "std/storage/spk.hydro" as spk
+import "std/storage/sidx.hydro" as sidx
+import "std/image/tex.hydro" as tex
+import "std/image/tex_mip.hydro" as tex_mip
+import "std/image/tex_codec.hydro" as tcodec
+import "std/scene/mex.hydro" as mex
+import "std/scene/mex_mat.hydro" as mmat
+import "std/scene/mex_filter.hydro" as mflt
+import "std/scene/mex_text.hydro" as mtxt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/scene.asm" as sc
-import "std/bifrost/ui2d.asm" as ui2d
-import "std/bifrost/ergo_post.asm" as post
-import "std/bifrost/ergo_pack_tex.asm" as epack
-import "std/bifrost/ergo_pack.asm" as escene
+import "std/bifrost/scene.hydro" as sc
+import "std/bifrost/ui2d.hydro" as ui2d
+import "std/bifrost/ergo_post.hydro" as post
+import "std/bifrost/ergo_pack_tex.hydro" as epack
+import "std/bifrost/ergo_pack.hydro" as escene
 
 export struct FormatsShaders
 	tex_vs: bt.Program
@@ -910,18 +910,18 @@ echo "=== Section 2: Dual-Arch CPU (sysv_x64 AVX2 == aapcs64 NEON) ==="
 
 cat > "$TMP/formats_cpu_main.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/proc.asm" as osproc
-import "std/fmt.asm" as fmt
-import "std/gpu/cpu/abi.asm" as cabi
-import "std/image/tex_mip.asm" as tex_mip
-import "std/scene/mex_text.asm" as mtxt
+import "std/fmt.hydro" as fmt
+import "std/gpu/cpu/abi.hydro" as cabi
+import "std/image/tex_mip.hydro" as tex_mip
+import "std/scene/mex_text.hydro" as mtxt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
-import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/shaders.hydro" as sh
 import "$TMP/formats_rt.asm" as rt
 
 if_gpu cpu_x64_avx2
@@ -1203,17 +1203,17 @@ build_amd_launcher() {
 	local out_bin="$3"
 	cat > "$out_asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/proc.asm" as osproc
-import "std/fmt.asm" as fmt
-import "std/image/tex_mip.asm" as tex_mip
-import "std/scene/mex_text.asm" as mtxt
+import "std/fmt.hydro" as fmt
+import "std/image/tex_mip.hydro" as tex_mip
+import "std/scene/mex_text.hydro" as mtxt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
-import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/shaders.hydro" as sh
 import "$TMP/formats_rt.asm" as rt
 
 org 0x400000

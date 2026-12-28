@@ -127,11 +127,11 @@ python3 "$SCRATCH/oracle_cmp.py" "sapphire-elf" "$SCRATCH/harness" "$SAPPHIRE" "
 
 echo "=== 5. Oracle 2: AArch64 std/ Code (mem, str, math, fmt, simd/f32) ==="
 cat > "$SCRATCH/std_a64.asm" <<'EOF'
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/math/math.asm" as math
-import "std/fmt.asm" as fmt
-import "std/math/vec_f32.asm" as sf32
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/math/math.hydro" as math
+import "std/fmt.hydro" as fmt
+import "std/math/vec_f32.hydro" as sf32
 org 0
 emit mem.text
 emit str.text

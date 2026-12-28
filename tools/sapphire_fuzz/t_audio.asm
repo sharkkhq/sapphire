@@ -5,12 +5,12 @@
 //   3. Mixer block-size invariance (max_blk=7 vs max_blk=24) + multichannel routing + NaN gains
 //   4. SIMD mix_chan_gains_f32 guard-page bit-exact parity across channels 1..33, frames 1..8
 
-import "std/mem.asm" as mem
-import "std/math/f64_bits.asm" as f64b
+import "std/mem.hydro" as mem
+import "std/math/f64_bits.hydro" as f64b
 import "std/audio/types.asm" as at
-import "std/audio/spatial.asm" as spat
-import "std/audio/mixer.asm" as mx
-import "std/audio/simd.asm" as asimd
+import "std/audio/spatial.hydro" as spat
+import "std/audio/mixer.hydro" as mx
+import "std/audio/simd.hydro" as asimd
 import "core.asm" as fc
 
 // IEEE-754 f64 bit constants for portable range checks

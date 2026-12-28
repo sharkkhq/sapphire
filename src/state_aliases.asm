@@ -3,64 +3,64 @@
 include once "state.asm" as st
 // Import first so library regions stay caller-emitted; include-once then publishes
 // each preferred alias to include-unit modules without duplicating root imports.
-import "std/alloc/growth.asm" as growth
-include once "std/alloc/growth.asm" as growth
-import "std/gpu/shader_ir.asm" as shir
-include once "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/ir3.asm" as gpu_ir3
-include once "std/gpu/adreno/ir3.asm" as gpu_ir3
-import "std/gpu/adreno/ir3_v2.asm" as gpu_ir3_2
-include once "std/gpu/adreno/ir3_v2.asm" as gpu_ir3_2
-import "std/gpu/spirv.asm" as gpu_spv
-include once "std/gpu/spirv.asm" as gpu_spv
-import "std/gpu/spirv_v2.asm" as gpu_spv2
-include once "std/gpu/spirv_v2.asm" as gpu_spv2
-import "std/gpu/amd/rdna.asm" as gpu_rdna
-include once "std/gpu/amd/rdna.asm" as gpu_rdna
-import "std/gpu/amd/rdna_v2.asm" as gpu_rdna2
-include once "std/gpu/amd/rdna_v2.asm" as gpu_rdna2
-import "std/gpu/apple/msl.asm" as gpu_msl
-include once "std/gpu/apple/msl.asm" as gpu_msl
-import "std/gpu/apple/msl_v2.asm" as gpu_msl2
-include once "std/gpu/apple/msl_v2.asm" as gpu_msl2
-import "std/gpu/dxil.asm" as gpu_dxil
-include once "std/gpu/dxil.asm" as gpu_dxil
-import "std/gpu/cpu/a64_neon.asm" as gpu_cpu_neon
-include once "std/gpu/cpu/a64_neon.asm" as gpu_cpu_neon
-import "std/gpu/cpu/x64_sse2.asm" as gpu_cpu_sse2
-include once "std/gpu/cpu/x64_sse2.asm" as gpu_cpu_sse2
-import "std/gpu/cpu/x64_avx2.asm" as gpu_cpu_avx2
-include once "std/gpu/cpu/x64_avx2.asm" as gpu_cpu_avx2
-import "std/gpu/intel/eu.asm" as gpu_eu
-include once "std/gpu/intel/eu.asm" as gpu_eu
-import "std/gpu/intel/eu_v2.asm" as gpu_eu2
-include once "std/gpu/intel/eu_v2.asm" as gpu_eu2
-import "std/gpu/nvidia/sass.asm" as gpu_sass
-include once "std/gpu/nvidia/sass.asm" as gpu_sass
-import "std/gpu/nvidia/sass64.asm" as gpu_sass64
-include once "std/gpu/nvidia/sass64.asm" as gpu_sass64
-import "std/crypto/blake3.asm" as blake3
-include once "std/crypto/blake3.asm" as blake3
-import "std/enc/codec.asm" as codec
-include once "std/enc/codec.asm" as codec
+import "std/hash/crc32c.hydro" as crc
+include once "std/hash/crc32c.hydro" as crc
+import "std/alloc/growth.hydro" as growth
+include once "std/alloc/growth.hydro" as growth
+import "std/gpu/shader_ir.hydro" as shir
+include once "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/ir3.hydro" as gpu_ir3
+include once "std/gpu/adreno/ir3.hydro" as gpu_ir3
+import "std/gpu/adreno/ir3_v2.hydro" as gpu_ir3_2
+include once "std/gpu/adreno/ir3_v2.hydro" as gpu_ir3_2
+import "std/gpu/spirv.hydro" as gpu_spv
+include once "std/gpu/spirv.hydro" as gpu_spv
+import "std/gpu/spirv_v2.hydro" as gpu_spv2
+include once "std/gpu/spirv_v2.hydro" as gpu_spv2
+import "std/gpu/amd/rdna.hydro" as gpu_rdna
+include once "std/gpu/amd/rdna.hydro" as gpu_rdna
+import "std/gpu/amd/rdna_v2.hydro" as gpu_rdna2
+include once "std/gpu/amd/rdna_v2.hydro" as gpu_rdna2
+import "std/gpu/apple/msl.hydro" as gpu_msl
+include once "std/gpu/apple/msl.hydro" as gpu_msl
+import "std/gpu/apple/msl_v2.hydro" as gpu_msl2
+include once "std/gpu/apple/msl_v2.hydro" as gpu_msl2
+import "std/gpu/dxil.hydro" as gpu_dxil
+include once "std/gpu/dxil.hydro" as gpu_dxil
+import "std/gpu/cpu/a64_neon.hydro" as gpu_cpu_neon
+include once "std/gpu/cpu/a64_neon.hydro" as gpu_cpu_neon
+import "std/gpu/cpu/x64_sse2.hydro" as gpu_cpu_sse2
+include once "std/gpu/cpu/x64_sse2.hydro" as gpu_cpu_sse2
+import "std/gpu/cpu/x64_avx2.hydro" as gpu_cpu_avx2
+include once "std/gpu/cpu/x64_avx2.hydro" as gpu_cpu_avx2
+import "std/gpu/intel/eu.hydro" as gpu_eu
+include once "std/gpu/intel/eu.hydro" as gpu_eu
+import "std/gpu/intel/eu_v2.hydro" as gpu_eu2
+include once "std/gpu/intel/eu_v2.hydro" as gpu_eu2
+import "std/gpu/nvidia/sass.hydro" as gpu_sass
+include once "std/gpu/nvidia/sass.hydro" as gpu_sass
+import "std/gpu/nvidia/sass64.hydro" as gpu_sass64
+include once "std/gpu/nvidia/sass64.hydro" as gpu_sass64
+import "std/crypto/blake3.hydro" as blake3
+include once "std/crypto/blake3.hydro" as blake3
+import "std/enc/codec.hydro" as codec
+include once "std/enc/codec.hydro" as codec
 import "std/abi/exe.asm" as exe
 include once "std/abi/exe.asm" as exe
-import "std/exe/exe.asm" as exefmt
-include once "std/exe/exe.asm" as exefmt
-import "std/exe/signer.asm" as exe_sign
-include once "std/exe/signer.asm" as exe_sign
-import "std/hash/crc32c.asm" as crc
-include once "std/hash/crc32c.asm" as crc
-import "std/crypto/fe25519.asm" as fe
-include once "std/crypto/fe25519.asm" as fe
-import "std/crypto/sha512.asm" as s512
-include once "std/crypto/sha512.asm" as s512
-import "std/crypto/ed25519.asm" as ed25519
-include once "std/crypto/ed25519.asm" as ed25519
-import "std/compress/lz4.asm" as lz4
-include once "std/compress/lz4.asm" as lz4
-import "std/ir/semir.asm" as semir
-include once "std/ir/semir.asm" as semir
+import "std/exe/exe.hydro" as exefmt
+include once "std/exe/exe.hydro" as exefmt
+import "std/exe/signer.hydro" as exe_sign
+include once "std/exe/signer.hydro" as exe_sign
+import "std/crypto/fe25519.hydro" as fe
+include once "std/crypto/fe25519.hydro" as fe
+import "std/crypto/sha512.hydro" as s512
+include once "std/crypto/sha512.hydro" as s512
+import "std/crypto/ed25519.hydro" as ed25519
+include once "std/crypto/ed25519.hydro" as ed25519
+import "std/compress/lz4.hydro" as lz4
+include once "std/compress/lz4.hydro" as lz4
+import "std/ir/semir.hydro" as semir
+include once "std/ir/semir.hydro" as semir
 import "src/compiler/ir/builder.hydro" as ir_builder
 include once "src/compiler/ir/builder.hydro" as ir_builder
 import "src/abi_profiles.hydro" as profiles
@@ -889,6 +889,7 @@ SNF_RDX_SCOPE = st.SNF_RDX_SCOPE
 SNF_ALIAS_REFS_SHIFT = st.SNF_ALIAS_REFS_SHIFT
 SNF_ALIAS_FIRST_SHIFT = st.SNF_ALIAS_FIRST_SHIFT
 SNF_ABI_GUARDED = st.SNF_ABI_GUARDED
+SNF_JUMP_TABLE = st.SNF_JUMP_TABLE
 SN_SIZE = st.SN_SIZE
 DI_KIND = st.DI_KIND
 DI_LINE = st.DI_LINE

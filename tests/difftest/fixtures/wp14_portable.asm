@@ -10,23 +10,23 @@ include once "tests/difftest/fixtures/wp14_core.asm" as core
 include once "tests/difftest/fixtures/wp14_debug_info.asm" as debug_info
 include once "tests/difftest/fixtures/wp14_core_decl.asm" as core_decl
 include once "src/expr.asm" as expr
-include once "std/gpu/shader_ir.asm" as shir
-include once "std/gpu/adreno/ir3.asm" as gpu_ir3
-include once "std/gpu/adreno/ir3_v2.asm" as gpu_ir3_2
-include once "std/gpu/spirv.asm" as gpu_spv
-include once "std/gpu/spirv_v2.asm" as gpu_spv2
-include once "std/gpu/amd/rdna.asm" as gpu_rdna
-include once "std/gpu/amd/rdna_v2.asm" as gpu_rdna2
-include once "std/gpu/apple/msl.asm" as gpu_msl
-include once "std/gpu/apple/msl_v2.asm" as gpu_msl2
-include once "std/gpu/dxil.asm" as gpu_dxil
-include once "std/gpu/intel/eu.asm" as gpu_eu
-include once "std/gpu/intel/eu_v2.asm" as gpu_eu2
-include once "std/gpu/nvidia/sass.asm" as gpu_sass
-include once "std/gpu/nvidia/sass64.asm" as gpu_sass64
-include once "std/gpu/cpu/a64_neon.asm" as gpu_cpu_neon
-include once "std/gpu/cpu/x64_sse2.asm" as gpu_cpu_sse2
-include once "std/gpu/cpu/x64_avx2.asm" as gpu_cpu_avx2
+include once "std/gpu/shader_ir.hydro" as shir
+include once "std/gpu/adreno/ir3.hydro" as gpu_ir3
+include once "std/gpu/adreno/ir3_v2.hydro" as gpu_ir3_2
+include once "std/gpu/spirv.hydro" as gpu_spv
+include once "std/gpu/spirv_v2.hydro" as gpu_spv2
+include once "std/gpu/amd/rdna.hydro" as gpu_rdna
+include once "std/gpu/amd/rdna_v2.hydro" as gpu_rdna2
+include once "std/gpu/apple/msl.hydro" as gpu_msl
+include once "std/gpu/apple/msl_v2.hydro" as gpu_msl2
+include once "std/gpu/dxil.hydro" as gpu_dxil
+include once "std/gpu/intel/eu.hydro" as gpu_eu
+include once "std/gpu/intel/eu_v2.hydro" as gpu_eu2
+include once "std/gpu/nvidia/sass.hydro" as gpu_sass
+include once "std/gpu/nvidia/sass64.hydro" as gpu_sass64
+include once "std/gpu/cpu/a64_neon.hydro" as gpu_cpu_neon
+include once "std/gpu/cpu/x64_sse2.hydro" as gpu_cpu_sse2
+include once "std/gpu/cpu/x64_avx2.hydro" as gpu_cpu_avx2
 emit shir.text
 emit gpu_ir3.text
 emit gpu_ir3_2.text

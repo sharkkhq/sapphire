@@ -1,7 +1,7 @@
 // tools/defogger/commands/abi.asm — abi profile and args decoding commands
 // Regions: rodata, text
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/api/types.asm" as kapi
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/cli_parse.asm" as clip

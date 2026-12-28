@@ -20,9 +20,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import Guarantee (all 6 ABIs, all 3 modules) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/jit/codebuf.asm" as cb
-import "std/jit/x64.asm" as x64
-import "std/jit/a64.asm" as a64
+import "std/jit/codebuf.hydro" as cb
+import "std/jit/x64.hydro" as x64
+import "std/jit/a64.hydro" as a64
 EOF
 for tgt in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$KY" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
@@ -35,7 +35,7 @@ done
 echo "PASS: 0-byte import verified on all 6 ABIs."
 
 echo "=== 2. Standalone Check (--check-unemitted --std-pin --pin-safe --lint --fmt, all 6 ABIs) ==="
-for mod in std/jit/codebuf.asm std/jit/x64.asm std/jit/a64.asm; do
+for mod in std/jit/codebuf.hydro std/jit/x64.hydro std/jit/a64.hydro; do
 	out=$("$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$mod" 2>&1)
 	for tgt in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 		summary=$(printf '%s\n' "$out" | awk -v t="# target: $tgt" '
@@ -57,11 +57,11 @@ cat > "$TMP/test_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/os/vm.asm" as osvm
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/alloc/jit_slab.asm" as jslab
-import "std/jit/codebuf.asm" as cb
-import "std/jit/x64.asm" as x64
-import "std/jit/a64.asm" as a64
+import "std/jit/codebuf.hydro" as cb
+import "std/jit/x64.hydro" as x64
+import "std/jit/a64.hydro" as a64
 
 VADDR = 0x400000
 org VADDR

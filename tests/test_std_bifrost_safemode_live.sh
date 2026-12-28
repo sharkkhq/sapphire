@@ -20,8 +20,8 @@ import "std/os/time.asm" as ostime
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/scene.asm" as three
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/bifrost/scene.hydro" as three
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 
 export struct SafeShaders
 	xor_cs: bt.Program
@@ -293,17 +293,17 @@ EOF
 
 cat > "$TMP/safemode_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
 import "std/os/time.asm" as ostime
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/scene.asm" as three
-import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/scene.hydro" as three
+import "std/bifrost/shaders.hydro" as sh
 import "$TMP/safemode_rt.asm" as sr
 
 org 0x400000

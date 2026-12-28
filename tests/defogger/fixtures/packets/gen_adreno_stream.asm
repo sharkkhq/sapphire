@@ -1,6 +1,6 @@
 // tests/defogger/fixtures/packets/gen_adreno_stream.asm
 // Offline Adreno A7xx PM4 golden command stream generator (AArch64 Sapphire ELF, run under qemu-aarch64).
-// Calls Sapphire's own std/gpu/adreno/pm4.asm emitters into a memory buffer and writes raw bytes to stdout.
+// Calls Sapphire's own std/gpu/adreno/pm4.hydro emitters into a memory buffer and writes raw bytes to stdout.
 // Zero GPU/device access.
 
 org 0x400000
@@ -9,7 +9,7 @@ import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_cs_regs.asm" as cs
-import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/pm4.hydro" as pm4
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)

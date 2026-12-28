@@ -21,14 +21,14 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_mip_live.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 cat > "$TMP/mip_rt.hydro" <<'EOF'
-import "std/mem.asm" as smem
-import "std/image/tex.asm" as tex
+import "std/mem.hydro" as smem
+import "std/image/tex.hydro" as tex
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/scene.asm" as sc
-import "std/bifrost/ergo_assets.asm" as ast
-import "std/bifrost/ergo_pack_tex.asm" as epack
+import "std/bifrost/scene.hydro" as sc
+import "std/bifrost/ergo_assets.hydro" as ast
+import "std/bifrost/ergo_pack_tex.hydro" as epack
 
 export struct MipShaders
 	vs: bt.Program
@@ -682,10 +682,10 @@ EOF
 
 cat > "$TMP/mip_amd_main.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/proc.asm" as osproc
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
@@ -1039,11 +1039,11 @@ run_gpu_target() {
 
 cat > "$TMP/mip_cpu_main.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/proc.asm" as osproc
-import "std/fmt.asm" as fmt
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/fmt.hydro" as fmt
+import "std/gpu/cpu/abi.hydro" as cabi
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa

@@ -16,7 +16,7 @@ trap 'rm -rf "$tmp"' EXIT
 check() {
 	"$sap" check --contracts --target "$1" --check-unemitted --std-pin --pin-safe --lint --fmt "$2" >/dev/null
 }
-check sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 std/gpu/amd/vcn.asm
+check sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 std/gpu/amd/vcn.hydro
 check sysv_x64,aapcs64 std/gpu/drm/amdgpu_rt.asm
 check sysv_x64,aapcs64 std/gpu/backend/amd_drm.asm
 
@@ -24,10 +24,10 @@ cat > "$tmp/probe.hydro" <<'HYDRO'
 module_version 1, 0, 0
 import "std/abi/drm.asm" as drm
 import "std/gpu/types.asm" as gt
-import "std/gpu/amd/vcn.asm" as vcn
+import "std/gpu/amd/vcn.hydro" as vcn
 import "std/gpu/backend/amd_drm.asm" as gpu
 import "std/os/time.asm" as clock
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 struct Report
 	device: u32
@@ -152,14 +152,14 @@ HYDRO
 "${HYDRO:-./hydro}" compile -t portable --reproducible "$tmp/probe.hydro" -o "$tmp/probe.asm"
 cat > "$tmp/host.asm" <<'ASM'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/os/proc.asm" as proc
 import "std/os/io.asm" as io
 import "std/os/time.asm" as clock
 org 0x400000
 before_import:
-import "std/gpu/amd/vcn.asm" as vcn
+import "std/gpu/amd/vcn.hydro" as vcn
 after_import:
 assert after_import - before_import == 0
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu

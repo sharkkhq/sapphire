@@ -4,8 +4,8 @@
 
 module_version 1, 0, 0
 
-import "std/ir/semir.asm" as semir
-import "defogger/wb/buf.asm" as wb
+import "std/ir/semir.hydro" as semir
+import "defogger/wb/buf.hydro" as wb
 
 // Binary container format IDs
 export const FMT_RAW:     u32 = 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_unicode_xkb.sh — Dual-Arch (aapcs64 + sysv_x64) std/unicode.asm & std/os/xkb.asm Suite
+# tests/test_std_unicode_xkb.sh — Dual-Arch (aapcs64 + sysv_x64) std/unicode.hydro & std/os/xkb.hydro Suite
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
@@ -12,8 +12,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/unicode.asm" as uni
-import "std/os/xkb.asm" as xkb
+import "std/unicode.hydro" as uni
+import "std/os/xkb.hydro" as xkb
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -25,7 +25,7 @@ for target in aapcs64 sysv_x64; do
     fi
 done
 
-for f in "$ROOT/std/unicode.asm" "$ROOT/std/os/xkb.asm"; do
+for f in "$ROOT/std/unicode.hydro" "$ROOT/std/os/xkb.hydro"; do
     stripped="$(sed 's://.*::' "$f")"
     if printf '%s\n' "$stripped" | grep -qE '^\s*(import|include)\b'; then
         echo "FAIL: $f must have 0 import/include directives (Layer 1 freestanding)"
@@ -44,8 +44,8 @@ echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; both modules are La
 
 echo "=== 2. Dual-Arch Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/unicode.asm" as uni
-import "std/os/xkb.asm" as xkb
+import "std/unicode.hydro" as uni
+import "std/os/xkb.hydro" as xkb
 
 org 0x400000
 
@@ -73,8 +73,8 @@ echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Runtime Fixture ==="
 cat > "$TMP/test_unicode_xkb.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/unicode.asm" as uni
-import "std/os/xkb.asm" as xkb
+import "std/unicode.hydro" as uni
+import "std/os/xkb.hydro" as xkb
 
 org 0x400000
 
@@ -347,7 +347,7 @@ _start:
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2
 
         // ====================================================================
-        // PART 1: std/unicode.asm
+        // PART 1: std/unicode.hydro
         // ====================================================================
 
         // 1.1: NULL safety
@@ -1263,7 +1263,7 @@ _start:
         invoke check_bytes_eq
 
         // ====================================================================
-        // PART 2: std/os/xkb.asm
+        // PART 2: std/os/xkb.hydro
         // ====================================================================
 
         // 2.1: Error paths (NULL/empty keymap, invalid km, evdev >= 256)

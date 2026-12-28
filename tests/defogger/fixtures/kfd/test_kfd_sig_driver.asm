@@ -10,10 +10,10 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
-import "std/crypto/sha256.asm" as sha
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
+import "std/crypto/sha256.hydro" as sha
 import "tools/defogger/platform/linux/sys.asm" as psys
 import "tools/defogger/platform/linux/io.asm" as io
 import "tools/defogger/target/kfd/abi.asm" as kabi

@@ -1,7 +1,7 @@
 """Signed distance, multi-channel and true-distance fields for polygon outlines.
 
 The layout and value conventions follow the MTSDF evaluator in
-``std/font/glyf.asm``: row-major pixels sampled at pixel centres, one 8-bit
+``std/font/glyf.hydro``: row-major pixels sampled at pixel centres, one 8-bit
 channel per field channel (1 for ``sdf``, 3 for ``msdf``, 4 for ``mtsdf`` with
 the true Euclidean distance in the alpha channel).  A field value of 128 is the
 outline itself, values above 128 are inside the shape and values below 128 are

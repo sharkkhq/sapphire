@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-host GPU lowering identity test for WP4 (std/gpu/shader_ir.asm + std/gpu/adreno/ir3.asm).
+# Cross-host GPU lowering identity test for WP4 (std/gpu/shader_ir.hydro + std/gpu/adreno/ir3.hydro).
 # Runs the exact same C test suite exercising all shader_ir builders and ir3_lower_shader_ir(_prov)
 # across 6 real shader workloads + edge/error cases on:
 #   1. Native x86-64 (--abi sysv_x64, portable)
@@ -24,8 +24,8 @@ echo "=== WP4 Cross-Host GPU Lowering Identity (shader_ir + adreno/ir3) ==="
 
 # 1. Verify strict contracts PROVEN on both ABIs (selfhost + C17 seed parity)
 cat > "$TMP/wp4_contracts.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/ir3.asm" as ir3
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/ir3.hydro" as ir3
 org 0x400000
 emit shir.text
 emit ir3.text
@@ -48,8 +48,8 @@ done
 
 # 2. Portable wrapper exporting all shader_ir builders + ir3_lower_shader_ir(_prov)
 cat > "$TMP/wp4_wrap_port.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/ir3.asm" as ir3
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/ir3.hydro" as ir3
 export k_shir_init_desc
 export k_shir_emit
 export k_shir_mov_imm

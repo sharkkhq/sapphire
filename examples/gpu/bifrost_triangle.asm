@@ -9,7 +9,7 @@
 //   ./sapphire build --target sysv_x64 examples/gpu/bifrost_triangle.asm -o /tmp/opencode/bf_tri && chmod +x /tmp/opencode/bf_tri && /tmp/opencode/bf_tri
 
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/wayland.asm" as wl
 import "std/os/x11.asm" as x11c

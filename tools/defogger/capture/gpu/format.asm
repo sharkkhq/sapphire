@@ -1,12 +1,12 @@
 // tools/defogger/capture/gpu/format.asm — Layer 1: Pure freestanding formatters for gpu submits/ib/timeline/bo
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
-// Dependencies: std/fmt.asm, tools/defogger/target/linux/drm_abi.asm, tools/defogger/decode/pm4.asm, tools/defogger/capture/gpu/state.asm.
+// Dependencies: std/fmt.hydro, tools/defogger/target/linux/drm_abi.asm, tools/defogger/decode/pm4.asm, tools/defogger/capture/gpu/state.asm.
 
 if_arch x86
     bits 64
 end
 
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/abi/drm.asm" as drm
 import "defogger/target/linux/drm_abi.asm" as dabi
 import "defogger/decode/pm4.asm" as pm4

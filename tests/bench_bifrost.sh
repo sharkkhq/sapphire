@@ -33,7 +33,7 @@ import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/drivers/amd.asm" as drv
 import "std/bifrost/drivers/shader_lower.asm" as shl
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/scene.hydro" as three
 
 export struct BenchShaders
 	xor_cs:   bt.Program
@@ -1022,19 +1022,19 @@ EOF
 
 cat > "$TMP/bench_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
 import "std/os/time.asm" as ostime
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/drivers/shader_lower.asm" as shl
-import "std/bifrost/scene.asm" as three
-import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/scene.hydro" as three
+import "std/bifrost/shaders.hydro" as sh
 import "$TMP/bench_core.asm" as bc
 
 org 0x400000

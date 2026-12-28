@@ -11,7 +11,7 @@ if_arch x86
     bits 64
 end
 
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "std/os/linux.asm" as linux
 import "std/abi/linux.asm" as sys
 import "defogger/platform/linux/io.asm" as io

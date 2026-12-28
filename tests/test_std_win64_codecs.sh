@@ -10,36 +10,36 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Direct Multi-ABI --contracts --lint --fmt --pin-safe Checks ==="
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 \
-	--no-simd --contracts --lint --fmt --pin-safe std/enc/bitstream.asm
+	--no-simd --contracts --lint --fmt --pin-safe std/enc/bitstream.hydro
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 \
-	--contracts --lint --fmt --pin-safe std/parse.asm
+	--contracts --lint --fmt --pin-safe std/parse.hydro
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 \
-	--check-unemitted --contracts --lint --fmt --pin-safe std/enc/codec.asm
+	--check-unemitted --contracts --lint --fmt --pin-safe std/enc/codec.hydro
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_a64 \
-	--contracts --lint --fmt --pin-safe std/compress/gzip.asm
+	--contracts --lint --fmt --pin-safe std/compress/gzip.hydro
 "$SAPPHIRE" check --target win64_x64 -H alias-clobber \
-	--contracts --lint --fmt --pin-safe std/compress/gzip.asm
+	--contracts --lint --fmt --pin-safe std/compress/gzip.hydro
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_a64 \
-	--contracts --lint --fmt --pin-safe std/enc/huffman.asm
+	--contracts --lint --fmt --pin-safe std/enc/huffman.hydro
 "$SAPPHIRE" check --target win64_x64 -H alias-clobber \
-	--contracts --lint --fmt --pin-safe std/enc/huffman.asm
+	--contracts --lint --fmt --pin-safe std/enc/huffman.hydro
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 \
-	--contracts --lint --fmt --pin-safe std/compress/bzip2.asm
+	--contracts --lint --fmt --pin-safe std/compress/bzip2.hydro
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 \
-	--contracts --lint --fmt --pin-safe std/audio/vorbis.asm
+	--contracts --lint --fmt --pin-safe std/audio/vorbis.hydro
 echo "PASS: Direct multi-ABI lint/fmt/pin-safe checks passed."
 
 echo "=== 2. Emitted Pin-Safe Contract Proofs Across All 6 ABIs ==="
 cat > "$TMP/check_6abi.asm" <<'EOF'
-import "std/enc/bitstream.asm" as bs
-import "std/enc/codec.asm" as codec
-import "std/enc/huffman.asm" as huff
-import "std/compress/zstd.asm" as zstd
-import "std/compress/deflate.asm" as deflate
-import "std/hash/crc32.asm" as crc32
-import "std/compress/gzip.asm" as gzip
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/codec.hydro" as codec
+import "std/enc/huffman.hydro" as huff
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/deflate.hydro" as deflate
+import "std/hash/crc32.hydro" as crc32
+import "std/compress/gzip.hydro" as gzip
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 pin rt @ sysv_x64:r15, darwin_x64:r15, win64_x64:r15, aapcs64:x28, darwin_a64:x28, win64_a64:x28
 org 0x400000
 emit bs.text
@@ -80,15 +80,15 @@ echo "PASS: bitstream + huffman + zstd + deflate + gzip + parse + json PROVEN (0
 
 echo "=== 3. Native sysv_x64 -> win64_x64 Machine-Code Trampoline Execution ==="
 cat > "$TMP/win64_blob.asm" <<'EOF'
-import "std/enc/bitstream.asm" as bs
-import "std/enc/codec.asm" as codec
-import "std/enc/huffman.asm" as huff
-import "std/compress/zstd.asm" as zstd
-import "std/compress/deflate.asm" as deflate
-import "std/hash/crc32.asm" as crc32
-import "std/compress/gzip.asm" as gzip
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/codec.hydro" as codec
+import "std/enc/huffman.hydro" as huff
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/deflate.hydro" as deflate
+import "std/hash/crc32.hydro" as crc32
+import "std/compress/gzip.hydro" as gzip
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 
 org 0x0
 
@@ -544,7 +544,7 @@ int main(int argc, char **argv) {
                (long long)cr.rax);
     }
 
-    // ---- 7. std/enc/codec.asm (hex, base64, utf8 — win64_x64 4-arg ABI + callee-saved preservation) ----
+    // ---- 7. std/enc/codec.hydro (hex, base64, utf8 — win64_x64 4-arg ABI + callee-saved preservation) ----
     {
         const uint8_t raw[] = {0xde, 0xad, 0xbe, 0xef, 0x01};
         char hex[32], b64[32];
@@ -585,9 +585,9 @@ echo "=== 4. Gzip Caller-Owned Scratch Descriptor Overload Round-Trip (sysv_x64 
 cat > "$TMP/test_gzip_scratch.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/compress/deflate.asm" as deflate
-import "std/hash/crc32.asm" as crc32
-import "std/compress/gzip.asm" as gzip
+import "std/compress/deflate.hydro" as deflate
+import "std/hash/crc32.hydro" as crc32
+import "std/compress/gzip.hydro" as gzip
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_bss_base + 49152)

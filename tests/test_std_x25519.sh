@@ -10,8 +10,8 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/x25519.asm" as x25519
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/x25519.hydro" as x25519
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -25,7 +25,7 @@ for tgt in aapcs64 sysv_x64; do
 done
 
 # Layer 1 freestanding check: zero OS imports, zero svc/syscall instructions
-for f in std/crypto/fe25519.asm std/crypto/x25519.asm; do
+for f in std/crypto/fe25519.hydro std/crypto/x25519.hydro; do
     if sed 's://.*::' "$f" | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
         echo "FAIL: $f contains OS dependency or syscall/svc"
         exit 1
@@ -35,8 +35,8 @@ echo "PASS: Layer 1 freestanding check (0 OS imports, 0 svc/syscall)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/x25519.asm" as x25519
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/x25519.hydro" as x25519
 emit fe.text
 emit x25519.text
 EOF
@@ -63,8 +63,8 @@ echo "=== 3. Freestanding W^X ELF64 Runtime Verification (RFC 7748 + GF(2^255-19
 cat > "$TMP/test_x25519_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/x25519.asm" as x25519
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/x25519.hydro" as x25519
 
 
 org 0x400000

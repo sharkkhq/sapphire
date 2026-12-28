@@ -1,9 +1,9 @@
 // tools/defogger/capture/gpuperf/commands.asm — Layer 2: CLI command table & dispatcher
 // for `gpu perf stat|record|report|export` (registered into kdb CLI).
-// Dependencies: std/str.asm, tools/defogger/platform/linux/io.asm, trace/writer.asm,
+// Dependencies: std/str.hydro, tools/defogger/platform/linux/io.asm, trace/writer.asm,
 //               trace/linux_io.asm, core/effects.asm, gpuperf/{abi,pm4_emit,ktr_emit,live,report}.asm
 
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "defogger/platform/linux/io.asm" as io
 import "defogger/trace/format.asm" as kfmt
 import "defogger/trace/writer.asm" as wr

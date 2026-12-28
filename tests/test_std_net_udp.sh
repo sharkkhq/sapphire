@@ -10,7 +10,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import Check (sysv_x64, aapcs64, darwin_a64, darwin_x64, win64_x64, win64_a64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/net/udp.asm" as udp
+import "std/net/udp.hydro" as udp
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
@@ -24,18 +24,18 @@ done
 echo "PASS: 0-byte import across all 6 ABIs."
 
 echo "=== 2. Strict Contract, Pin-Safe, Fmt Gate (sysv_x64, aapcs64) ==="
-check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/net/udp.asm)
+check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/net/udp.hydro)
 echo "$check_out"
 if [ "$(printf '%s\n' "$check_out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
-	echo "FAIL: std/net/udp.asm failed strict contract/pin-safe/fmt check"
+	echo "FAIL: std/net/udp.hydro failed strict contract/pin-safe/fmt check"
 	exit 1
 fi
-echo "PASS: std/net/udp.asm contracts + pin-safe + fmt PROVEN (0 findings on sysv_x64 & aapcs64)."
+echo "PASS: std/net/udp.hydro contracts + pin-safe + fmt PROVEN (0 findings on sysv_x64 & aapcs64)."
 
 echo "=== 3. Dual-Arch Runtime Suite (sysv_x64 + aapcs64 QEMU) ==="
 cat > "$TMP/udp_test.hydro" <<'EOF'
-import "std/net/udp.asm" as udp
-import "std/mem.asm" as mem
+import "std/net/udp.hydro" as udp
+import "std/mem.hydro" as mem
 
 region text
 
@@ -740,10 +740,10 @@ EOF
 
 cat > "$TMP/harness.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/net.asm" as net
 import "std/os/poll.asm" as poll
-import "std/net/udp.asm" as udp
+import "std/net/udp.hydro" as udp
 import "$TMP/udp_test.asm" as t
 
 org host.ORG_BASE

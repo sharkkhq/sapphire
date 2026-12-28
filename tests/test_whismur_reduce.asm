@@ -1,8 +1,8 @@
-// tests/test_whismur_reduce.asm — Dual-arch runtime verification for std/audio/whismur_reduce.asm
+// tests/test_whismur_reduce.asm — Dual-arch runtime verification for std/audio/whismur_reduce.hydro
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/audio/whismur_types.asm" as wt
-import "std/audio/whismur_reduce.asm" as wr
+import "std/audio/whismur_reduce.hydro" as wr
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

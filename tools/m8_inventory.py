@@ -1037,11 +1037,34 @@ def print_summary(inv: dict) -> None:
         )
 
 
+def check_sources() -> int:
+    paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+    build_import = re.compile(
+        r'^\s*(?:import|include(?:\s+once)?|export\s+from)\s+"((?:[^"\n]*/)?build/[^"\n]+\.asm)"', re.M
+    )
+    errors = 0
+    for path in paths:
+        if not path.endswith((".asm", ".hydro", ".inc", ".sh", ".py")):
+            continue
+        text = (ROOT / path).read_text(encoding="utf-8")
+        if path.endswith(".asm") and RE_HYDRO_GEN.match(text):
+            print(f"{path}: generated Hydro assembly must not be tracked", file=sys.stderr)
+            errors += 1
+        for match in build_import.finditer(text):
+            line = text.count("\n", 0, match.start(1)) + 1
+            print(f"{path}:{line}: import canonical source instead of {match[1]}", file=sys.stderr)
+            errors += 1
+    return int(errors != 0)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Milestone 8 Phase 1 Provenance Inventory")
+    ap = argparse.ArgumentParser(description="Hydro source provenance inventory")
+    ap.add_argument("--check", action="store_true", help="Reject tracked Hydro outputs and build-directory assembly imports")
     ap.add_argument("--write", action="store_true", help="Write docs/milestone8-inventory.{json,md}")
     ap.add_argument("--summary", action="store_true", help="Print concise summary")
     args = ap.parse_args()
+    if args.check:
+        return check_sources()
 
     inv = build_inventory()
 

@@ -154,15 +154,15 @@ PYEOF
 
 cat > "$TMP/test_raster.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/cpu/abi.hydro" as cabi
 
 if_gpu cpu_x64_avx2
 	AOT_ISA_ID = cabi.CPU_ISA_AVX2

@@ -1,9 +1,9 @@
 // tools/defogger/commands/native.asm — Native ptrace command engine (exec_native_cmd) and native-only command trampolines
 // Regions: rodata, text
 
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "defogger/api/types.asm" as kapi
 import "defogger/arch/x86/types.asm" as t
 import "defogger/provenance/sidecar.asm" as sidecar

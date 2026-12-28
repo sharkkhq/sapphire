@@ -43,8 +43,8 @@ echo "=== 3. Emitted Pin-Safe Contract Proofs Across All 6 ABIs ==="
 cat > "$TMP/pin_linux.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/os/linux.asm" as linux
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/net.asm" as net
 org 0x400000
 emit linux.text
@@ -59,8 +59,8 @@ grep -E '^# (target:|check summary:)' "$TMP/pin_linux.out"
 
 cat > "$TMP/pin_darwin.asm" <<'EOF'
 pin rt @ darwin_a64:x28, darwin_x64:r15
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/net.asm" as net
 org 0x100000000
 emit http.text
@@ -148,8 +148,8 @@ cat > "$TMP/net_ext_live.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/net.asm" as net
 import "std/os/poll.asm" as poll
 import "std/os/proc.asm" as proc

@@ -1,15 +1,15 @@
 // tools/defogger/core/pe.asm — First-class PE32/PE32+ module loader, export/import model,
 // /proc/<pid>/maps discovery, MSVC demangling, and module symbol expression resolver.
-// Dependencies: std/abi/linux.asm, std/os/linux.asm, std/os/linux_fs.asm, std/mem.asm,
-//               std/str.asm, std/fmt.asm, defogger/platform/linux/io.asm, defogger/core/cli_parse.asm
+// Dependencies: std/abi/linux.asm, std/os/linux.asm, std/os/linux_fs.asm, std/mem.hydro,
+//               std/str.hydro, std/fmt.hydro, defogger/platform/linux/io.asm, defogger/core/cli_parse.asm
 // Regions: bss, rodata, text
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as lfs
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/cli_parse.asm" as clip
 

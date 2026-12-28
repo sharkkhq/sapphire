@@ -2,12 +2,12 @@
 // inspected owns no profiler memory. Addresses and stack words are 32-bit.
 module_version 1, 0, 0
 import "defogger/target/windows/process.asm" as proc
-import "defogger/target/windows/maps.asm" as maps
-import "defogger/wb/buf.asm" as wb
+import "defogger/target/windows/maps.hydro" as maps
+import "defogger/wb/buf.hydro" as wb
 import "std/abi/pe64.asm" as pe
 import "std/abi/win32.asm" as win
 import "std/os/vm.asm" as vm
-import "std/ds/hashmap.asm" as hm
+import "std/ds/hashmap.hydro" as hm
 
 export const VM_ALLOC: u32 = 1
 export const VM_FREE: u32 = 2

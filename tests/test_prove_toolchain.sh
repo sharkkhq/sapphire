@@ -27,18 +27,18 @@ MATH_OPS_OPS="shl_mask64,shr_mask64,sar_mask64,shl_mask32,shr_mask32,sar_mask32,
 MATH_OPS_DIV="divrem_u64,div_u64_checked,mod_u64_checked,div_s64_checked,mod_s64_checked,floor_div_s64,floor_mod_s64"
 MATH_OPS_ALL="$MATH_OPS_DIV,$MATH_OPS_OPS"
 
-start math_prove "$KY" prove --check-unemitted --target sysv_x64,aapcs64 "$ROOT/std/math/math.asm"
-start math_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 "$ROOT/std/math/math.asm"
-start math_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 "$ROOT/std/math/math.asm"
+start math_prove "$KY" prove --check-unemitted --target sysv_x64,aapcs64 "$ROOT/std/math/math.hydro"
+start math_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 "$ROOT/std/math/math.hydro"
+start math_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 "$ROOT/std/math/math.hydro"
 
-start ops_prove "$KY" prove --check-unemitted --target sysv_x64,aapcs64 --only "$MATH_OPS_OPS" "$ROOT/std/math/ops.asm"
-start ops_arith "$KY" prove --check-unemitted --check-arith --target sysv_x64,aapcs64 --only "$MATH_OPS_DIV" "$ROOT/std/math/ops.asm"
-start ops_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$MATH_OPS_OPS" "$ROOT/std/math/ops.asm"
-start ops_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$MATH_OPS_ALL" "$ROOT/std/math/ops.asm"
+start ops_prove "$KY" prove --check-unemitted --target sysv_x64,aapcs64 --only "$MATH_OPS_OPS" "$ROOT/std/math/ops.hydro"
+start ops_arith "$KY" prove --check-unemitted --check-arith --target sysv_x64,aapcs64 --only "$MATH_OPS_DIV" "$ROOT/std/math/ops.hydro"
+start ops_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$MATH_OPS_OPS" "$ROOT/std/math/ops.hydro"
+start ops_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$MATH_OPS_ALL" "$ROOT/std/math/ops.hydro"
 
-start f64_prove "$KY" prove --check-unemitted --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.asm"
-start f64_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.asm"
-start f64_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.asm"
+start f64_prove "$KY" prove --check-unemitted --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.hydro"
+start f64_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.hydro"
+start f64_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.hydro"
 
 # ---- Part 2: src/sys_common.asm ----
 SYS_COMMON_FNS="tolower_char,is_ident_start,is_ident_char,i128_fits_signed,i128_fits_unsigned,i128_fits_data_width,i128_cmp,semver_caret_matches,solver_proc_init"
@@ -87,18 +87,18 @@ expect_summary() {
 expect_summary math_prove '# prove summary: 9 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary math_equiv '# equiv summary: 9 proven, 0 violated, 0 unproven, 0 trusted'
 expect_summary math_opt   '# opt-equiv summary: 18 proven, 0 violated, 0 unproven, 0 trusted'
-echo "PASS: std/math/math.asm — 9/9 requires/ensures proven, 9 equiv, 18 opt-equiv safe"
+echo "PASS: std/math/math.hydro — 9/9 requires/ensures proven, 9 equiv, 18 opt-equiv safe"
 
 expect_summary ops_prove '# prove summary: 12 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary ops_arith '# prove summary: 7 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary ops_equiv '# equiv summary: 12 proven, 0 violated, 0 unproven, 0 trusted'
 expect_summary ops_opt   '# opt-equiv summary: 38 proven, 0 violated, 0 unproven, 0 trusted'
-echo "PASS: std/math/ops.asm — 12/12 op ensures proven, 7/7 div/mod --check-arith zero #DE traps, 12 equiv, 38 opt-equiv safe"
+echo "PASS: std/math/ops.hydro — 12/12 op ensures proven, 7/7 div/mod --check-arith zero #DE traps, 12 equiv, 38 opt-equiv safe"
 
 expect_summary f64_prove '# prove summary: 4 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary f64_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven, 0 trusted'
 expect_summary f64_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven, 0 trusted'
-echo "PASS: std/math/f64_bits.asm — 4/4 bit routines proven, 4 equiv, 8 opt-equiv safe"
+echo "PASS: std/math/f64_bits.hydro — 4/4 bit routines proven, 4 equiv, 8 opt-equiv safe"
 
 expect_summary sys_prove '# prove summary: 9 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary sys_equiv '# equiv summary: 9 proven, 0 violated, 0 unproven, 0 trusted'

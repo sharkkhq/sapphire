@@ -3,35 +3,35 @@
 // plus runtime BLAKE3 init_keyed / init_derive_key against official BLAKE3 vectors.
 
 import "std/types.asm" as stypes
-import "std/mem.asm" as smem0
-import "std/alloc/arena.asm" as sarena
-import "std/str.asm" as sstr
-import "std/fmt.asm" as sfmt
-import "std/fmt_float.asm" as sfmtf
-import "std/algo.asm" as salgo
-import "std/math/math.asm" as smath
+import "std/mem.hydro" as smem0
+import "std/alloc/arena.hydro" as sarena
+import "std/str.hydro" as sstr
+import "std/fmt.hydro" as sfmt
+import "std/fmt_float.hydro" as sfmtf
+import "std/algo.hydro" as salgo
+import "std/math/math.hydro" as smath
 
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/sha256.asm" as sha256
-import "std/crypto/blake2b.asm" as blake2b
-import "std/crypto/argon2.asm" as argon2
-import "std/crypto/chacha20_poly1305.asm" as chacha
-import "std/crypto/aes_gcm.asm" as aesgcm
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/ed25519.asm" as ed25519
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/sha256.hydro" as sha256
+import "std/crypto/blake2b.hydro" as blake2b
+import "std/crypto/argon2.hydro" as argon2
+import "std/crypto/chacha20_poly1305.hydro" as chacha
+import "std/crypto/aes_gcm.hydro" as aesgcm
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/ed25519.hydro" as ed25519
 
-import "std/net/http.asm" as shttp
-import "std/net/http_chunked.asm" as schunk
-import "std/net/url.asm" as surl
-import "std/net/ws.asm" as sws
-import "std/net/dns.asm" as sdns
+import "std/net/http.hydro" as shttp
+import "std/net/http_chunked.hydro" as schunk
+import "std/net/url.hydro" as surl
+import "std/net/ws.hydro" as sws
+import "std/net/dns.hydro" as sdns
 
 import "std/arch/cpu.asm" as scpu
-import "std/mem_simd.asm" as smem
-import "std/math/vec_f16.asm" as sf16
-import "std/math/vec_f32.asm" as sf32
-import "std/math/vec_f64.asm" as sf64
-import "std/math/gemm.asm" as sgemm
+import "std/mem_simd.hydro" as smem
+import "std/math/vec_f16.hydro" as sf16
+import "std/math/vec_f32.hydro" as sf32
+import "std/math/vec_f64.hydro" as sf64
+import "std/math/gemm.hydro" as sgemm
 
 region text
 	function _eq32(a: *const u8, b: *const u8): bool

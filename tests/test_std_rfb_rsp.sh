@@ -8,14 +8,14 @@ TMP="$(mktemp -d /tmp/opencode/test_std_rfb_rsp.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 6-ABI contract/lint/fmt/pin-safe & 0-byte import check (std/net/rfb & std/net/gdb_rsp) ==="
-for m in std/net/rfb.asm std/net/gdb_rsp.asm; do
+for m in std/net/rfb.hydro std/net/gdb_rsp.hydro; do
 	"$SAPPHIRE" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$m" >/dev/null
 done
 
 cat > "$TMP/zero.asm" <<'EOF'
-import "std/net/rfb.asm" as rfb
-import "std/net/gdb_rsp.asm" as gdbrsp
+import "std/net/rfb.hydro" as rfb
+import "std/net/gdb_rsp.hydro" as gdbrsp
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/zero.asm" -o "$TMP/zero_$tgt.bin"
@@ -30,9 +30,9 @@ echo "=== 2. Dual-arch runtime test: RFB 3.8 handshake/fb/input + GDB RSP framin
 cat > "$TMP/test_logic.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/net/rfb.asm" as rfb
-import "std/net/gdb_rsp.asm" as gdbrsp
+import "std/mem.hydro" as smem
+import "std/net/rfb.hydro" as rfb
+import "std/net/gdb_rsp.hydro" as gdbrsp
 
 region text
 	export function run_tests(): u64
@@ -182,9 +182,9 @@ EOF
 "$HYDRO" compile --reproducible "$TMP/test_logic.hydro" -o "$TMP/test_logic.asm"
 cat > "$TMP/test_exe.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/mem.asm" as smem
-import "std/net/rfb.asm" as rfb
-import "std/net/gdb_rsp.asm" as gdbrsp
+import "std/mem.hydro" as smem
+import "std/net/rfb.hydro" as rfb
+import "std/net/gdb_rsp.hydro" as gdbrsp
 import "$TMP/test_logic.asm" as logic
 
 org host.ORG_BASE

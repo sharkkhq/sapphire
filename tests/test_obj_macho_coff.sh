@@ -134,9 +134,9 @@ hidden_fn:
 end
 EOF
 
-# 2. Real std/enc/codec.asm C-ABI library
+# 2. Real std/enc/codec.hydro C-ABI library
 cat > "$TMPDIR/codec_lib.asm" <<'EOF'
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 
 export sap_hex_encode, function
 export sap_utf8_validate, function

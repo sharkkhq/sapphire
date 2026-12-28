@@ -19,9 +19,9 @@ HYDRO="${HYDRO:-./hydro}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_tcp6_peer.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-sapphire_hydro_parity "$HYDRO" "$SAPPHIRE" std/net/tcp6.hydro std/net/tcp6.asm "$TMP"
-sapphire_zero_import "$SAPPHIRE" std/net/tcp6.asm "$TMP"
-sapphire_six_abi_check "$SAPPHIRE" std/net/tcp6.asm --contracts --lint
+sapphire_hydro_parity "$HYDRO" "$SAPPHIRE" std/net/tcp6.hydro std/net/tcp6.hydro "$TMP"
+sapphire_zero_import "$SAPPHIRE" std/net/tcp6.hydro "$TMP"
+sapphire_six_abi_check "$SAPPHIRE" std/net/tcp6.hydro --contracts --lint
 
 echo "=== 1. Independent IPv6/TCP Wire Fixture Generation (Python stdlib) ==="
 python3 - "$TMP/vectors.hydro" <<'PY'
@@ -253,8 +253,8 @@ PY
 
 echo "=== 2. Hydro Driver ==="
 cat > "$TMP/driver.hydro" <<'HYDRO'
-import "std/net/tcp6.asm" as tcp6
-import "std/mem.asm" as mem
+import "std/net/tcp6.hydro" as tcp6
+import "std/mem.hydro" as mem
 import "vectors.asm" as vec
 
 region text
@@ -641,10 +641,10 @@ HYDRO
 cat > "$TMP/root.asm" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/net/checksum.asm" as sums
-import "std/mem.asm" as mem
-import "std/net/wire.asm" as wire
-import "std/net/tcp6.asm" as tcp6
+import "std/net/checksum.hydro" as sums
+import "std/mem.hydro" as mem
+import "std/net/wire.hydro" as wire
+import "std/net/tcp6.hydro" as tcp6
 import "$TMP/driver.asm" as driver
 import "$TMP/vectors.asm" as vec
 

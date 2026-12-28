@@ -35,7 +35,7 @@ export const VERIFY_NONE:               u32 = 0
 export const VERIFY_SKIP_HOSTNAME:      u32 = 1
 export const VERIFY_INSECURE_NO_VERIFY: u32 = 2
 
-const REC_BUF_CAP:       usize = 16640
+export const REC_BUF_CAP:       usize = 16640
 const MAX_PLAINTEXT_LEN: usize = 16384
 const ALPN_WIRE_CAP:     usize = 256
 const EINTR_NEG:         isize = -4

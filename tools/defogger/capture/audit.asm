@@ -1,13 +1,13 @@
 // tools/defogger/capture/audit.asm — Tier A single-step audit recorder -> KTR v1
 // Pure Sapphire x86-64 assembly. Consumes tools/defogger/{target/linux,arch/x86,trace}.
-// Dependencies: std/abi/linux.asm, std/mem.asm, tools/defogger/api/{types,event}.asm,
+// Dependencies: std/abi/linux.asm, std/mem.hydro, tools/defogger/api/{types,event}.asm,
 //               tools/defogger/target/linux/{abi/ptrace_x64,ptrace,memory,xstate}.asm,
 //               tools/defogger/platform/linux/sys.asm, tools/defogger/arch/x86/{types,decode}.asm,
 //               tools/defogger/trace/{format,writer,linux_io}.asm, tools/defogger/replay/schema.asm
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/api/types.asm" as kapi
 import "defogger/api/event.asm" as ev
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt

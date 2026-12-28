@@ -432,21 +432,21 @@ else
 // The default branch below embeds the exact pinned region contents without nested regions.
 if_const cli_defined(SAPPHIRE_UNOWN_IMPORTS)
 import "third_party/unown/unown/abi/types.asm" as abi
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as mem
-import "std/fmt.asm" as sfmt
-import "std/ds/hashmap.asm" as hm
-import "std/hash/fnv.asm" as fnv
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as sfmt
+import "std/ds/hashmap.hydro" as hm
+import "std/hash/fnv.hydro" as fnv
 import "std/atomic.asm" as atom
-import "third_party/unown/unown/core/hash.asm" as hsh
-import "third_party/unown/unown/core/bignum.asm" as bn
-import "third_party/unown/unown/core/ast.asm" as ast
-import "third_party/unown/unown/sat/cdcl.asm" as sat
-import "third_party/unown/unown/proof/drat.asm" as drat
-import "third_party/unown/unown/proof/fp_eval.asm" as fpe
-import "third_party/unown/unown/proof/model_check.asm" as mchk
-import "third_party/unown/unown/theory/bv_blast.asm" as bvb
-import "third_party/unown/unown/theory/array.asm" as tarr
+import "third_party/unown/unown/core/hash.hydro" as hsh
+import "third_party/unown/unown/core/bignum.hydro" as bn
+import "third_party/unown/unown/core/ast.hydro" as ast
+import "third_party/unown/unown/sat/cdcl.hydro" as sat
+import "third_party/unown/unown/proof/drat.hydro" as drat
+import "third_party/unown/unown/proof/fp_eval.hydro" as fpe
+import "third_party/unown/unown/proof/model_check.hydro" as mchk
+import "third_party/unown/unown/theory/bv_blast.hydro" as bvb
+import "third_party/unown/unown/theory/array.hydro" as tarr
 end
 // Pinned third_party/unown/unown/abi/types.asm (region contents; nested imports/regions are forbidden in EXE1 includes).
 // unown/abi/types.asm — Layer 0: Unown Core Constants, Enums & Wire Structs

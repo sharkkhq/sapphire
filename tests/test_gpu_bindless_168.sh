@@ -10,12 +10,12 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 6-ABI Pin-Safe Contract Proofs (ShaderIr2 + 5 Bindless Backends) ==="
 cat > "$TMP/chk_v2.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/spirv_v2.asm" as spv2
-import "std/gpu/apple/msl_v2.asm" as msl2
-import "std/gpu/amd/rdna_v2.asm" as rdna2
-import "std/gpu/adreno/ir3_v2.asm" as ir3_2
-import "std/gpu/intel/eu_v2.asm" as eu2
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/spirv_v2.hydro" as spv2
+import "std/gpu/apple/msl_v2.hydro" as msl2
+import "std/gpu/amd/rdna_v2.hydro" as rdna2
+import "std/gpu/adreno/ir3_v2.hydro" as ir3_2
+import "std/gpu/intel/eu_v2.hydro" as eu2
 
 pin rt @ sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28, win64_a64:x28, darwin_a64:x28
 emit shir.text
@@ -37,12 +37,12 @@ cat > "$TMP/rt_v2.asm" << 'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/spirv_v2.asm" as spv2
-import "std/gpu/apple/msl_v2.asm" as msl2
-import "std/gpu/amd/rdna_v2.asm" as rdna2
-import "std/gpu/adreno/ir3_v2.asm" as ir3_2
-import "std/gpu/intel/eu_v2.asm" as eu2
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/spirv_v2.hydro" as spv2
+import "std/gpu/apple/msl_v2.hydro" as msl2
+import "std/gpu/amd/rdna_v2.hydro" as rdna2
+import "std/gpu/adreno/ir3_v2.hydro" as ir3_2
+import "std/gpu/intel/eu_v2.hydro" as eu2
 
 org 0x400000
 emit elf.wx_data(entry=_start, text_end=text_end, data_end=file_end, mem_end=file_end)

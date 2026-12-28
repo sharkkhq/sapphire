@@ -11,22 +11,22 @@ TMP="$(mktemp -d /tmp/opencode/test_legacy_ciphers_a.XXXXXX 2>/dev/null || mktem
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/legacy/des.asm
-	std/crypto/legacy/rc4.asm
-	std/crypto/legacy/rc2.asm
-	std/crypto/legacy/rc5.asm
-	std/crypto/legacy/rc6.asm
-	std/crypto/legacy/blowfish.asm
+	std/crypto/legacy/des.hydro
+	std/crypto/legacy/rc4.hydro
+	std/crypto/legacy/rc2.hydro
+	std/crypto/legacy/rc5.hydro
+	std/crypto/legacy/rc6.hydro
+	std/crypto/legacy/blowfish.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import, Warning Banner & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/legacy/des.asm" as des
-import "std/crypto/legacy/rc4.asm" as rc4
-import "std/crypto/legacy/rc2.asm" as rc2
-import "std/crypto/legacy/rc5.asm" as rc5
-import "std/crypto/legacy/rc6.asm" as rc6
-import "std/crypto/legacy/blowfish.asm" as blowfish
+import "std/crypto/legacy/des.hydro" as des
+import "std/crypto/legacy/rc4.hydro" as rc4
+import "std/crypto/legacy/rc2.hydro" as rc2
+import "std/crypto/legacy/rc5.hydro" as rc5
+import "std/crypto/legacy/rc6.hydro" as rc6
+import "std/crypto/legacy/blowfish.hydro" as blowfish
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -69,12 +69,12 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 6 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/crypto/legacy/des.asm" as des
-import "std/crypto/legacy/rc4.asm" as rc4
-import "std/crypto/legacy/rc2.asm" as rc2
-import "std/crypto/legacy/rc5.asm" as rc5
-import "std/crypto/legacy/rc6.asm" as rc6
-import "std/crypto/legacy/blowfish.asm" as blowfish
+import "std/crypto/legacy/des.hydro" as des
+import "std/crypto/legacy/rc4.hydro" as rc4
+import "std/crypto/legacy/rc2.hydro" as rc2
+import "std/crypto/legacy/rc5.hydro" as rc5
+import "std/crypto/legacy/rc6.hydro" as rc6
+import "std/crypto/legacy/blowfish.hydro" as blowfish
 
 org 0x400000
 
@@ -104,12 +104,12 @@ echo "PASS: 58/58 contracts PROVEN (232/232 across 4 targets) with 0 findings!"
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 6 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/legacy/des.asm" as des
-import "std/crypto/legacy/rc4.asm" as rc4
-import "std/crypto/legacy/rc2.asm" as rc2
-import "std/crypto/legacy/rc5.asm" as rc5
-import "std/crypto/legacy/rc6.asm" as rc6
-import "std/crypto/legacy/blowfish.asm" as blowfish
+import "std/crypto/legacy/des.hydro" as des
+import "std/crypto/legacy/rc4.hydro" as rc4
+import "std/crypto/legacy/rc2.hydro" as rc2
+import "std/crypto/legacy/rc5.hydro" as rc5
+import "std/crypto/legacy/rc6.hydro" as rc6
+import "std/crypto/legacy/blowfish.hydro" as blowfish
 
 region text
 export function check_des_ffi(
@@ -355,12 +355,12 @@ echo "=== 6. Dual-Arch Runtime Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/crypto/legacy/des.asm" as des
-import "std/crypto/legacy/rc4.asm" as rc4
-import "std/crypto/legacy/rc2.asm" as rc2
-import "std/crypto/legacy/rc5.asm" as rc5
-import "std/crypto/legacy/rc6.asm" as rc6
-import "std/crypto/legacy/blowfish.asm" as blowfish
+import "std/crypto/legacy/des.hydro" as des
+import "std/crypto/legacy/rc4.hydro" as rc4
+import "std/crypto/legacy/rc2.hydro" as rc2
+import "std/crypto/legacy/rc5.hydro" as rc5
+import "std/crypto/legacy/rc6.hydro" as rc6
+import "std/crypto/legacy/blowfish.hydro" as blowfish
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_key_buf + 8192)

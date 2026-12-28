@@ -14,8 +14,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Freestanding Checks ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/scene/stl.asm" as stl
-import "std/scene/obj.asm" as obj
+import "std/scene/stl.hydro" as stl
+import "std/scene/obj.hydro" as obj
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
@@ -25,7 +25,7 @@ for tgt in sysv_x64 aapcs64; do
 		exit 1
 	fi
 done
-for f in std/scene/stl.asm std/scene/obj.asm; do
+for f in std/scene/stl.hydro std/scene/obj.hydro; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f contains syscall (must be Layer 1 freestanding)"
 		exit 1
@@ -34,13 +34,13 @@ done
 echo "PASS: 0-byte import & Layer 1 freestanding verified."
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-"$KY" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt std/scene/stl.asm
-"$KY" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt std/scene/obj.asm
+"$KY" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt std/scene/stl.hydro
+"$KY" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt std/scene/obj.hydro
 
 echo "=== 3. Dual-Arch Round-Trip & Adversarial Tests (STL Binary+ASCII, OBJ n-gon+neg+v/vt/vn) ==="
 cat > "$TMP/test_so.hydro" <<'EOF'
-import "std/scene/stl.asm" as stl
-import "std/scene/obj.asm" as obj
+import "std/scene/stl.hydro" as stl
+import "std/scene/obj.hydro" as obj
 
 region text
 
@@ -159,8 +159,8 @@ EOF
 
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/scene/stl.asm" as stl
-import "std/scene/obj.asm" as obj
+import "std/scene/stl.hydro" as stl
+import "std/scene/obj.hydro" as obj
 import "$TMP/test_so.asm" as tv
 
 pin rt @ sysv_x64:r15, aapcs64:x28

@@ -9,16 +9,16 @@ HYDRO="${HYDRO:-./hydro}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_writer.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-sapphire_zero_import "$SAP" std/ds/writer.asm "$TMP"
-sapphire_six_abi_check "$SAP" std/ds/writer.asm --lint
-sapphire_hydro_parity "$HYDRO" "$SAP" std/ds/writer.hydro std/ds/writer.asm "$TMP"
+sapphire_zero_import "$SAP" std/ds/writer.hydro "$TMP"
+sapphire_six_abi_check "$SAP" std/ds/writer.hydro --lint
+sapphire_hydro_parity "$HYDRO" "$SAP" std/ds/writer.hydro std/ds/writer.hydro "$TMP"
 
 cat > "$TMP/test.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/ds/writer.asm" as writer
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
+import "std/ds/writer.hydro" as writer
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
 
 region text
 	function check_str(buf: *const u8, len: usize, expected: *const u8): bool
@@ -297,10 +297,10 @@ EOF
 
 cat > "$TMP/main.asm" <<'EOF'
 import "std/host_exe.asm" as host
-import "std/ds/writer.asm" as writer
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
-import "std/fmt.asm" as fmt
+import "std/ds/writer.hydro" as writer
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
+import "std/fmt.hydro" as fmt
 import "./test.asm" as test
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE

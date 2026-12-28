@@ -7,22 +7,22 @@
 //   ./sapphire build --target sysv_x64 examples/gpu/bifrost_three_demo.asm -o /tmp/opencode/bf_three_x64
 
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/wayland.asm" as wl
 import "std/os/x11.asm" as x11c
 import "std/os/linux_window.asm" as lwin
 import "std/os/proc.asm" as osproc
 import "std/os/window.asm" as oswin
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/cpu/abi.hydro" as cabi
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/core.asm" as core
-import "std/bifrost/ergo_setup.asm" as ergo
-import "std/hash/fnv.asm" as fnv
+import "std/bifrost/ergo_setup.hydro" as ergo
+import "std/hash/fnv.hydro" as fnv
 import "std/bifrost/window_present.asm" as wp
-import "std/bifrost/scene.asm" as three
-import "std/bifrost/shaders.asm" as sh
-import "bifrost_three_demo_app.asm" as app
+import "std/bifrost/scene.hydro" as three
+import "std/bifrost/shaders.hydro" as sh
+import "bifrost_three_demo.hydro" as app
 
 if_arch aarch64
 	HOST_CPU_ISA = cabi.CPU_ISA_NEON

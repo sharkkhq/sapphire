@@ -36,14 +36,14 @@ echo "PASS [a]: shader_lower + all 5 hardware drivers PROVEN (6 ABIs, 0 findings
 echo "=== [b+c] Pure SHADER_IR VS/FS 7-Target Lowering + 44-vreg Adreno FS ==="
 cat > "$TMP/auto_lower.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/drivers/shader_lower.asm" as shl
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 SCR_BYTES = 262144
 
@@ -461,15 +461,15 @@ if [ -z "$LIVE_RENDER" ]; then
 else
 	cat > "$TMP/live_ir_amd.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 IMG_W    = 64
 IMG_H    = 64

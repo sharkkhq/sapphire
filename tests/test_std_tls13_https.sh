@@ -26,7 +26,7 @@ stop_bg() {
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only_tls13.asm" <<'EOF'
-import "std/net/tls13.asm" as tls
+import "std/net/tls13.hydro" as tls
 EOF
 cat > "$TMP/import_only_https.asm" <<'EOF'
 import "std/net/https.asm" as https
@@ -48,31 +48,31 @@ for tgt in aapcs64 sysv_x64; do
     echo "PASS: import-only emits 0 bytes on $tgt (tls13.asm & https.asm)"
 done
 
-if sed 's://.*::' std/net/tls13.asm | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
-    echo "FAIL: std/net/tls13.asm contains OS dependency or syscall/svc"
+if sed 's://.*::' std/net/tls13.hydro | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
+    echo "FAIL: std/net/tls13.hydro contains OS dependency or syscall/svc"
     exit 1
 fi
-echo "PASS: std/net/tls13.asm Layer 1 freestanding (0 OS imports, 0 svc/syscall)"
+echo "PASS: std/net/tls13.hydro Layer 1 freestanding (0 OS imports, 0 svc/syscall)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/parse/asn1.asm" as asn1
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/crypto/csprng.asm" as csprng
-import "std/net/tls13_record.asm" as rec
-import "std/net/tls13.asm" as tls
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/parse/asn1.hydro" as asn1
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/csprng.hydro" as csprng
+import "std/net/tls13_record.hydro" as rec
+import "std/net/tls13.hydro" as tls
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/linux.asm" as linux
 import "std/os/net_linux.asm" as net
 import "std/net/https.asm" as https
@@ -290,21 +290,21 @@ echo "PASS: Generated OpenSSL 3.5.8 PKI (Root CA, P-256, Ed25519, RSA-2048)"
 # ---- Binary A: Pure-Sapphire Sans-IO Client <-> Server + Negative Security Suite ----
 cat > "$TMP/test_sansio.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
-import "std/parse/asn1.asm" as asn1
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/crypto/csprng.asm" as csprng
-import "std/net/tls13_record.asm" as rec
-import "std/net/tls13.asm" as tls
+import "std/parse/asn1.hydro" as asn1
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/csprng.hydro" as csprng
+import "std/net/tls13_record.hydro" as rec
+import "std/net/tls13.hydro" as tls
 import "std/os/linux.asm" as linux
 
 org 0x400000
@@ -930,23 +930,23 @@ EOF
 # ---- Binary B: Live HTTPS Client (connects to 127.0.0.1:<port> over TCP + TLS 1.3 + HTTP/1.1) ----
 cat > "$TMP/https_client.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
-import "std/parse/asn1.asm" as asn1
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/crypto/csprng.asm" as csprng
-import "std/net/tls13_record.asm" as rec
-import "std/net/tls13.asm" as tls
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/parse/asn1.hydro" as asn1
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/csprng.hydro" as csprng
+import "std/net/tls13_record.hydro" as rec
+import "std/net/tls13.hydro" as tls
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/linux.asm" as linux
 import "std/os/net_linux.asm" as net
 import "std/net/https.asm" as https
@@ -1287,23 +1287,23 @@ EOF
 # ---- Binary C: Live HTTPS Server (listens on 127.0.0.1:<port>, serves HTTP/1.1 200 JSON over TLS 1.3) ----
 cat > "$TMP/https_server.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
-import "std/parse/asn1.asm" as asn1
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/crypto/csprng.asm" as csprng
-import "std/net/tls13_record.asm" as rec
-import "std/net/tls13.asm" as tls
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/parse/asn1.hydro" as asn1
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/csprng.hydro" as csprng
+import "std/net/tls13_record.hydro" as rec
+import "std/net/tls13.hydro" as tls
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/linux.asm" as linux
 import "std/os/net_linux.asm" as net
 import "std/net/https.asm" as https

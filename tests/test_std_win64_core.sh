@@ -9,15 +9,15 @@ SAPPHIRE="${SAPPHIRE:-./sapphire}"
 ALL_ABIS="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
 MODULES=(
     std/atomic.asm
-    std/ds/bitset.asm
-    std/math/ops.asm
-    std/math/float64.asm
-    std/alloc/arena.asm
-    std/mem.asm
-    std/str.asm
-    std/fmt.asm
-    std/math/math.asm
-    std/algo.asm
+    std/ds/bitset.hydro
+    std/math/ops.hydro
+    std/math/float64.hydro
+    std/alloc/arena.hydro
+    std/mem.hydro
+    std/str.hydro
+    std/fmt.hydro
+    std/math/math.hydro
+    std/algo.hydro
 )
 
 TMP=$(mktemp -d /tmp/opencode/test_std_win64_core.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_win64_core.XXXXXX)
@@ -26,15 +26,15 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. 0-Byte Import & Layer 1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/atomic.asm" as atom
-import "std/ds/bitset.asm" as bs
-import "std/math/ops.asm" as mops
-import "std/math/float64.asm" as mf
-import "std/alloc/arena.asm" as arena
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
-import "std/math/math.asm" as math
-import "std/algo.asm" as algo
+import "std/ds/bitset.hydro" as bs
+import "std/math/ops.hydro" as mops
+import "std/math/float64.hydro" as mf
+import "std/alloc/arena.hydro" as arena
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
+import "std/math/math.hydro" as math
+import "std/algo.hydro" as algo
 EOF
 
 for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
@@ -72,15 +72,15 @@ echo "PASS: Direct 6-ABI --contracts --lint --fmt --pin-safe passed with 0 error
 echo "=== 3. Combined Emitted 6-ABI Contract Proofs (192/192 per ABI, pin-safe) ==="
 cat > "$TMP/emit_all_10.asm" <<'EOF'
 import "std/atomic.asm" as atom
-import "std/ds/bitset.asm" as bs
-import "std/math/ops.asm" as mops
-import "std/math/float64.asm" as mf
-import "std/alloc/arena.asm" as arena
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
-import "std/math/math.asm" as math
-import "std/algo.asm" as algo
+import "std/ds/bitset.hydro" as bs
+import "std/math/ops.hydro" as mops
+import "std/math/float64.hydro" as mf
+import "std/alloc/arena.hydro" as arena
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
+import "std/math/math.hydro" as math
+import "std/algo.hydro" as algo
 
 org 0x400000
 emit mf.rodata
@@ -116,15 +116,15 @@ cat > "$TMP/test_win64_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/types.asm" as types
 import "std/atomic.asm" as atom
-import "std/ds/bitset.asm" as bs
-import "std/math/ops.asm" as mops
-import "std/math/float64.asm" as mf
-import "std/alloc/arena.asm" as arena
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
-import "std/math/math.asm" as math
-import "std/algo.asm" as algo
+import "std/ds/bitset.hydro" as bs
+import "std/math/ops.hydro" as mops
+import "std/math/float64.hydro" as mf
+import "std/alloc/arena.hydro" as arena
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
+import "std/math/math.hydro" as math
+import "std/algo.hydro" as algo
 
 VADDR = 0x400000
 org VADDR
@@ -194,7 +194,7 @@ _start:
 	and rsp, -16
 	sub rsp, 32
 
-	// ---- 1. std/ds/bitset.asm (bs ptr low 6 bits != bit offset!) ----
+	// ---- 1. std/ds/bitset.hydro (bs ptr low 6 bits != bit offset!) ----
 	call load_sentinels
 	lea rcx, [rel bs_hdr]
 	lea rdx, [rel bs_words]
@@ -302,7 +302,7 @@ _start:
 	cmp rax, 3                  // bits 0, 1, 71 remain set
 	jne .fail_12
 
-	// ---- 2. std/math/ops.asm (x & 63 != n, plus div/mod on win64 rdx=arg1!) ----
+	// ---- 2. std/math/ops.hydro (x & 63 != n, plus div/mod on win64 rdx=arg1!) ----
 	call load_sentinels
 	mov rcx, 0x123456789abcdef5 // low 6 bits = 53
 	mov rdx, 11                 // shift by 11 != 53
@@ -421,7 +421,7 @@ _start:
 	cmp rax, 123
 	jne .fail_24
 
-	// ---- 4. std/math/float64.asm (xmm6 preservation in tan_f64/pow_f64 + *_bits via rcx!) ----
+	// ---- 4. std/math/float64.hydro (xmm6 preservation in tan_f64/pow_f64 + *_bits via rcx!) ----
 	call load_sentinels
 	movsd xmm0, qword [rel f64_one]
 	call mf.tan_f64
@@ -458,7 +458,7 @@ _start:
 	cmp rax, r10
 	jne .fail_28
 
-	// ---- 5. std/alloc/arena.asm ----
+	// ---- 5. std/alloc/arena.hydro ----
 	call load_sentinels
 	lea rcx, [rel arena_hdr]
 	lea rdx, [rel arena_buf]
@@ -482,7 +482,7 @@ _start:
 	cmp rax, 224
 	jne .fail_30
 
-	// ---- 6. std/mem.asm ----
+	// ---- 6. std/mem.hydro ----
 	call load_sentinels
 	lea rcx, [rel scratch_a]
 	mov rdx, 0x5a
@@ -506,7 +506,7 @@ _start:
 	cmp rax, 1
 	jne .fail_31
 
-	// ---- 7. std/str.asm ----
+	// ---- 7. std/str.hydro ----
 	call load_sentinels
 	lea rcx, [rel s_hello]
 	call str.len
@@ -532,7 +532,7 @@ _start:
 	cmp rax, 8                  // "foo/bar!" -> wait "/foo" + "bar" = "/foo/bar" (8)
 	jne .fail_34
 
-	// ---- 8. std/fmt.asm ----
+	// ---- 8. std/fmt.hydro ----
 	call load_sentinels
 	lea rcx, [rel scratch_a]
 	mov rdx, 32
@@ -554,7 +554,7 @@ _start:
 	cmp rax, -12345
 	jne .fail_36
 
-	// ---- 9. std/math/math.asm ----
+	// ---- 9. std/math/math.hydro ----
 	call load_sentinels
 	mov rcx, 64
 	call math.is_pow2
@@ -572,7 +572,7 @@ _start:
 	cmp rdx, 1
 	jne .fail_38
 
-	// ---- 10. std/algo.asm ----
+	// ---- 10. std/algo.hydro ----
 	call load_sentinels
 	lea rcx, [rel sm_hdr]
 	mov rdx, 16
@@ -787,15 +787,15 @@ cat > "$TMP/test_dual_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/atomic.asm" as atom
-import "std/ds/bitset.asm" as bs
-import "std/math/ops.asm" as mops
-import "std/math/float64.asm" as mf
-import "std/alloc/arena.asm" as arena
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
-import "std/math/math.asm" as math
-import "std/algo.asm" as algo
+import "std/ds/bitset.hydro" as bs
+import "std/math/ops.hydro" as mops
+import "std/math/float64.hydro" as mf
+import "std/alloc/arena.hydro" as arena
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
+import "std/math/math.hydro" as math
+import "std/algo.hydro" as algo
 
 VADDR = 0x400000
 org VADDR

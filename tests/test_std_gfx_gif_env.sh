@@ -17,8 +17,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-byte import check on sysv_x64 and aapcs64 ==="
 cat <<'EOF' > "$TMP/zero_import.asm"
-import "std/video/gif_anim.asm" as ga
-import "std/scene/env_sky.asm" as envsky
+import "std/video/gif_anim.hydro" as ga
+import "std/scene/env_sky.hydro" as envsky
 EOF
 for tgt in sysv_x64 aapcs64; do
     "$SAPPHIRE" build --target "$tgt" "$TMP/zero_import.asm" -o "$TMP/zero_${tgt}.bin"
@@ -32,17 +32,17 @@ echo "  PASS: 0-byte import on sysv_x64 and aapcs64"
 
 echo "=== 2. 6-ABI contract / pin-safe / lint / fmt proofs ==="
 ALL6="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
-"$SAPPHIRE" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt std/video/gif_anim.asm
-"$SAPPHIRE" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt std/scene/env_sky.asm
+"$SAPPHIRE" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt std/video/gif_anim.hydro
+"$SAPPHIRE" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt std/scene/env_sky.hydro
 echo "  PASS: 6-ABI proofs clean for both modules"
 
 echo "=== 3. Dual-arch runtime tests (GIF89a multi-frame + LZW clear + Sky + Height Fog + HDRI CDF) ==="
 cat <<'EOF' > "$TMP/run_tests.hydro"
-import "std/video/gif_anim.asm" as ga
-import "std/scene/env_sky.asm" as envsky
-import "std/math/f64_bits.asm" as fb
+import "std/video/gif_anim.hydro" as ga
+import "std/scene/env_sky.hydro" as envsky
+import "std/math/f64_bits.hydro" as fb
 import "std/image/types.asm" as it
-import "std/image/gif.asm" as gif
+import "std/image/gif.hydro" as gif
 
 export struct TestBufs
 	scratch:   *u32
@@ -941,7 +941,7 @@ region text
 		if g[pos] ~= 0x3B then return 121 end
 		pos += 1
 
-		// 4. Decode back with std/image/gif.asm!
+		// 4. Decode back with std/image/gif.hydro!
 		local info: it.ImageInfo
 		local rc_hdr: i32 = gif.decode_header(g, pos as usize, &info)
 		if rc_hdr ~= 0 then return 122 end
@@ -1008,7 +1008,7 @@ region text
 		if ga.write_trailer(&g[pos], 131072 - pos) ~= 1 then return 131 end
 		pos += 1
 
-		// Decode large noisy frame back with std/image/gif.asm
+		// Decode large noisy frame back with std/image/gif.hydro
 		ddesc.src_len = pos as usize
 		ddesc.frame_index = 0
 		ddesc.desired_format = 2
@@ -1351,11 +1351,11 @@ EOF
 cat <<'EOF' > "$TMP/driver.asm"
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/video/gif_anim.asm" as ga
-import "std/scene/env_sky.asm" as envsky
-import "std/math/f64_bits.asm" as fb
-import "std/compress/lzw.asm" as lzw
-import "std/image/gif.asm" as gif
+import "std/video/gif_anim.hydro" as ga
+import "std/scene/env_sky.hydro" as envsky
+import "std/math/f64_bits.hydro" as fb
+import "std/compress/lzw.hydro" as lzw
+import "std/image/gif.hydro" as gif
 import "run_tests.asm" as rt
 
 org 0x400000

@@ -88,7 +88,7 @@ if ! grep -q 'include once "state.asm"' src/os_ruby.asm || ! grep -q 'include on
 	echo "FAIL: compiler composition must share state.asm"
 	exit 1
 fi
-if grep -qE '^ST_[A-Z0-9_]+[[:space:]]*=' src/os_ruby.asm || ! grep -q 'import "std/gpu/shader_ir.asm"' src/state_aliases.asm || ! grep -q 'emit shir.text' src/compiler_core.asm; then
+if grep -qE '^ST_[A-Z0-9_]+[[:space:]]*=' src/os_ruby.asm || ! grep -q 'import "std/gpu/shader_ir.hydro"' src/state_aliases.asm || ! grep -q 'emit shir.text' src/compiler_core.asm; then
 	echo "FAIL: compiler state aliases/imports and emitted regions must be shared"
 	exit 1
 fi

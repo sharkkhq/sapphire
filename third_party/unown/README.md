@@ -14,10 +14,11 @@ into Sapphire (`src/compiler/verify/unown_solver.asm`).
 ## Updating the Snapshot
 
 ```bash
-make hydro
 bash tools/sync_unown_snapshot.sh --from /path/to/unown
 bash tools/sync_unown_snapshot.sh --check
 ```
+
+The snapshot normalizes imports to canonical workspace sources. `--check` verifies the source hashes and the separately pinned flattened EXE1 region, not equivalence between them. Review that region and update `embedded_sha256` in `UPSTREAM.toml` when refreshing the embedded solver.
 
 Update `UPSTREAM.toml` with the new commit hash and `UNOWN_EMBEDDED_REV` in
 `src/compiler/verify/unown_solver.asm`, then run the full bootstrap and

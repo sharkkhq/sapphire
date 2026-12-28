@@ -4,14 +4,12 @@
 
 HOST_ARCH="$(uname -m)"
 
-# Some checked-in Hydro outputs predate the callback indentation fix. Check
-# their style independently, then compare both sides with today's formatter.
+# Assembly export is optional; compare independent exports, not a tracked sibling.
 compare_hydro_assembly() {
-    local compiler=$1 checked=$2 generated=$3
+    local compiler=$1 source=$2 generated=$3
     local expected="${generated%.asm}.expected.asm"
-    cp "$checked" "$expected" || return 1
-    "$compiler" fix --fmt-only --write -t sysv_x64 "$expected" >/dev/null || return 1
-    "$compiler" fix --fmt-only --write -t sysv_x64 "$generated" >/dev/null || return 1
+    "$compiler" check --target sysv_x64 "$source" >/dev/null || return 1
+    "${HYDRO:-./hydro}" compile --reproducible "$source" -o "$expected" || return 1
     cmp "$expected" "$generated"
 }
 

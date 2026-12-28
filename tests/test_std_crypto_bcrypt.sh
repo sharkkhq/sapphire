@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_crypto_bcrypt.sh — Dual-Arch Verification Suite for std/crypto/bcrypt.asm
+# tests/test_std_crypto_bcrypt.sh — Dual-Arch Verification Suite for std/crypto/bcrypt.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -10,17 +10,17 @@ TMP="$(mktemp -d /tmp/opencode/test_std_crypto_bcrypt.XXXXXX 2>/dev/null || mkte
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
-if grep -vE '^[[:space:]]*//' std/crypto/bcrypt.asm | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-	echo "FAIL: std/crypto/bcrypt.asm contains svc/syscall/sys_trap"
+if grep -vE '^[[:space:]]*//' std/crypto/bcrypt.hydro | grep -qE '\b(svc|syscall|sys_trap)\b'; then
+	echo "FAIL: std/crypto/bcrypt.hydro contains svc/syscall/sys_trap"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/crypto/bcrypt.asm | grep -q 'abi\.s5'; then
-	echo "FAIL: std/crypto/bcrypt.asm touches abi.s5 (violates pin-safety)"
+if grep -vE '^[[:space:]]*//' std/crypto/bcrypt.hydro | grep -q 'abi\.s5'; then
+	echo "FAIL: std/crypto/bcrypt.hydro touches abi.s5 (violates pin-safety)"
 	exit 1
 fi
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/bcrypt.asm" as bcrypt
+import "std/crypto/bcrypt.hydro" as bcrypt
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -34,21 +34,21 @@ done
 echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64/win64_x64; Layer 1 freestanding & pin-safe."
 
 echo "=== 2. Direct --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt Check ==="
-out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/bcrypt.asm 2>&1)
+out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/bcrypt.hydro 2>&1)
 echo "$out"
 if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
-	echo "FAIL: direct check failed on std/crypto/bcrypt.asm"
+	echo "FAIL: direct check failed on std/crypto/bcrypt.hydro"
 	exit 1
 fi
-echo "PASS: std/crypto/bcrypt.asm passed direct check with 0 violated, 0 unproven, 0 findings on all 4 ABIs."
+echo "PASS: std/crypto/bcrypt.hydro passed direct check with 0 violated, 0 unproven, 0 findings on all 4 ABIs."
 
 echo "=== 3. Combined Pin-Safe Contract Proofs (blowfish + ct + bcrypt) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/crypto/legacy/blowfish.asm" as blowfish
-import "std/crypto/ct.asm" as ct
-import "std/crypto/bcrypt.asm" as bcrypt
+import "std/crypto/legacy/blowfish.hydro" as blowfish
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/bcrypt.hydro" as bcrypt
 
 org 0x400000
 
@@ -69,9 +69,9 @@ fi
 echo "PASS: 23/23 contracts PROVEN (92/92 across 4 targets) with 0 violated, 0 unproven, 0 findings!"
 
 if [ -x "$HYDRO" ]; then
-	echo "=== 4. Hydro FFI Check Importing std/crypto/bcrypt.asm ==="
+	echo "=== 4. Hydro FFI Check Importing std/crypto/bcrypt.hydro ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/bcrypt.asm" as bcrypt
+import "std/crypto/bcrypt.hydro" as bcrypt
 
 region text
 export function check_bcrypt_ffi(p: *const bcrypt.BcryptParams, buf: *u8): bool
@@ -90,7 +90,7 @@ EOF
 		echo "FAIL: ./hydro check did not return ok"
 		exit 1
 	fi
-	echo "PASS: ./hydro check importing std/crypto/bcrypt.asm returned ok!"
+	echo "PASS: ./hydro check importing std/crypto/bcrypt.hydro returned ok!"
 else
 	echo "SKIP: $HYDRO not present"
 fi
@@ -99,9 +99,9 @@ echo "=== 5. Dual-Arch Runtime Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/crypto/legacy/blowfish.asm" as blowfish
-import "std/crypto/ct.asm" as ct
-import "std/crypto/bcrypt.asm" as bcrypt
+import "std/crypto/legacy/blowfish.hydro" as blowfish
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/bcrypt.hydro" as bcrypt
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=scratch_buf + 4096)

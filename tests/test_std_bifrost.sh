@@ -498,7 +498,7 @@ cat > "$TMP/bf_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/bifrost.asm" as bf
 import "$TMP/bf_rt.asm" as rt
 
@@ -884,7 +884,7 @@ EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/bifrost.asm" as bf
 import "vapor/lib.asm" as vapor
 import "$TMP/bf_vapor.asm" as vt_mod

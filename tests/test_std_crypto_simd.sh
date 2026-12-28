@@ -11,7 +11,7 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import Check (sysv_x64, aapcs64, darwin_a64, win64_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/chacha20_poly1305.hydro" as cc
 EOF
 
 for tgt in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -25,12 +25,12 @@ for tgt in sysv_x64 aapcs64 darwin_a64 win64_x64; do
 done
 
 echo "=== 2. Zero advise:ignore & Direct 4-ABI --no-simd --pin-safe --lint --fmt Check ==="
-if grep -q "advise:ignore" std/crypto/chacha20_poly1305.asm; then
-    echo "FAIL: std/crypto/chacha20_poly1305.asm contains advise:ignore"
+if grep -q "advise:ignore" std/crypto/chacha20_poly1305.hydro; then
+    echo "FAIL: std/crypto/chacha20_poly1305.hydro contains advise:ignore"
     exit 1
 fi
 
-OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/chacha20_poly1305.asm)
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/chacha20_poly1305.hydro)
 echo "$OUT"
 if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN|cpu-feature-mismatch"; then
     echo "FAIL: static check found violation, unproven contract, or cpu-feature-mismatch"
@@ -45,7 +45,7 @@ echo "PASS: 4-ABI direct check clean (0 violated, 0 unproven, 0 findings, 0 cpu-
 
 echo "=== 3. Advise --intent Hygiene Check (0 store-reload-pair, 0 dead-frame-slot) ==="
 for tgt in sysv_x64 aapcs64 darwin_a64 win64_x64; do
-    IOUT=$("$SAPPHIRE" advise --target "$tgt" --check-unemitted --intent std/crypto/chacha20_poly1305.asm || true)
+    IOUT=$("$SAPPHIRE" advise --target "$tgt" --check-unemitted --intent std/crypto/chacha20_poly1305.hydro || true)
     if echo "$IOUT" | grep -qE "store-reload-pair|dead-frame-slot"; then
         echo "FAIL: intent found store-reload-pair or dead-frame-slot on $tgt"
         echo "$IOUT" | grep -E "store-reload-pair|dead-frame-slot"
@@ -57,8 +57,8 @@ echo "PASS: 0 store-reload-pair, 0 dead-frame-slot across all 4 ABIs"
 echo "=== 4. Full Emitted Dispatch Harness Contract Proof (sysv_x64, aapcs64, darwin_a64, win64_x64) ==="
 cat > "$TMP/check_dispatch.asm" <<'EOF'
 import "std/arch/cpu.asm" as cpu
-import "std/arch/dispatch.asm" as disp
-import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/arch/dispatch.hydro" as disp
+import "std/crypto/chacha20_poly1305.hydro" as cc
 emit cpu.text
 emit disp.text
 emit cc.text
@@ -88,8 +88,8 @@ cat > "$TMP/test_chacha20_simd_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/arch/cpu.asm" as cpu
-import "std/arch/dispatch.asm" as disp
-import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/arch/dispatch.hydro" as disp
+import "std/crypto/chacha20_poly1305.hydro" as cc
 
 org 0x400000
 
@@ -474,8 +474,8 @@ cat > "$TMP/bench_chacha20_simd.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/arch/cpu.asm" as cpu
-import "std/arch/dispatch.asm" as disp
-import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/arch/dispatch.hydro" as disp
+import "std/crypto/chacha20_poly1305.hydro" as cc
 
 org 0x400000
 

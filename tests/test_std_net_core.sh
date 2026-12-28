@@ -8,20 +8,20 @@ TMP=$(mktemp -d /tmp/opencode/test_std_net_core.XXXXXX 2>/dev/null || mktemp -d 
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-    std/hash/crc32.asm
-    std/net/checksum.asm
-    std/net/ip.asm
-    std/net/rss.asm
-    std/net/pcap.asm
+    std/hash/crc32.hydro
+    std/net/checksum.hydro
+    std/net/ip.hydro
+    std/net/rss.hydro
+    std/net/pcap.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/hash/crc32.asm" as crc32
-import "std/net/checksum.asm" as csum
-import "std/net/ip.asm" as ip
-import "std/net/rss.asm" as rss
-import "std/net/pcap.asm" as pcap
+import "std/hash/crc32.hydro" as crc32
+import "std/net/checksum.hydro" as csum
+import "std/net/ip.hydro" as ip
+import "std/net/rss.hydro" as rss
+import "std/net/pcap.hydro" as pcap
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -61,11 +61,11 @@ echo "PASS: all 5 modules passed direct --no-simd --contracts --lint --fmt --pin
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/hash/crc32.asm" as crc32
-import "std/net/checksum.asm" as csum
-import "std/net/ip.asm" as ip
-import "std/net/rss.asm" as rss
-import "std/net/pcap.asm" as pcap
+import "std/hash/crc32.hydro" as crc32
+import "std/net/checksum.hydro" as csum
+import "std/net/ip.hydro" as ip
+import "std/net/rss.hydro" as rss
+import "std/net/pcap.hydro" as pcap
 
 org 0x400000
 
@@ -90,11 +90,11 @@ echo "PASS: 30/30 contracts PROVEN with 0 violated, 0 unproven, 0 findings on al
 if [ -x ./hydro ]; then
     echo "=== 2b. Hydro FFI Check (All 5 Modules) ==="
     cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/hash/crc32.asm" as crc32
-import "std/net/checksum.asm" as csum
-import "std/net/ip.asm" as ip
-import "std/net/rss.asm" as rss
-import "std/net/pcap.asm" as pcap
+import "std/hash/crc32.hydro" as crc32
+import "std/net/checksum.hydro" as csum
+import "std/net/ip.hydro" as ip
+import "std/net/rss.hydro" as rss
+import "std/net/pcap.hydro" as pcap
 
 region text
 export function check_all(p: *const u8, out: *u8, ph: *const pcap.PcapPacketHdr, eh: *const pcap.PcapngEpbHdr): u32
@@ -119,11 +119,11 @@ echo "=== 3. Dual-Arch Runtime RFC Vector & Negative Bounds Test Suite ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
-import "std/hash/crc32.asm" as crc32
-import "std/net/checksum.asm" as csum
-import "std/net/ip.asm" as ip
-import "std/net/rss.asm" as rss
-import "std/net/pcap.asm" as pcap
+import "std/hash/crc32.hydro" as crc32
+import "std/net/checksum.hydro" as csum
+import "std/net/ip.hydro" as ip
+import "std/net/rss.hydro" as rss
+import "std/net/pcap.hydro" as pcap
 
 org 0x400000
 

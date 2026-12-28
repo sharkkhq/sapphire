@@ -14,8 +14,8 @@ org 0x400000
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/net_linux.asm" as net
 
 REQ_CAP  = 4096

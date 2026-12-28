@@ -6,8 +6,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 "$SAPPHIRE" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 \
-	--no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/whismur_output.asm
-printf 'import "std/audio/whismur_output.asm" as output\n' > "$tmp/import.asm"
+	--no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/whismur_output.hydro
+printf 'import "std/audio/whismur_output.hydro" as output\n' > "$tmp/import.asm"
 for target in sysv_x64 aapcs64; do
 	"$SAPPHIRE" build --target "$target" "$tmp/import.asm" -o "$tmp/import.bin"
 	test ! -s "$tmp/import.bin"

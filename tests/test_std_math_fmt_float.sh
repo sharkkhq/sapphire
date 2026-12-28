@@ -8,7 +8,7 @@ TMP=$(mktemp -d /tmp/opencode/test_std_math_fmt_float.XXXXXX 2>/dev/null || mkte
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Layer 1 Freestanding & Import-Only 0-Byte Check (aapcs64 + sysv_x64) ==="
-for mod in std/math/float64.asm std/fmt_float.asm; do
+for mod in std/math/float64.hydro std/fmt_float.hydro; do
     if grep -qE '^\s*(import|include)\b' "$mod"; then
         echo "FAIL: $mod must be Layer 1 freestanding (no import/include)"
         exit 1
@@ -23,16 +23,16 @@ for mod in std/math/float64.asm std/fmt_float.asm; do
     fi
 done
 
-HYDRO_MF64=$(grep -cE '^\s*// hydro: function ' std/math/float64.asm)
-HYDRO_FF=$(grep -cE '^\s*// hydro: function ' std/fmt_float.asm)
+HYDRO_MF64=$(grep -cE '^\s*// hydro: function ' std/math/float64.hydro)
+HYDRO_FF=$(grep -cE '^\s*// hydro: function ' std/fmt_float.hydro)
 if [ "$HYDRO_MF64" -ne 29 ] || [ "$HYDRO_FF" -ne 5 ]; then
     echo "FAIL: unexpected hydro signature counts (math_f64=$HYDRO_MF64 expected 29, fmt_float=$HYDRO_FF expected 5)"
     exit 1
 fi
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/math/float64.asm" as mf
-import "std/fmt_float.asm" as ff
+import "std/math/float64.hydro" as mf
+import "std/fmt_float.hydro" as ff
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -48,8 +48,8 @@ echo "PASS: Layer 1 freestanding check passed (0 OS imports, 0 syscalls, 0 globa
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_both.asm" <<'EOF'
-import "std/math/float64.asm" as mf
-import "std/fmt_float.asm" as ff
+import "std/math/float64.hydro" as mf
+import "std/fmt_float.hydro" as ff
 org 0x400000
 emit mf.rodata
 emit mf.text
@@ -76,7 +76,7 @@ for tgt in sysv_x64 aapcs64; do
 done
 echo "PASS: 59/59 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings)"
 
-echo "=== 3. Freestanding W^X ELF64 Runtime Verification: std/math/float64.asm ==="
+echo "=== 3. Freestanding W^X ELF64 Runtime Verification: std/math/float64.hydro ==="
 python3 - "$TMP" <<'PYEOF'
 import math, struct, sys
 
@@ -242,7 +242,7 @@ PYEOF
 cat > "$TMP/math_driver.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/math/float64.asm" as mf
+import "std/math/float64.hydro" as mf
 
 org 0x400000
 
@@ -960,11 +960,11 @@ for idx, (op, ah, bh) in enumerate(cases):
         else:
             max_rel = max(max_rel, rel)
 
-print(f"PASS: std/math/float64.asm on {tgt}: {len(cases)}/{len(cases)} cases passed (f64 max err = {max_rel:.3e} < 1e-11, f32 max err = {max_rel_f32:.3e} < 1e-5)")
+print(f"PASS: std/math/float64.hydro on {tgt}: {len(cases)}/{len(cases)} cases passed (f64 max err = {max_rel:.3e} < 1e-11, f32 max err = {max_rel_f32:.3e} < 1e-5)")
 PYEOF
 done
 
-echo "=== 4. Freestanding W^X ELF64 Runtime Verification: std/fmt_float.asm ==="
+echo "=== 4. Freestanding W^X ELF64 Runtime Verification: std/fmt_float.hydro ==="
 python3 - "$TMP" <<'PYEOF'
 import struct, sys
 
@@ -1035,7 +1035,7 @@ PYEOF
 cat > "$TMP/fmt_driver.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/fmt_float.asm" as ff
+import "std/fmt_float.hydro" as ff
 
 org 0x400000
 
@@ -1178,7 +1178,7 @@ for idx, (kind, bits, cap, prec, exp_ok, exp_str) in enumerate(cases):
             f"expected (ok={exp_ok}, {exp_str!r}), got (ok={got_ok}, len={got_len}, {got_str!r})"
         )
 
-print(f"PASS: std/fmt_float.asm on {tgt}: {len(cases)}/{len(cases)} exact string & overflow checks passed")
+print(f"PASS: std/fmt_float.hydro on {tgt}: {len(cases)}/{len(cases)} exact string & overflow checks passed")
 PYEOF
 done
 

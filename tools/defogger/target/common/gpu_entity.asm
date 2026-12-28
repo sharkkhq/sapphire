@@ -1,13 +1,13 @@
 // tools/defogger/target/common/gpu_entity.asm — Layer 1: Unified GPU Entity Model & Automatic Shader Association
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
-// Dependencies: std/mem.asm, std/crypto/sha256.asm, target/common/types.asm, target/kfd/abi.asm, target/kfd/client.asm, provenance/sidecar.asm
+// Dependencies: std/mem.hydro, std/crypto/sha256.hydro, target/common/types.asm, target/kfd/abi.asm, target/kfd/client.asm, provenance/sidecar.asm
 
 if_arch x86
     bits 64
 end
 
-import "std/mem.asm" as mem
-import "std/crypto/sha256.asm" as sha
+import "std/mem.hydro" as mem
+import "std/crypto/sha256.hydro" as sha
 import "defogger/target/common/types.asm" as ct
 import "defogger/target/kfd/abi.asm" as kabi
 import "defogger/target/kfd/client.asm" as kfd

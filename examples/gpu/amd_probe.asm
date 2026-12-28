@@ -11,8 +11,8 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/drm.asm" as drm
-import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 import "std/gpu/types.asm" as gt
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu

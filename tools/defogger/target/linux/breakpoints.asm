@@ -1,7 +1,7 @@
 // tools/defogger/target/linux/breakpoints.asm — Software INT3 and Hardware DR0-DR3 breakpoints
 // Dependencies: tools/defogger/api/types.asm, tools/defogger/core/effects.asm,
 //               tools/defogger/target/linux/abi/ptrace_x64.asm, tools/defogger/platform/linux/sys.asm,
-//               tools/defogger/target/linux/memory.asm, std/mem.asm
+//               tools/defogger/target/linux/memory.asm, std/mem.hydro
 // Regions: text
 
 import "std/os/linux.asm" as linux
@@ -10,7 +10,7 @@ import "defogger/core/effects.asm" as eff
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/platform/linux/sys.asm" as psys
 import "defogger/target/linux/memory.asm" as tmem
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

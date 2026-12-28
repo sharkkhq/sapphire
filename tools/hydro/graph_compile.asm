@@ -1,6 +1,6 @@
 // Compile dependency-first. Workers inherit the immutable resolution map but
 // use fresh frontend tables; the kernel releases their arenas at child exit.
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 import "std/os/fs.asm" as osfs
 
 if_abi sysv_x64

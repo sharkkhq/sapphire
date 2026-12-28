@@ -22,13 +22,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 ALL_ABIS="sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64"
 ALL_ABIS_CSV="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
-TEX_MODS="std/image/tex.asm std/image/tex_mip.asm std/image/tex_codec.asm"
+TEX_MODS="std/image/tex.hydro std/image/tex_mip.hydro std/image/tex_codec.hydro"
 
 echo "=== 1. Zero-Byte Import & Layer-1 Freestanding Checks (All 6 ABIs) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/image/tex.asm" as tex
-import "std/image/tex_mip.asm" as tex_mip
-import "std/image/tex_codec.asm" as tex_codec
+import "std/image/tex.hydro" as tex
+import "std/image/tex_mip.hydro" as tex_mip
+import "std/image/tex_codec.hydro" as tex_codec
 EOF
 
 for target in $ALL_ABIS; do
@@ -81,15 +81,15 @@ echo "PASS: All 3 modules PROVEN with 0 violated, 0 unproven, 0 findings across 
 
 echo "=== 3. Standalone C-ABI Object Library Export (--emit obj across All 6 ABIs) ==="
 cat > "$TMP/tex_lib.asm" <<'EOF'
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/compress/lz4.asm" as lz4
-import "std/compress/zstd.asm" as zstd
-import "std/compress/corphish.asm" as crph
-import "std/image/tex.asm" as tex
-import "std/image/tex_mip.asm" as tex_mip
-import "std/image/tex_codec.asm" as tex_codec
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/corphish.hydro" as crph
+import "std/image/tex.hydro" as tex
+import "std/image/tex_mip.hydro" as tex_mip
+import "std/image/tex_codec.hydro" as tex_codec
 
 export tex_mip_layout
 export tex_mip_layout_hdr
@@ -223,12 +223,12 @@ cat > "$TMP/test_core.hydro" <<'EOF'
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/image/tex.asm" as tex
-import "std/image/tex_mip.asm" as tex_mip
-import "std/image/tex_codec.asm" as tex_codec
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/image/tex.hydro" as tex
+import "std/image/tex_mip.hydro" as tex_mip
+import "std/image/tex_codec.hydro" as tex_codec
 
 export struct TestWorkspace
     b3_scratch:   [1872]u8
@@ -2078,15 +2078,15 @@ org 0x400000
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
 import "std/os/io.asm" as osio
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/compress/lz4.asm" as lz4
-import "std/compress/zstd.asm" as zstd
-import "std/compress/corphish.asm" as crph
-import "std/image/tex.asm" as tex
-import "std/image/tex_mip.asm" as tex_mip
-import "std/image/tex_codec.asm" as tex_codec
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/corphish.hydro" as crph
+import "std/image/tex.hydro" as tex
+import "std/image/tex_mip.hydro" as tex_mip
+import "std/image/tex_codec.hydro" as tex_codec
 import "$TMP/test_core.asm" as tc
 
 ehdr:

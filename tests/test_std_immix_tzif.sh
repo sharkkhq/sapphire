@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # tests/test_std_immix_tzif.sh — Upstream Milestone U3 verification:
-#   - 0-byte import & Layer-1 purity across all 6 ABIs for std/alloc/immix.asm & std/time/tzif.asm
+#   - 0-byte import & Layer-1 purity across all 6 ABIs for std/alloc/immix.hydro & std/time/tzif.hydro
 #   - 6-ABI contract, std-pin, pin-safe, lint & fmt checks (0 findings)
-#   - ./hydro check importing std/alloc/immix.asm & std/time/tzif.asm
+#   - ./hydro check importing std/alloc/immix.hydro & std/time/tzif.hydro
 #   - Dual-arch (aapcs64 + sysv_x64) runtime tests:
 #     * Immix: init, add_chunk alignment carving, alloc 16B alignment & overflow guards,
 #       block_of, mark_lines multi-line & clamping, Minor GC classify_used (free/recyc/full),
@@ -19,16 +19,16 @@ HYDRO="${HYDRO:-$ROOT/hydro}"
 source "$ROOT/tests/test_common.sh"
 
 ALL_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
-IMMIX_MOD="std/alloc/immix.asm"
-TZIF_MOD="std/time/tzif.asm"
+IMMIX_MOD="std/alloc/immix.hydro"
+TZIF_MOD="std/time/tzif.hydro"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_immix_tzif.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer-1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/alloc/immix.asm" as immix
-import "std/time/tzif.asm" as tzif
+import "std/alloc/immix.hydro" as immix
+import "std/time/tzif.hydro" as tzif
 EOF
 for tgt in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$KY" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
@@ -70,8 +70,8 @@ done
 
 echo "=== 3. Hydro FFI Check ==="
 cat > "$TMP/hydro_imp.hydro" <<'EOF'
-import "std/alloc/immix.asm" as immix
-import "std/time/tzif.asm" as tzif
+import "std/alloc/immix.hydro" as immix
+import "std/time/tzif.hydro" as tzif
 
 function main(): i32
 	return 0
@@ -135,9 +135,9 @@ echo "=== 5. Dual-Arch Linux Runtime Test (aapcs64 + sysv_x64) ==="
 cat > "$TMP/test_rt.asm" <<EOF
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/alloc/immix.asm" as immix
-import "std/time/date.asm" as date
-import "std/time/tzif.asm" as tzif
+import "std/alloc/immix.hydro" as immix
+import "std/time/date.hydro" as date
+import "std/time/tzif.hydro" as tzif
 
 VADDR = 0x400000
 org VADDR
@@ -715,4 +715,4 @@ chmod +x "$TMP/test_x64"
 run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 runtime test (Immix + TZif) exited 0."
 
-echo "ALL TESTS PASSED (std/alloc/immix.asm + std/time/tzif.asm)"
+echo "ALL TESTS PASSED (std/alloc/immix.hydro + std/time/tzif.hydro)"

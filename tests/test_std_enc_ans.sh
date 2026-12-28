@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_enc_ans.sh — Dual-Arch Verification Suite for std/enc/rans.asm & std/enc/fse.asm
+# tests/test_std_enc_ans.sh — Dual-Arch Verification Suite for std/enc/rans.hydro & std/enc/fse.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -10,14 +10,14 @@ TMP="$(mktemp -d /tmp/opencode/test_std_enc_ans.XXXXXX 2>/dev/null || mktemp -d 
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/enc/rans.asm
-	std/enc/fse.asm
+	std/enc/rans.hydro
+	std/enc/fse.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/enc/rans.asm" as rans
-import "std/enc/fse.asm" as fse
+import "std/enc/rans.hydro" as rans
+import "std/enc/fse.hydro" as fse
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -60,8 +60,8 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across Both Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/enc/rans.asm" as rans
-import "std/enc/fse.asm" as fse
+import "std/enc/rans.hydro" as rans
+import "std/enc/fse.hydro" as fse
 
 org 0x400000
 
@@ -81,8 +81,8 @@ echo "PASS: 19/19 contracts PROVEN (57/57 across 3 targets) with 0 violated, 0 u
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing Both Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/enc/rans.asm" as rans
-import "std/enc/fse.asm" as fse
+import "std/enc/rans.hydro" as rans
+import "std/enc/fse.hydro" as fse
 
 region text
 export function check_rans_ffi(
@@ -140,8 +140,8 @@ echo "=== 5. Build Dual-Arch Runtime Harness (x86_64 + AArch64) ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/enc/rans.asm" as rans
-import "std/enc/fse.asm" as fse
+import "std/enc/rans.hydro" as rans
+import "std/enc/fse.hydro" as fse
 
 BASE = 0x400000
 org BASE
@@ -1192,4 +1192,4 @@ for arch in x64 a64; do
 	echo "  $arch FSE negative tests: PASS"
 done
 
-echo "ALL std/enc/rans.asm & std/enc/fse.asm TESTS PASSED!"
+echo "ALL std/enc/rans.hydro & std/enc/fse.hydro TESTS PASSED!"

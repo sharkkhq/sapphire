@@ -8,25 +8,25 @@ TMP=$(mktemp -d /tmp/opencode/test_std_math_ops.XXXXXX 2>/dev/null || mktemp -d 
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte & Layer 1 Freestanding Check (aapcs64 + sysv_x64) ==="
-if grep -qE '^\s*(import|include)\b' std/math/ops.asm; then
-    echo "FAIL: std/math/ops.asm must be Layer 1 freestanding (no import/include)"
+if grep -qE '^\s*(import|include)\b' std/math/ops.hydro; then
+    echo "FAIL: std/math/ops.hydro must be Layer 1 freestanding (no import/include)"
     exit 1
 fi
-if grep -qE '^\s*region\s+(data|bss)\b' std/math/ops.asm; then
-    echo "FAIL: std/math/ops.asm must have zero mutable globals (no data/bss regions)"
+if grep -qE '^\s*region\s+(data|bss)\b' std/math/ops.hydro; then
+    echo "FAIL: std/math/ops.hydro must have zero mutable globals (no data/bss regions)"
     exit 1
 fi
 
-CONTRACT_CNT=$(grep -c '^[[:space:]]*contract ' std/math/ops.asm)
-HYDRO_CNT=$(grep -c '^// hydro: function ' std/math/ops.asm)
+CONTRACT_CNT=$(grep -c '^[[:space:]]*contract ' std/math/ops.hydro)
+HYDRO_CNT=$(grep -c '^// hydro: function ' std/math/ops.hydro)
 if [ "$CONTRACT_CNT" -lt 31 ] || [ "$HYDRO_CNT" -ne 31 ]; then
     echo "FAIL: expected >=31 arch contracts and 31 hydro signatures (got $CONTRACT_CNT contracts, $HYDRO_CNT hydro comments)"
     exit 1
 fi
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/math/ops.asm" as m
-import "std/math/float64.asm" as mf
+import "std/math/ops.hydro" as m
+import "std/math/float64.hydro" as mf
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -42,7 +42,7 @@ echo "PASS: Layer 1 freestanding check passed ($CONTRACT_CNT arch contracts, 31 
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_math_ops.asm" <<'EOF'
-import "std/math/ops.asm" as m
+import "std/math/ops.hydro" as m
 org 0x400000
 emit m.text
 EOF
@@ -77,8 +77,8 @@ echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/math/ops.asm" as m
-import "std/math/float64.asm" as mf
+import "std/math/ops.hydro" as m
+import "std/math/float64.hydro" as mf
 
 org 0x400000
 
@@ -1214,4 +1214,4 @@ chmod +x "$TMP/test_x64"
 run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 freestanding W^X ELF64 runtime tests passed via qemu-x86_64 (exit 0)!"
 
-echo "ALL std/math/ops.asm TESTS PASSED!"
+echo "ALL std/math/ops.hydro TESTS PASSED!"

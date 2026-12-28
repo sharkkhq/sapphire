@@ -28,13 +28,13 @@ else
 	import "std/abi/linux.asm" as lsys
 end
 import "std/abi/exe.asm" as exe
-import "std/exe/exe.asm" as exefmt
-import "std/exe/signer.asm" as exe_sign
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/fe25519.asm" as fe25519
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/blake3.asm" as blake3
+import "std/exe/exe.hydro" as exefmt
+import "std/exe/signer.hydro" as exe_sign
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/fe25519.hydro" as fe25519
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/blake3.hydro" as blake3
 
 // ---- Host OS Syscalls (matching src/sapphire.asm) ----
 if_abi darwin_a64
@@ -369,13 +369,13 @@ done
 cat > "$TMP/fmt_root.asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 import "std/abi/exe.asm" as exe
-import "std/exe/exe.asm" as exefmt
-import "std/exe/signer.asm" as exe_sign
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/fe25519.asm" as fe25519
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/blake3.asm" as blake3
+import "std/exe/exe.hydro" as exefmt
+import "std/exe/signer.hydro" as exe_sign
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/fe25519.hydro" as fe25519
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/blake3.hydro" as blake3
 org 0x400000
 emit crc32c.rodata
 emit sha512.rodata

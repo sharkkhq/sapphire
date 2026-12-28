@@ -7,8 +7,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'IMPORT_EOF'
-import "std/net/http.asm" as http
-import "std/crypto/pki.asm" as pki
+import "std/net/http.hydro" as http
+import "std/crypto/pki.hydro" as pki
 IMPORT_EOF
 
 for abi in aapcs64 sysv_x64; do
@@ -19,18 +19,18 @@ for abi in aapcs64 sysv_x64; do
         exit 1
     fi
 done
-if grep -rnE 'import[[:space:]]+"std/(os|abi/linux)' std/net/http.asm std/crypto/pki.asm std/crypto/pki.hydro; then
+if grep -rnE 'import[[:space:]]+"std/(os|abi/linux)' std/net/http.hydro std/crypto/pki.hydro std/crypto/pki.hydro; then
     echo "FAIL: Layer 1 module imports OS/Linux module"
     exit 1
 fi
-if grep -rnE '(^|[[:space:]])(svc|syscall|sys_trap)([[:space:]]|$)' std/net/http.asm std/crypto/pki.asm std/crypto/pki.hydro; then
+if grep -rnE '(^|[[:space:]])(svc|syscall|sys_trap)([[:space:]]|$)' std/net/http.hydro std/crypto/pki.hydro std/crypto/pki.hydro; then
     echo "FAIL: Layer 1 module contains svc/syscall/sys_trap"
     exit 1
 fi
 echo "PASS: import-only emits 0 bytes on both targets; http.asm and pki.asm are Layer 1 freestanding."
 
 echo "=== 2. Strict Contracts / Pin-Safe / Format Check (sysv_x64 & aapcs64) ==="
-for f in std/net/http.asm std/crypto/pki.asm; do
+for f in std/net/http.hydro std/crypto/pki.hydro; do
     if ! OUT=$(./sapphire check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt "$f" 2>&1); then
         echo "$OUT"
         echo "FAIL: sapphire check rejected $f"
@@ -54,18 +54,18 @@ echo "=== 3. Dual-Arch Runtime: HTTP/1.x Hardening + Native PKI Minting/Verifica
 cat > "$TMP/runtime.tmpl.asm" <<'ASM_EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/enc/codec.asm" as codec
-import "std/parse/asn1.asm" as asn1
-import "std/net/http.asm" as http
-import "std/crypto/sha256.asm" as sha256
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa_verify
-import "std/crypto/x509.asm" as x509
-import "std/crypto/pki.asm" as pki
+import "std/enc/codec.hydro" as codec
+import "std/parse/asn1.hydro" as asn1
+import "std/net/http.hydro" as http
+import "std/crypto/sha256.hydro" as sha256
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa_verify
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/pki.hydro" as pki
 
 org 0x400000
 ehdr:

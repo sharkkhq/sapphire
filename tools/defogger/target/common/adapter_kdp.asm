@@ -1,10 +1,10 @@
 // tools/defogger/target/common/adapter_kdp.asm — Common target adapter for KDP v1 client
 // Consumes tools/defogger/target/kdp/ without modifying it.
 // Dependencies: tools/defogger/api/types.asm, tools/defogger/target/common/types.asm,
-//               tools/defogger/target/kdp/{proto,codec,transport_unix,client}.asm, std/mem.asm
+//               tools/defogger/target/kdp/{proto,codec,transport_unix,client}.asm, std/mem.hydro
 // Regions: text, rodata
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/api/types.asm" as kapi
 import "defogger/target/common/types.asm" as t
 import "defogger/target/kdp/proto.asm" as kproto

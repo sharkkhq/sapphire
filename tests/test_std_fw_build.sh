@@ -8,14 +8,14 @@ TMP="$(mktemp -d /tmp/opencode/test_std_fw_build.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 6-ABI contract/lint/fmt/pin-safe & 0-byte import check (std/hw/fdt_build & std/hw/acpi_build) ==="
-for m in std/hw/fdt_build.asm std/hw/acpi_build.asm; do
+for m in std/hw/fdt_build.hydro std/hw/acpi_build.hydro; do
 	"$SAPPHIRE" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$m" >/dev/null
 done
 
 cat > "$TMP/zero.asm" <<'EOF'
-import "std/hw/fdt_build.asm" as fdtb
-import "std/hw/acpi_build.asm" as acpib
+import "std/hw/fdt_build.hydro" as fdtb
+import "std/hw/acpi_build.hydro" as acpib
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/zero.asm" -o "$TMP/zero_$tgt.bin"
@@ -30,11 +30,11 @@ echo "=== 2. Dual-arch round-trip verification: fdt_build <-> fdt & acpi_build <
 cat > "$TMP/test_logic.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/hw/fdt.asm" as fdt
-import "std/hw/fdt_build.asm" as fdtb
-import "std/hw/acpi.asm" as acpi
-import "std/hw/acpi_build.asm" as acpib
+import "std/mem.hydro" as smem
+import "std/hw/fdt.hydro" as fdt
+import "std/hw/fdt_build.hydro" as fdtb
+import "std/hw/acpi.hydro" as acpi
+import "std/hw/acpi_build.hydro" as acpib
 
 region text
 	export function run_tests(): u64
@@ -171,11 +171,11 @@ EOF
 "$HYDRO" compile --reproducible "$TMP/test_logic.hydro" -o "$TMP/test_logic.asm"
 cat > "$TMP/test_exe.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/mem.asm" as smem
-import "std/hw/fdt.asm" as fdt
-import "std/hw/fdt_build.asm" as fdtb
-import "std/hw/acpi.asm" as acpi
-import "std/hw/acpi_build.asm" as acpib
+import "std/mem.hydro" as smem
+import "std/hw/fdt.hydro" as fdt
+import "std/hw/fdt_build.hydro" as fdtb
+import "std/hw/acpi.hydro" as acpi
+import "std/hw/acpi_build.hydro" as acpib
 import "$TMP/test_logic.asm" as logic
 
 org host.ORG_BASE

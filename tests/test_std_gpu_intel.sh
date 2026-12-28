@@ -11,10 +11,10 @@ trap 'rm -rf "$TMPDIR"' EXIT
 NEW_MODS=(
 	"std/gpu/intel/mi_regs.asm"
 	"std/gpu/intel/xe_regs.asm"
-	"std/gpu/intel/eu.asm"
-	"std/gpu/intel/cmd.asm"
-	"std/gpu/intel/compute.asm"
-	"std/gpu/intel/gfx.asm"
+	"std/gpu/intel/eu.hydro"
+	"std/gpu/intel/cmd.hydro"
+	"std/gpu/intel/compute.hydro"
+	"std/gpu/intel/gfx.hydro"
 	"std/gpu/backend/intel_xe.asm"
 )
 
@@ -43,14 +43,14 @@ echo "PASS: all direct per-file contract/lint/fmt/pin-safe gates clean (0 findin
 
 echo "=== 3. Combined pin-safe contract proof (sysv_x64 & aapcs64) ==="
 cat > "$TMPDIR/contracts_all.asm" <<'EOF'
-import "std/mem.asm" as mem
-import "std/gpu/shader_ir.asm" as shir
+import "std/mem.hydro" as mem
+import "std/gpu/shader_ir.hydro" as shir
 import "std/gpu/intel/mi_regs.asm" as mi
 import "std/gpu/intel/xe_regs.asm" as xe_regs
-import "std/gpu/intel/eu.asm" as eu
-import "std/gpu/intel/cmd.asm" as icmd
-import "std/gpu/intel/compute.asm" as ics
-import "std/gpu/intel/gfx.asm" as igfx
+import "std/gpu/intel/eu.hydro" as eu
+import "std/gpu/intel/cmd.hydro" as icmd
+import "std/gpu/intel/compute.hydro" as ics
+import "std/gpu/intel/gfx.hydro" as igfx
 import "std/gpu/backend/intel_xe.asm" as ixe
 
 pin rt @ sysv_x64:r15, aapcs64:x28
@@ -74,10 +74,10 @@ if [ -x "$HYDRO" ]; then
 	cat > "$TMPDIR/hydro_intel.hydro" <<'EOF'
 import "std/gpu/intel/mi_regs.asm" as mi
 import "std/gpu/intel/xe_regs.asm" as xeregs
-import "std/gpu/intel/eu.asm" as eu
-import "std/gpu/intel/cmd.asm" as icmd
-import "std/gpu/intel/compute.asm" as ics
-import "std/gpu/intel/gfx.asm" as igfx
+import "std/gpu/intel/eu.hydro" as eu
+import "std/gpu/intel/cmd.hydro" as icmd
+import "std/gpu/intel/compute.hydro" as ics
+import "std/gpu/intel/gfx.hydro" as igfx
 
 region text
 	function probe(st: *icmd.BatchStream, buf: *u32, out: *u32): i64
@@ -103,15 +103,15 @@ cat > "$TMPDIR/runtime_intel.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/abi/drm.asm" as drm
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/gpu/types.asm" as gt
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 import "std/gpu/intel/mi_regs.asm" as mi
 import "std/gpu/intel/xe_regs.asm" as xeregs
-import "std/gpu/intel/eu.asm" as eu
-import "std/gpu/intel/cmd.asm" as icmd
-import "std/gpu/intel/compute.asm" as ics
-import "std/gpu/intel/gfx.asm" as igfx
+import "std/gpu/intel/eu.hydro" as eu
+import "std/gpu/intel/cmd.hydro" as icmd
+import "std/gpu/intel/compute.hydro" as ics
+import "std/gpu/intel/gfx.hydro" as igfx
 import "std/gpu/backend/intel_xe.asm" as ixe
 
 org 0x400000

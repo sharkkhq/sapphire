@@ -15,13 +15,13 @@ echo "=== Sapphire std/ Pin-Safety Regression Suite (#88) ==="
 # Group 1: Standalone freestanding modules (blit, sdf, zstd, deflate, lz4, png, interner)
 cat > "$TMP/pin_group1.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/draw2d/blit.asm" as blit
-import "std/draw2d/sdf.asm" as sdf
-import "std/compress/zstd.asm" as zstd
-import "std/compress/deflate.asm" as deflate
-import "std/compress/lz4.asm" as lz4
-import "std/image/png.asm" as png
-import "std/ds/interner.asm" as interner
+import "std/draw2d/blit.hydro" as blit
+import "std/draw2d/sdf.hydro" as sdf
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/deflate.hydro" as deflate
+import "std/compress/lz4.hydro" as lz4
+import "std/image/png.hydro" as png
+import "std/ds/interner.hydro" as interner
 
 org 0x400000
 emit deflate.rodata
@@ -43,7 +43,7 @@ cat > "$TMP/pin_wal.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/storage/wal.asm" as wal
 import "std/os/fs.asm" as osfs
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 
 org 0x400000
 emit crc.rodata
@@ -59,13 +59,13 @@ echo "  PASS: wal (+ fs, crc32c) is 100% pin-safe on sysv_x64 & aapcs64"
 # Group 3: glTF (+ mem, str, parse, json, math3d, material)
 cat > "$TMP/pin_gltf.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/parse.asm" as parse
-import "std/json.asm" as json
-import "std/math/math3d.asm" as math3d
-import "std/scene/material.asm" as material
-import "std/scene/gltf.asm" as gltf
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/parse.hydro" as parse
+import "std/json.hydro" as json
+import "std/math/math3d.hydro" as math3d
+import "std/scene/material.hydro" as material
+import "std/scene/gltf.hydro" as gltf
 
 org 0x400000
 emit mem.text
@@ -87,10 +87,10 @@ echo "  PASS: gltf (+ parse, json, math3d_f64, material) is 100% pin-safe on sys
 cat > "$TMP/pin_crypto.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/abi/version.asm" as ver
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/ed25519.asm" as ed
-import "std/crypto/blake3.asm" as blake3
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/ed25519.hydro" as ed
+import "std/crypto/blake3.hydro" as blake3
 
 org 0x400000
 emit s512.rodata
@@ -111,7 +111,7 @@ fi
 echo "  PASS: fe25519, sha512, ed25519, blake3, abi/version are 100% pin-safe on sysv_x64 & aapcs64"
 
 # Direct per-module --pin-safe --no-simd checks
-for mod in std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/crypto/blake3.asm std/abi/version.asm; do
+for mod in std/crypto/ed25519.hydro std/crypto/fe25519.hydro std/crypto/sha512.hydro std/crypto/blake3.hydro std/abi/version.asm; do
 	"$SAPPHIRE" check -S "$ROOT/std" --target sysv_x64,aapcs64 --contracts --pin-safe --no-simd "$ROOT/$mod" > "$TMP/mod.out"
 	if [ "$(grep -c '0 violated, 0 unproven, 0 findings' "$TMP/mod.out")" -ne 2 ]; then
 		echo "FAIL: direct pin-safety check failed for $mod"

@@ -3,7 +3,7 @@
 //   kdpcli --unit
 //   kdpcli selftest <unix_sock> <sw_bp_hex> <hw_bp_hex> <wp_hex> <unmapped_hex> <done_hex>
 //
-// Dependencies: std/abi/elf64.asm, std/abi/linux.asm, std/os/linux.asm, std/str.asm,
+// Dependencies: std/abi/elf64.asm, std/abi/linux.asm, std/os/linux.asm, std/str.hydro,
 //               tools/defogger/target/kdp/{proto,codec,transport_unix,client}.asm
 
 bits 64
@@ -12,7 +12,7 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/str.asm" as str
+import "std/str.hydro" as str
 
 import "defogger/target/kdp/proto.asm" as proto
 import "defogger/target/kdp/codec.asm" as codec

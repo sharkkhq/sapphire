@@ -27,17 +27,17 @@ echo "PASS: types, cpu_interp, driver_cpu, driver_metal, auto, static PROVEN (0 
 
 cat > "$TMP/test_218.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/os/pool.asm" as pool
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/drivers/cpu.asm" as cpu_drv
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/cpu/abi.hydro" as cabi
 
 if_arch aarch64
 	DET_ISA = cabi.CPU_ISA_NEON

@@ -15,7 +15,7 @@ import "defogger/target/common/dispatch.asm" as disp
 import "defogger/target/rsp/client.asm" as rcli
 import "defogger/target/kdp/proto.asm" as kproto
 import "defogger/target/kdp/client.asm" as kcli
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

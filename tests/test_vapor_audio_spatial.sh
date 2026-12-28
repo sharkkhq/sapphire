@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_vapor_audio_spatial.sh — Milestone H3:
 #   1. VAPOR Adversarial Fault Storm + Zeller ddmin Shrinker over the live 3D spatial
-#      audio pipeline (std/audio/spatial.asm + mixer.asm + simd.asm), dual-arch x86-64/AArch64.
+#      audio pipeline (std/audio/spatial.hydro + mixer.asm + simd.asm), dual-arch x86-64/AArch64.
 #   2. Defogger binary-level provenance (--defogger sidecar) + Kscript IIR filter-state
 #      assertions over emitted machine code under ptrace.
 set -euo pipefail
@@ -26,11 +26,11 @@ if [ -f "$VAPOR_DIR/vapor/lib.asm" ]; then
 	cat > "$TMP/audio_spatial_vapor.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 import "std/audio/types.asm" as at
-import "std/audio/spatial.asm" as spa
-import "std/audio/mixer.asm" as mx
-import "std/audio/simd.asm" as asimd
+import "std/audio/spatial.hydro" as spa
+import "std/audio/mixer.hydro" as mx
+import "std/audio/simd.hydro" as asimd
 
 import "vapor/types.asm" as vt
 import "vapor/engine.asm" as veng
@@ -981,13 +981,13 @@ EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
-import "std/math/f64_bits.asm" as fb
+import "std/fmt.hydro" as fmt
+import "std/math/f64_bits.hydro" as fb
 import "std/audio/types.asm" as at
-import "std/audio/spatial.asm" as spa
-import "std/audio/mixer.asm" as mx
-import "std/audio/pcm.asm" as pcm
-import "std/audio/simd.asm" as asimd
+import "std/audio/spatial.hydro" as spa
+import "std/audio/mixer.hydro" as mx
+import "std/audio/pcm.hydro" as pcm
+import "std/audio/simd.hydro" as asimd
 import "vapor/lib.asm" as vapor
 import "$TMP/audio_spatial_vapor.asm" as vmod
 
@@ -1174,8 +1174,8 @@ if [ -x "$DEFOGGER" ]; then
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/audio/types.asm" as at
-import "std/audio/spatial.asm" as spa
-import "std/math/f64_bits.asm" as fb
+import "std/audio/spatial.hydro" as spa
+import "std/math/f64_bits.hydro" as fb
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)

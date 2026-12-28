@@ -23,7 +23,7 @@ TARGETS="sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64"
 
 echo "=== 1. Zero-Byte Import Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/parse/code_scan.asm" as scan
+import "std/parse/code_scan.hydro" as scan
 EOF
 for abi in $TARGETS; do
 	"$SAPPHIRE" build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"
@@ -33,10 +33,10 @@ for abi in $TARGETS; do
 		exit 1
 	fi
 done
-echo "PASS: std/parse/code_scan.asm emits 0 bytes on import across all 6 ABIs."
+echo "PASS: std/parse/code_scan.hydro emits 0 bytes on import across all 6 ABIs."
 
 echo "=== 2. --profile stdlib Check Across All 6 ABIs ==="
-check_out=$("$SAPPHIRE" check --profile stdlib --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 std/parse/code_scan.asm 2>&1)
+check_out=$("$SAPPHIRE" check --profile stdlib --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 std/parse/code_scan.hydro 2>&1)
 printf '%s\n' "$check_out"
 if printf '%s\n' "$check_out" | grep -qE 'VIOLATED|UNPROVEN|error:'; then
 	echo "FAIL: check reported violations or errors"
@@ -56,7 +56,7 @@ echo "PASS: 0 violated, 0 unproven, 0 findings across all 6 ABIs."
 
 echo "=== 3. Dual-Arch Runtime Verification (sysv_x64 native + aapcs64 QEMU) ==="
 cat > "$TMP/code_scan_test.hydro" <<'HYDRO'
-import "std/parse/code_scan.asm" as scan
+import "std/parse/code_scan.hydro" as scan
 
 region text
 
@@ -490,7 +490,7 @@ gen_driver() {
 	cat > "$out_path" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/parse/code_scan.asm" as scan
+import "std/parse/code_scan.hydro" as scan
 import "$mod_path" as harness
 
 org 0x400000

@@ -1875,6 +1875,7 @@ SNF_RDX_SCOPE = 1        // inside portable `do ... end` on x86-64 (legacy name)
 SNF_ALIAS_REFS_SHIFT = 16
 SNF_ALIAS_FIRST_SHIFT = 32
 SNF_ABI_GUARDED = 1 << 13
+SNF_JUMP_TABLE = 1 << 14 // indirect branch: arg3 is the private table symbol index
 
 
 struct DataItem

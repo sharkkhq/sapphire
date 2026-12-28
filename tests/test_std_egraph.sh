@@ -9,7 +9,7 @@ TMP=$(mktemp -d /tmp/opencode/test_std_egraph.XXXXXX 2>/dev/null || mktemp -d /t
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Layer 1 Freestanding & 0-Byte Import Check (aapcs64 + sysv_x64) ==="
-MOD="std/ds/egraph.asm"
+MOD="std/ds/egraph.hydro"
 if grep -qE 'std/os/|unown/' "$MOD"; then
 	echo "FAIL: $MOD must not import std/os/* or unown/* (Layer 1 freestanding)"
 	exit 1
@@ -24,7 +24,7 @@ if ! grep -qE '^module_version 1, 0, 0$' "$MOD"; then
 fi
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/ds/egraph.asm" as eg
+import "std/ds/egraph.hydro" as eg
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -46,8 +46,8 @@ echo "=== 3. Dual-Arch Runtime Verification (sysv_x64 + aapcs64) ==="
 cat > "$TMP/driver.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/alloc/seg.asm" as seg
-import "std/ds/egraph.asm" as eg
+import "std/alloc/seg.hydro" as seg
+import "std/ds/egraph.hydro" as eg
 
 region text
 
@@ -481,9 +481,9 @@ EOF
 
 cat > "$TMP/runner.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as smem
-import "std/ds/egraph.asm" as eg
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as smem
+import "std/ds/egraph.hydro" as eg
 import "$TMP/driver.asm" as drv
 
 org host.ORG_BASE

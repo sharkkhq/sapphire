@@ -10,25 +10,25 @@ KY="${SAPPHIRE:-$ROOT/sapphire}"
 TMP="$(mktemp -d /tmp/opencode/test_std_exe_load.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Zero-Byte-on-Import Verification (std/exe/loader.asm) ==="
+echo "=== 1. Zero-Byte-on-Import Verification (std/exe/loader.hydro) ==="
 cat > "$TMP/imp_load.asm" <<'EOF'
 import "std/abi/exe.asm" as exe
 import "std/abi/version.asm" as ver
-import "std/exe/exe.asm" as exefmt
-import "std/exe/loader.asm" as gload
+import "std/exe/exe.hydro" as exefmt
+import "std/exe/loader.hydro" as gload
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp_load.asm" -o "$TMP/z_load_${tgt}.bin"
 	test "$(wc -c < "$TMP/z_load_${tgt}.bin")" -eq 0
 done
-echo "PASS: std/exe/loader.asm emits 0 bytes on import (sysv_x64 & aapcs64)."
+echo "PASS: std/exe/loader.hydro emits 0 bytes on import (sysv_x64 & aapcs64)."
 
 echo "=== 2. Contracts, --no-simd, --pin-safe, Pinned r15/x28 & Formatting Gates (sysv_x64 & aapcs64) ==="
 cat > "$TMP/chk_pin.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/hash/crc32c.asm" as crc
-import "std/exe/exe.asm" as exefmt
-import "std/exe/loader.asm" as gload
+import "std/hash/crc32c.hydro" as crc
+import "std/exe/exe.hydro" as exefmt
+import "std/exe/loader.hydro" as gload
 org 0x400000
 emit crc.rodata
 emit crc.text
@@ -57,11 +57,11 @@ if [ "$OK_PS" -ne 2 ]; then
 	exit 1
 fi
 
-OUT_LINT=$("$KY" check --no-simd --lint --fmt --pin-safe --target sysv_x64,aapcs64 "$ROOT/std/exe/loader.asm" 2>&1)
+OUT_LINT=$("$KY" check --no-simd --lint --fmt --pin-safe --target sysv_x64,aapcs64 "$ROOT/std/exe/loader.hydro" 2>&1)
 OK_LINT=$(printf '%s\n' "$OUT_LINT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
 if [ "$OK_LINT" -ne 2 ]; then
 	printf '%s\n' "$OUT_LINT"
-	echo "FAIL: std/exe/loader.asm failed --lint --fmt --pin-safe"
+	echo "FAIL: std/exe/loader.hydro failed --lint --fmt --pin-safe"
 	exit 1
 fi
 
@@ -119,9 +119,9 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/abi/exe.asm" as exe
 import "std/abi/version.asm" as ver
-import "std/hash/crc32c.asm" as crc
-import "std/exe/exe.asm" as exefmt
-import "std/exe/loader.asm" as gload
+import "std/hash/crc32c.hydro" as crc
+import "std/exe/exe.hydro" as exefmt
+import "std/exe/loader.hydro" as gload
 import "std/os/vm.asm" as vm
 
 org 0x400000

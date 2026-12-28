@@ -1,13 +1,13 @@
 // tools/defogger/target/linux/xstate.asm — CPUID(0xD) XSAVE discovery + NT_X86_XSTATE fetch & dump
 // Dependencies: tools/defogger/api/types.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
-//               tools/defogger/platform/linux/sys.asm, tools/defogger/platform/linux/io.asm, std/mem.asm
+//               tools/defogger/platform/linux/sys.asm, tools/defogger/platform/linux/io.asm, std/mem.hydro
 // Regions: text
 
 import "defogger/api/types.asm" as kapi
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/platform/linux/sys.asm" as psys
 import "defogger/platform/linux/io.asm" as io
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

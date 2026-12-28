@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_audio_dsp_mixer.sh — Milestone 3: Resampler, DSP, Zero-Cap Mixer & SIMD Suite
-# Modules: std/audio/resample.asm, std/audio/dsp.asm, std/audio/mixer.asm, std/audio/simd.asm
+# Modules: std/audio/resample.hydro, std/audio/dsp.hydro, std/audio/mixer.hydro, std/audio/simd.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -15,10 +15,10 @@ ALL_6_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 echo "=== 1. Zero-Byte Import & Layer 1 Purity Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/resample.asm" as rs
-import "std/audio/dsp.asm" as dsp
-import "std/audio/mixer.asm" as mx
-import "std/audio/simd.asm" as asimd
+import "std/audio/resample.hydro" as rs
+import "std/audio/dsp.hydro" as dsp
+import "std/audio/mixer.hydro" as mx
+import "std/audio/simd.hydro" as asimd
 EOF
 
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -30,7 +30,7 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	fi
 done
 
-for m in std/audio/resample.asm std/audio/dsp.asm std/audio/mixer.asm std/audio/simd.asm; do
+for m in std/audio/resample.hydro std/audio/dsp.hydro std/audio/mixer.hydro std/audio/simd.hydro; do
 	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $m contains syscall/svc/sys_trap"
 		exit 1
@@ -47,7 +47,7 @@ done
 echo "PASS: 0-byte import across all 6 ABIs; Layer 1 purity & pin-safety verified."
 
 echo "=== 2. Direct 6-ABI --check-unemitted --std-pin --pin-safe --lint --fmt Proofs ==="
-for m in std/audio/resample.asm std/audio/dsp.asm std/audio/mixer.asm std/audio/simd.asm; do
+for m in std/audio/resample.hydro std/audio/dsp.hydro std/audio/mixer.hydro std/audio/simd.hydro; do
 	out=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt "$m" 2>&1)
 	if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 		printf '%s\n' "$out"
@@ -61,10 +61,10 @@ if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Surface Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/resample.asm" as rs
-import "std/audio/dsp.asm" as dsp
-import "std/audio/mixer.asm" as mx
-import "std/audio/simd.asm" as asimd
+import "std/audio/resample.hydro" as rs
+import "std/audio/dsp.hydro" as dsp
+import "std/audio/mixer.hydro" as mx
+import "std/audio/simd.hydro" as asimd
 
 region text
 export function check_rs_simd(
@@ -168,13 +168,13 @@ PY
 cat > "$TMP/test_m3_rt.asm" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 import "std/audio/types.asm" as at
-import "std/audio/pcm.asm" as pcm
-import "std/audio/resample.asm" as rs
-import "std/audio/dsp.asm" as dsp
-import "std/audio/mixer.asm" as mx
-import "std/audio/simd.asm" as asimd
+import "std/audio/pcm.hydro" as pcm
+import "std/audio/resample.hydro" as rs
+import "std/audio/dsp.hydro" as dsp
+import "std/audio/mixer.hydro" as mx
+import "std/audio/simd.hydro" as asimd
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

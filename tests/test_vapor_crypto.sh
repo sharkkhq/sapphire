@@ -27,53 +27,53 @@ cat > "$TMP/crypto_vapor.hydro" <<'EOF'
 module_version 1, 0, 0
 
 // Family 1: Hashes (std/hash/)
-import "std/hash/xxhash.asm" as xxh
-import "std/hash/crc.asm" as crc
-import "std/hash/crc32.asm" as crc32
-import "std/hash/crc32c.asm" as crc32c
-import "std/hash/adler32.asm" as adler32
-import "std/hash/murmur3.asm" as murmur3
-import "std/hash/siphash.asm" as siphash
-import "std/hash/wyhash.asm" as wyhash
+import "std/hash/xxhash.hydro" as xxh
+import "std/hash/crc.hydro" as crc
+import "std/hash/crc32.hydro" as crc32
+import "std/hash/crc32c.hydro" as crc32c
+import "std/hash/adler32.hydro" as adler32
+import "std/hash/murmur3.hydro" as murmur3
+import "std/hash/siphash.hydro" as siphash
+import "std/hash/wyhash.hydro" as wyhash
 
 // Family 2: Modern Crypto (std/crypto/)
-import "std/crypto/ct.asm" as ct
-import "std/crypto/aes.asm" as aes
-import "std/crypto/aes_gcm.asm" as aesgcm
-import "std/crypto/ascon.asm" as ascon
-import "std/crypto/chacha20_poly1305.asm" as cc20
-import "std/crypto/xchacha20.asm" as xcc20
-import "std/crypto/salsa20.asm" as salsa20
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/blake2s.asm" as blake2s
-import "std/crypto/sm4.asm" as sm4
-import "std/crypto/twofish.asm" as twofish
-import "std/crypto/serpent.asm" as serpent
-import "std/crypto/camellia.asm" as camellia
-import "std/crypto/kuznyechik.asm" as kuz
-import "std/crypto/pbkdf2.asm" as pbkdf2
-import "std/crypto/scrypt.asm" as scrypt
-import "std/crypto/bcrypt.asm" as bcrypt
-import "std/crypto/sss.asm" as sss
-import "std/crypto/secp256k1.asm" as secp
-import "std/crypto/curve448.asm" as c448
-import "std/crypto/mlkem.asm" as mlkem
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/aes.hydro" as aes
+import "std/crypto/aes_gcm.hydro" as aesgcm
+import "std/crypto/ascon.hydro" as ascon
+import "std/crypto/chacha20_poly1305.hydro" as cc20
+import "std/crypto/xchacha20.hydro" as xcc20
+import "std/crypto/salsa20.hydro" as salsa20
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/blake2s.hydro" as blake2s
+import "std/crypto/sm4.hydro" as sm4
+import "std/crypto/twofish.hydro" as twofish
+import "std/crypto/serpent.hydro" as serpent
+import "std/crypto/camellia.hydro" as camellia
+import "std/crypto/kuznyechik.hydro" as kuz
+import "std/crypto/pbkdf2.hydro" as pbkdf2
+import "std/crypto/scrypt.hydro" as scrypt
+import "std/crypto/bcrypt.hydro" as bcrypt
+import "std/crypto/sss.hydro" as sss
+import "std/crypto/secp256k1.hydro" as secp
+import "std/crypto/curve448.hydro" as c448
+import "std/crypto/mlkem.hydro" as mlkem
 
 // Family 3: Legacy Crypto (std/crypto/legacy/)
-import "std/crypto/legacy/md5.asm" as md5
-import "std/crypto/legacy/sha1.asm" as sha1
-import "std/crypto/legacy/ripemd.asm" as ripemd
-import "std/crypto/legacy/des.asm" as des
-import "std/crypto/legacy/rc4.asm" as rc4
-import "std/crypto/legacy/blowfish.asm" as blowfish
-import "std/crypto/legacy/idea.asm" as idea
-import "std/crypto/legacy/zipcrypto.asm" as zipc
+import "std/crypto/legacy/md5.hydro" as md5
+import "std/crypto/legacy/sha1.hydro" as sha1
+import "std/crypto/legacy/ripemd.hydro" as ripemd
+import "std/crypto/legacy/des.hydro" as des
+import "std/crypto/legacy/rc4.hydro" as rc4
+import "std/crypto/legacy/blowfish.hydro" as blowfish
+import "std/crypto/legacy/idea.hydro" as idea
+import "std/crypto/legacy/zipcrypto.hydro" as zipc
 
 // Family 4: Classical Crypto (std/crypto/classical/)
-import "std/crypto/classical/enigma.asm" as enigma
-import "std/crypto/classical/lorenz.asm" as lorenz
-import "std/crypto/classical/chaocipher.asm" as chao
-import "std/crypto/classical/digraph.asm" as digraph
+import "std/crypto/classical/enigma.hydro" as enigma
+import "std/crypto/classical/lorenz.hydro" as lorenz
+import "std/crypto/classical/chaocipher.hydro" as chao
+import "std/crypto/classical/digraph.hydro" as digraph
 
 // VAPOR Simulation Engine
 import "vapor/types.asm" as vt
@@ -1938,58 +1938,58 @@ cat > "$TMP/crypto_vapor_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 
 // Family 1: Hashes
-import "std/hash/xxhash.asm" as xxh
-import "std/hash/crc.asm" as crc
-import "std/hash/crc32.asm" as crc32
-import "std/hash/crc32c.asm" as crc32c
-import "std/hash/adler32.asm" as adler32
-import "std/hash/murmur3.asm" as murmur3
-import "std/hash/siphash.asm" as siphash
-import "std/hash/wyhash.asm" as wyhash
+import "std/hash/xxhash.hydro" as xxh
+import "std/hash/crc.hydro" as crc
+import "std/hash/crc32.hydro" as crc32
+import "std/hash/crc32c.hydro" as crc32c
+import "std/hash/adler32.hydro" as adler32
+import "std/hash/murmur3.hydro" as murmur3
+import "std/hash/siphash.hydro" as siphash
+import "std/hash/wyhash.hydro" as wyhash
 
 // Family 2: Modern Crypto (+ transitive sha256/sha512)
-import "std/crypto/ct.asm" as ct
-import "std/crypto/sha256.asm" as sha256
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/aes.asm" as aes
-import "std/crypto/aes_gcm.asm" as aesgcm
-import "std/crypto/ascon.asm" as ascon
-import "std/crypto/chacha20_poly1305.asm" as cc20
-import "std/crypto/xchacha20.asm" as xcc20
-import "std/crypto/salsa20.asm" as salsa20
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/blake2s.asm" as blake2s
-import "std/crypto/sm4.asm" as sm4
-import "std/crypto/twofish.asm" as twofish
-import "std/crypto/serpent.asm" as serpent
-import "std/crypto/camellia.asm" as camellia
-import "std/crypto/kuznyechik.asm" as kuz
-import "std/crypto/pbkdf2.asm" as pbkdf2
-import "std/crypto/scrypt.asm" as scrypt
-import "std/crypto/bcrypt.asm" as bcrypt
-import "std/crypto/sss.asm" as sss
-import "std/crypto/secp256k1.asm" as secp
-import "std/crypto/curve448.asm" as c448
-import "std/crypto/mlkem.asm" as mlkem
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/sha256.hydro" as sha256
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/aes.hydro" as aes
+import "std/crypto/aes_gcm.hydro" as aesgcm
+import "std/crypto/ascon.hydro" as ascon
+import "std/crypto/chacha20_poly1305.hydro" as cc20
+import "std/crypto/xchacha20.hydro" as xcc20
+import "std/crypto/salsa20.hydro" as salsa20
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/blake2s.hydro" as blake2s
+import "std/crypto/sm4.hydro" as sm4
+import "std/crypto/twofish.hydro" as twofish
+import "std/crypto/serpent.hydro" as serpent
+import "std/crypto/camellia.hydro" as camellia
+import "std/crypto/kuznyechik.hydro" as kuz
+import "std/crypto/pbkdf2.hydro" as pbkdf2
+import "std/crypto/scrypt.hydro" as scrypt
+import "std/crypto/bcrypt.hydro" as bcrypt
+import "std/crypto/sss.hydro" as sss
+import "std/crypto/secp256k1.hydro" as secp
+import "std/crypto/curve448.hydro" as c448
+import "std/crypto/mlkem.hydro" as mlkem
 
 // Family 3: Legacy Crypto
-import "std/crypto/legacy/md5.asm" as md5
-import "std/crypto/legacy/sha1.asm" as sha1
-import "std/crypto/legacy/ripemd.asm" as ripemd
-import "std/crypto/legacy/des.asm" as des
-import "std/crypto/legacy/rc4.asm" as rc4
-import "std/crypto/legacy/blowfish.asm" as blowfish
-import "std/crypto/legacy/idea.asm" as idea
-import "std/crypto/legacy/zipcrypto.asm" as zipc
+import "std/crypto/legacy/md5.hydro" as md5
+import "std/crypto/legacy/sha1.hydro" as sha1
+import "std/crypto/legacy/ripemd.hydro" as ripemd
+import "std/crypto/legacy/des.hydro" as des
+import "std/crypto/legacy/rc4.hydro" as rc4
+import "std/crypto/legacy/blowfish.hydro" as blowfish
+import "std/crypto/legacy/idea.hydro" as idea
+import "std/crypto/legacy/zipcrypto.hydro" as zipc
 
 // Family 4: Classical Crypto
-import "std/crypto/classical/enigma.asm" as enigma
-import "std/crypto/classical/lorenz.asm" as lorenz
-import "std/crypto/classical/chaocipher.asm" as chao
-import "std/crypto/classical/digraph.asm" as digraph
+import "std/crypto/classical/enigma.hydro" as enigma
+import "std/crypto/classical/lorenz.hydro" as lorenz
+import "std/crypto/classical/chaocipher.hydro" as chao
+import "std/crypto/classical/digraph.hydro" as digraph
 
 // VAPOR + Capability
 import "vapor/lib.asm" as vapor

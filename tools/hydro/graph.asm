@@ -1,6 +1,6 @@
 // Graph nodes have the same indices as the resolver cache, plus one for the root.
 import "std/os/fs.asm" as osfs
-import "std/crypto/blake3.asm" as blake3
+import "std/crypto/blake3.hydro" as blake3
 emit osfs.text
 
 struct Edge, layout=c

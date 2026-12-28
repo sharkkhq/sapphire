@@ -113,7 +113,7 @@ EOF
 module_version 1, 5, 0
 import "leaf.asm" as lf
 import "../shared.asm" as sh
-import "std/hash/crc32c.asm" as crc_mid
+import "std/hash/crc32c.hydro" as crc_mid
 
 export function mid_calc(x: u64): u64
 	local y: u64 = lf.leaf_mul2(x)
@@ -125,7 +125,7 @@ EOF
 	cat > "$base/proj/main.hydro" <<'EOF'
 module_version 2, 3, 4
 import "sub/mid.hydro" as m
-import "std/hash/crc32c.asm" as crc_root
+import "std/hash/crc32c.hydro" as crc_root
 import "ext_util.asm" as ex
 
 export function entry_calc(x: u64): u64
@@ -365,7 +365,7 @@ expected = [
     ("asm",   "ext_util.asm",        "3.2.1", blake3_file(os.path.join(dir_orig, "inc/ext_util.asm"))),
     ("hydro", "main.hydro",          "2.3.4", blake3_file(os.path.join(dir_orig, "proj/main.hydro"))),
     ("asm",   "shared.asm",          "0.0.0", blake3_file(os.path.join(dir_orig, "proj/shared.asm"))),
-    ("asm",   "std/hash/crc32c.asm", "1.0.0", blake3_file(os.path.join(std_dir,  "hash/crc32c.asm"))),
+    ("asm",   "std/hash/crc32c.hydro", "1.0.0", blake3_file(os.path.join(std_dir,  "hash/crc32c.asm"))),
     ("asm",   "sub/leaf.asm",        "0.9.1", blake3_file(os.path.join(dir_orig, "proj/sub/leaf.asm"))),
     ("hydro", "sub/mid.hydro",       "1.5.0", blake3_file(os.path.join(dir_orig, "proj/sub/mid.hydro"))),
 ]

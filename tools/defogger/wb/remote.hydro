@@ -3,7 +3,7 @@
 
 module_version 1, 0, 0
 
-import "defogger/wb/buf.asm" as wb
+import "defogger/wb/buf.hydro" as wb
 import "std/os/net.asm" as osnet
 
 export const RSP_STOP_OTHER:  u32 = 0

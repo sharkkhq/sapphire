@@ -11,20 +11,20 @@ TMP="$(mktemp -d /tmp/opencode/test_std_display_usb.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/display/edid.asm
-	std/display/dpcd.asm
-	std/usb/desc.asm
-	std/usb/xhci.asm
-	std/usb/hid.asm
+	std/display/edid.hydro
+	std/display/dpcd.hydro
+	std/usb/desc.hydro
+	std/usb/xhci.hydro
+	std/usb/hid.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/display/edid.asm" as edid
-import "std/display/dpcd.asm" as dpcd
-import "std/usb/desc.asm" as usb_desc
-import "std/usb/xhci.asm" as xhci
-import "std/usb/hid.asm" as hid
+import "std/display/edid.hydro" as edid
+import "std/display/dpcd.hydro" as dpcd
+import "std/usb/desc.hydro" as usb_desc
+import "std/usb/xhci.hydro" as xhci
+import "std/usb/hid.hydro" as hid
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -63,11 +63,11 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 5 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/display/edid.asm" as edid
-import "std/display/dpcd.asm" as dpcd
-import "std/usb/desc.asm" as usb_desc
-import "std/usb/xhci.asm" as xhci
-import "std/usb/hid.asm" as hid
+import "std/display/edid.hydro" as edid
+import "std/display/dpcd.hydro" as dpcd
+import "std/usb/desc.hydro" as usb_desc
+import "std/usb/xhci.hydro" as xhci
+import "std/usb/hid.hydro" as hid
 
 org 0x400000
 
@@ -92,11 +92,11 @@ echo "PASS: 31/31 contracts PROVEN (93/93 across 3 targets) with 0 violated, 0 u
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 5 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/display/edid.asm" as edid
-import "std/display/dpcd.asm" as dpcd
-import "std/usb/desc.asm" as usb_desc
-import "std/usb/xhci.asm" as xhci
-import "std/usb/hid.asm" as hid
+import "std/display/edid.hydro" as edid
+import "std/display/dpcd.hydro" as dpcd
+import "std/usb/desc.hydro" as usb_desc
+import "std/usb/xhci.hydro" as xhci
+import "std/usb/hid.hydro" as hid
 
 region text
 export function check_ffi(
@@ -139,11 +139,11 @@ pin rt @ sysv_x64:r15, aapcs64:x28
 
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
-import "std/display/edid.asm" as edid
-import "std/display/dpcd.asm" as dpcd
-import "std/usb/desc.asm" as usb_desc
-import "std/usb/xhci.asm" as xhci
-import "std/usb/hid.asm" as hid
+import "std/display/edid.hydro" as edid
+import "std/display/dpcd.hydro" as dpcd
+import "std/usb/desc.hydro" as usb_desc
+import "std/usb/xhci.hydro" as xhci
+import "std/usb/hid.hydro" as hid
 
 org 0x400000
 

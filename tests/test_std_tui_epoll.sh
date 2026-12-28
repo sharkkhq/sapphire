@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte Import Check & Layer 1 Freestanding Boundary ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/tui/ansi.asm" as ansi
+import "std/tui/ansi.hydro" as ansi
 import "std/os/epoll_linux.asm" as ep
 EOF
 
@@ -21,13 +21,13 @@ for target in aapcs64 sysv_x64; do
     "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz="$(wc -c < "$TMP/imp_${target}.bin")"
     if [ "$sz" -ne 0 ]; then
-        echo "FAIL: importing std/tui/ansi.asm + std/os/epoll_linux.asm emitted $sz bytes on $target (expected 0)"
+        echo "FAIL: importing std/tui/ansi.hydro + std/os/epoll_linux.asm emitted $sz bytes on $target (expected 0)"
         exit 1
     fi
 done
 
-if grep -rnE '(os/linux|abi/linux|sys_trap|syscall|\bsvc\b)' std/tui/ansi.asm; then
-    echo "FAIL: std/tui/ansi.asm must be Layer 1 freestanding (zero OS deps)"
+if grep -rnE '(os/linux|abi/linux|sys_trap|syscall|\bsvc\b)' std/tui/ansi.hydro; then
+    echo "FAIL: std/tui/ansi.hydro must be Layer 1 freestanding (zero OS deps)"
     exit 1
 fi
 echo "PASS: 0 bytes on import (aapcs64 & sysv_x64) and Layer 1 freestanding boundary verified."
@@ -35,7 +35,7 @@ echo "PASS: 0 bytes on import (aapcs64 & sysv_x64) and Layer 1 freestanding boun
 echo "=== 2. Dual-Target Contract & Pin-Safety Verification (sysv_x64, aapcs64) ==="
 cat > "$TMP/check_both.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/tui/ansi.asm" as ansi
+import "std/tui/ansi.hydro" as ansi
 import "std/os/epoll_linux.asm" as ep
 
 org 0x400000
@@ -58,7 +58,7 @@ echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==
 cat > "$TMP/driver.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/tui/ansi.asm" as ansi
+import "std/tui/ansi.hydro" as ansi
 import "std/os/epoll_linux.asm" as ep
 
 
@@ -867,4 +867,4 @@ else
     exit 1
 fi
 
-echo "ALL TESTS PASSED: std/tui/ansi.asm + std/os/epoll_linux.asm (aapcs64 + sysv_x64)"
+echo "ALL TESTS PASSED: std/tui/ansi.hydro + std/os/epoll_linux.asm (aapcs64 + sysv_x64)"

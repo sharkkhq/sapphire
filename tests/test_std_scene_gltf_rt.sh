@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_scene_gltf_rt.sh — Dual-Arch (sysv_x64 + aapcs64) round-trip verification of
-# std/scene/gltf_export.asm -> std/scene/gltf.asm (full bidirectional GLB 2.0 flow!)
+# std/scene/gltf_export.hydro -> std/scene/gltf.hydro (full bidirectional GLB 2.0 flow!)
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
@@ -15,7 +15,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Freestanding Checks ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/scene/gltf_export.asm" as glx
+import "std/scene/gltf_export.hydro" as glx
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
@@ -25,18 +25,18 @@ for tgt in sysv_x64 aapcs64; do
 		exit 1
 	fi
 done
-if sed 's|//.*||' "$ROOT/std/scene/gltf_export.asm" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-	echo "FAIL: std/scene/gltf_export.asm contains syscall (must be Layer 1 freestanding)"
+if sed 's|//.*||' "$ROOT/std/scene/gltf_export.hydro" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
+	echo "FAIL: std/scene/gltf_export.hydro contains syscall (must be Layer 1 freestanding)"
 	exit 1
 fi
 echo "PASS: 0-byte import & Layer 1 freestanding verified."
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-"$KY" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt std/scene/gltf_export.asm
+"$KY" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt std/scene/gltf_export.hydro
 
 echo "=== 3. Dual-Arch GLB Export -> Parse Round-Trip Test ==="
 cat > "$TMP/test_glx.hydro" <<'EOF'
-import "std/scene/gltf_export.asm" as glx
+import "std/scene/gltf_export.hydro" as glx
 
 region text
 
@@ -134,13 +134,13 @@ EOF
 
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as mem
-import "std/parse.asm" as prs
-import "std/json.asm" as js
-import "std/math/math3d.asm" as m3d
-import "std/scene/material.asm" as mat
-import "std/scene/gltf.asm" as gltf
-import "std/scene/gltf_export.asm" as glx
+import "std/mem.hydro" as mem
+import "std/parse.hydro" as prs
+import "std/json.hydro" as js
+import "std/math/math3d.hydro" as m3d
+import "std/scene/material.hydro" as mat
+import "std/scene/gltf.hydro" as gltf
+import "std/scene/gltf_export.hydro" as glx
 import "$TMP/test_glx.asm" as tv
 
 pin rt @ sysv_x64:r15, aapcs64:x28
@@ -159,7 +159,7 @@ _start:
 		if r0 <=s 0 then
 			a0 = 1
 		else
-			// Parse our exported GLB right back via std/scene/gltf.asm!
+			// Parse our exported GLB right back via std/scene/gltf.hydro!
 			a1 := r0
 			addr @a0, g_glb
 			addr @a2, g_asset

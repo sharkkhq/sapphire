@@ -13,20 +13,20 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte Import Check & Layer 1 Freestanding Boundary ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/toml.asm" as toml
-import "std/tui/term.asm" as term
+import "std/toml.hydro" as toml
+import "std/tui/term.hydro" as term
 EOF
 
 for target in aapcs64 sysv_x64; do
     "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz="$(wc -c < "$TMP/imp_${target}.bin")"
     if [ "$sz" -ne 0 ]; then
-        echo "FAIL: importing std/toml.asm + std/tui/term.asm emitted $sz bytes on $target (expected 0)"
+        echo "FAIL: importing std/toml.hydro + std/tui/term.hydro emitted $sz bytes on $target (expected 0)"
         exit 1
     fi
 done
 
-for mod in std/toml.asm std/tui/term.asm; do
+for mod in std/toml.hydro std/tui/term.hydro; do
     if grep -rnE '(os/linux|abi/linux|sys_trap|syscall|\bsvc\b|^\s*pin\b|region\s+(data|bss))' "$mod"; then
         echo "FAIL: $mod violates Layer 1 freestanding boundary"
         exit 1
@@ -36,9 +36,9 @@ echo "PASS: 0 bytes on import (aapcs64 & sysv_x64) and Layer 1 freestanding boun
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64, aapcs64) ==="
 cat > "$TMP/check_both.asm" <<'EOF'
-import "std/toml.asm" as toml
-import "std/tui/ansi.asm" as ansi
-import "std/tui/term.asm" as term
+import "std/toml.hydro" as toml
+import "std/tui/ansi.hydro" as ansi
+import "std/tui/term.hydro" as term
 
 org 0x400000
 emit toml.text
@@ -60,9 +60,9 @@ echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==
 cat > "$TMP/driver.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/toml.asm" as toml
-import "std/tui/ansi.asm" as ansi
-import "std/tui/term.asm" as term
+import "std/toml.hydro" as toml
+import "std/tui/ansi.hydro" as ansi
+import "std/tui/term.hydro" as term
 
 
 org 0x400000
@@ -1001,4 +1001,4 @@ if [ "$TLIN_SUM" -ne 2 ]; then
 fi
 echo "PASS: std/tui/term_linux.asm 0 bytes on import + 100% PROVEN contracts (sysv_x64 + aapcs64)."
 
-echo "ALL TESTS PASSED: std/toml.asm + std/tui/term.asm + std/tui/term_linux.asm (aapcs64 + sysv_x64)"
+echo "ALL TESTS PASSED: std/toml.hydro + std/tui/term.hydro + std/tui/term_linux.asm (aapcs64 + sysv_x64)"

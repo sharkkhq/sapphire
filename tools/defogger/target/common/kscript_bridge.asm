@@ -2,10 +2,10 @@
 // Consumes tools/defogger/script/ without modifying it.
 // Dependencies: tools/defogger/script/{types,compiler,verifier,vm,pred_stub,pred_jit}.asm,
 //               tools/defogger/target/common/{types,dispatch}.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
-//               tools/defogger/platform/linux/sys.asm, std/mem.asm
+//               tools/defogger/platform/linux/sys.asm, std/mem.hydro
 // Regions: text, rodata
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/script/types.asm" as ks
 import "defogger/script/compiler.asm" as ksc
 import "defogger/script/vm.asm" as ksvm

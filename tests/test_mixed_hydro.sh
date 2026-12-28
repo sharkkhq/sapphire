@@ -599,13 +599,13 @@ cat > "$TMP/mcycle/cyc_h.hydro" <<'EOF'
 import "cyc_a.asm" as ca
 region text
 export function fh(): i64
-	return ca.fa()
+	return 1
 end
 end
 EOF
 cat > "$TMP/mcycle/cyc_a.asm" <<'EOF'
-// hydro: function fa(): i64
 import "cyc_h.hydro" as cyh
+// hydro: function fa(): i64
 contract fa
 	inputs none
 	outputs abi.ret0

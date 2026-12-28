@@ -10,7 +10,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Static Shader VGPR Proof (<= 24 VGPRs for standard_vs/fs & basic_vs/fs) ==="
 cat > "$TMP/sh_vgpr.asm" <<'EOF'
-import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/shaders.hydro" as sh
 align 256
 k_std_vs: emit sh.standard_vs as amd_rdna2
 align 256
@@ -32,11 +32,11 @@ cat > "$TMP/pm4_audit.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/gpu/types.asm" as gt
 import "std/gpu/amd/pm4_regs.asm" as apm4r
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/gfx.asm" as agfx
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/gfx.hydro" as agfx
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)

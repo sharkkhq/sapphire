@@ -9,16 +9,16 @@ SAPPHIRE="${SAPPHIRE:-./sapphire}"
 TMP="$(mktemp -d /tmp/opencode/gpu_amd_sgpr.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "==> 1. Contract & lint gates on std/gpu/amd/rdna.asm and std/gpu/amd/gfx.asm"
+echo "==> 1. Contract & lint gates on std/gpu/amd/rdna.hydro and std/gpu/amd/gfx.hydro"
 cat > "$TMP/ct_rdna.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/amd/rdna.asm" as rdna
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/amd/rdna.hydro" as rdna
 emit shir.text
 emit rdna.text
 EOF
 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --contracts "$TMP/ct_rdna.asm" > "$TMP/ct_rdna.out"
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ct_rdna.out"
-"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --lint --fmt --pin-safe std/gpu/amd/gfx.asm > "$TMP/ct_gfx.out"
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --lint --fmt --pin-safe std/gpu/amd/gfx.hydro > "$TMP/ct_gfx.out"
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ct_gfx.out"
 echo "    OK: rdna.asm (sysv_x64, aapcs64, darwin_a64) & gfx.asm (sysv_x64, aapcs64) contracts clean"
 
@@ -26,12 +26,12 @@ echo "==> 2. Building native RDNA2/RDNA3 SGPR lowering + PM4 binding harness"
 cat > "$TMP/sgpr_harness.asm" << 'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/amd/rdna.asm" as rdna
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/amd/rdna.hydro" as rdna
 import "std/gpu/amd/pm4_regs.asm" as pm4r
 import "std/gpu/amd/gfx10_3d_regs.asm" as g3d
-import "std/gpu/amd/pm4.asm" as pm4
-import "std/gpu/amd/gfx.asm" as gfx
+import "std/gpu/amd/pm4.hydro" as pm4
+import "std/gpu/amd/gfx.hydro" as gfx
 import "std/gpu/types.asm" as gt
 
 assert gt.GpuRenderPass.SIZE == 128

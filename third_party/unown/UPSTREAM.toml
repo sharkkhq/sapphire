@@ -7,6 +7,7 @@ name = "unown"
 license = "MIT"
 commit = "de40a0d37b9beeccd9dfcd63885129ec1526abd3"
 short_commit = "de40a0d3"
+embedded_sha256 = "ab654d45be67771d07041c244c2666ae1c5fed9d9ab8b30847888b9610a7bdfd"
 layer = "L0+L1 freestanding (zero OS syscalls, zero global mutable state)"
 
 [modules]

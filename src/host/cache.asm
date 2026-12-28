@@ -307,6 +307,27 @@ _write_file_atomic:
 		ret
 	end
 
+// Cache artifacts are not source dependencies, even on a warm build.
+contract read_artifact
+	inputs abi.arg0, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+read_artifact:
+	do
+		let path @ abi.s0, tmp @ abi.t0
+		frame save abi.lr, abi.s0, align 16
+			path = mem64[state + st.ST_DEP_PATH]
+			tmp = 0
+			mem64[state + st.ST_DEP_PATH] = tmp
+			invoke sys.read_file
+			mem64[state + st.ST_DEP_PATH] = path
+		end
+		ret
+	end
+
 align 4
 _read:
 	do
@@ -315,7 +336,7 @@ _read:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(digest: u8[32]), align 16
 			path = a0
 			magic = a1
-			invoke sys.read_file
+			invoke read_artifact
 			if r0 == 0 then
 				r1 = 0
 				goto .rd_ret

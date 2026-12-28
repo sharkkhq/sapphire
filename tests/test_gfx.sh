@@ -16,25 +16,25 @@ cat > "$TMP/zero_import.asm" << 'EOF'
 import "std/abi/pe64.asm" as pe
 import "std/pe64_exe.asm" as peexe
 import "std/abi/win32.asm" as w32
-import "std/cli.asm" as cli
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/cli.hydro" as cli
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
 import "std/abi/dxgi.asm" as dxgi
 import "std/abi/d3d12.asm" as d3d
-import "std/gpu/d3d12/rt.asm" as d12rt
+import "std/gpu/d3d12/rt.hydro" as d12rt
 import "std/gpu/d3d12/win32.asm" as d12w
 import "std/abi/vulkan.asm" as vk
 import "std/gpu/spirv_spec.asm" as spv
-import "std/gpu/spirv_emit.asm" as spve
-import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/spirv_emit.hydro" as spve
+import "std/gpu/vk/rt.hydro" as vkrt
 import "std/gpu/vk/win32.asm" as vkw
-import "std/math/math3d.asm" as m3d
-import "std/scene/mesh.asm" as mesh
-import "std/image/ppm.asm" as ppm
-import "std/scene/material.asm" as mat
-import "std/scene/gltf.asm" as gltf
+import "std/math/math3d.hydro" as m3d
+import "std/scene/mesh.hydro" as mesh
+import "std/image/ppm.hydro" as ppm
+import "std/scene/material.hydro" as mat
+import "std/scene/gltf.hydro" as gltf
 EOF
 "$SAPPHIRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/zero1.bin"
 "$SELFHOST" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/zero2.bin"
@@ -63,12 +63,12 @@ echo "    OK: d3d12_mesh.exe ($(wc -c < "$TMP/d3d12_sh.exe") B) and vk_mesh.exe 
 if [ "$A64_CAN_RUN" = "1" ]; then
     echo "==> 4. Native AArch64 runtime tests (cli + ppm + math3d + mesh + spirv_emit + vk_rt)"
     cat > "$TMP/gfx_rt.asm" << 'EOF'
-import "std/cli.asm" as cli
-import "std/image/ppm.asm" as ppm
-import "std/math/math3d.asm" as m3d
-import "std/scene/mesh.asm" as mesh
-import "std/gpu/spirv_emit.asm" as spve
-import "std/gpu/vk/rt.asm" as vkrt
+import "std/cli.hydro" as cli
+import "std/image/ppm.hydro" as ppm
+import "std/math/math3d.hydro" as m3d
+import "std/scene/mesh.hydro" as mesh
+import "std/gpu/spirv_emit.hydro" as spve
+import "std/gpu/vk/rt.hydro" as vkrt
 export k_flag_val
 export k_has_flag
 export k_ppm_hdr
@@ -261,11 +261,11 @@ EOF
 
     echo "==> 5. Freestanding Material (.kmat) & glTF 2.0 / GLB 2.0 contracts + native AArch64 unit/fuzz tests"
     cat > "$TMP/mat_gltf_adv.asm" << 'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
-import "std/scene/material.asm" as mat
-import "std/math/math3d.asm" as m3d
-import "std/scene/gltf.asm" as gltf
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
+import "std/scene/material.hydro" as mat
+import "std/math/math3d.hydro" as m3d
+import "std/scene/gltf.hydro" as gltf
 org 0x400000
 emit prs.text
 emit prs.text_fp
@@ -283,24 +283,24 @@ EOF
     test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 "$TMP/mat_gltf_adv.asm")"
     # Dual-arch x86 zero-byte import check for Layer 0 constants/structs
     cat > "$TMP/mg_z.asm" << 'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
-import "std/scene/material.asm" as mat
-import "std/scene/gltf.asm" as gltf
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
+import "std/scene/material.hydro" as mat
+import "std/scene/gltf.hydro" as gltf
 EOF
     "$SELFHOST" build --target x86 "$TMP/mg_z.asm" -o "$TMP/mg_z_x86.bin"
     test "$(wc -c < "$TMP/mg_z_x86.bin")" -eq 0
     # Verify freestanding Layer 1 boundary (zero OS/syscall references)
-    if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/parse.asm std/json.asm std/scene/material.asm std/scene/gltf.asm; then
+    if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/parse.hydro std/json.hydro std/scene/material.hydro std/scene/gltf.hydro; then
         echo "FAIL: std/parse, std/json, std/scene/material, and gltf must remain freestanding"; exit 1
     fi
 
     cat > "$TMP/mg_wrap.asm" << 'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
-import "std/scene/material.asm" as mat
-import "std/math/math3d.asm" as m3d
-import "std/scene/gltf.asm" as gltf
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
+import "std/scene/material.hydro" as mat
+import "std/math/math3d.hydro" as m3d
+import "std/scene/gltf.hydro" as gltf
 export k_mat_def
 export k_mat_gltf
 export k_mat_val
@@ -502,7 +502,7 @@ int main(void) {
     uint16_t rst_idx[3] = {0, 1, 0xffff}; memcpy(bin + 96, rst_idx, 6);
     glb_len = build_glb(glb, json, bin, 102);
     assert(k_gltf_glb(glb, glb_len, &asset) == 1 && k_gltf_extract(&asset, 0, verts, 8, idx, 8, counts) == 0);
-    /* Strict RFC 8259 & glTF 2.0 checks enabled by std/json.asm:
+    /* Strict RFC 8259 & glTF 2.0 checks enabled by std/json.hydro:
      * trailing comma rejected, matrix+TRS mutual exclusion rejected, escaped keys accepted */
     const char *trail_c = "{\"asset\":{\"version\":\"2.0\",}}";
     assert(k_gltf_json(trail_c, strlen(trail_c), NULL, 0, &asset) == 0);
@@ -519,9 +519,9 @@ EOF
 
     echo "==> 6. std/image/{proc,qoi,tga}.asm (QOI encode/decode, TGA 24/32+RLE, procedural PBR textures)"
     cat > "$TMP/img_adv.asm" << 'EOF'
-import "std/image/proc.asm" as iproc
-import "std/image/qoi.asm" as qoi
-import "std/image/tga.asm" as tga
+import "std/image/proc.hydro" as iproc
+import "std/image/qoi.hydro" as qoi
+import "std/image/tga.hydro" as tga
 org 0x400000
 emit iproc.text
 emit qoi.text
@@ -530,13 +530,13 @@ EOF
     "$SELFHOST" advise --no-lint --no-fmt --target aapcs64 --contracts "$TMP/img_adv.asm" > "$TMP/img_adv.txt"
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/img_adv.txt"
     test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aapcs64 "$TMP/img_adv.asm")"
-    if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/image/proc.asm std/image/qoi.asm std/image/tga.asm; then
+    if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/image/proc.hydro std/image/qoi.hydro std/image/tga.hydro; then
         echo "FAIL: std/image/{proc,qoi,tga}.asm must remain freestanding"; exit 1
     fi
     cat > "$TMP/img_wrap.asm" << 'EOF'
-import "std/image/proc.asm" as iproc
-import "std/image/qoi.asm" as qoi
-import "std/image/tga.asm" as tga
+import "std/image/proc.hydro" as iproc
+import "std/image/qoi.hydro" as qoi
+import "std/image/tga.hydro" as tga
 export k_qoi_enc
 export k_qoi_dec
 export k_tga_dec

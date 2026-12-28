@@ -5,20 +5,20 @@ source "$(dirname "$0")/test_common.sh"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. std/draw2d/pixel.asm 0-Byte Import & Layer 1 Freestanding Boundary ==="
+echo "=== 1. std/draw2d/pixel.hydro 0-Byte Import & Layer 1 Freestanding Boundary ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/draw2d/pixel.asm" as px
+import "std/draw2d/pixel.hydro" as px
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
 	./sapphire build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
 	sz=$(wc -c < "$TMP/imp_${tgt}.bin")
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: importing std/draw2d/pixel.asm emitted $sz bytes on $tgt"
+		echo "FAIL: importing std/draw2d/pixel.hydro emitted $sz bytes on $tgt"
 		exit 1
 	fi
 done
-if grep -nE '^\s*import |(os/linux|abi/linux|syscall|svc\b)' std/draw2d/pixel.asm; then
-	echo "FAIL: std/draw2d/pixel.asm must remain dependency-free and Layer 1 freestanding"
+if grep -nE '^\s*import |(os/linux|abi/linux|syscall|svc\b)' std/draw2d/pixel.hydro; then
+	echo "FAIL: std/draw2d/pixel.hydro must remain dependency-free and Layer 1 freestanding"
 	exit 1
 fi
 echo "PASS: 0-byte import on all 6 ABIs, zero imports, freestanding!"
@@ -26,13 +26,13 @@ echo "PASS: 0-byte import on all 6 ABIs, zero imports, freestanding!"
 echo "=== 2. 6-ABI Contract, Pin-Safe, Lint & Fmt Proof ==="
 ./sapphire check \
 	--target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe --lint --fmt std/draw2d/pixel.asm
+	--check-unemitted --std-pin --pin-safe --lint --fmt std/draw2d/pixel.hydro
 echo "PASS: common 6-ABI contract/fmt/lint proof clean!"
 
 echo "=== 3. Dual-Arch Runtime Differential & Guard-Page Tests ==="
 cat > "$TMP/lib_wrap.asm" <<'EOF'
 import "std/arch/cpu.asm" as cpu
-import "std/draw2d/pixel.asm" as px
+import "std/draw2d/pixel.hydro" as px
 
 export k_cpu_has_avx2, function
 export k_swizzle_rb_row, function

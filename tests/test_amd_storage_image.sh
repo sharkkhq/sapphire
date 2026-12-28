@@ -22,7 +22,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bf
 import "std/bifrost/drivers/amd.asm" as drv
 import "std/os/time.asm" as clock
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 region text
 function formats(): i32

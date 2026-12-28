@@ -3484,7 +3484,7 @@ _jump_table:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0
 		let f @ abi.s0, table @ abi.s1, line @ abi.s2, machine @ abi.s3, label_id @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved: u64, test: u64[4]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(table_label: u64, test: u64[4]), align 16
 			f = a0
 			table = a1
 			line = a2
@@ -3519,35 +3519,15 @@ _jump_table:
 			a2 = mem64[table + Dispatch.fallback]
 			a3 = line
 			invoke ext_emit.emit_false_branch
-			tmp = mem64[state + sapphire.ST_ACT_REG]
-			mem64[stack + frame.saved] = tmp
+			// Retain the public empty rodata region for callers that emit it explicitly.
 			a0 = mem64[machine + ext.EC_MOD]
 			addr.near @a1, _rodata
 			invoke core_decl.find_or_create_region
-			mem64[state + sapphire.ST_ACT_REG] = r0
 			a0 = machine
 			a1 = line
 			invoke ext_emit.new_priv
 			label_id = r0
-			a0 = machine
-			a1 = label_id
-			a2 = line
-			invoke ext_emit.place_priv
-			a0 = sapphire.STMT_DATA
-			a1 = mem64[machine + ext.EC_FILE]
-			a2 = line
-			a3 = mem64[machine + ext.EC_MOD]
-			a4 = label_id
-			a5 = 64
-			invoke core.add_stmt
-			tmp = 8
-			mem64[r0 + sapphire.SN_ARG1] = tmp
-			tmp = mem64[table + Dispatch.entries]
-			mem64[r0 + sapphire.SN_ARG2] = tmp
-			tmp = mem64[table + Dispatch.count]
-			mem64[r0 + sapphire.SN_ARG3] = tmp
-			tmp = mem64[stack + frame.saved]
-			mem64[state + sapphire.ST_ACT_REG] = tmp
+			mem64[stack + frame.table_label] = label_id
 			a0 = label_id
 			a1 = line
 			a2 = mem64[machine + ext.EC_FILE]
@@ -3600,6 +3580,42 @@ _jump_table:
 				a3 = line
 				invoke ext_emit._emit_x86_1r
 			end
+			// Keep the dispatch edge and its private table together in the owning region.
+			invoke core.cur_stmt_count
+			a0 := r0
+			a0 -= 1
+			invoke core.cur_stmt_ptr
+			label_id = mem64[stack + frame.table_label]
+			mem64[r0 + sapphire.SN_ARG3] = label_id
+			tmp = mem64[r0 + sapphire.SN_FLAGS]
+			tmp |= sapphire.SNF_JUMP_TABLE
+			mem64[r0 + sapphire.SN_FLAGS] = tmp
+			a0 = sapphire.STMT_ALIGN
+			a1 = mem64[machine + ext.EC_FILE]
+			a2 = line
+			a3 = mem64[machine + ext.EC_MOD]
+			a4 = -1
+			a5 = 64
+			invoke core.add_stmt
+			tmp = 8
+			mem64[r0 + sapphire.SN_ARG1] = tmp
+			a0 = machine
+			a1 = label_id
+			a2 = line
+			invoke ext_emit.place_priv
+			a0 = sapphire.STMT_DATA
+			a1 = mem64[machine + ext.EC_FILE]
+			a2 = line
+			a3 = mem64[machine + ext.EC_MOD]
+			a4 = label_id
+			a5 = 64
+			invoke core.add_stmt
+			tmp = 8
+			mem64[r0 + sapphire.SN_ARG1] = tmp
+			tmp = mem64[table + Dispatch.entries]
+			mem64[r0 + sapphire.SN_ARG2] = tmp
+			tmp = mem64[table + Dispatch.count]
+			mem64[r0 + sapphire.SN_ARG3] = tmp
 		end
 		ret
 	end
@@ -3621,6 +3637,11 @@ _dense:
 			table = a2
 			count = 0
 			mem64[table + Dispatch.count] = count
+			// Absolute jump-table entries require relocations forbidden in EXE1 RX/RO.
+			tmp = mem64[state + sapphire.ST_OUT_FMT]
+			if tmp == sapphire.FMT_EXE then
+				goto .done
+			end
 			mem64[stack + frame.arms] = count
 			tmp = mem32[a1 + defs.AstNode.line]
 			mem64[stack + frame.line] = tmp
@@ -4370,8 +4391,7 @@ _statement:
 					a1 = item
 					invoke _assembly
 					goto .done
-				when defs.NK_CONST_ASSERT then
-					goto .ok
+				when defs.NK_CONST_ASSERT goto .ok
 				when defs.NK_FN_CONTRACT then
 					// Machine budgets are checked after lowering the entire body.
 					tmp = mem32[item + defs.AstNode.op]

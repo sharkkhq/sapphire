@@ -1,10 +1,10 @@
 // tools/defogger/replay/reverse.asm — Exact reverse-debugging state reconstruction engine over KTR v1
 // Pure Sapphire x86-64 assembly. Zero OS calls (all I/O via KtrIoVtable).
-// Dependencies: std/mem.asm, tools/defogger/api/event.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
+// Dependencies: std/mem.hydro, tools/defogger/api/event.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
 //               tools/defogger/trace/{format,io,crc,reader,index}.asm, tools/defogger/replay/schema.asm
 // Regions: text
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/api/event.asm" as ev
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/trace/format.asm" as fmt

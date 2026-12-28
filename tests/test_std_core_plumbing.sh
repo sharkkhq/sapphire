@@ -7,9 +7,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/ds/hashmap.asm" as hm
+import "std/ds/hashmap.hydro" as hm
 import "std/io.asm" as io
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 EOF
 
 for abi in aapcs64 sysv_x64; do
@@ -24,9 +24,9 @@ echo "PASS: Import-only emits 0 bytes on both aapcs64 and sysv_x64."
 
 echo "=== 2. Dual-Arch Contract Verification (./sapphire check --target sysv_x64,aapcs64 --contracts) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
-import "std/ds/hashmap.asm" as hm
+import "std/ds/hashmap.hydro" as hm
 import "std/io.asm" as io
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 
 org 0x400000
 
@@ -58,9 +58,9 @@ echo "=== 3. Freestanding W^X ELF64 Dual-Arch Runtime Test Suite ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/ds/hashmap.asm" as hm
+import "std/ds/hashmap.hydro" as hm
 import "std/io.asm" as io
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 
 
 org 0x400000

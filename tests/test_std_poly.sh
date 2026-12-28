@@ -9,7 +9,7 @@ TMP=$(mktemp -d /tmp/opencode/test_std_poly.XXXXXX 2>/dev/null || mktemp -d /tmp
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Layer 1 Freestanding & 0-Byte Import Check (aapcs64 + sysv_x64) ==="
-for mod in std/math/poly.hydro std/math/poly.asm; do
+for mod in std/math/poly.hydro std/math/poly.hydro; do
 	if grep -qE 'std/os/' "$mod"; then
 		echo "FAIL: $mod must not import std/os/* (Layer 1 freestanding)"
 		exit 1
@@ -23,13 +23,13 @@ for mod in std/math/poly.hydro std/math/poly.asm; do
 		exit 1
 	fi
 done
-if grep -qE 'unown/' std/math/poly.hydro std/math/poly.asm; then
+if grep -qE 'unown/' std/math/poly.hydro std/math/poly.hydro; then
 	echo "FAIL: std/math/poly must not depend on unown/*"
 	exit 1
 fi
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/math/poly.asm" as poly
+import "std/math/poly.hydro" as poly
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -44,7 +44,7 @@ echo "PASS: 0-byte import & Layer 1 freestanding checks passed on aapcs64 & sysv
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Verification ==="
 CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe --lint --fmt std/math/poly.asm)
+	--check-unemitted --std-pin --pin-safe --lint --fmt std/math/poly.hydro)
 for tgt in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	summary=$(printf '%s\n' "$CHECK_OUT" | awk -v t="# target: $tgt" '
 		$0 == t { in_t = 1; next }
@@ -66,11 +66,11 @@ echo "=== 3. Dual-Arch Runtime Verification (sysv_x64 + aapcs64) ==="
 cat > "$TMP/driver.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as smem
-import "std/ds/outbuf.asm" as ob
-import "std/math/bigrat.asm" as br
-import "std/math/poly.asm" as poly
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as smem
+import "std/ds/outbuf.hydro" as ob
+import "std/math/bigrat.hydro" as br
+import "std/math/poly.hydro" as poly
 
 region text
 
@@ -739,13 +739,13 @@ EOF
 
 cat > "$TMP/runner.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as smem
-import "std/fmt.asm" as sfmt
-import "std/str.asm" as sstr
-import "std/ds/outbuf.asm" as ob
-import "std/math/bigrat.asm" as br
-import "std/math/poly.asm" as poly
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as smem
+import "std/fmt.hydro" as sfmt
+import "std/str.hydro" as sstr
+import "std/ds/outbuf.hydro" as ob
+import "std/math/bigrat.hydro" as br
+import "std/math/poly.hydro" as poly
 import "$TMP/driver.asm" as drv
 
 org host.ORG_BASE

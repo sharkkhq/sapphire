@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dual-arch verification suite for std/ds/bitset.asm, std/ds/freelist.asm, std/ds/heap.asm (Issue #106)
+# Dual-arch verification suite for std/ds/bitset.hydro, std/ds/freelist.hydro, std/ds/heap.hydro (Issue #106)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -33,9 +33,9 @@ echo "PASS: Import-only emits 0 bytes on sysv_x64, aapcs64, darwin_a64; Layer 1 
 echo "=== 2. Multi-Target Pin-Safe Contract, Lint, Format & --no-simd Check ==="
 cat > "$TMP/check_ds_ext.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
-import "std/ds/bitset.asm" as bs
-import "std/ds/freelist.asm" as fl
-import "std/ds/heap.asm" as hp
+import "std/ds/bitset.hydro" as bs
+import "std/ds/freelist.hydro" as fl
+import "std/ds/heap.hydro" as hp
 
 org 0x400000
 
@@ -65,7 +65,7 @@ if [ "$ZERO_CNT" -ne 3 ]; then
 	echo "FAIL: expected 3 targets with '24 proven, 0 violated, 0 unproven, 0 findings' (got $ZERO_CNT)"
 	exit 1
 fi
-for mod_f in std/ds/bitset.asm std/ds/freelist.asm std/ds/heap.asm; do
+for mod_f in std/ds/bitset.hydro std/ds/freelist.hydro std/ds/heap.hydro; do
 	"$KY" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt --pin-safe "$mod_f" > "$TMP/lint.out" 2>&1 || {
 		cat "$TMP/lint.out"
 		echo "FAIL: direct lint/fmt/pin-safe check failed for $mod_f"
@@ -79,9 +79,9 @@ cat > "$TMP/test_ds_ext.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/ds/bitset.asm" as bs
-import "std/ds/freelist.asm" as fl
-import "std/ds/heap.asm" as hp
+import "std/ds/bitset.hydro" as bs
+import "std/ds/freelist.hydro" as fl
+import "std/ds/heap.hydro" as hp
 
 org 0x400000
 

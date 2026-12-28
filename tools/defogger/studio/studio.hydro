@@ -11,21 +11,21 @@ import "std/os/time.asm" as ostime
 import "std/os/window.asm" as oswin
 import "std/abi/window.asm" as wabi
 import "std/image/types.asm" as it
-import "std/image/png.asm" as imgpng
-import "std/ir/semir.asm" as semir
-import "defogger/wb/buf.asm" as wb
-import "defogger/wb/loader.asm" as ldr
-import "defogger/wb/decode.asm" as dec
-import "defogger/wb/analysis.asm" as anal
-import "defogger/wb/doctor.asm" as doc
-import "defogger/wb/project.asm" as proj
-import "defogger/wb/correlate.asm" as corr
-import "defogger/wb/config.asm" as wbcfg
-import "c_api.asm" as capi
-import "types.asm" as mtypes
+import "std/image/png.hydro" as imgpng
+import "std/ir/semir.hydro" as semir
+import "defogger/wb/buf.hydro" as wb
+import "defogger/wb/loader.hydro" as ldr
+import "defogger/wb/decode.hydro" as dec
+import "defogger/wb/analysis.hydro" as anal
+import "defogger/wb/doctor.hydro" as doc
+import "defogger/wb/project.hydro" as proj
+import "defogger/wb/correlate.hydro" as corr
+import "defogger/wb/config.hydro" as wbcfg
+import "c_api.hydro" as capi
+import "types.hydro" as mtypes
 import "embedded_assets.asm" as eassets
-import "host/sys_fonts.asm" as sysf
-import "./cfg_render.asm" as cfgr
+import "host/sys_fonts.hydro" as sysf
+import "cfg_render.hydro" as cfgr
 
 // Asset blob passed from the native executable spine (main.asm)
 export struct StudioAssets

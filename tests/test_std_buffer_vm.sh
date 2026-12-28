@@ -24,7 +24,7 @@ source "$ROOT/tests/test_common.sh"
 ALL_ABIS="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
 MODS=(
 	std/alloc/layout.asm
-	std/alloc/growth.asm
+	std/alloc/growth.hydro
 	std/alloc/buffer_vm.asm
 )
 
@@ -34,7 +34,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Import-Only 0-Byte Guarantee across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/alloc/layout.asm" as lay
-import "std/alloc/growth.asm" as growth
+import "std/alloc/growth.hydro" as growth
 import "std/alloc/buffer_vm.asm" as vb
 EOF
 for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
@@ -49,12 +49,12 @@ echo "PASS: all three modules emit 0 bytes on import across all 6 ABIs."
 
 echo "=== 2. growth.asm Standalone Region Text Proof ==="
 cat > "$TMP/growth_standalone.asm" <<'EOF'
-import "std/alloc/growth.asm" as growth
+import "std/alloc/growth.hydro" as growth
 
 org 0x400000
 emit growth.text
 EOF
-"$KY" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt std/alloc/growth.asm >/dev/null
+"$KY" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt std/alloc/growth.hydro >/dev/null
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/growth_standalone.asm" -o "$TMP/growth_${tgt}.bin"
 	sz=$(wc -c < "$TMP/growth_${tgt}.bin")
@@ -63,7 +63,7 @@ for tgt in sysv_x64 aapcs64; do
 		exit 1
 	fi
 done
-if grep -qE '^\s*(import\s)' "$ROOT/std/alloc/growth.asm"; then
+if grep -qE '^\s*(import\s)' "$ROOT/std/alloc/growth.hydro"; then
 	echo "FAIL: growth.asm must remain standalone (no direct/recursive imports)"
 	exit 1
 fi
@@ -84,9 +84,9 @@ echo "PASS: 6/6 ABIs clean for layout.asm, growth.asm, and buffer_vm.asm."
 echo "=== 4. Combined Emitted 6-ABI Contract & Pin-Safety Proof ==="
 cat > "$TMP/emit_all.asm" <<'EOF'
 import "std/alloc/layout.asm" as lay
-import "std/alloc/growth.asm" as growth
+import "std/alloc/growth.hydro" as growth
 import "std/alloc/buffer_vm.asm" as vb
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 
 org 0x400000
@@ -115,9 +115,9 @@ echo "=== 5. Dual-Arch Linux Runtime (sysv_x64 + aapcs64) ==="
 cat > "$TMP/test_bvm.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/alloc/growth.asm" as growth
+import "std/alloc/growth.hydro" as growth
 import "std/alloc/buffer_vm.asm" as vb
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
 
 org 0x400000

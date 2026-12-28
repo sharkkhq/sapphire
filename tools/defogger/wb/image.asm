@@ -1,33 +1,33 @@
 // Portable workbench regions shared by the CLI, Studio and component tests.
-import "std/ir/semir.asm" as semir
+import "std/ir/semir.hydro" as semir
 import "std/storage/atomic_file.asm" as atomic
 import "std/os/proc.asm" as osproc
 import "std/os/net.asm" as osnet
-import "std/compress/lz4.asm" as lz4
-import "defogger/wb/buf.asm" as wb
-import "defogger/wb/loader.asm" as ldr
-import "defogger/wb/decode.asm" as dec
-import "defogger/wb/analysis.asm" as anal
-import "defogger/wb/doctor.asm" as doc
-import "defogger/wb/project.asm" as proj
-import "defogger/wb/correlate.asm" as corr
-import "defogger/wb/rewrite.asm" as rw
-import "defogger/wb/remediate.asm" as rem
-import "defogger/wb/kscript.asm" as ks
-import "defogger/wb/types_dec.asm" as tdec
-import "defogger/wb/gpu_decode.asm" as gpud
-import "defogger/wb/remote.asm" as remc
-import "defogger/wb/config.asm" as wbcfg
-import "defogger/memory.asm" as memory
-import "defogger/wb/session.asm" as sess
+import "std/compress/lz4.hydro" as lz4
+import "defogger/wb/buf.hydro" as wb
+import "defogger/wb/loader.hydro" as ldr
+import "defogger/wb/decode.hydro" as dec
+import "defogger/wb/analysis.hydro" as anal
+import "defogger/wb/doctor.hydro" as doc
+import "defogger/wb/project.hydro" as proj
+import "defogger/wb/correlate.hydro" as corr
+import "defogger/wb/rewrite.hydro" as rw
+import "defogger/wb/remediate.hydro" as rem
+import "defogger/wb/kscript.hydro" as ks
+import "defogger/wb/types_dec.hydro" as tdec
+import "defogger/wb/gpu_decode.hydro" as gpud
+import "defogger/wb/remote.hydro" as remc
+import "defogger/wb/config.hydro" as wbcfg
+import "defogger/memory.hydro" as memory
+import "defogger/wb/session.hydro" as sess
 
 if_abi win64
 	import "std/os/io.asm" as stdio
 else
-	import "std/tui/ansi.asm" as ansi
-	import "std/tui/term.asm" as term
+	import "std/tui/ansi.hydro" as ansi
+	import "std/tui/term.hydro" as term
 	import "defogger/wb/tui_term.asm" as tterm
-	import "defogger/wb/tui.asm" as tui
+	import "defogger/wb/tui.hydro" as tui
 	alias run_tui = tui.run_tui
 end
 

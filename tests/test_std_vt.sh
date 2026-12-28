@@ -11,7 +11,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/tui/vt.asm" as vt
+import "std/tui/vt.hydro" as vt
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -23,19 +23,19 @@ for target in aapcs64 sysv_x64; do
     fi
 done
 
-if grep -qE '^\s*import\b' "$ROOT/std/tui/vt.asm"; then
-    echo "FAIL: std/tui/vt.asm must have 0 imports (Layer 1 freestanding)"
+if grep -qE '^\s*import\b' "$ROOT/std/tui/vt.hydro"; then
+    echo "FAIL: std/tui/vt.hydro must have 0 imports (Layer 1 freestanding)"
     exit 1
 fi
-if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/tui/vt.asm"; then
-    echo "FAIL: std/tui/vt.asm must have 0 syscall instructions"
+if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/tui/vt.hydro"; then
+    echo "FAIL: std/tui/vt.hydro must have 0 syscall instructions"
     exit 1
 fi
-echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; std/tui/vt.asm is Layer 1 freestanding."
+echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; std/tui/vt.hydro is Layer 1 freestanding."
 
 echo "=== 2. Multi-Target Contract Verification ==="
 cat > "$TMP/check_vt.asm" <<'EOF'
-import "std/tui/vt.asm" as vt
+import "std/tui/vt.hydro" as vt
 org 0x400000
 emit vt.text
 EOF
@@ -58,7 +58,7 @@ echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Torture Test Fixture ==="
 cat > "$TMP/test_vt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/tui/vt.asm" as vt
+import "std/tui/vt.hydro" as vt
 
 org 0x400000
 

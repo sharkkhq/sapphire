@@ -1,5 +1,5 @@
 // selfhost/shader.asm — First-class Portable GPU Shaders (shader compute ... end & emit ... as ...)
-// Byte-for-byte mirror of src/shader.c and std/gpu/adreno/ir3.asm.
+// Byte-for-byte mirror of src/shader.c and std/gpu/adreno/ir3.hydro.
 // x28 = State* throughout.
 
 SHADER_INIT   = 32
@@ -157,7 +157,7 @@ SMETA_LOCAL_Z    = 80
 SMETA_BSTACK     = 88
 SMETA_TOTAL      = 96
 
-// ir3 constants (matching src/shader.c & std/gpu/adreno/ir3.asm)
+// ir3 constants (matching src/shader.c & std/gpu/adreno/ir3.hydro)
 IR3_V0_BASE      = 4
 IR3_SCR0_LO      = 20
 IR3_SCR0_HI      = 36
@@ -3497,7 +3497,7 @@ lower_target:
     mov x2, GPU_TGT_SHADER_IR
     b .lt_ret
 
-    // Target 2: adreno_a7xx (delegates directly to Layer 1 std/gpu/adreno/ir3.asm!)
+    // Target 2: adreno_a7xx (delegates directly to Layer 1 std/gpu/adreno/ir3.hydro!)
 .lt_adreno:
     mov x0, x20
     adr x1, sh_s_tgt_a7
@@ -3551,7 +3551,7 @@ lower_target:
     mov x2, GPU_TGT_IR3
     b .lt_ret
 
-    // Target 3: spirv10 (compute, vertex & fragment; delegates directly to Layer 1 std/gpu/spirv.asm!)
+    // Target 3: spirv10 (compute, vertex & fragment; delegates directly to Layer 1 std/gpu/spirv.hydro!)
 .lt_spirv:
     mov x0, x20
     adr x1, sh_s_tgt_spv

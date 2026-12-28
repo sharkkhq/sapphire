@@ -3,8 +3,8 @@ module_version 1, 0, 0
 
 import "std/os/net.asm" as net
 import "std/os/vm.asm" as vm
-import "defogger/wb/buf.asm" as wb
-import "defogger/wb/session.asm" as sess
+import "defogger/wb/buf.hydro" as wb
+import "defogger/wb/session.hydro" as sess
 
 region text
 

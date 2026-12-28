@@ -23,7 +23,7 @@ run_bin() {
 
 echo "=== 1. Unicode split regions (issue #344 example) on sysv_x64 & aapcs64 ==="
 cat >"$TMP/unicode_root.asm" <<'ASM'
-import "std/unicode.asm" as u
+import "std/unicode.hydro" as u
 link u.unicode_general_category as image
 emit image.text
 emit image.rodata
@@ -42,9 +42,9 @@ for abi in sysv_x64 aapcs64; do
 done
 echo "  PASS: unicode_general_category links text_props->text, rodata_props->rodata, omits SIMD"
 
-echo "=== 2. Hydro CLI using std/unicode.asm without custom host ==="
+echo "=== 2. Hydro CLI using std/unicode.hydro without custom host ==="
 cat >"$TMP/unicode_cli.hydro" <<'HYDRO'
-import "std/unicode.asm" as u
+import "std/unicode.hydro" as u
 
 region text
 export function main(argc: u64, argv: **const u8, envp: **const u8): i64
@@ -62,11 +62,11 @@ for abi in sysv_x64 aapcs64; do
 	"$HYDRO" build -t "$abi" "$TMP/unicode_cli.hydro" -o "$TMP/unicode_cli_${abi}" >/dev/null
 	run_bin "$abi" "$TMP/unicode_cli_${abi}"
 done
-echo "  PASS: Hydro CLI calling std/unicode.asm builds and runs on sysv_x64 & aapcs64"
+echo "  PASS: Hydro CLI calling std/unicode.hydro builds and runs on sysv_x64 & aapcs64"
 
-echo "=== 3. Decoder entry symbol (std/storage/spk.asm) ==="
+echo "=== 3. Decoder entry symbol (std/storage/spk.hydro) ==="
 cat >"$TMP/spk_root.asm" <<'ASM'
-import "std/storage/spk.asm" as spk
+import "std/storage/spk.hydro" as spk
 link spk.spk_validate as image
 emit image.text
 emit image.rodata
@@ -84,7 +84,7 @@ for abi in sysv_x64 aapcs64; do
 done
 
 cat >"$TMP/spk_cli.hydro" <<'HYDRO'
-import "std/storage/spk.asm" as spk
+import "std/storage/spk.hydro" as spk
 
 region text
 export function main(argc: u64, argv: **const u8, envp: **const u8): i64
@@ -167,7 +167,7 @@ echo "  PASS: linux.socket links l.ipc->text and omits l.net"
 
 echo "=== 6. Explicit placement & alignment preservation ==="
 cat >"$TMP/explicit_root.asm" <<'ASM'
-import "std/unicode.asm" as u
+import "std/unicode.hydro" as u
 link u.unicode_general_category as image
 emit image.text
 emit u.rodata_props

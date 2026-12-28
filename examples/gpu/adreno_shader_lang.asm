@@ -4,10 +4,10 @@
 //   1. Declares a portable compute shader directly in Sapphire assembly (`shader compute xor_rgba, local=(8, 8, 1)`)
 //   2. Lowers it AT ASSEMBLY TIME via `k_xor: emit xor_rgba as adreno_a7xx` into native 64-bit Adreno A7xx `ir3`
 //   3. Feeds compile-time shader metadata (`k_xor.SIZE`, `k_xor.INSTRLEN`, `k_xor.FULLREGS`, `k_xor.CONSTVEC4S`,
-//      `k_xor.BUF_CBASE`, `k_xor.USER_CBASE`, `k_xor.LOCAL_X/Y/Z`) directly into `std/gpu/adreno/compute.asm`
+//      `k_xor.BUF_CBASE`, `k_xor.USER_CBASE`, `k_xor.LOCAL_X/Y/Z`) directly into `std/gpu/adreno/compute.hydro`
 //   4. Dispatches 65,536 GPU threads (32x32 workgroups of 8x8) on live Qualcomm Adreno X1-85 via /dev/dxg
 //   5. Exhaustively verifies ALL 65,536 GPU-computed RGBA8 pixels bit-for-bit on CPU (R=x, G=y, B=x^y, A=255)
-//   6. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/image/ppm.asm
+//   6. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/image/ppm.hydro
 //
 // Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
 //   ./sapphire build --target aarch64 examples/gpu/adreno_shader_lang.asm -o adreno_shader_lang
@@ -19,14 +19,14 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/dxg.asm" as dxg
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
-import "std/image/ppm.asm" as ppm
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as cs
+import "std/image/ppm.hydro" as ppm
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as cs
 import "std/gpu/dxg/rt.asm" as dxgrt
 
 // ============================================================================

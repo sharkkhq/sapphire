@@ -17,20 +17,20 @@ ALL6="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
 
 echo "=== 1. Zero-Byte Import Guarantee (6 ABIs) ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/image/scale.asm" as scale
+import "std/image/scale.hydro" as scale
 EOF
 for abi in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
 	"$KY" build --target "$abi" "$TMP/imp.asm" -o "$TMP/imp_${abi}.bin"
 	sz="$(wc -c < "$TMP/imp_${abi}.bin")"
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: std/image/scale.asm emitted $sz bytes on $abi (expected 0)"
+		echo "FAIL: std/image/scale.hydro emitted $sz bytes on $abi (expected 0)"
 		exit 1
 	fi
 done
 echo "PASS: 0-byte import verified on all 6 ABIs."
 
 echo "=== 2. Layer 1 Freestanding Check (zero OS imports/syscalls/hidden allocation) ==="
-for f in std/image/scale.asm std/image/scale.hydro; do
+for f in std/image/scale.hydro std/image/scale.hydro; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f contains syscall/svc/sys_trap"
 		exit 1
@@ -40,31 +40,31 @@ for f in std/image/scale.asm std/image/scale.hydro; do
 		exit 1
 	fi
 done
-if grep -qE '^\s*import\s' "$ROOT/std/image/scale.asm"; then
-	echo "FAIL: std/image/scale.asm has imports (expected standalone Layer 1)"
+if grep -qE '^\s*import\s' "$ROOT/std/image/scale.hydro"; then
+	echo "FAIL: std/image/scale.hydro has imports (expected standalone Layer 1)"
 	exit 1
 fi
 echo "PASS: std/image/scale is freestanding Layer 1."
 
 echo "=== 3. 6-ABI Contract / Pin-Safe / Lint / Fmt Proofs ==="
-OUT="$("$KY" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/image/scale.asm")"
+OUT="$("$KY" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/image/scale.hydro")"
 CLEAN="$(echo "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)"
 if [ "$CLEAN" -ne 6 ]; then
 	echo "$OUT"
 	echo "FAIL: scale.asm clean summaries=$CLEAN/6"
 	exit 1
 fi
-echo "PASS: std/image/scale.asm proven with 0 findings on all 6 ABIs."
+echo "PASS: std/image/scale.hydro proven with 0 findings on all 6 ABIs."
 
 echo "=== 4. Reproducible Hydro Source Parity ==="
 "$HYDRO" check -t portable std/image/scale.hydro >/dev/null
 "$HYDRO" compile -t portable --reproducible std/image/scale.hydro -o "$TMP/repro.asm"
-cmp "$ROOT/std/image/scale.asm" "$TMP/repro.asm"
+cmp "$ROOT/std/image/scale.hydro" "$TMP/repro.asm"
 echo "PASS: scale.hydro -> scale.asm reproducible."
 
 echo "=== 5. Dual-Arch Runtime Tests ==="
 cat > "$TMP/scale_rt.hydro" <<'EOF'
-import "std/image/scale.asm" as scale
+import "std/image/scale.hydro" as scale
 
 region text
 
@@ -671,7 +671,7 @@ EOF
 cat > "$TMP/scale_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
-import "std/image/scale.asm" as scale
+import "std/image/scale.hydro" as scale
 import "$TMP/scale_rt.asm" as rt
 
 org 0x400000

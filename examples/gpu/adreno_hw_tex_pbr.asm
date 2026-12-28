@@ -1,7 +1,7 @@
 // examples/gpu/adreno_hw_tex_pbr.asm — Bare-Metal Adreno X1-85 TPL1 Hardware Texturing + Fragment PBR
 // ZERO Vulkan, ZERO OpenGL, ZERO D3D12, ZERO Mesa, ZERO libc!
 // 100% pure self-hosted Sapphire AArch64 assembly:
-//   1. Generates a 64x64 architectural tile RGBA8 texture via `std/image/proc.asm`, compresses it
+//   1. Generates a 64x64 architectural tile RGBA8 texture via `std/image/proc.hydro`, compresses it
 //      losslessly to QOI (`qoi.encode`), and decodes it (`qoi.decode`) into Adreno GPU VRAM.
 //   2. Declares a portable `shader vertex` + textured PBR `shader fragment` compiled AT ASSEMBLY TIME
 //      to BOTH bare-metal `adreno_a7xx` (Cat5 `sam.f32`) AND Khronos `spirv10` (`OpImageSampleImplicitLod`)!
@@ -14,22 +14,22 @@
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 import "std/image/types.asm" as it
-import "std/image/proc.asm" as iproc
-import "std/image/qoi.asm" as qoi
-import "std/math/math3d.asm" as m3d
-import "std/image/ppm.asm" as ppm
+import "std/image/proc.hydro" as iproc
+import "std/image/qoi.hydro" as qoi
+import "std/math/math3d.hydro" as m3d
+import "std/image/ppm.hydro" as ppm
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
-import "std/gpu/adreno/gfx.asm" as gfx
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
+import "std/gpu/adreno/gfx.hydro" as gfx
 import "std/gpu/dxg/rt.asm" as dxgrt
 import "std/gpu/backend/adreno_dxg.asm" as gpu
 
@@ -478,7 +478,7 @@ _start:
     mov x2, CUBE_IDX_BYTES
     bl mem.copy
 
-    // 6. Compute MVP matrix via std/math/math3d.asm + copy FS PBR uniforms
+    // 6. Compute MVP matrix via std/math/math3d.hydro + copy FS PBR uniforms
     add x0, x19, WS_MAT_P
     adr x1, f_fovy
     ldr s0, [x1, 0]

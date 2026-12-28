@@ -1,8 +1,8 @@
 // Bind the matching A8/SDF R8 or MTSDF RGBA8 texture to tex0 before drawing.
 module_version 1, 0, 0
 
-import "std/font/glyf3.asm" as font
-import "std/bifrost/ui2d.asm" as ui
+import "std/font/glyf3.hydro" as font
+import "std/bifrost/ui2d.hydro" as ui
 import "std/bifrost/types.asm" as bt
 
 export struct Style

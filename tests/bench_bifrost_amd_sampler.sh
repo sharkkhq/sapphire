@@ -219,7 +219,7 @@ RT_MEM_EXPR = 'bt.Mem.GPU | bt.Mem.UPLOAD' if args.memory == 'mapped-gpu' else '
 POWER_EXPR = 'bt.Power.' + args.power.upper()
 
 ASM_TEMPLATE = '''import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
 import "std/os/time.asm" as ostime

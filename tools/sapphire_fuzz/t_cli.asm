@@ -11,8 +11,8 @@
 //   - "dis_diff"    : feeds random machine-code bytes to BOTH ./sapphire disasm and ./bootstrap/sapphire disasm,
 //                     verifies exit parity and AArch64 dis -> asm -> dis fixed-point soundness!
 
-import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as fmt
 import "core.asm" as fc
 
 if_arch x86

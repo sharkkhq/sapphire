@@ -18,9 +18,9 @@ fi
 
 echo "=== 1. 6-ABI Shared Semantic IR & Dual-Arch Workbench Contract Proofs ==="
 "$SAP" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
-    --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/ir/semir.asm" >/dev/null
-"$SAP" check --target aapcs64,sysv_x64 --check-unemitted --std-pin --pin-safe "$ROOT/tools/defogger/wb/session.asm" >/dev/null
-echo "  PASS: std/ir/semir.asm (6-ABI) & tools/defogger/wb/* (aapcs64+sysv_x64) 100% PROVEN, 0 findings"
+    --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/ir/semir.hydro" >/dev/null
+"$SAP" check --target aapcs64,sysv_x64 --check-unemitted --std-pin --pin-safe "$ROOT/tools/defogger/wb/session.hydro" >/dev/null
+echo "  PASS: std/ir/semir.hydro (6-ABI) & tools/defogger/wb/* (aapcs64+sysv_x64) 100% PROVEN, 0 findings"
 
 echo "=== 2. Build Portable Freestanding defogger-wb (aapcs64, sysv_x64, darwin_a64) ==="
 "$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb"
@@ -283,7 +283,7 @@ for abi, tag in (("aapcs64", "a64"), ("sysv_x64", "x64")):
 print("  PASS: #242 DFGR sidecar excludes _L*, *__jt_*, _table, _hstr_* & odd-VA rodata from SYM_FUNC (0 false ABI clobbers on x64+a64)")
 
 # ---- C. Static GPU Hazard Prover (Adreno A7xx ir3 + AMD RDNA2) ----
-# Real Adreno A7xx ir3 encodings (verified against std/gpu/adreno/ir3.asm & Mesa ir3-cat{0,2,4,6}.xml):
+# Real Adreno A7xx ir3 encodings (verified against std/gpu/adreno/ir3.hydro & Mesa ir3-cat{0,2,4,6}.xml):
 #   Cat6 ldg.u32 r1, g[r0+0] -> Cat2 add.f r2, r1, r3 (NO (sy)!) -> Cat4 rcp r4, r2 -> Cat2 add.f r5, r4, r3 (NO (ss)!) -> Cat0 end
 ir3_bad = os.path.join(TMP, "ir3_bad.bin")
 def ir3_ldg(dst, base):

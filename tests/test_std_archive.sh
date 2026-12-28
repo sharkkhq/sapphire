@@ -7,8 +7,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only Zero-Byte Guarantee (aapcs64 + sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/storage/tar.asm" as tar
-import "std/storage/zip.asm" as zip
+import "std/storage/tar.hydro" as tar
+import "std/storage/zip.hydro" as zip
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -19,11 +19,11 @@ for target in aapcs64 sysv_x64; do
         exit 1
     fi
 done
-echo "PASS: Importing std/storage/tar.asm and std/storage/zip.asm emits 0 bytes on aapcs64 and sysv_x64!"
+echo "PASS: Importing std/storage/tar.hydro and std/storage/zip.hydro emits 0 bytes on aapcs64 and sysv_x64!"
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Verification ==="
 ALL_6_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
-for mod in std/storage/tar.asm std/storage/zip.asm; do
+for mod in std/storage/tar.hydro std/storage/zip.hydro; do
     check_out=$(./sapphire check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt "$mod")
     printf '%s\n' "$check_out"
     for target in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -38,7 +38,7 @@ for mod in std/storage/tar.asm std/storage/zip.asm; do
         fi
     done
 done
-echo "PASS: Both std/storage/tar.asm and std/storage/zip.asm PROVEN with 0 findings across all 6 ABIs!"
+echo "PASS: Both std/storage/tar.hydro and std/storage/zip.hydro PROVEN with 0 findings across all 6 ABIs!"
 
 echo "=== 3. Generate Reference Python tarfile & zipfile Fixtures ==="
 python3 - "$TMP/py.tar" "$TMP/py.zip" <<'PYEOF'
@@ -73,10 +73,10 @@ cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/hash/crc32.asm" as crc32
-import "std/compress/deflate.asm" as deflate
-import "std/storage/tar.asm" as tar
-import "std/storage/zip.asm" as zip
+import "std/hash/crc32.hydro" as crc32
+import "std/compress/deflate.hydro" as deflate
+import "std/storage/tar.hydro" as tar
+import "std/storage/zip.hydro" as zip
 
 org 0x400000
 
@@ -221,7 +221,7 @@ _start:
 
 		frame save abi.lr, align 16
 			// =================================================================
-			// PART A: std/storage/tar.asm
+			// PART A: std/storage/tar.hydro
 			// =================================================================
 
 			// A1: parse_octal tests
@@ -614,7 +614,7 @@ _start:
 			end
 
 			// =================================================================
-			// PART B: std/storage/zip.asm + crc32 + deflate
+			// PART B: std/storage/zip.hydro + crc32 + deflate
 			// =================================================================
 
 			// Prepare compressible payload (56 * 8 = 448 bytes) in raw_buf

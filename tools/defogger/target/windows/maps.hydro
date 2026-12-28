@@ -4,7 +4,7 @@
 module_version 1, 0, 0
 
 import "defogger/target/windows/process.asm" as proc
-import "defogger/wb/buf.asm" as wb
+import "defogger/wb/buf.hydro" as wb
 import "std/abi/win32.asm" as win
 import "std/abi/pe64.asm" as pe
 

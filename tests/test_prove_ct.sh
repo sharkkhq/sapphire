@@ -71,11 +71,11 @@ expect_unproven_both() {
 
 echo "=== Constant-Time Non-Interference Verification Tests (--check-ct) ==="
 
-# 1. All 7 routines in std/crypto/ct.asm on sysv_x64 & aapcs64
-expect_proven "std/crypto/ct.asm (all 7 primitives)" std/crypto/ct.asm --check-unemitted
+# 1. All 7 routines in std/crypto/ct.hydro on sysv_x64 & aapcs64
+expect_proven "std/crypto/ct.hydro (all 7 primitives)" std/crypto/ct.hydro --check-unemitted
 
 # 2. `sapphire check --prove --check-ct` routing
-out=$("$SAP" check --prove --check-ct --check-unemitted --target sysv_x64,aapcs64 std/crypto/ct.asm 2>&1)
+out=$("$SAP" check --prove --check-ct --check-unemitted --target sysv_x64,aapcs64 std/crypto/ct.hydro 2>&1)
 if grep -q '7 proven, 0 violated, 0 unproven' <<< "$out"; then
 	ok "sapphire check --prove --check-ct routing"
 else

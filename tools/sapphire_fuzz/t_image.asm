@@ -4,10 +4,10 @@
 // decoder mutations, TGA 24/32-bit uncompressed & RLE round-trip & adversarial mutations
 // against PROT_NONE guard pages and ABI canaries.
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/image/types.asm" as it
-import "std/image/qoi.asm" as qoi
-import "std/image/tga.asm" as tga
+import "std/image/qoi.hydro" as qoi
+import "std/image/tga.hydro" as tga
 import "core.asm" as fc
 
 if_arch x86

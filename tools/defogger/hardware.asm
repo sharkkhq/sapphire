@@ -2,20 +2,20 @@
 module_version 1, 0, 0
 if_abi linux
 	import "std/os/linux.asm" as linux
-	import "std/net/http.asm" as http
-	import "std/net/dns.asm" as dns
+	import "std/net/http.hydro" as http
+	import "std/net/dns.hydro" as dns
 end
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "std/io.asm" as io
 import "std/os/fs.asm" as osfs
 import "std/os/net.asm" as net
 import "std/os/time.asm" as ostime
-import "std/net/checksum.asm" as csum
-import "std/net/ip.asm" as ip
-import "std/net/pcap.asm" as pcap
-import "std/net/wire.asm" as wire
+import "std/net/checksum.hydro" as csum
+import "std/net/ip.hydro" as ip
+import "std/net/pcap.hydro" as pcap
+import "std/net/wire.hydro" as wire
 
 import "defogger/api/event.asm" as ev
 import "defogger/desc/schema.asm" as khd
@@ -241,7 +241,7 @@ _parse_num:
 	end
 
 // _parse_host_ipv4(zstr=arg0) -> (ret0=ipv4_be, ret1=ok)
-// Accepts "localhost" (127.0.0.1) or dotted-quad IPv4 via std/net/ip.asm:parse_ipv4.
+// Accepts "localhost" (127.0.0.1) or dotted-quad IPv4 via std/net/ip.hydro:parse_ipv4.
 _parse_host_ipv4:
 	do
 		let host @ abi.s0

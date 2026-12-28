@@ -16,23 +16,23 @@ cat > "$TMP/zero_gpu.asm" << 'EOF'
 import "std/abi/drm.asm" as drm
 import "std/abi/dxg.asm" as dxg
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
 import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/rdna.asm" as rdna
-import "std/gpu/amd/compute.asm" as acs
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/rdna.hydro" as rdna
+import "std/gpu/amd/compute.hydro" as acs
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/gfx.asm" as gfx
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/spirv.asm" as gspv
-import "std/gpu/adreno/ir3.asm" as ir3
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/gfx.hydro" as gfx
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/spirv.hydro" as gspv
+import "std/gpu/adreno/ir3.hydro" as ir3
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
 import "std/gpu/dxg/rt.asm" as dxgrt
 import "std/gpu/dxg/win32.asm" as dxgw
 import "std/gpu/backend/adreno_dxg.asm" as gdxg
@@ -47,7 +47,7 @@ done
 if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/types.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm std/gpu/adreno/a7xx_3d_regs.asm std/gpu/amd/pm4_regs.asm std/gpu/amd/gfx10_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/spirv.asm std/gpu/adreno/pm4.asm std/gpu/adreno/gfx.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm std/gpu/amd/pm4.asm std/gpu/amd/rdna.asm std/gpu/amd/compute.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.hydro std/gpu/spirv.hydro std/gpu/adreno/pm4.hydro std/gpu/adreno/gfx.hydro std/gpu/shader_ir.hydro std/gpu/adreno/ir3.hydro std/gpu/adreno/compute.hydro std/gpu/adreno/cmd.hydro std/gpu/amd/pm4.hydro std/gpu/amd/rdna.hydro std/gpu/amd/compute.hydro; then
     echo "FAIL: Layer 1 GPU module must be freestanding (no OS/syscall references)"; exit 1
 fi
 echo "    OK: 0 bytes on import + Layer 0/1 freestanding boundaries verified (aarch64 + x86)"
@@ -210,7 +210,7 @@ fi
 
 echo "==> 5. Adreno PM4 emitter: 100% contract proof & selfhost/C17 parity"
 cat > "$TMP/pm4_adv.asm" << 'EOF'
-import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/pm4.hydro" as pm4
 org 0x400000
 emit pm4.text
 EOF
@@ -235,7 +235,7 @@ echo "    OK: 32/32 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
 if [ "$A64_CAN_RUN" = "1" ]; then
     echo "==> 6. Native AArch64 Adreno PM4 oracle test (Mesa freedreno_pm4.h decoder)"
     cat > "$TMP/pm4_mod.asm" << 'EOF'
-import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/pm4.hydro" as pm4
 export k_pm4_init
 export k_pm4_len_bytes
 export k_pm4_odd_parity
@@ -437,8 +437,8 @@ EOF
 
     echo "==> 6b. Portable ShaderIr + Adreno A7xx ir3 lowering oracle (contracts + ISA decoder)"
     cat > "$TMP/ir3_adv.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/ir3.asm" as ir3
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/ir3.hydro" as ir3
 org 0x400000
 emit shir.text
 emit ir3.text
@@ -455,8 +455,8 @@ EOF
     test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aapcs64 "$TMP/ir3_adv.asm")"
 
     cat > "$TMP/ir3_mod.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/ir3.asm" as ir3
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/ir3.hydro" as ir3
 export k_shir_init
 export k_shir_set_num_bufs
 export k_shir_mov_imm
@@ -1039,11 +1039,11 @@ EOF
     fi
 
     echo "==> 13. Phase 4 Zero-Cost std/gpu/ Library (GpuArena/GpuPool/cmd/backends + Live Multi-Pass HDR Bloom)"
-    # 13a. Native AArch64 unit tests for std/gpu/mem.asm (arena, coalescing pool, 3-way split, buf ops)
+    # 13a. Native AArch64 unit tests for std/gpu/mem.hydro (arena, coalescing pool, 3-way split, buf ops)
     cat > "$TMP/p4_gmem_wrap.asm" << 'EOF'
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 export k_arena_init
 export k_arena_alloc
 export k_arena_reset
@@ -1126,19 +1126,19 @@ int main(void) {
     assert(k_buf_upload(&p1, 16, wr, 16) == 0 && k_buf_download(&p1, 16, rd, 16) == 0);
     for (int i = 0; i < 4; i++) assert(rd[i] == (uint32_t)(i + 1));
     assert(k_buf_zero(&p1, 16, 16) == 0 && k_buf_download(&p1, 16, rd, 16) == 0 && rd[0] == 0);
-    printf("    OK: std/gpu/mem.asm native AArch64 unit tests passed (arena, coalescing pool, 3-way split, buf ops)\n");
+    printf("    OK: std/gpu/mem.hydro native AArch64 unit tests passed (arena, coalescing pool, 3-way split, buf ops)\n");
     return 0;
 }
 EOF
     $A64_CC -O2 "$TMP/p4_gmem_test.c" "$TMP/p4_gmem_sh.o" -o "$TMP/p4_gmem_test"
     run_a64 "$TMP/p4_gmem_test"
 
-    # 13a1. Dual-arch x86-64 std/gpu/mem.asm contracts + native x86-64 unit test
+    # 13a1. Dual-arch x86-64 std/gpu/mem.hydro contracts + native x86-64 unit test
     cat > "$TMP/p4_gmem_x64_adv.asm" << 'EOF'
 bits 64
 org 0x400000
-import "std/mem.asm" as mem
-import "std/gpu/mem.asm" as gmem
+import "std/mem.hydro" as mem
+import "std/gpu/mem.hydro" as gmem
 emit mem.text
 emit gmem.text
 EOF
@@ -1148,9 +1148,9 @@ EOF
     test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 "$TMP/p4_gmem_x64_adv.asm")"
     cat > "$TMP/p4_gmem_x64_wrap.asm" << 'EOF'
 bits 64
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 export k_arena_init, function
 export k_arena_alloc, function
 export k_arena_reset, function
@@ -1188,18 +1188,18 @@ EOF
     if [ "$HOST_ARCH" = "x86_64" ]; then
         gcc -O2 "$TMP/p4_gmem_test.c" "$TMP/p4_gmem_x64_sh.o" -o "$TMP/p4_gmem_x64_test"
         "$TMP/p4_gmem_x64_test" >/dev/null
-        echo "    OK: std/gpu/mem.asm native x86-64 unit tests passed (18/18 PROVEN, 0 findings, selfhost == C17)"
+        echo "    OK: std/gpu/mem.hydro native x86-64 unit tests passed (18/18 PROVEN, 0 findings, selfhost == C17)"
     fi
 
-    # 13a2. Native AArch64 unit tests for std/gpu/adreno/cmd.asm & adreno_dxg fill_ops/dev_close guards
+    # 13a2. Native AArch64 unit tests for std/gpu/adreno/cmd.hydro & adreno_dxg fill_ops/dev_close guards
     cat > "$TMP/p4_cmd_wrap.asm" << 'EOF'
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
+import "std/gpu/mem.hydro" as gmem
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
 import "std/gpu/dxg/rt.asm" as dxgrt
 import "std/gpu/backend/adreno_dxg.asm" as gpu
 export k_arena_init
@@ -1324,7 +1324,7 @@ int main(void) {
     GpuBackendOps ops = {0};
     assert(k_fill_ops(&ops) == 0);
     for (int i = 0; i < 16; i++) assert(ops.fns[i] != 0);
-    printf("    OK: std/gpu/adreno/cmd.asm + adreno_dxg native AArch64 unit tests passed (rollback, wrap/overlap, sticky overflow, fill_ops)\n");
+    printf("    OK: std/gpu/adreno/cmd.hydro + adreno_dxg native AArch64 unit tests passed (rollback, wrap/overlap, sticky overflow, fill_ops)\n");
     return 0;
 }
 EOF
@@ -1333,11 +1333,11 @@ EOF
 
     # 13b. Layer 2 Windows backend build parity + 0 findings
     cat > "$TMP/p4_win_be.asm" << 'EOF'
-import "std/mem.asm" as mem
-import "std/gpu/mem.asm" as gmem
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
+import "std/mem.hydro" as mem
+import "std/gpu/mem.hydro" as gmem
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
 import "std/gpu/backend/adreno_win32.asm" as gpu
 org 0x1000
 emit mem.text
@@ -1497,7 +1497,7 @@ PYEOF
         rm -f /mnt/c/Users/Public/sapphire_p4_win_test.ppm
     fi
 
-    echo "==> 14. Track 2: Portable Second Shader Backend (emit ... as spirv10 + std/gpu/spirv.asm)"
+    echo "==> 14. Track 2: Portable Second Shader Backend (emit ... as spirv10 + std/gpu/spirv.hydro)"
     cat > "$TMP/t2_spv_sh.asm" << 'EOF'
 shader compute t2_all_ops, local=(8, 8, 1)
     buffer  in_buf  @ 0
@@ -1576,10 +1576,10 @@ EOF
     cmp "$TMP/t2_a64.spv" "$TMP/t2_x86.spv"
     "$SELFHOST" build --target aarch64 "$TMP/t2_emit_ir.asm" -o "$TMP/t2_ir.bin"
 
-    # Cross-oracle: compile-time emit as spirv10 == runtime std/gpu/spirv.asm(emit as shader_ir)
+    # Cross-oracle: compile-time emit as spirv10 == runtime std/gpu/spirv.hydro(emit as shader_ir)
     cat > "$TMP/t2_spv_wrap.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/spirv.asm" as gspv
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/spirv.hydro" as gspv
 export k_spirv_lower
 region text, alloc, exec, align=16
 k_spirv_lower: b gspv.lower
@@ -1746,8 +1746,8 @@ EOF
 
     # Native AArch64 unit tests for Track 4 pm4 3D emitters & gfx_emit_draw validation/rollback
     cat > "$TMP/t4_gfx_wrap.asm" << 'EOF'
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/gfx.asm" as gfx
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/gfx.hydro" as gfx
 export k_pm4_init
 export k_load_stage
 export k_draw_dma
@@ -2046,7 +2046,7 @@ echo "==> 19. AMD RDNA2 (GFX10.3) PM4 Emitter: Contracts, Selfhost/C17 Parity & 
 cat > "$TMP/amd_pm4_adv.asm" << 'EOF'
 bits 64
 org 0x400000
-import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/pm4.hydro" as apm4
 emit apm4.text
 EOF
 "$SELFHOST" advise --no-lint --no-fmt --target x86 --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_sh.txt"
@@ -2058,7 +2058,7 @@ test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 "$TMP/amd_pm4_adv.
 
 cat > "$TMP/amd_pm4_wrap.asm" << 'EOF'
 bits 64
-import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/pm4.hydro" as apm4
 export k_amd_pm4_init, function
 export k_amd_pm4_len_bytes, function
 export k_amd_pm4_pkt3_hdr, function
@@ -2317,7 +2317,7 @@ echo "==> 22. AMD RDNA2 Phase 3: Hardware 3D Rasterizer (VS/FS llvm-mc Oracle + 
 cat > "$TMP/amd_3d_zero.asm" << 'EOF'
 bits 64
 import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
-import "std/gpu/amd/gfx.asm" as agfx
+import "std/gpu/amd/gfx.hydro" as agfx
 assert ag3d.GE_MULTI_PRIM_IB_RESET_EN == 0x3092c
 assert ag3d.DB_Z_INFO == 0x28040
 assert ag3d.CB_COLOR0_INFO == 0x28c70
@@ -2529,16 +2529,16 @@ print(f"    OK: emit ... as amd_rdna3 (gfx1100) verified via llvm-mc ({len(data)
 PYEOF
 fi
 
-# Verify std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm contracts (86/86 PROVEN, 0 findings)
+# Verify std/gpu/amd/cmd.hydro + std/gpu/backend/amd_drm.asm contracts (86/86 PROVEN, 0 findings)
 cat > "$TMP/amd_drm_ct.asm" << 'EOF'
 bits 64
 org 0x400000
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
-import "std/gpu/mem.asm" as gmem
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/compute.asm" as acs
-import "std/gpu/amd/cmd.asm" as acmd
+import "std/gpu/mem.hydro" as gmem
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/compute.hydro" as acs
+import "std/gpu/amd/cmd.hydro" as acmd
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 import "std/gpu/backend/amd_drm.asm" as gpu
 emit mem.text
@@ -2556,7 +2556,7 @@ EOF
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -ge 97
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_drm_ct.txt"
 test -z "$("$SELFHOST" advise --no-lint --no-fmt --target x86 "$TMP/amd_drm_ct.asm")"
-echo "    OK: std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm (91/91 contracts PROVEN, 0 findings)"
+echo "    OK: std/gpu/amd/cmd.hydro + std/gpu/backend/amd_drm.asm (91/91 contracts PROVEN, 0 findings)"
 
 echo "==> 25. Zero-Dep Linux Windowing (Wayland + X11) & Interactive Bare-Metal RDNA2 PBR Viewer"
 # 25a. Zero-byte import guarantee for Wayland/X11 ABI & OS windowing modules

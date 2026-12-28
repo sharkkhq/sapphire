@@ -9,7 +9,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 0/1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/hw/iommu.asm" as iommu
+import "std/hw/iommu.hydro" as iommu
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -21,25 +21,25 @@ for abi in sysv_x64 aapcs64 darwin_a64; do
 	fi
 done
 
-if grep -rnE 'import[[:space:]]+"std/(os|abi/(linux|darwin|win32))' std/hw/iommu.asm; then
-	echo "FAIL: std/hw/iommu.asm imports OS module"
+if grep -rnE 'import[[:space:]]+"std/(os|abi/(linux|darwin|win32))' std/hw/iommu.hydro; then
+	echo "FAIL: std/hw/iommu.hydro imports OS module"
 	exit 1
 fi
-if grep -rnE '(^|[[:space:]])(svc|syscall|sys_trap)([[:space:]]|$)' std/hw/iommu.asm; then
-	echo "FAIL: std/hw/iommu.asm contains svc/syscall/sys_trap"
+if grep -rnE '(^|[[:space:]])(svc|syscall|sys_trap)([[:space:]]|$)' std/hw/iommu.hydro; then
+	echo "FAIL: std/hw/iommu.hydro contains svc/syscall/sys_trap"
 	exit 1
 fi
-if grep -rn 'abi\.s5' std/hw/iommu.asm; then
-	echo "FAIL: abi.s5 found in std/hw/iommu.asm"
+if grep -rn 'abi\.s5' std/hw/iommu.hydro; then
+	echo "FAIL: abi.s5 found in std/hw/iommu.hydro"
 	exit 1
 fi
 echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64 and 100% Layer 0/1 freestanding + pin-safe."
 
 echo "=== 2. Direct Per-File --no-simd --contracts --lint --fmt --pin-safe Gate ==="
-mod_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt --pin-safe std/hw/iommu.asm)
+mod_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt --pin-safe std/hw/iommu.hydro)
 echo "$mod_out"
 if [ "$(printf '%s\n' "$mod_out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
-	echo "FAIL: std/hw/iommu.asm failed per-file --contracts --lint --fmt --pin-safe gate"
+	echo "FAIL: std/hw/iommu.hydro failed per-file --contracts --lint --fmt --pin-safe gate"
 	exit 1
 fi
 echo "PASS: Direct per-file gate clean (0 findings on all 3 targets)."
@@ -48,7 +48,7 @@ echo "=== 3. Combined Pin-Safe Contract Proof (sysv_x64, aapcs64, darwin_a64) ==
 cat > "$TMP/check_pin.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/hw/iommu.asm" as iommu
+import "std/hw/iommu.hydro" as iommu
 
 org 0x400000
 
@@ -66,7 +66,7 @@ echo "PASS: 17/17 contracts PROVEN with 0 violated, 0 unproven, 0 findings on al
 if [ -x ./hydro ]; then
 	echo "=== 4. Hydro FFI Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/hw/iommu.asm" as iommu
+import "std/hw/iommu.hydro" as iommu
 
 region text
 export function check_vtd(re: *iommu.VtdRootEntry, ce: *iommu.VtdContextEntry): u64
@@ -99,14 +99,14 @@ end
 EOF
 	hydro_out=$(./hydro check "$TMP/check_hydro.hydro")
 	echo "$hydro_out"
-	echo "PASS: ./hydro check succeeded importing and calling all 16 std/hw/iommu.asm functions!"
+	echo "PASS: ./hydro check succeeded importing and calling all 16 std/hw/iommu.hydro functions!"
 fi
 
 echo "=== 5. Dual-Arch Runtime Vector, Alignment Guard & Narrow-Param Masking Suite (--no-simd) ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
-import "std/hw/iommu.asm" as iommu
+import "std/hw/iommu.hydro" as iommu
 
 org 0x400000
 
@@ -652,4 +652,4 @@ else
 	echo "SKIP: aapcs64 execution unavailable on this host"
 fi
 
-echo "ALL std/hw/iommu.asm TESTS PASSED!"
+echo "ALL std/hw/iommu.hydro TESTS PASSED!"

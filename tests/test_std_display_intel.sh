@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_display_intel.sh — Dual-Arch Verification Suite for Issue #119
-# Module: std/display/intel.asm (Intel Gen9–Xe3 Display Engine Core)
+# Module: std/display/intel.hydro (Intel Gen9–Xe3 Display Engine Core)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -10,11 +10,11 @@ HYDRO="${HYDRO:-./hydro}"
 TMP="$(mktemp -d /tmp/opencode/test_std_display_intel.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_display_intel.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-MODULE="std/display/intel.asm"
+MODULE="std/display/intel.hydro"
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/display/intel.asm" as intel
+import "std/display/intel.hydro" as intel
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -53,10 +53,10 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across intel + edid + dpcd + mem 
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/mem.asm" as mem
-import "std/display/edid.asm" as edid
-import "std/display/dpcd.asm" as dpcd
-import "std/display/intel.asm" as intel
+import "std/mem.hydro" as mem
+import "std/display/edid.hydro" as edid
+import "std/display/dpcd.hydro" as dpcd
+import "std/display/intel.hydro" as intel
 
 org 0x400000
 
@@ -77,9 +77,9 @@ fi
 echo "PASS: 50/50 contracts PROVEN (150/150 across 3 targets) with 0 violated, 0 unproven, 0 findings!"
 
 if [ -x "$HYDRO" ]; then
-	echo "=== 4. Hydro FFI Check Importing std/display/intel.asm ==="
+	echo "=== 4. Hydro FFI Check Importing std/display/intel.hydro ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/display/intel.asm" as intel
+import "std/display/intel.hydro" as intel
 
 region text
 export function check_ffi(
@@ -114,10 +114,10 @@ pin rt @ sysv_x64:r15, aapcs64:x28
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
 import "std/abi/pci.asm" as pci
-import "std/mem.asm" as mem
-import "std/display/edid.asm" as edid
-import "std/display/dpcd.asm" as dpcd
-import "std/display/intel.asm" as intel
+import "std/mem.hydro" as mem
+import "std/display/edid.hydro" as edid
+import "std/display/dpcd.hydro" as dpcd
+import "std/display/intel.hydro" as intel
 
 org 0x400000
 
@@ -1592,7 +1592,7 @@ test_gen12_gmbus_edid:
 				invoke fail_step
 			end
 
-			// 3. Parse harvested EDID via std/display/edid.asm
+			// 3. Parse harvested EDID via std/display/edid.hydro
 			info_s := arena_s
 			movi @t0, SimArena.edid_info
 			info_s += t0
@@ -1846,7 +1846,7 @@ test_xe_dp_aux_and_dpcd:
 				invoke fail_step
 			end
 
-			// 3. Parse harvested DP AUX EDID via std/display/edid.asm
+			// 3. Parse harvested DP AUX EDID via std/display/edid.hydro
 			info_s := arena_s
 			movi @t0, SimArena.edid_info
 			info_s += t0
@@ -2203,4 +2203,4 @@ run_x64 "$TMP/rt_x64"
 chmod +x "$TMP/rt_a64"
 run_a64 "$TMP/rt_a64"
 
-echo "PASS: std/display/intel.asm verified on sysv_x64 (native) & aapcs64 (qemu-aarch64) with pin-safety preserved!"
+echo "PASS: std/display/intel.hydro verified on sysv_x64 (native) & aapcs64 (qemu-aarch64) with pin-safety preserved!"

@@ -21,9 +21,9 @@ for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
 done
 
 cat > "$TMP/zero_gpu.asm" << 'EOF'
-import "std/gpu/apple/msl.asm" as msl
+import "std/gpu/apple/msl.hydro" as msl
 import "std/gpu/apple/metal_rt.asm" as mtl
-import "std/gpu/apple/agx.asm" as agx
+import "std/gpu/apple/agx.hydro" as agx
 EOF
 for tgt in sysv_x64 aapcs64 darwin_a64; do
     ./sapphire build --target "$tgt" "$TMP/zero_gpu.asm" -o "$TMP/zero.bin"
@@ -39,8 +39,8 @@ test "$PROV" -ge 1000 && ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ct_self.txt" 
 echo "PASS: src/sapphire.asm darwin_a64 -> ${PROV}/${PROV} PROVEN, 0 findings."
 
 cat > "$TMP/ct_apple.asm" << 'EOF'
-import "std/gpu/apple/msl.asm" as msl
-import "std/gpu/apple/agx.asm" as agx
+import "std/gpu/apple/msl.hydro" as msl
+import "std/gpu/apple/agx.hydro" as agx
 emit msl.text
 emit agx.text
 EOF
@@ -125,11 +125,11 @@ org 0x100000000
 import "std/abi/macho64.asm" as mo
 import "std/abi/darwin.asm" as dsys
 import "std/arch/cpu.asm" as cpu
-import "std/mem_simd.asm" as smem
-import "std/math/vec_f32.asm" as sf32
-import "std/math/vec_f64.asm" as sf64
-import "std/math/vec_f16.asm" as sf16
-import "std/math/gemm.asm" as sgemm
+import "std/mem_simd.hydro" as smem
+import "std/math/vec_f32.hydro" as sf32
+import "std/math/vec_f64.hydro" as sf64
+import "std/math/vec_f16.hydro" as sf16
+import "std/math/gemm.hydro" as sgemm
 import "std/os/macos_window.asm" as macwin
 
 mach_hdr:
@@ -258,9 +258,9 @@ import "std/macho64_exe.asm" as mo_exe
 import "std/os/darwin.asm" as dos
 import "std/atomic.asm" as atom
 import "std/os/sync_darwin.asm" as sync
-import "std/crypto/sha256.asm" as sha
+import "std/crypto/sha256.hydro" as sha
 import "std/crypto/random_darwin.asm" as rng
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 
 mach_hdr:
     emit mo_exe.hdr_minimal(entry=_start, base=mach_hdr, text_end=text_end, file_end=file_end, uuid1=0x64747334)

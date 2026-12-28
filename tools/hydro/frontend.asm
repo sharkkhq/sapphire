@@ -127,6 +127,7 @@ compile_module:
 			end
 			t0 = mem64[req + defs.HydroCompileReq.stop_after_sema]
 			if t0 ~= 0 then
+				invoke emit_post.compute_wide_clobbers
 				goto .ok
 			end
 

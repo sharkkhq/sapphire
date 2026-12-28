@@ -14,7 +14,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import Guarantee (sysv_x64 & aapcs64) ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/alloc/arena_vm.asm" as avm
+import "std/alloc/arena_vm.hydro" as avm
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
@@ -27,11 +27,11 @@ done
 echo "PASS: 0-byte import verified."
 
 echo "=== 2. Standalone Pin-Safe Contract & Lint/Fmt Proof ==="
-"$KY" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt std/alloc/arena_vm.asm
+"$KY" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt std/alloc/arena_vm.hydro
 
 echo "=== 3. Dual-Arch Runtime Verification (alloc, align64, high_water alloc_zero, overflow, save/restore, double-free) ==="
 cat > "$TMP/test_avm.hydro" <<'EOF'
-import "std/alloc/arena_vm.asm" as avm
+import "std/alloc/arena_vm.hydro" as avm
 
 region text
 
@@ -95,9 +95,9 @@ EOF
 
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
-import "std/alloc/arena_vm.asm" as avm
+import "std/alloc/arena_vm.hydro" as avm
 import "$TMP/test_avm.asm" as tv
 
 pin rt @ sysv_x64:r15, aapcs64:x28

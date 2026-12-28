@@ -1711,7 +1711,7 @@ try_load_frag:
 			invoke _path
 			path = r0
 			a0 = path
-			invoke sys.read_file
+			invoke cache.read_artifact
 			if r0 == 0 then
 				goto .miss
 			end

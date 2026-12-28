@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_crypto_ext.sh — Dual-Arch Verification Suite for Issue #115
-# Modules: std/crypto/rsa.asm, std/crypto/whirlpool.asm, std/crypto/xtea.asm, std/crypto/isaac.asm
+# Modules: std/crypto/rsa.hydro, std/crypto/whirlpool.hydro, std/crypto/xtea.hydro, std/crypto/isaac.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,18 +11,18 @@ TMP="$(mktemp -d /tmp/opencode/test_std_crypto_ext.XXXXXX 2>/dev/null || mktemp 
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/rsa.asm
-	std/crypto/whirlpool.asm
-	std/crypto/xtea.asm
-	std/crypto/isaac.asm
+	std/crypto/rsa.hydro
+	std/crypto/whirlpool.hydro
+	std/crypto/xtea.hydro
+	std/crypto/isaac.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/rsa.asm" as rsa
-import "std/crypto/whirlpool.asm" as whirlpool
-import "std/crypto/xtea.asm" as xtea
-import "std/crypto/isaac.asm" as isaac
+import "std/crypto/rsa.hydro" as rsa
+import "std/crypto/whirlpool.hydro" as whirlpool
+import "std/crypto/xtea.hydro" as xtea
+import "std/crypto/isaac.hydro" as isaac
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -65,10 +65,10 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 4 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/crypto/rsa.asm" as rsa
-import "std/crypto/whirlpool.asm" as whirlpool
-import "std/crypto/xtea.asm" as xtea
-import "std/crypto/isaac.asm" as isaac
+import "std/crypto/rsa.hydro" as rsa
+import "std/crypto/whirlpool.hydro" as whirlpool
+import "std/crypto/xtea.hydro" as xtea
+import "std/crypto/isaac.hydro" as isaac
 
 org 0x400000
 
@@ -91,10 +91,10 @@ echo "PASS: 32/32 contracts PROVEN (96/96 across 3 targets) with 0 violated, 0 u
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 4 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/rsa.asm" as rsa
-import "std/crypto/whirlpool.asm" as whirlpool
-import "std/crypto/xtea.asm" as xtea
-import "std/crypto/isaac.asm" as isaac
+import "std/crypto/rsa.hydro" as rsa
+import "std/crypto/whirlpool.hydro" as whirlpool
+import "std/crypto/xtea.hydro" as xtea
+import "std/crypto/isaac.hydro" as isaac
 
 region text
 export function check_ffi(
@@ -309,10 +309,10 @@ echo "=== 6. Dual-Arch Runtime Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/crypto/rsa.asm" as rsa
-import "std/crypto/whirlpool.asm" as whirlpool
-import "std/crypto/xtea.asm" as xtea
-import "std/crypto/isaac.asm" as isaac
+import "std/crypto/rsa.hydro" as rsa
+import "std/crypto/whirlpool.hydro" as whirlpool
+import "std/crypto/xtea.hydro" as xtea
+import "std/crypto/isaac.hydro" as isaac
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

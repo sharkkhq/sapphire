@@ -21,14 +21,14 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/dxg.asm" as dxg
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
-import "std/image/ppm.asm" as ppm
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as cs
+import "std/image/ppm.hydro" as ppm
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as cs
 import "std/gpu/dxg/rt.asm" as dxgrt
 
 // ============================================================================

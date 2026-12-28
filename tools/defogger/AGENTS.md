@@ -5,7 +5,7 @@
 ## Architecture & Imports
 - Always `import "defogger/..." as <alias>` (package registered in `sapphire.toml`); never use `../` or `tools/defogger/...`.
 - `tools/defogger/main.asm` is the sole executable root on all six 64-bit hosts. `host.asm` selects the shared workbench, Unix hardware commands, Linux x64 live engine, native Windows adapters and optional Milotic Studio at assembly time. Keep new features in modules and wire them through `HostCommands`.
-- CLI handlers live in acyclic `tools/defogger/commands/{state,common,native,bp,mem,core,replay,gpu}.asm`; pure-assembly MCP JSON-RPC 2.0 server lives in `tools/defogger/mcp/server.asm` (uses `std/json.asm`, `F_DUPFD_CLOEXEC` + `memfd_create` stdout isolation, unbounded `mremap` buffers, blocks `tui` and live GPU `gbreak`/`gpu attach|capture|suspend|resume|mode` unless `--allow-live-gpu` is passed).
+- CLI handlers live in acyclic `tools/defogger/commands/{state,common,native,bp,mem,core,replay,gpu}.asm`; pure-assembly MCP JSON-RPC 2.0 server lives in `tools/defogger/mcp/server.asm` (uses `std/json.hydro`, `F_DUPFD_CLOEXEC` + `memfd_create` stdout isolation, unbounded `mremap` buffers, blocks `tui` and live GPU `gbreak`/`gpu attach|capture|suspend|resume|mode` unless `--allow-live-gpu` is passed).
 - Reuse `std/` (TTF, XKB, TUI, Unicode, blit, fmt, JSON, LZ4, CRC32C, SHA-256, Linux OS); never vendor duplicate copies.
 
 ## Generated KHD GPU Register Tables (`tools/gpu-specgen/`)

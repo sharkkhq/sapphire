@@ -5,28 +5,28 @@ source "$(dirname "$0")/test_common.sh"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. std/scan.asm: 0-Byte Import, Freestanding Boundary & Lint/Fmt ==="
+echo "=== 1. std/scan.hydro: 0-Byte Import, Freestanding Boundary & Lint/Fmt ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/scan.asm" as scan
+import "std/scan.hydro" as scan
 EOF
 for tgt in sysv_x64 aapcs64; do
 	./sapphire build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
 	sz=$(wc -c < "$TMP/imp_${tgt}.bin")
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: importing std/scan.asm emitted $sz bytes on $tgt"; exit 1
+		echo "FAIL: importing std/scan.hydro emitted $sz bytes on $tgt"; exit 1
 	fi
 done
 
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/scan.asm; then
-	echo "FAIL: std/scan.asm must be Layer 1 freestanding"; exit 1
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/scan.hydro; then
+	echo "FAIL: std/scan.hydro must be Layer 1 freestanding"; exit 1
 fi
 
-./sapphire check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --pin-safe --lint --fmt std/scan.asm
+./sapphire check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --pin-safe --lint --fmt std/scan.hydro
 echo "PASS: 0-byte import, freestanding, and 6-ABI lint/fmt clean!"
 
 echo "=== 2. 6-ABI Contract Verification ==="
 cat > "$TMP/contracts.asm" <<'EOF'
-import "std/scan.asm" as scan
+import "std/scan.hydro" as scan
 
 pin rt @ sysv_x64:r15, aapcs64:x28
 
@@ -46,7 +46,7 @@ echo "=== 3. Dual-Arch Runtime Correctness, Differential Parity & PROT_NONE Guar
 cat > "$TMP/test_scan.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/arch/cpu.asm" as cpu
-import "std/scan.asm" as scan
+import "std/scan.hydro" as scan
 import "std/os/io.asm" as osio
 import "std/os/vm.asm" as osvm
 import "std/abi/linux.asm" as lnx

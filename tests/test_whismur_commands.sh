@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_whismur_commands.sh — Dual-arch verification for std/audio/whismur_commands.asm
+# tests/test_whismur_commands.sh — Dual-arch verification for std/audio/whismur_commands.hydro
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
@@ -11,11 +11,11 @@ cd "$ROOT"
 TMP="$(mktemp -d /tmp/opencode/test_whismur_commands.XXXXXX 2>/dev/null || mktemp -d /tmp/test_whismur_commands.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-MOD="std/audio/whismur_commands.asm"
+MOD="std/audio/whismur_commands.hydro"
 
 echo "=== 1. Zero-Byte Import Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOS'
-import "std/audio/whismur_commands.asm" as whm
+import "std/audio/whismur_commands.hydro" as whm
 EOS
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$SAPPHIRE" build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"

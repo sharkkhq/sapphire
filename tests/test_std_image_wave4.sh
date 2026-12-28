@@ -16,15 +16,15 @@ TMP="$(mktemp -d "$TMP_BASE/test_std_image_wave4.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 MODS=(
-	"std/image/etc.hydro:std/image/etc.asm"
-	"std/image/pkm.hydro:std/image/pkm.asm"
-	"std/image/pvr.hydro:std/image/pvr.asm"
-	"std/image/psd.hydro:std/image/psd.asm"
-	"std/image/fits.hydro:std/image/fits.asm"
-	"std/image/jpegls.hydro:std/image/jpegls.asm"
-	"std/image/xbm.hydro:std/image/xbm.asm"
-	"std/image/icc.hydro:std/image/icc.asm"
-	"std/image/vp8.hydro:std/image/vp8.asm"
+	"std/image/etc.hydro:std/image/etc.hydro"
+	"std/image/pkm.hydro:std/image/pkm.hydro"
+	"std/image/pvr.hydro:std/image/pvr.hydro"
+	"std/image/psd.hydro:std/image/psd.hydro"
+	"std/image/fits.hydro:std/image/fits.hydro"
+	"std/image/jpegls.hydro:std/image/jpegls.hydro"
+	"std/image/xbm.hydro:std/image/xbm.hydro"
+	"std/image/icc.hydro:std/image/icc.hydro"
+	"std/image/vp8.hydro:std/image/vp8.hydro"
 )
 
 echo "=== 1. Zero-Byte Import, 6-ABI Contract/Pin/Lint Proofs & Reproducible Parity (Wave 4) ==="
@@ -52,16 +52,16 @@ done
 echo "=== 2. Dual-Arch End-to-End Runtime Tests (ETC/PKM/PVR, PSD, FITS, JPEG-LS, XBM/XPM3, ICC, VP8/WebP) ==="
 cat > "$TMP/driver.hydro" <<'EOF'
 import "std/image/types.asm" as it
-import "std/image/etc.asm" as etc
-import "std/image/pkm.asm" as pkm
-import "std/image/pvr.asm" as pvr
-import "std/image/psd.asm" as psd
-import "std/image/fits.asm" as fits
-import "std/image/jpegls.asm" as jls
-import "std/image/xbm.asm" as xbm
-import "std/image/icc.asm" as icc
-import "std/image/vp8.asm" as vp8
-import "std/image/webp.asm" as webp
+import "std/image/etc.hydro" as etc
+import "std/image/pkm.hydro" as pkm
+import "std/image/pvr.hydro" as pvr
+import "std/image/psd.hydro" as psd
+import "std/image/fits.hydro" as fits
+import "std/image/jpegls.hydro" as jls
+import "std/image/xbm.hydro" as xbm
+import "std/image/icc.hydro" as icc
+import "std/image/vp8.hydro" as vp8
+import "std/image/webp.hydro" as webp
 
 export struct Wave4Bufs
 	scratch: [131072]u8
@@ -275,20 +275,20 @@ EOF
 cat > "$TMP/harness.asm" <<EOF
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
-import "std/mem.asm" as smem
-import "std/compress/packbits.asm" as packbits
-import "std/parse/riff.asm" as riff
-import "std/image/tex_codec.asm" as tex_codec
-import "std/image/etc.asm" as etc
-import "std/image/pkm.asm" as pkm
-import "std/image/pvr.asm" as pvr
-import "std/image/psd.asm" as psd
-import "std/image/fits.asm" as fits
-import "std/image/jpegls.asm" as jls
-import "std/image/xbm.asm" as xbm
-import "std/image/icc.asm" as icc
-import "std/image/vp8.asm" as vp8
-import "std/image/webp.asm" as webp
+import "std/mem.hydro" as smem
+import "std/compress/packbits.hydro" as packbits
+import "std/parse/riff.hydro" as riff
+import "std/image/tex_codec.hydro" as tex_codec
+import "std/image/etc.hydro" as etc
+import "std/image/pkm.hydro" as pkm
+import "std/image/pvr.hydro" as pvr
+import "std/image/psd.hydro" as psd
+import "std/image/fits.hydro" as fits
+import "std/image/jpegls.hydro" as jls
+import "std/image/xbm.hydro" as xbm
+import "std/image/icc.hydro" as icc
+import "std/image/vp8.hydro" as vp8
+import "std/image/webp.hydro" as webp
 import "$TMP/driver.asm" as drv
 
 org hex.ORG_BASE

@@ -1,14 +1,14 @@
 // tools/sapphire_fuzz/t_gpu_ir.asm
-// Fuzz target "gpu_ir" — fuzzes std/gpu/adreno/ir3.asm, std/gpu/spirv.asm, and std/gpu/amd/rdna.asm
+// Fuzz target "gpu_ir" — fuzzes std/gpu/adreno/ir3.hydro, std/gpu/spirv.hydro, and std/gpu/amd/rdna.hydro
 // with both structure-aware ShaderIr programs (compute ALU, f32/SFU, if/else, LDS/barrier)
 // AND mutated/random ShaderIr streams under PROT_NONE guard pages.
 // Runs a portable Khronos SPIR-V 1.0 structural/framing/merge-CFG validator on every
 // accepted SPIR-V binary, and verifies ir3/rdna alignment, unit counts, and tight-cap rejection.
 
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/ir3.asm" as ir3
-import "std/gpu/spirv.asm" as gspv
-import "std/gpu/amd/rdna.asm" as rdna
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/ir3.hydro" as ir3
+import "std/gpu/spirv.hydro" as gspv
+import "std/gpu/amd/rdna.hydro" as rdna
 import "core.asm" as fc
 
 if_arch x86

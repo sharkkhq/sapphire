@@ -1,5 +1,5 @@
 // tools/sapphire_fuzz/t_json.asm
-// Fuzz target "json" — tests std/json.asm:
+// Fuzz target "json" — tests std/json.hydro:
 //   1. Structure-aware valid JSON generator with exact ground-truth values (u32, i64, bool,
 //      escaped key + UTF-16 surrogate pair, nested arrays up to depth 64) -> verifies
 //      validate == 1, parse == 1, skip_value == root.end_off, exact recovered values
@@ -12,8 +12,8 @@
 //   4. Wild mutated JSON under PROT_NONE guard pages -> validate == parse(big_cap)
 //      consistency & token-span bounds checks.
 
-import "std/mem.asm" as mem
-import "std/json.asm" as json
+import "std/mem.hydro" as mem
+import "std/json.hydro" as json
 import "core.asm" as fc
 
 if_arch x86

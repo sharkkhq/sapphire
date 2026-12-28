@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_math_f64_bits.sh — Dual-Arch (sysv_x64 + aapcs64) Test Suite for
-#   std/math/f64_bits.asm and std/math/math3d_f64.asm
+#   std/math/f64_bits.hydro and std/math/math3d_f64.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
@@ -10,7 +10,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import, Freestanding, Pin-Safe & Structural Checks ==="
 
-for mod in std/math/f64_bits.asm std/math/math3d_f64.asm; do
+for mod in std/math/f64_bits.hydro std/math/math3d_f64.hydro; do
     if grep -qE '^\s*region\s+(data|bss)\b' "$mod"; then
         echo "FAIL: $mod must have zero mutable globals (no data/bss regions)"
         exit 1
@@ -26,50 +26,50 @@ if grep -qE '^\s*(if_arch|elseif_arch)\b' std/math/math3d_f64.hydro; then
     exit 1
 fi
 
-C_FB=$(grep -c '^contract ' std/math/f64_bits.asm)
-H_FB=$(grep -c '^// hydro: function ' std/math/f64_bits.asm)
+C_FB=$(grep -c '^contract ' std/math/f64_bits.hydro)
+H_FB=$(grep -c '^// hydro: function ' std/math/f64_bits.hydro)
 if [ "$C_FB" -ne 45 ] || [ "$H_FB" -ne 45 ]; then
-    echo "FAIL: std/math/f64_bits.asm expected 45 contracts & 45 hydro annotations (got $C_FB, $H_FB)"
+    echo "FAIL: std/math/f64_bits.hydro expected 45 contracts & 45 hydro annotations (got $C_FB, $H_FB)"
     exit 1
 fi
 
-C_M3D=$(grep -cE '^[[:space:]]*contract ' std/math/math3d_f64.asm)
-H_M3D=$(grep -cE '^[[:space:]]*// hydro: function ' std/math/math3d_f64.asm)
+C_M3D=$(grep -cE '^[[:space:]]*contract ' std/math/math3d_f64.hydro)
+H_M3D=$(grep -cE '^[[:space:]]*// hydro: function ' std/math/math3d_f64.hydro)
 if [ "$C_M3D" -lt 27 ] || [ "$H_M3D" -ne 27 ]; then
-    echo "FAIL: std/math/math3d_f64.asm expected >=27 contracts & 27 hydro annotations (got $C_M3D, $H_M3D)"
+    echo "FAIL: std/math/math3d_f64.hydro expected >=27 contracts & 27 hydro annotations (got $C_M3D, $H_M3D)"
     exit 1
 fi
 
 cat > "$TMP/imp_fb.asm" <<'EOF'
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 EOF
 
 cat > "$TMP/imp_m3d.asm" <<'EOF'
-import "std/math/math3d_f64.asm" as m3d
+import "std/math/math3d_f64.hydro" as m3d
 EOF
 
 for tgt in sysv_x64 aapcs64; do
     "$SAPPHIRE" build --target "$tgt" "$TMP/imp_fb.asm" -o "$TMP/imp_fb_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_fb_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
-        echo "FAIL: std/math/f64_bits.asm import-only emitted $SZ bytes on $tgt (expected 0)"
+        echo "FAIL: std/math/f64_bits.hydro import-only emitted $SZ bytes on $tgt (expected 0)"
         exit 1
     fi
 
     "$SAPPHIRE" build --target "$tgt" "$TMP/imp_m3d.asm" -o "$TMP/imp_m3d_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_m3d_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
-        echo "FAIL: std/math/math3d_f64.asm import-only emitted $SZ bytes on $tgt (expected 0)"
+        echo "FAIL: std/math/math3d_f64.hydro import-only emitted $SZ bytes on $tgt (expected 0)"
         exit 1
     fi
-    echo "PASS: 0-byte import on $tgt for both std/math/f64_bits.asm and std/math/math3d_f64.asm"
+    echo "PASS: 0-byte import on $tgt for both std/math/f64_bits.hydro and std/math/math3d_f64.hydro"
 done
 
 echo "=== 2. Strict Dual-Target Contract Verification with Pin (sysv_x64, aapcs64) ==="
 
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/math/f64_bits.asm" as fb
-import "std/math/math3d_f64.asm" as m3d
+import "std/math/f64_bits.hydro" as fb
+import "std/math/math3d_f64.hydro" as m3d
 pin rt @ sysv_x64:r15, aapcs64:x28
 org 0x400000
 emit fb.text
@@ -315,7 +315,7 @@ test_u2("pow(2.5, 3.2)", "pow", f64_bits(2.5), f64_bits(3.2), 2.5 ** 3.2, "f64",
 test_u1("tanh(0.7)", "tanh", f64_bits(0.7), math.tanh(0.7), "f64", 1e-12)
 test_u1("sigmoid(0.5)", "sigmoid", f64_bits(0.5), 1.0 / (1.0 + math.exp(-0.5)), "f64", 1e-12)
 
-# ---- E. std/math/math3d_f64.asm: Vec3, Quat, Mat4 ----
+# ---- E. std/math/math3d_f64.hydro: Vec3, Quat, Mat4 ----
 def emit_vec3(lbl, v):
     emit_data_qwords(lbl, [f64_bits(c) for c in v])
 
@@ -730,11 +730,11 @@ expect_vec3("dualquat_xform_alias", dq_xform_pt(q111, pos2, vb))
 
 total_bytes = len(out_specs) * 8
 
-asm_src = f"""// Auto-generated dual-arch runtime test for std/math/f64_bits.asm & std/math/math3d_f64.asm
+asm_src = f"""// Auto-generated dual-arch runtime test for std/math/f64_bits.hydro & std/math/math3d_f64.hydro
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as linux
-import "std/math/f64_bits.asm" as fb
-import "std/math/math3d_f64.asm" as m3d
+import "std/math/f64_bits.hydro" as fb
+import "std/math/math3d_f64.hydro" as m3d
 
 pin rt @ sysv_x64:r15, aapcs64:x28
 

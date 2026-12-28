@@ -4,14 +4,14 @@ import "std/elf64_exe.asm" as elf
 import "std/atomic.asm" as atom
 import "std/os/sync_linux.asm" as sync
 import "std/os/thread_linux.asm" as thr
-import "std/ds/spsc.asm" as queue
+import "std/ds/spsc.hydro" as queue
 import "std/audio/types.asm" as at
-import "std/audio/pcm.asm" as pcm
-import "std/audio/mixer.asm" as mx
+import "std/audio/pcm.hydro" as pcm
+import "std/audio/mixer.hydro" as mx
 import "std/audio/whismur_types.asm" as wt
-import "std/audio/whismur_reduce.asm" as combine
-import "std/audio/whismur_commands.asm" as commands
-import "std/audio/whismur.asm" as wh
+import "std/audio/whismur_reduce.hydro" as combine
+import "std/audio/whismur_commands.hydro" as commands
+import "std/audio/whismur.hydro" as wh
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=mem_end)

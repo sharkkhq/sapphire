@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_audio_ext.sh — Dual-Arch Verification Suite for Issue #112
-# Modules: std/audio/ogg.asm, std/audio/vorbis.asm, std/os/audio.asm
+# Modules: std/audio/ogg.hydro, std/audio/vorbis.hydro, std/os/audio.asm
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -12,8 +12,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_l1.asm" <<'EOF'
-import "std/audio/ogg.asm" as ogg
-import "std/audio/vorbis.asm" as vorbis
+import "std/audio/ogg.hydro" as ogg
+import "std/audio/vorbis.hydro" as vorbis
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -38,7 +38,7 @@ for abi in sysv_x64 aapcs64 darwin_a64 win64_x64 win64_a64; do
 	fi
 done
 
-for m in std/audio/ogg.asm std/audio/vorbis.asm; do
+for m in std/audio/ogg.hydro std/audio/vorbis.hydro; do
 	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $m contains svc/syscall/sys_trap"
 		exit 1
@@ -59,17 +59,17 @@ fi
 echo "PASS: 0-byte import on all targets; Layer 1 purity & pin-safety verified."
 
 echo "=== 2. Direct Per-Module --contracts --lint --fmt --pin-safe Checks ==="
-out_ogg=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt --pin-safe std/audio/ogg.asm 2>&1)
+out_ogg=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt --pin-safe std/audio/ogg.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_ogg" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
 	printf '%s\n' "$out_ogg"
-	echo "FAIL: direct check failed on std/audio/ogg.asm"
+	echo "FAIL: direct check failed on std/audio/ogg.hydro"
 	exit 1
 fi
 
-out_vorbis=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --contracts --lint --fmt --pin-safe std/audio/vorbis.asm 2>&1)
+out_vorbis=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --contracts --lint --fmt --pin-safe std/audio/vorbis.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_vorbis" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
 	printf '%s\n' "$out_vorbis"
-	echo "FAIL: direct check failed on std/audio/vorbis.asm"
+	echo "FAIL: direct check failed on std/audio/vorbis.hydro"
 	exit 1
 fi
 
@@ -85,10 +85,10 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All Targets ==="
 cat > "$TMP/check_unix.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/audio/ogg.asm" as ogg
-import "std/enc/bitstream.asm" as bs
-import "std/math/f64_bits.asm" as fb
-import "std/audio/vorbis.asm" as vorbis
+import "std/audio/ogg.hydro" as ogg
+import "std/enc/bitstream.hydro" as bs
+import "std/math/f64_bits.hydro" as fb
+import "std/audio/vorbis.hydro" as vorbis
 import "std/os/audio.asm" as audio
 
 org 0x400000
@@ -134,8 +134,8 @@ echo "PASS: all contracts PROVEN with 0 violated, 0 unproven, 0 findings across 
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 3 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/audio/ogg.asm" as ogg
-import "std/audio/vorbis.asm" as vorbis
+import "std/audio/ogg.hydro" as ogg
+import "std/audio/vorbis.hydro" as vorbis
 import "std/os/audio.asm" as audio
 
 region text
@@ -286,10 +286,10 @@ BAD_SETUP_LEN=$(wc -c < "$TMP/bad_setup.pkt")
 cat > "$TMP/test_runtime.asm" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/audio/ogg.asm" as ogg
-import "std/enc/bitstream.asm" as bs
-import "std/math/f64_bits.asm" as fb
-import "std/audio/vorbis.asm" as vorbis
+import "std/audio/ogg.hydro" as ogg
+import "std/enc/bitstream.hydro" as bs
+import "std/math/f64_bits.hydro" as fb
+import "std/audio/vorbis.hydro" as vorbis
 import "std/os/audio.asm" as audio
 
 org 0x400000
@@ -2484,21 +2484,21 @@ echo "=== 7. Bifrost + Vorbis / math_f64_bits Coexistence Verification (#205) ==
 for order in bfa_first vorbis_first; do
 	if [ "$order" = "bfa_first" ]; then
 		IMPORTS='import "std/bifrost/auto.asm" as bfa
-import "std/audio/vorbis.asm" as vorbis
-import "std/audio/ogg.asm" as ogg
-import "std/enc/bitstream.asm" as bs
-import "std/math/f64_bits.asm" as fb'
+import "std/audio/vorbis.hydro" as vorbis
+import "std/audio/ogg.hydro" as ogg
+import "std/enc/bitstream.hydro" as bs
+import "std/math/f64_bits.hydro" as fb'
 	else
-		IMPORTS='import "std/audio/vorbis.asm" as vorbis
-import "std/audio/ogg.asm" as ogg
-import "std/enc/bitstream.asm" as bs
-import "std/math/f64_bits.asm" as fb
+		IMPORTS='import "std/audio/vorbis.hydro" as vorbis
+import "std/audio/ogg.hydro" as ogg
+import "std/enc/bitstream.hydro" as bs
+import "std/math/f64_bits.hydro" as fb
 import "std/bifrost/auto.asm" as bfa'
 	fi
 	cat <<EOF > "$TMP/test_coexist_${order}.asm"
 import "std/elf64_exe.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
 ${IMPORTS}

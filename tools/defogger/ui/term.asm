@@ -1,6 +1,6 @@
 // tools/defogger/ui/term.asm — Layer 1: Double-Buffered Cell Grid, Diff Emitter & Input Parser
-// Delegates ANSI cursor/SGR formatting to std/tui/ansi.asm, 256-color mapping to std/tui/term.asm,
-// and UTF-8 encoding / Unicode wcwidth to std/unicode.asm. Zero OS calls, 0 bytes on import.
+// Delegates ANSI cursor/SGR formatting to std/tui/ansi.hydro, 256-color mapping to std/tui/term.hydro,
+// and UTF-8 encoding / Unicode wcwidth to std/unicode.hydro. Zero OS calls, 0 bytes on import.
 
 if_arch x86_64
 else
@@ -9,9 +9,9 @@ end
 
 bits 64
 
-import "std/tui/ansi.asm" as ansi
-import "std/tui/term.asm" as sterm
-import "std/unicode.asm" as uni
+import "std/tui/ansi.hydro" as ansi
+import "std/tui/term.hydro" as sterm
+import "std/unicode.hydro" as uni
 
 // ---- Color & Attribute Constants ----
 COLOR_DEFAULT        = 0xFF000000
@@ -607,7 +607,7 @@ _emit_sgr_color:
 .esc_col:
     cmp r8d, COLOR_MODE_256
     je .esc_256
-    // Truecolor: delegate to std/tui/ansi.asm (fg_rgb / bg_rgb)
+    // Truecolor: delegate to std/tui/ansi.hydro (fg_rgb / bg_rgb)
     lea rdi, [rbx + r12]
     mov rsi, r13
     sub rsi, r12
@@ -728,7 +728,7 @@ term_diff_flush:
     xor r12, r12                    // out_pos
     mov r13, rdx                    // out_cap
 
-    // Hide cursor during frame diff via std/tui/ansi.asm
+    // Hide cursor during frame diff via std/tui/ansi.hydro
     mov rdi, rbx
     mov rsi, r13
     call ansi.hide_cursor
@@ -793,7 +793,7 @@ term_diff_flush:
     movzx eax, word [r14 + Cell.attrs]
     mov dword [rsp + 88], eax
 
-    // Cursor positioning via std/tui/ansi.asm
+    // Cursor positioning via std/tui/ansi.hydro
     mov eax, dword [rsp + 68]
     cmp eax, dword [rsp + 32]
     jne .tdf_cup
@@ -894,7 +894,7 @@ term_diff_flush:
     mov r12, rax
 
 .tdf_char_emit:
-    // Encode UTF-8 via std/unicode.asm and advance cursor via uni.display_width
+    // Encode UTF-8 via std/unicode.hydro and advance cursor via uni.display_width
     mov edi, dword [rsp + 92]
     lea rsi, [rbx + r12]
     mov rdx, r13

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # tests/test_std_milotic_upstreams.sh — Dual-Arch Verification of Milotic-Driven Stdlib Upstreams
 # Covers:
-#   1. std/image/image.asm::probe_bytes (TGA 2.0 vs .CUR disambiguation, TEX1 magic)
-#   2. std/image/pixel.asm (premul_rgba8_inplace, rgba8_to_bgra8_inplace, unpremul_bgra8_to_rgba8)
-#   3. std/compress/lz4_frame.asm::frame_compress_scratch & std/storage/spk.asm::spk_read_scratch_bytes
+#   1. std/image/image.hydro::probe_bytes (TGA 2.0 vs .CUR disambiguation, TEX1 magic)
+#   2. std/image/pixel.hydro (premul_rgba8_inplace, rgba8_to_bgra8_inplace, unpremul_bgra8_to_rgba8)
+#   3. std/compress/lz4_frame.hydro::frame_compress_scratch & std/storage/spk.hydro::spk_read_scratch_bytes
 #   4. std/os/window.asm::evdev_to_hid (all 6 ABIs, negative/OOB/standard keys)
-#   5. std/bifrost/ui2d_shaders.asm + std/bifrost/ui2d.asm (clamped Mode 4 pill, Mode 6 shadow, Mode 7 border, Adreno VGPRs <= 24)
+#   5. std/bifrost/ui2d_shaders.hydro + std/bifrost/ui2d.hydro (clamped Mode 4 pill, Mode 6 shadow, Mode 7 border, Adreno VGPRs <= 24)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
@@ -15,17 +15,17 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Dual-Arch Runtime Verification (image, pixel, lz4_frame, spk, window, ui2d Modes 4/6/7) ==="
 
 cat > "$TMP/rt.hydro" <<'EOF'
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/image/types.asm" as it
-import "std/image/image.asm" as img
-import "std/image/pixel.asm" as ipx
-import "std/compress/lz4_frame.asm" as lz4f
-import "std/storage/spk.asm" as spk
+import "std/image/image.hydro" as img
+import "std/image/pixel.hydro" as ipx
+import "std/compress/lz4_frame.hydro" as lz4f
+import "std/storage/spk.hydro" as spk
 import "std/os/window.asm" as oswin
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/ui2d.asm" as ui2d
+import "std/bifrost/ui2d.hydro" as ui2d
 
 export struct Ui2dTestArgs
 	vs:        bt.Program
@@ -83,7 +83,7 @@ region text
 		png_tga[43] = 0
 		if img.probe_bytes(&png_tga[0], 44) ~= (it.CODEC_PNG as u32) then return 32 end
 
-		// 2. std/image/pixel.asm premul / rgba8_to_bgra8 / unpremul round-trip (including in-place!)
+		// 2. std/image/pixel.hydro premul / rgba8_to_bgra8 / unpremul round-trip (including in-place!)
 		local px: [12]u8
 		// px0: opaque (200, 100, 50, 255)
 		px[0] = 200; px[1] = 100; px[2] = 50;  px[3] = 255
@@ -273,19 +273,19 @@ EOF
 
 cat > "$TMP/main.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/mem.asm" as smem
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as smem
+import "std/fmt.hydro" as fmt
 import "std/os/io.asm" as osio
-import "std/image/image.asm" as img
-import "std/image/pixel.asm" as ipx
-import "std/compress/lz4.asm" as lz4
-import "std/compress/lz4_frame.asm" as lz4f
-import "std/compress/zstd.asm" as zstd
-import "std/compress/corphish.asm" as crph
-import "std/hash/crc32c.asm" as crc32c
-import "std/hash/xxhash.asm" as xxh
-import "std/crypto/blake3.asm" as blake3
-import "std/storage/spk.asm" as spk
+import "std/image/image.hydro" as img
+import "std/image/pixel.hydro" as ipx
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/lz4_frame.hydro" as lz4f
+import "std/compress/zstd.hydro" as zstd
+import "std/compress/corphish.hydro" as crph
+import "std/hash/crc32c.hydro" as crc32c
+import "std/hash/xxhash.hydro" as xxh
+import "std/crypto/blake3.hydro" as blake3
+import "std/storage/spk.hydro" as spk
 import "std/os/window.asm" as oswin
 import "std/os/linux_window.asm" as lwin
 import "std/os/wayland.asm" as wl
@@ -293,9 +293,9 @@ import "std/os/x11.asm" as x11c
 import "std/os/linux.asm" as lnx
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/ui2d.asm" as ui2d
-import "std/bifrost/ui2d_shaders.asm" as uish
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/bifrost/ui2d.hydro" as ui2d
+import "std/bifrost/ui2d_shaders.hydro" as uish
+import "std/gpu/cpu/abi.hydro" as cabi
 import "$TMP/rt.asm" as rt
 
 if_arch aarch64
@@ -410,7 +410,7 @@ test "$H_X64" = "$H_A64" || { echo "FAIL: x64 != a64 hash ($H_X64 vs $H_A64)" >&
 
 echo "=== 2. Adreno A7xx VGPR Budget Check (ui2d_fs <= 24 VGPRs) ==="
 cat > "$TMP/adreno_check.asm" <<'EOF'
-import "std/bifrost/ui2d_shaders.asm" as uish
+import "std/bifrost/ui2d_shaders.hydro" as uish
 align 256
 vs_a7: emit uish.ui2d_vs as adreno_a7xx
 align 256

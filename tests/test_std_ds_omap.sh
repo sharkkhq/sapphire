@@ -2,13 +2,13 @@
 # tests/test_std_ds_omap.sh — Issue #174 verification:
 #   - 0-byte import & Layer 1 purity across all 6 ABIs
 #   - 6-ABI contract, pin-safety, lint & fmt checks (0 findings)
-#   - ./hydro check importing std/ds/omap.asm
+#   - ./hydro check importing std/ds/omap.hydro
 #   - Dual-arch (sysv_x64 + aapcs64) runtime tests:
 #     * Murmur3 finalizer (omap_hash_u64) mixing on sequential keys
 #     * insertion-order preservation across updates, deletes, and re-inserts
 #     * tombstone reuse & in-place compaction in fixed caller buffers
 #     * omap_clear + reuse
-#     * high-load dynamic 2x growth via omap_init_alloc (backed by std/alloc/seg.asm) + zero leaks
+#     * high-load dynamic 2x growth via omap_init_alloc (backed by std/alloc/seg.hydro) + zero leaks
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
@@ -18,14 +18,14 @@ HYDRO="${HYDRO:-$ROOT/hydro}"
 source "$ROOT/tests/test_common.sh"
 
 ALL_ABIS="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
-MOD="std/ds/omap.asm"
+MOD="std/ds/omap.hydro"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_ds_omap.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/ds/omap.asm" as omap
+import "std/ds/omap.hydro" as omap
 EOF
 for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
 	"$KY" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
@@ -63,7 +63,7 @@ done
 
 echo "=== 3. Hydro FFI Check ==="
 cat > "$TMP/hydro_imp.hydro" <<'EOF'
-import "std/ds/omap.asm" as omap
+import "std/ds/omap.hydro" as omap
 
 function main(): i32
 	return 0
@@ -80,8 +80,8 @@ echo "=== 4. Dual-Arch Linux Runtime Test (sysv_x64 + aapcs64) ==="
 cat > "$TMP/test_omap_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/alloc/seg.asm" as seg
-import "std/ds/omap.asm" as omap
+import "std/alloc/seg.hydro" as seg
+import "std/ds/omap.hydro" as omap
 
 VADDR = 0x400000
 org VADDR
@@ -366,7 +366,7 @@ _start:
 			invoke exit_with
 		end
 
-		// 5. High-load dynamic 2x growth via omap_init_alloc backed by std/alloc/seg.asm
+		// 5. High-load dynamic 2x growth via omap_init_alloc backed by std/alloc/seg.hydro
 		addr.near @a0, g_seg
 		addr.near @a1, g_seg_arena
 		movi @a2, 65536
@@ -527,4 +527,4 @@ chmod +x "$TMP/test_omap_a64"
 run_a64 "$TMP/test_omap_a64"
 echo "PASS: aapcs64 (qemu-aarch64) runtime test passed."
 
-echo "ALL TESTS PASSED: std/ds/omap.asm (#174)"
+echo "ALL TESTS PASSED: std/ds/omap.hydro (#174)"

@@ -3,10 +3,10 @@
 
 module_version 0, 1, 0
 
-import "unown/abi/types.asm" as abi
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as smem
-import "std/fmt.asm" as sfmt
+import "third_party/unown/unown/abi/types.asm" as abi
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as smem
+import "std/fmt.hydro" as sfmt
 
 const MAX_CAP: u32 = 0x3fffffff
 const MAX_VARS: u32 = 0x1fffffff

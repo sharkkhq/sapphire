@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_parse_f64_exact.sh — Unit 2 verification for std/scan.asm & std/parse.asm
+# tests/test_std_parse_f64_exact.sh — Unit 2 verification for std/scan.hydro & std/parse.hydro
 # Covers: 0-byte imports (6 ABIs), 6-ABI static checks, dual-arch (x64 + AArch64)
 # runtime correctness for scan helpers, parse_f64_exact exact IEEE-754 vectors,
 # malformed inputs, and Ryū shortest round-trips.
@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 ALL_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 
-echo "=== 1. 0-Byte Import Check (std/scan.asm & std/parse.asm, all 6 ABIs) ==="
+echo "=== 1. 0-Byte Import Check (std/scan.hydro & std/parse.hydro, all 6 ABIs) ==="
 for mod in scan parse; do
 	cat > "$TMP/imp_${mod}.asm" <<EOF
 import "std/${mod}.asm" as m
@@ -180,9 +180,9 @@ PYEOF
 cat > "$TMP/driver.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/arch/cpu.asm" as cpu
-import "std/scan.asm" as scan
-import "std/parse.asm" as prs
-import "std/fmt_float.asm" as ff
+import "std/scan.hydro" as scan
+import "std/parse.hydro" as prs
+import "std/fmt_float.hydro" as ff
 import "std/os/io.asm" as osio
 import "std/abi/linux.asm" as lnx
 

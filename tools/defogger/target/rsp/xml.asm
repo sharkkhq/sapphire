@@ -1,9 +1,9 @@
 // tools/defogger/target/rsp/xml.asm — Pure bounded GDB target.xml parser & qXfer:features:read (no OS calls)
 // Supports <architecture>, <feature>, <reg>, <xi:include> with depth & total byte limits; rejects <!ENTITY/<!DOCTYPE.
-// Dependencies: tools/defogger/target/rsp/types.asm, tools/defogger/target/rsp/proto.asm, std/mem.asm
+// Dependencies: tools/defogger/target/rsp/types.asm, tools/defogger/target/rsp/proto.asm, std/mem.hydro
 // Regions: text, rodata
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/target/rsp/types.asm" as t
 import "defogger/target/rsp/proto.asm" as proto
 

@@ -9,27 +9,27 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Pin-Safe 6-ABI Contract Proof Across ALL Freestanding std/crypto/*.asm ==="
 cat > "$TMP/all_crypto.asm" << 'EOF'
-import "std/parse/asn1.asm" as asn1
-import "std/crypto/sha256.asm" as sha256
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/blake2b.asm" as blake2b
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/argon2.asm" as argon2
-import "std/crypto/whirlpool.asm" as whirlpool
-import "std/crypto/xtea.asm" as xtea
-import "std/crypto/isaac.asm" as isaac
-import "std/crypto/chacha20_poly1305.asm" as chacha
-import "std/crypto/aes_gcm.asm" as aesgcm
-import "std/crypto/csprng.asm" as csprng
-import "std/crypto/fe25519.asm" as fe25519
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/rsa.asm" as rsa
-import "std/crypto/rsa_verify.asm" as rsav
-import "std/crypto/x509.asm" as x509
-import "std/crypto/noise.asm" as noise
+import "std/parse/asn1.hydro" as asn1
+import "std/crypto/sha256.hydro" as sha256
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/blake2b.hydro" as blake2b
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/argon2.hydro" as argon2
+import "std/crypto/whirlpool.hydro" as whirlpool
+import "std/crypto/xtea.hydro" as xtea
+import "std/crypto/isaac.hydro" as isaac
+import "std/crypto/chacha20_poly1305.hydro" as chacha
+import "std/crypto/aes_gcm.hydro" as aesgcm
+import "std/crypto/csprng.hydro" as csprng
+import "std/crypto/fe25519.hydro" as fe25519
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/rsa.hydro" as rsa
+import "std/crypto/rsa_verify.hydro" as rsav
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/noise.hydro" as noise
 
 pin rt @ sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28, win64_a64:x28, darwin_a64:x28
 
@@ -74,13 +74,13 @@ done
 
 echo "=== 2. Hydro FFI Descriptor-Struct Parity on win64_x64 + All 6 ABIs ==="
 cat > "$TMP/crypto_ffi.hydro" << 'EOF'
-import "std/crypto/sha256.asm" as sha256
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/blake2b.asm" as blake2b
-import "std/crypto/chacha20_poly1305.asm" as chacha
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/noise.asm" as noise
-import "std/crypto/rsa_verify.asm" as rsav
+import "std/crypto/sha256.hydro" as sha256
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/blake2b.hydro" as blake2b
+import "std/crypto/chacha20_poly1305.hydro" as chacha
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/noise.hydro" as noise
+import "std/crypto/rsa_verify.hydro" as rsav
 
 region text
 	export function check_all_params(buf: *u8): u64

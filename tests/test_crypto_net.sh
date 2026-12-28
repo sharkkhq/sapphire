@@ -14,17 +14,17 @@ trap cleanup EXIT
 echo "=== 1. Contract Proofs & Zero-Findings Gate (x86_64 + AArch64) ==="
 cat > "$TMP/all_dual.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
-import "std/parse.asm" as prs
-import "std/cli.asm" as cli
-import "std/json.asm" as json
+import "std/mem.hydro" as mem
+import "std/parse.hydro" as prs
+import "std/cli.hydro" as cli
+import "std/json.hydro" as json
 import "std/os/linux.asm" as linux
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/blake2b.asm" as b2b
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/argon2.asm" as a2
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/blake2b.hydro" as b2b
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/argon2.hydro" as a2
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/net_linux.asm" as net
 emit mem.text
 emit prs.text
@@ -66,14 +66,14 @@ done
 echo "=== 2. Dual-Arch Crypto (SHA-256/HMAC/HKDF, BLAKE2b, BLAKE3 Merkle+XOF, RFC 9106 Argon2id) + HTTP/DNS ==="
 cat > "$TMP/dual_obj.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/blake2b.asm" as b2b
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/argon2.asm" as a2
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/blake2b.hydro" as b2b
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/argon2.hydro" as a2
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/net_linux.asm" as net
 region text
 if_arch x86

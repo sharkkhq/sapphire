@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_bifrost_ui2d_live.sh — Live & Dual-Arch Verification for Bifrost UI2D + Window Presenter (Issue #188)
 # Proves:
-#   1. 6-ABI pin-safe + lint + fmt + 0-byte import gate for std/bifrost/ui2d.asm & std/bifrost/window_present.asm
+#   1. 6-ABI pin-safe + lint + fmt + 0-byte import gate for std/bifrost/ui2d.hydro & std/bifrost/window_present.asm
 #   2. Full 3D (Pass 1 clear) + 2D HUD (Pass 2 ui2d.flush Load.KEEP, depth off, 0 CPU backbuffer touch)
 #      covering rect, rect_grad, rect_outline, rect_rounded, BGRA8 textured sprite, R8 glyph_r8 + 1px drop shadow,
 #      nested push_scissor/pop_scissor, and rotated circularly-masked disc plus transformed atlas sprites
@@ -26,13 +26,13 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_ui2d_live.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 6-ABI Proof Gate & 0-Byte Import (ui2d.asm + window_present.asm) ==="
-for f in std/bifrost/ui2d.asm std/bifrost/window_present.asm; do
+for f in std/bifrost/ui2d.hydro std/bifrost/window_present.asm; do
 	"$SAP" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
 cat > "$TMP/imp_zero.asm" <<'EOF'
-import "std/bifrost/ui2d.asm" as ui2d
-import "std/bifrost/ui2d_shaders.asm" as uish
+import "std/bifrost/ui2d.hydro" as ui2d
+import "std/bifrost/ui2d_shaders.hydro" as uish
 import "std/bifrost/window_present.asm" as wp
 EOF
 "$SAP" build --target sysv_x64 "$TMP/imp_zero.asm" -o "$TMP/imp_zero_x64.bin"
@@ -41,7 +41,7 @@ if [ "$(wc -c < "$TMP/imp_zero_x64.bin")" -ne 0 ] || [ "$(wc -c < "$TMP/imp_zero
 	echo "FAIL: ui2d/ui2d_shaders/window_present emitted non-zero bytes on import"
 	exit 1
 fi
-echo "PASS: std/bifrost/ui2d.asm & std/bifrost/window_present.asm PROVEN across all 6 ABIs (0 findings, 0-byte import)."
+echo "PASS: std/bifrost/ui2d.hydro & std/bifrost/window_present.asm PROVEN across all 6 ABIs (0 findings, 0-byte import)."
 
 # Portable Hydro test runtime shared identically across sysv_x64 CPU, aapcs64 CPU, and live AMD RDNA2!
 cat > "$TMP/ui2d_rt.hydro" <<'EOF'
@@ -52,7 +52,7 @@ import "std/os/window.asm" as oswin
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/ui2d.asm" as ui2d
+import "std/bifrost/ui2d.hydro" as ui2d
 import "std/bifrost/window_present.asm" as wp
 
 export struct Ui2dRunArgs
@@ -1308,21 +1308,21 @@ EOF
 # Launcher 1: Pure-CPU Bifrost (portable sysv_x64 + aapcs64) — runs BOTH Section 2 (driver_cpu) AND Section 3 (swapchain sync)
 cat > "$TMP/driver_cpu_main.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/wayland.asm" as wl
 import "std/os/x11.asm" as x11c
 import "std/os/linux_window.asm" as lwin
 import "std/os/window.asm" as oswin
 import "std/os/proc.asm" as osproc
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/ui2d.asm" as ui2d
-import "std/bifrost/ui2d_shaders.asm" as uish
+import "std/bifrost/ui2d.hydro" as ui2d
+import "std/bifrost/ui2d_shaders.hydro" as uish
 import "std/bifrost/window_present.asm" as wp
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/cpu/abi.hydro" as cabi
 import "$TMP/ui2d_rt.asm" as rt
 
 if_gpu cpu_x64_avx2
@@ -1484,19 +1484,19 @@ echo "PASS: Section 3 non-64px-aligned stride (1277x719, 1920x1080, 3440x1440) +
 # Launcher 2: Live AMD RDNA2 Hardware (Radeon 610M renderD129 via POWER_LOW + DEV_FLAG_VALIDATE_PM4 | DEV_FLAG_REQUIRE_GFX)
 cat > "$TMP/driver_amd_main.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/wayland.asm" as wl
 import "std/os/x11.asm" as x11c
 import "std/os/linux_window.asm" as lwin
 import "std/os/window.asm" as oswin
 import "std/os/proc.asm" as osproc
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/ui2d.asm" as ui2d
-import "std/bifrost/ui2d_shaders.asm" as uish
+import "std/bifrost/ui2d.hydro" as ui2d
+import "std/bifrost/ui2d_shaders.hydro" as uish
 import "std/bifrost/window_present.asm" as wp
 import "$TMP/ui2d_rt.asm" as rt
 

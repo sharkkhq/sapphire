@@ -22,8 +22,8 @@ EOF
 "$HYDRO" compile "$TMP/good.hydro" -o "$TMP/good.asm" --reproducible
 
 cat > "$TMP/ffi.hydro" <<'EOF'
-import "std/math/ops.asm" as math
-import "std/enc/varint.asm" as varint
+import "std/math/ops.hydro" as math
+import "std/enc/varint.hydro" as varint
 region text
 export function checked_api(x: u64, f: f32): bool
 	local _, exact = math.u64_to_f32_checked(x)

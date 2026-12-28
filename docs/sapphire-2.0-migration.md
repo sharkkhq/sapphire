@@ -1,6 +1,6 @@
 # Sapphire 2.0 Migration Guide
 
-Sapphire 2.0 evolves Sapphire from a standalone bare-metal assembler with a separate Hydro frontend into a **unified verifiable machine programming toolchain** across all six ABI profiles (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`) without breaking existing `.asm` or `.hydro` consumers.
+Sapphire 2.0 evolves Sapphire from a standalone bare-metal assembler with a separate Hydro frontend into a **unified verifiable machine programming toolchain** across all six ABI profiles (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`) while preserving handwritten assembly.
 
 ## 1. Everyday Workflow & CLI
 
@@ -12,7 +12,7 @@ Sapphire 2.0 evolves Sapphire from a standalone bare-metal assembler with a sepa
   - `sapphire inspect cost [sym] <file> [--json]` reports exact post-layout code size, stack peak, spills, calls, allocations, syscalls, and proof boundary.
   - `--profile fast|strict|verified` selects static/contract/end-to-end verification strictness.
   - `--trans-val` runs source-to-machine translation validation against emitted bytes.
-- **Incremental caching & parallelism:** `--no-cache`, `--cache-dir <dir>` / `SAPPHIRE_CACHE_DIR`, `-j`/`--jobs <N>`, and `--force-all-passes` control the content-addressed layered cache (`img/`, `frag/`, `dep/`, `fixup/`, `smap/`, `cost/`, `proof/`, `hydro/`) and deterministic worker scheduler.
+- **Incremental caching & parallelism:** `--no-cache`, `--cache-dir <dir>` / `SAPPHIRE_CACHE_DIR`, `-j`/`--jobs <N>`, and `--force-all-passes` control the content-addressed layered cache (`img/`, `frag/`, `dep/`, `fixup/`, `smap/`, `cost/`, `proof/`) and deterministic worker scheduler.
 
 ## 2. Unified Language Additions (`.hydro` & `.asm`)
 
@@ -28,16 +28,16 @@ Current `std/manifest.toml` snapshot (**649 modules**):
 
 | Layer | Count | Notes |
 |---|---:|---|
-| **L0** (constants, structs, wire layouts) | 53 | Includes new `std/toml/types.asm` and `std/json/types.asm`. |
-| **L1** (freestanding algorithms) | 475 | **118** co-located `.hydro`/`.asm` pairs (**123** total across `std/`), 357 `.asm` modules. |
-| **L2** (OS / GPU / capability runtimes) | 121 | Unified cross-OS facades under `std/os/`, `std/gpu/`, `std/bifrost/`. |
+| **L0** (constants, structs, wire layouts) | 60 | Includes new `std/toml/types.asm` and `std/json/types.asm`. |
+| **L1** (freestanding algorithms) | 448 | The manifest indexes canonical declarations directly. Across all layers, 461 modules are Hydro sources. |
+| **L2** (OS / GPU / capability runtimes) | 141 | Unified cross-OS facades under `std/os/`, `std/gpu/`, `std/bifrost/`. |
 
 Shipped Milestone 6 stdlib migrations and splits (public facades 100% stable):
 
 - **Ported leaves:** `std/ds/writer.hydro` (0 stack / 0 spills / 0 calls on `put_byte`) and `std/alloc/arena.hydro` (all 7 routines ported, 6/7 `stack_max 0`/`spills 0`/`calls none`, `alloc` leaf `calls none`).
-- **`std/unicode/props.asm`** (`12,741 -> 376` lines): property tables split into `std/unicode/props_data.inc`.
-- **`std/toml.asm`** (`12,610 -> 322` lines): split into acyclic `std/toml/{types,events,doc,simd}.asm` alongside `std/toml_writer.asm`.
-- **`std/json.asm`** (`10,745 -> 241` lines): split into acyclic `std/json/{types,parse,output,simd}.asm`.
+- **`std/unicode/props.hydro`** (`12,741 -> 376` lines): property tables split into `std/unicode/props_data.inc`.
+- **`std/toml.hydro`** (`12,610 -> 322` lines): split into acyclic `std/toml/types.asm` and `std/toml/{events,doc,simd}.hydro` alongside `std/toml_writer.hydro`.
+- **`std/json.hydro`** (`10,745 -> 241` lines): split into acyclic `std/json/types.asm` and `std/json/{parse,output,simd}.hydro`.
 
 ## 4. Honest Proof Boundaries & Remaining Unsupported Cases
 
@@ -69,7 +69,7 @@ Measured via `python3 tools/bench_milestone5.py --runs 3` (full CLI invocation i
 | Retired / Legacy Surface | Replacement in Sapphire 2.0 | Notes |
 |---|---|---|
 | Generated `std/**/*.asm` companion imports | Canonical `std/**/*.hydro` imports | Only generated companions (see `docs/milestone8-inventory.json`) move to `.hydro`; handwritten `.asm` modules (e.g. `std/host_exe.asm`, `std/os/fs.asm`, `std/os/vm.asm`) remain `.asm`. |
-| `[tools].hydro` in `sapphire.toml` and external `hydro compile` build steps | Removed (integrated in-process Hydro frontend) | `sapphire build`, `sapphire check`, and `sapphire inspect api` lower `.hydro` roots and imports directly in-process with zero external `hydro` binary required. |
+| `[tools].hydro` in `sapphire.toml` and external `hydro compile` build steps | Integrated in-process Hydro frontend (`[tools].hydro` accepted but ignored) | `sapphire build`, `sapphire check`, and `sapphire inspect api` lower `.hydro` roots and imports directly in-process with zero external `hydro` binary required. |
 | External solver overrides (`SAPPHIRE_Z3` / ad-hoc solver env) | Embedded Unown verifier (default) | Use explicit `--solver <PATH>` (or `SAPPHIRE_SOLVER`), `--solver-budget <N>` (`SAPPHIRE_SOLVER_BUDGET`), or `--cross-check <PATH>` when invoking an external SMT solver; missing/crashing/timed-out solvers fail closed. |
 | `make sync-hydro-std` / `make check-hydro-std` | `./sapphire std-manifest --write` / `--check` and `python3 tools/m8_inventory.py --check` | Manifest freshness and provenance inventory checks replace generated `.asm` companion syncing. |
 | `--legacy-hydro-text`, `SAPPHIRE_LEGACY_HYDRO_TEXT` | Direct in-process Hydro lowering (sole path) | The legacy option is rejected and the environment variable has no effect. `--no-legacy-hydro-text` still selects strict diagnostics. For an explicit assembly export use `./hydro compile input.hydro -o output.asm`; builds no longer read or write `.scasm` cache entries. |

@@ -11,7 +11,7 @@ if_abi sysv_x64
 end
 if_abi win64
 	import "std/os/proc.asm" as osproc
-	import "defogger/target/windows/wb_host.asm" as args
+	import "defogger/target/windows/wb_host.hydro" as args
 	dll_import console, "KERNEL32.dll"
 		GetCommandLineA
 	end
@@ -24,13 +24,13 @@ if_abi win64
 	end
 	if_abi win64_x64
 		import "defogger/target/windows/process.asm" as proc
-		import "defogger/target/windows/maps.asm" as mapinfo
+		import "defogger/target/windows/maps.hydro" as mapinfo
 		import "defogger/target/windows/service.asm" as service
-		import "defogger/target/windows/session.asm" as observer
+		import "defogger/target/windows/session.hydro" as observer
 		import "defogger/target/windows/debug_abi.asm" as debug_api
-		import "std/ds/hashmap.asm" as index
-		import "defogger/target/windows/allocation.asm" as tracking
-		import "defogger/target/windows/debug.asm" as debugger
+		import "std/ds/hashmap.hydro" as index
+		import "defogger/target/windows/allocation.hydro" as tracking
+		import "defogger/target/windows/debug.hydro" as debugger
 	end
 else
 	import "defogger/hardware.asm" as hardware

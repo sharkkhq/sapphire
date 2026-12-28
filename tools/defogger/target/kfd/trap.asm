@@ -7,7 +7,7 @@
 //   - ROCm/rocm-systems projects/rocdbgapi/src/architecture.cpp (amdgcn_architecture_t::wave_set_state)
 
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/api/types.asm" as kapi
 import "defogger/core/effects.asm" as eff
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt

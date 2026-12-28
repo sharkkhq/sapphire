@@ -22,9 +22,9 @@ fi
 
 echo "=== 1. Config Loader Contract Proofs (aapcs64, sysv_x64, darwin_a64) ==="
 "$SAP" check --target aapcs64,sysv_x64,darwin_a64 --check-unemitted --std-pin --pin-safe \
-    "$ROOT/tools/defogger/wb/config.asm" >/dev/null
+    "$ROOT/tools/defogger/wb/config.hydro" >/dev/null
 "$SAP" check --target aapcs64,sysv_x64 --check-unemitted --std-pin --pin-safe \
-    "$ROOT/tools/defogger/wb/session.asm" >/dev/null
+    "$ROOT/tools/defogger/wb/session.hydro" >/dev/null
 echo "  PASS: config.asm (3-ABI) & session.asm (2-ABI) 0 findings"
 
 echo "=== 2. Build Portable defogger-wb ==="

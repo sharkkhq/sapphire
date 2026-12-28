@@ -99,8 +99,8 @@ PY
 echo "=== 2. LIVE Execution: AOT cpu_a64_neon & cpu_x64_sse2 == cpu_interp.asm Bit-for-Bit! ==="
 cat > "$TMP/live_4wide.asm" << 'EOF'
 import "std/host_exe.asm" as host
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/cpu/abi.hydro" as cabi
 import "std/bifrost/drivers/cpu_interp.asm" as interp
 import "sh_test.asm" as sh
 
@@ -257,8 +257,8 @@ echo "  PASS: LIVE sysv_x64 (QEMU) AOT cpu_x64_sse2 == cpu_interp.asm BIT-FOR-BI
 echo "=== 3. LIVE 8-Wide AVX2+FMA3 Dual-Quad Execution under qemu-x86_64 -cpu max ==="
 cat > "$TMP/live_avx2.asm" << 'EOF'
 import "std/host_exe.asm" as host
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/cpu/abi.hydro" as cabi
 import "std/bifrost/drivers/cpu_interp.asm" as interp
 import "sh_test.asm" as sh
 
@@ -449,7 +449,7 @@ EOF
 "$HYDRO" compile --reproducible "$TMP/hydro_cpu.hydro" -o "$TMP/hydro_cpu.asm"
 cat > "$TMP/hydro_run.asm" << 'EOF'
 import "std/host_exe.asm" as host
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/gpu/cpu/abi.hydro" as cabi
 import "hydro_cpu.asm" as hc
 
 org host.ORG_BASE

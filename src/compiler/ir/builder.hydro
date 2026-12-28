@@ -1,7 +1,7 @@
 // Shared typed CFG and direct machine statement builder. Freestanding, pin-safe.
 module_version 1, 0, 0
 
-import "std/ir/semir.asm" as semir
+import "std/ir/semir.hydro" as semir
 import "src/state.asm" as st
 
 export const IR_ARCH_NONE: u32 = semir.ArchId.NONE as u32
@@ -123,51 +123,6 @@ export enum IrSpillReason: u32
 	CALL_CLOBBER = 7
 	ABI_STACK_ARG = 8
 end
-
-// Direct lowering names Hydro variants Type__MEMBER. Preserve the dotted assembly API.
-asm [=[
-enum IrMemOrder
-	NONE = IrMemOrder__NONE
-	RELAXED = IrMemOrder__RELAXED
-	ACQUIRE = IrMemOrder__ACQUIRE
-	RELEASE = IrMemOrder__RELEASE
-	ACQ_REL = IrMemOrder__ACQ_REL
-	SEQ_CST = IrMemOrder__SEQ_CST
-end
-enum IrRegClass
-	NONE = IrRegClass__NONE
-	GP = IrRegClass__GP
-	FP = IrRegClass__FP
-	VEC = IrRegClass__VEC
-end
-enum IrVerifyErrCode
-	OK = IrVerifyErrCode__OK
-	NO_ENTRY = IrVerifyErrCode__NO_ENTRY
-	BAD_SUCC = IrVerifyErrCode__BAD_SUCC
-	BAD_PRED = IrVerifyErrCode__BAD_PRED
-	UNDEF_VAL = IrVerifyErrCode__UNDEF_VAL
-	BAD_DEF = IrVerifyErrCode__BAD_DEF
-	TYPE_MISMATCH = IrVerifyErrCode__TYPE_MISMATCH
-	BAD_WIDTH = IrVerifyErrCode__BAD_WIDTH
-	NO_EXIT = IrVerifyErrCode__NO_EXIT
-	BAD_ORIGIN = IrVerifyErrCode__BAD_ORIGIN
-	PIN_CLOBBER = IrVerifyErrCode__PIN_CLOBBER
-	BAD_BLOCK_ARG = IrVerifyErrCode__BAD_BLOCK_ARG
-	BAD_MEM_ORDER = IrVerifyErrCode__BAD_MEM_ORDER
-	EMPTY_FUNC = IrVerifyErrCode__EMPTY_FUNC
-end
-enum IrSpillReason
-	NONE = IrSpillReason__NONE
-	FRAME_LOCALS = IrSpillReason__FRAME_LOCALS
-	CALLEE_SAVES = IrSpillReason__CALLEE_SAVES
-	LIVE_PRESSURE = IrSpillReason__LIVE_PRESSURE
-	ADDRESS_TAKEN = IrSpillReason__ADDRESS_TAKEN
-	EXACT_BARRIER = IrSpillReason__EXACT_BARRIER
-	FIXED_REG_CONFLICT = IrSpillReason__FIXED_REG_CONFLICT
-	CALL_CLOBBER = IrSpillReason__CALL_CLOBBER
-	ABI_STACK_ARG = IrSpillReason__ABI_STACK_ARG
-end
-]=]
 
 // Mirror of debug_info.RecFrame layout stored in State.ST_FRAMES_BUF (88 bytes)
 export const _RF_FID: u64 = 0

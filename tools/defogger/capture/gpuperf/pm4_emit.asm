@@ -6,7 +6,7 @@
 //   - Mesa 26.x src/amd/common/ac_spm.c (ac_emit_spm_setup/start/stop)
 //   - Mesa 26.x src/amd/vulkan/radv_perfcounter.c & src/amd/common/ac_perfcounter_gfx10.c
 
-import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/pm4.hydro" as apm4
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "defogger/descriptions/amd_perf_regs.asm" as apreg
 import "defogger/capture/gpuperf/abi.asm" as gpabi

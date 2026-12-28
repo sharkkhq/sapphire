@@ -1,12 +1,12 @@
 // tools/defogger/platform/linux/io.asm — Linux x86-64 stdout/stderr formatting & file I/O helpers
-// Dependencies: std/abi/linux.asm, std/os/linux.asm, std/str.asm, std/fmt.asm
+// Dependencies: std/abi/linux.asm, std/os/linux.asm, std/str.hydro, std/fmt.hydro
 // Regions: text
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
-import "std/crypto/sha256.asm" as sha
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
+import "std/crypto/sha256.hydro" as sha
 
 
 if_arch x86_64

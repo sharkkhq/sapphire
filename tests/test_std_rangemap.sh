@@ -12,20 +12,20 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/ds/rangemap.asm" as rm
+import "std/ds/rangemap.hydro" as rm
 EOF
 
 for target in sysv_x64 aapcs64; do
     "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz="$(wc -c < "$TMP/imp_${target}.bin")"
     if [ "$sz" -ne 0 ]; then
-        echo "FAIL: import-only std/ds/rangemap.asm emitted $sz bytes on $target"
+        echo "FAIL: import-only std/ds/rangemap.hydro emitted $sz bytes on $target"
         exit 1
     fi
 done
 
-if grep -rnE '(os/linux|abi/linux|sys_trap|syscall|\bsvc\b|^\s*pin\b|region\s+(data|bss))' "$ROOT/std/ds/rangemap.asm"; then
-    echo "FAIL: std/ds/rangemap.asm violates Layer 1 freestanding boundary"
+if grep -rnE '(os/linux|abi/linux|sys_trap|syscall|\bsvc\b|^\s*pin\b|region\s+(data|bss))' "$ROOT/std/ds/rangemap.hydro"; then
+    echo "FAIL: std/ds/rangemap.hydro violates Layer 1 freestanding boundary"
     exit 1
 fi
 echo "PASS: 0-byte import and Layer 1 purity verified."
@@ -34,12 +34,12 @@ echo "=== 2. 6-ABI Pin-Safe Contract Proof ==="
 "$KY" check \
     --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 \
     --check-unemitted --std-pin --pin-safe --lint --fmt \
-    "$ROOT/std/ds/rangemap.asm"
+    "$ROOT/std/ds/rangemap.hydro"
 echo "PASS: All 6 ABIs proven with 0 findings."
 
 echo "=== 3. Runtime Vector Suite (Hydro FFI + Dual-Arch Execution) ==="
 cat > "$TMP/test_logic.hydro" <<'EOF'
-import "std/ds/rangemap.asm" as rm
+import "std/ds/rangemap.hydro" as rm
 
 region text
 	export function run_vectors(): u64
@@ -360,7 +360,7 @@ EOF
 
 cat > "$TMP/driver.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/ds/rangemap.asm" as rm
+import "std/ds/rangemap.hydro" as rm
 import "$TMP/test_logic.asm" as logic
 
 org host.ORG_BASE
@@ -399,4 +399,4 @@ if [ "$A64_CAN_RUN" -eq 1 ]; then
     run_a64 "$TMP/driver_a64"
     echo "PASS: aapcs64 runtime vectors (exit 0)."
 fi
-echo "ALL std/ds/rangemap.asm TESTS PASSED."
+echo "ALL std/ds/rangemap.hydro TESTS PASSED."

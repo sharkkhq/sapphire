@@ -1,10 +1,10 @@
 // tools/defogger/replay/controller.asm — High-level replay session controller (KTR + in-memory KIDX)
 // Pure Sapphire x86-64 assembly.
-// Dependencies: std/mem.asm, tools/defogger/trace/{format,io,reader,index,linux_io}.asm,
+// Dependencies: std/mem.hydro, tools/defogger/trace/{format,io,reader,index,linux_io}.asm,
 //               tools/defogger/replay/{schema,reverse}.asm
 // Regions: rodata, text
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/trace/format.asm" as fmt
 import "defogger/trace/io.asm" as io
 import "defogger/trace/reader.asm" as rdr

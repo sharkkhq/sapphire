@@ -5,7 +5,7 @@ ulimit -c 0
 cd "$(dirname "$0")/.."
 export SAPPHIRE=${SAPPHIRE:-./sapphire}
 "$SAPPHIRE" check --contracts --check-unemitted --std-pin --pin-safe \
-	--target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 std/gpu/amd/rt.asm | sed '/^\[PROVEN/d'
+	--target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 std/gpu/amd/rt.hydro | sed '/^\[PROVEN/d'
 exec python3 - "$@" <<'PY'
 import argparse
 import os
@@ -75,7 +75,7 @@ def fixture(tmp):
     size = 400 + 8*(len(registers)+len(invalid))
     program = build(tmp, 'fixture', f'''import "std/elf64_exe.asm" as elf
 import "std/os/linux.asm" as linux
-import "std/gpu/amd/rt.asm" as rt
+import "std/gpu/amd/rt.hydro" as rt
 org 0x400000
 emit elf.wx_data(entry=_start, text_end=text_end, data_end=file_end, mem_end=file_end)
 _start:
@@ -282,11 +282,11 @@ def host(tmp, data):
     return build(tmp, 'live', f'''import "std/elf64_exe.asm" as elf
 import "std/abi/drm.asm" as drm
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/gpu/types.asm" as gt
 import "std/gpu/drm/amdgpu_rt.asm" as amd
-import "std/gpu/amd/pm4.asm" as pm4
-import "std/gpu/amd/compute.asm" as compute
+import "std/gpu/amd/pm4.hydro" as pm4
+import "std/gpu/amd/compute.hydro" as compute
 org 0x400000
 emit elf.wx_data(entry=_start, text_end=text_end, data_end=file_end, mem_end=file_end)
 _start:
@@ -585,7 +585,7 @@ def live(program, node):
 
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
-    imported = build(tmp, 'import_only', 'import "std/gpu/amd/rt.asm" as rt\n')
+    imported = build(tmp, 'import_only', 'import "std/gpu/amd/rt.hydro" as rt\n')
     if imported.stat().st_size:
         raise SystemExit('rt.asm emitted bytes on import')
     program = host(tmp, fixture(tmp))

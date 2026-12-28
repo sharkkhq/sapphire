@@ -18,33 +18,33 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. 0-Byte Import, Layer 1 Freestanding, and Pin-Safe Contract Gate ==="
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/vex/vpk2.asm" as vpk2
+import "std/vex/vpk2.hydro" as vpk2
 EOF
 
 for target in aapcs64 sysv_x64; do
     "$SAPPHIRE" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz="$(wc -c < "$TMP/imp_${target}.bin")"
     if [ "$sz" -ne 0 ]; then
-        echo "FAIL: importing std/vex/vpk2.asm emitted $sz bytes on $target (expected 0)"
+        echo "FAIL: importing std/vex/vpk2.hydro emitted $sz bytes on $target (expected 0)"
         exit 1
     fi
 done
 echo "  PASS: 0-byte import on aapcs64 and sysv_x64"
 
-if grep -nE '(os/linux|abi/linux|sys_trap|syscall|\bsvc\b|^\s*pin\b|region\s+(data|bss))' std/vex/vpk2.asm; then
-    echo "FAIL: std/vex/vpk2.asm violates Layer 1 freestanding boundary"
+if grep -nE '(os/linux|abi/linux|sys_trap|syscall|\bsvc\b|^\s*pin\b|region\s+(data|bss))' std/vex/vpk2.hydro; then
+    echo "FAIL: std/vex/vpk2.hydro violates Layer 1 freestanding boundary"
     exit 1
 fi
 if grep -nE '(import "std/os/|import "std/io\.asm"|sys_trap|syscall)' std/vex/vpk2.hydro; then
     echo "FAIL: std/vex/vpk2.hydro violates Layer 1 freestanding boundary"
     exit 1
 fi
-if grep -n 'user/vex' std/vex/vpk2.hydro std/vex/vpk2.asm tools/svg_to_vex.py; then
+if grep -n 'user/vex' std/vex/vpk2.hydro std/vex/vpk2.hydro tools/svg_to_vex.py; then
     echo "FAIL: stale user/vex path found"
     exit 1
 fi
-if ! grep -qE '^[[:space:]]*module_version 1, 0, 0$' std/vex/vpk2.asm; then
-    echo "FAIL: std/vex/vpk2.asm missing top-level module_version"
+if ! grep -qE '^[[:space:]]*module_version 1, 0, 0$' std/vex/vpk2.hydro; then
+    echo "FAIL: std/vex/vpk2.hydro missing top-level module_version"
     exit 1
 fi
 if ! grep -qE '^[[:space:]]*module_version 1, 0, 0$' std/vex/vpk2.hydro; then
@@ -54,12 +54,12 @@ fi
 echo "  PASS: Layer 1 freestanding boundary + module_version + no stale paths"
 
 set +e
-CHECK_OUT="$("$SAPPHIRE" check --target sysv_x64,aapcs64 --no-simd --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/vex/vpk2.asm 2>&1)"
+CHECK_OUT="$("$SAPPHIRE" check --target sysv_x64,aapcs64 --no-simd --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/vex/vpk2.hydro 2>&1)"
 CHECK_RC=$?
 set -e
 if [ "$CHECK_RC" -ne 0 ]; then
     printf '%s\n' "$CHECK_OUT"
-    echo "FAIL: sapphire check on std/vex/vpk2.asm failed (exit $CHECK_RC)"
+    echo "FAIL: sapphire check on std/vex/vpk2.hydro failed (exit $CHECK_RC)"
     exit 1
 fi
 printf '%s\n' "$CHECK_OUT"
@@ -185,16 +185,16 @@ cat > "$TMP/driver.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
 import "std/os/linux.asm" as linux
-import "std/hash/crc32c.asm" as crc32c
-import "std/compress/deflate.asm" as deflate
-import "std/draw2d/blit.asm" as blit
-import "std/math/fixed.asm" as math
-import "std/draw2d/color.asm" as color
-import "std/draw2d/blur.asm" as blur
-import "std/enc/codec.asm" as codec
-import "std/image/png.asm" as png
-import "std/vex/vex.asm" as vec
-import "std/vex/vpk2.asm" as vpk2
+import "std/hash/crc32c.hydro" as crc32c
+import "std/compress/deflate.hydro" as deflate
+import "std/draw2d/blit.hydro" as blit
+import "std/math/fixed.hydro" as math
+import "std/draw2d/color.hydro" as color
+import "std/draw2d/blur.hydro" as blur
+import "std/enc/codec.hydro" as codec
+import "std/image/png.hydro" as png
+import "std/vex/vex.hydro" as vec
+import "std/vex/vpk2.hydro" as vpk2
 import "$TMP/fx.asm" as fx
 
 org 0x400000

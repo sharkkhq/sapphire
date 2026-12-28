@@ -6,7 +6,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Freestanding Boundary ==="
-for modpath in std/math/geom.asm std/draw2d/pixel.asm std/arch/dispatch.asm; do
+for modpath in std/math/geom.hydro std/draw2d/pixel.hydro std/arch/dispatch.hydro; do
 	mod=$(basename "$modpath" .asm)
 	cat > "$TMP/imp_${mod}.asm" <<EOF
 import "${modpath}" as m
@@ -27,7 +27,7 @@ done
 echo "PASS: 0-byte import and freestanding verified for geom, pixel, dispatch!"
 
 echo "=== 2. 6-ABI Contract, Pin-Safe, Lint & Fmt Verification ==="
-for modpath in std/math/geom.asm std/draw2d/pixel.asm std/arch/dispatch.asm; do
+for modpath in std/math/geom.hydro std/draw2d/pixel.hydro std/arch/dispatch.hydro; do
 	./sapphire check \
 		--target sysv_x64,aapcs64,win64_x64,darwin_x64,darwin_a64,win64_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt \
@@ -38,8 +38,8 @@ echo "PASS: All 6-ABI contracts proven with 0 findings!"
 echo "=== 3. Zero-advise:ignore Consumer Dispatch Static Check ==="
 cat > "$TMP/dispatch_consumer.asm" <<'EOF'
 import "std/arch/cpu.asm" as cpu
-import "std/arch/dispatch.asm" as disp
-import "std/draw2d/pixel.asm" as px
+import "std/arch/dispatch.hydro" as disp
+import "std/draw2d/pixel.hydro" as px
 
 contract cb_unpack
 	callback
@@ -110,9 +110,9 @@ echo "PASS: Consumer dispatch verified with ZERO advise:ignore annotations!"
 echo "=== 4. Dual-Arch C Reference Differential & Edge-Case Tests ==="
 cat > "$TMP/lib_wrap.asm" <<'EOF'
 import "std/arch/cpu.asm" as cpu
-import "std/arch/dispatch.asm" as disp
-import "std/math/geom.asm" as geom
-import "std/draw2d/pixel.asm" as px
+import "std/arch/dispatch.hydro" as disp
+import "std/math/geom.hydro" as geom
+import "std/draw2d/pixel.hydro" as px
 
 export k_cpu_features, function
 export k_cpu_has_avx2, function

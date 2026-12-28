@@ -10,9 +10,9 @@ trap cleanup EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/enc/codec.asm" as codec
-import "std/parse/asn1.asm" as asn1
-import "std/parse/pem.asm" as pem
+import "std/enc/codec.hydro" as codec
+import "std/parse/asn1.hydro" as asn1
+import "std/parse/pem.hydro" as pem
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -25,7 +25,7 @@ for tgt in aapcs64 sysv_x64; do
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
 
-for f in std/parse/asn1.asm std/parse/pem.asm; do
+for f in std/parse/asn1.hydro std/parse/pem.hydro; do
     if sed 's://.*::' "$f" | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
         echo "FAIL: $f contains OS dependency or syscall/svc"
         exit 1
@@ -35,9 +35,9 @@ echo "PASS: Layer 1 freestanding check (0 OS imports, 0 svc/syscall)"
 
 echo "=== 2. Multi-Target Contract Verification (sysv_x64,aapcs64,win64_x64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/enc/codec.asm" as codec
-import "std/parse/asn1.asm" as asn1
-import "std/parse/pem.asm" as pem
+import "std/enc/codec.hydro" as codec
+import "std/parse/asn1.hydro" as asn1
+import "std/parse/pem.hydro" as pem
 
 org 0x400000
 
@@ -263,9 +263,9 @@ echo "=== 4. Build & Run Dual-Arch W^X ELF64 Runtime Test Binaries ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/enc/codec.asm" as codec
-import "std/parse/asn1.asm" as asn1
-import "std/parse/pem.asm" as pem
+import "std/enc/codec.hydro" as codec
+import "std/parse/asn1.hydro" as asn1
+import "std/parse/pem.hydro" as pem
 
 
 org 0x400000

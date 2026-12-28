@@ -11,22 +11,22 @@ TMP="$(mktemp -d /tmp/opencode/test_legacy_hashes_a.XXXXXX 2>/dev/null || mktemp
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/legacy/md2.asm
-	std/crypto/legacy/md4.asm
-	std/crypto/legacy/md5.asm
-	std/crypto/legacy/sha0.asm
-	std/crypto/legacy/sha1.asm
-	std/crypto/legacy/ntlm.asm
+	std/crypto/legacy/md2.hydro
+	std/crypto/legacy/md4.hydro
+	std/crypto/legacy/md5.hydro
+	std/crypto/legacy/sha0.hydro
+	std/crypto/legacy/sha1.hydro
+	std/crypto/legacy/ntlm.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import, Warning Banner & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/legacy/md2.asm" as md2
-import "std/crypto/legacy/md4.asm" as md4
-import "std/crypto/legacy/md5.asm" as md5
-import "std/crypto/legacy/sha0.asm" as sha0
-import "std/crypto/legacy/sha1.asm" as sha1
-import "std/crypto/legacy/ntlm.asm" as ntlm
+import "std/crypto/legacy/md2.hydro" as md2
+import "std/crypto/legacy/md4.hydro" as md4
+import "std/crypto/legacy/md5.hydro" as md5
+import "std/crypto/legacy/sha0.hydro" as sha0
+import "std/crypto/legacy/sha1.hydro" as sha1
+import "std/crypto/legacy/ntlm.hydro" as ntlm
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -69,12 +69,12 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 6 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/crypto/legacy/md2.asm" as md2
-import "std/crypto/legacy/md4.asm" as md4
-import "std/crypto/legacy/md5.asm" as md5
-import "std/crypto/legacy/sha0.asm" as sha0
-import "std/crypto/legacy/sha1.asm" as sha1
-import "std/crypto/legacy/ntlm.asm" as ntlm
+import "std/crypto/legacy/md2.hydro" as md2
+import "std/crypto/legacy/md4.hydro" as md4
+import "std/crypto/legacy/md5.hydro" as md5
+import "std/crypto/legacy/sha0.hydro" as sha0
+import "std/crypto/legacy/sha1.hydro" as sha1
+import "std/crypto/legacy/ntlm.hydro" as ntlm
 
 org 0x400000
 
@@ -98,12 +98,12 @@ echo "PASS: 31/31 contracts PROVEN (124/124 across 4 targets) with 0 findings!"
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 6 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/legacy/md2.asm" as md2
-import "std/crypto/legacy/md4.asm" as md4
-import "std/crypto/legacy/md5.asm" as md5
-import "std/crypto/legacy/sha0.asm" as sha0
-import "std/crypto/legacy/sha1.asm" as sha1
-import "std/crypto/legacy/ntlm.asm" as ntlm
+import "std/crypto/legacy/md2.hydro" as md2
+import "std/crypto/legacy/md4.hydro" as md4
+import "std/crypto/legacy/md5.hydro" as md5
+import "std/crypto/legacy/sha0.hydro" as sha0
+import "std/crypto/legacy/sha1.hydro" as sha1
+import "std/crypto/legacy/ntlm.hydro" as ntlm
 
 region text
 export function check_md_ffi(
@@ -359,12 +359,12 @@ echo "=== 6. Dual-Arch Runtime Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/crypto/legacy/md2.asm" as md2
-import "std/crypto/legacy/md4.asm" as md4
-import "std/crypto/legacy/md5.asm" as md5
-import "std/crypto/legacy/sha0.asm" as sha0
-import "std/crypto/legacy/sha1.asm" as sha1
-import "std/crypto/legacy/ntlm.asm" as ntlm
+import "std/crypto/legacy/md2.hydro" as md2
+import "std/crypto/legacy/md4.hydro" as md4
+import "std/crypto/legacy/md5.hydro" as md5
+import "std/crypto/legacy/sha0.hydro" as sha0
+import "std/crypto/legacy/sha1.hydro" as sha1
+import "std/crypto/legacy/ntlm.hydro" as ntlm
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

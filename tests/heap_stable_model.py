@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a freestanding randomized differential fixture for std/ds/heap.asm stable heap.
+"""Generate a freestanding randomized differential fixture for std/ds/heap.hydro stable heap.
 
 The Python model below is the reference oracle: every emitted operation is applied to
 the model first, then the fixture asserts the same result from the Sapphire assembly
@@ -697,7 +697,7 @@ class Emitter:
     def render(self):
         prologue = """import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/ds/heap.asm" as heap
+import "std/ds/heap.hydro" as heap
 
 org 0x400000
 

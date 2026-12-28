@@ -10,26 +10,26 @@ trap 'rm -rf "$TMP"' EXIT
 ALL6="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
 ALL5="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_a64"
 
-echo "=== 1. std/toml.asm & std/toml_writer.asm: 0-Byte Import & Layer 1 Freestanding Boundary ==="
+echo "=== 1. std/toml.hydro & std/toml_writer.hydro: 0-Byte Import & Layer 1 Freestanding Boundary ==="
 cat > "$TMP/imp_toml.asm" <<'EOF'
-import "std/toml.asm" as toml
+import "std/toml.hydro" as toml
 EOF
 cat > "$TMP/imp_writer.asm" <<'EOF'
-import "std/toml_writer.asm" as tw
+import "std/toml_writer.hydro" as tw
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/imp_toml.asm" -o "$TMP/imp_toml_${tgt}.bin"
 	sz=$(wc -c < "$TMP/imp_toml_${tgt}.bin")
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: importing std/toml.asm emitted $sz bytes on $tgt"; exit 1
+		echo "FAIL: importing std/toml.hydro emitted $sz bytes on $tgt"; exit 1
 	fi
 	"$SAPPHIRE" build --target "$tgt" "$TMP/imp_writer.asm" -o "$TMP/imp_writer_${tgt}.bin"
 	sz=$(wc -c < "$TMP/imp_writer_${tgt}.bin")
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: importing std/toml_writer.asm emitted $sz bytes on $tgt"; exit 1
+		echo "FAIL: importing std/toml_writer.hydro emitted $sz bytes on $tgt"; exit 1
 	fi
 done
-for mod in std/toml.asm std/toml_writer.asm; do
+for mod in std/toml.hydro std/toml_writer.hydro; do
 	if grep -rnE '(os/linux|abi/linux|\bsys_trap\b|^[[:space:]]*(syscall|svc|pin)\b|^[[:space:]]*region[[:space:]]+(data|bss)\b)' "$mod"; then
 		echo "FAIL: $mod violates Layer 1 freestanding boundary"; exit 1
 	fi
@@ -37,7 +37,7 @@ done
 echo "PASS: 0-byte import (sysv_x64 + aapcs64) and Layer 1 freestanding boundary verified."
 
 echo "=== 2. 6-ABI Static Proof (--contracts --pin-safe --lint --fmt) + Emitted Pin Check ==="
-for mod in std/toml.asm std/toml_writer.asm std/scan.asm std/fmt.asm std/parse.asm std/fmt_float.asm; do
+for mod in std/toml.hydro std/toml_writer.hydro std/scan.hydro std/fmt.hydro std/parse.hydro std/fmt_float.hydro; do
 	out=$("$SAPPHIRE" check --target "$ALL6" --pin-safe --lint --fmt --contracts --check-unemitted --failures-only "$mod" 2>&1) || {
 		printf '%s\n' "$out"; echo "FAIL: sapphire check failed for $mod"; exit 1
 	}
@@ -49,24 +49,24 @@ for mod in std/toml.asm std/toml_writer.asm std/scan.asm std/fmt.asm std/parse.a
 		printf '%s\n' "$out"; echo "FAIL: expected 6 clean target summaries for $mod, got $n_ok"; exit 1
 	fi
 done
-out=$("$SAPPHIRE" check --target "$ALL5" --pin-safe --lint --fmt --contracts --check-unemitted --failures-only std/unicode.asm 2>&1) || {
-	printf '%s\n' "$out"; echo "FAIL: sapphire check failed for std/unicode.asm"; exit 1
+out=$("$SAPPHIRE" check --target "$ALL5" --pin-safe --lint --fmt --contracts --check-unemitted --failures-only std/unicode.hydro 2>&1) || {
+	printf '%s\n' "$out"; echo "FAIL: sapphire check failed for std/unicode.hydro"; exit 1
 }
 if printf '%s\n' "$out" | grep -qE 'VIOLATED|UNPROVEN|pin-clobber|error:'; then
-	printf '%s\n' "$out"; echo "FAIL: findings in std/unicode.asm"; exit 1
+	printf '%s\n' "$out"; echo "FAIL: findings in std/unicode.hydro"; exit 1
 fi
 n_ok=$(printf '%s\n' "$out" | grep -cE '^# check summary: [0-9]+ proven, 0 violated, 0 unproven, 0 findings$' || true)
 if [ "$n_ok" -ne 5 ]; then
-	printf '%s\n' "$out"; echo "FAIL: expected 5 clean target summaries for std/unicode.asm, got $n_ok"; exit 1
+	printf '%s\n' "$out"; echo "FAIL: expected 5 clean target summaries for std/unicode.hydro, got $n_ok"; exit 1
 fi
 
 cat > "$TMP/check_pin.asm" <<'EOF'
-import "std/scan.asm" as scan
-import "std/fmt.asm" as fmt
-import "std/fmt_float.asm" as ff
-import "std/parse.asm" as prs
-import "std/unicode.asm" as uni
-import "std/toml.asm" as toml
+import "std/scan.hydro" as scan
+import "std/fmt.hydro" as fmt
+import "std/fmt_float.hydro" as ff
+import "std/parse.hydro" as prs
+import "std/unicode.hydro" as uni
+import "std/toml.hydro" as toml
 pin rt @ sysv_x64:r15, aapcs64:x28
 org 0x400000
 emit scan.rodata
@@ -110,9 +110,9 @@ if [ "$PIN_SUM" -ne 4 ]; then
 fi
 echo "PASS: 6-ABI static proofs clean and emitted r15/x28 pin harness 100% PROVEN (reader+writer+SIMD+AVX2)."
 
-echo "=== 3. Hydro FFI Interop Check (Reader + Writer via unified std/toml.asm) ==="
+echo "=== 3. Hydro FFI Interop Check (Reader + Writer via unified std/toml.hydro) ==="
 cat > "$TMP/interop_turbo.hydro" <<'EOF'
-import "std/toml.asm" as toml
+import "std/toml.hydro" as toml
 
 region text
 	function test_reader(p: *toml.TomlParser, ev: *toml.TomlEvent, src: *const u8, slen: usize, toks: *toml.TomlToken, doc: *toml.TomlDoc, out: *u8, cap: usize, idx: *u32, dt: *toml.TomlDateTime): bool
@@ -174,19 +174,19 @@ if [ "$HYDRO_OUT" != "ok" ]; then
 	printf '%s\n' "$HYDRO_OUT"
 	echo "FAIL: hydro check failed"; exit 1
 fi
-echo "PASS: ./hydro check passed (reader + writer FFI via unified std/toml.asm)."
+echo "PASS: ./hydro check passed (reader + writer FFI via unified std/toml.hydro)."
 
 echo "=== 4. Dual-Arch Runtime Verification (sysv_x64 native + qemu-aarch64) ==="
 cat > "$TMP/driver.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/arch/cpu.asm" as cpu
-import "std/scan.asm" as scan
-import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
-import "std/fmt_float.asm" as ff
-import "std/parse.asm" as prs
-import "std/unicode.asm" as uni
-import "std/toml.asm" as toml
+import "std/scan.hydro" as scan
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as fmt
+import "std/fmt_float.hydro" as ff
+import "std/parse.hydro" as prs
+import "std/unicode.hydro" as uni
+import "std/toml.hydro" as toml
 import "std/os/io.asm" as osio
 import "std/os/vm.asm" as osvm
 import "std/abi/linux.asm" as lnx

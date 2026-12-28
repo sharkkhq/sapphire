@@ -1,11 +1,11 @@
 // tools/defogger/adapters/qemu/ingest.asm — Ingest QEMU TCG plugin binary stream into KTR v1
 // Pure Sapphire x86-64 assembly.
-// Dependencies: std/abi/linux.asm, std/mem.asm, tools/defogger/api/event.asm,
+// Dependencies: std/abi/linux.asm, std/mem.hydro, tools/defogger/api/event.asm,
 //               tools/defogger/trace/{format,crc,writer,linux_io}.asm, tools/defogger/replay/schema.asm
 // Regions: text
 
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/api/event.asm" as ev
 import "defogger/trace/format.asm" as fmt
 import "defogger/trace/crc.asm" as crc

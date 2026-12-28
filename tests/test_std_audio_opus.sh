@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_audio_opus.sh — Milestone 6: RFC 6716 Opus (EC/CELT/SILK/Hybrid/PLC) & RFC 7845 OggOpus Suite
-# Modules: std/audio/opus_ec.asm, std/audio/opus_celt.asm, std/audio/opus_silk.asm, std/audio/opus.asm
+# Modules: std/audio/opus_ec.hydro, std/audio/opus_celt.hydro, std/audio/opus_silk.hydro, std/audio/opus.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -15,10 +15,10 @@ ALL_6_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 echo "=== 1. Zero-Byte Import & Layer 1 Purity Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/opus_ec.asm" as oec
-import "std/audio/opus_celt.asm" as ocelt
-import "std/audio/opus_silk.asm" as osilk
-import "std/audio/opus.asm" as opus
+import "std/audio/opus_ec.hydro" as oec
+import "std/audio/opus_celt.hydro" as ocelt
+import "std/audio/opus_silk.hydro" as osilk
+import "std/audio/opus.hydro" as opus
 EOF
 
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -29,7 +29,7 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	fi
 done
 
-for m in std/audio/opus_ec.asm std/audio/opus_celt.asm std/audio/opus_silk.asm std/audio/opus.asm; do
+for m in std/audio/opus_ec.hydro std/audio/opus_celt.hydro std/audio/opus_silk.hydro std/audio/opus.hydro; do
 	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $m contains syscall/svc/sys_trap"
 		exit 1
@@ -46,14 +46,14 @@ done
 echo "PASS: 0-byte import across all 6 ABIs; Layer 1 purity & pin-safety verified."
 
 echo "=== 2. Direct 6-ABI --check-unemitted --std-pin --pin-safe --lint --fmt Proofs ==="
-out_ec=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/opus_ec.asm 2>&1)
+out_ec=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/opus_ec.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_ec" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 	printf '%s\n' "$out_ec"
-	echo "FAIL: 6-ABI check failed on std/audio/opus_ec.asm"
+	echo "FAIL: 6-ABI check failed on std/audio/opus_ec.hydro"
 	exit 1
 fi
 
-for m in std/audio/opus_celt.asm std/audio/opus_silk.asm std/audio/opus.asm; do
+for m in std/audio/opus_celt.hydro std/audio/opus_silk.hydro std/audio/opus.hydro; do
 	out=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt "$m" 2>&1)
 	if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 		printf '%s\n' "$out"
@@ -67,10 +67,10 @@ if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Surface Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/opus_ec.asm" as oec
-import "std/audio/opus_celt.asm" as ocelt
-import "std/audio/opus_silk.asm" as osilk
-import "std/audio/opus.asm" as opus
+import "std/audio/opus_ec.hydro" as oec
+import "std/audio/opus_celt.hydro" as ocelt
+import "std/audio/opus_silk.hydro" as osilk
+import "std/audio/opus.hydro" as opus
 
 region text
 export function check_ec(ec: *oec.EcDec, buf: *const u8): i32
@@ -118,15 +118,15 @@ cat > "$TMP/test_m6_rt.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/atomic.asm" as atom
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 import "std/audio/types.asm" as at
-import "std/audio/stream.asm" as astream
-import "std/audio/pcm.asm" as pcm
-import "std/audio/ogg.asm" as ogg
-import "std/audio/opus_ec.asm" as oec
-import "std/audio/opus_celt.asm" as ocelt
-import "std/audio/opus_silk.asm" as osilk
-import "std/audio/opus.asm" as opus
+import "std/audio/stream.hydro" as astream
+import "std/audio/pcm.hydro" as pcm
+import "std/audio/ogg.hydro" as ogg
+import "std/audio/opus_ec.hydro" as oec
+import "std/audio/opus_celt.hydro" as ocelt
+import "std/audio/opus_silk.hydro" as osilk
+import "std/audio/opus.hydro" as opus
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

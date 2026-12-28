@@ -156,7 +156,7 @@ echo "=== 5. Dual-Arch Runtime Test (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_dialog.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "std/os/linux_proc.asm" as proc
 import "std/os/dialog.asm" as dlg
 

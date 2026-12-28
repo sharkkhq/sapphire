@@ -119,13 +119,13 @@ EOF
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
-import "std/hash/crc32c.asm" as crc32c
+import "std/mem.hydro" as mem
+import "std/hash/crc32c.hydro" as crc32c
 import "std/os/linux.asm" as linux
 import "std/os/fs.asm" as os_fs
 import "std/os/vm.asm" as vm
 import "std/storage/wal.asm" as wal
-import "std/compress/deflate.asm" as def
+import "std/compress/deflate.hydro" as def
 import "std/storage/atomic_publish.asm" as ap
 import "$TMP/test_ap.asm" as tv
 

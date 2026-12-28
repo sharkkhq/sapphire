@@ -1,8 +1,8 @@
 // tools/defogger/core/offline.asm — Offline PE32/PE32+/ELF64 section model and bounded image reader
-// Dependencies: std/mem.asm, defogger/core/pe.asm
+// Dependencies: std/mem.hydro, defogger/core/pe.asm
 // Regions: text (no owned state; section/segment views live in pe.ModuleEntry)
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/core/pe.asm" as pe
 
 

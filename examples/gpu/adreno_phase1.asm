@@ -1,7 +1,7 @@
 // examples/gpu/adreno_phase1.asm — Phase 1 Live Silicon Proof on Qualcomm Adreno X1-85 (A7xx)
 // ZERO libc, ZERO libdxcore.so, ZERO Mesa, ZERO Vulkan, ZERO D3D12 — 100% pure selfhosted Sapphire assembly!
 //
-// End-to-end hardware proof via /dev/dxg (WDDM) + Layer 1 Adreno PM4 emitter (std/gpu/adreno/pm4.asm):
+// End-to-end hardware proof via /dev/dxg (WDDM) + Layer 1 Adreno PM4 emitter (std/gpu/adreno/pm4.hydro):
 //   1. Enumerate adapters, select Adreno X1-85 hardware render GPU (render=1, compute_only=0, sw=0)
 //   2. Create WDDM device (TDR enabled), paging queue, virtual context (node 0), and monitored fence
 //   3. Allocate 1 GPU page (4 KiB), CPU-map (Lock2), MakeResident, MapGpuVirtualAddress, wait paging fence
@@ -24,12 +24,12 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/dxg.asm" as dxg
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
-import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/pm4.hydro" as pm4
 import "std/gpu/dxg/rt.asm" as dxgrt
 
 // ============================================================================

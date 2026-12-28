@@ -27,48 +27,48 @@ start() {
 	NAMES+=("$name")
 }
 
-# ---- Part 1: std/crypto/ct.asm (ALL 7 routines: CT + mem + functional + equiv + opt-equiv) ----
+# ---- Part 1: std/crypto/ct.hydro (ALL 7 routines: CT + mem + functional + equiv + opt-equiv) ----
 CT_PURE="eq_u64,lt_u64,mask_nonzero,select_u64"
-start ct_prove "$KY" prove --check-unemitted --check-ct --check-mem --target sysv_x64,aapcs64 "$ROOT/std/crypto/ct.asm"
-start ct_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$CT_PURE" "$ROOT/std/crypto/ct.asm"
-start ct_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$CT_PURE" "$ROOT/std/crypto/ct.asm"
+start ct_prove "$KY" prove --check-unemitted --check-ct --check-mem --target sysv_x64,aapcs64 "$ROOT/std/crypto/ct.hydro"
+start ct_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$CT_PURE" "$ROOT/std/crypto/ct.hydro"
+start ct_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$CT_PURE" "$ROOT/std/crypto/ct.hydro"
 
-# ---- Part 2: std/crypto/fe25519.asm (13 CT + 10 mem + 3 equiv + 6 opt-equiv) ----
+# ---- Part 2: std/crypto/fe25519.hydro (13 CT + 10 mem + 3 equiv + 6 opt-equiv) ----
 FE_CT="zero,one,copy,from_bytes,to_bytes,add,sub,neg,mul,square,mul_a24,cswap,cmov"
 FE_MEM="zero,one,copy,from_bytes,to_bytes,add,sub,neg,cswap,cmov"
 FE_PURE="zero,one,copy"
-start fe_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$FE_CT" "$ROOT/std/crypto/fe25519.asm"
-start fe_mem   "$KY" prove --check-unemitted --check-ct --check-mem --target sysv_x64,aapcs64 --only "$FE_MEM" "$ROOT/std/crypto/fe25519.asm"
-start fe_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$FE_PURE" "$ROOT/std/crypto/fe25519.asm"
-start fe_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$FE_PURE" "$ROOT/std/crypto/fe25519.asm"
+start fe_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$FE_CT" "$ROOT/std/crypto/fe25519.hydro"
+start fe_mem   "$KY" prove --check-unemitted --check-ct --check-mem --target sysv_x64,aapcs64 --only "$FE_MEM" "$ROOT/std/crypto/fe25519.hydro"
+start fe_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$FE_PURE" "$ROOT/std/crypto/fe25519.hydro"
+start fe_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$FE_PURE" "$ROOT/std/crypto/fe25519.hydro"
 
-# ---- Part 3: std/crypto/chacha20_poly1305.asm (4 CT leaf primitives) ----
+# ---- Part 3: std/crypto/chacha20_poly1305.hydro (4 CT leaf primitives) ----
 CHACHA_CT="chacha20_qround,poly1305_init,poly1305_block,poly1305_finish"
-start chacha_ct "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$CHACHA_CT" "$ROOT/std/crypto/chacha20_poly1305.asm"
+start chacha_ct "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$CHACHA_CT" "$ROOT/std/crypto/chacha20_poly1305.hydro"
 
-# ---- Part 4: std/crypto/aes.asm & std/crypto/aes_gcm.asm (bitsliced S-box + GHASH + MixCol) ----
+# ---- Part 4: std/crypto/aes.hydro & std/crypto/aes_gcm.hydro (bitsliced S-box + GHASH + MixCol) ----
 AES_CT="_bp_gf256_inv,_aes_inv_mix_col,_aes_xor16,_aes_copy,_aes_dbl_be128,_aes_xts_mul_alpha,_aes_polyval_mul"
-start aes_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$AES_CT" "$ROOT/std/crypto/aes.asm"
-start aes_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only _aes_inv_mix_col "$ROOT/std/crypto/aes.asm"
-start aes_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64 --only _aes_inv_mix_col "$ROOT/std/crypto/aes.asm"
-start gcm_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only _aes_sub_bytes,ghash_mul "$ROOT/std/crypto/aes_gcm.asm"
+start aes_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$AES_CT" "$ROOT/std/crypto/aes.hydro"
+start aes_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only _aes_inv_mix_col "$ROOT/std/crypto/aes.hydro"
+start aes_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64 --only _aes_inv_mix_col "$ROOT/std/crypto/aes.hydro"
+start gcm_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only _aes_sub_bytes,ghash_mul "$ROOT/std/crypto/aes_gcm.hydro"
 
-# ---- Part 5: std/crypto/p256.asm & std/crypto/p384.asm (field arithmetic & point_cswap) ----
+# ---- Part 5: std/crypto/p256.hydro & std/crypto/p384.hydro (field arithmetic & point_cswap) ----
 P256_CT="u256_zero,u256_copy,u256_from_be,u256_to_be,u256_is_zero,u256_cmp_lt,u256_eq,u256_reduce_once,u256_mod_add,u256_mod_sub,fp_add,fp_sub,point_cswap"
 P256_PURE="u256_zero,u256_copy,u256_is_zero,u256_eq"
-start p256_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$P256_CT" "$ROOT/std/crypto/p256.asm"
-start p256_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$P256_PURE" "$ROOT/std/crypto/p256.asm"
-start p256_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$P256_PURE" "$ROOT/std/crypto/p256.asm"
+start p256_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$P256_CT" "$ROOT/std/crypto/p256.hydro"
+start p256_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$P256_PURE" "$ROOT/std/crypto/p256.hydro"
+start p256_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$P256_PURE" "$ROOT/std/crypto/p256.hydro"
 
 P384_CT="u384_zero,u384_copy,u384_from_be,u384_to_be,u384_is_zero,u384_cmp_lt,u384_eq,u384_reduce_once,u384_mod_add,u384_mod_sub,fp_add,fp_sub,point_cswap"
 P384_PURE="u384_zero,u384_copy,u384_is_zero,u384_eq"
-start p384_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$P384_CT" "$ROOT/std/crypto/p384.asm"
-start p384_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$P384_PURE" "$ROOT/std/crypto/p384.asm"
-start p384_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$P384_PURE" "$ROOT/std/crypto/p384.asm"
+start p384_ct    "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only "$P384_CT" "$ROOT/std/crypto/p384.hydro"
+start p384_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$P384_PURE" "$ROOT/std/crypto/p384.hydro"
+start p384_opt   "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$P384_PURE" "$ROOT/std/crypto/p384.hydro"
 
-# ---- Part 6: std/crypto/sha256.asm & std/crypto/sha512.asm (CT compression) ----
-start sha256_ct "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only init,compress "$ROOT/std/crypto/sha256.asm"
-start sha512_ct "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only init,init_384,compress "$ROOT/std/crypto/sha512.asm"
+# ---- Part 6: std/crypto/sha256.hydro & std/crypto/sha512.hydro (CT compression) ----
+start sha256_ct "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only init,compress "$ROOT/std/crypto/sha256.hydro"
+start sha512_ct "$KY" prove --check-unemitted --check-ct --target sysv_x64,aapcs64 --only init,init_384,compress "$ROOT/std/crypto/sha512.hydro"
 
 failed=0
 for i in "${!PIDS[@]}"; do
@@ -94,16 +94,16 @@ expect_summary() {
 expect_summary ct_prove '# prove summary: 7 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary ct_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven, 0 trusted'
 expect_summary ct_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven, 0 trusted'
-echo "PASS: std/crypto/ct.asm — 7/7 CT + mem + functional proven (x2 ISAs), 4 equiv, 8 opt-equiv safe"
+echo "PASS: std/crypto/ct.hydro — 7/7 CT + mem + functional proven (x2 ISAs), 4 equiv, 8 opt-equiv safe"
 
 expect_summary fe_ct    '# prove summary: 13 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary fe_mem   '# prove summary: 10 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary fe_equiv '# equiv summary: 3 proven, 0 violated, 0 unproven, 0 trusted'
 expect_summary fe_opt   '# opt-equiv summary: 6 proven, 0 violated, 0 unproven, 0 trusted'
-echo "PASS: std/crypto/fe25519.asm — 13/13 CT + 10/10 mem proven (x2 ISAs), 3 equiv, 6 opt-equiv safe"
+echo "PASS: std/crypto/fe25519.hydro — 13/13 CT + 10/10 mem proven (x2 ISAs), 3 equiv, 6 opt-equiv safe"
 
 expect_summary chacha_ct '# prove summary: 4 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
-echo "PASS: std/crypto/chacha20_poly1305.asm — 4/4 CT primitives proven (x2 ISAs)"
+echo "PASS: std/crypto/chacha20_poly1305.hydro — 4/4 CT primitives proven (x2 ISAs)"
 
 expect_summary aes_ct    '# prove summary: 7 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary aes_equiv '# equiv summary: 1 proven, 0 violated, 0 unproven, 0 trusted'
@@ -114,12 +114,12 @@ echo "PASS: std/crypto/{aes,aes_gcm}.asm — 9/9 CT (bitsliced S-box + GHASH + M
 expect_summary p256_ct    '# prove summary: 13 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary p256_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven, 0 trusted'
 expect_summary p256_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven, 0 trusted'
-echo "PASS: std/crypto/p256.asm — 13/13 CT field/cswap proven (x2 ISAs), 4 equiv, 8 opt-equiv safe"
+echo "PASS: std/crypto/p256.hydro — 13/13 CT field/cswap proven (x2 ISAs), 4 equiv, 8 opt-equiv safe"
 
 expect_summary p384_ct    '# prove summary: 13 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary p384_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven, 0 trusted'
 expect_summary p384_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven, 0 trusted'
-echo "PASS: std/crypto/p384.asm — 13/13 CT field/cswap proven (x2 ISAs), 4 equiv, 8 opt-equiv safe"
+echo "PASS: std/crypto/p384.hydro — 13/13 CT field/cswap proven (x2 ISAs), 4 equiv, 8 opt-equiv safe"
 
 expect_summary sha256_ct '# prove summary: 2 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 expect_summary sha512_ct '# prove summary: 3 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2

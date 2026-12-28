@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_audio_mp3_vorbis.sh — Milestone 5: MP3 (MPEG-1/2/2.5 L3) & Vorbis Upgrade Suite
-# Modules: std/audio/mp3.asm, std/audio/vorbis.asm
+# Modules: std/audio/mp3.hydro, std/audio/vorbis.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -15,7 +15,7 @@ ALL_6_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 echo "=== 1. Zero-Byte Import & Layer 1 Purity ==="
 cat > "$TMP/import_mp3.asm" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/mp3.asm" as mp3
+import "std/audio/mp3.hydro" as mp3
 EOF
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$SAPPHIRE" build --target "$abi" "$TMP/import_mp3.asm" -o "$TMP/imp_mp3_${abi}.bin"
@@ -27,7 +27,7 @@ done
 
 cat > "$TMP/import_vorbis.asm" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/vorbis.asm" as vorbis
+import "std/audio/vorbis.hydro" as vorbis
 EOF
 for abi in sysv_x64 aapcs64 darwin_a64; do
 	"$SAPPHIRE" build --target "$abi" "$TMP/import_vorbis.asm" -o "$TMP/imp_v_${abi}.bin"
@@ -37,7 +37,7 @@ for abi in sysv_x64 aapcs64 darwin_a64; do
 	fi
 done
 
-for m in std/audio/mp3.asm std/audio/vorbis.asm; do
+for m in std/audio/mp3.hydro std/audio/vorbis.hydro; do
 	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $m contains syscall/svc/sys_trap"
 		exit 1
@@ -50,17 +50,17 @@ done
 echo "PASS: 0-byte import & Layer 1 purity verified."
 
 echo "=== 2. Multi-ABI Static Proof, Pin-Safety, Lint & Format ==="
-out_mp3=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/mp3.asm 2>&1)
+out_mp3=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/mp3.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_mp3" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 	printf '%s\n' "$out_mp3"
-	echo "FAIL: 6-ABI check failed on std/audio/mp3.asm"
+	echo "FAIL: 6-ABI check failed on std/audio/mp3.hydro"
 	exit 1
 fi
 
-out_vorb=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_a64,darwin_x64 --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/vorbis.asm 2>&1)
+out_vorb=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_a64,darwin_x64 --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/vorbis.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_vorb" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 5 ]; then
 	printf '%s\n' "$out_vorb"
-	echo "FAIL: 5-ABI check failed on std/audio/vorbis.asm"
+	echo "FAIL: 5-ABI check failed on std/audio/vorbis.hydro"
 	exit 1
 fi
 echo "PASS: mp3.asm PROVEN across all 6 ABIs & vorbis.asm PROVEN across 5 ABIs (0 findings)!"
@@ -69,8 +69,8 @@ if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Surface Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/mp3.asm" as mp3
-import "std/audio/vorbis.asm" as vorbis
+import "std/audio/mp3.hydro" as mp3
+import "std/audio/vorbis.hydro" as vorbis
 
 region text
 export function check_mp3(
@@ -293,14 +293,14 @@ cat > "$TMP/test_m5_rt.asm" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/atomic.asm" as atom
-import "std/math/f64_bits.asm" as fb
-import "std/enc/bitstream.asm" as bs
+import "std/math/f64_bits.hydro" as fb
+import "std/enc/bitstream.hydro" as bs
 import "std/audio/types.asm" as at
-import "std/audio/stream.asm" as astream
-import "std/audio/pcm.asm" as pcm
-import "std/audio/ogg.asm" as ogg
-import "std/audio/mp3.asm" as mp3
-import "std/audio/vorbis.asm" as vorbis
+import "std/audio/stream.hydro" as astream
+import "std/audio/pcm.hydro" as pcm
+import "std/audio/ogg.hydro" as ogg
+import "std/audio/mp3.hydro" as mp3
+import "std/audio/vorbis.hydro" as vorbis
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

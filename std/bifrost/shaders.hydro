@@ -1,8 +1,7 @@
 // std/bifrost/shaders.hydro — Layer 1: Built-In Portable Three.js-Compatible Basic & Lit PBR Shaders
-// Compiled to `std/bifrost/shaders.asm` via `./hydro compile --reproducible std/bifrost/shaders.hydro -o std/bifrost/shaders.asm`.
 // Emits 0 bytes on import; lowers cleanly to all 15 GPU targets AND CPU SIMD (NEON/SSE2/AVX2) + ShaderIr!
 // Statically proven <= 24 VGPRs (max_v <= 15) on AMD RDNA2/RDNA3 across all 4 built-in shaders!
-// Matches `std/bifrost/scene.asm` `Vertex` (48B: in_pos + in_col(normal) + in_uv) and `DrawUniforms` (256B: u0..u63).
+// Matches `std/bifrost/scene.hydro` `Vertex` (48B: in_pos + in_col(normal) + in_uv) and `DrawUniforms` (256B: u0..u63).
 
 module_version 1, 0, 0
 

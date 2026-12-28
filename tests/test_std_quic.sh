@@ -11,27 +11,27 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (sysv_x64 & aapcs64) ==="
 cat > "$TMP/import_only_quic.asm" <<'EOF'
-import "std/net/quic.asm" as quic
+import "std/net/quic.hydro" as quic
 EOF
 
 for tgt in sysv_x64 aapcs64; do
     "$SAPPHIRE" build --target "$tgt" "$TMP/import_only_quic.asm" -o "$TMP/imp_quic_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_quic_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
-        echo "FAIL: std/net/quic.asm import-only emitted $SZ bytes on $tgt (expected 0)"
+        echo "FAIL: std/net/quic.hydro import-only emitted $SZ bytes on $tgt (expected 0)"
         exit 1
     fi
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
 
-if sed 's://.*::' std/net/quic.asm | grep -qE 'std/os/|linux|win32|\bsys_trap\b|\bsyscall\b|\bsvc\b'; then
-    echo "FAIL: std/net/quic.asm contains OS dependency or syscall/svc"
+if sed 's://.*::' std/net/quic.hydro | grep -qE 'std/os/|linux|win32|\bsys_trap\b|\bsyscall\b|\bsvc\b'; then
+    echo "FAIL: std/net/quic.hydro contains OS dependency or syscall/svc"
     exit 1
 fi
-echo "PASS: std/net/quic.asm Layer 1 freestanding (0 OS imports, 0 sys_trap/syscall/svc)"
+echo "PASS: std/net/quic.hydro Layer 1 freestanding (0 OS imports, 0 sys_trap/syscall/svc)"
 
 echo "=== 2. Strict Dual-Target Contracts / Pin-Safe / Lint / Fmt Check ==="
-OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt std/net/quic.asm)
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt std/net/quic.hydro)
 echo "$OUT"
 SUM_COUNT=$(printf '%s\n' "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
 if [ "$SUM_COUNT" -ne 2 ]; then
@@ -72,11 +72,11 @@ echo "=== 4. Build Dual-Arch QUIC v1 Test Harness (RFC 9001 A.1/A.2 + Live Loopb
 cat > "$TMP/test_quic_logic.hydro" <<EOF
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
-import "std/net/tls13_record.asm" as rec
-import "std/net/tls13.asm" as tls
-import "std/net/quic.asm" as quic
-import "std/net/udp.asm" as udp
+import "std/mem.hydro" as mem
+import "std/net/tls13_record.hydro" as rec
+import "std/net/tls13.hydro" as tls
+import "std/net/quic.hydro" as quic
+import "std/net/udp.hydro" as udp
 
 const NOW_UNIX: i64 = ${NOW_UNIX}
 
@@ -577,26 +577,26 @@ EOF
 
 cat > "$TMP/test_quic_main.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/net.asm" as net
 import "std/os/poll.asm" as poll
-import "std/net/udp.asm" as udp
-import "std/parse/asn1.asm" as asn1
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/crypto/csprng.asm" as csprng
-import "std/net/tls13_record.asm" as rec
-import "std/net/tls13.asm" as tls
-import "std/net/quic.asm" as quic
+import "std/net/udp.hydro" as udp
+import "std/parse/asn1.hydro" as asn1
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/csprng.hydro" as csprng
+import "std/net/tls13_record.hydro" as rec
+import "std/net/tls13.hydro" as tls
+import "std/net/quic.hydro" as quic
 import "$TMP/test_quic_logic.asm" as tlogic
 
 org host.ORG_BASE

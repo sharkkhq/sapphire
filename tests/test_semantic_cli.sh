@@ -15,7 +15,7 @@ ok() { PASS=$((PASS + 1)); }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 echo "=== 1. --only scoping (bare, comma, repeatable, qualified, fail-closed on typo) ==="
-J_ONLY="$("$KY" check --target sysv_x64,aapcs64 --only put,get --contracts --check-unemitted --std-pin --json "$ROOT/std/ds/hashmap.asm")"
+J_ONLY="$("$KY" check --target sysv_x64,aapcs64 --only put,get --contracts --check-unemitted --std-pin --json "$ROOT/std/ds/hashmap.hydro")"
 python3 - "$J_ONLY" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
@@ -30,7 +30,7 @@ PY
 ok
 
 # Qualified mod.sym match + repeatable --only
-J_QUAL="$("$KY" check --target sysv_x64 --only hashmap.init --only hashmap.clear --contracts --check-unemitted --json "$ROOT/std/ds/hashmap.asm")"
+J_QUAL="$("$KY" check --target sysv_x64 --only hashmap.init --only hashmap.clear --contracts --check-unemitted --json "$ROOT/std/ds/hashmap.hydro")"
 python3 - "$J_QUAL" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
@@ -41,7 +41,7 @@ ok
 
 # Fail-closed when --only matches zero contracts (prevents silent false pass on typo)
 set +e
-J_TYPO="$("$KY" check --target sysv_x64 --only nonexistent_fn --check-unemitted --json "$ROOT/std/ds/hashmap.asm")"
+J_TYPO="$("$KY" check --target sysv_x64 --only nonexistent_fn --check-unemitted --json "$ROOT/std/ds/hashmap.hydro")"
 RC_TYPO=$?
 set -e
 [ "$RC_TYPO" -ne 0 ] || fail "--only with nonexistent symbol must exit non-zero"
@@ -248,11 +248,11 @@ python3 - "$J_SRCH" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["query"] == "hash_bytes", d
-assert any(m["path"] == "std/ds/hashmap.asm" and m["name"] == "hash_bytes" and m["kind"] == "contract" for m in d["matches"]), d
+assert any(m["path"] == "std/ds/hashmap.hydro" and m["name"] == "hash_bytes" and m["kind"] == "contract" for m in d["matches"]), d
 PY
 ok
 
-J_KINDS="$(printf 'import "std/algo.asm" as algo\npin rt @ sysv_x64:r15, aapcs64:x28\nbitfield Flags: u32\n\tenable: 0..0\nend\nshader compute fill\nend\n' \
+J_KINDS="$(printf 'import "std/algo.hydro" as algo\npin rt @ sysv_x64:r15, aapcs64:x28\nbitfield Flags: u32\n\tenable: 0..0\nend\nshader compute fill\nend\n' \
 	| "$KY" api - --json)"
 python3 - "$J_KINDS" <<'PY'
 import json, sys
@@ -356,7 +356,7 @@ PY
 ok
 
 # 8c. query symbol (Hydro omits stack_max; also check an explicit bound)
-J_SYM="$("$KY" query symbol "$ROOT/std/ds/hashmap.asm" put --target sysv_x64 --check-unemitted --json)"
+J_SYM="$("$KY" query symbol "$ROOT/std/ds/hashmap.hydro" put --target sysv_x64 --check-unemitted --json)"
 python3 - "$J_SYM" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
@@ -388,9 +388,9 @@ PY
 ok
 
 # 8e. query scope (abi. with win64_x64/win32_x86 + --pin-safe, Struct., imported mod., bare)
-J_SC1="$("$KY" query scope "$ROOT/std/ds/hashmap.asm" 100 --prefix abi. --target win64_x64 --pin-safe --json)"
-J_SC2="$("$KY" query scope "$ROOT/std/ds/hashmap.asm" 100 --prefix HashMap. --check-unemitted --json)"
-J_SC3="$("$KY" query scope "$ROOT/std/ds/hashmap.asm" 100 --prefix abi. --target win32_x86 --json)"
+J_SC1="$("$KY" query scope "$ROOT/std/ds/hashmap.hydro" 100 --prefix abi. --target win64_x64 --pin-safe --json)"
+J_SC2="$("$KY" query scope "$ROOT/std/ds/hashmap.hydro" 100 --prefix HashMap. --check-unemitted --json)"
+J_SC3="$("$KY" query scope "$ROOT/std/ds/hashmap.hydro" 100 --prefix abi. --target win32_x86 --json)"
 python3 - "$J_SC1" "$J_SC2" "$J_SC3" <<'PY'
 import json, sys
 d1 = json.loads(sys.argv[1])

@@ -9,19 +9,19 @@ TMP="$(mktemp -d /tmp/opencode/test_gpu_gfx_6abi.XXXXXX 2>/dev/null || mktemp -d
 trap 'rm -rf "$TMP"' EXIT
 
 ALL_MODS=(
-	"std/gpu/vk/rt.asm"
-	"std/gpu/spirv_emit.asm"
+	"std/gpu/vk/rt.hydro"
+	"std/gpu/spirv_emit.hydro"
 	"std/gpu/vk/win32.asm"
-	"std/gpu/d3d12/rt.asm"
+	"std/gpu/d3d12/rt.hydro"
 	"std/gpu/d3d12/win32.asm"
 	"std/gpu/vk/linux.asm"
 	"std/gpu/apple/metal_rt.asm"
 	"std/gpu/apple/metal_gfx.asm"
 	"std/gpu/backend_gpuapple_msl_abidarwin_x64.asm"
 	"std/gpu/types.asm"
-	"std/gpu/amd/gfx.asm"
-	"std/gpu/adreno/gfx.asm"
-	"std/gpu/intel/gfx.asm"
+	"std/gpu/amd/gfx.hydro"
+	"std/gpu/adreno/gfx.hydro"
+	"std/gpu/intel/gfx.hydro"
 )
 
 echo "=== 1. Static pin-safety grep (ZERO abi.s5 / r15 / x28 in code) ==="
@@ -51,26 +51,26 @@ EOF
 	done
 }
 
-check_zero "std/gpu/vk/rt.asm"      sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
-check_zero "std/gpu/spirv_emit.asm" sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
+check_zero "std/gpu/vk/rt.hydro"      sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
+check_zero "std/gpu/spirv_emit.hydro" sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
 check_zero "std/gpu/vk/win32.asm"   win64_x64 win64_a64
-check_zero "std/gpu/d3d12/rt.asm"   win64_x64 win64_a64
+check_zero "std/gpu/d3d12/rt.hydro"   win64_x64 win64_a64
 check_zero "std/gpu/d3d12/win32.asm" win64_x64 win64_a64
 check_zero "std/gpu/vk/linux.asm"   sysv_x64 aapcs64
 check_zero "std/gpu/apple/metal_rt.asm"  darwin_a64 darwin_x64
 check_zero "std/gpu/apple/metal_gfx.asm" darwin_a64 darwin_x64
 check_zero "std/gpu/backend_gpuapple_msl_abidarwin_x64.asm" darwin_x64
 check_zero "std/gpu/types.asm"      sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
-check_zero "std/gpu/amd/gfx.asm"    sysv_x64
-check_zero "std/gpu/adreno/gfx.asm" aapcs64
-check_zero "std/gpu/intel/gfx.asm"  sysv_x64 aapcs64
+check_zero "std/gpu/amd/gfx.hydro"    sysv_x64
+check_zero "std/gpu/adreno/gfx.hydro" aapcs64
+check_zero "std/gpu/intel/gfx.hydro"  sysv_x64 aapcs64
 echo "PASS: all 13 modules emit 0 bytes on import across all required ABIs"
 
 echo "=== 3. Static contract & pin-safe proofs across ALL required ABIs ==="
 # 3a. 6-ABI Layer 1: vk_rt + spirv_emit
 cat > "$TMP/chk_6abi.asm" <<'EOF'
-import "std/gpu/vk/rt.asm" as vkrt
-import "std/gpu/spirv_emit.asm" as spve
+import "std/gpu/vk/rt.hydro" as vkrt
+import "std/gpu/spirv_emit.hydro" as spve
 emit vkrt.text
 emit spve.text
 EOF
@@ -79,7 +79,7 @@ echo "PASS: vk_rt + spirv_emit -> 13/13 PROVEN across all 6 ABIs (0 findings)"
 
 # 3b. Win64 x64 + Win64 a64: vk_win32, d3d12_rt, d3d12_win32
 cat > "$TMP/chk_win64_vk.asm" <<'EOF'
-import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/vk/rt.hydro" as vkrt
 import "std/gpu/vk/win32.asm" as vkw
 emit vkrt.text
 emit vkw.text
@@ -90,7 +90,7 @@ EOF
 "$SAPPHIRE" check --target win64_x64,win64_a64 --contracts --pin-safe "$TMP/chk_win64_vk.asm" >/dev/null
 
 cat > "$TMP/chk_win64_d12.asm" <<'EOF'
-import "std/gpu/d3d12/rt.asm" as d12rt
+import "std/gpu/d3d12/rt.hydro" as d12rt
 import "std/gpu/d3d12/win32.asm" as d12w
 emit d12rt.text
 emit d12w.text
@@ -117,7 +117,7 @@ echo "PASS: vk_linux -> 4/4 PROVEN on sysv_x64 & aapcs64 under pin-safe (0 findi
 
 # 3d. Darwin a64 + x64: metal_rt + metal_gfx + backend_gpuapple_msl_abidarwin_x64
 cat > "$TMP/chk_metal.asm" <<'EOF'
-import "std/gpu/apple/msl.asm" as msl
+import "std/gpu/apple/msl.hydro" as msl
 import "std/gpu/apple/metal_rt.asm" as mtl
 import "std/gpu/apple/metal_gfx.asm" as mgfx
 emit msl.text
@@ -139,31 +139,31 @@ echo "PASS: metal_rt + metal_gfx (darwin_a64 & darwin_x64) + backend_gpuapple_ms
 
 # 3e. GPU gfx backends: amd/gfx, adreno/gfx, intel/gfx
 cat > "$TMP/chk_amd.asm" <<'EOF'
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/gfx.asm" as agfx
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/gfx.hydro" as agfx
 emit apm4.text
 emit agfx.text
 EOF
 "$SAPPHIRE" check --target sysv_x64 --contracts --pin-safe "$TMP/chk_amd.asm" >/dev/null
 
 cat > "$TMP/chk_adreno.asm" <<'EOF'
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/gfx.asm" as gfx
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/gfx.hydro" as gfx
 emit pm4.text
 emit gfx.text
 EOF
 "$SAPPHIRE" check --target aapcs64 --contracts --pin-safe "$TMP/chk_adreno.asm" >/dev/null
 
 cat > "$TMP/chk_intel.asm" <<'EOF'
-import "std/gpu/intel/cmd.asm" as icmd
-import "std/gpu/intel/gfx.asm" as igfx
+import "std/gpu/intel/cmd.hydro" as icmd
+import "std/gpu/intel/gfx.hydro" as igfx
 emit icmd.text
 emit igfx.text
 EOF
 "$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --pin-safe "$TMP/chk_intel.asm" >/dev/null
 cat > "$TMP/chk_intel_pin.asm" <<'EOF'
-import "std/gpu/intel/cmd.asm" as icmd
-import "std/gpu/intel/gfx.asm" as igfx
+import "std/gpu/intel/cmd.hydro" as icmd
+import "std/gpu/intel/gfx.hydro" as igfx
 pin rt @ sysv_x64:r15, aapcs64:x28
 emit icmd.text
 emit igfx.text
@@ -176,14 +176,14 @@ cat > "$TMP/rt_dual.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/vulkan.asm" as vk
-import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/vk/rt.hydro" as vkrt
 import "std/gpu/spirv_spec.asm" as spv
-import "std/gpu/spirv_emit.asm" as spve
+import "std/gpu/spirv_emit.hydro" as spve
 import "std/gpu/vk/linux.asm" as vkl
 import "std/gpu/types.asm" as gt
 import "std/gpu/intel/mi_regs.asm" as mi
-import "std/gpu/intel/cmd.asm" as icmd
-import "std/gpu/intel/gfx.asm" as igfx
+import "std/gpu/intel/cmd.hydro" as icmd
+import "std/gpu/intel/gfx.hydro" as igfx
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
@@ -588,8 +588,8 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/gpu/types.asm" as gt
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/gfx.asm" as agfx
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/gfx.hydro" as agfx
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
@@ -713,8 +713,8 @@ import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/gpu/types.asm" as gt
 import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/gfx.asm" as gfx
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/gfx.hydro" as gfx
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
@@ -965,10 +965,10 @@ cat > "$TMP/rt_adreno_fill.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as smem
-import "std/gpu/mem.asm" as gmem
+import "std/mem.hydro" as smem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
-import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/pm4.hydro" as pm4
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/drivers/gpu_ops.asm" as br
@@ -1440,11 +1440,11 @@ cat > "$TMP/rt_adreno_i2a.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as smem
-import "std/gpu/mem.asm" as gmem
+import "std/mem.hydro" as smem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
-import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/pm4.hydro" as pm4
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/drivers/gpu_ops.asm" as br

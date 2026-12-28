@@ -3,7 +3,7 @@
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/cli_parse.asm" as clip
 import "defogger/core/pe.asm" as pe

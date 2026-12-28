@@ -51,7 +51,7 @@ done
 
 cat > "$TMP/pin_check.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/gpu/backend_gpuintel_xe.asm" as gpu
 emit mem.text
 emit gpu.core
@@ -75,7 +75,7 @@ echo "=== [3] Runtime PCI ID matrix, 48-bit va_bump guard, cmd_timestamp, tail-c
 cat > "$TMP/unit_test.asm" <<'ASMEOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/gpu/types.asm" as gt
 import "std/gpu/intel/mi_regs.asm" as mi
 import "std/gpu/backend_gpuintel_xe.asm" as gpu
@@ -597,7 +597,7 @@ echo "=== [4] Full 4-Target E2E Layer-2 -> Batch Parser -> intel_eu_emu.py Execu
 cat > "$TMP/intel_e2e.asm" <<'ASMEOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/gpu/types.asm" as gt
 import "std/gpu/backend.asm" as gpu
 

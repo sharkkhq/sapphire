@@ -17,10 +17,10 @@ echo "=== Wave 3 Lane 5: Dual-Arch (aapcs64 + sysv_x64) std/image/{proc,qoi,tga}
 # ----------------------------------------------------------------------------
 echo "==> 1. Zero-byte import check (aapcs64 + sysv_x64)"
 cat > "$TMP/zero_import.asm" << 'EOF'
-import "std/image/proc.asm" as iproc
-import "std/image/qoi.asm" as qoi
-import "std/image/tga.asm" as tga
-import "std/math/math3d.asm" as m3d
+import "std/image/proc.hydro" as iproc
+import "std/image/qoi.hydro" as qoi
+import "std/image/tga.hydro" as tga
+import "std/math/math3d.hydro" as m3d
 EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/z_a64.bin"
@@ -35,12 +35,12 @@ echo "    OK: 0 bytes emitted on import for both aapcs64 and sysv_x64"
 echo "==> 2. Building shared dual-arch W^X ELF64 test binary & checking contracts"
 cat > "$TMP/dual_gfx.asm" << 'EOF'
 import "std/abi/elf64.asm" as elf
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/image/types.asm" as it
-import "std/image/proc.asm" as iproc
-import "std/image/qoi.asm" as qoi
-import "std/image/tga.asm" as tga
-import "std/math/math3d.asm" as m3d
+import "std/image/proc.hydro" as iproc
+import "std/image/qoi.hydro" as qoi
+import "std/image/tga.hydro" as tga
+import "std/math/math3d.hydro" as m3d
 
 
 // Base virtual address for static W^X ELF64 executable

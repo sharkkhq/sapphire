@@ -13,7 +13,7 @@ if_arch x86
     bits 64
 end
 
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "defogger/platform/linux/io.asm" as io
 import "defogger/trace/format.asm" as kfmt
 import "defogger/trace/writer.asm" as wr

@@ -37,7 +37,7 @@ update-bootstrap: sapphire
 
 SRC_ASM := $(shell find src tools/hydro third_party/unown -type f \( -name '*.asm' -o -name '*.inc' -o -name '*.hydro' \) | sort)
 
-sapphire: bootstrap/sapphire $(SRC_ASM) std/abi/*.asm std/exe/*.asm std/os/vm.asm std/alloc/growth.asm std/crypto/blake3.asm std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/hash/crc32c.asm std/compress/lz4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/ir3_v2.asm std/gpu/amd/rdna.asm std/gpu/amd/rdna_v2.asm std/gpu/amd/wave_add.inc std/gpu/spirv.asm std/gpu/spirv_v2.asm std/gpu/apple/msl.asm std/gpu/apple/msl_v2.asm std/gpu/cpu/a64_neon.asm std/gpu/cpu/x64_avx2.asm std/gpu/cpu/x64_sse2.asm std/gpu/dxil.asm std/gpu/intel/eu.asm std/gpu/intel/eu_v2.asm std/gpu/nvidia/regs.asm std/gpu/nvidia/sass.asm std/gpu/nvidia/sass64.asm std/gpu/spirv_spec.asm std/macho64_exe.asm
+sapphire: bootstrap/sapphire $(SRC_ASM) std/abi/*.asm std/exe/*.hydro std/os/vm.asm std/alloc/growth.hydro std/crypto/blake3.hydro std/crypto/ed25519.hydro std/crypto/fe25519.hydro std/crypto/sha512.hydro std/hash/crc32c.hydro std/compress/lz4.hydro std/gpu/shader_ir.hydro std/gpu/adreno/ir3.hydro std/gpu/adreno/ir3_v2.hydro std/gpu/amd/rdna.hydro std/gpu/amd/rdna_v2.hydro std/gpu/amd/wave_add.inc std/gpu/spirv.hydro std/gpu/spirv_v2.hydro std/gpu/apple/msl.hydro std/gpu/apple/msl_v2.hydro std/gpu/cpu/a64_neon.hydro std/gpu/cpu/x64_avx2.hydro std/gpu/cpu/x64_sse2.hydro std/gpu/dxil.hydro std/gpu/intel/eu.hydro std/gpu/intel/eu_v2.hydro std/gpu/nvidia/regs.asm std/gpu/nvidia/sass.hydro std/gpu/nvidia/sass64.hydro std/gpu/spirv_spec.asm std/macho64_exe.asm
 ifeq ($(HOST_ABI),darwin_a64)
 	@rm -rf .sapphire_stage1 .sapphire_stage2
 	@mkdir -p .sapphire_stage1 .sapphire_stage2
@@ -170,7 +170,7 @@ test-difftest: sapphire
 test-spine: sapphire bootstrap/sapphire
 	bash tests/spine/run.sh
 
-sapphire_fuzz: sapphire tools/sapphire_fuzz/*.asm std/*.asm std/math/*.asm std/scene/*.asm std/image/*.asm std/gpu/*.asm std/gpu/adreno/*.asm
+sapphire_fuzz: sapphire tools/sapphire_fuzz/*.asm $(shell find std -type f \( -name "*.asm" -o -name "*.hydro" -o -name "*.inc" \))
 	./sapphire build --fuzz-cov --target $(HOST_ABI) tools/sapphire_fuzz/main.asm -o $@
 	chmod +x $@
 
@@ -229,12 +229,10 @@ include tools/hydro/build.mk
 $(HYDRO_BIN) test-hydro advise-hydro: sapphire
 
 .PHONY: glyf
-glyf: sapphire $(HYDRO_BIN)
+glyf: sapphire
 	./sapphire build --prune --target $(HOST_ABI) $(if $(filter darwin_a64,$(HOST_ABI)),--sign-macho) tools/glyf/main.asm -o $@
 	chmod +x $@
 
-.PHONY: sync-hydro-std check-hydro-std
-sync-hydro-std: sapphire $(HYDRO_BIN)
-	python3 tools/sync_hydro_std.py --sync
-check-hydro-std:
-	python3 tools/sync_hydro_std.py --check
+.PHONY: check-hydro-sources
+check-hydro-sources:
+	python3 tools/m8_inventory.py --check

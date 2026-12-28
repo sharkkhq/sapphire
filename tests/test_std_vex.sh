@@ -10,9 +10,9 @@ ALL6_LIST="sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64"
 
 echo "=== 1. Zero-Byte Import (6 ABIs), Module Version, Hydro FFI & Layer 1 Freestanding Gate ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/vex/rast.asm" as rast
-import "std/vex/parse.asm" as parse
-import "std/vex/vex.asm" as vex
+import "std/vex/rast.hydro" as rast
+import "std/vex/parse.hydro" as parse
+import "std/vex/vex.hydro" as vex
 EOF
 
 for tgt in $ALL6_LIST; do
@@ -24,7 +24,7 @@ for tgt in $ALL6_LIST; do
 	fi
 done
 
-for mod in std/vex/scan.asm std/vex/rast.asm std/vex/parse.asm std/vex/vex.asm; do
+for mod in std/vex/scan.hydro std/vex/rast.hydro std/vex/parse.hydro std/vex/vex.hydro; do
 	if ! grep -qE '^[[:space:]]*module_version[[:space:]]+1,[[:space:]]*0,[[:space:]]*0$' "$mod"; then
 		echo "FAIL: $mod missing top-level 'module_version 1, 0, 0'"
 		exit 1
@@ -39,10 +39,10 @@ for mod in std/vex/scan.asm std/vex/rast.asm std/vex/parse.asm std/vex/vex.asm; 
 	fi
 done
 
-API_OUT=$(./sapphire inspect api std/vex/vex.asm)
+API_OUT=$(./sapphire inspect api std/vex/vex.hydro)
 for sym in pack_find validate inspect frame_at render_at render; do
 	if ! printf '%s\n' "$API_OUT" | grep -qE "contract ${sym} .*\[hydro: function ${sym}\("; then
-		echo "FAIL: std/vex/vex.asm public contract '${sym}' missing accurate '// hydro: function ${sym}(...)' annotation"
+		echo "FAIL: std/vex/vex.hydro public contract '${sym}' missing accurate '// hydro: function ${sym}(...)' annotation"
 		printf '%s\n' "$API_OUT"
 		exit 1
 	fi
@@ -50,7 +50,7 @@ done
 echo "PASS: 0-byte import on all 6 ABIs, module_version 1.0.0, Hydro FFI annotations & Layer 1 freestanding clean!"
 
 echo "=== 2. Strict Pin-Safe, No-SIMD, Contract & Formatting Proof (6 ABIs) ==="
-for mod in std/vex/scan.asm std/vex/rast.asm std/vex/parse.asm std/vex/vex.asm; do
+for mod in std/vex/scan.hydro std/vex/rast.hydro std/vex/parse.hydro std/vex/vex.hydro; do
 	CHK_OUT=$(./sapphire check \
 		--target "$ALL6" \
 		--no-simd --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt \
@@ -66,15 +66,15 @@ done
 
 echo "=== 3. Dual-Arch Runtime Verification (sysv_x64 vs aapcs64 QEMU Bit-for-Bit Parity) ==="
 cat > "$TMP/lib_vex.asm" <<'EOF'
-import "std/draw2d/blit.asm" as blit
-import "std/draw2d/color.asm" as color
-import "std/draw2d/blur.asm" as blur
-import "std/math/fixed.asm" as fixed
-import "std/enc/codec.asm" as codec
-import "std/compress/deflate.asm" as deflate
-import "std/image/png.asm" as png
-import "std/hash/crc32c.asm" as crc32c
-import "std/vex/vex.asm" as vex
+import "std/draw2d/blit.hydro" as blit
+import "std/draw2d/color.hydro" as color
+import "std/draw2d/blur.hydro" as blur
+import "std/math/fixed.hydro" as fixed
+import "std/enc/codec.hydro" as codec
+import "std/compress/deflate.hydro" as deflate
+import "std/image/png.hydro" as png
+import "std/hash/crc32c.hydro" as crc32c
+import "std/vex/vex.hydro" as vex
 
 export k_vex_validate, function
 export k_vex_inspect, function

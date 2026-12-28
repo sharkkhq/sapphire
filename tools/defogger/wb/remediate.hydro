@@ -6,14 +6,14 @@ module_version 1, 0, 0
 import "std/os/proc.asm" as osproc
 import "std/os/fs.asm" as osfs
 import "std/os/time.asm" as ostime
-import "std/ir/semir.asm" as semir
-import "defogger/wb/buf.asm" as wb
-import "defogger/wb/loader.asm" as ldr
-import "defogger/wb/decode.asm" as dec
-import "defogger/wb/analysis.asm" as anal
-import "defogger/wb/doctor.asm" as doc
-import "defogger/wb/project.asm" as proj
-import "defogger/wb/rewrite.asm" as rw
+import "std/ir/semir.hydro" as semir
+import "defogger/wb/buf.hydro" as wb
+import "defogger/wb/loader.hydro" as ldr
+import "defogger/wb/decode.hydro" as dec
+import "defogger/wb/analysis.hydro" as anal
+import "defogger/wb/doctor.hydro" as doc
+import "defogger/wb/project.hydro" as proj
+import "defogger/wb/rewrite.hydro" as rw
 
 export const REM_KIND_ELIM_STACK_RT:  u32 = 1 // Eliminate redundant stack store-then-reload (RULE_PERF_STACK_ROUNDTRIP)
 export const REM_KIND_GPU_WAITCNT:    u32 = 2 // Insert AMD RDNA2/3 s_waitcnt vmcnt(0) / lgkmcnt(0) (RULE_GPU_MISSING_WAIT)

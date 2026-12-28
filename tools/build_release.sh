@@ -62,7 +62,7 @@ test -x "$SAP" || { echo "error: $SAP not found or not executable" >&2; exit 1; 
 
 echo "--- 2. Stdlib manifest & Hydro co-location freshness gates ---"
 "$SAP" std-manifest --check
-make check-hydro-std
+python3 tools/m8_inventory.py --check
 
 mkdir -p "$OUT_DIR"
 rm -f "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/sapphire-$SAFE_VER-windows-x86_64.zip" "$OUT_DIR/SHA256SUMS"
@@ -78,8 +78,6 @@ if [[ $STUDIO == 1 || -n ${MILOTIC_DIR:-} ]]; then
 		git -C "$MILOTIC_DIR" fetch -q --depth=1 https://github.com/sharkkhq/milotic.git 754819ea2f4dbec33846118d0a76f04c181f0d25
 		git -C "$MILOTIC_DIR" checkout -q --detach FETCH_HEAD
 	fi
-	make hydro
-	make -C "$MILOTIC_DIR" SAPPHIRE="$SAP" HYDRO="$ROOT/hydro" hydro host/sys_fonts.asm
 	debugger=(-DDEFOGGER_STUDIO -I "$MILOTIC_DIR")
 	if [[ -f $MILOTIC_DIR/font_glyf.asm ]]; then debugger+=(-DMILOTIC_BUNDLED_GLYF); fi
 	debugger+=(tools/defogger/main.asm)

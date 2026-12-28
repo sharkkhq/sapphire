@@ -33,7 +33,7 @@ echo "=== Stage 2: Dual-Arch Contract Verification (sysv_x64, aapcs64) ==="
 cat > "$TMP/check_lwin.asm" <<'EOF'
 org 0x400000
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11c
@@ -68,7 +68,7 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/wayland.asm" as wl
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11c

@@ -12,10 +12,10 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Multi-Target Contract Verification for std/gpu/{shader_ir,amd/rdna,adreno/ir3,spirv}.asm ==="
 cat > "$TMP/chk_gpu.asm" <<'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/amd/rdna.asm" as rdna
-import "std/gpu/adreno/ir3.asm" as ir3
-import "std/gpu/spirv.asm" as spv
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/amd/rdna.hydro" as rdna
+import "std/gpu/adreno/ir3.hydro" as ir3
+import "std/gpu/spirv.hydro" as spv
 org 0x400000
 emit shir.text
 emit rdna.text
@@ -731,12 +731,12 @@ if grep -nE '^[[:space:]]*(if_arch|elseif_arch)\b' "$ROOT/std/gpu/shader_ir.hydr
     echo "FAIL: found forbidden if_arch/elseif_arch escape in std/gpu/shader_ir.hydro"
     exit 1
 fi
-"$KY" check --target sysv_x64,aapcs64,darwin_a64 --fmt --contracts "$ROOT/std/gpu/shader_ir.asm"
+"$KY" check --target sysv_x64,aapcs64,darwin_a64 --fmt --contracts "$ROOT/std/gpu/shader_ir.hydro"
 
 cat > "$TMP/test_shir_init.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 pin rt @ sysv_x64:r15, aapcs64:x28
 

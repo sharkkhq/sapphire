@@ -1,7 +1,7 @@
 // tools/defogger/commands/analysis.asm — Offline image open + static analysis CLI commands
 // Regions: rodata, text
 
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/cli_parse.asm" as clip
 import "defogger/core/pe.asm" as pe

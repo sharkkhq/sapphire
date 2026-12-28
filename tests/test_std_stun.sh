@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_std_stun.sh — Dual-Arch Verification Suite for std/net/stun
 # Verifies:
-#   1. Co-located .hydro/.asm reproducibility, 0-byte import across all 6 ABIs,
+#   1. Reproducible assembly export, 0-byte import across all 6 ABIs,
 #      Layer-1 freestanding boundary, and strict pin-safe/no-SIMD/contract/lint/
 #      format proofs.
 #   2. Hydro FFI surface of every exported symbol.
@@ -24,7 +24,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_stun.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 SRC_H="std/net/stun.hydro"
-SRC_A="std/net/stun.asm"
+SRC_A="std/net/stun.hydro"
 FIXTURES="tests/fixtures/net/stun"
 
 echo "=== 1. Reproducibility, 0-Byte Import, Freestanding & 6-ABI Proofs ==="
@@ -38,8 +38,8 @@ if ! grep -qE '^[[:space:]]*module_version[[:space:]]+1,[[:space:]]*0,[[:space:]
 	echo "FAIL: $SRC_A missing module_version 1, 0, 0"
 	exit 1
 fi
-if ! grep -q '// hydro: function decode(data: \*const u8, length: usize, out: \*Message): isize' "$SRC_A"; then
-	echo "FAIL: $SRC_A missing accurate Hydro FFI annotation for decode"
+if ! grep -q 'export function decode(data: \*const u8, length: usize, out: \*Message): isize' "$SRC_A"; then
+	echo "FAIL: $SRC_A missing accurate exported signature for decode"
 	exit 1
 fi
 
@@ -51,7 +51,7 @@ echo "PASS: reproducible, freestanding, all contracts proven, 0 findings across 
 
 echo "=== 2. Hydro FFI Surface Check ==="
 cat > "$TMP/ffi.hydro" <<'HYDRO'
-import "std/net/stun.asm" as stun
+import "std/net/stun.hydro" as stun
 
 region text
 
@@ -145,7 +145,7 @@ PY
 "$HYDRO" compile --reproducible "$TMP/stun_vectors.hydro" -o "$TMP/stun_vectors.asm"
 
 cat > "$TMP/driver.hydro" <<'HYDRO'
-import "std/net/stun.asm" as stun
+import "std/net/stun.hydro" as stun
 import "stun_vectors.asm" as vec
 
 region text
@@ -1317,8 +1317,8 @@ gen_driver() {
 	cat > "$out_path" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/net/stun.asm" as stun
-import "std/hash/crc32.asm" as crc32
+import "std/net/stun.hydro" as stun
+import "std/hash/crc32.hydro" as crc32
 import "$drv_path" as driver
 import "$TMP/stun_vectors.asm" as vec
 

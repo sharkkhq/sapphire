@@ -21,7 +21,7 @@ else
 fi
 
 echo "=== 1. Contract Proofs & 3-ABI Portable Builds (sysv_x64, aapcs64, darwin_a64) ==="
-"$SAP" check --target aapcs64,sysv_x64 --check-unemitted --std-pin --pin-safe "$ROOT/tools/defogger/wb/session.asm" >/dev/null
+"$SAP" check --target aapcs64,sysv_x64 --check-unemitted --std-pin --pin-safe "$ROOT/tools/defogger/wb/session.hydro" >/dev/null
 "$SAP" build --target sysv_x64   "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb_x64"
 "$SAP" build --target aapcs64    "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb_a64"
 "$SAP" build --target darwin_a64 "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb_darwin"

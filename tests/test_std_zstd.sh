@@ -11,7 +11,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/zstd.asm" as zstd
+import "std/compress/zstd.hydro" as zstd
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -23,19 +23,19 @@ for target in aapcs64 sysv_x64; do
     fi
 done
 
-if grep -qE '^\s*import\b' "$ROOT/std/compress/zstd.asm"; then
-    echo "FAIL: std/compress/zstd.asm must have 0 imports (Layer 1 freestanding)"
+if grep -qE '^\s*import\b' "$ROOT/std/compress/zstd.hydro"; then
+    echo "FAIL: std/compress/zstd.hydro must have 0 imports (Layer 1 freestanding)"
     exit 1
 fi
-if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/compress/zstd.asm"; then
-    echo "FAIL: std/compress/zstd.asm must have 0 syscall instructions"
+if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/compress/zstd.hydro"; then
+    echo "FAIL: std/compress/zstd.hydro must have 0 syscall instructions"
     exit 1
 fi
-echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; std/compress/zstd.asm is Layer 1 freestanding."
+echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; std/compress/zstd.hydro is Layer 1 freestanding."
 
 echo "=== 2. Multi-Target Contract Verification ==="
 cat > "$TMP/check_zstd.asm" <<'EOF'
-import "std/compress/zstd.asm" as zstd
+import "std/compress/zstd.hydro" as zstd
 org 0x400000
 emit zstd.text
 EOF
@@ -63,7 +63,7 @@ echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Zstd Codec CLI Harness ==="
 cat > "$TMP/zstd_cli.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/compress/zstd.asm" as zstd
+import "std/compress/zstd.hydro" as zstd
 
 org 0x400000
 
@@ -342,7 +342,7 @@ print("PASS: All 5 tricky RFC 8878 edge fixtures decoded bit-exactly.")
 
 # ---- 2. Real libzstd -> Sapphire decompress across levels 1, 3, 9, 15, 19 ----
 rng = random.Random(42)
-src_code = open(os.path.join(root, "std/compress/zstd.asm"), "rb").read()
+src_code = open(os.path.join(root, "std/compress/zstd.hydro"), "rb").read()
 corpora = [
     ("empty", b""),
     ("1byte", b"Z"),

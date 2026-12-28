@@ -20,35 +20,35 @@ cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
 echo "=== 1. Zero-Byte Import, Layers, Co-Location & Reproducible Hydro Compile ==="
-sapphire_zero_import "$SAPPHIRE" "std/crypto/noise_ikpsk2.asm" "$TMP"
+sapphire_zero_import "$SAPPHIRE" "std/crypto/noise_ikpsk2.hydro" "$TMP"
 echo "PASS: import-only emits 0 bytes on all 6 ABIs"
 
-if sed 's://.*::' std/crypto/noise_ikpsk2.asm | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b|sys_trap'; then
-    echo "FAIL: std/crypto/noise_ikpsk2.asm contains OS dependency or syscall/svc"
+if sed 's://.*::' std/crypto/noise_ikpsk2.hydro | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b|sys_trap'; then
+    echo "FAIL: std/crypto/noise_ikpsk2.hydro contains OS dependency or syscall/svc"
     exit 1
 fi
 if sed 's://.*::' std/crypto/noise_ikpsk2.hydro | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b|sys_trap'; then
     echo "FAIL: std/crypto/noise_ikpsk2.hydro contains OS dependency or syscall/svc"
     exit 1
 fi
-if grep -q '^region rodata' std/crypto/noise_ikpsk2.asm; then
-    echo "FAIL: std/crypto/noise_ikpsk2.asm unexpectedly contains rodata"
+if grep -q '^region rodata' std/crypto/noise_ikpsk2.hydro; then
+    echo "FAIL: std/crypto/noise_ikpsk2.hydro unexpectedly contains rodata"
     exit 1
 fi
-if [ ! -f std/crypto/noise_ikpsk2.hydro ] || [ ! -f std/crypto/noise_ikpsk2.asm ]; then
+if [ ! -f std/crypto/noise_ikpsk2.hydro ] || [ ! -f std/crypto/noise_ikpsk2.hydro ]; then
     echo "FAIL: missing co-located std/crypto/noise_ikpsk2.{hydro,asm}"
     exit 1
 fi
 "$HYDRO" check std/crypto/noise_ikpsk2.hydro >/dev/null
 "$HYDRO" compile --reproducible std/crypto/noise_ikpsk2.hydro -o "$TMP/noise_ikpsk2.asm"
-if ! cmp -s "$TMP/noise_ikpsk2.asm" std/crypto/noise_ikpsk2.asm; then
-    echo "FAIL: checked-in std/crypto/noise_ikpsk2.asm is stale vs ./hydro compile --reproducible"
+if ! cmp -s "$TMP/noise_ikpsk2.asm" std/crypto/noise_ikpsk2.hydro; then
+    echo "FAIL: checked-in std/crypto/noise_ikpsk2.hydro is stale vs ./hydro compile --reproducible"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding, zero rodata, reproducible hydro pair"
 
 echo "=== 2. Pin-Safe Contracts, Formatting & Unemitted Checks (sysv_x64 + aapcs64) ==="
-OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/crypto/noise_ikpsk2.asm 2>&1)
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/crypto/noise_ikpsk2.hydro 2>&1)
 echo "$OUT"
 if echo "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)|[1-9][0-9]* findings'; then
     echo "FAIL: noise_ikpsk2.asm strict check reported findings"
@@ -124,7 +124,7 @@ echo "PASS: fixture record table generated"
 echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/harness.hydro" <<'HYDRO'
 // Runtime harness for WireGuard Noise IKpsk2 BLAKE2s module, driven by independent fixtures.
-import "std/crypto/noise_ikpsk2.asm" as noise
+import "std/crypto/noise_ikpsk2.hydro" as noise
 
 const REC_SIZE: usize = 672
 
@@ -730,11 +730,11 @@ HYDRO
 cat > "$TMP/driver.asm" <<'ASM'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/blake2s.asm" as blake2s
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/noise_ikpsk2.asm" as noise_ikpsk2
+import "std/crypto/blake2s.hydro" as blake2s
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/noise_ikpsk2.hydro" as noise_ikpsk2
 import "harness.asm" as harness
 
 org 0x400000

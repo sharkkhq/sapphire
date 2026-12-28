@@ -1,5 +1,5 @@
-// examples/gpu/m4_unified_backend.asm — Zero-C Apple M4 Proof of Unified `std/gpu/backend.asm` + `std/gpu/mem.asm`!
-// Imports ONLY portable `std/gpu/types.asm`, `std/gpu/mem.asm`, and `std/gpu/backend.asm` (auto-selected via
+// examples/gpu/m4_unified_backend.asm — Zero-C Apple M4 Proof of Unified `std/gpu/backend.asm` + `std/gpu/mem.hydro`!
+// Imports ONLY portable `std/gpu/types.asm`, `std/gpu/mem.hydro`, and `std/gpu/backend.asm` (auto-selected via
 // `--target darwin_a64 --gpu apple_msl` to `std/gpu/backend_gpuapple_msl_abidarwin_a64.asm`)!
 // Exercises the complete unified GPU compute stack live on Apple M4:
 //   - gpu.dev_open_procs -> gpu.slab_alloc (256 KiB) -> gmem.arena_init + 4 sub-allocated GpuBuffers
@@ -11,7 +11,7 @@ org 0x100000000
 import "std/macho64_exe.asm" as mo_exe
 import "std/os/darwin.asm" as dos
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/backend.asm" as gbe
 
 // Portable Shader IR kernel: dst[gid] = src[gid] * 3 + bias
@@ -44,7 +44,7 @@ _start:
         bl gbe.dev_open_procs
         cbnz x0, .fail
 
-        // 2. Allocate ONE 256 KiB unified slab & sub-allocate 4 buffers via std/gpu/mem.asm GpuArena
+        // 2. Allocate ONE 256 KiB unified slab & sub-allocate 4 buffers via std/gpu/mem.hydro GpuArena
         add x0, sp, frame.dev
         movz x1, 0x0004, lsl 16         // 256 KiB
         mov w2, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF

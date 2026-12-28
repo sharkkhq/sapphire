@@ -11,10 +11,10 @@ TMP="$(mktemp -d /tmp/opencode/test_legacy_hashes_b.XXXXXX 2>/dev/null || mktemp
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/legacy/ripemd.asm
-	std/crypto/legacy/tiger.asm
-	std/crypto/legacy/haval.asm
-	std/crypto/legacy/gost94.asm
+	std/crypto/legacy/ripemd.hydro
+	std/crypto/legacy/tiger.hydro
+	std/crypto/legacy/haval.hydro
+	std/crypto/legacy/gost94.hydro
 )
 
 echo "=== 1. Warning Header, Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
@@ -38,10 +38,10 @@ for m in "${MODULES[@]}"; do
 done
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/legacy/ripemd.asm" as ripemd
-import "std/crypto/legacy/tiger.asm" as tiger
-import "std/crypto/legacy/haval.asm" as haval
-import "std/crypto/legacy/gost94.asm" as gost94
+import "std/crypto/legacy/ripemd.hydro" as ripemd
+import "std/crypto/legacy/tiger.hydro" as tiger
+import "std/crypto/legacy/haval.hydro" as haval
+import "std/crypto/legacy/gost94.hydro" as gost94
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -69,10 +69,10 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 4 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/crypto/legacy/ripemd.asm" as ripemd
-import "std/crypto/legacy/tiger.asm" as tiger
-import "std/crypto/legacy/haval.asm" as haval
-import "std/crypto/legacy/gost94.asm" as gost94
+import "std/crypto/legacy/ripemd.hydro" as ripemd
+import "std/crypto/legacy/tiger.hydro" as tiger
+import "std/crypto/legacy/haval.hydro" as haval
+import "std/crypto/legacy/gost94.hydro" as gost94
 
 org 0x400000
 
@@ -96,10 +96,10 @@ echo "PASS: 59/59 contracts PROVEN (236/236 across 4 targets) with 0 findings!"
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 4 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/legacy/ripemd.asm" as ripemd
-import "std/crypto/legacy/tiger.asm" as tiger
-import "std/crypto/legacy/haval.asm" as haval
-import "std/crypto/legacy/gost94.asm" as gost94
+import "std/crypto/legacy/ripemd.hydro" as ripemd
+import "std/crypto/legacy/tiger.hydro" as tiger
+import "std/crypto/legacy/haval.hydro" as haval
+import "std/crypto/legacy/gost94.hydro" as gost94
 
 region text
 export function check_ripemd_ffi(
@@ -310,10 +310,10 @@ echo "=== 6. Building & Running Dual-Arch Runtime Harness (x86_64 native + aarch
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/crypto/legacy/ripemd.asm" as ripemd
-import "std/crypto/legacy/tiger.asm" as tiger
-import "std/crypto/legacy/haval.asm" as haval
-import "std/crypto/legacy/gost94.asm" as gost94
+import "std/crypto/legacy/ripemd.hydro" as ripemd
+import "std/crypto/legacy/tiger.hydro" as tiger
+import "std/crypto/legacy/haval.hydro" as haval
+import "std/crypto/legacy/gost94.hydro" as gost94
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

@@ -3,12 +3,12 @@
 
 module_version 1, 0, 0
 
-import "std/compress/lz4.asm" as lz4
-import "std/ir/semir.asm" as semir
-import "defogger/wb/buf.asm" as wb
-import "defogger/wb/loader.asm" as ldr
-import "defogger/wb/analysis.asm" as anal
-import "defogger/wb/project.asm" as proj
+import "std/compress/lz4.hydro" as lz4
+import "std/ir/semir.hydro" as semir
+import "defogger/wb/buf.hydro" as wb
+import "defogger/wb/loader.hydro" as ldr
+import "defogger/wb/analysis.hydro" as anal
+import "defogger/wb/project.hydro" as proj
 
 // Dynamic edge kinds
 export const XREF_BRANCH_OBS: u32 = 2

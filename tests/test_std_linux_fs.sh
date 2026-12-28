@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Import-Only 0-Byte Guarantee (aapcs64 & sysv_x64 + std/os/fs.asm across all OS ABIs) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/os/linux_fs.asm" as lfs
-import "std/cli.asm" as cli
+import "std/cli.hydro" as cli
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -44,7 +44,7 @@ cat > "$TMP/test_linux_fs_cli.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux_fs.asm" as lfs
-import "std/cli.asm" as cli
+import "std/cli.hydro" as cli
 
 org 0x400000
 
@@ -728,7 +728,7 @@ _start:
                 invoke fail_code
             end
 
-            // 16. std/cli.asm tests: has_flag
+            // 16. std/cli.hydro tests: has_flag
             // argv = ["prog", "-v", "--out-dir=nope", "--out", "a.bin", "--mode=fast", "--", "--after", "--k=v"]
             a0 = 9
             addr.near @a1, test_argv

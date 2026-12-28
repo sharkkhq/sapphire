@@ -152,8 +152,9 @@ elif cmd == "verify-manifest":
         assert layers[f'std/{name}.asm'] == ('L0', 'data'), name
     for name in ('atomic', 'arch/cpu', 'ffi'):
         assert layers[f'std/{name}.asm'] == ('L0', 'silicon'), name
-    assert layers['std/mem.asm'] == ('L1', 'code')
-    for name in ('static', 'ergo_setup', 'core'):
+    assert layers['std/mem.hydro'] == ('L1', 'code')
+    assert layers["std/bifrost/ergo_setup.hydro"] == ("L2", "code")
+    for name in ('static', 'core'):
         assert layers[f'std/bifrost/{name}.asm'] == ('L2', 'code'), name
     print('  PASS: manifest layers and module kinds')
 
@@ -161,7 +162,7 @@ elif cmd == "verify-manifest":
     merkle_input = bytearray()
     for m in mods:
         p = m["path"]
-        assert p.startswith("std/") and p.endswith(".asm"), f"bad logical path {p}"
+        assert p.startswith("std/") and p.endswith((".asm", ".hydro")), f"bad logical path {p}"
         fs = std_dir / p[4:]
         h = blake3_hash(fs.read_bytes())
         assert h.hex() == m["blake3"], f"blake3 mismatch for {p}"
@@ -295,7 +296,7 @@ import "mod_v153.asm" as m153 require ^1.2
 import "mod_v153.asm" as m153_again require ^1.2.0
 import "mod_v025.asm" as m025 require ^0.2.0
 import "mod_v003.asm" as m003 require ^0.0.3
-import "std/mem.asm" as mem require ^1.0
+import "std/mem.hydro" as mem require ^1.0
 assert m120.VAL == 120
 assert m153.VAL == 153
 assert m025.VAL == 25
@@ -427,7 +428,7 @@ cat > "$TMP/hmain_ok.hydro" <<'HYDRO'
 module_version 1, 0, 0
 import "hlib_120.hydro" as h120 require ^1.2;
 import "hlib_153.hydro" as h153 require ^1.2.0
-import "std/mem.asm" as mem require ^1.0
+import "std/mem.hydro" as mem require ^1.0
 
 emit h120.text
 emit h153.text
@@ -443,8 +444,8 @@ HYDRO
 "$HYDRO" compile -S "$ROOT/std" -I "$TMP" "$TMP/hmain_ok.hydro" -o "$TMP/hmain_ok.asm"
 grep -q '^module_version 1, 2, 0$' "$TMP/hlib_120.asm"
 grep -q '^module_version 1, 0, 0$' "$TMP/hmain_ok.asm"
-grep -q 'import "hlib_120.asm" as h120 require \^1\.2\.0' "$TMP/hmain_ok.asm"
-grep -q 'import "std/mem.asm" as mem require \^1\.0\.0' "$TMP/hmain_ok.asm"
+grep -q 'import "hlib_120.hydro" as h120 require \^1\.2\.0' "$TMP/hmain_ok.asm"
+grep -q 'import "std/mem.hydro" as mem require \^1\.0\.0' "$TMP/hmain_ok.asm"
 "$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts -S "$ROOT/std" -I "$TMP" "$TMP/hmain_ok.asm" >/dev/null
 echo "  PASS: hydro module_version emission & valid ^1.2 imports (both .hydro and .asm) pass + sapphire contracts proven"
 
@@ -561,13 +562,13 @@ expect_graph_error() {
     echo "  PASS: --check and --write rejected $1"
 }
 
-printf '\nimport "std/mem.asm" as mem\n' >> "$TSTD/types.asm"
-expect_graph_error 'std/types.asm (L0) -> std/mem.asm (L1)'
+printf '\nimport "std/mem.hydro" as mem\n' >> "$TSTD/types.asm"
+expect_graph_error 'std/types.asm (L0) -> std/mem.hydro (L1)'
 cp "$ROOT/std/types.asm" "$TSTD/types.asm"
 
-printf '\n\tinclude once "./os/io.asm" // ignored suffix\n' >> "$TSTD/mem.asm"
-expect_graph_error 'std/mem.asm (L1) -> std/os/io.asm (L2)'
-cp "$ROOT/std/mem.asm" "$TSTD/mem.asm"
+printf '\n\tinclude once "./os/io.asm" // ignored suffix\n' >> "$TSTD/mem.hydro"
+expect_graph_error 'std/mem.hydro (L1) -> std/os/io.asm (L2)'
+cp "$ROOT/std/mem.hydro" "$TSTD/mem.hydro"
 
 cat > "$TSTD/cycle_a.asm" <<'ASM'
 module_version 1, 0, 0
@@ -588,19 +589,19 @@ expect_graph_error 'import cycle: std/cycle_a.asm -> std/cycle_b.asm -> std/cycl
 rm "$TSTD/cycle_a.asm" "$TSTD/cycle_b.asm"
 
 # Mutate a std/ file -> --check MUST fail naming the module
-printf '\n// tamper\n' >> "$TSTD/mem.asm"
+printf '\n// tamper\n' >> "$TSTD/mem.hydro"
 if OUT="$("$SAPPHIRE" std-manifest --check -S "$TSTD" 2>&1)"; then
-    echo "  FAIL: std-manifest --check passed after mutating std/mem.asm!"
+    echo "  FAIL: std-manifest --check passed after mutating std/mem.hydro!"
     exit 1
 fi
-echo "$OUT" | grep -q "modified std/mem.asm" || {
-    echo "  FAIL: expected modified std/mem.asm diagnostic, got: $OUT"
+echo "$OUT" | grep -q "modified std/mem.hydro" || {
+    echo "  FAIL: expected modified std/mem.hydro diagnostic, got: $OUT"
     exit 1
 }
 echo "  PASS: std-manifest --check caught mutated file ($OUT)"
 
 # Restore mem.asm and test added module detection
-cp "$ROOT/std/mem.asm" "$TSTD/mem.asm"
+cp "$ROOT/std/mem.hydro" "$TSTD/mem.hydro"
 cat > "$TSTD/zzz_extra.asm" <<'ASM'
 module_version 1, 0, 0
 ASM
@@ -630,17 +631,17 @@ echo "  PASS: std-manifest rejected unversioned module ($OUT)"
 rm -f "$TSTD/zzz_extra.asm"
 
 # Test removed module detection
-mv "$TSTD/mem.asm" "$TMP/mem_saved.asm"
+mv "$TSTD/mem.hydro" "$TMP/mem_saved.asm"
 if OUT="$("$SAPPHIRE" std-manifest --check -S "$TSTD" 2>&1)"; then
-    echo "  FAIL: std-manifest --check passed after removing std/mem.asm!"
+    echo "  FAIL: std-manifest --check passed after removing std/mem.hydro!"
     exit 1
 fi
-echo "$OUT" | grep -q "removed std/mem.asm" || {
-    echo "  FAIL: expected removed std/mem.asm diagnostic, got: $OUT"
+echo "$OUT" | grep -q "removed std/mem.hydro" || {
+    echo "  FAIL: expected removed std/mem.hydro diagnostic, got: $OUT"
     exit 1
 }
 echo "  PASS: std-manifest --check caught removed module ($OUT)"
-mv "$TMP/mem_saved.asm" "$TSTD/mem.asm"
+mv "$TMP/mem_saved.asm" "$TSTD/mem.hydro"
 
 # Test corrupted manifest.kidx detection
 printf 'XXXX' >> "$TSTD/manifest.kidx"

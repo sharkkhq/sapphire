@@ -14,16 +14,16 @@ org 0
 import "std/abi/pe64.asm" as pe
 import "std/pe64_exe.asm" as peexe
 import "std/abi/win32.asm" as w32
-import "std/cli.asm" as cli
+import "std/cli.hydro" as cli
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
 import "std/abi/vulkan.asm" as vk
-import "std/gpu/spirv_emit.asm" as spve
-import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/spirv_emit.hydro" as spve
+import "std/gpu/vk/rt.hydro" as vkrt
 import "std/gpu/vk/win32.asm" as vkw
-import "std/math/math3d.asm" as m3d
-import "std/scene/mesh.asm" as mesh
-import "std/image/ppm.asm" as ppm
+import "std/math/math3d.hydro" as m3d
+import "std/scene/mesh.hydro" as mesh
+import "std/image/ppm.hydro" as ppm
 
 WIN_W     = 1280
 WIN_H     = 720
@@ -258,7 +258,7 @@ main_entry:
         ldr x0, [x19, DemoApp.rb_buf]
         bl draw_torus
 
-        // Readback -> PPM P6 via composable std/image/ppm.asm + std/os/win32_io.asm
+        // Readback -> PPM P6 via composable std/image/ppm.hydro + std/os/win32_io.asm
         movi x0, RGB_BYTES
         bl wio.vmem_alloc
         mov x22, x0                 // rgb_buf

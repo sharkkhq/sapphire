@@ -6,7 +6,7 @@
 //   - Indexed DMA 3D draw (`CP_DRAW_INDX_OFFSET` with 8 vertices, 12 triangles = 36 u32 indices)
 //   - Hardware Z32_FLOAT depth buffer (`FUNC_LESS`, front faces submitted BEFORE back faces so hardware Z-test
 //     must genuinely occlude all 3 back faces)
-//   - Zero raw WDDM ioctls or hand-encoded ir3 opcodes; built cleanly on `std/gpu/` + `std/gpu/adreno/gfx.asm`
+//   - Zero raw WDDM ioctls or hand-encoded ir3 opcodes; built cleanly on `std/gpu/` + `std/gpu/adreno/gfx.hydro`
 //
 // Usage:
 //   ./adreno_hw_3d_cube        # prints hardware 3D stats & sample pixels to stdout
@@ -14,16 +14,16 @@
 
 import "std/abi/linux.asm" as sys
 import "std/abi/elf64.asm" as elf
-import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
-import "std/gpu/adreno/gfx.asm" as gfx
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
+import "std/gpu/adreno/gfx.hydro" as gfx
 import "std/gpu/dxg/rt.asm" as dxgrt
 import "std/gpu/backend/adreno_dxg.asm" as gpu
 
@@ -50,7 +50,7 @@ shader vertex cube_vs
     uniform m32 @ 14
     uniform m33 @ 15
 
-    // Register convention matching std/gpu/adreno/gfx.asm:
+    // Register convention matching std/gpu/adreno/gfx.hydro:
     //   in_pos.{x,y,z,w} = r0.xyzw, in_col.{x,y,z,w} = r1.xyzw (v0..v3)
     //   out_pos (v4..v7 = r2.xyzw -> VPC loc 4..7), out_col (v8..v11 = r3.xyzw -> VPC loc 0..3)
     let px @ v0, py @ v1, pz @ v2, pw @ v3

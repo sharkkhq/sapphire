@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regression & structural verification test for Issue #130:
-# std/gpu/spirv.asm uniform backing:
+# std/gpu/spirv.hydro uniform backing:
 #   - 1 <= uses_unif <= 16:  PushConstant u32[16] (64 bytes, ArrayStride 4)
 #   - 17 <= uses_unif <= 32: PushConstant u32[32] (128 bytes, ArrayStride 4, Vulkan 1.0-1.3 minimum)
 #   - 33 <= uses_unif <= 64: DescriptorSet 0 Binding 8 Uniform Block uvec4[16] (256B std140 UBO, ArrayStride 16)
@@ -20,30 +20,30 @@ mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/sapphire_spirv_unif.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== Issue #130: std/gpu/spirv.asm PushConstant 128B Cap & std140 UBO Fallback ==="
+echo "=== Issue #130: std/gpu/spirv.hydro PushConstant 128B Cap & std140 UBO Fallback ==="
 
 # 1. Direct check (--contracts --lint --fmt --pin-safe) + 0-bytes-on-import + 18/18 PROVEN under pin rt
-"$KY" check --target sysv_x64,aapcs64,darwin_a64 --contracts --lint --fmt --pin-safe std/gpu/spirv.asm > "$TMP/direct_check.txt"
+"$KY" check --target sysv_x64,aapcs64,darwin_a64 --contracts --lint --fmt --pin-safe std/gpu/spirv.hydro > "$TMP/direct_check.txt"
 if [ "$(grep -c '0 violated, 0 unproven, 0 findings' "$TMP/direct_check.txt")" -ne 3 ]; then
-    echo "FAIL: direct check on std/gpu/spirv.asm did not report 0 findings on all 3 targets" >&2
+    echo "FAIL: direct check on std/gpu/spirv.hydro did not report 0 findings on all 3 targets" >&2
     cat "$TMP/direct_check.txt" >&2
     exit 1
 fi
 echo "  PASS: direct check (sysv_x64, aapcs64, darwin_a64) -> 0 violated, 0 unproven, 0 findings"
 
 cat > "$TMP/zero_import.asm" << 'EOF'
-import "std/gpu/spirv.asm" as gspv
+import "std/gpu/spirv.hydro" as gspv
 EOF
 "$KY" build --target sysv_x64 "$TMP/zero_import.asm" -o "$TMP/zero_x64.bin"
 "$KY" build --target aapcs64  "$TMP/zero_import.asm" -o "$TMP/zero_a64.bin"
 if [ "$(wc -c < "$TMP/zero_x64.bin")" -ne 0 ] || [ "$(wc -c < "$TMP/zero_a64.bin")" -ne 0 ]; then
-    echo "FAIL: std/gpu/spirv.asm emitted nonzero bytes on import" >&2
+    echo "FAIL: std/gpu/spirv.hydro emitted nonzero bytes on import" >&2
     exit 1
 fi
 echo "  PASS: 0 bytes emitted on import (sysv_x64 & aapcs64)"
 
 cat > "$TMP/pin_check.asm" << 'EOF'
-import "std/gpu/spirv.asm" as gspv
+import "std/gpu/spirv.hydro" as gspv
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 org 0x400000
 emit gspv.text
@@ -58,7 +58,7 @@ echo "  PASS: 18/18 contracts PROVEN under pin rt (sysv_x64, aapcs64, darwin_a64
 
 # 2. Portable wrapper exporting spirv.lower & spirv.lower_ext
 cat > "$TMP/wrap.asm" << 'EOF'
-import "std/gpu/spirv.asm" as gspv
+import "std/gpu/spirv.hydro" as gspv
 export k_spirv_lower
 export k_spirv_lower_ext
 
@@ -96,7 +96,7 @@ typedef struct {
 extern uint64_t k_spirv_lower(const ShaderIr*, uint32_t*, uint64_t, ShaderArtifact*);
 extern uint64_t k_spirv_lower_ext(const ShaderIr*, uint32_t*, uint64_t, ShaderArtifact*, void*, uint64_t);
 
-/* SPIR-V opcodes, storage classes, decorations, and fixed IDs from std/gpu/spirv.asm */
+/* SPIR-V opcodes, storage classes, decorations, and fixed IDs from std/gpu/spirv.hydro */
 enum {
     OP_TYPE_VECTOR      = 23,
     OP_TYPE_ARRAY       = 28,

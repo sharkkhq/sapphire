@@ -14,16 +14,15 @@ trap 'rm -rf "$TMP"' EXIT
 export PYTHONDONTWRITEBYTECODE=1
 
 echo "=== 1. Zero-Byte Import (all 6 ABIs) ==="
-sapphire_zero_import "$SAP" std/font/sfnt.asm "$TMP" || exit 1
+sapphire_zero_import "$SAP" std/font/sfnt.hydro "$TMP" || exit 1
 echo "  PASS: 0 bytes emitted on import across $SIX_ABI_LIST"
 
 echo "=== 2. 6-ABI Standalone Proofs (--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt) ==="
-sapphire_six_abi_check "$SAP" std/font/sfnt.asm --lint || exit 1
+sapphire_six_abi_check "$SAP" std/font/sfnt.hydro --lint || exit 1
 
 echo "=== 3. Hydro Reproducible Parity & Freshness ==="
-sapphire_hydro_parity "$HYDRO" "$SAP" std/font/sfnt.hydro std/font/sfnt.asm "$TMP" || exit 1
-python3 tools/sync_hydro_std.py --check
-echo "  PASS: Hydro source and compiled .asm are fresh and reproducible"
+sapphire_hydro_parity "$HYDRO" "$SAP" std/font/sfnt.hydro std/font/sfnt.hydro "$TMP" || exit 1
+echo "  PASS: Hydro assembly export is reproducible"
 
 echo "=== 4. Generate Synthetic SFNT/TTC Fixtures ==="
 python3 - "$TMP" <<'PYEOF'
@@ -103,7 +102,7 @@ PYEOF
 
 echo "=== 5. Build Runtime Harness (sysv_x64 + aapcs64) ==="
 cat > "$TMP/driver.hydro" <<'EOF'
-import "std/font/sfnt.asm" as sfnt
+import "std/font/sfnt.hydro" as sfnt
 
 export struct Fixtures
 	ttf: *const u8
@@ -291,8 +290,8 @@ EOF
 
 cat > "$TMP/main.asm" <<'EOF'
 import "std/host_exe.asm" as host
-import "std/mem.asm" as mem
-import "std/font/sfnt.asm" as sfnt
+import "std/mem.hydro" as mem
+import "std/font/sfnt.hydro" as sfnt
 import "./driver.asm" as drv
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE
@@ -351,7 +350,7 @@ done
 if [ -n "$HOST_FONT" ]; then
 	cp "$HOST_FONT" "$TMP/host_font.ttf"
 	cat > "$TMP/host_driver.hydro" <<'EOF'
-import "std/font/sfnt.asm" as sfnt
+import "std/font/sfnt.hydro" as sfnt
 
 region text
 	export function run(src: *const u8, src_len: usize): u64
@@ -374,8 +373,8 @@ EOF
 	"$HYDRO" compile --reproducible "$TMP/host_driver.hydro" -o "$TMP/host_driver.asm"
 	cat > "$TMP/host_main.asm" <<'EOF'
 import "std/host_exe.asm" as host
-import "std/mem.asm" as mem
-import "std/font/sfnt.asm" as sfnt
+import "std/mem.hydro" as mem
+import "std/font/sfnt.hydro" as sfnt
 import "./host_driver.asm" as drv
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE
@@ -427,7 +426,7 @@ done
 if [ -n "$HOST_TTC" ]; then
 	cp "$HOST_TTC" "$TMP/host_font.ttc"
 	cat > "$TMP/ttc_driver.hydro" <<'TTCDRV'
-import "std/font/sfnt.asm" as sfnt
+import "std/font/sfnt.hydro" as sfnt
 
 region text
 	export function run(src: *const u8, src_len: usize): u64
@@ -457,8 +456,8 @@ TTCDRV
 	"$HYDRO" compile --reproducible "$TMP/ttc_driver.hydro" -o "$TMP/ttc_driver.asm"
 	cat > "$TMP/ttc_main.asm" <<'TTCMAIN'
 import "std/host_exe.asm" as host
-import "std/mem.asm" as mem
-import "std/font/sfnt.asm" as sfnt
+import "std/mem.hydro" as mem
+import "std/font/sfnt.hydro" as sfnt
 import "./ttc_driver.asm" as drv
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE

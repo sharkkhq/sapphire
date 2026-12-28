@@ -11,13 +11,13 @@ TMP="$(mktemp -d /tmp/opencode/test_std_crypto_legacy_ciphers_b.XXXXXX 2>/dev/nu
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/legacy/idea.asm
-	std/crypto/legacy/cast5.asm
-	std/crypto/legacy/tea.asm
-	std/crypto/legacy/skipjack.asm
-	std/crypto/legacy/magma.asm
-	std/crypto/legacy/zipcrypto.asm
-	std/crypto/legacy/a51.asm
+	std/crypto/legacy/idea.hydro
+	std/crypto/legacy/cast5.hydro
+	std/crypto/legacy/tea.hydro
+	std/crypto/legacy/skipjack.hydro
+	std/crypto/legacy/magma.hydro
+	std/crypto/legacy/zipcrypto.hydro
+	std/crypto/legacy/a51.hydro
 )
 
 echo "=== 1. Legacy Warning Banner, Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
@@ -37,13 +37,13 @@ for m in "${MODULES[@]}"; do
 done
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/legacy/idea.asm" as idea
-import "std/crypto/legacy/cast5.asm" as cast5
-import "std/crypto/legacy/tea.asm" as tea
-import "std/crypto/legacy/skipjack.asm" as skipjack
-import "std/crypto/legacy/magma.asm" as magma
-import "std/crypto/legacy/zipcrypto.asm" as zipcrypto
-import "std/crypto/legacy/a51.asm" as a51
+import "std/crypto/legacy/idea.hydro" as idea
+import "std/crypto/legacy/cast5.hydro" as cast5
+import "std/crypto/legacy/tea.hydro" as tea
+import "std/crypto/legacy/skipjack.hydro" as skipjack
+import "std/crypto/legacy/magma.hydro" as magma
+import "std/crypto/legacy/zipcrypto.hydro" as zipcrypto
+import "std/crypto/legacy/a51.hydro" as a51
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -71,14 +71,14 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 7 Modules (+ crc32) ==
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/hash/crc32.asm" as crc32
-import "std/crypto/legacy/idea.asm" as idea
-import "std/crypto/legacy/cast5.asm" as cast5
-import "std/crypto/legacy/tea.asm" as tea
-import "std/crypto/legacy/skipjack.asm" as skipjack
-import "std/crypto/legacy/magma.asm" as magma
-import "std/crypto/legacy/zipcrypto.asm" as zipcrypto
-import "std/crypto/legacy/a51.asm" as a51
+import "std/hash/crc32.hydro" as crc32
+import "std/crypto/legacy/idea.hydro" as idea
+import "std/crypto/legacy/cast5.hydro" as cast5
+import "std/crypto/legacy/tea.hydro" as tea
+import "std/crypto/legacy/skipjack.hydro" as skipjack
+import "std/crypto/legacy/magma.hydro" as magma
+import "std/crypto/legacy/zipcrypto.hydro" as zipcrypto
+import "std/crypto/legacy/a51.hydro" as a51
 
 org 0x400000
 
@@ -109,13 +109,13 @@ echo "PASS: 49/49 contracts PROVEN (196/196 across 4 targets) with 0 violated, 0
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 7 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/legacy/idea.asm" as idea
-import "std/crypto/legacy/cast5.asm" as cast5
-import "std/crypto/legacy/tea.asm" as tea
-import "std/crypto/legacy/skipjack.asm" as skipjack
-import "std/crypto/legacy/magma.asm" as magma
-import "std/crypto/legacy/zipcrypto.asm" as zipcrypto
-import "std/crypto/legacy/a51.asm" as a51
+import "std/crypto/legacy/idea.hydro" as idea
+import "std/crypto/legacy/cast5.hydro" as cast5
+import "std/crypto/legacy/tea.hydro" as tea
+import "std/crypto/legacy/skipjack.hydro" as skipjack
+import "std/crypto/legacy/magma.hydro" as magma
+import "std/crypto/legacy/zipcrypto.hydro" as zipcrypto
+import "std/crypto/legacy/a51.hydro" as a51
 
 region text
 export function check_block_ffi(
@@ -181,14 +181,14 @@ echo "=== 5. Dual-Arch Runtime Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/hash/crc32.asm" as crc32
-import "std/crypto/legacy/idea.asm" as idea
-import "std/crypto/legacy/cast5.asm" as cast5
-import "std/crypto/legacy/tea.asm" as tea
-import "std/crypto/legacy/skipjack.asm" as skipjack
-import "std/crypto/legacy/magma.asm" as magma
-import "std/crypto/legacy/zipcrypto.asm" as zipcrypto
-import "std/crypto/legacy/a51.asm" as a51
+import "std/hash/crc32.hydro" as crc32
+import "std/crypto/legacy/idea.hydro" as idea
+import "std/crypto/legacy/cast5.hydro" as cast5
+import "std/crypto/legacy/tea.hydro" as tea
+import "std/crypto/legacy/skipjack.hydro" as skipjack
+import "std/crypto/legacy/magma.hydro" as magma
+import "std/crypto/legacy/zipcrypto.hydro" as zipcrypto
+import "std/crypto/legacy/a51.hydro" as a51
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=scratch_buf + 4096)

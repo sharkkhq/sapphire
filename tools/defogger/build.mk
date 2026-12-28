@@ -1,7 +1,6 @@
 # One source entrypoint for all six native 64-bit ABI profiles.
 #   make defogger [DEFOGGER_ABI=win64_x64] [MILOTIC_DIR=/path/to/milotic]
 SAPPHIRE ?= ./sapphire
-HYDRO ?= ./hydro
 HOST_ABI ?= sysv_x64
 DEFOGGER_ABI ?= $(HOST_ABI)
 DEFOGGER_ENTRY := tools/defogger/main.asm
@@ -15,10 +14,6 @@ MILOTIC_DIR ?= $(firstword $(abspath $(wildcard \
 	../milotic \
 	$(HOME)/Projects/milotic \
 	$(HOME)/projects/milotic)))
-MILOTIC_GEN_DEP := $(if $(MILOTIC_DIR),defogger-studio-milotic-gen,)
-STUDIO_DIR := tools/defogger/studio
-DEFOGGER_STUDIO_CFG_ASM := $(STUDIO_DIR)/cfg_render.asm
-DEFOGGER_STUDIO_ASM := $(STUDIO_DIR)/studio.asm
 DEFOGGER_FLAGS := $(shell sh tools/defogger/revision.sh || echo invalid-revision)
 ifeq ($(DEFOGGER_FLAGS),invalid-revision)
 $(error Invalid Defogger revision)
@@ -28,7 +23,7 @@ ifeq ($(DEFOGGER_SUFFIX),)
 ifneq ($(MILOTIC_DIR),)
 DEFOGGER_FLAGS += -DDEFOGGER_STUDIO -I $(abspath $(MILOTIC_DIR))
 DEFOGGER_FLAGS += $(if $(wildcard $(MILOTIC_DIR)/font_glyf.asm),-DMILOTIC_BUNDLED_GLYF)
-DEFOGGER_DESKTOP_DEPS := $(DEFOGGER_STUDIO_ASM) $(DEFOGGER_STUDIO_CFG_ASM)
+DEFOGGER_DESKTOP_DEPS := tools/defogger/studio/studio.hydro tools/defogger/studio/cfg_render.hydro
 endif
 endif
 
@@ -58,19 +53,6 @@ advise-defogger:
 
 test-defogger: $(DEFOGGER_BIN)
 	python3 tools/run_suites.py --tier defogger --sapphire $(SAPPHIRE) --defogger $(abspath $(DEFOGGER_BIN)) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
-
-.PHONY: defogger-studio-milotic-gen
-defogger-studio-milotic-gen:
-	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
-	$(MAKE) -C $(MILOTIC_DIR) SAPPHIRE=$(abspath $(SAPPHIRE)) HYDRO=$(abspath $(HYDRO)) hydro host/sys_fonts.asm
-
-$(DEFOGGER_STUDIO_CFG_ASM): $(STUDIO_DIR)/cfg_render.hydro $(HYDRO) | $(MILOTIC_GEN_DEP)
-	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
-	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) $< -o $@
-
-$(DEFOGGER_STUDIO_ASM): $(STUDIO_DIR)/studio.hydro $(DEFOGGER_STUDIO_CFG_ASM) tools/defogger/wb/config.asm std/font/glyf.asm $(HYDRO) | $(MILOTIC_GEN_DEP)
-	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
-	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) $< -o $@
 
 clean-defogger:
 	rm -f $(DEFOGGER_BIN) $(DEFOGGER_DEP) $(DEFOGGER_DEP).flags

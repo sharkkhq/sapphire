@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# tests/test_std_time_timer.sh — Verification for std/time/timer.asm:
+# tests/test_std_time_timer.sh — Verification for std/time/timer.hydro:
 #   - 0-byte import & Layer 1 purity across all 6 ABIs
 #   - 6-ABI contract, pin-safety, lint & fmt checks (0 findings)
-#   - ./hydro check importing std/time/timer.asm
+#   - ./hydro check importing std/time/timer.hydro
 #   - Dual-arch (sysv_x64 + aapcs64) runtime tests:
 #     * out-of-order nanosecond scheduling & earliest-deadline pop ordering
 #     * periodic timer rescheduling via tq_schedule_with_id
 #     * cancellation: root, middle (sift-up & sift-down), leaf, unknown/zero/duplicate IDs
 #     * fixed-buffer capacity enforcement
 #     * u64 deadline saturation (no wraparound)
-#     * dynamic 2x growth across 150 out-of-order timers (backed by std/alloc/seg.asm) + zero leaks
+#     * dynamic 2x growth across 150 out-of-order timers (backed by std/alloc/seg.hydro) + zero leaks
 #     * Stopwatch strict monotonicity & backward clock-jump clamping
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
@@ -20,14 +20,14 @@ HYDRO="${HYDRO:-$ROOT/hydro}"
 source "$ROOT/tests/test_common.sh"
 
 ALL_ABIS="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
-MOD="std/time/timer.asm"
+MOD="std/time/timer.hydro"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_time_timer.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/time/timer.asm" as timer
+import "std/time/timer.hydro" as timer
 EOF
 for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
 	"$KY" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
@@ -65,7 +65,7 @@ done
 
 echo "=== 3. Hydro FFI Check ==="
 cat > "$TMP/hydro_imp.hydro" <<'EOF'
-import "std/time/timer.asm" as timer
+import "std/time/timer.hydro" as timer
 
 function main(): i32
 	return 0
@@ -82,8 +82,8 @@ echo "=== 4. Dual-Arch Linux Runtime Test (sysv_x64 + aapcs64) ==="
 cat > "$TMP/test_timer_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/alloc/seg.asm" as seg
-import "std/time/timer.asm" as timer
+import "std/alloc/seg.hydro" as seg
+import "std/time/timer.hydro" as timer
 
 VADDR = 0x400000
 org VADDR
@@ -534,7 +534,7 @@ _start:
 		end
 
 		// ================================================================
-		// 3. Dynamic 2x growth across 150 timers via std/alloc/seg.asm
+		// 3. Dynamic 2x growth across 150 timers via std/alloc/seg.hydro
 		// ================================================================
 		addr.near @a0, g_seg
 		addr.near @a1, g_seg_arena
@@ -751,4 +751,4 @@ chmod +x "$TMP/test_timer_a64"
 run_a64 "$TMP/test_timer_a64"
 echo "PASS: aapcs64 (qemu-aarch64) runtime test passed."
 
-echo "ALL TESTS PASSED: std/time/timer.asm"
+echo "ALL TESTS PASSED: std/time/timer.hydro"

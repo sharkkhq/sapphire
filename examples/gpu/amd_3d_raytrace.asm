@@ -12,15 +12,15 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/drm.asm" as drm
-import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/compute.asm" as acs
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/compute.hydro" as acs
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 
 IMG_W      = 256

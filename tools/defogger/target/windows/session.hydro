@@ -3,9 +3,9 @@
 module_version 1, 0, 0
 
 import "defogger/target/windows/process.asm" as proc
-import "defogger/target/windows/maps.asm" as mapinfo
+import "defogger/target/windows/maps.hydro" as mapinfo
 import "defogger/target/windows/service.asm" as service
-import "defogger/wb/buf.asm" as wb
+import "defogger/wb/buf.hydro" as wb
 import "std/os/time.asm" as clock
 import "std/storage/atomic_file.asm" as atomic
 import "std/os/io.asm" as io

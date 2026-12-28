@@ -12,7 +12,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. 0-Byte Import Guarantee & Layer 1 Freestanding Check ==="
 cat > "$TMP/imp_common.asm" <<'EOF'
 import "std/gpu/rhi/device.asm" as gd
-import "std/gpu/rhi/backend_headless.asm" as hl
+import "std/gpu/rhi/backend_headless.hydro" as hl
 import "std/gpu/rhi/facade.asm" as gfx
 import "std/gpu/rhi/backend_vk13.asm" as bvk
 import "std/gpu/rhi/backend_ruby.asm" as bruby
@@ -45,14 +45,14 @@ if [ "$(wc -c < "$TMP/imp_d3d12.bin")" -ne 0 ]; then
 	exit 1
 fi
 
-if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/gpu/rhi/backend_headless.asm"; then
+if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/gpu/rhi/backend_headless.hydro"; then
 	echo "FAIL: backend_headless.asm must have 0 syscall instructions (Layer 1 freestanding)"
 	exit 1
 fi
 echo "PASS: 0-byte import verified across all targets; backend_headless.asm is Layer 1 freestanding."
 
 echo "=== 2. Pin-Safe Lint & Format Gate (all 6 ABIs) ==="
-for f in std/gpu/rhi/device.asm std/gpu/rhi/backend_headless.asm std/gpu/rhi/facade.asm; do
+for f in std/gpu/rhi/device.asm std/gpu/rhi/backend_headless.hydro std/gpu/rhi/facade.asm; do
 	"$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
 echo "PASS: device.asm, backend_headless.asm, facade.asm -> 0 errors, 0 findings across all 6 ABIs."
@@ -60,7 +60,7 @@ echo "PASS: device.asm, backend_headless.asm, facade.asm -> 0 errors, 0 findings
 echo "=== 3. 6-ABI Pin-Safe Contract Proofs (device + backend_headless + facade) ==="
 cat > "$TMP/chk_6abi.asm" <<'EOF'
 import "std/gpu/rhi/device.asm" as gd
-import "std/gpu/rhi/backend_headless.asm" as hl
+import "std/gpu/rhi/backend_headless.hydro" as hl
 import "std/gpu/rhi/facade.asm" as gfx
 
 pin rt @ sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28, win64_a64:x28, darwin_a64:x28
@@ -81,7 +81,7 @@ echo "PASS: 73/73 contracts PROVEN across all 6 ABIs (pin-safe)."
 
 echo "=== 4. Hardware Backend Contract Proofs (vk13, metal, d3d12, ruby) ==="
 cat > "$TMP/chk_vk13.asm" <<'EOF'
-import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/vk/rt.hydro" as vkrt
 import "std/gpu/vk/linux.asm" as vkl
 import "std/gpu/rhi/backend_vk13.asm" as bvk
 pin rt @ sysv_x64:r15, win64_x64:r15, aapcs64:x28, win64_a64:x28
@@ -105,7 +105,7 @@ EOF
 "$KY" check --target darwin_a64,darwin_x64 --contracts "$TMP/chk_metal.asm" >/dev/null
 
 cat > "$TMP/chk_d3d12.asm" <<'EOF'
-import "std/gpu/d3d12/rt.asm" as d12rt
+import "std/gpu/d3d12/rt.hydro" as d12rt
 import "std/gpu/rhi/backend_d3d12.asm" as bd12
 pin rt @ win64_x64:r15, win64_a64:x28
 org 0x400000
@@ -128,10 +128,10 @@ cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/os/io.asm" as osio
 import "std/gpu/rhi/device.asm" as gd
-import "std/gpu/rhi/backend_headless.asm" as hl
+import "std/gpu/rhi/backend_headless.hydro" as hl
 import "std/gpu/rhi/facade.asm" as gfx
-import "std/gpu/shader_ir.asm" as shir
-import "std/hash/crc32c.asm" as crc32c
+import "std/gpu/shader_ir.hydro" as shir
+import "std/hash/crc32c.hydro" as crc32c
 
 org host.ORG_BASE
 emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)

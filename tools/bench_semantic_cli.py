@@ -15,14 +15,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KY = os.path.join(ROOT, "sapphire")
 
 SAMPLE_STD = [
-    "std/ds/hashmap.asm",
-    "std/json.asm",
-    "std/parse.asm",
-    "std/crypto/sha256.asm",
-    "std/crypto/blake3.asm",
-    "std/crypto/ed25519.asm",
-    "std/hash/crc32c.asm",
-    "std/compress/lz4.asm",
+    "std/ds/hashmap.hydro",
+    "std/json.hydro",
+    "std/parse.hydro",
+    "std/crypto/sha256.hydro",
+    "std/crypto/blake3.hydro",
+    "std/crypto/ed25519.hydro",
+    "std/hash/crc32c.hydro",
+    "std/compress/lz4.hydro",
     "std/ds/bytebuf.asm",
     "std/os/fs.asm",
 ]

@@ -9,7 +9,7 @@ import "std/os/fs.asm" as os_fs
 import "std/os/proc.asm" as os_proc
 import "std/os/time.asm" as os_time
 import "std/os/lock.asm" as lock
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE

@@ -1,11 +1,11 @@
 // tools/defogger/script/vm.asm — Layer 1: Threaded-dispatch Kscript VM (x86-64)
-// Dependencies: tools/defogger/script/types.asm, tools/defogger/script/verifier.asm, std/fmt.asm
+// Dependencies: tools/defogger/script/types.asm, tools/defogger/script/verifier.asm, std/fmt.hydro
 // Zero OS calls, zero global mutable state, deterministic.
 // Regions: rodata, text
 
 import "defogger/script/types.asm" as ks
 import "defogger/script/verifier.asm" as ver
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 
 
 if_arch x86_64

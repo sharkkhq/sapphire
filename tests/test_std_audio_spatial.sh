@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_audio_spatial.sh — Milestone 3: Spatial Audio, VBAP, FOA Ambisonics & Binaural Suite
-# Module: std/audio/spatial.asm
+# Module: std/audio/spatial.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -15,7 +15,7 @@ ALL_6_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 echo "=== 1. Zero-Byte Import & Layer 1 Purity Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/spatial.asm" as spa
+import "std/audio/spatial.hydro" as spa
 EOF
 
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -27,7 +27,7 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	fi
 done
 
-for m in std/audio/spatial.asm; do
+for m in std/audio/spatial.hydro; do
 	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $m contains syscall/svc/sys_trap"
 		exit 1
@@ -44,19 +44,19 @@ done
 echo "PASS: 0-byte import across all 6 ABIs; Layer 1 purity & pin-safety verified."
 
 echo "=== 2. Direct 6-ABI --check-unemitted --std-pin --pin-safe --lint --fmt Proofs ==="
-out=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/spatial.asm 2>&1)
+out=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/spatial.hydro 2>&1)
 if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 	printf '%s\n' "$out"
-	echo "FAIL: 6-ABI check failed on std/audio/spatial.asm"
+	echo "FAIL: 6-ABI check failed on std/audio/spatial.hydro"
 	exit 1
 fi
-echo "PASS: std/audio/spatial.asm PROVEN with 0 findings across all 6 ABIs!"
+echo "PASS: std/audio/spatial.hydro PROVEN with 0 findings across all 6 ABIs!"
 
 if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Surface Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/spatial.asm" as spa
+import "std/audio/spatial.hydro" as spa
 
 region text
 export function check_spatial_core(
@@ -220,11 +220,11 @@ PY
 cat > "$TMP/test_spatial_rt.asm" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 import "std/audio/types.asm" as at
-import "std/audio/spatial.asm" as spa
-import "std/audio/mixer.asm" as mx
-import "std/audio/pcm.asm" as pcm
+import "std/audio/spatial.hydro" as spa
+import "std/audio/mixer.hydro" as mx
+import "std/audio/pcm.hydro" as pcm
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

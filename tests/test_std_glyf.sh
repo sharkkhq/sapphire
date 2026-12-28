@@ -10,11 +10,11 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_glyf.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 "$SAP" check --target sysv_x64,aapcs64,darwin_x64,darwin_a64,win64_a64 \
-	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/font/glyf.asm
+	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/font/glyf.hydro
 
 cat > "$TMP/test.hydro" <<'EOF'
-import "std/font/glyf.asm" as font
-import "std/draw2d/blit.asm" as blit
+import "std/font/glyf.hydro" as font
+import "std/draw2d/blit.hydro" as blit
 
 region text
 	export function run(pack: *u8, length: u64, cache: *u8, pixels: *u32): i64
@@ -68,13 +68,13 @@ EOF
 "$HYDRO" compile --reproducible "$TMP/test.hydro" -o "$TMP/test.asm"
 
 cat > "$TMP/main.asm" <<'EOF'
-import "std/font/glyf.asm" as font
+import "std/font/glyf.hydro" as font
 import "std/host_exe.asm" as host
 import "std/os/io.asm" as osio
-import "std/compress/deflate.asm" as deflate
-import "std/hash/crc32c.asm" as crc32c
-import "std/math/fixed.asm" as fixed
-import "std/draw2d/color.asm" as color
+import "std/compress/deflate.hydro" as deflate
+import "std/hash/crc32c.hydro" as crc32c
+import "std/math/fixed.hydro" as fixed
+import "std/draw2d/color.hydro" as color
 import "./test.asm" as test
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE
@@ -124,7 +124,7 @@ mem_end:
 end
 EOF
 
-echo 'import "std/font/glyf.asm" as font' > "$TMP/import.asm"
+echo 'import "std/font/glyf.hydro" as font' > "$TMP/import.asm"
 for target in sysv_x64 aapcs64; do
 	"$SAP" build --target "$target" "$TMP/import.asm" -o "$TMP/import.bin"
 	if [[ -s "$TMP/import.bin" ]]; then echo "GLYF import emitted bytes on $target" >&2; exit 1; fi

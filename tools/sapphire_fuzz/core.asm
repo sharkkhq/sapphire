@@ -12,8 +12,8 @@
 //   - Direct Linux clone/execve/wait4 subprocess runner with bounded millisecond timeout
 
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 
 if_arch x86

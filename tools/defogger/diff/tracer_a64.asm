@@ -3,10 +3,10 @@
 // single-step until target exit or max_steps, and emit KTR v1 KTR_CHUNK_REG_IMAGE chunks
 // containing KtrRegSnapA64 snapshots (280 bytes each).
 // Zero hidden globals: caller supplies TracerA64Work*.
-// Dependencies: target/rsp/*, trace/format.asm, diff/types.asm, diff/ktr_mini.asm, std/mem.asm
+// Dependencies: target/rsp/*, trace/format.asm, diff/types.asm, diff/ktr_mini.asm, std/mem.hydro
 // Regions: text
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/target/rsp/types.asm" as t
 import "defogger/target/rsp/xml.asm" as rxml
 import "defogger/target/rsp/client.asm" as rcli

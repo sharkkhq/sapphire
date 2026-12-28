@@ -7,7 +7,7 @@ org 0x400000
 
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "defogger/desc/schema.asm" as khd
 import "defogger/desc/lookup.asm" as klook
 import "defogger/decode/pm4.asm" as dec

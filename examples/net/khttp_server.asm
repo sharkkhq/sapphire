@@ -1,7 +1,7 @@
 // examples/net/khttp_server.asm — Zero-Dependency Strict W^X Epoll HTTP/1.1 + Crypto API Server
 // Pure self-hosted Sapphire x86-64 assembly composing:
 //   std/os/linux.asm (epoll_create1/ctl/wait, clock_gettime, mmap)
-//   std/os/net_linux.asm + std/net/http.asm (HTTP/1.1 Keep-Alive)
+//   std/os/net_linux.asm + std/net/http.hydro (HTTP/1.1 Keep-Alive)
 //   std/crypto/{sha256,blake2b,blake3,argon2}.asm (live cryptographic endpoints!)
 //
 // Usage:
@@ -20,16 +20,16 @@ org 0x400000
 
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/arch/cpu.asm" as cpu
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/net_linux.asm" as net
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/blake2b.asm" as b2b
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/argon2.asm" as a2
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/blake2b.hydro" as b2b
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/argon2.hydro" as a2
 
 MAX_CONNS     = 64
 CONN_RX_CAP   = 8176

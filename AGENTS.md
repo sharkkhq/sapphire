@@ -26,6 +26,7 @@ Whenever a defect class is generalizable, close the tooling gap (or file a focus
 - **Pin-safety & 0-byte import:** Reusable libraries must emit 0 bytes on import (explicit `region` + caller `emit`) and never touch `abi.s5`, `r15` (`sysv_x64`/`darwin_x64`/`win64_x64`), or `x28` (AArch64).
 
 ## Consumer Rules (`std/`, GPU, Hydro)
+- Import canonical `.hydro` directly. Handwritten `.asm` remains supported; do not generate or track assembly companions.
 - **Reuse `std/` first:** Discover modules & exact APIs with `./sapphire api --search <sym>` (~2 ms via Merkle-verified `std/api.kidx`, ~1 ms warm in `sapphire serve`), `./sapphire api [--filter <q>]`, and `./sapphire api std/<mod>.asm [--json]` before reading full `.asm` files. Prefer unified cross-OS facades (`std/os/{audio,fs,io,net,poll,proc,sync,thread,time,vm,watch,window}.asm`, `std/crypto/random.asm`, `std/host_exe.asm`) and `std/abi/exe.asm` + `std/exe/{exe,loader,signer}.asm` for EXE1.
 - **Portable GPU shaders:** Declare `shader compute|vertex|fragment <name> ... end` (0 bytes), lower via `emit <name> as gpu.target`, and `import "std/gpu/backend.asm" as gpu` (`emit gpu.{core,compute,text,gfx}` across AMD RDNA2/3, Adreno A7xx, Apple MSL, Intel Gen9/Gen12/Xe/Xe2, NVIDIA SM30–SM80, SPIR-V). Use `<lbl>.*` and `gpu.*` metadata constants.
 - **Hydro (`.hydro`):** Read `tools/hydro/AGENTS.md` before writing `.hydro` — ignore older "unimplemented" banners in `docs/hydro-*.md`; `pin`, SIMD vectors, `shader vertex`/`fragment`, `texture`, `defer`, `union`, and typed fn pointers are implemented in `./hydro`.
@@ -56,8 +57,8 @@ make update-bootstrap                                                 # Cross-bu
 ./sapphire test [path|dir] [--target <abi,...>] [--json]              # Portable native/QEMU test runner
 ./defogger <info|disas|decomp|cfg|xrefs|diff|note|sig|trace|patch|doctor [--fix]|eval|type|pm4|perfetto|remote|tui|gui|serve --mcp>
 ./defogger <live|run <prog>|-e <cmd>|--mcp>                           # In-process Linux x86-64 ptrace/KFD/rr
-make sync-hydro-std                                                   # Recompile co-located std/**/*.hydro -> .asm (no comment-only churn) & refresh manifest
-make check-hydro-std                                                  # Fast (<0.3s) BLAKE3 freshness & co-location gate across all std/**/*.hydro/.asm pairs
+./sapphire std-manifest --write                                      # Refresh canonical declarations and indexes
+make check-hydro-sources                                              # Reject tracked generated assembly and build-directory imports
 make check                                                            # Fast parallel verification gate (tools/run_suites.py --tier check)
 make check-full                                                       # Full pre-push gate (ISA --full, gpu, gfx, asan, fuzz, defogger)
 make test-selfhost                                                    # Domain suites: also test-std, test-gpu, test-gfx, test-hydro, test-defogger

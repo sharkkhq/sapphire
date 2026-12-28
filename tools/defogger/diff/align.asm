@@ -3,7 +3,7 @@
 // AArch64 KTR v1 traces + DFGR v1 sidecars, normalizes ABI registers & ASLR addresses,
 // aligns with bounded window (O(N*W)), and detects first divergence + transient reconvergence.
 // Zero OS calls, caller-owned buffers.
-// Dependencies: diff/types.asm, contract/types.asm, provenance/sidecar.asm, trace/{format,crc}.asm, std/mem.asm
+// Dependencies: diff/types.asm, contract/types.asm, provenance/sidecar.asm, trace/{format,crc}.asm, std/mem.hydro
 // Regions: text
 
 import "defogger/diff/types.asm" as dt
@@ -11,7 +11,7 @@ import "defogger/contract/types.asm" as ct
 import "defogger/provenance/sidecar.asm" as sidecar
 import "defogger/trace/format.asm" as kfmt
 import "defogger/trace/crc.asm" as kcrc
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

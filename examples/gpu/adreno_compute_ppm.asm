@@ -1,11 +1,11 @@
 // examples/gpu/adreno_compute_ppm.asm — Phase 2 Live Silicon Proof: 65,536-Thread GPU Compute Shader -> PPM
 // ZERO libc, ZERO libdxcore.so, ZERO Mesa, ZERO Vulkan, ZERO D3D12, ZERO LLVM!
 // 100% pure selfhosted Sapphire AArch64 assembly:
-//   1. Defines a 256x256 procedural RGBA shader ONCE using backend-agnostic std/gpu/shader_ir.asm
-//   2. Lowers the portable ShaderIr -> native 64-bit Adreno A7xx `ir3` machine code (std/gpu/adreno/ir3.asm)
+//   1. Defines a 256x256 procedural RGBA shader ONCE using backend-agnostic std/gpu/shader_ir.hydro
+//   2. Lowers the portable ShaderIr -> native 64-bit Adreno A7xx `ir3` machine code (std/gpu/adreno/ir3.hydro)
 //   3. Dispatches 65,536 GPU threads (32x32 workgroups of 8x8) on live Qualcomm Adreno X1-85 via /dev/dxg
 //   4. Verifies ALL 65,536 GPU-computed pixels bit-for-bit on CPU (R=x, G=y, B=x^y, A=255)
-//   5. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/image/ppm.asm and writes to disk
+//   5. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/image/ppm.hydro and writes to disk
 //
 // Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
 //   ./sapphire build --target aarch64 examples/gpu/adreno_compute_ppm.asm -o adreno_compute_ppm
@@ -17,16 +17,16 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/dxg.asm" as dxg
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
-import "std/image/ppm.asm" as ppm
-import "std/gpu/shader_ir.asm" as shir
+import "std/image/ppm.hydro" as ppm
+import "std/gpu/shader_ir.hydro" as shir
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/ir3.asm" as ir3
-import "std/gpu/adreno/compute.asm" as cs
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/ir3.hydro" as ir3
+import "std/gpu/adreno/compute.hydro" as cs
 import "std/gpu/dxg/rt.asm" as dxgrt
 
 // ============================================================================
@@ -608,7 +608,7 @@ _start:
     str w11, [x9, 8]                // c2 = uniform[0] = 256
     str wzr, [x9, 12]               // c3 = 0
 
-    // 7. Build A7xx compute dispatch PM4 IB1 at +0 using std/gpu/adreno/compute.asm
+    // 7. Build A7xx compute dispatch PM4 IB1 at +0 using std/gpu/adreno/compute.hydro
     addr x0, g_pm4
     mov x1, x26
     mov x2, 1024                    // 4 KiB command buffer
@@ -798,7 +798,7 @@ _start:
     adr x0, s_nl
     bl print_cstr
 
-    // 11. Optional `--out <path.ppm>`: pack 256x256 RGBA8 -> P6 PPM via std/image/ppm.asm!
+    // 11. Optional `--out <path.ppm>`: pack 256x256 RGBA8 -> P6 PPM via std/image/ppm.hydro!
     addr x9, g_out_path
     ldr x10, [x9]
     cbz x10, .skip_ppm

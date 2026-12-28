@@ -13,7 +13,7 @@ source "$ROOT/tests/test_common.sh"
 
 ALL_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 ALL_LIST="sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64"
-MODULES="std/unicode/case.asm std/unicode/norm.asm std/unicode/props.asm"
+MODULES="std/unicode/case.hydro std/unicode/norm.hydro std/unicode/props.hydro"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_unicode_ext.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_unicode_ext.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -33,7 +33,7 @@ EOF
 		fi
 	done
 	stripped="$(sed 's://.*::' "$ROOT/$mod")"
-	if [ "$mod" = "std/unicode/props.asm" ]; then
+	if [ "$mod" = "std/unicode/props.hydro" ]; then
 		if printf '%s\n' "$stripped" | grep -E '^\s*(import|include)\b' | grep -qvE '^\s*include\s+once\s+"props_data\.inc"\s*$'; then
 			echo "FAIL: $mod has forbidden import/include directives (Layer 1 must be freestanding)"
 			exit 1
@@ -84,17 +84,17 @@ check_module() {
 	fi
 	echo "PASS: $mod -> 6/6 ABIs ($proven proven, 0 violated, 0 unproven, 0 findings)."
 }
-check_module std/unicode/case.asm 5
-check_module std/unicode/norm.asm 14
-check_module std/unicode/props.asm 5
+check_module std/unicode/case.hydro 5
+check_module std/unicode/norm.hydro 14
+check_module std/unicode/props.hydro 5
 
 echo "=== 3. Dual-Arch Linux Runtime Tests (sysv_x64 + aapcs64) ==="
 cat > "$TMP/unicode_rt.asm" <<'ASM_EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/unicode/case.asm" as ucase
-import "std/unicode/norm.asm" as unorm
-import "std/unicode/props.asm" as uprops
+import "std/unicode/case.hydro" as ucase
+import "std/unicode/norm.hydro" as unorm
+import "std/unicode/props.hydro" as uprops
 
 VADDR = 0x400000
 org VADDR

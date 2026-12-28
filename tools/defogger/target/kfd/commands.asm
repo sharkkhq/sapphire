@@ -11,7 +11,7 @@
 //   gpu wave <id> regs     — Print HWREGs, SGPRs (s0..s15), VGPRs (v0..v3 lane 0)
 //   gpu wave <id> disas [n]— Disassemble n instructions at wave PC via tools/defogger/arch/gpu/rdna
 
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "defogger/platform/linux/io.asm" as io
 import "defogger/arch/gpu/rdna/types.asm" as rt
 import "defogger/arch/gpu/rdna/decode.asm" as rd

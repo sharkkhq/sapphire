@@ -43,7 +43,7 @@ if args.run and (platform.system(), platform.machine()) != ('Linux', 'x86_64'):
 compiler = os.environ.get('SAP') or os.environ.get('SAPPHIRE') or str(root / 'sapphire')
 
 COMMON_PRELUDE = '''import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
 import "std/os/time.asm" as ostime
@@ -52,7 +52,7 @@ import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/drivers/amd.asm" as amd_driver
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 shader vertex full_vs
 	let ox @ v4, oy @ v5, oz @ v6, ow @ v7

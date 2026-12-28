@@ -7,16 +7,16 @@ tmp=$(mktemp -d)
 trap 'rm -f "$tmp/probe.asm" "$tmp/probe.bin"; rmdir "$tmp"' EXIT
 sap=${SAPPHIRE:-./sapphire}
 abis=sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64
-"$sap" check --target "$abis" --check-unemitted --std-pin --pin-safe std/gpu/amd/msaa.asm
+"$sap" check --target "$abis" --check-unemitted --std-pin --pin-safe std/gpu/amd/msaa.hydro
 cat > "$tmp/probe.asm" <<'ASM'
-import "std/gpu/amd/msaa.asm" as aa
+import "std/gpu/amd/msaa.hydro" as aa
 assert $ == 0
-import "std/gpu/amd/pm4.asm" as pm4
-import "std/gpu/amd/gfx.asm" as gfx
+import "std/gpu/amd/pm4.hydro" as pm4
+import "std/gpu/amd/gfx.hydro" as gfx
 import "std/gpu/drm/amdgpu_rt.asm" as drm
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
-import "std/bifrost/shaders.asm" as sh
+import "std/mem.hydro" as mem
+import "std/bifrost/shaders.hydro" as sh
 
 // Position-independent entry table for the host-side packet and pixel oracle.
 qword aa.msaa_surface_bytes, aa.emit_msaa_state, aa.emit_msaa_color0, aa.emit_msaa_resolve

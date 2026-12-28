@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_audio_containers.sh — Milestone 2: Streaming Audio Containers & Ogg Upgrade Suite
-# Modules: std/audio/wav_io.asm, std/audio/aiff.asm, std/audio/au.asm, std/audio/ogg.asm
+# Modules: std/audio/wav_io.hydro, std/audio/aiff.hydro, std/audio/au.hydro, std/audio/ogg.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -15,10 +15,10 @@ ALL_6_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 echo "=== 1. Zero-Byte Import & Layer 1 Purity Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/wav_io.asm" as wavio
-import "std/audio/aiff.asm" as aiff
-import "std/audio/au.asm" as au
-import "std/audio/ogg.asm" as ogg
+import "std/audio/wav_io.hydro" as wavio
+import "std/audio/aiff.hydro" as aiff
+import "std/audio/au.hydro" as au
+import "std/audio/ogg.hydro" as ogg
 EOF
 
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -30,7 +30,7 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	fi
 done
 
-for m in std/audio/wav_io.asm std/audio/aiff.asm std/audio/au.asm std/audio/ogg.asm; do
+for m in std/audio/wav_io.hydro std/audio/aiff.hydro std/audio/au.hydro std/audio/ogg.hydro; do
 	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $m contains syscall/svc/sys_trap"
 		exit 1
@@ -47,14 +47,14 @@ done
 echo "PASS: 0-byte import across all 6 ABIs; Layer 1 purity & pin-safety verified."
 
 echo "=== 2. Direct 6-ABI --check-unemitted --std-pin --pin-safe --lint --fmt Proofs ==="
-out_ogg=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/ogg.asm 2>&1)
+out_ogg=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/ogg.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_ogg" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 	printf '%s\n' "$out_ogg"
-	echo "FAIL: 6-ABI check failed on std/audio/ogg.asm"
+	echo "FAIL: 6-ABI check failed on std/audio/ogg.hydro"
 	exit 1
 fi
 
-for m in std/audio/wav_io.asm std/audio/aiff.asm std/audio/au.asm; do
+for m in std/audio/wav_io.hydro std/audio/aiff.hydro std/audio/au.hydro; do
 	out=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt "$m" 2>&1)
 	if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 		printf '%s\n' "$out"
@@ -68,10 +68,10 @@ if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Surface Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/wav_io.asm" as wavio
-import "std/audio/aiff.asm" as aiff
-import "std/audio/au.asm" as au
-import "std/audio/ogg.asm" as ogg
+import "std/audio/wav_io.hydro" as wavio
+import "std/audio/aiff.hydro" as aiff
+import "std/audio/au.hydro" as au
+import "std/audio/ogg.hydro" as ogg
 
 region text
 export function check_wav(
@@ -199,13 +199,13 @@ import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/atomic.asm" as atom
 import "std/audio/types.asm" as at
-import "std/audio/stream.asm" as astream
-import "std/audio/pcm.asm" as pcm
-import "std/audio/adpcm.asm" as adpcm
-import "std/audio/wav_io.asm" as wavio
-import "std/audio/aiff.asm" as aiff
-import "std/audio/au.asm" as au
-import "std/audio/ogg.asm" as ogg
+import "std/audio/stream.hydro" as astream
+import "std/audio/pcm.hydro" as pcm
+import "std/audio/adpcm.hydro" as adpcm
+import "std/audio/wav_io.hydro" as wavio
+import "std/audio/aiff.hydro" as aiff
+import "std/audio/au.hydro" as au
+import "std/audio/ogg.hydro" as ogg
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

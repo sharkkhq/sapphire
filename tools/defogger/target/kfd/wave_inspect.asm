@@ -2,8 +2,8 @@
 // Pure Sapphire x86-64 assembly, caller-owned state, contract-verified.
 // Provides first-class GPU wave views for `info threads`, `thread`, `regs`, `where`, `list`, `disas`, `x`.
 
-import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
 import "defogger/platform/linux/io.asm" as io
 import "defogger/provenance/sidecar.asm" as sidecar
 import "defogger/arch/gpu/rdna/types.asm" as rt

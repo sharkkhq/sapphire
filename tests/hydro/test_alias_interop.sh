@@ -184,8 +184,8 @@ cat > "$TMP/layer2_harness.asm" << 'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
 import "std/atomic.asm" as atom
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/linux.asm" as oslinux
 import "std/os/io.asm" as osio
 import "std/os/fs.asm" as osfs

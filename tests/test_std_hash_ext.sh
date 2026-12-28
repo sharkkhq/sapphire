@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_hash_ext.sh — Dual-Arch Verification Suite for Extended Hash Modules
-# Modules: std/hash/xxhash.asm, std/hash/cityhash.asm, std/hash/spooky.asm, std/hash/rolling.asm, std/hash/fuzzy.asm
+# Modules: std/hash/xxhash.hydro, std/hash/cityhash.hydro, std/hash/spooky.hydro, std/hash/rolling.hydro, std/hash/fuzzy.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,20 +11,20 @@ TMP="$(mktemp -d /tmp/opencode/test_std_hash_ext.XXXXXX 2>/dev/null || mktemp -d
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/hash/xxhash.asm
-	std/hash/cityhash.asm
-	std/hash/spooky.asm
-	std/hash/rolling.asm
-	std/hash/fuzzy.asm
+	std/hash/xxhash.hydro
+	std/hash/cityhash.hydro
+	std/hash/spooky.hydro
+	std/hash/rolling.hydro
+	std/hash/fuzzy.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/hash/xxhash.asm" as xxhash
-import "std/hash/cityhash.asm" as cityhash
-import "std/hash/spooky.asm" as spooky
-import "std/hash/rolling.asm" as rolling
-import "std/hash/fuzzy.asm" as fuzzy
+import "std/hash/xxhash.hydro" as xxhash
+import "std/hash/cityhash.hydro" as cityhash
+import "std/hash/spooky.hydro" as spooky
+import "std/hash/rolling.hydro" as rolling
+import "std/hash/fuzzy.hydro" as fuzzy
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -45,7 +45,7 @@ for m in "${MODULES[@]}"; do
 		echo "FAIL: $m touches abi.s5 (violates pin-safety)"
 		exit 1
 	fi
-	if [ "$m" = "std/hash/xxhash.asm" ]; then
+	if [ "$m" = "std/hash/xxhash.hydro" ]; then
 		if grep -vE '^[[:space:]]*//' "$m" | grep -E '\bimport\b' | grep -qv 'std/arch/dispatch\.asm'; then
 			echo "FAIL: $m has unexpected imports"
 			exit 1
@@ -72,11 +72,11 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 5 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/hash/xxhash.asm" as xxhash
-import "std/hash/cityhash.asm" as cityhash
-import "std/hash/spooky.asm" as spooky
-import "std/hash/rolling.asm" as rolling
-import "std/hash/fuzzy.asm" as fuzzy
+import "std/hash/xxhash.hydro" as xxhash
+import "std/hash/cityhash.hydro" as cityhash
+import "std/hash/spooky.hydro" as spooky
+import "std/hash/rolling.hydro" as rolling
+import "std/hash/fuzzy.hydro" as fuzzy
 
 org 0x400000
 
@@ -103,11 +103,11 @@ echo "PASS: 65/65 contracts PROVEN (260/260 across 4 targets) with 0 violated, 0
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 5 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/hash/xxhash.asm" as xxhash
-import "std/hash/cityhash.asm" as cityhash
-import "std/hash/spooky.asm" as spooky
-import "std/hash/rolling.asm" as rolling
-import "std/hash/fuzzy.asm" as fuzzy
+import "std/hash/xxhash.hydro" as xxhash
+import "std/hash/cityhash.hydro" as cityhash
+import "std/hash/spooky.hydro" as spooky
+import "std/hash/rolling.hydro" as rolling
+import "std/hash/fuzzy.hydro" as fuzzy
 
 region text
 export function check_ffi(
@@ -884,11 +884,11 @@ echo "=== 6. Building & Running Dual-Arch Runtime Verification (x86-64 native + 
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/hash/xxhash.asm" as xxhash
-import "std/hash/cityhash.asm" as cityhash
-import "std/hash/spooky.asm" as spooky
-import "std/hash/rolling.asm" as rolling
-import "std/hash/fuzzy.asm" as fuzzy
+import "std/hash/xxhash.hydro" as xxhash
+import "std/hash/cityhash.hydro" as cityhash
+import "std/hash/spooky.hydro" as spooky
+import "std/hash/rolling.hydro" as rolling
+import "std/hash/fuzzy.hydro" as fuzzy
 
 org 0x400000
 emit elf_exe.wx_data(entry=_start, text_end=_text_end, data_end=_data_end, mem_end=_mem_end)

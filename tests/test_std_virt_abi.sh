@@ -13,7 +13,7 @@ MODS=(
 	std/abi/hvf.asm
 	std/abi/whpx.asm
 	std/arch/riscv64.asm
-	std/hw/nic/e1000e.asm
+	std/hw/nic/e1000e.hydro
 )
 
 echo "=== 1. 6-ABI contract/lint/fmt/pin-safe verification ==="
@@ -30,7 +30,7 @@ import "std/abi/vfio.asm" as vfio
 import "std/abi/hvf.asm" as hvf
 import "std/abi/whpx.asm" as whpx
 import "std/arch/riscv64.asm" as rv
-import "std/hw/nic/e1000e.asm" as e1000e
+import "std/hw/nic/e1000e.hydro" as e1000e
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/zero.asm" -o "$TMP/zero_$tgt.bin"
@@ -50,7 +50,7 @@ import "std/abi/vfio.asm" as vfio
 import "std/abi/hvf.asm" as hvf
 import "std/abi/whpx.asm" as whpx
 import "std/arch/riscv64.asm" as rv
-import "std/hw/nic/e1000e.asm" as nic
+import "std/hw/nic/e1000e.hydro" as nic
 
 org host.ORG_BASE
 emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)

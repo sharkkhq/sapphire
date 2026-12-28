@@ -10,7 +10,7 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/net/tls13_record.asm" as tls
+import "std/net/tls13_record.hydro" as tls
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -24,19 +24,19 @@ for tgt in aapcs64 sysv_x64; do
 done
 
 # Layer 1 freestanding check: 0 OS imports, 0 svc/syscall instructions
-if sed 's://.*::' std/net/tls13_record.asm | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
-    echo "FAIL: std/net/tls13_record.asm contains OS dependency or syscall/svc"
+if sed 's://.*::' std/net/tls13_record.hydro | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
+    echo "FAIL: std/net/tls13_record.hydro contains OS dependency or syscall/svc"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding (0 OS imports, 0 svc/syscall)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/net/tls13_record.asm" as tls
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/net/tls13_record.hydro" as tls
 emit sha.text
 emit sha512.rodata
 emit sha512.text
@@ -260,11 +260,11 @@ echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==
 cat > "$TMP/test_tls13_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/net/tls13_record.asm" as tls
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/net/tls13_record.hydro" as tls
 
 
 org 0x400000
@@ -1115,4 +1115,4 @@ chmod +x "$TMP/test_tls13_x64"
 run_x64 "$TMP/test_tls13_x64"
 echo "PASS: sysv_x64 (qemu-x86_64) W^X ELF64 runtime — all 10 TLS 1.3 RFC 8448 §3 + RFC 8446 §5/§7 suites passed!"
 
-echo "=== ALL std/net/tls13_record.asm TESTS PASSED ==="
+echo "=== ALL std/net/tls13_record.hydro TESTS PASSED ==="

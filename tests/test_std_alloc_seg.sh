@@ -2,7 +2,7 @@
 # tests/test_std_alloc_seg.sh — Issue #173 verification:
 #   - 0-byte import & Layer 1 purity across all 6 ABIs
 #   - 6-ABI contract, pin-safety, lint & fmt checks (0 findings)
-#   - ./hydro check importing std/alloc/seg.asm
+#   - ./hydro check importing std/alloc/seg.hydro
 #   - Dual-arch (sysv_x64 + aapcs64) runtime tests:
 #     * 16B alignment across size classes
 #     * immediate bidirectional boundary-tag coalescing
@@ -19,14 +19,14 @@ HYDRO="${HYDRO:-$ROOT/hydro}"
 source "$ROOT/tests/test_common.sh"
 
 ALL_ABIS="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
-MOD="std/alloc/seg.asm"
+MOD="std/alloc/seg.hydro"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_alloc_seg.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/alloc/seg.asm" as seg
+import "std/alloc/seg.hydro" as seg
 EOF
 for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
 	"$KY" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
@@ -64,7 +64,7 @@ done
 
 echo "=== 3. Hydro FFI Check ==="
 cat > "$TMP/hydro_imp.hydro" <<'EOF'
-import "std/alloc/seg.asm" as seg
+import "std/alloc/seg.hydro" as seg
 
 function main(): i32
 	return 0
@@ -81,7 +81,7 @@ echo "=== 4. Dual-Arch Linux Runtime Test (sysv_x64 + aapcs64) ==="
 cat > "$TMP/test_seg_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/alloc/seg.asm" as seg
+import "std/alloc/seg.hydro" as seg
 
 VADDR = 0x400000
 org VADDR
@@ -596,4 +596,4 @@ chmod +x "$TMP/test_seg_a64"
 run_a64 "$TMP/test_seg_a64"
 echo "PASS: aapcs64 (qemu-aarch64) runtime test passed."
 
-echo "ALL TESTS PASSED: std/alloc/seg.asm (#173)"
+echo "ALL TESTS PASSED: std/alloc/seg.hydro (#173)"

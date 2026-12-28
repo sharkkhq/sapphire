@@ -14,7 +14,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import Guarantee (sysv_x64 & aapcs64) ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/net/ca_bundle.asm" as ca
+import "std/net/ca_bundle.hydro" as ca
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
@@ -27,7 +27,7 @@ done
 echo "PASS: 0-byte import verified on sysv_x64 & aapcs64."
 
 echo "=== 2. Strict Contract + Pin-Safe + Fmt Proof (0 findings) ==="
-OUT=$("$KY" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/net/ca_bundle.asm)
+OUT=$("$KY" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt std/net/ca_bundle.hydro)
 echo "$OUT"
 SUM_COUNT=$(printf '%s\n' "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
 if [ "$SUM_COUNT" -ne 2 ]; then
@@ -42,12 +42,12 @@ echo "PASS: contracts pin-safe and format-clean (0 findings on sysv_x64 & aapcs6
 
 echo "=== 3. Freshness: Reproducible Recompile Matches Checked-In .asm ==="
 "$HYDRO" compile --reproducible std/net/ca_bundle.hydro -o "$TMP/recompiled.asm"
-if ! cmp -s "$TMP/recompiled.asm" std/net/ca_bundle.asm; then
-	echo "FAIL: std/net/ca_bundle.asm is stale relative to std/net/ca_bundle.hydro"
-	diff -u std/net/ca_bundle.asm "$TMP/recompiled.asm" | head -40 || true
+if ! cmp -s "$TMP/recompiled.asm" std/net/ca_bundle.hydro; then
+	echo "FAIL: std/net/ca_bundle.hydro is stale relative to std/net/ca_bundle.hydro"
+	diff -u std/net/ca_bundle.hydro "$TMP/recompiled.asm" | head -40 || true
 	exit 1
 fi
-echo "PASS: std/net/ca_bundle.asm matches reproducible hydro compile."
+echo "PASS: std/net/ca_bundle.hydro matches reproducible hydro compile."
 
 echo "=== 4. Generate Real PEM Certificates & Bundle via openssl ==="
 mkdir -p "$TMP/certs"
@@ -105,8 +105,8 @@ PYEOF
 
 echo "=== 5. Compile Dual-Arch Hydro Test Module ==="
 cat > "$TMP/test_ca_bundle.hydro" <<'EOF'
-import "std/net/ca_bundle.asm" as ca
-import "std/crypto/x509.asm" as x509
+import "std/net/ca_bundle.hydro" as ca
+import "std/crypto/x509.hydro" as x509
 
 region text
 
@@ -270,19 +270,19 @@ echo "=== 6. Build & Run Dual-Arch Runtime Tests ==="
 cat > "$TMP/harness.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/enc/codec.asm" as codec
-import "std/parse/pem.asm" as pem
+import "std/enc/codec.hydro" as codec
+import "std/parse/pem.hydro" as pem
 import "std/os/fs.asm" as osfs
-import "std/parse/asn1.asm" as asn1
-import "std/crypto/sha256.asm" as sha256
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/net/ca_bundle.asm" as ca
+import "std/parse/asn1.hydro" as asn1
+import "std/crypto/sha256.hydro" as sha256
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/net/ca_bundle.hydro" as ca
 import "$TMP/test_ca_bundle.asm" as tv
 
 pin rt @ sysv_x64:r15, aapcs64:x28

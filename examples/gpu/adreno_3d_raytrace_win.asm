@@ -23,15 +23,15 @@ import "std/abi/pe64.asm" as pe
 import "std/pe64_exe.asm" as peexe
 import "std/abi/win32.asm" as w32
 import "std/abi/dxg.asm" as dxg
-import "std/mem.asm" as mem
-import "std/cli.asm" as cli
+import "std/mem.hydro" as mem
+import "std/cli.hydro" as cli
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
-import "std/math/math3d.asm" as m3d
-import "std/image/ppm.asm" as ppm
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as cs
+import "std/math/math3d.hydro" as m3d
+import "std/image/ppm.hydro" as ppm
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as cs
 import "std/gpu/dxg/win32.asm" as dxgw
 
 // ============================================================================

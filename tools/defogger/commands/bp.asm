@@ -1,7 +1,7 @@
 // tools/defogger/commands/bp.asm — Breakpoint, hardware breakpoint, watchpoint, delete, and condition commands
 // Regions: rodata, text
 
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "defogger/api/types.asm" as kapi
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/cli_parse.asm" as clip

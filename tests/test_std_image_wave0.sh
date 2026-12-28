@@ -26,10 +26,10 @@ done
 echo "  PASS: std/image/types.asm (0B import, 6-ABI lint-clean)"
 
 MODS=(
-	"std/image/image.hydro:std/image/image.asm"
-	"std/image/pixel.hydro:std/image/pixel.asm"
-	"std/parse/riff.hydro:std/parse/riff.asm"
-	"std/parse/tiff_ifd.hydro:std/parse/tiff_ifd.asm"
+	"std/image/image.hydro:std/image/image.hydro"
+	"std/image/pixel.hydro:std/image/pixel.hydro"
+	"std/parse/riff.hydro:std/parse/riff.hydro"
+	"std/parse/tiff_ifd.hydro:std/parse/tiff_ifd.hydro"
 )
 for pair in "${MODS[@]}"; do
 	hsrc="${pair%%:*}"
@@ -51,12 +51,12 @@ done
 echo "=== 2. Dual-Arch Runtime Tests (Registry, Pixel/Orient/Anim, RIFF, TIFF/BigTIFF/EXIF) ==="
 cat > "$TMP/driver.hydro" <<'EOF'
 import "std/image/types.asm" as it
-import "std/image/image.asm" as img
-import "std/image/pixel.asm" as px
-import "std/parse/riff.asm" as riff
-import "std/parse/tiff_ifd.asm" as tif
-import "std/image/bmp.asm" as bmp
-import "std/image/farbfeld.asm" as ff
+import "std/image/image.hydro" as img
+import "std/image/pixel.hydro" as px
+import "std/parse/riff.hydro" as riff
+import "std/parse/tiff_ifd.hydro" as tif
+import "std/image/bmp.hydro" as bmp
+import "std/image/farbfeld.hydro" as ff
 
 export struct Wave0Bufs
 	slots_dec: [8]u64
@@ -274,12 +274,12 @@ EOF
 cat > "$TMP/harness.asm" <<EOF
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
-import "std/image/image.asm" as img
-import "std/image/pixel.asm" as px
-import "std/parse/riff.asm" as riff
-import "std/parse/tiff_ifd.asm" as tif
-import "std/image/bmp.asm" as bmp
-import "std/image/farbfeld.asm" as ff
+import "std/image/image.hydro" as img
+import "std/image/pixel.hydro" as px
+import "std/parse/riff.hydro" as riff
+import "std/parse/tiff_ifd.hydro" as tif
+import "std/image/bmp.hydro" as bmp
+import "std/image/farbfeld.hydro" as ff
 import "$TMP/driver.asm" as drv
 
 org hex.ORG_BASE

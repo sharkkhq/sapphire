@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_hash_crc.sh — Dual-Arch Verification Suite for Hash/CRC/Checksum Modules
-# Modules: std/hash/adler32.asm, std/hash/crc.asm, std/hash/fletcher.asm, std/hash/checksum.asm
+# Modules: std/hash/adler32.hydro, std/hash/crc.hydro, std/hash/fletcher.hydro, std/hash/checksum.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,18 +11,18 @@ TMP="$(mktemp -d /tmp/opencode/test_std_hash_crc.XXXXXX 2>/dev/null || mktemp -d
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/hash/adler32.asm
-	std/hash/crc.asm
-	std/hash/fletcher.asm
-	std/hash/checksum.asm
+	std/hash/adler32.hydro
+	std/hash/crc.hydro
+	std/hash/fletcher.hydro
+	std/hash/checksum.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/hash/adler32.asm" as adler32
-import "std/hash/crc.asm" as crc
-import "std/hash/fletcher.asm" as fletcher
-import "std/hash/checksum.asm" as checksum
+import "std/hash/adler32.hydro" as adler32
+import "std/hash/crc.hydro" as crc
+import "std/hash/fletcher.hydro" as fletcher
+import "std/hash/checksum.hydro" as checksum
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -65,10 +65,10 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 4 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/hash/adler32.asm" as adler32
-import "std/hash/crc.asm" as crc
-import "std/hash/fletcher.asm" as fletcher
-import "std/hash/checksum.asm" as checksum
+import "std/hash/adler32.hydro" as adler32
+import "std/hash/crc.hydro" as crc
+import "std/hash/fletcher.hydro" as fletcher
+import "std/hash/checksum.hydro" as checksum
 
 org 0x400000
 
@@ -92,10 +92,10 @@ echo "PASS: 41/41 contracts PROVEN (164/164 across 4 targets) with 0 violated, 0
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 4 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/hash/adler32.asm" as adler32
-import "std/hash/crc.asm" as crc
-import "std/hash/fletcher.asm" as fletcher
-import "std/hash/checksum.asm" as checksum
+import "std/hash/adler32.hydro" as adler32
+import "std/hash/crc.hydro" as crc
+import "std/hash/fletcher.hydro" as fletcher
+import "std/hash/checksum.hydro" as checksum
 
 region text
 export function check_ffi(
@@ -342,10 +342,10 @@ echo "=== 6. Dual-Arch Runtime Verification (sysv_x64 native + aapcs64 QEMU) ===
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/hash/adler32.asm" as adler32
-import "std/hash/crc.asm" as crc
-import "std/hash/fletcher.asm" as fletcher
-import "std/hash/checksum.asm" as checksum
+import "std/hash/adler32.hydro" as adler32
+import "std/hash/crc.hydro" as crc
+import "std/hash/fletcher.hydro" as fletcher
+import "std/hash/checksum.hydro" as checksum
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

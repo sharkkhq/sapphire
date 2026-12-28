@@ -2,13 +2,13 @@
 // ZERO MSVC, ZERO clang, ZERO linker, ZERO CRT, ZERO D3D12, ZERO Vulkan, ZERO DXIL, ZERO HLSL!
 // 100% pure selfhosted Sapphire AArch64 assembly:
 //   1. Parses an embedded multi-mesh glTF 2.0 GLB (POSITION + NORMAL + TEXCOORD_0 + 3-node scene graph)
-//      via std/parse.asm + std/json.asm + std/scene/gltf.asm
-//   2. Encodes & round-trip parses a reusable `.kmat` PBR material via std/scene/material.asm
+//      via std/parse.hydro + std/json.hydro + std/scene/gltf.hydro
+//   2. Encodes & round-trip parses a reusable `.kmat` PBR material via std/scene/material.hydro
 //   3. Generates a 64x64 architectural emerald & copper-gold PBR tile -> QOI encode -> QOI decode
 //      directly into Adreno GPU VRAM via std/image/{proc,qoi}.asm
 //   4. Declares unified portable `shader vertex` + `shader fragment` shaders using `texture` + `sample2d`
 //      (lowerable to BOTH `adreno_a7xx` AND `spirv10`!), lowered at assembly time into PE32+ .rdata
-//   5. Drives live Qualcomm Adreno X1-85 3D hardware rasterizer (std/gpu/adreno/gfx.asm + adreno_win32.asm):
+//   5. Drives live Qualcomm Adreno X1-85 3D hardware rasterizer (std/gpu/adreno/gfx.hydro + adreno_win32.asm):
 //        - Native hardware BGRA8 (`color_swap = 1`) for zero-copy Win32 `StretchDIBits`
 //        - Hardware `TILE6_3` Z32_FLOAT depth buffer shared across both glTF meshes in ONE PM4 IB1
 //        - Hardware `TPL1` bilinear texture sampling (`sam.f32`) + per-pixel Blinn-Phong PBR shading
@@ -27,27 +27,27 @@ org 0
 import "std/abi/pe64.asm" as pe
 import "std/pe64_exe.asm" as peexe
 import "std/abi/win32.asm" as w32
-import "std/mem.asm" as mem
-import "std/cli.asm" as cli
+import "std/mem.hydro" as mem
+import "std/cli.hydro" as cli
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
-import "std/parse.asm" as prs
-import "std/json.asm" as json
-import "std/scene/material.asm" as mat
-import "std/math/math3d.asm" as m3d
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
+import "std/scene/material.hydro" as mat
+import "std/math/math3d.hydro" as m3d
 import "std/image/types.asm" as it
-import "std/image/proc.asm" as iproc
-import "std/image/qoi.asm" as qoi
-import "std/scene/gltf.asm" as gltf
-import "std/image/ppm.asm" as ppm
+import "std/image/proc.hydro" as iproc
+import "std/image/qoi.hydro" as qoi
+import "std/scene/gltf.hydro" as gltf
+import "std/image/ppm.hydro" as ppm
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
-import "std/gpu/adreno/gfx.asm" as gfx
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
+import "std/gpu/adreno/gfx.hydro" as gfx
 import "std/gpu/backend/adreno_win32.asm" as gpu
 
 // ============================================================================
@@ -833,7 +833,7 @@ main_entry:
         addr x3, g_av_ped
         bl pack_gltf_tex_verts
 
-        // 5. Compute camera VP matrix via std/math/math3d.asm + prepare per-mesh PBR material uniforms
+        // 5. Compute camera VP matrix via std/math/math3d.hydro + prepare per-mesh PBR material uniforms
         addr x0, g_mat_p
         addr x9, f_cam_proj
         ldr s0, [x9, 0]                 // fovy
@@ -1146,7 +1146,7 @@ main_entry:
         cmp x24, 4000
         b.lo .snap_vfail
 
-        // Pack BGRA8 -> RGB24 P6 PPM via std/image/ppm.asm (`is_bgra = 1`) and write to `--snapshot` path!
+        // Pack BGRA8 -> RGB24 P6 PPM via std/image/ppm.hydro (`is_bgra = 1`) and write to `--snapshot` path!
         movi x0, RGB_BYTES
         bl wio.vmem_alloc
         mov x25, x0

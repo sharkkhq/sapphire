@@ -2,15 +2,15 @@
 // Embeds styles/system.css, app.uiml, app.css + Milotic renderer, WB analysis engine & studio code.
 
 import "std/storage/atomic_file.asm" as atomic
-import "std/mem.asm" as mem
-import "std/mem_simd.asm" as spmem
-import "std/scan.asm" as scan
+import "std/mem.hydro" as mem
+import "std/mem_simd.hydro" as spmem
+import "std/scan.hydro" as scan
 import "std/arch/cpu.asm" as scpu
-import "std/enc/codec.asm" as codec
-import "std/compress/deflate.asm" as deflate
-import "std/compress/lz4.asm" as lz4
-import "std/image/png.asm" as imgpng
-import "std/draw2d/blit.asm" as blit
+import "std/enc/codec.hydro" as codec
+import "std/compress/deflate.hydro" as deflate
+import "std/compress/lz4.hydro" as lz4
+import "std/image/png.hydro" as imgpng
+import "std/draw2d/blit.hydro" as blit
 import "simd_ops.asm" as simd_ops
 import "std/abi/window.asm" as wabi
 import "std/os/window.asm" as oswin
@@ -25,7 +25,7 @@ if_abi linux
 elseif_abi darwin
 	import "std/os/macos_window.asm" as mac
 end
-import "std/math/fixed.asm" as math
+import "std/math/fixed.hydro" as math
 import "ui_color.asm" as color
 import "ui_motion.asm" as motion
 import "ui_surface.asm" as surf
@@ -34,32 +34,34 @@ import "ui_effects.asm" as effects
 if_const cli_defined(MILOTIC_BUNDLED_GLYF)
 	import "font_glyf.asm" as font
 else
-	import "std/font/glyf.asm" as font
+	import "std/font/glyf.hydro" as font
 end
-import "std/hash/crc32c.asm" as crc32c
-import "std/vex/vex.asm" as vec
-import "types.asm" as mtypes
-import "render_sink.asm" as msink
-import "uiml.asm" as muiml
-import "css.asm" as mcss
-import "layout.asm" as mlay
-import "desktop_preview.asm" as mprev
-import "render.asm" as mren
-import "milotic.asm" as milotic
-import "c_api.asm" as capi
+import "std/hash/crc32c.hydro" as crc32c
+import "std/vex/vex.hydro" as vec
+import "std/unicode.hydro" as uprops
+import "types.hydro" as mtypes
+import "signals.hydro" as msignals
+import "render_sink.hydro" as msink
+import "uiml.hydro" as muiml
+import "css.hydro" as mcss
+import "layout.hydro" as mlay
+import "desktop_preview.hydro" as mprev
+import "render.hydro" as mren
+import "milotic.hydro" as milotic
+import "c_api.hydro" as capi
 import "embedded_assets.asm" as eassets
-import "host/sys_fonts.asm" as sysf
-import "std/ir/semir.asm" as semir
-import "defogger/wb/buf.asm" as wb
-import "defogger/wb/loader.asm" as ldr
-import "defogger/wb/decode.asm" as dec
-import "defogger/wb/analysis.asm" as anal
-import "defogger/wb/doctor.asm" as doc
-import "defogger/wb/project.asm" as proj
-import "defogger/wb/correlate.asm" as corr
-import "defogger/wb/config.asm" as wbcfg
-import "./cfg_render.asm" as cfgr
-import "./studio.asm" as studio
+import "host/sys_fonts.hydro" as sysf
+import "std/ir/semir.hydro" as semir
+import "defogger/wb/buf.hydro" as wb
+import "defogger/wb/loader.hydro" as ldr
+import "defogger/wb/decode.hydro" as dec
+import "defogger/wb/analysis.hydro" as anal
+import "defogger/wb/doctor.hydro" as doc
+import "defogger/wb/project.hydro" as proj
+import "defogger/wb/correlate.hydro" as corr
+import "defogger/wb/config.hydro" as wbcfg
+import "cfg_render.hydro" as cfgr
+import "studio.hydro" as studio
 
 region text, align=16
 
@@ -126,7 +128,9 @@ end
 	emit_once crc32c.text
 	emit_once font.text
 	emit_once vec.text
+	emit_once uprops.text_props
 	emit_once mtypes.text
+	emit_once msignals.text
 	emit_once msink.text
 	emit_once muiml.text
 	emit_once mcss.text
@@ -162,7 +166,9 @@ region rodata, align=16
 	emit_once math.rodata
 	emit_once color.rodata
 	emit_once vec.rodata
+	emit_once uprops.rodata_props
 	emit_once mtypes.rodata
+	emit_once msignals.rodata
 	emit_once msink.rodata
 	emit_once muiml.rodata
 	emit_once mcss.rodata

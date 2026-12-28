@@ -4,13 +4,13 @@ module_version 1, 0, 0
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/vm.asm" as vm
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
-import "std/parse.asm" as prs
-import "std/json.asm" as json
-import "std/crypto/sha256.asm" as sha
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
+import "std/crypto/sha256.hydro" as sha
 
 import "defogger/api/types.asm" as kapi
 import "defogger/arch/x86/tables.asm" as tbl
@@ -142,8 +142,8 @@ import "defogger/replay/gpu/plan.asm" as gplan
 import "defogger/replay/gpu/extract.asm" as __PROT___PROT_EXET_U____
 import "defogger/replay/gpu/exec.asm" as __PROT___PROT_EXEEC_U____
 import "defogger/replay/gpu/commands.asm" as grcmd
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/compute.asm" as acs
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/compute.hydro" as acs
 import "defogger/capture/gpuperf/pm4_emit.asm" as gppm4
 import "defogger/capture/gpuperf/sqtt_dec.asm" as sqtt
 import "defogger/capture/gpuperf/spm_dec.asm" as spm

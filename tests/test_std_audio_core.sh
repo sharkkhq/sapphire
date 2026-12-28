@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_audio_core.sh — Milestone 1: Layer 0/1 Audio Core Verification Suite
-# Modules: std/audio/types.asm, std/audio/adpcm.asm, std/audio/stream.asm, std/audio/pcm.asm
+# Modules: std/audio/types.asm, std/audio/adpcm.hydro, std/audio/stream.hydro, std/audio/pcm.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -15,9 +15,9 @@ ALL_6_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 echo "=== 1. Zero-Byte Import & Layer 0/1 Purity Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/adpcm.asm" as adpcm
-import "std/audio/stream.asm" as astream
-import "std/audio/pcm.asm" as pcm
+import "std/audio/adpcm.hydro" as adpcm
+import "std/audio/stream.hydro" as astream
+import "std/audio/pcm.hydro" as pcm
 EOF
 
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -29,7 +29,7 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	fi
 done
 
-for m in std/audio/types.asm std/audio/adpcm.asm std/audio/stream.asm std/audio/pcm.asm; do
+for m in std/audio/types.asm std/audio/adpcm.hydro std/audio/stream.hydro std/audio/pcm.hydro; do
 	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $m contains syscall/svc/sys_trap"
 		exit 1
@@ -46,7 +46,7 @@ done
 echo "PASS: 0-byte import across all 6 ABIs; Layer 0/1 purity & pin-safety verified."
 
 echo "=== 2. Direct 6-ABI --check-unemitted --std-pin --pin-safe --lint --fmt Proofs ==="
-for m in std/audio/types.asm std/audio/adpcm.asm std/audio/stream.asm; do
+for m in std/audio/types.asm std/audio/adpcm.hydro std/audio/stream.hydro; do
 	out=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt "$m" 2>&1)
 	if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 		printf '%s\n' "$out"
@@ -55,10 +55,10 @@ for m in std/audio/types.asm std/audio/adpcm.asm std/audio/stream.asm; do
 	fi
 done
 
-out_pcm=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/pcm.asm 2>&1)
+out_pcm=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/pcm.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_pcm" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 	printf '%s\n' "$out_pcm"
-	echo "FAIL: 6-ABI check failed on std/audio/pcm.asm"
+	echo "FAIL: 6-ABI check failed on std/audio/pcm.hydro"
 	exit 1
 fi
 echo "PASS: All 4 Milestone 1 modules PROVEN with 0 findings across all 6 ABIs!"
@@ -69,9 +69,9 @@ pin rt @ sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28, win64_a64:x28
 
 import "std/atomic.asm" as atom
 import "std/audio/types.asm" as at
-import "std/audio/adpcm.asm" as adpcm
-import "std/audio/stream.asm" as astream
-import "std/audio/pcm.asm" as pcm
+import "std/audio/adpcm.hydro" as adpcm
+import "std/audio/stream.hydro" as astream
+import "std/audio/pcm.hydro" as pcm
 
 org 0x400000
 emit atom.text
@@ -93,9 +93,9 @@ if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Surface Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/adpcm.asm" as adpcm
-import "std/audio/stream.asm" as astream
-import "std/audio/pcm.asm" as pcm
+import "std/audio/adpcm.hydro" as adpcm
+import "std/audio/stream.hydro" as astream
+import "std/audio/pcm.hydro" as pcm
 
 region text
 export function check_stream(
@@ -270,9 +270,9 @@ import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/atomic.asm" as atom
 import "std/audio/types.asm" as at
-import "std/audio/adpcm.asm" as adpcm
-import "std/audio/stream.asm" as astream
-import "std/audio/pcm.asm" as pcm
+import "std/audio/adpcm.hydro" as adpcm
+import "std/audio/stream.hydro" as astream
+import "std/audio/pcm.hydro" as pcm
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

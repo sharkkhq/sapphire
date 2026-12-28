@@ -1,5 +1,5 @@
 // tools/sapphire_fuzz/t_gpu_pm4.asm
-// Fuzz target "gpu_pm4" — fuzzes std/gpu/adreno/pm4.asm and std/gpu/adreno/gfx.asm (AArch64-only):
+// Fuzz target "gpu_pm4" — fuzzes std/gpu/adreno/pm4.hydro and std/gpu/adreno/gfx.hydro (AArch64-only):
 //   1. Randomized valid GfxDrawDesc (indexed & non-indexed, depth enabled/disabled, cull 0..2,
 //      branchstack, const uploads) -> gfx.emit_draw MUST succeed, and EVERY emitted PM4 packet
 //      is verified by a PM4 Type-4 / Type-7 odd-parity header & framing decoder!
@@ -10,8 +10,8 @@
 
 if_arch aarch64
 
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/gfx.asm" as gfx
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/gfx.hydro" as gfx
 import "core.asm" as fc
 
 region text, align=16

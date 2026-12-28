@@ -169,13 +169,13 @@ for name in ['RendererSetup.open', 'RendererSetup.close']:
 assert setup['RendererSetup']['kind'] == 'struct'
 assert {'DEVICE', 'DEPTH', 'SWAPCHAIN', 'READY'}.isdisjoint(setup)
 
-arena = Path('std/alloc/arena.asm')
+arena = Path('std/alloc/arena.hydro')
 signatures = [line.removeprefix('// hydro: ') for line in arena.read_text().splitlines() if line.startswith('// hydro: ')]
 assert len(signatures) == 7
 assert [(i['name'], i['hydro']) for i in items(arena) if i.get('hydro')] == [
     (sig.split('(')[0].split()[1], sig) for sig in signatures]
 
-assembly = 'std/ds/writer.asm'
+assembly = 'std/ds/writer.hydro'
 baseline = json.loads(subprocess.check_output(['./bootstrap/sapphire', 'inspect', 'api', assembly, '--json']))
 # Stage 0 omits annotations separated from a contract by if_arch.
 source = Path(assembly).read_bytes()

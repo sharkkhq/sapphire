@@ -6,7 +6,7 @@
 module_version 1, 0, 0
 
 import "std/os/fs.asm" as osfs
-import "defogger/wb/buf.asm" as wb
+import "defogger/wb/buf.hydro" as wb
 
 export struct WbConfig
 	found:          u32

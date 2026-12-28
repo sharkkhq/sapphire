@@ -25,9 +25,9 @@ trap 'rm -rf "$tmp"' EXIT
 sap=${SAPPHIRE:-./sapphire}
 hyd=${HYDRO:-./hydro}
 
-# 1. Offline 6-ABI contract + lint + fmt verification on std/gpu/amd/sdma.asm
+# 1. Offline 6-ABI contract + lint + fmt verification on std/gpu/amd/sdma.hydro
 "$sap" check --contracts --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe --lint --fmt std/gpu/amd/sdma.asm >/dev/null
+	--check-unemitted --std-pin --pin-safe --lint --fmt std/gpu/amd/sdma.hydro >/dev/null
 "$sap" check --contracts --target sysv_x64,aapcs64 \
 	--check-unemitted --std-pin --pin-safe --lint --fmt std/gpu/drm/amdgpu_rt.asm >/dev/null
 "$sap" check --contracts --target sysv_x64,aapcs64 \
@@ -40,7 +40,7 @@ org 0x400000
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as proc
 import_start:
-import "std/gpu/amd/sdma.asm" as sdma
+import "std/gpu/amd/sdma.hydro" as sdma
 import_end:
 assert import_end - import_start == 0
 
@@ -417,7 +417,7 @@ cat > "$tmp/probe.hydro" <<'HYDRO'
 module_version 1, 0, 0
 import "std/abi/drm.asm" as drm
 import "std/gpu/types.asm" as gt
-import "std/gpu/amd/sdma.asm" as sdma
+import "std/gpu/amd/sdma.hydro" as sdma
 import "std/gpu/amd/pm4_regs.asm" as pm4r
 import "std/gpu/backend/amd_drm.asm" as gpu
 import "std/os/time.asm" as clock
@@ -711,12 +711,12 @@ HYDRO
 
 cat > "$tmp/host.asm" <<'ASM'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/os/proc.asm" as proc
 import "std/os/io.asm" as io
 import "std/os/time.asm" as clock
-import "std/gpu/amd/sdma.asm" as sdma
+import "std/gpu/amd/sdma.hydro" as sdma
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 import "std/gpu/backend/amd_drm.asm" as gpu
 import "probe.asm" as probe

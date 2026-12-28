@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_whismur_reduce.sh — Verification suite for std/audio/whismur_reduce.asm
+# tests/test_whismur_reduce.sh — Verification suite for std/audio/whismur_reduce.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -10,12 +10,12 @@ TMP="$(mktemp -d /tmp/test_whismur_reduce.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 ALL_6_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
-MOD="std/audio/whismur_reduce.asm"
+MOD="std/audio/whismur_reduce.hydro"
 
 echo "=== 1. Zero-Byte Import & Layer 1 Purity Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/audio/whismur_types.asm" as wt
-import "std/audio/whismur_reduce.asm" as wr
+import "std/audio/whismur_reduce.hydro" as wr
 EOF
 
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -54,7 +54,7 @@ if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Surface Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
 import "std/audio/whismur_types.asm" as wt
-import "std/audio/whismur_reduce.asm" as wr
+import "std/audio/whismur_reduce.hydro" as wr
 
 region text
 export function check_reduce(lanes: *const wt.Lane, count: usize, dst: *f32, samples: usize)

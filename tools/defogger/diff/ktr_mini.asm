@@ -1,13 +1,13 @@
 // tools/defogger/diff/ktr_mini.asm — Layer 1: Minimal KTR v1 File & Chunk Writer (no alias conflicts)
 // Emits standard KTR v1 headers, CRC32C-verified KTR_CHUNK_REG_IMAGE chunks, and 24B trailers.
-// Dependencies: trace/format.asm (as kfmt), trace/crc.asm (as kcrc), std/os/linux.asm, std/mem.asm
+// Dependencies: trace/format.asm (as kfmt), trace/crc.asm (as kcrc), std/os/linux.asm, std/mem.hydro
 // Regions: text
 
 import "defogger/trace/format.asm" as kfmt
 import "defogger/trace/crc.asm" as kcrc
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

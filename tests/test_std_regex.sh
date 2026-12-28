@@ -7,30 +7,30 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. std/regex: 0-Byte Import, Freestanding Boundary & 6-ABI Lint/Fmt ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/regex.asm" as re
+import "std/regex.hydro" as re
 EOF
 for tgt in sysv_x64 aapcs64; do
 	./sapphire build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
 	sz=$(wc -c < "$TMP/imp_${tgt}.bin")
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: importing std/regex.asm emitted $sz bytes on $tgt"; exit 1
+		echo "FAIL: importing std/regex.hydro emitted $sz bytes on $tgt"; exit 1
 	fi
 done
 
-if grep -rnE '(os/linux|abi/linux|\bsyscall\b|\bsvc\b)' std/regex.asm std/regex/*.asm | grep -v '//'; then
+if grep -rnE '(os/linux|abi/linux|\bsyscall\b|\bsvc\b)' std/regex.hydro std/regex/*.asm | grep -v '//'; then
 	echo "FAIL: std/regex must be Layer 1 freestanding"; exit 1
 fi
 
-for f in std/regex/types.asm std/regex/compile.asm std/regex/exec.asm std/regex.asm; do
+for f in std/regex/types.asm std/regex/compile.hydro std/regex/exec.hydro std/regex.hydro; do
 	./sapphire check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --pin-safe --lint --fmt "$f"
 done
 echo "PASS: 0-byte import, freestanding, and 6-ABI lint/fmt clean!"
 
 echo "=== 2. 6-ABI Pin-Safe Contract Proofs ==="
 cat > "$TMP/contracts.asm" <<'EOF'
-import "std/mem.asm" as mem
-import "std/scan.asm" as scan
-import "std/regex.asm" as re
+import "std/mem.hydro" as mem
+import "std/scan.hydro" as scan
+import "std/regex.hydro" as re
 
 pin rt @ sysv_x64:r15, aapcs64:x28
 
@@ -47,10 +47,10 @@ echo "PASS: All 6-ABI std/regex contracts proven!"
 echo "=== 3. Dual-Arch Comprehensive Runtime, Spec-Trap, ReDoS & Fuel Verification ==="
 cat > "$TMP/test_regex.asm" <<'EOF'
 import "std/host_exe.asm" as host
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/arch/cpu.asm" as cpu
-import "std/scan.asm" as scan
-import "std/regex.asm" as re
+import "std/scan.hydro" as scan
+import "std/regex.hydro" as re
 import "std/os/io.asm" as osio
 import "std/os/vm.asm" as osvm
 import "std/abi/linux.asm" as lnx

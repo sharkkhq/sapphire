@@ -15,8 +15,8 @@ echo "=== std/math/math3d & std/scene/gltf 3D Math Extensions & Skins/Animations
 # 1. Zero-byte-on-import check (sysv_x64 + aapcs64)
 echo "[1/5] Zero bytes on import..."
 cat > "$TMP/zero_import.asm" << 'EOF'
-import "std/math/math3d.asm" as m3d
-import "std/scene/gltf.asm" as gltf
+import "std/math/math3d.hydro" as m3d
+import "std/scene/gltf.hydro" as gltf
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/zero_import.asm" -o "$TMP/zero_${tgt}.bin"
@@ -31,10 +31,10 @@ echo "    OK: 0 bytes on import (sysv_x64, aapcs64)"
 # 2. Contract & pin-safety verification across all 6 ABI targets
 echo "[2/5] Contract & pin-safety verification (6 ABIs)..."
 cat > "$TMP/check_ext.asm" << 'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
-import "std/math/math3d.asm" as m3d
-import "std/scene/gltf.asm" as gltf
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
+import "std/math/math3d.hydro" as m3d
+import "std/scene/gltf.hydro" as gltf
 emit prs.text
 emit prs.text_fp
 emit json.text
@@ -54,8 +54,8 @@ echo "    OK: 6/6 ABI targets (sysv_x64, aapcs64, darwin_a64, darwin_x64, win64_
 # 3. Hydro FFI check
 echo "[3/5] Hydro check (math3d.asm + gltf.asm)..."
 cat > "$TMP/check_hydro.hydro" << 'EOF'
-import "std/math/math3d.asm" as m3d
-import "std/scene/gltf.asm" as gltf
+import "std/math/math3d.hydro" as m3d
+import "std/scene/gltf.hydro" as gltf
 
 function main(): i64
 	return 0
@@ -207,10 +207,10 @@ BIN_LEN="$(cat "$TMP/bin_len.txt")"
 cat > "$TMP/test_3d_ext.asm" << EOF
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/parse.asm" as prs
-import "std/json.asm" as json
-import "std/math/math3d.asm" as m3d
-import "std/scene/gltf.asm" as gltf
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
+import "std/math/math3d.hydro" as m3d
+import "std/scene/gltf.hydro" as gltf
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

@@ -12,11 +12,11 @@ import "std/abi/linux.asm" as sys
 import "std/arch/x86_64.asm" as ax64
 import "std/arch/aarch64.asm" as aa64
 import "std/types.asm" as types
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/math/math.asm" as math
-import "std/algo.asm" as algo
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/math/math.hydro" as math
+import "std/algo.hydro" as algo
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 EOF
 
@@ -30,15 +30,15 @@ for arch in aarch64 x86; do
     fi
 done
 cat > "$TMP/import_arena.asm" <<'EOF'
-import "std/alloc/arena.asm" as arena
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/alloc/arena.hydro" as arena
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 EOF
 for abi in aapcs64 sysv_x64; do
     ./sapphire build --target "$abi" "$TMP/import_arena.asm" -o "$TMP/imp_arena_${abi}.bin"
     sz_a=$(wc -c < "$TMP/imp_arena_${abi}.bin")
     if [ "$sz_a" -ne 0 ]; then
-        echo "FAIL: import-only std/alloc/arena.asm emitted $sz_a bytes on $abi"; exit 1
+        echo "FAIL: import-only std/alloc/arena.hydro emitted $sz_a bytes on $abi"; exit 1
     fi
 done
 echo "PASS: Importing all std/ modules emits 0 bytes on both aarch64 and x86-64!"
@@ -48,10 +48,10 @@ cat > "$TMP/emit_all.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/types.asm" as types
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/math/math.asm" as math
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/math/math.hydro" as math
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 
 org 0x400000
@@ -82,7 +82,7 @@ for arch in aarch64 x86; do
     fi
 done
 cat > "$TMP/emit_arena.asm" <<'EOF'
-import "std/alloc/arena.asm" as arena
+import "std/alloc/arena.hydro" as arena
 org 0x400000
 emit arena.text
 EOF
@@ -102,11 +102,11 @@ cat > "$TMP/std_runtime.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/types.asm" as types
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/math/math.asm" as math
-import "std/alloc/arena.asm" as arena
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/math/math.hydro" as math
+import "std/alloc/arena.hydro" as arena
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 
 bits 64
@@ -584,12 +584,12 @@ fi
 echo "PASS: Native AArch64 std/ runtime binary executed cleanly (all mem/str/math/arena/fmt/linux checks passed)!"
 
 echo "=== 4. Layer Dependency Hierarchy & x86-64 Disassembly Verification ==="
-# Layer 0 must have zero import/include dependencies (std/arch/dispatch.asm is L1)
+# Layer 0 must have zero import/include dependencies (std/arch/dispatch.hydro is L1)
 if grep -rnE '^\s*(import|include)\b' std/abi/ std/arch/ std/types.asm | grep -vE '^std/arch/dispatch\.(asm|hydro):'; then
     echo "FAIL: Layer 0 module must not import or include other files"; exit 1
 fi
 # Layer 1 must have zero OS/Linux dependencies (genuinely freestanding)
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math/math.asm std/alloc/arena.asm std/algo.asm std/fmt.asm std/parse.asm std/json.asm std/json/ std/toml.asm std/toml/ std/unicode/props.asm std/unicode/props_data.inc; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.hydro std/str.hydro std/math/math.hydro std/alloc/arena.hydro std/algo.hydro std/fmt.hydro std/parse.hydro std/json.hydro std/json/ std/toml.hydro std/toml/ std/unicode/props.hydro std/unicode/props_data.inc; then
     echo "FAIL: Layer 1 module must be genuinely freestanding (no OS/syscall references)"; exit 1
 fi
 # Disassemble full x86-64 std/ output cleanly via sapphire disasm
@@ -600,11 +600,11 @@ fi
 echo "PASS: Layer 0/1 freestanding boundaries enforced and x86-64 std/ disassembles cleanly!"
 
 if [ "$A64_CAN_RUN" = "1" ]; then
-    echo "=== 5. Freestanding std/parse.asm & std/json.asm (RFC 8259) Contracts & Native Tests ==="
+    echo "=== 5. Freestanding std/parse.hydro & std/json.hydro (RFC 8259) Contracts & Native Tests ==="
     # 5a. Pure-scalar region check (zero asimd requirement when text_fp is not emitted)
     cat > "$TMP/pj_scalar.asm" <<'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 org 0x400000
 emit prs.text
 emit json.text
@@ -618,8 +618,8 @@ EOF
 
     # 5b. Full parse + json (scalar + fp) contract parity & native AArch64 unit/fuzz tests
     cat > "$TMP/pj_adv.asm" <<'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 org 0x400000
 emit prs.text
 emit prs.text_fp
@@ -634,8 +634,8 @@ EOF
     test -z "$(./sapphire advise --no-lint --no-fmt --target aapcs64 "$TMP/pj_adv.asm")"
 
     cat > "$TMP/pj_wrap.asm" <<'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 
 export k_skip_ws
 export k_skip_hws_req
@@ -921,7 +921,7 @@ int main(void) {
     assert(k_jw_raw(&jw, "a", 1) == 0 && jw.err == 1);
     assert(k_json_parse("{}", 2, toks, 0x80000000ULL, &doc) == 0);
 
-    printf("PASS: std/parse.asm + std/json.asm (48/48 PROVEN, 40/40 pure-scalar, RFC 8259 DOM/streaming/writer verified)!\n");
+    printf("PASS: std/parse.hydro + std/json.hydro (48/48 PROVEN, 40/40 pure-scalar, RFC 8259 DOM/streaming/writer verified)!\n");
     return 0;
 }
 EOF
@@ -929,12 +929,12 @@ EOF
     run_a64 "$TMP/pj_test"
 fi
 
-echo "=== 6. Freestanding std/algo.asm (Dual-Arch Contracts, Parity & Native Execution) ==="
+echo "=== 6. Freestanding std/algo.hydro (Dual-Arch Contracts, Parity & Native Execution) ==="
 cat > "$TMP/algo_imp.asm" <<'EOF'
-import "std/algo.asm" as algo
+import "std/algo.hydro" as algo
 EOF
 cat > "$TMP/algo_adv.asm" <<'EOF'
-import "std/algo.asm" as algo
+import "std/algo.hydro" as algo
 org 0x400000
 emit algo.text
 EOF
@@ -945,7 +945,7 @@ for arch in aapcs64 sysv_x64; do
     sz_c=$(wc -c < "$TMP/algo_imp_${arch}_c.bin")
     sz_sh=$(wc -c < "$TMP/algo_imp_${arch}_sh.bin")
     if [ "$sz_c" -ne 0 ] || [ "$sz_sh" -ne 0 ]; then
-        echo "FAIL: std/algo.asm import emitted bytes on $arch (c=$sz_c, sh=$sz_sh)"; exit 1
+        echo "FAIL: std/algo.hydro import emitted bytes on $arch (c=$sz_c, sh=$sz_sh)"; exit 1
     fi
 
     ./bootstrap/sapphire build --target "$arch" "$TMP/algo_adv.asm" -o "$TMP/algo_${arch}_c.bin"
@@ -956,7 +956,7 @@ for arch in aapcs64 sysv_x64; do
     ./sapphire advise --no-lint --no-fmt --target "$arch" "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_sh.txt"
     cmp "$TMP/algo_adv_${arch}_c.txt" "$TMP/algo_adv_${arch}_sh.txt"
     if [ -s "$TMP/algo_adv_${arch}_sh.txt" ]; then
-        echo "FAIL: sapphire advise reported findings on std/algo.asm ($arch):"
+        echo "FAIL: sapphire advise reported findings on std/algo.hydro ($arch):"
         cat "$TMP/algo_adv_${arch}_sh.txt"
         exit 1
     fi
@@ -966,19 +966,19 @@ for arch in aapcs64 sysv_x64; do
     cmp "$TMP/algo_ct_${arch}_c.txt" "$TMP/algo_ct_${arch}_sh.txt"
     proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/algo_ct_${arch}_sh.txt" || true)
     if [ "$proven_cnt" -ne 20 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/algo_ct_${arch}_sh.txt"; then
-        echo "FAIL: expected all 20 std/algo.asm contracts PROVEN on $arch (got proven=$proven_cnt):"
+        echo "FAIL: expected all 20 std/algo.hydro contracts PROVEN on $arch (got proven=$proven_cnt):"
         cat "$TMP/algo_ct_${arch}_sh.txt"
         exit 1
     fi
 done
 ./bootstrap/sapphire disasm --target x86 --bits 64 --org 0x400000 "$TMP/algo_sysv_x64_c.bin" > "$TMP/algo_x86.dis"
 if grep -q 'db 0x' "$TMP/algo_x86.dis"; then
-    echo "FAIL: x86-64 std/algo.asm disassembly contained undecoded bytes"; exit 1
+    echo "FAIL: x86-64 std/algo.hydro disassembly contained undecoded bytes"; exit 1
 fi
-echo "PASS: std/algo.asm emits 0 bytes on import, matches C17 vs selfhost byte-for-byte, 0 advise findings, 20/20 PROVEN on both aarch64 & x86-64!"
+echo "PASS: std/algo.hydro emits 0 bytes on import, matches C17 vs selfhost byte-for-byte, 0 advise findings, 20/20 PROVEN on both aarch64 & x86-64!"
 
 cat > "$TMP/algo_wrap.asm" <<'EOF'
-import "std/algo.asm" as algo
+import "std/algo.hydro" as algo
 
 
 export k_ring_init
@@ -1420,11 +1420,11 @@ int main(void) {
     }
 
 #if defined(__aarch64__)
-    printf("PASS: std/algo.asm native AArch64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64, PCG32)!\n");
+    printf("PASS: std/algo.hydro native AArch64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64, PCG32)!\n");
 #elif defined(__x86_64__)
-    printf("PASS: std/algo.asm native x86-64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64, PCG32)!\n");
+    printf("PASS: std/algo.hydro native x86-64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64, PCG32)!\n");
 #else
-    printf("PASS: std/algo.asm native execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64, PCG32)!\n");
+    printf("PASS: std/algo.hydro native execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64, PCG32)!\n");
 #endif
     return 0;
 }
@@ -1447,11 +1447,11 @@ if [ "$HOST_ARCH" = "x86_64" ]; then
     "$TMP/algo_test_x64"
 fi
 
-echo "=== 7. Constant-Time std/mem.asm (ct_eq & secure_zero Dual-Arch Runtime Verification) ==="
+echo "=== 7. Constant-Time std/mem.hydro (ct_eq & secure_zero Dual-Arch Runtime Verification) ==="
 cat > "$TMP/mem_ct_elf.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 
 org 0x400000
@@ -1744,7 +1744,7 @@ elif command -v qemu-x86_64 >/dev/null 2>&1; then
 fi
 
 cat > "$TMP/mem_ct_wrap.asm" <<'EOF'
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 
 export k_ct_eq
@@ -1837,7 +1837,7 @@ int main(void) {
         }
     }
 
-    printf("PASS: std/mem.asm ct_eq & secure_zero exhaustive C-linked suite verified!\n");
+    printf("PASS: std/mem.hydro ct_eq & secure_zero exhaustive C-linked suite verified!\n");
     return 0;
 }
 EOF
@@ -2248,11 +2248,11 @@ elif command -v qemu-x86_64 >/dev/null 2>&1; then
     echo "PASS [sysv_x64 via qemu-x86_64]: linux.{mprotect,fstat,mremap,sched_getaffinity} & LinuxStat runtime verified!"
 fi
 
-echo "=== 9. std/str.asm Extensions (copy_z, find_substr, *_ci, path_join Dual-Arch Verification) ==="
+echo "=== 9. std/str.hydro Extensions (copy_z, find_substr, *_ci, path_join Dual-Arch Verification) ==="
 cat > "$TMP/str_ext_elf.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "std/os/linux.asm" as linux
 
 org 0x400000
@@ -2558,23 +2558,23 @@ if [ "$A64_CAN_RUN" = "1" ]; then
     ./sapphire build --target aapcs64 "$TMP/str_ext_elf.asm" -o "$TMP/str_ext_a64"
     chmod +x "$TMP/str_ext_a64"
     run_a64 "$TMP/str_ext_a64"
-    echo "PASS [aapcs64]: std/str.asm extensions freestanding runtime verified!"
+    echo "PASS [aapcs64]: std/str.hydro extensions freestanding runtime verified!"
 fi
 
 if [ "$HOST_ARCH" = "x86_64" ]; then
     ./sapphire build --target sysv_x64 "$TMP/str_ext_elf.asm" -o "$TMP/str_ext_x64"
     chmod +x "$TMP/str_ext_x64"
     "$TMP/str_ext_x64"
-    echo "PASS [sysv_x64]: std/str.asm extensions freestanding runtime verified!"
+    echo "PASS [sysv_x64]: std/str.hydro extensions freestanding runtime verified!"
 elif command -v qemu-x86_64 >/dev/null 2>&1; then
     ./sapphire build --target sysv_x64 "$TMP/str_ext_elf.asm" -o "$TMP/str_ext_x64"
     chmod +x "$TMP/str_ext_x64"
     qemu-x86_64 "$TMP/str_ext_x64"
-    echo "PASS [sysv_x64 via qemu-x86_64]: std/str.asm extensions freestanding runtime verified!"
+    echo "PASS [sysv_x64 via qemu-x86_64]: std/str.hydro extensions freestanding runtime verified!"
 fi
 
 cat > "$TMP/str_ext_wrap.asm" <<'EOF'
-import "std/str.asm" as str
+import "std/str.hydro" as str
 
 
 export k_copy_z
@@ -2762,7 +2762,7 @@ int main(void) {
     strcpy(buf, "/usr");
     assert(k_path_join(buf, buf, "bin", 8) == 0 && buf[0] == 0);
 
-    printf("PASS: std/str.asm extensions exhaustive C-linked suite verified!\n");
+    printf("PASS: std/str.hydro extensions exhaustive C-linked suite verified!\n");
     return 0;
 }
 EOF

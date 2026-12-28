@@ -11,7 +11,7 @@
 if_arch x86_64
 bits 64
 
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/gpu/amd/gfx10_3d_regs.asm" as g3d
 import "defogger/provenance/sidecar.asm" as sidecar
 import "defogger/capture/gpu/state.asm" as gst

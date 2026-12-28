@@ -18,20 +18,20 @@ from pathlib import Path
 ROOT = Path("/home/sky/Projects/sapphire")
 SRC_FILES = sorted((ROOT / "src").glob("*.asm"))
 GPU_FILES = [
-    ROOT / "std/gpu/shader_ir.asm",
-    ROOT / "std/gpu/adreno/ir3.asm",
-    ROOT / "std/gpu/amd/rdna.asm",
-    ROOT / "std/gpu/spirv.asm",
+    ROOT / "std/gpu/shader_ir.hydro",
+    ROOT / "std/gpu/adreno/ir3.hydro",
+    ROOT / "std/gpu/amd/rdna.hydro",
+    ROOT / "std/gpu/spirv.hydro",
 ]
 
 # Module alias -> file stem mapping from src/sapphire.asm
 MOD_TO_FILE = {
     "sapphire": "src/sapphire.asm",
     "shdr": "src/shader.asm",
-    "shir": "std/gpu/shader_ir.asm",
-    "gpu_ir3": "std/gpu/adreno/ir3.asm",
-    "gpu_spv": "std/gpu/spirv.asm",
-    "gpu_rdna": "std/gpu/amd/rdna.asm",
+    "shir": "std/gpu/shader_ir.hydro",
+    "gpu_ir3": "std/gpu/adreno/ir3.hydro",
+    "gpu_spv": "std/gpu/spirv.hydro",
+    "gpu_rdna": "std/gpu/amd/rdna.hydro",
 }
 for f in SRC_FILES:
     MOD_TO_FILE[f.stem] = str(f.relative_to(ROOT))

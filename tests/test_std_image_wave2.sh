@@ -16,14 +16,14 @@ TMP="$(mktemp -d "$TMP_BASE/test_std_image_wave2.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 MODS=(
-	"std/image/png.hydro:std/image/png.asm"
-	"std/image/hdr.hydro:std/image/hdr.asm"
-	"std/image/qoi.hydro:std/image/qoi.asm"
-	"std/image/gif.hydro:std/image/gif.asm"
-	"std/image/pcx.hydro:std/image/pcx.asm"
-	"std/image/sgi.hydro:std/image/sgi.asm"
-	"std/image/dds.hydro:std/image/dds.asm"
-	"std/image/ico.hydro:std/image/ico.asm"
+	"std/image/png.hydro:std/image/png.hydro"
+	"std/image/hdr.hydro:std/image/hdr.hydro"
+	"std/image/qoi.hydro:std/image/qoi.hydro"
+	"std/image/gif.hydro:std/image/gif.hydro"
+	"std/image/pcx.hydro:std/image/pcx.hydro"
+	"std/image/sgi.hydro:std/image/sgi.hydro"
+	"std/image/dds.hydro:std/image/dds.hydro"
+	"std/image/ico.hydro:std/image/ico.hydro"
 )
 
 echo "=== 1. Zero-Byte Import, 6-ABI Contract/Pin/Lint Proofs & Reproducible Parity (Wave 2) ==="
@@ -51,14 +51,14 @@ done
 echo "=== 2. Dual-Arch End-to-End Runtime Tests (PNG/APNG, HDR, QOI, GIF, PCX, SGI, DDS, ICO/CUR) ==="
 cat > "$TMP/driver.hydro" <<'EOF'
 import "std/image/types.asm" as it
-import "std/image/png.asm" as png
-import "std/image/hdr.asm" as hdr
-import "std/image/qoi.asm" as qoi
-import "std/image/gif.asm" as gif
-import "std/image/pcx.asm" as pcx
-import "std/image/sgi.asm" as sgi
-import "std/image/dds.asm" as dds
-import "std/image/ico.asm" as ico
+import "std/image/png.hydro" as png
+import "std/image/hdr.hydro" as hdr
+import "std/image/qoi.hydro" as qoi
+import "std/image/gif.hydro" as gif
+import "std/image/pcx.hydro" as pcx
+import "std/image/sgi.hydro" as sgi
+import "std/image/dds.hydro" as dds
+import "std/image/ico.hydro" as ico
 
 export struct Wave2Bufs
 	scratch: [131072]u8
@@ -278,23 +278,23 @@ EOF
 cat > "$TMP/harness.asm" <<EOF
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
-import "std/mem.asm" as smem
-import "std/compress/deflate.asm" as deflate
-import "std/compress/lzw.asm" as lzw
-import "std/image/tex.asm" as tex
-import "std/image/tex_codec.asm" as tex_codec
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/compress/lz4.asm" as lz4
-import "std/compress/zstd.asm" as zstd
-import "std/image/png.asm" as png
-import "std/image/hdr.asm" as hdr
-import "std/image/qoi.asm" as qoi
-import "std/image/gif.asm" as gif
-import "std/image/pcx.asm" as pcx
-import "std/image/sgi.asm" as sgi
-import "std/image/dds.asm" as dds
-import "std/image/ico.asm" as ico
+import "std/mem.hydro" as smem
+import "std/compress/deflate.hydro" as deflate
+import "std/compress/lzw.hydro" as lzw
+import "std/image/tex.hydro" as tex
+import "std/image/tex_codec.hydro" as tex_codec
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/compress/lz4.hydro" as lz4
+import "std/compress/zstd.hydro" as zstd
+import "std/image/png.hydro" as png
+import "std/image/hdr.hydro" as hdr
+import "std/image/qoi.hydro" as qoi
+import "std/image/gif.hydro" as gif
+import "std/image/pcx.hydro" as pcx
+import "std/image/sgi.hydro" as sgi
+import "std/image/dds.hydro" as dds
+import "std/image/ico.hydro" as ico
 import "$TMP/driver.asm" as drv
 
 org hex.ORG_BASE

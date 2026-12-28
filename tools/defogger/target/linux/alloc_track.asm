@@ -1,10 +1,10 @@
 // Defogger Linux allocation tracking module. Imported code emits zero bytes;
 // the live executable owns storage and wires command/stop callbacks.
 
-import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
 import "std/ds/bytebuf.asm" as bb
-import "std/ds/hashmap.asm" as hm
+import "std/ds/hashmap.hydro" as hm
 import "std/os/linux.asm" as linux
 import "defogger/platform/linux/io.asm" as io
 import "defogger/api/types.asm" as kapi

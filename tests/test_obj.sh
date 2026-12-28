@@ -258,10 +258,10 @@ OUT=$(run_a64 "$TMP/app_so_lld")
 echo "PASS: AArch64 Shared Library (.so) via Clang + LLVM LLD linked & executed!"
 
 # ----------------------------------------------------------------------------
-# 2. Packaging std/mem.asm into a linkable ELF64 .o library and calling from C
+# 2. Packaging std/mem.hydro into a linkable ELF64 .o library and calling from C
 # ----------------------------------------------------------------------------
 cat > "$TMP/std_mem_lib.asm" << 'EOF'
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 export ky_mem_copy, function
 export ky_mem_eq, function
@@ -297,7 +297,7 @@ EOF
 "$SAPPHIRE" build --target aarch64 --emit obj "$TMP/std_mem_lib.asm" -o "$TMP/std_mem_lib.o"
 $A64_CC -O2 "$TMP/test_std_c.c" "$TMP/std_mem_lib.o" -o "$TMP/app_std_c"
 run_a64 "$TMP/app_std_c"
-echo "PASS: Freestanding std/mem.asm packaged into ELF64 .o and called from C!"
+echo "PASS: Freestanding std/mem.hydro packaged into ELF64 .o and called from C!"
 
 # ----------------------------------------------------------------------------
 # 3. No section permission inference from names + arbitrary section names

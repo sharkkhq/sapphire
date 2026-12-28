@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_core_enc.sh — Dual-Arch Verification Suite for Core Crypto & Encoding Modules
-# Modules: std/crypto/ct.asm, std/enc/varint.asm, std/enc/range_coder.asm, std/enc/transforms.asm
+# Modules: std/crypto/ct.hydro, std/enc/varint.hydro, std/enc/range_coder.hydro, std/enc/transforms.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,18 +11,18 @@ TMP="$(mktemp -d /tmp/opencode/test_std_core_enc.XXXXXX 2>/dev/null || mktemp -d
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/ct.asm
-	std/enc/varint.asm
-	std/enc/range_coder.asm
-	std/enc/transforms.asm
+	std/crypto/ct.hydro
+	std/enc/varint.hydro
+	std/enc/range_coder.hydro
+	std/enc/transforms.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/ct.asm" as ct
-import "std/enc/varint.asm" as varint
-import "std/enc/range_coder.asm" as rc
-import "std/enc/transforms.asm" as tr
+import "std/crypto/ct.hydro" as ct
+import "std/enc/varint.hydro" as varint
+import "std/enc/range_coder.hydro" as rc
+import "std/enc/transforms.hydro" as tr
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -61,11 +61,11 @@ echo "PASS: all 4 modules passed direct 4-ABI proof with 0 violated, 0 unproven,
 if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Check Importing All 4 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/ct.asm" as ct
-import "std/enc/bitstream.asm" as bs
-import "std/enc/varint.asm" as varint
-import "std/enc/range_coder.asm" as rc
-import "std/enc/transforms.asm" as tr
+import "std/crypto/ct.hydro" as ct
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/varint.hydro" as varint
+import "std/enc/range_coder.hydro" as rc
+import "std/enc/transforms.hydro" as tr
 
 region text
 export function check_all(
@@ -148,11 +148,11 @@ fi
 
 echo "=== 4. Build & Run Dual-Arch Runtime Test Suite (x86_64 native + aarch64 QEMU) ==="
 cat > "$TMP/test_runtime.hydro" <<'EOF'
-import "std/crypto/ct.asm" as ct
-import "std/enc/bitstream.asm" as bs
-import "std/enc/varint.asm" as varint
-import "std/enc/range_coder.asm" as rc
-import "std/enc/transforms.asm" as tr
+import "std/crypto/ct.hydro" as ct
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/varint.hydro" as varint
+import "std/enc/range_coder.hydro" as rc
+import "std/enc/transforms.hydro" as tr
 
 region text
 
@@ -710,11 +710,11 @@ EOF
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/crypto/ct.asm" as ct
-import "std/enc/bitstream.asm" as bs
-import "std/enc/varint.asm" as varint
-import "std/enc/range_coder.asm" as rc
-import "std/enc/transforms.asm" as tr
+import "std/crypto/ct.hydro" as ct
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/varint.hydro" as varint
+import "std/enc/range_coder.hydro" as rc
+import "std/enc/transforms.hydro" as tr
 import "$TMP/test_runtime_mod.asm" as suite
 
 BASE = 0x400000

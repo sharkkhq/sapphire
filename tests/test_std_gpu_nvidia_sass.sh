@@ -11,12 +11,12 @@ TMP="$(mktemp -d /tmp/opencode/nv_sass.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== [1] Zero-byte import, Layer-1 purity, contracts & pin-safety ==="
-if grep -qE '\b(sys_trap|syscall|svc)\b|std/abi/(linux|darwin|win32|drm|nvidia_rm)' "$ROOT/std/gpu/nvidia/sass.asm"; then
-	echo "FAIL: std/gpu/nvidia/sass.asm violated Layer-1 freestanding purity" >&2
+if grep -qE '\b(sys_trap|syscall|svc)\b|std/abi/(linux|darwin|win32|drm|nvidia_rm)' "$ROOT/std/gpu/nvidia/sass.hydro"; then
+	echo "FAIL: std/gpu/nvidia/sass.hydro violated Layer-1 freestanding purity" >&2
 	exit 1
 fi
 cat > "$TMP/zb.asm" <<'EOF'
-import "std/gpu/nvidia/sass.asm" as sass
+import "std/gpu/nvidia/sass.hydro" as sass
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/zb.asm" -o "$TMP/zb.bin"
@@ -26,10 +26,10 @@ for tgt in sysv_x64 aapcs64; do
 		exit 1
 	fi
 done
-"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --lint --fmt --pin-safe "$ROOT/std/gpu/nvidia/sass.asm"
+"$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --lint --fmt --pin-safe "$ROOT/std/gpu/nvidia/sass.hydro"
 cat > "$TMP/pin_check.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/gpu/nvidia/sass.asm" as sass
+import "std/gpu/nvidia/sass.hydro" as sass
 emit sass.text
 EOF
 "$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_check.asm"
@@ -48,8 +48,8 @@ cat > "$TMP/gen_shaders.asm" <<'ASMEOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/gpu/types.asm" as gt
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/nvidia/sass.asm" as sass
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/nvidia/sass.hydro" as sass
 
 region text, align=16
 _start:

@@ -8,10 +8,10 @@ KY="${SAPPHIRE:-$ROOT/sapphire}"
 TMP="$(mktemp -d /tmp/opencode/gpu_dxil_169.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Zero-byte import & 6-ABI Pin-Safe Contract Proofs (std/gpu/dxil.asm & std/abi/d3d12.asm) ==="
+echo "=== 1. Zero-byte import & 6-ABI Pin-Safe Contract Proofs (std/gpu/dxil.hydro & std/abi/d3d12.asm) ==="
 cat > "$TMP/chk_dxil.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/dxil.asm" as dxil
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/dxil.hydro" as dxil
 import "std/abi/d3d12.asm" as d3d
 
 assert d3d.D3D_ROOT_SIGNATURE_VERSION_1_1 == 2
@@ -26,7 +26,7 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$KY" check --target "$abi" --contracts "$TMP/chk_dxil.asm" >/dev/null \
 		|| { echo "FAIL: dxil contracts failed on $abi"; exit 1; }
 done
-echo "  PASS: std/gpu/dxil.asm + std/abi/d3d12.asm 100% PROVEN across all 6 ABIs"
+echo "  PASS: std/gpu/dxil.hydro + std/abi/d3d12.asm 100% PROVEN across all 6 ABIs"
 
 echo "=== 2. Compiler --gpu dxil + emit ... as gpu.target / as dxil (Compute, Vertex, Fragment) ==="
 cat > "$TMP/dxil_sh.asm" << 'EOF'
@@ -283,8 +283,8 @@ echo "=== 3. Runtime SM 6.6 Bindless Lowering (sysv_x64 native + aapcs64 QEMU) =
 cat > "$TMP/rt_dxil.asm" << 'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/dxil.asm" as dxil
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/dxil.hydro" as dxil
 
 org 0x400000
 emit elf.wx_data(entry=_start, text_end=text_end, data_end=file_end, mem_end=file_end)

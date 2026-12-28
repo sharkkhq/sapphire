@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_audio_ruby_spectrum.sh — Issue #177 Verification Suite
-# Modules: std/abi/ruby_audio.asm, std/os/audio.asm (Ruby AUD1 backend), std/audio/spectrum.asm
+# Modules: std/abi/ruby_audio.asm, std/os/audio.asm (Ruby AUD1 backend), std/audio/spectrum.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -16,7 +16,7 @@ echo "=== 1. Zero-Byte Import & Layer Purity Across All 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/abi/ruby_audio.asm" as raud
 import "std/os/audio.asm" as audio
-import "std/audio/spectrum.asm" as spec
+import "std/audio/spectrum.hydro" as spec
 EOF
 
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -28,7 +28,7 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	fi
 done
 
-for m in std/abi/ruby_audio.asm std/audio/spectrum.asm; do
+for m in std/abi/ruby_audio.asm std/audio/spectrum.hydro; do
 	if grep -vE '^[[:space:]]*//' "$m" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $m contains syscall/svc/sys_trap"
 		exit 1
@@ -39,14 +39,14 @@ for m in std/abi/ruby_audio.asm std/audio/spectrum.asm; do
 	fi
 done
 
-if grep -vE '^[[:space:]]*//' std/audio/spectrum.asm | grep -qE 'import[[:space:]]+".*os/|import[[:space:]]+".*abi/'; then
-	echo "FAIL: Layer 1 module std/audio/spectrum.asm has OS/ABI import"
+if grep -vE '^[[:space:]]*//' std/audio/spectrum.hydro | grep -qE 'import[[:space:]]+".*os/|import[[:space:]]+".*abi/'; then
+	echo "FAIL: Layer 1 module std/audio/spectrum.hydro has OS/ABI import"
 	exit 1
 fi
 echo "PASS: 0-byte import across all 6 ABIs; Layer 0/1 purity & pin-safety verified."
 
 echo "=== 2. Direct 6-ABI --check-unemitted --std-pin --pin-safe --lint --fmt Proofs ==="
-for m in std/abi/ruby_audio.asm std/os/audio.asm std/audio/spectrum.asm; do
+for m in std/abi/ruby_audio.asm std/os/audio.asm std/audio/spectrum.hydro; do
 	out=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt "$m" 2>&1)
 	if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 		printf '%s\n' "$out"
@@ -59,7 +59,7 @@ echo "PASS: All 3 modules PROVEN with 0 findings across all 6 ABIs!"
 if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Surface Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/audio/spectrum.asm" as spec
+import "std/audio/spectrum.hydro" as spec
 import "std/os/audio.asm" as audio
 
 region text
@@ -123,9 +123,9 @@ import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/ruby_audio.asm" as raud
 import "std/os/audio.asm" as audio
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 import "std/audio/types.asm" as at
-import "std/audio/spectrum.asm" as spec
+import "std/audio/spectrum.hydro" as spec
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
@@ -487,7 +487,7 @@ _start:
 			end
 
 			// ================================================================
-			// PART B: std/audio/spectrum.asm Tests
+			// PART B: std/audio/spectrum.hydro Tests
 			// ================================================================
 			// B1. Silence (16 bands @ 48 kHz)
 			addr_stack @a0, frame.scfg

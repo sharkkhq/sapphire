@@ -1792,14 +1792,14 @@ else
 fi
 
 # ============================================================================
-# Issue #275: AArch64 `addr` (both native `addr xN, sym` in std/draw2d/pixel.asm
+# Issue #275: AArch64 `addr` (both native `addr xN, sym` in std/draw2d/pixel.hydro
 # and portable `addr @r, sym`) across a >1.5 MiB .text -> .rodata gap with
 # `fill`/`align` padding MUST stay `adrp+add` under --opt safe & --opt max
 # (never relaxed to out-of-range +-1 MiB `adr`).
 # ============================================================================
 cat > "$TMP/a64_addr_275.asm" <<'EOF'
 import "std/host_exe.asm" as hex
-import "std/draw2d/pixel.asm" as px
+import "std/draw2d/pixel.hydro" as px
 
 org hex.ORG_BASE
 emit hex.header_wx(entry=hex._start, text_end=text_end, mem_end=mem_end)
@@ -1874,9 +1874,9 @@ for opt in none safe max; do
 	fi
 done
 if grep -q "adrp " "$TMP/a64_275_safe.lst"; then
-	ok "issue #275: std/draw2d/pixel.asm keeps adrp+add under --opt safe (never OOB adr)"
+	ok "issue #275: std/draw2d/pixel.hydro keeps adrp+add under --opt safe (never OOB adr)"
 else
-	bad "issue #275: std/draw2d/pixel.asm did not emit adrp under --opt safe!"
+	bad "issue #275: std/draw2d/pixel.hydro did not emit adrp under --opt safe!"
 fi
 if command -v "$QEMU_A64" >/dev/null 2>&1; then
 	if "$QEMU_A64" "$TMP/a64_275_none" && "$QEMU_A64" "$TMP/a64_275_safe" && "$QEMU_A64" "$TMP/a64_275_max"; then

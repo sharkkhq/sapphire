@@ -16,20 +16,20 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Pin-Safety Check across ALL 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/draw2d/blit.asm" as blit
-import "std/font/ttf.asm" as ttf
-import "std/draw2d/sdf.asm" as sdf
-import "std/font/boxdraw.asm" as bd
-import "std/draw2d/icon.asm" as icon
+import "std/draw2d/blit.hydro" as blit
+import "std/font/ttf.hydro" as ttf
+import "std/draw2d/sdf.hydro" as sdf
+import "std/font/boxdraw.hydro" as bd
+import "std/draw2d/icon.hydro" as icon
 import "std/image/types.asm" as it
-import "std/image/qoi.asm" as qoi
-import "std/image/proc.asm" as iproc
-import "std/math/math3d.asm" as m3d
-import "std/font/font5x7.asm" as f57
-import "std/scene/mesh.asm" as mesh
-import "std/scene/material.asm" as mat
-import "std/scene/gltf.asm" as gltf
-import "std/image/png.asm" as png
+import "std/image/qoi.hydro" as qoi
+import "std/image/proc.hydro" as iproc
+import "std/math/math3d.hydro" as m3d
+import "std/font/font5x7.hydro" as f57
+import "std/scene/mesh.hydro" as mesh
+import "std/scene/material.hydro" as mat
+import "std/scene/gltf.hydro" as gltf
+import "std/image/png.hydro" as png
 
 assert m3d.Vec3.SIZE == 12
 assert m3d.Vec4.SIZE == 16
@@ -49,20 +49,20 @@ echo "PASS: All Layer 1 std graphics modules emit 0 bytes on import and export V
 
 echo "=== 2. Emitted 6-ABI Contract & Pin-Safety Proofs (--contracts --pin-safe) ==="
 cat > "$TMP/emit_all_gfx.asm" <<'EOF'
-import "std/parse.asm" as prs
-import "std/json.asm" as js
-import "std/draw2d/blit.asm" as blit
-import "std/font/ttf.asm" as ttf
-import "std/draw2d/sdf.asm" as sdf
-import "std/font/boxdraw.asm" as bd
-import "std/draw2d/icon.asm" as icon
-import "std/image/qoi.asm" as qoi
-import "std/image/proc.asm" as iproc
-import "std/math/math3d.asm" as m3d
-import "std/font/font5x7.asm" as f57
-import "std/scene/mesh.asm" as mesh
-import "std/scene/material.asm" as mat
-import "std/scene/gltf.asm" as gltf
+import "std/parse.hydro" as prs
+import "std/json.hydro" as js
+import "std/draw2d/blit.hydro" as blit
+import "std/font/ttf.hydro" as ttf
+import "std/draw2d/sdf.hydro" as sdf
+import "std/font/boxdraw.hydro" as bd
+import "std/draw2d/icon.hydro" as icon
+import "std/image/qoi.hydro" as qoi
+import "std/image/proc.hydro" as iproc
+import "std/math/math3d.hydro" as m3d
+import "std/font/font5x7.hydro" as f57
+import "std/scene/mesh.hydro" as mesh
+import "std/scene/material.hydro" as mat
+import "std/scene/gltf.hydro" as gltf
 
 org 0x400000
 emit prs.text
@@ -102,23 +102,23 @@ done
 echo "=== 3. Native win64_x64 Runtime Execution (Callee-Saved Sentinels: rdi, rsi, rbx, r15, xmm6..xmm15) ==="
 cat > "$TMP/test_gfx_win64_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
-import "std/parse.asm" as prs
-import "std/json.asm" as js
-import "std/compress/deflate.asm" as deflate
-import "std/draw2d/blit.asm" as blit
-import "std/font/ttf.asm" as ttf
-import "std/draw2d/sdf.asm" as sdf
-import "std/font/boxdraw.asm" as bd
-import "std/draw2d/icon.asm" as icon
+import "std/parse.hydro" as prs
+import "std/json.hydro" as js
+import "std/compress/deflate.hydro" as deflate
+import "std/draw2d/blit.hydro" as blit
+import "std/font/ttf.hydro" as ttf
+import "std/draw2d/sdf.hydro" as sdf
+import "std/font/boxdraw.hydro" as bd
+import "std/draw2d/icon.hydro" as icon
 import "std/image/types.asm" as it
-import "std/image/qoi.asm" as qoi
-import "std/image/png.asm" as png
-import "std/image/proc.asm" as iproc
-import "std/math/math3d.asm" as m3d
-import "std/font/font5x7.asm" as f57
-import "std/scene/mesh.asm" as mesh
-import "std/scene/material.asm" as mat
-import "std/scene/gltf.asm" as gltf
+import "std/image/qoi.hydro" as qoi
+import "std/image/png.hydro" as png
+import "std/image/proc.hydro" as iproc
+import "std/math/math3d.hydro" as m3d
+import "std/font/font5x7.hydro" as f57
+import "std/scene/mesh.hydro" as mesh
+import "std/scene/material.hydro" as mat
+import "std/scene/gltf.hydro" as gltf
 
 VADDR = 0x400000
 org VADDR

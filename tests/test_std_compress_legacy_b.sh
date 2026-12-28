@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_compress_legacy_b.sh — Dual-Arch Verification Suite for Classic/Historical Compressors:
-#   std/compress/legacy/arith.asm
-#   std/compress/legacy/lzh.asm
-#   std/compress/legacy/pkzip_legacy.asm
-#   std/compress/legacy/ppmd.asm
+#   std/compress/legacy/arith.hydro
+#   std/compress/legacy/lzh.hydro
+#   std/compress/legacy/pkzip_legacy.hydro
+#   std/compress/legacy/ppmd.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -14,18 +14,18 @@ TMP="$(mktemp -d /tmp/opencode/test_std_compress_legacy_b.XXXXXX 2>/dev/null || 
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/compress/legacy/arith.asm
-	std/compress/legacy/lzh.asm
-	std/compress/legacy/pkzip_legacy.asm
-	std/compress/legacy/ppmd.asm
+	std/compress/legacy/arith.hydro
+	std/compress/legacy/lzh.hydro
+	std/compress/legacy/pkzip_legacy.hydro
+	std/compress/legacy/ppmd.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/legacy/arith.asm" as arith
-import "std/compress/legacy/lzh.asm" as lzh
-import "std/compress/legacy/pkzip_legacy.asm" as pkz
-import "std/compress/legacy/ppmd.asm" as ppmd
+import "std/compress/legacy/arith.hydro" as arith
+import "std/compress/legacy/lzh.hydro" as lzh
+import "std/compress/legacy/pkzip_legacy.hydro" as pkz
+import "std/compress/legacy/ppmd.hydro" as ppmd
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -65,10 +65,10 @@ echo "PASS: all 4 modules passed direct check with 0 violated, 0 unproven, 0 fin
 if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Check Importing All 4 Legacy Compression Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/compress/legacy/arith.asm" as arith
-import "std/compress/legacy/lzh.asm" as lzh
-import "std/compress/legacy/pkzip_legacy.asm" as pkz
-import "std/compress/legacy/ppmd.asm" as ppmd
+import "std/compress/legacy/arith.hydro" as arith
+import "std/compress/legacy/lzh.hydro" as lzh
+import "std/compress/legacy/pkzip_legacy.hydro" as pkz
+import "std/compress/legacy/ppmd.hydro" as ppmd
 
 region text
 export function check_all_ffi(
@@ -117,13 +117,13 @@ echo "=== 4. Build Dual-Arch Runtime Harness (x86_64 + AArch64) ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/enc/bitstream.asm" as bs
-import "std/enc/huffman.asm" as huff
-import "std/enc/range_coder.asm" as rc
-import "std/compress/legacy/arith.asm" as arith
-import "std/compress/legacy/lzh.asm" as lzh
-import "std/compress/legacy/pkzip_legacy.asm" as pkz
-import "std/compress/legacy/ppmd.asm" as ppmd
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/huffman.hydro" as huff
+import "std/enc/range_coder.hydro" as rc
+import "std/compress/legacy/arith.hydro" as arith
+import "std/compress/legacy/lzh.hydro" as lzh
+import "std/compress/legacy/pkzip_legacy.hydro" as pkz
+import "std/compress/legacy/ppmd.hydro" as ppmd
 
 BASE = 0x400000
 org BASE

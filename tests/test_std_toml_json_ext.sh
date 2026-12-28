@@ -11,9 +11,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte Import & Direct Multi-ABI Pin-Safe Checks ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/toml.asm" as toml
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/toml.hydro" as toml
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 EOF
 
 for target in sysv_x64 aapcs64; do
@@ -25,16 +25,16 @@ for target in sysv_x64 aapcs64; do
 	fi
 done
 
-"$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64 --contracts --pin-safe std/toml.asm
-"$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --contracts --pin-safe std/parse.asm
-"$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --contracts --pin-safe std/json.asm
+"$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64 --contracts --pin-safe std/toml.hydro
+"$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --contracts --pin-safe std/parse.hydro
+"$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --contracts --pin-safe std/json.hydro
 
 # Emitted pin-safe contract proof across 4 ABIs (toml + parse + json + text_writer + text_fmt)
 cat > "$TMP/check_pin.asm" <<'EOF'
-import "std/fmt_float.asm" as ff
-import "std/toml.asm" as toml
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/fmt_float.hydro" as ff
+import "std/toml.hydro" as toml
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 pin rt @ sysv_x64:r15, darwin_x64:r15, aapcs64:x28, darwin_a64:x28
 org 0x400000
 emit ff.text
@@ -60,11 +60,11 @@ if [ "$SUM_CNT" -ne 4 ]; then
 fi
 echo "PASS: 0-byte import & 100% PROVEN pin-safe contracts verified."
 
-echo "=== 2. Hydro Direct Interop Check (std/toml.asm, std/parse.asm, std/json.asm) ==="
+echo "=== 2. Hydro Direct Interop Check (std/toml.hydro, std/parse.hydro, std/json.hydro) ==="
 cat > "$TMP/interop_ext.hydro" <<'EOF'
-import "std/toml.asm" as toml
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/toml.hydro" as toml
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 
 region text
 	function test_toml(p: *toml.TomlParser, ev: *toml.TomlEvent, src: *const u8, slen: usize, dst: *u8, dcap: usize): bool
@@ -127,16 +127,16 @@ if [ "$HYDRO_OUT" != "ok" ]; then
 	echo "FAIL: hydro check failed"
 	exit 1
 fi
-echo "PASS: ./hydro check passed (ok) for std/toml.asm + std/parse.asm + std/json.asm."
+echo "PASS: ./hydro check passed (ok) for std/toml.hydro + std/parse.hydro + std/json.hydro."
 
 echo "=== 3. Dual-Arch Runtime Verification (TOML v1.0 + Structural JsonWriter) ==="
 cat > "$TMP/driver.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
-import "std/fmt_float.asm" as ff
-import "std/toml.asm" as toml
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/fmt_float.hydro" as ff
+import "std/toml.hydro" as toml
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 
 org 0x400000
 

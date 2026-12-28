@@ -56,7 +56,7 @@ cat > "$TMP/test_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/os/vm.asm" as osvm
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/alloc/jit_slab.asm" as jslab
 
 VADDR = 0x400000

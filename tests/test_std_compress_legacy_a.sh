@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # tests/test_std_compress_legacy_a.sh — Dual-Arch Verification Suite for Classic/Legacy Compression Modules
 # Modules:
-#   std/compress/legacy/rle.asm
-#   std/compress/legacy/lzss.asm
-#   std/compress/legacy/lzw.asm
-#   std/compress/legacy/lz78.asm
-#   std/compress/legacy/shannon_fano.asm
-#   std/compress/legacy/adaptive_huffman.asm
+#   std/compress/legacy/rle.hydro
+#   std/compress/legacy/lzss.hydro
+#   std/compress/legacy/lzw.hydro
+#   std/compress/legacy/lz78.hydro
+#   std/compress/legacy/shannon_fano.hydro
+#   std/compress/legacy/adaptive_huffman.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -17,22 +17,22 @@ TMP="$(mktemp -d /tmp/opencode/test_std_compress_legacy_a.XXXXXX 2>/dev/null || 
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/compress/legacy/rle.asm
-	std/compress/legacy/lzss.asm
-	std/compress/legacy/lzw.asm
-	std/compress/legacy/lz78.asm
-	std/compress/legacy/shannon_fano.asm
-	std/compress/legacy/adaptive_huffman.asm
+	std/compress/legacy/rle.hydro
+	std/compress/legacy/lzss.hydro
+	std/compress/legacy/lzw.hydro
+	std/compress/legacy/lz78.hydro
+	std/compress/legacy/shannon_fano.hydro
+	std/compress/legacy/adaptive_huffman.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/legacy/rle.asm" as rle
-import "std/compress/legacy/lzss.asm" as lzss
-import "std/compress/legacy/lzw.asm" as lzw
-import "std/compress/legacy/lz78.asm" as lz78
-import "std/compress/legacy/shannon_fano.asm" as sf
-import "std/compress/legacy/adaptive_huffman.asm" as adaphuff
+import "std/compress/legacy/rle.hydro" as rle
+import "std/compress/legacy/lzss.hydro" as lzss
+import "std/compress/legacy/lzw.hydro" as lzw
+import "std/compress/legacy/lz78.hydro" as lz78
+import "std/compress/legacy/shannon_fano.hydro" as sf
+import "std/compress/legacy/adaptive_huffman.hydro" as adaphuff
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -75,12 +75,12 @@ echo "PASS: all 6 modules passed 4-ABI check with 0 violated, 0 unproven, 0 find
 if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Check Importing All 6 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/compress/legacy/rle.asm" as rle
-import "std/compress/legacy/lzss.asm" as lzss
-import "std/compress/legacy/lzw.asm" as lzw
-import "std/compress/legacy/lz78.asm" as lz78
-import "std/compress/legacy/shannon_fano.asm" as sf
-import "std/compress/legacy/adaptive_huffman.asm" as adaphuff
+import "std/compress/legacy/rle.hydro" as rle
+import "std/compress/legacy/lzss.hydro" as lzss
+import "std/compress/legacy/lzw.hydro" as lzw
+import "std/compress/legacy/lz78.hydro" as lz78
+import "std/compress/legacy/shannon_fano.hydro" as sf
+import "std/compress/legacy/adaptive_huffman.hydro" as adaphuff
 
 region text
 export function check_ffi_a(
@@ -147,13 +147,13 @@ echo "=== 4. Build Dual-Arch Runtime Harness (sysv_x64 + aapcs64) ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/enc/bitstream.asm" as bs
-import "std/compress/legacy/rle.asm" as rle
-import "std/compress/legacy/lzss.asm" as lzss
-import "std/compress/legacy/lzw.asm" as lzw
-import "std/compress/legacy/lz78.asm" as lz78
-import "std/compress/legacy/shannon_fano.asm" as sf
-import "std/compress/legacy/adaptive_huffman.asm" as adaphuff
+import "std/enc/bitstream.hydro" as bs
+import "std/compress/legacy/rle.hydro" as rle
+import "std/compress/legacy/lzss.hydro" as lzss
+import "std/compress/legacy/lzw.hydro" as lzw
+import "std/compress/legacy/lz78.hydro" as lz78
+import "std/compress/legacy/shannon_fano.hydro" as sf
+import "std/compress/legacy/adaptive_huffman.hydro" as adaphuff
 
 BASE = 0x400000
 org BASE

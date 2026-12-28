@@ -93,8 +93,8 @@ import "std/os/fs.asm" as os_fs
 import "std/os/proc.asm" as os_proc
 import "std/os/time.asm" as os_time
 import "std/os/kqueue_darwin.asm" as kq
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/net.asm" as os_net
 import "std/io.asm" as io
 
@@ -132,8 +132,8 @@ cat > "$TMP/runtime_parity.asm" <<EOF
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/time.asm" as os_time
 import "std/os/fs.asm" as os_fs
 import "std/os/proc.asm" as os_proc

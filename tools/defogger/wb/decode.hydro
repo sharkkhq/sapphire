@@ -4,8 +4,8 @@
 
 module_version 1, 0, 0
 
-import "std/ir/semir.asm" as semir
-import "defogger/wb/buf.asm" as wb
+import "std/ir/semir.hydro" as semir
+import "defogger/wb/buf.hydro" as wb
 
 // Internal x86 mnemonic hints stored in DecInsn.raw1 (unused by x86 raw-byte facts)
 const XMN_NONE:     u32 = 0
@@ -2493,7 +2493,7 @@ export function decode_ir3(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 	d.width = 4
 
 	local cat: u32 = (hi >> 29) & 7
-	// Sync/control flags (verified against std/gpu/adreno/ir3.asm & Mesa ir3-cat{0..7}.xml):
+	// Sync/control flags (verified against std/gpu/adreno/ir3.hydro & Mesa ir3-cat{0..7}.xml):
 	//   (sy) = bit 60 = hi[28] (all categories)
 	//   (jp) = bit 59 = hi[27] (all categories)
 	//   (ss) = bit 44 = hi[12] (Cat 0..4 only; bit 44 is TYPE on Cat5 and base_g on Cat6)

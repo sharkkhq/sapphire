@@ -1,12 +1,12 @@
 // examples/gpu/adreno_gltf_render.asm — Live Adreno X1-85 Hardware 3D GLB 2.0 + `.kmat` PBR Renderer
 //
 // End-to-end bare-metal silicon proof combining:
-//   - std/scene/gltf.asm      : parses an embedded 2-node, 2-mesh, 2-material GLB 2.0 binary asset,
+//   - std/scene/gltf.hydro      : parses an embedded 2-node, 2-mesh, 2-material GLB 2.0 binary asset,
 //                             resolves parent-child node world transforms (SceneRoot -> GemNode + PedestalNode),
 //                             extracts interleaved POSITION+NORMAL + u16 indices, and bakes GGX-lit Adreno vertices
-//   - std/scene/material.asm  : parses a human-readable `.kmat` material override, round-trips it through
+//   - std/scene/material.hydro  : parses a human-readable `.kmat` material override, round-trips it through
 //                             binary `.kmat` (pack -> parse -> validate), and shades with GGX + Schlick Fresnel
-//   - std/gpu/adreno/gfx.asm: rasterizes BOTH GLB nodes in one PM4 IB1 onto Qualcomm Adreno X1-85 hardware 3D
+//   - std/gpu/adreno/gfx.hydro: rasterizes BOTH GLB nodes in one PM4 IB1 onto Qualcomm Adreno X1-85 hardware 3D
 //                             silicon with first-class `shader vertex` + `shader fragment` and TILE6_3 Z32 depth!
 //
 // Usage:
@@ -15,21 +15,21 @@
 
 import "std/abi/linux.asm" as sys
 import "std/abi/elf64.asm" as elf
-import "std/mem.asm" as mem
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
-import "std/parse.asm" as prs
-import "std/json.asm" as json
-import "std/scene/material.asm" as mat
-import "std/math/math3d.asm" as m3d
-import "std/scene/gltf.asm" as gltf
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
+import "std/scene/material.hydro" as mat
+import "std/math/math3d.hydro" as m3d
+import "std/scene/gltf.hydro" as gltf
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
-import "std/gpu/adreno/gfx.asm" as gfx
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
+import "std/gpu/adreno/gfx.hydro" as gfx
 import "std/gpu/dxg/rt.asm" as dxgrt
 import "std/gpu/backend/adreno_dxg.asm" as gpu
 
@@ -163,7 +163,7 @@ _start:
     mov x20, 1
 .args_done:
 
-    // 1. Parse embedded GLB 2.0 binary asset using freestanding std/scene/gltf.asm
+    // 1. Parse embedded GLB 2.0 binary asset using freestanding std/scene/gltf.hydro
     addr x0, glb_asset
     movi x1, glb_asset_end - glb_asset
     addr x2, g_asset

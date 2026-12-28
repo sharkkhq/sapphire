@@ -1,8 +1,8 @@
-// tools/defogger/trace/lz4.asm — Layer 1: KTR LZ4 block codec wrapper over std/compress/lz4.asm
-// Dependencies: std/compress/lz4.asm, tools/defogger/trace/format.asm (zero OS calls, zero global state)
+// tools/defogger/trace/lz4.asm — Layer 1: KTR LZ4 block codec wrapper over std/compress/lz4.hydro
+// Dependencies: std/compress/lz4.hydro, tools/defogger/trace/format.asm (zero OS calls, zero global state)
 // Regions: text
 
-import "std/compress/lz4.asm" as std_lz4
+import "std/compress/lz4.hydro" as std_lz4
 import "defogger/trace/format.asm" as fmt
 
 if_arch x86

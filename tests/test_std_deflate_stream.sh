@@ -7,7 +7,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only Zero-Byte & Layer 1 Freestanding Checks (aapcs64 + sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/deflate.asm" as deflate
+import "std/compress/deflate.hydro" as deflate
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -20,16 +20,16 @@ for target in aapcs64 sysv_x64; do
 done
 
 # Verify Layer 1 freestanding: zero imports, zero svc/syscall, zero data/bss regions
-if grep -qE '^\s*import\b' std/compress/deflate.asm; then
-    echo "FAIL: std/compress/deflate.asm has an import statement"
+if grep -qE '^\s*import\b' std/compress/deflate.hydro; then
+    echo "FAIL: std/compress/deflate.hydro has an import statement"
     exit 1
 fi
-if grep -qE '(^|[^a-zA-Z0-9_])(svc|syscall)([^a-zA-Z0-9_]|$)' std/compress/deflate.asm; then
-    echo "FAIL: std/compress/deflate.asm contains svc/syscall"
+if grep -qE '(^|[^a-zA-Z0-9_])(svc|syscall)([^a-zA-Z0-9_]|$)' std/compress/deflate.hydro; then
+    echo "FAIL: std/compress/deflate.hydro contains svc/syscall"
     exit 1
 fi
-if grep -qE '^\s*region\s+(data|bss)\b' std/compress/deflate.asm; then
-    echo "FAIL: std/compress/deflate.asm defines a data/bss region"
+if grep -qE '^\s*region\s+(data|bss)\b' std/compress/deflate.hydro; then
+    echo "FAIL: std/compress/deflate.hydro defines a data/bss region"
     exit 1
 fi
 echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64, and deflate.asm is 100% Layer 1 freestanding!"
@@ -37,7 +37,7 @@ echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64, and deflate.asm is 
 echo "=== 2. Dual-Arch Contract, Pin-Safety & Advise Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/compress/deflate.asm" as deflate
+import "std/compress/deflate.hydro" as deflate
 
 org 0x400000
 
@@ -374,7 +374,7 @@ echo "=== 4. Building & Running Dual-Arch Streaming Inflate Test (aapcs64 native
 cat > "$TMP/stream_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
-import "std/compress/deflate.asm" as deflate
+import "std/compress/deflate.hydro" as deflate
 
 org 0x400000
 

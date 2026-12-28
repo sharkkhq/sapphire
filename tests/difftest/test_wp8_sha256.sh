@@ -19,7 +19,7 @@ import "tests/difftest/fixtures/wp8_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp8_frames_consts.asm" as frames
 import "tests/difftest/fixtures/wp8_elf_consts.asm" as elf64_obj
 import "tests/difftest/fixtures/wp8_shdr_consts.asm" as shdr
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 include once "src/sys.asm" as sys
 include once "tests/difftest/fixtures/wp8_core_stub.asm" as core
 include once "src/debug_info.asm" as debug_info
@@ -45,7 +45,7 @@ import "tests/difftest/fixtures/wp8_sapphire_env.asm" as sapphire
 import "tests/difftest/fixtures/wp8_frames_consts.asm" as frames
 import "tests/difftest/fixtures/wp8_elf_consts.asm" as elf64_obj
 import "tests/difftest/fixtures/wp8_shdr_consts.asm" as shdr
-import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/shader_ir.hydro" as shir
 
 org 0x400000
 ehdr:

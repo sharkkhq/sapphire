@@ -133,8 +133,8 @@ echo "=== 3. Chai/Espresso-Style JIT Emission (std/jit/codebuf + std/jit/x64) ==
 cat > "$TMP/jit_emit.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/jit/codebuf.asm" as cb
-import "std/jit/x64.asm" as x64
+import "std/jit/codebuf.hydro" as cb
+import "std/jit/x64.hydro" as x64
 
 region text
 	export function main(): i64
@@ -347,7 +347,7 @@ echo "=== 6. Six-Target Corpus Build (.asm + .hydro Across All 6 ABI Profiles) =
 cat > "$TMP/corpus_asm.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/types.asm" as types
-import "std/alloc/arena.asm" as arena
+import "std/alloc/arena.hydro" as arena
 
 org host.ORG_BASE
 emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
@@ -404,7 +404,7 @@ cat > "$TMP/corpus_hydro.hydro" <<'EOF'
 module_version 1, 0, 0
 
 import "std/types.asm" as types
-import "std/alloc/arena.asm" as arena
+import "std/alloc/arena.hydro" as arena
 
 region text
 	export function main(): i64

@@ -6,15 +6,15 @@ ulimit -c 0 2>/dev/null || true
 
 SAPPHIRE="${SAPPHIRE:-./sapphire}"
 HYDRO="${HYDRO:-./hydro}"
-WG_MOD="std/compress/corphish/watergun.asm"
-VG_MOD="std/compress/corphish/vicegrip.asm"
+WG_MOD="std/compress/corphish/watergun.hydro"
+VG_MOD="std/compress/corphish/vicegrip.hydro"
 TMP="$(mktemp -d /tmp/opencode/test_std_corphish_mid.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_corphish_mid.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/corphish/watergun.asm" as wg
-import "std/compress/corphish/vicegrip.asm" as vg
+import "std/compress/corphish/watergun.hydro" as wg
+import "std/compress/corphish/vicegrip.hydro" as vg
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -55,11 +55,11 @@ echo "=== 3. Combined Pin-Safe Contract Proofs (rans + format + entropy + waterg
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/enc/rans.asm" as rans
-import "std/compress/corphish/format.asm" as fmt
-import "std/compress/corphish/entropy.asm" as ent
-import "std/compress/corphish/watergun.asm" as wg
-import "std/compress/corphish/vicegrip.asm" as vg
+import "std/enc/rans.hydro" as rans
+import "std/compress/corphish/format.hydro" as fmt
+import "std/compress/corphish/entropy.hydro" as ent
+import "std/compress/corphish/watergun.hydro" as wg
+import "std/compress/corphish/vicegrip.hydro" as vg
 
 org 0x400000
 
@@ -82,8 +82,8 @@ echo "PASS: combined pin-safe proofs passed on all 4 ABIs with 0 findings."
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/compress/corphish/watergun.asm" as wg
-import "std/compress/corphish/vicegrip.asm" as vg
+import "std/compress/corphish/watergun.hydro" as wg
+import "std/compress/corphish/vicegrip.hydro" as vg
 
 region text
 export function check_mid_ffi(
@@ -118,11 +118,11 @@ echo "=== 5. Build Dual-Arch Runtime Harness (sysv_x64 + aapcs64) ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/enc/rans.asm" as rans
-import "std/compress/corphish/format.asm" as fmt
-import "std/compress/corphish/entropy.asm" as ent
-import "std/compress/corphish/watergun.asm" as wg
-import "std/compress/corphish/vicegrip.asm" as vg
+import "std/enc/rans.hydro" as rans
+import "std/compress/corphish/format.hydro" as fmt
+import "std/compress/corphish/entropy.hydro" as ent
+import "std/compress/corphish/watergun.hydro" as wg
+import "std/compress/corphish/vicegrip.hydro" as vg
 
 BASE = 0x400000
 org BASE

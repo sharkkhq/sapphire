@@ -2,11 +2,11 @@
 // Exercises LIVE on Apple M4 with ZERO C, ZERO libc, ZERO /usr/bin/codesign:
 //   - std/os/net_darwin.asm            (raw XNU BSD TCP listen/getsockname/connect/accept/send/recv)
 //   - std/crypto/random_darwin.asm     (XNU Fortuna SYS_GETENTROPY ephemeral keys & nonce)
-//   - std/crypto/x25519.asm            (RFC 7748 X25519 ECDH key exchange -> live AEAD session key!)
-//   - std/crypto/ed25519.asm           (RFC 8032 Ed25519 keygen + sign + verify + tamper rejection!)
-//   - std/compress/lz4.asm             (LZ4 compress + decompress round-trip)
-//   - std/crypto/chacha20_poly1305.asm (RFC 8439 AEAD seal + open + tamper rejection)
-//   - std/crypto/blake3.asm            (BLAKE3 empty-string spec vector + plaintext integrity hash)
+//   - std/crypto/x25519.hydro            (RFC 7748 X25519 ECDH key exchange -> live AEAD session key!)
+//   - std/crypto/ed25519.hydro           (RFC 8032 Ed25519 keygen + sign + verify + tamper rejection!)
+//   - std/compress/lz4.hydro             (LZ4 compress + decompress round-trip)
+//   - std/crypto/chacha20_poly1305.hydro (RFC 8439 AEAD seal + open + tamper rejection)
+//   - std/crypto/blake3.hydro            (BLAKE3 empty-string spec vector + plaintext integrity hash)
 
 org 0x100000000
 
@@ -16,13 +16,13 @@ import "std/os/darwin.asm" as dos
 import "std/os/net_darwin.asm" as net
 import "std/os/kqueue_darwin.asm" as kq
 import "std/crypto/random_darwin.asm" as rng
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/blake3.asm" as blake3
-import "std/crypto/chacha20_poly1305.asm" as aead
-import "std/compress/lz4.asm" as lz4
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/blake3.hydro" as blake3
+import "std/crypto/chacha20_poly1305.hydro" as aead
+import "std/compress/lz4.hydro" as lz4
 
 mach_hdr:
     emit mo_exe.hdr_minimal(entry=_start, base=mach_hdr, text_end=text_end, file_end=file_end, uuid1=0x74656e34)

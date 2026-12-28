@@ -13,13 +13,13 @@ bits 64
 org 0x400000
 
 import "std/abi/elf64.asm" as elf
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
-import "std/crypto/sha256.asm" as sha
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
+import "std/crypto/sha256.hydro" as sha
 import "std/os/linux.asm" as linux
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/compute.asm" as acs
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/compute.hydro" as acs
 import "defogger/platform/linux/sys.asm" as psys
 import "defogger/platform/linux/io.asm" as io
 import "defogger/provenance/sidecar.asm" as sidecar

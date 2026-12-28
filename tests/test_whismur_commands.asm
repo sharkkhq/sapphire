@@ -1,14 +1,14 @@
-// tests/test_whismur_commands.asm — Dual-arch runtime test for std/audio/whismur_commands.asm
+// tests/test_whismur_commands.asm — Dual-arch runtime test for std/audio/whismur_commands.hydro
 // Builds as a freestanding Linux ELF64 (sysv_x64 or aapcs64). Exit code 0 = pass, nonzero = failing case.
 
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/atomic.asm" as atom
-import "std/ds/spsc.asm" as spsc
+import "std/ds/spsc.hydro" as spsc
 import "std/audio/types.asm" as at
-import "std/audio/pcm.asm" as pcm
-import "std/audio/mixer.asm" as mx
-import "std/audio/whismur_commands.asm" as whm
+import "std/audio/pcm.hydro" as pcm
+import "std/audio/mixer.hydro" as mx
+import "std/audio/whismur_commands.hydro" as whm
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

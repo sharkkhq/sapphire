@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_compress_brotli.sh — Dual-Arch + Live /usr/bin/brotli Interop Suite for std/compress/brotli.asm
+# tests/test_std_compress_brotli.sh — Dual-Arch + Live /usr/bin/brotli Interop Suite for std/compress/brotli.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,7 +11,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/brotli.asm" as brotli
+import "std/compress/brotli.hydro" as brotli
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -23,34 +23,34 @@ for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
 	fi
 done
 
-if grep -vE '^[[:space:]]*//' std/compress/brotli.asm | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-	echo "FAIL: std/compress/brotli.asm contains svc/syscall/sys_trap"
+if grep -vE '^[[:space:]]*//' std/compress/brotli.hydro | grep -qE '\b(svc|syscall|sys_trap)\b'; then
+	echo "FAIL: std/compress/brotli.hydro contains svc/syscall/sys_trap"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/compress/brotli.asm | grep -qE 'abi\.s5|\br15\b|\bx28\b|\bx18\b'; then
-	echo "FAIL: std/compress/brotli.asm touches reserved pin/platform register"
+if grep -vE '^[[:space:]]*//' std/compress/brotli.hydro | grep -qE 'abi\.s5|\br15\b|\bx28\b|\bx18\b'; then
+	echo "FAIL: std/compress/brotli.hydro touches reserved pin/platform register"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/compress/brotli.asm | grep -qE '^\s*import\b'; then
-	echo "FAIL: std/compress/brotli.asm has unexpected imports"
+if grep -vE '^[[:space:]]*//' std/compress/brotli.hydro | grep -qE '^\s*import\b'; then
+	echo "FAIL: std/compress/brotli.hydro has unexpected imports"
 	exit 1
 fi
 echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64/win64_x64; 100% Layer 1 freestanding & pin-safe."
 
 echo "=== 2. Direct 4-Target --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt Check ==="
-check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/compress/brotli.asm 2>&1)
+check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/compress/brotli.hydro 2>&1)
 printf '%s\n' "$check_out" | grep -E '^(# target:|# check summary:)'
 if [ "$(printf '%s\n' "$check_out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
 	printf '%s\n' "$check_out"
-	echo "FAIL: direct 4-target check failed on std/compress/brotli.asm"
+	echo "FAIL: direct 4-target check failed on std/compress/brotli.hydro"
 	exit 1
 fi
 echo "PASS: all 27/27 contracts PROVEN across all 4 targets (108/108) with 0 violated, 0 unproven, 0 findings!"
 
 if [ -x "$HYDRO" ]; then
-	echo "=== 3. Hydro FFI Check Importing std/compress/brotli.asm ==="
+	echo "=== 3. Hydro FFI Check Importing std/compress/brotli.hydro ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/compress/brotli.asm" as brotli
+import "std/compress/brotli.hydro" as brotli
 
 region text
 export function check_ffi(p: *const brotli.BrotliParams): usize
@@ -72,14 +72,14 @@ EOF
 		echo "FAIL: hydro check did not report ok"
 		exit 1
 	fi
-	echo "PASS: Hydro FFI check passed for std/compress/brotli.asm!"
+	echo "PASS: Hydro FFI check passed for std/compress/brotli.hydro!"
 fi
 
 echo "=== 4. Build Dual-Arch Live-Oracle Codec Harness ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/compress/brotli.asm" as brotli
+import "std/compress/brotli.hydro" as brotli
 
 BASE = 0x400000
 org BASE

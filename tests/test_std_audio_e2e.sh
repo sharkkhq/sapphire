@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_audio_e2e.sh — Milestone 7: Unified Umbrella API & Full L0->L1->L2 E2E Audio Pipeline
-# Exercises: std/audio/audio.asm + all codecs (WAV/AIFF/AU/QOA/FLAC/MP3/Vorbis/Opus) + DSP + Mixer + PcmRing + std/os/audio.asm
+# Exercises: std/audio/audio.hydro + all codecs (WAV/AIFF/AU/QOA/FLAC/MP3/Vorbis/Opus) + DSP + Mixer + PcmRing + std/os/audio.asm
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -12,10 +12,10 @@ trap 'rm -rf "$TMP"' EXIT
 
 ALL_6_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 
-echo "=== 1. Zero-Byte Import, Purity & 6-ABI Proof for std/audio/audio.asm ==="
+echo "=== 1. Zero-Byte Import, Purity & 6-ABI Proof for std/audio/audio.hydro ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/audio.asm" as audio
+import "std/audio/audio.hydro" as audio
 EOF
 
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -26,19 +26,19 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	fi
 done
 
-out_a=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/audio.asm 2>&1)
+out_a=$("$SAPPHIRE" check --target "$ALL_6_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt std/audio/audio.hydro 2>&1)
 if [ "$(printf '%s\n' "$out_a" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
 	printf '%s\n' "$out_a"
-	echo "FAIL: 6-ABI check failed on std/audio/audio.asm"
+	echo "FAIL: 6-ABI check failed on std/audio/audio.hydro"
 	exit 1
 fi
-echo "PASS: std/audio/audio.asm PROVEN across all 6 ABIs (0 findings, 0 bytes on import)!"
+echo "PASS: std/audio/audio.hydro PROVEN across all 6 ABIs (0 findings, 0 bytes on import)!"
 
 if [ -x "$HYDRO" ]; then
 	echo "=== 2. Hydro FFI Umbrella Surface Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
 import "std/audio/types.asm" as at
-import "std/audio/audio.asm" as audio
+import "std/audio/audio.hydro" as audio
 
 region text
 export function check_umbrella(
@@ -67,7 +67,7 @@ EOF
 		echo "FAIL: ./hydro check failed"
 		exit 1
 	fi
-	echo "PASS: ./hydro check verified std/audio/audio.asm umbrella FFI!"
+	echo "PASS: ./hydro check verified std/audio/audio.hydro umbrella FFI!"
 fi
 
 echo "=== 3. Generate Stereo Input Tone (48 kHz, 512 frames) ==="
@@ -88,20 +88,20 @@ cat > "$TMP/test_e2e_rt.asm" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/atomic.asm" as atom
-import "std/math/f64_bits.asm" as fb
+import "std/math/f64_bits.hydro" as fb
 import "std/audio/types.asm" as at
-import "std/audio/stream.asm" as astream
-import "std/audio/pcm.asm" as pcm
-import "std/audio/adpcm.asm" as adpcm
-import "std/audio/ogg.asm" as ogg
-import "std/audio/wav_io.asm" as wavio
-import "std/audio/aiff.asm" as aiff
-import "std/audio/au.asm" as au
-import "std/audio/qoa.asm" as qoa
-import "std/audio/flac.asm" as flac
-import "std/audio/dsp.asm" as dsp
-import "std/audio/mixer.asm" as mx
-import "std/audio/audio.asm" as audio
+import "std/audio/stream.hydro" as astream
+import "std/audio/pcm.hydro" as pcm
+import "std/audio/adpcm.hydro" as adpcm
+import "std/audio/ogg.hydro" as ogg
+import "std/audio/wav_io.hydro" as wavio
+import "std/audio/aiff.hydro" as aiff
+import "std/audio/au.hydro" as au
+import "std/audio/qoa.hydro" as qoa
+import "std/audio/flac.hydro" as flac
+import "std/audio/dsp.hydro" as dsp
+import "std/audio/mixer.hydro" as mx
+import "std/audio/audio.hydro" as audio
 import "std/os/audio.asm" as os_audio
 
 org 0x400000

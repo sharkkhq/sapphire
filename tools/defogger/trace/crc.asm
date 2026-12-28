@@ -1,8 +1,8 @@
 // tools/defogger/trace/crc.asm — Layer 1: CRC32C (Castagnoli 0x82F63B78), SW (via std/hash/crc32c) + SSE4.2 HW
-// Dependencies: std/hash/crc32c.asm (genuinely freestanding, zero OS calls)
+// Dependencies: std/hash/crc32c.hydro (genuinely freestanding, zero OS calls)
 // Regions: rodata, bss, text
 
-import "std/hash/crc32c.asm" as std_crc
+import "std/hash/crc32c.hydro" as std_crc
 
 if_arch x86
     bits 64

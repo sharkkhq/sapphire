@@ -1,7 +1,7 @@
 // tools/defogger/commands/gpu.asm — Unified GPU (AMDKFD/DRM/GFX/replay/gpuperf) and gbreak commands
 // Regions: rodata, text
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/api/types.asm" as kapi
 import "defogger/provenance/sidecar.asm" as sidecar
 import "defogger/platform/linux/io.asm" as io

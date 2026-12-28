@@ -1,13 +1,13 @@
 // tools/defogger/target/rsp/transport_linux.asm — Linux x86-64 TCP (127.0.0.1) & Unix-domain socket transport for RSP
 // Implements RspTransport vtable (read_fn, write_fn, close_fn) with optional hex transcript logging.
-// Dependencies: std/abi/linux.asm, std/os/linux.asm, std/mem.asm, std/str.asm,
+// Dependencies: std/abi/linux.asm, std/os/linux.asm, std/mem.hydro, std/str.hydro,
 //               tools/defogger/target/rsp/types.asm, tools/defogger/target/rsp/proto.asm
 // Regions: text
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
-import "std/str.asm" as str
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
 import "defogger/target/rsp/types.asm" as t
 import "defogger/target/rsp/proto.asm" as proto
 

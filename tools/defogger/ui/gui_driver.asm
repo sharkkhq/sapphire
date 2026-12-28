@@ -15,8 +15,8 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/wayland.asm" as wl
-import "std/mem.asm" as mem
-import "std/crypto/sha256.asm" as sha
+import "std/mem.hydro" as mem
+import "std/crypto/sha256.hydro" as sha
 import "std/os/linux.asm" as linux
 import "defogger/api/event.asm" as ev
 import "defogger/trace/format.asm" as fmt
@@ -48,11 +48,11 @@ import "defogger/ui/path_elide.asm" as pe
 import "defogger/ui/gpu_views.asm" as gvw
 import "defogger/ui/model_offline.asm" as off
 import "defogger/ui/font8x16.asm" as font
-import "std/fmt.asm" as stdfmt
-import "std/draw2d/blit.asm" as blit
-import "std/font/ttf.asm" as ttf
+import "std/fmt.hydro" as stdfmt
+import "std/draw2d/blit.hydro" as blit
+import "std/font/ttf.hydro" as ttf
 import "defogger/ui/raster.asm" as rast
-import "std/os/xkb.asm" as xkb
+import "std/os/xkb.hydro" as xkb
 import "defogger/ui/gui_wl.asm" as gwl
 import "defogger/ui/gui_views.asm" as gv
 import "defogger/ui/gui.asm" as gui

@@ -8,7 +8,7 @@
 if_arch x86_64
 bits 64
 
-import "std/crypto/sha256.asm" as sha
+import "std/crypto/sha256.hydro" as sha
 import "std/gpu/amd/pm4_regs.asm" as pm4r
 import "std/gpu/amd/gfx10_3d_regs.asm" as g3d
 import "defogger/desc/schema.asm" as khd
@@ -568,7 +568,7 @@ gfxstate_decode_buf_rsrc:
     ret
 
 // gfxstate_decode_img_rsrc(rdi=u32[8]* words, rsi=GfxImgDesc* out) -> rax=1 ok / 0 fail
-// RDNA2 SQ_IMG_RSRC_WORD0..7 (std/gpu/amd/gfx.asm & Mesa gfx10d.h):
+// RDNA2 SQ_IMG_RSRC_WORD0..7 (std/gpu/amd/gfx.hydro & Mesa gfx10d.h):
 //   w0 = base_addr[39:8]
 //   w1 = base_addr[47:40] | (format[8:0] << 20) | (width_lo[1:0] << 30)
 //   w2 = width_hi[11:0] | (height[13:0] << 14)
@@ -651,7 +651,7 @@ gfxstate_decode_img_rsrc:
     ret
 
 // gfxstate_decode_samp_rsrc(rdi=u32[4]* words, rsi=GfxSampDesc* out) -> rax=1 ok / 0 fail
-// RDNA2 SQ_IMG_SAMP_WORD0..3 (std/gpu/amd/gfx.asm & Mesa gfx10d.h)
+// RDNA2 SQ_IMG_SAMP_WORD0..3 (std/gpu/amd/gfx.hydro & Mesa gfx10d.h)
 gfxstate_decode_samp_rsrc:
     test rdi, rdi
     jz .ds_fail

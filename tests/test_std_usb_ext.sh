@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_usb_ext.sh — Dual-Arch Verification Suite for Issue #117
-# Modules: std/usb/msc.asm, std/usb/hub.asm, std/usb/xhci.asm (xECP extensions)
+# Modules: std/usb/msc.hydro, std/usb/hub.hydro, std/usb/xhci.hydro (xECP extensions)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,16 +11,16 @@ TMP="$(mktemp -d /tmp/opencode/test_std_usb_ext.XXXXXX 2>/dev/null || mktemp -d 
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/usb/msc.asm
-	std/usb/hub.asm
-	std/usb/xhci.asm
+	std/usb/msc.hydro
+	std/usb/hub.hydro
+	std/usb/xhci.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/usb/msc.asm" as msc
-import "std/usb/hub.asm" as hub
-import "std/usb/xhci.asm" as xhci
+import "std/usb/msc.hydro" as msc
+import "std/usb/hub.hydro" as hub
+import "std/usb/xhci.hydro" as xhci
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -63,9 +63,9 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across msc, hub & xhci ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/usb/msc.asm" as msc
-import "std/usb/hub.asm" as hub
-import "std/usb/xhci.asm" as xhci
+import "std/usb/msc.hydro" as msc
+import "std/usb/hub.hydro" as hub
+import "std/usb/xhci.hydro" as xhci
 
 org 0x400000
 
@@ -86,10 +86,10 @@ echo "PASS: 17/17 contracts PROVEN (51/51 across 3 targets) with 0 violated, 0 u
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing msc, hub & xhci ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/usb/desc.asm" as desc
-import "std/usb/msc.asm" as msc
-import "std/usb/hub.asm" as hub
-import "std/usb/xhci.asm" as xhci
+import "std/usb/desc.hydro" as desc
+import "std/usb/msc.hydro" as msc
+import "std/usb/hub.hydro" as hub
+import "std/usb/xhci.hydro" as xhci
 
 region text
 export function check_ffi(
@@ -126,10 +126,10 @@ pin rt @ sysv_x64:r15, aapcs64:x28
 
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
-import "std/usb/desc.asm" as usb_desc
-import "std/usb/msc.asm" as msc
-import "std/usb/hub.asm" as hub
-import "std/usb/xhci.asm" as xhci
+import "std/usb/desc.hydro" as usb_desc
+import "std/usb/msc.hydro" as msc
+import "std/usb/hub.hydro" as hub
+import "std/usb/xhci.hydro" as xhci
 
 org 0x400000
 

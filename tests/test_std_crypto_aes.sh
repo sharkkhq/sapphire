@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_crypto_aes.sh — Dual-Arch Verification Suite for std/crypto/aes.asm
+# tests/test_std_crypto_aes.sh — Dual-Arch Verification Suite for std/crypto/aes.hydro
 # Covers FIPS 197 AES-128/192/256, NIST SP 800-38A (ECB/CBC/CTR/CFB128/OFB + OpenSSL oracle),
 # IEEE P1619 XTS (incl. ciphertext stealing), RFC 4493 CMAC, RFC 3394 AES-KW,
 # RFC 3610 AES-CCM, RFC 8452 AES-GCM-SIV (128 & 256), and RFC 7253 AES-OCB3.
@@ -14,7 +14,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/aes.asm" as aes
+import "std/crypto/aes.hydro" as aes
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -26,18 +26,18 @@ for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
 	fi
 done
 
-if grep -vE '^[[:space:]]*//' std/crypto/aes.asm | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-	echo "FAIL: std/crypto/aes.asm contains svc/syscall/sys_trap"
+if grep -vE '^[[:space:]]*//' std/crypto/aes.hydro | grep -qE '\b(svc|syscall|sys_trap)\b'; then
+	echo "FAIL: std/crypto/aes.hydro contains svc/syscall/sys_trap"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/crypto/aes.asm | grep -q 'abi\.s5'; then
-	echo "FAIL: std/crypto/aes.asm touches abi.s5 (violates pin-safety)"
+if grep -vE '^[[:space:]]*//' std/crypto/aes.hydro | grep -q 'abi\.s5'; then
+	echo "FAIL: std/crypto/aes.hydro touches abi.s5 (violates pin-safety)"
 	exit 1
 fi
 echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64/win64_x64; Layer 1 freestanding & pin-safe."
 
 echo "=== 2. Direct 4-Target --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt Check ==="
-check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/aes.asm 2>&1)
+check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/aes.hydro 2>&1)
 echo "$check_out"
 if [ "$(printf '%s\n' "$check_out" | grep -c '57 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
 	echo "FAIL: expected '57 proven, 0 violated, 0 unproven, 0 findings' on all 4 targets"
@@ -48,7 +48,7 @@ echo "PASS: 57/57 contracts PROVEN across all 4 targets (228/228) with 0 finding
 if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Check Calling All 24 Public Functions ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/aes.asm" as aes
+import "std/crypto/aes.hydro" as aes
 
 region text
 export function check_ffi(
@@ -256,8 +256,8 @@ echo "=== 5. Building & Running Dual-Arch Runtime Harness (sysv_x64 native + aap
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/crypto/ct.asm" as ct
-import "std/crypto/aes.asm" as aes
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/aes.hydro" as aes
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_compress_ext.sh — Dual-Arch + Live Oracle Verification Suite for Issue #116
-# Modules: std/compress/gzip.asm, std/compress/bzip2.asm
+# Modules: std/compress/gzip.hydro, std/compress/bzip2.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,14 +11,14 @@ TMP="$(mktemp -d /tmp/opencode/test_std_compress_ext.XXXXXX 2>/dev/null || mktem
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/compress/gzip.asm
-	std/compress/bzip2.asm
+	std/compress/gzip.hydro
+	std/compress/bzip2.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/gzip.asm" as gzip
-import "std/compress/bzip2.asm" as bzip2
+import "std/compress/gzip.hydro" as gzip
+import "std/compress/bzip2.hydro" as bzip2
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -40,12 +40,12 @@ for m in "${MODULES[@]}"; do
 		exit 1
 	fi
 done
-if grep -vE '^[[:space:]]*//' std/compress/gzip.asm | grep -E '\bimport\b' | grep -qvE 'std/(compress/deflate|hash/crc32)\.asm'; then
-	echo "FAIL: std/compress/gzip.asm has unexpected imports"
+if grep -vE '^[[:space:]]*//' std/compress/gzip.hydro | grep -E '\bimport\b' | grep -qvE 'std/(compress/deflate|hash/crc32)\.asm'; then
+	echo "FAIL: std/compress/gzip.hydro has unexpected imports"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/compress/bzip2.asm | grep -E '\bimport\b' | grep -qv 'std/enc/bitstream\.asm'; then
-	echo "FAIL: std/compress/bzip2.asm has unexpected imports"
+if grep -vE '^[[:space:]]*//' std/compress/bzip2.hydro | grep -E '\bimport\b' | grep -qv 'std/enc/bitstream\.asm'; then
+	echo "FAIL: std/compress/bzip2.hydro has unexpected imports"
 	exit 1
 fi
 echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64; 100% Layer 1 freestanding & pin-safe."
@@ -65,11 +65,11 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across Both Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/compress/deflate.asm" as deflate
-import "std/hash/crc32.asm" as crc32
-import "std/enc/bitstream.asm" as bs
-import "std/compress/gzip.asm" as gzip
-import "std/compress/bzip2.asm" as bzip2
+import "std/compress/deflate.hydro" as deflate
+import "std/hash/crc32.hydro" as crc32
+import "std/enc/bitstream.hydro" as bs
+import "std/compress/gzip.hydro" as gzip
+import "std/compress/bzip2.hydro" as bzip2
 
 org 0x400000
 
@@ -95,8 +95,8 @@ echo "PASS: 56/56 contracts PROVEN (168/168 across 3 targets) with 0 violated, 0
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing Both Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/compress/gzip.asm" as gzip
-import "std/compress/bzip2.asm" as bzip2
+import "std/compress/gzip.hydro" as gzip
+import "std/compress/bzip2.hydro" as bzip2
 
 region text
 export function check_ffi(
@@ -138,11 +138,11 @@ echo "=== 5. Build Dual-Arch Live-Oracle Codec Harness ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/compress/deflate.asm" as deflate
-import "std/hash/crc32.asm" as crc32
-import "std/enc/bitstream.asm" as bs
-import "std/compress/gzip.asm" as gzip
-import "std/compress/bzip2.asm" as bzip2
+import "std/compress/deflate.hydro" as deflate
+import "std/hash/crc32.hydro" as crc32
+import "std/enc/bitstream.hydro" as bs
+import "std/compress/gzip.hydro" as gzip
+import "std/compress/bzip2.hydro" as bzip2
 
 BASE = 0x400000
 org BASE

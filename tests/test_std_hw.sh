@@ -10,13 +10,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
 	std/abi/pci.asm
-	std/hw/pci.asm
-	std/hw/acpi.asm
-	std/hw/fdt.asm
+	std/hw/pci.hydro
+	std/hw/acpi.hydro
+	std/hw/fdt.hydro
 	std/abi/uefi.asm
-	std/hw/virtio.asm
-	std/storage/gpt.asm
-	std/hw/nvme.asm
+	std/hw/virtio.hydro
+	std/storage/gpt.hydro
+	std/hw/nvme.hydro
 	std/hw/ahci.asm
 	std/arch/x86_64.asm
 	std/arch/aarch64.asm
@@ -25,13 +25,13 @@ MODULES=(
 echo "=== 1. Zero-Byte-on-Import & Layer 0/1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/abi/pci.asm" as pci_abi
-import "std/hw/pci.asm" as pci
-import "std/hw/acpi.asm" as acpi
-import "std/hw/fdt.asm" as fdt
+import "std/hw/pci.hydro" as pci
+import "std/hw/acpi.hydro" as acpi
+import "std/hw/fdt.hydro" as fdt
 import "std/abi/uefi.asm" as uefi
-import "std/hw/virtio.asm" as virtio
-import "std/storage/gpt.asm" as gpt
-import "std/hw/nvme.asm" as nvme
+import "std/hw/virtio.hydro" as virtio
+import "std/storage/gpt.hydro" as gpt
+import "std/hw/nvme.hydro" as nvme
 import "std/hw/ahci.asm" as ahci
 import "std/arch/x86_64.asm" as x64
 import "std/arch/aarch64.asm" as a64
@@ -64,13 +64,13 @@ echo "=== 2. Combined Contracts, Pin-Safety, --no-simd, --lint, --fmt (sysv_x64,
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/hash/crc32.asm" as crc32
-import "std/hw/pci.asm" as pci
-import "std/hw/acpi.asm" as acpi
-import "std/hw/fdt.asm" as fdt
-import "std/hw/virtio.asm" as virtio
-import "std/storage/gpt.asm" as gpt
-import "std/hw/nvme.asm" as nvme
+import "std/hash/crc32.hydro" as crc32
+import "std/hw/pci.hydro" as pci
+import "std/hw/acpi.hydro" as acpi
+import "std/hw/fdt.hydro" as fdt
+import "std/hw/virtio.hydro" as virtio
+import "std/storage/gpt.hydro" as gpt
+import "std/hw/nvme.hydro" as nvme
 
 org 0x400000
 
@@ -107,13 +107,13 @@ if [ -x ./hydro ]; then
 	echo "=== 2b. Hydro FFI Check (all 11 modules) ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
 import "std/abi/pci.asm" as pci_abi
-import "std/hw/pci.asm" as pci
-import "std/hw/acpi.asm" as acpi
-import "std/hw/fdt.asm" as fdt
+import "std/hw/pci.hydro" as pci
+import "std/hw/acpi.hydro" as acpi
+import "std/hw/fdt.hydro" as fdt
 import "std/abi/uefi.asm" as uefi
-import "std/hw/virtio.asm" as virtio
-import "std/storage/gpt.asm" as gpt
-import "std/hw/nvme.asm" as nvme
+import "std/hw/virtio.hydro" as virtio
+import "std/storage/gpt.hydro" as gpt
+import "std/hw/nvme.hydro" as nvme
 import "std/hw/ahci.asm" as ahci
 import "std/arch/x86_64.asm" as x64
 import "std/arch/aarch64.asm" as a64
@@ -189,15 +189,15 @@ echo "=== 3. Dual-Arch Runtime Vector & Negative Bounds Test Suite (--no-simd) =
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
-import "std/hash/crc32.asm" as crc32
+import "std/hash/crc32.hydro" as crc32
 import "std/abi/pci.asm" as pci_abi
-import "std/hw/pci.asm" as pci
-import "std/hw/acpi.asm" as acpi
-import "std/hw/fdt.asm" as fdt
+import "std/hw/pci.hydro" as pci
+import "std/hw/acpi.hydro" as acpi
+import "std/hw/fdt.hydro" as fdt
 import "std/abi/uefi.asm" as uefi
-import "std/hw/virtio.asm" as virtio
-import "std/storage/gpt.asm" as gpt
-import "std/hw/nvme.asm" as nvme
+import "std/hw/virtio.hydro" as virtio
+import "std/storage/gpt.hydro" as gpt
+import "std/hw/nvme.hydro" as nvme
 import "std/hw/ahci.asm" as ahci
 import "std/arch/x86_64.asm" as x64
 import "std/arch/aarch64.asm" as a64

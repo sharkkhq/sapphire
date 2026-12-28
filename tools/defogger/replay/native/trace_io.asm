@@ -1,11 +1,11 @@
 // tools/defogger/replay/native/trace_io.asm — Trace directory manifest & KTR v1 record writer/reader
-// Dependencies: std/abi/linux.asm, std/str.asm, tools/defogger/api/event.asm,
+// Dependencies: std/abi/linux.asm, std/str.hydro, tools/defogger/api/event.asm,
 //               tools/defogger/trace/{format,crc,writer,reader,linux_io}.asm, abi.asm, sys.asm
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "defogger/api/event.asm" as ev
 import "defogger/trace/format.asm" as fmt
 import "defogger/trace/crc.asm" as crc

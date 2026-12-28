@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_http_util.sh — Dual-Arch Layer 1 HTTP utilities suite
-# (std/net/http_util.hydro + compiled std/net/http_util.asm)
+# (std/net/http_util.hydro + compiled std/net/http_util.hydro)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -12,7 +12,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/net/http_util.asm" as http_util
+import "std/net/http_util.hydro" as http_util
 EOF
 
 for abi in sysv_x64 aapcs64; do
@@ -24,19 +24,19 @@ for abi in sysv_x64 aapcs64; do
 	fi
 done
 
-if grep -vE '^[[:space:]]*//' std/net/http_util.asm | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-	echo "FAIL: std/net/http_util.asm contains svc/syscall/sys_trap"
+if grep -vE '^[[:space:]]*//' std/net/http_util.hydro | grep -qE '\b(svc|syscall|sys_trap)\b'; then
+	echo "FAIL: std/net/http_util.hydro contains svc/syscall/sys_trap"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/net/http_util.asm | grep -qE 'abi\.s5|\br15\b|\bx28\b|\bx18\b'; then
-	echo "FAIL: std/net/http_util.asm touches reserved pin/platform register"
+if grep -vE '^[[:space:]]*//' std/net/http_util.hydro | grep -qE 'abi\.s5|\br15\b|\bx28\b|\bx18\b'; then
+	echo "FAIL: std/net/http_util.hydro touches reserved pin/platform register"
 	exit 1
 fi
 echo "PASS: 0-byte import on sysv_x64/aapcs64; Layer 1 freestanding & pin-safe."
 
 echo "=== 2. Strict Contracts / Pin-Safe / Lint / Fmt Check (sysv_x64 & aapcs64) ==="
 check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64 \
-	--check-unemitted --std-pin --pin-safe --lint --fmt std/net/http_util.asm 2>&1)
+	--check-unemitted --std-pin --pin-safe --lint --fmt std/net/http_util.hydro 2>&1)
 printf '%s\n' "$check_out" | grep -E '^(# target:|# check summary:)'
 if [ "$(printf '%s\n' "$check_out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 2 ]; then
 	printf '%s\n' "$check_out"
@@ -50,7 +50,7 @@ echo "=== 3. Dual-arch runtime tests ==="
 cat > "$TMP/test_logic.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/net/http_util.asm" as http_util
+import "std/net/http_util.hydro" as http_util
 
 region text
 	function _eq(a: *const u8, b: *const u8, n: usize): bool
@@ -680,13 +680,13 @@ EOF
 
 cat > "$TMP/test_exe.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/enc/codec.asm" as codec
-import "std/hash/crc32.asm" as crc32
-import "std/compress/deflate.asm" as deflate
-import "std/compress/gzip.asm" as gzip
-import "std/compress/brotli.asm" as brotli
-import "std/compress/zstd.asm" as zstd
-import "std/net/http_util.asm" as http_util
+import "std/enc/codec.hydro" as codec
+import "std/hash/crc32.hydro" as crc32
+import "std/compress/deflate.hydro" as deflate
+import "std/compress/gzip.hydro" as gzip
+import "std/compress/brotli.hydro" as brotli
+import "std/compress/zstd.hydro" as zstd
+import "std/net/http_util.hydro" as http_util
 import "$TMP/test_logic.asm" as logic
 
 org host.ORG_BASE

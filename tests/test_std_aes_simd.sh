@@ -10,7 +10,7 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import Check (sysv_x64, aapcs64, darwin_a64, win64_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/aes_simd.asm" as aes_simd
+import "std/crypto/aes_simd.hydro" as aes_simd
 EOF
 
 for tgt in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -23,18 +23,18 @@ for tgt in sysv_x64 aapcs64 darwin_a64 win64_x64; do
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
 
-if grep -qE '^\s*(svc|syscall|sys_trap)\b' std/crypto/aes_simd.asm; then
-    echo "FAIL: std/crypto/aes_simd.asm contains syscall/sys_trap instructions (must be Layer 1 freestanding)"
+if grep -qE '^\s*(svc|syscall|sys_trap)\b' std/crypto/aes_simd.hydro; then
+    echo "FAIL: std/crypto/aes_simd.hydro contains syscall/sys_trap instructions (must be Layer 1 freestanding)"
     exit 1
 fi
-if grep -q 'advise:ignore' std/crypto/aes_simd.asm; then
-    echo "FAIL: std/crypto/aes_simd.asm contains advise:ignore (must be zero-ignore)"
+if grep -q 'advise:ignore' std/crypto/aes_simd.hydro; then
+    echo "FAIL: std/crypto/aes_simd.hydro contains advise:ignore (must be zero-ignore)"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding & zero advise:ignore"
 
 echo "=== 2. 4-ABI Pin-Safe Contract, Feature-Hygiene, Lint & Format Check ==="
-CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/aes_simd.asm)
+CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/aes_simd.hydro)
 echo "$CHECK_OUT"
 CLEAN_CNT=$(echo "$CHECK_OUT" | grep -c "0 violated, 0 unproven, 0 findings" || true)
 if [ "$CLEAN_CNT" -ne 4 ]; then
@@ -45,7 +45,7 @@ echo "PASS: 4-ABI check (0 violated, 0 unproven, 0 findings, 0 cpu-feature-misma
 
 echo "=== 3. Advise --intent Hygiene Check (0 store-reload-pair, 0 stack-scratch-reload, 0 dead-frame-slot) ==="
 for tgt in sysv_x64 aapcs64; do
-    INTENT_BAD=$("$SAPPHIRE" advise --target "$tgt" --intent --check-unemitted std/crypto/aes_simd.asm | grep -E "aes_simd\.asm.*(store-reload-pair|stack-scratch-reload|dead-frame-slot)" || true)
+    INTENT_BAD=$("$SAPPHIRE" advise --target "$tgt" --intent --check-unemitted std/crypto/aes_simd.hydro | grep -E "aes_simd\.asm.*(store-reload-pair|stack-scratch-reload|dead-frame-slot)" || true)
     if [ -n "$INTENT_BAD" ]; then
         echo "FAIL: advise --intent found hazards on $tgt:"
         echo "$INTENT_BAD"
@@ -55,7 +55,7 @@ for tgt in sysv_x64 aapcs64; do
 done
 
 echo "=== 4. Hydro FFI Metadata Check ==="
-API_OUT=$("$SAPPHIRE" api std/crypto/aes_simd.asm)
+API_OUT=$("$SAPPHIRE" api std/crypto/aes_simd.hydro)
 for sym in "function ctr_xor_avx2(p: *const aes.AesModeParams): bool" \
            "function ctr_xor_asimd(p: *const aes.AesModeParams): bool" \
            "function ctr_xor_auto(p: *const aes.AesModeParams): bool"; do
@@ -70,11 +70,11 @@ echo "=== 5. Dual-Arch Bit-Exact Parity + NIST SP 800-38A + Edge Cases (sysv_x64
 cat > "$TMP/test_parity.asm" <<'EOF'
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
-import "std/crypto/aes.asm" as aes
-import "std/crypto/ct.asm" as ct
-import "std/crypto/aes_simd.asm" as aes_simd
+import "std/crypto/aes.hydro" as aes
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/aes_simd.hydro" as aes_simd
 import "std/arch/cpu.asm" as cpu
-import "std/arch/dispatch.asm" as disp
+import "std/arch/dispatch.hydro" as disp
 
 org hex.ORG_BASE
 emit hex.header_wx(entry=_start, text_end=text_end, mem_end=mem_end)
@@ -604,10 +604,10 @@ cat > "$TMP/bench_aes_simd.asm" <<'EOF'
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
 import "std/os/time.asm" as time
-import "std/fmt.asm" as fmt
-import "std/crypto/aes.asm" as aes
-import "std/crypto/ct.asm" as ct
-import "std/crypto/aes_simd.asm" as aes_simd
+import "std/fmt.hydro" as fmt
+import "std/crypto/aes.hydro" as aes
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/aes_simd.hydro" as aes_simd
 
 org hex.ORG_BASE
 emit hex.header_wx(entry=_start, text_end=text_end, mem_end=mem_end)

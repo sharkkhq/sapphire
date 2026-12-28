@@ -17,7 +17,7 @@ TMP_BASE = "/tmp/opencode" if os.path.isdir("/tmp/opencode") else tempfile.gette
 BENCH_ASM = r"""
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/compress/corphish.asm" as crph
+import "std/compress/corphish.hydro" as crph
 
 BASE = 0x400000
 org BASE

@@ -9,7 +9,7 @@
 if_arch x86_64
 bits 64
 
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "defogger/platform/linux/io.asm" as io
 import "defogger/ui/gpuimg.asm" as gimg
 import "defogger/decode/gfxstate.asm" as gxs

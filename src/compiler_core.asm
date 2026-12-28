@@ -2,6 +2,7 @@
 // Platform roots provide sys, vm and the native/Ruby host flag.
 include once "state_aliases.asm"
 include once "driver.asm"
+align 4
 emit growth.text
 include once "storage.asm"
 align 4
@@ -62,40 +63,6 @@ align 4
 include once "linkplan.asm"
 align 4
 include once "shader.asm" as shdr
-emit shir.text
-emit gpu_ir3.text
-emit gpu_ir3_2.text
-emit gpu_spv.text
-emit gpu_spv2.text
-emit gpu_rdna.text
-emit gpu_rdna2.text
-emit gpu_msl.text
-emit gpu_msl2.text
-emit gpu_dxil.text
-emit gpu_cpu_neon.text
-emit gpu_cpu_sse2.text
-emit gpu_cpu_avx2.text
-emit gpu_eu.text
-emit gpu_eu2.text
-emit gpu_sass.text
-emit gpu_sass64.text
-emit blake3.text
-emit codec.text
-emit codec.rodata
-emit lz4.text
-emit crc.rodata
-emit crc.text
-emit fe.text
-emit s512.rodata
-emit s512.text
-emit ed25519.rodata
-emit ed25519.text
-emit exefmt.text
-emit exefmt.text_dep0
-emit exefmt.text_sig0
-emit exe_sign.text
-emit ir_builder.text
-emit ieee.text
 align 4
 include once "macho_sign.asm"
 align 4
@@ -167,6 +134,43 @@ include once "verify_ct.asm"
 align 4
 include once "export.asm" as export_lib
 
+// Keep large backend regions outside the span of cross-unit addr.near references.
+align 4
+
+emit shir.text
+emit gpu_ir3.text
+emit gpu_ir3_2.text
+emit gpu_spv.text
+emit gpu_spv2.text
+emit gpu_rdna.text
+emit gpu_rdna2.text
+emit gpu_msl.text
+emit gpu_msl2.text
+emit gpu_dxil.text
+emit gpu_cpu_neon.text
+emit gpu_cpu_sse2.text
+emit gpu_cpu_avx2.text
+emit gpu_eu.text
+emit gpu_eu2.text
+emit gpu_sass.text
+emit gpu_sass64.text
+emit blake3.text
+emit codec.text
+emit codec.rodata
+emit lz4.text
+emit crc.rodata
+emit crc.text
+emit fe.text
+emit s512.rodata
+emit s512.text
+emit ed25519.rodata
+emit ed25519.text
+emit exefmt.text
+emit exefmt.text_dep0
+emit exefmt.text_sig0
+emit exe_sign.text
+emit ir_builder.text
+emit ieee.text
 align 8
 
 if_abi darwin_a64

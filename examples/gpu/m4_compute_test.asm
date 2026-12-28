@@ -5,8 +5,8 @@
 //
 // Entry: m4_run_tests(x0=const MetalProcs*, x1=u64* out_results) -> x0=0 on all checks passed, else error code.
 
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/apple/msl.asm" as msl
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/apple/msl.hydro" as msl
 import "std/gpu/apple/metal_rt.asm" as mtl
 
 // ============================================================================
@@ -121,7 +121,7 @@ m4_run_tests:
         ldr x9, [sp, frame.buf_at + mtl.MetalBuf.cpu_ptr]
         str wzr, [x9]
 
-        // 3. Lower & compile Shader 1 (xor_rgba) via std/gpu/apple/msl.asm -> Metal 4
+        // 3. Lower & compile Shader 1 (xor_rgba) via std/gpu/apple/msl.hydro -> Metal 4
         adr x9, sh_xor_ir
         str x9, [sp, frame.ir + shir.ShaderIr.ops]
         mov x9, sh_xor_ir.OP_COUNT

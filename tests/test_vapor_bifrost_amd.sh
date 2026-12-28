@@ -36,7 +36,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bf
 import "std/bifrost/drivers/transport.asm" as xport
 import "std/bifrost/drivers/amd.asm" as drv
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 
 import "vapor/types.asm" as vt
 import "vapor/engine.asm" as veng
@@ -1558,10 +1558,10 @@ EOF
 
 cat > "$TMP/bf_amd_vapor_host.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bfcore
 import "std/bifrost/drivers/transport.asm" as xport

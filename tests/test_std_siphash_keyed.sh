@@ -15,7 +15,7 @@ TARGETS="sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64"
 
 echo "=== 1. Zero-Byte-on-Import (All 6 ABIs) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/hash/siphash.asm" as siphash
+import "std/hash/siphash.hydro" as siphash
 EOF
 for abi in $TARGETS; do
 	"$SAPPHIRE" build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"
@@ -25,10 +25,10 @@ for abi in $TARGETS; do
 		exit 1
 	fi
 done
-echo "PASS: std/hash/siphash.asm emits 0 bytes on import across all 6 ABIs."
+echo "PASS: std/hash/siphash.hydro emits 0 bytes on import across all 6 ABIs."
 
 echo "=== 2. --profile stdlib Check Across All 6 ABIs ==="
-check_out=$("$SAPPHIRE" check --profile stdlib --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 std/hash/siphash.asm 2>&1)
+check_out=$("$SAPPHIRE" check --profile stdlib --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 std/hash/siphash.hydro 2>&1)
 printf '%s\n' "$check_out"
 if printf '%s\n' "$check_out" | grep -qE 'VIOLATED|UNPROVEN|error:'; then
 	echo "FAIL: check reported violations or errors"
@@ -76,7 +76,7 @@ PYEOF
 cat > "$TMP/keyed_rt.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/hash/siphash.asm" as siphash
+import "std/hash/siphash.hydro" as siphash
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

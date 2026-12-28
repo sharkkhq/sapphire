@@ -44,8 +44,8 @@ else
 fi
 
 cat > "$TMP/lint_clean.hydro" <<'HYDRO'
-import "std/tui/vt.asm" as vt        // type-only .asm import (never emitted as vt.*)
-import "std/math/math.asm" as math        // used .asm import (emitted invoke math.clz_u64)
+import "std/tui/vt.hydro" as vt        // type-only .asm import (never emitted as vt.*)
+import "std/math/math.hydro" as math        // used .asm import (emitted invoke math.clz_u64)
 
 struct Pair
     a: u64

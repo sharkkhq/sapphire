@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_virtio_gpu.sh — Dual-Arch Verification Suite for Issue #121
-# Module: std/hw/virtio_gpu.asm (VirtIO-GPU 1.x 2D & EDID wire structs, constants & command initializers)
+# Module: std/hw/virtio_gpu.hydro (VirtIO-GPU 1.x 2D & EDID wire structs, constants & command initializers)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -10,11 +10,11 @@ HYDRO="${HYDRO:-./hydro}"
 TMP="$(mktemp -d /tmp/opencode/test_std_virtio_gpu.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_virtio_gpu.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-MOD="std/hw/virtio_gpu.asm"
+MOD="std/hw/virtio_gpu.hydro"
 
 echo "=== 1. Zero-Byte-on-Import & Layer 0/1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/hw/virtio_gpu.asm" as vgpu
+import "std/hw/virtio_gpu.hydro" as vgpu
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -49,7 +49,7 @@ echo "=== 3. Combined Pin-Safe Contract Proofs (sysv_x64, aapcs64, darwin_a64) =
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/hw/virtio_gpu.asm" as vgpu
+import "std/hw/virtio_gpu.hydro" as vgpu
 
 org 0x400000
 
@@ -65,9 +65,9 @@ fi
 echo "PASS: 8/8 contracts PROVEN (24/24 across 3 targets) with 0 violated, 0 unproven, 0 findings!"
 
 if [ -x "$HYDRO" ]; then
-	echo "=== 4. Hydro FFI Check Importing std/hw/virtio_gpu.asm ==="
+	echo "=== 4. Hydro FFI Check Importing std/hw/virtio_gpu.hydro ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/hw/virtio_gpu.asm" as vgpu
+import "std/hw/virtio_gpu.hydro" as vgpu
 
 region text
 export function check_vgpu_cmds(
@@ -94,7 +94,7 @@ end
 end
 EOF
 	"$HYDRO" check "$TMP/check_hydro.hydro"
-	echo "PASS: ./hydro check succeeded importing & calling std/hw/virtio_gpu.asm!"
+	echo "PASS: ./hydro check succeeded importing & calling std/hw/virtio_gpu.hydro!"
 fi
 
 echo "=== 5. Dual-Arch Runtime Struct, Offset, Builder & Response Validation Suite ==="
@@ -103,7 +103,7 @@ pin rt @ sysv_x64:r15, aapcs64:x28
 
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
-import "std/hw/virtio_gpu.asm" as vgpu
+import "std/hw/virtio_gpu.hydro" as vgpu
 
 org 0x400000
 

@@ -10,7 +10,7 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/aes_gcm.asm" as aes
+import "std/crypto/aes_gcm.hydro" as aes
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -24,19 +24,19 @@ for tgt in aapcs64 sysv_x64; do
 done
 
 # Layer 1 freestanding check: 0 OS imports, 0 svc/syscall instructions
-if grep -qE '^\s*import\b' std/crypto/aes_gcm.asm; then
-    echo "FAIL: std/crypto/aes_gcm.asm has import statements (must be Layer 1 freestanding)"
+if grep -qE '^\s*import\b' std/crypto/aes_gcm.hydro; then
+    echo "FAIL: std/crypto/aes_gcm.hydro has import statements (must be Layer 1 freestanding)"
     exit 1
 fi
-if grep -qE '^\s*(svc|syscall)\b' std/crypto/aes_gcm.asm; then
-    echo "FAIL: std/crypto/aes_gcm.asm contains svc/syscall instructions"
+if grep -qE '^\s*(svc|syscall)\b' std/crypto/aes_gcm.hydro; then
+    echo "FAIL: std/crypto/aes_gcm.hydro contains svc/syscall instructions"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding (0 imports, 0 svc/syscall)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/crypto/aes_gcm.asm" as aes
+import "std/crypto/aes_gcm.hydro" as aes
 emit aes.text
 emit aes.rodata
 EOF
@@ -147,7 +147,7 @@ echo "=== 4. Freestanding W^X ELF64 Runtime Verification (FIPS 197 + NIST SP 800
 cat > "$TMP/test_aes_gcm_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/aes_gcm.asm" as aes
+import "std/crypto/aes_gcm.hydro" as aes
 
 
 org 0x400000

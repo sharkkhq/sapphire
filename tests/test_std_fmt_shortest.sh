@@ -8,21 +8,21 @@ TMP=$(mktemp -d /tmp/opencode/test_std_fmt_shortest.XXXXXX 2>/dev/null || mktemp
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Layer 1 Freestanding & Import-Only 0-Byte Check (aapcs64 + sysv_x64) ==="
-if grep -qE '^\s*(import|include)\b' std/fmt_float.asm; then
-    echo "FAIL: std/fmt_float.asm must be Layer 1 freestanding (no import/include)"
+if grep -qE '^\s*(import|include)\b' std/fmt_float.hydro; then
+    echo "FAIL: std/fmt_float.hydro must be Layer 1 freestanding (no import/include)"
     exit 1
 fi
-if grep -qE '^\s*(svc|syscall)\b' std/fmt_float.asm; then
-    echo "FAIL: std/fmt_float.asm must have zero OS syscalls (no svc/syscall)"
+if grep -qE '^\s*(svc|syscall)\b' std/fmt_float.hydro; then
+    echo "FAIL: std/fmt_float.hydro must have zero OS syscalls (no svc/syscall)"
     exit 1
 fi
-if grep -qE '^\s*region\s+(data|bss)\b' std/fmt_float.asm; then
-    echo "FAIL: std/fmt_float.asm must have zero mutable globals (no data/bss regions)"
+if grep -qE '^\s*region\s+(data|bss)\b' std/fmt_float.hydro; then
+    echo "FAIL: std/fmt_float.hydro must have zero mutable globals (no data/bss regions)"
     exit 1
 fi
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/fmt_float.asm" as ff
+import "std/fmt_float.hydro" as ff
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -37,7 +37,7 @@ done
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_ff.asm" <<'EOF'
-import "std/fmt_float.asm" as ff
+import "std/fmt_float.hydro" as ff
 org 0x400000
 emit ff.text
 EOF
@@ -262,7 +262,7 @@ echo "=== 4. Building & Running Dual-Arch W^X ELF64 Runners (aapcs64 + sysv_x64)
 cat > "$TMP/driver.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/fmt_float.asm" as ff
+import "std/fmt_float.hydro" as ff
 
 org 0x400000
 

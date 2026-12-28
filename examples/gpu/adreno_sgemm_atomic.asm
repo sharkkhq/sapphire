@@ -6,15 +6,15 @@
 
 import "std/abi/linux.asm" as sys
 import "std/abi/elf64.asm" as elf
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
+import "std/gpu/mem.hydro" as gmem
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
 import "std/gpu/dxg/rt.asm" as dxgrt
 import "std/gpu/backend/adreno_dxg.asm" as gpu
 

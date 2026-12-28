@@ -77,9 +77,9 @@ done
 echo "=== 4. Combined 6-ABI Emitted Pin-Safe Contract Proof ==="
 cat > "$TMP/storage_6abi.asm" <<'EOF'
 import "std/os/fs.asm" as osfs
-import "std/hash/crc32c.asm" as crc32c
-import "std/ds/hashmap.asm" as hm
-import "std/compress/lz4.asm" as lz4
+import "std/hash/crc32c.hydro" as crc32c
+import "std/ds/hashmap.hydro" as hm
+import "std/compress/lz4.hydro" as lz4
 import "std/storage/wal.asm" as wal
 import "std/storage/kkv.asm" as kkv
 
@@ -146,9 +146,9 @@ cat > "$TMP/storage_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/os/fs.asm" as osfs
-import "std/hash/crc32c.asm" as crc32c
-import "std/compress/lz4.asm" as lz4
-import "std/ds/hashmap.asm" as hm
+import "std/hash/crc32c.hydro" as crc32c
+import "std/compress/lz4.hydro" as lz4
+import "std/ds/hashmap.hydro" as hm
 import "std/storage/wal.asm" as wal
 import "std/storage/kkv.asm" as kkv
 

@@ -20,11 +20,11 @@ TMP="$(mktemp -d /tmp/opencode/test_gpu_amd_aapcs64.XXXXXX 2>/dev/null || mktemp
 trap 'rm -rf "$TMP"' EXIT
 
 MODS=(
-	"std/gpu/amd/pm4.asm"
+	"std/gpu/amd/pm4.hydro"
 	"std/gpu/drm/amdgpu_rt.asm"
-	"std/gpu/amd/cmd.asm"
-	"std/gpu/amd/gfx.asm"
-	"std/gpu/amd/cmd_gfx.asm"
+	"std/gpu/amd/cmd.hydro"
+	"std/gpu/amd/gfx.hydro"
+	"std/gpu/amd/cmd_gfx.hydro"
 	"std/gpu/backend/amd_drm.asm"
 	"std/gpu/backend_gpuamd_rdna2.asm"
 	"std/gpu/backend_gpuamd_rdna3.asm"
@@ -52,13 +52,13 @@ cat > "$TMP/amd_dual.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/abi/drm.asm" as drm
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/linux.asm" as linux
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/gfx.asm" as agfx
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/gpu/mem.hydro" as gmem
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/gfx.hydro" as agfx
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 import "std/gpu/backend.asm" as gpu
 

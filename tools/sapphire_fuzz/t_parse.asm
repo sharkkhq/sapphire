@@ -1,9 +1,9 @@
 // tools/sapphire_fuzz/t_parse.asm
-// Fuzz target "parse" — tests std/parse.asm via ground-truth round-trips, exact overflow/syntax
+// Fuzz target "parse" — tests std/parse.hydro via ground-truth round-trips, exact overflow/syntax
 // negative oracle, independent f64/f32 reconstruction, and mutated slices under PROT_NONE guard pages.
 
-import "std/fmt.asm" as fmt
-import "std/parse.asm" as prs
+import "std/fmt.hydro" as fmt
+import "std/parse.hydro" as prs
 import "core.asm" as fc
 
 if_arch x86

@@ -11,7 +11,7 @@ TMP="$(mktemp -d /tmp/opencode/nv_cmd.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== [1] Zero-byte import, Layer-1 purity & pin-safe contracts ==="
-for mod in "std/gpu/nvidia/cmd.asm" "std/gpu/nvidia/compute.asm" "std/gpu/nvidia/gfx.asm"; do
+for mod in "std/gpu/nvidia/cmd.hydro" "std/gpu/nvidia/compute.hydro" "std/gpu/nvidia/gfx.hydro"; do
 	if grep -qE '\b(sys_trap|syscall|svc)\b|std/abi/(linux|darwin|win32|drm|nvidia_rm)' "$ROOT/$mod"; then
 		echo "FAIL: $mod violated Layer-1 freestanding purity" >&2
 		exit 1
@@ -31,9 +31,9 @@ EOF
 done
 cat > "$TMP/check_pin.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28
-import "std/gpu/nvidia/cmd.asm" as nvcmd
-import "std/gpu/nvidia/compute.asm" as nvcs
-import "std/gpu/nvidia/gfx.asm" as nvgfx
+import "std/gpu/nvidia/cmd.hydro" as nvcmd
+import "std/gpu/nvidia/compute.hydro" as nvcs
+import "std/gpu/nvidia/gfx.hydro" as nvgfx
 emit nvcmd.text
 emit nvcs.text
 emit nvgfx.text
@@ -47,9 +47,9 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/gpu/types.asm" as gt
 import "std/gpu/nvidia/regs.asm" as nvr
-import "std/gpu/nvidia/cmd.asm" as nvcmd
-import "std/gpu/nvidia/compute.asm" as nvcs
-import "std/gpu/nvidia/gfx.asm" as nvgfx
+import "std/gpu/nvidia/cmd.hydro" as nvcmd
+import "std/gpu/nvidia/compute.hydro" as nvcs
+import "std/gpu/nvidia/gfx.hydro" as nvgfx
 
 // Output layout written to stdout (total = 1024 bytes):
 //   [0..256)    QMD v2.2 (Volta GV100 nvdriver native_hello_sm70 exact config)
@@ -573,9 +573,9 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/gpu/types.asm" as gt
 import "std/gpu/nvidia/regs.asm" as nvr
-import "std/gpu/nvidia/cmd.asm" as nvcmd
-import "std/gpu/nvidia/compute.asm" as nvcs
-import "std/gpu/nvidia/gfx.asm" as nvgfx
+import "std/gpu/nvidia/cmd.hydro" as nvcmd
+import "std/gpu/nvidia/compute.hydro" as nvcs
+import "std/gpu/nvidia/gfx.hydro" as nvgfx
 
 // Output layout written to stdout (total = 1024 bytes):
 //   [0..256)    QMD v0.6 (Kepler A 0xa0c0, grid=8x3x5, block=32x2x1, shared=24576B, regs=20, bar=2)

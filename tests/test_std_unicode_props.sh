@@ -2,7 +2,7 @@
 # tests/test_std_unicode_props.sh — Issue #176 verification:
 #   - 0-byte import & opt-in region rodata_props / text_props isolation
 #   - 5-ABI checks (sysv_x64, aapcs64, darwin_a64, darwin_x64, win64_a64) with 0 findings on emitted props
-#   - ./hydro check importing std/unicode.asm
+#   - ./hydro check importing std/unicode.hydro
 #   - Dual-arch (sysv_x64 + aapcs64) runtime tests:
 #     * ASCII, Latin-Extended, Greek, Cyrillic, CJK, astral Emoji, Private Use, Surrogates,
 #       Unassigned, Combining Marks (Mn/Mc/Me), Connectors (Pc), Currency (Sc), Whitespace,
@@ -16,14 +16,14 @@ HYDRO="${HYDRO:-$ROOT/hydro}"
 source "$ROOT/tests/test_common.sh"
 
 PROPS_ABIS="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_a64"
-MOD="std/unicode.asm"
+MOD="std/unicode.hydro"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_unicode_props.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/unicode.asm" as u
+import "std/unicode.hydro" as u
 EOF
 for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_a64; do
 	"$KY" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
@@ -41,7 +41,7 @@ echo "PASS: 0-byte import; Layer 1 pure."
 
 echo "=== 2. Emitted Props Check (--no-simd --pin-safe --contracts) ==="
 cat > "$TMP/emit_props.asm" <<'EOF'
-import "std/unicode.asm" as u
+import "std/unicode.hydro" as u
 org 0x400000
 emit u.rodata_props
 emit u.text_props
@@ -63,7 +63,7 @@ done
 
 echo "=== 3. Hydro FFI Check ==="
 cat > "$TMP/hydro_imp.hydro" <<'EOF'
-import "std/unicode.asm" as u
+import "std/unicode.hydro" as u
 
 function main(): i32
 	return 0
@@ -80,7 +80,7 @@ echo "=== 4. Dual-Arch Linux Runtime Test (sysv_x64 + aapcs64) ==="
 cat > "$TMP/test_uprops_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/unicode.asm" as u
+import "std/unicode.hydro" as u
 
 VADDR = 0x400000
 org VADDR
@@ -409,4 +409,4 @@ chmod +x "$TMP/test_uprops_a64"
 run_a64 "$TMP/test_uprops_a64"
 echo "PASS: aapcs64 (qemu-aarch64) runtime test passed."
 
-echo "ALL TESTS PASSED: std/unicode.asm props (#176)"
+echo "ALL TESTS PASSED: std/unicode.hydro props (#176)"

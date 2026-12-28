@@ -148,8 +148,8 @@ def lowering(cases):
     count = max(len(p.ops) + 1 for p in cases)
     return f'''import "std/elf64_exe.asm" as elf
 import "std/os/linux.asm" as linux
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/amd/rdna_v2.asm" as rdna2
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/amd/rdna_v2.hydro" as rdna2
 assert shir.SH_OP_GATHER_BINDLESS_2D == 130
 assert shir.SH_OP_SAMPLE_C_BINDLESS_2D == 131
 assert shir.SH_OP_GATHER_C_BINDLESS_2D == 132
@@ -336,11 +336,11 @@ def live_source(tmp, node, cases, schedule):
     return f'''import "std/elf64_exe.asm" as elf
 import "std/abi/drm.asm" as drm
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/gpu/types.asm" as gt
 import "std/gpu/drm/amdgpu_rt.asm" as amd
-import "std/gpu/amd/pm4.asm" as pm4
-import "std/gpu/amd/compute.asm" as compute
+import "std/gpu/amd/pm4.hydro" as pm4
+import "std/gpu/amd/compute.hydro" as compute
 org 0x400000
 emit elf.wx_data(entry=_start, text_end=text_end, data_end=file_end, mem_end=file_end)
 _start:

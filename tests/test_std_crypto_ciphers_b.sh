@@ -10,16 +10,16 @@ TMP="$(mktemp -d /tmp/opencode/test_std_crypto_ciphers_b.XXXXXX 2>/dev/null || m
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/camellia.asm
-	std/crypto/sm4.asm
-	std/crypto/kuznyechik.asm
+	std/crypto/camellia.hydro
+	std/crypto/sm4.hydro
+	std/crypto/kuznyechik.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/camellia.asm" as camellia
-import "std/crypto/sm4.asm" as sm4
-import "std/crypto/kuznyechik.asm" as kuz
+import "std/crypto/camellia.hydro" as camellia
+import "std/crypto/sm4.hydro" as sm4
+import "std/crypto/kuznyechik.hydro" as kuz
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -57,9 +57,9 @@ echo "PASS: all 3 modules passed 4-ABI proof with 0 findings."
 if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Check ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/camellia.asm" as cam
-import "std/crypto/sm4.asm" as sm4
-import "std/crypto/kuznyechik.asm" as kuz
+import "std/crypto/camellia.hydro" as cam
+import "std/crypto/sm4.hydro" as sm4
+import "std/crypto/kuznyechik.hydro" as kuz
 
 region text
 export function check_ffi(
@@ -111,9 +111,9 @@ echo "=== 5. Dual-Arch Runtime Verification (sysv_x64 native + aapcs64 QEMU) ===
 cat > "$TMP/test_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/crypto/camellia.asm" as cam
-import "std/crypto/sm4.asm" as sm4
-import "std/crypto/kuznyechik.asm" as kuz
+import "std/crypto/camellia.hydro" as cam
+import "std/crypto/sm4.hydro" as sm4
+import "std/crypto/kuznyechik.hydro" as kuz
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

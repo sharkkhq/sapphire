@@ -256,10 +256,10 @@ done
 echo "=== 2. Build Bare-Metal Bifrost Live Silicon Test (Compute + 3D Raster + Multi-GPU Scoring) ==="
 cat > "$TMP/bf_live.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/drivers/shader_lower.asm" as shl

@@ -2,7 +2,7 @@
 # tests/test_bifrost_241.sh — Issue #241 Regression Verification:
 #   1. Reverse-Z Pass.clear_depth == 0.0 clears to exact 0.0f (not silently overridden to 1.0f)
 #   2. bf.wait(dev, fence, timeout_ns) treats finite timeout_ns as relative duration (saturating monotonic deadline)
-#   3. std/bifrost/ergo_assets.asm retains `import "std/bifrost/types.asm" as bt` for `// hydro: *bt.*` struct fields
+#   3. std/bifrost/ergo_assets.hydro retains `import "std/bifrost/types.asm" as bt` for `// hydro: *bt.*` struct fields
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
@@ -15,17 +15,17 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_241.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Item 3: ergo_assets.asm Import Retention, 6-ABI Lint+Proof & Standalone Hydro Caller ==="
-grep -q 'import "std/bifrost/types.asm" as bt' "$ROOT/std/bifrost/ergo_assets.asm"
-for f in std/bifrost/drivers/amd.asm std/bifrost/drivers/adreno.asm std/bifrost/ergo_assets.asm; do
+grep -q 'import "std/bifrost/types.asm" as bt' "$ROOT/std/bifrost/ergo_assets.hydro"
+for f in std/bifrost/drivers/amd.asm std/bifrost/drivers/adreno.asm std/bifrost/ergo_assets.hydro; do
 	"$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,darwin_a64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
 (cd "$ROOT" && "$HYDRO" compile --reproducible std/bifrost/ergo_assets.hydro -o "$TMP/ergo_assets_repro.asm")
-compare_hydro_assembly "$SAP" "$ROOT/std/bifrost/ergo_assets.asm" "$TMP/ergo_assets_repro.asm"
+compare_hydro_assembly "$SAP" "$ROOT/std/bifrost/ergo_assets.hydro" "$TMP/ergo_assets_repro.asm"
 
 # Standalone Hydro caller importing ONLY ergo_assets.asm (WITHOUT importing types.asm as bt!)
 cat > "$TMP/standalone_caller.hydro" <<'EOF'
 module_version 1, 0, 0
-import "std/bifrost/ergo_assets.asm" as ast
+import "std/bifrost/ergo_assets.hydro" as ast
 
 region text
 export function touch_desc(w: u32, h: u32): u32
@@ -213,7 +213,7 @@ EOF
 
 cat > "$TMP/host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_std_hash_fast.sh — Dual-Arch Verification Suite for Fast Non-Crypto & Keyed Hashes
-# Modules: std/hash/fnv.asm, std/hash/classic.asm, std/hash/murmur3.asm,
-#          std/hash/siphash.asm, std/hash/wyhash.asm
+# Modules: std/hash/fnv.hydro, std/hash/classic.hydro, std/hash/murmur3.hydro,
+#          std/hash/siphash.hydro, std/hash/wyhash.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -12,20 +12,20 @@ TMP="$(mktemp -d /tmp/opencode/test_std_hash_fast.XXXXXX 2>/dev/null || mktemp -
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/hash/fnv.asm
-	std/hash/classic.asm
-	std/hash/murmur3.asm
-	std/hash/siphash.asm
-	std/hash/wyhash.asm
+	std/hash/fnv.hydro
+	std/hash/classic.hydro
+	std/hash/murmur3.hydro
+	std/hash/siphash.hydro
+	std/hash/wyhash.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/hash/fnv.asm" as fnv
-import "std/hash/classic.asm" as classic
-import "std/hash/murmur3.asm" as murmur3
-import "std/hash/siphash.asm" as siphash
-import "std/hash/wyhash.asm" as wyhash
+import "std/hash/fnv.hydro" as fnv
+import "std/hash/classic.hydro" as classic
+import "std/hash/murmur3.hydro" as murmur3
+import "std/hash/siphash.hydro" as siphash
+import "std/hash/wyhash.hydro" as wyhash
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -68,11 +68,11 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 5 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/hash/fnv.asm" as fnv
-import "std/hash/classic.asm" as classic
-import "std/hash/murmur3.asm" as murmur3
-import "std/hash/siphash.asm" as siphash
-import "std/hash/wyhash.asm" as wyhash
+import "std/hash/fnv.hydro" as fnv
+import "std/hash/classic.hydro" as classic
+import "std/hash/murmur3.hydro" as murmur3
+import "std/hash/siphash.hydro" as siphash
+import "std/hash/wyhash.hydro" as wyhash
 
 org 0x400000
 
@@ -95,11 +95,11 @@ echo "PASS: 29/29 contracts PROVEN (116/116 across 4 targets) with 0 violated, 0
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 5 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/hash/fnv.asm" as fnv
-import "std/hash/classic.asm" as classic
-import "std/hash/murmur3.asm" as murmur3
-import "std/hash/siphash.asm" as siphash
-import "std/hash/wyhash.asm" as wyhash
+import "std/hash/fnv.hydro" as fnv
+import "std/hash/classic.hydro" as classic
+import "std/hash/murmur3.hydro" as murmur3
+import "std/hash/siphash.hydro" as siphash
+import "std/hash/wyhash.hydro" as wyhash
 
 region text
 export function check_ffi(buf: *const u8, out64: *u64, out16: *u8): u64
@@ -599,11 +599,11 @@ echo "=== 6. Dual-Arch Runtime Verification (sysv_x64 native + aapcs64 QEMU) ===
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/hash/fnv.asm" as fnv
-import "std/hash/classic.asm" as classic
-import "std/hash/murmur3.asm" as murmur3
-import "std/hash/siphash.asm" as siphash
-import "std/hash/wyhash.asm" as wyhash
+import "std/hash/fnv.hydro" as fnv
+import "std/hash/classic.hydro" as classic
+import "std/hash/murmur3.hydro" as murmur3
+import "std/hash/siphash.hydro" as siphash
+import "std/hash/wyhash.hydro" as wyhash
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

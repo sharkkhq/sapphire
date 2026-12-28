@@ -13,23 +13,23 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-on-Import Check (sysv_x64 & aapcs64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/net/client.asm" as client
+import "std/net/client.hydro" as client
 EOF
 
 for tgt in sysv_x64 aapcs64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
 	SZ="$(wc -c < "$TMP/imp_${tgt}.bin")"
 	if [ "$SZ" -ne 0 ]; then
-		echo "FAIL: std/net/client.asm import-only emitted $SZ bytes on $tgt (expected 0)"
+		echo "FAIL: std/net/client.hydro import-only emitted $SZ bytes on $tgt (expected 0)"
 		exit 1
 	fi
 	echo "PASS: import-only emits 0 bytes on $tgt"
 done
 
 echo "=== 2. Strict Dual-Target Contract, Pin-Safe, Lint & Format Check ==="
-if ! OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt --failures-only std/net/client.asm 2>&1); then
+if ! OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt --failures-only std/net/client.hydro 2>&1); then
 	echo "$OUT"
-	echo "FAIL: sapphire check rejected std/net/client.asm"
+	echo "FAIL: sapphire check rejected std/net/client.hydro"
 	exit 1
 fi
 echo "$OUT"
@@ -48,24 +48,24 @@ echo "=== 3. Dual-Arch End-to-End cURL Composition Suite (HTTP/1.1+gzip+302+Cook
 cat > "$TMP/client_e2e.hydro" <<'HYDRO_EOF'
 module_version 1, 0, 0
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/net.asm" as net
 import "std/os/time.asm" as otime
 import "std/os/thread.asm" as thr
 import "std/crypto/random.asm" as rng
-import "std/crypto/pki.asm" as pki
-import "std/compress/gzip.asm" as gzip
-import "std/net/udp.asm" as udp
-import "std/net/tls.asm" as tls
-import "std/net/http.asm" as http
-import "std/net/http2.asm" as http2
-import "std/net/quic.asm" as quic
-import "std/net/http3.asm" as http3
-import "std/net/http_util.asm" as hu
-import "std/net/client.asm" as client
+import "std/crypto/pki.hydro" as pki
+import "std/compress/gzip.hydro" as gzip
+import "std/net/udp.hydro" as udp
+import "std/net/tls.hydro" as tls
+import "std/net/http.hydro" as http
+import "std/net/http2.hydro" as http2
+import "std/net/quic.hydro" as quic
+import "std/net/http3.hydro" as http3
+import "std/net/http_util.hydro" as hu
+import "std/net/client.hydro" as client
 
 export struct E2EState
-	// Shared PKI certs (minted natively via std/crypto/pki.asm)
+	// Shared PKI certs (minted natively via std/crypto/pki.hydro)
 	ca_priv:    [32]u8
 	ca_pub:     [65]u8
 	_pad0:      [7]u8
@@ -757,4 +757,4 @@ for tgt in sysv_x64 aapcs64; do
 	echo "PASS: E2E cURL composition suite (HTTP/1.1+gzip+Alt-Svc, 302+Cookie+Auth-Strip, HTTPS+H2, HTTP/3+QUIC) passed on $tgt!"
 done
 
-echo "ALL std/net/client.asm DUAL-ARCH TESTS PASSED!"
+echo "ALL std/net/client.hydro DUAL-ARCH TESTS PASSED!"

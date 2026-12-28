@@ -30,11 +30,11 @@ echo "PASS: driver_adreno.asm & static.asm(--gpu adreno_a7xx) 0-byte import & 6-
 echo "=== 2. Build Live Bare-Metal Adreno A7xx Bifrost Compute + 100-Draw 3D Hardware Benchmark ==="
 cat > "$TMP/adreno_bf_live.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
 import "std/os/time.asm" as ostime
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/static.asm" as bf
 

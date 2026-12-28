@@ -3,11 +3,11 @@
 
 module_version 0, 1, 0
 
-import "unown/abi/types.asm" as abi
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as smem
-import "build/asm/unown/core/bignum.asm" as bn
-import "build/asm/unown/proof/fp_eval.asm" as fpe
+import "third_party/unown/unown/abi/types.asm" as abi
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as smem
+import "third_party/unown/unown/core/bignum.hydro" as bn
+import "third_party/unown/unown/proof/fp_eval.hydro" as fpe
 
 const MAX_FRAMES: u32 = 0x0fffffff
 const MEMO_VISITING: u8 = 3

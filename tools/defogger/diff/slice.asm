@@ -18,7 +18,7 @@ import "defogger/arch/x86/types.asm" as x86t
 import "defogger/arch/x86/decode.asm" as x86d
 import "defogger/arch/a64/types.asm" as a64t
 import "defogger/arch/a64/decode.asm" as a64d
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

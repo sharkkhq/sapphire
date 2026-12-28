@@ -1,6 +1,6 @@
 // tests/defogger/fixtures/gpucap/emit_adreno_ib.asm — Offline Adreno A7xx PM4 IB emitter fixture
 // Built with: ./sapphire build --target aarch64 tests/defogger/fixtures/gpucap/emit_adreno_ib.asm -o emit_adreno_ib
-// Run under qemu-aarch64 to emit real Sapphire std/gpu/adreno/pm4.asm primary + nested IBs to stdout:
+// Run under qemu-aarch64 to emit real Sapphire std/gpu/adreno/pm4.hydro primary + nested IBs to stdout:
 //   [u32 primary_len_bytes][u32 nested_len_bytes][primary_ib_bytes...][nested_ib_bytes...]
 
 org 0x400000
@@ -8,7 +8,7 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
-import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/pm4.hydro" as pm4
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)

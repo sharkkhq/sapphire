@@ -111,7 +111,7 @@ PY
 ok
 
 # Multi-target check --json
-J_MAT="$("$KY" check --target sysv_x64,aapcs64 --check-unemitted --failures-only --contracts --json "$ROOT/std/parse.asm")"
+J_MAT="$("$KY" check --target sysv_x64,aapcs64 --check-unemitted --failures-only --contracts --json "$ROOT/std/parse.hydro")"
 python3 - "$J_MAT" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
@@ -135,7 +135,7 @@ assert d["ok"] is False and d["target"] == "sysv_x64" and "error" in d, d
 PY
 ok
 
-# Advise --explain --json with guaranteed finding (std/json.asm is now 0-finding clean)
+# Advise --explain --json with guaranteed finding (std/json.hydro is now 0-finding clean)
 cat > "$TMP/adv_explain.asm" <<'EOF'
 f:
 	mov rax, 0
@@ -254,17 +254,17 @@ python3 - "$J_STDLIST" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 paths = [m["path"] for m in d["modules"]]
-assert "std/crypto/sha256.asm" in paths and "std/crypto/sha512.asm" in paths, paths
+assert "std/crypto/sha256.hydro" in paths and "std/crypto/sha512.hydro" in paths, paths
 assert all("sha" in p.lower() for p in paths), paths
 PY
 ok
 
 # Module inspection with std/ auto-resolution from /tmp + // hydro: pairing
-J_SHA="$(cd /tmp && "$KY" api std/crypto/sha256.asm --json)"
+J_SHA="$(cd /tmp && "$KY" api std/crypto/sha256.hydro --json)"
 python3 - "$J_SHA" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
-assert d["file"] == "std/crypto/sha256.asm" and d["version"] == "1, 0, 0", d
+assert d["file"] == "std/crypto/sha256.hydro" and d["version"] == "1, 0, 0", d
 by_name = {(it["kind"], it["name"]): it for it in d["items"]}
 assert ("struct", "Sha256Ctx") in by_name, by_name.keys()
 assert ("contract", "update") in by_name, by_name.keys()

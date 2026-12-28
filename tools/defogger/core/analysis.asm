@@ -1,11 +1,11 @@
 // tools/defogger/core/analysis.asm — Static analysis engine storage & scanners (mmap/mremap backed)
-// Dependencies: std/abi/linux.asm, std/os/linux.asm, std/mem.asm, defogger/core/pe.asm,
+// Dependencies: std/abi/linux.asm, std/os/linux.asm, std/mem.hydro, defogger/core/pe.asm,
 //               defogger/core/offline.asm, defogger/core/decode_hook.asm, defogger/arch/x86/types.asm
 // Regions: bss, rodata, text
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/core/pe.asm" as pe
 import "defogger/core/offline.asm" as offl
 import "defogger/core/decode_hook.asm" as dec

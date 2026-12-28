@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_tls_unified.sh — Dual-Arch (sysv_x64 + aapcs64) Unified TLS 1.3/1.2 Facade
-# (std/net/tls.hydro -> std/net/tls.asm) + Native PKI Self-to-Self + Live OpenSSL Interop
+# (std/net/tls.hydro -> std/net/tls.hydro) + Native PKI Self-to-Self + Live OpenSSL Interop
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$SCRIPT_DIR/test_common.sh"
@@ -46,23 +46,23 @@ wait_listen_port() {
 
 echo "=== 1. Zero-Byte-on-Import Check (sysv_x64 & aapcs64) ==="
 cat > "$TMP/import_only.asm" <<'IMPORT_EOF'
-import "std/net/tls.asm" as tls
+import "std/net/tls.hydro" as tls
 IMPORT_EOF
 
 for tgt in sysv_x64 aapcs64; do
     "$SAPPHIRE" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
     SZ=$(wc -c < "$TMP/imp_${tgt}.bin")
     if [ "$SZ" -ne 0 ]; then
-        echo "FAIL: std/net/tls.asm import-only emitted $SZ bytes on $tgt (expected 0)"
+        echo "FAIL: std/net/tls.hydro import-only emitted $SZ bytes on $tgt (expected 0)"
         exit 1
     fi
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
 
 echo "=== 2. Strict Dual-Target Contract, Pin-Safe, Lint & Format Check ==="
-if ! OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt --failures-only std/net/tls.asm 2>&1); then
+if ! OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt --failures-only std/net/tls.hydro 2>&1); then
     echo "$OUT"
-    echo "FAIL: sapphire check rejected std/net/tls.asm"
+    echo "FAIL: sapphire check rejected std/net/tls.hydro"
     exit 1
 fi
 echo "$OUT"
@@ -81,8 +81,8 @@ echo "=== 3. Dual-Arch Native PKI Self-to-Self Test (TLS 1.3 + ALPN h2 + 20KB / 
 cat > "$TMP/self_test.hydro" <<'HYDRO_EOF'
 module_version 1, 0, 0
 
-import "std/net/tls.asm" as tls
-import "std/crypto/pki.asm" as pki
+import "std/net/tls.hydro" as tls
+import "std/crypto/pki.hydro" as pki
 import "std/os/net.asm" as net
 import "std/os/thread.asm" as thr
 
@@ -206,7 +206,7 @@ function _srv_entry(arg: *u8)
 end
 
 export function run_selftest(st: *TestState): i64
-	// 1. Mint native P-256 Root CA + Leaf cert via std/crypto/pki.asm (ZERO openssl!)
+	// 1. Mint native P-256 Root CA + Leaf cert via std/crypto/pki.hydro (ZERO openssl!)
 	local i: usize = 0
 	while i < 32 do
 		st.ca_priv[i] = ((i + 1) * 7) as u8
@@ -410,28 +410,28 @@ HYDRO_EOF
 cat > "$TMP/self_main.asm" <<MAIN_EOF
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
-import "std/parse/asn1.asm" as asn1
-import "std/parse/pem.asm" as pem
-import "std/enc/codec.asm" as codec
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/crypto/csprng.asm" as csprng
+import "std/parse/asn1.hydro" as asn1
+import "std/parse/pem.hydro" as pem
+import "std/enc/codec.hydro" as codec
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/csprng.hydro" as csprng
 import "std/crypto/random.asm" as rng
-import "std/crypto/pki.asm" as pki
-import "std/net/tls13_record.asm" as rec
-import "std/net/tls13.asm" as tls13
-import "std/net/tls12.asm" as tls12
-import "std/net/ca_bundle.asm" as ca
-import "std/net/tls.asm" as tls
+import "std/crypto/pki.hydro" as pki
+import "std/net/tls13_record.hydro" as rec
+import "std/net/tls13.hydro" as tls13
+import "std/net/tls12.hydro" as tls12
+import "std/net/ca_bundle.hydro" as ca
+import "std/net/tls.hydro" as tls
 import "std/os/fs.asm" as osfs
 import "std/os/net.asm" as net
 import "std/os/poll.asm" as poll
@@ -553,7 +553,7 @@ PORT_12=$(pick_port)
 cat > "$TMP/live_client.hydro" <<LIVE_HYDRO_EOF
 module_version 1, 0, 0
 
-import "std/net/tls.asm" as tls
+import "std/net/tls.hydro" as tls
 
 export struct LiveState
 	conn:       tls.TlsConn
@@ -709,27 +709,27 @@ PYDER_EOF
 cat > "$TMP/live_main.asm" <<LIVE_MAIN_EOF
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
-import "std/parse/asn1.asm" as asn1
-import "std/parse/pem.asm" as pem
-import "std/enc/codec.asm" as codec
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/aes_gcm.asm" as aes
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/rsa_verify.asm" as rsa
-import "std/crypto/x509.asm" as x509
-import "std/crypto/csprng.asm" as csprng
+import "std/parse/asn1.hydro" as asn1
+import "std/parse/pem.hydro" as pem
+import "std/enc/codec.hydro" as codec
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/aes_gcm.hydro" as aes
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/rsa_verify.hydro" as rsa
+import "std/crypto/x509.hydro" as x509
+import "std/crypto/csprng.hydro" as csprng
 import "std/crypto/random.asm" as rng
-import "std/net/tls13_record.asm" as rec
-import "std/net/tls13.asm" as tls13
-import "std/net/tls12.asm" as tls12
-import "std/net/ca_bundle.asm" as ca
-import "std/net/tls.asm" as tls
+import "std/net/tls13_record.hydro" as rec
+import "std/net/tls13.hydro" as tls13
+import "std/net/tls12.hydro" as tls12
+import "std/net/ca_bundle.hydro" as ca
+import "std/net/tls.hydro" as tls
 import "std/os/fs.asm" as osfs
 import "std/os/net.asm" as net
 import "std/os/poll.asm" as poll

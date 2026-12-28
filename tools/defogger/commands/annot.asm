@@ -1,9 +1,9 @@
 // tools/defogger/commands/annot.asm — annotations, output format, and session transcript CLI commands
 // Regions: bss, rodata, text
 
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "defogger/api/types.asm" as kapi
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/cli_parse.asm" as clip

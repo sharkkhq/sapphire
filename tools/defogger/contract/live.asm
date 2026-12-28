@@ -17,7 +17,7 @@ import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/xstate.asm" as xs
 import "defogger/platform/linux/sys.asm" as psys
 import "defogger/platform/linux/io.asm" as io
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_hash_perf.sh — Parity & Throughput Verification for Supercharged Hashing
-# Modules: std/hash/crc32.asm, std/hash/crc32c.asm, std/hash/xxhash.asm (scalar + AVX2 + ASIMD)
+# Modules: std/hash/crc32.hydro, std/hash/crc32c.hydro, std/hash/xxhash.hydro (scalar + AVX2 + ASIMD)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -10,7 +10,7 @@ TMP="$(mktemp -d /tmp/opencode/test_std_hash_perf.XXXXXX 2>/dev/null || mktemp -
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Contract, Pin-Safety, --no-simd, CPU-Feature, Lint & Fmt Verification ==="
-for m in std/hash/crc32.asm std/hash/crc32c.asm; do
+for m in std/hash/crc32.hydro std/hash/crc32c.hydro; do
 	out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt "$m" 2>&1)
 	if [ "$(printf '%s\n' "$out" | grep -c '2 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
 		printf '%s\n' "$out"
@@ -20,10 +20,10 @@ for m in std/hash/crc32.asm std/hash/crc32c.asm; do
 done
 echo "PASS: crc32.asm and crc32c.asm passed --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt (2/2 proven, 0 findings on all 4 ABIs)."
 
-out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/hash/xxhash.asm 2>&1)
+out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/hash/xxhash.hydro 2>&1)
 if [ "$(printf '%s\n' "$out" | grep -c '41 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
 	printf '%s\n' "$out"
-	echo "FAIL: direct check failed on std/hash/xxhash.asm"
+	echo "FAIL: direct check failed on std/hash/xxhash.hydro"
 	exit 1
 fi
 echo "PASS: xxhash.asm passed scalar --no-simd + AVX2/ASIMD + text_dispatch --contracts --std-pin --pin-safe --lint --fmt (41/41 proven, 0 findings, 0 cpu-feature-mismatch on all 4 ABIs)."
@@ -33,10 +33,10 @@ cat > "$TMP/parity.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/arch/cpu.asm" as cpu
-import "std/arch/dispatch.asm" as disp
-import "std/hash/xxhash.asm" as xxhash
-import "std/hash/crc32.asm" as crc32
-import "std/hash/crc32c.asm" as crc32c
+import "std/arch/dispatch.hydro" as disp
+import "std/hash/xxhash.hydro" as xxhash
+import "std/hash/crc32.hydro" as crc32
+import "std/hash/crc32c.hydro" as crc32c
 
 org 0x400000
 emit elf_exe.wx_data(entry=_start, text_end=_text_end, data_end=_data_end, mem_end=_mem_end)
@@ -375,9 +375,9 @@ import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/os/time.asm" as time
 import "std/os/io.asm" as io
-import "std/hash/xxhash.asm" as xxhash
-import "std/hash/crc32.asm" as crc32
-import "std/hash/crc32c.asm" as crc32c
+import "std/hash/xxhash.hydro" as xxhash
+import "std/hash/crc32.hydro" as crc32
+import "std/hash/crc32c.hydro" as crc32c
 
 BUF_SIZE = 1048576
 ITERS    = 128

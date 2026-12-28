@@ -2,8 +2,8 @@ import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf
 import "std/atomic.asm" as atom
 import "std/audio/types.asm" as at
-import "std/audio/stream.asm" as stream
-import "std/audio/whismur_output.asm" as output
+import "std/audio/stream.hydro" as stream
+import "std/audio/whismur_output.hydro" as output
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

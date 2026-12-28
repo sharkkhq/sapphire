@@ -3,9 +3,9 @@
 // Combines:
 //   - std/os/net_darwin.asm    (raw XNU BSD TCP listen/accept/send/recv)
 //   - std/os/kqueue_darwin.asm (XNU kqueue(2)/kevent(2) readiness loop)
-//   - std/net/http.asm         (freestanding HTTP/1.1 request parser & response builder)
+//   - std/net/http.hydro         (freestanding HTTP/1.1 request parser & response builder)
 //   - std/gpu/backend.asm      (unified Apple Silicon Metal compute backend)
-//   - std/image/png.asm + std/compress/deflate.asm (freestanding RFC 2083 PNG encoder)
+//   - std/image/png.hydro + std/compress/deflate.hydro (freestanding RFC 2083 PNG encoder)
 //
 // Usage: m4_http_server [port=18080] [max_requests=0(forever)]
 //   Prints `PORT=<bound_port>\n` immediately after bind+listen (supports port=0 ephemeral).
@@ -17,16 +17,16 @@ org 0x100000000
 
 import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/darwin.asm" as dos
 import "std/os/net_darwin.asm" as net
 import "std/os/kqueue_darwin.asm" as kq
-import "std/net/http.asm" as http
-import "std/compress/deflate.asm" as deflate
+import "std/net/http.hydro" as http
+import "std/compress/deflate.hydro" as deflate
 import "std/image/types.asm" as it
-import "std/image/png.asm" as png
+import "std/image/png.hydro" as png
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/backend.asm" as gbe
 
 IMG_W    = 64

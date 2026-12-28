@@ -11,7 +11,7 @@ trap cleanup EXIT
 echo "=== 1. Zero-Byte-on-Import Check (aapcs64 & sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/crypto/random_linux.asm" as rng
-import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/chacha20_poly1305.hydro" as cc
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -27,7 +27,7 @@ done
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
 import "std/crypto/random_linux.asm" as rng
-import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/chacha20_poly1305.hydro" as cc
 emit rng.text
 emit cc.text
 EOF
@@ -55,7 +55,7 @@ cat > "$TMP/test_chacha20_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/crypto/random_linux.asm" as rng
-import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/chacha20_poly1305.hydro" as cc
 
 
 org 0x400000

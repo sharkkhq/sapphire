@@ -142,12 +142,12 @@ end
 // Read-Only Data Region (auto-emits hash tables)
 // ============================================================================
 
-asm [=[
 region rodata, align=16
+	asm [=[
 	emit_once xxh.rodata
 	emit_once crc32c.rodata
+	]=]
 end
-]=]
 
 // ============================================================================
 // Code Region (auto-emits all internal dependencies)

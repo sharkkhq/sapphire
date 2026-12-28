@@ -11,13 +11,13 @@ TMP="$(mktemp -d /tmp/opencode/test_std_crypto_classical.XXXXXX 2>/dev/null || m
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/classical/substitution.asm
-	std/crypto/classical/polyalphabetic.asm
-	std/crypto/classical/transposition.asm
-	std/crypto/classical/digraph.asm
-	std/crypto/classical/enigma.asm
-	std/crypto/classical/lorenz.asm
-	std/crypto/classical/chaocipher.asm
+	std/crypto/classical/substitution.hydro
+	std/crypto/classical/polyalphabetic.hydro
+	std/crypto/classical/transposition.hydro
+	std/crypto/classical/digraph.hydro
+	std/crypto/classical/enigma.hydro
+	std/crypto/classical/lorenz.hydro
+	std/crypto/classical/chaocipher.hydro
 )
 
 echo "=== 1. Warning Header, 0-Byte Import & Layer 1 Freestanding Purity ==="
@@ -41,13 +41,13 @@ for m in "${MODULES[@]}"; do
 done
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/classical/substitution.asm" as sub
-import "std/crypto/classical/polyalphabetic.asm" as poly
-import "std/crypto/classical/transposition.asm" as trans
-import "std/crypto/classical/digraph.asm" as dig
-import "std/crypto/classical/enigma.asm" as enigma
-import "std/crypto/classical/lorenz.asm" as lorenz
-import "std/crypto/classical/chaocipher.asm" as chao
+import "std/crypto/classical/substitution.hydro" as sub
+import "std/crypto/classical/polyalphabetic.hydro" as poly
+import "std/crypto/classical/transposition.hydro" as trans
+import "std/crypto/classical/digraph.hydro" as dig
+import "std/crypto/classical/enigma.hydro" as enigma
+import "std/crypto/classical/lorenz.hydro" as lorenz
+import "std/crypto/classical/chaocipher.hydro" as chao
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -75,13 +75,13 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 7 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/crypto/classical/substitution.asm" as sub
-import "std/crypto/classical/polyalphabetic.asm" as poly
-import "std/crypto/classical/transposition.asm" as trans
-import "std/crypto/classical/digraph.asm" as dig
-import "std/crypto/classical/enigma.asm" as enigma
-import "std/crypto/classical/lorenz.asm" as lorenz
-import "std/crypto/classical/chaocipher.asm" as chao
+import "std/crypto/classical/substitution.hydro" as sub
+import "std/crypto/classical/polyalphabetic.hydro" as poly
+import "std/crypto/classical/transposition.hydro" as trans
+import "std/crypto/classical/digraph.hydro" as dig
+import "std/crypto/classical/enigma.hydro" as enigma
+import "std/crypto/classical/lorenz.hydro" as lorenz
+import "std/crypto/classical/chaocipher.hydro" as chao
 
 org 0x400000
 
@@ -113,13 +113,13 @@ echo "PASS: $contracts/$contracts contracts PROVEN ($((contracts * 4))/$((contra
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 7 Classical Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/classical/substitution.asm" as sub
-import "std/crypto/classical/polyalphabetic.asm" as poly
-import "std/crypto/classical/transposition.asm" as trans
-import "std/crypto/classical/digraph.asm" as dig
-import "std/crypto/classical/enigma.asm" as enigma
-import "std/crypto/classical/lorenz.asm" as lorenz
-import "std/crypto/classical/chaocipher.asm" as chao
+import "std/crypto/classical/substitution.hydro" as sub
+import "std/crypto/classical/polyalphabetic.hydro" as poly
+import "std/crypto/classical/transposition.hydro" as trans
+import "std/crypto/classical/digraph.hydro" as dig
+import "std/crypto/classical/enigma.hydro" as enigma
+import "std/crypto/classical/lorenz.hydro" as lorenz
+import "std/crypto/classical/chaocipher.hydro" as chao
 
 region text
 export function check_ffi_1(
@@ -214,13 +214,13 @@ echo "=== 5. Dual-Arch Runtime Verification (sysv_x64 native + aapcs64 QEMU) ===
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/crypto/classical/substitution.asm" as sub
-import "std/crypto/classical/polyalphabetic.asm" as poly
-import "std/crypto/classical/transposition.asm" as trans
-import "std/crypto/classical/digraph.asm" as dig
-import "std/crypto/classical/enigma.asm" as enigma
-import "std/crypto/classical/lorenz.asm" as lorenz
-import "std/crypto/classical/chaocipher.asm" as chao
+import "std/crypto/classical/substitution.hydro" as sub
+import "std/crypto/classical/polyalphabetic.hydro" as poly
+import "std/crypto/classical/transposition.hydro" as trans
+import "std/crypto/classical/digraph.hydro" as dig
+import "std/crypto/classical/enigma.hydro" as enigma
+import "std/crypto/classical/lorenz.hydro" as lorenz
+import "std/crypto/classical/chaocipher.hydro" as chao
 
 org 0x400000
 

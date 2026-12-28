@@ -56,9 +56,9 @@ echo "PASS: std/os/sysfont.asm proves 0 violations, 0 unproven, 0 findings acros
 echo "=== 1c. macOS Darwin Payload Build & Root Directory Verification ==="
 cat > "$TMP/darwin_sysfont.asm" <<'EOF'
 import "std/abi/darwin.asm" as dar
-import "std/str.asm" as str
-import "std/cli.asm" as cli
-import "std/unicode.asm" as uni
+import "std/str.hydro" as str
+import "std/cli.hydro" as cli
+import "std/unicode.hydro" as uni
 import "std/os/darwin_fs.asm" as dfs
 import "std/os/sysfont.asm" as sf
 org 0x100000000
@@ -410,9 +410,9 @@ COLL_LEN=${#COLL_PATH}
 cat > "$TMP/test_sysfont.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/str.asm" as str
-import "std/cli.asm" as cli
-import "std/unicode.asm" as uni
+import "std/str.hydro" as str
+import "std/cli.hydro" as cli
+import "std/unicode.hydro" as uni
 import "std/os/linux_fs.asm" as lfs
 import "std/os/linux_proc.asm" as proc
 import "std/os/sysfont.asm" as sf

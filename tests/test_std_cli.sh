@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_cli.sh — Dual-arch verification of std/cli.asm (Issue #133)
+# tests/test_std_cli.sh — Dual-arch verification of std/cli.hydro (Issue #133)
 # Verifies:
 #   1. 0-byte import guarantee & Layer 1 freestanding purity (no imports, no syscalls, pin-safe)
 #   2. Strict direct check (--no-simd --contracts --lint --fmt --pin-safe) across sysv_x64,aapcs64,darwin_a64
@@ -17,7 +17,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only Zero-Byte & Layer 1 Freestanding Checks ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/cli.asm" as cli
+import "std/cli.hydro" as cli
 EOF
 
 for target in sysv_x64 aapcs64 darwin_a64; do
@@ -29,28 +29,28 @@ for target in sysv_x64 aapcs64 darwin_a64; do
 	fi
 done
 
-if grep -qE '^\s*import\b' std/cli.asm; then
-	echo "FAIL: std/cli.asm must have zero imports (Layer 1 freestanding)"
+if grep -qE '^\s*import\b' std/cli.hydro; then
+	echo "FAIL: std/cli.hydro must have zero imports (Layer 1 freestanding)"
 	exit 1
 fi
-if grep -qE '(^|[^a-zA-Z0-9_])(svc|syscall|sys_trap)([^a-zA-Z0-9_]|$)' std/cli.asm; then
-	echo "FAIL: std/cli.asm contains svc/syscall/sys_trap (must be Layer 1 freestanding)"
+if grep -qE '(^|[^a-zA-Z0-9_])(svc|syscall|sys_trap)([^a-zA-Z0-9_]|$)' std/cli.hydro; then
+	echo "FAIL: std/cli.hydro contains svc/syscall/sys_trap (must be Layer 1 freestanding)"
 	exit 1
 fi
-if sed 's://.*::' std/cli.asm | grep -qE '\b(abi\.s5|r15|x28)\b'; then
-	echo "FAIL: std/cli.asm must not touch abi.s5 / r15 / x28 (must be pin-safe)"
+if sed 's://.*::' std/cli.hydro | grep -qE '\b(abi\.s5|r15|x28)\b'; then
+	echo "FAIL: std/cli.hydro must not touch abi.s5 / r15 / x28 (must be pin-safe)"
 	exit 1
 fi
-echo "PASS: std/cli.asm emits 0 bytes on import, has 0 imports/syscalls, and is pin-safe!"
+echo "PASS: std/cli.hydro emits 0 bytes on import, has 0 imports/syscalls, and is pin-safe!"
 
 echo "=== 2. Direct Check (--no-simd --contracts --lint --fmt --pin-safe) ==="
-./sapphire check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt --pin-safe std/cli.asm
+./sapphire check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt --pin-safe std/cli.hydro
 echo "PASS: Direct check passed with 0 findings across sysv_x64, aapcs64, darwin_a64!"
 
 echo "=== 3. Combined Pin-Safe Contract Proof (pin rt @ r15/x28) ==="
 cat > "$TMP/check_cli.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
-import "std/cli.asm" as cli
+import "std/cli.hydro" as cli
 
 org 0x400000
 emit cli.text
@@ -79,7 +79,7 @@ echo "PASS: All 6 contracts PROVEN with 0 violated, 0 unproven, 0 findings (with
 echo "=== 4. Hydro FFI Verification (./hydro check) ==="
 if [ -x ./hydro ]; then
 	cat > "$TMP/check_cli.hydro" <<'EOF'
-import "std/cli.asm" as cli
+import "std/cli.hydro" as cli
 
 region text
 	function test_all(argc: u64, argv: **const u8, envp: **const u8, cmd: *const u8, flg: *const u8, buf: *u8): u64
@@ -110,8 +110,8 @@ echo "=== 5. Dual-Arch Runtime Verification (sysv_x64 native + aapcs64 qemu) ===
 cat > "$TMP/test_cli_runtime.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/cli.asm" as cli
-import "std/str.asm" as str_lib
+import "std/cli.hydro" as cli
+import "std/str.hydro" as str_lib
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
@@ -904,11 +904,11 @@ EOF
 ./sapphire build --target sysv_x64 "$TMP/test_cli_runtime.asm" -o "$TMP/test_cli_x64"
 chmod +x "$TMP/test_cli_x64"
 run_x64 "$TMP/test_cli_x64"
-echo "PASS: sysv_x64 native runtime passed all std/cli.asm checks!"
+echo "PASS: sysv_x64 native runtime passed all std/cli.hydro checks!"
 
 ./sapphire build --target aapcs64 "$TMP/test_cli_runtime.asm" -o "$TMP/test_cli_a64"
 chmod +x "$TMP/test_cli_a64"
 run_a64 "$TMP/test_cli_a64"
-echo "PASS: aapcs64 (qemu-aarch64) runtime passed all std/cli.asm checks!"
+echo "PASS: aapcs64 (qemu-aarch64) runtime passed all std/cli.hydro checks!"
 
-echo "ALL std/cli.asm TESTS PASSED!"
+echo "ALL std/cli.hydro TESTS PASSED!"

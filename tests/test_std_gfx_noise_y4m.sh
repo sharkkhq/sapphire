@@ -16,8 +16,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import Guarantee (sysv_x64 & aapcs64) ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/math/noise.asm" as noise
-import "std/video/y4m.asm" as y4m
+import "std/math/noise.hydro" as noise
+import "std/video/y4m.hydro" as y4m
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
@@ -30,7 +30,7 @@ done
 echo "PASS: 0-byte import verified on sysv_x64 and aapcs64."
 
 echo "=== 2. Layer 1 Freestanding Check ==="
-for f in std/math/noise.asm std/video/y4m.asm; do
+for f in std/math/noise.hydro std/video/y4m.hydro; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f contains syscall/svc/sys_trap (must be Layer 1 freestanding)"
 		exit 1
@@ -43,7 +43,7 @@ done
 echo "PASS: both modules are freestanding with zero OS imports and zero syscalls."
 
 echo "=== 3. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-for f in std/math/noise.asm std/video/y4m.asm; do
+for f in std/math/noise.hydro std/video/y4m.hydro; do
 	OUT="$("$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f")"
 	CLEAN="$(echo "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)"
@@ -59,8 +59,8 @@ echo "=== 4. Dual-Arch Hydro Runtime Vectors (noise + y4m) ==="
 cat > "$TMP/gfx_rt.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/math/noise.asm" as noise
-import "std/video/y4m.asm" as y4m
+import "std/math/noise.hydro" as noise
+import "std/video/y4m.hydro" as y4m
 
 region text
 
@@ -951,8 +951,8 @@ EOF
 cat > "$TMP/gfx_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
-import "std/math/noise.asm" as noise
-import "std/video/y4m.asm" as y4m
+import "std/math/noise.hydro" as noise
+import "std/video/y4m.hydro" as y4m
 import "$TMP/gfx_rt.asm" as rt
 
 org 0x400000

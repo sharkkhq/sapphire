@@ -1,5 +1,5 @@
 // tools/sapphire_sign.asm — Pure-Sapphire Zero-C macOS ARM64 Mach-O Ad-Hoc SHA-256 Signer!
-// Built natively for `darwin_a64` using std/crypto/sha256.asm + std/os/darwin.asm + std/macho64_exe.asm.
+// Built natively for `darwin_a64` using std/crypto/sha256.hydro + std/os/darwin.asm + std/macho64_exe.asm.
 // Emits a deterministic, XNU/AMFI-valid LC_CODE_SIGNATURE (CS_SuperBlob + CS_CodeDirectory v0x20400,
 // flags=CS_ADHOC|CS_LINKER_SIGNED, 4 KiB SHA-256 page hashes) with ZERO dependency on /usr/bin/codesign!
 //
@@ -11,7 +11,7 @@ import "std/abi/macho64.asm" as mo
 import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
 import "std/os/darwin.asm" as dos
-import "std/crypto/sha256.asm" as sha
+import "std/crypto/sha256.hydro" as sha
 
 BUF_CAP          = 32 * 1024 * 1024     // 32 MiB max executable size
 CS_MAGIC_SUPER   = 0xfade0cc0

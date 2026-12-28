@@ -9,8 +9,8 @@ trap 'rm -rf "$TMP"' EXIT
 cat > "$TMP/portable.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/arch/cpu.asm" as cpu
-import "std/mem_simd.asm" as memory
-import "std/unicode.asm" as unicode
+import "std/mem_simd.hydro" as memory
+import "std/unicode.hydro" as unicode
 org host.ORG_BASE
 emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
 emit host.start_main(entry_fn=main)

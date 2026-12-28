@@ -17,7 +17,7 @@ tmp=$(mktemp -d)
 trap 'rm -f "$tmp"/{probe.hydro,probe.asm,host.asm,host}; rmdir "$tmp"' EXIT
 sap=${SAPPHIRE:-./sapphire}
 abis=sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64
-for file in std/bifrost/types.asm std/bifrost/drivers/{textures,amd}.asm std/gpu/amd/pm4_verify.asm; do
+for file in std/bifrost/types.asm std/bifrost/drivers/{textures,amd}.asm std/gpu/amd/pm4_verify.hydro; do
 	"$sap" check --target "$abis" --check-unemitted --std-pin --pin-safe "$file" 2>&1 | sed '/^# target:/d; /^# check summary:/d'
 done
 cat > "$tmp/probe.hydro" <<'HYDRO'
@@ -26,7 +26,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bf
 import "std/bifrost/drivers/amd.asm" as drv
 import "std/os/time.asm" as clock
-import "std/gpu/amd/pm4_verify.asm" as pm4
+import "std/gpu/amd/pm4_verify.hydro" as pm4
 
 region text
 function quad(data: *f32, left: f32, right: f32, reverse: bool)

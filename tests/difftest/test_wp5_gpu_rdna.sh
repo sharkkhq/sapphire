@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Cross-host GPU lowering identity test for WP5 (std/gpu/amd/rdna.asm).
+# Cross-host GPU lowering identity test for WP5 (std/gpu/amd/rdna.hydro).
 # Exercises all RDNA2 (GFX10.3) and RDNA3 (GFX11) lowering entry points, low-level encoders,
 # compute/vertex/fragment workloads, provenance/reg-alloc buffers, and error cases on:
 #   1. Native x86-64 (--abi sysv_x64, portable)
 #   2. Emulated AArch64 (--abi aapcs64, portable)
-#   3. Preserved pre-WP5 reference AArch64 (tests/difftest/ref/std/gpu/amd/rdna.asm)
+#   3. Preserved pre-WP5 reference AArch64 (tests/difftest/ref/std/gpu/amd/rdna.hydro)
 # and requires byte-identical outputs across all three.
 set -euo pipefail
 
@@ -23,8 +23,8 @@ echo "=== WP5 Cross-Host GPU Lowering Identity (amd/rdna: RDNA2 + RDNA3) ==="
 
 # 1. Verify strict contracts PROVEN on both ABIs (selfhost + C17 seed parity)
 cat > "$TMP/wp5_contracts.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/amd/rdna.asm" as rdna
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/amd/rdna.hydro" as rdna
 org 0x400000
 emit rdna.text
 EOF
@@ -46,8 +46,8 @@ done
 
 # 2. Portable wrapper exporting rdna entry points + low-level encoders + shader_ir builders
 cat > "$TMP/wp5_wrap_port.asm" << 'EOF'
-import "std/gpu/shader_ir.asm" as shir
-import "std/gpu/amd/rdna.asm" as rdna
+import "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/amd/rdna.hydro" as rdna
 export k_shir_init_desc
 export k_shir_emit
 export k_shir_mov_imm

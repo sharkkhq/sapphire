@@ -2,8 +2,8 @@
 // ZERO raw /dev/dxg ioctls, ZERO raw PM4 packets, ZERO manual slab offset math in application code!
 // 100% built on the backend-agnostic zero-cost std/gpu/ library:
 //   - std/gpu/types.asm              (Layer 0 portable GPU types & descriptors)
-//   - std/gpu/mem.asm                (Layer 1 GpuArena + coalescing GpuPool + GpuBuffer helpers)
-//   - std/gpu/adreno/cmd.asm         (Layer 1 OS-independent Adreno A7xx command encoder)
+//   - std/gpu/mem.hydro                (Layer 1 GpuArena + coalescing GpuPool + GpuBuffer helpers)
+//   - std/gpu/adreno/cmd.hydro         (Layer 1 OS-independent Adreno A7xx command encoder)
 //   - std/gpu/backend/adreno_dxg.asm (Layer 2 zero-cost /dev/dxg backend)
 //
 // Proves on live Qualcomm Adreno X1-85 silicon in ONE single IB1 command submission (196,608 threads):
@@ -22,15 +22,15 @@
 
 import "std/abi/linux.asm" as sys
 import "std/abi/elf64.asm" as elf
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
 import "std/os/linux.asm" as linux
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
-import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as adcs
-import "std/gpu/adreno/cmd.asm" as acmd
+import "std/gpu/mem.hydro" as gmem
+import "std/gpu/adreno/pm4.hydro" as pm4
+import "std/gpu/adreno/compute.hydro" as adcs
+import "std/gpu/adreno/cmd.hydro" as acmd
 import "std/gpu/dxg/rt.asm" as dxgrt
 import "std/gpu/backend/adreno_dxg.asm" as gpu
 

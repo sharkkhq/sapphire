@@ -8,14 +8,14 @@ TMP="$(mktemp -d /tmp/opencode/test_std_http2.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Dual-arch contract/lint/fmt/pin-safe & 0-byte import check (std/net/hpack & std/net/http2) ==="
-for m in std/net/hpack.asm std/net/http2.asm; do
+for m in std/net/hpack.hydro std/net/http2.hydro; do
 	"$SAPPHIRE" check --target sysv_x64,aapcs64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$m" >/dev/null
 done
 
 cat > "$TMP/zero.asm" <<'EOF'
-import "std/net/hpack.asm" as hpack
-import "std/net/http2.asm" as http2
+import "std/net/hpack.hydro" as hpack
+import "std/net/http2.hydro" as http2
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/zero.asm" -o "$TMP/zero_$tgt.bin"
@@ -30,8 +30,8 @@ echo "=== 2. Dual-arch runtime test: RFC 7541 HPACK + RFC 9113 HTTP/2 client/ser
 cat > "$TMP/test_logic.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/net/hpack.asm" as hpack
-import "std/net/http2.asm" as http2
+import "std/net/hpack.hydro" as hpack
+import "std/net/http2.hydro" as http2
 
 region text
 	function _eq(a: *const u8, b: *const u8, n: usize): bool
@@ -802,8 +802,8 @@ EOF
 "$HYDRO" compile --reproducible "$TMP/test_logic.hydro" -o "$TMP/test_logic.asm"
 cat > "$TMP/test_exe.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/net/hpack.asm" as hpack
-import "std/net/http2.asm" as http2
+import "std/net/hpack.hydro" as hpack
+import "std/net/http2.hydro" as http2
 import "$TMP/test_logic.asm" as logic
 
 org host.ORG_BASE

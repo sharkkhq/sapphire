@@ -127,7 +127,7 @@ import "std/os/watch.asm" as watch
 import "std/os/poll.asm" as poll
 import "std/os/proc.asm" as proc
 import "std/os/vm.asm" as vm
-import "std/str.asm" as str_lib
+import "std/str.hydro" as str_lib
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)

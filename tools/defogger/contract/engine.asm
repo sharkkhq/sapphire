@@ -1,7 +1,7 @@
 // tools/defogger/contract/engine.asm — Layer 1: Pure-Logic Runtime Contract Validation Engine
 // Zero OS calls, caller-owned state. Consumes DFGR v1 and native x86 decoder.
 // Dependencies: contract/types.asm, provenance/sidecar.asm, arch/x86/{types,decode}.asm,
-//               target/linux/abi/ptrace_x64.asm, api/types.asm, std/mem.asm
+//               target/linux/abi/ptrace_x64.asm, api/types.asm, std/mem.hydro
 // Regions: text, rodata
 
 import "defogger/contract/types.asm" as ct
@@ -13,7 +13,7 @@ import "defogger/arch/a64/tables.asm" as a64tbl
 import "defogger/arch/a64/decode.asm" as a64dec
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/api/types.asm" as kapi
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 
 if_arch x86
     bits 64

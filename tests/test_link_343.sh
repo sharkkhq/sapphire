@@ -18,14 +18,14 @@ count_hex() { printf '%s' "$1" | grep -o "$2" | wc -l; }
 echo "=== 1. Emit crc.text before linking crc.hash ==="
 D1="$TMP/crc"; mkdir -p "$D1"
 cat > "$D1/manual.asm" <<'ASM'
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 emit crc.text
 link crc.hash as image
 emit image.text
 emit image.rodata
 ASM
 cat > "$D1/planned.asm" <<'ASM'
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 link crc.hash as image
 emit image.text
 emit image.rodata
@@ -58,7 +58,7 @@ pass "crc.text placed manually is traversed to crc.rodata on both ABIs, with and
 echo "=== 2. Larger spk reproducer on both ABIs, with and without pruning ==="
 D2="$TMP/spk"; mkdir -p "$D2"
 cat > "$D2/main.asm" <<'ASM'
-import "std/storage/spk.asm" as spk
+import "std/storage/spk.hydro" as spk
 emit spk.text
 link spk.spk_validate as image
 emit image.text
@@ -273,7 +273,7 @@ app_fn:
 end
 ASM
 cat > "$D6/main.asm" <<'ASM'
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 import "unrelated.asm" as un
 import "app.asm" as app
 emit un.text
@@ -288,7 +288,7 @@ if grep -q "region crc\." "$D6/rep.txt"; then fail "zero-byte import leaked into
 grep -Fq "path=root app_fn -> app.text" "$D6/rep.txt" || fail "unexpected inclusion path in unrelated-layout test"
 # crc32c imported with zero bytes must not emit anything.
 cat > "$D6/zero.asm" <<'ASM'
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 ASM
 (cd "$D6" && "$SAPPHIRE" build --target sysv_x64 zero.asm -o zero.bin)
 [ "$(wc -c < "$D6/zero.bin")" -eq 0 ] || fail "zero-byte import no longer emits zero bytes"

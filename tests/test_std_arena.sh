@@ -9,16 +9,16 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_arena.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 # 1. 0-byte import check across all 6 ABIs
-sapphire_zero_import "$SAP" std/alloc/arena.asm "$TMP"
+sapphire_zero_import "$SAP" std/alloc/arena.hydro "$TMP"
 
 # 2. 6-ABI contract & lint proof
-sapphire_six_abi_check "$SAP" std/alloc/arena.asm --lint
+sapphire_six_abi_check "$SAP" std/alloc/arena.hydro --lint
 
 # 3. Runtime verification (sysv_x64 native + aapcs64 via qemu-aarch64 if available)
 cat > "$TMP/main.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/types.asm" as types
-import "std/alloc/arena.asm" as arena
+import "std/alloc/arena.hydro" as arena
 
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE
@@ -597,7 +597,7 @@ PY
 done
 
 # 5. Direct .hydro runtime verification (sysv_x64 + aapcs64 via QEMU if available)
-sed 's|import "std/alloc/arena.asm" as arena|import "std/alloc/arena.hydro" as arena|' "$TMP/main.asm" > "$TMP/main_direct.asm"
+sed 's|import "std/alloc/arena.hydro" as arena|import "std/alloc/arena.hydro" as arena|' "$TMP/main.asm" > "$TMP/main_direct.asm"
 "$SAP" build --target sysv_x64 --prune --opt safe --no-cache "$TMP/main_direct.asm" -o "$TMP/sysv_x64_direct"
 chmod +x "$TMP/sysv_x64_direct"
 run_x64 "$TMP/sysv_x64_direct"

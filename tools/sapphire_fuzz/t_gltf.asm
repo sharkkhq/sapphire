@@ -1,5 +1,5 @@
 // tools/sapphire_fuzz/t_gltf.asm
-// Fuzz target "gltf" — tests std/scene/gltf.asm:
+// Fuzz target "gltf" — tests std/scene/gltf.hydro:
 //   1. Ground-truth valid GLB 2.0 scene (interleaved vertex buffer, u8n color, u16 indices,
 //      2-node parent/child hierarchy, PBR material) -> verifies parse_glb, exact world matrix
 //      translation sum, exact extracted vertex/index counts, and finite baked AdrenoVertex RGBA.
@@ -8,8 +8,8 @@
 //   3. Mutated GLB right-aligned against PROT_NONE guard page -> verifies zero OOB faults, zero ABI
 //      clobbers, and struct count caps if accepted.
 
-import "std/mem.asm" as mem
-import "std/scene/gltf.asm" as gltf
+import "std/mem.hydro" as mem
+import "std/scene/gltf.hydro" as gltf
 import "core.asm" as fc
 
 if_arch x86

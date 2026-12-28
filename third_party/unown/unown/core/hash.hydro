@@ -3,17 +3,17 @@
 
 module_version 0, 1, 0
 
-import "unown/abi/types.asm" as abi
-import "std/alloc/seg.asm" as seg
-import "std/ds/hashmap.asm" as hm
-import "std/hash/fnv.asm" as fnv
-import "std/mem.asm" as smem
-import "std/fmt.asm" as sfmt
+import "third_party/unown/unown/abi/types.asm" as abi
+import "std/alloc/seg.hydro" as seg
+import "std/ds/hashmap.hydro" as hm
+import "std/hash/fnv.hydro" as fnv
+import "std/mem.hydro" as smem
+import "std/fmt.hydro" as sfmt
 
 region text
 
 // ============================================================================
-// 64-bit Hashing Primitives (reusing std/ds/hashmap.asm & std/hash/fnv.asm)
+// 64-bit Hashing Primitives (reusing std/ds/hashmap.hydro & std/hash/fnv.hydro)
 // ============================================================================
 
 export function mix_u64(x_in: u64): u64

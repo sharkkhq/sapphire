@@ -14,9 +14,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Freestanding Checks ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/scene/ply.asm" as ply
-import "std/scene/vox.asm" as vox
-import "std/scene/spz.asm" as spz
+import "std/scene/ply.hydro" as ply
+import "std/scene/vox.hydro" as vox
+import "std/scene/spz.hydro" as spz
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
@@ -26,7 +26,7 @@ for tgt in sysv_x64 aapcs64; do
 		exit 1
 	fi
 done
-for f in std/scene/ply.asm std/scene/vox.asm std/scene/spz.asm; do
+for f in std/scene/ply.hydro std/scene/vox.hydro std/scene/spz.hydro; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f contains syscall (must be Layer 1 freestanding)"
 		exit 1
@@ -35,15 +35,15 @@ done
 echo "PASS: 0-byte import & Layer 1 freestanding verified."
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-for f in std/scene/ply.asm std/scene/vox.asm std/scene/spz.asm; do
+for f in std/scene/ply.hydro std/scene/vox.hydro std/scene/spz.hydro; do
 	"$KY" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt "$f"
 done
 
 echo "=== 3. Dual-Arch Round-Trip & Adversarial Tests (PLY/VOX/SPZ) ==="
 cat > "$TMP/test_pvs.hydro" <<'EOF'
-import "std/scene/ply.asm" as ply
-import "std/scene/vox.asm" as vox
-import "std/scene/spz.asm" as spz
+import "std/scene/ply.hydro" as ply
+import "std/scene/vox.hydro" as vox
+import "std/scene/spz.hydro" as spz
 
 region text
 
@@ -364,9 +364,9 @@ EOF
 
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/scene/ply.asm" as ply
-import "std/scene/vox.asm" as vox
-import "std/scene/spz.asm" as spz
+import "std/scene/ply.hydro" as ply
+import "std/scene/vox.hydro" as vox
+import "std/scene/spz.hydro" as spz
 import "$TMP/test_pvs.asm" as tv
 
 pin rt @ sysv_x64:r15, aapcs64:x28

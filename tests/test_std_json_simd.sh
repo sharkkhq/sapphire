@@ -5,30 +5,30 @@ source "$(dirname "$0")/test_common.sh"
 TMP=$(mktemp -d /tmp/opencode/test_std_json_simd.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. std/json.asm: 0-Byte Import & 6-ABI Pin-Safe/Lint/Fmt/Contracts ==="
+echo "=== 1. std/json.hydro: 0-Byte Import & 6-ABI Pin-Safe/Lint/Fmt/Contracts ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/json.asm" as json
+import "std/json.hydro" as json
 EOF
 for tgt in sysv_x64 aapcs64; do
 	./sapphire build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
 	sz=$(wc -c < "$TMP/imp_${tgt}.bin")
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: importing std/json.asm emitted $sz bytes on $tgt"; exit 1
+		echo "FAIL: importing std/json.hydro emitted $sz bytes on $tgt"; exit 1
 	fi
 done
 
 ./sapphire check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 \
-	--pin-safe --lint --fmt --contracts --check-unemitted --failures-only std/json.asm
+	--pin-safe --lint --fmt --contracts --check-unemitted --failures-only std/json.hydro
 echo "PASS: 0-byte import and 6-ABI contracts/lint/fmt clean!"
 
 echo "=== 2. Dual-Arch SIMD JSON Runtime Parity, Edge Cases, Guard-Page & Benchmark ==="
 cat > "$TMP/test_json_simd.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/arch/cpu.asm" as cpu
-import "std/scan.asm" as scan
-import "std/mem.asm" as mem
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/scan.hydro" as scan
+import "std/mem.hydro" as mem
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 import "std/os/io.asm" as osio
 import "std/os/vm.asm" as osvm
 import "std/abi/linux.asm" as lnx

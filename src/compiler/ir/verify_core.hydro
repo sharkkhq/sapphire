@@ -2,7 +2,7 @@
 module_version 1, 0, 0
 
 import "src/compiler/ir/builder.hydro" as ir
-import "std/ir/semir.asm" as semir
+import "std/ir/semir.hydro" as semir
 
 region text, align=16
 

@@ -9,12 +9,11 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_glyf3_svg.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 export PYTHONDONTWRITEBYTECODE=1
 
-sapphire_zero_import "$SAP" std/font/glyf3_svg.asm "$TMP" || exit 1
+sapphire_zero_import "$SAP" std/font/glyf3_svg.hydro "$TMP" || exit 1
 echo "PASS: 0-byte import across $SIX_ABI_LIST"
-sapphire_six_abi_check "$SAP" std/font/glyf3_svg.asm --lint || exit 1
-sapphire_hydro_parity "$HYDRO" "$SAP" std/font/glyf3_svg.hydro std/font/glyf3_svg.asm "$TMP" || exit 1
-python3 tools/sync_hydro_std.py --check
-echo "PASS: Hydro source and compiled .asm are fresh and reproducible"
+sapphire_six_abi_check "$SAP" std/font/glyf3_svg.hydro --lint || exit 1
+sapphire_hydro_parity "$HYDRO" "$SAP" std/font/glyf3_svg.hydro std/font/glyf3_svg.hydro "$TMP" || exit 1
+echo "PASS: Hydro assembly export is reproducible"
 
 python3 -m tools.glyf build examples/glyf/signal.glyft -o "$TMP/signal.glyf"
 python3 -m tools.glyf build std/font/fonts.glyf -o "$TMP/five.glyf"
@@ -151,8 +150,8 @@ PY
 python3 -m tools.glyf build "$TMP/deep.glyft" -o "$TMP/deep.glyf"
 
 cat > "$TMP/test.hydro" <<'EOF'
-import "std/font/glyf3.asm" as font
-import "std/font/glyf3_svg.asm" as svg
+import "std/font/glyf3.hydro" as font
+import "std/font/glyf3_svg.hydro" as svg
 
 region text
 	function str_len(s: *const u8): usize
@@ -310,14 +309,14 @@ EOF
 
 cat > "$TMP/main.asm" <<'EOF'
 import "std/host_exe.asm" as host
-import "std/font/glyf3.asm" as font
-import "std/font/glyf3_svg.asm" as svg
-import "std/ds/writer.asm" as writer
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
-import "std/fmt.asm" as fmt
-import "std/hash/crc32c.asm" as crc
-import "std/enc/codec.asm" as codec
+import "std/font/glyf3.hydro" as font
+import "std/font/glyf3_svg.hydro" as svg
+import "std/ds/writer.hydro" as writer
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
+import "std/fmt.hydro" as fmt
+import "std/hash/crc32c.hydro" as crc
+import "std/enc/codec.hydro" as codec
 import "./test.asm" as test
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE

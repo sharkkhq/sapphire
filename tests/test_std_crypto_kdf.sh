@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_std_crypto_kdf.sh — Dual-Arch Verification Suite for Modern Crypto KDF/OTP/SSS
-# Modules: std/crypto/sha2_ext.asm, std/crypto/pbkdf2.asm, std/crypto/scrypt.asm,
-#          std/crypto/otp.asm, std/crypto/sss.asm
+# Modules: std/crypto/sha2_ext.hydro, std/crypto/pbkdf2.hydro, std/crypto/scrypt.hydro,
+#          std/crypto/otp.hydro, std/crypto/sss.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -12,20 +12,20 @@ TMP="$(mktemp -d /tmp/opencode/test_std_crypto_kdf.XXXXXX 2>/dev/null || mktemp 
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/sha2_ext.asm
-	std/crypto/pbkdf2.asm
-	std/crypto/scrypt.asm
-	std/crypto/otp.asm
-	std/crypto/sss.asm
+	std/crypto/sha2_ext.hydro
+	std/crypto/pbkdf2.hydro
+	std/crypto/scrypt.hydro
+	std/crypto/otp.hydro
+	std/crypto/sss.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/sha2_ext.asm" as sha2_ext
-import "std/crypto/pbkdf2.asm" as pbkdf2
-import "std/crypto/scrypt.asm" as scrypt
-import "std/crypto/otp.asm" as otp
-import "std/crypto/sss.asm" as sss
+import "std/crypto/sha2_ext.hydro" as sha2_ext
+import "std/crypto/pbkdf2.hydro" as pbkdf2
+import "std/crypto/scrypt.hydro" as scrypt
+import "std/crypto/otp.hydro" as otp
+import "std/crypto/sss.hydro" as sss
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -51,22 +51,22 @@ echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64/win64_x64; 100% Layer 1
 
 echo "=== 2. Direct Per-Module Pin-Safe Contract Proofs (4 ABIs) ==="
 # Standalone sss.asm (zero imports) checked directly with --no-simd --check-unemitted
-out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/sss.asm 2>&1)
+out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt std/crypto/sss.hydro 2>&1)
 if [ "$(printf '%s\n' "$out" | grep -c '4 proven, 0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
 	printf '%s\n' "$out"
-	echo "FAIL: direct check failed on std/crypto/sss.asm"
+	echo "FAIL: direct check failed on std/crypto/sss.hydro"
 	exit 1
 fi
 
 # Combined harness emitting ALL 5 modules + scalar sha256.text/sha512.{rodata,text} under --no-simd --std-pin --pin-safe --lint --fmt
 cat > "$TMP/check_all.asm" <<'EOF'
-import "std/crypto/sha256.asm" as sha256
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/sha2_ext.asm" as sha2_ext
-import "std/crypto/pbkdf2.asm" as pbkdf2
-import "std/crypto/scrypt.asm" as scrypt
-import "std/crypto/otp.asm" as otp
-import "std/crypto/sss.asm" as sss
+import "std/crypto/sha256.hydro" as sha256
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/sha2_ext.hydro" as sha2_ext
+import "std/crypto/pbkdf2.hydro" as pbkdf2
+import "std/crypto/scrypt.hydro" as scrypt
+import "std/crypto/otp.hydro" as otp
+import "std/crypto/sss.hydro" as sss
 
 org 0x400000
 
@@ -96,13 +96,13 @@ echo "PASS: 53/53 contracts PROVEN (212/212 across 4 targets) with --no-simd --s
 if [ -x "$HYDRO" ]; then
 	echo "=== 3. Hydro FFI Check Importing All 5 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/sha256.asm" as sha256
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/sha2_ext.asm" as sha2_ext
-import "std/crypto/pbkdf2.asm" as pbkdf2
-import "std/crypto/scrypt.asm" as scrypt
-import "std/crypto/otp.asm" as otp
-import "std/crypto/sss.asm" as sss
+import "std/crypto/sha256.hydro" as sha256
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/sha2_ext.hydro" as sha2_ext
+import "std/crypto/pbkdf2.hydro" as pbkdf2
+import "std/crypto/scrypt.hydro" as scrypt
+import "std/crypto/otp.hydro" as otp
+import "std/crypto/sss.hydro" as sss
 
 region text
 export function check_ffi_a(
@@ -223,13 +223,13 @@ echo "=== 5. Dual-Arch Runtime Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/crypto/sha256.asm" as sha256
-import "std/crypto/sha512.asm" as sha512
-import "std/crypto/sha2_ext.asm" as sha2_ext
-import "std/crypto/pbkdf2.asm" as pbkdf2
-import "std/crypto/scrypt.asm" as scrypt
-import "std/crypto/otp.asm" as otp
-import "std/crypto/sss.asm" as sss
+import "std/crypto/sha256.hydro" as sha256
+import "std/crypto/sha512.hydro" as sha512
+import "std/crypto/sha2_ext.hydro" as sha2_ext
+import "std/crypto/pbkdf2.hydro" as pbkdf2
+import "std/crypto/scrypt.hydro" as scrypt
+import "std/crypto/otp.hydro" as otp
+import "std/crypto/sss.hydro" as sss
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

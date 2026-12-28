@@ -15,12 +15,12 @@ trap 'rm -rf "$TMP"' EXIT
 cd "$ROOT"
 
 cat > "$TMP/abi_blob.asm" <<'EOF'
-import "std/scan.asm" as scan
-import "std/fmt.asm" as fmt
-import "std/fmt_float.asm" as ff
-import "std/parse.asm" as prs
-import "std/toml.asm" as toml
-import "std/toml_writer.asm" as tw
+import "std/scan.hydro" as scan
+import "std/fmt.hydro" as fmt
+import "std/fmt_float.hydro" as ff
+import "std/parse.hydro" as prs
+import "std/toml.hydro" as toml
+import "std/toml_writer.hydro" as tw
 
 org 0
 qword ff.write_f64_fixed

@@ -10,7 +10,7 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Boundary Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/csprng.asm" as csprng
+import "std/crypto/csprng.hydro" as csprng
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -23,22 +23,22 @@ for tgt in aapcs64 sysv_x64; do
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
 
-# Verify Layer 1 freestanding boundary: 0 OS imports and 0 svc/syscall instructions in std/crypto/csprng.asm
-if grep -E '^[[:space:]]*import[[:space:]]' std/crypto/csprng.asm | grep -qiE 'os/|abi/|linux|win32|darwin|macos'; then
-    echo "FAIL: OS/ABI import found in std/crypto/csprng.asm"
+# Verify Layer 1 freestanding boundary: 0 OS imports and 0 svc/syscall instructions in std/crypto/csprng.hydro
+if grep -E '^[[:space:]]*import[[:space:]]' std/crypto/csprng.hydro | grep -qiE 'os/|abi/|linux|win32|darwin|macos'; then
+    echo "FAIL: OS/ABI import found in std/crypto/csprng.hydro"
     exit 1
 fi
-if sed 's://.*::' std/crypto/csprng.asm | grep -qwE 'svc|syscall'; then
-    echo "FAIL: svc/syscall instruction found in std/crypto/csprng.asm"
+if sed 's://.*::' std/crypto/csprng.hydro | grep -qwE 'svc|syscall'; then
+    echo "FAIL: svc/syscall instruction found in std/crypto/csprng.hydro"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding boundary clean (0 OS imports, 0 svc/syscall instructions)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/csprng.asm" as csprng
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/csprng.hydro" as csprng
 emit cc.text
 emit sha.text
 emit csprng.text
@@ -66,9 +66,9 @@ echo "=== 3. Freestanding W^X ELF64 Runtime Verification (KAT + Key Erasure + St
 cat > "$TMP/test_csprng_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/sha256.asm" as sha
-import "std/crypto/csprng.asm" as csprng
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/sha256.hydro" as sha
+import "std/crypto/csprng.hydro" as csprng
 
 
 org 0x400000

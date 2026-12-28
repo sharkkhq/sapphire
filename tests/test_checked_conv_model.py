@@ -90,7 +90,7 @@ for name in ("f32_to_i64_checked", "f32_to_u64_checked", "f64_to_i64_checked", "
 
 header = r'''import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/math/ops.asm" as m
+import "std/math/ops.hydro" as m
 org 0x400000
 ehdr:
  emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end-ehdr, rw_off=rw_start-ehdr, rw_vaddr=rw_start, rw_filesz=file_end-rw_start, rw_memsz=mem_end-rw_start)

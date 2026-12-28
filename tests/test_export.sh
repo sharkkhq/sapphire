@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Comprehensive 6-platform test suite for `sapphire export`:
-#   1. Selective region export (std/storage/spk.asm:decode) across all 6 ABIs,
+#   1. Selective region export (std/storage/spk.hydro:decode) across all 6 ABIs,
 #      auto-generated C99 header + Windows .def, 0 ghost sections, no encode leak.
 #   2. Real static/dynamic linking on all 6 platforms (.a/.so/.dylib/.dll).
 #   3. Live C99 caller using auto-generated headers, statically (.a) and
@@ -150,7 +150,7 @@ if __name__ == "__main__":
         die(f"unknown checker command: {cmd}")
 PY
 
-echo "=== 1. 6-ABI Selective Region Export (std/storage/spk.asm:decode) ==="
+echo "=== 1. 6-ABI Selective Region Export (std/storage/spk.hydro:decode) ==="
 for tgt in "${ALL6[@]}"; do
 	case "$tgt" in
 		win64_*)
@@ -178,7 +178,7 @@ for tgt in "${ALL6[@]}"; do
 	"$SAPPHIRE" export --target "$tgt" --freestanding \
 		--header "$hdr" --def "$def" --emit-asm "$wrap" \
 		"${dllexport[@]}" \
-		std/storage/spk.asm:decode -o "$out"
+		std/storage/spk.hydro:decode -o "$out"
 
 	test -s "$out" || fail "$tgt: export produced empty object"
 	test -s "$hdr" || fail "$tgt: --header produced empty file"
@@ -407,10 +407,10 @@ for tgt in sysv_x64 aapcs64; do
 
 	"$SAPPHIRE" export --target "$tgt" --freestanding --prefix sha256_ \
 		--header "$d/sha256.h" \
-		std/crypto/sha256.asm::hash -o "$d/sha256.o"
+		std/crypto/sha256.hydro::hash -o "$d/sha256.o"
 	"$SAPPHIRE" export --target "$tgt" --freestanding --prefix crc32c_ \
 		--header "$d/crc32c.h" \
-		std/hash/crc32c.asm::hash -o "$d/crc32c.o"
+		std/hash/crc32c.hydro::hash -o "$d/crc32c.o"
 
 	"$AR" rcs "$d/libhashes.a" "$d/sha256.o" "$d/crc32c.o"
 	"$SHARED_LD" -shared "$d/sha256.o" "$d/crc32c.o" -o "$d/libhashes.so"
@@ -527,19 +527,19 @@ done
 # ---- 4c. Strict C-ABI gate rejects 2-register abi.ret1; --allow-non-c-abi overrides ----
 cabi_err="$TMP/corphish_cabi_reject.err"
 if "$SAPPHIRE" export --target sysv_x64 \
-	std/compress/corphish.asm::compress \
+	std/compress/corphish.hydro::compress \
 	-o "$TMP/corphish_reject.o" >"$cabi_err" 2>&1; then
-	fail "strict C-ABI gate accepted std/compress/corphish.asm::compress (abi.ret1 return)"
+	fail "strict C-ABI gate accepted std/compress/corphish.hydro::compress (abi.ret1 return)"
 fi
 pass "strict C-ABI gate rejects non-C-ABI 2-register return by default"
 
 "$SAPPHIRE" export --target sysv_x64 --allow-non-c-abi \
-	std/compress/corphish.asm::compress -o "$TMP/corphish_ok.o"
+	std/compress/corphish.hydro::compress -o "$TMP/corphish_ok.o"
 test -s "$TMP/corphish_ok.o" || fail "--allow-non-c-abi produced empty object"
 llvm-readobj --symbols "$TMP/corphish_ok.o" > "$TMP/corphish_ok.syms"
 grep -q 'Name: compress' "$TMP/corphish_ok.syms" \
 	|| fail "--allow-non-c-abi object missing compress symbol"
-pass "--allow-non-c-abi exports std/compress/corphish.asm::compress successfully"
+pass "--allow-non-c-abi exports std/compress/corphish.hydro::compress successfully"
 
 # ---- 4d. win64_x64 & win64_a64 >= 4096-byte automatic frame stack probing via sapphire export ----
 cat > "$TMP/big_frame_mod.asm" <<'EOF'
@@ -584,7 +584,7 @@ fi
 pass "win64_a64 big_frame export contains >=4096-byte stack probe (ldr xzr, [sp])"
 
 # ---- 4e. Empty / malformed symbol spec rejected ----
-for bad_spec in "std/crypto/sha256.asm::" "std/crypto/sha256.asm::hash," "std/crypto/sha256.asm::,hash" "std/crypto/sha256.asm::hash,,init"; do
+for bad_spec in "std/crypto/sha256.hydro::" "std/crypto/sha256.hydro::hash," "std/crypto/sha256.hydro::,hash" "std/crypto/sha256.hydro::hash,,init"; do
 	if "$SAPPHIRE" export --target sysv_x64 "$bad_spec" -o "$TMP/bad_spec.o" >"$TMP/bad_spec.err" 2>&1; then
 		fail "malformed symbol spec was unexpectedly accepted: $bad_spec"
 	fi
@@ -593,7 +593,7 @@ pass "empty/malformed symbol specs (::, ::hash,, ::,hash, ::hash,,init) rejected
 
 # ---- 4f. Duplicate c_name across specs rejected pre-flight ----
 if "$SAPPHIRE" export --target sysv_x64 \
-	std/crypto/sha256.asm::hash std/hash/crc32c.asm::hash \
+	std/crypto/sha256.hydro::hash std/hash/crc32c.hydro::hash \
 	-o "$TMP/dup_cname.o" >"$TMP/dup_cname.err" 2>&1; then
 	fail "duplicate c_name across specs was unexpectedly accepted"
 fi
@@ -603,7 +603,7 @@ pass "duplicate c_name across specs rejected pre-flight"
 
 # ---- 4g. --target aarch64 produces AArch64 ELF object (not x86-64) ----
 a64_arch_obj="$TMP/sha256_arch_aarch64.o"
-"$SAPPHIRE" export --target aarch64 --freestanding std/crypto/sha256.asm::hash -o "$a64_arch_obj"
+"$SAPPHIRE" export --target aarch64 --freestanding std/crypto/sha256.hydro::hash -o "$a64_arch_obj"
 test -s "$a64_arch_obj" || fail "--target aarch64 produced empty object"
 readelf -h "$a64_arch_obj" | grep -Eq 'Machine:[[:space:]]+AArch64' \
 	|| fail "--target aarch64 did not produce an AArch64 ELF object"
@@ -611,7 +611,7 @@ pass "--target aarch64 produces AArch64 ELF object (not host x86-64)"
 
 # ---- 4h. Multi-target --target sysv_x64,aapcs64 rejected cleanly ----
 if "$SAPPHIRE" export --target sysv_x64,aapcs64 --freestanding \
-	std/crypto/sha256.asm::hash -o "$TMP/multi_tgt.o" >"$TMP/multi_tgt.err" 2>&1; then
+	std/crypto/sha256.hydro::hash -o "$TMP/multi_tgt.o" >"$TMP/multi_tgt.err" 2>&1; then
 	fail "multi-target --target sysv_x64,aapcs64 was unexpectedly accepted"
 fi
 grep -qi 'error:' "$TMP/multi_tgt.err" \

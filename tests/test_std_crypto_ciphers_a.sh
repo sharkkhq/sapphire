@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_std_crypto_ciphers_a.sh — Dual-Arch Verification Suite
-# Modules: std/crypto/xchacha20.asm, std/crypto/salsa20.asm,
-#          std/crypto/twofish.asm, std/crypto/serpent.asm
+# Modules: std/crypto/xchacha20.hydro, std/crypto/salsa20.hydro,
+#          std/crypto/twofish.hydro, std/crypto/serpent.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -12,18 +12,18 @@ TMP="$(mktemp -d /tmp/opencode/test_std_crypto_ciphers_a.XXXXXX 2>/dev/null || m
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/xchacha20.asm
-	std/crypto/salsa20.asm
-	std/crypto/twofish.asm
-	std/crypto/serpent.asm
+	std/crypto/xchacha20.hydro
+	std/crypto/salsa20.hydro
+	std/crypto/twofish.hydro
+	std/crypto/serpent.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/xchacha20.asm" as xchacha20
-import "std/crypto/salsa20.asm" as salsa20
-import "std/crypto/twofish.asm" as twofish
-import "std/crypto/serpent.asm" as serpent
+import "std/crypto/xchacha20.hydro" as xchacha20
+import "std/crypto/salsa20.hydro" as salsa20
+import "std/crypto/twofish.hydro" as twofish
+import "std/crypto/serpent.hydro" as serpent
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -62,12 +62,12 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 4 Modules (+ chacha20_
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/crypto/ct.asm" as ct
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/xchacha20.asm" as xchacha20
-import "std/crypto/salsa20.asm" as salsa20
-import "std/crypto/twofish.asm" as twofish
-import "std/crypto/serpent.asm" as serpent
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/xchacha20.hydro" as xchacha20
+import "std/crypto/salsa20.hydro" as salsa20
+import "std/crypto/twofish.hydro" as twofish
+import "std/crypto/serpent.hydro" as serpent
 
 org 0x400000
 
@@ -92,10 +92,10 @@ echo "PASS: 42/42 contracts PROVEN (168/168 across 4 targets) with 0 violated, 0
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 4 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/xchacha20.asm" as xchacha20
-import "std/crypto/salsa20.asm" as salsa20
-import "std/crypto/twofish.asm" as twofish
-import "std/crypto/serpent.asm" as serpent
+import "std/crypto/xchacha20.hydro" as xchacha20
+import "std/crypto/salsa20.hydro" as salsa20
+import "std/crypto/twofish.hydro" as twofish
+import "std/crypto/serpent.hydro" as serpent
 
 region text
 export function check_stream_ffi(
@@ -537,12 +537,12 @@ echo "=== 6. Dual-Arch Runtime Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/crypto/ct.asm" as ct
-import "std/crypto/chacha20_poly1305.asm" as cc
-import "std/crypto/xchacha20.asm" as xchacha20
-import "std/crypto/salsa20.asm" as salsa20
-import "std/crypto/twofish.asm" as twofish
-import "std/crypto/serpent.asm" as serpent
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/chacha20_poly1305.hydro" as cc
+import "std/crypto/xchacha20.hydro" as xchacha20
+import "std/crypto/salsa20.hydro" as salsa20
+import "std/crypto/twofish.hydro" as twofish
+import "std/crypto/serpent.hydro" as serpent
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=tf_ks_buf + 8192)

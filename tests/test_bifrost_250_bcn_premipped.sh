@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_bifrost_250_bcn_premipped.sh — Issue #250 Verification:
 #   1. 6-ABI --check-unemitted --std-pin --pin-safe --lint --fmt (0 findings) on all modified modules
-#   2. Reproducibility check on std/bifrost/ergo_assets.asm
+#   2. Reproducibility check on std/bifrost/ergo_assets.hydro
 #   3. Dual-arch CPU (sysv_x64 native + aapcs64 QEMU) + live AMD GPU (driver_amd) runtime verification:
 #      - ergo.tex_create_premipped with real encoded BC1, BC3, BC4, BC5, BC7 (+ ASTC_4X4 on CPU)
 #        8x8 -> 4x4 -> 2x2 -> 1x1 multi-mip chains (distinct solid colors per mip level)
@@ -22,12 +22,12 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 6-ABI Contract, Pin-Safety, Lint & Fmt Proofs ==="
 for f in \
-	std/gpu/cpu/abi.asm \
+	std/gpu/cpu/abi.hydro \
 	std/bifrost/core.asm \
 	std/bifrost/drivers/cpu.asm \
 	std/gpu/intel/mi_regs.asm \
 	std/bifrost/drivers/intel.asm \
-	std/bifrost/ergo_assets.asm \
+	std/bifrost/ergo_assets.hydro \
 	std/bifrost/ergo.asm; do
 	"$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,darwin_a64,win64_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
@@ -36,8 +36,8 @@ echo "PASS 1: All 7 modified modules proven clean across all 6 ABIs (0 findings)
 
 echo "=== 2. ergo_assets.asm Reproducibility Check ==="
 (cd "$ROOT" && "$HYDRO" compile --reproducible std/bifrost/ergo_assets.hydro -o "$TMP/ergo_assets_repro.asm")
-compare_hydro_assembly "$SAP" "$ROOT/std/bifrost/ergo_assets.asm" "$TMP/ergo_assets_repro.asm"
-echo "PASS 2: std/bifrost/ergo_assets.asm matches the reproducible Hydro build after formatting!"
+compare_hydro_assembly "$SAP" "$ROOT/std/bifrost/ergo_assets.hydro" "$TMP/ergo_assets_repro.asm"
+echo "PASS 2: std/bifrost/ergo_assets.hydro matches the reproducible Hydro build after formatting!"
 
 echo "=== 3. Dual-Arch CPU + Live AMD GPU BCn/ASTC + tex_create_premipped Runtime Test ==="
 cat > "$TMP/t250.hydro" <<'EOF'
@@ -45,9 +45,9 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/ergo_assets.asm" as ast
-import "std/bifrost/scene.asm" as scene
-import "std/image/tex_codec.asm" as tcodec
+import "std/bifrost/ergo_assets.hydro" as ast
+import "std/bifrost/scene.hydro" as scene
+import "std/image/tex_codec.hydro" as tcodec
 
 const TEX_FMT_BC1:      u16 = 1
 const TEX_FMT_BC3:      u16 = 3
@@ -796,7 +796,7 @@ EOF
 
 cat > "$TMP/host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt

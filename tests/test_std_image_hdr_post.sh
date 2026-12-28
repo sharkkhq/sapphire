@@ -16,20 +16,20 @@ ALL6="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
 
 echo "=== 1. Zero-Byte Import Guarantee (6 ABIs) ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/image/hdr_post.asm" as hp
+import "std/image/hdr_post.hydro" as hp
 EOF
 for abi in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
 	"$KY" build --target "$abi" "$TMP/imp.asm" -o "$TMP/imp_${abi}.bin"
 	sz="$(wc -c < "$TMP/imp_${abi}.bin")"
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: std/image/hdr_post.asm emitted $sz bytes on $abi (expected 0)"
+		echo "FAIL: std/image/hdr_post.hydro emitted $sz bytes on $abi (expected 0)"
 		exit 1
 	fi
 done
 echo "PASS: 0-byte import verified on all 6 ABIs."
 
 echo "=== 2. Layer 1 Freestanding Check (zero OS imports/syscalls/hidden allocation) ==="
-for f in std/image/hdr_post.asm std/image/hdr_post.hydro; do
+for f in std/image/hdr_post.hydro std/image/hdr_post.hydro; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f contains syscall/svc/sys_trap"
 		exit 1
@@ -39,31 +39,31 @@ for f in std/image/hdr_post.asm std/image/hdr_post.hydro; do
 		exit 1
 	fi
 done
-if grep -nE '^\s*import\s' "$ROOT/std/image/hdr_post.asm" | grep -vq 'std/math/f64_bits.asm'; then
-	echo "FAIL: std/image/hdr_post.asm imports non-Layer-1 dependency"
+if grep -nE '^\s*import\s' "$ROOT/std/image/hdr_post.hydro" | grep -vq 'std/math/f64_bits.hydro'; then
+	echo "FAIL: std/image/hdr_post.hydro imports non-Layer-1 dependency"
 	exit 1
 fi
 echo "PASS: std/image/hdr_post is freestanding Layer 1 (only std/math/f64_bits)."
 
 echo "=== 3. 6-ABI Contract / Pin-Safe / Lint / Fmt Proofs ==="
-OUT="$("$KY" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/image/hdr_post.asm")"
+OUT="$("$KY" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/image/hdr_post.hydro")"
 CLEAN="$(echo "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)"
 if [ "$CLEAN" -ne 6 ]; then
 	echo "$OUT"
 	echo "FAIL: hdr_post.asm clean summaries=$CLEAN/6"
 	exit 1
 fi
-echo "PASS: std/image/hdr_post.asm proven with 0 findings on all 6 ABIs."
+echo "PASS: std/image/hdr_post.hydro proven with 0 findings on all 6 ABIs."
 
 echo "=== 4. Reproducible Hydro Source Parity ==="
 "$HYDRO" check -t portable std/image/hdr_post.hydro >/dev/null
 "$HYDRO" compile -t portable --reproducible std/image/hdr_post.hydro -o "$TMP/repro.asm"
-cmp "$ROOT/std/image/hdr_post.asm" "$TMP/repro.asm"
+cmp "$ROOT/std/image/hdr_post.hydro" "$TMP/repro.asm"
 echo "PASS: hdr_post.hydro -> hdr_post.asm reproducible."
 
 echo "=== 5. Dual-Arch Runtime Tests ==="
 cat > "$TMP/hp_rt.hydro" <<'EOF'
-import "std/image/hdr_post.asm" as hp
+import "std/image/hdr_post.hydro" as hp
 
 region text
 
@@ -1058,8 +1058,8 @@ EOF
 cat > "$TMP/hp_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
-import "std/math/f64_bits.asm" as fb
-import "std/image/hdr_post.asm" as hp
+import "std/math/f64_bits.hydro" as fb
+import "std/image/hdr_post.hydro" as hp
 import "$TMP/hp_rt.asm" as rt
 
 org 0x400000

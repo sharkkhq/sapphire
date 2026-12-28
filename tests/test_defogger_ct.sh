@@ -38,36 +38,36 @@ org 0x400000
 
 import "std/elf64_exe.asm" as exe
 import "std/abi/linux.asm" as sys
-import "std/crypto/ct.asm" as ct
-import "std/crypto/aes.asm" as aes
-import "std/crypto/aes_gcm.asm" as agcm
-import "std/crypto/sm4.asm" as sm4
-import "std/crypto/camellia.asm" as cam
-import "std/crypto/kuznyechik.asm" as kuz
-import "std/crypto/twofish.asm" as tfish
-import "std/crypto/serpent.asm" as serp
-import "std/crypto/ascon.asm" as ascon
-import "std/crypto/chacha20_poly1305.asm" as cc20
-import "std/crypto/xchacha20.asm" as xcc20
-import "std/crypto/salsa20.asm" as salsa
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/blake2s.asm" as b2s
-import "std/crypto/sha256.asm" as s256
-import "std/crypto/sha512.asm" as s512
-import "std/crypto/pbkdf2.asm" as pbkdf2
-import "std/crypto/sss.asm" as sss
-import "std/crypto/fe25519.asm" as fe
-import "std/crypto/x25519.asm" as x25519
-import "std/crypto/ed25519.asm" as ed25519
-import "std/crypto/curve448.asm" as c448
-import "std/crypto/secp256k1.asm" as secp
-import "std/crypto/p256.asm" as p256
-import "std/crypto/p384.asm" as p384
-import "std/crypto/p521.asm" as p521
-import "std/crypto/mlkem.asm" as mlkem
-import "std/crypto/scrypt.asm" as scrypt
-import "std/crypto/legacy/blowfish.asm" as bfish
-import "std/crypto/bcrypt.asm" as bcrypt
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/aes.hydro" as aes
+import "std/crypto/aes_gcm.hydro" as agcm
+import "std/crypto/sm4.hydro" as sm4
+import "std/crypto/camellia.hydro" as cam
+import "std/crypto/kuznyechik.hydro" as kuz
+import "std/crypto/twofish.hydro" as tfish
+import "std/crypto/serpent.hydro" as serp
+import "std/crypto/ascon.hydro" as ascon
+import "std/crypto/chacha20_poly1305.hydro" as cc20
+import "std/crypto/xchacha20.hydro" as xcc20
+import "std/crypto/salsa20.hydro" as salsa
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/blake2s.hydro" as b2s
+import "std/crypto/sha256.hydro" as s256
+import "std/crypto/sha512.hydro" as s512
+import "std/crypto/pbkdf2.hydro" as pbkdf2
+import "std/crypto/sss.hydro" as sss
+import "std/crypto/fe25519.hydro" as fe
+import "std/crypto/x25519.hydro" as x25519
+import "std/crypto/ed25519.hydro" as ed25519
+import "std/crypto/curve448.hydro" as c448
+import "std/crypto/secp256k1.hydro" as secp
+import "std/crypto/p256.hydro" as p256
+import "std/crypto/p384.hydro" as p384
+import "std/crypto/p521.hydro" as p521
+import "std/crypto/mlkem.hydro" as mlkem
+import "std/crypto/scrypt.hydro" as scrypt
+import "std/crypto/legacy/blowfish.hydro" as bfish
+import "std/crypto/bcrypt.hydro" as bcrypt
 
 emit exe.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 
@@ -2260,7 +2260,7 @@ org 0x400000
 
 import "std/elf64_exe.asm" as exe
 import "std/abi/linux.asm" as sys
-import "std/compress/corphish.asm" as corphish
+import "std/compress/corphish.hydro" as corphish
 
 emit exe.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 
@@ -2392,12 +2392,12 @@ cat > "$SCRATCH/crypto_contract_live.asm" <<'ASM'
 org 0x400000
 import "std/elf64_exe.asm" as exe
 import "std/abi/linux.asm" as sys
-import "std/crypto/ct.asm" as ct
-import "std/crypto/aes_gcm.asm" as agcm
-import "std/crypto/ascon.asm" as ascon
-import "std/crypto/chacha20_poly1305.asm" as cc20
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/blake2s.asm" as b2s
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/aes_gcm.hydro" as agcm
+import "std/crypto/ascon.hydro" as ascon
+import "std/crypto/chacha20_poly1305.hydro" as cc20
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/blake2s.hydro" as b2s
 
 emit exe.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 emit agcm.rodata
@@ -2522,7 +2522,7 @@ cat > "$SCRATCH/corphish_contract_live.asm" <<'ASM'
 org 0x400000
 import "std/elf64_exe.asm" as exe
 import "std/abi/linux.asm" as sys
-import "std/compress/corphish/aquajet.asm" as aj
+import "std/compress/corphish/aquajet.hydro" as aj
 
 emit exe.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 emit aj.text

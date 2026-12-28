@@ -6,15 +6,15 @@
 
 module_version 0, 1, 0
 
-import "unown/abi/types.asm" as abi
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as smem
-import "std/fmt.asm" as sfmt
-import "build/asm/unown/core/hash.asm" as hsh
-import "build/asm/unown/core/ast.asm" as ast
-import "build/asm/unown/sat/cdcl.asm" as sat
-import "build/asm/unown/proof/drat.asm" as drat
-import "build/asm/unown/theory/bv_blast.asm" as bvb
+import "third_party/unown/unown/abi/types.asm" as abi
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as smem
+import "std/fmt.hydro" as sfmt
+import "third_party/unown/unown/core/hash.hydro" as hsh
+import "third_party/unown/unown/core/ast.hydro" as ast
+import "third_party/unown/unown/sat/cdcl.hydro" as sat
+import "third_party/unown/unown/proof/drat.hydro" as drat
+import "third_party/unown/unown/theory/bv_blast.hydro" as bvb
 
 const MAX_ITEMS: u32 = 0x1fffffff
 const LIT_TRUE: u32 = 0

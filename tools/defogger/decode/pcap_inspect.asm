@@ -1,10 +1,10 @@
 // tools/defogger/decode/pcap_inspect.asm — Portable PCAP/PCAPNG & L2-L4 Packet Inspector + KTR->PCAP Exporter
 // Targets: sysv_x64, aapcs64, darwin_a64. Zero OS dependencies, 0 bytes emitted on import.
-// Reuses std/net/pcap.asm, std/net/wire.asm, and defogger/decode/hw_events.asm.
+// Reuses std/net/pcap.hydro, std/net/wire.hydro, and defogger/decode/hw_events.asm.
 // Regions: text, rodata
 
-import "std/net/pcap.asm" as pcap
-import "std/net/wire.asm" as wire
+import "std/net/pcap.hydro" as pcap
+import "std/net/wire.hydro" as wire
 import "defogger/api/event.asm" as ev
 import "defogger/decode/hw_events.asm" as hwe
 

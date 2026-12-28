@@ -85,9 +85,9 @@ echo "[2/11] std/ds/writer.hydro (put_byte budget + x64/a64 parity)"
 
 cat > "$TMP/writer_drv.asm" <<'EOF'
 import "std/host_exe.asm" as host
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
-import "std/fmt.asm" as fmt
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
+import "std/fmt.hydro" as fmt
 import "std/ds/writer.hydro" as writer
 
 org host.ORG_BASE

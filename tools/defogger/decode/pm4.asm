@@ -1,7 +1,7 @@
 // tools/defogger/decode/pm4.asm — Layer 1: Freestanding Offline PM4 Packet Decoder (x86-64)
 // Supports AMD PM4 (Type-3, Type-2, Type-0; RDNA2 gfx10.3 & RDNA3 gfx11) and
 // Adreno A7xx PM4 (Type-4, Type-7 with odd-parity & reserved-bit validation).
-// Dependencies: tools/defogger/desc/schema.asm, tools/defogger/desc/lookup.asm, std/fmt.asm.
+// Dependencies: tools/defogger/desc/schema.asm, tools/defogger/desc/lookup.asm, std/fmt.hydro.
 // Zero OS calls, zero global state, zero hidden allocations, 0 bytes emitted on import.
 // All exported routines carry machine-checked contracts (`sapphire advise --abi sysv_x64 --contracts`).
 
@@ -10,7 +10,7 @@ bits 64
 
 import "defogger/desc/schema.asm" as khd
 import "defogger/desc/lookup.asm" as klook
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 
 // ---- View Mode Bitmask ----
 VIEW_SYMBOLIC       = 1 << 0

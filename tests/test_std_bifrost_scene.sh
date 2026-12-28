@@ -12,8 +12,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import Guarantee & Layer 1 Freestanding Check (scene + shaders) ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/bifrost/scene.asm" as three
-import "std/bifrost/shaders.asm" as sh
+import "std/bifrost/scene.hydro" as three
+import "std/bifrost/shaders.hydro" as sh
 EOF
 for target in sysv_x64 aapcs64 win64_x64 darwin_a64; do
 	"$KY" build --target "$target" "$TMP/imp.asm" -o "$TMP/imp_${target}.bin"
@@ -22,20 +22,20 @@ for target in sysv_x64 aapcs64 win64_x64 darwin_a64; do
 		exit 1
 	fi
 done
-if sed 's|//.*||' "$ROOT/std/bifrost/scene.asm" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-	echo "FAIL: std/bifrost/scene.asm must have 0 syscall instructions (Layer 1 freestanding)"
+if sed 's|//.*||' "$ROOT/std/bifrost/scene.hydro" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
+	echo "FAIL: std/bifrost/scene.hydro must have 0 syscall instructions (Layer 1 freestanding)"
 	exit 1
 fi
 echo "PASS: 0-byte import & Layer 1 freestanding verified."
 
 echo "=== 2. 6-ABI Pin-Safe Contract Proofs (scene.asm + shaders.asm) ==="
 "$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe "$ROOT/std/bifrost/scene.asm" >/dev/null
+	--check-unemitted --std-pin --pin-safe "$ROOT/std/bifrost/scene.hydro" >/dev/null
 "$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/bifrost/shaders.asm" >/dev/null
+	--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/bifrost/shaders.hydro" >/dev/null
 echo "PASS: scene.asm & shaders.asm PROVEN across all 6 ABIs."
 for target in cpu_x64_sse2 cpu_a64_neon shader_ir amd_rdna2 amd_rdna3 adreno_a7xx spirv10 apple_msl dxil intel_xe nvidia_sm80; do
-	printf 'import "std/bifrost/shaders.asm" as sh\nemit sh.standard_multilight_fs as %s\n' "$target" | \
+	printf 'import "std/bifrost/shaders.hydro" as sh\nemit sh.standard_multilight_fs as %s\n' "$target" | \
 		"$KY" build - -o "$TMP/lights_$target.bin"
 done
 
@@ -46,9 +46,9 @@ module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/drivers/sim.asm" as sim
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/scene.hydro" as three
 
-import "std/gpu/cpu/abi.asm" as wave
+import "std/gpu/cpu/abi.hydro" as wave
 
 region text
 
@@ -376,12 +376,12 @@ cat > "$TMP/scene_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/scene.hydro" as three
 import "$TMP/scene_rt.asm" as rt
-import "std/gpu/cpu/abi.asm" as wave
-import "std/bifrost/shaders.asm" as shaders
+import "std/gpu/cpu/abi.hydro" as wave
+import "std/bifrost/shaders.hydro" as shaders
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
@@ -472,7 +472,7 @@ module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/drivers/sim.asm" as sim
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/scene.hydro" as three
 import "vapor/types.asm" as vt
 import "vapor/engine.asm" as veng
 
@@ -647,9 +647,9 @@ EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/scene.hydro" as three
 import "vapor/lib.asm" as vapor
 import "$TMP/scene_vapor.asm" as sv
 

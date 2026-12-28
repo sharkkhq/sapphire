@@ -1,12 +1,12 @@
 // tools/defogger/replay/native/mem.asm — Tracee register & memory access helpers for native rr
 // Dependencies: tools/defogger/target/linux/abi/ptrace_x64.asm, tools/defogger/platform/linux/sys.asm,
 //               tools/defogger/target/linux/memory.asm, tools/defogger/trace/crc.asm, std/abi/linux.asm,
-//               std/fmt.asm, sys.asm
+//               std/fmt.hydro, sys.asm
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/fmt.asm" as sfmt
+import "std/fmt.hydro" as sfmt
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/platform/linux/sys.asm" as psys
 import "defogger/target/linux/memory.asm" as tmem

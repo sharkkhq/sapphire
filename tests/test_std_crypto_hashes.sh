@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_crypto_hashes.sh — Dual-Arch Verification Suite for Modern Crypto Hash / XOF / AEAD Modules
-# Modules: std/crypto/sha3.asm, std/crypto/blake2s.asm, std/crypto/ascon.asm, std/crypto/sm3.asm, std/crypto/streebog.asm
+# Modules: std/crypto/sha3.hydro, std/crypto/blake2s.hydro, std/crypto/ascon.hydro, std/crypto/sm3.hydro, std/crypto/streebog.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,20 +11,20 @@ TMP="$(mktemp -d /tmp/opencode/test_std_crypto_hashes.XXXXXX 2>/dev/null || mkte
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/sha3.asm
-	std/crypto/blake2s.asm
-	std/crypto/ascon.asm
-	std/crypto/sm3.asm
-	std/crypto/streebog.asm
+	std/crypto/sha3.hydro
+	std/crypto/blake2s.hydro
+	std/crypto/ascon.hydro
+	std/crypto/sm3.hydro
+	std/crypto/streebog.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/blake2s.asm" as blake2s
-import "std/crypto/ascon.asm" as ascon
-import "std/crypto/sm3.asm" as sm3
-import "std/crypto/streebog.asm" as streebog
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/blake2s.hydro" as blake2s
+import "std/crypto/ascon.hydro" as ascon
+import "std/crypto/sm3.hydro" as sm3
+import "std/crypto/streebog.hydro" as streebog
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -63,12 +63,12 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 5 Modules (+ ct) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/crypto/ct.asm" as ct
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/blake2s.asm" as blake2s
-import "std/crypto/ascon.asm" as ascon
-import "std/crypto/sm3.asm" as sm3
-import "std/crypto/streebog.asm" as streebog
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/blake2s.hydro" as blake2s
+import "std/crypto/ascon.hydro" as ascon
+import "std/crypto/sm3.hydro" as sm3
+import "std/crypto/streebog.hydro" as streebog
 
 org 0x400000
 
@@ -92,11 +92,11 @@ echo "PASS: 62/62 contracts PROVEN (248/248 across 4 targets) with 0 violated, 0
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 5 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/blake2s.asm" as blake2s
-import "std/crypto/ascon.asm" as ascon
-import "std/crypto/sm3.asm" as sm3
-import "std/crypto/streebog.asm" as streebog
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/blake2s.hydro" as blake2s
+import "std/crypto/ascon.hydro" as ascon
+import "std/crypto/sm3.hydro" as sm3
+import "std/crypto/streebog.hydro" as streebog
 
 region text
 export function check_ffi_a(
@@ -356,12 +356,12 @@ echo "=== 6. Dual-Arch Runtime Verification (sysv_x64 native & aapcs64 QEMU) ===
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/crypto/ct.asm" as ct
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/blake2s.asm" as blake2s
-import "std/crypto/ascon.asm" as ascon
-import "std/crypto/sm3.asm" as sm3
-import "std/crypto/streebog.asm" as streebog
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/blake2s.hydro" as blake2s
+import "std/crypto/ascon.hydro" as ascon
+import "std/crypto/sm3.hydro" as sm3
+import "std/crypto/streebog.hydro" as streebog
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

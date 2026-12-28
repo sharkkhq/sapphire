@@ -26,7 +26,7 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/scene.asm" as sc
+import "std/bifrost/scene.hydro" as sc
 
 export struct TestProgs
 	cutout_vs: bt.Program
@@ -693,16 +693,16 @@ EOF
 
 cat > "$TMP/host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/io.asm" as osio
 import "std/os/proc.asm" as osproc
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/drivers/cpu.asm" as dcpu
 import "std/bifrost/drivers/amd.asm" as damd
-import "std/bifrost/scene.asm" as sc
+import "std/bifrost/scene.hydro" as sc
 import "$TMP/t230.asm" as t230
 
 org 0x400000

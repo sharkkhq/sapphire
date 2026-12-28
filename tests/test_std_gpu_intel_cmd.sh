@@ -8,9 +8,9 @@ TMPDIR="$(mktemp -d /tmp/opencode/test_gpu_intel_cmd.XXXXXX 2>/dev/null || mktem
 trap 'rm -rf "$TMPDIR"' EXIT
 
 MODS=(
-	"std/gpu/intel/cmd.asm"
-	"std/gpu/intel/compute.asm"
-	"std/gpu/intel/gfx.asm"
+	"std/gpu/intel/cmd.hydro"
+	"std/gpu/intel/compute.hydro"
+	"std/gpu/intel/gfx.hydro"
 )
 
 echo "=== 1. Zero-byte import checks (sysv_x64 & aapcs64) ==="
@@ -35,9 +35,9 @@ for mod in "${MODS[@]}"; do
 done
 cat > "$TMPDIR/prove_all.asm" <<'EOF'
 import "std/gpu/intel/mi_regs.asm" as mi
-import "std/gpu/intel/cmd.asm" as icmd
-import "std/gpu/intel/compute.asm" as ics
-import "std/gpu/intel/gfx.asm" as igfx
+import "std/gpu/intel/cmd.hydro" as icmd
+import "std/gpu/intel/compute.hydro" as ics
+import "std/gpu/intel/gfx.hydro" as igfx
 
 pin rt @ sysv_x64:r15, aapcs64:x28
 
@@ -52,12 +52,12 @@ echo "=== 3. Dual-arch Gen8..Xe3 packet & descriptor generator (sysv_x64 & aapcs
 cat > "$TMPDIR/gen_packets.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/gpu/types.asm" as gt
 import "std/gpu/intel/mi_regs.asm" as mi
-import "std/gpu/intel/cmd.asm" as icmd
-import "std/gpu/intel/compute.asm" as ics
-import "std/gpu/intel/gfx.asm" as igfx
+import "std/gpu/intel/cmd.hydro" as icmd
+import "std/gpu/intel/compute.hydro" as ics
+import "std/gpu/intel/gfx.hydro" as igfx
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

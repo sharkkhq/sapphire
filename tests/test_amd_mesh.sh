@@ -7,17 +7,17 @@ tmp=$(mktemp -d)
 trap 'rm -f "$tmp/probe.asm" "$tmp/probe.bin"; rmdir "$tmp"' EXIT
 sap=${SAPPHIRE:-./sapphire}
 abis=sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64
-"$sap" check --contracts --target "$abis" --check-unemitted --std-pin --pin-safe std/gpu/amd/mesh.asm 2>&1 | sed '/^\[PROVEN  \]/d'
+"$sap" check --contracts --target "$abis" --check-unemitted --std-pin --pin-safe std/gpu/amd/mesh.hydro 2>&1 | sed '/^\[PROVEN  \]/d'
 cat > "$tmp/probe.asm" <<'ASM'
-import "std/gpu/amd/mesh.asm" as mesh
+import "std/gpu/amd/mesh.hydro" as mesh
 assert $ == 0
-import "std/gpu/amd/pm4.asm" as pm4
-import "std/gpu/amd/gfx.asm" as gfx
+import "std/gpu/amd/pm4.hydro" as pm4
+import "std/gpu/amd/gfx.hydro" as gfx
 import "std/gpu/drm/amdgpu_rt.asm" as drm
 import "std/gpu/types.asm" as gt
 import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
-import "std/bifrost/shaders.asm" as sh
+import "std/mem.hydro" as mem
+import "std/bifrost/shaders.hydro" as sh
 
 qword mesh.emit_mesh_pipeline, mesh.emit_mesh_dispatch, mesh.enc_gs_alloc_req
 qword mesh.enc_exp_prim, mesh.enc_exp_pos0, mesh.enc_exp_param0

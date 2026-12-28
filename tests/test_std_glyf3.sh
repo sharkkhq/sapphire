@@ -19,17 +19,17 @@ python3 -m tools.glyf dump "$TMP/signal.glyf" -o "$TMP/roundtrip.glyft"
 python3 -m tools.glyf build "$TMP/roundtrip.glyft" -o "$TMP/roundtrip.glyf"
 cmp "$TMP/signal.glyf" "$TMP/roundtrip.glyf"
 "$SAP" check --target sysv_x64,aapcs64,darwin_x64,darwin_a64,win64_a64,win64_x64 \
-	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/font/glyf3_draw.asm
+	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/font/glyf3_draw.hydro
 
 cat > "$TMP/test.hydro" <<'EOF'
-import "std/font/glyf3.asm" as font
-import "std/font/glyf3_draw.asm" as draw
-import "std/draw2d/blit.asm" as blit
+import "std/font/glyf3.hydro" as font
+import "std/font/glyf3_draw.hydro" as draw
+import "std/draw2d/blit.hydro" as blit
 
-import "std/font/glyf3_meta.asm" as meta
-import "std/font/glyf3_pack.asm" as packs
-import "std/ds/writer.asm" as writer
-import "std/mem.asm" as mem
+import "std/font/glyf3_meta.hydro" as meta
+import "std/font/glyf3_pack.hydro" as packs
+import "std/ds/writer.hydro" as writer
+import "std/mem.hydro" as mem
 
 region text
 	export function payload(): u32
@@ -145,18 +145,18 @@ EOF
 "$HYDRO" compile --reproducible "$TMP/test.hydro" -o "$TMP/test.asm"
 cat > "$TMP/main.asm" <<'EOF'
 import "std/host_exe.asm" as host
-import "std/font/glyf3_meta.asm" as meta
-import "std/font/glyf3_pack.asm" as packs
-import "std/ds/writer.asm" as writer
-import "std/mem.asm" as mem
-import "std/str.asm" as strings
-import "std/fmt.asm" as fmt
-import "std/font/glyf3.asm" as font
-import "std/font/glyf3_draw.asm" as draw
-import "std/draw2d/blit.asm" as blit
-import "std/draw2d/color.asm" as color
-import "std/hash/crc32c.asm" as crc
-import "std/enc/codec.asm" as codec
+import "std/font/glyf3_meta.hydro" as meta
+import "std/font/glyf3_pack.hydro" as packs
+import "std/ds/writer.hydro" as writer
+import "std/mem.hydro" as mem
+import "std/str.hydro" as strings
+import "std/fmt.hydro" as fmt
+import "std/font/glyf3.hydro" as font
+import "std/font/glyf3_draw.hydro" as draw
+import "std/draw2d/blit.hydro" as blit
+import "std/draw2d/color.hydro" as color
+import "std/hash/crc32c.hydro" as crc
+import "std/enc/codec.hydro" as codec
 import "./test.asm" as test
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE
@@ -210,7 +210,7 @@ five_start:
 	incbin "./five.glyf"
 data_end:
 EOF
-echo 'import "std/font/glyf3_draw.asm" as draw' > "$TMP/import.asm"
+echo 'import "std/font/glyf3_draw.hydro" as draw' > "$TMP/import.asm"
 for target in sysv_x64 aapcs64; do
 	"$SAP" build --target "$target" "$TMP/import.asm" -o "$TMP/import.bin"
 	test ! -s "$TMP/import.bin"

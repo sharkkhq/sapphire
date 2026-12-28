@@ -2,10 +2,10 @@
 // Freestanding Layer 1 module (zero OS calls). Shared by audit.asm, reverse.asm,
 // diff/tracer_x64.asm, diff/tracer_a64.asm, and diff/slice.asm.
 // Writers emit compact v2 (KDBR_DELTA_VERSION = 2); readers decode both v2 and legacy v1.
-// Dependencies: std/mem.asm, tools/defogger/replay/schema.asm
+// Dependencies: std/mem.hydro, tools/defogger/replay/schema.asm
 // Regions: text
 
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/replay/schema.asm" as sch
 
 if_arch x86

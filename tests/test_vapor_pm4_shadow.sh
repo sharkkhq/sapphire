@@ -12,7 +12,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import, Layer-1 Freestanding & 6-ABI Proof ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 EOF
 
 for target in sysv_x64 aapcs64 win64_x64 darwin_a64; do
@@ -24,21 +24,21 @@ for target in sysv_x64 aapcs64 win64_x64 darwin_a64; do
 	fi
 done
 
-if sed 's|//.*||' "$ROOT/std/gpu/amd/pm4_verify.asm" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-	echo "FAIL: std/gpu/amd/pm4_verify.asm must have 0 syscall instructions (Layer-1 freestanding)"
+if sed 's|//.*||' "$ROOT/std/gpu/amd/pm4_verify.hydro" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
+	echo "FAIL: std/gpu/amd/pm4_verify.hydro must have 0 syscall instructions (Layer-1 freestanding)"
 	exit 1
 fi
 
 "$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 	--check-unemitted --std-pin --pin-safe --lint --fmt \
-	"$ROOT/std/gpu/amd/pm4_verify.asm" >/dev/null
+	"$ROOT/std/gpu/amd/pm4_verify.hydro" >/dev/null
 echo "PASS: 0-byte import (4 targets), 0 syscalls, and 6-ABI pin-safe contract/lint/fmt PROVEN."
 
 echo "=== 2. Dual-Arch Hydro Negative-Proof Suite (sysv_x64 + QEMU aapcs64) ==="
 cat > "$TMP/pm4v_neg.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
@@ -534,8 +534,8 @@ cat > "$TMP/pm4v_neg_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/fmt.hydro" as fmt
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 import "$TMP/pm4v_neg.asm" as neg
 
 org 0x400000
@@ -616,7 +616,7 @@ if [ -f "$VAPOR_DIR/vapor/lib.asm" ]; then
 	cat > "$TMP/pm4_vapor.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
@@ -1070,8 +1070,8 @@ EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/fmt.hydro" as fmt
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 import "vapor/lib.asm" as vapor
 import "$TMP/pm4_vapor.asm" as vmod
 
@@ -1201,12 +1201,12 @@ cat > "$TMP/pm4_rdna2_e2e.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/gpu/amd/pm4_regs.asm" as apm4r
-import "std/gpu/amd/pm4.asm" as apm4
-import "std/gpu/amd/gfx.asm" as agfx
-import "std/gpu/amd/compute.asm" as acomp
-import "std/gpu/amd/pm4_verify.asm" as pm4v
+import "std/gpu/amd/pm4.hydro" as apm4
+import "std/gpu/amd/gfx.hydro" as agfx
+import "std/gpu/amd/compute.hydro" as acomp
+import "std/gpu/amd/pm4_verify.hydro" as pm4v
 
 VA_IB         = 0x0000000100000000
 VA_VS         = 0x0000000100200000

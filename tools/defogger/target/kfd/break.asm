@@ -9,7 +9,7 @@
 //   - Single-step over software breakpoint (restore orig -> MODE.DEBUG_EN=1 -> resume -> wait -> re-arm)
 
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "defogger/core/effects.asm" as eff
 import "defogger/target/kfd/abi.asm" as kabi
 import "defogger/target/kfd/client.asm" as kfd

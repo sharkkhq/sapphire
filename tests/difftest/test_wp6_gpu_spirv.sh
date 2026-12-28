@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-host GPU lowering identity test for WP6 (std/gpu/spirv.asm).
+# Cross-host GPU lowering identity test for WP6 (std/gpu/spirv.hydro).
 # Runs the exact same C test suite exercising spirv_lower_shader_ir(_prov) across
 # compute, f32/SFU/structured-CF, LDS/barrier/atomic, vertex, fragment, extended ops,
 # and error/boundary rejections on:
@@ -21,11 +21,11 @@ mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_wp6_spv_diff.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== WP6 Cross-Host GPU Lowering Identity (std/gpu/spirv.asm) ==="
+echo "=== WP6 Cross-Host GPU Lowering Identity (std/gpu/spirv.hydro) ==="
 
 # 1. Verify strict contracts PROVEN on both ABIs (selfhost + C17 seed parity)
 cat > "$TMP/wp6_contracts.asm" << 'EOF'
-import "std/gpu/spirv.asm" as gspv
+import "std/gpu/spirv.hydro" as gspv
 org 0x400000
 emit gspv.text
 EOF
@@ -46,7 +46,7 @@ done
 
 # 2. Portable wrapper exporting spirv_lower_shader_ir(_prov|_ext)
 cat > "$TMP/wp6_wrap_port.asm" << 'EOF'
-import "std/gpu/spirv.asm" as gspv
+import "std/gpu/spirv.hydro" as gspv
 export k_spirv_lower
 export k_spirv_lower_prov
 export k_spirv_lower_ext

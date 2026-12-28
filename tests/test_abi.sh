@@ -1289,9 +1289,9 @@ if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 && command -v qemu-aarch64 >
 fi
 # 11d. --prune assertion ownership & monotonic boundary remapping (Issue #63)
 mkdir -p "$TMP/gc_asrt"
-# Real std/enc/codec.asm: both emit orders (rodata first, rodata last) and --emit obj
+# Real std/enc/codec.hydro: both emit orders (rodata first, rodata last) and --emit obj
 cat > "$TMP/gc_asrt/codec_rfirst.asm" <<'EOF'
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 if_arch x86
     bits 64
 end
@@ -1307,7 +1307,7 @@ end_lbl:
 assert $ - _start == end_lbl - _start
 EOF
 cat > "$TMP/gc_asrt/codec_rlast.asm" <<'EOF'
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 if_arch x86
     bits 64
 end
@@ -1323,7 +1323,7 @@ end_lbl:
 assert $ - _start > 64
 EOF
 cat > "$TMP/gc_asrt/codec_obj.asm" <<'EOF'
-import "std/enc/codec.asm" as codec
+import "std/enc/codec.hydro" as codec
 if_arch x86
     bits 64
 end
@@ -1584,17 +1584,17 @@ for tgt in sysv_x64 aapcs64; do
 done
 
 cat > "$TMP/gc_snd/crc_align.asm" <<'EOF'
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 align 8
 emit crc.rodata
 EOF
 cat > "$TMP/gc_snd/crc_hdr.asm" <<'EOF'
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 header:
 emit crc.rodata
 EOF
 cat > "$TMP/gc_snd/crc_np.asm" <<'EOF'
-import "std/hash/crc32c.asm" as crc
+import "std/hash/crc32c.hydro" as crc
 emit crc.rodata
 EOF
 "$KY" build --target sysv_x64 --no-prune "$TMP/gc_snd/crc_np.asm" -o "$TMP/gc_snd/crc_np.bin"
@@ -1622,7 +1622,7 @@ EOF
 cmp "$TMP/gc_snd/ret_np.bin" "$TMP/gc_snd/ret_def.bin"
 
 cat > "$TMP/gc_snd/p256_r.asm" <<'EOF'
-import "std/crypto/p256.asm" as p256
+import "std/crypto/p256.hydro" as p256
 org 0x400000
 _start:
 	do

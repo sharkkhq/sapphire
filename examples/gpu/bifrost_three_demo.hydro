@@ -3,9 +3,9 @@ module_version 1, 0, 0
 import "std/abi/window.asm" as wabi
 import "std/os/window.asm" as oswin
 import "std/bifrost/types.asm" as bt
-import "std/bifrost/ergo_setup.asm" as ergo
-import "std/hash/fnv.asm" as fnv
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/ergo_setup.hydro" as ergo
+import "std/hash/fnv.hydro" as fnv
+import "std/bifrost/scene.hydro" as three
 
 export const DEMO_W: u32 = 640
 export const DEMO_H: u32 = 512

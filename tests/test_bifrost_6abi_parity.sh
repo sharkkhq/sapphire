@@ -44,7 +44,7 @@ T1_START=$(date +%s%3N)
 
 cat > "$TMP/sec1_umbrella.asm" <<'EOF'
 import "std/host_exe.asm" as host
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 if_abi linux
 	import "std/os/linux.asm" as lnx
 end
@@ -191,10 +191,10 @@ T2_START=$(date +%s%3N)
 
 cat > "$TMP/sec2_cpu_parity.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf
@@ -1769,10 +1769,10 @@ SINCE_TS="$(date '+%Y-%m-%d %H:%M:%S')"
 
 cat > "$TMP/sec3_cross_driver.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf

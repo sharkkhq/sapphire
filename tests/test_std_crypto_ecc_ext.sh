@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_crypto_ecc_ext.sh — Dual-Arch Verification Suite for Modern Elliptic Curves
-# Modules: std/crypto/secp256k1.asm, std/crypto/curve448.asm, std/crypto/p521.asm
+# Modules: std/crypto/secp256k1.hydro, std/crypto/curve448.hydro, std/crypto/p521.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,16 +11,16 @@ TMP="$(mktemp -d /tmp/opencode/test_std_crypto_ecc_ext.XXXXXX 2>/dev/null || mkt
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/crypto/secp256k1.asm
-	std/crypto/curve448.asm
-	std/crypto/p521.asm
+	std/crypto/secp256k1.hydro
+	std/crypto/curve448.hydro
+	std/crypto/p521.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/secp256k1.asm" as secp
-import "std/crypto/curve448.asm" as c448
-import "std/crypto/p521.asm" as p521
+import "std/crypto/secp256k1.hydro" as secp
+import "std/crypto/curve448.hydro" as c448
+import "std/crypto/p521.hydro" as p521
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -45,7 +45,7 @@ done
 echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64/win64_x64; 100% Layer 1 freestanding & pin-safe."
 
 echo "=== 2. Direct Per-Module --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt Check ==="
-for m in std/crypto/curve448.asm std/crypto/p521.asm; do
+for m in std/crypto/curve448.hydro std/crypto/p521.hydro; do
 	out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --check-unemitted --std-pin --pin-safe --lint --fmt "$m" 2>&1)
 	if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
 		printf '%s\n' "$out"
@@ -57,9 +57,9 @@ done
 # secp256k1.asm imports sha256.asm (whose unemitted x86 SHA-NI region is SIMD/SysV-only);
 # verify secp256k1.asm on all 4 targets via emitted scalar regions + direct aarch64 --check-unemitted!
 cat > "$TMP/check_secp.asm" <<'EOF'
-import "std/crypto/sha256.asm" as s256
-import "std/crypto/ct.asm" as ct
-import "std/crypto/secp256k1.asm" as secp
+import "std/crypto/sha256.hydro" as s256
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/secp256k1.hydro" as secp
 org 0x400000
 emit secp.rodata
 emit s256.text
@@ -69,7 +69,7 @@ EOF
 out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64 --no-simd --std-pin --pin-safe --lint --fmt "$TMP/check_secp.asm" 2>&1)
 if [ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 4 ]; then
 	printf '%s\n' "$out"
-	echo "FAIL: 4-target --no-simd --pin-safe check failed on std/crypto/secp256k1.asm"
+	echo "FAIL: 4-target --no-simd --pin-safe check failed on std/crypto/secp256k1.hydro"
 	exit 1
 fi
 echo "PASS: all 3 modules passed 4-target (sysv_x64,aapcs64,darwin_a64,win64_x64) --no-simd --std-pin --pin-safe --lint --fmt with 0 violated, 0 unproven, 0 findings!"
@@ -78,12 +78,12 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 3 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/crypto/sha256.asm" as s256
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/ct.asm" as ct
-import "std/crypto/secp256k1.asm" as secp
-import "std/crypto/curve448.asm" as c448
-import "std/crypto/p521.asm" as p521
+import "std/crypto/sha256.hydro" as s256
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/secp256k1.hydro" as secp
+import "std/crypto/curve448.hydro" as c448
+import "std/crypto/p521.hydro" as p521
 
 org 0x400000
 
@@ -109,9 +109,9 @@ echo "PASS: combined pin-safe contracts PROVEN across all 4 targets!"
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 3 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/crypto/secp256k1.asm" as secp
-import "std/crypto/curve448.asm" as c448
-import "std/crypto/p521.asm" as p521
+import "std/crypto/secp256k1.hydro" as secp
+import "std/crypto/curve448.hydro" as c448
+import "std/crypto/p521.hydro" as p521
 
 region text
 export function check_ffi(
@@ -255,12 +255,12 @@ echo "=== 6. Dual-Arch Runtime Verification (sysv_x64 native & aapcs64 QEMU) ===
 cat > "$TMP/test_runtime.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/crypto/sha256.asm" as s256
-import "std/crypto/sha3.asm" as sha3
-import "std/crypto/ct.asm" as ct
-import "std/crypto/secp256k1.asm" as secp
-import "std/crypto/curve448.asm" as c448
-import "std/crypto/p521.asm" as p521
+import "std/crypto/sha256.hydro" as s256
+import "std/crypto/sha3.hydro" as sha3
+import "std/crypto/ct.hydro" as ct
+import "std/crypto/secp256k1.hydro" as secp
+import "std/crypto/curve448.hydro" as c448
+import "std/crypto/p521.hydro" as p521
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)

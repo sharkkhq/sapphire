@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_compress_fast.sh — Dual-Arch + Live /usr/bin/lz4 Oracle Verification Suite
-# Modules: std/compress/lz4_frame.asm, std/compress/snappy.asm, std/compress/lzo.asm, std/compress/lzfse.asm
+# Modules: std/compress/lz4_frame.hydro, std/compress/snappy.hydro, std/compress/lzo.hydro, std/compress/lzfse.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -11,18 +11,18 @@ TMP="$(mktemp -d /tmp/opencode/test_std_compress_fast.XXXXXX 2>/dev/null || mkte
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/compress/lz4_frame.asm
-	std/compress/snappy.asm
-	std/compress/lzo.asm
-	std/compress/lzfse.asm
+	std/compress/lz4_frame.hydro
+	std/compress/snappy.hydro
+	std/compress/lzo.hydro
+	std/compress/lzfse.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/lz4_frame.asm" as lz4f
-import "std/compress/snappy.asm" as snappy
-import "std/compress/lzo.asm" as lzo
-import "std/compress/lzfse.asm" as lzfse
+import "std/compress/lz4_frame.hydro" as lz4f
+import "std/compress/snappy.hydro" as snappy
+import "std/compress/lzo.hydro" as lzo
+import "std/compress/lzfse.hydro" as lzfse
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -62,14 +62,14 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across All 4 Modules ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/compress/lz4.asm" as lz4
-import "std/hash/xxhash.asm" as xxh
-import "std/hash/crc32c.asm" as crc32c
-import "std/enc/fse.asm" as fse
-import "std/compress/lz4_frame.asm" as lz4f
-import "std/compress/snappy.asm" as snappy
-import "std/compress/lzo.asm" as lzo
-import "std/compress/lzfse.asm" as lzfse
+import "std/compress/lz4.hydro" as lz4
+import "std/hash/xxhash.hydro" as xxh
+import "std/hash/crc32c.hydro" as crc32c
+import "std/enc/fse.hydro" as fse
+import "std/compress/lz4_frame.hydro" as lz4f
+import "std/compress/snappy.hydro" as snappy
+import "std/compress/lzo.hydro" as lzo
+import "std/compress/lzfse.hydro" as lzfse
 
 org 0x400000
 
@@ -97,10 +97,10 @@ echo "PASS: combined pin-safe proofs passed on all 4 ABIs with 0 findings!"
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing All 4 Modules ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/compress/lz4_frame.asm" as lz4f
-import "std/compress/snappy.asm" as snappy
-import "std/compress/lzo.asm" as lzo
-import "std/compress/lzfse.asm" as lzfse
+import "std/compress/lz4_frame.hydro" as lz4f
+import "std/compress/snappy.hydro" as snappy
+import "std/compress/lzo.hydro" as lzo
+import "std/compress/lzfse.hydro" as lzfse
 
 region text
 export function check_lz4_snappy(
@@ -167,14 +167,14 @@ echo "=== 5. Build Dual-Arch Runtime Codec Harness ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/compress/lz4.asm" as lz4
-import "std/hash/xxhash.asm" as xxh
-import "std/hash/crc32c.asm" as crc32c
-import "std/enc/fse.asm" as fse
-import "std/compress/lz4_frame.asm" as lz4f
-import "std/compress/snappy.asm" as snappy
-import "std/compress/lzo.asm" as lzo
-import "std/compress/lzfse.asm" as lzfse
+import "std/compress/lz4.hydro" as lz4
+import "std/hash/xxhash.hydro" as xxh
+import "std/hash/crc32c.hydro" as crc32c
+import "std/enc/fse.hydro" as fse
+import "std/compress/lz4_frame.hydro" as lz4f
+import "std/compress/snappy.hydro" as snappy
+import "std/compress/lzo.hydro" as lzo
+import "std/compress/lzfse.hydro" as lzfse
 
 BASE = 0x400000
 org BASE

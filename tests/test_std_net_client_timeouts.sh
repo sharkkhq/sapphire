@@ -61,8 +61,8 @@ PORT="$(cat "$TMP/port")"
 
 cat > "$TMP/run.hydro" <<HYDRO
 module_version 1, 0, 0
-import "std/net/client.asm" as client
-import "std/net/tls.asm" as tls
+import "std/net/client.hydro" as client
+import "std/net/tls.hydro" as tls
 export struct E2EState
  scratch: client.FetchScratch
  body: [128]u8

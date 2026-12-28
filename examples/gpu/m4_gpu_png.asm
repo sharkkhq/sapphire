@@ -1,21 +1,21 @@
 // examples/gpu/m4_gpu_png.asm — Zero-C Apple M4 GPU Procedural Render -> RFC 2083 PNG Encode & Decode Round-Trip!
 // Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `sapphire_sign` (NO C, NO libpng, NO zlib!).
 //   1. Renders a 64x64 RGBA8 procedural pattern on the Apple M4 10-core GPU via unified `std/gpu/backend.asm`
-//   2. Encodes the M4 GPU framebuffer into a real RFC 2083 Deflate-compressed PNG via `std/image/png.asm`
+//   2. Encodes the M4 GPU framebuffer into a real RFC 2083 Deflate-compressed PNG via `std/image/png.hydro`
 //   3. Optionally writes the PNG file to argv[1] for external inspection/validation (e.g. macOS `sips` / Python)
-//   4. Decodes the PNG right back via `std/image/png.asm` + `std/compress/deflate.asm` and verifies all 4,096 pixels bit-exact!
+//   4. Decodes the PNG right back via `std/image/png.hydro` + `std/compress/deflate.hydro` and verifies all 4,096 pixels bit-exact!
 
 org 0x100000000
 
 import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 import "std/os/darwin.asm" as dos
-import "std/compress/deflate.asm" as deflate
+import "std/compress/deflate.hydro" as deflate
 import "std/image/types.asm" as it
-import "std/image/png.asm" as png
+import "std/image/png.hydro" as png
 import "std/gpu/types.asm" as gt
-import "std/gpu/mem.asm" as gmem
+import "std/gpu/mem.hydro" as gmem
 import "std/gpu/backend.asm" as gbe
 
 IMG_W = 64
@@ -221,7 +221,7 @@ _start:
         bl dos.close
     .skip_write:
 
-        // 5. Decode encoded PNG right back with std/image/png.asm & verify all 4,096 pixels bit-exact!
+        // 5. Decode encoded PNG right back with std/image/png.hydro & verify all 4,096 pixels bit-exact!
         add x0, sp, frame.dd
         mov x1, it.DecodeDesc.SIZE
         bl mem.zero

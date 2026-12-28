@@ -6,15 +6,15 @@ SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 TMP="$(mktemp -d /tmp/opencode/test_std_checked_296.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-"$SAPPHIRE" check --profile stdlib --target sysv_x64,aapcs64 std/math/ops.asm
-"$SAPPHIRE" check --profile stdlib --target sysv_x64,aapcs64 std/enc/varint.asm
+"$SAPPHIRE" check --profile stdlib --target sysv_x64,aapcs64 std/math/ops.hydro
+"$SAPPHIRE" check --profile stdlib --target sysv_x64,aapcs64 std/enc/varint.hydro
 
 cat > "$TMP/runtime.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/math/ops.asm" as math
-import "std/enc/bitstream.asm" as bs
-import "std/enc/varint.asm" as vi
+import "std/math/ops.hydro" as math
+import "std/enc/bitstream.hydro" as bs
+import "std/enc/varint.hydro" as vi
 org 0x400000
 ehdr:
 	emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end-ehdr, rw_off=rw_start-ehdr, rw_vaddr=rw_start, rw_filesz=file_end-rw_start, rw_memsz=mem_end-rw_start)

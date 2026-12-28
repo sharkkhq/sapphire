@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_std_svg.sh — Dual-Arch Verification Suite for std/svg/document
 # Verifies:
-#   1. Co-located .hydro/.asm reproducibility, 0-byte import, Layer-1 freestanding,
+#   1. Reproducible assembly export, 0-byte import, Layer-1 freestanding,
 #      and strict pin-safe/no-SIMD/contract/format proof across all 6 ABIs.
 #   2. Dual-arch runtime (sysv_x64 native + aapcs64 QEMU) SVG -> VEX conversion:
 #      paths, primitives, groups, transforms, viewBox, paints, opacity, visibility,
@@ -20,7 +20,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_svg.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 SRC_H="std/svg/document.hydro"
-SRC_A="std/svg/document.asm"
+SRC_A="std/svg/document.hydro"
 
 echo "=== 1. Reproducibility, 0-Byte Import, Freestanding & 6-ABI Proofs ==="
 sapphire_hydro_parity "$HYDRO" "$SAPPHIRE" "$SRC_H" "$SRC_A" "$TMP" || exit 1
@@ -32,8 +32,8 @@ if ! grep -qE '^[[:space:]]*module_version[[:space:]]+1,[[:space:]]*0,[[:space:]
 	echo "FAIL: $SRC_A missing module_version 1, 0, 0"
 	exit 1
 fi
-if ! grep -q '// hydro: function convert(input: \*const u8, length: usize, output: \*u8, capacity: usize): (usize, u32)' "$SRC_A"; then
-	echo "FAIL: $SRC_A missing accurate Hydro FFI annotation for convert"
+if ! grep -q 'export function convert(input: \*const u8, length: usize, output: \*u8, capacity: usize): (usize, u32)' "$SRC_A"; then
+	echo "FAIL: $SRC_A missing accurate exported signature for convert"
 	exit 1
 fi
 
@@ -47,7 +47,7 @@ echo "PASS: reproducible, freestanding, and 0 violated/unproven/findings across 
 
 echo "=== 2. Dual-Arch Runtime Verification (sysv_x64 native + aapcs64 QEMU) ==="
 cat > "$TMP/driver.hydro" <<'HYDRO'
-import "std/svg/document.asm" as svg
+import "std/svg/document.hydro" as svg
 
 region text
 
@@ -286,13 +286,13 @@ gen_driver() {
 	cat > "$out_path" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/svg/document.asm" as svg
-import "std/enc/codec.asm" as codec
-import "std/str.asm" as strings
-import "std/fmt.asm" as fmt
-import "std/mem.asm" as mem
-import "std/ds/writer.asm" as writer
-import "std/vex/geometry.asm" as geo
+import "std/svg/document.hydro" as svg
+import "std/enc/codec.hydro" as codec
+import "std/str.hydro" as strings
+import "std/fmt.hydro" as fmt
+import "std/mem.hydro" as mem
+import "std/ds/writer.hydro" as writer
+import "std/vex/geometry.hydro" as geo
 import "$drv_path" as harness
 
 org 0x400000

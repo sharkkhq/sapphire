@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # tests/test_std_corphish.sh — Dual-Arch E2E Verification Suite for Corphish Umbrella & Endeavor
 # Modules:
-#   std/compress/corphish/endeavor.asm
-#   std/compress/corphish.asm
+#   std/compress/corphish/endeavor.hydro
+#   std/compress/corphish.hydro
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
@@ -13,14 +13,14 @@ TMP="$(mktemp -d /tmp/opencode/test_std_corphish.XXXXXX 2>/dev/null || mktemp -d
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/compress/corphish/endeavor.asm
-	std/compress/corphish.asm
+	std/compress/corphish/endeavor.hydro
+	std/compress/corphish.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Purity ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/compress/corphish/endeavor.asm" as endv
-import "std/compress/corphish.asm" as crph
+import "std/compress/corphish/endeavor.hydro" as endv
+import "std/compress/corphish.hydro" as crph
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64 win64_x64; do
@@ -60,7 +60,7 @@ echo "=== 3. Combined Pin-Safe Contract Proofs Across Full Corphish Stack ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28, win64_x64:r15
 
-import "std/compress/corphish.asm" as crph
+import "std/compress/corphish.hydro" as crph
 
 org 0x400000
 
@@ -80,8 +80,8 @@ echo "PASS: combined pin-safe proofs passed on all 4 ABIs with 0 findings!"
 if [ -x "$HYDRO" ]; then
 	echo "=== 4. Hydro FFI Check Importing Corphish & Endeavor ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/compress/corphish.asm" as crph
-import "std/compress/corphish/endeavor.asm" as endv
+import "std/compress/corphish.hydro" as crph
+import "std/compress/corphish/endeavor.hydro" as endv
 
 region text
 export function check_ffi(
@@ -120,7 +120,7 @@ echo "=== 5. Build Dual-Arch Runtime Harness (sysv_x64 + aapcs64) ==="
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/compress/corphish.asm" as crph
+import "std/compress/corphish.hydro" as crph
 
 BASE = 0x400000
 org BASE

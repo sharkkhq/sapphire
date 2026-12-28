@@ -13,7 +13,7 @@
 //   gbreak unwatch <gpu_id> <watch_id>
 //   gbreak status [wave_id]
 
-import "std/str.asm" as str
+import "std/str.hydro" as str
 import "defogger/platform/linux/sys.asm" as psys
 import "defogger/platform/linux/io.asm" as io
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt

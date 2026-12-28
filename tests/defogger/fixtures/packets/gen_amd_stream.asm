@@ -1,6 +1,6 @@
 // tests/defogger/fixtures/packets/gen_amd_stream.asm
 // Offline AMD PM4 golden command stream generator (native x86-64 Sapphire ELF).
-// Calls Sapphire's own std/gpu/amd/pm4.asm emitters into a memory buffer and writes raw bytes to stdout.
+// Calls Sapphire's own std/gpu/amd/pm4.hydro emitters into a memory buffer and writes raw bytes to stdout.
 // Zero GPU/DRM/device access.
 
 bits 64
@@ -11,7 +11,7 @@ import "std/os/linux.asm" as linux
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/gfx10_3d_regs.asm" as g10_3d
-import "std/gpu/amd/pm4.asm" as pm4
+import "std/gpu/amd/pm4.hydro" as pm4
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)

@@ -9,7 +9,7 @@ TMP=$(mktemp -d /tmp/opencode/test_std_vec_outbuf.XXXXXX 2>/dev/null || mktemp -
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Layer 1 Freestanding & 0-Byte Import Check (aapcs64 + sysv_x64) ==="
-for mod in std/ds/vec.asm std/ds/outbuf.asm; do
+for mod in std/ds/vec.hydro std/ds/outbuf.hydro; do
 	if grep -qE 'std/os/' "$mod"; then
 		echo "FAIL: $mod must not import std/os/* (Layer 1 freestanding)"
 		exit 1
@@ -25,8 +25,8 @@ for mod in std/ds/vec.asm std/ds/outbuf.asm; do
 done
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/ds/vec.asm" as vec
-import "std/ds/outbuf.asm" as ob
+import "std/ds/vec.hydro" as vec
+import "std/ds/outbuf.hydro" as ob
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -40,7 +40,7 @@ done
 echo "PASS: 0-byte import & Layer 1 freestanding checks passed on aapcs64 & sysv_x64"
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Verification ==="
-for mod in std/ds/vec.asm std/ds/outbuf.asm; do
+for mod in std/ds/vec.hydro std/ds/outbuf.hydro; do
 	"$SAPPHIRE" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$mod" >/dev/null
 	echo "PASS: 6-ABI pin-safe check passed for $mod"
@@ -50,10 +50,10 @@ echo "=== 3. Dual-Arch Runtime Verification (sysv_x64 + aapcs64) ==="
 cat > "$TMP/driver.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/alloc/seg.asm" as seg
-import "std/ds/vec.asm" as vec
-import "std/ds/outbuf.asm" as ob
-import "std/mem.asm" as smem
+import "std/alloc/seg.hydro" as seg
+import "std/ds/vec.hydro" as vec
+import "std/ds/outbuf.hydro" as ob
+import "std/mem.hydro" as smem
 
 region text
 
@@ -160,12 +160,12 @@ EOF
 
 cat > "$TMP/runner.asm" <<EOF
 import "std/host_exe.asm" as host
-import "std/alloc/seg.asm" as seg
-import "std/mem.asm" as smem
-import "std/fmt.asm" as sfmt
-import "std/str.asm" as sstr
-import "std/ds/vec.asm" as vec
-import "std/ds/outbuf.asm" as ob
+import "std/alloc/seg.hydro" as seg
+import "std/mem.hydro" as smem
+import "std/fmt.hydro" as sfmt
+import "std/str.hydro" as sstr
+import "std/ds/vec.hydro" as vec
+import "std/ds/outbuf.hydro" as ob
 import "$TMP/driver.asm" as drv
 
 org host.ORG_BASE

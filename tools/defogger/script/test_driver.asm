@@ -8,7 +8,7 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "defogger/trace/crc.asm" as crc
 import "defogger/script/types.asm" as ks
 import "defogger/script/verifier.asm" as ver

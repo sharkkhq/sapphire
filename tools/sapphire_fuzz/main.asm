@@ -12,30 +12,30 @@
 
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
-import "std/str.asm" as str
-import "std/fmt.asm" as fmt
-import "std/parse.asm" as prs
-import "std/json.asm" as json
+import "std/mem.hydro" as mem
+import "std/str.hydro" as str
+import "std/fmt.hydro" as fmt
+import "std/parse.hydro" as prs
+import "std/json.hydro" as json
 import "std/os/linux.asm" as linux
-import "std/math/math3d.asm" as m3d
-import "std/scene/material.asm" as mat
+import "std/math/math3d.hydro" as m3d
+import "std/scene/material.hydro" as mat
 import "std/image/types.asm" as it
-import "std/image/qoi.asm" as qoi
-import "std/image/tga.asm" as tga
-import "std/scene/gltf.asm" as gltf
-import "std/math/f64_bits.asm" as f64b
-import "std/audio/pcm.asm" as apcm
-import "std/audio/mixer.asm" as amix
-import "std/audio/spatial.asm" as aspat
-import "std/audio/simd.asm" as asimd
-import "std/gpu/mem.asm" as gmem
-import "std/gpu/spirv.asm" as gspv
-import "std/gpu/adreno/ir3.asm" as ir3
-import "std/gpu/amd/rdna.asm" as rdna
+import "std/image/qoi.hydro" as qoi
+import "std/image/tga.hydro" as tga
+import "std/scene/gltf.hydro" as gltf
+import "std/math/f64_bits.hydro" as f64b
+import "std/audio/pcm.hydro" as apcm
+import "std/audio/mixer.hydro" as amix
+import "std/audio/spatial.hydro" as aspat
+import "std/audio/simd.hydro" as asimd
+import "std/gpu/mem.hydro" as gmem
+import "std/gpu/spirv.hydro" as gspv
+import "std/gpu/adreno/ir3.hydro" as ir3
+import "std/gpu/amd/rdna.hydro" as rdna
 if_arch aarch64
-    import "std/gpu/adreno/pm4.asm" as pm4
-    import "std/gpu/adreno/gfx.asm" as gfx
+    import "std/gpu/adreno/pm4.hydro" as pm4
+    import "std/gpu/adreno/gfx.hydro" as gfx
 end
 
 import "core.asm" as fc
@@ -85,13 +85,13 @@ if_arch aarch64
 s_t_gpm4:    byte "gpu_pm4", 0
 end
 
-s_d_parse:   byte "std/parse.asm ground-truth round-trip + overflow/guard-page oracle", 0
-s_d_json:    byte "std/json.asm RFC 8259 DOM/writer/surrogate/depth/guard-page oracle", 0
-s_d_mat:     byte "std/scene/material.asm (.kmat + GGX) & math3d inverse-transpose oracle", 0
+s_d_parse:   byte "std/parse.hydro ground-truth round-trip + overflow/guard-page oracle", 0
+s_d_json:    byte "std/json.hydro RFC 8259 DOM/writer/surrogate/depth/guard-page oracle", 0
+s_d_mat:     byte "std/scene/material.hydro (.kmat + GGX) & math3d inverse-transpose oracle", 0
 s_d_img:     byte "std/image/{qoi,tga}.asm QOI lossless round-trip + TGA 24/32 RLE guard-page oracle", 0
-s_d_gltf:    byte "std/scene/gltf.asm GLB/glTF ground-truth + adversarial negative oracle", 0
+s_d_gltf:    byte "std/scene/gltf.hydro GLB/glTF ground-truth + adversarial negative oracle", 0
 s_d_audio:   byte "std/audio/{spatial,mixer,simd}.asm VBAP/IIR/FOA/invariance/SIMD guard-page oracle", 0
-s_d_gmem:    byte "std/gpu/mem.asm TigerBeetle GpuPool/GpuArena state-machine model checker", 0
+s_d_gmem:    byte "std/gpu/mem.hydro TigerBeetle GpuPool/GpuArena state-machine model checker", 0
 s_d_gir:     byte "std/gpu/adreno/ir3 + spirv + amd/rdna lowering & structural/CFG validator", 0
 s_d_asm:     byte "./sapphire vs ./bootstrap/sapphire differential assembler + disasm fuzzer", 0
 s_d_sh:      byte "./sapphire shader compute/vertex/fragment compiler crash/hang fuzzer", 0
@@ -159,7 +159,7 @@ TARGET_COUNT = 12
 end
 assert ($ - target_tbl) >> 5 == TARGET_COUNT
 
-// Helper: parse_arg_u64(arg0=cstr*) -> ret0=u64 (via std/str.asm + std/parse.asm)
+// Helper: parse_arg_u64(arg0=cstr*) -> ret0=u64 (via std/str.hydro + std/parse.hydro)
 align 4
 parse_arg_u64:
     do

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_win32_pe.sh — Dual-Arch PE32+ EXE/DLL/Reloc/Export/Unwind, std/pe64.asm & std/cli.asm Suite
+# tests/test_std_win32_pe.sh — Dual-Arch PE32+ EXE/DLL/Reloc/Export/Unwind, std/pe64.hydro & std/cli.hydro Suite
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,8 +23,8 @@ cat > "$TMP/imp_pe.asm" <<'EOF'
 import "std/abi/pe64.asm" as pe
 import "std/abi/win32.asm" as w32
 import "std/pe64_exe.asm" as peexe
-import "std/pe64.asm" as pe64
-import "std/cli.asm" as cli
+import "std/pe64.hydro" as pe64
+import "std/cli.hydro" as cli
 EOF
 for t in aapcs64 sysv_x64 win64_a64 win64_x64; do
     "$KY" build --target "$t" "$TMP/imp_pe.asm" -o "$TMP/imp_${t}.bin"
@@ -32,16 +32,16 @@ for t in aapcs64 sysv_x64 win64_a64 win64_x64; do
     test "$(wc -c < "$TMP/imp_${t}.bin")" -eq 0
     test "$(wc -c < "$TMP/imp_${t}_s.bin")" -eq 0
 done
-if sed 's://.*::' "$ROOT/std/pe64.asm" | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
-    echo "FAIL: std/pe64.asm must be Layer 1 freestanding (no OS/syscall deps)"
+if sed 's://.*::' "$ROOT/std/pe64.hydro" | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
+    echo "FAIL: std/pe64.hydro must be Layer 1 freestanding (no OS/syscall deps)"
     exit 1
 fi
 echo "PASS: 0-byte import & freestanding check passed across aapcs64, sysv_x64, win64_a64, win64_x64."
 
 echo "=== 2. 4-ABI Contract Proofs & Selfhost vs C17 Parity ==="
 cat > "$TMP/check_pe64_cli.asm" <<'EOF'
-import "std/pe64.asm" as pe64
-import "std/cli.asm" as cli
+import "std/pe64.hydro" as pe64
+import "std/cli.hydro" as cli
 org 0x1000
 emit pe64.text
 emit cli.text
@@ -52,7 +52,7 @@ for t in aapcs64 sysv_x64 win64_a64 win64_x64; do
     "$SEED" build --target "$t" "$TMP/check_pe64_cli.asm" -o "$TMP/pc_${t}_s.bin"
     cmp "$TMP/pc_${t}.bin" "$TMP/pc_${t}_s.bin"
 done
-echo "PASS: std/pe64.asm + std/cli.asm 100% PROVEN & C17-identical across all 4 ABIs."
+echo "PASS: std/pe64.hydro + std/cli.hydro 100% PROVEN & C17-identical across all 4 ABIs."
 
 echo "=== 3. Build Dual-Arch PE32+ DLL (Exports + Real DIR64 Reloc) & Host EXE (.pdata + Dual KERNEL32 IDT) ==="
 cat > "$TMP/test_dll.asm" <<'EOF'
@@ -148,8 +148,8 @@ org 0
 import "std/abi/pe64.asm" as pe
 import "std/abi/win32.asm" as w32
 import "std/pe64_exe.asm" as peexe
-import "std/pe64.asm" as pe64
-import "std/cli.asm" as cli
+import "std/pe64.hydro" as pe64
+import "std/cli.hydro" as cli
 
 // Intentionally split KERNEL32.dll imports across TWO independent descriptors to prove composable IDT!
 dll_import k32a, "KERNEL32.dll"
@@ -216,7 +216,7 @@ if_arch aarch64
             bl fail_code
         .ok_uw_call:
 
-            // 2. Self-inspect loaded EXE header via std/pe64.asm
+            // 2. Self-inspect loaded EXE header via std/pe64.hydro
             mov x0, x19
             movi x1, 0x5000
             add x2, sp, frame.info
@@ -253,7 +253,7 @@ if_arch aarch64
             bl fail_code
         .ok_idt:
 
-            // 3. Parse Windows CLI via std/cli.asm (--ok and --dll <path>)
+            // 3. Parse Windows CLI via std/cli.hydro (--ok and --dll <path>)
             call [iat_GetCommandLineA] using x8
             mov x20, x0
             mov x0, x20
@@ -427,7 +427,7 @@ elseif_arch x86_64
             call fail_code
         .ok_uw_call:
 
-            // 2. Self-inspect loaded EXE header via std/pe64.asm
+            // 2. Self-inspect loaded EXE header via std/pe64.hydro
             mov rcx, r12
             mov edx, 0x5000
             lea r8, [rsp + frame.info]
@@ -463,7 +463,7 @@ elseif_arch x86_64
             call fail_code
         .ok_idt:
 
-            // 3. Parse Windows CLI via std/cli.asm (--ok and --dll <path>)
+            // 3. Parse Windows CLI via std/cli.hydro (--ok and --dll <path>)
             call [iat_GetCommandLineA]
             mov r13, rax
             mov rcx, r13
@@ -728,7 +728,7 @@ for path, exp_mach, is_dll, exp_nsecs in specs:
 print("PASS: Python PE32+ structural oracle validated all 4 images (ARM64/AMD64 EXE+DLL).")
 PY
 
-echo "=== 5. Linux Dual-Arch Runtime Verification of std/pe64.asm (aapcs64 + sysv_x64) ==="
+echo "=== 5. Linux Dual-Arch Runtime Verification of std/pe64.hydro (aapcs64 + sysv_x64) ==="
 # Emit expected checksums from Python oracle for the two DLL images & host EXEs
 DLL_A64_CK=$(python3 -c 'import struct,sys; d=open(sys.argv[1],"rb").read(); l=struct.unpack_from("<I",d,60)[0]; c=l+88; a=0
 for i in range(0,len(d)&~1,2):
@@ -748,7 +748,7 @@ cat > "$TMP/test_pe64_linux.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
 import "std/abi/pe64.asm" as pe
-import "std/pe64.asm" as pe64
+import "std/pe64.hydro" as pe64
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as lfs
 
@@ -987,7 +987,7 @@ EOF
 "$KY" build --target aapcs64 "$TMP/test_pe64_linux.asm" -o "$TMP/pe64_a64"
 chmod +x "$TMP/pe64_a64"
 rc=0; run_a64 "$TMP/pe64_a64" || rc=$?; if [ "$rc" -ne 0 ]; then echo "FAIL: pe64_a64 rc=$rc"; exit 1; fi
-echo "PASS: std/pe64.asm runtime verified on Linux aapcs64."
+echo "PASS: std/pe64.hydro runtime verified on Linux aapcs64."
 
 "$KY" build --target sysv_x64 "$TMP/test_pe64_linux.asm" -o "$TMP/pe64_x64"
 chmod +x "$TMP/pe64_x64"
@@ -996,7 +996,7 @@ if [ "$HOST_ARCH" = "x86_64" ]; then
 elif [ -x "$QEMU_X64" ]; then
     "$QEMU_X64" "$TMP/pe64_x64"
 fi
-echo "PASS: std/pe64.asm runtime verified on Linux sysv_x64."
+echo "PASS: std/pe64.hydro runtime verified on Linux sysv_x64."
 
 echo "=== 6. Live Windows Native Execution (win64_a64 & win64_x64 EXE + Forced-Rebased DLL + .pdata + CLI) ==="
 win64_detect

@@ -3,10 +3,10 @@
 
 module_version 1, 0, 0
 
-import "std/ir/semir.asm" as semir
-import "defogger/wb/buf.asm" as wb
-import "defogger/wb/loader.asm" as ldr
-import "defogger/wb/decode.asm" as dec
+import "std/ir/semir.hydro" as semir
+import "defogger/wb/buf.hydro" as wb
+import "defogger/wb/loader.hydro" as ldr
+import "defogger/wb/decode.hydro" as dec
 
 // Xref kinds
 export const XREF_CALL:   u32 = 1

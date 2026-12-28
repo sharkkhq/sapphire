@@ -15,7 +15,7 @@ echo "=== 1. Automatic std/ resolution from outside repo (ZERO -I flags) ==="
 mkdir -p "$TMP/isolated"
 cat > "$TMP/isolated/use_std.asm" <<'EOF'
 import "std/abi/linux.asm" as lsys
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 qword lsys.AT_FDCWD
 emit mem.text
 EOF

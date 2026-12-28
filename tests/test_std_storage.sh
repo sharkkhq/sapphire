@@ -29,9 +29,9 @@ cat > "$TMP/test_storage.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/fs.asm" as osfs
-import "std/hash/crc32c.asm" as crc32c
-import "std/compress/lz4.asm" as lz4
-import "std/ds/hashmap.asm" as hm
+import "std/hash/crc32c.hydro" as crc32c
+import "std/compress/lz4.hydro" as lz4
+import "std/ds/hashmap.hydro" as hm
 import "std/storage/wal.asm" as wal
 import "std/storage/kkv.asm" as kkv
 

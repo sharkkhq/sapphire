@@ -8,27 +8,27 @@ TMP=$(mktemp -d /tmp/opencode/test_std_heap.XXXXXX 2>/dev/null || mktemp -d /tmp
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte & Layer 1 Freestanding Check (aapcs64 + sysv_x64) ==="
-if grep -qE '^\s*(import|include)\b' std/ds/heap.asm; then
-    echo "FAIL: std/ds/heap.asm must be Layer 1 freestanding (no import/include)"
+if grep -qE '^\s*(import|include)\b' std/ds/heap.hydro; then
+    echo "FAIL: std/ds/heap.hydro must be Layer 1 freestanding (no import/include)"
     exit 1
 fi
-if grep -qE '^\s*region\s+(data|bss)\b' std/ds/heap.asm; then
-    echo "FAIL: std/ds/heap.asm must have zero mutable globals (no data/bss regions)"
+if grep -qE '^\s*region\s+(data|bss)\b' std/ds/heap.hydro; then
+    echo "FAIL: std/ds/heap.hydro must have zero mutable globals (no data/bss regions)"
     exit 1
 fi
-if ! grep -qE '^module_version 1, 0, 0$' std/ds/heap.asm; then
-    echo "FAIL: std/ds/heap.asm must declare module_version 1, 0, 0"
+if ! grep -qE '^module_version 1, 0, 0$' std/ds/heap.hydro; then
+    echo "FAIL: std/ds/heap.hydro must declare module_version 1, 0, 0"
     exit 1
 fi
 
-HYDRO_CNT=$(grep -c '^// hydro: function ' std/ds/heap.asm)
+HYDRO_CNT=$(grep -c '^// hydro: function ' std/ds/heap.hydro)
 if [ "$HYDRO_CNT" -ne 28 ]; then
     echo "FAIL: expected 28 public hydro signatures (got $HYDRO_CNT)"
     exit 1
 fi
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/ds/heap.asm" as heap
+import "std/ds/heap.hydro" as heap
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -43,7 +43,7 @@ done
 echo "PASS: Layer 1 freestanding check passed (28 hydro signatures, 0 OS deps, 0 globals)"
 
 echo "=== 2. 6-ABI Pin-Safe Static Contract, Lint & Format Verification ==="
-CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --check-unemitted --std-pin --pin-safe --lint --fmt std/ds/heap.asm)
+CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --check-unemitted --std-pin --pin-safe --lint --fmt std/ds/heap.hydro)
 printf '%s\n' "$CHECK_OUT"
 
 for tgt in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
@@ -67,7 +67,7 @@ echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/ds/heap.asm" as heap
+import "std/ds/heap.hydro" as heap
 
 org 0x400000
 
@@ -1761,4 +1761,4 @@ else
     echo "SKIP: aapcs64 execution unavailable on this host (build succeeded)."
 fi
 
-echo "ALL std/ds/heap.asm TESTS PASSED!"
+echo "ALL std/ds/heap.hydro TESTS PASSED!"

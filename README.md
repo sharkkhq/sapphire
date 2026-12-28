@@ -13,7 +13,7 @@ Sapphire is a dual-architecture (**x86 16/32/64-bit** and **AArch64**) bare-meta
 - **One Self-Hosting Codebase (`src/`)** — `./sapphire` is written in Sapphire's own portable assembly. `make` verifies the [Stage-0 golden](bootstrap/) for the host and builds a native **x86-64** or **AArch64** binary at a byte-identical fixed point (`s1 == s2`), with zero libc and zero runtime dependencies.
 - **Machine-Checkable Contracts (`sapphire check` / `sapphire advise`)** — Annotate routines with `contract` blocks (inputs, outputs, clobbers, flags, `stack_max`, `stack_net`, `noreturn`) and hardware gates (`requires=avx2+fma3`). `sapphire check` and `sapphire advise` statically prove or refute every path without ever rewriting a single instruction.
 - **Zero-Overhead Structure & Portability** — Lexical register aliases (`let acc @ abi.arg0`), typed memory accesses (`mem64[p + 8]`), structured `if`/`while`/`repeat`/`match`, checked `frame save ... locals(...)` blocks, and portable-by-default `do … end` blocks (with `if_arch`/`if_abi` and `do native` escape hatches) that emit native x86-64 and AArch64 from one source while enforcing cross-arch contracts as an assembler invariant.
-- **Hydro (`./hydro`)** — A clean, Lua-inspired systems language (written itself in pure portable Sapphire assembly) that compiles straight to readable, contract-proven Sapphire `.asm` for both `aapcs64` and `sysv_x64`.
+- **Hydro** — Sapphire compiles typed `.hydro` roots and imports directly to machine code. Use `./hydro compile` only when you want an explicit assembly export.
 - **Assembly-Time Portable GPU Shaders** — Write `shader compute ... end` right alongside your CPU code and emit native **Adreno A7xx (`ir3`)**, **AMD RDNA2/RDNA3**, or **SPIR-V 1.0** at assembly time — no Vulkan, LLVM, or runtime shader compiler required.
 - **Flat Binaries *or* C-Interop ELF64 Objects** — Emit boot sectors and freestanding executables by default, or link seamlessly with GCC/Clang/LD/LLD via `--emit obj`, `export`/`extern`, and native relocation operators (`lo12()`, `got()`, `gotpcrel()`, `plt()`, `tpoff()`).
 - **Defogger (`./defogger`) & Freestanding `std/`** — Ship with a pure-assembly CPU/GPU debugger & time-travel tracer (`tools/defogger/`) plus a zero-byte-on-import standard library (`std/`) with full NEON & AVX2/FMA3 SIMD kernels.
@@ -138,7 +138,7 @@ k_xor:
 
 ## Hydro by Example
 
-Want high-level ergonomics without giving up predictability or inspectable assembly? **Hydro** gives you explicit types, value structs, pointers, and compile-time layout assertions — and compiles directly to clean, contract-annotated portable Sapphire `.asm`.
+Want high-level ergonomics without giving up predictability or inspectable assembly? **Hydro** gives you explicit types, value structs, pointers, and compile-time layout assertions — and compiles alongside handwritten assembly without generating intermediate files.
 
 ### 1. Structs, Pointers & Compile-Time Layout Proofs
 
@@ -200,13 +200,12 @@ end
 ### Compile, Prove & Assemble Hydro
 
 ```bash
-./hydro check   app.hydro                         # Type, layout & definite-init check
-./hydro compile app.hydro -o app.asm              # Emit readable portable Sapphire .asm
-./sapphire check  --target sysv_x64 --contracts app.asm
-./sapphire build  --target sysv_x64 --emit obj app.asm -o app.o
+./sapphire check --target sysv_x64 --contracts app.hydro
+./sapphire build --target sysv_x64 --emit obj app.hydro -o app.o
+./hydro compile --reproducible app.hydro -o app.asm  # Optional export
 ```
 
-Both AArch64-hosted and x86-64-hosted `./hydro` binaries emit **byte-identical** `.asm` output.
+Import Hydro modules by their `.hydro` paths. Keep handwritten `.asm` imports unchanged. See the [migration guide](docs/sapphire-2.0-migration.md) for retired adapters.
 
 ---
 
@@ -224,16 +223,8 @@ make rebuild        # Self-compile ./sapphire using ./sapphire (no C compiler ne
 
 The Linux CI job installs the [test dependencies](.github/workflows/ci.yml) in an Arch Linux container and builds a pinned [Unown](https://github.com/sharkkhq/unown) solver for the proof suites. For local proofs, place the solver next to `./sapphire` or at `../unown/build/unown`. Bootstrap and release packaging work without Unown.
 
-`version.toml` records the toolchain versions. Use `python3 tools/version.py --bump patch` for a compatible fix or `--bump minor` for a new development feature. Add `--tool hydro` to change Hydro's own version. After a Sapphire bump, regenerate the workbench and the Windows adapter that imports it, in this order:
+`version.toml` records the toolchain versions. Use `python3 tools/version.py --bump patch` for a compatible fix or `--bump minor` for a new development feature. Add `--tool hydro` to change Hydro's own version. Run `python3 tools/version.py` to verify embedded constants and server identities. Version bumps and publishing release tags are separate steps.
 
-```sh
-make hydro
-./hydro compile --reproducible tools/defogger/wb/session.hydro -o tools/defogger/wb/session.asm
-./hydro compile -t win64_x64 --reproducible tools/defogger/target/windows/wb_host.hydro -o tools/defogger/target/windows/wb_host.asm
-python3 tools/version.py
-```
-
-The last command checks the embedded constants and server identities. Version bumps and publishing release tags are separate steps.
 
 CI runs on pushes and pull requests to `main`. The Linux build job packages all six archives, verifies `SHA256SUMS` and rehearses publication without uploading. After CI passes, push a version tag such as `v0.28.0` to trigger [Release](.github/workflows/release.yml). To retry, run Release manually with the existing tag. It builds the tagged commit, not the selected branch, and replaces same-named release assets.
 

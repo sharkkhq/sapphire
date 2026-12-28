@@ -2,8 +2,8 @@
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
-import "std/fmt.asm" as fmt
-import "std/mem.asm" as mem
+import "std/fmt.hydro" as fmt
+import "std/mem.hydro" as mem
 import "defogger/api/types.asm" as kapi
 import "defogger/platform/linux/io.asm" as io
 import "defogger/core/provenance.asm" as prov

@@ -7,8 +7,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only Zero-Byte Guarantee (aapcs64 + sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/hash/crc32c.asm" as crc32c
-import "std/compress/lz4.asm" as lz4
+import "std/hash/crc32c.hydro" as crc32c
+import "std/compress/lz4.hydro" as lz4
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -19,12 +19,12 @@ for target in aapcs64 sysv_x64; do
         exit 1
     fi
 done
-echo "PASS: Importing std/hash/crc32c.asm and std/compress/lz4.asm emits 0 bytes on aapcs64 and sysv_x64!"
+echo "PASS: Importing std/hash/crc32c.hydro and std/compress/lz4.hydro emits 0 bytes on aapcs64 and sysv_x64!"
 
 echo "=== 2. Dual-Arch Contract & Advise Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_prims.asm" <<'EOF'
-import "std/hash/crc32c.asm" as crc32c
-import "std/compress/lz4.asm" as lz4
+import "std/hash/crc32c.hydro" as crc32c
+import "std/compress/lz4.hydro" as lz4
 
 org 0x400000
 
@@ -58,8 +58,8 @@ cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/hash/crc32c.asm" as crc32c
-import "std/compress/lz4.asm" as lz4
+import "std/hash/crc32c.hydro" as crc32c
+import "std/compress/lz4.hydro" as lz4
 
 org 0x400000
 

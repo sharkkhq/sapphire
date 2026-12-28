@@ -9,18 +9,18 @@ TMP=$(mktemp -d /tmp/opencode/test_std_hw_nic.XXXXXX 2>/dev/null || mktemp -d /t
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/hw/mii.asm
-	std/hw/nic/r8169.asm
-	std/hw/nic/e1000e.asm
-	std/hw/nic/igb.asm
+	std/hw/mii.hydro
+	std/hw/nic/r8169.hydro
+	std/hw/nic/e1000e.hydro
+	std/hw/nic/igb.hydro
 )
 
 echo "=== 1. Zero-Byte-on-Import & Layer 0/1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/hw/mii.asm" as mii
-import "std/hw/nic/r8169.asm" as r8169
-import "std/hw/nic/e1000e.asm" as e1000e
-import "std/hw/nic/igb.asm" as igb
+import "std/hw/mii.hydro" as mii
+import "std/hw/nic/r8169.hydro" as r8169
+import "std/hw/nic/e1000e.hydro" as e1000e
+import "std/hw/nic/igb.hydro" as igb
 EOF
 
 for abi in sysv_x64 aapcs64 darwin_a64; do
@@ -61,12 +61,12 @@ echo "=== 3. Combined Pin-Safe Contract Proof (sysv_x64, aapcs64, darwin_a64) ==
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
-import "std/mem.asm" as mem
-import "std/hash/crc32.asm" as crc32
-import "std/hw/mii.asm" as mii
-import "std/hw/nic/r8169.asm" as r8169
-import "std/hw/nic/e1000e.asm" as e1000e
-import "std/hw/nic/igb.asm" as igb
+import "std/mem.hydro" as mem
+import "std/hash/crc32.hydro" as crc32
+import "std/hw/mii.hydro" as mii
+import "std/hw/nic/r8169.hydro" as r8169
+import "std/hw/nic/e1000e.hydro" as e1000e
+import "std/hw/nic/igb.hydro" as igb
 
 org 0x400000
 
@@ -94,10 +94,10 @@ echo "PASS: Combined pin-safe contract proof passed with 0 violated, 0 unproven,
 if [ -x ./hydro ]; then
 	echo "=== 4. Hydro FFI Check (all 4 modules) ==="
 	cat > "$TMP/check_hydro.hydro" <<'EOF'
-import "std/hw/mii.asm" as mii
-import "std/hw/nic/r8169.asm" as r8169
-import "std/hw/nic/e1000e.asm" as e1000e
-import "std/hw/nic/igb.asm" as igb
+import "std/hw/mii.hydro" as mii
+import "std/hw/nic/r8169.hydro" as r8169
+import "std/hw/nic/e1000e.hydro" as e1000e
+import "std/hw/nic/igb.hydro" as igb
 
 region text
 export function check_mii_r8169(st: *r8169.RtlState, mac: *const u8, buf: *u8, pval: *u16): u64
@@ -157,12 +157,12 @@ org 0x400000
 
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/mem.asm" as mem
-import "std/hash/crc32.asm" as crc32
-import "std/hw/mii.asm" as mii
-import "std/hw/nic/r8169.asm" as rtl
-import "std/hw/nic/e1000e.asm" as e1000e
-import "std/hw/nic/igb.asm" as igb
+import "std/mem.hydro" as mem
+import "std/hash/crc32.hydro" as crc32
+import "std/hw/mii.hydro" as mii
+import "std/hw/nic/r8169.hydro" as rtl
+import "std/hw/nic/e1000e.hydro" as e1000e
+import "std/hw/nic/igb.hydro" as igb
 
 struct SimNic, layout=c
 	xid:                u32

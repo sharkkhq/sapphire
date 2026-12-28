@@ -2715,8 +2715,6 @@ s_import_pfx:     byte "import \"", 0
 s_import_as:      byte "\" as ", 0
 s_import_req:     byte " require ^", 0
 s_mod_ver_pfx:    byte "module_version ", 0
-s_hydro_ext:      byte ".hydro", 0
-s_asm_ext:        byte ".asm", 0
 s_emit_pfx:       byte "emit ", 0
 s_region_pfx:     byte "region ", 0
 s_region_rodata:  byte "region rodata", 10, 0

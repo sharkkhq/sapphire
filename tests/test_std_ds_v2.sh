@@ -22,18 +22,18 @@ source "$ROOT/tests/test_common.sh"
 
 ALL_ABIS="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
 NEW_MODS=(
-	std/ds/slotmap.asm
-	std/ds/mpmc.asm
-	std/ds/lru.asm
-	std/ds/heap.asm
+	std/ds/slotmap.hydro
+	std/ds/mpmc.hydro
+	std/ds/lru.hydro
+	std/ds/heap.hydro
 )
 UPD_MODS=(
 	std/alloc/slab.asm
 	std/ds/bytebuf.asm
-	std/mem.asm
-	std/alloc/arena.asm
-	std/ds/hashmap.asm
-	std/ds/interner.asm
+	std/mem.hydro
+	std/alloc/arena.hydro
+	std/ds/hashmap.hydro
+	std/ds/interner.hydro
 )
 
 TMP="$(mktemp -d /tmp/opencode/test_std_ds_v2.XXXXXX)"
@@ -41,16 +41,16 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/mem.asm" as mem
-import "std/alloc/arena.asm" as arena
+import "std/mem.hydro" as mem
+import "std/alloc/arena.hydro" as arena
 import "std/alloc/slab.asm" as slab
 import "std/ds/bytebuf.asm" as bb
-import "std/ds/hashmap.asm" as hm
-import "std/ds/interner.asm" as strint
-import "std/ds/slotmap.asm" as slotmap
-import "std/ds/mpmc.asm" as mpmc
-import "std/ds/lru.asm" as lru
-import "std/ds/heap.asm" as heap
+import "std/ds/hashmap.hydro" as hm
+import "std/ds/interner.hydro" as strint
+import "std/ds/slotmap.hydro" as slotmap
+import "std/ds/mpmc.hydro" as mpmc
+import "std/ds/lru.hydro" as lru
+import "std/ds/heap.hydro" as heap
 EOF
 
 for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
@@ -97,16 +97,16 @@ echo "=== 3. Combined Emitted 6-ABI Contract & Pin-Safety Proofs (incl. slab.vm 
 cat > "$TMP/emit_all_6abi.asm" <<'EOF'
 import "std/atomic.asm" as atom
 import "std/os/vm.asm" as vm
-import "std/mem.asm" as mem
-import "std/alloc/arena.asm" as arena
+import "std/mem.hydro" as mem
+import "std/alloc/arena.hydro" as arena
 import "std/alloc/slab.asm" as slab
 import "std/ds/bytebuf.asm" as bb
-import "std/ds/hashmap.asm" as hm
-import "std/ds/interner.asm" as strint
-import "std/ds/slotmap.asm" as slotmap
-import "std/ds/mpmc.asm" as mpmc
-import "std/ds/lru.asm" as lru
-import "std/ds/heap.asm" as heap
+import "std/ds/hashmap.hydro" as hm
+import "std/ds/interner.hydro" as strint
+import "std/ds/slotmap.hydro" as slotmap
+import "std/ds/mpmc.hydro" as mpmc
+import "std/ds/lru.hydro" as lru
+import "std/ds/heap.hydro" as heap
 
 org 0x400000
 emit atom.text
@@ -155,16 +155,16 @@ done
 
 echo "=== 4. Hydro FFI Check Importing All 10 Modules ==="
 cat > "$TMP/hydro_imports.hydro" <<'EOF'
-import "std/mem.asm" as mem
-import "std/alloc/arena.asm" as arena
+import "std/mem.hydro" as mem
+import "std/alloc/arena.hydro" as arena
 import "std/alloc/slab.asm" as slab
 import "std/ds/bytebuf.asm" as bb
-import "std/ds/hashmap.asm" as hm
-import "std/ds/interner.asm" as strint
-import "std/ds/slotmap.asm" as slotmap
-import "std/ds/mpmc.asm" as mpmc
-import "std/ds/lru.asm" as lru
-import "std/ds/heap.asm" as heap
+import "std/ds/hashmap.hydro" as hm
+import "std/ds/interner.hydro" as strint
+import "std/ds/slotmap.hydro" as slotmap
+import "std/ds/mpmc.hydro" as mpmc
+import "std/ds/lru.hydro" as lru
+import "std/ds/heap.hydro" as heap
 
 function main(): i32
 	return 0
@@ -187,16 +187,16 @@ import "std/atomic.asm" as atom
 import "std/os/vm.asm" as vm
 import "std/os/sync_linux.asm" as sync
 import "std/os/thread.asm" as thr
-import "std/mem.asm" as mem
-import "std/alloc/arena.asm" as arena
+import "std/mem.hydro" as mem
+import "std/alloc/arena.hydro" as arena
 import "std/alloc/slab.asm" as slab
 import "std/ds/bytebuf.asm" as bb
-import "std/ds/hashmap.asm" as hm
-import "std/ds/interner.asm" as strint
-import "std/ds/slotmap.asm" as slotmap
-import "std/ds/mpmc.asm" as mpmc
-import "std/ds/lru.asm" as lru
-import "std/ds/heap.asm" as heap
+import "std/ds/hashmap.hydro" as hm
+import "std/ds/interner.hydro" as strint
+import "std/ds/slotmap.hydro" as slotmap
+import "std/ds/mpmc.hydro" as mpmc
+import "std/ds/lru.hydro" as lru
+import "std/ds/heap.hydro" as heap
 
 VADDR = 0x400000
 org VADDR

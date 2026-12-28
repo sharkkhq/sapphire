@@ -15,10 +15,10 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Freestanding Checks ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/scene/threemf.asm" as threemf
-import "std/scene/bvh_anim.asm" as bvh
-import "std/scene/usda.asm" as usda
-import "std/scene/blend.asm" as blend
+import "std/scene/threemf.hydro" as threemf
+import "std/scene/bvh_anim.hydro" as bvh
+import "std/scene/usda.hydro" as usda
+import "std/scene/blend.hydro" as blend
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
@@ -28,7 +28,7 @@ for tgt in sysv_x64 aapcs64; do
 		exit 1
 	fi
 done
-for f in std/scene/threemf.asm std/scene/bvh_anim.asm std/scene/usda.asm std/scene/blend.asm; do
+for f in std/scene/threemf.hydro std/scene/bvh_anim.hydro std/scene/usda.hydro std/scene/blend.hydro; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f contains syscall (must be Layer 1 freestanding)"
 		exit 1
@@ -37,16 +37,16 @@ done
 echo "PASS: 0-byte import & Layer 1 freestanding verified."
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-for f in std/scene/threemf.asm std/scene/bvh_anim.asm std/scene/usda.asm std/scene/blend.asm; do
+for f in std/scene/threemf.hydro std/scene/bvh_anim.hydro std/scene/usda.hydro std/scene/blend.hydro; do
 	"$KY" check --target sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f"
 done
 
 echo "=== 3. Dual-Arch Round-Trip & Adversarial Tests (3MF / BVH / USDA / BLEND) ==="
 cat > "$TMP/test_w3c.hydro" <<'EOF'
-import "std/scene/threemf.asm" as threemf
-import "std/scene/bvh_anim.asm" as bvh
-import "std/scene/usda.asm" as usda
-import "std/scene/blend.asm" as blend
+import "std/scene/threemf.hydro" as threemf
+import "std/scene/bvh_anim.hydro" as bvh
+import "std/scene/usda.hydro" as usda
+import "std/scene/blend.hydro" as blend
 
 region text
 
@@ -520,10 +520,10 @@ EOF
 
 cat > "$TMP/harness.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/scene/threemf.asm" as threemf
-import "std/scene/bvh_anim.asm" as bvh
-import "std/scene/usda.asm" as usda
-import "std/scene/blend.asm" as blend
+import "std/scene/threemf.hydro" as threemf
+import "std/scene/bvh_anim.hydro" as bvh
+import "std/scene/usda.hydro" as usda
+import "std/scene/blend.hydro" as blend
 import "$TMP/test_w3c.asm" as tv
 
 pin rt @ sysv_x64:r15, aapcs64:x28

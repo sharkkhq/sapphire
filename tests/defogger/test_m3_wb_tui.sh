@@ -20,7 +20,7 @@ else
 fi
 
 echo "=== 1. Dual-Arch Contract & Pin Proof (session.asm -> tui.asm) ==="
-"$SAP" check --target aapcs64,sysv_x64 --check-unemitted --std-pin --pin-safe "$ROOT/tools/defogger/wb/session.asm"
+"$SAP" check --target aapcs64,sysv_x64 --check-unemitted --std-pin --pin-safe "$ROOT/tools/defogger/wb/session.hydro"
 
 echo "=== 2. Cross-ABI Builds (sysv_x64, aapcs64, darwin_a64) ==="
 "$SAP" build --target sysv_x64   "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb-x64"

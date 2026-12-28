@@ -12,7 +12,7 @@ trap cleanup EXIT
 
 echo "=== 1. Zero-Byte-on-Import & Layer 1 Freestanding Check (sysv_x64 & aapcs64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/crypto/p384.asm" as p384
+import "std/crypto/p384.hydro" as p384
 EOF
 
 for tgt in sysv_x64 aapcs64; do
@@ -26,15 +26,15 @@ for tgt in sysv_x64 aapcs64; do
 done
 
 # Layer 1 freestanding check: zero OS imports, zero svc/syscall instructions
-if sed 's://.*::' std/crypto/p384.asm | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
-    echo "FAIL: std/crypto/p384.asm contains OS dependency or syscall/svc"
+if sed 's://.*::' std/crypto/p384.hydro | grep -qE 'linux|win32|\bsyscall\b|\bsvc\b'; then
+    echo "FAIL: std/crypto/p384.hydro contains OS dependency or syscall/svc"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding check (0 OS imports, 0 svc/syscall)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
-import "std/crypto/p384.asm" as p384
+import "std/crypto/p384.hydro" as p384
 emit p384.rodata
 emit p384.text
 EOF
@@ -256,7 +256,7 @@ echo "=== 4. Freestanding W^X ELF64 Runtime Verification (sysv_x64 & aapcs64) ==
 cat > "$TMP/test_p384_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/crypto/p384.asm" as p384
+import "std/crypto/p384.hydro" as p384
 
 
 org 0x400000

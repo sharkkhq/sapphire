@@ -4,11 +4,11 @@
 
 module_version 1, 0, 0
 
-import "std/ir/semir.asm" as semir
-import "defogger/wb/buf.asm" as wb
-import "defogger/wb/loader.asm" as ldr
-import "defogger/wb/decode.asm" as dec
-import "defogger/wb/analysis.asm" as anal
+import "std/ir/semir.hydro" as semir
+import "defogger/wb/buf.hydro" as wb
+import "defogger/wb/loader.hydro" as ldr
+import "defogger/wb/decode.hydro" as dec
+import "defogger/wb/analysis.hydro" as anal
 
 // Doctor rule IDs
 export const RULE_GPU_MISSING_SY:    u32 = 1 // PROVEN: Adreno ir3 async tex/ldg consumed without (sy)

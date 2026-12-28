@@ -13,19 +13,19 @@ TMP=$(mktemp -d /tmp/opencode/test_std_mex.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/scene/mex_mat.asm
-	std/scene/mex.asm
-	std/scene/mex_filter.asm
-	std/scene/mex_text.asm
+	std/scene/mex_mat.hydro
+	std/scene/mex.hydro
+	std/scene/mex_filter.hydro
+	std/scene/mex_text.hydro
 )
 ALL_ABIS=(sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64)
 
 echo "=== 1. Import-Only Zero-Byte & Layer 1 Freestanding Checks (All 6 ABIs) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/scene/mex_mat.asm" as mmat
-import "std/scene/mex.asm" as mex
-import "std/scene/mex_filter.asm" as mflt
-import "std/scene/mex_text.asm" as mtxt
+import "std/scene/mex_mat.hydro" as mmat
+import "std/scene/mex.hydro" as mex
+import "std/scene/mex_filter.hydro" as mflt
+import "std/scene/mex_text.hydro" as mtxt
 EOF
 
 for abi in "${ALL_ABIS[@]}"; do
@@ -77,13 +77,13 @@ echo "PASS: All 4 MEX modules PROVEN across all 6 ABIs with 0 violated, 0 unprov
 
 echo "=== 3. Standalone C-ABI Object Library Export (--emit obj, All 6 ABIs) ==="
 cat > "$TMP/mex_lib.asm" <<'EOF'
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/scene/mex_mat.asm" as mmat
-import "std/scene/mex.asm" as mex
-import "std/scene/mex_filter.asm" as mflt
-import "std/scene/mex_text.asm" as mtxt
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/scene/mex_mat.hydro" as mmat
+import "std/scene/mex.hydro" as mex
+import "std/scene/mex_filter.hydro" as mflt
+import "std/scene/mex_text.hydro" as mtxt
 
 export mex_build_mexb, function
 export mex_validate_mexb, function
@@ -225,12 +225,12 @@ cat > "$TMP/test_core.hydro" <<'HYDRO_EOF'
 
 module_version 1, 0, 0
 
-import "std/mem.asm" as smem
-import "std/crypto/blake3.asm" as blake3
-import "std/scene/mex.asm" as mex
-import "std/scene/mex_mat.asm" as mmat
-import "std/scene/mex_filter.asm" as mflt
-import "std/scene/mex_text.asm" as mtxt
+import "std/mem.hydro" as smem
+import "std/crypto/blake3.hydro" as blake3
+import "std/scene/mex.hydro" as mex
+import "std/scene/mex_mat.hydro" as mmat
+import "std/scene/mex_filter.hydro" as mflt
+import "std/scene/mex_text.hydro" as mtxt
 
 region text
 
@@ -1286,13 +1286,13 @@ org 0x400000
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as lsys
 import "std/os/io.asm" as osio
-import "std/mem.asm" as smem
-import "std/hash/crc32c.asm" as crc32c
-import "std/crypto/blake3.asm" as blake3
-import "std/scene/mex.asm" as mex
-import "std/scene/mex_mat.asm" as mmat
-import "std/scene/mex_filter.asm" as mflt
-import "std/scene/mex_text.asm" as mtxt
+import "std/mem.hydro" as smem
+import "std/hash/crc32c.hydro" as crc32c
+import "std/crypto/blake3.hydro" as blake3
+import "std/scene/mex.hydro" as mex
+import "std/scene/mex_mat.hydro" as mmat
+import "std/scene/mex_filter.hydro" as mflt
+import "std/scene/mex_text.hydro" as mtxt
 import "$TMP/test_core.asm" as tc
 
 ARENA_BYTES = 524288

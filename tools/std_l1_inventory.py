@@ -31,9 +31,9 @@ INVENTORY_MD = ROOT / "docs" / "milestone6-inventory.md"
 
 IMP_RE = re.compile(r'^\s*(?:import|include(?:\s+once)?)\s+"([^"]+)"', re.M)
 FACADE_PATHS = {
-    "std/json.asm",
-    "std/toml.asm",
-    "std/regex.asm",
+    "std/json.hydro",
+    "std/toml.hydro",
+    "std/regex.hydro",
     "std/gpu/backend.asm",
     "std/bifrost/auto.asm",
     "std/bifrost/static.asm",
@@ -172,11 +172,11 @@ def classify_disposition(path: str, baseline_layer: str | None, cur_layer: str, 
         return "l1_i386_32bit_exception"
     parts = path.split("/")
     top = parts[1] if len(parts) > 2 else "(root)"
-    if top in ("alloc", "arch") or path in ("std/mem.asm", "std/mem_simd.asm", "std/str.asm", "std/algo.asm", "std/cli.asm", "std/fmt.asm", "std/fmt_float.asm"):
+    if top in ("alloc", "arch") or path in ("std/mem.hydro", "std/mem_simd.hydro", "std/str.hydro", "std/algo.hydro", "std/cli.hydro", "std/fmt.hydro", "std/fmt_float.hydro"):
         return "port_wave1_alloc_byte"
-    if top in ("ds",) or path in ("std/scan.asm", "std/unicode.asm"):
+    if top in ("ds",) or path in ("std/scan.hydro", "std/unicode.hydro"):
         return "port_wave2_scan_ds"
-    if top in ("parse", "enc", "json", "toml", "regex", "unicode") or path in ("std/parse.asm", "std/json.asm", "std/toml.asm", "std/toml_writer.asm", "std/regex.asm", "std/pe64.asm"):
+    if top in ("parse", "enc", "json", "toml", "regex", "unicode") or path in ("std/parse.hydro", "std/json.hydro", "std/toml.hydro", "std/toml_writer.hydro", "std/regex.hydro", "std/pe64.hydro"):
         return "port_wave3_parse_enc_facade"
     if top in ("hash", "crypto"):
         return "port_wave4_hash_crypto"

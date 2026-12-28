@@ -13,8 +13,8 @@ import "std/abi/macho64.asm" as mo
 import "std/macho64_exe.asm" as mo_exe
 import "std/abi/darwin.asm" as dar
 import "std/atomic.asm" as atom
-import "std/net/http.asm" as http
-import "std/net/dns.asm" as dns
+import "std/net/http.hydro" as http
+import "std/net/dns.hydro" as dns
 import "std/os/darwin.asm" as dos
 import "std/os/darwin_fs.asm" as dfs
 import "std/os/darwin_proc.asm" as dproc

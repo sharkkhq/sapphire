@@ -8,7 +8,7 @@ org 0x100000000
 
 import "std/abi/macho64.asm" as mo
 import "std/abi/darwin.asm" as dar
-import "std/gpu/apple/agx.asm" as agx
+import "std/gpu/apple/agx.hydro" as agx
 
 // ============================================================================
 // Mach-O 64-bit ARM64 Header (11 Load Commands, PIE, IOKit Chained Fixups)

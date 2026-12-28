@@ -300,7 +300,7 @@ if [ "$(uname -s)" = "Darwin" ]; then
 	chmod +x "$TMP/hydro_native"
 	codesign -s - "$TMP/hydro_native" >/dev/null 2>&1 || true
 	cat > "$TMP/std_probe.hydro" <<'EOF'
-import "std/mem.asm" as mem
+import "std/mem.hydro" as mem
 export function main(): i64 { return 0; }
 EOF
 	"$TMP/hydro_native" compile "$TMP/std_probe.hydro" -o "$TMP/std_probe.asm"

@@ -3,7 +3,7 @@
 
 module_version 1, 0, 0
 
-import "std/ir/semir.asm" as semir
+import "std/ir/semir.hydro" as semir
 import "src/compiler/ir/builder.hydro" as ir
 
 export const ROLE_UNSUPPORTED: i64 = -1

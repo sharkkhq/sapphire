@@ -16,20 +16,20 @@ ALL6="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
 
 echo "=== 1. Zero-Byte Import Guarantee (6 ABIs) ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/image/geometry.asm" as g
+import "std/image/geometry.hydro" as g
 EOF
 for abi in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
 	"$KY" build --target "$abi" "$TMP/imp.asm" -o "$TMP/imp_${abi}.bin"
 	sz="$(wc -c < "$TMP/imp_${abi}.bin")"
 	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: std/image/geometry.asm emitted $sz bytes on $abi (expected 0)"
+		echo "FAIL: std/image/geometry.hydro emitted $sz bytes on $abi (expected 0)"
 		exit 1
 	fi
 done
 echo "PASS: 0-byte import verified on all 6 ABIs."
 
 echo "=== 2. Layer 1 Freestanding Check ==="
-for f in std/image/geometry.asm std/image/geometry.hydro; do
+for f in std/image/geometry.hydro std/image/geometry.hydro; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f contains syscall/svc/sys_trap"
 		exit 1
@@ -39,31 +39,31 @@ for f in std/image/geometry.asm std/image/geometry.hydro; do
 		exit 1
 	fi
 done
-if grep -nE '^\s*import\s' "$ROOT/std/image/geometry.asm" | grep -vq 'std/math/f64_bits.asm'; then
-	echo "FAIL: std/image/geometry.asm imports non-Layer-1 dependency"
+if grep -nE '^\s*import\s' "$ROOT/std/image/geometry.hydro" | grep -vq 'std/math/f64_bits.hydro'; then
+	echo "FAIL: std/image/geometry.hydro imports non-Layer-1 dependency"
 	exit 1
 fi
 echo "PASS: std/image/geometry is freestanding Layer 1."
 
 echo "=== 3. 6-ABI Contract / Pin-Safe / Lint / Fmt Proofs ==="
-OUT="$("$KY" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/image/geometry.asm")"
+OUT="$("$KY" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/image/geometry.hydro")"
 CLEAN="$(echo "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)"
 if [ "$CLEAN" -ne 6 ]; then
 	echo "$OUT"
 	echo "FAIL: geometry.asm clean summaries=$CLEAN/6"
 	exit 1
 fi
-echo "PASS: std/image/geometry.asm proven with 0 findings on all 6 ABIs."
+echo "PASS: std/image/geometry.hydro proven with 0 findings on all 6 ABIs."
 
 echo "=== 4. Reproducible Hydro Source Parity ==="
 "$HYDRO" check -t portable std/image/geometry.hydro >/dev/null
 "$HYDRO" compile -t portable --reproducible std/image/geometry.hydro -o "$TMP/repro.asm"
-cmp "$ROOT/std/image/geometry.asm" "$TMP/repro.asm"
+cmp "$ROOT/std/image/geometry.hydro" "$TMP/repro.asm"
 echo "PASS: geometry.hydro -> geometry.asm reproducible."
 
 echo "=== 5. Dual-Arch Runtime Tests (sysv_x64 + aapcs64) ==="
 cat > "$TMP/g_rt.hydro" <<'EOF'
-import "std/image/geometry.asm" as g
+import "std/image/geometry.hydro" as g
 
 region text
 
@@ -237,8 +237,8 @@ EOF
 cat > "$TMP/g_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
-import "std/math/f64_bits.asm" as fb
-import "std/image/geometry.asm" as g
+import "std/math/f64_bits.hydro" as fb
+import "std/image/geometry.hydro" as g
 import "$TMP/g_rt.asm" as rt
 
 org 0x400000

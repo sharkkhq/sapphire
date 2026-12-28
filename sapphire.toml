@@ -1,4 +1,8 @@
 # Sapphire repository manifest
+[check]
+# Directly lowered GPU backends include large, cyclic control-flow graphs.
+max_steps = 200000
+
 [packages]
 defogger = "tools/defogger"
 hydro = "tools/hydro"

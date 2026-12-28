@@ -2,7 +2,7 @@
 # tests/test_std_time_calendar.sh — Unit 1 (Milestone U3) verification:
 #   - 0-byte import & Layer 1 purity across all 6 ABIs
 #   - 6-ABI contract, pin-safety, lint & fmt checks (0 findings)
-#   - ./hydro check importing std/time/calendar.asm
+#   - ./hydro check importing std/time/calendar.hydro
 #   - Dual-arch (sysv_x64 + aapcs64) runtime tests:
 #     * parse_id (all 16 canonical names + aliases + case-insensitivity + invalid)
 #     * parse_era (all eras across calendars + ERA_NONE + ERA_INVALID)
@@ -23,14 +23,14 @@ HYDRO="${HYDRO:-$ROOT/hydro}"
 source "$ROOT/tests/test_common.sh"
 
 ALL_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
-MOD="std/time/calendar.asm"
+MOD="std/time/calendar.hydro"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_time_calendar.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/time/calendar.asm" as cal
+import "std/time/calendar.hydro" as cal
 EOF
 for tgt in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$KY" build --target "$tgt" "$TMP/import_only.asm" -o "$TMP/imp_${tgt}.bin"
@@ -68,7 +68,7 @@ done
 
 echo "=== 3. Hydro FFI Check ==="
 cat > "$TMP/hydro_imp.hydro" <<'EOF'
-import "std/time/calendar.asm" as cal
+import "std/time/calendar.hydro" as cal
 
 function main(): i32
 	local id: u32 = cal.parse_id("iso8601", 7)
@@ -87,8 +87,8 @@ echo "=== 4. Dual-Arch Linux Runtime Test (sysv_x64 + aapcs64) ==="
 cat > "$TMP/test_cal_rt.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/time/date.asm" as date
-import "std/time/calendar.asm" as cal
+import "std/time/date.hydro" as date
+import "std/time/calendar.hydro" as cal
 
 VADDR = 0x400000
 org VADDR
@@ -923,4 +923,4 @@ chmod +x "$TMP/test_cal_a64"
 run_a64 "$TMP/test_cal_a64"
 echo "PASS: aapcs64 (qemu-aarch64) runtime test passed."
 
-echo "ALL TESTS PASSED: std/time/calendar.asm (Milestone U3 Unit 1)"
+echo "ALL TESTS PASSED: std/time/calendar.hydro (Milestone U3 Unit 1)"

@@ -69,7 +69,7 @@ echo "=== Section 1b: Issue #262 Standalone ergo.pack_tex Host (Zero scene/anim/
 python3 - "$TMP/pack_tex_mini.tex" "$ROOT" <<'PY'
 import struct, sys
 sys.path.insert(0, sys.argv[2] + "/tools")
-import sync_hydro_std as shs
+from blake3_reference import blake3
 
 def crc32c(data):
     crc = 0xFFFFFFFF
@@ -99,7 +99,7 @@ hdr[0x7C] = page_shift
 body = bytearray(file_bytes - mip_table_off)
 struct.pack_into('<QIIBBHIII', body, 0, payload_off, len(payload), len(payload), 0, 0, 0, W * 4, len(payload), crc32c(payload))
 body[payload_off - mip_table_off:payload_off - mip_table_off + len(payload)] = payload
-hdr[0x58:0x78] = shs.blake3(bytes(body))
+hdr[0x58:0x78] = blake3(bytes(body))
 struct.pack_into('<I', hdr, 0x78, crc32c(bytes(hdr[0:0x78]) + bytes(hdr[0x7C:0x80])))
 out = bytearray(file_bytes)
 out[0:128] = hdr
@@ -113,7 +113,7 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
-import "std/image/tex.asm" as tex
+import "std/image/tex.hydro" as tex
 import "std/bifrost/ergo.asm" as ergo
 
 export struct PackTexReport
@@ -333,12 +333,12 @@ module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/scene.asm" as sc
-import "std/bifrost/ui2d.asm" as ui2d
-import "std/bifrost/ergo_post.asm" as post
-import "std/bifrost/ergo_anim.asm" as anim
-import "std/bifrost/ergo_debug.asm" as dbg
-import "std/bifrost/ergo_assets.asm" as ast
+import "std/bifrost/scene.hydro" as sc
+import "std/bifrost/ui2d.hydro" as ui2d
+import "std/bifrost/ergo_post.hydro" as post
+import "std/bifrost/ergo_anim.hydro" as anim
+import "std/bifrost/ergo_debug.hydro" as dbg
+import "std/bifrost/ergo_assets.hydro" as ast
 
 export struct ErgoShaders
 	std_vs:       bt.Program
@@ -2016,17 +2016,17 @@ echo "=== Section 2: Dual-Arch Zero-Cap Stress & Full-Stack Ergo Suite (sysv_x64
 
 cat > "$TMP/ergo_cpu_main.asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/proc.asm" as osproc
-import "std/fmt.asm" as fmt
-import "std/gpu/cpu/abi.asm" as cabi
+import "std/fmt.hydro" as fmt
+import "std/gpu/cpu/abi.hydro" as cabi
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
-import "std/bifrost/shaders.asm" as sh
-import "std/bifrost/ui2d_shaders.asm" as uish
+import "std/bifrost/shaders.hydro" as sh
+import "std/bifrost/ui2d_shaders.hydro" as uish
 import "$TMP/ergo_rt.asm" as rt
 
 if_gpu cpu_x64_avx2
@@ -2347,16 +2347,16 @@ build_amd_launcher() {
 	local out_bin="$3"
 	cat > "$out_asm" <<EOF
 import "std/elf64_exe.asm" as elf
-import "std/mem.asm" as smem
+import "std/mem.hydro" as smem
 import "std/os/linux.asm" as lnx
 import "std/os/proc.asm" as osproc
-import "std/fmt.asm" as fmt
+import "std/fmt.hydro" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
-import "std/bifrost/shaders.asm" as sh
-import "std/bifrost/ui2d_shaders.asm" as uish
+import "std/bifrost/shaders.hydro" as sh
+import "std/bifrost/ui2d_shaders.hydro" as uish
 import "$TMP/ergo_rt.asm" as rt
 
 org 0x400000
