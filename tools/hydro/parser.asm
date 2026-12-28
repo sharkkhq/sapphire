@@ -492,9 +492,8 @@ node_ptr:
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
         t0 >>= defs.NODE_PAGE_SHIFT
-        t0 <<= 3
         t1 = mem64[state + defs.State.nodes]
-        t1 = mem64[t1 + t0]
+        t1 = mem64[t1 + t0 * 8]
         t0 := a0
         t0 &= defs.NODE_PAGE_MASK
         t0 <<= 6
@@ -503,18 +502,18 @@ node_ptr:
         ret
     end
 
-// cur_tok() -> tok_ptr: ret0
+// cur_tok() -> tok_ptr: ret0 (lexed streams always include EOF; only check empty at the boundary)
 cur_tok:
     do
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.tok_pos]
         t1 = mem64[state + defs.State.tok_cnt]
-        if t1 == 0 then
-            r0 = mem64[state + defs.State.toks]
-            ret
-        end
         if t0 >=u t1 then
+            if t1 == 0 then
+                r0 = mem64[state + defs.State.toks]
+                ret
+            end
             t0 := t1
             t0 -= 1
         end
@@ -532,11 +531,11 @@ peek_kind:
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.tok_pos]
         t1 = mem64[state + defs.State.tok_cnt]
-        if t1 == 0 then
-            r0 = defs.TK_EOF
-            ret
-        end
         if t0 >=u t1 then
+            if t1 == 0 then
+                r0 = defs.TK_EOF
+                ret
+            end
             t0 := t1
             t0 -= 1
         end
@@ -554,11 +553,11 @@ peek_kw:
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.tok_pos]
         t1 = mem64[state + defs.State.tok_cnt]
-        if t1 == 0 then
-            r0 = defs.KW_NONE
-            ret
-        end
         if t0 >=u t1 then
+            if t1 == 0 then
+                r0 = defs.KW_NONE
+                ret
+            end
             t0 := t1
             t0 -= 1
         end
@@ -581,11 +580,11 @@ peek_line:
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.tok_pos]
         t1 = mem64[state + defs.State.tok_cnt]
-        if t1 == 0 then
-            r0 = 1
-            ret
-        end
         if t0 >=u t1 then
+            if t1 == 0 then
+                r0 = 1
+                ret
+            end
             t0 := t1
             t0 -= 1
         end
@@ -716,9 +715,8 @@ alloc_node:
             // Resolve pointer to AstNode[s_id] and zero all 64 bytes
             t0 := s_id
             t0 >>= defs.NODE_PAGE_SHIFT
-            t0 <<= 3
             t1 = mem64[state + defs.State.nodes]
-            t1 = mem64[t1 + t0]
+            t1 = mem64[t1 + t0 * 8]
             t0 := s_id
             t0 &= defs.NODE_PAGE_MASK
             t0 <<= 6
@@ -741,16 +739,22 @@ alloc_node:
     end
 
 // expect(kind: arg0, msg: arg1) -> ok: ret0 (1=matched, 0=err)
+// The matched paths fold advance in to avoid a call; EOF still clamps at tok_cnt.
 expect:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let s_kind @ abi.s0, s_msg @ abi.s1
+        let s_kind @ abi.s0, s_msg @ abi.s1, t0 @ abi.t0, t1 @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, align 16
             s_kind := a0
             s_msg := a1
             invoke peek_kind
             if r0 == s_kind then
-                invoke advance
+                t0 = mem64[state + defs.State.tok_pos]
+                t1 = mem64[state + defs.State.tok_cnt]
+                if t0 <u t1 then
+                    t0 += 1
+                    mem64[state + defs.State.tok_pos] = t0
+                end
                 r0 = 1
                 goto .ret
             end
@@ -768,13 +772,18 @@ expect:
 expect_kw:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let s_kw @ abi.s0, s_msg @ abi.s1
+        let s_kw @ abi.s0, s_msg @ abi.s1, t0 @ abi.t0, t1 @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, align 16
             s_kw := a0
             s_msg := a1
             invoke peek_kw
             if r0 == s_kw then
-                invoke advance
+                t0 = mem64[state + defs.State.tok_pos]
+                t1 = mem64[state + defs.State.tok_cnt]
+                if t0 <u t1 then
+                    t0 += 1
+                    mem64[state + defs.State.tok_pos] = t0
+                end
                 r0 = 1
                 goto .ret
             end
