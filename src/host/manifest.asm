@@ -2841,6 +2841,8 @@ s_l2_path_eq_tbl:
 	byte "std/host_exe", 0
 	byte "std/gpu/swapchain", 0
 	byte "std/tui/term_linux", 0
+	byte "std/tui/session", 0
+	byte "std/tui/session_sys", 0
 	byte "std/net/https", 0
 	byte "std/storage/wal", 0
 	byte "std/storage/kkv", 0
