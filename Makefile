@@ -82,13 +82,13 @@ check-unown-snapshot:
 	bash tools/sync_unown_snapshot.sh --check
 
 # Default fast per-change verification gate (parallel, target <= ~3 min wall).
-# Builds sapphire + bootstrap/sapphire once before launching independent suites.
-check: sapphire bootstrap/sapphire test-release
+# Build tool dependencies before launching suites that execute them concurrently.
+check: sapphire bootstrap/sapphire hydro defogger test-release
 	python3 tools/run_suites.py --tier check $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 # Full pre-push milestone gate: upgrades ISA audits to --full and adds gpu, gfx,
 # asan, fuzz, aquarium, advise-defogger, and all 29 Defogger suites in parallel.
-check-full: sapphire bootstrap/sapphire sapphire_fuzz aquarium defogger
+check-full: sapphire bootstrap/sapphire hydro sapphire_fuzz aquarium defogger test-release
 	python3 tools/run_suites.py --tier full --sapphire ./sapphire --defogger $(CURDIR)/$(DEFOGGER_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 # Build deterministic multi-ABI release archives, including Windows Defogger.

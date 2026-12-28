@@ -23,6 +23,8 @@ env:
 
 jobs:
   build-and-publish-release:
+    # 2.0.0 is published from the qualified evidence bundle, never a CI rebuild.
+    if: (inputs.tag || github.ref_name) != 'v2.0.0'
     name: Golden Bootstrap, Build All ABIs & Publish Release (GitHub / Gitea)
     runs-on: ubuntu-latest
     steps:

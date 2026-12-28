@@ -183,6 +183,14 @@ def main() -> int:
             print(f"error: asset not found: {p}", file=sys.stderr)
             return 2
 
+    if args.tag == 'v2.0.0':
+        from release_gate import validate_assets
+        try:
+            validate_assets(args.tag, asset_paths)
+        except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError) as error:
+            print(f"error: release gate failed: {error}", file=sys.stderr)
+            return 2
+
     is_github = urllib.parse.urlparse(args.server_url).hostname in ("github.com", "api.github.com")
     prerelease = args.prerelease or ("-" in args.tag)
     title = args.title or f"Sapphire {args.tag}"
