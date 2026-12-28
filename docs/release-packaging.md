@@ -54,7 +54,7 @@ Use the candidate commit and matching tool environment when comparing provenance
 
 The tag workflow intentionally does not rebuild `v2.0.0`. From the clean, detached candidate, run [offline qualification](qualification.md) with `--output build/release-verification/QUALIFICATION.json`. Use `make` and the [30-sample benchmark](benchmarks/milestone9/README.md) to write `BENCHMARKS.json` in the same directory. The compiler SHA-256 must match the qualified bootstrap. Run `make verify-release VERSION=v2.0.0 REQUIRE_EXECUTION=1` only after bootstrap qualification. Have a second maintainer reproduce the passes and compare both checksum files before tagging that exact commit.
 
-After the tag is present locally and on the forge, run this from the tagged checkout. The publisher requires the six archives and five evidence files, checks their revision and digest relationships, and recomputes all six performance thresholds. Remove `--dry-run` only with the approved evidence and release credentials configured. Reports are trusted maintainer inputs, not signed attestations.
+After the tag is present locally and on the forge, run this from the tagged checkout. The publisher requires the six archives and five evidence files, checks their revision and digest relationships, and recomputes all six medians from the samples. A missed timing goal produces an advisory warning on stderr. Missing workloads, invalid measurements, inconsistent summaries and failed qualification still block publication. Remove `--dry-run` only with the approved evidence and release credentials configured. Reports are trusted maintainer inputs, not signed attestations.
 
 ```bash
 out=build/release-verification

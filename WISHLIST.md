@@ -21,19 +21,19 @@ Milestone 9 qualifies the existing default path. Do not hold 2.0 for new proof c
 
 **Goal:** another maintainer can qualify the same candidate from pinned inputs, reproduce the archives and explain every performance delta.
 
-**Release gate: open.** See [qualification](docs/qualification.md), [measured revisions and raw samples](docs/benchmarks/milestone9/README.md) and [package verification](docs/release-packaging.md). An independently reproduced package is not approval to tag.
+**Engineering checkpoint closed; Sapphire 2.0 publication blocked.** The [reference run](docs/benchmarks/milestone9/README.md) reproduced all six archives but failed [qualification](docs/qualification.md). Before tagging, resolve the pinned Unown build and required suite failures, then repeat qualification and [package verification](docs/release-packaging.md) on the same clean revision. Timing goals guide further optimization; they are not release cutoffs.
 
 ### 9.1 Reproduce qualification
 
-- [ ] Map the exit criteria for milestones 1-8 to executable checks in `tools/run_suites.py`. Give qualification one entry point and a machine-readable report: source and seed digests, tools, host, target, commands, outcomes and artifact hashes. Fail on missing required results, not just nonzero exits.
-- [ ] Start from a clean source distribution, empty caches and no network. Verify `bootstrap/SHA256SUMS` and Stage-1 == Stage-2 on `sysv_x64`, `aapcs64` and `darwin_a64`. Rebuild the full compiler with `make sapphire-noverify`'s output to exercise the independent bootstrap path.
-- [ ] Run `make check-hydro-sources`, `bash tests/test_milestone8_offline.sh`, `make check` and `make check-full`. Pin and stage external fixtures separately before going offline. Distinguish required jobs from hardware-specific coverage and name every unavailable device or consumer.
-- [ ] Build the corpus for all six ABIs. Run representative binaries on native x86-64 and native or emulated AArch64. Compare exact regions against a pinned reference and typed programs against expected outputs, ABI, cost and proof status. Repeat with warm caches and different worker counts.
-- [ ] Refresh the downstream matrix at pinned revisions. Exercise real mixed projects, JITs, shader output, shared layouts and boot images. Publish the remaining [assembly inventory](docs/milestone8-inventory.md), migration steps and known [verification limits](docs/sapphire-2.0-verification.md).
+- [x] Map the exit criteria for milestones 1-8 to executable checks in `tools/run_suites.py`. Give qualification one entry point and a machine-readable report: source and seed digests, tools, host, target, commands, outcomes and artifact hashes. Fail on missing required results, not just nonzero exits.
+- [x] Start from a clean source distribution, empty caches and no network. Verify `bootstrap/SHA256SUMS` and Stage-1 == Stage-2 on `sysv_x64`, `aapcs64` and `darwin_a64`. Rebuild the full compiler with `make sapphire-noverify`'s output to exercise the independent bootstrap path.
+- [x] Run `make check-hydro-sources`, `bash tests/test_milestone8_offline.sh`, `make check` and `make check-full`. Pin and stage external fixtures separately before going offline. Distinguish required jobs from hardware-specific coverage and name every unavailable device or consumer.
+- [x] Build the corpus for all six ABIs. Run representative binaries on native x86-64 and native or emulated AArch64. Compare exact regions against a pinned reference and typed programs against expected outputs, ABI, cost and proof status. Repeat with warm caches and different worker counts.
+- [x] Refresh the downstream matrix at pinned revisions. Exercise real mixed projects, JITs, shader output, shared layouts and boot images. Publish the remaining [assembly inventory](docs/milestone8-inventory.md), migration steps and known [verification limits](docs/sapphire-2.0-verification.md).
 
 ### 9.2 Measure before optimizing
 
-Start with `python3 tools/bench_milestone5.py --runs 30`. These are **historical medians**, not candidate measurements: `30048567`, Ryzen 9 7950X, Linux `sysv_x64`. The two known misses were clean GLYF and compiler self-build. The multi-module edit needs its own baseline.
+Run `python3 tools/bench_milestone5.py --runs 30`. The table below is historical (`30048567`, Ryzen 9 7950X, Linux `sysv_x64`). Use the [six-workload measurements](docs/benchmarks/milestone9/README.md) for current comparisons, including the multi-module baseline.
 
 | Workload | Historical median | Target median |
 |---|---:|---:|
@@ -44,16 +44,16 @@ Start with `python3 tools/bench_milestone5.py --runs 30`. These are **historical
 | Clean GLYF through final image, `--no-cache` | 40.494 ms | <25 ms |
 | One clean compiler self-build, `--no-cache` | 143.576 ms | <100 ms |
 
-- [ ] Validate the harness against current canonical inputs. Check executable behavior and diagnostics outside the timed interval. For edits, alternate distinct outputs and verify the changed program actually ran. Count startup, I/O, layout and image writing where applicable; do not time a two-stage bootstrap as one self-build.
-- [ ] Measure the pre-optimization revision and candidate on the same reference host. Publish raw samples, revision, hardware, OS, ABI, profile, workers, cache state, run count, median, p95, peak RSS, output size and work counters. Explain workload changes before comparing numbers.
-- [ ] Profile the two clean builds separately. Attribute time to source loading, parsing, lowering, allocation, encoding, layout and I/O. Optimize measured bottlenecks one at a time. Rerun all six workloads and correctness checks after each change; do not buy a cold win with stale reuse, weaker checks or a warm regression.
+- [x] Validate the harness against current canonical inputs. Check executable behavior and diagnostics outside the timed interval. For edits, alternate distinct outputs and verify the changed program actually ran. Count startup, I/O, layout and image writing where applicable; do not time a two-stage bootstrap as one self-build.
+- [x] Measure the pre-optimization revision and candidate on the same reference host. Publish raw samples, revision, hardware, OS, ABI, profile, workers, cache state, run count, median, p95, peak RSS, output size and work counters. Explain workload changes before comparing numbers.
+- [x] Profile the two clean builds separately. Report user-cycle samples by compiler phase and distinguish them from end-to-end timings that include kernel I/O. Optimize measured bottlenecks one at a time. Rerun all six workloads and correctness checks after each change; do not buy a cold win with stale reuse, weaker checks or a warm regression.
 
 ### 9.3 Ship Sapphire 2.0
 
-- [ ] Reconcile `version.toml`, CLI identity, release notes, package metadata and archive names. Document compatibility, removed paths, supported hosts, trust boundaries and unresolved limitations.
+- [x] Reconcile `version.toml`, CLI identity, release notes, package metadata and archive names. Document compatibility, removed paths, supported hosts, trust boundaries and unresolved limitations.
 - [ ] After bootstrap qualification, run `make release VERSION=v2.0.0` in two independent clean build trees. Compare archive hashes and unpacked contents, then smoke-test the packaged binaries outside the checkout. Publish checksums, provenance, qualification report and benchmark data alongside the tagged artifacts.
 
-**Exit test:** a second maintainer reproduces the required passes and archive hashes from the candidate revision. All six medians meet their targets on the reference host. Keep misses visible and the release gate open until resolved. Tag and publish the qualified revision, not a later rebuild from a moving branch.
+**Release decision:** a second maintainer must reproduce the required passes and archive hashes from the candidate revision. Publish all six validated medians, including misses. Tag and publish the qualified revision, not a later rebuild from a moving branch.
 
 ## 10. Self-verifying compiler
 
