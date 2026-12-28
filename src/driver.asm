@@ -1232,6 +1232,13 @@ _chk_mat_worker:
 			a0 = mem64[mctx + ChkMatCtx.in_path]
 			invoke core_emit.assemble_file
 			if r0 == 0 then
+				// The parent replays assembly failures in target order so sys.diag_err
+				// never interleaves stderr writes from different workers.
+				t0 = mem64[state + st.ST_DIAG_QUIET]
+				if t0 ~= 0 then
+					rc = -1
+					goto .release
+				end
 				rc = 1
 				t0 = mem64[state + st.ST_ADV_FLAGS]
 				movi @t1, st.ADVF_JSON
@@ -1248,6 +1255,7 @@ _chk_mat_worker:
 				invoke advise.run_advise
 				rc = r0
 			end
+			.release:
 			invoke storage.release_compilation
 			r0 = rc
 		end
@@ -1304,8 +1312,40 @@ _run_check_matrix:
 			a0 = ntgts
 			a1 = mem64[state + st.ST_JOBS]
 			a2 = mem64[state + st.ST_CACHE_FLAGS]
+			// The matrix owns the worker budget; do not nest function pools.
+			t0 = mem64[stack + frame.mctx + ChkMatCtx.snap]
+			t1 = 1
+			mem64[t0 + st.ST_JOBS] = t1
+			if a1 ~= 1 then
+				mem64[t0 + st.ST_DIAG_QUIET] = t1
+			end
 			invoke parallel.run_jobs
 			overall = r0
+			t0 = mem64[stack + frame.mctx + ChkMatCtx.snap]
+			t1 = 0
+			mem64[t0 + st.ST_DIAG_QUIET] = t1
+			mem64[state + st.ST_DIAG_QUIET] = t1
+			t0 = -1
+			if overall == t0 then
+				overall = 0
+				ti = 0
+				while ti <u ntgts do
+					t0 = mem64[stack + frame.codes]
+					t1 = mem64[t0 + ti * 8]
+					t0 = -1
+					if t1 == t0 then
+						addr_stack @a0, frame.batch
+						a1 = ti
+						a2 = ti
+						a2 += 1
+						invoke parallel.run_serial
+						t0 = mem64[stack + frame.codes]
+						t1 = mem64[t0 + ti * 8]
+					end
+					overall |= t1
+					ti += 1
+				end
+			end
 
 			is_json = mem64[state + st.ST_ADV_FLAGS]
 			movi @t1, st.ADVF_JSON

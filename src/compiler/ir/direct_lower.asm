@@ -1941,6 +1941,10 @@ _encode_fn:
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let item @ abi.s0, limit @ abi.s1, span @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			// Each reused worker reports only this span's diagnostics.
+			t0 = 0
+			mem64[state + sapphire.ST_ERR_COUNT] = t0
+			mem64[state + sapphire.ST_LAST_ERR_MSG] = t0
 			span = FnSpan.SIZE
 			span *= a0
 			span += a1

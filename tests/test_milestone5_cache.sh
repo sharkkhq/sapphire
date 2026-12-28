@@ -906,4 +906,45 @@ assert o["workers_used"] == 0, f"expected serial fallback workers_used == 0 on 2
 PYEOF
 pass "Adversarial 7: small-function serial fallback verified (workers_used == 0 with -j 4)"
 
+# 11.8 More jobs than workers, uneven last round, and reverse dispatch.
+python3 - "$SAPPHIRE" "$ADV" << 'PYEOF'
+import json, os, pathlib, platform, re, shutil, subprocess, sys
+sap, root = sys.argv[1], pathlib.Path(sys.argv[2])
+reverse = dict(os.environ, SAPPHIRE_SCHED_REVERSE="1")
+source = root / "pool.hydro"
+source.write_text("region text\n" + "".join(
+    f"export function step{i}(x: u64): u64\n\treturn x + {i}\nend\n" for i in range(48)
+) + "export function main(): i64\n\treturn step3(2) as i64\nend\nend\n")
+trace = platform.system() == "Linux" and platform.machine() == "x86_64" and shutil.which("qemu-x86_64")
+for target in ("sysv_x64", "aapcs64"):
+    for jobs in (1, 2, 4):
+        output = root / f"pool_{target}_{jobs}"
+        report = output.with_suffix(".json")
+        cmd = [sap, "build", "--no-image-cache", "--cache-dir", output.with_suffix(".cache"),
+               "--cache-report", report, "--target", target, "-j", str(jobs), source, "-o", output]
+        if trace and target == "sysv_x64":
+            cmd = [trace, "-strace", *cmd]
+        result = subprocess.run(cmd, env=reverse if jobs == 2 else None, check=True, stderr=subprocess.PIPE)
+        expected = jobs if jobs > 1 else 0
+        observed = json.loads(report.read_text())
+        assert observed["workers_used"] == expected and observed["encoded_fns"] > jobs, observed
+        if trace and target == "sysv_x64":
+            launches = len(re.findall(rb"(?:clone|fork)\(", result.stderr))
+            assert launches == expected, (jobs, launches)
+        assert output.read_bytes() == (root / f"pool_{target}_1").read_bytes()
+
+bad = root / "invalid_matrix.asm"
+bad.write_text("bad_opcode\n")
+for mode in ([], ["--json"]):
+    for jobs in (1, 2, 4):
+        cmd = [sap, "check", *mode, "--contracts", "--target", "sysv_x64,aapcs64,darwin_a64,win64_a64,darwin_x64",
+               "-j", str(jobs), bad]
+        result = subprocess.run(cmd, env=reverse if jobs == 2 else None, capture_output=True)
+        assert result.returncode == 1 and result.stderr.count(b"error:") == 5, result
+        if jobs == 1:
+            baseline = result.stdout, result.stderr
+        assert (result.stdout, result.stderr) == baseline, result
+PYEOF
+pass "Persistent worker launch bounds, function bytes and ordered matrix failures"
+
 echo "ALL MILESTONE 5 CHECKS PASSED ($PASS/$PASS)"

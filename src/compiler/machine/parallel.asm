@@ -11,7 +11,11 @@ struct Jobs, layout=c
 end
 
 struct Slot, layout=c
-	index: u64
+	position: u64
+	stride: u64
+	limit: u64
+	order: ptr
+	reverse: u64
 	pid: u64
 	reader: u64
 end
@@ -50,7 +54,7 @@ contract _publish
 	stack_net 0
 end
 
-contract _serial
+contract run_serial
 	inputs abi.arg0, abi.arg1, abi.arg2, state
 	clobbers abi.volatile_gp, flags
 	stack_net 0
@@ -145,7 +149,7 @@ _publish:
 
 // Run the undispatched interval [first, end) with one reusable output mapping.
 align 4
-_serial:
+run_serial:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let jobs @ abi.s0, idx @ abi.s1, limit @ abi.s2, result @ abi.s3
@@ -214,6 +218,37 @@ _serial:
 		ret
 	end
 
+// A fork inherits its own copy of the cursor. Both sides walk the same
+// strided slice of the dispatch permutation, so no command pipe is needed.
+contract _take
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_take:
+	do
+		let slot @ abi.arg0, idx @ abi.ret0, pos @ abi.t0, temp @ abi.t1
+		pos = mem64[slot + Slot.position]
+		temp = mem64[slot + Slot.stride]
+		temp += pos
+		mem64[slot + Slot.position] = temp
+		temp = mem64[slot + Slot.reverse]
+		if temp ~= 0 then
+			temp = mem64[slot + Slot.limit]
+			temp -= pos
+			pos = temp
+			pos -= 1
+		end
+		temp = mem64[slot + Slot.order]
+		if temp ~= 0 then
+			pos = mem64[temp + pos * 8]
+		end
+		idx = pos
+		ret
+	end
+
 align 4
 _start_worker:
 	do
@@ -242,19 +277,30 @@ _start_worker:
 				a0 = mem64[slot + Slot.reader]
 				invoke sys.fd_close
 				addr_stack @result, frame.value
-				a0 = jobs
-				a1 = mem64[slot + Slot.index]
-				a2 = result
-				invoke _execute
-				a0 = writer
-				a1 = result
-				a2 = Result.data
-				invoke sys.write_fd
-				if r0 == 0 then
+				r0 = 0
+				while r0 == 0 do
+					a0 = slot
+					invoke _take
+					a1 = r0
+					a0 = jobs
+					a2 = result
+					invoke _execute
+					a0 = writer
+					a1 = result
+					a2 = Result.data
+					invoke sys.write_fd
+					if r0 ~= 0 then
+						break
+					end
 					a0 = writer
 					a1 = mem64[result + Result.data]
 					a2 = mem64[result + Result.length]
 					invoke sys.write_fd
+					t0 = mem64[slot + Slot.position]
+					a1 = mem64[slot + Slot.limit]
+					if t0 >=u a1 then
+						break
+					end
 				end
 				a0 := r0
 				invoke sys.exit
@@ -305,7 +351,7 @@ _collect:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
 		let jobs @ abi.s0, slot @ abi.s1, reader @ abi.s2, result @ abi.s3, status @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(value: u8[Result.SIZE]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(value: u8[Result.SIZE], index: u64), align 16
 			jobs = a0
 			slot = a1
 			reader = mem64[slot + Slot.reader]
@@ -324,11 +370,18 @@ _collect:
 				invoke _read_exact
 			end
 			status = r0
-			a0 = reader
-			invoke sys.fd_close
-			a0 = mem64[slot + Slot.pid]
-			invoke sys.wait_worker
-			status |= r0
+			a0 = slot
+			invoke _take
+			mem64[stack + frame.index] = r0
+			t0 = mem64[slot + Slot.position]
+			a1 = mem64[slot + Slot.limit]
+			if t0 >=u a1 then
+				a0 = reader
+				invoke sys.fd_close
+				a0 = mem64[slot + Slot.pid]
+				invoke sys.wait_worker
+				status |= r0
+			end
 			if status ~= 0 then
 				t0 = -1
 				mem64[result + Result.code] = t0
@@ -337,7 +390,7 @@ _collect:
 				mem64[result + Result.data] = t0
 			end
 			a0 = jobs
-			a1 = mem64[slot + Slot.index]
+			a1 = mem64[stack + frame.index]
 			a2 = result
 			invoke _publish
 		end
@@ -442,8 +495,8 @@ run_jobs_weighted:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let jobs @ abi.s0, count @ abi.s1, sent @ abi.s2, active @ abi.s3, head_i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slots: u8[MAX_WORKERS * Slot.SIZE], reverse: u64, workers: u64, tail_i: u64, order: ptr, requested: u64, caller: ptr, pending: Jobs, value: Result), align 16
+		let jobs @ abi.s0, count @ abi.s1, sent @ abi.s2, active @ abi.s3, lane @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slots: u8[MAX_WORKERS * Slot.SIZE], reverse: u64, workers: u64, order: ptr, requested: u64, caller: ptr, pending: Jobs, value: Result), align 16
 			count = a0
 			jobs = a3
 			a2 &= sapphire.CACHEF_SCHED_REVERSE
@@ -506,128 +559,88 @@ run_jobs_weighted:
 				goto .rj_serial
 			end
 			active = 0
-			head_i = 0
-			t0 = 0
-			mem64[stack + frame.tail_i] = t0
-			while sent <u count do
-				t0 = mem64[stack + frame.workers]
-				if active == t0 then
-					// Collect oldest active worker at slots[head_i]
-					a1 = head_i
-					t1 = Slot.SIZE
-					a1 *= t1
-					addr_stack @t1, frame.slots
-					a1 += t1
+			lane = 0
+			while lane <u r0 do
+				a1 = Slot.SIZE
+				a1 *= lane
+				addr_stack @t0, frame.slots
+				a1 += t0
+				mem64[a1 + Slot.position] = lane
+				mem64[a1 + Slot.stride] = r0
+				mem64[a1 + Slot.limit] = count
+				t0 = mem64[stack + frame.order]
+				mem64[a1 + Slot.order] = t0
+				t0 = mem64[stack + frame.reverse]
+				mem64[a1 + Slot.reverse] = t0
+				if lane == active then
 					a0 = jobs
-					invoke _collect
-					active -= 1
-					head_i += 1
-					t0 = mem64[stack + frame.workers]
-					if head_i == t0 then
-						head_i = 0
+					invoke _start_worker
+					if r0 == 0 then
+						active += 1
 					end
 				end
-				// Start next worker at slots[tail_i]
-				a1 = mem64[stack + frame.tail_i]
-				t1 = Slot.SIZE
-				a1 *= t1
-				addr_stack @t1, frame.slots
-				a1 += t1
-				t0 = mem64[stack + frame.reverse]
-				t1 = sent
-				if t0 ~= 0 then
-					t1 = count
-					t1 -= sent
-					t1 -= 1
-				end
-				t0 = mem64[stack + frame.order]
-				if t0 ~= 0 then
-					t1 = mem64[t0 + t1 * 8]
-				end
-				mem64[a1 + Slot.index] = t1
-				a0 = jobs
-				invoke _start_worker
-				if r0 ~= 0 then
-					break
-				end
-				active += 1
-				t0 = mem64[stack + frame.order]
-				if t0 ~= 0 then
-					t0 = mem64[state + sapphire.ST_PAR_FN_WORKERS]
-					if active >u t0 then
-						mem64[state + sapphire.ST_PAR_FN_WORKERS] = active
-					end
-				end
-				sent += 1
-				t0 = mem64[stack + frame.tail_i]
-				t0 += 1
-				t1 = mem64[stack + frame.workers]
-				if t0 == t1 then
-					t0 = 0
-				end
-				mem64[stack + frame.tail_i] = t0
-			end
-			while active ~= 0 do
-				a1 = head_i
-				t1 = Slot.SIZE
-				a1 *= t1
-				addr_stack @t1, frame.slots
-				a1 += t1
-				a0 = jobs
-				invoke _collect
-				active -= 1
-				head_i += 1
-				t0 = mem64[stack + frame.workers]
-				if head_i == t0 then
-					head_i = 0
-				end
-			end
-			if sent <u count then
-				.rj_serial:
-				a0 = jobs
-				a1 = sent
-				a2 = count
-				t0 = mem64[stack + frame.reverse]
-				if t0 ~= 0 then
-					a1 = 0
-					a2 -= sent
-				end
-				t0 = mem64[stack + frame.order]
-				if t0 == 0 then
-					invoke _serial
-				else
-					// Fork failure: only retry the undispatched permutation slice.
-					head_i = a1
-					active = a2
-					while head_i <u active do
-						t0 = mem64[stack + frame.order]
-						a0 = jobs
-						a1 = mem64[t0 + head_i * 8]
-						a2 = a1
-						a2 += 1
-						invoke _serial
-						head_i += 1
-					end
-				end
+				lane += 1
+				r0 = mem64[stack + frame.workers]
 			end
 			t0 = mem64[stack + frame.order]
 			if t0 ~= 0 then
-				head_i = 0
-				while head_i <u count do
+				t0 = mem64[state + sapphire.ST_PAR_FN_WORKERS]
+				if active >u t0 then
+					mem64[state + sapphire.ST_PAR_FN_WORKERS] = active
+				end
+			end
+			// Drain one result per lane per round. A failed launch leaves only
+			// its own lane and subsequent lanes for synchronous execution.
+			lane = 0
+			while sent <u count do
+				a1 = Slot.SIZE
+				a1 *= lane
+				addr_stack @t0, frame.slots
+				a1 += t0
+				if lane <u active then
+					a0 = jobs
+					invoke _collect
+				else
+					a0 = a1
+					invoke _take
+					a1 = r0
+					a2 = a1
+					a2 += 1
+					a0 = jobs
+					invoke run_serial
+				end
+				sent += 1
+				lane += 1
+				t0 = mem64[stack + frame.workers]
+				if lane == t0 then
+					lane = 0
+				end
+			end
+			goto .publish
+			.rj_serial:
+			a0 = jobs
+			a1 = 0
+			a2 = count
+			invoke run_serial
+			.publish:
+			t0 = mem64[stack + frame.order]
+			if t0 ~= 0 then
+				lane = 0
+				while lane <u count do
 					addr_stack @a2, frame.value
 					t0 = mem64[jobs + Jobs.codes]
-					t0 = mem64[t0 + head_i * 8]
+					t0 = mem64[t0 + lane * 8]
 					mem64[a2 + Result.code] = t0
 					t0 = mem64[jobs + Jobs.buffers]
-					t0 = mem64[t0 + head_i * 8]
+					t0 = mem64[t0 + lane * 8]
 					mem64[a2 + Result.data] = t0
 					t0 = mem64[jobs + Jobs.lengths]
-					t0 = mem64[t0 + head_i * 8]
+					t0 = mem64[t0 + lane * 8]
 					mem64[a2 + Result.length] = t0
 					a0 = mem64[stack + frame.caller]
-					a1 = head_i
+					a1 = lane
 					invoke _publish
-					head_i += 1
+					lane += 1
 				end
 				jobs = mem64[stack + frame.caller]
 			end

@@ -26,3 +26,17 @@ Only 36 distinct contents (875,179 bytes) among 5,683,856 bytes processed. One o
 `src/core_emit.asm` already caches eligible x86 encodings and tracks relaxable branches. Five iterations do not imply five complete re-encodings. Count bytes reused, expressions reevaluated and branches widened per pass before trying narrower invalidation. Preserve label positions, alignment, branch reachability and convergence; compare exact output across independent uncached builds.
 
 `sys.mmap_anon` received 3,396 requests for 976,333,008 bytes, including backing for 438 Hydro requests (245,879,232 bytes before rounding). Peak child RSS was 372,120 KiB. Neither this difference nor the generic cache-miss count identifies an allocation leak or a specific locality problem.
+
+## Worker reuse with explicit `-j`
+
+A scheduling batch now forks at most one process per worker, not one per function or target. Each worker walks every Nth job in weighted dispatch order, returning one framed result per job. The parent drains one round at a time and publishes by source index. Failed matrix assemblies are replayed serially in target order for stderr. `workers_used` records the peak number of function workers launched in a batch, not a count of functions.
+
+Local comparison against `a31224db`, with only the scheduler and caller changes applied to the same source snapshot. Linux x86-64, `build --no-cache --target sysv_x64`, wall ms including startup and output. Medians of five runs except the two large baseline builds (single observations). Each row produced identical bytes across all runs.
+
+| Input | Previous -j4 | -j1 | -j2 | -j4 | -j8 |
+|---|---:|---:|---:|---:|---:|
+| 385 Hydro functions | 69.04 | 4.14 | 5.21 | 5.11 | 5.63 |
+| GLYF | 120.91 | 56.06 | 58.13 | 59.80 | 56.11 |
+| Compiler | 1202.11 | 357.32 | 374.03 | 380.37 | 379.24 |
+
+The synthetic input extends the `tests/test_milestone5_cache.sh` pool fixture to 384 step functions plus main. Separate `qemu-x86_64 -strace` runs counted 385 `clone` calls before at `-j 4`, then 0, 2, 4 and 8 respectively. This removes per-function launch costs, **not** a speedup over serial builds: the parent still handles layout and copies every result through a pipe. These are local comparisons, not release qualification timings.
