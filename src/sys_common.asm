@@ -241,6 +241,25 @@ align 4
 // streq(arg0=a, arg1=b) -> ret0=1 if equal, 0 otherwise
 // Guard-page safe: never reads past NUL terminator.
 streq:
+	do
+		let left @ abi.arg0, right @ abi.arg1, first @ abi.arg2, other @ abi.arg3, result @ abi.ret0
+		if left == right then
+			result = 1
+			ret
+		end
+		first = mem8[left]
+		other = mem8[right]
+		if first ~= other then
+			result = 0
+			ret
+		end
+		if first == 0 then
+			result = 1
+			ret
+		end
+		left += 1
+		right += 1
+	end
 	if_arch aarch64
 		frame save x4..x17, x30, align 16
 			do
@@ -281,6 +300,23 @@ tolower_char:
 // strcaseeq(arg0=a, arg1=b) -> ret0=1 if ASCII case-insensitive equal, 0 otherwise
 // Guard-page safe: never reads past NUL terminator.
 strcaseeq:
+	do
+		let left @ abi.arg0, right @ abi.arg1, first @ abi.arg2, other @ abi.arg3, result @ abi.ret0
+		if left == right then
+			result = 1
+			ret
+		end
+		// Reject before saving volatile registers. The full comparison still
+		// distinguishes punctuation pairs that differ only by the case bit.
+		first = mem8[left]
+		other = mem8[right]
+		first ~= other
+		first &= ~32
+		if first ~= 0 then
+			result = 0
+			ret
+		end
+	end
 	if_arch aarch64
 		frame save x4..x17, x30, align 16
 			do
