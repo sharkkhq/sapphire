@@ -25,6 +25,42 @@
 
 Parsing and symbols now account for 994/2,428 mapped GLYF samples and 6,778/18,607 self-build samples. `hlex.tokenize` leads GLYF (245); `core_emit.assemble_file` leads self-build (1,305). The larger parsing share is not evidence of a slowdown: the denominator shrank. Reproduce with the benchmark and profile commands below on `7c5db156`; the GDB addresses remain specific to `1597fa5c`.
 
+## Frontend reuse at `f4792e08`
+
+[Before](f4792e08-before.json), [after](f4792e08.json), [candidate cycle sample](f4792e08-profile.json). Both compilers built the **same clean `f4792e08` sources**. The before binary's SHA-256 matches [the `7c5db156` report](7c5db156.json); `meta.git_rev` describes the input checkout, not the compiler. The harness ran 30 fresh CLI samples per workload, baseline first, on the same Ryzen host. These are combined changes, not an isolated cache speedup.
+
+| Cold metric, before to after | GLYF | Self-build |
+|---|---:|---:|
+| Median ms | 69.066 to **60.218** (-12.8%) | 416.477 to **380.773** (-8.6%) |
+| p95 ms | 70.413 to 65.971 | 421.899 to 389.846 |
+| Peak child RSS, KiB | 62,240 to 71,612 | 373,144 to 405,124 |
+| User instructions, five-run mean | 669,688,887 to 560,413,259 | 4,949,408,763 to 4,511,376,487 |
+| User cycles, five-run mean | 246,854,010 to 199,404,783 | 1,862,648,684 to 1,676,698,122 |
+| Hydro tokenizer calls, reuse off to on | 134 to 27 | 261 to 61 |
+| Hydro bytes tokenized, reuse off to on | 2,551,546 to 575,205 | 7,155,502 to 1,903,228 |
+
+**Tradeoff:** the compiler retains token slabs, backing bytes and imported interfaces until the outer parse unwinds, including on error. This costs about 9.2 and 31.2 MiB of peak RSS respectively. No persistent cache is needed. Every distinct Hydro byte sequence was tokenized once on these builds. This is not a promise for failed imports or incompatible contexts.
+
+- `tools/hydro/interop_tokens.asm` buckets by length and requires exact byte equality. Sharing tokens does not share the importing directory, aliases or parser cursor. `tools/hydro/interop_iface.asm` checks the target and resolution settings, copies mutable tables for non-leaves and replays bindings in import order. Diagnostics, ambiguous assembly cycles and deep chains fall back to normal loading. Standalone Hydro still builds its own provenance.
+- `src/core.asm` revalidates direct symbol indices against spelling identity, owner and kind. It still resolves aliases and synthesized names. `src/lexer.asm` uses one bounded punctuation lookup instead of a comparison chain. A two-keyword shortcut was rejected because it penalized other identifiers. `tools/hydro/parser.asm` shortens the common token and node access paths.
+- The candidate profile attributes 585/1,935 and 5,107/16,909 mapped samples to parsing and symbols (30.2% each). `hlex.tokenize` accounts for 67 and 202 samples. The largest individual symbols are now `ir_regalloc.allocate_func` for GLYF and `core_emit.assemble_file` for self-build. The bucket definitions and single-run sampling caveats below still apply.
+
+### Repeating the comparison
+
+Save the `7c5db156` compiler as `.cache/pre-reuse`, then build `f4792e08` with `make`. Use the commands below serially. For hardware counters, repeat the `perf stat` loop below with `-e instructions:u,cycles:u` and each compiler. Compare both outputs byte-for-byte. Both compilers emitted the same 327,680-byte GLYF image and 2,940,488-byte compiler.
+
+```bash
+python3 tools/bench_milestone5.py --sapphire .cache/pre-reuse --workloads glyf_clean,compiler_self_build --runs 30 --json > .cache/bench-pre-reuse.json
+python3 tools/bench_milestone5.py --runs 30 --json > .cache/bench-reuse.json
+python3 tools/profile_release.py > .cache/profile-reuse.json
+./sapphire build -t sysv_x64 --no-cache --map .cache/frontend.map src/sapphire.asm -o .cache/mapped
+cmp sapphire .cache/mapped
+```
+
+For the last two rows only, run the **same candidate** in GDB with `SAPPHIRE_NO_HYDRO_IFACE=1`, then with that variable unset. Run each of the two `--no-cache` commands from the `perf stat` loop once per mode. Break on the `hlex.tokenize` address from `.cache/frontend.map`. At every entry on `sysv_x64`, read `tools/hydro/defs.asm`'s pinned `State.src_ptr` and `State.src_len` (little-endian 64-bit values at `$r15+24` and `$r15+32`). Collect exactly that many bytes from the pointer. Compare the number and summed lengths of the byte strings with those of their exact Python `set`, not a set of paths. Check that both modes produce identical images. Never time these debugger runs.
+
+`tests/test_hydro_iface_reuse.sh` compares images and diagnostics in both modes, including equal source in different directories, same-length unequal leaves, import order, depth and cycles. The three host contract checks passed. The identity sweep reported three shared expectation failures (`cli/no_args`, `build/gpu_adreno_3d_raytrace`, `check/defogger_main`), with no old/new differences in status, streams or artifacts. This is not release qualification.
+
 ## Where CPU time goes at `1597fa5c`
 
 Median compiler-thread CPU ms across five GDB runs. These are **intervals between events**, not exclusive function times. The first includes recursive imports, parsing, Hydro work and link-plan completion. The second includes portable checks, scratch release and statement preparation. The last stops at entry to `sys.write_file`; startup, final write and teardown are outside the span. Debug traps perturb measurements; tiny intervals are not precise optimization estimates.

@@ -38,7 +38,7 @@ Set `CANDIDATE` to the absolute path of a clean, built worktree. The current har
 
 ## Cold-build profiles
 
-[Cold profile at `1597fa5c`](cold-profile.md) separates wall time, hardware counters and compiler phases. [GLYF](cold-glyf.md) and [self-build](cold-self.md) break down repeated import hashing and layout passes.
+[Cold profile at `1597fa5c`](cold-profile.md) separates wall time, hardware counters and compiler phases. The [frontend reuse comparison](cold-profile.md#frontend-reuse-at-f4792e08) measures the later reduction in repeated parsing and its peak-memory cost. [GLYF](cold-glyf.md) and [self-build](cold-self.md) break down repeated import hashing and layout passes.
 
 Run `python3 tools/profile_release.py` from a clean built checkout on Linux with `perf` user-cycle access. The [baseline](165f5c03-profile.json) and [post-allocation](1fff16c1-profile.json) profiles use one sample per 100,003 user cycles, attributed to the nearest preceding symbol in a byte-identical self-build. These are exclusive samples, not additive wall times. Source-loading helpers include import work; kernel I/O, scheduler waits and page faults are not measured by this event. A missing bucket means no samples, not no work.
 
