@@ -863,7 +863,7 @@ eval_pure_i64:
     ldr x3, [x28, sapphire.ST_ORG]
     add x2, x2, x3
     str x2, [x28, sapphire.ST_CUR_DOLLAR]
-    ldr x2, [x19, sapphire.SN_FRAME_ID]
+    ldrsw x2, [x19, sapphire.SN_FRAME_ID]
     str x2, [x28, sapphire.ST_EVAL_FRAME]
     str xzr, [x28, sapphire.ST_ALLOW_UNRES]
     str xzr, [x28, sapphire.ST_HAD_UNRES]
@@ -908,7 +908,7 @@ eval_pure_u32:
     ldr x3, [x28, sapphire.ST_ORG]
     add x2, x2, x3
     str x2, [x28, sapphire.ST_CUR_DOLLAR]
-    ldr x2, [x19, sapphire.SN_FRAME_ID]
+    ldrsw x2, [x19, sapphire.SN_FRAME_ID]
     str x2, [x28, sapphire.ST_EVAL_FRAME]
     str xzr, [x28, sapphire.ST_ALLOW_UNRES]
     str xzr, [x28, sapphire.ST_HAD_UNRES]

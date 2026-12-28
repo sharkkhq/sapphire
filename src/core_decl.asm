@@ -3685,7 +3685,7 @@ validate_asserts:
 						t1 = mem64[r0 + sapphire.SN_OFFSET]
 						t0 += t1
 						mem64[state + sapphire.ST_CUR_DOLLAR] = t0
-						t1 = mem64[r0 + sapphire.SN_FRAME_ID]
+						t1 = smem32[r0 + sapphire.SN_FRAME_ID]
 						mem64[state + sapphire.ST_EVAL_FRAME] = t1
 					end
 				end
@@ -4046,8 +4046,8 @@ emit_region_into_current:
 			mem64[r0 + sapphire.SN_ARG3] = t0
 			t0 = mem64[src + sapphire.SN_SRC_REG]
 			mem64[r0 + sapphire.SN_SRC_REG] = t0
-			t0 = mem64[src + sapphire.SN_FRAME_ID]
-			mem64[r0 + sapphire.SN_FRAME_ID] = t0
+			t0 = smem32[src + sapphire.SN_FRAME_ID]
+			mem32[r0 + sapphire.SN_FRAME_ID] = t0:32
 			t0:32 = mem16[src + sapphire.SN_SUGAR]
 			mem16[r0 + sapphire.SN_SUGAR] = t0:32
 			t0 = mem64[src + sapphire.SN_MECH_CALL]
@@ -4055,11 +4055,11 @@ emit_region_into_current:
 			t0 = mem64[src + sapphire.SN_FLAGS]
 			mem64[r0 + sapphire.SN_FLAGS] = t0
 
-			a0 = mem64[src + sapphire.SN_EXP_ID]
+			a0 = mem32[src + sapphire.SN_EXP_ID]
 			a1 = mem64[state + sapphire.ST_CUR_EXP]
 			invoke debug_info.clone_exp_under
 			t0 = mem64[stack + frame.dst_st]
-			mem64[t0 + sapphire.SN_EXP_ID] = r0
+			mem32[t0 + sapphire.SN_EXP_ID] = r0:32
 
 			t0:32 = mem32[src + sapphire.SN_KIND]
 			if t0 == 0 then
@@ -4472,19 +4472,19 @@ expand_region_emits:
 					mem64[r0 + sapphire.SN_ARG3] = t0
 					t0 = mem64[src + sapphire.SN_SRC_REG]
 					mem64[r0 + sapphire.SN_SRC_REG] = t0
-					t0 = mem64[src + sapphire.SN_FRAME_ID]
-					mem64[r0 + sapphire.SN_FRAME_ID] = t0
+					t0 = smem32[src + sapphire.SN_FRAME_ID]
+					mem32[r0 + sapphire.SN_FRAME_ID] = t0:32
 					t0:32 = mem16[src + sapphire.SN_SUGAR]
 					mem16[r0 + sapphire.SN_SUGAR] = t0:32
 					t0 = mem64[src + sapphire.SN_MECH_CALL]
 					mem64[r0 + sapphire.SN_MECH_CALL] = t0
 					t0 = mem64[src + sapphire.SN_FLAGS]
 					mem64[r0 + sapphire.SN_FLAGS] = t0
-					a0 = mem64[src + sapphire.SN_EXP_ID]
+					a0 = mem32[src + sapphire.SN_EXP_ID]
 					a1 = mem64[state + sapphire.ST_CUR_EXP]
 					invoke debug_info.clone_exp_under
 					t0 = mem64[stack + frame.dst_st]
-					mem64[t0 + sapphire.SN_EXP_ID] = r0
+					mem32[t0 + sapphire.SN_EXP_ID] = r0:32
 					t0:32 = mem32[src + sapphire.SN_KIND]
 					if t0 == sapphire.STMT_ANCHOR then
 						a0 = mem64[src + sapphire.SN_ARG1]

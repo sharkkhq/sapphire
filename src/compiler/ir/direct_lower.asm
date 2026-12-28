@@ -1962,7 +1962,7 @@ _encode_fn:
 			while item <u limit do
 				t0 = mem32[item + sapphire.SN_KIND]
 				if t0 == sapphire.STMT_INSN then
-					t0 = mem64[item + sapphire.SN_FRAME_ID]
+					t0 = smem32[item + sapphire.SN_FRAME_ID]
 					mem64[state + sapphire.ST_EVAL_FRAME] = t0
 					t0 = mem64[item + sapphire.SN_SRC_REG]
 					mem64[state + sapphire.ST_EVAL_REGION] = t0

@@ -564,7 +564,7 @@ assemble_file:
 					goto .l_sz_done
 				end
 			end
-			t0 = mem64[p3 + sapphire.SN_FRAME_ID]
+			t0 = smem32[p3 + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t0
 			a0 = p3
 			a1 = 0                      // emit_mode = 0 (size only)
@@ -968,7 +968,7 @@ assemble_file:
 					end
 				end
 			end
-			t0 = mem64[p3 + sapphire.SN_FRAME_ID]
+			t0 = smem32[p3 + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t0
 			a0 = p3
 			a1 = 0                      // emit_mode = 0
@@ -1062,7 +1062,7 @@ assemble_file:
 			mem64[stack + frame.off_bef] = t0
 			t0 = mem64[p3 + sapphire.SN_SRC_REG]
 			mem64[state + sapphire.ST_EVAL_REGION] = t0
-			t1 = mem64[p3 + sapphire.SN_FRAME_ID]
+			t1 = smem32[p3 + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t1
 			if t0 >=s 0 then
 				a0 = t0
@@ -1849,7 +1849,7 @@ _capture_stmt:
 			mem64[state + sapphire.ST_CUR_MOD] = t0
 			t0 = mem64[stmt + sapphire.SN_SCOPE]
 			mem64[state + sapphire.ST_CUR_SCOPE] = t0
-			t0 = mem64[stmt + sapphire.SN_FRAME_ID]
+			t0 = smem32[stmt + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t0
 			t0 = mem64[stmt + sapphire.SN_SRC_REG]
 			mem64[state + sapphire.ST_EVAL_REGION] = t0
@@ -2844,7 +2844,7 @@ layout_and_emit_obj:
 					goto .lo_szd
 				end
 			end
-			t1 = mem64[p3 + sapphire.SN_FRAME_ID]
+			t1 = smem32[p3 + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t1
 			a0 = p3
 			a1 = 0
@@ -3080,7 +3080,7 @@ layout_and_emit_obj:
 				goto .lo_ws_nx
 			end
 			mem64[state + sapphire.ST_EMIT_REG] = t1
-			t0 = mem64[p3 + sapphire.SN_FRAME_ID]
+			t0 = smem32[p3 + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t0
 			a0 = p3
 			a1 = 0
@@ -3172,7 +3172,7 @@ layout_and_emit_obj:
 			t0 = mem64[p4 + sapphire.SN_SRC_REG]
 			mem64[state + sapphire.ST_EVAL_REGION] = t0
 			mem64[state + sapphire.ST_CUR_STMT_OFF] = p2
-			t0 = mem64[p4 + sapphire.SN_FRAME_ID]
+			t0 = smem32[p4 + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t0
 			t0:32 = mem32[p4 + sapphire.SN_KIND]
 			if t0 == 0 then

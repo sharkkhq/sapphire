@@ -1745,7 +1745,7 @@ emit_range_row:
 
     // 0x2C expansion_id
     mov x0, x19
-    ldr x1, [x24, sapphire.SN_EXP_ID]
+    ldr w1, [x24, sapphire.SN_EXP_ID]
     bl db_u32
 
     // 0x30 scope_sym_id
@@ -3591,7 +3591,7 @@ write_defogger_file:
     add x0, sp, 120
     bl db_u32                   // 0x24 region_id
     add x0, sp, 120
-    ldr x1, [x23, sapphire.SN_EXP_ID]
+    ldr w1, [x23, sapphire.SN_EXP_ID]
     bl db_u32                   // 0x28 expansion_id
     add x0, sp, 120
     ldr x1, [x22, RR_FLAGS]

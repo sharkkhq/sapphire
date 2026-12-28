@@ -1508,7 +1508,7 @@ eval_pure_i64:
 				t1 = mem64[state + sapphire.ST_ORG]
 				t0 += t1
 				mem64[state + sapphire.ST_CUR_DOLLAR] = t0
-				t0 = mem64[st + sapphire.SN_FRAME_ID]
+				t0 = smem32[st + sapphire.SN_FRAME_ID]
 				mem64[state + sapphire.ST_EVAL_FRAME] = t0
 				sv_allow = mem64[state + sapphire.ST_ALLOW_UNRES]
 				sv_had = mem64[state + sapphire.ST_HAD_UNRES]
@@ -1575,7 +1575,7 @@ eval_pure_u32:
 				t1 = mem64[state + sapphire.ST_ORG]
 				t0 += t1
 				mem64[state + sapphire.ST_CUR_DOLLAR] = t0
-				t0 = mem64[st + sapphire.SN_FRAME_ID]
+				t0 = smem32[st + sapphire.SN_FRAME_ID]
 				mem64[state + sapphire.ST_EVAL_FRAME] = t0
 				sv_allow = mem64[state + sapphire.ST_ALLOW_UNRES]
 				sv_had = mem64[state + sapphire.ST_HAD_UNRES]

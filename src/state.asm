@@ -1847,12 +1847,12 @@ struct Stmt
 	arg2:     u64
 	arg3:     u64
 	src_reg:  u64
-	frame_id: u64
+	frame_id: i32
+	exp_id:   u32
 	mech_call: u64
-	exp_id:   u64
 	flags:    u64
 end
-assert Stmt.SIZE == 120
+assert Stmt.SIZE == 112
 
 SN_KIND     = Stmt.kind
 SN_FILE     = Stmt.file

@@ -1265,7 +1265,7 @@ compact_stream:
     madd x7, x22, x5, x20               // dst Stmt*
     cmp x22, x26
     b.eq .cs_no_cpy
-    // Copy SN_SIZE (120 bytes = 15 qwords)
+    // Copy SN_SIZE (112 bytes = 14 qwords)
     mov x8, 0
 .cs_cpy_lp:
     ldr x9, [x6, x8]

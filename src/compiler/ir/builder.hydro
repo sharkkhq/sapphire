@@ -397,9 +397,9 @@ function _init_stmt(state: *st.State, stmt: *st.Stmt, line: u64)
 	stmt.mech_call = 0
 	stmt.flags = 0
 	stmt.src_reg = state.act_reg
-	stmt.frame_id = state.act_frame
+	stmt.frame_id = state.act_frame as i32
 	stmt.sugar = 1
-	stmt.exp_id = state.cur_exp
+	stmt.exp_id = state.cur_exp as u32
 end
 
 export function ir_emit_label(state: *st.State, name: *const u8, length: u64, line: u64): (*st.Stmt, i64)

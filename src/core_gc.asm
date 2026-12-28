@@ -3005,7 +3005,7 @@ write_align_stmt:
 		mem32[dst + sapphire.SN_KIND] = v:32
 		v = -1
 		mem64[dst + sapphire.SN_SCOPE] = v
-		mem64[dst + sapphire.SN_FRAME_ID] = v
+		mem32[dst + sapphire.SN_FRAME_ID] = v:32
 		mem64[dst + sapphire.SN_ARG1] = al_val
 		v = 0
 		mem64[dst + sapphire.SN_OFFSET] = v
@@ -3321,7 +3321,7 @@ compact_stream:
 								a3 *= a1
 								a3 += stmts     // dst Stmt*
 								if dst ~= cur_i then
-									// Copy SN_SIZE (120 bytes = 15 qwords) in ascending order
+									// Copy SN_SIZE (112 bytes = 14 qwords) in ascending order
 									a4 = 0
 									while a4 <s sapphire.SN_SIZE do
 										a5 = mem64[a2 + a4]

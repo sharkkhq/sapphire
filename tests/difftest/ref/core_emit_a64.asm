@@ -144,7 +144,7 @@ assemble_file:
     mov x25, 4
     b .l_sz_done
 .l_x86_insn:
-    ldr x3, [x24, sapphire.SN_FRAME_ID]
+    ldrsw x3, [x24, sapphire.SN_FRAME_ID]
     str x3, [x28, sapphire.ST_EVAL_FRAME]
     mov x0, x24
     mov x1, 0                   // emit_mode = 0 (size only)
@@ -263,7 +263,7 @@ assemble_file:
     b.ne .w_nx
     ldr x2, [x24, sapphire.SN_ARG2] // relaxed_wide
     cbnz x2, .w_nx
-    ldr x3, [x24, sapphire.SN_FRAME_ID]
+    ldrsw x3, [x24, sapphire.SN_FRAME_ID]
     str x3, [x28, sapphire.ST_EVAL_FRAME]
     mov x0, x24
     mov x1, 0                   // emit_mode = 0
@@ -313,7 +313,7 @@ assemble_file:
     str x3, [sp, -16]!          // save off_before for --defogger
     ldr x3, [x24, sapphire.SN_SRC_REG]
     str x3, [x28, sapphire.ST_EVAL_REGION]
-    ldr x4, [x24, sapphire.SN_FRAME_ID]
+    ldrsw x4, [x24, sapphire.SN_FRAME_ID]
     str x4, [x28, sapphire.ST_EVAL_FRAME]
     cmp x3, 0
     b.lt .em_not_nb
@@ -833,7 +833,7 @@ layout_and_emit_obj:
     mov x26, 4
     b .lo_szd
 .lo_sx86:
-    ldr x7, [x25, sapphire.SN_FRAME_ID]
+    ldrsw x7, [x25, sapphire.SN_FRAME_ID]
     str x7, [x28, sapphire.ST_EVAL_FRAME]
     mov x0, x25
     mov x1, 0
@@ -990,7 +990,7 @@ layout_and_emit_obj:
     b.ne .lo_ws_nx
     ldr x6, [x25, sapphire.SN_ARG2]
     cbnz x6, .lo_ws_nx
-    ldr x7, [x25, sapphire.SN_FRAME_ID]
+    ldrsw x7, [x25, sapphire.SN_FRAME_ID]
     str x7, [x28, sapphire.ST_EVAL_FRAME]
     mov x0, x25
     mov x1, 0
@@ -1059,7 +1059,7 @@ layout_and_emit_obj:
     ldr x6, [x25, sapphire.SN_SRC_REG]
     str x6, [x28, sapphire.ST_EVAL_REGION]
     str x22, [x28, sapphire.ST_CUR_STMT_OFF]
-    ldr x6, [x25, sapphire.SN_FRAME_ID]
+    ldrsw x6, [x25, sapphire.SN_FRAME_ID]
     str x6, [x28, sapphire.ST_EVAL_FRAME]
     ldr x6, [x25, sapphire.SN_KIND]
     cbz x6, .lo_es_nx           // STMT_LABEL == 0

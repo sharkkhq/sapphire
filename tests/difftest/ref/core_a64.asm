@@ -1333,10 +1333,10 @@ add_stmt:
     str x5, [x8, sapphire.SN_BITS]
     str x10, [x8, sapphire.SN_SRC_REG]
     ldr x9, [x28, sapphire.ST_ACT_FRAME]
-    str x9, [x8, sapphire.SN_FRAME_ID]
+    str w9, [x8, sapphire.SN_FRAME_ID]
     str xzr, [x8, sapphire.SN_SUGAR]
     ldr x9, [x28, sapphire.ST_CUR_EXP]
-    str x9, [x8, sapphire.SN_EXP_ID]
+    str w9, [x8, sapphire.SN_EXP_ID]
     mov x0, x8
     mov x1, x6
     ret
@@ -1402,10 +1402,10 @@ add_stmt:
     ldr x9, [x28, sapphire.ST_ACT_REG]
     str x9, [x8, sapphire.SN_SRC_REG]
     ldr x9, [x28, sapphire.ST_ACT_FRAME]
-    str x9, [x8, sapphire.SN_FRAME_ID]
+    str w9, [x8, sapphire.SN_FRAME_ID]
     str xzr, [x8, sapphire.SN_SUGAR]
     ldr x9, [x28, sapphire.ST_CUR_EXP]
-    str x9, [x8, sapphire.SN_EXP_ID]
+    str w9, [x8, sapphire.SN_EXP_ID]
     mov x0, x8
     mov x1, x6
     ldr x25, [sp, 64]

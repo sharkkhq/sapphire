@@ -2968,7 +2968,7 @@ emit_range_row:
 
 				// 0x2C expansion_id
 				a0 = rdb
-				a1 = mem64[stmt + sapphire.SN_EXP_ID]
+				a1 = mem32[stmt + sapphire.SN_EXP_ID]
 				invoke db_u32
 
 				// 0x30 scope_sym_id
@@ -5272,7 +5272,7 @@ write_defogger_file:
 				addr_stack @a0, frame.rsbuf
 				invoke db_u32
 				addr_stack @a0, frame.rsbuf
-				a1 = mem64[sv4 + sapphire.SN_EXP_ID]
+				a1 = mem32[sv4 + sapphire.SN_EXP_ID]
 				invoke db_u32
 				addr_stack @a0, frame.rsbuf
 				a1 = mem64[sv3 + RR_FLAGS]

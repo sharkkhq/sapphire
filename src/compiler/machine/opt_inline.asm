@@ -116,7 +116,7 @@ _tiny_eval_const:
 			mem64[state + sapphire.ST_CUR_MOD] = t0
 			t0 = mem64[st + sapphire.SN_SCOPE]
 			mem64[state + sapphire.ST_CUR_SCOPE] = t0
-			t0 = mem64[st + sapphire.SN_FRAME_ID]
+			t0 = smem32[st + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t0
 
 			sv_err = mem64[state + sapphire.ST_ERR_COUNT]
@@ -728,7 +728,7 @@ _tiny_callee_body:
 				if t0 ~= 0 then
 					goto .no
 				end
-				t0 = mem64[st + sapphire.SN_FRAME_ID]
+				t0 = smem32[st + sapphire.SN_FRAME_ID]
 				if t0 ~= 0 then
 					goto .no
 				end
@@ -1273,10 +1273,10 @@ inline_tiny_callees:
 						// Materialize callee constant Expr* into module-independent EXPR_INT nodes,
 						// then attribute caller frame/provenance/module/scope so post-inline peepholes
 						// and .defogger EXP_FRAME unwinding stay 100% consistent.
-						t0 = mem64[a1 + sapphire.SN_FRAME_ID]
-						mem64[a0 + sapphire.SN_FRAME_ID] = t0
-						t0 = mem64[a1 + sapphire.SN_EXP_ID]
-						mem64[a0 + sapphire.SN_EXP_ID] = t0
+						t0 = smem32[a1 + sapphire.SN_FRAME_ID]
+						mem32[a0 + sapphire.SN_FRAME_ID] = t0:32
+						t0 = mem32[a1 + sapphire.SN_EXP_ID]
+						mem32[a0 + sapphire.SN_EXP_ID] = t0:32
 						t0 = mem64[a1 + sapphire.SN_FILE]
 						mem64[a0 + sapphire.SN_FILE] = t0
 						t0 = mem64[a1 + sapphire.SN_LINE]

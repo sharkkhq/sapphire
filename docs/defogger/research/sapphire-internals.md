@@ -256,7 +256,7 @@ This is real reusable design evidence in `bootstrap/src/asm_core.c:5417-5590`, e
 | Needed mapping field | Existing assembly record | Required change |
 |---|---|---|
 | File + line | `Stmt.file/line`, module paths/source, symbol file/line | Stable interned file IDs, source hash, optional embedded source; normalized physical and logical identities |
-| Column and full span | **Absent** from 40-byte `Token` and 120-byte `Stmt`; `Token.text` is token content, not a stored source-byte offset | Record lexer byte offsets/start+end columns; propagate through expressions, raw instructions and synthetic instructions; define UTF-8 byte vs visual columns |
+| Column and full span | **Absent** from 40-byte `Token` and 112-byte `Stmt`; `Token.text` is token content, not a stored source-byte offset | Record lexer byte offsets/start+end columns; propagate through expressions, raw instructions and synthetic instructions; define UTF-8 byte vs visual columns |
 | Image/section byte range | `Stmt.offset/size_b`, mode, module and source region; ELF per-region payloads/relocations | Serialize only final post-relaxation/post-GC ranges; separate file offset, section-relative offset, VMA and runtime load bias |
 | Owning routine / contract | `Stmt.scope`, `ContractDecl` keyed by module+symbol name | Stable routine and contract IDs; explicit range ownership, aliases, uncontracted sentinel; do not infer proof status |
 | Frame and expansion kind | `frame_id`, boolean-ish `sugar`, mechanical-call target metadata | Persist a parent-linked expansion-origin tree, construct name/span, call-site vs definition span, private-label edges, frame unwind/location information |
