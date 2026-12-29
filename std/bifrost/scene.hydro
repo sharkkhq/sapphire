@@ -2054,7 +2054,7 @@ function pack_handle(id: u32, gen: u32): u64
 	return (id as u64) | ((gen as u64) << 32)
 end
 
-function scene_get_node(self: *Scene, h: u64): *SceneNode
+export function scene_get_node(self: *Scene, h: u64): *SceneNode
 	if self == nil or h == 0 then return nil end
 	local id = (h & 0xFFFFFFFF) as u32
 	local gen = (h >> 32) as u32
