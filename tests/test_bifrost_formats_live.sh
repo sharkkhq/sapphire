@@ -1020,17 +1020,17 @@ _start:
 			invoke smem.set
 
 			addr_stack @a0, frame.shs + rt.FormatsShaders.tex_vs
-			addr.near @a1, k_tex_vs
+			addr @a1, k_tex_vs
 			invoke _set_cpu_prog
 			addr_stack @a0, frame.shs + rt.FormatsShaders.tex_fs
-			addr.near @a1, k_tex_fs
+			addr @a1, k_tex_fs
 			invoke _set_cpu_prog
 
 			t0:32 = bt.BackendKind.CPU
 			mem32[stack + frame.args + rt.FormatsRunArgs.kind] = t0:32
 			addr_stack @t0, frame.shs
 			mem64[stack + frame.args + rt.FormatsRunArgs.sh] = t0
-			addr.near @t0, g_arena
+			addr @t0, g_arena
 			mem64[stack + frame.args + rt.FormatsRunArgs.arena] = t0
 
 			addr_stack @a0, frame.args
@@ -1038,68 +1038,68 @@ _start:
 			invoke rt.run_formats_entry
 			err := r0
 
-			addr.near @a0, msg_hash
+			addr @a0, msg_hash
 			a1 = 17
 			a2 = mem64[stack + frame.rep + rt.FormatsReport.hash]
 			invoke _print_kv_hex
 
-			addr.near @a0, msg_bc1t
+			addr @a0, msg_bc1t
 			a1 = 13
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_bc1_tail]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_bc1f
+			addr @a0, msg_bc1f
 			a1 = 13
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_bc1_fine]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_bc7
+			addr @a0, msg_bc7
 			a1 = 8
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_bc7]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_bc4
+			addr @a0, msg_bc4
 			a1 = 8
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_bc4]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_astc
+			addr @a0, msg_astc
 			a1 = 9
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_astc]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_tw
+			addr @a0, msg_tw
 			a1 = 7
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.tail_w]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_fw
+			addr @a0, msg_fw
 			a1 = 7
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fine_w]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_mtex
+			addr @a0, msg_mtex
 			a1 = 8
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.mex_tex_count]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_skel
+			addr @a0, msg_skel
 			a1 = 11
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.skel_nodes]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_lit
+			addr @a0, msg_lit
 			a1 = 7
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.lit_px]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_res
+			addr @a0, msg_res
 			a1 = 10
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.res_alive]
 			invoke _print_kv_dec
 
 			if err:32 ~= 0 then
-				addr.near @a0, msg_fail
+				addr @a0, msg_fail
 				a1 = 5
 				a2 := err
 				invoke _print_kv_dec
@@ -1291,7 +1291,7 @@ _start:
 			movi @a2, rt.FormatsRunArgs.SIZE
 			invoke smem.set
 
-			addr.near @t0, k_tex_vs
+			addr @t0, k_tex_vs
 			mem64[stack + frame.shs + rt.FormatsShaders.tex_vs + bt.Program.code_ptr] = t0
 			movi @t0, k_tex_vs.SIZE
 			mem64[stack + frame.shs + rt.FormatsShaders.tex_vs + bt.Program.code_bytes] = t0
@@ -1300,7 +1300,7 @@ _start:
 			movi @t0, k_tex_vs.CONSTVEC4S
 			mem32[stack + frame.shs + rt.FormatsShaders.tex_vs + bt.Program.const_vec4s] = t0:32
 
-			addr.near @t0, k_tex_fs
+			addr @t0, k_tex_fs
 			mem64[stack + frame.shs + rt.FormatsShaders.tex_fs + bt.Program.code_ptr] = t0
 			movi @t0, k_tex_fs.SIZE
 			mem64[stack + frame.shs + rt.FormatsShaders.tex_fs + bt.Program.code_bytes] = t0
@@ -1317,7 +1317,7 @@ _start:
 			mem32[stack + frame.args + rt.FormatsRunArgs.flags] = t0:32
 			addr_stack @t0, frame.shs
 			mem64[stack + frame.args + rt.FormatsRunArgs.sh] = t0
-			addr.near @t0, g_arena
+			addr @t0, g_arena
 			mem64[stack + frame.args + rt.FormatsRunArgs.arena] = t0
 
 			addr_stack @a0, frame.args
@@ -1325,68 +1325,68 @@ _start:
 			invoke rt.run_formats_entry
 			err := r0
 
-			addr.near @a0, msg_hash
+			addr @a0, msg_hash
 			a1 = 17
 			a2 = mem64[stack + frame.rep + rt.FormatsReport.hash]
 			invoke _print_kv_hex
 
-			addr.near @a0, msg_bc1t
+			addr @a0, msg_bc1t
 			a1 = 13
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_bc1_tail]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_bc1f
+			addr @a0, msg_bc1f
 			a1 = 13
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_bc1_fine]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_bc7
+			addr @a0, msg_bc7
 			a1 = 8
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_bc7]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_bc4
+			addr @a0, msg_bc4
 			a1 = 8
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_bc4]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_astc
+			addr @a0, msg_astc
 			a1 = 9
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fmt_astc]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_tw
+			addr @a0, msg_tw
 			a1 = 7
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.tail_w]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_fw
+			addr @a0, msg_fw
 			a1 = 7
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.fine_w]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_mtex
+			addr @a0, msg_mtex
 			a1 = 8
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.mex_tex_count]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_skel
+			addr @a0, msg_skel
 			a1 = 11
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.skel_nodes]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_lit
+			addr @a0, msg_lit
 			a1 = 7
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.lit_px]
 			invoke _print_kv_dec
 
-			addr.near @a0, msg_res
+			addr @a0, msg_res
 			a1 = 10
 			a2:32 = mem32[stack + frame.rep + rt.FormatsReport.res_alive]
 			invoke _print_kv_dec
 
 			if err:32 ~= 0 then
-				addr.near @a0, msg_fail
+				addr @a0, msg_fail
 				a1 = 5
 				a2 := err
 				invoke _print_kv_dec
