@@ -1978,6 +1978,7 @@ _test_adversarial:
 			t0 = mem32[sv0 + 0]
 			t1 = t0
 			t1 &= 0x7FFFFFFF
+			movi @a3, 0x7F800000
 			if t1 >=u a3 then
 				a0 = 1105
 				invoke _fail
