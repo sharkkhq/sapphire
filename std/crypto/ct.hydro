@@ -15,11 +15,9 @@ export function eq(a: *const u8, b: *const u8, len: usize): bool
 	if a == 0 as *const u8 or b == 0 as *const u8 then return false end
 	local diff: u64 = 0
 	local i: usize = 0
-	asm [=[
-		// prove: invariant abi.arg3 <=u old(abi.arg2)
-		// prove: decreases old(abi.arg2) - abi.arg3
-	]=]
 	while i < len do
+		invariant i <= len
+		decreases old(len) - i
 		local ba: u8 = a[i]
 		local bb: u8 = b[i]
 		ba ^= bb
@@ -75,11 +73,9 @@ export function cmov(dst: *u8, src: *const u8, len: usize, cond: u64)
 	if len == 0 or dst == 0 as *u8 or src == 0 as *const u8 then return end
 	local mask: u64 = 0 - ((cond | (0 - cond)) >> 63)
 	local i: usize = 0
-	asm [=[
-		// prove: invariant abi.arg3 <=u old(abi.arg2)
-		// prove: decreases old(abi.arg2) - abi.arg3
-	]=]
 	while i < len do
+		invariant i <= len
+		decreases old(len) - i
 		local d: u8 = dst[i]
 		local s: u8 = src[i]
 		s ^= d
@@ -98,11 +94,9 @@ export function memzero(dst: *u8, len: usize)
 	]=]
 	if dst == 0 as *u8 or len == 0 then return end
 	local i: usize = 0
-	asm [=[
-		// prove: invariant abi.arg3 <=u old(abi.arg1)
-		// prove: decreases old(abi.arg1) - abi.arg3
-	]=]
 	while i < len do
+		invariant i <= len
+		decreases old(len) - i
 		dst[i] = 0
 		i += 1
 	end

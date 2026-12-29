@@ -9,6 +9,7 @@ FP_SLOT_BASE    = 11    // 11..14 -> promoted FP reg 2..5 (xmm2..5 / s2..5 / d2.
 SLOT_STACK_LIM  = 15    // >= 15  -> stack-homed (0xffffffff) or temp sentinel
 REG_SEL_T0      = 16    // sentinel for t0 in emit_reg_name / emit_load_base_off / emit_load_base_idx / emit_store_base_idx / get_ident_reg / get_ptr_reg / try_opt2_base_off
 REG_SEL_T1      = 17    // sentinel for t1 in emit_reg_name / emit_load_base_idx / emit_store_base_idx
+REG_SEL_RET0    = 18    // sentinel for abi.ret0 in emit_spec_expr (direct-IR leaf regalloc)
 
 // Per-slot Tier-1 analysis record (32 bytes: slot << 5)
 struct SlotInfo, layout=c
@@ -1666,7 +1667,38 @@ emit_spec_expr:
                         a0 = 41 // ')'
                         invoke hsys.out_ch
                     end
+                elseif r0 == REG_SEL_RET0 then
+                    a0 = mem32[s_np + defs.AstNode.type_id]
+                    invoke emit_spec_ext_pfx
+                    mem64[stack + frame.wrap] = r0
+                    addr.near @a0, s_abi_ret0
+                    invoke hsys.out_cstr
+                    t0 = mem64[stack + frame.wrap]
+                    if t0 ~= 0 then
+                        a0 = 41 // ')'
+                        invoke hsys.out_ch
+                    end
+                elseif r0 >=u 32 then
+                    if r0 <u 60 then
+                        s_aux := r0
+                        s_aux -= 32
+                        a0 = mem32[s_np + defs.AstNode.type_id]
+                        invoke emit_spec_ext_pfx
+                        mem64[stack + frame.wrap] = r0
+                        a0 = 120 // 'x'
+                        invoke hsys.out_ch
+                        a0 := s_aux
+                        invoke hsys.out_u64
+                        t0 = mem64[stack + frame.wrap]
+                        if t0 ~= 0 then
+                            a0 = 41 // ')'
+                            invoke hsys.out_ch
+                        end
+                        goto .ret
+                    end
+                    goto .unlowerable
                 else
+                    .unlowerable:
                     // Not in a GP register: allow param if slot table inactive or immutable span param
                     a0 = mem32[s_np + defs.AstNode.d]
                     a1 := s_fn
@@ -2944,6 +2976,7 @@ s_rs_pfx:         byte "r_s", 0
 s_at_abi_s:       byte " @ abi.s", 0
 s_at_abi_arg:     byte " @ abi.arg", 0
 s_abi_s:          byte "abi.s", 0
+s_abi_ret0:       byte "abi.ret0", 0
 s_save_pfx:       byte "save ", 0
 s_abi_lr:         byte "abi.lr", 0
 s_frame_pfx:      byte "\t\tframe ", 0

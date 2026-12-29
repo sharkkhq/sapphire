@@ -123,7 +123,17 @@ function _aes_sub_bytes(state: *u8)
 	local planes = &q as *const u64
 	local low = planes[0]
 	local high = planes[1]
-	local prod = _bp_gf16_mul(high, low)
+	// Inline _bp_gf16_mul(high, low)
+	local a0 = (high >> 48) ^ (high >> 16)
+	local a1 = (high >> 32) ^ high
+	local b0 = (low >> 48) ^ (low >> 16)
+	local b1 = (low >> 32) ^ low
+	local mt = (a0 ^ a1) & (b0 ^ b1)
+	local mtw1 = (a1 & b1) ^ mt
+	local mtw0 = (a0 & b0) ^ mt ^ mtw1
+	local mtwist = ((mtw1 & 0xffff) << 16) | (mtw0 & 0xffff)
+	local mcross = ((high >> 16) ^ high) & ((low >> 16) ^ low) & 0x0000ffff0000ffff
+	local prod = (high & low) ^ mcross ^ (mcross << 16) ^ mtwist ^ (mtwist << 32)
 	local sum = high ^ low
 	local s0 = sum as u16
 	local s1 = (sum >> 16) as u16
@@ -149,8 +159,26 @@ function _aes_sub_bytes(state: *u8)
 	d0 = (d0 & p2) ^ t
 	local d = ((d3 as u64) << 48) | ((d2 as u64) << 32) | ((d1 as u64) << 16) | (d0 as u64)
 	local result_planes = &p as *u64
-	result_planes[1] = _bp_gf16_mul(d, low)
-	result_planes[0] = _bp_gf16_mul(d, high)
+	// Inline _bp_gf16_mul(d, low)
+	a0 = (d >> 48) ^ (d >> 16)
+	a1 = (d >> 32) ^ d
+	b0 = (low >> 48) ^ (low >> 16)
+	b1 = (low >> 32) ^ low
+	mt = (a0 ^ a1) & (b0 ^ b1)
+	mtw1 = (a1 & b1) ^ mt
+	mtw0 = (a0 & b0) ^ mt ^ mtw1
+	mtwist = ((mtw1 & 0xffff) << 16) | (mtw0 & 0xffff)
+	mcross = ((d >> 16) ^ d) & ((low >> 16) ^ low) & 0x0000ffff0000ffff
+	result_planes[1] = (d & low) ^ mcross ^ (mcross << 16) ^ mtwist ^ (mtwist << 32)
+	// Inline _bp_gf16_mul(d, high)
+	b0 = (high >> 48) ^ (high >> 16)
+	b1 = (high >> 32) ^ high
+	mt = (a0 ^ a1) & (b0 ^ b1)
+	mtw1 = (a1 & b1) ^ mt
+	mtw0 = (a0 & b0) ^ mt ^ mtw1
+	mtwist = ((mtw1 & 0xffff) << 16) | (mtw0 & 0xffff)
+	mcross = ((d >> 16) ^ d) & ((high >> 16) ^ high) & 0x0000ffff0000ffff
+	result_planes[0] = (d & high) ^ mcross ^ (mcross << 16) ^ mtwist ^ (mtwist << 32)
 
 	local output = &q as *u16
 	output[0] = p[0] ^ p[2] ^ p[5] ^ 0xffff

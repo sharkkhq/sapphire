@@ -970,6 +970,11 @@ _ir_stmt:
 					if r0 == 0 then
 						goto .done
 					end
+					a0 = item
+					invoke _is_comment_only_raw_asm
+					if r0 ~= 0 then
+						goto .done
+					end
 					cur = mem32[item + defs.AstNode.a]
 					while cur ~= 0 do
 						a0 = f
@@ -2055,7 +2060,20 @@ _assign_slots:
 					a2 = mem64[f + direct_expr.Function.assembly]
 					tmp |= a2
 					if tmp ~= 0 then
-						goto .spill
+						// Keep parameters that regalloc already placed in a callee-saved GP register.
+						tmp = mem64[f + direct_expr.Function.ir]
+						a0 = mem8[tmp + ir_builder.IrFunc.abi_id]
+						a1 = ir_builder.IrRegClass.GP
+						a2 = mem32[other + ir_builder.IrVal.home_reg]
+						invoke regalloc_policy.is_callee_saved_reg
+						if r0 == 0 then
+							goto .spill
+						end
+						tmp = mem64[f + direct_expr.Function.ir]
+						other = mem64[tmp + ir_builder.IrFunc.vals]
+						tmp = index
+						tmp <<= 6
+						other += tmp
 					end
 				end
 				tmp = mem32[other + ir_builder.IrVal.home_reg]
@@ -3246,30 +3264,52 @@ _assign:
 				goto .done
 			end
 			tmp = mem32[lhs + defs.AstNode.kind]
-			if tmp == defs.NK_FIELD then
-				if op == defs.TK_EQ then
+			if op == defs.TK_EQ then
+				if tmp == defs.NK_FIELD then
 					a0 = f
 					a1 = mem32[lhs + defs.AstNode.a]
 					invoke direct_expr.node
 					tmp = mem32[r0 + defs.AstNode.kind]
 					if tmp == defs.NK_IDENT then
+						goto .rhs_first_store
+					end
+				elseif tmp == defs.NK_INDEX then
+					a0 = f
+					a1 = mem32[lhs + defs.AstNode.b]
+					invoke direct_expr.const_int
+					if r0 ~= 0 then
 						a0 = f
-						a1 = mem32[item + defs.AstNode.b]
-						a2 = mem64[f + direct_expr.Function.second]
-						a3 = mem64[f + direct_expr.Function.first]
-						invoke direct_expr.value
-						if r0 == 0 then
-							goto .done
+						a1 = mem32[lhs + defs.AstNode.a]
+						invoke direct_expr.node
+						tmp = mem32[r0 + defs.AstNode.kind]
+						if tmp == defs.NK_IDENT then
+							goto .rhs_first_store
+						elseif tmp == defs.NK_FIELD then
+							a1 = mem32[r0 + defs.AstNode.a]
+							a0 = f
+							invoke direct_expr.node
+							tmp = mem32[r0 + defs.AstNode.kind]
+							if tmp == defs.NK_IDENT then
+								.rhs_first_store:
+								a0 = f
+								a1 = mem32[item + defs.AstNode.b]
+								a2 = mem64[f + direct_expr.Function.second]
+								a3 = mem64[f + direct_expr.Function.first]
+								invoke direct_expr.value
+								if r0 == 0 then
+									goto .done
+								end
+								a0 = f
+								a1 = lhs
+								a2 = mem64[f + direct_expr.Function.first]
+								a3 = -1
+								invoke direct_expr.address
+								if r0 == 0 then
+									goto .done
+								end
+								goto .write
+							end
 						end
-						a0 = f
-						a1 = lhs
-						a2 = mem64[f + direct_expr.Function.first]
-						a3 = -1
-						invoke direct_expr.address
-						if r0 == 0 then
-							goto .done
-						end
-						goto .write
 					end
 				end
 			end
@@ -4082,8 +4122,26 @@ _annotation:
 					a3 = 0
 					.scan:
 					other = mem64[f + direct_expr.Function.arguments]
+					if other >u 6 then
+						other = 6
+					end
 					if a3 >=u other then
-						a3 = -1
+						other = a2
+						other += sapphire.AR_RETURNS
+						other = mem8[other]
+						if tmp == other then
+							a3 = codegen.REG_SEL_RET0
+						else
+							other = mem64[state + sapphire.ST_ARCH]
+							if other == sapphire.ARCH_AARCH64 then
+								if tmp <u 28 then
+									a3 = tmp
+									a3 += 32
+									goto .store
+								end
+							end
+							a3 = -1
+						end
 						goto .store
 					end
 					other = mem8[a2 + a3]
@@ -4296,6 +4354,65 @@ _scoped_slice:
 			.done:
 			mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = origin
 		end
+		ret
+	end
+
+contract _is_comment_only_raw_asm
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+_is_comment_only_raw_asm:
+	do
+		let item @ abi.arg0, ptr @ abi.arg1, len @ abi.arg2, idx @ abi.arg3
+		let r0 @ abi.ret0, cval @ abi.t0, next_idx @ abi.t1
+		cval = mem32[item + defs.AstNode.kind]
+		if cval ~= defs.NK_RAW_ASM then
+			r0 = 0
+			ret
+		end
+		ptr = mem64[item + defs.AstNode.ptr]
+		len = mem64[item + defs.AstNode.len]
+		idx = 0
+		while idx <u len do
+			cval:32 = mem8[ptr + idx]
+			if cval == 32 then
+				idx += 1
+			elseif cval == 9 then
+				idx += 1
+			elseif cval == 10 then
+				idx += 1
+			elseif cval == 13 then
+				idx += 1
+			elseif cval == 47 then
+				next_idx = idx
+				next_idx += 1
+				if next_idx >=u len then
+					r0 = 0
+					ret
+				end
+				cval:32 = mem8[ptr + next_idx]
+				if cval ~= 47 then
+					r0 = 0
+					ret
+				end
+				idx += 2
+				while idx <u len do
+					cval:32 = mem8[ptr + idx]
+					idx += 1
+					if cval == 10 then
+						break
+					end
+				end
+			else
+				r0 = 0
+				ret
+			end
+		end
+		r0 = 1
 		ret
 	end
 

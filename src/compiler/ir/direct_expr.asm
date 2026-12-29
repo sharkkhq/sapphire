@@ -664,6 +664,117 @@ stack_address:
 		ret
 	end
 
+contract const_int
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// Returns (ret0=1, ret1=val) if nid is an integer literal, SYMK_CONST ident,
+// or +/- binary combination of two leaf integer constants (e.g. `4 - i` in const for).
+const_int:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0
+		let f @ abi.s0, item @ abi.s1, lhs @ abi.s2, op @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			f = a0
+			invoke node
+			item = r0
+			tmp = mem32[item + defs.AstNode.kind]
+			while tmp == defs.NK_CAST do
+				a0 = f
+				a1 = mem32[item + defs.AstNode.a]
+				invoke node
+				item = r0
+				tmp = mem32[item + defs.AstNode.kind]
+			end
+			if tmp == defs.NK_INT_LIT then
+				r1 = mem64[item + defs.AstNode.val]
+				r0 = 1
+				goto .done
+			elseif tmp == defs.NK_IDENT then
+				a0 = f
+				a1 = mem32[item + defs.AstNode.d]
+				invoke symbol
+				tmp = mem32[r0 + defs.Sym.kind]
+				if tmp == defs.SYMK_CONST then
+					r1 = mem64[r0 + defs.Sym.val]
+					r0 = 1
+					goto .done
+				end
+			elseif tmp == defs.NK_BINARY then
+				op = mem32[item + defs.AstNode.op]
+				if op == defs.OP_ADD then
+					goto .bin
+				elseif op == defs.OP_SUB then
+					.bin:
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke node
+					tmp = mem32[r0 + defs.AstNode.kind]
+					while tmp == defs.NK_CAST do
+						a1 = mem32[r0 + defs.AstNode.a]
+						a0 = f
+						invoke node
+						tmp = mem32[r0 + defs.AstNode.kind]
+					end
+					if tmp == defs.NK_INT_LIT then
+						lhs = mem64[r0 + defs.AstNode.val]
+					elseif tmp == defs.NK_IDENT then
+						a1 = mem32[r0 + defs.AstNode.d]
+						a0 = f
+						invoke symbol
+						tmp = mem32[r0 + defs.Sym.kind]
+						if tmp ~= defs.SYMK_CONST then
+							goto .no
+						end
+						lhs = mem64[r0 + defs.Sym.val]
+					else
+						goto .no
+					end
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					invoke node
+					tmp = mem32[r0 + defs.AstNode.kind]
+					while tmp == defs.NK_CAST do
+						a1 = mem32[r0 + defs.AstNode.a]
+						a0 = f
+						invoke node
+						tmp = mem32[r0 + defs.AstNode.kind]
+					end
+					if tmp == defs.NK_INT_LIT then
+						tmp = mem64[r0 + defs.AstNode.val]
+					elseif tmp == defs.NK_IDENT then
+						a1 = mem32[r0 + defs.AstNode.d]
+						a0 = f
+						invoke symbol
+						tmp = mem32[r0 + defs.Sym.kind]
+						if tmp ~= defs.SYMK_CONST then
+							goto .no
+						end
+						tmp = mem64[r0 + defs.Sym.val]
+					else
+						goto .no
+					end
+					if op == defs.OP_ADD then
+						lhs += tmp
+					else
+						lhs -= tmp
+					end
+					r1 := lhs
+					r0 = 1
+					goto .done
+				end
+			end
+			.no:
+			r0 = 0
+			r1 = 0
+			.done:
+		end
+		ret
+	end
+
 // address(Function*, lvalue*, dst, spare). Never alter a promoted base in place.
 contract address
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
@@ -674,7 +785,7 @@ end
 align 4
 address:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
 		let f @ abi.s0, item @ abi.s1, dst @ abi.s2, spare @ abi.s3, line @ abi.s4, tmp @ abi.t0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stride: u64), align 16
 			f = a0
@@ -702,42 +813,50 @@ address:
 					goto .bad
 				end
 				if spare <s 0 then
-					// An indexed base under a field or address-of still needs both temporaries.
-					spare = mem64[f + Function.first]
-					if spare == dst then
-						spare = mem64[f + Function.second]
-					end
-					line = mem64[f + Function.top]
-					tmp = mem64[f + Function.limit]
-					if line >=u tmp then
-						goto .bad
-					end
-					tmp = line
-					tmp += 8
-					mem64[f + Function.top] = tmp
-					a1 = line
-					a1 += STACK_HOME
-					a2 = spare
-					a3 = 1
-					invoke transfer
+					// Constant index needs no spare temporary (uses add_offset directly).
 					a0 = f
-					a1 = item
-					a2 = dst
-					a3 = spare
-					invoke address
-					mem64[f + Function.top] = line
+					a1 = mem32[item + defs.AstNode.b]
+					invoke const_int
 					if r0 == 0 then
+						// An indexed base under a field or address-of still needs both temporaries.
+						spare = mem64[f + Function.first]
+						if spare == dst then
+							spare = mem64[f + Function.second]
+						end
+						line = mem64[f + Function.top]
+						tmp = mem64[f + Function.limit]
+						if line >=u tmp then
+							goto .bad
+						end
+						tmp = line
+						tmp += 8
+						mem64[f + Function.top] = tmp
+						a0 = f
+						a1 = line
+						a1 += STACK_HOME
+						a2 = spare
+						a3 = 1
+						invoke transfer
+						a0 = f
+						a1 = item
+						a2 = dst
+						a3 = spare
+						invoke address
+						mem64[f + Function.top] = line
+						if r0 == 0 then
+							goto .done
+						end
+						a0 = f
+						a1 = line
+						a1 += STACK_HOME
+						a2 = spare
+						a3 = 0
+						invoke transfer
 						goto .done
 					end
-					a0 = f
-					a1 = line
-					a1 += STACK_HOME
-					a2 = spare
-					a3 = 0
-					invoke transfer
-					goto .done
 				end
 			end
+			a0 = f
 			a1 = mem32[item + defs.AstNode.a]
 			invoke node
 			a1 = mem32[r0 + defs.AstNode.type_id]
@@ -787,6 +906,26 @@ address:
 				a3 = line
 				invoke add_offset
 			elseif tmp == defs.NK_INDEX then
+				// Fast path: constant integer index uses add_offset directly (zero spare needed).
+				a0 = f
+				a1 = mem32[item + defs.AstNode.b]
+				invoke const_int
+				if r0 ~= 0 then
+					mem64[stack + frame.stride] = r1
+					a0 = f
+					a1 = mem32[item + defs.AstNode.type_id]
+					invoke representation
+					a2 = mem32[r0 + defs.TypeDesc.size]
+					tmp = mem64[stack + frame.stride]
+					a2 *= tmp
+					if a2 ~= 0 then
+						a0 = f
+						a1 = dst
+						a3 = line
+						invoke add_offset
+					end
+					goto .ok
+				end
 				a0 = f
 				a1 = mem32[item + defs.AstNode.b]
 				a2 = spare
@@ -5369,7 +5508,7 @@ align 4
 value:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0, other @ abi.t1
 		let f @ abi.s0, item @ abi.s1, dst @ abi.s2, spare @ abi.s3, line @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(id: u64, no: u64, join: u64, result_type: u64), align 16
 			f = a0
@@ -5437,7 +5576,85 @@ value:
 			tmp = mem32[item + defs.AstNode.kind]
 			if spare <s 0 then
 				match tmp
-					when defs.NK_BINARY, defs.NK_INDEX, defs.NK_CALL, defs.NK_METHOD_CALL goto .preserve
+					when defs.NK_BINARY then
+						other = mem64[stack + frame.result_type]
+						other = mem32[other + defs.TypeDesc.kind]
+						if other == defs.TY_UINT then
+							goto .chk_bin_imm_p
+						elseif other == defs.TY_INT then
+							.chk_bin_imm_p:
+							other = mem32[item + defs.AstNode.op]
+							if other == defs.OP_SHL then
+								goto .chk_bin_rhs_p
+							elseif other == defs.OP_SHR then
+								goto .chk_bin_rhs_p
+							elseif other == defs.OP_ADD then
+								goto .chk_bin_rhs_p
+							elseif other == defs.OP_SUB then
+								goto .chk_bin_rhs_p
+							elseif other == defs.OP_BITAND then
+								goto .chk_bin_rhs_p
+							elseif other == defs.OP_BITOR then
+								goto .chk_bin_rhs_p
+							elseif other == defs.OP_BITXOR then
+								.chk_bin_rhs_p:
+								a0 = f
+								a1 = mem32[item + defs.AstNode.b]
+								invoke const_int
+								if r0 ~= 0 then
+									a1 := r1
+									other = mem32[item + defs.AstNode.op]
+									if other == defs.OP_SHL then
+										if a1 <u 64 then
+											tmp = defs.NK_BINARY
+											goto .no_preserve
+										end
+									elseif other == defs.OP_SHR then
+										if a1 <u 64 then
+											tmp = defs.NK_BINARY
+											goto .no_preserve
+										end
+									elseif other == defs.OP_ADD then
+										if a1 <=u 4095 then
+											tmp = defs.NK_BINARY
+											goto .no_preserve
+										end
+									elseif other == defs.OP_SUB then
+										if a1 <=u 4095 then
+											tmp = defs.NK_BINARY
+											goto .no_preserve
+										end
+									else
+										// Bitwise logical immediate: contiguous 1-bit run in (0, 4095]
+										if a1 ~= 0 then
+											if a1 <=u 4095 then
+												tmp = a1
+												tmp -= 1
+												tmp |= a1
+												a1 = tmp
+												a1 += 1
+												a1 &= tmp
+												if a1 == 0 then
+													tmp = defs.NK_BINARY
+													goto .no_preserve
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+						goto .preserve
+					when defs.NK_INDEX then
+						a0 = f
+						a1 = mem32[item + defs.AstNode.b]
+						invoke const_int
+						if r0 ~= 0 then
+							tmp = defs.NK_INDEX
+							goto .no_preserve
+						end
+						goto .preserve
+					when defs.NK_CALL, defs.NK_METHOD_CALL goto .preserve
 					when defs.NK_CAST then
 						a0 = f
 						a1 = item
@@ -5458,6 +5675,7 @@ value:
 							end
 						end
 				end
+				.no_preserve:
 			end
 			match tmp
 				when defs.NK_CALL, defs.NK_METHOD_CALL then
@@ -5695,6 +5913,118 @@ value:
 			end
 			tmp = mem32[item + defs.AstNode.kind]
 			if tmp == defs.NK_BINARY then
+				// Fast immediate path for constant shifts (0..63) and small add/sub (0..4095):
+				// avoids scratch-register spills and x86-64 push/pop rcx on constant shifts.
+				other = mem64[stack + frame.result_type]
+				tmp = mem32[other + defs.TypeDesc.kind]
+				if tmp == defs.TY_UINT then
+					goto .try_imm_bin
+				elseif tmp == defs.TY_INT then
+					.try_imm_bin:
+					a1 = mem32[item + defs.AstNode.op]
+					if a1 == defs.OP_SHL then
+						goto .chk_imm_rhs
+					elseif a1 == defs.OP_SHR then
+						goto .chk_imm_rhs
+					elseif a1 == defs.OP_ADD then
+						goto .chk_imm_rhs
+					elseif a1 == defs.OP_SUB then
+						goto .chk_imm_rhs
+					elseif a1 == defs.OP_BITAND then
+						goto .chk_imm_rhs
+					elseif a1 == defs.OP_BITOR then
+						goto .chk_imm_rhs
+					elseif a1 == defs.OP_BITXOR then
+						.chk_imm_rhs:
+						a0 = f
+						a1 = mem32[item + defs.AstNode.b]
+						invoke const_int
+						if r0 ~= 0 then
+							a3 := r1
+							a1 = mem32[item + defs.AstNode.op]
+							if a1 == defs.OP_SHL then
+								if a3 <u 64 then
+									if a3 == 0 then
+										goto .normalize
+									end
+									a0 = mem64[f + Function.machine]
+									a1 = sapphire.TOK_SHL
+									a2 = dst
+									a4 = line
+									invoke ext_emit.emit_alu_ri
+									goto .normalize
+								end
+							elseif a1 == defs.OP_SHR then
+								if a3 <u 64 then
+									if a3 == 0 then
+										goto .normalize
+									end
+									a1 = sapphire.TOK_SHR
+									other = mem64[stack + frame.result_type]
+									tmp = mem32[other + defs.TypeDesc.kind]
+									if tmp == defs.TY_INT then
+										a1 = sapphire.TOK_ASHREQ
+									end
+									a0 = mem64[f + Function.machine]
+									a2 = dst
+									a4 = line
+									invoke ext_emit.emit_alu_ri
+									goto .normalize
+								end
+							elseif a1 == defs.OP_ADD then
+								if a3 <=u 4095 then
+									if a3 == 0 then
+										goto .normalize
+									end
+									a0 = mem64[f + Function.machine]
+									a1 = sapphire.TOK_PLUS
+									a2 = dst
+									a4 = line
+									invoke ext_emit.emit_alu_ri
+									goto .normalize
+								end
+							elseif a1 == defs.OP_SUB then
+								if a3 <=u 4095 then
+									if a3 == 0 then
+										goto .normalize
+									end
+									a0 = mem64[f + Function.machine]
+									a1 = sapphire.TOK_MINUS
+									a2 = dst
+									a4 = line
+									invoke ext_emit.emit_alu_ri
+									goto .normalize
+								end
+							else
+								// Bitwise logical immediate: contiguous 1-bit run in (0, 4095]
+								if a3 ~= 0 then
+									if a3 <=u 4095 then
+										tmp = a3
+										tmp -= 1
+										tmp |= a3
+										other = tmp
+										other += 1
+										other &= tmp
+										if other == 0 then
+											if a1 == defs.OP_BITAND then
+												a1 = sapphire.TOK_AMP
+											elseif a1 == defs.OP_BITOR then
+												a1 = sapphire.TOK_PIPE
+											else
+												a1 = sapphire.TOK_TILDE
+											end
+											a0 = mem64[f + Function.machine]
+											a2 = dst
+											a4 = line
+											invoke ext_emit.emit_alu_ri
+											goto .normalize
+										end
+									end
+								end
+							end
+						end
+					end
+				end
 				a0 = f
 				a1 = mem32[item + defs.AstNode.b]
 				a2 = spare
@@ -5889,36 +6219,38 @@ value:
 						invoke representation
 						other = mem32[r0 + defs.TypeDesc.kind]
 						if other ~= defs.TY_FLOAT then
-							mem64[stack + frame.no] = other
-							a0 = f
-							a1 = mem32[item + defs.AstNode.a]
-							a2 = dst
-							a3 = spare
-							invoke value
-							if r0 == 0 then
-								goto .done
-							end
-							a0 = f
-							a1 = mem32[item + defs.AstNode.b]
-							a2 = spare
-							a3 = -1
-							invoke value
-							if r0 == 0 then
-								goto .done
-							end
-							a0 = f
-							a1 = dst
-							a2 = spare
-							a3 = mem32[item + defs.AstNode.op]
-							a3 -= defs.OP_EQ
-							other = mem64[stack + frame.no]
-							if other == defs.TY_INT then
-								if a3 >=u 2 then
-									a3 += 4
+							if other ~= defs.TY_VEC then
+								mem64[stack + frame.no] = other
+								a0 = f
+								a1 = mem32[item + defs.AstNode.a]
+								a2 = dst
+								a3 = spare
+								invoke value
+								if r0 == 0 then
+									goto .done
 								end
+								a0 = f
+								a1 = mem32[item + defs.AstNode.b]
+								a2 = spare
+								a3 = -1
+								invoke value
+								if r0 == 0 then
+									goto .done
+								end
+								a0 = f
+								a1 = dst
+								a2 = spare
+								a3 = mem32[item + defs.AstNode.op]
+								a3 -= defs.OP_EQ
+								other = mem64[stack + frame.no]
+								if other == defs.TY_INT then
+									if a3 >=u 2 then
+										a3 += 4
+									end
+								end
+								invoke _emit_cmp_set
+								goto .ok
 							end
-							invoke _emit_cmp_set
-							goto .ok
 						end
 					end
 				end

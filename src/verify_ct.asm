@@ -9,19 +9,20 @@ CT_VIOLATED = 1
 CT_UNPROVEN = 2
 
 struct CtState
-	gp_taint:           u64   // bit r = GP register r holds secret-dependent value
-	ptr_secret:         u64   // bit r = GP register r holds a pointer derived from secret_mem
-	stack_taint:        u64   // bit slot = ((sp_off + disp) >> 3) & 63 for stack frame spills (monotonic)
-	stack_ptr_secret:   u64   // bit slot = ((sp_off + disp) >> 3) & 63 for spilled secret_mem ptrs (monotonic)
-	ptr_stack:          u64   // bit r = GP register r holds a pointer derived from sp/rsp
-	sp_off:             i64   // tracked stack offset relative to routine entry
-	flags_taint:        u8    // 1 = CPU condition flags are secret-dependent
-	mem_tainted:        u8    // 1 = secret value stored to non-stack memory (conservative soundness)
+	gp_taint:         u64     // bit r = GP register r holds secret-dependent value
+	ptr_secret:       u64     // bit r = GP register r holds a pointer derived from secret_mem
+	stack_taint:      u64[4]  // 256 slots (eff_off in [-2048, 0), or mod-64 in [0] fallback)
+	stack_ptr_secret: u64[4]  // 256 slots for spilled secret_mem ptrs
+	ptr_stack:        u64     // bit r = GP register r holds a pointer derived from sp/rsp
+	sp_off:           i64     // tracked stack offset relative to routine entry
+	flags_taint:      u8      // 1 = CPU condition flags are secret-dependent
+	mem_tainted:      u8      // 1 = secret value stored to non-stack memory (conservative soundness)
 	mem_has_ptr_secret: u8    // 1 = secret_mem pointer stored to non-stack memory (conservative soundness)
-	visited:            u8    // 1 = CFG node reached at least once
-	pad:                u8[4]
+	visited:          u8      // 1 = CFG node reached at least once
+	stack_aliased:    u8      // 1 = stack access outside [-2048, 0) or sp_off diverged (disable strong update)
+	pad:              u8[3]
 end
-assert CtState.SIZE == 56
+assert CtState.SIZE == 104
 
 // ============================================================================
 // Contracts (100% dual-ABI verified on sysv_x64, aapcs64, darwin_a64)
@@ -39,6 +40,20 @@ contract _ct_bit_test
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
+	stack_net 0
+end
+contract _ct_stack_get
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 16
+	stack_net 0
+end
+contract _ct_stack_set
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 16
 	stack_net 0
 end
 
@@ -548,6 +563,47 @@ _ct_gather_secrets:
 							mem64[stack + frame.si] = t1
 							goto .gs_chk_ct
 							.gs_chk_ct_dn:
+							// Also ensure no STMT_INSN/STMT_LABEL in (an.line, ct_ln)
+							t0 = mem64[stack + frame.matched]
+							if t0 ~= 0 then
+								t1 = 0
+								mem64[stack + frame.si] = t1
+								.gs_chk_st_a2:
+								t1 = mem64[stack + frame.si]
+								a2 = mem64[state + sapphire.ST_STMT_LEN]
+								if t1 >=u a2 then
+									goto .gs_chk_st_a2_dn
+								end
+								a0 = t1
+								invoke core.stmt_ptr
+								t0:32 = mem32[r0 + sapphire.SN_KIND]
+								if t0 ~= sapphire.STMT_INSN then
+									if t0 ~= sapphire.STMT_LABEL then
+										goto .gs_chk_st_a2_nx
+									end
+								end
+								t0 = mem64[r0 + sapphire.SN_LINE]
+								a2 = mem64[an + sapphire.PAN_LINE]
+								if t0 >u a2 then
+									a2 = mem64[stack + frame.ct_ln]
+									if t0 <u a2 then
+										a0 = mem64[r0 + sapphire.SN_FILE]
+										a1 = mem64[stack + frame.ct_file]
+										invoke sys.streq
+										if r0 ~= 0 then
+											t0 = 0
+											mem64[stack + frame.matched] = t0
+											goto .gs_chk_st_a2_dn
+										end
+									end
+								end
+								.gs_chk_st_a2_nx:
+								t1 = mem64[stack + frame.si]
+								t1 += 1
+								mem64[stack + frame.si] = t1
+								goto .gs_chk_st_a2
+								.gs_chk_st_a2_dn:
+							end
 						end
 					elseif t0 >u t1 then
 						// Anchor 2b: anywhere between contract header and next contract or stmt (no line cap)
@@ -610,8 +666,7 @@ _ct_gather_secrets:
 							a2 = mem64[stack + frame.ct_ln]
 							if t0 >u a2 then
 								a2 = mem64[an + sapphire.PAN_LINE]
-								a2 += 2
-								if t0 <=u a2 then
+								if t0 <u a2 then
 									a0 = mem64[r0 + sapphire.SN_FILE]
 									a1 = mem64[stack + frame.ct_file]
 									invoke sys.streq
@@ -702,6 +757,122 @@ _ct_eval_disp:
 	end
 
 align 4
+// _ct_stack_get(arg0=CtState*, arg1=eff_off) -> ret0=vt(0/1), ret1=pt(0/1)
+_ct_stack_get:
+	do
+		let ct @ abi.arg0, eff @ abi.arg1, msk @ abi.arg2, tmp @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		t0 = eff
+		t0 += 2048
+		if t0 <u 2048 then
+			t0 >>= 3
+			t1 = t0
+			t1 >>= 6
+			t1 <<= 3
+			t0 &= 63
+			msk = 1
+			msk <<= t0
+			t0 = ct
+			t0 += t1
+			t1 = mem64[t0 + CtState.stack_taint]
+			tmp = mem64[t0 + CtState.stack_ptr_secret]
+		else
+			t0 = eff
+			t0 >>= 3
+			t0 &= 63
+			msk = 1
+			msk <<= t0
+			t1 = mem64[ct + CtState.stack_taint]
+			tmp = mem64[ct + CtState.stack_ptr_secret]
+		end
+		t1 &= msk
+		if t1 ~= 0 then
+			t1 = 1
+		end
+		tmp &= msk
+		if tmp ~= 0 then
+			tmp = 1
+		end
+		r0 := t1
+		r1 := tmp
+		ret
+	end
+
+align 4
+// _ct_stack_set(arg0=CtState*, arg1=eff_off, arg2=vt, arg3=pt, arg4=full_qword)
+// Sound strong update on 64-bit aligned direct stack stores in [-2048, 0) when !stack_aliased.
+_ct_stack_set:
+	do
+		let ct @ abi.arg0, eff @ abi.arg1, vt @ abi.arg2, pt @ abi.arg3, fq @ abi.arg4
+		let msk @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		t0 = eff
+		t0 += 2048
+		if t0 <u 2048 then
+			t1 = eff
+			t1 &= 7
+			if t1 ~= 0 then
+				fq = 0
+			end
+			t1:32 = mem8[ct + CtState.stack_aliased]
+			if t1:32 ~= 0 then
+				fq = 0
+			end
+			t0 >>= 3
+			t1 = t0
+			t1 >>= 6
+			t1 <<= 3
+			t0 &= 63
+			msk = 1
+			msk <<= t0
+			eff = ct
+			eff += t1
+			t1 = mem64[eff + CtState.stack_taint]
+			if vt ~= 0 then
+				t1 |= msk
+				mem64[eff + CtState.stack_taint] = t1
+			elseif fq ~= 0 then
+				t0 = msk
+				t0 = ~t0
+				t1 &= t0
+				mem64[eff + CtState.stack_taint] = t1
+			end
+			t1 = mem64[eff + CtState.stack_ptr_secret]
+			t0 = pt
+			t0 &= 1
+			if t0 ~= 0 then
+				t1 |= msk
+				mem64[eff + CtState.stack_ptr_secret] = t1
+			elseif fq ~= 0 then
+				t0 = msk
+				t0 = ~t0
+				t1 &= t0
+				mem64[eff + CtState.stack_ptr_secret] = t1
+			end
+			ret
+		end
+		t1 = 1
+		mem8[ct + CtState.stack_aliased] = t1
+		t0 = eff
+		t0 >>= 3
+		t0 &= 63
+		msk = 1
+		msk <<= t0
+		if vt ~= 0 then
+			t1 = mem64[ct + CtState.stack_taint]
+			t1 |= msk
+			mem64[ct + CtState.stack_taint] = t1
+		end
+		t0 = pt
+		t0 &= 1
+		if t0 ~= 0 then
+			t1 = mem64[ct + CtState.stack_ptr_secret]
+			t1 |= msk
+			mem64[ct + CtState.stack_ptr_secret] = t1
+		end
+		ret
+	end
+
+align 4
 // _ct_join_state(arg0=CtState* dst, arg1=CtState* src) -> ret0=1 if dst changed, else 0
 _ct_join_state:
 	do
@@ -709,24 +880,12 @@ _ct_join_state:
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		t0:32 = mem8[dst + CtState.visited]
 		if t0:32 == 0 then
-			t0 = mem64[src + CtState.gp_taint]
-			mem64[dst + CtState.gp_taint] = t0
-			t0 = mem64[src + CtState.ptr_secret]
-			mem64[dst + CtState.ptr_secret] = t0
-			t0 = mem64[src + CtState.stack_taint]
-			mem64[dst + CtState.stack_taint] = t0
-			t0 = mem64[src + CtState.stack_ptr_secret]
-			mem64[dst + CtState.stack_ptr_secret] = t0
-			t0 = mem64[src + CtState.ptr_stack]
-			mem64[dst + CtState.ptr_stack] = t0
-			t0 = mem64[src + CtState.sp_off]
-			mem64[dst + CtState.sp_off] = t0
-			t0:32 = mem8[src + CtState.flags_taint]
-			mem8[dst + CtState.flags_taint] = t0
-			t0:32 = mem8[src + CtState.mem_tainted]
-			mem8[dst + CtState.mem_tainted] = t0
-			t0:32 = mem8[src + CtState.mem_has_ptr_secret]
-			mem8[dst + CtState.mem_has_ptr_secret] = t0
+			t0 = 0
+			while t0 <u CtState.SIZE do
+				t1 = mem64[src + t0]
+				mem64[dst + t0] = t1
+				t0 += 8
+			end
 			t0 = 1
 			mem8[dst + CtState.visited] = t0
 			r0 = 1
@@ -749,20 +908,68 @@ _ct_join_state:
 			mem64[dst + CtState.ptr_secret] = nv
 			chg = 1
 		end
-		t0 = mem64[dst + CtState.stack_taint]
-		t1 = mem64[src + CtState.stack_taint]
+		t0 = mem64[dst + CtState.stack_taint + 0]
+		t1 = mem64[src + CtState.stack_taint + 0]
 		nv = t0
 		nv |= t1
 		if nv ~= t0 then
-			mem64[dst + CtState.stack_taint] = nv
+			mem64[dst + CtState.stack_taint + 0] = nv
 			chg = 1
 		end
-		t0 = mem64[dst + CtState.stack_ptr_secret]
-		t1 = mem64[src + CtState.stack_ptr_secret]
+		t0 = mem64[dst + CtState.stack_taint + 8]
+		t1 = mem64[src + CtState.stack_taint + 8]
 		nv = t0
 		nv |= t1
 		if nv ~= t0 then
-			mem64[dst + CtState.stack_ptr_secret] = nv
+			mem64[dst + CtState.stack_taint + 8] = nv
+			chg = 1
+		end
+		t0 = mem64[dst + CtState.stack_taint + 16]
+		t1 = mem64[src + CtState.stack_taint + 16]
+		nv = t0
+		nv |= t1
+		if nv ~= t0 then
+			mem64[dst + CtState.stack_taint + 16] = nv
+			chg = 1
+		end
+		t0 = mem64[dst + CtState.stack_taint + 24]
+		t1 = mem64[src + CtState.stack_taint + 24]
+		nv = t0
+		nv |= t1
+		if nv ~= t0 then
+			mem64[dst + CtState.stack_taint + 24] = nv
+			chg = 1
+		end
+		t0 = mem64[dst + CtState.stack_ptr_secret + 0]
+		t1 = mem64[src + CtState.stack_ptr_secret + 0]
+		nv = t0
+		nv |= t1
+		if nv ~= t0 then
+			mem64[dst + CtState.stack_ptr_secret + 0] = nv
+			chg = 1
+		end
+		t0 = mem64[dst + CtState.stack_ptr_secret + 8]
+		t1 = mem64[src + CtState.stack_ptr_secret + 8]
+		nv = t0
+		nv |= t1
+		if nv ~= t0 then
+			mem64[dst + CtState.stack_ptr_secret + 8] = nv
+			chg = 1
+		end
+		t0 = mem64[dst + CtState.stack_ptr_secret + 16]
+		t1 = mem64[src + CtState.stack_ptr_secret + 16]
+		nv = t0
+		nv |= t1
+		if nv ~= t0 then
+			mem64[dst + CtState.stack_ptr_secret + 16] = nv
+			chg = 1
+		end
+		t0 = mem64[dst + CtState.stack_ptr_secret + 24]
+		t1 = mem64[src + CtState.stack_ptr_secret + 24]
+		nv = t0
+		nv |= t1
+		if nv ~= t0 then
+			mem64[dst + CtState.stack_ptr_secret + 24] = nv
 			chg = 1
 		end
 		t0 = mem64[dst + CtState.ptr_stack]
@@ -797,23 +1004,81 @@ _ct_join_state:
 			mem8[dst + CtState.mem_has_ptr_secret] = nv
 			chg = 1
 		end
-		// Reconcile sp_off divergence: collapse non-zero stack taint/ptr_secret to all-1s
+		t0:32 = mem8[dst + CtState.stack_aliased]
+		t1:32 = mem8[src + CtState.stack_aliased]
+		nv = t0
+		nv |= t1
+		if nv ~= t0 then
+			mem8[dst + CtState.stack_aliased] = nv
+			chg = 1
+		end
+		// Reconcile sp_off divergence: collapse non-zero stack taint/ptr_secret to all-1s and mark aliased
 		t0 = mem64[dst + CtState.sp_off]
 		t1 = mem64[src + CtState.sp_off]
 		if t0 ~= t1 then
-			t0 = mem64[dst + CtState.stack_taint]
+			t0:32 = mem8[dst + CtState.stack_aliased]
+			if t0:32 == 0 then
+				t0 = 1
+				mem8[dst + CtState.stack_aliased] = t0
+				chg = 1
+			end
+			t0 = mem64[dst + CtState.stack_taint + 0]
+			t1 = mem64[dst + CtState.stack_taint + 8]
+			t0 |= t1
+			t1 = mem64[dst + CtState.stack_taint + 16]
+			t0 |= t1
+			t1 = mem64[dst + CtState.stack_taint + 24]
+			t0 |= t1
 			if t0 ~= 0 then
 				nv = -1
+				t0 = mem64[dst + CtState.stack_taint + 0]
 				if t0 ~= nv then
-					mem64[dst + CtState.stack_taint] = nv
+					mem64[dst + CtState.stack_taint + 0] = nv
+					chg = 1
+				end
+				t0 = mem64[dst + CtState.stack_taint + 8]
+				if t0 ~= nv then
+					mem64[dst + CtState.stack_taint + 8] = nv
+					chg = 1
+				end
+				t0 = mem64[dst + CtState.stack_taint + 16]
+				if t0 ~= nv then
+					mem64[dst + CtState.stack_taint + 16] = nv
+					chg = 1
+				end
+				t0 = mem64[dst + CtState.stack_taint + 24]
+				if t0 ~= nv then
+					mem64[dst + CtState.stack_taint + 24] = nv
 					chg = 1
 				end
 			end
-			t0 = mem64[dst + CtState.stack_ptr_secret]
+			t0 = mem64[dst + CtState.stack_ptr_secret + 0]
+			t1 = mem64[dst + CtState.stack_ptr_secret + 8]
+			t0 |= t1
+			t1 = mem64[dst + CtState.stack_ptr_secret + 16]
+			t0 |= t1
+			t1 = mem64[dst + CtState.stack_ptr_secret + 24]
+			t0 |= t1
 			if t0 ~= 0 then
 				nv = -1
+				t0 = mem64[dst + CtState.stack_ptr_secret + 0]
 				if t0 ~= nv then
-					mem64[dst + CtState.stack_ptr_secret] = nv
+					mem64[dst + CtState.stack_ptr_secret + 0] = nv
+					chg = 1
+				end
+				t0 = mem64[dst + CtState.stack_ptr_secret + 8]
+				if t0 ~= nv then
+					mem64[dst + CtState.stack_ptr_secret + 8] = nv
+					chg = 1
+				end
+				t0 = mem64[dst + CtState.stack_ptr_secret + 16]
+				if t0 ~= nv then
+					mem64[dst + CtState.stack_ptr_secret + 16] = nv
+					chg = 1
+				end
+				t0 = mem64[dst + CtState.stack_ptr_secret + 24]
+				if t0 ~= nv then
+					mem64[dst + CtState.stack_ptr_secret + 24] = nv
 					chg = 1
 				end
 			end
@@ -877,9 +1142,21 @@ _ct_handle_direct_call:
 			t1 = mem64[ct + CtState.ptr_secret]
 			t0 |= t1
 			t0 &= in_mask
-			t1 = mem64[ct + CtState.stack_taint]
+			t1 = mem64[ct + CtState.stack_taint + 0]
 			t0 |= t1
-			t1 = mem64[ct + CtState.stack_ptr_secret]
+			t1 = mem64[ct + CtState.stack_taint + 8]
+			t0 |= t1
+			t1 = mem64[ct + CtState.stack_taint + 16]
+			t0 |= t1
+			t1 = mem64[ct + CtState.stack_taint + 24]
+			t0 |= t1
+			t1 = mem64[ct + CtState.stack_ptr_secret + 0]
+			t0 |= t1
+			t1 = mem64[ct + CtState.stack_ptr_secret + 8]
+			t0 |= t1
+			t1 = mem64[ct + CtState.stack_ptr_secret + 16]
+			t0 |= t1
+			t1 = mem64[ct + CtState.stack_ptr_secret + 24]
 			t0 |= t1
 			t1:32 = mem8[ct + CtState.mem_tainted]
 			t0 |= t1
@@ -984,8 +1261,6 @@ _ct_x86_check_mem:
 					if r1 ~= 0 then
 						t0 = mem64[ct + CtState.sp_off]
 						t0 += r0
-						t0 >>= 3
-						t0 &= 63
 						mem64[stack + frame.slot] = t0
 						t0 = 1
 						mem64[stack + frame.is_stk] = t0
@@ -1044,11 +1319,23 @@ _ct_x86_check_mem:
 				t0 = mflg
 				t0 &= 4
 				if t0 ~= 0 then
-					t1 = mem64[ct + CtState.stack_taint]
+					t1 = mem64[ct + CtState.stack_taint + 0]
+					t0 = mem64[ct + CtState.stack_taint + 8]
+					t1 |= t0
+					t0 = mem64[ct + CtState.stack_taint + 16]
+					t1 |= t0
+					t0 = mem64[ct + CtState.stack_taint + 24]
+					t1 |= t0
 					if t1 ~= 0 then
 						mflg |= 1
 					end
-					t1 = mem64[ct + CtState.stack_ptr_secret]
+					t1 = mem64[ct + CtState.stack_ptr_secret + 0]
+					t0 = mem64[ct + CtState.stack_ptr_secret + 8]
+					t1 |= t0
+					t0 = mem64[ct + CtState.stack_ptr_secret + 16]
+					t1 |= t0
+					t0 = mem64[ct + CtState.stack_ptr_secret + 24]
+					t1 |= t0
 					if t1 ~= 0 then
 						mflg |= 2
 					end
@@ -1131,17 +1418,12 @@ _ct_x86_read_op:
 					goto .xro_ret
 				end
 				if r1 ~= 0 then
-					// Direct stack load: read bit `slot` (in a2) from stack_taint and stack_ptr_secret
-					op := a2
-					a0 = mem64[ct + CtState.stack_taint]
-					a1 := op
-					invoke _ct_bit_test
-					tmp := r0
-					a0 = mem64[ct + CtState.stack_ptr_secret]
-					a1 := op
-					invoke _ct_bit_test
-					a3 := r0
-					r1 := tmp
+					// Direct stack load: read eff_off (in a2) from stack_taint / stack_ptr_secret
+					a0 = ct
+					a1 := a2
+					invoke _ct_stack_get
+					a3 := r1
+					r1 := r0
 					r0 = CT_OK
 				else
 					// Non-stack load: vt = mem_flags & 1, pt = (mem_flags >> 1) & 1
@@ -1261,22 +1543,15 @@ _ct_x86_write_op:
 					goto .xwo_ret
 				end
 				if r1 ~= 0 then
-					// Direct stack store at slot a2 (MONOTONIC: never clear stack_taint or stack_ptr_secret!)
-					a0 := a2
-					invoke _ct_bit_mask
-					t1 := r0
-					if vt ~= 0 then
-						t0 = mem64[ct + CtState.stack_taint]
-						t0 |= t1
-						mem64[ct + CtState.stack_taint] = t0
-					end
-					t0 = pt
-					t0 &= 1
-					if t0 ~= 0 then
-						t0 = mem64[ct + CtState.stack_ptr_secret]
-						t0 |= t1
-						mem64[ct + CtState.stack_ptr_secret] = t0
-					end
+					// Direct stack store at eff_off (in a2); bit 2 of pt = full_qword
+					a0 = ct
+					a1 := a2
+					a2 = vt
+					a3 = pt
+					a4 = pt
+					a4 >>= 2
+					a4 &= 1
+					invoke _ct_stack_set
 				else
 					// Non-stack store (or indirect/indexed stack store)
 					if vt ~= 0 then
@@ -1587,6 +1862,21 @@ _ct_step_x86:
 				end
 				a4 := r1
 				a5 := a3
+				// Mark full_qword (bit 2 of a5) when storing a 64-bit value to memory
+				t0 = mem64[stack + frame.op0]
+				t1:32 = mem8[t0 + x86_enc.XO_SZHINT]
+				if t1 == 8 then
+					a5 |= 4
+				else
+					t0 = mem64[stack + frame.op1]
+					t1:32 = mem8[t0 + x86_enc.XO_KIND]
+					if t1 == x86_enc.XOP_REG then
+						t1 = smem8[t0 + x86_enc.XO_RCLS]
+						if t1 == x86_enc.XR_GP64 then
+							a5 |= 4
+						end
+					end
+				end
 				a0 = pctx
 				a1 = st
 				a2 = mem64[stack + frame.op0]
@@ -1726,24 +2016,12 @@ _ct_step_x86:
 				t0 = mem64[ct + CtState.sp_off]
 				t0 -= 8
 				mem64[ct + CtState.sp_off] = t0
-				t0 >>= 3
-				t0 &= 63
-				a0 := t0
-				invoke _ct_bit_mask
-				t1 := r0
-				t0 = mem64[stack + frame.vt0]
-				if t0 ~= 0 then
-					a0 = mem64[ct + CtState.stack_taint]
-					a0 |= t1
-					mem64[ct + CtState.stack_taint] = a0
-				end
-				t0 = mem64[stack + frame.pt0]
-				t0 &= 1
-				if t0 ~= 0 then
-					a0 = mem64[ct + CtState.stack_ptr_secret]
-					a0 |= t1
-					mem64[ct + CtState.stack_ptr_secret] = a0
-				end
+				a0 = ct
+				a1 := t0
+				a2 = mem64[stack + frame.vt0]
+				a3 = mem64[stack + frame.pt0]
+				a4 = 1
+				invoke _ct_stack_set
 				r0 = CT_OK
 				goto .sx_ret
 			end
@@ -1753,20 +2031,13 @@ _ct_step_x86:
 			if r0 ~= 0 then
 				t0 = mem64[ct + CtState.sp_off]
 				t1 = t0
-				t1 >>= 3
-				t1 &= 63
 				t0 += 8
 				mem64[ct + CtState.sp_off] = t0
-				mem64[stack + frame.pt0] = t1
-				a0 = mem64[ct + CtState.stack_taint]
+				a0 = ct
 				a1 := t1
-				invoke _ct_bit_test
-				mem64[stack + frame.vt0] = r0
-				a0 = mem64[ct + CtState.stack_ptr_secret]
-				a1 = mem64[stack + frame.pt0]
-				invoke _ct_bit_test
-				a5 := r0
-				a4 = mem64[stack + frame.vt0]
+				invoke _ct_stack_get
+				a4 := r0
+				a5 := r1
 				a0 = pctx
 				a1 = st
 				a2 = mem64[stack + frame.op0]
@@ -2826,11 +3097,23 @@ _ct_a64_check_mem:
 				t0 = mflg
 				t0 &= 4
 				if t0 ~= 0 then
-					t1 = mem64[ct + CtState.stack_taint]
+					t1 = mem64[ct + CtState.stack_taint + 0]
+					t0 = mem64[ct + CtState.stack_taint + 8]
+					t1 |= t0
+					t0 = mem64[ct + CtState.stack_taint + 16]
+					t1 |= t0
+					t0 = mem64[ct + CtState.stack_taint + 24]
+					t1 |= t0
 					if t1 ~= 0 then
 						mflg |= 1
 					end
-					t1 = mem64[ct + CtState.stack_ptr_secret]
+					t1 = mem64[ct + CtState.stack_ptr_secret + 0]
+					t0 = mem64[ct + CtState.stack_ptr_secret + 8]
+					t1 |= t0
+					t0 = mem64[ct + CtState.stack_ptr_secret + 16]
+					t1 |= t0
+					t0 = mem64[ct + CtState.stack_ptr_secret + 24]
+					t1 |= t0
 					if t1 ~= 0 then
 						mflg |= 2
 					end
@@ -2849,7 +3132,7 @@ align 4
 // _ct_step_a64(arg0=ProveCtx*, arg1=Stmt*, arg2=A64Insn*, arg3=CtState*) -> ret0=CT_*
 _ct_step_a64:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let pctx @ abi.s0, st @ abi.s1, mnem @ abi.s2, ct @ abi.s3, nops @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(op0: u64, op1: u64, op2: u64, op3: u64, vt1: u64, pt1: u64, vt2: u64, pt2: u64, sets_f: u64, is_sub: u64, eff_off: u64), align 16
@@ -3043,19 +3326,11 @@ _ct_step_a64:
 					goto .sa_ret
 				end
 				if r1 ~= 0 then
-					t0 = a2
-					t0 >>= 3
-					t0 &= 63
-					mem64[stack + frame.eff_off] = t0
-					a0 = mem64[ct + CtState.stack_taint]
-					a1 := t0
-					invoke _ct_bit_test
-					mem64[stack + frame.vt1] = r0
-					a0 = mem64[ct + CtState.stack_ptr_secret]
-					a1 = mem64[stack + frame.eff_off]
-					invoke _ct_bit_test
-					a3 := r0
-					a2 = mem64[stack + frame.vt1]
+					a0 = ct
+					a1 := a2
+					invoke _ct_stack_get
+					a3 := r1
+					a2 := r0
 				else
 					t0 = a3
 					t0 &= 1
@@ -3092,36 +3367,17 @@ _ct_step_a64:
 				end
 				if r1 ~= 0 then
 					mem64[stack + frame.eff_off] = a2
-					t0 = a2
-					t0 >>= 3
-					t0 &= 63
-					a0 = mem64[ct + CtState.stack_taint]
-					a1 := t0
-					invoke _ct_bit_test
+					a0 = ct
+					a1 := a2
+					invoke _ct_stack_get
 					mem64[stack + frame.vt1] = r0
-					t0 = mem64[stack + frame.eff_off]
-					t0 >>= 3
-					t0 &= 63
-					a0 = mem64[ct + CtState.stack_ptr_secret]
-					a1 := t0
-					invoke _ct_bit_test
-					mem64[stack + frame.pt1] = r0
-					t0 = mem64[stack + frame.eff_off]
-					t0 += 8
-					t0 >>= 3
-					t0 &= 63
-					a0 = mem64[ct + CtState.stack_taint]
-					a1 := t0
-					invoke _ct_bit_test
+					mem64[stack + frame.pt1] = r1
+					a0 = ct
+					a1 = mem64[stack + frame.eff_off]
+					a1 += 8
+					invoke _ct_stack_get
 					mem64[stack + frame.vt2] = r0
-					t0 = mem64[stack + frame.eff_off]
-					t0 += 8
-					t0 >>= 3
-					t0 &= 63
-					a0 = mem64[ct + CtState.stack_ptr_secret]
-					a1 := t0
-					invoke _ct_bit_test
-					mem64[stack + frame.pt2] = r0
+					mem64[stack + frame.pt2] = r1
 				else
 					t0 = a3
 					t0 &= 1
@@ -3178,24 +3434,34 @@ _ct_step_a64:
 					goto .sa_ret
 				end
 				if r1 ~= 0 then
-					t1 = a2
-					t1 >>= 3
-					t1 &= 63
-					a0 := t1
-					invoke _ct_bit_mask
-					a0 := r0
-					t0 = mem64[stack + frame.vt1]
-					if t0 ~= 0 then
-						a1 = mem64[ct + CtState.stack_taint]
-						a1 |= a0
-						mem64[ct + CtState.stack_taint] = a1
+					mem64[stack + frame.eff_off] = a2
+					// Full 64-bit store only for exact str/stur/stlr with X register
+					a0 = mnem
+					addr.near @a1, am_str
+					invoke sys.strcaseeq
+					if r0 == 0 then
+						a0 = mnem
+						addr.near @a1, am_stur
+						invoke sys.strcaseeq
 					end
-					t0 = mem64[stack + frame.pt1]
-					if t0 ~= 0 then
-						a1 = mem64[ct + CtState.stack_ptr_secret]
-						a1 |= a0
-						mem64[ct + CtState.stack_ptr_secret] = a1
+					if r0 == 0 then
+						a0 = mnem
+						addr.near @a1, am_stlr
+						invoke sys.strcaseeq
 					end
+					a4 = 0
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.op0]
+						t1:32 = mem16[t0 + a64_enc.AO_A]
+						if t1 == a64_enc.RCLS_X then
+							a4 = 1
+						end
+					end
+					a0 = ct
+					a1 = mem64[stack + frame.eff_off]
+					a2 = mem64[stack + frame.vt1]
+					a3 = mem64[stack + frame.pt1]
+					invoke _ct_stack_set
 				else
 					t0 = mem64[stack + frame.vt1]
 					if t0 ~= 0 then
@@ -3241,43 +3507,29 @@ _ct_step_a64:
 				end
 				if r1 ~= 0 then
 					mem64[stack + frame.eff_off] = a2
-					t0 = a2
-					t0 >>= 3
-					t0 &= 63
-					a0 := t0
-					invoke _ct_bit_mask
-					a0 := r0
-					t1 = mem64[stack + frame.vt1]
-					if t1 ~= 0 then
-						a1 = mem64[ct + CtState.stack_taint]
-						a1 |= a0
-						mem64[ct + CtState.stack_taint] = a1
+					t0 = mem64[stack + frame.op0]
+					t1:32 = mem16[t0 + a64_enc.AO_A]
+					a4 = 0
+					if t1 == a64_enc.RCLS_X then
+						a4 = 1
 					end
-					t1 = mem64[stack + frame.pt1]
-					if t1 ~= 0 then
-						a1 = mem64[ct + CtState.stack_ptr_secret]
-						a1 |= a0
-						mem64[ct + CtState.stack_ptr_secret] = a1
+					a0 = ct
+					a1 = mem64[stack + frame.eff_off]
+					a2 = mem64[stack + frame.vt1]
+					a3 = mem64[stack + frame.pt1]
+					invoke _ct_stack_set
+					t0 = mem64[stack + frame.op0]
+					t1:32 = mem16[t0 + a64_enc.AO_A]
+					a4 = 0
+					if t1 == a64_enc.RCLS_X then
+						a4 = 1
 					end
-					t0 = mem64[stack + frame.eff_off]
-					t0 += 8
-					t0 >>= 3
-					t0 &= 63
-					a0 := t0
-					invoke _ct_bit_mask
-					a0 := r0
-					t1 = mem64[stack + frame.vt2]
-					if t1 ~= 0 then
-						a1 = mem64[ct + CtState.stack_taint]
-						a1 |= a0
-						mem64[ct + CtState.stack_taint] = a1
-					end
-					t1 = mem64[stack + frame.pt2]
-					if t1 ~= 0 then
-						a1 = mem64[ct + CtState.stack_ptr_secret]
-						a1 |= a0
-						mem64[ct + CtState.stack_ptr_secret] = a1
-					end
+					a0 = ct
+					a1 = mem64[stack + frame.eff_off]
+					a1 += 8
+					a2 = mem64[stack + frame.vt2]
+					a3 = mem64[stack + frame.pt2]
+					invoke _ct_stack_set
 				else
 					t0 = mem64[stack + frame.vt1]
 					a0 = mem64[stack + frame.vt2]
@@ -4241,22 +4493,14 @@ verify_ct_routine:
 				goto .vct_nd_lp
 			end
 
-			// Copy states[nid] -> cur_st (56 bytes)
+			// Copy states[nid] -> cur_st (CtState.SIZE bytes)
 			addr_stack @a2, frame.cur_st
-			t0 = mem64[a1 + 0]
-			mem64[a2 + 0] = t0
-			t0 = mem64[a1 + 8]
-			mem64[a2 + 8] = t0
-			t0 = mem64[a1 + 16]
-			mem64[a2 + 16] = t0
-			t0 = mem64[a1 + 24]
-			mem64[a2 + 24] = t0
-			t0 = mem64[a1 + 32]
-			mem64[a2 + 32] = t0
-			t0 = mem64[a1 + 40]
-			mem64[a2 + 40] = t0
-			t0 = mem64[a1 + 48]
-			mem64[a2 + 48] = t0
+			t1 = 0
+			while t1 <u CtState.SIZE do
+				t0 = mem64[a1 + t1]
+				mem64[a2 + t1] = t0
+				t1 += 8
+			end
 
 			// Look up CfgNode and Stmt*
 			a0 = verify.CfgNode.SIZE

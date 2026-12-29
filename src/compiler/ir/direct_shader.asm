@@ -2213,10 +2213,17 @@ _lower_expr:
 						end
 					end
 					mem64[stack + frame.tmp2] = t1
+					t1 = mem64[stack + frame.vc]
+					if t1 == dst then
+						t1 = mem64[stack + frame.tb2]
+					else
+						t1 = dst
+					end
+					mem64[stack + frame.tmp3] = t1
 					a0 = sctx
 					a0 += ShLowCtx.sob
 					a1 = t0
-					a2 = dst
+					a2 = t1
 					a3 = mem64[stack + frame.va]
 					a4 = mem64[stack + frame.vb]
 					a5 = 0
@@ -2225,7 +2232,7 @@ _lower_expr:
 					a0 += ShLowCtx.sob
 					a1 = mem64[stack + frame.tmp2]
 					a2 = dst
-					a3 = dst
+					a3 = mem64[stack + frame.tmp3]
 					a4 = mem64[stack + frame.vc]
 					a5 = 0
 					invoke shdr.push_op

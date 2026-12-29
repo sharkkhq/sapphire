@@ -219,8 +219,14 @@ end
 region text, align=16
 
 function _memeq(a: *const u8, b: *const u8, len: usize): bool
+	requires no_uadd_ovf(a, len)
+	requires no_uadd_ovf(b, len)
+	reads a, len
+	reads b, len
 	local i: usize = 0
 	while i < len do
+		invariant i <= len
+		decreases old(len) - i
 		if a[i] ~= b[i] then
 			return false
 		end
@@ -230,8 +236,14 @@ function _memeq(a: *const u8, b: *const u8, len: usize): bool
 end
 
 function _case_eq(a: *const u8, b: *const u8, len: usize): bool
+	requires no_uadd_ovf(a, len)
+	requires no_uadd_ovf(b, len)
+	reads a, len
+	reads b, len
 	local i: usize = 0
 	while i < len do
+		invariant i <= len
+		decreases old(len) - i
 		local ba: u8 = a[i]
 		if ba >= 65 and ba <= 90 then
 			ba |= 0x20
@@ -249,6 +261,8 @@ function _case_eq(a: *const u8, b: *const u8, len: usize): bool
 end
 
 function _valid_dns(p: *const u8, n: usize): bool
+	requires no_uadd_ovf(p, n)
+	reads p, n
 	if n == 0 then
 		return false
 	end
@@ -258,6 +272,8 @@ function _valid_dns(p: *const u8, n: usize): bool
 	local prev: u8 = 0
 	local i: usize = 0
 	while i < n do
+		invariant i <= n
+		decreases old(n) - i
 		local b: u8 = p[i]
 		if b < 0x21 or b >= 0x7F then
 			return false
@@ -452,12 +468,18 @@ end
 
 // Strict RFC 6125 DNS matching: exact case-insensitive OR single leftmost `*.domain.tld`
 function _dns_match(pat: *const u8, plen: usize, host: *const u8, hlen: usize): bool
+	requires no_uadd_ovf(pat, plen)
+	requires no_uadd_ovf(host, hlen)
+	reads pat, plen
+	reads host, hlen
 	if not _valid_dns(pat, plen) or not _valid_dns(host, hlen) then
 		return false
 	end
 	local stars: usize = 0
 	local idx: usize = 0
 	while idx < plen do
+		invariant idx <= plen
+		decreases old(plen) - idx
 		if pat[idx] == 42 then
 			stars += 1
 		end
@@ -474,21 +496,23 @@ function _dns_match(pat: *const u8, plen: usize, host: *const u8, hlen: usize): 
 		return false
 	end
 	// Require at least one '.' in pat[2..plen) (rejects "*.com")
-	local has_dot: bool = false
 	idx = 2
 	while idx < plen do
+		invariant idx <= plen
+		decreases old(plen) - idx
 		if pat[idx] == 46 then
-			has_dot = true
 			break
 		end
 		idx += 1
 	end
-	if not has_dot then
+	if idx >= plen then
 		return false
 	end
 	// Find first '.' in host
 	idx = 0
 	while idx < hlen do
+		invariant idx <= hlen
+		decreases old(hlen) - idx
 		if host[idx] == 46 then
 			break
 		end

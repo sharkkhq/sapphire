@@ -71,7 +71,7 @@ prove_both tls13_build_cv_input_mem 1 2 --check-mem "$TLS13" tls13_build_cv_inpu
 prove_both read_pending_mem 1 2 --check-mem "$TLS13" read_pending
 
 # X.509 matching / DNS validation (inductive loop invariants + mem bounds).
-for sym in x509_memeq x509_case_eq x509_valid_dns x509_dns_match; do
+for sym in _memeq _case_eq _valid_dns _dns_match; do
 	prove_both "x509_${sym}_mem" 1 2 --check-mem "$X509" "$sym"
 done
 

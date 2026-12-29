@@ -200,93 +200,68 @@ export function parse_ipv4(s: *const u8, len: usize): i64
 	requires no_uadd_ovf(s, len)
 	reads s, len
 	ensures result == -1 or (result as u64) <= 0xffffffff
-	local v_arg0: u64 = (s as u64)
-	local v_arg1: u64 = (len as u64)
-	local v_arg2: u64 = 0
-	local v_arg3: u64 = 0
-	local v_arg4: u64 = 0
-	local v_arg5: u64 = 0
-	local v_ret0: u64 = 0
-	local v_t0: u64 = 0
-	local v_t1: u64 = 0
-	v_arg2 = 0
-	v_arg3 = 0
-	v_arg4 = 0
-	while (v_arg3 < 4) do
-		invariant v_arg0 == old(s) as u64 and v_arg1 == (old(len) as u64)
-		invariant v_arg3 <= 4 and v_arg2 <= (old(len) as u64) and v_arg4 <= 0xffffffff
-		decreases 4 - v_arg3
-		if (v_arg2 >= v_arg1) then
-			v_ret0 = 0xffffffffffffffff
-			return (v_ret0 as i64)
+	local pos: usize = 0
+	local oct: u64 = 0
+	local acc: u64 = 0
+	while oct < 4 do
+		invariant oct <= 4 and pos <= len and acc <= 0xffffffff
+		decreases 4 - oct
+		if pos >= len then
+			return -1
 		end
-		v_arg5 = 0
-		v_t0 = 0
-		while (v_arg2 < v_arg1) do
-			invariant v_arg0 == old(s) as u64 and v_arg1 == (old(len) as u64)
-			invariant v_arg2 <= (old(len) as u64) and v_arg5 <= 255 and v_t0 <= 3
-			decreases old(len) - (v_arg2 as usize)
-			v_t1 = (((v_arg0 + v_arg2) as *const u8)[0] as u64)
-			if (v_t1 == 46) then
+		local val: u64 = 0
+		local digits: u64 = 0
+		while pos < len do
+			invariant pos <= len and val <= 255 and acc <= 0xffffffff and oct <= 3
+			decreases old(len) - pos
+			local ch: u64 = s[pos] as u64
+			if ch == 46 then
 				break
 			end
-			if (v_t1 < 48) then
-				v_ret0 = 0xffffffffffffffff
-				return (v_ret0 as i64)
+			if ch < 48 then
+				return -1
 			end
-			v_t1 = (v_t1 - 48)
-			if (v_t1 > 9) then
-				v_ret0 = 0xffffffffffffffff
-				return (v_ret0 as i64)
+			ch = ch - 48
+			if ch > 9 then
+				return -1
 			end
-			v_arg5 = (v_arg5 << 1)
-			v_t1 = (v_t1 + v_arg5)
-			v_arg5 = (v_arg5 << 2)
-			v_arg5 = (v_arg5 + v_t1)
-			if (v_arg5 > 255) then
-				v_ret0 = 0xffffffffffffffff
-				return (v_ret0 as i64)
+			val = val * 10 + ch
+			if val > 255 then
+				return -1
 			end
-			v_t0 = (v_t0 + 1)
-			if (v_t0 > 3) then
-				v_ret0 = 0xffffffffffffffff
-				return (v_ret0 as i64)
+			digits = digits + 1
+			if digits > 3 then
+				return -1
 			end
-			v_arg2 = (v_arg2 + 1)
+			pos = pos + 1
 		end
-		if (v_t0 == 0) then
-			v_ret0 = 0xffffffffffffffff
-			return (v_ret0 as i64)
+		if digits == 0 then
+			return -1
 		end
-		match v_arg3
+		match oct
 			when 1 then
-				v_arg5 = (v_arg5 << 8)
+				val = val << 8
 			when 2 then
-				v_arg5 = (v_arg5 << 16)
+				val = val << 16
 			when 3 then
-				v_arg5 = (v_arg5 << 24)
+				val = val << 24
 		end
-		v_arg4 = (v_arg4 | v_arg5)
-		v_arg3 = (v_arg3 + 1)
-		if (v_arg3 < 4) then
-			if (v_arg2 >= v_arg1) then
-				v_ret0 = 0xffffffffffffffff
-				return (v_ret0 as i64)
+		acc = acc | val
+		oct = oct + 1
+		if oct < 4 then
+			if pos >= len then
+				return -1
 			end
-			v_t1 = (((v_arg0 + v_arg2) as *const u8)[0] as u64)
-			if (v_t1 ~= 46) then
-				v_ret0 = 0xffffffffffffffff
-				return (v_ret0 as i64)
+			if s[pos] ~= 46 then
+				return -1
 			end
-			v_arg2 = (v_arg2 + 1)
+			pos = pos + 1
 		end
 	end
-	if (v_arg2 ~= v_arg1) then
-		v_ret0 = 0xffffffffffffffff
-		return (v_ret0 as i64)
+	if pos ~= len then
+		return -1
 	end
-	v_ret0 = v_arg4
-	return (v_ret0 as i64)
+	return acc as i64
 end
 
 export function parse_request(buf: *const u8, len: usize, out: *HttpRequest): i64
