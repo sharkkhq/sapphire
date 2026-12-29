@@ -134,6 +134,12 @@ for alignment in 0 3; do
 done
 printf 'embed bad "absent.bin", align=8\n' >bad.hydro
 reject 'incbin cannot open file'
+for badpath in '../lib/data/a.bin' 'data/../a.bin' '..' '/etc/passwd'; do
+	printf 'embed bad "%s", align=8\n' "$badpath" >bad.hydro
+	reject 'expected top-level embed'
+done
+printf 'region r, exec\n\tembed bad "data/a.bin", align=8\nend\n' >bad.hydro
+reject 'expected top-level embed'
 sed 's/length\[0\] = size/data[0] = 1/' library.hydro >bad.hydro
 reject 'cannot write through *const pointer'
 echo 'PASS: exact, aligned, immutable Hydro assets, independent placement, warm cache and PIC execution'

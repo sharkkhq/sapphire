@@ -5360,7 +5360,7 @@ end
 align 4
 embed_decl:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let line @ abi.s0, flags_in @ abi.s1, name @ abi.s2, path @ abi.s3, item @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(attrs: u64[3], pointer: u64, length: u64), align 16
 			line := a0
@@ -5411,14 +5411,46 @@ embed_decl:
 			if t0 == '/' then
 				goto .bad
 			end
-			while a1 ~= 0 do
-				a1 -= 1
-				t0 = mem8[a0 + a1]
+			a2 = 0
+			a3 = 0
+			while a2 <u a1 do
+				t0 = mem8[a0 + a2]
 				if t0 == 92 then
 					goto .bad
 				end
 				if t0 == 0 then
 					goto .bad
+				end
+				if t0 == '/' then
+					t1 = a2
+					t1 -= a3
+					if t1 == 2 then
+						t0 = mem8[a0 + a3]
+						if t0 == '.' then
+							t1 = a3
+							t1 += 1
+							t0 = mem8[a0 + t1]
+							if t0 == '.' then
+								goto .bad
+							end
+						end
+					end
+					a3 = a2
+					a3 += 1
+				end
+				a2 += 1
+			end
+			t1 = a2
+			t1 -= a3
+			if t1 == 2 then
+				t0 = mem8[a0 + a3]
+				if t0 == '.' then
+					t1 = a3
+					t1 += 1
+					t0 = mem8[a0 + t1]
+					if t0 == '.' then
+						goto .bad
+					end
 				end
 			end
 			a0 = defs.NK_TY_NAME
