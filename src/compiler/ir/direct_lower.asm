@@ -2686,13 +2686,24 @@ lower_declarations:
 						t0 = mem32[node + defs.AstNode.flags]
 						t0 &= defs.NFLG_EXTERN_C
 						if t0 ~= 0 then
-							t0 = mem64[state + sapphire.ST_ACT_REG]
-							mem64[stack + frame.args] = t0
 							a0 = mem64[node + defs.AstNode.ptr]
 							a1 = mem64[node + defs.AstNode.len]
 							invoke copy_bytes
-							a1 = r0
+							mem64[stack + frame.args + 8] = r0
+							a1 := r0
+							a0 = mem64[ctx + DirectCtx.mod_idx]
+							invoke core.find_ordinary_sym
+							if r0 >=s 0 then
+								a0 = mem64[ctx + DirectCtx.src_path]
+								a1 = mem32[node + defs.AstNode.line]
+								addr.near @a2, _dl_duplicate
+								invoke sys.diag_err
+								goto .bad
+							end
+							t0 = mem64[state + sapphire.ST_ACT_REG]
+							mem64[stack + frame.args] = t0
 							a0 = sapphire.SYM_EXTERN
+							a1 = mem64[stack + frame.args + 8]
 							a2 = mem64[ctx + DirectCtx.mod_idx]
 							a3 = -1
 							mem64[state + sapphire.ST_ACT_REG] = a3

@@ -89,3 +89,8 @@ for bad in 'total = impl.scale' 'wrong = impl.internal' 'wrong = impl.absent'; d
 	if [[ $bad == total* ]]; then grep -q 'duplicate C export name' "$d/msg"
 	else grep -q 'C alias requires a public' "$d/msg"; fi
 done
+# Also reject an export "c" alias followed by an extern "c" declaration of the same name.
+cp "$d/library.hydro" "$d/bad_extern.hydro"
+printf 'extern "c" function total(a: i32, b: i32): i32\n' >>"$d/bad_extern.hydro"
+if "$sap" build --emit obj "$d/bad_extern.hydro" -o "$d/bad_extern.o" >"$d/msg" 2>&1; then exit 1; fi
+grep -q 'duplicate C export name' "$d/msg"
