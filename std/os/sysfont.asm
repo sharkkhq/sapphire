@@ -3753,15 +3753,15 @@ else
 			// Resolves macOS font root directory: $HOME/Library/Fonts, /Library/Fonts, /System/Library/Fonts, Supplemental.
 			_sysfont_root_path:
 				do
-					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a5 @ abi.arg5
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 					let res @ abi.ret0
-					let envp @ abi.s0, idx @ abi.s1, dst @ abi.s2, cap @ abi.s3
-					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+					let envp @ abi.s0, idx @ abi.s1, dst @ abi.s2, cap @ abi.s3, out_p @ abi.s4
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 						envp = a0
 						idx = a1
 						dst = a2
 						cap = a3
-						a5 = 0
+						out_p = 0
 						if dst ~= 0 then
 							if cap >=u 2 then
 								match idx
@@ -3779,23 +3779,23 @@ else
 													a3 = cap
 													invoke str.path_join
 													if res ~= 0 then
-														a5 = dst
+														out_p = dst
 													end
 												end
 											end
 										end
 									when 1 then
-										addr.near @a5, _sf_root_library_fonts
+										addr.near @out_p, _sf_root_library_fonts
 									when 2 then
-										addr.near @a5, _sf_root_system_fonts
+										addr.near @out_p, _sf_root_system_fonts
 									when 3 then
-										addr.near @a5, _sf_root_system_supplemental
+										addr.near @out_p, _sf_root_system_supplemental
 									else
-										a5 = 0
+										out_p = 0
 								end
 							end
 						end
-						res = a5
+						res = out_p
 					end
 					ret
 				end
@@ -3857,15 +3857,15 @@ else
 			// Resolves Linux font root directory: XDG/HOME user dirs and /usr/local/share/fonts, /usr/share/fonts.
 			_sysfont_root_path:
 				do
-					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a5 @ abi.arg5
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 					let res @ abi.ret0
-					let envp @ abi.s0, idx @ abi.s1, dst @ abi.s2, cap @ abi.s3
-					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+					let envp @ abi.s0, idx @ abi.s1, dst @ abi.s2, cap @ abi.s3, out_p @ abi.s4
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 						envp = a0
 						idx = a1
 						dst = a2
 						cap = a3
-						a5 = 0
+						out_p = 0
 						if dst ~= 0 then
 							if cap >=u 2 then
 								match idx
@@ -3883,7 +3883,7 @@ else
 													a3 = cap
 													invoke str.path_join
 													if res ~= 0 then
-														a5 = dst
+														out_p = dst
 													end
 												end
 											end
@@ -3902,7 +3902,7 @@ else
 													a3 = cap
 													invoke str.path_join
 													if res ~= 0 then
-														a5 = dst
+														out_p = dst
 													end
 												end
 											end
@@ -3921,21 +3921,21 @@ else
 													a3 = cap
 													invoke str.path_join
 													if res ~= 0 then
-														a5 = dst
+														out_p = dst
 													end
 												end
 											end
 										end
 									when 3 then
-										addr.near @a5, _sf_root_usr_local
+										addr.near @out_p, _sf_root_usr_local
 									when 4 then
-										addr.near @a5, _sf_root_usr_share
+										addr.near @out_p, _sf_root_usr_share
 									else
-										a5 = 0
+										out_p = 0
 								end
 							end
 						end
-						res = a5
+						res = out_p
 					end
 					ret
 				end
@@ -6991,6 +6991,8 @@ else
 														if res == 1 then
 															a3 = 1
 															break
+														else
+															a3 = 0
 														end
 														a0 = mem64[stack + frame.idx_v]
 														a0 += 1

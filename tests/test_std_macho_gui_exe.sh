@@ -315,13 +315,13 @@ EOF
 for tgt in win64_x64 win64_a64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/win_gui_compose.asm" -o "$TMP/win_gui_compose_${tgt}"
 	OUT="$(llvm-readobj --file-header --coff-imports "$TMP/win_gui_compose_${tgt}")"
-	printf '%s\n' "$OUT" | grep -q "IMAGE_SUBSYSTEM_WINDOWS_GUI (0x2)" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt subsystem"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: SetDIBitsToDevice" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt SetDIBitsToDevice"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: ReleaseCapture" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt ReleaseCapture"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: LoadCursorA" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt LoadCursorA"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: SetWindowTextA" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt SetWindowTextA"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Name: dwmapi.dll" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt dwmapi.dll"; exit 1; }
-	printf '%s\n' "$OUT" | grep -q "Symbol: DwmSetWindowAttribute" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt DwmSetWindowAttribute"; exit 1; }
+	grep -q "IMAGE_SUBSYSTEM_WINDOWS_GUI (0x2)" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt subsystem"; exit 1; }
+	grep -q "Symbol: SetDIBitsToDevice" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt SetDIBitsToDevice"; exit 1; }
+	grep -q "Symbol: ReleaseCapture" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt ReleaseCapture"; exit 1; }
+	grep -q "Symbol: LoadCursorA" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt LoadCursorA"; exit 1; }
+	grep -q "Symbol: SetWindowTextA" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt SetWindowTextA"; exit 1; }
+	grep -q "Name: dwmapi.dll" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt dwmapi.dll"; exit 1; }
+	grep -q "Symbol: DwmSetWindowAttribute" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: win_gui_compose $tgt DwmSetWindowAttribute"; exit 1; }
 done
 echo "PASS: Composable Win64 header_gui + host.gui_{iat,idt,rdata} verified on win64_x64 & win64_a64."
 
@@ -330,14 +330,14 @@ for tgt in darwin_a64 darwin_x64; do
 	for kind in gui gui_metal; do
 		BIN="$TMP/${kind}_${tgt}"
 		OUT="$(llvm-readobj --file-header --macho-segment --sections --needed-libs "$BIN")"
-		printf '%s\n' "$OUT" | grep -q "Name: __DATA" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing __DATA"; exit 1; }
-		printf '%s\n' "$OUT" | grep -q "Name: __data" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing __data"; exit 1; }
-		printf '%s\n' "$OUT" | grep -q "Name: __bss" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing __bss"; exit 1; }
-		printf '%s\n' "$OUT" | grep -q "Name: __LINKEDIT" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing __LINKEDIT"; exit 1; }
-		printf '%s\n' "$OUT" | grep -q "AppKit.framework" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing AppKit"; exit 1; }
-		printf '%s\n' "$OUT" | grep -q "CoreGraphics.framework" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing CoreGraphics"; exit 1; }
+		grep -q "Name: __DATA" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing __DATA"; exit 1; }
+		grep -q "Name: __data" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing __data"; exit 1; }
+		grep -q "Name: __bss" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing __bss"; exit 1; }
+		grep -q "Name: __LINKEDIT" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing __LINKEDIT"; exit 1; }
+		grep -q "AppKit.framework" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing AppKit"; exit 1; }
+		grep -q "CoreGraphics.framework" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing CoreGraphics"; exit 1; }
 		if [[ "$kind" == "gui_metal" ]]; then
-			printf '%s\n' "$OUT" | grep -q "Metal.framework" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing Metal"; exit 1; }
+			grep -q "Metal.framework" <<< "$OUT" || { printf '%s\n' "$OUT"; echo "FAIL: $BIN missing Metal"; exit 1; }
 		fi
 	done
 done

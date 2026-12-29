@@ -1480,6 +1480,8 @@ def run_wayland_test(label, cmd):
         obj, op, pl = rd.recv_msg()
         assert (obj, op) == (9, 9), f"{label}: bad MAXIMIZE"
         obj, op, pl = rd.recv_msg()
+        assert (obj, op) == (7, 6), f"{label}: bad MAXIMIZE COMMIT"
+        obj, op, pl = rd.recv_msg()
         assert (obj, op) == (cursor_dev_id, 1) and struct.unpack_from("<II", pl, 0) == (77, 4), f"{label}: bad SET_CURSOR"
         obj, op, pl = rd.recv_msg()
         assert (obj, op) == (blur_mgr_id, 1) and struct.unpack_from("<I", pl, 0)[0] == 7, f"{label}: bad BLUR UNSET"

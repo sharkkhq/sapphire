@@ -473,9 +473,9 @@ _start:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0
-        let tmp @ abi.s0
+        let tmp @ abi.s0, idx @ abi.s1
 
-        frame save abi.lr, abi.s0, locals(tmp_slot: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, locals(tmp_slot: u64), align 16
             // ================================================================
             // A. sysfont_parse_kdeglobals
             // ================================================================
@@ -1277,14 +1277,14 @@ _start:
                 invoke fail_code
             end
             // Scan returned entries for "Cascadia Mono" (must have BOTH Reg + Bold + Mono!) and "Inter" (prop)
-            a4 = 0
+            idx = 0
             // Use rw_out1[0..3] as found bitmask: bit0=casc, bit1=inter, bit2=coll
             addr.near @a0, rw_out1
             a1 = 0
             mem64[a0] = a1
-            while a4 <u tmp do
+            while idx <u tmp do
                 addr.near @a0, rw_entries
-                a1 = a4
+                a1 = idx
                 movi @a2, sf.SysfontEntry.SIZE
                 a1 *= a2
                 a0 += a1
@@ -1345,7 +1345,7 @@ _start:
                         end
                     end
                 end
-                a4 += 1
+                idx += 1
             end
             addr.near @a0, rw_out1
             a1 = mem64[a0]
@@ -1368,10 +1368,10 @@ _start:
             addr.near @a0, rw_out1
             a1 = 0
             mem64[a0] = a1
-            a4 = 0
-            while a4 <u tmp do
+            idx = 0
+            while idx <u tmp do
                 addr.near @a0, rw_entries
-                a1 = a4
+                a1 = idx
                 movi @a2, sf.SysfontEntry.SIZE
                 a1 *= a2
                 a0 += a1
@@ -1397,7 +1397,7 @@ _start:
                     a1 = 1
                     mem64[a0] = a1
                 end
-                a4 += 1
+                idx += 1
             end
             addr.near @a0, rw_out1
             a1 = mem64[a0]
@@ -1420,10 +1420,10 @@ _start:
             addr.near @a0, rw_out1
             a1 = 0
             mem64[a0] = a1
-            a4 = 0
-            while a4 <u tmp do
+            idx = 0
+            while idx <u tmp do
                 addr.near @a0, rw_entries
-                a1 = a4
+                a1 = idx
                 movi @a2, sf.SysfontEntry.SIZE
                 a1 *= a2
                 a0 += a1
@@ -1449,7 +1449,7 @@ _start:
                     a1 = 1
                     mem64[a0] = a1
                 end
-                a4 += 1
+                idx += 1
             end
             addr.near @a0, rw_out1
             a1 = mem64[a0]
