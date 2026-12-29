@@ -1942,6 +1942,8 @@ _assign_slots:
 			mem64[stack + frame.args] = tmp
 			mem64[f + direct_expr.Function.arguments] = tmp
 			tmp = mem64[f + direct_expr.Function.calls]
+			other = mem64[f + direct_expr.Function.assembly]
+			tmp |= other
 			if tmp ~= 0 then
 				tmp = mem64[r0 + sapphire.AP_SHADOW]
 			end
@@ -4181,7 +4183,7 @@ _scoped_slice:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0, other @ abi.t1
 		let machine @ abi.s0, item @ abi.s1, origin @ abi.s2, line @ abi.s3, errors @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(position: u64, first_annot: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(position: u64, first_annot: u64, first_prove: u64), align 16
 			machine = a0
 			item = a1
 			errors = mem64[state + sapphire.ST_ERR_COUNT]
@@ -4218,6 +4220,8 @@ _scoped_slice:
 			end
 			tmp = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
 			mem64[stack + frame.first_annot] = tmp
+			tmp = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			mem64[stack + frame.first_prove] = tmp
 			a0 = mem64[machine + ext.EC_FILE]
 			invoke lexer.lex_source
 			if r0 == 0 then
@@ -4254,6 +4258,18 @@ _scoped_slice:
 					tmp = mem64[a1 + sapphire.AI_IGN_LINE]
 					tmp += line
 					mem64[a1 + sapphire.AI_IGN_LINE] = tmp
+					a0 += 1
+				end
+				a0 = mem64[stack + frame.first_prove]
+				a2 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+				while a0 <u a2 do
+					a1 = sapphire.PAN_SIZE
+					a1 *= a0
+					tmp = mem64[state + sapphire.ST_PROVE_ANNOTS]
+					a1 += tmp
+					tmp = mem64[a1 + sapphire.PAN_LINE]
+					tmp += line
+					mem64[a1 + sapphire.PAN_LINE] = tmp
 					a0 += 1
 				end
 			end
@@ -5026,12 +5042,15 @@ _frame:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
 		let f @ abi.s0, fn @ abi.s1, entering @ abi.s2, current @ abi.s3, index @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(record: u64[24], span_param: u64, slot: u64, lanes: u64, ptr_reg: u64, split: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(record: u64[24], span_param: u64, slot: u64, lanes: u64, ptr_reg: u64, split: u64, param_type: u64), align 16
 			f = a0
 			fn = a1
 			entering = a2
 			tmp = mem64[f + direct_expr.Function.frame_size]
 			if tmp == 0 then
+				if entering ~= 0 then
+					goto .enter_params
+				end
 				goto .ok
 			end
 			// A64 scaled save offsets span 4096 doublewords. Allocate large
@@ -5124,6 +5143,7 @@ _frame:
 			a3 = mem64[tmp + ext.EC_FILE]
 			a4 = mem64[f + direct_expr.Function.line]
 			invoke debug_info.record_frame
+			.enter_params:
 			index = 0
 			current = mem32[fn + defs.AstNode.a]
 			while current ~= 0 do
@@ -5139,10 +5159,41 @@ _frame:
 				a1 = current
 				invoke direct_expr.node
 				current = mem32[r0 + defs.AstNode.next]
+				tmp = mem32[r0 + defs.AstNode.type_id]
+				mem64[stack + frame.param_type] = tmp
 				a1 = mem32[r0 + defs.AstNode.d]
 				a0 = f
 				invoke direct_expr.home
 				mem64[stack + frame.slot] = r0
+				tmp = mem64[stack + frame.span_param]
+				other = mem64[stack + frame.lanes]
+				if tmp == 0 then
+					if other == 0 then
+						a0 = f
+						a1 = mem64[stack + frame.param_type]
+						invoke direct_expr.representation
+						tmp = mem32[r0 + defs.TypeDesc.kind]
+						other = mem32[r0 + defs.TypeDesc.size]
+						if other >u 0 then
+							if other <u 8 then
+								if tmp == defs.TY_INT then
+									mem64[stack + frame.param_type] = r0
+									goto .param_type_done
+								elseif tmp == defs.TY_UINT then
+									mem64[stack + frame.param_type] = r0
+									goto .param_type_done
+								elseif tmp == defs.TY_BOOL then
+									mem64[stack + frame.param_type] = r0
+									goto .param_type_done
+								end
+							end
+						end
+					end
+				end
+				tmp = 0
+				mem64[stack + frame.param_type] = tmp
+				.param_type_done:
+				r0 = mem64[stack + frame.slot]
 				tmp = mem64[stack + frame.lanes]
 				if tmp >u 2 then
 					if tmp >u 4 then
@@ -5217,7 +5268,10 @@ _frame:
 					a1 += tmp
 					other = mem64[stack + frame.slot]
 					if a1 == other then
-						goto .next_word
+						tmp = mem64[stack + frame.param_type]
+						if tmp == 0 then
+							goto .next_word
+						end
 					end
 					a0 = f
 					a2 = mem64[f + direct_expr.Function.first]
@@ -5263,11 +5317,34 @@ _frame:
 				other = mem64[f + direct_expr.Function.roles]
 				a2 = mem8[other + index]
 				.copy_param:
+				mem64[stack + frame.slot] = a1
+				tmp = mem64[stack + frame.param_type]
+				if tmp ~= 0 then
+					if a1 >=u direct_expr.STACK_HOME then
+						mem64[stack + frame.ptr_reg] = a2
+						a0 = f
+						a1 = tmp
+						a3 = mem64[f + direct_expr.Function.line]
+						invoke direct_expr.normalize
+						a1 = mem64[stack + frame.slot]
+						a2 = mem64[stack + frame.ptr_reg]
+					end
+				end
 				a0 = f
 				a3 = 1
 				invoke direct_expr.transfer
 				if r0 == 0 then
 					goto .done
+				end
+				tmp = mem64[stack + frame.param_type]
+				if tmp ~= 0 then
+					a2 = mem64[stack + frame.slot]
+					if a2 <u direct_expr.STACK_HOME then
+						a0 = f
+						a1 = tmp
+						a3 = mem64[f + direct_expr.Function.line]
+						invoke direct_expr.normalize
+					end
 				end
 				.next_word:
 				index += 1
@@ -5701,6 +5778,10 @@ lower_func:
 			mem64[f + direct_expr.Function.spills] = tmp
 			mem64[f + direct_expr.Function.pin_mask] = tmp
 			mem64[f + direct_expr.Function.loop_line] = tmp
+			mem64[f + direct_expr.Function.last_store_stmt] = tmp
+			mem64[f + direct_expr.Function.last_store_off] = tmp
+			mem64[f + direct_expr.Function.last_store_reg] = tmp
+			mem64[f + direct_expr.Function.last_store_width] = tmp
 			tmp = -1
 			mem64[f + direct_expr.Function.break_label] = tmp
 			mem64[f + direct_expr.Function.continue_label] = tmp

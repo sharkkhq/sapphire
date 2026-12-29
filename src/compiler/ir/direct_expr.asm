@@ -45,6 +45,10 @@ struct Function, layout=c
 	spill_flags: u64
 	spill_file: ptr
 	spill_line: u64
+	last_store_stmt: u64
+	last_store_off: u64
+	last_store_reg: u64
+	last_store_width: u64
 end
 
 // Slot homes below 32 are physical GP numbers; larger homes encode SP offsets.
@@ -241,8 +245,9 @@ align 4
 transfer:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
-		let machine @ abi.s0, line @ abi.s1, writing @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(access: u64[8]), align 16
+		let machine @ abi.s0, line @ abi.s1, writing @ abi.s2, func @ abi.s3, off @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(access: u64[8], reg: u64, width: u64), align 16
+			func = a0
 			machine = mem64[a0 + Function.machine]
 			line = mem64[a0 + Function.line]
 			writing = a3
@@ -261,6 +266,8 @@ transfer:
 				goto .ok
 			end
 			a1 -= STACK_HOME
+			off = a1
+			mem64[stack + frame.reg] = a2
 			other = 8
 			if writing >=u LANE then
 				other = 4
@@ -280,6 +287,7 @@ transfer:
 					end
 				end
 			end
+			mem64[stack + frame.width] = other
 			tmp = mem64[a0 + Function.frame_size]
 			mem64[stack + frame.access + ext.EMA_WIDTH] = other
 			if a1 >=u tmp then
@@ -322,8 +330,36 @@ transfer:
 				r0 = 0
 				goto .done
 			end
+			// Elide immediate back-to-back [sp+off] store->reload with no intervening statement.
+			if writing == 0 then
+				if other == 8 then
+					tmp = mem64[func + Function.last_store_stmt]
+					if tmp ~= 0 then
+						invoke _cur_stmt_count
+						tmp = mem64[func + Function.last_store_stmt]
+						if tmp == r0 then
+							tmp = mem64[func + Function.last_store_off]
+							if tmp == off then
+								tmp = mem64[func + Function.last_store_width]
+								if tmp == 8 then
+									a2 = mem64[func + Function.last_store_reg]
+									a1 = mem64[stack + frame.reg]
+									if a1 == a2 then
+										goto .ok
+									end
+									a0 = machine
+									a3 = line
+									invoke ext_emit.emit_copy
+									goto .ok
+								end
+							end
+						end
+					end
+				end
+			end
 			mem64[stack + frame.access + ext.EMA_CTX] = machine
 			mem64[stack + frame.access + ext.EMA_LINE] = line
+			a2 = mem64[stack + frame.reg]
 			mem64[stack + frame.access + ext.EMA_REG] = a2
 			tmp = mem64[state + sapphire.ST_ARCH]
 			other = 4
@@ -335,7 +371,7 @@ transfer:
 			mem64[stack + frame.access + ext.EMA_IDX_REG] = tmp
 			tmp = 1
 			mem64[stack + frame.access + ext.EMA_SCALE_SIGN] = tmp
-			a0 = a1
+			a0 = off
 			a1 = 0
 			a2 = line
 			a3 = mem64[machine + ext.EC_FILE]
@@ -346,10 +382,40 @@ transfer:
 				invoke ext_emit.emit_load
 			else
 				invoke ext_emit.emit_store
+				invoke _cur_stmt_count
+				mem64[func + Function.last_store_stmt] = r0
+				mem64[func + Function.last_store_off] = off
+				tmp = mem64[stack + frame.reg]
+				mem64[func + Function.last_store_reg] = tmp
+				tmp = mem64[stack + frame.width]
+				mem64[func + Function.last_store_width] = tmp
 			end
 			.ok:
 			r0 = 1
 			.done:
+		end
+		ret
+	end
+
+// Return the active statement count (region stmt_len when inside a region, else ST_STMT_LEN).
+contract _cur_stmt_count
+	inputs state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_cur_stmt_count:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			a0 = mem64[state + sapphire.ST_ACT_REG]
+			if a0 >=s 0 then
+				invoke core.reg_ptr
+				r0 = mem64[r0 + sapphire.RG_STMT_LEN]
+			else
+				r0 = mem64[state + sapphire.ST_STMT_LEN]
+			end
 		end
 		ret
 	end
@@ -5809,6 +5875,77 @@ value:
 			if spare >=u 32 then
 				goto .bad
 			end
+			// Branchless integer comparison-to-value: cmp + setcc + movzx (x86-64) / cmp + cset (AArch64).
+			tmp = mem32[item + defs.AstNode.kind]
+			if tmp == defs.NK_BINARY then
+				tmp = mem32[item + defs.AstNode.op]
+				if tmp >=u defs.OP_EQ then
+					if tmp <=u defs.OP_GE then
+						a0 = f
+						a1 = mem32[item + defs.AstNode.a]
+						invoke node
+						a1 = mem32[r0 + defs.AstNode.type_id]
+						a0 = f
+						invoke representation
+						other = mem32[r0 + defs.TypeDesc.kind]
+						if other ~= defs.TY_FLOAT then
+							mem64[stack + frame.no] = other
+							a0 = f
+							a1 = mem32[item + defs.AstNode.a]
+							a2 = dst
+							a3 = spare
+							invoke value
+							if r0 == 0 then
+								goto .done
+							end
+							a0 = f
+							a1 = mem32[item + defs.AstNode.b]
+							a2 = spare
+							a3 = -1
+							invoke value
+							if r0 == 0 then
+								goto .done
+							end
+							a0 = f
+							a1 = dst
+							a2 = spare
+							a3 = mem32[item + defs.AstNode.op]
+							a3 -= defs.OP_EQ
+							other = mem64[stack + frame.no]
+							if other == defs.TY_INT then
+								if a3 >=u 2 then
+									a3 += 4
+								end
+							end
+							invoke _emit_cmp_set
+							goto .ok
+						end
+					end
+				end
+			elseif tmp == defs.NK_UNARY then
+				tmp = mem32[item + defs.AstNode.op]
+				if tmp == defs.OP_NOT then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					a2 = dst
+					a3 = spare
+					invoke value
+					if r0 == 0 then
+						goto .done
+					end
+					a0 = f
+					a1 = spare
+					a2 = 0
+					a3 = line
+					invoke immediate
+					a0 = f
+					a1 = dst
+					a2 = spare
+					a3 = 0 // EQ (dst == 0)
+					invoke _emit_cmp_set
+					goto .ok
+				end
+			end
 			a0 = mem64[f + Function.machine]
 			a1 = line
 			invoke ext_emit.new_priv
@@ -5950,3 +6087,160 @@ value:
 		end
 		ret
 	end
+
+// Branchless integer comparison-to-value:
+// _emit_cmp_set(a0=Function*, a1=dst_lhs, a2=rhs, a3=cond_idx(0..9))
+// cond_idx: 0=EQ, 1=NE, 2=ULT, 3=ULE, 4=UGT, 5=UGE, 6=SLT, 7=SLE, 8=SGT, 9=SGE
+contract _emit_cmp_set
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_emit_cmp_set:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0
+		let machine @ abi.s0, dst @ abi.s1, rhs @ abi.s2, cond @ abi.s3, line @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(insn: u64), align 16
+			machine = mem64[a0 + Function.machine]
+			line = mem64[a0 + Function.line]
+			dst = a1
+			rhs = a2
+			cond = a3
+			tmp = mem64[state + sapphire.ST_ARCH]
+			if tmp ~= sapphire.ARCH_AARCH64 then
+				// x86-64: cmp dst64, rhs64 ; setcc dst8 ; movzx dst32, dst8
+				a0 = machine
+				addr.near @a1, ext.ext_mn_cmp
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 := r0
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP64
+				a2 = dst
+				a3 = line
+				invoke ext_emit.xop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+				a1 = x86_enc.XR_GP64
+				a2 = rhs
+				a3 = line
+				invoke ext_emit.xop_reg
+				a0 = machine
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+
+				match cond
+					when 0 then
+						addr.near @a1, _mn_sete
+					when 1 then
+						addr.near @a1, _mn_setne
+					when 2 then
+						addr.near @a1, _mn_setb
+					when 3 then
+						addr.near @a1, _mn_setbe
+					when 4 then
+						addr.near @a1, _mn_seta
+					when 5 then
+						addr.near @a1, _mn_setae
+					when 6 then
+						addr.near @a1, _mn_setl
+					when 7 then
+						addr.near @a1, _mn_setle
+					when 8 then
+						addr.near @a1, _mn_setg
+					else
+						addr.near @a1, _mn_setge
+				end
+				a0 = machine
+				a2 = 1
+				a3 = line
+				invoke ext_emit.alloc_x86
+				mem64[stack + frame.insn] = r0
+				a0 := r0
+				a0 += x86_enc.XI_OPS
+				a1 = x86_enc.XR_GP8
+				a2 = dst
+				a3 = line
+				invoke ext_emit.xop_reg
+				a0 = machine
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+
+				a0 = machine
+				a1 = dst
+				a2 = dst
+				a3 = 8
+				a4 = 0
+				a5 = line
+				invoke ext_emit.emit_extend
+			else
+				// AArch64: cmp x<dst>, x<rhs> ; cset w<dst>, <cond>
+				a0 = machine
+				addr.near @a1, ext.ext_mn_cmp
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 := r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = dst
+				a3 = line
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_X
+				a2 = rhs
+				a3 = line
+				invoke ext_emit.aop_reg
+				a0 = machine
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+
+				a0 = machine
+				addr.near @a1, ext.ext_mn_cset
+				a2 = 2
+				a3 = line
+				invoke ext_emit.alloc_a64
+				mem64[stack + frame.insn] = r0
+				a0 := r0
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_W
+				a2 = dst
+				a3 = line
+				invoke ext_emit.aop_reg
+				a0 = mem64[stack + frame.insn]
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				tmp = ext.EXT_A64_AOP_COND
+				mem16[a0 + a64_enc.AO_KIND] = tmp:32
+				addr.near @a1, _a64_cond_map
+				tmp = mem8[a1 + cond]
+				mem16[a0 + a64_enc.AO_A] = tmp:32
+				mem64[a0 + a64_enc.AO_LINE] = line
+				a0 = machine
+				a1 = mem64[stack + frame.insn]
+				a2 = line
+				invoke ext_emit.emit_stmt
+			end
+		end
+		ret
+	end
+_mn_sete:  byte "sete", 0
+_mn_setne: byte "setne", 0
+_mn_setb:  byte "setb", 0
+_mn_setbe: byte "setbe", 0
+_mn_seta:  byte "seta", 0
+_mn_setae: byte "setae", 0
+_mn_setl:  byte "setl", 0
+_mn_setle: byte "setle", 0
+_mn_setg:  byte "setg", 0
+_mn_setge: byte "setge", 0
+// EQ(0), NE(1), ULT(3=lo), ULE(9=ls), UGT(8=hi), UGE(2=hs), SLT(11=lt), SLE(13=le), SGT(12=gt), SGE(10=ge)
+_a64_cond_map: byte 0, 1, 3, 9, 8, 2, 11, 13, 12, 10

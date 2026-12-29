@@ -1587,9 +1587,11 @@ _parse_handwritten_asm_impl:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let ctx @ abi.s0, source @ abi.s1, length @ abi.s2, line @ abi.s3, cond_state @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(first_annotation: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(first_annotation: u64, first_prove: u64), align 16
 			t0 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
 			mem64[stack + frame.first_annotation] = t0
+			t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			mem64[stack + frame.first_prove] = t0
 			ctx = a0
 			source = a1
 			length = a2
@@ -1627,6 +1629,20 @@ _parse_handwritten_asm_impl:
 					t0 += line
 					t0 -= 1
 					mem64[a1 + sapphire.AI_IGN_LINE] = t0
+					a0 += 1
+				end
+				// Shift prove annotations recorded by lex_source by line - 1.
+				a0 = mem64[stack + frame.first_prove]
+				a4 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+				while a0 <u a4 do
+					a1 = sapphire.PAN_SIZE
+					a1 *= a0
+					t0 = mem64[state + sapphire.ST_PROVE_ANNOTS]
+					a1 += t0
+					t0 = mem64[a1 + sapphire.PAN_LINE]
+					t0 += line
+					t0 -= 1
+					mem64[a1 + sapphire.PAN_LINE] = t0
 					a0 += 1
 				end
 			end

@@ -41,6 +41,13 @@ contract _lookup_inline
 	stack_net 0
 end
 
+contract _try_static_vreg
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _push_inline_bind
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.volatile_gp, flags
@@ -548,6 +555,118 @@ _lookup_inline:
 		ret
 	end
 
+// _try_static_vreg(arg0=ShLowCtx*, arg1=nid) -> (ret0=ok, ret1=vreg)
+// Returns (1, vreg) if expr lives directly in contiguous static vregs (zero temps, zero side effects).
+align 4
+_try_static_vreg:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let sctx @ abi.s0, np @ abi.s1, hs @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			if a1 == 0 then
+				r0 = 0
+				r1 = 0
+				goto .tsv_ret
+			end
+			sctx = a0
+			hs = mem64[sctx + ShLowCtx.hstate]
+			a0 = hs
+			invoke _h_node_ptr
+			np = r0
+			t0:32 = mem32[np + defs.AstNode.kind]
+			if t0 == defs.NK_IDENT then
+				t1 = mem64[sctx + ShLowCtx.in_inline]
+				if t1 ~= 0 then
+					a0 = sctx
+					a1 = mem64[np + defs.AstNode.ptr]
+					a2 = mem64[np + defs.AstNode.len]
+					invoke _lookup_inline
+					if r0 ~= 0 then
+						goto .tsv_ret
+					end
+				end
+				a1:32 = mem32[np + defs.AstNode.d]
+				if a1 == 0 then
+					r0 = 0
+					r1 = 0
+					goto .tsv_ret
+				end
+				a0 = hs
+				invoke _h_sym_ptr
+				t1:32 = mem32[r0 + defs.Sym.kind]
+				if t1 == defs.SYMK_LOCAL then
+					r1:32 = mem32[r0 + defs.Sym.slot]
+					r0 = 1
+					goto .tsv_ret
+				elseif t1 == defs.SYMK_SH_OUTPUT then
+					r1:32 = mem32[r0 + defs.Sym.slot]
+					r0 = 1
+					goto .tsv_ret
+				elseif t1 == defs.SYMK_SH_INPUT then
+					t0:32 = mem32[r0 + defs.Sym.flags]
+					if t0 == defs.SHSEM_VARYINGS then
+						r1:32 = mem32[r0 + defs.Sym.slot]
+						r0 = 1
+						goto .tsv_ret
+					end
+				end
+				r0 = 0
+				r1 = 0
+				goto .tsv_ret
+			elseif t0 == defs.NK_FIELD then
+				t1:32 = mem32[np + defs.AstNode.op]
+				if t1 == 3 then
+					// Struct field on static base
+					a0 = sctx
+					a1:32 = mem32[np + defs.AstNode.a]
+					invoke _try_static_vreg
+					if r0 ~= 0 then
+						t0 = mem64[np + defs.AstNode.val]
+						r1 += t0
+						goto .tsv_ret
+					end
+				elseif t1 == 2 then
+					// 1-lane swizzle (lane < 4) on static base
+					a0:32 = mem32[np + defs.AstNode.type_id]
+					invoke _type_lanes
+					if r0 == 1 then
+						t0 = mem64[np + defs.AstNode.val]
+						t0 &= 15
+						if t0 <u 4 then
+							a0 = sctx
+							a1:32 = mem32[np + defs.AstNode.a]
+							invoke _try_static_vreg
+							if r0 ~= 0 then
+								t0 = mem64[np + defs.AstNode.val]
+								t0 &= 15
+								r1 += t0
+								goto .tsv_ret
+							end
+						end
+					end
+				end
+			elseif t0 == defs.NK_INDEX then
+				t1:32 = mem32[np + defs.AstNode.op]
+				if t1 == 4 then
+					// Const array index on static base
+					a0 = sctx
+					a1:32 = mem32[np + defs.AstNode.a]
+					invoke _try_static_vreg
+					if r0 ~= 0 then
+						t0 = mem64[np + defs.AstNode.val]
+						r1 += t0
+						goto .tsv_ret
+					end
+				end
+			end
+			r0 = 0
+			r1 = 0
+			.tsv_ret:
+		end
+		ret
+	end
+
 align 4
 // _push_inline_bind(arg0=ShLowCtx*, arg1=name_ptr, arg2=name_len, arg3=vreg)
 _push_inline_bind:
@@ -753,7 +872,7 @@ _lower_expr:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let sctx @ abi.s0, np @ abi.s1, dst @ abi.s2, tbase @ abi.s3, hs @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, tmp4: u64, sv_cnt: u64, sv_fb: u64, sv_in: u64, sv_ret: u64, sv_itb: u64, phead: u64, pcur: u64, acur: u64, fbody: u64, nxt_v: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, tmp4: u64, sv_cnt: u64, sv_fb: u64, sv_in: u64, sv_ret: u64, sv_itb: u64, phead: u64, pcur: u64, acur: u64, fbody: u64, nxt_v: u64, va: u64, vb: u64, vc: u64, tb1: u64, tb2: u64, tb3: u64), align 16
 			sctx = a0
 			dst = a2
 			tbase = a3
@@ -1297,15 +1416,27 @@ _lower_expr:
 				t1:32 = mem32[np + defs.AstNode.op]
 				mem64[stack + frame.tmp0] = t1 // binop
 
-				// Evaluate lhs into tbase, rhs into tbase + 1
+				// Forward static LHS via _try_static_vreg; otherwise evaluate into tbase.
 				a0 = sctx
 				a1:32 = mem32[np + defs.AstNode.a]
-				a2 = tbase
-				a3 = tbase
-				a3 += 1
-				invoke _lower_expr
-				if r0 == 0 then
-					goto .le_err
+				invoke _try_static_vreg
+				if r0 ~= 0 then
+					mem64[stack + frame.va] = r1
+					mem64[stack + frame.tb1] = tbase
+				else
+					a0 = sctx
+					a1:32 = mem32[np + defs.AstNode.a]
+					a2 = tbase
+					a3 = tbase
+					a3 += 1
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					mem64[stack + frame.va] = tbase
+					t0 = tbase
+					t0 += 1
+					mem64[stack + frame.tb1] = t0
 				end
 
 				// Check shift with constant rhs immediate
@@ -1321,7 +1452,7 @@ _lower_expr:
 						a0 += ShLowCtx.sob
 						a1 = shdr.SH_OP_SHL_U32_IMM
 						a2 = dst
-						a3 = tbase
+						a3 = mem64[stack + frame.va]
 						a4 = 0
 						invoke shdr.push_op
 						goto .le_ok
@@ -1344,7 +1475,7 @@ _lower_expr:
 						a0 = sctx
 						a0 += ShLowCtx.sob
 						a2 = dst
-						a3 = tbase
+						a3 = mem64[stack + frame.va]
 						a4 = 0
 						a5 = mem64[stack + frame.tmp2]
 						invoke shdr.push_op
@@ -1352,15 +1483,28 @@ _lower_expr:
 					end
 				end
 
+				// Forward static RHS via _try_static_vreg; otherwise evaluate into tb1.
 				a0 = sctx
 				a1:32 = mem32[np + defs.AstNode.b]
-				a2 = tbase
-				a2 += 1
-				a3 = tbase
-				a3 += 2
-				invoke _lower_expr
-				if r0 == 0 then
-					goto .le_err
+				invoke _try_static_vreg
+				if r0 ~= 0 then
+					mem64[stack + frame.vb] = r1
+					t0 = mem64[stack + frame.tb1]
+					mem64[stack + frame.tb2] = t0
+				else
+					a0 = sctx
+					a1:32 = mem32[np + defs.AstNode.b]
+					a2 = mem64[stack + frame.tb1]
+					a3 = a2
+					a3 += 1
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					t0 = mem64[stack + frame.tb1]
+					mem64[stack + frame.vb] = t0
+					t0 += 1
+					mem64[stack + frame.tb2] = t0
 				end
 
 				// Comparison ops -> SH_OP_CMP
@@ -1381,9 +1525,8 @@ _lower_expr:
 					a0 += ShLowCtx.sob
 					a1 = shdr.SH_OP_CMP
 					a2 = dst
-					a3 = tbase
-					a4 = tbase
-					a4 += 1
+					a3 = mem64[stack + frame.va]
+					a4 = mem64[stack + frame.vb]
 					invoke shdr.push_op
 					goto .le_ok
 				end
@@ -1403,23 +1546,28 @@ _lower_expr:
 						a0 = sctx
 						a0 += ShLowCtx.sob
 						a1 = shdr.SH_OP_FRCP
-						a2 = tbase
-						a2 += 1
-						a3 = tbase
-						a3 += 1
+						a2 = mem64[stack + frame.tb2]
+						a3 = mem64[stack + frame.vb]
 						a4 = 0
 						a5 = 0
 						invoke shdr.push_op
+						a0 = sctx
+						a0 += ShLowCtx.sob
 						a1 = shdr.SH_OP_FMUL
+						a2 = dst
+						a3 = mem64[stack + frame.va]
+						a4 = mem64[stack + frame.tb2]
+						a5 = 0
+						invoke shdr.push_op
+						goto .le_ok
 					else
 						goto .le_err
 					end
 					a0 = sctx
 					a0 += ShLowCtx.sob
 					a2 = dst
-					a3 = tbase
-					a4 = tbase
-					a4 += 1
+					a3 = mem64[stack + frame.va]
+					a4 = mem64[stack + frame.vb]
 					a5 = 0
 					invoke shdr.push_op
 					goto .le_ok
@@ -1449,9 +1597,8 @@ _lower_expr:
 				a0 = sctx
 				a0 += ShLowCtx.sob
 				a2 = dst
-				a3 = tbase
-				a4 = tbase
-				a4 += 1
+				a3 = mem64[stack + frame.va]
+				a4 = mem64[stack + frame.vb]
 				a5 = 0
 				invoke shdr.push_op
 				goto .le_ok
@@ -1990,32 +2137,64 @@ _lower_expr:
 					end
 					a0 = sctx
 					a1 = mem64[stack + frame.tmp1]
-					a2 = tbase
-					a3 = tbase
-					a3 += 1
-					invoke _lower_expr
-					if r0 == 0 then
-						goto .le_err
+					invoke _try_static_vreg
+					if r0 ~= 0 then
+						mem64[stack + frame.va] = r1
+						mem64[stack + frame.tb1] = tbase
+					else
+						a0 = sctx
+						a1 = mem64[stack + frame.tmp1]
+						a2 = tbase
+						a3 = tbase
+						a3 += 1
+						invoke _lower_expr
+						if r0 == 0 then
+							goto .le_err
+						end
+						mem64[stack + frame.va] = tbase
+						t0 = tbase
+						t0 += 1
+						mem64[stack + frame.tb1] = t0
 					end
 					a0 = sctx
 					a1 = mem64[stack + frame.tmp3]
-					a2 = tbase
-					a2 += 1
-					a3 = tbase
-					a3 += 2
-					invoke _lower_expr
-					if r0 == 0 then
-						goto .le_err
+					invoke _try_static_vreg
+					if r0 ~= 0 then
+						mem64[stack + frame.vb] = r1
+						t0 = mem64[stack + frame.tb1]
+						mem64[stack + frame.tb2] = t0
+					else
+						a0 = sctx
+						a1 = mem64[stack + frame.tmp3]
+						a2 = mem64[stack + frame.tb1]
+						a3 = a2
+						a3 += 1
+						invoke _lower_expr
+						if r0 == 0 then
+							goto .le_err
+						end
+						t0 = mem64[stack + frame.tb1]
+						mem64[stack + frame.vb] = t0
+						t0 += 1
+						mem64[stack + frame.tb2] = t0
 					end
 					a0 = sctx
 					a1 = mem64[stack + frame.tmp4]
-					a2 = tbase
-					a2 += 2
-					a3 = tbase
-					a3 += 3
-					invoke _lower_expr
-					if r0 == 0 then
-						goto .le_err
+					invoke _try_static_vreg
+					if r0 ~= 0 then
+						mem64[stack + frame.vc] = r1
+					else
+						a0 = sctx
+						a1 = mem64[stack + frame.tmp4]
+						a2 = mem64[stack + frame.tb2]
+						a3 = a2
+						a3 += 1
+						invoke _lower_expr
+						if r0 == 0 then
+							goto .le_err
+						end
+						t0 = mem64[stack + frame.tb2]
+						mem64[stack + frame.vc] = t0
 					end
 					a0:32 = mem32[np + defs.AstNode.type_id]
 					invoke _is_f32_tid
@@ -2038,9 +2217,8 @@ _lower_expr:
 					a0 += ShLowCtx.sob
 					a1 = t0
 					a2 = dst
-					a3 = tbase
-					a4 = tbase
-					a4 += 1
+					a3 = mem64[stack + frame.va]
+					a4 = mem64[stack + frame.vb]
 					a5 = 0
 					invoke shdr.push_op
 					a0 = sctx
@@ -2048,8 +2226,7 @@ _lower_expr:
 					a1 = mem64[stack + frame.tmp2]
 					a2 = dst
 					a3 = dst
-					a4 = tbase
-					a4 += 2
+					a4 = mem64[stack + frame.vc]
 					a5 = 0
 					invoke shdr.push_op
 					goto .le_ok
@@ -2213,34 +2390,57 @@ _lower_expr:
 				end
 				a0 = sctx
 				a1 = mem64[stack + frame.tmp1]
-				a2 = tbase
-				a3 = tbase
-				a3 += 1
-				invoke _lower_expr
-				if r0 == 0 then
-					goto .le_err
+				invoke _try_static_vreg
+				if r0 ~= 0 then
+					mem64[stack + frame.va] = r1
+					mem64[stack + frame.tb1] = tbase
+				else
+					a0 = sctx
+					a1 = mem64[stack + frame.tmp1]
+					a2 = tbase
+					a3 = tbase
+					a3 += 1
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					mem64[stack + frame.va] = tbase
+					t0 = tbase
+					t0 += 1
+					mem64[stack + frame.tb1] = t0
 				end
 				a0 = sctx
 				a1 = mem64[stack + frame.tmp3]
-				a2 = tbase
-				a2 += 1
-				a3 = tbase
-				a3 += 2
-				invoke _lower_expr
-				if r0 == 0 then
-					goto .le_err
+				invoke _try_static_vreg
+				if r0 ~= 0 then
+					mem64[stack + frame.vb] = r1
+					t0 = mem64[stack + frame.tb1]
+					mem64[stack + frame.tb2] = t0
+				else
+					a0 = sctx
+					a1 = mem64[stack + frame.tmp3]
+					a2 = mem64[stack + frame.tb1]
+					a3 = a2
+					a3 += 1
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					t0 = mem64[stack + frame.tb1]
+					mem64[stack + frame.vb] = t0
+					t0 += 1
+					mem64[stack + frame.tb2] = t0
 				end
 				a0 = sctx
 				a0 += ShLowCtx.sob
 				a1 = mem64[stack + frame.tmp2]
 				a2 = dst
-				a3 = tbase
-				a4 = tbase
-				a4 += 1
+				a3 = mem64[stack + frame.va]
+				a4 = mem64[stack + frame.vb]
 				a5 = 0
 				if a1 == shdr.SH_OP_ATOMIC_ADD_U32 then
 					a1 = shdr.SH_OP_SHL_U32_IMM
-					a2 = tbase
+					a2 = mem64[stack + frame.tb2]
 					a4 = 0
 					a5 = 2
 					invoke shdr.push_op
@@ -2248,9 +2448,8 @@ _lower_expr:
 					a0 += ShLowCtx.sob
 					a1 = shdr.SH_OP_ATOMIC_ADD_U32
 					a2 = dst
-					a3 = tbase
-					a4 = tbase
-					a4 += 1
+					a3 = mem64[stack + frame.tb2]
+					a4 = mem64[stack + frame.vb]
 					a5 = mem64[stack + frame.tmp0]
 				end
 				invoke shdr.push_op
@@ -2279,58 +2478,90 @@ _lower_expr:
 				end
 				a0 = sctx
 				a1 = mem64[stack + frame.tmp1]
-				a2 = tbase
-				a3 = tbase
-				a3 += 1
-				invoke _lower_expr
-				if r0 == 0 then
-					goto .le_err
+				invoke _try_static_vreg
+				if r0 ~= 0 then
+					mem64[stack + frame.va] = r1
+					mem64[stack + frame.tb1] = tbase
+				else
+					a0 = sctx
+					a1 = mem64[stack + frame.tmp1]
+					a2 = tbase
+					a3 = tbase
+					a3 += 1
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					mem64[stack + frame.va] = tbase
+					t0 = tbase
+					t0 += 1
+					mem64[stack + frame.tb1] = t0
 				end
 				a0 = sctx
 				a1 = mem64[stack + frame.tmp3]
-				a2 = tbase
-				a2 += 1
-				a3 = tbase
-				a3 += 2
-				invoke _lower_expr
-				if r0 == 0 then
-					goto .le_err
+				invoke _try_static_vreg
+				if r0 ~= 0 then
+					mem64[stack + frame.vb] = r1
+					t0 = mem64[stack + frame.tb1]
+					mem64[stack + frame.tb2] = t0
+				else
+					a0 = sctx
+					a1 = mem64[stack + frame.tmp3]
+					a2 = mem64[stack + frame.tb1]
+					a3 = a2
+					a3 += 1
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					t0 = mem64[stack + frame.tb1]
+					mem64[stack + frame.vb] = t0
+					t0 += 1
+					mem64[stack + frame.tb2] = t0
 				end
 				a0 = sctx
 				a1 = mem64[stack + frame.tmp4]
-				a2 = tbase
-				a2 += 2
-				a3 = tbase
-				a3 += 3
-				invoke _lower_expr
-				if r0 == 0 then
-					goto .le_err
+				invoke _try_static_vreg
+				if r0 ~= 0 then
+					mem64[stack + frame.vc] = r1
+					t0 = mem64[stack + frame.tb2]
+					mem64[stack + frame.tb3] = t0
+				else
+					a0 = sctx
+					a1 = mem64[stack + frame.tmp4]
+					a2 = mem64[stack + frame.tb2]
+					a3 = a2
+					a3 += 1
+					invoke _lower_expr
+					if r0 == 0 then
+						goto .le_err
+					end
+					t0 = mem64[stack + frame.tb2]
+					mem64[stack + frame.vc] = t0
+					t0 += 1
+					mem64[stack + frame.tb3] = t0
 				end
 				a0 = sctx
 				a0 += ShLowCtx.sob
 				a1 = mem64[stack + frame.tmp2]
 				a2 = dst
-				a3 = tbase
-				a4 = tbase
-				a4 += 1
-				a5 = tbase
-				a5 += 2
+				a3 = mem64[stack + frame.va]
+				a4 = mem64[stack + frame.vb]
+				a5 = mem64[stack + frame.vc]
 				if a1 == shdr.SH_OP_FSUB then
-					// mix(a,b,t) = fma(b-a,t,a); reuse b once consumed.
-					a2 = a4
-					a3 = a4
-					a4 = tbase
+					// mix(a,b,t) = fma(b-a,t,a); write b-a to temp tb3 so static vb is preserved.
+					a2 = mem64[stack + frame.tb3]
+					a3 = mem64[stack + frame.vb]
+					a4 = mem64[stack + frame.va]
 					a5 = 0
 					invoke shdr.push_op
 					a0 = sctx
 					a0 += ShLowCtx.sob
 					a1 = shdr.SH_OP_FMA
 					a2 = dst
-					a3 = tbase
-					a3 += 1
-					a4 = tbase
-					a4 += 2
-					a5 = tbase
+					a3 = mem64[stack + frame.tb3]
+					a4 = mem64[stack + frame.vc]
+					a5 = mem64[stack + frame.va]
 				end
 				invoke shdr.push_op
 				goto .le_ok
@@ -2359,9 +2590,9 @@ align 4
 _lower_cond:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let sctx @ abi.s0, np @ abi.s1, cfop @ abi.s2, tbase @ abi.s3, hs @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cmp_op: u64, cond_nid: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cmp_op: u64, cond_nid: u64, va: u64, vb: u64, tb1: u64), align 16
 			sctx = a0
 			mem64[stack + frame.cond_nid] = a1
 			cfop = a2
@@ -2381,22 +2612,42 @@ _lower_cond:
 					mem64[stack + frame.cmp_op] = r0
 					a0 = sctx
 					a1:32 = mem32[np + defs.AstNode.a]
-					a2 = tbase
-					a3 = tbase
-					a3 += 1
-					invoke _lower_expr
-					if r0 == 0 then
-						goto .lc_err
+					invoke _try_static_vreg
+					if r0 ~= 0 then
+						mem64[stack + frame.va] = r1
+						mem64[stack + frame.tb1] = tbase
+					else
+						a0 = sctx
+						a1:32 = mem32[np + defs.AstNode.a]
+						a2 = tbase
+						a3 = tbase
+						a3 += 1
+						invoke _lower_expr
+						if r0 == 0 then
+							goto .lc_err
+						end
+						mem64[stack + frame.va] = tbase
+						t0 = tbase
+						t0 += 1
+						mem64[stack + frame.tb1] = t0
 					end
 					a0 = sctx
 					a1:32 = mem32[np + defs.AstNode.b]
-					a2 = tbase
-					a2 += 1
-					a3 = tbase
-					a3 += 2
-					invoke _lower_expr
-					if r0 == 0 then
-						goto .lc_err
+					invoke _try_static_vreg
+					if r0 ~= 0 then
+						mem64[stack + frame.vb] = r1
+					else
+						a0 = sctx
+						a1:32 = mem32[np + defs.AstNode.b]
+						a2 = mem64[stack + frame.tb1]
+						a3 = a2
+						a3 += 1
+						invoke _lower_expr
+						if r0 == 0 then
+							goto .lc_err
+						end
+						t0 = mem64[stack + frame.tb1]
+						mem64[stack + frame.vb] = t0
 					end
 					a1:32 = mem32[np + defs.AstNode.a]
 					a0 = hs
@@ -2411,9 +2662,8 @@ _lower_cond:
 					a0 += ShLowCtx.sob
 					a1 = cfop
 					a2 = 0
-					a3 = tbase
-					a4 = tbase
-					a4 += 1
+					a3 = mem64[stack + frame.va]
+					a4 = mem64[stack + frame.vb]
 					invoke shdr.push_op
 					r0 = 1
 					goto .lc_ret
