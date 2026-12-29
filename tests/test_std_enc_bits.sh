@@ -44,7 +44,7 @@ if grep -vE '^[[:space:]]*//' std/enc/bitstream.hydro | grep -qE '\bimport\b'; t
 	echo "FAIL: std/enc/bitstream.hydro has unexpected imports"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/enc/huffman.hydro | grep -E '\bimport\b' | grep -qv 'std/enc/bitstream\.asm'; then
+if grep -vE '^[[:space:]]*//' std/enc/huffman.hydro | grep -E '\bimport\b' | grep -qv 'std/enc/bitstream\.hydro'; then
 	echo "FAIL: std/enc/huffman.hydro has non-bitstream import"
 	exit 1
 fi

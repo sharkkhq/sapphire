@@ -10,15 +10,16 @@ TMP="$(mktemp -d /tmp/opencode/test_std_ds.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Purity Check ==="
-for mod in bytebuf interner spsc seqlock; do
+for mod_f in bytebuf.asm interner.hydro spsc.hydro seqlock.hydro; do
+    mod="${mod_f%.*}"
     cat > "$TMP/import_${mod}.asm" <<EOF
-import "std/ds/${mod}.asm" as dsmod
+import "std/ds/${mod_f}" as dsmod
 EOF
     for target in aapcs64 sysv_x64; do
         "$KY" build --target "$target" "$TMP/import_${mod}.asm" -o "$TMP/imp_${mod}_${target}.bin"
         sz=$(wc -c < "$TMP/imp_${mod}_${target}.bin")
         if [ "$sz" -ne 0 ]; then
-            echo "FAIL: import-only std/ds/${mod}.asm emitted $sz bytes on $target (expected 0)"
+            echo "FAIL: import-only std/ds/${mod_f} emitted $sz bytes on $target (expected 0)"
             exit 1
         fi
     done
@@ -27,8 +28,8 @@ done
 # Layer 1 freestanding purity check: zero svc/syscall/sys_trap in interner, spsc, seqlock,
 # and in bytebuf.asm before `region linux`.
 for mod in interner spsc seqlock; do
-    if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/ds/${mod}.asm"; then
-        echo "FAIL: std/ds/${mod}.asm must have 0 svc/syscall/sys_trap instructions (Layer 1 freestanding)"
+    if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/ds/${mod}.hydro"; then
+        echo "FAIL: std/ds/${mod}.hydro must have 0 svc/syscall/sys_trap instructions (Layer 1 freestanding)"
         exit 1
     fi
 done

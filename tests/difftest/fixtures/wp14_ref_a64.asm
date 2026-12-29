@@ -10,9 +10,13 @@ include once "tests/difftest/fixtures/wp14_core.asm" as core
 include once "tests/difftest/fixtures/wp14_debug_info.asm" as debug_info
 include once "tests/difftest/fixtures/wp14_core_decl.asm" as core_decl
 include once "src/expr.asm" as expr
+import "std/gpu/shader_ir.hydro" as shir
 include once "std/gpu/shader_ir.hydro" as shir
+import "std/gpu/adreno/ir3.hydro" as gpu_ir3
 include once "std/gpu/adreno/ir3.hydro" as gpu_ir3
+import "std/gpu/spirv.hydro" as gpu_spv
 include once "std/gpu/spirv.hydro" as gpu_spv
+import "std/gpu/amd/rdna.hydro" as gpu_rdna
 include once "std/gpu/amd/rdna.hydro" as gpu_rdna
 emit gpu_ir3.text
 emit gpu_spv.text

@@ -248,7 +248,7 @@ python3 - "$J_SRCH" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["query"] == "hash_bytes", d
-assert any(m["path"] == "std/ds/hashmap.hydro" and m["name"] == "hash_bytes" and m["kind"] == "contract" for m in d["matches"]), d
+assert any(m["path"] == "std/ds/hashmap.hydro" and m["name"] == "hash_bytes" and m["kind"] == "function" for m in d["matches"]), d
 PY
 ok
 

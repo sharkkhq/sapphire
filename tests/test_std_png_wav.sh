@@ -27,9 +27,9 @@ if grep -qE '^\s*import\b' std/audio/wav.hydro; then
     echo "FAIL: std/audio/wav.hydro must have zero imports"
     exit 1
 fi
-non_allowed=$(grep -E '^\s*import\b' std/image/png.hydro | grep -v 'image/types\.asm' | grep -v 'compress/deflate\.asm' || true)
+non_allowed=$(grep -E '^\s*import\b' std/image/png.hydro | grep -v 'image/types\.asm' | grep -v 'compress/deflate\.hydro' || true)
 if [ -n "$non_allowed" ]; then
-    echo "FAIL: std/image/png.hydro imports something other than types.asm and deflate.asm: $non_allowed"
+    echo "FAIL: std/image/png.hydro imports something other than types.asm and deflate.hydro: $non_allowed"
     exit 1
 fi
 for f in std/image/png.hydro std/audio/wav.hydro; do

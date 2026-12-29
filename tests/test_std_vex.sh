@@ -41,8 +41,8 @@ done
 
 API_OUT=$(./sapphire inspect api std/vex/vex.hydro)
 for sym in pack_find validate inspect frame_at render_at render; do
-	if ! printf '%s\n' "$API_OUT" | grep -qE "contract ${sym} .*\[hydro: function ${sym}\("; then
-		echo "FAIL: std/vex/vex.hydro public contract '${sym}' missing accurate '// hydro: function ${sym}(...)' annotation"
+	if ! printf '%s\n' "$API_OUT" | grep -qE "export function ${sym}\("; then
+		echo "FAIL: std/vex/vex.hydro public function '${sym}' missing from 'sapphire inspect api' output"
 		printf '%s\n' "$API_OUT"
 		exit 1
 	fi

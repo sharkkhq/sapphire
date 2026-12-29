@@ -3,6 +3,7 @@ pin state @ sysv_x64:r15, aapcs64:x28
 include once "tests/difftest/fixtures/wp10_env.asm" as sapphire
 include once "tests/difftest/fixtures/wp10/sys.asm" as sys
 include once "std/os/vm.asm" as vm
+import "std/alloc/growth.hydro" as growth
 include once "std/alloc/growth.hydro" as growth
 emit vm.text
 emit growth.text

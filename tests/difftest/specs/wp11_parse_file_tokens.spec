@@ -8,7 +8,7 @@ arg is_root u64
 arg is_imp u64
 arg out outbuf
 aux st struct
-pin_state st 2208
+pin_state st 2224
 compare ret0
 compare mem out[0:32]
 case prog_core src="org 0x400000\nK = 16\nstart:\n.lp:\nbyte 1, 2\nf32 1.0\nalign 8\nfill 4, 0\nassert K\nalias a = start\nnop\n" is_root=1 is_imp=0 out=zero(32) st=zero(16),u64(1),zero(568),u64(1),zero(496) expect ret0=0

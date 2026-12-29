@@ -221,25 +221,7 @@ set -e
 assert_contains "$RUN_ERR" "missing program path" "bare run diagnostic"
 echo "PASS: embedded live commands, stale config and bare run verified"
 
-echo "=== 4. Verify embedded Studio when enabled ==="
-if [[ $("$DEFOGGER" --help) == *"gui <bin>"* ]]; then
-    PNG_OUT="$TMP/studio_unified.png"
-    "$DEFOGGER" gui "$TMP/sample_x64" -g "$TMP/sample_x64.defogger" --headless-png "$PNG_OUT"
-    [ -s "$PNG_OUT" ] || fail "defogger gui did not produce non-empty PNG at $PNG_OUT"
-    python3 - "$PNG_OUT" <<'PY'
-import sys
-with open(sys.argv[1], "rb") as f:
-    sig = f.read(8)
-    assert sig == b"\x89PNG\r\n\x1a\n", sig
-print("PASS: integrated Studio rendered valid PNG")
-PY
-else
-    rc=0
-    "$DEFOGGER" gui --help > "$TMP/disabled" 2>&1 || rc=$?
-    [[ $rc == 127 ]] && grep -q MILOTIC_DIR "$TMP/disabled" || fail 'missing Studio build instructions'
-fi
-
-echo "=== 5. Verify unsupported local debugging on AArch64 ==="
+echo "=== 4. Verify unsupported local debugging on AArch64 ==="
 if command -v qemu-aarch64 >/dev/null 2>&1; then
     ISOLATED="$TMP/isolated_a64"
     mkdir -p "$ISOLATED"

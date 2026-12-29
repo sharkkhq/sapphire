@@ -9,7 +9,7 @@ arg is_once u64
 arg is_imp u64
 arg out outbuf
 aux st struct
-pin_state st 2208
+pin_state st 2224
 compare ret0
 compare mem out[0:32]
 case bad_alias path="ok.asm" alias="bits" is_once=1 is_imp=1 out=zero(32) st=zero(16),u64(1),zero(560),u64(1),zero(408) expect ret0=0

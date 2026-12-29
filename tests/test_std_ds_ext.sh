@@ -13,18 +13,18 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Purity ==="
 for mod in bitset freelist heap; do
 	cat > "$TMP/import_${mod}.asm" <<EOF
-import "std/ds/${mod}.asm" as dsmod
+import "std/ds/${mod}.hydro" as dsmod
 EOF
 	for target in sysv_x64 aapcs64 darwin_a64; do
 		"$KY" build --target "$target" "$TMP/import_${mod}.asm" -o "$TMP/imp_${mod}_${target}.bin"
 		sz=$(wc -c < "$TMP/imp_${mod}_${target}.bin")
 		if [ "$sz" -ne 0 ]; then
-			echo "FAIL: import-only std/ds/${mod}.asm emitted $sz bytes on $target (expected 0)"
+			echo "FAIL: import-only std/ds/${mod}.hydro emitted $sz bytes on $target (expected 0)"
 			exit 1
 		fi
 	done
-	if grep -vE '^[[:space:]]*//' "$ROOT/std/ds/${mod}.asm" | grep -qE '\b(svc|syscall|sys_trap|import)\b'; then
-		echo "FAIL: std/ds/${mod}.asm must have 0 imports and 0 svc/syscall/sys_trap (Layer 1 freestanding)"
+	if grep -vE '^[[:space:]]*//' "$ROOT/std/ds/${mod}.hydro" | grep -qE '\b(svc|syscall|sys_trap|import)\b'; then
+		echo "FAIL: std/ds/${mod}.hydro must have 0 imports and 0 svc/syscall/sys_trap (Layer 1 freestanding)"
 		exit 1
 	fi
 done

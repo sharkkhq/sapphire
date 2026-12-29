@@ -40,11 +40,11 @@ for m in "${MODULES[@]}"; do
 		exit 1
 	fi
 done
-if grep -vE '^[[:space:]]*//' std/compress/gzip.hydro | grep -E '\bimport\b' | grep -qvE 'std/(compress/deflate|hash/crc32)\.asm'; then
+if grep -vE '^[[:space:]]*//' std/compress/gzip.hydro | grep -E '\bimport\b' | grep -qvE 'std/(compress/deflate|hash/crc32)\.hydro'; then
 	echo "FAIL: std/compress/gzip.hydro has unexpected imports"
 	exit 1
 fi
-if grep -vE '^[[:space:]]*//' std/compress/bzip2.hydro | grep -E '\bimport\b' | grep -qv 'std/enc/bitstream\.asm'; then
+if grep -vE '^[[:space:]]*//' std/compress/bzip2.hydro | grep -E '\bimport\b' | grep -qv 'std/enc/bitstream\.hydro'; then
 	echo "FAIL: std/compress/bzip2.hydro has unexpected imports"
 	exit 1
 fi

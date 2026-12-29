@@ -30,15 +30,15 @@ if echo "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)|[1-9][0-9]* findings'; then
 	echo "FAIL: strict check reported findings on std/net/client.hydro"
 	exit 1
 fi
-if ! grep -q 'ERR_SSRF = -11' std/net/client.hydro; then
-	echo "FAIL: client.asm missing ERR_SSRF = -11"
+if ! grep -qE 'ERR_SSRF(:[[:space:]]*[a-z0-9_]+)?[[:space:]]*=[[:space:]]*-11' std/net/client.hydro; then
+	echo "FAIL: std/net/client.hydro missing ERR_SSRF = -11"
 	exit 1
 fi
 if ! grep -q 'is_private_ipv4' std/net/client.hydro; then
-	echo "FAIL: client.asm missing is_private_ipv4"
+	echo "FAIL: std/net/client.hydro missing is_private_ipv4"
 	exit 1
 fi
-echo "PASS: client.asm clean on sysv_x64 & aapcs64 (ERR_SSRF=-11, is_private_ipv4, block_private_ips)"
+echo "PASS: std/net/client.hydro clean on sysv_x64 & aapcs64 (ERR_SSRF=-11, is_private_ipv4, block_private_ips)"
 
 echo "=== 2. Generate Adversarial RSA PKCS#1 v1.5 Forgery Vectors (Bleichenbacher) ==="
 python3 - "$TMP" "$TMP/rsa_vectors.inc" <<'PYEOF'

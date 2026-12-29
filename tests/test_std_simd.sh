@@ -123,9 +123,9 @@ echo "PASS: --map feature exposure verified, 36/36 AArch64 & 58/58 x86-64 contra
 
 echo "=== 3. Advisor Mutation Tests (Vector Clobbers & Feature Mismatch) ==="
 # Mutate AArch64 mem.copy contract: remove v3 from v0..v3 -> must report VIOLATED
-sed 's/clobbers  x1\.\.x5, v0\.\.v3, flags/clobbers  x1..x5, v0..v2, flags/' std/mem_simd.hydro > "$TMP/mem_mut_a64.asm"
+sed 's/clobbers  x1\.\.x5, v0\.\.v3, flags/clobbers  x1..x5, v0..v2, flags/' std/mem_simd.hydro > "$TMP/mem_mut_a64.hydro"
 cat > "$TMP/mut_a64.asm" <<EOF
-import "$TMP/mem_mut_a64.asm" as smem
+import "$TMP/mem_mut_a64.hydro" as smem
 org 0x400000
 emit smem.text
 EOF
@@ -135,9 +135,9 @@ if ! printf '%s\n' "$mut_out_a64" | grep -q '^\[VIOLATED\] smem\.copy'; then
 fi
 
 # Mutate x86-64 mem.copy_avx2 contract: remove ymm3 from ymm0..ymm3 -> must report VIOLATED
-sed 's/clobbers  rcx, rdx, rsi, rdi, ymm0\.\.ymm3, flags/clobbers  rcx, rdx, rsi, rdi, ymm0..ymm2, flags/' std/mem_simd.hydro > "$TMP/mem_mut_x64.asm"
+sed 's/clobbers  rcx, rdx, rsi, rdi, ymm0\.\.ymm3, flags/clobbers  rcx, rdx, rsi, rdi, ymm0..ymm2, flags/' std/mem_simd.hydro > "$TMP/mem_mut_x64.hydro"
 cat > "$TMP/mut_x64.asm" <<EOF
-import "$TMP/mem_mut_x64.asm" as smem
+import "$TMP/mem_mut_x64.hydro" as smem
 bits 64
 org 0x400000
 emit smem.text_avx2

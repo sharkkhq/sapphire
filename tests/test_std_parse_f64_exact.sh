@@ -16,38 +16,38 @@ ALL_ABIS="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
 echo "=== 1. 0-Byte Import Check (std/scan.hydro & std/parse.hydro, all 6 ABIs) ==="
 for mod in scan parse; do
 	cat > "$TMP/imp_${mod}.asm" <<EOF
-import "std/${mod}.asm" as m
+import "std/${mod}.hydro" as m
 EOF
 	for tgt in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 		"$SAPPHIRE" build --target "$tgt" "$TMP/imp_${mod}.asm" -o "$TMP/imp_${mod}_${tgt}.bin" >/dev/null
 		sz=$(wc -c < "$TMP/imp_${mod}_${tgt}.bin")
 		if [ "$sz" -ne 0 ]; then
-			echo "FAIL: importing std/${mod}.asm emitted ${sz} bytes on ${tgt} (expected 0)"
+			echo "FAIL: importing std/${mod}.hydro emitted ${sz} bytes on ${tgt} (expected 0)"
 			exit 1
 		fi
 	done
-	echo "PASS: std/${mod}.asm emits 0 bytes on all 6 ABIs"
+	echo "PASS: std/${mod}.hydro emits 0 bytes on all 6 ABIs"
 done
 
 echo "=== 2. Standalone 6-ABI Checks (--check-unemitted --std-pin --pin-safe --lint --fmt) ==="
 for mod in scan parse; do
-	out=$("$SAPPHIRE" check --target "$ALL_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt "std/${mod}.asm" 2>&1) || {
+	out=$("$SAPPHIRE" check --target "$ALL_ABIS" --check-unemitted --std-pin --pin-safe --lint --fmt "std/${mod}.hydro" 2>&1) || {
 		printf '%s\n' "$out"
-		echo "FAIL: sapphire check failed for std/${mod}.asm"
+		echo "FAIL: sapphire check failed for std/${mod}.hydro"
 		exit 1
 	}
 	if printf '%s\n' "$out" | grep -qE 'VIOLATED|UNPROVEN|\[[a-z-]+\]'; then
 		printf '%s\n' "$out"
-		echo "FAIL: findings in std/${mod}.asm"
+		echo "FAIL: findings in std/${mod}.hydro"
 		exit 1
 	fi
 	n_ok=$(printf '%s\n' "$out" | grep -cE '^# check summary: [0-9]+ proven, 0 violated, 0 unproven, 0 findings$')
 	if [ "$n_ok" -ne 6 ]; then
 		printf '%s\n' "$out"
-		echo "FAIL: expected 6 clean target summaries for std/${mod}.asm, got ${n_ok}"
+		echo "FAIL: expected 6 clean target summaries for std/${mod}.hydro, got ${n_ok}"
 		exit 1
 	fi
-	echo "PASS: std/${mod}.asm clean on all 6 ABIs (0 findings)"
+	echo "PASS: std/${mod}.hydro clean on all 6 ABIs (0 findings)"
 done
 
 echo "=== 3. Generating Test Vectors & Building Dual-Arch Runner ==="

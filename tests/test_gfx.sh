@@ -275,12 +275,12 @@ emit mat.text
 emit m3d.text
 emit gltf.text
 EOF
-    "$SELFHOST" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
-    "$SAPPHIRE"   advise --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
+    "$SELFHOST" advise --no-lint --no-fmt --target aapcs64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
+    "$SAPPHIRE"   advise --target aapcs64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
     cmp "$TMP/mg_adv.txt" "$TMP/mg_adv_c17.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/mg_adv.txt")" -ge 86
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/mg_adv.txt"
-    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aarch64 "$TMP/mat_gltf_adv.asm")"
+    test -z "$("$SELFHOST" advise --no-lint --no-fmt --target aapcs64 "$TMP/mat_gltf_adv.asm")"
     # Dual-arch x86 zero-byte import check for Layer 0 constants/structs
     cat > "$TMP/mg_z.asm" << 'EOF'
 import "std/parse.hydro" as prs
@@ -288,7 +288,7 @@ import "std/json.hydro" as json
 import "std/scene/material.hydro" as mat
 import "std/scene/gltf.hydro" as gltf
 EOF
-    "$SELFHOST" build --target x86 "$TMP/mg_z.asm" -o "$TMP/mg_z_x86.bin"
+    "$SELFHOST" build --target sysv_x64 "$TMP/mg_z.asm" -o "$TMP/mg_z_x86.bin"
     test "$(wc -c < "$TMP/mg_z_x86.bin")" -eq 0
     # Verify freestanding Layer 1 boundary (zero OS/syscall references)
     if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/parse.hydro std/json.hydro std/scene/material.hydro std/scene/gltf.hydro; then
@@ -335,8 +335,8 @@ emit m3d.text
 emit gltf.text
 end
 EOF
-    "$SELFHOST" build --target aarch64 --emit obj "$TMP/mg_wrap.asm" -o "$TMP/mg.o"
-    "$SAPPHIRE"   build --target aarch64 --emit obj "$TMP/mg_wrap.asm" -o "$TMP/mg_c17.o"
+    "$SELFHOST" build --target aapcs64 --emit obj "$TMP/mg_wrap.asm" -o "$TMP/mg.o"
+    "$SAPPHIRE"   build --target aapcs64 --emit obj "$TMP/mg_wrap.asm" -o "$TMP/mg_c17.o"
     cmp "$TMP/mg.o" "$TMP/mg_c17.o"
     cat > "$TMP/mg_test.c" << 'EOF'
 #include <assert.h>

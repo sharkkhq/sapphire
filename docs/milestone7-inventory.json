@@ -104,7 +104,7 @@
       "imported_in": [],
       "justification": "Stateful `sapphire check` / `advise` top-level analysis coordinator.",
       "kind": "asm",
-      "lines": 7022,
+      "lines": 7044,
       "path": "src/advise.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -146,7 +146,7 @@
       "imported_in": [],
       "justification": "Stateful contract checker entry and routine-table walker.",
       "kind": "asm",
-      "lines": 4964,
+      "lines": 4974,
       "path": "src/advise_contracts.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -265,7 +265,7 @@
       "imported_in": [],
       "justification": "Stateful CLI flag parser mutating `ST_*` compiler configuration fields.",
       "kind": "asm",
-      "lines": 4081,
+      "lines": 4113,
       "path": "src/cli.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -328,7 +328,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR expression lowering over `ST_*` compiler state.",
       "kind": "asm",
-      "lines": 5854,
+      "lines": 5952,
       "path": "src/compiler/ir/direct_expr.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -349,7 +349,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR function and module lowering driver.",
       "kind": "asm",
-      "lines": 3790,
+      "lines": 4560,
       "path": "src/compiler/ir/direct_lower.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -367,7 +367,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro GPU shader lowering to ShaderIR.",
       "kind": "asm",
-      "lines": 3750,
+      "lines": 3752,
       "path": "src/compiler/ir/direct_shader.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -386,7 +386,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR statement and control-flow lowering.",
       "kind": "asm",
-      "lines": 5404,
+      "lines": 5858,
       "path": "src/compiler/ir/direct_stmt.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -463,7 +463,7 @@
       "imported_in": [],
       "justification": "Stateful linear-scan register allocator mutating SemIR virtual registers.",
       "kind": "asm",
-      "lines": 1416,
+      "lines": 1509,
       "path": "src/compiler/ir/regalloc.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -509,7 +509,7 @@
       "imported_in": [],
       "justification": "Stateful SemIR structural/type verification pass over `ST_*` arenas.",
       "kind": "asm",
-      "lines": 99,
+      "lines": 107,
       "path": "src/compiler/ir/verify.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -681,7 +681,7 @@
       "imported_in": [],
       "justification": "Stateful multi-worker parallel compilation/lowering coordinator.",
       "kind": "asm",
-      "lines": 645,
+      "lines": 689,
       "path": "src/compiler/machine/parallel.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -807,7 +807,7 @@
       "imported_in": [],
       "justification": "Stateful portable statement lowering (`:=`, `invoke`, `sys_trap`, memory ops).",
       "kind": "asm",
-      "lines": 3834,
+      "lines": 3819,
       "path": "src/compiler/syntax/ext_stmt.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -882,7 +882,7 @@
       "imported_in": [],
       "justification": "Stateful contract diagnostic formatter and JSON/text reporter.",
       "kind": "asm",
-      "lines": 2113,
+      "lines": 2117,
       "path": "src/compiler/verify/contracts_report.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -916,7 +916,7 @@
       "imported_in": [],
       "justification": "Stateful x86-64 instruction abstract-transfer stepper for contracts.",
       "kind": "asm",
-      "lines": 2703,
+      "lines": 2713,
       "path": "src/compiler/verify/contracts_step_x86.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1046,7 +1046,7 @@
       "imported_in": [],
       "justification": "Platform-neutral compiler include-unit composition and region emission order.",
       "kind": "asm",
-      "lines": 179,
+      "lines": 183,
       "path": "src/compiler_core.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1064,7 +1064,7 @@
       "imported_in": [],
       "justification": "Stateful multi-pass assembler driver and directive dispatcher.",
       "kind": "asm",
-      "lines": 9698,
+      "lines": 9808,
       "path": "src/core.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1081,7 +1081,7 @@
       "imported_in": [],
       "justification": "Stateful ABI register resolution and calling-convention lowering.",
       "kind": "asm",
-      "lines": 4449,
+      "lines": 4453,
       "path": "src/core_abi.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1099,7 +1099,7 @@
       "imported_in": [],
       "justification": "Stateful `struct`/`enum`/`alias`/`region`/`import` declaration pass.",
       "kind": "asm",
-      "lines": 5526,
+      "lines": 5506,
       "path": "src/core_decl.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1118,7 +1118,7 @@
       "imported_in": [],
       "justification": "Stateful code/data emission loop and relocation recording into `ST_OUT_BUF`.",
       "kind": "asm",
-      "lines": 5515,
+      "lines": 5724,
       "path": "src/core_emit.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1134,7 +1134,7 @@
       "imported_in": [],
       "justification": "Stateful dead-region/symbol reachability pruning pass.",
       "kind": "asm",
-      "lines": 3563,
+      "lines": 3626,
       "path": "src/core_gc.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1198,7 +1198,7 @@
       "imported_in": [],
       "justification": "Top-level verb dispatch, ABI profile selection, and pinned-state initialization.",
       "kind": "asm",
-      "lines": 1564,
+      "lines": 1617,
       "path": "src/driver.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1215,7 +1215,7 @@
       "imported_in": [],
       "justification": "ELF64 relocatable object and section/relocation emitter over `ST_OUT_BUF`.",
       "kind": "asm",
-      "lines": 1820,
+      "lines": 1852,
       "path": "src/elf64_obj.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1342,7 +1342,7 @@
       "imported_in": [],
       "justification": "Stateful `sapphire fix` proof-gated transactional source repair driver.",
       "kind": "asm",
-      "lines": 3885,
+      "lines": 3886,
       "path": "src/fix.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1361,7 +1361,7 @@
       "imported_in": [],
       "justification": "Exact 6-ABI stack frame prologue/epilogue and callee-saved register emission.",
       "kind": "asm",
-      "lines": 5131,
+      "lines": 5137,
       "path": "src/frames.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1378,12 +1378,13 @@
       "emitted_in": [],
       "exact_ops": [
         "pinned_state",
-        "if_arch"
+        "if_arch",
+        "if_abi"
       ],
       "imported_in": [],
       "justification": "Stateful whole-program build cache reader/writer over host filesystem.",
       "kind": "asm",
-      "lines": 1541,
+      "lines": 1681,
       "path": "src/host/cache.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1428,7 +1429,7 @@
       "imported_in": [],
       "justification": "Stateful incremental fragment cache storage and lookup.",
       "kind": "asm",
-      "lines": 2738,
+      "lines": 2743,
       "path": "src/host/frag_cache.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1464,7 +1465,7 @@
       "imported_in": [],
       "justification": "Pinned-`state` runtime shims bridging embedded Hydro frontend calls to `ST_*` arena/IO.",
       "kind": "asm",
-      "lines": 674,
+      "lines": 790,
       "path": "src/host/hydro_rt.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1481,7 +1482,7 @@
       "imported_in": [],
       "justification": "Stateful `std/manifest.toml` and `std/api.kidx` Merkle index reader.",
       "kind": "asm",
-      "lines": 2869,
+      "lines": 2871,
       "path": "src/host/manifest.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1571,7 +1572,7 @@
       "imported_in": [],
       "justification": "Stateful assembly lexer operating on `ST_*` source buffers and token arena.",
       "kind": "asm",
-      "lines": 3102,
+      "lines": 3013,
       "path": "src/lexer.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1587,7 +1588,7 @@
       "imported_in": [],
       "justification": "Stateful section/region layout and fixup resolution planner.",
       "kind": "asm",
-      "lines": 2638,
+      "lines": 2706,
       "path": "src/linkplan.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1604,7 +1605,7 @@
       "imported_in": [],
       "justification": "Mach-O 64-bit relocatable object and load-command emitter over `ST_OUT_BUF`.",
       "kind": "asm",
-      "lines": 1857,
+      "lines": 1897,
       "path": "src/macho64_obj.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1817,7 +1818,7 @@
       "imported_in": [],
       "justification": "Portable GPU shader parser and multi-backend ISA lowering dispatcher.",
       "kind": "asm",
-      "lines": 7432,
+      "lines": 7454,
       "path": "src/shader.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1857,7 +1858,7 @@
       "imported_in": [],
       "justification": "0-byte `State` struct layout, ABI profile constants, and compiler table offsets.",
       "kind": "asm",
-      "lines": 1909,
+      "lines": 1930,
       "path": "src/state.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1884,6 +1885,7 @@
         "std/abi/exe.asm",
         "std/abi/linux.asm",
         "std/alloc/growth.hydro",
+        "std/arch/cpu.asm",
         "std/compress/lz4.hydro",
         "std/crypto/blake3.hydro",
         "std/crypto/ed25519.hydro",
@@ -1920,7 +1922,7 @@
       "imported_in": [],
       "justification": "0-byte shared namespace bindings and canonical `.hydro` / `std/` module imports.",
       "kind": "asm",
-      "lines": 973,
+      "lines": 980,
       "path": "src/state_aliases.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1979,7 +1981,7 @@
       "imported_in": [],
       "justification": "Shared host IO/formatting glue and pinned-`state` output buffer primitives.",
       "kind": "asm",
-      "lines": 511,
+      "lines": 547,
       "path": "src/sys_common.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2025,12 +2027,13 @@
       "emitted_in": [],
       "exact_ops": [
         "pinned_state",
-        "if_arch"
+        "if_arch",
+        "if_abi"
       ],
       "imported_in": [],
       "justification": "Stateful SMT verification orchestrator bridging contracts to embedded Unown.",
       "kind": "asm",
-      "lines": 8220,
+      "lines": 8265,
       "path": "src/verify.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2065,7 +2068,7 @@
       "imported_in": [],
       "justification": "Stateful translation-validation / equivalence SMT obligation builder.",
       "kind": "asm",
-      "lines": 6403,
+      "lines": 6412,
       "path": "src/verify_equiv.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2173,7 +2176,7 @@
   "forbidden_cross_domain_edges": [],
   "summary": {
     "asm_remaining_count": 93,
-    "asm_remaining_lines": 463584,
+    "asm_remaining_lines": 466000,
     "category_counts": {
       "composition_root_boot": 3,
       "embedded_solver_snapshot": 1,
@@ -2187,24 +2190,24 @@
     "category_lines": {
       "composition_root_boot": 323,
       "embedded_solver_snapshot": 147251,
-      "host_os_caps": 9777,
+      "host_os_caps": 9929,
       "hydro_canonical": 4947,
-      "isa_exact_codec": 70094,
-      "object_exe_emit": 27922,
-      "shared_layout_abi": 4625,
-      "stateful_compiler_pass": 203592
+      "isa_exact_codec": 70122,
+      "object_exe_emit": 27994,
+      "shared_layout_abi": 4710,
+      "stateful_compiler_pass": 205671
     },
     "cycle_count": 0,
     "forbidden_cross_domain_edge_count": 0,
     "generated_asm_companions": [],
-    "graph_edges_total": 1497,
+    "graph_edges_total": 1526,
     "graph_nodes_by_domain": {
       "src": 106,
-      "std": 651,
-      "tools_hydro": 32,
+      "std": 657,
+      "tools_hydro": 34,
       "unown": 10
     },
-    "graph_nodes_total": 799,
+    "graph_nodes_total": 807,
     "hydro_canonical_count": 13,
     "hydro_canonical_lines": 4947,
     "stale_manifest_entries": [],

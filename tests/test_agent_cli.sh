@@ -259,17 +259,17 @@ assert all("sha" in p.lower() for p in paths), paths
 PY
 ok
 
-# Module inspection with std/ auto-resolution from /tmp + // hydro: pairing
+# Module inspection with std/ auto-resolution from /tmp + native Hydro API items
 J_SHA="$(cd /tmp && "$KY" api std/crypto/sha256.hydro --json)"
 python3 - "$J_SHA" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["file"] == "std/crypto/sha256.hydro" and d["version"] == "1, 0, 0", d
 by_name = {(it["kind"], it["name"]): it for it in d["items"]}
+assert ("const", "DIGEST_SIZE") in by_name, by_name.keys()
 assert ("struct", "Sha256Ctx") in by_name, by_name.keys()
-assert ("contract", "update") in by_name, by_name.keys()
-assert "function update(" in by_name[("contract", "update")].get("hydro", ""), by_name[("contract", "update")]
-assert any(it["kind"] == "region" and "text_shani" in it["name"] for it in d["items"]), d["items"]
+assert ("function", "update") in by_name, by_name.keys()
+assert "function update(" in by_name[("function", "update")].get("hydro", ""), by_name[("function", "update")]
 PY
 ok
 

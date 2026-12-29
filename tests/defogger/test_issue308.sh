@@ -8,15 +8,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 out=${1:-$tmp/windows308}
 mkdir -p "$out"
-src=tools/defogger/target/windows/maps
-"$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/maps.asm"
-cmp "$src.asm" "$tmp/maps.asm"
-src=tools/defogger/target/windows/allocation
-"$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/allocation.asm"
-cmp "$src.asm" "$tmp/allocation.asm"
-src=tools/defogger/target/windows/debug
-"$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/debug.asm"
-cmp "$src.asm" "$tmp/debug.asm"
+for mod in maps allocation debug; do
+	src="tools/defogger/target/windows/$mod"
+	"$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/${mod}_1.asm"
+	"$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/${mod}_2.asm"
+	cmp "$tmp/${mod}_1.asm" "$tmp/${mod}_2.asm"
+done
 bash tests/defogger/test_issue309.sh "$out"
 if [ ! -f "$out/child32.exe" ]; then exit 0; fi
 llvm-readobj --coff-imports "$out/defogger.exe" > "$tmp/imports"

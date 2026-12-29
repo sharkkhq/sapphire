@@ -91,7 +91,7 @@
   },
   {
     "id": "wp11",
-    "label": "WP11 core (61/61)",
+    "label": "WP11 core (63/63)",
     "env_overlay": "tests/difftest/fixtures/wp11_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -117,7 +117,8 @@
       "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_enc.asm\" as a64_enc",
       "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_x86_enc.asm\" as x86_enc",
       "include once \"tests/difftest/fixtures/wp11/hydro_paths.asm\" as hydro_paths",
-      "include once \"tests/difftest/fixtures/wp11/direct_lower.asm\" as direct_lower"
+      "include once \"tests/difftest/fixtures/wp11/direct_lower.asm\" as direct_lower",
+      "include once \"tests/difftest/fixtures/wp11/interop.asm\" as interop"
     ],
     "modules": [
       {
@@ -126,7 +127,7 @@
       }
     ],
     "expected": {
-      "core.": 61
+      "core.": 63
     },
     "seed_mode": "counts"
   },

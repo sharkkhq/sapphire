@@ -20,7 +20,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Purity (all 3 modules x 6 ABIs) ==="
 for mod in $MODULES; do
-	alias="m_$(basename "$mod" .asm)"
+	alias="m_$(basename "$mod" .hydro)"
 	cat > "$TMP/import_only.asm" <<EOF
 import "$mod" as $alias
 EOF

@@ -133,7 +133,7 @@ r = recv(p)
 assert r == {"jsonrpc": "2.0", "id": -7, "result": {}}, r
 print("  PASS: MCP handshake, CRLF/blank tolerance, silent notifications & ID round-trip")
 
-# 3. tools/list compact 7-tool catalog
+# 3. tools/list compact 9-tool catalog
 send_json(p, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 r = recv(p)
 tools = r["result"]["tools"]
@@ -142,10 +142,12 @@ expected = [
     "sapphire_api",
     "sapphire_query",
     "sapphire_check",
+    "sapphire_prove",
     "sapphire_fix",
     "sapphire_project_open",
     "sapphire_project_apply",
     "sapphire_scaffold",
+    "sapphire_plan",
 ]
 assert names == expected, names
 for t in tools:
@@ -293,7 +295,7 @@ for bad_line, exp_code in [
 # Null params + empty array params
 send_json(p, {"jsonrpc": "2.0", "id": 68, "method": "tools/list", "params": None})
 r = recv(p)
-assert r["id"] == 68 and len(r["result"]["tools"]) == 7, r
+assert r["id"] == 68 and len(r["result"]["tools"]) == 9, r
 send_json(p, {"jsonrpc": "2.0", "id": 69, "method": "tools/call", "params": {"name": "sapphire_api", "arguments": {"files": []}}})
 r = recv(p)
 assert r["id"] == 69 and r["error"]["code"] == -32602, r
