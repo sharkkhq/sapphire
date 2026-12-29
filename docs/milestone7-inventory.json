@@ -349,7 +349,7 @@
       "imported_in": [],
       "justification": "Stateful direct Hydro-to-SemIR function and module lowering driver.",
       "kind": "asm",
-      "lines": 4758,
+      "lines": 4783,
       "path": "src/compiler/ir/direct_lower.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -1783,7 +1783,7 @@
       ],
       "justification": "Canonical Hydro compiler module (direct-lowered, zero generated `.asm` companion).",
       "kind": "hydro",
-      "lines": 281,
+      "lines": 304,
       "missing_regions": [],
       "path": "src/scan_common.hydro",
       "root_aliases": [
@@ -2101,7 +2101,7 @@
       "imported_in": [],
       "justification": "Stateful x86-64/AArch64 instruction semantics lowering to Unown SMT.",
       "kind": "asm",
-      "lines": 7269,
+      "lines": 7295,
       "path": "src/verify_isa.asm",
       "root_aliases": [],
       "wired_ok": true
@@ -2176,7 +2176,7 @@
   "forbidden_cross_domain_edges": [],
   "summary": {
     "asm_remaining_count": 93,
-    "asm_remaining_lines": 468949,
+    "asm_remaining_lines": 469000,
     "category_counts": {
       "composition_root_boot": 3,
       "embedded_solver_snapshot": 1,
@@ -2191,11 +2191,11 @@
       "composition_root_boot": 323,
       "embedded_solver_snapshot": 147251,
       "host_os_caps": 9929,
-      "hydro_canonical": 5023,
+      "hydro_canonical": 5046,
       "isa_exact_codec": 70122,
       "object_exe_emit": 28146,
       "shared_layout_abi": 4710,
-      "stateful_compiler_pass": 208468
+      "stateful_compiler_pass": 208519
     },
     "cycle_count": 0,
     "forbidden_cross_domain_edge_count": 0,
@@ -2209,7 +2209,7 @@
     },
     "graph_nodes_total": 807,
     "hydro_canonical_count": 13,
-    "hydro_canonical_lines": 5023,
+    "hydro_canonical_lines": 5046,
     "stale_manifest_entries": [],
     "total_src_files": 106,
     "unclassified_asm": [],
