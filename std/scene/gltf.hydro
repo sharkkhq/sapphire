@@ -540,50 +540,6 @@ contract read_component_f32
 	clobbers abi.volatile, flags
 	stack_net 0
 end
-if_abi win64_x64
-	contract extract_primitive
-		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs abi.ret0
-		clobbers abi.volatile, flags
-		stack_net 0
-	end
-elseif_arch aarch64
-	contract extract_primitive
-		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.arg6
-		outputs abi.ret0
-		clobbers abi.volatile, flags
-		stack_net 0
-	end
-else
-	contract extract_primitive
-		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-		outputs abi.ret0
-		clobbers abi.volatile, flags
-		stack_net 0
-	end
-end
-if_abi win64_x64
-	contract bake_adreno_vertices
-		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs abi.ret0
-		clobbers abi.volatile, flags
-		stack_net 0
-	end
-elseif_arch aarch64
-	contract bake_adreno_vertices
-		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.arg6
-		outputs abi.ret0
-		clobbers abi.volatile, flags
-		stack_net 0
-	end
-else
-	contract bake_adreno_vertices
-		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-		outputs abi.ret0
-		clobbers abi.volatile, flags
-		stack_net 0
-	end
-end
 ]=]
 
 region text, align=16
@@ -599,62 +555,6 @@ read_component_f32:
 				movd xmm0, @result:32
 			end
 		end
-		ret
-	end
-
-extract_primitive:
-	if_arch aarch64
-		frame save x30, locals(pair: u64[2]), align 16
-			stp x5, x6, [sp, frame.pair]
-			add x5, sp, frame.pair
-			bl _extract
-		end
-		ret
-	elseif_abi win64_x64
-		lea rax, [rsp + 48]
-		sub rsp, 56
-		mov r10, [rax - 8]
-		mov [rsp + 32], r10
-		mov [rsp + 40], rax
-		call _extract
-		add rsp, 56
-		ret
-	else
-		mov rax, [rsp + 8]
-		sub rsp, 24
-		mov [rsp], r9
-		mov [rsp + 8], rax
-		mov r9, rsp
-		call _extract
-		add rsp, 24
-		ret
-	end
-
-bake_adreno_vertices:
-	if_arch aarch64
-		frame save x30, locals(pair: u64[2]), align 16
-			stp x5, x6, [sp, frame.pair]
-			add x5, sp, frame.pair
-			bl _bake
-		end
-		ret
-	elseif_abi win64_x64
-		lea rax, [rsp + 48]
-		sub rsp, 56
-		mov r10, [rax - 8]
-		mov [rsp + 32], r10
-		mov [rsp + 40], rax
-		call _bake
-		add rsp, 56
-		ret
-	else
-		mov rax, [rsp + 8]
-		sub rsp, 24
-		mov [rsp], r9
-		mov [rsp + 8], rax
-		mov r9, rsp
-		call _bake
-		add rsp, 24
 		ret
 	end
 	]=]
@@ -952,7 +852,7 @@ bake_adreno_vertices:
 		return value * 0.0000152590218967
 	end
 
-	function _extract(asset: *const GltfAsset, index: usize, vertices: *GltfVertex, max_vertices: usize, indices: *u32, max_indices: usize, counts: *u32): bool
+	export function extract_primitive(asset: *const GltfAsset, index: usize, vertices: *GltfVertex, max_vertices: usize, indices: *u32, max_indices: usize, counts: *u32): bool
 		if asset == nil or vertices == nil or indices == nil or counts == nil or index >= asset.num_prims as usize or not validate(asset) then return false end
 		local prims = &asset.prims[0] as *const GltfPrimitive
 		local p = &prims[index]
@@ -1005,7 +905,7 @@ bake_adreno_vertices:
 		return true
 	end
 
-	function _bake(vertices: *const GltfVertex, count: usize, material: *const mat.MaterialPbr, model: *const m3d.Mat4, camera: *const f32, light: *const f32, out: *AdrenoVertex): bool
+	export function bake_adreno_vertices(vertices: *const GltfVertex, count: usize, material: *const mat.MaterialPbr, model: *const m3d.Mat4, camera: *const f32, light: *const f32, out: *AdrenoVertex): bool
 		if vertices == nil or camera == nil or light == nil or out == nil then return false end
 		local fallback: mat.MaterialPbr
 		if material == nil then mat.init_gltf_default(&fallback); material = &fallback end
