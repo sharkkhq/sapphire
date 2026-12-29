@@ -61,8 +61,7 @@ Resolution rules:
 presence of a command-line `-DNAME` definition. A value of zero still counts
 as present; an omitted name produces false. The predicate only checks CLI
 definitions and does not resolve labels, module constants or environment
-variables. Defogger uses `-DDEFOGGER_STUDIO` to include the optional frontend
-without changing its executable root.
+variables.
 
 ## 3. Canonical Zero-Byte Symbol Aliases (`alias`)
 

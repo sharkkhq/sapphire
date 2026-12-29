@@ -34,6 +34,15 @@ class ReleasePackaging(unittest.TestCase):
             entry.size = len(data)
             archive.addfile(entry, io.BytesIO(data))
 
+    def test_release_paths_remain_independent_of_milotic(self):
+        # Studio was removed to break the compiler/consumer dependency cycle.
+        for path in ('tools/build_release.sh', 'tools/verify_release.py', 'tools/publish_release.py',
+                     'Makefile', 'tools/defogger/build.mk', 'tools/defogger/host.asm',
+                     '.github/workflows/ci.yml', '.github/workflows/release.yml'):
+            with self.subTest(path=path):
+                self.assertNotRegex((ROOT / path).read_text(),
+                                    r'(?i)milotic|--studio\b|DEFOGGER_STUDIO|\bSTUDIO\s*[=:]')
+
     def test_versions_and_tag_reconciliation(self):
         version = release.version_info(ROOT)
         self.assertEqual(version['sapphire'], '2.0.0')

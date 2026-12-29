@@ -4,7 +4,7 @@
 
 ## Architecture & Imports
 - Always `import "defogger/..." as <alias>` (package registered in `sapphire.toml`); never use `../` or `tools/defogger/...`.
-- `tools/defogger/main.asm` is the sole executable root on all six 64-bit hosts. `host.asm` selects the shared workbench, Unix hardware commands, Linux x64 live engine, native Windows adapters and optional Milotic Studio at assembly time. Keep new features in modules and wire them through `HostCommands`.
+- `tools/defogger/main.asm` is the sole executable root on all six 64-bit hosts. `host.asm` selects the shared workbench, Unix hardware commands, Linux x64 live engine, and native Windows adapters at assembly time. Keep new features in modules and wire them through `HostCommands`.
 - CLI handlers live in acyclic `tools/defogger/commands/{state,common,native,bp,mem,core,replay,gpu}.asm`; pure-assembly MCP JSON-RPC 2.0 server lives in `tools/defogger/mcp/server.asm` (uses `std/json.hydro`, `F_DUPFD_CLOEXEC` + `memfd_create` stdout isolation, unbounded `mremap` buffers, blocks `tui` and live GPU `gbreak`/`gpu attach|capture|suspend|resume|mode` unless `--allow-live-gpu` is passed).
 - Reuse `std/` (TTF, XKB, TUI, Unicode, blit, fmt, JSON, LZ4, CRC32C, SHA-256, Linux OS); never vendor duplicate copies.
 
@@ -13,7 +13,7 @@
 - Schema edits in `tools/defogger/desc/schema.asm` require matching updates in `tools/gpu-specgen/khd.go`, regenerating `tools/defogger/descriptions/*_regs_gen.asm`, and passing `go -C tools/gpu-specgen test ./...`.
 
 ## Build & Verification
-- `make defogger` builds the native host. `make defogger DEFOGGER_ABI=win64_x64` cross-builds `build/defogger/win64_x64/defogger.exe`. Set `MILOTIC_DIR=/path/to/milotic` to include Studio on Unix or `MILOTIC_DIR=` for console only.
+- `make defogger` builds the native host. `make defogger DEFOGGER_ABI=win64_x64` cross-builds `build/defogger/win64_x64/defogger.exe`.
 - Access portable hardware commands with `./defogger hardware --help`.
 - Full contract/lint gate across all Defogger entrypoints (must pass with 0 findings):
   `SAPPHIRE=./sapphire bash tests/defogger/test_advise_gate.sh`

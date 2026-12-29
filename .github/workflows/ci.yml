@@ -120,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="ci-${GITHUB_SHA::8}"
-          bash tools/build_release.sh --version "$tag" --skip-bootstrap --studio
+          bash tools/build_release.sh --version "$tag" --skip-bootstrap
           (cd dist && sha256sum --check SHA256SUMS)
           python3 tools/publish_release.py --dry-run --tag "$tag" \
             dist/sapphire-"$tag"-*.tar.gz \

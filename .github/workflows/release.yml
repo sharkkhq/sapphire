@@ -65,7 +65,7 @@ jobs:
           ./sapphire check --target sysv_x64 --failures-only --contracts src/sapphire.asm
           ./sapphire check --target aapcs64 --failures-only --contracts src/sapphire.asm
           ./sapphire check --target darwin_a64 --failures-only --contracts src/sapphire.asm
-          bash tools/build_release.sh --version "$TAG" --out dist --skip-bootstrap --studio
+          bash tools/build_release.sh --version "$TAG" --out dist --skip-bootstrap
           (cd dist && sha256sum --check SHA256SUMS)
 
       - name: Publish release & upload all ABI artifacts (GitHub or Gitea)

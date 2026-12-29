@@ -17,9 +17,7 @@ The plan is in [`docs/defogger/ROADMAP.md`](../../docs/defogger/ROADMAP.md) and 
 `tools/defogger/build.mk` is included by the root `Makefile`:
 
 ```sh
-make defogger                              # Native host, Studio if Milotic is available
-make defogger MILOTIC_DIR=/path/to/milotic # Link the GUI into the same executable
-make defogger MILOTIC_DIR=                 # Offline console-only build
+make defogger                              # Native host
 make defogger DEFOGGER_ABI=win64_x64       # build/defogger/win64_x64/defogger.exe
 make advise-defogger
 make test-defogger
@@ -38,7 +36,6 @@ Linux AArch64 and macOS arm64 builds share the workbench, `serve --mcp`,
 remote protocol support and `hardware` commands. For example, use
 `defogger hardware hw list` and `defogger hardware pcap capture.pcap`.
 Linux x86-64 also includes the native `live`, `run`, `-e` and `--mcp` engine.
-Desktop builds include `defogger gui FILE` with Milotic and the Studio assets.
 These commands call linked entrypoints directly. The old `[tools] linux_live`
 and `studio` paths no longer select programs. `sapphire` and `unown` remain
 separate development tools for operations that invoke a compiler or solver.
@@ -56,11 +53,7 @@ to the shared CLI. There is no platform launcher to install. Examples:
 The host build matrix includes `sysv_x64`, `aapcs64`, `darwin_x64`,
 `darwin_a64`, `win64_x64` and `win64_a64`. The Windows arm64 profile builds
 with the portable CLI; native WOW64 inspection is selected on `win64_x64`.
-The i386 object profiles are for libraries and debug targets. For a prepared
-Milotic checkout, pass `-DDEFOGGER_STUDIO -I /path/to/milotic` on Linux or
-macOS. Add `-DMILOTIC_BUNDLED_GLYF` if that checkout provides `font_glyf.asm`.
-`make defogger` and `bash tools/build_release.sh --studio` detect this automatically.
-The release script defaults to a pinned Milotic revision.
+The i386 object profiles are for libraries and debug targets.
 
 The Windows archive `sapphire-VERSION-windows-x86_64.zip` includes
 `defogger.exe` and `SHA256SUMS`. Verify the ZIP against the release's
@@ -71,8 +64,8 @@ with the hash in the extracted `SHA256SUMS`. No compiler or WSL is required.
 
 `defogger.exe` also runs the shared workbench and `serve --mcp`.
 Use `info`, `disas`, `context` and the other commands listed by `--help` on
-Windows paths. The Linux live engine, Unix terminal renderer and Milotic
-frontend are not part of this PE build.
+Windows paths. The Linux live engine and Unix terminal renderer are not part
+of this PE build.
 
 The [interactive WOW64 debugger](../../docs/defogger/windows-debug.md) is
 available only through `defogger.exe attach --debug PID` on x64 Windows.
