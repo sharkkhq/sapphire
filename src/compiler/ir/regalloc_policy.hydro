@@ -202,8 +202,8 @@ export function is_reg_reserved(abi_id: u64, reg_class: u64, reg: u64, pin_mask:
 		end
 		return 0
 	end
-	// x86-64: rsp(4), rbp(5), r10(10), r11(11), r15(15) are reserved
-	if (reg == 4) or (reg == 5) or (reg == 10) or (reg == 11) or (reg == 15) then
+	// x86-64: rsp(4), r10(10), r11(11), r15(15) are reserved (rbp(5) is allocatable callee-saved in frameless direct lowering)
+	if (reg == 4) or (reg == 10) or (reg == 11) or (reg == 15) then
 		return 1
 	end
 	return 0
@@ -218,7 +218,7 @@ export function is_callee_saved_reg(abi_id: u64, reg_class: u64, reg: u64): u64
 			end
 			return 0
 		end
-		if (reg == 3) or ((reg >= 12) and (reg <= 14)) then
+		if (reg == 3) or (reg == 5) or ((reg >= 12) and (reg <= 14)) then
 			return 1
 		end
 		if (abi_id == (semir.AbiId.WIN64_X64 as u64)) and ((reg == 6) or (reg == 7)) then
@@ -291,6 +291,82 @@ export function prepare_scan(func: *const ir.IrFunc, scan: *u32)
 		i = i - 1
 		earliest = interval_extend_start(earliest, values[i].first_use as u32)
 		scan[count + i + 1] = earliest
+	end
+end
+
+// Compute loop-weighted allocation order in `scan[(2*nvals+1) .. (3*nvals)]` using
+// `scan[(3*nvals+1) .. (4*nvals)]` as scratch weights. Keeps `scan[nvals+1 .. 2*nvals]`
+// zeroed so `pick_register` retains all active intervals across arbitrary order.
+export function compute_alloc_order(func: *const ir.IrFunc, scan: *u32)
+	local nvals = func.val_len as u64
+	if nvals == 0 then
+		return
+	end
+	local blocks = func.blocks as *const ir.IrBlock
+	local nblocks = func.block_len as u64
+	local insts = func.insts as *const ir.IrInst
+	local order_base = (nvals * 2) + 1
+	local weight_base = (nvals * 3) + 1
+
+	local k: u64 = 0
+	while k < nblocks do
+		local depth: u64 = 0
+		local b: u64 = k
+		while b < nblocks do
+			local blk = &blocks[b]
+			if ((blk.succ0 >= 0) and ((blk.succ0 as u64) <= k)) or ((blk.succ1 >= 0) and ((blk.succ1 as u64) <= k)) then
+				depth = depth + 1
+			end
+			b = b + 1
+		end
+		if depth > 3 then depth = 3 end
+		local w: u32 = (1 as u32) << ((depth * 4) as u32)
+		local cur_blk = &blocks[k]
+		local i: u64 = cur_blk.first_inst as u64
+		local end_i: u64 = i + (cur_blk.inst_count as u64)
+		while i < end_i do
+			local ins = &insts[i]
+			if (ins.dst >= 0) and ((ins.dst as u64) < nvals) then
+				scan[weight_base + (ins.dst as u64)] = scan[weight_base + (ins.dst as u64)] + w
+			end
+			if (ins.src0 >= 0) and ((ins.src0 as u64) < nvals) then
+				scan[weight_base + (ins.src0 as u64)] = scan[weight_base + (ins.src0 as u64)] + w
+			end
+			if (ins.src1 >= 0) and ((ins.src1 as u64) < nvals) then
+				scan[weight_base + (ins.src1 as u64)] = scan[weight_base + (ins.src1 as u64)] + w
+			end
+			if (ins.src2 >= 0) and ((ins.src2 as u64) < nvals) then
+				scan[weight_base + (ins.src2 as u64)] = scan[weight_base + (ins.src2 as u64)] + w
+			end
+			i = i + 1
+		end
+		k = k + 1
+	end
+
+	local idx: u64 = 0
+	while idx < nvals do
+		scan[order_base + idx] = idx as u32
+		idx = idx + 1
+	end
+	if is_aarch64_abi(func.abi_id as u64) ~= 0 then
+		return
+	end
+	// Stable insertion sort by descending weight (ties preserve ascending val id)
+	idx = 1
+	while idx < nvals do
+		local key_id: u32 = scan[order_base + idx]
+		local key_w: u32 = scan[weight_base + (key_id as u64)]
+		local j: u64 = idx
+		while j > 0 do
+			local prev_id: u32 = scan[order_base + j - 1]
+			if scan[weight_base + (prev_id as u64)] >= key_w then
+				break
+			end
+			scan[order_base + j] = prev_id
+			j = j - 1
+		end
+		scan[order_base + j] = key_id
+		idx = idx + 1
 	end
 end
 

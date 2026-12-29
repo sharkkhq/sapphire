@@ -757,6 +757,50 @@ emit_alu_re:
 			line = a4
 			t0 = mem64[state + sapphire.ST_ARCH]
 			if t0 ~= sapphire.ARCH_AARCH64 then
+				if op == sapphire.TOK_STAR then
+					a0 = ctx
+					addr.near @a1, ext.ext_mn_imul
+					a2 = 3
+					a3 = line
+					invoke alloc_x86
+					mem64[stack + frame.insn] = r0
+					a0 := r0
+					a0 += x86_enc.XI_OPS
+					t0 = mem64[ctx + ext.EC_W32]
+					if t0 ~= 0 then
+						a1 = x86_enc.XR_GP32
+					else
+						a1 = x86_enc.XR_GP64
+					end
+					a2 = dst
+					a3 = line
+					invoke xop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+					t0 = mem64[ctx + ext.EC_W32]
+					if t0 ~= 0 then
+						a1 = x86_enc.XR_GP32
+					else
+						a1 = x86_enc.XR_GP64
+					end
+					a2 = dst
+					a3 = line
+					invoke xop_reg
+					a0 = mem64[stack + frame.insn]
+					a0 += x86_enc.XI_OPS + (2 * x86_enc.XO_SIZE)
+					a1 = imm_e
+					a2 = line
+					invoke xop_imm
+					t0 = mem64[stack + frame.insn]
+					t0 += x86_enc.XI_OPS + (2 * x86_enc.XO_SIZE) + x86_enc.XO_BASE_CLS
+					mem64[stack + frame.slot] = t0
+					a0 = ctx
+					a1 = mem64[stack + frame.insn]
+					a2 = line
+					invoke emit_stmt
+					r0 = mem64[stack + frame.slot]
+					goto .done
+				end
 				match op
 					when sapphire.TOK_PLUS then
 						addr.near @a1, ext.ext_mn_add
@@ -864,6 +908,7 @@ emit_alu_re:
 				invoke emit_stmt
 				r0 = mem64[stack + frame.slot]
 			end
+			.done:
 		end
 		ret
 	end

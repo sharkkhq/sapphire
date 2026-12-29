@@ -1886,7 +1886,13 @@ _prepare:
 			mem64[f + direct_expr.Function.loop_base] = other
 			a0 = graph
 			a1 = mem64[f + direct_expr.Function.plan]
+			index = mem64[a1 + ir_builder.IrRegPlan.pin_mask]
+			tmp = mem64[f + direct_expr.Function.blocked_gp]
+			tmp |= index
+			mem64[a1 + ir_builder.IrRegPlan.pin_mask] = tmp
 			invoke ir_regalloc.allocate_verified
+			a1 = mem64[f + direct_expr.Function.plan]
+			mem64[a1 + ir_builder.IrRegPlan.pin_mask] = index
 			if r0 == 0 then
 				a0 = mem64[f + direct_expr.Function.machine]
 				a0 = mem64[a0 + ext.EC_FILE]
@@ -2216,6 +2222,8 @@ _assign_slots:
 						else
 							if a2 == 3 then
 								other |= 8
+							elseif a2 == 5 then
+								other |= 32
 							elseif a2 >=u 12 then
 								if a2 <=u 14 then
 									a1 = 1
@@ -3271,7 +3279,19 @@ _assign:
 					invoke direct_expr.node
 					tmp = mem32[r0 + defs.AstNode.kind]
 					if tmp == defs.NK_IDENT then
-						goto .rhs_first_store
+						a1 = mem32[r0 + defs.AstNode.type_id]
+						a0 = f
+						invoke direct_expr.representation
+						tmp = mem32[r0 + defs.TypeDesc.kind]
+						if tmp == defs.TY_STRUCT then
+							goto .rhs_first_store
+						end
+						a0 = f
+						a1 = mem32[item + defs.AstNode.b]
+						invoke direct_expr.expr_has_call
+						if r0 == 0 then
+							goto .rhs_first_store
+						end
 					end
 				elseif tmp == defs.NK_INDEX then
 					a0 = f
@@ -3283,31 +3303,80 @@ _assign:
 						invoke direct_expr.node
 						tmp = mem32[r0 + defs.AstNode.kind]
 						if tmp == defs.NK_IDENT then
-							goto .rhs_first_store
-						elseif tmp == defs.NK_FIELD then
-							a1 = mem32[r0 + defs.AstNode.a]
+							a1 = mem32[r0 + defs.AstNode.type_id]
 							a0 = f
-							invoke direct_expr.node
-							tmp = mem32[r0 + defs.AstNode.kind]
-							if tmp == defs.NK_IDENT then
-								.rhs_first_store:
+							invoke direct_expr.representation
+							tmp = mem32[r0 + defs.TypeDesc.kind]
+							if tmp == defs.TY_ARRAY then
+								goto .rhs_first_store
+							end
+							a0 = f
+							a1 = mem32[item + defs.AstNode.b]
+							invoke direct_expr.expr_has_call
+							if r0 == 0 then
+								goto .rhs_first_store
+							end
+						elseif tmp == defs.NK_FIELD then
+							a1 = mem32[r0 + defs.AstNode.type_id]
+							a0 = f
+							invoke direct_expr.representation
+							tmp = mem32[r0 + defs.TypeDesc.kind]
+							if tmp == defs.TY_ARRAY then
 								a0 = f
-								a1 = mem32[item + defs.AstNode.b]
-								a2 = mem64[f + direct_expr.Function.second]
-								a3 = mem64[f + direct_expr.Function.first]
-								invoke direct_expr.value
-								if r0 == 0 then
-									goto .done
-								end
+								a1 = mem32[lhs + defs.AstNode.a]
+								invoke direct_expr.node
+								a1 = mem32[r0 + defs.AstNode.a]
 								a0 = f
-								a1 = lhs
-								a2 = mem64[f + direct_expr.Function.first]
-								a3 = -1
-								invoke direct_expr.address
-								if r0 == 0 then
-									goto .done
+								invoke direct_expr.node
+								tmp = mem32[r0 + defs.AstNode.kind]
+								if tmp == defs.NK_IDENT then
+									a1 = mem32[r0 + defs.AstNode.type_id]
+									a0 = f
+									invoke direct_expr.representation
+									tmp = mem32[r0 + defs.TypeDesc.kind]
+									if tmp == defs.TY_STRUCT then
+										goto .rhs_first_store
+									end
+									a0 = f
+									a1 = mem32[item + defs.AstNode.b]
+									invoke direct_expr.expr_has_call
+									if r0 == 0 then
+										goto .rhs_first_store
+									end
 								end
-								goto .write
+							else
+								a0 = f
+								a1 = mem32[lhs + defs.AstNode.a]
+								invoke direct_expr.node
+								a1 = mem32[r0 + defs.AstNode.a]
+								a0 = f
+								invoke direct_expr.node
+								tmp = mem32[r0 + defs.AstNode.kind]
+								if tmp == defs.NK_IDENT then
+									a0 = f
+									a1 = mem32[item + defs.AstNode.b]
+									invoke direct_expr.expr_has_call
+									if r0 == 0 then
+										.rhs_first_store:
+										a0 = f
+										a1 = mem32[item + defs.AstNode.b]
+										a2 = mem64[f + direct_expr.Function.second]
+										a3 = mem64[f + direct_expr.Function.first]
+										invoke direct_expr.value
+										if r0 == 0 then
+											goto .done
+										end
+										a0 = f
+										a1 = lhs
+										a2 = mem64[f + direct_expr.Function.first]
+										a3 = -1
+										invoke direct_expr.address
+										if r0 == 0 then
+											goto .done
+										end
+										goto .write
+									end
+								end
 							end
 						end
 					end

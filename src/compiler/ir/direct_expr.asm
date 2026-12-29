@@ -672,7 +672,7 @@ contract const_int
 end
 align 4
 // Returns (ret0=1, ret1=val) if nid is an integer literal, SYMK_CONST ident,
-// or +/- binary combination of two leaf integer constants (e.g. `4 - i` in const for).
+// integer cast of a constant, or +/- binary combination of two integer constants.
 const_int:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0
@@ -682,14 +682,49 @@ const_int:
 			invoke node
 			item = r0
 			tmp = mem32[item + defs.AstNode.kind]
-			while tmp == defs.NK_CAST do
+			if tmp == defs.NK_CAST then
 				a0 = f
-				a1 = mem32[item + defs.AstNode.a]
-				invoke node
-				item = r0
-				tmp = mem32[item + defs.AstNode.kind]
-			end
-			if tmp == defs.NK_INT_LIT then
+				a1 = mem32[item + defs.AstNode.type_id]
+				invoke representation
+				lhs = r0
+				tmp = mem32[lhs + defs.TypeDesc.kind]
+				if tmp == defs.TY_INT then
+					goto .cast_ok
+				elseif tmp == defs.TY_UINT then
+					.cast_ok:
+					op = mem32[lhs + defs.TypeDesc.size]
+					lhs = tmp
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke const_int
+					if r0 == 0 then
+						goto .no
+					end
+					if op == 1 then
+						if lhs == defs.TY_INT then
+							r1 = sext8(r1)
+						else
+							r1 &= 255
+						end
+					elseif op == 2 then
+						if lhs == defs.TY_INT then
+							r1 = sext16(r1)
+						else
+							r1 &= 65535
+						end
+					elseif op == 4 then
+						if lhs == defs.TY_INT then
+							r1 = sext32(r1)
+						else
+							r1 <<= 32
+							r1 >>= 32
+						end
+					end
+					r0 = 1
+					goto .done
+				end
+				goto .no
+			elseif tmp == defs.NK_INT_LIT then
 				r1 = mem64[item + defs.AstNode.val]
 				r0 = 1
 				goto .done
@@ -711,61 +746,202 @@ const_int:
 					.bin:
 					a0 = f
 					a1 = mem32[item + defs.AstNode.a]
-					invoke node
-					tmp = mem32[r0 + defs.AstNode.kind]
-					while tmp == defs.NK_CAST do
-						a1 = mem32[r0 + defs.AstNode.a]
-						a0 = f
-						invoke node
-						tmp = mem32[r0 + defs.AstNode.kind]
-					end
-					if tmp == defs.NK_INT_LIT then
-						lhs = mem64[r0 + defs.AstNode.val]
-					elseif tmp == defs.NK_IDENT then
-						a1 = mem32[r0 + defs.AstNode.d]
-						a0 = f
-						invoke symbol
-						tmp = mem32[r0 + defs.Sym.kind]
-						if tmp ~= defs.SYMK_CONST then
-							goto .no
-						end
-						lhs = mem64[r0 + defs.Sym.val]
-					else
+					invoke const_int
+					if r0 == 0 then
 						goto .no
 					end
+					lhs = r1
 					a0 = f
 					a1 = mem32[item + defs.AstNode.b]
-					invoke node
-					tmp = mem32[r0 + defs.AstNode.kind]
-					while tmp == defs.NK_CAST do
-						a1 = mem32[r0 + defs.AstNode.a]
-						a0 = f
-						invoke node
-						tmp = mem32[r0 + defs.AstNode.kind]
-					end
-					if tmp == defs.NK_INT_LIT then
-						tmp = mem64[r0 + defs.AstNode.val]
-					elseif tmp == defs.NK_IDENT then
-						a1 = mem32[r0 + defs.AstNode.d]
-						a0 = f
-						invoke symbol
-						tmp = mem32[r0 + defs.Sym.kind]
-						if tmp ~= defs.SYMK_CONST then
-							goto .no
-						end
-						tmp = mem64[r0 + defs.Sym.val]
-					else
+					invoke const_int
+					if r0 == 0 then
 						goto .no
 					end
 					if op == defs.OP_ADD then
-						lhs += tmp
+						lhs += r1
 					else
-						lhs -= tmp
+						lhs -= r1
 					end
 					r1 := lhs
 					r0 = 1
 					goto .done
 				end
+			end
+			.no:
+			r0 = 0
+			r1 = 0
+			.done:
+		end
+		ret
+	end
+
+contract expr_has_call
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// Returns 1 if expression subtree may perform a call/intrinsic or side effect, 0 if pure.
+expr_has_call:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, tmp @ abi.t0
+		let f @ abi.s0, item @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			if a1 == 0 then
+				r0 = 0
+				goto .done
+			end
+			f = a0
+			invoke node
+			item = r0
+			tmp = mem32[item + defs.AstNode.kind]
+			match tmp
+				when defs.NK_INT_LIT, defs.NK_FLOAT_LIT, defs.NK_BOOL_LIT, defs.NK_STR_LIT, defs.NK_NIL_LIT, defs.NK_IDENT, defs.NK_SIZEOF, defs.NK_ALIGNOF, defs.NK_OFFSETOF, defs.NK_ENUM_DOT then
+					r0 = 0
+					goto .done
+				when defs.NK_FIELD, defs.NK_UNARY, defs.NK_CAST then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke expr_has_call
+					goto .done
+				when defs.NK_BINARY, defs.NK_INDEX then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke expr_has_call
+					if r0 ~= 0 then
+						goto .done
+					end
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					invoke expr_has_call
+					goto .done
+				else
+					r0 = 1
+			end
+			.done:
+		end
+		ret
+	end
+
+contract _arg_reg_mask
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+// Returns (ret0=1, ret1=gp_reg_mask) if expr is safe for direct arg-reg loading
+// (no calls, no div/mod, no variable shift), else (0, 0).
+_arg_reg_mask:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0
+		let f @ abi.s0, item @ abi.s1, msk @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			if a1 == 0 then
+				r0 = 1
+				r1 = 0
+				goto .done
+			end
+			f = a0
+			invoke node
+			item = r0
+			tmp = mem32[item + defs.AstNode.kind]
+			match tmp
+				when defs.NK_INT_LIT, defs.NK_FLOAT_LIT, defs.NK_BOOL_LIT, defs.NK_STR_LIT, defs.NK_NIL_LIT, defs.NK_SIZEOF, defs.NK_ALIGNOF, defs.NK_OFFSETOF, defs.NK_ENUM_DOT then
+					r0 = 1
+					r1 = 0
+					goto .done
+				when defs.NK_IDENT then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.d]
+					invoke symbol
+					tmp = mem32[r0 + defs.Sym.kind]
+					if tmp == defs.SYMK_FUNC then
+						r0 = 1
+						r1 = 0
+						goto .done
+					elseif tmp == defs.SYMK_IMPORT_FUNC then
+						r0 = 1
+						r1 = 0
+						goto .done
+					elseif tmp == defs.SYMK_CONST then
+						r0 = 1
+						r1 = 0
+						goto .done
+					end
+					a0 = f
+					a1 = mem32[item + defs.AstNode.d]
+					invoke home
+					if r0 <u STACK_HOME then
+						r1 = 1
+						r1 <<= r0
+					else
+						r1 = 0
+					end
+					r0 = 1
+					goto .done
+				when defs.NK_FIELD, defs.NK_UNARY, defs.NK_CAST then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke _arg_reg_mask
+					goto .done
+				when defs.NK_INDEX then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke _arg_reg_mask
+					if r0 == 0 then
+						goto .no
+					end
+					msk = r1
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					invoke _arg_reg_mask
+					if r0 == 0 then
+						goto .no
+					end
+					r1 |= msk
+					r0 = 1
+					goto .done
+				when defs.NK_BINARY then
+					tmp = mem32[item + defs.AstNode.op]
+					if tmp == defs.OP_DIV then
+						goto .no
+					elseif tmp == defs.OP_MOD then
+						goto .no
+					elseif tmp == defs.OP_SHL then
+						a0 = f
+						a1 = mem32[item + defs.AstNode.b]
+						invoke const_int
+						if r0 == 0 then
+							goto .no
+						end
+					elseif tmp == defs.OP_SHR then
+						a0 = f
+						a1 = mem32[item + defs.AstNode.b]
+						invoke const_int
+						if r0 == 0 then
+							goto .no
+						end
+					end
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke _arg_reg_mask
+					if r0 == 0 then
+						goto .no
+					end
+					msk = r1
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					invoke _arg_reg_mask
+					if r0 == 0 then
+						goto .no
+					end
+					r1 |= msk
+					r0 = 1
+					goto .done
+				else
+					goto .no
 			end
 			.no:
 			r0 = 0
@@ -889,6 +1065,59 @@ address:
 					goto .bad
 				end
 			end
+			// Index-first fast path for `ptr[complex_idx]` when base is a simple NK_IDENT (not in dst):
+			// avoids spilling `dst` to stack in `.preserve` while evaluating `complex_idx`.
+			tmp = mem32[item + defs.AstNode.kind]
+			if tmp == defs.NK_INDEX then
+				if spare >=s 0 then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke node
+					tmp = mem32[r0 + defs.AstNode.kind]
+					if tmp == defs.NK_IDENT then
+						a1 = mem32[r0 + defs.AstNode.d]
+						a0 = f
+						invoke home
+						if r0 ~= dst then
+							a0 = f
+							a1 = mem32[item + defs.AstNode.b]
+							invoke node
+							tmp = mem32[r0 + defs.AstNode.kind]
+							if tmp ~= defs.NK_IDENT then
+								if tmp ~= defs.NK_INT_LIT then
+									a0 = f
+									a1 = mem32[item + defs.AstNode.b]
+									invoke const_int
+									if r0 == 0 then
+										a0 = f
+										a1 = mem32[item + defs.AstNode.b]
+										invoke expr_has_call
+										if r0 == 0 then
+											a0 = f
+											a1 = mem32[item + defs.AstNode.b]
+											a2 = spare
+											a3 = dst
+											invoke value
+											if r0 == 0 then
+												goto .done
+											end
+											a0 = f
+											a1 = mem32[item + defs.AstNode.a]
+											a2 = dst
+											a3 = -1
+											invoke value
+											if r0 == 0 then
+												goto .done
+											end
+											goto .idx_scale
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
 			a0 = f
 			a1 = mem32[item + defs.AstNode.a]
 			a2 = dst
@@ -930,59 +1159,87 @@ address:
 				a1 = mem32[item + defs.AstNode.b]
 				a2 = spare
 				a3 = -1
+				tmp = mem64[f + Function.first]
+				if dst ~= tmp then
+					if spare == tmp then
+						tmp = mem64[f + Function.second]
+						if dst ~= tmp then
+							a3 = tmp
+						end
+					end
+				end
+				if a3 <s 0 then
+					tmp = mem64[f + Function.second]
+					if dst ~= tmp then
+						if spare == tmp then
+							tmp = mem64[f + Function.first]
+							if dst ~= tmp then
+								a3 = tmp
+							end
+						end
+					end
+				end
 				invoke value
 				if r0 == 0 then
 					goto .done
 				end
+				.idx_scale:
 				a0 = f
 				a1 = mem32[item + defs.AstNode.type_id]
 				invoke representation
 				a3 = mem32[r0 + defs.TypeDesc.size]
-				if a3 ~= 1 then
-					a0 = mem64[f + Function.machine]
-					a1 = sapphire.TOK_SHL
-					match a3
-						when 2 then
-							a3 = 1
-						when 4 then
-							a3 = 2
-						when 8 then
-							a3 = 3
-						when 16 then
-							a3 = 4
-						else
-							mem64[stack + frame.stride] = a3
-							a0 = f
-							a1 = mem64[f + Function.top]
-							a1 += STACK_HOME
-							a2 = dst
-							a3 = 1
-							invoke transfer
-							if r0 == 0 then
-								goto .done
+				if a3 >u 1 then
+					tmp = a3
+					tmp -= 1
+					tmp &= a3
+					if tmp == 0 then
+						a0 = mem64[f + Function.machine]
+						a1 = sapphire.TOK_SHL
+						a3 = ctz64(a3)
+						a2 = spare
+						a4 = line
+						invoke ext_emit.emit_alu_ri
+					else
+						tmp = mem64[state + sapphire.ST_ARCH]
+						if tmp ~= sapphire.ARCH_AARCH64 then
+							movi @tmp, 0x7fffffff
+							if a3 <=u tmp then
+								a0 = mem64[f + Function.machine]
+								a1 = sapphire.TOK_STAR
+								a2 = spare
+								a4 = line
+								invoke ext_emit.emit_alu_ri
+								goto .scaled
 							end
-							a0 = f
-							a1 = dst
-							a2 = mem64[stack + frame.stride]
-							a3 = line
-							invoke immediate
-							a0 = f
-							a1 = defs.OP_MUL
-							a2 = spare
-							a3 = dst
-							a4 = line
-							invoke arithmetic
-							a0 = f
-							a1 = mem64[f + Function.top]
-							a1 += STACK_HOME
-							a2 = dst
-							a3 = 0
-							invoke transfer
-							goto .scaled
+						end
+						mem64[stack + frame.stride] = a3
+						a0 = f
+						a1 = mem64[f + Function.top]
+						a1 += STACK_HOME
+						a2 = dst
+						a3 = 1
+						invoke transfer
+						if r0 == 0 then
+							goto .done
+						end
+						a0 = f
+						a1 = dst
+						a2 = mem64[stack + frame.stride]
+						a3 = line
+						invoke immediate
+						a0 = f
+						a1 = defs.OP_MUL
+						a2 = spare
+						a3 = dst
+						a4 = line
+						invoke arithmetic
+						a0 = f
+						a1 = mem64[f + Function.top]
+						a1 += STACK_HOME
+						a2 = dst
+						a3 = 0
+						invoke transfer
 					end
-					a2 = spare
-					a4 = line
-					invoke ext_emit.emit_alu_ri
 				end
 				.scaled:
 				a0 = mem64[f + Function.machine]
@@ -2495,6 +2752,57 @@ _intrinsic:
 			if a1 == 0 then
 				goto .bad
 			end
+			// RHS-first fast path for mul_wide/divmod(ident, complex_arg1): avoids .preserve spill of arg0.
+			if kind >=u defs.INTR_MUL_WIDE_U64 then
+				if kind <=u defs.INTR_DIVMOD_I64 then
+					a0 = f
+					invoke node
+					tmp = mem32[r0 + defs.AstNode.kind]
+					if tmp == defs.NK_IDENT then
+						a1 = mem32[r0 + defs.AstNode.d]
+						a0 = f
+						invoke home
+						if r0 ~= dst then
+							a0 = f
+							a1 = mem32[item + defs.AstNode.b]
+							invoke node
+							a1 = mem32[r0 + defs.AstNode.next]
+							a0 = f
+							invoke expr_has_call
+							if r0 == 0 then
+								a0 = f
+								a1 = mem32[item + defs.AstNode.b]
+								invoke node
+								a1 = mem32[r0 + defs.AstNode.next]
+								a0 = f
+								a2 = other
+								a3 = dst
+								invoke value
+								if r0 == 0 then
+									goto .done
+								end
+								a0 = f
+								a1 = mem32[item + defs.AstNode.b]
+								a2 = dst
+								a3 = -1
+								invoke value
+								if r0 == 0 then
+									goto .done
+								end
+								a0 = f
+								a1 = item
+								a2 = dst
+								a3 = other
+								invoke divide
+								goto .done
+							end
+						end
+					end
+				end
+			end
+			a0 = f
+			a1 = mem32[item + defs.AstNode.b]
+			a2 = dst
 			a3 = other
 			invoke value
 			if r0 == 0 then
@@ -2835,9 +3143,9 @@ end
 align 4
 _call:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0, other @ abi.t1
 		let f @ abi.s0, item @ abi.s1, dst @ abi.s2, cur @ abi.s3, base @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(receiver: u64, target: u64, stage: u64, vector_slot: u64, arg: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(receiver: u64, target: u64, stage: u64, vector_slot: u64, arg: u64, written_mask: u64, cur_mask: u64), align 16
 			f = a0
 			item = a1
 			dst = a2
@@ -2860,6 +3168,148 @@ _call:
 			end
 			mem64[stack + frame.receiver] = other
 			mem64[stack + frame.vector_slot] = base
+			// Fast path: direct call with call-free, collision-free register arguments -> load directly into arg regs.
+			a0 = f
+			a1 = item
+			invoke _target
+			mem64[stack + frame.target] = r0
+			if r0 ~= 0 then
+				tmp = 0
+				mem64[stack + frame.stage] = tmp
+				mem64[stack + frame.written_mask] = tmp
+				tmp = mem64[stack + frame.receiver]
+				mem64[stack + frame.arg] = tmp
+				while cur ~= 0 do
+					a0 = f
+					a1 = cur
+					invoke vector_words
+					if r0 >u 2 then
+						goto .stage_fallback
+					end
+					a0 = f
+					a1 = cur
+					invoke is_span
+					other = r0
+					other += 1
+					tmp = mem64[stack + frame.stage]
+					a2 = tmp
+					a2 += other
+					a3 = mem64[f + Function.arguments]
+					if a2 >u a3 then
+						goto .stage_fallback
+					end
+					a3 = mem64[f + Function.roles]
+					a3 += tmp
+					a1 = mem8[a3]
+					a0 = 1
+					a0 <<= a1
+					if other == 2 then
+						a1 = mem8[a3 + 1]
+						a4 = 1
+						a4 <<= a1
+						a0 |= a4
+					end
+					// If cur is not a bare NK_IDENT, it cannot safely evaluate directly into a register it also reads
+					// (e.g. `(w << 8) | (w >> 24)` when `w` lives in `rdi` = roles[0]).
+					mem64[stack + frame.cur_mask] = a0
+					a0 = f
+					a1 = cur
+					invoke _arg_reg_mask
+					if r0 == 0 then
+						goto .stage_fallback
+					end
+					tmp = mem64[stack + frame.written_mask]
+					tmp &= r1
+					if tmp ~= 0 then
+						goto .stage_fallback
+					end
+					tmp = mem64[stack + frame.cur_mask]
+					tmp &= r1
+					if tmp ~= 0 then
+						a0 = f
+						a1 = cur
+						invoke node
+						tmp = mem32[r0 + defs.AstNode.kind]
+						if tmp ~= defs.NK_IDENT then
+							goto .stage_fallback
+						end
+					end
+					a0 = mem64[stack + frame.cur_mask]
+					a1 = mem64[stack + frame.written_mask]
+					a1 |= a0
+					mem64[stack + frame.written_mask] = a1
+					a0 = f
+					a1 = cur
+					invoke is_span
+					tmp = mem64[stack + frame.stage]
+					tmp += r0
+					tmp += 1
+					mem64[stack + frame.stage] = tmp
+					tmp = mem64[stack + frame.arg]
+					if tmp ~= 0 then
+						tmp = 0
+						mem64[stack + frame.arg] = tmp
+						cur = mem32[item + defs.AstNode.b]
+					else
+						a0 = f
+						a1 = cur
+						invoke node
+						cur = mem32[r0 + defs.AstNode.next]
+					end
+				end
+				// All arguments verified safe: evaluate directly into ABI arg registers!
+				tmp = 0
+				mem64[stack + frame.stage] = tmp
+				tmp = mem64[stack + frame.receiver]
+				mem64[stack + frame.arg] = tmp
+				if tmp ~= 0 then
+					cur = mem32[item + defs.AstNode.a]
+				else
+					cur = mem32[item + defs.AstNode.b]
+				end
+				while cur ~= 0 do
+					a0 = f
+					a1 = cur
+					invoke is_span
+					tmp = mem64[stack + frame.stage]
+					other = mem64[f + Function.roles]
+					other += tmp
+					a2 = mem8[other]
+					if r0 ~= 0 then
+						a3 = mem8[other + 1]
+						tmp += 2
+					else
+						a3 = mem64[f + Function.first]
+						tmp += 1
+					end
+					mem64[stack + frame.stage] = tmp
+					a0 = f
+					a1 = cur
+					invoke value
+					if r0 == 0 then
+						goto .bad
+					end
+					tmp = mem64[stack + frame.arg]
+					if tmp ~= 0 then
+						tmp = 0
+						mem64[stack + frame.arg] = tmp
+						cur = mem32[item + defs.AstNode.b]
+					else
+						a0 = f
+						a1 = cur
+						invoke node
+						cur = mem32[r0 + defs.AstNode.next]
+					end
+				end
+				goto .dispatch
+			end
+			.stage_fallback:
+			tmp = mem64[stack + frame.receiver]
+			if tmp ~= 0 then
+				cur = mem32[item + defs.AstNode.a]
+			else
+				cur = mem32[item + defs.AstNode.b]
+			end
 			a1 = mem32[item + defs.AstNode.b]
 			while a1 ~= 0 do
 				mem64[stack + frame.arg] = a1
@@ -5898,6 +6348,71 @@ value:
 							goto .boolean
 						end
 					end
+					if spare >=s 0 then
+						a0 = f
+						a1 = mem32[item + defs.AstNode.a]
+						invoke node
+						tmp = mem32[r0 + defs.AstNode.kind]
+						if tmp == defs.NK_IDENT then
+							a1 = mem32[r0 + defs.AstNode.d]
+							a0 = f
+							invoke symbol
+							tmp = mem32[r0 + defs.Sym.kind]
+							if tmp ~= defs.SYMK_FUNC then
+								if tmp ~= defs.SYMK_IMPORT_FUNC then
+									if tmp ~= defs.SYMK_CONST then
+										a0 = f
+										a1 = mem32[item + defs.AstNode.a]
+										invoke node
+										a1 = mem32[r0 + defs.AstNode.d]
+										a0 = f
+										invoke home
+										if r0 == dst then
+											goto .operand
+										end
+									end
+								end
+							end
+							goto .try_rhs_first
+						elseif tmp == defs.NK_INT_LIT then
+							.try_rhs_first:
+							a0 = f
+							a1 = mem32[item + defs.AstNode.b]
+							invoke node
+							tmp = mem32[r0 + defs.AstNode.kind]
+							if tmp ~= defs.NK_IDENT then
+								if tmp ~= defs.NK_INT_LIT then
+									a0 = f
+									a1 = mem32[item + defs.AstNode.b]
+									invoke const_int
+									if r0 == 0 then
+										a0 = f
+										a1 = mem32[item + defs.AstNode.b]
+										invoke expr_has_call
+										if r0 == 0 then
+											a0 = f
+											a1 = mem32[item + defs.AstNode.b]
+											a2 = spare
+											a3 = dst
+											invoke value
+											if r0 == 0 then
+												goto .done
+											end
+											a0 = f
+											a1 = mem32[item + defs.AstNode.a]
+											a2 = dst
+											a3 = -1
+											invoke value
+											if r0 == 0 then
+												goto .done
+											end
+											goto .bin_apply
+										end
+									end
+								end
+							end
+						end
+					end
 				when defs.NK_CAST goto .operand
 				else
 					goto .bad
@@ -6029,10 +6544,22 @@ value:
 				a1 = mem32[item + defs.AstNode.b]
 				a2 = spare
 				a3 = -1
+				tmp = mem64[f + Function.first]
+				other = mem64[f + Function.second]
+				if dst ~= tmp then
+					if dst ~= other then
+						if spare == tmp then
+							a3 = other
+						elseif spare == other then
+							a3 = tmp
+						end
+					end
+				end
 				invoke value
 				if r0 == 0 then
 					goto .done
 				end
+				.bin_apply:
 				other = mem64[stack + frame.result_type]
 				tmp = mem32[other + defs.TypeDesc.kind]
 				a1 = mem32[item + defs.AstNode.op]

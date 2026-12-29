@@ -797,6 +797,8 @@ allocate_verified:
 				r0 = 0
 				goto .done
 			end
+			t0 = mem64[plan + ir_builder.IrRegPlan.pin_mask]
+			mem64[stack + frame.mask] = t0
 			t0 = 0
 			while t0 <u ir_builder.IrRegPlan.SIZE do
 				movi @a2, 0
@@ -811,6 +813,8 @@ allocate_verified:
 			mem64[stack + frame.abi_id] = t0
 			a0 = t0
 			invoke regalloc_policy.pin_mask_for_abi
+			t0 = mem64[stack + frame.mask]
+			r0 |= t0
 			mem64[plan + ir_builder.IrRegPlan.pin_mask] = r0
 			t0:32 = mem32[fn + ir_builder.IrFunc.call_effects]
 			mem32[plan + ir_builder.IrRegPlan.call_effects] = t0:32
@@ -1215,9 +1219,9 @@ allocate_verified:
 				invoke regalloc_policy.touch
 				index += 1
 			end
-			// Zeroed suffix minima keep every fixed home active during preassignment.
+			// Zeroed suffix minima + order + weight scratch: (4*nvals + 1) * 4 bytes.
 			a0 = mem64[stack + frame.nvals]
-			a0 <<= 3
+			a0 <<= 4
 			a0 += 4
 			invoke sys.alloc
 			if r0 == 0 then
@@ -1313,7 +1317,7 @@ allocate_verified:
 			end
 			a0 = fn
 			a1 = mem64[stack + frame.live]
-			invoke regalloc_policy.prepare_scan
+			invoke regalloc_policy.compute_alloc_order
 			// FP and vector values share one register file. Build each pool once.
 			a0 = mem64[stack + frame.abi_id]
 			a1 = ir_builder.IrRegClass.GP
@@ -1352,8 +1356,18 @@ allocate_verified:
 				if index >=u t0 then
 					break
 				end
+				// Look up loop-priority value id: scan[2*nvals + 1 + index]
+				t1 = t0
+				t1 <<= 1
+				t1 += 1
+				t1 += index
+				t1 <<= 2
+				a0 = mem64[stack + frame.live]
+				a0 += t1
+				t1:32 = mem32[a0]
+				mem64[stack + frame.role] = t1
 				t0 = ir_builder.IrVal.SIZE
-				t0 *= index
+				t0 *= t1
 				ptr = mem64[fn + ir_builder.IrFunc.vals]
 				ptr += t0
 				t0 = mem32[ptr + ir_builder.IrVal.home_reg]
@@ -1401,7 +1415,7 @@ allocate_verified:
 							end
 						end
 						a0 = fn
-						a1 = index
+						a1 = mem64[stack + frame.role]
 						a4 = mem64[stack + frame.live]
 						invoke regalloc_policy.pick_register
 						if r0 >=s 0 then
@@ -1415,7 +1429,7 @@ allocate_verified:
 					.alloc_spill:
 						a0 = fn
 						a1 = plan
-						a2 = index
+						a2 = mem64[stack + frame.role]
 						invoke _spill
 					end
 				end

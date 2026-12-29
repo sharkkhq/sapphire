@@ -197,16 +197,13 @@ function table__c448_l_r2(): *const u64
 end
 
 export function _u448_zero(out: *U448)
-	local i: usize = 0
-	while i < 7 do out.v[i] = 0; i += 1 end
+	const for i in 0 ..< 7 do out.v[i] = 0 end
 end
 
 export function _u448_copy(out: *U448, a: *const U448)
 	local t: [7]u64
-	local i: usize = 0
-	while i < 7 do t[i] = a.v[i]; i += 1 end
-	i = 0
-	while i < 7 do out.v[i] = t[i]; i += 1 end
+	const for i in 0 ..< 7 do t[i] = a.v[i] end
+	const for i in 0 ..< 7 do out.v[i] = t[i] end
 end
 
 export function _u448_is_zero(a: *const U448): bool
@@ -239,61 +236,62 @@ end
 
 export function _u448_cswap(a: *U448, b: *U448, cond: u64)
 	local mask = 0 - (cond & 1)
-	local i: usize = 0
-	while i < 7 do
+	const for i in 0 ..< 7 do
 		local x = (a.v[i] ^ b.v[i]) & mask
-		a.v[i] ^= x; b.v[i] ^= x; i += 1
+		a.v[i] ^= x; b.v[i] ^= x
 	end
 end
 
 export function _u448_mod_add(out: *U448, a: *const U448, b: *const U448, m: *const U448)
 	local t: [8]u64
-		local carry: u64 = 0
-		local i: usize = 0
-		while i < 7 do
-			local x = a.v[i] + b.v[i]
-			local c = (x < a.v[i]) as u64
-			local y = x + carry
-			c += (y < x) as u64
-			t[i] = y; carry = c; i += 1
-		end
-		t[7] = carry
-		local d: [8]u64
-		carry = 0
-		i = 0
-		while i < 7 do
-			local x = t[i] - m.v[i]
-			local c = (t[i] < m.v[i]) as u64
-			local y = x - carry
-			c += (x < carry) as u64
-			d[i] = y; carry = c; i += 1
-		end
-		d[7] = t[7] - carry
-		local mask = 0 - (t[7] | (1 - carry))
-		i = 0
-		while i < 7 do out.v[i] = (t[i] & ~mask) | (d[i] & mask); i += 1 end
+	local carry: u64 = 0
+	const for i in 0 ..< 7 do
+		local ai = a.v[i]
+		local x = ai + b.v[i]
+		local c = (x < ai) as u64
+		local y = x + carry
+		c += (y < x) as u64
+		t[i] = y; carry = c
+	end
+	t[7] = carry
+	local d: [8]u64
+	carry = 0
+	const for i in 0 ..< 7 do
+		local ti = t[i]
+		local mi = m.v[i]
+		local x = ti - mi
+		local c = (ti < mi) as u64
+		local y = x - carry
+		c += (x < carry) as u64
+		d[i] = y; carry = c
+	end
+	d[7] = t[7] - carry
+	local mask = 0 - (t[7] | (1 - carry))
+	const for i in 0 ..< 7 do out.v[i] = (t[i] & ~mask) | (d[i] & mask) end
 end
 
 export function _u448_mod_sub(out: *U448, a: *const U448, b: *const U448, m: *const U448)
 	local d: [7]u64
-		local carry: u64 = 0
-		local i: usize = 0
-		while i < 7 do
-			local x = a.v[i] - b.v[i]
-			local c = (a.v[i] < b.v[i]) as u64
-			local y = x - carry
-			c += (x < carry) as u64
-			d[i] = y; carry = c; i += 1
-		end
-		local mask = 0 - carry
-		carry = 0; i = 0
-		while i < 7 do
-			local x = d[i] + (m.v[i] & mask)
-			local c = (x < d[i]) as u64
-			local y = x + carry
-			c += (y < x) as u64
-			out.v[i] = y; carry = c; i += 1
-		end
+	local carry: u64 = 0
+	const for i in 0 ..< 7 do
+		local ai = a.v[i]
+		local bi = b.v[i]
+		local x = ai - bi
+		local c = (ai < bi) as u64
+		local y = x - carry
+		c += (x < carry) as u64
+		d[i] = y; carry = c
+	end
+	local mask = 0 - carry
+	carry = 0
+	const for i in 0 ..< 7 do
+		local di = d[i]
+		local x = di + (m.v[i] & mask)
+		local c = (x < di) as u64
+		local y = x + carry
+		c += (y < x) as u64
+		out.v[i] = y; carry = c
+	end
 end
 
 export function _u448_mod_neg(out: *U448, a: *const U448, m: *const U448)
@@ -310,67 +308,65 @@ end
 
 export function _u448_mont_mul(out: *U448, a: *const U448, b: *const U448, ctx: *const u64)
 	local t: [9]u64
-		local x: [7]u64
-		local y: [7]u64
-		local m: [7]u64
-		local i: usize = 0
-		while i < 7 do x[i] = a.v[i]; y[i] = b.v[i]; m[i] = ctx[i]; t[i] = 0; i += 1 end
-		t[7] = 0; t[8] = 0
-		local inv = ctx[14]
-		i = 0
-		while i < 7 do
-			local carry: u64 = 0
-			local j: usize = 0
-			while j < 7 do
-				local lo, hi = mul_wide_u64(x[i], y[j])
-				local v = lo + t[j]; local c = (v < lo) as u64
-				local w = v + carry; c += (w < v) as u64
-				t[j] = w; carry = hi + c; j += 1
-			end
-			local v = t[7] + carry
-			t[8] = (v < t[7]) as u64
-			t[7] = v
-			local q = t[0] * inv
-			local lo, hi = mul_wide_u64(q, m[0])
-			v = lo + t[0]; carry = hi + ((v < lo) as u64)
-			j = 1
-			while j < 7 do
-				local pl, ph = mul_wide_u64(q, m[j])
-				v = pl + t[j]; local c = (v < pl) as u64
-				local w = v + carry; c += (w < v) as u64
-				t[j-1] = w; carry = ph + c; j += 1
-			end
-			v = t[7] + carry; local c = (v < t[7]) as u64
-			t[6] = v; t[7] = t[8] + c
-			i += 1
+	local x: [7]u64
+	local y: [7]u64
+	const for k in 0 ..< 7 do x[k] = a.v[k]; y[k] = b.v[k]; t[k] = 0 end
+	t[7] = 0; t[8] = 0
+	local inv = ctx[14]
+	local i: usize = 0
+	while i < 7 do
+		local xi = x[i]
+		local carry: u64 = 0
+		const for j in 0 ..< 7 do
+			local lo, hi = mul_wide_u64(xi, y[j])
+			local v = lo + t[j]; local c = (v < lo) as u64
+			local w = v + carry; c += (w < v) as u64
+			t[j] = w; carry = hi + c
 		end
-		local d: [7]u64
-		local borrow: u64 = 0; i = 0
-		while i < 7 do
-			local v = t[i] - m[i]; local c = (t[i] < m[i]) as u64
-			local w = v - borrow; c += (v < borrow) as u64
-			d[i] = w; borrow = c; i += 1
+		local v = t[7] + carry
+		t[8] = (v < t[7]) as u64
+		t[7] = v
+		local q = t[0] * inv
+		local lo, hi = mul_wide_u64(q, ctx[0])
+		v = lo + t[0]; carry = hi + ((v < lo) as u64)
+		const for j in 0 ..< 6 do
+			local pl, ph = mul_wide_u64(q, ctx[j + 1])
+			v = pl + t[j + 1]; local c = (v < pl) as u64
+			local w = v + carry; c += (w < v) as u64
+			t[j] = w; carry = ph + c
 		end
-		local mask = 0 - (t[7] | (1 - borrow))
-		i = 0
-		while i < 7 do out.v[i] = (d[i] & mask) | (t[i] & ~mask); i += 1 end
+		v = t[7] + carry; local c = (v < t[7]) as u64
+		t[6] = v; t[7] = t[8] + c
+		i += 1
+	end
+	local d: [7]u64
+	local borrow: u64 = 0
+	const for k in 0 ..< 7 do
+		local tk = t[k]
+		local mk = ctx[k]
+		local v = tk - mk; local c = (tk < mk) as u64
+		local w = v - borrow; c += (v < borrow) as u64
+		d[k] = w; borrow = c
+	end
+	local mask = 0 - (t[7] | (1 - borrow))
+	const for k in 0 ..< 7 do out.v[k] = (d[k] & mask) | (t[k] & ~mask) end
 end
 
 export function _u448_mont_pow(out: *U448, base: *const U448, exp: *const U448, ctx: *const u64)
 	local r: U448
-		local b: U448
-		local one = &ctx[7] as *const U448
-		_u448_copy(&r, one); _u448_copy(&b, base)
-		local i: usize = 7 * 64
-		while i > 0 do
-			i -= 1
-			_u448_mont_mul(&r, &r, &r, ctx)
-			local bit = (exp.v[i / 64] >> ((i % 64) as u64)) & 1
-			local tmp: U448
-			_u448_mont_mul(&tmp, &r, &b, ctx)
-			_u448_cswap(&r, &tmp, bit)
-		end
-		_u448_copy(out, &r)
+	local b: U448
+	local one = &ctx[7] as *const U448
+	_u448_copy(&r, one); _u448_copy(&b, base)
+	local i: usize = 7 * 64
+	while i > 0 do
+		i -= 1
+		_u448_mont_mul(&r, &r, &r, ctx)
+		local bit = (exp.v[i >> 6] >> ((i & 63) as u64)) & 1
+		local tmp: U448
+		_u448_mont_mul(&tmp, &r, &b, ctx)
+		_u448_cswap(&r, &tmp, bit)
+	end
+	_u448_copy(out, &r)
 end
 
 export function _sc_reduce114(out: *U448, in114: *const u8)
@@ -394,29 +390,33 @@ end
 
 export function _ed_add(out: *Ed448Point, p: *const Ed448Point, q: *const Ed448Point)
 	local a: U448; local b: U448; local c: U448; local d: U448; local e: U448; local f: U448; local g: U448; local h: U448; local x: U448; local y: U448; local z: U448
-		_u448_mont_mul(&a, &p.z, &q.z, table__c448_p()); _u448_mont_mul(&b, &a, &a, table__c448_p()); _u448_mont_mul(&c, &p.x, &q.x, table__c448_p()); _u448_mont_mul(&d, &p.y, &q.y, table__c448_p())
-		_u448_mont_mul(&e, &c, &d, table__c448_p()); _u448_mont_mul(&e, table__c448_d_mont() as *const U448, &e, table__c448_p()); _u448_mod_sub(&f, &b, &e, table__c448_p() as *const U448); _u448_mod_add(&g, &b, &e, table__c448_p() as *const U448)
-		_u448_mod_add(&h, &p.x, &p.y, table__c448_p() as *const U448); _u448_mod_add(&x, &q.x, &q.y, table__c448_p() as *const U448); _u448_mont_mul(&h, &h, &x, table__c448_p()); _u448_mod_sub(&h, &h, &c, table__c448_p() as *const U448); _u448_mod_sub(&h, &h, &d, table__c448_p() as *const U448)
-		_u448_mont_mul(&x, &a, &f, table__c448_p()); _u448_mont_mul(&x, &x, &h, table__c448_p()); _u448_mod_sub(&y, &d, &c, table__c448_p() as *const U448); _u448_mont_mul(&y, &a, &y, table__c448_p()); _u448_mont_mul(&y, &y, &g, table__c448_p()); _u448_mont_mul(&z, &f, &g, table__c448_p())
-		_u448_copy(&out.x, &x); _u448_copy(&out.y, &y); _u448_copy(&out.z, &z)
+	local pc = table__c448_p()
+	local pm = pc as *const U448
+	_u448_mont_mul(&a, &p.z, &q.z, pc); _u448_mont_mul(&b, &a, &a, pc); _u448_mont_mul(&c, &p.x, &q.x, pc); _u448_mont_mul(&d, &p.y, &q.y, pc)
+	_u448_mont_mul(&e, &c, &d, pc); _u448_mont_mul(&e, table__c448_d_mont() as *const U448, &e, pc); _u448_mod_sub(&f, &b, &e, pm); _u448_mod_add(&g, &b, &e, pm)
+	_u448_mod_add(&h, &p.x, &p.y, pm); _u448_mod_add(&x, &q.x, &q.y, pm); _u448_mont_mul(&h, &h, &x, pc); _u448_mod_sub(&h, &h, &c, pm); _u448_mod_sub(&h, &h, &d, pm)
+	_u448_mont_mul(&x, &a, &f, pc); _u448_mont_mul(&x, &x, &h, pc); _u448_mod_sub(&y, &d, &c, pm); _u448_mont_mul(&y, &a, &y, pc); _u448_mont_mul(&y, &y, &g, pc); _u448_mont_mul(&z, &f, &g, pc)
+	_u448_copy(&out.x, &x); _u448_copy(&out.y, &y); _u448_copy(&out.z, &z)
 end
 
 export function _ed_double(out: *Ed448Point, p: *const Ed448Point)
 	local b: U448; local c: U448; local d: U448; local e: U448; local h: U448; local j: U448; local x: U448; local y: U448; local z: U448
-		_u448_mod_add(&b, &p.x, &p.y, table__c448_p() as *const U448); _u448_mont_mul(&b, &b, &b, table__c448_p()); _u448_mont_mul(&c, &p.x, &p.x, table__c448_p()); _u448_mont_mul(&d, &p.y, &p.y, table__c448_p()); _u448_mod_add(&e, &c, &d, table__c448_p() as *const U448)
-		_u448_mont_mul(&h, &p.z, &p.z, table__c448_p()); _u448_mod_add(&h, &h, &h, table__c448_p() as *const U448); _u448_mod_sub(&j, &e, &h, table__c448_p() as *const U448); _u448_mod_sub(&x, &b, &e, table__c448_p() as *const U448); _u448_mont_mul(&x, &x, &j, table__c448_p())
-		_u448_mod_sub(&y, &c, &d, table__c448_p() as *const U448); _u448_mont_mul(&y, &e, &y, table__c448_p()); _u448_mont_mul(&z, &e, &j, table__c448_p()); _u448_copy(&out.x, &x); _u448_copy(&out.y, &y); _u448_copy(&out.z, &z)
+	local pc = table__c448_p()
+	local pm = pc as *const U448
+	_u448_mod_add(&b, &p.x, &p.y, pm); _u448_mont_mul(&b, &b, &b, pc); _u448_mont_mul(&c, &p.x, &p.x, pc); _u448_mont_mul(&d, &p.y, &p.y, pc); _u448_mod_add(&e, &c, &d, pm)
+	_u448_mont_mul(&h, &p.z, &p.z, pc); _u448_mod_add(&h, &h, &h, pm); _u448_mod_sub(&j, &e, &h, pm); _u448_mod_sub(&x, &b, &e, pm); _u448_mont_mul(&x, &x, &j, pc)
+	_u448_mod_sub(&y, &c, &d, pm); _u448_mont_mul(&y, &e, &y, pc); _u448_mont_mul(&z, &e, &j, pc); _u448_copy(&out.x, &x); _u448_copy(&out.y, &y); _u448_copy(&out.z, &z)
 end
 
 export function _ed_mul(out: *Ed448Point, scalar: *const U448, base: *const Ed448Point)
 	local r: Ed448Point; local q: Ed448Point
-		_ed_set_id(&r); _u448_copy(&q.x, &base.x); _u448_copy(&q.y, &base.y); _u448_copy(&q.z, &base.z)
-		local swap: u64 = 0; local i: usize = 448
-		while i > 0 do
-			i -= 1; local bit = (scalar.v[i/64] >> ((i%64) as u64)) & 1
-			_ed_cswap(&r, &q, swap ^ bit); swap = bit; _ed_add(&q, &r, &q); _ed_double(&r, &r)
-		end
-		_ed_cswap(&r, &q, swap); _u448_copy(&out.x, &r.x); _u448_copy(&out.y, &r.y); _u448_copy(&out.z, &r.z)
+	_ed_set_id(&r); _u448_copy(&q.x, &base.x); _u448_copy(&q.y, &base.y); _u448_copy(&q.z, &base.z)
+	local swap: u64 = 0; local i: usize = 448
+	while i > 0 do
+		i -= 1; local bit = (scalar.v[i >> 6] >> ((i & 63) as u64)) & 1
+		_ed_cswap(&r, &q, swap ^ bit); swap = bit; _ed_add(&q, &r, &q); _ed_double(&r, &r)
+	end
+	_ed_cswap(&r, &q, swap); _u448_copy(&out.x, &r.x); _u448_copy(&out.y, &r.y); _u448_copy(&out.z, &r.z)
 end
 
 export function _ed_encode(out57: *u8, p: *const Ed448Point)

@@ -15,6 +15,8 @@ struct CtState
 	stack_ptr_secret: u64[4]  // 256 slots for spilled secret_mem ptrs
 	ptr_stack:        u64     // bit r = GP register r holds a pointer derived from sp/rsp
 	sp_off:           i64     // tracked stack offset relative to routine entry
+	reg_sp_valid:     u64     // bit r = GP register r holds exact (entry_sp + reg_sp_off[r])
+	reg_sp_off:       i16[32] // exact stack offset relative to entry_sp for GP reg r
 	flags_taint:      u8      // 1 = CPU condition flags are secret-dependent
 	mem_tainted:      u8      // 1 = secret value stored to non-stack memory (conservative soundness)
 	mem_has_ptr_secret: u8    // 1 = secret_mem pointer stored to non-stack memory (conservative soundness)
@@ -22,7 +24,7 @@ struct CtState
 	stack_aliased:    u8      // 1 = stack access outside [-2048, 0) or sp_off diverged (disable strong update)
 	pad:              u8[3]
 end
-assert CtState.SIZE == 104
+assert CtState.SIZE == 176
 
 // ============================================================================
 // Contracts (100% dual-ABI verified on sysv_x64, aapcs64, darwin_a64)
@@ -81,7 +83,7 @@ end
 contract _ct_join_state
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.t0, abi.t1, abi.arg2, abi.arg3, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -151,7 +153,7 @@ contract verify_ct_routine
 	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1024
+	stack_max 1280
 	stack_net 0
 end
 
@@ -805,18 +807,36 @@ _ct_stack_set:
 	do
 		let ct @ abi.arg0, eff @ abi.arg1, vt @ abi.arg2, pt @ abi.arg3, fq @ abi.arg4
 		let msk @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		t1:32 = mem8[ct + CtState.stack_aliased]
+		if t1:32 ~= 0 then
+			.taint_all:
+			t1 = -1
+			if vt ~= 0 then
+				mem64[ct + CtState.stack_taint + 0] = t1
+				mem64[ct + CtState.stack_taint + 8] = t1
+				mem64[ct + CtState.stack_taint + 16] = t1
+				mem64[ct + CtState.stack_taint + 24] = t1
+			end
+			t0 = pt
+			t0 &= 1
+			if t0 ~= 0 then
+				mem64[ct + CtState.stack_ptr_secret + 0] = t1
+				mem64[ct + CtState.stack_ptr_secret + 8] = t1
+				mem64[ct + CtState.stack_ptr_secret + 16] = t1
+				mem64[ct + CtState.stack_ptr_secret + 24] = t1
+			end
+			ret
+		end
 		t0 = eff
 		t0 += 2048
 		if t0 <u 2048 then
+			eff := t0
 			t1 = eff
 			t1 &= 7
 			if t1 ~= 0 then
 				fq = 0
 			end
-			t1:32 = mem8[ct + CtState.stack_aliased]
-			if t1:32 ~= 0 then
-				fq = 0
-			end
+			t0 = eff
 			t0 >>= 3
 			t1 = t0
 			t1 >>= 6
@@ -824,52 +844,109 @@ _ct_stack_set:
 			t0 &= 63
 			msk = 1
 			msk <<= t0
-			eff = ct
-			eff += t1
-			t1 = mem64[eff + CtState.stack_taint]
+			t0 = ct
+			t0 += t1
+			t1 = mem64[t0 + CtState.stack_taint]
 			if vt ~= 0 then
 				t1 |= msk
-				mem64[eff + CtState.stack_taint] = t1
+				mem64[t0 + CtState.stack_taint] = t1
 			elseif fq ~= 0 then
 				t0 = msk
 				t0 = ~t0
 				t1 &= t0
-				mem64[eff + CtState.stack_taint] = t1
+				t0 = eff
+				t0 >>= 3
+				t0 >>= 6
+				t0 <<= 3
+				t0 += ct
+				mem64[t0 + CtState.stack_taint] = t1
 			end
-			t1 = mem64[eff + CtState.stack_ptr_secret]
+			t0 = eff
+			t0 >>= 3
+			t0 >>= 6
+			t0 <<= 3
+			t0 += ct
+			t1 = mem64[t0 + CtState.stack_ptr_secret]
 			t0 = pt
 			t0 &= 1
 			if t0 ~= 0 then
 				t1 |= msk
-				mem64[eff + CtState.stack_ptr_secret] = t1
+				t0 = eff
+				t0 >>= 3
+				t0 >>= 6
+				t0 <<= 3
+				t0 += ct
+				mem64[t0 + CtState.stack_ptr_secret] = t1
 			elseif fq ~= 0 then
 				t0 = msk
 				t0 = ~t0
 				t1 &= t0
-				mem64[eff + CtState.stack_ptr_secret] = t1
+				t0 = eff
+				t0 >>= 3
+				t0 >>= 6
+				t0 <<= 3
+				t0 += ct
+				mem64[t0 + CtState.stack_ptr_secret] = t1
+			end
+			// Unaligned store straddles slot and slot + 1
+			t1 = eff
+			t1 &= 7
+			if t1 ~= 0 then
+				t0 = pt
+				t0 &= 1
+				t0 |= vt
+				if t0 ~= 0 then
+					t0 = eff
+					t0 >>= 3
+					t0 += 1
+					if t0 <u 256 then
+						t1 = t0
+						t1 >>= 6
+						t1 <<= 3
+						t0 &= 63
+						msk = 1
+						msk <<= t0
+						t0 = ct
+						t0 += t1
+						if vt ~= 0 then
+							t1 = mem64[t0 + CtState.stack_taint]
+							t1 |= msk
+							mem64[t0 + CtState.stack_taint] = t1
+						end
+						t1 = pt
+						t1 &= 1
+						if t1 ~= 0 then
+							t1 = mem64[t0 + CtState.stack_ptr_secret]
+							t1 |= msk
+							mem64[t0 + CtState.stack_ptr_secret] = t1
+						end
+					else
+						t1 = 1
+						mem8[ct + CtState.stack_aliased] = t1
+						if vt ~= 0 then
+							mem8[ct + CtState.mem_tainted] = t1
+						end
+						t0 = pt
+						t0 &= 1
+						if t0 ~= 0 then
+							mem8[ct + CtState.mem_has_ptr_secret] = t1
+						end
+					end
+				end
 			end
 			ret
 		end
 		t1 = 1
 		mem8[ct + CtState.stack_aliased] = t1
-		t0 = eff
-		t0 >>= 3
-		t0 &= 63
-		msk = 1
-		msk <<= t0
 		if vt ~= 0 then
-			t1 = mem64[ct + CtState.stack_taint]
-			t1 |= msk
-			mem64[ct + CtState.stack_taint] = t1
+			mem8[ct + CtState.mem_tainted] = t1
 		end
 		t0 = pt
 		t0 &= 1
 		if t0 ~= 0 then
-			t1 = mem64[ct + CtState.stack_ptr_secret]
-			t1 |= msk
-			mem64[ct + CtState.stack_ptr_secret] = t1
+			mem8[ct + CtState.mem_has_ptr_secret] = t1
 		end
-		ret
+		goto .taint_all
 	end
 
 align 4
@@ -1010,6 +1087,40 @@ _ct_join_state:
 		nv |= t1
 		if nv ~= t0 then
 			mem8[dst + CtState.stack_aliased] = nv
+			chg = 1
+		end
+		// Intersect reg_sp_valid (exact sp-relative offsets must agree on both paths)
+		t0 = mem64[dst + CtState.reg_sp_valid]
+		t1 = mem64[src + CtState.reg_sp_valid]
+		nv = t0
+		nv &= t1
+		if nv ~= 0 then
+			let idx @ abi.arg4, bit @ abi.arg5
+			idx = 0
+			bit = 1
+			while idx <u 64 do
+				t1 = nv
+				t1 &= bit
+				if t1 ~= 0 then
+					t1 = dst
+					t1 += idx
+					t1:32 = mem16[t1 + CtState.reg_sp_off]
+					t0 = src
+					t0 += idx
+					t0:32 = mem16[t0 + CtState.reg_sp_off]
+					if t1 ~= t0 then
+						t1 = bit
+						t1 = ~t1
+						nv &= t1
+					end
+				end
+				bit <<= 1
+				idx += 2
+			end
+		end
+		t0 = mem64[dst + CtState.reg_sp_valid]
+		if nv ~= t0 then
+			mem64[dst + CtState.reg_sp_valid] = nv
 			chg = 1
 		end
 		// Reconcile sp_off divergence: collapse non-zero stack taint/ptr_secret to all-1s and mark aliased
@@ -1183,6 +1294,9 @@ _ct_handle_direct_call:
 			t0 = mem64[ct + CtState.ptr_stack]
 			t0 &= t1
 			mem64[ct + CtState.ptr_stack] = t0
+			t0 = mem64[ct + CtState.reg_sp_valid]
+			t0 &= t1
+			mem64[ct + CtState.reg_sp_valid] = t0
 			t0 = 0
 			mem8[ct + CtState.flags_taint] = t0
 			r0 = CT_OK
@@ -1249,7 +1363,7 @@ _ct_x86_check_mem:
 			if a1 ~= 0 then
 				mflg |= 4
 			end
-			// Stack-relative if unindexed [rsp + const_disp]
+			// Stack-relative if unindexed [rsp + const_disp] or [reg_sp_valid + const_disp]
 			t1 = mem64[op + x86_enc.XO_BASE_NUM]
 			if t1 == 4 then
 				mflg |= 4
@@ -1264,6 +1378,28 @@ _ct_x86_check_mem:
 						mem64[stack + frame.slot] = t0
 						t0 = 1
 						mem64[stack + frame.is_stk] = t0
+					end
+				end
+			else
+				a1 = mem64[ct + CtState.reg_sp_valid]
+				a1 &= r0
+				if a1 ~= 0 then
+					a1:32 = mem8[op + x86_enc.XO_IDX_CLS]
+					if a1 == x86_enc.XR_NONE then
+						a0 = st
+						a1 = mem64[op + x86_enc.XO_DISP]
+						invoke _ct_eval_disp
+						if r1 ~= 0 then
+							t1 = mem64[op + x86_enc.XO_BASE_NUM]
+							t1 <<= 1
+							t1 += ct
+							t0:32 = mem16[t1 + CtState.reg_sp_off]
+							t0 = sext16(t0)
+							t0 += r0
+							mem64[stack + frame.slot] = t0
+							t0 = 1
+							mem64[stack + frame.is_stk] = t0
+						end
 					end
 				end
 			end
@@ -1487,6 +1623,12 @@ _ct_x86_write_op:
 				a0 := t0
 				invoke _ct_bit_mask
 				t1 := r0
+				// Invalidate reg_sp_valid for any GP write (re-set by lea/mov if exact)
+				a0 = t1
+				a0 = ~a0
+				a1 = mem64[ct + CtState.reg_sp_valid]
+				a1 &= a0
+				mem64[ct + CtState.reg_sp_valid] = a1
 				if is_full ~= 0 then
 					// Full 32/64-bit write: overwrite bit in gp_taint, ptr_secret, ptr_stack
 					a0 = t1
@@ -1554,15 +1696,34 @@ _ct_x86_write_op:
 					invoke _ct_stack_set
 				else
 					// Non-stack store (or indirect/indexed stack store)
+					// a3 = mflg from _ct_x86_check_mem (bit 2 = touches_stack)
+					t1 = a3
+					t1 &= 4
 					if vt ~= 0 then
 						t0 = 1
 						mem8[ct + CtState.mem_tainted] = t0
+						if t1 ~= 0 then
+							mem8[ct + CtState.stack_aliased] = t0
+							t0 = -1
+							mem64[ct + CtState.stack_taint + 0] = t0
+							mem64[ct + CtState.stack_taint + 8] = t0
+							mem64[ct + CtState.stack_taint + 16] = t0
+							mem64[ct + CtState.stack_taint + 24] = t0
+						end
 					end
 					t0 = pt
 					t0 &= 1
 					if t0 ~= 0 then
 						t0 = 1
 						mem8[ct + CtState.mem_has_ptr_secret] = t0
+						if t1 ~= 0 then
+							mem8[ct + CtState.stack_aliased] = t0
+							t0 = -1
+							mem64[ct + CtState.stack_ptr_secret + 0] = t0
+							mem64[ct + CtState.stack_ptr_secret + 8] = t0
+							mem64[ct + CtState.stack_ptr_secret + 16] = t0
+							mem64[ct + CtState.stack_ptr_secret + 24] = t0
+						end
 					end
 				end
 				r0 = CT_OK
@@ -1882,6 +2043,62 @@ _ct_step_x86:
 				a2 = mem64[stack + frame.op0]
 				a3 = ct
 				invoke _ct_x86_write_op
+				if r0 == CT_OK then
+					// Propagate exact sp-relative offset on 64-bit reg-to-reg mov
+					t0 = mem64[stack + frame.op0]
+					t1:32 = mem8[t0 + x86_enc.XO_KIND]
+					if t1 == x86_enc.XOP_REG then
+						t1 = smem8[t0 + x86_enc.XO_RCLS]
+						if t1 == x86_enc.XR_GP64 then
+							a2 = mem64[stack + frame.op1]
+							t1:32 = mem8[a2 + x86_enc.XO_KIND]
+							if t1 == x86_enc.XOP_REG then
+								t1 = smem8[a2 + x86_enc.XO_RCLS]
+								if t1 == x86_enc.XR_GP64 then
+									a0:32 = mem8[a2 + x86_enc.XO_RNUM]
+									if a0 == 4 then
+										t0 = mem64[ct + CtState.sp_off]
+										a1 = sext16(t0)
+										if a1 == t0 then
+											t0 = mem64[stack + frame.op0]
+											t0:32 = mem8[t0 + x86_enc.XO_RNUM]
+											a0 := t0
+											t0 <<= 1
+											t0 += ct
+											mem16[t0 + CtState.reg_sp_off] = a1:32
+											invoke _ct_bit_mask
+											t1 = mem64[ct + CtState.reg_sp_valid]
+											t1 |= r0
+											mem64[ct + CtState.reg_sp_valid] = t1
+										end
+									else
+										invoke _ct_bit_mask
+										t1 = mem64[ct + CtState.reg_sp_valid]
+										t1 &= r0
+										if t1 ~= 0 then
+											a2 = mem64[stack + frame.op1]
+											t0:32 = mem8[a2 + x86_enc.XO_RNUM]
+											t0 <<= 1
+											t0 += ct
+											a1:32 = mem16[t0 + CtState.reg_sp_off]
+											t0 = mem64[stack + frame.op0]
+											t0:32 = mem8[t0 + x86_enc.XO_RNUM]
+											a0 := t0
+											t0 <<= 1
+											t0 += ct
+											mem16[t0 + CtState.reg_sp_off] = a1:32
+											invoke _ct_bit_mask
+											t1 = mem64[ct + CtState.reg_sp_valid]
+											t1 |= r0
+											mem64[ct + CtState.reg_sp_valid] = t1
+										end
+									end
+								end
+							end
+						end
+					end
+					r0 = CT_OK
+				end
 				goto .sx_ret
 			end
 			a0 = mnem
@@ -1995,6 +2212,69 @@ _ct_step_x86:
 				a4 = mem64[stack + frame.vt0]
 				a5 = mem64[stack + frame.pt0]
 				invoke _ct_x86_write_op
+				if r0 == CT_OK then
+					// Track exact sp-relative offset for `lea r64, [rsp/reg_sp_valid + const_disp]`
+					a2 = mem64[stack + frame.op1]
+					t0:32 = mem8[a2 + x86_enc.XO_IDX_CLS]
+					if t0 == x86_enc.XR_NONE then
+						t0 = mem64[a2 + x86_enc.XO_BASE_CLS]
+						if t0 == x86_enc.XR_GP64 then
+							t0 = mem64[stack + frame.op0]
+							t1:32 = mem8[t0 + x86_enc.XO_KIND]
+							if t1 == x86_enc.XOP_REG then
+								t1 = smem8[t0 + x86_enc.XO_RCLS]
+								if t1 == x86_enc.XR_GP64 then
+									t1 = mem64[a2 + x86_enc.XO_BASE_NUM]
+									if t1 == 4 then
+										a0 = st
+										a1 = mem64[a2 + x86_enc.XO_DISP]
+										invoke _ct_eval_disp
+										if r1 ~= 0 then
+											t0 = mem64[ct + CtState.sp_off]
+											t0 += r0
+											goto .sx_lea_set_sp
+										end
+									else
+										a0 := t1
+										invoke _ct_bit_mask
+										t1 = mem64[ct + CtState.reg_sp_valid]
+										t1 &= r0
+										if t1 ~= 0 then
+											a2 = mem64[stack + frame.op1]
+											a0 = st
+											a1 = mem64[a2 + x86_enc.XO_DISP]
+											invoke _ct_eval_disp
+											if r1 ~= 0 then
+												a2 = mem64[stack + frame.op1]
+												t1 = mem64[a2 + x86_enc.XO_BASE_NUM]
+												t1 <<= 1
+												t1 += ct
+												t0:32 = mem16[t1 + CtState.reg_sp_off]
+												t0 = sext16(t0)
+												t0 += r0
+												.sx_lea_set_sp:
+												a1 = sext16(t0)
+												if a1 == t0 then
+													t0 = mem64[stack + frame.op0]
+													t0:32 = mem8[t0 + x86_enc.XO_RNUM]
+													a0 := t0
+													t0 <<= 1
+													t0 += ct
+													mem16[t0 + CtState.reg_sp_off] = a1:32
+													invoke _ct_bit_mask
+													t1 = mem64[ct + CtState.reg_sp_valid]
+													t1 |= r0
+													mem64[ct + CtState.reg_sp_valid] = t1
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+					r0 = CT_OK
+				end
 				goto .sx_ret
 			end
 
@@ -2329,11 +2609,13 @@ _ct_step_x86:
 			goto .sx_ret
 			.sx_not_self_clr:
 
-			// add (tracks `add rsp, imm` & propagates ptr_secret / ptr_stack!)
+			// add (tracks `add rsp, imm` & `add r64, imm` for reg_sp_valid & propagates ptr_secret / ptr_stack!)
 			a0 = mnem
 			addr.near @a1, xm_add
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				t0 = 0
+				mem64[stack + frame.flag_tag] = t0
 				a0 = mem64[stack + frame.op0]
 				t0:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
@@ -2349,6 +2631,39 @@ _ct_step_x86:
 								t0 = mem64[ct + CtState.sp_off]
 								t0 += r0
 								mem64[ct + CtState.sp_off] = t0
+							end
+						end
+					else
+						t0 = smem8[a0 + x86_enc.XO_RCLS]
+						if t0 == x86_enc.XR_GP64 then
+							a0 := t1
+							invoke _ct_bit_mask
+							t0 = mem64[ct + CtState.reg_sp_valid]
+							t0 &= r0
+							if t0 ~= 0 then
+								a1 = mem64[stack + frame.op1]
+								t0:32 = mem8[a1 + x86_enc.XO_KIND]
+								if t0 == x86_enc.XOP_IMM then
+									a0 = st
+									a1 = mem64[a1 + x86_enc.XO_BASE_CLS]
+									invoke _ct_eval_disp
+									if r1 ~= 0 then
+										a1 := r0
+										t0 = mem64[stack + frame.op0]
+										t1:32 = mem8[t0 + x86_enc.XO_RNUM]
+										t1 <<= 1
+										t1 += ct
+										t0:32 = mem16[t1 + CtState.reg_sp_off]
+										t0 = sext16(t0)
+										t0 += a1
+										a1 = sext16(t0)
+										if a1 == t0 then
+											mem64[stack + frame.vt1] = t0
+											t0 = 1
+											mem64[stack + frame.flag_tag] = t0
+										end
+									end
+								end
 							end
 						end
 					end
@@ -2381,6 +2696,23 @@ _ct_step_x86:
 				a2 = mem64[stack + frame.op0]
 				a3 = ct
 				invoke _ct_x86_write_op
+				if r0 == CT_OK then
+					t0 = mem64[stack + frame.flag_tag]
+					if t0 ~= 0 then
+						a1 = mem64[stack + frame.vt1]
+						t0 = mem64[stack + frame.op0]
+						t0:32 = mem8[t0 + x86_enc.XO_RNUM]
+						a0 := t0
+						t0 <<= 1
+						t0 += ct
+						mem16[t0 + CtState.reg_sp_off] = a1:32
+						invoke _ct_bit_mask
+						t1 = mem64[ct + CtState.reg_sp_valid]
+						t1 |= r0
+						mem64[ct + CtState.reg_sp_valid] = t1
+					end
+					r0 = CT_OK
+				end
 				goto .sx_ret
 			end
 
@@ -2942,6 +3274,9 @@ _ct_a64_write_reg:
 			t0 |= bit
 		end
 		mem64[ct + CtState.ptr_stack] = t0
+		t0 = mem64[ct + CtState.reg_sp_valid]
+		t0 &= t1
+		mem64[ct + CtState.reg_sp_valid] = t0
 		ret
 	end
 
@@ -3080,6 +3415,32 @@ _ct_a64_check_mem:
 					end
 					t0 = 1
 					mem64[stack + frame.is_stk] = t0
+				end
+			else
+				a0 := t1
+				invoke _ct_bit_mask
+				t0 = mem64[ct + CtState.reg_sp_valid]
+				t0 &= r0
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.mode]
+					if t0 ~= a64_enc.AMEM_PRE then
+						if t0 ~= a64_enc.AMEM_POST then
+							a0 = st
+							a1 = mem64[op + a64_enc.AO_E]
+							invoke _ct_eval_disp
+							if r1 ~= 0 then
+								t1 = mem64[stack + frame.bnum]
+								t1 <<= 1
+								t1 += ct
+								t0:32 = mem16[t1 + CtState.reg_sp_off]
+								t0 = sext16(t0)
+								t0 += r0
+								mem64[stack + frame.eff_off] = t0
+								t0 = 1
+								mem64[stack + frame.is_stk] = t0
+							end
+						end
+					end
 				end
 			end
 
@@ -3463,15 +3824,34 @@ _ct_step_a64:
 					a3 = mem64[stack + frame.pt1]
 					invoke _ct_stack_set
 				else
+					// a3 = mflg from _ct_a64_check_mem (bit 2 = touches_stack)
+					t1 = a3
+					t1 &= 4
 					t0 = mem64[stack + frame.vt1]
 					if t0 ~= 0 then
 						a0 = 1
 						mem8[ct + CtState.mem_tainted] = a0
+						if t1 ~= 0 then
+							mem8[ct + CtState.stack_aliased] = a0
+							a0 = -1
+							mem64[ct + CtState.stack_taint + 0] = a0
+							mem64[ct + CtState.stack_taint + 8] = a0
+							mem64[ct + CtState.stack_taint + 16] = a0
+							mem64[ct + CtState.stack_taint + 24] = a0
+						end
 					end
 					t0 = mem64[stack + frame.pt1]
 					if t0 ~= 0 then
 						a0 = 1
 						mem8[ct + CtState.mem_has_ptr_secret] = a0
+						if t1 ~= 0 then
+							mem8[ct + CtState.stack_aliased] = a0
+							a0 = -1
+							mem64[ct + CtState.stack_ptr_secret + 0] = a0
+							mem64[ct + CtState.stack_ptr_secret + 8] = a0
+							mem64[ct + CtState.stack_ptr_secret + 16] = a0
+							mem64[ct + CtState.stack_ptr_secret + 24] = a0
+						end
 					end
 				end
 				r0 = CT_OK
@@ -3531,12 +3911,23 @@ _ct_step_a64:
 					a3 = mem64[stack + frame.pt2]
 					invoke _ct_stack_set
 				else
+					// a3 = mflg from _ct_a64_check_mem (bit 2 = touches_stack)
+					t1 = a3
+					t1 &= 4
 					t0 = mem64[stack + frame.vt1]
 					a0 = mem64[stack + frame.vt2]
 					t0 |= a0
 					if t0 ~= 0 then
 						a0 = 1
 						mem8[ct + CtState.mem_tainted] = a0
+						if t1 ~= 0 then
+							mem8[ct + CtState.stack_aliased] = a0
+							a0 = -1
+							mem64[ct + CtState.stack_taint + 0] = a0
+							mem64[ct + CtState.stack_taint + 8] = a0
+							mem64[ct + CtState.stack_taint + 16] = a0
+							mem64[ct + CtState.stack_taint + 24] = a0
+						end
 					end
 					t0 = mem64[stack + frame.pt1]
 					a0 = mem64[stack + frame.pt2]
@@ -3544,6 +3935,14 @@ _ct_step_a64:
 					if t0 ~= 0 then
 						a0 = 1
 						mem8[ct + CtState.mem_has_ptr_secret] = a0
+						if t1 ~= 0 then
+							mem8[ct + CtState.stack_aliased] = a0
+							a0 = -1
+							mem64[ct + CtState.stack_ptr_secret + 0] = a0
+							mem64[ct + CtState.stack_ptr_secret + 8] = a0
+							mem64[ct + CtState.stack_ptr_secret + 16] = a0
+							mem64[ct + CtState.stack_ptr_secret + 24] = a0
+						end
 					end
 				end
 				r0 = CT_OK
@@ -3563,6 +3962,48 @@ _ct_step_a64:
 				a0 = mem64[stack + frame.op0]
 				a1 = ct
 				invoke _ct_a64_write_reg
+				// Propagate exact sp-relative offset on `mov xD, xS` or `mov xD, sp`
+				t0 = mem64[stack + frame.op0]
+				t1:32 = mem16[t0 + a64_enc.AO_A]
+				if t1 == a64_enc.RCLS_X then
+					a2 = mem64[stack + frame.op1]
+					t1:32 = mem16[a2 + a64_enc.AO_A]
+					if t1 == a64_enc.RCLS_SP then
+						t0 = mem64[ct + CtState.sp_off]
+						goto .sa_mov_set_sp
+					elseif t1 == a64_enc.RCLS_X then
+						a0 = mem64[a2 + a64_enc.AO_B]
+						if a0 <u 31 then
+							invoke _ct_bit_mask
+							t1 = mem64[ct + CtState.reg_sp_valid]
+							t1 &= r0
+							if t1 ~= 0 then
+								a2 = mem64[stack + frame.op1]
+								t1 = mem64[a2 + a64_enc.AO_B]
+								t1 <<= 1
+								t1 += ct
+								t0:32 = mem16[t1 + CtState.reg_sp_off]
+								t0 = sext16(t0)
+								.sa_mov_set_sp:
+								a1 = sext16(t0)
+								if a1 == t0 then
+									t0 = mem64[stack + frame.op0]
+									t0 = mem64[t0 + a64_enc.AO_B]
+									if t0 <u 31 then
+										a0 := t0
+										t0 <<= 1
+										t0 += ct
+										mem16[t0 + CtState.reg_sp_off] = a1:32
+										invoke _ct_bit_mask
+										t1 = mem64[ct + CtState.reg_sp_valid]
+										t1 |= r0
+										mem64[ct + CtState.reg_sp_valid] = t1
+									end
+								end
+							end
+						end
+					end
+				end
 				r0 = CT_OK
 				goto .sa_ret
 			end
@@ -3883,6 +4324,61 @@ _ct_step_a64:
 					end
 				end
 			end
+			// Compute exact sp-relative offset BEFORE _ct_a64_write_reg clears reg_sp_valid[op0] (handles op0 == op1!)
+			t0 = 0
+			mem64[stack + frame.vt2] = t0
+			t0 = mem64[stack + frame.op0]
+			t1:32 = mem16[t0 + a64_enc.AO_A]
+			if t1 == a64_enc.RCLS_X then
+				a2 = mem64[stack + frame.op2]
+				t1:32 = mem16[a2 + a64_enc.AO_KIND]
+				if t1 == a64_enc.AOP_IMM then
+					a0 = st
+					a1 = mem64[a2 + a64_enc.AO_E]
+					invoke _ct_eval_disp
+					if r1 ~= 0 then
+						t1 = mem64[stack + frame.is_sub]
+						if t1 ~= 0 then
+							t1 = 0
+							t1 -= r0
+							r0 := t1
+						end
+						mem64[stack + frame.eff_off] = r0
+						a2 = mem64[stack + frame.op1]
+						t1:32 = mem16[a2 + a64_enc.AO_A]
+						if t1 == a64_enc.RCLS_SP then
+							t0 = mem64[ct + CtState.sp_off]
+							t1 = mem64[stack + frame.eff_off]
+							t0 += t1
+							goto .sa_add_chk_sp
+						elseif t1 == a64_enc.RCLS_X then
+							a0 = mem64[a2 + a64_enc.AO_B]
+							if a0 <u 31 then
+								invoke _ct_bit_mask
+								t1 = mem64[ct + CtState.reg_sp_valid]
+								t1 &= r0
+								if t1 ~= 0 then
+									a2 = mem64[stack + frame.op1]
+									t1 = mem64[a2 + a64_enc.AO_B]
+									t1 <<= 1
+									t1 += ct
+									t0:32 = mem16[t1 + CtState.reg_sp_off]
+									t0 = sext16(t0)
+									t1 = mem64[stack + frame.eff_off]
+									t0 += t1
+									.sa_add_chk_sp:
+									a1 = sext16(t0)
+									if a1 == t0 then
+										mem64[stack + frame.eff_off] = t0
+										t0 = 1
+										mem64[stack + frame.vt2] = t0
+									end
+								end
+							end
+						end
+					end
+				end
+			end
 			a0 = mem64[stack + frame.op1]
 			a1 = ct
 			invoke _ct_a64_read_reg
@@ -3902,6 +4398,22 @@ _ct_step_a64:
 			a0 = mem64[stack + frame.op0]
 			a1 = ct
 			invoke _ct_a64_write_reg
+			t0 = mem64[stack + frame.vt2]
+			if t0 ~= 0 then
+				a1 = mem64[stack + frame.eff_off]
+				t0 = mem64[stack + frame.op0]
+				t0 = mem64[t0 + a64_enc.AO_B]
+				if t0 <u 31 then
+					a0 := t0
+					t0 <<= 1
+					t0 += ct
+					mem16[t0 + CtState.reg_sp_off] = a1:32
+					invoke _ct_bit_mask
+					t1 = mem64[ct + CtState.reg_sp_valid]
+					t1 |= r0
+					mem64[ct + CtState.reg_sp_valid] = t1
+				end
+			end
 			r0 = CT_OK
 			goto .sa_ret
 			.sa_not_addsub:
