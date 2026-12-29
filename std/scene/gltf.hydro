@@ -852,7 +852,7 @@ read_component_f32:
 		return value * 0.0000152590218967
 	end
 
-	export function extract_primitive(asset: *const GltfAsset, index: usize, vertices: *GltfVertex, max_vertices: usize, indices: *u32, max_indices: usize, counts: *u32): bool
+	export "c" function extract_primitive(asset: *const GltfAsset, index: usize, vertices: *GltfVertex, max_vertices: usize, indices: *u32, max_indices: usize, counts: *u32): bool
 		if asset == nil or vertices == nil or indices == nil or counts == nil or index >= asset.num_prims as usize or not validate(asset) then return false end
 		local prims = &asset.prims[0] as *const GltfPrimitive
 		local p = &prims[index]
@@ -905,7 +905,7 @@ read_component_f32:
 		return true
 	end
 
-	export function bake_adreno_vertices(vertices: *const GltfVertex, count: usize, material: *const mat.MaterialPbr, model: *const m3d.Mat4, camera: *const f32, light: *const f32, out: *AdrenoVertex): bool
+	export "c" function bake_adreno_vertices(vertices: *const GltfVertex, count: usize, material: *const mat.MaterialPbr, model: *const m3d.Mat4, camera: *const f32, light: *const f32, out: *AdrenoVertex): bool
 		if vertices == nil or camera == nil or light == nil or out == nil then return false end
 		local fallback: mat.MaterialPbr
 		if material == nil then mat.init_gltf_default(&fallback); material = &fallback end

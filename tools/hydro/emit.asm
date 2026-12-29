@@ -1942,6 +1942,21 @@ emit_spec_expr:
                         goto .ret
                     end
                 end
+                t0 = 0
+                mem64[stack + frame.wrap] = t0
+                t1 = mem32[s_np + defs.AstNode.op]
+                if t1 == defs.OP_ADD then
+                    goto .bin_wrap
+                elseif t1 == defs.OP_SUB then
+                    goto .bin_wrap
+                elseif t1 == defs.OP_MUL then
+                    goto .bin_wrap
+                elseif t1 == defs.OP_SHL then
+                .bin_wrap:
+                    a0 = mem32[s_np + defs.AstNode.type_id]
+                    invoke emit_spec_ext_pfx
+                    mem64[stack + frame.wrap] = r0
+                end
                 a0 = 40 // '('
                 invoke hsys.out_ch
                 a0 = mem32[s_np + defs.AstNode.a]
@@ -2005,6 +2020,11 @@ emit_spec_expr:
                 invoke emit_spec_expr
                 a0 = 41 // ')'
                 invoke hsys.out_ch
+                t0 = mem64[stack + frame.wrap]
+                if t0 ~= 0 then
+                    a0 = 41 // ')'
+                    invoke hsys.out_ch
+                end
                 goto .ret
             end
 

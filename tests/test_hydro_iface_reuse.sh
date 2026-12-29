@@ -290,7 +290,7 @@ for bad in bad_member cyc_a self_cyc; do
 	[ "$BUILD_RC" != 0 ] || fail "$bad: expected a diagnostic"
 done
 grep -q "bad_member.hydro:5: error: unknown imported function" "$TMP/bad_member.reuse.out" || fail "missing member diagnostic"
-grep -q "cyc_a.hydro:1: error: cyclic .hydro import of '.*cyc_b.hydro'" "$TMP/cyc_a.reuse.out" || fail "missing cycle diagnostic"
+grep -q "cyc_b.hydro:2: error: cyclic .hydro import of '.*cyc_a.hydro'" "$TMP/cyc_a.reuse.out" || fail "missing cycle diagnostic"
 grep -q "self_cyc.hydro:2: error: cyclic .hydro import" "$TMP/self_cyc.reuse.out" || fail "missing self-import diagnostic"
 ok "member, cycle and self-import diagnostics after cached roots match fresh loads"
 

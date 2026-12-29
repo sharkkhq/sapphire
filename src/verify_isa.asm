@@ -3308,6 +3308,32 @@ step_x86:
 				if r0 == 0 then
 					goto .sx_unsup
 				end
+				a0 = mem64[stack + frame.op0]
+				t0:32 = mem8[a0 + x86_enc.XO_KIND]
+				if t0 == x86_enc.XOP_REG then
+					t0:32 = mem8[a0 + x86_enc.XO_RNUM]
+					if t0 == 2 then
+						t0:32 = mem8[a0 + x86_enc.XO_RCLS]
+						if t0 == x86_enc.XR_GP32 then
+							goto .mov_chk_zrdx
+						elseif t0 == x86_enc.XR_GP64 then
+						.mov_chk_zrdx:
+							a1 = mem64[stack + frame.op1]
+							t1:32 = mem8[a1 + x86_enc.XO_KIND]
+							if t1 == x86_enc.XOP_IMM then
+								a0 = is
+								a1 = mem64[a1 + x86_enc.XO_BASE_CLS]
+								invoke _x64_eval_imm
+								if r1 ~= 0 then
+									if r0 == 0 then
+										t0 = mem64[is + 16]
+										mem64[is + IsaState.zero_rdx] = t0
+									end
+								end
+							end
+						end
+					end
+				end
 				r0 = STEP_NEXT
 				goto .sx_ret
 			end

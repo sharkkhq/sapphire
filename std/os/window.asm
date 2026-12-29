@@ -4482,7 +4482,7 @@ else
 end
 
 // Optional dependency bundle for the typed facade; importing still emits no bytes.
-region backend, align=16
+region backend, exec, align=16
 if_abi linux
 	emit mem.text
 	emit los.text

@@ -36,6 +36,7 @@ export function streq(a: *const u8, b: *const u8): u64
 end
 
 export function tolower_char(c: u64): u64
+	ensures ((c as u32) >= 65 and (c as u32) <= 90 and result == ((c as u32) + 32) as u64) or (not ((c as u32) >= 65 and (c as u32) <= 90) and result == c)
 	if (c as u32 >= 65) and (c as u32 <= 90) then
 		return (c as u32 + 32) as u64
 	end
@@ -59,12 +60,14 @@ export function strcaseeq(a: *const u8, b: *const u8): u64
 end
 
 export function is_ident_start(c: u64): u64
+	ensures ((((c as u32) >= 65 and (c as u32) <= 90) or ((c as u32) >= 97 and (c as u32) <= 122) or (c as u32) == 95) and result == 1) or (not (((c as u32) >= 65 and (c as u32) <= 90) or ((c as u32) >= 97 and (c as u32) <= 122) or (c as u32) == 95) and result == 0)
 	if c as u32 == 95 then return 1 end
 	if (((c as u32) | 32) - 97) < 26 then return 1 end
 	return 0
 end
 
 export function is_ident_char(c: u64): u64
+	ensures ((((c as u32) >= 65 and (c as u32) <= 90) or ((c as u32) >= 97 and (c as u32) <= 122) or ((c as u32) >= 48 and (c as u32) <= 57) or (c as u32) == 95) and result == 1) or (not (((c as u32) >= 65 and (c as u32) <= 90) or ((c as u32) >= 97 and (c as u32) <= 122) or ((c as u32) >= 48 and (c as u32) <= 57) or (c as u32) == 95) and result == 0)
 	if c as u32 == 95 then return 1 end
 	if ((c as u32) - 48) < 10 then return 1 end
 	if (((c as u32) | 32) - 97) < 26 then return 1 end
@@ -152,6 +155,8 @@ export function parse_u16_dec_slice(text: *const u8, length: u64): (u64, u64)
 end
 
 export function i128_fits_signed(lo: u64, hi: u64, width: u64): u64
+	requires width >= 1 and width <= 64
+	ensures (((hi == 0 and lo <= (((1 as u64) << (width - 1)) - 1)) or (hi == 0xffffffffffffffff and lo >= (0 - ((1 as u64) << (width - 1))))) and result == 1) or (not ((hi == 0 and lo <= (((1 as u64) << (width - 1)) - 1)) or (hi == 0xffffffffffffffff and lo >= (0 - ((1 as u64) << (width - 1))))) and result == 0)
 	if width == 64 then
 		if hi == 0 then
 			if (lo as i64) >= 0 then return 1 end
@@ -172,6 +177,8 @@ export function i128_fits_signed(lo: u64, hi: u64, width: u64): u64
 end
 
 export function i128_fits_unsigned(lo: u64, hi: u64, width: u64): u64
+	requires width >= 1 and width <= 64
+	ensures ((hi == 0 and (width == 64 or lo <= (((1 as u64) << width) - 1))) and result == 1) or (not (hi == 0 and (width == 64 or lo <= (((1 as u64) << width) - 1))) and result == 0)
 	if hi ~= 0 then return 0 end
 	if width == 64 then return 1 end
 	local mask: u64 = ((1 as u64) << width) - 1
@@ -180,6 +187,8 @@ export function i128_fits_unsigned(lo: u64, hi: u64, width: u64): u64
 end
 
 export function i128_fits_data_width(lo: u64, hi: u64, width: u64): u64
+	requires width >= 1 and width <= 64
+	ensures (((hi == 0 and (width == 64 or lo <= (((1 as u64) << width) - 1))) or (hi == 0xffffffffffffffff and lo >= (0 - ((1 as u64) << (width - 1))))) and result == 1) or (not ((hi == 0 and (width == 64 or lo <= (((1 as u64) << width) - 1))) or (hi == 0xffffffffffffffff and lo >= (0 - ((1 as u64) << (width - 1))))) and result == 0)
 	if width == 64 then
 		if hi == 0 then return 1 end
 		if (hi == 0xffffffffffffffff) and ((lo as i64) < 0) then return 1 end
@@ -198,6 +207,9 @@ export function i128_fits_data_width(lo: u64, hi: u64, width: u64): u64
 end
 
 export function i128_cmp(a_lo: u64, a_hi: u64, b_lo: u64, b_hi: u64): i64
+	ensures not ((a_hi as i64) < (b_hi as i64) or (a_hi == b_hi and a_lo < b_lo)) or result == -1
+	ensures not (a_hi == b_hi and a_lo == b_lo) or result == 0
+	ensures not ((a_hi as i64) > (b_hi as i64) or (a_hi == b_hi and a_lo > b_lo)) or result == 1
 	if (a_hi as i64) < (b_hi as i64) then return -1 end
 	if (a_hi as i64) > (b_hi as i64) then return 1 end
 	if a_lo < b_lo then return -1 end
@@ -206,6 +218,9 @@ export function i128_cmp(a_lo: u64, a_hi: u64, b_lo: u64, b_hi: u64): i64
 end
 
 export function semver_caret_matches(mod_major: u64, mod_minor: u64, mod_patch: u64, req_major: u64, req_minor: u64, req_patch: u64): u64
+	ensures not (req_major > 0) or (((mod_major == req_major and (mod_minor > req_minor or (mod_minor == req_minor and mod_patch >= req_patch))) and result == 1) or (not (mod_major == req_major and (mod_minor > req_minor or (mod_minor == req_minor and mod_patch >= req_patch))) and result == 0))
+	ensures not (req_major == 0 and req_minor > 0) or (((mod_major == 0 and mod_minor == req_minor and mod_patch >= req_patch) and result == 1) or (not (mod_major == 0 and mod_minor == req_minor and mod_patch >= req_patch) and result == 0))
+	ensures not (req_major == 0 and req_minor == 0) or (((mod_major == 0 and mod_minor == 0 and mod_patch == req_patch) and result == 1) or (not (mod_major == 0 and mod_minor == 0 and mod_patch == req_patch) and result == 0))
 	if req_major > 0 then
 		if mod_major ~= req_major then return 0 end
 		if mod_minor > req_minor then return 1 end
@@ -270,6 +285,14 @@ end
 const assert(sizeof(SpawnPipeArgs) == 56)
 
 export function solver_proc_init(proc: *SolverProc)
+	requires no_uadd_ovf(proc as u64, 48)
+	writes proc, 48
+	ensures proc.pid == -1
+	ensures proc.in_wr == -1
+	ensures proc.out_rd == -1
+	ensures proc.exe == 0
+	ensures proc.out_buf == 0
+	ensures proc.out_cap == 0
 	proc.pid = -1
 	proc.in_wr = -1
 	proc.out_rd = -1

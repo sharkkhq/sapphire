@@ -40,12 +40,12 @@ start f64_prove "$KY" prove --check-unemitted --target sysv_x64,aapcs64 --only n
 start f64_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.hydro"
 start f64_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.hydro"
 
-# ---- Part 2: src/sys_common.asm ----
+# ---- Part 2: src/scan_common.hydro ----
 SYS_COMMON_FNS="tolower_char,is_ident_start,is_ident_char,i128_fits_signed,i128_fits_unsigned,i128_fits_data_width,i128_cmp,semver_caret_matches,solver_proc_init"
 
-start sys_prove "$KY" prove --check-unemitted --check-mem --target sysv_x64,aapcs64 --only "$SYS_COMMON_FNS" "$ROOT/src/sys_common.asm"
-start sys_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$SYS_COMMON_FNS" "$ROOT/src/sys_common.asm"
-start sys_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$SYS_COMMON_FNS" "$ROOT/src/sys_common.asm"
+start sys_prove "$KY" prove --check-unemitted --check-mem --target sysv_x64,aapcs64 --only "$SYS_COMMON_FNS" "$ROOT/src/scan_common.hydro"
+start sys_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$SYS_COMMON_FNS" "$ROOT/src/scan_common.hydro"
+start sys_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$SYS_COMMON_FNS" "$ROOT/src/scan_common.hydro"
 
 # ---- Part 2b: Sapphire encoder & optimizer predicates (src/sapphire.asm) ----
 SAPPHIRE_FNS="is_r64,is_zr_gp,is_sp_gp,mod_to_shift,mod_to_ext,check_imm_width,reg_size,is_gp_sz,is_gp,imm_fits_s8_for_sz,imm_fits_store_sz"

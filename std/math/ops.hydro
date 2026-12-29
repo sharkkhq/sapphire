@@ -15,7 +15,7 @@ export function divrem_u64(a: u64, b: u64): (u64, u64)
 		return 0, 0
 	end
 	local q: u64 = a / b
-	local r: u64 = a - q * b
+	local r: u64 = a % b
 	return q, r
 end
 
