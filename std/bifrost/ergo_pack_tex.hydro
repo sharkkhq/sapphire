@@ -686,17 +686,8 @@ function _tex_memory(desc: *const TexUploadDesc, sampler_override: *const u32, q
 		alloc_flt = bt.FILTER_LINEAR_MIPMAP_LINEAR
 	end
 
-	// Zero pitch asks core for its default layout. Supply the base pitch only
-	// where the allocator differs from that default.
+	// Zero pitch asks core for the device's default mip layout.
 	local shape: bt.Texture = { width = layout.width, height = layout.height, format = fmt, mip_levels = alloc_mips, ..0 }
-	if not decode then
-		if caps.kind == bt.BACKEND_METAL and info.block_width > 1 then
-			shape.pitch = layout.row_pitch_bytes
-		elseif caps.kind == bt.BACKEND_NVIDIA or (caps.kind == bt.BACKEND_METAL and not load_all) then
-			if layout.row_pitch_bytes > 0xFFFFFF00 then return bt.ERR_OVERFLOW end
-			shape.pitch = (layout.row_pitch_bytes + 255) & 0xFFFFFF00
-		end
-	end
 	local peak: u64 = 0
 	for level in 0 ..< alloc_mips do
 		rc = _tex_level(desc, &hdr, info, &shape, mip + (level as u8), level, decode, &peak)

@@ -260,6 +260,18 @@ tex_mip_layout:
 				t1:32 = 256
 				t0:32 = bt.MIP_LAYOUT_LINEAR
 				mem32[stack + frame.lay_fl] = t0:32
+			elseif t0:32 == bt.BackendKind.NVIDIA then
+				t1:32 = 256
+				t0:32 = bt.MIP_LAYOUT_LINEAR
+				mem32[stack + frame.lay_fl] = t0:32
+			elseif t0:32 == bt.BackendKind.METAL then
+				if sv0:32 <=u 1 then
+					t1:32 = 256
+				else
+					t1:32 = 16
+				end
+				t0:32 = bt.MIP_LAYOUT_LINEAR
+				mem32[stack + frame.lay_fl] = t0:32
 			else
 				t1:32 = 16
 				t0:32 = bt.MIP_LAYOUT_LINEAR
@@ -279,6 +291,14 @@ tex_mip_layout:
 			r0:32 = mem8[r0 + bt.FormatInfo.block_width]
 			r0:32 -= 1
 			mem32[stack + frame.is_b4] = r0:32
+			if r0:32 ~= 0 then
+				t0 = mem64[stack + frame.dev_p]
+				t0:32 = mem32[t0 + bt.Device.kind]
+				if t0:32 == bt.BackendKind.METAL then
+					t1:32 = 1
+					mem32[stack + frame.aln] = t1:32
+				end
+			end
 
 			// Hoist loop state into registers (zero stack traffic in loop):
 			//   a0 = cw | (ch<<32), a1 = bpp | (is_b4<<32),
