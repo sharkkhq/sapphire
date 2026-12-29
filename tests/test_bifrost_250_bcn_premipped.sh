@@ -544,21 +544,20 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 	if is_amd == 0 then
 		extent.depth = 1
 		extent.wrap = bt.WRAP_MIRROR
-		if bf.new_texture(&st.dev, &extent, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 96 end
+		if bf.new_texture(&st.dev, &extent, &neg_tex) ~= bt.OK then return 96 end
+		if bf.free_texture(&st.dev, &neg_tex) ~= bt.OK then return 97 end
 	end
 
-	// TextureDesc sampler state follows the same encoding as TexBinding: extended
-	// fields (V/border/LOD range/bias) are AMD-only and must be rejected elsewhere
-	// whatever the mip count selects.
+	// TextureDesc sampler state follows the same encoding as TexBinding: V/mirror/border
+	// are supported on both CPU (#353) and AMD, while LOD bias remains AMD-only.
 	local sampler_td: bt.TextureDesc = {
 		width = 64, height = 64, depth = 1, mip_levels = 1,
 		format = bt.FMT_RGBA8, mem = bt.MEM_UPLOAD | bt.MEM_GPU, ..0
 	}
 	sampler_td.wrap = bt.WRAP_CLAMP | ((bt.WRAP_REPEAT + 1) << bt.WRAP_V_SHIFT)
 	if is_amd == 0 then
-		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 114 end
-		sampler_td.mip_levels = bt.MIP_LEVELS_AUTO
-		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 115 end
+		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.OK then return 114 end
+		if bf.free_texture(&st.dev, &neg_tex) ~= bt.OK then return 115 end
 		sampler_td.mip_levels = 1
 		sampler_td.wrap = bt.WRAP_CLAMP
 		sampler_td.filter = bt.FILTER_LINEAR | (0x100 << bt.FILTER_LOD_BIAS_SHIFT)
