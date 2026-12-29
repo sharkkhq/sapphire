@@ -1,0 +1,218 @@
+// std/os/vm.hydro - typed W^X JIT slab lifetimes and scripting callbacks.
+// Import emits zero bytes. Emit text (and iat/idt/rdata on Windows).
+module_version 1, 0, 0
+
+import "std/os/vm.asm" as native
+
+export const INVALID: i64 = -22
+export const UNSUPPORTED: i64 = -95
+export const NOMEM: i64 = -12
+export const DENIED: i64 = -13
+export const READ: u32 = 1
+export const WRITE: u32 = 2
+export const EXEC: u32 = 4
+
+export type JitProcs = native.JitProcs
+export type CallbackFn = function(*u8, u64): u64
+
+// The caller owns the descriptor and the mapping. The size is the requested
+// size (page-rounded internally); it must remain unchanged until release.
+export struct Slab
+	code: *u8
+	size: usize
+	procs: *const JitProcs
+	state: u32
+	_pad: u32
+end
+
+// Registration does not own entry or context. A null entry clears the slot.
+export struct Callback
+	entry: CallbackFn
+	context: *u8
+end
+
+region text, align=16
+	emit native.text
+	emit native.text_jit
+
+function _page_size(): usize
+	local size: usize
+	asm portable (out(value = size @ abi.ret0), clobber()) [=[
+		if_abi darwin_a64
+			movi @value, 16384
+		else
+			movi @value, 4096
+		end
+	]=]
+	return size
+end
+
+function _platform(): u32
+	local platform: u32
+	asm portable (out(value = platform @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @value, 0
+		elseif_abi darwin_a64
+			movi @value, 1
+		elseif_abi win64
+			movi @value, 2
+		else
+			movi @value, 3
+		end
+	]=]
+	return platform
+end
+
+export function page_size(): usize
+	return _page_size()
+end
+
+function _valid_size(size: usize): bool
+	if size == 0 then return false end
+	return size <= (~0 as usize) - (_page_size() - 1)
+end
+
+function _entry_alignment(): usize
+	local alignment: usize
+	asm portable (out(value = alignment @ abi.ret0), clobber()) [=[
+		if_arch aarch64
+			movi @value, 4
+		else
+			movi @value, 1
+		end
+	]=]
+	return alignment
+end
+
+function _status(status: i64): i64
+	if status == -1 then return DENIED end
+	return status
+end
+
+export function init(slab: *Slab): i64
+	if slab == 0 as *Slab then return INVALID end
+	slab.code = 0 as *u8
+	slab.size = 0
+	slab.procs = 0 as *const JitProcs
+	slab.state = 0
+	return 0
+end
+
+// Returns 0 or negative status. Allocations return no errno; failure is NOMEM.
+// Darwin ARM64 needs libSystem JIT procs; other platforms accept null.
+export function alloc(slab: *Slab, size: usize, procs: *const JitProcs): i64
+	if slab == 0 as *Slab then return INVALID end
+	if slab.state ~= 0 then return INVALID end
+	if not _valid_size(size) then return INVALID end
+	local platform = _platform()
+	if platform == 3 then return UNSUPPORTED end
+	if platform == 1 then
+		if procs == 0 as *const JitProcs then return INVALID end
+		if procs.pthread_jit_write_protect_np == 0 or procs.sys_icache_invalidate == 0 then return INVALID end
+	end
+	local code = native.jit_alloc(size)
+	if code == 0 as *u8 then return NOMEM end
+	slab.code = code
+	slab.size = size
+	slab.procs = procs
+	slab.state = 1
+	return 0
+end
+
+export function writable(slab: *const Slab): bool
+	if slab == 0 as *const Slab then return false end
+	return slab.state == 1
+end
+
+export function executable(slab: *const Slab): bool
+	if slab == 0 as *const Slab then return false end
+	return slab.state == 2
+end
+
+// Returns a borrowed writable pointer; the descriptor remains owner.
+export function code(slab: *const Slab): *u8
+	if not writable(slab) then return 0 as *u8 end
+	return slab.code
+end
+
+// A successful transition to RW invalidates any prior executable callback.
+export function write_begin(slab: *Slab): i64
+	if slab == 0 as *Slab then return INVALID end
+	if slab.state == 0 then return INVALID end
+	if slab.state == 1 then return 0 end
+	local status = native.jit_write_begin(slab.code, slab.size, slab.procs)
+	if status < 0 then return _status(status) end
+	slab.state = 1
+	return 0
+end
+
+// Transitions RW -> RX and synchronizes the instruction cache. On failure the
+// prior state is retained; no RWX fallback is attempted.
+export function seal(slab: *Slab): i64
+	if slab == 0 as *Slab then return INVALID end
+	if slab.state == 0 then return INVALID end
+	if slab.state == 2 then return 0 end
+	local status = native.jit_seal(slab.code, slab.size, slab.procs)
+	if status < 0 then return _status(status) end
+	slab.state = 2
+	return 0
+end
+
+// Releases the mapping; the descriptor is reusable after success. Do not call
+// any callback into the mapping concurrently with or after release.
+export function release(slab: *Slab): i64
+	if slab == 0 as *Slab then return INVALID end
+	if slab.state == 0 then return 0 end
+	local status = native.jit_free(slab.code, slab.size)
+	if status < 0 then return _status(status) end
+	return init(slab)
+end
+
+export function register(slot: *Callback, entry: CallbackFn, context: *u8): i64
+	if slot == 0 as *Callback then return INVALID end
+	slot.entry = entry
+	slot.context = context
+	return 0
+end
+
+// Register a sealed slab entry. The caller must keep the slab alive and must
+// emit code with the CallbackFn ABI; the function pointer is not type-erased.
+export function register_code(slot: *Callback, slab: *const Slab, offset: usize, context: *u8): i64
+	if slot == 0 as *Callback or slab == 0 as *const Slab then return INVALID end
+	if slab.state ~= 2 or offset >= slab.size or (offset % _entry_alignment()) ~= 0 then return INVALID end
+	local entry = (slab.code as usize + offset) as CallbackFn
+	return register(slot, entry, context)
+end
+
+// Returns (0, value), or (INVALID, 0) for a null/empty slot.
+export function invoke(slot: *const Callback, value: u64): (i64, u64)
+	if slot == 0 as *const Callback then return INVALID, 0 end
+	if slot.entry == nil then return INVALID, 0 end
+	return 0, slot.entry(slot.context, value)
+end
+
+end
+
+region iat, align=8
+	asm [=[
+		if_abi win64
+			emit native.iat
+		end
+	]=]
+end
+
+region idt, align=4
+	asm [=[
+		if_abi win64
+			emit native.idt
+		end
+	]=]
+end
+
+region rdata, align=8
+	asm [=[
+		if_abi win64
+			emit native.rdata
+		end
+	]=]
+end
